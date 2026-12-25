@@ -54,7 +54,7 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock ggscapes.exe
-set "CLF=/nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc /Iuniversebox_src\include"
+set "CLF=/nologo /std:c++17 /O2 /Gw /GR- /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc /Iuniversebox_src\include"
 set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib"
 rem tools\pack.cpp squeezes the shaders together. With obj\repack it also makes src\earthdata.inc again, out of the maps in obj\earthsrc
 if not exist obj\pack mkdir obj\pack

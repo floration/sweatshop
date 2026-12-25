@@ -2,12 +2,33 @@
 // background threads, saves and loads them, and turns them into something the renderer can draw.
 #pragma once
 #include "render.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast: what runs once
+#pragma optimize("gs", on)
+#endif
 #include "export.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "edits.h"
 #include "voxel.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off)
+#pragma optimize("gs", on)
+#endif
 #include "style.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "weather.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off)
+#pragma optimize("gs", on)
+#endif
 #include "gen_fortworth.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -16,7 +37,6 @@
 static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength",
                                              "kind of clouds", "cloud thickness", "gloom", "falling", "how much", "fog", "fog height", "lightning", "wet ground", "lying snow", "rainbow", "aurora",
                                              "airplanes", "balloons", "flocks of birds", "how high they fly", "nebula", "nebula color", "shooting stars", "galaxy" };
-static const char* const SKY_COLOR[10] = { "far horizon", "horizon at the sun", "overhead", "below", "the sun", "clouds, dark side", "clouds, bright side", "sunlight", "light off the ground", "light from above" };
 enum { WHERE_AUTO, WHERE_BELOW, WHERE_ABOVE, WHERE_BOTH, WHERE_NONE };
 static float skyLo(int i) {
     static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0, 0, 0, 0, 20, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 20 };
@@ -160,7 +180,8 @@ struct Scene {
     GraphP graph;  // the nodes a land is grown from, unless it is hangtown
     EditsP edits;  // what was done to it by hand
     AssetP asset;  // an object of your own, instead of number obj
-    bool hang() const { return kind ? objHang : GENS[land.gen].hang; }
+    float time = 0; // for the clocks among the nodes: it only goes on when the last step has grown
+    bool hang() const { return kind ? objHang : GENS[land.gen].hang || (graph && graph->hangs()); }
 };
 static bool sameLay(const Layout& a, const Layout& b) {
     return a.mode == b.mode && a.shape == b.shape && a.wraps == b.wraps && a.inside == b.inside && a.round == b.round && a.cx == b.cx && a.cz == b.cz && a.size == b.size && a.thick == b.thick && a.block == b.block;
@@ -173,7 +194,7 @@ static bool sameScene(const Scene& a, const Scene& b) { return sameGrowth(a, b) 
 static style::Where styleWhere(const Scene& s, int tx, int tz) {
     bool lanes = s.kind || isCity(s.land.gen) || (s.edits && !s.edits->roads.empty()); // roads are built for the ground they lie on
     if (s.graph)
-        for (const Node& q : s.graph->n) lanes = lanes || (q.type == N_ROADS && !q.off);
+        for (const Node& q : s.graph->n) lanes = lanes || ((isLane(q.type) || q.type == N_CITY || q.type == N_SLAB) && !q.off);
     const bool endless = !s.kind && s.lay.mode == LAY_ENDLESS;
     return { tx, tz, endless, !s.kind && !isCity(s.land.gen) && !(endless && lanes), !lanes && s.graph && !s.baked };
 }
@@ -251,12 +272,22 @@ static SkyIn skyInOf(const SkyR& s) { // what the nodes are told
     o.wz = w.z;
     return o;
 }
+static SkyIn skyInOf(const Scene& s) {
+    SkyIn o = skyInOf(s.sky);
+    o.time = s.time;
+    return o;
+}
 static std::vector<float> skyUse(const Scene& s) { // only what the land really looks at: when this changes it has to grow again
     std::vector<float> o;
     if (s.kind || s.baked || !s.graph) return o;
     const SkyIn k = skyInOf(s.sky);
     for (const Node& q : s.graph->n) {
         if (q.off) continue;
+        if (q.type == N_CLOCK) {
+            bool used = false;
+            for (size_t j = 0; j < s.graph->n.size() && !used; j++) used = NODES[s.graph->n[j].type].fam == F_OUT && !s.graph->n[j].off && s.graph->uses((int)j, (int)(&q - s.graph->n.data()));
+            if (used) o.push_back(clockAt(q.v, s.time, false));
+        }
         if (q.type == N_SKY) o.push_back(k.v[tmax(0, tmin((int)q.v[0], SR_N - 1))]);
         if (q.type == N_SUN && q.v[0] < 1.5f) o.push_back(k.az), o.push_back(k.el);
     }
@@ -327,7 +358,7 @@ static void growScene(const Scene& s, int tx, int tz, TileData& o) { // without 
         hangtown::makeObject(s.obj, s.objSeed, s.objV, s.objHang, o);
     else if (GENS[s.land.gen].graph) {
         static const Graph none;
-        growGraph(s.graph ? *s.graph : none, s.land.seed, s.lay.mode == LAY_ENDLESS, tx, tz, o, skyInOf(s.sky));
+        growGraph(s.graph ? *s.graph : none, s.land.seed, s.lay.mode == LAY_ENDLESS, tx, tz, o, skyInOf(s));
     } else
         GENS[s.land.gen].make(s.land, s.lay.mode == LAY_ENDLESS, tx, tz, o);
 }
@@ -371,6 +402,10 @@ static std::shared_ptr<TileData> withEdits(const Scene& s, const std::shared_ptr
 }
 
 // ---- files. A few lines of text; a set piece also carries its exact geometry, so later changes to a generator cannot move a stone.
+#ifdef _MSC_VER
+#pragma optimize("st", off)
+#pragma optimize("gs", on)
+#endif
 static bool saveScape(const std::string& path, const std::string& name, const Scene& s, const TileData* bake) {
     std::string o = "ggscape 1\nname=" + name + "\n";
     auto put = [&](const std::string& k, double v) {
@@ -732,7 +767,10 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
             }
     }
     std::vector<int> now(meshes.size(), -2);
-    if (isCity(s.land.gen) && !s.kind) { // its streets and freeways were made for the spot: build them once more, and keep them by their names
+    bool regrow = isCity(s.land.gen);
+    if (s.graph)
+        for (const Node& q : s.graph->n) regrow = regrow || (!q.off && (q.type == N_CITY || q.type == N_SLAB));
+    if (regrow && !s.kind) { // its streets and freeways were made for the spot: build them once more, and keep them by their names
         TileData t;
         growScene(s, 0, 0, t);
         std::map<std::string, int> laid;
@@ -755,6 +793,10 @@ static bool loadScape(const std::string& path, std::string& name, Scene& s, Tile
     s.baked = true;
     return true;
 }
+
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 
 // ---- background work
 struct Job {
@@ -786,7 +828,7 @@ struct Workers {
                     if (j.kind == 0 && j.version != latest) continue;
                     busy++;
                     k.unlock();
-                    if (j.kind == 2) sketchGraph(*j.s.graph, j.s.land.seed, j.s.lay.mode == LAY_ENDLESS, j.tx, j.tz, j.px, j.range, skyInOf(j.s.sky));
+                    if (j.kind == 2) sketchGraph(*j.s.graph, j.s.land.seed, j.s.lay.mode == LAY_ENDLESS, j.tx, j.tz, j.px, j.range, skyInOf(j.s));
                     else {
                         j.out = std::make_shared<TileData>();
                         growScene(j.s, j.tx, j.tz, *j.out);
@@ -1057,6 +1099,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
 }
 
 #include "planet.h"
+static float globeAt(double lat, double lon, bool sea, float cut) { return planet::heightAt(lat, lon, sea, cut); }
 
 // Put one tile (at an offset) into the frame, leaving out what cannot be seen.
 static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& cut, float reach, int lines) {
@@ -1276,7 +1319,7 @@ static Cam camFor(const Scene& s, const TileData* d) {
         if (inner) return l.shape == SURF_CYL ? camAt(V(0, -rho * .2f, 0), .18f, -.03f, rho * 1.9f) : camAt(V(0, -rho * .3f, 0), .4f, -.12f, rho * .5f);
         return camAt(V(0, 0, 0), .6f, l.shape == SURF_TORUS ? -.62f : -.34f, rho * (l.shape == SURF_TORUS ? 4.6f : l.shape == SURF_CYL ? 6.2f : 3.6f) + 90);
     }
-    if (GENS[s.land.gen].graph) { // the ground can be at any height
+    if (GENS[s.land.gen].graph && !hang) { // the ground can be at any height
         float y = 6, relief = 30;
         if (d && !d->h.empty()) {
             y = 0;
@@ -1346,6 +1389,135 @@ static void setFrame(FrameDesc& f, const Scene& s, const Cam& c, float aspect, f
     if (!s.kind) f.surf = Surface::of(s.lay, f.base, hang);
     style::fill(f, s.style, s.sky.id >= SKY_PIC, true);
 }
+// ---- the nodes that turn the sky, the style and the layout
+#ifdef _MSC_VER
+#pragma optimize("st", off)
+#pragma optimize("gs", on)
+#endif
+static int skyNamed(const std::string& name) { // which sky that is, or -1
+    for (int i = 0; i < SKY_COUNT; i++)
+        if (name == skyPal(i).name) return i;
+    for (size_t i = 0; i < g_pics.size(); i++)
+        if (name == g_pics[i].name || name == g_pics[i].file) return SKY_PIC + (int)i;
+    return -1;
+}
+static std::string nameOfSky(int id) { return id < SKY_PIC ? skyPal(tmax(0, tmin(id, SKY_COUNT - 1))).name : id - SKY_PIC < (int)g_pics.size() ? g_pics[id - SKY_PIC].file : ""; }
+static bool clockDrives(const Graph& g) { // does the sky or the style follow a clock?
+    for (size_t i = 0; i < g.n.size(); i++)
+        for (size_t j = 0; g.n[i].type == N_CLOCK && !g.n[i].off && j < g.n.size(); j++)
+            if (NODES[g.n[j].type].fam == F_LOOK && !g.n[j].off && g.uses((int)j, (int)i)) return true;
+    return false;
+}
+struct LookMemo {
+    GraphP g;
+    float time = -1;
+    SkyIn in;
+};
+static void ownColors(SkyR& s, bool hang) { // from here on its colors are its own: as they are with nothing in front of the sun
+    if (s.own) return;
+    FrameDesc t;
+    SkyR q = s;
+    q.v[SK_WARM] = 0;
+    q.v[SK_POWER] = 1;
+    q.n = 0;
+    applySky(t, q, hang, false);
+    memcpy((void*)s.c, t.pal, sizeof t.pal);
+    s.own = 1;
+}
+static int driveLook(Scene& s, float time, LookMemo& memo) { // 0: nothing to do, 1: something is another way now, 2: and the layout too
+    if (s.kind || !s.graph) return 0;
+    const Graph& g = *s.graph;
+    bool any = false, reads = false;
+    for (const Node& q : g.n) any = any || (NODES[q.type].fam == F_LOOK && !q.off), reads = reads || q.type == N_SKY || q.type == N_SUN;
+    const bool fresh = memo.g != s.graph;
+    memo.g = s.graph;
+    if (!any) return 0;
+    SkyIn in = skyInOf(s.sky);
+    const bool moved = memcmp(in.v, memo.in.v, sizeof in.v) || in.az != memo.in.az || in.el != memo.in.el;
+    if (!fresh && !(reads && moved) && (time == memo.time || !clockDrives(g))) return 0;
+    memo.time = time;
+    in.time = time;
+    in.smoothly = true;
+    Eval e(g, s.land.seed, s.lay.mode != LAY_ENDLESS, 0, 0, 8); // what counts is the middle of the first tile
+    e.sky = in;
+    int out = 1;
+    auto num = [&](const Node& q, int slot, float plain) { return q.in[slot] >= 0 ? e.mid(q.in[slot]) : plain; };
+    if (fresh) // these only when the nodes change: whatever you turn yourself afterwards stays
+        for (const Node& q : g.n) {
+            if (q.off) continue;
+            if (q.type == N_SKYIS) {
+                const int id = skyNamed(q.what);
+                if (id >= 0 && id != s.sky.id) s.sky = skyDefault(id);
+            } else if (q.type == N_STYLE) {
+                for (int i = 0; i < style::count(); i++)
+                    if (q.what == style::all()[i].name && i != s.style.id) {
+                        s.style = style::def(i);
+                        break;
+                    }
+            } else if (q.type == N_LAYOUT && !s.baked) {
+                static const float B[5] = { 0, 1, 2, 4, 8 };
+                Layout l;
+                l.mode = (int)q.v[0], l.shape = (int)q.v[1], l.wraps = (int)q.v[2], l.inside = q.v[3] > .5f, l.round = q.v[4] > .5f;
+                l.size = q.v[7], l.cx = clampf(q.v[5], l.size * .5f, TILE - l.size * .5f), l.cz = clampf(q.v[6], l.size * .5f, TILE - l.size * .5f), l.thick = q.v[8], l.block = B[(int)q.v[9]];
+                if (!sameLay(l, s.lay)) {
+                    if (l.mode != s.lay.mode) out = 2;
+                    s.lay = l;
+                }
+            }
+        }
+    int orbs = 0;
+    Orb o[MAXORB];
+    memset((void*)o, 0, sizeof o);
+    bool set = false;
+    for (const Node& q : g.n) {
+        if (q.off) continue;
+        if (q.type == N_SET) {
+            const float t = clampf(lerpf(q.v[0], q.v[1], num(q, 0, q.v[2])), 0, 1);
+            auto turn = [&](float& v, float to) { v = reads && !fresh ? v + (to - v) * .1f : to; }; // where it follows itself it settles down
+            const size_t c = q.what.find(':');
+            const std::string of = q.what.substr(0, c), name = c == std::string::npos ? "" : q.what.substr(c + 1);
+            if (of == "sky") {
+                for (int i = 0; i < SK_N; i++)
+                    if (name == SKY_KNOB[i]) {
+                        const float to = lerpf(skyLo(i), skyHi(i), t);
+                        if (i == SK_KIND || i == SK_FALL || i == SK_WHERE) s.sky.v[i] = floorf(to + .5f);
+                        else turn(s.sky.v[i], to);
+                    }
+            } else if (of == "universe" && isUbx(s.sky.id)) {
+                for (int i = 0; i < UX_N; i++)
+                    if (name == UBX_KNOB[i].name) s.sky.u[i] = lerpf(UBX_KNOB[i].lo, UBX_KNOB[i].hi, floorf(t * 48 + .5f) / 48); // each one is a picture of its own
+            } else if (of == "style" && s.style.id)
+                for (int i = 0; i < ST_N; i++) {
+                    const style::KnobS& k = style::knob(i);
+                    if (name != k.name) continue;
+                    const float to = lerpf(k.lo, k.hi, floorf(t * 16 + .5f) / 16); // each one dresses the land again
+                    s.style.v[i] = clampf(k.step >= 1 ? floorf(to + .5f) : to, k.lo, k.hi);
+                }
+        } else if (q.type == N_SKYCOLOR && s.sky.id < SKY_PIC) {
+            ownColors(s.sky, s.hang());
+            s.sky.c[tmax(0, tmin((int)q.v[0], 9))] = mix(V(q.v[1], q.v[2], q.v[3]), V(q.v[4], q.v[5], q.v[6]), clampf(num(q, 0, q.v[7]), 0, 1));
+        } else if (q.type == N_ORB) {
+            set = true;
+            if (orbs >= MAXORB) continue;
+            Orb& k = o[orbs++];
+            memcpy(k.v, q.v, sizeof k.v);
+            float az = num(q, 0, q.v[1]);
+            k.v[OB_AZ] = az - 360 * floorf((az + 180) / 360);
+            k.v[OB_EL] = clampf(num(q, 1, q.v[2]), -90, 90);
+            k.v[OB_SEED] = tmax(1.0f, k.v[OB_SEED]);
+            k.a = V(q.v[13], q.v[14], q.v[15]), k.b = V(q.v[16], q.v[17], q.v[18]);
+        }
+    }
+    if (set) {
+        memcpy((void*)s.sky.orb, o, sizeof o);
+        s.sky.n = orbs;
+    }
+    memo.in = skyInOf(s.sky);
+    return out;
+}
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 static void addPlinth(FrameDesc& f, float block) {
     Inst n = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, { 1, 1, 1, 1 }, { (float)(block > 0 ? MAT_VOX : MAT_MODEL), 0, block > 0 ? 1 / block : .9f, 5 } };
     f.plinth.push_back(n);

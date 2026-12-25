@@ -50,6 +50,16 @@ static void nodeChecks() {
         bool out = NODES[t].fam == F_OUT, zero = t == N_WARP || t == N_BLEND || t == N_MATH || t == N_SPREAD || t == N_CURVE || t == N_CHANGE || t == N_NEAR;
         int q = t == N_WORLD ? a : NODES[t].nIn > 1 ? m.node(t, "", {}, out ? b : a, b, b) : NODES[t].nIn ? m.node(t, "", {}, out ? b : zero ? b : a) : m.node(t, "", {});
         if (t == N_LEVELS || t == N_BAND) m.g.n[q].v[0] = 12, m.g.n[q].v[1] = 22;
+        if (t == N_CITY || t == N_SLAB) for (int& i : m.g.n[q].in) i = -1; // all of the tile
+        int thing = -1;
+        for (int k = 0; k < NODES[t].nIn; k++) // some want a thing there, no number
+            if (t != N_WORLD && wantsThing(t, k)) m.g.n[q].in[k] = thing < 0 ? thing = m.node(N_THING, "", {}) : thing;
+        if (NODES[t].fam == F_THING) { // and a thing is no height: it stands somewhere
+            const int p = m.node(N_PLACE, "", {});
+            m.g.n[p].in[0] = q;
+            out = true;
+        }
+        if (NODES[t].fam == F_LOOK) out = true;
         m.world(out ? a : q, 0x808080);
         gs[t] = m.g;
     }
@@ -58,7 +68,7 @@ static void nodeChecks() {
     for (int t = 0; t < N_COUNT; t++) {
         const Fit& f = fs[t];
         bool ramp = t == N_RAMP;
-        bool ok = !f.bad && f.step < .01f && f.loop < .001f && (f.hi - f.lo > .01f || t == N_VALUE || t == N_SKY);
+        bool ok = !f.bad && f.step < .01f && f.loop < .001f && (f.hi - f.lo > .01f || t == N_VALUE || t == N_SKY || t == N_CLOCK);
         if (!ok) bad++;
         LOG("  %s %-16s %.0f ms, %.2f to %.2f, loop %.5f, step %.5f, %d colors differ%s", ok ? "ok  " : "BAD ", NODES[t].name, f.ms, f.lo, f.hi, f.loop, f.step, f.colors, ramp ? "" : "");
     }

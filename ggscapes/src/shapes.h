@@ -16,10 +16,9 @@ struct Print {
         return lerpf(lerpf(p[0], p[1], u - i), lerpf(p[N], p[N + 1], u - i), w - j);
     }
 };
-static std::shared_ptr<const Print> printOf(const std::string& what, const std::vector<AssetP>* own) {
+static std::shared_ptr<const Print> printOf(const AssetP& a) {
     static std::mutex mx;
     static std::map<std::string, std::shared_ptr<const Print>> made;
-    AssetP a = assetFor(what, own, 0);
     if (!a || a->pieces.empty()) return std::shared_ptr<const Print>();
     const std::string key = assetText(*a);
     std::lock_guard<std::mutex> lk(mx);

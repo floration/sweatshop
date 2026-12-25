@@ -173,6 +173,10 @@ struct HdrChain { // a picture in linear light with ever smaller ones for haze, 
         }
     }
 };
+#ifdef _MSC_VER
+#pragma optimize("st", off) // the graphics card does the work here: small rather than fast
+#pragma optimize("gs", on)
+#endif
 struct Renderer {
     static const int MARKS = 16; // paintings on the rock at once: the nearest ones
     static const int FIF = 2, RES = FIF + 1, SLOTS = 40, ATLAS_W = 3804, ATLAS_H = 16352;

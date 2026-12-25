@@ -10,8 +10,11 @@
 #include "roads.h"
 #include "grounds.h"
 #include "shapes.h"
+#include "things.h"
 
-enum { F_SOURCE, F_CHANGE, F_MIX, F_OUT, F_LINK, F_COUNT }; // links: between the land, the sky and the things
+enum { F_SOURCE, F_CHANGE, F_MIX, F_OUT, F_LINK, F_THING, F_LOOK, F_COUNT }; // links: between the land, the sky and the things. Things: what is built. Look: the sky, the style, the layout
+static bool ends(int fam) { return fam == F_OUT || fam == F_LOOK; } // it does something by itself, and hands no numbers on
+static const int NI = 5; // most inputs a node has
 enum { RAIN_SOFT = 2 }; // soft passes after the rain
 enum { OPEN_FAR = 9 };  // how many corners daylight spreads out below a hole, twice
 enum {
@@ -19,20 +22,26 @@ enum {
     N_WARP, N_LEVELS, N_CURVE, N_TERRACE, N_SMOOTH, N_EROSION, N_CRUMBLE, N_SLOPE, N_BAND, N_HOLLOWS, N_FLOW, N_SPREAD, N_CHANGE,
     N_MATH, N_BLEND,
     N_WORLD, N_PAINT, N_SCATTER, N_ROADS,
-    N_SKY, N_SUN, N_NEAR, N_PRINT, N_WEATHER, N_ROOF, N_LIFE, N_AGAIN, N_COUNT // new ones only at the end: the number of a node is in its noise
+    N_SKY, N_SUN, N_NEAR, N_PRINT, N_WEATHER, N_ROOF, N_LIFE, N_AGAIN,
+    N_SPOT, N_LINE, N_FORMULA, N_CITY, N_GLOBE, N_CLOCK,
+    N_THING, N_JOIN, N_REPEAT, N_MOVE, N_KNOB, N_LAMP,
+    N_PLACE, N_LANE, N_SLAB,
+    N_SKYIS, N_SET, N_SKYCOLOR, N_ORB, N_STYLE, N_LAYOUT, N_COUNT // new ones only at the end: the number of a node is in its noise
 };
 enum { SR_CLOUDS, SR_GLOOM, SR_RAIN, SR_SNOW, SR_FALLS, SR_LIES, SR_WET, SR_FOG, SR_WIND, SR_NIGHT, SR_HIGH, SR_WARM, SR_BOLT, SR_AURORA, SR_N };
 struct SkyIn { // what the nodes are told about the sky, 0 to 1 each
     float v[SR_N] = {};
     float az = .44f, el = .5f, wx = -.87f, wz = -.49f; // where the sun is, and where the wind comes from
+    float time = 0;
+    bool smoothly = false; // for the sky time runs on, for the land it goes in steps: each one grows it again
 };
 static const int NP = 22;
-enum { ON_GROUND, ON_ROOF, ON_BOTH, ON_WATER, ON_WALL }; // where a scattered thing is fixed: it hangs from a roof, reaches from the floor up to it, floats, or sticks out of a wall
+enum { ON_GROUND, ON_ROOF, ON_BOTH, ON_WATER, ON_WALL, ON_LAYER }; // where a scattered thing is fixed: it hangs from a roof, reaches from the floor up to it, floats, or sticks out of a wall
 enum { LI_SHOAL, LI_REEF, LI_TUNA, LI_SHARK, LI_MANTA, LI_TURTLE, LI_WHALE, LI_JELLY, LI_SQUID, LI_BATS, LI_GLOW, LI_BUBBLES, LI_SPECKS, LI_DRIPS, LI_N };
 struct NodeDef {
     const char *id, *name, *about;
     int fam, nIn;
-    const char* in[3];
+    const char* in[NI];
     int nPar;
     ParamDef p[NP]; // a name that starts with # is a color: it and the next two
     float def[NP];
@@ -54,7 +63,18 @@ static const char* const WEATHER_KINDS[] = { "Clear", "Fair", "Wisps", "Cloudy",
 static const char* const AGAIN_KINDS[] = { "in place of the first", "added to the first", "the higher of the two", "the lower of the two", "the two multiplied" };
 static const char* const YESNO[] ={ "no", "yes" };
 static const char* const WATERS[] = { "above and below", "only above", "only below" };
-static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof", "floats on the water", "on the walls and cliffs" };
+static const char* const HOLDS[] = { "stands on the ground", "hangs from the roof", "from floor to roof", "floats on the water", "on the walls and cliffs", "on a layer above" };
+static const char* const SPOT_KINDS[] = { "round", "square" };
+static const char* const LINE_GIVES[] = { "1 on it, 0 past it", "how far along it, 0 to 1", "how far away it is, m" };
+static const char* const LINE_KINDS[] = { "straight", "bent", "closed ring" };
+static const char* const CLOCK_KINDS[] = { "round and round", "to and fro", "softly to and fro" };
+static const char* const REPEAT_KINDS[] = { "in a row", "in a ring", "in a grid", "in a spiral", "in a pile", "on top of each other" };
+static const char* const PLACE_KINDS[] = { "the ground", "a layer above", "the water", "nothing: its own height" };
+static const char* const FINE_KINDS[] = { "2 m", "1 m", "half a meter" };
+static const char* const SKY_COLOR[10] = { "far horizon", "horizon at the sun", "overhead", "below", "the sun", "clouds, dark side", "clouds, bright side", "sunlight", "light off the ground", "light from above" };
+static const char* const LAY_KINDS[] = { "a loop", "endless", "around a surface", "a set piece" };
+static const char* const SURF_KINDS[] = { "tube", "ball", "ring" };
+static const char* const BLOCK_KINDS[] = { "no", "1 m", "2 m", "4 m", "8 m" };
 static const char* const ROCKS[] = { "limestone", "lava", "full of crystals", "cut by hand", "sandstone", "ice" }; // the same as in shaders/rock.glsl
 static const char* const LIVES[LI_N] = { "silver fish, in shoals", "reef fish", "tuna", "sharks", "manta rays", "sea turtles", "whales", "jellyfish", "squid", "bats", "glowing specks", "bubbles", "drifting specks", "dripping water" };
 static const char* const* groundNames() {
@@ -66,6 +86,9 @@ static const char* const* groundNames() {
 #define P_SEED { "seed", 0, 999, 1, 0 }
 #define P_LOW(a, b, c) { "low", a, b, c, 0 }
 #define P_HIGH(a, b, c) { "high", a, b, c, 0 }
+#define P_AT(a) { a, -4096, 4096, 1, 0 }
+#define P_AT3(a) { a, -200, 200, .05f, 0 }
+#define P_DOTS P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-"), P_AT("-")
 static const NodeDef NODES[N_COUNT] = {
     { "noise", "Noise", "Random hills. Size is how far apart they are, detail how many smaller ones ride on top.", F_SOURCE, 0, {}, 8,
       { { "kind", 0, 4, 1, 0 }, { "size, m", 4, 512, 1, 0 }, { "detail", 1, 8, 1, 0 }, { "roughness", .1f, .9f, .01f, 0 }, { "stretch", .2f, 5, .01f, 0 }, P_LOW(-200, 200, .01f), P_HIGH(-200, 200, .01f), P_SEED }, { 0, 170, 5, .5f, 1, 0, 1, 1 }, { NOISE_KINDS } },
@@ -113,9 +136,9 @@ static const NodeDef NODES[N_COUNT] = {
     { "paint", "Paint", "Colors the ground wherever the mask is 1. The second input goes from the one color to the other.", F_OUT, 2, { "mask", "one to other" }, 9,
       { { "#one color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#other color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "covers", 0, 1, .01f, 0 }, { "patchy", 0, 1, .01f, 0 }, { "layer", 0, 20, 1, 0 } },
       { .40f, .47f, .24f, .58f, .53f, .28f, 1, .3f, 5 }, {} },
-    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own. Size goes from the smallest at 0 to the largest at 1. Turns into: at 1 they are another object, and in between something of both.", F_OUT, 3, { "mask", "size", "turns into" }, 17,
+    { "scatter", "Scatter", "Puts things on the ground where the mask is 1: any object, or something of your own. Size goes from the smallest at 0 to the largest at 1. Turns into: at 1 they are another object, and in between something of both. A thing out of nodes goes in at thing.", F_OUT, 5, { "mask", "size", "turns into", "thing", "other thing" }, 17,
       { { "how often", 0, 1, .01f, "where" }, { "one every, m", 1.5f, 256, .5f, 0 }, { "in groups", 0, 1, .01f, 0 }, { "steepest, degrees", 0, 90, 1, 0 }, { "water", 0, 2, 1, 0 }, { "keeps clear, m", 0, 30, .5f, 0 }, { "smallest", .1f, 10, .01f, "how" }, { "largest", .1f, 10, .01f, 0 }, { "sinks in, m", -10, 10, .05f, 0 },
-        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "held by", 0, 4, 1, 0 } },
+        { "leans with the ground", 0, 1, .01f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "varied color", 0, 1, .01f, 0 }, P_SEED, { "floats up to, m", 0, 250, .5f, "in the air" }, { "held by", 0, 5, 1, 0 } },
       { .5f, 12, .3f, 35, 1, 1, .8f, 1.3f, .1f, 0, 1, 1, 1, .3f, 1, 0, 0 }, { 0, 0, 0, 0, WATERS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, HOLDS } },
     { "roads", "Roads", "Paths or roads that look for their own way from place to place, round the hills and over the water. Power and phone lines go straight. Places lie where the mask is 1.", F_OUT, 1, { "places" }, 6,
       { { "places to join", 1, 16, 1, "where to" }, { "more ways round", 0, 1, .01f, 0 }, { "on to the next tile", 0, 1, .01f, 0 }, { "goes round hills", 0, 1, .01f, 0 }, P_SEED, { "more traffic", 0, 1, .01f, 0 } }, { 5, .3f, .8f, .5f, 1, 0 }, {} },
@@ -126,7 +149,7 @@ static const NodeDef NODES[N_COUNT] = {
       { { "gives 1", 0, 3, 1, 0 }, { "looks around, m", 4, 120, 1, 0 }, { "strength", .1f, 4, .01f, 0 } }, { 1, 40, 1 }, { SUN_KINDS } },
     { "near", "Near", "1 close to something, 0 far from it. Plug in Roads, Scatter, or World for its water. Any other node counts where it is over a half.", F_LINK, 1, { "what" }, 3,
       { { "gives 1", 0, 1, 1, 0 }, { "up to, m", 0, 40, .5f, 0 }, { "soft edge, m", .5f, 28, .5f, 0 } }, { 0, 4, 8 }, { NEAR_KINDS } },
-    { "print", "Shape of a thing", "Any object as a hill: its height seen from above, as large as you like. Add it to the ground.", F_LINK, 0, {}, 8,
+    { "print", "Shape of a thing", "Any object as a hill: its height seen from above, as large as you like. Add it to the ground.", F_LINK, 1, { "thing" }, 8,
       { { "one every, m", 16, 512, 1, 0 }, { "how often", 0, 1, .01f, 0 }, { "smallest", .1f, 200, .1f, 0 }, { "largest", .1f, 200, .1f, 0 }, { "height", -5, 5, .01f, 0 }, { "disorder", 0, 1, .01f, 0 }, { "turned any way", 0, 1, 1, 0 }, P_SEED },
       { 256, 1, 20, 40, 1, .7f, 1, 1 }, { 0, 0, 0, 0, 0, 0, YESNO } },
     { "weather", "Weather", "The weather where the mask is 1. It comes up as you get there and goes when you leave; elsewhere it is the sky you chose.", F_OUT, 1, { "where" }, 2,
@@ -141,9 +164,79 @@ static const NodeDef NODES[N_COUNT] = {
       { LI_SHOAL, 5, 1, .5f, 1, 1, 1, 1, 1 }, { LIVES } },
     { "again", "Round again", "Lets things go round in a circle. It gives out the first input to begin with, then the land is grown again and again, and each time it gives out what came back from the time before.", F_LINK, 2, { "first", "comes back" }, 5,
       { { "times round", 1, 12, 1, 0 }, { "goes in", 0, 4, 1, 0 }, { "how much of it", 0, 1, .01f, 0 }, { "keeps of the time before", 0, .9f, .01f, 0 }, { "first, if nothing is plugged in", -300, 300, .01f, 0 } }, { 3, 0, 1, 0, 0 }, { 0, AGAIN_KINDS } },
+
+    { "spot", "Exact spot", "1 around one place you point at, 0 away from it. Drag the dot on the map.", F_SOURCE, 0, {}, 8,
+      { P_AT("east, m"), P_AT("south, m"), { "radius, m", 0, 400, .5f, 0 }, { "soft edge, m", 0, 400, .5f, 0 }, { "shape", 0, 1, 1, 0 }, { "in every tile", 0, 1, 1, 0 }, P_LOW(-300, 300, .01f), P_HIGH(-300, 300, .01f) },
+      { 256, 256, 30, 20, 0, 1, 0, 1 }, { 0, 0, 0, 0, SPOT_KINDS, YESNO } },
+    { "line", "Exact line", "A line through dots you put down on the map: a river bed, a wall, a ridge, a border.", F_SOURCE, 0, {}, 22,
+      { { "dots", 2, 8, 1, 0 }, { "width, m", 0, 200, .5f, 0 }, { "soft edge, m", .5f, 200, .5f, 0 }, { "gives", 0, 2, 1, 0 }, { "runs", 0, 2, 1, 0 }, { "in every tile", 0, 1, 1, 0 }, P_DOTS },
+      { 3, 12, 16, 0, 1, 1, 90, 160, 256, 300, 420, 240, 440, 120, 300, 80, 200, 60, 120, 60, 60, 100 }, { 0, 0, 0, LINE_GIVES, LINE_KINDS, YESNO } },
+    { "formula", "Formula", "Your own sum. x and z are meters east and south, a b c what is plugged in, p q r s the numbers below. Knows sin cos abs sqrt floor fract sign exp log min max mod atan noise hills cells clamp mix smooth if, and < and >.", F_MIX, 3, { "a", "b", "c" }, 5,
+      { { "p", -300, 300, .01f, 0 }, { "q", -300, 300, .01f, 0 }, { "r", -300, 300, .01f, 0 }, { "s", -300, 300, .01f, 0 }, P_SEED }, { 1, 1, 1, 1, 1 }, {} },
+    { "city", "Whole city", "One of the lands with a program of their own: hangtown, standing or hanging, or Fort Worth. Gives the height of its ground, for World, and puts its houses and streets there, where the mask is 1.", F_SOURCE, 1, { "where" }, 4,
+      { { "place", 0, 19, 1, 0 }, { "seed", 0, 99999, 1, 0 }, { "with what stands there", 0, 1, 1, 0 }, { "with the colors of its ground", 0, 1, 1, 0 } }, { 0, 1, 1, 1 }, { 0, 0, YESNO, YESNO } },
+    { "globe", "Real Earth", "A piece of the real Earth, out of its height map. Gives meters. The map has a height every 20 km, so take a tile of 200 km or more; what is smaller is worked out.", F_SOURCE, 0, {}, 6,
+      { { "north, degrees", -89, 89, .01f, 0 }, { "east, degrees", -180, 180, .01f, 0 }, { "a tile is so many km", 1, 4000, 1, 0 }, { "heights times", 0, 20, .01f, 0 }, { "raise, m", -500, 500, .5f, 0 }, { "sea floor too", 0, 1, 1, 0 } }, { 46, 9.3f, 430, 15, 0, 1 }, { 0, 0, 0, 0, 0, YESNO } },
+    { "clock", "Clock", "A number that changes by itself. The sky follows it smoothly. The land grows again at every step, so give it few.", F_LINK, 0, {}, 6,
+      { { "once round takes, s", 4, 3600, 1, 0 }, { "goes", 0, 2, 1, 0 }, { "steps, for the land", 2, 24, 1, 0 }, P_LOW(-300, 300, .01f), P_HIGH(-300, 300, .01f), { "starts at", 0, 1, .01f, 0 } }, { 120, 0, 8, 0, 1, 0 }, { 0, CLOCK_KINDS } },
+
+    { "thing", "A thing", "Any model or object, to build with. Plug it into Together, Repeat, Scatter or Put here.", F_THING, 0, {}, 13,
+      { P_AT3("east, m"), P_AT3("up, m"), P_AT3("south, m"), { "turned", -180, 180, 1, 0 }, { "leans forward", -180, 180, 1, 0 }, { "leans sideways", -180, 180, 1, 0 }, { "size", .01f, 100, .01f, "how large" }, { "times wide", .01f, 100, .01f, 0 }, { "times tall", .01f, 100, .01f, 0 }, { "times deep", .01f, 100, .01f, 0 },
+        { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 } }, { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1 }, {} },
+    { "join", "Together", "Up to four things become one.", F_THING, 4, { "one", "two", "three", "four" }, 0, {}, {}, {} },
+    { "repeat", "Repeat", "The same thing again and again. Each can be higher, turned further and larger than the one before.", F_THING, 2, { "thing", "how many" }, 10,
+      { { "stand", 0, 5, 1, 0 }, { "how many", 1, 200, 1, 0 }, { "apart, m", 0, 200, .05f, 0 }, { "each one higher, m", -20, 20, .01f, 0 }, { "each one turned", -180, 180, 1, 0 }, { "each one so much larger", .8f, 1.25f, .001f, 0 }, { "untidy", 0, 1, .01f, 0 }, { "each a little different", 0, 1, 1, 0 }, { "leaves out", 0, 1, .01f, 0 }, P_SEED },
+      { 1, 8, 4, 0, 0, 1, 0, 0, 0, 1 }, { REPEAT_KINDS, 0, 0, 0, 0, 0, 0, YESNO } },
+    { "move", "Move", "Moves, turns, stretches or tints a whole thing. Turn: 1 is once round. Size multiplies.", F_THING, 3, { "thing", "turn", "size" }, 14,
+      { P_AT3("east, m"), P_AT3("up, m"), P_AT3("south, m"), { "turned", -180, 180, 1, 0 }, { "leans forward", -180, 180, 1, 0 }, { "leans sideways", -180, 180, 1, 0 }, { "size", .01f, 100, .01f, "how large" }, { "times wide", .01f, 100, .01f, 0 }, { "times tall", .01f, 100, .01f, 0 }, { "times deep", .01f, 100, .01f, 0 },
+        { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "and mirrored", 0, 1, 1, 0 } }, { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, YESNO } },
+    { "knob", "Turn a knob", "Turns one of the knobs of whatever is grown in a thing: how tall a tree is, how rusty a machine. 0 is its lowest, 1 its highest.", F_THING, 2, { "thing", "how far" }, 1, { { "how far", 0, 1, .01f, 0 } }, { .5f }, {} },
+    { "lamp", "Lamp on it", "Hangs a light on a thing, that glows at night.", F_THING, 1, { "thing" }, 3, { P_AT3("east, m"), P_AT3("up, m"), P_AT3("south, m") }, { 0, 3, 0 }, {} },
+
+    { "place", "Put here", "Puts one thing exactly where you say. Drag the dot on the map. Turn: 1 is once round. Size multiplies.", F_OUT, 3, { "thing", "turn", "size" }, 12,
+      { P_AT("east, m"), P_AT("south, m"), { "turned", -180, 180, 1, 0 }, { "size", .01f, 100, .01f, 0 }, { "off the ground, m", -100, 500, .05f, 0 }, { "in every tile", 0, 1, 1, 0 }, { "stands on", 0, 3, 1, 0 }, { "leans with the ground", 0, 1, .01f, 0 }, { "keeps clear, m", 0, 60, .5f, 0 }, { "#tint", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 } },
+      { 256, 256, 0, 1, 0, 1, 0, 0, 4, 1, 1, 1 }, { 0, 0, 0, 0, 0, YESNO, PLACE_KINDS } },
+    { "lane", "Exact road", "One road, path or power line through dots you put down on the map.", F_OUT, 0, {}, 22,
+      { { "dots", 2, 8, 1, 0 }, { "more traffic", 0, 1, .01f, 0 }, { "closed ring", 0, 1, 1, 0 }, { "-", 0, 1, 1, 0 }, { "-", 0, 1, 1, 0 }, { "in every tile", 0, 1, 1, 0 }, P_DOTS },
+      { 3, 0, 0, 0, 0, 1, 90, 160, 256, 300, 420, 240, 440, 120, 300, 80, 200, 60, 120, 60, 60, 100 }, { 0, 0, YESNO, 0, 0, YESNO } },
+    { "layer", "Layer above", "A second ground over the first, where the mask is over a half: arches, ledges, bridges, floating islands, floors. Use as many as you like. Scatter can stand things on it.", F_OUT, 3, { "height", "thickness", "mask" }, 17,
+      { { "height, m", -200, 500, .1f, 0 }, { "thickness, m", .1f, 200, .1f, 0 }, { "mask", 0, 1, .01f, 0 }, { "measured from the ground", 0, 1, 1, 0 }, { "how fine", 0, 2, 1, 0 }, { "thin at the edge", 0, 1, .01f, 0 }, { "rough underneath, m", 0, 40, .1f, 0 },
+        { "#top", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#top in patches", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#sides and below", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, P_SEED },
+      { 20, 5, 1, 1, 1, .6f, 1.5f, .42f, .48f, .27f, .50f, .47f, .32f, .46f, .41f, .36f, 1 }, { 0, 0, 0, YESNO, FINE_KINDS } },
+
+    { "skyis", "This sky", "Which sky hangs over the land. What you change in the sky panel afterwards stays.", F_LOOK, 0, {}, 0, {}, {}, {} },
+    { "set", "Turn a sky knob", "Any knob of the sky, the universe or the style, turned by a number: 0 is its lowest, 1 its highest. Plug in a Clock for a day that passes.", F_LOOK, 1, { "how far" }, 3, { { "from", 0, 1, .001f, 0 }, { "to", 0, 1, .001f, 0 }, { "how far", 0, 1, .001f, 0 } }, { 0, 1, .5f }, {} },
+    { "skycolor", "Sky color", "One of the ten colors of the sky. The input goes from the one to the other.", F_LOOK, 1, { "one to other" }, 8,
+      { { "which", 0, 9, 1, 0 }, { "#one color", 0, 2, .001f, 0 }, { "", 0, 2, .001f, 0 }, { "", 0, 2, .001f, 0 }, { "#other color", 0, 2, .001f, 0 }, { "", 0, 2, .001f, 0 }, { "", 0, 2, .001f, 0 }, { "how far", 0, 1, .01f, 0 } }, { 0, .85f, .55f, .40f, .20f, .24f, .45f, 0 }, { SKY_COLOR } },
+    { "orb", "Sun or planet", "One more sun, planet or moon in the sky, up to eight.", F_LOOK, 2, { "direction", "height" }, 19,
+      { { "kind", 0, ORB_KINDS - 1, 1, 0 }, { "direction", -180, 180, .5f, 0 }, { "height", -40, 90, .5f, 0 }, { "size, degrees", .5f, 90, .5f, 0 }, { "light it gives", 0, 1.5f, .01f, 0 }, { "glow around it", 0, 1, .01f, 0 }, { "faded by the air", 0, 1, .01f, 0 }, { "brightness of its night", 0, 1, .01f, 0 }, { "tilt", -90, 90, 1, 0 }, { "leaning to you", -90, 90, 1, 0 },
+        { "rings", 0, 3, .05f, 0 }, { "spin, degrees a second", 0, 20, .1f, 0 }, P_SEED, { "#one color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "#other color", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 }, { "", 0, 1, .001f, 0 } },
+      { ORB_GAS, 40, 24, 26, 0, .25f, .12f, .02f, 18, 12, 2, 1, 7, .91f, .82f, .66f, .66f, .39f, .24f }, { ORB_NAME } },
+    { "style", "This style", "Which style the land is turned into. Turn its knobs with the style panel, or with Turn a sky knob.", F_LOOK, 0, {}, 0, {}, {}, {} },
+    { "layout", "Layout", "How the land is laid out: a loop, endless, around a tube, ball or ring, or a piece cut out; and in blocks or not.", F_LOOK, 0, {}, 10,
+      { { "laid out as", 0, 3, 1, 0 }, { "surface", 0, 2, 1, 0 }, { "tiles around", 1, 4, 1, 0 }, { "on the inside", 0, 1, 1, 0 }, { "piece is round", 0, 1, 1, 0 }, { "piece, east", 0, 512, 1, 0 }, { "piece, south", 0, 512, 1, 0 }, { "piece, size", 16, 512, 1, 0 }, { "piece, thickness", 0, 200, 1, 0 }, { "in blocks", 0, 4, 1, 0 } },
+      { 0, 1, 1, 0, 0, 256, 256, 128, 14, 0 }, { LAY_KINDS, SURF_KINDS, 0, YESNO, YESNO, 0, 0, 0, 0, BLOCK_KINDS } },
 };
 static bool comesBack(int type, int slot) { return type == N_AGAIN && slot == 1; } // the one wire that may close a circle
-static bool feeds(int type) { return NODES[type].fam != F_OUT || type == N_WORLD || type == N_SCATTER || type == N_ROADS; } // can a wire start there?
+static bool isStand(int type) { return type == N_SCATTER || type == N_PLACE; } // it puts things down
+static bool isLane(int type) { return type == N_ROADS || type == N_LANE; }
+static bool feeds(int type) { return !ends(NODES[type].fam) || type == N_WORLD || isStand(type) || isLane(type); } // can a wire start there?
+static bool wantsThing(int type, int slot) { // a thing goes in there, not a number
+    if (type == N_JOIN) return true;
+    if (type == N_SCATTER) return slot > 2;
+    return slot == 0 && (type == N_PRINT || type == N_REPEAT || type == N_MOVE || type == N_KNOB || type == N_LAMP || type == N_PLACE);
+}
+static const int DOTS_AT = 6; // where the dots of a line or a road start among its numbers
+static int dotsOf(int type, const float* v) { return type == N_SPOT || type == N_PLACE ? 1 : type == N_LINE || type == N_LANE ? tmax(2, tmin(8, (int)v[0])) : 0; }
+static int dotAt(int type) { return type == N_SPOT || type == N_PLACE ? 0 : DOTS_AT; }
+static float clockAt(const float* v, float time, bool smoothly) {
+    float t = time / tmax(v[0], .1f) + v[5];
+    t -= floorf(t);
+    if (!smoothly) t = floorf(t * v[2] + 1e-3f) / v[2];
+    if (v[1] > 1.5f) t = .5f - .5f * cosf(t * 2 * PI);
+    else if (v[1] > .5f) t = 1 - fabsf(2 * t - 1);
+    return v[3] + (v[4] - v[3]) * t;
+}
 static int nodeType(const std::string& id) {
     for (int i = 0; i < N_COUNT; i++)
         if (id == NODES[i].id) return i;
@@ -153,11 +246,11 @@ static int nodeType(const std::string& id) {
 struct Node {
     int type;
     float v[NP];
-    int in[3];  // the nodes plugged in, or -1
+    int in[NI]; // the nodes plugged in, or -1
     float x, y; // on the board
     bool off;   // passes its first input on untouched; an output that is off does nothing
-    std::string what;  // scatter: mesh:, object: or asset:
-    std::string into;  // scatter: what it turns into
+    std::string what;  // scatter: mesh:, object: or asset:. A formula, the name of a city, a sky, a knob, a style
+    std::string into;  // scatter: what it turns into. A city: its knobs
     std::string label; // a name of your own for it
     const char* title() const { return label.empty() ? NODES[type].name : label.c_str(); }
 };
@@ -165,13 +258,19 @@ static Node newNode(int type, float x = 0, float y = 0) {
     Node n;
     n.type = type;
     memcpy(n.v, NODES[type].def, sizeof n.v);
-    n.in[0] = n.in[1] = n.in[2] = -1;
+    for (int& i : n.in) i = -1;
     n.x = x;
     n.y = y;
     n.off = false;
     if (type == N_SCATTER) n.what = "mesh:pine";
-    if (type == N_ROADS) n.what = "grown:country road";
+    if (isLane(type)) n.what = "grown:country road";
     if (type == N_PRINT) n.what = "grown:mossy boulder";
+    if (type == N_THING) n.what = "mesh:block";
+    if (type == N_PLACE) n.what = "object:house";
+    if (type == N_FORMULA) n.what = "8 * noise(x / 60, z / 60)";
+    if (type == N_CITY) n.what = "hangtown-standing";
+    if (type == N_KNOB) n.what = "height";
+    if (type == N_SET) n.what = "sky:sun height";
     return n;
 }
 static bool laysLine(const std::string& what); // power lines, not a road
@@ -191,23 +290,42 @@ struct Graph {
         if (a == b) return true;
         if (seen[a]) return false;
         seen[a] = 1;
-        for (int k = 0; k < 3; k++)
-            if (n[a].in[k] >= 0 && !comesBack(n[a].type, k) && leads(n[a].in[k], b, seen)) return true;
-        if (n[a].type != N_SCATTER && n[a].type != N_ROADS) return false;
+        const Node& q = n[a];
+        for (int k = 0; k < NI; k++)
+            if (q.in[k] >= 0 && !comesBack(q.type, k) && leads(q.in[k], b, seen)) return true;
+        if (!isStand(q.type) && !isLane(q.type) && !(q.type == N_SLAB && q.v[3] > .5f)) return false;
         int w = find(N_WORLD); // these stand on the ground, so it has to be there first
         if (w >= 0 && leads(w, b, seen)) return true;
-        if (n[a].type == N_ROADS && laysLine(n[a].what)) // and power lines come after the roads
+        if (onLayer(a)) // or on the layers over it
             for (size_t i = 0; i < n.size(); i++)
-                if (n[i].type == N_ROADS && !laysLine(n[i].what) && leads((int)i, b, seen)) return true;
+                if (n[i].type == N_SLAB && leads((int)i, b, seen)) return true;
+        if (isLane(q.type) && laysLine(q.what)) // and power lines come after the roads
+            for (size_t i = 0; i < n.size(); i++)
+                if (isLane(n[i].type) && !laysLine(n[i].what) && leads((int)i, b, seen)) return true;
+        return false;
+    }
+    bool onLayer(int a) const { return (n[a].type == N_SCATTER && (int)n[a].v[16] == ON_LAYER) || (n[a].type == N_PLACE && (int)n[a].v[6] == 1); }
+    bool hangs() const { // it has a city in it that hangs from its ground
+        for (const Node& q : n)
+            if (q.type == N_CITY && !q.off)
+                if (int c = cityOfName(q.what); c >= 0 && GENS[c].hang) return true;
         return false;
     }
     bool linked() const { // does anything look at where roads or things ended up?
         for (const Node& q : n)
-            if ((q.type == N_NEAR && q.in[0] >= 0 && (n[q.in[0]].type == N_SCATTER || n[q.in[0]].type == N_ROADS)) || (q.type == N_AGAIN && !q.off && q.in[1] >= 0)) return true;
+            if ((q.type == N_NEAR && q.in[0] >= 0 && (isStand(n[q.in[0]].type) || isLane(n[q.in[0]].type))) || (q.type == N_AGAIN && !q.off && q.in[1] >= 0)) return true;
         return false;
     }
     bool fits(int from, int to, int slot) const { // is that a wire at all, circles aside?
-        return from >= 0 && to >= 0 && from != to && slot >= 0 && slot < NODES[n[to].type].nIn && (NODES[n[from].type].fam != F_OUT || (feeds(n[from].type) && n[to].type == N_NEAR));
+        if (from < 0 || to < 0 || from == to || slot < 0 || slot >= NODES[n[to].type].nIn) return false;
+        const int fam = NODES[n[from].type].fam;
+        return wantsThing(n[to].type, slot) == (fam == F_THING) && (!ends(fam) || (feeds(n[from].type) && n[to].type == N_NEAR));
+    }
+    int slotFor(int from, int to) const { // the first free input of a node that this one goes into, or else the first at all, or -1
+        int any = -1;
+        for (int k = NODES[n[to].type].nIn - 1; k >= 0; k--)
+            if (fits(from, to, k) && (any < 0 || n[to].in[k] < 0 || n[to].in[any] >= 0)) any = k;
+        return any;
     }
     bool plug(int from, int to, int slot) { // false: it would run in a circle, or there is nothing to plug
         if (!fits(from, to, slot) || (!comesBack(n[to].type, slot) && uses(from, to))) return false;
@@ -215,21 +333,21 @@ struct Graph {
         return true;
     }
     int weave(int from, int to, int slot) { // a wire that closes a circle: puts the Round again node in that it takes. Says which one it is, or -1
-        if (!fits(from, to, slot)) return -1;
+        if (!fits(from, to, slot) || wantsThing(n[to].type, slot)) return -1;
         const std::vector<Node> was = n;
         const int at = (int)n.size();
         Node q = newNode(N_AGAIN, n[to].x - 40, n[to].y + 124);
-        const int in = n[from].type == N_SCATTER || n[from].type == N_ROADS || n[from].type == N_WORLD ? to : from;
+        const int in = isStand(n[from].type) || isLane(n[from].type) || n[from].type == N_WORLD ? to : from;
         q.in[1] = in;
         if (in == from) { // what was plugged in so far is where it starts
             q.in[0] = n[to].in[slot];
-            if (q.in[0] < 0 && NODES[n[to].type].fam == F_OUT && n[to].type != N_WORLD && n[to].type != N_ROOF) q.v[4] = 1; // no mask is everywhere
+            if (q.in[0] < 0 && NODES[n[to].type].fam == F_OUT && n[to].type != N_WORLD && n[to].type != N_ROOF && n[to].type != N_SLAB) q.v[4] = 1; // no mask is everywhere
             n.push_back(q);
             n[to].in[slot] = at;
         } else { // things only go into Near, so the circle is cut behind that one
             std::vector<std::pair<int, int>> cut;
             for (int i = 0; i < at; i++)
-                for (int k = 0; k < 3; k++)
+                for (int k = 0; k < NI; k++)
                     if (n[i].in[k] == to && !comesBack(n[i].type, k) && uses(from, i)) cut.push_back(std::make_pair(i, k));
             q.v[4] = n[to].v[0]; // nothing is near to begin with
             n.push_back(q);
@@ -243,7 +361,7 @@ struct Graph {
         return at;
     }
     void erase(int k) {
-        int through = NODES[n[k].type].nIn && NODES[n[k].type].fam != F_OUT ? n[k].in[0] : -1; // whoever it fed gets what it was fed
+        int through = NODES[n[k].type].nIn && !ends(NODES[n[k].type].fam) && wantsThing(n[k].type, 0) == (NODES[n[k].type].fam == F_THING) ? n[k].in[0] : -1; // whoever it fed gets what it was fed
         for (Node& m : n)
             for (int& i : m.in) {
                 if (i == k) i = through;
@@ -257,7 +375,7 @@ struct Graph {
         int last = 0;
         for (size_t pass = 0; pass < n.size() + 1; pass++)
             for (size_t i = 0; i < n.size(); i++)
-                for (int s = 0; s < 3; s++)
+                for (int s = 0; s < NI; s++)
                     if (n[i].in[s] >= 0 && !comesBack(n[i].type, s)) col[i] = tmax(col[i], col[n[i].in[s]] + 1);
         for (int c : col) last = tmax(last, c);
         std::vector<int> want = col;
@@ -265,10 +383,10 @@ struct Graph {
             for (size_t i = 0; i < n.size(); i++) {
                 int lo = 1000;
                 for (size_t j = 0; j < n.size(); j++)
-                    for (int s = 0; s < 3; s++)
+                    for (int s = 0; s < NI; s++)
                         if (n[j].in[s] == (int)i && !comesBack(n[j].type, s)) lo = tmin(lo, want[j] - 1);
                 if (lo < 1000) want[i] = tmax(col[i], lo);
-                if (NODES[n[i].type].fam == F_OUT && lo == 1000) want[i] = last;
+                if (ends(NODES[n[i].type].fam) && lo == 1000) want[i] = last;
             }
         std::vector<std::vector<int>> at(last + 1);
         for (size_t i = 0; i < n.size(); i++) at[want[i]].push_back((int)i);
@@ -282,7 +400,7 @@ struct Graph {
                     float s = 0;
                     int m = 0;
                     for (size_t j = 0; j < n.size(); j++)
-                        for (int q = 0; q < 3; q++) {
+                        for (int q = 0; q < NI; q++) {
                             if (n[j].in[q] == i) s += row[j] + q * .1f, m++;
                             if ((int)j == i && n[i].in[q] >= 0) s += row[n[i].in[q]], m++;
                         }
@@ -351,6 +469,7 @@ static GroundMemo& groundMemo() {
     static GroundMemo g;
     return g;
 }
+static float globeAt(double lat, double lon, bool sea, float cut); // in planet.h: how high the Earth is there, km
 struct Eval {
     const Graph& g;
     u32 seed;
@@ -377,7 +496,7 @@ struct Eval {
         if (turns(i)) return true;
         for (int k : g.n[i].in)
             if (turned(k, seen)) return true;
-        return (g.n[i].type == N_SCATTER || g.n[i].type == N_ROADS) && turned(g.find(N_WORLD), seen);
+        return (isStand(g.n[i].type) || isLane(g.n[i].type)) && turned(g.find(N_WORLD), seen);
     }
     bool still(int i, std::vector<char>& seen) const { // the same every time round
         if (i < 0 || seen[i]) return true;
@@ -396,7 +515,7 @@ struct Eval {
     bool onRoads() const { // do roads take part in a circle?
         for (size_t i = 0; i < g.n.size(); i++)
             for (size_t j = 0; turns((int)i) && j < g.n.size(); j++)
-                if (g.n[j].type == N_ROADS && !g.n[j].off && g.uses(g.n[i].in[1], (int)j)) return true;
+                if (isLane(g.n[j].type) && !g.n[j].off && g.uses(g.n[i].in[1], (int)j)) return true;
         return false;
     }
     void plan(int most) { // how often it can go round. In a loop as often as one likes: the land is its own neighbor
@@ -451,6 +570,8 @@ struct Eval {
             case N_ROOF: m += st < 3 ? OPEN_FAR * 2 + 1 : 1; break; // the daylight spreads out below a hole
             case N_NEAR:
                 if (q.in[0] >= 0 && g.n[q.in[0]].type == N_SCATTER && g.find(N_WORLD) >= 0) m = tmax(m, reach(g.find(N_WORLD), st, known) + 2);
+                for (size_t j = 0; q.in[0] >= 0 && g.onLayer(q.in[0]) && j < g.n.size(); j++)
+                    if (g.n[j].type == N_SLAB) m = tmax(m, reach((int)j, st, known) + 2);
                 m += (int)ceil((q.v[1] + q.v[2]) / st) + 2;
                 break;
             }
@@ -593,9 +714,13 @@ struct Eval {
         const float* v = q.v;
         size_t N = s.x.size();
         o.resize(N);
-        std::shared_ptr<Field> in[3];
+        std::shared_ptr<Field> in[NI];
+        if (d.fam == F_THING || d.fam == F_LOOK) { // no numbers come out of these
+            std::fill(o.begin(), o.end(), 0.0f);
+            return;
+        }
         for (int k = 0; k < d.nIn; k++) {
-            if (q.in[k] < 0 || comesBack(q.type, k) || (q.type == N_WARP && k == 0 && !q.off)) continue;
+            if (q.in[k] < 0 || comesBack(q.type, k) || wantsThing(q.type, k) || (q.type == N_WARP && k == 0 && !q.off)) continue;
             if (lattice) in[k] = get(q.in[k]);
             else {
                 in[k] = std::make_shared<Field>();
@@ -747,25 +872,7 @@ struct Eval {
                     break;
                 }
             }
-            const double B = 144; // near the far edges it turns into what lies before the near ones
-            for (size_t i = 0; i < N; i++) {
-                double x = s.x[i], z = s.z[i];
-                float h;
-                if (seamless) h = f(x, z);
-                else {
-                    x -= floor(x / TILE) * TILE;
-                    z -= floor(z / TILE) * TILE;
-                    float tx = smooth((float)(TILE - B), TILE, (float)x), tz = smooth((float)(TILE - B), TILE, (float)z);
-                    h = f(x, z);
-                    if (tx > 0) h = lerpf(h, f(x - TILE, z), tx);
-                    if (tz > 0) {
-                        float h2 = f(x, z - TILE);
-                        if (tx > 0) h2 = lerpf(h2, f(x - TILE, z - TILE), tx);
-                        h = lerpf(h, h2, tz);
-                    }
-                }
-                o[i] = h;
-            }
+            for (size_t i = 0; i < N; i++) o[i] = seamless ? f(s.x[i], s.z[i]) : folded(f, s.x[i], s.z[i]);
             if (key) groundMemo().keep(key, o.data(), N);
             for (size_t i = 0; i < N; i++) o[i] = o[i] * v[2] + v[3];
             break;
@@ -871,11 +978,14 @@ struct Eval {
         case N_ROADS:
         case N_WEATHER:
         case N_LIFE:
+        case N_PLACE:
+        case N_LANE:
             for (size_t i = 0; i < N; i++) o[i] = in[0] ? clampf((*in[0])[i], 0, 1) : 1;
             break;
         case N_SKY: std::fill(o.begin(), o.end(), v[1] + (v[2] - v[1]) * sky.v[tmax(0, tmin((int)v[0], SR_N - 1))]); break;
         case N_PRINT: {
-            std::shared_ptr<const Print> pr = printOf(q.what, &g.own);
+            const AssetP a_ = q.in[0] >= 0 ? thing(q.in[0]) : assetFor(q.what, &g.own, 0);
+            std::shared_ptr<const Print> pr = a_ ? printOf(a_) : std::shared_ptr<const Print>();
             std::fill(o.begin(), o.end(), 0.0f);
             if (!pr) break;
             int per = loop ? rounds(v[0]) : 0;
@@ -900,6 +1010,61 @@ struct Eval {
             break;
         }
         case N_NEAR: nearTo(q, in[0].get(), o); break;
+        case N_SLAB: // 1 where it is
+            for (size_t i = 0; i < N; i++) o[i] = in[2] ? clampf((*in[2])[i], 0, 1) : v[2];
+            break;
+        case N_CLOCK: std::fill(o.begin(), o.end(), clockAt(v, sky.time, sky.smoothly)); break;
+        case N_SPOT:
+        case N_LINE: exact(q, s, o); break;
+        case N_FORMULA: {
+            const Formula f = formulaOf(q.what);
+            const Field* p[3] = { in[0].get(), in[1].get(), in[2].get() };
+            const u32 ss = sd + (u32)v[4] * 2657u;
+            for (size_t i = 0; i < N; i++) {
+                auto at_ = [&](double x, double z) { return solve(f, v, p, i, x, z, ss); };
+                o[i] = loop && f.place ? folded(at_, s.x[i], s.z[i]) : at_(s.x[i], s.z[i]);
+            }
+            break;
+        }
+        case N_CITY: {
+            std::fill(o.begin(), o.end(), 0.0f);
+            Recipe r;
+            if (!cityRecipe(q.what, q.into, v, r)) break;
+            std::map<std::pair<int, int>, TileP> near_;
+            TileP d;
+            int lx = 1 << 30, lz = 0;
+            for (size_t i = 0; i < N; i++) {
+                const int tx = loop ? 0 : (int)floor(s.x[i] / TILE), tz = loop ? 0 : (int)floor(s.z[i] / TILE);
+                if (tx != lx || tz != lz) {
+                    TileP& k = near_[std::make_pair(lx = tx, lz = tz)];
+                    if (!k) k = cityTile(r, !loop, tx, tz);
+                    d = k;
+                }
+                o[i] = d->ground((float)(s.x[i] - floor(s.x[i] / TILE) * TILE), (float)(s.z[i] - floor(s.z[i] / TILE) * TILE));
+            }
+            break;
+        }
+        case N_GLOBE: {
+            const double km = v[2] / TILE, cl = tmax(.02, (double)cosf(v[0] * PI / 180));
+            const float cut = tmax(.02f, v[2] / GN), up = v[3] / (float)(km); // so many meters here for a kilometer there
+            unsigned long long key = 0;
+            if (N > 256) {
+                double what[5] = { v[0], v[1], v[2], v[5], loop ? 3.0 : 2.0 };
+                key = GroundMemo::stir(GroundMemo::stir(GroundMemo::stir(88172645463325252ull, what, sizeof what), s.x.data(), N * 8), s.z.data(), N * 8);
+                if (auto h = groundMemo().find(key)) {
+                    for (size_t i = 0; i < N; i++) o[i] = (*h)[i] * up + v[4];
+                    break;
+                }
+            }
+            auto f = [&](double x, double z) {
+                double lat = v[0] - (z - 256) * km / 111.2, lon = v[1] + (x - 256) * km / 111.2 / cl;
+                return globeAt(clampf((float)lat, -89.9f, 89.9f), lon, v[5] > .5f, cut);
+            };
+            for (size_t i = 0; i < N; i++) o[i] = loop ? folded(f, s.x[i], s.z[i]) : f(s.x[i], s.z[i]);
+            if (key) groundMemo().keep(key, o.data(), N);
+            for (size_t i = 0; i < N; i++) o[i] = o[i] * up + v[4];
+            break;
+        }
         case N_AGAIN: {
             const Field* b = back[id].get();
             const int k = (int)v[1];
@@ -921,6 +1086,197 @@ struct Eval {
         }
         for (float& x : o)
             if (!(fabsf(x) < 1e6f)) x = x > 0 ? 1e6f : x < 0 ? -1e6f : 0; // whatever is plugged in, nothing gets endless
+    }
+    template <class F> static float folded(const F& f, double x, double z) { // near the far edges of a loop it turns into what lies before the near ones
+        const double B = 144;
+        x -= floor(x / TILE) * TILE;
+        z -= floor(z / TILE) * TILE;
+        const float tx = smooth((float)(TILE - B), TILE, (float)x), tz = smooth((float)(TILE - B), TILE, (float)z);
+        float h = f(x, z);
+        if (tx > 0) h = lerpf(h, f(x - TILE, z), tx);
+        if (tz > 0) {
+            float h2 = f(x, z - TILE);
+            if (tx > 0) h2 = lerpf(h2, f(x - TILE, z - TILE), tx);
+            h = lerpf(h, h2, tz);
+        }
+        return h;
+    }
+    float solve(const Formula& f, const float* v, const Field* const* in, size_t i, double x, double z, u32 ss) const {
+        float s[64];
+        int n_ = 0;
+        s[0] = 0;
+        for (const Formula::Step& q : f.s) {
+            if (q.op == Formula::NUM) s[n_++] = q.k;
+            else if (q.op == Formula::VAR) {
+                const int k = (int)q.k;
+                s[n_++] = k < 3 ? (in[k] ? (*in[k])[i] : 0) : k == FV_X ? (float)x : k == FV_Z ? (float)z : k < 9 ? v[k - 5] : k == 9 ? (float)seed + v[4] : PI;
+            } else if (q.op == Formula::NEG) s[n_ - 1] = -s[n_ - 1];
+            else if (q.op < Formula::NEG || q.op == Formula::LESS || q.op == Formula::MORE) {
+                const float b = s[--n_];
+                float& a = s[n_ - 1];
+                switch (q.op) {
+                case Formula::ADD: a += b; break;
+                case Formula::SUB: a -= b; break;
+                case Formula::MUL: a *= b; break;
+                case Formula::DIV: a = b != 0 ? a / b : 0; break;
+                case Formula::POW: a = a < 0 ? (b == floorf(b) ? powf(a, b) : 0) : powf(a, b); break;
+                case Formula::LESS: a = a < b ? 1.0f : 0.0f; break;
+                default: a = a > b ? 1.0f : 0.0f;
+                }
+            } else {
+                const int k = q.op - Formula::FN;
+                n_ -= FORMULA_FN[k].takes - 1;
+                float &a = s[n_ - 1], b = FORMULA_FN[k].takes > 1 ? s[n_] : 0, c = FORMULA_FN[k].takes > 2 ? s[n_ + 1] : 0;
+                switch (k) {
+                case FF_SIN: a = sinf(a); break;
+                case FF_COS: a = cosf(a); break;
+                case FF_ABS: a = fabsf(a); break;
+                case FF_SQRT: a = sqrtf(tmax(a, 0.0f)); break;
+                case FF_FLOOR: a = floorf(a); break;
+                case FF_FRACT: a -= floorf(a); break;
+                case FF_SIGN: a = a > 0 ? 1.0f : a < 0 ? -1.0f : 0.0f; break;
+                case FF_EXP: a = expf(tmin(a, 80.0f)); break;
+                case FF_LOG: a = logf(tmax(a, 1e-20f)); break;
+                case FF_MIN: a = tmin(a, b); break;
+                case FF_MAX: a = tmax(a, b); break;
+                case FF_MOD: a = b != 0 ? a - floorf(a / b) * b : 0; break;
+                case FF_ATAN: a = atan2f(a, b); break;
+                case FF_NOISE: a = fabsf(a) < 1e8f && fabsf(b) < 1e8f ? grad(a, b, 0, 0, ss) : 0; break;
+                case FF_HILLS: {
+                    float sum = 0, w = .5f, X = a, Z = b;
+                    for (int o = 0; o < 5 && fabsf(a) < 1e7f && fabsf(b) < 1e7f; o++, w *= .5f, X = X * 2 + .37f, Z = Z * 2 + .61f) sum += (grad(X, Z, 0, 0, ss + 1013 * o) * .5f + .5f) * w;
+                    a = sum;
+                    break;
+                }
+                case FF_CELLS: {
+                    float d = 9;
+                    const int cx = (int)floorf(clampf(a, -1e8f, 1e8f)), cz = (int)floorf(clampf(b, -1e8f, 1e8f));
+                    for (int j = -1; j <= 1; j++)
+                        for (int k2 = -1; k2 <= 1; k2++) {
+                            const u32 h = hash2(cx + k2, cz + j, ss);
+                            const float dx = cx + k2 + (h & 1023) / 1023.0f - a, dz = cz + j + (h >> 10 & 1023) / 1023.0f - b;
+                            d = tmin(d, dx * dx + dz * dz);
+                        }
+                    a = sqrtf(d);
+                    break;
+                }
+                case FF_CLAMP: a = tmax(b, tmin(c, a)); break;
+                case FF_MIX: a = lerpf(a, b, c); break;
+                case FF_SMOOTH: a = a == b ? (c < a ? 0.0f : 1.0f) : smooth(a, b, c); break;
+                default: a = a > 0 ? b : c;
+                }
+            }
+        }
+        return s[0];
+    }
+    void exact(const Node& q, const Spots& s, Field& o) const { // a dot, or a line through dots
+        const float* v = q.v;
+        const size_t N = o.size();
+        const bool every = v[5] > .5f, spot = q.type == N_SPOT;
+        auto from = [&](double x, int c) { return every ? x - floor(x / TILE) * TILE : x; }; // the tile it is in, or the whole world
+        const int near_ = every || loop ? 1 : 0;
+        if (spot) {
+            const float cx = every ? v[0] - floorf(v[0] / TILE) * TILE : v[0], cz = every ? v[1] - floorf(v[1] / TILE) * TILE : v[1];
+            for (size_t i = 0; i < N; i++) {
+                float best = 1e9f;
+                for (int b = -near_; b <= near_; b++)
+                    for (int a = -near_; a <= near_; a++) {
+                        const float dx = (float)fabs(from(s.x[i], 0) - cx + a * TILE), dz = (float)fabs(from(s.z[i], 1) - cz + b * TILE);
+                        best = tmin(best, v[4] > .5f ? tmax(dx, dz) : sqrtf(dx * dx + dz * dz));
+                    }
+                o[i] = v[6] + (v[7] - v[6]) * (1 - smooth(v[2], v[2] + tmax(v[3], .01f), best));
+            }
+            return;
+        }
+        std::vector<Dot2> d = lineThrough(v + DOTS_AT, dotsOf(q.type, v), (int)v[4]);
+        std::vector<float> far_(1, 0);
+        if ((int)v[4] == 2 && d.size() == 2) d.push_back(d[0]);
+        vec3 lo = V(1e9f, 1e9f, 0), hi = -lo;
+        for (size_t i = 0; i < d.size(); i++) {
+            if (i) far_.push_back(far_.back() + sqrtf((d[i].x - d[i - 1].x) * (d[i].x - d[i - 1].x) + (d[i].z - d[i - 1].z) * (d[i].z - d[i - 1].z)));
+            lo = V(tmin(lo.x, d[i].x), tmin(lo.y, d[i].z), 0), hi = V(tmax(hi.x, d[i].x), tmax(hi.y, d[i].z), 0);
+        }
+        const int gives = (int)v[3];
+        const float R = gives ? 1e9f : v[1] * .5f + v[2];
+        for (size_t i = 0; i < N; i++) {
+            float best = 1e9f, along = 0;
+            for (int b = -near_; b <= near_; b++)
+                for (int a = -near_; a <= near_; a++) {
+                    const float x = (float)from(s.x[i], 0) + a * TILE, z = (float)from(s.z[i], 1) + b * TILE;
+                    if (x < lo.x - R || z < lo.y - R || x > hi.x + R || z > hi.y + R) continue;
+                    for (size_t k = 1; k < d.size(); k++) {
+                        const float ex = d[k].x - d[k - 1].x, ez = d[k].z - d[k - 1].z, l2 = tmax(1e-6f, ex * ex + ez * ez), t = clampf(((x - d[k - 1].x) * ex + (z - d[k - 1].z) * ez) / l2, 0, 1);
+                        const float dx = x - d[k - 1].x - ex * t, dz = z - d[k - 1].z - ez * t, dd = dx * dx + dz * dz;
+                        if (dd < best) best = dd, along = lerpf(far_[k - 1], far_[k], t);
+                    }
+                }
+            best = sqrtf(best);
+            o[i] = gives == 1 ? along / tmax(far_.back(), .01f) : gives == 2 ? best : 1 - smooth(v[1] * .5f, v[1] * .5f + tmax(v[2], .01f), best);
+        }
+    }
+
+    // ---- things
+    std::vector<AssetP> built;
+    float mid(int i) { return i < 0 ? 0 : (*get(i))[at(period / 2, period / 2)]; } // things are the same all over a tile: what counts for them is its middle
+    AssetP thing(int id, int variant = 0) { // what a node builds, or null
+        if (id < 0 || NODES[g.n[id].type].fam != F_THING) return AssetP();
+        built.resize(g.n.size());
+        if (!built[id]) {
+            auto o = std::make_shared<Asset>(build(g.n[id]));
+            o->name = g.n[id].title();
+            built[id] = o;
+        }
+        return built[id]->pieces.size() > 80 ? built[id] : variantOf(built[id], variant);
+    }
+    Asset build(const Node& q) {
+        const float *v = q.v, D = PI / 180;
+        Asset o;
+        const AssetP a = q.type == N_THING ? assetFor(q.what, &g.own, 0) : thing(q.in[0]);
+        if (q.type == N_JOIN) {
+            for (int k = 0; k < (q.off ? 1 : 4); k++)
+                if (AssetP b = thing(q.in[k])) addMoved(o, *b, xfIdent(), V(1, 1, 1), V(1, 1, 1));
+            return o;
+        }
+        if (!a) return o;
+        if (q.off) return q.type == N_THING ? o : *a;
+        if (q.type == N_THING || q.type == N_MOVE) {
+            const float size = v[6] * (q.type == N_MOVE && q.in[2] >= 0 ? tmax(.001f, mid(q.in[2])) : 1), turn = q.type == N_MOVE ? mid(q.in[1]) * 360 : 0;
+            addMoved(o, *a, turnXf(V(v[0], v[1], v[2]), (v[3] + turn) * D, v[4] * D, v[5] * D), V(v[7], v[8], v[9]) * size, V(v[10], v[11], v[12]));
+            return q.type == N_MOVE && v[13] > .5f ? mirrored(o) : o;
+        }
+        if (q.type == N_REPEAT) {
+            const int n_ = tmax(0, tmin(400, (int)floorf((q.in[1] >= 0 ? mid(q.in[1]) : v[1]) + .5f))), how = (int)v[0], side = (int)ceilf(sqrtf((float)tmax(n_, 1)));
+            const float w = v[2], levels = tmax(1.0f, cbrtf((float)n_));
+            u32 r = hash2((int)v[9], 77, seed + 919) | 1;
+            for (int i = 0; i < n_; i++) {
+                float luck[5];
+                for (float& l : luck) l = rnd01(r);
+                if (luck[4] < v[8]) continue;
+                const float size = powf(v[5], (float)i), an = 2 * PI * i / tmax(n_, 1), ga = i * 2.399963f;
+                float yaw = v[4] * i;
+                vec3 p = V(i * w, 0, 0);
+                if (how == 1) {
+                    const float R = n_ > 1 ? w * .5f / sinf(PI / n_) : 0;
+                    p = V(sinf(an) * R, 0, -cosf(an) * R);
+                    yaw += an / D;
+                } else if (how == 2) p = V((i % side - (side - 1) * .5f) * w, 0, (i / side - (tmax(n_ - 1, 0) / side) * .5f) * w);
+                else if (how == 3) p = V(sinf(ga) * w * sqrtf((float)i) * .6f, 0, -cosf(ga) * w * sqrtf((float)i) * .6f), yaw += ga / D;
+                else if (how == 4) {
+                    const float l = floorf((1 - cbrtf(1 - (i + .5f) / n_)) * levels), R = w * .55f * sqrtf(n_ * 1.6f) / sqrtf(levels) * (1 - l / levels) * sqrtf(luck[0]);
+                    p = V(sinf(ga) * R, l * w * .62f, -cosf(ga) * R), yaw += luck[1] * 360;
+                } else if (how == 5) p = V(0, i * w, 0);
+                p.y += v[3] * i;
+                p += V(luck[0] - .5f, 0, luck[1] - .5f) * (w * v[6] * .8f);
+                yaw += (luck[2] - .5f) * 180 * v[6];
+                const AssetP b = v[7] > .5f && a->pieces.size() <= 80 ? variantOf(a, i % 5) : a;
+                addMoved(o, *b, turnXf(p, yaw * D, 0, 0), V(1, 1, 1) * (size * (1 + (luck[3] - .5f) * .6f * v[6])), V(1, 1, 1));
+            }
+            return o;
+        }
+        o = flat(*a);
+        if (q.type == N_KNOB) turnKnob(o, q.what, q.in[1] >= 0 ? mid(q.in[1]) : v[0]);
+        else o.lamps.push_back(V(v[0], v[1], v[2]));
+        return o;
     }
     static float curve(const float* p, float t) { // through five points, without bumps in between
         float x = t * 4;
@@ -1093,11 +1449,11 @@ struct Eval {
         const int from = q.in[0], type = from < 0 ? -1 : g.n[from].type;
         std::fill(o.begin(), o.end(), R);
         if (type < 0 || (NODES[type].fam == F_OUT && g.n[from].off)) {
-        } else if (type == N_SCATTER) {
+        } else if (isStand(type)) {
             Places p;
             if (things) things(from, R, p);
             for (auto& k : p) mark(o, k.first, k.second, R, 0);
-        } else if (type == N_ROADS) nearRoads(from, R, o);
+        } else if (isLane(type)) nearRoads(from, R, o);
         else {
             const int r = (int)ceilf(R / st);
             const bool water = type == N_WORLD;
@@ -1230,6 +1586,10 @@ struct Eval {
 };
 
 // ---- roads that find their own way
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 static bool roadStyle(const std::string& what, grow::Made& q) { // "grown:country road", or "mesh:" and a whole recipe
     size_t c = what.find(':');
     if (c == std::string::npos) return false;
@@ -1262,13 +1622,15 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
             if (g.n[j].type == N_ROADS && !queued[j] && g.uses(i, (int)j)) queue((int)j);
         ord.push_back(i);
     };
+    for (size_t i = 0; i < g.n.size(); i++) // those laid by hand come first: the others join them
+        if (g.n[i].type == N_LANE) queue((int)i);
     for (size_t i = 0; i < g.n.size(); i++) queue((int)i);
     for (size_t turn = 0; turn < 2 * g.n.size(); turn++) { // roads first, then the power lines: those keep off them
         const size_t gi = ord[turn % g.n.size()];
         for (size_t i = 0; turn == g.n.size() && i < flows.size(); i++) // no road stops a few steps before another
             for (int c = 0; c < 2; c++) {
                 const Road& me = *o.lanes[i];
-                if (c ? me.borderB : me.borderA) continue;
+                if ((c ? me.borderB : me.borderA) || flows[i]->closed) continue;
                 const vec3 p = c ? me.dots.back() : me.dots.front();
                 vec3 to = p;
                 float best = 11, y;
@@ -1291,9 +1653,34 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
             }
         const Node& nd = g.n[gi];
         grow::Made style;
-        if (nd.type != N_ROADS || nd.off || !roadStyle(nd.what, style)) continue;
+        if (!isLane(nd.type) || nd.off || !roadStyle(nd.what, style)) continue;
         const bool wires = grow::isLine(style);
         if (wires != (turn >= g.n.size())) continue;
+        if (nd.type == N_LANE) {
+            const bool every = nd.v[5] > .5f;
+            const int n_ = dotsOf(nd.type, nd.v);
+            if (!wires) style.v[grow::RD_TRAFFIC] = tmin(1.0f, style.v[grow::RD_TRAFFIC] + nd.v[1]);
+            auto rd = std::make_shared<Road>();
+            rd->q = style, rd->node = (int)gi, rd->tx = tx, rd->tz = tz;
+            bool in = false;
+            for (int i = 0; i < n_; i++) {
+                vec3 p = V(nd.v[DOTS_AT + i * 2], 1, nd.v[DOTS_AT + i * 2 + 1]);
+                if (endless && !every) p.x -= tx * TILE, p.z -= tz * TILE;
+                in = in || (p.x >= 0 && p.x <= TILE && p.z >= 0 && p.z <= TILE);
+                if (endless) p.x = clampf(p.x, 0, TILE), p.z = clampf(p.z, 0, TILE); // a road stays on its tile
+                if (rd->dots.empty() || len(p - rd->dots.back()) > .5f) rd->dots.push_back(p);
+            }
+            if ((endless && !in) || rd->dots.size() < 2) continue;
+            const bool ring = nd.v[2] > .5f && rd->dots.size() > 2;
+            if (ring) rd->dots.push_back(rd->dots.front());
+            auto edge = [&](vec3 p) { return endless && !ring && (p.x <= 0 || p.z <= 0 || p.x >= TILE || p.z >= TILE); };
+            rd->borderA = edge(rd->dots.front()), rd->borderB = edge(rd->dots.back());
+            FlowP f = flowOf(*rd);
+            if (f->len < 8) continue;
+            o.lanes.push_back(rd);
+            flows.push_back(f);
+            continue;
+        }
         if (!wires) style.v[grow::RD_TRAFFIC] = tmin(1.0f, style.v[grow::RD_TRAFFIC] + nd.v[5]);
         std::shared_ptr<Field> m = e.get((int)gi);
         const u32 ss = seed * 6151u + (u32)nd.v[4] * 3571u + 9173u;
@@ -1543,6 +1930,12 @@ static void growLanes(const Graph& g, u32 seed, bool endless, int tx, int tz, Ev
     }
 }
 
+#include "layers.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast, until the end of the file
+#pragma optimize("gs", on)
+#endif
+
 // ---- a whole tile
 struct Rounds { // what one time round hands to the next
     std::vector<std::shared_ptr<Field>> back, memo;
@@ -1660,8 +2053,17 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         AssetP a[3];
         float thin;
     };
+    std::shared_ptr<Field> layer; // the tops of the layers above, as soon as somebody asks
+    auto tops = [&]() -> const Field* {
+        if (!layer) layer = layerTops(g, e, H);
+        return layer.get();
+    };
+    auto oneOf = [&](const Node& q, bool other, int variant) {
+        const int in = q.in[other ? 4 : 3];
+        return in >= 0 ? e.thing(in, variant) : assetFor(other ? q.into : q.what, &g.own, variant);
+    };
     auto kindsOf = [&](const Node& q) {
-        Kinds k = { { assetFor(q.what, &g.own, 0), assetFor(q.what, &g.own, 1), assetFor(q.what, &g.own, 2) }, 1 };
+        Kinds k = { { oneOf(q, false, 0), oneOf(q, false, 1), oneOf(q, false, 2) }, 1 };
         if (!k.a[0] || k.a[0]->pieces.empty()) k.a[0].reset();
         else {
             const int per = tmax(1, (int)(TILE / q.v[1] + .5f));
@@ -1694,14 +2096,25 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         if (sizes) t.size = lerpf(v[6], v[7], clampf((*sizes)[t.p] * .8f + luck * .2f, 0, 1));
         float chance = v[0] * thin * m[t.p];
         if (v[2] > 0) chance *= lerpf(1, 2.4f * smooth(.46f, .62f, e.layered(0, (endless ? (tx + dx) * TILE : 0) + t.x, (endless ? (tz + dz) * TILE : 0) + t.z, 56, 56, 3, .6f, ss + 9)), v[2]);
-        const Field& U = rf && v[16] > .5f && v[16] < 1.5f ? *rf : H; // how steep it is where it holds on
-        const bool wall = v[16] > 3.5f;
+        const Field* T = v[16] > 4.5f ? tops() : 0;
+        if (v[16] > 4.5f && !T) return false;
+        const Field& U = T ? *T : rf && v[16] > .5f && v[16] < 1.5f ? *rf : H; // how steep it is where it holds on
+        const bool wall = v[16] > 3.5f && !T;
         if (!wall && (roll >= chance || norm(V(U[t.p - 1] - U[t.p + 1], 2 * GCELL, U[t.p - e.n] - U[t.p + e.n])).y < steep)) return false;
         const float gx = clampf(t.x / GCELL, 0, GN - .001f), gz = clampf(t.z / GCELL, 0, GN - .001f);
         float fx = gx - (int)gx, fz = gz - (int)gz; // the way TileData::ground does it
         const float* c = &H[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
         t.y = fx + fz <= 1 ? c[0] + (c[1] - c[0]) * fx + (c[e.n] - c[0]) * fz : c[e.n + 1] + (c[e.n] - c[e.n + 1]) * (1 - fx) + (c[1] - c[e.n + 1]) * (1 - fz);
         const bool one = fx + fz <= 1;
+        if (T) {
+            const float* k = &(*T)[e.at((int)gx + dx * GN, (int)gz + dz * GN)];
+            if (tmin(tmin(k[0], k[1]), tmin(k[e.n], k[e.n + 1])) < NO_LAYER * .5f) return false; // too close to its edge
+            const float y = lerpf(lerpf(k[0], k[1], fx), lerpf(k[e.n], k[e.n + 1], fx), fz);
+            if (y < t.y) return false; // it is under the ground there
+            t.y = y;
+            t.n = norm(V(k[0] - k[1], GCELL, k[0] - k[e.n]));
+            return !rf || y + 1.2f < (*rf)[t.p];
+        }
         if (wall || rf) t.n = norm(V(one ? c[0] - c[1] : c[e.n] - c[e.n + 1], GCELL, one ? c[0] - c[e.n] : c[1] - c[e.n + 1])); // the triangle it is on
         if (rf && v[16] < .5f && v[9] > .5f && t.n.y < steep - .04f) return false; // the corner next to it may be level, but this is a wall
         if (wall) { // a wall is higher than it is wide from above, so more grow in a patch of it
@@ -1750,7 +2163,8 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         const float* v = q.v;
         std::shared_ptr<Field> m = e.get(i), sizes, turns;
         if (q.in[1] >= 0) sizes = e.get(q.in[1]);
-        if (q.in[2] >= 0 && !q.into.empty()) turns = e.get(q.in[2]);
+        if (q.in[2] >= 0 && (!q.into.empty() || q.in[4] >= 0)) turns = e.get(q.in[2]);
+        const bool hangs_ = o.hang; // all of it, from a city that does
         AssetP other[5][3]; // from the one to the other in five steps
         bool tried[5][3] = {};
         const int per = tmax(1, (int)(TILE / v[1] + .5f));
@@ -1791,7 +2205,7 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                         for (int a = tmax(0, c0 - rad); a <= tmin(GN - 1, c0 + rad); a++)
                             if ((a - c0) * (a - c0) + (b - c1) * (b - c1) <= rad * rad + 1) taken[b * GN + a] = 1;
                 }
-                const float hold = holds == ON_ROOF ? -1.0f : 1.0f;
+                const float hold = (holds == ON_ROOF) != hangs_ ? -1.0f : 1.0f;
                 float lift = v[15] > 0 ? v[15] * (.25f + .75f * (hash2((int)(which & 0xffff), 5, 77) % 1000) / 1000.0f) : 0; // each at a height of its own
                 if (lift > 0 && v[4] > 1.5f) lift = tmin(lift, tmax(0.0f, o.water - t.y - 1.5f * size)); // it stays in the water
                 if (lift > 0) lift = tmin(lift, t.room * .8f);
@@ -1810,12 +2224,13 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 } else if (holds == ON_ROOF && down[kinds[which % 3] ? which % 3 : 0]) at.t.y -= high * size;
                 else if (holds == ON_ROOF) at.x = -at.x, at.y = -at.y;
                 else if (v[9] > 0 && holds != ON_WATER) {
-                    vec3 up = norm(mix(V(0, 1, 0), rf && holds == ON_GROUND ? t.n : nor[t.k], v[9])), f = norm(cross(up, at.x));
+                    vec3 up = norm(mix(V(0, 1, 0), holds == ON_LAYER || (rf && holds == ON_GROUND) ? t.n : nor[t.k], v[9])), f = norm(cross(up, at.x));
                     at.z = f * -1.0f;
                     if (dot(at.z, turnXf(V(0, 0, 0), t.yaw, 0, 0).z) < 0) at.z = -at.z;
                     at.y = up;
                     at.x = norm(cross(at.y, at.z));
                 }
+                if (hangs_) at.y = -at.y, at.z = -at.z;
                 const float dk = 1 + (t.shade - .5f) * .7f * v[13], h2 = (t.hue - .5f) * .35f * v[13];
                 const vec3 tint = V(v[10] * dk * (1 + h2), v[11] * dk, v[12] * dk * (1 - h2));
                 AssetP a = kinds[which % 3] ? kinds[which % 3] : kinds[0];
@@ -1832,12 +2247,12 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                     const int w = which % 3, st = tmax(0, tmin(4, (int)floorf(share * 4 + .5f + (share > .02f && share < .98f ? luck - .5f : 0))));
                     if (st && !tried[st][w]) {
                         tried[st][w] = true;
-                        AssetP b = assetFor(q.into, &g.own, w);
+                        AssetP b = oneOf(q, true, w);
                         other[st][w] = st == 4 ? b : between(a, b, st / 4.0f);
                     }
                     if (st && other[st][w]) a = other[st][w];
                     else if (st && luck < share) // nothing in between: the one or the other
-                        if (AssetP b = assetFor(q.into, &g.own, w)) a = b;
+                        if (AssetP b = oneOf(q, true, w)) a = b;
                 }
                 if (a->pieces.empty()) continue;
                 const size_t first = o.parts.size();
@@ -1858,7 +2273,20 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
         state[i] = 2;
     };
     const bool all = once && endless; // what comes back has to be the same numbers next door, all the way in: count whatever could grow
+    auto spotOf = [&](const Node& q, vec3& p) { // where a Put here is, from the corner of this tile. False: on another one
+        p = V(q.v[0], 0, q.v[1]);
+        if (endless && q.v[5] < .5f) p.x -= tx * TILE, p.z -= tz * TILE;
+        else p.x -= floorf(p.x / TILE) * TILE, p.z -= floorf(p.z / TILE) * TILE;
+        return p.x >= 0 && p.z >= 0 && p.x < TILE && p.z < TILE;
+    };
     e.things = [&](int i, float R, Eval::Places& p) {
+        if (g.n[i].type == N_PLACE) {
+            vec3 a;
+            const bool here = spotOf(g.n[i], a), every = endless && g.n[i].v[5] > .5f;
+            for (int k = every ? 0 : 4; k < (every ? 9 : 5); k++)
+                if (!g.n[i].off && (here || endless) && fabsf(a.x) < 1e5f && fabsf(a.z) < 1e5f) p.push_back(std::make_pair(a.x + (k % 3 - 1) * TILE, a.z + (k / 3 - 1) * TILE));
+            return;
+        }
         if (!all) place(i);
         if (all ? g.n[i].off || g.n[i].type != N_SCATTER || !kindsOf(g.n[i]).a[0] : state[i] != 2) return;
         if (!endless) {
@@ -1888,6 +2316,38 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                     }
             }
     };
+    // whole cities, and the things that have a place of their own: everything else keeps away from them
+    std::vector<float> covered(GW * GW, 1); // how much of the ground is painted, and not hangtown's grass and streets
+    std::vector<TileP> whose(GW * GW);
+    for (size_t i = 0; i < g.n.size(); i++)
+        if (g.n[i].type == N_CITY && !g.n[i].off) putCity(g.n[i], g.n[i].in[0] >= 0 ? e.get(g.n[i].in[0]).get() : 0, e, endless, tx, tz, o, w.v[5] > .5f, taken, col, covered, whose);
+    for (size_t i = 0; i < g.n.size(); i++) {
+        const Node& q = g.n[i];
+        vec3 p;
+        if (q.type != N_PLACE || q.off || !spotOf(q, p)) continue;
+        const AssetP a = q.in[0] >= 0 ? e.thing(q.in[0]) : assetFor(q.what, &g.own, 0);
+        if (!a || a->pieces.empty()) continue;
+        const int R = (int)(q.v[8] / GCELL + .5f), cx = (int)(p.x / GCELL), cz = (int)(p.z / GCELL), k = (int)(p.z / GCELL + .5f) * GW + (int)(p.x / GCELL + .5f);
+        for (int z = tmax(0, cz - R); z <= tmin(GN - 1, cz + R) && q.v[8] > 0; z++)
+            for (int x = tmax(0, cx - R); x <= tmin(GN - 1, cx + R); x++)
+                if ((x - cx) * (x - cx) + (z - cz) * (z - cz) <= R * R + 1) taken[z * GN + x] = 1;
+        p.y = o.ground(p.x, p.z);
+        vec3 up = nor[k];
+        if ((int)q.v[6] == 1 && tops())
+            if (const float y = (*tops())[e.at(k % GW, k / GW)]; y > NO_LAYER * .5f) p.y = tmax(p.y, y), up = V(0, 1, 0);
+        if ((int)q.v[6] == 2 && o.water > NO_WATER * .5f) p.y = tmax(p.y, o.water), up = V(0, 1, 0);
+        if ((int)q.v[6] == 3) p.y = 0, up = V(0, 1, 0);
+        p.y += q.v[4] * (o.hang ? -1 : 1);
+        Xf at = turnXf(p, q.v[2] * PI / 180 + (q.in[1] >= 0 ? e.mid(q.in[1]) * 2 * PI : 0), 0, 0);
+        if (q.v[7] > 0) {
+            at.y = norm(mix(V(0, 1, 0), up, q.v[7]));
+            at.z = norm(at.z - at.y * dot(at.z, at.y));
+            at.x = cross(at.y, at.z);
+        }
+        if (o.hang) at.y = -at.y, at.z = -at.z;
+        stamp(*a, at, q.v[3] * (q.in[2] >= 0 ? tmax(.001f, e.mid(q.in[2])) : 1), V(q.v[9], q.v[10], q.v[11]), 0, o);
+        if (!q.what.compare(0, 6, "object")) o.nBuild++;
+    }
     if (!once || e.onRoads()) growLanes(g, seed, endless, tx, tz, e, o);
     if (once) {
         const int n = e.n;
@@ -1929,13 +2389,22 @@ static bool growOnce(const Graph& g, u32 seed, bool endless, int tx, int tz, Til
                 double X = e.base.x[p], Z = e.base.z[p];
                 float n1 = q.v[7] > 0 || !t ? e.layered(0, X, Z, 32, 32, 3, .6f, 4243) : .5f, s = t ? clampf((*t)[p], 0, 1) : clampf((n1 - .5f) * 2.4f + .5f, 0, 1), cover = (*m)[p];
                 cover = lerpf(cover, smooth(.3f, .7f, cover + (n1 - .5f) * 1.2f), q.v[7]) * q.v[6];
-                col[k] = mix(col[k], mix(a, b, s), clampf(cover, 0, 1));
+                cover = clampf(cover, 0, 1);
+                const float sum = cover + (1 - cover) * covered[k];
+                if (cover <= 0) continue;
+                col[k] = mix(col[k], mix(a, b, s), covered[k] >= 1 ? cover : cover / sum);
+                covered[k] = sum;
+                whose[k].reset();
             }
     }
     for (int k = 0; k < GW * GW; k++) {
-        GroundV v = { o.h[k], 14, 0, packSn(nor[k].x, nor[k].z), packCol(col[k]) };
+        const float up = o.hang ? -1.0f : 1.0f;
+        GroundV v = { o.h[k], o.road[k], packUn(o.town[k], o.wood[k]), packSn(nor[k].x * up, nor[k].z * up), packCol(col[k], covered[k]) };
+        if (whose[k]) v = whose[k]->gpu[k];
         o.gpu[k] = v;
     }
+    for (size_t i = 0; i < g.n.size(); i++)
+        if (g.n[i].type == N_SLAB && !g.n[i].off) growLayer(e, g.n[i], H, endless, tx, tz, o);
     for (size_t i = 0; i < g.n.size(); i++) // paintings first: the rest keeps away from them
         if (g.n[i].type == N_SCATTER && !g.n[i].off && (int)g.n[i].v[16] == ON_WALL && paints(kindsOf(g.n[i]))) place((int)i);
     for (size_t i = 0; i < g.n.size(); i++) place((int)i);
@@ -2034,7 +2503,14 @@ static void sketchGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, 
                     float bend = 32 + 11 * sinf(z * .13f), way = tmin(fabsf(x - bend), fabsf(z - 20 - .3f * x) + (x < bend ? 0 : 40));
                     c = mix(V(.80f, .84f, .83f), V(.62f, .72f, .52f), clampf(a, 0, 1));
                     if (way < 3.2f) c = way < .6f ? V(.95f, .93f, .86f) : V(.36f, .36f, .38f);
-                } else if (q.type == N_ROOF) c = mix(V(q.v[5], q.v[6], q.v[7]), V(q.v[2], q.v[3], q.v[4]) * 1.3f, clampf(((*f)[p] - lo) / (hi - lo), 0, 1));
+                } else if (q.type == N_LANE || q.type == N_PLACE) c = V(.62f, .72f, .52f);
+                else if (q.type == N_SLAB) c = mix(V(.80f, .84f, .83f), mix(V(q.v[7], q.v[8], q.v[9]), V(q.v[10], q.v[11], q.v[12]), (x ^ z) & 8 ? .7f : .3f), a > .5f ? 1.0f : 0.0f);
+                else if (q.type == N_SKYCOLOR) c = mix(V(q.v[1], q.v[2], q.v[3]), V(q.v[4], q.v[5], q.v[6]), x / (SK - 1.0f));
+                else if (q.type == N_ORB) {
+                    const float dx = (x - 31.5f) / 20, dz = (z - 31.5f) / 20, r = sqrtf(dx * dx + dz * dz);
+                    c = r < 1 ? mix(V(q.v[13], q.v[14], q.v[15]), V(q.v[16], q.v[17], q.v[18]), .5f + .5f * sinf(dz * 8)) * (q.v[0] < .5f ? 1.0f : clampf(1.1f - .4f * (dx + dz + 1), .15f, 1)) : V(.06f, .08f, .14f);
+                } else if (NODES[q.type].fam == F_LOOK) c = mix(V(.30f, .48f, .72f), V(.86f, .84f, .78f), z / (SK - 1.0f));
+                else if (q.type == N_ROOF) c = mix(V(q.v[5], q.v[6], q.v[7]), V(q.v[2], q.v[3], q.v[4]) * 1.3f, clampf(((*f)[p] - lo) / (hi - lo), 0, 1));
                 else if (q.type == N_LIFE) c = mix(V(.55f, .70f, .76f), V(.10f, .30f, .42f), clampf(a, 0, 1));
                 else if (q.type == N_WEATHER) c = mix(V(.55f, .72f, .88f), V(.36f, .40f, .47f), clampf(a * q.v[1], 0, 1));
                 else if (q.type == N_SCATTER) c = mix(V(.80f, .84f, .83f), V(.20f, .36f, .24f), (hash2(x, z, 5) & 255) / 255.0f < a * (.25f + q.v[0] * .6f) ? 1.0f : a * .25f);
@@ -2043,6 +2519,18 @@ static void sketchGraph(const Graph& g, u32 seed, bool endless, int tx, int tz, 
                 o[1] = (u8)(clampf(c.y, 0, 1) * 255);
                 o[2] = (u8)(clampf(c.z, 0, 1) * 255);
             }
+        if (NODES[q.type].fam == F_THING || q.type == N_PLACE)
+            if (AssetP a = NODES[q.type].fam == F_THING ? e.thing((int)i) : q.in[0] >= 0 ? e.thing(q.in[0]) : assetFor(q.what, &g.own, 0)) portrait(*a, SK, &out[i * SK * SK * 4]);
+        if (q.type == N_LANE) { // where it runs, on the tile
+            const std::vector<Dot2> d = lineThrough(q.v + DOTS_AT, dotsOf(q.type, q.v), q.v[2] > .5f ? 2 : 1);
+            for (size_t k = 1; k < d.size(); k++)
+                for (int t = 0; t < 24; t++) {
+                    const int x = (int)(lerpf(d[k - 1].x, d[k].x, t / 24.0f) / TILE * SK), z = (int)(lerpf(d[k - 1].z, d[k].z, t / 24.0f) / TILE * SK);
+                    for (int b = z - 1; b <= z + 1; b++)
+                        for (int a = x - 1; a <= x + 1; a++)
+                            if (a >= 0 && b >= 0 && a < SK && b < SK) memset(&out[(i * SK * SK + b * SK + a) * 4], 92, 3);
+                }
+        }
     }
 }
 
@@ -2103,8 +2591,12 @@ static bool graphLine(Graph& g, const std::string& k, const std::string& v) { //
 }
 static void checkGraph(Graph& g) { // after reading a file: no wire to nowhere, none in circles
     std::vector<Node> was = g.n;
-    for (Node& q : g.n) q.in[0] = q.in[1] = q.in[2] = -1;
+    for (Node& q : g.n)
+        for (int& i : q.in) i = -1;
     for (size_t i = 0; i < was.size(); i++)
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < NI; k++)
             if (was[i].in[k] >= 0 && was[i].in[k] < (int)was.size()) g.plug(was[i].in[k], (int)i, k);
 }
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif

@@ -29,7 +29,10 @@ void App::commit() {
         if (!used) grow::retire(id);
     }
     drafts.clear();
-    if (!hist.empty() && sameScene(hist[histAt].s, s) && hist[histAt].baked == baked) return;
+    if (!hist.empty() && hist[histAt].baked == baked) {
+        if (sameScene(hist[histAt].s, s)) return;
+        if (s.graph && clockDrives(*s.graph) && sameGrowth(hist[histAt].s, s) && hist[histAt].s.edits == s.edits && sameLay(hist[histAt].s.lay, s.lay)) return; // only its clock went on
+    }
     if (!hist.empty()) hist.resize(histAt + 1);
     Snap q = { s, baked };
     hist.push_back(q);
@@ -791,21 +794,34 @@ void App::fitBoard() {
     boardZ = clampf(tmin(boardW / k / (x1 - x0 + 40), (boardH / k - 34) / (y1 - y0 + 24)), .42f, 1);
 }
 void App::addNodeMenu(float mx, float my, float gx, float gy, int from) {
-    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "goes into the world", "land, sky and things" };
-    const bool only = from >= 0 && s.graph && NODES[s.graph->n[from].type].fam == F_OUT; // all you can ask of those is how near they are
+    static const char* const F[F_COUNT] = { "where it starts", "change it", "put together", "goes into the world", "land, sky and things", "things to build", "sky and layout" };
+    if (!s.graph) return;
+    auto goesIn = [this, from](int type) { // is there an input it fits into?
+        Graph t = *s.graph;
+        t.n.push_back(newNode(type));
+        return t.slotFor(from, (int)t.n.size() - 1) >= 0;
+    };
     std::vector<PopCol> cols;
     for (int f1 = 0; f1 < F_COUNT; f1++) {
         PopCol c;
         c.name = F[f1];
         for (int i = 0; i < N_COUNT; i++)
-            if (NODES[i].fam == f1 && (from < 0 || NODES[i].nIn) && (!only || i == N_NEAR) &&!(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
+            if (NODES[i].fam == f1 && (from < 0 || goesIn(i)) && !(i == N_WORLD && s.graph && s.graph->find(N_WORLD) >= 0)) c.items.push_back(std::make_pair(std::string(NODES[i].name), i));
         if (!c.items.empty()) cols.push_back(c);
     }
     openPop(mx, my, cols, [this, gx, gy, from](int t) {
         editGraph([&](Graph& g) {
             Node n = newNode(t, gx, gy);
+            if (t == N_SKYIS) n.what = nameOfSky(s.sky.id); // as it is now
+            if (t == N_STYLE) n.what = style::all()[s.style.id].name;
+            if (t == N_LAYOUT) {
+                const Layout& l = s.lay;
+                const float v[10] = { (float)l.mode, (float)l.shape, (float)l.wraps, (float)l.inside, (float)l.round, l.cx, l.cz, l.size, l.thick, l.block > 4 ? 4.0f : l.block > 2 ? 3.0f : l.block };
+                memcpy(n.v, v, sizeof v);
+            }
             g.n.push_back(n);
-            if (from >= 0) g.plug(from, (int)g.n.size() - 1, 0);
+            const int to = (int)g.n.size() - 1;
+            if (from >= 0) g.plug(from, to, g.slotFor(from, to));
         });
         node = (int)s.graph->n.size() - 1;
     });
@@ -843,7 +859,12 @@ void App::mutate() { // the same nodes, with other numbers in them
                 q.v[5] = floorf((rnd01(r) - .5f) * 3000);
                 continue;
             }
-            if (d.fam != F_SOURCE && q.type != N_PRINT && q.type != N_WARP && q.type != N_SPREAD) continue;
+            if (q.type == N_SPOT || q.type == N_LINE || q.type == N_GLOBE) continue; // you said where
+            if (q.type == N_CITY) {
+                q.v[1] = (float)(rnd32(r) % 10000);
+                continue;
+            }
+            if (d.fam != F_SOURCE && q.type != N_REPEAT && q.type != N_PRINT && q.type != N_WARP && q.type != N_SPREAD) continue;
             for (int i = 0; i < d.nPar; i++) {
                 const ParamDef& p = d.p[i];
                 std::string nm = p.name;
@@ -858,6 +879,181 @@ void App::mutate() { // the same nodes, with other numbers in them
         }
     });
 }
+void App::asNodes() { // hangtown or Fort Worth, the way it is now, as a graph
+    if (s.kind || s.graph || GENS[s.land.gen].graph) return;
+    const Recipe was = s.land;
+    auto g = std::make_shared<Graph>();
+    Node c = newNode(N_CITY, 0, 0), w1 = newNode(N_WORLD, 220, 0);
+    c.what = GENS[was.gen].id;
+    c.v[0] = (float)was.preset, c.v[1] = (float)tmin(was.seed, 99999u);
+    char b[40];
+    for (int i = 0; i < GENS[was.gen].nPar; i++) {
+        snprintf(b, sizeof b, "%s%.9g", i ? " " : "", was.v[i]);
+        c.into += b;
+    }
+    w1.in[0] = 0;
+    g->n = { c, w1 };
+    const EditsP e = s.edits;
+    int at_ = 0;
+    for (int i = 0; i < NGEN; i++)
+        if (GENS[i].graph && worlds::isStart(i)) {
+            at_ = i;
+            break;
+        }
+    setLand(s, at_, worlds::cityStart(), 0);
+    s.land.seed = 1;
+    s.graph = g;
+    s.edits = e;
+    changed();
+    node = 0;
+    nodes = fitNext = true;
+    say("the whole city is one node now. Give it a mask to keep only a part of it, or add to it with other nodes");
+}
+// The dots of a node, on a map of the tile, to drag about
+bool App::dotMap(int i, Node& q, float x, float& y, float w1) {
+    const float K = k;
+    const int n = dotsOf(q.type, q.v);
+    const bool every = q.v[5] > .5f, far_ = s.lay.mode == LAY_ENDLESS && !every;
+    const float bx = far_ ? cam.tx * TILE : 0, bz = far_ ? cam.tz * TILE : 0, sc = w1 / TILE;
+    float* v = q.v + dotAt(q.type);
+    bool diff = false;
+    y += 6 * K;
+    const int wi = s.graph->find(N_WORLD);
+    if (sketched && wi >= 0 && wi < 640 && sketchOf && wi < (int)sketchOf->n.size()) {
+        const float u = (wi % 32) * (float)SK / Renderer::ATLAS_W, t = (SKETCH_Y + wi / 32 * SK) / (float)Renderer::ATLAS_H;
+        const Col c = { 1, 1, 1 };
+        ui.quad(x, y, x + w1, y + w1, u, t, u + SK / (float)Renderer::ATLAS_W, t + SK / (float)Renderer::ATLAS_H, 2, c, 1);
+    } else
+        ui.rect(x, y, w1, w1, WATER);
+    auto X = [&](float a) { return x + clampf(a - (every ? TILE * floorf(a / TILE) : bx), 0, TILE) * sc; };
+    auto Z = [&](float a) { return y + clampf(a - (every ? TILE * floorf(a / TILE) : bz), 0, TILE) * sc; };
+    if (n > 1) {
+        const std::vector<Dot2> d = lineThrough(v, n, q.type == N_LINE ? (int)q.v[4] : q.v[2] > .5f ? 2 : 1);
+        for (size_t a = 1; a < d.size(); a++) ui.line(X(d[a - 1].x), Z(d[a - 1].z), X(d[a].x), Z(d[a].z), 2.5f * K, MARK);
+    } else if (q.type == N_SPOT)
+        for (int a = 0; a < 40; a++) {
+            const float p = a * PI / 20, p2 = (a + 1) * PI / 20, r = q.v[2] * sc, cx = X(v[0]), cz = Z(v[1]);
+            auto in = [&](float b, float lo) { return clampf(b, lo, lo + w1); };
+            ui.line(in(cx + cosf(p) * r, x), in(cz + sinf(p) * r, y), in(cx + cosf(p2) * r, x), in(cz + sinf(p2) * r, y), 1.5f * K, MARK);
+        }
+    for (int a = 0; a < n; a++) {
+        const std::string id = "dot" + std::to_string(i) + "_" + std::to_string(a);
+        const float px = X(v[a * 2]), pz = Z(v[a * 2 + 1]);
+        if (ui.in.pressed && ui.over(px - 8 * K, pz - 8 * K, 16 * K, 16 * K)) ui.active = id;
+        if (ui.active == id && ui.in.down) {
+            const float nx = bx + floorf(clampf((ui.in.x - x) / sc, 0, TILE - 1)), nz = bz + floorf(clampf((ui.in.y - y) / sc, 0, TILE - 1));
+            diff = diff || nx != v[a * 2] || nz != v[a * 2 + 1];
+            v[a * 2] = clampf(nx, -4096, 4096), v[a * 2 + 1] = clampf(nz, -4096, 4096);
+        }
+        ui.rect(px - 4 * K, pz - 4 * K, 8 * K, 8 * K, WHITE);
+        ui.rect(px - 3 * K, pz - 3 * K, 6 * K, 6 * K, ui.active == id ? MARK : INK);
+    }
+    ui.frame(x, y, w1, w1, K, SOFT);
+    y += w1 + 6 * K;
+    return diff;
+}
+AssetP App::thingOf(int i) { // what a node builds
+    if (!s.graph || i < 0 || i >= (int)s.graph->n.size()) return AssetP();
+    Eval e(*s.graph, s.land.seed, s.lay.mode != LAY_ENDLESS, 0, 0, 8);
+    e.sky = skyInOf(s);
+    return e.thing(i);
+}
+// What goes with a node besides its numbers: a formula, a city, the name of a knob
+void App::nodeWords(int i, Node& q, float x, float& y, float w1) {
+    const float K = k;
+    auto set = [this, i](std::string w2) {
+        editGraph([&](Graph& g) {
+            if (i < (int)g.n.size()) g.n[i].what = w2;
+        });
+    };
+    auto row = [&](const char* label, const std::string& now) {
+        y += 4 * K;
+        ui.write(x, ui.mid(y, 24 * K, BODY), label, BODY, INK);
+        const bool hit = ui.button("w" + std::to_string(i) + label, x + 60 * K, y, w1 - 60 * K, 24 * K, now);
+        y += 30 * K;
+        return hit;
+    };
+    const float px = ui.in.x - 260 * K;
+    if (q.type == N_FORMULA) {
+        std::string t = q.what;
+        y += 4 * K;
+        if (ui.field("formula" + std::to_string(i), x, y, w1, 26 * K, t, "for example 10 * sin(x / 20)", 240)) set(t);
+        y += 30 * K;
+        const Formula f = formulaOf(t);
+        if (!f.bad.empty()) ui.write(x, y + 8 * K, f.bad, SMALL, MARK, 0, w1);
+        y += 16 * K;
+    } else if (q.type == N_CITY) {
+        const int gen = cityOfName(q.what);
+        if (row("which", gen < 0 ? "?" : GENS[gen].name)) {
+            PopCol c;
+            c.name = "cities";
+            for (int a = 0; a < NGEN; a++)
+                if (!GENS[a].graph) c.items.push_back(std::make_pair(std::string(GENS[a].name), a));
+            openPop(px, y, { c }, [this, i](int a) {
+                editGraph([&](Graph& g) {
+                    if (i < (int)g.n.size()) g.n[i].what = GENS[a].id, g.n[i].into.clear(), g.n[i].v[0] = 0;
+                });
+            });
+        }
+        if (gen < 0) return;
+        const int place = tmax(0, tmin((int)q.v[0], GENS[gen].nPresets - 1));
+        if (row("place", GENS[gen].presets[place])) {
+            PopCol c;
+            c.name = "places";
+            for (int a = 0; a < GENS[gen].nPresets; a++) c.items.push_back(std::make_pair(std::string(GENS[gen].presets[a]), a));
+            openPop(px, y, { c }, [this, i](int a) {
+                editGraph([&](Graph& g) {
+                    if (i < (int)g.n.size()) g.n[i].v[0] = (float)a, g.n[i].into.clear();
+                });
+            });
+        }
+    } else if (q.type == N_SKYIS) {
+        if (row("sky", skyNamed(q.what) < 0 ? "as it is" : q.what)) {
+            PopCol c;
+            c.name = "skies";
+            for (int a = 0; a < SKY_COUNT; a++) c.items.push_back(std::make_pair(std::string(skyPal(a).name), a));
+            for (size_t a = 0; a < g_pics.size(); a++) c.items.push_back(std::make_pair(g_pics[a].name, SKY_PIC + (int)a));
+            openPop(px, y, { c }, [set](int a) { set(nameOfSky(a)); });
+        }
+    } else if (q.type == N_STYLE) {
+        if (row("style", q.what.empty() ? "as it is" : q.what)) {
+            PopCol c;
+            c.name = "styles";
+            for (int a = 0; a < style::count(); a++) c.items.push_back(std::make_pair(std::string(style::all()[a].name), a));
+            openPop(px, y, { c }, [set](int a) { set(style::all()[a].name); });
+        }
+    } else if (q.type == N_SET) {
+        if (row("knob", whatName(q.what))) {
+            std::vector<PopCol> c(3);
+            std::vector<std::string> w2;
+            c[0].name = "sky", c[1].name = "universe", c[2].name = "style";
+            auto add = [&](int a, const char* name) { c[a].items.push_back(std::make_pair(std::string(name), (int)w2.size())), w2.push_back(c[a].name + ":" + name); };
+            for (int a = 0; a < SK_N; a++) add(0, SKY_KNOB[a]);
+            for (int a = 0; a < UX_N; a++) add(1, UBX_KNOB[a].name);
+            for (int a = 0; a < ST_N; a++)
+                if (a != ST_HUES) add(2, style::knob(a).name);
+            openPop(px - 200 * K, y, c, [set, w2](int a) { set(w2[a]); });
+        }
+    } else if (q.type == N_KNOB) {
+        if (row("knob", q.what)) {
+            PopCol c;
+            c.name = "its knobs";
+            if (AssetP a = thingOf(q.in[0]))
+                for (const Piece& p : a->pieces) {
+                    grow::Made m;
+                    if (!grow::parse(lib().m[p.mesh].name, m)) continue;
+                    for (int b = 0; b < grow::KINDS[m.kind].n; b++) {
+                        const std::string name = grow::KINDS[m.kind].k[b].name;
+                        bool has = false;
+                        for (auto& t : c.items) has = has || t.first == name;
+                        if (!has) c.items.push_back(std::make_pair(name, (int)c.items.size()));
+                    }
+                }
+            if (c.items.empty()) say("nothing that is plugged in there was grown, so it has no knobs");
+            else openPop(px, y, { c }, [set, c](int a) { set(c.items[a].first); });
+        }
+    }
+}
 void App::board(float x, float y, float w1, float h1) {
     const float K = k;
     boardW = w1;
@@ -866,7 +1062,8 @@ void App::board(float x, float y, float w1, float h1) {
     ui.rect(x, y, w1, h1, PANEL2);
     ui.rect(x, y, w1, K, INK);
     if (!s.graph || s.kind) {
-        ui.write(x + w1 * .5f, y + h1 * .5f, s.kind ? "Nodes belong to a land. Choose one under Lands." : "Hangtown is grown by its own program: its knobs are on the right. Every other land is made of nodes.", BODY, SOFT, 1, w1 - 20 * K);
+        ui.write(x + w1 * .5f, y + h1 * .5f, s.kind ? "Nodes belong to a land. Choose one under Lands." : "This land is grown by a program of its own. As nodes it is one node, with room for everything else round it.", BODY, SOFT, 1, w1 - 20 * K);
+        if (!s.kind && !s.baked && ui.button("asnodes2", x + w1 * .5f - 80 * K, y + h1 * .5f + 14 * K, 160 * K, 24 * K, "Open as nodes")) asNodes();
         return;
     }
     if (fitNext) {
@@ -893,7 +1090,7 @@ void App::board(float x, float y, float w1, float h1) {
     float grid = 40 * (boardZ < .6f ? 2 : 1);
     for (float a = floorf(GX(x) / grid) * grid; SX(a) < x + w1; a += grid) ui.rect(SX(a), y, K, h1, RULE, .45f);
     for (float a = floorf(GY(y) / grid) * grid; SY(a) < y + h1; a += grid) ui.rect(x, SY(a), w1, K, RULE, .45f);
-    auto inY = [&](const Node& q, int i) { return SY(q.y) + (33 + i * 20) * z; };
+    auto inY = [&](const Node& q, int i) { return SY(q.y) + (NODES[q.type].nIn > 3 ? 27 + i * 14 : 33 + i * 20) * z; };
     auto outY = [&](const Node& q) { return SY(q.y) + 54 * z; };
     auto wire = [&](float x0, float y0, float x1, float y1, Col c, float t) {
         float px = x0, py = y0, d = tmax(30 * z, fabsf(x1 - x0) * .5f);
@@ -961,9 +1158,7 @@ void App::board(float x, float y, float w1, float h1) {
         if (ui.in.released) {
             int to = overIn >= 0 ? overIn : over, slot = overIn >= 0 ? overSlot : -1;
             if (to >= 0 && slot < 0) { // dropped on the node: the first free place
-                for (int a = NODES[g.n[to].type].nIn - 1; a >= 0; a--)
-                    if (g.n[to].in[a] < 0) slot = a;
-                if (slot < 0) slot = 0;
+                slot = to == wireFrom ? 0 : tmax(0, g.slotFor(wireFrom, to));
             }
             if (to >= 0 && to != wireFrom) {
                 Graph test = g;
@@ -976,13 +1171,13 @@ void App::board(float x, float y, float w1, float h1) {
                     node = (int)test.n.size() - 1;
                     say("that closes a circle, so there is a Round again node in it now: it says how often they go round");
                 } else
-                    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : NODES[g.n[wireFrom].type].fam == F_OUT && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that one cannot follow itself");
+                    say(!NODES[g.n[to].type].nIn ? "nothing can be plugged into that one" : (NODES[g.n[wireFrom].type].fam == F_THING) != wantsThing(g.n[to].type, slot) ? (wantsThing(g.n[to].type, slot) ? "a thing goes in there, not a number" : "that wants a number, and this is a thing") : NODES[g.n[wireFrom].type].fam == F_OUT && g.n[to].type != N_NEAR ? "put a Near node in between: it says how far away those are" : "that one cannot follow itself");
             } else if (to < 0 && in)
                 addNodeMenu(ui.in.x, ui.in.y, GX(ui.in.x), GY(ui.in.y) - 40, wireFrom);
             wireFrom = -1;
         }
     }
-    static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55), hex(0x4B4A8C) };
+    static const Col FAM[F_COUNT] = { hex(0x2F6C82), hex(0x57704A), hex(0x8A6A2C), hex(0x7C2A55), hex(0x4B4A8C), hex(0x8C4A2E), hex(0x2E6B6B) };
     for (int i = 0; i < (int)g.n.size(); i++) {
         const Node& q = g.n[i];
         const NodeDef& d = NODES[q.type];
@@ -1007,9 +1202,9 @@ void App::board(float x, float y, float w1, float h1) {
             bool full = q.in[a] >= 0, o = overIn == i && overSlot == a;
             ui.rect(nx - rr, iy - rr, rr * 2, rr * 2, o ? MARK : full ? INK : WHITE);
             ui.frame(nx - rr, iy - rr, rr * 2, rr * 2, K, o ? MARK : INK);
-            if (boardZ > .55f) ui.write(nx + 9 * z, ui.mid(iy - 8 * z, 16 * z, SMALL), d.in[a], SMALL, full ? INK : SOFT, 0, lw);
+            if (boardZ > .55f && (d.nIn < 4 || 14 * z > 12.5f * K || (full && (!a || q.in[a - 1] < 0)))) ui.write(nx + 9 * z, ui.mid(iy - 8 * z, 16 * z, SMALL), d.in[a], SMALL, full ? INK : SOFT, 0, lw);
         }
-        if (!d.nIn && boardZ > .55f) ui.write(nx + 7 * z, ny + 40 * z, d.names[0] && q.type != N_GROUND ? d.names[0][(int)q.v[0]] : "", SMALL, SOFT, 0, lw);
+        if (!d.nIn && boardZ > .55f) ui.write(nx + 7 * z, ny + 40 * z, q.type == N_SKYIS || q.type == N_STYLE || q.type == N_THING ? whatName(q.what) : d.names[0] && q.type != N_GROUND ? std::string(d.names[0][(int)q.v[0]]) : std::string(), SMALL, SOFT, 0, lw);
         if (q.type == N_AGAIN && !q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, std::to_string((int)q.v[0]) + (q.v[0] > 1.5f ? " times" : " time"), SMALL, INK, 0, lw);
         if (q.off && boardZ > .55f) ui.write(nx + 7 * z, ny + 82 * z, "off", SMALL, MARK);
         if (feeds(q.type)) {
@@ -1047,7 +1242,10 @@ void App::nodeRows(int i, float x, float& y, float w1) {
     const NodeDef& d = NODES[q.type];
     bool diff = false;
     std::string id = "n" + std::to_string(i) + "_";
-    for (int two = 0; two < (q.type == N_SCATTER ? 2 : q.type == N_PRINT ? 1 : 0); two++) {
+    nodeWords(i, q, x, y, w1);
+    if (dotsOf(q.type, q.v)) diff |= dotMap(i, q, x, y, w1);
+    for (int two = 0; two < (q.type == N_SCATTER ? 2 : q.type == N_PRINT || q.type == N_THING || q.type == N_PLACE ? 1 : 0); two++) {
+        if (q.type == N_SCATTER ? q.in[3 + two] >= 0 : q.in[0] >= 0) continue; // that comes in by a wire
         y += 4 * K;
         const float in = (two ? 82 : 60) * K;
         ui.write(x, ui.mid(y, 24 * K, BODY), two ? "turns into" : "what", BODY, INK);
@@ -1066,7 +1264,7 @@ void App::nodeRows(int i, float x, float& y, float w1) {
             });
         y += 30 * K;
     }
-    if (q.type == N_ROADS) {
+    if (::isLane(q.type)) {
         y += 4 * K;
         ui.write(x, ui.mid(y, 24 * K, BODY), "what", BODY, INK);
         if (ui.button(id + "what", x + 60 * K, y, w1 - 60 * K, 24 * K, whatName(q.what)))
@@ -1105,7 +1303,7 @@ void App::nodeRows(int i, float x, float& y, float w1) {
     }
     for (int p = 0; p < d.nPar; p++) {
         const ParamDef& a = d.p[p];
-        if (q.type == N_CURVE && p >= 2 && p <= 6) continue;
+        if ((q.type == N_CURVE && p >= 2 && p <= 6) || a.name[0] == '-' || (q.type == N_CITY && !p)) continue;
         if (a.group) ui.heading(x, y, w1, a.group);
         std::string pid = id + std::to_string(p);
         if (a.name[0] == '#') {
@@ -1140,7 +1338,35 @@ void App::nodeRows(int i, float x, float& y, float w1) {
         diff |= ui.slider(pid, x, y, w1, a.name, q.v[p], a.lo, a.hi, a.step, d.def[p]);
     }
     grow::Made rs;
-    if (q.type == N_ROADS && roadStyle(q.what, rs)) {
+    if (q.type == N_CITY) { // the knobs of the generator itself
+        Recipe r;
+        if (cityRecipe(q.what, q.into, q.v, r)) {
+            const GenDef& g1 = GENS[r.gen];
+            const Recipe def = recipeOf(r.gen, r.preset, 0);
+            bool turned = false;
+            for (int p = 0; p < g1.nPar; p++) {
+                if (g1.par[p].group) ui.heading(x, y, w1, g1.par[p].group);
+                turned |= ui.slider(id + "g" + std::to_string(p), x, y, w1, g1.par[p].name, r.v[p], g1.par[p].lo, g1.par[p].hi, g1.par[p].step, def.v[p]);
+            }
+            if (turned) {
+                std::string t;
+                char b[40];
+                for (int p = 0; p < g1.nPar; p++) snprintf(b, sizeof b, "%s%.9g", p ? " " : "", r.v[p]), t += b;
+                editGraph([&](Graph& g) { g.n[i].into = t; });
+            }
+        }
+    }
+    if (q.type == N_THING) {
+        const AssetP a = assetFor(q.what, &s.graph->own, 0);
+        if (a && a->pieces.size() == 1 && q.what.compare(0, 6, "asset:") && grow::parse(lib().m[a->pieces[0].mesh].name, rs)) {
+            ui.heading(x, y, w1, "how it is grown");
+            if (knobRows(x, y, w1, rs, false)) {
+                const std::string w2 = "mesh:" + grow::nameOf(rs);
+                editGraph([&](Graph& g) { g.n[i].what = w2; });
+            }
+        }
+    }
+    if (::isLane(q.type) && roadStyle(q.what, rs)) {
         ui.heading(x, y, w1, "how they are built");
         if (knobRows(x, y, w1, rs, true)) {
             std::string w2 = "mesh:" + grow::nameOf(rs);
@@ -1161,21 +1387,28 @@ void App::nodePanel(float x, float& y, float w1) {
     y += 26 * K;
     if (sketched && sketchOf == s.graph && node < (int)ranges.size()) {
         char b[100];
-        if (d.fam != F_OUT || q.type == N_WORLD) {
+        if ((!ends(d.fam) && d.fam != F_THING) || q.type == N_WORLD) {
             snprintf(b, sizeof b, "goes from %.4g to %.4g around here", ranges[node].x, ranges[node].y);
             ui.write(x, y + 12 * K, b, SMALL, SOFT);
             y += 18 * K;
         }
     }
     bool on = !q.off;
-    if (q.type != N_WORLD && ui.toggle("non", x, y, w1, d.nIn && d.fam != F_OUT ? "on (off lets its input straight through)" : "on", on)) editGraph([&](Graph& g) { g.n[node].off = !on; });
+    if (q.type != N_WORLD && ui.toggle("non", x, y, w1, d.nIn && !ends(d.fam) && q.type != N_PRINT ? "on (off lets its input straight through)" : "on", on)) editGraph([&](Graph& g) { g.n[node].off = !on; });
     nodeRows(node, x, y, w1);
     y += 8 * K;
     float bw = (w1 - 6 * K) / 2;
     bool copy = q.type != N_WORLD && ui.button("ncopy", x, y, bw, 24 * K, "Duplicate"), del = ui.button("ndel", x + bw + 6 * K, y, bw, 24 * K, "Delete");
     y += 30 * K;
+    const bool open_ = d.fam == F_THING && ui.button("nopen", x, y, w1, 24 * K, "Open as an object");
+    if (d.fam == F_THING) y += 30 * K;
     if (ui.button("nback", x, y, w1, 24 * K, "Back to the whole land")) node = -1;
     y += 30 * K;
+    if (open_)
+        if (AssetP a = thingOf(node)) {
+            openAsset(a, "");
+            return;
+        }
     if (copy) copyNode(node);
     if (del) deleteNode();
 }
@@ -1306,15 +1539,7 @@ void App::skyRows(float x, float& y, float w1) {
     if (s.sky.id >= SKY_PIC) return;
     bool own = s.sky.own != 0;
     if (ui.toggle("ownsky", x, y, w1, "colors of my own", own)) {
-        if (own) {
-            FrameDesc t;
-            SkyR q = s.sky; // as they are with nothing in front of the sun
-            q.v[SK_WARM] = 0;
-            q.v[SK_POWER] = 1;
-            q.n = 0;
-            applySky(t, q, s.hang(), false);
-            memcpy((void*)s.sky.c, t.pal, sizeof t.pal);
-        }
+        if (own) ownColors(s.sky, s.hang());
         s.sky.own = own;
     }
     if (!s.sky.own) return;

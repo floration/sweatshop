@@ -572,6 +572,7 @@ static const Start IN_BLOOM[] = {
 #include "worldspace.h"
 #include "worldworks.h"
 #include "worldround.h"
+#include "worldnodes.h"
 static const Start STARTS[] = { // files know them by their number: new ones go to the end
     { "a blank sheet", 21, [](Mk& m) { m.world(m.node(N_VALUE, "flat", { { 0, 0 } }), 0xb9b7ad); } },
     { "rolling hills", 10,
@@ -1305,8 +1306,13 @@ static const Start STARTS[] = { // files know them by their number: new ones go 
     AT_WORK[3],
     AT_WORK[4],
     IN_CIRCLES[0],
+    OUT_OF_NODES[0],
+    OUT_OF_NODES[1],
+    OUT_OF_NODES[2],
+    OUT_OF_NODES[3],
 };
 static const int NSTART = sizeof STARTS / sizeof STARTS[0];
+static int cityStart() { return NSTART - 4; } // the one with a city in it
 
 // ---- into the catalog
 struct Group {

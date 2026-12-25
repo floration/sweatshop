@@ -226,6 +226,10 @@ static Spot spotAt(D3 d, float tall, bool dry, float cut = .06f) {
     if (!dry) o.h = tmax(o.h, 0.0f);
     return o;
 }
+static float heightAt(double lat, double lon, bool sea, float cut) { // for the nodes
+    const Spot s = spotAt(dirOf(lat, lon), 1, false, cut);
+    return s.sd < 0 ? (sea ? tmin(-.02f, s.km) : 0) : s.h;
+}
 static Spot spotAt(const Ball& b, D3 d) { return spotAt(d, b.tall, (b.code & 1) != 0); }
 
 // ---- standing on it: north, east and up are different everywhere

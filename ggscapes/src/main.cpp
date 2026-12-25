@@ -2,6 +2,10 @@
 #include "scene.h"
 #include "air.h"
 #include "deep.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // small rather than fast
+#pragma optimize("gs", on)
+#endif
 #include "cubemap.h"
 #include "links.h"
 #include "ui.h"
@@ -203,6 +207,10 @@ struct App {
     void mutate();
     void board(float x, float y, float w1, float h1);
     void nodeRows(int i, float x, float& y, float w1);
+    void nodeWords(int i, Node& q, float x, float& y, float w1);
+    bool dotMap(int i, Node& q, float x, float& y, float w1);
+    AssetP thingOf(int i);
+    void asNodes();
     void nodePanel(float x, float& y, float w1);
     void copyNode(int i);
     void deleteNode();
@@ -427,6 +435,7 @@ struct App {
         grownFor = skyUse(s);
     }
     std::vector<float> grownFor; // what the land saw of the sky
+    LookMemo lookMemo;           // and what the nodes made of the sky
     Scene underSky() { // the scene with the weather there is where you stand
         Scene q = s;
         q.sky = skyAt(s, cam.p, [&](int x, int z) -> const TileData* {
@@ -990,7 +999,14 @@ struct App {
         }
         bool cube = cubeSide >= 0;
         if (!cube) {
+            if (const int d = driveLook(s, time, lookMemo); d > 1) { // the nodes laid it out another way
+                changed();
+                dropAll();
+                reframe = true;
+                cam = camFor(s, 0);
+            }
             ubxTick();
+            if (land && settled()) s.time = time;
             if (land && !s.baked && s.graph && skyUse(s) != grownFor) changed(); // the sky is another one, and the land looks at it
             if (blockWas != s.lay.block || styleWas != styleKey(s)) { // by a button, by undo or by a file
                 blockWas = s.lay.block;
@@ -1862,6 +1878,14 @@ struct App {
                 blockRows(x, y, w1);
                 layoutRows(x, y, w1);
                 if (s.graph) worldRows(x, y, w1);
+                else {
+                    y += 4 * K;
+                    if (ui.button("asnodes", x, y, w1, 24 * K, "Open as nodes")) {
+                        asNodes();
+                        return;
+                    }
+                    y += 28 * K;
+                }
                 float def[MAXP];
                 if (g.preset) g.preset(s.land.preset, def);
                 for (int i = 0; i < g.nPar; i++) {
@@ -2459,6 +2483,7 @@ static void checks() {
 #include "cowtowntest.h"
 #include "earthtest.h"
 #include "styletest.h"
+#include "nodetest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2769,6 +2794,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));
+    if (has("nodes")) nodeTest(has("scenes"), has("rules"));
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);

@@ -5,7 +5,14 @@
 
 namespace hangtown {
 #include "hangtown/land.h"
+#ifdef _MSC_VER
+#pragma optimize("st", off) // models are built once: small rather than fast
+#pragma optimize("gs", on)
+#endif
 #include "hangtown/models.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 
 static int g_mesh0 = 0;
 static const char* meshName(int m) {

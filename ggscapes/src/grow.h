@@ -1194,7 +1194,14 @@ static const Preset* preset(const std::string& name) {
     return 0;
 }
 static Made roadPoles() { return madeOf(*preset("telephone poles")); }
+#ifdef _MSC_VER
+#pragma optimize("st", off)
+#pragma optimize("gs", on)
+#endif
 #include "growrides.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 static const Preset& firstOf(int kind) {
     for (const Preset& p : PRESETS)
         if (p.kind == kind) return p;

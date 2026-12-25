@@ -92,6 +92,10 @@ static const Info INFO[] = {
 };
 static const int NINFO = sizeof INFO / sizeof INFO[0];
 
+#ifdef _MSC_VER
+#pragma optimize("st", off) // once, at the start: small rather than fast
+#pragma optimize("gs", on)
+#endif
 static void addMeshes() {
     Mold m;
     const vec3 W = V(1, 1, 1), O = V(0, 0, 0), BARK = V(.36f, .27f, .19f);
@@ -402,6 +406,9 @@ static void addMeshes() {
     }
     m.add("turbine");
 }
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 static int meshOf(const std::string& name) {
     const Library& l = lib();
     if (!name.compare(0, 5, "grow:") || !name.compare(0, 5, "grew:")) return grownMesh(name);

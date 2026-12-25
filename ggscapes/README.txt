@@ -3,7 +3,7 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          44 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
+  Lands     start here          48 worlds made of nodes, six caves, five seas and six in outer space among them, from a blank sheet to a village,
                                 a refinery, a valley full of power stations, a factory floor, a suburb,
                                 a garden of geometry,
                                 a sea of flowers, a garden with lily ponds, a wood that blooms at night,
@@ -313,17 +313,43 @@ IN THE AIR
 NODES (N, for "start here" and the other projects' lands)
   Drag from the right edge of a node to the left edge of another. Drop a wire on nothing, or right
   click the board, to add a node there. Every node shows a small picture of what it gives.
-  Blue    makes something: noise, cells, waves, stamps, path, ramp, number, game ground
+  Blue    makes something: noise, cells, waves, stamps, path, ramp, number, game ground, exact spot, exact line,
+          whole city, real Earth
   Green   changes it: warp, levels, curve, terraces, smooth, rain, crumble, steepness, between,
           hollows, where water runs, spread, change
-  Brown   joins two: combine, blend
+  Brown   joins two: combine, blend, formula
   Purple  the result: world (height and water), paint (ground color), scatter (any object),
-          roads (power and phone lines too), weather
-  Violet  links land, sky and things: sky, sun and wind, near, shape of a thing, round again (see below)
+          roads (power and phone lines too), weather, put here, exact road, layer above
+  Violet  links land, sky and things: sky, sun and wind, near, shape of a thing, round again (see below), clock
+  Red     builds things: a thing, together, repeat, move, turn a knob, lamp on it
+  Teal    the sky and the look: this sky, turn a sky knob, sky color, sun or planet, this style, layout
   "Game ground" is the ground of one of the other projects, so they can be mixed with each other.
   Surprise me changes a few things at random; undo brings it back.
   Ctrl+C / Ctrl+V / Ctrl+D copy, paste, duplicate. Wheel zooms the board.
   Whatever you plug together still loops and still joins its neighbors.
+
+EVERYTHING OUT OF NODES
+  Things      "A thing" is any model or object. Together, Repeat (row, ring, grid, spiral, pile, stack), Move, Turn a knob
+              and Lamp on it build with it. The end goes into Put here, Scatter or Shape of a thing.
+              "Open as an object" in the panel turns what a node built into an object of your own.
+  Exactly     Put here, Exact spot, Exact line and Exact road have a map in the panel: drag the dots.
+  Cities      "Whole city" is hangtown, standing or hanging, or Fort Worth. Its mask says where, so a town can lie in
+              your own hills. A street goes where the ground under it is no longer the city's.
+              "Open as nodes" in the panel of those lands puts them on the board.
+  Layers      "Layer above" is a second ground over the first: arches, ledges, bridges, floating islands. As many as you
+              like, down to half a meter fine. Scatter "held by" a layer stands things on them. You can fly through them.
+  Real Earth  a piece of the Earth as height, for any place. The map has a height every 20 km.
+  Formula     your own sum. x and z are meters east and south; a b c what is plugged in; p q r s the numbers below it;
+              seed and pi. + - * / ^ < > and brackets, sin cos abs sqrt floor fract sign exp log min max mod atan
+              noise(x, z) hills(x, z) cells(x, z) clamp(v, low, high) mix(a, b, t) smooth(from, to, v) if(what, yes, no)
+              Example: 20 * sin(x / 40) + 6 * noise(x / 25, z / 25)
+  Clock       a number that changes by itself. The sky follows it smoothly; land and things grow again at every step.
+  The sky     This sky, This style and Layout set them; Turn a sky knob turns any knob of the sky, a UniverseBox sky or the
+              style by a number; Sky color and Sun or planet do the rest.
+  To see them at work, under Lands: "a city as nodes", "arches and ledges", "standing stones" (a day that goes by),
+  "the Alps, from the maps".
+  Not in nodes: the inside of a model that is grown (its knobs are), the formulas of the other games (Game ground takes them
+  whole), what you do by hand with the tools, and the Earth at 1 to 1,000 as a globe.
 
 ONE THING LEADS TO ANOTHER (Connect, on the board and in the panel on the right)
   The land, the sky, the roads and the things can listen to each other. "Connect" has 21 ready-made links, a click each:
@@ -405,11 +431,13 @@ BUILDING
   ggscapes.exe --validate turns on the Vulkan validation layer and writes ggscapes.log.
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
-  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth style circles, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  roads wires machines orbs air links editor worlds voxels universe waves deep flora space works cowtown earth style circles nodes, or all) and run build.bat. Log and pictures go to obj\test_results\.
   "earth models" is the Earth at 1 to 1,000. "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
   src\graph.h          the nodes: what each one does, and how a tile grows out of them
+  src\things.h         things out of things, formulas, dots and lines, and tiles of the cities for the nodes; src\layers.h the
+                       layers above; src\worldnodes.h the worlds that show them; src\nodetest.h their self-tests
   src\links.h          the ready-made links; src\shapes.h things as hills, and what lies between two things
   src\grounds.h        the other projects' ground formulas
   src\brycegen.h       Bryce's generator (the height of its land) and its default settings, as they are in the game
