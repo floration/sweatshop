@@ -3,7 +3,9 @@ struct Gem { vec4 r0, r1, r2, ab, info, ex, fx, c2, gl, sell, b0, b1, b2; };   /
 layout(std430, set = 0, binding = 2) readonly buffer GB { Gem g[]; };
 layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 #include "pocket.glsl"
+#include "stone.glsl"
 #ifndef SPLITS   // trace.frag may say that this stone has none of these, and then the compiler drops them
+#define ROUNDED true
 #define SPLITS true
 #define POCKETS true
 #define COATS true
@@ -35,6 +37,10 @@ int enter(vec3 p, vec3 d, out float t0) {   // the facet where a ray meets the s
     float t1 = 1e9; t0 = -1e9; int hit = -1; for (int j = 0; j < cnt; j++) { vec4 P = pl[(base + j) * 2]; float dn = dot(P.xyz, d), x = P.w - dot(P.xyz, p); if (abs(dn) < 1e-7) { if (x < 0.) return -1; continue; } x /= dn; if (dn < 0.) { if (x > t0) { t0 = x; hit = j; } } else t1 = min(t1, x); } return t0 > t1 ? -1 : hit;
 }
 int leave(vec3 p, vec3 d, out float t) { t = 1e9; int hit = -1; for (int i = 0; i < cnt; i++) { vec4 P = pl[(base + i) * 2]; float dn = dot(P.xyz, d); if (dn > 1e-6) { float x = max((P.w - dot(P.xyz, p)) / dn, 0.); if (x < t) { t = x; hit = i; } } } return hit; }
+vec3 rounded(int f, vec3 p, vec3 d, float side) {   // a dome or a pebble is made of facets too, but they flow into each other: the normal is a mean of those close by. ex.y below 0 says how closely. side: 1 for a ray on its way out, -1 on its way in
+    vec3 N = pl[(base + f) * 2].xyz; if (!ROUNDED || q.ex.y >= 0.) return N; vec3 s = vec3(0); for (int i = 0; i < cnt; i++) { vec4 P = pl[(base + i) * 2]; s += P.xyz * exp(q.ex.y * max(P.w - dot(P.xyz, p), 0.)); } s = normalize(s); return dot(s, d) * side > .02 ? s : N;
+}
+vec3 keepOut(vec3 v, vec3 m) { float c = dot(v, m); return !ROUNDED || c > 0. ? v : normalize(v + m * (.02 - c)); }   // light that has left must not go back in through the flat facet underneath
 
 // ---- the room, by wavelength
 float room(vec3 d, vec3 eye) {
@@ -68,7 +74,7 @@ float absorb(vec3 p, vec3 d, float t) {
     float a = rgb(q.ab.xyz); if (k == FX_ZONES) { float s = 0.; for (int i = 0; i < 4; i++) s += zone(p + d * t * (float(i) + .5) * .25, q.fx.y); a = mix(a, rgb(q.c2.xyz), mix(gZone, s * .25, .25)) * 1.25; }
     if (k == FX_PLEO) a = mix(a, rgb(q.c2.xyz), smoothstep(.15, .75, d.x * d.x)); return a;
 }
-float fog() { return int(q.fx.x + .5) == FX_HAZE && mode != 5 ? (q.fx.y > 1. ? 4.5 : .16 * pow(550. / lam, 4.)) : 0.; }   // gummy: thick fog. aerogel: the same scattering that makes the sky blue
+float fog() { return int(q.fx.x + .5) == FX_HAZE && mode != 5 ? (q.fx.y > 2. ? q.fx.y : q.fx.y > 1. ? 4.5 : .16 * pow(550. / lam, 4.)) : 0.; }   // gummy: thick fog. aerogel: the same scattering that makes the sky blue
 vec3 grooves(int f) { if (!GROOVES) return vec3(0); return pl[(base + f) * 2 + 1].yzw * (lam * 1e-3); }   // what fine grooves on a facet add to the sideways part of every wave that crosses it, either way: the grating law, with all the light in one order
 vec2 amps(float ci, float ct, float n1, float n2) { return vec2((n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct)); }
 float metal(vec3 p, vec3 n, float ci) {   // how much of this wavelength a metal sends back
@@ -81,7 +87,12 @@ vec3 skin(vec3 p, float ci) {   // the color under the polish of a solid stone
     if (v < .5) { float r = length(p - vec3(.35, .15, .2)) + .35 * vnoise(p * 1.7) + .05 * vnoise(p * 7.); alb = mix(vec3(.006, .085, .045), vec3(.09, .46, .25), smoothstep(.1, .9, .5 + .5 * sin(r * 34. + 3. * sin(r * 9.)))); }
     else if (v < 1.5) { alb = mix(vec3(.010, .025, .20), vec3(.035, .085, .46), vnoise(p * 4.)); alb = mix(alb, vec3(.42, .46, .55), .55 * smoothstep(.70, .85, vnoise(p * 3.1 + 5.))); }
     else if (v < 2.5) alb *= 1. + .16 * cos(4. * PI * 1.53 * 330. * sqrt(1. - (1. - ci * ci) / 2.34) / lam);
+    else if (v > 3.5) alb = rock(int(v + .5), p, alb, ci);
     return alb;
+}
+bool silky() { return q.fx.y > 8.5 && q.fx.y < 10.5; }   // tiger's eye and its kin
+vec3 silk(vec3 p, vec3 d, vec3 n, float turn_) {   // fine threads under the polish mirror light into a cone round themselves: that is the band that slides over a tiger's eye. 0: it did not get out
+    vec3 t = threads(int(q.fx.y + .5), p), i = refract(d, n, 1. / 1.54), a = perp(t); float c = dot(i, t); vec3 e = t * c + (a * cos(turn_) + cross(t, a) * sin(turn_)) * sqrt(max(1. - c * c, 0.)); return dot(e, n) > 0. ? refract(e, -n, 1.54) : vec3(0);
 }
 
 // ---- polarization: S is what a polarization-blind eye sees along this path, X the axis it is measured against

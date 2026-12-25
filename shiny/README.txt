@@ -36,10 +36,10 @@ THE TOOLS (all mouse)
 
 
 THE CUT LAB (from the title or the shop; free, and separate from your save)
-A generator and simulator for looking at stones. On the left, start from one of 18 known cuts, or Wildfire, or make your own: nine
-outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
+A generator and simulator for looking at stones. On the left, start from one of 18 known cuts, Wildfire or 18 natural shapes, or make
+your own: nine outlines, five crowns, five pavilions, and sliders for sides, rows, length, table, crown angle, pavilion angle and girdle.
 "Surprise me" invents one. "Find the best angles" searches for the angles that send the most light back in that material.
-On the right, 89 materials on three shelves (see below), and what the simulated light does: how much comes back out of the top, how
+On the right, 121 materials on four shelves (see below), and what the simulated light does: how much comes back out of the top, how
 much you see straight through, how far the colors spread, the critical angle, depth, and weight at 6.5 mm wide.
   Drag          turn the stone        Wheel   zoom        Esc   leave
   Every cut / Every material          compare them all side by side; click one to look closer
@@ -64,7 +64,19 @@ Lab grown holds crystals people make, for lasers, optics or passing as diamond: 
   molybdate, YAG, zincite, gallium phosphide and so on. Rutile and many others here bend light two ways at once, so you see
   the far facets double; the panel then shows both indexes. The light numbers use the first. Some of the rarer crystals'
   color spreads are estimates.
-Wildfire is a cut made for synthetic rutile and nothing else, one step left of the round brilliant. A search bred some 200,000
+Natural holds 32 stones that are loved for their pattern: agates, sardonyx, carnelian, jade, tiger's eye, hawk's eye,
+  pietersite, turquoise, howlite, jaspers, bloodstone, rhodonite, rhodochrosite, charoite, sodalite, larimar, amazonite,
+  unakite, zebra stone, snowflake obsidian, petrified wood, ammolite and more. The pattern runs through the whole stone, so
+  another shape shows another slice of it. The bright band of a tiger's eye slides as you turn it, and ammolite changes color.
+The natural shapes come after Wildfire in the list, or press "As it grows in nature" for the one your material really has:
+  Crystals      quartz point, double point, crystal tower, beryl prism, tourmaline stick, octahedron, cube, garnet ball,
+                trapezohedron, ruby tablet, sapphire spindle, zircon, topaz prism, dogtooth, macle
+  Not crystals  rough chunk, tumbled pebble, and the cabochon, a polished dome
+  "Grow another one" keeps the shape but lets every face grow a little more or less, as chance does in the ground. Sliders set
+  the length, the unevenness and, where the shape has them, the steepness of the point and how far the corners are cut off.
+  "Back to a cut stone" returns to the cuts. Every cut has a "Raw crystals" button that shows all 18 side by side. Every
+  shape can be set in jewelry; ten of the "Designs to start from" bring a raw crystal or a natural stone along.
+Wildfire is a cut made for synthetic rutile and nothing else, right after the known cuts in the list. A search bred some 200,000
   stones and kept the one that is both brightest and most colorful. In rutile it beats all 18 known cuts at everything the
   lab measures: light returned, color spread, and the brightness and fire of the finished picture in the workshop and in
   daylight. It cannot really be cut: its 64 facets carry grooves about 0.7 microns apart, which spread colors like the back
@@ -222,6 +234,9 @@ light that came in equals what landed, left and was soaked up. A stone that bend
 were not there.
 In jewelry, the big stones and any matching side stones are traced this way, and they see the claws, walls and band around
 them, so yellow gold warms a white stone from behind.
+Domes and pebbles are solids of up to 90 facets whose shading is rounded, so the outline shows slight corners up close. The
+patterns of natural stones are drawn by formulas, not taken from photos, and extreme crystal shapes are kept shorter than
+nature allows so that a setting can hold them.
 Still simplified: in jewelry, the small stones and the metal use the quick view, the traced stones see the setting as plain
 rods and walls, and the metal gets some extra soft light so it does not go black. Engraving and textures are height maps a
 few hundredths of a millimeter fine: they hide and shade themselves, but outlines stay smooth and they cast no shadows. Watches
@@ -241,7 +256,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirty hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirty-one hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
 the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs

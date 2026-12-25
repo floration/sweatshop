@@ -8,7 +8,7 @@
 // trace_ref.frag does the same in the plainest way. It is slow, and only there for the tests: the two have to agree.
 // What makes this one quick: the room comes out of a map (room.frag) instead of being worked out at every facet, a pixel starts
 // its next ray the moment one ends instead of waiting for its neighbors, and HAS leaves out whatever this stone does not need.
-layout(constant_id = 0) const int HAS = 255;   // see Renderer::needs
+layout(constant_id = 0) const int HAS = 2303;  // see Renderer::needs
 #define TABLED ((HAS & 1) != 0)
 #define SPLITS ((HAS & 2) != 0)
 #define POCKETS ((HAS & 4) != 0)
@@ -20,6 +20,7 @@ layout(constant_id = 0) const int HAS = 255;   // see Renderer::needs
 #define FIXED ((HAS & 256) != 0)   // one stone, or several of the same cut
 #define WALKS ((HAS & 768) == 768)
 #define RODS ((HAS & 1280) == 1280)
+#define ROUNDED ((HAS & 2048) != 0)
 #include "common.glsl"
 #include "optics.glsl"
 #include "table.glsl"
@@ -85,7 +86,8 @@ float solid(vec3 p, vec3 d, vec3 n, vec3 eye) {   // metals and solid stones
     float r1 = rnd(), r2 = rnd() * 2. * PI; vec3 X = perp(n), h = normalize(sqrt(r1) * (cos(r2) * X + sin(r2) * cross(n, X)) + sqrt(1. - r1) * n); gDisc = false; float falls = min(seen(p, h, eye), 12.); gDisc = true; if (TABLED && u.tab.x > .5) falls += lampE() * lampSpec() * max(dot(W(n), u.lamp.xyz), 0.) / PI;
     vec2 a = amps(ci, sqrt(1. - (1. - ci * ci) / 2.4), 1., 1.55); float F = .5 * dot(a, a); vec3 alb = skin(p, ci);
     if (v > .5 && v < 1.5 && vnoise(p * 15. + 2.) > .83) return rgb(vec3(.74, .62, .34)) * R;
-    if (v >= 2.5) { vec3 r = refract(d, n, 1. / 1.53); for (int i = 0; i < 6; i++) { vec3 x = (p + r * .030 * (float(i) + .4)) * (36. + 5. * float(i)), z = hash3(floor(x) + float(i) * 13.); if (length(fract(x) - .5 - (z.zxy - .5) * .4) < .32) { vec3 fn = normalize(n + (z.yzx - .5) * 1.7); vec3 e = reflect(d, fn); if (dot(e, n) > 0.) return F * R + (1. - F) * exp(-.12 * float(i)) * mix(.45, .93, smoothstep(540., 620., lam)) * seen(p, e, eye); } } }
+    if (silky()) { vec3 e = silk(p, d, n, rnd() * 2. * PI); if (dot(e, e) > .1) alb += 1.7 * alb * min(seen(p, keepOut(e, n), eye), 20.) / max(falls, .05); }
+    if (v >= 2.5 && v < 3.5) { vec3 r = refract(d, n, 1. / 1.53); for (int i = 0; i < 6; i++) { vec3 x = (p + r * .030 * (float(i) + .4)) * (36. + 5. * float(i)), z = hash3(floor(x) + float(i) * 13.); if (length(fract(x) - .5 - (z.zxy - .5) * .4) < .32) { vec3 fn = normalize(n + (z.yzx - .5) * 1.7); vec3 e = reflect(d, fn); if (dot(e, n) > 0.) return F * R + (1. - F) * exp(-.12 * float(i)) * mix(.45, .93, smoothstep(540., 620., lam)) * seen(p, e, eye); } } }
     float L = (1. - F) * rgb(alb) * falls + F * R; if (mode == 4) L += rgb(q.gl.xyz) * .5; return L;
 }
 // The search for the next facet is half the work. Written out facet by facet, without a loop or a branch, every number of the stone sits
@@ -111,10 +113,10 @@ vec4 twist(vec4 S, float w, float cin, float nn) {   // total reflection loses n
 // ---- one ray, a leg at a time
 vec3 P_, D_, K_, X_, eye; vec4 S_; float L_, n_, scat; int b_;
 bool enters(vec3 p, vec3 d, int first) {   // false: nothing of it goes on inside
-    vec3 N = pl[(base + first) * 2].xyz; eye = W(-d); L_ = 0.; b_ = 0; from_ = first; if (SOLIDS && q.fx.x > float(FX_METAL) - .5) { L_ = solid(p, d, N, eye); return false; } if (COATS && backed(N)) { L_ = foil(max(-dot(d, N), 0.)) * seen(p, reflect(d, N), eye); return false; }
+    vec3 N = rounded(first, p, d, -1.); eye = W(-d); L_ = 0.; b_ = 0; from_ = first; if (SOLIDS && q.fx.x > float(FX_METAL) - .5) { L_ = solid(p, d, N, eye); return false; } if (COATS && backed(N)) { L_ = foil(max(-dot(d, N), 0.)) * seen(p, reflect(d, N), eye); return false; }
     n_ = index(); float ci = max(-dot(d, N), 1e-5); vec3 kt = d + N * ci + grooves(first), s = cross(d, N); float sl = length(s); s = sl > 1e-4 ? s / sl : perp(d); float c2 = 1. - dot(kt, kt) / (n_ * n_); if (c2 <= 0.) { L_ = seen(p, reflect(d, N), eye); return false; }
     vec2 R = edge(ci, sqrt(c2), 1., n_); S_ = mueller(vec4(1, 0, 0, 0), 1. - R.x, 1. - R.y, sqrt((1. - R.x) * (1. - R.y)), 0.); X_ = s; L_ = .5 * (R.x + R.y) * seen(p, reflect(d, N), eye);
-    gZone = INNARDS && int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; P_ = p; inside(kt, N, n_, S_, X_, K_, D_); scat = INNARDS ? fog() : 0.; bulk = INNARDS ? 0. : absorb(p, d, 0.); return true;
+    gZone = INNARDS && int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; P_ = p; inside(kt, N, n_, S_, X_, K_, D_); if (ROUNDED) keepSide(pl[(base + first) * 2].xyz, -1., K_, D_); scat = INNARDS ? fog() : 0.; bulk = INNARDS ? 0. : absorb(p, d, 0.); return true;
 }
 bool gamble() {   // follow faint light, and light caught going round and round, only some of the time, and count it for more when it is
     if (S_.x < 1e-4) return false; if (b_ > 20 && S_.x < 4.) { if (rnd() > .8) return false; S_ /= .8; }
@@ -124,11 +126,11 @@ bool goesOn() {   // to the next facet. false: the ray is done
     if (b_++ > 400) return false; float t; int hit = leaveQuick(P_, D_, t); if (hit < 0) return false; vec3 m; int pk = POCKETS ? pocketHit(P_, D_, K_, t, m) : 0;
     if (INNARDS && scat > 0.) { float x = -log(max(1. - rnd(), 1e-7)) / scat; if (x < t) { S_ = vec4(S_.x * exp(-absorb(P_, D_, x) * x), 0, 0, 0); P_ += D_ * x; float z = 1. - 2. * rnd(), f = 2. * PI * rnd(); D_ = vec3(sqrt(max(1. - z * z, 0.)) * vec2(cos(f), sin(f)), z); K_ = D_ * n_; X_ = perp(D_); if (S_.x < .15) { float live = S_.x / .15; if (rnd() > live) return false; S_ /= live; } return true; } }
     float keep; float e = leg(P_, D_, t, b_ - 1, keep); L_ += S_.x * e; S_ *= keep; P_ += D_ * t; if (POCKETS && pk > 0) { through(pk, m, n_, P_, K_, D_, S_, X_, L_); return gamble(); }
-    from_ = hit; m = pl[(base + hit) * 2].xyz; float km = dot(K_, m), nk = SPLITS ? length(K_) : abs(n_); vec3 kt = K_ - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); vec3 s = cross(K_, m); float sl = length(s); if (sl > 1e-4) turn(S_, X_, D_, s / sl);
+    from_ = hit; m = rounded(hit, P_, K_, 1.); float km = dot(K_, m), nk = SPLITS ? length(K_) : abs(n_); vec3 kt = K_ - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); vec3 s = cross(K_, m); float sl = length(s); if (sl > 1e-4) turn(S_, X_, D_, s / sl);
     if (COATS && backed(m)) behind(cin, nk, kt, S_);
-    else if (kk < 1.) { float ct = sqrt(1. - kk); vec2 a = amps(cin, ct, nk, 1.), R = COATS ? edge(cin, ct, nk, 1.) : a * a; float outp = S_.x * (1. - .5 * (R.x + R.y)) - S_.y * .5 * (R.x - R.y); if (outp > 1e-5) L_ += outp * seen(P_, ko + m * ct, eye); S_ = mueller(S_, R.x, R.y, coatOf() == 1 ? sqrt(R.x * R.y) : a.x * a.y, 0.); }
+    else if (kk < 1.) { float ct = sqrt(1. - kk); vec2 a = amps(cin, ct, nk, 1.), R = COATS ? edge(cin, ct, nk, 1.) : a * a; float outp = S_.x * (1. - .5 * (R.x + R.y)) - S_.y * .5 * (R.x - R.y); if (outp > 1e-5) L_ += outp * seen(P_, keepOut(ko + m * ct, pl[(base + hit) * 2].xyz), eye); S_ = mueller(S_, R.x, R.y, coatOf() == 1 ? sqrt(R.x * R.y) : a.x * a.y, 0.); }
     else S_ = twist(S_, sqrt(max(dot(kt, kt) - 1., 0.)) / nk, cin, 1. / (nk * nk));
-    inside(kt, m, n_, S_, X_, K_, D_); return gamble();
+    inside(kt, m, n_, S_, X_, K_, D_); if (ROUNDED) keepSide(pl[(base + hit) * 2].xyz, -1., K_, D_); return gamble();
 }
 vec3 spread(uvec3 h, int i, int N) {   // for the wavelength and the spot in the pixel: a frame's rays share the spectrum evenly between them, and every frame starts it where the ones before left the widest gap
     uint k = pc.start + uint(i); return vec3(fract(float(h.x >> 8u) / 16777216. + (float(i) + float(uint(pc.seed) * 2654435769u >> 8u) / 16777216.) / float(N)), vec2((h.yz + k * uvec2(3242174889u, 2447445414u)) >> 8u) / 16777216.);

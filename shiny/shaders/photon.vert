@@ -18,7 +18,7 @@ void main() {
     float power = lampSpec() / pdf; bin0 = binOf(lam); uint w = uint(power * .0039398 * 256.);
     vec3 C = center(), P = lampPoint(vec2(rnd(), rnd())), a = C - P; float R = q.sell.w * q.info.w, far = length(a), an = 2. * PI * h.y; a /= far; vec3 x = perp(a), Q = C + R * sqrt(h.z) * (x * cos(an) + cross(a, x) * sin(an)), dw = normalize(Q - P);
     if (blocked(P, dw, length(Q - P) - R)) return; float flux = lampE() * u.lamp.w * u.lamp.w / (far * far) * PI * R * R / pc.count;
-    vec3 p = toLocal(P + dw * (far - 2. * R) - C) / q.info.w, d = toLocal(dw); float t; int f = enter(p, d, t); if (f < 0) return; p += d * t; vec3 N = pl[(base + f) * 2].xyz; float ci = max(-dot(d, N), 1e-5); add(0, bin0, w); uint w1 = w; int kind = int(q.fx.x + .5);
+    vec3 p = toLocal(P + dw * (far - 2. * R) - C) / q.info.w, d = toLocal(dw); float t; int f = enter(p, d, t); if (f < 0) return; p += d * t; vec3 N = rounded(f, p, d, -1.); float ci = max(-dot(d, N), 1e-5); add(0, bin0, w); uint w1 = w; int kind = int(q.fx.x + .5);
     if (kind >= FX_METAL) {
         float r = kind == FX_METAL ? metal(p, N, ci) : 0.; vec2 am = amps(ci, sqrt(1. - (1. - ci * ci) / 2.4), 1., 1.55); float F = kind == FX_METAL ? r : .5 * dot(am, am);
         if (rnd() < F) { d = reflect(d, N); add(4, bin0, w); } else if (kind == FX_SOLID && rnd() < rgb(skin(p, ci))) d = normalize(N * 1.0001 + ball3()); else { add(3, bin0, w); return; }
@@ -27,7 +27,7 @@ void main() {
         float n = index(); vec3 kt = d + N * ci + grooves(f), s = cross(d, N); float sl = length(s); s = sl > 1e-4 ? s / sl : perp(d); float c2 = 1. - dot(kt, kt) / (n * n); vec2 am, r; bool shut = c2 <= 0.; if (!shut) r = edge(ci, sqrt(c2), 1., n);
         if (shut || rnd() < .5 * (r.x + r.y)) { d = reflect(d, N); add(4, bin0, w); }
         else {
-            vec4 S = mueller(vec4(1, 0, 0, 0), 1. - r.x, 1. - r.y, sqrt((1. - r.x) * (1. - r.y)), 0.); S /= S.x; vec3 X = s, k; gZone = kind == FX_ZONES ? zone(p, q.fx.y) : 0.; inside(kt, N, n, S, X, k, d); bool out_ = false;
+            vec4 S = mueller(vec4(1, 0, 0, 0), 1. - r.x, 1. - r.y, sqrt((1. - r.x) * (1. - r.y)), 0.); S /= S.x; vec3 X = s, k; gZone = kind == FX_ZONES ? zone(p, q.fx.y) : 0.; inside(kt, N, n, S, X, k, d); keepSide(pl[(base + f) * 2].xyz, -1., k, d); bool out_ = false;
             float cloud = kind == FX_OPAL ? .6 * q.fx.y : kind == FX_SHEEN ? .5 : fog(), glow = mode == 4 ? 1.1 * max(q.gl.x, max(q.gl.y, q.gl.z)) : 0.;
             for (int b = 0; b < 150; b++) {
                 int hit = leave(p, d, t); if (hit < 0) break; vec3 m; int pk = pocketHit(p, d, k, t, m); float ab = absorb(p, d, t), all3 = ab + cloud + glow;
@@ -35,11 +35,11 @@ void main() {
                     float who = rnd() * all3; if (who < ab) break; p += d * go; d = ball3(); S = vec4(1, 0, 0, 0); X = perp(d);
                     if (who >= ab + cloud) { float sum = q.gl.x + q.gl.y + q.gl.z, c = rnd() * sum; setLam((c < q.gl.x ? 618. : c < q.gl.x + q.gl.y ? 532. : 458.) + 24. * (rnd() + rnd() - 1.)); uint l = w1 / 2u; add(3, bin0, w1 - l); w1 = l; power *= .5; glow = 0.; n = index(); if (w1 == 0u) return; }   // black light in, ordinary color out: half the energy stays behind as heat
                     k = q.sell.z * d * n; continue; } }
-                p += d * t; if (pk > 0) { float shine = 0.; through(pk, m, n, p, k, d, S, X, shine); if (rnd() > S.x) break; S /= max(S.x, 1e-6); continue; }   /* what is in the hollow may have soaked it up */ m = pl[(base + hit) * 2].xyz; float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
+                p += d * t; if (pk > 0) { float shine = 0.; through(pk, m, n, p, k, d, S, X, shine); if (rnd() > S.x) break; S /= max(S.x, 1e-6); continue; }   /* what is in the hollow may have soaked it up */ m = rounded(hit, p, k, 1.); float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
                 if (backed(m)) { behind(cin, nk, kt, S); if (rnd() > S.x) break; S /= max(S.x, 1e-9); }
-                else if (kk < 1.) { float ct = sqrt(1. - kk); am = amps(cin, ct, nk, 1.); r = edge(cin, ct, nk, 1.); float T = 1. - .5 * (r.x + r.y) - S.y * .5 * (r.x - r.y); if (rnd() < T) { d = ko + m * ct; out_ = true; break; } S = mueller(S, r.x, r.y, coatOf() == 1 ? sqrt(r.x * r.y) : am.x * am.y, 0.); S /= max(S.x, 1e-9); }
+                else if (kk < 1.) { float ct = sqrt(1. - kk); am = amps(cin, ct, nk, 1.); r = edge(cin, ct, nk, 1.); float T = 1. - .5 * (r.x + r.y) - S.y * .5 * (r.x - r.y); if (rnd() < T) { d = keepOut(ko + m * ct, pl[(base + hit) * 2].xyz); out_ = true; break; } S = mueller(S, r.x, r.y, coatOf() == 1 ? sqrt(r.x * r.y) : am.x * am.y, 0.); S /= max(S.x, 1e-9); }
                 else { float ww = sqrt(max(dot(kt, kt) - 1., 0.)) / nk, nn = 1. / (nk * nk), ph = 2. * (atan(ww, cin) - atan(ww, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); }
-                inside(kt, m, n, S, X, k, d);
+                inside(kt, m, n, S, X, k, d); keepSide(pl[(base + hit) * 2].xyz, -1., k, d);
             }
             if (!out_) { add(3, bin0, w1); return; }
         }

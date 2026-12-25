@@ -51,24 +51,25 @@ float solid(vec3 p, vec3 d, vec3 n, vec3 eye) {   // metals and solid stones
     float r1 = rnd(), r2 = rnd() * 2. * PI; vec3 X = perp(n), h = normalize(sqrt(r1) * (cos(r2) * X + sin(r2) * cross(n, X)) + sqrt(1. - r1) * n); gDisc = false; float falls = min(seen(p, h, eye), 12.); gDisc = true; if (u.tab.x > .5) falls += lampE() * lampSpec() * max(dot(W(n), u.lamp.xyz), 0.) / PI;
     vec2 a = amps(ci, sqrt(1. - (1. - ci * ci) / 2.4), 1., 1.55); float F = .5 * dot(a, a); vec3 alb = skin(p, ci);
     if (v > .5 && v < 1.5 && vnoise(p * 15. + 2.) > .83) return rgb(vec3(.74, .62, .34)) * R;
-    if (v >= 2.5) { vec3 r = refract(d, n, 1. / 1.53); for (int i = 0; i < 6; i++) { vec3 x = (p + r * .030 * (float(i) + .4)) * (36. + 5. * float(i)), z = hash3(floor(x) + float(i) * 13.); if (length(fract(x) - .5 - (z.zxy - .5) * .4) < .32) { vec3 fn = normalize(n + (z.yzx - .5) * 1.7); vec3 e = reflect(d, fn); if (dot(e, n) > 0.) return F * R + (1. - F) * exp(-.12 * float(i)) * mix(.45, .93, smoothstep(540., 620., lam)) * seen(p, e, eye); } } }
+    if (silky()) { vec3 e = silk(p, d, n, rnd() * 2. * PI); if (dot(e, e) > .1) alb += 1.7 * alb * min(seen(p, keepOut(e, n), eye), 20.) / max(falls, .05); }
+    if (v >= 2.5 && v < 3.5) { vec3 r = refract(d, n, 1. / 1.53); for (int i = 0; i < 6; i++) { vec3 x = (p + r * .030 * (float(i) + .4)) * (36. + 5. * float(i)), z = hash3(floor(x) + float(i) * 13.); if (length(fract(x) - .5 - (z.zxy - .5) * .4) < .32) { vec3 fn = normalize(n + (z.yzx - .5) * 1.7); vec3 e = reflect(d, fn); if (dot(e, n) > 0.) return F * R + (1. - F) * exp(-.12 * float(i)) * mix(.45, .93, smoothstep(540., 620., lam)) * seen(p, e, eye); } } }
     float L = (1. - F) * rgb(alb) * falls + F * R; if (mode == 4) L += rgb(q.gl.xyz) * .5; return L;
 }
 float trace(vec3 p, vec3 d, int first) {
-    vec3 N = pl[(base + first) * 2].xyz, eye = W(-d); if (q.fx.x > float(FX_METAL) - .5) return solid(p, d, N, eye); if (backed(N)) return foil(max(-dot(d, N), 0.)) * seen(p, reflect(d, N), eye);
+    vec3 N = rounded(first, p, d, -1.), eye = W(-d); if (q.fx.x > float(FX_METAL) - .5) return solid(p, d, N, eye); if (backed(N)) return foil(max(-dot(d, N), 0.)) * seen(p, reflect(d, N), eye);
     float n = index(), ci = max(-dot(d, N), 1e-5); vec3 kt = d + N * ci + grooves(first), s = cross(d, N); float sl = length(s); s = sl > 1e-4 ? s / sl : perp(d); float c2 = 1. - dot(kt, kt) / (n * n); if (c2 <= 0.) return seen(p, reflect(d, N), eye);
     vec2 a, R = edge(ci, sqrt(c2), 1., n); vec4 S = mueller(vec4(1, 0, 0, 0), 1. - R.x, 1. - R.y, sqrt((1. - R.x) * (1. - R.y)), 0.); vec3 X = s, k; float L = .5 * (R.x + R.y) * seen(p, reflect(d, N), eye);
-    gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; inside(kt, N, n, S, X, k, d); float scat = fog();
+    gZone = int(q.fx.x + .5) == FX_ZONES ? zone(p, q.fx.y) : 0.; inside(kt, N, n, S, X, k, d); keepSide(pl[(base + first) * 2].xyz, -1., k, d); float scat = fog();
     for (int b = 0; b < 400; b++) {
         float t; int hit = leave(p, d, t); if (hit < 0) break; vec3 m; int pk = pocketHit(p, d, k, t, m);
         if (scat > 0.) { float x = -log(max(1. - rnd(), 1e-7)) / scat; if (x < t) { S = vec4(S.x * exp(-absorb(p, d, x) * x), 0, 0, 0); p += d * x; float z = 1. - 2. * rnd(), f = 2. * PI * rnd(); d = vec3(sqrt(max(1. - z * z, 0.)) * vec2(cos(f), sin(f)), z); k = d * n; X = perp(d); if (S.x < .15) { float live = S.x / .15; if (rnd() > live) break; S /= live; } continue; } }
         float keep; float e = leg(p, d, t, b, keep); L += S.x * e; S *= keep; p += d * t;
         if (pk > 0) { through(pk, m, n, p, k, d, S, X, L); if (S.x < 1e-4) break; if (b > 20 && S.x < 4.) { if (rnd() > .8) break; S /= .8; } if (S.x < .15) { float live = S.x / .15; if (rnd() > live) break; S /= live; } continue; }
-        m = pl[(base + hit) * 2].xyz; float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
+        m = rounded(hit, p, k, 1.); float km = dot(k, m), nk = length(k); kt = k - m * km; float cin = max(abs(km) / nk, 1e-5); vec3 ko = kt + grooves(hit); float kk = dot(ko, ko); s = cross(k, m); sl = length(s); if (sl > 1e-4) turn(S, X, normalize(d), s / sl);
         if (backed(m)) behind(cin, nk, kt, S);
-        else if (kk < 1.) { float ct = sqrt(1. - kk); a = amps(cin, ct, nk, 1.); R = edge(cin, ct, nk, 1.); float outp = S.x * (1. - .5 * (R.x + R.y)) - S.y * .5 * (R.x - R.y); if (outp > 1e-5) L += outp * seen(p, ko + m * ct, eye); S = mueller(S, R.x, R.y, coatOf() == 1 ? sqrt(R.x * R.y) : a.x * a.y, 0.); }
+        else if (kk < 1.) { float ct = sqrt(1. - kk); a = amps(cin, ct, nk, 1.); R = edge(cin, ct, nk, 1.); float outp = S.x * (1. - .5 * (R.x + R.y)) - S.y * .5 * (R.x - R.y); if (outp > 1e-5) L += outp * seen(p, keepOut(ko + m * ct, pl[(base + hit) * 2].xyz), eye); S = mueller(S, R.x, R.y, coatOf() == 1 ? sqrt(R.x * R.y) : a.x * a.y, 0.); }
         else { float w = sqrt(max(dot(kt, kt) - 1., 0.)) / nk, nn = 1. / (nk * nk), ph = 2. * (atan(w, cin) - atan(w, nn * cin)); S = mueller(S, 1., 1., cos(ph), sin(ph)); }   // total reflection loses nothing, but twists the polarization
-        inside(kt, m, n, S, X, k, d); if (S.x < 1e-4) break; if (b > 20 && S.x < 4.) { if (rnd() > .8) break; S /= .8; }   // light caught going round and round: follow a quarter of it and count that four times
+        inside(kt, m, n, S, X, k, d); keepSide(pl[(base + hit) * 2].xyz, -1., k, d); if (S.x < 1e-4) break; if (b > 20 && S.x < 4.) { if (rnd() > .8) break; S /= .8; }   // light caught going round and round: follow a quarter of it and count that four times
         if (S.x < .15) { float live = S.x / .15; if (rnd() > live) break; S /= live; }   // only faint rays are gambled away, and a survivor never outweighs the light it stands for
     }
     return L;

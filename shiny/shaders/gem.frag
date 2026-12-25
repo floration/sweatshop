@@ -10,11 +10,15 @@ layout(std430, set = 0, binding = 3) readonly buffer PB { vec4 pl[]; };
 layout(location = 0) in vec3 vO; layout(location = 1) flat in int vG; layout(location = 2) flat in int vF;
 layout(location = 0) out vec4 o;
 #include "pocket.glsl"
+#include "stone.glsl"
 const int FX_ZONES = 2, FX_PLEO = 3, FX_OPAL = 4, FX_SHEEN = 5, FX_NEEDLES = 6, FX_HAZE = 7, FX_METAL = 8, FX_SOLID = 9;
 vec3 W(Gem q, vec3 d) { return vec3(dot(q.r0.xyz, d), dot(q.r1.xyz, d), dot(q.r2.xyz, d)); }
 vec3 toLocal(Gem q, vec3 d) { return q.r0.xyz * d.x + q.r1.xyz * d.y + q.r2.xyz * d.z; }
 float fres(float ci, float n1, float n2) { n1 = abs(n1); n2 = abs(n2); float s = n1 / n2; float k = 1. - s * s * (1. - ci * ci); if (k <= 0.) return 1.; float ct = sqrt(k); float a = (n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), b = (n1 * ct - n2 * ci) / (n1 * ct + n2 * ci); return .5 * (a * a + b * b); }
 vec3 bump(vec3 n, vec3 p, float r) { return r < .01 ? n : normalize(n + (hash3(floor(p * 70.)) - .5) * r * .22 + (hash3(floor(p * 19.)) - .5) * r * .25); }
+vec3 rounded(Gem q, vec3 N, vec3 p, vec3 d, float side) {   // domes and pebbles, see optics.glsl
+    if (q.ex.y >= 0.) return N; const int cnt = int(q.info.x), base = int(q.info.y); vec3 s = vec3(0); for (int i = 0; i < cnt; i++) { vec4 P = pl[(base + i) * 2]; s += P.xyz * exp(q.ex.y * max(P.w - dot(P.xyz, p), 0.)); } s = normalize(s); return dot(s, d) * side > .02 ? s : N;
+}
 vec3 rainbow(float h) { return clamp(abs(fract(h + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.); }
 vec3 roomLight() { int m = int(u.misc.w + .5); return m == 1 ? vec3(1., 1.05, 1.15) : m == 2 ? vec3(.44, .26, .15) : m == 3 ? vec3(.25) : m == 4 ? vec3(.05, .016, .14) : vec3(.55, .55, .58); }
 vec3 keyLight() { int m = int(u.misc.w + .5); return m == 1 ? vec3(1.3, 1.25, 1.1) : m == 2 ? vec3(.55, .30, .14) : m == 3 ? vec3(.3) : m == 4 ? vec3(.09, .03, .26) : vec3(.9, .85, .75); }
@@ -64,11 +68,11 @@ float walk(Gem q, vec3 p, vec3 d, vec3 n, float ior, int ch, vec3 eye, vec3 g0, 
                 if (fill == IN_GOLD) { a *= goldBack(um * 1000., cw); d = reflect(d, w); continue; } if (pk == PK_GAP) { vec2 r = film(cw, sn, ng, pl[at * 2 + 1].y, um * 1000.); R = .5 * (r.x + r.y); } else R = fres(cw, ior, ng); if (R > .5) { d = reflect(d, w); continue; } if (pk == PK_GAP) { p += d * 2e-4; continue; }
                 d = normalize(refract(d, -w, ior / ng)); wall(at, pk, p, d, true, x, w); p += d * x; a *= exp(-fillAbsorb(fill, um * 1000.) * x); int gas = fill; if (gas > 1 && gas < 5) L += a * x * (gas == 2 ? vec3(2.4, .5, .08) : gas == 3 ? vec3(.7, .3, 1.8) : vec3(.6, .9, 1.7))[ch]; vec3 e = refract(d, -w, ng / ior); d = dot(e, e) < .5 ? reflect(d, w) : normalize(e); if (dot(e, e) < .5) break; continue; }
         }
-        L += leg(q, p, d, t, ch, b, a); p += d * t; vec3 m = bump(pl[(base + hit) * 2].xyz, p, pl[(base + hit) * 2 + 1].x);
+        L += leg(q, p, d, t, ch, b, a); p += d * t; vec3 m = bump(rounded(q, pl[(base + hit) * 2].xyz, p, d, 1.), p, pl[(base + hit) * 2 + 1].x);
         float c = dot(d, m); if (c <= 0.) { m = pl[(base + hit) * 2].xyz; c = dot(d, m); }
         if (ck > 1 && pl[(base + hit) * 2].z < -.02) { a *= ck == 5 ? fres(c, ior, 1.52) : mix(fo, 1., pow(1. - c, 5.)); d = reflect(d, m); if (a < .012) break; continue; }
         vec3 gv = pl[(base + hit) * 2 + 1].yzw, e; float f; bool gr = dot(gv, gv) > 0.; if (gr) e = across(d, -m, ior, 1., gv * um, f); else f = ck == 1 ? coat(c, ior, 1., q.gl.w, um * 1000.) : fres(c, ior, 1.); if (f < 1.) { if (!gr) e = refract(d, -m, ior); L += a * (1. - f) * envGem(W(q, e), eye)[ch]; a *= f; }
-        d = reflect(d, m); if (a < .012) break;
+        d = reflect(d, m); if (q.ex.y < 0.) { vec3 fl = pl[(base + hit) * 2].xyz; float s = dot(d, fl); if (s > 0.) d -= fl * (2. * s); } if (a < .012) break;
     }
     return L + a * .10;
 }
@@ -80,6 +84,7 @@ vec3 skin(Gem q, vec3 p, vec3 d, vec3 n, vec3 eye) {
     if (v < .5) { float r = length(p - vec3(.35, .15, .2)) + .35 * vnoise(p * 1.7) + .05 * vnoise(p * 7.), b = .5 + .5 * sin(r * 34. + 3. * sin(r * 9.)); alb = mix(vec3(.006, .085, .045), vec3(.09, .46, .25), smoothstep(.1, .9, b)); }
     else if (v < 1.5) { alb = mix(vec3(.010, .025, .20), vec3(.035, .085, .46), vnoise(p * 4.)); alb = mix(alb, vec3(.42, .46, .55), .55 * smoothstep(.70, .85, vnoise(p * 3.1 + 5.))); float f = smoothstep(.80, .86, vnoise(p * 15. + 2.)); alb *= 1. - f; add = f * vec3(1., .74, .30) * (R + .35 * roomLight()); }
     else if (v < 2.5) { alb = c2 + (rainbow(ci * 1.25 + .12 + .1 * vnoise(p * 2.)) - .5) * .13; }
+    else if (v > 3.5) { alb = rock(int(v + .5), p, c2, ci); if (v > 8.5 && v < 10.5) { vec3 i = refract(d, n, 1. / 1.54), l = -refract(-toLocal(q, normalize(vec3(-.35, .85, .40))), n, 1. / 1.54); float s = dot(threads(int(v + .5), p), normalize(l - i)); alb *= .55 + 2.6 * pow(max(1. - s * s, 0.), 40.); } }
     else { vec3 l = toLocal(q, normalize(vec3(-.35, .85, .40))), h = normalize(l - d); for (int i = 0; i < 4; i++) { vec3 x = (p + d * .035 * float(i)) * (36. + 9. * float(i)), r = hash3(floor(x) + float(i) * 13.); add += step(length(fract(x) - .5 - (r.zxy - .5) * .4), .30) * pow(abs(dot(h, normalize(r.yzx - .5))), 22.) * vec3(1., .52, .18) * (roomLight() + keyLight()) * 2.6 * exp(-.4 * float(i)); } }
     if (u.misc.w > 3.5) add += q.gl.xyz * .5; return alb * (roomLight() + keyLight() * nl) + add + fres(ci, 1., 1.55) * R;
 }
@@ -87,7 +92,7 @@ void main() {
     Gem q = g[vG]; vec3 cw = u.cam.xyz - vec3(q.r0.w, q.r1.w, q.r2.w); vec3 cam = vec3(dot(vec3(q.r0.x, q.r1.x, q.r2.x), cw), dot(vec3(q.r0.y, q.r1.y, q.r2.y), cw), dot(vec3(q.r0.z, q.r1.z, q.r2.z), cw)) / q.info.w;
     vec4 P = pl[(int(q.info.y) + vF) * 2], X = pl[(int(q.info.y) + vF) * 2 + 1]; vec3 dx = dFdx(vO), dy = dFdy(vO); int ns = max(int(u.misc.x), 1); vec3 c = vec3(0); bool shut = q.fx.x > float(FX_METAL) - .5;
     for (int s = 0; s < ns; s++) {
-        vec2 j = ns == 1 ? vec2(0) : vec2(fract(float(s) * .7549 + .25), fract(float(s) * .5698 + .4)) - .5; vec3 p = vO + dx * j.x + dy * j.y; vec3 d = normalize(p - cam), n = bump(P.xyz, p, X.x); if (dot(d, n) > -.02) n = P.xyz;
+        vec2 j = ns == 1 ? vec2(0) : vec2(fract(float(s) * .7549 + .25), fract(float(s) * .5698 + .4)) - .5; vec3 p = vO + dx * j.x + dy * j.y; vec3 d = normalize(p - cam), n = bump(rounded(q, P.xyz, p, d, -1.), p, X.x); if (dot(d, n) > -.02) n = P.xyz;
         vec3 eye = W(q, -d); if (shut) { c += skin(q, p, d, n, eye); continue; }
         float ds = q.info.z, n0 = q.ab.w + ds * .5 * ((float(s) + .5) / float(ns) - .5);   // each ray takes its own slice of the color band, so strong fire smears instead of splitting into three ghosts
         if (q.fx.z != 0. && (s & 1) == 1) { float k = dot(refract(d, n, 1. / n0), normalize(vec3(1., .25, .35))); n0 += q.fx.z * (1. - k * k); }   // a doubling crystal: half the light feels a second index that depends on its angle to the crystal's axis
