@@ -77,6 +77,8 @@ DATES (work in progress, its own program for now)
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
   src/dates/puzzles.h   180 dates, three each               src/dates/table.h   the table and the mouse
+  dates_guide.html      spoilers: every card, every date, its trick and its solution. Made by tools/guide.py (how is written there),
+                        the tricks themselves are in tools/tricks.txt
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
   tools/props.py        the 54 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]

@@ -8,6 +8,23 @@ static std::string spell(const Puzzle& p, unsigned long long x) { std::string o;
 static void trace(const Puzzle& p, bool steps) {
   Rules r; r.begin(p); std::vector<Step> L; r.log = &L; while (!r.s.over) { Solver v; v.limit = 4000000; Move m; if (!v.next(r, m)) { fprintf(TF, "   no way on\n"); return; } size_t a = L.size(); if (m.hand >= 0) fprintf(TF, "   [%s row %d slot %d pick %s]\n", CARD[r.s.hand[m.hand].def].name, m.row, m.pos, m.pick >= 100 ? "row" : m.pick >= 60 ? CARD[p.pile[m.pick - 60].card].name : m.pick >= 0 && r.find(m.pick) ? CARD[r.find(m.pick)->def].name : "-"); r.play(m); if (steps) for (; a < L.size(); a++) fprintf(TF, "      %s\n", L[a].say.c_str()); }
 }
+// with a file obj\guide: every move of every solution with what exactly it is pointed at, for tools/guide.py
+static bool guide() {
+  FILE* t = fopen("obj\\guide", "r"); if (!t) return false; fclose(t); FILE* f = fopen("obj\\guide.txt", "w"); if (!f) return true;
+  for (int i = 0; i < (int)PUZZLES.size(); i++) {
+    const Puzzle& p = PUZZLES[i]; Rules r; r.begin(p); fprintf(f, "D|%d|%s\n", i + 1, p.title); std::vector<Step> L; r.log = &L;
+    while (!r.s.over) {
+      Solver v; v.limit = 4000000; Move m; if (!v.next(r, m)) { fprintf(f, "X\n"); break; } size_t a = L.size();
+      if (m.hand < 0) fprintf(f, "R|%d\n", r.s.round);
+      else {
+        const Unit c = r.s.hand[m.hand]; fprintf(f, "M|%d|%s|%d|%d|%d|%d|", r.s.round, CARD[c.def].name, c.str, m.row, m.pos, m.row >= 0 ? r.s.n[m.row] : 0); int R, J;
+        if (m.pick >= 100) fprintf(f, "ROW|%d\n", m.pick - 100); else if (m.pick >= 60 && Rules::puller(c.def)) fprintf(f, "PILE|%s\n", CARD[p.pile[m.pick - 60].card].name); else if (Unit* u = m.pick >= 0 ? r.find(m.pick, &R, &J) : 0) fprintf(f, "CARD|%s|%d|%d|%d|%d\n", CARD[u->def].name, u->str, R, J, r.s.n[R]); else fprintf(f, "-\n");
+      }
+      r.play(m); for (; a < L.size(); a++) fprintf(f, "E|%s\n", L[a].say.c_str());
+    }
+  }
+  fclose(f); return true;
+}
 struct Rate { size_t orders; int cards, firsts, all; };
 static Rate rate(const Puzzle& p, long limit, bool every, unsigned long long* one = 0) {
   Solver v; v.limit = limit; v.everySlot = every; Rules r; r.begin(p); auto o = v.orders(r); if (v.gaveUp) return {9999, 0, 0, 0}; Rate q = {o.size(), 0, 0, 0}; if (o.empty()) return q; for (auto x = o[0]; x; x >>= 4) q.cards += (x & 15) != 15; if (one) *one = o[0];

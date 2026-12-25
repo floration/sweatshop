@@ -65,7 +65,7 @@ if exist obj\autotest if not exist obj\autotest_dates (
 rem The same for the dates: obj\autotest_dates runs the self test, and with obj\tune it looks for better puzzle numbers instead
 if exist obj\autotest_dates (
   start /wait /low "" area69_dates.exe --test
-  if exist obj\tune (type obj\tune.txt) else type obj\test_dates.txt
+  if exist obj\guide (echo GUIDE WRITTEN) else if exist obj\tune (type obj\tune.txt) else type obj\test_dates.txt
 )
 if exist area69_prebuilt.exe del /q area69_prebuilt.exe >nul 2>nul
 if exist area69_prebuilt.exe ren area69_prebuilt.exe area69_oldpre%RANDOM%.exe

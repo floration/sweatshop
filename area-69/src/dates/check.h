@@ -2,6 +2,7 @@
 #pragma once
 static void titles();
 static bool tuning() {
+  if (guide()) return true;
   FILE* f = fopen("obj\\tune", "r"); if (!f) return false; int n, secs = 60; TF = fopen("obj\\tune.txt", "w"); std::vector<int> w; if (fscanf(f, "%d", &secs) == 1) while (fscanf(f, "%d", &n) == 1) if (n >= 0 && n < (int)PUZZLES.size()) w.push_back(n); fclose(f); for (int i = 0; i < (int)PUZZLES.size(); i++) { bool rough = w.size() > 0; for (int k : w) if (k / 3 == i / 3) rough = false; for (auto* v : {&PUZZLES[i].table, &PUZZLES[i].hand, &PUZZLES[i].pile}) for (auto& c : *v) rough |= !c.str; if (!rough) fprintf(TF, "DONE %d D %.2f %s, %s\n", i, hardness(PUZZLES[i], 300000), PUZZLES[i].who, PUZZLES[i].title); } fflush(TF); titles(); tuneAll(w, secs); fclose(TF); return true;
 }
 static void png(const char* path, const std::vector<uint8_t>& px, u32 w, u32 h) {
