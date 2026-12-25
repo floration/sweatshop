@@ -1,6 +1,6 @@
 AREA 69
 =======
-The only dating app cleared for contact. Forty-eight aliens, monsters and otherworldly beings, all sculpted in clay, inside a
+The only dating app cleared for contact. Sixty aliens, monsters and otherworldly beings, all sculpted in clay, inside a
 biomechanical media player skin from about 2001. You have ten nights to find a plus one for the Gala.
 
 Run area69_prebuilt.exe (Windows, a GPU with Vulkan). Nothing to install.
@@ -76,7 +76,7 @@ DATES (work in progress, its own program for now)
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
 
   src/dates/cards.h     every card, one line each          src/dates/rules.h   the rules and the solver
-  src/dates/puzzles.h   144 dates, three each               src/dates/table.h   the table and the mouse
+  src/dates/puzzles.h   180 dates, three each               src/dates/table.h   the table and the mouse
   src/dates/felt.h      cards in perspective, shadows, candlelight
   src/dates/ruletest.h  every card tried on its own, then all of them against each other on 12000 random tables
   tools/props.py        the 54 sculptures on the cards and the cardback. blender -b -P tools/props.py [-- draft] [-- name name]
@@ -98,7 +98,7 @@ BUILDING
   for balance, and pictures of every page in obj\.
 
   The art is in assets\art.bin, made by Blender scripts and only needed again when you change it:
-    blender -b -P tools/cast.py      all 48 beings and you, six moods each (slow: two minutes each).
+    blender -b -P tools/cast.py      all 60 beings and you, six moods each (slow: two minutes each).
                                      -- [draft] name name mood mood   only those
     blender -b -P tools/places.py    the eight places
     blender -b -P tools/skin.py      the chassis; also writes src/layout.h
@@ -106,7 +106,7 @@ BUILDING
     blender -b -P tools/pack.py      packs all of it into assets/. The beings are JPEGs with a 1-bit outline, QUALITY sets the size
 
   tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
-  tools/crowd.py and tools/crowd2.py; everything they say is in tools/crowd_a.txt, crowd_b.txt and crowd_c.txt, and
+  tools/crowd.py, tools/crowd2.py and tools/aliens.py; everything they say is in tools/crowd_a.txt, crowd_b.txt, crowd_c.txt and crowd_d.txt, and
   blender -b -P tools/crowd_text.py turns that into src/crowd.h. New ones go at the end, saved games count on the order.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
