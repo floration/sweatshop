@@ -16,15 +16,17 @@ const shift = (p, d) => p.map(([x, y], k) => {
 const rail = (p, d, w) => 'M' + [...shift(p, d - w / 2), ...shift(p, d + w / 2).reverse()].map(q => q.map(v => +v.toFixed(2)).join(' ')).join('L') + 'Z';
 const G = (x, y) => [[87.5, 30], [87.5, 12.5], [12.5, 12.5], [12.5, 87.5], [87.5, 87.5], [87.5, 53], [48, 53]].map(q => [q[0] + x, q[1] + y]);
 const RAILS = { 3: [[-10, 5], [0, 5], [10, 5]], 2: [[-8, 9], [8, 9]] };
-const gee = (x, y, n) => RAILS[n].map(([d, w]) => rail(G(x, y), d, w)).join('');
+const gee = (x, y, n, skip) => RAILS[n].filter((q, k) => k !== skip).map(([d, w]) => rail(G(x, y), d, w)).join('');
 
 // everything sits 20 from the outer edge, the frame is 6 thick
 export const PW = 670, PH = 140;
 const M0 = 248;
-export const plateD = (n = 3) => box(0, 0, PW, PH) + gee(20, 20, n) + gee(128, 20, n) + box(M0, 6, PW - M0 - 6, PH - 12);
+export const plateD = (n = 3, skip) => box(0, 0, PW, PH) + gee(20, 20, n, skip) + gee(128, 20, n, skip) + box(M0, 6, PW - M0 - 6, PH - 12);
 export const softD = word(M0 + 14, 20, 'left');
-export const plate = (p, s, n) => `<path fill-rule="evenodd" d="${plateD(n)}" fill="${p}"/><path fill-rule="evenodd" d="${softD}" fill="${s}"/>`;
-export const icon = (c, n = 3) => `<path fill-rule="evenodd" d="${box(0, 0, 140, 140)}${gee(20, 20, n)}" fill="${c}"/>`;
+export const plate = (p, s, n, skip) => `<path fill-rule="evenodd" d="${plateD(n, skip)}" fill="${p}"/><path fill-rule="evenodd" d="${softD}" fill="${s}"/>`;
+// one rail (0 inside, 1 middle, 2 outside) half filled in with the plate color. To drop a rail completely use skip instead.
+export const mute = (p, k, a, xs = [20, 128]) => `<path d="${xs.map(x => rail(G(x, 20), ...RAILS[3][k])).join('')}" fill="${p}" fill-opacity="${a}"/>`;
+export const icon = (c, n = 3, skip) => `<path fill-rule="evenodd" d="${box(0, 0, 140, 140)}${gee(20, 20, n, skip)}" fill="${c}"/>`;
 
 export default function (shot, root) {
   for (const d of ['svg', 'png']) mkdirSync(join(root, d), { recursive: true });
