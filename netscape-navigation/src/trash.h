@@ -18,15 +18,36 @@ static const std::vector<int> JK_MEAL[] = {
 
 // ------------------------------------------------------------------ the models: how far away, and which part (m)
 static PHit jkBanana(V3 p) {
-    const float a = atan2f(p.z, p.x), r = hypotf(p.x, p.z), quarter = TAU / 4;
-    const int leaf = (int)floorf(a / quarter + .5f);
-    const float b = a - leaf * quarter, x = r * cosf(b), z = r * sinf(b);
-    static const float LONG[4] = { 1.05f, .86f, 1.0f, .78f };
-    const float u = clampv(x / LONG[leaf & 3], 0.f, 1.f), y = .40f - .98f * u * u + .16f * u - .9f * z * z;
-    const float skin = std::max(std::max(fabsf(p.y - y) * .5f - .03f, (fabsf(z) - .33f + .25f * u * u) * .8f), (x - LONG[leaf & 3]) * .8f);
-    PHit h = { skin, p.y > y ? 0 : 1 };
-    h = pMin(h, { sdCaps(p, { 0, .36f, 0 }, { .07f, .80f, .02f }, .10f), 0 });
-    return pMin(h, { len(p - V3{ .08f, .88f, .02f }) - .10f, 2 });
+    // Four strips that hang from the stem, and no two alike: each follows its own curve, drifts to a side and twists
+    static const int N = 7;
+    struct Strip { float turn, bend[4][2], sway, twist, wide; float x[N + 1], y[N + 1], c, s; };
+    static const std::vector<Strip> STRIPS = [] {
+        std::vector<Strip> v = {
+            { .15f, { { .04f, .46f }, { .62f, .66f }, { 1.05f, .02f }, { .70f, -.62f } }, .18f, .5f, .27f },     // falls over and curls back under
+            { 1.75f, { { .04f, .46f }, { .50f, .42f }, { .30f, -.45f }, { .74f, -.66f } }, -.26f, -.9f, .25f },   // hangs down, the end lies on the floor
+            { 3.30f, { { .04f, .46f }, { .42f, .52f }, { .66f, -.70f }, { 1.12f, -.34f } }, -.16f, 1.5f, .26f },  // the end turned up, inside out
+            { 4.75f, { { .04f, .46f }, { .52f, .50f }, { .62f, -.10f }, { .46f, -.68f } }, .24f, .7f, .24f } };
+        for (auto& s : v) {
+            s.c = cosf(s.turn); s.s = sinf(s.turn);
+            for (int i = 0; i <= N; i++) { const float t = i / (float)N, k = 1 - t, w[4] = { k * k * k, 3 * k * k * t, 3 * k * t * t, t * t * t }; s.x[i] = s.y[i] = 0; for (int j = 0; j < 4; j++) { s.x[i] += w[j] * s.bend[j][0]; s.y[i] += w[j] * s.bend[j][1]; } }
+        }
+        return v;
+    }();
+    PHit h = { 9, 0 };
+    for (auto& s : STRIPS) {
+        const float x = p.x * s.c + p.z * s.s, side = p.z * s.c - p.x * s.s;
+        float best = 1e9f, u = 0, up = 0, over = 0;           // up: above or below the skin. over: past the end of the strip
+        for (int i = 0; i < N; i++) {
+            const float ax = s.x[i], ay = s.y[i], dx = s.x[i + 1] - ax, dy = s.y[i + 1] - ay, l = hypotf(dx, dy), raw = ((x - ax) * dx + (p.y - ay) * dy) / (l * l), t = sat(raw), ex = x - ax - dx * t, ey = p.y - ay - dy * t, d = ex * ex + ey * ey;
+            if (d < best) { best = d; u = (i + t) / N; up = (ey * dx - ex * dy) / l; over = i == N - 1 ? std::max(0.f, raw - 1) * l : i == 0 ? std::max(0.f, -raw) * l : 0; }
+        }
+        const float z0 = side - s.sway * u * u, a = s.twist * u * u, ca = cosf(a), sa = sinf(a), z = z0 * ca - up * sa;
+        const float wide = s.wide * (.75f + 1.0f * u - 1.45f * u * u * u), n = z0 * sa + up * ca + (.9f - 1.6f * u) * z * z;   // round like the banana near the stem, slack further out
+        h = pMin(h, { std::max(std::max(fabsf(n) - .030f, fabsf(z) - wide), over) * .55f, u > .95f ? 2 : n > 0 ? 0 : 1 });
+    }
+    h.d = pSmin(h.d, pEl(p, { 0, .44f, 0 }, { .17f, .15f, .17f }), .06f);
+    h = pMin(h, { sdCaps(p, { 0, .50f, 0 }, { .10f, .84f, .03f }, .075f), 0 });
+    return pMin(h, { len(p - V3{ .12f, .90f, .04f }) - .085f, 2 });
 }
 static PHit jkPaper(V3 p) {   // a ball with many flat sides
     static V3 side[26]; static float far_[26];
@@ -129,7 +150,12 @@ static C4 jkColor(int k, int m, V3 p, float& shine) {
     const float n = pnoise(p.x * 5 + 40, p.y * 5 + p.z * 4 + 40, 4096, 4096, k + 2);
     shine = .08f;
     switch (k) {
-    case JK_BANANA: shine = .2f; return m == 1 ? hex(0xF6E8B4) : m == 2 ? hex(0x4A3014) : n > .63f ? hex(0x6A4412) : hex(0xFFD21E);
+    case JK_BANANA: {
+        const float spot = pnoise(p.x * 11 + 40, p.y * 9 + p.z * 10 + 40, 4096, 4096, 21);
+        shine = m ? .05f : .25f; if (m == 2) return hex(0x4A3014);
+        if (m == 1) return spot > .72f ? hex(0xD8BC78) : hex(0xF8EDC4);
+        return spot > .74f ? hex(0x6A4412) : n > .66f ? hex(0xD8A424) : hex(0xFFD42A);
+    }
     case JK_PAPER: return fabsf(fractf(p.y * 3.4f + p.x * .8f) - .5f) < .07f ? hex(0x9CB4E0) : hex(0xFFFFFF);
     case JK_LETTER: { if (p.x > .28f && p.y > .42f) return hex(0xD83030); const float row = fractf(p.y * 5.5f); const bool ink = p.y < .36f && p.y > -.62f && fabsf(p.x) < .46f && row < .30f && !(p.y < -.45f && p.x > .1f); return ink ? hex(0x50586C) : hex(0xFFFFFF); }
     case JK_CAN: shine = m == 1 ? .3f : .9f; if (m == 2) return hex(0x5C5046); if (m == 1) return fabsf(p.y) > .38f ? hex(0xF0C020) : hypotf(atan2f(p.x, p.z), p.y * 2) < .55f ? hex(0xFFF4DC) : hex(0xC82020); return hex(0xC4CCD6);

@@ -33,6 +33,11 @@ static void sickTest() {
         for (int k = 0; k < JK_KINDS; k++) for (int r = 0; r < 4; r++) { const JkPic& p = JKART.pic[(size_t)k * JK_TURNS + r * 3]; int ink = 0; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { const int q = y / z * JK_SIZE + x / z; if (p.a[q]) { b[(size_t)(r * n + y) * W + k * n + x] = p.c[q]; ink++; } } check(ink > n * n / 40, "trash can be seen: " + num(k) + " " + num(r)); }
         writePng(L"test_results\\sick_trash.png", b.data(), W, H);
     }
+    {   // the banana peel in all of its positions
+        const int z = 4, n = JK_SIZE * z; Px b((size_t)n * 6 * n * 2, 0x008080);
+        for (int r = 0; r < JK_TURNS; r++) { const JkPic& p = JKART.pic[(size_t)JK_BANANA * JK_TURNS + r]; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { const int q = y / z * JK_SIZE + x / z; if (p.a[q]) b[(size_t)(r / 6 * n + y) * n * 6 + r % 6 * n + x] = p.c[q]; } }
+        writePng(L"test_results\\sick_banana.png", b.data(), n * 6, n * 2);
+    }
     for (int turn = 1; turn <= 3; turn++) {
         int n = 0; while (!throwingUp() && n < 60) { click(4); n++; if (turn == 1 && n == 7) { away(); shot("sick_1_green"); } }
         check(throwingUp() && n >= 8 && n < 30, "fast clicks make him sick"); LOGT("sick after %d fast clicks", n);
