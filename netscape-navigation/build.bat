@@ -50,7 +50,7 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock netnav.exe
 rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
-cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fenetnav.exe src\main.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib ole32.lib
+cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fenetnav.exe src\main.cpp obj\fonts.res /link /MAP:obj\netnav.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib ole32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
@@ -87,7 +87,8 @@ findstr /c:"valid" obj\autotest >nul && for /d %%d in ("C:\VulkanSDK\*") do (
   set "VK_LAYER_LOG_FILENAME=test_results\validation.log"
 )
 start "" /wait /low netnav.exe --test
-if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
+rem a crash has a negative number, so "if errorlevel 1" would miss it
+if not "%errorlevel%"=="0" echo THE SELF TEST REPORTED A FAILURE
 if exist test_results\test.log type test_results\test.log
 if exist test_results\validation.log (echo VALIDATION: & type test_results\validation.log)
 :ship

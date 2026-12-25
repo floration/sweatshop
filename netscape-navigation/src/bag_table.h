@@ -1,0 +1,276 @@
+// bag_table.h - the table of Face Baguette: a Frenchman, seen from above. His beret is the arch, his eyes and his nose are bumpers,
+// the mustache kicks, the mouth eats the ball, and he smokes. This file knows where everything is, what it looks like and how it is painted.
+#pragma once
+#include "bag_render.h"
+
+// ---- where things are. The rules (bag_play.h) use the same numbers
+static const float BALL_R = .5f, FACE_X = 9.3f;              // the middle of his face; everything left of the lane is a mirror image
+static float bMir(float x) { return 2 * FACE_X - x; }
+static const float WALL_L = .6f, WALL_R = 19.6f, WALL_W = .4f, ARCH_X = 10.1f, ARCH_Y = 11, ARCH_RX = 9.5f, ARCH_RY = 10.4f;
+static const float LANE_X = 17.6f, LANE_MID = 18.45f, PLUNGER_Y = 36.6f, PLUNGER_PULL = 1.75f;
+static const V2 EYE_AT = { 5.65f, 12.8f }, NOSE_AT = { FACE_X, 17.6f }, WING_AT = { 8.25f, 18.3f }, MOUTH_AT = { FACE_X, 24.0f };
+static const float EYE_R = 1.55f, NOSE_R = 1.25f, WING_R = .72f, MOUTH_RX = 1.5f, MOUTH_RY = .95f;
+static const V2 STACHE[] = { { 9.3f, 20.35f }, { 8.0f, 20.75f }, { 6.6f, 21.0f }, { 5.3f, 20.85f }, { 4.3f, 20.2f }, { 3.95f, 19.25f }, { 4.4f, 18.55f }, { 5.1f, 18.65f }, { 5.2f, 19.3f } };
+static const int STACHES = 9;
+static const V2 SLING[3] = { { 4.15f, 28.4f }, { 4.15f, 31.5f }, { 6.45f, 33.2f } };
+static const V2 GUIDE[3] = { { 2.5f, 28.0f }, { 2.5f, 32.3f }, { 4.85f, 34.05f } };
+static const V2 JAW[3] = { { 1.0f, 21.5f }, { 2.35f, 23.5f }, { 1.0f, 25.5f } };
+static const V2 FLIP_AT = { 5.2f, 34.6f }; static const float FLIP_L = 3.25f, FLIP_R0 = .5f, FLIP_R1 = .3f, FLIP_REST = .49f, FLIP_UP = -.50f; static const int FLIPS = 9;   // angles below and above the horizontal, and pictures between
+static const float LANES_Y0 = 4.5f, LANES_Y1 = 6.3f; static const float LANE_POST[4] = { 6.22f, 8.27f, 10.33f, 12.38f };
+static const V2 BADGE_AT = { 4.75f, 3.0f }; static const float BADGE_R = .5f;   // a pin on the beret: it stops the ball on its way around the arch, so it drops into O U I
+static const float CHEESE_Y[3] = { 14.6f, 16.5f, 18.4f }; static const float TABAC_Y = 16.8f;
+static const V3 CIG_A = { 10.9f, 24.05f, 1.2f }, CIG_B = { 16.7f, 21.3f, 2.6f }; static const int CIGS = 6;   // the last picture is only the filter
+static float cigLeft(int n) { return .30f + .70f * (1 - n / (float)(CIGS - 1)); }
+static V3 cigTip(int n) { return CIG_A + (CIG_B - CIG_A) * (cigLeft(n) + .05f); }
+static V2 archAt(float t) { const float a = PI_ + PI_ * t; return { ARCH_X + ARCH_RX * cosf(a), ARCH_Y + ARCH_RY * sinf(a) }; }   // 0 left, 1 right
+
+enum { G_EYEL, G_EYER, G_NOSE, G_CHEESE, G_CIG, G_MOUTH, G_TABAC, G_SLINGL, G_SLINGR, G_STACHE, G_FLIPL, G_FLIPR, G_PLUNGER, G_ALL };
+static const int BAG_STATES[G_ALL] = { 2, 2, 2, 8, CIGS, 2, 2, 2, 2, 2, FLIPS, FLIPS, 6 };
+
+// ---- the lamps under the paint
+enum { L_O, L_U, L_I, L_CHEESE, L_ARROW = L_CHEESE + 3, L_TABAC = L_ARROW + 3, L_RANK, L_MULT = L_RANK + 9, L_OUTL = L_MULT + 3, L_INL, L_INR, L_OUTR, L_AGAIN, LAMPS };
+struct BLamp { float x, y, r; u32 c; char s; };
+static const BLamp* bLamps() {
+    static BLamp L[LAMPS]; static const bool ok = [] {
+        for (int i = 0; i < 3; i++) {
+            L[L_O + i] = { 7.245f + i * 2.055f, 7.5f, .72f, 0xFFD838, "OUI"[i] };
+            L[L_CHEESE + i] = { 2.75f, CHEESE_Y[i], .42f, 0xFFB020, 0 };
+            L[L_ARROW + i] = { FACE_X, 28.5f - i * .95f, .46f, 0xFF5030, '^' };
+            L[L_MULT + i] = { FACE_X + (i - 1) * 1.6f, 37.45f, .60f, 0x50C8FF, "235"[i] };
+        }
+        for (int i = 0; i < 9; i++) { const float a = -PI_ / 2 + i * TAU / 9; L[L_RANK + i] = { FACE_X + 1.72f * cosf(a), 31.8f + 1.72f * sinf(a), .36f, i % 3 == 0 ? 0x5C84FFu : i % 3 == 1 ? 0xFFF8E8u : 0xFF4848u, 0 }; }
+        L[L_TABAC] = { 15.85f, TABAC_Y, .5f, 0xFF3030, 0 };
+        L[L_OUTL] = { 1.68f, 30.0f, .45f, 0xFF5030, 0 }; L[L_INL] = { 3.33f, 30.0f, .40f, 0x60E060, 0 };
+        L[L_INR] = { bMir(3.33f), 30.0f, .40f, 0x60E060, 0 }; L[L_OUTR] = { bMir(1.68f), 30.0f, .45f, 0xFF5030, 0 };
+        L[L_AGAIN] = { FACE_X, 35.65f, .60f, 0xFFD838, '+' };
+        return true;
+    }();
+    (void)ok; return L;
+}
+static const Gly* bGly[128];                                 // the letters on the lamps, looked up before the painters start
+static bool bLetter(char s, float u, float v) {              // u, v: -1 to 1 in the lamp
+    if (s == '^') return v > -.55f && v < .5f && fabsf(u) < (v + .55f) * .62f;
+    if (s == '+') return (fabsf(u) < .18f && fabsf(v) < .6f) || (fabsf(v) < .18f && fabsf(u) < .6f);
+    const Gly* g = bGly[(int)s]; if (!g || !g->w) return false;
+    int y0 = g->h, y1 = 0; for (int y = 0; y < g->h; y++) for (int x = 0; x < g->w; x++) if (g->b[(size_t)y * g->w + x]) { y0 = std::min(y0, y); y1 = std::max(y1, y); }
+    const float px = 1.25f / (y1 - y0 + 1); const int x = (int)floorf(u / px + g->w * .5f), y = (int)floorf(v / px + (y0 + y1 + 1) * .5f);
+    return x >= 0 && y >= 0 && x < g->w && y < g->h && g->b[(size_t)y * g->w + x];
+}
+
+// ------------------------------------------------------------------ the painting on the table
+static float bInk(float d, float w) { return 1 - smooth(w - .05f, w + .07f, fabsf(d)); }
+static C4 bFace(float x, float y) {
+    const float m = FACE_X - fabsf(x - FACE_X), n = pfbm(x * .8f + 40, y * .8f + 40, 4096, 4096, 31, 4), pore = bNoise(x * 9, y * 9, 33);
+    C4 c = mixc(hex(0xE6AC80), hex(0xF6CBA0), .2f + .7f * n + .12f * pore);
+    auto dab = [&](float cx, float cy, float rx, float ry, u32 h, float k) { const float d = hypotf((x - cx) / rx, (y - cy) / ry); c = mixc(c, hex(h), k * sat(1 - d) * sat(1.6f - d)); };
+    auto line = [&](float ax, float ay, float bx, float by, float w, u32 h, float k) { c = mixc(c, hex(h), k * bInk(bSeg(m, y, ax, ay, bx, by), w)); };   // both sides at once
+    for (float cx : { 3.4f, bMir(3.4f) }) dab(cx, 19.6f, 3.2f, 2.9f, 0xE04838, .78f);                          // he has been outside, or inside a bottle
+    for (float cx : { EYE_AT.x, bMir(EYE_AT.x) }) { dab(cx, 14.2f, 2.9f, 2.0f, 0x8A4A5C, .75f); dab(cx, 11.0f, 2.8f, 1.5f, 0xFFE0BC, .6f); }
+    dab(FACE_X, 19.6f, 2.6f, 1.5f, 0xA05A48, .6f);
+    for (int i = 0; i < 3; i++) { const float w = y - 14.75f - i * .52f + .10f * (m - EYE_AT.x) * (m - EYE_AT.x) * (1.f - i * .2f); if (fabsf(m - EYE_AT.x) < 1.9f - i * .35f) c = mixc(c, hex(0x8A4636), .75f * bInk(w, .07f)); }   // bags under the eyes
+    line(7.0f, 18.6f, 5.7f, 22.2f, .09f, 0x9C5038, .8f); line(5.7f, 22.2f, 6.1f, 24.6f, .08f, 0x9C5038, .7f);
+    line(8.6f, 10.6f, 8.75f, 11.9f, .08f, 0x9C5038, .7f);
+    line(3.0f, 13.0f, 1.9f, 12.2f, .06f, 0x9C5038, .7f); line(3.0f, 13.5f, 1.8f, 13.6f, .06f, 0x9C5038, .7f);
+    line(3.0f, 11.05f, 5.0f, 10.15f, .26f, 0x141018, .95f); line(5.0f, 10.15f, 8.3f, 10.75f, .36f, 0x141018, .95f);   // brows
+    // he shaved on Tuesday
+    const float beard = smooth(18.8f, 22.5f, y) * (1 - .55f * sat(1.4f - hypotf((x - FACE_X) / 2.4f, (y - 24.2f) / 1.5f)));
+    c = mixc(c, hex(0x8C8088), .42f * beard);
+    { const float gx = x * 3.6f, gy = y * 3.6f; const int ix = (int)floorf(gx), iy = (int)floorf(gy); const float d = hypotf(gx - ix - .2f - .6f * hashf(ix, iy, 41), gy - iy - .2f - .6f * hashf(ix, iy, 42)); if (hashf(ix, iy, 43) < beard * .8f) c = mixc(c, hex(0x2C2028), .85f * (1 - smooth(.10f, .22f, d))); }
+    if (y > 25.0f) { const float w = .55f * (1 - (y - 25.0f) / 1.35f); if (fabsf(x - FACE_X) < w) c = hex(0x120E14); }   // what he calls a beard
+    c = mixc(c, hex(0x8A4636), .75f * bInk(y - 26.75f + .16f * (x - FACE_X) * (x - FACE_X), .08f) * (fabsf(x - FACE_X) < 1.5f));
+    return c;
+}
+static C4 bShirt(float x, float y) {
+    const float bow = y - .020f * (x - FACE_X) * (x - FACE_X) + .16f * sinf(x * .8f + y * .3f), s = fractf(bow / 1.5f), knit = .5f + .5f * sinf(x * 22) * sinf(y * 22);
+    const float fold = pfbm(x * .5f + 60, y * .22f + 60, 4096, 4096, 35, 4);
+    const float e = smooth(0, .06f, s) * (1 - smooth(.50f, .56f, s));
+    return mulc(mixc(hex(0xF2EEE2), hex(0x1C2A5A), e), .70f + .42f * fold + .05f * knit);
+}
+static C4 bScarf(float x, float y, float along) {
+    const float f = .5f + .5f * sinf(along * 7 + 2.6f * bNoise(x * .7f, y * .7f, 37));
+    return mixc(hex(0x9C0E1C), hex(0xF03038), .15f + .8f * f);
+}
+static BPaint bagPaint(float x, float y) {
+    C4 c; const float dx = x - FACE_X, rim = 9.75f + .012f * dx * dx, jaw = 28.0f - .047f * dx * dx, collar = 29.3f - .035f * dx * dx;
+    if (x > LANE_X) {                                        // the lane is a bottle
+        const float u = (x - LANE_MID) / .85f; c = mixc(hex(0x0E3A20), hex(0x2F8A4C), sat(1 - fabsf(u + .15f))); if (y > 10) c = mixc(c, hex(0xC8F0C8), .55f * bInk(u + .55f, .10f));
+        if (y > 24 && y < 31) { c = mixc(hex(0xF0E6C8), hex(0xD0C098), sat(fabsf(u))); for (float ly : { 24.4f, 30.6f }) c = mixc(c, hex(0x8A1C28), bInk(y - ly, .10f)); if (y > 25.4f && y < 27.2f && fabsf(u) < .6f) c = hex(0x8A1C28); if (y > 28 && fractf(y * 1.6f) < .35f && fabsf(u) < .55f) c = hex(0x6A5A48); }
+        if (y < 10) c = mixc(hex(0x15151E), hex(0x2C2C40), bNoise(x * 6, y * 6, 7));
+    } else if (y < rim) {                                    // wool, with folds that run to the little stalk in the middle
+        const float a = atan2f(y + 1.5f, x - 9), f = .5f + .5f * sinf(a * 26 + 3 * bNoise(x * .5f, y * .5f, 45)), w = bNoise(x * 12, y * 12, 47);
+        c = mixc(hex(0x12121C), hex(0x34364E), .15f + .45f * f * f + .28f * w);
+        if (y > rim - .85f) c = mixc(hex(0x3A2418), hex(0x7A5030), sat((y - rim + .85f) * 1.2f) * (.6f + .4f * w));
+    } else if (y < jaw) c = mulc(bFace(x, y), .72f + .28f * smooth(rim, rim + 1.5f, y));
+    else if (y < collar) c = mulc(mixc(hex(0xB87850), hex(0xD89A70), bNoise(x * 3, y * 3, 49)), .72f + .28f * smooth(0, 1.4f, y - jaw));   // the neck, in the shade of the chin
+    else c = bShirt(x, y);
+    if (x < LANE_X && y >= rim) c = mixc(c, hex(0x4A1E14), .8f * bInk(y - jaw, .09f));
+    if (x < LANE_X) {                                        // the red scarf: around the neck, a knot, and two ends
+        const float band = y - collar; if (fabsf(band) < .62f) c = mulc(bScarf(x, y, band * 1.2f + x * .08f), 1 - .35f * smooth(.2f, .62f, band));
+        const float side = fabsf(dx), t = (y - 29.3f) / 5.6f, mid = .75f + 2.7f * t + .25f * sinf(y * 1.3f), wide = .42f + .55f * t;
+        if (t > 0 && t < 1 - .05f * sinf(x * 9) && fabsf(side - mid - .9f * t) < wide) c = bScarf(x, y, (side - mid) * 1.3f + 4);
+        const float k = hypotf(dx / .95f, (y - 29.3f) / .72f); if (k < 1) c = mulc(bScarf(x, y, x * 1.4f), 1.12f - .4f * k * k);
+        const float r = hypotf(dx, y - 31.8f);               // the cockade with his career on it
+        if (r < 2.35f) { const float p = .92f + .08f * sinf(atan2f(y - 31.8f, dx) * 28); c = mulc(hex(r < .75f ? 0x2A48B0 : r < 1.2f ? 0xF4F0E6 : 0x9C1828), p); if (r > 1.2f) c = mixc(c, hex(0x18141C), .45f); if (r > 2.2f) c = hex(0xD8A838); }
+    }
+    if (y > 38.6f) c = mulc(hex(0x20242C), .8f + .4f * bNoise(x * 8, y * 8, 51));
+    if (y > 38.4f && y < 39.3f && x < LANE_X) { c = mixc(hex(0x2A1810), hex(0x54301C), bNoise(x * 5, y * 9, 53)); if (fabsf(dx) < .85f && !(fabsf(dx) < .5f && fabsf(y - 38.85f) < .2f)) c = hex(0xE0B040); }   // a belt
+    BPaint o = { c, c, -1 }; const BLamp* L = bLamps();
+    for (int i = 0; i < LAMPS; i++) {
+        const float u = (x - L[i].x) / L[i].r, v = (y - L[i].y) / L[i].r, d = hypotf(u, v); if (d > 1.18f) continue;
+        o.light = i; if (d > 1) { o.off = hex(0x18141C); o.on = hex(0x40302C); break; }
+        const C4 k = hex(L[i].c); const bool ink = L[i].s && bLetter(L[i].s, u, v);
+        o.off = mulc(k, ink ? .10f : .34f + .10f * (1 - d)); o.on = ink ? mulc(k, .22f) : mixc(k, hex(0xFFFFFF), .75f * sat(1 - d * 1.15f)); break;
+    }
+    return o;
+}
+
+// ------------------------------------------------------------------ the shape of the table, and everything that stands on it
+static float bagGround(V3 p) {
+    const float arch = (hypotf((p.x - ARCH_X) / ARCH_RX, (p.y - ARCH_Y) / ARCH_RY) - 1) * ARCH_RX;
+    float edge = std::max(std::max(WALL_L - p.x, p.x - WALL_R), p.y - 40.2f); if (p.y < ARCH_Y) edge = arch;
+    const float pit = pEl(p, { MOUTH_AT.x, MOUTH_AT.y, 0 }, { MOUTH_RX, MOUTH_RY, 1.5f });
+    return std::max(std::max(std::max(p.z, -1.6f - p.z), edge), -pit);
+}
+struct BBuild {
+    std::vector<BPrim>& v; int grp = -1; u32 when = ~0u; int melt = 0;
+    void put(BPrim q) { q.grp = grp; q.when = when; q.melt = melt; v.push_back(q); }
+    void caps(V3 a, V3 b, float r, float r2, int m) { put({ BP_CAPS, a, b, r, r2, m }); }
+    void ell(V3 a, V3 r, int m, float turn = 0) { put({ BP_ELL, a, r, turn, 0, m }); }
+    void lid(V3 a, V3 r, float cut, float side, int m) { put({ BP_LID, a, r, cut, side, m }); }
+    void box(V3 a, V3 h, float r, int m, float turn = 0) { put({ BP_BOX, a, h, r, turn, m }); }
+    void wall(V2 a, V2 b, float z0, float z1, float r, int m, float soft = .12f) { put({ BP_WALL, { a.x, a.y, z0 }, { b.x, b.y, z1 }, r, soft, m }); }
+    void cyl(V2 a, float z0, float z1, float r, int m, float soft = .08f) { put({ BP_CYL, { a.x, a.y, z0 }, { a.x, a.y, z1 }, r, soft, m }); }
+    void tri(V2 a, V2 b, V2 c, float h, int m, float soft = .15f) { BPrim q = { BP_TRI, { a.x, a.y, 0 }, { b.x, b.y, 0 }, h, soft, m }; q.c = c; put(q); }
+    void part(int g = -1, u32 w = ~0u) { grp = g; when = w; }
+};
+static void bagEye(BBuild& B, int g, float x) {
+    const V2 at = { x, EYE_AT.y }; const float out = x < FACE_X ? -1.f : 1.f;
+    B.part(g, 1); B.cyl(at, 0, .42f, EYE_R, BM_SKIRT); B.ell({ at.x, at.y, .55f }, { 1.30f, 1.24f, 1.0f }, BM_EYE);
+    B.lid({ at.x, at.y, .55f }, { 1.44f, 1.38f, 1.13f }, .80f + (out > 0 ? .14f : 0), 1, BM_SKIN);   // he has seen pinball before
+    B.part(g, 2); B.cyl(at, 0, .42f, EYE_R + .08f, BM_SKIRTLIT); B.ell({ at.x, at.y, .62f }, { 1.42f, 1.36f, 1.22f }, BM_EYE); B.lid({ at.x, at.y, .55f }, { 1.52f, 1.46f, 1.28f }, -.85f, 1, BM_SKIN);
+    B.part();
+}
+static BScene bagScene() {
+    BScene S; S.ground = bagGround; S.paint = bagPaint; BBuild B = { S.v };
+    // the rail around the table
+    B.wall({ WALL_L, 40 }, { WALL_L, ARCH_Y }, 0, 1.15f, WALL_W, BM_RAIL, .3f); B.wall({ WALL_R, 40 }, { WALL_R, ARCH_Y }, 0, 1.15f, WALL_W, BM_RAIL, .3f);
+    const int N = 30; for (int i = 0; i < N; i++) B.wall(archAt(i / (float)N), archAt((i + 1) / (float)N), 0, 1.15f, WALL_W, BM_RAIL, .3f);
+    // the beret hangs over the edge, further on the left
+    B.melt = 1;
+    for (int i = -1; i < 17; i++) {
+        auto at = [](int k) { const float t = k / 16.f, a = PI_ + PI_ * t; const float o = 1.25f + .75f * (1 - sat(t)) * sinf(PI_ * sat(t * .9f + .1f)); return V3{ ARCH_X + (ARCH_RX + o) * cosf(a), ARCH_Y + .2f + (ARCH_RY + o * .8f) * sinf(a), .35f }; };
+        auto fat = [](int k) { const float t = sat(k / 16.f); return .75f + 1.05f * powf(sinf(PI_ * sat(t * .88f + .07f)), .7f); };
+        B.caps(at(i), at(i + 1), fat(i), fat(i + 1), BM_FELT);
+    }
+    B.caps({ 8.4f, -1.3f, 1.6f }, { 9.0f, -2.6f, 2.5f }, .34f, .26f, BM_FELT);
+    B.melt = 0;
+    for (int s = 0; s < 2; s++) {                            // ears, hair, sleeves
+        const float e = s ? 1.f : -1.f, x0 = s ? WALL_R : WALL_L;
+        B.ell({ x0 + e * 1.15f, 15.0f, .30f }, { 1.15f, 2.1f, .85f }, BM_SKIN, -e * .16f); B.ell({ x0 + e * 1.25f, 14.9f, .95f }, { .62f, 1.35f, .32f }, BM_NOSE, -e * .16f); B.ell({ x0 + e * .75f, 16.4f, .5f }, { .6f, .75f, .65f }, BM_SKIN);
+        B.caps({ x0, 11.2f, .95f }, { x0 + e * .05f, 14.4f, .9f }, .52f, .34f, BM_HAIR);
+        B.caps({ x0 + e * .1f, 30.2f, -.6f }, { x0 + e * 1.9f, 34.0f, -.7f }, 1.0f, 1.5f, BM_SHIRT); B.caps({ x0 + e * 1.9f, 34.0f, -.7f }, { x0 + e * 1.7f, 43, -.7f }, 1.5f, 1.3f, BM_SHIRT);
+    }
+    // the bottle and the plunger, which is its cork
+    B.wall({ LANE_X, 10.9f }, { LANE_X, 40 }, 0, .85f, .15f, BM_GLASS); B.cyl({ LANE_X, 10.9f }, 0, 1.1f, .24f, BM_GOLD);
+    for (int k = 0; k < 6; k++) { const float y = PLUNGER_Y + PLUNGER_PULL * k / 5; B.part(G_PLUNGER, 1u << k); B.caps({ LANE_MID, y + .52f, .5f }, { LANE_MID, y + 1.5f, .5f }, .52f, .58f, BM_CORK); B.caps({ LANE_MID, y + 1.9f, .5f }, { LANE_MID, 40.6f, .5f }, .14f, .14f, BM_STEEL); } B.part();
+    for (float x : LANE_POST) B.wall({ x, LANES_Y0 }, { x, LANES_Y1 }, 0, .8f, .18f, BM_GOLD, .16f);
+    B.cyl(BADGE_AT, 0, .85f, BADGE_R, BM_GOLD, .14f); B.ell({ BADGE_AT.x, BADGE_AT.y, .85f }, { .30f, .30f, .22f }, BM_TABAC);
+    bagEye(B, G_EYEL, EYE_AT.x); bagEye(B, G_EYER, bMir(EYE_AT.x));
+    // a nose with a history
+    B.melt = 2;
+    for (int s = 0; s < 2; s++) {
+        B.part(G_NOSE, 1u << s); const int m = s ? BM_NOSELIT : BM_NOSE; const float up = s * .15f;
+        B.caps({ FACE_X, 11.7f, .05f }, { FACE_X, 16.8f, .55f }, .50f, .95f, m); B.ell({ NOSE_AT.x, NOSE_AT.y, .65f + up }, { NOSE_R + up * .5f, NOSE_R + up * .5f, 1.15f }, m);
+        for (float x : { WING_AT.x, bMir(WING_AT.x) }) B.ell({ x, WING_AT.y, .35f }, { WING_R, WING_R, .62f }, m);
+    }
+    B.melt = 0; B.part(); for (float x : { 8.72f, bMir(8.72f) }) B.ell({ x, 18.86f, .52f }, { .30f, .20f, .24f }, BM_DARK);
+    // a very thin mustache, waxed
+    for (int s = 0; s < 2; s++) { B.part(G_STACHE, 1u << s); for (int e = 0; e < 2; e++) for (int i = 0; i + 1 < STACHES; i++) { auto at = [&](int k) { const V2 q = STACHE[k]; return V3{ e ? bMir(q.x) : q.x, q.y - s * .30f * sat((k - 1) / 4.f), .42f + .05f * sat(k - 5) }; }; auto fat = [](int k) { return .25f - .16f * k / (STACHES - 1); }; B.caps(at(i), at(i + 1), fat(i), fat(i + 1), BM_HAIR); } }
+    // the mouth, open, and the same mouth when it is full
+    B.part(G_MOUTH, 1);
+    for (int i = 0; i < 18; i++) { const float a = i * TAU / 18, b = (i + 1) * TAU / 18; auto at = [](float q) { return V3{ MOUTH_AT.x + (MOUTH_RX + .12f) * cosf(q), MOUTH_AT.y + (MOUTH_RY + .12f) * sinf(q) * (sinf(q) < 0 ? 1 - .18f * powf(1 - fabsf(cosf(q)), 4) : 1.05f), .02f }; }; B.caps(at(a), at(b), .20f + .08f * std::max(0.f, sinf(a)), .20f + .08f * std::max(0.f, sinf(b)), BM_LIP); }
+    for (int i = -2; i <= 2; i++) if (i != 1) B.box({ MOUTH_AT.x + i * .50f, MOUTH_AT.y - .78f + .05f * i * i, -.25f }, { .22f, .13f, .30f }, .07f, BM_TOOTH);   // one of them is on holiday
+    B.ell({ MOUTH_AT.x + .1f, MOUTH_AT.y + .45f, -.75f }, { .85f, .55f, .35f }, BM_TONGUE);
+    B.part(G_MOUTH, 2);
+    B.caps({ MOUTH_AT.x - 1.05f, MOUTH_AT.y + .05f, .15f }, { MOUTH_AT.x + 1.05f, MOUTH_AT.y - .05f, .15f }, .34f, .30f, BM_LIP); B.ell({ MOUTH_AT.x, MOUTH_AT.y, -.1f }, { 1.9f, 1.3f, .32f }, BM_SKIN);
+    B.part();
+    for (int k = 0; k < CIGS; k++) {
+        B.part(G_CIG, 1u << k); const V3 d = CIG_B - CIG_A; auto at = [&](float t) { return CIG_A + d * t; }; const float end = cigLeft(k);
+        B.caps(at(0), at(.27f), .31f, .31f, BM_FILTER); if (k + 1 < CIGS) { B.caps(at(.30f), at(end - .03f), .30f, .30f, BM_PAPER); B.caps(at(end), at(end + .01f), .31f, .31f, BM_EMBER); B.caps(at(end + .04f), at(end + .09f), .25f, .19f, BM_ASH); }
+        else B.caps(at(.28f), at(.30f), .30f, .27f, BM_ASH);
+    }
+    // cheese: three to knock over, and two that kick
+    for (int i = 0; i < 3; i++) { u32 up = 0; for (int k = 0; k < 8; k++) if (!(k >> i & 1)) up |= 1u << k; B.part(G_CHEESE, up); const int m[3] = { BM_CHEESE, BM_BRIE, BM_BLUE }; if (i == 1) B.ell({ 1.20f, CHEESE_Y[i], .55f }, { .72f, .90f, .62f }, m[i]); else B.box({ 1.42f, CHEESE_Y[i], .55f }, { .46f, .86f, .60f }, .10f, m[i]); }
+    for (int s = 0; s < 2; s++) { B.part(G_TABAC, 1u << s); B.box({ LANE_X - .42f + s * .24f, TABAC_Y, .60f }, { .24f, 1.05f, .62f }, .07f, BM_TABAC); }
+    for (int e = 0; e < 2; e++) for (int s = 0; s < 2; s++) {
+        B.part(e ? G_SLINGR : G_SLINGL, 1u << s); auto X = [&](V2 q) { return V2{ e ? bMir(q.x) : q.x, q.y }; };
+        B.tri(X(SLING[0]), X(SLING[1]), X(SLING[2]), .95f, s ? BM_CHEESEHOT : BM_CHEESE); const V2 a = X(SLING[0]), c = X(SLING[2]); const float o = (e ? -1 : 1) * (.05f + s * .28f); B.wall({ a.x, a.y }, { a.x + (c.x - a.x) * .5f + o, a.y + (c.y - a.y) * .5f - fabsf(o) * .5f }, .35f, .7f, .13f, BM_LIP); B.wall({ a.x + (c.x - a.x) * .5f + o, a.y + (c.y - a.y) * .5f - fabsf(o) * .5f }, c, .35f, .7f, .13f, BM_LIP);
+    }
+    B.part();
+    for (int e = 0; e < 2; e++) {
+        auto X = [&](V2 q) { return V2{ e ? bMir(q.x) : q.x, q.y }; };
+        for (int i = 0; i < 2; i++) B.wall(X(GUIDE[i]), X(GUIDE[i + 1]), 0, .75f, .15f, BM_STEEL); B.tri(X(JAW[0]), X(JAW[1]), X(JAW[2]), .75f, BM_SKIN, .22f);
+        for (int f = 0; f < FLIPS; f++) {                    // fresh every morning
+            B.part(e ? G_FLIPR : G_FLIPL, 1u << f); const float a = mixf(FLIP_REST, FLIP_UP, f / (float)(FLIPS - 1)); const V2 p = X(FLIP_AT), q = X({ FLIP_AT.x + FLIP_L * cosf(a), FLIP_AT.y + FLIP_L * sinf(a) });
+            B.caps({ p.x, p.y, .55f }, { q.x, q.y, .50f }, FLIP_R0, FLIP_R1, BM_BREAD);
+        }
+        B.part();
+    }
+    S.sort(); return S;
+}
+static BCam bagCam(int w, int h) {
+    BCam C; C.eye = { 10, 51, 50 }; C.right = { 1, 0, 0 }; C.fwd = norm(V3{ 0, -31, -50 }); C.up = { 0, C.fwd.z, -C.fwd.y }; C.f = 1; C.cx = C.cy = 0;
+    float x, z, top, low; C.at({ 9, -3.0f, 2.6f }, x, top, z); C.at({ 10, 40.3f, 0 }, x, low, z);
+    C.f = (h - 3) / (low - top); C.cy = 1 - C.f * top; C.cx = w / 2.f; return C;
+}
+
+// ------------------------------------------------------------------ the picture of the title: a baguette with a face
+static BScene bagTitleScene() {
+    BScene S; BBuild B = { S.v };
+    S.back = [](float x, float y) -> u32 { const float v = 1 - .55f * hypotf(x - .5f, y - .5f); return toU(mulc(hex(x < .333f ? 0x2A48B0 : x < .667f ? 0xE8E4D8 : 0xC82838), v)); };
+    B.caps({ -1.0f, 5.6f, 0 }, { .35f, -2.3f, 0 }, 1.45f, 1.25f, BM_BREAD);
+    for (float x : { -.55f, .75f }) { const float y = -1.5f; B.ell({ x, y, 1.12f }, { .55f, .50f, .42f }, BM_EYE); B.lid({ x, y, 1.12f }, { .62f, .57f, .50f }, -.02f, 1, BM_BREAD); }
+    B.ell({ .02f, -.45f, 1.45f }, { .36f, .52f, .45f }, BM_NOSE);
+    for (float e : { -1.f, 1.f }) { static const V2 M[] = { { 0, 0 }, { .55f, .12f }, { 1.15f, .05f }, { 1.65f, -.35f }, { 1.72f, -.85f }, { 1.42f, -1.0f }, { 1.25f, -.75f } }; for (int i = 0; i < 6; i++) B.caps({ .02f + e * M[i].x, .28f + M[i].y, 1.55f - M[i].x * .45f }, { .02f + e * M[i + 1].x, .28f + M[i + 1].y, 1.55f - M[i + 1].x * .45f }, .13f - i * .012f, .12f - i * .012f, BM_HAIR); }
+    B.caps({ -.45f, .82f, 1.38f }, { .28f, .78f, 1.42f }, .09f, .07f, BM_LIP);
+    B.caps({ .25f, .85f, 1.5f }, { .85f, 1.05f, 1.9f }, .13f, .13f, BM_FILTER); B.caps({ .92f, 1.07f, 1.95f }, { 1.75f, 1.35f, 2.45f }, .12f, .12f, BM_PAPER); B.caps({ 1.8f, 1.37f, 2.5f }, { 1.84f, 1.39f, 2.52f }, .13f, .13f, BM_EMBER);
+    B.melt = 1; B.ell({ .45f, -3.0f, .25f }, { 2.25f, .85f, 1.5f }, BM_FELT, .14f); B.ell({ 1.5f, -2.75f, .2f }, { 1.4f, .8f, 1.2f }, BM_FELT, .3f); B.caps({ .4f, -3.6f, .2f }, { .55f, -4.3f, .2f }, .16f, .13f, BM_FELT); B.melt = 0;
+    S.sort(); return S;
+}
+static BCam bagTitleCam(int w, int h) { BCam C; C.eye = { 0, 3, 24 }; C.right = { 1, 0, 0 }; C.fwd = norm(V3{ 0, -.13f, -1 }); C.up = { 0, C.fwd.z, -C.fwd.y }; C.f = h * 3.0f; C.cx = w * .60f; C.cy = h * .50f; return C; }
+
+// ------------------------------------------------------------------ all the pictures for one size of the window
+struct BagArt {
+    int w, h, tw, th; BCam cam; BShot base, title; std::vector<BPatch> patch[G_ALL]; std::atomic<int> done{ 0 }; std::atomic<bool> ok{ false }; std::atomic<int> all{ 1 }; double ms = 0;
+    BagArt(int W, int H, int TW, int TH) : w(W), h(H), tw(TW), th(TH), cam(bagCam(W, H)) {}
+    static void blank(BShot& s, int w, int h) { s.w = w; s.h = h; s.c.assign((size_t)w * h, 0); s.z.assign((size_t)w * h, 1e9f); }
+    Box reach(const BScene& S, int g) const {                // the part of the picture that a moving part can change, with its shadow
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (auto& q : S.v) if (q.grp == g) for (int k = 0; k < 16; k++) {
+            const float m = q.type == BP_ELL || q.type == BP_LID || q.type == BP_BOX ? std::max(q.b.x, q.b.y) : q.type == BP_TRI ? .1f : std::max(q.r, q.r2);
+            V3 p = q.type == BP_ELL || q.type == BP_LID || q.type == BP_BOX || !(k & 8) ? q.a : q.b; if (q.type == BP_TRI && (k & 12) == 12) p = { q.c.x, q.c.y, 0 };
+            float x, y, z; if (!cam.at({ p.x + (k & 1 ? m + 1.1f : -m - .3f), p.y + (k & 2 ? m + 1.1f : -m - .4f), k & 4 ? p.z + m : 0 }, x, y, z)) continue; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+        }
+        return meet({ (int)x0 - 2, (int)y0 - 2, (int)(x1 - x0) + 5, (int)(y1 - y0) + 5 }, { 0, 0, w, h });
+    }
+    void make() {
+        const double t0 = nowMs(); const BScene S = bagScene(); u8 st[BGROUPS] = {}; std::vector<Box> bx; int rows = h + th; for (int g = 0; g < G_ALL; g++) { bx.push_back(reach(S, g)); rows += bx[g].h * (BAG_STATES[g] - 1); } all = rows;
+        blank(title, tw, th); { const BScene T = bagTitleScene(); bRender(T, bagTitleCam(tw, th), st, title, { 0, 0, tw, th }, 0, &done); }
+        blank(base, w, h); bRender(S, cam, st, base, { 0, 0, w, h }, LAMPS, &done);
+        for (int g = 0; g < G_ALL; g++) for (int k = 1; k < BAG_STATES[g]; k++) {
+            BShot s; blank(s, w, h); st[g] = (u8)k; const Box b = bx[g]; bRender(S, cam, st, s, b, 0, &done); st[g] = 0;
+            BPatch p; p.grp = g; p.state = k; p.eyes = s.eyes;
+            for (int y = b.y; y < b.y + b.h; y++) for (int x = b.x; x < b.x + b.w; x++) { const int i = y * w + x; if (s.c[i] != base.c[i] || fabsf(s.z[i] - base.z[i]) > .05f) p.dots.push_back({ i, s.c[i], s.z[i] }); }
+            patch[g].push_back(std::move(p));
+        }
+        ms = nowMs() - t0; ok = true;
+    }
+};
+// The last one made is kept, so closing and opening the game costs nothing
+static std::shared_ptr<BagArt> bagArt(int w, int h, int tw, int th) {
+    static std::shared_ptr<BagArt> last; if (last && last->w == w && last->h == h) return last;
+    for (int c = 32; c < 127; c++) bGly[c] = &UIB().g[c]; bLamps();
+    auto a = last = std::make_shared<BagArt>(w, h, tw, th);
+    std::thread([a] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); a->make(); }).detach();
+    return a;
+}
