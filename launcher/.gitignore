@@ -1,0 +1,5 @@
+obj/
+launcher.exe
+*.old
+hooks.txt
+*_private.exe
