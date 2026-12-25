@@ -6,10 +6,10 @@ import { INK, PAPER, RED, BLUE, GREEN, OCHRE, GRAY, TEAL, BRICK, rect, at, nest,
 
 // B5 proportions: uprights 27, bars 21, inner corner 8
 const V = 27, H = 21, r = 8, m0 = 39.5, m1 = 60.5, b = 79;
-const S = x => poly([[0, 0], [90, 0], [90, H], [V, H, r], [V, m0, r], [90, m0], [90, 100], [0, 100], [0, b], [90 - V, b, r], [90 - V, m1, r], [0, m1]], x);
-const O = x => poly([[0, 0], [98, 0], [98, 100], [0, 100]], x) + poly([[V, H, r], [V, b, r], [98 - V, b, r], [98 - V, H, r]], x);
-const F = x => poly([[0, 0], [84, 0], [84, H], [V, H, r], [V, m0, r], [76, m0], [76, m1], [V, m1, r], [V, 100], [0, 100]], x);
-const T = (x, side) => poly([[0, 0], [92, 0], [92, H], [59.5, H, side === 'right' ? r : 0], [59.5, 100], [32.5, 100], [32.5, H, side === 'left' ? r : 0], [0, H]], x);
+const S = (x, y = 0) => poly([[0, 0], [90, 0], [90, H], [V, H, r], [V, m0, r], [90, m0], [90, 100], [0, 100], [0, b], [90 - V, b, r], [90 - V, m1, r], [0, m1]], x, y);
+const O = (x, y = 0) => poly([[0, 0], [98, 0], [98, 100], [0, 100]], x, y) + poly([[V, H, r], [V, b, r], [98 - V, b, r], [98 - V, H, r]], x, y);
+const F = (x, y = 0) => poly([[0, 0], [84, 0], [84, H], [V, H, r], [V, m0, r], [76, m0], [76, m1], [V, m1, r], [V, 100], [0, 100]], x, y);
+const T = (x, side, y = 0) => poly([[0, 0], [92, 0], [92, H], [59.5, H, side === 'right' ? r : 0], [59.5, 100], [32.5, 100], [32.5, H, side === 'left' ? r : 0], [0, H]], x, y);
 const SW = 388, GW = 208;
 const soft = (x, y, k, c, side) => at(x, y, k, `<path d="${S(0) + O(98) + F(204) + T(296, side)}" fill="${c}"/>`);
 
@@ -19,6 +19,8 @@ const stack = side => (g, s, bg) => { const z = GW / SW; return { w: GW, h: 108 
 const plate = side => (g, s, bg) => { const m = GW + 36, W = m + SW + 36; return { w: W, h: 144, b: rect(0, 0, W, 144, g) + rect(m, 6, W - m - 6, 132, bg) + at(18, 22, 1, nest(G(0) + G(108), bg, g, R3)) + soft(m + 15, 22, 1, s, side) }; };
 
 export { soft, plain, over, stack, plate };
+// SOFT as one path, moved to x, y
+export const word = (x, y, side) => S(x, y) + O(x + 98, y) + F(x + 204, y) + T(x + 296, side, y);
 
 export default function (shot, root) {
   const W = 1800, M = 50, u = pathToFileURL(join(root, '../../fonts/ttf/17-clean-sans/CornerOffice-Bold.ttf')).href;

@@ -225,7 +225,7 @@ AWAY = ((1.2, 13), (5, 17), (12, 18), (22, 15), (40, 26))
 def mouse(shell, sides, wheel, gg, sft, tag, cable=None, way=AWAY):
     root = bpy.data.objects.new('mouse_' + tag, None)
     bpy.context.collection.objects.link(root)
-    m_top = Mat('shell' + tag, shell, .36).soft_edges().grain(900, .12, .004).print_logo('stack', shell, gg, sft, 0, -2.55, 3.5, 3.5 * 161.6 / 208).m
+    m_top = Mat('shell' + tag, shell, .36).soft_edges().grain(900, .12, .004).print_logo('plate', shell, gg, sft, 0, -2.9, 3.5, 3.5 * 140 / 670).m
     m_low = Mat('sides' + tag, sides, .55).soft_edges().grain(260, .25, .006).m
     m_in = flat('gap' + tag, '#080808', .8)
     slot = rbox('slot', (-.5, .5), (2.45, 5.05), (.9, 9), .45, 8)
@@ -379,14 +379,14 @@ def folded_shirt(parent, z0):
             ribs.append(rib)
     f = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
     me = mesh('shirt', v, f)
-    m = Mat('cloth', '#1a1a1b', .88, .25).grain(38, .35, .02, 3).print_logo('plain', '#1a1a1b', '#D9543A', PAPER, 0, 3.0, 15.5, 15.5 * 100 / 604)
+    m = Mat('cloth', '#1a1a1b', .88, .25).grain(38, .35, .02, 3).print_logo('plate', '#1a1a1b', '#D9543A', PAPER, 0, 2.8, 15.5, 15.5 * 140 / 670)
     m.b.inputs['Sheen Weight'].default_value = .25
     m.b.inputs['Sheen Roughness'].default_value = .4
     o = obj('shirt', me, [m.m], parent)
     for p in me.polygons:
         p.use_smooth = True
     # woven label inside the neck
-    lab = Mat('label', RED, .8, .2).print_logo('plain', RED, PAPER, PAPER, 0, 0, 2.7, 2.7 * 100 / 604)
+    lab = Mat('label', RED, .8, .2).print_logo('plate', RED, PAPER, PAPER, 0, 0, 2.9, 2.9 * 140 / 670)
     l = rbox('label', (-1.7, 1.7), (-.55, .55), (0, .06), .02, 2, [lab.m], parent)
 
     def height(x, y):
