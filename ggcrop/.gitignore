@@ -1,0 +1,5 @@
+/ggcrop.exe
+obj/
+test_results/
+uploads/
+*.part
