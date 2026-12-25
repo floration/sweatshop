@@ -119,11 +119,10 @@ static const char* const DYE_NAMES[] = { "red", "blue", "green", "purple", "oran
 static const u32 DYES[] = { 0xE82020, 0x2860E8, 0x20A838, 0x9040D8, 0xFF8810, 0xFF90C0, 0x383840, 0xF4F4F4, 0x18B0A8, 0x98E020, 0x8C5428, 0xF8C020, 0x203070, 0xFF2090 };
 static_assert(cnt(DYES) == cnt(DYE_NAMES), "a dye has no name");
 static const char* const LINE_NAMES[] = { "black", "darker shade", "brown", "navy", "white sticker rim", "none", "thick black", "maroon" };
-static const char* const EDGE_NAMES[] = { "hard pixels", "smooth", "double pixels" };
 static const int BALLS[] = { 15, 16, 17, 18, 19, 20, 22, 24, 28, 32, 40, 48, 64 };
 static const char* const SMILE_WORDS[] = { "LOL", "ROFL", "OMG", "W00T", "BRB", "N00B", "FAIL", "OWNED", "THX", "PLZ", "NO!", "YES!", "HI", "BYE", "SPAM", "BANNED", "FIRST!", "BUMP", "SIGNED", "AFK", "GG", "RULES", "SORRY", "BORED", "+1", "-1", "OFF TOPIC", "LOCKED", "STICKY", "USE SEARCH", "HUG ME", "WELCOME", "HBD", "1337", "I AGREE", "WHATEVER", "BLAH BLAH", "YO!", "COOL", "NOOO", "WHY?", "GO GO GO", "PWNED", "O RLY", "ZOMG", "WB", "GOOD LUCK", "GO TEAM", "HOORAY", "NEWB", "MODS!", "BOOO", "SOON", "TOO LATE", "BEER", "FOOD!", "GN8", "CU", "TROLL", "THREAD OF THE DAY" };
 static const char* const THINGS_[] = { "plain", "with a face", "with hands too" };
 static const std::vector<const char*>& smOpts(int k) {
     static const std::vector<const char*> O[] = { { "standard" }, { "standard" }, { "standard" }, { SCENES_, SCENES_ + cnt(SCENES_) }, { SIGNS, SIGNS + cnt(SIGNS) }, { WORDINGS, WORDINGS + cnt(WORDINGS) }, { DUOS, DUOS + cnt(DUOS) }, { GANGS, GANGS + cnt(GANGS) }, [] { std::vector<const char*> v; for (auto& s : SUITS) v.push_back(s.name); return v; }(), [] { std::vector<const char*> v; for (auto& s : BEASTS) v.push_back(s.name); return v; }(), { THINGS_, THINGS_ + cnt(THINGS_) } }; return O[clampv(k - KD_SMILE, 0, cnt(O) - 1)];
 }
-static const int SM_ORDER[] = { R_KIND, R_LAYOUT, R_MOOD, R_SKIN, R_BALL, R_SIZE, R_MOTIF, R_HEAD, R_EYES, R_BROWS, R_MOUTH, R_MARK, R_HAT, R_HAIR, R_GLASS, R_BEARD, R_DYE, R_PROP, R_PROP2, R_HAND, R_ACT, R_FXS, R_LINE, R_EDGE, R_FRAMES, R_DELAY, R_COLORS, R_PALM, R_DITHER, R_HALO, R_SEED };   // rolled and listed in this order
+static const int SM_ORDER[] = { R_KIND, R_LAYOUT, R_MOOD, R_SKIN, R_BALL, R_SIZE, R_MOTIF, R_HEAD, R_EYES, R_BROWS, R_MOUTH, R_MARK, R_HAT, R_HAIR, R_GLASS, R_BEARD, R_DYE, R_PROP, R_PROP2, R_HAND, R_ACT, R_FXS, R_LINE, R_FRAMES, R_DELAY, R_COLORS, R_PALM, R_DITHER, R_SEED };   // rolled and listed in this order

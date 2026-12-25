@@ -20,7 +20,9 @@ THE WALL
   Left click           open a gif's knobs
   Right click          keep a gif: it survives the next rolls
   Wheel, PgUp, PgDn    scroll
-  Z                    1x or 2x (smileys and icons go up to 4x and start at 3x)
+  Zoom bar             bottom right, whole numbers only so every pixel stays an even
+                       square: 1x to 8x for smileys and icons, 1x to 4x for the
+                       rest. Also + and -, Ctrl+wheel, or Z for the next step.
   P                    page background: stars, black, white, gray, desktop teal, a
                        rolled tile
 On the left: which styles and kinds are in the dice (right-click one for only
@@ -152,8 +154,8 @@ SMILEYS
                 also be picked by itself: eyes, eyebrows, mouth, 63 hats, hair,
                 glasses, beard, something in each hand, gestures, 28 movements,
                 31 effects, 43 skins, 22 head shapes.
-  Looks         10 ways to shade the ball, hard or smooth edges, 8 outlines, faces
-                from 15 to 64 pixels
+  Looks         10 ways to shade the ball, 8 outlines, faces from 15 to 64 pixels.
+                Drawn on the pixel grid: no smoothing, no half pixels
   On the left   which kinds and moods are in the dice, your own words for signs
                 and lettering, and select boxes for size, ball, color, extras and
                 movement
