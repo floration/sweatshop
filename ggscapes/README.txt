@@ -3,7 +3,7 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          77 worlds made of nodes, six caves, five seas, six in outer space and 29 wonders of nature
+  Lands     start here          100 worlds made of nodes, six caves, five seas, six in outer space and 52 wonders of nature
                                 and great works (see below) among them, from a blank sheet to a village,
                                 a refinery, a valley full of power stations, a factory floor, a suburb,
                                 a garden of geometry,
@@ -21,7 +21,7 @@ WHAT IS IN IT
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
             and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   858 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+  Objects   917 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
@@ -212,12 +212,18 @@ WONDERS OF NATURE AND GREAT WORKS (Lands, under "start here", at the end)
              meteorite fell
   Built      lines in the desert, canals and locks, rice terraces, the rock-cut city, halls cut under the hill, the great dam,
              behind the storm barrier, the palm island, the open pit, the marble quarry, labyrinths and sunken gardens,
-             stepwells, the dry docks, bunkers on the coast, skybridges
-  36 objects under "wonders of nature" and "great works" in Objects go with them, all of one kind with knobs for what it is,
+             stepwells, the dry docks, bunkers on the coast, skybridges, the seed vault, a thousand torii, mountain tunnels,
+             breakwaters and levees, spiral towers, fortified islands, the treehouse village, hanging monasteries, sunken
+             plazas, the last furnaces (abandoned ironworks), silos on the plain, the listening valley (a giant dish and
+             arrays of telescopes), the reservoir, the ornamental lake, infinity pools, amphitheaters
+  Ancient    the pyramids, ziggurats, temples in the jungle, dolmens and menhirs, the valley of tombs
+  By the sea the artificial reef (dive in), the lagoon
+  95 objects under "wonders of nature" and "great works" in Objects go with them, all of one kind with knobs for what it is,
   size, how many, width, how rough, and lights or steam.
   Every one is a board of ordinary nodes, to change or to take apart. A World node's water that glows and is blue is living
   light: it shines along the shore and on the waves. Any other glowing water is lava.
-  A road or power line clears what stands in its way, a whole dam too: lead it well around large things.
+  A road or power line clears what stands in its way, a whole dam too: lead it well around large things. It runs through
+  tunnel portals and torii, though, and under a "Layer above" with whatever stands on that.
 
 FORT WORTH, TEXAS (Lands, under "start here")
   Five places to start: downtown, the Stockyards, the Cultural District, where the forks meet, TCU. All five are the same
@@ -496,8 +502,8 @@ SOURCE
                        the six worlds; shaders\space.glsl nebula, galaxy and shooting stars
   src\growworks.h      industry and energy; src\growmake.h factories and homes; src\growsolid.h geometry; src\growworks.inc
                        the ready-made ones; src\worldworks.h their five worlds
-  src\growwonder.h     wonders of nature and great works; src\growwonder.inc the ready-made ones; src\worldwonder.h their 29
-                       worlds, written as text: a line for each node
+  src\growwonder.h     wonders of nature and great works; src\growwonder.inc the ready-made ones; src\worldwonder.h their
+                       worlds, written as text: a line for each node; src\growgreat.h and src\worldgreat.inc the later great works
   src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
   src\growearth.h      the Earth; src\earth.cpp unpacks its maps and the shaders; shaders\globe.glsl draws its surface
   src\planet.h         the Earth at 1 to 1,000: its ground, which squares of it are drawn, places and towns; src\flight.h getting
