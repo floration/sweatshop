@@ -9,7 +9,15 @@ Twelve marks, each only an icon and a wordmark, lettered so they don't clash wit
 
 A Coil (snakes), B First Bug (moth), C Monk (illuminated), D Flash (tattoo), E Double G Ranch (branded leather), F Foundry (cast iron), G Chapel (stained glass), H Enamel (chipped sign), I Boneyard (skull and bones), J Putty (clay), K Signwriter (brush script), L Kustom (pinstriping)
 
-- Picks and comments: none yet. Picked ones join the next round as full concepts, written as X1-A and so on.
+- Comments: usbTypeF: "do some more i like C best but not in love". So C is the lead to follow, not a pick. Picked ones join the next round as full concepts, written as X1-A and so on.
+
+## Extra batch 2 (open, beside round 3)
+
+Twelve more around X1-C, asked for by usbTypeF on 2026-12-25. Old books, workshops and folklore, lettered on from batch 1. In `rounds/extra-02/`, drawn by `tools/extra.mjs` and `tools/extra02/marks.mjs`.
+
+M Versal (red and blue capitals), N Scribe (black pen blackletter), O Marginalia (snail), P Island Book (knotwork), Q Woodcut (early print), R Sealed (wax seal), S Black Hours (C again: gold on black and teal), T Reliquary (gold and gems), U The Moon (fortune card), V Gaggle (geese as Gs), W Locksmith (key), X Paperback (80s fantasy, sword)
+
+- Picks and comments: none yet. Written as X2-M and so on.
 
 ## Round 3
 
@@ -65,6 +73,8 @@ The fixed rules are in `CLAUDE.md`.
 - `tools/round03/core.mjs` is the newest copy: the G ends in a flat cut, plus `area` (clip to letters), `ink` and `lamp` (colors that mix). Copy it for the next round.
 - `numFont` must be the headline or text font of the concept, or the number falls back to a default font.
 - `tools/glyph.mjs` reads letter outlines from our own fonts (`word`, with bending) and has `lit`, a filter that lights a shape like clay, iron or gold.
+- `tools/pen.mjs` draws our own letters by hand: `textura` and `uncial` with a flat nib, `lombard` as painted capitals (only the letters of GGSoft so far).
+- `tools/extra.mjs` renders only the newest extra batch. Change the import and the folder for the next one.
 - `obj/gray.png` (gray thumbnails) and `obj/icons.png` (all icons at 32 and 16) are only for checking.
 - Headline names, alphabets, swatch labels and game titles shrink by themselves when too wide. Text inside banners does not.
 - Polygons laid over a `vstroke` must run in the same direction, or the overlap turns into a hole.

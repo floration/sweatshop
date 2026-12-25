@@ -1,10 +1,10 @@
-// Renders the extra batch: icon and wordmark of each mark as SVG, three sheets, and all icons and all words on one page.
+// Renders the newest extra batch (change both 02s below for the next one; posted batches stay as they are): icon and wordmark of each mark as SVG, three sheets, and all icons and all words on one page.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root, shot, font, svg, f } from './lib.mjs';
-import marks from './extra01/marks.mjs';
+import marks from './extra02/marks.mjs';
 
-const dir = join(root, 'rounds', 'extra-01'), xml = s => `<?xml version="1.0" encoding="UTF-8"?>\n${s}\n`, HF = 'Letterhead-Bold', TF = 'Letterhead-Regular';
+const dir = join(root, 'rounds', 'extra-02'), xml = s => `<?xml version="1.0" encoding="UTF-8"?>\n${s}\n`, HF = 'Letterhead-Bold', TF = 'Letterhead-Regular';
 // every copy on a page needs its own ids, or they all use the first one's filters
 let n = 0; const own = s => { const k = 'u' + (++n) + '_'; return s.replace(/id="i(\d+)"/g, `id="${k}$1"`).replace(/url\(#i(\d+)\)/g, `url(#${k}$1)`); };
 const M = marks.map(m => ({ ...m, ic: m.icon(), tx: m.text() }));
