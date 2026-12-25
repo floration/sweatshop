@@ -980,7 +980,7 @@ static void growEditor() {
     A.hover = false;
     A.placeSize = 1;
     // the worlds made of grown things
-    for (int p = 0; p < GENS[2].nPresets; p++) {
+    for (int p = 0; p < GENS[2].nPresets; p += p < 8 ? 1 : 12) { // a few of them: the tests of each batch look at the rest
         bool uses = false;
         for (const Node& nd : worlds::graphOf(2, p)->n) uses = uses || !nd.what.compare(0, 6, "grown:");
         if (!uses) continue;

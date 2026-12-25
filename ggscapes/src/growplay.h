@@ -226,9 +226,9 @@ static void picture(Can c, float W, float H, int which, u32 sd, vec3 A, vec3 B, 
             }
     } else { // a fish out of water
         strip(0, [&](float) { return 0.0f; }, [&](float) { return H; }, [&](P2 p) { return mix(B * .7f, B, p.y / H); });
-        for (int k = 0; k < 5; k++) { const float base = H * (.08f + .2f * k), ph = k * 1.7f; strip(1, [&](float x) { return base + H * .02f * sinf(x / m * 9 + ph); }, [&](float x) { return base + H * .035f + H * .02f * sinf(x / m * 9 + ph); }, flat(mix(B, V(1, 1, 1), .28f))); }
+        for (int k = 0; k < 5; k++) { const float base = H * (.08f + .2f * k), ph = k * 1.7f + 6 * S(k, 1); strip(1, [&](float x) { return base + H * .02f * sinf(x / m * 9 + ph); }, [&](float x) { return base + H * .035f + H * .02f * sinf(x / m * 9 + ph); }, flat(mix(B, V(1, 1, 1), .28f))); }
         const float L = tmin(X * .90f, H * .75f), cy = H * .52f;
-        auto half = [&](float t) { return L * .36f * powf(sinf(PI * clampf(t, 0.0f, 1.0f)), .7f) * (1 - .45f * t); }; // t from the nose to the tail
+        auto half = [&](float t) { return L * .36f * powf(tmax(0.0f, sinf(PI * clampf(t, 0.0f, 1.0f))), .7f) * (1 - .45f * t); }; // t from the nose to the tail
         auto bend = [&](float t) { return cy + L * .10f * sinf(t * 4.2f); };
         auto at = [&](float t, float s) { return P2{ -L * .85f + 1.45f * L * t, bend(t) + s * half(t) }; };
         for (int g = -1; g <= 1; g += 2) c.poly({ at(.84f, 0), { L * .74f, bend(1) + g * L * .26f }, { L * .97f, bend(1) + g * L * .38f }, { L * .82f, bend(1) } }, 2, flat(A * .9f)), c.poly({ at(.30f, g * .8f), { -L * .02f, cy + g * L * .42f }, { L * .20f, cy + g * L * .47f }, at(.62f, g * .8f) }, 2, flat(A * .82f));
@@ -354,11 +354,11 @@ static void sprayed(const Made& q, Mold& out, bool fine) {
         if (much > .3f) sprayOver(y, V(0, .1f, -D - .062f), RIGHT, -EZ, 2 * w - 1, 1.5f, much * .8f, sd + 77);
     } else if (what == SY_TRAIN) { // from one end to the other, in one night
         const float L = 9.4f, w = 1.45f, y0 = 1.05f, y1 = 3.55f;
-        net(m, y.n(14, 6), 1, false, UP, [&](float u, float t) { const float a = PI * u; return V(lerpf(-L, L, t), y1 + .42f * powf(sinf(a), .7f), -cosf(a) * w); }, [&](float, float, vec3, vec3) { return C * .72f; });
+        net(m, y.n(14, 6), 1, false, UP, [&](float u, float t) { const float a = PI * u; return V(lerpf(-L, L, t), y1 + .42f * powf(tmax(0.0f, sinf(a)), .7f), -cosf(a) * w); }, [&](float, float, vec3, vec3) { return C * .72f; });
         slab(y, -L, L, y0, y1, -w, w, C), slab(y, -L + .1f, L - .1f, .75f, y0, -w + .2f, w - .2f, INKY * 1.6f);
         for (int g = -1; g <= 1; g += 2) {
             Trace e;
-            for (int i = 0; i <= 10; i++) e.push_back({ -cosf(PI * i / 10) * w, y1 + .42f * powf(sinf(PI * i / 10), .7f) });
+            for (int i = 0; i <= 10; i++) e.push_back({ -cosf(PI * i / 10) * w, y1 + .42f * powf(tmax(0.0f, sinf(PI * i / 10)), .7f) });
             Can c = { y, V(g * L, 0, 0), EZ * (float)-g, EX * (float)g, 0, 0 };
             c.poly(e, 0, [&](P2) { return C * .9f; });
             slab(y, g * L, g * (L + .05f), y0 + .1f, y0 + 2.1f, -.42f, .42f, C * .6f), slab(y, g * (L + .05f), g * (L + .06f), y0 + 1.1f, y0 + 1.9f, -.28f, .28f, INKY);

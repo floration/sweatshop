@@ -188,7 +188,7 @@ struct App {
     std::vector<vec3> ranges;
     Lift clip;
     Pop pop;
-    static const int SKETCH_Y = 14960, ACROSS = 15, CARDS = 88 * ACROSS; // 88 rows of 15 pictures, then the nodes' own
+    static const int SKETCH_Y = 14960, ACROSS = 18, CARDS = 88 * ACROSS; // 88 rows of 18 pictures, then the nodes' own
     void commit();
     void step(int d);
     bool canEdit() const;
@@ -2815,7 +2815,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
         cubeTest();
     }
     if (has("cube") && !has("files")) cubeTest();
-    if (has("grown")) {
+    if (has("grown") && !has("quick")) {
         growSheets();
         growEditor();
     }
