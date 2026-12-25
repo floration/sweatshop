@@ -208,8 +208,10 @@ met, each one thrown on the way it was flying),
 Bomb (click to drop a lit bomb: the fuse burns down for about two seconds, then it blows the paint on
 that layer: the picture is stretched outward from the bang (harder along some rays), rippled by rings
 of shock waves, with a few gritty broken-up patches near the middle, and debris flung out; it only uses the paint that was
-already there, just moved around, never darkened; the options set the blast size; the bomb on the canvas is the toolbox's bomb icon, 1x for
-a 40 px blast, 2x for 80, 3x for 120, 5x for 200, with its wick burning down; each bang is one undo step), Marker (see-through highlighter),
+already there, just moved around, never darkened; the options set the blast size; the bombs
+are always the same size, a bigger blast just drops more of them in a pile: 1 bomb up to 59 px, 2 from 60, 3 from
+100, 4 from 140, 5 from 170, 6 from 200, 7 from 250, 8 from 300, 10 from 350, 12 from 420, 15 from 480, 18 from
+540 and 21 at 600; the pile goes off as one bang, which is one undo step), Marker (see-through highlighter),
 Twirl (the swirl icon: hold it over the picture and it turns round, most in the middle, fading out to
 the rim; the longer you hold the more it twists, and you can drag it around while it turns; it never
 goes mushy however long you twirl; the options pick clockwise or counter-clockwise and slow / steady /

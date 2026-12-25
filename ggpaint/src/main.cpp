@@ -1333,15 +1333,26 @@ static void runSelftest() {
         check(g_undo.size() == undos + 1 && g_undo.back().what == "Bomb", "bomb: one undo step");
         for (int i = 0; i < 30; i++) bombsUpdate(1.0 / 60);
         frames(1); shotPng("13_bomb_after.png"); shotCrop("13_bomb_after_zoom.png", cxToUI(500), cyToUI(160), 280, 280, 2);
-        // the bomb is the toolbox icon, scaled by the blast size: 40 = 1x, 80 = 2x, 120 = 3x, 200 = 5x
+        // a bigger blast is a bigger pile of the same bomb
         {
-            static const int sizes[4] = { 40, 80, 120, 200 }, want[4] = { 1, 2, 3, 5 }; bool okS = true;
-            for (int k = 0; k < 4; k++) { g_bombSize = sizes[k]; bombAt(80.f + k * 140.f, 470.f); okS = okS && bombIconScale(g_bombs.back()) == want[k]; }
-            for (int i = 0; i < 20; i++) bombsUpdate(1.0 / 60);
-            frames(1); shotPng("13_bomb_sizes.png"); shotCrop("13_bomb_sizes_zoom.png", cxToUI(20), cyToUI(400), 640, 140, 2);
-            for (int i = 0; i < 70; i++) bombsUpdate(1.0 / 60);
-            frames(1); shotPng("13_bomb_sizes_late.png"); shotCrop("13_bomb_sizes_burnt.png", cxToUI(380), cyToUI(400), 260, 120, 4);
-            check(okS, "bomb icon scales with the blast size");
+            bool okN = true, okIn = true, okMid = true; int prev = 0, most = 0;
+            for (int s = 10; s <= 600; s++) {
+                Bomb b; b.x = b.y = b.t = 0; b.R = s / 2.f; b.seed = 1234u + s; std::vector<PileSpot> p = bombPile(b);
+                okN = okN && (int)p.size() == bombCount(s) && bombCount(s) >= prev; prev = bombCount(s); most = tmax(most, prev);
+                float lo = 0, hi = 0; for (auto& q : p) { lo = tmin(lo, q.x); hi = tmax(hi, q.x); if (p.size() > 1 && sqrtf(q.x * q.x + q.y * q.y) + bombSprite().bw / 2 > b.R) okIn = false; }
+                if (fabsf(lo + hi) > bombSprite().bw + 3) okMid = false;
+            }
+            check(okN && bombCount(10) == 1 && bombCount(40) == 1 && bombCount(120) == 3 && bombCount(200) == 6 && bombCount(400) == 10 && most == 21, "bomb: the pile only grows with the blast, 1 to 21 bombs");
+            check(okIn && okMid, "bomb: every pile sits in the middle, inside its blast");
+            static const int sizes[6] = { 40, 80, 120, 200, 400, 600 }; static const float at[6] = { 50, 120, 200, 300, 430, 580 };
+            for (int k = 0; k < 6; k++) { g_bombSize = sizes[k]; bombAt(at[k], 400.f); }
+            appMouseMove(g_shotW - 4, g_shotH - 4);
+            for (int i = 0; i < 22; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_piles.png"); shotCrop("13_bomb_piles_drop.png", cxToUI(20), cyToUI(330), 640, 140, 2);
+            for (int i = 0; i < 38; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_piles.png"); shotCrop("13_bomb_piles_zoom.png", cxToUI(20), cyToUI(330), 640, 140, 2);
+            for (int i = 0; i < 40; i++) bombsUpdate(1.0 / 60);
+            frames(1); shotPng("13_bomb_piles_burnt.png"); shotCrop("13_bomb_piles_late.png", cxToUI(20), cyToUI(330), 640, 140, 2);
             g_bombs.clear(); g_parts.clear();
         }
         g_bombSize = 120;

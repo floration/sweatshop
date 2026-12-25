@@ -96,6 +96,11 @@ static const int PALETTE_VERSION = 3;   // older ini palettes are ignored
 static int g_tool = T_PENCIL, g_prevTool = T_PENCIL;
 static int g_brushSize = 4, g_eraserSize = 8, g_lineWidth = 1, g_airSize = 12, g_markerSize = 12, g_shaderSize = 14;
 static int g_bombSize = 120;          // blast diameter in pixels
+// how many bombs are piled up for a blast that size: the bombs never grow, a bigger bang takes more of them
+static inline int bombCount(int blast) {
+    static const int from[13] = { 0, 60, 100, 140, 170, 200, 250, 300, 350, 420, 480, 540, 600 }, n[13] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 21 };
+    int k = 0; while (k < 12 && blast >= from[k + 1]) k++; return n[k];
+}
 static int g_sortDir = 0, g_sortThresh = 60;   // pixel sort: 0 right, 1 down, 2 left, 3 up; brightness 0..255 a run must be over
 static int g_drainSize = 32, g_planeSize = 10;  // pixel drain brush, airplane contrail thickness
 static int g_grassSize = 30, g_grassDensity = 2; // grass blade height; how thick it grows (0 sparse .. 3 lush)

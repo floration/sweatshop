@@ -815,12 +815,15 @@ static std::vector<OptItem> buildOptions() {
     case T_MARKER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
     case T_BOMB:
         for (int k = 0; k < 4; k++) {
-            static const int bs[4] = { 40, 80, 120, 200 }; int val = bs[k];
+            static const int bs[4] = { 40, 120, 200, 400 }; int val = bs[k], n = bombCount(val);
             v.push_back({ row(ax, 4, k), g_bombSize == val, [k](const IRect& r, bool on) {
-                optBg(r, on); int rr = 2 + k * 2, cx = r.x0 + r.w() / 2, cy = r.y0 + r.h() / 2 + 1; u32 c = on ? C_WHITE : C_DARK;
-                for (int y = -rr; y <= rr; y++) for (int x = -rr; x <= rr; x++) if (x * x + y * y <= rr * rr) pset(cx + x, cy + y, c);
-                pset(cx + rr - 1, cy - rr, c); pset(cx + rr, cy - rr - 1, c);   // a little fuse
-            }, [val]() { g_bombSize = val; }, fmt("Blast %d px across", val) });
+                optBg(r, on); u32 c = on ? C_WHITE : C_DARK; int rows = k + 1;   // a heap 1, 2, 3 or 4 rows high
+                int cx = r.x0 + r.w() / 2, by = r.y0 + r.h() / 2 + rows * 2;
+                for (int j = 0; j < rows; j++) for (int i = 0; i < rows - j; i++) {
+                    int x = cx - (rows - j) * 5 / 2 + i * 5, y = by - 4 - j * 4;
+                    fillRect(x + 1, y, 2, 4, c); fillRect(x, y + 1, 4, 2, c);
+                }
+            }, [val]() { g_bombSize = val; }, fmt(n == 1 ? "Blast %d px across, %d bomb" : "Blast %d px across, a pile of %d bombs", val, n) });
         }
         adjust(bx, sz, 10, 600, "Blast size"); break;
     case T_SHADER: scales(ax); adjust(bx, sz, 1, 200, "Size"); break;
@@ -1921,10 +1924,10 @@ static void bombExplode(const Bomb& b) {
     }
     g_blasts.push_back({ cx, cy, 0, R });
 }
-// the bomb on the canvas is the toolbox's own 22 x 22 bomb (SK_TOOL[T_BOMB]) copied pixel for pixel,
-// 1x for a 40 px blast, 2x for 80, 3x for 120 and so on. Its pixels are sorted once into the ball, the wick
-// (dark pixels above the ball) and the spark (the yellow starburst).
-struct BombSprite { std::vector<int> ball, wick, spark; float cx = 11, cy = 14, sx = 0, sy = 0; };
+// the bomb on the canvas is the toolbox's own 22 x 22 bomb (SK_TOOL[T_BOMB]) copied pixel for pixel, always the
+// same size: a bigger blast is a bigger pile of them (bombCount). Its pixels are sorted once into the ball, the
+// wick (dark pixels above the ball) and the spark (the yellow starburst).
+struct BombSprite { std::vector<int> ball, wick, spark; float cx = 11, cy = 14, sx = 0, sy = 0, bw = 14; };
 static const BombSprite& bombSprite() {
     static BombSprite S; static bool done = false; if (done) return S; done = true;
     const u32* px = SK_TOOL[T_BOMB]; if (!px) return S;
@@ -1939,12 +1942,41 @@ static const BombSprite& bombSprite() {
         else { S.ball.push_back(k); x0 = tmin(x0, (float)x); x1 = tmax(x1, x + 1.f); y0 = tmin(y0, (float)y); y1 = tmax(y1, y + 1.f); }
     }
     std::sort(S.wick.begin(), S.wick.end());   // top of the wick first: that end burns away first
-    if (!S.ball.empty()) { S.cx = (x0 + x1) / 2; S.cy = (y0 + y1) / 2; }
+    if (!S.ball.empty()) { S.cx = (x0 + x1) / 2; S.cy = (y0 + y1) / 2; S.bw = x1 - x0; }
     if (!S.spark.empty()) { S.sx = ssx / S.spark.size(); S.sy = ssy / S.spark.size(); }
     return S;
 }
-static int bombIconScale(const Bomb& b) { return tmax(1, (int)lroundf(b.R * 2 / 40.f)); }
-static float bombPixel(const Bomb& b) { return tmax(1.f, bombIconScale(b) * g_zoom / g_scale); }   // UI px per icon pixel
+static float bombPixel() { return tmax(1.f, g_zoom / g_scale); }   // UI px per icon pixel
+// the heap: rows of bombs, each lying in the hollows of the row under it, the whole heap centred on the click.
+// Places are in icon pixels from the click to the middle of each ball, bottom row first, middle of a row first.
+struct PileSpot { float x, y; };
+static std::vector<PileSpot> bombPile(const Bomb& b) {
+    std::vector<PileSpot> v; int n = bombCount((int)lroundf(b.R * 2)), w = 1; while (w * (w + 1) / 2 < n) w++;
+    float sp = bombSprite().bw, step = floorf(sp * 0.8f); int rows = 0;
+    for (int r = 0, leftN = n; leftN > 0; r++, rows++) {
+        int slots = w - r, m = tmin(slots, leftN), first = (slots - m) / 2; leftN -= m;
+        for (int j = 0; j < m; j++) {
+            int i = first + (m - 1) / 2 + ((j & 1) ? (j + 1) / 2 : -(j / 2));   // middle, right, left, right ...
+            float jx = n > 1 ? floorf(bombHash(i, r, b.seed) * 2.99f) - 1 : 0.f;   // not perfectly lined up
+            v.push_back({ floorf((i + r * 0.5f - (w - 1) * 0.5f) * sp) + jx, -r * step });
+        }
+    }
+    float up = floorf((rows - 1) * step * 0.5f); for (auto& s : v) s.y += up;
+    return v;
+}
+// bomb k of a pile drops in a moment after the one before it and bounces once; false = not there yet
+static bool bombDrop(const Bomb& b, int k, int n, float& dy) {
+    dy = 0; if (k == 0) return true;
+    float t = b.t - k * tmin(0.07f, 0.8f / n); if (t < 0) return false;
+    if (t < 0.14f) { float u = t / 0.14f; dy = -floorf(30 * (1 - u * u)); }
+    else if (t < 0.24f) { float u = (t - 0.14f) / 0.1f; dy = -floorf(12 * u * (1 - u) + .5f); }
+    return true;
+}
+// how much wick bomb k has left: they burn a little unevenly but all run out at the bang
+static float bombLeft(const Bomb& b, int k) {
+    float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
+    return k ? powf(left, 0.75f + 0.6f * bombHash(k, 77, b.seed)) : left;
+}
 static int bombWickLeft(float left) { int n = (int)bombSprite().wick.size(); return tclamp((int)ceilf(left * n), 0, n); }
 // how far the spark has moved down the wick (icon pixels): from the original top of the wick to the top of what's left
 static void bombSparkShift(float left, float& dx, float& dy) {
@@ -1959,11 +1991,12 @@ static void bombsUpdate(double dt) {
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [](const Blast& b) { return b.t > 0.35f; }), g_blasts.end());
     for (size_t i = 0; i < g_bombs.size();) {
         Bomb& b = g_bombs[i]; b.t += (float)dt;
-        // sparks off the burning fuse
-        float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f);
-        if (left > 0 && rndf() < 0.6f) {
-            float ps = bombPixel(b), bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale, ix, iy; bombTip(left, ix, iy);
-            float tx = bx + (ix + 0.5f - bombSprite().cx) * ps, ty = by + (iy + 0.5f - bombSprite().cy) * ps;
+        // sparks off the burning fuses (a big pile doesn't throw many times more of them)
+        std::vector<PileSpot> pile = bombPile(b); int n = (int)pile.size();
+        for (int k = 0; k < n; k++) {
+            float left = bombLeft(b, k), dy; if (left <= 0 || !bombDrop(b, k, n, dy) || rndf() >= 0.6f * tmin(1.f, 3.f / n)) continue;
+            float ps = bombPixel(), bx = (originX() + b.x * g_zoom) / g_scale, by = (originY() + b.y * g_zoom) / g_scale, ix, iy; bombTip(left, ix, iy);
+            float tx = bx + (pile[k].x + ix + 0.5f - bombSprite().cx) * ps, ty = by + (pile[k].y + dy + iy + 0.5f - bombSprite().cy) * ps;
             float a = rndf() * 6.2831853f, v = 30 + rndf() * 60;
             g_parts.push_back({ tx, ty, cosf(a) * v, sinf(a) * v - 40, 0.15f + rndf() * 0.25f, rndf() < 0.5f ? HEX(0xFFE060) : HEX(0xFF8020) });
         }
@@ -1979,17 +2012,20 @@ static void drawBombs() {
         int n = (int)(r * 6.3f) + 8; for (int i = 0; i < n; i++) { float a = i * 6.2831853f / n; for (int k = 0; k < 2; k++) pset(ux + (int)lroundf(cosf(a) * (r - k)), uy + (int)lroundf(sinf(a) * (r - k)), k ? HEX(0xFF8000) : HEX(0xFFFFA0)); }
     }
     for (auto& b : g_bombs) {
-        float left = 1.f - tclamp(b.t / BOMB_FUSE, 0.f, 1.f), ps = bombPixel(b);
-        float ux = (originX() + b.x * g_zoom) / g_scale, uy = (originY() + b.y * g_zoom) / g_scale;
-        bool blink = left < 0.2f && ((int)(g_now * 16) & 1);
+      std::vector<PileSpot> pile = bombPile(b); int n = (int)pile.size();
+      for (int k = n - 1; k >= 0; k--) {   // top row first: the lower ones lie in front, so every fuse shows
+        float dy; if (!bombDrop(b, k, n, dy)) continue;
+        float left = bombLeft(b, k), ps = bombPixel();
+        float ux = (originX() + b.x * g_zoom) / g_scale + pile[k].x * ps, uy = (originY() + b.y * g_zoom) / g_scale + (pile[k].y + dy) * ps;
+        bool blink = b.t > BOMB_FUSE * 0.8f && (((int)(g_now * 16) + k) & 1);
         const BombSprite& S = bombSprite(); const u32* spr = SK_TOOL[T_BOMB]; if (!spr) continue;
         auto block = [&](float ix, float iy, u32 c) {   // one icon pixel, blown up
             int x0 = (int)floorf(ux + (ix - S.cx) * ps), y0 = (int)floorf(uy + (iy - S.cy) * ps);
             int x1 = (int)floorf(ux + (ix + 1 - S.cx) * ps), y1 = (int)floorf(uy + (iy + 1 - S.cy) * ps);
             fillRect(x0, y0, tmax(1, x1 - x0), tmax(1, y1 - y0), c);
         };
-        // a white outline one icon pixel wide round the ball and what's left of the wick, part of the sprite: it's
-        // worked out on the unscaled 22 x 22 icon and then blown up with it, so a bigger bomb gets a thicker outline
+        // a white outline one icon pixel wide round the ball and what's left of the wick, part of the sprite:
+        // worked out on the unscaled 22 x 22 icon and zoomed with it (it also keeps the bombs of a pile apart)
         {
             u8 m[24][24] = {};   // icon pixels, shifted by 1 so the outline fits round the edge
             for (int k : S.ball) m[k / 22 + 1][k % 22 + 1] = 1;
@@ -2015,6 +2051,7 @@ static void drawBombs() {
                 block(k % 22 + dx, k / 22 + dy, c);
             }
         }
+      }
     }
 }
 static void pickAt(int x, int y, int btn) {
