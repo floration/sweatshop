@@ -8,7 +8,9 @@ static void wonderRules() {
         const grow::Made q = grow::madeOf(p);
         const double t0 = now_();
         const grow::VtxP a = grow::growNow(q, true), b = grow::growNow(q, false);
-        LOG("  %-28s %6d triangles, %4d from afar, %.0f ms", p.name, (int)a->size() / 3, (int)b->size() / 3, (now_() - t0) * 1000);
+        vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
+        for (const Vtx& t : *a) lo = V(tmin(lo.x, t.p[0]), tmin(lo.y, t.p[1]), tmin(lo.z, t.p[2])), hi = V(tmax(hi.x, t.p[0]), tmax(hi.y, t.p[1]), tmax(hi.z, t.p[2]));
+        LOG("  %-28s %6d triangles, %4d from afar, %.0f ms, %.1f wide %.1f high %.1f deep", p.name, (int)a->size() / 3, (int)b->size() / 3, (now_() - t0) * 1000, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
         const int w = (int)p.v[grow::WO_WHAT]; // of some there is only ever one
         CHECK(a->size() / 3 < 20000 && (int)b->size() / 3 < (w == grow::WN_WELL || w == grow::WN_MAZE || w == grow::WN_BASALT ? 4600 : 3000),"%s is light enough", p.name);
     }
@@ -26,6 +28,8 @@ static void wonderRules() {
             const Node& q = g.n[k];
             if ((isStand(q.type) || isLane(q.type)) && !q.what.compare(0, 6, "grown:") && !grow::preset(q.what.substr(6).c_str())) unknown++, LOG("  nobody knows %s", q.what.c_str());
             if (q.type == N_FORMULA && !formulaOf(q.what).bad.empty()) unknown++, LOG("  this is no formula: %s", q.what.c_str());
+            for (int s = 0; s < NI; s++)
+                if (q.in[s] >= 0 && !g.fits(q.in[s], (int)k, s)) unknown++, LOG("  \"%s\" does not go into \"%s\"", g.n[q.in[s]].title(), q.title());
             bool used = ends(NODES[q.type].fam);
             for (const Node& o : g.n)
                 for (int s : o.in) used = used || s == (int)k;
@@ -46,6 +50,37 @@ static void wonderRules() {
         CHECK(worlds::g_badLines == bad0 && !unknown && !idle && !nothing && d.parts.size() < 60000, "%s: %d nodes, %d things in %.0f ms, from %.0f to %.0f m, %d lines wrong, %d unknown, %d idle", name, (int)g.n.size(), (int)d.parts.size(), took, lo, hi, worlds::g_badLines - bad0, unknown, idle);
     }
 }
+struct Look { // where to look at a world whose best place the test would not find: which of the two pictures, at what, from where
+    const char* name;
+    int k;
+    float x, y, z, yaw, pitch, dist;
+};
+static const Look LOOKS[] = {
+    { "a thousand torii", 0, 256, 23.8f, 440, .03f, .01f, 30 },
+    { "a thousand torii", 1, 346, 25, 410, .5f, -.12f, 44 },
+    { "mountain tunnels", 0, 330, 30, 340, -.35f, -.22f, 130 },
+    { "mountain tunnels", 1, 256, 14, 349, .12f, -.05f, 34 },
+    { "breakwaters and levees", 0, 196, 4, 440, -.7f, -.25f, 70 },
+    { "breakwaters and levees", 1, 256, 3, 136, .5f, -.25f, 46 },
+    { "the pyramids", 1, 150, 12, 262, .15f, -.06f, 60 },
+    { "the treehouse village", 0, 267, 23, 256, .06f, -.1f, 17 },
+    { "the treehouse village", 1, 278, 23, 267, -.9f, .05f, 24 },
+    { "hanging monasteries", 0, 310, 36, 250, .6f, .02f, 52 },
+    { "hanging monasteries", 1, 72, 36, 210, -.5f, -.06f, 46 },
+    { "sunken plazas", 0, 150, 0, 150, .5f, -.6f, 62 },
+    { "sunken plazas", 1, 150, 0, 150, -2.6f, -.3f, 24 },
+    { "the listening valley", 1, 140, 14, 140, .6f, -.75f, 105 },
+    { "the artificial reef", 0, 296, -17, 300, .4f, -.12f, 22 },
+    { "the artificial reef", 1, 256, -16, 250, -.6f, -.12f, 36 },
+    { "the reservoir", 0, 240, 6, 150, 2.6f, -.22f, 120 },
+    { "the ornamental lake", 1, 214, 4, 256, .5f, -.15f, 30 },
+    { "infinity pools", 0, 256, 12, 411, 2.7f, -.2f, 42 },
+    { "ziggurats", 0, 250, 12, 300, .9f, -.2f, 60 },
+    { "ziggurats", 1, 180, 24, 280, .25f, -.2f, 90 },
+    { "dolmens and menhirs", 1, 140, 21, 140, .5f, -.12f, 40 },
+    { "amphitheaters", 1, 180, 30, 190, 2.9f, -.45f, 80 },
+    { "the valley of tombs", 0, 180, 22, 280, .3f, -.16f, 78 },
+};
 static void wonderScenes(int half) { // nine pictures to a sheet, a row for each world: all of it, and twice from nearby
     const int W = 800, H = 450;
     A.size(W, H, 1);
@@ -123,6 +158,8 @@ static void wonderScenes(int half) { // nine pictures to a sheet, a row for each
                 for (const Part& o : d.parts) { const float e = len(o.p - c.p) - o.bound * .7f; if (e < 5) room -= 3; }
                 if (room > best || !t) best = room, A.cam = c;
             }
+            for (const Look& s : LOOKS)
+                if (!strcmp(s.name, worlds::startOf(i).name) && s.k == k) A.cam = camAt(V(s.x, s.y, s.z), s.yaw, s.pitch, s.dist);
             A.airy = A.reframe = false;
             A.noteT = 0;
             settle();
