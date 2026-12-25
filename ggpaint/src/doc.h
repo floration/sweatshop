@@ -420,24 +420,21 @@ static void balloonTiles(const Doc& d, float t, BalloonTiles& T) {
     T.list.assign(cells + 1, 0); u32 at = (u32)cells + 1; for (size_t k = 0; k < cells; k++) { T.list[k] = at; at += cnt[k]; cnt[k] = T.list[k]; } T.list[cells] = at; T.list.resize(at);
     for (int i = n - 1; i >= 0; i--) touch(i, [&](int k) { T.list[cnt[k]++] = (u32)i; });
 }
-static void balloonsOver(const Doc& d, std::vector<u32>& out, float t, int threads = 1) {   // on top of the flattened picture (exports)
+static void balloonsOver(const Doc& d, std::vector<u32>& out, float t) {   // on top of the flattened picture (exports)
     if (d.balloons.empty()) return;
     BalloonTiles T; balloonTiles(d, t, T);
-    auto rows = [&](int first) {
-        for (int y = first; y < d.h; y += threads) for (int k = 0; k < T.tx; k++) {
+    parRows(0, d.h, d.w, [&](int ya, int yb) {
+        for (int y = ya; y < yb; y++) for (int k = 0; k < T.tx; k++) {
             size_t c = (size_t)(y / T.ts) * T.tx + k; u32 a = T.list[c], b = T.list[c + 1]; if (a == b) continue;
             for (int x = k * T.ts, x1 = tmin(d.w, x + T.ts); x < x1; x++) for (u32 j = a; j < b; j++) {
                 u32 i = T.list[j], p = balloonPxC(d.balloons[i], t, T.cx[i], T.cy[i], x + .5f, y + .5f); if (p) { out[(size_t)y * d.w + x] = p; break; }
             }
         }
-    };
-    if (threads <= 1) { rows(0); return; }
-    std::vector<std::thread> th; for (int k = 0; k < threads; k++) th.emplace_back(rows, k);
-    for (auto& x : th) x.join();
+    });
 }
 static void flatten(const Doc& d, std::vector<u32>& out, float t) {
-    out.assign((size_t)d.w * d.h, 0);
-    for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true);
+    out.resize((size_t)d.w * d.h);
+    parRows(0, d.h, (i64)d.w * 8, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true); });
     balloonsOver(d, out, t);
 }
 
@@ -601,10 +598,10 @@ static void docTransform(const std::string& what, int nw, int nh, const std::fun
 static void docFlip(bool horiz) {
     int W = g_doc.w, H = g_doc.h;
     docTransform(horiz ? "Flip horizontal" : "Flip vertical", W, H, [&](const Layer& s, Layer& d) {
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        parRows(0, H, W, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < W; x++) {
             size_t si = horiz ? (size_t)y * W + (W - 1 - x) : (size_t)(H - 1 - y) * W + x;
             d.col[(size_t)y * W + x] = s.col[si]; d.fx[(size_t)y * W + x] = s.fx[si];
-        }
+        } });
     }, [&](Balloon& b) {
         if (!horiz) { b.y = H - b.y; return; }
         b.x = W - b.x; if (!b.skin) return;
@@ -616,10 +613,11 @@ static void docFlip(bool horiz) {
 static void docRotate(bool right) {
     int W = g_doc.w, H = g_doc.h;
     docTransform(right ? "Rotate right" : "Rotate left", H, W, [&](const Layer& s, Layer& d) {
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-            int nx = right ? H - 1 - y : y, ny = right ? x : W - 1 - x;
+        // by rows of the new picture, in small blocks of columns, so memory is read in order
+        parRows(0, W, H, [&](int na, int nb) { for (int x0 = 0; x0 < H; x0 += 64) for (int ny = na; ny < nb; ny++) for (int nx = x0; nx < tmin(H, x0 + 64); nx++) {
+            int y = right ? H - 1 - nx : nx, x = right ? ny : W - 1 - ny;
             d.col[(size_t)ny * H + nx] = s.col[(size_t)y * W + x]; d.fx[(size_t)ny * H + nx] = s.fx[(size_t)y * W + x];
-        }
+        } });
     }, [&](Balloon& b) { float x = b.x, y = b.y; b.x = right ? H - y : y; b.y = right ? x : W - x; });
 }
 // canvas size: anchor top-left. The bottom layer gets the background colour in new space.
@@ -639,7 +637,7 @@ static void docResizeCanvas(int nw, int nh, u32 bg, int ox = 0, int oy = 0) {
 static void docScale(int nw, int nh) {
     int W = g_doc.w, H = g_doc.h;
     docTransform("Scale image", nw, nh, [&](const Layer& s, Layer& d) {
-        for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+        parRows(0, nh, (i64)nw * 2, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < nw; x++) {
             if (nw <= W && nh <= H) {   // shrinking: box filter
                 int x0 = x * W / nw, x1 = tmax(x0 + 1, (x + 1) * W / nw), y0 = y * H / nh, y1 = tmax(y0 + 1, (y + 1) * H / nh);
                 int r = 0, g = 0, b = 0, a = 0, n = 0;
@@ -650,6 +648,6 @@ static void docScale(int nw, int nh) {
                 size_t si = (size_t)(y * H / nh) * W + x * W / nw;
                 d.col[(size_t)y * nw + x] = s.col[si]; d.fx[(size_t)y * nw + x] = s.fx[si];
             }
-        }
-    }, [&](Balloon& b) { float kx = (float)nw / W, ky = (float)nh / H; b.x *= kx; b.y *= ky; b.r = tmax(2.f, b.r * sqrtf(kx * ky)); });
+        } });
+    },[&](Balloon& b) { float kx = (float)nw / W, ky = (float)nh / H; b.x *= kx; b.y *= ky; b.r = tmax(2.f, b.r * sqrtf(kx * ky)); });
 }

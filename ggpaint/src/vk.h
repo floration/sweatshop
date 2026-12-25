@@ -30,6 +30,7 @@ static const uint32_t SPV_SCREEN_FRAG[] =
     X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) \
     X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline) \
     X(vkCmdBindDescriptorSets) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdDraw) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkCreateFence) X(vkWaitForFences) \
+    X(vkCreateQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults) \
     X(vkResetFences) X(vkQueueSubmit) X(vkDeviceWaitIdle) X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkDestroyPipelineCache)
 #define VK_DECL(n) static PFN_##n n;
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
@@ -52,6 +53,7 @@ struct Vk {
     VkCommandPool cp = 0; VkCommandBuffer cb = 0; VkSemaphore acq = 0; VkFence fence = 0;
     bool ok = false, descDirty = true;
     uint32_t maxDim = 4096, maxLayers = 256;
+    bool perf = false; VkQueryPool qp = 0; float tick = 1; double cpuMs = 0, gpuMs = 0;   // perftest.h: how long the last frame took to prepare and to draw
 };
 static Vk V;
 static char g_vkErr[256] = "";
@@ -174,7 +176,7 @@ static bool vkInit() {
             if (!(qs[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) || !pres) continue;
             VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(pd, &pp);
             int score = pp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 1;
-            if (score > bestScore) { bestScore = score; V.pd = pd; V.qf = i; V.maxDim = pp.limits.maxImageDimension2D; V.maxLayers = pp.limits.maxImageArrayLayers; V.maxSsbo = pp.limits.maxStorageBufferRange; LOG("gpu: %s", pp.deviceName); }
+            if (score > bestScore) { bestScore = score; V.pd = pd; V.qf = i; V.maxDim = pp.limits.maxImageDimension2D; V.maxLayers = pp.limits.maxImageArrayLayers; V.maxSsbo = pp.limits.maxStorageBufferRange; V.tick = pp.limits.timestampPeriod; LOG("gpu: %s", pp.deviceName); }
             break;
         }
     }
@@ -360,6 +362,7 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { vkRecreate(); return false; }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) return false;
     vkResetFences(V.dev, 1, &V.fence);
+    const double c0 = platTime();
     memcpy(V.uiStg.map, ui, (size_t)uiw * uih * 4);
     memcpy(V.ubo.map, &ubo, sizeof ubo);
     bool shot = wantShot && V.canShot;
@@ -368,6 +371,10 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
     VkCommandBuffer cb = V.cb; vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
+    if (V.perf) {
+        if (!V.qp) { VkQueryPoolCreateInfo qi = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qi.queryType = VK_QUERY_TYPE_TIMESTAMP; qi.queryCount = 2; vkCreateQueryPool(V.dev, &qi, 0, &V.qp); }
+        vkCmdResetQueryPool(cb, V.qp, 0, 2); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, V.qp, 0);
+    }
     // UI
     imgBarrier(cb, V.ui.img, 1, V.ui.init ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -390,11 +397,13 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
         IRect part = R; part.y1 = R.y0 + rows;
         u8* base = (u8*)V.layStg.map + used;
         if (R.x0 == 0 && R.y0 == 0 && R.w() == d.w && R.h() == d.h) L.grass = false;   // a whole upload re-checks for grass
-        for (int y = part.y0; y < part.y1; y++) {
-            if (!L.grass) { const u32* fr = &L.fx[(size_t)y * d.w + part.x0]; for (int k = 0; k < part.w(); k++) if (isGrassSrc(fr[k])) { L.grass = true; break; } }
+        std::atomic<bool> grass{ L.grass };
+        parRows(part.y0, part.y1, part.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) {
+            if (!grass) { const u32* fr = &L.fx[(size_t)y * d.w + part.x0]; for (int k = 0; k < part.w(); k++) if (isGrassSrc(fr[k])) { grass = true; break; } }
             memcpy(base + (size_t)(y - part.y0) * rowB, &L.col[(size_t)y * d.w + part.x0], rowB);
             memcpy(base + rowB * rows + (size_t)(y - part.y0) * rowB, &L.fx[(size_t)y * d.w + part.x0], rowB);
-        }
+        } });
+        L.grass = grass;
         VkBufferImageCopy c = {}; c.bufferOffset = used; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)i, 1 };
         c.imageOffset = { part.x0, part.y0, 0 }; c.imageExtent = { (uint32_t)part.w(), (uint32_t)rows, 1 };
         cc.push_back(c); c.bufferOffset = used + rowB * rows; cf.push_back(c);
@@ -422,6 +431,8 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, V.pl, 0, 1, &V.ds, 0, 0);
     vkCmdDraw(cb, 3, 1, 0, 0);
     vkCmdEndRenderPass(cb);
+    if (V.perf) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, V.qp, 1);
+    V.cpuMs = (platTime() - c0) * 1000;
     if (shot) {
         imgBarrier(cb, V.imgs[idx], 1, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkBufferImageCopy c = {}; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.imageExtent = { V.ext.width, V.ext.height, 1 };
@@ -435,6 +446,10 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
     vkQueueSubmit(V.q, 1, &si, V.fence);
     VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &V.done[idx]; pi.swapchainCount = 1; pi.pSwapchains = &V.sc; pi.pImageIndices = &idx;
     r = vkQueuePresentKHR(V.q, &pi);
+    if (V.perf) {
+        vkWaitForFences(V.dev, 1, &V.fence, VK_TRUE, UINT64_MAX); u64 q[2] = {};
+        if (vkGetQueryPoolResults(V.dev, V.qp, 0, 2, sizeof q, q, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) V.gpuMs = (double)(q[1] - q[0]) * V.tick / 1e6;
+    }
     if (shot) {
         vkWaitForFences(V.dev, 1, &V.fence, VK_TRUE, UINT64_MAX);
         g_shotW = (int)V.ext.width; g_shotH = (int)V.ext.height; g_shotPixels.resize((size_t)g_shotW * g_shotH);

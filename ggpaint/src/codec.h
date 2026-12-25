@@ -428,13 +428,6 @@ static bool docAnimated(const Doc& d) {
     for (auto& L : d.layers) if (L->visible && L->opacity > 0) for (u32 f : L->fx) if ((f & 255) && (f & 255) != FX_OVER) return true;
     return false;
 }
-static void flattenThreaded(const Doc& d, std::vector<u32>& out, float t) {
-    out.assign((size_t)d.w * d.h, 0);
-    int n = tclamp((int)std::thread::hardware_concurrency(), 1, 32); std::vector<std::thread> th;
-    for (int k = 0; k < n; k++) th.emplace_back([&, k]() { for (int y = k; y < d.h; y += n) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true); });
-    for (auto& x : th) x.join();
-    balloonsOver(d, out, t, n);
-}
 struct GifLzw {
     std::vector<u8>& out; std::vector<u8> block; u32 acc = 0; int nb = 0;
     explicit GifLzw(std::vector<u8>& o) : out(o) {}
@@ -530,8 +523,8 @@ static int medianCut(const std::vector<HistBin>& hist, int maxCols, u8 pal[256][
     }
     return tmax(1, (int)boxes.size());
 }
-static void histAdd(std::vector<HistBin>& hist, const std::vector<u32>& px, bool* anyClear) {
-    for (u32 c : px) {
+static void histAdd(std::vector<HistBin>& hist, const u32* px, size_t n, bool* anyClear) {
+    for (size_t i = 0; i < n; i++) { const u32 c = px[i];
         if (CA(c) < 128) { if (anyClear) *anyClear = true; continue; }
         HistBin& b = hist[(CR(c) >> 3) << 10 | (CG(c) >> 3) << 5 | (CB(c) >> 3)]; b.n++; b.r += CR(c); b.g += CG(c); b.b += CB(c);
     }
@@ -631,7 +624,7 @@ static void ditherIndices(const std::vector<u32>& src, int W, int H, const Dithe
 // dither a flat image in place (PNG / BMP saves, and the save dialog's preview)
 static void ditherFlat(std::vector<u32>& px, int W, int H, const DitherSet& s) {
     if (!s.mode) return;
-    std::vector<HistBin> hist(32768); histAdd(hist, px, nullptr);
+    std::vector<HistBin> hist(32768); histAdd(hist, px.data(), px.size(), nullptr);
     u8 pal[256][3] = {}; int n = ditherPalette(s, hist, pal);
     std::vector<u8> idx; ditherIndices(px, W, H, s, pal, n, idx);
     for (size_t i = 0; i < px.size(); i++) px[i] = idx[i] == 255 ? 0u : RGBA(pal[idx[i]][0], pal[idx[i]][1], pal[idx[i]][2], 255);
@@ -641,15 +634,17 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
     int nf = docAnimated(d) ? gifFrames(fps) : 1;
     // frames are kept in memory when they fit (~400 MB); otherwise (60 fps on a big canvas) they are rendered twice
     bool keep = (double)nf * N * 4 <= 400e6;
-    std::vector<std::vector<u32>> fr(keep ? nf : 0); std::vector<u32> tmp;
-    auto frameAt = [&](int i) -> const std::vector<u32>& {
-        if (keep && !fr[i].empty()) return fr[i];
-        std::vector<u32>& dst = keep ? fr[i] : tmp;
-        flattenThreaded(d, dst, nf > 1 ? (float)i / fps : tStill); return dst;
-    };
-    // 15-bit histogram with real colour sums, over every frame
+    std::vector<std::vector<u32>> fr(keep ? nf : 1);
+    auto render = [&](int i, std::vector<u32>& dst) { flatten(d, dst, nf > 1 ? (float)i / fps : tStill); };
+    // 15-bit histogram with real colour sums, over every frame (each core counts its share, then they're added up)
+    const int PARTS = 10; std::vector<std::vector<HistBin>> part(PARTS, std::vector<HistBin>(32768)); std::vector<int> clear(PARTS, 0);
+    for (int i = 0; i < nf; i++) {
+        std::vector<u32>& F = fr[keep ? i : 0]; render(i, F);
+        parJobs(PARTS, [&](int k) { bool c = false; histAdd(part[k], F.data() + N * k / PARTS, N * (k + 1) / PARTS - N * k / PARTS, &c); if (c) clear[k] = 1; });
+    }
     std::vector<HistBin> hist(32768); bool anyClear = false;
-    for (int i = 0; i < nf; i++) histAdd(hist, frameAt(i), &anyClear);
+    for (int k = 0; k < PARTS; k++) { if (clear[k]) anyClear = true; for (int i = 0; i < 32768; i++) { hist[i].n += part[k][i].n; hist[i].r += part[k][i].r; hist[i].g += part[k][i].g; hist[i].b += part[k][i].b; } }
+    part.clear();
     const int TRANS = 255;   // index 255 is "transparent / unchanged"
     u8 pal[256][3] = {};
     const bool dith = g_dith.mode != 0;
@@ -661,6 +656,7 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
         for (int i = 0; i < ncol; i++) { int dr = r - pal[i][0], dg = g - pal[i][1], db = b - pal[i][2], dd = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dd < bd) { bd = dd; bi = i; } }
         return l = (int16_t)bi;
     };
+    if (!dith) parJobs(32, [&](int k) { for (int i = k * 1024; i < (k + 1) * 1024; i++) nearest(i); });   // all of it now: the frames below are done side by side
     static const int BAYER[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
     auto index = [&](u32 c, int x, int y) -> int {
         if (CA(c) < 128) return TRANS;
@@ -669,20 +665,30 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
         return nearest((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3));
     };
     // header, global palette, loop forever
-    auto w16 = [&](int v) { out.push_back((u8)(v & 255)); out.push_back((u8)(v >> 8)); };
+    auto w16to = [](std::vector<u8>& o, int v) { o.push_back((u8)(v & 255)); o.push_back((u8)(v >> 8)); };
+    auto w16 = [&](int v) { w16to(out, v); };
     const char* sig = "GIF89a"; out.insert(out.end(), sig, sig + 6);
     w16(W); w16(H); out.push_back(0xF7); out.push_back(0); out.push_back(0);
     for (int i = 0; i < 256; i++) for (int k = 0; k < 3; k++) out.push_back(pal[i][k]);
     if (nf > 1) { const u8 ne[19] = { 0x21, 0xFF, 11, 'N', 'E', 'T', 'S', 'C', 'A', 'P', 'E', '2', '.', '0', 3, 1, 0, 0, 0 }; out.insert(out.end(), ne, ne + 19); }
-    std::vector<u8> prev(N, TRANS), cur(N);
     // see-through pixels in an animation (grass gaps, holes) can't be cleared by drawing over the last frame, so
     // then every frame is whole and is wiped away before the next one (disposal 2) instead of being kept
     const bool whole = anyClear && nf > 1;
-    for (int f = 0; f < nf; f++) {
-        { const std::vector<u32>& F = frameAt(f);
-          if (dith) ditherIndices(F, W, H, g_dith, pal, ncol, cur);
-          else for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(F[(size_t)y * W + x], x, y); }
-        if (keep) std::vector<u32>().swap(fr[f]);   // done with it
+    // ten frames at a time, one per core: first all their colours, then what changed since the frame before and the packing
+    const int BATCH = tmin(nf, 10); if (!keep) fr.resize(BATCH);
+    std::vector<std::vector<u8>> idx(BATCH + 1), packed(BATCH);   // idx[0] = the last frame of the batch before
+    for (int f0 = 0; f0 < nf; f0 += BATCH) {
+      const int nb = tmin(BATCH, nf - f0);
+      if (!keep) for (int i = 0; i < nb; i++) if (nf > 1) render(f0 + i, fr[i]);   // a lone frame is still there from the counting
+      parJobs(nb, [&](int i) {
+        std::vector<u32>& F = fr[keep ? f0 + i : i]; std::vector<u8>& cur = idx[i + 1]; cur.resize(N);
+        if (dith) ditherIndices(F, W, H, g_dith, pal, ncol, cur);
+        else for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) cur[(size_t)y * W + x] = (u8)index(F[(size_t)y * W + x], x, y);
+        if (keep) std::vector<u32>().swap(F);   // done with it
+      });
+      parJobs(nb, [&](int i) {
+        const int f = f0 + i; const std::vector<u8>&prev = idx[i], &cur = idx[i + 1]; std::vector<u8>& out = packed[i]; out.clear();
+        auto w16 = [&](int v) { w16to(out, v); };
         int x0 = 0, y0 = 0, x1 = W, y1 = H;
         if (f > 0 && !whole) {   // only the rectangle that changed since the last frame
             x0 = W; y0 = H; x1 = 0; y1 = 0;
@@ -698,7 +704,9 @@ static void gifEncode(const Doc& d, std::vector<u8>& out, float tStill, int fps)
             size_t k = (size_t)y * W + x; px.push_back(f > 0 && !whole && cur[k] == prev[k] ? (u8)TRANS : cur[k]);
         }
         GifLzw(out).encode(px);
-        prev.swap(cur);
+      });
+      for (int i = 0; i < nb; i++) out.insert(out.end(), packed[i].begin(), packed[i].end());
+      idx[0].swap(idx[nb]);
     }
     out.push_back(0x3B);
 }

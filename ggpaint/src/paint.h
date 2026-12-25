@@ -136,8 +136,15 @@ static inline int selAt(int x, int y) {
 static void selBuildEdges() {
     auto& S = g_sel; S.edges.clear();
     auto in = [&](int x, int y) { return x >= 0 && y >= 0 && x < S.w && y < S.h && S.m[(size_t)y * S.w + x] >= 128; };
-    for (int y = 0; y <= S.h; y++) for (int x = 0; x < S.w; x++) if (in(x, y) != in(x, y - 1)) { S.edges.push_back(x); S.edges.push_back(y); S.edges.push_back(0); }
-    for (int y = 0; y < S.h; y++) for (int x = 0; x <= S.w; x++) if (in(x, y) != in(x - 1, y)) { S.edges.push_back(x); S.edges.push_back(y); S.edges.push_back(1); }
+    // every band of rows collects its own edges, joined up in order afterwards
+    const int n = tmax(1, parBands(S.h + 1, S.w)); std::vector<std::vector<int>> H(n), V(n);
+    parJobs(n, [&](int k) {
+        const int ya = (int)((i64)(S.h + 1) * k / n), yb = (int)((i64)(S.h + 1) * (k + 1) / n);
+        for (int y = ya; y < yb; y++) for (int x = 0; x < S.w; x++) if (in(x, y) != in(x, y - 1)) { H[k].push_back(x); H[k].push_back(y); H[k].push_back(0); }
+        for (int y = ya; y < tmin(yb, S.h); y++) for (int x = 0; x <= S.w; x++) if (in(x, y) != in(x - 1, y)) { V[k].push_back(x); V[k].push_back(y); V[k].push_back(1); }
+    });
+    for (auto& e : H) S.edges.insert(S.edges.end(), e.begin(), e.end());
+    for (auto& e : V) S.edges.insert(S.edges.end(), e.begin(), e.end());
 }
 static void selClearMask() { g_sel.on = false; g_sel.m.clear(); g_sel.edges.clear(); g_sel.w = g_sel.h = 0; }
 static void selSetBox(int x, int y, int w, int h) { g_sel.on = true; g_sel.x = x; g_sel.y = y; g_sel.w = w; g_sel.h = h; g_sel.m.assign((size_t)w * h, 0); }
@@ -205,10 +212,11 @@ static void recompose(const IRect& r0) {
     IRect r = r0.clipped(g_doc.w, g_doc.h); if (r.empty()) return;
     Layer& L = *A.L; int W = g_doc.w;
     float gdx = A.gx1 - A.gx0, gdy = A.gy1 - A.gy0, glen2 = tmax(gdx * gdx + gdy * gdy, 1e-6f);
-    for (int y = r.y0; y < r.y1; y++) {
+    parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) {
         for (int x = r.x0; x < r.x1; x++) {
             size_t i = (size_t)y * W + x;
             u32 c = A.sc[i], f = A.sf[i];
+            if (!(A.covA[i] | A.covB[i])) { L.col[i] = c; L.fx[i] = f; continue; }
             int sel = selAt(x, y);
             int a = A.covA[i] * sel / 255, b = A.covB[i] * sel / 255;
             if (A.opacity < 1) { a = (int)(a * A.opacity); b = (int)(b * A.opacity); }
@@ -237,7 +245,7 @@ static void recompose(const IRect& r0) {
             }
             L.col[i] = c; L.fx[i] = f;
         }
-    }
+    } });
     layerTouch(L, r);
 }
 // Tools that move pixels around (pixel sort, drain, twirl, bomb) must not move a bouncy ball's markers: a ball only
@@ -247,10 +255,10 @@ static bool actMovesPixels(const Action& A) { return A.what == "Pixel Sort" || A
 static void ballsStay(IRect r) {
     Action& A = g_act; if (!A.on || !actMovesPixels(A)) return;
     Layer& L = *A.L; const int W = g_doc.w; r = r.clipped(W, g_doc.h);
-    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
+    parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = r.x0; x < r.x1; x++) {
         size_t i = (size_t)y * W + x; bool was = (A.sf[i] & 255) == FX_BALL, now = (L.fx[i] & 255) == FX_BALL;
         if (was) L.fx[i] = A.sf[i]; else if (now) L.fx[i] = 0;
-    }
+    } });
 }
 // Paint that lands within a blade's reach of grass is newer than that grass, so blades mustn't sway over it: plain
 // paint gets fx FX_OVER, shader paint / laser / lava get bit 31 (see shaders/fx.glsl).
@@ -286,7 +294,11 @@ static void actEnd() {
     if (!r.empty()) {
         // shrink to pixels that really changed
         IRect ch;
-        for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { size_t i = (size_t)y * g_doc.w + x; if (A.L->col[i] != A.sc[i] || A.L->fx[i] != A.sf[i]) ch.add(x, y); }
+        std::mutex m;
+        parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) {
+            IRect o; for (int y = ya; y < yb; y++) for (int x = r.x0; x < r.x1; x++) { size_t i = (size_t)y * g_doc.w + x; if (A.L->col[i] != A.sc[i] || A.L->fx[i] != A.sf[i]) o.add(x, y); }
+            if (!o.empty()) { std::lock_guard<std::mutex> l(m); ch.add(o); }
+        });
         if (!ch.empty()) { pushPixelUndo(A.what, A.L, ch, A.sc, A.sf); pushed = true; }
         clearCov(r);
     }
@@ -344,10 +356,23 @@ static float hatchMask(int x, int y) {
 // round dab; radius in pixels, centre in canvas coords
 static void dabCircle(float cx, float cy, float r, bool aa, u8 s, IRect& out) {
     int x0 = (int)floorf(cx - r - 1), x1 = (int)ceilf(cx + r + 1), y0 = (int)floorf(cy - r - 1), y1 = (int)ceilf(cy + r + 1);
+    if (g_dabHatch) {   // the wobbly lines cost a lot of sines a pixel, so a big dab goes on several cores
+        x0 = tmax(x0, 0); y0 = tmax(y0, 0); x1 = tmin(x1, g_doc.w - 1); y1 = tmin(y1, g_doc.h - 1); std::mutex m;
+        if (x1 >= x0) parRows(y0, y1 + 1, (i64)(x1 - x0 + 1) * 8, [&](int ya, int yb) {
+            IRect o;
+            for (int y = ya; y < yb; y++) for (int x = x0; x <= x1; x++) {
+                float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy);
+                int v = aa ? (int)(tclamp(r + .5f - d, 0.f, 1.f) * 255) : (d <= r + 0.001f ? 255 : 0);
+                if (v <= g_act.covA[(size_t)y * g_doc.w + x]) continue;   // it can only get lighter: nothing to add here
+                v = (int)(v * hatchMask(x, y)); if (v) { covMax(g_act.covA, x, y, v, s); o.add(x, y); }
+            }
+            if (!o.empty()) { std::lock_guard<std::mutex> l(m); out.add(o); }
+        });
+        return;
+    }
     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
         float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy);
         int v = aa ? (int)(tclamp(r + .5f - d, 0.f, 1.f) * 255) : (d <= r + 0.001f ? 255 : 0);
-        if (v && g_dabHatch) v = (int)(v * hatchMask(x, y));
         if (v) { covMax(g_act.covA, x, y, v, s); out.add(x, y); }
     }
 }
@@ -484,7 +509,7 @@ static IRect shapeCov(int kind, float x0, float y0, float x1, float y1, float lw
     }
     IRect out = mkRect((int)floorf(x0) - 1, (int)floorf(y0) - 1, (int)ceilf(x1 - x0) + 3, (int)ceilf(y1 - y0) + 3).clipped(g_doc.w, g_doc.h);
     float rr = tmin(16.f, tmin(hx, hy) * 0.5f);
-    for (int y = out.y0; y < out.y1; y++) for (int x = out.x0; x < out.x1; x++) {
+    parRows(out.y0, out.y1, (i64)out.w() * (kind >= SH_BUBBLE ? 8 : 2), [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = out.x0; x < out.x1; x++) {
         float px = x + .5f, py = y + .5f, d;
         switch (kind) {
         case SH_ELLIPSE: d = sdEllipse(px, py, cx, cy, hx, hy); break;
@@ -510,7 +535,7 @@ static IRect shapeCov(int kind, float x0, float y0, float x1, float y1, float lw
         float ol = tclamp(in - inner, 0.f, 1.f);
         if (ol > 0) g_act.covA[i] = (u8)tmax((int)g_act.covA[i], (int)(ol * 255));
         if (fill == 1 && inner > 0) g_act.covB[i] = (u8)(inner * 255);
-    }
+    } });
     return out;
 }
 // thick polyline into covA (lines, curves, polygon outlines)
@@ -561,13 +586,12 @@ static IRect floodCov(int sx, int sy, int tol) {
     const auto& C = g_act.sc; const auto& F = g_act.sf;
     auto kind = [](u32 f) { u32 k = f & 255; return k == FX_OVER ? 0u : k; };   // "painted after the grass" is still plain paint
     u32 seed = C[(size_t)sy * W + sx], seedF = kind(F[(size_t)sy * W + sx]);
-    std::vector<u8> seen((size_t)W * H, 0);
-    auto match = [&](int x, int y) {
-        size_t i = (size_t)y * W + x; if (seen[i]) return false;
-        u32 c = C[i]; if (kind(F[i]) != seedF) return false;
-        if (CA(seed) == 0 && CA(c) == 0) return true;
-        return colorDist(c, seed) <= tol && selAt(x, y) > 0;
-    };
+    std::vector<u8> ok((size_t)W * H);   // which pixels could be filled, worked out up front on several cores; 0 again once filled
+    parRows(0, H, W, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < W; x++) {
+        size_t i = (size_t)y * W + x; u32 c = C[i];
+        ok[i] = kind(F[i]) == seedF && ((CA(seed) == 0 && CA(c) == 0) || (colorDist(c, seed) <= tol && selAt(x, y) > 0));
+    } });
+    auto match = [&](int x, int y) { return ok[(size_t)y * W + x] != 0; };
     std::vector<int> st; st.push_back(sx); st.push_back(sy);
     while (!st.empty()) {
         int y = st.back(); st.pop_back(); int x = st.back(); st.pop_back();
@@ -577,7 +601,7 @@ static IRect floodCov(int sx, int sy, int tol) {
         while (r < W - 1 && match(r + 1, y)) r++;
         bool upOpen = false, dnOpen = false;
         for (int i = l; i <= r; i++) {
-            size_t k = (size_t)y * W + i; seen[k] = 1; g_act.covA[k] = 255;
+            size_t k = (size_t)y * W + i; ok[k] = 0; g_act.covA[k] = 255;
             if (y > 0) { bool m = match(i, y - 1); if (m && !upOpen) { st.push_back(i); st.push_back(y - 1); } upOpen = m; }
             if (y < H - 1) { bool m = match(i, y + 1); if (m && !dnOpen) { st.push_back(i); st.push_back(y + 1); } dnOpen = m; }
         }
@@ -633,15 +657,15 @@ static void selLift(bool transparent, u32 key) {
 static void selStamp(const IRect& clearOld) {
     auto& S = g_sel; if (!S.floating) return; Layer& L = *S.L; int W = g_doc.w;
     IRect o = clearOld.clipped(g_doc.w, g_doc.h);
-    for (int y = o.y0; y < o.y1; y++) { size_t i = (size_t)y * W + o.x0; memcpy(&L.col[i], &S.baseC[i], o.w() * 4); memcpy(&L.fx[i], &S.baseF[i], o.w() * 4); }
+    if (!o.empty()) parRows(o.y0, o.y1, o.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) { size_t i = (size_t)y * W + o.x0; memcpy(&L.col[i], &S.baseC[i], o.w() * 4); memcpy(&L.fx[i], &S.baseF[i], o.w() * 4); } });
     IRect n = mkRect(S.x, S.y, S.w, S.h).clipped(g_doc.w, g_doc.h);
-    for (int y = n.y0; y < n.y1; y++) {
+    if (!n.empty()) parRows(n.y0, n.y1, n.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) {
         for (int x = n.x0; x < n.x1; x++) {
             size_t k = (size_t)(y - S.y) * S.w + (x - S.x), i = (size_t)y * W + x;
             u32 c = S.baseC[i], f = S.baseF[i]; blendInto(c, f, S.fc[k], S.ff[k], 255);
             L.col[i] = c; L.fx[i] = f;
         }
-    }
+    } });
     IRect u = o; u.add(n); S.touched.add(u); layerTouch(L, u);
 }
 static void selMoveTo(int nx, int ny) {
@@ -683,7 +707,7 @@ static void selTransform(int op) {   // 0 flip h, 1 flip v, 2 rotate left, 3 rot
 // goochie: rotate a selection by grabbing just outside it and dragging up / down. The pixels are always rotated from
 // the ones first lifted (by the total angle), so turning it back and forth many times never smears it. Nearest
 // pixel, so pixel art and shader paint stay crisp.
-static struct SelRot { std::vector<u32> c, f; std::vector<u8> m; int w = 0, h = 0, gen = -1; float ang = 0, startAng = 0, cx = 0, cy = 0; } g_selRot;
+static struct SelRot { std::vector<u32> c, f, tc, tf; std::vector<u8> m, tm; int w = 0, h = 0, gen = -1; float ang = 0, startAng = 0, cx = 0, cy = 0; } g_selRot;
 static void selRotateBegin() {
     auto& S = g_sel; if (!S.floating) return;
     auto& R = g_selRot;
@@ -700,13 +724,15 @@ static void selRotateTo(float ang) {
     float ex = fabsf(hw * cs) + fabsf(hh * sn), ey = fabsf(hw * sn) + fabsf(hh * cs);
     int nw = tmax(1, (int)ceilf(ex * 2 - 1e-3f)), nh = tmax(1, (int)ceilf(ey * 2 - 1e-3f));
     float ccx = R.cx, ccy = R.cy;
-    std::vector<u32> c((size_t)nw * nh, 0), f((size_t)nw * nh, 0); std::vector<u8> m((size_t)nw * nh, 0);
-    for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+    std::vector<u32>&c = R.tc, &f = R.tf; std::vector<u8>& m = R.tm;   // last turn's buffers, used again
+    c.resize((size_t)nw * nh); f.resize(c.size()); m.resize(c.size());
+    parRows(0, nh, (i64)nw * 2, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < nw; x++) {
         float dx = x + .5f - nw * .5f, dy = y + .5f - nh * .5f;
         int sx = (int)floorf(dx * cs + dy * sn + hw), sy = (int)floorf(-dx * sn + dy * cs + hh);   // back into the source
-        if (sx < 0 || sy < 0 || sx >= R.w || sy >= R.h) continue;
-        size_t s = (size_t)sy * R.w + sx, d = (size_t)y * nw + x; c[d] = R.c[s]; f[d] = R.f[s]; m[d] = R.m[s];
-    }
+        size_t d = (size_t)y * nw + x;
+        if (sx < 0 || sy < 0 || sx >= R.w || sy >= R.h) { c[d] = f[d] = 0; m[d] = 0; continue; }
+        size_t s = (size_t)sy * R.w + sx; c[d] = R.c[s]; f[d] = R.f[s]; m[d] = R.m[s];
+    } });
     IRect old = mkRect(S.x, S.y, S.w, S.h);
     S.x = (int)lroundf(ccx - nw * .5f); S.y = (int)lroundf(ccy - nh * .5f); S.w = nw; S.h = nh;
     S.fc.swap(c); S.ff.swap(f); S.m.swap(m); S.what = "Rotate selection";

@@ -382,6 +382,10 @@ so exports look exactly like the screen. PNG / zlib codecs, the TrueType rasteri
 the Text tool's built-in font) and the OpenType CFF reader (W95font, the UI) are hand-written. Platform layer: src/platform_win32.h, src/platform_x11.h.
 "ggpaint.exe --selftest" (build.bat runs it when obj\autotest exists) drives the real UI with fake
 input, checks the file formats and writes screenshots to test_results\.
+Speed: the graphics card puts the layers, shader paints and balloons on screen. The tools themselves work in
+normal memory (undo, saving and the next tool need those pixels there), and the heavy ones share the work between
+up to 10 processor threads, at most half of what the PC has (parRows in src\base.h). Put "time" in obj\perf and run
+build.bat to time every tool on a 4K picture instead of testing (src\perftest.h).
 Custom artwork (the paintings and cartoons made for the channel, in art\) is not part of the app: its code is in
 src/artwork.h, compiled only into the developer exe ggpaint_art.exe. Create obj\makeart and run build.bat to build
 it and repaint art\ once (obj\checkart only compiles it). ggpaint.exe and ggpaint_prebuilt.exe never contain it.

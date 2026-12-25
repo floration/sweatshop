@@ -165,10 +165,13 @@ static bool platInit(int w, int h, const char* title) {
     return true;
 }
 static bool platPump() {
-    MSG msg;
+    MSG msg; const double t0 = platTime();
     while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) {
         if (msg.message == WM_QUIT) { g_alive = false; return false; }
         TranslateMessage(&msg); DispatchMessageW(&msg);
+        // a slow tool on a big picture: Windows has the next mouse move ready before this one is done, so without a limit
+        // this never ended while the mouse kept moving and nothing got drawn. The rest waits for the next frame.
+        if (platTime() - t0 > 0.008) break;
     }
     if (g_alive && IsIconic(g_hwnd)) Sleep(30);
     return g_alive;

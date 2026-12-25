@@ -198,8 +198,9 @@ static std::vector<Particle> g_parts;
 struct ClipImg { int w = 0, h = 0; std::vector<u32> c, f; } g_clipb; static u32 g_clipSeq = 0xffffffffu;
 
 static bool isSelTool(int t) { return t == T_FREESEL || t == T_RECTSEL || t == T_ELLSEL || t == T_POLYSEL; }
-static u8 rnd8() { static u32 s = 0x1234567; s = s * 1664525u + 1013904223u; return (u8)(s >> 24); }
-static float rndf() { static u32 s = 0xBEEF; s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.f; }
+static u32 g_rndS8 = 0x1234567, g_rndSF = 0xBEEF;
+static u8 rnd8() { u32& s = g_rndS8; s = s * 1664525u + 1013904223u; return (u8)(s >> 24); }
+static float rndf() { u32& s = g_rndSF; s = s * 1664525u + 1013904223u; return (s >> 8) / 16777216.f; }
 
 static void setupPaint(int btn, int fxOverride = -1) {
     Action& A = g_act; u32 c1 = btn == 1 ? g_bg : g_fg, c2 = btn == 1 ? g_fg : g_bg; u8 seed = rnd8();
@@ -1860,7 +1861,7 @@ static void bombExplode(const Bomb& b) {
     // 1. blast: a smooth warp, no confetti. The picture is stretched outward from the bang (more along some rays than
     //    others), rippled by rings of shock waves, and only a few patches near the middle are left gritty and broken up.
     const float reach = R * 1.6f, wave = tmax(5.f, R * 0.32f);
-    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+    parRows(box.y0, box.y1, (i64)box.w() * 16, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
         float dx = x + .5f - cx, dy = y + .5f - cy, d = sqrtf(dx * dx + dy * dy), nd = d / reach; if (nd >= 1.f) continue;
         float ang = atan2f(dy, dx), fall = 1.f - nd, fall2 = fall * fall;
         float n1 = bombNoise(x * 0.05f, y * 0.05f, sd), n2 = bombNoise(x * 0.22f, y * 0.22f, sd + 7);
@@ -1882,7 +1883,7 @@ static void bombExplode(const Bomb& b) {
         }
         u32 c, f; srcAt((int)floorf(sx), (int)floorf(sy), c, f);
         put(x, y, c, f);   // 2. nothing is darkened: only moved
-    }
+    } });
     // 3. debris: bits of the area's own paint flung out past the edge, in their own colours; empty spots throw nothing
     int nDeb = (int)(R * R * 0.25f) + 80;
     for (int i = 0; i < nDeb; i++) {
@@ -2613,6 +2614,11 @@ static void drawTermites() {   // the termites themselves, on top of the picture
     }
 }
 
+// a box of the layer back to how it was before the action (the tools that redraw themselves on every move start with this)
+static void actRestore(const IRect& r) {
+    if (r.empty()) return; Layer& L = *g_act.L; const int W = g_doc.w;
+    parRows(r.y0, r.y1, r.w(), [&](int ya, int yb) { for (int y = ya; y < yb; y++) { size_t i = (size_t)y * W + r.x0; memcpy(&L.col[i], &g_act.sc[i], r.w() * 4); memcpy(&L.fx[i], &g_act.sf[i], r.w() * 4); } });
+}
 // ---------------------------------------------------------------- laser pointer ----------------------------------------------------------------
 // Press where the pointer is, drag to aim. The beam is traced from the pointer, bouncing off the canvas edges (and,
 // if picked, off paint of another colour on the layer: a wall's side is found by testing the step in x and in y on their own),
@@ -2651,33 +2657,43 @@ static void laserTrace(float x0, float y0, float dx, float dy, std::vector<float
     }
     pts.push_back(x); pts.push_back(y);
 }
+// which pixels of row y can be within reach of the line from (ax, ay) to (ax + sx, ay + sy): x0 .. x1 - 1 (a little generous)
+static bool segSpan(float ax, float ay, float sx, float sy, float reach, int y, int W, int& x0, int& x1) {
+    float py = y + .5f - ay, m = reach + 1.f, t0 = 0.f, t1 = 1.f;
+    if (fabsf(sy) > 1e-4f) {
+        float a = (py - m) / sy, b = (py + m) / sy; if (a > b) std::swap(a, b);
+        t0 = tmax(t0, a); t1 = tmin(t1, b); if (t0 > t1) return false;
+    } else if (fabsf(py) > m) return false;
+    float xa = ax + sx * t0, xb = ax + sx * t1; if (xa > xb) std::swap(xa, xb);
+    x0 = tmax(0, (int)floorf(xa - m)); x1 = tmin(W, (int)ceilf(xb + m) + 1);
+    return x0 < x1;
+}
 static void laserRender(float ax, float ay) {
-    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
-    IRect old = g_lzLast.clipped(W, H);
-    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc;
+    IRect old = g_lzLast.clipped(W, H); actRestore(old);
     g_lzLast = IRect();
     laserTrace(g_lzX0, g_lzY0, ax - g_lzX0, ay - g_lzY0, g_lzPts);
     if (g_lzPts.size() >= 4) {
         size_t n = (size_t)W * H; if (g_lzD.size() != n) { g_lzD.assign(n, 1e9f); g_lzA.assign(n, 0.f); }
         float r = tmax(0.7f, g_laserSize / 2.f), glow = tmax(2.f, r * 1.3f), reach = r + glow; IRect box;
-        float along0 = 0;
-        for (size_t k = 0; k + 3 < g_lzPts.size(); k += 2) {   // each straight run: stamp along it, keeping each pixel's nearest distance
-            float x0 = g_lzPts[k], y0 = g_lzPts[k + 1], x1 = g_lzPts[k + 2], y1 = g_lzPts[k + 3], sx = x1 - x0, sy = y1 - y0, sl = sqrtf(sx * sx + sy * sy);
-            IRect sb = mkRect((int)floorf(tmin(x0, x1) - reach) - 1, (int)floorf(tmin(y0, y1) - reach) - 1, (int)ceilf(fabsf(sx) + 2 * reach) + 3, (int)ceilf(fabsf(sy) + 2 * reach) + 3).clipped(W, H);
-            float step = tmax(1.f, reach * 0.8f);
-            for (float s = 0; s <= sl + step; s += step) {
-                float cx = x0 + (sl > 0 ? sx / sl : 0) * tmin(s, sl), cy = y0 + (sl > 0 ? sy / sl : 0) * tmin(s, sl);
-                IRect b = mkRect((int)floorf(cx - reach) - 1, (int)floorf(cy - reach) - 1, (int)ceilf(2 * reach) + 3, (int)ceilf(2 * reach) + 3).clipped(W, H);
-                for (int y = b.y0; y < b.y1; y++) for (int x = b.x0; x < b.x1; x++) {
-                    float px = x + .5f - x0, py = y + .5f - y0, t = sl > 0 ? tclamp((px * sx + py * sy) / (sl * sl), 0.f, 1.f) : 0.f;
-                    float ddx = px - sx * t, ddy = py - sy * t, d = sqrtf(ddx * ddx + ddy * ddy); if (d > reach) continue;
-                    size_t i = (size_t)y * W + x; if (d < g_lzD[i]) { g_lzD[i] = d; g_lzA[i] = along0 + t * sl; }
-                }
-            }
-            box.add(sb); along0 += sl;
+        for (size_t k = 0; k + 3 < g_lzPts.size(); k += 2) {
+            float x0 = g_lzPts[k], y0 = g_lzPts[k + 1], x1 = g_lzPts[k + 2], y1 = g_lzPts[k + 3];
+            box.add(mkRect((int)floorf(tmin(x0, x1) - reach) - 1, (int)floorf(tmin(y0, y1) - reach) - 1, (int)ceilf(fabsf(x1 - x0) + 2 * reach) + 3, (int)ceilf(fabsf(y1 - y0) + 2 * reach) + 3).clipped(W, H));
         }
         box = box.clipped(W, H);
-        for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        parRows(box.y0, box.y1, (i64)box.w() * 4, [&](int ya, int yb) {
+        float along0 = 0;
+        for (size_t k = 0; k + 3 < g_lzPts.size(); k += 2) {   // each straight run, keeping each pixel's nearest distance
+            float x0 = g_lzPts[k], y0 = g_lzPts[k + 1], sx = g_lzPts[k + 2] - x0, sy = g_lzPts[k + 3] - y0, sl = sqrtf(sx * sx + sy * sy);
+            int xa, xb;
+            for (int y = ya; y < yb; y++) if (segSpan(x0, y0, sx, sy, reach, y, W, xa, xb)) for (int x = xa; x < xb; x++) {
+                float px = x + .5f - x0, py = y + .5f - y0, t = sl > 0 ? tclamp((px * sx + py * sy) / (sl * sl), 0.f, 1.f) : 0.f;
+                float ddx = px - sx * t, ddy = py - sy * t, d2 = ddx * ddx + ddy * ddy; if (d2 > reach * reach) continue;
+                size_t i = (size_t)y * W + x; float d = tmin(sqrtf(d2), reach); if (d < g_lzD[i]) { g_lzD[i] = d; g_lzA[i] = along0 + t * sl; }
+            }
+            along0 += sl;
+        }
+        for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
             size_t i = (size_t)y * W + x; float d = g_lzD[i]; if (d > reach) continue;
             g_lzD[i] = 1e9f; if (selAt(x, y) < 128) continue;
             if (d <= r) {
@@ -2689,6 +2705,7 @@ static void laserRender(float ax, float ay) {
                 else L.col[i] = withA(g_lzCol, (int)(g * 0.55f * 255));
             }
         }
+        });
         g_lzLast = box; g_act.dirty.add(box);
         size_t m = g_lzPts.size(); g_lzEX = g_lzPts[m - 2]; g_lzEY = g_lzPts[m - 1];
     }
@@ -2747,7 +2764,7 @@ static void raysPlace(int btn, float cx, float cy) {
     IRect box = mkRect((int)floorf(bx0) - 1, (int)floorf(by0) - 1, (int)ceilf(bx1 - bx0) + 3, (int)ceilf(by1 - by0) + 3).clipped(W, H);
     if (box.empty()) { rayRoll(); return; }
     actBegin("God Rays"); Layer& L = *g_act.L;
-    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+    parRows(box.y0, box.y1, (i64)box.w() * 2, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
         if (selAt(x, y) < 128) continue;
         float px = x + .5f - g.ox, py = y + .5f, s = tmax(0.f, px * g.dx + py * g.dy);   /* (a tilted ray's corner at the top edge counts as its start) */
         float u = px * g.nx + py * g.ny, hw = g.hw0 + (g.hw1 - g.hw0) * tmin(s / g.len, 1.f), r = fabsf(u) / hw; if (r >= 1) continue;
@@ -2766,7 +2783,7 @@ static void raysPlace(int btn, float cx, float cy) {
         }
         if (id == 0 || id == FX_OVER) L.fx[i] = nf;
         else L.col[i] = raysBake(L.col[i], nf);                                 // animated paint keeps moving, lit up
-    }
+    } });
     g_act.dirty.add(box); layerTouch(L, box); actEnd();
     rayRoll();
 }
@@ -3005,50 +3022,67 @@ static void neonClear(NeonPart& P) {
     if (P.d.size() != n) { P.d.assign(n, 1e9f); P.along.assign(n, 0.f); } else for (u32 i : P.px) P.d[i] = 1e9f;
     P.px.clear();
 }
-static void neonStamp(NeonPart& P, int a, int b, bool kept) {   // the straight bit of tube between two points of the path
-    const int W = g_doc.w, H = g_doc.h; const float reach = neonR() + neonGlowW();
-    float x0 = g_wrPX[a], y0 = g_wrPY[a], sx = g_wrPX[b] - x0, sy = g_wrPY[b] - y0, l2 = sx * sx + sy * sy;
-    IRect r = mkRect((int)floorf(tmin(x0, x0 + sx) - reach) - 1, (int)floorf(tmin(y0, y0 + sy) - reach) - 1, (int)ceilf(fabsf(sx) + 2 * reach) + 3, (int)ceilf(fabsf(sy) + 2 * reach) + 3).clipped(W, H);
-    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {
-        float px = x + .5f - x0, py = y + .5f - y0, t = l2 > 1e-6f ? tclamp((px * sx + py * sy) / l2, 0.f, 1.f) : 0.f;
-        float ex = px - sx * t, ey = py - sy * t, d2 = ex * ex + ey * ey; if (d2 >= reach * reach) continue;
-        size_t i = (size_t)y * W + x; float d = sqrtf(d2), old = P.d[i]; if (d >= old) continue;
-        if (old > 1e8f) P.px.push_back((u32)i);
-        if (kept) g_nnChanged.push_back((u32)i);
-        P.d[i] = d; P.along[i] = a + t * (b - a);
-    }
+static void neonStamp(NeonPart& P, const std::vector<int>& bits, bool kept) {   // the straight bits of tube between points of the path (from, to, from, to..)
+    if (bits.empty()) return;
+    const int W = g_doc.w, H = g_doc.h; const float reach = neonR() + neonGlowW(); float ya = 1e9f, yb = -1e9f;
+    for (int p : bits) { ya = tmin(ya, g_wrPY[p]); yb = tmax(yb, g_wrPY[p]); }
+    const int r0 = tclamp((int)floorf(ya - reach) - 1, 0, H), r1 = tclamp((int)ceilf(yb + reach) + 2, 0, H);
+    const int n = parBands(r1 - r0, (i64)(reach * 2) * (i64)bits.size()); if (n <= 0) return;
+    std::vector<std::vector<u32>> fresh(n), changed(n);   // every band of rows goes through all the bits and keeps its own lists
+    parJobs(n, [&](int k) {
+        const int b0 = r0 + (int)((i64)(r1 - r0) * k / n), b1 = r0 + (int)((i64)(r1 - r0) * (k + 1) / n); int xa, xb;
+        for (size_t q = 0; q + 1 < bits.size(); q += 2) {
+            const int a = bits[q], b = bits[q + 1]; float x0 = g_wrPX[a], y0 = g_wrPY[a], sx = g_wrPX[b] - x0, sy = g_wrPY[b] - y0, l2 = sx * sx + sy * sy;
+            for (int y = b0; y < b1; y++) if (segSpan(x0, y0, sx, sy, reach, y, W, xa, xb)) for (int x = xa; x < xb; x++) {
+                float px = x + .5f - x0, py = y + .5f - y0, t = l2 > 1e-6f ? tclamp((px * sx + py * sy) / l2, 0.f, 1.f) : 0.f;
+                float ex = px - sx * t, ey = py - sy * t, d2 = ex * ex + ey * ey; if (d2 >= reach * reach) continue;
+                size_t i = (size_t)y * W + x; float old = P.d[i]; if (d2 > old * old * 1.0001f) continue;
+                float d = sqrtf(d2); if (d >= old) continue;
+                if (old > 1e8f) fresh[k].push_back((u32)i);
+                if (kept) changed[k].push_back((u32)i);
+                P.d[i] = d; P.along[i] = a + t * (b - a);
+            }
+        }
+    });
+    for (int k = 0; k < n; k++) { P.px.insert(P.px.end(), fresh[k].begin(), fresh[k].end()); g_nnChanged.insert(g_nnChanged.end(), changed[k].begin(), changed[k].end()); }
 }
-static void neonComposite(size_t i) {   // one pixel: the "before" picture with the sign over it
-    Layer& L = *g_act.L; const int W = g_doc.w; const float r = neonR(), glow = neonGlowW();
+static void neonPixel(size_t i, u32& col, u32& fx) {   // one pixel: the "before" picture with the sign over it
+    const int W = g_doc.w; const float r = neonR(), glow = neonGlowW();
     const u32 c0 = g_act.sc[i], f0 = g_act.sf[i]; const int id0 = (int)(f0 & 255);
-    L.col[i] = c0; L.fx[i] = f0;
+    col = c0; fx = f0;
     float d = tmin(g_nnKept.d[i], g_nnTail.d[i]); if (d >= r + glow) return;
     int x = (int)(i % W), y = (int)(i / W); if (selAt(x, y) < 128) return;
     const Paint& P = g_act.pa; bool back = !fxs::fxScrollId(P.fxId) && !patBit(P.pattern, floorDiv(x, P.scale), floorDiv(y, P.scale));
     if (back && !CA(P.color2)) return;   // the pattern's gaps are see-through: no glass and no light there
     int along = (int)(g_nnKept.d[i] <= g_nnTail.d[i] ? g_nnKept.along[i] : g_nnTail.along[i]);
-    if (d <= r) { L.col[i] = back ? withA(P.color2, 255) : g_nnCol; L.fx[i] = neonPack(tmin(15, (int)lroundf(d / r * 15.f)), g_nnRec, g_nnPhase, back, along); return; }
+    if (d <= r) { col = back ? withA(P.color2, 255) : g_nnCol; fx = neonPack(tmin(15, (int)lroundf(d / r * 15.f)), g_nnRec, g_nnPhase, back, along); return; }
     static const int B4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };   /* dithered, so the falloff has no rings */
     int q = 64 - (int)floorf(48.f * (1.f - (d - r) / glow) + (B4[(y & 3) * 4 + (x & 3)] + .5f) / 16.f);
     if (q > 63) return;
     q = tmax(16, q); u32 f = neonPack(q, g_nnRec, g_nnPhase, back, along);
     if (isNeon(f0)) {   // another tube's: its glass stays in front; where two glows meet the stronger one lives, the other is baked in
         int q0 = neonQ(f0); if (q0 <= 15) return;
-        if (q0 <= q) { L.col[i] = neonBake(c0, f, x, y); return; }
-        L.col[i] = neonBake(c0, f0, x, y);
-    } else if (id0 && id0 != FX_OVER) { L.col[i] = neonBake(c0, f, x, y); return; }   // animated paint keeps moving, lit up
-    L.fx[i] = f;
+        if (q0 <= q) { col = neonBake(c0, f, x, y); return; }
+        col = neonBake(c0, f0, x, y);
+    } else if (id0 && id0 != FX_OVER) { col = neonBake(c0, f, x, y); return; }   // animated paint keeps moving, lit up
+    fx = f;
 }
 static void neonTouch(const std::vector<u32>& V, IRect& box) {
-    const int W = g_doc.w;
-    for (u32 i : V) { neonComposite(i); box.add((int)(i % W), (int)(i / W)); }
+    const int W = g_doc.w; Layer& L = *g_act.L; std::mutex m;
+    parRows(0, (int)V.size(), 4, [&](int a, int b) {
+        IRect o; for (int k = a; k < b; k++) { const u32 i = V[k]; u32 c, f; neonPixel(i, c, f); L.col[i] = c; L.fx[i] = f; o.add((int)(i % W), (int)(i / W)); }
+        if (!o.empty()) { std::lock_guard<std::mutex> l(m); box.add(o); }
+    });
 }
 static void neonRender(float ex, float ey) {
     wireBuildPath(ex, ey);
     const int n = (int)g_wrPX.size(), step = 1 + (int)((neonR() + neonGlowW()) / 24.f);
     std::vector<u32> old = g_nnTail.px; neonClear(g_nnTail); g_nnChanged.clear();
-    while (g_nnDone + step <= (int)g_wrStableU) { neonStamp(g_nnKept, g_nnDone, g_nnDone + step, true); g_nnDone += step; }
-    int k = g_nnDone; do { int e = tmin(n - 1, k + step); neonStamp(g_nnTail, k, e, false); k = e; } while (k < n - 1);
+    std::vector<int> bits;
+    while (g_nnDone + step <= (int)g_wrStableU) { bits.push_back(g_nnDone); g_nnDone += step; bits.push_back(g_nnDone); }
+    neonStamp(g_nnKept, bits, true); bits.clear();
+    int k = g_nnDone; do { int e = tmin(n - 1, k + step); bits.push_back(k); bits.push_back(e); k = e; } while (k < n - 1);
+    neonStamp(g_nnTail, bits, false);
     IRect box; neonTouch(old, box); neonTouch(g_nnChanged, box); neonTouch(g_nnTail.px, box);
     if (!box.empty()) { g_act.dirty.add(box); layerTouch(*g_act.L, box); }
 }
@@ -3095,8 +3129,7 @@ static float g_arX0 = 0, g_arY0 = 0, g_arX1 = 0, g_arY1 = 0; static IRect g_arLa
 static bool arrowMine() { return g_act.on && g_act.what == "Red Arrow"; }
 static void arrowRender(float x1, float y1) {
     Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
-    IRect old = g_arLast.clipped(W, H);
-    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    IRect old = g_arLast.clipped(W, H); actRestore(old);
     g_arLast = IRect(); g_arX1 = x1; g_arY1 = y1;
     float dx = x1 - g_arX0, dy = y1 - g_arY0, dist = sqrtf(dx * dx + dy * dy);
     const bool ring = g_arrowCircle != 0;
@@ -3128,15 +3161,16 @@ static void arrowRender(float x1, float y1) {
             if (cov >= 1.f) return c;
             return CA(under) ? withA(mixCol(withA(under, 255), c, cov), CA(under) + (int)((255 - CA(under)) * cov)) : withA(c, (int)lroundf(cov * 255));
         };
-        for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+        parRows(box.y0, box.y1, (i64)box.w() * 8, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
             if (selAt(x, y) < 128) continue;
             float px = x + .5f, py = y + .5f; bool touched = false;
-            size_t i = (size_t)y * W + x; u32 c = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i];
+            size_t i = (size_t)y * W + x; u32 c = 0;
+            auto touch = [&]() { if (!touched) c = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i]; touched = true; };   // what's under it, only looked up where something lands
             if (ring) {
                 float d = sqrtf((px - x1) * (px - x1) + (py - y1) * (py - y1));
-                if (d < R + 0.5f && !g_arFlat.empty()) { c = over(c, withA(mag(px, py), 255), tclamp(R + 0.5f - d, 0.f, 1.f)); touched = true; }
+                if (d < R + 0.5f && !g_arFlat.empty()) { touch(); c = over(c, withA(mag(px, py), 255), tclamp(R + 0.5f - d, 0.f, 1.f)); }
                 float sd = fabsf(d - R) - cw / 2, cov = tclamp(0.5f - sd, 0.f, 1.f);
-                if (cov > 0) { c = over(c, mixCol(INK, RED, tclamp(-sd - rw + 0.5f, 0.f, 1.f)), cov); touched = true; }
+                if (cov > 0) { touch(); c = over(c, mixCol(INK, RED, tclamp(-sd - rw + 0.5f, 0.f, 1.f)), cov); }
             }
             if (arrow) {
                 float dmin = 1e9f; bool in = false;
@@ -3150,18 +3184,18 @@ static void arrowRender(float x1, float y1) {
                     float fill = tclamp(-sd - ow + 0.5f, 0.f, 1.f);
                     float v = (px - g_arX0) * nx + (py - g_arY0) * ny;   // a lighter band along one side, like the sprite's shine
                     u32 body = v < -hw * 0.15f && (px - g_arX0) * dx + (py - g_arY0) * dy < len - hl * 0.3f ? mixCol(RED, LIT, 0.7f) : RED;
-                    c = over(c, mixCol(INK, body, fill), cov); touched = true;
+                    touch(); c = over(c, mixCol(INK, body, fill), cov);
                 }
             }
             if (!touched) continue;
             L.col[i] = c; L.fx[i] = 0;
-        }
+        } });
         g_arLast = box; g_act.dirty.add(box);
     }
     IRect t = old; t.add(g_arLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
 }
 static void arrowDown(float cx, float cy) {
-    selCommit(); flatten(g_doc, g_arFlat, 0.f); actBegin("Red Arrow"); g_arX0 = g_arX1 = cx; g_arY0 = g_arY1 = cy; g_arLast = IRect();
+    selCommit(); if (g_arrowCircle) flatten(g_doc, g_arFlat, 0.f); else g_arFlat.clear(); actBegin("Red Arrow"); g_arX0 = g_arX1 = cx; g_arY0 = g_arY1 = cy; g_arLast = IRect();
     if (g_arrowCircle) arrowRender(cx, cy);   // the ring shows straight away
 }
 static void arrowMove(float cx, float cy, bool shift) {
@@ -3207,8 +3241,7 @@ static void boltPath(BoltRng& R, float x0, float y0, float x1, float y1, float r
 }
 static void boltRender(float x1, float y1) {
     Layer& L = *g_act.L; const int W = g_doc.w, H = g_doc.h; const auto& SC = g_act.sc; const auto& SF = g_act.sf;
-    IRect old = g_btLast.clipped(W, H);
-    for (int y = old.y0; y < old.y1; y++) for (int x = old.x0; x < old.x1; x++) { size_t i = (size_t)y * W + x; L.col[i] = SC[i]; L.fx[i] = SF[i]; }
+    IRect old = g_btLast.clipped(W, H); actRestore(old);
     g_btLast = IRect();
     float x0 = g_btX0, y0 = g_btY0;
     if (!g_btDragged) { BoltRng r{ g_btSeed * 7u + 3u }; x0 = x1 + (r.f() - 0.5f) * tmin(160.f, y1 * 0.5f); y0 = 0; }   // a click: from the top edge
@@ -3218,6 +3251,7 @@ static void boltRender(float x1, float y1) {
     for (int v = 0; v < 2; v++) if (g_btQ[v].size() != n) { g_btQ[v].assign(n, 99.f); g_btL[v].assign(n, 0); }
     const float r0 = tmax(0.6f, g_boltSize / 2.f);
     IRect box;
+    struct Bit { float ax, ay, sx, sy, reach; int y0, y1; u8 lvl; }; std::vector<Bit> bits[2];   // every straight piece of both, drawn further down
     for (int v = 0; v < 2; v++) {   // the two bolts
         BoltRng R{ g_btSeed * 2654435761u + (u32)v * 97u + 11u };
         struct Br { float ax, ay, bx, by, r; int lvl; };
@@ -3232,12 +3266,7 @@ static void boltRender(float x1, float y1) {
                 float ax = P[k], ay = P[k + 1], bx = P[k + 2], by = P[k + 3], sx = bx - ax, sy = by - ay, sl = sqrtf(sx * sx + sy * sy);
                 float rr = b.r * (b.lvl ? 1.f - 0.7f * along / tmax(1.f, total) : 1.f), reach = rr / 0.3f;
                 IRect sb = mkRect((int)floorf(tmin(ax, bx) - reach) - 1, (int)floorf(tmin(ay, by) - reach) - 1, (int)ceilf(fabsf(sx) + 2 * reach) + 3, (int)ceilf(fabsf(sy) + 2 * reach) + 3).clipped(W, H);
-                for (int y = sb.y0; y < sb.y1; y++) for (int x = sb.x0; x < sb.x1; x++) {
-                    float px = x + .5f - ax, py = y + .5f - ay, t = sl > 0 ? tclamp((px * sx + py * sy) / (sl * sl), 0.f, 1.f) : 0.f;
-                    float ddx = px - sx * t, ddy = py - sy * t, qn = sqrtf(ddx * ddx + ddy * ddy) / reach; if (qn >= 1) continue;
-                    size_t i = (size_t)y * W + x; if (qn < g_btQ[v][i]) { g_btQ[v][i] = qn; g_btL[v][i] = (u8)b.lvl; }
-                }
-                box.add(sb);
+                if (!sb.empty()) { bits[v].push_back({ ax, ay, sx, sy, reach, sb.y0, sb.y1, (u8)b.lvl }); box.add(sb); }
                 // forks: off the main bolt and its branches, heading on the same way, bent off to one side
                 float chance = (b.lvl == 0 ? 0.035f : 0.02f) * g_boltBranch * sl / 3.f;
                 if (b.lvl < 2 && g_boltBranch > 0 && R.f() < chance && along > 6) {
@@ -3252,15 +3281,40 @@ static void boltRender(float x1, float y1) {
     box = box.clipped(W, H);
     u32 v333 = (u32)(CR(g_btCol) * 7 + 127) / 255 << 6 | (u32)(CG(g_btCol) * 7 + 127) / 255 << 3 | (u32)(CB(g_btCol) * 7 + 127) / 255;
     u32 phase = g_btSeed & 7;
-    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+    // thousands of short pieces with wide, overlapping glows: bands of rows on several cores, four pixels at a time, and
+    // g_btQ keeps the distance squared (1 = the glow's edge) so the square root is only taken once per pixel at the end
+    parRows(box.y0, box.y1, (i64)box.w() * 8, [&](int ya, int yb) {
+    for (int v = 0; v < 2; v++) for (const Bit& b : bits[v]) {
+        const float l2 = b.sx * b.sx + b.sy * b.sy, inv = l2 > 0 ? 1.f / l2 : 0.f, ir2 = 1.f / (b.reach * b.reach);
+        const __m128 SX = _mm_set1_ps(b.sx), SY = _mm_set1_ps(b.sy), IV = _mm_set1_ps(inv), IR = _mm_set1_ps(ir2), ONE = _mm_set1_ps(1.f), STEP = _mm_setr_ps(.5f, 1.5f, 2.5f, 3.5f);
+        int xa, xb;
+        for (int y = tmax(ya, b.y0); y < tmin(yb, b.y1); y++) {
+            if (!segSpan(b.ax, b.ay, b.sx, b.sy, b.reach, y, W, xa, xb)) continue;
+            float* Q = &g_btQ[v][(size_t)y * W]; u8* V = &g_btL[v][(size_t)y * W]; const float py = y + .5f - b.ay; const __m128 PY = _mm_set1_ps(py), PS = _mm_set1_ps(py * b.sy);
+            int x = xa;
+            for (; x + 4 <= xb; x += 4) {
+                __m128 px = _mm_add_ps(_mm_set1_ps((float)x - b.ax), STEP), t = _mm_min_ps(_mm_max_ps(_mm_mul_ps(_mm_add_ps(_mm_mul_ps(px, SX), PS), IV), _mm_setzero_ps()), ONE);
+                __m128 dx = _mm_sub_ps(px, _mm_mul_ps(SX, t)), dy = _mm_sub_ps(PY, _mm_mul_ps(SY, t)), q = _mm_mul_ps(_mm_add_ps(_mm_mul_ps(dx, dx), _mm_mul_ps(dy, dy)), IR), o = _mm_loadu_ps(Q + x);
+                __m128 m = _mm_and_ps(_mm_cmplt_ps(q, ONE), _mm_cmplt_ps(q, o)); int k = _mm_movemask_ps(m); if (!k) continue;
+                _mm_storeu_ps(Q + x, _mm_or_ps(_mm_and_ps(m, q), _mm_andnot_ps(m, o)));
+                for (int j = 0; j < 4; j++) if (k >> j & 1) V[x + j] = b.lvl;
+            }
+            for (; x < xb; x++) {
+                float px = (float)x - b.ax + .5f, t = tclamp((px * b.sx + py * b.sy) * inv, 0.f, 1.f), dx = px - b.sx * t, dy = py - b.sy * t, q = (dx * dx + dy * dy) * ir2;
+                if (q < 1.f && q < Q[x]) { Q[x] = q; V[x] = b.lvl; }
+            }
+        }
+    }
+    for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
         size_t i = (size_t)y * W + x; float qa = g_btQ[0][i], qb = g_btQ[1][i];
         if (qa >= 1 && qb >= 1) continue;
-        g_btQ[0][i] = g_btQ[1][i] = 99.f;
+        qa = sqrtf(qa); qb = sqrtf(qb); g_btQ[0][i] = g_btQ[1][i] = 99.f;
         if (selAt(x, y) < 128) continue;
         u32 ia = qa < 1 ? (u32)tclamp((int)lroundf(qa * 14), 0, 14) : 15u, ib = qb < 1 ? (u32)tclamp((int)lroundf(qb * 14), 0, 14) : 15u;
         L.col[i] = SF[i] && (SF[i] & 255) != FX_OVER ? layerPxAt(g_doc, L, x, y, 0.f) : SC[i];   // anything animated under it stays as it looks now
         L.fx[i] = FX_BOLT | ia << 8 | ib << 12 | (u32)g_btL[0][i] << 16 | (u32)g_btL[1][i] << 18 | phase << 20 | v333 << 23;
     }
+    });
     g_btLast = box; g_act.dirty.add(box);
     IRect t = old; t.add(g_btLast); t = t.clipped(W, H); if (!t.empty()) layerTouch(L, t);
 }
@@ -3330,7 +3384,7 @@ static const float TWIRL_SPEED[3] = { 1.4f, 3.2f, 7.f };   // turns of the middl
 static void twirlStart(int btn, float cx, float cy) {
     selCommit(); actBegin("Twirl");
     const int W = g_doc.w, H = g_doc.h; g_twX.resize((size_t)W * H); g_twY.resize((size_t)W * H);
-    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { size_t i = (size_t)y * W + x; g_twX[i] = x + .5f; g_twY[i] = y + .5f; }
+    parRows(0, H, W, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = 0; x < W; x++) { size_t i = (size_t)y * W + x; g_twX[i] = x + .5f; g_twY[i] = y + .5f; } });
     g_twCX = cx; g_twCY = cy; g_twDir = (g_twirlCCW ? -1 : 1) * (btn == 1 ? -1 : 1);
 }
 static void twirlFrame(double dt) {
@@ -3348,15 +3402,15 @@ static void twirlFrame(double dt) {
         oy = (g_twY[a] * (1 - fx) + g_twY[b] * fx) * (1 - fy) + (g_twY[c] * (1 - fx) + g_twY[d] * fx) * fy;
     };
     // 1. turn the map: this pixel now shows what was a little way round the circle (back against the turn)
-    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+    parRows(box.y0, box.y1, (i64)bw * 4, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
         size_t k = (size_t)(y - box.y0) * bw + (x - box.x0), i = (size_t)y * W + x;
         float px = x + .5f - cx, py = y + .5f - cy, d = sqrtf(px * px + py * py);
         if (d >= R) { g_twTX[k] = g_twX[i]; g_twTY[k] = g_twY[i]; continue; }
         float k1 = 1.f - d / R, a = -da * k1 * k1 * (selAt(x, y) / 255.f), ca = cosf(a), sa = sinf(a);
         mapAt(cx + px * ca - py * sa, cy + px * sa + py * ca, g_twTX[k], g_twTY[k]);
-    }
+    } });
     // 2. draw the box from the starting picture through the map
-    for (int y = box.y0; y < box.y1; y++) for (int x = box.x0; x < box.x1; x++) {
+    parRows(box.y0, box.y1, (i64)bw * 2, [&](int ya, int yb) { for (int y = ya; y < yb; y++) for (int x = box.x0; x < box.x1; x++) {
         size_t k = (size_t)(y - box.y0) * bw + (x - box.x0), i = (size_t)y * W + x;
         float sx = g_twTX[k], sy = g_twTY[k]; g_twX[i] = sx; g_twY[i] = sy;
         int nx = tclamp((int)floorf(sx), 0, W - 1), ny = tclamp((int)floorf(sy), 0, H - 1); size_t j = (size_t)ny * W + nx;
@@ -3369,7 +3423,7 @@ static void twirlFrame(double dt) {
             }
         }
         L.col[i] = c; L.fx[i] = SF[j];
-    }
+    } });
     g_act.dirty.add(box); ballsStay(box); layerTouch(L, box);
 }
 

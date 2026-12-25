@@ -672,7 +672,7 @@ static void balloonTests() {
             e0 = platTime(); frames(60); double fullF = (platTime() - e0) / 60;
             // the old way: every pixel of every balloon on the CPU, back to front
             e0 = platTime(); u32 sum = 0; for (int f = 0; f < 3; f++) for (auto& q : g_doc.balloons) { IRect r = balloonBox(q).clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) sum += balloonPx(q, f * 0.1f, x + .5f, y + .5f); }
-            double old = (platTime() - e0) / 3; std::vector<u32> ex; e0 = platTime(); flattenThreaded(g_doc, ex, 0.f); double exT = platTime() - e0;
+            double old = (platTime() - e0) / 3; std::vector<u32> ex; e0 = platTime(); flatten(g_doc, ex, 0.f); double exT = platTime() - e0;
             LOG("balloons: %d of them: CPU per frame %.2f ms (%.2f with none), the old way added %.0f ms [%u]; whole frame %.1f ms (%.1f with none, vsync included); one export frame %.0f ms",
                 MAX_BALLOONS, full * 1000, empty * 1000, old * 1000, sum & 1, fullF * 1000, emptyF * 1000, exT * 1000);
             check((full - empty) * 20 < old, "balloons: a full house costs the CPU less than a 20th of what it did");
@@ -860,7 +860,9 @@ static void lateTests() {
     }
 }
 
+#include "perftest.h"
 static void runSelftest() {
+    { std::vector<u8> pf; if (readFile("obj/perf", pf) && !pf.empty() && pf[0] == 't') { frames(3); perfTests(); LOG("selftest done, %d failures (obj\\perf: only the timings)", g_fails); return; } }
     skinGen();
     frames(3);
     LOG("window %dx%d ui %dx%d scale %d canvas %dx%d zoom %.2f", g_winW, g_winH, UW, UH, g_scale, g_doc.w, g_doc.h, g_zoom);
@@ -2986,6 +2988,7 @@ static void runSelftest() {
       iconGrid("icons/icons200_atlas.png", 1, 0, 0); g_ui = keepUi; UW = kw; UH = kh; g_clip = kc; }
     { std::vector<u8> f; check(readFile("icons/icons200.png", f) && f.size() > 1000, "icon sheet written"); }
     lateTests();
+    parTests();
     LOG("selftest done, %d failures", g_fails);
 }
 

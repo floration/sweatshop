@@ -15,6 +15,10 @@
 #include <functional>
 #include <memory>
 #include <thread>
+#include <emmintrin.h>
+#include <mutex>
+#include <condition_variable>
+#include <atomic>
 #include <map>
 #include <set>
 #include <ctime>
@@ -54,6 +58,44 @@ struct IRect {
     bool has(int x, int y) const { return x >= x0 && y >= y0 && x < x1 && y < y1; }
 };
 static inline IRect mkRect(int x, int y, int w, int h) { IRect r; r.x0 = x; r.y0 = y; r.x1 = x + w; r.y1 = y + h; return r; }
+
+// ---- big pixel loops on several cores ----
+// parRows(y0, y1, width, fn) calls fn(ya, yb) for bands of rows, on at most 10 (and at most half) of the PC's threads; small
+// jobs just run here. Every row must only write its own pixels, so the result is exactly the same however it's split.
+struct ParPool { std::mutex m; std::condition_variable go, fin; const std::function<void(int)>* job = nullptr; std::atomic<int> next{ 0 }; int count = 0, busy = 0, threads = 0; u64 gen = 0; };
+static bool g_parOff = false;               // the self-test compares with one core doing it all
+static thread_local bool t_inPar = false;   // a job inside a job runs where it is
+static ParPool& parPool() {
+    static ParPool* P = nullptr; if (P) return *P;
+    P = new ParPool();   // never deleted: the workers sleep in it until the program ends
+    P->threads = tclamp((int)std::thread::hardware_concurrency() / 2, 1, 10);
+    for (int i = 1; i < P->threads; i++) std::thread([]() {
+        ParPool& Q = *P; t_inPar = true; u64 seen = 0; std::unique_lock<std::mutex> l(Q.m);
+        for (;;) {
+            Q.go.wait(l, [&]() { return Q.gen != seen; }); seen = Q.gen;
+            const std::function<void(int)>* f = Q.job; if (!f) continue;   // too late, it's done already
+            int n = Q.count; Q.busy++; l.unlock();
+            for (int k; (k = Q.next++) < n;) (*f)(k);
+            l.lock(); if (--Q.busy == 0) Q.fin.notify_all();
+        }
+    }).detach();
+    return *P;
+}
+static void parJobs(int count, const std::function<void(int)>& fn) {   // fn(0) .. fn(count - 1), in any order
+    if (count <= 1 || t_inPar || g_parOff || parPool().threads < 2) { for (int k = 0; k < count; k++) fn(k); return; }
+    ParPool& P = parPool();
+    { std::lock_guard<std::mutex> l(P.m); P.job = &fn; P.count = count; P.next = 0; P.gen++; }
+    P.go.notify_all(); t_inPar = true;
+    for (int k; (k = P.next++) < count;) fn(k);
+    t_inPar = false;
+    std::unique_lock<std::mutex> l(P.m); P.job = nullptr; P.fin.wait(l, [&]() { return P.busy == 0; });
+}
+static int parBands(int rows, i64 width) { return rows <= 0 ? 0 : (i64)rows * width < 30000 || t_inPar || g_parOff ? 1 : tmin(rows, parPool().threads * 4); }
+template <class F> static void parRows(int y0, int y1, i64 width, const F& fn) {
+    const int n = parBands(y1 - y0, width), h = y1 - y0; if (n <= 0) return;
+    if (n == 1) { fn(y0, y1); return; }
+    parJobs(n, [&](int k) { fn(y0 + (int)((i64)h * k / n), y0 + (int)((i64)h * (k + 1) / n)); });
+}
 
 // ---- HSV ----
 static void rgb2hsv(int r, int g, int b, float& h, float& s, float& v) {
