@@ -318,7 +318,7 @@ static void skinPaint(int bal, int lx, int ly, int v, u8 s) {
     size_t i = N.at(lx, ly); if (v > 255) v = 255; if (v <= K->cov[i]) return;
     K->cov[i] = (u8)v; u32 c = K->before->col[i], f = K->before->fx[i], pc, pf;
     paintAt(A.pa, lx, ly, s, pc, pf); blendInto(c, f, pc, pf, (int)(v * A.opacity));
-    N.col[i] = c; N.fx[i] = f;
+    N.col[i] = c; N.fx[i] = f; N.ver++;
 }
 
 // ---- coverage writers ----

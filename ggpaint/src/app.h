@@ -1157,7 +1157,6 @@ static void canvasDragEnd() {
     g_panX -= D.ox * g_zoom; g_panY -= D.oy * g_zoom;   // the picture stays where it was on screen; only the edge you dragged moves
     clampPan(); toast(fmt("Canvas size %d x %d", g_doc.w, g_doc.h), 1.5);
 }
-static void drawBalloons();
 static void balloonsHazards();
 static void drawCanvasOverlays() {
     setClip(LY.view);
@@ -1165,7 +1164,6 @@ static void drawCanvasOverlays() {
     {   // the concept's 3 x 3 canvas handles (white with a black centre) around the picture
         for (int i = 0; i < 8; i++) { IRect h = canvasHandle(i); fillRect(h.x0, h.y0, 3, 3, C_WHITE); pset(h.x0 + 1, h.y0 + 1, C_DARK); }
     }
-    drawBalloons();   // over the picture, under the selection outline and tool previews
     if (g_cdrag.handle >= 0) {   // dragging a handle: the new canvas edge as a dotted outline
         const CanvasDrag& D = g_cdrag;
         int ux0 = cxToUI((float)-D.ox), uy0 = cyToUI((float)-D.oy), ux1 = cxToUI((float)(D.nw - D.ox)), uy1 = cyToUI((float)(D.nh - D.oy));
@@ -1816,21 +1814,7 @@ static int balloonsPopSegment(float x0, float y0, float x1, float y1, float rad)
     for (int s = 0; s <= steps && !g_doc.balloons.empty(); s++) { float t = (float)s / steps; n += balloonsPopCircle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, rad); }
     return n;
 }
-static void drawBalloons() {   // over the canvas, sampled per canvas pixel so they look the same as in a saved picture
-    if (g_doc.balloons.empty()) return;
-    float t = (float)g_fxTime;
-    for (auto& b : g_doc.balloons) {
-        IRect cb = balloonBox(b).clipped(g_doc.w, g_doc.h); if (cb.empty()) continue;
-        int ux0 = tmax(LY.view.x0, cxToUI((float)cb.x0)), uy0 = tmax(LY.view.y0, cyToUI((float)cb.y0)), ux1 = tmin(LY.view.x1, cxToUI((float)cb.x1) + 1), uy1 = tmin(LY.view.y1, cyToUI((float)cb.y1) + 1);
-        for (int uy = uy0; uy < uy1; uy++) {
-            float fy = ((uy + .5f) * g_scale - originY()) / g_zoom; if (fy < cb.y0 || fy >= cb.y1) continue;
-            for (int ux = ux0; ux < ux1; ux++) {
-                float fx = ((ux + .5f) * g_scale - originX()) / g_zoom; if (fx < cb.x0 || fx >= cb.x1) continue;
-                u32 c = balloonPx(b, t, floorf(fx) + .5f, floorf(fy) + .5f); if (c) pset(ux, uy, c);
-            }
-        }
-    }
-}
+// (the balloons themselves are drawn by the GPU, straight over the layers: balloonTop in shaders/screen.frag)
 
 // ---- bomb: a lit bomb sits on the picture, the fuse burns down, then it blows the paint apart ----
 struct Bomb { float x, y, t, R; LayerP L; u32 seed; };

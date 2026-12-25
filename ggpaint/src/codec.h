@@ -433,7 +433,7 @@ static void flattenThreaded(const Doc& d, std::vector<u32>& out, float t) {
     int n = tclamp((int)std::thread::hardware_concurrency(), 1, 32); std::vector<std::thread> th;
     for (int k = 0; k < n; k++) th.emplace_back([&, k]() { for (int y = k; y < d.h; y += n) for (int x = 0; x < d.w; x++) out[(size_t)y * d.w + x] = compositeAt(d, x, y, t, true); });
     for (auto& x : th) x.join();
-    balloonsOver(d, out, t);
+    balloonsOver(d, out, t, n);
 }
 struct GifLzw {
     std::vector<u8>& out; std::vector<u8> block; u32 acc = 0; int nb = 0;

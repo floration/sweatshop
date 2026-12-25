@@ -11,7 +11,7 @@ typedef VkFlags VkXlibSurfaceCreateFlagsKHR;
 typedef struct VkXlibSurfaceCreateInfoKHR { VkStructureType sType; const void* pNext; VkXlibSurfaceCreateFlagsKHR flags; Display* dpy; Window window; } VkXlibSurfaceCreateInfoKHR;
 typedef VkResult(VKAPI_PTR* PFN_vkCreateXlibSurfaceKHR)(VkInstance, const VkXlibSurfaceCreateInfoKHR*, const VkAllocationCallbacks*, VkSurfaceKHR*);
 #endif
-#include "doc.h"
+#include "codec.h"
 
 static const uint32_t SPV_SCREEN_VERT[] =
 #include "spv/screen.vert.inc"
@@ -30,7 +30,7 @@ static const uint32_t SPV_SCREEN_FRAG[] =
     X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) \
     X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline) \
     X(vkCmdBindDescriptorSets) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdDraw) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkCreateFence) X(vkWaitForFences) \
-    X(vkResetFences) X(vkQueueSubmit) X(vkDeviceWaitIdle)
+    X(vkResetFences) X(vkQueueSubmit) X(vkDeviceWaitIdle) X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkDestroyPipelineCache)
 #define VK_DECL(n) static PFN_##n n;
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 static PFN_vkCreateInstance vkCreateInstance;
@@ -47,7 +47,8 @@ struct Vk {
     VkRenderPass rp = 0; VkPipelineLayout pl = 0; VkPipeline pipe = 0; VkDescriptorSetLayout dsl = 0; VkDescriptorPool dp = 0; VkDescriptorSet ds = 0;
     VkSampler samp = 0;
     GpuImg ui, col, fx;
-    GpuBuf uiStg, layStg, ubo, shot;
+    GpuBuf uiStg, layStg, ubo, shot, bal, skin;   // bal: the balloons and their tiles; skin: the paint splattered on them
+    size_t maxSsbo = (size_t)128 << 20;
     VkCommandPool cp = 0; VkCommandBuffer cb = 0; VkSemaphore acq = 0; VkFence fence = 0;
     bool ok = false, descDirty = true;
     uint32_t maxDim = 4096, maxLayers = 256;
@@ -173,7 +174,7 @@ static bool vkInit() {
             if (!(qs[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) || !pres) continue;
             VkPhysicalDeviceProperties pp; vkGetPhysicalDeviceProperties(pd, &pp);
             int score = pp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 1;
-            if (score > bestScore) { bestScore = score; V.pd = pd; V.qf = i; V.maxDim = pp.limits.maxImageDimension2D; V.maxLayers = pp.limits.maxImageArrayLayers; LOG("gpu: %s", pp.deviceName); }
+            if (score > bestScore) { bestScore = score; V.pd = pd; V.qf = i; V.maxDim = pp.limits.maxImageDimension2D; V.maxLayers = pp.limits.maxImageArrayLayers; V.maxSsbo = pp.limits.maxStorageBufferRange; LOG("gpu: %s", pp.deviceName); }
             break;
         }
     }
@@ -202,15 +203,17 @@ static bool vkInit() {
     smi.addressModeU = smi.addressModeV = smi.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; smi.maxLod = 0;
     vkCreateSampler(V.dev, &smi, 0, &V.samp);
 
-    VkDescriptorSetLayoutBinding lb[4] = {
+    VkDescriptorSetLayoutBinding lb[6] = {
         { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
         { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
         { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
-        { 3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
-    VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dli.bindingCount = 4; dli.pBindings = lb;
+        { 3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
+        { 4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 },
+        { 5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
+    VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dli.bindingCount = 6; dli.pBindings = lb;
     vkCreateDescriptorSetLayout(V.dev, &dli, 0, &V.dsl);
-    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 } };
-    VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = 1; dpi.poolSizeCount = 2; dpi.pPoolSizes = ps;
+    VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 } };
+    VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dpi.maxSets = 1; dpi.poolSizeCount = 3; dpi.pPoolSizes = ps;
     vkCreateDescriptorPool(V.dev, &dpi, 0, &V.dp);
     VkDescriptorSetAllocateInfo dai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; dai.descriptorPool = V.dp; dai.descriptorSetCount = 1; dai.pSetLayouts = &V.dsl;
     vkAllocateDescriptorSets(V.dev, &dai, &V.ds);
@@ -236,7 +239,21 @@ static bool vkInit() {
     VkPipelineDynamicStateCreateInfo dsi = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dsi.dynamicStateCount = 2; dsi.pDynamicStates = dyn;
     VkGraphicsPipelineCreateInfo gpi = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; gpi.stageCount = 2; gpi.pStages = st; gpi.pVertexInputState = &vin; gpi.pInputAssemblyState = &ia;
     gpi.pViewportState = &vps; gpi.pRasterizationState = &rs; gpi.pMultisampleState = &ms; gpi.pColorBlendState = &cbs; gpi.pDynamicState = &dsi; gpi.layout = V.pl; gpi.renderPass = V.rp;
-    if (vkCreateGraphicsPipelines(V.dev, 0, 1, &gpi, 0, &V.pipe) != VK_SUCCESS) return vkFail("pipeline failed");
+    double t0 = platTime();
+    // the big shader takes the driver seconds to build, so its result is kept next to the settings: only the first start waits.
+    // The file begins with a checksum; a damaged one is ignored, and one from another card or driver is refused by Vulkan itself.
+    const std::string pcPath = platConfigDir() + platPathSep() + "ggpaint_shaders.bin";
+    auto sum = [](const u8* p, size_t n) { u64 h = 1469598103934665603ull; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull; return h; };
+    std::vector<u8> pcOld; bool pcOk = readFile(pcPath, pcOld) && pcOld.size() > 8; if (pcOk) { u64 h; memcpy(&h, pcOld.data(), 8); pcOk = h == sum(&pcOld[8], pcOld.size() - 8); }
+    VkPipelineCacheCreateInfo pci = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; if (pcOk) { pci.initialDataSize = pcOld.size() - 8; pci.pInitialData = &pcOld[8]; }
+    VkPipelineCache pc = 0; if (vkCreatePipelineCache(V.dev, &pci, 0, &pc) != VK_SUCCESS) pc = 0;
+    if (vkCreateGraphicsPipelines(V.dev, pc, 1, &gpi, 0, &V.pipe) != VK_SUCCESS) return vkFail("pipeline failed");
+    LOG("screen shader: %d KB, built in %.0f ms (%s)", (int)(sizeof SPV_SCREEN_FRAG / 1024), (platTime() - t0) * 1000, pcOk ? "with the kept one" : "nothing kept yet");
+    if (pc) {
+        size_t n = 0; std::vector<u8> o;
+        if (vkGetPipelineCacheData(V.dev, pc, &n, 0) == VK_SUCCESS && n) { o.resize(n + 8); if (vkGetPipelineCacheData(V.dev, pc, &n, &o[8]) == VK_SUCCESS) { o.resize(n + 8); u64 h = sum(&o[8], n); memcpy(o.data(), &h, 8); if (!pcOk || o != pcOld) writeFileSafe(pcPath, o); } }
+        vkDestroyPipelineCache(V.dev, pc, 0);
+    }
     vkDestroyShaderModule(V.dev, vs, 0); vkDestroyShaderModule(V.dev, fsm, 0);
 
     VkCommandPoolCreateInfo cpi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cpi.queueFamilyIndex = V.qf;
@@ -247,6 +264,46 @@ static bool vkInit() {
     VkFenceCreateInfo fci = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fci.flags = VK_FENCE_CREATE_SIGNALED_BIT; vkCreateFence(V.dev, &fci, 0, &V.fence);
     vkCreateSwap();
     V.ok = true;
+    return true;
+}
+
+// The balloons for this frame (see BalBuf in screen.frag): tile size, tiles across, tiles down, how many; then one record
+// each (room for MAX_BALLOONS), then the tile lists. Splattered paint goes to its own buffer, and only what changed is sent.
+struct BalloonGpu { float cx, cy, r, phase; u32 col, col2, paint, seed; u32 skin, hw, hh; float skinR; };
+static bool vkRoom(GpuBuf& b, size_t need) {   // at least this big (the old contents are lost when it grows); the GPU must be idle
+    if (b.buf && b.size >= need) return true;
+    GpuBuf n; if (!gbufCreate(n, need + need / 2, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)) return false;
+    gbufFree(b); b = n; V.descDirty = true; return true;
+}
+static std::vector<SkinP> g_skinHave; static std::vector<u32> g_skinVer, g_skinAt;   // the skins in V.skin, in balloon order
+static bool vkBalloons(const Doc& d, float t) {
+    const size_t head = 16 + MAX_BALLOONS * sizeof(BalloonGpu);
+    if (!V.skin.buf && !vkRoom(V.skin, 1 << 16)) return false;
+    int n = tmin((int)d.balloons.size(), MAX_BALLOONS);
+    if (!n) { if (!V.bal.buf && !vkRoom(V.bal, head + (1 << 16))) return false; memset(V.bal.map, 0, 16); g_skinHave.clear(); return true; }
+    std::vector<SkinP> now; for (int i = 0; i < n; i++) if (d.balloons[i].skin) now.push_back(d.balloons[i].skin);
+    bool same = now.size() == g_skinHave.size(); for (size_t i = 0; same && i < now.size(); i++) same = now[i]->col.size() == g_skinHave[i]->col.size();
+    if (!same) {   // lay them out anew
+        size_t px = 0; g_skinAt.clear(); for (auto& s : now) { bool fits = (px + s->col.size()) * 8 <= V.maxSsbo; g_skinAt.push_back(fits ? (u32)px + 1 : 0); if (fits) px += s->col.size(); }
+        if (px && !vkRoom(V.skin, tmin(px * 8, V.maxSsbo))) { for (auto& a : g_skinAt) a = 0; }
+        g_skinVer.assign(now.size(), 0);
+    }
+    for (size_t i = 0; i < now.size(); i++) {
+        const BalloonSkin& s = *now[i]; if (!g_skinAt[i] || (same && now[i] == g_skinHave[i] && s.ver == g_skinVer[i])) continue;
+        u32* o = (u32*)V.skin.map + (size_t)(g_skinAt[i] - 1) * 2; for (size_t k = 0; k < s.col.size(); k++) { o[k * 2] = s.col[k]; o[k * 2 + 1] = s.fx[k]; }
+        g_skinVer[i] = s.ver;
+    }
+    g_skinHave.swap(now);
+    static BalloonTiles T; balloonTiles(d, t, T);
+    if (!vkRoom(V.bal, head + T.list.size() * 4)) return false;
+    u32 g[4] = { (u32)T.ts, (u32)T.tx, (u32)T.ty, (u32)n }; memcpy(V.bal.map, g, 16);
+    BalloonGpu* o = (BalloonGpu*)((u8*)V.bal.map + 16); size_t sk = 0;
+    for (int i = 0; i < n; i++) {
+        const Balloon& b = d.balloons[i]; BalloonGpu k = { T.cx[i], T.cy[i], b.r, b.phase, b.col, b.col2, b.paint, b.seed, 0, 0, 0, 0.f };
+        if (b.skin) { k.skin = g_skinAt[sk++]; k.hw = (u32)b.skin->hw; k.hh = (u32)b.skin->hh; k.skinR = b.skin->r; }
+        o[i] = k;
+    }
+    memcpy((u8*)V.bal.map + head, T.list.data(), T.list.size() * 4);
     return true;
 }
 
@@ -271,11 +328,13 @@ static bool vkEnsure(int uiw, int uih, const Doc& d) {
     if (V.descDirty) {
         VkDescriptorImageInfo ii[3] = { { V.samp, V.ui.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { V.samp, V.col.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { V.samp, V.fx.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
         VkDescriptorBufferInfo bi = { V.ubo.buf, 0, sizeof(UBOData) };
-        VkWriteDescriptorSet w[4] = {};
-        for (int i = 0; i < 4; i++) { w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[i].dstSet = V.ds; w[i].dstBinding = (uint32_t)i; w[i].descriptorCount = 1; }
+        VkDescriptorBufferInfo sb[2] = { { V.bal.buf, 0, tmin(V.bal.size, V.maxSsbo) }, { V.skin.buf, 0, tmin(V.skin.size, V.maxSsbo) } };
+        VkWriteDescriptorSet w[6] = {};
+        for (int i = 0; i < 6; i++) { w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET; w[i].dstSet = V.ds; w[i].dstBinding = (uint32_t)i; w[i].descriptorCount = 1; }
         for (int i = 0; i < 3; i++) { w[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w[i].pImageInfo = &ii[i]; }
         w[3].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; w[3].pBufferInfo = &bi;
-        vkUpdateDescriptorSets(V.dev, 4, w, 0, 0);
+        for (int i = 0; i < 2; i++) { w[4 + i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[4 + i].pBufferInfo = &sb[i]; }
+        vkUpdateDescriptorSets(V.dev, 6, w, 0, 0);
         V.descDirty = false;
     }
     return true;
@@ -294,6 +353,7 @@ static bool vkFrame(const u32* ui, int uiw, int uih, const UBOData& ubo, Doc& d,
     if (!V.ok) return false;
     if (!V.sc || V.imgs.empty()) { vkRecreate(); if (V.imgs.empty()) return false; }
     vkWaitForFences(V.dev, 1, &V.fence, VK_TRUE, UINT64_MAX);
+    if (!vkBalloons(d, ubo.view[3])) return vkFail("out of memory (balloons)");
     if (!vkEnsure(uiw, uih, d)) return false;
     uint32_t idx = 0;
     VkResult r = vkAcquireNextImageKHR(V.dev, V.sc, UINT64_MAX, V.acq, 0, &idx);

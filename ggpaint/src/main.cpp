@@ -533,7 +533,7 @@ static void balloonTests() {
     for (int i = 0; i < 4; i++) { g_fg = cols[i]; toolDown(0, px[i], 70, false); toolUp(0, px[i], 70); }
     frames(2); shotPng("64_balloons.png");
     bool four = g_doc.balloons.size() == 4 && g_undo.size() == 4 && g_undo.back().what == "Balloon";
-    std::set<int> ph; for (auto& b : g_doc.balloons) ph.insert((int)(b.phase * 100));
+    std::set<int> ph; for (auto& b : g_doc.balloons) ph.insert((int)(b.phase * 100000));
     check(four && ph.size() == 4, "balloons: each click ties one on (its own undo step), each at its own bob phase");
     // they bob, out of step, and a whole loop later they're back where they were (so GIFs loop)
     std::vector<u32> a, b, c; flatten(g_doc, a, 0.f); flatten(g_doc, b, FX_LOOP / 4.f); flatten(g_doc, c, (float)FX_LOOP);
@@ -642,6 +642,47 @@ static void balloonTests() {
         docFlip(true); docFlip(true); flatten(g_doc, f2, 0.7f); check(f2 == f0, "balloons: flipping twice leaves the splats as they were"); cmdUndo(); cmdUndo();
         docScale(960, 600); { const Balloon& s = g_doc.balloons[0]; size_t i; check(skinSpot(s, 0, 0, i), "balloons: the splats grow with the picture"); } cmdUndo();
         appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); shotPng("68_balloon_splats_app.png");
+        // goochie: "spawning a lot of balloons, esp with shaders kill perf kinda hard". The GPU draws them now: same look as the saved picture...
+        auto agree = [&](const char* shot) {
+            appMouseMove(g_shotW - 4, g_shotH - 4); frames(1); g_parts.clear(); shotPng(shot); float t = g_ubo.view[3]; std::vector<u32> cpu; flatten(g_doc, cpu, t);
+            int n = 0, off = 0, worst = 0;
+            BalloonTiles T; balloonTiles(g_doc, t, T);
+            for (int sy = 0; sy < g_shotH; sy++) for (int sx = 0; sx < g_shotW; sx++) {   // which picture pixel each screen pixel shows, at any zoom
+                if (!LY.view.has(sx / g_scale, sy / g_scale)) continue;
+                int x = (int)floorf((sx + .5f - originX()) / g_zoom), y = (int)floorf((sy + .5f - originY()) / g_zoom); if (x < 0 || y < 0 || x >= g_doc.w || y >= g_doc.h) continue;
+                if (CA(g_ui[(size_t)(sy / g_scale) * UW + (size_t)(sx / g_scale)])) continue;   // something of the UI is over it
+                bool on = false; size_t c = (size_t)(y / T.ts) * T.tx + x / T.ts; for (u32 j = T.list[c]; j < T.list[c + 1] && !on; j++) on = balloonPx(g_doc.balloons[T.list[j]], t, x + .5f, y + .5f) != 0;
+                if (!on) continue;
+                int e = colorDist(withA(g_shotPixels[(size_t)sy * g_shotW + sx], 255), cpu[(size_t)y * g_doc.w + x]); n++; if (e > 6) off++; worst = tmax(worst, e);
+            }
+            check(n > 5000 && off * 200 < n, fmt("balloons: the screen and the saved picture agree (%s: %d px, %d off by more than 6, worst %d)", shot, n, off, worst).c_str());
+        };
+        agree("68_balloon_gpu.png");
+        {   // ... and a full house of big shaded, patterned and splattered ones costs next to nothing
+            Doc keepDoc = g_doc; auto keepUndo = g_undo;
+            std::vector<SkinP> sk; for (auto& q : g_doc.balloons) if (q.skin) sk.push_back(q.skin);
+            docNew(1000, 640, BG); afterDocChange(); frames(3); double e0 = platTime(); for (int i = 0; i < 60; i++) appUpdate(); double empty = (platTime() - e0) / 60;
+            e0 = platTime(); frames(60); double emptyF = (platTime() - e0) / 60;
+            for (int i = 0; i < MAX_BALLOONS; i++) {
+                Balloon q = {}; q.x = rndf() * 1000; q.y = rndf() * 600; q.r = 50; q.phase = rndf() * 6.28f; q.col = hsv2rgbU(rndf(), 0.8f, 1.f); q.col2 = i % 9 ? HEX(0xFFFFFF) : 0; q.seed = (u32)i * 77;
+                q.paint = (u32)(1 + i % FX_COUNT) | (u32)(i % 3 ? 0 : i % 96) << 8 | (u32)(i % 2) << 16; if (i % 5 == 0) { q.skin = sk[i / 5 % sk.size()]; q.r = q.skin->r; }
+                g_doc.balloons.push_back(q);
+            }
+            frames(3); e0 = platTime(); for (int i = 0; i < 60; i++) { appUpdate(); BalloonTiles T; balloonTiles(g_doc, (float)g_fxTime, T); } double full = (platTime() - e0) / 60;
+            e0 = platTime(); frames(60); double fullF = (platTime() - e0) / 60;
+            // the old way: every pixel of every balloon on the CPU, back to front
+            e0 = platTime(); u32 sum = 0; for (int f = 0; f < 3; f++) for (auto& q : g_doc.balloons) { IRect r = balloonBox(q).clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) sum += balloonPx(q, f * 0.1f, x + .5f, y + .5f); }
+            double old = (platTime() - e0) / 3; std::vector<u32> ex; e0 = platTime(); flattenThreaded(g_doc, ex, 0.f); double exT = platTime() - e0;
+            LOG("balloons: %d of them: CPU per frame %.2f ms (%.2f with none), the old way added %.0f ms [%u]; whole frame %.1f ms (%.1f with none, vsync included); one export frame %.0f ms",
+                MAX_BALLOONS, full * 1000, empty * 1000, old * 1000, sum & 1, fullF * 1000, emptyF * 1000, exT * 1000);
+            check((full - empty) * 20 < old, "balloons: a full house costs the CPU less than a 20th of what it did");
+            agree("69_balloon_full_house.png");
+            // the tiles miss nothing: the same picture as drawing every balloon in full, back to front
+            std::vector<u32> a1, b1; flatten(g_doc, a1, 1.3f); { Doc bare = g_doc; bare.balloons.clear(); flatten(bare, b1, 1.3f); }
+            for (auto& q : g_doc.balloons) { IRect r = balloonBox(q).clipped(g_doc.w, g_doc.h); for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) { u32 c = balloonPx(q, 1.3f, x + .5f, y + .5f); if (c) b1[(size_t)y * g_doc.w + x] = c; } }
+            check(a1 == b1, "balloons: the tiles don't lose a pixel");
+            g_doc = keepDoc; g_undo = keepUndo; for (auto& l : g_doc.layers) { l->gpuSlot = -1; l->gpuDirty = mkRect(0, 0, g_doc.w, g_doc.h); } afterDocChange(); frames(2);
+        }
         saveImageFile("test_results/68_balloon_splats.png", g_doc, 0.f, e5); remove("test_results/balloon_splats.gif"); saveImageFile("test_results/balloon_splats.gif", g_doc, 0.f, e5);
         g_balloonSize = 40; g_pbMode = 1; g_pbSize = 40;
     }

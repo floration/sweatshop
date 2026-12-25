@@ -91,6 +91,8 @@ every saved picture; in a GIF they bob and loop seamlessly. Flip, rotate and sca
 Paintballs don't pop them: the paint sticks to the balloon it hits and bobs along with it, dripping down round
 its belly to the bottom edge, while whatever misses the balloon lands on the picture behind (which stays clean
 where the balloon was in the way). Shooting the transparent colour wipes splats off again.
+The graphics card draws them, and only the one in front at each spot, so a full 256 of them (the most a
+picture can hold) stays smooth whatever their shaders.
 
 Termites (the plank with tunnels, after the marker): click to let a colony loose on the active layer;
 hold the button to keep more coming out under the cursor. They scuttle through the paint leaving tracks
@@ -311,7 +313,8 @@ both exactly 4 s, or 60 fps (240 frames; GIF timing is in 1/100 s and browsers s
 these play at 50 fps and one loop takes 4.8 s, still seamless). The palette is shared by all frames
 and the dither is fixed in place, so nothing shimmers; frames after the first only store what changed.
 Pictures without shader paint save as a single-frame GIF. Settings, palette and recent files live in
-%APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux).
+%APPDATA%\ggpaint\ggpaint.ini (~/.config/ggpaint on Linux). ggpaint_shaders.bin next to it is the graphics
+driver's finished shaders, so only the first start after an update takes a few seconds; it's safe to delete.
 
 Achievements: click Achievements in the menu bar for the list (26 of them, with 1-bit icons and your
 progress on the locked ones). When you unlock one, a light yellow "Achievement unlocked!" popup shows at the
