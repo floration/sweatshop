@@ -26,5 +26,5 @@ export function shot(html, w, h, out) {
 }
 
 // brand.mjs is round 1 (the hex nut), turned down for looking like esports. It stays off until a new logo is picked.
-for (const m of ['round2', 'round3', 'round4', 'round5'])
+for (const m of ['round2', 'round3', 'round4', 'round5', 'products'])
   if (existsSync(join(root, 'tools', m + '.mjs'))) await (await import(`./${m}.mjs`)).default(shot, root);

@@ -18,6 +18,8 @@ const over = side => (g, s, bg) => { const k = .64, X = GW + 10, W = X + SW * k;
 const stack = side => (g, s, bg) => { const z = GW / SW; return { w: GW, h: 108 + 100 * z, b: nest(G(0) + G(108), g, bg, R3) + soft(0, 108, z, s, side) }; };
 const plate = side => (g, s, bg) => { const m = GW + 36, W = m + SW + 36; return { w: W, h: 144, b: rect(0, 0, W, 144, g) + rect(m, 6, W - m - 6, 132, bg) + at(18, 22, 1, nest(G(0) + G(108), bg, g, R3)) + soft(m + 15, 22, 1, s, side) }; };
 
+export { soft, plain, over, stack, plate };
+
 export default function (shot, root) {
   const W = 1800, M = 50, u = pathToFileURL(join(root, '../../fonts/ttf/17-clean-sans/CornerOffice-Bold.ttf')).href;
   const fit = (o, x, y, w, h) => { const s = Math.min(w / o.w, h / o.h); return at(x + (w - o.w * s) / 2, y + (h - o.h * s) / 2, s, o.b); };
