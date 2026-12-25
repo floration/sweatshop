@@ -75,7 +75,8 @@ struct Scene {
         put(q.mesh, m); if (q.mesh == M_LARM) { m.t = m.t - m.y * FOREARM; put(M_PALM, m); } else if (q.mesh == M_SHIN) { m.t = m.t - m.y * .44f; pitchXf(m, -.4f); put(M_BOOT, m); }
     }
     void body(FrameDesc& f, int vi, const World& w, const Player& p, float fall, float heat, float eyes, int who = -1, int col = -2) {
-        if (col == -2) col = who; float eyesV = eyes > 0 && col >= 0 ? 1.0f + col : eyes; vec3 ec = g_ctfOn ? (col == 2 ? V(0, 1, 0) : V(1, 0, 0)) : playerCol(col);   /* ctf: col is already a colour slot */
+        /* eyes: 1 the lenses glow, .5 they're only coloured glass (blackout, the ctf sniper), 0 dead: grey glass. The shader gets 1 + the colour slot, a sixteenth of that, or 0 */
+        if (col == -2) col = who; float eyesV = eyes > 0 && col >= 0 ? (1.0f + col) * (eyes < 1 ? 1 / 16.0f : 1.0f) : eyes; vec3 ec = g_ctfOn ? (col == 2 ? V(0, 1, 0) : V(1, 0, 0)) : playerCol(col);   /* ctf: col is already a colour slot */
         const ViewDesc& v = f.view[vi]; vec3 rel = vrel(p.pos, v.cam); float d = len(rel), far_ = vi ? 250.0f : g_far; if (!g_bodyXfOn && (d > far_ || !visible(v, rel + V(0, .9f, 0), 2.2f))) return; Pose o; poseSoldier(w, p, fall, o);
         if (g_bodyXfOn) { const Xf& B = g_bodyXf; for (int i = 0; i < o.n; i++) o.part[i] = mul(B, o.part[i]); o.eyeL = mul(B, o.eyeL); o.eyeR = mul(B, o.eyeR); o.eyeFwd = rot(B, o.eyeFwd); o.muzzle = mul(B, o.muzzle); for (int k = 0; k < 2; k++) o.foot[k] = mul(B, o.foot[k]); }
         if (g_tilt > 0 && fall <= 0 && p.alive && p.skiing) {   // skis: a 3D ski under each boot, lying along the snow (the true, tilted slope), in the player's colour
@@ -83,11 +84,11 @@ struct Scene {
             vec3 hd = V(sinf(p.skiYaw), 0, -cosf(p.skiYaw)), fwd = norm(hd - n * dot(hd, n)); Xf m; m.y = n; m.z = -fwd; m.x = cross(fwd, n); vec3 tint = playerCol(col) * .75f + V(.25f, .25f, .25f);
             for (int k = 0; k < 2; k++) { m.t = o.foot[k] - V(0, .02f, 0); f.inst[vi][M_SKI].push_back(makeInst(m, tint, heat * .2f, 0, 0, 40, 0)); }
         }
-        if (!vi && who >= 0 && eyes > 0) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
+        if (!vi && who >= 0 && eyes >= 1) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
         for (int i = 0; i < o.n; i++) { bool gun = o.mesh[i] == M_RIFLE || o.mesh[i] == M_PISTOL || o.mesh[i] == M_SMG || o.mesh[i] == M_LAUNCHER; f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), gun ? 0 : heat, p.heat * (fall > 0 ? heat : 1), eyesV, gun ? 40.0f : 21.0f, 0)); }
-        if (!vi && eyes > 0) for (int k = 0; k < 2; k++) {   // lamps bleed into the fog, so they show just before the man does
+        if (!vi && eyes >= 1) for (int k = 0; k < 2; k++) {   // lamps bleed into the fog, so they show just before the man does
             vec3 e = vrel(k ? o.eyeR : o.eyeL, v.cam); float L = len(e), face = clampf((-dot(o.eyeFwd, e) / tmax(L, .01f) - .05f) * 1.6f, 0, 1); if (face <= 0) continue; float px = L * v.ty / (H_ * .5f), a = fogCpu(v, L, FOG_EYES) * face; e = e * (1 - .12f / tmax(L, .2f));
-            disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * (1.5f * a * smooth(.5f, 5, L)), 0); disc(f.fx[0], v, e, .055f + L * .0050f, 0, ec * (.55f * a * .42f), 0);
+            float cr = a * smooth(.5f, 5, L); disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * cr, cr); /* covers rather than adds, or orange turns yellow and purple turns pink */ disc(f.fx[0], v, e, .055f + L * .0050f, 0, ec * (.55f * a * .42f), 0);
         }
     }
     // the title screen: all eight on their backs in a ring, heads in, making snow angels, each at their own pace
@@ -116,7 +117,7 @@ struct Scene {
             for (int n = 0; n < o.n; n++) f.inst[0][o.mesh[n]].push_back(makeInst(o.part[n], V(1, 1, 1), 1, 0, 1.0f + i, 21.0f, 0));
             for (int k = 0; k < 2; k++) {   // the eye lamps, looking at the sky
                 vec3 e = vrel(eye[k], v.cam); float L = len(e); if (L < .2f) continue; float px = L * v.ty / (H_ * .5f), al = fogCpu(v, L, FOG_EYES); e = e * (1 - .12f / L);
-                disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * (1.5f * al * smooth(.5f, 5, L)), 0); disc(f.fx[0], v, e, .055f + L * .005f, 0, ec * (.55f * al * .42f), 0); }
+                float cr = al * smooth(.5f, 5, L); disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * cr, cr); disc(f.fx[0], v, e, .055f + L * .005f, 0, ec * (.55f * al * .42f), 0); }
         }
     }
     int H_;
@@ -405,7 +406,7 @@ struct Scene {
                     else { float y = wy(15), sl = .45f * st; x += (cam.y - y) * sl; z += (cam.y - y) * sl * .5f; vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (H_ * .5f), e = fogCpu(v, d, 1.4f) * g.rainAmt * (k < 700 ? 1.0f : st);   /* the storm: more of it, driven sideways by the wind */ vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * g.envFlash); streak(f.fx[0], r, r + V(.06f + sl * .7f, -.55f - st * .2f, .02f + sl * .35f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
                 }
             }
-            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe)) { bool cold = (g_ctfOn && g.pl[i].cls == CL_SNIPER) || (g_dark && g.darkHouse() < .5f); /* blackout: the eyes go out with the lights, or they'd give everyone away */ body(f, vi, g.world, g.pl[i], 0, cold ? 0.0f : 1.0f, cold ? 0.0f : 1.0f, i, eyeSlot(i)); }   // ctf: the sniper has no glowing eyes and is cold in the thermal
+            for (int i = 0; i < MAXP; i++) if (g.pl[i].used && g.pl[i].alive && !(i == (g_hideWho >= 0 ? g_hideWho : g.me) && hideMe)) { bool cold = (g_ctfOn && g.pl[i].cls == CL_SNIPER) || (g_dark && g.darkHouse() < .5f); /* blackout: the eyes go out with the lights, or they'd give everyone away */ body(f, vi, g.world, g.pl[i], 0, cold ? 0.0f : 1.0f, cold ? .5f : 1.0f, i, eyeSlot(i)); }   // ctf: the sniper has no glowing eyes and is cold in the thermal
             if (g_desert) {   // freight: everyone on the ring is seen again a train-length ahead and behind (you too: look down the train and there's your back)
                 float RL = g.trainZ1 - g.trainZ0; int K = RL > 1 ? tmin(8, (int)(far_ / RL) + 1) : 0;
                 for (int i = 0; i < MAXP; i++) { if (!g.pl[i].used || !g.pl[i].alive) continue; for (int c = -K; c <= K; c++) { if (!c) continue; Player q = g.pl[i]; q.pos.z += c * RL; body(f, vi, g.world, q, 0, 1, 1, -1, i); } }
@@ -414,7 +415,7 @@ struct Scene {
             if (g_dark && !vi) darkWorld(f, g);
             if (g_ctfOn) ctfWorld(f, vi, g, far_);
             for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; float t = clampf(c.age / .55f, 0, 1), sink = smooth(34, 40, c.age); Player p = c.pl; p.pos.y -= sink * .6f; p.alive = false;
-                if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, c.age < .25f ? 1.0f : 0, eyeSlot(c.who)); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), c.age < .25f ? 1.0f : 0, -1, eyeSlot(c.who)); }
+                if (c.rag.on) ragBody(f, vi, c.rag, sink * .6f, tmax(0.0f, 1 - c.age / 30), p.heat, 0, eyeSlot(c.who)); else body(f, vi, g.world, p, t * t * (1.6f - .6f * t), tmax(0.0f, 1 - c.age / 30), 0, -1, eyeSlot(c.who)); }   // the lamps go out the moment you die
             for (size_t i = 0; i < g.grens.size(); i++) { const Gren& q = g.grens[i]; vec3 r = vrel(q.p, v.cam); float d = len(r); if (d > far_ || !visible(v, r, .3f)) continue;   // grenades: a dark shell with a hot fuse light
                 if (q.rocket) {   // a rocket: the body pointing along its flight, a white-hot motor and a short flame out the back
                     // point it along its path as the picture shows it (the run is drawn tilted), and hand the shader the untilted spot: it tilts positions itself
@@ -485,7 +486,7 @@ struct Scene {
                         disc(f.fx[0], v, nz, tmax(.06f, px * 1.2f), 0, V(1.3f, .75f, .35f) * (e * fl), 0);
                         float L = .18f + .55f * th * (.8f + .4f * ft);
                         streak(f.fx[0], nz, nz + out * L, tmax(.03f, px * .9f) * (.8f + .4f * ft), tmax(.01f, px * .3f), V(1.4f, .9f, .5f) * (e * fl), V(.9f, .25f, .05f) * (e * fl * .3f)); } } } }
-        for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; if (!c.rag.on) continue; Rag rr = c.rag; vec3 sh = cam + vrel(rr.p[0], cam) - rr.p[0]; for (int k = 0; k < RAG_N; k++) rr.p[k] = rr.p[k] + sh; ragBody(f, 0, rr, 0, tmax(0.0f, 1 - c.age / 30), c.pl.heat, c.age < .25f ? 1.0f : 0, c.who); }
+        for (size_t i = 0; i < g.corpses.size(); i++) { const Corpse& c = g.corpses[i]; if (!c.rag.on) continue; Rag rr = c.rag; vec3 sh = cam + vrel(rr.p[0], cam) - rr.p[0]; for (int k = 0; k < RAG_N; k++) rr.p[k] = rr.p[k] + sh; ragBody(f, 0, rr, 0, tmax(0.0f, 1 - c.age / 30), c.pl.heat, 0, c.who); }
         for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; gib(f, 0, q, cam + rel); }
         for (size_t i = 0; i < g.rails.size(); i++) { const Rail& rl = g.rails[i]; vec3 a = vrel(rl.a, cam); float t = rl.age / .9f, fade_ = (1 - t) * (1 - t); vec3 pc = playerCol(rl.owner);
             int segs = tmax(1, (int)(rl.len / 6)); for (int s = 0; s < segs; s++) { vec3 p0 = a + rl.d * (rl.len * s / segs), p1 = a + rl.d * (rl.len * (s + 1) / segs); float d0 = len(p0), d1 = len(p1); if (d0 < .3f && d1 < .3f) continue;

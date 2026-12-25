@@ -49,10 +49,15 @@ void main() {
         if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));
         if (room()) q = (q*1.15 + c.rgb*0.35)*roomTint();
         o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
-    if (glow && misc.y > 0.0) {   // eyes: misc.y is 1 + the player's colour slot
+    if (glow && c.a > 0.91 && c.a < 0.93) {   // the gas mask's lenses (heat .92; drones and such glow at .9). misc.y: 1 + the player's colour slot when they glow, a sixteenth of that when they're only coloured glass, 0 when he's dead
         const vec3 EC[8] = vec3[](vec3(1,0,0), vec3(0,1,0.8), vec3(0,1,0), vec3(1,0,1), vec3(1,1,0), vec3(0,0.15,1), vec3(1,0.5,0), vec3(0.55,0,1));
-        int k = int(misc.y + 0.5) - 1; vec3 ec = (k >= 0 && k < 8) ? EC[k] : vec3(1.0,0.16,0.10);
-        o = vec4(mix(ec*1.4*(0.8+0.4*a), skyCol(rel/d), fogAmt(rel, v.fog.y)), 1); return; }
+        bool lit = misc.y > 0.9; int k = int((lit ? misc.y : misc.y*16.0) + 0.5) - 1; vec3 ec = (k >= 0 && k < 8) ? EC[k] : vec3(1.0,0.16,0.10);
+        if (!lit) {   // unlit glass, with a shine: coloured on the living, grey on the dead
+            vec3 V_ = -rel/d, g = misc.y > 0.0 ? ec*0.75 + 0.03 : vec3(0.20), sp = vec3(0.0), q; float rim = pow(1.0 - max(dot(N, V_), 0.0), 3.0);
+            if (dark()) q = expose(g*(darkLights(rel, N, 30.0, sp)*4.0 + daylight(N)*1.4) + sp*0.6);
+            else q = g*(daylight(N) + lights(rel, N)*4.0) + max(daylight(N), 0.0)*(0.35*pow(max(dot(reflect(-V_, N), normalize(vec3(-0.52, 0.75, -0.42))), 0.0), 20.0) + 0.12*rim);
+            o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
+        o = vec4(mix(ec*(0.92+0.08*a), skyCol(rel/d), fogAmt(rel, v.fog.y)), 1); return; }
     vec3 q = c.rgb * (0.70 + 0.34*a + 0.30*b) * daylight(N); q += c.rgb*lights(rel,N)*4.0; if (c.a > 0.99) q += vec3(0.8,0.16,0.03)*misc.x*misc.x*0.35;
     if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));   // hell: everything lit red from the lava below
     if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));   // punchbowl: the acid's green coming up from under everything

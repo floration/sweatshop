@@ -532,6 +532,7 @@ static bool posePage(int pg, float tx, float ty) {
     else if (pg == 11 + KITS * 2) { put(man(0, 0, 0, K_EMPTY)); look(V(-.9f, 1.5f, 1.3f), V(0, 1.0f, 0), .8f); }
     else if (pg < 12 + KITS * 2 + 6) { static const int K6[6] = { K_RIFLE, K_SMG, K_KNIFE, K_GL, K_RPG, K_BAT }; look(V(0, 1.6f, 0), V(0, 1.5f, -4), 1); Player p = man(0, 0, 0, K6[pg - 12 - KITS * 2]); S.hands(F, p, F.view[0].cam, 0, 0, 0, 0, 0, false); }
     else if (pg < 22 + KITS * 2) { static const vec3 AT[4] = { { 0, 1.62f, -.95f }, { .62f, 1.60f, -.72f }, { -.95f, 1.60f, -.05f }, { -.25f, 1.30f, -.90f } }; put(man(0, 0, 0, K_EMPTY)); look(AT[pg - 18 - KITS * 2], V(0, 1.63f, -.06f), .36f); }   // the mask: front, both sides, from below
+    else if (pg < 25 + KITS * 2) { look(V(0, 1.62f, -2.9f), V(0, 1.5f, 0), .55f); for (int k = 0; k < 8; k++) S.body(F, 0, G.world, man((3.5f - k) * .48f, k & 1 ? .35f : 0, 0, K_EMPTY), 0, 1, pg == 22 + KITS * 2 ? 1.0f : pg == 23 + KITS * 2 ? .5f : 0.0f, -1, k); }   // everybody's lenses: glowing, unlit (blackout, the ctf sniper), dead
     else return false;
     g_bat = g_cage = g_fist = false; return true;
 }

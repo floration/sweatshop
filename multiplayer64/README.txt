@@ -13,8 +13,9 @@ in the TV station's own blocky caption lettering, with colour smear, wobbling li
 station: snow, colour bars with READY? flashing to three 1 kHz pips, a blue slate with FIGHT! on the long tone, and
 the channel drops out into the first game. It plays off a worn VHS tape on an old set (the tape look is touch-grass's:
 smeared late colour, wobbling lines, tearing, dropouts, head-switching noise). When a game ends you get the scoreboard,
-the station again, and the next game. Every player has their own eye colour, in slot order: red, teal, green, magenta,
-yellow, blue, orange, purple.
+the station again, and the next game. Every player has their own colour in the lenses of their gas mask and the trail
+they leave, in slot order: red, teal, green, magenta, yellow, blue, orange, purple. The moment you die the lenses go
+grey and the glow and trail go out.
 
 Run multiplayer64_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
 
@@ -109,7 +110,7 @@ BLACKOUT  A sealed concrete room with pillars, short walls and crates, 16 m acro
          each one more. The lights are on for two seconds, then they go out for good, and only then can anyone
          shoot. Six-shot revolvers, one bullet kills. The only light is muzzle flashes: every shot lights the whole
          room for a moment, with real shadows of the pillars, the crates and the people, and shows everyone where
-         you are. Eyes don't glow in here. Nobody is told where you are, but running can be heard; crouch to go
+         you are. Lenses don't glow in here, but a flash shows their colour. Nobody is told where you are, but running can be heard; crouch to go
          quietly. The bots play fair: they only see what a flash lights up, and otherwise go by gunshots and footsteps.
          When it's over the lights come back on. Once you're dead you can see a little in the dark, but only when
          playing with bots: online the dead stay in the dark too, so they can't tip anyone off.
