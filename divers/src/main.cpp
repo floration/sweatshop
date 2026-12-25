@@ -225,9 +225,10 @@ static void exitTests(Game& G) {
         G.botLine = 1; G.startJump(); float a = k * PI / 4, turned = 0, low = 1, fast = 0, steady = -1, y0 = G.yaw, last = G.yaw, sum = 0; G.launch(cosf(a) * miss, sinf(a) * miss); int n = 0;
         while (G.ph == P_FREE && n++ < 60 * 200) { Input in = G.botInput(); if (G.jumpT < 1.5f) { memset(&in, 0, sizeof in); } G.update(dt, in); if (G.ph != P_FREE) break; sum += wrapAngle(G.body.yaw - last); last = G.body.yaw; if (G.jumpT < 1.5f) { if (fabsf(sum) > fabsf(turned)) turned = sum; low = tmin(low, G.body.U.y); fast = tmax(fast, len(G.body.w)); } if (steady < 0 && G.body.wild < 0.2f && fabsf(wrapAngle(G.body.yaw - y0)) < 0.5f && G.body.U.y > 0.7f && G.body.daze <= 0) steady = G.jumpT; }
         LOG("  zone %d %-6s miss %.2f %-10s: turned %4.0f, back lowest %5.2f, %.1f rad/s, back on heading at %.1f s, %s after %.1f s", l + 1, G.exitName(), miss, miss > 0 ? W[k] : "", turned * D, low, fast, steady, G.neverPulled ? "CRASHED" : "pulled", G.jumpT); } }
-    // with the clicks a player makes: two on the edge, then one to track, one for the box
-    G.buildLevel(0); G.lv = 0; G.startJump(); int clicks = 0, n = 0; while (G.ph == P_LEDGE && n++ < 1200) { Input in = G.botInput(); clicks += in.click; G.update(dt, in); } Input in; memset(&in, 0, sizeof in); auto wait = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) G.update(dt, in); };
+    // with the clicks a player makes: one to jump, one for each line, then one to track, one for the box. And someone who only ever clicks once
+    G.buildLevel(0); G.lv = 0; G.startJump(); int clicks = 0, n = 0; while ((G.ph == P_LEDGE || G.exS == 2) && n++ < 1200) { Input in = G.botInput(); in.track = false; clicks += in.click; G.update(dt, in); } Input in; memset(&in, 0, sizeof in); auto wait = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) G.update(dt, in); };
     wait(1); float p0 = G.body.pose; in.click = true; G.update(dt, in); in.click = false; wait(3); float p1 = G.body.pose; in.click = true; G.update(dt, in); in.click = false; wait(1.5f); LOG("  %d clicks to jump, %s, pose %.2f, after a click %.2f, after another %.2f", clicks, G.exitName(), p0, p1, G.body.pose);
+    G.startJump(); G.phT = 1; in.click = true; G.update(dt, in); in.click = false; int air = 0; float t0 = G.now; while (G.exS < 3) { G.update(dt, in); if (!air && G.ph == P_FREE) air = (int)((G.now - t0) * 1000 + 0.5f); } LOG("  one click: off the edge after %d ms, all over after %d ms, %s, off by %.2f", air, (int)((G.now - t0) * 1000 + 0.5f), G.exitName(), G.exMiss);
 }
 // where his shadow falls: how much of a jump it can be seen, and pictures of it at different distances
 static void shadowShots(Renderer& R, Game& G) {
@@ -241,9 +242,9 @@ static void shadowShots(Renderer& R, Game& G) {
 // him on the edge and the push, from the side, and the circle
 static void exitShots(Renderer& R, Game& G) {
     FrameDesc fd; const float dt = 1.0f / 60; G.botOn = true; char nm[32]; Input in; memset(&in, 0, sizeof in); G.buildLevel(NLEVELS - 1); G.lv = NLEVELS - 1; G.startJump(); G.phT = 1; for (int i = 0; i < 25; i++) { G.update(dt, in); G.render(fd, dt); } shot(R, G, fd, "x0_line_across");
-    auto stop = [&]() { for (int i = 0; i < 200; i++) { Input b = G.botInput(); G.phT = 3; b.steer = 0; bool c = b.click; G.update(dt, b); G.render(fd, dt); if (c) return; } }; stop(); for (int i = 0; i < 18; i++) { G.update(dt, in); G.render(fd, dt); } shot(R, G, fd, "x1_line_up"); stop();
-    G.spyOn = G.spyMan = true; vec3 t = G.toes(); G.spyAt = t + V(0, 0.9f, 0) + G.world.out * 0.6f; G.spyC = G.spyAt + G.world.side * 4.4f + G.world.out * 1.6f + V(0, 0.6f, 0);
-    for (int i = 0, k = 0; i < 90 && k < 9; i++) { if (i % 8 == 0) { snprintf(nm, sizeof nm, "x2%c_push", 'a' + k++); shot(R, G, fd, nm); } G.update(dt, in); G.render(fd, dt); }
+    auto run = [&](bool spy, const char* pre) { G.startJump(); G.phT = 3; if (spy) { G.spyOn = G.spyMan = true; vec3 t = G.toes(); G.spyAt = t + V(0, 0.9f, 0) + G.world.out * 0.6f; G.spyC = G.spyAt + G.world.side * 4.4f + G.world.out * 1.6f + V(0, 0.6f, 0); }
+        for (int i = 0, k = 0; i < 80; i++) { Input b = G.botInput(); b.steer = 0; b.track = false; G.update(dt, b); G.render(fd, dt); if (i % 8 == 4) { snprintf(nm, sizeof nm, "%s%c_push", pre, 'a' + k++); shot(R, G, fd, nm); } } LOG("  the bot's exit: %s, off by %.2f", G.exitName(), G.exMiss); };
+    run(false, "x1"); run(true, "x2");
     G.spyOn = G.spyMan = false; const float M[3][2] = { { 0, 0 }, { 0.9f, 0.3f }, { -0.3f, -0.9f } };
     for (int j = 0; j < 3; j++) { G.startJump(); G.phT = 1; for (int i = 0; i < 30; i++) { G.update(dt, in); G.render(fd, dt); } G.exX = G.tgX + M[j][0]; G.exY = G.tgY + M[j][1]; G.launch(M[j][0], M[j][1]); for (int i = 0; i <= 80; i++) { G.update(dt, in); G.render(fd, dt); if (i == 12 || i == 40 || i == 80) { snprintf(nm, sizeof nm, "x%d_after_%02d", 3 + j, i); shot(R, G, fd, nm); } } }
 }

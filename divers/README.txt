@@ -25,10 +25,12 @@ Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 THE EXIT
 --------
   He stands on the end of the plank, or on the base cliff right on the rock at the edge.
-  Turn him to the path you want, then look at the circle: a line sweeps across it, click
-  to stop it, then one sweeps up and down, click to stop that one too, and he pushes off. Where the two lines cross is how
-  well he does it. The target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: a
-  strong push, on heading, +200. In the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
+  Turn him to the path you want, look where the green spot in the circle is, and click: he jumps. The exit happens while he
+  does it. As he crouches and pushes a line shoots across the circle, and as he leaps out another one drops through it. Each
+  passes once and takes half of the jump, about half a second. Click each one as it crosses the green; the first sets how he
+  pushes off, the second how he lies in the air. One you don't stop runs through to the far side, and that is ugly. The
+  target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: on heading, +200. In
+  the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
   right or left of the target he turns and rolls that way, above it he tips over backwards, below it he goes over his
   head, and the farther off, the weaker the push and the longer it takes him to get it under control. The wall is right
   behind you, so turn back before you track.
@@ -57,7 +59,7 @@ THE BALANCING ACT
 
 CONTROLS
 --------
-  Left click               on the edge: stop the line (twice, then he jumps). In freefall: from the box into the track, and back
+  Left click               on the edge: jump, then once for each line. In freefall: from the box into the track, and back
   Mouse                    on the edge: turn. While tracking or diving: up / down pitches, left / right turns the heading
   Q / E                    roll (freefall): tap to carve, hold to go over and tumble, let go to recover
   A / D or Left / Right    spin (freefall) / steer (canopy)
