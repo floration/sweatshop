@@ -96,9 +96,22 @@ static Pic shrink(const Pic& s, int sx, int sy, int sw, int sh, int w, int h) {
 // Two faces: 256 Bytes with smooth edges for titles, cards and what is printed on the metal, and a TV font for everything on a display.
 // The TV font is made of dots 1/32 em wide and 3/32 tall, so it is drawn at 32 pixels and whole multiples, dot for dot.
 struct Glyph { int w = 0, h = 0, ox = 0, oy = 0, adv = 0; std::vector<u8> a; int pad = 0; std::vector<u8> halo; };      // halo: the letter blurred, pad pixels bigger on every side
-enum { BYTES, TV };
-static struct Face { bool ok = false; Glyph g[4][95]; } FT[2];      // sizes 1 to 4
+#ifdef A69_BIG
+static const int EM = 23;
+#else
+static const int EM = 26;
+#endif
+// of size 1, in pixels of the text layer: capitals are 10 canvas pixels tall, small letters 7
+#ifdef A69_BIG
+static const int NPREV = 24; enum { BYTES, TV, HEAD, NUMS, PREV, NFACE = PREV + NPREV, LENDER = PREV };      // the dates can have other fonts for titles and numbers, and try fonts on (src/dates/dev.h). PREV is always 256 Bytes
+#else
+enum { BYTES, TV, NFACE, LENDER = BYTES };
+#endif
+static struct Face {      // sizes 1 to 4. base: from the top of the capitals to the font's zero line; digit: from there to the middle of a number, twice
+  bool ok = false; int lent = 0, base[4], digit[4]; Glyph g[4][95]; Face() { for (int k = 0; k < 4; k++) digit[k] = base[k] = EM * (k + 1) * 19 / 26; }
+} FT[NFACE];
 static int TYPE = BYTES;      // the face text() writes in
+struct In { int was; In(int t) : was(TYPE) { TYPE = t; } ~In() { TYPE = was; } };      // for as long as this lives
 static const int SCAN_DIM = 212;      // TV letters on the dark rows of a display, of 256
 static const float HALO_NEAR = .42f, HALO_FAR = .60f;      // phosphor glow of TV letters: a tight one and a wide one
 static void makeHalo(Glyph& g, int k) {
@@ -111,35 +124,50 @@ static void makeHalo(Glyph& g, int k) {
   }
   g.halo.resize(W * H); for (int i = 0; i < W * H; i++) g.halo[i] = (u8)std::min(255.f, sum[i] + .5f);
 }
-#ifdef A69_BIG
-static const int EM = 23;
-#else
-static const int EM = 26;
-#endif
-// of size 1, in pixels of the text layer: capitals are 10 canvas pixels tall, small letters 7
-static int baseOf(int k) { return TYPE == TV ? 27 * k : EM * k * 19 / 26; }      // from the top of the capitals to the font's zero line; the TV font stands 6 dots above its own
-static void loadFont(int which = BYTES) {
-  u32 N; const u8* res = resource(2 + which, N); if (!res) return; std::vector<u8> own; if (res[0] == 0x78) { Inflate z(res, N, own); z.run(); if (z.bad) return; } else own.assign(res, res + N); u8* d = own.data(); N = (u32)own.size(); Face& F = FT[which]; const int em = which == TV ? 32 : EM;
-  auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; wchar_t face[64] = {};
-  for (u32 i = 0; i < b16(4); i++) { size_t r = 12 + 16 * i; if (memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 so = b16(t + 4); for (u32 k = 0; k < b16(t + 2); k++) { size_t e = t + 6 + 12 * k; if (b16(e + 6) != 1) continue; size_t s = t + so + b16(e + 10); u32 ln = b16(e + 8); if (s + ln > N) continue; bool wide = b16(e) != 1; u32 most = wide ? 48 : 24; if (ln > most) { ln = most; d[e + 8] = 0; d[e + 9] = (u8)ln; } if (!wide && face[0]) continue; int m = 0; for (u32 q = 0; q < ln && m < 63; q += wide ? 2 : 1) face[m++] = (wchar_t)(wide ? b16(s + q) : d[s + q]); face[m] = 0; } }      // Windows wants family names under 32 letters, so a longer one is cut short
-  DWORD nf = 0; if (!AddFontMemResourceEx(d, N, 0, &nf)) return;
-  HDC dc = CreateCompatibleDC(0); static const MAT2 one = {{0, 1}, {0, 0}, {0, 0}, {0, 1}}; F.ok = true;
-  for (int k = 0; k < 4; k++) {
-    HFONT f = CreateFontW(-em * (k + 1), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); HGDIOBJ of = SelectObject(dc, f); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); if (_wcsicmp(got, face)) F.ok = false;
+// a font file in memory for as long as this lives, and the family name Windows wants for it
+struct Loaded {
+  HANDLE h = 0; wchar_t face[64] = {}; bool bold = false, slant = false;
+  Loaded(std::vector<u8>& own) {
+    u8* d = own.data(); const u32 N = (u32)own.size(); auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); };
+    for (u32 i = 0; i < b16(4); i++) { size_t r = 12 + 16 * i; if (r + 16 > N) break; if (!memcmp(d + r, "head", 4)) { u32 st = b16(b32(r + 8) + 44); bold = st & 1; slant = st >> 1 & 1; } if (memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 so = b16(t + 4); for (u32 k = 0; k < b16(t + 2); k++) { size_t e = t + 6 + 12 * k; if (b16(e + 6) != 1) continue; size_t s = t + so + b16(e + 10); u32 ln = b16(e + 8); if (s + ln > N) continue; bool wide = b16(e) != 1; u32 most = wide ? 48 : 24; if (ln > most) { ln = most; d[e + 8] = 0; d[e + 9] = (u8)ln; } if (!wide && face[0]) continue; int m = 0; for (u32 q = 0; q < ln && m < 63; q += wide ? 2 : 1) face[m++] = (wchar_t)(wide ? b16(s + q) : d[s + q]); face[m] = 0; } }      // Windows wants family names under 32 letters, so a longer one is cut short
+    DWORD nf = 0; h = AddFontMemResourceEx(d, N, 0, &nf);
+  }
+  ~Loaded() { if (h) RemoveFontMemResourceEx(h); }
+  HFONT make(int em, bool style) const { return CreateFontW(-em, 0, 0, 0, style && bold ? FW_BOLD : FW_NORMAL, style && slant, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); }
+};
+static const MAT2 STRAIGHT = {{0, 1}, {0, 0}, {0, 0}, {0, 1}};
+// how tall the capitals of a font are and how much room its text takes, in ems: fonts are brought to the size of the first one with this
+struct Measure { float cap = 0, wide = 0; }; static Measure REF;
+static void measureHere(HDC dc, int em, Measure& m) { GLYPHMETRICS g = {}; if (GetGlyphOutlineW(dc, 'H', GGO_METRICS, &g, 0, 0, &STRAIGHT) != GDI_ERROR) m.cap = (float)g.gmptGlyphOrigin.y / em; int w = 0; for (const char* s = "The quick brown fox says: small talk, 2 rounds left. Any card."; *s; s++) if (GetGlyphOutlineW(dc, *s, GGO_METRICS, &g, 0, 0, &STRAIGHT) != GDI_ERROR) w += g.gmCellIncX; m.wide = (float)w / em; }
+static void measureFace(std::vector<u8> own, Measure& m) { Loaded l(own); if (!l.h) return; HDC dc = CreateCompatibleDC(0); HFONT f = l.make(256, true); HGDIOBJ of = SelectObject(dc, f); measureHere(dc, 256, m); SelectObject(dc, of); DeleteObject(f); DeleteDC(dc); }
+// pct 0: exactly em pixels. Otherwise em is what the font of REF would have, and this one gets as close to that size as its shape allows, times pct
+static bool makeFace(Face& F, std::vector<u8> own, int em, int sizes, bool glow, int pct = 0) {
+  Loaded l(own); if (!l.h) return false; HDC dc = CreateCompatibleDC(0); F.ok = true; float e = (float)em; Measure me;
+  if (pct) { HFONT f = l.make(256, true); HGDIOBJ of = SelectObject(dc, f); measureHere(dc, 256, me); SelectObject(dc, of); DeleteObject(f); if (me.cap > 0 && me.wide > 0) { const float tall = REF.cap / me.cap; e *= std::max(tall * .64f, std::min(tall * 1.12f, REF.wide / me.wide)); } e *= pct / 100.f; }
+  for (int k = 0; k < sizes; k++) {
+    HFONT f = l.make((int)(e * (k + 1) + .5f), pct != 0); HGDIOBJ of = SelectObject(dc, f); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); if (_wcsicmp(got, l.face)) F.ok = false;
+    if (pct) F.base[k] = (int)((F.base[k] + me.cap * e * (k + 1)) / 2 + .5f);      // bigger or smaller letters stay centered on the same line
     for (int c = 0; c < 95; c++) {
-      Glyph& g = F.g[k][c]; GLYPHMETRICS m = {}; DWORD n = GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, 0, 0, &one); if (n == GDI_ERROR) { F.ok = false; continue; } g.adv = m.gmCellIncX; if (!n || !c) continue;
-      std::vector<u8> b(n); GetGlyphOutlineW(dc, c + 32, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, n, b.data(), &one); g.w = m.gmBlackBoxX; g.h = m.gmBlackBoxY; g.ox = m.gmptGlyphOrigin.x; g.oy = m.gmptGlyphOrigin.y; g.a.resize(g.w * g.h); int row = (g.w + 3) & ~3;
+      Glyph& g = F.g[k][c]; GLYPHMETRICS m = {}; const wchar_t w = (wchar_t)(c + 32); WORD id = 0; DWORD n = GDI_ERROR; const bool has = !pct || (GetGlyphIndicesW(dc, &w, 1, &id, GGI_MARK_NONEXISTING_GLYPHS) == 1 && id != 0xFFFF); if (has) n = GetGlyphOutlineW(dc, w, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, 0, 0, &STRAIGHT);
+      if (pct && c && (!has || n == GDI_ERROR || !n)) { g = FT[LENDER].g[k][c]; F.lent++; continue; }      // a sign this font does not have
+      if (n == GDI_ERROR) { F.ok = false; continue; } g.adv = m.gmCellIncX; if (!n || !c) continue;
+      std::vector<u8> b(n); GetGlyphOutlineW(dc, w, GGO_GRAY8_BITMAP | GGO_UNHINTED, &m, n, b.data(), &STRAIGHT); g.w = m.gmBlackBoxX; g.h = m.gmBlackBoxY; g.ox = m.gmptGlyphOrigin.x; g.oy = m.gmptGlyphOrigin.y; g.a.resize(g.w * g.h); int row = (g.w + 3) & ~3;
       for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) if ((size_t)(y * row + x) < b.size()) g.a[y * g.w + x] = (u8)(255 * powf(std::min<int>(b[y * row + x], 64) / 64.f, .8f) + .5f);
-      if (which == TV) makeHalo(g, k);
+      if (glow) makeHalo(g, k);
     }
+    if (pct) { const Glyph& z = F.g[k]['0' - 32]; F.digit[k] = 2 * z.oy - z.h; }
     SelectObject(dc, of); DeleteObject(f);
   }
-  DeleteDC(dc);
+  DeleteDC(dc); return F.ok;
+}
+static void loadFont(int which = BYTES) {
+  u32 N; const u8* res = resource(2 + which, N); if (!res) return; std::vector<u8> own; if (res[0] == 0x78) { Inflate z(res, N, own); z.run(); if (z.bad) return; } else own.assign(res, res + N); makeFace(FT[which], own, which == TV ? 32 : EM, 4, which == TV);
 }
 static const int LH = 14;
 static int textW(const char* s, int k = 1) { int w = 0; k = std::max(1, std::min(k, 4)); for (; *s; s++) if (*s >= 32 && *s < 127) w += FT[TYPE].g[k - 1][*s - 32].adv; return (w + TS - 1) / TS; }
 static int text(int x, int y, const char* s, u32 c, int glow = 0, int k = 1, int a = 256) {      // y = top of the capitals
-  k = std::max(1, std::min(k, 4)); int X = x * TS, base = y * TS + baseOf(k); u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255; if (TYPE == TV) { u32 m = std::max(1u, std::max(cr, std::max(cg, cb))), to = std::min(255u, m * 21 / 16); cr = cr * to / m; cg = cg * to / m; cb = cb * to / m; }      // its strokes are hair thin, so they burn a bit brighter, in the same hue
+  k = std::max(1, std::min(k, 4)); int X = x * TS, base = y * TS + (TYPE == TV ? 27 * k : FT[TYPE].base[k - 1]);      // the TV font stands 6 dots above its own zero line
+  u32 cr = c >> 16 & 255, cg = c >> 8 & 255, cb = c & 255; if (TYPE == TV) { u32 m = std::max(1u, std::max(cr, std::max(cg, cb))), to = std::min(255u, m * 21 / 16); cr = cr * to / m; cg = cg * to / m; cb = cb * to / m; }      // its strokes are hair thin, so they burn a bit brighter, in the same hue
   for (; *s; s++) {
     if (*s < 32 || *s > 126) continue; const Glyph& g = FT[TYPE].g[k - 1][*s - 32];
     if (!g.halo.empty()) {      // light only: it is added to what is there and covers nothing

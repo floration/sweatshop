@@ -27,6 +27,7 @@ static bool g_quiet = false;
 #include "pics.h"
 #include "felt.h"
 #include "table.h"
+#include "dev.h"
 
 static HWND W_; static bool running = true, full = false; static WINDOWPLACEMENT was_ = {sizeof was_};
 static void toPicture(int& x, int& y) { RECT r; GetClientRect(W_, &r); float ox, oy, sw, sh; fitPicture((float)r.right, (float)r.bottom, ox, oy, sw, sh); x = (int)floorf((x - ox) * WW / sw); y = (int)floorf((y - oy) * HH / sh); }
@@ -59,13 +60,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   WNDCLASSA wc = {}; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIconA(hi, MAKEINTRESOURCEA(1)); wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); wc.lpszClassName = "area69dates"; RegisterClassA(&wc);
   RECT wa; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0); static const float K[] = {.4f, .5f, .6f, .667f, .75f, .8f, .85f, .9f, .95f, 1, 1.333f, 1.5f, 2}; RECT r = {0, 0, WW, HH}; for (float k : K) { RECT t = {0, 0, (LONG)(WW * k), (LONG)(HH * k)}; AdjustWindowRect(&t, WS_OVERLAPPEDWINDOW, FALSE); if (t.right - t.left <= wa.right - wa.left && t.bottom - t.top <= wa.bottom - wa.top) r = t; } int w = r.right - r.left, h = r.bottom - r.top;
   W_ = CreateWindowA("area69dates", "AREA 69: Dates", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, hi, 0);
-  loadFont(); if (g_quiet && tuning()) return 0; haveArt = loadPics(); if (haveArt) makeTextures(); rendererInit(hi, W_); volMusic = .35f; musicMood = 1; audioInit(); if (g_quiet) return selfTest();
+  loadFont(); devInit(); if (g_quiet && tuning()) return 0; haveArt = loadPics(); if (haveArt) makeTextures(); rendererInit(hi, W_); volMusic = .35f; musicMood = 1; audioInit(); if (g_quiet) return selfTest();
   loadIt(); start(level); ShowWindow(W_, SW_SHOW); SetForegroundWindow(W_);
   LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
   while (running) {
     MSG msg; while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); } if (!running) break;
     if (IsIconic(W_)) { Sleep(20); QueryPerformanceCounter(&a); continue; } QueryPerformanceCounter(&b); float dt = std::min(.05f, (float)(b.QuadPart - a.QuadPart) / f.QuadPart); a = b; if (dt < .004f) Sleep(2);
-    frameDates(dt); renderFrame(PX);
+    devFrame(dt); renderFrame(PX);
   }
   saveIt(); vkDeviceWaitIdle(R.dev); return 0;
 }
