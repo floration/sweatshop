@@ -97,6 +97,11 @@ The Mix tab invents a material: how hard it bends light, its fire, whether it sp
                 the band or the kind of piece, width, thickness, whether the width stays even all round, and ring size.
                 Necklaces hang at their true length, from a choker to the navel. Necklaces and bracelets have separate
                 lists of 15 links. Body jewelry: navel, nose, septum, ear cuff, industrial, tunnels, waist chain, anklet
+                Grills sit on a stone cast of both jaws and can be worn on the upper teeth, the lower teeth or both: six,
+                eight or ten caps, open faces, fangs with a wire behind the teeth, or a bridge bar. "Covered in stones"
+                packs them in round, or lays princess cuts and baguettes with small round ones where they no longer fit;
+                the spaced arrangement gives every stone its own rim. An inlay fills the windows of open faces (opal,
+                enamel, turquoise...), and a short message puts one letter on each tooth
   Engrave page  19 surfaces (brushed, bark, dragon scales, basket weave, molten, moon craters, damascus...), your own message
                 outside or hidden inside, 17 patterns, 19 emblems (one is a sigil drawn from the letters of your message),
                 cut into the metal or left standing, blackened or filled with enamel, gold, stone or glow, seven layouts of
