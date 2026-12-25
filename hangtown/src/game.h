@@ -177,6 +177,14 @@ struct Glow {
     vec3 col;
 };
 
+// Tricks: things done in the air that chain together. Touch the ground or get hit and the chain is over.
+enum Trick { T_WALL, T_SLING, T_AIRKILL, T_SWINGKILL, T_MULTI, T_ROCKET, T_CLOSE, T_WRAP, T_COUNT };
+static const char* TNAME[T_COUNT] = { "wall jump",  "slingshot",   "air kill",   "swing kill",
+                                      "multi kill", "rocket jump", "close call", "round the corner" };
+static const int TPTS[T_COUNT] = {
+    20, 15, 10, 10, 40, 30, 60, 10
+}; // score only: tricks never pay into what you can spend, so the upgrade pace stays as it was
+
 struct Cmd {
     float fwd, side, yaw, pitch;
     bool jump, jumpHit, fire, fireHit, hook, dash, slide, reload;
@@ -202,6 +210,8 @@ struct Player {
     vec3 hookN;
     bool reeling;
     float coyote, jumpBuf, fireFx, mantleT, invuln, fireBuf;
+    vec3 wraps[8], wrapN[8];
+    int nWrap; // where the line bends round a corner: wraps[0] is the hook itself, p.anchor the bend nearest you
 };
 
 struct Game {
@@ -246,6 +256,10 @@ struct Game {
     float bossTipT; // secretMask: which secret bosses you have beaten (they join endless)
     float stall;
     bool bossDue; // stall: how long threat has been held still by a boss or an open gate. bossDue: endless owes you a boss
+    int chain, chainBest, lastTrick, trickShow, wrapsMade, unwraps, tricks; // chain: tricks in a row
+    float chainT, trickT, lastKillT, slowT;                                 // slowT: the slow moment after a boss falls
+    long long chainPts, trickPts;
+    int trickBy[T_COUNT];
 
     Game() {
         au = 0;
@@ -271,6 +285,11 @@ struct Game {
         tipT = 0;
         stall = 0;
         bossDue = false;
+        chain = chainBest = tricks = wrapsMade = unwraps = 0;
+        lastTrick = trickShow = -1;
+        chainT = trickT = slowT = 0;
+        lastKillT = -9;
+        chainPts = 0;
     }
     vec3 eye() const { return p.pos + V(0, 1.62f, 0); }
     vec3 mid() const { return p.pos + V(0, 1.0f, 0); }
@@ -378,6 +397,9 @@ struct Game {
         running = true;
         lived = deadT = dmgIn = airTotal = dist = topSpeed = 0;
         deathBy[0] = 0;
+        chainBest = tricks = wrapsMade = unwraps = 0;
+        trickPts = 0;
+        memset(trickBy, 0, sizeof trickBy);
         p.hp = 100;
         p.weapon = weapon;
         runSeed = seed;
@@ -441,6 +463,11 @@ struct Game {
         }
         p.yaw = wrapAngle(p.yaw);
         p.pitch = .40f; // face open air with something to throw a rope at
+        chain = 0;
+        chainT = trickT = slowT = 0;
+        lastTrick = trickShow = -1;
+        chainPts = 0;
+        lastKillT = -9;
         if (au) {
             au->jungle.wantStyle = lv;
             au->jungle.wantSeed = runSeed + lv * 7919;
@@ -571,6 +598,7 @@ struct Game {
         p.shake = tmin(1.0f, p.shake + .25f + d * .015f);
         hurtFrom = from;
         flow = tmax(0.0f, flow - .25f);
+        endChain();
         ui(S_HURT, .5f, rnd(.9f, 1.1f));
         if (p.hp <= 0) {
             p.hp = 0;
@@ -621,6 +649,13 @@ struct Game {
         killMark = 1;
         bool air = !p.ground;
         if (air) flow = tmin(5.0f, flow + .12f + (p.hooked ? .06f : 0));
+        if (!e.revived && (!e.minion || isBoss(e.type))) {
+            if (now - lastKillT < .6f)
+                trick(T_MULTI);
+            else if (air)
+                trick(p.hooked ? T_SWINGKILL : T_AIRKILL);
+            lastKillT = now;
+        }
         int pts = (int)(k.score * (e.elite ? 2 : 1) * (e.minion ? .3f : 1) *
                             (e.revived        ? 0
                              : isBoss(e.type) ? 1
@@ -638,6 +673,7 @@ struct Game {
         boom(e.pos, k.rad > 5 ? 4.5f : boss ? 3.0f : k.big ? 1.7f : 1.0f);
         if (boss) {
             p.shake = 1;
+            slowT = 1.6f;
             LOG("%.0fs %s down", now, k.name);
             int others = 0;
             for (size_t q = 0; q < en.size(); q++) others += !en[q].dead && isBoss(en[q].type);
@@ -749,6 +785,7 @@ struct Game {
             p.vel += norm(d + V(0, .6f, 0)) * (17 * (1 - .5f * L / R));
             p.ground = false;
             p.shake = tmax(p.shake, .5f);
+            if (d.y < -.3f) trick(T_ROCKET);
         } // yes, you can rocket jump
     }
     int pickTarget(vec3 o, vec3 d, float cone, float range) const {
@@ -1102,6 +1139,7 @@ struct Game {
         }
         p.flying = true;
         p.hookT = 0;
+        p.nWrap = 0;
         p.anchor = canon(pt);
         p.hookN = n;
         p.hookEnemy = e;
@@ -1114,10 +1152,79 @@ struct Game {
             if (s > 4) p.vel = p.vel * 1.05f;
             p.vel.y += 2.2f;
             ui(S_LETGO, .25f);
+            if (s > 28) trick(T_SLING);
         }
         p.hooked = p.flying = p.reeling = false;
+        p.nWrap = 0;
         p.hookEnemy = -1;
         p.hookCd = .08f;
+    }
+
+    // ------------------------------------------------------------------ tricks. Each one pays more the longer the chain; the same trick twice running doesn't grow it.
+    void trick(int t) {
+        if (dead) return;
+        if (chainT <= 0) {
+            chain = 0;
+            chainPts = 0;
+            lastTrick = -1;
+        }
+        if (t != lastTrick) chain++;
+        chain = tmax(chain, 1);
+        chainT = 3.0f;
+        lastTrick = t;
+        trickShow = t;
+        trickT = 1.4f;
+        tricks++;
+        trickBy[t]++;
+        int k = tmin(chain, 5);
+        long long pts = (long long)(TPTS[t] * k * stallPay() * mult() * ePay() / 10 + .5f) *
+                        10; // farming a stalled level pays nothing, as with kills
+        score += pts;
+        chainPts += pts;
+        trickPts += pts;
+        chainBest = tmax(chainBest, chain);
+        flow = tmin(5.0f, flow + .015f * k);
+        if (chain >= 2) ui(S_ORB, .12f, 1 + .08f * tmin(chain, 8));
+    }
+    void endChain() {
+        if (chain >= 3 && !dead) pop(V(.74f, 1, .22f), 0, "chain of %d: +%lld", chain, chainPts);
+        chain = 0;
+        chainT = 0;
+        chainPts = 0;
+        lastTrick = -1;
+    }
+    float slowK() const {
+        return slowT <= 0 ? 1.0f : lerpf(1.0f, .22f, smooth(0, .4f, slowT));
+    } // how fast time runs: slow for a moment after a boss falls
+    // The line catches on corners. When something comes between you and the hook the rope bends there, and comes free again when you swing back.
+    void wrapRope() {
+        vec3 m = mid(), d = delta(p.anchor, m);
+        float L = len(d);
+        Hit h;
+        if (p.nWrap < 8 && L > 2.5f && land.cast(m, d * (1 / L), L - .4f, h) && h.t > 1.0f) {
+            vec3 w = canon(m + d * (h.t / L) + h.n * .3f), a = delta(p.anchor, w), b = delta(m, w), n = cross(a, b);
+            float nl = len(n);
+            if (nl > 1e-3f) {
+                p.wraps[p.nWrap] = p.anchor;
+                p.wrapN[p.nWrap] = n * (1 / nl);
+                p.nWrap++;
+                p.rope = tmax(2.2f, p.rope - len(a));
+                p.anchor = w;
+                wrapsMade++;
+                snd(S_BITE, w, .35f, 25, 1.4f);
+                trick(T_WRAP);
+                return;
+            }
+        }
+        if (p.nWrap > 0) {
+            vec3 prev = p.wraps[p.nWrap - 1], a = delta(prev, p.anchor), b = delta(m, p.anchor);
+            if (dot(cross(a, b), p.wrapN[p.nWrap - 1]) < 0 && land.sees(m, prev)) {
+                p.rope += len(a);
+                p.anchor = prev;
+                p.nWrap--;
+                unwraps++;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ you
@@ -1185,6 +1292,7 @@ struct Game {
                 p.vel.y = tmax(p.vel.y + 4, 9.8f);
                 p.wallT = 0;
                 p.jumpBuf = 0;
+                trick(T_WALL);
                 ui(S_JUMP, .32f, 1.15f);
                 dust(mid() - p.wallN * .4f, p.wallN, 4, V(.7f, .64f, .58f), .15f);
             } else if (p.jumps < up[U_JUMP]) {
@@ -1236,6 +1344,7 @@ struct Game {
             float s = len(p.vel), top = 44 * (1 + .06f * soft(U_MOVE));
             if (s > top) p.vel = p.vel * (1 - (1 - top / s) * (1 - expf(-2.2f * dt)));
         }
+        if (p.hooked && he < 0) wrapRope();
         if (p.hooked) {
             vec3 d = delta(p.anchor, mid());
             float L = len(d);
@@ -1327,6 +1436,7 @@ struct Game {
                 ui(S_STEP, .16f, rnd(.85f, 1.15f));
             }
             flow = 0;
+            endChain();
         } else {
             p.groundT = 0;
             p.airT += dt;
@@ -1907,10 +2017,15 @@ struct Game {
                 float h = dot(m, w.n);
                 vec3 pl = m - w.n * h;
                 float R = len(pl);
-                if (fabsf(h) < w.band && R > r0 - 1.0f && R < w.r + 1.0f) {
-                    w.hit = true;
-                    hurt(w.dmg, w.c, "a ring", true);
-                    p.vel += pl * (9 / tmax(R, .1f)) + w.n * (h > 0 ? 3.0f : -3.0f);
+                if (R > r0 - 1.0f && R < w.r + 1.0f) {
+                    if (fabsf(h) < w.band) {
+                        w.hit = true;
+                        hurt(w.dmg, w.c, "a ring", true);
+                        p.vel += pl * (9 / tmax(R, .1f)) + w.n * (h > 0 ? 3.0f : -3.0f);
+                    } else if (fabsf(h) < w.band + 2.5f) {
+                        w.hit = true;
+                        trick(T_CLOSE);
+                    }
                 }
             }
             if (w.r > w.maxR) {
@@ -2749,6 +2864,9 @@ struct Game {
         if (!running || cleared) return;
         now += dt;
         banner = tmax(0.0f, banner - dt);
+        chainT = tmax(0.0f, chainT - dt);
+        trickT = tmax(0.0f, trickT - dt);
+        if (chainT <= 0 && chain) endChain();
         bossTipT = tmax(0.0f, bossTipT - dt);
         if (tipN) {
             tipT += dt;
@@ -2910,7 +3028,9 @@ struct Game {
             au->reel = p.reeling ? 1.0f : 0;
             int near_n = 0;
             for (size_t i = 0; i < en.size(); i++) near_n += en[i].type != E_MINE && len(delta(en[i].pos, p.pos)) < 60;
-            au->intensity = dead ? .05f : clampf(.10f + .07f * near_n + .25f * p.hurtT + (bossesAlive ? .4f : 0), 0, 1);
+            au->intensity =
+                dead ? .05f
+                     : clampf(.10f + .07f * near_n + .25f * p.hurtT + (bossesAlive ? .4f : 0) + .05f * tmin(chain, 6), 0, 1);
             au->jungle.threat = clampf((threat - 1) / 19.0f, 0, 1);
         }
     }

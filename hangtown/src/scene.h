@@ -16,6 +16,12 @@ static Xf scaled(Xf m, vec3 s) {
     return m;
 }
 
+struct GhostPt {
+    int level;
+    float t;
+    vec3 p;
+}; // where you were, so many seconds into a level of today's city
+
 struct Scene {
     int H_;
     float px(const ViewDesc& v, float d) { return d * v.ty / (H_ * .5f); }
@@ -294,9 +300,53 @@ struct Scene {
             line(f.fx, pr, q, wa, wb, (i & 1) ? V(.97f, .70f, .30f) : V(.34f, .22f, .14f), 1, 2);
             pr = q;
         }
+        for (int b = p.nWrap - 1; b >= 0; b--) { // the rest of the line, bent round each corner it caught on, back to the hook
+            vec3 nx = delta(p.wraps[b], v.cam);
+            for (int i = 1; i <= 8; i++) {
+                vec3 q = e + (nx - e) * (i / 8.0f);
+                float la = len(pr), lb = len(q), wa = tmax(tmin(.016f, la * .0045f), px(v, la) * .65f),
+                      wb = tmax(tmin(.016f, lb * .0045f), px(v, lb) * .65f);
+                line(f.fx, pr, q, wa, wb, (i & 1) ? V(.97f, .70f, .30f) : V(.34f, .22f, .14f), 1, 2);
+                pr = q;
+            }
+            d = nx - e;
+            e = nx;
+        }
         Xf m = xfLook(v.cam + e, yawOf(d), pitchOf(d));
         m.t = canon(v.cam + e - norm(d) * .3f);
         f.inst[0][M_HOOK].push_back(makeInst(scaled(m, V(2.6f, 2.6f, 2.6f)), V(1, 1, 1), MAT_MODEL, 0, 0, 0));
+    }
+    void ghost(FrameDesc& f, const std::vector<GhostPt>& gh, int level,
+               float t) { // your best try today, a pale figure with a tail, at the same moment of the same level
+        size_t lo = 0, hi = gh.size();
+        while (lo < hi) {
+            size_t m = (lo + hi) / 2;
+            if (gh[m].level < level || (gh[m].level == level && gh[m].t < t))
+                lo = m + 1;
+            else
+                hi = m;
+        }
+        if (lo == 0 || lo >= gh.size() || gh[lo].level != level || gh[lo - 1].level != level) return;
+        const ViewDesc& v = f.view;
+        const GhostPt& a = gh[lo - 1];
+        const GhostPt& b = gh[lo];
+        float k = clampf((t - a.t) / tmax(b.t - a.t, 1e-3f), 0, 1);
+        vec3 at = delta(a.p, v.cam) + delta(b.p, a.p) * k + V(0, 1.0f, 0);
+        float d = len(at);
+        if (d > 240) return;
+        float pu = .8f + .2f * sinf(f.time * 5);
+        disc(f.fx, v, at, tmax(.9f, px(v, d) * 5), 0, V(.10f, .22f, .40f) * pu, 0);
+        disc(f.fx, v, at, tmax(.35f, px(v, d) * 2), 0, V(.55f, .80f, 1.2f) * pu, 0);
+        disc(f.fx, v, at + V(0, .62f, 0), tmax(.22f, px(v, d) * 1.5f), 0, V(.55f, .80f, 1.2f) * pu, 0);
+        vec3 pr = at;
+        for (size_t i = lo - 1, n = 0; n < 12 && gh[i].level == level; n++) {
+            vec3 q = delta(gh[i].p, v.cam) + V(0, 1.0f, 0);
+            float lq = len(q), w = tmax(.10f, px(v, lq) * 1.2f) * (1 - n / 13.0f);
+            line(f.fx, pr, q, w, w, V(.30f, .50f, .90f) * (1 - n / 12.0f), 0, 1);
+            pr = q;
+            if (i == 0) break;
+            i--;
+        }
     }
     void motes(FrameDesc& f, const Game& g,
                float amt) { // specks of cloud that only matter when you are moving: they are the speed

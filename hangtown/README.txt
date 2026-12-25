@@ -7,7 +7,7 @@ run_tests.bat        runs the self-test, six parts side by side, no window
 build_and_test.bat   compiles, tests itself, plays itself in a window, leaves logs in test_results
 
 KEYS
-right mouse (or e)  throw the rope, hold to swing, let go to fly
+right mouse (or e)  throw the rope, hold to swing, let go to fly. the line catches on corners and swings you round them
 space               on the rope: reel in. otherwise: jump, also off walls
 left mouse          fire             r  reload
 wasd                run, and steer in the air
@@ -69,12 +69,23 @@ Everything you earn counts as score and can also be spent. Spending never lowers
 Threat goes up every minute: more of them, tougher, harder hitting. It holds still during a boss fight.
 Drag out a boss fight, or loiter at an open gate, for more than a minute and small kills pay less and less, down to nothing.
 Falling through the clouds costs 22 health, then the updraft throws you back up.
+When a boss falls, time slows for a moment.
+
+TRICKS
+Wall jumps, slingshots (let go above 28 m/s), kills in the air or on the rope, two kills at once, rocket jumps,
+rings dodged by a hair, and swinging round a corner are all tricks. Each new one grows the chain and pays more;
+the same trick twice running doesn't grow it. Tricks pay score, never spending money. Touch the ground or get hit
+and the chain is over.
 
 MUSIC
 Jungle, written while you play. The level picks tempo, mode and its own lead instrument; the world's seed writes the tune;
 threat and how many are around you decide how hard it goes. Sound, music and wind have their own sliders.
   neighbourhood: electric piano   old town: accordion   park: flute   works: struck steel pipes   downtown: acid synth
   teeth: war horn   loose end: harp   root: pipe organ   endless: hoover synth   the hollow: choir
+
+TODAY'S CITY
+"today" on the weapon screen is a campaign in the city of the day: the same seed for everyone, all day.
+Your best try there is kept as a ghost (hangtown_ghost.dat), a pale figure you race on every try after it.
 
 WORLDS
 Every run grows new ones from a seed. hangtown.exe --play --seed 4242 --level 5 goes straight to one.
