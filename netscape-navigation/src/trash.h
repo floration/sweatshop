@@ -7,7 +7,7 @@ enum { JK_BANANA, JK_PAPER, JK_LETTER, JK_CAN, JK_FISH, JK_CORE, JK_SANDWICH, JK
 static const int JK_SIZE = 42, JK_TURNS = 12;                // dots, and pictures for one full turn
 static const float JK_HALF = 1.18f;                          // half of the picture, in the units of the models
 static const float JK_RADIUS[JK_KINDS] = { 13, 12, 12, 11, 10, 10, 11, 12, 11, 11, 11, 14, 10, 9, 10, 9, 11 };   // how much room each one takes, in dots
-static bool jkFlat(int k) { return k == JK_LETTER || k == JK_FLOPPY || k == JK_FISH || k == JK_COG || k == JK_BRASS || k == JK_NUT || k == JK_CONDOM; }   // never seen from the edge
+static bool jkFlat(int k) { return k == JK_LETTER || k == JK_FLOPPY || k == JK_FISH || k == JK_COG || k == JK_BRASS || k == JK_NUT; }   // never seen from the edge
 static bool jkMetal(int k) { return k == JK_CAN || (k >= JK_COG && k <= JK_NUT); }
 // What he brings up depends on the color of the slime: his dinner, then a desk drawer, then parts of something
 static const std::vector<int> JK_MEAL[] = {
@@ -104,10 +104,17 @@ static PHit jkNut(V3 p) {
     const float x = fabsf(p.x), y = fabsf(p.y), r = hypotf(p.x, p.y);
     return { std::max(std::max(std::max(y, x * .866f + y * .5f) - .62f, .33f + .03f * sinf(p.z * 30) - r), fabsf(p.z) - .24f) * .7f, r < .37f ? 1 : 0 };
 }
-static PHit jkCondom(V3 p) {   // still in its foil: a square with a ring in it
-    const float r = hypotf(p.x, p.y), e = std::max(fabsf(p.x), fabsf(p.y)), u = (r - .38f) / .09f;
-    const float thick = .035f + .05f * sat((.66f - e) * 9) + .10f * expf(-u * u);
-    return { std::max(e - .80f + .025f * (fabsf(fractf((p.x + p.y) * 7) - .5f)), fabsf(p.z) - thick) * .5f, e > .64f ? 1 : 0 };
+static PHit jkCondom(V3 p) {   // used: out of the foil, stretched and limp. It is empty
+    const V3 q = { p.x, p.y, p.z * 1.2f };                    // it lies a little flat
+    const V3 top = { -.50f, .48f, 0 }, a = { -.40f, .06f, 0 }, b = { -.04f, -.40f, 0 }, end = { .50f, -.46f, 0 };
+    float tube = pSmin(sdCaps(q, top, a, .24f), sdCaps(q, a, b, .23f), .06f);
+    tube = pSmin(tube, sdCaps(q, b, end, .28f), .08f);
+    tube = pSmin(tube, sdCaps(q, end, { .90f, -.34f, 0 }, .09f), .06f);   // the tip
+    const V3 o = p - V3{ -.55f, .68f, .05f }; const float cs = cosf(.85f), sn = sinf(.85f), y = o.y * cs + o.z * sn, z = o.z * cs - o.y * sn, r = hypotf(o.x, z);
+    tube = std::max(tube, y);                                 // cut off where the ring is
+    PHit h = { tube * .75f, 0 };
+    h = pMin(h, { std::max(r - .28f, fabsf(y) - .02f) * .8f, 2 });   // looking into it
+    return pMin(h, { hypotf(r - .32f, y) - .075f, 1 });
 }
 static PHit jkAt(int k, V3 p) {
     switch (k) {
@@ -137,7 +144,7 @@ static C4 jkColor(int k, int m, V3 p, float& shine) {
     case JK_SCREW: shine = .9f; return m ? hex(0x505864) : hex(0xC8D0DA);
     case JK_SPRING: shine = .9f; return hex(0xB4C0D0);
     case JK_NUT: shine = .7f; return m ? hex(0x5A6270) : n > .64f ? hex(0xA0623C) : hex(0xB0B8C4);
-    case JK_CONDOM: shine = .9f; return m ? (fractf((p.x + p.y) * 7) < .5f ? hex(0x88B0F8) : hex(0x3060C0)) : hex(0x4488F0);
+    case JK_CONDOM: shine = .9f; return m == 2 ? hex(0x8C8450) : m ? hex(0xE0D898) : hex(0xF0ECCC);
     default: shine = m == 2 ? .8f : .15f; return m == 2 ? hex(0xFFB010) : m == 1 ? hex(0xFFF8EC) : hex(0xE8CDA8);
     }
 }
@@ -148,7 +155,7 @@ static struct JkArt {
     std::vector<JkPic> pic; std::atomic<bool> ok{ false }; bool up = false; double ms = 0;
     const JkPic& at(int kind, float turn) const { const int f = (int)floorf(turn / TAU * JK_TURNS + .5f); return pic[(size_t)kind * JK_TURNS + ((f % JK_TURNS) + JK_TURNS) % JK_TURNS]; }
     static void paint(int k, int f, JkPic& o) {
-        const float turn = f * TAU / JK_TURNS, thin = jkFlat(k) ? .75f * sinf(turn) : turn, tip = jkFlat(k) ? .25f : .55f;
+        const float turn = f * TAU / JK_TURNS, thin = k == JK_CONDOM ? 0 : jkFlat(k) ? .75f * sinf(turn) : turn, tip = jkFlat(k) ? .25f : .55f;
         const float cz = cosf(turn), sz = sinf(turn), cy = cosf(thin), sy = sinf(thin), cx = cosf(tip), sx = sinf(tip);
         auto own = [&](V3 p) {   // from the picture into the model
             p = { p.x, p.y * cx + p.z * sx, p.z * cx - p.y * sx };
