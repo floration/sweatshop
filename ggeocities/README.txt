@@ -117,6 +117,9 @@ DIGICAM
   Photos as somebody took them between 1997 and 2007. Every scene is built in 3D
   out of nothing (people, rooms, props, landmarks, weather), lit, and shot with a
   simulated cheap camera. No pictures are used, and nobody in them is real.
+  No photo is quite sharp: soft lens and corners, a little background blur, now
+  and then a shaky hand or a near miss of the focus. Colors stay muted like the
+  real thing, only sunsets may glow.
   F or See it big      takes the selected photo again at 640 pixels
   Save, Copy           a real .jpg with the date and the camera in it; Save goes to
                        photos\
