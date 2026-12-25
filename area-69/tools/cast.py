@@ -358,7 +358,7 @@ SIZE = (312, 352)
 if __name__ == '__main__':
     names = [w for w in WANT if w in WHO] or list(WHO); moods = [w for w in WANT if w in MOODS] or (['idle'] if DRAFT else MOODS); ss = 1 if DRAFT else 2
     for n in names:
-        f, skin, rim, rim2, kw = WHO[n]; studio(*SIZE, ss, 24 if DRAFT else 64, rim, rim2)
+        f, skin, rim, rim2, kw = WHO[n]; studio(*SIZE, ss, 24 if DRAFT else 36, rim, rim2)
         for k in moods:
             if n == 'you' and k not in ('idle', 'blink'): continue
             m = Mood(k); o = sculpt(lambda: f(m), skin, boil=m.boil, **kw); shoot(os.path.join(RAW, f'{n}_{k}.png')); drop(o)

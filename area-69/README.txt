@@ -108,6 +108,8 @@ BUILDING
   tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
   tools/crowd.py, tools/crowd2.py and tools/aliens.py; everything they say is in tools/crowd_a.txt, crowd_b.txt, crowd_c.txt and crowd_d.txt, and
   blender -b -P tools/crowd_text.py turns that into src/crowd.h. New ones go at the end, saved games count on the order.
+  Hands come from tools/hands.py: twenty poses (point, pinch, grip, thumb, claw ...) that can hold things. Run it on its
+  own for a sheet of all of them (obj/raw/hands.png). Give every being its own gesture.
 
   src/cast.h    everybody's profile, taste and every line of dialogue
   src/game.h    the rules
