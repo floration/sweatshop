@@ -32,7 +32,8 @@ CONTROLS
   Spider Solitaire drag cards, double-click sends one home, right-click sends all
                    that can go, Backspace undoes, F2 deals. Avoid the spiders.
                    Leaving the window during a chase makes it worse, and so does
-                   winning. Game, Dev: deals cards that are proven to be winnable
+                   winning. Game, Dev: deals cards that are proven to be winnable.
+                   Dead spiders can be knocked around with a fast mouse
   Plomp Season     click shoots a gumball, right-click, Space or R reloads. The
                    edges of the picture, arrows or A and D look around. 80 seconds.
                    Far away is worth more. Some of the scenery can be shot too

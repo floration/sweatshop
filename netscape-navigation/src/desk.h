@@ -108,6 +108,7 @@ struct GameWin : Win {
 };
 #include "apple.h"
 #include "mine.h"
+static const int BAR = 30;   // the height of the task bar
 #include "spider.h"
 #include "cursor.h"
 #include "plomp.h"
@@ -197,7 +198,7 @@ static const std::vector<Ico>& icons() { static const std::vector<Ico> v = { { "
 static void quitAll() { saveState(); g_exit = true; }
 
 // ------------------------------------------------------------------ one picture of the whole desktop
-static const int BAR = 30; static int g_isel = -1; static double g_ilast = -9999;
+static int g_isel = -1; static double g_ilast = -9999;
 static void chrome(Win* w, bool act) {
     bevel(w->x, w->y, w->w, w->h, false); int bx = w->x + w->w - 21; gradB(w->x + 3, w->y + 3, w->w - 6, 19, act ? U_SEL : 0x7E7A70, act ? 0x5E93A8 : 0xA8A396); if (auto g = POOL.ready(iconPic(w->icon, 24, 1))) blitTo(*g, 0, w->x + 5, w->y + 4, 17, 17); ut(w->x + 25, w->y + 7, fitText(UIB(), w->title, w->w - 90), 0xFFFFFF, true); auto tb = [&](int k) { bool r = button(bx, w->y + 5, 17, 15, ""); int o = 0; if (k == 0) for (int i = 0; i < 7; i++) { fillB(bx + 5 + i, w->y + 9 + i + o, 2, 1, U_INK); fillB(bx + 11 - i, w->y + 9 + i + o, 2, 1, U_INK); } if (k == 1) { lineB(bx + 4, w->y + 8, 9, 8, U_INK); fillB(bx + 4, w->y + 8, 9, 2, U_INK); } if (k == 2) fillB(bx + 4, w->y + 15, 7, 2, U_INK); bx -= 18; return r; };
     if (tb(0)) { w->dead = true; sClick(); return; } if (w->sizable && tb(1)) { if (w->maxed) { w->x = w->old.x; w->y = w->old.y; w->w = w->old.w; w->h = w->old.h; } else { w->old = { w->x, w->y, w->w, w->h }; w->x = w->y = 0; w->w = SW; w->h = SH - BAR; } w->maxed ^= 1; return; } if (tb(2)) { w->mini = true; return; } Box t = { w->x + 3, w->y + 3, bx + 15 - w->x, 19 }; if (IN_.press && hot(t) && !w->maxed) { g_wd = w; g_wdMode = 0; g_wdx = IN_.mx - w->x; g_wdy = IN_.my - w->y; } if (w->sizable && !w->maxed && hot({ w->x + w->w - 13, w->y + w->h - 13, 13, 13 })) g_cursor = CU_SIZE; if (w->sizable && !w->maxed && IN_.press && hot({ w->x + w->w - 13, w->y + w->h - 13, 13, 13 })) { g_wd = w; g_wdMode = 1; g_wdx = w->x + w->w - IN_.mx; g_wdy = w->y + w->h - IN_.my; IN_.press = false; }
