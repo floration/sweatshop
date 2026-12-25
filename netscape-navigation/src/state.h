@@ -14,7 +14,7 @@ static struct State {
     long long bagTop = 0; int bagRank = 0, bagPlays = 0;   // Face Baguette
     int saver = 1, svWait = 1; str svText; Recipe svRec;   // saver: 0 none, 1 a different one every time, 2 the one in svRec; svWait in minutes
 } GS;
-static const char LETTERS[8] = "GOODBYE";
+static const char SEVEN[8] = "GOODBYE";
 static const char* const MY_URL = "www.ggeocities.com/lobby/1337";
 static int pieces() { int n = 0; for (bool b : GS.piece) n += b; return n; }
 static std::wstring g_dir;

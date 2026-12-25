@@ -75,7 +75,7 @@ static struct Pool {
     void start(int n) { quit = false; for (int i = 0; i < n; i++) th.emplace_back([this] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); for (;;) { PicP p; { std::unique_lock<std::mutex> l(m); cv.wait(l, [this] { return quit || !jobs.empty(); }); if (quit) return; p = jobs.back(); jobs.pop_back(); busy++; } auto g = std::make_shared<Gif>(makeGif(p->r, 0)); { std::lock_guard<std::mutex> l(m); p->g = g; p->queued = false; busy--; } } }); }
     void stop() { { std::lock_guard<std::mutex> l(m); quit = true; } cv.notify_all(); for (auto& t : th) t.join(); th.clear(); }
     PicP get(const Recipe& r) {
-        u64 k = hashStr(r.text + "|" + r.text2); for (int v : r.v) k = (k ^ (u64)(v + 7)) * 1099511628211ull; k ^= k >> 31; std::lock_guard<std::mutex> l(m); auto& q = all[k]; if (!q) { q = std::make_shared<Pic>(); q->r = r; Size s = recipeSize(r); q->w = s.w; q->h = s.h; } PicP o = q; if (!o->g && !o->queued) { o->queued = true; jobs.push_back(o); cv.notify_one(); }
+        u64 k = hashStr(r.text + "|" + r.text2); for (int v : r.v) k = (k ^ (u64)(v + 7)) * 1099511628211ull; k ^= k >> 31; std::lock_guard<std::mutex> l(m); auto& q = all[k]; if (!q) { q = std::make_shared<Pic>(); q->r = r; Size s = recipeSize(r); q->w = s.w; q->h = s.h; if (smKind(r.v[R_KIND])) { q->g = std::make_shared<Gif>(makeGif(r)); q->w = q->g->w; q->h = q->g->h; } } PicP o = q; /* how big a smiley is only shows once it is drawn */ if (!o->g && !o->queued) { o->queued = true; jobs.push_back(o); cv.notify_one(); }
         if (all.size() > 700) for (auto it = all.begin(); it != all.end() && all.size() > 450;) if (it->second.use_count() == 1) it = all.erase(it); else ++it; return o;
     }
     void hurry(const std::vector<PicP>& v) {   // a new page: its pictures first, top ones soonest, and forget the ones nobody looks at any more
@@ -111,13 +111,4 @@ static PicP iconPic(const char* motif, int px = 48, int frames = 8, bool spin = 
 static void drawPic(const PicP& p, int x, int y, double ms, bool moving = true) { if (!p) return; auto g = POOL.ready(p); if (g) blit(*g, moving ? frameOf(*g, ms) : 0, x, y); }
 // the big icons on the desktop and in folders: 32 x 32 dots in 16 colors, shown twice as big
 static const int ICO = 64;
-static PicP smallPic(const char* motif) { static std::map<str, PicP> had; PicP& hit = had[motif]; if (hit) return hit; Recipe r = iconPic(motif, 32)->r; r[R_COLORS] = at(COLORS, 16); return hit = POOL.get(r); }
-static u32 vga(u32 c, bool odd) { static const u32 P[] = { IK, IW, IS, ID, IR, IM, IY, IO, IG, IE, IB, IN9, IC, IT, IP, IU }; int best = 0, bd = 1 << 30, r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255), o = odd ? 22 : -22; r += o; g += o; b += o; for (int i = 0; i < 16; i++) { const int x = r - (int)(P[i] >> 16 & 255), y = g - (int)(P[i] >> 8 & 255), z = b - (int)(P[i] & 255), d = 3 * x * x + 4 * y * y + 2 * z * z; if (d < bd) { bd = d; best = i; } } return P[best]; }
 static void drawIco(const char* name, int x, int y, int k = 2, bool sel = false) { put98(ico98(name), 32, x, y, k, sel); }
-// a program somebody made at home: a window with its picture in it, squeezed into the 16 colors
-static void exeIco(const char* motif, int x, int y, int k, bool sel) {
-    static std::map<str, std::vector<u32>> had; auto& v = had[motif]; if (v.empty()) {
-        auto g = POOL.ready(smallPic(motif)); Pen98 p; win98(p, 2, 3, 27, 25); if (!g) { put98(p.out, 32, x, y, k, sel); return; }
-        const auto& f = g->fr[0]; for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) { int n = 0, r = 0, q = 0, b = 0; for (int e = 0; e < 4; e++) { const int c = f[(size_t)(j * 2 + (e >> 1)) * g->w + i * 2 + (e & 1)]; if (c == g->trans || c >= (int)g->pal.size()) continue; n++; r += g->pal[c] >> 16 & 255; q += g->pal[c] >> 8 & 255; b += g->pal[c] & 255; } if (n > 1) p.px(7 + i, 10 + j, vga((u32)(r / n) << 16 | (u32)(q / n) << 8 | (u32)(b / n), (i + j) & 1)); } p.flat(); v.assign(p.out, p.out + 1024); }
-    put98(v.data(), 32, x, y, k, sel);
-}

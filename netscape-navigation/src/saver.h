@@ -2,7 +2,7 @@
 // A saver computes on threads of its own and the desktop only copies the newest picture, so waking it up is never slow.
 #pragma once
 
-static const int SV_KINDS = KD_COUNT - KD_SAVER, SV_WAITS[] = { 1, 2, 3, 5, 10, 15, 30, 60 };   // minutes
+static const int SV_KINDS = KD_CAM - KD_SAVER, SV_WAITS[] = { 1, 2, 3, 5, 10, 15, 30, 60 };   // minutes
 static bool g_away = false, g_svTest = false;   // away: the window is minimized or somebody works in another program
 
 static bool sameRec(const Recipe& a, const Recipe& b) { return !memcmp(a.v, b.v, sizeof a.v) && a.text == b.text && a.text2 == b.text2; }

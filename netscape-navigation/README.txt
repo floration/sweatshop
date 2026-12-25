@@ -66,6 +66,8 @@ CONTROLS
 
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
+  Posts and guestbooks have smileys. Click one in the row at the text field, or type
+  its code, like :) or :rofl:
   The Control Panel has a window for each kind of setting: Display (screen saver,
   wallpaper, monitor), Mouse, Sounds, Modem and Clock.
   Clock (or a click on the time) sets the time of this computer, never that of Windows.
@@ -184,7 +186,10 @@ WHERE THINGS ARE
   src\trash.h      what comes out: the 3D models of the trash, the slime, how it falls
   src\boot.h       the boot screen: a 3D door on a cloud, painted while the BIOS counts
   src\icons98.h    the icons: 32 x 32 (and 16 x 16) dots in the 16 VGA colors, with
-                   checkerboard shades. A new icon is one row in SET98
+                   checkerboard shades. A new icon is one row in SET98. Boxes come from
+                   box98(), which keeps every depth line at 45 degrees
+  src\smileys.h    which smiley fits a sentence (FEELS), typed codes, and the icons on
+                   pages. Both are drawn by the ggeocities generators
   src\clock.h      the time of this computer: the real one plus what was set
   src\cursor.h     the mouse pointers, drawn dot by dot
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
@@ -193,5 +198,6 @@ WHERE THINGS ARE
   src\binny.h      Binny: his moods and advice (BN_TIPS is a plain list).
                    His first look is stashed here: set BN_LOOK to 1 for it
   src\binny3d.h    Binny's 90s 3D model and the little renderer that draws it
-  src\geo\         a copy of the ggeocities gif generator
+  src\geo\         a copy of the ggeocities generators (gifs, icons, smileys). Delete
+                   iconroll.h in there and build to fetch the newest ones
   src\font_dialtone.h  Dialtone, the interface font, drawn for this game

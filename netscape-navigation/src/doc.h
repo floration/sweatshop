@@ -62,7 +62,7 @@ static int layFlow(const Blk& b, int x, int y, int w, std::vector<Dr>& out) {
         Face& F = face(n.f, n.px, n.b, n.i); int sw = F.g[' '].adv;
         if (n.k == IN_BR) { flush(F.h); space = false; continue; }
         auto add = [&](Dr d, int asc, int desc, int sp) { if (!ln.empty() && lw + sp + d.w > w) { flush(0); sp = 0; } if (ln.empty()) sp = 0; lw += sp + d.w; ln.push_back({ d, asc, desc, sp }); any_ = true; };
-        if (n.k == IN_PIC) { int e = n.border * 2; add({ DR_PIC, 0, 0, n.pic->w + e, n.pic->h + e, &n, "", 0 }, n.pic->h + e, 0, space ? sw : 0); space = false; continue; }
+        if (n.k == IN_PIC) { const int e = n.border * 2, low = smKind(n.pic->r[R_KIND]) || (icKind(n.pic->r[R_KIND]) && n.pic->h <= 16) ? 3 : 0; add({ DR_PIC, 0, 0, n.pic->w + e, n.pic->h + e, &n, "", 0 }, n.pic->h + e - low, low, space ? sw : 0); /* smileys sit in the line like a letter */ space = false; continue; }
         if (n.k == IN_FIELD) { add({ DR_FIELD, 0, 0, n.w, 22, &n, "", 0 }, 16, 6, space ? sw : 0); space = false; continue; }
         if (n.k == IN_BTN) { add({ DR_BTN, 0, 0, textW(UI(), n.s) + 20, 22, &n, "", 0 }, 16, 6, space ? sw : 4); space = false; continue; }
         if (n.pre) { add({ DR_TEXT, 0, 0, textW(F, n.s), F.h, &n, n.s, 0 }, F.asc, F.h - F.asc, 0); space = false; continue; }

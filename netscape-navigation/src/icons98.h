@@ -23,6 +23,13 @@ struct Pen98 {
     }
     void flat() { for (int i = 0; i < 1024; i++) if (l[i] != INO) out[i] = l[i]; std::fill_n(l, 1024, INO); }   // details on top, without an outline
 };
+// Everything with corners is drawn by the icon generator of ggeocities, in its little language (explained at the top of geo\icondata.h). Its
+// boxes (K x y w h deep) go back exactly one dot to the right for each dot up, so the front, the lid and the side always meet in one corner.
+static void box98(Pen98& p, const char* art) {
+    Recipe r; r[R_KIND] = KD_I_THING; r[R_ERA] = ER_95; r[R_IMOVE] = IM_STILL;
+    const IcComp c = { KD_I_PAIR, "", "gray", art }; IcPaint q(r, 32, 0); q.compose(c);
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { const IcInk& i = q.cv[(size_t)y * 32 + x]; if (i.on) p.out[y * 32 + x] = (x + y) & 1 ? i.b : i.a; }
+}
 typedef void (*Draw98)(Pen98&);
 static void win98(Pen98& p, int x, int y, int w, int h) { p.rc(x, y, w, h, IS); p.end(ID, IK, true); p.rc(x + 2, y + 2, w - 4, 3, IN9); p.px(x + w - 4, y + 3, IW); p.px(x + w - 6, y + 3, IW); p.rc(x + 2, y + 6, w - 4, h - 8, IW); p.flat(); }
 static void folder98(Pen98& p, bool paper) {
@@ -51,9 +58,11 @@ static const struct { const char* n; Draw98 f; } SET98[] = {
         static const char* const A[] = { "....P....", "....P....", "...PPP...", "PPPPPPPPP", ".PPPPPPP.", "..PPPPP..", "..PPPPP..", ".PPP.PPP.", ".P.....P." }; for (int i = 0; i < 9; i++) p.row(11, 11 + i, A[i]); p.end(IU, IU); p.px(14, 14, IW); p.px(14, 15, IW); p.flat();
         p.ln(28, 12, 22, 22, IY, 2); p.ln(30, 13, 24, 23, IO); p.ln(27, 11, 28, 11, IP, 2); p.end(IO, IK); p.rc(21, 23, 2, 2, IW); p.px(20, 25, IK); p.flat(); } },
     { "gear", [](Pen98& p) {   // a little console with sliders and a knob, and the screwdriver
-        p.pg({ { 2, 7 }, { 6, 3 }, { 28, 3 }, { 24, 7 } }, IW); p.pg({ { 25, 7 }, { 28, 4 }, { 28, 22 }, { 25, 26 } }, Dye(ID, IS)); p.rc(2, 7, 23, 20, IS); p.end(ID, IK); p.ln(2, 7, 24, 7, IW); p.ln(2, 7, 2, 26, IW); p.ln(25, 7, 25, 26, ID); p.ln(3, 26, 25, 26, ID); p.flat();
-        for (int i = 0; i < 3; i++) { const int x = 6 + i * 5, y[3] = { 17, 12, 20 }; p.rc(x, 10, 1, 14, IK); p.rc(x + 1, 10, 1, 14, IW); p.flat(); p.rc(x - 1, y[i], 3, 3, i == 0 ? IR : i == 1 ? IY : IB); p.end(ID, IK); } p.el(21, 12, 2.5f, 2.5f, IW); p.end(ID, IK); p.px(22, 11, IK); p.px(21, 12, IK); p.rc(20, 17, 3, 2, IG); p.end(ID, IW);
-        p.ln(16, 29, 20, 25, IS); p.ln(16, 28, 20, 24, IW); p.end(ID, IK); p.ln(21, 23, 27, 17, IR, 3); p.ln(23, 25, 29, 19, IM); p.ln(21, 23, 27, 17, Dye(IW, IR)); p.end(IM, IK); } },
+        box98(p, "K A 2 7 23 20 4"
+            "|!n R k 6 10 6 23;L w 7 10 7 23;R k 11 10 11 23;L w 12 10 12 23;R k 16 10 16 23;L w 17 10 17 23"
+            "|R r 5 17 7 19;L w 5 17 7 17|R y 10 12 12 14;L w 10 12 12 12|R b 15 19 17 21;L c 15 19 17 19"
+            "|E w 19 10 23 14|!n X k 21 12 22 11|!n R d 19 17 22 18;R g 20 17 22 18"
+            "|@screwdriver 17 16 15"); } },
     { "trashcan", [](Pen98& p) {
         p.pg({ { 5, 10 }, { 25, 10 }, { 23, 27 }, { 20, 29 }, { 10, 29 }, { 7, 27 } }, IS); p.end(ID, IK); p.pg({ { 19, 11 }, { 25, 11 }, { 23, 27 }, { 19, 28 } }, Dye(ID, IS)); p.ln(6, 11, 8, 26, IW); for (int i = 0; i < 4; i++) { const int x = 10 + i * 3 + (i > 1); p.ln(x, 12, x + (i < 2), 27, ID); p.ln(x + 1, 12, x + 1 + (i < 2), 27, IW); } p.ln(23, 12, 22, 26, ID); p.flat();
         p.rc(2, 13, 2, 5, IS); p.end(ID, IK); p.rc(27, 13, 2, 5, IS); p.end(ID, IK); p.rc(3, 14, 1, 3, IK); p.rc(27, 14, 1, 3, IK); p.flat();
@@ -87,18 +96,18 @@ static const struct { const char* n; Draw98 f; } SET98[] = {
         p.ln(15, 20, 9, 21, IK); p.ln(9, 21, 6, 18, IK); p.px(7, 17, IK); p.ln(16, 20, 22, 21, IK); p.ln(22, 21, 25, 18, IK); p.px(24, 17, IK); p.ln(14, 23, 18, 23, IM); p.flat(); p.ln(19, 23, 26, 25, IW, 2); p.px(27, 25, IR); p.px(27, 26, IR); p.end(ID, IK);
         p.ln(2, 29, 9, 17, IO, 4); p.end(IO, IK); p.ln(2, 29, 9, 17, Dye(IY, IO), 3); for (int i = 0; i < 3; i++) p.ln(3 + i * 2, 27 - i * 4, 6 + i * 2, 27 - i * 4, IW); p.flat(); } },
     { "computer", [](Pen98& p) {   // the door is on the screen, too
-        p.pg({ { 3, 24 }, { 7, 21 }, { 29, 21 }, { 26, 24 } }, IW); p.pg({ { 26, 24 }, { 29, 21 }, { 29, 26 }, { 26, 29 } }, ID); p.rc(3, 24, 23, 5, IS); p.end(ID, IK); p.ln(3, 24, 25, 24, IW); p.rc(16, 26, 8, 1, IK); p.rc(6, 26, 2, 1, IG); p.rc(9, 26, 2, 1, IO); p.flat(); p.rc(11, 20, 10, 2, ID); p.end(ID, IK);
-        p.pg({ { 5, 4 }, { 8, 1 }, { 28, 1 }, { 25, 4 } }, IW); p.pg({ { 25, 4 }, { 28, 1 }, { 28, 16 }, { 25, 19 } }, Dye(ID, IS)); p.rc(5, 4, 20, 16, IS); p.end(ID, IK); p.ln(5, 4, 24, 4, IW); p.ln(5, 4, 5, 19, IW); p.rc(7, 6, 16, 12, ID); p.rc(8, 7, 15, 11, IW); p.rc(8, 7, 14, 10, IT); p.rc(8, 7, 14, 1, IK); p.rc(8, 7, 1, 10, IK); p.rc(12, 9, 6, 8, IY); p.pg({ { 12, 9 }, { 15, 10 }, { 15, 16 }, { 12, 16 } }, IB); p.px(14, 13, IW); p.px(21, 18, IG); p.flat(); } },
-    { "pcmouse", [](Pen98& p) {
-        p.pg({ { 2, 19 }, { 18, 11 }, { 29, 20 }, { 13, 29 } }, Dye(IB, IN9)); p.end(IB, IK); p.ln(16, 12, 13, 8, IK); p.ln(13, 8, 15, 4, IK); p.ln(15, 4, 21, 5, IK); p.ln(21, 5, 27, 2, IK); p.ln(14, 8, 16, 5, ID); p.flat();
-        p.pg({ { 12, 13 }, { 16, 11 }, { 20, 13 }, { 24, 18 }, { 24, 21 }, { 20, 24 }, { 16, 24 }, { 10, 18 }, { 10, 15 } }, IS); p.end(ID, IK); p.pg({ { 24, 19 }, { 24, 21 }, { 20, 24 }, { 16, 24 }, { 12, 20 }, { 18, 21 } }, Dye(ID, IS)); p.ln(11, 15, 15, 12, IW, 2); p.ln(13, 18, 19, 14, ID); p.ln(13, 13, 16, 16, ID); p.ln(14, 19, 18, 17, IW); p.flat(); } },
+        box98(p, "K A 2 25 24 4 4;R k 16 26 23 26;X g 4 27;L d 4 26 10 26"
+            "|K A 4 5 20 17 4;I t 6 7 21 19;X g 21 20"
+            "|!n R k 11 9 17 18;R y 12 10 16 18;P b 12 10 14 11 14 18 12 18;X w 14 14;L k 8 18 19 18"); } },
+    { "pcmouse", [](Pen98& p) {   // seen from above, on its mat
+        box98(p, "R b 2 9 29 30;L c 2 30 2 9 29 9;L n 29 10 29 30 3 30|@mouse 5 0 26"); } },
     { "speaker", [](Pen98& p) {
-        p.pg({ { 3, 6 }, { 7, 2 }, { 21, 2 }, { 18, 6 } }, IW); p.pg({ { 18, 6 }, { 21, 2 }, { 21, 25 }, { 18, 29 } }, Dye(ID, IS)); p.rc(3, 6, 15, 23, IS); p.end(ID, IK); p.ln(3, 6, 17, 6, IW); p.ln(3, 6, 3, 28, IW); p.flat(); p.el(10, 11, 2.6f, 2.6f, IK); p.px(9, 10, IS); p.end(ID, IW); p.el(10, 20, 5.2f, 5.2f, IK); p.el(10, 20, 3.8f, 3.8f, Dye(IK, ID)); p.el(10, 20, 1.6f, 1.6f, IS); p.px(9, 19, IW); p.end(ID, IW); p.rc(14, 26, 2, 1, IG); p.flat();
-        for (int i = 0; i < 2; i++) for (int y = -6 - i * 4; y <= 6 + i * 4; y++) { const float r = 9.f + i * 4; if (r * r < y * y) continue; const int x = 16 + (int)sqrtf(r * r - y * y); if (x > 22 + i * 3) p.rc(x, 14 + y, 1, 1, i ? IB : IN9); } p.flat(); } },
-    { "modem", [](Pen98& p) {
-        p.ln(5, 14, 3, 9, IK); p.ln(3, 9, 7, 5, IK); p.ln(7, 5, 11, 9, IK); p.ln(11, 9, 15, 6, IK); p.flat(); p.rc(15, 3, 4, 5, IS); p.rc(18, 4, 1, 4, ID); p.end(ID, IK); p.ln(19, 5, 21, 5, IO); p.ln(19, 7, 21, 7, IO); p.flat();
-        p.pg({ { 1, 20 }, { 6, 14 }, { 29, 14 }, { 25, 20 } }, IS); p.pg({ { 25, 20 }, { 29, 14 }, { 29, 21 }, { 25, 27 } }, ID); p.rc(1, 20, 24, 7, IS); p.end(ID, IK); p.pg({ { 3, 19 }, { 7, 15 }, { 27, 15 }, { 24, 19 } }, Dye(IW, IS)); p.ln(1, 20, 24, 20, IW); p.ln(1, 20, 1, 26, IW); p.ln(10, 16, 22, 16, ID); p.ln(9, 18, 21, 18, ID); p.rc(3, 22, 20, 3, IK); static const u32 C[] = { IR, IR, IM, IG, IR, IM, IG }; for (int i = 0; i < 7; i++) p.rc(4 + i * 3, 23, 1, 1, C[i]); p.flat();
-        p.pg({ { 26, 1 }, { 22, 7 }, { 25, 7 }, { 23, 12 }, { 29, 5 }, { 26, 5 }, { 28, 1 } }, IY); p.end(IO, IK); } },
+        box98(p, "K A 2 6 15 23 4|E k 7 8 12 13;X w 8 9;X s 9 10|E k 4 15 15 26;E d 6 17 13 24;E s 8 19 11 22;X w 8 19 9 19|!n R g 14 27 15 27"
+            "|!n L n 23 11 24 12 24 18 23 19;L b 26 8 27 9 28 11 28 19 27 21 26 22"); } },
+    { "modem", [](Pen98& p) {   // the cable goes in at the back
+        box98(p, "!n L k 7 15 7 9 9 7 13 7|R s 14 5 17 9;L w 14 5 17 5|!n L o 18 6 20 6;L o 18 8 20 8"
+            "|K A 2 18 24 9 4;L d 8 15 22 15|!n R k 4 21 23 24;X r 6 22 9 22 15 22;X m 12 22 18 22;X g 21 22"
+            "|P y 26 1 22 7 25 7 23 12 29 5 26 5 28 1"); } },
     { "clock", [](Pen98& p) {   // an alarm clock with two bells
         p.ln(8, 25, 5, 29, IS, 2); p.end(ID, IK); p.ln(21, 25, 24, 29, IS, 2); p.end(ID, IK); p.rc(14, 1, 3, 3, IS); p.end(ID, IK); p.el(8, 6, 4.6f, 3.6f, IY); p.ln(9, 9, 12, 6, IO); p.px(6, 4, IW); p.px(7, 4, IW); p.end(IO, IK); p.el(22, 6, 4.6f, 3.6f, Dye(IY, IO)); p.px(20, 4, IW); p.end(IO, IK);
         p.el(15, 17, 11.4f, 11.4f, IB); for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { const float u = x - 15.f, v = y - 17.f; if (u * u + v * v <= 130 && u + v > 7) p.px(x, y, Dye(IB, IN9)); } p.ln(6, 13, 10, 8, IC); p.end(IN9, IK); p.el(15, 17, 8.4f, 8.4f, IW); p.end(IN9, IC);
@@ -109,9 +118,9 @@ static const struct { const char* n; Draw98 f; } SET98[] = {
         p.ln(23, 23, 28, 28, IO, 2); p.ln(23, 23, 28, 28, IY); p.end(IO, IK); p.el(18.5f, 17.5f, 6.8f, 6.8f, IS); p.end(ID, IK); p.el(18.5f, 17.5f, 5.2f, 5.2f, Dye(IC, IW)); p.ln(15, 16, 17, 14, IW, 2); p.flat(); } },
     { "newburst", [](Pen98& p) { std::vector<Pt> v; for (int i = 0; i < 24; i++) { const float a = i * TAU / 24, r = i & 1 ? 9.f : 13.6f; v.push_back({ floorf(15.5f + r * cosf(a)), floorf(15 + r * sinf(a)) }); } p.pg(v, IR); p.end(IM, IK); p.el(15, 15, 8.2f, 8.2f, Dye(IY, IW)); p.end(IY, IO); p.rc(14, 9, 3, 8, IR); p.rc(14, 19, 3, 3, IR); p.end(IR, IM); } },
     { "joystick", [](Pen98& p) {
-        p.pg({ { 3, 21 }, { 9, 16 }, { 28, 16 }, { 23, 21 } }, ID); p.pg({ { 23, 21 }, { 28, 16 }, { 28, 23 }, { 23, 28 } }, IK); p.rc(3, 21, 20, 7, Dye(IK, ID)); p.end(ID, IK); p.ln(3, 21, 22, 21, IS); p.flat(); p.el(21, 18, 2.4f, 1.2f, IR); p.px(20, 17, IW); p.end(IM, IK); p.el(13, 18, 4, 1.6f, IK); p.flat(); p.ln(13, 17, 11, 9, IS, 2); p.ln(12, 9, 14, 17, ID); p.end(ID, IK); p.ball(11, 6, 4.6f, IW, IR, IM); p.end(IM, IK); } },
+        box98(p, "K d 2 22 22 7 5|!n E k 9 18 17 20;E r 20 18 24 20"); p.ln(13, 18, 12, 9, IS, 2); p.ln(13, 9, 14, 18, ID); p.end(ID, IK); p.ball(12, 6, 4.6f, IW, IR, IM); p.end(IM, IK); } },
     { "downloadicon", [](Pen98& p) {
-        p.pg({ { 2, 21 }, { 7, 16 }, { 29, 16 }, { 25, 21 } }, IW); p.pg({ { 25, 21 }, { 29, 16 }, { 29, 23 }, { 25, 28 } }, ID); p.rc(2, 21, 23, 7, IS); p.end(ID, IK); p.ln(2, 21, 24, 21, IW); p.rc(5, 24, 12, 1, IK); p.rc(20, 24, 2, 1, IG); p.flat(); p.pg({ { 11, 2 }, { 18, 2 }, { 18, 10 }, { 23, 10 }, { 15, 19 }, { 14, 19 }, { 6, 10 }, { 11, 10 } }, Dye(IG)); p.pg({ { 16, 2 }, { 18, 2 }, { 18, 11 }, { 23, 11 }, { 16, 18 } }, Dye(IG, IE)); p.end(IE, IK, true); } },
+        box98(p, "K A 2 22 23 7 5;R k 5 25 16 25;X g 20 25 21 25|P g 11 1 18 1 18 9 23 9 15 17 14 17 6 9 11 9;L w 11 9 11 1 18 1;L e 18 2 18 9 23 9 15 17"); } },
     { "exclaim", [](Pen98& p) {   // somebody has something to say
         p.rc(5, 2, 21, 20, IW); p.rc(3, 4, 25, 16, IW); p.rc(4, 3, 23, 18, IW); p.pg({ { 17, 21 }, { 23, 21 }, { 25, 28 } }, IW); p.end(ID, IK); p.ln(6, 21, 24, 21, IS); p.rc(27, 6, 1, 13, IS); p.rc(14, 5, 4, 9, IB); p.rc(15, 14, 2, 1, IB); p.rc(14, 17, 4, 2, IB); p.rc(17, 6, 1, 8, IN9); p.rc(14, 18, 4, 1, IN9); p.flat(); } },
     { "warning", [](Pen98& p) { p.pg({ { 14, 2 }, { 16, 2 }, { 29, 26 }, { 28, 28 }, { 2, 28 }, { 1, 26 } }, IY); p.end(IO, IK); p.ln(27, 27, 3, 27, IO); p.ln(4, 25, 14, 6, IW); p.rc(14, 10, 3, 9, IK); p.rc(14, 22, 3, 3, IK); p.flat(); } },
@@ -119,7 +128,7 @@ static const struct { const char* n; Draw98 f; } SET98[] = {
     { "scroll", [](Pen98& p) {
         p.rc(6, 5, 19, 21, Dye(IY, IW)); p.end(IO, IK); p.rc(3, 2, 23, 4, Dye(IW, IY)); p.rc(4, 5, 22, 1, IO); p.end(IO, IK); p.rc(5, 25, 23, 4, Dye(IW, IY)); p.rc(6, 28, 21, 1, IO); p.end(IO, IK); p.rc(3, 3, 2, 2, IO); p.rc(26, 26, 2, 2, IO); for (int i = 0; i < 5; i++) p.ln(9, 10 + i * 3, 21 - i % 2 * 4, 10 + i * 3, IM); p.flat(); } },
     { "floppy", [](Pen98& p) { p.pg({ { 3, 3 }, { 25, 3 }, { 28, 6 }, { 28, 28 }, { 3, 28 } }, IB); p.end(IB, IK, true); p.rc(9, 3, 13, 9, IS); p.rc(17, 5, 3, 5, IN9); p.ln(9, 3, 9, 11, IW); p.rc(6, 15, 19, 13, IW); p.rc(6, 15, 19, 2, IR); for (int i = 0; i < 3; i++) p.ln(8, 19 + i * 3, 22, 19 + i * 3, IS); p.rc(27, 8, 1, 20, IN9); p.flat(); } },
-    { "gift", [](Pen98& p) { p.pg({ { 3, 14 }, { 8, 9 }, { 28, 9 }, { 23, 14 } }, IC); p.pg({ { 23, 14 }, { 28, 9 }, { 28, 23 }, { 23, 28 } }, IN9); p.rc(3, 14, 20, 14, Dye(IB)); p.end(IT, IK); p.rc(11, 14, 4, 14, IR); p.ln(14, 14, 14, 27, IM); p.pg({ { 11, 14 }, { 16, 9 }, { 19, 9 }, { 14, 14 } }, IR); p.pg({ { 25, 12 }, { 26, 11 }, { 26, 25 }, { 25, 26 } }, IM); p.flat(); p.el(12, 6, 3.6f, 2.6f, IR); p.px(12, 6, IM); p.px(13, 6, IM); p.end(IM, IK); p.el(20, 6, 3.6f, 2.6f, IR); p.px(19, 6, IM); p.px(20, 6, IM); p.end(IM, IK); p.rc(15, 6, 3, 3, IR); p.px(15, 6, IW); p.end(IM, IK); } },
+    { "gift", [](Pen98& p) { box98(p, "K b 3 15 20 14 6|!n P c 4 14 9 9 28 9 23 14;L c 3 15 3 28;R r 11 15 14 28;L m 14 15 14 28;P r 12 14 17 9 20 9 15 14;L r 6 12 26 12;L m 26 12 26 24"); p.el(12, 6, 3.6f, 2.6f, IR); p.px(12, 6, IM); p.px(13, 6, IM); p.end(IM, IK); p.el(20, 6, 3.6f, 2.6f, IR); p.px(19, 6, IM); p.px(20, 6, IM); p.end(IM, IK); p.rc(15, 6, 3, 3, IR); p.px(15, 6, IW); p.end(IM, IK); } },
     { "pricetag", [](Pen98& p) { p.pg({ { 4, 13 }, { 12, 5 }, { 17, 5 }, { 28, 17 }, { 16, 28 }, { 4, 17 } }, Dye(IY, IW)); p.end(IO, IK); p.el(11, 11, 1.8f, 1.8f, IK); p.ln(10, 10, 5, 4, IR); p.ln(5, 4, 2, 6, IR); static const char* const A[] = { "..K..", ".KKKK", "K.K..", ".KKK.", "..K.K", "KKKK.", "..K.." }; for (int i = 0; i < 7; i++) p.row(15, 14 + i, A[i]); p.flat(); } },
     { "pencil", [](Pen98& p) { p.rc(3, 6, 18, 22, IW); p.end(ID, IK); for (int i = 0; i < 5; i++) p.ln(6, 10 + i * 3, 13 - i, 10 + i * 3, ID); p.flat(); p.pg({ { 25, 2 }, { 29, 6 }, { 17, 20 }, { 12, 15 } }, IY); p.pg({ { 28, 5 }, { 29, 6 }, { 17, 20 }, { 15, 18 } }, IO); p.pg({ { 25, 2 }, { 29, 6 }, { 27, 8 }, { 23, 4 } }, IP); p.pg({ { 12, 15 }, { 17, 20 }, { 10, 22 } }, IW); p.end(IO, IK); p.rc(10, 21, 2, 2, IK); p.flat(); } },
     { "lock", [](Pen98& p) { for (int y = 2; y < 16; y++) for (int x = 6; x < 26; x++) { const float r = y < 10 ? hypotf(x - 15.5f, y - 10.f) : fabsf(x - 15.5f); if (r < 7.6f && r > 4.6f) p.px(x, y, x + y < 19 ? Dye(IW) : r > 6.2f ? Dye(IS) : Dye(IS, ID)); } p.end(ID, IK); p.rc(5, 14, 22, 15, IY); p.rc(5, 14, 22, 1, IW); p.rc(5, 14, 1, 15, IW); p.rc(22, 15, 5, 14, Dye(IY, IO)); p.rc(6, 28, 21, 1, IO); p.end(IO, IK); p.el(15.5f, 19, 2.2f, 2.2f, IK); p.rc(15, 20, 2, 5, IK); p.flat(); } },
@@ -133,7 +142,7 @@ static const struct { const char* n; Draw98 f; } SET98[] = {
     { "tb_home", [](Pen98& p) { p.rc(13, 2, 3, 5, IR); p.end(IM, IK); p.rc(4, 9, 12, 8, IW); p.end(ID, IK); p.pg({ { 10, 2 }, { 18, 10 }, { 2, 10 } }, IR); p.end(IM, IK); p.rc(6, 12, 3, 3, IC); p.rc(11, 12, 3, 5, IO); p.flat(); } },
     { "tb_reload", [](Pen98& p) { p.pg({ { 3, 1 }, { 12, 1 }, { 16, 5 }, { 16, 18 }, { 3, 18 } }, IW); p.end(ID, IK); p.ln(12, 1, 12, 5, IK); p.ln(12, 5, 16, 5, IK); for (int y = 0; y < 20; y++) for (int x = 0; x < 20; x++) { const float u = x - 9.5f, v = y - 11.f, r = hypotf(u, v); if (r < 4.8f && r > 3 && fabsf(v - u * .3f) > 1.1f) p.px(x, y, IE); } p.rc(12, 7, 1, 4, IE); p.rc(10, 10, 3, 1, IE); p.rc(6, 12, 1, 4, IE); p.rc(6, 12, 3, 1, IE); p.flat(); } },
     { "tb_stop", [](Pen98& p) { p.pg({ { 6, 1 }, { 13, 1 }, { 18, 6 }, { 18, 13 }, { 13, 18 }, { 6, 18 }, { 1, 13 }, { 1, 6 } }, IR); p.end(IM, IK); p.ln(6, 6, 12, 12, IW, 2); p.ln(12, 6, 6, 12, IW, 2); p.flat(); } },
-    { "tb_random", [](Pen98& p) { p.pg({ { 2, 5 }, { 10, 1 }, { 18, 5 }, { 10, 9 } }, IW); p.pg({ { 2, 6 }, { 9, 10 }, { 9, 18 }, { 2, 14 } }, IS); p.pg({ { 18, 6 }, { 10, 10 }, { 10, 18 }, { 18, 14 } }, ID); p.end(ID, IK); p.rc(9, 4, 2, 2, IR); p.rc(4, 9, 1, 2, IK); p.rc(6, 14, 1, 2, IK); p.rc(12, 10, 1, 2, IW); p.rc(14, 11, 1, 2, IW); p.rc(16, 12, 1, 2, IW); p.flat(); } },
+    { "tb_random", [](Pen98& p) { box98(p, "Q s 1 1 8|!n R r 8 4 10 5;R k 3 8 3 9;R k 6 13 6 14;R w 11 14 11 15;R w 13 11 13 12;R w 15 8 15 9"); } },
     { "tb_source", [](Pen98& p) { p.pg({ { 2, 1 }, { 12, 1 }, { 16, 5 }, { 16, 18 }, { 2, 18 } }, IW); p.end(ID, IK); p.ln(12, 1, 12, 5, IK); p.ln(12, 5, 16, 5, IK); p.ln(4, 11, 7, 8, IB); p.ln(4, 11, 7, 14, IB); p.ln(14, 11, 11, 8, IB); p.ln(14, 11, 11, 14, IB); p.ln(8, 14, 10, 8, IR); p.flat(); } },
     { "tb_keep", [](Pen98& p) { folder98(p, false); u32 q[1024]; std::copy_n(p.out, 1024, q); std::fill_n(p.out, 1024, INO); p.pg({ { 1, 4 }, { 3, 2 }, { 7, 2 }, { 9, 4 }, { 17, 4 }, { 17, 16 }, { 1, 16 } }, Dye(IY, IW)); p.end(IO, IK, true); static const char* const A[] = { ".RR.RR.", "RWRRRRR", "RRRRRRR", ".RRRRR.", "..RRR..", "...R..." }; for (int i = 0; i < 6; i++) p.row(6, 7 + i, A[i]); p.flat(); } },
 };
