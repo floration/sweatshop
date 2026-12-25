@@ -10,10 +10,16 @@ static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "
     "wood", "stone", "copper", "rose gold", "slime", "lava", "sunset", "candy cane", "dithered fade", "mosaic", "stained glass", "pearl", "scanlines", "x-ray", "fur", "snow cap" };
 enum { B_NONE, B_SOLID, B_GRAD, B_STARS, B_MARBLE, B_CLOUDS, B_GRID, B_CHECKER, B_STRIPES, B_HALFTONE, B_PLASMA, B_BURST, B_STATIC, B_MATRIX, B_BUBBLES, B_SWIRL, B_LEOPARD, B_WATER, B_CIRCUIT, B_CAMO, B_STEEL, B_PAPER, B_GRAPH, B_WARP, B_TUNNEL, B_CONFETTI, B_BRICK, B_FIRE, B_RIBBONS, B_CONTOUR, B_OPART, B_PLAID, B_HEARTS,
        B_DOTS, B_ZIGZAG, B_SCALES, B_HONEY, B_ZEBRA, B_TIGER, B_WOOD, B_SUNSET, B_CITY, B_MOUNT, B_SEA, B_RAIN, B_SNOW, B_LIGHTNING, B_GALAXY, B_MAZE, B_BLOCKS, B_ARGYLE, B_HOUND, B_BARS, B_BULLSEYE, B_MOIRE, B_BASKET, B_STARP, B_TERRAZZO,
-       B_LAVA, B_MEADOW, B_EMBOSS, B_FLOWERP, B_PLATE, B_CURTAIN, B_BOKEH, B_DAMASK, B_BLUEPRINT, B_NOTEBOOK, B_PUZZLE, B_RIPPLES, B_DIGICAMO, B_EYES, B_FENCE, B_DENIM, B_CORK, B_VHS, B_SPOTS, B_LEDS, B_FLOOR, B_KALEIDO, B_COUNT };
+       B_LAVA, B_MEADOW, B_EMBOSS, B_FLOWERP, B_PLATE, B_CURTAIN, B_BOKEH, B_DAMASK, B_BLUEPRINT, B_NOTEBOOK, B_PUZZLE, B_RIPPLES, B_DIGICAMO, B_EYES, B_FENCE, B_DENIM, B_CORK, B_VHS, B_SPOTS, B_LEDS, B_FLOOR, B_KALEIDO,
+       B_P0, B_PGRAY = B_P0, B_PBOXES, B_PCARGO, B_PBUTTONS, B_PCOBBLE, B_PWHEEL, B_PCRITTER, B_PDAISY, B_PDIAMOND, B_PDIZZY, B_PKEY, B_PSTAIRS, B_PPAISLEY, B_PQUILT, B_PROUND, B_PDOG, B_PTHATCH, B_PTULIP, B_PWAFFLE, B_PSAILS, B_PGINGHAM, B_PPLUS, B_PWEAVE, B_PPAWS,
+       B_RIVETS, B_RINGS, B_PARQUET, B_BUBWALL, B_GREEK, B_BIGHOUND, B_PINSTRIPE, B_STRAW, B_CUBES, B_CLAY, B_PYRAMID, B_DOTWAVE, B_LINKS, B_GOLDW, B_SAND, B_KNIT, B_PAVERS, B_FOREST, B_PLASTER, B_SETUPKEYS, B_SETUPBLOCKS, B_SETUPFADE, B_WINSKY, B_WINAQUA, B_RUG, B_ARCHES, B_CASTLE, B_LEAVES, B_FLOCK,
+       B_FLYWIN, B_PIPES, B_MYSTIFY, B_MAZE3D, B_DEFRAG, B_MINES, B_CARDBACK, B_CUP, B_ARCADE, B_BUSSEAT, B_FOIL, B_GRANITE, B_TIEDYE, B_DROPS, B_VGA, B_COUNT };
 static const char* const B_NAMES[] = { "none", "solid", "gradient", "stars", "marble", "clouds", "horizon grid", "checker", "stripes", "halftone", "plasma", "sunburst", "tv static", "code rain", "bubbles", "swirl", "leopard", "water", "circuit", "camo", "steel", "paper", "graph paper", "warp speed", "tunnel", "confetti", "bricks", "fire", "ribbons", "contours", "op art", "plaid", "hearts",
     "polka dots", "zigzag", "scales", "honeycomb", "zebra", "tiger", "wood", "sunset sky", "night city", "mountains", "deep sea", "rain", "snowfall", "lightning", "galaxy", "maze", "color noise", "argyle", "houndstooth", "color bars", "bullseye", "moire", "basket weave", "star print", "terrazzo",
-    "lava", "meadow", "embossed tile", "flower print", "diamond plate", "curtain", "bokeh", "damask", "blueprint", "notebook", "jigsaw", "ripples", "pixel camo", "eye print", "chain link", "denim", "cork", "vhs", "spotlights", "led wall", "floor tiles", "kaleidoscope" };
+    "lava", "meadow", "embossed tile", "flower print", "diamond plate", "curtain", "bokeh", "damask", "blueprint", "notebook", "jigsaw", "ripples", "pixel camo", "eye print", "chain link", "denim", "cork", "vhs", "spotlights", "led wall", "floor tiles", "kaleidoscope",
+    "win gray", "win boxes", "win cargo", "win buttons", "win cobbles", "win pinwheels", "win critters", "win daisies", "win diamonds", "win dizzy", "win tiny key", "win stairs", "win paisley", "win quilt", "win beads", "win terriers", "win thatch", "win tulips", "win waffle", "win sails", "win gingham", "win pluses", "win weave", "win paws",
+    "win rivets", "win circles", "win parquet", "win bubbles", "win greek key", "win houndstooth", "win pinstripe", "win straw mat", "win red blocks", "win clay tiles", "win pyramids", "win dot waves", "win metal links", "win gold weave", "win sandstone", "win knit", "win pavers", "win forest", "win plaster", "win setup keys", "win setup cubes", "win setup fade", "win sky", "win aquarium", "win rug", "win arches", "win castle", "win leaves", "win flock",
+    "flying windows", "3D pipes", "mystify", "3D maze", "defrag", "minefield", "card back", "paper cup", "arcade carpet", "bus seat", "crumpled foil", "granite", "tie dye", "water drops", "vga dither" };
 static_assert(sizeof F_NAMES / sizeof *F_NAMES == F_COUNT && sizeof B_NAMES / sizeof *B_NAMES == B_COUNT, "a fill or background has no name");
 
 struct Sty { int fill = F_FLAT; C4 a = { 1, 1, 1, 1 }, b = { 0, 0, 0, 1 }, ink = { 0, 0, 0, 1 }; float ow = 0, t = 0, S = 3; int seed = 0, pad = 0; bool motif = false; C4 pal[6]; };
@@ -92,7 +98,9 @@ static void flames(Cv& cv, const Reg& r, float t, float S, float H, int seed, co
 }
 
 // ------------------------------------------------------------------ backgrounds, evaluated once per finished pixel; all of them tile and loop
+#include "winbgs.h"
 static C4 bgColor(int k, int x, int y, int W, int H, float t, const C4* pal, int sd) {
+    if (k >= B_P0) return winColor(k, x, y, W, H, t, pal, sd);
     float u = (x + .5f) / W, v = (y + .5f) / H; C4 A = pal[0], M = pal[1], N = pal[2], C = pal[3], L = pal[4], I = pal[5]; float cx = (x + .5f - W / 2.f) / H, cy = v - .5f, rad = sqrtf(cx * cx + cy * cy), ang = atan2f(cy, cx) / TAU; int nx = std::max(1, (int)(W / 16.f + .5f)), ny = std::max(1, (int)(H / 16.f + .5f)); auto fb = [&](int f, int s, float ox = 0, float oy = 0) { return pfbm(u * nx * f / 2.f + ox, v * ny * f / 2.f + oy, std::max(1, nx * f / 2), std::max(1, ny * f / 2), sd + s); };
     switch (k) {
     case B_SOLID: return A;

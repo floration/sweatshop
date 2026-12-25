@@ -54,8 +54,13 @@ WHAT IS IN IT
                 counter, popup, bullet, tiling background, loading bar, web ring,
                 avatar, ticket, trading card. Most have several layouts.
   452 animated motifs in 16 categories, 17 ways to arrange one or two of them
-  and 11 ways to color them. 61 fills, 80 backgrounds, 46 solids in 29 materials,
+  and 11 ways to color them. 61 fills, 148 backgrounds, 46 solids in 29 materials,
   219 palettes, 96 fonts, plus borders, extras, motions and letter shapes.
+  68 of the backgrounds are after the Windows 3.1 to 98 desktop and other 90s
+  surfaces: 8x8 desktop patterns, wallpapers, setup screens, screen savers, bus
+  seats, arcade carpet. Type "win" in the background picker to see the Windows
+  ones. Some variations use the classic 16 colors, others the gif's palette. As a
+  "background" gif they are cut so that they repeat without a seam.
 
 SIGNATURES
   36 styles     cybercore, y2k tech, scifi hud, japanese techno, industrial
@@ -93,7 +98,8 @@ BUILD
   libraries. The fonts in assets\fonts are from ..\fonts plus Determination.
   src\styles*.h  the styles, one row of plain text each; copy one to add one
   src\clip*.h    the motifs; motifs.h is the list with their categories
-  src\draw.h     fills, backgrounds, flames, lettering (more in fills2.h, bgs2.h)
+  src\draw.h     fills, backgrounds, flames, lettering (more in fills2.h, bgs2.h,
+                 winbgs.h)
   src\solid.h    3D (more in solids2.h)
   src\gen.h      recipes, dice, layouts (more in kinds2.h)
   src\sigdata.h  signature styles, words and everything there is to be a fan of
@@ -102,5 +108,5 @@ BUILD
   src\app.h      the program
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
-  solids kinds styles strip files ui sigs sigfiles) and puts pictures and a log in
+  winbgs solids kinds styles strip files ui sigs sigfiles) and puts pictures and a log in
   test_results\.
