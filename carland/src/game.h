@@ -47,7 +47,7 @@ struct Cond { float part[PT_COUNT], hp, pull; double km; bool salv; int nd; vec3
 struct Owned { bool own; Tune t; int paint; Cond c; };
 struct Biz { int level; double from; };   // a place of yours: how built up it is, and the hour its till was last emptied
 enum JobKind { JK_DELIVERY, JK_TRUCK, JK_TOW, JK_AMBO, JK_FIRE, NJOB };
-struct RaceRec { int place; float time; };
+struct RaceRec { int place; float time; double wonAt; };   // wonAt: distance driven (SV.driven) at the last win, for the repeat-win prize
 struct Save {
     u32 seed; long long money; int car; Owned cars[NCARS]; double px, pz; float py, yaw, tod;   // py: height, so a car left up on a motorway is still up there
     std::unordered_set<u64> found; std::unordered_map<u64, RaceRec> races; std::unordered_map<u64, int> traps; std::unordered_set<u64> vistas;
@@ -66,28 +66,36 @@ static void newSave(u32 seed) {
     SV.rep = 0; SV.winK[0] = SV.winK[1] = SV.winK[2] = 0; SV.escapes = SV.busts = SV.smashed = SV.bestStars = 0; SV.chal = 0;
 }
 static void savPath(char* o) { snprintf(o, MAX_PATH, "%scarland.sav", g_data); }
+// The save is built as text on the main thread, then written to disk on a worker so a big save never hitches a frame.
+// Explored chunks are stored as runs along each row ("xr z x0 count"), which keeps the file small after hours of driving.
+static std::thread g_saveTh;
+static void appendf(std::string& o, const char* fmt, ...) { char b[512]; va_list a; va_start(a, fmt); int n = vsnprintf(b, sizeof b, fmt, a); va_end(a); if (n > 0) o.append(b, (size_t)tmin(n, (int)sizeof b - 1)); }
+static void saveFlush() { if (g_saveTh.joinable()) g_saveTh.join(); }
+static bool g_visit;   // looking round somebody else's world from a postcard: nothing there is saved
 static void writeSave() {
-    if (g_quiet) return; if (g_guest) { guestSave(); return; } storeCond(); char p[MAX_PATH], tp[MAX_PATH]; savPath(p); FILE* f = openSafe(p, tp); if (!f) return;
-    fprintf(f, "carland 5\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f %.2f\ntod %.3f\ndriven %.3f\nwins %d %d\ncareer %d %d %d %d %d %d %d %d %u\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.py, SV.tod, SV.driven, SV.wins, SV.events,
+    if (g_quiet || g_visit) return; if (g_guest) { guestSave(); return; } storeCond(); char p[MAX_PATH]; savPath(p); std::string o; o.reserve(64 * 1024);
+    appendf(o, "carland 5\nseed %u\nmoney %lld\ncar %d\npos %.3f %.3f %.4f %.2f\ntod %.3f\ndriven %.3f\nwins %d %d\ncareer %d %d %d %d %d %d %d %d %u\n", SV.seed, SV.money, SV.car, SV.px, SV.pz, SV.yaw, SV.py, SV.tod, SV.driven, SV.wins, SV.events,
         SV.rep, SV.winK[0], SV.winK[1], SV.winK[2], SV.escapes, SV.busts, SV.smashed, SV.bestStars, SV.chal);
-    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) fprintf(f, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
-    fprintf(f, "life %.3f %d %d %d %d %d %d\n", SV.hours, SV.jobs[0], SV.jobs[1], SV.jobs[2], SV.jobs[3], SV.jobs[4], SV.restored);
-    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) { const Cond& c = SV.cars[i].c; fprintf(f, "setup %d", i); for (int k = 0; k < ST_COUNT; k++) fprintf(f, " %d", setOf(SV.cars[i].t, k)); fprintf(f, "\ncond %d %.1f %.0f %.2f %d", i, c.hp, c.pull, c.km, c.salv ? 1 : 0); for (int k = 0; k < PT_COUNT; k++) fprintf(f, " %.3f", c.part[k]); fprintf(f, "\n");
-        for (int k = 0; k < c.nd; k++) fprintf(f, "dent %d %.2f %.2f %.2f %.3f\n", i, c.dentP[k].x, c.dentP[k].y, c.dentP[k].z, c.dentK[k]); }
-    for (auto& kv : SV.biz) fprintf(f, "biz %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.level, kv.second.from);
-    for (u64 k : SV.bought) fprintf(f, "bought %llu\n", (unsigned long long)k);
-    for (u64 k : SV.found) fprintf(f, "found %d %d\n", ckx(k), ckz(k));
-    for (auto& kv : SV.races) fprintf(f, "race %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.place, kv.second.time);
-    for (auto& kv : SV.traps) fprintf(f, "trap %d %d %d\n", ckx(kv.first), ckz(kv.first), kv.second);
-    for (u64 k : SV.vistas) fprintf(f, "vista %d %d\n", ckx(k), ckz(k));
-    for (u64 k : WLD.explored) fprintf(f, "x %d %d\n", ckx(k), ckz(k));
-    if (SV.hasWp) fprintf(f, "wp %.2f %.2f %s\n", SV.wpx, SV.wpz, SV.wpName);
-    closeSafe(f, p, tp);
+    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) appendf(o, "own %d %d %d %d %d %d %d\n", i, SV.cars[i].t.up[0], SV.cars[i].t.up[1], SV.cars[i].t.up[2], SV.cars[i].t.up[3], SV.cars[i].t.up[4], SV.cars[i].paint);
+    appendf(o, "life %.3f %d %d %d %d %d %d\n", SV.hours, SV.jobs[0], SV.jobs[1], SV.jobs[2], SV.jobs[3], SV.jobs[4], SV.restored);
+    for (int i = 0; i < NCARS; i++) if (SV.cars[i].own) { const Cond& c = SV.cars[i].c; appendf(o, "setup %d", i); for (int k = 0; k < ST_COUNT; k++) appendf(o, " %d", setOf(SV.cars[i].t, k)); appendf(o, "\ncond %d %.1f %.0f %.2f %d", i, c.hp, c.pull, c.km, c.salv ? 1 : 0); for (int k = 0; k < PT_COUNT; k++) appendf(o, " %.3f", c.part[k]); appendf(o, "\n");
+        for (int k = 0; k < c.nd; k++) appendf(o, "dent %d %.2f %.2f %.2f %.3f\n", i, c.dentP[k].x, c.dentP[k].y, c.dentP[k].z, c.dentK[k]); }
+    for (auto& kv : SV.biz) appendf(o, "biz %d %d %d %.3f\n", ckx(kv.first), ckz(kv.first), kv.second.level, kv.second.from);
+    for (u64 k : SV.bought) appendf(o, "bought %llu\n", (unsigned long long)k);
+    for (u64 k : SV.found) appendf(o, "found %d %d\n", ckx(k), ckz(k));
+    for (auto& kv : SV.races) appendf(o, "race %d %d %d %.3f %.1f\n", ckx(kv.first), ckz(kv.first), kv.second.place, kv.second.time, kv.second.wonAt);
+    for (auto& kv : SV.traps) appendf(o, "trap %d %d %d\n", ckx(kv.first), ckz(kv.first), kv.second);
+    for (u64 k : SV.vistas) appendf(o, "vista %d %d\n", ckx(k), ckz(k));
+    { std::vector<std::pair<int, int>> ex; ex.reserve(WLD.explored.size()); for (u64 k : WLD.explored) ex.push_back(std::make_pair(ckz(k), ckx(k))); std::sort(ex.begin(), ex.end());
+      for (size_t i = 0; i < ex.size();) { size_t j = i + 1; while (j < ex.size() && ex[j].first == ex[i].first && ex[j].second == ex[j - 1].second + 1) j++; appendf(o, "xr %d %d %d\n", ex[i].first, ex[i].second, (int)(j - i)); i = j; } }
+    if (SV.hasWp) appendf(o, "wp %.2f %.2f %s\n", SV.wpx, SV.wpz, SV.wpName);
+    saveFlush(); std::string path = p;
+    g_saveTh = std::thread([o, path]() { char tp[MAX_PATH]; FILE* f = openSafe(path.c_str(), tp); if (!f) return; fwrite(o.data(), 1, o.size(), f); closeSafe(f, path.c_str(), tp); });
 }
 static bool loadSave() {
-    char p[MAX_PATH]; savPath(p); FILE* f = fopen(p, "r"); if (!f) return false; newSave(1); char l[256]; bool ok = false; int ver = 0;
+    saveFlush(); char p[MAX_PATH]; savPath(p); FILE* f = fopen(p, "r"); if (!f) return false; newSave(1); char l[256]; bool ok = false; int ver = 0;
     while (fgets(l, sizeof l, f)) {
-        char k[32]; if (sscanf(l, "%31s", k) != 1) continue; const char* r = l + strlen(k); int a, b, c, d, e, g, h; double x, z; float y, t;
+        char k[32]; if (sscanf(l, "%31s", k) != 1) continue; const char* r = l + strlen(k); int a, b, c, d, e, g, h; double x = 0, z; float y, t;
         if (!strcmp(k, "carland")) { ok = true; sscanf(r, "%d", &ver); }
         else if (!strcmp(k, "seed")) sscanf(r, "%u", &SV.seed);
         else if (!strcmp(k, "money")) sscanf(r, "%lld", &SV.money);
@@ -106,10 +114,11 @@ static bool loadSave() {
         else if (!strcmp(k, "biz") && sscanf(r, "%d %d %d %lf", &a, &b, &c, &x) == 4) { Biz bz = { (int)clampf((float)c, 1, 3), x }; SV.biz[ckey(a, b)] = bz; }
         else if (!strcmp(k, "bought")) { unsigned long long q; if (sscanf(r, "%llu", &q) == 1) SV.bought.insert((u64)q); }
         else if (!strcmp(k, "found") && sscanf(r, "%d %d", &a, &b) == 2) SV.found.insert(ckey(a, b));
-        else if (!strcmp(k, "race") && sscanf(r, "%d %d %d %f", &a, &b, &c, &t) == 4) { RaceRec rr = { c, t }; SV.races[ckey(a, b)] = rr; }
+        else if (!strcmp(k, "race") && sscanf(r, "%d %d %d %f %lf", &a, &b, &c, &t, &x) >= 4) { RaceRec rr = { c, t, x }; SV.races[ckey(a, b)] = rr; }
         else if (!strcmp(k, "trap") && sscanf(r, "%d %d %d", &a, &b, &c) == 3) SV.traps[ckey(a, b)] = c;
         else if (!strcmp(k, "vista") && sscanf(r, "%d %d", &a, &b) == 2) SV.vistas.insert(ckey(a, b));
         else if (!strcmp(k, "x") && sscanf(r, "%d %d", &a, &b) == 2) WLD.explored.insert(ckey(a, b));
+        else if (!strcmp(k, "xr") && sscanf(r, "%d %d %d", &b, &a, &c) == 3 && c > 0 && c < 1000000) { for (int q = 0; q < c; q++) WLD.explored.insert(ckey(a + q, b)); }
         else if (!strcmp(k, "wp") && sscanf(r, "%lf %lf", &x, &z) == 2) { SV.hasWp = true; SV.wpx = x; SV.wpz = z; const char* nm = r; int sp = 0; while (*nm && sp < 3) { if (*nm == ' ') { while (*nm == ' ') nm++; sp++; if (sp == 3) break; } else nm++; } snprintf(SV.wpName, sizeof SV.wpName, "%s", nm); size_t L = strlen(SV.wpName); while (L && (SV.wpName[L - 1] == '\n' || SV.wpName[L - 1] == '\r')) SV.wpName[--L] = 0; }
     }
     // a save from before the world was remapped: the cars, money and career carry over, but its places aren't there any more
