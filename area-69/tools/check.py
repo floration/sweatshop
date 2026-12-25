@@ -53,7 +53,7 @@ def examine(f, m):
             if sunk.mean() > .34 or sunk[-3:].all(): say(f'{name} is swallowed by the body ({sunk.mean():.0%})')
             e = P[-1]; x, y = e[0] * 9 / (9 - e[2]), 1.467 + (e[1] - 1.467) * 9 / (9 - e[2])
             if abs(x) + r * .6 > 1.3 or not .0 < y < 2.92: say(f'{name} is cut off by the edge of the picture')
-            if i < H['n'] and H['curl'][i] < .35 and seen[H['id'] * 10 + 1 + i] < 6: say(f'{name} is stretched out but cannot be seen')
+            if i < H['n'] and H['curl'][i] < .35 and H['pose'] not in ('sheet', 'show') and seen[H['id'] * 10 + 1 + i] < 6: say(f'{name} is stretched out but cannot be seen')
             for name2, P2, r2 in parts[i + 1:i + 2]:
                 h = len(P) // 2; g = np.linalg.norm(P[h:, None] - P2[None], axis=2).min(1)
                 if (g < .55 * (r + r2)).mean() > .5 and H['pose'] != 'cross' and name2 != 'thumb': say(f'{name} and {name2} melt into one')
@@ -70,7 +70,7 @@ def examine(f, m):
         # what it holds
         mine = [p for p in PRIMS if p[0] and p[0][0] == H['id']]; loose = [p for p in PRIMS if p[0] is None]; palm = ('palm', H['palm'], .06 * z)
         if H['grab'] is not None: g = np.array([H['grab']], float); mine = mine + [p for p in loose if away(p, g)[0] < .03 * z and max(np.linalg.norm(p[2][:3, :3] @ (np.array(p[4], float) - np.array(p[3], float))), 0) < 2.2]
-        must = H['hold'] or H['grab'] is not None or H['pose'] in ('grip', 'pinch', 'tea', 'knit')
+        must = H['hold'] or H['grab'] is not None or H['pose'] in ('grip', 'pinch', 'tea', 'knit', 'sheet', 'show')
         if must:
             def gaps(ps): return {name: min(float((away(p, P) - r).min()) for p in ps) for name, P, r in parts + [palm]}
             if not mine: ok = [p for p in loose if len([1 for v in gaps([p]).values() if v < .02]) >= 2 and gaps([p])['thumb'] < .04]; mine = ok
