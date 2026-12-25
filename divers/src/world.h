@@ -169,7 +169,7 @@ struct World {
     std::vector<float> gA, gB, gR, gH; int nGround = 0, nForest = 0;      // gA: rows, meters out from the rim. gB: columns. gR: the rim at every column
     void makeGrid() {
         std::vector<float> A, B; gH.clear();
-        for (float q : { -4200.0f, -3000.0f, -2200.0f, -1600.0f, -1200.0f, -900.0f, -700.0f, -550.0f, -430.0f, -330.0f, -250.0f, -190.0f, -140.0f, -100.0f, -70.0f, -45.0f, -25.0f, -12.0f, -5.0f, 0.0f }) A.push_back(q);
+        for (float q : { -4200.0f, -3000.0f, -2200.0f, -1600.0f, -1200.0f, -900.0f, -700.0f, -550.0f, -430.0f, -330.0f, -250.0f, -190.0f, -140.0f, -100.0f, -70.0f, -45.0f, -25.0f, -12.0f, -5.0f, 0.0f }) { if (tall && q == 0) A.push_back(-0.3f); A.push_back(q); }      // the tall cliff has a worn lip, he stands on it
         for (int i = 1; i <= 10; i++) A.push_back(WALL_OUT * i / 10);
         float q = WALL_OUT; while (q < aFoot - 6) { q += q < 60 ? 4.0f : q < 200 ? 6.0f : 9.0f; A.push_back(tmin(q, aFoot)); }
         if (A.back() < aFoot) A.push_back(aFoot); q = aFoot; while (q < aFoot + 1000) A.push_back(q += 20); while (q < aFoot + 7500) A.push_back(q += 110);
@@ -256,8 +256,9 @@ struct World {
             int k0 = j * nx + i, k1 = k0 + 1, k2 = k1 + nx, k3 = k0 + nx; if (L->water && tmax(tmax(P[k0].y, P[k1].y), tmax(P[k2].y, P[k3].y)) < -1) continue;
             vec3 c = (P[k0] + P[k1] + P[k2] + P[k3]) * 0.25f; float a, b; toAB(c.x, c.z, a, b); vec3 n = norm(cross(P[k3] - P[k0], P[k1] - P[k0])); vec3 col; int mat;
             if (A[i] >= 0 && A[i] < WALL_OUT) { float v = hashf(i, j / 2, L->seed + 9); col = rockCol() * (0.82f + 0.3f * v); mat = M_ROCK; } else groundLook(a, b, c.x, c.z, c.y, fabsf(n.y), col, mat);
+            bool lip = tall && A[i] >= 0 && A[i] < WALL_OUT; vec3 flatN = dot(n, out) < 0 ? -n : n; if (tall && A[i + 1] == 0) col = rockCol() * 1.45f;      // a hard edge: the top is lit as the top, the wall as the wall
             bool fields = mat == M_ROWSU || mat == M_ROWSV; float v0 = (A[i] + drop(A[i])) * 0.5f, v1 = (A[i + 1] + drop(A[i + 1])) * 0.5f, u0 = B[j] * 0.5f, u1 = B[j + 1] * 0.5f;
-            auto put = [&](int k, float u, float v) { if (fields) { u = P[k].x * 0.5f; v = P[k].z * 0.5f; } M.vert(P[k], u, v, col, mat, N[k]); };
+            auto put = [&](int k, float u, float v) { if (fields) { u = P[k].x * 0.5f; v = P[k].z * 0.5f; } M.vert(P[k], u, v, col, mat, lip ? flatN : tall && (k == k1 || k == k2) && A[i + 1] == 0 ? V(0, 1, 0) : N[k]); };
             put(k0, u0, v0); put(k1, u0, v1); put(k2, u1, v1); put(k0, u0, v0); put(k2, u1, v1); put(k3, u1, v0);
         }
     }
@@ -346,7 +347,8 @@ struct World {
         if (h > 60) { float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f; M.stick(V(cx, y + h, cz), V(cx, y + h + 18, cz), 0.4f, V(0.6f, 0.6f, 0.6f), M_FLAT); M.aabb(V(cx - 0.9f, y + h + 18, cz - 0.9f), V(cx + 0.9f, y + h + 19.8f, cz + 0.9f), V(1, 0.15f, 0.1f), M_FLAT | M_UNLIT); }
         blds.push_back({ x0, z0, x1, z1, y + h + 2.5f });
     }
-    vec3 exitSpot() const { vec3 p = out * (2.6f - edgeA); p.y = topY + 0.25f; return p; }
+    // where he stands: out on the plank, or on the tall cliff right on the rock, with his toes at the edge
+    vec3 exitSpot() const { vec3 p = out * ((tall ? -0.98f : 2.6f) - edgeA); p.y = topY + (tall ? 0 : 0.25f); return p; }
 
     void build(std::vector<Vtx>& outv) {
         outv.clear(); blds.clear(); Mesh M = { &outv }; u32 s = L->seed; int T = L->theme; vec3 up = V(0, 1, 0);
@@ -354,8 +356,11 @@ struct World {
         if (L->water) { float c = 512; for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) { float x = -8192 + i * c, z = -8192 + j * c; float a, b; toAB(x + c / 2, z + c / 2, a, b); if (a < aFoot - 400) continue;
             M.quad(V(x, 0, z), V(x + c, 0, z), V(x + c, 0, z + c), V(x, 0, z + c), L->waterCol, M_WATER, x / 8, z / 8, (x + c) / 8, (z + c) / 8); } }
         M.disc(V(0, targetY + 0.12f, 0), 34, 28, V(0.62f, 0.58f, 0.5f), M_TARGET, 25);
-        // the exit: a plank out over the edge, a tent and a flag behind it
-        { vec3 e = exitSpot() - V(0, 0.25f, 0); M.box(e - out * 2.2f + up * 0.12f, out * 3.2f, up * 0.12f, side * 0.7f, V(0.5f, 0.36f, 0.22f), M_ROWSV, 2); M.box(e + out * 0.8f + up * 0.255f, out * 0.15f, up * 0.01f, side * 0.7f, V(1, 0.85f, 0.1f), M_FLAT);
+        if (tall) for (int i = 0; i < 46; i++) {   // loose stones along the lip, none where he stands
+            float b = (hashf(i, 1, s + 35) - 0.5f) * 40, a = -0.4f - 5 * hashf(i, 2, s + 35) * hashf(i, 3, s + 35), r = 0.07f + 0.30f * hashf(i, 4, s + 35) * hashf(i, 5, s + 35), w = hashf(i, 6, s + 35) * 6; if (fabsf(b) < 1.3f) continue; vec3 p = at(a, b);
+            M.box(p, V(cosf(w), 0.2f, sinf(w)) * r, V(-0.2f, 0.9f, 0.1f) * (r * 0.7f), V(-sinf(w), 0.1f, cosf(w)) * (r * 0.8f), rockCol() * (0.75f + 0.4f * hashf(i, 7, s + 35)), M_ROCK, 1); }
+        // the exit: a plank out over the edge (not on the tall cliff, there he stands on the rock), a tent and a flag behind it
+        { vec3 e = exitSpot() - V(0, 0.25f, 0); if (!tall) M.box(e - out * 2.2f + up * 0.12f, out * 3.2f, up * 0.12f, side * 0.7f, V(0.5f, 0.36f, 0.22f), M_ROWSV, 2); if (!tall) M.box(e + out * 0.8f + up * 0.255f, out * 0.15f, up * 0.01f, side * 0.7f, V(1, 0.85f, 0.1f), M_FLAT);
           vec3 t = at(-13, -7); vec3 w = side * 1.6f, l = out * 2.0f, r = up * 2.0f; vec3 tc = V(0.95f, 0.45f, 0.1f); M.quad(t - w - l, t - w + l, t + r + l, t + r - l, tc, M_FLAT); M.quad(t + w - l, t + w + l, t + r + l, t + r - l, tc * 0.85f, M_FLAT); M.triN(t - w - l, t + w - l, t + r - l, tc * 0.7f, M_FLAT); M.triN(t - w + l * 0.96f, t + w + l * 0.96f, t + r + l * 0.96f, V(0.15f, 0.1f, 0.1f), M_FLAT);
           vec3 f = at(-6, 5); M.stick(f, f + up * 6, 0.07f, V(0.85f, 0.85f, 0.85f), M_FLAT); vec3 fw = norm(flat(L->wind) + V(0.01f, 0, 0)); M.quad(f + up * 6, f + up * 6 + fw * 2.2f, f + up * 4.7f + fw * 2.2f, f + up * 4.7f, V(1, 0.3f, 0.1f), M_FLAT); }
         // the valley

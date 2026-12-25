@@ -24,7 +24,8 @@ Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
 THE EXIT
 --------
-  He stands on the end of the plank. Turn him to the path you want, then look at the circle: a line sweeps across it, click
+  He stands on the end of the plank, or on the base cliff right on the rock at the edge.
+  Turn him to the path you want, then look at the circle: a line sweeps across it, click
   to stop it, then one sweeps up and down, click to stop that one too, and he pushes off. Where the two lines cross is how
   well he does it. The target is somewhere near the middle, somewhere else each time. On the green is a PERFECT exit: a
   strong push, on heading, +200. In the yellow ring is a CLEAN one, +100. Anything else he takes with him into the air:
@@ -93,10 +94,10 @@ It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
 then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly.
-His shadow falls on the mountain, the trees and the plank: the ground shader looks up along the light and checks whether his
+His shadow falls on the mountain, the trees and the ground he stands on: the ground shader looks up along the light and checks whether his
 sprite, as the light sees it, is in the way, so it is always the pose he is in. It gets sharper and closer the lower he is. On the
 edge the light is the sun. In the air the sun would put it behind his back, so there the light comes from over his shoulder and the
-shadow runs down the slope beside him, drawn up to twice its size while it is far off.The canopy has one too.
+shadow runs down the slope beside him, drawn up to twice its size while it is far off. The canopy has one too.
 Under the canopy an arrow at the edge of the screen shows which way to turn when the next gate or the target is out of sight.
 The first jump writes physics.cfg next to the exe with every number in it (gravity, air density, mass, areas, track force,
 speed limits, how fast he changes position and turns, wind...). Take away the # in front of a line to change it; it is read
