@@ -15,7 +15,8 @@ const shift = (p, d) => p.map(([x, y], k) => {
 });
 const rail = (p, d, w) => 'M' + [...shift(p, d - w / 2), ...shift(p, d + w / 2).reverse()].map(q => q.map(v => +v.toFixed(2)).join(' ')).join('L') + 'Z';
 const G = (x, y) => [[87.5, 30], [87.5, 12.5], [12.5, 12.5], [12.5, 87.5], [87.5, 87.5], [87.5, 53], [48, 53]].map(q => [q[0] + x, q[1] + y]);
-const RAILS = { 3: [[-10, 5], [0, 5], [10, 5]], 2: [[-8, 9], [8, 9]] };
+const RAILS = { 3: [[-10, 5], [0, 5], [10, 5]], 2: [[-8, 9], [8, 9]],
+  even: [[-8.33, 8.34], [8.33, 8.34]], fat: [[-7.25, 10.5], [7.25, 10.5]], thin: [[-9.5, 6], [9.5, 6]], heavy: [[-10, 5], [6, 13]] }; // two rails, see tworail.mjs
 const gee = (x, y, n, skip) => RAILS[n].filter((q, k) => k !== skip).map(([d, w]) => rail(G(x, y), d, w)).join('');
 
 // everything sits 20 from the outer edge, the frame is 6 thick
