@@ -6,7 +6,11 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
+Two modes, on the tabs at the top or with M: Web gifs, and Signatures, a wall of
+early 2000s forum signatures, userbars and avatars.
+
 THE WALL
+  M                    web gifs or signatures
   Space or ROLL 100    new wall
   Backspace / Ctrl+Z   back to the previous wall (keeps 12)
   Left click           open a gif's knobs
@@ -15,7 +19,8 @@ THE WALL
   Z                    1x or 2x
   P                    page background: stars, black, white, gray, a rolled tile
 On the left: which styles and kinds are in the dice (right-click one for only
-that), your own words separated by commas, and the tech limits.
+that), your own words separated by commas, and the tech limits. In Signatures
+there is also "Fan of": which sorts of made-up things people are fans of.
 
 ONE GIF
   R                    reroll it
@@ -48,7 +53,25 @@ WHAT IS IN IT
                 avatar, ticket, trading card. Most have several layouts.
   452 animated motifs in 16 categories, 17 ways to arrange one or two of them
   and 11 ways to color them. 61 fills, 80 backgrounds, 46 solids in 29 materials,
-  219 palettes, 95 fonts, plus borders, extras, motions and letter shapes.
+  219 palettes, 96 fonts, plus borders, extras, motions and letter shapes.
+
+SIGNATURES
+  36 styles     cybercore, y2k tech, scifi hud, japanese techno, industrial
+                cyberpunk, rave graphics, techno futurism, digital brutalism,
+                mechanical design, skeuomorphism, techno organic, digital
+                militarism, post digital, neo futurist, machine age, synthetic
+                futurism, technical swiss, grid typography, techwear, schranz,
+                ps2 era, arcade futurism, mecha interface, j-techno, gits
+                cyberbrain, iidx lanes, wipeout racer, aphex mind, cyberkinetic,
+                biohazard techno, liquid chrome, depthcore, clan war, jungle tek,
+                trance flyer, photoshop brush
+  6 kinds       signature, fan signature, userbar, userbar stack, player card,
+                forum avatar
+  Fan of        fake celebs, cars, brands, bands, DJs, games, movies, teams,
+                drinks, gadgets, anime, and habits. All of them are made up.
+  Knobs         14 renders (faces, androids, mechs, cars, racers, turntables,
+                devices, any motif or 3D object), 36 backdrops, lights, 27
+                overlays, Japanese, 16 title looks, frames, movements.
 
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
@@ -66,9 +89,11 @@ BUILD
   src\draw.h     fills, backgrounds, flames, lettering (more in fills2.h, bgs2.h)
   src\solid.h    3D (more in solids2.h)
   src\gen.h      recipes, dice, layouts (more in kinds2.h)
+  src\sigdata.h  signature styles, words and everything there is to be a fan of
+  src\sig.h      the signatures; renders.h has the faces, mechs, cars and gear
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
-  solids kinds styles strip files ui) and puts pictures and a log in
+  solids kinds styles strip files ui sigs sigfiles) and puts pictures and a log in
   test_results\.
