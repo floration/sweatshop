@@ -74,12 +74,12 @@ somebody a launcher that already has the links, put them in hooks.txt (one folde
 
   launcher.exe --stamp hooks.txt sweatshop_private.exe
 
+It adds the links to the end of a copy. They are copied to that PC's settings on first start, and stay there when
+the launcher updates itself. The updated exe carries them too. Only pass that copy to people who should be able to post.
+
 A new channel needs no new launcher. Post a links.txt with the same lines (plus name.folder=channel where the names differ)
 through a webhook in a private channel, and put directory=<that webhook link>/messages/<message id> in hooks.txt. Edit
 that message when channels change: every launcher reads it when it starts, every ten minutes and before it sends.
-
-It adds the links to the end of a copy. They are copied to that PC's settings on first start, and stay there when
-the launcher updates itself. The updated exe carries them too. Only pass that copy to people who should be able to post.
 
 
 BUILD
@@ -90,3 +90,35 @@ it still opens on a PC where a game's graphics don't.
 
 pics\ has the pictures in the list, named after the exe (or the folder, for web pages).
 tools\fake_site.py plays GitHub and Discord for testing.
+
+
+CHANGING AND RELEASING IT
+
+Putting a new launcher_prebuilt.exe on main is the release. Every copy checks main when it starts and every ten minutes,
+sees that the file's hash differs from its own, swaps itself and restarts. There's no version number to raise.
+
+1. Start from the latest main. src\main.cpp is the window, catalog.h the list, downloads and self-update, install.h the
+   desktop folder, play.h running and freezing, note.h and send.h notes and Discord, context.h and look.h what a
+   click finds, test.h the self-test.
+2. Run build.bat. It must end with BUILD OK, which means the self-test passed too. Add a check to test.h for new logic.
+3. Open it and look, without touching your real copy or the real Discord:
+
+     python tools\fake_site.py 8099 obj\hook
+     set SWEATSHOP_HOME=%CD%\obj\try
+     set SWEATSHOP_TEST_SITE=http://127.0.0.1:8099
+     set SWEATSHOP_TEST_HOOK=http://127.0.0.1:8099/hook/
+     launcher.exe --no-update
+
+   Without SWEATSHOP_HOME it would install itself over the copy on the desktop. --no-update stops it from swapping
+   itself for the one on main. The stand-in serves the last commit, and saves what would be posted in obj\hook.
+4. Commit the source and launcher_prebuilt.exe together and get them on main.
+
+Take care with:
+
+- A version that doesn't start can't update itself, so everybody would have to download it again by hand. Never release
+  one you haven't seen open.
+- This repo is public. Webhook links, hooks.txt, links.txt and any stamped exe (sweatshop.exe) never go in it, nor in a
+  commit message. launcher_prebuilt.exe must be the plain build. .gitignore covers the usual names.
+- The links sit at the end of a stamped exe, and selfUpdate() in catalog.h carries them over to the new one. Keep
+  payload(), stampExe() and the SWSHOOK1 mark as they are, or people lose their links with the update.
+- Settings are kept by name in settings.txt. Renaming a key resets it for everyone.
