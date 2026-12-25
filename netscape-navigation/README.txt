@@ -45,7 +45,10 @@ CONTROLS
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
   The Control Panel has a window for each kind of setting: Display (screen saver,
-  wallpaper, monitor), Mouse, Sounds and Modem.
+  wallpaper, monitor), Mouse, Sounds, Modem and Clock.
+  Clock (or a click on the time) sets the time of this computer, never that of Windows.
+  The daylight on the television follows it: dawn, noon, a low orange sun, moonlight. A
+  lamp is on from 6:36 PM to 1:30 AM. Without a change it is the real time.
   Display, Monitor: the desktop has 640 x 480, 800 x 600 or 1024 x 768 pixels. A game
   that needs more than that switches the monitor while it is open, as they did.
   Below that: a real tube with dots, stripes or slots in front of the phosphor,
@@ -86,6 +89,7 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
   crt_params.h     every adjustable property in one table: name, normal value, limits,
                    label. A new row is a field, a slider, a line in tv.txt and a test
   crt_tube.h       the shape of the glass, for the mouse
+  crt_daylight.h   the light in the room by the hour: the table DAY, and when the lamp is on
   crt_material.h   turns the properties into the numbers the shaders read
   crt_targets.h    the pictures, the passes and what each pass reads
   crt.h            one frame, in order
@@ -109,7 +113,7 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
     output     bloom and exposure, then SDR (sRGB) or HDR (scRGB, 1 = 80 nits)
   The eye, the room lamp and the things never move, so everything expensive about them
   is worked out only once for each window size, and again when a property marked BAKED
-  changes: bake (shape, plastic, scratches, dust,
+  or the daylight changes (every three minutes at most): bake (shape, plastic, scratches, dust,
   shadows, ambient occlusion, how much light of each lamp arrives) and bakeglass
   (Fresnel reflections, smears, tint). Light, lamps and spill run at most 80 times a
   second. Low quality has no bloom, wider scan lines and fewer light updates.
@@ -142,6 +146,7 @@ WHERE THINGS ARE
   src\boot.h       the boot screen: a 3D door on a cloud, painted while the BIOS counts
   src\icons98.h    the icons: 32 x 32 (and 16 x 16) dots in the 16 VGA colors, with
                    checkerboard shades. A new icon is one row in SET98
+  src\clock.h      the time of this computer: the real one plus what was set
   src\cursor.h     the mouse pointers, drawn dot by dot
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
   src\saver.h      the Control Panel (one row in cats() for each category) and the

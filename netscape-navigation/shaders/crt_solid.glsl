@@ -1,12 +1,13 @@
 // The shape of the television: one height map for the glass, the bezel and the cabinet. Used by crt_bake.frag and crt_bakeglass.frag.
 const float FACE = -0.035;                                                   // the front of the cabinet is this far behind the middle of the glass
 
-// The light in the room: a warm lamp up left that makes the shadows, a cool window up right, and what bounces off the walls
+// The light in the room: a warm lamp up left, a window up right that changes with the time of day (src/crt_daylight.h), and what
+// bounces off the walls
 const vec3 KEY = vec3(-0.40, -0.66, 0.64), SKY = vec3(0.62, -0.30, 0.725);   // toward the lamp and toward the window, length 1
-const vec3 KEYCOLOR = vec3(1.0, 0.91, 0.78), SKYCOLOR = vec3(0.72, 0.84, 1.0);
+const vec3 KEYCOLOR = vec3(1.0, 0.91, 0.78);
 vec3 keyLight() { return KEYCOLOR * m.room.x; }
-vec3 skyLight() { return SKYCOLOR * m.room.y; }
-float bounced() { return m.room.z; }
+vec3 skyLight() { return m.sky.rgb; }
+vec3 bounced() { return m.air.rgb; }
 
 float box(vec2 p, vec2 h, float r) { vec2 d = abs(p) - h + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
 float cabinetBox(vec2 p) { return box(p - vec2(0, min(0.0, 1.109 - m.cab.y)), m.cab.xy, m.cab.z); }   // it stands on the desk, which only a tall window shows
@@ -52,18 +53,20 @@ float height(vec2 p) {
     }
     return h;
 }
-// How much of the lamp can be seen from a place on the surface: 1 all of it, 0 nothing. The lamp is large, so shadows get softer with distance
-float shadow(vec2 p, float z) {
+// How much of a light can be seen from a place on the surface: 1 all of it, 0 nothing. Lights are large, so shadows get softer with distance
+float shadow(vec2 p, float z, vec3 to, float soft) {
     float s = 1.0;
-    vec2 dir = KEY.xy / KEY.z;
+    vec2 dir = to.xy / to.z;
     for (int i = 1; i <= 16; i++) {
         float up = 0.0025 + 0.012 * float(i) * float(i) / 16.0;
-        s = min(s, 0.5 + 0.5 * (z + up - height(p + dir * up)) / (0.16 * up + 0.0008));
+        s = min(s, 0.5 + 0.5 * (z + up - height(p + dir * up)) / (soft * up + 0.0008));
         if (s <= 0.0) return 0.0;
     }
     s = clamp(s, 0.0, 1.0);
     return s * s * (3.0 - 2.0 * s);
 }
+float lampShadow(vec2 p, float z) { return m.room.x > 0.0 ? shadow(p, z, KEY, 0.16) : 0.0; }
+float skyShadow(vec2 p, float z) { return m.sky.w > 0.0 ? mix(1.0, shadow(p, z, SKY, m.pane.w), m.sky.w) : 1.0; }
 // GGX: the highlight of a surface with this roughness, for a lamp that is not a point. f0 = what it reflects when seen from the front
 float shine(vec3 n, vec3 v, vec3 l, float rough, float f0) {
     vec3 h = normalize(v + l);

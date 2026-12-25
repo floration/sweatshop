@@ -25,9 +25,10 @@ Look behind(vec3 eye, vec3 dir) {
         near = 1.0 + 2.0 * exp(-(q.z - FACE) * 1.5);
         open *= 1.0 - 0.75 * exp(-(q.z - FACE) * 5.0) * smoothstep(0.10, -0.05, abs(q.x) - m.cab.x);
     }
-    vec2 toLamp = q.xy - vec2(-1.6, -0.9);
+    vec2 toLamp = q.xy - vec2(-1.6, -0.9), toWindow = q.xy - vec2(1.9, -0.7);
+    float day = mix(1.0, 0.55 + 0.75 * exp(-dot(toWindow, toWindow) * 0.16), m.sky.w);                       // brighter near the window
     float fall = exp(-dot(toLamp, toLamp) * 0.22), side = 1.0 - 0.6 * smoothstep(0.0, 0.35, out_) * smoothstep(0.55, 0.15, out_);
-    o.lit = o.color * (keyLight() * 0.26 * fall * side + skyLight() * 0.030) * open;
+    o.lit = o.color * (keyLight() * 0.26 * fall * side + skyLight() * 0.030 * day) * open;
     o.rim = 0.0;
     o.lamps = (q.x < 0.0 ? vec2(0.034, 0.022) : vec2(0.022, 0.034)).xyxy * open * near;                      // the screen lights the room in front of it, and the room lights the wall
     return o;

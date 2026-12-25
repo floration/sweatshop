@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include "clock.h"
 #include "gfx.h"
 #include "vk.h"
 #include "test.h"

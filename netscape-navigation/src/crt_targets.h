@@ -89,6 +89,7 @@ static struct Crt {
     int baked = 0;                                         // samples across a dot, 0 = not there yet
     u64 bakedFor = 0;                                      // the settings they were made with
     double changedAt = 0;                                  // when the window or a baked setting changed
+    bool calm = false;                                     // and nothing had changed for a while before that
 
     // what it costs, in milliseconds
     float ms[CM_N] = {}, all = 0;
@@ -162,7 +163,7 @@ static void crtResize(VkExtent2D e, double now) {
     crtTarget(CT_GLASS, (e.width + 1) / 2, (e.height + 1) / 2);
     for (int i = 0; i < 5; i++) crtTarget(CT_B0 + i, e.width >> (2 + i), e.height >> (2 + i));
     crtBindAll();
-    C.baked = 0; C.changedAt = now;
+    C.baked = 0; C.changedAt = now; C.calm = false;
     C.slow = 0; C.seen = 0; if (!g_crtQual) C.q = 3;       // a new size, a new try
 }
 

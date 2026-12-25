@@ -2,6 +2,7 @@
 //
 //   crt_params.h     every look that can be adjusted, in one table, and tv.txt
 //   crt_tube.h       the shape of the glass, for the mouse
+//   crt_daylight.h   the time of day -> the light in the room
 //   crt_material.h   settings -> the numbers the shaders read
 //   crt_targets.h    pictures, passes, pipelines
 //   crt.h            one frame, in order
@@ -28,6 +29,7 @@ static double g_crtNow = -1;                               // the self test's ow
 
 #include "crt_params.h"
 #include "crt_tube.h"
+#include "crt_daylight.h"
 #include "crt_material.h"
 #include "crt_targets.h"
 
@@ -92,13 +94,14 @@ static void crtTiming(VkCommandBuffer cb) {
 
 // ------------------------------------------------------------------ one frame, part by part
 // How many samples the baked pictures need now, 0 = they are fine. While somebody drags the edge of the window or a slider,
-// one quick sample is enough; the good picture follows when it has settled.
+// one quick sample is enough; the good picture follows when it has settled. A change after a quiet time gets the good one at once,
+// so nobody sees the light of the day move on.
 static int crtBakeNow(double now) {
-    const u64 key = tvBakeKey();
-    if (key != C.bakedFor) { C.bakedFor = key; C.baked = 0; C.changedAt = now; }
+    const u64 key = crtBakeKey();
+    if (key != C.bakedFor) { C.calm = now - C.changedAt > 2; C.bakedFor = key; C.baked = 0; C.changedAt = now; }
     const int good = std::max(2, C.q);
     if (C.baked >= good) return 0;
-    const bool settled = g_crtNow >= 0 || now - C.changedAt > .25;
+    const bool settled = g_crtNow >= 0 || C.calm || now - C.changedAt > .25;
     return settled ? good : C.baked ? 0 : 1;
 }
 static void crtDrawBake(VkCommandBuffer cb, int samples) {

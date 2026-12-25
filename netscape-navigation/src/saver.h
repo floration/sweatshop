@@ -98,9 +98,56 @@ struct SoundWin : Win { SoundWin() { title = "Sounds"; icon = "speaker"; w = 380
     if (tick(x, y + 46, "Music on web pages and in games", GS.music != 0)) { GS.music ^= 1; saveState(); } if (button(x, y + 78, 130, 24, "Make a noise")) sDing(); } };
 struct ModemWin : Win { ModemWin() { title = "Modem"; icon = "modem"; w = 380; h = 210; } void run(Box c, bool) override {
     drawIco("modem", c.x + 10, c.y + 12); const int x = c.x + 84; int y = c.y + 14; ut(x, y, "How fast is the line?"); y += 22; for (int i = 0; i < 3; i++, y += 22) if (tick(x, y, SPEED_NAMES[i], GS.speed == i, true)) { GS.speed = i; saveState(); } y += 14; if (button(x, y, 160, 24, "Hang up the phone", g_online)) { g_online = false; helperEvent("offline", ""); toast("Disconnected. The phone works again."); } ut(x, y + 34, "Pages visited so far: " + num(GS.pages)); } };
+static str timeText(int s) { char b[16]; snprintf(b, sizeof b, "%d:%02d %s", (s / 3600 + 11) % 12 + 1, s / 60 % 60, s < 43200 ? "AM" : "PM"); return b; }
+// Sets the time of this computer (clock.h). The light in the room around the television goes with it (crt_daylight.h)
+struct ClockWin : Win {
+    bool unsaved = false;
+    ClockWin() { title = "Clock"; icon = "clock"; w = 400; h = 258; }
+    void run(Box c, bool) override {
+        const int now = osSeconds(), x = c.x + 158;
+        face_(c.x + 78, c.y + 76, now);
+        text(face(TF_UI, 24), x, c.y + 16, timeText(now), U_INK);
+        if (int d = stepper(x, c.y + 54, 60, 90, "Hour", num((now / 3600 + 11) % 12 + 1) + (now < 43200 ? " AM" : " PM"))) set(now + d * 3600);
+        if (int d = stepper(x, c.y + 82, 60, 90, "Minute", num(now / 60 % 60))) set(now + d * 60);
+        if (button(x, c.y + 116, 198, 24, "Back to the real time", g_clockShift != 0)) { g_clockShift = 0; unsaved = true; sClick(); }
+        day({ c.x + 14, c.y + 158, c.w - 28, 24 }, now);
+        ut(c.x + 14, c.y + 208, "Only this computer changes. The sun outside believes it.");
+        if (unsaved && !IN_.down) { unsaved = false; saveState(); }
+    }
+    void set(int second) { osSetTime(dayWrap(second)); unsaved = true; }
+    // the whole day as a strip of sky, with a thumb to pull
+    void day(Box b, int now) {
+        const int thumb = 11, way = b.w - thumb;
+        bevel(b.x - 2, b.y - 2, b.w + 4, b.h + 4, true);
+        for (int i = 0; i < b.w; i++) {
+            const Daylight d = dayAt(clampv((i - thumb / 2) * 24.f / way, 0.f, 24.f)); u32 q = 0;
+            for (int k = 0; k < 3; k++) q = q << 8 | (u32)(255 * powf(sat(d.pane[k] / 3.6f), .55f));
+            fillB(b.x + i, b.y, 1, b.h, q);
+        }
+        const int at = b.x + (int)((long long)now * way / 86400);
+        if (IN_.press && hot(b)) { g_drag = this; g_dragOff = IN_.mx >= at && IN_.mx < at + thumb ? IN_.mx - at : thumb / 2; }
+        if (g_drag == this) { const int to = clampv((IN_.mx - g_dragOff - b.x) * 288 / way, 0, 287) * 300; if (to / 300 != now / 300) set(to); }   // in steps of five minutes
+        else if (hot(b) && IN_.wheel) set(now + IN_.wheel * 900);
+        bevel(b.x + (int)((long long)osSeconds() * way / 86400), b.y - 1, thumb, b.h + 2, false);
+        static const char* const T[] = { "12 AM", "6 AM", "12 PM", "6 PM", "12 AM" };
+        for (int i = 0; i < 5; i++) { const int tw = textW(UI(), T[i]); ut(clampv(b.x + thumb / 2 + way * i / 4 - tw / 2, b.x, b.x + b.w - tw), b.y + b.h + 6, T[i], U_LO); }
+    }
+    static void hand(int cx, int cy, float turn, float len, int wide, u32 q) {
+        const float a = turn * 6.2831853f, dx = sinf(a), dy = -cosf(a);
+        for (float r = 0; r < len; r += .5f) fillB((int)floorf(cx + dx * r - (wide - 1) * .5f + .5f), (int)floorf(cy + dy * r - (wide - 1) * .5f + .5f), wide, wide, q);
+    }
+    static void face_(int cx, int cy, int s) {
+        for (int y = -62; y <= 62; y++) for (int x = -62; x <= 62; x++) {
+            const float r = hypotf((float)x, (float)y), side = (float)(x + y); if (r > 62) continue;
+            dot1(cx + x, cy + y, r > 60.8f ? (side < 0 ? U_HI : U_DK) : r > 56 ? U_FACE : r > 54.6f ? (side < 0 ? U_LO : U_HI) : U_PAPER);
+        }
+        for (int i = 0; i < 60; i++) { const float a = i * 6.2831853f / 60; const int k = i % 5 ? 1 : 3; fillB((int)floorf(cx + sinf(a) * 49 - (k - 1) * .5f + .5f), (int)floorf(cy - cosf(a) * 49 - (k - 1) * .5f + .5f), k, k, i % 5 ? U_LO : i % 15 ? 0x008080 : 0x000080); }
+        hand(cx, cy, s / 43200.f, 28, 4, U_INK); hand(cx, cy, s % 3600 / 3600.f, 42, 3, U_INK); hand(cx, cy, s % 60 / 60.f, 46, 1, 0xFF0000); fillB(cx - 2, cy - 2, 5, 5, U_INK);
+    }
+};
 struct Cat { const char *icon, *name, *what; std::function<void()> open; };
 static const std::vector<Cat>& cats() {   // add a row to add a category
-    static const std::vector<Cat> v = { { "computer", "Display", "Screen saver, wallpaper, monitor", [] { showW<DisplayWin>(); } }, { "pcmouse", "Mouse", "What the pointer looks like, and where it goes", [] { showW<MouseWin>(); } }, { "speaker", "Sounds", "Volume and music", [] { showW<SoundWin>(); } }, { "modem", "Modem", "The speed of the line, and hanging up", [] { showW<ModemWin>(); } } }; return v;
+    static const std::vector<Cat> v = { { "computer", "Display", "Screen saver, wallpaper, monitor", [] { showW<DisplayWin>(); } }, { "pcmouse", "Mouse", "What the pointer looks like, and where it goes", [] { showW<MouseWin>(); } }, { "speaker", "Sounds", "Volume and music", [] { showW<SoundWin>(); } }, { "modem", "Modem", "The speed of the line, and hanging up", [] { showW<ModemWin>(); } }, { "clock", "Clock", "What time it is, and how light it is outside", [] { showW<ClockWin>(); } } }; return v;
 }
 struct SetWin : Win { int sel = -1; double last = -9999; SetWin() { title = "Control Panel"; icon = "gear"; w = 590; h = 300; sizable = true; } void run(Box c, bool act) override {
     const auto& v = cats(); const Box f = { c.x, c.y + 2, c.w, c.h - 26 }, a = { f.x + 152, f.y + 2, f.w - 154, f.h - 4 }; bevel(f.x, f.y, f.w, f.h, true, U_PAPER); sidePane({ f.x + 2, f.y + 2, 150, f.h - 4 }, "gear", "Control Panel", sel >= 0 ? str(v[sel].name) + "\n\n" + v[sel].what : "Select an item to view its description."); const int cols = std::max(1, (a.w - 8) / 102), n = (int)v.size(); int over = -1, go = -1; ClipTo k(c); if (IN_.press && hot(a)) { if (true) { int was = sel; sel = -1; for (int i = 0; i < n; i++) if (hot({ a.x + 6 + i % cols * 102, a.y + 8 + i / cols * 88, 98, 80 })) { if (IN_.dbl || (was == i && g_now - last < 500)) go = i; sel = i; last = g_now; } } }

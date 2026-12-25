@@ -18,7 +18,7 @@ vec3 room(vec3 r, float s) {
     float pane = soft(a, vec2(0.15, 0.19), s) * glazingBar(a.x, 0.010 + s * 0.35) * glazingBar(a.y, 0.010 + s * 0.35);
     float shade = exp(-dot(l, l) * 60.0 / (1.0 + s * 6.0)), b = 0.00018 + s * s * 0.045, bulb = exp(-dot(l, l) / b) * 0.0030 / (b + 0.0004);
     vec3 walls = mix(vec3(0.010, 0.0095, 0.0095), vec3(0.032, 0.030, 0.028), 0.5 - 0.5 * r.y);
-    return walls * bounced() + skyLight() * pane * 0.38 + (vec3(1.0, 0.72, 0.42) * shade * 0.42 + vec3(1.0, 0.86, 0.64) * bulb) * m.room.x;
+    return walls * bounced() + m.pane.rgb * pane * 0.38 + (vec3(1.0, 0.72, 0.42) * shade * 0.42 + vec3(1.0, 0.86, 0.64) * bulb) * m.room.x;
 }
 float openSky(vec2 p, float z) {                                             // how much of the room the bezel leaves open
     float hid = 0.0;
@@ -48,16 +48,17 @@ void main() {
 
         // near the edge the glass sees the bezel in itself instead of the room, and the bezel keeps the light of the lamp away
         float deep = max(FACE - at.z, 0.002), sees = inside * r.z / max(length(r.xy), 0.02);
-        float bezel = 1.0 - smoothstep(deep * 0.5, deep * 1.1 + 0.004, sees), sh = shadow(p, at.z + 0.001), ao = openSky(p, at.z);
-        vec3 seen = mix(room(r, rough), vec3(0.20, 0.17, 0.13) * mix(0.25 * bounced(), m.room.x, sh), bezel * 0.75);
+        float bezel = 1.0 - smoothstep(deep * 0.5, deep * 1.1 + 0.004, sees), sh = lampShadow(p, at.z + 0.001), ao = openSky(p, at.z);
+        vec3 direct = vec3(m.room.x * sh) + skyLight() * 0.12 * m.sky.w * skyShadow(p, at.z + 0.001);                      // lamp and daylight that get to this place
+        vec3 seen = mix(room(r, rough), vec3(0.20, 0.17, 0.13) * (0.25 * (1.0 - sh) * bounced() + direct), bezel * 0.75);
         vec3 back = room(normalize(r + vec3(p * 0.030, 0.0)), rough * 1.6);                                                // the inside of the glass reflects once more, a little shifted
 
         // The way through the glass: thicker and seen flatter toward the edge. Light from the room goes in and out again, so it is dimmed twice
         float way = (1.0 + 0.28 * dot(b, b)) / into - 1.0;
         float pass = (1.0 - fresnel) * exp(-m.glow.w * way) * mix(0.42, 1.0, smoothstep(0.0, 0.040, inside)) * mix(0.80, 1.0, ao);
         light += seen * fresnel + back * fresnel * 0.30 * pass * pass;
-        light += m.glow.z * vec3(0.95, 1.0, 0.97) * (0.25 * bounced() + 0.75 * sh * m.room.x) * ao * pass;                // unlit phosphor is gray
-        light += vec3(0.55) * smear * 0.0011 * sh * m.room.x;
+        light += m.glow.z * vec3(0.95, 1.0, 0.97) * (0.25 * bounced() + 0.75 * direct) * ao * pass;                       // unlit phosphor is gray
+        light += vec3(0.55) * smear * 0.0011 * direct;
         through += pass;
     }
     o = vec4(light, through) * 0.25;

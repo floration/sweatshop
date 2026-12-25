@@ -40,7 +40,7 @@ void powerLight(vec2 p, vec3 n, vec3 v, inout Look o) {
     float r = length(q);
     if (r > 1.0) {                                                           // light that leaves the dome sideways grazes the plastic and fills the slope of the hole
         vec3 l = normalize(vec3(-q, 0.40));
-        o.lit += o.color * LEDGREEN * m.room.w * 0.55 * max(dot(n, l), 0.0) / (r * r);
+        o.lit += o.color * LEDGREEN * m.room.y * 0.55 * max(dot(n, l), 0.0) / (r * r);
         if (r * LED < HOLE) { o.color *= 0.10; o.lit *= 0.10; o.rim = 0.0; o.lamps *= 0.1; }                             // the gap between lens and hole
         return;
     }
@@ -53,7 +53,7 @@ void powerLight(vec2 p, vec3 n, vec3 v, inout Look o) {
     // From outside: resin is green without any light in it, and its smooth top mirrors the lamp and the window
     o.color = vec3(0.035, 0.150, 0.030);
     float up = 0.5 - 0.5 * dome.y, edge = 0.04 + 0.50 * pow(1.0 - max(dot(dome, v), 0.0), 5.0);
-    o.lit = inside * collar * m.room.w;
+    o.lit = inside * collar * m.room.y;
     o.lit += o.color * (keyLight() * max(dot(dome, KEY), 0.0) * 0.66 + skyLight() * max(dot(dome, SKY), 0.0) * 0.10 + 0.08 * bounced());
     o.lit += keyLight() * shine(dome, v, KEY, 0.24, 0.045) * 1.55 + skyLight() * shine(dome, v, SKY, 0.20, 0.045) * 0.60 + edge * bounced() * mix(0.10, 0.30, up);
     o.rim = 0.0;
@@ -64,7 +64,7 @@ Look cabinet(vec2 p) {
     vec2 g = vec2(height(p + vec2(E, 0)) - h, height(p + vec2(0, E)) - h) / E;
     vec2 away = normalize(vec2(glassEdge(tubeAt(p + vec2(E, 0))), glassEdge(tubeAt(p + vec2(0, E)))) - d + 1e-7);          // away from the glass
 
-    float ao = openSky(p, h), sh = shadow(p, h), slope = smoothstep(w * 1.05, w * 0.9, d), button = 0.0;
+    float ao = openSky(p, h), sh = lampShadow(p, h), day = skyShadow(p, h), slope = smoothstep(w * 1.05, w * 0.9, d), button = 0.0;
     if (m.cab.w > 0.5) {
         Side s = sides(p);
         button = smoothstep(0.004, -0.004, s.button);
@@ -96,8 +96,8 @@ Look cabinet(vec2 p) {
     o.color = c;
     float up = 0.5 - 0.5 * n.y;
     vec3 ambient = mix(vec3(0.050, 0.046, 0.044), vec3(0.105, 0.105, 0.115), up) * bounced();
-    o.lit = c * (keyLight() * max(dot(n, KEY), 0.0) * sh * 0.66 + skyLight() * max(dot(n, SKY), 0.0) * ao * 0.10 + ambient * ao);
-    o.lit += keyLight() * shine(n, v, KEY, rough, 0.045) * sh * 1.55 + skyLight() * shine(n, v, SKY, rough, 0.045) * ao * 0.45;
+    o.lit = c * (keyLight() * max(dot(n, KEY), 0.0) * sh * 0.66 + skyLight() * max(dot(n, SKY), 0.0) * ao * day * 0.10 + ambient * ao);
+    o.lit += keyLight() * shine(n, v, KEY, rough, 0.045) * sh * 1.55 + skyLight() * shine(n, v, SKY, rough, 0.045) * ao * day * 0.45;
 
     // Light of the screen: a slope that looks at the glass is lit by it directly, the flat front only by what the room in front
     // sends back, more of it close to the glass
