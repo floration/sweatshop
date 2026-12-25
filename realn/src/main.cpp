@@ -16,6 +16,17 @@ static bool g_full = false;
 static WINDOWPLACEMENT g_wp = {sizeof(WINDOWPLACEMENT)};
 static Input g_in;  // edge events collected by the window procedure
 
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another
+// window pops up.
+static void keepPointer(HWND w, bool hidden) {
+  static bool on = false;
+  if (GetForegroundWindow() != w || IsIconic(w)) hidden = false;
+  if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+  RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2);
+  if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r);
+  on = true;
+}
+
 static void toggleFullscreen(HWND h) {
   DWORD style = GetWindowLongA(h, GWL_STYLE);
   if (!g_full) {
@@ -115,6 +126,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     if (W < 1 || H < 1 || IsIconic(hwnd)) { Sleep(16); continue; }
     g_W = W; g_H = H; g_lp = std::max(1.0f, H / 360.0f);
 
+    keepPointer(hwnd, g.state == ST_PLAY && !g.paused);
     POINT mp; GetCursorPos(&mp); ScreenToClient(hwnd, &mp);
     Input in = g_in;
     g_in = Input{};

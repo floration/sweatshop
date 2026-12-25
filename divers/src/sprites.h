@@ -76,8 +76,8 @@ static int sprInOrder(int k) { return k < SPR_EXIT ? SPR_MOVE + k : k - SPR_EXIT
 static vec3 sprStand(int n, vec3 toe, vec3 h, vec3& F, vec3& U) { float l = SPR_STEP[n][0] * PI / 180; F = V(0, cosf(l), 0) + h * sinf(l); U = V(0, sinf(l), 0) - h * cosf(l); return toe - U * SPR_STEP[n][1] - F * SPR_STEP[n][2]; }
 
 // adds the diver's card to the frame. c: his belly, F: where his head points, Up: where his back faces, frame: which pose. pxPerM: screen pixels a meter covers there.
-static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0) {
-    vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); int i = sprPick(V(dot(w, Lf), dot(w, Up), dot(w, F)), use);
+static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0, float lift = 0) {
+    vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); float wy = dot(w, Up), wz = dot(w, F), cl = cosf(lift), sl = sinf(lift); int i = sprPick(V(dot(w, Lf), wy * cl + wz * sl, wz * cl - wy * sl), use);      // lift: take the picture as if the camera hung that much lower behind him
     vec3 a = sprDir(i), b = sprUp(i); vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
     u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
     vec3 r = cross(u, w); float h = SPR_COVER[frame] * 0.5f; float k = pxPerM * SPR_COVER[frame] / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;

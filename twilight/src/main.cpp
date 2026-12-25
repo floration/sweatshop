@@ -27,6 +27,8 @@ static bool loadPicture(u8* px) {
 }
 
 static void capture(bool on) { if (on == g_captured || g_shots) return; g_captured = on; if (on) { RECT r; GetClientRect(g_wnd, &r); POINT p = { 0, 0 }; ClientToScreen(g_wnd, &p); OffsetRect(&r, p.x, p.y); ClipCursor(&r); while (ShowCursor(FALSE) >= 0) {} } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} } }
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another window pops up.
+static void keepPointer(HWND w, bool hidden) { static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; } RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true; }
 static void clearInput() { memset(U.down, 0, sizeof U.down); memset(U.key, 0, sizeof U.key); }
 static void fullscreen() { LONG st = GetWindowLongA(g_wnd, GWL_STYLE); if (!g_full) { MONITORINFO m = { sizeof m }; GetWindowPlacement(g_wnd, &g_place); GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &m); SetWindowLongA(g_wnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_wnd, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED); } else { SetWindowLongA(g_wnd, GWL_STYLE, st | WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_wnd, &g_place); SetWindowPos(g_wnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED); } g_full = !g_full; }
 
@@ -77,7 +79,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (U.khit[VK_F11]) fullscreen(); if (U.khit[VK_F12]) { SYSTEMTIME t; GetLocalTime(&t); CreateDirectoryA((g_dir + "export").c_str(), 0); snprintf(R.shotPath, sizeof R.shotPath, "%sexport\\shot_%04d%02d%02d_%02d%02d%02d.png", g_dir.c_str(), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); }
         if (GM.on) { bool stay = playFrame(f, dt); if (U.khit[VK_F5]) stay = false; if (!stay) { GM.stop(); capture(false); E.tab = TAB_SCENE; } }
         else { bool f5 = U.khit[VK_F5]; int ask = E.run(f, dt); if (f5) ask = Editor::ASK_PLAY; if (ask == Editor::ASK_PLAY) GM.start(E.sc); if (ask == Editor::ASK_SAVE) { if (saveProject()) { if (E.pend) E.commit(); E.unsaved = false; E.say("Saved"); } else E.say("Could not save next to twilight.exe"); } if (ask == Editor::ASK_LOAD) { std::string t; if (!readFile(projPath(), t)) E.say("Nothing saved yet"); else { if (E.pend) E.commit(); if (loadString(t)) { bakeAll(); E.commit(); E.clampAll(); E.unsaved = false; E.say("Back to the last save. Undo returns your changes"); } else E.say("The saved project could not be read"); } } if (ask == Editor::ASK_NEW) { if (E.pend) E.commit(); stockProject(); bakeAll(); E.commit(); E.clampAll(); E.say("Stock project. Undo brings yours back"); } }
-        R.draw(f);
+        keepPointer(g_wnd, g_captured); R.draw(f);
     }
     capture(false); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
 }

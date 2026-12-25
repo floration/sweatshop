@@ -19,6 +19,11 @@ static void fullscreen() {
     if (g_full) { MONITORINFO mi = { sizeof mi }; GetWindowPlacement(g_hwnd, &g_wp); GetMonitorInfoA(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi); SetWindowLongPtrA(g_hwnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED); }
     else { SetWindowLongPtrA(g_hwnd, GWL_STYLE, st | WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_hwnd, &g_wp); SetWindowPos(g_hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED); }
 }
+// While the pointer is hidden (fullscreen) it stays inside the window. Checked every frame: Windows drops the lock whenever another window pops up.
+static void keepPointer(HWND w, bool hidden) {
+    static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+    RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true;
+}
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CLOSE: case WM_DESTROY: g_run = false; return 0;
@@ -64,7 +69,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     while (g_run && !g_quit) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } if (!g_run) break; readInput();
         LARGE_INTEGER t1; QueryPerformanceCounter(&t1); double dt = tmin((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart, .1); t0 = t1; if (fabs(dt - 1 / 60.) < .0018) dt = 1 / 60.; acc += dt; int n = 0; while (acc >= 1 / 60. - 1e-6 && n < 5) { tick(); acc -= 1 / 60.; n++; } if (n == 5) acc = 0;
-        if (g_wantFull) { g_wantFull = false; fullscreen(); } if (n) draw(); if (IsIconic(g_hwnd)) Sleep(16); else vkPresentFrame(); if (dt < .001) Sleep(1);
+        if (g_wantFull) { g_wantFull = false; fullscreen(); } keepPointer(g_hwnd, g_full); if (n) draw(); if (IsIconic(g_hwnd)) Sleep(16); else vkPresentFrame(); if (dt < .001) Sleep(1);
     }
     store(); if (V.dev) vkDeviceWaitIdle(V.dev); timeEndPeriod(1); return 0;
 }

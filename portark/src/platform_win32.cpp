@@ -54,7 +54,8 @@ static void clip_cursor() {
     ClientToScreen(s_hwnd, &a);
     ClientToScreen(s_hwnd, &b);
     RECT c = {a.x, a.y, b.x, b.y};
-    ClipCursor(&c);
+    RECT now;
+    if (!GetClipCursor(&now) || !EqualRect(&now, &c)) ClipCursor(&c);
 }
 
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -159,6 +160,8 @@ void plat_pump() {
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
+    // Windows drops the lock whenever another window pops up, so look at it every frame
+    if (g_plat.captured && GetForegroundWindow() == s_hwnd) clip_cursor();
 }
 
 void plat_capture(bool on) {

@@ -51,6 +51,11 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     }
     return DefWindowProcA(w, m, wp, lp);
 }
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another window pops up.
+static void keepPointer(HWND w, bool hidden) {
+    static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+    RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true;
+}
 static void setFullscreen(bool on) {
     static RECT old = { 80, 60, 80 + 1296, 60 + 759 }; static bool cur = false; if (on && !cur) GetWindowRect(g_wnd, &old); cur = on;
     if (on) { MONITORINFO mi = { sizeof mi }; GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi); RECT r = mi.rcMonitor; SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_wnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED); }
@@ -309,6 +314,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); } if (g_hit[VK_F3]) g_stats = !g_stats;
         if (!wasActive && G.active) { g_menu = false; g_page = 0; g_edit = -1; g_black = 1; } if (wasActive && !G.active) { g_menu = true; g_page = 0; g_sel = 0; } wasActive = G.active; if (!G.active) g_menu = true;
         bool play = G.active && !g_menu; if (play && g_hit[VK_ESCAPE]) { g_menu = true; play = false; g_page = 0; g_sel = 0; g_hit[VK_ESCAPE] = false; g_charge = -1; }
+        keepPointer(g_wnd, play && stage < 0 && !maxFrames && !shot);   // test runs never take the mouse
         F.clear(); Game& g = G.active ? G : Demo; float t = g.now;
         // ---- controls
         if (play) { camera(dt, true); if (g_hit['1']) g_ammo = 0; if (g_hit['2']) g_ammo = 1; if (g_hit['3']) g_ammo = 2; if (g_hit['Q']) g_ammo = (g_ammo + 2) % 3; if (g_hit['E']) g_ammo = (g_ammo + 1) % 3;

@@ -17,7 +17,6 @@ struct Surf { u32* p; int w, h; Box c; };                       // what is being
 static Surf S0 = { g_scr.data(), SW, SH, { 0, 0, SW, SH } }, * SF = &S0;
 static Box meet(Box a, Box b) { int x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y), x1 = std::min(a.x + a.w, b.x + b.w), y1 = std::min(a.y + a.h, b.y + b.h); return { x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0) }; }
 struct ClipTo { Box old; ClipTo(Box b) : old(SF->c) { SF->c = meet(old, b); } ~ClipTo() { SF->c = old; } };
-static u32 mixu(u32 a, u32 b, float t) { u32 o = 0; for (int k = 0; k < 24; k += 8) o |= (u32)((a >> k & 255) * (1 - t) + (b >> k & 255) * t + .5f) << k; return o; }
 static float lumu(u32 c) { return ((c >> 16 & 255) * .3f + (c >> 8 & 255) * .59f + (c & 255) * .11f) / 255; }
 static u32 toU(C4 c) { c = satc(c); return (u32)(c.r * 255 + .5f) << 16 | (u32)(c.g * 255 + .5f) << 8 | (u32)(c.b * 255 + .5f); }
 static void fillB(int x, int y, int w, int h, u32 c) { Box b = meet({ x, y, w, h }, SF->c); for (int j = b.y; j < b.y + b.h; j++) std::fill_n(SF->p + (size_t)j * SF->w + b.x, b.w, c); }
@@ -90,7 +89,7 @@ static void tileGif(const Gif& g, int fr, Box a, int ox, int oy) { ClipTo c(a); 
 
 struct Roll { int kind = KD_ICON, trend = -1, motif = -1, motif2 = -1, size = -1, layout = -1, bg = -1, solid = -1; str text, text2; bool own = false; };
 static PicP rollPic(Rng& g, const Roll& o) {
-    RollOpts q; std::fill(q.kinds.begin(), q.kinds.end(), (u8)0); q.kinds[o.kind] = 1; q.mode = sigKind(o.kind); if (o.trend >= 0 && (o.trend >= NWEB) == (q.mode != 0)) { std::fill(q.trends.begin(), q.trends.end(), (u8)0); q.trends[o.trend] = 1; } if (!o.text.empty()) q.words = { upper(o.text) };
+    RollOpts q; std::fill(q.kinds.begin(), q.kinds.end(), (u8)0); q.kinds[o.kind] = 1; q.mode = kindMode(o.kind); if (o.trend >= 0 && (o.trend >= NWEB) == (q.mode == 1)) { std::fill(q.trends.begin(), q.trends.end(), (u8)0); q.trends[o.trend] = 1; } if (!o.text.empty()) q.words = { upper(o.text) };
     Recipe r = rollRecipe(q, g); if (!o.text2.empty()) r.text2 = upper(o.text2); if (o.size >= 0) r[R_SIZE] = std::min(o.size, fieldCount(r, R_SIZE) - 1); if (o.layout >= 0) r[R_LAYOUT] = std::min(o.layout, fieldCount(r, R_LAYOUT) - 1); if (o.bg >= 0) r[R_BG] = o.bg;
     if (o.motif >= 0 && !fanKind(r)) { r[R_MOTIF] = o.motif; if (o.motif2 >= 0) r[R_MOTIF2] = o.motif2; if (o.kind == KD_ICON3D) r[R_SOLID] = SH_MOTIF; if (o.kind == KD_FACE) { r[R_RENDER] = RN_MOTIF; } if (g.ch(.75f) || o.own) r[R_TINT] = TM_OWN; }
     if (o.solid >= 0) r[R_SOLID] = o.solid; for (int k = 0; k < R_N; k++) r[k] = clampv(r[k], 0, fieldCount(r, k) - 1); return POOL.get(r);
@@ -102,3 +101,14 @@ static PicP iconPic(const char* motif, int px = 48, int frames = 8, bool spin = 
     Recipe r; r[R_KIND] = KD_ICON; const auto& z = kindSizes(KD_ICON); for (int i = 0; i < (int)z.size(); i++) if (z[i].w == px) r[R_SIZE] = i; int m = motifId(motif); r[R_TREND] = trendId("win95"); r[R_PAL] = TR[r[R_TREND]].pal0; r[R_MOTIF] = r[R_MOTIF2] = std::max(0, m); r[R_FRAMES] = at(FRAMES, frames); r[R_DELAY] = at(DELAYS, 12); r[R_COLORS] = at(COLORS, 64); r[R_SEED] = 5; if (spin) { r[R_KIND] = KD_ICON3D; r[R_SIZE] = 3; r[R_SOLID] = SH_MOTIF; } return hit = POOL.get(r);
 }
 static void drawPic(const PicP& p, int x, int y, double ms, bool moving = true) { if (!p) return; auto g = POOL.ready(p); if (g) blit(*g, moving ? frameOf(*g, ms) : 0, x, y); }
+// the big icons on the desktop and in folders: 32 x 32 dots in 16 colors, shown twice as big
+static const int ICO = 64;
+static void spiderIco(int x, int y, int k, bool step) {   // the clipart spider turns into a blob at this size, so this one is set dot by dot
+    auto d = [&](int a, int b, u32 c) { fillB(x + a * k, y + b * k, k, k, c); }; auto two = [&](int a, int b, u32 c) { d(a, b, c); d(31 - a, b, c); };
+    static const int L[4][6] = { { 12, 10, 8, 6, 6, 1 }, { 12, 11, 6, 9, 1, 5 }, { 12, 12, 5, 14, 2, 21 }, { 12, 13, 8, 18, 6, 28 } };
+    for (int i = 0; i < 4; i++) for (int s = 0; s < 2; s++) { const int* p = L[i] + s * 2, up = step ? (i & 1 ? 1 : -1) : 0, ay = p[1] + (s ? up : 0), by = p[3] + (s ? 0 : up), n = std::max(abs(p[2] - p[0]), abs(by - ay)); for (int j = 0; j <= n; j++) { const int a = p[0] + (int)lroundf((p[2] - p[0]) * (float)j / n), b = ay + (int)lroundf((by - ay) * (float)j / n); two(a, b, 0x0C0A12); two(a + 1, b, s || j > n / 2 ? 0x4A4658 : 0x0C0A12); } }
+    auto ball = [&](float cy, float rx, float ry) { for (int b = 0; b < 32; b++) for (int a = 0; a < 32; a++) { const float u = (a - 15.5f) / rx, v = (b - cy) / ry, q = u * u + v * v, l = (u + .4f) * (u + .4f) + (v + .45f) * (v + .45f); if (q <= 1) d(a, b, q > .72f ? 0x0C0A12 : l < .07f ? 0xB8B4CC : l < .3f ? 0x6C6880 : l < .9f ? 0x3E3A4C : 0x262230); } };
+    ball(20, 6.6f, 7.4f); ball(11, 4.4f, 3.9f); for (int b = 0; b < 6; b++) { static const int W[] = { 3, 2, 1, 1, 2, 3 }; for (int a = 0; a < W[b]; a++) two(15 - a, 18 + b, b < 3 ? 0xF03028 : 0xB81820); } two(14, 12, 0xFF4038); two(12, 11, 0xFF4038); two(14, 15, 0xE8E4D8);
+}
+static PicP smallPic(const char* motif) { static std::map<str, PicP> had; PicP& hit = had[motif]; if (hit) return hit; Recipe r = iconPic(motif, 32)->r; r[R_COLORS] = at(COLORS, 16); return hit = POOL.get(r); }
+static void drawIco(const char* motif, int x, int y, double ms, bool moving) { if (!strcmp(motif, "spider")) { spiderIco(x, y, ICO / 32, moving && fmod(ms, 300) < 150); return; } auto g = POOL.ready(smallPic(motif)); if (g) blitTo(*g, moving ? frameOf(*g, ms) : 0, x, y, ICO, ICO); }

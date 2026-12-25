@@ -146,7 +146,9 @@ Rolled up his weight sits closer together, so the same swing turns him faster: n
 arms and what the air leaves of it. His way from one position to the next (src\poses.h) sets his size, his weight and his picture
 together, and he can turn around anywhere on that way. The numbers are in physics.cfg: tuck_, flip_, twist_, back_, dodge_ and swoop_.
 The camera is mounted on his back and rolls and pitches with him. The faster he goes, the wider the lens, the closer he is and
-the more exactly it lies the way he lies, until his feet almost touch the bottom of the picture. It swings upright again once the canopy is out.
+the more exactly it lies the way he lies. In a fast track, from a little before full speed on, it hangs right behind and above him and looks 8 degrees
+farther down than he does: he sits at the bottom of the picture, cut off at the thighs, and what he is flying toward is in view over his helmet
+(tvHead, tvTilt, tvSize and tvLens in src\game.h). It swings upright again once the canopy is out.
 It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and

@@ -24,6 +24,17 @@ static void setCapture(bool on) {
   }
 }
 
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another
+// window pops up.
+static void keepPointer(HWND w, bool hidden) {
+  static bool on = false;
+  if (GetForegroundWindow() != w || IsIconic(w)) hidden = false;
+  if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+  RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2);
+  if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r);
+  on = true;
+}
+
 static void toggleFullscreen() {
   DWORD st = GetWindowLong(g_hwnd, GWL_STYLE);
   if (!g_fullscreen) {
@@ -118,6 +129,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     // the mouse is only grabbed while flying
     if (g_state != ST_PLAY) setCapture(false);
     else if (before != ST_PLAY && GetForegroundWindow() == g_hwnd) setCapture(true);
+    keepPointer(g_hwnd, g_captured);
     g_in.mdx = g_in.mdy = 0; g_in.wheel = 0; g_in.lmbPressed = false;
     memset(g_in.pressed, 0, sizeof g_in.pressed);
     float W = (float)std::max(1u, R.ext.width), H = (float)std::max(1u, R.ext.height);

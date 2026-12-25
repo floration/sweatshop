@@ -26,6 +26,17 @@ static int g_wheelAcc = 0;
 static bool g_keys[256], g_keyPressed[256];
 static bool g_lbP, g_lbR, g_rbP, g_rbR, g_mbP;
 
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another
+// window pops up.
+static void keepPointer(HWND w, bool hidden) {
+  static bool on = false;
+  if (GetForegroundWindow() != w || IsIconic(w)) hidden = false;
+  if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+  RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2);
+  if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r);
+  on = true;
+}
+
 static void toggleFullscreen(HWND h) {
   DWORD style = GetWindowLongA(h, GWL_STYLE);
   if (!g_full) {
@@ -512,6 +523,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
       }
     }
     waitFrame();
+    keepPointer(hwnd, !g_paused);
     // read the mouse as late as possible, straight from the OS
     float ox, oy, s; viewRect(W, H, ox, oy, s);
     POINT cp; GetCursorPos(&cp); ScreenToClient(hwnd, &cp);

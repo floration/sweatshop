@@ -9,9 +9,14 @@ void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vs
 
 static bool g_running = true, g_fullscreen = false; static WINDOWPLACEMENT g_wp = { sizeof g_wp };
 static void setCapture(bool on) {
-    if (on == G.captured) return; G.captured = on;
+    if (on == G.captured || g_quiet) return; G.captured = on;   // the self test never takes the mouse
     if (on) { RECT r; GetClientRect(g_wnd, &r); POINT a = { r.left, r.top }, b = { r.right, r.bottom }; ClientToScreen(g_wnd, &a); ClientToScreen(g_wnd, &b); RECT c = { a.x, a.y, b.x, b.y }; ClipCursor(&c); while (ShowCursor(FALSE) >= 0) {} }
     else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} }
+}
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another window pops up.
+static void keepPointer(HWND w, bool hidden) {
+    static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+    RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true;
 }
 static void setFullscreen(bool on) {
     g_fullscreen = on; DWORD st = GetWindowLong(g_wnd, GWL_STYLE);
@@ -292,6 +297,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (f == 425) { LOG("selftest: kills %d, skulls %d, parts alive %d/%d, men %d, validation errors %d", G.kills, G.b.skulls, (int)G.b.hpNow, (int)G.b.hpMax, (int)G.men.size(), g_validationErrors); g_running = false; }
         }
         handleGlobalKeys(); simulate(dt); t += dt; frame(dt, t); clearInputEdges(); frameNo++;
+        keepPointer(g_wnd, G.captured);
         if (G.mode == MD_RAID && !G.paused && G.captured) { RECT cr; GetClientRect(g_wnd, &cr); POINT c = { cr.right / 2, cr.bottom / 2 }; ClientToScreen(g_wnd, &c); SetCursorPos(c.x, c.y); }
     }
     setCapture(false); G.au.shutdown(); G.rr.shutdown(); if (g_log) fclose(g_log); timeEndPeriod(1); (void)acc;

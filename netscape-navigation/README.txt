@@ -30,15 +30,18 @@ CONTROLS
   Apple Eater      arrows, WASD or the phone's 2 4 6 8, Enter to choose, Esc back
   Minefinder       one click. Right-click plants a flag, F2 is a new field
   Spider Solitaire drag cards, double-click sends one home, right-click sends all
-                   that can go, Backspace undoes, F2 deals. Avoid the spiders
+                   that can go, Backspace undoes, F2 deals. Avoid the spiders.
+                   Leaving the window during a chase makes it worse
   Plomp Season     click shoots a gumball, right-click, Space or R reloads. The
                    edges of the picture, arrows or A and D look around. 80 seconds.
                    Far away is worth more. Some of the scenery can be shot too
 
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
-  The Control Panel has the line speed, volume, music, monitor, wallpaper
-  and mouse pointer (four looks, and trails).
+  The Control Panel has a window for each kind of setting: Display (screen saver,
+  wallpaper, monitor), Mouse, Sounds and Modem.
+  The screen saver starts after one quiet minute. There are 36 kinds. Pick one in
+  Display, press Test to see it at once, and move the mouse or press a key to end it.
 
 
 FILES IT MAKES (next to the exe)
@@ -63,9 +66,11 @@ WHERE THINGS ARE
   src\mine.h       Minefinder, one mine and one click
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
   src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery
-  src\bootlogo.h   twenty boot screens to choose from (not used by the game yet)
+  src\boot.h       the boot screen: a 3D door on a cloud, painted while the BIOS counts
   src\cursor.h     the mouse pointers, drawn dot by dot
   src\desk.h       DoorWays 97: windows, browser, chat, mail, page maker, viruses
+  src\saver.h      the Control Panel (one row in cats() for each category) and the
+                   screen savers, whose pictures come from ggeocities (src\geo)
   src\binny.h      Binny: his moods and advice (BN_TIPS is a plain list).
                    His first look is stashed here: set BN_LOOK to 1 for it
   src\binny3d.h    Binny's 90s 3D model and the little renderer that draws it

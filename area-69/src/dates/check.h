@@ -36,17 +36,17 @@ static void devClick(const Box& b) { IN_.x = b.x + b.w / 2; IN_.y = b.y + b.h / 
 static void fontTest() {
   const int n = (int)FONTS.size(), plain = textW("Any card: +2 if it is in small talk, -2 if it is in deep talk."); if (n != 17) bad("fonts are missing from the picker"); const std::vector<Glyph> was(FT[BYTES].g[0], FT[BYTES].g[0] + 95); start(dateNo("In Triplicate")); rest(); IN_.key = VK_F1; devFrame(.01f); if (!devOn) bad("F1 must open the dev menu"); if (devBox().y + devBox().h > HH || devBox().h > 860) bad("the dev menu is too tall");
   for (int i = 0; i < n; i++) { if (!FT[PREV + i].ok) bad("no preview of " + FONTS[i].name); { In t(PREV + i); if (textW(FONTS[i].name.c_str()) > 300) bad("name too wide for the menu: " + FONTS[i].name); } }
-  for (int i = 0; i < n; i++) {
-    devClick(devRow(i)); for (int s = 0; s < 3; s++) if (fontOf[s] != i || !FT[SLOTF[s]].ok) bad("could not pick " + FONTS[i].name); if (G.s.plays != view.plays || UNDO.size() || sel >= 0) bad("a click on the menu went through to the table");
+  for (int caps = 0; caps < 2; caps++) { if (caps) { devClick(devFoot(2)); fprintf(TF, "ALL CAPITALS\n"); } for (int i = 0; i < n; i++) {
+    devClick(devRow(i)); for (int s = 0; s < 3; s++) if (fontOf[s] != i || capsOf[s] != !!caps || !FT[SLOTF[s]].ok) bad("could not pick " + FONTS[i].name); if (G.s.plays != view.plays || UNDO.size() || sel >= 0) bad("a click on the menu went through to the table");
     int tight = 0, tall = 0; std::string which; for (auto& p : PUZZLES) { In t(HEAD); auto l = wrap(p.title, 142); bool ok = l.size() < 3; for (auto& w : l) ok &= textW(w.c_str()) <= 150; tight += !ok; } for (auto& c : CARD) { if (bigW(c.name) > TIPW - 44) { tall++; which += std::string(" ") + c.name + ","; } } for (const char* b : {"RESTART", "END ROUND", "SOMEONE ELSE"}) if (bigW(b) > 214) which += std::string(" button ") + b + ",";
     fprintf(TF, "FONT %-22s text %3d%% as wide, capitals %d, line %d, %d signs borrowed, %d titles of dates and %d of cards too wide:%s\n", FONTS[i].name.c_str(), textW("Any card: +2 if it is in small talk, -2 if it is in deep talk.") * 100 / plain, FT[BYTES].g[0]['H' - 32].h, FT[BYTES].base[0], FT[BYTES].lent, tight, tall, which.c_str());
-    point(handX(1, G.s.nh), 1000, .5f); char nm[24]; sprintf(nm, "font_%02d", i); devShot(nm);
-  }
-  devClick(devFoot(2)); for (int c = 0; c < 95; c++) if (FT[BYTES].g[0][c].a != was[c].a || FT[BYTES].g[0][c].adv != was[c].adv) { bad("reset does not bring the old font back"); break; }
+    point(handX(1, G.s.nh), 1000, .5f); char nm[24]; sprintf(nm, caps ? "caps_%02d" : "font_%02d", i); devShot(nm);
+  } }
+  devClick(devFoot(3)); for (int c = 0; c < 95; c++) if (FT[BYTES].g[0][c].a != was[c].a || FT[BYTES].g[0][c].adv != was[c].adv) { bad("reset does not bring the old font back"); break; }
   devClick(devTabBox(1)); devClick(devRow(1)); devClick(devTabBox(2)); devClick(devRow(5)); devClick(devFoot(1)); devClick(devFoot(1)); devClick(devFoot(0)); if (fontOf[0] != 0 || fontOf[1] != 1 || fontOf[2] != 5 || sizeOf[2] != 105 || sizeOf[1] != 100) bad("titles and numbers must have fonts of their own"); IN_.key = VK_DOWN; devFrame(.01f); if (fontOf[2] != 6) bad("the arrow keys must change the font"); rest(); point(handX(1, G.s.nh), 1000, .5f); devShot("dev_mixed");
   { const int x = devX, y = devY; IN_.x = devX + 300; IN_.y = devY + 30; IN_.down = IN_.press = true; devFrame(.01f); IN_.x -= 500; IN_.y += 40; devFrame(.01f); IN_.down = false; IN_.rel = true; devFrame(.01f); if (devX != x - 500 || devY != y + 40) bad("the dev menu must be draggable"); devX = x; devY = y; }
   { click((int)handX(0, G.s.nh), 1000); if (sel < 0) bad("the table must work while the menu is open"); IN_.x = devX + 20; IN_.y = devY + 30; for (int i = 0; i < 30; i++) devFrame(1 / 60.f); drop(); }
-  devTab = 3; devClick(devFoot(2)); IN_.key = VK_F1; devFrame(.01f); if (devOn) bad("F1 must close it again"); rest();
+  devTab = 3; devClick(devFoot(3)); IN_.key = VK_F1; devFrame(.01f); if (devOn) bad("F1 must close it again"); rest();
 }
 static int selfTest() {
   TF = fopen("obj\\test_dates.txt", "w"); if (!TF) return 1; if (!FT[BYTES].ok) bad("font"); if (!haveArt) bad("the pictures did not load"); if (LIGHT.empty()) bad("no light on the cards"); for (int i = 0; i < C_COUNT; i++) { char n[8]; sprintf(n, "c%02d", i); if (art(n).w != FACEW || art(n).h != FACEH) bad(std::string("no picture for ") + CARD[i].name); } for (auto& b : BEINGS) if (art(b.pic).w != B_PHOTO.w) bad(std::string("no portrait of ") + b.name); if (PUZZLES.size() != NBE * 3) bad("everybody needs a bead and three dates"); loadIt();

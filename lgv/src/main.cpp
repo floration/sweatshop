@@ -1248,6 +1248,19 @@ static void setCapture(bool on) {
   }
 }
 
+// While the pointer is hidden it stays inside the window. Checked again and again: Windows drops the lock whenever another
+// window pops up. Four times a second is plenty and costs no frame time.
+static void keepPointer(HWND w, bool hidden) {
+  static bool on = false; static double next = 0; double t = nowMs();
+  if (hidden == on && t < next) return;
+  next = t + 250;
+  if (GetForegroundWindow() != w || IsIconic(w)) hidden = false;
+  if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+  RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2);
+  if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r);
+  on = true;
+}
+
 static void applyWindowMode() {
   if (fullscreen) {
     GetWindowRect(hwnd, &winRect);
@@ -1358,6 +1371,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   while (running) {
     MSG m;
     while (PeekMessage(&m, 0, 0, 0, PM_REMOVE)) DispatchMessage(&m);
+    keepPointer(hwnd, captured);
     double now = nowMs();
     if (now - tickClock >= 1.0) netPoll(now);   // packets only matter to the next tick: no syscall on in-between frames
     int steps = 0;

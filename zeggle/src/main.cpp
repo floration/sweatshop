@@ -12,6 +12,17 @@ static bool g_down = false, g_rdown = false, g_running = true, g_full = false;
 static int g_mx = 0, g_my = 0;
 static WINDOWPLACEMENT g_wp = {sizeof(WINDOWPLACEMENT)};
 
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another
+// window pops up.
+static void keepPointer(HWND w, bool hidden) {
+  static bool on = false;
+  if (GetForegroundWindow() != w || IsIconic(w)) hidden = false;
+  if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+  RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2);
+  if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r);
+  on = true;
+}
+
 static void toggleFullscreen(HWND h) {
   DWORD style = GetWindowLongA(h, GWL_STYLE);
   if (!g_full) {
@@ -90,6 +101,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     RECT cr; GetClientRect(hwnd, &cr);
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
     if (W < 1 || H < 1 || IsIconic(hwnd)) { Sleep(16); continue; }
+    keepPointer(hwnd, true);   // no menu to let go in: alt-tab frees it, Esc quits
     float ox, oy, s; viewRect(W, H, ox, oy, s);
     float mx = (g_mx - ox) / s, my = (g_my - oy) / s;
 

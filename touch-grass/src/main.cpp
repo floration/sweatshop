@@ -2135,6 +2135,17 @@ static void setCapture(bool on) {
   }
 }
 
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another
+// window pops up.
+static void keepPointer(HWND w, bool hidden) {
+  static bool on = false;
+  if (GetForegroundWindow() != w || IsIconic(w)) hidden = false;
+  if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+  RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2);
+  if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r);
+  on = true;
+}
+
 static void applyWindowMode() {
   if (fullscreen) {
     GetWindowRect(hwnd, &winRect);
@@ -2478,6 +2489,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
   while (running && !wantQuit) {
     pumpMessages();
     if (!running || wantQuit) break;
+    keepPointer(hwnd, captured);
     if (minimized) { stepSim(); Sleep(5); continue; }
     renderFrame();   // steps the simulation itself, after its waits
     double now = nowMs();

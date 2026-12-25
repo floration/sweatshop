@@ -79,7 +79,7 @@ DATES (work in progress, its own program for now)
   Right click, Esc  put a card back     Enter  next date     M  music     F11, Alt+Enter  full screen
   F1  dev menu with a font picker: one font for the text, one for titles and buttons, one for the numbers, or the same for all. Every
       font is brought to about the size of the usual one, Size changes that. Up and down flip through the fonts, left and right change
-      the size, and the menu can be dragged out of the way. The table keeps working behind it. The choice is kept in
+      the size, CAPS writes everything in capitals, and the menu can be dragged out of the way. The table keeps working behind it. The choice is kept in
       area69_dates_fonts.sav next to the exe, which is plain text.
 
   src/dates/dev.h       the dev menu. Its fonts are in assets/fonts.bin; to add one see tools/font.py

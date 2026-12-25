@@ -15,6 +15,36 @@ static WINDOWPLACEMENT g_wp = {sizeof(WINDOWPLACEMENT)};
 static char g_savePath[MAX_PATH] = "globular.sav";
 static bool g_canSave = false;  // only once the real save has been loaded (never in screenshot mode)
 
+// While the pointer is hidden (over the dish) it stays inside the window. Checked every frame: Windows drops the lock
+// whenever another window pops up. The Windows calls go through a table so the self-check can run this same code
+// without touching the real mouse.
+struct PointerOs {
+  bool (*focused)(HWND);  // in front and not minimised
+  RECT (*client)(HWND);   // client area on the screen
+  POINT (*pos)();
+  BOOL (WINAPI *getClip)(RECT*);
+  BOOL (WINAPI *setClip)(const RECT*);
+};
+static bool osFocused(HWND w) { return GetForegroundWindow() == w && !IsIconic(w); }
+static RECT osClient(HWND w) { RECT r; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); return r; }
+static POINT osPos() { POINT p = {-32000, -32000}; GetCursorPos(&p); return p; }
+static PointerOs g_os = {osFocused, osClient, osPos, GetClipCursor, ClipCursor};
+static bool g_locked = false;
+
+static void keepPointer(HWND w, bool hidden) {
+  RECT r = {}, c;
+  if (hidden && !g_os.focused(w)) hidden = false;
+  if (hidden) {
+    r = g_os.client(w);
+    // taking the lock needs the real pointer to be in here: after alt-tab the game's last known position is stale,
+    // and locking on it would yank the pointer off the title bar
+    if (!g_locked && !PtInRect(&r, g_os.pos())) hidden = false;
+  }
+  if (!hidden) { if (g_locked) g_os.setClip(0); g_locked = false; return; }
+  if (!g_locked || !g_os.getClip(&c) || !EqualRect(&c, &r)) g_os.setClip(&r);
+  g_locked = true;
+}
+
 static void toggleFullscreen(HWND h) {
   DWORD style = GetWindowLongA(h, GWL_STYLE);
   if (!g_full) {
@@ -47,7 +77,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEMOVE: g_m.x = (short)LOWORD(l); g_m.y = (short)HIWORD(l); return 0;
     case WM_MOUSEWHEEL: g_m.wheel += (short)HIWORD(w) / 120.0f; return 0;
     case WM_SETCURSOR:
-      if (LOWORD(l) == HTCLIENT) { SetCursor(ui.hideCursor ? 0 : LoadCursor(0, IDC_ARROW)); return TRUE; }
+      if (LOWORD(l) == HTCLIENT) { SetCursor(ui.hideCursor && g_os.focused(h) ? 0 : LoadCursor(0, IDC_ARROW)); return TRUE; }
       break;
     case WM_SYSKEYDOWN:
       if (w == VK_RETURN) { if (!(l & (1 << 30))) toggleFullscreen(h); return 0; }
@@ -195,6 +225,64 @@ static void shotScenario(HWND hwnd, const char* dir) {
   }
 }
 
+// ---------------------------------------------------------------- pointer lock check (part of screenshot mode)
+// Runs the real frame() and keepPointer() against a pretend desktop. The real mouse is never locked or moved.
+struct FakeOs { bool focus; RECT win, clip; POINT pos; int sets; };
+static FakeOs g_fake;
+static const RECT FAKE_DESK = {0, 0, 5000, 3000};
+static bool fakeFocused(HWND) { return g_fake.focus; }
+static RECT fakeClient(HWND) { return g_fake.win; }
+static POINT fakePos() { return g_fake.pos; }
+static BOOL WINAPI fakeGetClip(RECT* r) { *r = g_fake.clip; return TRUE; }
+static BOOL WINAPI fakeSetClip(const RECT* r) { g_fake.clip = r ? *r : FAKE_DESK; g_fake.sets++; return TRUE; }
+
+static void captureCheck(HWND hwnd, const char* dir) {
+  char path[MAX_PATH];
+  snprintf(path, MAX_PATH, "%s\\capture.txt", dir);
+  FILE* f = fopen(path, "w");
+  if (!f) return;
+  PointerOs real = g_os;
+  g_os = {fakeFocused, fakeClient, fakePos, fakeGetClip, fakeSetClip};
+  g_locked = false;
+  G = Game(); G.rng.s = 4242; ui = UI();
+  RECT cr; GetClientRect(hwnd, &cr);
+  doLayout((float)cr.right, (float)cr.bottom);
+  g_fake.focus = true; g_fake.clip = FAKE_DESK; g_fake.sets = 0;
+  g_fake.win = {100, 100, 100 + cr.right, 100 + cr.bottom};
+  int bad = 0;
+  PostPC pc;
+  auto at = [&](float x, float y) {
+    Mouse m; m.x = x; m.y = y;
+    g_fake.pos = {(LONG)(g_fake.win.left + x), (LONG)(g_fake.win.top + y)};
+    frame(1.0f / 60.0f, m, pc);
+    keepPointer(hwnd, ui.hideCursor);
+  };
+  auto want = [&](const char* what, bool locked) {
+    const RECT& e = locked ? g_fake.win : FAKE_DESK;
+    bool ok = EqualRect(&g_fake.clip, &e) && g_locked == locked;
+    if (!ok) bad++;
+    fprintf(f, "%s  %s\n", ok ? "ok  " : "FAIL", what);
+  };
+  float dx = L.cx, dy = L.cy, px = L.px + 60, py = 200;
+  at(px, py); want("free over the panel", false);
+  at(dx, dy); want("locked over the dish", true);
+  int n = g_fake.sets;
+  at(dx + 5, dy);
+  if (g_fake.sets != n) { bad++; fprintf(f, "FAIL  lock set again although nothing changed\n"); }
+  g_fake.clip = FAKE_DESK; at(dx, dy); want("lock taken back after Windows dropped it", true);
+  g_fake.win.left += 40; g_fake.win.right += 40; at(dx, dy); want("lock follows a moved window", true);
+  g_fake.focus = false; at(dx, dy); want("released on alt-tab", false);
+  g_fake.focus = true; g_fake.pos = {g_fake.win.left + 50, g_fake.win.top - 15};
+  keepPointer(hwnd, ui.hideCursor); want("not grabbed off the title bar when coming back", false);
+  at(dx, dy); want("locked again back over the dish", true);
+  at(px, py); want("released on the way to the panel", false);
+  at(dx, dy); keepPointer(hwnd, false); want("released when minimised or closing", false);
+  at(dx, dy); G.ending = true; at(dx, dy); want("free during the finale", false);
+  fprintf(f, bad ? "CAPTURE CHECK FAILED\n" : "CAPTURE CHECK OK\n");
+  fclose(f);
+  g_os = real; g_locked = false;
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   SetProcessDPIAware();
   timeBeginPeriod(1);
@@ -220,13 +308,16 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
   RegisterClassA(&wc);
   RECT rc = {0, 0, shots ? 1280 : 1600, shots ? 720 : 900};
   AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-  HWND hwnd = CreateWindowA("globular", "GLOBULAR", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
+  HWND hwnd = CreateWindowA("globular", "GLOBULAR", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                             rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0);
+  ShowWindow(hwnd, SW_SHOWNOACTIVATE);  // (the first ShowWindow can be overridden by the launcher's settings)
+  if (!shots) { ShowWindow(hwnd, SW_SHOW); SetForegroundWindow(hwnd); }  // a screenshot run must not take the focus
   fontInit();
   rendererInit(hi, hwnd);
   audioInit();
   if (shots) {
     shotScenario(hwnd, shotDir);
+    captureCheck(hwnd, shotDir);
     vkDeviceWaitIdle(R.dev);
     return 0;
   }
@@ -266,6 +357,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     float W = (float)(cr.right - cr.left), H = (float)(cr.bottom - cr.top);
     if (W < 1 || H < 1 || IsIconic(hwnd)) {
       // keep the dish alive while minimised (no drawing)
+      keepPointer(hwnd, false);
       Mouse idle; idle.x = -10; idle.y = -10;
       PostPC pc;
       frame(dt, idle, pc);
@@ -280,11 +372,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_m.lPressed = g_m.rPressed = false; g_m.wheel = 0;
     PostPC pc;
     frame(dt, m, pc);
+    keepPointer(hwnd, ui.hideCursor);
     renderFrame(pc);
 
     saveT += dt;
     if (saveT > 20) { saveT = 0; saveGame(G, g_savePath); ui.savedT = 1.5f; }
   }
+  keepPointer(hwnd, false);
   saveGame(G, g_savePath);
   vkDeviceWaitIdle(R.dev);
   return 0;

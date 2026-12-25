@@ -138,12 +138,12 @@ struct Loaded {
 static const MAT2 STRAIGHT = {{0, 1}, {0, 0}, {0, 0}, {0, 1}};
 // how tall the capitals of a font are and how much room its text takes, in ems: fonts are brought to the size of the first one with this
 struct Measure { float cap = 0, wide = 0; }; static Measure REF;
-static void measureHere(HDC dc, int em, Measure& m) { GLYPHMETRICS g = {}; if (GetGlyphOutlineW(dc, 'H', GGO_METRICS, &g, 0, 0, &STRAIGHT) != GDI_ERROR) m.cap = (float)g.gmptGlyphOrigin.y / em; int w = 0; for (const char* s = "The quick brown fox says: small talk, 2 rounds left. Any card."; *s; s++) if (GetGlyphOutlineW(dc, *s, GGO_METRICS, &g, 0, 0, &STRAIGHT) != GDI_ERROR) w += g.gmCellIncX; m.wide = (float)w / em; }
+static void measureHere(HDC dc, int em, Measure& m, bool caps = false) { GLYPHMETRICS g = {}; if (GetGlyphOutlineW(dc, 'H', GGO_METRICS, &g, 0, 0, &STRAIGHT) != GDI_ERROR) m.cap = (float)g.gmptGlyphOrigin.y / em; int w = 0; for (const char* s = "The quick brown fox says: small talk, 2 rounds left. Any card."; *s; s++) if (GetGlyphOutlineW(dc, caps && *s >= 'a' && *s <= 'z' ? *s - 32 : *s, GGO_METRICS, &g, 0, 0, &STRAIGHT) != GDI_ERROR) w += g.gmCellIncX; m.wide = (float)w / em; }
 static void measureFace(std::vector<u8> own, Measure& m) { Loaded l(own); if (!l.h) return; HDC dc = CreateCompatibleDC(0); HFONT f = l.make(256, true); HGDIOBJ of = SelectObject(dc, f); measureHere(dc, 256, m); SelectObject(dc, of); DeleteObject(f); DeleteDC(dc); }
 // pct 0: exactly em pixels. Otherwise em is what the font of REF would have, and this one gets as close to that size as its shape allows, times pct
-static bool makeFace(Face& F, std::vector<u8> own, int em, int sizes, bool glow, int pct = 0) {
+static bool makeFace(Face& F, std::vector<u8> own, int em, int sizes, bool glow, int pct = 0, bool caps = false) {      // caps: small letters look like capitals
   Loaded l(own); if (!l.h) return false; HDC dc = CreateCompatibleDC(0); F.ok = true; float e = (float)em; Measure me;
-  if (pct) { HFONT f = l.make(256, true); HGDIOBJ of = SelectObject(dc, f); measureHere(dc, 256, me); SelectObject(dc, of); DeleteObject(f); if (me.cap > 0 && me.wide > 0) { const float tall = REF.cap / me.cap; e *= std::max(tall * .64f, std::min(tall * 1.12f, REF.wide / me.wide)); } e *= pct / 100.f; }
+  if (pct) { HFONT f = l.make(256, true); HGDIOBJ of = SelectObject(dc, f); measureHere(dc, 256, me, caps); SelectObject(dc, of); DeleteObject(f); if (me.cap > 0 && me.wide > 0) { const float tall = REF.cap / me.cap; e *= std::max(tall * .64f, std::min(tall * 1.12f, REF.wide / me.wide)); } e *= pct / 100.f; }
   for (int k = 0; k < sizes; k++) {
     HFONT f = l.make((int)(e * (k + 1) + .5f), pct != 0); HGDIOBJ of = SelectObject(dc, f); wchar_t got[64] = {}; GetTextFaceW(dc, 64, got); if (_wcsicmp(got, l.face)) F.ok = false;
     if (pct) F.base[k] = (int)((F.base[k] + me.cap * e * (k + 1)) / 2 + .5f);      // bigger or smaller letters stay centered on the same line
@@ -155,6 +155,7 @@ static bool makeFace(Face& F, std::vector<u8> own, int em, int sizes, bool glow,
       for (int y = 0; y < g.h; y++) for (int x = 0; x < g.w; x++) if ((size_t)(y * row + x) < b.size()) g.a[y * g.w + x] = (u8)(255 * powf(std::min<int>(b[y * row + x], 64) / 64.f, .8f) + .5f);
       if (glow) makeHalo(g, k);
     }
+    if (caps) for (int c = 'a'; c <= 'z'; c++) F.g[k][c - 32] = F.g[k][c - 64];
     if (pct) { const Glyph& z = F.g[k]['0' - 32]; F.digit[k] = 2 * z.oy - z.h; }
     SelectObject(dc, of); DeleteObject(f);
   }

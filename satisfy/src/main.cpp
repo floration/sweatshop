@@ -14,6 +14,11 @@ static void capture(bool on) {
     if (on) { RECT r; GetClientRect(g_wnd, &r); POINT a = { r.left, r.top }, b = { r.right, r.bottom }; ClientToScreen(g_wnd, &a); ClientToScreen(g_wnd, &b); RECT c = { a.x, a.y, b.x, b.y }; ClipCursor(&c); while (ShowCursor(FALSE) >= 0) {} }
     else { ClipCursor(0); RECT r; GetClientRect(g_wnd, &r); POINT m = { r.right / 2, r.bottom / 2 }; g_in.mx = (float)m.x; g_in.my = (float)m.y; ClientToScreen(g_wnd, &m); if (g_focus) SetCursorPos(m.x, m.y); while (ShowCursor(TRUE) < 0) {} }
 }
+// While the pointer is hidden it stays inside the window. Checked every frame: Windows drops the lock whenever another window pops up.
+static void keepPointer(HWND w, bool hidden) {
+    static bool on = false; if (GetForegroundWindow() != w || IsIconic(w)) hidden = false; if (!hidden) { if (on) ClipCursor(0); on = false; return; }
+    RECT r, c; GetClientRect(w, &r); MapWindowPoints(w, 0, (POINT*)&r, 2); if (!on || !GetClipCursor(&c) || !EqualRect(&c, &r)) ClipCursor(&r); on = true;
+}
 static void setFullscreen(bool on) {
     if (on == g_fullscreen) return; DWORD st = GetWindowLong(g_wnd, GWL_STYLE);
     if (on) { MONITORINFO mi = { sizeof mi }; if (GetWindowPlacement(g_wnd, &g_wp) && GetMonitorInfo(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTOPRIMARY), &mi)) { SetWindowLong(g_wnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_wnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED); } }
@@ -75,7 +80,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     while (!g_quit) {
         pump(); if (g_quit) break; QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart); if (dt < 1 / 250.0f) { Sleep(1); QueryPerformanceCounter(&t1); dt = (float)((t1.QuadPart - t0.QuadPart) / (double)f.QuadPart); } t0 = t1; dt = clampf(dt, 0.0001f, 0.05f); if (IsIconic(g_wnd)) { Sleep(20); g_in.endFrame(); continue; }
         menuKeys(g);
-        capture(g.screen == SC_NONE && g_focus); g.update(dt); if (g_in.pressed[VK_F12]) { char n[64]; snprintf(n, sizeof n, "satisfy_%u.png", (unsigned)GetTickCount()); render(n, dt); g.toast(std::string("Saved ") + n); } else render(0, dt);
+        capture(g.screen == SC_NONE && g_focus); keepPointer(g_wnd, g_in.captured); g.update(dt); if (g_in.pressed[VK_F12]) { char n[64]; snprintf(n, sizeof n, "satisfy_%u.png", (unsigned)GetTickCount()); render(n, dt); g.toast(std::string("Saved ") + n); } else render(0, dt);
         g_in.endFrame(); if (g_ui.wantQuit) g_quit = true; if (g_ui.applyGfx) { g_ui.applyGfx = false; g_r.pixel = g.set.pixel; g_r.vsync = g.set.vsync != 0; g_r.dirty = true; setFullscreen(g.set.full != 0); saveCfg(g.set); }
     }
     if (g.started) g.save(); saveCfg(g.set); capture(false); vkDeviceWaitIdle(g_r.dev); g.w.stop(); g_a.shutdown(); timeEndPeriod(1); return 0;

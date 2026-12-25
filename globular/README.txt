@@ -64,6 +64,9 @@ CONTROLS
   M                       mute
   F11 or Alt+Enter        fullscreen (Esc leaves fullscreen)
 
+The pointer is held inside the window while it is over the dish. Move it off
+the dish, or alt-tab, and it is free again.
+
 Distilling, entering or abandoning a trial and erasing the save all ask you
 to click twice.
 
@@ -91,4 +94,5 @@ with Windows 10 and 11.
 
 Development extras: create an empty file obj\do_sim before running build.bat
 to build and run the balance test, or obj\do_shots to have the game write a
-set of screenshots to obj\shots (globular.exe --shots <dir>).
+set of screenshots to obj\shots (globular.exe --shots <dir>). That run also
+checks the pointer lock (capture.txt) without touching the real mouse.

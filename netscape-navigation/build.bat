@@ -10,7 +10,9 @@ if not exist assets\fonts mkdir assets\fonts
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\beamr\vkheaders xcopy /e /i /q /y ..\beamr\vkheaders vkheaders >nul
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
 rem The picture generator is ggeocities. A copy is kept in src\geo so this folder builds on its own; delete src\geo to take the newest one.
-for %%f in (base bgs2 clip clip2 clip3 draw fills2 gen gif kinds2 motifs renders sig sigdata solid solids2 styles styles2 styles3) do if not exist src\geo\%%f.h copy /y ..\ggeocities\src\%%f.h src\geo\%%f.h >nul
+set "TAKE="
+if not exist src\geo\savers2.h set "TAKE=1"
+for %%f in (base bgs2 clip clip2 clip3 draw fills2 gen gif kinds2 motifs renders saverdata saverroll savers sig sigdata solid solids2 styles styles2 styles3 winbgs savers2) do if defined TAKE copy /y ..\ggeocities\src\%%f.h src\geo\%%f.h >nul
 if not exist src\geo\gen.h (echo BUILD FAILED: src\geo is missing & exit /b 1)
 rem Its lettering fonts. WantedPoster and Postmark (580 KB) are left out to keep the exe small.
 set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround VelvetRope SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit NameTile FlatBit PotatoStamp CutPaper TornPaper HighNoon DearFriend CrossStitch Thornbush VarsityBlock Lollipop KowloonRain Blueprint PokerChip GrandLobby Kingsmark"

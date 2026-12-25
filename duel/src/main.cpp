@@ -501,14 +501,17 @@ static std::string gTyped;
 static WINDOWPLACEMENT gPrevPlace = {sizeof(WINDOWPLACEMENT)};
 
 static void setCapture(bool on) {
-  if (on == gCaptured) return;
-  gCaptured = on;
-  if (on) {
-    RECT rc; GetClientRect(gHwnd, &rc);
+  if (!on && !gCaptured) return;
+  if (on) {   // looked at every frame: Windows drops the lock whenever another window pops up
+    RECT rc, now; GetClientRect(gHwnd, &rc);
     POINT c = {(rc.right) / 2, (rc.bottom) / 2};
     ClientToScreen(gHwnd, &c);
     RECT clip = {c.x, c.y, c.x + 1, c.y + 1};
-    ClipCursor(&clip);
+    if (!gCaptured || !GetClipCursor(&now) || !EqualRect(&now, &clip)) ClipCursor(&clip);
+  }
+  if (on == gCaptured) return;
+  gCaptured = on;
+  if (on) {
     while (ShowCursor(FALSE) >= 0) {}
   } else {
     ClipCursor(0);

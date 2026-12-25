@@ -78,6 +78,7 @@ The fixed rules are in `CLAUDE.md`.
 - `tools/pen.mjs` draws our own letters by hand: `textura` and `uncial` with a flat nib, `lombard` as painted capitals (only the letters of GGSoft so far).
 - `tools/extra.mjs` renders only the newest extra batch. Change the import and the folder for the next one.
 - `tools/intro.mjs` draws the VHS intro (picture and sound) and packs it with ffmpeg, only when the script changed. 640x480 made bigger to 960x720, 60 fps, 8.6 s. Reviewed and improved once on usbTypeF's request (faster lock, wide beams, STOP ending, logo as first frame, more sound above 200 Hz). 1280x960 was tried: under 8 MB the grain turns into worms, so stay at 960x720. Look at `obj/intro-frames.png`, `obj/intro-lock.png`, `obj/intro-sound.png` and the still at full size after a change.
+- `tools/intro-clean.mjs` is the same animation without the tape (goochie asked for it): `intro/ggsoft-clean.mp4`, 1440x1080, 60 fps, 7.7 s, fades instead of static, clean sound. The scene and the notes are copied from `intro.mjs`, so change both. Look at `obj/intro-clean-frames.png` and `obj/intro-clean-hit.png`.
 - `obj/gray.png` (gray thumbnails) and `obj/icons.png` (all icons at 32 and 16) are only for checking.
 - Headline names, alphabets, swatch labels and game titles shrink by themselves when too wide. Text inside banners does not.
 - Polygons laid over a `vstroke` must run in the same direction, or the overlap turns into a hole.
