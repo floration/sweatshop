@@ -87,13 +87,12 @@ static void bored(Yard& y, float cx, float half, float spring, float z0, float L
     }
     if (rail) { // the track lies there already, only what is beside it is needed
         for (int g = -1; g <= 1; g += 2)
-            net(m, 2, nv, false, UP, [&](float u, float t) { return V(cx + g * lerpf(1.8f, R, u), .05f, z0 + L * t); }, [&](float, float, vec3 p, vec3 n) { return seen(p, n, V(.34f, .31f, .28f) * (.7f + .5f * patch(p, 1.4f, sd + 3))); });
+            net(m, 2, nv, false, UP, [&](float u, float t) { return V(cx + g * lerpf(1.5f, R, u), .06f, z0 + L * t); }, [&](float, float, vec3 p, vec3 n) { return seen(p, n, V(.34f, .31f, .28f) * (.7f + .5f * patch(p, 1.4f, sd + 3))); });
     } else {
         auto top = [&](float o) { return .095f + .126f * (1 - o * o / (road * road)); }; // just over a road 7 m wide
         net(m, y.n(8, 4), nv, false, UP, [&](float u, float t) { const float o = lerpf(-road, road, u); return V(cx + o, top(o) + (y.fine ? 0 : .03f), z0 + L * t); }, [&](float, float, vec3 p, vec3 n) { return seen(p, n, V(.25f, .25f, .26f) * (.80f + .28f * patch(p, .8f, sd + 5))); });
         for (int g = -1; g <= 1; g += 2) {
-            const float path[4][2] = { { road, .06f }, { road + .05f, .34f }, { road + .28f, .36f }, { R, .38f } }; // a way out on foot
-            net(m, 3, nv, false, UP - EX * (float)g, [&](float u, float t) { const float* s = path[(int)(u * 3 + .5f)]; return V(cx + g * s[0], s[1], z0 + L * t); }, [&](float, float, vec3 p, vec3 n) { return seen(p, n, V(.52f, .51f, .49f) * (.82f + .25f * patch(p, 1.1f, sd + 4))); });
+            net(m, 2, nv, false, UP, [&](float u, float t) { return V(cx + g * lerpf(road, R, u), top(road) + (y.fine ? 0 : .03f), z0 + L * t); }, [&](float, float, vec3 p, vec3 n) { return seen(p, n, V(.25f, .25f, .26f) * (.80f + .28f * patch(p, .8f, sd + 5))); }); // paved as far as the walls
             for (int k = 0; k < y.n(lamps * 2, 0); k++) { // a line along the edge
                 const float a = z0 + k * 2.5f, o = road - .25f;
                 m.quad(V(cx + g * (o - .06f), top(o) + .015f, a), V(cx + g * (o + .06f), top(o) + .015f, a), V(cx + g * (o + .06f), top(o) + .015f, a + 2.5f), V(cx + g * (o - .06f), top(o) + .015f, a + 2.5f), seen(V(cx + g * o, 0, a + 1.25f), UP, V(.80f, .79f, .74f)), UP);
@@ -120,12 +119,13 @@ static void bored(Yard& y, float cx, float half, float spring, float z0, float L
     }
     for (int k = 0; L > 50 && k < y.n((int)(L / 40), 0); k++) { // the way to the other side, should it burn
         const float z = z0 + 20 + k * 40, x = cx + R - .03f;
-        m.quad(V(x, .38f, z - .55f), V(x, .38f, z + .55f), V(x, 2.45f, z + .55f), V(x, 2.45f, z - .55f), seen(V(x, 1.4f, z), -EX, V(.16f, .30f, .24f)), -EX);
+        m.quad(V(x, .10f, z - .55f), V(x, .10f, z + .55f), V(x, 2.45f, z + .55f), V(x, 2.45f, z - .55f), seen(V(x, 1.4f, z), -EX, V(.16f, .30f, .24f)), -EX);
         m.glow = y.lit;
         slab(y, x - .16f, x, 2.62f, 2.98f, z - .45f, z + .45f, V(.10f, .72f, .36f));
     }
     m.glow = false;
     const vec3 back = y.A * .45f; // the outside, only seen before it is in the ground
+    for (int g = -1; g <= 1; g += 2) slab(y, cx + g * R, cx + g * (R + .4f), -.35f, 0, z0, z0 + L, back); // as deep in the ground as a portal, or their floors would not meet
     net(m, nu, 1, false, UP, [&](float u, float t) { return boreAt(cx, R + .4f, spring, (int)(u * nu + .5f), jamb, arc, z0 + L * t); }, [&](float, float, vec3, vec3) { return back; });
     for (int e = 0; e < 2; e++)
         for (int i = 0; i < nu; i++) { const float z = z0 + e * L; m.quad(boreAt(cx, R, spring, i, jamb, arc, z), boreAt(cx, R, spring, i + 1, jamb, arc, z), boreAt(cx, R + .4f, spring, i + 1, jamb, arc, z), boreAt(cx, R + .4f, spring, i, jamb, arc, z), back, EZ * (e ? 1.0f : -1.0f)); }
@@ -241,7 +241,12 @@ static void portal(Yard& y, int t, float W, float rough, u32 sd) {
             const int jamb = y.n(2, 1), arc = y.n(36, 9), nu = 2 * jamb + arc;
             for (int s = 0; s < 5; s++) net(m, nu, 1, false, s == 0 ? -UP : s > 3 ? UP : front + (s == 1 ? -UP * .5f : V(0, 0, 0)), [&](float u, float k) { const float* q = col[s + (k > .5f)]; return boreAt(cx, half + q[0], spring, (int)(u * nu + .5f), jamb, arc, q[1]); }, [&](float, float, vec3 p, vec3) { return B * ((s == 0 ? lerpf(.40f, .75f, clampf(-p.z, 0, 1)) : 1.0f) * (.90f + .12f * patch(p, 1.2f, sd + 8)) * (p.y < .5f ? .75f : 1)); });
         }
-        for (int g = -1; g <= 1; g += 2) slab(y, cx + g * (rail ? 1.8f : 3.5f), cx + g * (half + .05f), low, rail ? .07f : .36f, F - (stone ? .15f : .8f), 1.02f, mix(A, B, .5f) * .82f); // a sill, where the grass ends
+        const float lip_ = F - (stone ? .17f : .85f), in = rail ? 1.5f : 0, tall = rail ? .06f : .035f; // what is in the mouth is paved too, and it narrows to the road in front of it
+        const vec3 tar = rail ? V(.40f, .37f, .33f) : V(.315f, .32f, .335f);
+        for (int g = -1; g <= 1; g += 2) {
+            m.quad(V(cx + g * in, tall, lip_), V(cx + g * (half + .08f), tall, lip_), V(cx + g * (half + .08f), rail ? .06f : .095f, 1.03f), V(cx + g * in, rail ? .06f : .095f, 1.03f), tar, UP);
+            m.quad(V(cx + g * in, tall, lip_), V(cx + g * half, tall, lip_), V(cx + g * (rail ? 1.7f : 3.4f), tall, -8), V(cx + g * in, tall, -8), tar, UP);
+        }
         bored(y, cx, half, spring, 1, 15, stone, rail, 1, 1e6f, sd + i);
     }
 

@@ -244,6 +244,13 @@ struct Bed {
     vec3 org = { 0, 0, 0 };
     std::function<float(float, float)> ground;              // how high the ground is there
     std::function<int(float, float, float, float)> other;   // 1: inside a road that was there first, 2: inside one that came later, with so much to spare, at this height
+    std::function<bool(float, float)> bored;                // is it in a tunnel there? No room for posts and lamps then
+    bool walled(float s, float off) const {
+        if (!bored) return false;
+        float x, z;
+        flat(s, off, x, z);
+        return bored(x, z);
+    }
     const float* v;
     vec3 c0, c1, c2;
     u32 seed;
@@ -544,7 +551,7 @@ struct Bed {
         if (by != BY_LAMPS && by != BY_POSTS) return;
         float s, o;
         for (int i = 0; besideAt(f, i, s, o); i++) {
-            if (s < a || s >= b || crossed(s, o, .5f) || f.at(s).on > .5f) continue;
+            if (s < a || s >= b || crossed(s, o, .5f) || f.at(s).on > .5f || walled(s, o)) continue;
             float g = o > 0 ? 1.0f : -1.0f;
             if (by == BY_POSTS) {
                 vec3 p = sur(s, o, -deep), q = sur(s, o, .85f);

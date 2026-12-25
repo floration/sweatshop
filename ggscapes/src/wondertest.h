@@ -190,7 +190,7 @@ static void boreTest() { // "bores": the tunnels, as somebody on the road sees t
     settle();
     static const Look AT[] = {
         { "road", 0, 256, 13.2f, 352, 0, -.02f, 40 }, { "side", 0, 256, 14, 352, .75f, -.10f, 30 }, { "close", 0, 253, 14, 353, .35f, .06f, 11 }, { "inside", 0, 256, 13, 300, .05f, 0, 20 }, { "mouth", 0, 256, 12.6f, 340, 0, .02f, 16 },
-        { "highway", 0, 400, 14, 352, .25f, -.04f, 42 }, { "bore", 0, 394, 13, 300, .05f, 0, 20 }, { "rail", 0, 110, 13.5f, 352, -.3f, -.03f, 34 }, { "north", 0, 256, 14, 160, PI + .3f, -.04f, 36 }, { "above", 0, 300, 24, 340, -.4f, -.3f, 110 },
+        { "floor", 0, 257, 10.5f, 300, .12f, -.32f, 16 }, { "railfloor", 0, 111.5f, 10.5f, 345, -.25f, -.30f, 16 }, { "highway", 0, 400, 14, 352, .25f, -.04f, 42 }, { "bore", 0, 394, 13, 300, .05f, 0, 20 }, { "rail", 0, 110, 13.5f, 352, -.3f, -.03f, 34 }, { "north", 0, 256, 14, 160, PI + .3f, -.04f, 36 }, { "above", 0, 300, 24, 340, -.4f, -.3f, 110 },
     };
     for (const Look& q : AT) {
         A.cam = camAt(V(q.x, q.y, q.z), q.yaw, q.pitch, q.dist);

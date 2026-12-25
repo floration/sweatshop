@@ -391,6 +391,14 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
         }
         return k;
     };
+    auto inBore = [&](float x, float z) {
+        for (const Bore& b : bores) {
+            const vec3 q = V(x - b.c.x, 0, z - b.c.z);
+            const float l = dot(q, b.z);
+            if (l > b.z0 && l < b.z1 + 3 && fabsf(dot(q, b.x)) < b.w + 1) return true;
+        }
+        return false;
+    };
     bool dug = false;
     for (size_t ri = 0; ri < roads.size(); ri++) {
         const Road& rd = *roads[ri];
@@ -517,7 +525,7 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
             if (p.on > .5f) continue;
             float x = p.x - p.dz * off, z = p.z + p.dx * off, wx = x, wz = z;
             if (!inTile(wx, wz)) continue;
-            bool ok = !goneAt(wx, wz);
+            bool ok = !goneAt(wx, wz) && !inBore(wx, wz);
             for (const FlowP& q : o.flows) ok = ok && !onRoad(*q, x, z, room - .3f, wrap);
             for (const Stand& q : stands) ok = ok && (q.x - wx) * (q.x - wx) + (q.z - wz) * (q.z - wz) > (q.r + room) * (q.r + room);
             float lo = 1e9f, hi = -1e9f;
@@ -675,8 +683,11 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                 }
             for (vec3 w : walls) key.num(w.x), key.num(w.y), key.num(w.z);
             float half = L.endless ? 0 : 1;
+            for (const Bore& w : bores) // the same piece of road looks different in a tunnel
+                if (fabsf(w.c.x - px) + fabsf(w.c.z - pz) < 400) key.num(w.c.x - px), key.num(w.c.z - pz), key.num(w.z0), key.num(w.z1), key.num(w.w), key.num(w.z.x), key.num(w.z.z);
             auto dress_ = [&](Bed& bed) {
                 bed.up = up;
+                if (!bores.empty()) bed.bored = [&](float x, float z) { return inBore(x + shift[0], z + shift[1]); };
                 bed.a = a;
                 bed.b = b;
                 bed.org = V(mid.x, up * mid.y, mid.z);
@@ -726,7 +737,7 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                 dress_(bed);
                 float s, off;
                 for (int k = 0; besideAt(f, k, s, off); k++) {
-                    if (s < a || s >= b || bed.crossed(s, off, .5f) || f.at(s).on > .5f) continue;
+                    if (s < a || s >= b || bed.crossed(s, off, .5f) || f.at(s).on > .5f || bed.walled(s, off)) continue;
                     vec3 l = bed.lampSpot(s, off);
                     l.x += shift[0];
                     l.z += shift[1];

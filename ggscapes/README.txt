@@ -226,7 +226,8 @@ WONDERS OF NATURE AND GREAT WORKS (Lands, under "start here", at the end)
   tunnel portals and torii, though, and under a "Layer above" with whatever stands on that.
   Tunnels    "tunnel portal", "twin tunnel portals" and "railway tunnel portal" go at both ends of a "stone tunnel", "concrete
              tunnel" or "railway tunnel", which are 160 m long and lit inside ("how many" is its length, 5 m each). Roads that
-             run through one do not dig up the hill over it. "road with traffic" is as wide as their roadway. Under 0.5,
+             run through one do not dig up the hill over it. The floor in there is paved from wall to wall (gravel
+             for a railway), and no posts, lamps or trees grow in it. Put portals and tunnels at the same height. Under 0.5,
              "rough" makes them concrete; a width under 0.9 makes them for a railway.
 
 SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the last four; Objects under the same names)
