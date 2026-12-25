@@ -17,6 +17,8 @@ GAMES
 - It checks for updates when it starts and every ten minutes. Games you have update by themselves (you can turn
   that off in Settings). The launcher updates itself too.
 - Each game has its own folder in Sweatshop\games, and that's where its saves go. Remove only deletes the exe.
+- Hide (or right-click a game in the list) takes a project out of the list. Hidden ones are under the Hidden tab, where
+  Show in list brings them back. A hidden game you have still gets its updates.
 - Every download is checked against the hash GitHub gives for the file before it replaces the old one.
 - fonts and q are left out: their exes are build tools that need the rest of the repo.
 
