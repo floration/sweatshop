@@ -16,6 +16,10 @@ void main() {
         float n = texture(noiseTex, vec2(uv.x * 0.22 + col.g, uv.y * 1.1 - u.cam.w * 3.7)).r, w = abs(p.x) + (n - 0.5) * 0.9 * uv.y;
         float core = smoothstep(0.55, 0.0, w) * smoothstep(0.55, 0.0, uv.y); a = pow(clamp(1.0 - w, 0.0, 1.0), 1.4) * pow(1.0 - uv.y, 1.5) * (0.55 + 0.9 * n) * col.a; c = mix(c * vec3(0.55, 0.75, 1.0), mix(c, vec3(0.8, 0.95, 1.0), 0.6), core * core) * mix(2.6, 6.0, core * core); }
     else if (k == 9) { a = pow(max(1.0 - abs(p.x), 0.0), 1.6) * pow(1.0 - uv.y, 1.4) * col.a; c *= 3.5; }     // what a flashing light leaves behind
+    else if (k == 10) {    // a heat line on the asphalt: two tire tracks with embers crawling along them. uv.y is distance along the road
+        float n = texture(noiseTex, vec2(uv.x * 0.30, uv.y * 0.21)).r, m = texture(noiseTex, vec2(uv.x * 0.17 + 0.4, uv.y * 0.09 + u.cam.w * 0.22)).g, x = abs(p.x);
+        float track = smoothstep(0.14, 0.03, abs(x - 0.58) + (n - 0.5) * 0.10), haze = pow(1.0 - x, 0.8) * 0.34, g = 0.55 + 0.9 * m; a = clamp(track * (0.65 + 0.5 * n) + haze, 0.0, 1.0) * col.a;
+        c = mix(c, vec3(1.0, 0.55, 0.16), track * smoothstep(0.50, 0.85, m) * 0.60) * mix(1.2, 3.4, track) * g; }
     else { a = smoothstep(0.12, 0.0, abs(r - 0.85)) * col.a; c *= 3.0; }
     if (a < 0.003) discard; float f = exp(-pow(dist * u.horizon.w, 1.35)); a *= mix(0.25, 1.0, f);
     o = vec4(c * a, a * (1.0 - uv.w));

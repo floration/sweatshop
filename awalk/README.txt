@@ -18,6 +18,8 @@ CONTROLS
   Nitro           Shift                A
   Handbrake       Space                B or RB
   Weapons 1 to 4  1 2 3 4              D-pad
+  Ignite heat     E                    LB
+  Take a dare     T                    Right stick click
   Look back       Q                    X
   Camera          C                    Y
   Pause           Esc                  Start
@@ -30,6 +32,20 @@ AUTO GAS in OPTIONS holds the throttle for you.
 
 HOW TO DRIVE
 
+  Heat line   Racers' tires leave a glowing line on the road for a few
+              seconds. Drive exactly along somebody else's and your HEAT
+              builds (the red ring round the gauge). Near misses, drifts, rams
+              and wrong-way driving add some too. A crash costs half of it.
+  Ignition    With the heat full, set it off. For a few seconds an outlaw is
+              faster and leaves a burning line that slows and hurts anybody
+              who drives on it. A cruiser gets the speed and rams harder.
+              Rivals do it too: their line flashes white for a second before
+              it burns, so get off it. Time Attack and Rapid Response have a
+              line painted on the road to follow instead.
+  Dares       Now and then a rival (or dispatch) dares you to do something:
+              three near misses, a long drift, getting past them. Take it or
+              ignore it. Win for the cash and a lot of heat. Run out of time
+              or crash and you pay.
   Drift       Tap the brake while turning, or pull the handbrake. Hold the
               brake to just slow down. Drifts fill the nitro.
   Nitro       Also fills from near misses and from driving in the oncoming
@@ -134,6 +150,8 @@ the build. These draw offscreen and write to test_results/. Useful names: ui,
 tall, audio, action, roads, career (how fast cars unlock, and that old saves
 still load), cars0-2, hood0-3, spots0-7, world0-8, bot0-7, ace00-27 (a clean
 driver; first digit is the difficulty, second is which eighth of the events),
+old00-27 (the same with nobody igniting, to compare), heat0-1 (heat lines and
+dares by day and by night), chase0-1 (police effects), cops0-2 (the cruisers),
 cuts0-7 (what the shortcuts are worth), detail0-7 (each region's landmarks,
 signs, crowds and clutter up close), crash0-1 (eight kinds of accident as strips
 of pictures), crashes (600 wrecks, checked for landing and stopping), sky0-7
@@ -143,6 +161,7 @@ of pictures), crashes (600 wrecks, checked for landing and stopping), sky0-7
   src/game.h      menus, garage, HUD
   src/scene.h     drawing the race, particles, cameras
   src/sim.h       driving, AI, police, weapons, rules
+  src/heat.h      heat lines, ignition and dares
   src/wreck.h     what a car does in a crash: tumbling, dents, lost wheels
   src/track.h     roads, land and scenery
   src/details.h   landmarks, crowds, fences, street furniture, roadworks
