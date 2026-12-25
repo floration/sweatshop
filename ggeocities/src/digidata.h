@@ -51,7 +51,7 @@ static const DgDef& dgDef(int kind) {   // in the order of the kinds in styles.h
         { DG_EVERY, Q_P | Q_S, { "sea", "rooftops", "field", "mountains" } },
         { DG_EVERY, Q_P | Q_S | Q_X, { "street lamps", "shop windows", "parked cars" } },
         { DG_EVERY, 0, { "my feet", "the ceiling", "the floor", "in the pocket" } } };
-    static_assert(sizeof D / sizeof *D == KD_COUNT - KD_CAM, "a subject has no definition"); return D[clampv(kind - KD_CAM, 0, KD_COUNT - KD_CAM - 1)];
+    static_assert(sizeof D / sizeof *D == KD_SMILE - KD_CAM, "a subject has no definition"); return D[clampv(kind - KD_CAM, 0, KD_SMILE - KD_CAM - 1)];
 }
 static const char* const PEOPLE_NAMES[] = { "to fit", "nobody", "one", "two", "a few", "a group", "a crowd" };
 enum { WH_FIT, WH_KIDS, WH_TEENS, WH_ADULTS, WH_OLD, WH_FAMILY, WH_FRIENDS };

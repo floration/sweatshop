@@ -6,19 +6,20 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Four modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Five modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
-screensavers that run full screen or become real .scr files; and Digicam, a wall
-of low-res photos of people and places that do not exist.
+screensavers that run full screen or become real .scr files; Digicam, a wall of
+low-res photos of people and places that do not exist; and Smileys, a wall of
+animated forum and messenger emoticons.
 
 THE WALL
-  M                    web gifs, signatures, screensavers or digicam
+  M                    web gifs, signatures, screensavers, digicam, smileys
   Space or ROLL 100    new wall
   Backspace / Ctrl+Z   back to the previous wall (keeps 12)
   Left click           open a gif's knobs
   Right click          keep a gif: it survives the next rolls
   Wheel, PgUp, PgDn    scroll
-  Z                    1x or 2x
+  Z                    1x or 2x (smileys go up to 4x and start at 3x)
   P                    page background: stars, black, white, gray, a rolled tile
 On the left: which styles and kinds are in the dice (right-click one for only
 that), your own words separated by commas, and the tech limits: select boxes for
@@ -134,6 +135,24 @@ DIGICAM
                 fit" leaves it to the scene. Your words end up on signs and
                 banners.
 
+SMILEYS
+  Small transparent gifs, 15 pixels and up, cut to fit whatever is going on in
+  them. Zoom only makes them bigger on the wall; Save writes the real size.
+  Hover one to see what you would have typed for it, like :) or :beer:.
+  11 kinds      just a face, dressed up, holding things, in action (30 scenes,
+                from banging its head on a wall to a UFO), with a sign, words, two
+                of them (20), a whole gang (10), characters (52), animals (26),
+                and things with faces
+  66 moods      each brings its own face, movement and effects. Every part can
+                also be picked by itself: eyes, eyebrows, mouth, 63 hats, hair,
+                glasses, beard, something in each hand, gestures, 28 movements,
+                31 effects, 43 skins, 22 head shapes.
+  Looks         10 ways to shade the ball, hard or smooth edges, 8 outlines, faces
+                from 15 to 64 pixels
+  On the left   which kinds and moods are in the dice, your own words for signs
+                and lettering, and select boxes for size, ball, color, extras and
+                movement
+
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
   Windows colors, grays, 1-bit, or the colors of an old home computer. LZW.
@@ -161,10 +180,13 @@ BUILD
   src\digiscene.h  how each photo is set up; digiprops.h has the furniture and
                  landmarks, digipeople.h the people and animals
   src\digirender.h  the ray tracer; digicam.h the cameras and the JPEG encoder
+  src\smiledata.h  every smiley part, mood and character, as short drawing strings;
+                 smileroll.h has the dice, smiley.h draws, smilescenes.h has the
+                 scenes, pairs, gangs and signs
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
-  camsub0 to camsub5 cambig camwall camopts camfiles) and puts pictures and a log
-  in test_results\.
+  camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
+  smilewall smilefiles) and puts pictures and a log in test_results\.
