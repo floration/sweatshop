@@ -120,14 +120,14 @@ BUILDING
   src\dress.h   props, bushes, stones and drifting things on every map
   shaders\prim  every shape            shaders\themes  the paper lightbox look (and nine others)
   shaders\post  the finish over the whole picture
-  src\test.h    the self-test           src\attack.h  the part that tries to break the rules
+  src\test.h    the self-test           src\attack.h, attack2.h  the parts that try to break the rules
 
   Self-test: put a line like shots0+sound0+balance into obj\autotest.txt and build. Parts: shots0-9 draw every screen
   without a window (4 also checks XP, bones, relics, the mission rules and saves, 7 the heroes, 8 the vows, 9 the plain
   balloons), shotsN the newest four towers, their missions and the Lost Causes, rule by rule, shotsM and shotsP the last six maps, vows plays 312 games with them, sound0-6 measure
   the sounds and tunes, soundR records real rounds into test_results\sounds_demo.wav, balance lets bots play 1659 games and three careers from the very first game on, and tries 200 made-up plans on every mission,
   attack tries to hold balloons forever, to get rich for nothing and to cheat with early rounds, shotsA draws every map
-  bare and checks "Next now" and losing,
+  bare and checks "Next now" and losing, probeW, T, H, P, M and G write tables of what every tower and upgrade is worth,
   causes plays only the Lost Causes and writes to obj\. All other results go to
   test_results\.
 

@@ -556,15 +556,45 @@ two made-up plans fewer than before.
 
 - **Open question:** alone it still gets to the very last round on that map, so it stays the strongest single tower.
 
+## Trying to break the game again
+
+A second round against the rules, with everything that came since. `src/attack2.h` measures every tower and upgrade by
+itself and keeps the holes below closed. Balance numbers in older sections are from before this.
+
+| Attack | Before | Fix | After |
+|---|---|---|---|
+| Mix towers that pull, slow and stun | one Hook Colobus with The Long Way Back held a Leviathan forever; so did several mixes | every pull is 15% weaker than the last, and a gate lets go for longer each time | 102 s (65 s with nobody there) |
+| Three fifth upgrades at once against Grave Clay | over 900 s, no end | a pull can't be longer than the way already walked | 565 s at most |
+| Drain, a $1,130 Warlock | killed any Leviathan in under 100 s, in round 55 as in 139 | damage by percent has a limit per hit | 63% of one in a minute in round 55, 8% in 139 |
+| Golden Rot and Golden Plague | paid back in 3 rounds; Golden Plague made $24,605 in round 58 | about half the pay | $12,302 |
+| Save up for the big upgrades | Twin Barrels and Verdict of the Sky did next to nothing late | more damage | 2.5 and 3 to 4 times as much |
+
+| What was unfair or dull | Fix |
+|---|---|
+| Popping a big balloon near the camp could cost far more lives than letting it in. Adding one good tower lost 2,569 more lives in round 53 | what comes out of a balloon never costs more than the balloon would have. Not so for bosses |
+| Hard was empty from round 46 to 59, then the Hollow King ended 11 of the 19 games that reached him | eight thicker rounds, and he has 20,000 health instead of 24,000. He ends 5 of 19 |
+
+| Wins out of 30, first six maps | Normal | Hard | Damned | Torment | Oblivion |
+|---|---|---|---|---|---|
+| before | 19 | 5 | 4 | 0 | 0 |
+| after | 19 | 9 | 6 | 1 | 0 |
+
+So Hard got easier, mostly through the lives rule and the softer King. With everything unlocked, bots win Oblivion on two of
+these maps instead of three. Every mission and Lost Cause can still be won by at least two of 200 made-up plans.
+
 ## Still open
 
+- **Rounds 46 to 59 on Hard** still end no bot's game, even thicker.
+- **The Toll** can be fed with a cheap tower built only for that, and **Plague** and **Broken Bell** cost the bots nothing.
+- **Easy** is a walk for anyone who upgrades.
+- **Soul Jar** does nothing when a round is all beasts, because it feeds on pops.
 - **The Blind Mine**, **The Broken Wall** and **Liar's Road** are the hardest maps: no bot wins them on Normal. Since the new plain balloons none wins **Hellmouth** (once Lava Crater) either.
-- **Boats with planes are still the best build** where there is water: four of the five Hard wins and every win above that. A Ferryman
+- **Boats with planes are still the best build** where there is water: six of the nine Hard wins and every win above that. A Ferryman
   alone is no longer enough, but the pair may still be too good.
 - **"Next now"** was only tried by bots. Whether the pay feels worth the risk is for people to say.
-- **On Widow's Fork, Drowned Lagoon and Hellmouth** no bot gets past Hard's first 45 rounds, so nothing shows yet that the three
-  hardest settings can be won there.
-- **Torment**: since the six newest specials none of the five mixed builds wins it on the first six maps without mission unlocks. One did before.
+- **On Widow's Fork, Drowned Lagoon and Hellmouth** none of the five mixed builds wins Hard without relics or mission unlocks, so
+  nothing shows yet that the three hardest settings can be won there.
+- **Torment** is won once by the five mixed builds on the first six maps without mission unlocks, **Oblivion** never.
 - **Round 30 is a wall.** Many lost games end at The Phantom. Bring true sight.
 - **The five plain balloons differ mainly by color**, which is hard on color-blind players. Speed and size help a little.
 - **Crowded corners** make towers overlap, so the smaller upgrade details are easiest to see in the side panel.

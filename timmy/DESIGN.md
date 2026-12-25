@@ -16,6 +16,7 @@ Every item below has a **job** (why it exists) and a **hole** (what it can't do)
 2. **No tower wins alone.** Immunities, shrouds and beasts, so a one-tower build has to break.
 3. **The camp is the health bar.** Every layer that gets through costs a life, and pickets and lanterns disappear as lives do.
    One balloon costs at most 20 lives and one beast 50: a slip should hurt, not end the game. Bosses take everything.
+   Opening a balloon never costs more lives than letting it in whole, bosses aside, so popping is never the wrong thing to do.
 4. **The troop built it.** Wood, rope, powder, sap and scrap iron. Animals do the aiming, machines do the heavy work.
 
 ## Names
@@ -346,7 +347,7 @@ is stuck misses a part of the game. Here nothing waits behind the door, so they 
 
 - Kennel Howler: hounds run up the path from the camp, so they meet the balloons that got the farthest first.
 - Soul Jar: charges on pops made by others and lets out ghosts. Useless alone, and that is its hole.
-- Hook Colobus: drags balloons back, which buys time and no pops. The same one can't be dragged again right away.
+- Hook Colobus: drags balloons back, which buys time and no pops. The same one can't be dragged again right away, and slips more each time.
 - Lychgate: a gate across the path. Small balloons pile up behind it until they have pushed it down, beasts just knock it over.
   It pops nothing by itself, so it asks for a cannon or fire next to the pile.
 - Passing Bell: tolls over the whole map and pulls every shroud off for a few seconds, for all towers. Hardly any damage early on.
@@ -396,7 +397,10 @@ how the tower behaves, tier 4 is the late-game version. Every tier adds somethin
 
 A stun is followed by about a second in which the balloon can't be stunned again, so nothing holds it still forever.
 Being dragged or thrown back works the same way. Every tower that pulls shares one timer per balloon: 2.5 seconds for a small
-one, 5 for a beast, 9 for a boss.
+one, 5 for a beast, 9 for a boss. Each pull is also 15% weaker than the last on the same balloon, and a Lychgate lets it go for
+longer each time. Holding buys time, it never wins alone.
+
+Damage that takes a percentage of a beast's health has a limit per hit, or a cheap early upgrade would stay the best one forever.
 
 ## What the normal game leaves out
 

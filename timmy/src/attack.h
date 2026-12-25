@@ -30,6 +30,8 @@ static void testAttackShots() {
         startGame(0, 1); g_scr = SC_PLAY; placeTower(T_DART, 390, 420); G.round = 29; IN.key[VK_SPACE] = true; frame(); lose(); click(540, 450); check("Try again starts at the beginning", !G.over && !G.active && G.round == 0);
         if (FILE* f = fopen("obj\\attacktest_grimtroop.sav", "w")) { fprintf(f, "v2 0 1 12 500.0 90 0 1234 0 0 0\nhero -1\nvows 0 0\nsecond 1\n"); fclose(f); } check("a save from when there were second chances loads", loadGame() && G.round == 12); dropSave(); DeleteFileA("obj\\attacktest_grimtroop.cfg"); g_dir = keep;
     }
+    // the longest texts there are: they have to fit the handbook and the side panel
+    g_unl = EVERY; maxAll(); for (int t : {(int)T_MAGE, (int)T_JAR, (int)T_HOOK, (int)T_SAP, (int)T_SNIPER}) { g_scr = SC_BOOK; g_bookPage = 0; g_bookTab = 6; g_bookTower = t; frame(); snap(fmt("long_book%d", t).c_str()); startGame(0, 1); G.cash = 99999; g_scr = SC_PLAY; for (int k = 0; k < 2; k++) { G.tw.clear(); placeTower(t, 390, 420); for (int i = 0; i < 1 + k * 2 && t != T_HOOK; i++) buyUp(0, 2); if (t == T_SNIPER) for (int i = 0; i < 3; i++) buyUp(0, 1); g_sel = 0; frame(); snap(fmt("long_side%d_%d", t, k).c_str()); } g_sel = -1; } g_bookTab = g_bookTower = 0; g_unl = 0;
     G = Game(); g_scr = SC_TITLE; memset(g_best, 0, sizeof g_best);
 }
 static void testAttack() {

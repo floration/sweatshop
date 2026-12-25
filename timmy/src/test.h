@@ -503,6 +503,7 @@ static void testTheme(int th) {
 }
 
 #include "attack.h"
+#include "attack2.h"
 static void runTests(const char* what) {
     // people use this PC while it tests: idle priority and at most half the threads, ten at most. Child processes inherit both.
     { SYSTEM_INFO si; GetSystemInfo(&si); int n = tclamp((int)si.dwNumberOfProcessors / 2, 1, 10); SetProcessAffinityMask(GetCurrentProcess(), ((DWORD_PTR)1 << n) - 1); SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
@@ -512,5 +513,5 @@ static void runTests(const char* what) {
         if (!hs.empty()) WaitForMultipleObjects((DWORD)hs.size(), hs.data(), TRUE, 300000); return;
     }
     CreateDirectoryA("test_results", 0); g_log = fopen(fmt("test_results\\log_%s.txt", what).c_str(), "w"); g_dir = "";
-    double t0 = nowSec(); if (strstr(what, "attack")) testAttack(); if (strstr(what, "shotsA")) { fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; maxAll(); testAttackShots(); } else if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(atoi(p + 5), 0, 10)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
+    double t0 = nowSec(); if (strstr(what, "attack")) { testAttack(); testAttack2(); } if (strstr(what, "probe")) testProbe(what); if (strstr(what, "shotsA")) { fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; maxAll(); testAttackShots(); } else if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(atoi(p + 5), 0, 10)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
 }
