@@ -118,7 +118,7 @@ struct RoomWin : Win {
     }
     void titleText() const {                                 // the small print on its black strip, and what to press
         Face& P = printFace(); const int top = at_.y + (LH - art->strip) * DOT; text(P, at_.x + (VW - textW(P, RM_PRINT)) / 2, top + (art->strip * DOT - P.h) / 2, RM_PRINT, 0xE8B838);
-        const int x = at_.x + VW * 83 / 100; if (fmodf(t, 1.2f) < .85f) wordsC(face(TF_UI, 24), x, at_.y + VH * 62 / 100, "Press Enter", 0xFFE060);
+        const int x = at_.x + VW * 86 / 100; if (fmodf(t, 1.2f) < .85f) wordsC(face(TF_UI, 24), x, at_.y + VH * 62 / 100, "Press Enter", 0xFFE060);
         if (GS.rmBest) wordsC(face(TF_UI, 12), x, at_.y + VH * 62 / 100 + 28, "Best " + hvTime((float)GS.rmBest), 0xF0B080);
     }
     void melting(float dt) {                                 // the old picture runs down, and the new one was behind it all the time
