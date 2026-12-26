@@ -11,6 +11,7 @@ set /p ARGS=<styles.req
 del styles.req
 set "PY=styles"
 echo %ARGS% | findstr /i "2A 2B 2C 2D 2E" >nul && set "PY=variants"
+echo %ARGS% | findstr /i "2F" >nul && set "PY=wii"
 rem lowest priority and 10 of the 20 threads, people use this PC
 start "" /b /wait /low /affinity 3FF "%BL%" -b --python-exit-code 1 -P tools\%PY%.py -- %ARGS% > obj\styles.log 2>&1
 if errorlevel 1 (

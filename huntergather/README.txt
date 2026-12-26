@@ -20,6 +20,9 @@ There is no game yet. The art style is being picked first:
   styles\2C_toy_box.png      painted wooden toys: grain, lacquer, chipped edges
   styles\2D_old_exhibit.png  a dusty museum case: dry grass, faded paint, wooden frame
   styles\2E_after_hours.png  the original diorama at night, lit by its little lamps
+  styles\2F_medium_poly.png  late 2000s console look: medium poly models, detailed painted textures
+                             (its tiling textures are in styles\textures, painted by tools\wii.py;
+                             render it on its own with "final 2F")
 
 All of them show the same scene. They are mockups rendered in Blender, not
 screenshots of a game.
