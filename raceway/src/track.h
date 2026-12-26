@@ -72,7 +72,7 @@ struct Track {
             size_t m = posts.size(); for (size_t i = 0; i < m; i++) { Post& a = posts[i]; Post& b = posts[(i + 1) % m]; float gap = wrap(b.s0 - a.s1); if (gap < 66) continue; int c = (int)(gap / 44); for (int q = 1; q <= c; q++) { Post o = a; o.corner = false; o.s = o.s0 = o.s1 = wrap(a.s1 + gap * q / (c + 1)); o.side = q & 1 ? -b.side : b.side; o.rad = 0; Frame w = at(o.s); o.p = w.p + w.r * (o.side * (hw + 5)); posts.push_back(o); } }
             gates = 12;
         } else if (k == COIN) {
-            roads({ { 0, 0, 30, 0 }, { 220, 0, 34, 0 }, { 260, 110, 30, 9 }, { 150, 130, 14, 14 }, { 240, 210, 20, 10 }, { 120, 280, 30, 3 }, { 60, 180, 16, 10 }, { -30, 250, 22, 5 }, { -90, 120, 34, 0 } }, 9);
+            roads({ { 0, 0, 30, 0 }, { 220, 0, 34, 0 }, { 260, 110, 30, 9 }, { 150, 130, 14, 14 }, { 240, 210, 20, 10 }, { 120, 280, 30, 3 }, { 60, 180, 16, 10 }, { -30, 250, 22, 5 }, { -90, 120, 34, 0 } }, 11.5f);
             float a = posts[7].s1 + 30; for (int i = 0; i < n; i++) { float d = wrap(i * ds - a); if (d < 17) P[i].y += 2.6f * powf(d / 17, 1.4f); }      // a ramp that ends in thin air
             flatFrames(); gates = 9;
         } else if (k == MARBLE) {

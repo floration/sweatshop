@@ -1,34 +1,35 @@
 RACEWAY (prototype)
 ===================
-A time trial with four things that move like nothing else. Each one has its own course and a bot's ghost to chase; once you
-finish a lap, your own best lap is the ghost. Run raceway_prebuilt.exe, nothing to install (needs a Vulkan 1.3 graphics driver).
+A time trial with a giant coin rolling on its edge. Run raceway_prebuilt.exe, nothing to install (needs a Vulkan 1.3 graphics
+driver). You chase a bot's ghost; once you finish a lap, your own best lap is the ghost.
 
-1  TETHER POD      No steering. Two cables: hook a post on the left or the right, swing round it, let go. The dashed line shows
-                   where you fly if you let go now. While swinging, hold the other button too to reel in: a shorter cable swings
-                   faster, and that is where the speed comes from.
-2  COIN            A coin rolling on its edge. Leaning is the only way to turn, and it keeps the lean it has. The flatter, the
-                   tighter the turn and the harder it is to get back up; past the red it falls over. Rolling faster stands it up,
-                   rolling slowly makes it wobble.
-3  GRAVITY MARBLE  Wherever you look is down. The marble falls that way, walls and ceilings are road, and some of the tunnel is missing.
-4  WIND WING       No engine. Diving buys speed, climbing stores it. White streaks are wind that pushes you along. Three other
-                   wings leave wakes: the air sinks right behind them and rises beside them, where the little arrows are.
-                   A missed ring costs 2 seconds.
+HOW IT MOVES
+  You steer where the coin points. Where it goes follows a moment later, so it slides. Let go and it stands up by itself.
+  Hold Space in a bend and it lies down on its edge: it turns much harder, slides, and winds up (the arc fills). Let go and it
+  stands up, bites, and shoots off the way it points. Hold it too long after the arc is full and it rattles and loses the shot.
+
+  Three kinds of grip to compare, each with its own best time:
+  1  CARVE   goes where you point it
+  2  SLIDE   drifts a little
+  3  ICE     hardly any grip, turn long before the bend
+  Press 1 2 3 while racing to change the grip on the move (that run is not kept as a best time).
 
 CONTROLS
-  Menu             Up Down, Enter, or the mouse. 1 2 3 4 start a course at any time
-  Tether Pod       A / D or left / right mouse button: cable. Both: reel in         Pad: triggers or bumpers
-  Coin             A D lean, W or Space roll, S brake                               Pad: left stick, right / left trigger
-  Gravity Marble   Mouse, WASD or arrows: look                                      Pad: either stick
-  Wind Wing        A D bank, S nose up, W nose down                                 Pad: left stick, pull back for nose up
-  R restart   T back to the last gate   Esc menu   M sound   F11 or Alt+Enter full screen
+  A D or arrows    steer                 Pad: left stick
+  W / S            roll / brake          Pad: right / left trigger
+  Space or Shift   lay it down           Pad: A or right bumper
+  1 2 3            grip                  Pad: D-pad right for the next one
+  R restart        T back to last gate   Esc menu   M sound   F11 or Alt+Enter full screen
   Pad: Y or Start restart, X last gate, Back menu
 
-Best times and ghosts are kept in raceway.sav next to the exe. Delete it to race the bot again.
+Best times and ghosts are kept in raceway.sav next to the exe.
 
 BUILDING
   build.bat finds Visual Studio (or its Build Tools), or g++. With the Vulkan SDK installed it also recompiles the shaders.
-  src\craft.h    how the four things move; the numbers to tune are at the top of each function. The bots are in there too
-  src\track.h    the courses        src\mesh.h  models and scenery      src\game.h  race, camera, effects, HUD
+  src\craft.h    how the coin moves. The three grips are the FEELS table at the top, the rest is at the top of move()
+  src\track.h    the course         src\mesh.h  models and scenery      src\game.h  race, camera, effects, HUD
   src\ui.h       HUD and its font, "Bib", drawn for this game           src\render.h  Vulkan
-  Self-test: put a file named autotest in obj\ and build. Bots race every course, then pictures go to test_results\. With the
-  word physics in the file, only the bots run.
+  The first prototype also had a tether pod, a gravity marble and a wing. They were dropped; their handling is in git, commit
+  bbbd0d61. Their courses and models are still in track.h and mesh.h, unused.
+  Self-test: put a file named autotest in obj\ and build. It measures the steering, drives every grip with a good bot and with a
+  clumsy one on a keyboard, then saves pictures to test_results\. With the word physics in the file, no pictures.
