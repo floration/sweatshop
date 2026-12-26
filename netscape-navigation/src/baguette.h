@@ -169,4 +169,3 @@ struct BagWin : Win {
         if (paused || (!act && b.st != BagGame::WAIT && b.st != BagGame::OVER)) { ditherB(v.x, v.y, VW, VH, 0); const str s = "PAUSED"; const int tw = textW(face(TF_UI, 24), s); fillB(v.x + VW / 2 - tw / 2 - 10, v.y + VH / 2 - 6, tw + 20, 34, 0); led(v.x + (VW - tw) / 2, v.y + VH / 2, s, 0xFFC860); }
     }
 };
-static bool bagFront() { for (size_t i = WINS.size(); i-- > 0;) if (!WINS[i]->mini && !WINS[i]->dead) return dynamic_cast<BagWin*>(WINS[i].get()) != nullptr; return false; }   // it needs the whole screen, so Binny steps aside

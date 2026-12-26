@@ -19,7 +19,7 @@ template <class T> static T* showW() { T* t = findW<T>(); if (!t) return openW(n
 
 struct MenuItem { str s; std::function<void()> f; const char* icon = nullptr; };   // "-" is a line between two groups
 static struct { bool open = false, fresh = false, big = false; int x = 0, y = 0, w = 0, h = 0; std::vector<MenuItem> it; } MENU;   // big: the menu of the DOORS button, with pictures and the name of the system up its side
-static bool smallMenu() { return SH < 600; }   // the menu of the DOORS button with small pictures, or it would not fit
+static bool smallMenu() { return SH <= 600; }   // the menu of the DOORS button with small pictures, or it would not fit
 static int menuRow(const MenuItem& m) { return m.s == "-" ? 8 : !MENU.big ? 18 : smallMenu() ? 24 : 34; }
 static void openMenu(int x, int y, std::vector<MenuItem> v, bool up = false) { MENU.big = up; int w = 90, h = 6; for (auto& i : v) { w = std::max(w, textW(UI(), i.s) + (up ? 92 : 40)); h += menuRow(i); } MENU.x = clampv(x, 0, SW - w); MENU.y = clampv(up ? y - h : y, 0, SH - h); MENU.w = w; MENU.h = h; MENU.it = std::move(v); MENU.open = MENU.fresh = true; }
 static void drawMenu() {
@@ -145,7 +145,8 @@ struct GameWin : Win {
 #include "plomp.h"
 #include "hateris.h"
 #include "baguette.h"
-static bool playing() { return findW<BagWin>() ||findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
+#include "hoover.h"
+static bool playing() { return findW<BagWin>() || findW<HooverWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
 static void startGame(const Game1& g) {
     helperEvent("game", g.slug); if (g.virus) { static const char* const W[] = { "", "It has turned your screen around so you can see the other side.", "It says your monitor is too warm.", "It brought friends.", "It has some offers for you.", "It frightened your icons." }; infect(g.virus); msg(g.slug, "This was not a game. " + str(W[g.virus]) + "\n\nIt will get bored in a moment.", "bomb"); return; } openW(new GameWin(g));
 }
@@ -227,7 +228,7 @@ static void world() {
 }
 struct Ico { const char *m, *s; std::function<void()> f; };
 static void trash() { if (!GS.binny) { helperEvent("poke", ""); return; } msg("Trash", "Binny remembers:\n\n" + pick("- 3 drafts of a letter to Debbie\n- level 2|- a screensaver of a toaster\n- your first password (it was \"password\")|- the manual\n- the other manual\n- a photo of the manual|- a list called \"people who are Gary\"\n- it is one name", DR), "trashcan"); }
-static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } } };
+static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } } };
     static const size_t own = v.size();                    // Hateris comes last, and only when Binny has given it back
     if (GS.hateris && v.size() == own) v.push_back({ "hateris", "Hateris", [] { showW<HaterisWin>(); } });
     if (!GS.hateris && v.size() > own) v.pop_back();
@@ -308,6 +309,6 @@ static void desktop(double now) {
     IN_ = full; trashDraw(0); helperDraw(now, hb); trashDraw(1); if (menu) { int hit = -1, ry = MENU.y + 3; for (int i = 0; i < (int)MENU.it.size(); i++) { const int rh = menuRow(MENU.it[i]); if (hot({ MENU.x + 3, ry, MENU.w - 6, rh })) hit = i; ry += rh; } if (full.press || full.rpress) { MENU.open = false; if (hit >= 0) { sClick(); auto f = MENU.it[hit].f; if (f) f(); } } } if (MENU.open) { drawMenu(); MENU.fresh = false; }
     if (web && !web->dead) web->drawLoose();
     for (size_t i = 0; i < WINS.size();) if (WINS[i]->dead) { if (g_front == WINS[i].get()) g_front = nullptr; if (g_wd == WINS[i].get()) g_wd = nullptr; g_drag = nullptr; WINS.erase(WINS.begin() + i); } else i++;
-    { u64 t = 0; if (GS.music) { for (auto& w : WINS) if (!w->mini) { if (auto* n = dynamic_cast<Nav*>(w.get())) if (n->v.d && g_online) t = n->v.d->tune; } for (auto& w : WINS) if (!w->mini) if (auto* g = dynamic_cast<GameWin*>(w.get())) t = g->g.st == GS_PLAY || g->g.st == GS_TITLE ? g->g.g.seed | 1 : 0; for (auto& w : WINS) if (!w->mini) if (auto* p = dynamic_cast<PlompWin*>(w.get())) t = p->st == PS_LOAD ? 0 : 90210; for (auto& w : WINS) if (!w->mini) if (auto* h = dynamic_cast<HaterisWin*>(w.get())) t = h->st == HaterisWin::PLAY && !h->paused && h == top ? 1989 : 0; if (bagFront()) t = 0; } g_tune = t; } post(); lastCursor(); if (rawX >= 0) curTrails(rawX, rawY, g_cursor, GS.mouse, now, VIR.kind == 1); saverShow(); IN_ = Inp(); IN_.mx = full.mx; IN_.my = full.my; IN_.down = full.down; modeTick();
+    { u64 t = 0; if (GS.music) { for (auto& w : WINS) if (!w->mini) { if (auto* n = dynamic_cast<Nav*>(w.get())) if (n->v.d && g_online) t = n->v.d->tune; } for (auto& w : WINS) if (!w->mini) if (auto* g = dynamic_cast<GameWin*>(w.get())) t = g->g.st == GS_PLAY || g->g.st == GS_TITLE ? g->g.g.seed | 1 : 0; for (auto& w : WINS) if (!w->mini) if (auto* p = dynamic_cast<PlompWin*>(w.get())) t = p->st == PS_LOAD ? 0 : 90210; for (auto& w : WINS) if (!w->mini) if (auto* h = dynamic_cast<HaterisWin*>(w.get())) t = h->st == HaterisWin::PLAY && !h->paused && h == top ? 1989 : 0; if (gameFront()) t = 0; } g_tune = t; } post(); lastCursor(); if (rawX >= 0) curTrails(rawX, rawY, g_cursor, GS.mouse, now, VIR.kind == 1); saverShow(); IN_ = Inp(); IN_.mx = full.mx; IN_.my = full.my; IN_.down = full.down; modeTick();
 }
 #include "binny.h"

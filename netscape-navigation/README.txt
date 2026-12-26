@@ -55,6 +55,13 @@ CONTROLS
                    unrolls. Three cheeses and then the
                    mouth is the jackpot, O U I multiplies the bonus. When only the
                    filter of his cigarette is left, the TABAC sign has a new one
+  Hoover!          you are a vacuum cleaner and nobody is home. Enter starts, the arrow
+                   keys drive, 100% of the kitchen floor has to be clean. A is turbo, S
+                   or Space hops, D puts in a new bag; more of each lie around. A full
+                   bag sucks less: touch the trash can by the door. A sock has to be
+                   shaken off (left, right, left). Jam takes a while, puddles are
+                   slippery. The map at the bottom shows what is left, and points to it
+                   at the end. P pauses, F2 starts again
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
                    starts again. Every piece has a gap in it. It is not on the desktop
                    at first: Binny has eaten it
@@ -106,7 +113,8 @@ BUILDING
   sliders (every one at both ends), with modes only the three sizes of the desktop (what
   fits, where lines and colors sit, whether the pointer can leave), with power only the
   power button, with look only the icons, with sick only Binny's stomach and Hateris,
-  with sound only the mixer and the sound card (muted), with bag only Face Baguette.
+  with sound only the mixer and the sound card (muted), with bag only Face Baguette,
+  with hoover only Hoover! (a bot cleans the kitchen six times).
   If it crashes, the log has the addresses; obj\netnav.map says what is there.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
@@ -181,6 +189,12 @@ WHERE THINGS ARE
   src\bag_table.h  where everything on the table is, how high (bHeight), the wireforms
                    (bWire: a list of points each), its paint and its 3D shapes
   src\bag_render.h the renderer that paints the table when the game is opened
+  src\hoover.h     Hoover!: the window, keys, sounds, what is said, the instruments
+  src\hoover_play.h     its rules: driving, sucking, socks, the bag, and the test bot
+  src\hoover_kitchen.h  the room: furnish() places everything, hvPaint() is what things
+                   look like, explore() finds the floor that can be reached
+  src\hoover_draw.h     the 3D engine, in software like in 1995
+  src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
   src\trash.h      what comes out: the 3D models of the trash, the slime, how it falls
