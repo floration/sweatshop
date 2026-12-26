@@ -30,10 +30,11 @@ struct Audio {
         static float m[N * 2]; float hi = rollHi;
         for (int i = 0; i < N; i++) { rk += (rollK - rk) * 0.001f; wk += (windK - wk) * 0.0005f; float x = n(); r1 += (x - r1) * (0.02f + 0.22f * hi); r2 += (r1 - r2) * 0.03f; w1 += (x - w1) * 0.03f; w2 += (w1 - w2) * 0.03f; float s = (r1 - r2) * rk * 0.35f + w2 * wk * 0.9f; m[i * 2] = m[i * 2 + 1] = s; }
         EnterCriticalSection(&cs);
-        for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false; for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), xx = s[p] + (s[p + 1] - s[p]) * fr; m[i * 2] += xx * v.l; m[i * 2 + 1] += xx * v.r; v.pos += v.rate; } if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
+        for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false; for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), xx = s[p] + (s[p + 1] - s[p]) * fr; m[i * 2] += xx * v.l; m[i * 2 + 1] += xx * v.r; v.pos += v.rate * pace; } if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
         float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.5f) * 1.2f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
     }
+    float pace = 1; void silent(float vol) { volume = vol; quit = false; rollK = rollHi = windK = 0; w1 = w2 = w3 = r1 = r2 = rk = wk = 0; InitializeCriticalSection(&cs); synth(); ok = true; }      // no device: whoever wants the sound calls mixInto. Only for the film, which also slows it down
     void init(float vol) {
         volume = vol; quit = false; rollK = rollHi = windK = 0; w1 = w2 = w3 = r1 = r2 = rk = wk = 0; InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }

@@ -130,6 +130,8 @@ If a file obj\autotest exists, build.bat also runs the self-test: physics
 against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
 guy it only checks the man with the book, with steps only how the boots step.
+The word film makes a video of the man being shot at instead:
+test_results\shooting_him.mp4, with sound, using the encoder in Windows.
 
   src\ball.h      the physics, nothing else in it
   src\net.h       the goal nets
@@ -148,4 +150,5 @@ guy it only checks the man with the book, with steps only how the boots step.
   shaders\        turf.glsl and grass.* the turf, bake.* and ball.* the ball,
                   guy.* the man
   src\tests.h     the self-test
+  src\film.h      the video: scenes, cameras, mp4 writer
   src\main.cpp    window, controllers, main loop
