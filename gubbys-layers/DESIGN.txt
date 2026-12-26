@@ -1,0 +1,53 @@
+GUBBY'S LAYERS - design (Strata + Gubby Eats Gubby + The Kiln + Gubby's Orbit)
+Status: design proposal, waiting for usbTypeF to pick an art style. Nothing is built yet.
+
+IN ONE LINE
+You scrape a clay planet down layer by layer, fire what you dig, let a giant Gubby eat the
+planet, and hang the next one in the sky. Every reset is a thing you watch happen.
+
+THE FOUR SYSTEMS, ONE LOOP
+1. DIG (Strata, seconds to minutes)
+   Move the scraper with the mouse over the top of the block. Stubble comes off, curls up and
+   flies into the bucket. It grows back. Clear a layer's depth and its floor drops out: next
+   layer, new clay, new currency. Finished layers keep producing.
+2. GUBBIES (Gubby Eats Gubby, minutes)
+   Eight tiers. Tier 1 digs. Tier 2 makes tier 1, tier 3 makes tier 2, and so on, bought with
+   clay. So growth is a polynomial that keeps climbing in degree, as in Antimatter Dimensions.
+   Your own scraper hits for a share of what the tiers dig, so playing by hand never goes dead.
+3. FIRE (The Kiln, first reset, unlocks at the bottom of layer 1)
+   Takes: clay and Gubbies. Gives: pots, by how much clay you had.
+   You choose heat and glaze. Low heat is safe, high heat gives more but cracks some pots.
+   Cracked pots are shards, the currency of a second tree, so a bad firing is a different
+   reward and never a loss. Two glazes on the shelf next to each other make a synergy.
+4. EAT (second reset, unlocks when the block is dug to the bottom)
+   The giant in the lowest layer eats the whole block. Takes: clay, Gubbies, pots, shards.
+   Gives: bites. Bites buy the automation (auto scraper, auto buyers, auto kiln) and open its
+   organs: challenge runs with one rule broken, each with a permanent reward.
+5. ORBIT (Gubby's Orbit, third reset)
+   What the giant ate comes out as a planet and is hung in the sky. Takes: everything below.
+   Gives: one permanent planet. Each planet is a new block to dig with its own rule, and they
+   all run at the same time and boost each other by how they are placed in orbit.
+   Later: squash the whole sky into one ball. That is the last layer and the ending.
+
+HOW THEY FEED EACH OTHER
+   dig -> clay -> gubbies -> more clay -> fire -> pots multiply digging, shards change rules
+   -> deeper layers -> eat -> automation -> orbit -> a second block with different rules
+
+ACTIVE TO IDLE
+   Starts by hand. Every reset automates the job from the reset below it, so your hands always
+   move up to the newest thing. Offline progress counts, with a cap that upgrades raise.
+
+PACING TARGETS (to be checked by a bot before release)
+   first gubby 20 s, first layer falls through 4 min, first fire 8 min, first eat 1.5 h,
+   first planet 8 h, ending 40 to 60 h
+
+RULES
+   No reset without showing exactly what it takes and gives first.
+   No waiting wall longer than 10 minutes in the first two hours.
+   Everything that exists as a number also exists as a clay thing on screen.
+   Numbers past 1e308 need their own type (mantissa and exponent), from day one.
+
+ART STYLES
+   tools/styles.py renders the same scene in five kinds of clay to renders/:
+   A kids' TV plasticine, B gritty claymation, C glazed ceramic, D sculptor's desk, E cutaway marbled
+   blender -b -P tools/styles.py -- [A B C D E] [draft]
