@@ -68,6 +68,7 @@ struct Track {
     // presentation order, video only
     std::vector<uint32_t> ord;
     int vis0 = 0, visN = 0;
+    std::vector<std::pair<int64_t, int64_t>> parts;     // files joined from several clips: the shown stretches, in order
     double sec(int64_t t) const { return (double)t / ts; }
 };
 
@@ -80,6 +81,7 @@ struct Movie {
     uint64_t created = 0;
     bool mkv = false;
     std::wstring err;
+    std::vector<std::pair<int, int>> parts; std::vector<int64_t> partEnd;       // the same as frames, first and last, and when the last one ends
 
     const Track& vt() const { return tracks[v]; }
     int frames() const { return v < 0 ? 0 : tracks[v].visN; }
@@ -87,8 +89,10 @@ struct Movie {
     int64_t frameEnd(int i) const {
         const Track& t = tracks[v]; int k = t.vis0 + i;
         int64_t e = k + 1 < (int)t.ord.size() ? t.s[t.ord[k + 1]].pts : t.s[t.ord[k]].pts + std::max<uint32_t>(1, t.s[t.ord[k]].dur);
+        for (size_t q = 0; q < parts.size(); q++) if (parts[q].second == i) e = std::min(e, partEnd[q]);    // what follows a joined clip's last frame is padding
         return std::min(e, t.endPts);
     }
+    double endTime(int i) const { return vt().sec(frameEnd(i)); }
     double timeOf(int i) const { return i >= frames() ? vt().sec(frameEnd(frames() - 1)) : vt().sec(frame(i).pts); }
     int frameAt(double sec) const {
         int lo = 0, hi = frames() - 1; int64_t t = (int64_t)floor(sec * vt().ts + 1e-3);
@@ -210,7 +214,7 @@ inline bool parseTrak(Movie& m, const Box& trak, uint32_t movieTs, std::vector<i
     parseStsd(t);
 
     // edit list: a leading gap, then where in the media the first shown moment is
-    int64_t gap = 0, mstart = 0, mend = INT64_MAX; bool have = false;
+    int64_t gap = 0, mstart = 0, mend = INT64_MAX, prev = 0; bool have = false; std::vector<std::pair<int64_t, int64_t>> parts;
     Box edts;
     if (findBox(trak.p, trak.n, "edts", edts) && findBox(edts.p, edts.n, "elst", b) && b.n >= 8) {
         bool v1 = b.p[0] == 1; uint32_t n = rd32(b.p + 4); const uint8_t* q = b.p + 8; size_t es = v1 ? 20 : 12;
@@ -218,10 +222,13 @@ inline bool parseTrak(Movie& m, const Box& trak, uint32_t movieTs, std::vector<i
             int64_t d = v1 ? (int64_t)rd64(q) : rd32(q), mt = v1 ? (int64_t)rd64(q + 8) : (int32_t)rd32(q + 4);
             double len = (double)d * t.ts / movieTs;
             if (mt < 0) { if (!have) gap += (int64_t)llround(len); continue; }
-            if (!have) { mstart = mt; have = true; }
-            mend = d ? mt + (int64_t)llround(len) : INT64_MAX;
+            int64_t stop = d ? mt + (int64_t)llround(len) : INT64_MAX;
+            mstart = have ? std::min(mstart, mt) : mt; prev = have ? std::max(prev, stop) : stop; have = true; mend = prev;
+            // pieces that simply follow each other are one piece
+            if (!parts.empty() && llabs(parts.back().second - mt) <= t.ts / 500) parts.back().second = stop; else parts.push_back({ mt, stop });
         }
     }
+    if (parts.size() > 1) for (auto& q : parts) t.parts.push_back({ q.first - (mstart - gap), q.second == INT64_MAX ? q.second : q.second - (mstart - gap) });
     int64_t zero = mstart - gap;
 
     Box stts, ctts, stsc, stsz, stco, stss;
@@ -246,10 +253,15 @@ inline bool parseTrak(Movie& m, const Box& trak, uint32_t movieTs, std::vector<i
             per = std::min(per, cnt - done);
             if (raw) {
                 while (per) {
-                    uint32_t u = std::min(per, 1024u / t.upp * t.upp);
+                    uint32_t most = std::min(per, 1024u / t.upp * t.upp), u = 0, len = 0;
+                    while (u < most) {      // a unit longer than one tick is followed by a gap: end the group there
+                        while (!lSt && iSt + 1 < nStts) lSt = rd32(stts.p + 8 + ++iSt * 8);
+                        uint32_t d = rd32(stts.p + 12 + iSt * 8), q = most - u; if (lSt) q = std::min(q, lSt); if (d > 1) q = 1;
+                        u += q; len += q * std::max(1u, d); if (lSt) lSt -= q; if (d > 1 && u % t.upp == 0) break;
+                    }
                     uint32_t bytes = (u + t.upp - 1) / t.upp * t.bpp;
-                    t.s.push_back({ off, dts, dts, bytes, u, u, (uint16_t)desc, true });
-                    off += bytes; dts += u; per -= u; done += u;
+                    t.s.push_back({ off, dts, dts, bytes, len, u, (uint16_t)desc, true });
+                    off += bytes; dts += len; per -= u; done += u;
                 }
                 continue;
             }
@@ -671,16 +683,41 @@ inline bool openMovie(Movie& m, const std::wstring& path) {
     while (a < n - 1 && endOf(a) <= tol(a)) a++;
     if (v.endPts != INT64_MAX) while (z > a + 1 && v.s[v.ord[z - 1]].pts >= v.endPts - tol(z - 1)) z--;
     v.vis0 = a; v.visN = z - a;
+    for (auto& q : v.parts) {
+        int s = -1, e = -1;
+        for (int i = a; i < z; i++) { int64_t p = v.s[v.ord[i]].pts, t = tol(i); if (p >= q.first - t && p < q.second - t) { if (s < 0) s = i - a; e = i - a; } }
+        if (s >= 0) { m.parts.push_back({ s, e }); m.partEnd.push_back(std::max(q.second, v.s[v.ord[a + e]].pts + 1)); }
+    }
     return true;
 }
 
 // ---------------------------------------------------------------- cut
 
+struct ClipRef { const Movie* m; int S, E; };
+
+struct CutSample : Sample { int src = 0; bool head = false; };      // which clip it comes from; head: that clip's decoder headers go in front
+
 struct CutTrack {
-    const Track* t; std::vector<Sample> s;
-    int64_t gap = 0, mediaTime = 0, len = 0, shift = 0;     // gap and len in movie ticks, mediaTime in track ticks
+    const Track* t; uint32_t ts = 1; std::vector<CutSample> s;
+    struct Edit { int64_t len, at; }; std::vector<Edit> edits;      // len in movie ticks, at in track ticks (-1 = nothing)
+    int64_t shift = 0;
+    int64_t len() const { int64_t n = 0; for (auto& e : edits) n += e.len; return n; }
     struct Chunk { size_t first, n; int64_t off; }; std::vector<Chunk> chunks;
 };
+
+// SPS and PPS out of an avcC, each with its length in front, as they appear inside samples
+inline Bytes avcHeaders(const Bytes& e) {
+    Bytes o; if (e.size() < 7) return o;
+    int nal = (e[4] & 3) + 1; size_t p = 5;
+    for (int k = 0; k < 2 && p < e.size(); k++) {
+        int n = e[p++] & (k ? 255 : 31);
+        while (n-- && p + 2 <= e.size()) { size_t l = rd16(&e[p]); p += 2; if (p + l > e.size()) return o; for (int i = nal - 1; i >= 0; i--) o.push_back((uint8_t)(l >> (8 * i))); o.insert(o.end(), e.begin() + p, e.begin() + p + l); p += l; }
+    }
+    return o;
+}
+
+// sound tracks that have anything in them
+inline std::vector<const Track*> soundOf(const Movie& m) { std::vector<const Track*> r; for (auto& t : m.tracks) if (t.type == 'a' && !t.s.empty()) r.push_back(&t); return r; }
 
 // decode index of the key frame needed to show presentation index p (over all samples)
 inline int keyFor(const Track& t, int p) {
@@ -689,11 +726,38 @@ inline int keyFor(const Track& t, int p) {
     return k;
 }
 
-inline uint32_t movieScale(const Track& v) { uint32_t m = v.ts; while (m < 10000) m *= 2; return m; }
+// H.264 and HEVC also have key frames that do not reset the decoder. After another clip those come out in the wrong order.
+inline bool cleanStart(const ClipRef& c) {
+    const Track& t = c.m->vt(); bool avc = t.codec == fcc("avc1") || t.codec == fcc("avc3"), hevc = t.codec == fcc("hvc1") || t.codec == fcc("hev1") || t.codec == fcc("dvh1") || t.codec == fcc("dvhe");
+    if (!avc && !hevc) return true; if (t.extra.size() < (avc ? 7u : 23u)) return false;
+    const Sample& s = t.s[keyFor(t, t.vis0 + c.S)]; size_t nal = (t.extra[avc ? 4 : 21] & 3) + 1, p = 0; Bytes b(s.size); if (!s.size || !c.m->f.read(s.off, b.data(), b.size())) return false;
+    while (p + nal < b.size()) { size_t l = 0; for (size_t k = 0; k < nal; k++) l = l << 8 | b[p + k]; p += nal; int ty = avc ? b[p] & 31 : b[p] >> 1 & 63; if (avc ? ty == 5 : ty >= 16 && ty <= 20) return true; if (l > b.size() - p) break; p += l; }
+    return false;
+}
+
+// can these clips be put into one file without re-encoding? If not, why says what is different
+inline bool canJoin(const std::vector<ClipRef>& c, std::wstring& why) {
+    const Track& a = c[0].m->vt(); auto sa = soundOf(*c[0].m); bool avc = a.codec == fcc("avc1") || a.codec == fcc("avc3");
+    for (size_t i = 1; i < c.size(); i++) {
+        if (c[i].m == c[0].m) continue;
+        const Track& b = c[i].m->vt(); auto sb = soundOf(*c[i].m);
+        if (a.width != b.width || a.height != b.height || a.w1616 != b.w1616 || a.h1616 != b.h1616 || memcmp(a.matrix, b.matrix, 36)) { why = L"different picture sizes"; return false; }
+        if (a.codec != b.codec) { why = L"different video codecs"; return false; }
+        if (a.extra != b.extra && !(avc && a.extra.size() > 6 && b.extra.size() > 6 && a.extra[1] == b.extra[1] && a.extra[1] <= 100 && (a.extra[4] & 3) == (b.extra[4] & 3))) { why = L"different video settings"; return false; }
+        if (a.extra.empty() && a.stsd != b.stsd) { why = L"different video settings"; return false; }
+        if (sa.size() != sb.size()) { why = L"different sound tracks"; return false; }
+        for (size_t k = 0; k < sa.size(); k++) { const Track& p = *sa[k], & q = *sb[k]; if (p.codec != q.codec || p.extra != q.extra || p.ts != q.ts || p.channels != q.channels || p.rate != q.rate || p.bits != q.bits || p.bpp != q.bpp || p.upp != q.upp || p.stszUnit != q.stszUnit || p.pcmFlags != q.pcmFlags) { why = L"different sound formats"; return false; } }
+    }
+    for (auto& r : c) for (auto& t : r.m->tracks) for (auto& s : t.s) if (s.desc != 1 && c.size() > 1) { why = L"a format change inside a clip"; return false; }
+    for (size_t i = 1; i < c.size(); i++) if (!cleanStart(c[i])) { why = L"no clean key frame to join at"; return false; }
+    return true;
+}
+
+inline uint32_t movieScale(uint32_t m) { while (m < 10000) m *= 2; return m; }
 
 inline void writeMoov(Out& o, const Movie& m, std::vector<CutTrack>& ct, uint32_t mts, int64_t base, bool c64) {
     size_t moov = o.open("moov");
-    int64_t total = 0; for (auto& c : ct) total = std::max(total, c.gap + c.len);
+    int64_t total = 0; for (auto& c : ct) total = std::max(total, c.len());
     auto dur = [&](bool v1, int64_t d) { if (v1) o.u64(d); else o.u32((uint32_t)d); };
     bool big = total > 0xffffffffll || m.created > 0xffffffffull;
     size_t x = o.openFull("mvhd", big ? 0x01000000 : 0);
@@ -703,17 +767,17 @@ inline void writeMoov(Out& o, const Movie& m, std::vector<CutTrack>& ct, uint32_
     for (auto& c : ct) {
         const Track& t = *c.t; id++;
         size_t trak = o.open("trak");
-        x = o.openFull("tkhd", (big ? 0x01000000 : 0) | (t.tkFlags & 0xffffff)); dur(big, m.created); dur(big, m.created); o.u32(id); o.u32(0); dur(big, c.gap + c.len);
+        x = o.openFull("tkhd", (big ? 0x01000000 : 0) | (t.tkFlags & 0xffffff)); dur(big, m.created); dur(big, m.created); o.u32(id); o.u32(0); dur(big, c.len());
         o.zero(8); o.u16(0); o.u16(t.altGroup); o.u16(t.type == 'a' ? 0x100 : 0); o.u16(0); o.put(t.matrix, 36); o.u32(t.w1616); o.u32(t.h1616); o.close(x);
-        size_t edts = o.open("edts"); bool e1 = total > 0xffffffffll || c.mediaTime > 0x7fffffffll;
-        x = o.openFull("elst", e1 ? 0x01000000 : 0); o.u32(c.gap ? 2 : 1);
-        if (c.gap) { dur(e1, c.gap); dur(e1, -1); o.u32(0x10000); }
-        dur(e1, c.len); dur(e1, c.mediaTime); o.u32(0x10000); o.close(x); o.close(edts);
+        size_t edts = o.open("edts"); bool e1 = total > 0xffffffffll; for (auto& e : c.edits) if (e.at > 0x7fffffffll) e1 = true;
+        x = o.openFull("elst", e1 ? 0x01000000 : 0); o.u32((uint32_t)c.edits.size());
+        for (auto& e : c.edits) { dur(e1, e.len); dur(e1, e.at); o.u32(0x10000); }
+        o.close(x); o.close(edts);
         size_t mdia = o.open("mdia");
         int64_t media = 0; size_t n = c.s.size(); std::vector<uint32_t> dl(n);
         for (size_t i = 0; i < n; i++) { dl[i] = i + 1 < n ? (uint32_t)std::max<int64_t>(0, c.s[i + 1].dts - c.s[i].dts) : c.s[i].dur; media += dl[i]; }
         bool m1 = media > 0xffffffffll || big;
-        x = o.openFull("mdhd", m1 ? 0x01000000 : 0); dur(m1, m.created); dur(m1, m.created); o.u32(t.ts); dur(m1, media); o.u16(t.lang); o.u16(0); o.close(x);
+        x = o.openFull("mdhd", m1 ? 0x01000000 : 0); dur(m1, m.created); dur(m1, m.created); o.u32(c.ts); dur(m1, media); o.u16(t.lang); o.u16(0); o.close(x);
         o.put(t.hdlr);
         size_t minf = o.open("minf");
         if (t.type == 'v') { x = o.openFull("vmhd", 1); o.zero(8); o.close(x); } else { x = o.openFull("smhd", 0); o.zero(4); o.close(x); }
@@ -727,8 +791,12 @@ inline void writeMoov(Out& o, const Movie& m, std::vector<CutTrack>& ct, uint32_
             for (size_t i = 0; i < n;) { uint32_t v = val(i), q = 0; while (i < n && val(i) == v) q += count(i++); o.u32(q); o.u32(v); k++; }
             o.set32(at, k); o.close(b);
         };
-        if (raw) runs("stts", [&](size_t i) { return c.s[i].units ? c.s[i].dur / c.s[i].units : 1; }, [&](size_t i) { return c.s[i].units; });
-        else runs("stts", [&](size_t i) { return dl[i]; }, [](size_t) { return 1u; });
+        if (raw) {      // every unit lasts one tick, the last one before a gap also covers the gap
+            size_t b = o.openFull("stts", 0), at = o.b.size(); o.u32(0); uint32_t k = 0, q = 0;
+            for (size_t i = 0; i < n; i++) { q += c.s[i].units; if (i + 1 == n || dl[i] <= c.s[i].units) continue; if (q > 1) { o.u32(q - 1); o.u32(1); k++; } o.u32(1); o.u32(1 + dl[i] - c.s[i].units); k++; q = 0; }
+            if (q) { o.u32(q); o.u32(1); k++; }
+            o.set32(at, k); o.close(b);
+        } else runs("stts", [&](size_t i) { return dl[i]; }, [](size_t) { return 1u; });
         bool co = false, allKey = true;
         for (auto& s : c.s) { if (s.pts - s.dts + c.shift) co = true; if (!s.key) allKey = false; }
         if (co && !raw) runs("ctts", [&](size_t i) { return (uint32_t)(c.s[i].pts - c.s[i].dts + c.shift); }, [](size_t) { return 1u; });
@@ -752,30 +820,45 @@ inline void writeMoov(Out& o, const Movie& m, std::vector<CutTrack>& ct, uint32_
     o.close(moov);
 }
 
-// Frames S to E, both included. Starts copying at the key frame the first frame depends on;
-// an edit list makes players begin exactly at S.
-inline bool exportCut(const Movie& m, int S, int E, const std::wstring& path, std::atomic<int>& permille, std::atomic<bool>& cancel, std::wstring& err) {
-    const Track& v = m.vt(); uint32_t mts = movieScale(v); int mul = mts / v.ts;
-    std::vector<CutTrack> ct;
-    int64_t t0 = m.frame(S).pts, t1 = m.frameEnd(E), pre;
-    {
-        CutTrack c; c.t = &v;
+// The clips one after the other, each from frame S to E, both included. Copying starts at the key frame the first frame
+// depends on; an edit list makes players show exactly S to E of every clip. All tracks of a clip begin at the same place in
+// the file's own time, so even a player that ignores the edit list keeps picture and sound together.
+inline bool exportCut(const std::vector<ClipRef>& clips, const std::wstring& path, std::atomic<int>& permille, std::atomic<bool>& cancel, std::wstring& err) {
+    const Movie& m = *clips[0].m; const Track& v0 = m.vt();
+    uint64_t lcm = 1; for (auto& r : clips) { uint64_t a = lcm, b = r.m->vt().ts; while (b) { uint64_t q = a % b; a = b; b = q; } lcm = std::min<uint64_t>(lcm / a * r.m->vt().ts, 1ull << 40); }
+    uint32_t vts = lcm <= 60000000 ? (uint32_t)lcm : 1000000, mts = movieScale(vts); int mul = mts / vts;
+    std::vector<CutTrack> ct(1 + soundOf(m).size()); ct[0].t = &v0; ct[0].ts = vts;
+    { auto s = soundOf(m); for (size_t i = 0; i < s.size(); i++) { ct[i + 1].t = s[i]; ct[i + 1].ts = s[i]->ts; } }
+    std::vector<Bytes> heads(clips.size()); bool mixed = false;
+    for (auto& r : clips) if (r.m->vt().extra != v0.extra) mixed = true;
+    if (mixed) for (size_t i = 0; i < clips.size(); i++) heads[i] = avcHeaders(clips[i].m->vt().extra);
+    std::vector<int64_t> soundEnd(ct.size()); int64_t place = 0;    // place: where the next clip goes, in vts ticks
+    auto scale = [vts](const Track& v, int64_t t) { return v.ts == vts ? t : vts % v.ts == 0 ? t * (int64_t)(vts / v.ts) : (int64_t)llround((double)t * vts / v.ts); };
+    // ffmpeg and Chromium start each clip at the decode time of its first shown picture in file order, not at its show time.
+    // Decode times are free to move, so every clip gets the same distance between the two
+    std::vector<int64_t> lead(clips.size()); int64_t most = INT64_MIN;
+    for (size_t i = 0; i < clips.size(); i++) { const Movie& m = *clips[i].m; const Track& v = m.vt(); int64_t p = m.frame(clips[i].S).pts; int k = keyFor(v, v.vis0 + clips[i].S); while (v.s[k].pts < p) k++; lead[i] = scale(v, p) - scale(v, v.s[k].dts); most = std::max(most, lead[i]); }
+    for (int ci = 0; ci < (int)clips.size(); ci++) {
+        const Movie& m = *clips[ci].m; int S = clips[ci].S, E = clips[ci].E; const Track& v = m.vt(); int64_t early = most - lead[ci];
+        auto sc = [&](int64_t t) { return scale(v, t); };
+        int64_t t0 = sc(m.frame(S).pts), t1 = sc(m.frameEnd(E));
         int k = keyFor(v, v.vis0 + S), z = k;
         for (int i = S; i <= E; i++) z = std::max(z, (int)v.ord[v.vis0 + i]);
-        c.s.assign(v.s.begin() + k, v.s.begin() + z + 1);
-        for (auto& s : c.s) c.shift = std::max(c.shift, s.dts - s.pts);
-        c.mediaTime = t0 - v.s[k].dts + c.shift; c.len = (t1 - t0) * mul; pre = std::min(t0, v.s[k].pts);
-        ct.push_back(std::move(c));
-    }
-    for (auto& t : m.tracks) {
-        if (t.type != 'a') continue;
-        CutTrack c; c.t = &t;
-        int64_t a0 = llround((double)t0 * t.ts / v.ts), a1 = std::min<int64_t>(llround((double)t1 * t.ts / v.ts), t.endPts);
+        size_t vb = ct[0].s.size(); int64_t pre = std::min(t0, sc(v.s[k].pts)), lo = INT64_MAX, hi = t1;
+        for (int i = k; i <= z; i++) {
+            CutSample q; (Sample&)q = v.s[i]; q.src = ci; int64_t e = sc(q.pts + q.dur), de = sc(q.dts + q.dur); q.pts = sc(q.pts); q.dts = sc(q.dts); q.dur = (uint32_t)(de - q.dts); q.dts -= early; de -= early;
+            if (mixed && q.key) { q.head = true; q.size += (uint32_t)heads[ci].size(); }
+            ct[0].shift = std::max(ct[0].shift, q.dts - q.pts); lo = std::min(lo, std::min(q.dts, q.pts)); hi = std::max(hi, std::max(e, de)); ct[0].s.push_back(q);
+        }
+        auto snd = soundOf(m); std::vector<size_t> ab(ct.size()); std::vector<int64_t> at0(ct.size());
+        for (size_t ti = 1; ti < ct.size(); ti++) {
+        const Track& t = *snd[ti - 1]; auto& c = ct[ti]; ab[ti] = c.s.size();
+        int64_t a0 = llround((double)t0 * t.ts / vts), a1 = std::min<int64_t>(llround((double)t1 * t.ts / vts), t.endPts); at0[ti] = a0;
         // sound begins with the copied picture, and at least 80 ms early so the decoder is warmed up
-        int64_t from = std::min<int64_t>(llround((double)pre * t.ts / v.ts), a0 - t.ts * 2 / 25);
+        int64_t from = std::min<int64_t>(llround((double)pre * t.ts / vts), a0 - t.ts * 2 / 25);
         for (auto& s : t.s) {
             if (s.pts + s.dur <= from || s.pts >= a1) continue;
-            Sample q = s;
+            CutSample q; (Sample&)q = s; q.src = ci;
             if (t.bpp && s.units == s.dur) {
                 uint32_t skip = q.pts < from ? (uint32_t)(from - q.pts) / t.upp * t.upp : 0;
                 q.off += (int64_t)(skip / t.upp) * t.bpp; q.pts += skip; q.dts += skip; q.units -= skip;
@@ -785,24 +868,48 @@ inline bool exportCut(const Movie& m, int S, int E, const std::wstring& path, st
             }
             c.s.push_back(q);
         }
-        if (c.s.empty()) continue;
-        int64_t first = c.s[0].pts, last = std::min<int64_t>(a1, c.s.back().pts + c.s.back().dur), st = std::max(a0, first);
-        if (last <= st) continue;
-        c.gap = llround((double)(st - a0) * mts / t.ts); c.mediaTime = st - first; c.len = llround((double)(last - st) * mts / t.ts);
-        // never longer than the picture
-        c.len = std::min(c.len, ct[0].len - c.gap); if (c.len <= 0) continue;
-        ct.push_back(std::move(c));
+        soundEnd[ti] = -1;
+        if (c.s.size() > ab[ti]) {
+            lo = std::min(lo, (int64_t)floor((double)c.s[ab[ti]].pts * vts / t.ts)); hi = std::max(hi, (int64_t)ceil((double)(c.s.back().pts + c.s.back().dur) * vts / t.ts));
+            soundEnd[ti] = std::min<int64_t>(a1, c.s.back().pts + c.s.back().dur);
+        }
+        }
+        // move everything of this clip to its place
+        int64_t by = place - lo; place = hi + by + 1;
+        for (size_t i = vb; i < ct[0].s.size(); i++) { ct[0].s[i].pts += by; ct[0].s[i].dts += by; }
+        ct[0].edits.push_back({ (t1 - t0) * mul, t0 + by });
+        for (size_t ti = 1; ti < ct.size(); ti++) {
+            auto& c = ct[ti]; int64_t ba = llround((double)by * c.ts / vts); for (size_t i = ab[ti]; i < c.s.size(); i++) { c.s[i].pts += ba; c.s[i].dts += ba; }
+            c.edits.push_back({ (t1 - t0) * mul, at0[ti] + ba }); if (soundEnd[ti] >= 0) soundEnd[ti] += ba;
+        }
+    }
+    for (size_t i = ct.size(); i-- > 0;) {
+        auto& c = ct[i]; if (c.s.empty()) { ct.erase(ct.begin() + i); continue; }
+        // file time starts with the track's first sample
+        int64_t d = c.s[0].dts; for (auto& s : c.s) { s.pts -= d; s.dts -= d; }
+        for (auto& e : c.edits) e.at += c.shift - d;
+        if (!i) continue;
+        // sound that ends before the picture, or begins after it
+        auto& l = c.edits.back(); if (soundEnd[i] >= 0) l.len = std::min(l.len, (int64_t)llround((double)(soundEnd[i] - d - l.at) * mts / c.ts)); if (l.len <= 0 || soundEnd[i] < 0) c.edits.pop_back();
+        if (!c.edits.empty() && c.edits[0].at < 0) {
+            int64_t gap = std::min(c.edits[0].len, (int64_t)llround((double)-c.edits[0].at * mts / c.ts)), rest = c.edits[0].len - gap; c.edits[0] = { gap, -1 };
+            if (rest > 0) c.edits.insert(c.edits.begin() + 1, { rest, 0 });
+        }
+        bool heard = false; for (auto& e : c.edits) heard |= e.at >= 0;
+        if (!heard) ct.erase(ct.begin() + i);
     }
     // lay out the data in half second pieces, tracks interleaved by time
-    struct Range { int64_t off, n; }; std::vector<Range> copy; int64_t at = 0; std::vector<size_t> pos(ct.size());
+    struct Range { int src; bool head; int64_t off, n; }; std::vector<Range> copy; int64_t at = 0; std::vector<size_t> pos(ct.size());
+    auto secs = [&](size_t i, size_t k) { return (double)ct[i].s[k].dts / ct[i].ts; };
     for (;;) {
         int b = -1; double bt = 0;
-        for (size_t i = 0; i < ct.size(); i++) if (pos[i] < ct[i].s.size()) { double t = ct[i].t->sec(ct[i].s[pos[i]].dts); if (b < 0 || t < bt) { b = (int)i; bt = t; } }
+        for (size_t i = 0; i < ct.size(); i++) if (pos[i] < ct[i].s.size()) { double t = secs(i, pos[i]); if (b < 0 || t < bt) { b = (int)i; bt = t; } }
         if (b < 0) break;
         auto& c = ct[b]; size_t i = pos[b]; CutTrack::Chunk h = { i, 0, at };
-        while (i < c.s.size() && c.s[i].desc == c.s[h.first].desc && (i == h.first || c.t->sec(c.s[i].dts) < bt + 0.5)) {
-            auto& s = c.s[i];
-            if (!copy.empty() && copy.back().off + copy.back().n == s.off) copy.back().n += s.size; else copy.push_back({ s.off, s.size });
+        while (i < c.s.size() && c.s[i].desc == c.s[h.first].desc && (i == h.first || secs(b, i) < bt + 0.5)) {
+            auto& s = c.s[i]; int64_t own = s.size;
+            if (s.head) { int64_t hn = (int64_t)heads[s.src].size(); copy.push_back({ s.src, true, 0, hn }); own -= hn; }
+            if (!copy.empty() && !copy.back().head && copy.back().src == s.src && copy.back().off + copy.back().n == s.off) copy.back().n += own; else copy.push_back({ s.src, false, s.off, own });
             at += s.size; i++;
         }
         h.n = i - h.first; pos[b] = i; c.chunks.push_back(h);
@@ -825,7 +932,8 @@ inline bool exportCut(const Movie& m, int S, int E, const std::wstring& path, st
         int64_t o = r.off, n = r.n;
         while (n && ok) {
             size_t q = (size_t)std::min<int64_t>(n, buf.size() - fill);
-            if (!m.f.read(o, buf.data() + fill, q)) { ok = false; err = L"Reading the source failed."; break; }
+            if (r.head) memcpy(buf.data() + fill, heads[r.src].data() + o, q);
+            else if (!clips[r.src].m->f.read(o, buf.data() + fill, q)) { ok = false; err = L"Reading the source failed."; break; }
             fill += q; o += q; n -= q; done += q;
             if (fill == buf.size()) { flush(); permille = (int)(done * 1000 / std::max<int64_t>(1, at)); }
             if (cancel) { ok = false; err = L"Canceled."; }
@@ -837,4 +945,7 @@ inline bool exportCut(const Movie& m, int S, int E, const std::wstring& path, st
     if (!ok) DeleteFileW(part.c_str());
     permille = 1000;
     return ok;
+}
+inline bool exportCut(const Movie& m, int S, int E, const std::wstring& path, std::atomic<int>& permille, std::atomic<bool>& cancel, std::wstring& err) {
+    return exportCut(std::vector<ClipRef>{ { &m, S, E } }, path, permille, cancel, err);
 }

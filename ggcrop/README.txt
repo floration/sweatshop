@@ -1,34 +1,46 @@
 GGCROP
-Drop in a video, set the start and end frame, export the cut. Export never re-encodes,
-Save for Discord does, to fit 20 MB.
+Drop in videos, put them in order, set the start and end frame of each, export them as one.
+Export does not re-encode, unless the clips are of different kinds (it says so before you press it).
+Save for Discord does re-encode, to fit 20 MB.
 
 USE
-  Drop a video on the window (or click, or Ctrl+O). mp4, mov, m4v, mkv, webm.
+  Drop videos on the window (or click, or Ctrl+O, or + for more). mp4, mov, m4v, mkv, webm.
+  Every clip is a block on the strip, all equally wide. Drag blocks to reorder them.
+  Click a block to work on that clip. The bar at the bottom of a block shows which part of it is kept.
+  Drop files between two blocks to put them there, anywhere else to add them at the end.
   Drag the two handles on the timeline. The picture shows the exact frame you are on.
-  Export writes <name>_cut next to the original. It never overwrites anything.
+  Export writes <name of the first clip>_cut next to the first clip. It never overwrites anything.
 
   Left / Right     move the handle you touched last (or the playhead) by one frame, Shift = 10
   I / O            set start / end to the frame you are looking at
   Home / End       jump to start / end
-  Space            play to the end mark
+  Space            play to the end mark, then on through the clips after it
+  Delete           take the selected clip off the strip (or the x on its block)
   Mouse wheel      zoom the timeline, middle drag moves it
   Enter            export, Esc cancels
 
 SAVE FOR DISCORD
-  Encodes the marked part as <name>_discord.mp4, never over 20.0 MB (20,000,000 bytes, so it is under
+  Encodes the marked parts as <name>_discord.mp4, never over 20.0 MB (20,000,000 bytes, so it is under
   the limit whichever way megabytes are counted). It measures the result and encodes again if it was
   too big or left room, so expect one to three passes. It starts on the exact frame in every player.
   Long clips get a smaller picture, and 30 instead of 60 fps, when 20 MB would not look good otherwise.
   The limit is about 13 minutes. Short clips come out smaller than 20 MB: more bits would add nothing.
-  If the plain cut already fits and starts on a key frame, it is copied without quality loss.
+  If a single clip already fits and starts on a key frame, it is copied without quality loss.
   Only the first sound track goes in, that is the one Discord plays. H.264 and AAC, encoded by Windows.
 
 HOW EXPORT CUTS
   The compressed picture and sound are copied byte for byte. Both marked frames are included.
   Compressed video can only begin at a key frame (the small marks along the top of the timeline).
-  If the start is not on one, the few frames before it are copied too and the file tells players to
-  skip them (an mp4 edit list). Browsers do that. Windows' own reader ignores it and shows them, so
-  put the start on a key frame if the file has to begin exactly there everywhere.
+  If a start is not on one, the few frames before it are copied too and the file tells players to
+  skip them (an mp4 edit list). Browsers do that. Windows' own reader ignores it and shows them, at
+  every join, so put the starts on key frames if the file has to be exact everywhere, or use Save for
+  Discord, which never has this problem. Opening a joined file in ggcrop gives you the clips again.
+
+SEVERAL CLIPS
+  Clips are joined without re-encoding when codec, picture size and sound format are the same, which is
+  the case for recordings made with the same settings. H.264 clips may differ in their encoder settings.
+  Otherwise Export encodes them to one H.264 mp4 at high quality: the picture takes the shape most of
+  the running time has, other shapes get black bars, clips without sound are silent.
 
   All sound tracks are kept. Subtitles, chapters and other data tracks are not.
   mkv and webm come out as mp4. Codecs: H.264, HEVC, AV1, VP9 / AAC, Opus, MP3, FLAC, AC-3, PCM.
@@ -38,9 +50,9 @@ HOW EXPORT CUTS
 
 BUILD
   build.bat (Visual Studio Build Tools, or g++). Raw C++17 and Windows system libraries only,
-  no Vulkan: it is one picture and a bar, so the window is drawn on the CPU.
-  src\media.h   reads mp4 / mov / mkv, writes the cut
+  no Vulkan: it is one picture and a few bars, so the window is drawn on the CPU.
+  src\media.h   reads mp4 / mov / mkv, writes the cut and joins clips
   src\decode.h  preview frames, sound, playback
-  src\encode.h  Save for Discord
-  src\main.cpp  window and timeline
+  src\encode.h  Save for Discord, and Export for clips of different kinds
+  src\main.cpp  window, strip and timeline
   src\test.h    self test, runs from build.bat when obj\autotest exists, results in test_results\
