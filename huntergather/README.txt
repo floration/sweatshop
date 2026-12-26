@@ -65,6 +65,9 @@ Models or the map changed? Write "all" into export.req (or "keep" to leave the
 textures and icons as they are) and run build.bat.
 Self-test: put an empty file called autotest into obj\ and run build.bat. It
 plays through the rules and saves pictures in test_results\.
+Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
+over a hundred saves in different ways and writes how long everything took and
+what each tool earns into test_results\log.txt. Takes about 90 seconds.
 
 ART STYLE
 2F, medium poly with detailed painted textures, was picked out of twelve. The

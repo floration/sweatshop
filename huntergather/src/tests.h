@@ -1,6 +1,8 @@
 // tests.h - "huntergather.exe --test": plays through the rules without a window, then takes pictures of the game.
 #pragma once
+#include <algorithm>
 #include "game.h"
+#include "bot.h"
 static int g_bad = 0;
 static void check(bool ok, const char* fmt, ...) { char b[400]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (!ok) g_bad++; LOG("%s %s", ok ? "ok  " : "BAD ", b); }
 static void run(Game& G, float secs, In in = In()) { const In still = [&]() { In q = in; q.act = q.use = false; return q; }(); const int n = (int)(secs * 60); for (int i = 0; i < n; i++) G.update(i ? still : in, 1 / 60.0f); }
@@ -40,6 +42,7 @@ static void playTests(Game& G) {
     { vec3 e = G.plinthAt(20); In w; bool in = false; stand(G, V(P.pt("hall").x + 8, 0, 0), V(400, 0, 0)); w.mx = 1; G.cy = 0; run(G, 1.6f, w); in = G.pos.x > P.pt("hall").x + 10; check(in, "walks from the hall into the wing (%.1f, plinth 20 at %.1f)", G.pos.x, e.x); }
     for (int i = 0; i < ITEMS; i++) { G.bag.assign(1, i); G.place(i, 0); } check(G.shownCount() == ITEMS && G.done, "a full museum is noticed"); G.menu = Game::M_NONE; G.box = 0; run(G, 60); check(G.box > 50 && G.guests.size() == 5, "visitors pay (%.0f in a minute, %d inside)", G.box, (int)G.guests.size()); const int m0 = G.money; G.emptyBox(); check(G.money > m0 && G.box < 1, "the box can be emptied"); G.bag.clear(); G.takeBack(3); check(G.bag.size() == 1 && G.plinth[3] < 0, "takes something back");
     { char p[MAX_PATH]; GetTempPathA(MAX_PATH, p); snprintf(G.path, sizeof G.path, "%shuntergather_test.sav", p); G.money = 4321; G.tilt = 1; G.save(); G.tilt = 2; const int f = G.found[KOI]; G.clear(); check(G.load() && G.money == 4321 && G.tilt == 1 && G.found[KOI] == f && G.plinth[4] == 4 && G.wing && G.boat && G.lvl[T_ROD] == 2 && G.bag.size() == 1, "saving and loading"); DeleteFileA(G.path); G.path[0] = 0; }
+    if (DeleteFileA("bot.req")) botRuns(G);      // whole saves, takes a minute and a half, so only when asked for
 }
 
 // ------------------------------------------------------------------ pictures
