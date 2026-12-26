@@ -1,6 +1,7 @@
 // ui.h - 2D drawing: a 5x7 bitmap font and rectangles, straight onto the low-resolution picture.
 #pragma once
 #include "render.h"
+#include <string>
 
 static const u8 FONT[95][5] = {
 {0,0,0,0,0},{0,0,0x5F,0,0},{0,7,0,7,0},{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},{0x36,0x49,0x56,0x20,0x50},{0,0x08,0x07,0x03,0},{0,0x1C,0x22,0x41,0},{0,0x41,0x22,0x1C,0},{0x2A,0x1C,0x7F,0x1C,0x2A},{8,8,0x3E,8,8},{0,0x80,0x70,0x30,0},{8,8,8,8,8},{0,0,0x60,0x60,0},{0x20,0x10,8,4,2},
@@ -19,7 +20,7 @@ static const u8 FONT_LCD_N[] = {
 static const u8 FONT_LCD_B[] = {
 #include "font_lcd_bold.inc"
 };
-struct PixFont { bool ok, tried; int h, base; int adv[95]; u64 rows[95][64]; int size; std::vector<float> glow[95]; int gx[95], gy[95]; };   // glow: the glyph blurred, sampled on a coarse grid (gx by gy nodes), made the first time it's drawn
+struct PixFont { bool ok, tried; int h, base; int adv[95]; u64 rows[95][64]; int size; u64 cell[64]; /* every segment a cell has, for the unlit ones */ std::vector<float> glow[95]; int gx[95], gy[95]; };   // glow: the glyph blurred, sampled on a coarse grid (gx by gy nodes), made the first time it's drawn
 static float glowStep(const PixFont& f) { return tmax(2.0f, f.size * .25f); }   // glyph pixels between the grid's nodes
 static int glowPad(const PixFont& f) { return (int)ceilf(f.size * .80f / glowStep(f)); }   // nodes outside the glyph's box on every side
 static void makeGlow(PixFont& f, int ch) {   // a soft light round the lit segments: a tight halo and a wide faint one. It adds up from glyph to glyph like real light, so words glow as one
@@ -67,6 +68,13 @@ static void loadPixFontInto(PixFont& g_pf, int bold, int px) {
                 if (c == '-' - 32) { int w = g_pf.adv[c], a = w / 5, b = w - w / 5, y = (top + bot + 1 - th) / 2; for (int t = 0; t < th; t++) for (int x = a; x < b; x++) q[y + t] |= 1ull << x; }
                 else for (int y = top; y <= bot; y++) for (int x = 0, gw = tmax(5, g_pf.adv[c] - 1); x < gw; x++) if (FONT[c][x * 5 / gw] >> ((y - top) * 7 / cap) & 1) q[y] |= 1ull << x; }
         miss[nm] = 0; if (nm) LOG("hud font: made up %s", miss); }
+    {   // the unlit cell: the seven segments of the face's own 8, and in its two windows a post and four diagonals, leaning like the rest, with a gap round each piece. Tiny sizes only have room for the 8
+        const u64* e = g_pf.rows['8' - 32]; memcpy(g_pf.cell, e, sizeof g_pf.cell); auto hole = [&](int y, int& a, int& b) { a = b = -1; if (y < 0 || y > 63 || !e[y]) return false; int l = 0, r = 63; while (!(e[y] >> l & 1)) l++; while (!(e[y] >> r & 1)) r--; int i = l; while (i <= r && (e[y] >> i & 1)) i++; int j = r; while (j >= l && (e[y] >> j & 1)) j--; if (j - i < px / 5) return false; a = i; b = j + 1; return true; };
+        float th = tmax(1.0f, px * (bold ? .095f : .065f)), gap = tmax(1.0f, px * .035f); int a, b; if (px >= 18) for (int y = 0; y < 64;) { if (!hole(y, a, b)) { y++; continue; } int y1 = y; while (hole(y1, a, b)) y1++;   // y..y1: one window
+            int a0, b0, a1, b1; hole(y, a0, b0); hole(y1 - 1, a1, b1); bool upper = y < (top + bot) / 2; float hh = (float)(y1 - y), wd = tmin((float)(b0 - a0), (float)(b1 - a1));
+            if (hh > 4) for (int r = y; r < y1; r++) { float v = (r - y + .5f) / hh, lx = lerpf((float)a0, (float)a1, v), mid = lx + wd * .5f, q = upper ? v : 1 - v, reach = wd * .5f - th * .5f - gap, sl = reach / hh, dw = th * .5f * sqrtf(1 + sl * sl); if ((r - y) < gap || (y1 - 1 - r) < gap) continue;
+                for (int x = a0 < a1 ? a0 : a1; x < b0 + 2 && x < 64; x++) { float d = x + .5f - mid, ad = fabsf(d), dg = wd * .5f - gap - dw - q * (reach - gap - dw); bool in = x >= lx + gap && x < lx + wd - gap; if (in && (ad <= th * .5f || (fabsf(ad - dg) <= dw && ad > th * .5f + gap))) g_pf.cell[r] |= 1ull << x; } }
+            y = y1; } }
     SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     g_pf.ok = same && top < bot; LOG("hud font: %ls (%s) at %d px, %s (height %d, cap %d)", face, bold ? "bold" : "normal", px, g_pf.ok ? "loaded" : "NOT loaded", g_pf.h, bot - top + 1);
 }
@@ -82,20 +90,57 @@ static inline const PixFont& fontFor(int k_, float& u) { int px = 10 * (k_ < 1 ?
 struct AmberTube { bool& f; bool was; AmberTube(bool& f_) : f(f_), was(f_) { f = true; } ~AmberTube() { f = was; } };   // turns a Ui amber for one scope
 // Amber phosphor: any colour becomes its brightness on an amber monochrome tube, the brightest parts running toward a hot pale yellow
 static inline Col amberOf(Col c) { float l = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1.4f), hot = clampf((l - .8f) * 2.5f, 0, 1); return C(tmin(1.0f, l * 1.18f), tmin(1.0f, l * .70f + hot * .25f), tmin(1.0f, l * .16f + hot * .35f), c.a); }
+// What a rectangle is made of travels in its alpha (ui.frag)
+enum { MAT_GLASS = 1, MAT_PLASTIC, MAT_SEGMENT };
+static inline Col matOf(Col c, int m) { c.a = m * 2 + clampf(c.a, .004f, 1); return c; }
+// Text isn't drawn when it's asked for: it's collected, and at the end of the frame flush() gives it displays to sit in, with
+// lines that are close together sharing one. Order: g_under (full-screen dims), the displays, everything else, the text
+struct TextQ { float x, y; int k; Col c; bool lcd, bare; std::string s; };
+struct Box { float x, y, w, h, a; };
+static std::vector<TextQ> g_texts; static std::vector<Box> g_mounts, g_screens; static std::vector<UiV> g_under;
 struct Ui {
-    std::vector<UiV>* v; int W, H; bool amber = false; bool lcd = true;   // lcd: text drawn as glowing amber LCD (off: text keeps the colour it's given)   // amber: everything drawn goes through the amber tube
+    std::vector<UiV>* v; int W, H; bool amber = false; bool lcd = true; bool bare = false;   // lcd: text drawn as glowing amber LCD (off: text keeps the colour it's given). bare: floating in the world, so no display behind it   // amber: everything drawn goes through the amber tube
+    void text(float x, float y, const char* s, Col c, int k_ = 1) { if (*s) { TextQ q = { floorf(x), floorf(y), k_, c, lcd, bare, s }; g_texts.push_back(q); } }
+    static void mount(float x, float y, float w, float h, float a = 1) { Box b = { x, y, w, h, a }; g_mounts.push_back(b); }   // something that isn't text but belongs in the display next to it (rounds, bars)
+    static float edge() { return 5.0f * g_uiK; }   // how wide a frame is
+    void slope(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) { tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c); }
+    void display(float x, float y, float w, float h, float a) {   // a panel meter: smoked glass at x y w h, set back in a black plastic frame that goes round the outside
+        bool was = amber; amber = false; const float k = (float)g_uiK, E = edge(), f = 2 * k, r = 1.0f / g_uiScale, x1 = x + w, y1 = y + h; float X0 = x - E, Y0 = y - E, X1 = x1 + E, Y1 = y1 + E; auto pl = [&](float g) { return matOf(C(g, g * .98f, g * .96f, a), MAT_PLASTIC); };
+        rect(X0 + k, Y0 + k, X1 - X0, Y1 - Y0, C(0, 0, 0, .38f * a));   // its shadow
+        rect(X0, Y0, X1 - X0, f, pl(.115f)); rect(X0, Y1 - f, X1 - X0, f, pl(.085f)); rect(X0, Y0 + f, f, Y1 - Y0 - 2 * f, pl(.10f)); rect(X1 - f, Y0 + f, f, Y1 - Y0 - 2 * f, pl(.09f));   // the flat face
+        rect(X0, Y0, X1 - X0, r, pl(.30f)); rect(X0, Y0 + r, r, Y1 - Y0 - r, pl(.20f)); rect(X0 + r, Y1 - r, X1 - X0 - r, r, pl(.02f)); rect(X1 - r, Y0 + r, r, Y1 - Y0 - 2 * r, pl(.03f));   // the light on its outer edges
+        X0 += f; Y0 += f; X1 -= f; Y1 -= f;   // the slopes down to the glass, mitred: light from above falls on the bottom one
+        slope(X0, Y0, X1, Y0, x1, y, x, y, pl(.030f)); slope(X0, Y0, x, y, x, y1, X0, Y1, pl(.055f)); slope(X1, Y0, X1, Y1, x1, y1, x1, y, pl(.095f)); slope(X0, Y1, x, y1, x1, y1, X1, Y1, pl(.200f));
+        const int N = 6; for (int i = 0; i < N; i++) { float g0 = floorf(h * i / N * g_uiScale) / g_uiScale, g1 = i == N - 1 ? h : floorf(h * (i + 1) / N * g_uiScale) / g_uiScale, q = 1 - i / (N - 1.0f); rect(x, y + g0, w, g1 - g0, matOf(C(.050f + .022f * q, .040f + .019f * q, .033f + .017f * q, a * .94f), MAT_GLASS)); }   // a touch lighter toward the top, where the room is in it
+        rect(x, y, w, k, C(0, 0, 0, .45f * a)); rect(x, y + k, k, h - k, C(0, 0, 0, .25f * a));   // the frame's shadow on the glass
+        amber = was;
+    }
+    void screen(float x, float y, float w, float h) {
+        const float E = edge(); for (size_t i = 0; i < g_texts.size();) { const TextQ& t = g_texts[i]; if (t.x < x + w + E && t.x + width(t.s.c_str(), t.k) > x - E && t.y < y + h + E && t.y + 7 * t.k > y - E) g_texts.erase(g_texts.begin() + i); else i++; }   // whatever it covers doesn't show through
+        display(x, y, w, h, 1); Box b = { x, y, w, h, 1 }; g_screens.push_back(b); }   // one display for a whole panel: the text inside doesn't get its own
+    static void drop() { g_texts.clear(); g_mounts.clear(); g_screens.clear(); g_under.clear(); }
+    static void flush(std::vector<UiV>& ui, int W, int H) {
+        static std::vector<Box> b; b.clear(); const float k = (float)g_uiK, E = edge();
+        auto add = [&](float x, float y, float w, float h, float a) { for (size_t i = 0; i < g_screens.size(); i++) { const Box& s = g_screens[i]; float mx = x + w / 2, my = y + h / 2; if (mx >= s.x && mx <= s.x + s.w && my >= s.y && my <= s.y + s.h) return; } Box q = { x - 4 * k, y - 3 * k, w + 8 * k, h + 6 * k, clampf(a * 3, 0, 1) }; b.push_back(q); };
+        for (size_t i = 0; i < g_texts.size(); i++) { const TextQ& t = g_texts[i]; if (t.lcd && !t.bare) add(t.x, t.y - t.k, (float)width(t.s.c_str(), t.k), 8.0f * t.k, t.c.a); }
+        for (size_t i = 0; i < g_mounts.size(); i++) add(g_mounts[i].x, g_mounts[i].y, g_mounts[i].w, g_mounts[i].h, g_mounts[i].a);
+        for (bool again = true; again;) { again = false; for (size_t i = 0; i < b.size() && !again; i++) for (size_t j = i + 1; j < b.size(); j++) { Box& p = b[i]; const Box q = b[j]; if (p.x - E >= q.x + q.w + E || q.x - E >= p.x + p.w + E || p.y - E >= q.y + q.h + E || q.y - E >= p.y + p.h + E) continue;   // frames that would touch become one display
+            float x1 = tmax(p.x + p.w, q.x + q.w), y1 = tmax(p.y + p.h, q.y + q.h); p.x = tmin(p.x, q.x); p.y = tmin(p.y, q.y); p.w = x1 - p.x; p.h = y1 - p.y; p.a = tmax(p.a, q.a); b.erase(b.begin() + j); again = true; break; } }
+        static std::vector<UiV> out; out.clear(); out.swap(g_under); Ui u = { &out, W, H }; for (size_t i = 0; i < b.size(); i++) u.display(b[i].x, b[i].y, b[i].w, b[i].h, b[i].a);
+        out.insert(out.end(), ui.begin(), ui.end()); for (size_t i = 0; i < g_texts.size(); i++) { const TextQ& t = g_texts[i]; u.lcd = t.lcd; u.bare = t.bare; u.draw(t.x, t.y, t.s.c_str(), t.c, t.k); } ui.swap(out); drop();
+    }
     void rect(float x, float y, float w, float h, Col c) { if (amber) c = amberOf(c); UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { if (amber) c = amberOf(c); UiV a = { x0, y0, c.r, c.g, c.b, c.a }, b = a, d = a; b.x = x1; b.y = y1; d.x = x2; d.y = y2; v->push_back(a); v->push_back(b); v->push_back(d); }
     static int width(const char* s, int k_ = 1) { float k; const PixFont& g_pf = fontFor(k_, k); if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return (int)ceilf(w * k); } return (int)strlen(s) * 6 * k_ - k_; }
-    void text(float x, float y, const char* s, Col c, int k_ = 1, bool shadow = true) {
-        float k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
+    void draw(float x, float y, const char* s, Col c, int k_) {
+        float k; const PixFont& g_pf = fontFor(k_, k); const bool shadow = bare || !lcd || !g_pf.ok;
         if (g_pf.ok) {   // baseline where the old font's was (7 rows down per step), so the layout stays put
-            // all text is an amber LCD: the colour asked for only sets how bright it glows. Passes: a dark drop shadow,
-            // the soft glow (light, added), then the lit segments
+            // all text is an amber LCD: the colour asked for only sets how bright it glows. Passes: every segment of every cell,
+            // unlit (or a dark drop shadow, if it's bare), the soft glow (light, added), then the lit segments
             float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale;
-            float lum = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1), lb = .42f + .7f * lum; Col core = lcd ? amberOf(C(lb, lb, lb, c.a)) : c; bool wasAmber = amber; amber = false;
-            for (int pass = shadow ? 0 : 1; pass < 3; pass++) {
-                Col cc = pass == 0 ? C(0, 0, 0, c.a * .6f) : core;
+            float lum = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1), lb = .42f + .7f * lum; Col core = lcd ? amberOf(C(lb, lb, lb, c.a)) : c; bool wasAmber = amber; amber = false; if (!shadow) sh = 0;
+            for (int pass = 0; pass < 3; pass++) {
+                const bool unlit = pass == 0 && !shadow; Col cc = unlit ? matOf(C(.215f, .185f, .160f, clampf(c.a * 3, 0, 1)), MAT_SEGMENT) : pass == 0 ? C(0, 0, 0, c.a * .6f) : lcd ? matOf(core, MAT_SEGMENT) : core;
                 float ox = x + (pass == 0 ? sh : 0), oy = y + 7 * k_ - floorf(g_pf.base * k * g_uiScale) / g_uiScale + (pass == 0 ? sh : 0);
                 if (pass == 1) {   // the glow: each glyph's blurred copy as a grid of shaded squares. A negative alpha means added light (ui.frag)
                     if (!lcd || v->size() > (size_t)(Renderer::DYN_BYTES / sizeof(UiV)) / 2) continue; PixFont& pf = const_cast<PixFont&>(g_pf); const float st = glowStep(pf) * k, off = glowPad(pf) * st, GLOW = .85f;
@@ -104,7 +149,7 @@ struct Ui {
                             float x0 = ox - off + i * st, y0 = oy - off + j * st, m = -c.a * GLOW; UiV A = { x0, y0, core.r, core.g * .78f, core.b * .45f, a * m }, B = A, D = A, E = A; B.x += st; B.a = b * m; D.x += st; D.y += st; D.a = d * m; E.y += st; E.a = e * m; v->push_back(A); v->push_back(B); v->push_back(D); v->push_back(A); v->push_back(D); v->push_back(E); }
                         ox += pf.adv[ch] * k; }
                     continue; }
-                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0, n; r < g_pf.h; r += n) { u64 m = g_pf.rows[ch][r]; n = 1; while (r + n < g_pf.h && g_pf.rows[ch][r + n] == m) n++;   /* identical rows become one tall run */
+                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; const u64* R_ = unlit ? g_pf.cell : g_pf.rows[ch]; for (int r = 0, n; r < g_pf.h; r += n) { u64 m = R_[r]; n = 1; while (r + n < g_pf.h && R_[r + n] == m) n++;   /* identical rows become one tall run */
                     for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, k * n, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
             amber = wasAmber; return;
         }

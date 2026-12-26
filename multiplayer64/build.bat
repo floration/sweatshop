@@ -86,7 +86,8 @@ if not exist obj\autotest goto ok
 echo Self-test
 del /q obj\t_*.bmp obj\sheet_*.png obj\cage_*.png 2>nul
 for /f "usebackq" %%m in ("obj\autotest") do (
-  if /i "%%m"=="simcage" (start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log & findstr "SIM" obj\simcage.log
+  if /i "%%m"=="fontdump" (start "" /wait /b /low obj\multiplayer64.exe --fontdump --mute --log fontdump.log
+  ) else if /i "%%m"=="simcage" (start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log & findstr "SIM" obj\simcage.log
   ) else if /i "%%m"=="simdark" (start "" /wait /b /low obj\multiplayer64.exe --simdark --mute --log simdark.log & findstr "SIM" obj\simdark.log
   ) else if /i "%%m"=="simmoon" (start "" /wait /b /low obj\multiplayer64.exe --simmoon --mute --log simmoon.log & findstr "SIM" obj\simmoon.log
   ) else if /i "%%m"=="simjungle" (start "" /wait /b /low obj\multiplayer64.exe --simjungle --mute --log simjungle.log & findstr "SIM" obj\simjungle.log
@@ -95,6 +96,11 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   ) else if /i "%%m"=="sky" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode moons --skyshots --size 800x450 --seconds 9 --shot t_sky --log t_sky.log & findstr /c:"validation" /c:"sky " obj\t_sky.log
   ) else if /i "%%m"=="warn" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode moons --warnshots --size 800x450 --seconds 9 --shot t_warn --log t_warn.log & findstr /c:"validation" /c:"warn " obj\t_warn.log
   ) else if /i "%%m"=="hud" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode murk --hudshots --size 1600x900 --seconds 14 --shotevery 300 --shot t_hud --log t_hud.log & findstr /c:"validation" /c:"hud: " obj\t_hud.log
+  ) else if /i "%%m"=="displays" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --menushots --size 1920x1080 --frames 501 --shotevery 100 --shot t_hud_menu --log t_dmenu.log
+    start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --ctf --ctfshots --size 1920x1080 --frames 1001 --shotevery 200 --shot t_hud_ctf --log t_dctf.log
+    for %%g in (murk pop-a-lot blackout canopy) do start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode %%g --hudpics --size 1920x1080 --seconds 16 --shotevery 500 --shot t_hud_%%g --log t_d%%g.log
+    start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode hitbox --hudpics --cageend --size 1920x1080 --seconds 26 --shot t_hud_end --log t_dend.log
+    findstr /c:"validation errors" obj\t_d*.log
   ) else if /i "%%m"=="orbit" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode moons --orbitshots --size 800x450 --seconds 20 --shot t_orbit --log t_orbit.log & findstr /c:"validation" obj\t_orbit.log
   ) else if /i "%%m"=="flashes" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode blackout --flashshots --size 800x450 --seconds 60 --shot t_flashes --log t_flashes.log & findstr /c:"validation" obj\t_flashes.log
   ) else if /i "%%m"=="perf" (for %%g in (hitbox murk pop-a-lot canopy) do start "" /wait /b obj\multiplayer64.exe --hidden --windowed --mute --novsync --perf --auto --solo --mode %%g --size 1920x1080 --seconds 50 --log t_perf_%%g.log & findstr /c:"swapchain" /c:"perf " obj\t_perf_%%g.log

@@ -176,7 +176,8 @@ In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
 blood-red gradient), then you spectate. Spectating starts through the other player's eyes; F switches to
 a third-person camera you swing round them with the mouse (F again goes back). Left click watches someone else.
-HUD: kept bare; text is an amber LCD readout with a soft glow round it (the match-intro tape keeps its blue and white).
+HUD: kept bare; text sits in amber segment displays: grainy smoked glass with the unlit segments showing behind every
+letter, in a speckled black plastic frame (the match-intro tape keeps its blue and white, floating labels have no frame).
 
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
          e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,
@@ -205,7 +206,7 @@ CANOPY   wasd move, shift run, space jump, e grapple, space on the rope reels in
          fire (hold to keep firing). The line under the crosshair is full when the next rocket's ready.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
-         (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its
+         (an amber terminal with the class spinning on a turntable, a blurb, stat bars and its
          weapons): 1-4 / arrows / wheel to browse, click or enter to deploy as it next life.
          F5-F8 also pick the class for your next life (sniper, scout, soldier, tank). The MP5, knives and rockets fire while held.
          A marker on screen always points at what to do next; tab shows the scoreboard.
@@ -220,7 +221,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HITBOX, BLACKOUT, CANOPY.
+A display with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HITBOX, BLACKOUT, CANOPY.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -256,7 +257,8 @@ Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line:
 guns (every weapon alone, in your hands, being reloaded, and in other people's hands), perf (four games with vsync off, and where each frame's time goes), simcage
 (hitbox with bots, no window), cageend (hitbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
-you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), orbit (moons: being launched, spectating, sudden death),
+you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), displays (the menu and
+six games' HUDs at 1080p), fontdump (every letter and the unlit cell), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used
