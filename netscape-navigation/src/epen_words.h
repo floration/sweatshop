@@ -21,6 +21,21 @@ static const char* const EP_MODEL =
     "I do not turn around for less than ten thousand dollars. So I do not know what is behind me.|I am thirty-four and I have a degree in hinges. Nobody ever asks.|That noise is a G sharp. All of your doors are G sharps.|I am not lost. I am posing.|"
     "Somebody said there would be a photographer. There is a man with a tray.|This plant and I have the same agent.|I ate an olive. It was on the floor. I followed them for an hour.|You are the owner? You look like the picture. All ninety of them.|"
     "Do not point that antenna at me. This coat has its own insurance.|It is so quiet between the doors. I had a thought in here once.|My coat is fake. My opinion of this house is real.|You want oil for a door? In Milan we just leave it open.|I would help you look, but I only have one expression, and this is it.";
+// ten of them have a name and something of their own to say. In the order of EP_CAST (epen_people.h), the last ones there
+struct EpModelWords { const char* name; const char* says; };
+static const int EP_NAMED = 10;
+static const EpModelWords EP_NAMES[EP_NAMED] = {
+    { "DAGMAR, 31", "I played bass in Hamburg for nine years. Your doors are out of tune.|The hair takes two hours. I have used the time in here to do it four times.|I kicked one of your doors. It thanked me in G sharp." },
+    { "YEWANDE, 29", "This dress does not fit through eleven of your doors. I have a list.|I am also an architect. I would like to speak to yours. I would like to speak to him outside.|I turned around in the corridor once. It took a paragraph." },
+    { "PRISCILLA, 38", "I am knitting a map of this house. So far it is a scarf.|I sent you an invoice in March. And in April. I number them now.|The sweater is my own design. The corridor is not anybody's design." },
+    { "OKSANA, 27", "I was a pilot before this. I have never been this lost in an airplane.|The suit is for skydiving. Your ceilings are too low, but I am patient.|In a cockpit every door means something." },
+    { "MEI-LIN, 33", "They said it would rain. They did not say it would be inside.|I brought my own hat. It is the only thing in this house that works.|Under the sink in the green room it drips. That is the nicest sound you have." },
+    { "BETTINA, 41", "I can fix the doors. I said so in March. You said you had people for that.|It is not the oil, it is the hinges. They are on upside down.|I have a wrench and a cover of a magazine. Guess which one gets me in anywhere." },
+    { "SOLEDAD, 35", "The rose is real. It has been alive longer than your party.|I danced for the footman. He gave me directions. Both were wrong.|I can hear which door it is by now. That was the fourth one on the left." },
+    { "INGRID, 30", "I am writing a poem about your house. It has one word and it repeats.|I am on the phone with my gallery. They want to buy the corridor.|I only wear black. It is so that I can find myself." },
+    { "FARIDA, 28", "I finished my law degree in your library. It is a wall with books on it.|The glasses are for the wallpaper.|Our lawyers have met. Mine is me." },
+    { "GWEN, 36", "I wore this for the year 2000. At this speed I will be here for it.|The champagne is from the party. It was flat in May.|I do not get cold. I am mostly foil." },
+};
 // ---- what the owner thinks
 static const char* const EP_THOUGHTS =
     "This one looks familiar.|You have been here. Or in the one that looks like it.|Something squeaks, far away. It is yours.|You bought this house without looking. You are looking now.|The neighbors have moved. Twice.|"

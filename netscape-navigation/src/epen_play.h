@@ -79,7 +79,7 @@ struct EpHouse {
 };
 
 struct EpGame {
-    static constexpr float DT = 1 / 120.f, BODY = .27f, REACH = 1.45f; static const int SERVANTS = 4, MODELS = 5, OILS = 34;   // SERVANTS, MODELS: how many different ones there are
+    static constexpr float DT = 1 / 120.f, BODY = .27f, REACH = 1.45f; static const int SERVANTS = 4, MODELS = 15, OILS = 34;   // SERVANTS, MODELS: how many different ones there are
     EpHouse h; Rng r; std::vector<EpWho> who; std::vector<EpBottle> oil; std::vector<int> ev; bool found = false; int bottle = 0;
     float x = 2, y = 2, yaw = 0, vx = 0, vy = 0, turn = 0, bob = 0, pace = 0, spun = 0, call = 0; double clock = 0; int score = 0, opened = 0, asked = 0, par = 0;
     int ahead = 0, side = 0, steer = 0; bool run_ = false, use = false, fire = false; int talker = -1, took = -1;
@@ -95,8 +95,11 @@ struct EpGame {
             for (int k = 0; k < (h.rooms[i].hall || h.rooms[i].w * h.rooms[i].h > 30 ? 2 : 1); k++) if (i != home && r.ch(.62f)) somebody(i);
         }
     }
+    std::vector<int> deck; int model() {                     // dealt like cards, so all of them are at home before anybody is there twice
+        if (deck.empty()) { for (int i = 0; i < MODELS; i++) deck.push_back(i); for (int i = MODELS - 1; i > 0; i--) std::swap(deck[i], deck[r.i(i + 1)]); } const int k = deck.back(); deck.pop_back(); return k;
+    }
     void somebody(int i) {
-        {   int a, b; spot(i, a, b); EpWho w = {}; w.x = a + .5f; w.y = b + .5f; w.yaw = r.r(0, TAU); w.room = i; w.kind = r.ch(.5f) ? r.i(SERVANTS) : SERVANTS + r.i(MODELS); w.tx = w.x; w.ty = w.y; w.wait = r.r(1, 6); who.push_back(w);
+        {   int a, b; spot(i, a, b); EpWho w = {}; w.x = a + .5f; w.y = b + .5f; w.yaw = r.r(0, TAU); w.room = i; w.kind = r.ch(.5f) ? r.i(SERVANTS) : SERVANTS + model(); w.tx = w.x; w.ty = w.y; w.wait = r.r(1, 6); who.push_back(w);
         }
     }
     int pickRoom(bool hall) { for (;;) { const int i = r.i((int)h.rooms.size()); if (h.rooms[i].hall == hall) return i; } }

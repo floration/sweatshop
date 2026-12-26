@@ -32,17 +32,20 @@ struct EpWin : Win {
         sfx(a, b, .22f, v, WV_SAW, 0, .04f); sfx(b, a * 1.1f, .16f, v, WV_SAW, .20f, .02f); sfx(a * 1.2f, b * 1.25f, .30f, v, WV_SQR, .34f, .03f); sfx(300, 120, .5f, .05f * vol, WV_NOISE, 0, .05f);
     }
     str line(const EpWho& w) {
-        const bool servant = w.kind < EpGame::SERVANTS; str s = !servant ? pick(EP_MODEL, DR) : !DR.ch(w.asked < 2 ? .62f : .35f) ? pick(EP_SERVANT, DR) : g->sameRoom() ? pick(EP_HINT_HERE, DR) : pick(EP_HINT, DR);
+        const bool servant = w.kind < EpGame::SERVANTS; const int own = w.kind - (EpGame::SERVANTS + EpGame::MODELS - EP_NAMED); str s = own >= 0 && DR.ch(w.asked < 2 ? .85f : .6f) ? pick(EP_NAMES[own].says, DR) : !servant ? pick(EP_MODEL, DR) : !DR.ch(w.asked < 2 ? .62f : .35f) ? pick(EP_SERVANT, DR) : g->sameRoom() ? pick(EP_HINT_HERE, DR) : pick(EP_HINT, DR);
         return swapAll(swapAll(s, "{D}", g->toBottle()), "{N}", num((int)g->h.doors.size()));
     }
+    static str called(int kind) {
+        static const char* const JOB[EpGame::SERVANTS] = { "THE BUTLER", "THE MAID", "THE COOK", "THE FOOTMAN" }; const int own = kind - (EpGame::SERVANTS + EpGame::MODELS - EP_NAMED);
+        return kind < EpGame::SERVANTS ? JOB[kind] : own < 0 ? "TOP MODEL" : EP_NAMES[own].name + str(", TOP MODEL");
+    }
     void events() {
-        static const char* const WHO[] = { "THE BUTLER", "THE MAID", "THE COOK", "THE FOOTMAN", "TOP MODEL", "TOP MODEL", "TOP MODEL", "TOP MODEL", "TOP MODEL" };
         for (size_t i = 0; i < g->ev.size(); i++) switch (g->ev[i]) {
         case EE_DOOR: squeak(1, false); if (sayT <= 0 || by.empty()) say(pick(EP_DOOR, DR), 1.1f); break;
         case EE_SHUT: squeak(.5f, true); break;
         case EE_WALL: sfx(170, 120, .10f, .14f, WV_TRI); say(pick(EP_WALL, DR), 2.6f); break;
         case EE_PORTRAIT: sfx(170, 120, .10f, .14f, WV_TRI); say(pick(EP_PORTRAIT, DR)); glad = 1.5f; break;
-        case EE_TALK: { const EpWho& w = g->who[g->talker]; const float f = w.kind < EpGame::SERVANTS ? 150.f : 250.f; for (int j = 0; j < 5; j++) sfx(f * DR.r(.85f, 1.2f), f * DR.r(.8f, 1.1f), .07f, .09f, WV_SQR, j * .09f); say(line(w), 5, WHO[w.kind]); break; }
+        case EE_TALK: { const EpWho& w = g->who[g->talker]; const float f = w.kind < EpGame::SERVANTS ? 150.f : 250.f; for (int j = 0; j < 5; j++) sfx(f * DR.r(.85f, 1.2f), f * DR.r(.8f, 1.1f), .07f, .09f, WV_SQR, j * .09f); say(line(w), 5, called(w.kind)); break; }
         case EE_OIL: sfx(520, 520, .07f, .12f, WV_SQR); sfx(780, 780, .12f, .12f, WV_SQR, .07f); say(EP_OIL[g->took].text, 4, "+" + num(EP_OIL[g->took].score) + "  " + EP_OIL[g->took].name); break;
         case EE_CALL: {                                      // three keys, each of them two tones as on a real one, and then it rings
             static const float LOW[] = { 697, 770, 852, 941 }, HIGH[] = { 1209, 1336, 1477 }; for (int j = 0; j < 3; j++) { const float a = LOW[DR.i(4)], b = HIGH[DR.i(3)]; sfx(a, a, .11f, .07f, WV_TRI, j * .16f); sfx(b, b, .11f, .06f, WV_TRI, j * .16f); }
