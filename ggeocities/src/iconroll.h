@@ -1,7 +1,7 @@
 // iconroll.h - which knobs do something for an icon, the dice for them, and the made-up file names. Included by gen.h.
 #pragma once
 
-static float icWeight(int k) { static const float W[] = { 24, 14, 15, 14, 10, 10, 8, 10, 8, 9, 6, 6, 7 }; static_assert(cnt(W) == KD_COUNT - KD_ICO, "a kind of icon has no weight"); return W[k - KD_ICO]; }
+static float icWeight(int k) { static const float W[] = { 24, 14, 15, 14, 10, 10, 8, 10, 8, 9, 6, 6, 7 }; static_assert(cnt(W) == KD_PHONE - KD_ICO, "a kind of icon has no weight"); return W[k - KD_ICO]; }
 static bool icHas(const Recipe& r, const char* s) { return strstr(icComp(r).art, s) != nullptr; }
 static bool icUsed(const Recipe& r, int f) {
     switch (f) { case R_KIND: case R_SIZE: case R_ERA: case R_OVER: case R_ISTATE: case R_ISHADOW: case R_IMOVE: case R_ILABEL: case R_SEED: return true; case R_LAYOUT: return layouts(r[R_KIND]).size() > 1; case R_OBJ: return icHas(r, "@1"); case R_OBJ2: return icHas(r, "@2") || icHas(r, "@p"); case R_LEVEL: return r[R_KIND] == KD_I_GAUGE; case R_FRAMES: case R_DELAY: return r[R_IMOVE] != IM_STILL; case R_PAINT: return *icComp(r).paint || (icHas(r, "@1") && r[R_OBJ] < NICO); } return false;

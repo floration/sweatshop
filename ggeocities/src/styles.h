@@ -10,8 +10,15 @@ enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE,
        KD_SAVER, KD_S_OUT = KD_SAVER, KD_S_FLOCK, KD_S_STARS, KD_S_MYSTIFY, KD_S_BEZIER, KD_S_PIPES, KD_S_MAZE, KD_S_TEXT, KD_S_OBJECT, KD_S_MARQUEE, KD_S_LOGO, KD_S_RAIN, KD_S_FIREWORK, KD_S_AQUA, KD_S_PLASMA, KD_S_FIRE, KD_S_TUNNEL, KD_S_KALEIDO, KD_S_FLOWER, KD_S_LAVA, KD_S_SNOW, KD_S_POND, KD_S_MELT, KD_S_TILES, KD_S_SPOT, KD_S_LIFE, KD_S_FRACTAL, KD_S_SPIRO, KD_S_CLOCK, KD_S_LAND, KD_S_WORMS, KD_S_CITY, KD_S_SLIDES, KD_S_DEFRAG, KD_S_BALLS, KD_S_ISLAND,
        KD_CAM, KD_C_LANDMARK = KD_CAM, KD_C_BEACH, KD_C_MOUNTAIN, KD_C_CITY, KD_C_BOAT, KD_C_PLANE, KD_C_ROAD, KD_C_HOTEL, KD_C_MUSEUM, KD_C_PARTY, KD_C_BIRTHDAY, KD_C_NEWYEAR, KD_C_CLUB, KD_C_BAND, KD_C_WEDDING, KD_C_GRILL, KD_C_HALLOWEEN, KD_C_XMAS, KD_C_PLAYGROUND, KD_C_YARD, KD_C_SNOW, KD_C_SCHOOL, KD_C_BIKE, KD_C_TOYS, KD_C_FAIR, KD_C_CONSOLE, KD_C_PORTRAIT, KD_C_GROUP, KD_C_SELFIE, KD_C_MIRROR, KD_C_SOFA, KD_C_GRAD, KD_C_DOG, KD_C_CAT, KD_C_ZOO, KD_C_COMPUTER, KD_C_FOOD, KD_C_SALE, KD_C_CAR, KD_C_FLOWERS, KD_C_LIVING, KD_C_SUNSET, KD_C_NIGHT, KD_C_ACCIDENT,
        KD_SMILE, KD_M_FACE = KD_SMILE, KD_M_WEAR, KD_M_HOLD, KD_M_SCENE, KD_M_SIGN, KD_M_WORD, KD_M_DUO, KD_M_GANG, KD_M_SUIT, KD_M_BEAST, KD_M_THING,
-       KD_ICO, KD_I_THING = KD_ICO, KD_I_PAIR, KD_I_FOLDER, KD_I_PAPER, KD_I_WINDOW, KD_I_MOVE, KD_I_DRIVE, KD_I_SCREEN, KD_I_DISK, KD_I_SIGN, KD_I_LETTER, KD_I_GAUGE, KD_I_PEOPLE, KD_COUNT };
-static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : 5; }   // web gifs, then signatures, screensavers, digicam pictures, smileys and icons
+       KD_ICO, KD_I_THING = KD_ICO, KD_I_PAIR, KD_I_FOLDER, KD_I_PAPER, KD_I_WINDOW, KD_I_MOVE, KD_I_DRIVE, KD_I_SCREEN, KD_I_DISK, KD_I_SIGN, KD_I_LETTER, KD_I_GAUGE, KD_I_PEOPLE,
+       KD_PHONE, KD_P_LOGO = KD_PHONE, KD_P_PICTURE, KD_P_START, KD_P_SAVER, KD_P_MENU, KD_P_GAME, KD_P_RING, KD_P_SMS, KD_P_WALL, KD_P_HANDSET,
+       KD_KEY, KD_K_KEYGEN = KD_KEY, KD_K_TRO, KD_K_TRAINER, KD_K_PATCH, KD_K_ABOUT,
+       KD_ANSI, KD_A_LOGIN = KD_ANSI, KD_A_LOGO, KD_A_SCENE, KD_A_NFO, KD_A_DIZ, KD_A_MENU, KD_A_CALLERS, KD_A_ONELINE, KD_A_BYE, KD_A_DOOR,
+       KD_TTX, KD_T_INDEX = KD_TTX, KD_T_NEWS, KD_T_WEATHER, KD_T_STARS, KD_T_FLIGHTS, KD_T_SPORT, KD_T_TABLE, KD_T_TV, KD_T_LOTTO, KD_T_QUIZ, KD_T_RECIPE, KD_T_TRAFFIC, KD_T_STOCKS, KD_T_LONELY, KD_T_ADVERT, KD_T_KIDS, KD_T_BYE, KD_T_TEST,
+       KD_CUR, KD_U_CLASSIC = KD_CUR, KD_U_THING, KD_U_PET, KD_U_GLOVE, KD_U_BLING, KD_U_CHUNKY, KD_U_TARGET, KD_COUNT };
+static const int NMODE = 11;
+static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : k < KD_PHONE ? 5 : k < KD_KEY ? 6 : k < KD_ANSI ? 7 : k < KD_TTX ? 8 : k < KD_CUR ? 9 : 10; }   // web gifs, then signatures, screensavers, digicam pictures, smileys, icons, phones, keygens, text mode art, teletext and cursors
+static bool xKind(int k) { return kindMode(k) >= 6; }   // the ones that are a table (xtable.h)
 static bool icKind(int k) { return kindMode(k) == 5; }
 static bool smKind(int k) { return kindMode(k) == 4; }
 static bool sigKind(int k) { return kindMode(k) == 1; }
@@ -21,7 +28,13 @@ static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D
     "flying things", "flyby", "starfield", "mystify", "curves", "3D pipes", "3D maze", "3D text", "3D shapes", "marquee", "bouncing logo", "code rain", "fireworks", "aquarium", "plasma", "fire", "tunnel", "kaleidoscope", "flower box", "lava lamp", "snowfall", "pond", "meltdown", "sliding tiles", "spotlight", "life", "fractal", "spirograph", "clock", "flyover", "worms", "night city", "slideshow", "defrag", "balls", "desert island",
     "landmark", "beach", "mountains", "city", "boats", "plane window", "road trip", "hotel room", "museum", "house party", "birthday", "new year", "club", "band", "wedding", "barbecue", "halloween", "christmas", "playground", "backyard", "snow day", "school photo", "first bike", "toys", "fairground", "game console", "portrait", "group photo", "selfie", "mirror", "family sofa", "graduation", "dog", "cat", "zoo", "computer", "food", "for sale", "my car", "flowers", "living room", "sunset", "night street", "accident",
     "just a face", "dressed up", "holding things", "in action", "with a sign", "words", "two of them", "a whole gang", "characters", "animals", "things",
-    "one thing", "with a helper", "folders", "documents", "programs", "transfers", "drives", "machines", "disks", "messages", "lettering", "status", "users" };
+    "one thing", "with a helper", "folders", "documents", "programs", "transfers", "drives", "machines", "disks", "messages", "lettering", "status", "users",
+    "operator logo", "pic message", "start screen", "phone saver", "phone menu", "phone game", "ring tone", "text message", "wallpaper", "whole phone",
+    "keygen", "cracktro", "trainer", "patch", "about box",
+    "login screen", "crew logo", "scene", "nfo file", "file_id.diz", "main menu", "last callers", "one-liners", "goodbye screen", "door game",
+    "index", "news", "weather", "horoscopes", "flights", "sports results", "league table", "tv guide", "lottery", "quiz", "recipe", "traffic", "stocks", "lonely hearts", "advert", "for kids", "closedown", "test page",
+    "arrows", "things", "pets", "gloves", "sparkly", "big pixels", "crosshairs" };
+static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT, "a kind has no name");
 enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_COUNT };
 static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps" };
 enum { MV_STILL, MV_BOUNCE, MV_PULSE, MV_SHAKE, MV_SWING, MV_FLIP, MV_SPIN, MV_BLINK, MV_LWAVE, MV_LHOP, MV_LSPIN, MV_LTYPE, MV_LJITTER, MV_LPOP, MV_LDROP, MV_HUE, MV_GLITCH,

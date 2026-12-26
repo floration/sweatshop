@@ -5,6 +5,8 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <mmsystem.h>
+#include <numeric>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -20,6 +22,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#undef small
+#undef far
+#undef near
 
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 static const float TAU = 6.28318531f;

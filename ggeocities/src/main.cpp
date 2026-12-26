@@ -13,6 +13,7 @@ static int runScr(const Recipe& r, const char* cmd) {
 }
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
     switch (m) {
+    case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) if (HCURSOR c = A.cursorNow()) { SetCursor(c); return TRUE; } break;
     case WM_DESTROY: PostQuitMessage(0); return 0; case WM_ERASEBKGND: return 1; case WM_PAINT: present(w); return 0; case WM_TIMER: case WM_SIZE: step(w); return 0;
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 1120, 760 }; return 0;
     case WM_MOUSEMOVE: A.mx = GET_X_LPARAM(l) / g_k; A.my = GET_Y_LPARAM(l) / g_k; { TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, w, 0 }; TrackMouseEvent(&t); } return 0; case WM_MOUSELEAVE: if (!A.drag) A.mx = A.my = -1; return 0;

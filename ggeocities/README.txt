@@ -6,15 +6,17 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Six modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Eleven modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
-animated forum and messenger emoticons; and Icons, a wall of old desktop icons
-that save as real .ico files.
+animated forum and messenger emoticons; Icons, a wall of old desktop icons
+that save as real .ico files; Phones, everything that fit on a phone in 2001;
+Keygens, odd little windows with a tune; ANSI, bulletin board screens and .nfo
+files; Teletext pages; and Cursors, whole sets of mouse pointers.
 
 THE WALL
-  M                    web gifs, signatures, screensavers, digicam, smileys, icons
+  M                    the next mode
   Space or ROLL 100    new wall
   Backspace / Ctrl+Z   back to the previous wall (keeps 12)
   Left click           open a gif's knobs
@@ -182,6 +184,50 @@ ICONS
                 Teddy. "Names" on the left writes it under the icons. Your own words
                 go into names and lettering.
 
+PHONES
+  10 kinds      operator logos (72 x 14), picture messages (72 x 28), start
+                screens, phone savers, menus, games, ring tones, text messages,
+                color wallpapers from 96 x 65 to 240 x 320, and whole phones. 65
+                layouts, 9 screens from gray green to pink backlight.
+  Save          the .gif, plus an .ngg for operator logos, a .wbmp for picture
+                messages, and a .wav and the notes as text for ring tones
+  T             plays the ring tone
+
+KEYGENS
+  They are only pictures: every program, crew and serial number is made up and
+  the serials open nothing.
+  5 kinds       keygen, cracktro, trainer, patch, about box
+  Knobs         17 window shapes (ticket, wings, television, ears, torn paper), 18
+                effects behind the logo, 8 surfaces, 10 logo looks, 7 scrollers
+  T             plays its tune: 8 kinds of chiptune, from keygen anthem to fake
+                baroque, written new for every keygen. Save also writes the .wav.
+
+ANSI
+  Real text mode, 80 columns and 16 colors, in the old PC font.
+  10 kinds      login screens, crew logos, scenes, .nfo files, file_id.diz, menus,
+                last callers, one-liners, goodbye screens, door games
+  Knobs         12 kinds of block letters, extras such as drips and spikes, 11
+                frames, 9 backdrops, 7 monitors, and arriving line by line at 2400
+  Save          the .gif and the .ans with its SAUCE record; .nfo files also as
+                .nfo and file_id.diz as .diz
+
+TELETEXT
+  40 columns, 25 rows, eight colors and 2 x 3 blocks.
+  18 kinds      index, news, weather, horoscopes, flights, results, league table, TV
+                guide, lottery, quiz, recipe, traffic, stocks, lonely hearts,
+                adverts, a kids' page, closedown, test page
+  Knobs         14 color schemes, 6 headers, bad reception, pages that are still
+                being looked for, quiz answers that get revealed
+
+CURSORS
+  15 pointers in every set: arrow, help, busy, text, hand, resize and so on.
+  7 kinds       arrows, things, pets, gloves, sparkly, big pixels, crosshairs
+  T or Try it on     wear the selected set inside this program
+  Save               the .gif and a folder with all fifteen .cur and .ani files and
+                     an install.inf (right-click it, Install)
+  Give to Windows    adds the set to the list in the Windows mouse settings and
+                     opens them. Nothing changes until you pick it there.
+
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
   Windows colors, grays, 1-bit, or the colors of an old home computer. LZW.
@@ -215,10 +261,16 @@ BUILD
   src\icondata.h  every icon object, layout, overlay and system, as short drawing
                  strings (explained at the top); iconroll.h has the dice and the
                  names, icons.h draws and writes .ico and .ani
+  src\xmode.h    what the five newest modes have in common; xlist.h lists them,
+                 xtable.h has the table each one fills in
+  src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
+                 words, choices, dice, drawing and files
   src\gif.h      palettes, dither, the encoder
-  src\app.h      the program
+  src\app.h      the program; app_x.h is the part for the five newest modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
-  smilewall smilefiles icobj icomp icwall icfile) and puts pictures and a log in test_results\.
+  smilewall smilefiles icobj icomp icwall icfile xfiles, and phones,
+  keygens, ansi, teletext or cursors followed by kinds, opts, wall or files) and
+  puts pictures and a log in test_results\.
