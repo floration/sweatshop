@@ -5,7 +5,7 @@
 #include <array>
 
 static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false, g_timing = false; static Rng DR(1);
-struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false; Box old = {}; virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
+struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false, closeOnly = false; Box old = {}; virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
 static std::vector<std::unique_ptr<Win>> WINS, NEWW; static Win* g_front = nullptr; static Win* g_wd = nullptr; static int g_wdMode = 0, g_wdx = 0, g_wdy = 0;
 static const int BAR = 30;   // the height of the task bar
 // back onto the screen, and not larger than it. A window that can not be resized keeps its size; modeTick() finds a screen for it
@@ -49,7 +49,7 @@ static int linkText(int x, int y, int w, const str& s, u32 col, bool draw, str* 
 // ------------------------------------------------------------------ message boxes
 struct MsgWin : Win {
     str body; std::vector<MenuItem> btn; std::vector<str> ln;
-    MsgWin(const str& t, const str& b, const char* m, std::vector<MenuItem> v) : body(b), btn(std::move(v)) { title = t; icon = m; if (btn.empty()) btn.push_back({ "OK", nullptr }); ln = wrapText(UI(), b, 290); w = 400; h = 88 + std::max(48, (int)ln.size() * 16) + 26; }
+    MsgWin(const str& t, const str& b, const char* m, std::vector<MenuItem> v) : body(b), btn(std::move(v)) { title = t; icon = m; closeOnly = true; if (btn.empty()) btn.push_back({ "OK", nullptr }); ln = wrapText(UI(), b, 290); w = 400; h = 88 + std::max(48, (int)ln.size() * 16) + 26; }
     void run(Box c, bool act) override { drawIco(icon, c.x + 22, c.y + 16, 1); int y = c.y + 18; for (auto& l : ln) { ut(c.x + 74, y, l); y += 16; } int n = (int)btn.size(), x = c.x + (c.w - n * 104 + 8) / 2; for (int i = 0; i < n; i++) if (button(x + i * 104, c.y + c.h - 36, 96, 24, btn[i].s) || (act && i == 0 && keyHit(VK_RETURN))) { dead = true; auto f = btn[i].f; if (f) f(); return; } }
 };
 static void msg(const str& t, const str& b, const char* m = "exclaim", std::vector<MenuItem> v = {}) { openW(new MsgWin(t, b, m, std::move(v))); if (!strcmp(m, "stopsign") || !strcmp(m, "bomb") || !strcmp(m, "warning")) sErr(); else sDing(); }
@@ -252,9 +252,36 @@ static void quitAll() { saveState(); g_exit = true; }
 
 // ------------------------------------------------------------------ one picture of the whole desktop
 static int g_isel = -1; static double g_ilast = -9999;
+// the buttons in a title bar, 16 x 14 like they were
+enum { TB_CLOSE, TB_MAX, TB_RESTORE, TB_MIN };
+static const int TB_W = 16, TB_H = 14;
+static void titleSign(int kind, int x, int y, u32 c) {
+    auto sheet = [&](int sx, int sy, int w, int h) { lineB(x + sx, y + sy, w, h, c); fillB(x + sx, y + sy, w, 2, c); };
+    if (kind == TB_CLOSE) for (int i = 0; i < 7; i++) { fillB(x + 4 + i, y + 3 + i, 2, 1, c); fillB(x + 10 - i, y + 3 + i, 2, 1, c); }
+    if (kind == TB_MAX) sheet(3, 2, 9, 9);
+    if (kind == TB_RESTORE) { sheet(5, 2, 6, 6); fillB(x + 3, y + 5, 6, 6, U_FACE); sheet(3, 5, 6, 6); }
+    if (kind == TB_MIN) fillB(x + 4, y + 9, 6, 2, c);
+}
+static bool titleButton(int x, int y, int kind, bool on = true) {
+    const bool hit = button(x, y, TB_W, TB_H, "", on), down = on && IN_.down && hot({ x, y, TB_W, TB_H });
+    if (!on) titleSign(kind, x + 1, y + 1, U_HI);
+    titleSign(kind, x + down, y + down, on ? U_INK : U_LO);
+    return hit;
+}
 static void chrome(Win* w, bool act) {
-    bevel(w->x, w->y, w->w, w->h, false); fillB(w->x, w->y, w->w - 1, 1, U_SOFT); fillB(w->x, w->y, 1, w->h - 1, U_SOFT); fillB(w->x + 1, w->y + 1, w->w - 3, 1, U_HI); fillB(w->x + 1, w->y + 1, 1, w->h - 3, U_HI); int bx = w->x + w->w - 21; gradB(w->x + 3, w->y + 3, w->w - 6, 19, act ? 0x000080 : 0x808080, act ? 0x1084D0 : 0xB5B5B5); put98(tiny98(w->icon), 16, w->x + 5, w->y + 5); ut(w->x + 25, w->y + 7, fitText(UIB(), w->title, w->w - 90), act ? 0xFFFFFF : U_FACE, true); auto tb = [&](int k) { bool r = button(bx, w->y + 5, 17, 15, ""); int o = 0; if (k == 0) for (int i = 0; i < 7; i++) { fillB(bx + 5 + i, w->y + 9 + i + o, 2, 1, U_INK); fillB(bx + 11 - i, w->y + 9 + i + o, 2, 1, U_INK); } if (k == 1) { lineB(bx + 4, w->y + 8, 9, 8, U_INK); fillB(bx + 4, w->y + 8, 9, 2, U_INK); } if (k == 2) fillB(bx + 4, w->y + 15, 7, 2, U_INK); bx -= k ? 17 : 19; return r; };
-    if (tb(0)) { w->dead = true; sClick(); return; } if (w->sizable && tb(1)) { if (w->maxed) { w->x = w->old.x; w->y = w->old.y; w->w = w->old.w; w->h = w->old.h; } else { w->old = { w->x, w->y, w->w, w->h }; w->x = w->y = 0; w->w = SW; w->h = SH - BAR; } w->maxed ^= 1; fitWin(w); return; } if (tb(2)) { w->mini = true; return; } Box t = { w->x + 3, w->y + 3, bx + 15 - w->x, 19 }; if (IN_.press && hot(t) && !w->maxed) { g_wd = w; g_wdMode = 0; g_wdx = IN_.mx - w->x; g_wdy = IN_.my - w->y; } if (w->sizable && !w->maxed && hot({ w->x + w->w - 13, w->y + w->h - 13, 13, 13 })) g_cursor = CU_SIZE; if (w->sizable && !w->maxed && IN_.press && hot({ w->x + w->w - 13, w->y + w->h - 13, 13, 13 })) { g_wd = w; g_wdMode = 1; g_wdx = w->x + w->w - IN_.mx; g_wdy = w->y + w->h - IN_.my; IN_.press = false; }
+    bevel(w->x, w->y, w->w, w->h, false); fillB(w->x, w->y, w->w - 1, 1, U_SOFT); fillB(w->x, w->y, 1, w->h - 1, U_SOFT); fillB(w->x + 1, w->y + 1, w->w - 3, 1, U_HI); fillB(w->x + 1, w->y + 1, 1, w->h - 3, U_HI); 
+    const Box bar = { w->x + 4, w->y + 4, w->w - 8, 18 };
+    gradB(bar.x, bar.y, bar.w, bar.h, act ? 0x000080 : 0x808080, act ? 0x1084D0 : 0xB5B5B5);
+    put98(tiny98(w->icon), 16, bar.x + 2, bar.y + 1);
+    // from the right: close, a gap of 2, then maximize and minimize side by side. A window with a fixed size has a gray maximize
+    const int by = bar.y + 2, closeX = bar.x + bar.w - 2 - TB_W, maxX = closeX - 2 - TB_W, minX = maxX - TB_W;
+    const int left = w->closeOnly ? closeX : minX;
+    ut(bar.x + 21, w->y + 7, fitText(UIB(), w->title, left - bar.x - 25), act ? 0xFFFFFF : U_FACE, true);
+    if (titleButton(closeX, by, TB_CLOSE)) { w->dead = true; sClick(); return; }
+    if (!w->closeOnly && titleButton(maxX, by, w->maxed ? TB_RESTORE : TB_MAX, w->sizable)) { if (w->maxed) { w->x = w->old.x; w->y = w->old.y; w->w = w->old.w; w->h = w->old.h; } else { w->old = { w->x, w->y, w->w, w->h }; w->x = w->y = 0; w->w = SW; w->h = SH - BAR; } w->maxed ^= 1; fitWin(w); return; }
+    if (!w->closeOnly && titleButton(minX, by, TB_MIN)) { w->mini = true; return; }
+    const Box t = { bar.x, bar.y, left - bar.x, bar.h };     // where it can be dragged
+    if (IN_.press && hot(t) && !w->maxed) { g_wd = w; g_wdMode = 0; g_wdx = IN_.mx - w->x; g_wdy = IN_.my - w->y; } if (w->sizable && !w->maxed && hot({ w->x + w->w - 13, w->y + w->h - 13, 13, 13 })) g_cursor = CU_SIZE; if (w->sizable && !w->maxed && IN_.press && hot({ w->x + w->w - 13, w->y + w->h - 13, 13, 13 })) { g_wd = w; g_wdMode = 1; g_wdx = w->x + w->w - IN_.mx; g_wdy = w->y + w->h - IN_.my; IN_.press = false; }
 }
 // the door on the DOORS button: closed, or open while its menu is
 static void doorIcon(int x, int y, bool open) {
