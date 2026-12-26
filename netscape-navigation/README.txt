@@ -302,6 +302,7 @@ WHERE THINGS ARE
   src\room.h       Room: the window, keys, sounds, the status bar, the thank you page
   src\room_play.h  its rules: walking, the exit, and somebody who looks for it in the tests
   src\room_level.h the room, and where everything in it stands
+  src\room_logo.h  the name on the title: letters as lists of corners, straight edges only
   src\room_art.h   the title with the man on the plastic chair, his face, and the envelope
   music\           the .mid files, one folder for each disc. Put one in and build, and it is
                    in the game. music\scores: the classical scores (LilyPond, public

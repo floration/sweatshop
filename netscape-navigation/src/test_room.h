@@ -24,7 +24,7 @@ static void roomCast(const RmArt& A) {
 }
 // the title once more, three times as large as the largest one, to see whether his hands are hands
 static void roomClose(const RmArt& A) {
-    std::atomic<int> done{ 0 }; const int H = 1020; BShot s; RmTitle{ A.words, A.logo, H * 4 / 3, H, 30 }.make(s, done); auto cut = [&](const wchar_t* f, float u0, float v0, float u1, float v1) {
+    std::atomic<int> done{ 0 }; const int H = 1020; BShot s; RmTitle{ A.words, H * 4 / 3, H, 30 }.make(s, done); auto cut = [&](const wchar_t* f, float u0, float v0, float u1, float v1) {
         const int x0 = (int)(u0 * s.w), y0 = (int)(v0 * s.h), w = (int)((u1 - u0) * s.w), h = (int)((v1 - v0) * s.h); std::vector<u32> b((size_t)w * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) b[(size_t)y * w + x] = s.c[(size_t)(y0 + y) * s.w + x0 + x]; writePng(f, b.data(), w, h); };
     cut(L"test_results\\room_man.png", .12f, .14f, .72f, .97f); cut(L"test_results\\room_hands.png", .24f, .42f, .62f, .70f);
 }

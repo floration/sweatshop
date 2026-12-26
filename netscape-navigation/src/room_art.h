@@ -2,6 +2,7 @@
 // Whoever is in it stands (or sits) at 0, 0 on z = 0 and looks along -y. Meters.
 #pragma once
 #include "room_play.h"
+#include "room_logo.h"
 
 enum { MM_PLASTIC, MM_ARM, MM_TEE, MM_JEANS, MM_SOCK, MM_SHOE, MM_SOLE, MM_ROCK, MM_STRAP, MM_DIAL,   // the chair, the man, and what is under him
     MM_SKIN, MM_HAIR, MM_EYE, MM_PUPIL, MM_LIP, MM_TOOTH, MM_BLACK, MM_SWEAT, MM_SHIRT,              // his face
@@ -101,6 +102,26 @@ struct RmJoe {
 };
 
 // ------------------------------------------------------------------ what it is all made of
+static float rmCrack(float x, float y) { return fabsf(pfbm(x * 1.3f + 50, y * 1.3f + 50, 4096, 4096, 254, 4) - .5f); }   // 0 in the middle of a crack
+static V3 rmRockN(float x, float y) {                        // the ground is rough
+    auto high = [](float a, float b) { return .10f * pfbm(a * 5 + 90, b * 5 + 90, 4096, 4096, 265, 4) + .05f * smooth(.0f, .035f, rmCrack(a, b)); };
+    const float e = .012f, h = high(x, y); return norm(V3{ (h - high(x + e, y)) / e, (h - high(x, y + e)) / e, 1 });
+}
+// What years in hell do to a man and his chair: creases in the cloth, pores, sweat, soot. Only on the title. p: on him; the normal n is changed too
+static float rmGrime(int m, V3 p, V3& n, C4& tint) {
+    const bool cloth = m == MM_TEE || m == MM_JEANS || m == MM_SOCK, skin = m == MM_ARM || m == MM_SKIN, thing = m == MM_PLASTIC || m == MM_SHOE; tint = { 1, 1, 1, 1 }; if (!cloth && !skin && !thing) return 1;
+    auto rough = [&](V3 q, float s, int seed) { return pfbm(q.x * s + q.y * s * .6f + 60, q.z * s - q.y * s * .5f + 60, 4096, 4096, seed, 3); };
+    const float s = cloth ? 17.f : skin ? 48.f : 24.f, deep = cloth ? .016f : skin ? .0022f : .0035f, e = .004f, h = rough(p, s, 266);
+    n = norm(n + V3{ h - rough(p + V3{ e, 0, 0 }, s, 266), h - rough(p + V3{ 0, e, 0 }, s, 266), h - rough(p + V3{ 0, 0, e }, s, 266) } * (deep / e));
+    const float soot = rough(p, 7, 267), speck = rough(p, 55, 268); float k = 1 - (cloth ? .55f : skin ? .16f : .60f) * smooth(.47f, .68f, soot); k *= 1 - (skin ? .14f : .40f) * smooth(.50f, .72f, speck);
+    if (thing) tint = mixc(tint, hex(0xB08048), .75f * smooth(.42f, .62f, soot));   // yellow where it was white
+    if (m == MM_JEANS) k *= 1 - .45f * smooth(.30f, .10f, p.z); if (m == MM_SHOE) k *= 1 - .45f * smooth(.07f, .02f, p.z);
+    if (m == MM_TEE) {                                       // sweat: below the neck, below the arms, and something he ate
+        const float neck = hypotf(p.x / .085f, (p.z - .94f) / .12f), arm = hypotf((fabsf(p.x) - .19f) / .06f, (p.z - .84f) / .10f), wet = smooth(1.15f, .75f, std::min(neck, arm) + .5f * (soot - .5f)); k *= 1 - .42f * wet;
+        const float ate = hypotf((p.x + .055f) / .030f, (p.z - .735f) / .042f) + 1.2f * (speck - .5f); if (p.y < 0 && ate < .9f) tint = hex(0xE08850);
+    }
+    return k;
+}
 static HvSkin rmSkin(int m, V3 p, V3 n, const RmWords* W, float heat) {   // heat: how red the face is
     const float g = bNoise(p.x * 14, p.y * 14 + p.z * 11, 242);
     switch (m) {
@@ -110,7 +131,12 @@ static HvSkin rmSkin(int m, V3 p, V3 n, const RmWords* W, float heat) {   // hea
     case MM_JEANS: { const float a = bNoise(p.x * 60, (p.z + p.y) * 60, 244), b = bNoise(p.x * 9, (p.z + p.y) * 9, 245); return { mulc(mixc(hex(0x283C70), hex(0x6C88B8), .25f + .5f * b), .8f + .35f * a), 5, .02f, 0 }; }
     case MM_SOCK: return { mulc(hex(0xF0ECE0), fractf(p.z * 90) < .4f ? .8f : 1.f), 4, 0, 0 }; case MM_SHOE: return { mixc(hex(0xE8E6E0), hex(0xB0ACA4), .6f * g), 18, .15f, 0 }; case MM_SOLE: return { hex(0x8C8880), 8, .05f, 0 };
     case MM_STRAP: return { hex(0x20180F), 20, .3f, 0 }; case MM_DIAL: return { hex(0xE8D890), 40, .5f, .2f };
-    case MM_ROCK: { const float a = pfbm(p.x * 2.2f + 90, p.y * 2.2f + 90, 4096, 4096, 253, 5), c = fabsf(pfbm(p.x * 1.3f + 50, p.y * 1.3f + 50, 4096, 4096, 254, 4) - .5f); C4 k = mixc(hex(0x3C0C08), hex(0xB04420), smooth(.25f, .75f, a)); if (c < .022f) k = mixc(hex(0x180404), k, c / .022f); return { k, 6, .05f, 0 }; }
+    case MM_ROCK: {                                          // burnt ground: soot, gravel, and cracks with something hot in them
+        const float a = pfbm(p.x * 2.2f + 90, p.y * 2.2f + 90, 4096, 4096, 253, 5), c = rmCrack(p.x, p.y), grit = bNoise(p.x * 34, p.y * 34, 262), soot = pfbm(p.x * .9f + 70, p.y * .9f + 70, 4096, 4096, 263, 4);
+        C4 k = mixc(hex(0x240604), hex(0xB8481C), smooth(.30f, .72f, a)); k = mulc(k, (.62f + .7f * grit) * (1 - .6f * smooth(.46f, .66f, soot)));
+        if (c < .030f) k = mixc(hex(0x0C0202), k, c / .030f); const float hot = smooth(.009f, .0f, c) * smooth(.46f, .60f, pfbm(p.x * .8f + 30, p.y * .8f + 30, 4096, 4096, 264, 3));
+        return { mixc(k, hex(0xFF7818), hot), 6, .03f, hot * .9f };
+    }
     case MM_EYE: { const float v = fabsf(bNoise(p.x * 26, p.z * 26 + p.y * 9, 244) - .5f); return { v < .035f ? hex(0xE04030) : mixc(hex(0xFFF8E0), hex(0xF0D0A0), g * .5f), 40, .35f, .55f }; }
     case MM_PUPIL: return { hex(0x080404), 40, .5f, 0 }; case MM_TOOTH: return { mixc(hex(0xE8D8A0), hex(0xFFFFF0), g), 20, .3f, .25f }; case MM_BLACK: return { hex(0x1C1C20), 24, .45f, 0 };
     case MM_SKIN: { const float beard = smooth(-.05f, -.20f, p.z) * smooth(.45f, .62f, bNoise(p.x * 40, p.z * 40, 246)) * (p.z > -.52f); return { mixc(mixc(mixc(hex(0xF0B890), hex(0xF06050), heat * .75f), hex(0xE05848), .35f * smooth(.10f, .02f, fabsf(p.z + .06f)) * (fabsf(p.x) > .14f)), hex(0x806858), beard * .6f), 16, .12f + .2f * heat, 0 }; }
@@ -128,14 +154,16 @@ static HvSkin rmSkin(int m, V3 p, V3 n, const RmWords* W, float heat) {   // hea
 // ------------------------------------------------------------------ the title: hell, and a man who is waiting in it
 // Painted from back to front: the red sky and the rocks, the clock in the corner, the name, the man in front of it, the sign of the company
 struct RmTitle {
-    static constexpr float YAW = .52f; const RmWords& W; const HvWord& name; int w, h, strip;   // strip: rows at the bottom that belong to the small print
+    static constexpr float YAW = .52f; const RmWords& W; int w, h, strip;   // strip: rows at the bottom that belong to the small print
     static C4 sky(float u, float v) {                        // u, v: 0 to 1 across the picture
         const float n = pfbm(u * 5 + 30, v * 7 + 30, 4096, 4096, 247, 5), m = pfbm(u * 10 + 10 + n, v * 13 + 10, 4096, 4096, 248, 5);
-        C4 c = mixc(hex(0x3C0202), hex(0xD81808), smooth(.25f, .72f, n)); c = mixc(c, hex(0xFF5828), .75f * smooth(.52f, .82f, m)); c = mixc(c, hex(0x180000), .55f * smooth(.50f, .28f, m));
+        C4 c = mixc(hex(0x240000), hex(0xD01806), smooth(.30f, .70f, n)); c = mixc(c, hex(0xFF6020), .85f * smooth(.55f, .76f, m)); c = mixc(c, hex(0x0C0000), .80f * smooth(.52f, .32f, m));
+        const float smoke = pfbm(u * 7 + 50 + n * 2, v * 22 + 50, 4096, 4096, 269, 5); c = mulc(c, 1 - .65f * smooth(.48f, .66f, smoke));   // torn smoke, in front of the fire
         for (int i = 0; i < 2; i++) {                        // two rows of rocks, the nearer one is darker. Higher at the sides
             const float e = 2 * u - 1, x = u * (i ? 7.f : 11.f) + i * 40 + 20, top = (i ? .50f : .47f) - .11f * e * e - .20f * (pfbm(x, 5.5f, 4096, 4096, 255 + i, 5) - .35f); if (v < top) continue;
-            const float r = pfbm(u * 26 + 60, v * 20 + 60 + i * 9, 4096, 4096, 257, 5), crag = fabsf(pfbm(u * 15 + 20, v * 9 + 20 + i * 7, 4096, 4096, 258, 4) - .5f);
-            c = mixc(hex(i ? 0x240404 : 0x4C0A06), hex(i ? 0x8C2C14 : 0xA83418), smooth(.30f, .75f, r)); c = mulc(c, .45f + .55f * smooth(.0f, .07f, crag)); c = mixc(c, hex(0xFF7840), .5f * smooth(.012f, .0f, v - top));
+            const float r = pfbm(u * 26 + 60, v * 20 + 60 + i * 9, 4096, 4096, 257, 5), crag = fabsf(pfbm(u * 22 + 20, v * 11 + 20 + i * 7, 4096, 4096, 258, 5) - .5f);
+            const float lit = pfbm(u * 34 + 60, v * 24 + 60 + i * 9, 4096, 4096, 270, 4) - pfbm(u * 34 + 60.35f, v * 24 + 60.35f + i * 9, 4096, 4096, 270, 4);   // the side toward the light
+            c = mixc(hex(i ? 0x180202 : 0x340604), hex(i ? 0x8C2C14 : 0xA83418), smooth(.32f, .70f, r)); c = mulc(c, (.25f + .75f * smooth(.0f, .06f, crag)) * clampv(.85f + 4.5f * lit, .25f, 1.9f)); c = mixc(c, hex(0xFF7840), .6f * smooth(.009f, .0f, v - top));
         }
         return c;
     }
@@ -151,12 +179,13 @@ struct RmTitle {
                     const float X = x + .25f + .5f * (k & 1), Y = y + .25f + .5f * (k >> 1); const V3 d = norm(C.fwd + C.right * ((X - C.cx) / C.f) + C.up * ((C.cy - Y) / C.f));
                     float t = 1.6f; PHit g = { 0, 0 }; bool hit = false; for (int i = 0; i < 150 && t < 40; i++) { g = map(C.eye + d * t); if (g.d < .0006f * t + .0004f) { hit = true; break; } t += g.d * .85f; }
                     if (hit && g.m != MM_ROCK) {
-                        const V3 p = C.eye + d * t, n = pNormal(map, p, .0025f), q = hvSpin(p, YAW); const HvSkin m = rmSkin(g.m, RmJoe::isHead(g.m) ? RmJoe::head(q) : q, n, &W, 0);
+                        const V3 p = C.eye + d * t, q = hvSpin(p, YAW); V3 n = pNormal(map, p, .0025f); HvSkin m = rmSkin(g.m, RmJoe::isHead(g.m) ? RmJoe::head(q) : q, n, &W, 0);
+                        C4 tint; const float clean = rmGrime(g.m, q, n, tint); m.c = mulc({ m.c.r * tint.r, m.c.g * tint.g, m.c.b * tint.b, 1 }, clean); m.spark *= clean * clean;
                         C4 c = hvLit(m, d, n, sun, pShadow(map, p + n * .015f, sun, 3, 8)); const float fire = 1.1f * std::max(0.f, dot(n, back)) + .45f * powf(1 - sat(-dot(d, n)), 3);   // hell shines on him from behind
                         c = satc(C4{ c.r + fire * (.8f * m.c.r + .14f), c.g + fire * .28f * m.c.g, c.b + fire * .06f * m.c.b, 1 }); b = { b.r + c.r, b.g + c.g, b.b + c.b, b.a + 1 };
                     }
                     C4 c = sky(X / w, Y / h);                // and what is behind him
-                    if (d.z < -.004f) { const float r = -C.eye.z / d.z; const V3 p = C.eye + d * r; if (r < 60) c = mixc(satc(hvLit(rmSkin(MM_ROCK, p, { 0, 0, 1 }, &W, 0), d, { 0, 0, 1 }, sun, r < 8 ? pShadow(map, p + V3{ 0, 0, .012f }, sun, 4, 8) : 1)), c, smooth(5, 24, r)); }
+                    if (d.z < -.004f) { const float r = -C.eye.z / d.z; const V3 p = C.eye + d * r; if (r < 60) c = mixc(satc(hvLit(rmSkin(MM_ROCK, p, { 0, 0, 1 }, &W, 0), d, r < 16 ? rmRockN(p.x, p.y) : V3{ 0, 0, 1 }, sun, r < 8 ? pShadow(map, p + V3{ 0, 0, .012f }, sun, 4, 8) : 1)), c, smooth(5, 24, r)); }
                     a = { a.r + c.r / 4, a.g + c.g / 4, a.b + c.b / 4, 1 };
                 }
                 far_[(size_t)y * w + x] = a; if (b.a > 0) man[(size_t)y * w + x] = { b.r / b.a, b.g / b.a, b.b / b.a, b.a / 4 };
@@ -181,29 +210,15 @@ struct RmTitle {
             if (o.a > 0) { u32& c = s.c[(size_t)y * w + x]; c = mixu(c, toU(mulc(o, 1 / o.a)), o.a / 9); }
         }
     }
-    // The name: thick golden letters, with blue wallpaper in the upper half. The ones at the ends are longer
-    void logo(BShot& s) const {
-        const float x0 = w * .115f, y0 = h * .035f, wide = w * .785f, tall = h * .565f, B = std::max(2.f, tall * .040f); const int D = std::max(4, (int)(tall * .085f));
-        auto foot = [&](float x) { const float e = 2 * (x - x0) / wide - 1; return tall * (.76f + .24f * e * e); };
-        auto ink = [&](float x, float y) { const float u = (x - x0) / wide, v = (y - y0) / foot(x); return u < 0 || u > 1 || v < 0 || v > 1 ? 0.f : name.at(u * name.w, (.17f + .70f * v) * name.h); };
-        // what a letter looks like at one spot: a golden frame, wallpaper above, gold below
-        auto face_ = [&](float X, float Y) {
-            float near_ = 1; V2 n = { 0, 0 }; for (int r = 1; r <= 6 && near_ >= 1; r++) for (int i = 0; i < 24; i++) { const float q = i * TAU / 24, a = cosf(q), b = sinf(q); if (ink(X + a * B * r / 6, Y + b * B * r / 6) > 0) continue; near_ = (r - 1) / 6.f; n = { n.x + a, n.y + b }; }
-            const float v = (Y - y0) / foot(X), u = (X - x0) / wide, step = .60f + .035f * ((int)(u * 34) & 1);
-            if (near_ < 1) { const float light = (-.45f * n.x - .9f * n.y) / std::max(1e-3f, hypotf(n.x, n.y)); const C4 p = mixc(hex(0x5C2C04), hex(0xFFE88C), sat(.52f + .46f * light)); return satc(near_ > .7f ? mulc(p, .62f) : p); }
-            if (v < step) { const C4 g = rmPaint(RT_PAPER, fractf(u * 2.4f), fractf(1 - v * 1.25f), W); return satc(mulc(mixc(hex(0x040830), hex(0x5C8CF0), sat((g.r + g.g) * .675f - .18f)), 1.25f - .75f * v / .6f)); }   // the wallpaper of the room, by night
-            if (v < step + .022f) return hex(0xFFF0A8); const float q = (v - step) / (1 - step); return satc(mixc(hex(0x6C3408), hex(0xF0B040), sat(1 - q * .75f) * (.72f + .5f * (bNoise(X * .45f, Y * .16f, 250) - .3f))));
-        };
-        std::vector<u32> o = s.c;
-        pRows(s.h, [&](int y) { for (int x = 0; x < s.w; x++) {
-            const float X = x + .5f, Y = y + .5f; float a = 0, dark = 0; C4 p = { 0, 0, 0, 0 };
-            for (int i = 0; i < 4; i++) { const float u = x + .25f + .5f * (i & 1), v = y + .25f + .5f * (i >> 1); if (ink(u, v) <= 0) continue; const C4 q = face_(u, v); p = { p.r + q.r, p.g + q.g, p.b + q.b, 1 }; a += .25f; }
-            u32& c = o[(size_t)y * s.w + x]; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) dark += ink(X + i * D * .4f, Y - D * .7f + j * D * .4f) / 25; c = mixu(c, 0x080000, sat(dark * 1.6f));
-            int deep = 0; for (int i = 1; i <= D && !deep; i++) if (ink(X, Y - i) > 0) deep = i;   // the underside
-            if (deep) c = toU(mulc(mixc(hex(0x9C5810), hex(0x401804), (float)deep / D), .8f + .4f * bNoise(X * .8f, 3, 249)));
-            if (a > 0) c = mixu(c, toU(mulc(p, .25f / a)), a);
+    // The last coat: harder edges, deeper blacks, dirt, and dark corners. What turns a clean rendering into a box from a flea market
+    void grit(BShot& s) const {
+        const std::vector<u32> o = s.c; const float unit = 200.f / h;
+        pRows(h, [&](int y) { for (int x = 0; x < w; x++) {
+            C4 b = { 0, 0, 0, 0 }; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { const C4 q = hex(o[(size_t)clampv(y + j, 0, h - 1) * w + clampv(x + i, 0, w - 1)]); b = { b.r + q.r / 9, b.g + q.g / 9, b.b + q.b / 9, 1 }; }
+            const C4 c = hex(o[(size_t)y * w + x]); const float U = x * unit, V = y * unit, e = hypotf((x + .5f) / w - .5f, (y + .5f) / h - .5f), dirt = (.88f + .26f * bNoise(U * 1.3f, V * 1.3f, 274)) * (1 - .22f * smooth(.50f, .70f, pfbm(U * .06f + 9, V * .06f + 9, 4096, 4096, 275, 5))) * (1 - .55f * smooth(.42f, .72f, e));
+            auto harder = [&](float v, float soft) { v = sat(v + .60f * (v - soft)); return mixf(v, v * v * (3 - 2 * v), .55f) * dirt; };
+            s.c[(size_t)y * w + x] = toU({ harder(c.r, b.r), harder(c.g, b.g), harder(c.b, b.b), 1 });
         } });
-        s.c = o;
     }
     // bottom right, a blue sign with a golden frame: a chair, and who made this
     void sign(BShot& s) const {
@@ -220,18 +235,18 @@ struct RmTitle {
     }
     void make(BShot& o, std::atomic<int>& done) const {
         std::vector<C4> back((size_t)w * h), man((size_t)w * h, C4{ 0, 0, 0, 0 }); scene(back, man, done);
-        o.w = w; o.h = h; o.c.resize(back.size()); for (size_t i = 0; i < back.size(); i++) o.c[i] = toU(satc(back[i])); clock(o); logo(o);
+        o.w = w; o.h = h; o.c.resize(back.size()); for (size_t i = 0; i < back.size(); i++) o.c[i] = toU(satc(back[i])); clock(o); RmLogo(W, w, h).draw(o);
         for (size_t i = 0; i < man.size(); i++) if (man[i].a > 0) o.c[i] = mixu(o.c[i], toU(satc(C4{ man[i].r, man[i].g, man[i].b, 1 })), man[i].a);
-        sign(o); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u32& c = o.c[(size_t)y * w + x]; c = y >= h - strip ? 0 : bDither(hex(c), x, y); }
+        sign(o); grit(o); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u32& c = o.c[(size_t)y * w + x]; c = y >= h - strip ? 0 : bDither(hex(c), x, y); }
     }
 };
 
 // ------------------------------------------------------------------ all of it
 struct RmArt {
     static const int DIRS = 5, HEAT = 5, LOOKS = 3; static constexpr float CHAIR = 1.05f;   // CHAIR: how many meters its picture is wide
-    int w, h; float k; int bar, strip; RmWords words; HvWord logo; RoomLevel room; BShot title, panel; HvSpr chair[DIRS], face_[HEAT][LOOKS], grin[HEAT], envelope;
+    int w, h; float k; int bar, strip; RmWords words; RoomLevel room; BShot title, panel; HvSpr chair[DIRS], face_[HEAT][LOOKS], grin[HEAT], envelope;
     std::atomic<int> done{ 0 }; int all; std::atomic<bool> ok{ false }; double ms = 0;
-    RmArt(int W, int H, int strip_) : w(W), h(H), k(H / 200.f), strip(strip_) { bar = (int)ceilf(34 * k); logo = rmWord(face(TF_IMPACT, 150), "ROOM"); all = h + room.all + DIRS + HEAT * (LOOKS + 1) + 1; }
+    RmArt(int W, int H, int strip_) : w(W), h(H), k(H / 200.f), strip(strip_) { bar = (int)ceilf(34 * k); all = h + room.all + DIRS + HEAT * (LOOKS + 1) + 1; }
     HvSpr shot(int n, const std::function<PHit(V3)>& map, V3 from, V3 mid, float size, int fine = 2, float heat = 0) { const RmWords* q = &words; HvSpr s = hvSprite(n, map, from, { 0, 0, 1 }, mid, size, [q, heat](int m, V3 p, V3 nn) { return rmSkin(m, p, nn, q, heat); }, fine); ++done; return s; }
     void pictures() {
         for (int d = 0; d < DIRS; d++) { const float a = d * PI_ / 4; chair[d] = shot(112, [](V3 p) { return rmChair(p); }, { sinf(a), -cosf(a), .22f }, { 0, 0, CHAIR * .44f }, CHAIR, 3); }
@@ -251,7 +266,7 @@ struct RmArt {
             panel.c[(size_t)y * w + x] = bDither(satc(c), x, y);
         }
     }
-    void make() { const double t0 = nowMs(); room.make(words); done = room.all; pictures(); board(); RmTitle{ words, logo, w, h, strip }.make(title, done); ms = nowMs() - t0; ok = true; }
+    void make() { const double t0 = nowMs(); room.make(words); done = room.all; pictures(); board(); RmTitle{ words, w, h, strip }.make(title, done); ms = nowMs() - t0; ok = true; }
 };
 static std::shared_ptr<RmArt> rmArt(int w, int h, int strip) {   // the last one made is kept
     static std::shared_ptr<RmArt> last; if (last && last->w == w && last->h == h) return last; auto a = last = std::make_shared<RmArt>(w, h, strip);
