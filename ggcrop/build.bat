@@ -39,6 +39,7 @@ rem Developer self test: only when obj\autotest exists (obj\ is never committed)
 if not exist obj\autotest goto ship
 start "" /wait /low ggcrop.exe --test
 if errorlevel 1 echo THE SELF TEST REPORTED A FAILURE
+findstr /b icons obj\autotest >nul && goto ship
 type test_results\test.log
 rem second opinion: which frames does a browser show?
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\browser_check.ps1

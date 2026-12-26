@@ -4,7 +4,8 @@
 #include <mfreadwrite.h>
 #include <codecapi.h>
 #include <strmif.h>
-#undef small    // a Windows header makes it "char"
+#include "icons.h"
+#undef small   // a Windows header makes it "char"
 
 static FILE* tlog; static int tfail;
 static void say(const char* f, ...) { va_list a; va_start(a, f); vfprintf(tlog, f, a); va_end(a); fputc('\n', tlog); fflush(tlog); }
@@ -303,8 +304,29 @@ static void stripTest(App& a, const wchar_t* clip, const wchar_t* mkv) {
     while (!a.clips.empty()) SendMessageW(a.wnd, WM_KEYDOWN, VK_DELETE, 0); check(!a.m && !a.pl, "empty again"); DeleteFileW(small); DeleteFileW(tall);
 }
 
+// every icon candidate: both sizes enlarged six times, then in real size on the desktop color and on a light and a dark title bar
+static void iconSheet() {
+    const int CW = 336, CH = 312, W = CW * 3, H = CH * 2; BITMAPINFO bi = {}; bi.bmiHeader.biSize = 40; bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    uint32_t* px = 0; HDC dc = CreateCompatibleDC(0); HBITMAP bm = CreateDIBSection(dc, &bi, 0, (void**)&px, 0, 0); SelectObject(dc, bm);
+    DWORD cnt = 0; AddFontMemResourceEx((void*)kFont, sizeof kFont, 0, &cnt); HFONT f = CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0, 0, NONANTIALIASED_QUALITY, 0, L"Nokia Cellphone FC"); SelectObject(dc, f); SetBkMode(dc, TRANSPARENT);
+    auto box = [&](int x, int y, int w, int h, uint32_t c) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) px[j * W + i] = c; };
+    auto put = [&](const std::vector<uint32_t>& p, int n, int x, int y, int z) { for (int j = 0; j < n * z; j++) for (int i = 0; i < n * z; i++) if (uint32_t c = p[(size_t)(j / z) * n + i / z]) px[(y + j) * W + x + i] = c & 0xFFFFFF; };
+    auto word = [&](const wchar_t* s, int x, int y, COLORREF c) { SetTextColor(dc, c); TextOutW(dc, x, y, s, (int)wcslen(s)); GdiFlush(); };
+    box(0, 0, W, H, 0x008080);
+    for (int i = 0; i < kIconCount; i++) {
+        IconPaint p; auto big = p.draw(kIcons[i].big, 32), tiny = p.draw(kIcons[i].tiny, 16); int x = i % 3 * CW + 12, y = i / 3 * CH;
+        wchar_t s[60]; swprintf(s, 60, L"%d  %hs", i + 1, kIcons[i].name); word(s, x, y + 10, 0xFFFFFF);
+        put(big, 32, x, y + 40, 6); put(tiny, 16, x + 210, y + 136, 6); put(big, 32, x, y + 252, 1);
+        box(x + 50, y + 253, 126, 30, 0xFFFFFF); put(tiny, 16, x + 58, y + 260, 1); word(L"ggcrop", x + 82, y + 257, 0);
+        box(x + 184, y + 253, 126, 30, 0x202020); put(tiny, 16, x + 192, y + 260, 1); word(L"ggcrop", x + 216, y + 257, 0xFFFFFF);
+    }
+    savePng("test_results\\icons.png", px, W, H); DeleteDC(dc); DeleteObject(bm); DeleteObject(f);
+}
+
 static int selfTest() {
-    CreateDirectoryW(L"test_results", 0); tlog = fopen("test_results\\test.log", "w"); if (!tlog) return 2;
+    CreateDirectoryW(L"test_results", 0);
+    { char part[8] = ""; if (FILE* f = fopen("obj\\autotest", "r")) { fscanf(f, "%7s", part); fclose(f); } if (!strcmp(part, "icons")) { iconSheet(); return 0; } }
+tlog = fopen("test_results\\test.log", "w"); if (!tlog) return 2;
     const wchar_t* clip = L"test_results\\clip.mp4", * frag = L"test_results\\frag.mp4", * mkv = L"test_results\\clip.mkv";
     check(makeClip(clip, false), "made the clip"); check(makeClip(frag, true), "made the fragmented clip");
     { Movie m; if (openMovie(m, clip) && m.a >= 0) makeMkv(m, mkv); }
