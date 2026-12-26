@@ -34,6 +34,8 @@ struct RoomWin : Win {
 
     // ---- what is heard and said
     void events() {
+        if (g->clock >= 60) achieve(ACH_ROOM_MINUTE);
+        if (g->clock >= 3600) achieve(ACH_ROOM_HOUR);
         for (int e : g->ev) switch (e) {
         case RE_DOOR: sfx(60, 95, 1.4f, .26f, WV_SAW, 0, .1f); sfx(400, 200, 1.3f, .10f, WV_NOISE, 0, .1f); say("The door opens. There is nothing behind it", 4); break;
         case RE_NEAR: say("The exit. Space opens it", 4); break;

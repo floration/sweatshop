@@ -88,6 +88,11 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 if not exist netnav.exe (echo BUILD FAILED: no netnav.exe & exit /b 1)
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). No window, no sound; pictures and a log go to test_results\.
 if not exist obj\autotest goto ship
+rem The test of the achievements needs somebody to talk to: a stand-in for Steam's DLL. It stays in obj\.
+where cl >nul 2>nul && findstr /c:"achieve" /c:"all" obj\autotest >nul && (
+  if not exist obj\fakesteam mkdir obj\fakesteam
+  cl /nologo /std:c++17 /O1 /EHsc /MT /LD /Foobj\fakesteam\ /Feobj\fakesteam\steam_api64.dll tools\fakesteam.cpp || (echo BUILD FAILED: tools\fakesteam.cpp & exit /b 1)
+)
 rem With the word valid in it, the Vulkan SDK's validation layer watches every call and writes to test_results\validation.log
 if exist test_results\validation.log del /q test_results\validation.log
 findstr /c:"valid" obj\autotest >nul && for /d %%d in ("C:\VulkanSDK\*") do (

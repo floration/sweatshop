@@ -75,7 +75,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); wchar_t ex[1024]; GetModuleFileNameW(0, ex, 1024); g_dir = ex; g_dir = g_dir.substr(0, g_dir.find_last_of(L'\\')); bool test = strstr(cmd, "--test") != nullptr; g_quiet = test; loadFonts(test ? L"obj\\nofonts" : g_dir + L"\\fonts"); packedFonts(); initTrends(); bootPaint(); bnStart(); audioInit(); if (test) { int r = runTest(hi); ExitProcess(r); }
-    loadState(); setMode(GS.res); tvOpen(g_dir + L"\\tv.txt"); LARGE_INTEGER q; QueryPerformanceCounter(&q); DR = Rng((u64)q.QuadPart ^ (u64)time(0) << 20); POOL.start(clampv((int)std::thread::hardware_concurrency() / 2, 2, 8));
+    loadState(); if (!achieveStart(g_dir)) ExitProcess(0); setMode(GS.res); tvOpen(g_dir + L"\\tv.txt"); LARGE_INTEGER q; QueryPerformanceCounter(&q); DR = Rng((u64)q.QuadPart ^ (u64)time(0) << 20); POOL.start(clampv((int)std::thread::hardware_concurrency() / 2, 2, 8));
     WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"netnav"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int cw, ch; startSize(wa.right - wa.left, wa.bottom - wa.top, GS.crt, cw, ch);
     RECT r = { 0, 0, cw, ch }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
     g_cursor = CU_NONE;
@@ -96,5 +96,5 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (!more) break; }
         g_time = (float)((nowMs() - t0) / 1000); g_on = std::min({ 1.f, g_time / .8f, (float)((g_now - g_modeAt) / 350) }); if (show) vkrFrame(g_scr.data());
     }
-    ClipCursor(0); g_saveNow = true; saveState(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
+    ClipCursor(0); g_saveNow = true; saveState(); ACH.next = 0; achieveSync(nowMs()); STEAM.stop(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
 }

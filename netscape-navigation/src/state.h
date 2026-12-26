@@ -6,10 +6,12 @@
 struct Mail { str from, subj, body; bool read = false; };
 struct Game1 { str slug, name; int type = 0, motif = 0, virus = 0, beat = 0; u64 seed = 0; int kb = 0; };
 struct WgGrave { int mile = 0; str name, cause, line; };   // a tombstone in The Wagon Queen
-static const int WG_GRAVES = 12;   // so many of them are remembered
+struct AchSave { long long when = 0; int n = 0; };         // an achievement: when it was earned (0: not yet), how far along it is
+static const int WG_GRAVES = 12;  // so many of them are remembered
 static const int SPI_BACKS = 16;  // how many card backs Spider Solitaire has: cardbacks.h
 static struct State {
     int spiBack = 0;               // the one that was chosen
+    std::map<str, AchSave> ach;    // by the names in achieve_list.h
     str nick = "NEW USER"; std::vector<Recipe> gifs; std::vector<u8> onPage; str pageTitle = "My Home Page", pageText = "Welcome to my page! It is new."; int pageTrend = 0, pagePaper = 1; double hits = 3; std::vector<str> guests;
     std::vector<std::pair<str, str>> marks; std::map<str, std::vector<str>> posts, books; std::vector<Game1> games; std::vector<Mail> mail; bool piece[7] = {}; bool ended = false, serial = false, started = false; int speed = 1, vol = 6, music = 1, crt = 1, pages = 0, wall = 0; Recipe paper; bool hasPaper = false; int mailNo = 0, binny = 1, metBinny = 0, appleTop = 0, appleLvl = 5, mineLvl = 0, minePlays[3] = {}, mineFound[3] = {}, spi[3] = {}, plompTop = 0, mouse = 0, trails = 0; std::vector<str> hush;
     int mask = 1, cable = 1, qual = 0, hdr = 1;   // the television: 0 dots, 1 stripes, 2 slots; whether the signal is as bad as its cable; quality, 0 finds out by itself; HDR where the monitor has it
@@ -49,6 +51,7 @@ static void saveState() {
     L("room", num(GS.rmBest) + "\t" + num(GS.rmDone) + "\t" + num(GS.rmPlays));
     L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
     L("wagon", num(GS.wgBest) + "\t" + num(GS.wgRuns) + "\t" + num(GS.wgWins));
+    for (auto& a : GS.ach) L("achieved", enc(a.first) + "\t" + num(a.second.when) + "\t" + num(a.second.n));
     for (auto& g : GS.wgGraves) L("grave", num(g.mile) + "\t" + enc(g.name) + "\t" + enc(g.cause) + "\t" + enc(g.line));
     for (size_t i = 0; i < GS.gifs.size(); i++) L("gif", num(GS.onPage[i]) + "\t" + recStr(GS.gifs[i])); for (auto& g : GS.guests) L("guest", enc(g)); for (auto& m : GS.marks) L("mark", enc(m.first) + "\t" + enc(m.second)); for (auto& q : GS.posts) for (auto& s : q.second) L("post", enc(q.first) + "\t" + enc(s)); for (auto& q : GS.books) for (auto& s : q.second) L("book", enc(q.first) + "\t" + enc(s));
     for (auto& g : GS.games) L("game", enc(g.slug) + "\t" + num(g.beat)); for (auto& m : GS.mail) L("mail", num(m.read) + "\t" + enc(m.from) + "\t" + enc(m.subj) + "\t" + enc(m.body)); int n = 0; for (auto& v : g_visited) if (n++ < 3000) L("seen", enc(v.first));
@@ -67,6 +70,7 @@ static void loadState() {
         else if (k == "leaders") { GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }
         else if (k == "wagon") { GS.wgBest = std::max(0, N(1)); GS.wgRuns = std::max(0, N(2)); GS.wgWins = std::max(0, N(3)); }
         else if (k == "grave" && f.size() > 4 && (int)GS.wgGraves.size() < WG_GRAVES) GS.wgGraves.push_back({ clampv(N(1), 0, 2000), dec(f[2]), dec(f[3]), dec(f[4]) });
+        else if (k == "achieved" && f.size() > 3) GS.ach[dec(f[1])] = { std::max(0ll, atoll(f[2].c_str())), std::max(0, N(3)) };
         else if (k == "clock") g_clockShift = dayWrap(N(1));
         else if (k == "tube") { GS.mask = clampv(N(1), 0, 2); GS.cable = N(2) != 0; if (f.size() > 4) { GS.qual = clampv(N(3), 0, 3); GS.hdr = N(4) != 0; } if (f.size() > 5) GS.res = clampv(N(5), 0, NMODE - 1); } else if (k == "saver") { GS.saver = clampv(N(1), 0, 2); if (GS.saver == 2) GS.saver = 1; GS.svWait = clampv(N(2), 1, 60); if (f.size() > 3) GS.svText = dec(f[3]); } else if (k == "saverpic") { if (recOf(f, 1, GS.svRec) && svKind(GS.svRec[R_KIND]) && GS.svRec[R_TREND] < NWEB) GS.saver = 2; }
         else if (k == "piece") for (int i = 0; i < 7 && i < (int)f[1].size(); i++) GS.piece[i] = f[1][i] == '1'; else if (k == "paper") GS.hasPaper = recOf(f, 1, GS.paper); else if (k == "gif") { Recipe r; if (recOf(f, 2, r)) { GS.gifs.push_back(r); GS.onPage.push_back((u8)N(1)); } }

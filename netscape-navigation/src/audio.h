@@ -20,6 +20,7 @@ static void sfxPut(const Voice& v) {
     LeaveCriticalSection(&g_acs);
 }
 static void sfx(float f0, float f1, float dur, float vol, int wave, float delay, float atk, bool room) { sfxPut({ f0, f1, dur, vol, atk, -delay, 0, 0, wave, true, room, 0 }); }
+static float midiHz(int n) { return 440 * powf(2, (n - 69) / 12.f); }
 static void hush() { sfxPut({}); }                           // a voice that is not on: silence, please
 // A wave that is cut off in the middle is a click. So what was there is kept here and dies away in a few milliseconds.
 static float g_cut = 0;

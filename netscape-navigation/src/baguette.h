@@ -8,7 +8,6 @@ static const u8 WALTZ[16][6] = { { 76, 0, 0, 0, 72, 76 }, { 81 }, { 80, 81, 77, 
     { 81, 0, 0, 0, 77, 81 }, { 84 }, { 83, 84, 79, 0, 76, 0 }, { 79 }, { 77, 0, 74, 0, 77, 0 }, { 76, 0, 74, 71, 68, 0 }, { 69, 0, 0, 0, 64, 0 }, { 69 } };
 static const u8 WALTZ_BASS[16] = { 45, 45, 50, 50, 40, 40, 45, 45, 41, 41, 48, 48, 50, 40, 45, 45 };
 static const bool WALTZ_MAJOR[16] = { 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 0 };
-static float midiHz(int n) { return 440 * powf(2, (n - 69) / 12.f); }
 typedef std::vector<u32> Dots;
 
 struct BagWin : Win {

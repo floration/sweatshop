@@ -4,6 +4,16 @@
 #pragma once
 
 static const int LW = 84, LH = 48, LZ = 6, ROW = 20, ACELL = 4, APPLES = ROW - 3;
+// The scores with an achievement. An apple is worth the level, so there are 17 on level 1 and 153 on level 9 for a full row. The third
+// one is the smallest score that needs level 7 or 8 (it is 7 apples on level 7) and then a snake that bites its neck on purpose.
+static constexpr int AP_SLOW = APPLES * 1, AP_FAST = APPLES * 9, AP_FULL = 49;
+static constexpr bool apScore(int score, int lvl) { return score > 0 && score % lvl == 0 && score / lvl <= APPLES; }   // can this level end with it?
+static constexpr bool apOnly(int score) {                    // level 7 or 8 can, before the row is full, and no other level can
+    for (int l = 1; l <= 9; l++) if (l != 7 && l != 8 && apScore(score, l)) return false;
+    return (apScore(score, 7) && score < APPLES * 7) || (apScore(score, 8) && score < APPLES * 8);
+}
+static constexpr int apSmallest() { int s = 1; while (!apOnly(s)) s++; return s; }
+static_assert(AP_SLOW == 17 && AP_FAST == 153 && AP_FULL == apSmallest(), "the row has another size now: change the numbers in achieve_list.h too");
 enum { AS_SPLASH, AS_MENU, AS_HELP, AS_PLAY, AS_BITE, AS_OVER };
 struct AppleWin : Win {
     int st = AS_SPLASH, sel = 0, dir = 1, want = 1, apple = -1, score = 0, eaten = 0, noKey = 0; float t = 0, tst = 0, acc = 0, noT = 0; bool best = false; str why; std::vector<int> sn; u32 px[LW * LH]; float ink[LW * LH] = {};
@@ -15,7 +25,7 @@ struct AppleWin : Win {
     void beep(float a, float b, float d) { sfx(a, b, d, .12f, WV_SQR); }
     void step() {
         bool turned = want != dir; dir = want; int n = cell(sn[0] + dir);
-        if (std::find(sn.begin(), sn.end(), n) != sn.end()) { why = turned ? "You bit your neck" : "You bit your tail"; best = score > GS.appleTop; if (best) GS.appleTop = score; saveState(); to(AS_BITE); beep(300, 280, .16f); sfx(220, 200, .3f, .12f, WV_SQR, .18f); return; }
+        if (std::find(sn.begin(), sn.end(), n) != sn.end()) { why = turned ? "You bit your neck" : "You bit your tail"; best = score > GS.appleTop; if (best) GS.appleTop = score; saveState(); if (score == AP_SLOW) achieve(ACH_APPLE_17); if (score == AP_FAST) achieve(ACH_APPLE_153); if (score == AP_FULL) achieve(ACH_APPLE_49); to(AS_BITE); beep(300, 280, .16f); sfx(220, 200, .3f, .12f, WV_SQR, .18f); return; }
         sn.insert(sn.begin(), n); if (n == apple) { eaten++; score += GS.appleLvl; beep(1400, 1400, .05f); place(); } else sn.pop_back();
     }
     void press(int k) {   // the phone's keys: 2 up, 8 down, 4 left, 6 right, 5 the big one in the middle, 0 back

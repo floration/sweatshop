@@ -4,5 +4,8 @@
 // x, y: where the word is in the bar. nx: where the next one can be
 static void helpWord(int x, int y, const char* icon, const char* title, const char* how, int& nx) {
     if (!barWord(x, y, "Help", nx)) return; const str url = gameUrl(icon);
-    openMenu(x, y + 18, { { "How to play", [=] { msg(title, how, icon); } }, { "-" }, { url, [url] { browse(url); } } });
+    std::vector<MenuItem> m = { { "How to play", [=] { msg(title, how, icon); } } };
+    for (auto& a : ACH_ROWS) if (!strcmp(a.game, icon)) { m.push_back({ "Achievements", [] { showW<AchWin>(); } }); break; }
+    m.push_back({ "-" }); m.push_back({ url, [url] { browse(url); } });
+    openMenu(x, y + 18, m);
 }

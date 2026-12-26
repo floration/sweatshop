@@ -99,6 +99,11 @@ CONTROLS
   makes him do it at once. The slime is green, then blue, then red. With the red,
   Hateris comes out too and stays. After that he is used to it and only talks.
 
+  Achievements (the trophy on the desktop, or the Help menu of a game) lists what can be
+  earned and what is still missing. In World Leaders a row of wins ends with a loss, and
+  also when you leave a game after your first throw. The hour in Room has to be one
+  visit; a pause or another window in front stops the clock, a screen saver does not.
+
   Pictures you keep go on your own home page. Build it in the Page Maker; visitors
   come by themselves and sign the guestbook.
   Posts and guestbooks have smileys. Click one in the row at the text field, or type
@@ -147,12 +152,31 @@ BUILDING
   with hoover only Hoover! (a bot cleans the kitchen six times), with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
   in 150 cities), with wagon only The Wagon Queen (1200 vacations), with cards only the
-  card backs. The word music writes all .mid files again and plays
+  card backs, with achieve only the achievements. The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
   If it crashes, the log has the addresses; obj\netnav.map says what is there.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
+
+
+ACHIEVEMENTS AND STEAM
+  A new one is a line in src\achieve_list.h and achieve(ACH_NAME); in the game, where it
+  happens (or achieveCount(ACH_NAME, how many) for something that is counted). Then build
+  with the word achieve in obj\autotest: that tests them and writes steam\ again.
+  Everything is kept in netnav.sav and works without Steam. To connect it:
+    1. In Steamworks, enter what steam\achievements.txt lists: first the stats, then the
+       achievements. The icons are in steam\icons, 256 x 256. Publish the changes.
+    2. Put the app ID into STEAM_APP_ID in src\achieve_list.h and build.
+    3. Put steam_api64.dll from the Steamworks SDK (redistributable_bin\win64) next to
+       the exe. Nothing else of the SDK is needed. It is Valve's file, so it is not in
+       this repository (.gitignore keeps it out), but it belongs into the Steam depot.
+    4. To try it without starting from the Steam library: a file steam_appid.txt with
+       only the app ID in it, next to the exe. Do not ship that one.
+  What was earned before Steam was there is sent the next time, and what Steam knows from
+  another computer comes back. When Steam is missing, STEAM.why says the reason.
+  So far this has only talked to a stand-in for Steam (tools\fakesteam.cpp, built into
+  obj\ by the test), never to the real one: that takes an app ID.
 
 
 THE TELEVISION (src\crt*.h, shaders\crt_*)
@@ -255,6 +279,9 @@ WHERE THINGS ARE
   src\musiclib.h   all of them in one small piece for the exe
   web\games.txt    the web sites of the games. src\gamesite.h sets their pages, and
                    src\gamehelp.h is the Help menu that leads there
+  src\achieve_list.h    every achievement, one line each, and the app ID of Steam
+  src\achieve.h    the popup, the window with the trophy, and what Steam still has to hear
+  src\steam.h      loads steam_api64.dll while the game runs. src\test_achieve.h tests it all
   src\leaders.h    World Leaders: the cast, the screens, the sounds
   src\leaders_play.h    its rules: the city as one bit per dot, how a pile flies, how the
                    other leader aims and types. src\test_leaders.h plays it

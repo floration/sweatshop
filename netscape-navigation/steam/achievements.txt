@@ -1,0 +1,36 @@
+What to enter in Steamworks, under Stats & Achievements. Written by the self test from src\achieve_list.h, do not edit.
+The icons are in steam\icons.
+
+STATS (type INT, set by the client)
+  STAT_WL_THREE_WINS
+
+ACHIEVEMENTS (set by the client)
+
+  API name     ACH_WL_FIRST_THROW
+  Name         Opening Statement
+  Description  Win a game of World Leaders with your first throw.
+
+  API name     ACH_WL_THREE_WINS
+  Name         Third Term
+  Description  Win 3 games of World Leaders in a row.
+  Progress     STAT_WL_THREE_WINS, from 0 to 3
+
+  API name     ACH_ROOM_MINUTE
+  Name         Make Yourself at Home
+  Description  Spend 1 minute in the room.
+
+  API name     ACH_ROOM_HOUR
+  Name         I Live Here Now
+  Description  Spend 1 hour in the room.
+
+  API name     ACH_APPLE_17
+  Name         Slow Food
+  Description  Finish a game of Apple Eater with 17 points.
+
+  API name     ACH_APPLE_153
+  Name         Fast Food
+  Description  Finish a game of Apple Eater with 153 points.
+
+  API name     ACH_APPLE_49
+  Name         No Thank You, I'm Full
+  Description  Finish a game of Apple Eater with exactly 49 points.

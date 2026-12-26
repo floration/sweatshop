@@ -58,7 +58,8 @@ struct LeadersWin : Win {
     enum Page { INTRO, STARS, GAME }; enum Phase { ASK, FLY, BOOM, FALL, WON }; static constexpr float TICK = 1 / 24.f;
     struct Drop { float x, y, vx, vy; int r, life; bool big; };
     std::vector<u32> px = std::vector<u32>((size_t)WL_W * WL_H), back = px; WlCity city; Rng g{ DR.next() };
-    std::vector<u8> mess[2];                                 // what a leader has on his suit
+    int row = 0;                                             // how many games were won one after the other before this one
+    std::vector<u8> mess[2];                               // what a leader has on his suit
     Page page = INTRO; Phase phase = ASK; int cast[2] = { 0, 1 }, wins[2] = {}, turn = 0, thrown[2] = {}, field = 0, beat = 0, phaseT = 0, winner = -1;
     float acc = 0, pageT = 0; str num_[2]; bool shock = false, bigOne = false; Box at_ = {};
     WlShot shot_; int bx = 0, by = 0, radius = 0; std::vector<Drop> drops; WlAim aim; WlHand hand; WlAim::Try last = {}, now_ = {}; bool planned = false;
@@ -95,6 +96,7 @@ struct LeadersWin : Win {
     }
     void throwIt() {
         field = 1; shot_ = WlShot(city, turn, atoi(num_[0].c_str()) % 360, atoi(num_[1].c_str())); thrown[turn]++; phaseTo(FLY); beep(300, 900, .22f);
+        if (turn == 0 && thrown[0] == 1) { row = achieveHas(ACH_WL_THREE_WINS); achieveCount(ACH_WL_THREE_WINS, 0); }   // who leaves now has lost
     }
     void splash(int n, float power, bool big) {
         for (int i = 0; i < n; i++) {
@@ -158,6 +160,7 @@ struct LeadersWin : Win {
             if (falling()) { if (phaseT % 3 == 1) beep(900.f - phaseT * 14, 860.f - phaseT * 14, .05f, .06f); break; }
             if (winner < 0) { ask(1 - turn); break; }
             wins[winner]++; (winner ? GS.wlLost : GS.wlWon)++; saveState(); helperEvent("leaders", winner ? "lost" : "won"); phaseTo(WON);
+            if (!winner) { achieveCount(ACH_WL_THREE_WINS, row + 1); if (turn == 0 && thrown[0] == 1) achieve(ACH_WL_FIRST_THROW); }
             play({ { 67, .5f }, { 67, .5f }, { 67, .5f }, { 72, 1.5f }, { 67, .5f }, { 72, .5f }, { 76, 1.5f }, { 72, .5f }, { 76, .5f }, { 79, 2 }, { 76, .5f }, { 79, 2.5f } }); break;
         case WON: break;
         }

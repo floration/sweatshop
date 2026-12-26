@@ -12,7 +12,8 @@ struct RoomGame {
     float x = RoomLevel::START_X, y = RoomLevel::START_Y, z = 0, vx = 0, vy = 0, vz = 0, yaw = .72f, turn = 0, bob = 0, pace = 0, sink = 0;
     // what the keys say
     int ahead = 0, side = 0, steer = 0; bool run_ = false, use = false;
-    float clock = 0, spun = 0, door = 0, grin = 0; bool opening = false, seen = false, wasWet = false;
+    double clock = 0;                                        // after an hour a float would be a minute off
+    float spun = 0, door = 0, grin = 0; bool opening = false, seen = false, wasWet = false;
 
     explicit RoomGame(RoomLevel* l) : L(l) { L->open(L->door, 0); }
     void tell(int e) { if (ev.size() < 40 || e == RE_EXIT) ev.push_back(e); }

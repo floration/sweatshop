@@ -44,7 +44,7 @@ static void roomTest() {
             for (auto& q : V) { b.x = q.x; b.y = q.y; b.z = b.L->floorAt(q.x, q.y, 1.3f); b.yaw = q.a * PI_ / 180; b.vx = b.vy = b.turn = 0; b.ev.clear(); w->sayT = 0; pic(str("room_") + q.n); }
             b.clock = 95; pic("room_late");
             g_timing = true; { double sum = 0; for (int i = 0; i < 100; i++) { const double a = nowMs(); T_ += 8; b.yaw += .05f; desktop(T_); sum += nowMs() - a; } LOGT("painting Room %.2f ms", sum / 100); check(sum / 100 < 9, "slow: Room"); } g_timing = false; Sleep(60);
-            Win* o = showW<MineWin>(); frames(3); const float c0 = b.clock; frames(10); check(b.clock == c0, "it waits while another window is in front"); shot("room_pause"); o->dead = true; frames(2);
+            Win* o = showW<MineWin>(); frames(3); const double c0 = b.clock; frames(10); check(b.clock == c0, "it waits while another window is in front"); shot("room_pause"); o->dead = true; frames(2);
         }
         b.clock = 12; b.x = RX - 1; b.y = RoomLevel::DOOR_Y; b.z = 0; b.yaw = 0; b.vx = b.vy = b.turn = 0; const int done = GS.rmDone; frames(2); check(b.seen, "it says how the exit opens"); key(VK_SPACE); frames(50); check(b.opening && b.door >= 1, "the exit opens"); if (r == NMODE - 1) pic("room_open");
         HELD[VK_UP] = true; for (int i = 0; i < 90 && w->page == RoomWin::GAME; i++) frames(1); HELD[VK_UP] = false; check(w->page == RoomWin::TALLY && GS.rmDone == done + 1 && GS.rmBest > 0, "the exit ends it, and the best time is kept");

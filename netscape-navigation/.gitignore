@@ -5,3 +5,5 @@ obj/
 gifs/
 midi/
 test_results/
+steam_api64.dll
+steam_appid.txt
