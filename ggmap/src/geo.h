@@ -107,6 +107,12 @@ static bool hullBrush(std::vector<V3> pts, const Brush* like, const FaceTex& def
     }
     Brush r = like ? *like : Brush(); r.f = fs; if (!buildBrush(r)) return false; out = r; return true;
 }
+static double brushDrift(const Brush& b) {   // how far corners move when only the planes are left of it, as in a map file. A side too thin to keep leaves a brush that is not quite closed
+    Brush t = b; if (!buildBrush(t) || volume(t) <= 0) return 1e9; double r = 0; for (int s = 0; s < 2; s++) for (V3 p : (s ? t : b).v) { double d = 1e30; for (V3 q : (s ? b : t).v) d = std::min(d, len(p - q)); r = std::max(r, d); } return r;
+}
+static bool firmBrush(Brush& b) {   // closes such a brush around the corners it has. False: nothing worth keeping
+    const double d = brushDrift(b); if (d < .04) return true; Brush h; if (hullBrush(b.v, &b, FaceTex(), 1, h) && volume(h) > .02) { const double e = brushDrift(h); if (e < d) { b = h; return e < 1e8; } } return d < 1e8;
+}
 // Cuts b by a plane. back gets the inside, front the outside; the cut takes the texture cap.
 static int splitBrush(const Brush& b, const Plane& p, const FaceTex& cap, Brush* back, Brush* front) {   // 1: all inside, 2: all outside, 3: both
     double lo = 1e30, hi = -1e30; for (V3 q : b.v) { double d = p.at(q); lo = std::min(lo, d); hi = std::max(hi, d); } if (hi < .02) { if (back) *back = b; return 1; } if (lo > -.02) { if (front) *front = b; return 2; }

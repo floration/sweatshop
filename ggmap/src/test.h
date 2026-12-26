@@ -3,6 +3,7 @@
 #include "app.h"
 
 static int g_bad = 0;
+static std::string g_fuzz; static bool g_hush = false;   // g_fuzz: what obj\autotest says: "fuzz" and only some of: stairs pipes cliffs maps, and "small". g_hush: the checks only look and say nothing
 static void check(bool ok, const char* f, ...) { char b[512]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); LOG("%s %s", ok ? "ok  " : "FAIL", b); if (!ok) g_bad++; }
 static int TW = 1600, TH = 900;
 static bool step1(std::vector<u32>* shot = nullptr) { Input& in = ui.in; bool ok = appFrame(TW, TH, 1, .016, shot); in.press = in.release = in.rpress = in.rrelease = false; in.wheel = in.dx = in.dy = 0; in.keys.clear(); in.chars.clear(); return ok; }
@@ -77,7 +78,7 @@ static void testGrid() {
 static int drawStairs(V3 a, V3 b, double h) { setTool(T_STAIRS); W.n = V3(0, 0, 1); W.e1 = V3(1, 0, 0); W.e2 = V3(0, 1, 0); W.p0 = a; W.p1 = b; W.step = 3; W.h = h; drawFinish(); return M.stairs.empty() ? 0 : M.stairs.rbegin()->first; }
 struct StairSum { int n = 0, over = 0, off = 0, flip = 0; double vol = 0; std::map<int, std::set<int>> mats; double spread = 0; };   // spread: how much the texture of a part differs from step to step
 static StairSum sumStairs(int id) {
-    StairSum r; const Stair& s = M.stairs[id]; StairPlan p = stairPlan(s); auto ix = groupB(id); r.n = (int)ix.size(); std::map<int, FaceTex> first; for (size_t k = 0; k < ix.size(); k++) { const Brush& b = *M.br[ix[k]]; r.vol += volume(b); for (size_t j = k + 1; j < ix.size(); j++) r.over += overlaps(b, *M.br[ix[j]]); for (V3 v : b.v) if (len(v - snapV(v, 1)) > 1e-3) { r.off++; break; }
+    StairSum r; const Stair& s = M.stairs[id]; StairPlan p = stairPlan(s); auto ix = groupB(id); r.n = (int)ix.size(); std::map<int, FaceTex> first; for (size_t k = 0; k < ix.size(); k++) { const Brush& b = *M.br[ix[k]]; r.vol += volume(b); for (size_t j = k + 1; j < ix.size(); j++) if (overlaps(b, *M.br[ix[j]])) { r.over++; if (g_fuzz.find("small") != std::string::npos) for (size_t q : { k, j }) { const Brush& o = *M.br[ix[q]]; LOG("     overlap: kind %d step %d side %d flight %d, %.3f %.3f %.3f to %.3f %.3f %.3f", s.kinds[q].kind, s.kinds[q].step, s.kinds[q].side, s.kinds[q].flight, o.mn.x, o.mn.y, o.mn.z, o.mx.x, o.mx.y, o.mx.z); } } for (V3 v : b.v) if (len(v - snapV(v, 1)) > 1e-3) { r.off++; break; }
         for (auto& f : b.f) { V3 n = f.p.n; int part = partOf(s, p, s.kinds[k], n); r.mats[part].insert(f.t.mat); if (dot(cross(f.t.U, f.t.V), f.p.n) > -1e-9) r.flip++; if (part != SP_TREAD && part != SP_RISER) continue; StairPiece q = s.kinds[k]; if (q.kind == 1) q.step = lastStep(s, p, q); FaceTex t = partPull(s, p, q, n, part, f.t); if (!first.count(part)) first[part] = t; r.spread = std::max(r.spread, len(t.U - first[part].U) + len(t.V - first[part].V) + fabs(t.uo - first[part].uo) + fabs(t.vo - first[part].vo)); } } return r;
 }
 static void testStairs() {
@@ -158,7 +159,7 @@ static void testCurves() {
 }
 // ---- L-shaped stairs ----
 static int openCaulk(int id) {   // hidden sides that something can see after all: a spot right in front of them that is not inside another brush
-    const Stair& s = M.stairs[id]; StairPlan p = stairPlan(s); auto ix = groupB(id); int n = 0; for (size_t i = 0; i < ix.size(); i++) { const Brush& b = *M.br[ix[i]]; for (auto& f : b.f) if (partOf(s, p, s.kinds[i], f.p.n) == SP_HIDDEN) { V3 c = faceCenter(b, f); c = c + (b.v[f.idx[0]] - c) * .137; /* not right where two steps meet */ for (size_t j = 0; j <= f.idx.size(); j++) { V3 v = j < f.idx.size() ? c + (b.v[f.idx[j]] - c) * .97 : c; v = v + f.p.n * .05; bool in = false; for (size_t k = 0; k < ix.size() && !in; k++) { if (k == i) continue; in = true; for (auto& g : M.br[ix[k]]->f) in &= g.p.at(v) < .02; } if (!in) { n++; break; } } } } return n;
+    const Stair& s = M.stairs[id]; StairPlan p = stairPlan(s); auto ix = groupB(id); int n = 0; for (size_t i = 0; i < ix.size(); i++) { const Brush& b = *M.br[ix[i]]; for (auto& f : b.f) if (partOf(s, p, s.kinds[i], f.p.n) == SP_HIDDEN) { V3 c = faceCenter(b, f); c = c + (b.v[f.idx[0]] - c) * .137; /* not right where two steps meet */ for (size_t j = 0; j <= f.idx.size(); j++) { V3 v = j < f.idx.size() ? c + (b.v[f.idx[j]] - c) * .97 : c; v = v + f.p.n * .03; bool in = false; for (size_t k = 0; k < ix.size() && !in; k++) { if (k == i) continue; in = true; for (auto& g : M.br[ix[k]]->f) in &= g.p.at(v) < .02; } if (!in) { if (!n && g_fuzz.find("small") != std::string::npos) { const StairPiece& q = s.kinds[i]; LOG("     caulk: kind %d step %d side %d flight %d, normal %.2f %.2f %.2f at %.2f %.2f %.2f, area %.2f", q.kind, q.step, q.side, q.flight, f.p.n.x, f.p.n.y, f.p.n.z, v.x, v.y, v.z, faceArea(b, f)); } n++; break; } } } } return n;
 }
 static void testEll() {
     int gray = matFind("dev/gray"), brick = matFind("base/brick"), metal = matFind("base/metal"), caulk = caulkMat(); int bad = 0, cases = 0;
@@ -326,6 +327,9 @@ static void testSets() {   // ggtexture inside ggmap: making and saving sets, ev
 #include "testpipe.h"
 #include "testsnap.h"
 #include "testcliff.h"
+#include "testfuzz.h"
 static int runTest() {
-    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt(); testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); testSnap(); testCliff(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
+    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt();
+    { std::vector<u8> d; if (readFile("obj\\autotest", d) && (g_fuzz = std::string((const char*)d.data(), d.size())).find("fuzz") != std::string::npos) { testFuzz(8); LOG(g_bad ? "%d CHECKS FAILED" : "FUZZ PASSED", g_bad); return g_bad ? 1 : 0; } }
+    testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); testSnap(); testCliff(); testFuzz(1); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
 }

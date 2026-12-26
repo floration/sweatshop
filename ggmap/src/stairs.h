@@ -19,7 +19,7 @@ struct Stair {
     V3 O, R{ 1, 0, 0 }, S{ 0, 1, 0 }, U{ 0, 0, 1 }; double L = 0, W = 0, H = 0;   // low front corner, then run, across (to the left), up. Curves start along the run too
     StairOpt o; bool sheet = true; StairPart part[SP_COUNT]; std::vector<BrushP> made; std::vector<StairPiece> kinds; bool dirty = true;   // made: the brushes as they were last built, to notice edits
 };
-struct StairPlan { int N = 1, T = 1; double r = 1, first = 1, t = 1, rem = 0, bw = 0; bool tri = true, curve = false; std::vector<V3> ring[4]; std::vector<NetFlight> fl; std::vector<NetLand> la; };
+struct StairPlan { int N = 1, T = 1; double r = 1, first = 1, t = 1, rem = 0, bw = 0; bool tri = true, curve = false, level = false; std::vector<V3> ring[4]; std::vector<NetFlight> fl; std::vector<NetLand> la; };
 static void netPlan(const Stair& s, StairPlan& p); static int netPartOf(const Stair& s, const StairPlan& p, StairPiece k, V3 nw); static V3 netNl(const Stair& s, const StairPlan& p, StairPiece k, V3 nw); static Mat netFrame(const Stair& s, const StairPlan& p, int part, StairPiece k); static int netEdge(const Stair& s, int i, V3 nw);
 static void netPieces(const Stair& s, const StairPlan& p, const std::function<void(Brush&, StairPiece)>& keep); static bool netResize(Stair& s, int k, double d); static void netBox(Stair& s); static void netDone(Stair& s, bool byRise); static void netSlope(Stair& s, bool on); static void netScale(Stair& s, V3 f);
 // ring: corners of a curve seen from above, right to left: wall, steps, wall. z is the way walked so far

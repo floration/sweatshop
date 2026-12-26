@@ -41,7 +41,7 @@ static void pipeFlat(const Pipe& p, Face& f, int part, V3 c) {   // ends and fit
 // ---- brushes ----
 typedef std::vector<std::pair<Brush, PipeBit>> PipeOut;
 static bool pipePut(const Pipe& p, Brush& b, int seg, int joint, PipeOut& out) {   // the part of a side travels in its value until the brush is built
-    if (!buildBrush(b) || volume(b) < 1e-3) return false; PipeBit k; k.seg = seg; k.joint = joint; for (auto& f : b.f) { int c = std::max(0, std::min((int)PP_HID, f.t.value)); k.part.push_back((u8)c); f.t.value = c == PP_HID ? 0 : p.t[c].value; } out.push_back({ b, k }); return true;
+    if (!buildBrush(b) || volume(b) < 1e-3 || !firmBrush(b)) return false; PipeBit k; k.seg = seg; k.joint = joint; for (auto& f : b.f) { int c = std::max(0, std::min((int)PP_HID, f.t.value)); k.part.push_back((u8)c); f.t.value = c == PP_HID ? 0 : p.t[c].value; } out.push_back({ b, k }); return true;
 }
 #include "pipetex.h"
 
