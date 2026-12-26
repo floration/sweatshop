@@ -1,0 +1,5 @@
+raceway.exe
+raceway.sav
+obj/
+test_results/
+*.log
