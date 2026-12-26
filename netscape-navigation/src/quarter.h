@@ -33,15 +33,16 @@ static std::shared_ptr<QlArt> qlArt(int w, int h, int bar) {   // the last one m
 }
 
 struct QuarterWin : Win {
-    // Painted at 640 x 480, like most people played in 1998, and dot for dot on the desktop. Where that does not fit it is as large as possible.
-    // LW x LH: the picture. DOT: how many dots of the desktop one of its dots covers
-    static const int DOT = 1; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const int LH = std::min(480, BagWin::viewH()) / DOT,LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT; const float k = LH / 198.f; const int ROOM = (int)(LH * .34f); int TOP = ROOM;   // ROOM: on the desk, so much is left for the room. TOP: how much it is now, he looks up when he has a visitor on Friday
+    // Everything, the words too, is painted into a picture of 320 x 240, as on a computer without a 3D card. Each of its dots is DOT x DOT dots on the
+    // desktop. While paint() and the keys run, SF is that picture and the mouse is measured in it: see Inside. A desktop that is too small gets a larger mode (modeWanted)
+    // LW x LH, also called VW x VH: the picture. OW x OH: how large it is on the desktop
+    static const int DOT = 2, LW = 320, LH = 240, VW = LW, VH = LH, OW = LW * DOT, OH = LH * DOT; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const float k = LH / 198.f; const int ROOM = (int)(LH * .34f); int TOP = ROOM;   // ROOM: on the desk, so much is left for the room. TOP: how much it is now, he looks up when he has a visitor on Friday
     static constexpr float WIDE = PI_ / 2, ATDESK = 1.25f, HANDS = 1.22f;   // how wide he sees while he walks, and at the desk. The hands have their own lens, so that they stay as large as they are
     Dots low, old, half, blurA, blurB; std::vector<float> glasses; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QlView view; QlPainter painter; std::vector<QlPart> parts; C4 caneLight = { 1, 1, 1, 1 }; Page page = TITLE; bool paused = false, front = true; int choice = 0;   // choice: the line of the menu on the title
     std::vector<u32> fell; float beat = 0, beatAt = 0, sirenAt = 0;   // for his heart, and for the sirens on Friday
-    float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; Box at_ = {}; struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
+    float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; const Box at_ = { 0, 0, LW, LH }; Box out = {}; /* where the picture is on the desktop */ struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
 
-    QuarterWin() { title = "After-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, ROOM); low.assign((size_t)LW * LH, 0); half = blurA = blurB = low; grind(); loadWeek(); }
+    QuarterWin() { title = "After-Life"; icon = "quarter"; w = OW + 8; h = OH + 48; art = qlArt(LW, LH, ROOM); low.assign((size_t)LW * LH, 0); half = blurA = blurB = low; grind(); loadWeek(); }
     ~QuarterWin() { memset(HELD, 0, sizeof HELD); }
 
     // ---- what is kept: the day, how many weeks, and what was done on each day
@@ -106,7 +107,7 @@ struct QuarterWin : Win {
         if (sayT <= 0 && !g->nap && (thinkAt -= dt) <= 0) { thinkAt = DR.r(16, 28); if (g->phase == QlGame::WALK) say(pick(QL_WALK, DR)); else if (g->phase == QlGame::DESK) say(pick(QL_IDLE, DR)); }
     }
     void aimStep() {                                         // the mouse aims the next step, a click takes it. At the edge of the picture he looks further around
-        QlGame& G = *g; const float u = (IN_.mx - at_.x) / (float)VW, edge = u < .08f ? 1 - u / .08f : u > .92f ? -(1 - (1 - u) / .08f) : 0; G.aiming = true; G.aim = atanf((LW * .5f - (IN_.mx - at_.x) / (float)DOT) / view.f); g_cursor = CU_NONE;
+        QlGame& G = *g; const float u = (IN_.mx - at_.x) / (float)VW, edge = u < .08f ? 1 - u / .08f : u > .92f ? -(1 - (1 - u) / .08f) : 0; G.aiming = true; G.aim = atanf((LW * .5f - IN_.mx) / view.f); g_cursor = CU_NONE;
         if (IN_.press) { G.tapKey = true; G.tapDir = G.yaw + G.aim; } if (edge != 0 && G.ready() && G.steer == 0) G.steer = edge * .8f;
     }
     void keys() {
@@ -119,8 +120,12 @@ struct QuarterWin : Win {
     }
 
     // ---- pictures. u, v: in the units of 264 x 198
-    int X(float u) const { return (int)roundf(u * k); } Box deskBox() const { return { at_.x, at_.y + TOP * DOT, VW, VH - TOP * DOT }; }
-    void picture() const { const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const u32* from = &low[(size_t)((y - at_.y) / DOT) * LW]; u32* to = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) to[x] = from[(x - at_.x) / DOT]; } }
+    int X(float u) const { return (int)roundf(u * k); } Box deskBox() const { return { at_.x, at_.y + TOP, VW, VH - TOP }; }
+    Box shown(Box b) const { return { out.x + b.x * DOT, out.y + b.y * DOT, b.w * DOT, b.h * DOT }; }   // a part of the picture, on the desktop
+    struct Inside {                                        // as long as this exists one paints into the picture, and the mouse is measured in it
+        Surf s, *was; int mx, my; explicit Inside(QuarterWin& w) : s{ w.low.data(), LW, LH, { 0, 0, LW, LH } }, was(SF), mx(IN_.mx), my(IN_.my) { auto in = [](int a) { return (int)floorf(a / (float)DOT); }; SF = &s; IN_.mx = in(mx - w.out.x); IN_.my = in(my - w.out.y); } ~Inside() { SF = was; IN_.mx = mx; IN_.my = my; }
+    };
+    void picture() const { const Box q = meet(out, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const u32* from = &low[(size_t)((y - out.y) / DOT) * LW]; u32* to = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) to[x] = from[(x - out.x) / DOT]; } }
     // his glasses: for every dot how far it is from the middle of the nearer lens, less than 1 is inside. One row for each distance from the middle, up or down
     static constexpr float LENS_X = .234f, LENS_Y = .290f, LENS_AT = .250f; void grind() { glasses.resize((size_t)LW * (LH + 1)); for (int y = 0; y <= LH; y++) for (int x = 0; x < LW; x++) { const float u = (fabsf(x + .5f - LW * .5f) - LW * LENS_AT) / (LW * LENS_X), v = y / (LW * LENS_Y), a = fabsf(u); glasses[(size_t)y * LW + x] = powf(a * a * a + v * v * v, 1 / 3.f); } }
     u32 soft(int x, int y, int H) const {                    // the blurred picture is half as large
@@ -168,43 +173,44 @@ struct QuarterWin : Win {
     // ---- what lies over the picture. In the small picture's dots
     void glow(int x, int y, u32 c, float f = .72f) const { if (SF->c.in(x, y)) { u32& o = SF->p[(size_t)y * SF->w + x]; o = mixu(o, c, f); } }
     void hud() const {                                       // amber, at the bottom of what he sees. The names have a dark edge, because his left hand is behind them
-        const int y = LH - X(25); Face &F = face(TF_IMPACT, X(15)), &S = face(TF_UI, 24);
-        auto one = [&](float u, const str& name, int v) { const u32 c = v < 20 ? 0xF04020 : 0xF0A020; const str n = num(v); for (int j = -2; j <= 2; j += 2) for (int i = -2; i <= 2; i += 2) text(S, X(u) + i, y - 10 + j, name, 0x201000); text(S, X(u), y - 10, name, c); text(F, X(u) + 2, y + X(5) + 2, n, 0x201000); text(F, X(u), y + X(5), n, c); };
+        const int y = LH - X(25); Face &F = face(TF_IMPACT, X(15)), &S = UI();
+        auto one = [&](float u, const str& name, int v) { const u32 c = v < 20 ? 0xF04020 : 0xF0A020; const str n = num(v); words(S, X(u), y - 6, name, c); text(F, X(u) + 1, y + X(5) + 1, n, 0x201000); text(F, X(u), y + X(5), n, c); };
         one(8, "KNEES", (int)g->knees); one(52, "EYES", (int)(100 * (1 - g->fog))); one(94, "HURRY", 0);
     }
     void crosshair() const {                                 // where the mouse is. It opens when the knees get worse, and it is dim until he is ready for the next step
-        if (g->phase != QlGame::WALK || !g->aiming || waits()) return; const int cx = (IN_.mx - at_.x) / DOT, cy = (IN_.my - at_.y) / DOT, a = X(2 + 3 * (1 - g->knees / 100)), b = a + X(4); const bool on = g->ready();
-        for (int pass = 0; pass < 2; pass++) for (int i = a; i <= b; i++) for (int s = -1; s <= 1; s += 2) for (int j = pass ? 0 : -1; j <= (pass ? 1 : 2); j++) { const u32 c = pass ? 0xFFB020 : 0x180C00; const float f = pass ? (on ? 1.f : .45f) : .5f; glow(cx + s * i, cy + j, c, f); glow(cx + j, cy + s * i, c, f); }
+        if (g->phase != QlGame::WALK || !g->aiming || waits()) return; const int cx = IN_.mx, cy = IN_.my, a = X(2 + 3 * (1 - g->knees / 100)), b = a + X(4); const bool on = g->ready();
+        for (int pass = 0; pass < 2; pass++) for (int i = a; i <= b; i++) for (int s = -1; s <= 1; s += 2) for (int j = pass ? 0 : -1; j <= (pass ? 0 : 1); j++) { const u32 c = pass ? 0xFFB020 : 0x180C00; const float f = pass ? (on ? 1.f : .45f) : .5f; glow(cx + s * i, cy + j, c, f); glow(cx + j, cy + s * i, c, f); }
     }
     str clock() const { const int m = std::min(480, (int)g->minute), h_ = 9 + m / 60; return num((h_ + 11) % 12 + 1) + ":" + (m % 60 < 10 ? "0" : "") + num(m % 60) + (h_ < 12 ? " a.m." : " p.m."); }
-    float U() const { return VW / QlGame::DW; }              // so many dots of the desktop for one unit of the desk
+    float U() const { return VW / QlGame::DW; }              // so many dots for one unit of the desk
     void desk() {                                            // the lower part: everything except the paper
-        QlGame& G = *g; std::copy(art->desk.begin(), art->desk.begin() + (size_t)(LH - TOP) * LW, low.begin() + (size_t)TOP * LW); const float q = U() / DOT; for (int x = 0; x < LW; x++) { low[(size_t)TOP * LW + x] = 0xC09058; low[(size_t)(TOP + 1) * LW + x] = 0x583418; }
+        QlGame& G = *g; std::copy(art->desk.begin(), art->desk.begin() + (size_t)(LH - TOP) * LW, low.begin() + (size_t)TOP * LW); const float q = U(); for (int x = 0; x < LW; x++) { low[(size_t)TOP * LW + x] = 0xC09058; low[(size_t)(TOP + 1) * LW + x] = 0x583418; }
         const int j = G.shake > 0 ? (int)(sinf(G.shake * 61) * 2 * k) : 0; for (int i = 0; i < QP_ALL; i++) { if (G.tool != QH_POINT && QlGame::toolOf(i) == G.tool) continue; const Box b = QlGame::spot(i); const HvSpr& s = art->prop[i]; int x = (int)((b.x + b.w / 2.f) * q) - s.n / 2, y = TOP + (int)((b.y + b.h / 2.f) * q) - s.n / 2 + j; if (i == QP_PHONE && G.ringing > 0 && G.reach <= 0) x += (int)(2 * sinf(t * 70)); shadow(s, x + X(1.5f), y + X(2)); stamp(s, x, y); }
     }
     void hands() {                                           // on top of the paper, still in the small picture's dots
         QlGame& G = *g; const float q = U(); auto put = [&](const QlSprite& s, float hx, float hy, float press) {
-            const int x0 = at_.x + (int)roundf((hx * q) / DOT - s.px) * DOT, y0 = at_.y + (TOP + (int)roundf((hy * q) / DOT - s.py + press)) * DOT, n = s.s.n; const Box c = meet(at_, SF->c); ClipTo k_(c); const int end = at_.y + VH; const float lift = 1 - press / (4 * k); for (int layer = 0; layer < 2; layer++) for (int j = 0; ; j++) { const int y = y0 + j * DOT + (layer ? 0 : (int)(7 * k * lift + 2)); if (y >= end) break; const int row = std::min(j, n - 1); for (int i = 0; i < n; i++) { const u32 o = s.s.c[(size_t)row * n + i]; if (!(o >> 24)) continue; const int x = x0 + i * DOT + (layer ? 0 : (int)(5 * k * lift + 2)); if (layer) fillB(x, y, DOT, DOT, o & 0xFFFFFF); else for (int b = 0; b < DOT; b++) for (int a = 0; a < DOT; a++) if (SF->c.in(x + a, y + b)) { u32& p = SF->p[(size_t)(y + b) * SF->w + x + a]; p = mixu(p, 0x080404, .38f); } } } };
+            const int x0 = (int)roundf(hx * q - s.px), y0 = TOP + (int)roundf(hy * q - s.py + press), n = s.s.n; const float lift = 1 - press / (4 * k); for (int layer = 0; layer < 2; layer++) for (int j = 0; ; j++) { const int y = y0 + j + (layer ? 0 : (int)(5 * k * lift + 1)); if (y >= VH) break; const int row = std::min(j, n - 1); for (int i = 0; i < n; i++) { const u32 o = s.s.c[(size_t)row * n + i]; const int x = x0 + i + (layer ? 0 : (int)(4 * k * lift + 1)); if (!(o >> 24) || !SF->c.in(x, y)) continue; u32& p = SF->p[(size_t)y * SF->w + x]; p = layer ? o & 0xFFFFFF : mixu(p, 0x080404, .38f); } } };
         const float down_ = G.busy > .08f ? 4 * k * sinf(sat((G.busy - .08f) / .24f) * PI_) : 0; put(art->hand[G.cramp > 0 ? QH_POINT : G.tool], G.hx, G.hy, down_); if (G.lens) { lensGlass(); put(art->glass, G.lx, G.ly, 0); }
     }
     void sheet(const QlSheet& p, float cx, float cy, float size, bool soft) const {   // cx, cy: the middle, in the units of the desk
-        const float q = U() * size; const int w_ = (int)(QlSheet::W * q), h_ = (int)(QlSheet::H * q), x0 = at_.x + (int)(cx * U()) - w_ / 2, y0 = at_.y + TOP * DOT + (int)(cy * U()) - h_ / 2; const Box c = meet(meet({ x0, y0, w_, h_ }, deskBox()), SF->c); const auto& a = soft ? p.soft : p.px;
-        { const Box s = meet(meet({ x0 + 4, y0 + 5, w_, h_ }, deskBox()), SF->c); for (int y = s.y; y < s.y + s.h; y++) for (int x = s.x; x < s.x + s.w; x++) if (!c.in(x, y)) { u32& o = SF->p[(size_t)y * SF->w + x]; o = mixu(o, 0, .45f); } } for (int y = c.y; y < c.y + c.h; y++) for (int x = c.x; x < c.x + c.w; x++) SF->p[(size_t)y * SF->w + x] = a[(size_t)std::min(QlSheet::H - 1, (int)((y - y0) / q)) * QlSheet::W + std::min(QlSheet::W - 1, (int)((x - x0) / q))];
+        const float q = U() * size; const int w_ = (int)(QlSheet::W * q), h_ = (int)(QlSheet::H * q), x0 = at_.x + (int)(cx * U()) - w_ / 2, y0 = at_.y + TOP + (int)(cy * U()) - h_ / 2; const Box c = meet(meet({ x0, y0, w_, h_ }, deskBox()), SF->c); const auto& a = soft ? p.soft : p.px;
+        { const Box s = meet(meet({ x0 + 2, y0 + 3, w_, h_ }, deskBox()), SF->c); for (int y = s.y; y < s.y + s.h; y++) for (int x = s.x; x < s.x + s.w; x++) if (!c.in(x, y)) { u32& o = SF->p[(size_t)y * SF->w + x]; o = mixu(o, 0, .45f); } } for (int y = c.y; y < c.y + c.h; y++) for (int x = c.x; x < c.x + c.w; x++) {   // the paper has more dots than fit here, so four of them are mixed
+            auto at = [&](float u, float v) { return a[(size_t)std::min(QlSheet::H - 1, (int)((y - y0 + v) / q)) * QlSheet::W + std::min(QlSheet::W - 1, (int)((x - x0 + u) / q))]; }; SF->p[(size_t)y * SF->w + x] = QlView::mix4(at(.25f, .25f), at(.75f, .25f), at(.25f, .75f), at(.75f, .75f), 128, 128) & 0xFFFFFF; }
     }
     void lensGlass() const {                                 // through the glass everything is large, and one can read it
-        const QlGame& G = *g; const float q = U(), R = art->glassR * DOT; const int cx = at_.x + (int)roundf(G.lx * q / DOT) * DOT, cy = at_.y + (TOP + (int)roundf(G.ly * q / DOT)) * DOT, Z = 2; const float px_ = G.lx - QlGame::PX, py_ = G.ly - QlGame::PY; const Box c = meet(at_, SF->c); const bool has_ = G.paper && G.slide <= 0;
-        for (int y = (int)(cy - R); y <= cy + R; y++) for (int x = (int)(cx - R); x <= cx + R; x++) { if (!c.in(x, y)) continue; const float r = hypotf((float)x - cx, (y - cy) * 1.09f) / R; if (r > 1) continue; const int a = (int)floorf(px_ + (x - cx) / (float)Z), b = (int)floorf(py_ + (y - cy) / (float)Z); u32 o = 0x2C5840; if (has_ && a >= 0 && b >= 0 && a < QlSheet::W && b < QlSheet::H) o = G.paper->px[(size_t)b * QlSheet::W + a]; else { const int i = clampv((x - at_.x) / DOT, 0, LW - 1), l = clampv((y - at_.y) / DOT, 0, LH - 1); o = low[(size_t)l * LW + i]; } if (r > .90f) o = mixu(o, 0x203028, (r - .90f) * 5); const float s = (x - cx) + (y - cy) * 1.3f; if (s < -R * .98f && s > -R * 1.10f) o = mixu(o, 0xFFFFFF, .35f); SF->p[(size_t)y * SF->w + x] = o; }
+        const QlGame& G = *g; const float q = U(), R = art->glassR; const int cx = (int)roundf(G.lx * q), cy = TOP + (int)roundf(G.ly * q), Z = 1;   /* one dot of the paper is one dot here, which is the only way to read it */ const float px_ = G.lx - QlGame::PX, py_ = G.ly - QlGame::PY; const Box c = meet(at_, SF->c); const bool has_ = G.paper && G.slide <= 0;
+        for (int y = (int)(cy - R); y <= cy + R; y++) for (int x = (int)(cx - R); x <= cx + R; x++) { if (!c.in(x, y)) continue; const float r = hypotf((float)x - cx, (y - cy) * 1.09f) / R; if (r > 1) continue; const int a = (int)floorf(px_ + (x - cx) / (float)Z), b = (int)floorf(py_ + (y - cy) / (float)Z); u32 o = 0x2C5840; if (has_ && a >= 0 && b >= 0 && a < QlSheet::W && b < QlSheet::H) o = G.paper->px[(size_t)b * QlSheet::W + a]; else o = SF->p[(size_t)y * SF->w + x]; if (r > .90f) o = mixu(o, 0x203028, (r - .90f) * 5); const float s = (x - cx) + (y - cy) * 1.3f; if (s < -R * .98f && s > -R * 1.10f) o = mixu(o, 0xFFFFFF, .35f); SF->p[(size_t)y * SF->w + x] = o; }
     }
     static void words(Face& F, int x, int y, const str& s, u32 c) { RoomWin::words(F, x, y, s, c); } static void wordsC(Face& F, int x, int y, const str& s, u32 c) { RoomWin::wordsC(F, x, y, s, c); }
-    Face& body() const { return face(TF_UI, VH > 600 ? 24 : 12); }
+    static Face& body() { return UI(); }
     void deskTexts() const {
         QlGame& G = *g; Face& F = UI(); const float q = U(); const Box d = deskBox(); for (int i = 0; i < 3; i++) { const Box b = QlGame::spot(QP_OUT0 + i); wordsC(F, d.x + (int)((b.x + b.w / 2.f) * q), d.y + (int)((b.y + b.h) * q) - 11, QL_TRAY[i], 0xFFF0C0); } wordsC(F, d.x + (int)(62 * q), d.y + (int)(72 * q) - 9, "IN: " + num((int)G.queue.size() - G.took), 0xFFF0C0);
         str s = str(QL_DAY[G.day]) + "  " + clock(); Face& B = body(); words(B, at_.x + VW - textW(B, s) - 8, at_.y + 6, s, 0xF0A020);
         // forms are counted like cartridges: done, and how many are left. Below: what the hand can hold, with the keys 1 to 5
-        { Face& I = face(TF_IMPACT, X(17) * DOT); s = num(G.good) + " | " + num(G.left()); words(I, at_.x + VW - textW(I, s) - 8, at_.y + 8 + B.h, s, 0xF0A018); }
+        { Face& I = face(TF_IMPACT, X(17)); s = num(G.good) + " | " + num(G.left()); words(I, at_.x + VW - textW(I, s) - 8, at_.y + 8 + B.h, s, 0xF0A018); }
         static const char* const NAME[5] = { "HAND", "PEN", "APPROVED", "DENIED", "STAPLER" }; const int a = B.h + 3; int x = at_.x + VW - 8, y = d.y - a - 4; for (int i = 4; i >= 0; i--) { const bool on = G.tool == QlGame::SLOT[i]; const str n = on ? num(i + 1) + " " + NAME[i] : num(i + 1); const int w_ = textW(B, n) + 9; x -= w_; const Box q = meet({ x, y, w_, a }, SF->c); for (int j = q.y; j < q.y + q.h; j++) for (int l = q.x; l < q.x + q.w; l++) { u32& o = SF->p[(size_t)j * SF->w + l]; o = mixu(o, on ? 0xF0A018 : 0x100800, on ? .55f : .5f); } lineB(x, y, w_, a, 0xB07010); text(B, x + 5, y + 1, n, on ? 0x201000 : 0xF0A018); x -= 3; }
     }
-    void speech(int room_) const { if (sayT <= 0) return; Face& B = body(); int y = at_.y + 6; const int x = at_.x + 8, wide = room_; if (!by.empty()) { words(B, x, y, by, 0x80D0FF); y += B.h + 1; } for (auto& l : wrapText(B, said, wide)) { words(B, x, y, l, 0xFFF0B0); y += B.h + 1; } }
+    void speech(int room_) const { if (sayT <= 0) return; Face& B = body(); const bool beside = g->phase == QlGame::DYING;   /* next to the man in the suit, not over his face */ int y = at_.y + 6; const int x = beside ? at_.x + VW * 55 / 100 : at_.x + 8, wide = beside ? VW * 43 / 100 : room_; if (!by.empty()) { words(B, x, y, by, 0x80D0FF); y += B.h + 1; } for (auto& l : wrapText(B, said, wide)) { words(B, x, y, l, 0xFFF0B0); y += B.h + 1; } }
     void lids(float f) { const int e = (int)(LH * .5f * f); if (e <= 0) return; for (int y = 0; y < LH; y++) { const int in = std::min(y, LH - 1 - y); if (in < e) for (int x = 0; x < LW; x++) low[(size_t)y * LW + x] = in < e - 2 ? 0x180C0A : 0x3C2018; } }
     float shut = 0;
 
@@ -236,9 +242,9 @@ struct QuarterWin : Win {
     // ---- the pages around it
     void row(int y, const str& a, const str& b, u32 c) const { Face& B = body(); words(B, at_.x + VW * 14 / 100, y, a, 0xF0E0C0); words(B, at_.x + VW * 86 / 100 - textW(B, b), y, b, c); }
     void report() const {
-        const int d = g->day; const Day& q = days[d]; Face &F = face(TF_UI, 24), &B = body(); const int cx = at_.x + VW / 2; int y = at_.y + VH * 7 / 100; wordsC(F, cx, y, str(QL_DAY[d]) + (d == QL_DAYS - 1 ? ", " + clock() : ", FIVE O'CLOCK"), 0xF0A020); y += VH * 13 / 100; const int up = (int)(pageT / .35f), h_ = B.h + 5 + VH / 110;
+        const int d = g->day; const Day& q = days[d]; Face &F = face(TF_UI, 24), &B = body(); const int cx = at_.x + VW / 2; int y = at_.y + VH * 5 / 100; wordsC(F, cx, y, str(QL_DAY[d]) + (d == QL_DAYS - 1 ? ", " + clock() : ", FIVE O'CLOCK"), 0xF0A020); y += VH * 13 / 100; const int up = (int)(pageT / .35f), h_ = B.h + 2;
         const str L[][2] = { { "Forms done", num(q.good) + " of " + num(QL_QUOTA[d]) }, { "Forms that came back", num(q.bad) }, { "Forms not looked at", num(q.left) }, { "Steps", num(q.steps) }, { "Naps", num(q.naps) }, { "Distance from the disaster", d < 2 ? "none yet" : d == 2 ? "two floors" : d == 3 ? "one window" : "none" } }; for (int i = 0; i < 6 && i < up; i++) { row(y, L[i][0], L[i][1], 0xF0A020); y += h_; } if (up < 7) return; y += h_ / 2;
-        const int m = q.good + q.bad == 0 ? 0 : q.good == QL_QUOTA[d] ? 3 : q.good * 2 >= QL_QUOTA[d] ? 2 : 1; const char* const remark = d == QL_DAYS - 1 ? QL_REMARKLAST : QL_REMARK[m]; for (const char* s : { remark, QL_NEWS[d] }) { for (auto& l : wrapText(B, s, VW * 72 / 100)) { words(B, at_.x + VW * 14 / 100, y, l, s == remark ? 0xFFF0B0 : 0x80D0FF); y += B.h + 2; } y += B.h / 2; }
+        const int m = q.good + q.bad == 0 ? 0 : q.good == QL_QUOTA[d] ? 3 : q.good * 2 >= QL_QUOTA[d] ? 2 : 1; const char* const remark = d == QL_DAYS - 1 ? QL_REMARKLAST : QL_REMARK[m]; for (const char* s : { remark, QL_NEWS[d] }) { for (auto& l : wrapText(B, s, VW * 80 / 100)) { words(B, at_.x + VW * 14 / 100, y, l, s == remark ? 0xFFF0B0 : 0x80D0FF); y += B.h + 2; } y += B.h / 2; }
     }
     // letter by letter, as the machines there do it. Gives back whether all of it is there
     bool typed(int x0, int y, int wide, const str& s, float at, float speed, u32 c) const {   // a line that begins with > stands further to the right
@@ -246,37 +252,40 @@ struct QuarterWin : Win {
     }
     void theEnd() const {                                    // what is written about him
         Day s; for (auto& d : days) { s.good += d.good; s.bad += d.bad; s.steps += d.steps; s.naps += d.naps; }
-        const str T = "SUBJECT:\n>Dr. Elwood Pruitt\nSTATUS:\n>Deceased\n>(not official. Form 65 was not complete)\nCAUSE:\n>Stamp\nFORMS:\n>" + num(s.good) + " good, " + num(s.bad) + " not\nSTEPS:\n>" + num(s.steps) + "\nNAPS:\n>" + num(s.naps) + ", and this one\nWEEKS WORKED:\n>" + num(weeks() + 3016) + "\nREPLACEMENT:\n>Dr. Elwood Pruitt, from Monday, nine o'clock\nSEQUEL:\n>See thumbs";
-        typed(at_.x + VW * 20 / 100, at_.y + VH * 12 / 100, VW * 70 / 100, T, pageT - .4f, 34, 0xF0A018);
+        const str T = "SUBJECT: Dr. Elwood Pruitt\nSTATUS: Deceased\n>(not official. Form 65 was not complete)\nCAUSE: Stamp\nFORMS: " + num(s.good) + " good, " + num(s.bad) + " not\nSTEPS: " + num(s.steps) + "\nNAPS: " + num(s.naps) + ", and this one\nWEEKS WORKED: " + num(weeks() + 3016) + "\nREPLACEMENT:\n>Dr. Elwood Pruitt, from Monday, nine o'clock\nSEQUEL: See thumbs";
+        typed(at_.x + VW * 7 / 100, at_.y + VH * 12 / 100, VW * 90 / 100, T, pageT - .4f, 34, 0xF0A018);
     }
     // the title: a list on the left, as plain as it was. The first line is always the one that goes on
     std::vector<str> lines_() const { std::vector<str> L = { "New week", "Hazard course", "Quit" }; if (today()) L.insert(L.begin(), str("Continue (") + QL_DAY[today()] + ")"); return L; }
-    Box lineAt(int i) const { Face& F = face(TF_UI, 24); return { at_.x + VW * 21 / 100, at_.y + VH * 79 / 100 + i * (F.h - 2), textW(F, lines_()[i]) + 8, F.h - 2 }; }
+    Box lineAt(int i) const { Face& F = UI(); return { at_.x + VW * 21 / 100, at_.y + VH * 78 / 100 + i * (F.h - 2), textW(F, lines_()[i]) + 8, F.h - 2 }; }
     void choose(int i) { switch (i + !today()) { case 0: begin(today()); break; case 1: begin(0); break; case 2: msg("Hazard course", str("Welcome to the hazard course. It is this window. ") + HELP, "quarter"); break; default: dead = true; } }
-    void menu() const { Face& F = face(TF_UI, 24); const auto L = lines_(); for (int i = 0; i < (int)L.size(); i++) { const Box b = lineAt(i); words(F, b.x, b.y, L[i], i == choice ? 0xFFE8A0 : 0xD88010); } }
+    void menu() const { Face& F = UI(); const auto L = lines_(); for (int i = 0; i < (int)L.size(); i++) { const Box b = lineAt(i); words(F, b.x, b.y, L[i], i == choice ? 0xFFE8A0 : 0xD88010); } }
     static constexpr const char* HELP = "You are Dr. Pruitt, 81. Take the tram, walk to your office, sit down, do the forms until Friday.\n\nAim the crowbar with the mouse. Click: it goes there, and he takes one step after it. Edge of the picture, or left and right: look around. G: wipe your glasses. E: use a box on the wall, white for the knees, brown for the suit. F: flashlight. Shift: hurry. Knees empty: stand still.\n\nAt the desk click IN for a form. Right mouse button or Space: the magnifying glass. The red print says what to do. Take a stamp, the pen or the stapler (or keys 1 to 5) and click on the paper, hold the button to write. Then click the right tray.\n\nPills help the hand, after three tries. Coffee helps the eyes and shakes the hand. P: pause.";
     void paint(float dt) {
-        Surf s = { low.data(), LW, LH, { 0, 0, LW, LH } }, *was = SF; SF = &s; const bool on = fmodf(t, 1.2f) < .85f; switch (page) { case TITLE: low = art->title; break; case CARD: std::fill(low.begin(), low.end(), 0); break; case GAME: game(dt); break; case THEEND: low = art->space; break; default: backdrop(.20f); break; }
-        const bool desk_ = page == GAME && seated(); SF = was; if (page == GAME && !desk_) lidsNow(); picture(); if (desk_) { deskTop(); if (shut > .02f) lidsOver(); }
-        if (fade >= 0) { fade += dt; const float f = fade / .7f; if (f >= 1) fade = -1; else { const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) for (int x = q.x; x < q.x + q.w; x++) { u32& c = SF->p[(size_t)y * SF->w + x]; c = f < .5f ? mixu(old[(size_t)((y - at_.y) / DOT) * LW + (x - at_.x) / DOT], 0, f * 2) : mixu(0, c, f * 2 - 1); } if (f < .8f) return; } }
+        const bool on = fmodf(t, 1.2f) < .85f; switch (page) { case TITLE: low = art->title; break; case CARD: std::fill(low.begin(), low.end(), 0); break; case GAME: game(dt); break; case THEEND: low = art->space; break; default: backdrop(.20f); break; }
+        const bool desk_ = page == GAME && seated(); if (page == GAME && !desk_) lidsNow(); if (desk_) { deskTop(); if (shut > .02f) lidsOver(); }
+        if (fade >= 0) { fade += dt; const float f = fade / .7f; if (f >= 1) fade = -1; else { for (size_t i = 0; i < low.size(); i++) low[i] = f < .5f ? mixu(old[i], 0, f * 2) : mixu(0, low[i], f * 2 - 1); if (f < .8f) return; } }
         Face &F = face(TF_UI, 24), &S = UI(); const int cx = at_.x + VW / 2; switch (page) {
         case TITLE: menu(); break;
-        case CARD: if (!g->day) { typed(at_.x + VW * 20 / 100, at_.y + VH * 16 / 100, VW * 70 / 100, QL_SUBJECT, pageT - .4f, 34, 0xF0A018); break; } wordsC(F, cx, at_.y + VH * 40 / 100, QL_DAY[g->day], 0xF0A020); wordsC(body(), cx, at_.y + VH * 40 / 100 + 34, QL_DAYLINE[g->day], 0xFFF0B0); break;
+        case CARD: if (!g->day) { typed(at_.x + VW * 20 / 100, at_.y + VH * 8 / 100, VW * 76 / 100, QL_SUBJECT, pageT - .4f, 34, 0xF0A018); break; } wordsC(F, cx, at_.y + VH * 40 / 100, QL_DAY[g->day], 0xF0A020); wordsC(body(), cx, at_.y + VH * 40 / 100 + 34, QL_DAYLINE[g->day], 0xFFF0B0); break;
         case GAME: if (const float q = (float)g->t - 1.2f; g->phase == QlGame::TRAM && q > 0 && q < 9) {   // the chapter: every letter lights up and cools down
                 const str s = QL_CHAPTER[g->day]; Face& C = face(TF_IMPACT, VH / 13); int x = cx - textW(C, s) / 2; const int y = at_.y + VH * 60 / 100; for (size_t i = 0; i < s.size(); i++) { const float a = q - i * .07f; const str one(1, s[i]); if (a > 0 && q < 8.2f) words(C, x, y, one, mixu(0xFFFFE0, mixu(0xF0A018, 0x503004, smooth(7.0f, 8.2f, q)), sat(a * 2))); x += textW(C, one); } }
-            speech(desk_ ? VW * 58 / 100 : VW * 84 / 100); if (g->phase == QlGame::TRAM && on && g->t > 3) { const str m = "Enter: close your eyes until it stops"; words(S, at_.x + VW - textW(S, m) - 8, at_.y + VH - 16, m, 0xFFE8C0); } if (g->phase == QlGame::WALK && g->steps < 4 && on && g->swing < 0 && g->stepLeft <= 0) wordsC(body(), cx, at_.y + VH * 80 / 100, "Aim with the mouse. Click: one step", 0xFFE8A0); if (waits()) wordsC(F, cx, at_.y + VH / 2 - 12, "PAUSED", 0xFFC040); break;
-        case REPORT: report(); if (pageT > 3 && on) wordsC(F, cx, at_.y + VH - 34, "Press Enter", 0xFFC040); break; case THEEND: theEnd(); break; }
+            speech(desk_ ? VW * 58 / 100 : VW * 84 / 100); if (g->phase == QlGame::TRAM && on && g->t > 3) { const str m = "Enter: close your eyes until it stops"; words(S, at_.x + VW - textW(S, m) - 8, at_.y + VH - 52, m, 0xFFE8C0); } if (g->phase == QlGame::WALK && g->steps < 4 && on && g->swing < 0 && g->stepLeft <= 0) wordsC(body(), cx, at_.y + VH * 80 / 100, "Aim with the mouse. Click: one step", 0xFFE8A0); if (waits()) wordsC(F, cx, at_.y + VH / 2 - 12, "PAUSED", 0xFFC040); break;
+        case REPORT: report(); if (pageT > 3 && on) wordsC(S, cx, at_.y + VH - 17, "Press Enter", 0xFFC040); break; case THEEND: theEnd(); break; }
     }
     void lidsNow() { if (shut > .02f) lids(shut); }
     void lidsOver() const { const int e = (int)(VH * .5f * shut); fillB(at_.x, at_.y, VW, e, 0x180C0A); fillB(at_.x, at_.y + VH - e, VW, e, 0x180C0A); fillB(at_.x, at_.y + e, VW, 3, 0x3C2018); fillB(at_.x, at_.y + VH - e - 3, VW, 3, 0x3C2018); if (shut > .6f) wordsC(face(TF_UI, 24), at_.x + VW / 2, at_.y + VH / 4, str("Z z z").substr(0, 1 + (int)(t * 1.5f) % 3 * 2), 0xF0A020); }
     void loading(const Box& c) const {
-        fillB(c.x, at_.y, c.w, VH, 0x000000); Face& F = face(TF_UI, 24); const float f = std::min(1.f, art->done / (float)std::max(1, art->all)); const int bw = 300, x = c.x + (c.w - bw) / 2, y = at_.y + VH / 2 - 20; wordsC(F, c.x + c.w / 2, y - 14, QL_LOADING[std::min(4, (int)(f * 5))], 0xF0A020); lineB(x, y + 24, bw, 16, 0xF0A020); for (int i = 0; i < (int)((bw - 6) * f) / 10; i++) fillB(x + 4 + i * 10, y + 28, 7, 8, 0xF0A020); if (hot(at_)) g_cursor = CU_BUSY;
+        fillB(c.x, out.y, c.w, OH, 0x000000); Face& F = face(TF_UI, 24); const float f = std::min(1.f, art->done / (float)std::max(1, art->all)); const int bw = 300, x = c.x + (c.w - bw) / 2, y = out.y + OH / 2 - 20; wordsC(F, c.x + c.w / 2, y - 14, QL_LOADING[std::min(4, (int)(f * 5))], 0xF0A020); lineB(x, y + 24, bw, 16, 0xF0A020); for (int i = 0; i < (int)((bw - 6) * f) / 10; i++) fillB(x + 4 + i * 10, y + 28, 7, 8, 0xF0A020); if (hot(out)) g_cursor = CU_BUSY;
     }
     void run(Box c, bool act) override {
-        const float dt = std::min(g_dt, .1f); int nx; const int bar_ = c.y + 1; auto me = [] { return findW<QuarterWin>(); }; at_ = { c.x, c.y + 20, VW, VH }; front = act;
+        const float dt = std::min(g_dt, .1f); int nx; const int bar_ = c.y + 1; auto me = [] { return findW<QuarterWin>(); }; out = { c.x, c.y + 20, OW, OH }; front = act;
         if (barWord(c.x + 2, bar_, "Game", nx)) openMenu(c.x + 2, bar_ + 18, { { "New week (F2)", [me] { if (auto* m = me()) if (m->art->ok) m->begin(0); } }, { "Pause (P)", [me] { if (auto* m = me()) if (m->page == GAME) m->paused = !m->paused; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
         helpWord(nx, bar_, "quarter", "After-Life", HELP, nx);
         if (!art->ok) { loading(c); return; }
+        { Inside in_(*this); play(act, dt); } picture();
+    }
+    void play(bool act, float dt) {
         if (act) {
             const bool click_ = IN_.press && hot(at_), enter = page != GAME && (keyHit(VK_RETURN) || keyHit(VK_SPACE)), next = (enter || click_) && fade < 0; if (!(page == GAME && waits())) { t += dt; pageT += dt; }
             if (keyHit(VK_F2)) begin(0); else switch (page) {

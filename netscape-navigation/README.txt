@@ -122,7 +122,8 @@ CONTROLS
                    tray it belongs to. Pills help the hand, coffee the eyes. The phone can
                    be answered. Five days, each one louder than the last; the day you have
                    reached is saved. When somebody gives a long speech, a click or Space
-                   shortens it. P pauses, F2 starts a new week. The building is drawn like in 1998: 640 x 480,
+                   shortens it. P pauses, F2 starts a new week. The whole game is drawn at
+                   320 x 240 and shown twice as large, like in 1998 without a 3D card, with
                    textures of 256 x 256 with 256 colors, light baked into the walls.
                    Loading takes up to half a minute, everything is made on your computer
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
