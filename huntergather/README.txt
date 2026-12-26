@@ -196,7 +196,7 @@ compiled again; otherwise the committed ones in src\spv are used.
   src\        the game. items.h has every find and price, game.h the rules,
               view.inc the camera, poses and menus, peep.inc the hole in what
               covers the player (peep.glsl its outline), sea.inc the ships and
-              buoys (tools\ships.py their models), menus.inc the workbench,
+              buoys (tools\ships.py their models, tools\palms.py the palms), menus.inc the workbench,
               viewfinder, guest book and villagers, times.inc the clock, weather
               and seasons, rooms.inc the six rooms, craft.inc what one does in
               the lab and the office, sky.h and scope.inc the sky and the

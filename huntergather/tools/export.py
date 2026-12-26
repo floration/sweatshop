@@ -20,7 +20,7 @@ W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a').items()})
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
 I2.add()
-import kinds as K, halls as Ha, gallery as Ga, ships as Se
+import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa
 W.KEYS = list(C)
 if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
 W.material = lambda k: None
@@ -68,7 +68,7 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1.):
     cnt = np.array([len(f) for f in B.f]); fl = np.repeat(np.arange(len(cnt)), cnt); uv = np.array([x for f in B.uv for x in f], float); uv = np.where((mode[fl] == 1)[:, None], np.stack([size[fl], size[fl] * 0], 1), uv)
     drop = None; cob = None
     if cards: cob = W.cards(ob); drop = np.abs(cc[:, :3] - C['apple']).sum(1) < 1e-4
-    a = grab(me, uv, cc[:, :3], layer, mode, gloss, drop); tree = bvh_of(a['p'], ground); SOLID[name] = a['p']
+    a = grab(me, uv, cc[:, :3], layer, mode, gloss, drop); a['c'] = fn.paint(a['p']) if hasattr(fn, 'paint') else a['c']; tree = bvh_of(a['p'], ground); SOLID[name] = a['p']
     if cob:
         m = cob.data; n = len(m.polygons); u2 = np.empty(n * 8); m.uv_layers[0].data.foreach_get('uv', u2); c2 = np.empty(n * 16); m.attributes['col'].data.foreach_get('color', c2); s2 = np.empty(n * 12); m.attributes['sn'].data.foreach_get('vector', s2); s2 = s2.reshape(-1, 3)
         q = grab(m, u2.reshape(-1, 2), c2.reshape(-1, 4, 4)[:, 0, :3], np.full(n, LAYER['leafcard']), np.full(n, 2), np.zeros(n), None, s2); ctr = q['p'].reshape(-1, 6, 3).mean(1); see = occl(tree, ctr, q['n'].reshape(-1, 6, 3)[:, 0], .6, 12) > .42; k = np.repeat(see, 6); q = {j: v[k] for j, v in q.items()}; a = {j: np.concatenate([a[j], q[j]]) for j in a}
@@ -126,14 +126,6 @@ def bare():  # what is left of a leafy tree in winter
 FRUIT = [(.55, -1.12, 2.02), (-.62, -1.02, 2.34), (1.36, -.42, 2.42), (-1.36, -.16, 2.18), (.05, -1.30, 2.62)]
 def pine(): flat0(); st.pine(0, 0, 1, 0)
 def bush(sd): return lambda: st.bush(0, 0, 1, sd)
-def palm():
-    P = curve([(0, 0, -.1), (.12, 0, .9), (.38, 0, 2.0), (.82, 0, 3.1)], 5); tube(P, [.21 - .006 * i + (.018 if i % 2 else 0) for i in range(len(P))], C['trunk'], 14); c = Vector((.82, 0, 3.12))
-    for i in range(9):
-        a = i * .698 + .2; d = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-d.y, d.x, 0)); dr = .75 + .3 * (i % 3); m = 27; Q = [c + d * (1.9 * t) + Vector((0, 0, .55 * math.sin(t * 2.2) - dr * t * t)) for t in np.linspace(0, 1, m)]; tube(Q[::2], [.028 - .0019 * k for k in range(14)], C['stem'], 6); V = []; F = []
-        for k in range(2, m):  # narrow leaflets, close together, each bent in the middle
-            p = Q[k]; t = (Q[k] - Q[k - 1]).normalized(); l = .60 * math.sin(pi * (.14 + .78 * k / m)) ** .8
-            for sg in (-1, 1): n = len(V); o = s * sg; V += [tuple(p - t * .045), tuple(p + t * .045), tuple(p + o * l * .55 + t * (.12 * l + .055) + Vector((0, 0, -.05 * l))), tuple(p + o * l * .55 + t * (.12 * l - .045) + Vector((0, 0, -.07 * l))), tuple(p + o * l + t * .34 * l + Vector((0, 0, -.34 * l)))]; q = [(n, n + 1, n + 2, n + 3), (n + 3, n + 2, n + 4)]; F += [a[::-1] for a in q] if sg > 0 else q
-        st.B.add(V, F, C['palm']); st.B.add([(x, y, z - .006) for x, y, z in V], [f[::-1] for f in F], C['palm'] * .8)
 def museum(): flat0(); st.museum(0, 0)
 def cottage(wall, roof): return lambda: (flat0(), st.house(0, 0, 0, C[wall], C[roof]))
 def stall():
@@ -437,7 +429,7 @@ def squeeze(raw):
     return buf.raw[:n.value]
 def main():
     st.LOW = False; sc = st.reset()
-    marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('treebare', bare, ao=0); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
+    marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('treebare', bare, ao=0); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); [model(n, f) for n, f in Pa.models().items()]
     model('museum', museum); model('cottage1', cottage('wall', 'roof')); model('cottage2', cottage('wall2', 'roof')); model('stall', stall); model('dock1', dock(30), ground=False); model('dock2', dock(26), ground=False); model('dock3', dock(14), ground=False); model('boat', boat, ground=False); model('oar', oar, ground=False, ao=0)
     for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, guestbook=guestbook, workbench=workbench, board=board, sheet=sheet, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'guestbook', 'workbench', 'board', 'sheet', 'desk', 'bench', 'fence') else 1.2)
     model('hall', Mu.hall, ground=False, ao=0); model('emblems', Mu.emblems, ground=False, ao=.2); model('doors', Mu.doors, ground=False, ao=.3); model('gate_l', Mu.gate_l, ground=False, ao=0); model('gate_r', Mu.gate_r, ground=False, ao=0); model('gatelock', Mu.gatelock, ground=False, ao=0)  # big flat boxes get no ao: their hidden corners would darken whole walls
@@ -453,7 +445,7 @@ def main():
     person('taxi', 'linen', 'tweed', 'boot', 'skin', 'rusty', 'bowler', 'vest'); person('bota', 'linen', 'pants', 'w3', 'dskin', 'seed', 'kerchief', 'garden'); person('arch', 'khaki', 'pants', 'bag', 'tan', 'seed', 'pith', 'digger'); person('anti', 'plum', 'camb', 'camb', 'skin', 'silver', 'top', 'dealer')
     flat0()
     for n, (f, cards, ao) in Pl.models().items(): model(n, f, bool(cards), ground=n not in Pl.FREE and not n.startswith('a_'), ao=ao)
-    layout()
+    layout(); Pa.share(INST)
     # the ground: height, what grows there, and how much sky it sees
     def grid_of(x0, y0, step, nx, ny, height, fields, oy, mine):
         x = x0 + np.arange(nx) * step; y = y0 + np.arange(ny) * step; X, Y = np.meshgrid(x, y); H = height(X.ravel(), Y.ravel()); F = fields(X.ravel(), Y.ravel()); V = []
