@@ -63,12 +63,39 @@ static float lgFrame(V3 p) { float o = sdBox(p - V3{ 0, (DH + .13f) / 2, 0 }, { 
 // ------------------------------------------------------------------ the picture
 static C4 lgDaySky(float x, float y) { float h = y / LGH; C4 c = mixc(hex(0x2F6FC4), hex(0xBFE0F4), powf(h, .8f)); float n = lgCloud(x * .0052f + 3, y * .0088f + 1, 21), m = smooth(.47f, .66f, n + .08f * h), l = lgCloud(x * .0052f + 3 - .10f, y * .0088f + 1 - .16f, 21); return mixc(c, mixc(hex(0xFFFFFF), hex(0xA9BCD6), sat((l - n + .06f) * 3.6f)), m); }
 static C4 lgStars(float x, float y, int s) { float v = 0; for (int k = 0; k < 2; k++) { float q = k ? 17.f : 29.f; int i = (int)floorf(x / q), j = (int)floorf(y / q); if (hashf(i, j, s + k) < .34f) { float a = (i + .2f + .6f * hashf(i, j, s + 7)) * q, b = (j + .2f + .6f * hashf(i, j, s + 8)) * q, r = .6f + 1.3f * powf(hashf(i, j, s + 9), 4) * (2 - k); v += sat(r + .6f - hypotf(x - a, y - b)) * (.45f + .55f * hashf(i, j, s + 5)); } } return { v, v, v, 1 }; }
-static void lgPaint(LG& g) {   // it is day here and night in there
-    g.each(lgDaySky); const V3 L = norm({ .55f, .75f, .8f }); const float open = -2.45f; auto map = [=](V3 p) { LgHit h = { lgFrame(p), LM_FRAME }; h = lgMin(h, lgLeaf(lgTurn(p - V3{ -DW / 2, 0, .05f }, open))); return lgMin(h, { sdBox(p - V3{ 0, DH / 2, -.05f }, { DW / 2 + .01f, DH / 2 + .02f, .01f }), LM_PORT }); };
+// One bank of cloud, made of balls that flow into each other. haze: 0 is near and white, 1 is as blue as the sky
+struct LgPuff { float x, y, r; };
+static void lgBank(LG& g, const std::vector<LgPuff>& v, float haze, int seed) {
+    float x0 = 1e9f, y0 = 1e9f, x1 = 0, y1 = 0;
+    for (auto& q : v) { x0 = std::min(x0, q.x - q.r); x1 = std::max(x1, q.x + q.r); y0 = std::min(y0, q.y - q.r); y1 = std::max(y1, q.y + q.r); }
+    const int X = (int)x0 - 24, Y = (int)y0 - 24, W = (int)(x1 - x0) + 48, H = (int)(y1 - y0) + 48;
+    std::vector<float> high((size_t)W * H), in((size_t)W * H);
+    for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+        const float a = X + i + .5f, b = Y + j + .5f;        // the edges curl a little
+        auto curl = [&](float u, int s) { return pfbm(a * .022f + u, b * .026f + 7, 4096, 4096, s, 3) - .5f; };
+        const float px = a + 46 * curl(7, seed), py = b + 40 * curl(70, seed + 9), K = 15;
+        float sum = 0, all = 0;
+        for (auto& q : v) { const float d = hypotf(px - q.x, py - q.y); all += expf((q.r - d) / 7); sum += expf(.62f * (q.r * q.r - d * d) / q.r / K); }
+        in[(size_t)j * W + i] = 7 * logf(all + 1e-9f); high[(size_t)j * W + i] = K * logf(1 + sum);
+    }
+    const V3 L = norm({ .42f, .72f, .55f });
+    for (int j = 1; j + 1 < H; j++) for (int i = 1; i + 1 < W; i++) {
+        const size_t at = (size_t)j * W + i; const float wisp = 9 * (lgCloud((X + i) * .035f + 30, (Y + j) * .045f + 30, seed + 3) - .5f), a = smooth(0, 15, in[at] + wisp); if (a <= 0) continue;
+        const V3 n = norm({ (high[at - 1] - high[at + 1]) * .5f, (high[at + W] - high[at - W]) * .5f, .85f });
+        const float low = sat((Y + j - y0) / (y1 - y0)), light = sat(.46f + .60f * dot(n, L) - .26f * low * low);
+        C4 c = mixc(hex(0x9DB6D8), hex(0xFFFFFF), smooth(.12f, .86f, light)); c = mixc(c, hex(0xA9CBEB), haze); c.a = a; g.mix(X + i, Y + j, c, 1);
+    }
+}
+static float lgHinges(V3 q) { float d = 9; for (float y : { .30f, 1.05f, 1.80f }) d = std::min(d, slab(hypotf(q.x + .012f, q.z) - .024f, q.y - y, .075f, .006f)); return d; }
+static void lgPaint(LG& g) {   // it is day here and night in there. The door opens towards whoever is waiting, on three hinges at the front of the frame
+    g.each(lgDaySky); lgBank(g, { { 205, 505, 30 }, { 252, 478, 46 }, { 312, 462, 50 }, { 400, 470, 50 }, { 520, 470, 50 }, { 640, 458, 50 }, { 712, 446, 52 }, { 772, 474, 44 }, { 822, 503, 28 } }, .38f, 31);
+    const V3 L = norm({ .55f, .75f, .8f }); const float open = 2.05f; auto map = [=](V3 p) { const V3 q = lgTurn(p - V3{ -DW / 2, 0, .108f }, open); LgHit h = { lgFrame(p), LM_FRAME }; h = lgMin(h, lgLeaf(q + V3{ 0, 0, .040f })); h = lgMin(h, { lgHinges(q), LM_KNOB }); return lgMin(h, { sdBox(p - V3{ 0, DH / 2, -.05f }, { DW / 2 + .01f, DH / 2 + .02f, .01f }), LM_PORT }); };
     lgMarch(g, { 1.15f, 1.75f, 5.2f }, { -.30f, 1.02f, 0 }, 930, 512, 296, map, [&](V3 p, V3 n, V3 d, int m, float) {
         if (m == LM_PORT) { V3 q = d * (9 / -d.z); C4 s = lgStars(p.x * 210 + q.x * 90 + 900, 900 - p.y * 210 - q.y * 60, 5); C4 c = mixc(hex(0x3A2F86), hex(0x060820), sat(p.y / 1.7f)); float mx = p.x - .17f, my = p.y - 1.62f, r = hypotf(mx, my), r2 = hypotf(mx + .06f, my - .035f); c = mixc(c, hex(0xFFF3C4), smooth(.137f, .131f, r) * smooth(.125f, .131f, r2)); return addc(C4{ sat(c.r + s.r), sat(c.g + s.g), sat(c.b + s.b), 1 }, 0); }
         C4 b = m == LM_KNOB ? hex(0xE8B23C) : m == LM_LEAF ? hex(0x2E6FB0) : hex(0xF6F2E6); float sh = lgShade(map, p + n * .004f, L, 5, 14), nl = std::max(0.f, dot(n, L)) * sh, ao = lgAo(map, p, n); V3 r = d - n * (2 * dot(d, n)); float s = powf(std::max(0.f, dot(r, L)), m == LM_KNOB ? 30.f : 60.f) * sh; C4 a = mixc(hex(0x8294B4), hex(0xCFE2F4), n.y * .5f + .5f); return C4{ b.r * (a.r * .52f * ao + nl * .72f) + s * .6f, b.g * (a.g * .52f * ao + nl * .70f) + s * .6f, b.b * (a.b * .54f * ao + nl * .62f) + s * .5f, 1 }; }, [](V3) { return C4{ 0, 0, 0, 0 }; }, 12);
-    for (int i = 0; i < 46; i++) { float a = hashf(i, 1, 3), x = 250 + 520 * a, r = 22 + 34 * hashf(i, 2, 3) * (1 - fabsf(a * 2 - 1) * .5f), y = 492 + 30 * hashf(i, 3, 3) + 10 * fabsf(a * 2 - 1); g.fill(pEll(x, y, r * 1.35f, r), [=](float px, float py) { float k = sat((py - y) / r * .5f + .5f + (px - x) / r * .12f), e = sat((1 - hypotf((px - x) / (r * 1.35f), (py - y) / r)) * 3.2f); C4 c = mixc(hex(0xFFFFFF), hex(0xB4C6DE), k * .9f); c.a = e; return c; }); }
+    // the cloud it stands in: the lower end of the frame and of the door are inside
+    lgBank(g, { { 212, 526, 30 }, { 272, 506, 46 }, { 348, 482, 64 }, { 424, 492, 54 }, { 498, 484, 58 }, { 572, 492, 54 }, { 654, 476, 68 }, { 738, 504, 48 }, { 800, 525, 30 },
+        { 330, 526, 38 }, { 420, 530, 36 }, { 510, 530, 38 }, { 600, 530, 36 }, { 680, 526, 38 } }, 0, 47);
     LgName t = lgName("timesbold", "times", 658, 104, 18, -2); for (auto* q : { &t.a, &t.b }) { g.soft(*q, 3, 5, 6, 0x183C70, .55f); g.ink(*q, 0xFFFFFF); } g.ink(lgText("Please wait while we open.", "timesitalic", 512, 712, 24), 0x1C3E74);
 }
 

@@ -129,7 +129,11 @@ static Recipe programRec(int motif, int px) {
 }
 static void exeIco(int motif, int x, int y, int k, bool sel) {   // the same one in a folder on the desktop
     static std::map<int, std::vector<u32>> had; auto& v = had[motif];
-    if (v.empty()) { IcPaint p(*std::make_unique<Recipe>(programRec(motif, 32)), 32, 0); v = p.frame(); for (u32& c : v) c = c >> 24 ? c & 0xFFFFFF : INO; }
+    if (v.empty()) {
+        const auto rec = std::make_unique<Recipe>(programRec(motif, 32));   // the painter only points at it, so it has to outlive the painting
+        IcPaint p(*rec, 32, 0); v = p.frame();
+        for (u32& c : v) c = c >> 24 ? c & 0xFFFFFF : INO;
+    }
     put98(v.data(), 32, x, y, k, sel);
 }
 // The icon somebody would click for a title: the first thing in it that has a picture
