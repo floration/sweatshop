@@ -1,23 +1,30 @@
 #include "app.h"
 
+// folder: already known, otherwise the dialog asks
+static int run(std::string folder) {
+    App& app = *new App;    // never taken apart, images may still be loading at the end
+    for (bool given = !folder.empty();; given = false) {
+        if (!given) folder = pickFolder();
+        if (folder.empty()) return 0;
+        std::string problem = app.open(folder);
+        if (problem.empty()) break;
+        say(problem.c_str());
+        if (given) return 1;
+    }
+    app.win.show();
+    app.win.run();
+    return 0;
+}
+
+#ifdef _WIN32
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);  // or Windows would blow images up
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
-    static App app;
-    for (;;) {
-        std::wstring folder = pickFolder();
-        if (folder.empty()) return 0;
-        app.loader.files = listImages(folder);
-        app.loader.cache.clear();
-        if (!app.loader.files.empty()) {
-            if (!app.wnd && !app.create()) return 1;
-            if (app.show(0, 1, false)) break;
-        }
-        MessageBoxW(nullptr, L"There are no images in that folder.", L"ggimage", MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
-    }
-    ShowWindow(app.wnd, SW_SHOWNORMAL);
-    SetForegroundWindow(app.wnd);
-    MSG m;
-    while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
-    ExitProcess(0);  // don't wait for images still loading
+    ExitProcess(run(""));
 }
+#else
+int main(int argc, char** argv) {
+    fflush(stdout);
+    _exit(run(argc > 1 ? argv[1] : ""));
+}
+#endif

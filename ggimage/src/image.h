@@ -1,219 +1,144 @@
-// Reading image files (through Windows' own decoders) and listing the ones in a folder.
+// Opens any image file, lists the ones in a folder, and loads the neighbors of the current one ahead.
 #pragma once
-#ifndef UNICODE
-#define UNICODE
-#endif
-#ifndef _UNICODE
-#define _UNICODE
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef _WIN32_WINNT
-#define _WIN32_WINNT 0x0A00
-#endif
-#include <windows.h>
-#include <wincodec.h>
-#include <shobjidl.h>
-#include <shlwapi.h>
-#include <algorithm>
-#include <cstdint>
-#include <cwctype>
-#include <future>
+#include "simple.h"
+#include "webp.h"
+#include <deque>
 #include <map>
-#include <memory>
-#include <new>
-#include <set>
-#include <string>
-#include <thread>
-#include <vector>
+#ifdef _WIN32
+#include "windows/system.h"
+#else
+#include "linux/system.h"
+#endif
 
-template <class T> struct Com {
-    T* p = nullptr;
-    Com() {}
-    Com(const Com&) = delete;
-    Com& operator=(const Com&) = delete;
-    ~Com() { if (p) p->Release(); }
-    T* operator->() const { return p; }
-    T** put() { if (p) { p->Release(); p = nullptr; } return &p; }
-    explicit operator bool() const { return p != nullptr; }
-};
-
-struct Image {
-    int w = 0, h = 0;
-    bool opaque = true;
-    std::unique_ptr<uint32_t[]> px;  // BGRA, premultiplied
-    const uint32_t* row(int y) const { return px.get() + (size_t)y * w; }
-};
-typedef std::shared_ptr<Image> ImagePtr;
-
-inline HRESULT makeFactory(Com<IWICImagingFactory>& f) {
-    return CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(f.put()));
+// What it is says the content, not the name. known: whether it is one of the formats read here
+inline ImagePtr decodeOwn(Bytes f, bool& known) {
+    known = true;
+    if (f.is(0, "\x89PNG\r\n\x1a\n")) return decodePng(f);
+    if (f.is(0, "\xff\xd8\xff")) return decodeJpeg(f);
+    if (f.is(0, "GIF8")) return decodeGif(f);
+    if (f.is(0, "RIFF") && f.is(8, "WEBP")) return decodeWebp(f);
+    if (f.is(0, "8BPS")) return decodePsd(f);
+    if (f.is(0, "qoif")) return decodeQoi(f);
+    if (f.is(0, "BM") && f.le32(14) >= 12 && f.le32(14) <= 1000) return decodeBmp(f);
+    if ((f.is(0, "II*") || f.is(0, "MM")) && (f.le32(0) == 0x2a4949 || f.be32(0) == 0x4d4d002a)) return decodeTiff(f);
+    if ((f.le32(0) == 0x10000 || f.le32(0) == 0x20000) && f.le16(4) && f.le32(18) >= 22 && f.le32(18) < f.n) if (ImagePtr im = decodeIco(f)) return im;
+    if (f.u8(0) == 'P' && f.u8(1) >= '1' && f.u8(1) <= '7' && f.u8(2) <= ' ') return decodePnm(f);
+    if (looksLikeTga(f)) return decodeTga(f);
+    known = false;
+    return nullptr;
 }
 
-// EXIF orientation 1..8: how a camera held sideways says which way is up
-inline int orientationOf(IWICBitmapFrameDecode* frame) {
-    Com<IWICMetadataQueryReader> q;
-    if (FAILED(frame->GetMetadataQueryReader(q.put()))) return 1;
-    int result = 1;
-    for (const wchar_t* path : {L"/app1/ifd/{ushort=274}", L"/ifd/{ushort=274}"}) {
-        PROPVARIANT v;
-        PropVariantInit(&v);
-        if (SUCCEEDED(q->GetMetadataByName(path, &v)) && v.vt == VT_UI2 && v.uiVal >= 1 && v.uiVal <= 8) result = v.uiVal;
-        PropVariantClear(&v);
-        if (result != 1) break;
-    }
-    return result;
+inline std::string extensionOf(const std::string& path) {
+    size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return "";
+    std::string e = path.substr(dot);
+    for (char& c : e) if (c >= 'A' && c <= 'Z') c += 32;
+    return e;
+}
+inline bool ownExtension(const std::string& e) {
+    for (const char* x : {".png", ".apng", ".jpg", ".jpeg", ".jpe", ".jfif", ".jif", ".gif", ".webp", ".bmp", ".dib", ".rle", ".ico", ".cur", ".tif", ".tiff", ".tga", ".icb", ".vda", ".vst",
+                          ".psd", ".pbm", ".pgm", ".ppm", ".pnm", ".pam", ".qoi"}) if (e == x) return true;
+    return false;
 }
 
-inline void orient(Image& im, int o) {
-    if (o <= 1) return;
-    bool swap = o >= 5;
-    int w = im.w, h = im.h, W = swap ? h : w, H = swap ? w : h;
-    std::unique_ptr<uint32_t[]> out(new uint32_t[(size_t)W * H]);
-    for (int y = 0; y < H; y++) {
-        uint32_t* d = out.get() + (size_t)y * W;
-        for (int x = 0; x < W; x++) {
-            int sx = x, sy = y;
-            switch (o) {
-            case 2: sx = w - 1 - x; break;
-            case 3: sx = w - 1 - x; sy = h - 1 - y; break;
-            case 4: sy = h - 1 - y; break;
-            case 5: sx = y; sy = x; break;
-            case 6: sx = y; sy = h - 1 - x; break;
-            case 7: sx = w - 1 - y; sy = h - 1 - x; break;
-            case 8: sx = w - 1 - y; sy = x; break;
-            }
-            d[x] = im.px[(size_t)sy * w + sx];
-        }
-    }
-    im.px = std::move(out);
-    im.w = W;
-    im.h = H;
-}
-
-// null when the file can't be read as an image
-inline ImagePtr loadImage(const std::wstring& path) {
-    Com<IWICImagingFactory> factory;
-    if (FAILED(makeFactory(factory))) return nullptr;
-    Com<IWICBitmapDecoder> dec;
-    if (FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, dec.put()))) return nullptr;
-
-    // icons hold several sizes: take the biggest. Everything else: the first frame
-    UINT frames = 1, best = 0;
-    GUID kind = {};
-    dec->GetContainerFormat(&kind);
-    if (IsEqualGUID(kind, GUID_ContainerFormatIco) && SUCCEEDED(dec->GetFrameCount(&frames))) {
-        UINT bestW = 0;
-        for (UINT i = 0; i < frames; i++) {
-            Com<IWICBitmapFrameDecode> f;
-            UINT w = 0, h = 0;
-            if (SUCCEEDED(dec->GetFrame(i, f.put())) && SUCCEEDED(f->GetSize(&w, &h)) && w >= bestW) { bestW = w; best = i; }
-        }
-    }
-    Com<IWICBitmapFrameDecode> frame;
-    if (FAILED(dec->GetFrame(best, frame.put()))) return nullptr;
-    Com<IWICBitmapSource> src;
-    if (FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppPBGRA, frame.p, src.put()))) return nullptr;
-    UINT w = 0, h = 0;
-    if (FAILED(src->GetSize(&w, &h)) || !w || !h || w > 400000 || h > 400000) return nullptr;
-
+// Null when the file can't be read as an image
+inline ImagePtr loadImage(const std::string& path) {
     try {
-        ImagePtr im = std::make_shared<Image>();
-        im->w = (int)w;
-        im->h = (int)h;
-        im->px.reset(new uint32_t[(size_t)w * h]);
-        UINT chunk = (UINT)std::max<size_t>(1, ((size_t)1 << 30) / ((size_t)w * 4));
-        for (UINT y = 0; y < h; y += chunk) {
-            UINT n = std::min(chunk, h - y);
-            WICRect r = {0, (INT)y, (INT)w, (INT)n};
-            if (FAILED(src->CopyPixels(&r, w * 4, w * 4 * n, (BYTE*)(im->px.get() + (size_t)y * w)))) return nullptr;
-        }
-        uint32_t a = 0xff000000;
-        for (size_t i = 0, n = (size_t)w * h; i < n; i++) a &= im->px[i];
-        im->opaque = a == 0xff000000;
-        orient(*im, orientationOf(frame.p));
-        return im;
+        Buffer data;
+        if (!readFile(path, data) || !data.n) return nullptr;
+        Bytes f = data.bytes();
+        std::string e = extensionOf(path);
+        // camera files often look like a TIFF with a tiny preview in it
+        bool foreign = !ownExtension(e), known = false;
+        if (foreign) if (ImagePtr im = systemDecode(f, path, e)) return im;
+        if (ImagePtr im = decodeOwn(f, known)) return im;
+        return foreign ? nullptr : systemDecode(f, path, e);
     } catch (const std::bad_alloc&) {
         return nullptr;
     }
 }
 
-// Every extension this PC has a decoder for, so formats added from the Store (HEIC, AVIF...) work too
-inline std::set<std::wstring> imageExtensions() {
-    std::set<std::wstring> out;
-    Com<IWICImagingFactory> factory;
-    Com<IEnumUnknown> list;
-    if (FAILED(makeFactory(factory)) || FAILED(factory->CreateComponentEnumerator(WICDecoder, WICComponentEnumerateDefault, list.put()))) return out;
-    for (;;) {
-        Com<IUnknown> u;
-        Com<IWICBitmapCodecInfo> info;
-        ULONG got = 0;
-        if (list->Next(1, u.put(), &got) != S_OK || !got) break;
-        if (FAILED(u->QueryInterface(IID_PPV_ARGS(info.put())))) continue;
-        UINT n = 0;
-        if (FAILED(info->GetFileExtensions(0, nullptr, &n)) || !n) continue;
-        std::vector<wchar_t> buf(n + 1);
-        if (FAILED(info->GetFileExtensions(n, buf.data(), &n))) continue;
-        std::wstring one;
-        for (wchar_t c : buf) {
-            if (c == L',' || !c) {
-                if (!one.empty()) out.insert(one);
-                one.clear();
-                if (!c) break;
-            } else if (c != L' ') one += (wchar_t)towlower(c);
-        }
-    }
-    return out;
-}
-
-// In the order Explorer shows them: 2.png before 10.png
-inline std::vector<std::wstring> listImages(const std::wstring& folder) {
-    std::set<std::wstring> ext = imageExtensions();
-    std::vector<std::wstring> names;
-    std::wstring base = folder;
-    if (!base.empty() && base.back() != L'\\') base += L'\\';
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((base + L"*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return names;
-    do {
-        if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue;
-        std::wstring e = PathFindExtensionW(fd.cFileName);
-        for (wchar_t& c : e) c = (wchar_t)towlower(c);
-        if (ext.count(e)) names.push_back(fd.cFileName);
-    } while (FindNextFileW(h, &fd));
-    FindClose(h);
-    std::sort(names.begin(), names.end(), [](const std::wstring& a, const std::wstring& b) { return StrCmpLogicalW(a.c_str(), b.c_str()) < 0; });
-    for (std::wstring& n : names) n = base + n;
+// In the order the file manager shows them: 2.png before 10.png
+inline std::vector<std::string> listImages(std::string folder) {
+    if (folder.empty() || folder.back() != kSlash) folder += kSlash;
+    std::vector<std::string> names = listFiles(folder);
+    std::map<std::string, bool> seen;
+    names.erase(std::remove_if(names.begin(), names.end(), [&](const std::string& n) {
+        std::string e = extensionOf(n);
+        auto it = seen.find(e);
+        if (it == seen.end()) it = seen.emplace(e, ownExtension(e) || systemExtension(e)).first;
+        return !it->second;
+    }), names.end());
+    sortNames(names);
+    for (std::string& n : names) n = folder + n;
     return names;
 }
 
-// Loads the neighbors of the current image in the background, so a click shows them at once
-struct Loader {
-    std::vector<std::wstring> files;
-    std::map<int, std::shared_future<ImagePtr>> cache;
+class Loader {
+    struct Slot {
+        std::mutex m;
+        std::condition_variable ready;
+        bool taken = false, done = false;
+        ImagePtr image;
+    };
+    typedef std::shared_ptr<Slot> SlotPtr;
+    std::map<int, SlotPtr> slots;               // only touched by the window's thread
+    std::mutex m;
+    std::condition_variable work;
+    std::deque<std::pair<std::string, std::weak_ptr<Slot>>> queue;
+    bool started = false;
 
-    void start(int i) {
-        if (cache.count(i)) return;
-        std::packaged_task<ImagePtr()> task([path = files[i]] {
-            HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-            ImagePtr im = loadImage(path);
-            if (SUCCEEDED(hr)) CoUninitialize();
-            return im;
-        });
-        cache[i] = task.get_future().share();
-        std::thread(std::move(task)).detach();
+    static bool take(Slot& s) { std::lock_guard<std::mutex> l(s.m); if (s.taken) return false; return s.taken = true; }
+    static void load(Slot& s, const std::string& path) {
+        ImagePtr im = loadImage(path);
+        std::lock_guard<std::mutex> l(s.m);
+        s.image = im;
+        s.done = true;
+        s.ready.notify_all();
     }
+    void run() {
+        startThread();
+        for (;;) {
+            std::pair<std::string, std::weak_ptr<Slot>> job;
+            {
+                std::unique_lock<std::mutex> l(m);
+                work.wait(l, [&] { return !queue.empty(); });
+                job = std::move(queue.front());
+                queue.pop_front();
+            }
+            // someone clicking quickly is past this one already when the slot is gone
+            if (SlotPtr s = job.second.lock()) if (take(*s)) load(*s, job.first);
+        }
+    }
+    SlotPtr& slot(int i) { SlotPtr& s = slots[i]; if (!s) s = std::make_shared<Slot>(); return s; }
+
+public:
+    std::vector<std::string> files;
+
+    void open(std::vector<std::string> list) { files = std::move(list); slots.clear(); }
+
+    // Waits for it when it isn't there yet
     ImagePtr get(int i) {
-        start(i);
-        return cache[i].get();
+        SlotPtr s = slot(i);
+        if (take(*s)) load(*s, files[i]);
+        std::unique_lock<std::mutex> l(s->m);
+        s->ready.wait(l, [&] { return s->done; });
+        return s->image;
     }
-    void settle(int i, const Image& current) {
-        int n = (int)files.size(), next = (i + 1) % n, prev = (i + n - 1) % n;
-        for (auto it = cache.begin(); it != cache.end();)
-            if (it->first != i && it->first != next && it->first != prev) it = cache.erase(it); else ++it;
-        if ((int64_t)current.w * current.h > 100000000) return;  // giant images: don't hold three of them
-        start(next);
-        start(prev);
+    // i is on screen and dir the way we came: forget what is far away, get what will probably come next
+    void settle(int i, int dir, const Image& current) {
+        int n = (int)files.size();
+        std::vector<int> want;
+        // giant images: don't hold many of them
+        int most = current.pixels() > 100000000 ? 0 : current.pixels() > 40000000 ? 1 : 3;
+        for (int d : {dir, dir * 2, -dir}) if ((int)want.size() < most) want.push_back(((i + d) % n + n) % n);
+        for (auto it = slots.begin(); it != slots.end();)
+            if (it->first != i && std::find(want.begin(), want.end(), it->first) == want.end()) it = slots.erase(it); else ++it;
+        std::lock_guard<std::mutex> l(m);
+        queue.clear();
+        for (int w : want) queue.push_back({files[w], slot(w)});
+        if (!started) for (int k = 0; k < 2; k++) std::thread([this] { run(); }).detach();
+        started = true;
+        work.notify_all();
     }
 };

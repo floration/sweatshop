@@ -1,10 +1,6 @@
 // Drawing an image at any size: Lanczos3, or whole pixels only. On the CPU, only the visible part.
 #pragma once
-#include "image.h"
-#include <atomic>
-#include <cmath>
-#include <emmintrin.h>
-#include <functional>
+#include "base.h"
 
 const uint32_t BACKGROUND = 0xff1b1b1b;
 
@@ -18,32 +14,8 @@ struct View {
     int ox = 0, oy = 0, dw = 1, dh = 1;
 };
 
-inline void parallelRows(int y0, int y1, const std::function<void(int, int)>& fn) {
-    struct Job {
-        std::atomic<int> next;
-        int y1, step;
-        const std::function<void(int, int)>* fn;
-        void run() {
-            for (;;) {
-                int a = next.fetch_add(step);
-                if (a >= y1) return;
-                (*fn)(a, std::min(y1, a + step));
-            }
-        }
-    } job;
-    int threads = std::max(1, std::min(10, (int)std::thread::hardware_concurrency() / 2));
-    job.next = y0;
-    job.y1 = y1;
-    job.step = std::max(8, (y1 - y0 + threads * 2 - 1) / (threads * 2));
-    job.fn = &fn;
-    PTP_WORK work = CreateThreadpoolWork([](PTP_CALLBACK_INSTANCE, void* p, PTP_WORK) { ((Job*)p)->run(); }, &job, nullptr);
-    if (work) for (int i = 1; i < threads; i++) SubmitThreadpoolWork(work);
-    job.run();
-    if (work) {
-        WaitForThreadpoolWorkCallbacks(work, FALSE);
-        CloseThreadpoolWork(work);
-    }
-}
+// Two pieces for each thread: neighbors in a piece share their work
+inline int piece(int y0, int y1) { int n = pool().size() * 2; return std::max(8, (y1 - y0 + n - 1) / n); }
 
 // Transparent images lie on a gray checkerboard
 inline uint32_t checker(int x, int y) { return ((x >> 3) ^ (y >> 3)) & 1 ? 0x91 : 0x7b; }
@@ -129,7 +101,7 @@ inline void drawLanczos(const Image& im, const View& v, const Target& t) {
     Weights wx = lanczosWeights(im.w, v.dw, x0 - v.ox, x1 - v.ox);
     Weights wy = lanczosWeights(im.h, v.dh, y0 - v.oy, y1 - v.oy);
     const int n = x1 - x0;
-    parallelRows(y0, y1, [&](int a, int b) {
+    parallelRows(y0, y1, piece(y0, y1), [&](int a, int b) {
         // the last few source rows, already resized sideways
         std::vector<float> ring((size_t)wy.taps * n * 4), acc((size_t)n * 4);
         std::vector<int> held(wy.taps, -1);
@@ -178,7 +150,7 @@ inline void drawPixels(const Image& im, const View& v, int step, const Target& t
     auto source = [step](int d, int size) { return step > 0 ? d / step : std::min(size - 1, d * -step + (-step) / 2); };
     std::vector<int> col(x1 - x0);
     for (int x = x0; x < x1; x++) col[x - x0] = source(x - v.ox, im.w);
-    parallelRows(y0, y1, [&](int a, int b) {
+    parallelRows(y0, y1, piece(y0, y1), [&](int a, int b) {
         for (int y = a; y < b; y++) {
             const uint32_t* s = im.row(source(y - v.oy, im.h));
             uint32_t* d = t.px + (size_t)y * t.w;

@@ -1,11 +1,15 @@
-// The window: what each mouse button does, zoom steps, and how big the window is.
+// The viewer: what each mouse button does, zoom steps, and how big the window is.
 #pragma once
-#include "resample.h"
-#include <windowsx.h>
+#include "image.h"
+#include "screen.h"
+#ifdef _WIN32
+#include "windows/window.h"
+#else
+#include "linux/window.h"
+#endif
 
 const double MAX_ZOOM = 64;
 const int MIN_SIDE = 32;             // zooming out stops when the longer side gets this small
-const UINT WM_REFIT = WM_APP + 1;
 
 // ---- zoom steps
 
@@ -38,8 +42,8 @@ inline int nextStep(int s, int dir) {
     return s == 1 ? -2 : s - 1;
 }
 
-struct App {
-    HWND wnd = nullptr;
+struct App : WindowEvents {
+    mutable Window win;
     Loader loader;
     int index = -1;
     ImagePtr img;
@@ -48,75 +52,38 @@ struct App {
     double zoom = 1;    // used by Lanczos3
     int step = 1;       // used by pixel perfect
     View view;
+    int cw = 1, ch = 1; // client size
 
-    int cw = 1, ch = 1;  // client size
-    HDC mem = nullptr;
-    HBITMAP dib = nullptr;
-    uint32_t* bits = nullptr;
-    int bw = 0, bh = 0;
-    bool dirty = true;
-
-    POINT home = {};           // where the middle of the window belongs
-    bool handSized = false;    // someone dragged the window's edge: leave its size alone until the next image
-    bool placing = false, inMove = false, wasMax = false, refit = false;
-    SIZE moveStart = {};
+    Point home;                 // where the middle of the window belongs
+    bool handSized = false;     // someone dragged the window's edge: leave its size alone until the next image
+    bool placing = false, made = false;
 
     bool left = false, right = false, panning = false;
-    POINT down = {}, panFrom = {};
-    int wheel = 0;
+    Point down, panFrom;
     bool testing = false;
-    POINT testCursor = {};
+    Point testCursor;
 
     // ---- measures
 
-    POINT cursor() const {
-        POINT p = testCursor;
-        if (!testing) GetCursorPos(&p);
-        return p;
-    }
-    DWORD style() const { return (DWORD)GetWindowLongW(wnd, GWL_STYLE) & ~(WS_MAXIMIZE | WS_MINIMIZE); }
-    RECT frame() const {
-        RECT r = {};
-        AdjustWindowRectExForDpi(&r, style(), FALSE, (DWORD)GetWindowLongW(wnd, GWL_EXSTYLE), GetDpiForWindow(wnd));
-        return r;
-    }
-    RECT workArea() const {
-        MONITORINFO mi = {sizeof mi};
-        GetMonitorInfoW(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &mi);
-        return mi.rcWork;
-    }
-    // a maximized window hangs over the work area by its invisible border
-    RECT maximizedRect() const {
-        UINT dpi = GetDpiForWindow(wnd);
-        int b = GetSystemMetricsForDpi(SM_CXFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-        RECT r = workArea();
-        InflateRect(&r, b, b);
-        return r;
-    }
-    SIZE maxClient() const {
-        RECT r = maximizedRect(), f = frame();
-        return {(r.right - r.left) - (f.right - f.left), (r.bottom - r.top) - (f.bottom - f.top)};
-    }
-    SIZE minClient() const {
-        int dpi = (int)GetDpiForWindow(wnd);
-        return {MulDiv(200, dpi, 96), MulDiv(120, dpi, 96)};
+    Point cursor() const { return testing ? testCursor : win.cursor(); }
+    Size maxClient() const {
+        Rect r = win.maximized(), f = win.frame();
+        return {std::max(1, r.w() - f.w()), std::max(1, r.h() - f.h())};
     }
     double fitZoom() const {
-        SIZE m = maxClient();
-        return std::min(1.0, std::min((double)m.cx / img->w, (double)m.cy / img->h));
+        Size m = maxClient();
+        return std::min(1.0, std::min((double)m.w / img->w, (double)m.h / img->h));
     }
     int fitStep() const {
-        SIZE m = maxClient();
-        int n = 1;
-        while ((img->w + n - 1) / n > m.cx || (img->h + n - 1) / n > m.cy) n++;
-        return n == 1 ? 1 : -n;
+        Size m = maxClient();
+        int n = std::max((img->w + m.w - 1) / m.w, (img->h + m.h - 1) / m.h);
+        return n <= 1 ? 1 : -n;
     }
     double lowestZoom() const { return std::min(fitZoom(), std::min(1.0, (double)MIN_SIDE / std::max(img->w, img->h))); }
     int lowestStep() const {
         int n = std::max(1, std::max(img->w, img->h) / MIN_SIDE);
         return std::min(fitStep(), n == 1 ? 1 : -n);
     }
-    double currentZoom() const { return pixel ? stepZoom(step) : zoom; }
     void measure() {
         if (pixel) {
             view.dw = step > 0 ? img->w * step : (img->w - step - 1) / -step;
@@ -133,74 +100,70 @@ struct App {
         auto axis = [](int o, int d, int c) { return d <= c ? (c - d) / 2 : std::max(c - d, std::min(0, o)); };
         view.ox = axis(view.ox, view.dw, cw);
         view.oy = axis(view.oy, view.dh, ch);
-        dirty = true;
-        InvalidateRect(wnd, nullptr, FALSE);
+        win.redraw();
     }
 
     // ---- the window's size
 
     void readClient() {
-        RECT r;
-        GetClientRect(wnd, &r);
-        cw = std::max(1, (int)r.right);
-        ch = std::max(1, (int)r.bottom);
+        Size c = win.client();
+        cw = c.w;
+        ch = c.h;
     }
 
     // Makes the window as big as the image, at most as big as a maximized one. at = where the image's
     // top left corner should end up on screen, or null for the usual place.
-    void fitWindow(const POINT* at, bool keepCursorInside) {
-        POINT origin = {0, 0};
-        if (IsZoomed(wnd) || IsIconic(wnd) || (handSized && at)) {
-            ClientToScreen(wnd, &origin);
-        } else {
-            SIZE hi = maxClient(), lo = minClient();
-            SIZE c = {std::min<LONG>(hi.cx, std::max<LONG>(lo.cx, view.dw)), std::min<LONG>(hi.cy, std::max<LONG>(lo.cy, view.dh))};
-            RECT f = frame(), big = maximizedRect(), work = workArea();
-            LONG W = c.cx + f.right - f.left, H = c.cy + f.bottom - f.top;
-            LONG x = home.x - W / 2, y = home.y - H / 2;
+    void fitWindow(const Point* at, bool keepCursorInside) {
+        if (!win.stuck() && !(handSized && at)) {
+            Size hi = maxClient(), lo = win.least;
+            Size c = {std::min(hi.w, std::max(lo.w, view.dw)), std::min(hi.h, std::max(lo.h, view.dh))};
+            Rect f = win.frame(), big = win.maximized(), work = win.work();
+            int W = c.w + f.w(), H = c.h + f.h();
+            int x = home.x - W / 2, y = home.y - H / 2;
             if (at) {
-                RECT now;
-                GetWindowRect(wnd, &now);
-                x = view.dw <= c.cx ? at->x + (view.dw - c.cx) / 2 + f.left : (now.left + now.right - W) / 2;
-                y = view.dh <= c.cy ? at->y + (view.dh - c.cy) / 2 + f.top : (now.top + now.bottom - H) / 2;
+                Rect now = win.outer();
+                x = view.dw <= c.w ? at->x + (view.dw - c.w) / 2 + f.l : (now.l + now.r - W) / 2;
+                y = view.dh <= c.h ? at->y + (view.dh - c.h) / 2 + f.t : (now.t + now.b - H) / 2;
             }
-            x = std::max(big.left, std::min(big.right - W, x));
-            y = std::min(big.bottom - H, std::max(work.top, y));
+            x = std::max(big.l, std::min(big.r - W, x));
+            y = std::min(big.b - H, std::max(work.t, y));
             if (keepCursorInside) {  // or the next click would land on whatever is behind the window
-                POINT p = cursor();
-                const LONG m = 6;
-                LONG l = x - f.left, t = y - f.top;
-                l = std::min(p.x - m, std::max(p.x + m - c.cx, l));
-                t = std::min(p.y - m, std::max(p.y + m - c.cy, t));
-                x = l + f.left;
-                y = t + f.top;
+                Point p = cursor();
+                const int m = 6;
+                int l = x - f.l, t = y - f.t;
+                l = std::min(p.x - m, std::max(p.x + m - c.w, l));
+                t = std::min(p.y - m, std::max(p.y + m - c.h, t));
+                x = l + f.l;
+                y = t + f.t;
             }
             placing = true;
-            SetWindowPos(wnd, nullptr, x, y, W, H, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+            win.place({x, y, x + W, y + H});
             placing = false;
             readClient();
-            ClientToScreen(wnd, &origin);
         }
         if (at) {
-            view.ox = at->x - origin.x;
-            view.oy = at->y - origin.y;
+            Point o = win.origin();
+            view.ox = at->x - o.x;
+            view.oy = at->y - o.y;
         }
         settleView();
         title();
-        UpdateWindow(wnd);
+        win.redrawNow();
     }
 
     void title() {
-        const std::wstring& path = loader.files[index];
-        size_t cut = path.rfind(L'\\');
-        std::wstring folder = path.substr(0, cut);
-        std::wstring name = path.substr(cut + 1) + L" in " + folder.substr(folder.rfind(L'\\') + 1);
-        wchar_t rest[160], z[40];
-        if (pixel && step < 0) swprintf(z, 40, L"1/%dx pixel perfect", -step);
-        else if (pixel) swprintf(z, 40, L"%dx pixel perfect", step);
-        else swprintf(z, 40, zoom < 0.1 ? L"%.1f%% lanczos3" : L"%.0f%% lanczos3", zoom * 100);
-        swprintf(rest, 160, L", image %d/%d, %dx%d, %ls", index + 1, (int)loader.files.size(), img->w, img->h, z);
-        SetWindowTextW(wnd, (name + rest).c_str());
+        const std::string& path = loader.files[index];
+        size_t cut = path.rfind(kSlash);
+        std::string folder = path.substr(0, cut);
+        while (!folder.empty() && folder.back() == kSlash) folder.pop_back();
+        size_t up = folder.rfind(kSlash);
+        folder = folder.empty() ? std::string(1, kSlash) : up == std::string::npos ? folder : folder.substr(up + 1);
+        char rest[160], z[40];
+        if (pixel && step < 0) snprintf(z, sizeof z, "1/%dx pixel perfect", -step);
+        else if (pixel) snprintf(z, sizeof z, "%dx pixel perfect", step);
+        else snprintf(z, sizeof z, zoom < 0.1 ? "%.1f%% lanczos3" : "%.0f%% lanczos3", zoom * 100);
+        snprintf(rest, sizeof rest, ", image %d/%d, %dx%d, %s", index + 1, (int)loader.files.size(), img->w, img->h, z);
+        win.title(path.substr(cut + 1) + " in " + folder + rest);
     }
 
     // ---- what the mouse does
@@ -208,18 +171,17 @@ struct App {
     // Shows the first readable image from i on, going in direction dir. False if there is none
     bool show(int i, int dir, bool keepCursorInside) {
         int n = (int)loader.files.size();
-        HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        win.busy(true);
         ImagePtr found;
-        for (int tries = 0; tries < n && !found; tries++, i += dir) {
+        for (int tries = 0; tries < n; tries++, i += dir) {
             i = ((i % n) + n) % n;
-            found = loader.get(i);
-            if (found) break;
+            if ((found = loader.get(i))) break;
         }
-        SetCursor(old);
+        win.busy(false);
         if (!found) return false;
         img = found;
         index = i;
-        loader.settle(index, *img);
+        loader.settle(index, dir, *img);
         handSized = false;
         if (pixel) step = fitStep(); else zoom = fitZoom();
         measure();
@@ -230,25 +192,24 @@ struct App {
 
     // Changes the size but keeps the spot under the pointer where it is
     template <class F> void rescale(F change) {
-        RECT c;
-        POINT origin = {0, 0}, p = cursor();
-        ClientToScreen(wnd, &origin);
-        GetClientRect(wnd, &c);
-        double mx = std::max(0L, std::min(c.right, p.x - origin.x)), my = std::max(0L, std::min(c.bottom, p.y - origin.y));
+        Point o = win.origin(), p = cursor();
+        double mx = std::max(0, std::min(cw, p.x - o.x)), my = std::max(0, std::min(ch, p.y - o.y));
         double fx = std::max(0.0, std::min(1.0, (mx - view.ox) / view.dw)), fy = std::max(0.0, std::min(1.0, (my - view.oy) / view.dh));
         change();
         measure();
-        POINT at = {(LONG)std::floor(origin.x + mx - fx * view.dw + 0.5), (LONG)std::floor(origin.y + my - fy * view.dh + 0.5)};
+        Point at = {(int)std::floor(o.x + mx - fx * view.dw + 0.5), (int)std::floor(o.y + my - fy * view.dh + 0.5)};
         fitWindow(&at, true);
     }
-    void notch(int dir) {
-        if (pixel) {
-            int s = std::max(lowestStep(), std::min((int)MAX_ZOOM, nextStep(step, dir)));
-            if (s != step) rescale([&] { step = s; });
-        } else {
-            double z = nextZoom(zoom, dir, fitZoom(), lowestZoom());
-            if (z != zoom) rescale([&] { zoom = z; });
+    // n notches at once are drawn only once
+    void wheel(int n) override {
+        if (left || !img) return;
+        int dir = n > 0 ? 1 : -1, s = step;
+        double z = zoom;
+        for (n = std::min(200, std::abs(n)); n > 0; n--) {
+            if (pixel) s = std::max(lowestStep(), std::min((int)MAX_ZOOM, nextStep(s, dir)));
+            else z = nextZoom(z, dir, fitZoom(), lowestZoom());
         }
+        if (s != step || z != zoom) rescale([&] { step = s; zoom = z; });
     }
     void toggleFilter() {
         rescale([&] {
@@ -258,194 +219,87 @@ struct App {
         });
     }
 
-    // ---- drawing
-
-    void render() {
-        if (bw != cw || bh != ch || !dib) {
-            if (!mem) mem = CreateCompatibleDC(nullptr);
-            BITMAPINFO bi = {};
-            bi.bmiHeader.biSize = sizeof bi.bmiHeader;
-            bi.bmiHeader.biWidth = cw;
-            bi.bmiHeader.biHeight = -ch;
-            bi.bmiHeader.biPlanes = 1;
-            bi.bmiHeader.biBitCount = 32;
-            void* p = nullptr;
-            HBITMAP fresh = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &p, nullptr, 0);
-            if (!fresh) return;
-            SelectObject(mem, fresh);
-            if (dib) DeleteObject(dib);
-            dib = fresh;
-            bits = (uint32_t*)p;
-            bw = cw;
-            bh = ch;
-            dirty = true;
-        }
-        if (!dirty || !img) return;
-        dirty = false;
-        GdiFlush();
-        Target t = {bits, bw, bh};
-        if (pixel) drawPixels(*img, view, step, t);
-        else if (view.dw == img->w && view.dh == img->h) drawPixels(*img, view, 1, t);  // 100%: Lanczos changes nothing
-        else drawLanczos(*img, view, t);
-    }
-
-    LRESULT message(HWND h, UINT m, WPARAM w, LPARAM l) {
-        switch (m) {
-        case WM_ERASEBKGND: return 1;
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(h, &ps);
-            render();
-            if (dib) BitBlt(dc, 0, 0, bw, bh, mem, 0, 0, SRCCOPY);
-            EndPaint(h, &ps);
-            return 0;
-        }
-        case WM_GETMINMAXINFO: {
-            RECT f = frame();
-            SIZE c = minClient();
-            ((MINMAXINFO*)l)->ptMinTrackSize = {c.cx + f.right - f.left, c.cy + f.bottom - f.top};
-            return 0;
-        }
-        case WM_SIZE:
-            if (w == SIZE_MINIMIZED) return 0;
-            if (w == SIZE_MAXIMIZED) wasMax = true;
-            else if (wasMax) {
-                wasMax = false;
-                refit = true;
-                PostMessageW(h, WM_REFIT, 0, 0);
-            }
-            readClient();
-            if (img && !placing) settleView();
-            return 0;
-        case WM_ENTERSIZEMOVE: {
-            RECT r;
-            GetWindowRect(h, &r);
-            moveStart = {r.right - r.left, r.bottom - r.top};
-            inMove = true;
-            return 0;
-        }
-        case WM_EXITSIZEMOVE: {
-            inMove = false;
-            if (IsZoomed(h)) return 0;
-            RECT r;
-            GetWindowRect(h, &r);
-            home = {(r.left + r.right) / 2, (r.top + r.bottom) / 2};
-            if (refit) PostMessageW(h, WM_REFIT, 0, 0);
-            else if (r.right - r.left != moveStart.cx || r.bottom - r.top != moveStart.cy) handSized = true;
-            return 0;
-        }
-        case WM_REFIT:  // no longer maximized: back to the size of the image being shown now
-            if (!refit || inMove || !img) return 0;
-            refit = false;
-            handSized = false;
-            fitWindow(nullptr, false);
-            return 0;
-        case WM_DPICHANGED: {
-            const RECT* r = (const RECT*)l;
-            SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
-            return 0;
-        }
-
-        case WM_LBUTTONDOWN:
+    void press(Button b, Point p) override {
+        if (!img) return;
+        if (b == LeftButton) {
             left = true;
             panning = false;
-            down = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+            down = p;
             panFrom = {view.ox, view.oy};
-            SetCapture(h);
-            return 0;
-        case WM_MOUSEMOVE: {
-            if (!left) return 0;
-            int dx = GET_X_LPARAM(l) - down.x, dy = GET_Y_LPARAM(l) - down.y;
-            if (!panning && canPan() && std::max(abs(dx), abs(dy)) > 5) {
-                panning = true;
-                SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
-            }
-            if (panning) {
-                view.ox = panFrom.x + dx;
-                view.oy = panFrom.y + dy;
-                settleView();
-                UpdateWindow(h);
-            }
-            return 0;
         }
-        case WM_LBUTTONUP: {
+        if (b == RightButton) right = true;
+        if (b == MiddleButton && !left) toggleFilter();
+    }
+    void drag(Point p) override {
+        if (!left) return;
+        int dx = p.x - down.x, dy = p.y - down.y;
+        if (!panning && canPan() && std::max(std::abs(dx), std::abs(dy)) > 5) {
+            panning = true;
+            win.grabbing(true);
+        }
+        if (!panning) return;
+        view.ox = panFrom.x + dx;
+        view.oy = panFrom.y + dy;
+        settleView();
+        win.redrawNow();
+    }
+    void release(Button b, Point) override {
+        if (b == LeftButton) {
             bool click = left && !panning;
-            left = panning = false;
-            ReleaseCapture();
+            cancel();
             if (click) show(index - 1, -1, true);
-            return 0;
         }
-        case WM_CAPTURECHANGED:
-            left = panning = false;
-            return 0;
-        case WM_RBUTTONDOWN:
-            right = true;
-            return 0;
-        case WM_RBUTTONUP:
+        if (b == RightButton) {
             if (right && !left) show(index + 1, 1, true);
             right = false;
-            return 0;
-        case WM_MBUTTONDOWN:
-            if (!left) toggleFilter();
-            return 0;
-        case WM_MOUSEWHEEL: {
-            int d = GET_WHEEL_DELTA_WPARAM(w);
-            if (left) return 0;
-            if ((d > 0) != (wheel > 0)) wheel = 0;
-            wheel += d;
-            for (; wheel >= WHEEL_DELTA; wheel -= WHEEL_DELTA) notch(1);
-            for (; wheel <= -WHEEL_DELTA; wheel += WHEEL_DELTA) notch(-1);
-            return 0;
         }
-        case WM_DESTROY:
-            PostQuitMessage(0);
-            return 0;
-        }
-        return DefWindowProcW(h, m, w, l);
+    }
+    void cancel() override {
+        if (panning) win.grabbing(false);
+        left = panning = false;
     }
 
-    static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
-        App* a = (App*)GetWindowLongPtrW(h, GWLP_USERDATA);
-        if (m == WM_NCCREATE) {
-            a = (App*)((CREATESTRUCTW*)l)->lpCreateParams;
-            a->wnd = h;
-            SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)a);
-        }
-        return a ? a->message(h, m, w, l) : DefWindowProcW(h, m, w, l);
+    // ---- what happens to the window
+
+    void resized() override {
+        readClient();
+        if (img && !placing) settleView();
+    }
+    void moved(bool sizeToo) override {
+        Rect r = win.outer();
+        home = {(r.l + r.r) / 2, (r.t + r.b) / 2};
+        if (sizeToo) handSized = true;
+    }
+    void refit() override {         // back to the size of the image being shown now
+        if (!img) return;
+        handSized = false;
+        fitWindow(nullptr, false);
+    }
+    void paint(const Target& t) override {
+        try {
+            if (!img) std::fill(t.px, t.px + (size_t)t.w * t.h, BACKGROUND);
+            else if (pixel) drawPixels(*img, view, step, t);
+            else if (view.dw == img->w && view.dh == img->h) drawPixels(*img, view, 1, t);  // 100%: Lanczos changes nothing
+            else drawLanczos(*img, view, t);
+        } catch (const std::bad_alloc&) {}
     }
 
     // Not visible yet
-    bool create(DWORD extraStyle = 0) {
-        WNDCLASSW wc = {};
-        wc.lpfnWndProc = proc;
-        wc.hInstance = GetModuleHandleW(nullptr);
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-        wc.lpszClassName = L"ggimage";
-        RegisterClassW(&wc);
-        // starts on the screen the pointer is on
-        MONITORINFO mi = {sizeof mi};
-        GetMonitorInfoW(MonitorFromPoint(cursor(), MONITOR_DEFAULTTOPRIMARY), &mi);
-        RECT r = mi.rcWork;
-        home = {(r.left + r.right) / 2, (r.top + r.bottom) / 2};
-        CreateWindowExW(0, L"ggimage", L"ggimage", WS_OVERLAPPEDWINDOW | extraStyle, home.x - 200, home.y - 150, 400, 300, nullptr, nullptr, wc.hInstance, this);
-        if (wnd) readClient();
-        return wnd != nullptr;
+    bool create(bool maximized = false) {
+        if (!win.create(this, maximized)) return false;
+        double s = win.scale();
+        win.least = {(int)(200 * s + 0.5), (int)(120 * s + 0.5)};
+        Rect r = win.work();
+        home = {(r.l + r.r) / 2, (r.t + r.b) / 2};
+        readClient();
+        return made = true;
+    }
+    // Empty when that worked, otherwise what to tell
+    std::string open(const std::string& folder) {
+        std::vector<std::string> list = listImages(folder);
+        if (list.empty()) return "There are no images in that folder.";
+        loader.open(std::move(list));
+        if (!made && !create()) return "The window could not be opened.";
+        return show(0, 1, false) ? "" : "None of the images in that folder could be opened.";
     }
 };
-
-// Empty when cancelled
-inline std::wstring pickFolder() {
-    Com<IFileOpenDialog> dlg;
-    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dlg.put())))) return L"";
-    DWORD o = 0;
-    dlg->GetOptions(&o);
-    dlg->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-    dlg->SetTitle(L"Pick a folder with images");
-    Com<IShellItem> item;
-    PWSTR path = nullptr;
-    if (dlg->Show(nullptr) != S_OK || FAILED(dlg->GetResult(item.put())) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return L"";
-    std::wstring s = path;
-    CoTaskMemFree(path);
-    return s;
-}
