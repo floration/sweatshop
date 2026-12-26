@@ -1,6 +1,22 @@
 // camtests.h - the camera in a fast track: the same moments of the same jump with different settings, and how much of what is coming he hides
 #pragma once
 
+// tracks at many angles, held still and with a slightly restless mouse: how often the picture of him changes to another view and right back (within half a second)
+struct Flick { int last = -1, before = -1, at = -999, changes = 0, back = 0; void see(int v, int n) { if (v == last) return; if (last >= 0) { changes++; if (v == before && n - at < 30) back++; } before = last; last = v; at = n; } };
+static void holdTests(Game& G) {
+    LOG("flicker between two views"); FrameDesc fd; const float dt = 1.0f / 60; Settings keep = G.set; int all[5] = {}; static const char* NAME[] = { "still", "restless mouse", "slow mouse", "turning", "rolling", "braking", "diving", "on his back" };
+    for (int suit = 0; suit < 2; suit++) for (int how = 0; how < 8; how++) for (int p = 0; p < 15; p++) {
+        G.set.suit = suit != 0; G.buildLevel(BASE); G.lv = BASE; G.startJump(); G.launch(0, 0); G.pos = G.world.at(1500, 0) + V(0, 2500, 0); Input q; memset(&q, 0, sizeof q); q.track = true; Flick f[5]; float nose = 0, when = 0; int c = 0;
+        for (int n = 0; n < 60 * 20 && G.ph == P_FREE; n++) { q.my = n == 60 ? (p - 7) * 0.08f : 0; q.mx = 0; q.steer = q.roll = q.pitch = 0; q.flyBack = how == 7 && n == 240; float t = n * dt;
+            if (n > 60) { if (how == 1) q.my += 0.026f * (sinf((n + 1) * 0.31f) - sinf(n * 0.31f)); if (how == 2) { q.my += 0.15f * (sinf(t * 1.1f + dt) - sinf(t * 1.1f)); q.mx = 0.01f * sinf(t * 1.7f); }
+                if (how == 3) q.steer = sinf(t * 0.9f) > 0 ? 0.7f : -0.7f; if (how == 4) q.roll = sinf(t * 1.3f) > 0.3f ? 0.6f : sinf(t * 1.3f) < -0.3f ? -0.6f : 0; if (how == 5) q.pitch = -1; if (how == 6) q.pitch = 1; }
+            G.update(dt, q); G.render(fd, dt); if (n < 50 || fd.spr.empty()) continue; int was = f[0].back;
+            f[0].see(G.holdCam.raw, n); f[1].see(G.holdCam.view, n); f[2].see(G.holdDrone.raw, n); f[3].see(G.holdDrone.view, n); f[4].see((fd.spr[0].r + fd.spr[0].g * 256) / SPR_N, n); if (f[0].back > was) when = G.jumpT; nose += asinf(G.body.F.y) * 57.3f; c++; }
+        for (int i = 0; i < 5; i++) all[i] += f[i].back;
+        if (f[0].back || f[1].back || f[3].back || f[4].back) LOG("  %s %s, nose %3.0f: camera %d changes %d flickers, before %d and %d (last at %.1f s). Drone %d, before %d. Pose %d", suit ? "suit" : "slick", NAME[how], nose / tmax(c, 1), f[1].changes, f[1].back, f[0].changes, f[0].back, when, f[3].back, f[2].back, f[4].back); }
+    LOG("  flickers in all: camera %d, before %d. Drone %d, before %d. Pose %d", all[1], all[0], all[3], all[2], all[4]); G.set = keep; G.buildLevel(0); G.lv = 0;
+}
+
 struct CamTry { const char* name; float on, head, tilt, size; };
 static void camShots(Renderer& R, Game& G) {
     static const CamTry T[] = { { "c_now", 1, 0.44f, 0.14f, 1.74f } };

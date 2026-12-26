@@ -148,7 +148,8 @@ together, and he can turn around anywhere on that way. The numbers are in physic
 The camera is mounted on his back and rolls and pitches with him. The faster he goes, the wider the lens, the closer he is and
 the more exactly it lies the way he lies. In a fast track, from a little before full speed on, it hangs right behind and above him and looks 8 degrees
 farther down than he does: he sits at the bottom of the picture, cut off at the thighs, and what he is flying toward is in view over his helmet
-(tvHead, tvTilt and tvSize in src\game.h). The lens opens up with his speed across, slowly at first and more and more toward full speed: about
+(tvHead, tvTilt and tvSize in src\game.h). The picture of him only changes to another view once that one fits clearly better, by 10 degrees
+(SPR_HOLD in src\sprites.h), so it doesn't flicker on the border between two. The word hold in obj\autotest counts that. The lens opens up with his speed across, slowly at first and more and more toward full speed: about
 76 degrees up and down when the track starts to carry, 90 flat out up high, and the last stretch to 103 only comes flat out close to the ground
 (lensFor and lensTick). It swings upright again once the canopy is out.
 When you jump, the camera starts exactly where you were looking and swings around behind him, starting and stopping gently. The farther it
