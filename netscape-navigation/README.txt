@@ -115,7 +115,8 @@ CONTROLS
   Posts and guestbooks have smileys. Click one in the row at the text field, or type
   its code, like :) or :rofl:
   The Control Panel has a window for each kind of setting: Display (screen saver,
-  wallpaper, monitor), Mouse, Sounds, Modem and Clock.
+  wallpaper, monitor), Mouse (four pointers, and pointer trails from short to long),
+  Sounds, Modem and Clock.
   Clock (or a click on the time) sets the time of this computer, never that of Windows.
   The daylight on the television follows it: dawn, noon, a low orange sun, moonlight. A
   lamp is on from 6:36 PM to 1:30 AM. Without a change it is the real time.
@@ -160,7 +161,8 @@ BUILDING
   tool assisted search (5 runs); the CLEAR lines in test_results\test.log, with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
   in 150 cities), with wagon only The Wagon Queen (1200 vacations), with cards only the
-  card backs, with achieve only the achievements. The word music writes all .mid files again and plays
+  card backs, with mouse only the Mouse window and the pointer trails, with achieve only
+  the achievements. The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.

@@ -561,6 +561,7 @@ static void bootTest() {
 #include "test_leaders.h"
 #include "test_shots.h"
 #include "test_cards.h"
+#include "test_mouse.h"
 #include "test_wagon.h"
 #include "test_hoover_times.h"
 #include "test_achieve.h"
@@ -579,10 +580,11 @@ static int runTest(HINSTANCE hi) {
         const bool bag = strstr(b, "bag") != nullptr,hoover = strstr(b, "hoover") != nullptr, room = strstr(b, "room") != nullptr, shots = strstr(b, "shots") != nullptr, music = strstr(b, "music") != nullptr;
         const bool leaders = strstr(b, "leaders") != nullptr, cards = strstr(b, "cards") != nullptr, wagon = strstr(b, "wagon") != nullptr, achieve_ = strstr(b, "achieve") != nullptr; ACH.quiet = true;
         const bool times = strstr(b, "clean") != nullptr;    // "clean": how long Hoover! takes for a low, a normal, a high and a tool assisted player
-        if (times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
+        const bool mouse = strstr(b, "mouse") != nullptr;    // "mouse": the Mouse window and the pointer trails
+        if (mouse || times || bag|| hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);
             POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40);
-            iconSheets(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
+            iconSheets(); if (mouse) mouseWindowTest(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
             LOGT("%s, only games, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
         }
         const bool sound = strstr(b, "sound") != nullptr; if (sound || strstr(b, "all")) soundTest();
@@ -665,6 +667,7 @@ static int runTest(HINSTANCE hi) {
         m->start(); m->cam = 0; auto look = [&](int mat) { for (int y = 60; y < 400; y++) for (int x = 20; x < PWW - 20; x++) if (PA.w.m[y * PWW + x] == mat && PA.w.m[(y + 5) * PWW + x + 3] == mat && PA.w.m[(y + 5) * PWW + x] == mat) { m->cam = (float)clampv(x - 360, 0, PWW - PVW); aim(x - (int)m->cam, y + 3); return true; } return false; }; m->next = 99; for (int mat : { PW_POT, PW_FACE, PW_BLOCK }) { m->v.clear(); m->ammo = PSHOTS; m->lock = 0; check(look(mat), "the meadow has everything in it"); for (int i = 0; i < 3; i++) { int mx = IN_.mx, my = IN_.my; IN_.press = true; frames(1); IN_.mx = mx; IN_.my = my; } if (mat == PW_POT) check(m->v.size() >= 4, "the lid comes off the teapot"); if (mat == PW_FACE) check(m->panic > 0, "the clock doubles the points"); if (mat == PW_BLOCK) check(m->score == 30, "the blocks are worth something"); } m->dead = true; bnQuiet(); IN_.mx = 5; IN_.my = 600; frames(2); }
     sickTest(); haterisTest(); bagTest(); hooverTest(); roomTest(); leadersTest(); cardsTest(); wagonTest(); musicTest(); helpLinks();
     // the mouse pointers
+    mouseWindowTest();
     { const int z = 4, cw = 34 * z, W = cw * 9, H = cw * NMOUSE; std::vector<u32> b((size_t)W * H); Surf s = { b.data(), W, H, { 0, 0, W, H } }, *o = SF; SF = &s; for (int l = 0; l < NMOUSE; l++) { fillB(0, l * cw, W, cw, 0x5E8A80); for (int k = 0; k < 9; k++) { int kind = k < 7 ? k : CU_WAIT; CurImg m = curImg(kind, l, k == 7 ? 6 : k == 8 ? 8 : 2, false); check(kind == CU_WAIT || m.p[m.hy * CUS + m.hx], "the pointer points with ink"); check(osCursor(kind, l, 2, false, 2.41f) != LoadCursor(0, IDC_ARROW), "Windows takes the pointer"); m.hx = m.hy = 0; drawCur(m, k * cw + z, l * cw + z, z); } } SF = o; writePng(L"test_results\\cursors.png", b.data(), W, H);
       SetWin* w = showW<SetWin>(); GS.trails = 1; for (int i = 0; i < 14; i++) { IN_.mx = 200 + i * 34; IN_.my = 560 + (int)(40 * sinf(i * .5f)); frames(1); } check(g_cursor == CU_ARROW, "a plain arrow on the desktop"); writePng(L"test_results\\mouse_trails.png", g_scr.data(), SW, SH); GS.trails = 0; w->dead = true; frames(2); }
     // the Control Panel, its categories, and every screen saver

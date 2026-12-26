@@ -89,7 +89,22 @@ static HCURSOR curMake(const CurPic& c) {
     DeleteObject(col); DeleteObject(mask);
     return made;
 }
-// pointer trails, for people who lose things
+// Pointer trails, for people who lose things. TRAILS: how many old pointers there are, from short to long
+static const int TRAILS[] = { 3, 5, 7, 12, 20 }, NTRAIL = 5, TRAIL_MAX = 20;
 static void curTrails(int x, int y, int kind, int look, double now, bool turned) {
-    static struct { int x, y; double t; } T[7]; static int n = 0; if (!GS.trails) { n = 0; return; } if (!n || (now - T[0].t > 28 && (T[0].x != x || T[0].y != y))) { for (int i = std::min(n, 6); i > 0; i--) T[i] = T[i - 1]; T[0] = { x, y, now }; n = std::min(n + 1, 7); } while (n && now - T[n - 1].t > 260) n--; if (!n) return; CurImg m = curImg(kind, look, curFrame(kind, look, now), turned); for (int i = n; i-- > 0;) if (T[i].x != x || T[i].y != y) drawCur(m, T[i].x, T[i].y);
+    static struct { int x, y; double t; } T[TRAIL_MAX];   // where it was, the newest first
+    static int n = 0;
+    if (!GS.trails || kind == CU_NONE) { n = 0; return; }
+    const int most = TRAILS[clampv(GS.trailLen, 0, NTRAIL - 1)];
+    const double EVERY = 28, life = most * EVERY + 64;     // milliseconds
+    n = std::min(n, most);
+    if (!n || (now - T[0].t > EVERY && (T[0].x != x || T[0].y != y))) {
+        n = std::min(n + 1, most);
+        for (int i = n - 1; i > 0; i--) T[i] = T[i - 1];
+        T[0] = { x, y, now };
+    }
+    while (n && now - T[n - 1].t > life) n--;
+    if (!n) return;
+    const CurImg m = curImg(kind, look, curFrame(kind, look, now), turned);
+    for (int i = n; i-- > 0;) if (T[i].x != x || T[i].y != y) drawCur(m, T[i].x, T[i].y);
 }

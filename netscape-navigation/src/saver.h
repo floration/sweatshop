@@ -88,11 +88,29 @@ struct DisplayWin : Win {
     }
     static str cap1(str s) { if (!s.empty()) s[0] = (char)toupper((u8)s[0]); return s; }
 };
-struct MouseWin : Win { MouseWin() { title = "Mouse"; icon = "pcmouse"; w = 420; h = 286; } void run(Box c, bool) override {
+struct MouseWin : Win { MouseWin() { title = "Mouse"; icon = "pcmouse"; w = 420; h = 320; } void run(Box c, bool) override {
     ut(c.x + 14, c.y + 14, "Pointer"); for (int i = 0; i < NMOUSE; i++) { Box b = { c.x + 14 + i * 97, c.y + 32, 92, 84 }; const bool on = GS.mouse == i; bevel(b.x, b.y, b.w, b.h, on, on ? 0xFFFFFF : U_FACE); CurImg m = curImg(CU_ARROW, i, curFrame(CU_ARROW, i, g_now), false); m.hx = m.hy = 0; { ClipTo k({ b.x + 2, b.y + 2, b.w - 4, b.h - 4 }); drawCur(m, b.x + 32, b.y + 12, 2); } ut(b.x + (b.w - textW(on ? UIB() : UI(), MOUSE_NAMES[i])) / 2, b.y + 64, MOUSE_NAMES[i], U_INK, on); if (hot(b) && IN_.press) { GS.mouse = i; saveState(); sClick(); } }
     bevel(c.x + 14, c.y + 126, 383, 46, true, 0x008080); static const int K[] = { CU_ARROW, CU_HAND, CU_TEXT, CU_BUSY, CU_WAIT, CU_SIZE, CU_AIM }; for (int i = 0; i < 7; i++) { CurImg m = curImg(K[i], GS.mouse, curFrame(K[i], GS.mouse, g_now), false); m.hx = m.hy = 0; drawCur(m, c.x + 28 + i * 53, c.y + 134); }
-    if (tick(c.x + 16, c.y + 188, "Leave a trail, for people who lose things", GS.trails != 0)) { GS.trails ^= 1; saveState(); }
-    if (tick(c.x + 16, c.y + 212, "Keep it on the glass. Ctrl + Alt lets it out, a click takes it back", GS.keepIn != 0)) { GS.keepIn ^= 1; saveState(); } } };
+    trail(c.x + 16, c.y + 186);
+    if (tick(c.x + 16, c.y + 246, "Keep it on the glass. Ctrl + Alt lets it out, a click takes it back", GS.keepIn != 0)) { GS.keepIn ^= 1; saveState(); } }
+    // The check box, and a slider with one notch for each length
+    static Box groove(int x, int y) { return { x + 58, y + 24, 150, 20 }; }
+    static void trail(int x, int y) {
+        if (tick(x, y, "Show pointer trails", GS.trails != 0)) { GS.trails ^= 1; saveState(); }
+        const Box b = groove(x, y); const int thumb = 11, step = (b.w - thumb) / (NTRAIL - 1);
+        static int me; const bool on = GS.trails != 0;
+        if (IN_.press && hot(b)) g_drag = &me;
+        if (g_drag == &me) {                               // it can be pulled while there is no trail, and then there is one
+            const int to = clampv((IN_.mx - b.x - thumb / 2 + step / 2) / step, 0, NTRAIL - 1);
+            if (to != GS.trailLen || !on) { GS.trailLen = to; GS.trails = 1; saveState(); }
+        }
+        const u32 ink = on ? U_INK : U_LO;
+        ut(x + 22, y + 27, "Short", ink); ut(b.x + b.w + 10, y + 27, "Long", ink);
+        bevel(b.x, b.y + 7, b.w, 4, true);
+        for (int i = 0; i < NTRAIL; i++) fillB(b.x + thumb / 2 + i * step, b.y + 20, 1, 4, ink);
+        bevel(b.x + GS.trailLen * step, b.y, thumb, 18, false);
+    }
+};
 struct SoundWin : Win { SoundWin() { title = "Sounds"; icon = "speaker"; w = 380; h = 170; } void run(Box c, bool) override {
     drawIco("speaker", c.x + 10, c.y + 12); const int x = c.x + 84, y = c.y + 18; ut(x, y + 6, "Volume"); if (button(x + 60, y, 26, 24, "-") && GS.vol) { GS.vol--; saveState(); sClick(); } bevel(x + 90, y, 124, 24, true, U_PAPER); for (int i = 0; i < GS.vol; i++) fillB(x + 94 + i * 12, y + 5, 9, 14, U_SEL); if (button(x + 218, y, 26, 24, "+") && GS.vol < 10) { GS.vol++; saveState(); sClick(); }
     if (tick(x, y + 46, "Music on web pages and in games", GS.music != 0)) { GS.music ^= 1; saveState(); } if (button(x, y + 78, 130, 24, "Make a noise")) sDing(); } };
