@@ -31,7 +31,7 @@
 
     void render(FrameDesc& f, float al, int SW, int SH) {
         f.dyn.clear(); f.ui.clear(); f.cast.clear(); f.balls.clear(); memset(f.press, 0, sizeof f.press); turfOf(level, f.turf); f.time = now; f.level = level; f.grass = (float)K.grass; f.fogStart = 40; f.fogEnd = 300; const Light li = lightOf(level); f.sun = li.sun; f.sunCol = li.col; f.amb = li.sky; f.skyTop = li.top; f.skyHor = li.hor;
-        vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), sp = len(vel), ph = phase * 4 * PI; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); float bk = (float)K.bob * clampf(sp / 6, 0, 1.2f);
+        vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), sp = len(vel), ph = bobT * 4 * PI; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); float bk = (float)K.bob * clampf(sp / 6, 0, 1.2f);
         f.r = Rt; f.f = dirFrom(Y, T); f.u = cross(f.r, f.f); f.cam = P - Fh * 0.12f + V(0, 1.68f + sinf(ph) * 0.022f * bk, 0) + Rt * (sinf(ph * 0.5f) * 0.016f * bk); f.ty = tanf((float)K.fov * PI / 360); f.tx = f.ty * SW / SH;
         for (int i = 0; i < (int)W.balls.size(); i++) drawBall(f, W.balls[i], prev[i], al, i == 0);
         vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft, al); drawNets(f, al); him.draw(f, al);
@@ -52,9 +52,9 @@
             x = floorf(clampf(x, tw / 2 + 12, SW - tw / 2 - 12)); y = floorf(clampf(y, 12, SH - 50.0f)); u.rect(floorf(x - tw / 2) - 6, y - 5, tw + 12, 19, fade(DK, a)); u.text(x - floorf(tw / 2), y, s, fade(W1, a)); }
         // which mode the buttons have put the feet in
         const char* NM[4] = { mode == RUN && pad.rt > 0.1f ? "SPRINT" : "RUN", "CLOSE CONTROL", "SOLE", "STRIKE" }; const char* WHAT[4] = { "right stick looks", "right stick moves the ball with quick touches", "right stick rolls the ball under your foot", "right stick picks the spot on the ball, let go to hit it" };
-        if (!menu) { float x = 10, y = SH - 17.0f; const char* K_[4] = { KEY[pad.sony][0], KEY[pad.sony][1], KEY[pad.sony][2], KEY[pad.sony][3] }; const char* L[4] = { "sprint", "close", "sole", "strike" }; for (int i = 0; i < 4; i++) { bool on = i == 0 ? mode == RUN && pad.rt > 0.1f : mode == i; u.text(x, y, K_[i], on ? ON : W1); x += Ui::width(K_[i]) + 5; u.text(x, y, L[i], on ? ON : W2); x += Ui::width(L[i]) + 13; }
+        if (!menu) { float x = 10, y = SH - 17.0f; const char* K_[4] = { KEY[pad.sony][0], KEY[pad.sony][1], KEY[pad.sony][2], KEY[pad.sony][3] }; const char* L[4] = { "sprint", "close", "sole", "strike" }; for (int i = 0; i < 4; i++) { bool on = i == 0 ? (mode == RUN || mode == STRIKE) && pad.rt > 0.1f : mode == i || (i == 3 && buffer > 0); u.text(x, y, K_[i], on ? ON : W1); x += Ui::width(K_[i]) + 5; u.text(x, y, L[i], on ? ON : W2); x += Ui::width(L[i]) + 13; }
             u.text(10, y - 16, NM[mode], W1); u.text(10 + Ui::width(NM[mode]) + 9.0f, y - 16, WHAT[mode], W2); if (slow) u.textf(SW - 10.0f, 10, ON, 1, 2, "SLOW MOTION"); if (label > 0) u.textf(SW * 0.5f, SH * 0.24f, C(W1.r, W1.g, W1.b, clampf(label * 2, 0, 1)), 1, 1, "%s", toast); }
-        if (mode == STRIKE && !menu) {      // the ball from behind, and the spot your boot will meet
+        if ((mode == STRIKE || buffer > 0) && !menu) {      // the ball from behind, and the spot your boot will meet
             float cx = SW - 52.0f, cy = SH - 58.0f, r = 32; disc(u, cx, cy, r + 2, C(0.05f, 0.06f, 0.08f, 0.8f)); disc(u, cx, cy, r, C(0.90f, 0.90f, 0.87f)); u.rect(cx - r, cy, r * 2 + 1, 1, C(0.5f, 0.5f, 0.5f, 0.6f)); u.rect(cx, cy - r, 1, r * 2 + 1, C(0.5f, 0.5f, 0.5f, 0.6f)); float ox = floorf(cx + aimX * (float)K.offset * r + 0.5f), oy = floorf(cy - aimY * (float)K.offset * r + 0.5f); disc(u, ox, oy, 5, C(0.1f, 0.1f, 0.12f)); disc(u, ox, oy, 3, C(0.95f, 0.25f, 0.18f));
             u.rect(cx - 46, cy - r, 6, r * 2 + 1, DK); float h = floorf((r * 2 - 1) * power); u.rect(cx - 45, cy + r - h, 4, h, power >= 1 ? C(0.95f, 0.25f, 0.18f) : ON); }
         if (menu) {

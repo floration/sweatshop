@@ -30,7 +30,7 @@ struct Game {
     Phys W; Feel K; Audio* A = 0; char cfg[512] = ""; bool pausedByPad = false, quit = false, fullscreenReq = false;
     vec3 pos = { 0, 0, 24 }, vel = { 0, 0, 0 }, ppos = { 0, 0, 24 }; float yaw = 0, pitch = -0.42f, pyaw = 0, ppitch = -0.42f, vy = 0, lookVx = 0, lookVy = 0, phase = 0, bobT = 0, speedAmt = 0; vec3 wish = { 0, 0, 0 };
     int cur = 0, mode = RUN, station = 0; float cool = 0, power = 0, aimX = 0, aimY = 0, buffer = 0, bufPower = 0, now = 0, own = 0; bool charging = false, soling = false, footStick = false; Pad pad, was;
-    struct Kick { int kind = NONE, foot = 0; float t = 0, pre = 0.07f, post = 0.16f, power = 0; d3 c = { 0, 0, 1 }; bool done = false; } sw; int lastFoot = 0; vec3 spot = { 0, 0, 0 }; int spotBall = -1; float mine = 0;      // where the last strike was taken, and with which ball; how much longer the ball counts as being dribbled
+    struct Kick { int kind = NONE, foot = 0; float t = 0, pre = 0.07f, post = 0.16f, power = 0; d3 c = { 0, 0, 1 }; vec3 at = { 0, 0, 0 }; d3 v = { 0, 0, 0 }, vf = { 0, 0, 0 }; bool done = false; } sw; int lastFoot = 0; vec3 spot = { 0, 0, 0 }; int spotBall = -1; float mine = 0;      // where the last strike was taken, and with which ball; how much longer the ball counts as being dribbled
     vec3 foot[2], pfoot[2]; float footPitch[2] = { 0, 0 }; std::vector<Ball> prev;
     bool view = false, slow = false, menu = false; int level = -1; bool newWorld = false; float outT[4] = { 0, 0, 0, 0 }; int sel = 0, top = 0, surfSel = 0; float held = 0, rumLo = 0, rumHi = 0, label = 0; int lastSurf = -1; Impact lastHit = {}; bool haveHit = false; std::vector<vec3> trail; float trailT = 0; int touches = 0; char toast[64] = "";
     std::vector<Tune> tunes; struct Knock { vec3 p = { 0, 0, 0 }; float a = 0, t = 9; } knock[4]; int knockAt = 0; std::vector<Mesh> netMesh; Guy him; Mesh body;      // where the fence is still shaking; the nets as last drawn
@@ -64,7 +64,7 @@ struct Game {
     void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); him.sit(W, lv); for (Knock& k : knock) k = Knock(); newWorld = true; }      // newWorld: the picture has to be rebuilt too
     void worldMesh(Mesh& m) { m.clear(); if (level) Park::mesh(W, m); else Yard::mesh(W, m); newWorld = false; }
     void go(int s) {
-        station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = buffer = 0; footStick = false; place(0, 0.9f); cur = 0; spotBall = -1; mine = 0;
+        station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = 0; dropStrike(); footStick = false; place(0, 0.9f); cur = 0; spotBall = -1; mine = 0;
         const float T[3][2] = { { 6, 4 }, { 7.2f, 4.12f }, { 7.2f, 3.88f } }; for (int i = 0; i < 3; i++) put(1 + i, V(T[i][0], (float)W.P.radius, T[i][1])); snprintf(toast, sizeof toast, "%s", S.name); label = 2; lastSurf = W.groundSurf(W.balls[0].p.x, W.balls[0].p.z); sw = Kick(); charging = false; W.sole.on = false; standStill(); prev = W.balls; trail.clear();
     }
     void put(int i, vec3 p) { Ball& b = W.balls[i]; quat q = b.q; memset(&b, 0, sizeof b); b.q = q; b.p = D(p); b.sqN = b.tn = D(0, 1, 0); b.hit.surf = -1; if (i < (int)prev.size()) prev[i] = b; }
@@ -72,7 +72,7 @@ struct Game {
 
     void again() {      // the ball you last struck lies still where you struck it, on the ground if that was a volley. You stay where you are
         if (spotBall < 0) { snprintf(toast, sizeof toast, "NO STRIKE YET"); label = 1.2f; return; }
-        cur = spotBall; vec3 p = spot; p.y = Yard::floorAt(W, p, 0.05f) + (float)W.P.radius + 0.001f; put(cur, p); outT[cur] = own = buffer = mine = 0; sw = Kick(); trail.clear();
+        cur = spotBall; vec3 p = spot; p.y = Yard::floorAt(W, p, 0.05f) + (float)W.P.radius + 0.001f; put(cur, p); outT[cur] = own = mine = 0; dropStrike(); sw = Kick(); trail.clear();
     }
 
     // ------------------------------------------------------------------ the feet and the ball
@@ -88,7 +88,7 @@ struct Game {
     d3 wantRun(const Ball& b, bool sharp) const {
         vec3 p = F(b.p); if (len(wish) < 0.3f) { vec3 e = flat(pos + fwd() * 0.52f - p); vec3 v = e * 2.0f + vel * 0.5f; float l = len(v); return D(l > 2.5f ? v * (2.5f / l) : v); }
         // legs take time to turn, so the ball is played to where they will be by then, not to where they would be if they turned at once
-        vec3 dir = norm(wish), vp = mix(vel, wish, 0.7f), dv = wish - vel; float sp = len(vp), turnT = len(dv) / (float)K.accel, T = lerpf((float)K.leadJog, (float)K.leadSprint, clampf((sp - (float)K.jog) / tmax(0.5f, (float)(K.sprint - K.jog)), 0, 1)); if (sp < 3) T = tmin(T, 0.38f); if (sharp) T = tmin(T, 0.36f); T = tmax(T, turnT + 0.15f);
+        vec3 dir = norm(wish), vp = mix(vel, wish, 0.7f), dv = wish - vel; float sp = len(vp), turnT = len(dv) / (float)K.accel, T = lerpf((float)K.leadJog, (float)K.leadSprint, clampf((sp - (float)K.jog) / tmax(0.5f, (float)(K.sprint - K.jog)), 0, 1)); if (sp < 3) T = tmin(T, 0.38f); if (charging) T = tmin(T, 0.42f); if (sharp) T = tmin(T, 0.36f); T = tmax(T, turnT + 0.15f);
         vec3 d = flat(pos + wish * T - dv * (turnT * 0.5f) + dir * (float)K.touchLine - p); float L = len(d); if (L < 0.01f) return D(vp); float v = L / T; v += 0.5f * T * (float)W.rollDecel(W.groundSurf(p.x, p.z), v); return D(d * (tmin(v, 13.0f) / L));
     }
     vec3 closeSpot(float side, float along) const { return right() * (pad.rx * side) + fwd() * ((soling ? 0.42f : 0.50f) + pad.ry * along); }
@@ -109,18 +109,18 @@ struct Game {
         return c;
     }
     void hit() {
-        Ball& b = ball(); sw.done = true; if (sw.kind == KICK ? !meets(F(b.p) - pos, 0.15f) : !reachable(b, (float)K.reach + 0.12f)) return; d3 vf, c = sw.c;
+        Ball& b = ball(); sw.done = true; if (sw.kind != KICK && !reachable(b, (float)K.reach + 0.12f)) return; d3 vf, c = sw.c;
         if (sw.kind == PUSH) { d3 want = mode == CLOSE ? wantClose(b) : wantRun(b, false); c = pushC(b, want, vf); double l = len(vf); if (l > 18) vf = vf * (18 / l); }
-        else if (sw.kind == KICK) { spot = F(b.p); spotBall = cur; c = kickAim(vf, sw.power); cool = 0.45f; }
+        else if (sw.kind == KICK) { cool = 0.45f; if (len(flat(b.v - sw.v)) > 2.0) vf = sw.vf; else c = kickAim(vf, sw.power); if (!meetBall(b, c, vf)) { misses++; return; } strikes++; spot = F(b.p); spotBall = cur; }
         else { vec3 f = vel * 1.05f + fwd() * 0.8f; d3 dv = D(f) - flat(b.v); dv.y = 3.6 - b.v.y; vf = W.footFor(b, dv, 0, c); cool = 0.5f; }
         W.strike(cur, c, vf); sw.c = c; touches++; own = mine = sw.kind == KICK ? 0 : 1.8f;
     }
     // Running with the ball: the stick says where to take it, the legs see to it that you get there with it. After a turn that means
     // running to the ball first and taking it along the new way, and when you let go, catching up with it before stopping
     vec3 legs(float dt) {
-        const Ball& b = ball(); vec3 rel = flat(F(b.p) - pos), bv = F(W.rollSpeed(b)); float d = len(rel), ws = len(wish); own = tmax(0.0f, own - dt); if (d < 1.3f && len(bv - vel) < 3) own = tmax(own, 0.5f); if (soling) own = 1.8f;
+        const Ball& b = ball(); vec3 rel = flat(F(b.p) - pos), bv = F(W.rollSpeed(b)); float d = len(rel), ws = len(wish); own = tmax(0.0f, own - dt); if (d < 1.3f && len(bv - vel) < 3) own = tmax(own, 0.5f); if (soling) own = 1.8f; if (buffer > 0 && (chase || plan.on) && d < 4.6f) return runUp(b);
         if (own <= 0 || d > 4.5f || b.p.y - pos.y > 1 || K.magnet <= 0) return wish; vec3 g = wish; float lim = tmax(ws, 0.1f);
-        if (ws < 0.3f) { bool far = d > (mode == SOLE ? (soling ? 0.95f : 0.62f) : 0.80f); if (!far || (mode == RUN && len(bv) < 0.6f) || mode == STRIKE) return wish; lim = tmin((float)K.jog, len(bv) + 1.5f); g = norm(rel + bv * 0.15f) * lim; }
+        if (ws < 0.3f) { bool far = d > (mode == SOLE ? (soling ? 0.95f : 0.62f) : 0.80f); if (!far || ((mode == RUN || mode == STRIKE) && len(bv) < 0.6f)) return wish; lim = tmin((float)K.jog, len(bv) + 1.5f); g = norm(rel + bv * 0.15f) * lim; }
         else if (mode == CLOSE || mode == SOLE) { if (d > 0.8f) g = wish + rel * (1.6f / d); lim = ws + 0.8f; }
         else { vec3 dir = norm(wish), e = rel + bv * 0.20f - dir * 0.55f; float al = dot(e, dir); vec3 lat = e - dir * al; bool coming = d < 2.5f && dot(bv, dir) > 0.5f && dot(bv, dir) > 0.6f * len(bv); if (al > -0.3f || coming) { g = wish + lat * 4.0f; lim = ws + tmin(1.5f, len(lat) * 3); } else { lim = clampf(len(bv) + 2.0f, ws, tmax(ws, (float)K.sprint)); g = norm(rel + bv * 0.25f) * lim; } }
         float l = len(g); if (l > lim) g = g * (lim / l); return mix(wish, g, (float)K.magnet);
@@ -132,11 +132,8 @@ struct Game {
         // a strike comes before everything else the feet might be doing
         const bool striking = charging || buffer > 0; mine = wasSole ? 1.8f : tmax(0.0f, mine - dt); if (!striking && ballDist(b) < 1.1f && b.p.y - pos.y < 0.35 && len(F(b.v) - vel) < 1) mine = tmax(mine, 0.3f);
         const bool leave = striking && !keeps(b); if (sw.kind != KICK && (buffer > 0 || (leave && !sw.done))) sw = Kick();
-        if (sw.kind) { sw.t += dt; if (!sw.done && sw.t >= sw.pre) hit(); if (sw.t >= sw.pre + sw.post) sw = Kick(); else if (!sw.done) return; }
-        if (buffer > 0) { buffer -= dt; if (sw.kind) return;
-            // the swing starts so that boot and ball meet. The longest one that finds it still in front of you, a hurried one if it is nearly past
-            float pre = 0; const bool calm_ = len(F(b.v) - vel) < 3; for (float t : { 0.085f, 0.070f, 0.055f, 0.040f, 0.025f, 0.010f }) { vec3 r = later(b, t); if (meets(r) && (calm_ || dot(r, fwd()) > 0.15f)) { pre = t; break; } } if (pre == 0 && meets(later(b, 0.010f))) pre = 0.010f;
-            if (pre > 0) { d3 vf; float pw = bufPower; d3 c = kickAim(vf, pw); startSwing(KICK, pre, c); sw.power = pw; buffer = 0; } return; }
+        if (sw.kind) { sw.t += dt; if (sw.kind == KICK && !sw.done) follow_(sw.at, willBe(b, tmax(sw.pre - sw.t, 0.0f)), 2 * dt); if (!sw.done && sw.t >= sw.pre) hit(); if (sw.t >= sw.pre + sw.post) sw = Kick(); else if (!sw.done) return; }
+        if (buffer > 0) { tryStrike(dt); return; }
         if (leave && len(flat(F(b.p) - pos)) > 0.4f) return; if (leave && (b.p.y - pos.y > 0.35 || closing(b) > 3)) return;      // charging: hands off, unless you are about to run past a ball that lies there
         if (pad.a && !was.a && sw.kind == NONE && reachable(b, (float)K.reach)) { startSwing(SCOOP, 0.07f, norm(D(-fwd()) * 0.5 + D(0, -1, 0))); return; }
         if (mode == SOLE) {
@@ -163,10 +160,10 @@ struct Game {
         ppos = pos; pyaw = yaw; ppitch = pitch; for (int i = 0; i < 2; i++) { pfoot[i] = foot[i]; pfootPitch[i] = footPitch[i]; ptoe[i] = toe[i]; pfootYaw[i] = footYaw[i]; } prev = W.balls; for (Net& n : W.net) n.mark(); for (Knock& k : knock) k.t += dt;
         auto hitB = [&](bool Pad::* m) { return pad.*m && !(was.*m); };
         if (hitB(&Pad::left)) { go(station - 1); return; } if (hitB(&Pad::right)) { go(station + 1); return; } if (hitB(&Pad::up)) { view = !view; trail.clear(); } if (hitB(&Pad::down)) { slow = !slow; }
-        if (hitB(&Pad::x)) { place(cur, 0.8f); sw = Kick(); } if (hitB(&Pad::y)) { place(cur, 1.3f); W.balls[cur].p.y += 2.0; prev[cur] = W.balls[cur]; W.balls[cur].v = D(vel); sw = Kick(); }
+        if (hitB(&Pad::x) || hitB(&Pad::y) || (hitB(&Pad::b) && !charging)) dropStrike(); if (hitB(&Pad::x)) { place(cur, 0.8f); sw = Kick(); } if (hitB(&Pad::y)) { place(cur, 1.3f); W.balls[cur].p.y += 2.0; prev[cur] = W.balls[cur]; W.balls[cur].v = D(vel); sw = Kick(); }
         if (hitB(&Pad::r3) && !pad.rb && !charging) again();      // not while the stick is aiming a strike, it is easily pressed in by accident then
         mode = pad.rb || charging ? STRIKE : pad.lb ? SOLE : pad.lt > 0.08f ? CLOSE : RUN;
-        if (pad.rb && !was.rb) { charging = true; power = 0; } if (charging) { if (pad.b) { charging = false; } else { power = tmin(1.0f, power + dt / 0.85f); if (!pad.rb) { charging = false; buffer = 0.4f; const float c = closing(ball()), d = ballDist(ball()); if (c > 2) buffer = clampf((d - (float)K.reach) / c + 0.2f, 0.4f, 0.8f); bufPower = 0.04f + 0.96f * powf(power, 1.25f); } } }
+        if (pad.rb && !was.rb) { charging = true; power = 0; dropStrike(); pace = clampf(len(vel), (float)K.jog * 0.75f, (float)K.sprint); } if (charging) { pace = tmax(pace, lerpf((float)K.jog * 0.75f, (float)K.sprint, pad.rt)); if (pad.b) { charging = false; } else { power = tmin(1.0f, power + dt / 0.85f); if (!pad.rb) { charging = false; letGo(); } } }      // you keep the speed you had
         if (mode == STRIKE) { aimX = damp(aimX, pad.rx, 22, dt); aimY = damp(aimY, pad.ry, 22, dt); } else if (buffer <= 0 && sw.kind != KICK) aimX = aimY = 0;
 
         // looking. The right stick turns the head only while no button has given it to a foot; then the left stick turns you
@@ -179,7 +176,7 @@ struct Game {
         lookVx = damp(lookVx, tx, 30, dt); lookVy = damp(lookVy, ty, 30, dt); yaw += lookVx * dt; pyaw -= 0; if (yaw > 2 * PI) { yaw -= 2 * PI; pyaw -= 2 * PI; } if (yaw < -2 * PI) { yaw += 2 * PI; pyaw += 2 * PI; } pitch = clampf(pitch + lookVy * dt, -1.45f, 1.3f);
 
         // running
-        float top_ = mode == RUN ? lerpf((float)K.jog, (float)K.sprint, pad.rt) : mode == CLOSE ? lerpf((float)K.jog * 0.75f, (float)K.closeSpeed, pad.lt) : mode == SOLE ? (float)K.soleSpeed : (float)K.jog * 0.75f; wish = (right() * pad.lx + fwd() * pad.ly) * top_;
+        float top_ = mode == RUN ? lerpf((float)K.jog, (float)K.sprint, pad.rt) : mode == CLOSE ? lerpf((float)K.jog * 0.75f, (float)K.closeSpeed, pad.lt) : mode == SOLE ? (float)K.soleSpeed : pace; if (buffer > 0 && mode == RUN) top_ = tmax(top_, pace); wish = (right() * pad.lx + fwd() * pad.ly) * top_;
         vec3 to = legs(dt), dv = to - vel; float dl = len(dv), am = (float)K.accel * dt; vel = dl > am ? vel + dv * (am / dl) : to; pos += vel * dt; Yard::pushOut(W, pos, vel, 0.28f);
         float fl = Yard::floorAt(W, pos, 0.42f); if (pos.y > fl + 0.02f) { vy -= 9.81f * dt; pos.y = tmax(fl, pos.y + vy * dt); if (pos.y > fl + 0.25f) {} else pos.y = damp(pos.y, fl, 14, dt); } else { vy = 0; pos.y = damp(pos.y, fl, 18, dt); }
 
@@ -204,6 +201,7 @@ struct Game {
         if (A) { for (const Heard& h : him.heard) { from(h.p, at, pan); A->play(h.id, h.gain * at, h.rate, pan); } if (him.sayNow >= 0 && him.voice.ready) { from(him.eyeMid, at, pan); A->play(him.voice.line[him.sayNow], 0.95f * at, 1, pan); } } him.heard.clear(); him.sayNow = -1;
     }
 
+#include "strike.inc"
 #include "feet.inc"
 
     // ------------------------------------------------------------------ the settings panel. Works with the pad, and with the arrow keys if there is none

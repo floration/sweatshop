@@ -14,7 +14,8 @@ CONTROLS (Xbox names, PlayStation in brackets)
                       your feet with quick touches
   LB (L1) hold        sole: your foot is on the ball, the right stick rolls it
   RB (R1) hold        strike: charges, the right stick picks the spot on the
-                      ball your boot meets. Let go to hit it, B (circle) cancels
+                      ball your boot meets. Let go to go for it, B (circle)
+                      cancels, also while you are still running up
   no button held      the right stick looks around
 
   A (cross)           scoop the ball up
@@ -33,6 +34,10 @@ Strikes go where you look. Right side of the ball bends it left, left side
 bends it right, low lifts it with backspin, high keeps it down with topspin.
 Volleys: hold RB while the ball comes at you and let go as it arrives. Your feet
 leave it alone until then, and letting go a little early or late still hits it.
+On the run you keep your speed while you charge. Let go and you run after the
+ball, put the other foot down beside it and swing at where it is going to be. If
+it is knocked away before your boot gets there, you hit it badly or miss it. Run
+away from it with the left stick and you give the strike up.
 After a strike or a trick the right stick only looks again once it has been
 back in the middle.
 
@@ -131,6 +136,7 @@ guy it only checks the man with the book, with steps only how the boots step.
   src\yard.h      the training ground
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
+  src\strike.inc  the run-up, the last step, the swing, and what a miss is
   src\feet.inc    how the boots step, roll and bend (and shaders\bend.glsl)
   src\boot.h      the shape of the boots (seams and leather: shaders\boot.glsl)
   src\guy.h       the man with the book: poses, moods, book, can, spilled drink
