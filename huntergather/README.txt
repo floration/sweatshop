@@ -24,10 +24,11 @@ find.
 
 THE MUSEUM
 A round hall with a door for each of the 11 wings: Bugs, Sea life, Animals,
-Plants, Fossils, Rocks, Artifacts, History and Art on the ground floor, Science
-up the stairs, Oddities in the basement. All of them are boarded up at first. You
-pick which one to open next: the first is free, each further one costs $25 more
-than the last, and the basement stays locked until five others are open.
+Plants, Fossils, Rocks, Artifacts, History and Art all around, Science and
+Oddities behind the big gate in the middle. All of them are boarded up at first.
+You pick which one to open next: the first is free, each further one costs $25
+more than the last. The gate is chained shut until five wings are open; then you
+have the key and unlock it yourself, for free.
 Every wing shows one piece for now, and only takes finds that belong there.
 Bringing a new one swaps it with the old one. "Look at all 11 wings" on the title
 screen opens a finished museum to walk around in, without touching your save.

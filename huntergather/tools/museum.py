@@ -1,6 +1,6 @@
 # The inside of the museum: a round hall with a door for every wing, and eleven small rooms. Used by export.py.
 # x to the east, y to the north, z up. Every room is open to the south, where the camera is, like a doll's house.
-# game.h knows the size of the stairs and of the walkable floor; change both together.
+# game.h knows the size of the big gate, the room behind it and of the walkable floor; change both together.
 import math, random
 import numpy as np
 import styles as st, wii as W, items as I
@@ -64,7 +64,9 @@ UP = R(90, 'X') @ R(180)
 def EMBLEM(): return [(I.morpho, UP), (fish_, R(0)), (I.antler, R(0)), (I.sunflower, R(0)), (I.ammonite, R(0)), (I.amethyst, R(0)), (I.mask, R(0)), (I.watch, R(0)), (palette_, R(0)), (I.microscope, R(0)), (eye_, R(0))]
 
 # ------------------------------------------------------------------ the hall
-RH = 10.; PW = 2 * RH * math.tan(math.radians(7)); RC = RH / math.cos(math.radians(7)); OW, OH, HH = 1.5, 2.35, 5.; Y0 = 9.817; LAND = 2.5; FRONT = 6.2
+RH = 10.; PW = 2 * RH * math.tan(math.radians(7)); RC = RH / math.cos(math.radians(7)); OW, OH, HH = 1.5, 2.35, 5.; Y0 = 9.817; FRONT = 6.2
+GX, SP, AX, YB = 1.75, 2.5, 2.15, 13.3  # the big gate: half its width, where the arch starts, half the width of the room behind it, that room's back wall
+def arch(x): return SP + math.sqrt(max(0, GX * GX - x * x))
 def plaque(z, col, r=.52, x=0., y=0.):
     with fine(), at(T(x, y - .02, z), R(90, 'X')): lathe([(.01, 0), (r, 0), (r, .06), (r * .93, .09), (r * .86, .07), (.01, .07)], c('brass'), 34); lathe([(.01, .072), (r * .85, .072), (r * .85, .078), (.01, .078)], c(col), 34)
 def surround(w, h, col):
@@ -89,26 +91,32 @@ def hall():
     for i, a in enumerate(ANGLE): segment(a, i)
     for a in (76, 90, -90): segment(a, None)
     with at(R(-76), T(0, RH, 0)): box((0, -.06, 2.6), (1.5, .1, 1.9), c('white')); box((0, -.1, 2.6), (1.3, .06, 1.7), c('glass')); box((0, -.14, 2.6), (.06, .05, 1.7), c('white')); box((0, -.14, 2.6), (1.3, .05, .06), c('white')); box((0, -.16, 1.62), (1.7, .24, .08), c('white'))
-    # the middle: down to the oddities on the left, a flight of stairs up to the science door
-    with at(T(0, Y0, 0)):
-        x0, x1, w, h, X = -1.75, -.45, 1.3, 2.05, 2.27
-        box(((x0 - X) / 2, .15, HH / 2), (X + x0, .3, HH), c('hwall')); box(((x1 + X) / 2, .15, HH / 2), (X - x1, .3, HH), c('hwall')); box((-1.1, .15, (h + LAND) / 2), (w, .3, LAND - h), c('hwall')); box((-1.1, .15, (LAND + h + HH) / 2), (w, .3, HH - LAND - h), c('hwall')); box((0, -.06, HH - .085), (4.7, .5, .18), c('stone'))
-        with at(T(-1.1, 0, 0)):
-            surround(w, h, 'w10'); box((0, 2.2, .3), (w, .1, 3.8), c('oddp'))
-            for s in (-1, 1): box((s * (w / 2 + .04), 1.1, .3), (.1, 2.2, 3.5), c('oddw'))
-            for i in range(6): box((0, .42 + i * .3, -.12 - i * .2), (w, .3, .2), c('stone2'))
-        with at(T(-1.1, 0, LAND)):
-            surround(w, h, 'w9'); box((0, 1.5, h / 2), (w, .1, h), c('w9')); box((0, .8, -.05), (w, 1.5, .1), c('floor')); r = random.Random(3)
-            for s in (-1, 1): box((s * (w / 2 + .04), .75, h / 2), (.1, 1.5, h), c('w9'))
-            for i in range(14): ball((r.uniform(-.6, .6), 1.44, r.uniform(.2, 1.95)), r.uniform(.012, .03), c('lampy'), 6)
-        plaque(3.95, 'w9', .5, .55); plaque(1.45, 'w10', .36, 0)
-    box((0, 9.06, LAND - .1), (4.54, 1.52, .2), c('floor')); box((0, 8.28, LAND - .1), (4.54, .06, .26), c('stone')); n = 14
-    for i in range(n): z = LAND * (i + 1) / n; y = 4.5 + 3.8 * i / n; d = 8.3 - y; box((1.3, y + d / 2, z - LAND / n / 2), (1.7, d, LAND / n), c('stone')); box((1.3, y + .137, z + .006), (1.0, .272, .012), c('carpet')); box((1.3, y - .006, z - LAND / n / 2), (1.0, .012, LAND / n), c('carpet'))
-    for x in (.45, 2.15):  # railings
-        for i in range(0, n + 1, 2): y = 4.62 + 3.7 * i / n; z = min(LAND, LAND * (i + 1) / n); tube([(x, y, z), (x, y, z + .82)], .025, c('brass'), 8)
-        tube([(x, 4.55, .98), (x, 8.32, LAND + .84)], .04, c('wood2'), 10); ball((x, 4.6, 1.06), .09, c('brass'), 16)
-    for x in np.linspace(-2.2, .45, 7): tube([(x, 8.34, LAND), (x, 8.34, LAND + .82)], .025, c('brass'), 8)
-    tube([(-2.24, 8.34, LAND + .84), (.5, 8.34, LAND + .84)], .04, c('wood2'), 10); lathe_at(-2.12, 8.46, [(.2, 0), (.2, .16), (.13, .22), (.115, 2.0), (.2, 2.12), (.2, LAND - .2)], 'stone')
+    # the middle: a big arch for the gate, and behind it a small room with the doors to science and oddities
+    X = 2.27; n = 20; A = [math.pi * k / n for k in range(n + 1)]
+    with at(T(0, Y0 + .15, 0)):
+        g = GX + .02  # the wall sits a little behind the marble
+        for s in (-1, 1): box((s * (g + X) / 2, 0, HH / 2), (X - g, .3, HH), c('hwall')); box((s * (GX + .11), -.03, SP / 2), (.22, .44, SP), c('marble')); box((s * (GX + .11), -.05, .17), (.30, .52, .34), c('stone')); box((s * (GX + .10), -.05, SP - .02), (.34, .54, .16), c('stone'))
+        for a, b in zip(A, A[1:]):
+            p, q = -g * math.cos(a), -g * math.cos(b); prism([(p, SP + g * math.sin(a)), (q, SP + g * math.sin(b)), (q, HH), (p, HH)], .3, c('hwall'))
+        for k in range(11):  # the stones of the arch
+            a, b = math.pi * k / 11 + .012, math.pi * (k + 1) / 11 - .012; t = .22; D = [a, (a + b) / 2, b]
+            if k != 5: prism_at0(0, -.03, 0, [(-GX * math.cos(u), SP + GX * math.sin(u)) for u in D] + [(-(GX + t) * math.cos(u), SP + (GX + t) * math.sin(u)) for u in D[::-1]], .44, 'marble')
+        prism_at0(0, -.06, 0, [(-.26, SP + GX - .06), (.26, SP + GX - .06), (.33, SP + GX + .36), (-.33, SP + GX + .36)], .54, 'stone'); ball((0, -.35, SP + GX + .16), (.11, .06, .11), c('brass'), 16)
+    box((0, Y0 - .06, HH - .085), (4.7, .5, .18), c('stone'))
+    box((0, (10.1 + YB) / 2, -.052), (2 * AX + .3, YB - 10.1 + .3, .1), c('floor'))
+    for s in (-1, 1):
+        box((s * (AX + .15), (10.1 + YB + .3) / 2, HH / 2), (.3, YB + .3 - 10.1, HH), c('hwall')); box((s * (AX - .03), (10.1 + YB) / 2, .55), (.06, YB - 10.1, 1.1), c('hpanel')); box((s * (AX - .04), (10.1 + YB) / 2, 1.13), (.1, YB - 10.1, .08), c('wood2')); box((s * (AX - .05), (10.1 + YB) / 2, HH - .087), (.5, YB - 10.1, .18), c('stone'))
+        with at(T(s * (AX - .02), 12.45, 2.35)): box((0, 0, 0), (.06, .16, .34), c('brass')); tube(curve([(0, 0, -.08), (-s * .16, 0, -.12), (-s * .2, 0, .04)], 5), .02, c('brass'), 8); ball((-s * .2, 0, .15), .12, c('lampy'), 20)
+    jamb = AX - 1.05 - OW / 2
+    with at(T(0, YB, 0)):
+        for x, w in ((0, .6), (-AX + jamb / 2, jamb), (AX - jamb / 2, jamb)): box((x, .15, HH / 2), (w, .3, HH), c('hwall'))
+        for x, i in ((-1.05, 9), (1.05, 10)):
+            col = 'w%d' % i
+            with at(T(x, 0, 0)):
+                for s in (-1, 1): box((s * (OW / 2 + .04), .8, OH / 2), (.1, 1.6, OH), c(col))
+                box((0, .15, (OH + HH) / 2), (OW, .3, HH - OH), c('hwall')); box((0, 1.55, OH / 2), (OW, .1, OH), c(col)); box((0, .8, -.052), (OW, 1.6, .1), c('floor')); box((0, .8, OH + .04), (OW, 1.6, .1), c(col)); surround(OW, OH, col); plaque(3.32, col); box((0, -.02, 4.4), (2.08, .06, .26), c(col))
+        box((0, -.05, HH - .083), (2 * AX, .5, .18), c('stone'))
+    box((0, 7.85, .009), (2.2, 9.7, .018), c('brass')); box((0, 7.85, .012), (2.0, 9.72, .024), c('carpet'))  # the carpet goes all the way through
     # the round spot in the middle is kept free for something very big
     ring(1.9, 3.0, .010, 'carpet'); ring(1.82, 1.9, .012, 'brass'); ring(3.0, 3.09, .012, 'brass'); box((0, -4.4, .009), (2.2, 3.3, .018), c('brass')); box((0, -4.4, .012), (2.0, 3.32, .024), c('carpet'))
     with fine(): lathe([(1.5, 0), (1.5, .14), (1.42, .18), (1.42, .30), (1.48, .34), (1.48, .40)], c('stone'), 64)
@@ -122,21 +130,42 @@ def emblems():
     E = EMBLEM()
     for i, a in enumerate(ANGLE):
         with at(R(-a), T(0, RH - .15, 3.32)): brassed(*E[i], .62)
-    with at(T(.55, Y0 - .15, 3.95)): brassed(*E[9], .60)
-    with at(T(0, Y0 - .14, 1.45)): brassed(*E[10], .46)
+    with at(T(-1.05, YB - .15, 3.32)): brassed(*E[9], .62)
+    with at(T(1.05, YB - .15, 3.32)): brassed(*E[10], .62)
 def doors():  # shut and boarded up
     for s in (-1, 1): box((s * .375, .12, OH / 2), (.74, .08, OH - .02), c('board')); box((s * .375, .07, .5), (.5, .03, .6), c('wood2')); box((s * .375, .07, 1.6), (.5, .03, 1.1), c('wood2')); ball((s * .09, .03, 1.12), .045, c('brass'), 12)
     for z, a, l in ((.55, 7, 1.95), (1.15, -9, 2.0), (1.78, 5, 1.9)):
         with at(T(0, -.17, z), R(a, 'Y')):
             box((0, 0, 0), (l, .06, .24), c('trunk'))
             for s in (-1, 1): ball((s * (l / 2 - .1), -.035, .05), .022, c('iron2'), 8); ball((s * (l / 2 - .1), -.035, -.05), .022, c('iron2'), 8)
-def gate():  # iron bars and a big lock
-    for i in range(8): x = -.56 + i * .16; tube([(x, .05, 0), (x, .05, 2.02)], .024, c('iron2'), 8)
-    for z in (.25, 1.05, 1.85): box((0, .05, z), (1.3, .05, .08), c('iron2'))
-    for z0, z1 in ((.75, 1.5), (1.5, .75)):
-        P = [(-.6 + 1.2 * t, -.03 - .02 * (k % 2), z0 + (z1 - z0) * t) for k, t in enumerate(np.linspace(0, 1, 16))]
-        for k in range(15): tube([P[k], P[k + 1]], .022 if k % 2 else .03, c('steel2'), 6)
-    box((0, -.11, 1.02), (.30, .12, .28), c('brass')); tube(curve([(-.09, -.11, 1.15), (-.09, -.11, 1.29), (0, -.11, 1.36), (.09, -.11, 1.29), (.09, -.11, 1.15)], 4), .024, c('steel'), 8); ball((0, -.175, 1.05), (.035, .01, .035), c('black'), 10); box((0, -.175, .99), (.025, .01, .08), c('black'))
+def gate(s):  # one half of the big gate, s: -1 the left one, 1 the right one. Its hinge is at x = 0, it reaches to the middle at -s * GX
+    X = lambda u: -s * (GX - u)  # u: how far from the middle of the gate
+    top = lambda u: arch(u) - .07; iron, gold = c('iron2'), c('brass')
+    box((X(GX - .06), 0, (SP + .30) / 2), (.10, .11, SP + .30), iron); box((X(.045), 0, (top(.05) + .04) / 2), (.08, .11, top(.05) - .04), iron)
+    for z, h in ((.12, .14), (1.02, .09), (1.34, .09), (SP - .02, .11)): box((X(GX / 2), 0, z), (GX - .1, .085, h), iron)
+    tube([(X(GX * math.sin(a) * .963 + .02), 0, SP + GX * math.cos(a) * .963) for a in np.linspace(0, pi / 2, 16)], .05, iron, 10)
+    U = np.linspace(.24, GX - .24, 7)
+    for u in U: tube([(X(u), 0, .1), (X(u), 0, top(u) - .02)], .027, iron, 10); ball((X(u), 0, 1.92), (.05, .05, .075), gold, 14)
+    for u in (U[:-1] + U[1:]) / 2: tube([(X(u), 0, .1), (X(u), 0, .80)], .02, iron, 8); lathe_y0(X(u), .80, gold)  # short bars with points between the long ones
+    for k in range(7): u = .20 + k * (GX - .40) / 6; ring_xz(X(u), 1.18, .098, .017, gold)  # a row of rings between the two rails
+    for u, r in ((.40, .24), (.92, .20)):  # rings in the arch
+        ring_xz(X(u), SP + .06 + r, r, .026, gold); ball((X(u), 0, SP + .06 + r), (.05, .04, .05), gold, 14)
+    for z in (.45, 1.75, SP - .02): box((X(GX - .02), 0, z), (.11, .16, .15), gold)  # hinges
+def ring_xz(x, z, r, w, col): tube([(x + r * math.cos(a), 0, z + r * math.sin(a)) for a in np.linspace(0, 2 * pi, 25)], w, col, 8)
+def lathe_y0(x, z, col):
+    with at(T(x, 0, z)): lathe([(.022, 0), (.045, .03), (.035, .06), (.004, .17)], col, 12)
+def gate_l(): gate(-1)
+def gate_r(): gate(1)
+def gatelock():  # chains across the middle and a lock as big as a head
+    b = .24 + 5 * (GX - .48) / 6  # the bar the ends are slung around
+    for z0, z1 in ((1.50, 2.30), (2.30, 1.50)):
+        P = [(-b + 2 * b * t, -.075 - .03 * math.sin(pi * t) - .015 * (k % 2), z0 + (z1 - z0) * t - .10 * math.sin(pi * t)) for k, t in enumerate(np.linspace(0, 1, 35))]
+        for k in range(34): tube([P[k], P[k + 1]], .026 if k % 2 else .038, c('steel2'), 6)
+        for x, z in ((-b, z0), (b, z1)):
+            Q = [(x + .072 * math.cos(a), .072 * math.sin(a), z + .012 * math.sin(2 * a)) for a in np.linspace(0, 2 * pi, 9)]
+            for k in range(8): tube([Q[k], Q[k + 1]], .026 if k % 2 else .036, c('steel2'), 6)
+    with fine(), at(T(0, -.12, 1.66), R(90, 'X')): lathe([(.01, 0), (.30, 0), (.32, .03), (.32, .13), (.29, .17), (.24, .17), (.22, .15), (.01, .15)], c('brass'), 40)
+    tube(curve([(-.18, -.20, 1.90), (-.18, -.20, 2.12), (0, -.20, 2.28), (.18, -.20, 2.12), (.18, -.20, 1.90)], 6), .045, c('steel'), 12); ball((0, -.275, 1.71), (.06, .012, .06), c('black'), 16); prism_at0(0, -.275, 0, [(-.025, 1.70), (-.05, 1.54), (.05, 1.54), (.025, 1.70)], .02, 'black')
 
 # ------------------------------------------------------------------ the rooms. 9.2 wide; the back wall is at y = 3.9 and people stay south of 2.8
 WW, DD, HR = 4.6, 3.9, 3.6

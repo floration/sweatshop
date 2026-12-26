@@ -81,7 +81,7 @@ struct Bot {
     void photo(int it) { if (!plan.museum || !G.lvl[T_CAM]) return; const int n = G.lvl[T_CAM] > 1 ? 3 : 2; if (G.photo[it] >= n) return; idle(7); extra += 7; G.photo[it] = n; G.rate(); G.menu = Game::M_NONE; }
     bool museum() {
         const Pt& d = G.P->pt("door"); if (!walk(V(d.x, 0, d.z + 1.2f), 0.7f)) return false; for (int n = 0; n < 200 && !G.inside; n++) tick(toward(V(d.x - G.pos.x, 0, -1.5f), false)); if (!G.inside) { stuck++; return false; } idle(1);
-        const float t0 = t; for (int n = 0; n < 24; n++) { int i = 0; while (i < (int)G.bag.size() && !useful(i)) i++; if (i >= (int)G.bag.size()) break; const int w = wingOf(G.bag[i]); if (!G.isOpen[w]) { idle(2); G.openWing(w); } idle(9.0f); if (!G.place(w, i)) { wrong++; break; } G.menu = Game::M_NONE; if (!G.qual[G.piece[w]]) { const float s = G.brush ? 8.0f : 14.0f; idle(s); extra += s; G.qual[G.piece[w]] = 1; G.rate(); G.menu = Game::M_NONE; } }      // 9 s: to the door, in, the piece, and out; then the brushing
+        const float t0 = t; for (int n = 0; n < 24; n++) { int i = 0; while (i < (int)G.bag.size() && !useful(i)) i++; if (i >= (int)G.bag.size()) break; const int w = wingOf(G.bag[i]); if (!G.isOpen[w]) { idle(2); G.openWing(w); } idle(9.0f); if (!G.place(w, i)) { wrong++; break; } G.menu = Game::M_NONE; if (!G.qual[G.piece[w]]) { const float s = G.brush ? 8.0f : 14.0f; idle(s); extra += s; G.qual[G.piece[w]] = 1; G.rate(); G.menu = Game::M_NONE; } if (G.gateReady()) { idle(6); G.openGate(); } }      // 9 s: to the door, in, the piece, and out; then the brushing
         idle(2); menus += t - t0; G.go(2); G.fadeTo = 0; idle(0.4f); return true;
     }
     bool row() {
