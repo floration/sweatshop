@@ -29,23 +29,44 @@ def rags(b, z0, z1, n, col=WRAP, grow=.0035):   # turns of rag, each a little ov
     w = (z1 - z0) / n
     for i in range(n): wound(b, z0 + i * w, z0 + (i + 1.15) * w, grow * (1, .55, .85)[i % 3], col, .0015, .25)
 def groove(b, P, r, col=DARK, k=.002): b.tube(P, r, col, k, op='cut')
-def rivet(b, x, y, z, r=.0042, col=IRON): b.ball((x, y, z), r, col, .0015)
+def rivet(b, x, y, z, r=.0042, col=IRON):       # a round head on the side of something. Turned, so it stays round on a coarse gun
+    b.turned.append(((x, y, z), (math.copysign(1, x), 0, 0), [(.0003, r * .80), (r * .45, r * .72), (r * .82, r * .45), (r, 0), (r, -r * .5), (r, -r * 1.2)], col, col, (1.35, 1.3, 1.15, .95, .7, .55), 12))
+def bar(b, p0, p1, r, col):                     # a round bar let into a side, for ribs and serrations. Turned as well: cut grooves came out ragged
+    p0, p1 = np.array(p0, float), np.array(p1, float); h = np.linalg.norm(p1 - p0) / 2; k = min(h * .4, r * 1.2)
+    b.turned.append(((p0 + p1) / 2, p1 - p0, [(.0003, h), (r * .65, h - k * .25), (r, h - k), (r, k - h), (r * .65, k * .25 - h), (.0003, -h)], col, col, (.8, .9, 1.1, 1.1, .9, .8), 8))
 
 # ---------------------------------------------------------------- the shared grip. Local space: y up along the grip, leaning 20 degrees
 LEAN = -20; GRIP = At(0, -.055, .034) @ Ro(LEAN)
 def g(*p): from_ = GRIP @ cs.Matrix.Translation(p); return tuple(from_.translation)
 def mbox(b, M, h, col, k=.004, rnd=.006, **o): h = np.array(h, float); b.ap(lambda x, y, z: rbox(x, y, z, h, rnd), -h, h, col, k, M=M, **o)
-def handle(b, col, wrap=None):
-    mbox(b, GRIP @ At(0, -.002, 0), (.0150, .062, .0215), col, .006, .012); mbox(b, GRIP @ At(0, -.058, .001), (.0168, .009, .0240), col, .003, .007)
-    if wrap:
-        for i in range(5): y = -.042 + i * .0185; mbox(b, GRIP @ At(0, y, 0) @ Ro(8 if i % 2 else 5), (.0162, .0098, .0230), wrap, .0012, .009)
+# its outline: (y along the grip, middle z, half depth, half width). It flares at the top and carries on up into the receiver, so there's never a gap
+OUTLINE = [(-.069, .0030, .0236, .0158), (-.058, .0022, .0230, .0162), (-.036, .0004, .0212, .0158), (-.010, .0008, .0220, .0170), (.016, -.0002, .0206, .0156), (.036, .0008, .0218, .0146), (.052, .0035, .0275, .0144), (.078, .0060, .0400, .0148)]
+PLOW = [(-.072, .0120, .0262, .0172), (-.058, .0085, .0244, .0176), (-.036, .0030, .0208, .0160), (-.010, .0005, .0204, .0160), (.016, -.0004, .0202, .0150), (.036, .0010, .0222, .0136), (.056, .0040, .0290, .0128), (.090, .0070, .0390, .0124)]      # an old revolver's, sweeping back at the bottom
+def smax(a, b, k): h = np.clip(.5 + .5 * (a - b) / k, 0, 1); return b * (1 - h) + a * h + k * h * (1 - h)
+def handle(b, col, top=.012, outline=OUTLINE, k=.008, ribs=None, panel=None, screws=None):      # top: how high it goes inside the gun. ribs: bars to hold on to. panel: a cheek of another clay on both sides
+    T = cs.curve(outline, 6); c, s = math.cos(math.radians(LEAN)), math.sin(math.radians(LEAN)); y0 = T[0, 0]
+    def solid(x, y, z, grow=0):
+        cz, hz, hx = [np.interp(y, T[:, 0], T[:, i]).astype(np.float32) + (grow if i > 1 else 0) for i in (1, 2, 3)]; r = (np.abs(x / hx) ** 2.6 + np.abs((z - cz) / hz) ** 2.6) ** (1 / 2.6)
+        return smax(smax((r - 1) * hx, y0 - y, .006), (y * c - z * s - .055) - top, .003)
+    lo, hi = (-.02, y0, -.045), (.02, T[-1, 0], .05); b.ap(solid, lo, hi, col, k, M=GRIP)
+    if panel: b.ap(lambda x, y, z: smax(smax(solid(x, y, z, .0011), np.abs(y + .017) - .043, .003), np.abs(z - .0008) - .0158, .003), lo, hi, panel, .0008, M=GRIP)
+    wide = lambda y: float(np.interp(y, T[:, 0], T[:, 3]))
+    if ribs:                              # five round bars let into each side
+        for q in (-1, 1):
+            for i in range(5): y = -.050 + i * .0125; x_ = q * (wide(y) + (.0008 if panel else -.0003)); bar(b, g(x_, y, -.0110), g(x_, y, .0126), .0025, ribs)
+    if screws:
+        for q in (-1, 1): s_ = g(q * wide(-.012), -.012, .001); rivet(b, *s_, .0044, screws)
+def wound_grip(b, col):       # the wood stands a hair proud of the metal it's screwed to
+    B = b.D.copy(); lo, st, n = b.lo, b.step, b.D.shape; I = np.linalg.inv(np.array(GRIP))
+    def fn(x, y, z): i = [np.clip(np.rint((v - lo[j]) / st).astype(int), 0, n[j] - 1) for j, v in enumerate((x, y, z))]; u, w = [I[r, 0] * x + I[r, 1] * y + I[r, 2] * z + I[r, 3] for r in (1, 2)]; return np.maximum(B[i[0], i[1], i[2]] - .0012, u - .034 + .30 * w)
+    b.ap(fn, (-.025, -.14, -.01), (.025, .02, .09), col, .0008)
 def trigger(b, col=GUN2):
-    b.tube([(0, .004, -.067), (0, -.026, -.071), (0, -.041, -.056), (0, -.0415, -.022), (0, -.034, .006)], .0040, col, .002); b.tube([(0, .004, -.032), (0, -.014, -.038), (0, -.030, -.034)], [.0045, .0040, .0034], IRON, .002)
-
+    f = max(0, b.step - .0018) * .9       # coarser lumps need a thicker wire, or it breaks up
+    b.tube([(0, .006, -.067), (0, -.026, -.071), (0, -.041, -.056), (0, -.0415, -.022), (0, -.034, .008)], .0042 + f, col, .002); b.tube([(0, .006, -.032), (0, -.014, -.038), (0, -.030, -.034)], [.0052 + f, .0046 + f, .0038 + f], IRON, .002)
 def rifle():
     b = Lump((-.075, -.16, -1.10), (.075, .19, .47), .0026, .6)
     loft(b, [(-.58, .006, .018, .017), (-.52, .004, .022, .024), (-.30, .003, .023, .0255), (-.18, .000, .026, .026), (-.05, .010, .020, .022), (.06, .018, .020, .019), (.13, .010, .026, .018), (.20, -.012, .040, .0205), (.32, -.034, .058, .0225), (.425, -.046, .070, .0235)], WOOD, .006, .013)
-    handle(b, WOOD2, WRAP); trigger(b)
+    handle(b, WOOD, k=.014, screws=IRON); trigger(b)
     loft(b, [(.418, -.046, .073, .0245), (.446, -.047, .073, .0235)], RUBBER[:3] + (0,), .003, .009); loft(b, [(.24, .032, .014, .017), (.39, .028, .017, .018)], WRAP, .006, .010)      # butt pad, a cheek rest of rag
     groove(b, [(-.030, -.005, .20), (-.030, -.03, .30), (-.030, -.02, .37)], .0065); groove(b, [(.030, .012, -.50), (.029, .006, -.44), (.031, .010, -.36)], .0055)                                      # cracks in the wood
     cyl(b, -.29, .115, .0225, .036, GUN, .004); b.box((0, .050, -.09), (.0135, .010, .19), GUN, .003, rnd=.004); b.box((.020, .040, -.045), (.010, .011, .042), DARK, .002, rnd=.003, op='cut')                 # receiver, its port
@@ -60,50 +81,50 @@ def rifle():
     b.box((-.037, .122, -.095), (.020, .024, .046), OLIVE, .003, (0, 0, 4), rnd=.006);
     b.disc((0, .135, -.075), (0, .156, -.075), .0125, GUN, .002, .003); b.hose([(-.044, .102, -.055), (-.046, .078, -.03), (-.032, .058, .02), (-.020, .048, .055)], .0050, RUBBER[:3] + (0,), 7, .002)
     for z in (-.135, -.060): rivet(b, -.056, .136, z)
-    b.bake('RIFLE', 4800, .8)
+    b.bake('RIFLE', 9000, .8)
     b = Lump((-.03, -.03, -.06), (.10, .06, .16), .0020, .6)       # the bolt, on its own so it can be worked. Origin on the bolt's axis, where the handle comes out
     cyl(b, -.045, .118, .0130, 0, IRON, .002); b.disc((0, 0, .112), (0, 0, .132), .0165, GUN, .002, .004); b.tube([(.010, -.002, 0), (.036, -.010, .004), (.060, -.022, .010)], [.0070, .0060, .0062], IRON, .004); b.ball((.066, -.026, .012), .0135, IRON, .004)
     b.bake('BOLT', 330, .5)
 
 def smg():
     b = Lump((-.065, -.14, -.375), (.065, .10, .185), .0022, .5)
-    handle(b, GUN2); trigger(b); loft(b, [(-.165, .028, .029, .0185), (-.02, .029, .028, .0190), (.082, .032, .025, .0185)], GUN, .004, .008); cyl(b, -.20, .085, .0170, .046, GUN, .005)
-    loft(b, [(-.285, .025, .021, .0205), (-.265, .025, .0235, .0245), (-.185, .026, .0245, .0255), (-.168, .028, .024, .0215)], GUN2, .004, .012)                # fore-end
+    loft(b, [(-.165, .028, .029, .0185), (-.02, .029, .028, .0190), (.082, .032, .025, .0185)], GUN, .004, .008); b.box((0, -.001, -.010), (.0150, .0060, .062), GUN, .004, rnd=.004); handle(b, GUN2, .010, ribs=DARK); trigger(b); cyl(b, -.20, .085, .0170, .046, GUN, .005)
+    loft(b, [(-.288, .025, .022, .0245), (-.272, .025, .0245, .0280), (-.185, .026, .0250, .0280), (-.168, .028, .024, .0225)], GUN2, .004, .012)                # fore-end, wide enough to fill the hand
     for s in (-1, 1):
-        for i in range(4): groove(b, [(s * .0275, .012, -.258 + i * .0215), (s * .0275, .040, -.262 + i * .0215)], .0040)
+        for i in range(4): bar(b, (s * .0274, .016, -.256 + i * .0215), (s * .0274, .038, -.260 + i * .0215), .0030, DARK)
     cyl(b, -.345, -.27, .0098, .030, BARREL, .002); cyl(b, -.352, -.322, .0150, .030, BARREL, .003, rnd=.004); cyl(b, -.37, -.335, .0072, .030, DARK, .001, op='cut'); cyl(b, -.292, -.16, .0088, .0545, GUN, .003)      # barrel, cocking tube
     b.tube([(-.004, .056, -.262), (-.028, .062, -.262)], [.0052, .0058], IRON, .002); b.box((0, -.002, -.099), (.0165, .015, .027), GUN, .004, rnd=.006); b.box((0, -.018, -.099), (.0118, .008, .0215), DARK, .001, rnd=.003, op='cut')     # cocking knob, magazine well
     b.ring((0, .0625, -.272), .0092, .0030, GUN, .002); b.tube([(0, .048, -.272), (0, .0625, -.272)], .0022, IRON, .001); b.disc((0, .056, .040), (0, .056, .062), .0085, GUN, .003, .003); b.box((0, .066, .052), (.0022, .008, .02), DARK, .001, rnd=.001, op='cut')      # sights
     b.box((.0165, .038, -.055), (.008, .010, .026), DARK, .002, rnd=.003, op='cut'); b.tube([(.017, .030, -.03), (.019, .030, -.075)], .0025, IRON, .001); rivet(b, -.0195, .006, -.005, .006); rivet(b, .0195, .006, -.005, .006); rivet(b, -.0195, .014, .055); rivet(b, .0195, .014, .055)
     wound(b, -.158, -.138, .0020, YELLOW, .001, .15)
     loft(b, [(.074, .034, .0275, .0205), (.096, .034, .0265, .0195)], GUN2, .002, .007); cyl(b, .092, .108, .0125, .046, IRON, .003); b.ring((0, .016, .104), .0085, .0028, IRON, .001, (0, 90, 0))       # no stock: an end cap, its nut and a ring for a sling
-    b.bake('SMG', 3400, .7)
+    b.bake('SMG', 6500, .7)
     b = Lump((-.03, -.21, -.17), (.03, .02, -.05), .0020, .5)      # its magazine, curving forward
     Q = [(-.006, -.099, 0), (-.050, -.101, 3), (-.092, -.106, 8), (-.132, -.114, 13), (-.168, -.124, 17)]
-    for (y, z, a) in Q: b.box((0, y, z), (.0108, .027, .0195), GUN2, .006, (a, 0, 0), rnd=.006)
+    for (y, z, a) in cs.curve(Q, 3): b.box((0, y, z), (.0112, .022, .0195), GUN2, .004, (a, 0, 0), rnd=.005)
     b.box((0, -.193, -.132), (.0135, .0065, .0235), GUN, .002, (17, 0, 0), rnd=.004)
-    for s in (-1, 1): groove(b, [(s * .0125, -.03, -.100), (s * .0125, -.10, -.107), (s * .0125, -.165, -.123)], .0030)
+    for s in (-1, 1): groove(b, [(s * .0125, -.03, -.100), (s * .0125, -.10, -.107), (s * .0125, -.165, -.123)], .0026, None)      # a pressed rib, not a slot
     b.box((0, -.118, -.111), (.0120, .011, .0208), YELLOW, .001, (11, 0, 0), rnd=.006); b.tube([(0, .004, -.088), (0, .004, -.106)], [.0055, .003], BRASS, .001)
     b.bake('SMAG', 360, .5)
 
 def pistol():                                  # a chunky service pistol in three pieces: frame, slide, magazine
     b = Lump((-.04, -.145, -.185), (.04, .085, .085), .0017, .42)
-    loft(b, [(-.142, .010, .0085, .0125), (-.075, .009, .0110, .0138), (.030, .007, .0130, .0142), (.052, .011, .0080, .0125)], GUN2, .004, .005); handle(b, GUN2, WRAP); trigger(b)
+    loft(b, [(-.142, .010, .0085, .0125), (-.075, .009, .0110, .0138), (.030, .007, .0130, .0142), (.052, .011, .0080, .0125)], GUN2, .004, .005); b.box((0, .0190, -.046), (.0100, .0070, .094), GUN2, .002, rnd=.002); handle(b, GUN2, .014, ribs=DARK, panel=WOOD2); trigger(b)      # rails that run up inside the slide, so no light gets between them
     b.tube([(0, .004, .040), (0, .000, .060), (0, -.006, .068)], [.0115, .0100, .0065], GUN2, .005)        # the tang over the hand
     cyl(b, -.166, .0, .0082, .0385, BARREL, .001, rnd=.002); cyl(b, -.18, -.120, .0054, .0385, DARK, .001, op='cut'); b.box((0, .0375, -.042), (.0085, .0100, .0205), IRON, .001, rnd=.003)      # barrel and chamber, seen through the slide
     mbox(b, GRIP @ At(0, -.066, 0), (.0118, .010, .0170), DARK, .001, .003, op='cut'); b.box((-.0150, .008, -.020), (.0030, .0040, .0130), IRON, .001, (0, 0, 0), rnd=.002)     # an open well, slide catch
     for z in (-.060, .030): rivet(b, .0142, .008, z, .0034); rivet(b, -.0142, .008, z, .0034)
     for z in (-.128, -.114, -.100): groove(b, [(-.014, .0015, z), (.014, .0015, z)], .0022)
-    b.bake('PISTOL', 2200, .5)
+    b.bake('PISTOL', 3400, .5)
     b = Lump((-.03, .005, -.175), (.03, .085, .075), .0016, .42)
     loft(b, [(-.158, .036, .0170, .0140), (-.146, .0375, .0185, .0160), (.030, .0380, .0190, .0165), (.054, .0370, .0175, .0150)], GUN, .003, .0052)
     cyl(b, -.17, -.125, .0100, .0385, DARK, .001, op='cut'); b.box((.0065, .0520, -.042), (.0125, .0125, .0225), DARK, .0015, rnd=.003, op='cut')
     for s in (-1, 1):
-        for i in range(5): groove(b, [(s * .0178, .024, .010 + i * .0082), (s * .0178, .052, .006 + i * .0082)], .0021)
-        for i in range(3): groove(b, [(s * .0178, .026, -.136 + i * .0085), (s * .0178, .050, -.140 + i * .0085)], .0020)
+        for i in range(5): bar(b, (s * .0160, .026, .011 + i * .0076), (s * .0160, .050, .007 + i * .0076), .0019, DARK)
+        for i in range(3): bar(b, (s * .0156, .027, -.137 + i * .0076), (s * .0156, .049, -.141 + i * .0076), .0019, DARK)
     b.box((0, .0590, -.140), (.0024, .0055, .0050), GUN2, .001, rnd=.0015); b.ball((0, .0618, -.1345), .0022, ('#c9a13a', .5, 0, 0), .0006); b.box((0, .0585, .040), (.0098, .0058, .0055), GUN2, .001, rnd=.002); b.box((0, .0640, .040), (.0030, .0048, .010), DARK, .0006, rnd=.001, op='cut')
     wound(b, -.112, -.090, .0014, YELLOW, .0006, .18); b.ball((-.016, .044, -.02), (.004, .010, .018), RUSTY, .001, op='paint'); b.ball((.016, .030, .000), (.004, .007, .014), RUSTY, .001, op='paint'); b.tube([(-.0170, .046, -.075), (-.0172, .040, -.058)], .0010, None, .001, op='cut')
-    b.bake('PSLIDE', 2000, .5)
+    b.bake('PSLIDE', 3400, .5)
     b = Lump((-.03, -.15, -.02), (.03, .03, .10), .0017, .42)
     mbox(b, GRIP @ At(0, -.005, 0), (.0105, .062, .0155), GUN, .002, .004); mbox(b, GRIP @ At(0, -.0705, -.001), (.0155, .0052, .0225), GUN2, .001, .004); b.tube([g(0, .060, .010), g(0, .060, -.010)], [.0050, .0030], BRASS, .001)
     for i in range(4): b.ball(g(-.0108, -.035 + i * .020, .004), .0022, DARK, .0006, op='cut')
@@ -111,8 +132,10 @@ def pistol():                                  # a chunky service pistol in thre
 
 def revolver():
     b = Lump((-.045, -.15, -.27), (.045, .10, .115), .0018, .45)
-    mbox(b, GRIP @ At(0, .012, 0), (.0135, .050, .0200), WOOD, .006, .011); b.tube([g(0, -.030, .002), g(0, -.055, .006), g(0, -.066, .012)], [.0175, .0195, .0165], WOOD, .010); rivet(b, *g(.0145, -.01, 0), .0045, BRASS); rivet(b, *g(-.0145, -.01, 0), .0045, BRASS)      # a bird's head of wood
-    trigger(b, GUN); loft(b, [(-.092, .030, .0290, .0115), (-.070, .030, .0300, .0125), (.012, .030, .0290, .0125), (.034, .020, .0230, .0110)], GUN, .003, .005); b.box((0, .030, -.036), (.03, .0265, .0325), DARK, .001, rnd=.003, op='cut')      # frame, with a window for the cylinder
+    loft(b, [(-.092, .030, .0290, .0115), (-.070, .030, .0300, .0125), (.012, .030, .0290, .0125), (.034, .020, .0230, .0110)], GUN, .003, .005); b.box((0, .030, -.036), (.03, .0265, .0325), DARK, .001, rnd=.003, op='cut')      # frame, with a window for the cylinder
+    handle(b, GUN, .034, PLOW, .006); b.box((0, .030, -.036), (.03, .0265, .0325), DARK, .001, rnd=.003, op='cut'); b.box((0, -.0030, -.036), (.0112, .0055, .054), GUN, .003, rnd=.004)      # the frame itself runs down into the grip, a strap closes it under the cylinder, the wood sits on it
+    b.ap(lambda x, y, z: np.maximum(y - .034 + .30 * z, -.09 - y), (-.03, -.09, -.05), (.03, .06, .06), WOOD, .001, op='paint', M=GRIP); wound_grip(b, WOOD); trigger(b, GUN)
+    for q in (-1, 1): s_ = g(q * .0166, -.004, .001); rivet(b, *s_, .0046, BRASS)
     b.box((0, .0605, -.036), (.0085, .0045, .06), GUN, .002, rnd=.002); cyl(b, -.245, -.088, .0118, .044, BARREL, .003); cyl(b, -.236, -.088, .0072, .0225, GUN, .003); b.box((0, .034, -.165), (.0048, .013, .072), GUN, .002, rnd=.002); b.box((0, .0585, -.165), (.0040, .0050, .078), GUN, .002, rnd=.002); cyl(b, -.26, -.205, .0066, .044, DARK, .001, op='cut')
     for i in range(4): b.box((0, .058, -.120 - i * .024), (.02, .0030, .0052), DARK, .001, rnd=.0015, op='cut')
     b.tube([(0, .030, .030), (0, .048, .038), (0, .057, .046), (0, .058, .054)], [.0062, .0056, .0050, .0044], GUN2, .003); b.box((0, .0655, -.236), (.0020, .0050, .0060), ('#b98f2e', .4, 0, 0), .001, rnd=.0015); b.box((0, .0655, .012), (.0070, .0030, .0040), GUN2, .001, rnd=.001); b.box((0, .0675, .012), (.0018, .0030, .008), DARK, .0006, rnd=.0008, op='cut')
@@ -127,7 +150,7 @@ def revolver():
 
 def launcher():                                # a six-shot drum launcher made of plumbing
     b = Lump((-.09, -.15, -.67), (.09, .16, .40), .0030, .7)
-    handle(b, WOOD2, WRAP); trigger(b); b.box((0, .020, -.015), (.0185, .022, .075), GUN2, .005, rnd=.008); cyl(b, -.215, -.072, .0120, .032, IRON, .002)
+    b.box((0, .020, -.015), (.0185, .022, .075), GUN2, .005, rnd=.008); handle(b, WOOD2, screws=IRON); trigger(b); cyl(b, -.215, -.072, .0120, .032, IRON, .002)
     cyl(b, -.198, -.090, .0660, .032, OLIVE, .003, rnd=.010); cyl(b, -.090, -.076, .0560, .032, GUN, .003, rnd=.005); cyl(b, -.215, -.198, .0600, .032, GUN, .003, rnd=.005)
     for i in range(6): a = (i + .5) * math.pi / 3; c, s = math.cos(a), math.sin(a); b.tube([(c * .072, .032 + s * .072, -.205), (c * .072, .032 + s * .072, -.085)], .0100, None, .004, op='cut')
     cyl(b, -.60, -.205, .0385, .045, GUN, .004, rnd=.005); cyl(b, -.635, -.575, .0455, .045, BARREL, .004, rnd=.007); cyl(b, -.66, -.52, .0320, .045, DARK, .001, op='cut'); b.ring((0, .045, -.45), .0385, .0060, GUN2, .003); b.ring((0, .045, -.245), .0390, .0070, GUN2, .003)
@@ -137,7 +160,7 @@ def launcher():                                # a six-shot drum launcher made o
     loft(b, [(.050, .020, .020, .0165), (.10, .016, .019, .0165), (.18, -.004, .030, .0190), (.31, -.018, .056, .0210)], WOOD, .006, .012); loft(b, [(.300, -.018, .060, .0225), (.330, -.018, .060, .0215)], RUBBER[:3] + (0,), .003, .009); rags(b, .150, .215, 3)
     for s in (-1, 1): rivet(b, s * .0195, .030, .010, .0055); rivet(b, s * .0195, .012, .035, .0045)
     b.ball((.030, .062, -.36), (.020, .014, .05), RUSTY, .001, op='paint'); b.ball((-.036, .05, -.30), (.010, .02, .03), RUSTY, .001, op='paint')
-    b.bake('LAUNCHER', 4400, .8)
+    b.bake('LAUNCHER', 8000, .8)
 
 def rpg():
     b = Lump((-.115, -.15, -.90), (.115, .20, .57), .0036, .8)
@@ -146,17 +169,17 @@ def rpg():
     cyl(b, -.17, .19, .0590, .066, WOOD, .003, rnd=.010)                                                      # a wooden shroud against the heat
     for z in (-.11, .02, .13): groove(b, [(.061, .02, z), (.063, .07, z + .004), (.045, .115, z)], .0035)
     for z in (-.175, .195): b.ring((0, .066, z), .0570, .0070, GUN2, .003)
-    handle(b, WOOD2, WRAP); trigger(b); b.box((0, .006, -.012), (.0165, .015, .062), GUN2, .004, rnd=.006)
+    b.box((0, .006, -.012), (.0165, .015, .064), GUN2, .004, rnd=.006); handle(b, WOOD2, screws=IRON); trigger(b)
     loft(b, [(-.545, .004, .013, .016), (-.525, -.001, .0185, .0245), (-.275, -.001, .0185, .0255), (-.255, .004, .013, .018)], WOOD2, .006, .012); b.ring((0, .066, -.235), .0520, .0065, GUN2, .003); b.ring((0, .066, -.565), .0520, .0065, GUN2, .003)
     for i in range(3): wound(b, -.700 + i * .024, -.686 + i * .024, .0024, (YELLOW, SOOT, YELLOW)[i], .0008, .3)
     rags(b, .245, .345, 4); b.tube([(.045, .030, .30), (.058, .0, .31), (.050, -.040, .30)], [.008, .007, .004], WRAP, .005)
     b.box((-.058, .118, -.185), (.0200, .030, .050), GUN2, .004, (0, 0, 8), rnd=.007); b.box((-.044, .090, -.185), (.010, .018, .020), GUN, .004, rnd=.004); b.disc((-.060, .122, -.238), (-.060, .122, -.262), .0170, GUN, .003, .004); b.disc((-.060, .122, -.27), (-.060, .122, -.252), .0125, DARK, .001, .002, op='cut'); b.ball((-.060, .122, -.250), (.0122, .0122, .004), GLASS, .001); b.disc((-.060, .122, -.137), (-.060, .122, -.118), .0150, RUBBER[:3] + (0,), .003, .004)     # sight
     b.box((0, .122, -.70), (.0030, .012, .0060), GUN, .002, rnd=.002); b.ball((.044, .09, -.42), (.018, .03, .06), RUSTY, .001, op='paint'); b.ball((-.046, .05, -.50), (.018, .02, .04), RUSTY, .001, op='paint')
-    b.bake('RPG', 5000, .9)
+    b.bake('RPG', 9000, .9)
 
 def rail():                                    # two rails, a row of coils, a car battery's worth of capacitors
     b = Lump((-.10, -.15, -1.08), (.10, .17, .36), .0031, .7)
-    handle(b, GUN2, WRAP); trigger(b); loft(b, [(-.24, .038, .040, .0290), (-.20, .038, .046, .0330), (.04, .036, .044, .0320), (.10, .030, .034, .0260)], GUN2, .004, .010); wound(b, -.232, -.212, .0020, YELLOW, .0008, .25)
+    handle(b, GUN2, ribs=DARK); trigger(b); loft(b, [(-.24, .038, .040, .0290), (-.20, .038, .046, .0330), (.04, .036, .044, .0320), (.10, .030, .034, .0260)], GUN2, .004, .010); wound(b, -.232, -.212, .0020, YELLOW, .0008, .25)
     for y in (.012, .064): b.box((0, y, -.62), (.0125, .0085, .42), IRON, .003, rnd=.004); b.box((0, y + (.0065 if y < .03 else -.0065), -.72), (.0055, .0050, .34), COPPER, .001, rnd=.002)
     for i in range(7):
         z = -.305 - i * .095; b.box((0, .038, z), (.0230, .042, .0110), GUN, .003, (0, 0, (-3, 2, 4, -2, 0, 3, -4)[i]), rnd=.007); b.box((0, .038, z), (.0075, .0155, .03), DARK, .001, rnd=.004, op='cut'); wound(b, z - .0070, z + .0070, .0030, COPPER, .0008)
@@ -168,7 +191,7 @@ def rail():                                    # two rails, a row of coils, a ca
     b.box((.024, .096, -.110), (.0150, .020, .040), GUN, .003, (0, 0, -6), rnd=.005); b.disc((.030, .098, -.074), (.030, .098, -.062), .0110, BRASS, .001, .002); b.disc((.030, .098, -.066), (.030, .098, -.058), .0085, GLASS, .001, .002)       # a dial, turned to whoever holds it
     loft(b, [(.09, .028, .026, .0210), (.13, .020, .022, .0175), (.20, .000, .036, .0195), (.29, -.014, .058, .0215)], OLIVE, .005, .010); loft(b, [(.282, -.014, .062, .0230), (.312, -.014, .062, .0220)], RUBBER[:3] + (0,), .003, .009); rags(b, .135, .180, 2)
     for s in (-1, 1): rivet(b, s * .0335, .012, -.17, .0050); rivet(b, s * .0325, .012, .02, .0050)
-    b.bake('RAIL', 4600, .7)
+    b.bake('RAIL', 8500, .7)
 
 def thrown():
     b = Lump((-.17, -.17, -.54), (.17, .17, .50), .0045, 1.)       # the rocket, nose toward -z
@@ -184,7 +207,7 @@ def thrown():
     b = Lump((-.05, -.06, -.33), (.05, .06, .05), .0015, .45)      # the throwing knife: ground from an old file
     B = np.array([(-.312, -.012, .0025), (-.300, -.011, .0060), (-.262, -.004, .0155), (-.20, .000, .0205), (-.128, .000, .0190), (-.105, .000, .0135)])
     def blade(x, y, z): c, h = np.interp(z, B[:, 0], B[:, 1]), np.interp(z, B[:, 0], B[:, 2]); q = np.clip((c + h - y) / (2 * h), 0, 1); hx = .0010 + .0030 * np.clip((1 - q) * 2.2, 0, 1); return np.maximum(np.maximum(np.abs(x) - hx, np.abs(y - c) - h), np.maximum(-.312 - z, z + .10)) * .9
-    b.ap(blade, (-.004, -.03, -.313), (.004, .03, -.10), BLADE, .001); loft(b, [(-.114, 0, .0165, .0085), (-.100, 0, .0165, .0085)], GUN, .002, .004); loft(b, [(-.105, 0, .0125, .0090), (-.05, 0, .0150, .0110), (-.005, 0, .0130, .0100)], WOOD2, .003, .008)
+    b.ap(blade, (-.004, -.03, -.313), (.004, .03, -.10), BLADE, .001); loft(b, [(-.114, 0, .0165, .0085), (-.100, 0, .0165, .0085)], GUN, .002, .004); loft(b, [(-.105, 0, .0140, .0115), (-.05, 0, .0168, .0148), (-.005, 0, .0150, .0125)], WOOD2, .003, .011)      # thick enough to fill a fist
     for i in range(9): z = -.098 + i * .0105; wound(b, z, z + .0092, .0018, STR if i % 4 else WRAP, .0008, .25)
     cyl(b, -.006, .012, .0170, 0, GUN, .002, rnd=.005); b.disc((-.03, 0, .003), (.03, 0, .003), .0062, DARK, .001, .001, op='cut'); b.tube([(.003, .012, -.13), (.004, .016, -.20)], .0012, SOOT, .001, op='paint'); b.ball((.004, -.004, -.225), (.004, .010, .02), RUSTY, .001, op='paint'); b.bake('KNIFE', 1500, .35)
     b = Lump((-.17, -.035, -.17), (.17, .035, .17), .0030, .5)     # a frisbee rolled out of one lump: domed, a fat rim, hollow below. Pale, the game tints it
@@ -203,15 +226,24 @@ def bat():
         c, s = math.cos(a), math.sin(a); t = (-.008, .010, .004, -.012, .006, .012, -.006)[i]; b.tube([(c * .026, s * .026, z), (c * .050, s * .050, z + t * .4), (c * .064, s * .064, z + t)], [.0034, .0032, .0022], RUSTY if i % 3 else IRON, .002, 3); c, s = -c, -s; b.ball((c * .0350, s * .0350, z), .0062, IRON, .0015)
     b.ball((.0, .030, -.79), (.024, .012, .045), ('#3a0f0a', .5, .3, 0), .001, op='paint'); b.ball((-.028, -.01, -.70), (.012, .02, .03), ('#3a0f0a', .5, .3, 0), .001, op='paint'); b.bake('BAT', 2400, .8)
 
-def glove():                                   # a fat old boxing glove, a right hand: knuckles toward -z, thumb on the left. Pale, the game tints it
-    b = Lump((-.27, -.23, -.34), (.25, .23, .32), .0062, 1.6)
-    b.ball((0, -.004, -.045), (.180, .158, .195), PALE, .03); b.ball((.004, .050, -.165), (.170, .118, .128), PALE, .035); b.ball((.002, -.062, -.160), (.140, .070, .110), PALE, .025)      # hand, knuckles, curled fingertips below
-    b.tube([(-.120, -.040, .060), (-.178, -.032, -.020), (-.184, -.018, -.110), (-.150, -.010, -.180)], [.058, .062, .058, .046], PALE, .012)                                               # the thumb, laid along the side
-    b.tube([(0, -.004, .06), (0, -.004, .16), (0, -.004, .270)], [.120, .122, .142], PALE, .03, 4); cyl(b, .278, .36, .3, 0, None, .004, op='cut'); wound(b, .115, .178, .010, PALE2, .004); wound(b, .245, .275, .009, PALE2, .004); cyl(b, .235, .34, .118, -.004, HOLE, .004, rnd=.01, op='cut')
-    groove(b, [(-.150, -.028, -.215), (-.06, -.022, -.278), (.06, -.022, -.282), (.145, -.026, -.215)], .0095, PALE2, .012)            # the seam over the knuckles
-    for i in range(4): z = .030 + i * .026; y = -.147 + .0075 * i; b.tube([(-.034, y + .006, z), (0, y, z + .013), (.034, y + .006, z + .026)], .0085, LACE, .004)                # laces across the palm side
-    b.tube([(-.050, .134, .142), (.012, .142, .148), (.060, .130, .144)], [.016, .020, .016], PALE2, .006); b.ball((.095, .150, -.10), (.045, .028, .05), None, .03, op='cut'); b.ball((-.05, .182, -.13), (.045, .022, .035), None, .03, op='cut')
-    b.bake('GLOVE', 2800, 1.6)
+def glove():                                   # a real boxing glove, a right hand: knuckles toward -z, thumb on the left. Pale, the game tints it
+    b = Lump((-.27, -.24, -.36), (.24, .24, .33), .0050, 1.3); PALE, PALE2, LACE = [(c, 1.04, .1, .3) for c in ('#a2a29e', '#5e5e5b', '#d4d4ce')]      # shine over 1: the shader's smooth leather
+    # the mitt: one long pillow that starts at the wrist, swells over the knuckles and curls back under to the fingertips
+    Q = cs.curve([(0, -.006, .115), (0, .008, .030), (0, .026, -.060), (0, .020, -.135), (0, -.040, -.170), (0, -.085, -.125)], 8); R = np.interp(np.linspace(0, 5, len(Q)), range(6), [.108, .134, .152, .150, .124, .088])
+    b.ap(lambda x, y, z: polydist(x / 1.14, y, z, Q, R), (-.19, -.19, -.31), (.19, .19, .23), PALE, .03)
+    b.tube([(-.13, -.158, -.030), (0, -.172, -.042), (.13, -.150, -.030)], .016, None, .035, op='cut')      # the fold between fingertips and palm
+    b.tube([(0, -.004, .09), (0, -.004, .16), (0, -.004, .285)], [.112, .110, .126], PALE, .030, 5)            # the cuff
+    B = b.D.copy(); lo, st, n = b.lo, b.step, b.D.shape
+    def skin(x, y, z): i = [np.clip(np.rint((v - lo[j]) / st).astype(int), 0, n[j] - 1) for j, v in enumerate((x, y, z))]; return B[i[0], i[1], i[2]]
+    whole = ((-.26, -.23, -.35), (.23, .23, .32))
+    b.ap(lambda x, y, z: np.maximum(np.hypot(skin(x, y, z), y + .030 + .10 * z) - .0062, z - .125), *whole, PALE2, .004)      # piping all the way round, where the back is sewn to the palm
+    b.tube([(-.112, -.052, .085), (-.158, -.058, .020), (-.176, -.052, -.060), (-.158, -.046, -.128)], [.050, .058, .058, .047], PALE, .010, 8)      # the thumb, sewn on along the side
+    b.tube([(-.140, -.004, .040), (-.178, .004, -.020), (-.190, .002, -.080), (-.168, -.006, -.145)], .0050, PALE2, .004, 8)                         # its own seam
+    b.ap(lambda x, y, z: np.maximum(np.abs(skin(x, y, z) - .004) - .008, np.abs(z - .185) - .036), *whole, PALE2, .005)                               # a wide strap round the wrist
+    b.ap(lambda x, y, z: np.maximum.reduce([np.abs(skin(x, y, z) - .014) - .008, np.abs(z - .185) - .031, np.abs(x - .020) - .058, -y]), *whole, LACE, .005)      # its end, stuck down on top
+    b.ap(lambda x, y, z: np.hypot(skin(x, y, z), z - .283) - .0125, *whole, PALE2, .006); cyl(b, .296, .36, .3, 0, None, .004, op='cut'); b.tube([(0, -.004, .215), (0, -.004, .34)], [.070, .098], HOLE, .010, op='cut')      # a rolled lip, thick padding inside it
+    b.turned.append(((0, -.004, .290), (0, 0, 1), [(.0770, -.030), (.0800, .000), (.0860, .0085), (.0940, .0095), (.1010, .0060), (.1050, -.006)], PALE2, HOLE, (.4, .7, 1.1, 1.25, 1.0, .75), 40))      # a round lip on the opening: it's what you look at all game
+    b.mottle = 0; b.bake('GLOVE', 6000, .10)      # leather, stretched tight: hardly a dent in it
 
 # ---------------------------------------------------------------- the hands. sleeve: your own, with a forearm on it; without: other people's, to go on the end of an arm (src/pose.h)
 G = GLOVE
@@ -223,19 +255,22 @@ def arm(b, w, d, sleeve):
 def hand_right(name, sleeve, tris):            # round the grip, the first finger on the trigger
     b = Lump((-.075, -.36 if sleeve else -.14, -.10), (.24 if sleeve else .08, .05, .52 if sleeve else .17), .0034 if sleeve else .0029)
     mbox(b, GRIP @ At(.0320, -.004, .010), (.0155, .041, .034), G, .010, .013); mbox(b, GRIP @ At(.0480, -.003, .002), (.0065, .029, .023), PLATE, .004, .006)
-    for i in range(3): y = .0170 - .0212 * i; b.tube([g(.034, y, -.012), g(.024, y, -.036), g(.000, y, -.0405), g(-.023, y, -.032), g(-.0285, y, -.006)], [.0140, .0138, .0132, .0127, .0112], G, .0026)
+    b.tube([g(.017, .020, .0385), g(.015, -.008, .0400), g(.018, -.034, .0385)], [.0165, .0180, .0165], G, .010); b.tube([g(.022, .026, .040), g(.000, .0305, .0385), g(-.016, .030, .0330)], [.0160, .0150, .0140], G, .008)      # the heel of the hand and the web of the thumb, tight against the back of the grip
+    for i in range(3): y = .0170 - .0212 * i; b.tube([g(.034, y, -.010), g(.024, y, -.030), g(.000, y, -.0352), g(-.022, y, -.0285), g(-.0287, y, -.004), g(-.0280, y, .003)], [.0140, .0138, .0132, .0127, .0116, .0105], G, .0026)
     b.tube([(.036, -.024, .012), (.032, -.019, -.022), (.020, -.017, -.048), (.004, -.018, -.0555)], [.0145, .0130, .0118, .0102], G, .0030)
     b.tube([g(.020, .026, .038), g(-.008, .034, .036), g(-.027, .036, .012), g(-.0285, .033, -.016)], [.0165, .0150, .0132, .0112], G, .005); b.tube([g(.026, -.006, .036), (.016, -.050, .112)], [.032, .034], G, .012); arm(b, (.016, -.050, .112), (.28, -.50, .82), sleeve); b.bake(name, tris, .5)
 def hand_left(name, sleeve, tris):             # palm up under a fore-end. The origin is .0305 above the palm, in the middle of what lies in it
     b = Lump((-.33 if sleeve else -.09, -.38 if sleeve else -.12, -.08), (.08, .05, .46 if sleeve else .14), .0036 if sleeve else .0030)
     b.box((-.001, -.0465, .002), (.034, .0155, .042), G, .010, rnd=.013); b.box((-.001, -.0610, .000), (.024, .0060, .028), PLATE, .004, rnd=.005)
-    for i in range(4): z = -.0325 + .0215 * i; b.tube([(.020, -.050, z), (.038, -.043, z), (.0445, -.022, z), (.0390, .001, z)], [.0140, .0138, .0130, .0112], G, .0028)
-    b.tube([(-.020, -.049, .030), (-.0405, -.034, .010), (-.0425, -.006, -.014)], [.0168, .0148, .0118], G, .006); b.tube([(0, -.059, .034), (-.022, -.072, .085)], [.033, .034], G, .012); arm(b, (-.022, -.072, .085), (-.48, -.49, .73), sleeve); b.bake(name, tris, .5)
+    for i in range(4): z = -.0325 + .0215 * i; b.tube([(.018, -.049, z), (.0345, -.042, z), (.0395, -.022, z), (.0352, .000, z)], [.0140, .0138, .0130, .0112], G, .0028)
+    b.tube([(-.018, -.047, .032), (-.0365, -.032, .014), (-.0362, -.016, -.010), (-.0335, -.012, -.036)], [.0172, .0152, .0126, .0106], G, .006)      # the thumb lies along the side, pointing down the barrel
+    b.tube([(0, -.059, .034), (-.022, -.072, .085)], [.033, .034], G, .012); arm(b, (-.022, -.072, .085), (-.48, -.49, .73), sleeve); b.bake(name, tris, .5)
 def hand_support(name, sleeve, tris):          # the left hand folded over the right one on a pistol, thumb forward
     b = Lump((-.37 if sleeve else -.10, -.42 if sleeve else -.16, -.11), (.07, .03, .43 if sleeve else .14), .0036 if sleeve else .0030)
     mbox(b, GRIP @ At(-.0560, -.016, .006), (.0145, .040, .036), G, .010, .013); mbox(b, GRIP @ At(-.0710, -.015, .002), (.0060, .027, .024), PLATE, .004, .005)
-    for i in range(4): y = .0150 - .0208 * i; b.tube([g(-.053, y, -.024), g(-.036, y, -.054), g(-.002, y, -.0665), g(.030, y, -.056), g(.047, y, -.034)], [.0138, .0136, .0130, .0125, .0110], G, .0026)
-    b.tube([g(-.054, .010, .030), g(-.053, .017, -.004), (-.034, -.021, -.032), (-.0250, -.006, -.062)], [.0165, .0148, .0130, .0110], G, .005); b.tube([g(-.052, -.022, .030), (-.050, -.088, .085)], [.032, .034], G, .012); arm(b, (-.050, -.088, .085), (-.50, -.56, .66), sleeve); b.bake(name, tris, .5)
+    mbox(b, GRIP @ At(-.0320, -.016, .0250), (.0150, .036, .0165), G, .010, .011); b.tube([g(-.036, .010, .034), g(-.034, -.014, .037), g(-.038, -.038, .034)], [.0150, .0165, .0150], G, .008)      # its heel fills what the right hand leaves open
+    for i in range(4): y = .0150 - .0208 * i; b.tube([g(-.053, y, -.020), g(-.036, y, -.048), g(-.002, y, -.0605), g(.030, y, -.051), g(.047, y, -.031)], [.0138, .0136, .0130, .0125, .0110], G, .0026)
+    b.tube([g(-.048, .008, .032), g(-.047, .017, .002), (-.0290, -.012, -.022), (-.0232, .001, -.054)], [.0170, .0150, .0130, .0112], G, .006); b.tube([g(-.052, -.022, .030), (-.050, -.088, .085)], [.032, .034], G, .012); arm(b, (-.050, -.088, .085), (-.50, -.56, .66), sleeve); b.bake(name, tris, .5)
 def hands():
     for own in (1, 0): hand_right('GUNR' if own else 'HANDR', own, 2000 if own else 520); hand_left('GUNL' if own else 'HANDL', own, 2000 if own else 460); hand_support('GUNP' if own else 'HANDP', own, 2000 if own else 460)
 

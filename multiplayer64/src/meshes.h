@@ -67,7 +67,7 @@ struct MeshBuilder {
     // one sculpted part out of a clay_*.inc. p: mesh, first vertex, first triangle, triangles
     void clay(const short (*V_)[7], const unsigned short (*T_)[8], const int* p) {
         for (int k = 0; k < p[3]; k++) { const unsigned short* t = T_[p[2] + k];
-            for (int q = 0; q < 3; q++) { const short* s = V_[p[1] + t[q]]; Vtx o; for (int a = 0; a < 3; a++) { o.p[a] = s[a] * 1e-4f; o.n[a] = (int8_t)s[3 + a]; o.c[a] = (u8)clampf(t[3 + a] * s[6] / 128.0f, 0, 255); } o.n[3] = (int8_t)(24 + t[7] * 36 / 100); o.c[3] = (u8)t[6]; v.push_back(o); } }   // n.w 24..60: clay, dull to shiny
+            for (int q = 0; q < 3; q++) { const short* s = V_[p[1] + t[q]]; Vtx o; for (int a = 0; a < 3; a++) { o.p[a] = s[a] * 1e-4f; o.n[a] = (int8_t)s[3 + a]; o.c[a] = (u8)clampf(t[3 + a] * s[6] / 128.0f, 0, 255); } o.n[3] = (int8_t)(24 + t[7] * 36 / 100); o.c[3] = (u8)t[6]; v.push_back(o); } }   // n.w 24..60: clay, dull to shiny. 61: smooth leather
     }
     void build() {
         // --- the hazmat soldier, sculpted in clay by tools/clay_soldier.py: hood, gas mask with two lamps for eyes, tanks, gauntlets, coat tails, first-person arms ---

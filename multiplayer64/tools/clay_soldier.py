@@ -62,6 +62,7 @@ def rbox(x, y, z, h, rnd):
     q = [np.abs(v) - (h[i] - rnd) for i, v in enumerate((x, y, z))]; return np.sqrt(sum(np.maximum(v, 0) ** 2 for v in q)) + np.minimum(np.maximum(np.maximum(q[0], q[1]), q[2]), 0) - rnd
 
 class Lump:
+    mottle = 1.                                # how badly mixed the clay is
     def __init__(s, lo, hi, step=.0045, wash=1.):      # wash: how far the shading in dents and on edges reaches, smaller for smaller things
         s.wash = wash; s.lo, s.step = np.array(lo, float), step; n = np.ceil((np.array(hi, float) - s.lo) / step).astype(int) + 1
         s.D = np.full(n, 1, np.float32); s.C = np.zeros((*n, 6), np.float32); s.turned = []      # rims added after the sculpting, see turn()
@@ -125,9 +126,9 @@ class Lump:
         st = s.step; g = (v - s.lo) / st; N = s.grad(g, 1.8); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
         # wash: dark in every dent and seam, near and far. dry brush: light on whatever sticks out. mottle: badly mixed clay
         w = s.wash; near = 1 - np.clip(sample(s.D, g + N * .018 * w / st) / (.018 * w), 0, 1); far = 1 - np.clip(sample(s.D, g + N * .05 * w / st) / (.05 * w), 0, 1); out = 1 - np.clip(-sample(s.D, g - N * .022 * w / st) / (.022 * w), 0, 1)
-        shade = (1 - .50 * np.clip(near * 1.6, 0, 1)) * (1 - .45 * np.clip(far * 1.2, 0, 1)) * (1 + .75 * np.clip(out - .10, 0, 1)) * (1 + .09 * np.clip(noise(v, 5, 2), -2, 2))
+        shade = (1 - .50 * np.clip(near * 1.6, 0, 1)) * (1 - .45 * np.clip(far * 1.2, 0, 1)) * (1 + .75 * np.clip(out - .10, 0, 1)) * (1 + .09 * s.mottle * np.clip(noise(v, 5, 2), -2, 2))
         # the color of a face is the clay under its middle, so two clays meet at an edge and don't smear
-        c = (v[T].mean(1) - s.lo) / st; G = s.grad(c, 1.); c = c - G / np.maximum((G ** 2).sum(1), (.3 * st) ** 2)[:, None] * np.clip(sample(s.D, c), -3 * st, 3 * st)[:, None]; C = sample(s.C, c); C[:, :3] *= (1 + .07 * np.clip(noise(v[T].mean(1), 14, 1), -2, 2))[:, None]
+        c = (v[T].mean(1) - s.lo) / st; G = s.grad(c, 1.); c = c - G / np.maximum((G ** 2).sum(1), (.3 * st) ** 2)[:, None] * np.clip(sample(s.D, c), -3 * st, 3 * st)[:, None]; C = sample(s.C, c); C[:, :3] *= (1 + .07 * s.mottle * np.clip(noise(v[T].mean(1), 14, 1), -2, 2))[:, None]
         side = np.sign((np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]) * N[T].mean(1)).sum())      # which way round the triangles go
         for q in s.turned: tv, tn, ts, tt, tc = turn(*q[:4], side, *q[4:]); T = np.vstack([T, tt + len(v)]); v = np.vstack([v, tv]); N = np.vstack([N, tn]); shade = np.concatenate([shade, ts]); C = np.vstack([C, tc])
         PARTS.append((name, v, N, shade, T, C))
@@ -256,8 +257,9 @@ def sleeves():                                 # first person: the hand at the o
         b.disc((0, -.012, .196), (0, -.012, .222), .0585, TAPE, .003, .007); b.box((.0, .046, .300), (.034, .012, .052), PLATE, .006, (-4, 0, 3), rnd=.010)
     b = Lump((-.10, -.12, -.10), (.11, .09, .47), .0036)       # a fist around an upright grip
     b.box((.029, -.005, .016), (.0165, .042, .036), G, .012, rnd=.014); b.box((.046, -.002, .004), (.007, .030, .024), PLATE, .004, rnd=.006)
-    for i in range(4): y = .029 - .0215 * i; b.tube([(.034, y, -.006), (.026, y, -.036), (-.002, y, -.050), (-.028, y, -.036), (-.031, y, -.008)], [.0140, .0142, .0135, .0130, .0112], G, .0030)
-    b.tube([(.018, .030, .034), (-.014, .043, .012), (-.036, .042, -.022)], [.0170, .0150, .0120], G, .006); b.tube([(.024, -.006, .040), (.014, -.010, .075)], [.036, .034], G, .012); sleeve(b, (.014, -.010, .070)); b.bake('VARM', 620, .5)
+    for i in range(4): y = .029 - .0215 * i; b.tube([(.034, y, -.004), (.026, y, -.027), (.000, y, -.0325), (-.024, y, -.024), (-.0305, y, -.002), (-.0270, y, .010)], [.0140, .0142, .0135, .0130, .0116, .0105], G, .0030)
+    b.tube([(.018, .024, .034), (.012, .000, .036), (.016, -.026, .034)], [.0165, .0180, .0165], G, .010)      # the heel of the hand, against what it holds
+    b.tube([(.018, .034, .034), (-.012, .040, .032), (-.031, .041, .006), (-.0280, .040, -.022)], [.0170, .0150, .0130, .0115], G, .006); b.tube([(.024, -.006, .040), (.014, -.010, .075)], [.036, .034], G, .012); sleeve(b, (.014, -.010, .070)); b.bake('VARM', 620, .5)
     # the hands that hold guns are in clay_weapons.py, sculpted around the grip they hold
 
 # ---------------------------------------------------------------- out: positions in 1/10000 m, corner colors come from face color * the shade of its corners
@@ -266,10 +268,10 @@ def write(file, pre):                          # everything in PARTS, as src/<fi
     for name, v, n, sh, T, C in PARTS:
         H_.append(f'    {{ M_{name}, {at[0]}, {at[1]}, {len(T)} }},'); at[0] += len(v); at[1] += len(T)
         V_ += [','.join(map(str, (*np.rint(p * 10000).astype(int), *np.rint(q * 127).astype(int), int(np.clip(s * 128, 8, 255))))) for p, q, s in zip(v, n, sh)]
-        T_ += [','.join(map(str, (*t, *np.clip(np.rint(c[:3] * 255), 0, 255).astype(int), int(np.clip(c[5] * 250, 0, 255)), int(np.clip(c[3] * 100, 0, 100))))) for t, c in zip(T, C)]
+        T_ += [','.join(map(str, (*t, *np.clip(np.rint(c[:3] * 255), 0, 255).astype(int), int(np.clip(c[5] * 250, 0, 255)), 104 if c[3] > 1.01 else int(np.clip(c[3] * 100, 0, 100))))) for t, c in zip(T, C)]
     def rows(a, k): return ',\n'.join(','.join(a[i:i + k]) for i in range(0, len(a), k))
     with open(os.path.join(ROOT, 'src', file + '.inc'), 'w', newline='\n') as f:
-        f.write(f'// made by tools/{file}.py, do not edit. Vertices: x y z (1/10000 m), normal, shade (128 = 1). Triangles: three corners, r g b, heat, shine (0..100)\n')
+        f.write(f'// made by tools/{file}.py, do not edit. Vertices: x y z (1/10000 m), normal, shade (128 = 1). Triangles: three corners, r g b, heat, shine (0..100, 104: smooth leather)\n')
         f.write(f'static const short {pre}_V[][7] = {{\n' + rows(['{' + a + '}' for a in V_], 8) + f'\n}};\nstatic const unsigned short {pre}_T[][8] = {{\n' + rows(['{' + a + '}' for a in T_], 8) + '\n};\n')
         f.write(f'static const int {pre}_PART[][4] = {{   // mesh, first vertex, first triangle, triangles\n' + '\n'.join(H_) + '\n};\n')
     print('CLAY WRITTEN', file, at[0], 'vertices', at[1], 'triangles', flush=True)

@@ -540,6 +540,13 @@ static bool gunPage(int pg, float tx, float ty) {
     else if (pg < 8 + KITS) mine(man(pg - 8));
     else if (pg < 8 + KITS + NA) { const Act& a = ACT[pg - 8 - KITS]; if (a.rel > 0) reload(a.kit, a.rel); else { Player p = man(a.kit); p.kickAnim = a.kick; p.boltT = a.bolt; if (a.empty) p.ammo[p.weapon] = 0; mine(p, a.aim); } }
     else if (pg < 8 + KITS + NA + KITS * 3) { int q = pg - 8 - KITS - NA; static const vec3 AT[3] = { { .95f, 1.50f, -.80f }, { -.95f, 1.45f, -.85f }, { -.55f, .85f, -1.05f } }; S.body(F, 0, G.world, man(q / 3), 0, 1, 1, -1, q / 3 % 8); look(AT[q % 3], V(0, 1.33f, -.30f), .58f); }   // from the right, the left, and below
+    else if (pg < 8 + KITS + NA + KITS * 3 + 14) {   // where the grip meets the gun, from close up on both sides
+        int q = pg - 8 - KITS - NA - KITS * 3; static const int GM[7] = { M_PISTOL, M_REVOLVER, M_SMG, M_RIFLE, M_LAUNCHER, M_RPG, M_RAIL }; int m = GM[q / 2]; man(RIFLE); look(V(0, 1.5f, 1.6f), V(0, 1.5f, 0), .15f / (1.6f * tx)); Xf X = xfLook(C0 + V(0, 1.53f, 0), PI * .5f * (q & 1 ? 1.0f : -1.0f) + .3f, 0);
+        auto one = [&](int mm, vec3 d) { Xf Y = X; Y.t = mul(X, d); F.inst[0][mm].push_back(makeInst(Y, V(1.25f, 1.25f, 1.25f), 0, 0, 0, 60, 0)); }; one(m, V(0, 0, 0)); if (m == M_PISTOL) { one(M_PSLIDE, V(0, 0, 0)); one(M_PMAG, V(0, 0, 0)); } if (m == M_RIFLE) one(M_BOLT, V(0, .036f, .058f)); if (m == M_REVOLVER) one(M_RCYL, V(0, .030f, -.036f)); if (m == M_SMG) one(M_SMAG, V(0, 0, 0)); }
+    else if (pg < 8 + KITS + NA + KITS * 3 + 22) {   // the boxing glove from all round
+        int q = pg - 8 - KITS - NA - KITS * 3 - 14; static const float YP[8][2] = { { PI * .5f, 0 }, { -PI * .5f, 0 }, { PI, 0 }, { 0, 0 }, { PI * .75f, .5f }, { -PI * .75f, .5f }, { PI * .6f, -1.0f }, { .5f, .6f } }; vec3 ax = V(1, 0, 0);
+        man(RIFLE); look(V(0, 1.5f, 2.4f), V(0, 1.5f, 0), .42f / (2.4f * tx)); Xf X = xfLook(C0 + V(0, 1.5f, 0), YP[q][0], 0); X.x = rotAxis(X.x, ax, YP[q][1]); X.y = rotAxis(X.y, ax, YP[q][1]); X.z = rotAxis(X.z, ax, YP[q][1]); F.inst[0][M_GLOVE].push_back(gloveInst(X, 0)); }
+    else if (pg < 8 + KITS + NA + KITS * 3 + 22 + KITS) { mine(man(pg - 8 - KITS - NA - KITS * 3 - 22)); look(V(0, 1.6f, 0), V(.16f, 1.6f - .26f, -.60f), .40f); }   // your own hands again, through a longer lens
     else more = false;
     g_gl = g_bat = g_disc = g_fist = false; return more;
 }

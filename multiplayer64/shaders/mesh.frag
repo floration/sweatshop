@@ -57,12 +57,14 @@ void shade() {
     if (fl.x > 0.15 && fl.x < 0.5) {   // clay: the soldiers. Thumb dents bend the light, and on the living a few of them move 8 times a second, like a model touched between frames
         float gl = clamp((fl.x*127.0 - 24.0)/36.0, 0.0, 1.0), tick = misc.y > 0.0 ? mod(floor(v.cam.w*8.0), 64.0)*7.0 : 0.0; vec3 p = lp*34.0, p2 = lp*24.0 + tick;
         vec3 dent = vec3(lump(p), lump(p.yzx + 40.0), lump(p.zxy + 90.0)) - 0.5, boil = vec3(lump(p2), lump(p2.yzx + 40.0), lump(p2.zxy + 90.0)) - 0.5;
-        N = normalize(N + dent*0.75 + boil*0.22); float m = lump(lp*70.0), dl = daylight(N); vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42));
+        bool hide = fl.x > 0.4764;   // the boxing glove's leather: stretched smooth, only a fine grain in it and a proper shine
+        if (hide) gl = 1.0; N = normalize(N + (hide ? dent*0.07 + boil*0.04 : dent*0.75 + boil*0.22)); float m = hide ? 0.44 + 0.12*lump(lp*160.0) : lump(lp*70.0), dl = daylight(N); vec3 V_ = -rel/d, L = normalize(vec3(-0.52, 0.75, -0.42));
         if (dark()) {   // blackout: no daylight to rim him with, only whatever flash he's caught in
             vec3 sp, li = darkLights(rel, N, mix(5.0, 24.0, gl), sp), q = c.rgb*(0.86 + 0.32*m)*(li*4.0 + dl*1.4) + sp*(0.10 + 0.40*gl) + li*c.rgb*pow(1.0 - max(dot(N, V_), 0.0), 3.0);
             o = vec4(mix(expose(q), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
         vec3 q = c.rgb*(0.86 + 0.32*m)*dl + c.rgb*lights(rel, N)*4.0;
         q += (0.02 + 0.10*gl)*max(dl, 0.0)*pow(max(dot(reflect(-V_, N), L), 0.0), mix(5.0, 22.0, gl)) + c.rgb*0.30*pow(1.0 - max(dot(N, V_), 0.0), 3.0);   // the shine on rubber, a faint soft edge
+        if (hide) q += 0.22*max(dl, 0.0)*pow(max(dot(reflect(-V_, N), L), 0.0), 34.0);
         if (c.a > 0.99) q += vec3(0.8, 0.16, 0.03)*misc.x*misc.x*0.35;   // a gun barrel, hot from shooting
         if (hell()) q = q*vec3(0.95, 0.72, 0.62) + c.rgb*vec3(0.55, 0.13, 0.03)*(0.35 + 0.65*max(0.0, -N.y));
         if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));
