@@ -6,7 +6,7 @@
 #include "tune.h"
 // The party: every round is one of these, picked at random from the pool. Last one standing gets a star.
 enum Mode { MODE_MURK, MODE_POTARK, MODE_SKI, MODE_TOWER, MODE_TRAIN, MODE_LOT, MODE_MOON, MODE_FIST, MODE_CAGE, MODE_DARK, MODE_JUNGLE, MODE_COUNT };
-static const char* MODE_NAME[MODE_COUNT] = { "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POP-A-LOT", "MOONS", "PUNCHBOWL", "HOTBOX", "BLACKOUT", "CANOPY" };   // the code's comments still use some first names: infinigib was potark, slope skiibal, pop-a-lot poplot, hotbox panoptik
+static const char* MODE_NAME[MODE_COUNT] = { "MURK", "INFINIGIB", "SLOPE", "SPIRES", "FREIGHT", "POP-A-LOT", "MOONS", "PUNCHBOWL", "HITBOX", "BLACKOUT", "CANOPY" };   // the code's comments still use some first names: infinigib was potark, slope skiibal, pop-a-lot poplot, hitbox panoptik
 // POPLOT: a parking lot that repeats forever, 500 balloons over it, submachine guns. Nobody dies: most points when the balloons (or the time) run out wins.
 enum { BAL_WHITE, BAL_RED, BAL_TEAL, BAL_GOLD };
 static const int BAL_PTS[4] = { 1, 5, 10, 50 };

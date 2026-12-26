@@ -34,7 +34,7 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            MOONS      the moon shrinks to 0.6 of its size under your feet, so every frisbee comes round sooner,
                       and you throw twice as fast
            PUNCHBOWL  the gloves glow, and knockback is tripled
-           HOTBOX     the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
+           HITBOX     the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
            BLACKOUT   red emergency lamps strobe the room, one corner after another, faster and faster
            CANOPY     the void rises (1.6 m/s) and swallows the jungle from the bottom up
          Capture the flag has no sudden death.
@@ -98,7 +98,7 @@ PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under
          front of you: punches from the front (50 degrees to either side) don't move you, but from the side or behind they do, and you
          walk slower. No health: only the acid kills, and whoever hit you last gets the kill.
          The AFR-32 palette pull is off here, because that palette has no purple.
-HOTBOX   A bullet hell in a huge white room: clean panel floor, white fog, and a ring of laser cages with one
+HITBOX   A bullet hell in a huge white room: clean panel floor, white fog, and a ring of laser cages with one
          player in each, only the neon edges showing, so everybody can watch everybody. No weapons. Shots come in
          off the walls of your cage, each marked by a short telegraph, and one touch kills. A cage's shots never
          leave it, and you only see your own (or those of whoever you're watching once you're dead).
@@ -170,7 +170,7 @@ bolt, the pistol's slide, the magazines and the revolver's cylinder.
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hotbox, blackout, canopy) plays only that game
+Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hitbox, blackout, canopy) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -197,7 +197,7 @@ MOONS    wasd move, shift run, space jump, left throw a frisbee the way you're f
 PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
          jump), c crouch, left punch, hold right to block (only while the glove is home). Two lines under the
          crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
-HOTBOX   wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
+HITBOX   wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
          coming from where you aren't looking.
 BLACKOUT  wasd move, shift run, space jump, c crouch, left fire, right aim, r reload. The ticks in the corner are
          your six rounds, amber while you reload.
@@ -220,7 +220,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HOTBOX, BLACKOUT, CANOPY.
+A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HITBOX, BLACKOUT, CANOPY.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -246,15 +246,15 @@ compiles the shaders with glslc from the Vulkan SDK if one is installed (the SPI
 so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_prebuilt.exe.
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, INFINIGIB and SLOPE
-(some comments still use first names: potark is infinigib, skiibal slope, poplot pop-a-lot, panoptik hotbox),
-src/fist.inl is PUNCHBOWL, src/cage.inl is HOTBOX, src/dark.inl is BLACKOUT, src/jungle.inl is CANOPY,src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
+(some comments still use first names: potark is infinigib, skiibal slope, poplot pop-a-lot, panoptik hitbox),
+src/fist.inl is PUNCHBOWL, src/cage.inl is HITBOX, src/dark.inl is BLACKOUT, src/jungle.inl is CANOPY,src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 The weapons and the hands on them come from tools/clay_weapons.py the same way, into src/clay_weapons.inc; obj\guns.req redoes only those.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose),
 guns (every weapon alone, in your hands, being reloaded, and in other people's hands), simcage
-(hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
+(hitbox with bots, no window), cageend (hitbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
 you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
