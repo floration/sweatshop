@@ -40,7 +40,8 @@ You and the cargo obey the same one:
   With nothing in the way it is gone. Cargo stays gone until you undo or start over. You drift
   off into space as well, and then find yourself back where you were before that step.
 
-You can push one thing at a time, never pull, and never climb a step.
+You can push one thing at a time, never pull, and never climb a step. One tile of room is enough for
+you: under anything lower than your cap you duck by yourself, and can still walk and push.
 
 What stands on a crate rides along when the crate is pushed, and goes round an edge in one piece with
 it. If there is no room for it, it stays behind.
