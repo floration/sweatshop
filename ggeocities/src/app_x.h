@@ -1,14 +1,14 @@
 // app_x.h - what the wall does for the table modes: phones, keygens, text screens, teletext and cursors. Included inside struct App.
 #pragma once
     // one set of dice for each of them: five selects (0 is mixed) and the ticks of the second list
-    int xsel[5][5] = {}; std::vector<u8> xgrp[5]; bool xm() const { return mode >= 6; } const XMode& xx() const { return xmode(mode); }
+    int xsel[NMODE - 6][5] = {}; std::vector<u8> xgrp[NMODE - 6]; bool xm() const { return mode >= 6; } const XMode& xx() const { return xmode(mode); }
     static int groupN(const XMode& m) { if (m.gf == R_OBJ) return IC_COUNT; for (auto& q : m.f) if (q.f == m.gf) return (int)q.v.size(); return 0; }
     static std::string groupName(const XMode& m, int i) { if (m.gf == R_OBJ) return IC_NAMES[i]; for (auto& q : m.f) if (q.f == m.gf) return q.v[i]; return ""; }
     std::vector<u8>& xticks() { auto& v = xgrp[mode - 6]; if (v.empty()) v.assign(groupN(xx()), 1); return v; }
     void xLeft(int x, int y, int iw, int bottom, const std::function<void(std::vector<u8>&, int, int, int)>& all) {
         const XMode& m = xx(); const int k0 = this->k0(), k1 = this->k1(), gn = groupN(m); auto& gv = xticks(); rowH = clampv((bottom - y - leftScroll - 195) / ((k1 - k0 + 1) / 2 + (gn + 1) / 2), 11, 16); int yy = y; head(x, y, iw, "Kinds"); all(opt.kinds, yy, k0, k1); toggles(x, y, iw, opt.kinds, [](int i) { return std::string(KD_NAMES[i]); }, "kind", k0, k1);
         yy = y; head(x, y, iw, m.group); all(gv, yy, 0, gn); toggles(x, y, iw, gv, [&](int i) { return groupName(m, i); }, "one", 0, gn); head(x, y, iw, "Your words"); field(1, x, y, iw, words, m.hint); y += 23; head(x, y, iw, "The dice");
-        for (int i = 0; i < 5; i++) { static std::vector<std::string> L[5][5]; static std::string N[5][5]; auto& l = L[mode - 6][i]; if (l.empty()) { l.push_back("mixed"); for (auto& q : m.f) if (q.f == m.sel[i]) { for (auto& s : q.v) l.push_back(s); std::string n = *q.name ? q.name : R_NAMES[q.f]; n[0] = (char)toupper((u8)n[0]); N[mode - 6][i] = n; } } select(i, x, y, 78, iw, N[mode - 6][i].c_str(), xsel[mode - 6][i], l); y += 17; }
+        for (int i = 0; i < 5; i++) { static std::vector<std::string> L[NMODE - 6][5]; static std::string N[NMODE - 6][5]; auto& l = L[mode - 6][i]; if (l.empty()) { l.push_back("mixed"); for (auto& q : m.f) if (q.f == m.sel[i]) { for (auto& s : q.v) l.push_back(s); std::string n = *q.name ? q.name : R_NAMES[q.f]; n[0] = (char)toupper((u8)n[0]); N[mode - 6][i] = n; } } select(i, x, y, 78, iw, N[mode - 6][i].c_str(), xsel[mode - 6][i], l); y += 17; }
         y += 2; leftEnd = y; if (y + 12 < bottom) text(x, y, "These apply from the next roll.", 0x505050);
     }
     // the selected one with a knob on another value: what a new kind needs is rolled, always the same way, so the thumbnail does not lie
@@ -36,6 +36,14 @@
         tuneR = sel->r; const bool ph = tuneR[R_KIND] == KD_P_RING; stopTune(); tuneBytes = ph ? tuneWav(phTune(tuneR), true) : tuneWav(makeTune(tuneR[R_X6], tuneR[R_SEED])); playing = mute || PlaySoundW((LPCWSTR)tuneBytes.data(), 0, SND_MEMORY | SND_ASYNC | SND_NODEFAULT | (ph ? 0 : SND_LOOP)); say(playing ? "Playing. T turns it off" : "No sound device");
     }
     void keepTune() { if (!playing) return; if (!sel || !hasTune(sel->r)) stopTune(); else if (sel->r[R_X6] != tuneR[R_X6] || sel->r[R_SEED] != tuneR[R_SEED] || sel->r[R_KIND] != tuneR[R_KIND]) { stopTune(); toggleTune(); } } bool mute = false;
+    // ---- worlds have genes, so they can have children
+    static void relative(Recipe& r, const Recipe& like, Rng& g) { const auto turn = [&] { r.text2 = dnaText(dnaMutant(dnaOf(like.text2), g)); }; turn(); emLive(r, turn); }
+    void mutate() { if (!sel) { say("Click a world first"); return; } sel->r.text2 = dnaText(dnaMutant(dnaOf(sel->r.text2), rng)); edited(R_N); say("Changed a gene or two"); }
+    static Recipe childOf(const Recipe& a, const Recipe& b, Rng& g) { Recipe r = a; for (auto& q : xOf(a[R_KIND]).f) if (q.f != R_KIND && q.f != R_LAYOUT && g.ch(.5f)) r[q.f] = b[q.f]; r[R_SEED] = g.i(100000); if (g.ch(.5f)) r.text = b.text; for (int k = 0; k < R_N; k++) r[k] = clampv(r[k], 0, fieldCount(r, k) - 1); const auto turn = [&] { r.text2 = dnaText(dnaChild(dnaOf(a.text2), dnaOf(b.text2), g)); }; turn(); emLive(r, turn); return r; }
+    void breed() {
+        std::vector<ItemP> n; for (auto& i : wall) if (i->keep) n.push_back(i); const int p = (int)n.size(); if (p < 2) { say("Keep two or more worlds first: right-click the ones you like"); return; } { std::lock_guard<std::mutex> l(m); jobs.clear(); }
+        while ((int)n.size() < std::max(COUNTS[count], p + 1)) { const int a = rng.i(p); int b = rng.i(p - 1); if (b >= a) b++; auto it = std::make_shared<Item>(); it->r = childOf(n[a]->r, n[b]->r, rng); n.push_back(it); } setWall(n); for (auto& i : wall) if (!i->g) queue(i); say("The " + std::to_string(p) + " you kept had " + std::to_string((int)wall.size() - p) + " children");
+    }
     // ---- a set of pointers: worn over the wall, or given to Windows
     bool wearing = false; Recipe worn; HCURSOR hc[3] = {}; bool overGif = false;
     static HCURSOR loadCur(const Recipe& r, int role) { wchar_t d[MAX_PATH], f[MAX_PATH]; if (!GetTempPathW(MAX_PATH, d) || !GetTempFileNameW(d, L"ggc", 0, f)) return 0; HCURSOR c = 0; if (writeFile(f, cuRoleMoves(r, role) ? cuAni(r, role) : cuFile(cuDraw(r, role, 0)))) c = LoadCursorFromFileW(f); DeleteFileW(f); return c; }

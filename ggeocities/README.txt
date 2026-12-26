@@ -6,14 +6,15 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Eleven modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Twelve modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
 animated forum and messenger emoticons; Icons, a wall of old desktop icons
 that save as real .ico files; Phones, everything that fit on a phone in 2001;
 Keygens, odd little windows with a tune; ANSI, bulletin board screens and .nfo
-files; Teletext pages; and Cursors, whole sets of mouse pointers.
+files; Teletext pages; Cursors, whole sets of mouse pointers; and Emergent, small
+worlds with random laws that nobody drew.
 
 THE WALL
   M                    the next mode
@@ -244,6 +245,27 @@ CURSORS
   Give to Windows    adds the set to the list in the Windows mouse settings and
                      opens them. Nothing changes until you pick it there.
 
+EMERGENT
+  Nothing here is a drawing. Every gif is a grid, a law and time: the program rolls
+  a law, throws out most of the ones that die or freeze, lets the world run and
+  films it. Save puts the gif in worlds\.
+  20 kinds      living cells, food chain, carpet weaver, ants, chemistry, slime
+                mold, crushes, flocks, crystals, sandpile, predators, wildfire, tiny
+                brains, soft life, fireflies, rivers, termites, rush hour, magnets,
+                evolution. Each has two to four versions of its law.
+  Genes         twelve numbers, written as 24 letters and digits. They are the law,
+                and also the name and the "from its genes" colors. You can type any
+                word instead: it makes a world too, always the same one.
+  G or Mutate   changes a gene or two and leaves the look alone
+  B or Breed the kept     keep two or more worlds (right-click), then this fills
+                the wall with their children. Each has two parents.
+  Roll a wall like it     a wall of mutants of the selected one
+  Knobs         20 color schemes, colored by what a cell is, how old or how busy it
+                is, 11 looks (beads, knitted, cross-stitch, letters, lamps), 8 ways
+                to start, 6 dishes, symmetry, three ways to loop, pace
+  Your words    some worlds start out as your words and grow from there, some are
+                cut out in their shape
+
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
   Windows colors, grays, 1-bit, or the colors of an old home computer. LZW.
@@ -277,18 +299,20 @@ BUILD
   src\icondata.h  every icon object, layout, overlay and system, as short drawing
                  strings (explained at the top); iconroll.h has the dice and the
                  names, icons.h draws and writes .ico and .ani
-  src\xmode.h    what the five newest modes have in common; xlist.h lists them,
+  src\emerge.h   the worlds and their laws; emerge2.h has their looks, colors,
+                 dice and the search for laws worth watching
+  src\xmode.h    what the six newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
                  words, choices, dice, drawing and files. A number at the end of
                  a file name (phone2.h, ansi2.h, icondata2.h) means more of the
                  same.
   src\gif.h      palettes, dither, the encoder
-  src\app.h      the program; app_x.h is the part for the five newest modes
+  src\app.h      the program; app_x.h is the part for the six newest modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
-  smilewall smilefiles icobj icomp icwall icfile xfiles, and phones,
-  keygens, ansi, teletext or cursors followed by kinds, opts, wall or files) and
-  puts pictures and a log in test_results\.
+  smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes, and
+  phones, keygens, ansi, teletext, cursors or emergent followed by kinds, opts,
+  wall or files) and puts pictures and a log in test_results\.

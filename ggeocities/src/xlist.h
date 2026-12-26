@@ -6,8 +6,10 @@
 #include "ansi.h"
 #include "teletext.h"
 #include "cursors.h"
+#include "emerge.h"
+#include "emerge2.h"
 
-static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode() }; return V[clampv(m - 6, 0, 4)]; }
+static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode(), emergeMode() }; return V[clampv(m - 6, 0, 5)]; }
 
 static Px thingPx(int id, int n, float t) {   // the picture of an icon without any of its options, in the sixteen colors of Windows
     Recipe q; q[R_KIND] = KD_I_THING; q[R_OBJ] = clampv(id, 0, NIOBJ - 1); q[R_ERA] = ER_EGA; q[R_IMOVE] = t < 0 ? IM_STILL : IM_GLINT; q[R_SEED] = 7; IcPaint p(q, n, t < 0 ? 0 : t); p.object(q[R_OBJ], 0, 0, 32); Px o(n, n);

@@ -15,9 +15,10 @@ enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE,
        KD_KEY, KD_K_KEYGEN = KD_KEY, KD_K_TRO, KD_K_TRAINER, KD_K_PATCH, KD_K_ABOUT, KD_K_INSTALL, KD_K_SERIALS, KD_K_PLAYER, KD_K_DISK,
        KD_ANSI, KD_A_LOGIN = KD_ANSI, KD_A_LOGO, KD_A_SCENE, KD_A_NFO, KD_A_DIZ, KD_A_MENU, KD_A_CALLERS, KD_A_ONELINE, KD_A_BYE, KD_A_DOOR, KD_A_FILES, KD_A_MAIL, KD_A_VOTE, KD_A_SCORES, KD_A_CHAT, KD_A_DIAL,
        KD_TTX, KD_T_INDEX = KD_TTX, KD_T_NEWS, KD_T_WEATHER, KD_T_STARS, KD_T_FLIGHTS, KD_T_SPORT, KD_T_TABLE, KD_T_TV, KD_T_LOTTO, KD_T_QUIZ, KD_T_RECIPE, KD_T_TRAFFIC, KD_T_STOCKS, KD_T_LONELY, KD_T_ADVERT, KD_T_KIDS, KD_T_BYE, KD_T_TEST, KD_T_JOKES, KD_T_CHART, KD_T_TRAVEL, KD_T_LOST, KD_T_SUBS, KD_T_CINEMA, KD_T_SKY, KD_T_AUCTION, KD_T_RADIO, KD_T_BIG, KD_T_STORY,
-       KD_CUR, KD_U_CLASSIC = KD_CUR, KD_U_THING, KD_U_PET, KD_U_GLOVE, KD_U_BLING, KD_U_CHUNKY, KD_U_TARGET, KD_U_PAW, KD_U_NAME, KD_COUNT };
-static const int NMODE = 11;
-static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : k < KD_PHONE ? 5 : k < KD_KEY ? 6 : k < KD_ANSI ? 7 : k < KD_TTX ? 8 : k < KD_CUR ? 9 : 10; }   // web gifs, then signatures, screensavers, digicam pictures, smileys, icons, phones, keygens, text mode art, teletext and cursors
+       KD_CUR, KD_U_CLASSIC = KD_CUR, KD_U_THING, KD_U_PET, KD_U_GLOVE, KD_U_BLING, KD_U_CHUNKY, KD_U_TARGET, KD_U_PAW, KD_U_NAME,
+	       KD_EMG, KD_E_CELLS = KD_EMG, KD_E_CYCLE, KD_E_CARPET, KD_E_ANTS, KD_E_CHEM, KD_E_SLIME, KD_E_LOVE, KD_E_FLOCK, KD_E_CRYSTAL, KD_E_SAND, KD_E_HUNT, KD_E_FIRE, KD_E_BRAIN, KD_E_SOFT, KD_E_BLINK, KD_E_RIVER, KD_E_TIDY, KD_E_CARS, KD_E_MAGNET, KD_E_EVOLVE, KD_COUNT };
+static const int NMODE = 12;
+static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : k < KD_PHONE ? 5 : k < KD_KEY ? 6 : k < KD_ANSI ? 7 : k < KD_TTX ? 8 : k < KD_CUR ? 9 : k < KD_EMG ? 10 : 11; }   // web gifs, then signatures, screensavers, digicam pictures, smileys, icons, phones, keygens, text mode art, teletext, cursors and emergent worlds
 static bool xKind(int k) { return kindMode(k) >= 6; }   // the ones that are a table (xtable.h)
 static bool icKind(int k) { return kindMode(k) == 5; }
 static bool smKind(int k) { return kindMode(k) == 4; }
@@ -33,7 +34,8 @@ static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D
     "keygen", "cracktro", "trainer", "patch", "about box", "installer", "serial list", "music player", "menu disk",
     "login screen", "crew logo", "scene", "nfo file", "file_id.diz", "main menu", "last callers", "one-liners", "goodbye screen", "door game", "file area", "mail", "voting booth", "high scores", "chat", "dialer",
     "index", "news", "weather", "horoscopes", "flights", "sports results", "league table", "tv guide", "lottery", "quiz", "recipe", "traffic", "stocks", "lonely hearts", "advert", "for kids", "closedown", "test page", "jokes", "music charts", "travel offers", "lost and found", "subtitles", "cinema", "sky tonight", "auction", "radio", "huge numbers", "adventure",
-    "arrows", "things", "pets", "gloves", "sparkly", "big pixels", "crosshairs", "paws", "name tags" };
+    "arrows", "things", "pets", "gloves", "sparkly", "big pixels", "crosshairs", "paws", "name tags",
+    "living cells", "food chain", "carpet weaver", "ants", "chemistry", "slime mold", "crushes", "flocks", "crystals", "sandpile", "predators", "wildfire", "tiny brains", "soft life", "fireflies", "rivers", "termites", "rush hour", "magnets", "evolution" };
 static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT, "a kind has no name");
 enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_COUNT };
 static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps" };
