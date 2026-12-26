@@ -437,7 +437,9 @@ struct App {
         return a ? a->proc(m, w, l) : DefWindowProcW(h, m, w, l);
     }
     bool create(bool visible) {
-        HINSTANCE in = GetModuleHandleW(0); WNDCLASSW c = {}; c.lpfnWndProc = wp; c.hInstance = in; c.lpszClassName = L"ggcrop"; c.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); c.hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION); RegisterClassW(&c);
+        HINSTANCE in = GetModuleHandleW(0); WNDCLASSEXW c = { sizeof c }; c.lpfnWndProc = wp; c.hInstance = in; c.lpszClassName = L"ggcrop"; c.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); 
+        auto icon = [&](int id, int m) { return (HICON)LoadImageW(in, MAKEINTRESOURCEW(id), IMAGE_ICON, GetSystemMetrics(m), GetSystemMetrics(m), 0); };
+        c.hIcon = icon(1, SM_CXICON); c.hIconSm = icon(2, SM_CXSMICON); RegisterClassExW(&c);
         HDC d = GetDC(0); if (visible) sc = std::max(1, (GetDeviceCaps(d, LOGPIXELSX) + 48) / 96); ReleaseDC(0, d); fonts();
         RECT r = { 0, 0, 1280 * sc, 720 * sc }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0);
         CreateWindowExW(visible ? WS_EX_ACCEPTFILES : 0, L"ggcrop", L"ggcrop", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, in, this);

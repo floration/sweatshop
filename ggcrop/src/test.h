@@ -304,29 +304,33 @@ static void stripTest(App& a, const wchar_t* clip, const wchar_t* mkv) {
     while (!a.clips.empty()) SendMessageW(a.wnd, WM_KEYDOWN, VK_DELETE, 0); check(!a.m && !a.pl, "empty again"); DeleteFileW(small); DeleteFileW(tall);
 }
 
-// every icon candidate: both sizes enlarged six times, then in real size on the desktop color and on a light and a dark title bar
+// writes the two .ico files, and a picture: both icons enlarged ten times, then every size as Windows loads it from this exe
 static void iconSheet() {
-    const int CW = 336, CH = 312, W = CW * 3, H = CH * 2; BITMAPINFO bi = {}; bi.bmiHeader.biSize = 40; bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    const int W = 940, H = 344;BITMAPINFO bi = {}; bi.bmiHeader.biSize = 40; bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
     uint32_t* px = 0; HDC dc = CreateCompatibleDC(0); HBITMAP bm = CreateDIBSection(dc, &bi, 0, (void**)&px, 0, 0); SelectObject(dc, bm);
     DWORD cnt = 0; AddFontMemResourceEx((void*)kFont, sizeof kFont, 0, &cnt); HFONT f = CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0, 0, NONANTIALIASED_QUALITY, 0, L"Nokia Cellphone FC"); SelectObject(dc, f); SetBkMode(dc, TRANSPARENT);
     auto box = [&](int x, int y, int w, int h, uint32_t c) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) px[j * W + i] = c; };
     auto put = [&](const std::vector<uint32_t>& p, int n, int x, int y, int z) { for (int j = 0; j < n * z; j++) for (int i = 0; i < n * z; i++) if (uint32_t c = p[(size_t)(j / z) * n + i / z]) px[(y + j) * W + x + i] = c & 0xFFFFFF; };
     auto word = [&](const wchar_t* s, int x, int y, COLORREF c) { SetTextColor(dc, c); TextOutW(dc, x, y, s, (int)wcslen(s)); GdiFlush(); };
     box(0, 0, W, H, 0x008080);
-    for (int i = 0; i < kIconCount; i++) {
-        IconPaint p; auto big = p.draw(kIcons[i].big, 32), tiny = p.draw(kIcons[i].tiny, 16); int x = i % 3 * CW + 12, y = i / 3 * CH;
-        wchar_t s[60]; swprintf(s, 60, L"%d  %hs", i + 1, kIcons[i].name); word(s, x, y + 10, 0xFFFFFF);
-        put(big, 32, x, y + 40, 6); put(tiny, 16, x + 210, y + 136, 6); put(big, 32, x, y + 252, 1);
-        box(x + 50, y + 253, 126, 30, 0xFFFFFF); put(tiny, 16, x + 58, y + 260, 1); word(L"ggcrop", x + 82, y + 257, 0);
-        box(x + 184, y + 253, 126, 30, 0x202020); put(tiny, 16, x + 192, y + 260, 1); word(L"ggcrop", x + 216, y + 257, 0xFFFFFF);
+    auto big = iconApp(), tiny = iconTitle();
+    auto save = [](const char* p, const Bytes& b) { if (FILE* o = fopen(p, "wb")) { fwrite(b.data(), 1, b.size(), o); fclose(o); } };
+    save("assets\\ggcrop.ico", icoFile({ { &tiny, 16, 16 }, { &tiny, 16, 20 }, { &tiny, 16, 24 }, { &big, 32, 32 }, { &big, 32, 48 }, { &big, 32, 64 }, { &big, 32, 96 }, { &big, 32, 128 }, { &big, 32, 256 } }));
+    save("assets\\title.ico", icoFile({ { &tiny, 16, 16 }, { &tiny, 16, 20 }, { &tiny, 16, 24 }, { &tiny, 16, 32 }, { &tiny, 16, 48 } }));
+    put(big, 32, 12, 12, 10); put(tiny, 16, 344, 172, 10);
+    HINSTANCE in = GetModuleHandleW(0); int x = 520, sizes[] = { 16, 20, 24, 32, 48, 64, 96 };        // below: what Windows gets out of this exe
+    for (int id = 1, y = 20; id < 3; id++, y += 120, x = 520) for (int s : sizes) { if (HICON ic = (HICON)LoadImageW(in, MAKEINTRESOURCEW(id), IMAGE_ICON, s, s, 0)) { DrawIconEx(dc, x, y, ic, s, s, 0, 0, DI_NORMAL); DestroyIcon(ic); } x += s + 12; }
+    App a; if (a.create(false)) {
+        HICON sm = (HICON)GetClassLongPtrW(a.wnd, GCLP_HICONSM), bg = (HICON)GetClassLongPtrW(a.wnd, GCLP_HICON); int s = GetSystemMetrics(SM_CXSMICON), b = GetSystemMetrics(SM_CXICON);
+        box(520, 260, 200, 30, 0xFFFFFF); DrawIconEx(dc, 528, 267, sm, s, s, 0, 0, DI_NORMAL); word(L"ggcrop", 534 + s, 264, 0); DrawIconEx(dc, 740, 260, bg, b, b, 0, 0, DI_NORMAL);
     }
-    savePng("test_results\\icons.png", px, W, H); DeleteDC(dc); DeleteObject(bm); DeleteObject(f);
+    GdiFlush(); savePng("test_results\\icons.png", px, W, H); DeleteDC(dc); DeleteObject(bm); DeleteObject(f);
 }
 
 static int selfTest() {
     CreateDirectoryW(L"test_results", 0);
     { char part[8] = ""; if (FILE* f = fopen("obj\\autotest", "r")) { fscanf(f, "%7s", part); fclose(f); } if (!strcmp(part, "icons")) { iconSheet(); return 0; } }
-tlog = fopen("test_results\\test.log", "w"); if (!tlog) return 2;
+    tlog = fopen("test_results\\test.log", "w"); if (!tlog) return 2;
     const wchar_t* clip = L"test_results\\clip.mp4", * frag = L"test_results\\frag.mp4", * mkv = L"test_results\\clip.mkv";
     check(makeClip(clip, false), "made the clip"); check(makeClip(frag, true), "made the fragmented clip");
     { Movie m; if (openMovie(m, clip) && m.a >= 0) makeMkv(m, mkv); }

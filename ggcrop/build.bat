@@ -15,13 +15,17 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock ggcrop.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ /Feggcrop.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib winmm.lib ole32.lib d3d11.lib mfplat.lib mfreadwrite.lib mfuuid.lib strmiids.lib
+rc /nologo /fo obj\ggcrop.res src\ggcrop.rc
+if errorlevel 1 (echo BUILD FAILED: icons & exit /b 1)
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Foobj\ /Feggcrop.exe src\main.cpp obj\ggcrop.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib winmm.lib ole32.lib d3d11.lib mfplat.lib mfreadwrite.lib mfuuid.lib strmiids.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock ggcrop.exe
-g++ -std=c++17 -O2 -static -municode -mwindows -Isrc -o ggcrop.exe src/main.cpp -lgdi32 -luser32 -lshell32 -lcomdlg32 -lwinmm -lole32 -ld3d11 -lmfplat -lmfreadwrite -lmfuuid -lstrmiids -luuid
+windres src/ggcrop.rc obj/ggcrop_res.o
+if errorlevel 1 (echo BUILD FAILED: icons & exit /b 1)
+g++ -std=c++17 -O2 -static -municode -mwindows -Isrc -o ggcrop.exe src/main.cpp obj/ggcrop_res.o -lgdi32 -luser32 -lshell32 -lcomdlg32 -lwinmm -lole32 -ld3d11 -lmfplat -lmfreadwrite -lmfuuid -lstrmiids -luuid
 goto done
 :unlock
 rem a running copy keeps its exe locked, but Windows still lets it be renamed
