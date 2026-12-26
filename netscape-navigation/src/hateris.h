@@ -59,7 +59,10 @@ struct HaterisWin : Win {
     const HateAd ad{ HatePit::BW * C, HatePit::BH * C };
     HaterisWin() { title = "Hateris"; icon = "hateris"; w = HatePit::BW * C + 174; h = HatePit::BH * C + 64; }
     ~HaterisWin() { memset(HELD, 0, sizeof HELD); }
-    void fresh() { pit.start(DR); st = PLAY; paused = best = false; fall = tst = 0; hard = HELD[VK_DOWN] || HELD['S']; note = "This one is called " + pit.cur.name + "."; GS.hatePlays++; }
+    void fresh() {
+        if (GS.hateLines > 0) achieve(ACH_HATERIS_ROW);      // did it before there was a trophy for it
+        pit.start(DR); st = PLAY; paused = best = false; fall = tst = 0; hard = HELD[VK_DOWN] || HELD['S']; note = "This one is called " + pit.cur.name + "."; GS.hatePlays++;
+    }
     void piece() { pit.spawn(DR); fall = 0; if (pit.over) { end(); return; } st = PLAY; note = DR.ch(.3f) ? pick("It was made for somebody else.|You can turn it. It will not help.|It has a gap where you need it to be full.|We rolled this one twice to be sure.|There is no good place. There are only places.|Somebody approved this shape.|It is not broken. It came like this.|The hole is a feature.", DR) : "This one is called " + pit.cur.name + "."; }
     void end() {
         st = OVER; tst = 0; best = pit.score > GS.hateTop; GS.hateTop = std::max(GS.hateTop, pit.score); GS.hateLines = std::max(GS.hateLines, pit.lines); saveState(); sfx(300, 60, .8f, .18f, WV_SAW); sfx(160, 40, .9f, .14f, WV_SQR, .1f);
@@ -68,7 +71,7 @@ struct HaterisWin : Win {
     void land() {
         const int was = pit.holes(); pit.lock(); hard = true; sfx(140, 60, .07f, .2f, WV_NOISE); sfx(110, 70, .06f, .12f, WV_SQR);
         if (pit.over) { end(); return; }
-        if (!pit.full.empty()) { st = FLASH; tst = 0; for (int i = 0; i < (int)pit.full.size() + 1; i++) sfx(500.f + i * 160, 520.f + i * 170, .12f, .12f, WV_SQR, i * .08f); return; }
+        if (!pit.full.empty()) { st = FLASH; tst = 0; achieve(ACH_HATERIS_ROW); for (int i = 0; i < (int)pit.full.size() + 1; i++) sfx(500.f + i * 160, 520.f + i * 170, .12f, .12f, WV_SQR, i * .08f); return; }
         const int more = pit.holes() - was; piece(); if (st == PLAY && more > 3 && DR.ch(.5f)) note = "That made " + num(more) + " new holes. Thank you.";
     }
     void keys() {

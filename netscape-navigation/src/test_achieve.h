@@ -68,6 +68,15 @@ static void achieveRoom() {
     w->g->clock = 3599; frames(20); check(!achieved(ACH_ROOM_HOUR), "not a second too early"); frames(20); check(achieved(ACH_ROOM_HOUR), "an hour"); shot("achieve_hour"); closeAll();
 }
 
+// ---- Hateris: a piece that only lands earns nothing, a full row does
+static void achieveHateris() {
+    achieveForget(); GS.hateLines = 0; HaterisWin* w = showW<HaterisWin>(); frames(3);   // not from the desktop: its icon is only there after Binny was sick
+    key(VK_RETURN); frames(2); key(VK_SPACE); frames(2); check(w->st == HaterisWin::PLAY && w->pit.pieces == 2 && !achieved(ACH_HATERIS_ROW), "a piece is not a row");
+    for (int x = 0; x < HatePit::BW; x++) w->pit.cell[HatePit::BH - 1][x] = (u8)(1 + x % 7);
+    ACH.quiet = false; key(VK_SPACE); frames(20); check(achieved(ACH_HATERIS_ROW), "a row in Hateris"); shot("achieve_hateris"); ACH.quiet = true;
+    achieveForget(); GS.hateLines = 1; w->fresh(); check(achieved(ACH_HATERIS_ROW), "an old row counts too"); closeAll();
+}
+
 static void achieveSaving() {
     const State a = GS; auto seen = g_visited; const std::wstring od = g_dir; GS.ach["ACH_WL_THREE_WINS"] = { 0, 2 }; GS.ach["ACH_OF_LATER"] = { 77, 0 }; const auto want = GS.ach;
     g_dir = L"test_results"; g_quiet = false; g_saveNow = true; saveState(); g_quiet = true; GS = State(); loadState(); g_dir = od;
@@ -124,6 +133,6 @@ static void achieveExport() {
 
 static void achieveTest() {
     const State was = GS; const bool quiet = ACH.quiet; ACH.quiet = true; GS.res = NMODE - 1; GS.binny = 1; frames(3); closeAll();
-    achieveTable(); achieveApple(); achieveLeaders(); achieveRoom(); achieveSaving(); achieveLooks(); achieveSteam(); achieveExport();
+    achieveTable(); achieveApple(); achieveLeaders(); achieveRoom(); achieveHateris(); achieveSaving(); achieveLooks(); achieveSteam(); achieveExport();
     achieveForget(); GS = was; ACH.quiet = quiet; frames(3); closeAll();
 }
