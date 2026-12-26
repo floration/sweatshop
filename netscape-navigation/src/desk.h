@@ -245,7 +245,6 @@ static void iconLabel(int cx, int y, const str& s, bool on) {   // a long name h
 static int g_icoFly = -1;                                 // the icon that is still in the air, see sick.h
 // where an icon of the desktop is. They are 32 dots wide; on the finest screen each dot is 2 x 2
 static void iconAt(int i, int& x, int& y) { const int ch = SH >= 768 ? 96 : 62, rows = (SH - BAR - 12) / ch; x = 12 + i / rows * 88; y = 12 + i % rows * ch; }
-static void quitAll() { saveState(); g_exit = true; }
 
 // ------------------------------------------------------------------ one picture of the whole desktop
 static int g_isel = -1; static double g_ilast = -9999;
@@ -287,30 +286,14 @@ static void doorIcon(int x, int y, bool open) {
         { "KKKKKKKKKKK", "KLKWWWWWWWK", "KLLKWWWWWWK", "KLBLKWWWWWK", "KLBBDKWWWWK", "KLBBDKWWWWK", "KLBBDKWWWWK", "KLBBDKWWWWK", "KLBYYKWWWWK", "KLBYOKWWWWK", "KLBBDKWWWWK", "KLBBDKWWWCK", "KLBDKWWWCCK", "KLDKWWWCCCK", "KDKWWWCCCCK", "KKKKKKKKKKK" } };
     for (int j = 0; j < 16; j++) for (int i = 0; i < 11; i++) { char c = A[open][j][i]; dot1(x + i, y + j, c == 'K' ? IK : c == 'L' ? IC : c == 'B' ? IB : c == 'D' ? IN9 : c == 'Y' ? IY : c == 'O' ? IO : c == 'C' ? IY : (i + j) & 1 ? IY : IW); }
 }
-#include "boot.h"
-static const double BIOS_MS = 3000, BOOT_MS = 4000;   // how long the BIOS counts, and how long the DoorWays picture always stays
-static double g_boot = 0;
-static bool booting() {
-    // Only time that was really on the screen counts: if the computer hangs for a moment, the boot goes on where it was
-    static double last = 0;
-    const double step = g_now - std::max(last, g_boot);
-    last = g_now;
-    if (step > 100) g_boot += step - 100;
-    double t = g_now - g_boot;
-    if (t > BIOS_MS + BOOT_MS) return false;
-    // a click or a key skips the BIOS, but never the picture
-    if (t < BIOS_MS && (IN_.press || !IN_.keys.empty())) t = BIOS_MS;
-    // a slow computer: the BIOS stays until the picture is painted
-    if (t >= BIOS_MS && !g_bootOk) t = BIOS_MS - 1;
-    g_boot = g_now - t;
-    if (t < BIOS_MS) { fillB(0, 0, SW, SH, 0); static const char* const L[] = { "BARN BIOS v4.51, An Energy Spending Computer", "Copyright (C) 1984-97, Two Brothers", "", "PENTIUM-ISH CPU at 166 MHz", "Memory Test:  32768K OK", "", "Detecting mouse ... 1 (wired)", "Detecting modem ... yes, and it is ready", "Detecting friends ... skipped", "", "Starting DoorWays 97..." }; for (int i = 0; i < 11; i++) if (t > 150 + i * 240) { str s = L[i]; if (i == 4 && t < 1700) s = "Memory Test:  " + num((int)((t - 1110) * 40)) + "K"; text(face(TF_UI, 24), 40, 40 + i * 30, s, 0xB8B8B8); } }
-    else { bootShow(); static bool rang = false; if (!rang) { rang = true; sBoot(); } } return true;
-}
+#include "bios.h"
+#include "shutdown.h"
 static void post() {   // what a virus does to the finished picture
     if (!VIR.kind) return; float t = (float)(g_now - VIR.t0) / 1000; if (VIR.kind == 1) std::reverse(g_scr.begin(), g_scr.end()); if (VIR.kind == 2) { static std::vector<u32> c; c = g_scr; float e = std::min(t, (float)(VIR.until - g_now) / 1000 * 4); for (int x = 0; x < SW; x++) { int o = (int)std::max(0.f, (e * 14 - 10) * (hashf(x / 6, 3, 9) * .8f + .2f + .25f * sinf(x * .02f + t))); if (o > 0) for (int y = 0; y < SH; y++) g_scr[(size_t)y * SW + x] = c[(size_t)std::max(0, y - std::min(o, y * 2 / 3)) * SW + x]; } }
     if (VIR.kind == 3) for (int i = 0; i < 18 && !VIR.pics.empty(); i++) { float a = t * (.4f + .06f * i) + i; drawPic(VIR.pics[i % VIR.pics.size()], (int)(SW / 2 - 45 + (SW / 2 - 82) * sinf(a * 1.1f + i)), (int)(SH / 2 - 64 + (SH / 2 - 84) * cosf(a * .9f + i * 2)) - (int)(50 * fabsf(sinf(t * 5 + i))), g_now + i * 100); }
 }
 static void lastCursor() {   // when nothing under the mouse asked for a special one
+    if (leaving()) { g_cursor = CU_WAIT; return; }
     if (g_wd && g_wdMode) g_cursor = CU_SIZE; if (g_cursor != CU_ARROW) return; if (auto* s = findW<SpiderWin>()) if (s->bitten) { g_cursor = CU_BITTEN; return; }
     for (auto& w : WINS) { if (w->mini || w->dead) continue; auto* n = dynamic_cast<Nav*>(w.get()); auto* d = dynamic_cast<DlWin*>(w.get()); if ((n && n->v.loading && g_online) || (d && !d->done && g_online) || dynamic_cast<DialWin*>(w.get())) { g_cursor = CU_BUSY; return; } }
 }
@@ -323,11 +306,14 @@ static void modeTick() {   // at the end of a frame: the next one is painted in 
 }
 static void desktop(double now) {
     const int rawX = IN_.mx, rawY = IN_.my;
-    g_dt = clampv((float)(now - g_now) / 1000, 0.f, .25f); g_now = now; g_crtHour = osSeconds() / 3600.f; saverTick(); g_cursor = 0; g_vol = GS.vol * .1f; g_crt = GS.crt != 0; g_crtMask = GS.mask; g_crtCable = GS.cable != 0; if (g_crtQual != GS.qual) { g_crtQual = GS.qual; C.seen = 0; C.slow = 0; if (!g_crtQual) C.q = 3; } if (g_hdr != (GS.hdr != 0)) { g_hdr = GS.hdr != 0; V.look = V.dirty = true; } if (VIR.kind == 1 && IN_.mx >= 0) { IN_.mx = SW - 1 - IN_.mx; IN_.my = SH - 1 - IN_.my; } if (booting()) { IN_ = Inp(); g_cursor = CU_NONE; return; } if (!GS.started && !findW<HelloWin>()) openW(new HelloWin); world(); if (g_quiet && !g_test) return;
+    g_dt = clampv((float)(now - g_now) / 1000, 0.f, .25f); g_now = now; g_crtHour = osSeconds() / 3600.f; saverTick(); g_cursor = 0; g_vol = GS.vol * .1f; g_crt = GS.crt != 0; g_crtMask = GS.mask; g_crtCable = GS.cable != 0; if (g_crtQual != GS.qual) { g_crtQual = GS.qual; C.seen = 0; C.slow = 0; if (!g_crtQual) C.q = 3; } if (g_hdr != (GS.hdr != 0)) { g_hdr = GS.hdr != 0; V.look = V.dirty = true; } if (VIR.kind == 1 && IN_.mx >= 0) { IN_.mx = SW - 1 - IN_.mx; IN_.my = SH - 1 - IN_.my; } if (booting()) { IN_ = Inp(); g_cursor = CU_NONE; return; }
+    if (byeTick()) return;
+    if (!leaving()) { if (!GS.started && !findW<HelloWin>()) openW(new HelloWin); world(); }
+    if (g_quiet && !g_test) return;
     for (auto& w : NEWW) WINS.push_back(std::move(w)); NEWW.clear(); const Inp full = IN_; bool menu = MENU.open && !MENU.fresh; if (!full.down) { g_drag = nullptr; g_wd = nullptr; }
     auto winAt = [&](int x, int y) -> Win* { if (y >= SH - BAR) return nullptr; for (size_t i = WINS.size(); i-- > 0;) { Win* w = WINS[i].get(); if (!w->mini && !w->dead && Box{ w->x, w->y, w->w, w->h }.in(x, y)) return w; } return nullptr; }; bool hb = !menu && !g_drag && !g_wd && helperHit(full.mx, full.my); Win* over = menu || hb || full.mx < 0 ? nullptr : winAt(full.mx, full.my); if (over && (full.press || full.rpress)) g_front = over;
     if (g_front) { for (size_t i = 0; i < WINS.size(); i++) if (WINS[i].get() == g_front) { std::rotate(WINS.begin() + i, WINS.begin() + i + 1, WINS.end()); break; } g_front = nullptr; } Win* top = nullptr; for (auto& w : WINS) if (!w->mini) top = w.get(); if (g_wd && full.down) { if (g_wdMode) { g_wd->w = clampv(full.mx + g_wdx - g_wd->x, 420, SW); g_wd->h = clampv(full.my + g_wdy - g_wd->y, 300, SH - BAR); } else { g_wd->x = clampv(full.mx - g_wdx, 60 - g_wd->w, SW - 60); g_wd->y = clampv(full.my - g_wdy, 0, SH - BAR - 24); } }
-    SpiderWin* const web = findW<SpiderWin>(); if (web && !web->dead) web->stalk(g_away ? 0 : std::min(g_dt, .05f), full.mx, full.my, over == web && Box{ web->x + 4, web->y + 44, SpiderWin::FW, SpiderWin::FH }.in(full.mx, full.my));
+    SpiderWin* const web = leaving() ? nullptr : findW<SpiderWin>(); if (web && !web->dead) web->stalk(g_away ? 0 : std::min(g_dt, .05f), full.mx, full.my, over == web && Box{ web->x + 4, web->y + 44, SpiderWin::FW, SpiderWin::FH }.in(full.mx, full.my));
     auto mask = [&](bool on) { IN_.mx = on ? full.mx : -1; IN_.my = on ? full.my : -1; IN_.press = on && full.press; IN_.rpress = on && full.rpress; IN_.dbl = on && full.dbl; IN_.wheel = on ? full.wheel : 0; IN_.down = full.down; };
     // wallpaper and icons
     fillB(0, 0, SW, SH, 0x008080); const PicP wp = GS.hasPaper ? POOL.get(GS.paper) : nullptr; if (wp) { if (auto g = POOL.ready(wp)) { if (g->trans >= 0 || g->w < 300) tileGif(*g, frameOf(*g, now), { 0, 0, SW, SH }, 0, 0); else blitTo(*g, frameOf(*g, now), 0, 0, SW, SH); } }    mask(!over && !menu && !hb && full.my < SH - BAR); if (IN_.press) g_isel = -1; const auto& ic = icons(); const int big = SH >= 768, lab = big ? 61 : 34;

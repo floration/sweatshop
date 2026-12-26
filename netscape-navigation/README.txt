@@ -32,6 +32,13 @@ CONTROLS
   F11, Alt+Enter   full screen
   Ctrl + Alt       lets the mouse out of the television; a click on the picture takes
                    it back. Alt+Tab lets it go too. Control Panel, Mouse turns this off
+  F1               while the computer starts: the BIOS setup. Arrows choose and change,
+                   Enter opens, Esc goes back, F10 saves. Clock, picture size, volume,
+                   modem, Binny, the quick self test and what the self test looks for
+                   are real settings
+  Turn off the computer (DOORS menu) closes every window, says its orange sentence,
+                   switches the television off and ends the game. The X of the real
+                   window still ends it at once
   F12              the power button of the television, off and on. Off, the computer goes
                    on, but the screen is dark and the speakers are silent. After
                    Ctrl + Alt the button itself can be clicked too
@@ -325,6 +332,9 @@ WHERE THINGS ARE
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
   src\trash.h      what comes out: the 3D models of the trash, the slime, how it falls
+  src\bios.h       the self test at the start and the setup behind F1. A row in rows() is
+                   a setting. Test: the word bios in obj\autotest
+  src\shutdown.h   turning the computer off; all its times are at the top
   src\boot.h       the boot screen: a 3D door on a cloud, painted while the BIOS counts
   src\icons98.h    the icons: 32 x 32 (and 16 x 16) dots in the 16 VGA colors, with
                    checkerboard shades. A new icon is one row in SET98. Boxes come from

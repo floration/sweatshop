@@ -23,6 +23,7 @@ static struct State {
     int rmBest = 0, rmDone = 0, rmPlays = 0;                 // Room: the same
     int wlWon = 0, wlLost = 0;                               // World Leaders
     int wgBest = 0, wgRuns = 0, wgWins = 0; std::vector<WgGrave> wgGraves;   // The Wagon Queen; the last stones that were put up beside the road
+    struct Bios { int cpu = 1, quick = 0, friends = 0, order = 0, toaster = 0; } bios;   // what was chosen behind F1: bios.h
     int saver = 1, svWait = 1; str svText; Recipe svRec;   // saver: 0 none, 1 a different one every time, 2 the one in svRec; svWait in minutes
 } GS;
 static const char SEVEN[8] = "GOODBYE";
@@ -52,6 +53,7 @@ static void saveState() {
     L("room", num(GS.rmBest) + "\t" + num(GS.rmDone) + "\t" + num(GS.rmPlays));
     L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
     L("wagon", num(GS.wgBest) + "\t" + num(GS.wgRuns) + "\t" + num(GS.wgWins));
+    L("bios", num(GS.bios.cpu) + "\t" + num(GS.bios.quick) + "\t" + num(GS.bios.friends) + "\t" + num(GS.bios.order) + "\t" + num(GS.bios.toaster));
     for (auto& a : GS.ach) L("achieved", enc(a.first) + "\t" + num(a.second.when) + "\t" + num(a.second.n));
     for (auto& g : GS.wgGraves) L("grave", num(g.mile) + "\t" + enc(g.name) + "\t" + enc(g.cause) + "\t" + enc(g.line));
     for (size_t i = 0; i < GS.gifs.size(); i++) L("gif", num(GS.onPage[i]) + "\t" + recStr(GS.gifs[i])); for (auto& g : GS.guests) L("guest", enc(g)); for (auto& m : GS.marks) L("mark", enc(m.first) + "\t" + enc(m.second)); for (auto& q : GS.posts) for (auto& s : q.second) L("post", enc(q.first) + "\t" + enc(s)); for (auto& q : GS.books) for (auto& s : q.second) L("book", enc(q.first) + "\t" + enc(s));
@@ -72,6 +74,7 @@ static void loadState() {
         else if (k == "wagon") { GS.wgBest = std::max(0, N(1)); GS.wgRuns = std::max(0, N(2)); GS.wgWins = std::max(0, N(3)); }
         else if (k == "grave" && f.size() > 4 && (int)GS.wgGraves.size() < WG_GRAVES) GS.wgGraves.push_back({ clampv(N(1), 0, 2000), dec(f[2]), dec(f[3]), dec(f[4]) });
         else if (k == "achieved" && f.size() > 3) GS.ach[dec(f[1])] = { std::max(0ll, atoll(f[2].c_str())), std::max(0, N(3)) };
+        else if (k == "bios") GS.bios = { clampv(N(1), 0, 5), N(2) != 0, N(3) != 0, clampv(N(4), 0, 2), N(5) != 0 };
         else if (k == "clock") g_clockShift = dayWrap(N(1));
         else if (k == "tube") { GS.mask = clampv(N(1), 0, 2); GS.cable = N(2) != 0; if (f.size() > 4) { GS.qual = clampv(N(3), 0, 3); GS.hdr = N(4) != 0; } if (f.size() > 5) GS.res = clampv(N(5), 0, NMODE - 1); } else if (k == "saver") { GS.saver = clampv(N(1), 0, 2); if (GS.saver == 2) GS.saver = 1; GS.svWait = clampv(N(2), 1, 60); if (f.size() > 3) GS.svText = dec(f[3]); } else if (k == "saverpic") { if (recOf(f, 1, GS.svRec) && svKind(GS.svRec[R_KIND]) && GS.svRec[R_TREND] < NWEB) GS.saver = 2; }
         else if (k == "piece") for (int i = 0; i < 7 && i < (int)f[1].size(); i++) GS.piece[i] = f[1][i] == '1'; else if (k == "paper") GS.hasPaper = recOf(f, 1, GS.paper); else if (k == "gif") { Recipe r; if (recOf(f, 2, r)) { GS.gifs.push_back(r); GS.onPage.push_back((u8)N(1)); } }
