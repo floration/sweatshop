@@ -118,6 +118,8 @@ static void lettersAndGuests() {
     std::vector<str> urls;
     for (int t = 0; t < NTOPIC; t++) for (int i = 0; i < RINGN; i += 3) urls.push_back(lowUrl(t, i));
     for (auto& w : webSites()) if (w.blog()) urls.push_back(w.url);
+    g_plainVoice = true;                                   // what they write about, not how they spell it
+    struct Voices { ~Voices() { g_plainVoice = false; } } back;
     for (auto& u : urls) {
         const Site s = siteOf(u); sites++;
         str t; std::vector<str> L, all;
@@ -135,8 +137,9 @@ static void lettersAndGuests() {
     LOGT("%d letters, %d of them answers. %d guests on %d sites: %d quote something that is there, %d write about the page, %d only say hello", letters, answers, guests, sites, quoting, guests - quoting - idle, idle);
 }
 static void gameSites();
+#include "test_voice.h"
 static void writtenSites() {  // web\*.txt, and what is made of it
-    lifeTest(); lettersAndGuests();
+    voiceTest(); lifeTest(); lettersAndGuests();
     str disk; std::vector<str> files; WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA("web\\*.txt", &fd); if (h != INVALID_HANDLE_VALUE) { do files.push_back(fd.cFileName); while (FindNextFileA(h, &fd)); FindClose(h); } std::sort(files.begin(), files.end());
     for (auto& f : files) if (FILE* q = fopen(("web\\" + f).c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, q)) > 0) disk.append(b, k); fclose(q); disk += "\n"; }
     disk = swapAll(disk, "\r", ""); const str in = webText(); check(in == disk && in.size() > 50000, "the text in the exe is the text in the folder"); for (char c : in) if ((u8)c > 126 || ((u8)c < 32 && c != '\n')) { check(false, "only plain letters in web\\*.txt"); break; }
@@ -669,7 +672,7 @@ static int runTest(HINSTANCE hi) {
     for (int t = 0; t < NTOPIC; t++) { for (auto& m : split(TOPICS[t].motifs, ',')) check(motifId(m) >= 0, "motif " + m); for (auto& s : split(TOPICS[t].trends, ',')) { bool ok = false; for (int i = 0; i < NWEB; i++) ok |= TR[i].name == s; check(ok, "style " + s); } check(split(TOPICS[t].facts, '|').size() >= 6, str("facts of ") + TOPICS[t].name); }
     { int n = 0; EnumResourceNamesW(0, L"ZFONT", [](HMODULE, LPCWSTR, LPWSTR, LONG_PTR p) -> BOOL { ++*(int*)p; return TRUE; }, (LONG_PTR)&n); check(n == 66, "66 lettering fonts are packed, not " + num(n)); }
     if (sites_) { POOL.start(8); lifeTest(); siteShots(); POOL.stop(); LOGT("%s, only the homemade sites, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; }   // "sites" in obj\autotest
-    talkTest(); walkWeb(); POOL.start(8); writtenSites(); POOL.wait(); POOL.stop();
+    talkTest(); walkWeb(); POOL.start(8); if (web_) voiceShots(); writtenSites(); POOL.wait(); POOL.stop();
     if (web_) { POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); pageShot("yeehaw", "www.yeehaw.com", 2600); pageShot("search3", "www.yeehaw.com/search?q=thermal+paste"); pageShot("forumz", "www.forumz.net"); pageShot("board", "www.forumz.net/board/3"); pageShot("barn", "www.shareware-barn.com"); pageShot("letters", "www.scanlinemonk.net/log/2", 4600); pageShot("guests", lowUrl(5, 0) + "/guestbook.html"); pageShot("guests2", lowUrl(12, 1) + "/guestbook.html"); smileTest(); pageShot("thread", "www.forumz.net/t/30", 2600); pageShot("thread2", "www.forumz.net/t/300112", 2600); pageShot("board4", "www.forumz.net/board/4?p=3"); pageShot("starlat", "www.forumz.net/t/starla"); talkShots(); pageShot("geo", "www.ggeocities.com"); int got = 0; for (int t = 0; t < NTOPIC && got < 3; t++) for (int i = 0; i < RINGN && got < 3; i++) if (siteOf(lowUrl(t * 7 % NTOPIC, i)).kind == SK_NOTES) { pageShot(("k10_" + num(got++)).c_str(), lowUrl(t * 7 % NTOPIC, i), 2600); break; } for (int i = 0; i < 4; i++) pageShot(("new" + num(i)).c_str(), lowUrl(30 + i * 4, 3), 2600); g_online = true; for (int i = 0; i < 6; i++) openW(new AdWin); showW<ChatWin>(); frames(3); shot("ads"); POOL.stop(); LOGT("%s, only the web, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; }   // "web" in obj\autotest
     // every kind of game must be possible to win
     for (int t = 0; t < GT_N; t++) { int win[2] = {}, N = t == GT_MAZE ? 16 : 24; float sum = 0; for (int s = 0; s < N; s++) for (int l = 1; l <= 2; l++) { Rng g(s * 7 + t * 1000 + 1); str sl = swapAll(swapAll(pick(GAME_NAMES[t], g), "{X}", pick(STARS, g)), " ", "_") + ".exe"; Game1 q = gameOf(sl); check(q.type == t, "wrong game type for " + sl); Play p(q); p.bot = 1; int go = 0; for (int tr = 0; tr < 6 && p.st != GS_NAG; tr++) { p.go(l); go++; for (int i = 0; i < 60 * 260 && p.st == GS_PLAY; i++) p.step(1 / 60.f); } if (p.st == GS_NAG) { win[l - 1]++; if (l == 1) sum += p.tst; } (void)go; forget(); } static const char* const GN[] = { "jump", "shoot", "brick", "snake", "maze", "drive" }; LOGT("%-6s bot wins level 1: %d of %d, level 2: %d of %d", GN[t], win[0], N, win[1], N); check(win[0] >= N * 3 / 4, str("too hard: ") + GN[t]); }

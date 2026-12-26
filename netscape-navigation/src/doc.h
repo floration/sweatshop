@@ -3,7 +3,7 @@
 #include "gfx.h"
 
 enum { IN_TEXT, IN_PIC, IN_BR, IN_FIELD, IN_BTN };
-struct Inl { int k = IN_TEXT; str s, href; int f = TF_TIMES, px = 16; bool b = false, i = false, u = false, blink = false, pre = false; u32 col = 0; PicP pic; int w = 0, field = -1, border = 0; };
+struct Inl { int k = IN_TEXT; str s, href; int f = TF_TIMES, px = 16; bool b = false, i = false, u = false, blink = false, pre = false; u32 col = 0; PicP pic; int w = 0, field = -1, border = 0; bool said = false, head = false, fill = false; };   // said: voice.h leaves it alone; head: part of a heading; fill: see Pg::fill
 enum { BK_FLOW, BK_HR, BK_TABLE, BK_GAP, BK_MARQ };
 struct Blk; struct Cel { std::vector<Blk> b; int w = 0; int bg = -1; };
 struct Blk { int k = BK_FLOW, al = 0; std::vector<Inl> in; std::vector<std::vector<Cel>> rows; int w = 0, h = 0, pad = 4, bw = 0; u32 bc = 0x808080; };
@@ -15,13 +15,14 @@ static std::map<str, int> g_visited;
 
 // ------------------------------------------------------------------ writing pages
 struct Pg {
-    DocP d; std::vector<std::vector<Blk>*> st; int f, px, al = 0; bool b = false, i = false, u = false, bl = false; u32 col; str href; bool navDone = false; int paper = -1;   // navDone: the menu of the site is on the page already; paper: what a cell without a color gets in a table with lines (they would show through)
+    DocP d; std::vector<std::vector<Blk>*> st; int f, px, al = 0; bool b = false, i = false, u = false, bl = false; u32 col; str href; bool navDone = false, said = false, hd = false; int paper = -1;  // navDone: the menu of the site is on the page already; paper: what a cell without a color gets in a table with lines (they would show through)
     Pg(DocP q) : d(q), f(q->fam), px(q->px), col(q->fg) { st.push_back(&d->b); }
     std::vector<Blk>& out() { return *st.back(); }
     Blk& flow() { auto& o = out(); if (o.empty() || o.back().k != BK_FLOW || o.back().al != al) { Blk n; n.al = al; o.push_back(n); } return o.back(); }
-    Inl& put(Inl n) { n.href = href; n.f = f; n.px = px; n.b = b; n.i = i; n.u = u; n.blink = bl; n.col = href.empty() ? col : 0xFFFFFFFF; auto& v = flow().in; v.push_back(n); return v.back(); }
+    Inl& put(Inl n) { n.href = href; n.f = f; n.px = px; n.b = b; n.i = i; n.u = u; n.blink = bl; n.said = said; n.head = hd; n.col = href.empty() ? col : 0xFFFFFFFF; auto& v = flow().in; v.push_back(n); return v.back(); }
     void raw(const str& s) { if (!s.empty()) { Inl n; n.s = s; put(n); } }
     Pg& code(const str& s) { const int of = f, op = px; f = TF_COURIER; px = 14; Inl n; n.s = s; n.pre = true; put(n); f = of; px = op; return *this; }   // one line of a listing: never broken, every space counts
+    Pg& fill(const str& pattern, int percent = 100) { Inl n; n.s = pattern; n.fill = true; n.w = percent; put(n); return *this; }   // a typed line, "+|-|+": the middle is repeated until the line is that wide
     Pg& br(int n = 1) { while (n--) { Inl q; q.k = IN_BR; put(q); } return *this; }
     // <b> <i> <u> <big> <small> <blink> <br> <c=RRGGBB> and {address|label}
     Pg& t(const str& s) {
@@ -39,7 +40,7 @@ struct Pg {
     Pg& gap(int h) { Blk n; n.k = BK_GAP; n.h = h; out().push_back(n); return *this; }
     Pg& hr(int w = 0) { Blk n; n.k = BK_HR; n.w = w; n.h = 12; out().push_back(n); return *this; }
     Pg& center() { al = 1; return *this; } Pg& left() { al = 0; return *this; } Pg& right() { al = 2; return *this; }
-    Pg& h(const str& s, int size = 24) { int o = px; bool ob = b; px = size; b = true; t(s); px = o; b = ob; Blk n; n.k = BK_GAP; n.h = 4; out().push_back(n); return *this; }
+    Pg& h(const str& s, int size = 24) { int o = px; bool ob = b, oh = hd; px = size; b = hd = true; t(s); px = o; b = ob; hd = oh; Blk n; n.k = BK_GAP; n.h = 4; out().push_back(n); return *this; }
     Pg& marq(const str& s, u32 c) { Blk n; n.k = BK_MARQ; Inl q; q.s = s; q.f = f; q.px = px; q.b = true; q.col = c; n.in.push_back(q); n.h = px + 8; out().push_back(n); return *this; }
     int field(int w, const str& init = "") { d->fields.push_back(init); Inl n; n.k = IN_FIELD; n.w = w; n.field = (int)d->fields.size() - 1; put(n); return n.field; }
     Pg& btn(const str& label, const str& act) { Inl n; n.k = IN_BTN; n.s = label; href = act; put(n); href.clear(); return *this; }
@@ -54,6 +55,12 @@ struct Pg {
 // ------------------------------------------------------------------ layout
 enum { DR_TEXT, DR_PIC, DR_FIELD, DR_BTN, DR_HR, DR_RECT, DR_FRAME, DR_MARQ };
 struct Dr { int k, x, y, w, h; const Inl* in; str s; u32 c; };
+static str fillText(const str& pattern, int n) { const size_t a = pattern.find('|'), b = pattern.rfind('|'); str o = pattern.substr(0, a); while (n-- > 0) o += pattern.substr(a + 1, b - a - 1); return o + pattern.substr(b + 1); }
+static str fillWidth(const str& pattern, Face& F, int w) {
+    const int one = textW(F, fillText(pattern, 1)), nine = textW(F, fillText(pattern, 9));
+    int n = std::max(1, 1 + (w - one) * 8 / std::max(1, nine - one)); while (n > 0 && textW(F, fillText(pattern, n)) > w) n--;
+    return fillText(pattern, n);
+}
 static int layFlow(const Blk& b, int x, int y, int w, std::vector<Dr>& out) {
     struct It { Dr d; int asc, desc, sp; }; std::vector<It> ln; int lw = 0, y0 = y; bool any_ = false;
     auto flush = [&](int blank) { if (ln.empty()) { y += blank; return; } int asc = 0, desc = 0; for (auto& i : ln) { asc = std::max(asc, i.asc); desc = std::max(desc, i.desc); } int X = x + (b.al == 1 ? std::max(0, (w - lw) / 2) : b.al == 2 ? std::max(0, w - lw) : 0); bool first = true;
@@ -65,6 +72,7 @@ static int layFlow(const Blk& b, int x, int y, int w, std::vector<Dr>& out) {
         if (n.k == IN_PIC) { const int e = n.border * 2, low = smKind(n.pic->r[R_KIND]) || (icKind(n.pic->r[R_KIND]) && n.pic->h <= 16) ? 3 : 0; add({ DR_PIC, 0, 0, n.pic->w + e, n.pic->h + e, &n, "", 0 }, n.pic->h + e - low, low, space ? sw : 0); /* smileys sit in the line like a letter */ space = false; continue; }
         if (n.k == IN_FIELD) { add({ DR_FIELD, 0, 0, n.w, 22, &n, "", 0 }, 16, 6, space ? sw : 0); space = false; continue; }
         if (n.k == IN_BTN) { add({ DR_BTN, 0, 0, textW(UI(), n.s) + 20, 22, &n, "", 0 }, 16, 6, space ? sw : 4); space = false; continue; }
+        if (n.fill) { const str s = fillWidth(n.s, F, w * n.w / 100); add({ DR_TEXT, 0, 0, textW(F, s), F.h, &n, s, 0 }, F.asc, F.h - F.asc, 0); space = false; continue; }
         if (n.pre) { add({ DR_TEXT, 0, 0, textW(F, n.s), F.h, &n, n.s, 0 }, F.asc, F.h - F.asc, 0); space = false; continue; }
         size_t p = 0; const str& s = n.s; while (p < s.size()) { if (s[p] == ' ') { space = true; p++; continue; } size_t e = s.find(' ', p); if (e == str::npos) e = s.size(); str wd = s.substr(p, e - p); p = e;
             while (textW(F, wd) > w && wd.size() > 4) { size_t k = wd.size() - 1; while (k > 1 && textW(F, wd.substr(0, k)) > w) k--; add({ DR_TEXT, 0, 0, textW(F, wd.substr(0, k)), F.h, &n, wd.substr(0, k), 0 }, F.asc, F.h - F.asc, space ? sw : 0); wd = wd.substr(k); space = false; }
@@ -132,7 +140,7 @@ static void srcBlocks(const std::vector<Blk>& v, const Doc& d, str& o, int in) {
     str pad(in * 2, ' '); char c[32]; for (auto& b : v) {
         if (b.k == BK_HR) { o += pad + "<HR>\n"; continue; } if (b.k == BK_GAP) { o += pad + "<P>\n"; continue; } if (b.k == BK_MARQ) { o += pad + "<MARQUEE>" + esc(b.in[0].s) + "</MARQUEE>\n"; continue; }
         if (b.k == BK_TABLE) { o += pad + "<TABLE WIDTH=\"" + (b.w > 0 ? num(b.w) : num(b.w ? -b.w : 100) + "%") + "\" CELLPADDING=\"" + num(b.pad) + "\">\n"; for (auto& r : b.rows) { o += pad + " <TR>\n"; for (auto& q : r) { snprintf(c, 32, " BGCOLOR=\"#%06X\"", q.bg & 0xFFFFFF); o += pad + "  <TD" + (q.bg >= 0 ? c : "") + ">\n"; srcBlocks(q.b, d, o, in + 2); o += pad + "  </TD>\n"; } o += pad + " </TR>\n"; } o += pad + "</TABLE>\n"; continue; }
-        if (b.al == 1) o += pad + "<CENTER>\n"; o += pad; for (auto& n : b.in) { if (n.k == IN_BR) { o += "<BR>\n" + pad; continue; } if (!n.href.empty()) o += "<A HREF=\"" + n.href + "\">"; if (n.k == IN_PIC) o += "<IMG SRC=\"" + lower(swapAll(KD_NAMES[n.pic->r[R_KIND]], " ", "_")) + num(n.pic->r[R_SEED] % 1000) + extOf(n.pic->r) + "\" WIDTH=" + num(n.pic->w) + " HEIGHT=" + num(n.pic->h) + ">"; else if (n.k == IN_FIELD) o += "<INPUT TYPE=\"text\">"; else if (n.k == IN_BTN) o += "<INPUT TYPE=\"submit\" VALUE=\"" + n.s + "\">"; else o += str(n.b ? "<B>" : "") + (n.blink ? "<BLINK>" : "") + esc(n.s) + (n.blink ? "</BLINK>" : "") + (n.b ? "</B>" : ""); if (!n.href.empty()) o += "</A>"; } o += "\n"; if (b.al == 1) o += pad + "</CENTER>\n";
+        if (b.al == 1) o += pad + "<CENTER>\n"; o += pad; for (auto& n : b.in) { if (n.k == IN_BR) { o += "<BR>\n" + pad; continue; } if (!n.href.empty()) o += "<A HREF=\"" + n.href + "\">"; if (n.k == IN_PIC) o += "<IMG SRC=\"" + lower(swapAll(KD_NAMES[n.pic->r[R_KIND]], " ", "_")) + num(n.pic->r[R_SEED] % 1000) + extOf(n.pic->r) + "\" WIDTH=" + num(n.pic->w) + " HEIGHT=" + num(n.pic->h) + ">"; else if (n.k == IN_FIELD) o += "<INPUT TYPE=\"text\">"; else if (n.k == IN_BTN) o += "<INPUT TYPE=\"submit\" VALUE=\"" + n.s + "\">"; else o += str(n.b ? "<B>" : "") + (n.blink ? "<BLINK>" : "") + esc(n.fill ? fillText(n.s, 14) : n.s) + (n.blink ? "</BLINK>" : "") + (n.b ? "</B>" : ""); if (!n.href.empty()) o += "</A>"; } o += "\n"; if (b.al == 1) o += pad + "</CENTER>\n";
     }
 }
 static str htmlOf(const Doc& d) { char c[160]; snprintf(c, 160, "<BODY BGCOLOR=\"#%06X\" TEXT=\"#%06X\" LINK=\"#%06X\" VLINK=\"#%06X\"%s>\n", d.bg, d.fg, d.link, d.vlink, d.tile ? " BACKGROUND=\"bg.gif\"" : ""); str o = "<HTML>\n<HEAD>\n<TITLE>" + esc(d.title) + "</TITLE>\n<META NAME=\"GENERATOR\" CONTENT=\"Notepad and tears\">\n</HEAD>\n" + c; if (!d.comment.empty()) o += "<!-- " + d.comment + " -->\n"; if (d.tune) o += "<BGSOUND SRC=\"music.mid\" LOOP=\"INFINITE\">\n"; srcBlocks(d.b, d, o, 0); return o + "</BODY>\n</HTML>\n"; }

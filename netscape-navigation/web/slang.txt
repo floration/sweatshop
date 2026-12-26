@@ -1,0 +1,817 @@
+~~~ voice phrase
+do not = don't
+does not = doesn't
+did not = didn't
+is not = isn't
+are not = aren't
+was not = wasn't
+were not = weren't
+can not = can't
+could not = couldn't
+would not = wouldn't
+should not = shouldn't
+will not = won't
+have not = haven't
+has not = hasn't
+had not = hadn't
+I am = I'm
+it is = it's
+that is = that's
+there is = there's
+what is = what's
+he is = he's
+she is = she's
+you are = you're
+they are = they're
+we are = we're
+I will = I'll
+you will = you'll
+they will = they'll
+
+~~~ voice phrase lazy
+going to = gonna
+want to = wanna
+have to = hafta
+a lot = alot
+kind of = kinda
+sort of = sorta
+of course = ofcourse, ofcorse
+let me = lemme
+give me = gimme
+at least = atleast
+right now = rite now
+talk to = talk 2
+
+~~~ voice lazy
+you = u
+your = ur
+are = r
+to = 2
+for = 4
+and = n, &, an
+because = cuz, bcuz, cos, coz
+cause = cuz
+please = plz, pleez, pls
+thanks = thanx, thx, thnx
+people = ppl, peeps, peepz
+with = w/, wit, wif
+what = wut, wat
+why = y
+see = c
+know = kno
+right = rite
+night = nite
+light = lite
+tonight = 2nite
+today = 2day
+tomorrow = 2morrow, tomorow
+yes = yeah, yup, yeh
+hello = hey, yo, hiya
+my = my, ma
+them = em, dem
+something = sumthin, somethin
+nothing = nuthin, nothin
+everything = everythin, evrything
+anything = anythin
+everybody = every1, evrybody
+everyone = every1
+somebody = some1
+someone = some1
+anybody = any1
+anyone = any1
+nobody = no1, nobody
+before = b4
+later = l8r, laterz
+great = gr8
+wait = w8
+hate = h8
+love = luv
+loves = luvs
+loved = luvd
+though = tho
+through = thru
+enough = enuff
+okay = ok, k
+pictures = pix, piccies, pics
+picture = pic, pix
+favorite = fav, fave
+girls = gurlz, girlz
+boys = boyz
+friends = friendz, buds, homies
+friend = bud, homie, friend
+sites = sitez
+files = filez
+games = gamez
+is = iz, is
+have = hav
+was = wuz, wuz
+says = sez
+said = sed
+little = lil, lil
+about = bout, about
+probably = prolly, probly
+being = bein
+doing = doin
+making = makin
+looking = lookin
+talking = talkin
+going = goin
+trying = tryin
+getting = gettin
+waiting = waitin
+nothing = nuffin
+
+~~~ voice typo
+definitely = definately, definatly
+separate = seperate
+receive = recieve
+received = recieved
+believe = beleive, belive
+their = there, thier
+there = their
+they're = their, there
+you're = your
+your = you're
+it's = its
+than = then
+then = than
+too = to
+lose = loose
+until = untill
+tomorrow = tommorow, tommorrow
+because = becuase, becasue, becouse
+weird = wierd
+friend = freind
+friends = freinds
+really = realy, relly
+which = wich, witch
+again = agian
+always = allways
+almost = allmost
+beautiful = beautifull, beutiful
+different = diffrent
+people = poeple, peple
+picture = pitcure, picure
+pictures = pitcures
+computer = computor, comptuer
+computers = computors
+neighbor = nieghbor, nabor
+neighbors = nieghbors
+refrigerator = refridgerator
+restaurant = restaraunt
+embarrassed = embarased
+library = libary
+february = febuary
+wednesday = wensday
+saturday = saterday
+surprise = suprise
+strange = stange
+certain = certian
+million = millon
+several = serveral
+usually = usualy
+finally = finaly
+sincerely = sincerly
+government = goverment
+necessary = neccesary
+business = buisness
+address = adress
+favorite = favorit, favrite
+guess = geuss
+guest = geust
+guestbook = geustbook, guest book
+background = backround
+through = threw
+thought = thougt
+where = were
+were = where
+knew = new
+hear = here
+quite = quiet
+quiet = quite
+piece = peice
+minute = minuet
+minutes = minuets
+interesting = intresting, intersting
+awful = awfull
+truly = truely
+maybe = mabye
+important = importent
+special = speical
+welcome = welcom, wellcome
+visitor = visiter
+visitors = visiters
+every = evry
+everybody = everbody
+another = anouther
+second = secound
+doctor = docter
+mirror = mirrow
+soup = suop
+temperature = temprature
+kitchen = kichen
+garage = garadge
+mayonnaise = mayonaise, mayonase
+website = websight, web sight
+the = teh, hte
+and = adn
+from = form
+with = wiht
+just = jsut
+that = taht
+page = paeg
+question = queston
+animals = aminals
+photograph = photagraph
+
+~~~ voice words kewl
+good = phat, fly, dope, tight, kewl, fresh, !da bomb, !all that
+nice = kewl, fly, sweeeet, tight
+great = phat, da bomb, awesome
+cool = kewl, kool, kewl
+best = phattest, dopest, tightest
+beautiful = fly, phat
+bad = wack, lame, bogus
+boring = lame, wack
+stupid = lame, wack
+very = mad, soooo, sooo
+really = 4 real, totally
+excited = psyched, soooo psyched
+happy = psyched
+funny = hella funny, so0o funny
+the = da
+so = sooo, so, soooo
+no = nooooo, no
+old = old skool, old
+school = skool
+clothes = threads
+house = crib
+sister = sis
+brother = bro
+parents = rents
+
+~~~ voice tail kewl
+LoL
+llllloooootllll
+ROFLMAO
+as if!!
+whatever.
+talk 2 the hand
+no duh
+NOT!!!
+woot!
+WOOT WOOT
+da bomb!!
+its all that and a bag of chips
+word.
+roflcopter
+psych!
+dont b h8n
+my mom says hi
+peace out
+2 kewl 4 skool
+i am sooo not kidding
+true story!!!
+like totally
+lol jk. or am i
+duh
+
+~~~ voice face kewl
+:-P ;-) :-D :P
+
+~~~ voice hello kewl
+Welcome to my homepage!
+WeLcOmE 2 mY pAgE!!!
+yo yo yo wassup netizens
+u r now entering da {n} zone
+Da Phattest {T} Page On Da Net
+this page iz da bomb (no duh)
+dont hate, congratul8
+no parents past this line
+{o}z kewl page, best page eva
+{T} rulez, u droolz
+
+~~~ voice bye kewl
+peace out!! dont 4get 2 sign da guestbook!!!
+l8r sk8rs
+cya wouldnt wanna b ya
+ok thats all i hafta go my mom needs da phone
+thanx 4 surfin by \o/
+if u dont like it: talk 2 the hand
+e-me!!! i check it every day after skool
+
+~~~ voice words grunge
+good = raw, sick, ill, wicked, intense
+nice = raw, wicked
+great = sick, wicked, unreal
+cool = sick, wicked
+beautiful = distorted, wrecked, raw
+strange = distorted, off
+loud = LOUD, full of feedback
+noise = static, feedback, noise
+music = noise, distortion
+song = tape
+songs = tapes
+quiet = dead quiet
+happy = numb
+sad = numb, sad
+people = sheep, posers, ppl
+normal = plastic, fake
+mother = mom unit
+world = system, wasteland
+very = so
+old = decayed, old
+broken = decayed, broken
+
+~~~ voice tail grunge
+whatever.
+...static...
+[feedback]
+stay raw
+nobody gets it
+the system wont tell u that
+turn it up till it breaks
+im not anti social im just busy being an outsider
+chaos.
+too obscure for tv
+unfiltered.
+misfits only
+analog or nothing
+dont care. (i do)
+*distorted scream*
+this is a riot
+posers can press the back button
+fuzz on 10
+underground since tuesday
+acid rain in here again
+it glitched and i left it like that
+
+~~~ voice face grunge
+x_x -_- :-/ @_@
+
+~~~ voice hello grunge
+u found it. now leave
+WELCOME TO THE NOISE
+misfits + outsiders + {t}
+no rules. no sleep. no {t}
+UNDERGROUND {T} (dont tell the preps)
+raw - unfiltered - {n}
+chaos, decay and {t}
+[ s t a t i c ]
+rebel page, enter at ur own risk
+if u r normal the exit is behind u
+
+~~~ voice bye grunge
+stay distorted
+im done talking. sign the book or dont. whatever
+this page was recorded on a 4-track in a basement
+fight the system (after dinner)
+end of transmission ...ksshhhhh...
+if it feeds back its finished
+c ya in the pit, outsiders
+
+~~~ voice words dreamy
+good = ethereal, celestial, heavenly, dreamy
+nice = enchanted, lovely, dreamy
+great = celestial, cosmic
+beautiful = ethereal, enchanted, celestial
+cool = cosmic, dreamy
+strange = astral, dreamy
+night = moonlight, nite
+sleep = drift
+dream = dreamscape, daydream
+dreams = dreamscapes, daydreams
+friend = kindred spirit
+friends = kindred spirits, starchildren
+quiet = serene
+calm = serene
+magic = mystique
+very = so very
+old = timeless
+feel = sense
+
+~~~ voice tail dreamy
+*sigh*
+~blessed be~
+(the moon knows)
+...or was it a daydream
+stardust everywhere
+mercury is in the garage again
+pure serenity
+so much velvet
+i felt that on the astral plane
+nostalgia...
+*lights a candle*
+to infinity
+my moonchild heart
+i cried a little starshine
+*wind chimes*
+so ethereal
+the lunar calendar warned me
+paradise, but with a carpet
+
+~~~ voice face dreamy
+*_* ^_^ (: <3
+
+~~~ voice hello dreamy
+Welcome, moonchild
+You have entered my Dreamscape
+* step into the stardust *
+the Enchanted Realm of {o}
+Celestial {T} Wonderland
+hush... the {t} are dreaming
+starshine & serenity & {t}
+Blessed be ur modem
+the Lunar Library of {T}
+* close ur eyes and scroll *
+
+~~~ voice bye dreamy
+may the stars dial u home
+go in serenity, and mind the step
+moonbeams and velvet, {o}
+until we meet again on the astral plane (or in the guestbook)
+this page is under the protection of a lunar cat
+take a little stardust with u, its free, its on everything
+* blows out the candle *
+
+~~~ voice words glitter
+good = kewl, sweeeet, cute, awesome, sparkly
+nice = cute, adorable, sweeeet
+great = awesome, fabulous, dreamy
+beautiful = gorgeous, sparkly, soooo pretty
+cool = kewl, kewl
+love = luv, luv, wuv
+very = sooooo, soooo
+really = totally, sooo
+so = soooo, sooo
+friend = bestie, sweetie
+friends = besties, cuties, sweeties
+cat = kitty
+dog = doggie, puppy
+small = teeny
+little = lil, itty bitty
+hello = hiiii
+pictures = pix, piccies
+happy = soooo happy, happy
+bad = icky, mean
+colors = glitters
+please = pretty plz, pleeeez
+
+~~~ voice tail glitter
+<333
+xoxo
+*hugz n kisses*
+EEEEEK!!!
+*sparkle sparkle*
+sooo cute!!
+~*~hehe~*~
+luv ya!!
+*blushes*
+with a cherry on top
+omg omg omg
+*giggles*
+only angels allowed
+its PINK!!!
+princess approved
+sugarplum fairies did this
+*glitter gets on everything*
+cupid is SO fired
+*faints*
+sweeter than honey
+
+~~~ voice face glitter
+^_^ <3 <333 :-D *_*
+
+~~~ voice hello glitter
+~WeLcOmE 2 mY sPaRkLy PaGe~
+hiiii cutie!! welcome!!
+Princess {o}'s Castle Of {T}
+angels enter here
+luv + glitter + {t}
+xoxo Welcome Sweethearts xoxo
+sugar, sparkle & {t}
+u r visitor #1 in my heart <3
+2 cute 4 the internet
+Sugarplum {T} Wonderland
+
+~~~ voice bye glitter
+hugz n kisses, {o} xoxo
+sign my guestbook or i will cry!!! (i did b4)
+luv ya bunches!!! mwah
+stay sweet, angels <333
+if u take a graphic plz link back 2 me!! its the law
+adopt a cyber kitty b4 u go!!
+this page was made with luv, glitter n a borrowed modem
+
+~~~ voice words warez
+good = elite, k-rad, phat
+nice = k-rad, sw33t
+great = elite, k-rad
+cool = kewl, k-rad
+the = teh, da
+hacker = h4x0r
+elite = l33t, 31337
+games = gamez
+programs = progz, warez
+program = prog
+files = filez, warez
+stuff = stuffz
+people = lamers, d00ds
+friend = d00d
+friends = d00dz
+bad = lame
+stupid = lame
+password = passw0rd
+very = way
+new = 0-day, new
+telephone = fone
+phone = fone
+
+~~~ voice tail warez
+LoL
+w00t
+lamers go home
+0wned
+greetz 2 disk 14
+n0 c0ps
+NO CARRIER
+28.8 and proud
+got root?
+leech responsibly
+roflmao
+my ratio is 1:3 and so is my sleep
+brb, floppy is on fire
+is that a real gif? of course its a real gif
+press any key. not that one
+ph33r
+i coded this in my sleep, u can tell
+serials? what serials
+
+~~~ voice face warez
+;-) :-P O_o B)
+
+~~~ voice hello warez
+.: ACCESS GRANTED :.
+ELITE {T} H.Q.
+greetz 2 all d00ds, no lamers
+{o} presents: {t}
+leech, but sign da book
+[ connected at 28800 ]
+100% virus free (i looked)
+0-day {t} every week
+u r being logged (not really)
+login: {n}  password: {n}
+
+~~~ voice bye warez
+greetz fly out 2: my modem, disk 14, every1 on the board, not kevin
+if u link 2 me i link 2 u, thats the code
+hosted on a 486 under my bed. b gentle
+ATH0
+NO CARR
+dont mail me 4 serialz (mail me)
+best viewed with the lights off and the door locked
+
+~~~ voice words cyber
+good = awesome, far out, virtual
+nice = awesome, wired
+great = awesome, turbo-charged
+cool = kewl, wired
+the internet = cyberspace, the Net, the information superhighway
+the web = the Web, cyberspace
+the computer = the machine, my rig
+internet = Net
+people = netizens, websurfers, webheads
+visitors = websurfers, netizens
+visitor = websurfer, netizen
+friends = net buddies, fellow webheads
+friend = net buddy
+page = homepage
+letter = e-mail
+letters = e-mails
+mail = e-mail
+pictures = JPEGs, GIFs
+picture = JPEG, GIF
+photo = JPEG
+photos = JPEGs
+read = download, read
+life = virtual reality, life
+house = homepage, house
+addicted = hyperlinked
+
+~~~ voice tail cyber
+surf's up!
+(I am online 5 hours a day, I can stop whenever I like)
+download complete.
+error 404: joke not found
+this is so virtual
+greetings from Cyberia
+net junkie 4 life
+*modem noises*
+that was a hyperlink to my heart
+56k of pure feeling
+ROTFL (Rolling On The Floor, Loading)
+have you hugged your webmaster today?
+cyberpunk's not dead, he is on hold
+pixel by pixel, baby
+a bitmap is worth 1000 words and takes longer
+my real life is offline for repairs
+you saw it here first, netizen
+
+~~~ voice face cyber
+:-) ;-) :-D @_@
+
+~~~ voice hello cyber
+Welcome, Websurfer!
+You are now entering CYBERSPACE
+{o}'s Corner Of The Information Superhighway
+The Virtual {T} Homepage
+Greetings, Netizen!
+Next exit: {T}
+Cyber {n} Headquarters
+100% pure HTML, hand coded
+Confessions of an Internet Addict
+Jack in. Log on. {T}.
+
+~~~ voice bye cyber
+Happy surfing, fellow netizen!!
+Bookmark me before your mother needs the phone
+See you in the chatroom, webheads \o/
+This site is Y2K ready. I am not
+Your webmaster never sleeps. It is becoming a problem
+You may now return to regular reality (file not found)
+Signed, your dreamgirl of the dial-up. My husband typed this
+Cyberlove and floppy kisses, {o}
+
+~~~ voice words rad
+good = groovy, tubular, gnarly, righteous
+nice = groovy, mellow
+great = far out, tubular, righteous
+cool = rad, groovy
+beautiful = groovy, far out
+strange = trippy, far out
+bad = bogus, a bummer
+people = cats, dudes
+friend = dude, brother
+friends = dudes, good people
+very = totally, way
+really = totally, like really
+happy = stoked, mellow
+excited = stoked, psyched
+food = munchies
+quiet = mellow
+old = vintage
+
+~~~ voice tail rad
+far out!
+totally tubular
+dig it?
+cowabunga (sorry)
+groovy, baby
+peace & love & {t}
+bummer, dude
+gnarly.
+keep on truckin
+like, wow
+I was at the concert, I think
+radical!!
+that is my trip and I am on it
+stay mellow
+right on
+no hassle
+awesome to the max
+this was heavy
+
+~~~ voice face rad
+:-) \o/ (: ;-)
+
+~~~ voice hello rad
+Far out, you made it!
+Totally Tubular {T}
+Peace, love & {t}
+{o}'s Groovy {n} Pad
+Hang ten on the web, dudes
+Radical {T} since 1969 (or 1986)
+Come in, the {t} are mellow
+Dig my page, man
+surf's up, shoes off
+one planet, one love, one {n}
+
+~~~ voice bye rad
+Keep on surfing in the free web!
+Stay groovy, sign the book, hug a tree
+Peace out and wear a helmet
+That is all, folks. I lost my train of thought and it was a far out train
+If the page looks trippy it is not your monitor
+Later, dudes and dudettes
+Take it easy. If it is easy, take it twice
+
+~~~ voice words dad
+internet = Internet, inter-net, World Wide Web
+computer = PC, machine
+cool = "cool", neat
+nice = neat, swell
+great = swell, super, terrific
+website = web page, web sight
+email = E-Mail, electronic mail
+picture = J-PEG, picture
+pictures = J-PEGS, pictures
+click = double click
+
+~~~ voice tail dad
+Ha ha.
+(LOL, my nephew says that)
+GOD BLESS
+LOL (Lots Of Love)
+Not bad for a beginner!!
+How do I turn off the capital letters
+As the kids say: "Phat"
+This is "da bomb", my daughter tells me.
+No duh, as they say.
+Sorry about the typeing.
+Print this out before it goes away
+Roflcopter. (I do not know what it is either.)
+But what do I know.
+If you know you know.
+Regards
+I typed this with my glasses on.
+SEND
+Whatever that means.
+Beats television!
+
+~~~ voice face dad
+:-) :-) ;-) (-:
+
+~~~ voice hello dad
+WELCOME TO MY HOME PAGE
+Welcome Internet Friends
+{o}'s Web Sight
+Hello World Wide Web!!
+You Have Reached The {F} Residence
+THIS IS A {T} PAGE
+Come On In, The Coffee Is On
+My First Home Page (Version 9)
+Please Wipe Your Mouse
+Greetings From {L}
+
+~~~ voice bye dad
+Thank you for visiting. Please close the page behind you.
+Regards, {o} (your "webmaster")
+If you see a mistake it was there when I got here
+P.S. to my grandchildren: how do I get the cursor back
+This page was typed by hand. One hand.
+Please tell your friends. Both of them.
+To print this page press Print. To un-print it write to me.
+Sent from my den
+
+~~~ voice sig
+~*~ dont hate me cuz im beautiful ~*~
+-=[ my other computer is also slow ]=-
+*~* moonchild 4 eva *~*
+<3 <3 taken by my modem <3 <3
+.:: misfits of the world unite n take over (l8r) ::.
+i didnt do it. nobody saw me do it. u cant prove anything
+xoxo princess of da net xoxo
+"its not a bug its a lifestyle" - me
+\o/  \o/  \o/  the wave
+if u can read this u r 2 close 2 ur monitor
+</sarcasm>
+o_O   O_o   o_O
+<><><><> go fish <><><><>
+[ this sig is under construction ]
+*~cyber angel~* halo in the wash
+STATIC - FEEDBACK - NOISE - soup
+netizen since 1996 (january!!!)
++-+-+ no preps +-+-+
+warning: contains stardust
+as if!!!!!!!!
+i brake 4 {t}
+Sent by my wife because I am driving
+analog soul in a digital chair
+webhead / net junkie / uncle
+visit my homepage!! its the one with the frog
+~ serenity now. now. NOW ~
+roflcopter pilot (licensed)
+LoL is not an answer kevin
+born 2 surf, forced 2 share 1 phone line
+**~~ sugarplum ~~** plz b nice im new
+
+~~~ voice deco
+|+-|+ ;; -=[ ;; ]=-
+|*~|* ;; ~*~ ;; ~*~
+|=| ;; == ;; ==
++|-|+ ;; [ ;; ]
+|~*|~ ;; *~*~ ;; ~*~*
+|.:*~*:._|.:*~*:. ;; .:*~ ;; ~*:.
+|<>| ;; <> ;; <>
+|-| ;; -- ;; --
+|-=|- ;; -=<( ;; )>=-
+|*| ;; *** ;; ***
+|.oO(_)Oo|. ;; .oO( ;; )Oo.
+|._.-*-|._. ;; .-*- ;; -*-.
+|:.|: ;; .:: ;; ::.
+<|=|> ;; << ;; >>
+|/\|/ ;; //\\ ;; //\\
+|~^|~ ;; ~^~ ;; ~^~
+|x|x ;; xXx ;; xXx
+|+=|+ ;; +=+ ;; +=+
+|_.-'-.|_ ;; `-._ ;; _.-'

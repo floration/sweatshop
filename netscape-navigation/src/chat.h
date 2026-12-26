@@ -102,7 +102,7 @@ static void planNext(int r) {
     planTalk(q, t, cast, true);
 }
 static void chatDo(ChatRoom& q, const ChatLine& l) {
-    if (l.kind == TK_SAY) { q.log.push_back({ l.who, l.t }); return; }
+    if (l.kind == TK_SAY) { q.log.push_back({ l.who, speakAs(l.who, l.t) }); return; }
     if (l.kind == TK_LEAVE) {
         q.who.erase(std::remove(q.who.begin(), q.who.end(), l.who), q.who.end());
         q.log.push_back({ "*", l.who + " " + l.t });
@@ -134,14 +134,14 @@ static void chatLeave(int r) {
     if (!q.here) return;
     q.here = false; q.due.clear();
     q.log.push_back({ "*", GS.nick + " has left the room" });
-    if (hear(q.said).kind != "bye") q.log.push_back({ somebody(q, {}), talkFill(talkPick("me left", DR), DR, chatWords(q)) });
+    if (hear(q.said).kind != "bye") { const str by = somebody(q, {}); q.log.push_back({ by, speakAs(by, talkFill(talkPick("me left", DR), DR, chatWords(q))) }); }
 }
 static void chatTick(int r) {
     ChatRoom& q = CR[r];
     for (size_t i = 0; i < q.due.size();) {
         if (g_now < q.due[i].t) { i++; continue; }
         const auto d = q.due[i]; q.due.erase(q.due.begin() + i);
-        q.log.push_back({ d.who, d.s }); sChat();
+        q.log.push_back({ d.who, speakAs(d.who, d.s) }); sChat();
         if (d.who == "starla97" && has(d.s, "Y") && r == 0) letter(5);
     }
     if (g_now > q.next) {
@@ -242,7 +242,7 @@ struct ImWin : Win {
     ImWin() {
         who = handle(DR); title = "Message from " + who; icon = "speechbubble"; w = 380; h = 230;
         x = SW - w - 150 - DR.i(80); y = SH - h - 60 - DR.i(80);
-        log.push_back({ false, talkFill(talkPick("im hello", DR), DR, {}) });
+        log.push_back({ false, speakAs(who, talkFill(talkPick("im hello", DR), DR, {})) });
         due.push_back({ g_now + 5000 + DR.i(4000), talkFill(talkPick("im after", DR), DR, {}) });
     }
     void say(const str& s) {
@@ -261,7 +261,7 @@ struct ImWin : Win {
           for (auto& l : log) H += linkText(0, 0, c.w - 28, line(l), 0, false, nullptr) + 3;
           int y = c.y + 10 + std::min(0, c.h - 54 - H);
           for (auto& l : log) y += linkText(c.x + 12, y, c.w - 28, line(l), l.first ? 0 : 0x902020, true, &go) + 3; }
-        if (!due.empty() && g_now > due.front().first) { log.push_back({ false, due.front().second }); due.pop_front(); sChat(); }
+        if (!due.empty() && g_now > due.front().first) { log.push_back({ false, speakAs(who, due.front().second) }); due.pop_front(); sChat(); }
         if (act) { typeIn(in, 120); if (keyHit(VK_RETURN) && !trim(in).empty()) { say(trim(in)); in.clear(); } }
         fieldBox(c.x + 4, c.y + c.h - 31, c.w - 8, 25, in, act, g_now);
         if (!go.empty()) browse(go);

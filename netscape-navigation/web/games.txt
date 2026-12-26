@@ -537,7 +537,7 @@ game epen
 title Epenstein3D
 button EPENSTEIN / 3D
 line EVERY DOOR SQUEAKS
-motif door,key,wineglass,crown
+motif house,key,wineglass,crown
 trend casino
 topic Locks
 owner OI Software Inc
@@ -602,7 +602,7 @@ game quarter
 title After-Life
 button AFTER / LIFE
 line HE IS ON HIS WAY
-motif hourglass,warning,door,key
+motif hourglass,warning,radioactive,key
 trend atomic age
 topic Conspiracies
 owner Volvo Software

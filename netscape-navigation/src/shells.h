@@ -22,6 +22,11 @@ static void nav(Pg& p, const Site& s, Rng& g, bool side) {
     if (side) { for (auto& q : v) { if (q.label.size() < 17) p.pic(art(g, KD_BUTTON, s, q.label, "", 2), url(q)); else p.t("<b>{" + url(q) + "|" + q.label + "}</b>"); p.br(); } return; }
     static const char* const OPEN[] = { "[ ", "", "~ ", "", ":: " }, *BETWEEN[] = { " | ", "   ", " ~ ", " - ", " :: " }, *CLOSE[] = { " ]", "", " ~", "", " ::" };
     const int look = (int)(s.seed / 5 % 6); p.center();
+    if (look < 3 && decorated(s)) {                        // -=[ me ]=-  -=[ my cat ]=-
+        const Deco d = decoOf(s.seed); const bool pairs = d.left.find_first_of("[(") != str::npos;   // or one between two:  ~*~ me ~*~ my cat ~*~
+        for (size_t i = 0; i < v.size(); i++) { if (pairs || !i) p.raw(d.left + " "); p.a(url(v[i]), v[i].label); p.raw(" " + (pairs || i + 1 == v.size() ? d.right : d.left) + (pairs ? "   " : " ")); }
+        p.br(); return;
+    }
     if (look == 5) { for (auto& q : v) { p.pic(iconPic(q.icon.c_str(), 24), url(q)); p.raw(" "); p.a(url(q), q.label); p.raw("   "); } p.br(); return; }
     p.raw(OPEN[look]); for (size_t i = 0; i < v.size(); i++) { p.a(url(v[i]), v[i].label); p.raw(i + 1 < v.size() ? BETWEEN[look] : CLOSE[look]); } p.br();
 }

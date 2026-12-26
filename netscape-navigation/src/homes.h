@@ -4,7 +4,7 @@
 // decided in subs.h, its words are in web\life.txt, web\people.txt and words.h. Whatever a guest may mention comes from onSite() and rowOn().
 #pragma once
 
-static void line_(Frame1& f) { if (const PicP q = dividerOf(f.s)) f.p.center().pic(q).br(); else f.p.hr(); }
+static void line_(Frame1& f) { if (typedLines(f.s)) decoLine(f.p, f.s); else if (const PicP q = dividerOf(f.s)) f.p.center().pic(q).br(); else f.p.hr(); }
 static str fig(int n) { return "<i>Fig. " + num(n) + ".</i> "; }
 
 // ------------------------------------------------------------------ pieces of a front page
@@ -56,11 +56,12 @@ static void homeEnd(Frame1& f) {
         p.gap(6); break;
     }
     ringStrip(p, s, g);
+    if (siteVoice(s).on() && h.ch(.6f)) { p.gap(6); if (typedLines(s)) decoLine(p, s, 60); byHand(p, "<b>" + sceneOn(s, "bye") + "</b>"); p.br(); if (typedLines(s)) decoLine(p, s, 60); }
     p.gap(4).t("<small>" + lineOn(s, "closing") + " (c) 1997 " + s.owner + ". Mail: {act:mail|" + lower(s.owner) + "@" + s.root.substr(0, s.root.find('/')) + "}</small>");
 }
 
 // ------------------------------------------------------------------ front pages
-static void homeTop(Frame1& f, const str& hello_) { f.p.center().t(hello_).br(); if (!f.p.navDone) { f.p.gap(4); nav(f.p, f.s, f.g, false); line_(f); } else f.p.gap(8); }
+static void homeTop(Frame1& f, const str& hello_) { welcomeSign(f.p, f.s); f.p.center().t(hello_).br(); if (!f.p.navDone) { f.p.gap(4); nav(f.p, f.s, f.g, false); line_(f); } else f.p.gap(8); }
 
 static void homeShop(Frame1& f) {
     Pg& p = f.p; const Site& s = f.s; Rng& g = f.g; homeTop(f, "<i>" + lineOn(s, "shop slogan") + "</i>");
@@ -216,7 +217,10 @@ static void linksPage(Frame1& f) {
 static void bookPage(Frame1& f, const str& url) {
     Pg& p = f.p; const Site& s = f.s; const SmileSet smiles = smileSet(s.seed, f.d->px); const int look = (int)(s.seed / 43 % 3);
     p.t(lineOn(s, "guestbook hello")).br(); p.field(narrow(s) ? 260 : 330); p.raw(" "); p.btn("Sign the guestbook", "act:sign"); p.br(); smileBar(p, smiles); p.p().left();
-    int nth = 0; auto entry = [&](const str& who, const str& t, bool me, const str& re = "") {
+    int nth = 0; auto entry = [&](str who, const str& said, bool me, const str& re_ = "") {
+        const str t = me ? said : speakAs(who, said), re = speak(siteVoice(s), re_);   // the guest in their voice, the quote in the owner's
+        const u64 h = hashStr(who); if (!me && !g_plainVoice && h % 7 == 0 && who.size() < 12) { const Deco d = decoOf(h); who = d.left + who + d.right; }
+        struct Own { Pg& p; ~Own() { p.said = false; } } own{ p }; p.said = true;
         auto words = [&] { if (!re.empty()) p.t("<small><i>> " + re + "</i></small>").br(); say98(p, t, hashStr(who + t), smiles, me ? 0.f : .5f, .12f); };
         if (look == 1) { p.beg(-100, 7, 1, s.acc).cell(110, (int)shade(s, .14f)).t("<b>" + who + "</b>"); p.cell(0, (int)shade(s, nth++ % 2 ? .03f : .07f)); words(); p.end().gap(4); return; }
         if (look == 2) { words(); p.br(); p.t("<small>- " + who + "</small>").br(); p.gap(12); return; }

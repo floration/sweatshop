@@ -74,7 +74,8 @@ static str nounOf(const Topic& T) {
 // title, and then the two lines of the button that leads there
 static const char* const TITLES[] = { "{o}'s {K} Page/{K}/{o}'S PAGE", "{K} World/{K}/WORLD", "The {T} Page/{K}/THE PAGE", "The Shrine of {K}/{K}/THE SHRINE", "{K} Central/{K}/CENTRAL", "All About {T}/{K}/ALL ABOUT IT", "{T} 4 Ever/{K}/4 EVER", "Planet {K}/PLANET/{K}", "{o}'s {T}/{K}/BY {o}", "The {K} Zone/{K}/THE ZONE", "House of {K}/HOUSE OF/{K}", "{K} Online/{K}/ONLINE",
     "The {K} Drawer/{K}/THE DRAWER", "{o} and the {K}/{o}/AND THE {K}", "{T} for Nobody/{K}/FOR NOBODY", "A {K} in My Kitchen/{K}/IN MY KITCHEN", "{K} Digest/{K}/DIGEST", "Mostly {T}/{K}/MOSTLY", "{T} and Other Problems/{K}/AND PROBLEMS", "The Little {K} Page/THE LITTLE/{K} PAGE",
-    "{o} Explains {T}/{o}/EXPLAINS IT", "Yes, {T}/YES/{K}", "Cafe {K}/CAFE/{K}", "The {K} Report/{K}/THE REPORT", "404 {T}/404/{K}", "{T}, Slowly/{K}/SLOWLY", "Camp {K}/CAMP/{K}", "Good Morning, {K}/GOOD MORNING/{K}" };
+    "{o} Explains {T}/{o}/EXPLAINS IT", "Yes, {T}/YES/{K}", "Cafe {K}/CAFE/{K}", "The {K} Report/{K}/THE REPORT", "404 {T}/404/{K}", "{T}, Slowly/{K}/SLOWLY", "Camp {K}/CAMP/{K}", "Good Morning, {K}/GOOD MORNING/{K}",
+    "Da {K} Zone/{K}/DA ZONE", "{o}z Kewl {K} Page/{o}Z/KEWL PAGE", "Cyber {K}/CYBER/{K}", "{K} 4 Eva/{K}/4 EVA", "Virtual {K}/VIRTUAL/{K}", "{K} Wonderland/{K}/WONDERLAND", "{T} Underground/{K}/UNDERGROUND", "Cosmic {K}/COSMIC/{K}", "{T} R Us/{K}/R US", "{K} Junkie/{K}/JUNKIE", "~{K} Dreamscape~/{K}/DREAMSCAPE" };
 static const char* const NOTE_TITLES[] = { "The {K} Papers/{K}/THE PAPERS", "Applied {K}/APPLIED/{K}", "{K}: Measurements/{K}/MEASURED", "{o}'s {K} Research/{K}/RESEARCH", "{K} Under Pressure/{K}/PRESSURE" };
 static const char* const SLOGANS = "NOW WITH MORE {t}|{T} ALL NIGHT|WE HAVE {t}|ONLY {t} IN HERE|{T}. THAT IS ALL|{t} NEVER SLEEP|WET HANDS WELCOME|THE {T} LINE IS OPEN|COME AND LOOK AT {t}|NO QUESTIONS ABOUT {t}";
 // motif, pal, b1, b2 and line are what the place looks like from outside: every picture that leads there is made of them, see linkPic
@@ -147,6 +148,7 @@ static void gameRow(Pg& p, Rng& g, const str& root, const str& slug, int bg) {
 #include "life.h"
 #include "album.h"
 #include "guests.h"
+#include "voice.h"
 static str petOf(const Site& s) { Rng g(s.seed + 505); return pick(PETS, g); }
 static int kindRoll(Rng& g) {                              // half of the web is somebody's home page or one of the classics, the rest is a page of BODIES
     static const int K[] = { SK_HOME, SK_HOME, SK_HOME, SK_HOME, SK_HOME, SK_HOME, SK_HOME, SK_NOTES, SK_NOTES, SK_SHOP, SK_SHOP, SK_DIARY, SK_DIARY, SK_POEMS, SK_TOP, SK_TOP, SK_BUILD, SK_FILES, SK_CLUB, SK_CLUB, SK_TRUTH, SK_MUSEUM };
@@ -219,7 +221,7 @@ static DocP webPage(const Site& s, const str& url) {
             at_ += 4 + g.i(l.answer ? 9 : 32);
             p.beg(-100, 5); if (l.answer) p.cell(30).t(" ");
             p.cell(0, me ? (int)head : (int)code).t("<b>" + who + "</b> <small>" + clock_(at_) + "</small><br>");
-            say98(p, l.t, hashStr(l.who + l.t), smiles, me ? .15f : .38f, .06f);
+            p.said = true; say98(p, me ? speak(siteVoice(s), l.t) : speakAs(l.who, l.t), hashStr(l.who + l.t), smiles, me ? .15f : .38f, .06f); p.said = false;
             p.end().gap(4);
         }
         p.p().center(); p.t("{" + s.root + "|Back to " + s.title + "}"); closePage(f); return f.d;
@@ -295,4 +297,4 @@ static DocP special(const str& url, bool& hit) {
     if (R == "www.ggeocities.com" || R.compare(0, 19, "www.ggeocities.com/") == 0) { str a = R.size() > 19 ? R.substr(19) : ""; if (has(a, "/")) { hit = false; return nullptr; } auto d = plain(url, "GGeocities", 0xD8ECFF, 0x102040, TF_TIMES, 16); Pg p(d); p.center().pic(word("homepage 96", "GGEOCITIES", 4, 17, KD_WORD, "house"), "www.ggeocities.com").br(); p.t("A free home for your page. The streets go on forever, just change the number in the address."); p.p(); static const char* const AREA[] = { "Plaza", "Valley", "Heights", "Court", "Island", "Cove", "Meadows", "Strip" }; if (a.empty()) { p.t("Your house: {" + str(MY_URL) + "|" + MY_URL + "}"); p.p().beg(-94, 6); for (int i = 0; i < NTOPIC; i++) { if (i % 3 == 0 && i) p.row(); str k = split(TOPICS[i].keys, ',')[0]; str n = k + lower(AREA[i % 8]); p.cell(0).pic(iconPic(split(TOPICS[i].motifs, ',')[0].c_str(), 32), "www.ggeocities.com/" + n); p.t(" {www.ggeocities.com/" + n + "|" + cap(k) + AREA[i % 8] + "}"); } for (int i = NTOPIC; i % 3; i++) p.cell(0).t(" "); p.end(); return d; } p.h(cap(a), 26); p.t("Houses 1000 to 9999. These have the light on:"); p.p(); const int tot = 90, pg = pageNo(url, tot); Rng g(hashStr(a) + pg); PicP b = word("homepage 96", "", 1, 5, KD_BULLET, "house"); std::vector<str> v; for (int i = 0; i < 20; i++) { str u = R + "/" + num(900 + pg * 100 + i * 5 + g.i(5)); v.push_back("{" + u + "|" + siteOf(u).title + "} <small>no. " + u.substr(u.rfind('/') + 1) + "</small>"); } bullets(p, b, v); p.p(); pager(p, pg, tot, R, "Block"); return d; }
     hit = false; return nullptr;
 }
-static DocP makeDoc(const str& url) { bool hit; DocP d = special(url, hit); if (hit) return d; Site s = siteOf(url); if (s.web) return webPage(s, url); if (s.path.empty() || s.path == "index.html" || s.path == "main.html") return homePage(s, url); d = subPage(s, url); return d ? d : notFound(url); }
+static DocP makeDoc(const str& url) { bool hit; DocP d = special(url, hit); if (hit) return d; Site s = siteOf(url); if (s.web) return inVoice(s, webPage(s, url)); if (s.path.empty() || s.path == "index.html" || s.path == "main.html") return inVoice(s, homePage(s, url)); d = subPage(s, url); return d ? inVoice(s, d) : notFound(url); }

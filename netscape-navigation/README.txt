@@ -311,6 +311,10 @@ WHERE THINGS ARE
                    picture of everything and lists the most repeated sentences
   src\guests.h     picks the things on a site, for its pages and for its guests, so a
                    guest only writes about what is really there
+  web\slang.txt    slang, typos, faces, welcome signs, forum signatures and the typed
+                   lines (+-+-+, ~*~*~). Write all other texts in plain English
+  src\voice.h      turns that plain English into the way each person types: kewl, grunge,
+                   dreamy, glitter, warez, cyber, rad or dad. Companies stay correct
   src\web.h        reads those texts and sets their pages
   src\pack.h       unpacks the fonts and texts, which tools\pack.ps1 puts into the exe
   src\games.h      the six shareware engines

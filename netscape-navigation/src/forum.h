@@ -274,6 +274,11 @@ static Shown shownMe() {                                   // you wear the last 
     s.rank = s.posts > 9 ? "Regular" : "Newbie";
     return s;
 }
+static str forumSays(int id, const str& t) { return isModerator(id) || id == STARLA_ID ? t : speakAs(nameOf(id), t); }   // moderators can spell. That is why they are moderators
+static str typedSig(const str& name) {                     // a signature without a picture. Not everybody has one
+    const u64 h = hashStr(name) / 11; const auto& v = rowsOf("voice sig");
+    return h % 100 < 45 && name != "starla97" ? swapAll(v[h / 100 % v.size()].t, "{t}", pick("frogs|bees|soup|toasters|gravel", *std::make_unique<Rng>(h))) : str();
+}
 static void postRow(Pg& p, const Shown& s, int no, const str& idS) {
     const u32 c = no & 1 ? FZ_A : FZ_B; const bool starla = idS == "starla";
     p.cell(136, c, 1).t("<b>{" + s.url + "|" + s.name + "}</b><br><small>" + (s.rank == "Moderator" ? "<c=C03020><b>Moderator</b></c>" : s.rank) + "</small><br>");
@@ -284,7 +289,10 @@ static void postRow(Pg& p, const Shown& s, int no, const str& idS) {
     if (starla) smileText(p, s.t, FORUM_SMILES); else say98(p, s.t, hashStr(idS + "#" + num(no)), FORUM_SMILES, s.me ? 0.f : .5f, .1f);
     if (s.p) for (auto& n : s.p->notes) { p.br(2); p.t("<small><c=C03020><b>" + n + "</b></c></small>"); }
     p.br(2);
-    if (s.sig) { p.t("<c=9098B0>________________</c><br>"); p.pic(s.sig, s.link ? s.url : ""); }
+    const str typed = s.me || s.rank == "Moderator" ? str() : typedSig(s.name);
+    if (s.sig || !typed.empty()) p.t("<c=9098B0>________________</c><br>");
+    if (!typed.empty()) { p.t("<small><c=6A4A90>" + typed + "</c></small>"); if (s.sig) p.br(); }
+    if (s.sig) p.pic(s.sig, s.link ? s.url : "");
 }
 static void threadPage(Pg& p, const str& url, const str& idS) {
     const Thread t = threadOf(idS); const str base = FORUM_T + idS;
@@ -299,12 +307,12 @@ static void threadPage(Pg& p, const str& url, const str& idS) {
     for (int i = from; i < std::min(all, from + 10); i++) {
         Shown s;
         if (i < (int)t.v.size()) {
-            const Post& q = t.v[i]; s = shownAs(q.u); s.t = q.t; s.p = &q;
-            if (q.re >= 0) { s.quoteOf = nameOf(t.v[q.re].u); s.quote = t.v[q.re].t; }
+            const Post& q = t.v[i]; s = shownAs(q.u); s.t = forumSays(q.u, q.t); s.p = &q;
+            if (q.re >= 0) { s.quoteOf = nameOf(t.v[q.re].u); s.quote = forumSays(t.v[q.re].u, t.v[q.re].t); }
         } else {
             const auto q = tabs(added[i - t.v.size()]);
             if (q.size() < 2) continue;
-            s = q[0] == "ME" ? shownMe() : shownAs(atoi(q[0].c_str())); s.t = q[1];
+            s = q[0] == "ME" ? shownMe() : shownAs(atoi(q[0].c_str())); s.t = q[0] == "ME" ? q[1] : forumSays(atoi(q[0].c_str()), q[1]);
             if (q.size() > 2) { s.quoteOf = GS.nick; s.quote = q[2]; }
         }
         p.beg(-96, 8, 1, FZ_LINE); postRow(p, s, i, idS); p.end();

@@ -104,8 +104,8 @@ static const Topic TOPICS[] = {
 };
 static const int NTOPIC = (int)(sizeof TOPICS / sizeof *TOPICS);
 
-static const char* const NAME_A = "cool|dark|super|mega|cyber|xX_|lil|angel|crazy|turbo|silent|neo|disco|rad|mystic|sk8r|toxic|velvet|captain|dr_|lady|big|electric|sad|grand|atomic|the_real_|hyper|cosmic|lonely|sir_|astro";
-static const char* const NAME_B = "wolf|kitty|dude|frog|raven|blade|duck|girl|boy|fan|rider|master|storm|cheese|bunny|toaster|ninja|dragon|phantom|noodle|pickle|star|baron|goose|moth|viper|muffin|walrus|gnome|trucker|dad|skeleton";
+static const char* const NAME_A = "cool|dark|super|mega|cyber|xX_|lil|angel|crazy|turbo|silent|neo|disco|rad|mystic|sk8r|toxic|velvet|captain|dr_|lady|big|electric|sad|grand|atomic|the_real_|hyper|cosmic|lonely|sir_|astro|lunar|pixel|sugar|glitter|static|acid|fuzz|pink|misfit|groovy|phat|virtual";
+static const char* const NAME_B = "wolf|kitty|dude|frog|raven|blade|duck|girl|boy|fan|rider|master|storm|cheese|bunny|toaster|ninja|dragon|phantom|noodle|pickle|star|baron|goose|moth|viper|muffin|walrus|gnome|trucker|dad|skeleton|princess|junkie|surfer|moonchild|webhead|rebel|cherub|outsider|netizen|modem|cupid";
 // Everybody on the web is called one of these. Who they are besides that is in web\people.txt
 static const char* const FIRST =
     "Kevin|Linda|Gary|Debbie|Norbert|Tina|Walter|Brenda|Chad|Phyllis|Lars|Mandy|Otto|Cheryl|Duane|Ingrid|Bernie|Trish|Harold|Nadine|Ulf|Stacy|Mort|Yvonne|Randy|Gretchen|Clyde|Wanda|Elmer|Tiffany|"

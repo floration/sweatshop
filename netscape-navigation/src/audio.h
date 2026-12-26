@@ -6,14 +6,14 @@
 static MusicBox g_box;                                       // what the Music Player plays, see player.h
 static const int SR = 48000;                                 // what nearly every sound card runs at, so nothing has to be converted
 enum { WV_SINE, WV_TRI, WV_SAW, WV_NOISE, WV_SQR, WV_FM, WV_DUAL };
-struct Voice { float f0, f1, dur, vol, atk, t, ph, lp; int wave; bool on, room; float now; };   // room: made by the television itself, not by its loudspeakers. now: where the wave is
+struct SfxNote { float f0, f1, dur, vol, atk, t, ph, lp; int wave; bool on, room; float now; };   // room: made by the television itself, not by its loudspeakers. now: where the wave is
 static volatile bool g_speakers = true;                    // they are in the television, so they go off with it
-static const int VOICES = 96; static Voice g_vo[VOICES]; static CRITICAL_SECTION g_acs; static volatile float g_vol = .6f; static volatile u64 g_tune = 0; static volatile int g_tuneStyle = 0; static bool g_mute = false;
+static const int VOICES = 96; static SfxNote g_vo[VOICES]; static CRITICAL_SECTION g_acs; static volatile float g_vol = .6f; static volatile u64 g_tune = 0; static volatile int g_tuneStyle = 0; static bool g_mute = false;
 static u32 g_an = 77777; static inline float nrnd() { g_an ^= g_an << 13; g_an ^= g_an >> 17; g_an ^= g_an << 5; return (g_an >> 8) * (2.f / 16777216.f) - 1; }
 static void sfx(float f0, float f1, float dur, float vol, int wave, float delay = 0, float atk = .003f, bool room = false);
 // New sounds wait in a ring until the mixer picks them up. The mixer never waits for anybody: the lock is only for those who put something in.
-static struct { Voice v[256]; std::atomic<u32> in{ 0 }, out{ 0 }; } SQUEUE;
-static void sfxPut(const Voice& v) {
+static struct { SfxNote v[256]; std::atomic<u32> in{ 0 }, out{ 0 }; } SQUEUE;
+static void sfxPut(const SfxNote& v) {
     if (g_quiet) return;
     EnterCriticalSection(&g_acs); const u32 i = SQUEUE.in.load(std::memory_order_relaxed);
     if (i - SQUEUE.out.load(std::memory_order_acquire) < 256) { SQUEUE.v[i & 255] = v; SQUEUE.in.store(i + 1, std::memory_order_release); }
@@ -26,9 +26,9 @@ static void hush() { sfxPut({}); }                           // a voice that is 
 static float g_cut = 0;
 static void sfxTake() {
     for (u32 i = SQUEUE.out.load(std::memory_order_relaxed); i != SQUEUE.in.load(std::memory_order_acquire); SQUEUE.out.store(++i, std::memory_order_release)) {
-        const Voice& n = SQUEUE.v[i & 255];
+        const SfxNote& n = SQUEUE.v[i & 255];
         if (!n.on) { for (auto& v : g_vo) if (v.on) { g_cut += v.now; v.on = false; } continue; }
-        Voice* p = nullptr; float old = -1e9f;               // a free one, or the one that is nearest to its end
+        SfxNote* p = nullptr; float old = -1e9f;               // a free one, or the one that is nearest to its end
         for (auto& v : g_vo) { if (!v.on) { p = &v; break; } const float a = v.t / v.dur; if (a > old) { old = a; p = &v; } }
         if (p->on) g_cut += p->now;
         *p = n;
