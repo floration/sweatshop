@@ -1,5 +1,5 @@
 // The look of style 2F, ported from tools/wii.py: painted textures, one warm sun, blue sky light, a soft rim, a gentle shoulder.
-layout(set = 0, binding = 0) uniform U { mat4 vp, svp; vec4 cam, camR, camU, camF, sun, who, sh; } u;   // cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel
+layout(set = 0, binding = 0) uniform U { mat4 vp, svp; vec4 cam, camR, camU, camF, sun, who, sh, dof; } u;   // cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel
 layout(set = 0, binding = 1) uniform sampler2DArray tex;
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D skyTex;

@@ -41,6 +41,10 @@ Walk into the museum door to go in. The game saves by itself, into
 huntergather.sav next to the exe. Delete that file, or pick New game, to start
 over.
 
+The picture has a tilt shift effect, as if it were a photo of a small model:
+sharp around the curator, soft in front and behind. Pause has a button for
+strong, soft or off.
+
 NOT IN YET
 Day and night, seasons, animals, the plane, and more than one island.
 

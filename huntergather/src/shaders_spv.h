@@ -28,6 +28,12 @@ static const uint32_t spv_sky_vert[] =
 static const uint32_t spv_sky_frag[] =
 #include "spv/sky.frag.inc"
 ;
+static const uint32_t spv_dof_frag[] =
+#include "spv/dof.frag.inc"
+;
+static const uint32_t spv_post_frag[] =
+#include "spv/post.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;
