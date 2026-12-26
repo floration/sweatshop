@@ -71,6 +71,41 @@ enum Snd {
     S_KEY,   // and one key of it
     S_SPRAY,
     S_POUR,
+    // what they are made of, being hit and coming apart. Same order as Stuff
+    S_HIT_BONE,
+    S_HIT_METAL,
+    S_HIT_SOFT,
+    S_HIT_WOOD,
+    S_HIT_CHINA,
+    S_KILL_BONE,
+    S_KILL_METAL,
+    S_KILL_SOFT,
+    S_KILL_WOOD,
+    S_KILL_CHINA,
+    // what they sound like when they just walk about
+    S_CHATTER,
+    S_FLAP,
+    S_CLACK,
+    S_RATTLE,
+    S_HUM,
+    S_SLOSH,
+    S_MOTOR,
+    S_SCRAPE,
+    S_CREAK,
+    S_HISS,
+    S_CHINK,
+    S_SQUEAK,
+    S_CLANK,
+    S_CHUFF,
+    S_TICK,
+    // me and the town
+    S_HEART,
+    S_GRUDGE,
+    S_STEP_GRASS,
+    S_STEP_ROOF,
+    S_DOG,
+    S_OWL,
+    S_BIRD,
     S_COUNT
 };
 
@@ -198,6 +233,45 @@ static const FDef FOES[E_COUNT] = {
     { "HIGH SOCIETY", 9000, 6.5f, 26, 1.7f, 2.4f, 60, 260, 7.5f, "Looks down on you, and then comes down on you." },
 };
 
+// ---- what each of them sounds like: what it is made of, and the noise it makes on its way to you, so that you can hear who is behind you
+enum Stuff { OF_BONE, OF_METAL, OF_SOFT, OF_WOOD, OF_CHINA };
+struct MDef {
+    int of;
+    float rate;
+    int voice;
+    float vrate, gain, every; // seconds between two of them saying something, whoever of that kind is closest
+};
+static const MDef MADE[E_COUNT] = {
+    { OF_BONE, 1, S_CHATTER, 1, .55f, .28f },       // gnasher
+    { OF_SOFT, 1.3f, S_FLAP, 1, .55f, .35f },       // bookbat
+    { OF_METAL, 1.2f, S_TICK, 1.2f, .45f, .5f },    // popper
+    { OF_WOOD, .9f, S_CLACK, 1, .6f, .30f },        // cone stack
+    { OF_CHINA, .7f, S_SCRAPE, 1, 1.0f, .7f },      // gnome: only while it moves, so only while you are not looking
+    { OF_SOFT, 1.1f, S_FLAP, .6f, .5f, .8f },       // brolly
+    { OF_METAL, .9f, S_RATTLE, 1, .7f, .7f },       // trolley
+    { OF_METAL, 1.5f, S_TICK, .8f, .6f, .5f },      // ringer
+    { OF_WOOD, .7f, S_MOTOR, 1, .7f, .85f },        // hoover
+    { OF_SOFT, 1.5f, S_SQUEAK, 1, .5f, 1.3f },      // boomloon
+    { OF_CHINA, .8f, S_HUM, 1.7f, .55f, 1.0f },     // static
+    { OF_METAL, .6f, S_SLOSH, 1, .8f, .9f },        // washer
+    { OF_METAL, .8f, S_HUM, 1, .75f, 1.0f },        // lamper
+    { OF_SOFT, 1.6f, S_FLAP, 1.7f, .35f, .6f },     // odd sock
+    { OF_SOFT, .8f, S_HISS, 1.1f, .4f, 1.1f },      // hoser
+    { OF_SOFT, .6f, S_CREAK, .8f, .75f, 1.1f },     // slouch
+    { OF_CHINA, 1.3f, S_CHINK, 1, .6f, .7f },       // saucer
+    { OF_METAL, 1.2f, S_CLANK, 1, .55f, .8f },      // fixit
+    { OF_WOOD, 1, S_CREAK, 1.5f, .55f, .9f },       // finders keeper: not while it is a box
+    { OF_METAL, .9f, S_HISS, .8f, .55f, .8f },      // flatiron
+    { OF_METAL, .5f, S_MOTOR, .55f, 1.0f, .9f },    // Mr. Drippy
+    { OF_WOOD, .6f, S_TICK, .45f, 1.6f, .5f },      // Father Time's Up
+    { OF_BONE, .5f, S_CHATTER, .55f, 1.3f, .7f },   // the Big Bite
+    { OF_WOOD, .4f, S_CREAK, .4f, 1.7f, 1.4f },     // Home Sweet Home
+    { OF_METAL, .45f, S_HUM, .7f, 1.3f, 1.3f },     // the Cold Shoulder
+    { OF_METAL, .6f, S_CHUFF, 1, 1.4f, .36f },      // the 8:15
+    { OF_WOOD, .5f, S_CREAK, .6f, 1.2f, 1.2f },     // Baby Grand
+    { OF_CHINA, .8f, S_CHINK, .7f, 1.4f, .5f },     // High Society
+};
+
 // ---- the waves. The first night runs down this list, a wave a minute if you keep up; after that they are drawn from its second half
 struct Wave {
     const char* name;
@@ -230,6 +304,7 @@ static const Wave DAYWAVES[3] = {
 };
 enum Twist { TW_NONE, TW_FAST, TW_BIG, TW_SMALL, TW_PAY, TW_CROWNS, TW_COUNT }; // what is different about a wave
 static const char* const TWISTS[TW_COUNT] = { "", "and they are in a hurry", "extra large", "travel size, twice as many", "payday: everybody has change on them", "three of them have crowns" };
+static const float GRUDGE_FROM = 300; // before this a wave may take as long as it takes
 static const float WAVE_LONG = 90, FIRST_LONG = 1.2f, LULL = 4.5f; // FIRST_LONG: the waves of the first night are this much longer, so that fewer names come by twice. // a wave you do not clear ends after this. then a moment to breathe
 
 // bosses go by the clock. First night: minute by minute; -2 is one of the first two newcomers, -3 one of the others

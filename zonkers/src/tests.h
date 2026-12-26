@@ -301,6 +301,29 @@ static void shotToys() {
     P.s.D.pickLights(P.f);
     snap(P.f, "toy_blimp");
 }
+static void shotGrudge() { // a wave that takes too long, and what the screen says about it
+    P.place = 0;
+    P.seed = 1000;
+    P.startNight();
+    sendLand();
+    Bot b;
+    playFor(b, 420, true);
+    float uw = (float)R.W / R.uiScale(), uh = (float)R.H / R.uiScale();
+    P.g.grudge = 3;
+    for (int k = 0; k < 2; k++) {
+        if (k) P.g.waveT = P.g.patience() - .01f, P.g.lull = 0, P.g.waveKills = 0;
+        else P.g.waveT = P.g.patience() - 9, P.g.lull = 0, P.g.waveKills = 0;
+        for (int i = 0; i < 30; i++) {
+            if (P.g.mode == MD_CARDS) b.pick(P.g);
+            if (P.g.mode == MD_BOX) P.g.closeBox();
+            P.g.me.hp = P.g.me.maxHp * .6f;
+            P.fade = 0;
+            P.frame(1 / 60.0f, b.play(P.g, 1 / 60.0f), R.W, R.H, uw, uh, true);
+            P.g.cues.clear();
+        }
+        snap(P.f, k ? "grudge2" : "grudge1");
+    }
+}
 // How far does a bot get? perks: 0 nothing bought, 1 everything
 static void bots(int st, float skill, float perks, int nights, bool met) { // met: has seen everybody on earlier nights
     float total = 0;
@@ -456,6 +479,129 @@ static void shotDebut() {
         snap(P.f, q);
     }
 }
+// Can somebody who never dies and never stands still go on for ever? how: 0 plays as usual, 1 lives on the roofs, 2 is always somewhere else
+static void camp(int st, int how, float mins) {
+    P.m.reset();
+    for (int k = 0; k < K_COUNT; k++) P.m.perk[k] = PERKS[k].max;
+    P.m.nights = 5;
+    for (int& q : P.m.seen) q = 1;
+    P.place = st;
+    P.person = 0;
+    P.seed = 7000 + st;
+    P.startNight();
+    Game& g = P.g;
+    g.deathless = true;
+    Bot b;
+    const float dt = 1 / 60.0f;
+    float hop = 0, next = 300, dealt = 0;
+    int lives = 0, clears = 0;
+    static const char* const HOW[3] = { "ordinary", "roofs", "runner" };
+    while (g.now < mins * 60 && g.mode != MD_DEAD) {
+        if (g.mode == MD_CARDS) b.pick(g);
+        if (g.mode == MD_BOX) g.closeBox();
+        Input in = b.play(g, dt);
+        if (how && g.mode == MD_PLAY) {
+            hop -= dt;
+            if (how == 1) in.mx = in.my = 0, in.dash = in.jump = false;
+            if (hop <= 0) { // as if they never missed with the hook
+                hop = how == 1 ? 12.0f : 2.0f;
+                float best = 1e9f;
+                vec3 to = g.me.pos;
+                for (int k = 0; k < 24; k++) {
+                    vec3 p;
+                    if (how == 1 && !g.land.perch.empty())
+                        p = g.land.perch[b.r = b.r * 1664525u + 1013904223u, (b.r >> 8) % g.land.perch.size()] + V(0, .2f, 0);
+                    else {
+                        p = canon(g.me.pos + dirFrom(rnd01(b.r) * 2 * PI, 0) * 45);
+                        if (!g.land.walk(p.x, p.z)) continue;
+                        p.y = g.land.ground(p.x, p.z) + .1f;
+                    }
+                    if (how == 1 && p.y - g.land.ground(p.x, p.z) < 5) continue;
+                    float c = b.cost(g, p, 0) + rnd01(b.r) * .01f;
+                    if (c < best) best = c, to = p;
+                }
+                g.me.pos = to;
+                g.me.vel = V(0, 0, 0);
+            }
+        }
+        g.update(dt, in);
+        g.cues.clear();
+        if (g.now >= next) {
+            LOG("camp st%d %s %2.0f min: %d waves cleared, grudge %d (top %d), +%.0f%% speed, up high %.0f s, died %d times, took %.0f of %.0f health, %d of them, lvl %d", st, HOW[how], g.now / 60, g.clears - clears, g.grudge, g.grudgeTop, g.fury() * 100 - 100, g.perchT, g.lives - lives,
+                g.dealtMe - dealt, g.me.maxHp, (int)g.mobs.size(), g.me.level);
+            lives = g.lives, clears = g.clears, dealt = g.dealtMe;
+            next += 300;
+        }
+    }
+    g.deathless = false;
+}
+// A minute or so of a night the way it comes out of the speakers, into shots/mix.wav, and how hard the mixer had to work
+static void mixdown() {
+    static Audio A;
+    static Ears E;
+    A.quiet();
+    P.m.reset();
+    P.place = 0;
+    P.person = 0;
+    P.seed = 1000;
+    P.startNight();
+    Game& g = P.g;
+    Bot b;
+    struct Cut {
+        float at, secs;
+        const char* what;
+    };
+    static const Cut CUT[] = { { 22, 11, "the first minute" }, { 215, 11, "a few waves in" }, { 303, 12, "a boss" }, { 640, 11, "late" }, { 760, 11, "a grudge" }, { 930, 9, "morning" }, { 1150, 13, "the end" } };
+    std::vector<short> out;
+    LARGE_INTEGER fq, t0, t1;
+    QueryPerformanceFrequency(&fq);
+    for (const Cut& c : CUT) {
+        playFor(b, c.at - 2, true);
+        const bool end = c.at > 1000;
+        if (c.at == 760) g.grudge = 5, g.anger();
+        A.statPeak = 0, A.statGain = 1, A.statBand = A.statSfx = 0, A.statVoices = A.statStolen = 0;
+        double ms = 0, worst = 0, e = 0;
+        int hot = 0, blocks = (int)((c.secs + 2) * 100);
+        for (int i = 0; i < blocks; i++) {
+            if (g.mode == MD_CARDS) b.pick(g);
+            if (g.mode == MD_BOX) g.closeBox();
+            g.me.hp = tmax(g.me.hp, g.me.maxHp * .5f);
+            if (end && i == blocks - 700) g.me.hp = .5f, g.revives = 0, g.me.iframe = g.me.dashT = 0, g.hitMe(500, g.me.pos + V(1, 0, 0), E_GNASHER);
+            if (g.mode != MD_DEAD)
+                g.update(.01f, b.play(g, .01f));
+            P.s.live(g.land, g.me.pos, len(g.me.vel), .01f, g.bang);
+            g.bang = 0;
+            P.s.look(P.f, g.eye(), b.yaw, b.pitch, 0, 1.2f, 960, 540);
+            P.f.air = airAt(g.nightT(), g.rain, 0);
+            E.listen(P, A, .01f);
+            short o[Audio::N * 2];
+            QueryPerformanceCounter(&t0);
+            A.mixInto(o);
+            QueryPerformanceCounter(&t1);
+            double q = (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart;
+            ms += q, worst = tmax(worst, q);
+            if (i < 200) continue; // two seconds to get into it
+            for (int k = 0; k < Audio::N * 2; k++) {
+                float s = (i - 200) * .01f + k / 88200.0f, f = tmin(1.0f, tmin(s / .25f, tmax(0.0f, c.secs - s) / .4f));
+                hot += abs(o[k]) > 31500;
+                e += (double)o[k] * o[k] / 1.024e9;
+                out.push_back((short)(o[k] * f));
+            }
+        }
+        LOG("mix %-16s: rms %.3f, peak before the limiter %.2f, turned down to %.2f at most, %d samples at the edge, band/rest %.2f, %d voices, %d stolen, %.2f ms per 10 ms (worst %.2f), %d mobs", c.what, sqrt(e / (c.secs * 88200)), A.statPeak, A.statGain, hot,
+            sqrt(A.statBand / tmax(1e-9, A.statSfx)), A.statVoices, A.statStolen, ms / blocks, worst, (int)g.mobs.size());
+    }
+    FILE* f = fopen("shots/mix.wav", "wb");
+    if (!f) {
+        LOG("could not write shots/mix.wav");
+        return;
+    }
+    u32 bytes = (u32)out.size() * 2;
+    u32 h[11] = { 0x46464952, 36 + bytes, 0x45564157, 0x20746d66, 16, 0x00020001, 44100, 44100 * 4, 0x00100004, 0x61746164, bytes };
+    bool ok = fwrite(h, 1, 44, f) == 44 && fwrite(out.data(), 1, bytes, f) == bytes;
+    if (fclose(f)) ok = false;
+    LOG("shots/mix.wav: %.1f s %s", out.size() / 88200.0, ok ? "written" : "NOT WRITTEN, disk full?");
+}
 static int runTests(const char* cmd) {
     char lg[256];
     snprintf(lg, sizeof lg, "obj/test_%u.log", (unsigned)GetCurrentProcessId());
@@ -468,17 +614,38 @@ static int runTests(const char* cmd) {
         bots(st, sk, pk, n, met < 0 ? pk > 0 : met > 0);
         return 0;
     }
+    if (const char* b = strstr(cmd, "--camp")) {
+        int st = 0, how = 0;
+        float mins = 40;
+        sscanf(b + 6, "%d %d %f", &st, &how, &mins);
+        camp(st, how, mins);
+        return 0;
+    }
+    if (strstr(cmd, "--mix")) {
+        mixdown();
+        return 0;
+    }
     if (strstr(cmd, "--sound")) { // is every sound there, and does the band behave?
         static Audio A;
-        A.synth();
+        for (int k = 0; k < Audio::TAKES; k++) A.synth(k);
         for (int i = 0; i < S_COUNT; i++) {
-            double e = 0;
-            for (float x : A.snd[i]) e += x * x;
-            LOG("sound %2d: %.2f s rms %.3f", i, A.snd[i].size() / 44100.0, sqrt(e / tmax((size_t)1, A.snd[i].size())));
+            char w[200] = "";
+            for (int k = 0; k < Audio::TAKES; k++) {
+                const std::vector<float>& s = A.snd[i][k];
+                double e = 0, up = 0;
+                float was = 0;
+                for (float x : s) e += x * x, up += (x - was) * (x - was), was = x;
+                size_t L = strlen(w); // how loud, and roughly how high
+                snprintf(w + L, sizeof w - L, "  %.3f %5.0f Hz", sqrt(e / tmax((size_t)1, s.size())), sqrt(up / tmax(1e-9, e)) * 44100 / 6.283);
+            }
+            LOG("sound %2d: %.2f s%s", i, A.snd[i][0].size() / 44100.0, w);
         }
-        for (int q = 0; q < 3; q++) {
-            A.band.want = q * .5f;
-            A.band.boss = q == 2;
+        for (int q = 0; q < 6; q++) {
+            A.band.want = q * .2f;
+            A.band.boss = q == 5;
+            A.band.place = q;
+            A.band.anger = q == 4;
+            A.band.calm = q == 1;
             float pk = 0, l, r;
             double e = 0;
             for (int i = 0; i < 44100 * 20; i++) A.band.render(l, r), pk = tmax(pk, tmax(fabsf(l), fabsf(r))), e += l * l;
@@ -493,6 +660,7 @@ static int runTests(const char* cmd) {
     if (strstr(cmd, "models")) shotModels();
     if (strstr(cmd, "acts")) shotActs();
     if (strstr(cmd, "debut")) shotDebut();
+    if (strstr(cmd, "grudge")) shotGrudge();
     if (strstr(cmd, "world")) shotWorld();
     if (strstr(cmd, "guns")) shotGuns();
     if (strstr(cmd, "toys")) shotToys();

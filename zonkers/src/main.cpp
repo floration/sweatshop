@@ -11,8 +11,7 @@ void logf_(const char* fmt, ...) {
     fprintf(g_log, "%s\n", b);
     fflush(g_log);
 }
-#include "app.h"
-#include "audio.h"
+#include "ears.h"
 
 static HWND g_wnd;
 static bool g_testing;
@@ -29,6 +28,7 @@ void fatal(const char* fmt, ...) {
 #include "tests.h"
 
 static Audio A;
+static Ears ears;
 static char g_dir[MAX_PATH];
 
 // ---------------------------------------------------------------- the save file: words and numbers, so a later version can still read it
@@ -220,42 +220,8 @@ static void setFullscreen(bool on) {
     }
 }
 
-static void hear(float dt) { // what this frame sounded like
-    Game& g = P.g;
-    vec3 right = P.f.view.r;
-    static const float LOUD[S_COUNT] = { .5f, .5f, .6f, .6f, .8f, .7f, .6f, 1, .5f, .6f, .8f, .7f, .35f, .5f, .6f, .5f, .6f, .8f, .8f, .7f, .5f, .8f, .8f, .5f, .7f, .8f, .5f, 1, .7f, .9f, .9f, .6f, .6f, .8f, 1, .7f, .8f, .9f, .5f, .7f, .5f, .8f, .6f, .8f, .35f, .7f, .85f, 1, .55f, .5f, .6f, .6f, .35f, .4f, .5f, .7f, .7f, .55f, .8f, .5f, .8f, .8f, .6f, .6f, .6f };
-    for (const Cue& c : g.cues) {
-        if (c.here)
-            A.ui(c.snd, c.gain * LOUD[c.snd] * .7f, c.rate);
-        else
-            A.at(c.snd, delta(c.p, P.f.view.cam), right, c.gain * LOUD[c.snd], c.rate);
-    }
-    g.cues.clear();
-    for (int i = 0; i < P.nSounds; i++) A.ui(P.sounds[i], .5f * LOUD[P.sounds[i]]);
-    static float ringT = 0;
-    ringT -= dt;
-    if (P.page == PG_PLAY && g.mode == MD_PLAY && ringT <= 0) {
-        ringT = 3;
-        for (const Spot& s : g.spots)
-            if (s.kind == SP_PHONE && !s.state && len(delta(s.p, g.me.pos)) < 40) A.at(S_RING, delta(s.p, P.f.view.cam), right, .30f, .8f);
-        for (const Mob& e : g.mobs)
-            if (e.kind == E_VAN && !e.dead && e.st == 0) A.at(S_JINGLE, delta(e.p, P.f.view.cam), right, .7f);
-    }
-    bool night = P.page == PG_PLAY;
-    A.volume = P.cfg.volume / 100.0f;
-    A.musicVol = P.cfg.music / 100.0f;
-    A.speed = night ? P.s.fovK : 0;
-    A.rain = night ? g.rain : 0;
-    A.night = night ? P.f.air.night : .6f;
-    A.band.boss = night && !g.bosses.empty();
-    A.band.want = !night ? .22f : clampf(.18f + g.mobs.size() / 170.0f + g.now / NIGHT * .35f, 0, 1);
-    if (night && g.hand.frenzy > 0 && g.mode == MD_PLAY) A.band.want = 1;
-    A.band.muffle = night && g.mode == MD_PLAY ? 0 : P.page == PG_TITLE ? .15f : .75f;
-    if (g.mode == MD_DEAD) A.band.muffle = 1;
-}
-
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    if (strstr(cmd, "--shots") || strstr(cmd, "--bots") || strstr(cmd, "--sound")) {
+    if (strstr(cmd, "--shots") || strstr(cmd, "--bots") || strstr(cmd, "--sound") || strstr(cmd, "--mix") || strstr(cmd, "--camp")) {
         g_testing = true;
         return runTests(cmd);
     }
@@ -380,7 +346,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             R.setLand(P.packed.data());
             QueryPerformanceCounter(&t0);
         }
-        hear(dt);
+        ears.listen(P, A, dt);
         if (P.wantSave) P.wantSave = false, save();
         if (stats) u.textf(10, uh - 90, WHITE, 1, 0, 1, "%.0f fps  gpu %.1f ms  %u about", fps, R.gpuMs, (u32)P.g.mobs.size());
         if (g_hit[VK_F12]) {

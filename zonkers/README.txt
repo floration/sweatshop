@@ -42,7 +42,11 @@ WAVES
   They come in waves with a name. The bar under the clock shows how many of this one are left. Clear it and there are coins
   (half as many again if you are quick), a little health, every gem lying about, and a few quiet seconds; every fifth cleared
   wave leaves a box. From wave 6 on some have a twist: in a hurry, extra large, travel size, payday, three crowns.
-  A wave you cannot clear is followed by the next one anyway.
+  A wave you cannot clear is followed by the next one anyway, but from minute 5 on they take it personally: THE GRUDGE. Each
+  wave that is not cleared in time (90 seconds, less from the second night on, counted down next to the bar) makes everybody 8%
+  faster, bosses 3%. Each wave you do clear takes one back, a quick one takes two. The red marks beside the clock are the grudge.
+  Roofs are for catching your breath. Stay up for longer than seven seconds and those with wings come first, the others
+  jump further, and lamps and falling things find you up there too.
   Creatures you have never met are introduced one at a time: at most one new kind a wave, alone, in front of you, with its
   name over its head. Crowds of a kind only come once you know it.
 
@@ -59,9 +63,16 @@ IT NEVER ENDS
   at noon, and at eight the next night begins: more of everything, tougher every minute, bosses every four minutes and
   from the third night on more than one at a time. Every evening the town is put back together: lamps, vending machines,
   phones, drums, shooting stands and ducks.
+  Nobody is sent to collect you. From the second night on they get tougher faster than you do, so sooner or later you fall behind
+  on the waves and the grudge does the rest. How much later is up to you.
   When there is nothing left to learn, the cards turn into overtime cards. Those have no last level.
   The clock under the hour counts how long you have lasted, and every place remembers your longest run. Coins are saved at
   every sunrise, when you die and when you go home.
+
+SOUND
+  Wear headphones: everybody makes a noise on the way over (teeth chatter, carts rattle, stone scrapes while you are not
+  looking), and it is a bit louder when it comes from behind. Houses muffle and echo. Bone, metal, wood, china and cloth all
+  break differently. The band has a tune of its own every night, gets faster with the grudge, and stops when you do.
 
 BETWEEN NIGHTS
   Coins go to THE SHED: 22 upgrades that stay for good. You can take them all back for the full price.
@@ -81,9 +92,13 @@ BUILDING
     shots debut                                                                       a newcomer meeting everybody
     bots <place 0-5> <skill 0-1> <shed 0-1> <nights> <met everybody before 0/1>       balance
     sound                                                                             levels of every sound
+    mix                                                                               78 s of a night into shots/mix.wav, and levels
+    camp <place> <0 ordinary, 1 roofs, 2 runner> <minutes>                            does running away work for ever?
+    shots grudge                                                                      what a grudge looks like
 
   src/rules.h   every number and name          src/game.h    one night, without any drawing
   src/land.h    the town                       src/dress.h   what stands around in it
   src/puppets.h how the creatures move         src/models*.h what everything is made of
   src/scene.h   the night into pictures        src/app.h     pages, HUD, shed
-  src/ui.h      the Rattlebox font             src/audio.h   sounds and the band
+  src/ui.h      the Rattlebox font             src/audio.h   sounds and the mixer
+  src/band.h    the band                       src/ears.h    what is heard from where

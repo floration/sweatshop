@@ -232,6 +232,22 @@ struct Game {
     float spawnT = 0, eliteT = 60, event = 0, darkT = 0, sayT = 0, saySmallT = 0, flowT = 0, shake = 0, trailT = 0, nohitT = 0, slowmo = 0, meetT = 0;
     int planAt = 0, bossMin = -1, meet = -1;
     float metT[E_COUNT], calmT = 0; // when a kind was met for the first time ever (long ago, if it was another night); no strangers before calmT
+    // What ends a night out: nobody comes to collect you, they just stop putting up with it. Every wave that is not cleared in time makes all of
+    // them faster for good, every wave that is cleared takes it back. And a roof is somewhere to catch your breath, not to live.
+    int grudge = 0, grudgeTop = 0;
+    float grudgeT = 0, perchT = 0; // perchT: how long I have been up high
+    bool deathless = false;        // for the tests: count the lives instead of ending
+    int lives = 0;
+    float fury(bool boss = false) const { return 1 + (boss ? .03f : .08f) * tmin(grudge, 30); }
+    void anger() {
+        grudgeTop = tmax(grudgeTop, ++grudge);
+        grudgeT = 4;
+        tell(grudge == 1 ? "THEY ARE TAKING THIS PERSONALLY" : grudge < 5 ? "THE GRUDGE GROWS" : "THEY ARE FURIOUS", 4);
+        char b[96];
+        snprintf(b, sizeof b, "wave not cleared: everybody is %d%% faster. clear one and they calm down", (int)(fury() * 100 - 99.5f));
+        whisper(b, 5);
+        cueHere(S_GRUDGE, 1);
+    }
     int metWave = -1, debutId = -1, part = 1; // part: how many times in a row this wave has come by
     char say[96], saySmall[128];
     int dare = -1, dareNeed = 0, dareHave = 0; // a phone booth's dare
@@ -268,7 +284,11 @@ struct Game {
     float lapT() const { return now - lap() * LAP; }     // seconds since eight
     bool day() const { return lapT() >= NIGHT; }
     float nightT() const { return day() ? 1 + (lapT() - NIGHT) / DAY : lapT() / NIGHT; } // 0 eight, 1 six, 2 eight again
-    float late() const { return now > NIGHT ? powf(LATE, (now - NIGHT) / 60) : 1; }
+    float late() const { // every minute after the first night is worse than the one before, and by more than the last one was
+        float m = (now - NIGHT) / 60;
+        return m > 0 ? powf(LATE, m + m * m / 60) : 1;
+    }
+    float patience() const { return clampf(WAVE_LONG - 2 * (minute() - 18), 50, WAVE_LONG); } // how long a wave may take
     int overs() const {
         int n = 0;
         for (int k : over) n += k;
@@ -332,6 +352,8 @@ struct Game {
         for (float& q : metT) q = -1e6f;
         calmT = 0;
         metWave = debutId = -1;
+        grudge = grudgeTop = lives = 0;
+        grudgeT = perchT = 0;
         memset(over, 0, sizeof over);
         bestWas = m->best[stage];
         banked = 0;
@@ -819,6 +841,11 @@ struct Game {
     }
     void arrive(int kind, bool elite = false) {
         vec3 p;
+        if (!elite && perchT > 7 && R() < .55f) { // up on a roof? then it is those with wings
+            static const int WINGS[4] = { E_BOOKBAT, E_BROLLY, E_SAUCER, E_BOOMLOON };
+            int k = WINGS[RI(4)];
+            if (known(k, 40)) kind = k;
+        }
         const int meant = kind;
         kind = familiar(kind);
         if ((kind == E_MIMIC || kind == E_FIXIT) && !elite) { // a few of these are funny
@@ -898,6 +925,14 @@ struct Game {
         tell(quick ? "WAVE CLEARED, AND QUICKLY" : "WAVE CLEARED", 3);
         char b[96];
         snprintf(b, sizeof b, clears % 5 ? "+%d coins in %d seconds" : "+%d coins in %d seconds, and somebody left a box", pay, (int)waveT);
+        if (grudge) {
+            grudge = tmax(0, grudge - (quick ? 2 : 1));
+            if (grudge)
+                snprintf(b, sizeof b, "+%d coins, and they calm down a little: only %d%% faster now", pay, (int)(fury() * 100 - 99.5f));
+            else
+                snprintf(b, sizeof b, "+%d coins, and the grudge is forgotten", pay);
+            grudgeT = 4;
+        }
         whisper(b, 3.5f);
         if (clears % 5 == 0) drop(PK_BOX, 1, me.pos + dirFrom(me.yaw, 0) * 4 + V(0, 1.5f, 0));
         if (clears == 10) chore(H_WAVES);
@@ -950,7 +985,11 @@ struct Game {
         } else {
             waveT += dt;
             if (waveKills >= waveNeed) clearWave();
-            else if (waveT > WAVE_LONG) lull = 1.0f; // did not work out. the next one comes anyway
+            else if (waveT > patience()) { // did not work out. the next one comes anyway
+                lull = 1.0f;
+                if (now > GRUDGE_FROM) anger();
+            } else if (now > GRUDGE_FROM && waveT > patience() - 10 && (int)waveT != (int)(waveT - dt))
+                cueHere(S_TICK, .6f, waveT > patience() - 4 ? 1.3f : 1);
         }
         Wave s = wave ? waveNow() : WAVES[0];
         if (L && !waveDay) { // and there is no quiet minute
@@ -1092,7 +1131,7 @@ struct Game {
             float q = k / (f.mass * (e.elite ? 3 : 1));
             e.v += push * q;
         }
-        cue(S_HIT, e.p, .35f, R(.9f, 1.2f));
+        cue(S_HIT_BONE + MADE[e.kind].of, e.p, hitWeak ? .6f : .40f, MADE[e.kind].rate * R(.92f, 1.12f) / sqrtf(tmax(.5f, e.size)));
         if (e.hp <= 0) kill(e, push * k, by == &handW);
     }
     bool hitWeak = false;
@@ -1109,7 +1148,8 @@ struct Game {
         if (meta) meta->kills++;
         if (dare == 0) dareHave++;
         vec3 c = mid(e);
-        cue(S_KILL, e.p, .5f, R(.85f, 1.2f));
+        cue(S_KILL_BONE + MADE[e.kind].of, e.p, e.kind >= BOSS0 ? 1.4f : e.elite ? 1.0f : .62f, MADE[e.kind].rate * R(.9f, 1.12f) / sqrtf(tmax(.5f, e.size)));
+        if (byHand) cueHere(S_KILL, .30f, R(.95f, 1.1f)); // that one was mine
         static const vec3 COL[E_COUNT] = { { .97f, .93f, .80f }, { .90f, .84f, .70f }, { .80f, .84f, .90f }, { 1, .40f, .08f }, { .60f, .60f, .58f }, { .66f, .10f, .16f }, { .75f, .78f, .84f }, { .90f, .66f, .26f }, { .10f, .50f, .52f }, { .95f, .30f, .32f }, { .46f, .25f, .14f }, { .95f, .95f, .95f }, { .30f, .34f, .36f },
                                               { .95f, .93f, .90f }, { .16f, .50f, .22f }, { .60f, .30f, .16f }, { .93f, .94f, .96f }, { .86f, .15f, .14f }, { .72f, .52f, .32f }, { .22f, .62f, .62f },
                                               { .96f, .50f, .62f }, { .40f, .17f, .10f }, { .86f, .24f, .30f }, { .86f, .80f, .66f }, { .50f, .56f, .30f }, { .82f, .16f, .13f }, { .14f, .11f, .12f }, { .90f, .68f, .28f } };
@@ -1237,6 +1277,7 @@ struct Game {
         me.vel += norm(k) * 5;
         cueHere(S_HURT, .9f, R(.9f, 1.1f));
         if (dare == 1) endDare(false);
+        if (me.hp <= 0 && deathless) me.hp = me.maxHp, lives++;
         if (me.hp <= 0) {
             killer = who;
             if (revives > 0) {
@@ -1507,9 +1548,12 @@ struct Game {
         if (me.ground && !me.slide) {
             float o = me.bob;
             me.bob += hs * dt * 1.15f;
-            if ((int)(o / PI) != (int)(me.bob / PI) && hs > 2) cueHere(S_STEP, .22f, R(.85f, 1.15f));
+            if ((int)(o / PI) != (int)(me.bob / PI) && hs > 2) cueHere(me.pos.y - g > .5f ? S_STEP_ROOF : land.samp(land.road, me.pos.x, me.pos.z) < 4.2f ? S_STEP : S_STEP_GRASS, .26f, R(.9f, 1.1f));
         }
         if (me.pos.y - g > 20 && me.ground) chore(H_ROOF);
+        float perchWas = perchT;
+        perchT = me.pos.y - g > 4 ? tmin(perchT + dt, 40.0f) : tmax(0.0f, perchT - 4 * dt);
+        if (perchWas <= 7 && perchT > 7 && now > 60) whisper("they have noticed that you live up here now", 3);
         // healing
         me.regenT += dt * st.regen;
         if (me.regenT >= 1 && me.hp < me.maxHp) me.hp = tmin(me.maxHp, me.hp + 1);
@@ -2568,7 +2612,7 @@ struct Game {
 
     // ---------------------------------------------------------------- what they do
     void lob(int mesh, vec3 a, vec3 b, float T, float r, float dmg, int then, float h = 5, int who = -1) {
-        b.y = land.ground(b.x, b.z);
+        b.y = perchT > 3 ? land.floorAt(V(b.x, me.pos.y + .5f, b.z)) : land.ground(b.x, b.z);
         lobs.push_back({ mesh, a, b, a, 0, T, r, dmg, h, R(0, 6), then, who });
     }
     void dropBomb(Mob& e, bool popped) {
@@ -2617,7 +2661,7 @@ struct Game {
                 cling(e, i);
                 continue;
             }
-            float sp = f.speed * hard2 * (e.haste > 0 ? 1.55f : twist == TW_FAST && !bigOne ? 1.25f : 1) * (e.slow > 0 ? .5f : 1) * (e.elite ? .92f : 1);
+            float sp = f.speed * hard2 * (e.haste > 0 ? 1.55f : twist == TW_FAST && !bigOne ? 1.25f : 1) * (e.slow > 0 ? .5f : 1) * (e.elite ? .92f : 1) * fury(bigOne);
             if (e.stun > 0) {
                 e.stun -= dt;
                 sp = 0;
@@ -2813,6 +2857,7 @@ struct Game {
                     float l = len(d);
                     e.aim = canon(e.aim + d * (tmin(1.0f, (4.4f + .05f * minute()) * dt / tmax(l, .01f))));
                     e.aim.y = land.ground(e.aim.x, e.aim.z);
+                    if (perchT > 3) e.aim.y = land.floorAt(V(e.aim.x, me.pos.y + .5f, e.aim.z));
                     e.act = tmin(1.0f, e.st_t * 2);
                     if (l < 1.7f && fabsf(me.pos.y - e.aim.y) < 5 && e.st_t > .6f && act) hitMe(f.dmg, e.aim, e.kind);
                     if (L > 24) e.st = 0;
@@ -2987,11 +3032,11 @@ struct Game {
                     break;
                 }
             // climbing after someone who is up high
-            if (act && !e.up && to.y > 2.6f && L < 17 && e.leapT <= 0 && (e.kind == E_GNASHER || e.kind == E_GNOME || e.kind == E_CONE || e.kind == E_WASHER || e.kind == E_POPPER || e.kind == E_SOCK || e.kind == E_MIMIC) && !e.alt) {
-                float hgt = tmin(to.y, 26.0f) + 1.6f, vy = sqrtf(2 * 20 * hgt), T = vy / 20 + sqrtf(2 * 1.6f / 20);
+            if (act && !e.up && to.y > 2.6f && L < 17 + tmin(perchT, 20.0f) && e.leapT <= 0 && (e.kind == E_GNASHER || e.kind == E_GNOME || e.kind == E_CONE || e.kind == E_WASHER || e.kind == E_POPPER || e.kind == E_SOCK || e.kind == E_MIMIC) && !e.alt) {
+                float hgt = tmin(to.y, 26.0f + perchT) + 1.6f, vy = sqrtf(2 * 20 * hgt), T = vy / 20 + sqrtf(2 * 1.6f / 20);
                 e.v = flat * (1 / T) + V(0, vy, 0);
                 e.up = true;
-                e.leapT = R(2.5f, 5);
+                e.leapT = R(2.5f, 5) / (1 + .08f * tmin(perchT, 20.0f));
                 e.squash = -.4f;
             }
             walk(e, want, act, big);
@@ -3111,7 +3156,7 @@ struct Game {
                 } else { // up on a roof with me
                     vec3 d = delta(me.pos, e.p);
                     d.y = 0;
-                    e.v = act && len(d) > .3f ? norm(d) * (f.speed * .9f) : V(0, 0, 0);
+                    e.v = act && len(d) > .3f ? norm(d) * (f.speed * .9f * fury()) : V(0, 0, 0);
                     if (e.leapT <= 0 && len(d) > 3 && e.kind != E_WASHER) e.leapT = R(1.5f, 3), e.v = e.v * 1.6f + V(0, 7, 0);
                 }
             }
@@ -4216,6 +4261,7 @@ struct Game {
         darkT -= dt;
         nohitT += dt;
         if (nohitT > 180) chore(H_NOHIT);
+        grudgeT -= dt;
         if (meetT > 0 && (meetT -= dt) <= 0) meet = -1;
         rain = approach(rain, roll && lapT() > 240 && lapT() < 640 ? 1.0f : 0.0f, dt * .03f);
         shake = tmax(0.0f, shake - dt * 2.2f);

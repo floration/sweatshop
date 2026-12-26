@@ -260,10 +260,23 @@ struct App {
                 bar(cx - w * .5f, 78, w, 5, clampf(g.waveKills / (float)tmax(1, g.waveNeed), 0, 1), SKYB, V(.14f, .16f, .26f));
                 int left = tmax(0, g.waveNeed - g.waveKills);
                 u.textf(cx + w * .5f + 8, 74, PAPER, 1, 0, 1, "%d", left);
+                if (g.now > GRUDGE_FROM) { // how long they will put up with it
+                    int s_ = (int)ceilf(tmax(0.0f, g.patience() - g.waveT));
+                    u.textf(cx - w * .5f - 8, 74, s_ > 20 ? PAPER : s_ % 2 ? TOMATO : MUSTARD, 1, 2, 1, "%d s", s_);
+                }
+            }
+        }
+        if (g.grudge) { // a red mark for each, on the other side of the hour
+            const int n = tmin(g.grudge, 12);
+            const float x0 = cx - 92;
+            u.textf(x0, 20, TOMATO, 1, 2, 1, "grudge  +%d%% speed", (int)(g.fury() * 100 - 99.5f));
+            for (int i = 0; i < n; i++) {
+                float q = g.grudgeT > 0 && i == n - 1 ? 1.5f + .5f * sinf(t * 14) : 1;
+                u.rect(x0 - 7 - i * 9, 39 - 2 * q, 6, 7 * q, TOMATO);
             }
         }
         // kills and coins
-        u.textf(10, 14, PAPER, 2, 0, 1, "%d", p.kills);
+        u.textf(10, 14,PAPER, 2, 0, 1, "%d", p.kills);
         u.icon(I_COIN, 8, 40, 1, 1, true);
         u.textf(32, 42, MUSTARD, 2, 0, 1, "%d", p.coins);
         // health
@@ -945,7 +958,7 @@ struct App {
                "Stop enough of them by hand and a better gun comes down on a balloon: revolver, hunting rifle, MP9. Every one of them has a weak spot, mostly at the top.\n"
                "Street lamps, drums, grills, hydrants and parked cars can be shot too, and it is best done in company.\n"
                "A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that goes with it. Whoever wears a crown has a box.\n"
-               "They come in waves. Clear one and there are coins, a moment of quiet, and every fifth time a box. Red circles are where something lands. Low red waves can be jumped.\n"
+               "They come in waves. Clear one and there are coins, a moment of quiet, and every fifth time a box. Leave one standing for too long and they start a grudge: everybody gets faster, until you clear waves again. Red circles are where something lands.\n"
                "Coins go to the shed, and the shed is forever.",
                INK);
         if (backButton()) go(back);
@@ -1000,7 +1013,9 @@ struct App {
         const float W = u.W, H = u.H;
         u.text(W * .5f, 22, g.mode == MD_DEAD ? "YOU WENT ZONKERS" : "HOME AGAIN", g.mode == MD_DEAD ? TOMATO : MUSTARD, u.W > 900 ? 6 : 4, 1, 1, 1, 3);
         char b[128], c[200];
-        if (g.mode == MD_DEAD && g.killer >= 0)
+        if (g.mode == MD_DEAD && g.killer >= 0 && g.grudge)
+            snprintf(b, sizeof b, "%s got you, with a grudge (+%d%% speed)", FOES[g.killer].name, (int)(g.fury() * 100 - 99.5f));
+        else if (g.mode == MD_DEAD && g.killer >= 0)
             snprintf(b, sizeof b, "%s got you", FOES[g.killer].name);
         else if (g.mode == MD_DEAD)
             snprintf(b, sizeof b, "That was a car. You stood next to it.");
