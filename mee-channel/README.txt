@@ -49,8 +49,10 @@ THE JOB
 - Finished wood gets fetched once you look away. Unfinished wood waits for you. Stumps stay.
 - The hired crew clears trees you leave lying untouched, for half the price of plain logs. Touch one and it is yours.
 - Standing under a falling tree costs a doctor's bill.
-- The game's test bot reckons about 29 hours for the whole forest: a quarter of an hour to the block, about three and a
-  half to the chainsaw, between four and five to the splitter and a good nine to the crew,
+- Every cutting tool is about twice as fast as the one before. One cut through a 26 cm pine: hatchet 38 seconds, axe 19,
+  bow saw 11, tree saw 5, chainsaw 2.5. The axe and the maul also tire you less for the work they do.
+- The game's test bot reckons about 28 hours for the whole forest: a quarter of an hour to the block, a bit under three
+  hours to the chainsaw, nearly four to the splitter and about nine to the crew,
   to which it then leaves most of the trees. Splitting all of it by hand would take far longer.
 
 WORKING UP A TREE

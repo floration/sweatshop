@@ -5,30 +5,35 @@
 // into the cut the slit closes and the wood holds the blade.
 #pragma once
 #include "tree.h"
+#include "swing.h"
 
 enum Tool { T_HATCHET, T_AXE, T_MAUL, T_BOW, T_CROSS, T_CHAIN, T_COUNT };   // up to the maul they are swung, from the bow saw on they are saws
 enum Item { I_AXE, I_BLOCK, I_BOOTS, I_MAUL, I_BOW, I_WEDGES, I_CROSS, I_CHAIN, I_SPLITTER, I_LONGBAR, I_CREW, I_COUNT };   // in the order of the catalog
 struct ItemDef { const char* name; int price; const char* what; int tool; };
 static const ItemDef ITEMS[I_COUNT] = {
-    { "FELLING AXE",   35,    "1.6 kg on a 75 cm haft. Twice the blow of the hatchet, and it reaches further.", T_AXE },
+    { "FELLING AXE",   35,    "1.6 kg on a 75 cm haft, swung with your whole back. More than twice the blow of the hatchet.", T_AXE },
     { "CHOPPING BLOCK", 60,   "A big slab of oak with an iron hoop. In the dirt the ground swallows half of every blow.", -1 },
     { "CAULK BOOTS",  90,    "Spikes in the soles. You walk faster and running costs less breath.", -1 },
     { "SPLITTING MAUL", 120,  "A fat 2.7 kg wedge on a long haft. Useless for felling, bursts rounds apart.", T_MAUL },
-    { "BOW SAW",       160,  "76 cm of teeth. Quick through anything up to about 38 cm.", T_BOW },
+    { "BOW SAW",       220,  "76 cm of teeth. Much quicker than the axe through anything up to about 38 cm.", T_BOW },
     { "WEDGES",        280,  "Drive them into the cut behind the blade. They keep it open and tip the tree.", -1 },
-    { "TREE SAW",      500,"2.1 meters of steel, two hands. For trunks up to 1.6 meters.", T_CROSS },
-    { "CHAINSAW",      2400, "90 cc and a 60 cm bar. Cuts four times as fast as you can. Burns fuel.", T_CHAIN },
+    { "TREE SAW",      900,   "2.1 meters of steel, two hands. Twice the bite of the bow saw, up to 1.6 meters thick.", T_CROSS },
+    { "CHAINSAW",      5500, "90 cc and a 60 cm bar. Over twice as fast as the tree saw, and it never gets tired. Burns fuel.", T_CHAIN },
     { "LOG SPLITTER",  9000, "25 tons of push on two wheels, with a lift. Lay a round on, hold the button, get four pieces.", -1 },
     { "LONG BAR",     25000, "A 160 cm bar and a 120 cc engine, made for redwoods.", T_CHAIN },
     { "HIRED CREW",    50000, "Trees you leave lying untouched get cleared behind your back. They keep half.", -1 },
 };
 static const char* const TOOLNAME[T_COUNT] = { "HATCHET", "AXE", "MAUL", "BOW SAW", "TREE SAW", "CHAINSAW" };
 static const float FUEL_PRICE = 8, FUEL_SECS = 420;
+// weight of the head and how much of the body gets behind it
+static inline void wield(Swing& s, int tool) { s.head = tool == T_MAUL ? 2.7f : tool == T_AXE ? 1.6f : 0.9f; s.arms = tool == T_MAUL ? 2.0f : tool == T_AXE ? 2.0f : 1.0f; s.lungs = tool == T_MAUL ? 3.0f : tool == T_AXE ? 2.8f : 1.0f; }
+static inline float sawTires(int tool) { return tool == T_CROSS ? 0.050f : 0.046f; }   // breath for every meter the blade travels
 
 struct SawKind { float len, clear, area, vmax, arm; };   // blade, room under the frame (0: none needed), square meters per meter of travel, top speed, longest stroke
 static inline SawKind sawKind(int tool, bool longBar) {
-    if (tool == T_BOW) return { 0.76f, 0.20f, 0.00105f, 1.5f, 0.50f };
-    if (tool == T_CROSS) return { 2.10f, 0, 0.0028f, 1.45f, 0.66f };
+    // each about twice the one before: a sharp bow saw in good hands takes some 27 square cm a second, a long saw with rakers 50, the chainsaw 180
+    if (tool == T_BOW) return { 0.76f, 0.20f, 0.0036f, 1.5f, 0.50f };
+    if (tool == T_CROSS) return { 2.10f, 0, 0.0072f, 1.45f, 0.66f };
     return { longBar ? 1.60f : 0.60f, 0, 0, 0, 0 };
 }
 
@@ -46,7 +51,7 @@ struct SawDrive {
         lean = approach(lean, harder ? 1.0f : easier ? 0.15f : 0.38f, dt * (harder ? 0.42f : 0.9f)); if (!gas) stalled = false;
         float load = chord > 0 ? 0.78f * lean * (0.75f + 0.25f * tmin(1.0f, chord / (big ? 1.2f : 0.5f))) : 0, to = gas && !stalled ? tmax(0.0f, 1 - load - clampf(grab / 4000, 0, 1)) : 0;
         c += (to - c) * tmin(1.0f, dt / (to > c ? 0.16f : 0.10f)); if (gas && !stalled && chord > 0 && c > 0.05f && to < 0.27f && c < 0.30f) stalled = true;
-        return gas && chord > 0 && !stalled ? lean * c * (big ? 0.100f : 0.060f) * dt : 0;
+        return gas && chord > 0 && !stalled ? lean * c * (big ? 0.100f : 0.075f) * dt : 0;
     }
 };
 
