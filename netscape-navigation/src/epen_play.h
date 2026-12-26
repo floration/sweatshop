@@ -7,7 +7,7 @@ static const int EN = 64;                                    // the house is so 
 enum { EW_BLUE, EW_GRAY, EW_WOOD, EW_BRICK, EW_BASES };      // what a room is built of
 enum { ED_PLAIN, ED_PORTRAIT, ED_BANNER, ED_WINDOW, ED_ALL };   // and what hangs on the wall
 enum { EP_PALM, EP_VASE, EP_ARMOR, EP_TABLE, EP_LAMP, EP_PROPS };   // what stands around. The lamp hangs, so one can walk below it
-enum { EE_DOOR, EE_SHUT, EE_WALL, EE_PORTRAIT, EE_TALK, EE_OIL, EE_SQUIRT, EE_FOUND };   // what the window has to say something about
+enum { EE_DOOR, EE_SHUT, EE_WALL, EE_PORTRAIT, EE_TALK, EE_OIL, EE_CALL, EE_FOUND };   // what the window has to say something about
 
 struct EpRoom { int x, y, w, h; int base; bool hall; bool has(float a, float b) const { return a >= x && b >= y && a < x + w && b < y + h; } };
 struct EpDoor { int x, y; bool tall; float open = 0, left = 0; bool opening = false, used = false; };   // tall: the door leaf runs north to south, one walks through it east or west
@@ -81,7 +81,7 @@ struct EpHouse {
 struct EpGame {
     static constexpr float DT = 1 / 120.f, BODY = .27f, REACH = 1.45f; static const int SERVANTS = 4, MODELS = 5, OILS = 34;   // SERVANTS, MODELS: how many different ones there are
     EpHouse h; Rng r; std::vector<EpWho> who; std::vector<EpBottle> oil; std::vector<int> ev; bool found = false; int bottle = 0;
-    float x = 2, y = 2, yaw = 0, vx = 0, vy = 0, turn = 0, bob = 0, pace = 0, spun = 0, squirt = 0; double clock = 0; int score = 0, opened = 0, asked = 0, par = 0;
+    float x = 2, y = 2, yaw = 0, vx = 0, vy = 0, turn = 0, bob = 0, pace = 0, spun = 0, call = 0; double clock = 0; int score = 0, opened = 0, asked = 0, par = 0;
     int ahead = 0, side = 0, steer = 0; bool run_ = false, use = false, fire = false; int talker = -1, took = -1;
 
     explicit EpGame(u64 seed) : r(seed) {
@@ -140,7 +140,7 @@ struct EpGame {
     }
     bool clear(float a, float b) const { const float l = hypotf(a - x, b - y); for (float t = .1f; t < l; t += .1f) if (h.solid((int)(x + (a - x) * t / l), (int)(y + (b - y) * t / l))) return false; return true; }
     void tick() {
-        clock += DT; squirt = std::max(0.f, squirt - DT); walk(); people(); if (use) touch(); if (fire) { fire = false; if (squirt <= 0) { squirt = .4f; tell(EE_SQUIRT); } }
+        clock += DT; call = std::max(0.f, call - DT); walk(); people(); if (use) touch(); if (fire) { fire = false; if (call <= 0) { call = 1.8f; tell(EE_CALL); } }
         for (auto& d : h.doors) {                            // they shut themselves. That is half of the problem
             if (d.opening) { d.open = std::min(1.f, d.open + DT * 1.6f); if (d.open >= 1) { d.left -= DT; if (d.left <= 0) { if (inDoor(d)) d.left = 1; else { d.opening = false; if (hypotf(d.x + .5f - x, d.y + .5f - y) < 9) tell(EE_SHUT); } } } }
             else if (d.open > 0) { if (inDoor(d)) { d.opening = true; d.left = 2; } else d.open = std::max(0.f, d.open - DT * 1.6f); }

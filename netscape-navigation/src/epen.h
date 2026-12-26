@@ -44,7 +44,9 @@ struct EpWin : Win {
         case EE_PORTRAIT: sfx(170, 120, .10f, .14f, WV_TRI); say(pick(EP_PORTRAIT, DR)); glad = 1.5f; break;
         case EE_TALK: { const EpWho& w = g->who[g->talker]; const float f = w.kind < EpGame::SERVANTS ? 150.f : 250.f; for (int j = 0; j < 5; j++) sfx(f * DR.r(.85f, 1.2f), f * DR.r(.8f, 1.1f), .07f, .09f, WV_SQR, j * .09f); say(line(w), 5, WHO[w.kind]); break; }
         case EE_OIL: sfx(520, 520, .07f, .12f, WV_SQR); sfx(780, 780, .12f, .12f, WV_SQR, .07f); say(EP_OIL[g->took].text, 4, "+" + num(EP_OIL[g->took].score) + "  " + EP_OIL[g->took].name); break;
-        case EE_SQUIRT: sfx(2600, 900, .16f, .08f, WV_NOISE); say(pick(EP_EMPTY, DR), 2); break;
+        case EE_CALL: {                                      // three keys, each of them two tones as on a real one, and then it rings
+            static const float LOW[] = { 697, 770, 852, 941 }, HIGH[] = { 1209, 1336, 1477 }; for (int j = 0; j < 3; j++) { const float a = LOW[DR.i(4)], b = HIGH[DR.i(3)]; sfx(a, a, .11f, .07f, WV_TRI, j * .16f); sfx(b, b, .11f, .06f, WV_TRI, j * .16f); }
+            sfx(440, 440, .7f, .05f, WV_TRI, .75f); sfx(480, 480, .7f, .05f, WV_TRI, .75f); say(pick(EP_CALL, DR), 4.5f, "ON THE PHONE"); break; }
         case EE_FOUND: finish(); g->ev.clear(); return;
         }
         g->ev.clear(); if (g->clock > thinkAt && sayT <= 0) { thinkAt = (float)g->clock + DR.r(22, 40); say(pick(EP_THOUGHTS, DR), 4); }
@@ -75,8 +77,10 @@ struct EpWin : Win {
     void house() {
         fillB(0, 0, LW, LH, 0x004848); const int x0 = X(SIDE), y0 = Y(TOP), W = LW - 2 * x0, H = Y(BAR - 5) - y0; view.size(W, H); view.paint(*g, *art); const int e = std::max(1, (int)k); fillB(x0 - e, y0 - e, W + 2 * e, H + 2 * e, 0x002020); fillB(x0, y0 + H, W + e, e, 0x209090); fillB(x0 + W, y0, e, H + e, 0x209090);
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) low[(size_t)(y0 + y) * LW + x0 + x] = view.px[(size_t)y * W + x];
-        ClipTo c({ x0, y0, W, H }); const float walk_ = std::min(1.f, g->pace / 4); const HvSpr& s = art->held; const int hx = LW / 2 - s.n / 2 + (int)(5 * k * walk_ * sinf(g->bob * PI_)) + (int)(48 * k), hy = y0 + H - s.n + (int)(4 * k + 3 * k * walk_ * fabsf(cosf(g->bob * PI_)) - (g->squirt > .25f ? 6 * k : 0)); RoomWin::stamp(s, hx, hy);
-        if (g->squirt > 0) { Rng r((u64)(g->squirt * 40) + 5); for (int i = 0; i < 9; i++) { const int q = std::max(1, (int)(k * r.r(.6f, 1.6f))); fillB(hx + (int)(s.n * r.r(.38f, .58f)), hy - (int)(k * r.r(-14, 22) * (1.2f - g->squirt)), q, q, 0xB8B8B8); } }
+        ClipTo c({ x0, y0, W, H }); const float walk_ = std::min(1.f, g->pace / 4); const HvSpr& s = art->held; const int hx = LW / 2 - s.n / 2 + (int)(5 * k * walk_ * sinf(g->bob * PI_)) + (int)(48 * k), hy = y0 + H - s.n + (int)(4 * k + 3 * k * walk_ * fabsf(cosf(g->bob * PI_)) - 3 * k * smooth(0, .15f, g->call) * smooth(1.8f, 1.65f, g->call)); RoomWin::stamp(s, hx, hy);
+        if (g->call > 0) {                                   // waves on both sides of the antenna, one after the other
+            const float ax = hx + s.n * .357f, ay = hy + s.n * .03f + 2 * k; const int e = std::max(1, (int)(k * 1.2f)), n = 1 + (int)((1.8f - g->call) * 6) % 3; for (int i = 1; i <= n; i++) for (float a = -.75f; a <= .75f; a += .06f) for (int d : { -1, 1 }) fillB((int)(ax + d * (4 + i * 4.5f) * k * cosf(a)), (int)(ay + (4 + i * 4.5f) * k * sinf(a)), e, e, 0xF8E060);
+        }
         if (waits()) ditherB(x0, y0, W, H, 0);
     }
     static const int HOLES = 7; static const Box& hole(int i) { static const Box H[HOLES] = { { 6, 165, 34, 31 }, { 42, 165, 56, 31 }, { 100, 165, 42, 31 }, { 144, 165, 32, 31 }, { 178, 165, 46, 31 }, { 226, 165, 40, 31 }, { 268, 165, 46, 31 } }; return H[i]; } static float mid(int i) { return hole(i).x + hole(i).w / 2.f; }
@@ -120,7 +124,7 @@ struct EpWin : Win {
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar_ = c.y + 1; auto me = [] { return findW<EpWin>(); }; at_ = { c.x, c.y + 20, VW, VH }; front = act;
         if (barWord(c.x + 2, bar_, "Game", nx)) openMenu(c.x + 2, bar_ + 18, { { "New game (F2)", [me] { if (auto* m = me()) if (m->art->ok) m->begin(); } }, { "Pause (P)", [me] { if (auto* m = me()) if (m->page == GAME) m->paused = !m->paused; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
-        helpWord(nx, bar_, "epen", "Epenstein3D", "Find the bottle of baby oil. It is somewhere in the house, and the house is large.\n\nArrow keys or W and S: walk and turn. A and D: step aside. Shift: run. Space or E: open a door, or ask somebody. Ctrl or the mouse button: squirt the can. It is empty. P: pause.\n\nServants often know which way it is. FACING at the bottom is your compass. Top models do not know.\n\nThere are no enemies.", nx);
+        helpWord(nx, bar_, "epen", "Epenstein3D", "Find the bottle of baby oil. It is somewhere in the house, and the house is large.\n\nArrow keys or W and S: walk and turn. A and D: step aside. Shift: run. Space or E: open a door, or ask somebody. Ctrl or the mouse button: call somebody. P: pause.\n\nServants often know which way it is. FACING at the bottom is your compass. Top models do not know.\n\nThere are no enemies.", nx);
         if (!art->ok) { loading(c); return; }
         if (act) {
             const bool click = IN_.press && hot(at_), enter = page != GAME && (keyHit(VK_RETURN) || keyHit(VK_SPACE)); if (!(page == GAME && waits())) { t += dt; pageT += dt; }

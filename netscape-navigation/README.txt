@@ -104,7 +104,7 @@ CONTROLS
                    when all twelve have a tower. The city is saved
   Epenstein3D      find the bottle of baby oil, every hinge in the house needs it. Arrows
                    or WASD walk and turn, Shift runs, Space or E opens a door or talks to
-                   somebody, Ctrl or a click squirts the can (it is empty). P pauses, F2
+                   somebody, Ctrl or a click calls somebody on his phone. P pauses, F2
                    starts again. Servants often say which way it is, and FACING in the bar
                    at the bottom is the compass. About 90 rooms, new ones every game, and
                    no enemies

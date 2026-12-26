@@ -20,15 +20,20 @@ static const char* const EP_MODEL =
     "I was booked for a party. In March.|Is this the kitchen? I am not hungry. I only want to look at it.|I have walked down this corridor eleven times. I was very good every time.|My agent said New York. This is mostly wallpaper.|"
     "I do not turn around for less than ten thousand dollars. So I do not know what is behind me.|I am thirty-four and I have a degree in hinges. Nobody ever asks.|That noise is a G sharp. All of your doors are G sharps.|I am not lost. I am posing.|"
     "Somebody said there would be a photographer. There is a man with a tray.|This plant and I have the same agent.|I ate an olive. It was on the floor. I followed them for an hour.|You are the owner? You look like the picture. All ninety of them.|"
-    "Do not squirt that thing at me. This coat has its own insurance.|It is so quiet between the doors. I had a thought in here once.|My coat is fake. My opinion of this house is real.|You want oil for a door? In Milan we just leave it open.|I would help you look, but I only have one expression, and this is it.";
+    "Do not point that antenna at me. This coat has its own insurance.|It is so quiet between the doors. I had a thought in here once.|My coat is fake. My opinion of this house is real.|You want oil for a door? In Milan we just leave it open.|I would help you look, but I only have one expression, and this is it.";
 // ---- what the owner thinks
 static const char* const EP_THOUGHTS =
     "This one looks familiar.|You have been here. Or in the one that looks like it.|Something squeaks, far away. It is yours.|You bought this house without looking. You are looking now.|The neighbors have moved. Twice.|"
-    "The can is still empty.|You own a table. You own the same table everywhere.|A corridor. They are how the rooms get around.|You had a map. It is in one of the rooms.";
+    "Your arm is tired. It is a heavy phone.|You own a table. You own the same table everywhere.|A corridor. They are how the rooms get around.|You had a map. It is in one of the rooms.";
 static const char* const EP_DOOR = "SQUEEEAK|EEEEEEEE|SKREEEK|IIIIIIIIK|KREEEEE|NNNNGEEEK";
 static const char* const EP_WALL = "That is a wall. It does not squeak. It is your favorite.|A wall. You built it to have something to put doors in.|Nothing happens. Quietly.|You press the wall. This is not that kind of game.|Stone. You were told it was marble.";
 static const char* const EP_PORTRAIT = "It is you, in oil. Even he has some.|You, painted in 1989. The painter was paid per tooth.|A portrait of you. He looks like he knows where it is.";
-static const char* const EP_EMPTY = "Pffft. Empty.|Pffft. Nothing. A little air.|The can wheezes. That is why you are here.";
+// ---- who he calls. It costs three dollars a minute
+static const char* const EP_CALL =
+    "You call the kitchen. It rings behind a door. You do not know which one.|Nobody picks up. They can hear the doors through the phone.|You call the hardware store. They say oil. You say yes. They hang up.|You have one new message. It is a squeak.|"
+    "You call yourself. It is busy.|You order a pizza. They ask which room. You both laugh, and then only they do.|The battery lasts 20 minutes. It has said 19 since March.|You call the man who sold you the house. He says it was one room when he had it.|"
+    "Your lawyer says you can not sue a hinge. He is looking into it.|No reception. You hold it higher. Now it is higher.|You call information. You ask where the oil is. They ask which city.|Wrong number. You talk for a while anyway.|"
+    "You call the locksmith. He is still in here from last time.|It weighs two pounds. That is what makes it portable.";
 
 // ---- the bottles that lie around. The last one is the one
 struct EpOil { const char* name; const char* text; int score; };

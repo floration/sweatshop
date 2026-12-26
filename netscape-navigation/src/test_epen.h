@@ -45,7 +45,7 @@ static void epenTest() {
             g_timing = true; { double sum = 0; for (int i = 0; i < 100; i++) { const double a = nowMs(); T_ += 8; b.yaw += .05f; desktop(T_); sum += nowMs() - a; } LOGT("painting Epenstein3D %.2f ms", sum / 100); check(sum / 100 < 9, "slow: Epenstein3D"); } g_timing = false;
             Win* o = showW<MineWin>(); frames(3); const double c0 = b.clock; frames(10); check(b.clock == c0, "it waits while another window is in front"); shot("epen_pause"); o->dead = true; frames(2);
         }
-        key(VK_CONTROL); frames(3); check(b.squirt > 0, "the can is empty"); if (r == NMODE - 1) pic("epen_squirt");
+        key(VK_CONTROL); frames(8); check(b.call > 0 && w->sayT > 0, "he calls somebody"); if (r == NMODE - 1) pic("epen_call");
         const int done = GS.epDone; b.clock = 84; for (auto& q : b.oil) if (q.kind == EP_BABY) { b.x = q.x; b.y = q.y; } frames(3); check(b.found && w->page == EpWin::TALLY && GS.epDone == done + 1 && GS.epBest > 0, "the bottle ends it, and the best time is kept"); frames(190); pic(n + "_tally"); key(VK_RETURN); frames(40); check(w->page == EpWin::TITLE, "and back to the title");
         w->dead = true; frames(2); bnQuiet();
     }
