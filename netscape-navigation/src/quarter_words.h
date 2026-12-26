@@ -154,6 +154,7 @@ static const char* const QL_REPLY[QC_ALL] = {
 static const char* const QL_WALK = "One foot. Then the other one.|This corridor was shorter in 1974.|I came here for something. It was work.|My left knee knows it will rain.|I used to run here. Once. There was cake.|"
     "Who put a wall here? Good. I can lean on it.|I am in no hurry. That is not a decision.|If I stop now I will still be here on Thursday.|I can hear the lamps.|They moved the floor.|Halfway. Or not.|There was a bench here. I miss that bench.";
 static const char* const QL_KNEES = "One moment.|The knees. One moment.|I am only looking at the wall.|You go ahead. I will catch up.|I am not stuck. I am standing.";
+static const char* const QL_FIRST = "The crowbar first. Then the leg.|Crowbar, leg, crowbar, leg. The doctor drew me a picture.|Without the crowbar that would be called falling.";
 static const char* const QL_HURRY = "I am hurrying.|This is hurrying.|Faster than this is falling.";
 static const char* const QL_WIPE = "There. Now they are evenly dirty.|Better. Or different.|Who made these so small?|I can see my thumb print. It is a good one.";
 static const char* const QL_WALLS = "That is a wall.|Not that way.|Closed. It has been closed since the opening.|I do not work in there. Or do I.";

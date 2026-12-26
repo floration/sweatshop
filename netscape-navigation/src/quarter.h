@@ -3,13 +3,14 @@
 // quarter_hand.h, the colleagues in quarter_people.h, the title in quarter_title.h. The 3D engine is quad_view.h.
 #pragma once
 #include "quarter_title.h"
+#include "quarter_cane.h"
 
 struct QlArt {
-    int w, h, bar; std::vector<u32> title; QlSigns signs; QlLevel level; QlSprite hand[QH_ALL], cane, glass; float glassR = 0; HvSpr prop[QP_ALL], folk[QC_ALL][5], run[QC_ALL][2], boss; std::vector<u32> desk, space; std::atomic<int> done{ 0 }; int all; double ms = 0; std::atomic<bool> ok{ false };
+    int w, h, bar; std::vector<u32> title; QlSigns signs; QlLevel level; QlSprite hand[QH_ALL], glass; QlCane cane; float glassR = 0; HvSpr prop[QP_ALL], folk[QC_ALL][5], run[QC_ALL][2], boss; std::vector<u32> desk, space; std::atomic<int> done{ 0 }; int all; double ms = 0; std::atomic<bool> ok{ false };
     static int across(float k, int size) { return (int)(k * size); }
     QlArt(int W, int H, int B) : w(W), h(H), bar(B), all(H + 160 + 20 * QC_ALL) {}
     void make() {
-        const double t0 = nowMs(); const float k = h / 198.f; level.make(signs); done += 60; for (int i = 0; i < QH_FIST; i++) hand[i] = qlHandPicture(i, across(k, 132)); glass = qlLensPicture(across(k, 166), glassR); cane = qlCanePicture(across(k, 128)); done += 60;
+        const double t0 = nowMs(); const float k = h / 198.f; level.make(signs); done += 60; for (int i = 0; i < QH_FIST; i++) hand[i] = qlHandPicture(i, across(k, 132)); glass = qlLensPicture(across(k, 166), glassR); cane.make(); done += 60;
         for (int i = 0; i < QP_ALL; i++) { const Box b = QlGame::spot(i); prop[i] = qlPropPicture(i, across(k, std::max(b.w, b.h) / 2 + (i >= QP_YES && i <= QP_STAPLER ? 4 : 2))); } done += 40; for (int i = 0; i < QC_ALL; i++) { for (int d = 0; d < 5; d++) folk[i][d] = qlPeoplePicture(i, 0, d, across(k, 104)); for (int s = 0; s < 2; s++) run[i][s] = qlPeoplePicture(i, 1 + s, 2, across(k, 96)); done += 20; }
         // where the man with the briefcase waits: nowhere, with colored clouds
         boss = qlPeoplePicture(QC_SUIT, 0, 0, across(k, 236)); space.resize((size_t)w * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -31,7 +32,7 @@ static std::shared_ptr<QlArt> qlArt(int w, int h, int bar) {   // the last one m
 struct QuarterWin : Win {
     // Painted on a small picture, LW x LH, and every dot of it covers DOT x DOT dots of the desktop. Only the paper and longer texts are finer
     static const int DOT = 2; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const int LH = BagWin::viewH() / DOT, LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT; const float k = LH / 198.f; const int TOP = (int)(LH * .34f);   // TOP: on the desk, so much is left for the room
-    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
+    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; QlPainter painter; float caneLight = 1; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
     float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; Box at_ = {}; struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
 
     QuarterWin() { title = "Quarter-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, TOP); low.assign((size_t)LW * LH, 0); blurA = blurB = low; loadWeek(); }
@@ -60,7 +61,8 @@ struct QuarterWin : Win {
             case QN_VOICE: suitSays(e.s); break; case QN_EMPTY: sfx(220, 180, .22f, .09f, WV_SQR); say(e.n ? "It is full. Lucky thing." : "The box is empty. I know the feeling.", 3); break;
             case QN_HEAL: case QN_POWER: for (int j = 0; j < 8; j++) sfx(e.kind == QN_HEAL ? 900.f + 40 * j : 300.f + 60 * j, e.kind == QN_HEAL ? 960.f + 40 * j : 340.f + 60 * j, .06f, .05f, e.kind == QN_HEAL ? WV_SINE : WV_SAW, j * .065f); suitSays(pick(e.kind == QN_HEAL ? QL_SUITHEAL : QL_SUITPOWER, DR)); break;
             case QN_TALK: { const bool wet = e.n >= QC_KEVIN || e.n == QC_HAT; const float f = e.n == QC_CRAB ? 700.f : e.n == QC_KEVIN ? 90.f : e.n == QC_BUN ? 240.f : 140.f; for (int j = 0; j < 6; j++) sfx(f * DR.r(.8f, 1.25f), f * DR.r(.75f, 1.2f), .09f, .08f, wet ? WV_SAW : WV_SQR, j * .11f); say(e.s, 2.2f + e.s.size() * .05f, called(e.n)); reply = pick(QL_REPLY[e.n], DR); replyT = sayT; break; }
-            case QN_STEP: { const bool cane = g->steps & 1; if (cane) { sfx(900, 300, .035f, .13f, WV_NOISE); sfx(420, 260, .05f, .10f, WV_TRI); } else sfx(420, 160, .20f, .05f, WV_NOISE, 0, .05f); break; }
+            case QN_STEP: sfx(420, 160, .20f, .05f, WV_NOISE, 0, .05f); break; case QN_FIRST: think(pick(QL_FIRST, DR)); break;
+            case QN_CANE: sfx(900, 300, .035f, .14f, WV_NOISE); sfx(1870, 1840, .16f, .035f, WV_TRI); sfx(420, 240, .05f, .12f, WV_TRI); break;   // steel on tiles
             case QN_DOOR: sfx(70, 110, 1.4f, .13f, WV_SAW, 0, .1f); sfx(500, 260, 1.4f, .06f, WV_NOISE, 0, .1f); break; case QN_ARRIVE: sfx(160, 60, .7f, .16f, WV_NOISE); sfx(90, 40, .5f, .16f, WV_TRI); say("Here I am. Now only the walk.", 4); break;
             case QN_SUIT: sfx(110, 104, 3, .09f, WV_SINE, 0, .6f); say("There is a man in a blue suit, with a briefcase. He is straightening his tie at me.", 5.5f); achieve(ACH_QL_SUIT); break;
             case QN_STUCK: sfx(260, 120, .5f, .07f, WV_SAW, 0, .1f); suitSays(pick(QL_SUITKNEES, DR)); reply = pick(QL_KNEES, DR); replyT = sayT; break; case QN_WALL: say(pick(QL_WALLS, DR), 3); break; case QN_WIPE: for (int j = 0; j < 3; j++) sfx(1700, 2300, .16f, .03f, WV_NOISE, j * .42f, .05f); think(pick(QL_WIPE, DR)); break;
@@ -90,7 +92,7 @@ struct QuarterWin : Win {
         const bool l = on(VK_LEFT, VK_LEFT), r = on(VK_RIGHT, VK_RIGHT); G.ahead = (int)on(VK_UP, 'W') - (int)on(VK_DOWN, 'S'); G.side = (int)on('D', 'D') - (int)on('A', 'A'); G.steer = (int)l - (int)r; const bool sp = pressed(VK_SPACE), e = pressed('E'); if (pressed('G')) G.wipeKey = true; if (pressed('F')) { sfx(900, 500, .03f, .10f, WV_NOISE); say(pick(QL_TORCH, DR), 4.5f); } for (int i = 0; i < 5; i++) if (pressed('1' + i)) G.slot(i);
         if (HELD[VK_SHIFT] && G.ahead > 0 && !G.hurry && G.phase == QlGame::WALK) { G.hurry = true; say(pick(QL_HURRY, DR), 2.5f); } if (!HELD[VK_SHIFT]) G.hurry = false; if (G.phase == QlGame::TRAM && pressed(VK_RETURN)) { G.arriveNow(); return; }
         if (G.phase == QlGame::DESK) { const Box d = deskBox(); if (hot(at_)) { G.cx = (IN_.mx - d.x) / (float)d.w * QlGame::DW; G.cy = (IN_.my - d.y) / (float)d.h * QlGame::DD; g_cursor = CU_NONE; } const bool in = hot(at_); if (sp || (in && IN_.rpress)) { G.lens = !G.lens; G.lx = G.hx; G.ly = G.hy; } if (in && IN_.press) G.click = true; G.down = in && IN_.down; }
-        else if (sp || e || (IN_.press && hot(at_))) G.use = true;
+        else { if (e) G.use = true; if (sp || (IN_.press && hot(at_))) G.tapKey = true; }
     }
 
     // ---- pictures. u, v: in the units of 264 x 198
@@ -163,9 +165,14 @@ struct QuarterWin : Win {
     void lids(float f) { const int e = (int)(LH * .5f * f); if (e <= 0) return; for (int y = 0; y < LH; y++) { const int in = std::min(y, LH - 1 - y); if (in < e) for (int x = 0; x < LW; x++) low[(size_t)y * LW + x] = in < e - 2 ? 0x180C0A : 0x3C2018; } }
     float shut = 0;
 
+    void cane(float dt) {                                    // held in front of him. The hand goes up when it swings, sinks when he leans on it, and is never quite calm
+        const QlGame& G = *g; const V3 tip = G.tip(); const float up = G.swing >= 0 ? sinf(G.swing * PI_) : 0, T = (float)G.t, away = smooth(0, .45f, G.sit), lean = clampv(tip.y - .55f, -.5f, .5f); auto shake = [&](int i) { return (bNoise(T * 7, (float)i * 3, 592) - .5f) * .006f; };
+        const V3 at = { .168f -.03f * G.turn + shake(1), .47f + .05f * up + .07f * lean, -.115f + .035f * up - .10f * lean * lean - .014f * sinf(G.thud / .16f * PI_) + shake(2) - .6f * away }, elbow = at + V3{ .13f, -.31f, -.26f - .03f * up };
+        caneLight += (clampv(art->level.light(G.x, G.y) / 128.f, .45f, 1.15f) - caneLight) * std::min(1.f, 5 * dt); painter.paint(low.data(), LW, LH, view.f, art->cane, QlHold(at, tip + V3{ shake(3), shake(4), 0 }, elbow), caneLight * (G.day >= 3 ? .85f : 1.f));
+    }
     void backdrop(float f) { for (int i = 0; i < LW * LH; i++) low[i] = mixu(0, art->title[i], f); }
     void game(float dt) {
-        QlGame& G = *g; const bool atDesk = G.phase == QlGame::DESK || G.phase == QlGame::OVER; world(atDesk ? TOP : LH); if (atDesk) desk(); else { if (G.phase == QlGame::WALK) { const HvSpr& s = art->cane.s; const float walk = std::min(1.f, G.pace / .5f); stamp(s, LW - s.n - X(6) + (int)(3 * k * sinf(G.bob * PI_ * .5f) * walk), LH - s.n + X(8) + (int)(7 * k * walk * std::max(0.f, sinf(G.bob * PI_)))); } hud(); }
+        QlGame& G = *g; const bool atDesk = G.phase == QlGame::DESK || G.phase == QlGame::OVER; world(atDesk ? TOP : LH); if (atDesk) desk(); else { if (G.phase == QlGame::WALK || (G.phase == QlGame::SITTING && G.sit < .45f)) cane(dt); hud(); }
         shut += ((G.nap ? .80f + .06f * sinf(t * 1.9f) : 0) - shut) * std::min(1.f, dt * (G.nap ? 1.2f : 9)); if (!atDesk) return;
     }
     void deskTop() { QlGame& G = *g; if (G.paper) { G.paper->blur(); const float s = smooth(0, 1, G.slide); const float x = QlGame::PX + QlSheet::W / 2.f, y = QlGame::PY + QlSheet::H / 2.f; sheet(*G.paper, mixf(x, G.slideX, s), mixf(y, G.slideY, s), mixf(1, .28f, s), G.sharp <= 0); } if (G.leaving) { G.leaving->blur(); const float s = smooth(1, 0, G.slide); sheet(*G.leaving, mixf(QlGame::PX + QlSheet::W / 2.f, G.slideX, s), mixf(QlGame::PY + QlSheet::H / 2.f, G.slideY, s), mixf(1, .28f, s), true); } hands(); deskTexts(); }
@@ -191,7 +198,7 @@ struct QuarterWin : Win {
     Box lineAt(int i) const { Face& F = face(TF_UI, 24); return { at_.x + VW * 21 / 100, at_.y + VH * 79 / 100 + i * (F.h - 2), textW(F, lines_()[i]) + 8, F.h - 2 }; }
     void choose(int i) { switch (i + !today()) { case 0: begin(today()); break; case 1: begin(0); break; case 2: msg("Hazard course", str("Welcome to the hazard course. It is this window. ") + HELP, "quarter"); break; default: dead = true; } }
     void menu() const { Face& F = face(TF_UI, 24); const auto L = lines_(); for (int i = 0; i < (int)L.size(); i++) { const Box b = lineAt(i); words(F, b.x, b.y, L[i], i == choice ? 0xFFE8A0 : 0xD88010); } }
-    static constexpr const char* HELP = "You are Dr. Pruitt, 81. Take the tram, walk to your office, sit down, do the forms until Friday.\n\nArrow keys or W and S: walk and turn. A, D: step aside. G: wipe your glasses. E: use a box on the wall, white for the knees, brown for the suit. F: flashlight. Shift: hurry. Knees empty: stand still.\n\nAt the desk click IN for a form. Right mouse button or Space: the magnifying glass. The red print says what to do. Take a stamp, the pen or the stapler (or keys 1 to 5) and click on the paper, hold the button to write. Then click the right tray.\n\nPills help the hand, after three tries. Coffee helps the eyes and shakes the hand. P: pause.";
+    static constexpr const char* HELP = "You are Dr. Pruitt, 81. Take the tram, walk to your office, sit down, do the forms until Friday.\n\nClick or Space: put the crowbar down. Then arrow keys or W and S: one step. Then click again. Left and right: turn. A, D: step aside. G: wipe your glasses. E: use a box on the wall, white for the knees, brown for the suit. F: flashlight. Shift: hurry. Knees empty: stand still.\n\nAt the desk click IN for a form. Right mouse button or Space: the magnifying glass. The red print says what to do. Take a stamp, the pen or the stapler (or keys 1 to 5) and click on the paper, hold the button to write. Then click the right tray.\n\nPills help the hand, after three tries. Coffee helps the eyes and shakes the hand. P: pause.";
     void paint(float dt) {
         Surf s = { low.data(), LW, LH, { 0, 0, LW, LH } }, *was = SF; SF = &s; const bool on = fmodf(t, 1.2f) < .85f; switch (page) { case TITLE: low = art->title; break; case CARD: std::fill(low.begin(), low.end(), 0); break; case GAME: game(dt); break; case THEEND: low = art->space; if (answer < 0 || pageT < 6) stamp(art->boss, LW * 74 / 100 - art->boss.n / 2, X(4)); break; default: backdrop(.20f); break; }
         const bool desk_ = page == GAME && (g->phase == QlGame::DESK || g->phase == QlGame::OVER); SF = was; if (page == GAME && !desk_) lidsNow(); picture(); if (desk_) { deskTop(); if (shut > .02f) lidsOver(); }
@@ -201,7 +208,7 @@ struct QuarterWin : Win {
         case CARD: if (!g->day) { typed(at_.x + VW * 20 / 100, at_.y + VH * 16 / 100, VW * 70 / 100, QL_SUBJECT, pageT - .4f, 34, 0xF0A018); break; } wordsC(F, cx, at_.y + VH * 40 / 100, QL_DAY[g->day], 0xF0A020); wordsC(body(), cx, at_.y + VH * 40 / 100 + 34, QL_DAYLINE[g->day], 0xFFF0B0); break;
         case GAME: if (const float q = (float)g->t - 1.2f; g->phase == QlGame::TRAM && q > 0 && q < 9) {   // the chapter: every letter lights up and cools down
                 const str s = QL_CHAPTER[g->day]; Face& C = face(TF_IMPACT, VH / 13); int x = cx - textW(C, s) / 2; const int y = at_.y + VH * 60 / 100; for (size_t i = 0; i < s.size(); i++) { const float a = q - i * .07f; const str one(1, s[i]); if (a > 0 && q < 8.2f) words(C, x, y, one, mixu(0xFFFFE0, mixu(0xF0A018, 0x503004, smooth(7.0f, 8.2f, q)), sat(a * 2))); x += textW(C, one); } }
-            speech(desk_ ? VW * 58 / 100 : VW * 84 / 100); if (g->phase == QlGame::TRAM && on && g->t > 3) { const str m = "Enter: close your eyes until it stops"; words(S, at_.x + VW - textW(S, m) - 8, at_.y + VH - 16, m, 0xFFE8C0); } if (waits()) wordsC(F, cx, at_.y + VH / 2 - 12, "PAUSED", 0xFFC040); break;
+            speech(desk_ ? VW * 58 / 100 : VW * 84 / 100); if (g->phase == QlGame::TRAM && on && g->t > 3) { const str m = "Enter: close your eyes until it stops"; words(S, at_.x + VW - textW(S, m) - 8, at_.y + VH - 16, m, 0xFFE8C0); } if (g->phase == QlGame::WALK && g->steps < 4 && on && g->swing < 0) wordsC(body(), cx, at_.y + VH * 80 / 100, g->stepLeft > 0 ? "Up or W: one step" : "Click: put the crowbar down", 0xFFE8A0); if (waits()) wordsC(F, cx, at_.y + VH / 2 - 12, "PAUSED", 0xFFC040); break;
         case REPORT: report(); if (pageT > 3 && on) wordsC(F, cx, at_.y + VH - 34, "Press Enter", 0xFFC040); break; case THEEND: theEnd(); break; }
     }
     void lidsNow() { if (shut > .02f) lids(shut); }

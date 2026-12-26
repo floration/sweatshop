@@ -43,14 +43,16 @@ struct QlSheet {
     }
 };
 
-enum { QN_LINE, QN_THINK, QN_TALK, QN_STEP, QN_DOOR, QN_ARRIVE, QN_SUIT, QN_STUCK, QN_WALL, QN_WIPE, QN_SIT, QN_SEATED, QN_STAMP, QN_STAPLE, QN_TAKE, QN_PAPER, QN_GOOD, QN_BAD, QN_PILL, QN_COFFEE, QN_CRAMP, QN_REACH, QN_PHONE, QN_MISSED, QN_RING, QN_WAKE, QN_NAP, QN_SHAKE, QN_FLASH, QN_ALARM, QN_TANNOY, QN_FIVE, QN_VOICE, QN_HEAL, QN_POWER, QN_EMPTY };
+enum { QN_LINE, QN_THINK, QN_TALK, QN_STEP, QN_DOOR, QN_ARRIVE, QN_SUIT, QN_STUCK, QN_WALL, QN_WIPE, QN_SIT, QN_SEATED, QN_STAMP, QN_STAPLE, QN_TAKE, QN_PAPER, QN_GOOD, QN_BAD, QN_PILL, QN_COFFEE, QN_CRAMP, QN_REACH, QN_PHONE, QN_MISSED, QN_RING, QN_WAKE, QN_NAP, QN_SHAKE, QN_FLASH, QN_ALARM, QN_TANNOY, QN_FIVE, QN_VOICE, QN_HEAL, QN_POWER, QN_EMPTY, QN_CANE, QN_FIRST };
 struct QlNews { int kind; str s; int n = 0; };
 
 struct QlGame {
-    static constexpr float DT = 1 / 120.f, BODY = .27f, SPEED = .74f, RIDE = 52; enum { TRAM, WALK, SITTING, DESK, OVER };
+    static constexpr float DT = 1 / 120.f, BODY = .27f, SPEED = .95f, RIDE = 52, SWING = .42f, PACE = .95f; enum { TRAM, WALK, SITTING, DESK, OVER };
     QlLevel* L; int day; int phase = TRAM; std::vector<QlNews> ev; Rng g; double t = 0; float spun = 0;
     // the way there
     float x = 0, y = 0, yaw = 0, eye = 1.12f, vx = 0, vy = 0, turn = 0, bob = 0, pace = 0, knees = 100, fog = .45f, wipe = 0, tram = QlLevel::TRAM_FROM, seen = 0, sit = 0, x0 = 0, y0 = 0, yaw0 = 0, bump = 0; bool stuck = false, suit = false, hello = false; float power = 15, healLeft = 75, powerLeft = 75, onFoot = 0, boxWait = 0; int steps = 0, told = 0, wipes = 0;
+    // the cane. It has to be put down before each step: swing runs from 0 to 1 while it is in the air and is below 0 otherwise, stepLeft is what is left of the step it allows
+    float swing = -1, stepLeft = 0, tipX = 0, tipY = 0, tip0r = 0, tip0f = .8f, tip1f = .95f, thud = 0, still = 0, waiting = 0; bool tapKey = false, again = false;
     int ahead = 0, side = 0, steer = 0; bool hurry = false, use = false, wipeKey = false; struct Person { QlStand s; bool said = false, gone = false; int light = 128; }; std::vector<Person> folk;
     // the work. cx, cy: where the mouse is, hx, hy: where the hand is, on a desk that is 528 wide and 262 deep
     static constexpr float DW = 528, DD = 262, PX = 129, PY = 14; float cx = 264, cy = 180, hx = 264, hy = 230, lx = 200, ly = 120, stiff = .15f, jitter = 0, sharp = 0, busy = 0, idle = 0, cramp = 0, reach = 0, ringing = 0, shake = 0, flash = 0, minute = 0, lastX = 0, lastY = 0, slide = 0, slideX = 0, slideY = 0, slideS = 1, waited = 0; bool down = false, click = false, lens = false, nap = false, alarm = false, inked = false, said_ = false;
@@ -68,10 +70,22 @@ struct QlGame {
     // ---- the tram
     void ride() {
         const float p = std::min(1.f, (float)t / RIDE); tram = QlLevel::TRAM_FROM * (1 - (p < .8f ? p / .9f : .8f / .9f + (1 - .8f / .9f) * (1 - (5 - 5 * p) * (5 - 5 * p)))); L->tramAt(tram); seat(); look();
-        while (told < 4 && t > QL_TRAM[day][told].at) tell(QN_LINE, QL_TRAM[day][told++].s); if (p >= 1) { phase = WALK; tram = 0; L->tramAt(0); x = -1.15f; y = -.1f; eye = QlLevel::EYE_UP; tell(QN_ARRIVE); }
+        while (told < 4 && t > QL_TRAM[day][told].at) tell(QN_LINE, QL_TRAM[day][told++].s); if (p >= 1) { phase = WALK; tram = 0; L->tramAt(0); x = -1.15f; y = -.1f; eye = QlLevel::EYE_UP; putTip(TIP_R, .8f); tell(QN_ARRIVE); }
     }
     void arriveNow() { if (phase == TRAM) { t = std::max(t, (double)RIDE - .01); told = 4; } }
     void look() { turn += (steer * .95f - turn) * std::min(1.f, 7 * DT); yaw += turn * DT; }
+    // ---- the cane. Its lower end stays where it was put, whatever he does. r: to the right of him, f: ahead
+    static constexpr float TIP_R = .05f; void putTip(float r, float f) { tipX = x + cosf(yaw) * f + sinf(yaw) * r; tipY = y + sinf(yaw) * f - cosf(yaw) * r; }
+    V3 tip() const {                                         // seen from his eyes
+        if (swing >= 0) { const float e = smooth(0, 1, swing), up = sinf(swing * PI_); return { mixf(tip0r, TIP_R, e), mixf(tip0f, tip1f, e) + .42f * up, -eye + 1.12f * up }; }
+        const float a = tipX - x, b = tipY - y; return { a * sinf(yaw) - b * cosf(yaw), a * cosf(yaw) + b * sinf(yaw), -eye };
+    }
+    void cane() {
+        thud = std::max(0.f, thud - DT); if (tapKey && (swing >= 0 || stepLeft > 0)) { if (stepLeft < .4f && swing < 0) again = true; tapKey = false; }   // a bit too early counts as well
+        if ((tapKey || again) && swing < 0 && stepLeft <= 0 && !stuck && wipe <= 0) { const V3 q = tip(); tip0r = q.x; tip0f = q.y; tip1f = ahead < 0 ? .25f : .95f; swing = 0; again = false; waiting = 0; } tapKey = false;
+        if (swing >= 0) { swing += DT / SWING; if (swing >= 1) { swing = -1; putTip(TIP_R, tip1f); stepLeft = 1; thud = .16f; tell(QN_CANE); } return; }
+        const V3 q = tip(); const float r = q.x - TIP_R, f = q.y - .55f, far_ = hypotf(r, f); if (far_ > .75f) putTip(TIP_R + r * .75f / far_, .55f + f * .75f / far_);   // too far away: it is dragged along
+    }
     // ---- the walk
     int boxNear() const { if (phase != WALK) return 0; for (int i = 0; i < 2; i++) { const float dx = 1.05f - x, dy = (i ? QlLevel::POWER_Y : QlLevel::HEAL_Y) - y; if (hypotf(dx, dy) < 1.25f && fabsf(off(atan2f(dy, dx), yaw)) < .9f) return i + 1; } return 0; }   // 1: for the knees, 2: for the suit
     void wallBox() {                                         // a quarter of what it can do, for each push of the button
@@ -82,11 +96,13 @@ struct QlGame {
         for (auto& p : folk) if (!p.gone) { const float dx = x - p.s.x, dy = y - p.s.y, d = std::max(.001f, hypotf(dx, dy)); if (d < BODY + .24f) { x = p.s.x + dx / d * (BODY + .24f); y = p.s.y + dy / d * (BODY + .24f); } }
     }
     void walk() {
-        look(); const float c = cosf(yaw), s = sinf(yaw), lurch = .45f + .9f * fabsf(sinf(bob * PI_)), k = std::min(1.f, 6 * DT); const bool can = !stuck && wipe <= 0; const float a = can ? (float)ahead : 0, b = can ? side * .6f : 0, slow = a < 0 ? .6f : 1.f, sp = SPEED * lurch * slow;
-        vx += ((a * c + b * s) * sp - vx) * k; vy += ((a * s - b * c) * sp - vy) * k; const float ox = x, oy = y; x += vx * DT; y += vy * DT; push(); pace = hypotf(x - ox, y - oy) / DT; const float was = bob; bob += (ahead || side) && can ? DT * .95f : 0; if (floorf(bob) != floorf(was)) { steps++; tell(QN_STEP); }
-        if ((ahead || side) && can && pace < .04f) { bump += DT; if (bump > 1.2f) { bump = -5; tell(QN_WALL); } } else bump = std::min(bump + (bump < 0 ? DT : 0), 0.f);
+        look(); cane(); const bool wants = ahead || side; const float c = cosf(yaw), s = sinf(yaw), lurch = .45f + .9f * fabsf(sinf(bob * PI_)), k = std::min(1.f, 6 * DT); const bool can = !stuck && wipe <= 0 && stepLeft > 0; const float a = can ? (float)ahead : 0, b = can ? side * .6f : 0, slow = a < 0 ? .6f : 1.f, sp = SPEED * lurch * slow;
+        vx += ((a * c + b * s) * sp - vx) * k; vy += ((a * s - b * c) * sp - vy) * k; const float ox = x, oy = y; x += vx * DT; y += vy * DT; push(); pace = hypotf(x - ox, y - oy) / DT; if (wants && can) { bob += DT * PACE; stepLeft -= DT * PACE; if (stepLeft <= 0) { stepLeft = 0; bob = roundf(bob); steps++; tell(QN_STEP); } }
+        if (wants && !can && !stuck && wipe <= 0 && swing < 0 && !again) { waiting += DT; if (waiting > .9f) { waiting = -7; tell(QN_FIRST); } } else if (!wants) waiting = std::min(waiting, 0.f);
+        if (wants && can && pace < .04f) { bump += DT; if (bump > .7f) { bump = -5; tell(QN_WALL); } } else bump = std::min(bump + (bump < 0 ? DT : 0), 0.f);
         onFoot += DT; if (!hello && onFoot > 5) { hello = true; tell(QN_VOICE, QL_HELLO[day]); } boxWait = std::max(0.f, boxWait - DT); if (use && boxWait <= 0) wallBox();
-        if (pace > .06f) { knees = std::max(0.f, knees - pace * DT * (power > 0 ? 2.6f : 4.3f)); power = std::max(0.f, power - pace * DT * 2); } else knees = std::min(100.f, knees + DT * (stuck ? 17 : 11)); if (!stuck && knees <= 0) { stuck = true; tell(QN_STUCK); } if (stuck && knees > 42) stuck = false;
+        still = pace > .06f || swing >= 0 ? 0 : still + DT;   // the moment between two steps is not a rest
+        if (pace > .06f) { knees = std::max(0.f, knees - pace * DT * (power > 0 ? 2.6f : 4.3f)); power = std::max(0.f, power - pace * DT * 2); } else if (stuck || still > .9f) knees = std::min(100.f, knees + DT * (stuck ? 17 : 11)); if (!stuck && knees <= 0) { stuck = true; tell(QN_STUCK); } if (stuck && knees > 42) stuck = false;
         for (auto& d : L->doors) { const float r = hypotf(d.x - x, d.y - y), how = clampv(d.how + (r < 1.9f ? .62f : r > 2.6f ? -.62f : 0.f) * DT, 0.f, 1.f); if (how != d.how) { if (d.how <= 0) tell(QN_DOOR); L->open(d, how); } }
         for (auto& p : folk) {
             if (p.gone) continue; const float dx = p.s.x - x, dy = p.s.y - y, r = hypotf(dx, dy); const bool sees = fabsf(off(atan2f(dy, dx), yaw)) < .55f && L->far_({ x, y, eye }, norm(V3{ dx, dy, 0 }), r) > r - .1f;
@@ -148,7 +164,7 @@ struct QlGame {
         t += DT; fog = std::min(1.f, fog + DT * (phase == DESK ? .012f : .021f)); if (wipeKey && wipe <= 0) { wipe = 1.5f; wipes++; tell(QN_WIPE); } wipeKey = false; if (wipe > 0) { wipe -= DT; if (wipe <= 0) fog = .04f; }
         switch (phase) { case TRAM: ride(); break; case WALK: walk(); break; case SITTING: sitDown(); break; case DESK: work(); break; }
     }
-    void step(float dt) { spun += dt; bool any_ = false; while (spun >= DT) { spun -= DT; tick(); any_ = true; } if (any_) click = use = wipeKey = false; }
+    void step(float dt) { spun += dt; bool any_ = false; while (spun >= DT) { spun -= DT; tick(); any_ = true; } if (any_) click = use = wipeKey = tapKey = false; }
 };
 
 // ------------------------------------------------------------------ somebody who knows the job, for the tests
@@ -156,7 +172,7 @@ struct QlBot {
     size_t at = 0; int part = 0; float wait = 0;
     void walk(QlGame& G) {                                   // through the doors, along both corridors, around the desk of the guard and whoever stands there
         static const V2 WAY[] = { { 0, 0 }, { 0, 3.2f }, { 0, 7 }, { 0, 10.4f }, { 0, 21.0f }, { 8.65f, 21.35f }, { 8.65f, 23.4f }, { 6.9f, 24.2f }, { 5.4f, 24.0f } }; G.steer = G.ahead = 0; if (G.phase != QlGame::WALK) return; while (at < 8 && hypotf(WAY[at].x - G.x, WAY[at].y - G.y) < .30f) at++;
-        const float a = QlGame::off(atan2f(WAY[at].y - G.y, WAY[at].x - G.x), G.yaw); G.steer = a > .06f ? 1 : a < -.06f ? -1 : 0; G.ahead = fabsf(a) < .5f; G.wipeKey = G.fog > .7f;
+        const float a = QlGame::off(atan2f(WAY[at].y - G.y, WAY[at].x - G.x), G.yaw); G.steer = a > .06f ? 1 : a < -.06f ? -1 : 0; G.ahead = fabsf(a) < .5f; G.tapKey = G.swing < 0 && G.stepLeft <= 0; G.wipeKey = G.fog > .7f;
     }
     bool go(QlGame& G, float x, float y, float near_ = 7) { G.cx = x; G.cy = y; return hypotf(G.hx - x, G.hy - y) < near_ && G.busy <= 0; }
     bool grab(QlGame& G, int prop) { if (G.tool == QlGame::toolOf(prop)) return true; const Box b = QlGame::spot(prop); if (go(G, b.x + b.w / 2.f, b.y + b.h / 2.f, 12)) G.click = true; return false; }

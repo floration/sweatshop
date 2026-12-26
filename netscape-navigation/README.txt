@@ -109,10 +109,12 @@ CONTROLS
                    at the bottom is the compass. About 90 rooms, new ones every game, and
                    no enemies
   Quarter-Life     you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
-                   tram brings you (Enter skips it). Arrows or W and S walk and turn, A
-                   and D step aside, G wipes the glasses, stand still when the knees are
-                   empty. E uses the boxes on the wall: white for the knees, brown for the
-                   suit. F is the flashlight. Walk to your office and to the chair.
+                   tram brings you (Enter skips it). Click (or Space) puts the crowbar he
+                   leans on down in front of him, and that allows one step: Up or W, Down
+                   or S, A and D step aside. Then click again. Left and right turn,
+                   G wipes the glasses, stand still when the knees are empty. E uses
+                   the boxes on the wall: white for the knees, brown for the suit. F is
+                   the flashlight. Walk to your office and to the chair.
                    At the desk: click IN for a form, right mouse button or Space is
                    the magnifying glass, the red print says what to do.
                    Click a stamp, the pen or the stapler (or 1 to 5),
@@ -368,6 +370,7 @@ WHERE THINGS ARE
   src\quarter_play.h    its rules: the tram, the walk, the hand, the paper, and the bot
   src\quarter_level.h   the building. src\quarter_people.h: the colleagues, and Kevin
   src\quarter_hand.h    his hands and the things on the desk. src\quarter_title.h: the title
+  src\quarter_cane.h    the crowbar and the hand on it as 3D models, and what paints them
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet
