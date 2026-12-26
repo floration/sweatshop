@@ -3,6 +3,7 @@
 #include "common.glsl"
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 o;
+layout(location = 1) out vec4 oc;
 vec3 stars(vec3 d, float n, float keep) {
     vec3 a = abs(d); vec2 q; float f; if (a.x > a.y && a.x > a.z) { q = d.yz / a.x; f = d.x > 0.0 ? 1.0 : 2.0; } else if (a.y > a.z) { q = d.xz / a.y; f = d.y > 0.0 ? 3.0 : 4.0; } else { q = d.xy / a.z; f = d.z > 0.0 ? 5.0 : 6.0; }
     q *= n; vec3 h = h33(vec3(floor(q), f * 17.0 + n)); if (h.x > keep) return vec3(0.0); vec2 c = fract(q) - 0.5 - (h.yz - 0.5) * 0.7; float s = h.x / keep, r = length(c); float px = fwidth(q.x) + 1e-5;
@@ -22,5 +23,5 @@ void main() {
     c += g.sc.rgb * pow(smoothstep(0.38, 0.85, b), 1.5) * (0.35 + 1.1 * band) * (0.6 + 0.8 * v); c += g.sb.rgb * band * 0.9 * smoothstep(0.3, 0.75, a); c *= 1.0 - 0.45 * band * smoothstep(0.52, 0.70, v);
     c += stars(d, 26.0, 0.10) * 0.9 + stars(d.zxy, 64.0, 0.10) * 0.55 * (0.5 + band) + stars(d.yzx, 9.0, 0.05) * 1.4;
     planet(d, normalize(vec3(0.62, -0.05, -0.80)), 0.21, vec3(0.86, 0.42, 0.20), vec3(1.0, 0.80, 0.52), 1.0, c); planet(d, normalize(vec3(-0.75, 0.42, 0.28)), 0.09, vec3(0.16, 0.42, 0.46), vec3(0.62, 0.86, 0.76), 0.0, c); planet(d, normalize(vec3(-0.1, -0.7, 0.62)), 0.14, vec3(0.40, 0.18, 0.40), vec3(0.92, 0.55, 0.62), 0.0, c); planet(d, normalize(vec3(0.2, 0.85, 0.5)), 0.05, vec3(0.62, 0.58, 0.50), vec3(0.95, 0.92, 0.82), 0.0, c);
-    o = vec4(c, 1.0);
+    o = vec4(c, 1.0); oc = vec4(0.45, 0.0, 0.0, 1.0); // softer, but still stars
 }

@@ -19,6 +19,9 @@ static const uint32_t spv_sky_frag[] =
 static const uint32_t spv_bloom_frag[] =
 #include "spv/bloom.frag.inc"
 ;
+static const uint32_t spv_dof_frag[] =
+#include "spv/dof.frag.inc"
+;
 static const uint32_t spv_post_frag[] =
 #include "spv/post.frag.inc"
 ;

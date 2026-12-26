@@ -9,6 +9,7 @@ layout(location = 3) in vec3 ln;
 layout(location = 4) in vec2 dt;
 layout(location = 5) flat in int id;
 layout(location = 0) out vec4 o;
+layout(location = 1) out vec4 oc; // how much it is out of focus. The island he is on never is
 const int K_TERRAIN = 0, K_PLAIN = 1, K_GLOW = 2, K_GLASS = 3, K_DOOR = 4, K_PANEL = 5, K_PAD = 6, K_LIGHT = 7, K_CARPET = 8, K_VISOR = 9, K_MIRROR = 10, K_BEAM = 11, K_MAT = 12, K_CRATE = 13, K_FIG = 14, K_RING = 15, K_ROOF = 16, K_WALL = 17, K_SURF = 18, K_BODY = 19;
 // broken up into cells: the distance to the nearest middle, and to the one after that
 vec2 cells(vec2 p) { vec2 i = floor(p), r = vec2(9.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y); vec3 h = h33(vec3(i + o, 1.0)); float d = length(o + 0.15 + 0.7 * h.xy - (p - i)); if (d < r.x) r = vec2(d, r.x); else r.y = min(r.y, d); } return r; }
@@ -19,6 +20,7 @@ void main() {
     Inst I = inst[id]; float keep = floor((I.misc.x + 0.001) / 32.0); I.misc.x -= keep * 32.0; float low = keep > 0.5 ? -0.30 : 0.72; keep = keep > 0.5 ? (9.0 - keep) / 8.0 : g.fix_.y; /* houses (1 to 9) are cut down to a low wall, but only while they hide him; keep: 0 for one that doesn't */ int kd = int(I.misc.x + 0.001); float fo = clamp((I.misc.x - float(kd)) / 0.9, 0.0, 1.0); /* fo: 0 on the island you are on, 1 on all the others */ float time = g.cam.w; vec3 n = normalize(wn), v = normalize(g.cam.xyz - wp); if (!gl_FrontFacing && dot(n, v) < 0.0 && kd != K_TERRAIN) n = -n; bool map = g.rx.w > 0.5;
     // other islands never get in the way: nothing of them is drawn nearer than the spaceman, and they are never seen from inside
     if (fo > 0.01) { if (kd == K_TERRAIN && !gl_FrontFacing && fo > 0.5) discard; float z = dot(g.cam.xyz - wp, g.rz.xyz) / max(g.fix_.x, 0.1); if (z < mix(0.0, mix(0.84, 0.90, h12(floor(gl_FragCoord.xy))), fo)) discard; }
+    oc = vec4(fo * smoothstep(-1.0, 6.0, length(wp - g.foc.xyz) - g.foc.w), 0.0, 0.0, 1.0);
     // whatever stands between the camera and the spaceman is cut open
     if (g.man.w > 0.0 && kd != K_FIG && kd != K_VISOR && kd != K_BEAM) { vec3 ab = g.cam.xyz - g.man.xyz; float t = dot(wp - g.man.xyz, ab) / dot(ab, ab), hi = dot(wp - g.man.xyz, g.up.xyz); if (t > 0.02 && hi > low) { float d = length(wp - g.man.xyz - ab * t), r = mix(1.7, 3.6, min(t * 1.6, 1.0)) * g.man.w * keep; float th = h12(floor(gl_FragCoord.xy)); if (d < r - 0.22 * th) discard; } }
     vec3 alb = I.tint.rgb, glow = vec3(0.0); float gloss = I.tint.a, ao = 1.0, alpha = 1.0; vec3 l = g.sun.xyz; vec3 a = abs(ln); vec2 f; // f: 0..1 across one cell's face
@@ -97,12 +99,12 @@ void main() {
         else if (s == 12) { alb = lp.y > 0.0 ? vec3(0.80, 0.12, 0.14) : vec3(0.14, 0.24, 0.66); if (a.z > 0.5) { vec2 w = vec2(u.x, abs(u.y) - 0.24); float bar = fil(max(abs(w.x) - 0.12, abs(w.y) - 0.03)), ver = fil(max(abs(w.x) - 0.03, abs(w.y) - 0.12)); alb = mix(alb, vec3(0.97), max(bar, lp.y > 0.0 ? ver : 0.0)); } }
     } else if (kd == K_RING) { float r = length(lp.xz); alb = I.tint.rgb; glow = alb * I.misc.y; }
     vec3 N = n; float nl = max(dot(N, l), 0.0), sh = nl > 0.0 && !map ? shadow(wp, N) : 1.0; vec3 r = reflect(-v, N); float fr = pow(1.0 - max(dot(N, v), 0.0), 4.0);
-    if (kd == K_BEAM) { float e = 1.0 - abs(dot(normalize(wn), v)); float core = pow(1.0 - e, 2.0); o = vec4(mix(I.tint.rgb, vec3(1.0), 0.45 * core) * I.misc.y * (0.92 + 0.08 * sin(time * 40.0)), I.tint.a * mix(0.25, 1.0, core) * (1.0 - 0.75 * fo)); return; }
+    if (kd == K_BEAM) { float e = 1.0 - abs(dot(normalize(wn), v)); float core = pow(1.0 - e, 2.0); o = vec4(mix(I.tint.rgb, vec3(1.0), 0.45 * core) * I.misc.y * (0.92 + 0.08 * sin(time * 40.0)), I.tint.a * mix(0.25, 1.0, core) * (1.0 - 0.75 * fo)); oc.a = o.a; return; }
     if (kd == K_GLOW || kd == K_FIG || kd == K_PLAIN) glow += alb * I.misc.y;
     float hemi = dot(N, g.up.xyz) * 0.5 + 0.5; vec3 amb = mix(vec3(0.26, 0.20, 0.36), vec3(0.50, 0.56, 0.70), hemi) + skySoft(N) * 0.5; vec3 col = alb * (amb * ao + vec3(1.28, 1.14, 0.90) * nl * sh);
     if (kd == K_VISOR) { vec3 s = skySoft(r) * 1.2 + vec3(0.05, 0.10, 0.16); float hz = smoothstep(-0.12, 0.02, dot(r, g.up.xyz)); s = mix(vec3(0.42, 0.22, 0.14), s, hz); s += vec3(1.0, 0.85, 0.6) * smoothstep(0.90, 0.97, dot(r, l)) * 2.0; col = mix(I.tint.rgb * 0.25, s, 0.55 + 0.45 * fr); }
     else if (kd == K_MIRROR) { vec3 s = skySoft(r) * 1.5 + vec3(0.30, 0.36, 0.42); float b = fract(dot(lp.xy, vec2(0.9, 0.7)) * 1.4 + 0.1); s += 0.35 * fil(abs(b - 0.3) - 0.07) + 0.25 * fil(abs(b - 0.47) - 0.02); alpha = I.tint.a; col = s * I.tint.rgb + I.tint.rgb * 0.08; }
     else if (gloss > 0.0) { col = mix(col, skySoft(r) * 1.3 + vec3(0.12, 0.14, 0.18), clamp(gloss * (0.22 + 0.78 * fr), 0.0, 1.0)); col += gloss * pow(max(dot(r, l), 0.0), 50.0) * 1.2 * sh; }
     col += glow + g.sc.rgb * fr * 0.22 * (kd == K_TERRAIN ? ao : 1.0); if (kd == K_GLASS) alpha = I.tint.a + fr * 0.5;
-    float d = length(g.cam.xyz - wp), fog = map ? 0.0 : (1.0 - exp(-max(d - 22.0, 0.0) * 0.012)) * g.sa.w; fog = max(fog, fo * mix(0.52, 0.86, smoothstep(5.0, 30.0, length(wp - g.man.xyz)))); col = mix(col, skySoft(-v) * 1.15, fog); o = vec4(col, alpha);
+    float d = length(g.cam.xyz - wp), fog = map ? 0.0 : (1.0 - exp(-max(d - 22.0, 0.0) * 0.012)) * g.sa.w; fog = max(fog, fo * mix(0.52, 0.86, smoothstep(5.0, 30.0, length(wp - g.man.xyz)))); col = mix(col, skySoft(-v) * 1.15, fog); o = vec4(col, alpha); oc.a = alpha;
 }

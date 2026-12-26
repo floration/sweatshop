@@ -1,7 +1,7 @@
 struct Inst { vec4 w[3]; vec4 tint; vec4 misc; };
 layout(std430, set = 0, binding = 0) readonly buffer InstB { Inst inst[]; };
 // man: the spaceman (w: how much of what hides him is cut away). sa, sb, sc: colors of the sky (sa.w: haze). rx, ry, rz: camera axes, scaled for the view (rx.w: map)
-layout(std430, set = 0, binding = 1) readonly buffer GlobB { mat4 vp; mat4 sh; vec4 cam, sun, up, man, sa, sb, sc, rx, ry, rz, fix_; } g;
+layout(std430, set = 0, binding = 1) readonly buffer GlobB { mat4 vp; mat4 sh; vec4 cam, sun, up, man, sa, sb, sc, rx, ry, rz, fix_, foc; } g; // foc: the middle of what is in focus, and how far from it everything is still sharp
 layout(push_constant) uniform PC { vec4 a, b; } pc;
 
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }

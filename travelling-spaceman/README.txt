@@ -121,6 +121,12 @@ CONTROLS
                    bumpers turn, Back map, Start pause. Press the right stick for the free camera
                    (triggers go up and down, bumpers roll), the left stick to straighten the view
 
+OPTIONS (title screen, or pause) has sliders: drag them, or use left and right.
+  Background blur  how far out of focus the other islands are, so they don't get mixed up with the
+                   one you are on, which is always sharp. 0 is off
+  Blur starts      how many tiles away from your island they are still sharp
+There is no blur on the map and in the free camera.
+
 The trip is saved in travelling-spaceman.sav next to the exe, cargo and all.
 
 
