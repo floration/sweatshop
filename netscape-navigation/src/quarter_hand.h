@@ -5,7 +5,7 @@
 #include "quarter_words.h"
 
 enum { QM_SKIN = 200, QM_NAIL, QM_CUFF, QM_COAT, QM_BUTTON, QM_WOOD, QM_BRASS, QM_GREEN, QM_RED, QM_PEN, QM_NIB, QM_STEEL, QM_BLACK, QM_GLASS, QM_PAPER, QM_ORANGE, QM_LABEL, QM_CHINA, QM_COFFEE,
-    QM_BEIGE, QM_BLUE, QM_WIRE, QM_CANE, QM_IRON };
+    QM_BEIGE, QM_BLUE, QM_WIRE, QM_CANE, QM_IRON, QM_FINGER, QM_PALM, QM_SLEEVE, QM_LINING };
 enum { QH_POINT, QH_PEN, QH_YES, QH_NO, QH_STAPLE, QH_FIST, QH_ALL };   // what the hand is doing. QH_FIST holds the magnifying glass and the cane
 
 // the sign of the laboratory: a lambda in a ring. u to the right, v up, both from -1 to 1. 1 the letter, 2 the ring, 3 the quarter of the ring that is lit
@@ -24,9 +24,10 @@ static const QlPose QL_POSE[QH_ALL] = {
     { .36f, { { 26, 52, 30 }, { 24, 56, 30 }, { 28, 58, 30 }, { 36, 56, 30 } }, { -7, 1, 5, 7 }, { { -.22f, -.72f, .50f }, { -.50f, -.34f, .50f }, { -.54f, .04f, .36f }, { -.36f, .28f, .22f } } },
     // flat on top of the stapler
     { .34f, { { 8, 18, 12 }, { 6, 18, 12 }, { 10, 22, 14 }, { 22, 30, 18 } }, { -4, 1, 5, 11 }, { { -.22f, -.72f, .50f }, { -.50f, -.36f, .44f }, { -.56f, .02f, .32f }, { -.42f, .30f, .20f } } },
-    // closed around something that lies across, the thumb on top of it
-    { .0f, { { 58, 92, 58 }, { 58, 94, 58 }, { 58, 94, 58 }, { 58, 92, 58 } }, { 0, 0, 0, 0 }, { { -.20f, -.74f, .26f }, { -.46f, -.36f, .27f }, { -.60f, -.08f, .255f }, { -.76f, .07f, .225f } } },
+    // closed around a stick that lies across (QL_GRIP is its middle), the thumb around the other side of it. The fingers are in QL_CLOSED
+    { .0f, { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, { 0, 0, 0, 0 }, { { -.16f, -.80f, .24f }, { -.38f, -.46f, .17f }, { -.50f, -.17f, -.02f }, { -.47f, .06f, -.15f } } },
 };
+static const V3 QL_GRIP = { 0, .04f, .07f }; static const float QL_CLOSED[3][2] = { { .31f, .07f }, { .11f, -.12f }, { -.09f, -.08f } };   // y and z of the joints: a stick with a radius of .1 fits in there
 static const V3 QL_KNUCKLE[4] = { { -.30f, -.02f, .34f }, { -.09f, .04f, .36f }, { .125f, .0f, .345f }, { .325f, -.11f, .31f } };
 static const float QL_LONG[4][3] = { { .45f, .27f, .21f }, { .50f, .30f, .22f }, { .46f, .28f, .21f }, { .36f, .21f, .19f } }, QL_THICK[4] = { .092f, .096f, .090f, .080f };
 
@@ -38,11 +39,11 @@ struct QlHand {
             V3 p = QL_KNUCKLE[i]; p.z += lift; f[i][0] = p; palm[i] = { QL_KNUCKLE[i].x * .52f, -.80f, .30f + lift * .8f }; float a = 0; const float l = P.lean[i] * PI_ / 180;
             for (int j = 0; j < 3; j++) { a += P.bend[i][j] * PI_ / 180; p = p + V3{ sinf(l) * cosf(a), cosf(l) * cosf(a), -sinf(a) } * QL_LONG[i][j]; f[i][j + 1] = p; }
             tipOut[i] = V3{ sinf(l) * sinf(a), cosf(l) * sinf(a), cosf(a) };   // out of the back of the last joint: there the nail is
-            thumb[i] = P.thumb[i];
+            thumb[i] = P.thumb[i]; if (pose == QH_FIST) { f[i][0].z = i == 3 ? .36f : std::max(f[i][0].z, .34f); f[i][0].y = std::max(f[i][0].y, -.06f); for (int j = 0; j < 3; j++) f[i][j + 1] = { QL_KNUCKLE[i].x, QL_CLOSED[j][0], QL_CLOSED[j][1] }; }
         }
     }
     static float around(V3 p) { return sdBox(p - V3{ 0, -.6f, .35f }, { .85f, 1.75f, .75f }); }
-    void add(RmForm& o, V3 p, bool sleeve = true) const {
+    void add(RmForm& o, V3 p) const {                        // as one smooth shape, for the title. Everywhere else the hands are triangles (quarter_poly.h)
         float d = 9, joints = 9;
         for (int i = 0; i < 4; i++) {
             const float r = QL_THICK[i]; d = pSmin(d, rmTube(p, palm[i], f[i][0], .155f, .118f), .09f);
@@ -58,12 +59,6 @@ struct QlHand {
         if (p.y < .05f && p.y > -.85f && p.z > .25f) { float v = 9; for (int i = 0; i < 4; i++) { const V3 a = palm[i] + V3{ 0, 0, .145f }, b = f[i][0] + V3{ 0, 0, .115f }; v = std::min(v, sdCaps(p, a, b, .016f)); } v = std::min(v, sdCaps(p, palm[1] + V3{ -.05f, .02f, .150f }, (f[1][0] + f[2][0]) * .5f + V3{ 0, -.12f, .110f }, .018f)); v = std::min(v, sdCaps(p, palm[2] + V3{ .10f, .1f, .145f }, (f[2][0] + f[3][0]) * .5f + V3{ 0, -.14f, .108f }, .016f)); d = pSmin(d, v, .035f); }
         o.add(d * .9f, QM_SKIN);
         for (int i = 0; i < 4; i++) { const V3 a = f[i][2], b = f[i][3], along = norm(b - a), c = b + tipOut[i] * (QL_THICK[i] * .74f) - along * .015f, q = p - c; const V3 s = hvCross(along, tipOut[i]); const float x = dot(q, s), y = dot(q, along), z = dot(q, tipOut[i]) + x * x * 5; o.add(std::max((hypotf(x / .046f, y / .060f) - 1) * .046f, fabsf(z) - .012f) * .75f, QM_NAIL); }
-        if (!sleeve) return;
-        // a ring of black rubber, and the arm of the protective suit: an orange shell with one lamp. The gloves did not fit over the knuckles
-        const V3 a = wrist + V3{ 0, -.04f, 0 }, b = wrist + V3{ 0, -3, .04f }; const V3 q = { p.x, p.y, (p.z - a.z) * 1.12f + a.z }; const float r = hypotf(q.x, q.z - a.z), y = p.y - wrist.y;
-        o.add(std::max(fabsf(r - .255f) - .030f, std::max(y - .06f, -.9f - y)) * .85f, QM_CUFF);
-        const float wide = .325f + .060f * sat(-y / 1.2f) + .030f * smooth(-.30f, -.36f, y) - .022f * smooth(.035f, .015f, fabsf(y + .33f)); o.add(std::max(fabsf(r - wide) - .026f, std::max(y + .10f, a.y + b.y - 9 - p.y)) * .8f, QM_COAT);
-        o.add(pEl(p, { .24f, wrist.y - .26f, wrist.z + .24f }, { .045f, .045f, .030f }), QM_BUTTON);
     }
 };
 
@@ -80,15 +75,12 @@ static void qlTool(RmForm& o, V3 p, int pose) {
     default: break;
     }
 }
-static PHit qlHandMap(const QlHand& H, int pose, V3 p) { RmForm o; H.add(o, p); qlTool(o, p, pose); return o.o; }
-static float qlAcross(V3 p) { return sdCaps(p, { -.92f, .11f, .06f }, { .50f, .06f, .06f }, .075f); }   // the handle that the fist is closed around
-// the left hand is the right one in the mirror, so the lens comes out to the right
-static PHit qlLensMap(const QlHand& H, V3 p) {
-    p.x = -p.x; RmForm o; H.add(o, p); o.add(qlAcross(p), QM_BLACK); o.add(rmTube(p, { -.90f, .11f, .06f }, { -1.13f, .16f, .06f }, .055f, .045f), QM_BRASS);
+// the magnifying glass, without the hand. The left hand is the right one in the mirror, so the lens comes out to the right
+static PHit qlLensMap(V3 p) {
+    p.x = -p.x; RmForm o; o.add(sdCaps(p, { -.88f, QL_GRIP.y, QL_GRIP.z }, { .52f, QL_GRIP.y, QL_GRIP.z }, .095f), QM_BLACK); o.add(rmTube(p, { -.90f, .04f, .07f }, { -1.14f, .10f, .06f }, .060f, .048f), QM_BRASS);
     const V3 q = p - QL_LENS; o.add(hypotf(hypotf(q.x, q.y) - QL_LENS_R, q.z) - .055f, QM_BRASS); return o.o;
 }
-// what he walks with is a crowbar: the hand is on its bare hook, and the red shaft goes down from there. quarter_cane.h makes models of both
-static PHit qlFistMap(const QlHand& H, V3 p) { RmForm o; H.add(o, p); const V3 q = p - H.wrist; o.add(std::max(hypotf(q.x, q.z * 1.12f) - .350f - .06f * sat(-q.y / 1.2f), q.y + .45f) * .85f, QM_COAT); o.o.d = std::max(o.o.d, -4.15f - p.y); return o.o; }   // the arm is not hollow
+// what he walks with is a crowbar: a bare hook with a claw at the top, and the red shaft goes down from there. quarter_cane.h makes a model of it
 static const float QL_BAR = 12;                              // how long it is
 static PHit qlBarMap(V3 p) {
     RmForm o; const float hook = pSmin(sdCaps(p, { -.84f, .10f, .08f }, { .50f, .06f, .06f }, .090f), pSmin(sdCaps(p, { -.84f, .10f, .08f }, { -1.06f, .15f, -.04f }, .095f), sdCaps(p, { -1.06f, .15f, -.04f }, { -1.13f, .17f, -.34f }, .098f), .05f), .06f);
@@ -124,7 +116,25 @@ static PHit qlProp(int kind, V3 p) {
 }
 
 // ------------------------------------------------------------------ what it is made of. p: in the coordinates of the hand
+// the skin of the hands that are made of triangles is a painting: dark where the light does not get, pink at the joints, soft wrinkles. up: 1 on the back
+// of the hand, -1 on the inside
+static C4 qlPaintedSkin(float up, float g) { return mixc(mixc(hex(0xB47E62), hex(0xC89674), smooth(-1, .1f, up)), hex(0xE6BA9A), smooth(0, .95f, up) * (.80f + .3f * g)); }
+static HvSkin qlPainted(int m, V3 p) {
+    const auto near_ = [](float x, float at, float wide) { const float d = (x - at) / wide; return expf(-d * d); }; const float g = bNoise(p.x * 6 + p.z * 3, p.y * 3 + p.z * 5, 506);
+    if (m == QM_FINGER) {                                    // p: how far along (the joints are at 1 and 2, the end at 3), up, to the side
+        const float s = p.x, up = p.y; C4 c = qlPaintedSkin(up, g); c = mixc(c, hex(0xD07C62), .50f * std::max(near_(s, 1, .20f), .8f * near_(s, 2, .18f))); c = mixc(c, hex(0xD88870), .35f * smooth(2.3f, 3.0f, s));
+        float line = 0; for (int j = 1; j < 3; j++) for (int i = -1; i <= 1; i++) line = std::max(line, near_(s, j + i * .085f, .028f) * (i ? .6f : 1.f)); c = mulc(c, 1 - .30f * line); c = mulc(c, 1 - .20f * near_(s, .22f, .16f) * smooth(.6f, -.2f, up));
+        if (up > .80f && s > 2.36f && s < 2.98f) { const float e = std::max(fabsf(s - 2.67f) / .29f, fabsf(p.z) / .40f); if (e < 1) c = mixc(hex(0xF4D4C0), hex(0xD89880), smooth(.72f, 1, e)); else if (e < 1.25f) c = mulc(c, .80f); } return { c, 9, .07f, .20f };
+    }
+    if (m == QM_PALM) {                                      // p: y, up, x
+        const float up = p.y, on = smooth(.2f, .8f, up), row = .5f + .5f * cosf((p.z + .30f) / .21f * TAU); C4 c = qlPaintedSkin(up, g); c = mulc(c, 1 - on * .20f * (1 - row) * smooth(-.60f, -.05f, p.x)); c = mixc(c, hex(0xD48468), on * .42f * row * near_(p.x, -.02f, .10f));
+        c = mixc(c, hex(0x907880), on * .20f * near_(p.z + .10f * sinf(p.x * 5), .05f, .022f) * smooth(-.95f, -.7f, p.x) * smooth(-.15f, -.35f, p.x)); const float spot = bNoise(p.x * 9 + 7, p.z * 9 + 3, 502); return { mixc(c, hex(0xA06C4C), .30f * on * smooth(.66f, .84f, spot)), 9, .07f, .20f };
+    }
+    // the coat: how far from the hand, up, to the side. White cotton with long soft folds and a seam
+    if (m == QM_LINING) return { hex(0x5C5A58), 4, 0, 0 }; C4 c = mulc(hex(0xECEAE2), .88f + .16f * bNoise(p.x * 1.6f + p.z * 1.5f, p.z * 2 + 9, 507)); if (p.x > .20f) c = mulc(c, 1 - .16f * near_(p.x, .27f, .022f)); return { mulc(c, .80f + .20f * smooth(-1, .3f, p.y)), 4, 0, .05f };
+}
 static HvSkin qlSkin(int m, V3 p, V3 n) {
+    if (m >= QM_FINGER && m <= QM_LINING) return qlPainted(m, p);
     const float g = bNoise(p.x * 11, p.y * 11 + p.z * 7, 500);
     switch (m) {
     case QM_SKIN: {                                          // thin, a bit red at the joints, with spots
@@ -152,11 +162,4 @@ struct QlSprite {                                            // px, py: the dot 
 };
 struct QlLooked { V3 from, up, mid; float size; void place(V3 p, int n, float& x, float& y) const { const V3 d = norm(from) * -1, r = norm(hvCross(d, up)), u = hvCross(r, d), q = p - mid; x = (dot(q, r) / size + .5f) * n; y = (.5f - dot(q, u) / size) * n; } };
 static const V3 QL_ABOVE = { 0, -.42f, 1 };
-static QlSprite qlHandPicture(int pose, int n) {
-    const QlHand H(pose); const QlLooked L = { QL_ABOVE, { 0, 1, 0 }, { 0, -.42f, .2f }, 3.1f }; QlSprite o; o.s = hvSprite(n, [&](V3 p) { return qlHandMap(H, pose, p); }, L.from, L.up, L.mid, L.size, qlSkin, 2); L.place(QL_TOUCH[pose], n, o.px, o.py); return o;
-}
-static QlSprite qlLensPicture(int n, float& radius) {        // px, py: the middle of the glass
-    const QlHand H(QH_FIST); const QlLooked L = { QL_ABOVE, { 0, 1, 0 }, { 1.15f, -.42f, .2f }, 3.9f }; QlSprite o; o.s = hvSprite(n, [&](V3 p) { return qlLensMap(H, p); }, L.from, L.up, L.mid, L.size, [](int m, V3 p, V3 nn) { p.x = -p.x; return qlSkin(m, p, nn); }, 2);
-    L.place({ -QL_LENS.x, QL_LENS.y, QL_LENS.z }, n, o.px, o.py); radius = (QL_LENS_R - .05f) / L.size * n; return o;
-}
 static HvSpr qlPropPicture(int kind, int n) { return hvSprite(n, [kind](V3 p) { return qlProp(kind, p); }, QL_ABOVE, { 0, 1, 0 }, { kind == QP_PHONE ? -.10f : 0, 0, .25f }, 1.75f, qlSkin, 2); }

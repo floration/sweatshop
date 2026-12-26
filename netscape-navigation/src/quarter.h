@@ -32,7 +32,7 @@ static std::shared_ptr<QlArt> qlArt(int w, int h, int bar) {   // the last one m
 struct QuarterWin : Win {
     // Painted on a small picture, LW x LH, and every dot of it covers DOT x DOT dots of the desktop. Only the paper and longer texts are finer
     static const int DOT = 2; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const int LH = BagWin::viewH() / DOT, LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT; const float k = LH / 198.f; const int TOP = (int)(LH * .34f);   // TOP: on the desk, so much is left for the room
-    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; QlPainter painter; float caneLight = 1; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
+    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; QlPainter painter; std::vector<QlPart> parts; float caneLight = 1; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
     float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; Box at_ = {}; struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
 
     QuarterWin() { title = "Quarter-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, TOP); low.assign((size_t)LW * LH, 0); blurA = blurB = low; loadWeek(); }
@@ -173,8 +173,12 @@ struct QuarterWin : Win {
 
     void cane(float dt) {                                    // held in front of him. The hand goes up when it swings, sinks when he leans on it, and is never quite calm
         const QlGame& G = *g; const V3 tip = G.tip(); const float up = G.swing >= 0 ? std::max(sinf(G.swing * PI_), G.high0 * (1 - smooth(0, 1, G.swing))) : smooth(0, 1, G.lift), T = (float)G.t, away = smooth(0, .45f, G.sit), lean = clampv(tip.y - .55f, -.5f, .5f); auto shake = [&](int i) { return (bNoise(T * 7, (float)i * 3, 592) - .5f) * .006f; };
-        const V3 at = { .168f + .05f * clampv(tip.x, -.8f, .8f) - .03f * G.turn + shake(1), .47f + .05f * up + .07f * lean, -.115f + .035f * up - .10f * lean * lean - .014f * sinf(G.thud / .16f * PI_) + shake(2) - .6f * away }, elbow = at + V3{ .13f, -.31f, -.26f - .03f * up };
-        caneLight += (clampv(art->level.light(G.x, G.y) / 128.f, .45f, 1.15f) - caneLight) * std::min(1.f, 5 * dt); painter.paint(low.data(), LW, LH, view.f, art->cane, QlHold(at, tip + V3{ shake(3), shake(4), 0 }, elbow), caneLight * (G.day >= 3 ? .85f : 1.f));
+        const V3 at = { .175f + .05f * clampv(tip.x, -.8f, .8f) - .03f * G.turn + shake(1), .54f + .04f * up + .07f * lean, -.215f + .045f * up - .10f * lean * lean - .014f * sinf(G.thud / .16f * PI_) + shake(2) - .6f * away };
+        caneLight += (clampv(art->level.light(G.x, G.y) / 128.f, .45f, 1.15f) - caneLight) * std::min(1.f, 5 * dt); parts.clear(); qlHoldBar(parts, art->cane, at, tip + V3{ shake(3), shake(4), 0 }, at + V3{ .17f, -.34f, -.23f });
+        // the left one is empty. It sways against the step, pushes the button of a box, and wipes the glasses. In a mirror: x is to the left
+        const float sway = sinf(G.bob * PI_) * std::min(1.f, G.pace / .5f), push_ = G.boxWait > 0 && G.boxNear() ? sinf(std::min(1.f, G.boxWait / .6f) * PI_) : 0, rub = G.wipe > 0 ? smooth(0, .3f, G.wipe) * smooth(1.5f, 1.2f, G.wipe) : 0;
+        const V3 l = V3{ .265f + .03f * G.turn + shake(5), .56f + .05f * sway, -.205f - .02f * sway + shake(6) - .6f * away } + V3{ -.10f, .14f, .10f } * push_ + V3{ -.13f + .035f * sinf(T * 11), -.08f, .10f + .025f * cosf(T * 11) } * rub;
+        qlFist(parts, art->cane, l, norm(V3{ -.30f, .35f, 1 }), l + V3{ .12f, -.33f, -.25f }, true); painter.paint(low.data(), LW, LH, view.f, parts, caneLight * (G.day >= 3 ? .85f : 1.f));
     }
     void backdrop(float f) { for (int i = 0; i < LW * LH; i++) low[i] = mixu(0, art->title[i], f); }
     void game(float dt) {

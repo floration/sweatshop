@@ -33,7 +33,7 @@ struct QlOldMan {
         o.add(sdCaps(s, { .012f, -.108f, 1.128f }, { .048f, -.106f, 1.130f }, .006f + .30f * std::max(0.f, s.x - .008f)) * .75f, M_BOW); o.add(len(p - V3{ 0, -.114f, 1.128f }) - .013f, M_BOW);
         auto arm = [&](V3 a, V3 b, V3 c) { const V3 w = norm(c - b), u = norm(b - a); o.add((rmTube(p, a, b, .070f, .058f) + .002f * sinf(dot(p - a, u) * 210)) * .85f, M_RUBBER); o.add(len(p - b) - .064f, M_SHELL); o.add(rmTube(p, b + w * .055f, c - w * .030f, .062f, .044f), M_SHELL); o.add(rmTube(p, c - w * .030f, c + w * .004f, .034f, .031f), M_RUBBER); };
         arm({ -.195f, .045f, 1.075f }, { -.360f, -.120f, .880f }, R.o - R.f * .108f + V3{ 0, 0, .056f }); arm({ .195f, .045f, 1.075f }, { .370f, -.090f, .870f }, Lh.o - Lh.f * .108f + V3{ 0, 0, .036f });
-        for (int i = 0; i < 2; i++) { const Hold& H = i ? Lh : R; const V3 q = H.to(p); const float far_ = QlHand::around(q); if (far_ > 1.2f) { o.add(far_ * .1f, QM_SKIN); continue; } RmForm h; (i ? flat : grip).add(h, q, false); if (!i) qlTool(h, q, QH_YES); o.add(std::max(h.o.d, -1.32f - q.y) * .1f, h.o.m); }
+        for (int i = 0; i < 2; i++) { const Hold& H = i ? Lh : R; const V3 q = H.to(p); const float far_ = QlHand::around(q); if (far_ > 1.2f) { o.add(far_ * .1f, QM_SKIN); continue; } RmForm h; (i ? flat : grip).add(h, q); if (!i) qlTool(h, q, QH_YES); o.add(std::max(h.o.d, -1.32f - q.y) * .1f, h.o.m); }
         const V3 q = head(p); const float away = len(q - V3{ 0, 0, -.1f }) - 1.9f; if (away > .5f) o.add(away * S, M_SKIN); else { RmForm f; face(f, q); o.add(f.o.d * S, f.o.m); } return o.o;
     }
     static PHit things(V3 p) {                               // the desk, and what has not been done yet

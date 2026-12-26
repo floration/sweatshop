@@ -370,7 +370,8 @@ WHERE THINGS ARE
   src\quarter_play.h    its rules: the tram, the walk, the hand, the paper, and the bot
   src\quarter_level.h   the building. src\quarter_people.h: the colleagues, and Kevin
   src\quarter_hand.h    his hands and the things on the desk. src\quarter_title.h: the title
-  src\quarter_cane.h    the crowbar and the hand on it as 3D models, and what paints them
+  src\quarter_poly.h    his hands as 3D models with few triangles, in every pose
+  src\quarter_cane.h    the crowbar in his fist, the left hand, and what paints them
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet
