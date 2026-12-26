@@ -126,15 +126,13 @@ struct QuarterWin : Win {
     }
     static void stamp(const HvSpr& s, int x, int y) { RoomWin::stamp(s, x, y); }
     static void shadow(const HvSpr& s, int x, int y) { for (int j = 0; j < s.n; j++) for (int i = 0; i < s.n; i++) if (s.c[(size_t)j * s.n + i] >> 24 && SF->c.in(x + i, y + j)) { u32& c = SF->p[(size_t)(y + j) * SF->w + x + i]; c = mixu(c, 0x080404, .42f); } }
-    // ---- the numbers of the suit: amber light that lies over the picture. In the small picture's dots
-    static u32 amber(int v) { return v < 20 ? 0xE83010 : 0xF0A018; }
+    // ---- what lies over the picture. In the small picture's dots
     void glow(int x, int y, u32 c, float f = .72f) const { if (SF->c.in(x, y)) { u32& o = SF->p[(size_t)y * SF->w + x]; o = mixu(o, c, f); } }
-    void sign(float u, float v, float size, u32 c, const char* const* rows, int n) const { const int s = X(size), W = (int)strlen(rows[0]); for (int j = 0; j < s; j++) for (int i = 0; i < s * W / n; i++) if (rows[j * n / s][i * n / s] == '#') glow(X(u) + i, X(v) + j, c); }
-    void digits(float u, float v, const str& s, u32 c) const { Face& F = face(TF_IMPACT, X(17)); text(F, X(u) + 1, X(v) + 1, s, 0x180C00); text(F, X(u), X(v), s, mixu(c, 0x402000, .12f)); }
-    void hud() const {
-        static const char* const CROSS[] = { "...###...", "...###...", "...###...", "#########", "#########", "#########", "...###...", "...###...", "...###..." }, * const MAN[] = { "....###....", "...#####...", "...#####...", "....###....", ".#########.", "###########", "##.#####.##", "##.#####.##", "##.#####.##", "...#####...", "...##.##...", "...##.##...", "...##.##...", "..###.###.." }, * const EYE[] = { ".............", "....#####....", "..##.....##..", ".#...###...#.", "#...#####...#", ".#...###...#.", "..##.....##..", "....#####....", "............." }, * const TORCH[] = { "............#", "#######...##.", "########.#...", "########..###", "########.#...", "#######...##.", "............#" };
-        const float y = 176; const int kn = (int)g->knees, po = (int)g->power, ey = (int)(100 * (1 - g->fog)); sign(8, y + 2, 13, amber(kn), CROSS, 9); digits(25, y - 1, num(kn), amber(kn)); for (int j = 0; j < X(16); j++) glow(X(58), X(y) + j, 0xF0A018, .5f);
-        sign(66, y, 17, amber(po ? 99 : 0), MAN, 14); digits(84, y - 1, num(po), amber(po ? 99 : 0)); sign(118, y + 3, 11, amber(ey), EYE, 9); digits(138, y - 1, num(ey), amber(ey)); const str h_ = "HURRY"; { Face& f = face(TF_UI, 12); const int hx = X(237) - textW(f, h_), hy = X(y + 15) - 12; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) text(f, hx + i, hy + j, h_, 0x180C00); text(f, hx, hy, h_, 0xFFC850); } digits(241, y - 1, "0", amber(0)); sign(236, 8, 9, 0xD02810, TORCH, 7);    }
+    void hud() const {                                       // amber, at the bottom of what he sees. The names have a dark edge, because his left hand is behind them
+        const int y = LH - X(25); Face &F = face(TF_IMPACT, X(15)), &S = face(TF_UI, 12);
+        auto one = [&](float u, const str& name, int v) { const u32 c = v < 20 ? 0xF04020 : 0xF0A020; const str n = num(v); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) text(S, X(u) + i, y - 4 + j, name, 0x201000); text(S, X(u), y - 4, name, c); text(F, X(u) + 1, y + X(5) + 1, n, 0x201000); text(F, X(u), y + X(5), n, c); };
+        one(8, "KNEES", (int)g->knees); one(52, "EYES", (int)(100 * (1 - g->fog))); one(94, "HURRY", 0);
+    }
     void crosshair() const {                                 // where the mouse is. It opens when the knees get worse, and it is dim until he is ready for the next step
         if (g->phase != QlGame::WALK || !g->aiming || waits()) return; const int cx = (IN_.mx - at_.x) / DOT, cy = (IN_.my - at_.y) / DOT, a = X(2 + 3 * (1 - g->knees / 100)), b = a + X(4); const bool on = g->ready();
         for (int pass = 0; pass < 2; pass++) for (int i = a; i <= b; i++) for (int s = -1; s <= 1; s += 2) for (int j = pass ? 0 : -1; j <= (pass ? 0 : 1); j++) { const u32 c = pass ? 0xFFB020 : 0x180C00; const float f = pass ? (on ? 1.f : .45f) : .5f; glow(cx + s * i, cy + j, c, f); glow(cx + j, cy + s * i, c, f); }
