@@ -1,11 +1,11 @@
 // The look of style 2F, ported from tools/wii.py: painted textures, one warm sun, blue sky light, a soft rim, a gentle shoulder.
 layout(set = 0, binding = 0) uniform U { mat4 vp, svp; vec4 cam, camR, camU, camF, sun, who, sh, dof, mood, spot,
-    sunC, skyC, hazeC, skyA, skyB, seas, wx, misc, moon, lamp[16]; } u;   // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
+    sunC, skyC, hazeC, skyA, skyB, seas, wx, misc, moon, lamp[16], trail[12]; /* where the player walked: x, z, seconds ago, how much */ } u;   // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
 // cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel
 layout(set = 0, binding = 1) uniform sampler2DArray tex;
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D skyTex;
-const float WL = -0.35;
+#include "fx.glsl"
 const int L_GRASS = 0, L_PATH = 1, L_SAND = 2, L_SOIL = 3, L_WATER = 4, L_CARD = 5;
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 enc(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -19,12 +19,11 @@ float shadow(vec3 p, vec3 n) {
 // misc.w: which place, see pack.h
 bool isAt(int place) { return u.camF.w < 0.5 && abs(u.misc.w - float(place)) < 0.5; }
 const int DESERT = 2, JUNGLE = 3, SNOWY = 4, VOLCANO = 5, CITY = 6, REEF = 7;
-float caustic(vec2 p) { float t = u.cam.w; vec2 q = p * 0.75 + vec2(vn(p * 0.7 + t * 0.22), vn(p * 0.7 + 9.0 - t * 0.19)) * 1.5; float a = 1.0 - abs(vn(q * 1.5 + t * 0.10) * 2.0 - 1.0), b = 1.0 - abs(vn(q * 1.9 + 31.0 - t * 0.13) * 2.0 - 1.0); return pow(a, 6.0) + 0.7 * pow(b, 6.0); }
 // albedo is linear. rim: how much of the soft light at the edges of things
 vec3 lit(vec3 alb, vec3 n, vec3 p, float ao, float gloss, float rim, float sh) {
     vec3 v = normalize(u.cam.xyz - p), l = u.sun.xyz; float in_ = u.camF.w, nl = max(dot(n, l), 0.0), nv = abs(dot(n, v)); float amb = mix(0.45, 1.0, ao);
     float day = mix(u.skyC.w, 1.0, in_); vec3 sky = mix(u.skyC.rgb, vec3(1.0, 0.95, 0.86) * 0.92, in_), sun = mix(u.sunC.rgb, vec3(1.0, 0.92, 0.78) * 0.85, in_);
-    sky *= mix(vec3(1), u.mood.rgb, in_); sun *= mix(vec3(1), u.mood.rgb, in_); if (isAt(REEF)) sun *= 0.50 + 1.5 * caustic(p.xz + p.y * 0.35);   // every wing has its own light, and a lamp over what it shows
+    sky *= mix(vec3(1), u.mood.rgb, in_); sun *= mix(vec3(1), u.mood.rgb, in_); if (isAt(REEF)) sun *= 0.50 + 1.5 * caustic(p.xz + p.y * 0.35); else if (in_ < 0.5) sun *= 1.0 - 0.34 * cloudShade(p.xz + p.y * 0.6); /* the shadows of clouds slide over the land */  // every wing has its own light, and a lamp over what it shows
     vec3 c = alb * (sun * nl * sh + sky * ao * (0.86 + 0.14 * n.y) + vec3(0.10, 0.12, 0.06) * day * max(-n.y, 0.0) * ao);
     if (in_ < 0.5 && u.sunC.w > 0.01) for (int i = 0; i < 16; i++) { vec4 q = u.lamp[i]; if (q.w == 0.0) break; vec3 d = q.xyz - p; float dd = dot(d, d), R = q.w < 0.0 ? 9.0 : 100.0; if (dd > R) continue; float k = 1.0 - dd / R; c += alb * (q.w < 0.0 ? vec3(0.62, 1.0, 0.22) : vec3(1.0, 0.70, 0.36)) * (abs(q.w) * u.sunC.w * k * k * (0.35 + 0.65 * max(dot(n, d / sqrt(dd + 0.001)), 0.0)) / (1.0 + dd * (q.w < 0.0 ? 5.0 : 0.16)) * (0.5 + 0.5 * ao)); }
     if (in_ > 0.5 && u.spot.w > 0.0) { vec3 d = u.spot.xyz - p; c += alb * vec3(1.0, 0.86, 0.62) * (u.spot.w * (0.25 + 0.75 * max(dot(n, normalize(d)), 0.0)) / (1.0 + dot(d, d) * 0.45) * (0.4 + 0.6 * ao)); }

@@ -19,6 +19,18 @@ static const uint32_t spv_ground_vert[] =
 static const uint32_t spv_ground_frag[] =
 #include "spv/ground.frag.inc"
 ;
+static const uint32_t spv_grass_vert[] =
+#include "spv/grass.vert.inc"
+;
+static const uint32_t spv_grass_frag[] =
+#include "spv/grass.frag.inc"
+;
+static const uint32_t spv_glint_vert[] =
+#include "spv/glint.vert.inc"
+;
+static const uint32_t spv_glint_frag[] =
+#include "spv/glint.frag.inc"
+;
 static const uint32_t spv_water_frag[] =
 #include "spv/water.frag.inc"
 ;

@@ -1,0 +1,2 @@
+// Simulated bump mapping: the painted light and dark of a texture (h) taken for hills and valleys, k: how high in meters
+vec3 bump(vec3 n, vec3 p, float h, float k) { vec3 px = dFdx(p), py = dFdy(p), a = cross(py, n), b = cross(n, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); float l = length(g) * k, most = abs(det) * 0.55; return normalize(abs(det) * n - g * k * min(1.0, most / max(l, 1e-12)) + n * 1e-9); }

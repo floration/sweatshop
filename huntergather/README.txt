@@ -194,7 +194,12 @@ compiled again; otherwise the committed ones in src\spv are used.
               market and repairs, halls.inc the cases and the skeleton, saves.inc
               the save, kinds.h the finds that come in families; tests.h,
               roomtests.h, placetests.h and halltests.h are the self-test
-  shaders\    GLSL. skins.glsl paints the colors and patterns onto the families
+              fx.h paints the ripples, light nets, foam and sphere maps at the
+              start, soft.inc has the springs that squash and stretch the
+              plants, fxtests.h checks both
+  shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
+              fx.glsl has the scrolling ripples and the sphere map reflections,
+              grass.vert the grass, glint.vert the twinkles, water.frag the water
   data\       pack.bin: models, the island, textures, icons. Goes into the exe,
               and so do the lists in data\kinds: one line for every find of the
               212 families, with its colors, pattern, shape, where and when it is
@@ -213,7 +218,8 @@ textures and icons as they are) and run build.bat.
 Self-test: put an empty file called autotest into obj\ and run build.bat. It
 plays through the rules and saves pictures in test_results\. With the word
 "rooms" in it, only the pictures of the six rooms are taken, with "places" only
-those of the places, vehicles and animals, with "halls" only those of the wings.
+those of the places, vehicles and animals, with "halls" only those of the wings,
+with "fx" only those of swaying plants, water and shiny things. "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and
 what each tool earns into test_results\log.txt. Takes two to three minutes.
