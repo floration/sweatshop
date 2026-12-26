@@ -9,6 +9,7 @@ static const u32 WG_SHADE = hi(HW, HK, HI_SLASH), WG_GRAY = hi(HW, HK, HI_HALF),
 static const u32 WG_LAWN = hi(HG, HK, HI_FEW), WG_LEAF = hi(HG, HK, HI_HALF), WG_SAND = hi(HO, HW, HI_GRASS), WG_ROCK = hi(HO, HK, HI_SLASH), WG_BOARDS = hi(HW, HK, HI_WIDE);
 
 static bool wgFlip = false;                                  // the car on its way back
+static bool wgNoDad = false;                                 // The Hole, without Dad in front of it
 static void wgRect(int x, int y, int w, int h, u32 fill, u32 edge) { fillB(x, y, w, h, edge); fillB(x + 2, y + 1, w - 4, h - 2, fill); }
 
 // Letters of 3 x 5 dots, for signs. big: the size of one dot
@@ -353,7 +354,8 @@ static void wgStopPicture(int stop, const WgTrip& t, float time) {
         wgSky(70, 29); wgRidge(78, 26, 14, HO, WG_ROCK); fillB(0, 76, WG_W, 84, WG_SAND); disc(150, 122, 112, 30, HK); disc(150, 121, 109, 28, HO); disc(150, 123, 104, 26, WG_ROCK); disc(150, 126, 98, 23, HK);
         for (int i = 0; i < 26; i++) { const float a = .35f + i * .1f; path({ { 150 - cosf(a) * 97, 126 + sinf(-a) * 22 }, { 150 - cosf(a) * 90, 134 + sinf(-a) * 18 } }, HW, 2); }
         for (int i = 0; i < 17; i++) { const float a = PI_ + .3f + i * .16f, x = 150 + cosf(a) * 116, y = 120 + sinf(a) * 33; fillB((int)x - 1, (int)y - 15, 5, 17, HK); fillB((int)x, (int)y - 14, 2, 15, HW); if (i < 16) { const float b = a + .16f; path({ { x, y - 11 }, { 150 + cosf(b) * 116, 109 + sinf(b) * 33 } }, HK, 3); path({ { x, y - 10 }, { 150 + cosf(b) * 116, 110 + sinf(b) * 33 } }, HW, 1); } }
-        wgFigure(108, 92, 0, .8f, true); wgFigure(126, 91, 1, .8f, true); wgFigure(142, 90, 3, .8f, true); wgSign(62, 34, "THE HOLE", 36, 2); wgBlock(214, 92, 36, 42, 22, HW, WG_SHADE); wgFlat(214, 50, 36, 22, HO, HW); wgWindow(221, 57, 22, 13); fillB(217, 71, 30, 3, HK); fillB(218, 71, 28, 1, HW); wgSign(232, 78, "$4", 0, 1); wgBinny(4, 104); break;
+        if (!wgNoDad) wgFigure(108, 92, 0, .8f, true);
+        wgFigure(126, 91, 1, .8f, true); wgFigure(142, 90, 3, .8f, true); wgSign(62, 34, "THE HOLE", 36, 2); wgBlock(214, 92, 36, 42, 22, HW, WG_SHADE); wgFlat(214, 50, 36, 22, HO, HW); wgWindow(221, 57, 22, 13); fillB(217, 71, 30, 3, HK); fillB(218, 71, 28, 1, HW); wgSign(232, 78, "$4", 0, 1); wgBinny(4, 104); break;
     case 8:                                                  // the car wash
         wgSky(76, 31); wgRidge(82, 18, 15, HO, WG_ROCK); fillB(0, 80, WG_W, 80, WG_SAND); wgBlock(96, 132, 122, 74, 40, HW, WG_SHADE); wgFlat(96, 58, 122, 40, HB, HW); for (int x : { 128, 176 }) { disc((float)x + 6, 45, 11, 4, HK); disc((float)x + 6, 45, 9, 3, hi(HW, HK, HI_LINES)); }
         wgSign(142, 62, "CAR WASH", 0, 1);

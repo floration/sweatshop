@@ -5,6 +5,7 @@
 #include "wagon_trip.h"
 #include "wagon_hires.h"
 #include "wagon_art.h"
+#include "wagon_rob.h"
 
 // Who else has been there. The player's best trip is sorted in
 static const struct { const char* name; int points; } WG_TOP[] = {
@@ -18,10 +19,11 @@ static const char* const WG_LEARN[] = {
 static const int WG_NLEARN = 3;
 
 struct WagonWin : Win {
-    enum Page { TITLE, LEARN, TOPTEN, JOB, NAMES, SHOP, LOADING, STOP, ROAD, PACE, SNACKS, SUPPLIES, FAMILY, MAP, NOTE, RESULT, BUFFET, STONE, EPITAPH, THERE, POINTS };
+    enum Page { TITLE, LEARN, TOPTEN, JOB, NAMES, SHOP, LOADING, STOP, ROAD, PACE, SNACKS, SUPPLIES, FAMILY, MAP, NOTE, RESULT, BUFFET, STONE, EPITAPH, THERE, POINTS, HOLDUP, ROBBERY, EDGE, PHOTO };
     static constexpr float HOUR = 1.15f; static const int LINE = 8, EPI = 46;   // seconds for an hour on the road; how many letters fit on a stone
     std::vector<u32> px = std::vector<u32>((size_t)WG_W * WG_H), lit = px;      // the inks, and what the monitor makes of them
     WgTrip t; std::unique_ptr<WgBuffet> b; Box at_ = {};
+    std::unique_ptr<WgRob> rob; bool posed = false; int shotFrom = 0; str hint;    // the robbery; the photo at The Hole and how close it was
     Page page = TITLE; float pageT = 0, time = 0, scroll = 0, clock_ = 0, puff = 0;
     int sel = 0, focus = 0, bought[WG_WARES] = {}, start_ = 0, leaf = 0, lastX = -1, lastY = -1;
     str result, typed, nope, names[4];
@@ -54,10 +56,13 @@ struct WagonWin : Win {
     }
     void leaveHome() {
         t.start(start_, { names[0], names[1], names[2], names[3] }, GS.wgGraves, (u64)DR.next() << 20 ^ DR.next()); GS.wgRuns++; saveState();
-        ate = looked = false; std::fill_n(bought, (int)WG_WARES, 0); to(SHOP);
+        ate = looked = posed = false; std::fill_n(bought, (int)WG_WARES, 0); to(SHOP);
     }
     void go() {                                              // the next thing that has to be shown, or the road
         stopNow = afloat = false;
+        if (t.notes.empty() && !t.over && t.here >= 0 && t.here == t.robAt) {
+            t.robAt = -1; rob.reset(new WgRob(DR.next())); hint.clear(); beep(1400, 1400, .07f); beep(1100, 1100, .12f, .08f, .09f); beep(140, 120, .5f, .08f, .4f); to(HOLDUP); return;
+        }
         if (t.notes.empty()) { to(t.here >= 0 ? STOP : t.over ? POINTS : ROAD); clock_ = 0; return; }
         const WgNote& n = t.notes.front();
         if (n.kind == WgNote::STONE) { stone = n.stone; beep(330, 330, .3f); beep(294, 294, .5f, .08f, .32f); to(STONE); return; }
@@ -65,12 +70,15 @@ struct WagonWin : Win {
         if (n.kind == WgNote::STOP) { ate = looked = false; std::fill_n(bought, (int)WG_WARES, 0); beep(520, 520, .1f); beep(660, 660, .16f, .08f, .11f); }
         else if (n.kind == WgNote::DIED) play({ { 60, 1.5f }, { 60, 1 }, { 60, .5f }, { 60, 1.5f }, { 63, 1 }, { 62, .5f }, { 62, 1 }, { 60, .5f }, { 60, 1 }, { 59, .5f }, { 60, 2 } });
         else if (n.kind == WgNote::TURNED) { hiss(900, 300, .7f, .12f); play({ { 60, 1 }, { 59, 1 }, { 58, 1 }, { 57, 3 } }); }
-        else beep(440, 440, .08f);
+        else if (n.kind == WgNote::LOST) {
+            if (n.stop == HOLE) { hiss(4000, 2500, .08f, .12f, .55f); chirp(1200, 1100, .05f, .03f); beep(1500, 130, 1.5f, .07f, 1.1f); hiss(300, 90, .4f, .14f, 2.7f); }
+            else play({ { 48, 2 }, { 0, 1 }, { 48, 2 }, { 47, 4 } });
+        } else beep(440, 440, .08f);
         to(NOTE);
     }
     void noted() {                                           // the front note has been read
         const WgNote n = t.notes.front(); t.notes.pop_front();
-        if (n.kind == WgNote::DIED || n.kind == WgNote::TURNED) { stone = n.stone; ofTrip = n.kind == WgNote::TURNED; typed.clear(); to(EPITAPH); return; }
+        if (n.kind == WgNote::DIED || n.kind == WgNote::TURNED || n.kind == WgNote::LOST) { stone = n.stone; ofTrip = n.kind != WgNote::DIED; typed.clear(); to(EPITAPH); return; }
         go();
     }
     void chisel() {
@@ -178,14 +186,16 @@ struct WagonWin : Win {
         const int here = t.here; if (here >= 0) { hiMid(4, WG_STOPS[here].name); hiMid(12, date()); } else { hiMid(4, "The side of the road"); hiMid(12, date()); }
         hiBox(35, 22, 210, 44); pair(133, 28, "Time", hourText()); pair(133, 36, "Morale", moral()); pair(133, 44, "Snacks", num((int)t.snacks) + " pounds"); pair(133, 52, "Money", "$" + num(t.cash) + ".00"); hiText(35, 72, "You may:");
         std::vector<str> v; std::vector<int> id; u32 off = 0; auto row = [&](int i, const str& s, bool can = true) { if (!can) off |= 1u << v.size(); v.push_back(s); id.push_back(i); };
-        enum { DRIVE, THINGS, WAY, SPEED, FOOD, REST, LOOK, BUY, EAT };
+        enum { DRIVE, THINGS, WAY, SPEED, FOOD, REST, LOOK, BUY, EAT, SELFIE };
         row(DRIVE, here ? "Continue on the road" : "Leave"); row(THINGS, "Check your supplies"); row(WAY, "Look at the map"); row(SPEED, "Change speed"); row(FOOD, "Change snacks"); if (here) row(REST, "Stop to rest");
         if (here >= 0) row(LOOK, looked ? "Ask the trash can" : "Look around"); if (here >= 0 && WG_STOPS[here].price) row(BUY, "Buy supplies"); if (here >= 0 && WG_STOPS[here].buffet && !ate) row(EAT, "Go to the buffet, $6", t.cash >= WgBuffet::PRICE);
+        if (here == HOLE && !posed) row(SELFIE, "Take a selfie");
         const int n = menu(49, 84, 30, v, off); if (act_ && n < 0 && here < 0 && keyHit(VK_ESCAPE)) { go(); return; } if (n < 0) return;
         switch (id[n]) {
         case DRIVE: if (here >= 0) t.leave(); if (t.notes.empty()) { to(ROAD); clock_ = 0; beep(90, 140, .5f, .07f); hiss(200, 700, .5f, .08f); } else go(); break;
         case THINGS: to(SUPPLIES); break; case WAY: to(MAP); break; case SPEED: to(PACE); sel = t.pace; break; case FOOD: to(SNACKS); sel = t.eat; break; case BUY: to(SHOP); break;
         case EAT: ate = true; t.cash -= WgBuffet::PRICE; b.reset(new WgBuffet(DR.next())); to(BUFFET); break;
+        case SELFIE: to(EDGE); break;
         case REST: t.rest(); tell("Everybody lies down. The hood is warm. Dad does not lie down, he looks at the engine from various sides."); break;
         case LOOK:
             if (!looked) { looked = true; t.mood(2); tell(WG_STOPS[here].look); break; }
@@ -223,6 +233,11 @@ struct WagonWin : Win {
         const WgNote& n = t.notes.front();
         if (n.kind == WgNote::STOP) { wgStopPicture(n.stop, t, time); wgCaption(WG_STOPS[n.stop].name, date()); if (goOn() && n.text.empty()) { arrive(n.stop); return; } hiFoot("Press SPACE BAR to continue"); return; }
         if (n.kind == WgNote::TURNED) { wgTurned(t, time); drawPaper(); hiTell(n.text, 86); if (foot()) noted(); return; }
+        if (n.kind == WgNote::LOST) {                        // for the photo one has to wait until he has landed
+            if (n.stop == HOLE) wgFall(t, pageT, time); else wgQuiet(t, n.stop, time);
+            if (n.stop == HOLE && pageT < 3.1f) return;
+            hiTell(n.text, n.stop == HOLE ? 30 : 34); if (foot()) noted(); return;
+        }
         if (n.kind != WgNote::ASK) { drawRoadBox(n.text); if (foot()) noted(); return; }
         if (!*n.ev->opts[0].label) { drawRoadBox(n.text); if (foot()) answer(0); return; }
         wgOnRoad(t, scroll, time, false, 64); const int y = hiSay(14, 72, n.text, 36) + 6;
@@ -266,6 +281,42 @@ struct WagonWin : Win {
         wgBuffetPicture(*b, time); g_cursor = 0; hiText(7, 162, "Time: " + num(std::max(0, (int)ceilf(b->SECONDS - b->t)))); hiText(84, 162, "Food: " + num((int)b->lb) + " pounds"); if (b->caught) hiText(203, 162, "Fine: $" + num(b->caught * (int)WgBuffet::FINE));
         hiFoot(b->man == WgBuffet::LOOKS ? "He is looking. Hold still." : b->man == WgBuffet::RUSTLES ? "The newspaper moves..." : "Grab food. Green things are green."); if (pageT < 1.2f) hiTell("ALL YOU CAN", 100);
     }
+    // ---- the robbery: from the restroom to the counter, and out
+    void drawHoldup() {
+        wgRobPicture(*rob, time); hiTell("Dad comes out of the restroom. Two men with stockings on their heads are robbing the store. The car keys are on the counter. Get them, and get out. Stay out of their light: they do not like witnesses.", 86);
+        if (foot()) to(ROBBERY);
+    }
+    void drawRobbery(float dt) {
+        if (act_) {
+            auto held = [](int a, int c) { return HELD[a] || HELD[c]; };
+            float dx = (float)held(VK_RIGHT, 'D') - (float)held(VK_LEFT, 'A'), dy = (float)held(VK_DOWN, 'S') - (float)held(VK_UP, 'W');
+            if (IN_.down && IN_.mx >= 0 && dx == 0 && dy == 0) { const PV d = rob->toward({ (float)IN_.mx, (float)IN_.my - WR_TOP }); dx = d.x; dy = d.y; }
+            const int e = rob->step(dt, dx, dy);
+            if (e == WgRob::KEYS) { beep(1300, 1300, .05f); beep(1700, 1700, .09f, .08f, .06f); hint = "You have the keys. Now the door!"; }
+            else if (e == WgRob::LOCKED) { refuse(); hint = "Not without the car keys."; }
+            else if (e == WgRob::SPOTTED) { beep(900, 1500, .09f); beep(1500, 1500, .16f, .08f, .1f); }
+            else if (e == WgRob::BANG) { hiss(5000, 400, .35f, .2f); beep(160, 50, .3f, .1f); }
+            else if (e == WgRob::LEFT) { beep(1400, 1400, .07f); beep(1100, 1100, .12f, .08f, .09f); }
+            if (rob->state == WgRob::AWAY) { survived(); drawResult(); return; }
+            if (rob->state == WgRob::SHOT && rob->over > 1) { rob.reset(); t.robbed(); go(); drawNote(); return; }
+        }
+        wgRobPicture(*rob, time); if (rob->state != WgRob::SHOT) hiMid(168, hint.empty() ? "The car keys are on the counter." : hint);
+        hiFoot(rob->state == WgRob::SHOT ? "" : "Arrows: move.  Stay out of the light");
+    }
+    void survived() {
+        const bool close_ = rob->man[0].chase || rob->man[1].chase; rob.reset(); t.said.clear(); t.does("h1 m6 s6", 0);
+        tell(close_ ? "Dad runs to the car and drives twice around the block. When you come back, the two men are gone, and so is the clock. He still has 6 pounds of pretzels under his arm. He says he had a coupon."
+                    : "Nobody has seen him. Dad sits down in the car with 6 pounds of pretzels and says that the service was slow. The two men leave. The man behind the counter has not blinked once.");
+    }
+    // ---- the photo at The Hole
+    static const int HOLE = 7;
+    void drawEdge() {
+        wgEdge(sel, time); hiText(28, 94, "How close to the edge?"); std::vector<str> v; for (auto& e : WG_EDGE) v.push_back(e.label);
+        const int n = menu(42, 108, 30, v); if (n < 0) { if (act_ && keyHit(VK_ESCAPE)) to(STOP); return; }
+        posed = true; shotFrom = n; if (n == WG_NEDGE - 1) { t.fell(); go(); return; }
+        hiss(4000, 2500, .08f, .12f); t.said.clear(); t.does(WG_EDGE[n].does, 0); result = t.say(WG_EDGE[n].line, t.someone(), 0); to(PHOTO);
+    }
+    void drawPhoto() { wgPhoto(shotFrom); if (pageT < .12f) fillB(0, 0, WG_W, WG_H, HW); else hiSay(21, 126, result, 34); if (foot()) go(); }
     void drawEpitaph() {
         if (act_) { typeIn(typed, EPI); for (char& c : typed) c = (char)toupper((unsigned char)c); } wgStone(stone, typed, true, time); hiMid(164, "What would you like on the stone?"); hiFoot("Type it and press RETURN"); if (act_ && pageT > .4f && keyHit(VK_RETURN)) chisel();
     }
@@ -275,14 +326,14 @@ struct WagonWin : Win {
             hiMid(26, "Points for arriving in Gravyland"); int y = 46; for (auto& l : t.points()) { hiText(28, y, l.what); const str s = num(l.points); hiText(245 - hiWide(s), y, s); y += 11; }
             const str f = "x " + num(WG_JOBS[t.job].factor), s = num(t.score()); fillB(189, y, 56, 1, HW); hiText(28, y + 5, "Because Dad is what he is"); hiText(245 - hiWide(f), y + 5, f); hiText(28, y + 18, "Total"); hiText(245 - hiWide(s), y + 18, s); hiMid(150, record ? "It is a record." : "The line for the fountain is 3 hours.");
         } else {
-            hiMid(30, "You are not there yet."); hiSay(21, 52, "You got " + num((int)t.miles) + " of 2,000 miles, in " + num(t.day) + (t.day == 1 ? " day." : " days.") + " The way back is quiet and takes no time at all. The stone stays where it is. You will pass it again.", 34); if (GS.wgBest) hiText(21, 116, "Your best trip: " + num(GS.wgBest) + " points");
+            hiMid(30, "You are not there yet."); hiSay(21, 52, "You got " + num((int)t.miles) + " of 2,000 miles, in " + num(t.day) + (t.day == 1 ? " day." : " days.") + (t.who[0].alive ? " The way back is quiet and takes no time at all." : " The Wagon Queen is still parked there. The blinker is on.") + " The stone stays where it is. You will pass it again.", 34); if (GS.wgBest) hiText(21, 116, "Your best trip: " + num(GS.wgBest) + " points");
         }
         wgRule(168); if (pageT > 1) { if (foot()) to(t.won ? TOPTEN : TITLE); }
     }
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); act_ = act; int nx; at_ = { c.x, c.y + 20, WG_W * 2, WG_H * 2 }; auto me = [] { return findW<WagonWin>(); };
         if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "New vacation (F2)", [me] { if (auto* m = me()) m->begin(); } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
-        helpWord(nx, c.y + 1, "wagon", "The Wagon Queen", "Get the family to Gravyland, 2,000 miles away. Dad drives.\n\nBuy gas, snacks, patience and clean underwear. Every \"are we there yet?\" takes patience. When it is gone, it takes morale. When that is gone, Dad really does turn the car around.\n\nChoose with the numbers, the arrows and Enter, or the mouse. Space stops the car.\n\nAt the buffet, grab food with a click or Space, but not while the man is looking.", nx);
+        helpWord(nx, c.y + 1, "wagon", "The Wagon Queen", "Get the family to Gravyland, 2,000 miles away. Dad drives.\n\nBuy gas, snacks, patience and clean underwear. Every \"are we there yet?\" takes patience. When it is gone, it takes morale. When that is gone, Dad really does turn the car around.\n\nChoose with the numbers, the arrows and Enter, or the mouse. Space stops the car.\n\nAt the buffet, grab food with a click or Space, but not while the man is looking.\n\nIf a store is being robbed, move with the arrows or hold the mouse button where Dad should go. Get the keys, then the door, and stay out of the light.", nx);
         if (act) { time += dt; pageT += dt; speaker(dt); if (keyHit(VK_F2)) begin(); }
         const Inp real = IN_; const bool in = hot(at_); IN_.mx = in ? (real.mx - at_.x) / 2 : -1; IN_.my = in ? (real.my - at_.y) / 2 : -1; if (!in || !act) IN_.press = false;
         Surf s = { px.data(), WG_W, WG_H, { 0, 0, WG_W, WG_H } }, *was = SF; SF = &s; fillB(0, 0, WG_W, WG_H, HK);
@@ -291,6 +342,7 @@ struct WagonWin : Win {
         case PACE: { static const char* const WHAT[] = { "45 miles an hour. She needs more patience than gas.", "55 miles an hour. Dad calls that slow.", "68 miles an hour. More gas, more things that happen." }; drawChoice("Change speed", WG_PACENAME[t.pace], WG_PACENAME, WHAT, t.pace); break; }
         case SNACKS: { static const char* const WHAT[] = { "Everybody is happy and there are crumbs.", "It is fair. Nobody likes it.", "They look out of the window at other people's food." }; drawChoice("Change snacks", WG_EATNAME[t.eat], WG_EATNAME, WHAT, t.eat); break; }
         case SUPPLIES: drawSupplies(); break; case FAMILY: drawFamily(); break; case MAP: drawMap(); break; case NOTE: drawNote(); break; case RESULT: drawResult(); break; case BUFFET: drawBuffet(dt); break; case EPITAPH: drawEpitaph(); break; case POINTS: drawPoints(); break;
+        case HOLDUP: drawHoldup(); break; case ROBBERY: drawRobbery(dt); break; case EDGE: drawEdge(); break; case PHOTO: drawPhoto(); break;
         case STONE: wgStone(stone, stone.line, false, time); hiMid(164, "Mile " + num(stone.mile)); if (foot()) noted(); break;
         case THERE: wgStopPicture(WG_NSTOP - 1, t, time); wgCaption("Gravyland. You are there!", date()); if (foot()) to(POINTS); break;
         }

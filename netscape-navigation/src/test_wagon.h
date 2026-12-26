@@ -65,8 +65,38 @@ static void wagonBuffet() {                                  // a hand that look
         LOGT("   the buffet: a hand that %s takes %.1f lb, %.1f green things, and is seen %.1f times", kind ? "looks" : "does not look", lb / N, bad / (float)N, caught / (float)N); check(kind ? caught <= N / 4 && lb / N > 15 : bad > N * 2 && caught > N * 2, "it pays to look");
     }
 }
+// The robbery: somebody who runs straight to the keys, and somebody who looks where the light is
+static void wagonRobbery() {
+    const int ALL = WgRob::COLS * WgRob::ROWS, KEY = WgRob::find('K'), DOOR = WgRob::find('D');
+    for (auto& row : WR_MAP) check(strlen(row) == WgRob::COLS, "a row of the store");
+    const auto reach = WgRob::way(WgRob::find('S')); check(reach[KEY] < WgRob::FAR_OFF && reach[DOOR] < WgRob::FAR_OFF, "one can get to the keys and to the door");
+    for (int kind = 0; kind < 3; kind++) {                      // 2: does not move at all
+        int out = 0, shot_ = 0; float secs = 0; const int N = 100;
+        for (int i = 0; i < N; i++) {
+            WgRob b(500 + i); PV d = { 0, 0 }; int f = 0;
+            for (; b.state == WgRob::PLAYS && f < 60 * 120; f++) {
+                if (kind < 2 && f % 6 == 0) {
+                    const int here = WgRob::at(b.dad), goal = b.keys ? DOOR : KEY; std::vector<float> cost(ALL, 1), dist(ALL, 1e9f); std::vector<int> from(ALL, -1); std::vector<bool> done_(ALL);
+                    if (kind) for (auto& m : b.man) {
+                        const auto w = WgRob::way(WgRob::at(m.p));
+                        for (int q = 0; q < ALL; q++) { if (WgRob::sees(m, WgRob::mid(q))) cost[q] += 40; if (w[q] < 6) cost[q] += (6 - w[q]) * 5.f; }
+                    }
+                    dist[here] = 0;
+                    for (;;) { int q = -1; for (int k = 0; k < ALL; k++) if (!done_[k] && dist[k] < 1e8f && (q < 0 || dist[k] < dist[q])) q = k; if (q < 0) break; done_[q] = true; for (int n : WgRob::around(q)) if (dist[q] + cost[n] < dist[n]) { dist[n] = dist[q] + cost[n]; from[n] = q; } }
+                    int q = goal; while (q != here && from[q] != here && from[q] >= 0) q = from[q];
+                    if (kind && cost[q] > cost[here] + 8) { q = here; float least = cost[here]; for (int n : WgRob::around(here)) if (cost[n] < least) { least = cost[n]; q = n; } }   // rather wait, or go back
+                    d = b.toward(WgRob::mid(q));
+                }
+                b.step(1 / 60.f, d.x, d.y); if (!WgRob::openAt(b.dad.x, b.dad.y)) { check(false, "Dad is in a shelf"); break; }
+            }
+            out += b.state == WgRob::AWAY; shot_ += b.state == WgRob::SHOT; if (b.state == WgRob::AWAY) secs += f / 60.f;
+        }
+        LOGT("   the robbery: somebody who %s gets out %d times of %d (after %.0f seconds), and is shot %d times", kind == 0 ? "runs" : kind == 1 ? "looks" : "stands still", out, N, secs / std::max(1, out), shot_);
+        check(kind == 0 ? out < 60 && out > 3 : kind == 1 ? out > 65 : out == 0 && shot_ > 60, "it pays to stay out of the light");
+    }
+}
 static void wagonTest() {
-    const int was = GS.res; GS.res = NMODE - 1; frames(3); closeAll(); GS.binny = 1; wagonWords(); wagonTrips(); wagonBuffet();
+    const int was = GS.res; GS.res = NMODE - 1; frames(3); closeAll(); GS.binny = 1; wagonWords(); wagonTrips(); wagonBuffet(); wagonRobbery();
     WagonWin* w = (WagonWin*)openGame("wagon"); check(w != nullptr, "The Wagon Queen opens"); if (!w) return;
     auto pic = [&](const str& s) { frames(1); crop(("wagon_" + s).c_str(), w->at_.x, w->at_.y, WG_W * 2, WG_H * 2, 1); }; auto enter = [&] { frames(12); key(VK_RETURN); frames(1); }; auto type_ = [&](const str& s) { IN_.ch = s; frames(1); };
     frames(20); pic("title"); type_("2"); check(w->page == WagonWin::LEARN, "one can learn about the trip"); frames(4); pic("learn"); for (int i = 0; i < WG_NLEARN; i++) enter(); check(w->page == WagonWin::TITLE, "and goes back"); frames(9);
@@ -95,9 +125,25 @@ static void wagonTest() {
     check(w->page == WagonWin::THERE, "the picture of Gravyland"); pic("there"); enter(); check(w->page == WagonWin::POINTS && t.won && GS.wgWins == wins + 1 && GS.wgBest == t.score(), "Gravyland"); pic("won"); bnQuiet();
     // the buffet with the mouse
     t = keep; t.here = 1; w->ate = false; w->to(WagonWin::STOP); frames(6); type_("9"); check(w->page == WagonWin::BUFFET, "into the buffet"); frames(40); w->b->man = WgBuffet::LOOKS; w->b->wait = 9; pic("buffet_look"); w->b->man = WgBuffet::READS; w->b->wait = 99; int cap = 0; while (w->page == WagonWin::BUFFET && w->b->lb < 5 && cap++ < 300) { for (auto& q : w->b->v) if (!WG_FOODS[q.food].bad && q.x > 20 && q.x < WB_W - 20) { IN_.mx = w->at_.x + (int)(q.x + w->b->speed(q.row) / 30) * 2; IN_.my = w->at_.y + (w->b->rowY(q.row) - 8) * 2; break; } IN_.press = true; frames(1); if (w->b && w->b->lb > 2 && w->b->held >= 0 && cap > 0) { pic("buffet"); } } check(w->b && w->b->lb >= 5, "food can be grabbed"); if (w->b) w->b->t = 29.9f; IN_.press = false; frames(4); check(w->page == WagonWin::RESULT && t.snacks >= keep.snacks + 4, "and goes into the pockets"); pic("pockets"); IN_.mx = IN_.my = 5;
+    // the robbery: it begins after one has arrived, with the keys and the door, and with the light
+    auto store = [&] {
+        t = keep; t.here = 1; t.next = 2; t.miles = 180; t.robAt = 1; t.notes.clear(); w->go(); check(w->page == WagonWin::HOLDUP && t.robAt < 0, "a robbery"); frames(12);
+    };
+    store(); pic("holdup"); enter(); check(w->page == WagonWin::ROBBERY, "it begins"); { const float x = w->rob->dad.x; HELD[VK_RIGHT] = true; frames(6); HELD[VK_RIGHT] = false; check(w->rob->dad.x > x + 8, "the right key walks"); }
+    for (auto& m : w->rob->man) m.wait = 99;
+    w->rob->dad = WgRob::mid(3 * WgRob::COLS + 5); w->rob->man[0].dx = -1; w->rob->man[0].dy = 0; pic("robbery"); crop("wagon_zoom_robbery", w->at_.x + 200, w->at_.y + 60, 260, 200, 3);
+    w->rob->dad = WgRob::mid(WgRob::find('K')); frames(1); check(w->rob->keys, "the keys"); w->rob->dad = WgRob::mid(WgRob::find('D')); const float had2 = t.snacks; frames(2); check(w->page == WagonWin::RESULT && !t.over && t.snacks > had2 + 3, "out of the door"); pic("survived");
+    store(); enter(); w->rob->man[1].p = { w->rob->dad.x + 40, w->rob->dad.y }; w->rob->man[1].dx = -1; w->rob->man[1].dy = 0; w->rob->man[1].wait = 9; frames(18); pic("spotted"); for (int i = 0; i < 120 && w->rob && w->rob->state != WgRob::SHOT; i++) frames(1); frames(5); pic("shot"); frames(40);
+    check(w->page == WagonWin::NOTE && t.over && !t.alive() && !t.who[0].alive, "they do not like witnesses"); pic("quiet"); enter(); check(w->page == WagonWin::EPITAPH && w->ofTrip, "one stone for all of them"); pic("stone_rob"); enter(); check(w->page == WagonWin::POINTS && !t.won, "and it is over"); pic("lost_rob"); frames(40); bnQuiet();
+    // the photo at The Hole, from every place
+    for (int i = 0; i < WG_NEDGE; i++) {
+        t = keep; t.here = WagonWin::HOLE; t.next = 8; t.miles = 1340; t.notes.clear(); w->posed = false; w->to(WagonWin::STOP); frames(6); if (!i) pic("stop7"); type_("8"); check(w->page == WagonWin::EDGE, "how close?"); w->sel = i; frames(6); pic("edge" + num(i)); const float mood = t.morale; type_(num(i + 1));
+        if (i < WG_NEDGE - 1) { check(w->page == WagonWin::PHOTO && !t.over && t.morale != mood, "a photo"); frames(6); pic("photo" + num(i)); enter(); check(w->page == WagonWin::STOP && w->posed, "and back"); continue; }
+        check(w->page == WagonWin::NOTE && t.over && !t.who[0].alive && t.alive() == 4, "Dad falls into the hole"); frames(12); pic("fall0"); frames(42); pic("fall1"); frames(50); pic("fall2"); enter(); check(w->page == WagonWin::EPITAPH, "a stone for Dad"); pic("stone_dad"); enter(); check(w->page == WagonWin::POINTS && !t.won, "game over"); frames(40); bnQuiet();
+    }
     // a whole vacation, in the window, by somebody who presses Enter and 1
     w->begin(); w->leaveHome(); while (t.buy(WS_GAS) && t.owned(WS_GAS) < 55) {} for (int i = 0; i < 8; i++) { t.buy(WS_SNACKS); t.buy(WS_PATIENCE); } w->to(WagonWin::STOP); int steps = 0; u32 pages = 0;
-    while (w->page != WagonWin::POINTS && steps++ < 30000) { pages |= 1u << w->page; if (w->page == WagonWin::BUFFET && w->b) w->b->t = 99; if (w->page == WagonWin::SHOP) key(VK_SPACE); else if (w->page == WagonWin::STOP) IN_.ch = "1"; else if (w->page != WagonWin::ROAD) key(VK_RETURN); frames(1); }
+    while (w->page != WagonWin::POINTS && steps++ < 30000) { pages |= 1u << w->page; if (w->page == WagonWin::BUFFET && w->b) w->b->t = 99; if (w->page == WagonWin::ROBBERY && w->rob) { w->rob->keys = true; w->rob->dad = WgRob::mid(WgRob::find('D')); } if (w->page == WagonWin::SHOP) key(VK_SPACE); else if (w->page == WagonWin::STOP) IN_.ch = "1"; else if (w->page != WagonWin::ROAD) key(VK_RETURN); frames(1); }
     LOGT("   a vacation with one finger: %.0f miles, %.0f seconds", t.miles, steps / 30.f); check(w->page == WagonWin::POINTS && pages >> WagonWin::ROAD & 1 && pages >> WagonWin::NOTE & 1, "it can be played to the end"); shot("wagon_desk");
     g_timing = true; { t = keep; t.here = -1; t.miles = 1100; t.next = 6; w->to(WagonWin::ROAD); double sum = 0; for (int i = 0; i < 60; i++) { const double t0 = nowMs(); T_ += 8; desktop(T_); sum += nowMs() - t0; } LOGT("painting The Wagon Queen %.2f ms", sum / 60); check(sum / 60 < 8, "slow: The Wagon Queen"); } g_timing = false; Sleep(60);
     closeAll(); for (int r = NMODE - 2; r >= 0; r--) { GS.res = r; frames(4); playGame("wagon"); frames(4); w = findW<WagonWin>(); check(w && w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR, "The Wagon Queen fits on the desktop"); closeAll(); } GS.res = was; frames(3);

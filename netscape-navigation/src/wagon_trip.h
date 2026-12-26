@@ -13,7 +13,7 @@ struct WgPerson { str name; float hp = 100; int ill = WI_NONE; bool alive = true
 
 // Something that has to be shown before the trip goes on
 struct WgNote {
-    enum Kind { SAY, ASK, STOP, STONE, DIED, TURNED, THERE } kind = SAY;
+    enum Kind { SAY, ASK, STOP, STONE, DIED, TURNED, THERE, LOST } kind = SAY;   // LOST: it ends right here, at a stop
     str text; const WgEvent* ev = nullptr; int who = -1, other = -1, stop = -1; WgGrave stone;
 };
 
@@ -25,6 +25,7 @@ struct WgTrip {
     void start(int j, const std::vector<str>& names, const std::vector<WgGrave>& old, u64 seed) {
         *this = WgTrip(); g = Rng(seed); job = j; cash = WG_JOBS[j].cash; used.assign(WG_NEVENT, 0); feet = g.r(1.4f, 5.4f);
         who[0].name = "Dad"; for (int i = 1; i < WG_FAMILY; i++) who[i].name = names[i - 1];
+        robAt = hash2((int)seed, 1, 77) & 1 ? 1 : 9;         // one of the two gas stations
         stones = old; for (auto& o : WG_OLD) stones.push_back({ o.mile, o.name, o.cause, o.line });
     }
     int alive() const { int n = 0; for (int i = 1; i < WG_FAMILY; i++) n += who[i].alive; return n; }
@@ -158,6 +159,18 @@ struct WgTrip {
         over = true; WgNote n; n.kind = WgNote::TURNED; n.stone = { std::max(30, (int)miles), "The Vacation", alive() ? "are we there yet" : "nobody left to ask", "" };
         n.text = alive() ? "It is quiet in the car. Dad puts on the blinker. Then he really does turn the car around." : "Dad looks into the mirror. There is only luggage. He turns the car around.";
         for (size_t i = 0; i < notes.size();) if (notes[i].kind == WgNote::DIED) i++; else notes.erase(notes.begin() + i); notes.push_back(n);
+    }
+    // ---- two ends that are not the morale
+    int robAt = -1;                                         // the stop where the robbers come in, -1: they have been there
+    void end(const WgGrave& stone, const str& text) {
+        over = true; notes.clear(); WgNote n; n.kind = WgNote::LOST; n.stop = here; n.stone = stone; n.text = text; notes.push_back(n);
+    }
+    void robbed() {                                         // they were seen, and they do not like that
+        for (auto& p : who) { p.alive = false; p.hp = 0; }
+        end({ (int)miles, "The Whole Family", "being a witness", "" }, "They have killed Dad. Then they went out to the car. Nobody asks if we are there yet.");
+    }
+    void fell() {
+        who[0].alive = false; end({ (int)miles, "Dad", "a photo of himself", "" }, "Dad took one step back, for the frame. It is a very good photo. Nobody else can drive.");
     }
     // the last page: how many points, and for what
     struct Line { str what; int points; };

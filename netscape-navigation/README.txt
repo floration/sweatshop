@@ -81,7 +81,11 @@ CONTROLS
                    the road Space stops at the side: rest there when somebody is sick.
                    When the morale is empty, Dad turns the car around. At the buffet the
                    mouse is the tongs: no green things, and hold still when the man
-                   looks over his newspaper. Stones you write on stay for the next trip
+                   looks over his newspaper. Stones you write on stay for the next trip.
+                   Once per trip a gas station is robbed while Dad is inside: arrows or
+                   WASD, or hold the mouse button where he should go. Get the car keys,
+                   then the door, and stay out of the robbers' light. At The Hole one
+                   can take a selfie, and choose how close to the edge
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -288,6 +292,8 @@ WHERE THINGS ARE
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet
+  src\wagon_rob.h       the robbery (map, how far the robbers see, speeds) and the selfie at
+                   The Hole (WG_EDGE: the places to stand)
   src\wagon_hires.h     its screen, that of a home computer of 1985: 280 x 192, six colors
                    that clash in blocks of seven dots, patterns, and the letters
   src\wagon_art.h       its pictures: the car, the family, the 12 stops, the stones
