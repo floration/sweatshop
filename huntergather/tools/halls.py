@@ -1,6 +1,6 @@
-# The large halls that hold a whole collection: one behind the entrance of every wing, in front of the small room with the best piece (museum.py),
-# the cases that stand in them, and the skeleton on the big stand in the entrance hall. Used by export.py.
-# x to the east, y to the north, z up, like museum.py. game.h knows the size of a hall, where the cases stand (caseAt) and where a piece stands
+# What the wings of the museum are made of (gallery.py puts them together): walls, banners, benches and the cases. And the skeleton on the big
+# stand in the entrance hall. Used by export.py.
+# x to the east, y to the north, z up, like museum.py. src\galleries.h knows where the cases stand (caseAt) and where a piece stands
 # in a case (slotAt); change both together.
 import math, random
 import numpy as np
@@ -9,8 +9,8 @@ from styles import C, T, R, S, curve
 from items import at, leafy
 from mathutils import Vector
 pi = math.pi; ball, box, tube, lathe, prism = st.ball, st.box, W.tube, W.lathe, st.prism; c, fine, brassed = Mu.c, Mu.fine, Mu.brassed
-HX, HN, HS, HH, OPEN, LINTEL = 14.8, -3.75, -24.3, 5.2, 4.62, 4.05  # half its width, its north and south edge, its height; half the width and the height of the way into the small room
-ROWS = (-8.2, -11.6, -15.0, -18.4); COLS = (-11., -4.9, 4.9, 11.); LONG, DEEP, LOW, HIGH, GAP = 5.4, 1.5, .80, 1.15, .74  # the cases, their two steps, from one piece to the next
+HH = 5.2  # how high the walls are
+LONG, DEEP, LOW, HIGH, GAP = 5.4, 1.5, .80, 1.15, .74  # the cases, their two steps, from one piece to the next
 #        wall, panel, floor, carpet, trim, columns
 LOOK = dict(bugs=('bugw', 'bugp', 'floor', 'w0', 'wood2', 'bugp'), sea=('seaw', 'seap', 'tile', 'w1', 'white', 'white'), animals=('aniw', 'anip', 'floor', 'w2', 'wood2', 'anip'), plants=('plaw', 'white', 'tile', 'w3', 'white', 'white'),
     fossils=('foss', 'fosp', 'st1', 'w4', 'stone2', 'stone2'), rocks=('roc', 'rocp', 'rocp', 'w5', 'rocp', 'rocp'), artifacts=('artw', 'artp', 'tile', 'w6', 'artp', 'artp'), history=('hisw', 'hisp', 'floor', 'w7', 'wood2', 'hisp'),
@@ -33,27 +33,6 @@ def prism0(y, P, t, col):
 def bench_(x, y, turn, col):
     with at(T(x, y, 0), R(turn)):
         box((0, 0, .44), (2.0, .56, .14), c(col)); box((0, 0, .34), (1.9, .46, .08), c('wood2')); [box((sx * .82, sy * .16, .16), (.1, .1, .32), c('brass')) for sx in (-1, 1) for sy in (-1, 1)]
-def hall_(i, name):
-    wall, panel, floor, mat, trim, col = LOOK[name]; mid = (HN + HS) / 2; deep = HN - HS
-    def f():
-        box((0, mid, -.1), (2 * HX + .6, deep, .2), c(floor)); box((0, HS - .12, -.2), (2 * HX + .6, .24, .42), c('stone2'))
-        box((0, mid, .008), (2.5, deep, .016), c('brass')); box((0, mid, .012), (2.26, deep, .024), c(mat))  # the carpet, straight through to the best piece
-        for y in [(a + b) / 2 for a, b in zip(ROWS, ROWS[1:])]: [box((s * 7.6, y, .006), (12.2, .10, .012), c('brass')) for s in (-1, 1)]
-        side = (HX - OPEN) / 2; m = (HX + OPEN) / 2
-        for s in (-1, 1):
-            with at(T(s * m, HN, 0)): wall_(2 * side, wall, panel, trim)
-            box((s * (OPEN + .10), HN - .02, LINTEL / 2), (.26, .46, LINTEL), c(col)); box((s * (OPEN + .10), HN - .04, .2), (.36, .56, .4), c('stone2'))
-            box((s * (OPEN + .46), HN / 2 + 1.95, LINTEL / 2 + .1), (.3, 7.65 - HN - 3.75, LINTEL + .2), c(wall))  # closes what the low walls of the small room leave open
-            with at(T(s * HX, mid, 0), R(-90 * s)): wall_(deep, wall, panel, trim)
-            for y in (-3.9 - .3, -9.9, -16.7, -23.9): post_(s * HX, y, col, -90 * s)
-            for y in (-6.9, -13.3, -20.3): flagcloth(s * HX, y, -90 * s, mat, i)
-            for x in (7.2, 12.2): flagcloth(s * x, HN, 0, mat, i)
-            post_(s * 9.7, HN, col, 0); bench_(s * 13.6, -21.9, 90, mat)
-            for x, y in ((14.0, -4.6), (14.0, -23.2)): Mu._urn(s * x, y, .36, .62, 'clay'); Mu.fronds(s * x, y, .56, 10, 1.0, .15, 'leaf2', 1.2, int(-y) + s)
-        box((0, HN + .15, (LINTEL + HH) / 2), (2 * OPEN + .1, .3, HH - LINTEL), c(wall)); box((0, HN + .08, HH + .06), (2 * OPEN + .1, .5, .12), c(trim)); box((0, HN - .02, LINTEL + .10), (2 * OPEN + .46, .46, .22), c(col))
-        with at(T(0, HN, 0)): Mu.disc(0, -.0, 4.70, .50, .07, 'brass', 36); Mu.disc(0, -.07, 4.70, .43, .02, mat, 36)
-        with at(T(0, HN - .13, 4.70)): brassed(*Mu.EMBLEM()[i], .60)
-    return f
 
 # ------------------------------------------------------------------ the cases. South is the front; seven pieces on the low step, seven behind them on the high one
 XS = [(k - 3) * GAP for k in range(7)]
@@ -121,8 +100,6 @@ def c_oddities():
         w = min(r.uniform(.3, .85), LONG / 2 - .03 - x); n = r.choice((1, 2, 3))
         for j in range(n): h = .54 / n; box((x + w / 2, -DEEP / 2 - .012 - .03 * (r.random() < .2), .16 + (j + .5) * h), (w - .04, .05, h - .04), c(r.choice(('wood', 'w10', 'teal', 'w7', 'honey3', 'w1', 'wood2')))); ball((x + w / 2, -DEEP / 2 - .06, .16 + (j + .5) * h), .028, c('brass'), 10)
         x += w
-def layout(q, X, name):
-    q('h_' + name, X, 0); [q('c_' + name, X + x, y) for y in ROWS for x in COLS]
 
 # ------------------------------------------------------------------ the something very big: a dinosaur that is dug up piece by piece. It looks to the left, its feet are on the stand
 SPINE = [Vector(p) for p in curve([(3.55, .30, 1.62), (2.75, .16, 1.98), (1.75, .02, 2.32), (.85, 0, 2.52), (.35, 0, 2.58), (-.25, 0, 2.66), (-.85, 0, 2.74), (-1.35, 0, 2.92), (-1.70, 0, 3.26), (-1.98, 0, 3.52)], 8)]
@@ -196,4 +173,4 @@ def g_tail2():
     for i in range(12): vert_(.165 - i * .015, .062 - .0036 * i, .07 - .005 * i, .3 if i < 6 else 0)
 SKELETON = dict(g_frame=g_frame, g_0=skull(g_skull), g_1=skull(g_jaw), g_2=g_neck, g_3=g_back, g_4=ribs(-1), g_5=ribs(1), g_6=g_pelvis, g_7=leg(-1, .0), g_8=leg(1, .42), g_9=g_arms, g_10=g_tail1, g_11=g_tail2)
 def models():
-    o = {'h_' + n: (hall_(i, n), 0) for i, n in enumerate(Mu.NAMES)}; o.update({'c_' + n: (globals()['c_' + n], .35) for n in Mu.NAMES}); o.update({k: (f, .4) for k, f in SKELETON.items()}); return o
+    o = {'c_' + n: (globals()['c_' + n], .35) for n in Mu.NAMES}; o.update({k: (f, .4) for k, f in SKELETON.items()}); return o

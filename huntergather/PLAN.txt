@@ -29,6 +29,7 @@ RULES THAT DO NOT CHANGE
 3. WINGS THAT HOLD A COLLECTION
 [x] Halls instead of single rooms: cases, tanks, walls of drawers, with space
     for 200 and more pieces in each wing. 11 wings make about 2,200 finds
+[x] Not one big hall per wing: eight themed rooms with 20 to 40 pieces each
 [x] Finds made in families (one beetle model, many real species with their own
     shape, colors, size, place, season and text): 212 families, 2,132 finds
 [x] The big empty stand in the hall gets something very big, put together from

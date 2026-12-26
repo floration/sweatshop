@@ -73,9 +73,11 @@ gate. All of them are boarded up at first.
 You pick which one to open next: the first is free, each further one costs $25
 more than the last. The gate is chained shut until four wings are open; then you
 have the key and unlock it yourself, for free.
-Every wing is a hall with a place of its own for everything that belongs there:
-fifteen cases with fourteen pieces each, and a pedestal at the far end for your
-best one. Walk up to any case and all the new pieces from your bag go where they
+Every wing is a long gallery with eight rooms along it, and every room has a theme
+and 20 to 40 pieces: Butterflies, Moths, Horns and jaws and so on. The signs in the
+gallery say what is where and how much of it you have. At the far end is a pedestal
+for your best piece. Walls that would be in the way sink into the floor.
+Walk up to any case and all the new pieces from your bag go where they
 belong; doubles stay in the bag, for the stall. With nothing new to put away you
 look into the case instead: see what is missing, read about a piece, take it out
 or put it on the pedestal. "Look at all 11 wings" on the title screen opens a well
@@ -208,8 +210,9 @@ compiled again; otherwise the committed ones in src\spv are used.
   tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,
               items.py and items2.py for the first finds, kinds.py for the
               families, museum.py for the entrance hall and the pedestal rooms,
-              halls.py for the halls, cases and the skeleton, rooms.py for the
-              other rooms, places.py for the places and vehicles, animals.py for
+              halls.py for the cases and the skeleton, gallery.py for the
+              wings with their eight rooms (src\galleries.h says what is shown
+              in which one), rooms.py for the other rooms, places.py for the places and vehicles, animals.py for
               the animals)
   styles\     the art style pictures the look was picked from
 

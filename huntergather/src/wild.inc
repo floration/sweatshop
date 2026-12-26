@@ -123,7 +123,7 @@ void fleaMenu() {
 // ------------------------------------------------------------------ what breaks in the museum
 bool breakSomething(int kind = -1) {
     if ((int)broken.size() >= BROKEN_MAX) return false; Broken b; b.kind = kind >= 0 ? kind : (int)(rnd() * BREAKS) % BREAKS; b.yaw = rnd(0, 6.28f); std::vector<int> r(1, 0); for (int w = 0; w < WINGS; w++) if (isOpen[w]) r.push_back(1 + w); b.room = r[rndi((int)r.size())]; if (inside && b.room == room) return false; const int now = room; const bool in_ = inside; bool ok = false;
-    for (int n = 0; n < 60 && !ok; n++) { vec3 p = b.room ? V(roomX(b.room) + rnd(-12, 12), 0, rnd(4.8f, 22)) : V(hallX + rnd(-13, 13), 0, rnd(-2, 6)); room = b.room; inside = true; const vec3 q = pushIn(p, p, 0.8f); room = now; inside = in_; ok = dist2(p, q) < 0.02f; for (auto& o : broken) ok = ok && !(o.room == b.room && dist2(o.p, p) < 2); b.p = V(p.x, 0, p.z); }
+    for (int n = 0; n < 60 && !ok; n++) { vec3 p = b.room ? V(roomX(b.room) + rnd(-17, 17), 0, rnd(4.8f, 38)) : V(hallX + rnd(-13, 13), 0, rnd(-2, 6)); room = b.room; inside = true; const vec3 q = pushIn(p, p, 0.8f); room = now; inside = in_; ok = dist2(p, q) < 0.02f; for (auto& o : broken) ok = ok && !(o.room == b.room && dist2(o.p, p) < 2); b.p = V(p.x, 0, p.z); }
     if (!ok) return false; broken.push_back(b); toast(BREAK[b.kind].news, IC_WRENCH); if (inside) play(S_CRACK, 0.5f); return true;
 }
 void newDay() { if (!breaks || trial || openCount() < 3) return; if (rnd() < 0.5f) breakSomething(); }      // called by advance() at six in the morning

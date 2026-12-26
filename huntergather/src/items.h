@@ -227,13 +227,7 @@ static const WhenDef& kindWhen(int i) { return kind(i).when; } static int kindWi
 static inline const char* tipOf(int i) { return species(i) ? kind(i).tip.c_str() : BASE_TIP[i]; }
 static inline bool fishy(int i) { return species(i) ? kind(i).f->move == MV_FLOAT && ITEM[i].how != H_HAND : ITEM[i].how == H_ROD || i == SEAHORSE; }      // hangs in the water: on a little post in the museum, swimming in a tank
 
-// ------------------------------------------------------------------ the halls. One wing holds sixteen cases with fourteen pieces each, in four rows; the numbers are the ones of tools\halls.py
-static const int HALL_ROWS = 4, HALL_COLS = 4, CASES = 16, PER_CASE = 14; static const float CASE_Z[HALL_ROWS] = { 18.4f, 15.0f, 11.6f, 8.2f }, CASE_X[HALL_COLS] = { -11, -4.9f, 4.9f, 11 }, CASE_L = 5.4f, CASE_D = 1.5f, HALL_X = 14.8f, HALL_N = 3.75f, HALL_S = 24.3f;      // the first case is front left, when coming in
-static const int FULL_WING = 100;      // this many pieces make a wing count as full
-static std::vector<int> HALL[WINGS]; static short SLOT[MAXK];      // which find goes where: the ones of a wing in order, and back
-static void loadHalls() { for (auto& h : HALL) h.clear(); for (int i = 0; i < KN; i++) { auto& h = HALL[wingOf(i)]; SLOT[i] = (short)h.size(); h.push_back(i); } for (int w = 0; w < WINGS; w++) if (HALL[w].size() > CASES * PER_CASE) fatal("Too many finds for one hall"); }
-static inline vec3 caseAt(int c) { return V(CASE_X[c % HALL_COLS], 0, CASE_Z[c / HALL_COLS]); }      // measured from the middle of the wing
-static inline vec3 slotAt(int n) { const int s = n % PER_CASE; return caseAt(n / PER_CASE) + V((s % 7 - 3) * 0.74f, s < 7 ? 0.80f : 1.15f, s < 7 ? 0.375f : -0.375f); }
+#include "galleries.h"      // the wings with their rooms and cases
 
 // ------------------------------------------------------------------ the big skeleton on the stand in the entrance hall. Its parts turn up seldom, while digging and mining
 static const int PARTS = 12; static const char* PART_NAME[PARTS] = { "skull", "lower jaw", "neck", "back", "left ribs", "right ribs", "pelvis", "left leg", "right leg", "arms", "front half of the tail", "tip of the tail" };

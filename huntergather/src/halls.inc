@@ -1,7 +1,7 @@
     // halls.inc - part of struct Game: the big halls behind every wing with their cases, the finds that come in families, the big skeleton.
     int inCase[MAXK] = {}; u32 parts = 0;      // which finds stand in their wing's cases (one of each kind), and which parts of the skeleton are there. Both get saved
     std::vector<int> pool[PLACES][WAYS]; int caseW = 0, caseN = 0, caseSel = 0; float caseIn = 0;      // the case one looks at up close: wing, number, chosen slot
-    void initHalls() { for (int i = ITEMS; i < KN; i++) for (int p = 0; p < PLACES; p++) for (int y = 0; y < WAYS; y++) if (kind(i).ways[p] >> y & 1) pool[p][y].push_back(i); }
+    void initHalls() { for (int w = 0; w < WINGS; w++) { static const char* N[WINGS] = { "bugs", "sea", "animals", "plants", "fossils", "rocks", "artifacts", "history", "art", "science", "oddities" }; const std::string n = std::string("_") + N[w]; mCase[w] = P->model(("c" + n).c_str()); mBetween[w] = P->model(("gp" + n).c_str()); mAlong[w] = P->model(("gs" + n).c_str()); mSeat[w] = P->model(("gb" + n).c_str()); } for (int i = ITEMS; i < KN; i++) for (int p = 0; p < PLACES; p++) for (int y = 0; y < WAYS; y++) if (kind(i).ways[p] >> y & 1) pool[p][y].push_back(i); }
     void clearHalls() { memset(inCase, 0, sizeof inCase); parts = 0; for (auto& l : layers) l = { -1, 0, false }; }
 
     // ------------------------------------------------------------------ finding them
@@ -37,15 +37,38 @@
 
     // ------------------------------------------------------------------ walking around in there. x, z: measured from the middle of the wing. North of HALL_N is the small room with the pedestal
     void hallPush(float wx, float wz, float& x, float& z, float rad) const {
-        const float a = 3.75f - rad; if (z < HALL_N + rad) { if (fabsf(wx) <= a + 0.001f || wz < HALL_N) { x = clampf(x, -a, a); z = tmax(z, -2.95f + rad); } else z = HALL_N + rad; } x = clampf(x, -HALL_X + 0.32f + rad, HALL_X - 0.32f - rad); z = tmin(z, HALL_S - 0.05f);
-        auto box = [&](float cx, float cz, float hx, float hz) { const float dx = x - cx, dz = z - cz, ex = hx + rad - fabsf(dx), ez = hz + rad - fabsf(dz); if (ex <= 0 || ez <= 0) return; if (ex < ez) x += dx < 0 ? -ex : ex; else z += dz < 0 ? -ez : ez; }; for (int c = 0; c < CASES; c++) { const vec3 q = caseAt(c); box(q.x, q.z, CASE_L / 2 + 0.05f, CASE_D / 2 + 0.06f); } for (float s : { -1.0f, 1.0f }) { box(13.6f * s, 21.9f, 0.34f, 0.95f); for (float u : { 4.6f, 23.2f }) { const float dx = x - 14 * s, dz = z - u, d = hypotf(dx, dz), R = 0.42f + rad; if (d < R) { x = 14 * s + dx / tmax(d, 0.001f) * R; z = u + dz / tmax(d, 0.001f) * R; } } }
+        const float a = 3.75f - rad; if (z < HALL_N + rad) { if (fabsf(wx) <= a + 0.001f || wz < HALL_N) { x = clampf(x, -a, a); z = tmax(z, -2.95f + rad); } else z = HALL_N + rad; } x = clampf(x, -HALL_X + 0.32f + rad, HALL_X - 0.32f - rad); z = tmin(z, HALL_S - 0.05f); if (z < HALL_N) return;
+        auto box = [&](float cx, float cz, float hx, float hz) { const float dx = x - cx, dz = z - cz, ex = hx + rad - fabsf(dx), ez = hz + rad - fabsf(dz); if (ex <= 0 || ez <= 0) return; if (ex < ez) x += dx < 0 ? -ex : ex; else z += dz < 0 ? -ez : ez; };
+        auto round = [&](float cx, float cz) { const float dx = x - cx, dz = z - cz, d = hypotf(dx, dz), R = 0.40f + rad; if (d < R) { x = cx + dx / tmax(d, 0.001f) * R; z = cz + dz / tmax(d, 0.001f) * R; } };
+        for (int g = 0; g < GALS; g++) {      // room by room: its cases or the bench, the plant, the walls around it
+            const float n = galN(g), s = g & 1 ? 1.0f : -1.0f; if (z < n - 1.5f || z > n + GAL_D + 1.5f || x * s < 0) continue; for (int c = g * GAL_CASES; c < (g + 1) * GAL_CASES; c++) { const vec3 q = caseAt(c); if (usedCase(room - 1, c)) box(q.x, q.z, CASE_L / 2 + 0.05f, CASE_D / 2 + 0.06f); else if (c % GAL_CASES == 2) box(q.x, q.z, 1.0f, 0.28f); }
+            round(17.6f * s, n + 7.75f); if (g < GALS - 2) { round(4.05f * s, n); box(galX(g), n, HALL_X - GAL_X, WALL_T); } box(GAL_W * s, n + GAL_D, 0.33f, 0.33f); box(GAL_W * s, n + DOOR_A / 2, WALL_T + 0.05f, DOOR_A / 2); box(GAL_W * s, (n + DOOR_B + n + GAL_D) / 2, WALL_T + 0.05f, (GAL_D - DOOR_B) / 2);
+        }
     }
+    bool noWall(vec3 a, vec3 b) const { const int n = 1 + (int)(dist2(a, b) / 0.4f); for (int k = 0; k <= n; k++) { const vec3 p = mix(a, b, (float)k / n); if (dist2(p, pushIn(p, p, 0.3f)) > 0.02f) return false; } return true; }
+    // The walls that stand between the camera and the curator (or the case one looks at) go down into the floor, all but their lowest part
+    float sink[WALLS] = {}; int galNow = -1; float galT = 9;      // how far down each one is; the room one is in, and since when
+    int galHere() const { return inWing() ? galAt(pos.x - roomX(room), pos.z) : -1; }
+    bool inTheWay(int k) const {
+        const vec3 o = V(roomX(room), 0, 0), w = wallAt(k), a = camP - o; vec3 b = pos - o; if (menu == M_CASE) b = caseAt(caseN); const bool side_ = k >= 6; const float at_ = side_ ? w.x : w.z, u = side_ ? a.x : a.z, v = side_ ? b.x : b.z;
+        if (!side_ && u > at_ - 0.6f && v < at_ && fabsf(b.x - w.x) < 7.2f) return true;      // everything south of the room one is in, as long as the camera is anywhere near
+        if ((u - at_) * (v - at_) > 0) return false; const float t = clampf((at_ - v) / (fabsf(u - v) > 0.01f ? u - v : 0.01f), 0, 1), other = side_ ? mix(b, a, t).z - w.z : mix(b, a, t).x - w.x; return fabsf(other) < (side_ ? GAL_D / 2 : HALL_X - GAL_X) + 0.8f && mix(b, a, t).y < 6.0f;
+    }
+    void updateWalls(float dt) { const int g = galHere(); if (g != galNow) { galNow = g; galT = 0; } galT += dt; if (!inWing()) return; const bool now = freeCam || menu == M_CASE || roomT < 0.2f; for (int k = 0; k < WALLS; k++) { const float to = inTheWay(k) ? 1.0f : 0.0f; sink[k] = now ? to : damp(sink[k], to, 9, dt); } }
+    void drawWing(std::vector<DrawCmd>& d) const {
+        const int w = room - 1; const vec3 o = V(roomX(room), 0, 0); auto top = [&](int g) { const int k = g < 6 ? g : -1; return k < 0 ? 0.0f : -4.6f * sink[k]; };
+        for (int k = 0; k < WALLS; k++) { const Mat M = mT(o + wallAt(k) + V(0, -4.6f * sink[k], 0)); d.push_back({ k < 6 ? mBetween[w] : mAlong[w], k >= 6 && k & 1 ? M * mY(PI) : M, 0, 0, 0, 0 }); }
+        for (int c = 0; c < CASES; c++) { if (usedCase(w, c)) d.push_back({ mCase[w], mT(o + caseAt(c)), 0, 0, 0, 0 }); else if (c % GAL_CASES == 2) d.push_back({ mSeat[w], mT(o + caseAt(c)), 0, 0, 0, 0 }); }
+        for (int g = 0; g < GALS; g++) { const int it = GALLERY[w][g][0]; const float n = galN(g), y = 2.33f + top(g); if (y > 1) d.push_back({ rModel[it], mT(o + V(galX(g), y, n + 0.55f)) * standing(it, 1.12f, 1.12f), 0, 0, 0, 0, 0.2f }); }      // the big one on the shelf
+    }
+    int mCase[WINGS] = {}, mBetween[WINGS] = {}, mAlong[WINGS] = {}, mSeat[WINGS] = {};
+    int shownInGal(int w, int g) const { int n = 0; for (int i : GALLERY[w][g]) n += onShow(i); return n; }
     bool inHall() const { return inWing() && pos.z > HALL_N; }
-    int nearCase(vec3 p, float reach_) const { int best = -1; float bd = reach_; for (int c = 0; c < CASES; c++) { const vec3 q = caseAt(c); const float x = p.x - roomX(room) - q.x, z = p.z - q.z, d = hypotf(tmax(0.0f, fabsf(x) - CASE_L / 2), tmax(0.0f, fabsf(z) - CASE_D / 2)); if (d < bd) { bd = d; best = c; } } return best; }
-    static bool usedCase(int w, int c) { return c * PER_CASE < (int)HALL[w].size(); }
-    int slotItem(int w, int c, int s) const { const size_t n = c * PER_CASE + s; return n < HALL[w].size() ? HALL[w][n] : -1; }
-    void openCase(int w, int c) { caseW = w; caseN = c; caseSel = 0; for (int s = PER_CASE - 1; s >= 0; s--) { const int i = slotItem(w, c, s); if (i >= 0 && inCase[i]) caseSel = s; } caseIn = 0; menu = M_CASE; play(S_YES); }
-    void stepCase(int d) { for (int k = 0; k < CASES; k++) { caseN = (caseN + d + CASES) % CASES; if (usedCase(caseW, caseN)) break; } caseSel = tmin(caseSel, tmax(0, (int)HALL[caseW].size() - caseN * PER_CASE - 1)); play(S_MOVE); const vec3 q = caseAt(caseN); pos = pushIn(pos, V(roomX(1 + caseW) + q.x, 0, q.z + CASE_D / 2 + 0.55f), 0.28f); yaw = PI; }
+    int nearCase(vec3 p, float reach_) const { int best = -1; float bd = reach_; for (int c = 0; c < CASES; c++) { if (!usedCase(room - 1, c)) continue; const vec3 q = caseAt(c); const float x = p.x - roomX(room) - q.x, z = p.z - q.z, d = hypotf(tmax(0.0f, fabsf(x) - CASE_L / 2), tmax(0.0f, fabsf(z) - CASE_D / 2)); if (d < bd) { bd = d; best = c; } } return best; }
+    int slotItem(int w, int c, int s) const { return AT[w][c * PER_CASE + s]; }
+    int firstSlot(int w, int c) const { for (int s = 0; s < PER_CASE; s++) if (slotItem(w, c, s) >= 0) return s; return 0; }
+    void openCase(int w, int c) { caseW = w; caseN = c; caseSel = firstSlot(w, c); for (int s = PER_CASE - 1; s >= 0; s--) { const int i = slotItem(w, c, s); if (i >= 0 && inCase[i]) caseSel = s; } caseIn = 0; menu = M_CASE; play(S_YES); }
+    void stepCase(int d) { for (int k = 0; k < CASES; k++) { caseN = (caseN + d + CASES) % CASES; if (usedCase(caseW, caseN)) break; } if (slotItem(caseW, caseN, caseSel) < 0) caseSel = firstSlot(caseW, caseN); caseIn = tmin(caseIn, 0.05f); play(S_MOVE); const vec3 q = caseAt(caseN); pos = pushIn(pos, V(roomX(1 + caseW) + q.x, 0, q.z + CASE_D / 2 + 0.55f), 0.28f); yaw = PI; }
     void caseCam() { const vec3 q = caseAt(caseN) + V(roomX(1 + caseW) - 1.05f, 0, 0), at_ = q + V(0, 1.12f, 0.05f), e = q + V(0, 2.55f, 4.7f); camP = camP + (e - camP) * (caseIn < 0.02f ? 1.0f : 0.25f); lens = 0.40f; focusNow = len(at_ - camP); aimAt(at_); }
 
     // ------------------------------------------------------------------ photos of them: the first 92 finds have a layer each on the graphics card, all others share the rest and are read from the disk when somebody looks
