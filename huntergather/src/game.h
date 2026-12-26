@@ -91,7 +91,7 @@ struct Game {
     }
     bool step(vec3& p, vec3 d, bool in) const {      // one careful step; slides along things and stays out of deep water
         const vec3 was = p; vec3 q = p + d; if (in) { p = pushIn(was, q, 0.28f); return true; }
-        for (int k = 0; k < 3; k++) { vec3 t = q; if (k == 1) t.z = was.z; if (k == 2) t.x = was.x; pushOut(t, 0.28f); bool dry; const float h = footing(t.x, t.z, was.y, &dry); if (dry && h < was.y + 0.55f) { t.y = h; p = t; return true; } } return false;
+        for (int k = 0; k < 3; k++) { vec3 t = q; if (k == 1) t.z = was.z; if (k == 2) t.x = was.x; pushOut(t, 0.28f); if (dist2(was, t) > hypotf(d.x, d.z) + 0.3f) { vec3 w = was; pushOut(w, 0.28f); if (dist2(w, was) < 0.05f) continue; } /* no popping out at the far side of something */ bool dry; const float h = footing(t.x, t.z, was.y, &dry); if (dry && h < was.y + 0.55f) { t.y = h; p = t; return true; } } return false;
     }
     float depth(float x, float z) const { return -0.35f - P->ground(x, z); }
     void survey() { for (int k = P_ISLE; k < PLACES; k++) surveyOf(k); }

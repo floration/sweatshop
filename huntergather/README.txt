@@ -17,10 +17,35 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Rod       fish. Cast near a shadow, wait for the float to go under, then pull
   Pickaxe   the rocks in the quarry: ores and crystals
   Camera    photos of finds before you pick them up
+  Metal detector   $180. Walk along a beach or through the desert. The faster it
+                   beeps the closer you are; then dig. Coins, rings, keys, toys
+                   and medals
+  Dart rifle       $450. For the Animals wing, see below
 
-Each tool has one better version, which gets at things the first one can't.
-The rowboat takes you to an island with finds of its own. There are 52 things to
-find, three stones to cut and 16 things in the sky.
+The first tools have one better version each, which gets at things the first one
+can't. There are 88 things to find, three stones to cut and 16 things in the sky.
+
+OTHER PLACES
+A rowboat takes you to the island. The rest needs something bigger, from the
+stall. Get in where it is parked and pick a place on the map.
+
+  Truck        $1,500   the desert and the city
+  Motorboat    $2,500   the island, the jungle, the volcano and the reef
+  Diving gear  $1,200   the reef, together with the motorboat. You walk on the
+                        seabed there
+  Seaplane     $6,000   the snowy island, which nothing else gets to, and also
+                        the island, the jungle and the volcano
+  Bicycle      $220     nearly twice as fast as running, comes along everywhere
+
+Every place has its own finds. The city has a flea market: three tables with two
+things each, new ones every day, some cheaper than what the stall at home pays
+for them. The collector there wants one certain thing a day and pays double.
+
+ANIMALS
+A fox in the woods in the west of town, a fennec, a jaguar, a polar bear and a
+mountain goat. Look for prints and follow them, sneak up, and put the animal to
+sleep with a dart. While it sleeps, measure it. The taxidermist makes the piece
+for the museum from the measurements, and the animal wakes up and walks away.
 
 DAYS, WEATHER AND SEASONS
 A day takes 24 real minutes, a season three days. The time stands still in the
@@ -67,8 +92,11 @@ the hall lists what is still missing.
              more in the right light: low sun for most things, moonlight for the
              night animals, rain for the snail. A small sun marks it. Things you
              dug up stay where they are, so you can come back when the light is
-             right. The photo stands next to the piece in its wing. Fish come up while you look through the
-             camera, and nothing runs away from it.
+             right. The photo stands next to the piece in its wing. Fish come up
+             while you look through the camera, and nothing runs away from it.
+  Repairs    Once three wings are open, something may break overnight: a leak in
+             the roof, a window, a floorboard. It costs a tenth of a star until
+             you fix it. Fixing is free, and never more than two at a time break.
 
 ROOMS WITH THEIR OWN GAME
   Observatory   Up the spiral stairs in the Science wing. A telescope costs $400,
@@ -112,7 +140,8 @@ CONTROLS
   Zoom              mouse wheel
   Interact          E or Space                A
   Use the tool      left click or F           X
-  Pick a tool       1 to 6, Ctrl + wheel      LB RB
+  Pick a tool       1 to 8, Ctrl + wheel      LB RB
+  Bicycle           B                         press the left stick
   Bag               Tab or I                  Y
   Collection        C                         Back
   Pause             Esc                       Start
@@ -139,8 +168,8 @@ sharp around the curator, soft in front and behind. Pause has a button for
 strong, soft or off.
 
 NOT IN YET
-More than one piece in a wing, living animals, vehicles, the metal detector and more places. PLAN.txt has all of it, in the
-order it is meant to be built.
+Wings that hold a whole collection instead of one piece, with far more finds to
+fill them, and something very big for the middle of the hall. See PLAN.txt.
 
 BUILDING
 Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
@@ -153,19 +182,24 @@ compiled again; otherwise the committed ones in src\spv are used.
               viewfinder, guest book and villagers, times.inc the clock, weather
               and seasons, rooms.inc the six rooms, craft.inc what one does in
               the lab and the office, sky.h and scope.inc the sky and the
-              telescope, tests.h and roomtests.h the self-test
+              telescope, places.h the places, animals and breakages, places.inc
+              the vehicles and the map, wild.inc the animals, detector, flea
+              market and repairs, tests.h, roomtests.h and placetests.h the
+              self-test
   shaders\    GLSL
   data\       pack.bin: models, the island, textures, icons. Goes into the exe
   tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,
-              items.py for the finds, museum.py for the hall and the wings,
-              rooms.py for the other rooms)
+              items.py and items2.py for the finds, museum.py for the hall and
+              the wings, rooms.py for the other rooms, places.py for the places
+              and vehicles, animals.py for the animals)
   styles\     the art style pictures the look was picked from
 
 Models or the map changed? Write "all" into export.req (or "keep" to leave the
 textures and icons as they are) and run build.bat.
 Self-test: put an empty file called autotest into obj\ and run build.bat. It
 plays through the rules and saves pictures in test_results\. With the word
-"rooms" in it, only the pictures of the six rooms are taken.
+"rooms" in it, only the pictures of the six rooms are taken, with "places" only
+those of the places, vehicles and animals.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 over a hundred saves in different ways and writes how long everything took and
 what each tool earns into test_results\log.txt. Takes two to three minutes.

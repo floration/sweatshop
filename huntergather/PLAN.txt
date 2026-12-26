@@ -48,13 +48,16 @@ RULES THAT DO NOT CHANGE
     archive (4)
 
 5. A BIGGER WORLD
-[ ] Bigger places: desert, jungle, snow, a volcano, a city with a flea market
-[ ] Bicycle, truck, motor boat, diving gear, plane
-[ ] Metal detector, for coins, relics and lost things under sand
-[ ] Hunting and tracking for the Animals wing. How it works is still open
-[ ] Things that break in the museum and want repairs
+[x] Bigger places: desert, jungle, snow, a volcano, a reef, a city with a flea
+    market and a collector who pays double for one thing a day
+[x] Bicycle, truck, motor boat, diving gear, plane
+[x] Metal detector, for coins, relics and lost things under sand
+[x] Hunting and tracking for the Animals wing: follow the prints, sneak up, put
+    the animal to sleep with a dart, measure it. Nothing gets killed
+[x] Things that break in the museum and want repairs. A tenth of a star each
+    until they are fixed
 
 STILL TO BE DECIDED
-- What the weapon is and how hunting should feel: photos and shed parts only,
-  a tranquilizer, or real hunting
+- Whether hunting stays that way (dart rifle and measuring), or becomes photos
+  only, or real hunting
 - Whether the fast clock stays, or it should run on real time like Animal Crossing
