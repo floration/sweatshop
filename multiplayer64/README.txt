@@ -174,7 +174,7 @@ In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
 blood-red gradient), then you spectate. Spectating starts through the other player's eyes; F switches to
 a third-person camera you swing round them with the mouse (F again goes back). Left click watches someone else.
-HUD: kept bare; text is an amber LCD readout with a slight glow (the match-intro tape keeps its blue and white).
+HUD: kept bare; text is an amber LCD readout with a soft glow round it (the match-intro tape keeps its blue and white).
 
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
          e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,
@@ -252,7 +252,7 @@ only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
 (hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
-you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), orbit (moons: being launched, spectating, sudden death),
+you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used

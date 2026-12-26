@@ -19,7 +19,15 @@ static const u8 FONT_LCD_N[] = {
 static const u8 FONT_LCD_B[] = {
 #include "font_lcd_bold.inc"
 };
-struct PixFont { bool ok, tried; int h, base; int adv[95]; u64 rows[95][64]; };
+struct PixFont { bool ok, tried; int h, base; int adv[95]; u64 rows[95][64]; int size; std::vector<float> glow[95]; int gx[95], gy[95]; };   // glow: the glyph blurred, sampled on a coarse grid (gx by gy nodes), made the first time it's drawn
+static float glowStep(const PixFont& f) { return tmax(2.0f, f.size * .25f); }   // glyph pixels between the grid's nodes
+static int glowPad(const PixFont& f) { return (int)ceilf(f.size * .80f / glowStep(f)); }   // nodes outside the glyph's box on every side
+static void makeGlow(PixFont& f, int ch) {   // a soft light round the lit segments: a tight halo and a wide faint one. It adds up from glyph to glyph like real light, so words glow as one
+    const float st = glowStep(f); const int pad = glowPad(f); int nx = (int)ceilf(f.adv[ch] / st) + 1 + pad * 2, ny = (int)ceilf(f.h / st) + 1 + pad * 2; f.gx[ch] = nx; f.gy[ch] = ny; f.glow[ch].assign(nx * ny, 0);
+    const float s1 = f.size * .15f, s2 = f.size * .32f, a1 = 1 / (2 * s1 * s1), a2 = 1 / (2 * s2 * s2), n1 = a1 / 3.14159f * .5f, n2 = a2 / 3.14159f * .5f;
+    for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { float x = (i - pad) * st, y = (j - pad) * st, s = 0; for (int r = 0; r < f.h; r++) { u64 m = f.rows[ch][r]; for (int b = 0; b < 64 && m >> b; b++) if (m >> b & 1) { float dx = b + .5f - x, dy = r + .5f - y, d = dx * dx + dy * dy; s += n1 * expf(-d * a1) + n2 * expf(-d * a2); } }
+        if (i == 0 || j == 0 || i == nx - 1 || j == ny - 1) s = 0; /* dies out exactly at the edge */ f.glow[ch][j * nx + i] = s; }
+}
 static PixFont g_pf;                    // the normal face at the reference size (10 px): layouts measure with it
 static PixFont* g_fonts[2][65];         // [bold][px in real window pixels], rasterised the first time a size is asked for
 static wchar_t g_face[2][64]; static int g_weight[2] = { FW_NORMAL, FW_BOLD }; static int g_uiK = 1;
@@ -43,7 +51,7 @@ static void loadPixFont(int px) {
 }
 static const PixFont& pixFont(int bold, int px) { px = px < 4 ? 4 : px > 64 ? 64 : px; PixFont*& f = g_fonts[bold][px]; if (!f) { f = new PixFont(); loadPixFontInto(*f, bold, px); } if (!f->ok) return bold ? pixFont(0, px) : g_pf; return *f; }
 static void loadPixFontInto(PixFont& g_pf, int bold, int px) {
-    g_pf.ok = false; g_pf.tried = true; const wchar_t* face = g_face[bold]; if (!face[0]) return;
+    g_pf.ok = false; g_pf.tried = true; g_pf.size = px; const wchar_t* face = g_face[bold]; if (!face[0]) return;
     HFONT f = CreateFontW(-px, 0, 0, 0, g_weight[bold], 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) return;
     HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 128; bi.bmiHeader.biHeight = -128; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
@@ -53,6 +61,12 @@ static void loadPixFontInto(PixFont& g_pf, int bold, int px) {
     for (int c = 0; c < 95; c++) { memset(bits, 0, 128 * 128 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 64);
         const u32* px_ = (const u32*)bits; for (int y = 0; y < 64; y++) { u64 m = 0; for (int x = 0; x < 64; x++) if (px_[y * 128 + x] & 0xffffff) m |= 1ull << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } }
     g_pf.base = bot + 1;
+    if (top < bot) {   // the face has no hyphen (and a few others), and Windows draws a box for those: the hyphen becomes a middle segment, the rest come from the old 5x7 font
+        wchar_t all[96] = { 0 }; WORD gi[96] = { 0 }; for (int c = 0; c < 95; c++) all[c] = (wchar_t)(c + 32); char miss[96]; int nm = 0; int cap = bot - top + 1, th = tmax(1, (int)(px * .085f + .5f)); if (GetGlyphIndicesW(dc, all, 95, gi, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR)
+            for (int c = 1; c < 95; c++) if (gi[c] == 0xffff || gi[c] == 0) { miss[nm++] = (char)(c + 32); u64* q = g_pf.rows[c]; memset(q, 0, sizeof g_pf.rows[c]); g_pf.adv[c] = tmin(g_pf.adv['H' - 32], 60);
+                if (c == '-' - 32) { int w = g_pf.adv[c], a = w / 5, b = w - w / 5, y = (top + bot + 1 - th) / 2; for (int t = 0; t < th; t++) for (int x = a; x < b; x++) q[y + t] |= 1ull << x; }
+                else for (int y = top; y <= bot; y++) for (int x = 0, gw = tmax(5, g_pf.adv[c] - 1); x < gw; x++) if (FONT[c][x * 5 / gw] >> ((y - top) * 7 / cap) & 1) q[y] |= 1ull << x; }
+        miss[nm] = 0; if (nm) LOG("hud font: made up %s", miss); }
     SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     g_pf.ok = same && top < bot; LOG("hud font: %ls (%s) at %d px, %s (height %d, cap %d)", face, bold ? "bold" : "normal", px, g_pf.ok ? "loaded" : "NOT loaded", g_pf.h, bot - top + 1);
 }
@@ -77,15 +91,21 @@ struct Ui {
         float k; const PixFont& g_pf = fontFor(k_, k); x = floorf(x); y = floorf(y);
         if (g_pf.ok) {   // baseline where the old font's was (7 rows down per step), so the layout stays put
             // all text is an amber LCD: the colour asked for only sets how bright it glows. Passes: a dark drop shadow,
-            // a wide faint glow, a tight glow, then the lit segments
-            float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale, px1 = 1.0f / g_uiScale;
+            // the soft glow (light, added), then the lit segments
+            float sh = tmax(1.0f, floorf(g_uiScale * .5f + .5f)) / g_uiScale;
             float lum = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1), lb = .42f + .7f * lum; Col core = lcd ? amberOf(C(lb, lb, lb, c.a)) : c; bool wasAmber = amber; amber = false;
-            for (int pass = shadow ? 0 : 1; pass < 4; pass++) { if (!lcd && (pass == 1 || pass == 2)) continue;
-                float gw = pass == 1 ? tmax(2.0f, k * g_uiScale * .9f) * px1 : pass == 2 ? tmax(1.0f, k * g_uiScale * .45f) * px1 : 0;   /* glow reach, in real pixels turned into HUD units */
-                Col cc = pass == 0 ? C(0, 0, 0, c.a * .6f) : pass == 1 ? C(core.r, core.g * .8f, core.b * .5f, c.a * .07f) : pass == 2 ? C(core.r, core.g * .9f, core.b * .7f, c.a * .14f) : core;
+            for (int pass = shadow ? 0 : 1; pass < 3; pass++) {
+                Col cc = pass == 0 ? C(0, 0, 0, c.a * .6f) : core;
                 float ox = x + (pass == 0 ? sh : 0), oy = y + 7 * k_ - floorf(g_pf.base * k * g_uiScale) / g_uiScale + (pass == 0 ? sh : 0);
+                if (pass == 1) {   // the glow: each glyph's blurred copy as a grid of shaded squares. A negative alpha means added light (ui.frag)
+                    if (!lcd || v->size() > (size_t)(Renderer::DYN_BYTES / sizeof(UiV)) / 2) continue; PixFont& pf = const_cast<PixFont&>(g_pf); const float st = glowStep(pf) * k, off = glowPad(pf) * st, GLOW = .85f;
+                    for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; if (pf.glow[ch].empty()) makeGlow(pf, ch); const int nx = pf.gx[ch], ny = pf.gy[ch]; const float* g = pf.glow[ch].data();
+                        for (int j = 0; j + 1 < ny; j++) for (int i = 0; i + 1 < nx; i++) { const float* q = g + j * nx + i; float a = q[0], b = q[1], d = q[nx + 1], e = q[nx]; if (tmax(tmax(a, b), tmax(d, e)) < .008f) continue;
+                            float x0 = ox - off + i * st, y0 = oy - off + j * st, m = -c.a * GLOW; UiV A = { x0, y0, core.r, core.g * .78f, core.b * .45f, a * m }, B = A, D = A, E = A; B.x += st; B.a = b * m; D.x += st; D.y += st; D.a = d * m; E.y += st; E.a = e * m; v->push_back(A); v->push_back(B); v->push_back(D); v->push_back(A); v->push_back(D); v->push_back(E); }
+                        ox += pf.adv[ch] * k; }
+                    continue; }
                 for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0, n; r < g_pf.h; r += n) { u64 m = g_pf.rows[ch][r]; n = 1; while (r + n < g_pf.h && g_pf.rows[ch][r + n] == m) n++;   /* identical rows become one tall run */
-                    for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k - gw, oy + r * k - gw, (float)(e - i) * k + gw * 2, k * n + gw * 2, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
+                    for (int i = 0; i < 64 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 64 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, k * n, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
             amber = wasAmber; return;
         }
         int ki = k_;

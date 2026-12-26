@@ -71,7 +71,7 @@ struct Renderer {
     VkPipeline pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi, pBill; MeshRange range[M_COUNT]; u32 ringIndex[HN / 2 + 1];
     VkDeviceSize uboStride; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, SF = VK_FORMAT_R16G16B16A16_SFLOAT, DF = VK_FORMAT_D32_SFLOAT;
-    static const VkDeviceSize INST_BYTES = 12000 * sizeof(Inst), DYN_BYTES = 16 * 1024 * 1024;
+    static const VkDeviceSize INST_BYTES = 12000 * sizeof(Inst), DYN_BYTES = 32 * 1024 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
         for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i;
