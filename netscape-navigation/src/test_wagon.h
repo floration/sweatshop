@@ -76,7 +76,14 @@ static void wagonTest() {
     // every page behind the menu
     w->to(WagonWin::FAMILY); t.who[2].ill = WI_DYSENTERY; t.who[3].hp = 25; pic("family"); w->to(WagonWin::PACE); pic("pace"); w->to(WagonWin::SUPPLIES); pic("supplies"); t.miles = 700; w->to(WagonWin::MAP); w->time = 0; pic("map"); t.miles = 0; w->to(WagonWin::STOP); t.who[2].ill = 0; t.who[3].hp = 100;
     // all the pictures of the stops, and the country in between
-    const WgTrip keep = t; for (int i = 0; i < WG_NSTOP; i++) { t = keep; t.miles = (float)WG_STOPS[i].mile; t.here = i; t.hour = 13; w->time = 3.3f; WgNote n; n.kind = WgNote::STOP; n.stop = i; t.notes = { n }; w->to(WagonWin::NOTE); const double t0 = nowMs(); frames(1); const double ms = nowMs() - t0; check(ms < 60, "slow: the picture of a stop, " + num((int)ms) + " ms"); pic("at" + num(i)); }
+    // and four of them on each sheet, to show around
+    const int PW = WG_W * 2, PH = WG_H * 2, GAP = 8, AW = PW * 2 + GAP, AH = PH * 2 + GAP; std::vector<u32> sheet((size_t)AW * AH);
+    auto onSheet = [&](int i) {
+        const int ox = i % 2 * (PW + GAP), oy = i / 2 % 2 * (PH + GAP);
+        for (int y = 0; y < PH; y++) std::copy_n(&g_scr[(size_t)(w->at_.y + y) * SW + w->at_.x], PW, &sheet[(size_t)(oy + y) * AW + ox]);
+        if (i % 4 == 3) writePng((L"test_results\\wagon_stops" + std::to_wstring(i / 4 + 1) + L".png").c_str(), sheet.data(), AW, AH);
+    };
+    const WgTrip keep = t; for (int i = 0; i < WG_NSTOP; i++) { t = keep; t.miles = (float)WG_STOPS[i].mile; t.here = i; t.hour = 13; w->time = 3.3f; WgNote n; n.kind = WgNote::STOP; n.stop = i; t.notes = { n }; w->to(WagonWin::NOTE); const double t0 = nowMs(); frames(1); const double ms = nowMs() - t0; check(ms < 60, "slow: the picture of a stop, " + num((int)ms) + " ms"); pic("at" + num(i)); onSheet(i); }
     t = keep; t.miles = 180; t.here = 1; w->ate = false; w->to(WagonWin::STOP); frames(1); pic("stop1"); w->tell(WG_STOPS[1].look); pic("look");
     static const int AT[] = { 90, 600, 1100, 1500, 1950, 700 }; for (int i = 0; i < 6; i++) { t = keep; t.here = -1; t.miles = (float)AT[i]; t.next = 4; t.hour = i == 5 ? 23 : i == 1 ? 20 : 12; w->to(WagonWin::ROAD); w->scroll = 1000.f + AT[i] * 7; frames(5); w->bark = { { "Are we there yet?", 2 + i % 3, 0 } }; pic("road" + num(i)); w->bark.clear(); }
     // a question, a stone, a death with its stone, the way back, and the end
