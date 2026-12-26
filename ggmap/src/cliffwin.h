@@ -1,0 +1,41 @@
+// cliffwin.h - the window next to a selected live cliff, and the settings on the left for new ones
+#pragma once
+
+static int g_cpart = CP_ROCK;
+static std::vector<std::string> cliffNames() { std::vector<std::string> v; for (auto& p : CLIFFS) v.push_back(p.name); return v; }
+static bool cliffRes(int x, int& y, int w, CliffOpt& o) {   // the size of the quads
+    static const char* const N[] = { "Coarse", "Medium", "Fine" }; static const double V[] = { 64, 32, 16 }; const int b3 = (w - 4) / 3, h2 = (w - 6) / 2; bool c = false; for (int i = 0; i < 3; i++) if (ui.button(x + i * (b3 + 2), y, b3, 18, N[i], o.qw == V[i] && o.qh == V[i], "How big the quads are. Every quad is two triangles, and every triangle takes a brush")) { o.qw = o.qh = V[i]; c = true; } y += 20;
+    c |= ui.num(x, y, h2, "Wide", o.qw, 8, 4, 1024, "Quads along the wall, in units"); c |= ui.num(x + h2 + 6, y, h2, "High", o.qh, 8, 4, 1024, "Quads up the wall, in units"); y += 19; return c;
+}
+static bool cliffLook(int x, int& y, int w, CliffOpt& o) {
+    const int h2 = (w - 6) / 2; bool c = false; c |= ui.num(x, y, h2, "Depth", o.depth, 4, 0, 1024, "How far the rock may be cut into the cubes. It never sticks out of them"); c |= ui.num(x + h2 + 6, y, h2, "Size", o.size, 8, 4, 4096, "Of the layers, blocks, columns or bumps"); y += 19;
+    double r = o.rough * 100, l = o.lean * 100; if (ui.num(x, y, h2, "Rough %", r, 5, 0, 100, "Small bumps on top of the big shapes")) { o.rough = r / 100; c = true; } if (ui.num(x + h2 + 6, y, h2, "Lean %", l, 5, 0, 100, "How far the wall leans back at the top")) { o.lean = l / 100; c = true; } y += 19;
+    ui.text(x, y + 5, "Top", U_DIM); const int t = ui.drop(x + 26, y, o.top ? h2 - 26 + 14 : w - 26, 17, CTN, CT_COUNT, o.top, "Flat to walk on, with a broken edge, or rough all over"); if (t >= 0 && t != o.top) { o.top = t; c = true; } if (o.top) c |= ui.num(x + h2 + 20, y, w - h2 - 20, "Deep", o.topAmp, 2, 0, 512, "How far the top goes down"); y += 20;
+    c |= ui.toggle(x, y, h2, w < 180 ? "Crooked" : "Crooked quads", o.loose, "Moves the corners of the quads about, so that no grid shows"); c |= ui.toggle(x + h2 + 6, y, h2, w < 180 ? "Steps" : "Top on steps", o.ledge, "Flat steps in the rock get the texture of the top"); y += 18; return c;
+}
+static bool cliffKind(int x, int& y, int w, CliffOpt& o) { static const std::vector<std::string> N = cliffNames(); const int k = ui.drop(x, y, w, 17, N, cliffIs(o), "Which rock. Picking one sets all of its numbers, only the size of the quads stays"); y += 20; if (k < 0) return false; cliffPreset(o, k); return true; }
+static bool cliffShape(int x, int& y, int w, int& shape, const char* tip) { const int b4 = (w - 6) / 4; bool c = false; for (int i = 0; i < CS_COUNT; i++) if (ui.button(x + i * (b4 + 2), y, b4, 18, CSN[i], shape == i, tip)) { c = shape != i; shape = i; } y += 21; return c; }
+static void cliffNew(int x, int& y, int w) {   // on the left while the tool is active
+    cliffShape(x, y, w, g_cshape, "The next cube. Round, angled and inner ones are bends: they find the cubes next to them and lead from one to the other"); if (liveCliff()) return; cliffKind(x, y, w, g_cliff); cliffRes(x, y, w, g_cliff); cliffLook(x, y, w, g_cliff);
+}
+static void cliffWin() {
+    static bool was = false; int id = A.play || netOpen() || g_swinH || g_pwinH ? 0 : liveCliff(); if (!id) { if (was) ui.focus = 0; was = false; g_cwinH = 0; return; } was = true; if (!g_cwinH) { g_cwinH = 460; A.wantFrame = true; }
+    const Cliff c = M.cliffs[id]; int x = ui.w - RIGHTW - SWINW - 8, y = TOPH + 8, y0 = y; const int w = SWINW - 12, h2 = (w - 6) / 2, w3 = (w - 8) / 3; ui.bevel(x, y, SWINW, g_cwinH, false); ui.header(x + 3, y + 3, SWINW - 6, "Cliff: " + cliffSays(c)); x += 6; y += 23; const double g = std::max(1., A.snap ? A.grid : 1); CliffOpt o = c.o; auto put = [&] { g_cliff = o; cliffEdit(id, [&](Cliff& q) { q.o = o; return true; }); };
+    if (c.tight) { ui.rect(x, y, w, 17, U_ERR); ui.text(x + 5, y + 4, "Too many quads, bigger ones are used", U_WHITE, w - 8); y += 21; }
+
+    if (cliffOn()) {
+        const int k = CC.k; const CliffCube q = c.q[k]; ui.text(x, y + 4, "Cube " + std::to_string(k + 1) + " of " + std::to_string(c.q.size())); if (ui.button(x + w - 60, y, 60, 18, "Remove", false, "Takes this cube out of the cliff")) { cliffRemove(); return; } y += 21; int sh = q.shape; if (cliffShape(x, y, w, sh, "Bends keep one corner solid and lead from one neighbor to the other: round, straight across, or curved inwards")) cliffEdit(id, [&](Cliff& e) { e.q[k].shape = sh; e.q[k].turn = -1; return true; });
+        V3 z = q.h * 2; bool s = ui.num(x, y, w3, "X", z.x, g, 1, 65536); s |= ui.num(x + w3 + 4, y, w3, "Y", z.y, g, 1, 65536); s |= ui.num(x + 2 * w3 + 8, y, w3, "Z", z.z, g, 1, 65536); y += 19; if (s) cliffEdit(id, [&](Cliff& e) { CliffCube& r = e.q[k]; r.c.z += z.z * .5 - r.h.z; r.h = z * .5; return true; });
+        double a = q.yaw; if (ui.num(x, y, h2, "Angle", a, 15, -360, 360, "Turns this cube alone. Where turned cubes overlap, the wall bends")) cliffEdit(id, [&](Cliff& e) { e.q[k].yaw = fmod(a, 360); return true; }); if (q.shape) { if (ui.button(x + h2 + 6, y - 1, h2, 19, "Turn the bend", false, "To the next corner", "R")) cliffTurnBend(1); } else if (q.flat) { if (ui.button(x + h2 + 6, y - 1, h2, 19, "Rock all around", false, "None of its sides stays flat")) cliffEdit(id, [&](Cliff& e) { e.q[k].flat = 0; return true; }); } y += 24;
+    } else y = ui.para(x, y + 2, w, "Click a cube to pick it, drag the dot in its middle to move it. Then drag its other dots to resize it, Ctrl+drag pulls out a new cube, Shift+click makes a side flat.", U_DIM) + 5;
+    if (!M.cliffs.count(id)) return;
+
+    ui.header(x, y, w, "Rock"); y += 18; if (cliffKind(x, y, w, o)) put(); { const int b = 86; if (ui.button(x, y, b, 19, "New shape", false, "The same rock, broken in another way")) { o.seed = o.seed % 9999 + 1; put(); } if (ui.numI(x + b + 6, y, w - b - 6, "Seed", o.seed, 1, 9999)) put(); y += 21; } if (cliffLook(x, y, w, o)) put();
+    y += 2; ui.header(x, y, w, "Quads"); y += 18; if (cliffRes(x, y, w, o)) put(); const int nb = (int)groupB(id).size(); ui.text(x, y + 3, std::to_string(cliffTris(M.cliffs[id])) + " triangles", U_DIM, w - 66); ui.toggle(x + w - 62, y, 62, "Lines", g_cliffWire, "Shows the triangles while the cliff is selected"); y += 19;
+
+    ui.header(x, y, w, "Texture"); y += 18; const int b4 = (w - 6) / 4; for (int i = 0; i < CP_COUNT; i++) { static const char* const T[] = { "The walls", "What you walk on", "Sides that were made flat. Caulk, unless you see them", "The bottom of cubes that hang over" }; if (ui.button(x + i * (b4 + 2), y, b4, 18, CPN[i], g_cpart == i, T[i])) g_cpart = i; } y += 21;
+    const int part = g_cpart; const PipeTex p = c.t[part]; auto tex = [&](const std::function<void(PipeTex&)>& fn) { cliffEdit(id, [&](Cliff& q) { fn(q.t[part]); return true; }); }; if (!g_mats[p.mat].loaded) loadMat(p.mat); const Material& m = g_mats[p.mat]; ui.bevel(x, y, 36, 36, true); if (!m.thumb.empty()) for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) ui.dot(x + 2 + i, y + 2 + j, m.thumb[(size_t)j * 2 * 64 + i * 2]); ui.text(x + 41, y + 2, m.name, U_INK, w - 42);
+    if (ui.button(x + 41, y + 17, 90, 19, "Use current", false, ("Puts " + g_mats[A.mat].name + " there").c_str())) tex([&](PipeTex& t) { t.mat = A.mat; }); if (ui.button(x + 133, y + 17, w - 133, 19, "Everywhere", false, ("Puts " + g_mats[A.mat].name + " on the rock, the top and below").c_str())) cliffEdit(id, [&](Cliff& q) { for (int i : { CP_ROCK, CP_TOP, CP_UNDER }) q.t[i].mat = A.mat; return true; }); y += 40;
+    double sc = 1 / p.su; if (ui.num(x, y, h2, "Scale", sc, .125, .01, 512, "How big the texture is")) tex([&](PipeTex& t) { t.su = t.sv = 1 / sc; }); bool tu = p.turn; if (ui.toggle(x + h2 + 6, y + 1, h2, "Turn 90", tu, "Lays the texture on its side")) tex([&](PipeTex& t) { t.turn = tu; }); y += 21;
+    if (ui.button(x, y, w, 23, "Finalize into " + std::to_string(nb) + (nb == 1 ? " brush" : " brushes"), false, "Makes it plain brushes. Undo brings the live cliff back")) { pushUndo("finalize cliff"); finalizeCliff(id); say("The cliff is %d plain brushes now", nb); } y += 28; if (g_cwinH != y - y0) { g_cwinH = y - y0; A.wantFrame = true; }
+}

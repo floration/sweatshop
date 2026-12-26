@@ -4,7 +4,7 @@
 #include "ui.h"
 #include "sky.h"
 
-enum Tool { T_SELECT, T_BOX, T_CYL, T_PRISM, T_STAIRS, T_CUTBOX, T_CUTCYL, T_CUTPRISM, T_CLIP, T_ENTITY, T_PREFAB, T_PIPE, T_COUNT };
+enum Tool { T_SELECT, T_BOX, T_CYL, T_PRISM, T_STAIRS, T_CUTBOX, T_CUTCYL, T_CUTPRISM, T_CLIP, T_ENTITY, T_PREFAB, T_PIPE, T_CLIFF, T_COUNT };
 enum SelMode { SM_BRUSH, SM_FACE, SM_VERT };
 enum Tab { TAB_TEX, TAB_FACE, TAB_ENT, TAB_PREFAB, TAB_MAP, TAB_COUNT };
 enum Modal { MO_NONE, MO_HELP, MO_HOTEDIT, MO_HOTPAL, MO_NEWTEX, MO_REPORT, MO_SETS, MO_AUTO, MO_SETTINGS, MO_MODELS, MO_SKY };
@@ -83,7 +83,7 @@ static void buildScene() {
     for (auto& bp : M.br) {
         const Brush& b = *bp; if (b.hidden || curved.count(b.group)) continue; bool trig = M.en[b.ent]->cls.compare(0, 8, "trigger_") == 0;
         for (auto& f : b.f) {
-            if (!g_mats[f.t.mat].loaded) loadMat(f.t.mat); const Material& m = g_mats[f.t.mat]; const int show = sky && isSkyFace(f) ? skyUse(skyOfFace(f, cur)) : -1; if (show >= 0 && !A.play && !b.sel) for (size_t i = 0; i < f.idx.size(); i++) { A.wire.push_back(lvert(b.v[f.idx[i]], rgb(0x9CC4DE, 80))); A.wire.push_back(lvert(b.v[f.idx[(i + 1) % f.idx.size()]], rgb(0x9CC4DE, 80))); } auto& o = by[{ show >= 0 ? 2 + show : trig || glassMat(m), show >= 0 ? A.white : f.t.mat }]; u32 tint = 0; if (f.sel) tint = rgb(0xFF7A5C, 105); else if (b.sel) tint = rgb(0xE0503A, 78); else if (A.showFixed && hotOf(f.t.mat)) tint = f.t.fixed ? rgb(0x3FA0FF, 120) : rgb(0x40C060, 70); else if (badTex(b, f)) tint = rgb(0xFF00FF, 160);
+            if (!g_mats[f.t.mat].loaded) loadMat(f.t.mat); const Material& m = g_mats[f.t.mat]; const int show = sky && isSkyFace(f) ? skyUse(skyOfFace(f, cur)) : -1; if (show >= 0 && !A.play && !b.sel) for (size_t i = 0; i < f.idx.size(); i++) { A.wire.push_back(lvert(b.v[f.idx[i]], rgb(0x9CC4DE, 80))); A.wire.push_back(lvert(b.v[f.idx[(i + 1) % f.idx.size()]], rgb(0x9CC4DE, 80))); } auto& o = by[{ show >= 0 ? 2 + show : trig || glassMat(m), show >= 0 ? A.white : f.t.mat }]; u32 tint = 0; if (f.sel) tint = rgb(0xFF7A5C, 105); else if (b.sel) tint = b.group && M.cliffs.count(b.group) ? 0 : rgb(0xE0503A, 78); /* a selected cliff keeps its looks, its cubes show it */ else if (A.showFixed && hotOf(f.t.mat)) tint = f.t.fixed ? rgb(0x3FA0FF, 120) : rgb(0x40C060, 70); else if (badTex(b, f)) tint = rgb(0xFF00FF, 160);
             double u0 = floor(f.t.u(b.v[f.idx[0]]) / m.w), v0 = floor(f.t.v(b.v[f.idx[0]]) / m.h); WVert w[3]; for (size_t i = 0; i < f.idx.size(); i++) { V3 p = b.v[f.idx[i]]; WVert q = wvert(p, f.p.n, f.t.u(p) / m.w - u0, f.t.v(p) / m.h - v0, tint); if (i == 0) w[0] = q; else if (i == 1) w[1] = q; else { w[2] = q; o.insert(o.end(), w, w + 3); if (m.two) { WVert r[3] = { w[0], w[2], w[1] }; for (auto& z : r) for (float& x : z.n) x = -x; o.insert(o.end(), r, r + 3); } w[1] = q; } }
         }
         if (A.view) { u32 c = b.sel ? rgb(0xFF5A44) : b.ent ? rgb(0x7FA8E0) : rgb(0xD8D6CC, 190); for (auto& f : b.f) for (size_t i = 0; i < f.idx.size(); i++) { int p = f.idx[i], q = f.idx[(i + 1) % f.idx.size()]; if (p < q) { A.wire.push_back(lvert(b.v[p], c)); A.wire.push_back(lvert(b.v[q], c)); } } }

@@ -1,0 +1,64 @@
+// clifftool.h - composing cliffs out of cubes: drawing them, pulling new ones out of their sides, bends, and dragging them around later. Included by tools.h
+#pragma once
+
+static CliffOpt g_cliff = [] { CliffOpt o; cliffPreset(o, 0); return o; }(); static int g_cshape = CS_BOX; static bool g_cliffWire = true;   // for the next cliff and the next cube
+static struct { int id = 0, k = -1; } CC;   // the picked cube
+static bool cliffOn() { return CC.id && !A.play && A.tool == T_SELECT && A.mode == SM_BRUSH && !g_sub && liveCliff() == CC.id && CC.k >= 0 && CC.k < (int)M.cliffs[CC.id].q.size(); }
+static void cliffEdit(int id, const std::function<bool(Cliff&)>& fn) { if (!M.cliffs.count(id)) return; Cliff c = M.cliffs[id]; if (!fn(c)) return; pushUndo("cliff"); cliffSane(c.o); c.dirty = true; M.cliffs[id] = c; stairSync(true); A.wantFrame = true; }
+static void cliffSelect(int id) { clearSel(); for (int i : groupB(id)) ed(i).sel = true; g_rev++; stairSync(true); }
+static void cliffPickCube(int id, int k) { CC.id = id; CC.k = k; A.wantFrame = true; }
+static V3 cliffToLocal(const Cliff& c, V3 p) { return inverse(c.F).pt(p); }
+static int cliffCubeAt(const Cliff& c, V3 p) { p = cliffToLocal(c, p); int k = -1; double best = 1e30; for (size_t i = 0; i < c.q.size(); i++) { const double d = cliffFar(c.q[i], p); if (d < best) { best = d; k = (int)i; } } return k; }
+static void cliffPick(const Hit& h) { if (h.b < 0 || h.b >= (int)M.br.size() || !isCliff(*M.br[h.b])) return; const int id = M.br[h.b]->group; if (liveCliff() == id) cliffPickCube(id, cliffCubeAt(M.cliffs[id], h.p)); }
+struct CliffHit { int id = 0, k = -1, side = 0; double t = 1e30; V3 p, n; };
+static CliffHit cliffRay(V3 o, V3 d) {   // the cubes themselves, not the rock in them
+    CliffHit r; for (auto& m : M.cliffs) { const auto ix = groupB(m.first); if (ix.empty() || M.br[ix[0]]->hidden) continue; const Cliff& c = m.second; for (size_t k = 0; k < c.q.size(); k++) { double t0 = -1e30, t1 = 1e30; int s0 = -1; for (int s = 0; s < 6 && t0 <= t1; s++) { const V3 n = c.F.dir(cliffSideN(c.q[k], s)), on = c.F.pt(cliffMid(c.q[k], s)); const double a = dot(n, d), e = dot(n, o - on); if (fabs(a) < 1e-12) { if (e > 0) t1 = -1e31; continue; } const double t = -e / a; if (a < 0) { if (t > t0) { t0 = t; s0 = s; } } else t1 = std::min(t1, t); } if (s0 < 0 || t0 > t1 || t0 < 1e-4 || t0 >= r.t) continue; r.id = m.first; r.k = (int)k; r.side = s0; r.t = t0; r.p = o + d * t0; r.n = c.F.dir(cliffSideN(c.q[k], s0)); } } return r;
+}
+static bool cliffAgainst(int id, const Cliff& c, const CliffCube& q, int s) {   // whether a side lies on other brushes all over
+    const V3 n = cliffSideN(q, s), a = cliffCorner(q, s), b = cliffCorner(q, s + 1); for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) { V3 p = a + (b - a) * ((i + .5) / 5) + n * .5; p.z = q.c.z + q.h.z * ((j + .5) / 2 - 1); p = c.F.pt(p); bool in = false; for (auto& x : M.br) { if ((id && x->group == id) || x->hidden) continue; bool ok = true; for (auto& f : x->f) if (f.p.at(p) > 0) { ok = false; break; } if (ok) { in = true; break; } } if (!in) return false; } return true;
+}
+static void cliffMats(Cliff& c) { cliffTextures(c, A.mat, texScale()); if (g_mats[A.mat].name.compare(0, 4, "dev/") == 0) { const int r = matFind("base/rock"), g = matFind("base/ground"); if (r >= 0) c.t[CP_ROCK].mat = c.t[CP_UNDER].mat = c.t[CP_TOP].mat = r; if (g >= 0) c.t[CP_TOP].mat = g; } }   // a cliff out of measuring checks helps nobody
+static bool cliffCubeOf(const Mat& F, const Poly& p, V3 n, double h, CliffCube& q) {   // the box that was drawn, as a cube of the cliff
+    if (p.size() != 4) return false; const Mat I = inverse(F); V3 e[3] = { I.dir(p[1] - p[0]), I.dir(p[3] - p[0]), I.dir(n * h) }; int up = -1; for (int i = 0; i < 3; i++) if (len(e[i]) > .5 && fabs(norm(e[i]).z) > .9999) up = i; if (up < 0) return false; const V3 a = e[(up + 1) % 3], b = e[(up + 2) % 3]; if (len(a) < 1 || len(b) < 1) return false; q = CliffCube(); q.c = I.pt(p[0]) + (a + b + e[up]) * .5; for (int i = 0; i < 3; i++) q.c[i] = cleanD(q.c[i]); q.h = V3(cleanD(len(a)) * .5, cleanD(len(b)) * .5, cleanD(len(e[up])) * .5);
+    double y = atan2(a.y, a.x) * 180 / DPI; y = fmod(y + 720, 180); if (y >= 90 - 1e-6) { y -= 90; std::swap(q.h.x, q.h.y); } if (fabs(y) < 1e-6 || fabs(y - 90) < 1e-6) y = 0; q.yaw = y; return true;
+}
+static std::vector<CliffCube> cliffBoxCubes(std::vector<char>* kill = nullptr) { std::vector<CliffCube> r; for (int i : selB()) { const Brush& b = *M.br[i]; if (!isBox(b)) continue; CliffCube q; q.c = (b.mn + b.mx) * .5; q.h = (b.mx - b.mn) * .5; r.push_back(q); if (kill) (*kill)[i] = 1; } return r; }
+static void cliffSaid(int id) { const Cliff& c = M.cliffs[id]; if (c.tight) say("That would be too many quads, so they are bigger here"); else say("%s, %d brushes. Draw the next one, or Ctrl+drag a dot to pull one out of a side", cliffSays(c).c_str(), (int)groupB(id).size()); }
+static void cliffBoxes() {   // the selected boxes become a cliff
+    std::vector<char> kill(M.br.size(), 0); auto q = cliffBoxCubes(&kill); if (q.empty()) { say("Select one or more plain boxes first, they become the cubes of a cliff"); return; } pushUndo("boxes to cliff"); Cliff c; c.o = g_cliff; c.q = q; cliffMats(c); eraseBrushes(kill); clearSel(); for (auto& k : c.q) for (int s = 0; s < 4; s++) if (cliffAgainst(0, c, k, s)) k.flat |= 1 << s; const int id = M.nextGroup++; M.cliffs[id] = c; stairSync(true); dropEmptyBrushEnts(); if (A.tool != T_SELECT) setTool(T_SELECT); A.mode = SM_BRUSH; CC.id = 0; LAST.kind = 0; if (M.cliffs.count(id)) cliffSaid(id);
+}
+static void cliffDrawn(const Poly& p, V3 n, double h) {
+    int id = 0; CliffCube q; if (int live = liveCliff()) { if (cliffCubeOf(M.cliffs[live].F, p, n, h, q)) id = live; } else for (auto& m : M.cliffs) { if (id || !cliffCubeOf(m.second.F, p, n, h, q)) continue; for (auto& k : m.second.q) if (cliffTouch(k, q)) id = m.first; }   // goes on with the selected cliff, or with one it touches
+    if (id) cliffCubeOf(M.cliffs[id].F, p, n, h, q); else if (!cliffCubeOf(Mat(), p, n, h, q)) { say("Cliffs stand upright. Draw on a floor or a straight wall"); return; } pushUndo("cliff"); clearSel(); if (!id) { id = M.nextGroup++; Cliff c; c.o = g_cliff; cliffMats(c); M.cliffs[id] = c; } Cliff& c = M.cliffs[id]; q.shape = g_cshape; for (int s = 0; s < 4; s++) if (cliffAgainst(id, c, q, s)) q.flat |= 1 << s; c.q.push_back(q); c.dirty = true; stairSync(true); cliffSelect(id); cliffPickCube(id, (int)M.cliffs[id].q.size() - 1); LAST.kind = 0; cliffSaid(id);
+}
+
+// ---- the selected cliff ----
+static void cliffLines(const Cliff& c, int k, u32 col) {   // the cube, and the bend in it
+    const CliffCube& q = c.q[k]; const V3 z(0, 0, q.h.z); for (int i = 0; i < 4; i++) { const V3 a = cliffCorner(q, i), b = cliffCorner(q, i + 1); line3(c.F.pt(a - z), c.F.pt(b - z), col); line3(c.F.pt(a + z), c.F.pt(b + z), col); line3(c.F.pt(a - z), c.F.pt(a + z), col); } if (!q.shape) return; const CLoop l = cliffFoot(c, k); for (size_t i = 1; i + 1 < l.size(); i++) for (int s = -1; s < 2; s += 2) line3(c.F.pt(cAt(l[i].p, q.c.z + s * q.h.z)), c.F.pt(cAt(l[i + 1].p, q.c.z + s * q.h.z)), col);
+}
+static void cliffOverlay() {
+    if (A.play || M.cliffs.empty()) return; const int live = liveCliff(); if (!live) return; const Cliff& c = M.cliffs[live]; const bool edit = A.tool == T_SELECT && A.mode == SM_BRUSH;
+    if (g_cliffWire) for (size_t i = 0; i < c.made.size() && i < c.bits.size() && c.made.size() < 4000; i++) { const Brush& b = *c.made[i]; for (size_t k = 0; k < b.f.size() && k < c.bits[i].part.size(); k++) if (c.bits[i].part[k] < CP_COUNT && (ortho() || b.f[k].p.at(eye()) > 0)) { const Face& f = b.f[k]; for (size_t j = 0; j < f.idx.size(); j++) line3(b.v[f.idx[j]], b.v[f.idx[(j + 1) % f.idx.size()]], rgb(0xF2DC8C, 70)); } }
+    if (c.q.size() > 200) return; for (size_t k = 0; k < c.q.size(); k++) { const bool on = cliffOn() && CC.k == (int)k; cliffLines(c, (int)k, on ? C_WHITE : C_NEW); if (edit) pipeHandle(c.F.pt(c.q[k].c), on ? C_WHITE : C_NEW, on); } if (!edit || !cliffOn()) return;
+    const CliffCube& q = c.q[CC.k]; for (int s = 0; s < 6; s++) pipeHandle(c.F.pt(cliffMid(q, s)), s < 4 && q.flat >> s & 1 ? C_UV : C_NEW, false); if (D.kind == DR_CSIDE && D.changed) { const V3 m = c.F.pt(q.c + V3(0, 0, q.h.z)); label3(m + A.up * (20 * pixelAt(m)), UI::fmt(q.h.x * 2) + " x " + UI::fmt(q.h.y * 2) + " x " + UI::fmt(q.h.z * 2)); }
+}
+static bool cliffGrab(V3 o, V3 d) {
+    const int id = liveCliff(); if (!id || A.mode != SM_BRUSH) return false; const Cliff& c = M.cliffs[id]; if (c.q.size() > 200) return false; double best = 10; int k = -1, s = -1; if (cliffOn()) for (int i = 0; i < 6; i++) { const double x = distTo(c.F.pt(cliffMid(c.q[CC.k], i))); if (x < best) { best = x; k = CC.k; s = i; } } if (k < 0) for (size_t i = 0; i < c.q.size(); i++) { const double x = distTo(c.F.pt(c.q[i].c)); if (x < best) { best = x; k = (int)i; } }
+    if (k < 0) return false; const V3 p = c.F.pt(s < 0 ? c.q[k].c : cliffMid(c.q[k], s)); pipeHandle(p, C_WHITE, true); if (!g_vpress) return true;
+    if (s >= 0 && s < 4 && ui.in.shift) { cliffEdit(id, [&](Cliff& q) { q.q[k].flat ^= 1 << s; return true; }); say(M.cliffs[id].q[k].flat >> s & 1 ? "This side is flat now, for against a wall. Its texture is \"Flat\" in the window" : "This side is rock again"); return true; }
+    if (s < 0) { dragBegin(DR_CMOVE, p, o); D.h = Hit(); D.st = id; D.sd = k; D.sBase = D.vert ? onLine(p, V3(0, 0, 1), o, d) : 0; return true; }
+    const V3 n = c.F.dir(cliffSideN(c.q[k], s)); dragBegin(DR_CSIDE, p, o); D.h = Hit(); D.st = id; D.sd = k * 8 + s; D.uv = ui.in.ctrl; D.sBase = onLine(p, n, o, d); return true;
+}
+static void cliffDrag(V3 o, V3 d) {
+    if (!D.start.cliffs.count(D.st)) return; const Cliff& a = D.start.cliffs[D.st]; if (D.kind == DR_CSIDE) {
+        const int k = D.sd >> 3, s = D.sd & 7; const CliffCube q = a.q[k]; const V3 n = a.F.dir(cliffSideN(q, s)); double x = onLine(D.grab, n, o, d) - D.sBase; const double at = dot(D.grab, n); if (A.snap) x = axisV(n) ? snapTo(at + x, A.grid) - at : snapTo(x, A.grid); if (fabs(x) > 60000) return; const double full = 2 * cliffHalf(q, s), least = std::min(full, A.snap ? std::max(1., std::min(A.grid, 16.)) : 1.); x = D.uv ? std::max(0., x) : std::max(x, least - full); if (fabs(x - D.s) < 1e-9) return;
+        dragApply(D.uv ? "pull out a cube" : "cliff cube"); D.s = x; Cliff& c = M.cliffs[D.st]; c.dirty = true; const V3 u = cliffSideN(q, s); if (D.uv && x < .5) { CC.k = k; return; } CliffCube r = q; const double h = D.uv ? x * .5 : (full + x) * .5; r.c = D.uv ? q.c + u * (full * .5 + h) : q.c + u * (x * .5); for (int i = 0; i < 3; i++) r.c[i] = cleanD(r.c[i]); (s > 3 ? r.h.z : s & 1 ? r.h.x : r.h.y) = h; if (D.uv) { r.shape = g_cshape; r.turn = -1; r.flat = q.shape ? 0 : q.flat; if (s < 4) r.flat &= ~(1 << s); c.q.push_back(r); CC.k = (int)c.q.size() - 1; } else c.q[k] = r; return;
+    }
+    V3 g = D.grab + D.base, p = dragPoint(o, d, g, D.vert, g + (D.delta - D.base)), st = p - g; if (D.vert && !ortho()) st = st - V3(0, 0, D.sBase); const V3 ref = a.F.pt(a.q[D.sd].c - V3(a.q[D.sd].yaw ? 0 : a.q[D.sd].h.x, a.q[D.sd].yaw ? 0 : a.q[D.sd].h.y, a.q[D.sd].h.z)); /* its corner stays on the grid */ const V3 dl = D.base + moveDelta(st, ref + D.base, D.vert); if (len(dl - D.delta) > 1e-9) { dragApply("move cube"); D.delta = dl; Cliff& c = M.cliffs[D.st]; c.q[D.sd].c = c.q[D.sd].c + inverse(c.F).dir(dl); for (int i = 0; i < 3; i++) c.q[D.sd].c[i] = cleanD(c.q[D.sd].c[i]); c.dirty = true; } const V3 e = D.grab + D.delta; seg2(D.grab, e, C_WHITE, 1, 4); if (len(D.delta) > .01) label3(e - A.up * (18 * pixelAt(e)), UI::fmt(D.delta.x) + "  " + UI::fmt(D.delta.y) + "  " + UI::fmt(D.delta.z));
+}
+static void cliffDrop() { if (D.kind == DR_CMOVE && !D.changed) cliffPickCube(D.st, D.sd); else if (D.kind == DR_CMOVE) cliffPickCube(D.st, D.sd); if (D.kind == DR_CSIDE && D.changed && D.uv && D.s < .5) { doUndo(); g_redo.clear(); } if ((D.kind == DR_CSIDE || D.kind == DR_CMOVE) && D.changed && M.cliffs.count(D.st) && M.cliffs[D.st].tight) say("That would be too many quads, so they are bigger here"); }
+static void cliffRemove() { const int id = CC.id, k = CC.k; if (M.cliffs[id].q.size() < 2) { deleteSel(); CC.id = 0; return; } cliffEdit(id, [&](Cliff& c) { c.q.erase(c.q.begin() + k); return true; }); CC.id = 0; say("Removed the cube"); }
+static void cliffTurnBend(int by) { cliffEdit(CC.id, [&](Cliff& c) { CliffCube& q = c.q[CC.k]; q.turn = (cliffTurn(c, CC.k) + by + 4) & 3; return true; }); }
+static bool cliffKey(int k) {
+    if (!cliffOn()) return false; if (k == VK_ESCAPE) { CC.id = 0; A.wantFrame = true; return true; } if (k == VK_BACK || k == VK_DELETE) { cliffRemove(); return true; } if (k == 'R' && M.cliffs[CC.id].q[CC.k].shape) { cliffTurnBend(ui.in.shift ? -1 : 1); return true; } return false;
+}

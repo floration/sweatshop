@@ -83,6 +83,7 @@ DRAWING AND CUTTING
 -------------------
 B N P K           box, cylinder, prism, stairs. Drag or click the floor plan, move for the height, click
 U                 pipes, see below. Shift+U pipe brushes. With boxes selected both connect them
+O                 cliffs, see below. Shift+O makes one out of the selected boxes
 Shift+B N P       the same shapes cut out of the brushes they touch (or only out of the selected ones)
 Hold Shift        while drawing the floor plan: a turned box, first the side, then the width
 Q                 clip along a line. R picks what stays, E does it
@@ -213,6 +214,31 @@ Finalize          turns them into plain brushes, also the curved ones. To keep t
 A red box means the pipes there are too short or thick, so the bend or fitting has no room. Move the joint or make them thinner. Faces between the pieces are caulk. Like stairs they stay live when moved, turned, cloned and saved in a project, and cutting
 into them makes plain brushes of them. Copies of a prefab are always plain brushes. Few corners of a pipe are on whole units, so
 leave "Whole units" in the top bar off when exporting.
+
+
+CLIFFS
+------
+A cliff is a set of cubes you put together. They melt into one outline and the rock is cut into their sides, so it never sticks out
+of them. Like stairs it stays live until you finalize it.
+O                 draws cubes: floor plan, then height. Keep drawing, every cube joins the same cliff. Esc is done
+Shift+O           turns the selected boxes into one cliff ("Boxes to cliff" on the left)
+Cube shapes       Cube, and three bends: Round, Angled and Inner (curved inwards). A bend looks at the cubes next to it and leads
+                  from one to the other. R turns it. "Angle" turns a single cube, so walls can meet at any angle
+Click a cube      at the dot in its middle to pick it. Drag the middle to move it, Alt for up and down
+Other dots        drag: resize. Ctrl+drag: pulls a new cube out of that side. Shift+click: that side gets flat, or rock again.
+                  Sides that lie on other brushes are flat by themselves. Delete removes the cube
+Rock              layered sandstone, granite blocks, basalt columns, jagged slate, worn limestone, alpine crag, canyon gullies.
+                  Picking one sets all numbers below it. "New shape" breaks the same rock in another way
+Depth, Size       how far the rock goes into the cubes, and how big its layers, blocks or bumps are
+Rough, Lean       small bumps on top, and how far the wall leans back
+Top               flat to walk on, with a worn edge, or rough all over
+Quads             Coarse, Medium, Fine, or any width and height. Every quad is two triangles and every triangle is a brush, so
+                  half the size takes about four times as many. "Crooked quads" hides the grid, "Lines" shows the triangles
+Texture           one each for the rock, the top, flat sides and the bottom of cubes that hang over. Painting one triangle in the
+                  3D view changes all of its kind. "Top on steps" puts the top's texture on flat steps in the wall
+Finalize          turns it into plain brushes. Cutting into it does too, undo brings the live cliff back
+Sides inside the rock are caulk. The corners are not on whole units, so leave "Whole units" in the top bar off when exporting. Many
+brushes make compiling slow: use func_detail or detail brushes for big cliffs where the game has them.
 
 
 TEXTURES

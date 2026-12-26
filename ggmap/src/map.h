@@ -2,11 +2,12 @@
 #pragma once
 #include "stairs.h"
 #include "pipepatch.h"
+#include "cliff.h"
 
 struct Ent { std::string cls; std::vector<std::pair<std::string, std::string>> kv; V3 org; bool point = false, sel = false, hidden = false; int group = 0; std::string raw; int rawFam = -1; };   // raw: patches kept as text
 typedef std::shared_ptr<Ent> EntP;
 struct Group { std::string prefab; Mat m; };
-struct Map { std::vector<BrushP> br; std::vector<EntP> en; std::map<int, Group> groups; std::map<int, Stair> stairs; std::map<int, Pipe> pipes; int nextGroup = 1; };   // stairs, pipes: live ones,their brushes carry the same number as group
+struct Map { std::vector<BrushP> br; std::vector<EntP> en; std::map<int, Group> groups; std::map<int, Stair> stairs; std::map<int, Pipe> pipes; std::map<int, Cliff> cliffs; int nextGroup = 1; };   // stairs, pipes, cliffs: live ones, their brushes carry the same number as group
 
 enum { F_IDTECH2, F_VALVE, F_Q3, F_DOOM3, F_VMF, F_CD, F_COUNT };   // .ggmap files store these numbers: only add at the end
 enum { G_Q1, G_Q2, G_HL, G_Q3, G_WSW, G_D3, G_Q4, G_HL2, G_CD, G_WF, G_COUNT };   // the same goes for these
