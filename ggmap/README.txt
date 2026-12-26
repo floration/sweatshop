@@ -169,7 +169,7 @@ Start from a      L, turn back, splits, a square tower and so on, made from the 
 shape
 Move the rest     changing a landing takes everything after it along. Ctrl while dragging does the other thing
 Under it          landings and flights are filled down to the ground. Where they cross above another flight they stay open below,
-                  "Thickness" thick. Can be set for each one
+                  "Thickness" thick. Can be set for each one. A design that stays level all over becomes a walkway that thick
 Delete            over the plan: removes the flight and what comes after it. Esc or Done closes the designer
 Saved designs     the row above the plan. Type a name and Save, then pick it from "My designs..." in any map. A loaded design
                   replaces the open one, starts at the same place and in the same direction, and brings its settings and textures.

@@ -143,7 +143,8 @@ struct CliffMk {   // collects the planes of one brush in the axes of the cliff
         if (len(n) < 1e-9) return; n = way(n, on); Face f; f.t = t ? *t : tex(part, n); f.t.U = c.F.dir(f.t.U); f.t.V = c.F.dir(f.t.V); f.t.uo -= dot(f.t.U, c.F.t); f.t.vo -= dot(f.t.V, c.F.t); f.p.n = norm(c.F.dir(n)); f.p.d = dot(f.p.n, c.F.pt(on)); f.t.value = part; b.f.push_back(f);
     }
     bool end() {
-        if (!buildBrush(b) || volume(b) < .02 || !firmBrush(b)) return false; CliffBit k; for (auto& f : b.f) { const int p = f.t.value; k.part.push_back(p); f.t.value = p < CP_COUNT ? c.t[p].value : 0; if (badTex(b, f)) { const int m = f.t.mat, v = f.t.value; const u32 fl = f.t.flags, co = f.t.contents; faceProject(f.t, f.p.n, 1); f.t.mat = m; f.t.value = v; f.t.flags = fl; f.t.contents = co; } } bs.push_back(b); ks.push_back(k); return true;
+        if (!buildBrush(b) || volume(b) < .02 || !firmBrush(b)) return false; for (auto& f : b.f) { double d = 0; for (V3 v : b.v) d = std::min(d, f.p.at(v)); if (d > -.1) return false; }   // a flake: what is behind it shows instead
+        CliffBit k; for (auto& f : b.f) { const int p = f.t.value; k.part.push_back(p); f.t.value = p < CP_COUNT ? c.t[p].value : 0; if (badTex(b, f)) { const int m = f.t.mat, v = f.t.value; const u32 fl = f.t.flags, co = f.t.contents; faceProject(f.t, f.p.n, 1); f.t.mat = m; f.t.value = v; f.t.flags = fl; f.t.contents = co; } } bs.push_back(b); ks.push_back(k); return true;
     }
 };
 static void cliffSeal(CliffMk& mk, double lo) {   // the last word on what can be seen: cuts everything that lies against a side out of it, and looks whether something is left. No caulk in sight and no texture inside the rock, whatever the cubes do
@@ -155,7 +156,7 @@ static void cliffSeal(CliffMk& mk, double lo) {   // the last word on what can b
             if (dot(g.p.n, f.p.n) > -.999) continue; bool on = true; for (int v : g.idx) on &= fabs(f.p.at(bs[j].v[v])) < .04; if (!on) continue; const Poly q = winding(bs[j], g); const V3 m = centerOf(q); next.clear();
             for (auto& r : rest) { Poly in = r; std::vector<Poly> out; for (size_t e = 0; e < q.size() && in.size() > 2; e++) { V3 en = cross(q[(e + 1) % q.size()] - q[e], f.p.n); if (len(en) < 1e-6) continue; en = norm(en); if (dot(en, m - q[e]) > 0) en = -en; Plane c; c.n = en; c.d = dot(en, q[e]) + .02; Plane back; back.n = -c.n; back.d = -c.d; Poly o = in; clipWinding(o, back, 1e-6); clipWinding(in, c, 1e-6); if (o.size() > 2) out.push_back(o); } if (in.size() < 3 || len(newell(in)) < 1e-4) next.push_back(r); else for (auto& o : out) next.push_back(o); }
             rest.swap(next); } if (rest.empty()) break; }
-        double left = 0; for (auto& r : rest) { double round_ = 0; for (size_t k = 0; k < r.size(); k++) round_ += len(r[(k + 1) % r.size()] - r[k]); const double a = len(newell(r)); if (a > .012 * round_) left += a; } const bool seen = left > std::min(.2, all * .5); if (seen == (part != CP_HID)) continue;
+        double left = 0; for (auto& r : rest) { double round_ = 0; for (size_t k = 0; k < r.size(); k++) round_ += len(r[(k + 1) % r.size()] - r[k]); const double a = len(newell(r)); if (a > .003 * round_) left += a; } const bool seen = left > std::min(.2, all * .5); if (seen == (part != CP_HID)) continue;
         part = !seen ? (int)CP_HID : ln.z > .72 ? CP_TOP : ln.z < -.72 ? CP_UNDER : CP_ROCK; f.t = mk.tex(part, ln); f.t.value = part < CP_COUNT ? mk.c.t[part].value : 0; f.t.U = F.dir(f.t.U); f.t.V = F.dir(f.t.V); f.t.uo -= dot(f.t.U, F.t); f.t.vo -= dot(f.t.V, F.t);
     }
 }
