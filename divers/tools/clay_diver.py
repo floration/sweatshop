@@ -152,7 +152,7 @@ def hand_matrix(s):
 
 # ---------------------------------------------------------------- poses: hanging under the canopy here, the freefall box position and its sprites in clay_box.py
 STAND = dict(name='body', box=False, lo=(-.52, -.02, -.34), hi=(.52, 1.94, .32), EL=EL, WR=WR, leg=[(.092, .94, -.005), (.114, .72, .045), (.126, .50, .075), (.131, .32, .015), (.134, .15, -.04)], pad=(.128, .505, .128), padrot=0)
-for _n in ('clay_box.py', 'clay_aero.py', 'clay_sprites.py'):
+for _n in ('clay_box.py', 'clay_aero.py', 'clay_sprites.py', 'clay_splat.py'):
     with open(os.path.join(ROOT, 'tools', _n), encoding='utf8') as _s: exec(compile(_s.read(), _n, 'exec'))
 
 # ---------------------------------------------------------------- body, harness and container in one lump
@@ -444,7 +444,7 @@ PARTS = {'body': body, 'shoes': shoes,'head': head, 'hand': lambda: (hand(-1), h
 want = next((a for a in ARGS if a.startswith('sculpt')), '')
 for k, f in (*PARTS.items(), *BOXPARTS.items()):
     if want == 'sculpt' or k in want[7:].split(','): t0 = time.time(); f(); print('SCULPT', k, f'{time.time() - t0:.1f} s', flush=True)
-boxjobs(); aerojobs()
+boxjobs(); aerojobs(); splatjobs()
 if any(k in ARGS for k in ('whole', 'diver', 'hands', 'detail', 'risers', 'feet')):
     LIGHTS, CAM = scene(); load('body'); load('shoes');load('risers'); load('head', At(0, 1.665, .012) @ Ro(4, 0, 0)); load('hand_r', hand_matrix(-1)); load('hand_l', hand_matrix(1)); load('slider'); load('canopy'); end = lines(); flush('lines'); load('pilot', At(*end))
     if 'whole' in ARGS: c = (0, 2.98, -.1); P = [shot('whole ' + v, v, c if v != 'top' else (0, 3, -1.0), 6.5 if v != 'top' else 6.5, 1000, 1000) for v in VIEWS]; save('clay_whole', grid([P[:2], P[2:]]))

@@ -155,6 +155,10 @@ It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
 then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly.
+Hitting the ground without a canopy (or with one that opened too late to slow him down) squashes him like the clay he is made of. There are
+three ways, by how he hits: flat on his belly, head first (he folds up and his legs fall over), or on his back. He stays on the slope the way it
+leans, skids a little along it, and leaves a crater in the color of the ground with bits of clay and dirt flying (src\splat.h). All of it moves in
+steps of a twelfth of a second like stop motion, only the camera is smooth. In water there is just a splash. The words come up after a second.
 His shadow falls on the mountain, the trees and the ground he stands on: the ground shader looks up along the light and checks whether his
 sprite, as the light sees it, is in the way, so it is always the pose he is in. It gets sharper and closer the lower he is. On the
 edge the light is the sun. In the air the sun would put it behind his back, so there the light comes from over his shoulder and the
@@ -187,9 +191,10 @@ zone and the camera swings around him; the game shows whichever of the prerender
 
 There are 12 views around and 7 heights, all 30 degrees apart, so front, back, both sides, eye level, straight above and
 straight below are exact. Straight above and below need one view each (the other 11 would be the same picture turned,
-and the game turns it itself), which makes 62 sprites for a pose. There are 96 poses: 7 from standing on
+and the game turns it itself), which makes 62 sprites for a pose. There are 118 poses: 7 from standing on
 the edge through the push to the box, 8 from the box to the track, and 81 for the aerials: tuck, back, flip start, flip catch,
-dodge to either side, the reach for the handle, and two or three in between for every change from one to another. That is 5952
+dodge to either side, the reach for the handle, and two or three in between for every change from one to another, and 22 for hitting the ground
+(those have nothing to see from below). That is 7316
 sprites (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
@@ -210,13 +215,14 @@ Developer self-test: create an empty file obj\autotest and build.bat runs "diver
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots
 to test_results\.
 
-Clay art: tools\clay_diver.py (with clay_box.py, the poses, clay_aero.py, the ones for the aerials, and clay_sprites.py, the pictures) sculpts and renders the
+Clay art: tools\clay_diver.py (with clay_box.py, the poses, clay_aero.py, the ones for the aerials, clay_splat.py, hitting the ground, and clay_sprites.py, the pictures) sculpts and renders the
 diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 15 poses (frames:0,7 for some)
   blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
   blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into obj\pack.raw, sheets into renders\
   blender -b -P tools/clay_diver.py -- sculpt:aero aerocheck aerostrips draft      the aerials: clay, what runs into what, every change
+  blender -b -P tools/clay_diver.py -- splat draft                                 hitting the ground (clay_splat.py), splatclose: up close
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

@@ -8,6 +8,7 @@
 #include "audio.h"
 #include "body.h"
 #include "drone.h"
+#include "splat.h"
 
 enum Phase { P_TITLE, P_LEDGE, P_FREE, P_CANOPY, P_LANDED, P_RESULTS };
 enum MenuId { MN_NONE, MN_MAIN, MN_SETTINGS, MN_PAUSE, MN_OPT };
@@ -33,7 +34,7 @@ struct Game {
     World world; int lv, builtLv; float rebuildT; int wantLv;
     Phase ph; float phT, jumpT, now;
     // the diver
-    Phys phys; Body body; bool physShow;             // freefall lives in body; pos, vel and yaw are copies of it for everything else
+    Splat splat; const char* splatText = 0; Phys phys; Body body; bool physShow;             // freefall lives in body; pos, vel and yaw are copies of it for everything else
     vec3 pos, vel, prevPos; float yaw; bool tracking; float bank, brakes, front, open, twist, flareT, flareEff, steerS; bool flareDone, crashed, splashed, neverPulled;
     // aerials: what he is in the middle of, counted by how far the body really turned
     struct Trick { bool on, wasBack, exit; float flip, roll, low, yaw0, openT, calm, worst; } tk; bool backOn; int exFlip; int tricks, trickPts, nearCount, nearPts, stale[4]; float bestTrick, nearCool, kick, swoopLow, backT; int nearLv, kickSide; bool swooping;
@@ -171,7 +172,7 @@ struct Game {
             Ring r; memset(&r, 0, sizeof r); r.p = p; r.n = norm(flat(p - prev)); r.r = 18; r.gate = true; r.stage = nFree + i; rings.push_back(r); prev = p;
         }
     }
-    void goTitle() { ph = P_TITLE; phT = 0; menu = MN_MAIN; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
+    void goTitle() { splat.on = false; ph = P_TITLE; phT = 0; menu = MN_MAIN; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
 
     void physFile() { if (botOn) { phys = Phys(); if (set.suit) wearSuit(phys); return; } char p[600]; snprintf(p, sizeof p, "%sphysics.cfg", dataDir); savePhys(p); loadPhys(phys, p, set.suit); }
     void wear(bool suit) {      // on the edge, before the click
@@ -180,7 +181,7 @@ struct Game {
         physFile();
         if (builtLv != lv) buildLevel(lv); else if (routes.suit != set.suit) makeRoutes();
         for (Ring& r : rings) { r.state = 0; r.flash = 0; }
-        ph = P_LEDGE; phT = 0; jumpT = 0; menu = MN_NONE; vec3 d = world.out;
+        splat.on = false; splatText = 0; ph = P_LEDGE; phT = 0; jumpT = 0; menu = MN_NONE; vec3 d = world.out;
         score = streak = bestStreak = ringsHit = gatesHit = ringPts = gatePts = pullPts = openPts = landPts = accPts = timePts = 0; pullAlt = openSpeed = landSink = landDist = 0;
         bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = closeF = 0; closePts = 0; freeOn = false; memset(&tk, 0, sizeof tk); backOn = swooping = false; exFlip = tricks = trickPts = nearCount = nearPts = nearLv = 0; memset(stale, 0, sizeof stale); bestTrick = nearCool = kick = swoopLow = backT = 0; kickSide = 1; lastQ = -2; lastTrick = ""; strayT = sideWait = 0; for (Side& d : sides) { d.on = false; d.show = d.held = d.wait = 0; d.kind = -9; } guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = set.suit ? phys.track_pitch : -17; softPitch = bestPitch * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
@@ -204,7 +205,7 @@ struct Game {
         updatePuffs(dt);
         if (menu != MN_NONE) { updateMenu(in); if (ph == P_TITLE) titleTick(dt); return; }
         if (in.pause && ph != P_TITLE && ph != P_RESULTS) { menu = MN_PAUSE; pauseSel = 0; A->play(S_UI, 0.4f); return; }
-        phT += dt;
+        phT += dt; if (splat.on) { splat.tick(world, dt); pos = splat.spot; if (splatText && splat.t > 1.0f && ph == P_LANDED) { pop(splatText, C4(1, 0.3f, 0.3f), 2); splatText = 0; } }      // the words wait until he has been seen
         switch (ph) {
         case P_LEDGE: ledgeTick(dt, in); break;
         case P_FREE: freeTick(dt, in); break;
@@ -381,8 +382,10 @@ struct Game {
         for (Ring& r : rings) if (r.state == 0) r.state = r.gate ? 2 : 3;
         landSink = len(vel); landDist = len2d(pos); ph = P_LANDED; phT = 0; crashed = neverPulled = true; landPts = -500; score += landPts; pos.y = world.ground(pos.x, pos.z); closeNow = 0; twist = open = 0; pullAlt = 0; openSpeed = 0;
         LOG("  hit %s at %.0f m/s, %.0f m out, %.0f m down, t %.1f", tree ? "a tree" : "the ground", landSink, outBy(), world.topY - pos.y, jumpT);
-        pop(tree ? "HIT A TREE -500" : "HIT THE GROUND -500", C4(1, 0.3f, 0.3f), 2); A->play(S_THUD, 1.0f); shake = 1.6f; vel = V(0, 0, 0);
+        crater(); splatText = tree ? "HIT A TREE -500" : splat.wet ? "HIT THE WATER -500" : "HIT THE GROUND -500"; pops.clear(); vel = V(0, 0, 0);
     }
+    void crater() {   // as clay does when it is thrown at the floor, see splat.h
+        splat.start(world, pos, vel, body.F, body.U, camPos, set.suit); pos = splat.spot; A->play(splat.wet ? S_SPLASH : S_SPLAT, 1.0f, rnd(0.92f, 1.06f)); A->play(S_THUD, splat.wet ? 0.6f : 0.9f); shake = 0.7f; }
     void passRing(Ring& r, float dd) {
         r.state = 1; r.flash = 1; streak++; bestStreak = tmax(bestStreak, streak); ringsHit++;
         float kmh = len(vel) * 3.6f; int base = r.gold ? 220 : 100; int spd = (int)(tmax(0.0f, kmh - 190) * 1.6f); float mult = streakMult();
@@ -456,7 +459,7 @@ struct Game {
         else if (landSink < 2.2f && hs < 9) { landPts = 300; pop("FEATHER LANDING +300", C4(0.5f, 1, 0.6f), 1); A->play(S_LAND, 0.5f); }
         else if (landSink < 4.5f) { landPts = 150; pop("STAND UP LANDING +150", C4(0.6f, 1, 0.6f), 1); A->play(S_LAND, 0.6f); }
         else if (landSink < 7.5f) { landPts = 0; pop("SLIDE IN", C4(0.9f, 0.9f, 0.7f), 1); A->play(S_LAND, 0.8f); }
-        else { crashed = true; landPts = -250; pop("CRASH LANDING -250", C4(1, 0.3f, 0.3f), 1); A->play(S_THUD, 0.9f); shake = 1.2f; }
+        else { crashed = true; landPts = -250; pop("CRASH LANDING -250", C4(1, 0.3f, 0.3f), 1); if (landSink > 16) crater(); else { A->play(S_THUD, 0.9f); shake = 1.2f; } }      // the canopy came too late to slow him down
         if (!water) {
             if (landDist < 5) { accPts = 1000; pop("BULLSEYE! +1000", C4(1, 0.9f, 0.2f), 2); A->play(S_CHEER, 0.6f); }
             else if (landDist < 15) { accPts = 600; pop("ON TARGET +600", C4(1, 0.8f, 0.4f), 1); A->play(S_CHEER, 0.4f); }
@@ -714,6 +717,7 @@ struct Game {
                 tvLift = tmax(0.0f, atan2f(o1, b1) + rideDown - 0.60f) * trackView; back = lerpf(back, b1, trackView); over = lerpf(over, o1, trackView); }
             want = f * -back + u * over; look = want + f * 20; camUp = u; }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
+        else if (splat.on) { want = splat.view(); look = splat.N * 0.2f; }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
         if (ph != P_FREE) camUp = norm(camUp + (up + cR * 0.02f - camUp) * (1 - expf(-4 * dt)));      // swings upright under the canopy
         float k = 1 - expf(-9 * dt), ko = ph == P_FREE ? 1 - expf(-lerpf(9, 60, smooth(0.3f, 1.5f, jumpT)) * dt) : k; camOff = camOff + (want - camOff) * ko; lookOff = lookOff + (look - lookOff) * ko;
@@ -743,7 +747,7 @@ struct Game {
         castShadow(fd, dt);
         if (ph != P_TITLE) {
             bool landed = ph == P_LANDED || ph == P_RESULTS;
-            auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px) { px /= tmax(len(eye - pos), 1.0f);
+            auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px) { if (splat.on && landed) { splat.card(out, eye, u, px); return; } px /= tmax(len(eye - pos), 1.0f);
                 if (onSprite()) drawDiverSprite(out, pos + V(0, ph == P_CANOPY ? 1.1f * smooth(0.3f, 1.1f, phT) : 0.0f, 0), body.F, body.U, divePic(), eye, u, px, 0, tvLift);
                 else if (ph == P_LEDGE) { int n = (int)(exPose + 0.5f); vec3 F, U, c = sprStand(n, toes(), dirFrom(yaw, 0), F, U); drawDiverSprite(out, c, F, U, SPR_MOVE + n, eye, u, px); } };      // on the edge he stands on his feet
             if (ph != P_FREE) tvLift = 0; card(fd.spr, camPos, cU, H / (2 * ty)); tvLift = 0;
@@ -751,7 +755,7 @@ struct Game {
                 drone.tick(world, ph == P_LEDGE ? 0 : ph == P_FREE ? 1 : ph == P_CANOPY ? 2 : 3, pos, vel, yaw, body.pitch, jumpT, menu == MN_NONE ? dt : 0);
                 pipUp = damp(pipUp, ph == P_LEDGE || (ph == P_FREE && jumpT < 6) || (ph == P_CANOPY && phT < 6) ? 1.0f : 0.0f, 5, dt); fd.pip = set.drone; fd.pw = 116; fd.ph = 74; fd.px = 8; fd.py = (int)floorf(H - 82 - 44 * pipUp + 0.5f);
                 fd.pcam = drone.eye; fd.pr = drone.R; fd.pu = drone.U; fd.pf = drone.F; fd.pty = drone.fov; fd.ptx = drone.fov * fd.pw / fd.ph; card(fd.spr2, drone.eye, drone.U, fd.ph / (2 * drone.fov)); }
-            if (ph != P_FREE && ph != P_LEDGE) { if (!onSprite()) drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed && !neverPulled) drawCanopy(M, true); }
+            if (ph != P_FREE && ph != P_LEDGE) { if (splat.on && landed) splat.draw(M, world); else if (!onSprite()) drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed && !neverPulled) drawCanopy(M, true); }
             fd.pipDyn = fd.dyn.size(); if (fd.pip && len(drone.eye - camPos) > 1.2f) drone.model(M, now);
             if (ph == P_FREE) { float sp = -vel.y; if (sp > 30) for (const vec3& s : streaks) { vec3 e = s + vel * 0.045f; vec3 sd = norm(cross(e - s, cF)) * 0.04f; M.quad(s - sd, s + sd, e + sd, e - sd, V(0.95f, 0.97f, 1), M_FLAT | M_UNLIT); } }
         }

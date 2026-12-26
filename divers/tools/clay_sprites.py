@@ -24,6 +24,7 @@ def sprites():                                     # the sun stays put, only the
         r.image_settings.compression = 0; LIGHTS.matrix_world = Matrix.Identity(4)
         bg = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = .75
         for i, (el, az), out in todo:
+            if f >= SPL0 and el < 0: np.save(out, np.zeros((NS * 4, NS * 4, 4), np.float16)); continue      # nobody looks at a splat from under the ground
             CAM.matrix_world = At(*C[f]) @ Ro(-el, az, 0) @ At(0, 0, 30); CAM.data.ortho_scale = size[f]; CAM.data.sensor_fit = 'VERTICAL'; r.resolution_x = r.resolution_y = NS * 4; r.resolution_percentage = 100
             if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
             r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.filepath = os.path.join(OBJ, 'sprite.png'); bpy.ops.render.render(write_still=True)
@@ -37,7 +38,7 @@ def pack():                                        # shrink, one palette of 255 
         A = np.load(os.path.join(SPR, f'{framename(i // nv)}_{i % nv:03d}.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1): B += np.roll(c * o[..., None], (dy, dx), (0, 1)); w += np.roll(o, (dy, dx), (0, 1))
-        c = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1); img[i, ..., :3] = np.round(c * 255) * o[..., None]; img[i, ..., 3] = o * 255; q = c[o]; S.append(q[rnd.integers(0, len(q), 14)])
+        c = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1); img[i, ..., :3] = np.round(c * 255) * o[..., None]; img[i, ..., 3] = o * 255; q = c[o]; S.append(q[rnd.integers(0, len(q), 14)] if len(q) else q)
         if i % 600 == 0: print('READ', i, N, flush=True)
     S = np.concatenate(S); boxes = [S]             # median cut, then a few rounds of k-means
     while len(boxes) < 255: k = int(np.argmax([np.ptp(b, 0).max() * len(b) ** .35 if len(b) > 1 else 0 for b in boxes])); b = boxes.pop(k); b = b[np.argsort(b[:, int(np.argmax(np.ptp(b, 0)))])]; boxes += [b[:len(b) // 2], b[len(b) // 2:]]
@@ -54,9 +55,10 @@ def pack():                                        # shrink, one palette of 255 
     for i in range(FIRST, ALL): setpose(i); off[i] -= (np.array(LAY @ Vector(J['com'])) - ref) * J['free']
     EN = dict(box=0, track=1, tuck=2, back=3, start=4, catch=5, dodge=6, dodger=7, pull=8, push=9); at = {'box': 0, 'track': FRAMES - 1, 'push': FRAMES + 4}; num = lambda n: at[n] if n in at else FIRST + AERO.index(n)
     with open(os.path.join(ROOT, 'src', 'sprites_box.inc'), 'w') as f:
-        f.write(f'// made by tools/clay_diver.py (pack): {FRAMES} poses from the box position to the track, {EXITS} from standing on the edge to the box, then {ALL - FIRST} for the aerials, {nv} views each, {NS}x{NS}. The pictures are in sprites.bin. Do not edit.\nstatic const int SPR_MOVE = {FRAMES}, SPR_EXIT = {EXITS}, SPR_FRAMES = {ALL}, SPR_N = {nv}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}; static const float SPR_SIZE = {size[0]:.4f}f;   // meters a frame covers\n')
+        f.write(f'// made by tools/clay_diver.py (pack): {FRAMES} poses from the box position to the track, {EXITS} from standing on the edge to the box, then {min(ALL, SPL0) - FIRST} for the aerials and {max(ALL - SPL0, 0)} for hitting the ground, {nv} views each, {NS}x{NS}. The pictures are in sprites.bin. Do not edit.\nstatic const int SPR_MOVE = {FRAMES}, SPR_EXIT = {EXITS}, SPR_FRAMES = {ALL}, SPR_N = {nv}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}; static const float SPR_SIZE = {size[0]:.4f}f;   // meters a frame covers\n')
         f.write('#define SPR_AERIALS\nstatic const int SPR_KEYS[] = {' + ','.join(str(num(n)) for n in sorted(EN, key=EN.get)) + '};   // the picture of every position, in the order of enum Key\n')
         f.write('static const int SPR_LINKS[][4] = {' + ','.join('{%d,%d,%d,%d}' % (EN[a], EN[b], num(f'{a}-{b}_1'), n) for a, b, n in EDGE) + '};   // from, to, the first picture in between, how many\n')
+        f.write('#define SPR_SPLATS\nstatic const int SPR_SPLAT[][2] = {' + ','.join('{%d,%d}' % (num(n + '_0'), len(L)) for n, L, _, _ in SPLATS) + '};   // hitting the ground: on his belly, head first, on his back. The first picture and how many. Their middle is where he hit, not his belly\n') if ALL == FIRST + len(AERO) else None
         f.write('static const float SPR_COVER[] = {' + ','.join('%.4ff' % v for v in size[:ALL]) + '};   // meters, per pose\n')
         f.write('static const float SPR_OFF[][3] = {' + ','.join('{%.4ff,%.4ff,%.4ff}' % tuple(o) for o in off[:ALL]) + '};   // from his belly to the middle of the picture, per pose\n')
         X = [(setpose(FRAMES + i), (LEAN, *TOE))[1] for i in range(EXITS)]; f.write('static const float SPR_STEP[][3] = {' + ','.join('{%.1ff,%.4ff,%.4ff}' % x for x in X) + '};   // the exit poses: how far he leans forward in degrees, and what he stands on, from his belly: along his back, toward his head\n')

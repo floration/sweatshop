@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_RING, S_GOLD, S_MISS, S_GATE, S_DEPLOY, S_HARD, S_LAND, S_THUD, S_SPLASH, S_CHEER, S_BEEP, S_UI, S_UI2, S_JUMP, S_MEDAL, S_TALLY, S_GREEN, S_CRACK, S_COUNT };
+enum Snd { S_RING, S_GOLD, S_MISS, S_GATE, S_DEPLOY, S_HARD, S_LAND, S_THUD, S_SPLASH, S_CHEER, S_BEEP, S_UI, S_UI2, S_JUMP, S_MEDAL, S_TALLY, S_GREEN, S_CRACK, S_SPLAT, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -40,6 +40,9 @@ struct Audio {
         make(S_MEDAL, 1.8f, [&](float t) { const float NT[5] = { 72, 76, 79, 84, 88 }; float s = 0; for (int k = 0; k < 5; k++) { float u = t - k * 0.09f; if (u > 0) s += bellish(u, mtof(NT[k]), k == 4 ? 1.8f : 5); } return s; });
         make(S_TALLY, 0.05f, [&](float t) { return sinf(2 * PI * 1900 * t) * expf(-t * 90); });
         a = b = 0; make(S_CRACK, 0.42f, [&](float t) { float x = n(), u = (t - 0.10f) / 0.055f, cut = 0.10f + 0.55f * expf(-u * u); a += (x - a) * cut; b += (a - b) * 0.12f; float snap = t > 0.095f ? n() * expf(-(t - 0.095f) * 160) * 1.3f : 0; return (a - b) * (0.15f + expf(-u * u * 0.35f)) * 1.6f * (1 - smooth(0.25f, 0.42f, t)) + snap; });      // the air slapping past something close
+        {   float lo = 0, bd = 0, ph1 = 0; make(S_SPLAT, 1.1f, [&](float t) {      // a lump of wet clay on a board: the slap, the squelch as it spreads, and a few bits that land late
+                float x = n(), f = 260 + 900 * expf(-t * 16) + 260 * smooth(0.10f, 0.34f, t), g = 2 * sinf(PI * f / RATE); lo += g * bd; bd += g * (x - lo - 0.32f * bd); float wet = bd * (expf(-t * 13) * 1.6f + 0.55f * smooth(0.05f, 0.12f, t) * expf(-(t - 0.05f) * 9) * (0.55f + 0.45f * sinf(2 * PI * 31 * t * (1 - 0.6f * t))));
+                ph1 += (46 + 95 * expf(-t * 26)) / RATE; float body = sinf(2 * PI * ph1) * expf(-t * 11) * 2.2f, late = 0; const float AT[5] = { 0.36f, 0.45f, 0.58f, 0.66f, 0.85f }; for (int k = 0; k < 5; k++) { float u = t - AT[k]; if (u > 0) late += (sinf(2 * PI * (150 + 40 * k) * u) * 0.5f + x * 0.35f) * expf(-u * 70) * (0.5f - 0.06f * k); } return body + wet * 1.5f + late; }); }
         make(S_GREEN, 0.5f, [&](float t) { return (sinf(2 * PI * 660 * t) + sinf(2 * PI * 990 * t) * 0.5f) * (t < 0.2f || (t > 0.28f && t < 0.48f) ? 1.0f : 0.0f) * 0.6f; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
