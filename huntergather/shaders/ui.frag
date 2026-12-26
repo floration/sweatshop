@@ -8,7 +8,7 @@ layout(location = 0) out vec4 o;
 float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 void main() {
     int m = int(k.w + 0.5); o = c;
-    if (m == 12) { vec4 q = compass(uv, k.x, k.y, k.z); o = vec4(q.rgb, q.a * c.a); return; }
+    if (m == 12) { if (min(c.r, min(c.g, c.b)) < 0.999) rimColor = pow(c.rgb, vec3(2.2)); vec4 q = compass(uv, k.x, k.y, k.z); o = vec4(q.rgb, q.a * c.a); return; }
     if (m == 13) { vec4 q = riverStone(uv, k.x, k.y); o = vec4(q.rgb, q.a * c.a); return; }   // a stone to throw
     if (m == 1) { float d = texture(font, uv).r, w = fwidth(d) * 0.75; o.a *= smoothstep(0.5 - w, 0.5 + w, d + k.x); return; }
     if (m == 2) { vec4 t = texture(icons, uv); o = vec4(mix(t.rgb, c.rgb, k.x), t.a * c.a); return; }

@@ -1,6 +1,7 @@
 // The compass: a chunky toy bowl with a koi in it that always swims north, after the old compasses that were a magnetic fish floating in water. A red bead with an N rolls around on the rim.
 // Really three dimensional, one ray for each point. The bowl has the radius 1, x right, y up, z to the viewer
 struct Dish { float north, bend; };      // where north is, clockwise from up; how far the tail swings out
+vec3 rimColor = vec3(1.00, 0.56, 0.055);      // another one with the color themes, see themes.h
 vec2 turned(vec2 p, float a) { float x = cos(a), y = sin(a); return vec2(p.x * x - p.y * y, p.x * y + p.y * x); }
 float egg(vec3 p, vec3 r) { float a = length(p / r), b = length(p / (r * r)); return a * (a - 1.0) / max(b, 1e-4); }
 float melt(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
@@ -20,7 +21,7 @@ vec4 toyRay(vec2 uv, mat3 R, Dish m, float w) {
     vec3 ro = R * vec3(uv, 1.5), rd = R * vec3(0, 0, -1); float t = 0.6; vec2 h; for (int i = 0; i < 56; i++) { h = toyMap(ro + rd * t, m); if (h.x < 0.0015 || t > 2.8) break; t += h.x * 0.92; } if (h.x > 0.01) return vec4(0);
     vec3 p = ro + rd * t, n = vec3(0); for (int i = 0; i < 4; i++) { vec3 e = vec3((i + 3 >> 1) & 1, i >> 1, i & 1) * 2.0 - 1.0; n += e * toyMap(p + e * 0.003, m).x; } n = normalize(n);
     vec3 alb; int k = int(h.y + 0.5); vec2 q = turned(p.xy, m.north);
-    if (k == 0) alb = vec3(1.00, 0.56, 0.055);
+    if (k == 0) alb = rimColor;
     else if (k == 1) { float l = length(p.xy); alb = mix(vec3(0.10, 0.62, 0.68), vec3(0.055, 0.46, 0.58), smoothstep(0.30, 0.34, l)); }      // two flat blues, deeper toward the rim
     else if (k == 2) { vec2 c = p.xy - 0.785 * vec2(sin(m.north), cos(m.north)); float d = min(min(seg(c, vec2(-0.058, -0.075), vec2(-0.058, 0.075)), seg(c, vec2(0.058, -0.075), vec2(0.058, 0.075))), seg(c, vec2(-0.058, 0.075), vec2(0.058, -0.075))) - 0.026; alb = mix(vec3(0.86, 0.065, 0.050), vec3(1.0, 0.97, 0.92), clamp(0.5 - d / w, 0.0, 1.0)); }
     else if (k == 3) alb = vec3(1.0, 0.94, 0.82);

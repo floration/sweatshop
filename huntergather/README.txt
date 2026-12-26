@@ -206,7 +206,8 @@ there. Delete both, or pick New game, to start over.
 
 The picture has a tilt shift effect, as if it were a photo of a small model:
 sharp around the curator, soft in front and behind. Pause has a button for
-strong, soft or off.
+strong, soft or off. The button below it, Colors, goes through the color themes
+of the menus: Classic, Lagoon, Wisteria, Peach, Bubblegum and Midnight.
 
 Walk behind a tree or a house and a bubbly hole with a white rim pops open in
 it, so you never lose sight of the curator.
