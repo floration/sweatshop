@@ -151,6 +151,8 @@ farther down than he does: he sits at the bottom of the picture, cut off at the 
 (tvHead, tvTilt and tvSize in src\game.h). The lens opens up with his speed across, slowly at first and more and more toward full speed: about
 76 degrees up and down when the track starts to carry, 90 flat out up high, and the last stretch to 103 only comes flat out close to the ground
 (lensFor and lensTick). It swings upright again once the canopy is out.
+When you jump, the camera starts exactly where you were looking and swings around behind him, starting and stopping gently. The farther it
+has to go the longer it takes, 1.1 to 2.8 seconds (swing in src\game.h). Close to the wall it slides in toward him to stay out of the rock.
 It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
@@ -225,4 +227,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

@@ -59,7 +59,7 @@ struct Game {
     std::vector<Tally> tally; float resT; int shown, medal, total; bool newBest, medalPlayed;
     // camera
     vec3 camOff, lookOff, camPos, cR, cU, cF; float tx, ty, shake;
-    vec3 rideF, rideU, camUp; float rideDown; vec3 shLight, shSpot; float shFar; Drone drone; float pipUp; bool spyOn = false, spyMan = false; float edYaw = 0, edPitch = 0, edYawS = 0, edPitchS = 0, edDist = 4, swYaw = 0, swPitch = 0, swDist = 4, swTurn = 0; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
+    vec3 rideF, rideU, camUp; float rideDown; vec3 shLight, shSpot; float shFar; Drone drone; float pipUp; bool spyOn = false, spyMan = false; float edYaw = 0, edPitch = 0, edYawS = 0, edPitchS = 0, edDist = 4, swYaw = 0, swPitch = 0, swTime = 1, swIn = 1, swPull = 1, swPullV = 0; bool swNew = false; vec3 swAt; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
                         // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
     MenuId menu; int sel, setSel, pauseSel; float menuT;
@@ -247,7 +247,7 @@ struct Game {
     // flip: he goes over forward (1) or backward (-1) right off the edge, for as long as the key is held
     void leap(float mx, int flip = 0) {
         vec3 h = dirFrom(yaw, 0), F, U, p = sprStand(4, toes(), h, F, U); float q = smooth(EX_PERFECT * 0.7f, 1.0f, fabsf(mx)), x = mx > 0 ? q : -q;
-        { vec3 r = p - edgeEye(edYawS, edPitchS, edDist); swDist = tmax(len(r), 0.3f); swYaw = len2d(r) > 0.05f ? yawOf(flat(r)) : edYawS; swPitch = asinf(clampf(r.y / swDist, -1, 1)); swTurn = wrapAngle(yaw - swYaw); }      // from here the camera swings around behind him
+        { vec3 r = edgeEye(edYawS, edPitchS, edDist) - p, f = dirFrom(edYawS, edPitchS), x = dirFrom(edYawS + PI * 0.5f, 0); swAt = V(dot(r, x), dot(r, cross(x, f)), dot(r, f)); swNew = true; swIn = 0; }      // from here the camera swings around behind him, see swing()
         camOff = camOff - (p - pos); lookOff = lookOff - (p - pos); ph = P_FREE; phT = 0; jumpT = 0; exS = 2; exT = 0; exLine = EX_REACH; pos = p; vel = dirFrom(yaw + x * 0.45f, 0) * lerpf(3.6f, 2.0f, q) + V(0, lerpf(1.3f, 0.6f, q), 0); prevPos = pos;
         body.reset(pos, vel, yaw); body.F = F; body.U = U; body.R = cross(F, U); body.angles(); body.course = yaw; body.daze = 1.7f * sqrtf(q);
         body.w = body.R * -0.9f + V(0, -2.3f * x, 0) + F * (1.5f * x);
@@ -689,6 +689,22 @@ struct Game {
         float p = clampf((len2d(vel) - 8) / 37, 0, 1), in = tmax(body.ease(), body.walk.w(K_BACK)), to = in * (0.8f * powf(p, 2.4f) + 0.2f * p * smooth(54, 68, len(vel))), near1 = jumpT > 5 ? 1 - smooth(10, 55, agl()) : 0;
         tvRush = damp(tvRush, to, to > tvRush ? 2.5f : 1.5f, dt); tvLow = damp(tvLow, near1, near1 > tvLow ? 2.0f : 1.2f, dt); }
     float trackingFast() const { return tmax(body.ease(), body.walk.w(K_BACK)) * tmax(smooth(16, 36, len2d(vel)), smooth(58, 72, len(vel))); }
+    // off the edge the camera goes around him, from exactly how the player had it to its place behind his back: a turn left or right and one up or down
+    // that fade out on top of wherever its place is by then. The farther it has to go the longer it takes, and it starts and stops gently
+    void swing(vec3 want, vec3 look, vec3& off, vec3& see, vec3& top) {
+        vec3 f = norm(look - want), r = norm(cross(f, camUp)), u = cross(r, f);
+        if (swNew) { swNew = false; swYaw = wrapAngle(edYawS - yawOf(flat(f + u))); swPitch = edPitchS; swPull = 1; swPullV = 0; float d = swPitch - asinf(clampf(f.y, -1, 1)); swTime = 1.1f + 0.5f * sqrtf(swYaw * swYaw + d * d); }
+        float t = clampf(jumpT / swTime, 0, 1), k = 1 - t * t * t * (t * (t * 6 - 15) + 10); vec3 at = mix(V(dot(want, r), dot(want, u), dot(want, f)), swAt, k); swIn = t < 1 ? tmin(1 - k, 0.9999f) : 1;
+        const vec3 up = V(0, 1, 0); float a = -swYaw * k, c = cosf(a), s = sinf(a); f = Body::turned(f, up, c, s); r = Body::turned(r, up, c, s); a = (swPitch - asinf(clampf(f.y, -1, 1))) * k; c = cosf(a); s = sinf(a); f = Body::turned(f, r, c, s); u = cross(r, f);
+        off = r * at.x + u * at.y + f * at.z; see = f; top = u; camOff = want; lookOff = look; }
+    // close to the wall the camera comes nearer to him instead of going into the rock or popping up on top of it. It looks a moment ahead, so it is already
+    // on its way when the rock gets there. 1: all the way out where it wants to be
+    float roomFor(vec3 from, vec3 off, float m) const { 
+        for (float d = 0.2f; d < 1.0001f; d += 0.04f) { vec3 q = from + off * d; if (q.y >= world.ground(q.x, q.z) + m) continue; float a = d - 0.04f, b = d; for (int i = 0; i < 5; i++) { float c = (a + b) * 0.5f; q = from + off * c; if (q.y < world.ground(q.x, q.z) + m) b = c; else a = c; } return tmax(a, 0.2f); }
+        return 1; }
+    vec3 offTheWall(vec3 off, float m, float dt) {
+        if (ph != P_FREE || jumpT > 6) { swPull = 1; swPullV = 0; return off; } float to = 1, now1 = roomFor(pos, off, m); for (int i = 0; i < 7; i++) { float s = i * 0.09f; to = tmin(to, roomFor(pos + vel * s + V(0, -4.9f * s * s, 0), off, m)); }
+        const float w = swPull > now1 ? 24.0f : to < swPull ? 12.0f : 3.5f; swPullV += (w * w * (to - swPull) - 2 * w * swPullV) * dt; swPull = clampf(swPull + swPullV * dt, 0.2f, 1); float hard = roomFor(pos, off, 0.08f); if (swPull > hard) { swPull = hard; swPullV = tmin(swPullV, 0.0f); } return off * swPull; }
     void camera(float dt) {
         vec3 h = dirFrom(yaw, 0), up = V(0, 1, 0); vec3 want, look; float spd = len(vel); float fovT = 0.75f;
         if (spyOn) { camPos = spyC; setBasis(norm(spyAt - spyC)); ty = spyMan ? 0.36f : 0.6f; tx = ty * W / (float)H; return; }
@@ -726,11 +742,9 @@ struct Game {
         // the air never lets the camera sit still, however well he flies: a small rattle that grows with his airspeed and comes in gusts
         float buf = ph == P_FREE ? smooth(12, 65, len(body.air)) * (0.7f + 0.3f * sinf(now * 1.9f) * sinf(now * 3.1f + 1)) : 0; auto rattle = [&](float f, float p) { return 0.6f * sinf(now * f + p) + 0.4f * sinf(now * f * 1.73f + p * 2); };
         vec3 jolt = cR * (rattle(43, 0) * 0.0065f * buf) + cU * (rattle(51, 2) * 0.0085f * buf); sh = sh + cR * (rattle(37, 4) * 0.022f * buf) + cU * (rattle(46, 1) * 0.03f * buf);
-        if (kick > 0) sh = sh - cR * (kickSide * 0.38f * kick * kick * cosf((1 - kick) * 9)); vec3 off = camOff, see = norm(lookOff - camOff), top = camUp; float in = ph == P_FREE ? smooth(0, 0.95f, jumpT) : 1;
-        if (in < 1) {   // off the edge it goes around him, not through him, from wherever the player had it to its place behind his back
-            vec3 r = -want; swTurn += wrapAngle(yaw - swYaw - swTurn); float l = len(r), p1 = atan2f(r.y, dot(r, h)), y = swYaw + swTurn * in, q = lerpf(swPitch, p1, in), fin = smooth(0.6f, 1, in); vec3 d = dirFrom(y, q);
-            off = mix(d * -lerpf(swDist, l, in), want, fin); see = norm(d * (1 - fin) + norm(look - want) * fin); top = norm(mix(dirFrom(y, q + PI * 0.5f), camUp, fin)); }
-        camPos = pos + off + sh; float gc = world.ground(camPos.x, camPos.z) + lerpf(0.3f, 1.5f, in); if (camPos.y < gc) camPos.y = gc;
+        if (kick > 0) sh = sh - cR * (kickSide * 0.38f * kick * kick * cosf((1 - kick) * 9)); vec3 off = camOff, see = norm(lookOff - camOff), top = camUp; float in = 1;
+        if (ph == P_FREE && swIn < 1) { swing(want, look, off, see, top); in = swIn; }
+        off = offTheWall(off, 0.4f, dt); camPos = pos + off + sh; float gc = world.ground(camPos.x, camPos.z) + lerpf(0.3f, 1.5f, in); if (ph == P_FREE && jumpT < 6) gc = tmin(gc, tmax(pos.y - 1, camPos.y)); if (camPos.y < gc) camPos.y = gc;
         setBasis(norm(see + jolt), top + cR * (rattle(33, 3) * 0.006f * buf)); ty = ty + (fovT - ty) * k; tx = ty * W / (float)H;
     }
     void setBasis(vec3 f, vec3 u = V(0, 1, 0)) { cF = f; vec3 r = cross(f, u); if (len(r) < 0.05f) r = cR - f * dot(cR, f); cR = norm(r); cU = cross(cR, f); }
