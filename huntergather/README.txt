@@ -206,7 +206,8 @@ compiled again; otherwise the committed ones in src\spv are used.
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
-              shore.glsl the foam and wet sand that both sides of a beach share
+              shore.glsl the foam and wet sand that both sides of a beach share,
+              sand.glsl the ripples in dry sand
   data\       pack.bin: models, the island, textures, icons. Goes into the exe,
               and so do the lists in data\kinds: one line for every find of the
               212 families, with its colors, pattern, shape, where and when it is
