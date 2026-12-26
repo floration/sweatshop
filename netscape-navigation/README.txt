@@ -42,7 +42,8 @@ CONTROLS
                    that can go, Backspace undoes, F2 deals. Avoid the spiders.
                    Leaving the window during a chase makes it worse, and so does
                    winning. Game, Dev: deals cards that are proven to be winnable.
-                   Dead spiders can be knocked around with a fast mouse
+                   Dead spiders can be knocked around with a fast mouse. Settings,
+                   Card back... has 16 of them; the spiders wait while it is open
   Plomp Season     click shoots a gumball, right-click, Space or R reloads. The
                    edges of the picture, arrows or A and D look around. 80 seconds.
                    Far away is worth more. Some of the scenery can be shot too
@@ -74,6 +75,13 @@ CONTROLS
                    up, 60 is a normal velocity. The arrow at the bottom is the wind. The
                    other one misses twice, his third throw nearly always hits and his
                    fourth always does. F2 brings two other leaders
+  The Wagon Queen  2,000 miles to Gravyland, with Dad. The number keys or the arrows and
+                   Enter choose, the mouse works too. Pick a job (less money, more
+                   points), type the names, buy gas, snacks, patience and underwear. On
+                   the road Space stops at the side: rest there when somebody is sick.
+                   When the morale is empty, Dad turns the car around. At the buffet the
+                   mouse is the tongs: no green things, and hold still when the man
+                   looks over his newspaper. Stones you write on stay for the next trip
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -138,7 +146,8 @@ BUILDING
   with sound only the mixer and the sound card (muted), with bag only Face Baguette,
   with hoover only Hoover! (a bot cleans the kitchen six times), with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
-  in 150 cities). The word music writes all .mid files again and plays
+  in 150 cities), with wagon only The Wagon Queen (1200 vacations), with cards only the
+  card backs. The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
@@ -217,6 +226,8 @@ WHERE THINGS ARE
   src\apple.h      Apple Eater, the snake game with one row
   src\mine.h       Minefinder, one mine and one click
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
+  src\cardbacks.h  the 16 card backs. A new one is a painter and a row in CARD_BACKS (and
+                   SPI_BACKS in state.h)
   src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery
   src\baguette.h   Face Baguette: the window, keys, sounds, waltz and the panel
   src\bag_play.h   its rules: how the ball rolls, points, and what he wants (BAG_JOBS)
@@ -247,7 +258,11 @@ WHERE THINGS ARE
   src\leaders.h    World Leaders: the cast, the screens, the sounds
   src\leaders_play.h    its rules: the city as one bit per dot, how a pile flies, how the
                    other leader aims and types. src\test_leaders.h plays it
-  assets\dos\      its font, Modern DOS 8x16 by Jayvee Enaguas (public domain, CC0)
+  src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
+  src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
+  src\wagon_trip.h      its rules, hour by hour, and the buffet
+  src\wagon_art.h       its pictures: the car, the family, the 12 stops, the stones
+  assets\dos\      the font of World Leaders, Modern DOS 8x16 by Jayvee Enaguas (public domain, CC0)
   src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)

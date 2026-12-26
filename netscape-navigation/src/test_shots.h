@@ -2,7 +2,7 @@
 // it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
 #pragma once
 
-static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "hateris" };
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "hateris" };
 
 static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
 static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
@@ -56,6 +56,10 @@ static void takeShots() {
         auto* w = (LeadersWin*)openGame("leaders"); frames(12); key(VK_SPACE); frames(12); key(VK_SPACE); frames(2); w->g = Rng(5); w->cast[0] = 0; w->cast[1] = 2; w->round();
         auto throw_ = [&](int a, int v) { IN_.ch = num(a); frames(1); key(VK_RETURN); frames(1); IN_.ch = num(v); frames(1); key(VK_RETURN); frames(1); }; auto ours = [&] { int n = 0; while (!(w->turn == 0 && w->phase == LeadersWin::ASK) && w->winner < 0 && n++ < 3000) frames(1); };
         throw_(50, 45); ours(); throw_(55, 55); ours(); if (w->winner < 0) { throw_(62, 66); frames(28); } takeShot("leaders", inside(w, WL_W, WL_H), .6f, 24, 0); closeAll();
+    }
+    {   // on the road in the corn, and somebody asks
+        auto* w = (WagonWin*)openGame("wagon"); w->t.start(1, { "Mom", "Kevin", "Tiffany", "Grandma" }, {}, 5); WgTrip& t = w->t; t.miles = 640; t.next = 4; t.here = -1; t.gas = 31; t.snacks = 40; t.patience = 22; t.underwear = 15; t.tires = 1; t.hour = 14; t.day = 2;
+        w->to(WagonWin::ROAD); w->scroll = 5230; frames(8); w->bark = { { "Are we there yet?", 2, .01f } }; frames(1); takeShot("wagon", inside(w, WG_W * 2, WG_H * 2), .5f, 64, 0); closeAll();
     }
     { auto* w = (HaterisWin*)openGame("hateris"); key(VK_RETURN); frames(2); for (int i = 0; i < 11 && w->st == HaterisWin::PLAY; i++) { hateBot(w->pit); if (w->pit.over) break; w->piece(); } frames(20); takeShot("hateris", whole(w), .7f, 48, 0); closeAll(); }
 }

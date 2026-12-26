@@ -421,6 +421,55 @@ The following was signed by all parties, on the roof, with gloves.
 No. We made them up. We have received <b>four letters</b> from people who recognized themselves, and we are keeping those.
 > "What is it made of?"
 We have looked into it. We would not do that again.
+=== www.the-wagon-queen.com
+kind game
+game wagon
+title The Wagon Queen
+button WAGON / QUEEN
+line ARE WE THERE YET
+motif globe,cheese,sunflower,hourglass
+trend 8-bit
+topic Gardens
+owner Dad
+colors F0E0B0 402010 6C9C48 A8662C
+words wagon queen vacation family trip road car trail dad gravyland gas buffet underwear snacks patience tombstone game
+--- index | 2,000 MILES. ONE DAD | we are not lost
+You are a <b>family</b>. You are in a <b>station wagon</b>. Her name is on the side, so that she can be returned. At the end of the road is Gravyland, and Dad knows the way.
+@ wagon | Day 2. Everybody is still a person
+- 12 stops, and one of them is a hole
+- Dad. He can not be talked to
+- 6 things to have, among them dysentery
+- A buffet with a man who looks at you
+- Real wood, printed
+- If somebody dies you may write on the stone. <b>The stone stays.</b> You will pass it on the next vacation, and somebody will be hungry
+> "Are we there yet?" - Kevin, 9
+> "Are we there yet?" - Kevin, 9
+# What it is about
+Most games are about getting somewhere. This one is about the car.
+--- packing | What to take along | a list on the fridge
+Dad has a job, and the job decides how much is in the envelope:
++ Dad ; In the envelope ; Points
++ Dentist ; $800 ; x 1
++ Substitute teacher ; $640 ; x 2
++ Inventor ; $560 ; x 3
+Then there is a shop, and then there is the rest of your life.
+| Gas        $6 for 5 gallons. She drinks
+| Snacks     $5 for 5 pounds. Gone before the corner
+| Patience   $10 for 5 ounces. Every question takes one
+| Underwear  $15 for 5 pairs. One each, every morning
+| Tires      $28. They are round when they are new
+When the patience is empty they take it out of the <b>morale</b>. When the morale is empty, Dad turns the car around. He has been saying it for eleven years. <b>He will do it.</b>
+--- buffet | How to eat at a buffet | grandpa, whispering
+It costs $6 and it goes by on three belts. You have the tongs. You have twenty seconds. I have done this since the war, and it was not a big war.
+- Grab what goes by
+- Not the green things. They were not made green
+- 28 pounds fit into the pockets of one family. I have measured the family
+- When the newspaper <b>rustles</b>, stop. When it comes down, you are furniture
+- It is $5 for every time he sees you. He enjoys it
+# And if somebody gets sick
+Rest for a few hours. It helps more than driving. Dad will say it does not, and he will say it while he is driving.
+> "There is a trash can at every stop that gives advice." - Barb
+Do not take the advice.
 === www.hateris.com
 kind game
 game hateris

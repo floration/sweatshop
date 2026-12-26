@@ -2,8 +2,9 @@
 // They walk across the window, and now and then one notices your cursor. If it bites, the game is over.
 // Leave the window during a chase and they break through its frame and come after you across the desktop.
 #pragma once
+#include "cardbacks.h"
 
-static const int KW = 71, KH = 96, KX = 82;   // a card, and the step from pile to pile
+static const int KX = 82;   // the step from pile to pile
 struct Cards {   // the rules, without any picture. A card is suit * 13 + rank; +64 when it lies face up. Suits: spades, hearts, clubs, diamonds
     enum { STOCK, WASTE, FOUND, TAB = 6, PILES = 13 }; std::vector<u8> p[PILES]; std::vector<std::array<std::vector<u8>, PILES>> old;
     static int rank(u8 c) { return (c & 63) % 13; } static int suit(u8 c) { return (c & 63) / 13; } static bool red(u8 c) { return suit(c) & 1; } static bool up(u8 c) { return (c & 64) != 0; }
@@ -30,25 +31,50 @@ struct Cards {   // the rules, without any picture. A card is suit * 13 + rank; 
     }
 };
 // ---- the deck, painted once
-static u32 KFACE[53][KW * KH]; static u8 KOK[53];
+static u32 KFACE[52][KW * KH]; static u8 KOK[52];
 static bool pipIn(int s, float u, float v) {   // -1..1 both ways
     auto ci = [](float a, float b, float r) { return a * a + b * b < r * r; }; auto heart = [&](float a, float b) { return ci(fabsf(a) - .46f, b + .38f, .52f) || (b > -.30f && b < .98f && fabsf(a) < (.98f - b) * .76f); }; auto stem = [](float a, float b) { return b > .2f && b < .98f && fabsf(a) < .10f + .38f * sat((b - .55f) / .43f); };
     switch (s) { case 0: return heart(u, .15f - v * 1.12f) || stem(u, v); case 1: return heart(u, v); case 2: return ci(u, v + .48f, .44f) || ci(fabsf(u) - .48f, v - .16f, .44f) || ci(u, v, .3f) || stem(u, v); default: return fabsf(u) * 1.25f + fabsf(v) < 1; }
 }
 static void pip(int cx, int cy, int r, int s, bool flip = false) { for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (pipIn(s, i / (r + .3f), (flip ? -j : j) / (r + .3f))) dot1(cx + i, cy + j, s & 1 ? 0xC81420 : 0x101014); }
-static const u32* cardPic(int c) {   // 52 is the back
+static const u32* cardPic(int c) {   // the front of a card
     u32* q = KFACE[c]; if (KOK[c]) return q; Surf s = { q, KW, KH, { 0, 0, KW, KH } }, *o = SF; SF = &s; bool ok = true;
-    if (c == 52) { fillB(0, 0, KW, KH, 0xFFFFFF); fillB(4, 4, KW - 8, KH - 8, 0x7A1420); ClipTo k({ 5, 5, KW - 10, KH - 10 }); for (int j = 5; j < KH - 5; j++) for (int i = 5; i < KW - 5; i++) { float x = i - 35.f, y = j - 47.5f, a = atan2f(y, x) / TAU * 12, l = hypotf(x, y), f = fabsf(a - floorf(a + .5f)), sag = 1 - .16f * (1 - 4 * f * f); (void)a; bool th = f * l * .52f < .5f; float ring = l / sag / 9.5f; ring -= floorf(ring); dot1(i, j, th || ring * 9.5f < 1.05f ? 0xE8C8B8 : 0x9A1C2A); } for (int j = -5; j <= 5; j++) for (int i = -4; i <= 4; i++) if (i * i * 1.4f + j * j < 22) dot1(35 + i, 48 + j, 0x140A0C); for (int e : { -1, 1 }) for (int n = 0; n < 4; n++) for (int t = 0; t < 9; t++) dot1(35 + e * (4 + t), 48 - 6 + n * 4 + (n < 2 ? -1 : 1) * (t < 4 ? t : 7 - t) * (n % 3 ? 1 : 2) / 2, 0x140A0C); }
-    else {
+    {
         const int r = c % 13, su = c / 13; const u32 ink = su & 1 ? 0xC81420 : 0x101014; static const char* const N[] = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }; fillB(0, 0, KW, KH, 0xFFFFFF); auto corner = [&] { int tw = textW(UIB(), N[r]); ut(9 - tw / 2, 4, N[r], ink, true); pip(8, 21, 4, su); }; corner(); for (int j = 0; j < KH / 2; j++) for (int i = 0; i < KW; i++) q[(KH - 1 - j) * KW + KW - 1 - i] = q[j * KW + i];
         if (r >= 10) { static const char* const M[] = { "clown", "witch", "wizard" }; fillB(16, 8, KW - 32, KH - 16, su & 1 ? 0xF6E3C0 : 0xD8E2EE); lineB(16, 8, KW - 32, KH - 16, 0x26315C); lineB(18, 10, KW - 36, KH - 20, 0xC79A2A); auto g = POOL.ready(iconPic(M[r - 10], 48)); if (g) { ClipTo k({ 17, 9, KW - 34, KH - 18 }); blitTo(*g, 0, 35 - g->w / 2, 48 - g->h / 2, g->w, g->h); } else ok = false; pip(24, 18, 4, su); pip(KW - 25, KH - 19, 4, su, true); }
         else if (!r) pip(35, 48, 15, su); else {
             struct P { int x; float y; }; static const std::vector<P> L[] = { { { 1, 0 }, { 1, 1 } }, { { 1, 0 }, { 1, .5f }, { 1, 1 } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 1, .5f } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 0, .5f }, { 2, .5f } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 0, .5f }, { 2, .5f }, { 1, .25f } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 0, .5f }, { 2, .5f }, { 1, .25f }, { 1, .75f } }, { { 0, 0 }, { 2, 0 }, { 0, .333f }, { 2, .333f }, { 0, .667f }, { 2, .667f }, { 0, 1 }, { 2, 1 }, { 1, .5f } }, { { 0, 0 }, { 2, 0 }, { 0, .333f }, { 2, .333f }, { 0, .667f }, { 2, .667f }, { 0, 1 }, { 2, 1 }, { 1, .167f }, { 1, .833f } } };
             for (auto& a : L[r - 1]) pip(22 + a.x * 13, 15 + (int)(a.y * 65 + .5f), 6, su, a.y > .51f); }
     }
-    lineB(0, 0, KW, KH, 0x303030); for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { u32 e = i + j ? 0x303030 : 0xFF000000; q[j * KW + i] = q[j * KW + KW - 1 - i] = q[(KH - 1 - j) * KW + i] = q[(KH - 1 - j) * KW + KW - 1 - i] = i + j == 2 ? q[2 * KW + 2] : e; } SF = o; KOK[c] = ok; return q;
+    trimCard(q); SF = o; KOK[c] = ok; return q;
 }
-static void putCard(int x, int y, u8 c) { const u32* q = cardPic(Cards::up(c) ? c & 63 : 52); Box b = meet({ x, y, KW, KH }, SF->c); for (int j = b.y; j < b.y + b.h; j++) for (int i = b.x; i < b.x + b.w; i++) { u32 k = q[(j - y) * KW + i - x]; if (k != 0xFF000000) SF->p[(size_t)j * SF->w + i] = k; } }
+static void putCard(int x, int y, u8 c) { putPic(x, y, Cards::up(c) ? cardPic(c & 63) : backPic(GS.spiBack)); }
+
+// ---- choosing the back of the cards: a panel over the table. The spiders wait while it is open
+struct BackPicker {
+    static const int COLS = 4, CW = 140, CH = 102, W = COLS * CW + 12, H = 22 + SPI_BACKS / COLS * CH + 36;
+    bool open = false;
+    static Box cell(Box f, int i) { return { f.x + 6 + i % COLS * CW, f.y + 24 + i / COLS * CH, CW, CH }; }
+    static Box place(int x, int y, int w, int h) { return { x + (w - W) / 2, y + (h - H) / 2, W, H }; }
+    static void choose(int i) { if (i == GS.spiBack) return; GS.spiBack = i; sClick(); saveState(); }
+    void run(Box f, bool act) {   // f: where place() put it
+        if (act) {
+            const int i = GS.spiBack; int to = i;
+            if (keyHit(VK_LEFT)) to = i - 1; if (keyHit(VK_RIGHT)) to = i + 1; if (keyHit(VK_UP)) to = i - COLS; if (keyHit(VK_DOWN)) to = i + COLS;
+            if (to >= 0 && to < SPI_BACKS) choose(to);
+            if (keyHit(VK_RETURN) || keyHit(VK_ESCAPE)) open = false;
+        }
+        bevel(f.x, f.y, f.w, f.h, false); ut(f.x + 10, f.y + 9, "Click on a card back. The spiders are waiting.");
+        for (int i = 0; i < SPI_BACKS; i++) {
+            const Box c = cell(f, i); const bool on = i == GS.spiBack;
+            if (on) fillB(c.x, c.y, c.w - 2, c.h - 1, U_SEL); else if (hot(c)) lineB(c.x, c.y, c.w - 2, c.h - 1, U_LO);
+            putPic(c.x + 3, c.y + 2, backPic(i));
+            int y = c.y + 6; for (auto& l : wrapText(UI(), CARD_BACKS[i].name, CW - KW - 12)) { ut(c.x + KW + 8, y, l, on ? 0xFFFFFF : U_INK); y += 14; }
+            if (IN_.press && hot(c)) { choose(i); if (IN_.dbl) open = false; }
+        }
+        if (button(f.x + f.w - 88, f.y + f.h - 31, 80, 24, "OK")) { sClick(); open = false; }
+    }
+};
 
 // ---- the spiders
 static const float PI_ = TAU / 2;
@@ -88,7 +114,14 @@ static void drawDead(const Spi& s, int X, int Y) {
 }
 
 struct SpiderWin : Win {
-    static const int FW = 7 * KX + 11, FH = 500; Cards k; std::vector<Spi> sp; float t = 0, next = 6; int from = -1, idx = -1, gx = 0, gy = 0, lx = 0, ly = 0; bool bitten = false, won = false; float endT = 0; int bx = 0, by = 0; std::vector<u32> trail; struct Fly { float x, y, vx, vy; u8 c; bool on; } fly = {}; int flown = 0; bool counted = false; struct Hole { int x, y; u32 s; }; std::vector<Hole> holes; int wasX = 0, wasY = 0, seeX = 0, seeY = 0;
+    static const int FW = 7 * KX + 11, FH = 500; Cards k; std::vector<Spi> sp; float t = 0, next = 6; int from = -1, idx = -1, gx = 0, gy = 0, lx = 0, ly = 0; bool bitten = false, won = false; float endT = 0; int bx = 0, by = 0; std::vector<u32> trail; struct Fly { float x, y, vx, vy; u8 c; bool on; } fly = {}; int flown = 0; bool counted = false; struct Hole { int x, y; u32 s; }; std::vector<Hole> holes; int wasX = 0, wasY = 0, seeX = 0, seeY = 0; BackPicker picker;
+    // The panel was in the way, so nobody could see the spiders below it: they step back from the cursor
+    void pickerClosed(int mx, int my) {
+        for (auto& s : sp) if (s.loose <= 0 && !s.back && !s.flat) {
+            const float dx = s.x - mx + .1f, dy = s.y - my + .1f, d = hypotf(dx, dy); if (d > 120) continue;
+            s.x = mx + dx / d * 120; s.y = my + dy / d * 120; s.hunt = s.rear = 0; s.notice = 2;
+        }
+    }
     SpiderWin() { title = "Spider Solitaire"; icon = "spider"; w = FW + 8; h = FH + 20 + 22 + 28; x = 240; y = 40; deal(); }
     float heat() const { return k.done() / 52.f; }   // 0 at the deal, 1 at the win: how many spiders there are and how much they want you
     void deal(bool sure = false) { if (sure) k.dealSure(DR); else k.deal(DR); sp.clear(); holes.clear(); t = 0; next = 6; from = -1; bitten = won = counted = false; endT = 0; flown = 0; fly.on = false; trail.clear(); }
@@ -113,7 +146,7 @@ struct SpiderWin : Win {
     // The desktop calls this for every frame, also when another window is in front. mx, my: the cursor on the desktop; safe: it is still on the card table
     static constexpr float LOOSE = 6, LOOSEV = 290, HOLD = 200;   // seconds, speed, and how far away the cursor must be before one gives up
     void stalk(float dt, int mx, int my, bool safe) {
-        const int X = x + 4, Y = y + 44; for (auto& s : sp) if (s.loose > 0 || s.back || s.out) { s.x -= X - wasX; s.y -= Y - wasY; } wasX = X; wasY = Y; if (bitten) return; if (won) for (auto& s : sp) if (s.loose > 0) { s.loose = 0; s.back = true; } const bool here = mx >= 0; if (won) tumble(dt, X, Y, mx, my, safe); if (here) { seeX = mx; seeY = my; }
+        const int X = x + 4, Y = y + 44; for (auto& s : sp) if (s.loose > 0 || s.back || s.out) { s.x -= X - wasX; s.y -= Y - wasY; } wasX = X; wasY = Y; if (picker.open) { if (mx >= 0) { seeX = mx; seeY = my; } return; } if (bitten) return; if (won) for (auto& s : sp) if (s.loose > 0) { s.loose = 0; s.back = true; } const bool here = mx >= 0; if (won) tumble(dt, X, Y, mx, my, safe); if (here) { seeX = mx; seeY = my; }
         for (auto& s : sp) {
             if (s.loose <= 0 && !s.back) { if (won || safe || (s.hunt <= 0 && s.rear <= 0)) continue; s.loose = LOOSE; s.hunt = 1; s.rear = 0; s.was = true; sfx(300, 1400, .15f, .1f, WV_SAW); }
             const float dx = seeX - X - s.x, dy = seeY - Y - s.y; float want, v; if (s.loose > 0) { if (here && hypotf(dx, dy) < s.r * 1.25f + 2) { bite((int)(s.x + dx), (int)(s.y + dy)); mini = false; g_front = this; return; } s.loose -= dt; if (s.loose <= 0 && here && hypotf(dx, dy) < HOLD) s.loose = .25f; want = atan2f(dy, dx); v = LOOSEV + 70 * heat(); if (s.loose <= 0) { s.back = true; s.hunt = 0; } }
@@ -158,7 +191,14 @@ struct SpiderWin : Win {
     static void web(int x, int y, int sx, int sy) { for (int i = 0; i < 5; i++) { float a = i * TAU / 16; spiLine((float)x, (float)y, x + sx * 58 * cosf(a), y + sy * 58 * sinf(a), 0x6FA58A, 1); } for (int q = 1; q < 6; q++) for (int i = 0; i < 4; i++) { float a = i * TAU / 16, b = a + TAU / 16, m = (a + b) / 2, r = q * 11.f; spiLine(x + sx * r * cosf(a), y + sy * r * sinf(a), x + sx * r * .88f * cosf(m), y + sy * r * .88f * sinf(m), 0x6FA58A, 1); spiLine(x + sx * r * .88f * cosf(m), y + sy * r * .88f * sinf(m), x + sx * r * cosf(b), y + sy * r * sinf(b), 0x6FA58A, 1); } }
     void run(Box c, bool act) override {
         int nx; if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "Deal (F2)", [] { if (auto* m = findW<SpiderWin>()) m->deal(); } }, { "Undo (Backspace)", [] { if (auto* m = findW<SpiderWin>()) if (!m->bitten && !m->won) m->k.undo(); } }, { "Dev: a deal that can be won", [] { if (auto* m = findW<SpiderWin>()) m->deal(true); } } });
+        const int sx = nx; if (barWord(sx, c.y + 1, "Settings", nx)) openMenu(sx, c.y + 19, { { "Card back...", [] { if (auto* m = findW<SpiderWin>()) m->picker.open = true; } } });
         helpWord(nx, c.y + 1, "spider", "Spider Solitaire", "Build each suit from ace to king at the top. Below, go down in red and black.\n\nDo not touch the spiders. If one lifts its front legs, it has seen you. Move away. Do not leave the window. They can leave it too, and out there they are faster.\n\nThey do not want you to win. The more cards are home, the more of them come.", nx);
+        if (picker.open) {   // the game stands still below the panel, and only the panel gets the mouse and the keys
+            const Inp real = IN_; IN_ = Inp(); table(c, false); IN_ = real; const Box f = BackPicker::place(c.x, c.y + 20, FW, FH); ClipTo k({ c.x, c.y + 20, FW, FH });
+            picker.run(f, act); if (!picker.open) pickerClosed(IN_.mx - c.x, IN_.my - c.y - 20);
+        } else table(c, act);
+    }
+    void table(Box c, bool act) {
         const int X = c.x, Y = c.y + 20; Box F = { X, Y, FW, FH }; bool in = hot(F); if (act) { if (keyHit(VK_F2)) deal(); if (keyHit(VK_BACK) && !bitten && !won && from < 0) k.undo(); }
         int mx = in ? IN_.mx - X : -1, my = in ? IN_.my - Y : -1; if (mx >= 0) { lx = mx; ly = my; } float dt = act ? std::min(g_dt, .1f) : 0; if (won) bounce(dt); else if (bitten) endT += dt; else for (float q = dt; q > 0 && !bitten; q -= 1 / 60.f) crawl(std::min(q, 1 / 60.f), mx, my);
         if (act && !bitten && !won && in && IN_.rpress && from < 0) tidy();

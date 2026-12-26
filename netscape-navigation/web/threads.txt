@@ -669,3 +669,54 @@ d >c: mine is a 7
 op: mine is a 6 with a good heart
 mod: I met both rocks. I will allow it. {c}, you can be there, but you leave the hammer outside.
 d: update. they sat next to each other for four hours. nobody said anything. it was perfect
+%%% thread WAGON QUEEN: got to Gravyland with all 5!!! | Computers & Soup
+op: inventor. 560 dollars. everybody alive. morale 4. ask me anything
+a: morale FOUR
+op >a: nobody has spoken since the roundabout. but they are there
+b: screenshot or it did not happen
+op >b: i took a photo of the monitor. dad has his eyes closed on it
+c: did you use the motel
+op >c: once. it wanted quarters
+c: then it does not count. real players sleep in the car
+b >c: real players let dad drive through the night
+c >b: and wake up in a field
+b >c: a field that is 90 miles closer
+d: i am a dentist in real life and i lost with the dentist
+op >d: how
+d: i bought 60 pairs of underwear and forgot the gas. we stopped at the yarn, very clean
+a: a queen
+mod: {d}, I have moved your post to the top because everybody should read it before they pack.
+%%% thread who is putting these tombstones in my game | Questions
+op: wagon queen, mile 612. it says CLYDE, HE WANTED TO KNOW. i do not have a clyde
+a: everybody has that one. he asked for the way
+op >a: and the one at 700 that says GRANDPA, HE SAID IT WAS FRESH
+b: did you have a grandpa on the last run
+op: ...yes
+b >op: and was it fresh
+op: it was a green shrimp
+c: the stones stay. you make them yourself. it is in the game
+op >c: nobody told me that when i typed it. i drive past him every evening now
+d: i wrote a joke on mine at mile 300 and it was funny once. ONE time. i have passed it 26 times
+c >d: what does it say
+d: BRB
+a: oh no
+b: oh no
+mod: I am sorry for your loss, {op}. {d}, I am also sorry, but differently.
+%%% thread the trash can in wagon queen is LYING | Off Topic
+op: he said buy no underwear. i bought no underwear. day 2 the windows had to stay open
+a: he is a trash can
+op >a: he said it with such confidence
+b: he told me the green shrimp is still growing
+a >b: and you
+b: i let it grow
+c: i do the opposite of everything he says and i have won 3 times
+d >c: he said the water is never too deep
+c >d: so i waited for the water. see
+d: he also said dysentery comes every thursday. what is the opposite of that
+c: ...friday
+op: i asked him the way to gravyland and he said "i asked once. now i am here"
+a: that one is just sad
+e: leave him alone, he is trying
+^ {e} is posting from inside a trash can
+mod: I looked it up and I can not explain it. Locked until I can.
+* LOCKED by {mod}: {e}, please call me.

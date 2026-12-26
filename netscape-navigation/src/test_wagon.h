@@ -1,0 +1,91 @@
+// test_wagon.h - part of the self test: The Wagon Queen. The tables, hundreds of vacations by a sensible driver, the buffet, and one
+// vacation in the window.
+#pragma once
+
+// Every text has to fit under the picture, with its answers
+static void wagonWords() {
+    auto lines = [](const str& s) { return (int)wrapText(UI(), swapAll(swapAll(s, "{N}", "The Exchange Student"), "{K}", "Kevin's Friend"), 304).size(); }; int n = 0;
+    auto one = [&](const WgEvent& e) {
+        const bool plain = !*e.opts[0].label; const int h = lines(e.text) * 14 + 5 + (plain ? 0 : (int)e.opts.size() * 14); n++; check(h <= 200 - WG_PH - 1, str("fits under the picture: ") + e.text);
+        for (auto& o : e.opts) {
+            int all = 0; for (auto& r : o.out) { all += r.chance; check(lines(r.text) <= 5, str("fits: ") + r.text); if (WgTrip::cost(o.label)) check(o.out.size() > 0, "a price"); for (auto& w : split(r.does, ' ')) check(w.empty() || w == "!" || (strchr("hdm$sputgwi", w[0]) && atoi(w.c_str() + 1)), str("a word that does something: ") + r.does); }
+            check(all == 100 || o.out[0].chance == 0, str("the chances add up: ") + o.label + " / " + e.text); check(textW(UI(), swapAll(o.label, "{N}", "Kevin")) < 280, str("fits in a row: ") + o.label);
+        }
+    };
+    for (auto& e : WG_EVENTS) one(e); for (auto& e : WG_CROSS) one(e); one(WG_EMPTY); one(WG_NIGHT); LOGT("The Wagon Queen: %d things can happen, %d stops", n, WG_NSTOP);
+}
+// Somebody with common sense: buys what is needed, answers one of the better answers, goes to the buffet when the snacks are low
+struct WgBot {
+    WgTrip t; int stones = 0, stops = 0, nights = 0;
+    void shop() {
+        static const int WANT[WG_WARES] = { 45, 30, 30, 20, 1 }; const int order[] = { WS_GAS, WS_SNACKS, WS_UNDERWEAR, WS_PATIENCE, WS_TIRES };
+        for (int w : order) { const int want = w == WS_GAS ? std::min(60, (int)((WG_ALL - t.miles) / 13) + 6) : w == WS_PATIENCE ? std::min(45, (int)((WG_ALL - t.miles) / 40) + 5) : WANT[w]; while (t.owned(w) + WG_SHOP[w].step / 2 < want && t.cash - t.price(w) >= (w == WS_GAS ? 0 : 36) && t.buy(w)) {} }
+    }
+    static float worth(const WgTrip& t, const WgOut& o) { float v = 0; for (auto& w : split(o.does, ' ')) if (!w.empty() && w != "!") { const int n = atoi(w.c_str() + 1); switch (w[0]) { case 'h': v -= n * 2.f; break; case 'd': v += n * .06f; break; case 'm': v += n * (t.morale < 40 ? 1.6f : .8f); break; case '$': v += n * .12f; break; case 's': v += n * .15f; break; case 'p': v += n * .5f; break; case 'u': v += n * .6f; break; case 't': v += n * 6; break; case 'g': v += n * .5f; break; case 'w': v += n * .2f; break; case 'i': v -= n == WI_DYSENTERY ? 14 : 6; } } return v; }
+    void go(int job, u64 seed) {
+        t.start(job, { "A", "B", "C", "D" }, {}, seed); shop(); t.leave(); int cap = 0;
+        while (!t.over && cap++ < 2000) {
+            if (t.notes.empty()) { if (t.here >= 0) { t.leave(); continue; } int sick = 0; for (int i = 1; i < WG_FAMILY; i++) sick += t.who[i].alive && t.who[i].hp < 35; if (sick && t.snacks > 6 && t.hour < 17) { t.rest(); continue; } t.drive(); continue; }
+            const WgNote n = t.notes.front();
+            if (n.kind != WgNote::ASK) { t.notes.pop_front(); stones += n.kind == WgNote::STONE; if (n.kind == WgNote::STOP) { stops++; if (WG_STOPS[n.stop].price) shop(); if (WG_STOPS[n.stop].buffet && t.snacks < 25 && t.cash >= 6) { t.cash -= 6; WgBuffet b(seed + n.stop); b.lb = 22; b.n[WF_SHRIMP] = seed % 3 == 0; b.finish(t); } } continue; }
+            if (n.ev == &WG_NIGHT) nights++; int best = 0; float top = -1e9f;
+            for (int i = 0; i < (int)n.ev->opts.size(); i++) { const WgOpt& o = n.ev->opts[i]; if (!t.can(o)) continue; float v = 0; for (auto& r : o.out) v += r.chance / 100.f * (worth(t, r) - (strchr(r.does, '!') ? 6 : 0)); if (o.out[0].chance == 0) v = -(t.feet - 1.6f) / 3.4f * 30 + 3; v += t.g.r(0, 3); if (v > top) { top = v; best = i; } }
+            t.answer(best);
+        }
+        check(t.over, "a vacation ends");
+    }
+};
+static void wagonTrips() {
+    const int N = 400; float rate[3] = {};
+    for (int job = 0; job < WG_NJOB; job++) {
+        int won = 0, dead = 0, days = 0, points = 0, turned = 0; float far_ = 0, morale = 0; int cash = 0, hours = 0;
+        for (int i = 0; i < N; i++) {
+            WgBot b; b.go(job, 1000 + i * 7 + job); if (b.t.won) { won++; days += b.t.day; points += b.t.score(); dead += 4 - b.t.alive(); morale += b.t.morale; cash += b.t.cash; hours += b.t.hours; check(b.stops == WG_NSTOP - 2 && b.stones >= 1, "every stop, and the old stones"); } else { far_ += b.t.miles; turned += b.t.alive() > 0; }
+            check(b.t.cash >= 0 && b.t.gas >= 0 && b.t.snacks >= 0 && b.t.underwear >= 0 && b.t.miles <= WG_ALL, "nothing is less than nothing");
+        }
+        const int w = std::max(1, won); rate[job] = won * 100.f / N; LOGT("   %s: %d of %d vacations get there, in %.1f days (%.0f hours), %.2f die, morale %.0f, $%d left, %d points; the others turn around after %.0f miles (%d of them with somebody left)", WG_JOBS[job].name, won, N, days / (float)w, hours / (float)w, dead / (float)w, morale / w, cash / w, points / w, far_ / std::max(1, N - won), turned);
+    }
+    // This driver knows the chances behind every answer, which nobody else does. So a dentist may always get there
+    check(rate[0] > 75 && rate[1] > 45 && rate[1] < rate[0] && rate[2] > 15 && rate[2] < rate[1] - 5, "a dentist has it easy, an inventor does not");
+    // nobody can get stuck without money
+    WgTrip t; t.start(2, { "A", "B", "C", "D" }, {}, 3); t.cash = 0; t.leave(); int cap = 0; while (!t.over && cap++ < 3000) { if (t.notes.empty()) { if (t.here >= 0) t.leave(); else t.drive(); continue; } const WgNote n = t.notes.front(); if (n.kind != WgNote::ASK) { t.notes.pop_front(); continue; } int k = -1; for (int i = 0; i < (int)n.ev->opts.size(); i++) if (t.can(n.ev->opts[i])) k = i; check(k >= 0, str("a way out without money: ") + n.ev->text); if (k < 0) break; t.answer(k); } check(t.over, "also a poor vacation ends"); LOGT("   without a dollar it ends after %.0f miles", t.miles);
+}
+static void wagonBuffet() {                                  // a hand that looks before it grabs, and one that does not
+    for (int kind = 0; kind < 2; kind++) {
+        float lb = 0; int bad = 0, caught = 0; const int N = 60; for (int i = 0; i < N; i++) {
+            WgBuffet b(i + 50); Rng g(i); float hx = 160, hy = 100, wait = 0;
+            while (!b.done()) {
+                wait -= 1 / 60.f; float best = 1e9f, tx = hx, ty = hy; for (auto& q : b.v) { if (kind && WG_FOODS[q.food].bad) continue; const float x = q.x + b.speed(q.row) * .15f, y = b.rowY(q.row) - 8.f; if (x < 10 || x > 310) continue; const float d = hypotf(x - hx, y - hy) - (kind ? WG_FOODS[q.food].lb * 25 : 0); if (d < best) { best = d; tx = x; ty = y; } }
+                const float d = std::max(1.f, hypotf(tx - hx, ty - hy)), go = std::min(1.f, 5.5f / d); hx += (tx - hx) * go; hy += (ty - hy) * go; const bool near_ = d < 10, safe = !kind || b.man == WgBuffet::READS; bool grab = false; if (near_ && safe && wait <= 0) { grab = true; wait = .45f; } b.step(1 / 60.f, hx, hy, grab);
+            }
+            lb += b.lb; bad += b.bad(); caught += b.caught; }
+        LOGT("   the buffet: a hand that %s takes %.1f lb, %.1f green things, and is seen %.1f times", kind ? "looks" : "does not look", lb / N, bad / (float)N, caught / (float)N); check(kind ? caught <= N / 4 && lb / N > 15 : bad > N * 2 && caught > N * 2, "it pays to look");
+    }
+}
+static void wagonTest() {
+    const int was = GS.res; GS.res = NMODE - 1; frames(3); closeAll(); GS.binny = 1; wagonWords(); wagonTrips(); wagonBuffet();
+    WagonWin* w = (WagonWin*)openGame("wagon"); check(w != nullptr, "The Wagon Queen opens"); if (!w) return;
+    auto pic = [&](const str& s) { frames(1); crop(("wagon_" + s).c_str(), w->at_.x, w->at_.y, WG_W * 2, WG_H * 2, 1); }; auto enter = [&] { frames(12); key(VK_RETURN); frames(1); }; auto type_ = [&](const str& s) { IN_.ch = s; frames(1); };
+    frames(20); pic("title"); enter(); check(w->page == WagonWin::JOB, "first the job"); pic("job"); frames(10); type_("2"); check(w->page == WagonWin::NAMES && w->start_ == 1, "a substitute teacher"); type_("Zoe"); check(w->names[0] == "Zoe", "typing replaces the name"); pic("names"); for (int i = 0; i < 4; i++) { frames(9); key(VK_RETURN); frames(1); }
+    check(w->page == WagonWin::SHOP && w->t.who[1].name == "Zoe", "then the shop"); WgTrip& t = w->t; const int had = t.cash; for (int i = 0; i < 9; i++) type_("1"); key(VK_LEFT); frames(1); check(t.owned(WS_GAS) == 40 && t.cash == had - 8 * t.price(WS_GAS), "one can put something back"); for (int i = 0; i < 6; i++) { type_("2"); type_("3"); if (i < 4) type_("4"); } type_("5"); pic("shop"); key(VK_SPACE); frames(2); check(w->page == WagonWin::STOP, "then the driveway"); pic("stop0");
+    // every page behind the menu
+    w->to(WagonWin::FAMILY); t.who[2].ill = WI_DYSENTERY; t.who[3].hp = 25; pic("family"); w->to(WagonWin::PACE); pic("pace"); w->to(WagonWin::STOP); t.who[2].ill = 0; t.who[3].hp = 100;
+    // all the pictures of the stops, and the country in between
+    const WgTrip keep = t; for (int i = 0; i < WG_NSTOP; i++) { t = keep; t.miles = (float)WG_STOPS[i].mile; t.here = i; t.hour = i == 9 ? 22 : i == 6 ? 19 : 13; w->time = 3.3f; w->to(WagonWin::STOP); pic("at" + num(i)); }
+    static const int AT[] = { 90, 600, 1100, 1500, 1950, 700 }; for (int i = 0; i < 6; i++) { t = keep; t.here = -1; t.miles = (float)AT[i]; t.next = 4; t.hour = i == 5 ? 23 : i == 1 ? 20 : 12; w->to(WagonWin::ROAD); w->scroll = 1000.f + AT[i] * 7; frames(5); w->bark = { { "Are we there yet?", 2 + i % 3, 0 } }; pic("road" + num(i)); w->bark.clear(); }
+    // a question, a stone, a death with its stone, the way back, and the end
+    t = keep; t.here = -1; t.miles = 1400; t.next = 8; t.ask(&WG_EVENTS[0]); w->go(); pic("ask"); frames(10); type_("2"); check(w->page == WagonWin::RESULT, "an answer has a result"); pic("result"); t = keep; t.here = -1; t.miles = 580; t.next = 4; t.hurt(2, 200); w->go(); check(w->page == WagonWin::NOTE, "somebody has died"); pic("died"); enter(); check(w->page == WagonWin::EPITAPH, "and gets a stone"); type_("he had the window seat"); frames(3); pic("stone"); const size_t stones = GS.wgGraves.size(); enter(); check(GS.wgGraves.size() == stones + 1 && GS.wgGraves.back().line == "HE HAD THE WINDOW SEAT" && GS.wgGraves.back().mile == 580, "the stone stays");
+    { WgTrip n; n.start(0, { "A", "B", "C", "D" }, GS.wgGraves, 9); n.miles = 570; n.next = 4; n.here = -1; n.gas = 30; n.snacks = 30; n.patience = 30; n.drive(); bool seen = false; for (auto& q : n.notes) seen |= q.kind == WgNote::STONE && q.stone.line == "HE HAD THE WINDOW SEAT"; check(seen, "the next family passes it"); }
+    t = keep; t.here = -1; t.next = 7; t.miles = 1233; t.mood(-200); t.check_(); w->go(); frames(9); pic("turned"); enter(); check(w->page == WagonWin::EPITAPH && w->ofTrip, "a stone for the vacation"); enter(); check(w->page == WagonWin::POINTS && GS.wgGraves.back().name == "The Vacation", "not there yet"); pic("lost"); frames(40); bnQuiet();
+    t = keep; t.miles = 1999; t.next = WG_NSTOP - 1; t.here = -1; t.hour = 12; const int wins = GS.wgWins; t.drive(); w->go();
+    for (int i = 0; i < 6 && w->page == WagonWin::NOTE; i++) enter();   // somebody can fall ill in the very last hour
+    check(w->page == WagonWin::POINTS && t.won && GS.wgWins == wins + 1 && GS.wgBest == t.score(), "Gravyland"); pic("won"); bnQuiet();
+    // the buffet with the mouse
+    t = keep; t.here = 1; w->ate = false; w->to(WagonWin::STOP); frames(6); type_("3"); check(w->page == WagonWin::BUFFET, "into the buffet"); frames(40); w->b->man = WgBuffet::LOOKS; w->b->wait = 9; pic("buffet_look"); w->b->man = WgBuffet::READS; w->b->wait = 99; int cap = 0; while (w->page == WagonWin::BUFFET && w->b->lb < 5 && cap++ < 300) { for (auto& q : w->b->v) if (!WG_FOODS[q.food].bad && q.x > 20 && q.x < 300) { IN_.mx = w->at_.x + (int)(q.x + w->b->speed(q.row) / 30) * 2; IN_.my = w->at_.y + (w->b->rowY(q.row) - 8) * 2; break; } IN_.press = true; frames(1); if (w->b && w->b->lb > 2 && w->b->held >= 0 && cap > 0) { pic("buffet"); } } check(w->b && w->b->lb >= 5, "food can be grabbed"); if (w->b) w->b->t = 29.9f; IN_.press = false; frames(4); check(w->page == WagonWin::RESULT && t.snacks >= keep.snacks + 4, "and goes into the pockets"); pic("pockets"); IN_.mx = IN_.my = 5;
+    // a whole vacation, in the window, by somebody who presses Enter and 1
+    w->begin(); w->leaveHome(); while (t.buy(WS_GAS) && t.owned(WS_GAS) < 55) {} for (int i = 0; i < 8; i++) { t.buy(WS_SNACKS); t.buy(WS_PATIENCE); } w->to(WagonWin::STOP); int steps = 0; u32 pages = 0;
+    while (w->page != WagonWin::POINTS && steps++ < 30000) { pages |= 1u << w->page; if (w->page == WagonWin::BUFFET && w->b) w->b->t = 99; if (w->page == WagonWin::SHOP) key(VK_SPACE); else if (w->page == WagonWin::STOP) IN_.ch = "1"; else if (w->page != WagonWin::ROAD) key(VK_RETURN); frames(1); }
+    LOGT("   a vacation with one finger: %.0f miles, %.0f seconds", t.miles, steps / 30.f); check(w->page == WagonWin::POINTS && pages >> WagonWin::ROAD & 1 && pages >> WagonWin::NOTE & 1, "it can be played to the end"); shot("wagon_desk");
+    g_timing = true; { t = keep; t.here = -1; t.miles = 1100; t.next = 6; w->to(WagonWin::ROAD); double sum = 0; for (int i = 0; i < 60; i++) { const double t0 = nowMs(); T_ += 8; desktop(T_); sum += nowMs() - t0; } LOGT("painting The Wagon Queen %.2f ms", sum / 60); check(sum / 60 < 8, "slow: The Wagon Queen"); } g_timing = false; Sleep(60);
+    closeAll(); for (int r = NMODE - 2; r >= 0; r--) { GS.res = r; frames(4); playGame("wagon"); frames(4); w = findW<WagonWin>(); check(w && w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR, "The Wagon Queen fits on the desktop"); closeAll(); } GS.res = was; frames(3);
+}

@@ -20,9 +20,15 @@ template <class T> static T* showW() { T* t = findW<T>(); if (!t) return openW(n
 
 struct MenuItem { str s; std::function<void()> f; const char* icon = nullptr; };   // "-" is a line between two groups
 static struct { bool open = false, fresh = false, big = false; int x = 0, y = 0, w = 0, h = 0; std::vector<MenuItem> it; } MENU;   // big: the menu of the DOORS button, with pictures and the name of the system up its side
-static bool smallMenu() { return SH <= 600; }   // the menu of the DOORS button with small pictures, or it would not fit
-static int menuRow(const MenuItem& m) { return m.s == "-" ? 8 : !MENU.big ? 18 : smallMenu() ? (SH < 600 ? 20 : 24) : 34; }
-static void openMenu(int x, int y, std::vector<MenuItem> v, bool up = false) { MENU.big = up; int w = 90, h = 6; for (auto& i : v) { w = std::max(w, textW(UI(), i.s) + (up ? 92 : 40)); h += menuRow(i); } MENU.x = clampv(x, 0, SW - w); MENU.y = clampv(up ? y - h : y, 0, SH - h); MENU.w = w; MENU.h = h; MENU.it = std::move(v); MENU.open = MENU.fresh = true; }
+static int g_bigRow = 34;                                   // how high one row of the DOORS menu is: as high as all of them fit
+static bool smallMenu() { return g_bigRow < 33; }           // no room for the large pictures
+static int menuRow(const MenuItem& m) { return m.s == "-" ? 8 : !MENU.big ? 18 : g_bigRow; }
+static void sizeBigMenu(const std::vector<MenuItem>& v) {
+    int rows = 0, lines = 0; for (auto& i : v) (i.s == "-" ? lines : rows)++;
+    g_bigRow = clampv((SH - BAR - 6 - lines * 8) / std::max(1, rows), 16, 34);
+    if (smallMenu()) g_bigRow = std::min(g_bigRow, 24);
+}
+static void openMenu(int x, int y, std::vector<MenuItem> v, bool up = false) { MENU.big = up; if (up) sizeBigMenu(v); int w = 90, h = 6; for (auto& i : v) { w = std::max(w, textW(UI(), i.s) + (up ? 92 : 40)); h += menuRow(i); } MENU.x = clampv(x, 0, SW - w); MENU.y = clampv(up ? y - h : y, 0, SH - h); MENU.w = w; MENU.h = h; MENU.it = std::move(v); MENU.open = MENU.fresh = true; }
 static void drawMenu() {
     const int side = MENU.big ? 24 : 0; bevel(MENU.x, MENU.y, MENU.w, MENU.h, false); int y = MENU.y + 3; for (auto& m : MENU.it) { const int h = menuRow(m); const Box b = { MENU.x + 3 + side, y, MENU.w - 6 - side, h }; y += h; if (m.s == "-") { groove(b.x + 1, b.y + 3, b.w - 2); continue; } const bool o = hot(b) && m.f; if (o) fillB(b.x, b.y, b.w, b.h, U_SEL);
         if (MENU.big) { const bool tiny = smallMenu(); if (m.icon && tiny) put98(tiny98(m.icon), 16, b.x + 6, b.y + (h - 16) / 2); else if (m.icon) drawIco(m.icon, b.x + 4, b.y + 1, 1); ut(b.x + (tiny ? 30 : 44), b.y + (h - 12) / 2, m.s, o ? 0xFFFFFF : U_INK); } else if (m.f) ut(b.x + 17, b.y + 3, m.s, o ? 0xFFFFFF : U_INK); else { ut(b.x + 18, b.y + 4, m.s, U_HI); ut(b.x + 17, b.y + 3, m.s, U_LO); } }
@@ -158,7 +164,8 @@ struct GameWin : Win {
 #include "hoover.h"
 #include "room.h"
 #include "leaders.h"
-static bool playing() { return findW<LeadersWin>() || findW<BagWin>() || findW<HooverWin>() || findW<RoomWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
+#include "wagon.h"
+static bool playing() { return findW<WagonWin>() || findW<LeadersWin>() || findW<BagWin>() || findW<HooverWin>() || findW<RoomWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
 static void startGame(const Game1& g) {
     helperEvent("game", g.slug); if (g.virus) { static const char* const W[] = { "", "It has turned your screen around so you can see the other side.", "It says your monitor is too warm.", "It brought friends.", "It has some offers for you.", "It frightened your icons." }; infect(g.virus); msg(g.slug, "This was not a game. " + str(W[g.virus]) + "\n\nIt will get bored in a moment.", "bomb"); return; } openW(new GameWin(g));
 }
@@ -221,7 +228,7 @@ static void world() {
 }
 struct Ico { const char *m, *s; std::function<void()> f; };
 static void trash() { if (!GS.binny) { helperEvent("poke", ""); return; } msg("Trash", "Binny remembers:\n\n" + pick("- 3 drafts of a letter to Debbie\n- level 2|- a screensaver of a toaster\n- your first password (it was \"password\")|- the manual\n- the other manual\n- a photo of the manual|- a list called \"people who are Gary\"\n- it is one name", DR), "trashcan"); }
-static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "music", "Music", [] { showW<MusicWin>(); } }, { "cdplayer", "Music Player", [] { showW<PlayerWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } }, { "leaders", "World Leaders", [] { showW<LeadersWin>(); } } };
+static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "music", "Music", [] { showW<MusicWin>(); } }, { "cdplayer", "Music Player", [] { showW<PlayerWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } }, { "leaders", "World Leaders", [] { showW<LeadersWin>(); } }, { "wagon", "The Wagon Queen", [] { showW<WagonWin>(); } } };
     static const size_t own = v.size();                    // Hateris comes last, and only when Binny has given it back
     if (GS.hateris && v.size() == own) v.push_back({ "hateris", "Hateris", [] { showW<HaterisWin>(); } });
     if (!GS.hateris && v.size() > own) v.pop_back();
