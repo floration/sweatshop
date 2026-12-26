@@ -53,6 +53,9 @@ def riverstone():
         q = math.sqrt(1 - d * d); P = []
         for a in np.linspace(0, 2 * pi, 49): u = (.848 * d - .530 * q * math.cos(a), q * math.sin(a), .530 * d + .848 * q * math.cos(a)); P.append((u[0] * .605, u[1] * .448, .32 + u[2] * .321))
         tube(P, r, C['quartz'], 10)
+def skipstone(): ball((0, 0, 0), (.084, .066, .026), C['rock'], 24, .004, 9, 3)  # to throw: flat, a little uneven
+def perfectstone():  # as smooth as they come, with one fine white ring
+    ball((0, 0, 0), (.088, .072, .030), C['skips'], 34); d = .30; q = math.sqrt(1 - d * d); c, s = math.cos(.3), math.sin(.3); tube([(.088 * (d * c - q * math.cos(a) * s), .072 * (d * s + q * math.cos(a) * c), .030 * q * math.sin(a)) for a in np.linspace(0, 2 * pi, 49)], .0042, C['quartz'], 8)
 def iron():
     ball((0, 0, .3), (.62, .5, .36), C['rust'], 20, .22, 2.3, 7, smooth=False); rnd = random.Random(4)
     for i, (x, y, z, s) in enumerate(((-.2, -.22, .5, .38), (.22, -.18, .5, .32), (.02, .05, .62, .36), (.42, -.16, .3, .26), (-.45, -.1, .34, .28), (.1, -.42, .28, .26))):
@@ -488,7 +491,7 @@ def pick(b='steel2', g='polew', k=1.):
     with at(T(0, -.665, 0)): P = curve([(0, .10, .40 * k), (0, .02, .22 * k), (0, 0, 0), (0, .02, -.22 * k), (0, .10, -.40 * k)], 5); m = len(P); tube(P, [(.036 * (1 - abs(2 * i / (m - 1) - 1) ** 2.2) + .007, .038 * (1 - abs(2 * i / (m - 1) - 1) ** 2.2 * .8) + .004) for i in range(m)], C[b], 10)
 def pick2(): pick('steel', 'redb', 1.15)
 def bobber(): ball((0, 0, 0), (.07, .07, .07), C['redb'], 18, colf=lambda v: C['redb'] if v[2] > 0 else C['white']); tube([(0, 0, .06), (0, 0, .15)], .01, C['white'], 6)
-C.update({k: hexc(v) for k, v in dict(khaki='b99f66', tweed='6e5a44', linen='ece3cf', wine='7a2f48', plum='5a4a7c', rusty='93502c', silver='c9ccd0', camb='2f3338').items()})
+C.update({k: hexc(v) for k, v in dict(khaki='b99f66', tweed='6e5a44', linen='ece3cf', wine='7a2f48', plum='5a4a7c', rusty='93502c', silver='c9ccd0', camb='2f3338', skips='5f7890').items()}); kind('skips', 'soft', .5, 'box', .5)
 kind('khaki tweed linen wine plum', 'cloth', 1.4, 'box', 0); kind('camb', 'leather', .5, 'box', .3); kind('silver', 'soft', .5, 'box', .5); W.KEYS = list(C)
 def camera_(big=False):  # .30 wide around the origin, the lens looks to -y
     top = 'gold' if big else 'steel'; box((0, 0, -.02), (.30, .10, .15), C['camb']); box((0, 0, .072), (.302, .102, .036), C[top]); box((0, 0, .105), (.10, .09, .04), C[top]); box((0, -.047, .107), (.06, .004, .022), C['glass'])

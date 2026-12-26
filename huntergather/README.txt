@@ -50,6 +50,19 @@ mountain goat. Look for prints and follow them, sneak up, and put the animal to
 sleep with a dart. While it sleeps, measure it. The taxidermist makes the piece
 for the museum from the measurements, and the animal wakes up and walks away.
 
+SKIPPING STONES
+One river stone in twenty is a perfect one. It goes into a pocket of its own and
+shows up at the top of the bag. Skip, in the striped shirt on the south beach,
+throws against anybody who brings one. That costs the stone, win or lose.
+Skip throws first. Then a chain of circles appears: hold the mouse button on the
+stone at its start and flick it through all the small circles. Hit every one and
+be quick, and the throw is perfect: 10 to 15 skips at level 1. Leave the big
+circles and the throw is ruined. At least as many skips as Skip wins the prize,
+$150 for every level you have. Practice with an ordinary river stone flies half
+as far and pays only experience.
+Skills, in the pause menu, shows the level. There are ten, up to 17 circles and
+60 to 88 skips.
+
 DAYS, WEATHER AND SEASONS
 A day takes 24 real minutes, a season three days. The time stands still in the
 pause menu. The pill under your bag shows the hour, the weather and the season.
@@ -159,6 +172,7 @@ CONTROLS
   Bicycle           B                         press the left stick
   Bag               Tab or I                  Y
   Collection        C                         Back
+  Skills            K, or in the pause menu   in the pause menu
   Pause             Esc                       Start
   Fullscreen        F11 or Alt + Enter
 
@@ -167,6 +181,11 @@ CONTROLS
   Take the photo    left click or F           A or X
   Zoom              mouse wheel               LB RB
   Put it away       right click, E or Esc     B
+
+  Skipping stones
+  Flick             hold left mouse, pull     hold A, left stick
+  Put it away       Esc                       B
+  Speed up a throw  left click or E           A
 
   At the telescope
   Look around       drag left mouse           left stick
@@ -206,7 +225,11 @@ compiled again; otherwise the committed ones in src\spv are used.
               the vehicles and the map, wild.inc the animals, detector, flea
               market and repairs, halls.inc the cases and the skeleton, saves.inc
               the save, kinds.h the finds that come in families; tests.h,
-              roomtests.h, placetests.h and halltests.h are the self-test
+              roomtests.h, placetests.h, halltests.h, walktests.h and
+              skiptests.h are the self-test
+              skip.inc has the skills, Skip and the stone skipping: circles,
+              speeds, skips and prizes per level are at its top
+              (shaders\stone.glsl draws the stone in the menus)
               fx.h paints the ripples, light nets, foam and sphere maps at the
               start, soft.inc has the springs that squash and stretch the
               plants, fxtests.h checks both
@@ -235,7 +258,9 @@ Self-test: put an empty file called autotest into obj\ and run build.bat. It
 plays through the rules and saves pictures in test_results\. With the word
 "rooms" in it, only the pictures of the six rooms are taken, with "places" only
 those of the places, vehicles and animals, with "halls" only those of the wings,
-with "fx" only those of swaying plants, water and shiny things. "all" takes all.
+with "fx" only those of swaying plants, water and shiny things. With "walk"
+only those of walking and the tools, with "skip" only those of stone skipping.
+"all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and
 what each tool earns into test_results\log.txt. Takes two to three minutes.

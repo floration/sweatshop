@@ -1,6 +1,7 @@
 #version 450
 #include "heavens.glsl"
 #include "compass.glsl"
+#include "stone.glsl"
 layout(set = 0, binding = 4) uniform sampler2D icons; layout(set = 0, binding = 5) uniform sampler2D font; layout(set = 0, binding = 9) uniform sampler2DArray photos; layout(set = 0, binding = 10) uniform sampler2DArray kinds;
 layout(location = 0) in vec2 uv; layout(location = 1) in vec4 c; layout(location = 2) in vec4 k;   // k: half width, half height, corner radius, kind (0 box, 1 letter, 2 picture, 3 soft shadow, 4 box with a sheen, 5 ring, 6 photo, 7 something in the sky, 8 around a round window, 9 a star, 10 a finished picture of the sky, 11 a picture of a find that came in a family, 12 the compass)
 layout(location = 0) out vec4 o;
@@ -8,6 +9,7 @@ float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(
 void main() {
     int m = int(k.w + 0.5); o = c;
     if (m == 12) { vec4 q = compass(uv, k.x, k.y, k.z); o = vec4(q.rgb, q.a * c.a); return; }
+    if (m == 13) { vec4 q = riverStone(uv, k.x, k.y); o = vec4(q.rgb, q.a * c.a); return; }   // a stone to throw
     if (m == 1) { float d = texture(font, uv).r, w = fwidth(d) * 0.75; o.a *= smoothstep(0.5 - w, 0.5 + w, d + k.x); return; }
     if (m == 2) { vec4 t = texture(icons, uv); o = vec4(mix(t.rgb, c.rgb, k.x), t.a * c.a); return; }
     if (m == 11) { vec4 t = texture(kinds, vec3(uv, k.y)); o = vec4(mix(t.rgb / max(t.a, 0.004), c.rgb, k.x), t.a * c.a); return; }

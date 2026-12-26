@@ -26,6 +26,7 @@ struct Ui {
     void skyPhoto(int id, float x, float y, float w, float blur, float a = 1) { quad(x, y, x + w, y + w * 0.75f, -1, 0.75f, 1, -0.75f, col(0xffffff, a), (float)id, blur, 0, 10); }
     void glow(float x, float y, float r, Col c, float ring = 0) { quad(x - r, y - r, x + r, y + r, -1, -1, 1, 1, c, ring, 0, 0, 9); }
     void compass(float x, float y, float r, float north, float tilt, float tail, float a = 1) { quad(x - r * 1.4f, y - r * 1.4f, x + r * 1.4f, y + r * 1.4f, -1.4f, 1.4f, 1.4f, -1.4f, col(0xffffff, a), north, tilt, tail, 12); }      // north clockwise from straight up, see compass.glsl
+    void stone(float x, float y, float r, float turn, bool perfect, float a = 1) { quad(x - r * 1.3f, y - r * 1.3f, x + r * 1.3f, y + r * 1.3f, -1.3f, 1.3f, 1.3f, -1.3f, col(0xffffff, a), turn, perfect ? 1.0f : 0.0f, 0, 13); }      // a river stone to throw, see stone.glsl
     void porthole(float x, float y, float r, Col c) { quad(0, 0, W, 720, -x, -y, W - x, 720 - y, c, r, 0, 0, 8); }      // everything outside of a circle
     void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { const float P[3][2] = { { x0, y0 }, { x1, y1 }, { x2, y2 } }; for (auto& p : P) v->push_back({ p[0], p[1], 0, 0, c.r, c.g, c.b, c.a, { 9999, 9999, 0, 0 } }); }
     // size: capitals are 0.7 of it. y is the baseline. align 0 left, 0.5 middle, 1 right
