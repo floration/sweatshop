@@ -276,14 +276,25 @@ struct WgEye {
     PV at(float side, float up, float z) const { return { x + side / z, y - up / z }; }
 };
 static void wgBridge() {
-    const WgEye eye; const float ROAD = 105, LEG = 122, FLOOR = -98, TOP = 95, FIRST = 1.6f, SPAN = 2.2f, END = 16; 
-    const int TOWERS = 5, BOLD = 2;   // only the first BOLD towers have room for outlines
+    const WgEye eye; const float ROAD = 105, LEG = 122, FLOOR = -98, TOP = 95, FIRST = 1.6f, SPAN = 2.2f, END = 9.4f;   // END: the far shore
+    const int TOWERS = 4, BOLD = 2;   // only the first BOLD towers have room for outlines
     auto strip = [&](float a, float b, float z0, float z1, u32 ink) { area({ eye.at(a, FLOOR, z0), eye.at(a, FLOOR, z1), eye.at(b, FLOOR, z1), eye.at(b, FLOOR, z0) }, ink); };
-    strip(-ROAD - 7, ROAD + 7, .9f, END, HK); strip(-ROAD, ROAD, .9f, END, WG_GRAY);
-    for (float s : { -1.f, 1.f }) strip(s * ROAD * .88f, s * ROAD * .94f, .9f, END, HW);
+    // the far shore, from the water to the horizon. The road lands on it and goes on
+    const int shore = (int)eye.at(0, FLOOR, END).y; fillB(0, (int)eye.y, WG_W, shore - (int)eye.y + 1, HG); fillB(0, (int)eye.y, WG_W, 1, HK);
+    for (int x = 0; x < WG_W; x += 2) { const int y = shore + (int)(pnoise(x / 30.f, 4.5f, 4096, 4096, 12) * 5); fillB(x, shore, 2, y - shore + 1, HG); fillB(x, y, 2, 2, HK); fillB(x, y + 3, 2, 1, HW); }
+    strip(-ROAD - 22, ROAD + 22, END - .1f, 60, HK); strip(-ROAD, ROAD, END - .1f, 60, WG_GRAY);
+    // the deck: its edge, a walkway on both sides and the road
+    strip(-LEG - 9, LEG + 9, .9f, END, HK); strip(-LEG - 3, LEG + 3, .9f, END, HW); strip(-ROAD - 4, ROAD + 4, .9f, END, HK); strip(-ROAD, ROAD, .9f, END, WG_GRAY);
     for (int i = 0; i < 12; i++) { const float z = .95f + i * .7f; strip(-4, 4, z, z + .35f, HW); }
     // the cable hangs lowest between two towers
-    auto cable = [&](float z) { const float q = fractf((z - FIRST) / SPAN + 1) * 2 - 1; return mixf(FLOOR + 30, TOP, q * q); };
+    auto cable = [&](float z) { const float q = fractf((z - FIRST) / SPAN + 1) * 2 - 1; return mixf(-52, TOP, q * q); };
+    // Wires are painted in columns of two dots, the width of one color, so that they come out as even steps
+    auto wires = [&](float s, float z0, float z1, int thick, bool hangers) {
+        const float side = s * LEG; const int a = (int)eye.at(side, 0, z0).x & ~1, b = (int)eye.at(side, 0, z1).x & ~1, lo = std::max(0, std::min(a, b)), hi2 = std::min(WG_W, std::max(a, b));
+        auto level = [&](int x) { const float z = std::min(std::max(side / (x + 1 - eye.x), z0 + .001f), z1 - .001f); return (int)eye.at(side, cable(z), z).y; };
+        for (int x = lo; x < hi2; x += 2) { const int y = level(x), n = x + 2 < hi2 ? level(x + 2) : y; fillB(x, std::min(y, n), 2, std::max(abs(n - y), thick), HK); }
+        if (hangers) for (int x = lo + 6; x < hi2 - 4; x += 6) { const float z = side / (x + 1 - eye.x); fillB(x, level(x), 2, (int)eye.at(0, FLOOR, z).y - level(x), HK); }
+    };
     for (int i = TOWERS - 1; i >= 0; i--) {
         const float z = FIRST + i * SPAN, back = z - SPAN;       // a tower, and the cables from it toward the eye
         for (float s : { -1.f, 1.f }) {
@@ -297,11 +308,7 @@ static void wgBridge() {
             if (i < BOLD) fillB((int)a.x + half, (int)a.y - 1, (int)(b.x - a.x) - half * 2, h + 2, HK);
             fillB((int)a.x + half, (int)a.y, (int)(b.x - a.x) - half * 2, h, HO);
         }
-        if (i <= BOLD) for (float s : { -1.f, 1.f }) {
-            std::vector<PV> line; for (int j = 0; j <= 24; j++) { const float d = z - .001f - SPAN * .998f * j / 24; if (d > .7f) line.push_back(eye.at(s * LEG, cable(d), d)); }
-            if (line.size() > 1) path(line, HK, i < 2 ? 3 : 2);
-            for (int j = 1; j < 8 && i < BOLD; j++) { const float d = back + SPAN * j / 8; if (d > FIRST) path({ eye.at(s * LEG, cable(d), d), eye.at(s * LEG, FLOOR, d) }, HK, i ? 1 : 2); }
-        }
+        if (i < BOLD) for (float s : { -1.f, 1.f }) wires(s, std::max(back, .7f), z, i ? 2 : 3, i > 0);
     }
 }
 static void wgStopPicture(int stop, const WgTrip& t, float time) {
@@ -317,7 +324,7 @@ static void wgStopPicture(int stop, const WgTrip& t, float time) {
         wgSky(84, 7); wgRidge(90, 16, 6, HG, WG_LEAF); fillB(0, 90, WG_W, 20, HG); fillB(0, 108, WG_W, 52, WG_GRAY); fillB(0, 107, WG_W, 1, HK); wgStation("GAS 'N' REGRET", false);
         fillB(20, 146, 216, 3, HW); disc(108, 138, 13, 3, HK); disc(104, 137, 5, 1, HW); wgBinny(244, 138); break;
     case 2: {                                                // the bridge goes on and on, and the river does not
-        wgSky(62, 11); wgRidge(66, 14, 8, HW, WG_SHADE); fillB(0, 64, WG_W, 96, HB); for (int i = 0; i < 90; i++) { const int y = 66 + hash2(i, 1, 6) % 92, w = 4 + (y - 60) / 6; fillB(hash2(i, 2, 6) % WG_W, y, w, 1, i % 4 ? HW : HK); }
+        wgSky(62, 11); wgRidge(64, 24, 8, HW, WG_SHADE); fillB(0, 64, WG_W, 96, HB); for (int i = 0; i < 90; i++) { const int y = 66 + hash2(i, 1, 6) % 92, w = 4 + (y - 60) / 6; fillB(hash2(i, 2, 6) % WG_W, y, w, 1, i % 4 ? HW : HK); }
         area({ { 0, 134 }, { 90, 128 }, { 210, 128 }, { 280, 134 }, { 280, 160 }, { 0, 160 } }, HK); area({ { 0, 136 }, { 90, 130 }, { 210, 130 }, { 280, 136 }, { 280, 160 }, { 0, 160 } }, WG_LEAF);
         wgBridge();
         wgBlock(8, 146, 34, 50, 16, HW, WG_SHADE); wgFlat(8, 96, 34, 16, HO, HW); wgWindow(14, 116, 22, 16); disc(25, 126, 4, 5, HW); fillB(20, 119, 11, 2, HW); wgSign(25, 101, "TOLL", 0, 1);
