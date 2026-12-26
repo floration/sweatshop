@@ -57,6 +57,11 @@ static void playTests(Game& G) {
     const int PK = Game::firstOf(1); const Bounds B = boundsOf(1); LOG("DRIBBLING"); auto start = [&](int s = 0) { G.pad = Pad(); G.go(s); G.touches = 0; for (int i = 0; i < 30; i++) G.tick(1 / 120.0f, thumbs(0, 0)); };
     { start(); Watch w; follow(G, thumbs(0, 1), 7, w); say("jog straight ahead for 7 s", G, w, 2.6f); check("  sideways drift of the ball", fabs(G.ball().p.x), 0, 0.5, "m"); }
     { start(); Watch w; Pad p = thumbs(0, 1); p.rt = 1; follow(G, p, 6, w); say("sprint for 6 s", G, w, 4.6f); }
+    for (int k = 0; k < 4; k++) {      // PlayStation triggers: axes one way round, the other way round, none at all, and none but stuck in the middle
+        static const char* N[4] = { "L2 on U, R2 on V", "R2 on U, L2 on V", "triggers without axes", "axes stuck in the middle" }; Triggers T; start(); Pad p = thumbs(0, 1); double low = 9, l2 = 0, l2r = 0; const float idleA = k == 3 ? 0.5f : 0;
+        auto pull = [&](float l, float r) { float a = k < 2 ? (k ? r : l) : idleA, b = k < 2 ? (k ? l : r) : idleA; T.read(a, b, l > 0, r > 0, p.lt, p.rt); };
+        for (int i = 0; i < 360; i++) { pull(0, tmin(1.0f, (i + 1) / 20.0f)); low = tmin(low, (double)p.rt); G.tick(1 / 120.0f, p); } LOG("       %s", N[k]); check("R2 pulled: running at", len(G.vel), 7.5, 8.5, "m/s"); check("  least it reads while pulled (lights up above 0.1)", low, 0.12, 1, ""); check("  L2 meanwhile", p.lt, 0, 0, ""); pull(1, 0); l2 = p.lt; l2r = p.rt; check("L2 pulled reads", l2, 1, 1, ""); check("  R2 meanwhile", l2r, 0, 0, ""); pull(1, 1); check("  both", p.lt + p.rt, 2, 2, ""); pull(0, 0); check("  neither", p.lt + p.rt, 0, 0, "");
+    }
     { start(); Watch w; follow(G, thumbs(0, 0.45f), 6, w); say("walk for 6 s", G, w, 1.8f); }
     { start(); Watch w; for (int i = 0; i < 10; i++) follow(G, thumbs(i & 1 ? -0.7f : 0.7f, 0.7f), 0.9f, w); say("zigzag, a cut every 0.9 s", G, w, 2.8f); }
     { start(); Watch w; for (int i = 0; i < 24; i++) follow(G, thumbs(0, 1, 0.55f, 0), 0.5f, w); say("a full turn, looking round while running", G, w, 2.8f); }

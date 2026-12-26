@@ -8,6 +8,15 @@
 #include "audio.h"
 
 struct Pad { float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; bool a = 0, b = 0, x = 0, y = 0, lb = 0, rb = 0, r3 = 0, start = 0, up = 0, down = 0, left = 0, right = 0; bool on = false, sony = false; };
+// L2 and R2 of a PlayStation pad: each is a button and also one of two axes, and drivers do not agree on which axis is whose. The first pull
+// of one alone tells. Until then, and on pads whose triggers are only buttons, a pull counts as a full one
+struct Triggers {
+    int order = 0;      // 1: u is L2 and v is R2, 2: the other way round, 0: not known
+    void read(float u, float v, bool l2, bool r2, float& lt, float& rt) {
+        if (l2 != r2 && (u > 0.02f) != (v > 0.02f)) order = (u > 0.02f) == l2 ? 1 : 2;
+        auto pull = [&](bool on, float a) { return !on ? 0.0f : !order ? 1.0f : clampf(a / 0.92f, 0.15f, 1); }; lt = pull(l2, order == 2 ? v : u); rt = pull(r2, order == 2 ? u : v);
+    }
+};
 struct Tune { const char* name; double* v; double lo, hi, step, def; const char* fmt; int kind; };      // kind 0 number, 1 heading, 2 which surface is being edited, 3 quit, 4 level
 
 struct Feel {
