@@ -138,7 +138,7 @@ C = {k: hexc(v) for k, v in dict(
     grass='7fa548', path='d3b27c', sand='ead9a4', water='4fa3b5', sea='3f8fae', dirt='7a5636',
     leaf='5b8f3c', leaf2='6fa142', pine='2f6b4e', bark='7b5537', wood='b07a48', wood2='8d5d35',
     stone='d9d0bd', stone2='b9ae9a', roof='b5523b', roof2='46708a', wall='efe2c2', wall2='e3c08c', door='8e2f2b',
-    apple='d23b2e', skin='e8b48c', coat='c49a56', pants='56493c', boot='3a2a20', hat='ead7a2', band='a83a30',
+    apple='d23b2e', skin='e8b48c', coat='c49a56', pants='56493c', boot='3a2a20', hat='ead7a2', lamp='ead7a4', band='a83a30',
     hair='5c3420', scarf='c8402f', bag='7d4a26', net='f3efe2', rock='9a978f', gold='e0ac38', gem='8f4fc4',
     gem2='c48af0', beetle='1f7a5c', beetle2='2fa57c', black='1e1a1c', fish='e8873a', fishb='f6e3bb', fin='cf5a2a',
     shell='c98f5a', shell2='8c5a36', wing='2f6fc4', wing2='8fd0ee', mush='c9362c', white='f6f0e2', glass='9fd0d8',
@@ -293,6 +293,7 @@ def gable(w, d, h, over, col, th=.14):
     k = math.hypot(w / 2 + over, h * (1 + over / (w / 2))); a = math.degrees(math.atan2(h, w / 2))
     for s in (-1, 1):
         B.push(S(s, 1, 1) @ T(0, 0, h) @ R(a, 'Y')); box((k / 2, 0, th / 2), (k, d + over * 2, th), col); B.pop()
+    e = d / 2 + over; tube([(0, y, h + th * .45) for y in (-e - .01, -e, -e + .06, e - .06, e, e + .01)], [th * .1, th * .5, th * .72, th * .72, th * .5, th * .1], col, 12)  # ridge
 
 def house(x, y, rot, wall, roof, s=1):
     B.push(T(x, y, float(height(x, y))) @ R(rot) @ S(s)); w, d, h = 3.4, 2.8, 1.9
@@ -423,7 +424,7 @@ def town():
     for i in range(7):
         x = 9 + i * .75; y = 2.9; z = float(height(x, y)); box((x, y, z + .32), (.12, .12, .72), C['white']);
         if i < 6: box((x + .375, y, z + .28), (.75, .05, .1), C['white']); box((x + .375, y, z + .5), (.75, .05, .1), C['white'])
-    B.push(T(1.0, -.9, float(height(1, -.9)))); lathe([(.13, 0), (.13, .14), (.05, .2), (.045, 2.1), (.1, 2.15)], C['black'], 14); lathe([(.1, 2.15), (.16, 2.5)], C['hat'], 6, smooth=False); lathe([(.22, 2.5), (.03, 2.72)], C['black'], 6, smooth=False); B.pop()
+    B.push(T(1.0, -.9, float(height(1, -.9)))); lathe([(.13, 0), (.13, .14), (.05, .2), (.045, 2.1), (.1, 2.15)], C['black'], 14); lathe([(.1, 2.15), (.16, 2.5)], C['lamp'], 6, smooth=False); lathe([(.22, 2.5), (.03, 2.72)], C['black'], 6, smooth=False); B.pop()
     # things to find
     at(1.7, -6.9, .7, 12, crystals); at(-6.5, -6.3, 1.05, 0, mushroom); at(-5.95, -6.75, .66, 0, mushroom); at(-7.0, -6.8, .55, 0, mushroom)
     B.push(T(-3.9, -6.9, float(height(-3.9, -6.9)) + .16) @ R(18) @ R(-52, 'X') @ S(.5)); ammonite(); B.pop()
@@ -548,9 +549,12 @@ def shoot(sc, name, spp, sharp):
     im = bpy.data.images.load(f, check_existing=False); w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a)
     bpy.data.images.remove(im); return a.reshape(h, w, 4)[::-1].copy()
 
-def flock(ob):
+FLOCK_MAT = 'mini'
+def extra(sc, strip): pass  # variants.py puts lamps here
+def flock(ob, strip=False):
     """model railway grass and leaf crumbs: hundreds of thousands of loose triangles"""
     global B
+    if strip: return None
     rng = np.random.default_rng(4); keep = B; me = ob.data; me.calc_loop_triangles()
     tri = np.empty(len(me.loop_triangles) * 3, int); me.loop_triangles.foreach_get('vertices', tri); tri = tri.reshape(-1, 3)
     pi = np.empty(len(tri), int); me.loop_triangles.foreach_get('polygon_index', pi)
@@ -574,10 +578,12 @@ def scene_passes(strip, modes, spp, low=False, dof=0, light=None):
     global B, LOW
     LOW = low; sc = reset(); B = Bag(); (shelf if strip else town)(); ob = mesh('all'); obs = [ob]
     h = SH if strip else H; light = light or {}; lights(sc, **light); r = {}
-    if 'mini' in modes and not strip: obs.append(flock(ob))
+    fl = flock(ob, strip) if 'mini' in modes else None
+    if fl: obs.append(fl)
+    extra(sc, strip)
     k = 4 if DRAFT else 4
     for m in modes:
-        for o in obs: o.data.materials.clear(); o.data.materials.append(bpy.data.materials.get(m) or material(m))
+        for o in obs: q = FLOCK_MAT if o is fl and m == 'mini' else m; o.data.materials.clear(); o.data.materials.append(bpy.data.materials.get(q) or material(q))
         sharp = m in ('albedo', 'id', 'pos', 'nrm', 'low')
         sz = (1600 // 4, (320 if strip else 900) // 4) if low else ((W * SS, h * SS) if sharp or m in ('light', 'gloss') else (W, h))
         for o in [o for o in bpy.data.objects if o.type == 'CAMERA']: bpy.data.objects.remove(o)
@@ -624,7 +630,8 @@ def label(num):
     m = material('albedo'); N = m.node_tree.nodes; N['Emission'].inputs[0].default_value = (1, 1, 1, 1)
     for l in list(m.node_tree.links):
         if l.to_node == N['Emission']: m.node_tree.links.remove(l)
-    for t, x, y, s in ((str(num), -6.55, -.52, 1.9), (NAMES[num], -5.15, -.18, .30 if num in (1, 3, 4) else .36)):
+    big = ((str(num), -6.55, -.4, 1.45), (NAMES[num], -4.88, -.1, .225)) if isinstance(num, str) else ((str(num), -6.55, -.52, 1.9), (NAMES[num], -5.15, -.18, .30 if num in (1, 3, 4) else .36))
+    for t, x, y, s in big:
         c = bpy.data.curves.new('t', 'FONT'); c.body = t; c.font = f; c.size = s; o = bpy.data.objects.new('t', c); o.location = (x, y, 0); sc.collection.objects.link(o); c.materials.append(m)
     c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = 14; o = bpy.data.objects.new('c', c); o.location = (0, 0, 5); sc.collection.objects.link(o); sc.camera = o
     q = 4 if num == 4 else 1; sc.render.resolution_x = W // (1 if num != 4 else 1); sc.render.resolution_y = SH; return shoot(sc, 'label', 16, False)[..., 3]
@@ -633,7 +640,7 @@ def save(num, town_, strip_, ink):
     a = label(num)
     strip_ = mix(strip_, ink, np.clip(a, 0, 1)); im = np.concatenate([town_, strip_]); h, w = im.shape[:2]
     o = np.ones((h, w, 4), np.float32); o[..., :3] = np.clip(im, 0, 1); b = bpy.data.images.new('out', w, h, alpha=False); b.colorspace_settings.name = 'sRGB'
-    b.pixels.foreach_set(o[::-1].ravel()); b.filepath_raw = os.path.join(OUT, '%d_%s.png' % (num, NAMES[num].lower().replace(' ', '_'))); b.file_format = 'PNG'; b.save(); print('STYLE', num, b.filepath_raw)
+    b.pixels.foreach_set(o[::-1].ravel()); b.filepath_raw = os.path.join(OUT, '%s_%s.png' % (num,NAMES[num].lower().replace(' ', '_'))); b.file_format = 'PNG'; b.save(); print('STYLE', num, b.filepath_raw)
 
 G5 = ['albedo', 'id', 'pos', 'nrm', 'light']
 def lightmap(p):
@@ -732,6 +739,7 @@ def style5(strip):
     return down(im)
 
 INK = {1: hx('2b2119'), 2: hx('e8c987'), 3: hx('1f2a44'), 4: hx('ffe14a'), 5: hx('f0c25a')}
-for STYLE in WHICH:
-    fn = globals()['style%d' % STYLE]; a = fn(False); b = fn(True); save(STYLE, a, b, INK[STYLE])
-print('STYLES DONE')
+if __name__ == '__main__':
+    for STYLE in WHICH:
+        fn = globals()['style%d' % STYLE]; a = fn(False); b = fn(True); save(STYLE, a, b, INK[STYLE])
+    print('STYLES DONE')
