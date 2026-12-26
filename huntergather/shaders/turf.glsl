@@ -4,5 +4,5 @@ vec3 turf(vec2 p, float out_, out float lu, out float nz) {
     vec4 se = u.seas * out_; float l = dot(g, vec3(0.21, 0.72, 0.07)); g = mix(g, g * vec3(1.02, 1.10, 0.90), se.x); g = mix(g, mix(g, l * vec3(1.55, 0.98, 0.30), 0.62), se.z); return mix(g, l * vec3(1.05, 0.98, 0.62), se.w * 0.6);
 }
 vec3 turfAt(vec2 p, vec3 g) {      // every far place has its own idea of grass
-    if (isAt(DESERT)) g *= vec3(1.12, 1.0, 0.72); if (isAt(JUNGLE)) g *= mix(vec3(0.50, 0.74, 0.46), vec3(0.78, 0.98, 0.55), smoothstep(0.3, 0.7, vn(p * 0.21))); if (isAt(REEF)) g *= vec3(0.55, 0.90, 0.72); return g;
+    if (isAt(DESERT)) g *= vec3(1.12, 1.0, 0.72); if (isAt(JUNGLE)) g *= mix(vec3(0.50, 0.74, 0.46), vec3(0.78, 0.98, 0.55), smoothstep(0.3, 0.7, vn(p * 0.21))); if (isAt(REEF)) g *= vec3(0.55, 0.90, 0.72); if (isAt(SWAMP)) g = mix(g, dot(g, vec3(0.21, 0.72, 0.07)) * vec3(1.18, 1.03, 0.36), 0.62) * mix(vec3(0.74, 0.68, 0.50), vec3(0.56, 0.66, 0.44), smoothstep(0.3, 0.7, vn(p * 0.21))); return g;
 }

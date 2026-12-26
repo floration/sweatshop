@@ -13,7 +13,7 @@
     int patchItem(const Patch& a) const { return a.way < 0 ? a.item : speciesFor(a.isle, a.way); }
     static float againWay(int way) { return way == Y_OPEN ? rnd(14, 30) : rnd(25, 55); }
     void speciesPatches() {
-        static const struct { int pl, way, want; } M[] = { { P_TOWN, Y_OPEN, 11 }, { P_TOWN, Y_PINES, 5 }, { P_TOWN, Y_BEACH, 8 }, { P_TOWN, Y_POND, 4 }, { P_TOWN, Y_QUARRY, 4 }, { P_ISLE, Y_OPEN, 6 }, { P_ISLE, Y_BEACH, 6 }, { P_DESERT, Y_OPEN, 9 }, { P_JUNGLE, Y_OPEN, 10 }, { P_JUNGLE, Y_BEACH, 3 }, { P_SNOW, Y_OPEN, 9 }, { P_SNOW, Y_BEACH, 3 }, { P_VOLCANO, Y_OPEN, 9 }, { P_VOLCANO, Y_BEACH, 3 }, { P_REEF, Y_OPEN, 11 } };
+        static const struct { int pl, way, want; } M[] = { { P_TOWN, Y_OPEN, 11 }, { P_TOWN, Y_PINES, 5 }, { P_TOWN, Y_BEACH, 8 }, { P_TOWN, Y_POND, 4 }, { P_TOWN, Y_QUARRY, 4 }, { P_ISLE, Y_OPEN, 6 }, { P_ISLE, Y_BEACH, 6 }, { P_DESERT, Y_OPEN, 9 }, { P_JUNGLE, Y_OPEN, 10 }, { P_JUNGLE, Y_BEACH, 3 }, { P_SNOW, Y_OPEN, 9 }, { P_SNOW, Y_BEACH, 3 }, { P_VOLCANO, Y_OPEN, 9 }, { P_VOLCANO, Y_BEACH, 3 }, { P_REEF, Y_OPEN, 11 }, { P_SWAMP, Y_OPEN, 10 }, { P_SWAMP, Y_BEACH, 2 } };
         for (auto& m : M) { Patch a = { -1, m.pl, m.want, 0, false }; a.way = m.way; patches.push_back(a); grow(patches.back(), 0); }
     }
     void stormFinds() { for (int pl = P_TOWN; pl <= P_ISLE; pl++) for (int k = (int)std::count_if(items.begin(), items.end(), [&](const Pickup& q) { return q.way == Y_STORM && q.isle == pl; }); k < (pl ? 3 : 5); k++) { vec3 p; const int it = speciesFor(pl, Y_STORM); if (it >= 0 && spot(1, pl, p, 6)) { addItem(it, p, 0, true, pl, p.y); items.back().way = Y_STORM; } } }

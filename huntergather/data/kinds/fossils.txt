@@ -108,7 +108,7 @@ Rhacolepis|fishslab|c9a27c 5f3b2a 8e6a4a|bands 4|0.95 0.7 1.4|Jd Vr|-|2|Sealed i
 
 # fernslab
 Neuropteris|fernslab|6d7076 1f2124 484b50|-|0.9 1 1|Tq Tr|-|1|It looks like a fern but bore seeds, a fact that kept botanists busy for decades.
-Pecopteris|fernslab|8a8278 2f2a26 5e5750|bands 5|1 1.1 1|Tq Td|-|1|Fronds of a tree fern from the coal swamps. A leaf like a comb, hence the name.
+Pecopteris|fernslab|8a8278 2f2a26 5e5750|bands 5|1 1.1 1|Tq Td Md|-|1|Fronds of a tree fern from the coal swamps. A leaf like a comb, hence the name.
 Annularia|fernslab|565c60 d9dcd6 34393c|speckle 9|0.85 0.85 1|Tr Tq|-|2|Small green stars once, from a horsetail that grew as tall as a house.
 Alethopteris|fernslab|3e3b3c c7b37a 252324|veins 4|1.05 1.2 1|Tq|-|1|Pressed so neatly you would think someone meant to go back to the book.
 Sphenopteris|fernslab|a1968a 4b3b2f 746a5f|speckle 13|0.8 1.05 1|Td Tr|aut|2|Delicate as lace, and it has outlasted every tablecloth ever made.
@@ -180,7 +180,7 @@ Titanoboa Vertebra|vertebra|8f8a4e c8bf82 41402a|spots 6|1.3 0.8 1.2|Jd Ir|-|2|F
 Moa Leg Bone|longbone|e4d1a6 b39763 5e4a33|-|0.9 1 0.9|Id Td|-|2|Moas had no wings at all, not even small ones. The legs had to do everything.
 Diplodocus Femur|longbone|7a5a48 a98468 38281e|speckle 7|1.3 1.4 1.2|Dd|-|4|It carried a quarter of ten tons or more, and it still stands very straight.
 Cave Bear Femur|longbone|cdb084 8f6f45 4a3827|blotch 5|0.85 0.8 1.2|Sd Td|-|1|Some caves held thousands of bears, one winter after another. Never all at once.
-Giant Deer Leg Bone|longbone|6a4a30 9c7850 30221a|lines 6|0.95 1.2 0.8|Tp Td|-|2|Preserved by the bog. Above it once stood the widest antlers ever grown.
+Giant Deer Leg Bone|longbone|6a4a30 9c7850 30221a|lines 6|0.95 1.2 0.8|Tp Td Md|-|2|Preserved by the bog. Above it once stood the widest antlers ever grown.
 Pterosaur Wing Bone|longbone|f3ead6 d0bd96 806a4c|veins 7|1.5 0.65 0.65|Id Ir|-|3|Hollow, with walls as thin as a card. One finger held up most of the wing.
 Triceratops Femur|longbone|94826c c0ad92 4c4438|speckle 14|1.1 1.1 1.45|Dd Dh|-|1|Short, thick and practical. The other end of the animal got all the attention.
 Elephant Bird Leg Bone|longbone|d99e62 a56a36 583a22|fade 1|1.15 1.25 1.15|Id Ib|-|4|Belonged to the heaviest bird known. It weighed as much as a horse and did not fly.
@@ -221,7 +221,7 @@ Petrified Ginkgo Wood|wood|5f6a58 b9b08a 33392f|bands 10|0.8 1.1 0.85|Vr Tr|-|3|
 Opalized Wood|wood|e9e2ea 7fb6d0 8c7a86|blotch 6|0.75 0.9 0.8|Dd|-|4|Water full of silica moved in and redecorated the entire tree in opal.
 Tempskya|wood|4a3f3c c4ad92 2a2322|speckle 17|0.95 1.4 0.95|Dd Jd|-|2|This tree fern had a false trunk, made of many thin stems leaning on each other.
 Petrified Redwood|wood|a5623f 3f2a20 cbb08a|bands 19|1.5 1.2 1.5|Tr Vh|-|1|Giants grew here once, then a volcano put them under ash and there was no more pruning.
-Petrified Cypress|wood|a87c50 6c4430 4c3c34|bands 8|1 1 1.1|Tq Dh|-|2|Swamp wood from a place where there is no swamp anymore, and no wood either.
+Petrified Cypress|wood|a87c50 6c4430 4c3c34|bands 8|1 1 1.1|Tq Dh Md|-|2|Swamp wood that waited so long for its swamp to come back that it turned to stone.
 
 # fossilurchin
 Micraster|fossilurchin|dedbd0 8f8d84 f5f3ea|-|0.9 0.9 0.9|Tb Tq|-|1|A heart in the chalk. It changed so steadily that geologists tell the time by it.

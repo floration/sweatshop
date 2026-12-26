@@ -24,8 +24,8 @@ Rudd|carp|e0b84c 8a7a30 f03a28|lines 5|0.75 1.1 0.75|To|spr-aut 7-20|1|Its mouth
 Crucian Carp|carp|c89030 6a4a20 a86a30|fade 1|0.75 1.3 0.95|To So|-|2|Survives months without oxygen under the ice by turning sugar into alcohol.
 Goldfish|carp|ff8420 fcf0dc ffb060|blotch 3|0.65 0.95 0.9|To|-|3|Remembers things for months. The three seconds are a rumor, it recalls.
 Golden Orfe|carp|f8b450 fce8c0 f88a50|speckle 5|1.2 0.8 0.8|To|spr-aut 7-20|3|A garden version of the ide, bred to be easy to find. It came out nervous.
-Milkfish|carp|d4e0e8 5a7a90 a8bcc8|-|1.4 0.85 0.85|If Jf|-|2|No teeth at all, a diet of algae, and still up to six feet long.
-Tarpon|carp|e8eef4 3a5a78 8a9cac|checks 10|1.5 1.05 1|Jf If|-|4|Gulps air from the surface like a customer, and leaps when offered a hook.
+Milkfish|carp|d4e0e8 5a7a90 a8bcc8|-|1.4 0.85 0.85|If Jf Mf|-|2|No teeth at all, a diet of algae, and still up to six feet long.
+Tarpon|carp|e8eef4 3a5a78 8a9cac|checks 10|1.5 1.05 1|Jf If Mf|-|4|Gulps air from the surface like a customer, and leaps when offered a hook.
 
 # mackerel
 Atlantic Herring|mackerel|3a6a90 7ab0c8 eef2f4|-|0.8 1 0.9|Tf Sf|-|1|Herring appear to talk at night by releasing bubbles from the back end.
@@ -115,7 +115,7 @@ Thornback Ray|ray|b08c5c 6a5030 e4d0a8|veins 7|0.95 1 1|Tf|spr-aut|2|Has thorns 
 Bluespotted Ribbontail Ray|ray|c8a040 2a90fc 4ab0f8|spots 8|0.8 0.95 0.85|Rh|18-7|2|Hides under sand but leaves the bright blue dots on. It has a stinger to spare.
 Spotted Eagle Ray|ray|34405c f4f8fc 1c2030|spots 13|1.05 0.9 1.3|Rn|-|3|Digs for clams with a snout like a shovel, then leaps out of the water.
 Reef Manta Ray|ray|202430 f0f4f8 181a24|belly 1|1 0.85 1.5|Rn|-|4|Has the largest brain of any fish and visits cleaners by appointment.
-Mangrove Whipray|ray|8a7c78 fcf4e8 3a3030|spots 6|1.1 1 1.1|Jf|-|2|Rests among mangrove roots at high tide with a tail far longer than itself.
+Mangrove Whipray|ray|8a7c78 fcf4e8 3a3030|spots 6|1.1 1 1.1|Jf Mf|-|2|Rests among mangrove roots at high tide with a tail far longer than itself.
 Marbled Electric Ray|ray|a8643c 5a2c1c d08c60|blotch 8|0.75 1.3 0.8|Vf|19-6|3|Gives up to 200 volts. The Romans prescribed one, once, for a headache.
 Starry Skate|ray|c89c80 4a3830 9a7060|speckle 11|0.85 1.1 0.95|Sf Tf|-|2|Has star-shaped thorns down its back and no objection to freezing water.
 
@@ -151,7 +151,7 @@ Shore Crab|crab|5a7a40 8a9c50 c8904c|speckle 11|0.85 0.95 0.9|Tb|-|1|Walks sidew
 Edible Crab|crab|c0683c 2a1c1c a84c30|-|1.35 1 1|Tf|-|1|Edged like a pie, which has not helped its position.
 Hermit Crab|crab|e8a078 d0583c f0c8a8|bands 5|0.65 1.25 0.95|Tb Ib|-|1|They line up by size, and then everyone moves into the next bigger shell.
 Fiddler Crab|crab|2c3c5c f88c34 c84c40|blotch 5|0.75 0.9 0.8|Jb|7-18|1|The male has one enormous claw and waves it at everyone, all day long.
-Mud Crab|crab|3c5648 486c98 6a7a50|-|1.45 1.1 1.15|Jb Jf|18-6|2|Has claws like a nutcracker and a burrow under the mangrove roots.
+Mud Crab|crab|3c5648 486c98 6a7a50|-|1.45 1.1 1.15|Jb Jf Mb Mf|18-6|2|Has claws like a nutcracker and a burrow under the mangrove roots.
 Horned Ghost Crab|crab|f0e4c4 fcf8ec d8c090|-|0.7 1.1 0.8|Ib|18-7|1|One of the fastest things on eight legs, and gone before you say crab.
 Coconut Crab|crab|4a4078 7a4468 a85c48|veins 6|1.2 1.45 1.5|Ib|19-5|4|The largest animal with jointed legs on land. It does open coconuts.
 Snow Crab|crab|d89464 f0d0a8 e8b080|-|0.95 0.85 1.4|Sf|-|1|Mostly legs. It walks the cold seabed as if on stilts.
@@ -210,7 +210,7 @@ Common Wentletrap|spiral|c8ac94 fcf4e8 7c5c4c|stripes 8|0.75 0.85 0.8|Tt|-|3|Its
 Pelican's Foot|spiral|b88c70 e8d0b8 fcece0|bands 7|0.8 0.95 1.35|Tt|-|3|When grown up its shell spreads into a webbed foot. It still cannot swim.
 Common Cerith|spiral|8c8478 4c4440 e0d8c8|speckle 11|0.8 1 0.95|Vb|-|1|Covered in small knobs and usually, on closer inspection, let to a hermit crab.
 Marlinspike Auger|spiral|f8ecd8 d87830 e8c8a0|spots 12|1.5 0.8 0.8|Ib|-|2|Named after the tool sailors use to pry open knots in rope.
-Mangrove Horn Snail|spiral|4c3830 2c2220 8c7060|bands 14|1.1 1.1 1.1|Jb|-|2|Grazes on mud at low tide with thousands of others, in no particular order.
+Mangrove Horn Snail|spiral|4c3830 2c2220 8c7060|bands 14|1.1 1.1 1.1|Jb Mb|-|2|Grazes on mud at low tide with thousands of others, in no particular order.
 Precious Wentletrap|spiral|fcf8f4 e8d4cc f8e4dc|-|1.05 1.4 1.4|It|-|5|Once so costly that, it is told, fakes were made of rice paste.
 
 # cowrie

@@ -22,12 +22,12 @@ pattern  A pattern painted on area A in color B. "-" for none, or a word and a n
            land N  sea N  face N  still N  shapes N  night N  city N  flower N
 shape    Stretches the model: length, height, depth. 1 1 1 leaves it alone, 0.65 to 1.5 is allowed. Use it to tell relatives apart.
 where    One or more codes, a place letter and a way of finding, between spaces.
-         Places: T town, I tropical island, D desert, J jungle, S snowy island (always winter), V volcano, C city, R reef (under water)
-         Ways: h lying or growing in the open    w under the pines (only Tw)     b on the beach (T I J S V)     p by the pond (only Tp)
+         Places: T town, I tropical island, D desert, J jungle, S snowy island (always winter), V volcano, C city, R reef (under water), M swamp (it always rains)
+         Ways: h lying or growing in the open    w under the pines (only Tw)     b on the beach (T I J S V M)   p by the pond (only Tp)
                q on the ground in the quarry (only Tq)    t washed ashore by a storm (only Tt and It)
-               d dug up with the shovel (T I D J S)       r broken out of a rock with the pickaxe (T I V)
-               n caught with the net, for anything that crawls, hops, flies or floats (T I D J S V R)
-               f fished out of the sea (T I J S V)        o fished out of the pond (T S)
+               d dug up with the shovel (T I D J S M)     r broken out of a rock with the pickaxe (T I V)
+               n caught with the net, for anything that crawls, hops, flies or floats (T I D J S V R M)
+               f fished out of the sea (T I J S V M)      o fished out of the pond (T S)
                m found with the metal detector (T I D)    k for sale at the flea market (only Ck)    h in the reef means lying on the seabed
 when     "-" for always, or any of these between spaces:
            seasons: spr sum aut win, or a span like spr-aut. They only matter in town, the other places have no seasons

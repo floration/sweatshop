@@ -17,6 +17,7 @@ static const PlaceDef PLACE[PLACES] = {
     { "Volcano", "Warm feet, black sand, yellow stones", "Needs the motorboat or the seaplane", BY_MOTOR | BY_PLANE, 0xc9483a },
     { "City", "The flea market changes every day", "Needs the truck", BY_TRUCK, 0x8f74c8 },
     { "Reef", "Under water, around a wreck", "Needs the motorboat and the diving gear", BY_MOTOR, 0x1f7fa6 },
+    { "Swamp", "It never stops raining. Wear boots", "Needs the motorboat or the seaplane", BY_MOTOR | BY_PLANE, 0x7c8440 },
 };
 
 // Animals. scale: the models are about 1.2 long. hears: how far away it hears somebody running

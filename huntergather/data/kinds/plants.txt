@@ -88,7 +88,7 @@ Panther Cap|toadstool|7c5c40 f8f4ec ece4d8|spots 9|0.95 0.95 0.95|Tw|sum aut|3|B
 Blusher|toadstool|c89080 e4c8b8 e8b4a8|spots 7|1.05 0.9 1.05|Tw|sum aut|2|Turns pink wherever it is touched, and would rather not be.
 Scarlet Waxcap|toadstool|f0281c f88c30 f4b440|-|0.7 0.75 0.7|Th|aut|2|Shines as if freshly polished, and only moves into very old meadows.
 Parrot Waxcap|toadstool|5cb85c e8d448 a4cc6c|fade 1|0.65 0.85 0.65|Th|aut|4|Starts out green and slimy, turns yellow, and is a beauty the entire time.
-Amethyst Deceiver|toadstool|8c4cb8 c09cdc a47cc4|-|0.7 1.2 0.7|Tw|aut|3|Purple when wet and beige when dry, so it is well named on both counts.
+Amethyst Deceiver|toadstool|8c4cb8 c09cdc a47cc4|-|0.7 1.2 0.7|Tw Mh|aut|3|Purple when wet and beige when dry, so it is well named on both counts.
 The Sickener|toadstool|e85068 fcd4d8 fcfcf8|-|0.95 1 0.95|Tw|aut|3|The name is the review. Lives among the pines and keeps to itself.
 Indigo Milk Cap|toadstool|3c5cb8 8ca4e0 6c84c8|bands 5|1.2 0.75 1.2|Jh|-|4|Bleeds deep blue milk, which slowly turns green. It is perfectly fine.
 
@@ -106,7 +106,7 @@ Shaggy Ink Cap|tallcap|f4ece0 3c3034 ece8e0|speckle 9|0.8 1.3 0.8|Th|aut|1|Turns
 Parasol Mushroom|tallcap|d0b494 f8f0e0 a48468|spots 10|1.5 1.35 1.5|Th Tw|sum aut|2|Has a ring that slides up and down the stem, like a real umbrella.
 Fairy Ring Mushroom|tallcap|dca870 f4e4c4 e0c090|-|0.75 0.75 0.75|Th|sum aut|1|Grows in circles that widen every year. Some rings are older than the house.
 Magpie Inkcap|tallcap|2c2420 f0ece4 e4dcd4|blotch 6|0.7 1.45 0.7|Tw|aut|3|Black and white like its namesake, but it steals nothing except the show.
-Green Pepe|tallcap|b8f0b0 7cf09c d4f4d0|-|0.65 0.8 0.65|Jh Ih|19-5|4|Glows green in the dark on rotten wood, for reasons it keeps to itself.
+Green Pepe|tallcap|b8f0b0 7cf09c d4f4d0|-|0.65 0.8 0.65|Jh Ih Mh|19-5|4|Glows green in the dark on rotten wood, for reasons it keeps to itself.
 Blue Pinkgill|tallcap|1c84d8 e8a4b8 4ca4e0|-|0.7 1.1 0.7|Jh|-|4|Entirely blue with pink underneath, and once printed on a banknote in its homeland.
 Desert Shaggy Mane|tallcap|c8a47c 402c24 b48c60|lines 6|0.65 1.5 0.65|Dh|-|2|A mushroom that likes deserts, and has been seen sharing a roof with termites.
 
@@ -117,7 +117,7 @@ Parrot Tulip|tulip|f4642c 58a03c 5c9c6c|blotch 5|1.2 1 1.2|Th|spr|2|Ruffled like
 Broken Tulip|tulip|fcf4ec b01c34 6c9c78|lines 9|0.95 1.3 0.95|Ck|-|5|The flames came from a virus. People once paid the price of a house for them.
 Arctic Poppy|tulip|f8f078 d8e8a0 688c60|-|0.8 0.75 0.85|Sh|-|2|Turns with the sun all day, and in summer the day has no end.
 California Poppy|tulip|fc9414 f0600c 8cb0a0|fade 1|0.85 0.8 0.85|Dh|7-18|1|Folds up at night and on dull days. An example to us all.
-Sacred Lotus|tulip|fc9cc0 f8e070 40986c|fade 1|1.45 1 1.45|Jh|6-16|3|Keeps its flower as warm as a bath, and the mud never sticks to its leaves.
+Sacred Lotus|tulip|fc9cc0 f8e070 40986c|fade 1|1.45 1 1.45|Jh Mh|6-16|3|Keeps its flower as warm as a bath, and the mud never sticks to its leaves.
 
 # daisy: A petals, B heart, C leaves
 Common Daisy|daisy|fcfcfc fcd02c 4c9c3c|-|0.65 0.65 0.65|Th|spr-aut 7-19|1|Closes at night and opens in the morning. The name once meant the day's eye.
@@ -135,7 +135,7 @@ Harebell|bellflower|8ca0f0 b8c8fc 6c9c58|-|0.75 0.95 0.75|Th|sum|1|Hangs on a st
 Lily of the Valley|bellflower|fcfcf8 e4ecd8 2c8038|-|0.65 0.75 0.65|Tw Th|spr|2|Smells lovely and is poisonous from top to bottom. A complicated friend.
 Snowdrop|bellflower|f0f8f8 48a850 5c8870|-|0.7 0.65 0.7|Th Tw|win|1|Its sap has antifreeze in it. On hard mornings it lies flat, then gets up again.
 English Bluebell|bellflower|4c58cc 7c84e4 3c8444|-|0.8 1.15 0.8|Tw|spr|2|All of them nod to the same side, as if someone important had walked past.
-Snake's Head Fritillary|bellflower|8c3c70 d89cc4 7c9470|checks 10|1.15 0.85 1.15|Tp Th|spr|4|A flower with a proper checkerboard on it. No one has managed a full game.
+Snake's Head Fritillary|bellflower|8c3c70 d89cc4 7c9470|checks 10|1.15 0.85 1.15|Tp Th Mh|spr|4|A flower with a proper checkerboard on it. No one has managed a full game.
 White Arctic Heather|bellflower|f8f0e4 d04444 547048|-|0.65 0.65 0.75|Sh|-|2|Small white bells on red stalks. It burns even when green, as cold travelers knew.
 Canary Bellflower|bellflower|f07c38 a83420 58a060|lines 8|1.3 1.1 1.2|Vh|-|4|Grows on old volcanoes, and small songbirds do the work of the bees.
 
@@ -180,7 +180,7 @@ Kamchatka Lily|lily|4c2434 e8c838 5c8848|-|0.7 0.75 0.7|Sh|-|4|Chocolate brown, 
 True Lavender|spike|8468d8 b49cf0 8ca488|-|0.7 0.85 0.7|Th|sum|1|Keeps moths out of the wardrobe and bees in the garden.
 Common Foxglove|spike|d05cb0 f8d4ec 58903c|spots 9|1.1 1.3 1.1|Th Tw|sum|2|Bumblebees start at the bottom and work upward, floor by floor, like the mail.
 Grape Hyacinth|spike|3444b4 e4ecfc 48943c|-|0.65 0.65 0.65|Th|spr|1|Not a grape and barely a hyacinth, but it comes back every year regardless.
-Cattail|spike|70401c d8b068 6c9c50|-|0.75 1.45 0.65|Tp|sum aut|1|One brown sausage holds a couple hundred thousand seeds. Do not squeeze it indoors.
+Cattail|spike|70401c d8b068 6c9c50|-|0.75 1.45 0.65|Tp Mh|sum aut|1|One brown sausage holds a couple hundred thousand seeds. Do not squeeze it indoors.
 Prairie Lupine|spike|6c7ce8 f0e8f8 94b0a0|-|0.9 0.7 0.9|Vh|-|2|The first plant to settle on the ash of a famous volcano, and it made the soil itself.
 Dwarf Fireweed|spike|e83c9c a4245c 6c8c74|-|0.95 0.75 1|Sh|-|3|Grows on bare river gravel in the far north, and calls that a garden.
 Ocotillo|spike|f04c24 f89c48 68943c|-|0.8 1.5 0.8|Dh|-|2|A bundle of dry sticks, until it rains. It has leaves again within days.
@@ -190,7 +190,7 @@ Eelgrass|spike|98c458 d8e89c 3c8c4c|lines 5|0.65 1.4 0.7|Rh|-|2|A true flowering
 # fern: A leaf, B back, C stem
 Male Fern|fern|4c9c3c 9c6c34 7c6438|-|1 1 1|Tw|spr-aut|1|People looked for its seeds for centuries. There are none, only spores.
 Bracken|fern|a4a43c c88434 94783c|-|1.4 1.3 1.2|Tw|sum aut|1|One plant can cover a hillside and be older than the village below it.
-Royal Fern|fern|70c050 b8782c a89058|-|1.2 1.45 1.1|Tp|spr-aut|3|Carries its spores on top like a bunch of old flowers. Rank has its duties.
+Royal Fern|fern|70c050 b8782c a89058|-|1.2 1.45 1.1|Tp Mh|spr-aut|3|Carries its spores on top like a bunch of old flowers. Rank has its duties.
 Silver Fern|fern|2c7c48 ecf0f0 5c4434|-|1.25 1.1 1.2|Jh|-|3|Turned over, the leaves shine in the moonlight and mark the way back.
 Amau Fern|fern|e0542c 508c3c 604030|fade 1|1.1 0.9 1.1|Vh|-|2|The young leaves are red like the lava they grow on, and turn green when it is safe.
 Fragrant Wood Fern|fern|7c9458 6c4830 8c7054|-|0.65 0.7 0.7|Sh|-|2|Sits in the cracks of cold cliffs and keeps its dead leaves on as a blanket.

@@ -40,16 +40,28 @@ A rowboat takes you to the island. The rest needs something bigger, from the
 stall. Get in where it is parked and pick a place on the map.
 
   Truck        $1,500   the desert and the city
-  Motorboat    $2,500   the island, the jungle, the volcano and the reef
+  Motorboat    $2,500   the island, the jungle, the volcano, the swamp and the
+                        reef
   Diving gear  $1,200   the reef, together with the motorboat. You walk on the
                         seabed there
   Seaplane     $6,000   the snowy island, which nothing else gets to, and also
-                        the island, the jungle and the volcano
-  Bicycle      $220     nearly twice as fast as running, comes along everywhere
+                        the island, the jungle, the volcano and the swamp
+  Bicycle     $220     nearly twice as fast as running, comes along everywhere
 
 Every place has its own finds. The city has a flea market: three tables with four
 things each, new ones every day, some cheaper than what the stall at home pays
 for them. The collector there wants one certain thing a day and pays double.
+
+THE SWAMP
+It always rains there, and mist hangs between the trees. Ten big muddy puddles
+cover the island, and you can run through all of them, a little slower than on
+land. The water is made the way an early PlayStation 2 game would have done it:
+every step sends out a ring, rings pass through each other and die away, and the
+drift logs bob on them and give way when you walk into them.
+F1 opens the settings of that water: wave speed, ripple radius, amplitude and
+damping, reflection, refraction, distortion, wave height, muddiness and
+highlights. They are saved. The green button there takes you straight to the
+swamp and back to town, without a boat.
 
 ANIMALS
 A fox in the woods in the west of town, a fennec, a jaguar, a polar bear and a
@@ -188,6 +200,7 @@ CONTROLS
   Skills            K, or in the pause menu   in the pause menu
   Pause             Esc                       Start
   Fullscreen        F11 or Alt + Enter
+  Swamp water       F1
 
   With the camera up
   Look, walk        mouse, WASD               right stick, left stick
@@ -249,11 +262,15 @@ compiled again; otherwise the committed ones in src\spv are used.
               fx.h paints the ripples, light nets, foam and sphere maps at the
               start, soft.inc has the springs that squash and stretch the
               plants, fxtests.h checks both
+              swamp.inc has the puddles of the swamp: rings, logs, rain drops
+              and the F1 panel, swamptests.h checks them
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
               shore.glsl the foam and wet sand that both sides of a beach share,
-              sand.glsl the ripples in dry sand
+              sand.glsl the ripples in dry sand, swamp.glsl the waves and rings
+              of the puddles (the same sums as in swamp.inc), swamp.vert moves
+              the net of points, swamp.frag colors it
   data\       pack.bin: models, the island, textures, icons. Goes into the exe,
               and so do the lists in data\kinds: one line for every find of the
               212 families, with its colors, pattern, shape, where and when it is
@@ -276,7 +293,7 @@ plays through the rules and saves pictures in test_results\. With the word
 those of the places, vehicles and animals, with "halls" only those of the wings,
 with "fx" only those of swaying plants, water and shiny things. With "walk"
 only those of walking and the tools, with "skip" only those of stone skipping,
-with "town" only those of the first island.
+with "town" only those of the first island, with "swamp" only those of the swamp.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and

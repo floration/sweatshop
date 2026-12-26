@@ -34,6 +34,12 @@ static const uint32_t spv_glint_frag[] =
 static const uint32_t spv_water_frag[] =
 #include "spv/water.frag.inc"
 ;
+static const uint32_t spv_swamp_vert[] =
+#include "spv/swamp.vert.inc"
+;
+static const uint32_t spv_swamp_frag[] =
+#include "spv/swamp.frag.inc"
+;
 static const uint32_t spv_sky_vert[] =
 #include "spv/sky.vert.inc"
 ;

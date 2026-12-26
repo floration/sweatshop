@@ -10,7 +10,7 @@ const vec3 SHARD[7] = vec3[7](vec3(0.02, -0.02, 0.30), vec3(-0.24, 0.26, 0.16), 
 layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo; layout(location = 8) flat in vec4 vK; layout(location = 9) in vec3 vQ; layout(location = 10) flat in float vFace;   // vFace 1: a head, which looks for shadows from above its own hat
 layout(location = 0) out vec4 o; layout(set = 0, binding = 9) uniform sampler2DArray photos;
 void main() {
-    vec3 n = normalize(vN), alb = lin(vC.rgb), v = u.cam.xyz - vP; float a = 1.0, layer = float(vM.x), gloss = float(vM.z) / 255.0; vec3 t;
+    CUT; vec3 n = normalize(vN), alb = lin(vC.rgb), v = u.cam.xyz - vP; float a = 1.0, layer = float(vM.x), gloss = float(vM.z) / 255.0; vec3 t;
     if (vM.y == 2u) { vec4 q = texture(tex, vec3(vUv.x, 1.0 - vUv.y, layer)); a = clamp((q.a - 0.5) / max(fwidth(q.a), 0.001) + 0.5, 0.0, 1.0); t = q.rgb * (4.3 / 1.72); if (a < 0.05) discard; }
     else if (vM.y == 1u) { vec3 b = pow(abs(normalize(vLn)), vec3(5.0)); b /= b.x + b.y + b.z; vec3 q = vL * vUv.x; t = texture(tex, vec3(-q.z, -q.y, layer)).rgb * b.x + texture(tex, vec3(q.x, q.z, layer)).rgb * b.y + texture(tex, vec3(q.x, -q.y, layer)).rgb * b.z; }
     else t = texture(tex, vec3(vUv.x, 1.0 - vUv.y, layer)).rgb;
@@ -35,6 +35,7 @@ void main() {
             alb = mix(alb, fall * g * 1.25, u.seas.z * out_ * (0.75 + 0.25 * nz)); alb = mix(alb, alb * vec3(1.10, 1.10, 0.86), u.seas.x * out_ * 0.7);
             if (fruit) { float b = smoothstep(0.36, 0.60, vn(vL.xy * 5.0 + vL.z * 4.1) * 0.62 + vn(vL.zy * 9.0 + 3.0) * 0.38); vec3 bl = kind < 13.5 ? vec3(0.95, 0.52, 0.62) : vec3(0.95, 0.90, 0.80); alb = mix(alb, bl * (0.55 + g * 2.2), b * u.seas.x * out_ * 0.92); }
             alb = mix(alb, vec3(g) * vec3(1.05, 0.98, 0.78), u.seas.w * out_ * 0.45); }
+        if (leaves && isAt(SWAMP)) { float g = dot(alb, vec3(0.21, 0.72, 0.07)); alb = mix(alb, g * vec3(1.12, 1.02, 0.42), 0.55) * 0.80; }      // tired olive leaves
         float up = smoothstep(0.35, 0.72, n.y + (nz - 0.5) * 0.45), sn = u.seas.w * out_ * up * smoothstep(0.25, 0.6, vAo + 0.15 * nz); if (vM.y == 2u) sn *= 0.85; alb = mix(alb, vec3(0.62, 0.67, 0.74), sn); gloss = mix(gloss, 0.12, sn);
         float wet = u.wx.z * (0.35 + 0.65 * vAo); alb *= 1.0 - 0.28 * wet * (1.0 - sn); gloss = max(gloss, wet * 0.42 * step(0.0, n.y + 0.4) * (leaves ? 0.4 : 1.0));
         if (vM.x == 24u) glow = 1.0; if (kind > 17.5 && kind < 18.5 && vL.y > 2.16 && vL.y < 2.49) glow = 1.6; if (kind > 18.5 && length(vL.xz - vec2(-0.713, 0.759)) < 0.118 && vL.y > 2.093 && vL.y < 2.352) glow = 1.6; }

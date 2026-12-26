@@ -1,6 +1,7 @@
 // The look of style 2F, ported from tools/wii.py: painted textures, one warm sun, blue sky light, a soft rim, a gentle shoulder.
 layout(set = 0, binding = 0) uniform U { mat4 vp, svp; vec4 cam, camR, camU, camF, sun, who, sh, dof, mood, spot,
-    sunC, skyC, hazeC, skyA, skyB, seas, wx, misc, moon, lamp[16], trail[12]; /* where the player walked: x, z, seconds ago, how much */ } u;   // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
+    sunC, skyC, hazeC, skyA, skyB, seas, wx, misc, moon, lamp[16], trail[12]; /* where the player walked: x, z, seconds ago, how much */
+    vec4 rip[40], body[8], pool[4]; /* the water of the swamp, see swamp.glsl. rip: x, z, age, strength. body: x, z, radius, how fast */ } u;   // the hour, the weather, the season: sunC.w how much the lamps shine, skyC.w how bright it is, hazeC.w fog, skyA horizon and cloud cover, skyB zenith and stars, seas spring summer autumn winter, wx rain snow wet wind, misc.x low sun .z night, moon.w how much of it, lamp: place and strength, below zero green
 // cam.w time, camR.w camU.w tan of the half angles, camF.w 1 = inside the museum, who: the player, sh.x shadow texel
 layout(set = 0, binding = 1) uniform sampler2DArray tex;
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowMap;
@@ -18,7 +19,8 @@ float shadow(vec3 p, vec3 n) {
 }
 // misc.w: which place, see pack.h
 bool isAt(int place) { return u.camF.w < 0.5 && abs(u.misc.w - float(place)) < 0.5; }
-const int DESERT = 2, JUNGLE = 3, SNOWY = 4, VOLCANO = 5, CITY = 6, REEF = 7;
+const int DESERT = 2, JUNGLE = 3, SNOWY = 4, VOLCANO = 5, CITY = 6, REEF = 7, SWAMP = 8;
+#define CUT if (u.sh.y > 0.0 && vP.y < u.sh.y) discard      /* the mirrored picture for the puddles leaves out what is under water */
 // albedo is linear. rim: how much of the soft light at the edges of things
 vec3 lit(vec3 alb, vec3 n, vec3 p, float ao, float gloss, float rim, float sh) {
     vec3 v = normalize(u.cam.xyz - p), l = u.sun.xyz; float in_ = u.camF.w, nl = max(dot(n, l), 0.0), nv = abs(dot(n, v)); float amb = mix(0.45, 1.0, ao);

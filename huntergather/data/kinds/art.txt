@@ -160,7 +160,7 @@ Oak Leaf Cupboard Door|carving|b98a4e 7c5427 5a3a1e|veins 7|0.8 1.3 1|Tw Ck|aut|
 Driftwood Whale Panel|carving|bfb5a2 6f7f86 8d8170|lines 8|1.4 0.8 1|Tb Tt|-|2|The grain already had a whale in it, and little was asked of the knife.
 Canoe Prow Board|carving|7a3a22 e6c89a 2b1a14|bands 7|0.7 1.4 1|Ih Ib|-|3|Carved to look fierce at the water, which has not reacted.
 Jungle Door, No House|carving|6e4a2a c08a4a 3a5a34|checks 5|0.9 1.4 1|Jh|-|3|Knocking is customary. Waiting is optional.
-Bog Oak Knotwork|carving|2f2622 8a7258 1c1715|veins 12|1 1 1|Td Tp|-|4|Bog water turned the oak black over some thousand years, free of charge.
+Bog Oak Knotwork|carving|2f2622 8a7258 1c1715|veins 12|1 1 1|Td Tp Md|-|4|Bog water turned the oak black over some thousand years, free of charge.
 Whale Watchers' Bench Back|carving|8fa0a8 3f5866 dde5e8|lines 4|1.5 0.7 1|Sh Sb|-|2|Worn smooth in five places by people who saw nothing.
 Cedar Panel of the Moon|carving|c46a44 f0cf9a 7a3524|spots 2|1.1 1.1 1|Ck Jd|-|5|Cedar keeps moths away, even from a carved lamp.
 Woodworm Improvisation|carving|d0a66a 7f5a30 9c7844|speckle 18|1 0.8 1|Th Tw|-|2|The beetle larvae did the fine details, without being commissioned.

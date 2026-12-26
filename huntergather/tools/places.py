@@ -6,23 +6,31 @@ import styles as st, wii as W, items as I, animals as An
 from styles import C, hexc, T, R, S, curve, sst
 from mathutils import Vector
 from items import ball, box, tube, lathe, prism, at, leafy, grid, kind, crystal, lathe_ring2
-pi = math.pi; DESERT, JUNGLE, SNOW, VOLCANO, CITY, REEF = range(2, 8); PLACES = 8; STEP, N = .7, 128; WL = -.35
+pi = math.pi; DESERT, JUNGLE, SNOW, VOLCANO, CITY, REEF, SWAMP = range(2, 9); PLACES = 9; STEP, N = .7, 128; WL = -.35
 C.update({k: hexc(v) for k, v in dict(cact='5f8f46', cact2='86b05c', cactf='e8508a', mesa='c97a4a', mesa2='e2a472', sandst='d9b27c', sandst2='b98a58', drybush='a98452', jtrunk='7a5a3c', vine='4f8a34', bigleaf='3f8f3a', bigleaf2='74b43e', temple='9a9c84', temple2='7c8468', bloom='e0523e', snowc='eef4fa', ice='bfe4f4', ice2='e6f8ff', logc='8a5a34', basalt='3c3a42', basalt2='56525c', lavac='ff7a1e',
     brick='b5573e', brick2='d8a05c', brick3='7f9aa8', brick4='d9c7a0', slate='4a5566', slate2='7a4a3e', trim='f3ece0', winb='6fa9c4', doorg='2f5f4a', doorr='8f2f34', awna='3f8f6a', awnb='4a78b8', awnc='e0a02e', iron_='2e3238', corp='c86ad0', corp2='f2a6e2', coro='f08a34', coro2='ffd08a', cory='d8b84a', cory2='f4e49a', kelp='4f8a3a', kelp2='8ab04a', wreckw='6a5644', wreckw2='8f7a5e',
     trk='3f8f8a', trk2='f1e8d2', tire='26262a', chrome='c9d2d8', leatherc='7a4a2c', bike='d23f35', mbw='f6f2e8', mbr='c8402f', deckw='b9783e', planey='f0b429', planew='f7f2e6', planer='c93a2e', rubber='33363c', canvasg='c9b98c').items()})
 kind('cact cact2', 'soft', .5, 'box', .1); kind('cactf bloom', 'wing', .5, 'uv', .1); kind('mesa mesa2 basalt basalt2', 'rock', 1.4, 'box', 0); kind('sandst sandst2 temple temple2', 'blocks', 1.5, 'box', 0); kind('drybush', 'straw', .5, 'uv', 0); kind('jtrunk', 'bark', 1.1, 'uv', 0); kind('vine', 'bark', .5, 'uv', 0); kind('bigleaf bigleaf2 kelp kelp2', 'leaf', .9, 'box', .15); kind('snowc', 'plaster', 2.2, 'box', .1); kind('ice ice2', 'gem', .9, 'box', .9); kind('logc deckw wreckw wreckw2', 'wood', .9, 'uv', .05); kind('lavac', 'soft', .5, 'box', .3)
 kind('brick brick2 brick3', 'blocks', 1.5, 'box', 0); kind('brick4 trim', 'stone', 2.4, 'box', 0); kind('slate slate2', 'shingle', 1.0, 'uv', 0); kind('winb', 'glass', .8, 'box', .85); kind('doorg doorr', 'planks', .8, 'box', .2); kind('awna awnb awnc canvasg', 'cloth', 1.1, 'box', 0); kind('iron_ tire rubber', 'soft', .5, 'box', .3); kind('corp corp2 coro coro2 cory cory2', 'clay', .5, 'box', .1)
 kind('trk trk2 bike mbw mbr planey planew planer', 'soft', .8, 'box', .8); kind('chrome', 'soft', .5, 'box', .95); kind('leatherc', 'leather', .6, 'box', .2)
+C.update({k: hexc(v) for k, v in dict(swbark='6d6252', swbark2='544a3c', moss1='8d9a64', moss2='6f7d4a', rotw='5d4a35', rotw2='7d6546', thatch='8f7d4c', thatch2='6e6038', shroom='c9793a', shroom2='e6c79a').items()})
+kind('swbark swbark2', 'bark', 1.0, 'uv', 0); kind('moss1 moss2', 'leaf', .7, 'box', 0); kind('rotw', 'bark', .8, 'uv', 0); kind('rotw2', 'wood', .6, 'box', 0); kind('thatch thatch2', 'straw', .9, 'box', 0); kind('shroom shroom2', 'soft', .5, 'box', .2)
 
 # ------------------------------------------------------------------ the ground. Everything in local meters, x east, y north, the middle at 0 0
 def wob(x, y, s): a = np.arctan2(y, x); return .05 * np.sin(3 * a + s) + .035 * np.sin(5 * a + 2.1 * s) + .015 * np.sin(11 * a + s)
-def coast(k, x, y): a, b = {JUNGLE: (37, 35), SNOW: (36, 36), VOLCANO: (36, 35)}[k]; return (1 - np.hypot(x / a, y / b) + wob(x, y, k * 1.7)) * min(a, b)
+def coast(k, x, y): a, b = {JUNGLE: (37, 35), SNOW: (36, 36), VOLCANO: (36, 35), SWAMP: (38, 36)}[k]; return (1 - np.hypot(x / a, y / b) + wob(x, y, k * 1.7)) * min(a, b)
 def shorel(d): return np.interp(d, [-16, -8, -3, 0, 2.5, 5, 8, 100], [-3.4, -2.6, -1.3, -.37, .0, .26, .5, .5])
 def bump(x, y, cx, cy, rx, ry, h): return h * np.exp(-((x - cx) ** 2 / rx ** 2 + (y - cy) ** 2 / ry ** 2))
 PONDS = {DESERT: (13., 9., 5.2, 4.2), JUNGLE: (-13., 5., 6.0, 4.6), SNOW: (12., -3., 6.4, 5.0)}
 FLATS = {DESERT: [(-13, 14, 9, 8, .75)], JUNGLE: [(9, 15, 9, 8, .9)], SNOW: [(-11, 3, 5, 4.2, .9), (3, 18, 4, 4, 1.2)], VOLCANO: [(-17, -10, 4, 4, .7)]}
 CONE = (3., 9.)
 def pondr(k, x, y): cx, cy, rx, ry = PONDS[k]; a = np.arctan2(y - cy, x - cx); return np.hypot((x - cx) / rx, (y - cy) / ry) * (1 + .06 * np.sin(3 * a + k))
+# The swamp: big puddles one wades through, (x, y, half width, half depth). Their water stands at SW, see src\swamp.inc
+SW = .10; PUDS = [(1, -17.5, 7.5, 4.0), (-13, -11, 7.5, 5.0), (13.5, -10, 7.0, 5.2), (0, -4.5, 8.5, 5.0), (-17, 3.5, 6.5, 6.0), (16, 4, 7.0, 6.0), (-1.5, 8.5, 8.0, 5.0), (9.5, 17.5, 7.0, 4.8), (-13, 16.5, 6.5, 5.0), (-1, 22.5, 4.5, 3.0)]
+def pudr(x, y):  # below 1: in one of them
+    u = x + .8 * np.sin(y * .55 + 1) + .35 * np.sin(y * 1.3); v = y + .7 * np.sin(x * .5 + 2) + .3 * np.sin(x * 1.2 + 1); e = np.full(np.broadcast(x, y).shape, 9.)
+    for cx, cy, rx, ry in PUDS: e = np.minimum(e, np.hypot((u - cx) / rx, (v - cy) / ry))
+    return e
 def height(k, x, y):
     x = np.asarray(x, float); y = np.asarray(y, float); r = np.hypot(x, y)
     if k == CITY: return np.full(np.broadcast(x, y).shape, .5)
@@ -33,14 +41,16 @@ def height(k, x, y):
         if k == JUNGLE: h = h + inl * (bump(x, y, -18, 20, 9, 7, 2.6) + bump(x, y, 24, -4, 7, 9, 1.4))
         if k == SNOW: h = h + inl * (bump(x, y, -20, 18, 9, 8, 3.2) + bump(x, y, 22, 16, 9, 7, 2.4) + bump(x, y, -22, -10, 7, 7, 1.0))
         if k == VOLCANO: e = np.hypot(x - CONE[0], y - CONE[1]) * (1 + .05 * np.sin(5 * np.arctan2(y - CONE[1], x - CONE[0]))); h = h + sst(4, 12, d) * np.interp(e, [0, 3.0, 3.6, 4.4, 5.4, 9, 13, 18], [6.6, 6.6, 7.4, 9.6, 9.2, 3.6, .9, 0]) + inl * bump(x, y, -20, 8, 6, 7, 1.2)
+        if k == SWAMP: h = h + inl * (bump(x, y, -23, 23, 7, 6, 1.5) + bump(x, y, 25, -16, 6, 6, 1.0)); e = pudr(x, y); h = h + (-.12 + .035 * np.sin(x * .9) * np.sin(y * .8) - h) * sst(1.20, .74, e) * sst(5, 7.5, d)
     for cx, cy, rx, ry, z in FLATS.get(k, []): e = np.hypot((x - cx) / rx, (y - cy) / ry); h = h + (z - h) * sst(1.5, .95, e)
     if k in PONDS: e = pondr(k, x, y); h = h + (.08 - h) * sst(2.1, 1.12, e); h = h - 1.15 * np.clip((1.14 - e) / .5, 0, 1) ** 1.1
     return h
 def beach(k):  # the y where the dry land ends in the south
     ys = np.linspace(-44, 0, 900); h = height(k, np.zeros(900), ys); return float(ys[np.where(h < -.02)[0][-1]])
-BEACH = {k: beach(k) for k in (JUNGLE, SNOW, VOLCANO)}
+BEACH = {k: beach(k) for k in (JUNGLE, SNOW, VOLCANO, SWAMP)}
 TRAILS = {DESERT: [[(0, -44), (0, -26), (-2, -12), (-8, 0), (-13, 8)], [(-2, -12), (6, -4), (10, 2)]], JUNGLE: [[(0, BEACH[JUNGLE] - .3), (-1, -20), (2, -8), (0, 2), (8, 9)], [(0, 2), (-6, 1)]], SNOW: [[(0, BEACH[SNOW] - .3), (0, -20), (-4, -8), (-9, -1)], [(-4, -8), (4, -5)], [(-9, -1), (-4, 10), (2, 14)]],
-    VOLCANO: [[(0, BEACH[VOLCANO] - .3), (-1, -20), (-10, -14), (-17, -8), (-18, 4), (-14, 16)], [(-1, -20), (12, -12), (20, 0)]], CITY: [], REEF: []}
+    VOLCANO: [[(0, BEACH[VOLCANO] - .3), (-1, -20), (-10, -14), (-17, -8), (-18, 4), (-14, 16)], [(-1, -20), (12, -12), (20, 0)]], CITY: [], REEF: [],
+    SWAMP: [[(0, BEACH[SWAMP] - .3), (-.4, -25), (-6.6, -17.6), (-7, -9.6), (-1, -4), (5.6, 1.4), (7.4, 9), (9.4, 13.2)], [(-.4, -25), (7.6, -16), (7, -9), (5.6, 1.4)], [(5.6, 1.4), (-1, 2.6), (-9.2, 1.4), (-10, 9.6), (-5, 15.4), (1.2, 15.6), (7.4, 9)]]}
 LAVA = [(20.5, 14., 2.3), (-6.0, -8.6, 1.8), (13., -20., 1.7)]      # pools beside the volcano, walled in by their own rim
 def fields(k, x, y):
     """path, sand, soil. What they look like in each place is up to shaders\\ground.frag"""
@@ -55,6 +65,7 @@ def fields(k, x, y):
         e = np.hypot(x - CONE[0], y - CONE[1]); soil = np.maximum((3.5 - e) * 1.2, .9 - np.abs(x - CONE[0] + 1.2 * np.sin(y * .55)) * 1.5 - .25 * (y < CONE[1] - 9.4) * 9); soil = np.where((y < CONE[1]) | (e < 4), soil, -1); soil = np.where((y < CONE[1] - 9) & (e > 4), -1, soil)
         for a, b, r in LAVA: soil = np.maximum(soil, (r - np.hypot(x - a, y - b)) * 1.1 - w)
     if k == CITY: soil = np.maximum(3.2 - np.abs(x), 0) * np.where(y < -17, 1, -1) - .02; path = np.where(np.hypot((x + 14) / 7.4, (y - 3) / 6.4) > 1, 1., -1.) * np.minimum(1, np.abs(np.hypot((x + 14) / 7.4, (y - 3) / 6.4) - 1) * 6)
+    if k == SWAMP: e = pudr(x, y); c = coast(k, x, y); soil = np.where(c > 5, (1.24 - e) * 3.2 - w * .5, -1.); path = np.minimum(path, (e - 1.04) * 5); sand = sand - sst(4, 6.5, c) * 3      # soil: wet mud, the water of the puddles stands only there
     if k == REEF: path = np.full(len(x), -1.); sand = .55 - 1.5 * (np.sin(x * .33 + 2) * np.sin(y * .29 + 1)) - w
     return np.clip(np.stack([path, sand, soil], 1), -1, 1)
 
@@ -179,6 +190,49 @@ def rim(r):  # a wall of cooled lava round a pool, r is where it stands
     def f():
         for i in range(18): a = i * pi / 9; q = r + .10 * math.sin(i * 2.7); ball((q * math.cos(a), q * math.sin(a), .10), (.40, .34, .34 + .10 * math.sin(i * 1.9)), C['basalt' if i % 3 else 'basalt2'], 14, .22, 3, i)
     return f
+
+# ------------------------------------------------------------------ the swamp
+def rag(x, y, z, l, w, a, k='moss1'):  # a beard of moss that hangs from a branch
+    c, s = math.cos(a), math.sin(a)
+    for j, (o, q) in enumerate(((-.62, .62), (-.22, 1.0), (.2, .84), (.6, .5))):
+        P = [(x + c * o * w, y + s * o * w, z + .04), (x + c * o * w * 1.1 + .03 * s, y + s * o * w * 1.1, z - l * q * .5), (x + c * o * w * .8, y + s * o * w * .8, z - l * q)]
+        leafy(P, w * .26, C[k], (-s, c, 0)); leafy([(a_ - s * .012, b_ + c * .012, c_) for a_, b_, c_ in P], w * .26, C[k], (s, -c, 0))
+def swamptree(sd):  # stands on roots like stilts, leans, and carries flat crowns with moss under them
+    def f():
+        g = random.Random(sd * 7); lean = (.30 if sd % 2 else -.36); n = 7
+        for i in range(n): a = i * 2 * pi / n + sd; d = (math.cos(a), math.sin(a)); r = g.uniform(.95, 1.35); tube(curve([(d[0] * r, d[1] * r, -.45), (d[0] * r * .82, d[1] * r * .82, .16), (d[0] * .42, d[1] * .42, .72), (d[0] * .08 + lean * .33, d[1] * .08 + .05, 1.72)], 5), [.085 + .0095 * k - .0225 * max(0, k - 9) for k in range(16)], C['swbark2' if i % 3 == 0 else 'swbark'], 9)
+        trunk = [(0, 0, .55), (lean * .3, .05, 1.6), (lean * 1.1, -.06, 2.7), (lean * 1.0, .04, 3.7), (lean * 1.7, 0, 4.7)]; tube(curve(trunk, 5), [.34 - .0115 * i for i in range(21)], C['swbark'], 16)
+        for i in range(3): a = i * 2.1 + sd; z = 1.5 + i * .62; ball((lean * (.3 + .3 * i) + .26 * math.cos(a), .26 * math.sin(a), z), (.13, .13, .16), C['swbark2'], 12, .2, 5, i)      # burls
+        for i, (z, l, up) in enumerate(((2.5, 1.7, .75), (3.0, 1.9, .7), (3.5, 1.55, .8), (4.0, 1.5, .7), (4.6, 1.0, .5))):
+            a = i * 2.4 + sd * 1.3; d = (math.cos(a), math.sin(a)); x0 = float(np.interp(z, [.55, 1.6, 2.7, 3.7, 4.7], [q[0] for q in trunk])); Q = curve([(x0, 0, z), (x0 + d[0] * l * .4, d[1] * l * .4, z + up * .25), (x0 + d[0] * l * .72, d[1] * l * .72, z + up * .85), (x0 + d[0] * l * 1.1, d[1] * l * 1.1, z + up)], 5); tube(Q, [.125 - .005 * k for k in range(len(Q))], C['swbark'], 9)
+            e = Q[-1]; r = .95 + .16 * math.sin(i * 2 + sd); ball((float(e[0]), float(e[1]), float(e[2]) + .10), (r, r * .88, .34), C['leaf' if i % 2 else 'leaf2'], 20, .14, 3.2, sd + i); ball((float(e[0]) - d[0] * .55 + d[1] * .3, float(e[1]) - d[1] * .55 - d[0] * .3, float(e[2]) + .30), (r * .66, r * .6, .28), C['leaf2' if i % 2 else 'leaf'], 16, .14, 3.6, sd + i + 9)
+            for j in range(5): b = g.uniform(0, 6.28); q = g.uniform(.25, .85) * r; rag(float(e[0]) + q * math.cos(b), float(e[1]) + q * math.sin(b) * .88, float(e[2]) - .04, g.uniform(.7, 1.6), g.uniform(.16, .26), g.uniform(0, 3.1), 'moss1' if j % 2 else 'moss2')
+            p = Q[8]; rag(float(p[0]), float(p[1]), float(p[2]) - .04, .8, .16, a, 'moss2')
+    return f
+def knees():  # the breathing roots that come up around such a tree
+    g = random.Random(5)
+    for i in range(9): a = i * 2.4; r = .16 * math.sqrt(i) * 1.3; h = g.uniform(.22, .62); x, y = r * math.cos(a), r * math.sin(a); tube([(x, y, -.4), (x, y, h * .4), (x + .02, y, h * .8), (x + .02, y + .01, h)], [.12, .085, .06, .03], C['swbark' if i % 3 else 'swbark2'], 9)
+def bogstump():
+    for i in range(6): a = i * 1.047 + .4; d = (math.cos(a), math.sin(a)); tube(curve([(d[0] * .85, d[1] * .85, -.35), (d[0] * .55, d[1] * .55, .08), (d[0] * .28, d[1] * .28, .42)], 4), [.07 + .012 * k for k in range(9)], C['swbark2'], 8)
+    lathe([(.42, -.35), (.40, .15), (.35, .50), (.36, .74), (.33, .77), (.01, .75)], C['swbark'], 24); lathe([(.30, .775), (.01, .765)], C['rotw2'], 24); [lathe_ring2((0, 0, .772), r, .008, 'swbark2') for r in (.09, .17, .24)]
+    ball((-.16, .20, .77), (.22, .16, .06), C['moss1'], 16, .2, 4, 2)
+    for a, z, r in ((-1.17, .50, .16), (-.80, .63, .13), (-1.55, .64, .10)): d = (math.cos(a), math.sin(a)); ball((d[0] * .36, d[1] * .36, z), (r, r, .035), C['shroom'], 16, .05, 4, 1); ball((d[0] * .36, d[1] * .36, z - .02), (r * .9, r * .9, .02), C['shroom2'], 14)
+def driftlog():  # floats: the water line is at z = 0, it lies along x
+    tube(curve([(-1.15, .02, .03), (-.4, 0, .05), (.4, .03, .04), (1.2, -.03, .05)], 5), [.175, .185, .19, .19, .192, .195, .195, .195, .19, .19, .186, .18, .18, .175, .17, .165], C['rotw'], 16)
+    for x, y, s in ((-1.15, .02, -1), (1.2, -.03, 1)):
+        with at(T(x + s * .004, y, .04), R(s * 90, 'Y')): lathe([(.17, -.005), (.13, .012), (.01, .010)], C['rotw2'], 20); lathe_ring2((0, 0, .012), .08, .006, 'swbark2')
+    tube(curve([(.35, 0, .16), (.42, -.10, .34), (.40, -.22, .50)], 4), [.055 - .003 * k for k in range(9)], C['rotw'], 8); tube([(-.5, .05, .16), (-.55, .14, .32)], [.045, .025], C['rotw'], 8)
+    ball((-.25, .03, .215), (.42, .13, .05), C['moss1'], 18, .2, 3, 1); ball((.78, 0, .20), (.24, .11, .045), C['moss2'], 16, .2, 3, 4)
+def stilthut():  # a hut on legs above the water. The door is at -y, the ladder leads up to it
+    H0 = 1.25
+    for x in (-1.75, 0, 1.75):
+        for y in (-2.05, 1.35): tube([(x, y, -.6), (x * .985, y, H0 + .02)], .095, C['rotw'], 10)
+    for s in (-1, 1): tube([(-1.75, s * 1.7 - .35, .15), (1.75, s * 1.7 - .35, H0 - .12)][::s], .045, C['rotw2'], 7)
+    for i in range(17): box((-2.0 + i * .25, -.35, H0 + .05), (.225, 3.75, .07), C['rotw2' if i % 3 else 'rotw'])
+    with at(T(0, .15, H0 + .06), S(.86)): cabin('thatch')
+    for s in (-1, 1): tube([(s * 1.98, -2.12, H0), (s * 1.98, -2.12, H0 + .82)], .045, C['rotw'], 8); tube([(s * 1.98, -2.12, H0 + .78), (s * .46, -2.12, H0 + .78)], .038, C['rotw'], 7); tube([(s * .46, -2.12, H0), (s * .46, -2.12, H0 + .82)], .040, C['rotw'], 8); tube([(s * .30, -2.75, -.35), (s * .30, -2.20, H0 + .12)], .042, C['rotw'], 8)
+    for i in range(6): z = .02 + i * .235; tube([(-.34, -2.62 + z * .36, z), (.34, -2.62 + z * .36, z)], .030, C['rotw2'], 7)
+    for i in range(8): rag(1.90 if i % 2 else -1.90, -1.35 + i * .39, H0 + 1.53, .34 + .13 * (i % 3), .2, pi / 2, 'moss2' if i % 3 else 'moss1')      # from the eaves
 
 # ------------------------------------------------------------------ the city
 def window(x, y, z, w, h, frame='trim'):
@@ -374,11 +428,11 @@ def models():
     M = {n: (f, False, .8) for n, f in H.items()}
     M.update(cactus1=(cactus(1), 0, 1.2), cactus2=(cactus(2), 0, 1.2), mesa1=(mesa(1), 0, 1.2), mesa2=(mesa(7), 0, 1.2), tumble=(tumble, 0, 0), ribs=(ribs, 0, 1.2), arch=(arch, 0, 1.2), tent=(tent, 0, 1.0), jtree1=(bigtree(1), 1, 2.), jtree2=(bigtree(4), 1, 2.), fern1=(fern(1), 0, 0), fern2=(fern(2), 0, 0), broad1=(broad(1), 0, 0), broad2=(broad(3), 0, 0), pyramid=(pyramid, 0, 1.5), bigbloom=(bigbloom, 0, .6),
         igloo=(igloo, 0, 1.0), iceberg=(iceberg, 0, 0), snowman=(snowman, 0, .8), cabin=(cabin, 0, 1.0), hut=(lambda: cabin('slate2'), 0, 1.0), basalt1=(basalts(1), 0, 1.2), basalt2=(basalts(5), 0, 1.2), rim=(rim(1.), 0, .8), fountain=(fountain, 0, .9), flea1=(fleastall(1, 'awna'), 0, .9), flea2=(fleastall(2, 'awn'), 0, .9), flea3=(fleastall(3, 'awnb'), 0, .9), crates=(crates, 0, .8), hydrant=(hydrant, 0, .5),
-        coral1=(coralbush('coro', 'coro2', 1), 0, .8), coral2=(coralbush('corr', 'corr2', 5), 0, .8), coralfan=(coralfan, 0, 0), brain=(brain, 0, .6), kelp1=(kelp(1), 0, 0), kelp2=(kelp(4), 0, 0), anemone=(anemone, 0, .4), wreck=(wreck, 0, 1.2), ropeline=(ropeline, 0, 0),
+        coral1=(coralbush('coro', 'coro2', 1), 0, .8), coral2=(coralbush('corr', 'corr2', 5), 0, .8), coralfan=(coralfan, 0, 0), brain=(brain, 0, .6), kelp1=(kelp(1), 0, 0), kelp2=(kelp(4), 0, 0), anemone=(anemone, 0, .4), swtree1=(swamptree(1), 1, 2.), swtree2=(swamptree(4), 1, 2.), knees=(knees, 0, .5), bogstump=(bogstump, 0, .8), driftlog=(driftlog, 0, .3), stilthut=(stilthut, 0, 1.2), wreck=(wreck, 0, 1.2), ropeline=(ropeline, 0, 0),
         truck=(truck, 0, .9), bicycle=(bicycle, 0, 0), bikewheel=(bikewheel, 0, 0), bikecrank=(bikecrank, 0, 0), bikepedal=(bikepedal, 0, 0), motorboat=(motorboat, 0, .8), plane=(plane, 0, .8), prop=(prop, 0, 0), helmet=(helmet, 0, .2), airtank=(airtank, 0, .2), puddle=(puddle, 0, 0), shards=(shards, 0, 0), looseboard=(looseboard, 0, .3), track=(track, 0, 0), dart=(dart, 0, 0), bitten=(bitten, 0, 0))
     for n in An.NAMES: M['a_%s_b' % n] = (lambda n=n: An.trunk(n), 0, .3); M['a_%s_f' % n] = (lambda n=n: An.leg(n, 1), 0, 0); M['a_%s_h' % n] = (lambda n=n: An.leg(n, 0), 0, 0); M['a_%s_l' % n] = (lambda n=n: An.lids(n), 0, 0)
     return M
-FREE = set('bicycle bikewheel bikecrank bikepedal motorboat plane prop helmet airtank puddle shards looseboard track dart'.split())      # nothing under them that takes light away
+FREE = set('bicycle bikewheel bikecrank bikepedal motorboat plane prop helmet airtank puddle shards looseboard track dart driftlog'.split())      # nothing under them that takes light away
 def icons():  # pictures for the menus, behind the ones of items.py
     import items2 as J
     bike = lambda: (bicycle(), [(st.B.push(T(*h)), bikewheel(), st.B.pop()) for h in (HUBR, HUBF)], (st.B.push(T(*BB)), bikecrank(), st.B.pop()))
@@ -448,5 +502,17 @@ def layout(X):
         if k == REEF:
             pt('spawn%d' % k, 0, -24, None, pi); pt('moor%d' % k, 1.2, -25.4, 10.6); put('ropeline', 1.2, -26.5, 0, 1., .3, r=2.); put('wreck', 5, 8, 40, 1.25, 0, r=5.5); q = math.radians(40); [rect(5 - math.sin(q) * t, 8 + math.cos(q) * t, 1.7, 1.2, 40) for t in (-3.6, -1.6, .4, 2.0)]
             scatter(('coral1', 'coral2'), 34, .8, 1.7, .5, gap=.35, near=31); scatter(('coralfan',), 20, .8, 1.5, .25, near=31); scatter(('brain',), 14, .8, 1.7, .62, near=31); scatter(('kelp1', 'kelp2'), 30, .9, 1.4, .25, near=31, gap=.3); scatter(('anemone',), 24, .8, 1.5, 0, near=30); scatter(('rock1', 'rock2'), 20, .8, 2.2, .6, near=32)
+        if k == SWAMP:
+            put('stilthut', 9.6, 17.9, 0, 1.0, 0, r=3.2); rect(9.6, 17.6, 1.95, 1.85); rect(9.6, 15.6, .40, .30); put('lamp', 7.9, 13.0, 0, 1, .15); put('lamp', 1.7, BEACH[k] + 3.2, 0, 1, .15); put('lamp', -8.6, -8.4, 0, 1, .15); put('lamp', 4.2, 3.0, 0, 1, .15); taken.append((9.5, 13.4, 1.6))
+            walk = [(float(p[0]), float(p[1])) for q in TRAILS[k] for p in curve([(a, b, 0) for a, b in q], 14)]; wade = lambda x, y, r: all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and min(math.hypot(x - a, y - b) for a, b in walk) > 1.3 + r * .6 and float(coast(k, x, y)) > 7
+            def inwater(names, n, smin, smax, rad, lo, hi, gap=.5, kind='still'):  # lo, hi: from the middle of a puddle to its shore
+                m = 0
+                for _ in range(n * 80):
+                    if m >= n: break
+                    q = g.choice(PUDS); a = g.uniform(0, 6.283); r = g.uniform(lo, hi); x, y = q[0] + q[2] * r * math.cos(a), q[1] + q[3] * r * math.sin(a); e = float(pudr(np.float64(x), np.float64(y))); s = g.uniform(smin, smax)
+                    if not lo <= e <= hi or not wade(x, y, rad * s + gap): continue
+                    put(g.choice(names), x, y, g.uniform(0, 360), s, rad * s, kind, r=rad * s + (.25 if rad else 0)); m += 1
+            inwater(('swtree1', 'swtree2'), 13, .85, 1.2, .62, .55, 1.0, 1.3); inwater(('bogstump',), 7, .7, 1.15, .5, .5, 1.0, .8); inwater(('knees',), 16, .7, 1.2, .30, .6, 1.02, .3); scatter(('swtree1', 'swtree2'), 24, .85, 1.25, .62, gap=1.0); scatter(('treebare',), 7, .8, 1.1, .4); scatter(('bogstump',), 5, .8, 1.2, .5); scatter(('rock1', 'rock2'), 8, .7, 1.2, .6)
+            inwater(('reeds1', 'reeds2'), 74, .9, 1.45, 0, .86, 1.10, .15, 'deco'); scatter(('fern1', 'fern2'), 46, .7, 1.2, 0); scatter(('broad1', 'broad2'), 10, .8, 1.2, 0); scatter(('tuft1', 'tuft2'), 90, .9, 1.6, 0, 'deco')
     # the town and the island get a truck, a plane and a bigger boat
     P = {p[0]: p for p in X.PTS}; X.PTS += [('truck0', 25.4, float(X.height(25.4, -2.6)), 2.6, 0.), ('moor0', P['boat1'][1], P['boat1'][2], P['boat1'][3] + .28, 0.), ('moor1', P['boat2'][1], P['boat2'][2], P['boat2'][3] + .28, 0.), ('plane0', P['dock1'][1] + 4.4, WL, P['dock1'][3] - 5.6, 0.), ('plane1', P['dock2'][1] - 2.2, WL, P['dock2'][3] - 5.6, 0.), ('spawn0', P['dock1'][1] - 1.4, .14, P['dock1'][3], -pi / 2), ('spawn1', P['dock2'][1] + 1.4, .14, P['dock2'][3], pi / 2), ('road0', 26.6, float(X.height(27.4, -1.8)), .6, 0.)]

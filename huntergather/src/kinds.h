@@ -6,7 +6,7 @@
 static const int MAXK = 2304;                  // room for this many finds
 static int KN = ITEMS;                         // how many there are, once the lists are read
 static ItemDef ITEM[MAXK];
-enum Way { Y_OPEN, Y_PINES, Y_BEACH, Y_POND, Y_QUARRY, Y_STORM, Y_DIG, Y_ROCK, Y_NET, Y_SEA, Y_POOL, Y_DETECT, Y_FLEA, WAYS }; static const char WAY_LETTER[] = "hwbpqtdrnfomk", PLACE_LETTER[] = "TIDJSVCR";
+enum Way { Y_OPEN, Y_PINES, Y_BEACH, Y_POND, Y_QUARRY, Y_STORM, Y_DIG, Y_ROCK, Y_NET, Y_SEA, Y_POOL, Y_DETECT, Y_FLEA, WAYS }; static const char WAY_LETTER[] = "hwbpqtdrnfomk", PLACE_LETTER[] = "TIDJSVCRM";
 enum Move { MV_NONE, MV_CRAWL, MV_FLUTTER, MV_DART, MV_HOP, MV_FLOAT };
 enum Pattern { PT_NONE, PT_STRIPES, PT_LINES, PT_BANDS, PT_SPOTS, PT_SPECKLE, PT_BLOTCH, PT_VEINS, PT_CHECKS, PT_FADE, PT_BELLY, PT_EYES, PT_LAND, PT_SEA, PT_FACE, PT_STILL, PT_SHAPES, PT_NIGHT, PT_CITY, PT_FLOWER, PATTERNS };
 static const char* PATNAME[PATTERNS] = { "-", "stripes", "lines", "bands", "spots", "speckle", "blotch", "veins", "checks", "fade", "belly", "eyes", "land", "sea", "face", "still", "shapes", "night", "city", "flower" };
@@ -36,7 +36,7 @@ static std::vector<Kind> SP; static int kindTrouble = 0;      // SP[item - ITEMS
 static inline bool species(int i) { return i >= ITEMS; }
 static inline const Kind& kind(int i) { return SP[i - ITEMS]; }
 
-static const char* PLACE_THE[PLACES] = { "town", "the island", "the desert", "the jungle", "the snowy island", "the volcano", "the city", "the reef" };
+static const char* PLACE_THE[PLACES] = { "town", "the island", "the desert", "the jungle", "the snowy island", "the volcano", "the city", "the reef", "the swamp" };
 // "With a net: town, the volcano. Dug up: the desert", or as advice in whole sentences
 static std::string whereOf(const Kind& k, bool advice) {
     static const char* SHORT[WAYS] = { "On the ground: ", "Under the pines in town", "On the beach: ", "Around the pond in town", "In the quarry in town", "Washed up by a storm: ", "Dug up: ", "In rocks: ", "With a net: ", "In the sea: ", "In ponds: ", "Metal detector: ", "The flea market in the city" };
@@ -71,7 +71,7 @@ static int howOf(const Kind& k) { u32 all = 0; for (u16 w : k.ways) all |= w; co
 static void loadKinds() {
     if (KN > ITEMS) return; for (int i = 0; i < ITEMS; i++) ITEM[i] = BASE_ITEM[i]; SP.reserve(MAXK);
     for (int w = 0; w < WINGS; w++) { HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(2 + w), (LPCSTR)RT_RCDATA); if (!r) fatal("A list of finds is missing from the exe"); readList(w, (const char*)LockResource(LoadResource(0, r)), SizeofResource(0, r)); }
-    static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
+    static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f, 3.3f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
     for (size_t n = 0; n < SP.size(); n++) { Kind& k = SP[n]; k.where = whereOf(k, false); k.tip = whereOf(k, true); float far_ = 9; for (int p = 0; p < PLACES; p++) if (k.ways[p]) far_ = tmin(far_, FAR_[p]); int v = (int)(RARE[k.rarity] * far_ * (0.85f + 0.3f * (k.code % 97) / 96.0f)); v = v > 100 ? (v + 5) / 10 * 10 : v;
         ITEM[ITEMS + n] = { k.fam, k.name.c_str(), k.line.c_str(), k.where.c_str(), v, (How)howOf(k), k.f->size, k.f->turn, k.f->tilt }; }
     KN = ITEMS + (int)SP.size(); LOG("kinds: %d finds in families, %d all in all, %d lines with something wrong", (int)SP.size(), KN, kindTrouble);

@@ -1,7 +1,7 @@
 // placetests.h - included by tests.h: the far places, what brings one there, the metal detector, the animals, the flea market and
 // the things that break in the museum. First played without a window, then their pictures.
 #pragma once
-static const char* PKEY[PLACES] = { "town", "island", "desert", "jungle", "snow", "volcano", "city", "reef" };
+static const char* PKEY[PLACES] = { "town", "island", "desert", "jungle", "snow", "volcano", "city", "reef", "swamp" };
 static int lastWay(int pl) { return PLACE[pl].by & BY_TRUCK && pl ? RIDE_TRUCK : PLACE[pl].by & BY_MOTOR ? RIDE_MOTOR : RIDE_PLANE; }
 static void beAt(Game& G, int pl) { G.inside = false; G.tripBy = lastWay(pl); G.arrive(pl); G.fade = 0; G.fadeTo = 0; G.menu = Game::M_NONE; G.act = Game::A_NONE; G.toasts.clear(); G.arrivedAt = -99; }
 // The way a player does it: walks up to the vehicle, looks at the map and picks the place
@@ -32,7 +32,7 @@ static void placeTests(Game& G) {
     for (int to = 1; to < PLACES; to++) { G.bag.clear(); const bool there = tripTo(G, to); check(there, "gets to %s", PKEY[to]); if (!there) beAt(G, to); check((int)G.spots[to].size() > 150, "%d spots to walk to", (int)G.spots[to].size()); vec3 w = V(0, 0, 0); int ic = -1; LOG("     goal: %s", G.goal(&w, &ic).c_str());
         int out = 0, jump = 0; float far_ = 0; const vec3 s = G.pos; float a = 0; for (int i = 0; i < 60 * 90; i++) { if (i % 80 == 0) a = rnd(0, 6.28f); if (i % 900 == 0) { const auto& S = G.spots[to]; stand(G, S[rndi((int)S.size())], s); } In in; in.mx = sinf(a); in.my = cosf(a); const vec3 was = G.pos; G.update(in, 1 / 60.0f); out += G.isIsle(G.pos) != to || G.inside; if (i % 900 && (dist2(was, G.pos) > 0.5f || fabsf(G.pos.y - was.y) > 0.68f)) { jump++; LOG("a jump from %.2f %.2f %.2f to %.2f %.2f %.2f", was.x, was.y, was.z, G.pos.x, G.pos.y, G.pos.z); } /* down from the pier into the water is 0.64 */ far_ = tmax(far_, dist2(s, G.pos)); } check(!out && !jump && far_ > 15, "a minute and a half of running around there: %d outside, %d jumps, up to %.0f m away", out, jump, far_);
         const bool back = tripTo(G, P_TOWN); check(back && G.via == -1, "and home again"); if (!back) beAt(G, 0); if (back) check(G.isIsle(G.pos) == P_TOWN && P.ground(G.pos.x, G.pos.z) > -3, "stands in town"); }
-    check(G.seen == 255, "all places are on the map now"); check(tripTo(G, P_JUNGLE) && tripTo(G, P_VOLCANO) && tripTo(G, P_REEF) && tripTo(G, P_ISLE) && tripTo(G, P_TOWN), "from one shore to the next without going home"); G.ride[RIDE_PLANE] = true; check(tripTo(G, P_SNOW) && G.wayTo(P_DESERT) < 0 && G.wayTo(P_REEF) < 0 && tripTo(G, P_TOWN), "the plane does not drive");
+    check(G.seen == (1 << PLACES) - 1,"all places are on the map now"); check(tripTo(G, P_JUNGLE) && tripTo(G, P_VOLCANO) && tripTo(G, P_REEF) && tripTo(G, P_ISLE) && tripTo(G, P_TOWN), "from one shore to the next without going home"); G.ride[RIDE_PLANE] = true; check(tripTo(G, P_SNOW) && G.wayTo(P_DESERT) < 0 && G.wayTo(P_REEF) < 0 && tripTo(G, P_TOWN), "the plane does not drive");
     // the bicycle
     { stand(G, V(0, 0, 2), V(0, 0, 9)); G.toggleBike(); check(G.biking, "gets on the bicycle"); In w; w.my = -1; G.cy = 0; run(G, 1.0f, w); const float v = G.speed; check(v > 5.5f && G.pedal > 1, "and rides, %.1f m/s", v); G.toggleBike(); run(G, 1.0f, w); check(G.speed < v - 1.5f, "running is slower, %.1f", G.speed); G.toggleBike(); G.go(1); G.fade = 0; run(G, 0.2f); check(!G.biking, "it stays outside"); G.go(2); G.fade = 0; }
     // the finds of the far places
@@ -66,7 +66,7 @@ static void placeTests(Game& G) {
 
 // ------------------------------------------------------------------ pictures
 template<class S, class W, class T> static void placeShots(Game& G, S snap, W view, T settle) {
-    G.leaveTrial(); G.clear(); when(G, 1, 10); G.breaks = false; G.populate(); G.started = true; G.menu = Game::M_NONE; G.played = 100; G.tilt = 2; for (int t = 1; t < TOOLS; t++) G.lvl[t] = 1; for (bool& b : G.ride) b = true; G.boat = true; G.seen = 255; for (int& i : G.found) i = 1; G.money = G.shownMoney = 3250; char b[60]; auto name = [&](const char* f, const char* k) { snprintf(b, sizeof b, f, k); return b; };
+    G.leaveTrial(); G.clear(); when(G, 1, 10); G.breaks = false; G.populate(); G.started = true; G.menu = Game::M_NONE; G.played = 100; G.tilt = 2; for (int t = 1; t < TOOLS; t++) G.lvl[t] = 1; for (bool& b : G.ride) b = true; G.boat = true; G.seen = (1 << PLACES) - 1; for (int& i : G.found) i = 1; G.money = G.shownMoney = 3250; char b[60]; auto name = [&](const char* f, const char* k) { snprintf(b, sizeof b, f, k); return b; };
     auto hand = [&](const char* nm, vec3 at, float yaw, float pitch, float dist) { G.noHud = true; view(at, yaw, pitch, dist); snap(nm); G.noHud = false; G.freeCam = false; };
     // how much room there is around a point, and the roomiest place to stand
     auto roomAt = [&](vec3 p) { float d = 9; for (u32 i = 0; i < G.P->nInst; i++) { const InstDef& q = G.P->inst[i]; const float e = hypotf(q.x - p.x, q.z - p.z) - q.rad - (q.kind >= K_APPLE && q.kind <= K_PINE ? 1.2f : 0.2f); if (e < d) d = e; } return d; };

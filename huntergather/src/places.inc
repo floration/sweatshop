@@ -62,7 +62,7 @@ void drawGear(std::vector<DrawCmd>& d, const Mat& base, const Pose& p) const { M
 
 // ------------------------------------------------------------------ the map
 void mapMenu() {
-    const float w = 900, h = 560, x = scrW / 2 - w / 2, y = 360 - h / 2; ui.panel(x, y, w, h, 28); ui.icon(IC_MAP, x + 24, y + 14, 50); ui.text("Where to?", x + 84, y + 50, 28, col(INK), 0, 0.04f); if (closer(x + w - 58, y + 18)) return; const int here = isIsle(pos);
+    const float w = 900, h = 676, x = scrW / 2 - w / 2, y = 360 - h / 2; ui.panel(x, y, w, h, 28); ui.icon(IC_MAP, x + 24, y + 14, 50); ui.text("Where to?", x + 84, y + 50, 28, col(INK), 0, 0.04f); if (closer(x + w - 58, y + 18)) return; const int here = isIsle(pos);
     for (int i = 0; i < PLACES; i++) {
         const float cx = x + 32 + (i % 2) * 424, cy_ = y + 82 + (i / 2) * 116; const int r = wayTo(i); const bool at_ = i == here, can = r >= 0; if (ui.zone(1300 + i, cx, cy_, 412, 106)) { if (can) { startTrip(i); return; } play(S_NO); toast(at_ ? "You are already here" : needText(i).c_str()); }
         ui.box(cx, cy_, 412, 106, 18, col(can ? 0xffffff : 0xeaf1f4)); ui.box(cx, cy_, 412, 106, 18, col(SOFT), 5); ui.box(cx + 16, cy_ + 18, 70, 70, 35, col(PLACE[i].color, can || at_ ? 1.0f : 0.45f)); ui.icon(at_ ? IC_HAND : can ? RIDE_ICON[r] : i == P_REEF ? IC_HELMET : PLACE[i].by & BY_TRUCK ? IC_TRUCK : PLACE[i].by & BY_MOTOR ? IC_MOTOR : IC_PLANE, cx + 24, cy_ + 26, 54, can || at_ ? 1.0f : 0.5f);
@@ -75,6 +75,6 @@ std::string needText(int i) const {      // why one cannot go there from here
 // what to do in a far place: anything the collection does not have yet, as long as the bag has room
 std::string farGoal() const {
     const int pl = isIsle(pos); if (full()) return "Your bag is full. Time to go home"; for (int i = 0; i < BEASTS; i++) if (BEAST[i].place == pl && !found[BEAST[i].item] && lvl[T_DART] && beasts[i].st != ST_AWAY) return "Look for tracks";
-    static const char* S[PLACES] = { "", "", "Look around in the sand", "Look between the big trees", "Look around in the snow", "Look at the rocks around the volcano", "Look at the tables of the flea market", "Look between the corals" }; return S[pl];
+    static const char* S[PLACES] = { "", "", "Look around in the sand", "Look between the big trees", "Look around in the snow", "Look at the rocks around the volcano", "Look at the tables of the flea market", "Look between the corals", "Look around between the puddles" }; return S[pl];
 }
 void placeSign() { const float a = smooth(0.4f, 0.9f, time - arrivedAt) * smooth(4.8f, 4.0f, time - arrivedAt); if (a <= 0 || inside) return; const int i = isIsle(pos); ui.over(PLACE[i].name, scrW / 2, 178, 56, 0.5f, a); ui.over(PLACE[i].line, scrW / 2, 212, 20, 0.5f, a); }

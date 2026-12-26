@@ -166,7 +166,7 @@ Banded Iron|layers|8a2a20 3c3c44 c4584a|bands 6|1.15 0.9 0.85|Dd Jd|-|2|Rust fro
 Varved Clay|layers|b4a890 7c7464 d8d0bc|bands 18|0.95 0.7 0.9|Sd Tp|-|2|One pale layer each summer and one dark each winter. A glacier kept the calendar.
 Travertine|layers|e8d4b0 c8a878 f6ecd8|bands 8|1.25 1.15 0.95|Ih Vh|-|1|Laid down by warm springs. The Colosseum is built of it, holes included.
 Muscovite Mica|layers|d8cfb4 f0ead8 a49a80|-|0.8 0.65 0.8|Vr Id|-|3|Peels into sheets as clear as glass. Old Russian windows and stove doors were made of it.
-Banded Coal|layers|1c1c20 3a3a40 0e0e10|bands 9|0.85 1 0.8|Sd Jd|-|3|Three hundred million years of swamp, in shiny and dull stripes. Handle with old gloves.
+Banded Coal|layers|1c1c20 3a3a40 0e0e10|bands 9|0.85 1 0.8|Sd Jd Md|-|3|Three hundred million years of swamp, in shiny and dull stripes. Handle with old gloves.
 
 # shard
 Snowflake Obsidian|shard|1e1e22 d4d4d8 8a8a90|blotch 8|1 1 1|Vh Vr|-|1|The flakes are small crystals of cristobalite. No two are alike, and none of them melt.
