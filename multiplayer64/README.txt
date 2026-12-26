@@ -176,7 +176,7 @@ In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
 blood-red gradient), then you spectate. Spectating starts through the other player's eyes; F switches to
 a third-person camera you swing round them with the mouse (F again goes back). Left click watches someone else.
-HUD: kept bare; text sits in amber segment displays: grainy smoked glass with the unlit segments showing behind every
+HUD: kept bare; text sits in red-orange segment displays: grainy smoked glass with the unlit segments showing behind every
 letter, in a thin speckled black plastic frame (the match-intro tape keeps its blue and white, floating labels have no frame).
 
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
@@ -206,7 +206,7 @@ CANOPY   wasd move, shift run, space jump, e grapple, space on the rope reels in
          fire (hold to keep firing). The line under the crosshair is full when the next rocket's ready.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
-         (an amber terminal with the class spinning on a turntable, a blurb, stat bars and its
+         (a red-orange terminal with the class spinning on a turntable, a blurb, stat bars and its
          weapons): 1-4 / arrows / wheel to browse, click or enter to deploy as it next life.
          F5-F8 also pick the class for your next life (sniper, scout, soldier, tank). The MP5, knives and rockets fire while held.
          A marker on screen always points at what to do next; tab shows the scoreboard.

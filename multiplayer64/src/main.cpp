@@ -93,7 +93,7 @@ static void newGame(bool host, int force = -1, bool ctf = false) { G.ctf = ctf; 
 static void updateMenu() {
     enum { RESUME, SOLO, HOST, JOIN, OPTIONS, LEAVE, QUIT, TEST, CTF }; Ui u = { &F.ui, R.W, R.H }; int k = k_(); float W = (float)R.W, H = (float)R.H, x = floorf(W * .075f), y; POINT c = { g_cursor.x / R.scale, g_cursor.y / R.scale }; static POINT lastC; bool moved = c.x != lastC.x || c.y != lastC.y; lastC = c;
     if (G.active) { Ui un = { &g_under, R.W, R.H }; un.rect(0, 0, W, H, C(0, 0, 0, .55f)); }
-    u.text(x, floorf(H * .13f), "MULTIPLAYER64", BONE, 6 * k); u.rect(x, floorf(H * .13f) + 48 * k, (float)Ui::width("MULTIPLAYER64", 6 * k), (float)k, fade(LAMP, .8f)); u.text(x, floorf(H * .13f) + 55 * k, "every round a new game. last one standing takes a star.", ASH, k); y = floorf(H * .40f);
+    u.text(x, floorf(H * .13f), "MULTIPLAYER64", BONE, 6 * k); u.rect(x, floorf(H * .13f) + 48 * k, (float)Ui::width("MULTIPLAYER64", 6 * k), (float)k, fade(AMBER, .8f)); u.text(x, floorf(H * .13f) + 55 * k, "every round a new game. last one standing takes a star.", ASH, k); y = floorf(H * .40f);
     char it[16][96]; int id[16], n = 0; auto add = [&](int i, const char* f, ...) { va_list a; va_start(a, f); vsnprintf(it[n], 96, f, a); va_end(a); id[n++] = i; }; static const char* SK[3] = { "dull", "wary", "cruel" }; static const char* PX[3] = { "coarse", "normal", "fine" }; int px = cfg.lines == 270 ? 0 : cfg.lines == 540 ? 2 : 1; const char* cur = ((int)(g_menuT * 2) & 1) ? "_" : " ";
     auto adjustable = [](int s) { return (s > 100 && s < 110) || (s > 200 && s < 208) || s == 209 || (s >= 211 && s <= 214); };
     if (g_page == 0) { if (G.active) add(RESUME, "back to it"); else { add(SOLO, "play with bots"); add(TEST, "level select  < %s >", MODE_NAME[g_test]); add(CTF, "capture the flag  < %s >", CLASS_NAME[g_cls]); add(HOST, "host a game"); add(JOIN, "join  %s%s", cfg.ip, g_edit == JOIN ? cur : ""); } add(OPTIONS, "settings"); if (G.active) add(LEAVE, "leave the party"); add(QUIT, "quit"); }
@@ -119,7 +119,7 @@ static void updateMenu() {
         if (lr) { if (s == 101) cfg.sens = clampf(cfg.sens + lr * .05f, .05f, 10); if (s == 102) cfg.fov = (int)clampf(cfg.fov + lr * 5.0f, 45, 100); if (s == 103) cfg.volume = (int)clampf(cfg.volume + lr * 5.0f, 0, 100); if (s == 104) { P[T_BOTS_PER_ROUND].v = clampf(T(T_BOTS_PER_ROUND) + lr, 0, MAXP - 1); saveTune(); } if (s == 105) { cfg.skill = (cfg.skill + lr + 3) % 3; G.skill = cfg.skill; } if (s == 106) { static const int L[3] = { 270, 360, 540 }; cfg.lines = L[(px + lr + 3) % 3]; R.targetLines = cfg.lines; R.dirty = true; } if (s == 107) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); } if (s == 108) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; } if (s == 109) cfg.toggleScope ^= 1; }
     }
     A.volume = cfg.volume / 100.0f; if (g_sel >= n) g_sel = 0;
-    for (int i = 0; i < n; i++) { bool on = i == g_sel; Ui::mount(x - 8 * k, y + i * lh, 3.0f * k, 7.0f * k); if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, LAMP); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
+    for (int i = 0; i < n; i++) { bool on = i == g_sel; Ui::mount(x - 8 * k, y + i * lh, 3.0f * k, 7.0f * k); if (on) u.rect(x - 8 * k, y + i * lh + 1, 3.0f * k, 5.0f * k, AMBER); u.text(x, y + i * lh, it[i], on ? BONE : ASH, k); }
     if (g_page == 0) { float yy = H - 50 * k; u.text(x, yy, "free for all, no respawns. anything that hurts you kills you. 9 stars wins the match.", fade(ASH, .8f), k); u.text(x, yy + 10 * k, "tab scores   f1 debug panel   f11 window   esc menu", fade(ASH, .8f), k); }
     if (G.statusT > 0) u.text(x, y + n * lh + 22 * k, G.status, AMBER, k);
 }
@@ -140,7 +140,7 @@ static void panel() {
     u.screen(x, y, w, h);
     float tx = x + 6 * k, ty = y + 5 * k; u.text(tx, ty, "DEBUG  F1 hide  F3 reset all", Y, k); ty += lh;
     { float gx = tx; for (int g = 0; g < G_COUNT; g++) { char b[24]; snprintf(b, 24, g == g_pgrp ? "[%s]" : "%s", GROUP_NAME[g]); if (gx > tx && gx + Ui::width(b, k) > x + w - 4 * k) { gx = tx; ty += lh; } u.text(gx, ty, b, g == g_pgrp ? BONE : fade(ASH, .7f), k); gx += Ui::width(b, k) + 6 * k; } } ty += lh + 2 * k;
-    for (int j = 0; j < n; j++) { const Param& p = P[ids[j]]; bool on = j == g_psel, locked = client && p.net; char v[32]; snprintf(v, 32, p.fmt, p.v); Col c = locked ? fade(ASH, .6f) : on ? Y : BONE; if (on) u.rect(x + 2 * k, ty - k, w - 4 * k, lh, C(1, .85f, .2f, .12f));
+    for (int j = 0; j < n; j++) { const Param& p = P[ids[j]]; bool on = j == g_psel, locked = client && p.net; char v[32]; snprintf(v, 32, p.fmt, p.v); Col c = locked ? fade(ASH, .6f) : on ? Y : BONE; if (on) u.rect(x + 2 * k, ty - k, w - 4 * k, lh, fade(AMBER, .14f));
         u.text(tx, ty, p.name, c, k); u.textf(x + w - 6 * k, ty, p.v != p.def ? C(.5f, 1, .6f, 1) : c, k, 2, "%s%s", locked ? "(host) " : "", v); ty += lh; }
     u.text(tx, ty + 2 * k, "up/dn pick  lt/rt adjust  [ ] page", fade(ASH, .8f), k); u.text(tx, ty + 2 * k + lh, "shift x10  ctrl x0.1  bksp reset", fade(ASH, .8f), k);
 }
@@ -151,7 +151,7 @@ static void board(Ui& u, int k, float y) {   // the stars
     int need = (int)T(T_STARS); float sq = 6.0f * k, w = 120.0f * k + tmin(need, 15) * sq + 40 * k, x = floorf(u.W * .5f - w / 2);
     u.screen(x - 8 * k, y - 8 * k, w + 16 * k, (n * 11 + 26) * (float)k); u.textf(x, y, ASH, k, 0, "%d stars wins", need); bool lot = G.mode == MODE_LOT; u.textf(x + w, y, ASH, k, 2, lot ? "points this round" : "kills this round"); y += 14 * k;
     for (int i = 0; i < n; i++) { const Player& p = G.pl[o[i]]; Col c = o[i] == G.me ? AMBER : p.alive ? BONE : fade(ASH, .8f); u.text(x, y, p.name, c, k); if (p.bot) u.text(x + 84 * k, y, "bot", fade(ASH, .6f), k);
-        if (need <= 15) for (int s = 0; s < need; s++) u.rect(x + 110 * k + s * sq, y + k, sq - 2 * k, sq - 2 * k, s < p.stars ? C(1, .8f, .2f, 1) : fade(ASH, .25f)); else u.textf(x + 110 * k, y, C(1, .8f, .2f, 1), k, 0, "%d", p.stars);
+        if (need <= 15) for (int s = 0; s < need; s++) u.rect(x + 110 * k + s * sq, y + k, sq - 2 * k, sq - 2 * k, s < p.stars ? AMBER : fade(ASH, .25f)); else u.textf(x + 110 * k, y, C(1, .8f, .2f, 1), k, 0, "%d", p.stars);
         u.textf(x + w, y, c, k, 2, "%d", lot ? p.pts : p.rkills); y += 11 * k; }
 }
 
@@ -305,7 +305,7 @@ static void ctfOutlines(Ui& u, int k, float W, float H) {
                 if (edge && run < 0) run = gx; else if (!edge && run >= 0) { u.rect(floorf(x0 + run * cs), floorf(y0 + gy * cs), (gx - run) * cs, cs, GR); run = -1; } } }
     }
 }
-// CTF loadout (N): an old amber-phosphor display panel. Class tabs, a blurb, stat bars, and the soldier on a turntable,
+// CTF loadout (N): an old one-colour display panel. Class tabs, a blurb, stat bars, and the soldier on a turntable,
 // drawn on the CPU from the game's own meshes as flat-shaded triangles, back to front
 static bool g_loadout = false; static int g_ldSel = 0; static float g_ldYaw, g_ldPitch; static int g_ldWeapon;
 static void ctfLoadoutPanel(Ui& u, int k, float W, float H) {
@@ -450,7 +450,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                 int mg = WPN[p.weapon].mag; float ax = W - 14 * k; Ui::mount(ax - mg * 5 * k, yy - 3 * k, mg * 5.0f * k, 10.0f * k); for (int i = 0; i < mg; i++) { bool full = i < p.ammo[p.weapon]; u.seg(ax - (i + 1) * 5 * k + k, yy - 3 * k, 3.0f * k, (p.weapon == W_RIFLE ? 10.0f : 7.0f) * k, full); } u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "%s", WPN[p.weapon].name);
                 u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f u/s   %.0f fps", len(p.vel), g_fps);
             }
-            if (md == MODE_MURK) { float tp = W * .5f; Ui::mount(tp - 88 * k, 21.0f * k, 176.0f * k, 8.0f * k); for (int d = -40; d <= 40; d++) { int b = ((int)floorf(p.yaw * 180 / PI + .5f) + d + 720) % 360; if (b % 15) continue; float xx = floorf(tp + d * 2.2f * k), fa = 1 - fabsf((float)d) / 42; static const char* N[8] = { "n","ne","e","se","s","sw","w","nw" }; if (b % 45 == 0) u.textf(xx, 22.0f * k, fade(BONE, fa * .8f), k, 1, "%s", N[b / 45]); else u.rect(xx, 24.0f * k, 1, 3.0f * k, fade(ASH, fa * .8f)); } }
+            if (md == MODE_MURK) { float tp = W * .5f; Ui::mount(tp - 88 * k, 21.0f * k, 176.0f * k, 8.0f * k); for (int d = -40; d <= 40; d++) { int b = ((int)floorf(p.yaw * 180 / PI + .5f) + d + 720) % 360; if (b % 15) continue; float xx = floorf(tp + d * 2.2f * k), fa = 1 - fabsf((float)d) / 42; static const char* N[8] = { "n","ne","e","se","s","sw","w","nw" }; if (b % 45 == 0) u.textf(xx, 22.0f * k, fade(BONE, fa * .8f), k, 1, "%s", N[b / 45]); else u.rect(xx, 24.0f * k, 1, 3.0f * k, fade(AMBER, fa * .7f)); } }
         }
         if (G.hitMark > 0) { Col c = fade(LAMP, tmin(1.0f, G.hitMark * 2)); float mx = F.scope ? floorf(F.scopeX) : cx, my_ = F.scope ? floorf(F.scopeY) : cy; for (int i = 3; i < 7; i++) { u.rect(mx - i, my_ - i, 1, 1, c); u.rect(mx + i, my_ - i, 1, 1, c); u.rect(mx - i, my_ + i, 1, 1, c); u.rect(mx + i, my_ + i, 1, 1, c); } }
     }

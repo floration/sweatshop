@@ -82,14 +82,14 @@ static void loadPixFontInto(PixFont& g_pf, int bold, int px) {
 struct Col { float r, g, b, a; };
 static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b, a }; return c; }
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
-static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, LAMP = { .92f, .20f, .13f, 1 }, AMBER = { .95f, .62f, .22f, 1 };
+static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, LAMP = { .92f, .20f, .13f, 1 }, AMBER = { 1, .28f, .06f, 1 };   // AMBER: the one colour of every LCD, a red-orange
 
 // Text size k_ is 10 HUD units per step. It's rasterised at that size in real window pixels (so it's sharp at any
 // window size), halved and drawn doubled past 60 px. u is one glyph pixel in HUD units. Headings (twice the base scale or more) are bold.
 static inline const PixFont& fontFor(int k_, float& u) { int px = 10 * (k_ < 1 ? 1 : k_) * g_uiScale, m = 1; while (px > 60) { px /= 2; m *= 2; } u = (float)m / g_uiScale; return pixFont(k_ >= 2 * g_uiK ? 1 : 0, px); }
 struct AmberTube { bool& f; bool was; AmberTube(bool& f_) : f(f_), was(f_) { f = true; } ~AmberTube() { f = was; } };   // turns a Ui amber for one scope
-// Amber phosphor: any colour becomes its brightness on an amber monochrome tube, the brightest parts running toward a hot pale yellow
-static inline Col amberOf(Col c) { float l = clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1.4f), hot = clampf((l - .8f) * 2.5f, 0, 1); return C(tmin(1.0f, l * 1.18f), tmin(1.0f, l * .70f + hot * .25f), tmin(1.0f, l * .16f + hot * .35f), c.a); }
+// Any colour becomes its brightness on a monochrome display: always AMBER's own hue, only lighter or darker, so no two displays differ
+static inline Col amberOf(Col c) { float l = clampf((c.r * .3f + c.g * .59f + c.b * .11f) * 1.18f, 0, 1); return C(AMBER.r * l, AMBER.g * l, AMBER.b * l, c.a); }
 // What a rectangle is made of travels in its alpha (ui.frag)
 enum { MAT_GLASS = 1, MAT_PLASTIC, MAT_SEGMENT };
 static inline Col matOf(Col c, int m) { c.a = m * 2 + clampf(c.a, .004f, 1); return c; }
