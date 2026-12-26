@@ -43,7 +43,7 @@ static bool recOf(const std::vector<str>& f, size_t a, Recipe& r) { if (f.size()
 // The disk can be slow, so a thread of its own writes the file; the last save, when the computer is turned off, waits for it.
 static bool g_saveNow = false;
 static void writeSave(str o) {
-    static std::mutex disk, q; static std::condition_variable cv; static str next; static bool have = false, up = false; auto put = [](const str& s) { std::wstring f = g_dir + L"\\netnav.sav", t = f + L".tmp"; if (writeFile(t, std::vector<u8>(s.begin(), s.end()))) MoveFileExW(t.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING); };
+    static std::mutex disk, q; static std::condition_variable cv; static str next; static bool have = false, up = false; auto put = [](const str& s) { std::wstring f = g_dir + L"\\doorways97.sav", t = f + L".tmp"; if (writeFile(t, std::vector<u8>(s.begin(), s.end()))) MoveFileExW(t.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING); };
     if (g_saveNow) { { std::lock_guard<std::mutex> l(q); have = false; } std::lock_guard<std::mutex> d(disk); put(o); return; }
     { std::lock_guard<std::mutex> l(q); next = std::move(o); have = true; } if (!up) { up = true; std::thread([put] { for (;;) { { std::unique_lock<std::mutex> l(q); cv.wait(l, [] { return have; }); } std::lock_guard<std::mutex> d(disk); str s; { std::lock_guard<std::mutex> l(q); if (!have) continue; have = false; s.swap(next); } put(s); } }).detach(); } cv.notify_one();
 }
@@ -68,7 +68,8 @@ static void saveState() {
 }
 static Game1 gameOf(const str& slug);
 static void loadState() {
-    FILE* h = _wfopen((g_dir + L"\\netnav.sav").c_str(), L"rb"); if (!h) return; str s; char b[8192]; size_t n; while ((n = fread(b, 1, sizeof b, h)) > 0) s.append(b, n); fclose(h); if (s.compare(0, 8, "netnav 1")) return;
+    // The game used to be called Netscape Navigation: a computer from then is still in netnav.sav, and the first line of the file never changed.
+    FILE* h = _wfopen((g_dir + L"\\doorways97.sav").c_str(), L"rb"); if (!h) h = _wfopen((g_dir + L"\\netnav.sav").c_str(), L"rb"); if (!h) return; str s; char b[8192]; size_t n; while ((n = fread(b, 1, sizeof b, h)) > 0) s.append(b, n); fclose(h); if (s.compare(0, 8, "netnav 1")) return;
     for (auto& l : split(s, '\n')) {
         auto f = tabs(l); if (f.size() < 2) continue; const str& k = f[0]; auto N = [&](size_t i) { return i < f.size() ? atoi(f[i].c_str()) : 0; };
         if (k == "nick") GS.nick = dec(f[1]); else if (k == "title") GS.pageTitle = dec(f[1]); else if (k == "text") GS.pageText = dec(f[1]); else if (k == "nums") { GS.pageTrend = clampv(N(1), 0, NWEB - 1); GS.pagePaper = N(2); GS.hits = N(3); GS.ended = N(4); GS.serial = N(5); GS.speed = clampv(N(6), 0, 2); GS.vol = clampv(N(7), 0, 10); GS.music = N(8); GS.crt = N(9); GS.pages = N(10); GS.mailNo = N(11); GS.started = N(12); if (f.size() > 14) { GS.binny = N(13); GS.metBinny = N(14); } } else if (k == "apple") { GS.appleTop = std::max(0, N(1)); GS.appleLvl = clampv(N(2), 1, 9); } else if (k == "mine") { GS.mineLvl = clampv(N(1), 0, 2); for (int i = 0; i < 3; i++) { GS.minePlays[i] = std::max(0, N(2 + i * 2)); GS.mineFound[i] = std::max(0, N(3 + i * 2)); } } else if (k == "spider") { for (int i = 0; i < 3; i++) GS.spi[i] = std::max(0, N(1 + i)); GS.spiBack = clampv(N(4), 0, SPI_BACKS - 1); } else if (k == "plomp") GS.plompTop = std::max(0, N(1)); else if (k == "mouse") { GS.mouse = clampv(N(1), 0, 3); GS.trails = N(2) != 0; if (f.size() > 3) GS.keepIn = N(3) != 0; if (f.size() > 4) GS.trailLen = clampv(N(4), 0, 4); } else if (k == "hush") GS.hush.push_back(dec(f[1]));

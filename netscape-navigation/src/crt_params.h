@@ -104,7 +104,7 @@ static u64 tvBakeKey() {
 
 // ------------------------------------------------------------------ tv.txt
 static str tvWrite(const TvParams& from) {
-    str o = "# The picture tube of NETSCAPE NAVIGATION. The game sees at once when this file is saved.\r\n"
+    str o = "# The picture tube of DoorWays 97. The game sees at once when this file is saved.\r\n"
             "# A line that starts with # is at its normal value. Take the # away to change it.\r\n"
             "# The same settings have sliders: Control Panel, Display, Monitor, Adjust.\r\n";
     int group = -1;

@@ -1,4 +1,4 @@
-// test.h - "netnav.exe --test": reads the whole web, plays the games, and leaves pictures in test_results\. No window, no sound.
+// test.h - "doorways97.exe --test": reads the whole web, plays the games, and leaves pictures in test_results\. No window, no sound.
 #pragma once
 #include "desk.h"
 #ifdef _MSC_VER
@@ -547,7 +547,7 @@ static void powerTest(const Px& desk) {
     POWER.on = true; POWER.at = -1e9; POWER.heat = POWER.level = 1; tv(desk, W, H, 30);
 }
 static void television(HINSTANCE hi,bool scenes = false, bool settings = false, bool modes = false) {
-    WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = hi; wc.lpszClassName = L"netnav_test"; RegisterClassW(&wc); HWND hw = CreateWindowW(L"netnav_test", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1280, 960, 0, 0, hi, 0); { const double a = nowMs(); vkrInit(hi, hw); LOGT("the graphics card is ready after %.0f ms", nowMs() - a); }
+    WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = hi; wc.lpszClassName = L"doorways97_test"; RegisterClassW(&wc); HWND hw = CreateWindowW(L"doorways97_test", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1280, 960, 0, 0, hi, 0); { const double a = nowMs(); vkrInit(hi, hw); LOGT("the graphics card is ready after %.0f ms", nowMs() - a); }
     for (int f = 0; f < 2; f++) { g_crt = !f; double wait = 0, show = 0, worst = 0, gpu = 0; int n = 0; for (int i = 0; i < 120; i++) { double a = nowMs(); if (!vkrReady()) continue; double b = nowMs(); vkrFrame(g_scr.data()); double c = nowMs(); vkQueueWaitIdle(V.q); gpu += nowMs() - c; n++; wait += b - a; show += c - b; worst = std::max(worst, c - b); Sleep(3); } vkDeviceWaitIdle(V.dev); n = std::max(1, n); LOGT("showing a picture (%s): mode %s, %.2f ms after painting, worst %.2f ms; the graphics card needs %.2f ms; %.2f ms of waiting before the mouse is read (%d pictures)", f ? "flat" : "television", V.mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : V.mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate" : "fifo", show / n, worst, gpu / n, wait / n, n); }
     // somebody drags the edge of the window, switches the television off and on, and lets go
     { int shown = 0; for (int i = 0; i < 40; i++) { g_crt = i % 13 != 5; SetWindowPos(hw, 0, 0, 0, 500 + i * 23, 900 - i * 13, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); V.dirty = true; for (int k = 0; k < 2; k++) if (vkrReady()) { vkrFrame(g_scr.data()); shown++; } } vkDeviceWaitIdle(V.dev); const long long b = C.bakes; g_crt = true; for (int i = 0; i < 40; i++) { if (vkrReady()) vkrFrame(g_scr.data()); Sleep(10); } vkDeviceWaitIdle(V.dev); LOGT("dragging the window: %d pictures, and %d good ones of the cabinet afterwards", shown, (int)(C.bakes - b)); check(shown >= 60 && C.baked == std::max(2, C.q), "the window can be dragged"); }
@@ -620,7 +620,7 @@ static void bootTest() {
 #include "test_hoover_times.h"
 #include "test_achieve.h"
 #include "test_music.h"
-// A crash writes down where it was; obj\netnav.map tells which function that is (Rva+Base, the base is 140000000)
+// A crash writes down where it was; obj\doorways97.map tells which function that is (Rva+Base, the base is 140000000)
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     void* at[24]; const int n = RtlCaptureStackBackTrace(0, 24, at, nullptr); const u64 base = (u64)GetModuleHandleW(0);
     str l; char q[32]; for (int i = 0; i < n; i++) { snprintf(q, 32, "%llx ", (u64)at[i] - base + 0x140000000ull); l += q; }

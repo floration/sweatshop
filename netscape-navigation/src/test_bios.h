@@ -43,8 +43,8 @@ static void byeTest(HINSTANCE hi, bool tube) {
     check(!left && one && glass, "the windows close one after the other, with an hourglass"); check(fabs(words - last - BYE_QUIET) < 60, "half a second of nothing"); check(g_exit && off > words && end > off, "and it ends"); check(SW == 640, "the words have their own size");
     const Px o = g_scr; g_exit = false; BYE = {}; POWER.on = true; POWER.at = -1e9; POWER.heat = POWER.level = 1; g_speakers = true;
     if (tube) {
-        WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = hi; wc.lpszClassName = L"netnav_test"; RegisterClassW(&wc);
-        vkrInit(hi, CreateWindowW(L"netnav_test", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1280, 960, 0, 0, hi, 0)); g_crt = true; g_crtMask = 1; g_crtQual = 3; g_crtNow = 100;
+        WNDCLASSW wc = {}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = hi; wc.lpszClassName = L"doorways97_test"; RegisterClassW(&wc);
+        vkrInit(hi, CreateWindowW(L"doorways97_test", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1280, 960, 0, 0, hi, 0)); g_crt = true; g_crtMask = 1; g_crtQual = 3; g_crtNow = 100;
         savePart("bye_tube_words", tv(o, 1707, 960, 60), 1707, 0, 0, 1707, 960, 1); SETUP.open(); SETUP.draw(); savePart("bye_tube_bios", tv(g_scr, 1707, 960, 60), 1707, 0, 0, 1707, 960, 1); SETUP.on = false; g_crtNow = -1;
     }
     setMode(GS.res); frames(3);

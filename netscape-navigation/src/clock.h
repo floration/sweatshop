@@ -1,7 +1,7 @@
 // clock.h - the time in DoorWays 97. It runs with the clock of the real computer, but can be set to something else, and only in here:
 // the real clock is never touched. Everything that wants to know the time asks osTime().
 #pragma once
-static std::atomic<int> g_clockShift{ 0 };                 // seconds this clock is ahead of the real one, 0..86399. In netnav.sav
+static std::atomic<int> g_clockShift{ 0 };                 // seconds this clock is ahead of the real one, 0..86399. In doorways97.sav
 static int g_clockFixed = -1;                              // the self test stops the real clock at this second of the day
 
 static void osTime(SYSTEMTIME* s) {

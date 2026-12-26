@@ -1,5 +1,5 @@
 @echo off
-rem Builds netnav.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem Builds doorways97.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 setlocal
 cd /d "%~dp0"
@@ -53,18 +53,18 @@ rem The music: tools\midimaker packs every .mid file in music\. With the word mu
 cl /nologo /std:c++17 /O1 /EHsc /MT /W3 /utf-8 /wd4244 /wd4267 /wd4996 /Foobj\ /Feobj\midimaker.exe tools\midimaker.cpp || goto done
 call :music || goto done
 echo Building with Visual C++
-call :unlock netnav.exe
+call :unlock doorways97.exe
 rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
-cl /nologo /std:c++17 /O2 /Ob1 /Gw /bigobj /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fenetnav.exe src\main.cpp obj\fonts.res /link /MAP:obj\netnav.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib ole32.lib
+cl /nologo /std:c++17 /O2 /Ob1 /Gw /bigobj /fp:fast /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Isrc /Ivkheaders /Foobj\ /Fedoorways97.exe src\main.cpp obj\fonts.res /link /MAP:obj\doorways97.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib ole32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 g++ -std=c++17 -O1 -static -o obj\midimaker.exe tools\midimaker.cpp || goto done
 call :music || goto done
 echo Building with g++
-call :unlock netnav.exe
+call :unlock doorways97.exe
 windres -I . obj\fonts.rc -O coff -o obj\fonts.res || goto done
-g++ -std=c++17 -O2 -static -mwindows -Isrc -Ivkheaders -o netnav.exe src/main.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm -lole32
+g++ -std=c++17 -O2 -static -mwindows -Isrc -Ivkheaders -o doorways97.exe src/main.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm -lole32
 goto done
 :music
 if exist obj\autotest findstr /c:"music" obj\autotest >nul && obj\midimaker.exe make
@@ -85,7 +85,7 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
-if not exist netnav.exe (echo BUILD FAILED: no netnav.exe & exit /b 1)
+if not exist doorways97.exe (echo BUILD FAILED: no doorways97.exe & exit /b 1)
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). No window, no sound; pictures and a log go to test_results\.
 if not exist obj\autotest goto ship
 rem The test of the achievements needs somebody to talk to: a stand-in for Steam's DLL. It stays in obj\.
@@ -103,14 +103,16 @@ findstr /c:"valid" obj\autotest >nul && for /d %%d in ("C:\VulkanSDK\*") do (
   set "VK_LAYER_REPORT_FLAGS=error,warn,perf,info"
   set "VK_LAYER_LOG_FILENAME=test_results\validation.log"
 )
-start "" /wait /low netnav.exe --test
+start "" /wait /low doorways97.exe --test
 rem a crash has a negative number, so "if errorlevel 1" would miss it
 if not "%errorlevel%"=="0" echo THE SELF TEST REPORTED A FAILURE
 if exist test_results\test.log type test_results\test.log
 if exist test_results\validation.log (echo VALIDATION: & type test_results\validation.log)
 :ship
-call :unlock netnav_prebuilt.exe
-copy /y netnav.exe netnav_prebuilt.exe >nul || (echo BUILD FAILED: could not copy netnav_prebuilt.exe & exit /b 1)
-for %%s in (netnav_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
+call :unlock doorways97_prebuilt.exe
+copy /y doorways97.exe doorways97_prebuilt.exe >nul || (echo BUILD FAILED: could not copy doorways97_prebuilt.exe & exit /b 1)
+rem The game used to be called netnav. The launcher would list an old prebuilt exe as a second game, so it goes away.
+for %%f in (netnav.exe netnav_prebuilt.exe) do call :unlock %%f
+for %%s in (doorways97_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
 echo BUILD OK
 exit /b 0

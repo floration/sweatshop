@@ -1,9 +1,9 @@
-NETSCAPE NAVIGATION
-===================
+DOORWAYS 97
+===========
 It is 1997. You have a new computer with GGsoft DoorWays 97 on it, a modem, and a
 trash can named Binny who wants to help. Go look at the internet.
 
-Run netnav_prebuilt.exe. Nothing to install. Needs a graphics driver with Vulkan 1.3.
+Run doorways97_prebuilt.exe. Nothing to install. Needs a graphics driver with Vulkan 1.3.
 
 
 THE INTERNET
@@ -171,7 +171,9 @@ CONTROLS
 
 
 FILES IT MAKES (next to the exe)
-  netnav.sav       everything you kept. Delete it to get a new computer
+  doorways97.sav   everything you kept. Delete it to get a new computer. The game used
+                   to be called Netscape Navigation: a netnav.sav from then is still
+                   read when there is no doorways97.sav, so delete that one too
   gifs\            pictures you saved
   midi\            songs you saved
   music\           make this one yourself: .mid files in it show up as the disc My Own
@@ -182,8 +184,8 @@ FILES IT MAKES (next to the exe)
 
 BUILDING
   build.bat        needs the Visual Studio Build Tools (C++), or g++. It builds
-                   netnav.exe and copies it to netnav_prebuilt.exe. The Vulkan SDK
-                   is only needed to change the shaders.
+                   doorways97.exe and copies it to doorways97_prebuilt.exe. The
+                   Vulkan SDK is only needed to change the shaders.
   Self test: make an empty file obj\autotest and build. It reads 2400 pages, checks
   that every picture with a link matches its site, wins the games with a bot, and
   leaves pictures in test_results\. No window, no sound. With the word web in that
@@ -208,7 +210,7 @@ BUILDING
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
-  If it crashes, the log has the addresses; obj\netnav.map says what is there.
+  If it crashes, the log has the addresses; obj\doorways97.map says what is there.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
 
@@ -216,7 +218,7 @@ ACHIEVEMENTS AND STEAM
   A new one is a line in src\achieve_list.h and achieve(ACH_NAME); in the game, where it
   happens (or achieveCount(ACH_NAME, how many) for something that is counted). Then build
   with the word achieve in obj\autotest: that tests them and writes steam\ again.
-  Everything is kept in netnav.sav and works without Steam. To connect it:
+  Everything is kept in doorways97.sav and works without Steam. To connect it:
     1. In Steamworks, enter what steam\achievements.txt lists: first the stats, then the
        achievements. The icons are in steam\icons, 256 x 256. Publish the changes.
     2. Put the app ID into STEAM_APP_ID in src\achieve_list.h and build.

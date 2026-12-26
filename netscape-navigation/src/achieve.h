@@ -1,5 +1,5 @@
 // achieve.h - achievements: what a game calls, the popup, the window with all of them, and keeping Steam up to date.
-// The list is in achieve_list.h. Everything is remembered in netnav.sav first, so it also works without Steam; what Steam has not
+// The list is in achieve_list.h. Everything is remembered in doorways97.sav first, so it also works without Steam; what Steam has not
 // heard yet it is told as soon as it is there, and what was earned on another computer comes back from it.
 #pragma once
 #include "achieve_list.h"

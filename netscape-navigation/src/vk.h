@@ -43,7 +43,7 @@ static Vkr V;
 struct PresentPC { float win[2], off[2], size[2], res[2], hdr; };
 static bool g_hdr = true;   // use HDR when the monitor is in HDR mode
 static bool g_quiet = false; static float g_time = 0, g_on = 1; static bool g_crt = true;
-static void fatal(const char* m) { if (g_quiet) { FILE* f = fopen("test_results\\test.log", "a"); if (f) { fprintf(f, "FATAL %s\n", m); fclose(f); } } else MessageBoxA(0, m, "NETSCAPE NAVIGATION", MB_ICONERROR); ExitProcess(1); }
+static void fatal(const char* m) { if (g_quiet) { FILE* f = fopen("test_results\\test.log", "a"); if (f) { fprintf(f, "FATAL %s\n", m); fclose(f); } } else MessageBoxA(0, m, "DoorWays 97", MB_ICONERROR); ExitProcess(1); }
 #define VKC(x) do { if ((x) != VK_SUCCESS) fatal("Vulkan call failed: " #x); } while (0)
 
 static uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) { for (uint32_t i = 0; i < V.mp.memoryTypeCount; i++) if ((bits & (1u << i)) && (V.mp.memoryTypes[i].propertyFlags & want) == want) return i; fatal("no suitable Vulkan memory type"); return 0; }
@@ -107,7 +107,7 @@ static void vkrDesktop() {
 static void vkrInit(HINSTANCE hi, HWND hwnd) {
     V.hwnd = hwnd; HMODULE lib = LoadLibraryA("vulkan-1.dll"); if (!lib) fatal("vulkan-1.dll not found. Install or update your graphics driver.");
     vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(lib, "vkGetInstanceProcAddr"); vkCreateInstance = (PFN_vkCreateInstance)vkGetInstanceProcAddr(0, "vkCreateInstance");
-    const char* iext[] = { "VK_KHR_surface", "VK_KHR_win32_surface", VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME }; auto list = (PFN_vkEnumerateInstanceExtensionProperties)vkGetInstanceProcAddr(0, "vkEnumerateInstanceExtensionProperties"); if (list) { uint32_t k = 0; list(0, &k, 0); std::vector<VkExtensionProperties> xs(k); list(0, &k, xs.data()); for (auto& x : xs) V.wide |= !strcmp(x.extensionName, iext[2]); } VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; app.pApplicationName = "netnav"; app.apiVersion = VK_API_VERSION_1_3; VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ici.pApplicationInfo = &app; ici.enabledExtensionCount = V.wide ? 3 : 2; ici.ppEnabledExtensionNames = iext; if (vkCreateInstance(&ici, 0, &V.inst) != VK_SUCCESS) fatal("Could not create a Vulkan instance.");
+    const char* iext[] = { "VK_KHR_surface", "VK_KHR_win32_surface", VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME }; auto list = (PFN_vkEnumerateInstanceExtensionProperties)vkGetInstanceProcAddr(0, "vkEnumerateInstanceExtensionProperties"); if (list) { uint32_t k = 0; list(0, &k, 0); std::vector<VkExtensionProperties> xs(k); list(0, &k, xs.data()); for (auto& x : xs) V.wide |= !strcmp(x.extensionName, iext[2]); } VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO }; app.pApplicationName = "doorways97"; app.apiVersion = VK_API_VERSION_1_3; VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ici.pApplicationInfo = &app; ici.enabledExtensionCount = V.wide ? 3 : 2; ici.ppEnabledExtensionNames = iext; if (vkCreateInstance(&ici, 0, &V.inst) != VK_SUCCESS) fatal("Could not create a Vulkan instance.");
 #define VKLOAD(f) f = (PFN_##f)vkGetInstanceProcAddr(V.inst, #f); if (!f) fatal("missing Vulkan function " #f);
     VKFUNCS(VKLOAD)
     VkWin32SurfaceCreateInfoKHR sci = { VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR }; sci.hinstance = hi; sci.hwnd = hwnd; VKC(vkCreateWin32SurfaceKHR(V.inst, &sci, 0, &V.surf));

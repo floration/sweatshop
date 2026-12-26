@@ -1,4 +1,4 @@
-// NETSCAPE NAVIGATION - a 1997 computer with the whole internet behind it
+// DoorWays 97 - a 1997 computer with the whole internet behind it
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -38,7 +38,7 @@ static void hold() {
         if (GRAB.held) { float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); RECT r = { (LONG)ox, (LONG)oy, (LONG)(ox + sw), (LONG)(oy + sh) }; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); int x = p.x, y = p.y; if (!inPic(w, h, x, y)) { intoPic(w, h, x, y); POINT q = { x, y }; ClientToScreen(g_hwnd, &q); SetCursorPos(q.x, q.y); g_mx = x; g_my = y; } }   // the rectangle does most of it, this does the round corners
         else if (unseen() && (ours || GRAB.clip)) { RECT r = c; MapWindowPoints(g_hwnd, 0, (POINT*)&r, 2); clipTo(&r); } else clipTo(nullptr); }
     const int title = tvOff() ? 2 : GRAB.held ? 1 : 0;
-    static const wchar_t* const TITLES[] = { L"NETSCAPE NAVIGATION", L"NETSCAPE NAVIGATION - Ctrl + Alt lets the mouse go, F12 is the power button", L"NETSCAPE NAVIGATION - F12 turns the monitor on" };
+    static const wchar_t* const TITLES[] = { L"DoorWays 97", L"DoorWays 97 - Ctrl + Alt lets the mouse go, F12 is the power button", L"DoorWays 97 - F12 turns the monitor on" };
     if (was != title) { was = title; SetWindowTextW(g_hwnd, TITLES[title]); }
 }
 static HCURSOR pointer() {
@@ -88,10 +88,10 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); wchar_t ex[1024]; GetModuleFileNameW(0, ex, 1024); g_dir = ex; g_dir = g_dir.substr(0, g_dir.find_last_of(L'\\')); bool test = strstr(cmd, "--test") != nullptr; g_quiet = test; loadFonts(test ? L"obj\\nofonts" : g_dir + L"\\fonts"); packedFonts(); initTrends(); bootPaint(); bnStart(); audioInit(); if (test) { int r = runTest(hi); ExitProcess(r); }
     loadState(); if (!achieveStart(g_dir)) ExitProcess(0); setMode(GS.res); tvOpen(g_dir + L"\\tv.txt"); LARGE_INTEGER q; QueryPerformanceCounter(&q); DR = Rng((u64)q.QuadPart ^ (u64)time(0) << 20); POOL.start(clampv((int)std::thread::hardware_concurrency() / 2, 2, 8));
-    WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"netnav"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int cw, ch; startSize(wa.right - wa.left, wa.bottom - wa.top, GS.crt, cw, ch);
+    WNDCLASSW wc = {}; wc.style = CS_DBLCLKS; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.hCursor = 0; wc.lpszClassName = L"doorways97"; RegisterClassW(&wc); RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int cw, ch; startSize(wa.right - wa.left, wa.bottom - wa.top, GS.crt, cw, ch);
     RECT r = { 0, 0, cw, ch }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE); int ww = r.right - r.left, wh = r.bottom - r.top;
     g_cursor = CU_NONE;
-    g_hwnd = CreateWindowW(L"netnav", L"NETSCAPE NAVIGATION", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + std::max(0, (int)(wa.bottom - wa.top - wh) / 2), ww, wh, 0, 0, hi, 0); vkrInit(hi, g_hwnd); ShowWindow(g_hwnd, SW_SHOW); g_boot = g_now = nowMs(); double t0 = nowMs(); helperEvent("start", "");
+    g_hwnd = CreateWindowW(L"doorways97", L"DoorWays 97", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - ww) / 2, wa.top + std::max(0, (int)(wa.bottom - wa.top - wh) / 2), ww, wh, 0, 0, hi, 0); vkrInit(hi, g_hwnd); ShowWindow(g_hwnd, SW_SHOW); g_boot = g_now = nowMs(); double t0 = nowMs(); helperEvent("start", "");
     // Order matters for lag: sleep, wait for the graphics card, and only then read the mouse, paint and show.
     // A quiet desktop is painted once per refresh of the monitor. Input wakes it up at once, up to 250 times a second.
     timeBeginPeriod(1); double last = 0, hzAt = -1e9, every = 1000 / 60.;
