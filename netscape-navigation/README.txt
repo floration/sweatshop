@@ -109,12 +109,12 @@ CONTROLS
                    at the bottom is the compass. About 90 rooms, new ones every game, and
                    no enemies
   Quarter-Life     you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
-                   tram brings you (Enter skips it). Click where you want to go: he puts
-                   the crowbar he leans on down there, takes one step after it and turns
-                   that way. Then click again. Left and right (or A and D) look around,
-                   G wipes the glasses, stand still when the knees are empty. E uses
-                   the boxes on the wall: white for the knees, brown for the suit. F is
-                   the flashlight. Walk to your office and to the chair.
+                   tram brings you (Enter skips it). The mouse aims the next step, the
+                   crowbar he leans on points there. A click puts it down, and he takes
+                   one step after it. Then aim again. The edge of the picture (or left
+                   and right) looks around, G wipes the glasses, stand still when the
+                   knees are empty. E uses the boxes on the wall: white for the
+                   knees, brown for the suit. F is the flashlight. Walk to your office and to the chair.
                    At the desk: click IN for a form, right mouse button or Space is
                    the magnifying glass, the red print says what to do.
                    Click a stamp, the pen or the stapler (or 1 to 5),

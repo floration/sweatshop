@@ -53,8 +53,11 @@ struct QlGame {
     float x = 0, y = 0, yaw = 0, eye = 1.12f, vx = 0, vy = 0, turn = 0, bob = 0, pace = 0, knees = 100, fog = .45f, wipe = 0, tram = QlLevel::TRAM_FROM, seen = 0, sit = 0, x0 = 0, y0 = 0, yaw0 = 0, bump = 0; bool stuck = false, suit = false, hello = false; float power = 15, healLeft = 75, powerLeft = 75, onFoot = 0, boxWait = 0; int steps = 0, told = 0, wipes = 0;
     // the cane. A click puts it down in some direction (tapDir, on the map), and he takes one step after it and turns that way. swing runs from 0 to 1
     // while it is in the air and is below 0 otherwise, stepLeft is what is left of the step
-    static constexpr float TIP_R = .05f, REACH = .95f; float swing = -1, stepLeft = 0, dir = 0, tapDir = 0, nextDir = 0, tipX = 0, tipY = 0, tip0r = 0, tip0f = .8f, thud = 0, still = 0; bool tapKey = false, again = false, facing = false;
-    int steer = 0; bool hurry = false, use = false, wipeKey = false; struct Person { QlStand s; bool said = false, gone = false; int light = 128; }; std::vector<Person> folk;
+    static constexpr float TIP_R = .05f, REACH = .95f; float swing = -1, stepLeft = 0, dir = 0, tapDir = 0, nextDir = 0, tipX = 0, tipY = 0, tip0r = 0, tip0f = .8f, tip0z = 0, thud = 0, still = 0; bool tapKey = false, again = false, facing = false;
+    // while he is ready for the next step the cane is in the air and points at the mouse. aim: how far to the left of straight ahead that is, aimNow: how far
+    // his arm has got, lift: how far up it is, high0: how far up it was when the swing began
+    float aim = 0, aimNow = 0, lift = 0, high0 = 0; bool aiming = false;
+    float steer = 0; bool hurry = false, use = false, wipeKey = false; struct Person { QlStand s; bool said = false, gone = false; int light = 128; }; std::vector<Person> folk;
     // the work. cx, cy: where the mouse is, hx, hy: where the hand is, on a desk that is 528 wide and 262 deep
     static constexpr float DW = 528, DD = 262, PX = 129, PY = 14; float cx = 264, cy = 180, hx = 264, hy = 230, lx = 200, ly = 120, stiff = .15f, jitter = 0, sharp = 0, busy = 0, idle = 0, cramp = 0, reach = 0, ringing = 0, shake = 0, flash = 0, minute = 0, lastX = 0, lastY = 0, slide = 0, slideX = 0, slideY = 0, slideS = 1, waited = 0; bool down = false, click = false, lens = false, nap = false, alarm = false, inked = false, said_ = false;
     int tool = QH_POINT, pills = 0, cups = 0, took = 0, good = 0, bad = 0, naps = 0; float napped = 0; std::unique_ptr<QlSheet> paper, leaving; std::vector<int> queue; size_t nextEvent = 0; std::vector<QlEvent> plan; struct Runner { int who; float x; int dir; }; std::vector<Runner> runs; int visitor = -1;
@@ -77,15 +80,19 @@ struct QlGame {
     void look() { if (steer) facing = false; const float want = steer ? steer * .95f : facing ? clampv(off(dir, yaw) * 2.5f, -.95f, .95f) : 0; turn += (want - turn) * std::min(1.f, 7 * DT); yaw += turn * DT; }
     // ---- the cane. Its lower end stays where it was put, whatever he does. r: to the right of him, f: ahead
     void putTip(float r, float f) { tipX = x + cosf(yaw) * f + sinf(yaw) * r; tipY = y + sinf(yaw) * f - cosf(yaw) * r; }
+    static V3 toward(float a, float far_, float z) { return { TIP_R * cosf(a) - far_ * sinf(a), TIP_R * sinf(a) + far_ * cosf(a), z }; }
+    V3 planted() const { const float a = tipX - x, b = tipY - y; return { a * sinf(yaw) - b * cosf(yaw), a * cosf(yaw) + b * sinf(yaw), -eye }; }
+    bool ready() const { return swing < 0 && stepLeft <= 0 && !stuck && wipe <= 0; }
     V3 tip() const {                                         // seen from his eyes
-        if (swing >= 0) { const float e = smooth(0, 1, swing), up = sinf(swing * PI_), d = off(dir, yaw), c = cosf(d), s = sinf(d), far_ = REACH + .42f * up; return { mixf(tip0r, TIP_R * c - far_ * s, e), mixf(tip0f, TIP_R * s + far_ * c, e), -eye + 1.12f * up }; }
-        const float a = tipX - x, b = tipY - y; return { a * sinf(yaw) - b * cosf(yaw), a * cosf(yaw) + b * sinf(yaw), -eye };
+        if (swing >= 0) { const float e = smooth(0, 1, swing), up = sinf(swing * PI_) * (1 - .8f * high0); const V3 to = toward(off(dir, yaw), REACH + .42f * up, -eye); return { mixf(tip0r, to.x, e), mixf(tip0f, to.y, e), mixf(tip0z, to.z, e) + 1.12f * up }; }
+        const V3 p = planted(); return lift > 0 ? p + (toward(aimNow, 1.30f, -eye + 1.02f) - p) * smooth(0, 1, lift) : p;
     }
     void cane() {
+        aimNow += (aim - aimNow) * std::min(1.f, 11 * DT); if (swing < 0) lift = clampv(lift + (ready() && aiming ? DT : -DT) / .28f, 0.f, 1.f);
         thud = std::max(0.f, thud - DT); if (tapKey) { nextDir = tapDir; again = swing < 0 && stepLeft < .4f && !stuck && wipe <= 0; tapKey = false; }   // a bit too early counts as well
-        if (again && swing < 0 && stepLeft <= 0 && !stuck && wipe <= 0) { const V3 q = tip(); tip0r = q.x; tip0f = q.y; dir = nextDir; facing = true; swing = 0; again = false; }
+        if (again && swing < 0 && stepLeft <= 0 && !stuck && wipe <= 0) { const V3 q = tip(); tip0r = q.x; tip0f = q.y; tip0z = q.z; high0 = smooth(0, 1, lift); lift = 0; dir = nextDir; facing = true; swing = 0; again = false; }
         if (swing >= 0) { swing += DT / SWING; if (swing >= 1) { swing = 1; const V3 q = tip(); swing = -1; putTip(q.x, q.y); stepLeft = 1; thud = .16f; tell(QN_CANE); } return; }
-        const V3 q = tip(); const float r = q.x - TIP_R, f = q.y - .55f, far_ = hypotf(r, f); if (far_ > .75f) putTip(TIP_R + r * .75f / far_, .55f + f * .75f / far_);   // too far away: it is dragged along
+        const V3 q = planted(); const float r = q.x - TIP_R, f = q.y - .55f, far_ = hypotf(r, f); if (far_ > .75f) putTip(TIP_R + r * .75f / far_, .55f + f * .75f / far_);   // too far away: it is dragged along
     }
     // ---- the walk
     int boxNear() const { if (phase != WALK) return 0; for (int i = 0; i < 2; i++) { const float dx = 1.05f - x, dy = (i ? QlLevel::POWER_Y : QlLevel::HEAL_Y) - y; if (hypotf(dx, dy) < 1.25f && fabsf(off(atan2f(dy, dx), yaw)) < .9f) return i + 1; } return 0; }   // 1: for the knees, 2: for the suit
