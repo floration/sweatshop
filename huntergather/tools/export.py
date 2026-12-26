@@ -86,7 +86,7 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., bod
     cnt = np.array([len(f) for f in B.f]); fl = np.repeat(np.arange(len(cnt)), cnt); uv = np.array([x for f in B.uv for x in f], float); uv = np.where((mode[fl] == 1)[:, None], np.stack([size[fl], size[fl] * 0], 1), uv)
     drop = None; cob = None
     if cards: cob = W.cards(ob); drop = np.abs(cc[:, :3] - C['apple']).sum(1) < 1e-4
-    a = grab(me, uv, cc[:, :3], layer, mode, gloss, drop); a['c'] = fn.paint(a['p']) if hasattr(fn, 'paint') else a['c']; tree = bvh_of(a['p'], ground); SOLID[name] = a['p']
+    a = grab(me, uv, cc[:, :3], layer, mode, gloss, drop); a['c'] = fn.paint(a['p']) if hasattr(fn, 'paint') else a['c'] * fn.shade(a['p'])[:, None] if hasattr(fn, 'shade') else a['c']; tree = bvh_of(a['p'], ground); SOLID[name] = a['p']
     if cob:
         m = cob.data; n = len(m.polygons); u2 = np.empty(n * 8); m.uv_layers[0].data.foreach_get('uv', u2); c2 = np.empty(n * 16); m.attributes['col'].data.foreach_get('color', c2); s2 = np.empty(n * 12); m.attributes['sn'].data.foreach_get('vector', s2); s2 = s2.reshape(-1, 3)
         q = grab(m, u2.reshape(-1, 2), c2.reshape(-1, 4, 4)[:, 0, :3], np.full(n, LAYER['leafcard']), np.full(n, 2), np.zeros(n), None, s2); ctr = q['p'].reshape(-1, 6, 3).mean(1); see = occl(tree, ctr, q['n'].reshape(-1, 6, 3)[:, 0], .6, 12) > .42; k = np.repeat(see, 6); q = {j: v[k] for j, v in q.items()}; a = {j: np.concatenate([a[j], q[j]]) for j in a}
@@ -296,12 +296,18 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             A = np.interp(np.linspace(0, 6, 31), range(7), [p[0] for p in pts]); Z = np.interp(np.linspace(0, 6, 31), range(7), [p[1] for p in pts]); rr = np.interp(Z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .235, .212, .115]) + .006; tube([(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a, z, r in zip(A, Z, rr)], .021, C['bag'], 8)
         with at(R(72), T(.345, 0, .56), R(8, 'Y')): box((0, 0, 0), (.13, .32, .26), C['bag']); box((.07, 0, .05), (.03, .33, .17), C['wood2'])      # behind the hip, so the left arm swings past it
     if extra == 'curator': model(pre + '_bag', bag, ground=False, ao=.5)
+    def knot(c, k=1.):  # a knot on the scarf and its two ends, which come out of the knot and lie on the chest. k: how long they are
+        ball((-.055, -.166, 1.172), (.042, .036, .040), C[c], 24)
+        for x, l, d in ((-.034, .115, 0), (.030, .185, .004)):
+            P = [(-.055, -.170, 1.165)]
+            for u in (.25, .5, .75, 1.): z = 1.165 - l * k * u; q = -.055 + x * -1 * u * .9 - (.045 * u if x > 0 else 0); r = float(np.interp(z, [.56, .8, .98, 1.12, 1.165], [.30, .25, .23, .212, .186])); P.append((q, -math.sqrt(r * r - q * q) - .008 - d, z))
+            tube(curve(P, 4), [(.016 + (.010 - .016) * min(1, u * 2), .020 + .026 * min(1, u * 1.6)) for u in np.linspace(0, 1, len(curve(P, 4)))], C[c], 16, up=(1, 0, 0))
     def torso():
         lathe([(.27, .5), (.3, .56), (.25, .8), (.23, .98), (.21, 1.12), (.1, 1.2)], C[coat], 26); ball((0, 0, .54), (.255, .21, .10), C[pants], 20)
         if extra == 'curator':
             lathe([(.262, .76), (.268, .8), (.258, .84)], C['bag'], 26); box((0, -.262, .8), (.09, .03, .09), C['gold']); lathe([(.13, 1.13), (.175, 1.17), (.17, 1.23), (.11, 1.26)], C['scarf'], 20)
             for z in (.92, 1.02): ball((0, -.225, z), .022, C['boot'], 10)
-            with at(T(-.08, -.17, 1.06), R(-8, 'Y')): box((0, -.03, -.03), (.09, .04, .24), C['scarf'])
+            knot('scarf')
         if extra == 'apron': lathe([(.31, .40), (.315, .56), (.262, .8), (.262, .84)], C['skirt'], 26); grid_apron(); lathe([(.262, .80), (.27, .82), (.258, .86)], C['apron'], 26)
         VEST = [(.287, .50), (.314, .56), (.265, .8), (.245, .98), (.232, 1.05)]; strap = lambda c: tube([((np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.cos(math.radians(a)), (np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.sin(math.radians(a)), z) for a, z in zip(np.interp(np.linspace(0, 12, 61), range(13), [182, 212, 240, 270, 310, 355, 404, 458, 465, 472, 482, 495, 515]), np.interp(np.linspace(0, 12, 61), range(13), [1.150, 1.12, 1.04, .93, .82, .72, .67, .67, .75, .84, .93, 1.03, 1.12]))], .019, C[c], 8)
         if extra == 'vest': lathe(VEST, C['tweed'], 28); [ball((0, -.258 - .02 * (z < .75), z), .018, C['gold'], 10) for z in (.68, .79, .90)]; box((-.13, -.215, .93), (.09, .03, .07), C['wine']); ball((0, -.215, 1.10), (.06, .04, .035), C['wine'], 12); ball((0, -.225, 1.10), (.022, .03, .022), C['wine'], 10)
@@ -312,7 +318,7 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             rr = lambda z: float(np.interp(z, [.5, .56, .8, .98, 1.12], [.27, .30, .25, .23, .21]))
             for z in (.72, .79, .86, .93, 1.0, 1.07): lathe([(rr(z - .017) - .004, z - .019), (rr(z - .012) + .005, z - .012), (rr(z + .012) + .005, z + .012), (rr(z + .017) - .004, z + .019)], C['drag'], 26)      # as many corners as the shirt, or it pokes through
             lathe([(.290, .60), (.300, .612), (.290, .662), (.280, .668)], C['bag'], 26); box((0, -.294, .637), (.08, .03, .065), C['gold']); lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['redb'], 20)
-            with at(T(-.055, -.205, 1.10), R(14, 'Y')): ball((0, 0, 0), (.050, .028, .085), C['redb'], 24)
+            knot('redb', .72)
             with at(R(58), T(.335, 0, .56)): ball((0, 0, 0), (.075, .125, .110), C['bag'], 20); tube([(.0 + .066 * math.cos(q), .108 * math.sin(q), .078) for q in np.linspace(0, 2 * pi, 21)], .017, C['wood2'], 8); [ball((x, y, .095), (.040, .048, .016), C[c], 14) for x, y, c in ((.018, -.045, 'skips'), (-.012, .035, 'rock'))]
         if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
         if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
@@ -323,11 +329,15 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.290), (.060, -.283), (.090, -.262), (.106, -.232), (.114, -.200), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
     def foot(): ball((0, -.045, -.015), (.112, .178, .078), C[boot], 26); ball((0, 0, 0), (.108, .104, .085), C[boot], 22); ball((0, -.043, -.063), (.100, .162, .032), C['black'], 26)      # turns round the ankle, .225 below the knee
     def uarm(): capsule(-.21, .080, 0, .098, coat)
-    def fore(): capsule(-.15, .073, 0, .063, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
+    def fore():  # one skin: the bottom of the hole in the sleeve, its inside, the cuff around it, then the sleeve up to the elbow
+        lathe([(.015, -.134), (.060, -.135), (.065, -.142), (.0675, -.158), (.0695, -.176), (.0735, -.188), (.0790, -.1925), (.0845, -.190), (.0870, -.182), (.0860, -.157), (.0820, -.150), (.0735, -.1475), (.0722, -.135)] + [(max(.003, .063 * math.cos(q)), .063 * math.sin(q)) for q in np.linspace(0, pi / 2, 11)], C[coat], 40)
     def farmR():  # a fist: the pole goes through at (.028, y, -.29), thumb in front (-y), palm toward the body (+x)
         fore(); Hd.put('fist', skin)
     def farmL():  # open and relaxed, palm toward the body (-x), thumb in front
         fore(); Hd.put('relaxed', skin)
+    def shade(p):  # the hole fades into darkness, and the wrist with it
+        r = np.hypot(p[:, 0], p[:, 1]); q = np.clip((p[:, 2] + .190) / .046, 0, 1); q = q * q * (3 - 2 * q); return np.where((r < .0712) & (p[:, 2] < -.1335) | (r < .055) & (p[:, 2] < -.10), 1 - .97 * q, 1.)
+    farmR.shade = farmL.shade = shade
     for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('foot', foot), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5, body=True)
 def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
 def grid_apron(col='apron'):

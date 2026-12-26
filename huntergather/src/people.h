@@ -5,7 +5,7 @@
 
 struct Pose {
     float shR = 0.05f, elR = 0.2f, inR = 0, shL = 0.05f, elL = 0.2f, inL = 0, wrist = 0, turnR = 0;      // in: arm turned toward the middle. turnR: the forearm round itself, palm down at PI / 2
-    float hipR = 0, hipL = 0, kneeR = 0, kneeL = 0, ankR = 0, ankL = 0 /* toes down */, lean = 0, twist = 0, roll = 0 /* over the right leg */, nod = 0, look = 0, out = 0.20f, down = -1;      // out: arms away from the body. down: how far the hips sink, -1: feet on the ground
+    float hipR = 0, hipL = 0, kneeR = 0, kneeL = 0, ankR = 0, ankL = 0 /* toes down */, lean = 0, twist = 0, roll = 0 /* over the right leg */, nod = 0, look = 0, out = 0.27f, down = -1;      // out: arms away from the body. down: how far the hips sink, -1: feet on the ground
     bool openR = false, fistL = false;
 };
 static Pose mix(const Pose& a, const Pose& b, float t) { Pose o = b; const float *p = &a.shR, *q = &b.shR; float* r = &o.shR; for (int i = 0; &r[i] != &o.down; i++) r[i] = lerpf(p[i], q[i], t); return o; }
