@@ -167,6 +167,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     pointAt(app.cw / 2, app.ch / 2);
     clickR();
     CHECK(shown() == L"2.png" && app.cw == 700 && app.ch == 400, "right click: 2.png, window %d x %d", app.cw, app.ch);
+    wchar_t bar[300] = L"";
+    GetWindowTextW(app.wnd, bar, 300);
+    CHECK(!wcscmp(bar, L"2.png in images, image 2/6, 700x400, 100% lanczos3"), "title bar: %ls", bar);
     app.render();
     CHECK(!memcmp(app.bits, photo.data(), photo.size() * 4), "at 100%% every pixel is the file's");
     pointAt(690, 390);

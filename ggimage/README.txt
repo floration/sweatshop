@@ -20,7 +20,7 @@ SIZES
   pixel perfect  whole steps only: 1x 2x 3x ... up to 64x, and 1/2 1/3 1/4 ... below that (every 2nd, 3rd,
                  4th pixel). Switching to it goes to the closest step. Big images open at the biggest 1/n that fits.
 
-  The title bar shows name, position in the folder, size, zoom and mode.
+  The title bar reads like this: cat.png in holiday, image 3/120, 4000x3000, 35% lanczos3
 
 FORMATS
   Everything Windows has a decoder for: png, jpg, bmp, gif, tiff, ico, dds, jxr, usually webp, and heic, avif

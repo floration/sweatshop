@@ -191,12 +191,15 @@ struct App {
     }
 
     void title() {
-        std::wstring name = PathFindFileNameW(loader.files[index].c_str());
+        const std::wstring& path = loader.files[index];
+        size_t cut = path.rfind(L'\\');
+        std::wstring folder = path.substr(0, cut);
+        std::wstring name = path.substr(cut + 1) + L" in " + folder.substr(folder.rfind(L'\\') + 1);
         wchar_t rest[160], z[40];
         if (pixel && step < 0) swprintf(z, 40, L"1/%dx pixel perfect", -step);
         else if (pixel) swprintf(z, 40, L"%dx pixel perfect", step);
         else swprintf(z, 40, zoom < 0.1 ? L"%.1f%% lanczos3" : L"%.0f%% lanczos3", zoom * 100);
-        swprintf(rest, 160, L"   %d/%d   %d x %d   %ls", index + 1, (int)loader.files.size(), img->w, img->h, z);
+        swprintf(rest, 160, L", image %d/%d, %dx%d, %ls", index + 1, (int)loader.files.size(), img->w, img->h, z);
         SetWindowTextW(wnd, (name + rest).c_str());
     }
 
