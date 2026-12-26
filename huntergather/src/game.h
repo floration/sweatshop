@@ -375,6 +375,7 @@ struct Game {
     }
 #include "soft.inc"
 #include "view.inc"
+#include "peep.inc"
 #include "menus.inc"
 };
 // what the renderer has to know about the families, once at the start

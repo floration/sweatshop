@@ -4,6 +4,7 @@
 #include "push.glsl"
 #include "bump.glsl"
 #include "skins.glsl"
+#include "peep.glsl"
 // broken things: every shard is the whole model, showing only the part nearest to its own point. The same points are in src\craft.inc
 const vec3 SHARD[7] = vec3[7](vec3(0.02, -0.02, 0.30), vec3(-0.24, 0.26, 0.16), vec3(0.22, 0.30, 0.14), vec3(-0.34, -0.06, 0.14), vec3(0.36, -0.04, 0.12), vec3(-0.18, -0.36, 0.18), vec3(0.20, -0.34, 0.16));
 layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo; layout(location = 8) flat in vec4 vK; layout(location = 9) in vec3 vQ;
@@ -24,8 +25,9 @@ void main() {
     float away = length(v), rough = vM.x == 18u ? 0.065 : vM.x == 12u || vM.x == 13u ? 0.034 : vM.x == 8u ? 0.10 : vM.x == 10u || vM.x == 26u || vM.x == 11u ? 0.050 : vM.x == 14u || vM.x == 16u || vM.x == 25u ? 0.012 : 0.0; rough *= 1.0 - 0.45 * u.camF.w; if (vM.y != 2u) n = bump(n, vP, dot(t, vec3(0.3, 0.6, 0.1)), rough * smoothstep(15.0, 6.0, away));      // bark, stone and boards: relief out of the painted picture
     if (pc.size.w > 5.5 && vM.x == 6u && alb.b > alb.r * 1.25 && n.y > 0.8) { vec2 r = ripple(vP.xz * 2.6); alb *= 0.8 + 0.9 * caustic(vP.xz * 1.7 + r * 0.1); n = normalize(vec3(r.x * 0.22, 1.0, r.y * 0.22)); gloss = 0.8; }      // the water in the fountain
     float kind = floor(vK.w * 0.5 + 0.01); bool fades = vK.w - kind * 2.0 > 0.5;
-    if (fades) {   // whatever stands between the camera and the player thins out
-        vec3 d = u.who.xyz + vec3(0, 1.0, 0) - u.cam.xyz, w = vP - u.cam.xyz; float L = length(d); d /= L; float k = dot(w, d), r = length(w - d * k); float f = smoothstep(0.75, 1.7, r + max(0.0, k - L + 1.4) * 2.0); vec2 q = floor(gl_FragCoord.xy); float by = fract(dot(q, vec2(0.5, 0.25)) + fract(q.y * 0.5) * 0.5); f = max(f, 0.22 * (1.0 - u.camF.w)); if (f < by + 0.02 && f < 0.99) discard; }
+    float rim = 0.0; if (fades && u.who.w > 0.0) {   // whatever stands between the camera and the player gets a hole cut into it
+        vec3 dir = -v / away; vec2 e = peepEdge(dir); float px = 2.0 * u.camU.w * length(peepAt()) / u.dof.w; if (away < dot(peepAt(), dir)) {
+            a *= clamp(e.x / px + 0.5, 0.0, 1.0); if (a < 0.05) discard; rim = clamp((e.y - e.x) / px + 0.5, 0.0, 1.0); if (rim > 0.99) { o = vec4(1.0, 1.0, 1.0, a); return; } } }
     float glow = 0.0; vec3 glowC = vec3(1.0, 0.74, 0.36); if (kind > 0.5 && kind < 19.5) {   // what the seasons and the weather do to scenery
         float out_ = 1.0 - island(vP), nz = vn(vP.xz * 1.9 + vP.y * 1.3); bool leaves = vM.x >= 5u && vM.x <= 7u;
         if (kind > 1.5 && kind < 17.5 && leaves) {
@@ -49,5 +51,5 @@ void main() {
     if (u.camF.w > 0.5 && n.y > 0.94 && vLn.y > 0.94 && vP.y < 2.0 && vM.x != 15u && vM.x != 16u && kind < 0.5 && pc.r0.w > 150.0 && pc.lo.w == 0.0 && vQ.y < 0.03) {      // the polished floor of the museum: high windows that are not there, painted once, bent a little by the unevenness of the floor
         vec3 r = reflect(-v, vec3(0, 1, 0)); vec2 q = (vP.xz + r.xz * (6.0 / max(r.y, 0.22)) + (texture(fx, vec3(vP.xz * 0.30, 0.0)).rg - 0.5) * 0.9) / vec2(9.0, 13.0); vec3 e = textureLod(fx, vec3(fract(q) * vec2(0.78, 0.30) + vec2(0.11, 0.18), 3.0), 1.5).rgb; c += e * e * u.mood.rgb * (0.04 + 0.52 * fr) * (0.30 + 0.70 * vAo); }
     if (pc.lo.w > 0.0) { float s = fract(dot(vP, u.camR.xyz) * 0.22 + dot(vP, u.camU.xyz) * 0.30 - u.cam.w * 0.34 + dot(vec3(pc.r0.w, pc.r1.w, pc.r2.w), vec3(0.37, 0.0, 0.53))), w = smoothstep(0.055, 0.0, abs(s - 0.5)) + 0.4 * smoothstep(0.02, 0.0, abs(s - 0.59)); c += (alb * 0.7 + 0.35) * w * pc.lo.w * mix(max(u.skyC.w, 0.5), 1.0, u.camF.w); }      // the streak of light
-    if (kind < 19.5) c += (alb + 0.1) * vK.x * mix(max(u.skyC.w, 0.45), 1.0, u.camF.w); if (glow > 0.0) c = mix(c, glowC * glow, u.sunC.w * (kind > 19.5 ? vK.x : 1.0) * (1.0 - u.camF.w) * 0.95); o = vec4(tone(haze(c, vP)), a);
+    if (kind < 19.5) c += (alb + 0.1) * vK.x * mix(max(u.skyC.w, 0.45), 1.0, u.camF.w); if (glow > 0.0) c = mix(c, glowC * glow, u.sunC.w * (kind > 19.5 ? vK.x : 1.0) * (1.0 - u.camF.w) * 0.95); o = vec4(mix(tone(haze(c, vP)), vec3(1), rim), a);
 }
