@@ -4,7 +4,7 @@
 #include "world.h"
 
 struct Splat {
-    enum Kind { BELLY, HEAD, BACK };
+    enum Kind { BELLY, HEAD, BACK, HEAP };      // HEAP: no splat, he just stays lying there after a tumble
     static constexpr float STEP = 1 / 12.0f, HOLE = 1.55f;
     struct Bit { vec3 p, v, n, col; float sz; u32 seed; int mat; bool lies; };
     bool on = false, wet = false; int kind = 0, mat = M_GRASS; float t = 0, camA = 0, camB = 0, slide = 0; u32 seed = 1; int steps = 0;
@@ -16,11 +16,11 @@ struct Splat {
     static vec3 onGround(const World& w, vec3 p) { p.y = w.ground(p.x, p.z); return p; }
 
     // F, U: where his head points and his back faces. vel: how he came in
-    void start(const World& w, vec3 pos, vec3 vel, vec3 bF, vec3 bU, vec3 eye, bool suit) {
+    void start(const World& w, vec3 pos, vec3 vel, vec3 bF, vec3 bU, vec3 eye, bool suit, bool heap = false) {
         on = true; t = 0; steps = 0; bits.clear(); seed = (u32)(g_rng & 0xffff) + 1; bool roof = false; wet = false;
         for (int i = 0; i < 24 && w.hitTree(onGround(w, pos) + V(0, 0.6f, 0), 1.2f); i++) { vec3 b = len2d(vel) > 1 ? norm(flat(vel)) : w.out; pos = pos - b * 0.4f; }      // out from under the tree he hit
         pos.y = w.ground(pos.x, pos.z, &wet, &roof); from = at = spot = pos; N = wet ? V(0, 1, 0) : normalAt(w, pos.x, pos.z); if (roof && N.y < 0.5f) N = V(0, 1, 0);
-        kind = dot(bF, N) < -0.70f ? HEAD : dot(bU, N) < -0.15f ? BACK : BELLY; vec3 along = flatOn(vel, N); float al = len(along);
+        kind = heap && !wet ? HEAP : dot(bF, N) < -0.70f ? HEAD : dot(bU, N) < -0.15f ? BACK : BELLY; vec3 along = flatOn(vel, N); float al = len(along);
         F = flatOn(kind == HEAD && al > 3 ? along : bF, N); if (len(F) < 0.15f) F = al > 3 ? along : flatOn(w.out, N); F = norm(F);
         slide = wet || roof ? 0 : tmin(al * (kind == HEAD ? 0.016f : 0.042f), 2.3f); dir = al > 0.5f ? norm(along) : F;
         float a, b; w.toAB(pos.x, pos.z, a, b); if (roof) { ground = V(0.52f, 0.50f, 0.48f); mat = M_FLAT; } else if (wet) { ground = V(0.62f, 0.78f, 0.86f); mat = M_FLAT; } else w.groundLook(a, b, pos.x, pos.z, pos.y, N.y, ground, mat);
@@ -29,7 +29,7 @@ struct Splat {
         float a0 = atan2f(eye.z - pos.z, eye.x - pos.x); const vec3 end = onGround(w, pos + dir * slide); camA = a0; camB = a0 + 1; const float TRY[12] = { 1, -1, 0.6f, -0.6f, 1.5f, -1.5f, 0.2f, -0.2f, 2.1f, -2.1f, 2.7f, -2.7f }; for (int i = 0; i < 12; i++) { float c = a0 + ((seed & 1) ? -TRY[i] : TRY[i]); bool ok = true; vec3 e = viewFrom(c); for (int k = 1; k <= 4 && ok; k++) { vec3 q = end + e * (k / 4.0f); ok = !w.hitTree(q, 0.7f) && q.y > w.ground(q.x, q.z) + 0.2f; } if (ok) { camB = c; break; } }
         // what flies: clay in the colors he wears, and the ground
         const vec3 cloth = suit ? V(0.25f, 0.42f, 0.66f) : V(0.86f, 0.40f, 0.17f), CL[6] = { cloth, cloth, cloth, V(0.17f, 0.22f, 0.33f), V(0.26f, 0.27f, 0.30f), V(0.86f, 0.83f, 0.76f) };
-        vec3 e1 = F, e2 = cross(N, F); float hard = clampf(len(vel) / 55, 0.5f, 1.2f); int nc = wet ? 0 : 22, ng = wet ? 46 : 26;
+        vec3 e1 = F, e2 = cross(N, F); float hard = clampf(len(vel) / 55, 0.5f, 1.2f); int nc = wet || kind == HEAP ? 0 : 22, ng = wet ? 46 : kind == HEAP ? 7 : 26;
         for (int i = 0; i < nc + ng; i++) { Bit q; bool clay = i < nc; float an = rnd(0, 2 * PI), out = rnd(1.5f, clay ? 6.0f : 4.5f) * hard, up = rnd(2.5f, clay ? 6.0f : 7.5f) * hard; vec3 r = e1 * cosf(an) + e2 * sinf(an);
             q.p = pos + r * rnd(0.3f, 1.0f) + N * 0.15f; q.v = r * out + N * up + dir * (al * (wet ? 0.05f : 0.09f)); q.n = N; q.lies = false; q.seed = seed + i * 17; q.mat = clay || wet ? M_FLAT : mat;
             q.sz = clay ? rnd(0.035f, 0.10f) : rnd(0.05f, 0.16f); q.col = clay ? CL[(int)rnd(0, 5.99f)] : dirt(rnd()); bits.push_back(q); }
@@ -46,6 +46,9 @@ struct Splat {
             for (Bit& b : bits) { if (b.lies) continue; b.v = b.v + V(0, -13, 0) * STEP; b.p = b.p + b.v * STEP; float g = w.ground(b.p.x, b.p.z); if (b.p.y < g + 0.01f && steps > 2) { b.p.y = g + 0.01f; b.lies = true; b.n = wet ? V(0, 1, 0) : normalAt(w, b.p.x, b.p.z); if (wet) b.sz = 0; } } }
     }
     int picture() const {
+#ifdef SPR_HURL
+        if (kind == HEAP) return SPR_HEAP;
+#endif
 #ifdef SPR_SPLATS
         static const int FLAT_AT[] = { 0, 1, 2, 4, 6, 9, 12 }, HEAD_AT[] = { 0, 1, 2, 4, 7, 10, 12, 15 };      // the step each picture comes on at
         const int* T = kind == HEAD ? HEAD_AT : FLAT_AT; int n = SPR_SPLAT[kind][1], s = tmax(steps - 1, 0), i = 0; while (i + 1 < n && s >= T[i + 1]) i++; return SPR_SPLAT[kind][0] + i;
@@ -56,7 +59,7 @@ struct Splat {
     // the card, brought toward the eye by as much as lets it stand clear of the ground he lies on, and shrunk so it looks the same
     void card(std::vector<Vtx>& out, vec3 eye, vec3 u, float pxOne) const {
         if (wet) return; static bool use[SPR_N], made = false; if (!made) { for (int i = 0; i < SPR_N; i++) use[i] = SPR_VIEW[i][0] > -1; made = true; }
-        float d = tmax(len(eye - at), 0.5f), up = dot(eye - at, N) / d, k = 1 - tmin(1.45f * sqrtf(tmax(1 - up * up, 0.0f)) + 0.06f, d * 0.6f) / d; size_t n = out.size(); drawDiverSprite(out, at + N * 0.02f, F, N, picture(), eye, u, pxOne / d, use);
+        float d = tmax(len(eye - at), 0.5f), up = dot(eye - at, N) / d, k = 1 - tmin(1.45f * sqrtf(tmax(1 - up * up, 0.0f)) + 0.06f, d * 0.6f) / d; size_t n = out.size(); drawDiverSprite(out, at + N * (kind == HEAP ? 0.15f : 0.02f), F, N, picture(), eye, u, pxOne / d, use);
         for (size_t i = n; i < out.size(); i++) { out[i].b |= 8; vec3 p = eye + (V(out[i].x, out[i].y, out[i].z) - eye) * k; out[i].x = p.x; out[i].y = p.y; out[i].z = p.z; }
     }
     // a lump somebody rolled between two fingers: an octahedron with every side split, pushed around a little
@@ -67,7 +70,7 @@ struct Splat {
     }
     void draw(Mesh& M, const World& w) const {
         vec3 e1 = F, e2 = cross(N, F); float open = tmin(steps / 3.0f, 1.0f);
-        if (!wet) {   // the hole: dark in the middle, and what was in it in a ring around it, longer the way he slid
+        if (kind == HEAP && !wet) {} else if (!wet) {   // the hole: dark in the middle, and what was in it in a ring around it, longer the way he slid
             vec3 back = from - at; float bl = len(back); vec3 bd = bl > 0.05f ? back * (1 / bl) : -F; const int NS = 18, NR = 4; static const float RR[NR + 1] = { 0, 0.42f, 0.72f, 0.92f, 1.10f }, DK[NR + 1] = { 0.42f, 0.50f, 0.62f, 0.80f, 0.97f };
             auto spotAt = [&](float an, float r) { vec3 d = e1 * cosf(an) + e2 * sinf(an); float b = tmax(dot(d, bd), 0.0f); vec3 p = at + d * (HOLE * r * (0.9f + 0.2f * hashf((int)(an * 7), 1, seed)) * open) + bd * (bl * r * smooth(0.1f, 0.9f, b)); float g = w.ground(p.x, p.z); p = p + N * 0.035f; if (N.y > 0.45f && p.y < g + 0.035f) p.y = tmin(g + 0.035f, p.y + 0.5f); return p; };
             for (int i = 0; i < NS; i++) { float a0 = i * 2 * PI / NS, a1 = (i + 1) % NS * 2 * PI / NS; for (int j = 0; j < NR; j++) { vec3 p[4] = { spotAt(a0, RR[j]), spotAt(a1, RR[j]), spotAt(a1, RR[j + 1]), spotAt(a0, RR[j + 1]) }; float dk[4] = { DK[j], DK[j], DK[j + 1], DK[j + 1] }; static const int Q[6] = { 0, 1, 2, 0, 2, 3 };

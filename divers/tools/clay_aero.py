@@ -23,6 +23,7 @@ KEYS = {
 EDGES = [('box', 'tuck', 3), ('track', 'tuck', 3), ('back', 'tuck', 3), ('dodge', 'tuck', 3), ('box', 'back', 3), ('track', 'back', 3), ('box', 'dodge', 2), ('track', 'dodge', 3), ('back', 'dodge', 3),
          ('box', 'start', 2), ('track', 'start', 2), ('back', 'start', 2), ('start', 'tuck', 2), ('push', 'start', 2), ('tuck', 'catch', 2), ('catch', 'box', 2), ('catch', 'track', 2), ('catch', 'back', 2),
          ('box', 'pull', 2), ('track', 'pull', 3), ('tuck', 'pull', 3), ('back', 'pull', 3), ('dodge', 'pull', 2), ('start', 'pull', 2), ('catch', 'pull', 2)]
+LINKED = EDGES
 KEYNAMES = ['tuck', 'back', 'start', 'catch', 'dodge', 'pull']
 RIGHT = True                                       # the dodge to his right as poses of their own: mirrored sprites would carry the light on the wrong side
 if RIGHT:
@@ -76,7 +77,7 @@ def setpose(i):
     global POSE, TAG, BOXHEAD, J
     if i < FIRST: return _box_setpose(i)
     n = AERO[i - FIRST]
-    if '-' in n: e, q = n.split('_'); a, b = e.split('-'); m = next(x[2] for x in EDGES if x[:2] == (a, b)); P = between(keypose(a), keypose(b), int(q) / (m + 1), BOW.get((a, b)))
+    if '-' in n: e, q = n.split('_'); a, b = e.split('-'); m = next(x[2] for x in LINKED if x[:2] == (a, b)); P = between(keypose(a), keypose(b), int(q) / (m + 1), BOW.get((a, b)))
     else: P = keypose(n)
     MC, MP = setbend(P['arch']); POSE, TAG = i, '_' + n; y, z, r, yaw = P['head']; BOXHEAD = At(0, y, z) @ Ro(r, yaw, 0); J = {'free': P['free']}
     for s in (1, -1):
@@ -178,7 +179,7 @@ def pieces():
 def gap(a, b, c, d):                               # how close two bones come
     t = np.linspace(0, 1, 25)[:, None]; P, Q = a + (b - a) * t, c + (d - c) * t; return float(np.sqrt(((P[:, None] - Q[None]) ** 2).sum(-1)).min())
 def aerocheck():
-    for i in range(FIRST, ALL):
+    for i in range(FIRST, SPL0):
         setpose(i); bad = []; T = [('hips', bendpt((0, .95, 0)), bendpt((0, 1.08, 0)), .115), ('belly', bendpt((0, 1.08, 0)), bendpt((0, 1.22, 0)), .105), ('chest', bendpt((0, 1.22, 0)), bendpt((0, 1.38, 0)), .125), ('rig', bendpt((0, 1.10, -.15)), bendpt((0, 1.40, -.15)), .09), ('head', *[np.array(arched(BOXHEAD).translation)] * 2, .115)]
         for s in (1, -1):
             j = J[s]; tip = np.array(j['hand'] @ Vector((0, .055 - .06 * j['curl'], -.005))); side = 'LR'[s < 0]

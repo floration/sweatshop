@@ -160,7 +160,11 @@ It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
 then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly.
-Hitting the ground without a canopy (or with one that opened too late to slow him down) squashes him like the clay he is made of. There are
+Hitting the mountain at an angle throws him off it again: he folds up on the side that took the hit (chest, back, left, right or head), is flung
+through the air limbs first and bounces on down the slope, off trees too, until he hits something square or runs out of speed and stays lying
+there (src\tumble.h; DIRECT is how square a hit has to be for a splat, 0.62 is 38 degrees to the slope;
+once he is tumbling it takes AGAIN, 55 degrees). R tries again at any time.
+Hitting it straight on without a canopy (or with one that opened too late to slow him down) squashes him like the clay he is made of. There are
 three ways, by how he hits: flat on his belly, head first (he folds up and his legs fall over), or on his back. He stays on the slope the way it
 leans, skids a little along it, and leaves a crater in the color of the ground with bits of clay and dirt flying (src\splat.h). All of it moves in
 steps of a twelfth of a second like stop motion, only the camera is smooth. In water there is just a splash. The words come up after a second.
@@ -220,7 +224,7 @@ Developer self-test: create an empty file obj\autotest and build.bat runs "diver
 which has a bot jump every zone through the real game loop, logs its scores and writes screenshots
 to test_results\.
 
-Clay art: tools\clay_diver.py (with clay_box.py, the poses, clay_aero.py, the ones for the aerials, clay_splat.py, hitting the ground, and clay_sprites.py, the pictures) sculpts and renders the
+Clay art: tools\clay_diver.py (with clay_box.py, the poses, clay_aero.py, the ones for the aerials, clay_hurl.py, being thrown down the mountain, clay_splat.py, hitting the ground, and clay_sprites.py, the pictures) sculpts and renders the
 diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 15 poses (frames:0,7 for some)
   blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
@@ -230,4 +234,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.

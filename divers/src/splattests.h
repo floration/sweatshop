@@ -5,7 +5,7 @@ static const char* SPLAT_NAME[] = { "belly", "head", "back" };
 // puts him right over the ground at a and b, moving with vel, his head along F and his back along U, and lets him hit it
 static void splatAt(Game& G, float a, float b, vec3 F, vec3 U, vec3 vel, bool tree = false) {
     G.startJump(); G.launch(0, 0); G.ph = P_FREE; G.jumpT = 9; G.pos = G.world.at(a, b); G.pos.y = G.world.ground(G.pos.x, G.pos.z); G.vel = vel; G.yaw = yawOf(F); G.body.F = norm(F); G.body.U = norm(U - G.body.F * dot(U, G.body.F)); G.body.pos = G.pos; G.body.vel = vel;
-    G.camPos = G.pos - norm(vel) * 4 + V(0, 1.5f, 0); G.camOff = G.camPos - G.pos; G.lookOff = norm(vel) * 10; G.impact(tree); }
+    G.camPos = G.pos - norm(vel) * 4 + V(0, 1.5f, 0); G.camOff = G.camPos - G.pos; G.lookOff = norm(vel) * 10; G.neverPulled = G.crashed = true; G.landSink = len(vel); G.tumble.start(vel); G.landHard(tree, false); }
 static void splatChecks(Game& G) {
     LOG("splats: %d in every zone", 1500); Input no; memset(&no, 0, sizeof no); FrameDesc fd; const float dt = 1 / 60.0f;
     for (int l = 0; l < NLEVELS; l++) { G.buildLevel(l); G.lv = l; int kinds[3] = {}, wet = 0, bad = 0, low = 0, leaves = 0, hidden = 0, under = 0, seen = 0; float off = 0, close = 99, steep = 1; size_t tris = 0;

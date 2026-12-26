@@ -219,11 +219,12 @@ struct World {
         else if (t.lod == 2) w = k < 0.15f ? 0 : (1 - k) / 0.85f;
         else { static const float Y[5] = { 0.20f, 0.38f, 0.62f, 0.85f, 1.0f }, W[5] = { 0.42f, 0.95f, 1.0f, 0.62f, 0 }; for (int i = 0; i < 4; i++) if (k >= Y[i] && k <= Y[i + 1]) w = lerpf(W[i], W[i + 1], (k - Y[i]) / (Y[i + 1] - Y[i])); }
         return tmax(trunk, w * t.r * 0.86f); }      // the crowns have corners
-    bool hitTree(vec3 p, float pad) const {
+    bool hitTree(vec3 p, float pad) const { return treeAt(p, pad) != 0; }
+    const Tree* treeAt(vec3 p, float pad) const {
         float a, b; toAB(p.x, p.z, a, b); int i = (int)floorf((a + 200) / CELL), j = (int)floorf(b / CELL) + CZ / 2;
         for (int jj = tmax(j - 1, 0); jj <= tmin(j + 1, CZ - 1); jj++) for (int ii = tmax(i - 1, 0); ii <= tmin(i + 1, CX - 1); ii++) for (int t : cells[jj * CX + ii]) {
-            const Tree& tr = trees[t]; float k = (p.y - tr.y) / tr.h; if (k < 0 || k > 1) continue; float dx = p.x - tr.x, dz = p.z - tr.z, r = treeWidth(tr, k); if (r <= 0) continue; r += pad; if (dx * dx + dz * dz < r * r) return true; }
-        return false;
+            const Tree& tr = trees[t]; float k = (p.y - tr.y) / tr.h; if (k < 0 || k > 1) continue; float dx = p.x - tr.x, dz = p.z - tr.z, r = treeWidth(tr, k); if (r <= 0) continue; r += pad; if (dx * dx + dz * dz < r * r) return &tr; }
+        return 0;
     }
 
     void init(const Level* lv) {

@@ -31,7 +31,7 @@ call :unlock divers.exe
 rem New clay pictures from tools\clay_diver.py: pack them into src\sprites.bin first
 if exist obj\pack.raw (
   cl /nologo /std:c++17 /O2 /MT /EHsc /D_CRT_SECURE_NO_WARNINGS /Foobj\sprpack.obj /Feobj\sprpack.exe tools\sprpack.cpp || goto done
-  obj\sprpack.exe obj\pack.raw src\sprites.bin 7000000 || goto done
+  obj\sprpack.exe obj\pack.raw src\sprites.bin 9500000 || goto done
   del obj\pack.raw
 )
 rc /nologo /fo obj\divers.res src\divers.rc || goto done
