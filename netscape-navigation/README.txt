@@ -95,6 +95,13 @@ CONTROLS
                    WASD, or hold the mouse button where he should go. Get the car keys,
                    then the door, and stay out of the robbers' light. At The Hole one
                    can take a selfie, and choose how close to the edge
+  SimpCity 2027    the city is already built, so you only give money to streamers. Click
+                   the heart or a LIVE sign, pick one of the twelve and an amount. Drag
+                   the map or use the arrows or WASD, click a house to hear about it. Esc
+                   closes a sheet, any key the newspaper that comes every morning. You
+                   earn $160 a day, the rent is $280 every 7 days, and you can sell your
+                   things. Her home grows at $40, $150, $400 and $900. Watch what happens
+                   when all twelve have a tower. The city is saved
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -167,7 +174,7 @@ BUILDING
   clean how long Hoover! takes players of low, normal and high skill (48 runs each) and a
   tool assisted search (5 runs); the CLEAR lines in test_results\test.log, with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
-  in 150 cities), with wagon only The Wagon Queen (1200 vacations), with cards only the
+  in 150 cities), with simp only SimpCity 2027 (all newspapers, 700 days), with wagon only The Wagon Queen (1200 vacations), with cards only the
   card backs, with record whether the top ten of The Wagon Queen can be beaten (90 seconds;
   Gary can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
@@ -320,6 +327,13 @@ WHERE THINGS ARE
   src\leaders.h    World Leaders: the cast, the screens, the sounds
   src\leaders_play.h    its rules: the city as one bit per dot, how a pile flies, how the
                    other leader aims and types. src\test_leaders.h plays it
+  src\simp.h       SimpCity 2027: the window and its sheets. src\test_simp.h plays it
+  src\simp_words.h      the streamers, every newspaper story, what the houses say. A new
+                   story is one line
+  src\simp_town.h       its rules, and the map as letters
+  src\simp_faces.h      the portraits: 3D heads, one row of numbers for each streamer
+  src\simp_city.h       how every building is painted. src\simp_paper.h: the newspaper, its
+                   photos and the title
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet

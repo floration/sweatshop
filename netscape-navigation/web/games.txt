@@ -471,6 +471,66 @@ It costs $6 and it goes by on three belts. You have the tongs. You have twenty s
 Rest for a few hours. It helps more than driving. Dad will say it does not, and he will say it while he is driving.
 > "There is a trash can at every stop that gives advice." - Barb
 Do not take the advice.
+=== www.simpcity-2027.com
+kind game
+game simp
+title SimpCity 2027
+button SIMPCITY / 2027
+line IT IS ALREADY BUILT
+motif crown,trophy,globe,handshake
+trend win95
+topic Telephones
+owner The Planning Office
+colors C8B080 201810 C02840 4868A0
+words simpcity simcity 2027 city builder simulation streamer donate money newspaper gary mayor budget game
+--- index | THE CITY IS FINISHED | zoned
+Other games let you build a city. We asked ourselves: and then? In <b>SimpCity 2027</b> the last lot was filled in 2019. The roads are there. The water is there. You have a wallet.
+@ simp | February 2027. Everything in this picture is done, except for you
+In the city live twelve <b>streamers</b>. In our future that is a person who is looked at through a telephone and gets money for it. You are the one with the money.
+- 12 streamers, painted by hand, each with two eyes. One has one
+- 144 lots, all taken
+- 15 tools that do nothing. We tested all of them
+- A newspaper every morning. <b>It is about you.</b> It says it is not
+- Five kinds of homes for her, one for you
+- Gary
+> "I built nothing for six hours and I am exhausted." - Clyde, Ohio
+> "The bulldozer looked at me." - PC Barn Magazine
+# What you need
++ Part ; At least ; Better
++ Computer ; 486 ; one that somebody else pays for
++ Mouse ; one button ; the same button, again
++ Money ; $2,027 ; $2,028
+--- streamers | The twelve | please do not feed directly
+These portraits took longer than the city.
+@ simp2 | LadyGristle, 52, on a good evening. The rent was yours
+- Mildred eats one raisin per hour. She is behind
+- Brenda whispers the terms and conditions. You have agreed to her
+- Cheryl stares. For $20 she blinks
+- Phlegm is about to sing. She has been about to sing since 2024
+- Soupina lowers a spoon. Nobody knows into what
+- The Baroness is 412 and plays solitaire. She owns the cards and the table
+- Old Pam sleeps. A donation wakes her up. Think about what you are doing
+# What you get for it
++ You give ; She gets
++ $40 ; a house with walls
++ $150 ; a villa with a pool
++ $400 ; a mansion with a smaller mansion on it
++ $900 ; a ring light tower. It can be seen from your window. It is the only thing that can be seen from your window
+You get a sound. <b>It is a duck.</b>
+--- help | Advice for new residents | from the office
+- You get $160 a day for going to work. Nobody has asked what you do there, and we will not either
+- The rent is $280 every seven days
+- If you have nothing, you still have things. The pawn shop takes a kidney. It takes one
+- Click on a house and it will tell you something. Not all of them are ready to talk
+- If she is offline you can still give her money. The chair says thank you
+- There are three speeds. The fastest one is named after you
+# Letters to the office
+> "What happens when all twelve have a tower?"
+Look up.
+> "I have given $400 and Gary has given $401. Who is Gary?"
+We do not know. He is not in the program. We have searched the disk.
+> "The newspaper made fun of me."
+There are 32 stories about people who are exactly like you, and it is a coincidence every time.
 === www.hateris.com
 kind game
 game hateris
