@@ -14,7 +14,7 @@ inline void Game::devOwn(int i, bool on) {
 inline void Game::devFell(int i) { WTree& T = w.trees[i]; if (!stands(i)) return; if (T.live >= 0) forget(T.live); T.dir = atan2f(T.p.z - pos.z, T.p.x - pos.x); count(i, 0); }   // away from you
 inline int Game::devWorkUp() { // everything on the ground, paid in full
     std::vector<int> all; for (auto& f : fells) all.push_back(f.first); Audio* quiet = a; a = 0; float sum = 0; for (int wi : all) { Fell& f = fells[wi]; float s = 0; for (Log* g : logs) if (g->wi == wi && !g->done) s += shareOf(*g); sum += treePay(w.trees[wi].d) * f.mul * s * PAYK * FIREK; f.limbs = 0; for (size_t k = logs.size(); k-- > 0;) if (logs[k]->wi == wi && !logs[k]->done) dropLog(k); clearedCheck(wi); }
-    a = quiet; purse += sum; const int whole = (int)purse; purse -= whole; money += whole; earned += whole; return (int)all.size();
+    sum += waiting(); car = Cart(); for (size_t k = logs.size(); k-- > 0;) if (logs[k]->done) { logs[k]->car = false; dropLog(k); } while (!brush.empty()) dropBrush(brush.size() - 1); a = quiet; purse += sum; const int whole = (int)purse; purse -= whole; money += whole; earned += whole; return (int)all.size();
 }
 inline int Game::devClear(int n, int keepNear) { // the nearest ones are gone, only their stumps are left
     std::vector<std::pair<float, int>> v; for (int i = 0; i < total(); i++) if (stands(i)) v.push_back({ hypotf(w.trees[i].p.x - pos.x, w.trees[i].p.z - pos.z), i }); std::sort(v.begin(), v.end()); int k = 0;
@@ -41,7 +41,7 @@ inline void Game::devDo(int k) {
 }
 
 inline void Game::devMenu() {
-    static const char* const L[D_COUNT] = { "Add $100", "Add $1,000", "Add $10,000", "Add $100,000", "Take all the money", "Sharpen, refuel, rest", "Never tire, dull or run dry", "Walk four times as fast", "Fell the nearest tree", "Fell all within 15 m", "Work up all that lies, paid", "Clear the 300 nearest trees", "Clear all but one tree", "Grow the forest back", "Jump 100 m up the trail", "Jump 100 m back" };
+    static const char* const L[D_COUNT] = { "Add $100", "Add $1,000", "Add $10,000", "Add $100,000", "Take all the money", "Sharpen, refuel, rest", "Never tire, dull or run dry", "Walk four times as fast", "Fell the nearest tree", "Fell all within 15 m", "Work up and sell all that lies", "Clear the 300 nearest trees", "Clear all but one tree", "Grow the forest back", "Jump 100 m up the trail", "Jump 100 m back" };
     const int N = D_COUNT + 2 + I_COUNT; rect(0, 0, W, H, rgba(0.02f, 0.018f, 0.012f, 0.55f)); const float x = 92 * S, x2 = W * 0.56f, y = H * 0.07f, y0 = y + 84 * S, rh = 32 * S, sz = 18 * S; text(x, y, 44 * S, "Dev menu", CREAM); kerf(x - 4 * S, y + 60 * S, x + 300 * S, y + 60 * S, 5 * S, ORANGE); std::string s = "$" + num(money); text(W - x, y + 6 * S, 34 * S, s.c_str(), CREAM, 2);
     sel = clampi(sel, 0, N - 1); const bool rightCol = sel >= D_COUNT; const int c0 = rightCol ? D_COUNT : 0, cn = rightCol ? N - D_COUNT : (int)D_COUNT; const int was = sel; if (in.hit[VK_DOWN] || in.hit['S']) sel = c0 + (sel - c0 + 1) % cn; if (in.hit[VK_UP] || in.hit['W']) sel = c0 + (sel - c0 + cn - 1) % cn; if (!rightCol && (in.hit[VK_RIGHT] || in.hit['D'])) sel = tmin(D_COUNT + sel, N - 1); if (rightCol && (in.hit[VK_LEFT] || in.hit['A'])) sel = tmin(sel - D_COUNT, D_COUNT - 1); int go = -1;
     for (int i = 0; i < N; i++) {

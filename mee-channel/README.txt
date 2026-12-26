@@ -1,9 +1,9 @@
 HEARTWOOD
 =========
 Cut down the entire forest: 3,007 trees, from saplings to a redwood 3.7 meters through and 92 meters tall. You start with
-a hatchet and no money. A tree pays once you have worked it up: limbs off, trunk cut to length, rounds split into
-firewood. The money buys an axe, a chopping block, a maul, a bow saw, wedges, a tree saw, a chainsaw, a log splitter and,
-much later, a crew.
+a hatchet and no money. Work a tree up: limbs off, trunk cut to length, rounds split into firewood. Then carry the wood to
+a yard, which pays for it. The money buys an axe, a chopping block, boots, a wheelbarrow, a maul, a bow saw, wedges, a
+tree saw, a chainsaw, a tracked carrier, a log splitter and, much later, a crew.
 Raw C++17 and Vulkan for Windows, no libraries.
 
 Run mee-channel_prebuilt.exe. It needs a graphics card and driver with Vulkan 1.3.
@@ -14,8 +14,12 @@ CONTROLS
   W A S D, Shift      walk, run
   1 to 6, wheel       hatchet, axe, maul, bow saw, tree saw, chainsaw
   Tab or B            catalog: buy tools
-  M                   map of what still stands or lies
-  H                   light up every log on the ground that still needs work, through trees and hills. Again: off
+  Hold E              pick up finished wood and twigs, piece by piece: into your arms, the wheelbarrow or the carrier.
+                      Also takes hold of a loaded barrow or carrier you left standing
+  Left button         while carrying: let go. An armful falls down, a barrow or carrier just stands there
+  M                   map of what still stands or lies, and of the yards
+  H                   light up every log on the ground that still needs work, through trees and hills. Again: what is
+                      finished and waits to be hauled. Again: off
   Esc                 rest: settings, title screen
   F1                  dev menu: money, tools, felling and clearing trees, jumping along the trail. What you do there
                       goes into your save; a copy from before is kept next to it as mee-channel.sav.before_dev
@@ -42,31 +46,41 @@ cleared. Saves from the very first version, with eight trees, keep their setting
 
 
 THE JOB
-- You are paid by the volume and kind of wood, piece by piece as it gets finished. Firewood brings two and a half times
-  what a saw log does. A tree is cleared when nothing of it is left to do.
+- You are paid by the volume and kind of wood, when it gets to a yard. Firewood brings two thirds more than a saw log.
+  Twigs bring a little. A tree is cleared when nothing of it is left to work up.
 - Eight trees are marked with a stake. Land one of those on its stake and its wood pays double.
 - A tree that another one knocks over lies there and has to be worked up like any other.
-- Finished wood gets fetched once you look away. Unfinished wood waits for you. Stumps stay.
+- All wood waits where it lies until you move it. Stumps stay.
 - The hired crew clears trees you leave lying untouched, for half the price of plain logs. Touch one and it is yours.
+  Finished wood you walk away from they haul to a yard, for a quarter of what it brings.
 - Standing under a falling tree costs a doctor's bill.
 - Every cutting tool is about twice as fast as the one before. One cut through a 26 cm pine: hatchet 38 seconds, axe 19,
   bow saw 11, tree saw 5, chainsaw 2.5. The axe and the maul also tire you less for the work they do.
-- The game's test bot reckons about 28 hours for the whole forest: a quarter of an hour to the block, a bit under three
-  hours to the chainsaw, nearly four to the splitter and about nine to the crew,
-  to which it then leaves most of the trees. Splitting all of it by hand would take far longer.
+- The game's test bot reckons about 28 hours for the whole forest: a quarter of an hour to the block, a bit over three and
+  a half hours to the chainsaw, over four to the splitter and seven and a half to the crew, to which it then leaves most
+  of the trees. Splitting all of it by hand would take far longer.
+
+HAULING
+- There are 13 yards with an orange sign: seven along the trail, six out in the woods. Walk up to one with a load and it
+  comes off and gets paid by itself. While you carry something, the nearest one is marked.
+- Arms take 35 kg, and a full load halves your pace. Caulk boots: 55 kg, and hardly any slower.
+- The wheelbarrow takes 110 kg, or 180 in boots. The tracked carrier takes 1,500 kg and is the only way to move saw logs.
+  Whichever is the best you own is there when you hold E.
+- A saw log over 1,500 kg is more than anybody can move. The mill's truck comes for it, and it is paid where it lies.
 
 WORKING UP A TREE
 - Limbs first. Look along the trunk; the mark jumps to the next place where limbs grow. Axe or saw. The thin top comes off
   with the last of them.
 - Then the trunk, from either end. The line at the top of the screen says how long the piece will be and what it is good
-  for, and the mark settles on a good length by itself. Up to 18 cm thick and 1.3 m long burns as it is. From 40 cm thick,
+  for, and the mark settles on a good length by itself. Up to 15 cm thick and 1.3 m long burns as it is. From 40 cm thick,
   pieces of 2.4 to 5.2 m sell as saw logs. Everything else becomes rounds of 65 cm or less.
 - Stand a round up with the right button and hit it from above. The blow runs along the line you see. If it only cracks,
   hit the same crack again. A short line through the narrow way splits easier than one across. Pieces fall apart, and
   the ones still too thick go up again. Wood from the crown has knots and holds on harder.
 - The maul splits best and does nothing else. The axe and hatchet do it too, but stick in the grain.
-- In the dirt the ground gives way and swallows half of every blow, and an axe that goes right through gets duller.
-- The chopping block gives nothing away, and it is wide enough that halves which are still too thick stay standing on it
+- In the dirt the ground gives way and swallows two thirds of every blow, an axe that goes right through gets duller, and
+  the firewood comes out muddy, which pays 40% less.
+- The chopping block gives nothing away and keeps the wood clean, and it is wide enough that halves which are still too thick stay standing on it
   for the next blow. You can lift up to 120 kg onto it. Heavier rounds have to be split where they stand first.
 - The splitter pushes with 25 tons and doesn't care about knots. Its wedge is a cross, so one push makes up to four pieces.
   Its lift takes up to 300 kg. Once you own it, it takes the place of the block.
@@ -120,6 +134,7 @@ bot only does its first 250 strokes for real and then fells a quick copy; a file
   src\logs.h       working a tree up: aiming, chopping, sawing, splitting, pay, the crew
   src\limbs.h      cut-off limbs: how they fall and lie flat
   src\station.h    the chopping block and the splitter
+  src\haul.h       carrying, the wheelbarrow, the carrier, the yards
   src\levels.h     the eight marked trees
   src\world.h      land, trail, forest, undergrowth
   src\geom.h, src\gear.h   every shape and leaf, made in code

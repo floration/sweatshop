@@ -8,12 +8,12 @@
 
 struct RimPt { float x, z; bool bark; };   // bark: the edge from this corner to the next one is the outside of the tree
 struct Kerf { float s = 0, depth = 0, ax = 1, az = 0; bool axe = false; };   // a cut from the side (ax,az) down into the log. An axe leaves a V
-enum LogKind { LK_LONG, LK_ROUND, LK_FIREWOOD, LK_SAWLOG };
+enum LogKind { LK_LONG, LK_ROUND, LK_FIREWOOD, LK_SAWLOG, LK_TWIGS };   // LK_TWIGS: a bundle of limbs, tied up
 enum LogMode { LM_NONE, LM_LIMB, LM_BUCK, LM_STAND, LM_SPLIT, LM_RUN };   // LM_RUN: it lies on the splitter
 
-static const float ROUND_L = 0.65f, STICK_L = 1.30f, STICK_A = 0.026f, SAWLOG_D = 0.40f, SAWLOG_L0 = 2.4f, SAWLOG_L1 = 5.2f;   // what is short and thin enough
+static const float ROUND_L = 0.65f, STICK_L = 1.30f, STICK_A = 0.0177f, SAWLOG_D = 0.40f, SAWLOG_L0 = 2.4f, SAWLOG_L1 = 5.2f;   // what is short and thin enough
 static const float NOTCH = 0.45f;                                                   // how wide an axe opens its cut, meters each way per meter of depth
-static const float PAYK = 1.3f, FIREK = 2.5f,CREWK = 0.65f;                         // saw logs, how much more firewood brings, and what the crew leaves you: half of PAYK
+static const float PAYK = 1.3f, SAWK = 1.5f, FIREK = 2.5f, CREWK = 0.65f;           // plain wood, how much more saw logs and firewood bring, and what the crew leaves you: half of PAYK
 
 static inline float radY(const TreeDef& d, float y) { return d.D * 0.5f * powf(clampf(1 - y / d.H, 0, 1), 0.75f); }
 static inline float volY(const TreeDef& d, float a, float b) { auto f = [&](float y) { return powf(clampf(1 - y / d.H, 0, 1), 2.5f); }; return PI * 0.25f * d.D * d.D * d.H / 2.5f * (f(a) - f(b)); }
@@ -34,6 +34,7 @@ struct Fell { // one tree that is down and not cleared yet
 
 struct Log {
     int wi = -1; float s0 = 0, s1 = 1; Lump b; std::vector<RimPt> poly; std::vector<Kerf> cuts; Kerf e0, e1; bool up = false, done = false, stuck = false; u8 kind = LK_LONG, on = 0; float age = 0;   // on: 1 the chopping block, 2 the splitter
+    bool muddy = false, car = false; float val = 0; vec3 slot = { 0,0,0 };              // muddy: split on the ground. val: what a yard pays for it once it is done. car: it is being carried, and slot is where in the load it lies (haul.h)
     bool crack = false; float cx = 0, cz = 0, cdx = 1, cdz = 0, cp = 0;                 // a split begun: a line through (cx,cz), cp 0..1
     std::shared_ptr<IMesh> butt; float yb = 0; bool buttDirty = false, dirty = true; GBuf vb, ib, vb2, ib2; u32 cnt = 0, cnt2 = 0;   // butt: the end with the notch in it, as it was cut
     float mid() const { return (s0 + s1) * 0.5f; } float length() const { return s1 - s0; }
@@ -43,6 +44,10 @@ struct Log {
 
 // the thing rounds get split on, wherever you set it down last. ram: how far the plate is out. lx: where the log lies along the beam. warm: seconds until the engine dies down
 struct Station { int kind = 0; vec3 p = { 0,0,0 }; float yaw = 0; mat3 R = ident(); float ram = 0, lx = 0, wing = 0.15f, warm = 0; bool run = false, back = false, load = false; };
+// what you haul with. kind: 0 your arms, 1 the wheelbarrow, 2 the carrier. on: you have hold of it. x, top, thick: where the next piece goes, in the back and the front half of the bed
+struct Hole { float x0, y0, lim, x[2], y[2], th[2]; };   // the room left beside long logs in a layer: short wood fills it from the bottom up, in the back half and the front half
+struct Cart { std::vector<Hole> holes; bool longs = false; bool on = false; int kind = 0; vec3 p = { 0,0,0 }; float yaw = 0; mat3 R = ident(); std::vector<Log*> load; float kg = 0, val = 0, cd = 0, off = 0, x[2] = {}, top[2] = {}, thick[2] = {}; };
+struct Yard { vec3 p = { 0,0,0 }, front = { 0,0,1 }; float yaw = 0, room = 0, kg = 0; int sp = 0; };   // where wood gets paid for. kg: what lies stacked there until the truck comes
 
 static inline void rimOf(const TreeDef& d, float y, std::vector<RimPt>& p, int n = 20) { p.clear(); for (int i = 0; i < n; i++) { float a = i * 2 * PI / n, r = trunkRadius(d, a, y); p.push_back({ cosf(a) * r, sinf(a) * r, true }); } }
 // the part of a cross section on one side of a line. s: 1 or -1
@@ -114,8 +119,11 @@ static inline float nextCut(const TreeDef& d, float a, float b) {
     if (b - a <= STICK_L && kindFor(d, a, b) != LK_LONG) return -1; float r = radY(d, a + 0.3f); float L = 2 * radY(d, a + 2.5f) >= SAWLOG_D + 0.005f ? 5.0f : PI * r * r <= STICK_A ? 1.25f : 0.62f; if (L > 2 && b - a <= SAWLOG_L1) return kindFor(d, a, b) == LK_SAWLOG ? -1 : a + 0.62f;
     if (b - (a + L) < 0.12f) L = (b - a) * 0.5f; return a + L;
 }
-// what the worked-up tree brings, as a multiple of treePay
-static inline float processPay(const TreeDef& d) { const float s0 = 0.75f, yT = topY(d, s0); float p = 0; for (float a = s0; a < yT;) { float c = nextCut(d, a, yT), b = c < 0 ? yT : c; p += volY(d, a, b) * (kindFor(d, a, b) == LK_SAWLOG ? PAYK : PAYK * FIREK); a = b; } return p / volY(d, s0, yT); }
+static inline float twigKg(const TreeDef& d) { return clampf(3 + 30 * d.D, 3, 25); }   // one tied bundle of limbs
+// what the worked-up tree brings, in dollars: firewood and twigs, saw logs you have to move yourself, and those so big that the mill comes for them. block: rounds get split on something
+struct Yield { float fire = 0, logs = 0, big = 0, kg = 0, logKg = 0; int n = 0, nl = 0; float all() const { return fire + logs + big; } };
+static inline Yield yieldOf(const TreeDef& d, bool block) { const float s0 = 0.75f, yT = topY(d, s0), all = volY(d, s0, yT), pay = (float)treePay(d); Yield y; for (float a = s0; a < yT;) { float c = nextCut(d, a, yT), b = c < 0 ? yT : c, v = volY(d, a, b), kg = v * SPEC[d.sp].dens; const LogKind k = kindFor(d, a, b); if (k == LK_SAWLOG) { const float m = pay * v / all * PAYK * SAWK; if (kg > DUMP_KG) y.big += m; else { y.logs += m; y.logKg += kg; y.nl++; } } else { y.fire += pay * v / all * PAYK * FIREK * (k == LK_ROUND && !block ? MUDDY : 1.0f); y.kg += kg; y.n += k == LK_ROUND ? (int)ceilf(v / (b - a) / (STICK_A * 0.75f)) : 1; } a = b; }
+    const int G = limbCount(d); y.fire += pay * PAYK * FIREK * TWIGK; y.kg += twigKg(d) * G; y.n += G; return y; }
 static const float RAMSECS = 5.5f;   // one round on the splitter: fetch it, lift it on, push it through
 // seconds of work to turn a lying tree into wood, for the money test in tour.h. own: what is in the shed
 static inline float processSecs(const bool* own, const TreeDef& d) {
