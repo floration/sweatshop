@@ -5,17 +5,21 @@
 
 struct QlCane {
     std::unique_ptr<QlArm> arm; QlMesh bar;
-    void make() { arm = std::make_unique<QlArm>(QH_FIST); bar.build(qlBarMap, { -1.40f, -.15f, -.62f }, { 1.0f, .42f, .32f }, { .034f, .034f, .034f }); bar.build(qlBarMap, { -1.36f, -.08f, -QL_BAR - .5f }, { -.90f, .42f, -.50f }, { .030f, .030f, .16f }); }
+    void make() { arm = std::make_unique<QlArm>(QH_FIST, 1.75f); bar.build(qlBarMap, { -1.40f, -.15f, -.62f }, { 1.0f, .42f, .32f }, { .034f, .034f, .034f }); bar.build(qlBarMap, { -1.36f, -.08f, -QL_BAR - .5f }, { -.90f, .42f, -.50f }, { .030f, .030f, .16f }); }
 };
 
 // where a model is, seen from the eye: x to the right, y ahead, z up. mid: the point of the model that is at o
 struct QlFrame { V3 o, x, y, z, mid; V3 dir(V3 n) const { return x * n.x + y * n.y + z * n.z; } V3 to(V3 p) const { return o + dir(p - mid) * .1f; } };
-struct QlPart { const QlMesh* m; QlFrame f; };
+struct QlPart {                                              // g: for an arm, how its hand is turned. The skin near the wrist goes with that
+    const QlMesh* m; QlFrame f; bool bends = false; QlFrame g = {};
+    V3 to(const QlMesh::Corner& c) const { const V3 p = f.to(c.p); return bends && c.bend > 0 ? p + (g.to(c.p) - p) * c.bend : p; }
+    V3 dir(V3 n, float bend) const { const V3 p = f.dir(n); return bends && bend > 0 ? norm(p + (g.dir(n) - p) * bend) : p; }
+};
 // a fist around a stick. at: the middle of the fist, up: along the stick, on the side of the thumb. The hand turns around the stick until it points away from the elbow
 static void qlFist(std::vector<QlPart>& o, const QlCane& C, V3 at, V3 up, V3 elbow, bool left) {
     const V3 x = up * -1, a = at - elbow, y = norm(a - x * dot(a, x)); QlFrame h = { at, x, y, hvCross(x, y), QL_GRIP }; const V3 w = h.to(C.arm->wrist), sy = norm(w - elbow), sx = norm(x - sy * dot(x, sy)); QlFrame s = { w, sx, sy, hvCross(sx, sy), {} };
     if (left) for (QlFrame* f : { &h, &s }) for (V3* v : { &f->o, &f->x, &f->y, &f->z }) v->x = -v->x;   // everything was worked out in a mirror
-    o.push_back({ &C.arm->hand, h }); o.push_back({ &C.arm->sleeve, s });
+    o.push_back({ &C.arm->hand, h }); QlFrame g = h; g.mid = h.mid - C.arm->wrist; o.push_back({ &C.arm->sleeve, s, true, g });
 }
 static void qlHoldBar(std::vector<QlPart>& o, const QlCane& C, V3 at, V3 tip, V3 elbow) {   // tip: where the lower end of the crowbar points
     const V3 up = norm(at - tip), hook = V3{ -.62f, .58f, .50f }, x = norm(hook - up * dot(hook, up)); qlFist(o, C, at, up, elbow, false); o.push_back({ &C.bar, { at, x, hvCross(up, x), up, { -1.13f, .17f, -1.02f } } });
@@ -26,7 +30,7 @@ struct QlPainter {                                           // first which tria
     void paint(u32* px, int W, int H, float f, const std::vector<QlPart>& P, float light) { paint(px, W, H, f, P, C4{ light, light, light, 1 }); }
     void paint(u32* px, int W, int H, float f, const std::vector<QlPart>& P, C4 light) {
         w = W; h = H; dots.resize((size_t)w * h); size_t n = 0; for (auto& q : P) n += q.m->v.size(); at.resize(n); n = 0; std::vector<int> from;
-        for (auto& q : P) { from.push_back((int)n); for (auto& c : q.m->v) { const V3 p = q.f.to(c.p); at[n++] = p.y < .05f ? Seen{ 0, 0, 0 } : Seen{ w * .5f + f * p.x / p.y, h * .5f - f * p.z / p.y, 1 / p.y }; } }
+        for (auto& q : P) { from.push_back((int)n); for (auto& c : q.m->v) { const V3 p = q.to(c); at[n++] = p.y < .05f ? Seen{ 0, 0, 0 } : Seen{ w * .5f + f * p.x / p.y, h * .5f - f * p.z / p.y, 1 / p.y }; } }
         const V3 sun = norm(V3{ -.5f, -.55f, .75f }); float high = (float)h; for (auto& s : at) if (s.iz > 0) high = std::min(high, s.y); const int top = std::max(0, (int)high), parts = 6; if (top >= h) return;   // nothing to do above the hands
         hvSplit(parts, [&](int part) {
             const int r0 = top + (h - top) * part / parts, r1 = top + (h - top) * (part + 1) / parts; std::fill(dots.begin() + (size_t)r0 * w, dots.begin() + (size_t)r1 * w, Dot{ 0, -1, 0, 0, 0 });
@@ -38,7 +42,7 @@ struct QlPainter {                                           // first which tria
             for (int y = r0; y < r1; y++) for (int x = 0; x < w; x++) {
                 const Dot& d = dots[(size_t)y * w + x]; if (d.part < 0) continue; const QlPart& q = P[d.part]; const auto& T = q.m->t[d.tri]; const auto &a = q.m->v[T.a], &b = q.m->v[T.b], &c = q.m->v[T.c]; const float e = 1 - d.a - d.b;
                 const V3 p = a.t * d.a + b.t * d.b + c.t * e, m = q.m->normal(T, d.a, d.b);   // T.hard decides how much of the flat side one sees
- const float open = a.open * d.a + b.open * d.b + c.open * e; const C4 o = mulc(hvLit(qlSkin(T.m, p, m), norm(V3{ (x + .5f - w * .5f) / f, 1, (h * .5f - y - .5f) / f }), q.f.dir(m), sun, open), .55f + .45f * open); px[(size_t)y * w + x] = bDither(satc({ o.r * light.r, o.g * light.g, o.b * light.b, 1 }), x, y);
+ const float open = a.open * d.a + b.open * d.b + c.open * e; const C4 o = mulc(hvLit(qlSkin(T.m, p, m), norm(V3{ (x + .5f - w * .5f) / f, 1, (h * .5f - y - .5f) / f }), q.dir(m, a.bend * d.a + b.bend * d.b + c.bend * e), sun, open), .55f + .45f * open); px[(size_t)y * w + x] = bDither(satc({ o.r * light.r, o.g * light.g, o.b * light.b, 1 }), x, y);
             }
         });
     }
