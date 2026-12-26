@@ -5,9 +5,14 @@
 #include "quarter_words.h"
 
 enum { QM_SKIN = 200, QM_NAIL, QM_CUFF, QM_COAT, QM_BUTTON, QM_WOOD, QM_BRASS, QM_GREEN, QM_RED, QM_PEN, QM_NIB, QM_STEEL, QM_BLACK, QM_GLASS, QM_PAPER, QM_ORANGE, QM_LABEL, QM_CHINA, QM_COFFEE,
-    QM_BEIGE, QM_BLUE, QM_WIRE, QM_CANE };
+    QM_BEIGE, QM_BLUE, QM_WIRE, QM_CANE, QM_IRON };
 enum { QH_POINT, QH_PEN, QH_YES, QH_NO, QH_STAPLE, QH_FIST, QH_ALL };   // what the hand is doing. QH_FIST holds the magnifying glass and the cane
 
+// the sign of the laboratory: a lambda in a ring. u to the right, v up, both from -1 to 1. 1 the letter, 2 the ring, 3 the quarter of the ring that is lit
+static int qlLambda(float u, float v) {
+    auto seg = [&](float ax, float ay, float bx, float by) { const float dx = bx - ax, dy = by - ay, t = sat(((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy)); return hypotf(u - ax - dx * t, v - ay - dy * t); };
+    const float r = hypotf(u, v); if (r > 1) return 0; if (r > .80f) return u > 0 && v > 0 ? 3 : 2; return std::min(std::min(seg(-.42f, .52f, -.20f, .52f), seg(-.20f, .52f, .28f, -.50f)), std::min(seg(.28f, -.50f, .48f, -.42f), seg(-.02f, .12f, -.36f, -.52f))) < .105f ? 1 : 0;
+}
 struct QlPose { float lift, bend[4][3], lean[4]; V3 thumb[4]; };   // bend: how far each joint is closed, lean: to the side, both in degrees
 static const QlPose QL_POSE[QH_ALL] = {
     // one finger out, the others half closed
@@ -54,10 +59,10 @@ struct QlHand {
         o.add(d * .9f, QM_SKIN);
         for (int i = 0; i < 4; i++) { const V3 a = f[i][2], b = f[i][3], along = norm(b - a), c = b + tipOut[i] * (QL_THICK[i] * .74f) - along * .015f, q = p - c; const V3 s = hvCross(along, tipOut[i]); const float x = dot(q, s), y = dot(q, along), z = dot(q, tipOut[i]) + x * x * 5; o.add(std::max((hypotf(x / .046f, y / .060f) - 1) * .046f, fabsf(z) - .012f) * .75f, QM_NAIL); }
         if (!sleeve) return;
-        // the cuff of a shirt, and the sleeve of the coat with one button
+        // a ring of black rubber, and the arm of the protective suit: an orange shell with one lamp. The gloves did not fit over the knuckles
         const V3 a = wrist + V3{ 0, -.04f, 0 }, b = wrist + V3{ 0, -3, .04f }; const V3 q = { p.x, p.y, (p.z - a.z) * 1.12f + a.z }; const float r = hypotf(q.x, q.z - a.z), y = p.y - wrist.y;
-        o.add(std::max(fabsf(r - .245f) - .020f, std::max(y - .06f, -.9f - y)) * .85f, QM_CUFF);
-        const float wide = .310f + .060f * sat(-y / 1.2f) + .007f * sinf(y * 19 + p.x * 6) * smooth(-.1f, -.3f, y); o.add(std::max(fabsf(r - wide) - .026f, std::max(y + .10f, a.y + b.y - 9 - p.y)) * .8f, QM_COAT);
+        o.add(std::max(fabsf(r - .255f) - .030f, std::max(y - .06f, -.9f - y)) * .85f, QM_CUFF);
+        const float wide = .325f + .060f * sat(-y / 1.2f) + .030f * smooth(-.30f, -.36f, y) - .022f * smooth(.035f, .015f, fabsf(y + .33f)); o.add(std::max(fabsf(r - wide) - .026f, std::max(y + .10f, a.y + b.y - 9 - p.y)) * .8f, QM_COAT);
         o.add(pEl(p, { .24f, wrist.y - .26f, wrist.z + .24f }, { .045f, .045f, .030f }), QM_BUTTON);
     }
 };
@@ -82,10 +87,11 @@ static PHit qlLensMap(const QlHand& H, V3 p) {
     p.x = -p.x; RmForm o; H.add(o, p); o.add(qlAcross(p), QM_BLACK); o.add(rmTube(p, { -.90f, .11f, .06f }, { -1.13f, .16f, .06f }, .055f, .045f), QM_BRASS);
     const V3 q = p - QL_LENS; o.add(hypotf(hypotf(q.x, q.y) - QL_LENS_R, q.z) - .055f, QM_BRASS); return o.o;
 }
-// the cane, for the walk: the hand on its handle, and the arm comes from the lower right
+// what he walks with is a crowbar: the hand on its bare hook, the red shaft goes down, and the arm comes from the lower right
 static PHit qlCaneMap(const QlHand& H, V3 p) {
-    RmForm o; H.add(o, p); o.add(sdCaps(p, { -.86f, .10f, .06f }, { .46f, .06f, .06f }, .085f), QM_CANE); o.add(len(p - V3{ .50f, .06f, .06f }) - .10f, QM_BRASS);
-    o.add(pSmin(sdCaps(p, { -.84f, .10f, .06f }, { -1.02f, .16f, -.10f }, .085f), sdCaps(p, { -1.02f, .16f, -.10f }, { -1.12f, .34f, -3.4f }, .072f), .06f), QM_CANE); o.add(std::max(sdCaps(p, { -1.02f, .16f, -.10f }, { -1.12f, .34f, -3.4f }, .086f), fabsf(p.z + .34f) - .06f), QM_BRASS); return o.o;
+    RmForm o; H.add(o, p); const float hook = pSmin(sdCaps(p, { -.84f, .10f, .08f }, { .50f, .06f, .06f }, .090f), pSmin(sdCaps(p, { -.84f, .10f, .08f }, { -1.06f, .15f, -.04f }, .095f), sdCaps(p, { -1.06f, .15f, -.04f }, { -1.13f, .17f, -.34f }, .098f), .05f), .06f);
+    { const V3 q = p - V3{ .62f, .055f, .02f }; const float claw = std::max(rmBlock(q, {}, { .20f, .115f - .02f * q.x, .055f - .15f * std::max(0.f, q.x) }, .012f), .035f - fabsf(q.y) - 2 * std::max(0.f, .06f - q.x)); o.add(pSmin(hook, claw, .05f) * .8f, QM_IRON); }   // flat at the end, with a notch
+    const V3 a = { -1.13f, .17f, -.30f }, b = { -1.20f, .36f, -3.4f }, d = norm(b - a), q = p - a; const float along = dot(q, d); const V3 s = norm(hvCross(d, { 0, 1, 0 })), u = hvCross(s, d); const float x = fabsf(dot(q, s)), y = fabsf(dot(q, u)); o.add(std::max(std::max(x, .5f * x + .866f * y) - .098f, -along) * .9f, QM_CANE); return o.o;   // six sides
 }
 
 // ------------------------------------------------------------------ what lies and stands on the desk. Everything is about 1.6 wide, on z = 0
@@ -120,11 +126,12 @@ static HvSkin qlSkin(int m, V3 p, V3 n) {
     case QM_SKIN: {                                          // thin, a bit red at the joints, with spots
         C4 c = mixc(hex(0xDCA888), hex(0xF0C8A8), .3f + .5f * g); c = mixc(c, hex(0xC87860), .30f * smooth(.55f, .75f, bNoise(p.x * 4 + 3, p.y * 4, 501))); const float s = bNoise(p.x * 15 + 7, p.y * 15 + p.z * 5, 502); c = mixc(c, hex(0xA06848), .50f * smooth(.70f, .82f, s) * smooth(.15f, .35f, n.z)); return { c, 10, .10f, .03f }; }
     case QM_NAIL: return { hex(0xF0C8AC), 30, .30f, .05f };
-    case QM_CUFF: return { mulc(hex(0xD8E4F0), fractf(p.x * 9) < .22f ? .82f : 1.f), 5, .03f, .05f };
-    case QM_COAT: return { mulc(hex(0xF4F2EA), .92f + .10f * g), 5, .03f, .06f };
-    case QM_BUTTON: return { hex(0xC8C0A8), 24, .3f, 0 };
+    case QM_CUFF: return { mulc(hex(0x34343C), fractf(p.y * 14) < .3f ? .6f : 1.f), 14, .25f, 0 };
+    case QM_COAT: { C4 c = mulc(hex(0xD8640C), .84f + .22f * g); if (fabsf(p.x) < .035f) c = hex(0x30241C); else if (bNoise(p.x * 13 + 5, p.y * 9, 503) > .76f) c = mixc(c, hex(0x8C7868), .6f); return { c, 26, .35f, .03f }; }   // scratched, with a dark seam
+    case QM_BUTTON: return { hex(0xFFD040), 24, .3f, .7f };
     case QM_WOOD: return { mixc(hex(0x6C3814), hex(0xB87838), .5f + .5f * sinf(p.z * 40 + g * 5)), 22, .35f, 0 };
-    case QM_CANE: return { mixc(hex(0x4C2410), hex(0x8C5024), .5f + .5f * sinf(p.x * 9 + p.z * 26 + g * 5)), 26, .45f, 0 };
+    case QM_CANE: return bNoise(p.x * 16 + p.y * 9, p.z * 7, 504) > .67f ? HvSkin{ hex(0x7C7468), 26, .4f, 0 } : HvSkin{ mulc(hex(0xA81414), .80f + .30f * g), 26, .45f, 0 };   // red paint, and where it is gone
+    case QM_IRON: return { mulc(hex(0x686C68), .75f + .4f * bNoise(p.x * 14, p.z * 12 + p.y * 5, 505)), 26, .55f, 0 };
     case QM_BRASS: return { hex(0xD8A848), 34, .75f, 0 }; case QM_GREEN: return { hex(0x2C9040), 24, .3f, .05f }; case QM_RED: return { hex(0xC03028), 24, .3f, .05f }; case QM_BLUE: return { hex(0x3058B8), 24, .3f, .05f };
     case QM_PEN: return { hex(0x182C78), 34, .6f, 0 }; case QM_NIB: return { hex(0xD0D4DC), 34, .8f, 0 }; case QM_STEEL: return { hex(0xB0B4BC), 34, .8f, 0 }; case QM_BLACK: return { hex(0x2C2C34), 24, .5f, 0 };
     case QM_PAPER: return { mulc(hex(0xF0ECD8), fractf(p.y * 9) < .22f && n.z > .7f ? .82f : 1.f), 4, 0, .1f };

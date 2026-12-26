@@ -13,7 +13,7 @@
 #include "quarter_people.h"
 
 enum { QX_FLOOR, QX_WALL, QX_CEIL, QX_LAMP, QX_METAL, QX_HAZARD, QX_ROCK, QX_TRACK, QX_DOOR, QX_SHUT, QX_WOOD, QX_LOGO, QX_SAFE, QX_POSTER1 = QX_SAFE + QL_DAYS, QX_POSTER2, QX_OFFICES, QX_VENDING, QX_SCREEN, QX_GOO, QX_BARREL,
-    QX_BLACK, QX_BURNT, QX_CABINET, QX_CARPET, QX_SEAT, QX_PIPE, QX_BOARD, QX_PLAIN, QX_CRATE, QX_ALL };   // PLAIN: the upper part of WALL, for above doors
+    QX_BLACK, QX_BURNT, QX_CABINET, QX_CARPET, QX_SEAT, QX_PIPE, QX_BOARD, QX_PLAIN, QX_CRATE, QX_GRATE, QX_LAMBDA, QX_HEAL, QX_POWER, QX_ALL };   // PLAIN: the upper part of WALL, for above doors
 
 struct QlSigns {                                             // words for the walls
     HvWord blue, mesa, level, days, no[QL_DAYS], lift, knees, eyes, have, offices, soup, sector, name;
@@ -24,15 +24,27 @@ struct QlSigns {                                             // words for the wa
     }
 };
 static C4 qxGrime(C4 c, float u, float v, int s, float k = .35f) { return mulc(c, 1 - k * smooth(.45f, .8f, pfbm(u * 4, v * 4, 4, 4, s, 4))); }
+// poured concrete with long seams, holes from the molds, and brown water that has been running down for 40 years. 2.7 m wide and high
+static C4 qxConcrete(float u, float v, float n) {
+    C4 c = mixc(hex(0x8C8068), hex(0xAC9C80), .2f + .8f * pfbm(u * 6, v * 6, 6, 6, 545, 4)); const float b = fractf(v * 4 + .25f), a = fractf(u * 2 + .5f * ((int)(v * 4 + .25f) & 1)); const float run = smooth(.52f, .74f, pfbm(u * 14, v * 1.5f, 14, 1 << 12, 546, 3)); c = mixc(c, hex(0x54402C), .60f * run);
+    if (std::min(b, 1 - b) < .035f || std::min(a, 1 - a) < .008f) c = mulc(c, .58f); else if (b < .075f) c = mulc(c, 1.14f); if (hypotf(std::min(a, 1 - a) - .09f, (fabsf(b - .5f) - .22f) * .5f) < .012f) c = mulc(c, .5f); return mulc(c, .90f + .16f * n);
+}
 static C4 qxPaint(int t, float u, float v, const QlSigns& W) {
     const float e = hvEdge(u, v), n = hvNoise(u, v, 48, 520 + t);
     if (t >= QX_SAFE && t < QX_SAFE + QL_DAYS) { if (e < .03f) return hex(0x205030); if (v > .72f) return rmInk(W.days, u, v, .06f, .76f, .94f, .93f) ? hex(0xF8F8F0) : hex(0x187838); return rmInk(W.no[t - QX_SAFE], u, v, .32f, .05f, .68f, .70f) ? hex(t == QX_SAFE + 3 ? 0xD02018 : 0x202020) : hex(0xF0F0E0); }
     switch (t) {
     case QX_FLOOR: { const float a = u * 4, b = v * 4; const bool odd = ((int)a + (int)b) & 1; C4 c = mulc(hex(odd ? 0xA8A898 : 0x8C9488), .88f + .18f * n); if (hvEdge(fractf(a), fractf(b)) < .02f) c = mulc(c, .6f); return qxGrime(c, u, v, 521); }
-    case QX_WALL: {                                          // concrete blocks below, a blue line, paint above. The picture is 2.7 m high
-        C4 c = v < .36f ? hex(0x78808C) : hex(0xC8C4B0); if (v > .36f && v < .40f) c = hex(0x2850A0); if (v > .41f && v < .425f) c = hex(0xD88820); if (v < .04f) c = hex(0x303438); const float a = fractf(u * 4 + .5f * ((int)(v * 11) & 1)), b = fractf(v * 11); if (std::min(std::min(a, 1 - a) * .6f, std::min(b, 1 - b) * .25f) < .012f) c = mulc(c, .80f);
-        return qxGrime(mulc(c, .92f + .12f * n), u, v, 522, .28f); }
-    case QX_PLAIN: { const float a = fractf(u * 4 + .5f * ((int)(v * 11) & 1)), b = fractf(v * 11); C4 c = hex(0xC8C4B0); if (std::min(std::min(a, 1 - a) * .6f, std::min(b, 1 - b) * .25f) < .012f) c = mulc(c, .80f); return qxGrime(mulc(c, .92f + .12f * n), u, v, 522, .28f); }
+    case QX_WALL: {                                          // steel panels with rivets below, two colored lines to follow, concrete above. The picture is 2.7 m high
+        if (v > .40f) return qxConcrete(u, v, n); if (v < .035f) return mulc(hex(0x24282C), .8f + .3f * n); if (v > .385f) return mulc(hex(0x30343C), .9f); if (v > .352f) return mulc(hex(0xC87C20), .8f + .3f * n); if (v > .320f) return mulc(hex(0x284C94), .8f + .3f * n);
+        C4 c = mulc(mixc(hex(0x3C4858), hex(0x586474), pfbm(u * 6, v * 6, 6, 6, 547, 4)), .85f + .25f * n); const float a = fractf(u * 3), e = std::min(std::min(a, 1 - a) / 3, std::min(v - .035f, .320f - v)); if (e < .008f) return mulc(c, .45f); if (e < .016f) c = mulc(c, 1.3f); if (hypotf(std::min(a, 1 - a) / 3 - .032f, fractf((v - .035f) / .095f) * .095f - .0475f) < .009f) c = mulc(c, 1.5f);
+        return mixc(c, hex(0x5C3820), .65f * smooth(.55f, .75f, pfbm(u * 9, v * 5, 9, 1 << 12, 548, 4))); }
+    case QX_PLAIN: return qxConcrete(u, v, n);
+    case QX_GRATE: {                                         // one walks on it and sees through it
+        const float a = fractf(u * 10), b = fractf(v * 10); C4 c = mulc(mixc(hex(0x6C5038), hex(0x94846C), pfbm(u * 5, v * 5, 5, 5, 549, 4)), .8f + .3f * n); if (e < .03f) return mulc(c, e < .008f ? .4f : .75f); if (a > .24f && b > .24f) return hex(0x0C1010); return a < .07f || b < .07f ? mulc(c, 1.35f) : c; }
+    case QX_LAMBDA: { const int s = qlLambda(u * 2.3f - 1.15f, v * 2.3f - 1.15f); C4 c = s ? hex(0xE88818) : hex(0x2C3440); if (e < .02f) c = hex(0x181C20); return qxGrime(mulc(c, .85f + .25f * n), u, v, 550, .5f); }
+    case QX_HEAL: case QX_POWER: {                           // the boxes on the wall. One is for the knees, one for the suit
+        const bool heal = t == QX_HEAL; C4 c = mulc(heal ? hex(0xC8C8C0) : hex(0x98703C), .85f + .2f * n); if (e < .05f) return mulc(c, .45f); if (e < .08f) return mulc(c, 1.2f); if (v > .56f && v < .88f && u > .18f && u < .82f) { if (heal) { const float a = fabsf(u - .5f), b = fabsf(v - .72f) * 1.5f; c = std::min(a, b) < .055f && std::max(a, b) < .18f ? hex(0xF03020) : hex(0x203038); } else { const float q = fabsf(fractf(u * 6) - .5f); c = v < .60f || v > .84f || q > .32f ? hex(0x282018) : mixc(hex(0xFFE080), hex(0xF08010), q * 3); } }
+        if (v > .14f && v < .44f && fabsf(u - .5f) < .24f) { c = hex(0x24282C); if (hypotf(u - .5f, (v - .29f) * 1.5f) < .13f) c = heal ? hex(0x40A0D8) : hex(0xE89020); if (hypotf(u - .46f, (v - .33f) * 1.5f) < .035f) c = hex(0xFFFFFF); } return c; }
     case QX_CEIL: { const float q = hvEdge(fractf(u * 2), fractf(v * 2)); if (q < .02f) return hex(0x707478); C4 c = mulc(hex(0xC0C0B8), .9f + .1f * n); if (hvNoise(u, v, 64, 523) > .80f) c = mulc(c, .72f); return c; }
     case QX_LAMP: { const float a = fabsf(fractf(u * 2) - .5f); return e < .05f ? hex(0x909490) : mixc(hex(0xFFFFFF), hex(0xC0D8D8), smooth(.15f, .5f, a)); }
     case QX_METAL: { const float a = u * 8, b = v * 8, k = fractf(a), l = fractf(b); C4 c = mulc(hex(0x6C7478), .85f + .25f * n); const bool x = ((int)a + (int)b) & 1; if (x ? fabsf(k - l) < .16f && fabsf(k - .5f) < .3f : fabsf(k + l - 1) < .16f && fabsf(k - .5f) < .3f) c = mulc(c, 1.4f); return qxGrime(c, u, v, 524); }
@@ -43,14 +55,14 @@ static C4 qxPaint(int t, float u, float v, const QlSigns& W) {
     case QX_SHUT: { C4 c = mulc(hex(0x988058), .9f + .15f * n); if (e < .03f) return hex(0x403828); if (hypotf((u - .86f) * .45f, v - .46f) < .022f) return hex(0xE0D8C0); if (v > .62f && v < .84f && u > .30f && u < .70f) c = u > .33f && u < .67f && v > .635f && v < .825f ? hex(0x202820) : hex(0x504830); return qxGrime(c, u, v, 527); }
     case QX_WOOD: return hvWood(v, u, 0x6C4424, 0xA87440, 528);
     case QX_LOGO: {                                          // a flat mountain in the evening
-        if (e < .02f) return hex(0x102040); C4 c = mixc(hex(0xF0B060), hex(0x3868B0), smooth(.46f, .95f, v)); const float x = fabsf(u - .5f), hill = x < .16f ? .72f : .72f - (x - .16f) * 1.9f; if (v < hill && v > .42f) c = mixc(hex(0x183068), hex(0x3058A0), fractf(v * 14) < .4f ? .2f : .6f + .3f * n); if (v < .42f) c = hex(0xF0ECE0);
-        if (rmInk(W.blue, u, v, .08f, .15f, .92f, .40f)) c = hex(0x183068); if (rmInk(W.mesa, u, v, .16f, .04f, .84f, .14f)) c = hex(0x806030); return c; }
+        C4 c = mulc(hex(0x343C48), .85f + .25f * n); if (e < .02f) return hex(0x181C20); const float x = fabsf(u - .5f) * 1.33f, y = v - .66f, r = hypotf(x, y); if (r < .285f) { c = hex(0xE8E0CC); if (r < .255f) { const float top = x < .10f ? .07f : x < .125f ? .07f - (x - .10f) * 5 : -.055f - (x - .125f) * .55f; c = y < top ? hex(0x18243C) : mixc(hex(0xE8A050), hex(0x3C68A8), smooth(-.02f, .22f, y)); if (y < top && y > top - .016f) c = hex(0xF0C080); if (y < -.13f) c = fabsf(y + .155f) < .008f ? hex(0xE8E0CC) : hex(0x3C68A8); } }
+        if (rmInk(W.blue, u, v, .16f, .13f, .84f, .34f)) c = hex(0xE8E0CC); if (rmInk(W.mesa, u, v, .22f, .045f, .78f, .115f)) c = hex(0xC89048); return qxGrime(c, u, v, 551, .25f); }
     case QX_POSTER1: { if (e < .02f) return hex(0x303030); C4 c = hex(0xF0D868); if (v > .32f && v < .90f) { const float a = hypotf(u - .38f, (v - .78f)); if (a < .055f || (fabsf(u - .38f - .10f * sat((.74f - v) * 4)) < .045f && v > .56f && v < .73f) || (fabsf(u - .42f) < .035f && v > .38f && v < .57f)) c = hex(0x202020); if (u > .56f && u < .80f && v > .38f && v < .56f) c = hex(0xB06828); } if (rmInk(W.lift, u, v, .10f, .17f, .90f, .29f) || rmInk(W.knees, u, v, .08f, .04f, .92f, .16f)) c = hex(0xB02018); return c; }
     case QX_POSTER2: { if (e < .02f) return hex(0x303030); C4 c = hex(0x3870A8); for (float x : { .33f, .67f }) { const float a = hypotf(u - x, (v - .62f) * 1.2f); if (a < .15f) c = a < .12f ? mixc(hex(0xC0F0E0), hex(0x60A890), fractf(u * 3 + v * 3)) : hex(0xF0F0F0); } if (fabsf(v - .64f) < .025f && (fabsf(u - .5f) < .03f || fabsf(u - .5f) > .32f)) c = hex(0xF0F0F0); if (rmInk(W.eyes, u, v, .06f, .22f, .94f, .34f) || rmInk(W.have, u, v, .06f, .08f, .94f, .20f)) c = hex(0xF8F0D0); return c; }
     case QX_OFFICES: { if (e < .05f) return hex(0xF0F0F0); C4 c = hex(0x2850A0); if (rmInk(W.offices, u, v, .06f, .20f, .70f, .84f)) c = hex(0xFFFFFF); const float a = u - .76f, b = fabsf(v - .5f); if (a > 0 && a < .18f && ((a < .09f && b < .12f) || (a >= .09f && b < (.18f - a) * 3.4f))) c = hex(0xFFFFFF); return c; }
     case QX_VENDING: { if (e < .02f) return hex(0x401010); C4 c = hex(0xB82820); if (v > .74f) return rmInk(W.soup, u, v, .14f, .77f, .86f, .95f) ? hex(0xFFF0C0) : c; if (u < .70f && u > .06f && v > .22f && v < .72f) { const float a = fractf((u - .06f) / .16f), b = fractf((v - .22f) / .125f); c = hex(0x303840); if (a > .2f && a < .8f && b > .1f && b < .8f) { static const u32 T[] = { 0xE0C040, 0xC03030, 0x40A050, 0xE08030 }; c = b > .35f && b < .6f ? hex(0xF0F0E0) : hex(T[((int)((u - .06f) / .16f) + (int)((v - .22f) / .125f)) & 3]); } } if (u > .76f && u < .92f && v > .40f && v < .60f) c = fractf(u * 18) > .4f && fractf(v * 15) > .4f ? hex(0xE8E8E0) : hex(0x202020); if (v > .06f && v < .16f && u > .1f && u < .66f) c = hex(0x181818); return c; }
     case QX_SCREEN: { if (e < .06f) return hex(0x303030); const float row = fractf(v * 11); C4 c = hex(0x041408); if (row > .35f && row < .75f && fractf(u * 23 + (int)(v * 11) * .37f) > .3f && u < .3f + .6f * hashf((int)(v * 11), 3, 529)) c = hex(0x40F070); return c; }
-    case QX_GOO: { const float a = pfbm(u * 4, v * 4, 4, 4, 531, 4); C4 c = mixc(hex(0x186010), hex(0xA0FF40), smooth(.3f, .75f, a)); return a > .70f ? hex(0xE8FFA0) : c; }
+    case QX_GOO: { const float a = pfbm(u * 4, v * 4, 4, 4, 531, 4); C4 c = mixc(hex(0x20340C), hex(0x708C28), smooth(.3f, .72f, a)); return a > .68f ? hex(0xB4D850) : c; }
     case QX_BARREL: { C4 c = mulc(hex(0xC8A020), .8f + .3f * n); if (fabsf(v - .33f) < .02f || fabsf(v - .67f) < .02f || v < .03f || v > .97f) c = mulc(c, .5f); if (hypotf(fractf(u * 3) - .5f, (v - .5f) * 1.4f) < .22f) c = hex(0x202020); return c; }
     case QX_BLACK: return hex(0);
     case QX_BURNT: { C4 c = qxPaint(QX_WALL, u, v, W); const float d = hypotf(u - .5f, (v - .48f) * 1.1f) + .22f * (pfbm(u * 6, v * 6, 6, 6, 533, 4) - .5f); c = mixc(hex(0x080604), c, smooth(.16f, .46f, d)); if (d < .13f) c = mixc(hex(0x40FF60), hex(0x0C2810), smooth(.0f, .13f, d)); return c; }
@@ -59,12 +71,14 @@ static C4 qxPaint(int t, float u, float v, const QlSigns& W) {
     case QX_SEAT: return mulc(hex(0x9C4028), fractf(u * 5) < .06f ? .6f : .9f + .15f * n);
     case QX_PIPE: { const float a = sinf(sat(v) * PI_); C4 c = mulc(hex(0xB06830), .35f + .75f * a); if (fractf(u * 2) < .06f) c = mulc(c, .5f); return c; }
     case QX_BOARD: { if (e < .03f) return hex(0x986838); C4 c = hex(0xC09860); static const float P[][5] = { { .08f, .55f, .24f, .30f, 0 }, { .36f, .60f, .20f, .28f, 1 }, { .62f, .50f, .28f, .36f, 0 }, { .12f, .12f, .30f, .32f, 1 }, { .50f, .12f, .22f, .26f, 0 }, { .76f, .14f, .16f, .24f, 1 } }; for (auto& q : P) if (u > q[0] && u < q[0] + q[2] && v > q[1] && v < q[1] + q[3]) { c = q[4] ? hex(0xF0E880) : hex(0xF4F4EC); if (fractf(v * 26) < .35f && u > q[0] + .03f && u < q[0] + q[2] - .04f) c = mulc(c, .6f); if (hypotf(u - q[0] - q[2] / 2, v - q[1] - q[3] + .02f) < .013f) c = hex(0xD02020); } return mulc(c, .92f + .1f * n); }
-    default: { C4 c = mulc(hvWood(v, u, 0x8C5C28, 0xD0A060, 535), 1); if (hvEdge(u, v) < .10f || fabsf(u - v) < .06f) c = mulc(c, hvEdge(u, v) < .015f || fabsf(fabsf(u - v) - .055f) < .008f ? .4f : 1.15f); else c = mulc(c, .7f); return c; }
+    default: {                                               // a crate: pale boards in a dark frame with bolts
+        if (e < .13f) { C4 c = mulc(mixc(hex(0x3C3834), hex(0x5C5448), n), e > .115f || e < .012f ? .5f : 1.f); if (hypotf(std::min(u, 1 - u) - .065f, std::min(v, 1 - v) - .065f) < .022f) c = hex(0x9C9484); return c; }
+        const float b = fractf(v * 5); C4 c = mulc(hvWood(v, u, 0x80582C, 0xBC9058, 535), b < .06f ? .4f : b < .12f ? 1.15f : 1.f); return qxGrime(c, u, v, 552, .45f); }
     }
 }
 
 struct QlLevel : QuadWorld {
-    static constexpr float TRAM_FROM = -53, HALF = 1.2f, SIT_X = 5.4f, SIT_Y = 24.0f, EYE_UP = 1.50f, EYE_SIT = 1.18f;
+    static constexpr float TRAM_FROM = -53, HALF = 1.2f, SIT_X = 5.4f, SIT_Y = 24.0f, EYE_UP = 1.50f, EYE_SIT = 1.18f, HEAL_Y = 12.9f, POWER_Y = 17.7f;   // HEAL, POWER: the boxes on the east wall of corridor A
     struct Lamp { float x, y, z, k; }; std::vector<Lamp> lamps; struct Hole { char side; float a, b, z0, z1; };   // side: n, s, e or w; from a to b along the wall
     struct Slide { size_t q0, q1, ob; float x, y, how = 0; V3 way; std::vector<V3> was; }; std::vector<Slide> doors;
     size_t tram0 = 0, tram1 = 0, tramOb0 = 0, tramOb1 = 0; std::vector<V3> tramWas; std::vector<size_t> safe, burnt, lampQuads; std::atomic<int> done{ 0 }; const int all = QX_ALL + 3;
@@ -113,11 +127,15 @@ struct QlLevel : QuadWorld {
         }
         // the ledge in front of the platform, and the platform
         box(-2.6f, HALF + .05f, -.16f, 2.6f, 2.4f, 0, QX_HAZARD, .8f); quads.back().tex = QX_METAL; quad({ -2.6f, HALF + .06f, .004f }, { 5.2f, 0, 0 }, { 0, .22f, 0 }, QX_HAZARD, 8, .35f); solid(-2.85f, HALF, -2.6f, S, 9); solid(2.6f, HALF, 2.85f, S, 9);
-        room(-3, 2.4f, 3, 5.4f, 0, 3, QX_WALL, QX_METAL, QX_CEIL, 3, { { 's', -2.6f, 2.6f, 0, 2.8f }, { 'n', -.75f, .75f, 0, 2.2f } }); through(-2.6f, 2.6f, 2.2f, 2.4f, 0, 2.8f, QX_METAL); lamp(-1.5f, 3.9f, 3, .6f, .3f); lamp(1.5f, 3.9f, 3, .6f, .3f);
+        room(-3, 2.4f, 3, 5.4f, 0, 3, QX_WALL, QX_GRATE, QX_CEIL, 3, { { 's', -2.6f, 2.6f, 0, 2.8f }, { 'n', -.75f, .75f, 0, 2.2f } }); through(-2.6f, 2.6f, 2.2f, 2.4f, 0, 2.8f, QX_METAL); lamp(-1.5f, 3.9f, 3, .6f, .3f); lamp(1.5f, 3.9f, 3, .6f, .3f);
         hang({ -2.8f, 5.38f }, { -1.2f, 5.38f }, 1.1f, 1.2f, QX_LOGO); safe.push_back(quads.size()); hang({ 1.2f, 5.38f }, { 2.7f, 5.38f }, 1.1f, 1.2f, QX_SAFE); through(-.75f, .75f, 5.4f, 5.6f, 0, 2.2f, QX_METAL); sliding(-.75f, .75f, 5.47f, 2.2f);
         // the lobby with the guard
         room(-3, 5.6f, 3, 9.6f, 0, 3, QX_WALL, QX_FLOOR, QX_CEIL, 3, { { 's', -.75f, .75f, 0, 2.2f }, { 'n', -.95f, .95f, 0, 2.4f } }); lamp(-1.5f, 7.6f, 3, .3f, .8f); lamp(1.5f, 7.6f, 3, .3f, .8f); through(-.95f, .95f, 9.6f, 9.8f, 0, 2.4f, QX_METAL);
         thing(-1.75f, 6.6f, 0, -1.25f, 8.4f, 1.02f, QX_WOOD, 1.4f); thing(-3, 8.2f, 0, -1.75f, 8.4f, 1.02f, QX_WOOD, 1.4f); box(-1.68f, 7.7f, 1.02f, -1.34f, 8.15f, 1.36f, QX_CABINET, 1, 3, QX_SCREEN); thing(2.0f, 6.0f, 0, 2.9f, 7.0f, 1.95f, QX_METAL, 1, 3, QX_VENDING); hang({ 2.98f, 8.9f }, { 2.98f, 7.7f }, 1.0f, 1.4f, QX_POSTER1); hang({ -2.9f, 9.58f }, { -1.3f, 9.58f }, 1.3f, .55f, QX_OFFICES);
+        hang({ 1.35f, 9.58f }, { 2.45f, 9.58f }, 1.25f, 1.1f, QX_LAMBDA); auto crate = [&](float x, float y, float z, float s) { thing(x, y, z, x + s, y + s, z + s, QX_CRATE, s); };
+        crate(2.15f, 4.55f, 0, .8f); crate(-2.95f, 5.65f, 0, .8f); crate(-2.80f, 5.72f, .8f, .6f); crate(1.6f, 20.03f, 0, .7f); crate(1.66f, 20.05f, .7f, .55f); crate(9.35f, 21.55f, 0, .6f);   // nobody knows what is in them
+        for (float y : { 10.3f, 13.75f, 17.1f }) { box(-1.1f, y, 2.50f, 1.1f, y + .18f, 2.70f, QX_HAZARD, 1); for (float x : { -1.1f, 1.0f }) box(x, y, 0, x + .1f, y + .18f, 2.50f, QX_METAL, 1); } for (float x : { 3.35f, 7.75f }) { box(x, 20, 2.50f, x + .18f, 22.2f, 2.70f, QX_HAZARD, 1); box(x, 20, 0, x + .18f, 20.1f, 2.50f, QX_METAL, 1); box(x, 22.1f, 0, x + .18f, 22.2f, 2.50f, QX_METAL, 1); }
+        box(1.0f, HEAL_Y - .21f, .95f, 1.1f, HEAL_Y + .21f, 1.55f, QX_METAL, 1, 3, QX_HEAL); box(1.0f, POWER_Y - .21f, .95f, 1.1f, POWER_Y + .21f, 1.55f, QX_METAL, 1, 3, QX_POWER);
         // corridor A, straight north
         room(-1.1f, 9.8f, 1.1f, 19.8f, 0, 2.7f, QX_WALL, QX_FLOOR, QX_CEIL, 2.7f, { { 's', -.95f, .95f, 0, 2.4f }, { 'n', -1.1f, 1.1f, 0, 2.7f } }); for (float y : { 11.5f, 14.8f, 18.1f }) lamp(0, y, 2.7f, .25f, .7f, .9f); through(-1.1f, 1.1f, 19.8f, 20.f, 0, 2.7f, QX_WALL);
         for (float y : { 11.0f, 16.0f }) { hang({ -1.08f, y }, { -1.08f, y + 1 }, 0, 2.1f, QX_SHUT); hang({ 1.08f, y + 1 }, { 1.08f, y }, 0, 2.1f, QX_SHUT); } hang({ 1.08f, 15.2f }, { 1.08f, 14.2f }, .95f, 1.2f, QX_POSTER2); burnt.push_back(quads.size()); hang({ -1.085f, 12.4f }, { -1.085f, 15.1f }, 0, 2.7f, QX_WALL);        // corridor B, to the east. The window of the office is in its north wall

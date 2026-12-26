@@ -607,18 +607,19 @@ trend atomic age
 topic Conspiracies
 owner Volvo Software
 colors 181410 F0E0C0 F0A020 48C858
-words quarter life quarterlife half blue mesa laboratory old man scientist cane glasses arthritis paperwork forms stamp stapler tram alien kevin
+words quarter life quarterlife half blue mesa laboratory old man scientist crowbar lambda suit headcrab glasses arthritis paperwork forms stamp stapler tram alien kevin
 --- index | RUN! THINK! SIT! | slowly
 You are <b>Dr. Elwood Pruitt</b>. You are 81. You work in the Blue Mesa Research Facility, deep under the desert, where science is about to tear a hole in the world. <b>You are in a different office.</b>
 @ quarter | The corridor. It gets longer in the afternoon
-Other games let you save everybody. In this one you have a cane, two bad knees, dirty glasses and a tray with forms in it. The world ends on Wednesday. The forms are due at five.
+Other games let you save everybody. In this one you have an orange suit that talks, a crowbar to lean on, two bad knees, dirty glasses and a tray with forms in it. The world ends on Wednesday. The forms are due at five.
 - A tram ride that lasts 52 seconds. We timed it with our own lives
 - A walk of 35 meters, in real time
 - 24 forms, 3 trays, 2 rubber stamps, 1 stapler
 - Realistic hands. They shake. They cramp. They are 81
 - Eyes that get worse by themselves
 - Intelligent colleagues who run past your window screaming
-- <b>No weapons.</b> There is a hole punch, but it is on level 4
+- <b>No weapons.</b> There is a crowbar. It is there so that you do not fall over
+- A man with a briefcase who has an offer for you. You are not quick enough for it
 > "I hurried. It said I was hurrying." - Clyde, Ohio
 > "The most realistic walk to an office I have ever seen. I went to bed." - PC Barn Magazine
 # What you need

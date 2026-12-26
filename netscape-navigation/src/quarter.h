@@ -5,12 +5,16 @@
 #include "quarter_title.h"
 
 struct QlArt {
-    int w, h, bar; std::vector<u32> title; QlSigns signs; QlLevel level; QlSprite hand[QH_ALL], cane, glass; float glassR = 0; HvSpr prop[QP_ALL], folk[QC_ALL][5], run[QC_ALL][2]; std::vector<u32> desk; std::atomic<int> done{ 0 }; int all; double ms = 0; std::atomic<bool> ok{ false };
+    int w, h, bar; std::vector<u32> title; QlSigns signs; QlLevel level; QlSprite hand[QH_ALL], cane, glass; float glassR = 0; HvSpr prop[QP_ALL], folk[QC_ALL][5], run[QC_ALL][2], boss; std::vector<u32> desk, space; std::atomic<int> done{ 0 }; int all; double ms = 0; std::atomic<bool> ok{ false };
     static int across(float k, int size) { return (int)(k * size); }
-    QlArt(int W, int H, int B) : w(W), h(H), bar(B), all(H + 300) {}
+    QlArt(int W, int H, int B) : w(W), h(H), bar(B), all(H + 160 + 20 * QC_ALL) {}
     void make() {
         const double t0 = nowMs(); const float k = h / 198.f; level.make(signs); done += 60; for (int i = 0; i < QH_FIST; i++) hand[i] = qlHandPicture(i, across(k, 132)); glass = qlLensPicture(across(k, 166), glassR); cane = qlCanePicture(across(k, 128)); done += 60;
         for (int i = 0; i < QP_ALL; i++) { const Box b = QlGame::spot(i); prop[i] = qlPropPicture(i, across(k, std::max(b.w, b.h) / 2 + (i >= QP_YES && i <= QP_STAPLER ? 4 : 2))); } done += 40; for (int i = 0; i < QC_ALL; i++) { for (int d = 0; d < 5; d++) folk[i][d] = qlPeoplePicture(i, 0, d, across(k, 104)); for (int s = 0; s < 2; s++) run[i][s] = qlPeoplePicture(i, 1 + s, 2, across(k, 96)); done += 20; }
+        // where the man with the briefcase waits: nowhere, with colored clouds
+        boss = qlPeoplePicture(QC_SUIT, 0, 0, across(k, 236)); space.resize((size_t)w * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            const float u = x / k / 264, v = y / k / 198, a = pfbm(u * 3 + 9, v * 3 + 9, 4096, 4096, 585, 5), b = pfbm(u * 5 + 30, v * 5 + 30, 4096, 4096, 586, 5), s = hashf(x, y, 587); C4 c = mixc(hex(0x04040C), hex(0x502468), smooth(.44f, .72f, a)); c = mixc(c, hex(0x186868), .8f * smooth(.48f, .74f, b)); c = mixc(c, hex(0xE89858), .7f * smooth(.60f, .78f, a) * smooth(.4f, .6f, b)); if (s > .9965f) c = mixc(c, hex(0xFFFFFF), .4f + .6f * hashf(x, y, 588)); space[(size_t)y * w + x] = bDither(satc(c), x, y);
+        }
         // the top of the desk: old wood, a green pad under the paper, rings from cups
         const int H = h - bar; desk.resize((size_t)w * H); for (int y = 0; y < H; y++) for (int x = 0; x < w; x++) {
             const float u = x / k / 1.32f, v = y / k; C4 c = hvWood(v * .011f + 1, u * .006f + 1, 0x4C2C14, 0x8C5C30, 580); if (fractf(v / 44.f) < .012f) c = mulc(c, .55f); const float X = x * 2 / k, Y = y * 2 / k; if (X > 119 && X < 409 && Y > 6) { const float e = std::min(std::min(X - 119, 409 - X), Y - 6); c = e < 5 ? hex(e < 1.5f ? 0x281408 : 0x5C3018) : mulc(hex(0x2C5840), .88f + .2f * hashf(x, y, 581)); }
@@ -27,7 +31,7 @@ static std::shared_ptr<QlArt> qlArt(int w, int h, int bar) {   // the last one m
 struct QuarterWin : Win {
     // Painted on a small picture, LW x LH, and every dot of it covers DOT x DOT dots of the desktop. Only the paper and longer texts are finer
     static const int DOT = 2; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const int LH = BagWin::viewH() / DOT, LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT; const float k = LH / 198.f; const int TOP = (int)(LH * .34f);   // TOP: on the desk, so much is left for the room
-    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; Page page = TITLE; bool paused = false, front = true, lampOn = true; int lit = 0;
+    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
     float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; Box at_ = {}; struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
 
     QuarterWin() { title = "Quarter-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, TOP); low.assign((size_t)LW * LH, 0); blurA = blurB = low; loadWeek(); }
@@ -45,22 +49,25 @@ struct QuarterWin : Win {
     void go() { thinkAt = 9; turnTo(GAME); if (!g->day) helperEvent("quarter", "start"); }
 
     // ---- what is heard and said
-    static const char* called(int who) { static const char* const N[QC_ALL] = { "DR. FENWICK", "MARGARET", "DR. OATES", "BARRY", "SOMEBODY", "THE PLUMBER", "KEVIN" }; return N[who]; }
-    static void chime() { sfx(660, 660, .5f, .07f, WV_SINE, 0, .01f, true); sfx(523, 523, .9f, .07f, WV_SINE, .32f, .01f, true); }
+    static const char* called(int who) { static const char* const N[QC_ALL] = { "DR. FENWICK", "MARGARET", "DR. OATES", "BARRY", "SOMEBODY", "THE PLUMBER", "DR. OATES, MAYBE", "AN AUDITOR", "KEVIN", "A CHICKEN" }; return N[who]; }
+    static void chime() { for (int i = 0; i < 3; i++) { sfx(233, 233, .16f, .05f, WV_SQR, i * .24f, .01f, true); sfx(349, 349, .16f, .04f, WV_SAW, i * .24f, .01f, true); } }   // the loudspeaker clears its throat
+    void suitSays(const str& s) { for (int i = 0; i < 3; i++) sfx(1240, 1240, .07f, .045f, WV_SINE, i * .11f); say(s, 2.4f + s.size() * .05f, "SUIT"); }
     void think(const str& s) { if (sayT < .6f || by.empty()) say(s); }
     void news() {
         for (size_t i = 0; i < g->ev.size(); i++) {
             const QlNews e = g->ev[i]; switch (e.kind) {
             case QN_LINE: chime(); say(e.s, 7, "TRAM"); break; case QN_TANNOY: chime(); say(e.s, 7.5f, "SPEAKER"); break; case QN_THINK: say(e.s, 5); break;
-            case QN_TALK: { const float f = e.n == QC_KEVIN ? 90.f : e.n == QC_BUN ? 240.f : 140.f; for (int j = 0; j < 6; j++) sfx(f * DR.r(.8f, 1.25f), f * DR.r(.75f, 1.2f), .09f, .08f, e.n == QC_KEVIN ? WV_SAW : WV_SQR, j * .11f); say(e.s, 2.2f + e.s.size() * .05f, called(e.n)); reply = pick(QL_REPLY[e.n], DR); replyT = sayT; break; }
+            case QN_VOICE: suitSays(e.s); break; case QN_EMPTY: sfx(220, 180, .22f, .09f, WV_SQR); say(e.n ? "It is full. Lucky thing." : "The box is empty. I know the feeling.", 3); break;
+            case QN_HEAL: case QN_POWER: for (int j = 0; j < 8; j++) sfx(e.kind == QN_HEAL ? 900.f + 40 * j : 300.f + 60 * j, e.kind == QN_HEAL ? 960.f + 40 * j : 340.f + 60 * j, .06f, .05f, e.kind == QN_HEAL ? WV_SINE : WV_SAW, j * .065f); suitSays(pick(e.kind == QN_HEAL ? QL_SUITHEAL : QL_SUITPOWER, DR)); break;
+            case QN_TALK: { const bool wet = e.n >= QC_KEVIN || e.n == QC_HAT; const float f = e.n == QC_CRAB ? 700.f : e.n == QC_KEVIN ? 90.f : e.n == QC_BUN ? 240.f : 140.f; for (int j = 0; j < 6; j++) sfx(f * DR.r(.8f, 1.25f), f * DR.r(.75f, 1.2f), .09f, .08f, wet ? WV_SAW : WV_SQR, j * .11f); say(e.s, 2.2f + e.s.size() * .05f, called(e.n)); reply = pick(QL_REPLY[e.n], DR); replyT = sayT; break; }
             case QN_STEP: { const bool cane = g->steps & 1; if (cane) { sfx(900, 300, .035f, .13f, WV_NOISE); sfx(420, 260, .05f, .10f, WV_TRI); } else sfx(420, 160, .20f, .05f, WV_NOISE, 0, .05f); break; }
             case QN_DOOR: sfx(70, 110, 1.4f, .13f, WV_SAW, 0, .1f); sfx(500, 260, 1.4f, .06f, WV_NOISE, 0, .1f); break; case QN_ARRIVE: sfx(160, 60, .7f, .16f, WV_NOISE); sfx(90, 40, .5f, .16f, WV_TRI); say("Here I am. Now only the walk.", 4); break;
-            case QN_SUIT: sfx(110, 104, 3, .09f, WV_SINE, 0, .6f); say("There is a man in a blue suit. He is looking at his watch, and then at me.", 5.5f); achieve(ACH_QL_SUIT); break;
-            case QN_STUCK: sfx(260, 120, .5f, .07f, WV_SAW, 0, .1f); say(pick(QL_KNEES, DR), 3); break; case QN_WALL: say(pick(QL_WALLS, DR), 3); break; case QN_WIPE: for (int j = 0; j < 3; j++) sfx(1700, 2300, .16f, .03f, WV_NOISE, j * .42f, .05f); think(pick(QL_WIPE, DR)); break;
+            case QN_SUIT: sfx(110, 104, 3, .09f, WV_SINE, 0, .6f); say("There is a man in a blue suit, with a briefcase. He is straightening his tie at me.", 5.5f); achieve(ACH_QL_SUIT); break;
+            case QN_STUCK: sfx(260, 120, .5f, .07f, WV_SAW, 0, .1f); suitSays(pick(QL_SUITKNEES, DR)); reply = pick(QL_KNEES, DR); replyT = sayT; break; case QN_WALL: say(pick(QL_WALLS, DR), 3); break; case QN_WIPE: for (int j = 0; j < 3; j++) sfx(1700, 2300, .16f, .03f, WV_NOISE, j * .42f, .05f); think(pick(QL_WIPE, DR)); break;
             case QN_SIT: sfx(200, 110, 1.1f, .08f, WV_SAW, .3f, .3f); say("Hhhnnnnnngh.", 2.8f); break; case QN_SEATED: sfx(140, 60, .3f, .14f, WV_NOISE); if (!g->day) say("The tray at the top left has the forms. One at a time.", 6); break;
             case QN_STAMP: sfx(120, 45, .14f, .34f, WV_TRI); sfx(700, 200, .06f, .15f, WV_NOISE); break; case QN_STAPLE: sfx(1500, 500, .04f, .16f, WV_NOISE); sfx(240, 120, .08f, .16f, WV_SQR); break; case QN_TAKE: sfx(300, 180, .05f, .08f, WV_TRI); break; case QN_PAPER: sfx(3200, 1400, .22f, .06f, WV_NOISE, 0, .04f); if (!g->day && g->took == 1) say("Too small to read. The glass: right mouse button, or Space.", 6); break;
             case QN_GOOD: sfx(2600, 1300, .2f, .05f, WV_NOISE, 0, .03f); sfx(784, 784, .10f, .07f, WV_TRI, .25f); sfx(1047, 1047, .20f, .07f, WV_TRI, .35f); think(pick(QL_DONE, DR)); break; case QN_BAD: sfx(2600, 1300, .2f, .05f, WV_NOISE, 0, .03f); sfx(150, 120, .35f, .10f, WV_SQR, .25f); say("It comes back. \"" + e.s + "\"", 4.5f); break;
-            case QN_PILL: for (int j = 0; j < 4; j++) sfx(2400, 1500, .03f, .07f, WV_NOISE, j * .06f); say(QL_PILLS[e.n], 3.4f); break; case QN_COFFEE: for (int j = 0; j < 3; j++) sfx(300, 500, .09f, .07f, WV_SINE, j * .2f); say(pick(QL_COFFEE, DR), 3.5f); break; case QN_CRAMP: sfx(500, 180, .4f, .08f, WV_SAW, 0, .05f); say(pick(QL_CRAMP, DR), 2.6f); break;
+            case QN_PILL: for (int j = 0; j < 4; j++) sfx(2400, 1500, .03f, .07f, WV_NOISE, j * .06f); if (e.n == 2) { suitSays("Painkillers administered."); reply = QL_PILLS[2]; replyT = sayT; } else say(QL_PILLS[e.n], 3.4f); break; case QN_COFFEE: for (int j = 0; j < 3; j++) sfx(300, 500, .09f, .07f, WV_SINE, j * .2f); say(pick(QL_COFFEE, DR), 3.5f); break; case QN_CRAMP: sfx(500, 180, .4f, .08f, WV_SAW, 0, .05f); suitSays(pick(QL_SUITCRAMP, DR)); reply = pick(QL_CRAMP, DR); replyT = sayT; break;
             case QN_REACH: say(pick(QL_REACH, DR), 2.4f); break; case QN_PHONE: sfx(400, 250, .08f, .12f, WV_TRI); say(QL_PHONE[g->day], 6.5f); break; case QN_MISSED: say(pick(QL_MISSED, DR), 4); break; case QN_RING: ringAt = 0; break; case QN_WAKE: say(pick(QL_WAKE, DR), 3); break; case QN_NAP: break;
             case QN_SHAKE: sfx(55, 28, 2.4f, .40f, WV_NOISE, 0, .1f); sfx(40, 25, 2.2f, .30f, WV_SAW, 0, .2f); break; case QN_FLASH: sfx(200, 1600, .8f, .10f, WV_FM, 0, .2f); sfx(1800, 90, 1.4f, .10f, WV_SAW, .5f); break; case QN_ALARM: alarmAt = 0; break; case QN_FIVE: finish(); g->ev.clear(); return;
             }
@@ -80,7 +87,7 @@ struct QuarterWin : Win {
     }
     void keys() {
         auto pressed = [](int q) { bool b = false; while (keyHit(q)) b = true; return b; }; auto on = [&](int a, int b) { const bool p = pressed(a), q = pressed(b); return HELD[a] || HELD[b] || p || q; }; QlGame& G = *g;
-        const bool l = on(VK_LEFT, VK_LEFT), r = on(VK_RIGHT, VK_RIGHT); G.ahead = (int)on(VK_UP, 'W') - (int)on(VK_DOWN, 'S'); G.side = (int)on('D', 'D') - (int)on('A', 'A'); G.steer = (int)l - (int)r; const bool sp = pressed(VK_SPACE), e = pressed('E'); if (pressed('G')) G.wipeKey = true;
+        const bool l = on(VK_LEFT, VK_LEFT), r = on(VK_RIGHT, VK_RIGHT); G.ahead = (int)on(VK_UP, 'W') - (int)on(VK_DOWN, 'S'); G.side = (int)on('D', 'D') - (int)on('A', 'A'); G.steer = (int)l - (int)r; const bool sp = pressed(VK_SPACE), e = pressed('E'); if (pressed('G')) G.wipeKey = true; if (pressed('F')) { sfx(900, 500, .03f, .10f, WV_NOISE); say(pick(QL_TORCH, DR), 4.5f); } for (int i = 0; i < 5; i++) if (pressed('1' + i)) G.slot(i);
         if (HELD[VK_SHIFT] && G.ahead > 0 && !G.hurry && G.phase == QlGame::WALK) { G.hurry = true; say(pick(QL_HURRY, DR), 2.5f); } if (!HELD[VK_SHIFT]) G.hurry = false; if (G.phase == QlGame::TRAM && pressed(VK_RETURN)) { G.arriveNow(); return; }
         if (G.phase == QlGame::DESK) { const Box d = deskBox(); if (hot(at_)) { G.cx = (IN_.mx - d.x) / (float)d.w * QlGame::DW; G.cy = (IN_.my - d.y) / (float)d.h * QlGame::DD; g_cursor = CU_NONE; } const bool in = hot(at_); if (sp || (in && IN_.rpress)) { G.lens = !G.lens; G.lx = G.hx; G.ly = G.hy; } if (in && IN_.press) G.click = true; G.down = in && IN_.down; }
         else if (sp || e || (IN_.press && hot(at_))) G.use = true;
@@ -113,8 +120,16 @@ struct QuarterWin : Win {
     }
     static void stamp(const HvSpr& s, int x, int y) { RoomWin::stamp(s, x, y); }
     static void shadow(const HvSpr& s, int x, int y) { for (int j = 0; j < s.n; j++) for (int i = 0; i < s.n; i++) if (s.c[(size_t)j * s.n + i] >> 24 && SF->c.in(x + i, y + j)) { u32& c = SF->p[(size_t)(y + j) * SF->w + x + i]; c = mixu(c, 0x080404, .42f); } }
-    void hud(int y) const {                                  // amber, at the bottom of what he sees
-        auto one = [&](float u, const char* name, int v) { Face& F = face(TF_IMPACT, X(15)); const u32 c = v < 20 ? 0xF04020 : 0xF0A020; const str n = num(v); text(face(TF_UI, 12), X(u), y - 4, name, mixu(c, 0, .25f)); text(F, X(u) + 1, y + X(5) + 1, n, 0x201000); text(F, X(u), y + X(5), n, c); }; one(8, "KNEES", (int)g->knees); one(52, "EYES", (int)(100 * (1 - g->fog))); one(94, "HURRY", 0);
+    // ---- the numbers of the suit: amber light that lies over the picture. In the small picture's dots
+    static u32 amber(int v) { return v < 20 ? 0xE83010 : 0xF0A018; }
+    void glow(int x, int y, u32 c, float f = .72f) const { if (SF->c.in(x, y)) { u32& o = SF->p[(size_t)y * SF->w + x]; o = mixu(o, c, f); } }
+    void sign(float u, float v, float size, u32 c, const char* const* rows, int n) const { const int s = X(size), W = (int)strlen(rows[0]); for (int j = 0; j < s; j++) for (int i = 0; i < s * W / n; i++) if (rows[j * n / s][i * n / s] == '#') glow(X(u) + i, X(v) + j, c); }
+    void digits(float u, float v, const str& s, u32 c) const { Face& F = face(TF_IMPACT, X(17)); text(F, X(u) + 1, X(v) + 1, s, 0x180C00); text(F, X(u), X(v), s, mixu(c, 0x402000, .12f)); }
+    void hud() const {
+        static const char* const CROSS[] = { "...###...", "...###...", "...###...", "#########", "#########", "#########", "...###...", "...###...", "...###..." }, * const MAN[] = { "....###....", "...#####...", "...#####...", "....###....", ".#########.", "###########", "##.#####.##", "##.#####.##", "##.#####.##", "...#####...", "...##.##...", "...##.##...", "...##.##...", "..###.###.." }, * const EYE[] = { ".............", "....#####....", "..##.....##..", ".#...###...#.", "#...#####...#", ".#...###...#.", "..##.....##..", "....#####....", "............." }, * const TORCH[] = { "............#", "#######...##.", "########.#...", "########..###", "########.#...", "#######...##.", "............#" };
+        const float y = 176; const int kn = (int)g->knees, po = (int)g->power, ey = (int)(100 * (1 - g->fog)); sign(8, y + 2, 13, amber(kn), CROSS, 9); digits(25, y - 1, num(kn), amber(kn)); for (int j = 0; j < X(16); j++) glow(X(58), X(y) + j, 0xF0A018, .5f);
+        sign(66, y, 17, amber(po ? 99 : 0), MAN, 14); digits(84, y - 1, num(po), amber(po ? 99 : 0)); sign(118, y + 3, 11, amber(ey), EYE, 9); digits(138, y - 1, num(ey), amber(ey)); const str h_ = "HURRY"; { Face& f = face(TF_UI, 12); const int hx = X(237) - textW(f, h_), hy = X(y + 15) - 12; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) text(f, hx + i, hy + j, h_, 0x180C00); text(f, hx, hy, h_, 0xFFC850); } digits(241, y - 1, "0", amber(0)); sign(236, 8, 9, 0xD02810, TORCH, 7);
+        if (g->phase != QlGame::WALK || g->wipe > 0) return; const float a = 1.2f + 2.2f * (1 - g->knees / 100), T = (float)g->t; const int cx = LW / 2 + (int)((bNoise(T * 5, 1, 590) - .5f) * 2 * a * k), cy = LH / 2 + (int)((bNoise(T * 4.6f, 9, 591) - .5f) * 2 * a * k); for (int i = X(3); i < X(6); i++) { glow(cx + i, cy, 0xF0A018, .55f); glow(cx - i, cy, 0xF0A018, .55f); glow(cx, cy + i, 0xF0A018, .55f); glow(cx, cy - i, 0xF0A018, .55f); }   // it shakes, like everything else
     }
     str clock() const { const int m = std::min(480, (int)g->minute), h_ = 9 + m / 60; return num((h_ + 11) % 12 + 1) + ":" + (m % 60 < 10 ? "0" : "") + num(m % 60) + (h_ < 12 ? " a.m." : " p.m."); }
     float U() const { return VW / QlGame::DW; }              // so many dots of the desktop for one unit of the desk
@@ -139,7 +154,10 @@ struct QuarterWin : Win {
     Face& body() const { return face(TF_UI, VH > 600 ? 24 : 12); }
     void deskTexts() const {
         QlGame& G = *g; Face& F = UI(); const float q = U(); const Box d = deskBox(); for (int i = 0; i < 3; i++) { const Box b = QlGame::spot(QP_OUT0 + i); wordsC(F, d.x + (int)((b.x + b.w / 2.f) * q), d.y + (int)((b.y + b.h) * q) - 11, QL_TRAY[i], 0xFFF0C0); } wordsC(F, d.x + (int)(62 * q), d.y + (int)(72 * q) - 9, "IN: " + num((int)G.queue.size() - G.took), 0xFFF0C0);
-        str s = str(QL_DAY[G.day]) + "  " + clock(); Face& B = body(); words(B, at_.x + VW - textW(B, s) - 8, at_.y + 6, s, 0xF0A020); s = num(G.good) + " done, " + num(G.left()) + " to do"; words(B, at_.x + VW - textW(B, s) - 8, at_.y + 8 + B.h, s, 0xF0A020);
+        str s = str(QL_DAY[G.day]) + "  " + clock(); Face& B = body(); words(B, at_.x + VW - textW(B, s) - 8, at_.y + 6, s, 0xF0A020);
+        // forms are counted like cartridges: done, and how many are left. Below: what the hand can hold, with the keys 1 to 5
+        { Face& I = face(TF_IMPACT, X(17) * DOT); s = num(G.good) + " | " + num(G.left()); words(I, at_.x + VW - textW(I, s) - 8, at_.y + 8 + B.h, s, 0xF0A018); }
+        static const char* const NAME[5] = { "HAND", "PEN", "APPROVED", "DENIED", "STAPLER" }; const int a = B.h + 3; int x = at_.x + VW - 8, y = d.y - a - 4; for (int i = 4; i >= 0; i--) { const bool on = G.tool == QlGame::SLOT[i]; const str n = on ? num(i + 1) + " " + NAME[i] : num(i + 1); const int w_ = textW(B, n) + 9; x -= w_; const Box q = meet({ x, y, w_, a }, SF->c); for (int j = q.y; j < q.y + q.h; j++) for (int l = q.x; l < q.x + q.w; l++) { u32& o = SF->p[(size_t)j * SF->w + l]; o = mixu(o, on ? 0xF0A018 : 0x100800, on ? .55f : .5f); } lineB(x, y, w_, a, 0xB07010); text(B, x + 5, y + 1, n, on ? 0x201000 : 0xF0A018); x -= 3; }
     }
     void speech(int room_) const { if (sayT <= 0) return; Face& B = body(); int y = at_.y + 6; const int x = at_.x + 8, wide = room_; if (!by.empty()) { words(B, x, y, by, 0x80D0FF); y += B.h + 1; } for (auto& l : wrapText(B, said, wide)) { words(B, x, y, l, 0xFFF0B0); y += B.h + 1; } }
     void lids(float f) { const int e = (int)(LH * .5f * f); if (e <= 0) return; for (int y = 0; y < LH; y++) { const int in = std::min(y, LH - 1 - y); if (in < e) for (int x = 0; x < LW; x++) low[(size_t)y * LW + x] = in < e - 2 ? 0x180C0A : 0x3C2018; } }
@@ -147,7 +165,7 @@ struct QuarterWin : Win {
 
     void backdrop(float f) { for (int i = 0; i < LW * LH; i++) low[i] = mixu(0, art->title[i], f); }
     void game(float dt) {
-        QlGame& G = *g; const bool atDesk = G.phase == QlGame::DESK || G.phase == QlGame::OVER; world(atDesk ? TOP : LH); if (atDesk) desk(); else { if (G.phase == QlGame::WALK) { const HvSpr& s = art->cane.s; const float walk = std::min(1.f, G.pace / .5f); stamp(s, LW - s.n - X(6) + (int)(3 * k * sinf(G.bob * PI_ * .5f) * walk), LH - s.n + X(8) + (int)(7 * k * walk * std::max(0.f, sinf(G.bob * PI_)))); } hud(LH - X(25)); }
+        QlGame& G = *g; const bool atDesk = G.phase == QlGame::DESK || G.phase == QlGame::OVER; world(atDesk ? TOP : LH); if (atDesk) desk(); else { if (G.phase == QlGame::WALK) { const HvSpr& s = art->cane.s; const float walk = std::min(1.f, G.pace / .5f); stamp(s, LW - s.n - X(6) + (int)(3 * k * sinf(G.bob * PI_ * .5f) * walk), LH - s.n + X(8) + (int)(7 * k * walk * std::max(0.f, sinf(G.bob * PI_)))); } hud(); }
         shut += ((G.nap ? .80f + .06f * sinf(t * 1.9f) : 0) - shut) * std::min(1.f, dt * (G.nap ? 1.2f : 9)); if (!atDesk) return;
     }
     void deskTop() { QlGame& G = *g; if (G.paper) { G.paper->blur(); const float s = smooth(0, 1, G.slide); const float x = QlGame::PX + QlSheet::W / 2.f, y = QlGame::PY + QlSheet::H / 2.f; sheet(*G.paper, mixf(x, G.slideX, s), mixf(y, G.slideY, s), mixf(1, .28f, s), G.sharp <= 0); } if (G.leaving) { G.leaving->blur(); const float s = smooth(1, 0, G.slide); sheet(*G.leaving, mixf(QlGame::PX + QlSheet::W / 2.f, G.slideX, s), mixf(QlGame::PY + QlSheet::H / 2.f, G.slideY, s), mixf(1, .28f, s), true); } hands(); deskTexts(); }
@@ -159,20 +177,32 @@ struct QuarterWin : Win {
         const str L[][2] = { { "Forms done", num(q.good) + " of " + num(QL_QUOTA[d]) }, { "Forms that came back", num(q.bad) }, { "Forms not looked at", num(q.left) }, { "Steps", num(q.steps) }, { "Naps", num(q.naps) }, { "Distance from the disaster", d < 2 ? "none yet" : d == 2 ? "two floors" : "one window" } }; for (int i = 0; i < 6 && i < up; i++) { row(y, L[i][0], L[i][1], 0xF0A020); y += h_; } if (up < 7) return; y += h_ / 2;
         const int m = q.good + q.bad == 0 ? 0 : q.good == QL_QUOTA[d] ? 3 : q.good * 2 >= QL_QUOTA[d] ? 2 : 1; for (const char* s : { QL_REMARK[m], QL_NEWS[d] }) { for (auto& l : wrapText(B, s, VW * 72 / 100)) { words(B, at_.x + VW * 14 / 100, y, l, s == QL_REMARK[m] ? 0xFFF0B0 : 0x80D0FF); y += B.h + 2; } y += B.h / 2; }
     }
-    void theEnd() const {
-        Face &F = face(TF_UI, 24), &B = body(); const int cx = at_.x + VW / 2; int y = at_.y + VH * 8 / 100; const bool r = retired(); wordsC(F, cx, y, r ? "RETIREMENT APPROVED" : "RETIREMENT NOT COMPLETE", 0xF0A020); y += VH * 12 / 100; Day s; for (auto& d : days) { s.good += d.good; s.bad += d.bad; s.left += d.left; s.steps += d.steps; s.naps += d.naps; }
-        const str T = r ? "The form is perfect. It has a stamp, a signature and a staple. It will be processed in the order in which it came in.\n\nThe office that processes it was on level 9.\n\nThere is no level 9. Please come in on Monday until there is." : "Something was missing on form 65. It came back.\n\nThe next one can be handed in on Friday. Until then there is Monday.\n\nKevin says: Blorp."; for (auto& l : wrapText(B, T, VW * 74 / 100)) { words(B, at_.x + VW * 13 / 100, y, l, 0xFFF0B0); y += B.h + 2; } y += B.h;
-        row(y, "Forms this week", num(s.good) + " good, " + num(s.bad) + " not", 0xF0A020); y += B.h + 5; row(y, "Steps", num(s.steps), 0xF0A020); y += B.h + 5; row(y, "Naps", num(s.naps), 0xF0A020); y += B.h + 5; row(y, "Weeks until the retirement", "1", 0xF0A020); y += B.h + 5; row(y, "Weeks worked", num(weeks() + 3016), 0xF0A020);
+    // letter by letter, as the machines there do it. Gives back whether all of it is there
+    bool typed(int x0, int y, int wide, const str& s, float at, float speed, u32 c) const {   // a line that begins with > stands further to the right
+        Face& B = body(); int n = std::max(0, (int)(at * speed)); for (auto& w_ : wrapText(B, s, wide)) { if (n <= 0) return false; const bool in = !w_.empty() && w_[0] == '>'; const str l = in ? w_.substr(1) : w_; const int x = x0 + (in ? B.h * 2 : 0); const str a = l.substr(0, n); words(B, x, y, a, c); if (n < (int)l.size()) { fillB(x + textW(B, a) + 2, y + 2, B.h / 2, B.h - 4, c); return false; } n -= (int)l.size() + 1; y += B.h + 1; } return true;
     }
+    float offerDone() const { return (float)strlen(QL_OFFER) / 42; }
+    void theEnd() const {                                    // first the offer, then what is written about him
+        Face& B = body(); const int x = at_.x + VW * 5 / 100, y = at_.y + VH * 9 / 100, wide = VW * 50 / 100; if (answer < 0) { if (typed(x, y, wide, QL_OFFER, pageT - .8f, 42, 0xFFF0B0)) for (int i = 0; i < 2; i++) words(B, x, at_.y + VH * 84 / 100 + i * (B.h + 4), i ? "2   Stay seated" : "1   Step forward", 0xF0A018); return; }
+        const bool r = retired(); Day s; for (auto& d : days) { s.good += d.good; s.bad += d.bad; s.steps += d.steps; s.naps += d.naps; } const str T = str(QL_ANSWER[answer]) + "\n\n\nSUBJECT: PRUITT\nSTATUS: " + (r ? "RETIRED\n>(pending. That office was on level 9)" : "NOT RETIRED\n>(form 65 came back)") + "\nFORMS: " + num(s.good) + " good, " + num(s.bad) + " not\nSTEPS: " + num(s.steps) + "\nNAPS: " + num(s.naps) + "\nWEEKS WORKED: " + num(weeks() + 3016) + "\nPOSTAL ADDRESS: Blue Mesa, Monday"; typed(x, y, wide, T, pageT, 60, 0xF0A018);
+    }
+    // the title: a list on the left, as plain as it was. The first line is always the one that goes on
+    std::vector<str> lines_() const { std::vector<str> L = { "New week", "Hazard course", "Quit" }; if (today()) L.insert(L.begin(), str("Continue (") + QL_DAY[today()] + ")"); return L; }
+    Box lineAt(int i) const { Face& F = face(TF_UI, 24); return { at_.x + VW * 21 / 100, at_.y + VH * 79 / 100 + i * (F.h - 2), textW(F, lines_()[i]) + 8, F.h - 2 }; }
+    void choose(int i) { switch (i + !today()) { case 0: begin(today()); break; case 1: begin(0); break; case 2: msg("Hazard course", str("Welcome to the hazard course. It is this window. ") + HELP, "quarter"); break; default: dead = true; } }
+    void menu() const { Face& F = face(TF_UI, 24); const auto L = lines_(); for (int i = 0; i < (int)L.size(); i++) { const Box b = lineAt(i); words(F, b.x, b.y, L[i], i == choice ? 0xFFE8A0 : 0xD88010); } }
+    static constexpr const char* HELP = "You are Dr. Pruitt, 81. Take the tram, walk to your office, sit down, do the forms until Friday.\n\nArrow keys or W and S: walk and turn. A, D: step aside. G: wipe your glasses. E: use a box on the wall, white for the knees, brown for the suit. F: flashlight. Shift: hurry. Knees empty: stand still.\n\nAt the desk click IN for a form. Right mouse button or Space: the magnifying glass. The red print says what to do. Take a stamp, the pen or the stapler (or keys 1 to 5) and click on the paper, hold the button to write. Then click the right tray.\n\nPills help the hand, after three tries. Coffee helps the eyes and shakes the hand. P: pause.";
     void paint(float dt) {
-        Surf s = { low.data(), LW, LH, { 0, 0, LW, LH } }, *was = SF; SF = &s; const bool on = fmodf(t, 1.2f) < .85f; switch (page) { case TITLE: low = art->title; break; case CARD: std::fill(low.begin(), low.end(), 0); break; case GAME: game(dt); break; default: backdrop(.20f); break; }
+        Surf s = { low.data(), LW, LH, { 0, 0, LW, LH } }, *was = SF; SF = &s; const bool on = fmodf(t, 1.2f) < .85f; switch (page) { case TITLE: low = art->title; break; case CARD: std::fill(low.begin(), low.end(), 0); break; case GAME: game(dt); break; case THEEND: low = art->space; if (answer < 0 || pageT < 6) stamp(art->boss, LW * 74 / 100 - art->boss.n / 2, X(4)); break; default: backdrop(.20f); break; }
         const bool desk_ = page == GAME && (g->phase == QlGame::DESK || g->phase == QlGame::OVER); SF = was; if (page == GAME && !desk_) lidsNow(); picture(); if (desk_) { deskTop(); if (shut > .02f) lidsOver(); }
         if (fade >= 0) { fade += dt; const float f = fade / .7f; if (f >= 1) fade = -1; else { const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) for (int x = q.x; x < q.x + q.w; x++) { u32& c = SF->p[(size_t)y * SF->w + x]; c = f < .5f ? mixu(old[(size_t)((y - at_.y) / DOT) * LW + (x - at_.x) / DOT], 0, f * 2) : mixu(0, c, f * 2 - 1); } if (f < .8f) return; } }
         Face &F = face(TF_UI, 24), &S = UI(); const int cx = at_.x + VW / 2; switch (page) {
-        case TITLE: if (on) wordsC(F, cx, at_.y + VH - 40, "Press Enter", 0xFFC040); if (today()) wordsC(S, cx, at_.y + VH - 14, str("It is ") + QL_DAY[today()] + ". F2: a new week", 0xFFE8C0); else if (weeks()) wordsC(S, cx, at_.y + VH - 14, "It is Monday again", 0xFFE8C0); break;
-        case CARD: wordsC(F, cx, at_.y + VH * 40 / 100, QL_DAY[g->day], 0xF0A020); wordsC(body(), cx, at_.y + VH * 40 / 100 + 34, QL_DAYLINE[g->day], 0xFFF0B0); break;
-        case GAME: speech(desk_ ? VW * 58 / 100 : VW * 92 / 100); if (g->phase == QlGame::TRAM && on && g->t > 3) { const str m = "Enter: close your eyes until it stops"; words(S, at_.x + VW - textW(S, m) - 8, at_.y + VH - 16, m, 0xFFE8C0); } if (waits()) wordsC(F, cx, at_.y + VH / 2 - 12, "PAUSED", 0xFFC040); break;
-        case REPORT: report(); if (pageT > 3 && on) wordsC(F, cx, at_.y + VH - 34, "Press Enter", 0xFFC040); break; case THEEND: theEnd(); if (pageT > 2 && on) wordsC(F, cx, at_.y + VH - 34, "Press Enter", 0xFFC040); break; }
+        case TITLE: menu(); break;
+        case CARD: if (!g->day) { typed(at_.x + VW * 20 / 100, at_.y + VH * 16 / 100, VW * 70 / 100, QL_SUBJECT, pageT - .4f, 34, 0xF0A018); break; } wordsC(F, cx, at_.y + VH * 40 / 100, QL_DAY[g->day], 0xF0A020); wordsC(body(), cx, at_.y + VH * 40 / 100 + 34, QL_DAYLINE[g->day], 0xFFF0B0); break;
+        case GAME: if (const float q = (float)g->t - 1.2f; g->phase == QlGame::TRAM && q > 0 && q < 9) {   // the chapter: every letter lights up and cools down
+                const str s = QL_CHAPTER[g->day]; Face& C = face(TF_IMPACT, VH / 13); int x = cx - textW(C, s) / 2; const int y = at_.y + VH * 60 / 100; for (size_t i = 0; i < s.size(); i++) { const float a = q - i * .07f; const str one(1, s[i]); if (a > 0 && q < 8.2f) words(C, x, y, one, mixu(0xFFFFE0, mixu(0xF0A018, 0x503004, smooth(7.0f, 8.2f, q)), sat(a * 2))); x += textW(C, one); } }
+            speech(desk_ ? VW * 58 / 100 : VW * 84 / 100); if (g->phase == QlGame::TRAM && on && g->t > 3) { const str m = "Enter: close your eyes until it stops"; words(S, at_.x + VW - textW(S, m) - 8, at_.y + VH - 16, m, 0xFFE8C0); } if (waits()) wordsC(F, cx, at_.y + VH / 2 - 12, "PAUSED", 0xFFC040); break;
+        case REPORT: report(); if (pageT > 3 && on) wordsC(F, cx, at_.y + VH - 34, "Press Enter", 0xFFC040); break; case THEEND: theEnd(); break; }
     }
     void lidsNow() { if (shut > .02f) lids(shut); }
     void lidsOver() const { const int e = (int)(VH * .5f * shut); fillB(at_.x, at_.y, VW, e, 0x180C0A); fillB(at_.x, at_.y + VH - e, VW, e, 0x180C0A); fillB(at_.x, at_.y + e, VW, 3, 0x3C2018); fillB(at_.x, at_.y + VH - e - 3, VW, 3, 0x3C2018); if (shut > .6f) wordsC(face(TF_UI, 24), at_.x + VW / 2, at_.y + VH / 4, str("Z z z").substr(0, 1 + (int)(t * 1.5f) % 3 * 2), 0xF0A020); }
@@ -182,14 +212,16 @@ struct QuarterWin : Win {
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar_ = c.y + 1; auto me = [] { return findW<QuarterWin>(); }; at_ = { c.x, c.y + 20, VW, VH }; front = act;
         if (barWord(c.x + 2, bar_, "Game", nx)) openMenu(c.x + 2, bar_ + 18, { { "New week (F2)", [me] { if (auto* m = me()) if (m->art->ok) m->begin(0); } }, { "Pause (P)", [me] { if (auto* m = me()) if (m->page == GAME) m->paused = !m->paused; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
-        helpWord(nx, bar_, "quarter", "Quarter-Life", "You are Dr. Pruitt, 81. Take the tram, walk to your office, sit down, do the forms. Friday is your last day.\n\nThe walk: arrow keys or W and S walk and turn, A and D step aside. G: wipe your glasses. When the knees are empty, stand still for a moment. Shift: hurry.\n\nThe desk: click IN for a form. Right mouse button or Space: the magnifying glass. The small print says what to do. Click a stamp, the pen or the stapler to pick it up, and click on the paper to use it. Hold the button to write. Then click the tray it goes to.\n\nThe hand gets stiff. The pills help, after three tries. Coffee helps you read, and makes you shake.\n\nP: pause. Something may happen outside. It is not your department.", nx);
+        helpWord(nx, bar_, "quarter", "Quarter-Life", HELP, nx);
         if (!art->ok) { loading(c); return; }
         if (act) {
             const bool click_ = IN_.press && hot(at_), enter = page != GAME && (keyHit(VK_RETURN) || keyHit(VK_SPACE)), next = (enter || click_) && fade < 0; if (!(page == GAME && waits())) { t += dt; pageT += dt; }
             if (keyHit(VK_F2)) begin(0); else switch (page) {
-            case TITLE: if (next) begin(today()); break; case CARD: if (pageT > 2.8f || (next && pageT > .8f)) go(); break;
+            case TITLE: { const int n = (int)lines_().size(); while (keyHit(VK_DOWN)) choice = (choice + 1) % n; while (keyHit(VK_UP)) choice = (choice + n - 1) % n; bool on_ = false; for (int i = 0; i < n; i++) if (hot(lineAt(i))) { choice = i; on_ = true; } if (enter && fade < 0) choose(choice); else if (click_ && on_) choose(choice); break; }
+            case CARD: if (pageT > (g->day ? 2.8f : 11.f) || (next && pageT > .8f)) go(); break;
             case GAME: if (keyHit('P')) paused = !paused; if (!paused) { sayT -= dt; if (sayT <= 0 && replyT > 0) { replyT = 0; say(reply); } if (fade < 0 || fade > .4f) { keys(); g->step(dt); sounds(dt); news(); } } break;
-            case REPORT: if (next && pageT > .5f) { if (pageT < 3) pageT = 3; else if (g->day == QL_DAYS - 1) turnTo(THEEND); else begin(g->day + 1); } break; case THEEND: if (next && pageT > 1) turnTo(TITLE); break; }
+            case REPORT: if (next && pageT > .5f) { if (pageT < 3) pageT = 3; else if (g->day == QL_DAYS - 1) { answer = -1; choice = 0; turnTo(THEEND); } else begin(g->day + 1); } break;
+            case THEEND: if (answer >= 0) { if (next && pageT > 1) turnTo(TITLE); break; } const bool one = keyHit('1'), two = keyHit('2'), ready = pageT - .8f > offerDone(); if (one || two || (next && ready)) { answer = one ? 0 : 1; pageT = 0; sfx(110, 104, 3, .09f, WV_SINE, 0, .6f); } else if (next && pageT > 1) pageT = offerDone() + 1; break; }
             IN_.ch.clear();
         }
         paint(act ? dt : 0);

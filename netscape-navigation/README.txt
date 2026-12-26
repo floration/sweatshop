@@ -111,9 +111,11 @@ CONTROLS
   Quarter-Life     you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
                    tram brings you (Enter skips it). Arrows or W and S walk and turn, A
                    and D step aside, G wipes the glasses, stand still when the knees are
-                   empty. Walk to your office and to the chair. At the desk: click IN for a
-                   form, right mouse button or Space is the magnifying glass, the red print
-                   says what to do. Click a stamp, the pen or the stapler to pick it up,
+                   empty. E uses the boxes on the wall: white for the knees, brown for the
+                   suit. F is the flashlight. Walk to your office and to the chair.
+                   At the desk: click IN for a form, right mouse button or Space is
+                   the magnifying glass, the red print says what to do.
+                   Click a stamp, the pen or the stapler (or 1 to 5),
                    click on the paper to use it (hold the button to write), then click the
                    tray it belongs to. Pills help the hand, coffee the eyes. The phone can
                    be answered. Five days; the day you have reached is saved. P pauses, F2
