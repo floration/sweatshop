@@ -120,7 +120,8 @@ static PHit epHead(V3 p, const EpFace& s) {                 // about one unit fr
     // the jaw: down from the ear, a corner, and straight to a square chin
     d = pSmin(d, sdCaps(m, { .318f, .03f, -.06f }, { .290f, -.01f, -.290f }, .040f), .06f); d = pSmin(d, sdCaps(m, { .290f, -.01f, -.290f }, { .090f, -.325f, -.455f }, .042f), .045f); d = pSmin(d, rmBlock(p, { 0, -.325f, -.440f }, { .095f, .055f, .055f }, .04f), .04f);
     d = pSmin(d, pEl(p, { 0, -.285f, -.27f }, { .135f, .105f, .115f }), .06f);
-    d = pSmin(d, sdCaps(p, { 0, -.38f, .12f }, { 0, -.49f, -.07f }, .050f), .05f); d = pSmin(d, len(p - V3{ 0, -.50f, -.085f }) - .078f, .03f); d = pSmin(d, pEl(m, { .065f, -.44f, -.095f }, { .050f, .055f, .040f }), .03f);   // quite a nose
+    // the nose: a straight narrow bridge, a small tip that points down a little, and the wings
+    d = pSmin(d, sdCaps(p, { 0, -.385f, .12f }, { 0, -.474f, -.070f }, .041f), .045f); d = pSmin(d, sdCaps(p, { 0, -.482f, -.088f }, { 0, -.476f, -.128f }, .040f), .025f); d = pSmin(d, pEl(m, { .052f, -.430f, -.108f }, { .034f, .048f, .032f }), .022f);
     d = pSmin(d, sdCaps(m, { .215f, -.275f, -.035f }, { .335f, -.09f, .0f }, .040f), .06f); d = pSmin(d, pEl(m, { .15f, -.33f, .205f }, { .13f, .07f, .035f }), .05f); d = pSmin(d, pEl(m, { .395f, .05f, .01f }, { .055f, .10f, .135f }), .03f); d = pSmin(d, sdCaps(p, { 0, .06f, -.4f }, { 0, .10f, -.85f }, .20f), .035f);
     d = pSmin(d, pEl(m, { .200f, -.150f, -.170f }, { .105f, .150f, .180f }), .07f);   // cheeks: flat and firm
     // heavy lids that hang down on the outside, and under each eye a bag with a smaller one below it
