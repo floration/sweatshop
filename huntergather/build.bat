@@ -2,7 +2,8 @@
 rem Builds huntergather.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 rem Developer extras, both need Blender 5.3 and are not needed for a normal build:
-rem   export.req   rebuilds data\pack.bin (models, island, pictures). Holds "all", or "keep" to keep the pictures.
+rem   export.req   rebuilds data\pack.bin (models, island, pictures). Holds "all", or "keep" to keep the pictures,
+rem                or "kinds" to only take pictures of the families of finds.
 rem   styles.req   renders the art style pictures into styles\. Holds "draft" or "final", then what to render.
 setlocal
 cd /d "%~dp0"

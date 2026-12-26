@@ -23,7 +23,8 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Dart rifle       $450. For the Animals wing, see below
 
 The first tools have one better version each, which gets at things the first one
-can't. There are 88 things to find, three stones to cut and 16 things in the sky.
+can't. There are more than 2,200 things to find, about 200 for each wing of the
+museum, three stones to cut and 16 things in the sky.
 
 OTHER PLACES
 A rowboat takes you to the island. The rest needs something bigger, from the
@@ -37,7 +38,7 @@ stall. Get in where it is parked and pick a place on the map.
                         the island, the jungle and the volcano
   Bicycle      $220     nearly twice as fast as running, comes along everywhere
 
-Every place has its own finds. The city has a flea market: three tables with two
+Every place has its own finds. The city has a flea market: three tables with four
 things each, new ones every day, some cheaper than what the stall at home pays
 for them. The collector there wants one certain thing a day and pays double.
 
@@ -72,23 +73,33 @@ gate. All of them are boarded up at first.
 You pick which one to open next: the first is free, each further one costs $25
 more than the last. The gate is chained shut until four wings are open; then you
 have the key and unlock it yourself, for free.
-Every wing shows one piece for now, and only takes finds that belong there.
-Bringing a new one swaps it with the old one. "Look at all 11 wings" on the title
-screen opens a finished museum to walk around in, without touching your save.
+Every wing is a hall with a place of its own for everything that belongs there:
+fifteen cases with fourteen pieces each, and a pedestal at the far end for your
+best one. Walk up to any case and all the new pieces from your bag go where they
+belong; doubles stay in the bag, for the stall. With nothing new to put away you
+look into the case instead: see what is missing, read about a piece, take it out
+or put it on the pedestal. "Look at all 11 wings" on the title screen opens a well
+filled museum to walk around in, without touching your save.
+
+The big stand in the middle of the entrance hall is waiting for a dinosaur. Its
+twelve parts are in the ground and in the rocks of six places, two in each, and
+turn up by themselves while you dig and mine there.
 
 Nobody pays to get in. Money comes only from selling finds.
 
 THE RATING
-The museum has up to five stars. Every wing gives up to 100 points: 40 for having
-a piece, up to 30 for its condition and up to 30 for its photo. The guest book in
-the hall lists what is still missing.
+The museum has up to five stars. Every wing gives up to 100 points: up to 60
+for how much is in it, up to 20 for the condition of the piece on the pedestal and
+up to 20 for its photo. The first pieces count most (a quarter full is worth half
+the points), and 100 pieces are enough for all 60. The guest book in the hall
+lists what is still missing.
 
   Condition  Clean a piece at the workbench in the hall: hold the left mouse
              button and scrub until the dirt is gone. A clean piece can then be
              restored by one of the villagers below, for money. Clean and
              restored pieces also sell for more.
   Photo      Take the camera, find one of the same kind out in the world, and get
-             it big and in the middle. One to three stars, 8 points each, and 6
+             it big and in the middle. One to three stars, 5 points each, and 5
              more in the right light: low sun for most things, moonlight for the
              night animals, rain for the snail. A small sun marks it. Things you
              dug up stay where they are, so you can come back when the light is
@@ -167,10 +178,6 @@ The picture has a tilt shift effect, as if it were a photo of a small model:
 sharp around the curator, soft in front and behind. Pause has a button for
 strong, soft or off.
 
-NOT IN YET
-Wings that hold a whole collection instead of one piece, with far more finds to
-fill them, and something very big for the middle of the hall. See PLAN.txt.
-
 BUILDING
 Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
 huntergather.exe and huntergather_prebuilt.exe. Raw C++17 and Vulkan, no
@@ -184,14 +191,21 @@ compiled again; otherwise the committed ones in src\spv are used.
               the lab and the office, sky.h and scope.inc the sky and the
               telescope, places.h the places, animals and breakages, places.inc
               the vehicles and the map, wild.inc the animals, detector, flea
-              market and repairs, tests.h, roomtests.h and placetests.h the
-              self-test
-  shaders\    GLSL
-  data\       pack.bin: models, the island, textures, icons. Goes into the exe
+              market and repairs, halls.inc the cases and the skeleton, saves.inc
+              the save, kinds.h the finds that come in families; tests.h,
+              roomtests.h, placetests.h and halltests.h are the self-test
+  shaders\    GLSL. skins.glsl paints the colors and patterns onto the families
+  data\       pack.bin: models, the island, textures, icons. Goes into the exe,
+              and so do the lists in data\kinds: one line for every find of the
+              212 families, with its colors, pattern, shape, where and when it is
+              found, and what it says about it. FORMAT.txt there explains it, so
+              new finds need no code and no new model
   tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,
-              items.py and items2.py for the finds, museum.py for the hall and
-              the wings, rooms.py for the other rooms, places.py for the places
-              and vehicles, animals.py for the animals)
+              items.py and items2.py for the first finds, kinds.py for the
+              families, museum.py for the entrance hall and the pedestal rooms,
+              halls.py for the halls, cases and the skeleton, rooms.py for the
+              other rooms, places.py for the places and vehicles, animals.py for
+              the animals)
   styles\     the art style pictures the look was picked from
 
 Models or the map changed? Write "all" into export.req (or "keep" to leave the
@@ -199,9 +213,9 @@ textures and icons as they are) and run build.bat.
 Self-test: put an empty file called autotest into obj\ and run build.bat. It
 plays through the rules and saves pictures in test_results\. With the word
 "rooms" in it, only the pictures of the six rooms are taken, with "places" only
-those of the places, vehicles and animals.
+those of the places, vehicles and animals, with "halls" only those of the wings.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
-over a hundred saves in different ways and writes how long everything took and
+some thirty saves in different ways and writes how long everything took and
 what each tool earns into test_results\log.txt. Takes two to three minutes.
 
 ART STYLE

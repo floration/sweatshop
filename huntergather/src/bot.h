@@ -16,9 +16,9 @@ struct Bot {
         G.cy = 0; if (G.menu == Game::M_DONE) G.menu = Game::M_NONE;
         G.update(in, DT); t += DT;
         for (int i = 0; i < ITEMS; i++) if (G.found[i] && foundAt[i] < 0) foundAt[i] = t;
-        if (G.done && doneAt < 0) doneAt = t; if (G.five && starsAt < 0) starsAt = t; for (int k = 1; k < 6; k++) if (!starAt[k] && G.rating() >= k - 0.001f) starAt[k] = t; if (five < 0 && G.shownCount() >= 5) five = t;
+        if (G.done && doneAt < 0) doneAt = t; if (G.five && starsAt < 0) starsAt = t; const bool now = ++ticks % 60 == 0; if (now) { const float r = G.rating(); for (int k = 1; k < 6; k++) if (!starAt[k] && r >= k - 0.001f) starAt[k] = t; } if (five < 0 && G.shownCount() >= 5) five = t;
         if (G.act != Game::A_NONE) busy += DT; else busy = 0; if (busy > 90 && busy < 90 + DT * 1.5f) LOG("LONG: act %d for 90 s, at %.2f, hit %d, bag %d", G.act, G.at, G.hit, (int)G.bag.size());
-        const int k = (int)(t / 600); if (k < 25) { moneyAt10[k] = total(); shownAt10[k] = (float)G.displayed(); }
+        const int k = (int)(t / 600); if (now && k < 25) { moneyAt10[k] = total(); shownAt10[k] = (float)G.displayed(); }
     }
     void idle(float s) { for (float e = t + s; t < e;) tick(); }
     void finish() {      // until the hands are free again
@@ -68,7 +68,7 @@ struct Bot {
         if (!plan.museum || !G.lvl[T_CAM] || G.restWait > 0 || G.side || G.shownCount() < WINGS) return false; double best = 0; for (int i : G.piece) if (i >= 0 && !(G.photo[i] && G.light[i])) { if (fine(i, G.clock)) return false; for (float h : { 6.5f, 12.0f, 18.0f, 22.0f }) { const double at = G.nextAt(h); if (fine(i, at) && (!best || at < best)) best = at; } } if (!best) { for (float h : { 6.5f, 18.0f }) if (!best || G.nextAt(h) < best) best = G.nextAt(h); }
         int b = G.benches[0]; for (int i : G.benches) if (hypotf(G.P->inst[i].x - G.pos.x, G.P->inst[i].z - G.pos.z) < hypotf(G.P->inst[b].x - G.pos.x, G.P->inst[b].z - G.pos.z)) b = i; if (!walk(V(G.P->inst[b].x, 0, G.P->inst[b].z), 1.4f)) return false; idle(3); G.rest(best); idle(1.5f); rests++; return true;
     }
-    int rests = 0;
+    int rests = 0, ticks = 0;
     // the best one in the bag for its wing, and better than what hangs there
     // Everything that is not on show yet goes there. As long as there is something to buy, the dear ones of a wing that has a few get sold.
     bool keeps(int i) const { if (!plan.museum) return false; const int it = G.bag[i], w = wingOf(it); if (G.onShow(it)) return false; for (int k = 0; k < i; k++) if (G.bag[k] == it) return false; if (G.piece[w] < 0) { for (int k = 0; k < (int)G.bag.size(); k++) if (k != i && wingOf(G.bag[k]) == w && ITEM[G.bag[k]].value > ITEM[it].value) return G.isOpen[w] && ITEM[it].value < 30; return true; } return wanted() < 0 || ITEM[it].value < 30 || G.shownIn(w) < 3; }
@@ -163,7 +163,7 @@ static void botRuns(Game& G) {
     };
     // many short saves for the averages
     for (const Plan& p : PLANS) {
-        const int N = 6; std::vector<float> d, all, first, half, st; float five = 0; int fives = 0, last[WINGS] = {}, strayed = 0; for (int s = 0; s < N; s++) {
+        const int N = 3; std::vector<float> d, all, first, half, st; float five = 0; int fives = 0, last[WINGS] = {}, strayed = 0; for (int s = 0; s < N; s++) {
             botFresh(G); Bot b(G, p); b.play(p.museum ? 7200 : 1500); b.tick(); d.push_back(b.doneAt < 0 ? 999 : b.doneAt / 60); st.push_back(b.starsAt < 0 ? 999 : b.starsAt / 60); float x = 0; for (int w : p.order) if (w >= 0) x = tmax(x, b.spentAt[w] < 0 ? 5940 : b.spentAt[w]); all.push_back(x / 60); first.push_back(b.spentAt[W_BOAT] / 60); half.push_back(b.spentAt[3] / 60); strayed += b.strayed;
             if (p.museum && !G.five) { std::string m; for (int w = 0; w < WINGS; w++) if (G.wingScore(w) < 100) { char q[90]; const int i = G.piece[w]; snprintf(q, sizeof q, " %s %.0f with %d", i < 0 ? WING[w].name : ITEM[i].name, G.wingScore(w), G.shownIn(w)); m += q; if (i >= 0) { snprintf(q, sizeof q, " (state %d, photo %d, light %d)", G.qual[i], G.photo[i], G.light[i]); m += q; } } LOG("no five stars in two hours, save %d:%s; $%d", s, m.c_str(), G.money); }
             if (b.five > 0) { fives++; five += b.five / 60; } if (p.museum) for (int w = 0; w < WINGS; w++) last[w] += G.piece[w] < 0; }

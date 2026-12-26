@@ -27,13 +27,13 @@ RULES THAT DO NOT CHANGE
     A day is 24 real minutes and a season three days, for now. Benches skip ahead
 
 3. WINGS THAT HOLD A COLLECTION
-[ ] Halls instead of single rooms: cases, tanks, walls of drawers, with space
+[x] Halls instead of single rooms: cases, tanks, walls of drawers, with space
     for 200 and more pieces in each wing. 11 wings make about 2,200 finds
-[ ] Finds made in families (one beetle model, many real species with their own
-    shape, colors, size, place, season and text), or that number is not doable
-[ ] The big empty stand in the hall gets something very big, put together from
-    parts
-[ ] Rating counts how full a wing is, not only its best piece
+[x] Finds made in families (one beetle model, many real species with their own
+    shape, colors, size, place, season and text): 212 families, 2,132 finds
+[x] The big empty stand in the hall gets something very big, put together from
+    parts: a dinosaur in twelve parts, two from each of six places
+[x] Rating counts how full a wing is, not only its best piece
 
 4. ROOMS WITH THEIR OWN GAME
 [x] Observatory above the Science wing: set up a telescope, point it, and

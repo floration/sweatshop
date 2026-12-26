@@ -16,7 +16,7 @@ void guestBook() {
         if (it < 0) { ui.text(isOpen[i] ? "Nothing on display yet" : "Still closed", x + 212, ty, 16, col(INK2)); ui.text("0", x + w - 40, ty, 17, col(INK2), 1); continue; }
         ui.icon(it, x + 170, ry + 2, 33); ui.text(ITEM[it].name, x + 212, ty, tmin(16.0f, 16 * 218 / ui.f->width(ITEM[it].name, 16)), col(INK)); snprintf(b, sizeof b, "%d of %d", shownIn(i), (int)HALL[i].size()); ui.text(b, x + 440, ty, 16, col(INK)); ui.text(STATE[qual[it]], x + 540, ty, 16, col(qual[it] >= 2 ? GREENB : qual[it] ? SKYB : INK2), 0, 0.03f); starsAt(x + 648, ry + 6, 25, (float)photo[wild(it)], 3); sunMark(x + 728, ry + 5, 27, photo[wild(it)] && light[wild(it)]); snprintf(b, sizeof b, "%d", sc); ui.text(b, x + w - 40, ty, 17, col(sc == 100 ? GREENB : INK), 1, 0.04f);
     }
-    ui.text("Up to 60 points for how much a wing shows, 100 pieces are enough. The best piece on the pedestal adds up to 20 for its", x + 32, y + h - 44, 15, col(INK2)); ui.text("condition and up to 20 for its photo.", x + 32, y + h - 22, 15, col(INK2));
+    ui.text("Up to 60 points for how much a wing shows, 100 pieces are enough. The piece on the pedestal adds up to", x + 32, y + h - 44, 15, col(INK2)); ui.text("20 for its condition and up to 20 for its photo.", x + 32, y + h - 22, 15, col(INK2));
 }
 
 // what one has: in the bag and on the pedestals, every kind once. The things in the cases stay where they are
