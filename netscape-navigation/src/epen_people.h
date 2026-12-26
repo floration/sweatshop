@@ -4,7 +4,7 @@
 #include "epen_play.h"
 
 enum { EM_SKIN = 1, EM_TOP, EM_BOTTOM, EM_TRIM, EM_HAIR, EM_SHOE, EM_METAL, EM_GLASS, EM_DARK, EM_FUR, EM_WHITE, EM_GOLD, EM_FEATHER, EM_WINE,
-    EH_SKIN = 30, EH_HAIR, EH_EYE, EH_PUPIL, EH_LIP, EH_TOOTH, EH_FACE, EH_BROW, EH_JACKET, EH_SHIRT, EH_PANTS, EH_CHAIN, EH_LENS, EH_PHONE, EH_PANEL, EH_KEY, EH_LED, EH_RUBBER, EH_ZIP, EH_CORD };
+    EH_SKIN = 30, EH_HAIR, EH_EYE, EH_PUPIL, EH_LIP, EH_TOOTH, EH_FACE, EH_BROW, EH_JACKET, EH_SHIRT, EH_PANTS, EH_CHAIN, EH_LENS, EH_PHONE, EH_PANEL, EH_KEY, EH_LED, EH_RUBBER, EH_ZIP, EH_CORD, EH_STOP };
 enum { WR_TAILS, WR_MAID, WR_COOK, WR_VEST, WR_GOWN, WR_COAT, WR_SUIT, WR_ARMOR };
 enum { HA_SLICK, HA_BUN, HA_TOQUE, HA_BALD, HA_LONG, HA_BOB, HA_AFRO, HA_UPDO, HA_WAVY, HA_HELMET };
 enum { AR_HANG, AR_HIP, AR_TRAY, AR_PHONE, AR_GLASS, AR_BACK, AR_DUSTER };
@@ -150,24 +150,43 @@ static PHit epHead(V3 p, const EpFace& s) {                 // about one unit fr
     f.add(sdCaps(p, { -.04f, -.40f, .49f }, { .04f, -.40f, .49f }, .014f), EH_CHAIN); f.add(sdCaps(m, { .27f, -.31f, .49f }, { .43f, -.02f, .20f }, .013f), EH_CHAIN);
     return f.o;
 }
-// A right hand around something upright that is R thick: the palm at -x, four fingers around the front, the thumb around the back
-static float epFist(V3 p, float R) {
-    float d = pEl(p, { -R - .012f, .008f, -.004f }, { .019f, .036f, .044f }); const float k = R + .008f; auto at = [&](float deg, float z, float r) { const float a = deg * PI_ / 180; return V3{ r * cosf(a), r * sinf(a), z }; };
-    for (int i = 0; i < 4; i++) { const float z = .033f - i * .0222f, end = i == 3 ? 325.f : i == 0 ? 338.f : 345.f; float g = 9; for (int j = 0; j < 4; j++) { const float a = mixf(188, end, j / 4.f), b = mixf(188, end, (j + 1) / 4.f); g = std::min(g, sdCaps(p, at(a, z, k), at(b, z - .002f, k), .0112f - .0006f * j)); } d = pSmin(d, g, .0035f); }
-    float t = 9; for (int j = 0; j < 3; j++) { const float a = 165 - j * 34.f, b = a - 34; t = std::min(t, sdCaps(p, at(a, .022f + .010f * j, k + .002f), at(b, .032f + .010f * j, k + .002f), .0135f - .001f * j)); }
-    return pSmin(d, t, .010f);
-}
-static const float EP_GRIP = .036f;                          // how thick the phone is where he holds it
-static void epPhone(RmForm& f, V3 p) {                       // as large as they were. Standing up, the hand is around 0, 0, 0, the keys look along -y
-    f.add(sdBox(p - V3{ 0, 0, .042f }, { .022f, .019f, .118f }) - .012f, EH_PHONE); f.add(sdBox(p - V3{ 0, -.0305f, .110f }, { .0255f, .0005f, .056f }) - .002f, EH_PANEL);
-    const V3 q = p - V3{ 0, -.033f, 0 }; if (q.z > .04f && q.z < .19f) {
-        const float x = q.x - clampv(roundf(q.x / .0165f), -1.f, 1.f) * .0165f, z = q.z - .066f - clampv(roundf((q.z - .066f) / .0125f), 0.f, 3.f) * .0125f; f.add(sdBox({ x, q.y, z }, { .0038f, .001f, .0020f }) - .0012f, EH_KEY);
-        f.add(sdBox(q - V3{ 0, 0, .124f }, { .020f, .0006f, .0065f }) - .001f, EH_LED); const float s = q.z - .149f - clampv(roundf((q.z - .149f) / .0065f), -1.f, 1.f) * .0065f; f.add(sdBox({ q.x, q.y, s }, { .012f, .0008f, .0010f }) - .0006f, EH_KEY);
+// The phone where he holds it: half its width and half its depth. It is much deeper than wide, as they were
+static const float EP_WIDE = .024f, EP_DEEP = .030f;
+// His right hand around it, 0, 0, 0 is the middle: the palm at -x, four fingers around the back (-y), the thumb on the keys (+y)
+struct EpFist {
+    static const int BENDS = 8; V3 finger[4][BENDS + 1], thumb[4];
+    static V3 on(float deg, float z, float off) {            // the point in this direction that is so far away from the phone
+        const float c = cosf(deg * PI_ / 180), s = sinf(deg * PI_ / 180); float r = .12f; for (int i = 0; i < 30; i++) r -= sdBox({ c * r, s * r, 0 }, { EP_WIDE - .006f, EP_DEEP - .006f, 1 }) - .006f - off; return { c * r, s * r, z };
     }
-    f.add(rmTube(p, { .018f, .006f, .165f }, { .018f, .006f, .205f }, .0110f, .0085f), EH_RUBBER); f.add(sdCaps(p, { .018f, .006f, .20f }, { .018f, .006f, .315f }, .0052f), EH_RUBBER); f.add(sdCaps(p, { .018f, .006f, .312f }, { .018f, .006f, .322f }, .0080f), EH_RUBBER);
+    EpFist() {
+        for (int i = 0; i < 4; i++) { const float z = .033f - i * .0222f, end = i == 3 ? 322.f : i == 0 ? 334.f : 342.f; for (int j = 0; j <= BENDS; j++) finger[i][j] = on(mixf(196, end, j / (float)BENDS), z - .006f * j / BENDS, .0095f); }
+        static const float T[4][2] = { { 168, .004f }, { 140, .010f }, { 118, .017f }, { 88, .024f } }; for (int j = 0; j < 4; j++) thumb[j] = on(T[j][0], T[j][1], .0110f);
+    }
+    float at(V3 p) const {
+        float d = pEl(p, { -EP_WIDE - .012f, .004f, -.004f }, { .019f, .036f, .044f });
+        for (auto& F : finger) { float g = 9; for (int j = 0; j < BENDS; j++) g = std::min(g, sdCaps(p, F[j], F[j + 1], .0112f - .0003f * j)); d = pSmin(d, g, .0035f); }
+        float t = 9; for (int j = 0; j < 3; j++) t = std::min(t, sdCaps(p, thumb[j], thumb[j + 1], .0135f - .001f * j)); return pSmin(d, t, .010f);
+    }
+};
+static float epFist(V3 p) { static const EpFist F; return F.at(p); }
+// The first one there was: a long deep box, the ear and the chin stand out and the keys lie in between. Standing up, the keys look along +y
+static void epPhone(RmForm& f, V3 p) {
+    const float out = sat((p.z - .098f) / .026f) + sat((-.012f - p.z) / .026f), front = EP_DEEP + .015f * out, back = -EP_DEEP - .004f, mid = p.z - .060f;
+    float d = (sdBox({ p.x, p.y - (front + back) / 2, mid }, { EP_WIDE - .005f, (front - back) / 2 - .005f, .120f }) - .005f) * .84f; const float cup = pEl(p, { 0, .049f, .153f }, { .015f, .012f, .020f }); d = std::max(d, -cup);
+    const bool face_ = p.y > front - .014f && fabsf(p.x) < EP_WIDE - .0045f && p.z > -.058f && p.z < .178f, seam = fabsf(p.x) > EP_WIDE - .003f && (fabsf(p.y - .012f) < .0010f || fabsf(p.y + .020f) < .0010f);
+    const bool holes = face_ && fabsf(p.z - .153f) < .010f && fabsf(p.x) < .008f && hypotf(fractf(p.x / .005f + .5f) - .5f, fractf(p.z / .005f) - .5f) < .27f;
+    f.add(d, holes || seam ? EM_DARK : face_ ? EH_PANEL : EH_PHONE);
+    if (p.y > .02f) {
+        const float col = clampv(roundf(p.x / .0132f), -1.f, 1.f), row = clampv(roundf((.088f - p.z) / .0142f), 0.f, 6.f); f.add(sdBox({ p.x - col * .0132f, p.y - EP_DEEP - .0005f, p.z - .088f + row * .0142f }, { .0030f, .0018f, .0030f }) - .0008f, row == 3 && col < 0 ? EH_STOP : EH_KEY);
+        const V3 q = { p.x, p.y - front, p.z - .110f }; f.add(sdBox(q, { .0165f, .0006f, .0060f }) * .8f - .0006f, EM_DARK); const float n = clampv(roundf(p.x / .0055f), -2.f, 2.f); f.add(sdBox({ p.x - n * .0055f, q.y - .0008f, q.z }, { .0013f, .0004f, .0030f }) * .8f - .0004f, EH_LED);   // the number
+        f.add(sdBox({ p.x, p.y - front, p.z + .040f }, { .0110f, .0004f, .0016f }) - .0005f, EH_KEY); f.add(sdBox({ p.x, p.y - front, p.z + .051f }, { .0045f, .0004f, .0012f }) - .0006f, EM_DARK);
+    }
+    // the antenna: on the far corner, thick at first
+    const V3 a = { -.009f, -.017f, 0 }; f.add(slab(hypotf(p.x - a.x, p.y - a.y) - .0115f, p.z - .188f, .007f, .002f), EM_DARK); f.add(rmTube(p, a + V3{ 0, 0, .19f }, a + V3{ 0, 0, .205f }, .0105f, .0082f), EH_RUBBER); f.add(rmTube(p, a + V3{ 0, 0, .205f }, a + V3{ 0, 0, .250f }, .0082f, .0080f), EH_RUBBER); f.add(rmTube(p, a + V3{ 0, 0, .250f }, a + V3{ 0, 0, .262f }, .0080f, .0050f), EH_RUBBER); f.add(sdCaps(p, a + V3{ 0, 0, .26f }, a + V3{ 0, 0, .335f }, .0048f), EH_RUBBER);
 }
 struct EpHost {                                              // on the title: his back at the wall, the phone beside his face
-    static constexpr float HEAD = .245f, LOOKS = 1.05f; static V3 phone() { return { -.125f, -.265f, 1.375f }; }
+    static constexpr float HEAD = .245f, LOOKS = 1.05f, TURN = -.86f;   // TURN: the keys look at him, we get the side of the phone
+    static V3 phone() { return { -.125f, -.265f, 1.375f }; }
     static V3 head(V3 p) { return hvSpin(p - V3{ .015f, -.015f, 1.665f }, LOOKS) * (1 / HEAD); }
     static bool isHead(int m) { return m >= EH_SKIN && m <= EH_BROW; }
     static PHit map(V3 p) {
@@ -185,7 +204,7 @@ struct EpHost {                                              // on the title: hi
         }
         // his right arm: bent, the phone is up. His left one ends in his pocket
         const V3 c = phone(), wrist = { c.x - .052f, c.y + .055f, c.z - .055f }, elbow = { -.285f, -.080f, 1.125f }; d = pSmin(rmTube(p, { -.225f, .02f, 1.375f }, elbow, .078f, .066f), rmTube(p, elbow, wrist - norm(wrist - elbow) * .040f, .066f, .050f), .03f) + .004f * sinf(p.z * 55 + p.x * 30); f.add(d * .9f, EH_JACKET);
-        const float off_ = len(p - c - V3{ 0, 0, .10f }) - .28f; if (off_ > .15f) f.add(off_, EH_PHONE); else f.add(rmTube(p, wrist - norm(wrist - elbow) * .050f, wrist - norm(wrist - elbow) * .022f, .045f, .043f) + .002f * sinf(atan2f(p.y - wrist.y, p.x - wrist.x) * 18), EH_JACKET), f.add(pSmin(rmTube(p, wrist - norm(wrist - elbow) * .05f, c + V3{ -EP_GRIP - .012f, .012f, -.022f }, .031f, .028f), epFist(p - c, EP_GRIP), .012f), EH_SKIN), epPhone(f, p - c);
+        const float off_ = len(p - c - V3{ 0, 0, .10f }) - .28f; if (off_ > .15f) f.add(off_, EH_PHONE); else f.add(rmTube(p, wrist - norm(wrist - elbow) * .050f, wrist - norm(wrist - elbow) * .022f, .045f, .043f) + .002f * sinf(atan2f(p.y - wrist.y, p.x - wrist.x) * 18), EH_JACKET), f.add(pSmin(rmTube(p, wrist - norm(wrist - elbow) * .05f, c + hvSpin({ -EP_WIDE - .014f, .004f, -.022f }, -TURN), .031f, .028f), epFist(hvSpin(p - c, TURN)), .012f), EH_SKIN), epPhone(f, hvSpin(p - c, TURN));
         const V3 e2 = { .300f, .02f, 1.125f }; f.add((pSmin(rmTube(p, { .225f, .02f, 1.375f }, e2, .078f, .064f), rmTube(p, e2, { .222f, -.090f, .985f }, .064f, .052f), .03f) + .004f * sinf(p.z * 55 - p.x * 30)) * .9f, EH_JACKET);
         f.add(rmTube(p, { .222f, -.090f, .985f }, { .211f, -.092f, .950f }, .044f, .040f) + .002f * sinf(atan2f(p.y + .091f, p.x - .216f) * 18), EH_JACKET); f.add(rmTube(p, { .213f, -.092f, .960f }, { .165f, -.090f, .865f }, .031f, .036f), EH_SKIN);   // into the pocket of his jeans
         f.add(std::max(pSmin(pEl(p, { .158f, -.082f, .830f }, { .066f, .054f, .095f }), rmTube(p, { .095f, .01f, .88f }, { .115f, -.02f, .45f }, .098f, .080f), .03f), p.z - .888f), EH_PANTS);
@@ -194,9 +213,10 @@ struct EpHost {                                              // on the title: hi
     }
 };
 // the lower right corner of the game: the phone again, seen by the one who holds it, so the keys are on this side
+static const V3 EP_HELD_MID = { -.055f, .02f, .070f }; static const float EP_HELD_SIZE = .54f;   // what the picture of it shows
 static PHit epHeld(V3 p) {
-    RmForm f; epPhone(f, { p.x, -p.y, p.z }); const V3 a = { -EP_GRIP - .014f, .014f, -.020f }, b = { -.105f, .10f, -.085f }, c = { -.23f, .26f, -.24f };
-    f.add(pSmin(rmTube(p, a, b, .028f, .032f), epFist(p, EP_GRIP), .012f), EH_SKIN); f.add(rmTube(p, b, b + (c - b) * .18f, .045f, .045f) + .002f * sinf(atan2f(p.z - b.z, p.x - b.x) * 16), EH_JACKET); f.add(rmTube(p, b + (c - b) * .12f, c, .052f, .075f) + .003f * sinf(p.z * 70), EH_JACKET); f.o.d *= .9f; return f.o;
+    p = hvSpin(p, .40f); RmForm f; epPhone(f, p); const V3 a = { -EP_WIDE - .014f, .010f, -.020f }, b = { -.105f, .10f, -.085f }, c = { -.23f, .26f, -.24f };
+    f.add(pSmin(rmTube(p, a, b, .028f, .032f), epFist(p), .012f), EH_SKIN); f.add(rmTube(p, b, b + (c - b) * .18f, .045f, .045f) + .002f * sinf(atan2f(p.z - b.z, p.x - b.x) * 16), EH_JACKET); f.add(rmTube(p, b + (c - b) * .12f, c, .052f, .075f) + .003f * sinf(p.z * 70), EH_JACKET); f.o.d *= .9f; return f.o;
 }
 
 // ------------------------------------------------------------------ what everybody is made of
@@ -232,7 +252,7 @@ static HvSkin epSkin(int m, V3 p, V3 n, const EpLook* L) {
         C4 c = mixc(hex(0x24406C), hex(0x6C94C4), sat(.25f + .45f * g * sat(-n.y) + .25f * bNoise(p.x * 260, p.z * 70, 307))); if (p.x > .085f && p.y < 0 && (fabsf(p.z - .872f) < .0025f || fabsf(p.z - .880f) < .0025f)) c = hex(0xE0A040); return { c, 5, .03f, 0 };
     }
     case EH_SHIRT: return { hex(0xF8F8FC), 5, .02f, .06f }; case EH_ZIP: return { hex(0xC8CCD8), 40, .8f, 0 }; case EH_CORD: return { hex(0xF4F0E4), 5, .05f, .05f };
-    case EH_CHAIN: return { hex(0xF0B838), 30, .8f, 0 }; case EH_LENS: return { hex(0x382048), 50, .9f, 0 }; case EH_PHONE: return { mixc(hex(0xB8B8B0), hex(0xD0D0C8), g), 16, .18f, 0 }; case EH_PANEL: return { hex(0x202028), 24, .3f, 0 }; case EH_KEY: return { hex(0xF0F0E8), 20, .2f, .12f }; case EH_LED: return { hex(0xFF2818), 20, .3f, .7f }; case EH_RUBBER: return { hex(0x28282E), 14, .3f, 0 }; case EM_DARK: return { hex(0x2C1C14), 20, .3f, 0 };
+    case EH_CHAIN: return { hex(0xF0B838), 30, .8f, 0 }; case EH_LENS: return { hex(0x382048), 50, .9f, 0 }; case EH_PHONE: return { mixc(hex(0xA4A498), hex(0xBCBCB0), g), 16, .18f, 0 }; case EH_PANEL: return { hex(0x383A42), 24, .3f, 0 }; case EH_STOP: return { hex(0xE02818), 20, .3f, .2f }; case EH_KEY: return { hex(0xF0F0E8), 20, .2f, .12f }; case EH_LED: return { hex(0xFF2818), 20, .3f, .7f }; case EH_RUBBER: return { hex(0x28282E), 14, .3f, 0 }; case EM_DARK: return { hex(0x2C1C14), 20, .3f, 0 };
     }
     return { hex(0xFF00FF), 5, 0, 0 };
 }

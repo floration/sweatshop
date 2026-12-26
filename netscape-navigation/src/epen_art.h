@@ -99,7 +99,7 @@ struct EpArt {
         for (int i = 0; i < EP_PROPS; i++) { prop[i] = hvSprite(104, [i](V3 p) { return epProp(i, p); }, { 0, -1, i == EP_LAMP ? -.10f : .16f }, { 0, 0, 1 }, { 0, 0, SIZE[i] / 2 - .02f }, SIZE[i], [&, i](int m, V3 p, V3 n) { return i == EP_ARMOR ? epSkin(m, p, n, &EP_CAST[EP_KNIGHT]) : epThing(m, p, n, 0, &oilWord); }, 2); ++done; }
         for (int i = 0; i < EP_OILS; i++) { oil[i] = hvSprite(72, [i](V3 p) { return epOil(i, p); }, { .25f, -1, .25f }, { 0, 0, 1 }, { 0, 0, .16f }, .36f, [&, i](int m, V3 p, V3 n) { return epThing(m, p, n, i, &oilWord); }, 3); ++done; }
         auto him = [](int m, V3 p, V3 n) { return epSkin(m, p, n, nullptr); }; for (int i = 0; i < 4; i++) { const EpFace s = { i == 3 ? 0.f : 1.f - i, i == 3 ? .30f : .42f, i == 3 }; face_[i] = hvSprite((int)(31 * k), [s](V3 p) { return epHead(p, s); }, { 0, -1, .02f }, { 0, 0, 1 }, { 0, 0, .02f }, 1.22f, him, 4); ++done; }
-        held = hvSprite((int)(96 * k), [](V3 p) { return epHeld(hvSpin(p, .12f)); }, { -.10f, 1, .62f }, { 0, 0, 1 }, { -.055f, .02f, .055f }, .50f, him, 3); ++done;
+        held = hvSprite((int)(104 * k), epHeld, { -.10f, 1, .62f }, { 0, 0, 1 }, EP_HELD_MID, EP_HELD_SIZE, him, 3); ++done;
     }
     void make() { const double t0 = nowMs(); walls.make(); cast(); EpTitle(words, w, h).make(title, done); ms = nowMs() - t0; ok = true; }
 };

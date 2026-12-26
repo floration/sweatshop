@@ -79,7 +79,7 @@ struct EpWin : Win {
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) low[(size_t)(y0 + y) * LW + x0 + x] = view.px[(size_t)y * W + x];
         ClipTo c({ x0, y0, W, H }); const float walk_ = std::min(1.f, g->pace / 4); const HvSpr& s = art->held; const int hx = LW / 2 - s.n / 2 + (int)(5 * k * walk_ * sinf(g->bob * PI_)) + (int)(48 * k), hy = y0 + H - s.n + (int)(4 * k + 3 * k * walk_ * fabsf(cosf(g->bob * PI_)) - 3 * k * smooth(0, .15f, g->call) * smooth(1.8f, 1.65f, g->call)); RoomWin::stamp(s, hx, hy);
         if (g->call > 0) {                                   // waves on both sides of the antenna, one after the other
-            const float ax = hx + s.n * .357f, ay = hy + s.n * .03f + 2 * k; const int e = std::max(1, (int)(k * 1.2f)), n = 1 + (int)((1.8f - g->call) * 6) % 3; for (int i = 1; i <= n; i++) for (float a = -.75f; a <= .75f; a += .06f) for (int d : { -1, 1 }) fillB((int)(ax + d * (4 + i * 4.5f) * k * cosf(a)), (int)(ay + (4 + i * 4.5f) * k * sinf(a)), e, e, 0xF8E060);
+            const float ax = hx + s.n * .405f, ay = hy + s.n * .05f + 2 * k; const int e = std::max(1, (int)(k * 1.2f)), n = 1 + (int)((1.8f - g->call) * 6) % 3; for (int i = 1; i <= n; i++) for (float a = -.75f; a <= .75f; a += .06f) for (int d : { -1, 1 }) fillB((int)(ax + d * (4 + i * 4.5f) * k * cosf(a)), (int)(ay + (4 + i * 4.5f) * k * sinf(a)), e, e, 0xF8E060);
         }
         if (waits()) ditherB(x0, y0, W, H, 0);
     }
