@@ -2,7 +2,7 @@
 // it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
 #pragma once
 
-static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "simp", "hateris" };
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "simp", "epen", "hateris" };
 
 static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
 static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
@@ -64,6 +64,10 @@ static void takeShots() {
     {   // the middle of the city, when some of them have already done well
         const auto kept = GS.simp; GS.simp.clear(); auto* w = (SimpWin*)openGame("simp"); while (!w->art->ok) Sleep(10); frames(20); key(VK_SPACE); frames(2); key(VK_RETURN); frames(2); for (int i = 0; i < SC_GIRLS; i++) { w->t.given[i] = SC_STEP[(i + 1) % 5]; w->rebuild(i); } w->t.day = 41; w->look(12, 16); frames(20); takeShot("simp", inside(w, SC_W, SC_H), .75f, 64, DI_DIFFUSE);
         w->t.given[2] = 212; w->t.money = 88; w->openGive(2); w->give(20); frames(12); takeShot("simp2", inside(w, SC_W, SC_H), .75f, 64, DI_DIFFUSE); GS.simp = kept; closeAll();
+    }
+    {   // the title, and somebody in a corridor who does not know anything
+        auto* w = (EpWin*)openGame("epen"); while (!w->art->ok) Sleep(10); frames(1); w->t = 1; frames(1); takeShot("epen2", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); w->begin(5); frames(40); EpGame& b = *w->g; EpWho q = b.who[0]; q.kind = 4; for (auto& R : b.h.rooms) if (R.hall && R.w > 20) { b.x = R.x + 3; b.y = R.y + 1; b.yaw = 0; q.x = b.x + 1.7f; q.y = b.y - .25f; break; } q.wait = 99; b.who = { q }; b.vx = b.vy = 0; key(VK_SPACE); frames(2);
+        w->say("I have walked down this corridor eleven times. I was very good every time.", 9, "TOP MODEL"); frames(1); takeShot("epen", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); closeAll();
     }
     { auto* w = (HaterisWin*)openGame("hateris"); key(VK_RETURN); frames(2); for (int i = 0; i < 11 && w->st == HaterisWin::PLAY; i++) { hateBot(w->pit); if (w->pit.over) break; w->piece(); } frames(20); takeShot("hateris", whole(w), .7f, 48, 0); closeAll(); }
 }

@@ -102,6 +102,12 @@ CONTROLS
                    earn $160 a day, the rent is $280 every 7 days, and you can sell your
                    things. Her home grows at $40, $150, $400 and $900. Watch what happens
                    when all twelve have a tower. The city is saved
+  Epenstein3D      find the bottle of baby oil, every hinge in the house needs it. Arrows
+                   or WASD walk and turn, Shift runs, Space or E opens a door or talks to
+                   somebody, Ctrl or a click squirts the can (it is empty). P pauses, F2
+                   starts again. Servants often say which way it is, and FACING in the bar
+                   at the bottom is the compass. About 90 rooms, new ones every game, and
+                   no enemies
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -174,7 +180,8 @@ BUILDING
   clean how long Hoover! takes players of low, normal and high skill (48 runs each) and a
   tool assisted search (5 runs); the CLEAR lines in test_results\test.log, with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
-  in 150 cities), with simp only SimpCity 2027 (all newspapers, 700 days), with wagon only The Wagon Queen (1200 vacations), with cards only the
+  in 150 cities), with simp only SimpCity 2027 (all newspapers, 700 days),
+  with epen only Epenstein3D (150 houses, a bot finds the bottle 40 times), with wagon only The Wagon Queen (1200 vacations), with cards only the
   card backs, with record whether the top ten of The Wagon Queen can be beaten (90 seconds;
   Gary can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
@@ -334,6 +341,13 @@ WHERE THINGS ARE
   src\simp_faces.h      the portraits: 3D heads, one row of numbers for each streamer
   src\simp_city.h       how every building is painted. src\simp_paper.h: the newspaper, its
                    photos and the title
+  src\epen.h       Epenstein3D: the window and its pages. src\test_epen.h plays it
+  src\epen_words.h      everything anybody says in it, one line each
+  src\epen_play.h       the house, the doors, the people walking about, the bot
+  src\epen_view.h       the walls and the people on the screen. src\epen_art.h: wall
+                   pictures, furniture, bottles
+  src\epen_people.h     the servants, the models and Walt. src\epen_title.h: New York at
+                   night. src\epen_logo.h: the lettering
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet

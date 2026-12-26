@@ -1,0 +1,201 @@
+// epen_people.h - everybody in Epenstein3D as 3D models: the servants, the top models, the owner, and the oil can in his hand.
+// They stand at 0, 0 on z = 0 and look along -y, so their right hand is at -x. Meters. All of them are invented.
+#pragma once
+#include "epen_play.h"
+
+enum { EM_SKIN = 1, EM_TOP, EM_BOTTOM, EM_TRIM, EM_HAIR, EM_SHOE, EM_METAL, EM_GLASS, EM_DARK, EM_FUR, EM_WHITE, EM_GOLD, EM_FEATHER, EM_WINE,
+    EH_SKIN = 30, EH_HAIR, EH_EYE, EH_PUPIL, EH_LIP, EH_TOOTH, EH_JACKET, EH_SHIRT, EH_PANTS, EH_CHAIN, EH_LENS, EH_COPPER, EH_TIP, EH_BRASS };
+enum { WR_TAILS, WR_MAID, WR_COOK, WR_VEST, WR_GOWN, WR_COAT, WR_SUIT, WR_ARMOR };
+enum { HA_SLICK, HA_BUN, HA_TOQUE, HA_BALD, HA_LONG, HA_BOB, HA_AFRO, HA_UPDO, HA_WAVY, HA_HELMET };
+enum { AR_HANG, AR_HIP, AR_TRAY, AR_PHONE, AR_GLASS, AR_BACK, AR_DUSTER };
+
+struct EpLook { int wear, hair, right, left; bool shades; u32 top, bottom, trim, hairC, skin, lip; };   // right, left: what their arms do
+static const int EP_RED = 9, EP_KNIGHT = 10;                 // the lady on the title, and the suit of armor
+static const EpLook EP_CAST[] = {
+    { WR_TAILS, HA_SLICK, AR_TRAY, AR_BACK, false, 0x20202C, 0x383844, 0xF4F0E8, 0xA8A8B0, 0xE8B090, 0xA06050 },     // the butler
+    { WR_MAID, HA_BUN, AR_DUSTER, AR_HIP, false, 0x4C5C80, 0x4C5C80, 0xF8F8F4, 0x603818, 0xE0A880, 0xB05048 },       // the maid, 56
+    { WR_COOK, HA_TOQUE, AR_HANG, AR_HANG, false, 0xF0F0EC, 0x586878, 0xC83028, 0x382818, 0xC88860, 0x904840 },      // the cook
+    { WR_VEST, HA_BALD, AR_BACK, AR_BACK, false, 0xA82028, 0x282830, 0xF0E8D8, 0xE8E8E8, 0xE8B498, 0xA06050 },       // the footman. He has been here the longest
+    { WR_GOWN, HA_LONG, AR_HIP, AR_HANG, false, 0xD8A020, 0xD8A020, 0xFFE890, 0x100C10, 0xB87850, 0xA02030 },        // gold
+    { WR_COAT, HA_BOB, AR_HANG, AR_HANG, true, 0xF0ECE4, 0x181820, 0xD0C8C0, 0xE8D8A0, 0xF0C8A8, 0xC02030 },         // the coat with the insurance
+    { WR_SUIT, HA_AFRO, AR_PHONE, AR_HIP, false, 0xE8E4DC, 0xE8E4DC, 0x20A090, 0x180C08, 0x6C4028, 0x902838 },       // on the telephone
+    { WR_SUIT, HA_SLICK, AR_HIP, AR_HANG, true, 0x18A0A8, 0x18A0A8, 0xF87098, 0x301C0C, 0xD89868, 0xA05848 },        // he is one, too
+    { WR_GOWN, HA_UPDO, AR_GLASS, AR_HIP, false, 0x7030A0, 0x7030A0, 0xC890F0, 0xB03810, 0xF0C4A8, 0xB01840 },       // purple
+    { WR_GOWN, HA_WAVY, AR_HIP, AR_HANG, false, 0xD81020, 0xD81020, 0xFF6050, 0xF0C850, 0xF0BC98, 0xC01020 },        // the lady in red
+    { WR_ARMOR, HA_HELMET, AR_HANG, AR_HANG, false, 0xA0A8B4, 0xA0A8B4, 0x707884, 0, 0xA0A8B4, 0 },
+};
+static_assert(EpGame::SERVANTS + EpGame::MODELS == EP_RED, "everybody has a row");
+
+struct EpBody {
+    const EpLook& L; float stride = 0;                       // stride: how far the legs are apart, -1 to 1
+    bool lady() const { return L.wear == WR_GOWN || L.wear == WR_COAT || L.wear == WR_MAID || L.hair == HA_AFRO; }
+    bool skirt() const { return L.wear == WR_GOWN || L.wear == WR_MAID; }
+
+    void hand(RmForm& f, V3 q, V3 wrist, V3 to) const {      // a palm with four fingers next to each other, and a thumb
+        const V3 d = norm(to - wrist), a = wrist + d * .015f, b = wrist + d * .10f;
+        if (&L == &EP_CAST[EP_RED]) {                        // she is seen from close up, so all five are there
+            const V3 o = norm(hvCross(d, { 1, 0, 0 })); float k = sdCaps(q, a, wrist + d * .060f, .020f); k = pSmin(k, sdCaps(q, wrist + d * .055f + o * .014f, wrist + d * .055f + o * -.014f, .013f), .01f);
+            static const float LONG[] = { .066f, .076f, .072f, .056f }; for (int i = 0; i < 4; i++) { const V3 s = wrist + d * .058f + o * ((1.5f - i) * .0145f); k = pSmin(k, sdCaps(q, s, s + d * LONG[i] + o * ((1.5f - i) * .004f) + V3{ -.006f, 0, 0 }, .0066f), .003f); }
+            f.add(pSmin(k, sdCaps(q, wrist + d * .022f + o * .014f, wrist + d * .072f + o * .040f, .0078f), .008f), EM_SKIN); return;
+        }
+        f.add(sdCaps(q, a, b, .024f), L.wear == WR_ARMOR ? EM_TOP : EM_SKIN);
+        f.add(sdCaps(q, wrist + d * .02f, wrist + d * .06f + V3{ -.034f, -.012f, .0f }, .011f), L.wear == WR_ARMOR ? EM_TOP : EM_SKIN);
+    }
+    void arm(RmForm& f, V3 q, int pose, float swing) const { // q.x: away from the body
+        const float w = lady() ? .150f : .195f; const V3 s = { w, .01f, 1.385f }; V3 e, h, to;
+        switch (pose) {
+        case AR_HIP: e = { w + .165f, .06f, 1.175f }; h = { .180f, -.005f, 1.035f }; to = { .10f, -.075f, .985f }; break;
+        case AR_TRAY: case AR_DUSTER: case AR_GLASS: e = { w + .05f, -.02f, 1.13f }; h = { w + .01f, -.24f, 1.17f }; to = { w - .02f, -.40f, 1.20f }; break;
+        case AR_PHONE: e = { w + .13f, -.09f, 1.20f }; h = { .150f, -.080f, 1.46f }; to = { .115f, -.050f, 1.60f }; break;
+        case AR_BACK: e = { w + .07f, .10f, 1.14f }; h = { .09f, .175f, 1.02f }; to = { -.02f, .185f, 1.0f }; break;
+        default: e = { w + .055f, .03f + .04f * swing, 1.12f }; h = { w + .055f, -.03f - .14f * swing, .885f }; to = { w + .045f, -.05f - .18f * swing, .78f };
+        }
+        const bool bare = L.wear == WR_GOWN; const float r = L.wear == WR_COAT ? .070f : bare ? .034f : .047f, r2 = L.wear == WR_COAT ? .064f : bare ? .026f : .036f;
+        float d = pSmin(rmTube(q, s, e, r, (r + r2) / 2), rmTube(q, e, h, (r + r2) / 2, r2), .02f); if (L.wear == WR_COAT) d -= .008f * sinf(q.z * 90 + q.x * 60);
+        f.add(d, bare ? EM_SKIN : L.wear == WR_VEST ? EM_TRIM : L.wear == WR_COAT ? EM_FUR : EM_TOP); if (!bare && L.wear != WR_COAT) f.add(rmTube(q, h - norm(h - e) * .012f, h, r2 + .003f, r2 + .003f), L.wear == WR_TAILS || L.wear == WR_MAID || L.wear == WR_SUIT ? EM_WHITE : EM_TOP);
+        hand(f, q, h, to); const V3 p = h + norm(to - h) * .085f;
+        if (pose == AR_TRAY) { const V3 t = q - V3{ p.x - .03f, p.y - .05f, p.z + .045f }; f.add(slab(hypotf(t.x, t.y) - .165f, t.z, .008f, .004f), EM_METAL); f.add(std::max(pEl(t, { 0, 0, .005f }, { .115f, .115f, .10f }), -t.z), EM_METAL); f.add(len(t - V3{ 0, 0, .115f }) - .016f, EM_GOLD); }
+        if (pose == AR_DUSTER) { f.add(sdCaps(q, p + V3{ 0, .01f, -.09f }, p + V3{ 0, -.03f, .16f }, .010f), EM_GOLD); f.add(pEl(q, p + V3{ 0, -.05f, .27f }, { .065f, .065f, .13f }) + .012f * sinf(q.z * 95) * sinf(q.x * 80), EM_FEATHER); }
+        if (pose == AR_GLASS) { const V3 g = q - p - V3{ 0, -.01f, 0 }; f.add(sdCaps(g, { 0, 0, -.05f }, { 0, 0, .055f }, .005f), EM_GLASS); f.add(slab(hypotf(g.x, g.y) - .032f, g.z + .055f, .004f, .002f), EM_GLASS); f.add(rmTube(g, { 0, 0, .075f }, { 0, 0, .16f }, .020f, .026f), g.z > .13f ? EM_GLASS : EM_WINE); }
+        if (pose == AR_PHONE) { const V3 g = q - V3{ .105f, -.055f, 1.575f }; f.add(sdBox(g, { .017f, .026f, .085f }) - .006f, EM_DARK); f.add(sdCaps(g, { 0, .015f, .08f }, { 0, .015f, .22f }, .006f), EM_DARK); }   // it is 1997: with an antenna
+    }
+    void head(RmForm& f, V3 p) const {
+        const V3 c = { 0, -.012f, 1.60f }, s = { fabsf(p.x), p.y, p.z };
+        if (L.hair == HA_HELMET) { f.add(pEl(p, c + V3{ 0, 0, .01f }, { .105f, .125f, .145f }), fabsf(p.z - 1.625f) < .011f && p.y < -.03f && fabsf(p.x) < .075f ? EM_DARK : EM_TOP); f.add(sdCaps(p, { 0, .08f, 1.74f }, { 0, .16f, 1.78f }, .025f), EM_FEATHER); f.add(sdCaps(p, { 0, .16f, 1.78f }, { 0, .22f, 1.62f }, .035f), EM_FEATHER); return; }
+        float d = pEl(p, c + V3{ 0, .01f, .018f }, { .077f, .094f, .102f }); d = pSmin(d, pEl(p, c + V3{ 0, -.022f, -.058f }, { lady() ? .052f : .060f, .064f, .062f }), .035f);
+        d = pSmin(d, sdCaps(p, c + V3{ 0, -.092f, .012f }, c + V3{ 0, lady() ? -.102f : -.110f, lady() ? -.012f : -.018f }, lady() ? .0065f : .010f), .012f); d = pSmin(d, pEl(s, c + V3{ .078f, .015f, .0f }, { .012f, .020f, .028f }), .008f);
+        d = pSmin(d, sdCaps(p, { 0, .015f, 1.40f }, { 0, .005f, 1.52f }, lady() ? .042f : .054f), .03f); f.add(d, EM_SKIN);
+        if (L.shades) { for (float x : { -.034f, .034f }) f.add(pEl(p, c + V3{ x, -.088f, .024f }, { .029f, .020f, .020f }), EM_DARK); f.add(sdCaps(s, c + V3{ .055f, -.07f, .028f }, c + V3{ .082f, .01f, .024f }, .005f), EM_DARK); }
+        const float open = std::min(c.y - .028f - p.y, c.z + (L.hair == HA_WAVY ? .078f - .35f * fabsf(p.x + .02f) : .064f) - p.z); auto cap = [&](float a, float b, float h) { return std::max(pEl(p, c + V3{ 0, .018f, .032f }, { a, b, h }), open); }; float k = 9;
+        switch (L.hair) {
+        case HA_SLICK: k = cap(.086f, .104f, .102f); break;
+        case HA_BUN: k = pSmin(cap(.087f, .104f, .102f), len(p - c - V3{ 0, .085f, .095f }) - .048f, .01f); f.add(std::max(hypotf(p.x / 1.0f, p.z - c.z - .115f) - .055f, fabsf(p.y - c.y + .045f + (p.z - c.z) * .1f) - .008f) * .8f, EM_WHITE); break;
+        case HA_TOQUE: k = cap(.084f, .102f, .090f); f.add(slab(hypotf(p.x, p.y - c.y - .015f) - .088f, p.z - c.z - .125f, .045f, .01f), EM_WHITE); f.add(pEl(p, c + V3{ .01f, .02f, .215f }, { .122f, .122f, .075f }) + .008f * sinf(atan2f(p.y, p.x) * 10), EM_WHITE); break;
+        case HA_BALD: k = std::max(cap(.090f, .106f, .085f), p.z - c.z - .035f); f.add(sdCaps(s, c + V3{ 0, -.100f, -.035f }, c + V3{ .045f, -.080f, -.055f }, .012f), EM_HAIR); break;
+        case HA_LONG: k = cap(.090f, .106f, .106f); k = pSmin(k, rmBlock(p, { 0, .055f, 1.40f }, { .085f, .034f, .215f }, .03f), .04f); break;
+        case HA_BOB: k = pSmin(cap(.094f, .110f, .108f), std::max(pEl(p, c + V3{ 0, .02f, -.025f }, { .106f, .100f, .095f }), c.y - .032f - p.y), .02f); break;
+        case HA_AFRO: k = std::max(pEl(p, c + V3{ 0, .035f, .055f }, { .165f, .150f, .155f }), std::min(c.y - .020f - p.y, c.z + .055f - p.z)) + .006f * sinf(p.x * 120) * sinf(p.z * 120); break;
+        case HA_UPDO: k = pSmin(cap(.088f, .106f, .104f), pEl(p, c + V3{ .01f, .045f, .155f }, { .070f, .075f, .085f }), .03f); break;
+        case HA_WAVY: { k = cap(.092f, .108f, .108f); const float wave = .012f * sinf(p.z * 48); k = pSmin(k, sdCaps(s, { .083f + wave, -.005f, 1.61f }, { .108f + wave, .0f, 1.41f }, .034f), .03f); k = pSmin(k, rmBlock(p, { 0, .060f, 1.46f }, { .100f, .034f, .150f }, .03f), .03f); break; }
+        }
+        f.add(k * .9f, EM_HAIR);
+    }
+    PHit map(V3 p) const {
+        const float out = std::max(hypotf(p.x, p.y) - .56f, p.z - 2.12f); if (out > .10f) return { out, EM_TOP };
+        RmForm f; const V3 s = { fabsf(p.x), p.y, p.z }; const bool her = lady();
+        // chest, waist and hips
+        float d = pEl(p, { 0, .005f, 1.255f }, { her ? .130f : .165f, her ? .100f : .110f, .175f }); d = pSmin(d, pEl(p, { 0, .01f, 1.06f }, { her ? .098f : .140f, her ? .080f : .105f, .15f }), .05f);
+        d = pSmin(d, pEl(p, { 0, .015f, .925f }, { her ? .138f : .142f, .112f, .125f }), .05f); d = pSmin(d, sdCaps(s, { 0, .01f, 1.375f }, { her ? .125f : .165f, .01f, 1.375f }, her ? .042f : .058f), .04f);
+        const float turn = atan2f(p.y, p.x); int m = EM_TOP;
+        if (L.wear == WR_GOWN) m = p.z > 1.335f + .02f * cosf(p.x * 40) && !(fabsf(s.x - .085f) < .011f) ? EM_SKIN : EM_TOP; else if (L.wear == WR_TAILS || L.wear == WR_SUIT) m = p.y < 0 && s.x < .012f + .16f * sat(p.z - 1.06f) ? EM_TRIM : p.z < .90f ? EM_BOTTOM : EM_TOP; else if (L.wear == WR_VEST) m = p.z < .97f ? EM_BOTTOM : s.x > .15f ? EM_TRIM : EM_TOP;
+        f.add(d, m);
+        if (L.wear == WR_TAILS) { f.add(std::max(std::max(pEl(p, { 0, .02f, .98f }, { .160f, .135f, .34f }), .02f - p.y), std::max(.55f - p.z, .012f * smooth(.95f, .6f, p.z) - s.x)) * .8f, EM_TOP); f.add(pEl(s, { .022f, -.105f, 1.425f }, { .024f, .012f, .015f }), EM_DARK); }
+        if (L.wear == WR_SUIT) f.add(std::max(pEl(p, { 0, .012f, .97f }, { .160f, .130f, .21f }), p.z - 1.0f) * .9f, EM_TOP);
+        if (L.wear == WR_COOK) f.add(sdCaps(s, { 0, -.075f, 1.435f }, { .05f, -.045f, 1.455f }, .020f), EM_TRIM);
+        // legs, or what covers them
+        if (skirt()) {
+            const float wide = L.wear == WR_MAID ? .235f : .205f, R = mixf(wide, .128f, smooth(.05f, .98f, p.z)) + .010f * sinf(turn * 11) * smooth(.9f, .3f, p.z), y = p.y - .012f, o = std::max((hypotf(p.x, y * 1.12f) - R) * .8f, fabsf(p.z - .53f) - .47f); f.add(pSmin(o, d + .004f, .02f), p.z > 1.335f ? EM_SKIN : EM_BOTTOM);
+            if (L.wear == WR_MAID) f.add(std::max(std::max((hypotf(p.x, y * 1.12f) - R - .008f) * .8f, fabsf(p.z - .66f) - .33f), std::max(s.x - .115f, p.y)), EM_WHITE), f.add(std::max(d - .008f, std::max(std::max(s.x - .070f, p.y), fabsf(p.z - 1.15f) - .17f)), EM_WHITE);
+            for (float x : { -.07f, .07f }) f.add(pEl(p, { x, -.16f - x * stride * .5f, .035f }, { .034f, .070f, .030f }), EM_SHOE);
+        } else for (float x : { -1.f, 1.f }) {
+            const float a = x * stride; const V3 hip = { x * .078f, .01f, .90f }, knee = { x * .084f, -.03f - .11f * a, .50f }, foot = { x * .088f, .02f - .20f * a, .075f + .03f * std::max(0.f, -a) };
+            const float r = L.wear == WR_COAT ? .052f : .068f; f.add(pSmin(rmTube(p, hip, knee, r + .012f, r - .010f), rmTube(p, knee, foot, r - .010f, r - .016f), .02f), EM_BOTTOM); f.add(pEl(p, foot + V3{ 0, -.055f, -.035f }, { .046f, .110f, .042f }), L.wear == WR_ARMOR ? EM_TOP : EM_SHOE);
+        }
+        if (L.wear == WR_COAT) { const float R = .195f + .05f * smooth(1.2f, .5f, p.z), o = std::max((hypotf(p.x, p.y * 1.2f) - R) * .85f, fabsf(p.z - .93f) - .47f); f.add(pSmin(o, sdCaps(s, { 0, .01f, 1.40f }, { .12f, .0f, 1.38f }, .085f), .05f) + .010f * sinf(p.z * 80 + 3 * sinf(turn * 9)) * sinf(turn * 23), p.y < 0 && s.x < .012f ? EM_DARK : EM_FUR); }
+        if (L.wear == WR_ARMOR) { f.add(pEl(s, { .195f, .01f, 1.40f }, { .080f, .080f, .070f }), EM_TOP); f.add(slab(hypotf(p.x, p.y * 1.1f) - .165f, p.z - .93f, .035f, .01f), EM_TRIM); f.add(sdCaps(p, { -.29f, -.09f, .02f }, { -.29f, -.09f, 1.95f }, .013f), EM_GOLD); f.add(std::max(fabsf(p.y + .09f) - .012f, fabsf(p.x + .29f) * 2.2f + fabsf(p.z - 1.98f) - .15f) * .5f, EM_METAL); }
+        // from far away an arm or the head is only a ball: that is what makes it fast
+        auto near_ = [&](V3 c, float r) { const float b = len(p - c) - r; if (b < .10f) return true; f.add(b, EM_TOP); return false; };
+        if (near_({ -.24f, -.08f, 1.20f }, .50f)) arm(f, { -p.x, p.y, p.z }, L.right, stride); if (near_({ .24f, -.08f, 1.20f }, .50f)) arm(f, p, L.left, -stride); if (near_({ 0, .02f, 1.62f }, .27f)) head(f, p); f.o.d *= .85f; return f.o;
+    }
+};
+
+// ------------------------------------------------------------------ the owner
+struct EpFace { float look = 0, lids = .45f; bool glad = false; };   // look: -1 to 1, to his right and to his left
+static PHit epHead(V3 p, const EpFace& s) {                  // about one unit from chin to hair
+    RmForm f; const V3 m = { fabsf(p.x), p.y, p.z };
+    float d = pEl(p, { 0, .03f, .08f }, { .385f, .43f, .45f }); d = pSmin(d, pEl(p, { 0, -.05f, -.25f }, { .30f, .32f, .27f }), .12f); d = pSmin(d, pEl(p, { 0, -.27f, -.44f }, { .13f, .10f, .085f }), .07f);
+    d = pSmin(d, sdCaps(p, { 0, -.38f, .12f }, { 0, -.49f, -.07f }, .050f), .05f); d = pSmin(d, len(p - V3{ 0, -.50f, -.085f }) - .078f, .03f); d = pSmin(d, pEl(m, { .065f, -.44f, -.095f }, { .050f, .055f, .040f }), .03f);   // quite a nose
+    d = pSmin(d, pEl(m, { .20f, -.29f, -.10f }, { .11f, .09f, .09f }), .07f); d = pSmin(d, pEl(m, { .15f, -.33f, .205f }, { .13f, .07f, .035f }), .05f); d = pSmin(d, pEl(m, { .395f, .05f, .01f }, { .055f, .10f, .135f }), .03f); d = pSmin(d, sdCaps(p, { 0, .06f, -.4f }, { 0, .10f, -.85f }, .21f), .08f);
+    d += .0045f * sinf((p.z + .12f * p.x * p.x) * 85) * smooth(.24f, .29f, p.z) * smooth(.46f, .40f, p.z) * smooth(-.2f, -.3f, p.y); f.add(d, EH_SKIN);
+    for (float x : { -.150f, .150f }) { const V3 c = { x, -.335f, .085f }; f.add(pEl(p, c, { .085f, .075f, .062f }), EH_EYE); f.add(len(p - c - V3{ s.look * .042f, -.060f, -.004f }) - .032f, EH_PUPIL); f.add(std::max(pEl(p, c, { .098f, .098f, .078f }), c.z + .070f - .115f * s.lids - p.z), EH_SKIN); f.add(std::max(pEl(p, c, { .096f, .094f, .074f }), p.z - c.z + .042f), EH_SKIN); }
+    const float up = s.glad ? .05f : 0; for (float x : { -1.f, 1.f }) f.add(sdCaps(p, { x * .06f, -.42f, .195f + up }, { x * .27f, -.33f, .215f + up * .5f }, .036f) + .006f * sinf(p.x * 90), EH_HAIR);
+    // a mustache one could sweep a floor with
+    { float k = std::min(sdCaps(m, { .0f, -.475f, -.185f }, { .13f, -.425f, -.215f }, .058f), sdCaps(m, { .13f, -.425f, -.215f }, { .25f, -.315f, -.300f }, .038f)); f.add(k + .006f * sinf(p.x * 95), EH_HAIR); }
+    if (s.glad) f.add(pEl(p, { 0, -.355f, -.285f }, { .13f, .05f, .045f }), EH_TOOTH); else f.add(sdCaps(m, { 0, -.372f, -.290f }, { .10f, -.345f, -.298f }, .020f), EH_LIP);
+    // silver, combed back, all of it his own
+    { const float front = std::min(-.235f - p.y, .375f - p.z); float k = std::max(pEl(p, { 0, .09f, .17f }, { .435f, .47f, .465f }), front); k = pSmin(k, sdCaps(m, { 0, -.24f, .47f }, { .20f, -.12f, .50f }, .085f), .07f); k = std::max(k, -.12f - p.z); f.add((k + .008f * sinf(p.x * 60 + p.z * 9)) * .85f, EH_HAIR); f.add(sdCaps(m, { .385f, -.07f, .12f }, { .365f, -.11f, -.12f }, .035f), EH_HAIR); }
+    // his sunglasses are up there. It is night
+    for (float x : { -.155f, .155f }) { const V3 q = p - V3{ x, -.375f, .485f }; const float a = .75f, y = q.y * cosf(a) - q.z * sinf(a), z = q.y * sinf(a) + q.z * cosf(a); const float r = hypotf(q.x / .135f, z / .105f); f.add(std::max((r - 1) * .10f, fabsf(y) - .014f), r > .86f ? EH_CHAIN : EH_LENS); }
+    f.add(sdCaps(p, { -.04f, -.40f, .49f }, { .04f, -.40f, .49f }, .014f), EH_CHAIN); f.add(sdCaps(m, { .27f, -.31f, .49f }, { .43f, -.02f, .20f }, .013f), EH_CHAIN);
+    return f.o;
+}
+// A right hand around something upright that is R thick: the palm at -x, four fingers around the front, the thumb around the back
+static float epFist(V3 p, float R) {
+    float d = pEl(p, { -R - .012f, .008f, -.004f }, { .019f, .036f, .044f }); const float k = R + .008f; auto at = [&](float deg, float z, float r) { const float a = deg * PI_ / 180; return V3{ r * cosf(a), r * sinf(a), z }; };
+    for (int i = 0; i < 4; i++) { const float z = .033f - i * .0222f, end = i == 3 ? 325.f : i == 0 ? 338.f : 345.f; float g = 9; for (int j = 0; j < 4; j++) { const float a = mixf(188, end, j / 4.f), b = mixf(188, end, (j + 1) / 4.f); g = std::min(g, sdCaps(p, at(a, z, k), at(b, z - .002f, k), .0112f - .0006f * j)); } d = pSmin(d, g, .0035f); }
+    float t = 9; for (int j = 0; j < 3; j++) { const float a = 165 - j * 34.f, b = a - 34; t = std::min(t, sdCaps(p, at(a, .022f + .010f * j, k + .002f), at(b, .032f + .010f * j, k + .002f), .0135f - .001f * j)); }
+    return pSmin(d, t, .010f);
+}
+static const float EP_CAN = .036f;                           // how thick the oil can is where he holds it
+static void epCan(RmForm& f, V3 p) {                         // standing up, the hand is around 0, 0, 0
+    const float r = hypotf(p.x, p.y); f.add(slab(r - EP_CAN, p.z + .010f, .068f, .006f), EH_COPPER); f.add(slab(r - EP_CAN - .010f, p.z + .076f, .008f, .003f), EH_BRASS); f.add(slab(r - EP_CAN - .004f, p.z - .058f, .006f, .003f), EH_BRASS);
+    f.add(rmTube(p, { 0, 0, .060f }, { 0, 0, .110f }, .030f, .011f), EH_COPPER); f.add(slab(r - .015f, p.z - .112f, .010f, .003f), EH_BRASS); f.add(rmTube(p, { 0, 0, .11f }, { 0, 0, .245f }, .0095f, .0065f), EH_COPPER); f.add(rmTube(p, { 0, 0, .245f }, { .030f, -.006f, .300f }, .0065f, .005f), EH_COPPER); f.add(sdCaps(p, { .028f, -.0055f, .296f }, { .037f, -.007f, .312f }, .0085f), EH_TIP);
+}
+struct EpHost {                                              // on the title: his back at the wall, the can beside his face
+    static constexpr float HEAD = .245f, LOOKS = 1.05f; static V3 can() { return { -.125f, -.265f, 1.375f }; }
+    static V3 head(V3 p) { return hvSpin(p - V3{ .015f, -.015f, 1.665f }, LOOKS) * (1 / HEAD); }
+    static bool isHead(int m) { return m >= EH_SKIN && m <= EH_TOOTH; }
+    static PHit map(V3 p) {
+        RmForm f; const V3 s = { fabsf(p.x), p.y, p.z };
+        float d = pEl(p, { 0, .0f, 1.07f }, { .185f, .160f, .20f }); d = pSmin(d, pEl(p, { 0, .02f, 1.29f }, { .205f, .135f, .19f }), .07f); d = pSmin(d, sdCaps(s, { 0, .03f, 1.425f }, { .165f, .03f, 1.405f }, .072f), .05f); d = pSmin(d, pEl(p, { 0, .01f, .90f }, { .180f, .140f, .15f }), .05f);
+        f.add(d, p.z < .955f ? EH_PANTS : EH_SHIRT); f.add(std::max(d - .006f, fabsf(p.z - .955f) - .020f), EM_DARK); f.add(sdBox(p - V3{ 0, -.158f, .955f }, { .030f, .012f, .022f }) - .004f, EH_CHAIN);
+        const float gap = .050f + .20f * sat(p.z - 1.05f), fold = .005f * sinf(p.z * 42 + p.x * 18); f.add(std::max(std::max(d - .024f + fold, .80f - p.z), p.y < .05f ? gap - s.x : -1.f) * .75f, EH_JACKET);
+        f.add(rmTube(s, { .165f, .02f, 1.40f }, { .215f, .02f, 1.37f }, .082f, .080f), EH_JACKET); for (float x : { -1.f, 1.f }) f.add(rmTube(p, { x * .095f, .01f, .88f }, { x * .115f, -.02f, .45f }, .098f, .080f), EH_PANTS);
+        // the collar of the shirt, wide open, and a chain
+        { const float t = sat((1.49f - p.z) / .13f), y = -.045f - .085f * sqrtf(t), x0 = .035f + .020f * t, x1 = .075f + .055f * t; f.add(std::max(std::max(fabsf(p.y - y - .35f * (s.x - x0)) - .008f, std::max(x0 - s.x, s.x - x1)), std::max(1.345f + .5f * (s.x - x0) - p.z, p.z - 1.49f)) * .55f, EH_SHIRT); }
+        f.add(std::max(std::max(std::max(d - .036f, 1.10f - p.z), p.z - 1.42f), p.y < .05f ? std::max(gap - s.x, s.x - gap - .062f * sat((p.z - 1.09f) * 7)) : 1.f) * .75f, EH_JACKET);   // lapels
+        { const float a = clampv(atan2f(p.x, .001f + 1.46f - p.z), -1.2f, 1.2f); f.add(len(p - V3{ .062f * sinf(a), -.142f + .040f * a * a, 1.455f - .125f * cosf(a) }) - .0065f, EH_CHAIN); }
+        // his right arm: bent, the can is up. His left one ends in his pocket
+        const V3 c = can(), wrist = { c.x - .052f, c.y + .055f, c.z - .055f }, elbow = { -.285f, -.080f, 1.125f }; d = pSmin(rmTube(p, { -.225f, .02f, 1.375f }, elbow, .078f, .066f), rmTube(p, elbow, wrist - norm(wrist - elbow) * .040f, .066f, .050f), .03f) + .004f * sinf(p.z * 55 + p.x * 30); f.add(d * .9f, EH_JACKET);
+        const float off_ = len(p - c - V3{ 0, 0, .10f }) - .28f; if (off_ > .15f) f.add(off_, EH_COPPER); else f.add(rmTube(p, wrist - norm(wrist - elbow) * .050f, wrist - norm(wrist - elbow) * .022f, .043f, .043f), EH_SHIRT), f.add(pSmin(rmTube(p, wrist - norm(wrist - elbow) * .05f, c + V3{ -EP_CAN - .012f, .012f, -.022f }, .031f, .028f), epFist(p - c, EP_CAN), .012f), EH_SKIN), epCan(f, p - c);
+        const V3 e2 = { .300f, .02f, 1.125f }; f.add((pSmin(rmTube(p, { .225f, .02f, 1.375f }, e2, .078f, .064f), rmTube(p, e2, { .222f, -.090f, .985f }, .064f, .052f), .03f) + .004f * sinf(p.z * 55 - p.x * 30)) * .9f, EH_JACKET);
+        f.add(rmTube(p, { .222f, -.090f, .985f }, { .208f, -.100f, .945f }, .042f, .040f), EH_SHIRT); f.add(rmTube(p, { .212f, -.098f, .955f }, { .170f, -.118f, .880f }, .032f, .036f), EH_SKIN);   // into the pocket of the jacket
+        f.add(std::max(pEl(p, { .160f, -.112f, .850f }, { .078f, .056f, .078f }), p.z - .912f), EH_JACKET); f.add(sdCaps(p, { .085f, -.150f, .905f }, { .160f, -.166f, .905f }, .008f), EH_JACKET); f.add(sdCaps(p, { .160f, -.166f, .905f }, { .232f, -.125f, .905f }, .008f), EH_JACKET);         const V3 h = head(p); const float away = len(h - V3{ 0, 0, 0 }) - .95f; if (away > .4f) f.add(away * HEAD, EH_SKIN); else { const PHit g = epHead(h, { 1, .42f, false }); f.add(g.d * HEAD, g.m); }
+        f.o.d *= .9f; return f.o;
+    }
+};
+// the lower right corner of the game: the can again, seen by the one who holds it
+static PHit epHeld(V3 p) {
+    RmForm f; epCan(f, p); const V3 a = { -EP_CAN - .014f, .014f, -.020f }, b = { -.105f, .10f, -.085f }, c = { -.23f, .26f, -.24f };
+    f.add(pSmin(rmTube(p, a, b, .028f, .032f), epFist(p, EP_CAN), .012f), EH_SKIN); f.add(rmTube(p, b, b + (c - b) * .18f, .043f, .043f), EH_SHIRT); f.add(rmTube(p, b + (c - b) * .12f, c, .052f, .075f) + .003f * sinf(p.z * 70), EH_JACKET); f.o.d *= .9f; return f.o;
+}
+
+// ------------------------------------------------------------------ what everybody is made of
+// L: who it is, or nothing for the owner. h: for his head, the place in the coordinates of the head
+static HvSkin epSkin(int m, V3 p, V3 n, const EpLook* L) {
+    const float g = bNoise(p.x * 30, p.z * 30 + p.y * 24, 301);
+    if (L) switch (m) {
+    case EM_SKIN: {                                          // the face is painted onto it
+        C4 c = mixc(hex(L->skin), hex(0xFFFFFF), .06f * g); const float x = fabsf(p.x), z = p.z - 1.60f; if (p.y > -.05f || z < -.09f || z > .12f) return { c, 14, .10f, 0 };
+        if (hypotf((x - .044f) / .024f, (z + .028f) / .020f) < 1) c = mixc(c, hex(L->lip), .25f); if (hypotf((x - .032f) / .0175f, (z - .020f) / .0095f) < 1) c = hypotf(x - .032f, z - .020f) < .008f ? hex(0x100C10) : hex(0xF8F4F0); if (fabsf(z - .031f + (x - .032f) * .12f) < .004f && x > .013f && x < .054f) c = hex(0x201410); if (fabsf(z - .047f) < .005f && x > .012f && x < .054f) c = mulc(hex(L->hairC), .6f);
+        if (hypotf(x / .0245f, (z + .056f) / .0105f) < 1) c = fabsf(z + .056f) < .002f ? mulc(hex(L->lip), .45f) : hex(L->lip); return { c, 14, .10f, 0 };
+    }
+    case EM_TOP: case EM_BOTTOM: { C4 c = mulc(hex(m == EM_TOP ? L->top : L->bottom), .86f + .22f * g); if (L->wear == WR_ARMOR) return { c, 30, .8f, 0 }; if (L->wear == WR_COOK && m == EM_BOTTOM && (((int)floorf(p.x * 40 + 99) + (int)floorf(p.z * 40)) & 1)) c = hex(0xE8E8E8); if (L->wear == WR_COOK && m == EM_TOP && p.y < 0 && hypotf(fabsf(p.x) - .045f, fractf(p.z * 11) / 11 - .045f) < .009f) c = hex(0x303038); if (L->wear == WR_VEST && m == EM_TOP && p.y < 0 && hypotf(p.x, fractf(p.z * 12) / 12 - .04f) < .009f) c = hex(0xF0D060); return { c, L->wear == WR_GOWN ? 26.f : 6.f, L->wear == WR_GOWN ? .38f : .04f, 0 }; }
+    case EM_TRIM: return { L->wear == WR_TAILS && p.y < 0 && fabsf(p.x) < .007f && fractf(p.z * 14) < .22f ? hex(0x202020) : hex(L->trim), 10, .08f, 0 };
+    case EM_HAIR: return { mixc(mulc(hex(L->hairC), .62f), mixc(hex(L->hairC), hex(0xFFFFFF), .12f), bNoise(p.x * 70, p.z * 14, 302)), 20, .28f, 0 };
+    case EM_SHOE: return { hex(L->wear == WR_GOWN ? L->top : 0x18141C), 24, .4f, 0 }; case EM_METAL: return { hex(0xC8D0DC), 40, 1, 0 }; case EM_GLASS: return { hex(0xD8ECF4), 50, .7f, .4f }; case EM_WINE: return { hex(0xF0C850), 50, .6f, .5f };
+    case EM_DARK: return { hex(0x101018), 40, .6f, 0 }; case EM_FUR: return { mixc(mulc(hex(L->top), .60f), hex(L->top), bNoise(p.x * 60, p.z * 45, 303)), 4, 0, .05f }; case EM_WHITE: return { mixc(hex(0xF8F8F4), hex(0xD8D8DC), g * .5f), 5, 0, .05f };
+    case EM_GOLD: return { hex(0xE0A838), 26, .6f, 0 }; case EM_FEATHER: return { mixc(hex(0xA01828), hex(0xF05058), bNoise(p.x * 50, p.z * 70, 304)), 4, 0, .05f };
+    }
+    switch (m) {
+    case EH_SKIN: { C4 c = mixc(hex(0xC87440), hex(0xE09860), g); return { c, 18, .20f, 0 }; }   // he is from Florida, and it shows
+    case EH_HAIR: return { mixc(hex(0x9098A4), hex(0xF8F8F4), bNoise(p.x * 26, p.z * 5 + p.y * 5, 305)), 16, .25f, 0 }; case EH_EYE: return { hex(0xF0E8D8), 40, .3f, .2f }; case EH_PUPIL: return { hex(0x100804), 40, .5f, 0 }; case EH_LIP: return { hex(0x90483C), 10, .1f, 0 }; case EH_TOOTH: return { hex(0xFFFFFF), 30, .4f, .4f };
+    case EH_JACKET: return { mulc(hex(0xE8DCC0), .84f + .2f * bNoise(p.x * 90, p.z * 90 + p.y * 60, 306)), 5, .02f, 0 }; case EH_PANTS: return { mulc(hex(0x7C6850), .85f + .2f * g), 5, .02f, 0 };
+    case EH_SHIRT: {                                         // flowers, as large as they come
+        const float u = p.x * 13 + 40, v = p.z * 13; const int i = (int)floorf(u), j = (int)floorf(v); C4 c = hex(0x18707C); const float a = u - i - .5f - .3f * (hashf(i, j, 307) - .5f), b = v - j - .5f, r = hypotf(a, b), k = .30f + .11f * cosf(atan2f(b, a) * 5);
+        if (r < k) c = r < .09f ? hex(0xF8E060) : hashf(i, j, 308) < .5f ? hex(0xF06880) : hex(0xF8A048); else if (fabsf(a - b) < .06f) c = hex(0x30A860); return { c, 6, .05f, 0 };
+    }
+    case EH_CHAIN: case EH_BRASS: return { hex(0xF0B838), 30, .8f, 0 }; case EH_LENS: return { hex(0x382048), 50, .9f, 0 }; case EH_COPPER: return { mixc(hex(0xC86830), hex(0xF09858), g), 34, .85f, 0 }; case EH_TIP: return { hex(0xE02020), 30, .4f, .15f }; case EM_DARK: return { hex(0x2C1C14), 20, .3f, 0 };
+    }
+    return { hex(0xFF00FF), 5, 0, 0 };
+}

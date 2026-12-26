@@ -531,6 +531,61 @@ Look up.
 We do not know. He is not in the program. We have searched the disk.
 > "The newspaper made fun of me."
 There are 32 stories about people who are exactly like you, and it is a coincidence every time.
+=== www.epenstein3d.com
+kind game
+game epen
+title Epenstein3D
+button EPENSTEIN / 3D
+line EVERY DOOR SQUEAKS
+motif door,key,wineglass,crown
+trend casino
+topic Locks
+owner OI Software Inc
+colors 101C58 F8F8F8 F87CA8 18A8A8
+words epenstein epenstein3d wolfenstein 3d maze doors hinges baby oil squeak townhouse new york shooter servants models bottle butler
+--- index | FIND THE BOTTLE | squeaking
+Walt Epenstein bought the largest townhouse in Manhattan over the telephone. Then he opened a door, and the whole block woke up. <b>All of the hinges are dry.</b> They are also very sensitive. Only one thing is mild enough, and the last bottle of it is somewhere in the house.
+@ epen2 | The title. The can is empty. That is the plot
+- About 90 rooms, and different ones every time. We can tell nine of them apart
+- More than 100 doors, and every one of them sounds like a goose on a train
+- Servants who know where the bottle is, and will tell you in their own time
+- Top models who were booked for a party. In March
+- <b>0 enemies.</b> We looked for some. Everybody was fine
+- One bottle of baby oil
+> "I walked past the same portrait for an hour. It was not the same portrait." - Clyde, Ohio
+> "My dog left the house." - a reader with loud speakers
+# What you need
++ Part ; At least ; Better
++ Computer ; 386 ; 386, but far away from the bedroom
++ Speakers ; none ; still none
++ Oil ; none ; that is the point
+--- people | Who lives here | please knock
+@ epen | A corridor. It is the third one, or the first one again
+The servants wear uniforms. The models wear whatever they were sent. Nobody in this house is in danger, except from boredom.
+- The butler has carried the same tray since 1991. Nobody told him where
+- The maid polishes the left door handles
+- The cook has one good eye. It is very good
+- The footman went looking for the exit when he was a guest
+- The lady with the white coat would like you to know that the coat has its own insurance
+- The gentleman in turquoise is also a model. He will bring it up
+# What to ask them
+Go up to somebody and press Space. A servant will often say which way it is. A model will say something about olives. Both are correct.
+--- oil | Which oil is it? | a table
+You will find many bottles. We made this list after a complaint from a hinge.
++ Oil ; Points ; On a hinge
++ Olive ; 100 ; now you have mice
++ Motor ; 200 ; the door starts, and then you have to park it
++ Fish ; 300 ; the east wing is still closed
++ Snake ; 500 ; it says it helps
++ Midnight ; 1000 ; it is meant to be burned
++ Baby ; 10000 ; <b>ahhh</b>
+# Letters to OI Software
+> "Is there a map?"
+There is. It is in one of the rooms.
+> "How do I shoot?"
+You press Ctrl. The can says pffft. That is all it has said since Tuesday.
+> "I found the bottle on the first try."
+Then please come by. We have a house.
 === www.hateris.com
 kind game
 game hateris

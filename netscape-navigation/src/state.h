@@ -21,6 +21,7 @@ static struct State {
     long long bagTop = 0; int bagRank = 0, bagPlays = 0;   // Face Baguette
     int hvBest = 0, hvDone = 0, hvPlays = 0;                 // Hoover!: the best time in seconds, how many days were finished, how many begun
     int rmBest = 0, rmDone = 0, rmPlays = 0;                 // Room: the same
+    int epBest = 0, epDone = 0, epPlays = 0;                 // Epenstein3D: the same
     int wlWon = 0, wlLost = 0;                               // World Leaders
     int wgBest = 0, wgRuns = 0, wgWins = 0; std::vector<WgGrave> wgGraves;   // The Wagon Queen; the last stones that were put up beside the road
     std::vector<int> simp;                                   // SimpCity 2027: the whole town, see ScTown::pack()
@@ -52,6 +53,7 @@ static void saveState() {
     L("baguette", num(GS.bagTop) + "\t" + num(GS.bagRank) + "\t" + num(GS.bagPlays));
     L("hoover1", num(GS.hvBest) + "\t" + num(GS.hvDone) + "\t" + num(GS.hvPlays));
     L("room", num(GS.rmBest) + "\t" + num(GS.rmDone) + "\t" + num(GS.rmPlays));
+    L("epen", num(GS.epBest) + "\t" + num(GS.epDone) + "\t" + num(GS.epPlays));
     L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
     L("wagon", num(GS.wgBest) + "\t" + num(GS.wgRuns) + "\t" + num(GS.wgWins));
     if (!GS.simp.empty()) { str v; for (int i : GS.simp) v += (v.empty() ? "" : "\t") + num(i); L("simp", v); }
@@ -72,6 +74,7 @@ static void loadState() {
         else if (k == "baguette") { GS.bagTop = std::max(0ll, atoll(f[1].c_str())); GS.bagRank = clampv(N(2), 0, 9); GS.bagPlays = std::max(0, N(3)); }
         else if (k == "hoover" || k == "hoover1") { GS.hvBest = k == "hoover" ? 0 : std::max(0, N(1)); GS.hvDone   /* "hoover": a time from when every kitchen was a different one */ = std::max(0, N(2)); GS.hvPlays = std::max(0, N(3)); }
         else if (k == "room") { GS.rmBest = std::max(0, N(1)); GS.rmDone = std::max(0, N(2)); GS.rmPlays = std::max(0, N(3)); }
+        else if (k == "epen") { GS.epBest = std::max(0, N(1)); GS.epDone = std::max(0, N(2)); GS.epPlays = std::max(0, N(3)); }
         else if (k == "leaders") { GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }
         else if (k == "wagon") { GS.wgBest = std::max(0, N(1)); GS.wgRuns = std::max(0, N(2)); GS.wgWins = std::max(0, N(3)); }
         else if (k == "simp") { GS.simp.clear(); for (size_t i = 1; i < f.size(); i++) GS.simp.push_back(N(i)); }
