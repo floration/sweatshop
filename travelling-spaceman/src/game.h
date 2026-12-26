@@ -8,6 +8,12 @@ static inline Quat qAxis(vec3 a, float t) { const float s = sinf(t / 2); Quat q 
 static inline Quat operator*(Quat a, Quat b) { Quat q = { a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w }; return q; }
 static inline vec3 qrot(Quat q, vec3 v) { const vec3 u = V(q.x, q.y, q.z), t = cross(u, v) * 2; return v + t * q.w + cross(u, t); }
 static inline Aff qaff(Quat q) { Aff a = { qrot(q, V(1, 0, 0)), qrot(q, V(0, 1, 0)), qrot(q, V(0, 0, 1)), V(0, 0, 0) }; return a; }
+static inline Quat qback(Quat q) { return { q.w, -q.x, -q.y, -q.z }; }
+static inline Quat qunit(Quat q) { const float l = 1 / sqrtf(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z), s = q.w < 0 ? -l : l; return { q.w * s, q.x * s, q.y * s, q.z * s }; }
+// the turn that brings y to u and z to f
+static Quat qlook(vec3 u, vec3 f) {
+    const vec3 r = cross(u, f); const float t = r.x + u.y + f.z; Quat q; if (t > 0) q = { 1 + t, u.z - f.y, f.x - r.z, r.y - u.x }; else if (r.x > u.y && r.x > f.z) q = { u.z - f.y, 1 + r.x - u.y - f.z, u.x + r.y, f.x + r.z }; else if (u.y > f.z) q = { f.x - r.z, u.x + r.y, 1 + u.y - r.x - f.z, f.y + u.z }; else q = { r.y - u.x, f.x + r.z, f.y + u.z, 1 + f.z - r.x - u.y }; return qunit(q);
+}
 static inline float ease(float t) { t = clampf(t, 0, 1); return t * t * (3 - 2 * t); }
 
 static const float T_WALK = 0.15f, T_WRAPS = 0.30f, T_GLIDES = 0.075f, T_LANDS = 0.20f;
@@ -52,7 +58,7 @@ struct Game {
     static void takeAway(Item& m) { m.c = GONE; m.u = m.l = 0; }
     void start() { memset(xrung, 0, sizeof xrung); for (float& d : door) d = 0; for (int i = 0; i < NISL; i++) { rung[i] = seen[i] = false; roll[i] = 0; fresh(i); for (int k = 0; k < NCH; k++) lev[i][k] = (float)(pw[i] >> k & 1); } undo.clear(); ghosts.clear(); busy = lost = false; black = 0; moves = 0; put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); arrived = 0; justRung = -1; }
     // looks the way that local direction d points on island i
-    void stand(int i, int u, int d) { vu = W.pl[i].map[u]; vf = face = faceAfter = W.pl[i].map[d]; if ((vf >> 1) == (vu >> 1)) { vf = face = faceAfter = (vu + 2) % 6; } off = { 1, 0, 0, 0 }; }
+    void stand(int i, int u, int d) { vu = W.pl[i].map[u]; vf = face = faceAfter = W.pl[i].map[d]; if ((vf >> 1) == (vu >> 1)) { vf = face = faceAfter = (vu + 2) % 6; } off = { 1, 0, 0, 0 }; spin = V(0, 0, 0); }
     void standAtDoor(int i) { if (i == 0) { /* where he first set foot: never behind a ditch he can't get back over */ put(0, W.isl[0].start); stand(0, W.isl[0].start.u, opp(W.isl[0].start.d)); busy = false; return; } put(i, W.isl[i].mat); const int e = doorDir(i); stand(i, W.isl[i].mat.u, opp(e)); busy = false; }
     bool keys() const { for (int k : KEYS) if (!rung[k]) return false; return true; }
     bool open(int to) const { return rung[W.link[to].from] && (to != LAST || sales() >= LAST_NEEDS) && (to != SORTING || keys()); }
@@ -64,7 +70,16 @@ struct Game {
     void tell(const char* s) { say = s; sayT = 0; }
     void sound(int s, float g = 1, float l = 0.3f) { if (au) au->play(s, g, l); }
 
-    void finishAnim() { if (!busy) return; tick(99); }
+    // The view. off: how far it still has to turn to where it belongs, spin: how fast it is turning. It gets there like a door with a good closer: starts gently, never
+    // swings past, and takes up whatever comes on the way. Nothing that happens to him may make it jump, so what puts him somewhere else at once uses glideFrom
+    vec3 spin = V(0, 0, 0);
+    Quat view() const { return off * qlook(dirv(vu), dirv(vf)); }
+    void glideFrom(Quat was, vec3 speed) { off = qunit(was * qback(qlook(dirv(vu), dirv(vf)))); spin = speed; }
+    void turnOn(float dt) {
+        if (dt > 1) { off = { 1, 0, 0, 0 }; spin = V(0, 0, 0); return; } const int n = 1 + (int)(dt / 0.004f); const float h = dt / n, K = 11;
+        for (int i = 0; i < n; i++) { off = qunit(off); const vec3 v = V(off.x, off.y, off.z); const float s = len(v), a = 2 * atan2f(s, off.w), w = len(spin); if (a < 0.0015f && w < 0.02f) { off = { 1, 0, 0, 0 }; spin = V(0, 0, 0); return; } const vec3 r = s > 1e-6f ? v * (a / s) : V(0, 0, 0); spin = spin + (r * (-K * K) - spin * (2 * K)) * h; const float w2 = len(spin); if (w2 > 1e-6f) off = qAxis(spin * (1 / w2), w2 * h) * off; }
+    }
+    void finishAnim() { if (!busy) return; const Quat was = view(); const vec3 sp = spin; tick(99); glideFrom(was, sp); }
     void turnView(float at, int u, int d, bool flip) { // the ground turns under the camera: u goes to d. u, d in world directions
         Turn q; q.t = at; const int cu = turns.empty() ? vu : turns.back().nu, cf = turns.empty() ? vf : turns.back().nf; if (flip) { q.ax = dirv(face); q.ang = PI; q.nu = opp(cu); q.nf = (cf >> 1) == (face >> 1) ? cf : opp(cf); /* rolls about the way he faces, as he does */ } else { q.ax = norm(cross(dirv(u), dirv(d))); q.ang = PI / 2; q.nu = turnDir(cu, u, d); q.nf = turnDir(cf, u, d); } turns.push_back(q);
     }
@@ -86,7 +101,7 @@ struct Game {
         faceAfter = jump ? face : fc; bool wrap = false, glide = false; for (const Pose& p : me.p) { wrap |= p.how == H_WRAP; glide |= p.how == H_GLIDE; } if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); if (glide) { sound(S_SLIDE, 0.7f, tm); knocks.push_back(tm); } else if (!me.p.empty()) sound(wrap ? S_WRAP : S_STEP); if (cargo.item >= 0 && cargo.p.size() > 3) knocks.push_back(tc); if (cargo.gone) sound(S_LOST); stride += me.p.size() > 1 ? 1.0f : 0; return E_MOVED;
     }
     void tick(float dt) {
-        bump += dt; sayT += dt; t += dt; if (off.w < 0) off = { -off.w, -off.x, -off.y, -off.z }; { const float a = 2 * acosf(clampf(off.w, -1, 1)); if (a > 1e-3f) { const float s = sinf(a / 2), b = a * expf(-dt * 9); const vec3 ax = norm(V(off.x, off.y, off.z) * (1 / s)); off = qAxis(ax, b < 0.002f ? 0 : b); } else off = { 1, 0, 0, 0 }; }
+        bump += dt; sayT += dt; t += dt; turnOn(dt);
         while (!turns.empty() && (t >= turns[0].t || !busy)) { const Turn q = turns[0]; turns.erase(turns.begin()); vu = q.nu; vf = q.nf; off = off * qAxis(q.ax, -q.ang); if (dt > 50) off = { 1, 0, 0, 0 }; }
         for (size_t i = 0; i < knocks.size();) if (t >= knocks[i]) { sound(S_LAND, 0.7f); knocks.erase(knocks.begin() + i); } else i++; for (size_t i = 0; i < ghosts.size();) { ghosts[i].t += dt; if (ghosts[i].t > 1.6f) ghosts.erase(ghosts.begin() + i); else i++; }
         black = busy && lost ? clampf((t - dur + 0.3f) / 0.3f, 0, 1) : tmax(0.0f, black - dt * 4);
@@ -100,8 +115,8 @@ struct Game {
         if (!i) return; Sim z; z.L = &W.isl[i]; z.s = st[i]; const int k = z.delivered(); if (!rung[i] && z.won()) { rung[i] = true; justRung = i; sound(S_BELL); sound(S_CARPET); } if (!rung[i] && z.L->parcel() && st[i].c == z.L->mat.c && st[i].u == z.L->mat.u) tell("They are waiting for their parcel, not for you.");
         if (k >= 0) { Item& m = st[i].it[k]; const Spot o = doorSpot(i); Ghost g; const Aff A = W.pl[i].aff(); g.p = cellPos(i, m.c); g.d = dirv(W.pl[i].map[o.d]); g.it = m; g.rot = A; g.rot.o = V(0, 0, 0); g.t = 0; g.isl = i; g.in = true; ghosts.push_back(g); takeAway(m); refresh(i); }
     }
-    bool back() { if (busy && lost) { finishAnim(); return true; } if (undo.empty()) return false; finishAnim(); const Snap& s = undo.back(); memcpy(st, s.st, sizeof st); w = s.w; vu = s.vu; vf = s.vf; face = faceAfter = s.face; undo.pop_back(); for (int i = 0; i < NISL; i++) refresh(i); turns.clear(); off = { 1, 0, 0, 0 }; ghosts.clear(); sound(S_UNDO); return true; }
-    void restart() { if (w.link >= 0) return; finishAnim(); snap(); const int i = w.isl; st[i] = W.isl[i].s0; noParcel(i); if (rung[i]) standAtDoor(i); else { put(i, W.isl[i].start); stand(i, W.isl[i].start.u, opp(W.isl[i].start.d)); } sound(S_RESET); }
+    bool back() { if (busy && lost) { finishAnim(); return true; } if (undo.empty()) return false; finishAnim(); const Quat was = view(); const vec3 sp = spin; const Snap& s = undo.back(); memcpy(st, s.st, sizeof st); w = s.w; vu = s.vu; vf = s.vf; face = faceAfter = s.face; undo.pop_back(); for (int i = 0; i < NISL; i++) refresh(i); turns.clear(); glideFrom(was, sp); ghosts.clear(); sound(S_UNDO); return true; }
+    void restart() { if (w.link >= 0) return; finishAnim(); const Quat was = view(); const vec3 sp = spin; snap(); const int i = w.isl; st[i] = W.isl[i].s0; noParcel(i); if (rung[i]) standAtDoor(i); else { put(i, W.isl[i].start); stand(i, W.isl[i].start.u, opp(W.isl[i].start.d)); } glideFrom(was, sp); sound(S_RESET); }
 
     // the spaceman right now, in the world: middle of his cell, up, forward
     void pose(vec3& at, vec3& up, vec3& fwd) const {

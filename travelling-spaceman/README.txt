@@ -106,7 +106,10 @@ CONTROLS
                    What is delivered stays delivered
   H                plays the next right move for you
   Mouse drag       look around (either button)       Wheel   zoom
-                   (all the way round, from straight above to straight below)
+                   (all the way round, from straight above to straight below. How far away the
+                   camera is depends on how big the island is; your zoom is kept on top of that.
+                   It looks over walls and crates that hide him, unless you just turned it.
+                   Left looking diagonally, it eases straight when he walks, so up is up)
   Q, E             turn the view a quarter           C       straighten the view
   F                free camera. The spaceman waits while you fly about: mouse looks, WASD flies,
                    Space and Shift go up and down, Q and E roll, wheel sets the speed.
