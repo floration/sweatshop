@@ -1,0 +1,5 @@
+remi-gaillard.exe
+obj/
+test_results/
+*.log
+*.cfg

@@ -1,0 +1,80 @@
+REMI-GAILLARD
+First-person football for two analog sticks. First step: a football that is a
+real rigid body, and basic dribbling. Everything is drawn with plain shapes.
+
+Run remi-gaillard_prebuilt.exe. Windows, a Vulkan 1.3 graphics driver and a
+controller with two sticks (Xbox style, or PlayStation).
+
+
+CONTROLS (Xbox names, PlayStation in brackets)
+
+  left stick          run
+  RT (R2)             sprint: longer touches, the ball gets further away
+  LT (L2) hold        close control: the right stick moves the ball around
+                      your feet with quick touches
+  LB (L1) hold        sole: your foot is on the ball, the right stick rolls it
+  RB (R1) hold        strike: charges, the right stick picks the spot on the
+                      ball your boot meets. Let go to hit it, B (circle) cancels
+  no button held      the right stick looks around
+
+  A (cross)           scoop the ball up
+  X (square)          ball back to your feet
+  Y (triangle)        drop the ball from 2 m
+  D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
+                      three balls
+  D-pad up            physics view: forces as arrows, numbers, the ball's path
+  D-pad down          slow motion
+  START (OPTIONS)     settings
+  F11, Alt+Enter      fullscreen
+  Esc                 settings. Arrow keys and Enter work in there
+
+Strikes go where you look. Right side of the ball bends it left, left side
+bends it right, low lifts it with backspin, high keeps it down with topspin.
+After a strike or a trick the right stick only looks again once it has been
+back in the middle.
+
+
+THE BALL
+
+The feet never set the ball's speed. They pick a contact point and a foot
+velocity, and the impact decides what comes out.
+
+  state      position, orientation, velocity, angular momentum. Angular
+             velocity comes from the inertia tensor (a hollow shell with a
+             slightly heavy valve), which gives the gyroscopic wobble
+  air        drag that drops when the flow turns turbulent, Magnus lift, spin
+             drag, the knuckleball wobble, wind and gusts, buoyancy, spin decay
+  contact    continuous collision, impulses at the contact point, bounce that
+             falls with speed, static and kinetic friction, sliding that turns
+             into rolling, rolling resistance, an estimate of how far the ball
+             is squeezed, ball against ball
+  surfaces   grass, concrete, ice, sand, mud, rubber, wood, metal, net
+  stepping   120 ticks a second, 4 physics steps in each, SI units, double
+             precision. The same input gives the same result on the same exe
+
+The turbulence, the knuckleball and the squeeze are approximations tuned to
+look like real footballs, not a flow or soft body simulation.
+
+All of it can be changed in the settings, per surface too. Values you changed
+are yellow; A (Enter) puts one back. They are kept in remi-gaillard.cfg.
+"Legs run to the ball" is the help that steers you to the ball after a turn;
+at 0 you do all of it yourself.
+
+
+BUILDING
+
+build.bat needs the Visual Studio Build Tools (or g++). It makes
+remi-gaillard.exe and copies it to remi-gaillard_prebuilt.exe. The Vulkan SDK
+is only needed to change the shaders; without it the compiled ones in src\spv
+are used.
+
+If a file obj\autotest exists, build.bat also runs the self-test: physics
+against known numbers, dribbling with virtual sticks, and pictures, all in
+test_results\. With the word physics in that file it skips the pictures.
+
+  src\ball.h      the physics, nothing else in it
+  src\yard.h      the training ground
+  src\game.h      the player, the modes, the touches
+  src\draw.inc    picture and display
+  src\tests.h     the self-test
+  src\main.cpp    window, controllers, main loop
