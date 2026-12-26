@@ -1,0 +1,180 @@
+HOW THE LISTS OF FINDS WORK
+
+One file per wing, one line per find, nine fields between | signs, plain ASCII only (no accents, no curly quotes, no em dashes).
+Empty lines and lines starting with # are skipped. The game reads these files when it starts (src\kinds.h).
+
+  Name|family|A B C|pattern|shape|where|when|rarity|line
+
+  Painted Lady|butterfly|e8862a 2a1d18 f4ead6|spots 6|1 1 1|Tn Vn|spr-aut 8-18|2|Crosses whole continents, and never makes a fuss about it.
+
+Name     What it is called, English, American spelling, at most 26 characters. Unique in the whole game.
+family   Which model it uses, from the list below. Only families of this wing.
+A B C    Three colors as hex, for the three areas of the model (see the list). Natural and a little brighter than life. Look at how the
+         finds next to each other in the case would differ: two finds of one family must never look alike.
+pattern  A pattern painted on area A in color B. "-" for none, or a word and a number (how many of them fit across the piece, 1 to 20):
+           stripes N   across the length (like a perch or a zebra)      lines N    along the length
+           bands N     level rings, one over the other                 spots N    round dots, evenly spread
+           speckle N   fine irregular dots                             blotch N   large irregular patches
+           veins N     thin wandering lines, like marble               checks N   a checkerboard
+           fade 1      A at the bottom turns into B at the top         belly 1    the underside is B
+           eyes 1      one ring-shaped eyespot on each side (wings only)
+         Paintings, prints and tiles only (area A is the picture then, B its second color, C the frame), N is any number and picks the picture:
+           land N  sea N  face N  still N  shapes N  night N  city N  flower N
+shape    Stretches the model: length, height, depth. 1 1 1 leaves it alone, 0.65 to 1.5 is allowed. Use it to tell relatives apart.
+where    One or more codes, a place letter and a way of finding, between spaces.
+         Places: T town, I tropical island, D desert, J jungle, S snowy island (always winter), V volcano, C city, R reef (under water)
+         Ways: h lying or growing in the open    w under the pines (only Tw)     b on the beach (T I J S V)     p by the pond (only Tp)
+               q on the ground in the quarry (only Tq)    t washed ashore by a storm (only Tt and It)
+               d dug up with the shovel (T I D J S)       r broken out of a rock with the pickaxe (T I V)
+               n caught with the net, for anything that crawls, hops, flies or floats (T I D J S V R)
+               f fished out of the sea (T I J S V)        o fished out of the pond (T S)
+               m found with the metal detector (T I D)    k for sale at the flea market (only Ck)    h in the reef means lying on the seabed
+when     "-" for always, or any of these between spaces:
+           seasons: spr sum aut win, or a span like spr-aut. They only matter in town, the other places have no seasons
+           hours: 20-5 (from 8 in the evening to 5 in the morning)      sky: rain or clear
+rarity   1 everywhere, 2 common, 3 now and then, 4 rare, 5 a few times in the whole game. About 25% 1, 30% 2, 25% 3, 14% 4, 6% 5 in each wing.
+line     One sentence about it, 30 to 95 characters. Dry humor and one true fact beat a description. Never mention keys, prices or the game.
+         For real species the fact has to be true. Do not repeat a joke. Do not start many lines the same way.
+
+RULES
+- Real species, minerals, fossils and kinds of objects wherever there are enough. Works of art are invented ones without an artist's name.
+- No brand names, no real people, no politics, nothing about death of people, nothing sexual.
+- Every way of finding things must make sense: no snow owl feather in the desert.
+- Spread each wing over the places: about 40% can be had in town (with its seasons), the rest needs traveling. Every place that fits the wing
+  gets at least 10 finds. No single code (like Ck) may be the only way for more than 25% of a wing (Art: 40%).
+- Keep finds of one family together in the file, in the order of the family list, because that is how they stand in the hall.
+- The finds the game already has are listed at the bottom. Do not use their names again.
+
+FAMILIES     name: what it looks like; what A, B and C paint
+
+bugs (190 lines)
+  butterfly: broad wings, spread; A wings, B edge and body, C small dots     pointed: butterfly with pointed wing tips; A wings, B dots, C body
+  swallowtail: butterfly with two tails; A wings, B edge and body, C dots    moth: furry, broad; A wings, B bands on the wings, C fur
+  bigmoth: long trailing tails, like a luna moth; A wings, B edge, C fur     dragonfly: A body, B rings and eyes, C veins of the wings
+  ladybug: round; A back, B dots, head and legs, C face                     scarab: domed, with a horn; A back, B stripes and collar, C legs
+  stag: large jaws; A back, B sheen, C head, legs and jaws                   hercules: long horns; A back, B horns, head and legs, C hair
+  longhorn: slim beetle, long feelers; A back, B head and legs, C feelers    grasshopper: long hind legs; A body, B legs, C wings
+  mantis: folded front legs; A body, B legs, C eyes                         bee: round, furry; A fur, B stripes and head, C wings
+  cicada: thick, clear wings folded back; A body, B head and eyes, C wings   shieldbug: flat like a shield; A back, B edge, C feelers and legs
+  stick: thin as a twig; A body, B joints, C feet                           spider: eight legs; A abdomen, B front and legs, C marks
+  scorpion: A body, B claws and legs, C sting
+sea (190 lines)
+  perch: high back; A body, B back fin, C other fins       carp: broad, calm; A body, B patches and tail, C fins
+  mackerel: slim, fast; A back, B dark marks, C belly      salmon: strong, long; A back, B dots, C belly
+  reeffish: short and high, three bright bands; A body, B bands, C fins    angelfish: a disc with long fins; A body, B edge of the fins, C mouth
+  puffer: a ball with spikes; A back, B spikes and dots, C belly            eel: A back, B fin, C belly
+  flatfish: lies flat, both eyes on top; A top, B fin all around, C eyes    shark: A back, B fins, C belly
+  ray: wings and a thin tail; A top, B edge, C tail       seahorse: A body, B fins, C crown
+  jellyfish: a bell with threads; A bell, B threads, C inside               octopus: A skin, B suckers, C eyes
+  crab: wide, two claws; A shell, B claws, C legs         lobster: long, two claws; A shell, B claws, C feelers and legs
+  urchin: A shell, B spines, C mouth                      starfish: A back, B bumps, C underside
+  scallop: A ribs, B between the ribs, C hinge            conch: big snail shell with spikes; A shell, B opening, C tip
+  spiral: tall pointed snail shell; A shell, B seam, C opening              cowrie: smooth egg-shaped shell; A back, B teeth, C underside
+  coral: branches; A branches, B tips, C rock             braincoral: a dome with winding grooves; A ridges, B grooves, C rock
+animals (190 lines)
+  snail: A shell, B rings of the shell, C body            frog: A skin, B legs, C eyes
+  newt: salamander; A skin, B marks, C eyes               lizard: slim, long toes; A skin, B back ridge, C eyes
+  snake: coiled; A skin, B pattern band, C eyes           turtle: A shell plates, B gaps, C skin
+  egg: a whole egg in a small nest; A egg, B feathers, C nest               feather: standing in a small foot; A vane, B tip, C shaft
+  antler: branched; A antler, B base, C tips              horn: curved, on a small board; A horn, B rings, C board
+  skull: small animal skull; A bone, B teeth, C board     track: plaster cast of a paw print; A plaster, B print, C frame
+  nest: woven, empty; A twigs, B lining, C one feather    bird: small carved bird, painted by the taxidermist from a sketch; A back, B breast, C beak and legs
+plants (190 lines)
+  roundfruit: apple, orange, plum; A skin, B blush and dots, C leaf         pear: A skin, B blush, C leaf
+  berries: a cluster on a twig; A berries, B shine side, C leaves           strawberry: A fruit, B seeds, C leaf
+  gourd: pumpkin; A ribs, B grooves, C stem               nut: acorn, with cap; A nut, B cap, C stem
+  root: carrot, beet, radish; A root, B rings, C leaves   cone: A scales, B edge of the scales, C core
+  toadstool: A cap, B dots, C stem                        bolete: thick stem, round cap; A cap, B underside, C stem
+  tallcap: slender, pointed cap; A cap, B gills, C stem   tulip: a cup on a stem; A petals, B inside, C leaves
+  daisy: ring of petals; A petals, B heart, C leaves      bellflower: hanging bells; A bells, B rim, C leaves
+  rose: full, many petals; A petals, B inner petals, C leaves               orchid: A petals, B lip, C stem
+  star: woolly star flower, like edelweiss; A petals, B heart, C leaves     lily: six pointed petals; A petals, B stamens, C leaves
+  spike: a tall spike of small flowers; A flowers, B tips, C leaves         fern: A leaf, B back, C stem
+  broadleaf: one pressed leaf; A leaf, B veins, C stem    cactus: A body, B thorns, C flower
+  rosette: succulent; A leaves, B tips, C heart           holly: prickly leaves with berries; A leaves, B berries, C twig
+fossils (190 lines)
+  ammonite: A shell, B ribs, C opening                    trilobite: A ribs, B middle and head, C rock
+  tooth: A tooth, B root, C edge                          claw: A claw, B base, C stand
+  tusk: A tusk, B base, C stand                           amber: a lump with something in it; A amber, B glow, C what is in it
+  fishslab: a fish skeleton in a slab; A stone, B bones, C edge             fernslab: a leaf print; A stone, B print, C edge
+  footslab: a three-toed footprint; A stone, B print, C edge                shellslab: three shells in stone; A stone, B shells, C edge
+  bugslab: an insect print; A stone, B print, C edge      sealily: a flower-like animal on a slab; A stone, B stem and arms, C edge
+  vertebra: A bone, B inside, C stand                     longbone: A bone, B ends, C stand
+  dinoskull: A bone, B teeth, C stand                     dinoegg: broken open at the top; A shell, B inside, C sand
+  wood: petrified wood, a slice; A rings, B heart, C bark                   fossilurchin: A dome, B five-pointed star, C rock
+rocks (190 lines)
+  crystals: a group of six-sided points; A crystals, B tips, C rock         columns: thick short columns in rock; A columns, B tops, C rock
+  cubes: grown together cubes; A faces, B other faces, C rock               needles: a ball of thin needles; A needles, B tips, C rock
+  bubbles: round like grapes; A bubbles, B shine side, C rock               lump: A stone, B veins and stains, C grains
+  nugget: smooth metal in rock; A metal, B dull side, C rock                pebble: A stone, B veins, C none
+  geode: a hollow stone cut open; A crystals inside, B rings, C outside     agate: a polished slice; A rings (use bands or fade), B middle, C edge
+  layers: stacked layers; A layer one, B layer two, C layer three           shard: sharp glassy piece; A glass, B edges, C none
+  rosetta: petals of stone, like a desert rose; A petals, B edges, C sand   gem: cut, in a small stand; A stone, B light facets, C stand
+  sphere: a polished ball on a ring; A ball, B none, C ring
+artifacts (190 lines)
+  pot: A clay, B painted bands, C rim                     amphora: tall with two handles; A clay, B painted band, C handles
+  bowl: A outside, B inside, C rim                        coin: A metal, B relief, C edge
+  mask: A face, B ornaments, C eyes and mouth             lamp: oil lamp; A body, B ornament, C flame hole
+  figurine: small seated figure; A stone, B carving, C base                 beast: small figure of an animal; A body, B marks, C base
+  arrowhead: A stone, B edges, C stand                    axe: A blade, B handle, C binding
+  dagger: A blade, B grip, C guard                        helmet: A metal, B crest, C rim
+  necklace: beads on a stand; A beads, B pendant, C stand                   ring: A band, B stone, C cushion
+  tablet: clay with writing; A clay, B writing, C stand   scarabseal: A stone, B carving, C base
+  comb: A comb, B carving, C stand                        idol: tall carved stone head; A stone, B face, C base
+history (190 lines)
+  watch: A case, B face, C hands and numbers              key: A metal, B stain, C bow
+  medal: A metal, B ribbon, C relief                      badge: round enamel pin; A enamel, B sign on it, C rim
+  bottle: with cork; A glass, B label, C cork             bell: A bell, B rings, C holder
+  typewriter: A body, B keys, C paper                     lantern: A frame, B glass, C ring
+  teacup: on a saucer; A china, B pattern band, C rim     teapot: A pot, B lid and spout, C knob
+  cutlery: crossed spoon and fork; A metal, B handles, C cushion            book: A cover, B ornaments, C pages
+  stamp: a framed stamp; A picture (land, sea, face, shapes, flower, city), B second color, C frame
+  toycar: tin car; A body, B roof and windows, C wheels   horseshoe: A iron, B nails, C board
+  telephone: old, with a dial; A body, B dial, C cord and feet              camera: old folding camera; A body, B bellows, C metal
+  radio: A case, B cloth, C dial and knobs                clock: table clock; A case, B face, C hands and feet
+  hat: A hat, B band, C feather                           spectacles: A frame, B glass, C cushion
+  tin: a round can; A paint, B picture band, C lid
+art (190 lines)
+  painting: wide picture in a frame; A picture, B second color, C frame     portrait: tall picture in a frame, same areas
+  roundpicture: same, round                               tile: glazed tile on a stand; A picture or pattern, B second color, C rim
+  bust: A stone, B hair, C base                           statue: standing figure in a robe; A stone, B folds, C base
+  animalstatue: a horse, sitting cat or elephant (by its shape numbers: just stretch it); A body, B mane and marks, C base
+  vase: A glaze, B pattern, C rim                         plate: standing up; A glaze, B pattern ring, C rim
+  carving: carved wooden panel; A wood, B relief, C frame carpet: small, hanging; A ground, B pattern, C fringe
+  mobile: hanging shapes; A shapes, B other shapes, C wires                 abstract: a modern sculpture of loops; A body, B inside, C base
+  musicbox: A box, B lid, C figure                        fan: folding fan, open; A picture or pattern, B second color, C ribs
+  glasswork: blown glass flower; A glass, B inside, C stem                  puppet: jointed wooden figure; A clothes, B wood, C strings and stand
+science (190 lines)
+  microscope: A brass, B tube, C foot                     sextant: A frame, B scale, C glass
+  gramophone: A horn, B case, C record                    meteorite: A crust, B cut face, C grains
+  globe: A sea, B land, C stand                           flask: A liquid, B glass, C stopper and stand
+  telescope: small, on a tripod; A tube, B rings, C legs  compass: A case, B face, C needle
+  balance: A frame, B pans, C foot                        hourglass: A sand, B glass, C frame
+  bulb: light bulb on a socket; A glass, B wire, C socket magnet: horseshoe magnet; A red part, B tips, C stand
+  gears: a wheelwork; A large wheels, B small wheels, C frame               thermometer: on a board; A liquid, B glass, C board
+  molecule: balls and sticks; A balls, B other balls, C sticks              orrery: planets on arms; A sun, B planets, C arms and foot
+  rocket: A body, B fins and tip, C stand                 abacus: A beads, B other beads, C frame
+  battery: jars with wires; A glass, B metal, C wires     prism: glass wedge on a foot; A glass, B rainbow, C foot
+  circuit: early electronics; A board, B parts, C wires   jar: specimen in a jar; A liquid, B what is in it, C lid
+oddities (190 lines)
+  potato: vegetable with a face; A skin, B eyes and mouth, C sprouts        carrotman: root with two legs and arms; A root, B marks, C leaves
+  key: A metal, B stain, C bow                            soldier: tin figure; A coat, B hat and trousers, C face and base
+  mitten: A wool, B cuff, C pattern                       sock: A wool, B heel and toe, C cuff
+  shoe: A leather, B sole, C laces                        hat: A hat, B band, C feather
+  duck: bath duck; A body, B beak, C eyes                 marble: A glass, B swirl (use veins or blotch), C none
+  die: A cube, B dots, C none                             button: A button, B holes and ring, C thread
+  bear: stuffed bear; A fur, B snout and paws, C ribbon   globeglass: snow globe; A little house or tree, B snow, C foot
+  gnome: A coat, B hat, C beard and face                  mug: with a face; A mug, B face, C inside
+  toast: slice with a picture burnt in; A bread, B burn mark (use face, shapes, land), C crust
+  top: spinning top; A upper half, B stripe, C lower half and pin           spoon: bent in a strange way; A metal, B bowl, C stand
+  jar: something in a jar; A liquid, B what is in it, C lid                 puzzle: wooden puzzle cube; A blocks, B other blocks, C third blocks
+  figure: small creature nobody can name; A skin, B belly, C eyes           bottle: A glass, B label, C cork
+
+ALREADY IN THE GAME
+River Stone, Iron Ore, Native Copper, Amethyst, Gold in Quartz, Emerald, Apple, Pear, Red Mushroom, Pinecone, Sunflower, Coconut, Scallop, Starfish,
+Conch, Blue Morpho, Brimstone, Stag Beetle, Dragonfly, Ladybug, Golden Scarab, Perch, Koi, Clownfish, Pufferfish, Mackerel, Ammonite, Trilobite,
+Rex Tooth, Painted Pot, Old Coin, Sun Mask, Shed Antler, Pocket Watch, Small Seascape, Brass Microscope, Familiar Potato, Tulip, Robin Eggshell,
+Strawberry, Firefly, Pumpkin, Salmon, Holly, Lost Mitten, Luna Moth, December Moth, Eel, Message in a Bottle, Amber, Garden Snail, Meteorite,
+Unknown Find, Cut Amethyst, Cut Emerald, Cut Amber, Desert Rose, Scorpion, Oil Lamp, Raptor Claw, Jungle Orchid, Hercules Beetle, Jade Figure,
+Blue Dart Frog, Edelweiss, Mammoth Tusk, Arctic Char, Old Ice Skate, Obsidian, Sulfur, Fire Salamander, Typewriter, Gramophone, Marble Bust, Pearl,
+Seahorse, Red Coral, Ship's Bell, Sextant, Lost Ring, Old Key, Tin Soldier, Medal, Fox, Fennec, Jaguar, Polar Bear, Mountain Goat

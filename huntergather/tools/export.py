@@ -19,7 +19,11 @@ def d_boards():  # floor boards, long ones lying along x
 W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a').items()})
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
-I2.add(); W.KEYS = list(C); W.material = lambda k: None
+I2.add()
+import kinds as K, halls as Ha
+W.KEYS = list(C)
+if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
+W.material = lambda k: None
 FULL = ['grass', 'path', 'sand', 'soil', 'water', 'leafcard']
 DET = ['soft', 'leaf', 'bark', 'wood', 'planks', 'shingle', 'stone', 'blocks', 'plaster', 'cloth', 'straw', 'leather', 'rock', 'isle', 'scales', 'wing', 'gem', 'shell', 'glass', 'clay', 'boards']
 LAYER = {n: i for i, n in enumerate(FULL + DET)}
@@ -49,10 +53,17 @@ def occl(tree, P, N, dist, rays=28):
         out[k] = 1 - h / rays
     return out
 MODELS = {}; SOLID = {}
+def is_mask(q): return (q.min(1) < 5e-4) & (q.max(1) > .3)
 def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1.):
     st.B = W.Bag()
     if scale != 1: st.B.push(S(scale))
     fn(); B = st.B; ob = W.ORIG['mesh'](name); me = ob.data; cc = np.array(B.c); lib = np.array([C[k] for k in W.KEYS]); u, inv = np.unique(np.round(cc[:, :3], 6), axis=0, return_inverse=True); kk = [W.KEYS[int(np.argmin(np.abs(lib - q).sum(1)))] for q in u]
+    if name.startswith('f_'):  # a family: the areas are pure red, green and blue, the game paints them. Mixed ones keep how much of each they have and take the texture of an area next to them
+        mk = list(K.MASK.values()); ml = np.array([C[k] for k in mk]); near = [int(np.argmin(np.abs(ml - q).sum(1))) for q in u]; exact = [np.abs(ml[j] - q).max() < 4e-4 for j, q in zip(near, u)]; used = {mk[j][1]: mk[j] for j, e in zip(near, exact) if e}
+        for i, q in enumerate(u):
+            if exact[i]: kk[i] = mk[near[i]]
+            elif is_mask(q[None])[0]: kk[i] = used.get('ABC'[int(np.argmax(q))], 'k' + 'ABC'[int(np.argmax(q))] + '0')
+        snap = np.array(exact)[inv.ravel()]; cc[snap, :3] = np.round(cc[snap, :3])
     info = [W.KIND.get(k, ('soft', 1, 'box', 0)) for k in kk]; inv = inv.ravel(); layer = np.array([LAYER[q[0]] for q in info])[inv]; mode = np.array([1 if q[2] == 'box' else 0 for q in info])[inv]; gloss = np.array([q[3] * 255 for q in info])[inv]; size = np.array([1 / q[1] for q in info])[inv]
     cnt = np.array([len(f) for f in B.f]); fl = np.repeat(np.arange(len(cnt)), cnt); uv = np.array([x for f in B.uv for x in f], float); uv = np.where((mode[fl] == 1)[:, None], np.stack([size[fl], size[fl] * 0], 1), uv)
     drop = None; cob = None
@@ -65,7 +76,7 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1.):
     # same corners share one vertex, in the order they are first used
     pk = np.round(np.concatenate([a['p'] * 4096, a['n'] * 100, a['uv'] * 2048, a['c'] * 1020, a['m']], 1)).astype(np.int64); _, first, iv = np.unique(pk, axis=0, return_index=True, return_inverse=True); iv = iv.ravel(); order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order)); idx = rank[iv]; f = first[order]; p, n, uvv, c, m = (a[k][f] for k in ('p', 'n', 'uv', 'c', 'm'))
     n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; pn = np.round(np.concatenate([p * 512, n * 16], 1)).astype(int); _, fi, ii = np.unique(pn, axis=0, return_index=True, return_inverse=True); o = occl(tree, p[fi], n[fi], ao, 24)[ii.ravel()] if ao else np.ones(len(p))
-    v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['uv'] = uvv; v['c'][:, :3] = np.round(enc(c) * 255); v['c'][:, 3] = 255; v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
+    v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['uv'] = uvv; v['c'][:, :3] = np.round(enc(c) * 255); v['c'][:, 3] = np.where(is_mask(c), 0, 255) if name.startswith('f_') else 255;v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
     lo = g.min(0); hi = g.max(0); ctr = (lo + hi) / 2; assert len(p) < 65536, name; MODELS[name] = dict(v=v, i=idx.astype(np.uint16), b=(*ctr, float(np.linalg.norm(g - ctr, axis=1).max()), *lo, *hi)); bpy.data.objects.remove(ob); cob and bpy.data.objects.remove(cob); print('PACK model %-12s %6d vertices %6d triangles' % (name, len(p), len(idx) // 3))
 
 # ------------------------------------------------------------------ the island. x to the east, y to the north
@@ -373,7 +384,7 @@ def layout():
         if n == 'tank': row(X, -2.3, -.2, 0, .6, .28); row(X, 2.3, -.2, 0, .6, .28)
         if n == 'archive': row(X, 0, .9, 0, .62, .60); block(X + 1.55, .35, .36)
         if n == 'obs': block(X, .9, .58); row(X, -3.0, 1.95, 52, .55, .42); row(X, 2.95, 1.75, -48, .58, .40); block(X - 2.35, 1.35, .22)
-    for i, n in enumerate(Mu.NAMES): X = H + 40 * (i + 1); q('s_' + n, X, 0); q('d_' + n, X, 0); PTS.append(('stand', X, 0, -.9, 0)); block(X, .9, .55)
+    for i, n in enumerate(Mu.NAMES): X = H + 40 * (i + 1); q('s_' + n, X, 0); q('d_' + n, X, 0); PTS.append(('stand', X, 0, -.9, 0)); block(X, .9, .55); Ha.layout(q, X, n)
     for i, p in enumerate(FRUIT): PTS.append(('fruit', p[0], p[2], -p[1], 0))
     Pl.layout(sys.modules['__main__'])
 
@@ -435,6 +446,8 @@ def main():
     for n, f in dict(sprout=Ro.sprout, shrub=Ro.shrub, slitday=Ro.slit(False), slitnight=Ro.slit(True), scope1=Ro.scope1, scope2=Ro.scope2, skyframe=Ro.skyframe).items(): model(n, f, ground=False, ao=.3 if 'scope' in n else 0)
     model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
     for n, f in zip(I.NAMES, I.ITEMS): model('i_' + n, f, stand=True, ao=.8)
+    for n in K.names(): model('f_' + n, K.FAMS[n], stand=True, ao=.8)
+    for n, (f, ao) in Ha.models().items(): flat0(); model(n, f, ground=False, ao=ao)
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')
     person('taxi', 'linen', 'tweed', 'boot', 'skin', 'rusty', 'bowler', 'vest'); person('bota', 'linen', 'pants', 'w3', 'dskin', 'seed', 'kerchief', 'garden'); person('arch', 'khaki', 'pants', 'bag', 'tan', 'seed', 'pith', 'digger'); person('anti', 'plum', 'camb', 'camb', 'skin', 'silver', 'top', 'dealer')

@@ -1,0 +1,241 @@
+# history: everyday things of the last 50 to 500 years
+# Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# watch
+Key-Wound Watch|watch|d0a848 f8f4e8 20202a|-|1 1 1.2|Tm|-|1|Wound with a tiny separate key, which went missing on the very first day.
+Railroad Watch|watch|d8dce0 ffffff 101018|-|1.1 1.1 1|Tm Tq|-|2|It could be off by 30 seconds a week at most. Some trains are still catching up.
+Hunter-Case Watch|watch|e8b860 f0e4c4 5c3420|veins 8|1.05 1.05 1.4|Tm Tw|aut win|2|The spring lid protects the glass from saddles, branches and curious horses.
+Pair-Case Watch|watch|a8acb4 e8e0c8 2c2c5c|speckle 6|1.2 1.2 1.5|Tm Ck|-|4|One silver case inside another, and still the time got out.
+Enamel Pendant Watch|watch|3c58c8 fcf4e0 c89830|spots 9|0.7 0.7 0.9|Ck|-|3|Blue enamel over engraved metal. It told the time rarely, but always beautifully.
+Wire-Lug Wristwatch|watch|c0c4bc 24242c f0ecd0|-|0.75 0.75 0.8|Dm Tm|-|2|A pocket watch with wire loops added. Wristwatches were called a passing fashion.
+Drum Watch|watch|b8843c d8b468 3c2414|lines 10|0.85 0.85 1.5|Rh|-|5|About 1550. It has only an hour hand, as nobody was expected to be more punctual.
+Glow-Dial Watch|watch|5c6058 1c2420 a8f08c|-|0.9 0.9 1|Dm Im|-|1|The numbers glowed all night long, whether you wanted to sleep or not.
+
+# key
+Skeleton Key|key|6c6460 a0542c 4c4644|-|0.9 1 0.9|Tm|-|1|Filed down until it opened nearly every lock in the house. So much for privacy.
+Church Door Key|key|4c4c50 8c4824 38383c|blotch 6|1.5 1.2 1.4|Tm|-|3|Nearly a foot long. One does not lose it, one puts it down and forgets where.
+Steamer Trunk Key|key|d4ac50 7c5c28 b88c38|-|0.65 0.8 0.8|Tm Im|-|1|The trunk is somewhere else, still locked, and full of excellent hats.
+Clock Winding Key|key|e4c068 9c7834 e4c068|-|0.7 1.3 1|Tm|-|1|Eight-day clocks were wound every Sunday, always by the same uncle.
+Piano Tuning Key|key|b4b8c0 5c4030 5c3420|-|1.2 1.1 1|Tm Ck|-|3|A piano has more than 200 strings. Whoever dropped this still had a few to go.
+Roller Skate Key|key|a8b4b8 c86c34 8c989c|speckle 7|0.75 0.75 0.7|Tm Th|spr-aut|1|It clamped the skates onto your shoes and hung on a string around your neck.
+Ship's Chest Key|key|5c7868 a86c3c 7c9480|blotch 4|1.3 1 1.1|Rh Im|-|2|Such iron chests had a fake keyhole in front. This one fit the real one, in the lid.
+Railway Carriage Key|key|c89038 4c3c2c 9c6c28|-|0.8 1.15 1.3|Tm Dm|-|2|A square hole for a square bolt. With it the conductor ruled every door on the train.
+Lighthouse Key|key|f0c858 4c9c84 d0a43c|blotch 7|1.35 0.9 1|Tb Ib|-|4|Brass, because iron would not have lasted two winters that close to the sea.
+Caravanserai Key|key|7c5440 c07c48 5c3c2c|lines 5|1.4 1.1 0.8|Dm Dd|-|3|For an inn where the camels stayed downstairs and the guests slept above them.
+Wooden Lock Key|key|b88854 6c4828 9c7040|lines 9|1.45 0.75 1.5|Dd|-|4|Wooden pegs instead of teeth. Egypt has used this kind of lock for millennia.
+Housekeeper's Key|key|8c8c94 44444c c4c8d0|-|1 1.4 0.75|Tm|-|2|It hung on her belt with thirty others. One heard her coming and looked busy.
+
+# medal
+School Attendance Medal|medal|d0d4dc 3c64b8 7c8490|-|0.85 0.9 1|Tm|-|1|For never missing a single day. The measles came punctually in the holidays.
+Swimming Medal|medal|b87c48 f0f4f8 7c4c28|stripes 3|0.95 1 1|Tb Tm Im|sum|3|Third place over 100 yards. It then went swimming on its own.
+County Fair Cow Medal|medal|f0c040 3c9c54 a87c1c|-|1.2 1.1 1|Tm|aut|2|First prize for a cow named Bertha. Bertha took it calmly.
+World's Fair Medal|medal|c49054 8c3cA0 6c4420|bands 5|1.4 1.2 0.8|Ck Tm|-|2|From a fair with a moving sidewalk, which visitors rode in circles, delighted.
+Lifeboat Medal|medal|e8e4dc 1c3c7c 8c8c98|-|1.1 1.2 1.1|Rh Tt|-|5|For rowing out in weather that everyone else was watching through a window.
+High Wheel Medal|medal|dcA848 d83c34 8c6420|checks 3|1 1.3 0.9|Tm|-|2|For 100 miles on a bicycle taller than the rider. Getting off was judged separately.
+Polar Winter Medal|medal|a4b4c4 f8f8fc 54687c|-|0.8 1.1 1.2|Sh Sd|-|4|For spending one winter in a hut with eleven men and a single record.
+Spelling Bee Medal|medal|d8dce4 3c7c4c f4ecd0|-|0.95 0.95 1|Tm Ck|-|2|Won with the word rhythm. Nobody in the family has spelled it right since.
+
+# badge
+Rambling Club Badge|badge|3c8c4c f4e8b0 c8a848|-|1 1 1|Tw|spr-aut|1|Worn by people who walked all Sunday in order to sit down somewhere nice.
+Chess Club Badge|badge|f0ece0 24242c 8c8c94|checks 5|0.9 0.9 1|Tm|-|2|The members met every Thursday and rarely said more than one word.
+Bus Conductor's Badge|badge|1c3c84 f4f4f0 c8ccd4|-|1.4 1.1 0.9|Tm|-|1|Number 417 could sell a ticket, ring the bell and stand on one leg, all at once.
+Ski School Badge|badge|e8f0f8 d43434 3c64a8|-|0.9 1.2 0.8|Sh Sd|-|1|Awarded for arriving at the bottom at the same time as both skis.
+Little Rocket Pin|badge|d02c2c f8d048 e0b440|spots 6|0.65 1.1 0.75|Ck Tm|-|3|In the sixties children traded enamel pins like stamps. Rockets were worth two trams.
+Angling Club Badge|badge|3cA0b4 f0f0dc 7c8c94|lines 6|1.2 0.9 1|Tp|-|2|It entitles the bearer to sit still for as long as he likes.
+Hotel Porter's Badge|badge|8c2434 f0c454 d8a83c|-|1.3 0.75 1|Im Ck|-|2|He carried nine suitcases at a time and remembered whose was the heavy one.
+Harbor Pilot's Badge|badge|1c2c4c f4d478 b89040|bands 4|1.1 1.1 1.2|Rh Tt|-|3|The pilot knew every rock in the harbor, one of them perhaps a little too well.
+Desert Motor Club Badge|badge|e89c3c 5c2c1c a8a49c|fade 1|1.15 1.15 1|Dm|-|4|Eleven members, nine of whom are waiting beside the road for the other two.
+
+# bottle
+Codd Bottle|bottle|7cd0b8 b4e8dc 4c8c7c|-|0.8 1.15 0.8|Td Tq|-|2|A marble in the neck holds the fizz in. Children broke the bottles to get at it.
+Torpedo Soda Bottle|bottle|a8d8c8 e8f4ec 9c6c40|speckle 5|0.75 1.35 0.75|Td Rh|-|2|The round end made it lie down, which kept the cork wet and the soda lively.
+Blue Poison Bottle|bottle|2444c0 f4f0e0 c09468|stripes 12|0.85 0.8 0.85|Td Tq|-|3|Ribbed, so that in the dark nobody would mistake it for the cough syrup.
+Stoneware Ink Bottle|bottle|a87c54 5c3c24 c8a070|-|0.9 0.75 0.9|Td|-|1|One drip has dried on the lip. Most of the ink went on sleeves.
+Ginger Beer Bottle|bottle|f0e4c4 a8682c b88c5c|fade 1|0.95 1.05 0.95|Td Tt|-|1|You got a penny back when you returned it. Somebody is still owed a penny.
+Apothecary Bottle|bottle|7c4418 f4e8c8 5c3014|-|1 1 1|Td Ck|-|2|Brown glass keeps out the light. The Latin on the label keeps out the questions.
+Onion Bottle|bottle|4c6c2c 8ca45c 7c5834|blotch 5|1.5 0.75 1.5|Rh|-|4|About 1700, squat as an onion, so that it would not tip over on a ship. The ship tipped.
+Case Gin Bottle|bottle|2c4c34 dcd0a8 8c6844|-|1.15 1.1 1.15|Rh It|-|3|Square, so that twelve fit snugly in a case. It arrived lighter than it left.
+Smelling Salts Bottle|bottle|c43c5c f8e0e4 d4b458|checks 8|0.65 0.65 0.65|Td Ck|-|2|For fainting at the opera. The tight corset took care of the other half.
+Old Milk Bottle|bottle|f8f8f4 3c7cc4 d0d4d8|-|0.95 1.15 0.95|Td Tw|win spr|1|Small blue birds learned to peck the lid open on the doorstep and drink the cream.
+Fire Grenade Bottle|bottle|e8a020 f8e4a0 6c3c1c|checks 5|1.2 0.9 1.2|Ck|-|5|Full of salt water, to be thrown at a fire. It worked best as a decoration.
+Sun-Purpled Bottle|bottle|b48cd8 e4d4f0 9c7c5c|-|1.05 0.95 1.05|Dh Dd|-|3|It used to be clear. Manganese in old glass turns purple after decades of sun.
+Quinine Bottle|bottle|5cacd8 f8f4dc a87c4c|bands 3|0.7 1 0.7|Jd Jh|-|2|So bitter that travelers first added water, then sugar, then gin, and then stayed.
+Expedition Lime Juice|bottle|b8d83c f4f8e0 7c6c48|-|0.85 1.3 0.85|Sd Sb|-|3|Taken against scurvy. Lemon works far better, which took ages to notice.
+
+# bell
+Alpine Cow Bell|bell|b88c54 7c5830 6c4428|-|1.2 1 0.9|Tm Tw|spr-aut|1|Every cow had her own note, so the herder could count with his eyes shut.
+Schoolyard Handbell|bell|e8bc48 b8882c 3c2820|-|0.9 1.2 0.9|Tm|-|1|Rung at eight by the caretaker, who was the only one glad about it.
+Sleigh Bell|bell|f0c860 c83434 7c3428|spots 4|0.7 0.65 0.7|Sh Sd|-|1|Snow makes a sleigh silent, so some towns required bells by law.
+Camel Bell|bell|a86c34 e0a858 8c3c28|bands 6|0.8 1.4 0.8|Dm Dd|-|2|Worn by the last camel in line. When it went quiet, somebody had to turn around.
+Hotel Desk Bell|bell|d8dce4 9ca4b0 24242c|-|1.3 0.65 1.3|Ck Tm|-|2|Ring once, said the sign. The dent shows how that went.
+Falconry Bell|bell|dca454 a87434 74503c|-|0.65 0.75 0.65|Tm Dm|-|4|Tied to a falcon's leg, so that you can hear which tree it is ignoring you from.
+Fire Wagon Bell|bell|f8d050 d02c24 a81c1c|-|1.4 1.15 1.4|Tm|-|3|The horses knew its sound and walked to their harness on their own.
+Buoy Bell|bell|5c9c8c 9cc4b4 a84c30|blotch 5|1.35 1.35 1.35|Rh Tt|-|4|Rung by the waves day and night. It has finally been given some time off.
+Elephant Bell|bell|8c7848 c4ac6c 5c4c34|lines 12|1.1 0.85 1.1|Jd Jh|-|3|An elephant can cross a forest without a sound. Its keeper found that inconvenient.
+Town Crier's Bell|bell|c89c48 8c6428 6c3c24|bands 3|1.1 1.15 1.1|Td Tm|-|3|First the bell, then the news. It reached everybody, whether they could read or not.
+
+# typewriter
+Portable Typewriter|typewriter|3c7474 f0ece0 fcf8ec|-|0.85 0.75 0.85|Ck Ih Jh|-|2|Fits in a suitcase, so the novel could remain unfinished in several countries.
+Understrike Typewriter|typewriter|5c3c2c d8c8a0 f4ecd4|lines 6|1 1.2 1|Ck|-|4|It typed on the underside of the roller. You saw your mistakes four lines later.
+Office Typewriter|typewriter|24262c d8d8d4 ffffff|-|1.15 1.1 1.1|Ck Tq|-|1|Weighs thirty pounds and dings at the end of each line, as if proud of it.
+Music Typewriter|typewriter|a8a090 24242c fff8e4|bands 5|1.3 0.9 1.1|Ck|-|5|It types notes instead of letters. Composers admired it and went back to the pencil.
+Expedition Typewriter|typewriter|6c7c4c 2c3024 e8dcb8|speckle 8|0.9 0.9 0.95|Jh Sh|-|3|Carried for four hundred miles to write a report of a page and a half.
+Candy Red Typewriter|typewriter|e03434 fcf4ec ffffff|-|0.95 0.65 1.05|Ck|-|2|The sixties decided that an office machine may be red and sit in the park.
+
+# lantern
+Hurricane Lantern|lantern|b83428 fce8a8 8c8c90|-|1 1.05 1|Tw Th|aut win|1|Named for staying lit in the wind. It promises nothing about the person holding it.
+Miner's Safety Lamp|lantern|c89c48 f4f0d8 6c6c70|bands 8|0.7 1.2 0.7|Tq|-|2|A wire gauze keeps the flame in. When the air was bad, the flame changed its shape.
+Railway Signal Lamp|lantern|24282c e83c2c a8acb0|-|1.2 1.15 1.2|Tq Tm|-|2|Red, green or clear, turned by hand. It is stuck on red, so please wait.
+Ship's Stern Lantern|lantern|d8a440 f8d888 4c8c74|blotch 5|1.35 1.45 1.35|Rh|-|4|On the grandest ships a person could stand inside it. This one would suit a cat.
+Punched Tin Lantern|lantern|a4aCb4 f8c860 747c84|spots 12|0.95 1.3 0.95|Tm Td|-|1|Light comes out of a hundred little holes, so the barn got stars and not a fire.
+Carbide Bicycle Lamp|lantern|e0e4e8 e4f4fc 4c5054|-|0.85 0.7 1.2|Tm|-|3|Water dripping on carbide makes a bright white light and a smell of garlic.
+Brass Star Lantern|lantern|c87c30 5cb8d8 e0a848|checks 9|1.15 1 1.15|Dh Dm|20-5|2|Colored glass and cut brass. The wall behind it was always the better picture.
+Darkroom Lamp|lantern|3c3c44 d01c1c 5c5c64|-|1.1 0.8 0.9|Ck|-|3|Photo paper cannot see red light. The photographer could barely see in it either.
+Folding Pocket Lantern|lantern|8c9870 f0e0b0 5c6048|lines 5|0.65 0.95 0.65|Sd Jd Dd|-|3|It folds flat and has windows of mica, because glass and mules do not mix.
+Fisherman's Net Lamp|lantern|2c7ca4 fcf4c4 b87c48|speckle 6|1.25 0.9 1.25|Ib It|20-5|3|Hung over the bow at night to call up the fish, who cannot resist an event.
+
+# teacup
+Blue Willow Cup|teacup|f4f6fc 2c4ca8 2c4ca8|veins 9|1 1 1|Td Rh|-|1|The old Chinese legend on it was made up in England, in order to sell more cups.
+Export Porcelain Cup|teacup|fcfcf8 c84c3c d8b048|spots 7|0.85 0.9 0.85|Rh|-|3|Porcelain traveled at the bottom of the ship as ballast, right under the tea.
+Mustache Cup|teacup|f8dce4 9c4468 e0b850|-|1.15 1.1 1.15|Td Ck|-|2|A small ledge keeps the mustache dry. The nineteenth century had real problems.
+Lusterware Cup|teacup|d88c5c 9c5c8c e8b080|fade 1|1.1 0.85 1.1|Ck|-|3|A breath of metal in the glaze gives it the shine of a very calm puddle.
+Pink Transferware Cup|teacup|fcf0f0 d8587c d8587c|blotch 6|1.05 0.95 1.05|Td Tq|-|1|The picture was printed on tissue and rubbed on. The seam is near the handle.
+Enamel Camp Cup|teacup|2c5c9c e8f0f8 1c2c4c|speckle 14|1.1 1.15 1.1|Th Dh Sh|-|1|Steel under glass. It burns your lip first and then lets the coffee go cold.
+Demitasse Cup|teacup|1c5c4c e8c058 e8c058|bands 2|0.65 0.75 0.65|Ck|-|2|The name means half a cup. It holds three sips and one entire conversation.
+Handleless Tea Bowl|teacup|c8e0e4 3c6c8c 7c5c44|lines 9|1.2 0.75 1.2|Td Rh|-|4|Too hot to hold, so people poured the tea in the saucer and drank from that.
+Seaside Souvenir Cup|teacup|f8e8b0 3c9cb8 e86c4c|stripes 8|0.8 1.05 0.8|Tb Tt|-|2|A present from the beach, it says. The beach has kept it.
+
+# teapot
+Brown Betty Teapot|teapot|5c2c18 7c4024 3c1c10|-|1.1 1 1.1|Td Th|-|1|Its red clay keeps the tea hot. Nobody is quite sure who Betty was.
+Yixing Clay Teapot|teapot|9c4c3c 7c3830 5c2820|speckle 8|0.75 0.75 0.75|Ck Rh|-|4|Never washed with soap. After many years, they say, hot water alone will do.
+Blue Enamel Teapot|teapot|3c78cc 1c2c4c 1c1c24|speckle 12|1 1.25 1|Th Dh|-|1|Chipped at the bottom, where it has met every campfire in the area.
+Mint Tea Pot|teapot|dce0e4 a8b0b8 3c9c74|lines 14|0.9 1.35 0.9|Dm Dh|-|2|Poured from high above to make foam. The carpet has learned to live with it.
+Japanese Iron Kettle|teapot|3c3c40 54545c a87848|spots 18|1.25 0.85 1.25|Sh Ck|-|3|The bumps are called hail. Loose bits of iron inside make the water sing.
+Samovar Teapot|teapot|f8f4f0 d43c48 e4b444|blotch 5|0.85 1.1 0.85|Sh Sd|-|2|It sat on top of the samovar, with tea so strong that a finger of it filled a glass.
+Cauliflower Teapot|teapot|f8f0d0 4c9c3c 6cb84c|belly 1|1.2 1.1 1.2|Td|-|5|About 1760, a teapot shaped like a cauliflower was the height of good taste.
+Doll's Teapot|teapot|f4b0c8 fcf8f8 d8648c|spots 5|0.65 0.65 0.65|Td Tw|-|3|Holds one thimble. The bear was served first, and then the bear had seconds.
+
+# cutlery
+Pewter Spoon and Fork|cutlery|8c9094 74787c 5c4434|speckle 5|1 1 1|Tm Rh|-|1|Pewter bends and melts easily, so nobody ever left it in the soup for long.
+Ship's Galley Cutlery|cutlery|a8b0ac 3c6c64 2c3c5c|blotch 6|1.1 1.1 1|Rh|-|1|Stamped with the ship's name, so that nobody would take it. The sea cannot read.
+Silver Fish Cutlery|cutlery|ecf0f4 f8f0dc 24387c|lines 5|1.05 1 0.8|Ck Tm|-|3|Steel and lemon gave fish an odd taste, so there was a silver set just for Fridays.
+Folding Camp Cutlery|cutlery|c4c8cc a83c2c 6c7448|-|0.75 0.75 1|Tw Dm Jd|-|2|Folds up to the size of a pencil. The third fold always takes a finger along.
+Bone-Handled Cutlery|cutlery|b8bcc0 f4e8c8 7c2c34|-|1 1.1 1.1|Td Ck|-|1|Never in hot water, said grandmother. The handles say that someone did it anyway.
+Aluminum Banquet Cutlery|cutlery|d0d8e0 d4ac44 5c2c6c|-|1.2 1.15 0.9|Ck Sd|-|4|Around 1855 aluminum was rarer than silver, so only the best guests got this.
+Pearl Fruit Cutlery|cutlery|e8c868 e4ecf4 2c6c5c|veins 6|0.8 0.85 0.75|Ck|-|3|For the pear after dinner, in an age when touching a pear was considered forward.
+Airship Dining Cutlery|cutlery|e0e4e4 3c6cA8 b4b8c0|bands 4|0.9 1.2 0.65|Ck|-|4|On an airship everything was weighed, so even the spoons were on a diet.
+
+# book
+Stained Cookbook|book|e8d8b0 c84c34 f4e8cc|blotch 5|1 0.95 1.2|Ck|-|1|The best recipes are the pages that stick together.
+Pressed Flower Album|book|6c9c64 f4c0cc f0e8d0|-|1.2 1 0.8|Tw Ck|spr sum|2|Forty meadow flowers with Latin names, and one four-leaf clover without comment.
+Ship's Logbook|book|2c4454 c8ac6c dcd0ac|speckle 6|1.1 1.2 1|Tt Rh|-|4|Light wind from the west for 43 pages, followed by a very large ink blot.
+Explorer's Field Notebook|book|7c8450 3c3424 ece0b8|-|0.7 0.8 0.85|Jh Jd|-|3|Twelve sketches of one frog, each better than the last. The frog looks bored in all.
+Girdle Book|book|8c5430 d4b45c f0e0b4|checks 6|0.65 0.75 1.3|Td|-|5|A long leather tail hangs it on the belt, upside down, ready to be flipped up and read.
+Miniature Dictionary|book|c02c3c f4cc50 f8f0dc|-|0.65 0.65 1.4|Ck|-|4|Smaller than a matchbox and sold with a magnifying glass, out of courtesy.
+Railway Timetable|book|f0c43c 24242c e4dcc4|stripes 3|0.75 1.1 0.65|Tq Ck|-|1|A work of fiction in very small print, revised twice a year.
+Desert Star Atlas|book|1c2454 f0f0d8 e8d8ac|spots 11|1.4 1.2 0.7|Dh|20-5 clear|3|Many stars still have Arabic names, so out here one reads the sky in the original.
+Penny Dreadful|book|b89c74 3c1c1c d8c49c|-|0.9 1.15 0.65|Ck Tw|-|2|Eight pages for a penny, and each week it stops just as the door creaks open.
+Old Herbal|book|5c3c28 7cA454 e8d8b0|lines 4|1.3 1.35 1.4|Ck|-|3|It recommends mint for nearly everything. The mandrake has been drawn with a face.
+Weather Station Diary|book|8cb0c8 f8f8fc f0ece0|-|0.95 1 1|Sh Sd|-|2|Snow. Snow. Wind, then snow. And on the fourth of March: a bird.
+Songbook for the Road|book|3c6c7c e0b858 f0e4c8|-|0.75 0.75 1|Ck Tt|-|1|Small enough for a coat pocket. The pages with the loud songs are worn out.
+
+# stamp
+Desert Airmail Stamp|stamp|e8b468 2c6cb0 c8a060|land 3|1.2 0.8 1|Ck Dh|-|2|Early airmail pilots found their way by a line that had been plowed into the desert.
+Triangular Stamp|stamp|c84434 f4e4c0 4c3424|shapes 5|1 1 1|Ck|-|4|Three corners, so that it stood out in a pile. It also never fits the album.
+Upside-Down Ship Stamp|stamp|2c4c9c e0584c e8c464|sea 9|1.15 0.9 0.9|Ck|-|5|A printing mistake. On a letter that is a nuisance, on a stamp it is a fortune.
+Lighthouse Stamp|stamp|4c9cb8 f8f0d0 6c4c34|sea 4|0.85 1.2 1|Ck Tt|-|1|It paid for one letter inside the country, and the view was free.
+Alpine Flower Stamp|stamp|f0f4f8 5c6cc8 8c9cA8|flower 6|0.9 1.1 0.8|Ck Sh|-|2|Sold every summer for a good cause, and licked by a whole mountain village.
+Jungle Post Stamp|stamp|3c9c5c f4b83c 7c4c28|land 12|1.1 1 1.1|Jh Ck|-|3|The glue started sticking in the damp long before anyone had written a letter.
+Island Post Stamp|stamp|3cc4c0 f4d490 e8e0cc|land 7|1.2 0.95 0.8|Ih It|-|2|One Pacific island sent its mail in sealed tins, and swimmers took them to the ship.
+Polar Post Stamp|stamp|b8d8ec 34446c c4ccd4|shapes 14|0.95 0.95 1.2|Sh|-|3|Postmarked at the edge of the map. The next collection was eleven months later.
+Town Jubilee Stamp|stamp|a83c54 f0d8b0 3c3c44|city 2|1.3 0.85 1|Ck Th|-|1|The town turned 500. The tower is drawn straight, which was a present as well.
+
+# toycar
+Tin Racing Car|toycar|d82c28 f4f4f0 24242c|stripes 3|1.35 0.7 0.95|Td Ck|-|2|The driver is printed on and has been smiling into the same curve since 1935.
+Wind-Up Tin Taxi|toycar|f4c02c 24242c 5c5c60|checks 8|1 1 1|Ck Th|-|2|Wind it up, and it crosses the kitchen and stops under the cupboard, as taxis do.
+Tin Fire Engine|toycar|b81c1c f0c850 34343c|-|1.3 1.05 1.05|Td Ck|-|1|The ladder is gone. It was needed by a tin soldier with a cat problem.
+Tin Delivery Van|toycar|2c7c4c f4ecd0 3c2c24|-|1.05 1.3 1|Th Td|-|1|Delivers to every room of the house, though mostly to the stairs.
+Tin Ice Cream Van|toycar|fcd8e0 5cc0c8 f8f4ec|bands 3|0.95 1.2 1.05|Tb Ib|sum|2|Left in the sand by someone who was called away by the real one.
+Cast Iron Toy Car|toycar|3c5070 8c5c3c 6c6c70|speckle 6|0.9 0.95 1.2|Td Tq|-|3|Toys used to be made of iron. The toys survived, the baseboards did not.
+Tin Polar Tractor|toycar|f07c24 e8f0f4 2c343c|-|1.15 1.15 1.3|Sh|-|4|It has crossed the hut floor from the stove to the door, a well-documented journey.
+Clockwork Limousine|toycar|1c1c3c dcc48c c8ccd0|lines 2|1.5 0.9 1|Ck|-|3|The doors open, and the tin chauffeur has never once asked for the evening off.
+
+# horseshoe
+Draft Horse Shoe|horseshoe|5c5450 a4988c 7c5434|speckle 6|1.45 1.45 1.2|Tm Tq|-|1|As wide as a dinner plate. The horse was gentle, the cobblestones had no say.
+Pair of Ox Shoes|horseshoe|7c6c5c 3c3430 a88458|-|0.75 1.1 0.75|Tm Dm|-|3|Oxen have split hooves, so each foot needs two little shoes. That makes eight.
+Mule Shoe|horseshoe|9c5c3c d0a87c c8b088|blotch 5|0.75 1.2 0.9|Dm|-|1|Narrower than a horse's. The mule agreed to it after a long discussion.
+Winter Horseshoe|horseshoe|74808c 24282c 5c6c74|-|1.1 1.1 1.5|Sh Sd|-|2|It has small spikes for the ice. The horse got home upright, the rider mostly.
+Racehorse Plate|horseshoe|d0d4d8 5c6064 2c5c3c|-|1 1.05 0.65|Tm|spr-aut|4|Thin aluminum, changed before the big day. The horse never mentions who won.
+Donkey Shoe|horseshoe|a87450 4c3c34 5c4030|-|0.65 0.7 0.9|Im Dm|-|2|Very small and hardly worn. The donkey preferred to think things over first.
+Lucky Door Horseshoe|horseshoe|4c6c9c e8d8a0 f0ece4|-|1.2 1 1|Th Tw|-|1|Points up, and the luck stays in. Points down, and it pours on you. Opinions differ.
+
+# telephone
+Black Dial Telephone|telephone|1c1c20 f4f0e4 3c3c44|-|1 1 1|Ck Tq|-|1|Weighs as much as a small dog and demands about the same attention.
+Party Line Telephone|telephone|6c4024 d8b45c 2c2c2c|lines 5|1.05 1.2 1|Ck|-|3|Several houses shared one wire. News often got around before the call was over.
+Ship's Telephone|telephone|5c8c84 e8dcb8 a87c3c|blotch 5|0.9 1.3 0.85|Rh|-|3|Connected the bridge with the engine room, where the answer was always: what?
+Lineman's Test Phone|telephone|d87c2c 34343c 6c4c34|-|0.75 0.75 0.9|Tw Th|-|2|He clipped it on at the top of the pole. Best view of any phone booth.
+Hotel Lobby Telephone|telephone|f4e8cc c89c3c c89c3c|-|1.15 0.95 1.1|Ih Ck|-|2|Its cord reaches precisely as far as the one chair that everybody can overhear.
+Polar Station Telephone|telephone|b83030 f8f8f4 5c646c|-|1.2 1.1 0.75|Sh|-|4|It connects two huts that are sixty steps apart. In a blizzard that is a long way.
+Candlestick Telephone|telephone|2c2c30 c89c48 8c6c3c|-|0.75 1.4 0.75|Ck|-|3|One hand for the mouthpiece, one for the receiver, and none left for taking notes.
+
+# camera
+Folding Pocket Camera|camera|2c2c30 4c4c54 c4c8cc|-|0.8 0.9 0.8|Ck Th|-|1|It fits in a coat pocket, provided that somebody made the coat around it.
+Studio Plate Camera|camera|8c5430 24242c d4a848|lines 6|1.4 1.4 1.3|Ck|-|2|People had to hold still for seconds, and few can hold a smile that long.
+Expedition Camera|camera|5c6c7c a88860 a8b0b8|speckle 6|0.95 1.05 1.1|Sh Sd|-|4|Film from the ice was still good after a hundred years. The pictures show ice.
+Tropical Teak Camera|camera|c07c3c a83c2c e8c058|lines 9|1.05 1.1 1|Jh Jd|-|3|Teak and brass screws, since glue gives up in the damp. So did two photographers.
+Beach Photographer Camera|camera|f0e4c8 3c8ca8 8c8c90|-|1.2 1.3 1|Ib Tb|sum|2|He also brought a painted board with a hole for your face. You all looked splendid.
+Stereo Camera|camera|3c2420 7c2c3c e0b850|-|1.5 0.8 0.95|Ck|-|5|Two lenses take two pictures, which add up to one remarkably deep waterfall.
+Desert Survey Camera|camera|a8a470 5c4430 b8904c|-|0.9 1.2 1.4|Dh Dd|-|3|Two hundred photographs of sand, neatly numbered. Number 114 has a camel.
+
+# radio
+Wooden Tube Radio|radio|8c5428 dcc08c f0dca8|lines 8|1.2 1 1|Ck Tq|-|1|It needs half a minute to warm up, like most of its listeners.
+Transistor Radio|radio|e84c3c f8f4e8 d8dce0|-|0.75 0.75 0.65|Tb Ib|sum|1|Small enough to take to the beach, where the entire beach heard about it.
+Cathedral Radio|radio|a86c3c 7c4c34 e8c468|veins 6|0.85 1.45 0.85|Ck|-|3|Arched like a church window, and the family sat before it accordingly.
+Mint Green Kitchen Radio|radio|94dcb8 f8fcf4 f8f8f0|-|1.1 0.8 0.9|Ck|-|2|It knew one station and all the potato recipes that came with it.
+Ship's Radio|radio|7c8c8c 2c3c40 c8a050|blotch 5|1.3 1.15 1.2|Rh Tt|-|4|Every hour all ships kept three minutes of silence, to listen for the faint ones.
+Polar Hut Radio|radio|3c4c5c b8c4c8 f0b83c|-|1 1.05 1.3|Sh|-|3|On quiet nights it brought in dance music from the far side of the planet.
+Pedal Radio|radio|5c6438 a89c6c d8d4c0|speckle 7|0.9 1.2 1.15|Dh|-|5|In the outback you pedaled to give it power. A long chat was good for the legs.
+
+# clock
+Carriage Clock|clock|e8c054 fcf8ec 24243c|-|0.75 1.25 0.75|Ck Tm|-|2|Built for traveling, and then it spent a hundred years on the same mantelpiece.
+Twin-Bell Alarm Clock|clock|3cA0c0 fcfcf8 24242c|-|0.9 1 0.8|Ck Tq|-|1|Two bells and a small angry hammer. It has clearly been thrown at least once.
+Black Marble Clock|clock|2c2c30 f0e8d0 d4ac48|veins 6|1.45 1 1.1|Ck|-|2|So heavy that nobody has ever dusted behind it. There may be letters.
+Ship's Chronometer|clock|a8642c f4f4ec 2c2c2c|-|1.1 0.75 1.1|Rh|-|5|It told sailors their longitude. One minute wrong, and you missed the island by miles.
+Porcelain Mantel Clock|clock|f8f8fc f8ecd0 3c5cb8|spots 8|1.15 1.35 0.9|Ck|-|3|Two painted shepherds lean on it. Neither has looked at the time since 1780.
+Tin Kitchen Clock|clock|f4e4a0 fcfcf4 d84434|checks 9|1.05 0.95 0.65|Td Ck|-|3|It has a timer for eggs and strong opinions about soft ones.
+Folding Travel Clock|clock|9c3c34 f0f0dc c8a850|-|0.75 0.7 0.75|Ih Dm|-|2|It folds into its own leather case and still shows the time back home.
+Station Master's Clock|clock|5c3420 fcfcfc 1c1c20|lines 7|1.3 1.5 1.2|Tq|-|4|Every town once had its own time, until the railways found this tiresome.
+
+# hat
+Straw Boater|hat|f4dc94 2c3c7c c83c3c|checks 14|1.05 0.7 1.05|Th Tt|sum|2|In 1922, wearing one too late in September started a riot in New York.
+Bowler Hat|hat|24242a 44444c 6c5c4c|-|0.95 1 1|Tw Ck|aut-spr|2|Invented for gamekeepers, whose tall hats kept getting caught in the branches.
+Collapsible Opera Hat|hat|14141c 2c2c48 8c1c34|-|0.85 1.5 0.85|Ck|-|3|It folds flat with a snap, because the cloakroom at the opera had had enough.
+Jungle Sun Helmet|hat|f0e4c0 a88c54 4c8c4c|-|1.2 0.95 1.25|Jh Dh|-|2|Made of the pith of a marsh plant. In heavy rain it remembers this.
+Yellow Sou'wester|hat|f4c41c 24343c d8a814|-|1.1 0.85 1.4|Tt Tb|rain|3|The long brim leads the rain past the collar and into the boots of the next man.
+Fur Trapper Hat|hat|8c6444 5c3c28 dcd0bc|speckle 14|1.15 1.05 1.15|Sh|-|1|With the flaps down you hear nothing, which is how it came to be left behind.
+Tweed Flat Cap|hat|8c8c70 5c5c48 b86c34|checks 12|1 0.65 1.15|Tw Th|-|1|From 1571 a law made most Englishmen wear a wool cap on Sundays. Sheep approved.
+Tricorn Hat|hat|3c2c28 d8b048 f0ece4|-|1.4 0.75 1.35|Rh Tt|-|5|Three corners are three gutters. Bow carefully, or somebody gets wet.
+Panama Hat|hat|fcf4dc 1c1c20 e0d0a0|-|1.15 0.9 1.1|Ih Ib|clear|2|It comes from Ecuador and has been explaining this to people ever since.
+Velvet Cloche Hat|hat|7c2c5c e8b0b8 f0d060|-|0.75 1.1 0.8|Ck|-|3|Pulled so low in the twenties that one had to lift one's chin to see the band.
+Poke Bonnet|hat|b4c8e8 e87c94 fcf8f0|lines 8|0.9 1.15 1.45|Ck|-|4|The brim is so deep that talking to the lady took an appointment from the front.
+
+# spectacles
+Round Wire Spectacles|spectacles|c8a850 e8f0f4 5c3c34|-|0.9 1 1|Th Tw|-|1|Lost by someone who could then no longer see well enough to look for them.
+Pince-Nez|spectacles|d4d8dc dcecf0 6c2434|-|0.75 0.85 0.65|Ck Tm|-|2|Held on by the nose alone, and so it has been in every kind of soup.
+Lorgnette|spectacles|7c3c1c e8f4f4 d8c4a0|speckle 9|0.85 1.4 0.7|Ck|-|4|Glasses on a stick, for people who did not wish to be seen wearing glasses.
+Wooden Snow Goggles|spectacles|b89468 3c2c20 e4ecf0|lines 7|1.3 0.75 1|Sh Sd|-|3|A narrow slit stops the glare, with no glass at all. The Arctic had it worked out.
+Tinted Railway Glasses|spectacles|3c3c44 3c74a8 8c7c5c|-|1 0.95 1.45|Tq Dh|-|3|Side panes kept the soot out. In early trains the view came in through the window.
+Scissors Glasses|spectacles|f0c850 f4f8e8 2c3c74|-|0.8 1.3 0.8|Ck|-|4|Held up from below on a forked handle, by gentlemen inspecting other gentlemen.
+Horn-Rimmed Glasses|spectacles|5c3018 f0f4ec 4c6c5c|blotch 8|1.1 1.1 1.1|Ck Th|-|1|One arm is mended with a paper clip, neatly and in 1954.
+Cat-Eye Glasses|spectacles|e84c8c 4c5c54 f8f0dc|-|1.25 0.9 0.9|Ib Ck|-|2|Swept up at the corners, so the fifties always looked slightly surprised.
+Driving Goggles|spectacles|6c4428 d8c890 8c2c2c|-|1.15 1.2 1.2|Dh Ck|-|2|For cars without a windshield, on roads without a surface. Flies were the toll.
+
+# tin
+Painted Tea Tin|tin|b82c30 f0c454 24242c|bands 4|0.9 1.3 0.9|Ck Td|-|1|Tea once came with a lock on the box, and the key stayed with the lady of the house.
+Cough Drop Tin|tin|3c7c5c f8f4e0 d0b468|-|0.65 0.65 0.65|Tw Td|win|1|Rattles in a concert hall much louder than the cough it was bought for.
+Expedition Pemmican Tin|tin|a8402c e0d4b4 8c9498|blotch 6|1.1 0.8 1.1|Sd Sh|-|3|Dried meat, fat and berries. It keeps for years, as nobody asks for seconds.
+Cookie Tin With Buttons|tin|2c50a4 f4f0e4 d8b858|spots 9|1.4 0.65 1.4|Ck|-|1|In the whole of recorded history nobody has ever found a cookie in it.
+Ship's Biscuit Tin|tin|a4a07c 5c3c2c 6c7c74|speckle 7|1.2 1.05 1.2|Rh It|-|2|Baked hard as tiles. Sailors tapped them on the table, to let the weevils out.
+Gramophone Needle Tin|tin|f0a43c 5c2434 c4c8cc|stripes 9|0.7 0.7 0.7|Ck Tm|-|2|One new needle for each side of a record, said the lid. Nobody listened to it.
+Prospector's Dust Tin|tin|7c6c54 e8b830 4c443c|speckle 5|0.75 0.9 0.75|Dm Tq|-|4|It was meant for gold dust. It is empty and has been wiped extremely clean.
+Film Reel Can|tin|c8ccd4 24242c a4a8b0|-|1.5 0.65 1.5|Ck|-|3|Old film stock can keep burning under water. Please admire it from the cool side.

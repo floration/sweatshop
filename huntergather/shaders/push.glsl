@@ -1,0 +1,2 @@
+layout(push_constant) uniform P { vec4 r0, r1, r2, k; uvec4 skin; vec4 lo, size; } pc;   // three rows, then: glow, shake, wing angle, then 1 = may fade in front of the player, plus twice what it is: 0 a thing, 1 scenery, 2 to 9 leafy, 10 to 17 fruit tree, 18 lamp post, 19 stall, 20 a firefly. 100 and more: a shard of something broken, below zero: a photo; y and z mean something else for those, see world.frag
+// skin: the three colors of a find that came in a family and its pattern (see src\kinds.h), lo and size: the box around the model

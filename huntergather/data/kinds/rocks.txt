@@ -1,0 +1,221 @@
+# rocks: Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# crystals
+Rock Crystal|crystals|eaf3f6 ffffff 9a958c|-|1 1 1|Tr Tq|-|1|The old Greeks took it for ice that had frozen too hard to ever melt.
+Milky Quartz|crystals|f1ede6 fffdf8 857a6c|blotch 4|1.1 0.8 1.1|Tr Tq Td|-|1|The white comes from countless tiny bubbles of water. It is cloudy inside all year.
+Smoky Quartz|crystals|7a6251 b39a86 cfc8bc|fade 1|1 1.2 0.95|Tr Sd|-|1|Weak radiation from the rock around it turned it brown, over some millions of years.
+Citrine|crystals|f0b93a ffe58c a48a66|fade 1|0.9 1 0.9|Jd Ck|-|2|Natural ones are pale and scarce. Most of the dark orange ones are baked amethyst.
+Phantom Quartz|crystals|cfe0d2 6f9a78 8a8f86|bands 4|0.9 1.4 0.9|Vr Ir|-|3|A smaller crystal is visible inside, from the time before it grew up.
+Ferruginous Quartz|crystals|c4522e e88a55 6e4a3a|speckle 10|1.15 0.75 1.15|Dd Dh|-|1|Rust got in while it was growing. It decided to make that its look.
+Ametrine|crystals|a56cd0 f3c24e b7a99a|fade 1|1.05 1.1 0.85|Jd|-|4|Amethyst at one end, citrine at the other. Almost all of it comes from one mine.
+Aquamarine|crystals|7fd0e0 d2f4fa c9c2b4|-|0.8 1.45 0.8|Ir Id|-|2|Sailors carried it against storms and seasickness. It worked on calm days.
+Heliodor|crystals|e6df5a fbf8b4 9c9484|lines 6|0.75 1.3 0.75|Vr Jd|-|3|Its name means gift of the sun. The sun has not asked for anything in return.
+Morganite|crystals|f2b3a6 ffe0d6 dcd6c8|-|1.4 0.75 1.2|Id Ir|-|3|The same mineral as emerald, but a trace of manganese talked it into pink.
+Red Beryl|crystals|d0203c ff7a84 efe6d6|-|0.65 0.8 0.65|Vr|-|5|Good crystals come from just a few hills in Utah. It is far scarcer than diamond.
+Goshenite|crystals|dfe6e4 f8fcfb 6e6a66|lines 9|0.95 1.05 1.2|Tr|-|3|A beryl without any color at all. Once it was ground into lenses for spectacles.
+Schorl|crystals|1e1f24 4a4d58 d9d2c4|lines 12|0.7 1.2 0.8|Tr Tq Ih|-|1|Black tourmaline. Warm it up and it attracts dust, like most things in a hallway.
+Rubellite|crystals|d83a7c ff9cc2 e8dccb|lines 10|0.85 1.25 1|Jd Id|-|3|For centuries people were sure it was ruby. A few crowns are still being polite about it.
+Indicolite|crystals|2461a8 6fb0e8 bfb5a4|lines 14|0.75 1.1 0.95|Id Jd|-|4|Blue tourmaline, much darker along its length than across. It depends how you ask.
+Watermelon Tourmaline|crystals|3fa45c f07a9a e4dac8|belly 1|1.3 0.9 1.3|Id Ck|-|4|Pink inside with a green rind. No seeds have been found, but people keep checking.
+Green Apatite|crystals|5cc48a b4ecc4 a97f62|-|1.1 0.95 0.75|Ir Vr Sd|-|2|Its name means to deceive, as it was so often taken for something finer.
+Dogtooth Calcite|crystals|ecd9a4 fff3cf 7c8078|speckle 6|1.2 1.05 1|Tr Tq|-|1|Pointed as a dog's tooth, but a drop of vinegar will make it fizz.
+Pyromorphite|crystals|9bc22e dff07a 5e4c3c|-|0.85 0.65 1|Tq Tr|-|2|Melt a grain and it sets again as a tiny crystal. The name means fire shape.
+Dioptase|crystals|0f8f6a 5fd8b0 d6c7ae|-|0.8 0.7 1.15|Dd Dh|-|2|It was once taken for emerald, until somebody tried to cut it and it fell apart.
+Cinnabar|crystals|b3202a f05a50 e9e6e2|blotch 6|1 0.65 0.9|Vr Vh|-|2|Ground to powder it is vermilion, the red that painters were rather fond of.
+Sapphire Crystal|crystals|3a56b4 8ea6ec 8d7a68|bands 9|0.7 1 0.65|Tq Id|rain|2|Shaped like a small barrel. Rain washes them out of gravel, no polishing included.
+
+# columns
+Vanadinite|columns|d4401e ff8a4a cdb490|-|0.7 0.7 0.7|Dd Dh Ck|-|2|Bright red stop signs, six-sided instead of eight, on a mountain in Morocco.
+Mimetite|columns|e8c23c fff09a 7d6a58|-|0.75 0.9 0.8|Tr Tq|-|3|Named after the Greek for imitator. It has pretended to be pyromorphite for ages.
+Aragonite|columns|c98a6a eec4a8 9a4e38|lines 8|1 1 1|Dd Ih|-|1|Three crystals grow through one another and agree to look like a single one.
+Imperial Topaz|columns|f09a3c ffd08a dccfb8|lines 11|0.8 1.35 0.8|Jd|-|5|The best comes from around one old mining town in Brazil and never travels cheaply.
+Amazonite|columns|4fc0ae a8ecdc e0d4c0|veins 8|1.2 0.9 1.2|Jd Id Vr|-|2|A blue-green feldspar named after a river in which nobody has ever found any.
+Orthoclase|columns|e8b8a0 fbe0d0 8c8680|-|1.25 1.05 1.05|Tr Tq|-|1|It is the pink in pink granite. Its name means that it breaks at a right angle.
+Staurolite|columns|6b4432 a07458 b9b3a6|speckle 9|0.9 1.1 1|Tr Td|-|2|Two crystals often cross each other. People collected them as lucky fairy crosses.
+Augite|columns|2c332e 5a665c 8a4a38|-|0.85 0.65 0.9|Vr Vh|-|2|Short black crystals that a volcano throws out ready made, no assembly needed.
+Vesuvianite|columns|7a8f34 c0d06a d8d2c6|lines 6|0.95 0.8 0.85|Vr|-|3|First collected on the slopes of Vesuvius, by people who kept an eye on the summit.
+Basalt Columns|columns|54585e 7e848c 33363a|bands 5|1.5 1.5 1.5|Vr Vh Ih|-|3|Cooling lava cracks into six-sided pillars. Giants are often blamed.
+Kunzite|columns|e2a4dc f8daf4 c4bcae|lines 15|0.7 1.4 0.7|Tr|-|4|Bright light slowly fades it, so it is best admired in the evening.
+
+# cubes
+Pyrite|cubes|d8b84a f4e08c e6e0d0|lines 10|1 1 1|Tr Tq Ck|-|1|Fool's gold. The cubes grow this neatly on their own, which fools people as well.
+Purple Fluorite|cubes|7c4bc0 b48cf0 cfc8bd|fade 1|1.1 1 1.1|Tr Tq|-|1|It glows blue in ultraviolet light. The word fluorescent was named after it.
+Green Fluorite|cubes|4fb88a a6ecc8 7d7468|bands 5|0.9 1.1 0.9|Tr Vr|-|2|Miners called it ore flower. Smelters add it to make slag run more willingly.
+Yellow Fluorite|cubes|f2cc3e fff0a0 b0a898|-|0.75 0.8 0.75|Tq|-|3|Honey colored and just as clear, though it does a great deal more to a tooth.
+Halite|cubes|f0f2f0 ffffff c8b49a|-|0.95 0.9 1.05|Dh Dd|-|1|Ordinary table salt, before it met the table. Keep it away from fog.
+Blue Halite|cubes|3b62d0 a9c2f8 e6e2da|blotch 5|0.8 0.95 0.85|Dd|-|4|The blue is not a dye, only small faults in the crystal that caught some light.
+Pink Halite|cubes|f29aa4 ffd4d4 d9c4ae|fade 1|1.2 0.7 1.2|Dh|-|2|The color comes from microbes in the salt lake, who had been hoping for privacy.
+Galena|cubes|7c828c b8c0ca 4e4a46|checks 6|1.05 1.15 0.95|Tr Tq|-|1|Heavy lead ore. Early radio sets listened to the world through a piece of it.
+Cuprite|cubes|a01c24 e05048 6f8f5a|-|0.65 0.7 0.65|Dd Dh|-|3|Dark red like a church window, provided you hold a strong lamp behind it.
+Iceland Spar|cubes|f6f4ea ffffff 5c6066|lines 4|1.4 0.8 1|Ir Sd|-|2|Everything seen through it appears twice. Vikings may have used it to find the sun.
+Rhodochrosite|cubes|e8506e ffa4b0 e9e4da|-|1.25 0.9 0.8|Vr Jd|-|4|Nudged out of shape by nature, but in such a fine cherry pink that nobody objects.
+Cobaltite|cubes|c8b4b8 efe0e2 5a4a44|lines 7|0.7 0.65 0.8|Sd|-|5|Miners blamed goblins for ore that gave no silver. Goblin, or kobold, became cobalt.
+Almandine|cubes|7a1a2a c44a50 a8a49c|-|0.85 1.2 1.1|Tr Th|-|2|Garnets with twelve faces that sit in dark schist like raisins in a stollen.
+
+# needles
+Natrolite|needles|f4efe6 ffffff 8f7a68|-|1 1 1|Vr Vh|-|2|It fills old gas bubbles in basalt, so somebody did use the space after all.
+Scolecite|needles|e9e2f0 fdfaff c08a6a|-|1.2 1.1 1.2|Ir Jd|-|3|Heated, it curls up like a worm. The name is Greek for exactly that.
+Okenite|needles|fbf8f0 ffffff 5a5a5e|-|0.8 0.7 0.8|Ir|-|3|Looks like a small ball of cotton wool. Please do not pet the mineral.
+Rutile|needles|b5522a f0b060 dcd8d0|-|0.9 1.2 0.7|Tr Jd|-|2|Fine red-gold hairs. Ground up it becomes white paint, which nobody saw coming.
+Stibnite|needles|5c646e a8b2be b9a890|lines 9|1.1 1.4 1.1|Tq Jd|-|3|Steel gray blades that bend in a warm hand. Ancient Egypt wore it around the eyes.
+Crocoite|needles|e85a1c ffa050 6b4a32|-|1.4 0.8 1|Id Ir|-|4|The finest comes from Tasmania. The metal chromium was first discovered in it.
+Millerite|needles|c8b050 f2e490 9c9688|-|0.65 0.9 0.65|Tq Tr|-|4|Brass colored hairs, thinner than yours, found in cavities of quite ordinary limestone.
+Wavellite|needles|8fc06a d8f0b0 7a6450|bands 8|0.9 0.65 0.9|Tr Td|-|2|Break the rock and there are green wheels inside, with every spoke in place.
+Aurichalcite|needles|7cd0cc d0f6f0 a86a3c|-|0.75 0.75 1|Dd Dh|-|1|Tufts so soft that a careless sneeze counts as mining.
+Erythrite|needles|c43a86 f48cc0 94887c|-|1 0.7 1.3|Dd|-|3|Miners called it cobalt bloom. Where the rock turned pink, there was ore below.
+Astrophyllite|needles|a8722c e6bc6a d9d9d4|lines 7|1.3 0.65 1.3|Sd Vh|-|1|Bronze stars in pale rock from the far north, where people have time for stars.
+
+# bubbles
+Malachite|bubbles|1f8a56 6fd09a 8a5a3a|bands 9|1 1 1|Dd Dh Ck|-|1|Green copper ore. The bands are its diary, and every entry says the same thing.
+Kidney Ore|bubbles|6a2c28 a8605a 8c8078|fade 1|1.3 0.9 1.1|Tr Tq|-|1|A form of hematite. Scratch it on a tile and the gray stone writes in red.
+Grape Agate|bubbles|8a64b4 c8a8e4 a4b496|speckle 5|0.75 0.75 0.75|Ir Id|-|3|Not agate at all but small quartz balls from Indonesia. The grapes are honest enough.
+Smithsonite|bubbles|7fc8c4 d0f2ec b48a5e|fade 1|1.15 0.8 1.2|Tq|-|3|Miners threw it out for a long time and called it dry bone. Then came zinc.
+Prehnite|bubbles|b8d890 e6f6c8 6a6e6a|-|0.9 1.1 0.9|Ir Vr|-|2|The first mineral to be named after a person, a colonel who brought it from the Cape.
+Chalcedony|bubbles|b4c4dc e6eefa 9a8c7c|-|1.1 1.1 1|Tr Vr Ih|-|1|Quartz so fine that no crystal can be seen. It got tired of having corners.
+Goethite|bubbles|3a2c24 8a6a3c b0713a|lines 11|0.85 1.3 1.05|Tq Dd|-|2|The main part of rust. Black and shiny on the outside, as rust would like to be seen.
+Hemimorphite|bubbles|4fa8dc b0e0f8 c4a888|fade 1|1.05 0.7 0.85|Jd|-|3|Its crystals differ at either end, one blunt and one pointed. It is hard to pack.
+Hyalite|bubbles|e4f4e8 ffffff a89a90|-|0.65 0.65 0.7|Vr|-|4|Clear as dew by day, but under ultraviolet light it turns a very loud green.
+Psilomelane|bubbles|26262c 6a6c78 7c5644|bands 12|1.4 1 1.3|Dd Jd|-|2|The name is Greek for smooth and black. It leaves little for the label to add.
+
+# lump
+Granite|lump|c8b0a4 5c5654 eee6de|speckle 14|1 1 1|Tr Tq Th|-|1|Quartz, feldspar and mica. Kitchens are proud of it, mountains just wear it.
+Gabbro|lump|4a5450 9aa49e 2a302e|speckle 9|1.1 0.9 1|Ir Vr|-|1|Basalt that cooled slowly, deep down, and used the time to grow proper crystals.
+Basalt|lump|3c3f44 60656c 7e8e58|speckle 17|0.95 0.85 1.1|Vh Vr Ih|-|1|The most common rock in the crust. Nearly every ocean floor went with it.
+Pumice|lump|d8d2c4 a8a090 f2eee4|spots 18|1.2 1 1|Vh Vb Ib|-|1|A stone that floats. Whole rafts of it drift across the sea after an eruption.
+Scoria|lump|8a3a2a 4c1e18 c0705a|spots 15|1 1.2 1|Vh|-|1|All holes and very little rock, like a sponge that has been through something.
+Andesite|lump|8f8a8c 4e4a50 d4ced0|speckle 11|1.3 0.8 1.1|Vh Vr|-|2|Named after the Andes, which are made of it and would not have it any other way.
+Peridotite|lump|7f9640 3e4a24 b8cc70|speckle 8|0.85 0.8 0.85|Vr Vh|-|2|Most of the upper mantle is made of this. Lava brings up a sample now and then.
+Tuff|lump|d4b48c 94744e efdcc0|blotch 6|1.4 1.1 1.2|Vh Vr|-|1|Volcanic ash pressed into stone. Soft enough that whole towns were carved into it.
+Chalk|lump|f4f3ec d8d6c8 ffffff|-|1.1 1 0.9|Tq Tb|-|1|Built from the armor plates of tiny algae. The blackboard kind is mostly gypsum.
+Flint|lump|4c4844 e6e0d2 7a746c|blotch 4|0.9 1.1 0.75|Tb Tq Tp|-|1|It makes sparks and sharp edges, and was for a long time the whole hardware store.
+Limestone|lump|cfc8b0 9e9478 ece6d2|speckle 6|1.25 0.9 1.25|Tq Tr Ih|-|1|Mostly old shells and sea mud. Rain dissolves it slowly and calls the result a cave.
+Puddingstone|lump|b08a62 6e3e30 e8d8b8|spots 6|1.2 1.2 1.2|Tb Td|-|2|Round pebbles baked into natural cement. English cooks have never denied anything.
+Bauxite|lump|c8643c f0d0a4 8c3a20|spots 11|1.05 1 1.15|Jd Jh|-|1|Tropical rain washed everything else out of the soil. What is left makes foil.
+Magnetite|lump|2a2c32 5a5e6a 8a5a40|lines 5|0.8 0.9 0.9|Tm Tr|-|2|The metal detector was very sure about this one, and so was the compass.
+Serpentinite|lump|3f7a50 a0c890 1f4030|veins 9|1.15 0.75 0.95|Ir Tr|-|2|Green, smooth and patterned like a snake. Plants find the soil on it hard to like.
+White Marble|lump|efeeec a6acb4 ffffff|veins 6|1 1.4 0.9|Tq|-|2|Limestone that was squeezed and heated until it became somebody's staircase.
+Eclogite|lump|5a9a4a a8283a c8dca0|spots 9|0.95 1.05 0.8|Sd|-|3|Red garnets in green pyroxene. It has been far below the mountains and dressed for Christmas.
+Dolerite|lump|5c6a78 343c46 94a4b0|speckle 12|0.75 1.3 0.75|Tr Td|-|1|The bluestones at Stonehenge are mostly this. Someone carried them all the way from Wales.
+Anorthosite|lump|dcdce0 8e90a0 b8bcc8|blotch 8|1.35 1.05 0.9|Sd Sb|-|3|The pale parts of the moon are made of it. This piece took the shorter way.
+Rose Quartz|lump|f4b8c4 fff0f2 e49aac|veins 4|1.05 1.1 1.05|Tr Tq|-|1|Hardly ever forms proper crystals. It is content with being pink.
+Lapis Lazuli|lump|2a46a8 d8b850 e6e4e0|speckle 7|0.9 0.95 1|Dd Ck|-|2|Ground up, it was the blue of old masters, saved for the most important coats.
+Turquoise|lump|3fc0bc 6a4a34 8ae0d8|veins 11|0.8 0.75 1.05|Dd Dh|-|2|It only forms in dry places, a rare case of the desert making something sea colored.
+Sodalite|lump|34509c e8e8ee 6a84c8|veins 5|1.15 0.95 0.85|Sd Jd|-|2|Contains the same things as table salt, but has taken them in a bluer direction.
+Chrysocolla|lump|38b0a0 2a70b0 8a6040|blotch 5|1 0.8 1.3|Dd Dh|-|2|Its name means gold glue, since goldsmiths once used it to stick things together.
+Azurite|lump|1c3cb8 3a9a70 6484e8|blotch 9|0.7 0.7 0.8|Dd|-|3|Give it air and time and it turns into green malachite. Some paintings found out.
+Bornite|lump|8a4cae d88a3c 3a9ac0|blotch 11|0.85 1 1.2|Dd Tq|-|3|Freshly broken it is brown. A day later it is purple and blue, hence peacock ore.
+Rhodonite|lump|d8607c 2a2226 f0a0ae|veins 10|1.1 0.85 0.75|Tq Jd|-|4|Pink with black veins. Whole halls of the Moscow underground could tell you more.
+Charoite|lump|9a5cc8 e4d0f0 4a2a70|lines 13|1.3 1.2 0.8|Sd|-|4|Swirling violet, found in a single place in Siberia, a long walk from anywhere.
+
+# nugget
+Gold Nugget|nugget|f0c03c b88420 cfc4b2|-|0.8 0.8 0.8|Tm Dm Tp|-|4|Practically all gold comes from outer space. This piece got as far as here.
+Native Silver|nugget|d8dce0 6e7076 a89c90|lines 9|0.9 1.4 0.9|Sd Dm|-|3|Sometimes it grows as curling wires. It was black at first, which is only modesty.
+Platinum Nugget|nugget|a8acb0 74787c 4c5648|-|0.7 0.65 0.75|Jd Dm|-|5|The Spanish named it little silver and threw it back into the river to ripen.
+Native Bismuth|nugget|e0b8b4 9a7c94 d6cfc4|lines 5|1 0.9 1|Sd|-|3|A pinkish heavy metal that expands when it freezes, a habit it shares with water.
+Electrum|nugget|ece0a0 b4a860 e4ded4|blotch 5|0.95 1.05 0.85|Dm Ir|-|4|Gold and silver, mixed by nature. The first coins were struck from it.
+Telluric Iron|nugget|5a5e64 8a4e34 2c2e32|speckle 8|1.4 1.1 1.2|Vr|-|5|Iron that did not fall from the sky, but formed in basalt that ran through coal.
+Native Lead|nugget|70788a 444a58 b89a88|-|1.15 0.7 1.1|Tm|-|3|Rare in nature, since lead almost always finds something to combine with.
+Awaruite|nugget|c0bca4 7e7a66 3e6850|speckle 13|0.65 0.75 0.65|Ir Im|-|2|A natural alloy of nickel and iron, named after a bay in New Zealand.
+
+# pebble
+Quartz Pebble|pebble|f2eee6 d8ccb8 c8c0b0|veins 3|0.9 0.9 0.9|Th Tb Tp|-|1|Everything softer in the river wore away. It just became rounder.
+Gneiss Pebble|pebble|b4b0aa 4c4a4c 8a8682|stripes 7|1.2 0.8 1|Tb Tp Sb|-|1|Striped like a humbug, and roughly as old as anything you will ever pick up.
+Slate Skipping Stone|pebble|5a6470 3e4650 7c8894|-|1.3 0.65 1.2|Tb Tp|-|1|Perfectly flat. The record for one throw is eighty-eight skips, and this one knows it.
+Basalt Pebble|pebble|33363a 55595e 74787c|speckle 9|1 0.75 1|Vb Ib|-|1|Black beaches are made of its smaller relatives. It gets very hot at noon.
+Porphyry Pebble|pebble|7a2c3c ecc8c0 a86470|spots 10|1.05 1 0.95|Tb Td|-|2|Purple stone with pale crystals. Emperors kept it for themselves, the beach does not.
+Hag Stone|pebble|c4b494 6a5c48 948468|spots 2|1.1 0.85 0.75|Tb Tt|-|2|A stone with a natural hole. Hung on a stable door it kept the witches out.
+Red Jasper|pebble|b43a26 6a1e18 dc7a58|veins 6|0.95 0.95 0.85|Th Tb Dh|-|1|Up to a fifth of it is not quartz but iron and clay, and that fifth does the talking.
+Carnelian|pebble|e8703a ffb074 b84a20|fade 1|0.75 0.75 0.75|Dh Ib|-|1|Roman seals were cut from it, because warm wax does not like to stick to it.
+Bloodstone|pebble|2c5a42 c02c2c 1a3a2a|speckle 5|0.85 0.8 1|Id Ck|-|3|Dark green with red drops of jasper. It looks as if somebody cut a corner.
+Nephrite|pebble|5a9468 a8d0a0 386848|veins 7|1.15 0.9 0.8|Jh Ib|-|2|So tough that hammers have been known to give up. It makes a clear note when struck.
+Jet|pebble|141416 34343a 222226|-|0.7 0.7 0.9|Tt Tb|aut-win|2|Fossil wood related to the monkey puzzle tree. Queens wore it when feeling low.
+Ventifact|pebble|c89a6a 8a6040 e4c49c|lines 4|1 1.2 0.7|Dh Sb|-|1|Wind and sand have ground flat faces on it. It has been standing in a draft for ages.
+Moqui Marble|pebble|6a3a2c 9c5c40 3c201a|speckle 12|0.65 0.85 0.65|Dh|-|3|Sandstone in an iron shell, round as a marble. Similar ones were spotted on Mars.
+Coral Limestone|pebble|f0e2cc c8a98a fdf6e8|spots 14|1.1 1.1 1.1|Ib Rh|-|1|A reef that has moved to the beach. The little stars were once front doors.
+
+# geode
+Quartz Geode|geode|f0f4f6 b4b8bc 8c7c68|speckle 7|1 1 1|Dh Dd|-|1|Plain as a potato outside. It has been saying so for years, and nobody listened.
+Amethyst Geode|geode|8a4cc4 d0b8e8 6a6c64|fade 1|1 1.4 1|Vr Jd Ck|-|2|It began as a gas bubble in lava. In Brazil some are large enough to stand in.
+Celestine Geode|geode|a4c8ec e8f2fa c4b498|-|1.2 0.9 1.1|Id Ir|-|3|Pale blue outside of the sky too. It also gives fireworks their red color.
+Calcite Geode|geode|f4d890 fff4d0 9a8e7a|speckle 4|0.85 0.85 0.85|Tq Tr|-|1|The crystals look like quartz, but a copper coin leaves a scratch and settles it.
+Thunderegg|geode|c86a4a f0d8a0 7a5a4c|bands 6|0.8 0.8 0.8|Vr Vh|-|2|Said to be thrown by quarreling mountain spirits. Geology blames rhyolite.
+Enhydro Geode|geode|dce8ec 8aa4b4 a49484|bands 9|0.7 0.75 0.7|Tq|-|4|Shake it gently and it sloshes. The water inside is millions of years past its date.
+Septarian Nodule|geode|e6b43c 6a4a34 a8a090|veins 5|1.3 1.1 1.3|Tb Td|-|2|A mud ball that dried, cracked and was mended with yellow calcite. Dragons like it.
+Dugway Geode|geode|c4c0d8 7e92b8 b89c84|bands 4|0.95 1.05 1.2|Td Dd|-|3|Waves of an ice age lake carried these far from home and buried them in clay.
+
+# agate
+Fortification Agate|agate|c87a4c f4e4d0 6e5a4c|bands 8|1 1 1|Tr Tq|-|1|The rings are folded like the walls of an old fortress, seen by a passing bird.
+Moss Agate|agate|dfe6d8 3f7a44 8c8a7c|blotch 10|0.9 0.9 1|Tr Jd|-|2|There is no moss inside. It is only iron and manganese doing impressions.
+Crazy Lace Agate|agate|f0d8b0 c4483c 9c7a5c|bands 13|1.2 0.8 1|Dd Dh|-|2|Loops, zigzags and dots in a single slice. The stone could not decide either.
+Blue Lace Agate|agate|a8c4e8 f2f6fc b0a294|bands 11|1.1 0.7 1|Dd Ck|-|3|The famous vein in Namibia is said to be spent. What is left looks calm about it.
+Fire Agate|agate|a8481c f0b83c 4a2c20|blotch 7|0.7 0.7 1.2|Dd|-|4|Thin films of iron oxide shine like embers. It is quite safe near the curtains.
+Laguna Agate|agate|d8324c fadcd0 7c5048|bands 18|1.05 1.15 0.9|Dh|-|4|Known for bands so narrow that people buy a magnifying glass and then a chair.
+Botswana Agate|agate|a08c98 f0e6ea 64545c|bands 15|0.85 1 0.9|Dh Dd|-|2|Gray and pink bands, layered neatly while the lava around it was still settling in.
+Lake Superior Agate|agate|b03a20 f8e8dc 5c3428|bands 10|0.95 0.8 1.1|Td Tp|-|1|Glaciers carried it south for free and dropped it wherever they happened to melt.
+Onyx|agate|1c1a1e f2f0ee 3c383e|bands 5|1.15 1 0.8|Ir Ck|-|3|Black and white in straight lines. Most of the black was helped along with sugar.
+Sardonyx|agate|8a3420 f6e2cc b86a48|bands 6|0.8 1.1 0.85|Tq Ck|-|3|Cameos are carved from it, white faces on a brown ground, always looking sideways.
+Dendritic Agate|agate|f2f0ea 2e2a2c b4aca0|veins 13|1.3 1.05 1|Tr Id|-|2|Tiny black trees that never saw a season. Each is a trickle of manganese.
+
+# layers
+Sandstone|layers|d89a5c c0703c ecc894|bands 7|1.1 1 1|Dh Td Tq|-|1|A dune that has settled down. The slanted layers show which way the wind blew.
+Oil Shale|layers|4c443c 6e6254 2e2824|bands 14|1.2 0.65 1|Tq Tr|-|1|Splits like the pages of a book, and smells like the book was about engines.
+Slate|layers|4a525e 6a7482 363c46|bands 10|1.3 0.75 1.1|Tq Tr|-|1|Once mud, then roof, then blackboard. Few stones have had such a steady career.
+Gneiss|layers|c4b8b0 58524e e4d0c4|bands 5|1 1.2 1.2|Tr Sd|-|1|The oldest known rocks are of this kind, about four billion years. It is said like nice.
+Mica Schist|layers|8c9490 b8c0b8 6a5a4e|bands 12|0.9 0.85 1.2|Tr Td|-|2|Glitters so much on a mountain path that everyone picks up one piece. Everyone.
+Banded Iron|layers|8a2a20 3c3c44 c4584a|bands 6|1.15 0.9 0.85|Dd Jd|-|2|Rust from the first oxygen in the sea, two billion years ago, one layer at a time.
+Varved Clay|layers|b4a890 7c7464 d8d0bc|bands 18|0.95 0.7 0.9|Sd Tp|-|2|One pale layer each summer and one dark each winter. A glacier kept the calendar.
+Travertine|layers|e8d4b0 c8a878 f6ecd8|bands 8|1.25 1.15 0.95|Ih Vh|-|1|Laid down by warm springs. The Colosseum is built of it, holes included.
+Muscovite Mica|layers|d8cfb4 f0ead8 a49a80|-|0.8 0.65 0.8|Vr Id|-|3|Peels into sheets as clear as glass. Old Russian windows and stove doors were made of it.
+Banded Coal|layers|1c1c20 3a3a40 0e0e10|bands 9|0.85 1 0.8|Sd Jd|-|3|Three hundred million years of swamp, in shiny and dull stripes. Handle with old gloves.
+
+# shard
+Snowflake Obsidian|shard|1e1e22 d4d4d8 8a8a90|blotch 8|1 1 1|Vh Vr|-|1|The flakes are small crystals of cristobalite. No two are alike, and none of them melt.
+Mahogany Obsidian|shard|7a2e1c 1c1614 c0644a|blotch 5|1.1 0.9 1|Vh Vr|-|2|Volcanic glass with iron in it, for people who prefer their volcano in brown.
+Rainbow Obsidian|shard|2c2440 6a4aa0 3a9a7c|bands 6|0.9 1.2 0.9|Vr|-|3|Black until the sun hits it. Then thin layers of tiny crystals show all their colors.
+Pitchstone|shard|3a4a3e 6a7c6c 222c26|speckle 10|1.2 0.8 1.2|Ir Ih|-|2|Like obsidian, but with more water inside and a duller shine. It has made its peace.
+Libyan Desert Glass|shard|f0e6a0 fffbd8 c8b870|-|0.8 0.75 0.9|Dh Dd|-|4|Something very hot met the sand 29 million years ago. A pharaoh wore a piece of it.
+Moldavite|shard|5a7a2c a8c860 3c5420|veins 8|0.65 1.1 0.65|Tp Td|-|5|Splashed out of a crater in Germany and landed in Bohemia, without any papers.
+Tachylite|shard|2a2420 5a4a3c 14100e|spots 9|1.35 0.7 0.8|Th Ih|-|3|Basalt that cooled so quickly it had no time for crystals. It has the time now.
+
+# rosetta
+Barite Rose|rosetta|b4583a dc8c64 8a3c28|speckle 8|1 1 1|Dh Dd|-|2|Heavier than any rose should be. Oklahoma chose it as its official rock.
+Iron Rose|rosetta|3a3c44 7a7e8a b8b0a4|-|0.7 0.7 0.7|Tr Sd|-|4|Thin plates of hematite from alpine clefts. Climbers bring these home instead of flowers.
+Black Gypsum Rose|rosetta|4a4440 7c746c 2e2a28|speckle 12|1.2 0.9 1.2|Dd|-|3|The salt lake it grew in had dark mud. Not every rose gets to choose the vase.
+Calcite Rose|rosetta|f6f0e4 ffffff c8bca4|-|0.9 1.2 0.9|Tq Tr|-|1|Thin white leaves, stacked by dripping water with nothing else on its mind.
+Lepidolite Rose|rosetta|b48ac8 e4ccf0 8e8494|fade 1|0.85 0.8 1|Ir Jd|-|3|A violet mica full of lithium. The battery people have been asking about it.
+Cleavelandite|rosetta|dce4ec f8fcff a09c98|lines 5|1.35 1.1 1.35|Tq Vr|-|2|Feldspar in curved blades. Tourmaline likes to grow in between, like a guest.
+
+# gem
+Ruby|gem|d0142c ff6a70 3c2a22|-|0.9 0.9 0.9|Jd Ck|-|4|Red from a touch of chromium. The first laser was built around a rod of it.
+Blue Sapphire|gem|1c3cb0 6c94f4 c8c0b4|-|1 1 1|Jd Ck|-|3|The same mineral as ruby. Every color but red is called sapphire, so blue got lucky.
+Padparadscha|gem|f88a70 ffc4a8 5a463a|-|0.8 0.85 0.8|Id|-|5|A pink-orange sapphire named for the lotus blossom. Experts argue over the exact shade.
+Diamond|gem|eef6fc ffffff 24242a|-|0.85 0.9 0.85|Jd|-|5|Hardest thing in the hall, yet a hammer breaks it. We would rather not show you.
+Canary Diamond|gem|fae03c fffab0 2c2c34|-|0.75 0.8 0.75|Id Ck|-|5|Yellow from a little nitrogen. A flaw, said nobody who has ever seen one.
+Red Spinel|gem|e03850 ff98a0 d8d0c4|-|1.1 1 1.1|Jd Ck|-|3|One famous ruby in the British crown is really this. Nobody has asked for it back.
+Alexandrite|gem|2f8a6c b05a8c 4a3c34|fade 1|0.85 1.05 0.85|Ck|-|5|Green by day and red by candlelight. It is best not to ask it for directions.
+Tanzanite|gem|4a48c8 a49cf4 e0dad0|-|1 1.2 0.8|Dd Ck|-|4|Found in one small area near Kilimanjaro, and nowhere else in the world so far.
+Tsavorite|gem|1c9a48 78e494 3a3230|-|0.7 0.85 0.7|Dd|-|4|A green garnet. The first miner to dig for it kept a python on top of the box.
+Demantoid|gem|6cb428 d4f47c 54483e|-|0.65 0.7 0.65|Sd Ck|-|4|Sparkles more than diamond. The best have a flaw inside, shaped like a horse's tail.
+Spessartine|gem|f4761c ffb868 2e2824|-|0.95 0.85 0.95|Jd Id|-|3|An orange garnet, sold as mandarin. Peeling it leads nowhere.
+Pyrope|gem|9a1424 e0504c b8aca0|-|0.75 0.7 0.75|Tp Td|-|2|Bohemian garnets, dark as jam. Grandmothers wore them by the dozen.
+Peridot|gem|a4c83c e4f890 40382e|-|1.05 0.95 1.05|Vh Vr|-|2|On one beach in Hawaii the sand is green with it. A few have even come in meteorites.
+Blue Topaz|gem|5cb8ec c4ecff 8a7c6c|-|1.2 1.05 1.2|Ck|-|2|Most of it was colorless until somebody helped. It never talks about the treatment.
+Blue Zircon|gem|38a8c8 a8f0f8 302a30|-|0.8 0.95 0.8|Jd|-|3|The oldest known bits of the Earth are zircons, 4.4 billion years old. This one is young.
+Sphene|gem|c4b83c f8f0a0 6c4a38|-|0.7 0.75 0.85|Tr Ck|-|4|Splits light into more fire than diamond does, but scratches if you look at it.
+Iolite|gem|5c5cb4 c4c0ec a49888|-|0.95 1 0.75|Id Jd|-|2|Violet blue from one side and nearly clear from the next. Cutters turn it for hours.
+Moonstone|gem|d4e0f0 ffffff 3a4450|fade 1|1.15 0.75 1.15|Ib Ck|clear 19-6|2|The glow drifts across as you walk by. It is layered feldspar, but do not spoil it.
+Sunstone|gem|f0a07c ffe0b8 c4a88c|speckle 14|1.1 0.8 1.1|Dh|clear 8-17|3|Tiny copper plates inside make it glitter. It would like to be shown by the window.
+Chrome Diopside|gem|0f7a34 5ccc6c e6e0d6|-|0.9 1.1 0.7|Sd|-|3|Deep green, from Siberia. The mine is only open when the ground agrees.
+Cut Citrine|gem|f8c02c fff098 4c3828|-|1.25 1 1.25|Tq Ck|-|2|People once took it for topaz. Jewelers were in no hurry to correct them.
+Cut Aquamarine|gem|a0e4e8 ecfffe 70665a|-|1.3 1.15 1|Ck Ir|-|3|Often cut in long steps, since a crystal this clean has nothing to hide behind.
+Paraiba Tourmaline|gem|18d0c8 a0fff4 2c2430|-|0.65 0.8 0.75|Jd Ck|-|4|A little copper makes it neon blue. In a dark room you suspect it of having a battery.
+Taaffeite|gem|c49ad0 f4dcf8 98a0a8|-|0.7 0.9 0.7|Id Ck|-|4|First noticed as a cut stone in a jeweler's box, which is embarrassing for geology.
+
+# sphere
+Tiger Eye Sphere|sphere|b87a24 5a3410 c8a45c|stripes 9|1 1 1|Ck|-|2|A band of light rolls over it as you pass. It has been watching you since the door.
+Labradorite Sphere|sphere|4a5e6c 3a9ad0 8c8c90|blotch 5|1.1 1.1 1.1|Sd Ck|-|3|Gray, then suddenly blue. An old tale says the northern lights got caught in it.
+Malachite Sphere|sphere|188a50 0c4c30 c49c50|bands 12|0.9 0.9 0.9|Ck Dd|-|3|Every ring lines up after polishing. Someone was either very skilled or very lucky.
+Rose Quartz Sphere|sphere|f6c0cc fde8ec b8a4a0|veins 5|1.05 1.05 1.05|Td Ck|-|2|Fine needles inside give some of them a star with six rays. Hold the lamp still.
+Crystal Ball|sphere|eef4f8 c4d8e4 6e5a40|-|1.25 1.25 1.25|Td Ck|win|4|Shows the room upside down and nothing of the future, but it does so very clearly.
+Ocean Jasper Sphere|sphere|5a9a80 f0dcb0 a08a74|spots 9|0.95 0.95 0.95|Ib Rh|-|4|From a shore in Madagascar where the vein could once be reached only at low tide.
+Larimar Sphere|sphere|6cc8e4 f4fcfe d4c8b4|veins 7|0.8 0.8 0.8|Ir|-|5|A blue pectolite found only in the Dominican Republic. It looks like a pool at noon.

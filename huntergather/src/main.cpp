@@ -48,16 +48,16 @@ static In readInput(const Game& G, float dt, int w, int h) {
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; } const bool test = strstr(cmd, "--test") != 0; char lp[MAX_PATH + 32]; if (test) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, sizeof lp, test ? "%stest_results\\log.txt" : "%shuntergather.log", g_dir); g_log = fopen(lp, "w"); g_quiet = test; SetProcessDPIAware(); timeBeginPeriod(1);
     static Pack P; static Renderer R; static Audio A; static Game G; P.open(); g_rng = test ? 12345u : (u32)GetTickCount() * 2654435761u | 1; if (test) SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); else loadXInput();
-    G.init(&P, test ? 0 : &A); if (test) playTests(G);
+    loadKinds(); loadHalls(); G.init(&P, test ? 0 : &A); if (test) playTests(G);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc); RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, test ? 60 : CW_USEDEFAULT, test ? 60 : CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); R.init(g_wnd, hi, P); QueryPerformanceCounter(&t1); LOG("renderer ready in %.0f ms", (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart);
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); R.init(g_wnd, hi, P); giveSkins(R, G); QueryPerformanceCounter(&t1); LOG("renderer ready in %.0f ms", (t1.QuadPart - t0.QuadPart) * 1000.0 / fq.QuadPart);
     if (test) { shots(R, G, g_dir); R.shutdown(); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (g_log) fclose(g_log); return 0; }
     snprintf(G.path, sizeof G.path, "%shuntergather.sav", g_dir); G.load(); A.init(); FrameDesc fd; QueryPerformanceCounter(&t0);
     while (pump() && !G.quit) {
         QueryPerformanceCounter(&t1); float dt = (float)((t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart); t0 = t1; dt = clampf(dt, 0, 0.05f); if (edge(VK_F11)) setFullscreen(!g_full); if (IsIconic(g_wnd)) { Sleep(30); continue; } if (!g_focus && G.menu == Game::M_NONE && G.act == Game::A_NONE) G.menu = Game::M_PAUSE; if (!g_focus && G.act == Game::A_PHOTO) { G.endPhoto(); G.menu = Game::M_PAUSE; }
         if (G.photosStale) { G.photosStale = false; for (int i = 0; i < ITEMS; i++) if (G.photo[i] && !R.loadPhoto(i, G.photoPath(i).c_str())) G.photo[i] = 0; } lockMouse(g_focus && G.act == Game::A_PHOTO && G.menu == Game::M_NONE);
-        const In in = readInput(G, dt, R.W, R.H); memcpy(g_prev, g_keys, sizeof g_keys); G.update(in, dt); G.render(fd, in, R.font, R.W, R.H); R.draw(fd);
+        const In in = readInput(G, dt, R.W, R.H); memcpy(g_prev, g_keys, sizeof g_keys); G.update(in, dt); G.render(fd, in, R.font, R.W, R.H); loadPhotos(R, G); R.draw(fd);
     }
     lockMouse(false); G.save(); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
 }

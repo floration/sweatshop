@@ -1,0 +1,235 @@
+# ART: 190 invented works, no artist names. Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# painting
+Hay Before Rain|painting|e9d9a0 8a7a2e 6b4423|land 1|1.2 1 1|Ck Tw|-|1|The rain arrived eleven minutes after the painter packed up.
+Three Boats, One Opinion|painting|a9d4e8 1f4f7a c9a04a|sea 2|1.3 0.9 1|Ck Tt|-|1|All three point the same way, which sailors call wind.
+Still Life with Lemon|painting|f3e3bd d9a916 3a2a1e|still 3|1 1 1|Ck|-|1|The lemon was eaten later the same day, with some regret.
+Rooftops at Six|painting|f4b98a 6a3a4e d8c08a|city 4|1.1 1 1|Ck|-|1|Nobody has worked out whether it is six in the morning or the evening.
+Moon over a Shed|painting|24335e e8dfa8 8a8f99|night 5|1 1.1 1|Ck Th|-|2|An unusually grand moon for a shed of that size.
+Peonies, Slightly Late|painting|f6dfe0 c23f6b b98d3e|flower 6|0.9 1.1 1|Ck|-|1|Peony buds are often visited by ants, who were left out as a courtesy.
+Argument of Squares|painting|f2ead2 d1402e 1d1d22|shapes 7|1 1 1|Ck|-|2|The red one is winning, though the blue one would not say so.
+Green Valley with Error|painting|bfe0d0 3f7d3a a5752c|land 8|1.3 0.85 1|Ck|-|3|One tree casts its shadow the wrong way. It has never been corrected.
+The Patient Lighthouse|painting|f0cfa6 28566b f0e6d0|sea 9|1 1.15 1|Tt Ck|aut win|2|Paint and salt air rarely get along, yet these two reached an agreement.
+Seven Pears and a Plum|painting|dfe3c4 6d3a6a 7a5a30|still 10|1.25 0.85 1|Ck|-|2|The plum was added last, and the pears have closed ranks.
+Harbor with Laundry|painting|cfe6ef c4573a 4a6275|city 11|1.2 1 1|Ck Tt|-|2|The laundry took longer to paint than the harbor.
+Night Train, Very Small|painting|1c2444 f0a93a 5b2f20|night 12|1.4 0.8 1|Ck|-|3|Look for the train with a lens. It is on time.
+Meadow in a Hurry|painting|d8efb0 e2762f d9c69a|flower 13|1.15 0.9 1|Tw Ck|spr sum|2|Done in nine strokes, of which eight were necessary.
+Composition with Doubt|painting|e6dfd2 4b7f8c 9a9a9a|shapes 14|1.1 1.1 1|Ck|-|3|The pencil lines underneath show two better ideas.
+The Long Field|painting|f7e08e 9b5a1f 34281c|land 15|1.5 0.7 1|Ck Th|-|1|So long that the first frame had to be sent back.
+Gray Sea, Good Mood|painting|c3ccd2 4d6470 e2b84c|sea 16|1.1 0.9 1|Tt It|-|2|Contains fourteen different grays and one gull.
+Breakfast, Unattended|painting|fbeccb 9c3b26 58754f|still 17|1 0.9 1|Ck|-|2|A corner of the toast is missing, and the cat is painted looking away.
+Town Seen from a Ladder|painting|b8def0 b5452f 2f3b33|city 18|0.8 1.2 1|Ck|-|3|The perspective is excellent, and so was whoever held the ladder.
+Fireflies, Mostly Dark|painting|14221f d8e65a 7a6a4a|night 19|1 1 1|Tw|sum 20-5|4|Fireflies make light with hardly any heat, and the painter with hardly any paint.
+Irises for the Dentist|painting|e9e6f6 5a3f9e c7a869|flower 20|0.85 1.2 1|Ck|-|2|Painted for a waiting room, where it calmed nobody in particular.
+Circle, Nearly|painting|f5efe2 e4a51d 20304a|shapes 21|1 1 1|Ck Tt|-|1|It took forty tries to be this close.
+Snow on the Mill|painting|dfeaf5 5f6f8a 7b4a2a|land 22|1.1 1 1|Ck Sh|-|3|Painters mix blue into snow because shadows borrow the color of the sky.
+The Wave That Waited|painting|9fe0dc 0f5c74 f1efe6|sea 23|1.35 0.9 1|It|-|4|It has been about to break for a hundred and ten years.
+Onions in Good Light|painting|f1dcb2 a8502e 47382c|still 24|1 0.85 1|Ck|-|1|Even this close, nobody has cried yet.
+Market on a Slope|painting|f9d69c 397a74 a13d2d|city 25|1.2 1.05 1|Ck Tt|-|2|The oranges at the lower edge are not a decoration but a consequence.
+Comet, Drawn from Memory|painting|1a1b3a f6f1d0 b4892f|night 26|1.2 0.85 1|Ck|clear|4|A comet's tail always points away from the sun, and here somebody remembered.
+Poppies Behind a Fence|painting|cfe8f2 d8301f efe7d4|flower 27|1.3 0.8 1|Ck Th|-|1|The fence was added so the poppies would hold still.
+Blue Rectangle at Rest|painting|dfe6e8 1f55b0 c98b3a|shapes 28|1.4 0.8 1|Ck|-|3|Museum benches in front of this one wear out first.
+Volcano, Being Polite|painting|f8c4a0 5b3b47 2b2422|land 29|1 1.1 1|Vh Ck|-|3|Volcanic ash in the air really does make sunsets redder. The volcano takes no credit.
+Two Palms and a Rumor|painting|ffe2a8 1e8a82 8b5e34|sea 30|1.1 1 1|It|-|2|The rumor is the small dark thing behind the left palm.
+The Last Slice|painting|f3d6cf 7a2f3d d4b56a|still 31|0.9 0.9 1|Ck|-|3|Everyone who sees it claims to have been about to offer it to somebody else.
+City Without Pigeons|painting|dcd6cc 4e5d7e 1b1b1b|city 32|1.25 0.9 1|Ck|-|5|Historians consider it a work of pure imagination.
+Stars over the Reservoir|painting|0f2747 a9d6f2 c0c5cc|night 33|1.3 1 1|Ck|-|5|The stars are in their right places for one evening in late March.
+Wallflowers, Dancing|painting|fdf0c0 d8781c 6d2f4d|flower 34|1.1 1.1 1|Tt|spr|4|A wallflower really does grow on walls, when nobody asks it to.
+Storm, Seen from Indoors|painting|54688c c8d0d8 3c2c24|sea 18|1.1 0.9 1|Tt Ck|-|2|Painted through a window. The raindrops in the corner are partly real.
+Orchard, Counted Twice|painting|6c9c4c e8b44c c8a058|land 17|1 1 1|Tw Ck|-|1|There are 31 trees in it. The painter still insists on 32.
+
+# portrait
+Woman Hearing a Kettle|portrait|e6c9a4 5b2e2a c79a3b|face 1|1 1 1|Ck Tt|-|1|She held that expression for three sittings and one pot of tea.
+Man with Borrowed Collar|portrait|d9b48c 24364d 6a4526|face 2|0.95 1.1 1|Ck|-|1|The collar went back on Thursday, and it is said to have aged better.
+The Younger Aunt|portrait|f0d3b8 7f3f63 dcc58f|face 3|0.9 1.05 1|Ck|-|2|She was the older aunt by the time the varnish dried.
+Boy Not Sitting Still|portrait|efc79d 3f7a57 3b2a1f|face 4|1 0.95 1|Ck Tw|-|2|Count the hands. There was a good deal of motion.
+Admiral of a Pond|portrait|cfd9dc 1d2c57 d8a62c|face 5|1.05 1.15 1|Tp Ck|-|3|Every medal on his chest is for rowing across it.
+Lady with a Damp Umbrella|portrait|b9c6c4 41506a 8b7a5a|face 6|0.85 1.2 1|Tt|rain|2|The wet sheen is real linseed oil, which takes weeks to dry as well.
+The Baker, Flattered|portrait|f7e2c4 b5652a 5d6f4b|face 7|1 1 1|Ck|-|1|Payment was agreed in rolls, and the likeness improved daily.
+Self-Portrait, Eyes Closed|portrait|e2bfa0 33413c b08c4e|face 8|0.95 1 1|Ck|-|4|Nobody has explained how it was done, least of all the painter.
+Twins, One Shown|portrait|f1d0c0 8a2d3b e9e2d2|face 9|0.8 1.1 1|Ck|-|3|The companion piece shows the same twin again by mistake.
+Clerk in Autumn Light|portrait|e8b56e 4a3524 7c8a6a|face 10|0.9 1.15 1|Ck Tw|aut|1|Late light is warmer because it crosses more air. The clerk is simply tired.
+Grandmother, Unimpressed|portrait|d6c3b6 2f2a38 a8772f|face 11|1.1 1.1 1|Ck|-|2|Her eyes follow you across the room and then to your shoes.
+The Whistler's Neighbor|portrait|d7dcc0 6b4a72 2a2a2a|face 12|0.9 1 1|Ck|-|3|One hand rests on the window, ready to close it.
+Diver, Dressed for Dinner|portrait|a7d3d6 c78a2b 4f3a2a|face 13|1 1.2 1|Tt It|-|3|Brass helmets were bolted on by an assistant, so soup was out of the question.
+Pale Youth with Turnip|portrait|efe6d4 8d4b86 6f7d3f|face 14|0.85 1.05 1|Ck Th|-|1|The turnip was meant to be a globe, but the globe was expensive.
+The Judge at Home|portrait|dcb896 7d1f28 1f1a18|face 15|1.15 1.1 1|Ck|-|2|Painted in slippers, which the frame covers after a short negotiation.
+Tall Vase, Short Flowers|portrait|f2efdc cf4f7f 557a8a|flower 16|0.75 1.3 1|Ck|-|2|The flowers cannot see out, and have started to lean.
+Alley at Lunch|portrait|f6cf86 5a4b6e c1b59a|city 17|0.7 1.3 1|Ck Th|-|1|Three cats and one fishbone are in there, and a certain tension.
+Waterfall, Second Attempt|portrait|cdeee6 2b6a55 a38a60|land 18|0.7 1.4 1|Jh Ck|-|4|For the first attempt the easel stood somewhat closer.
+The Narrow Night|portrait|1f1d4b 9fc3ee d0b25c|night 19|0.65 1.4 1|Ck|-|3|Made to fit between two windows that showed the same thing for free.
+Girl with a Paper Boat|portrait|f4dcc2 2f86a8 e8d3a0|face 20|0.9 1.1 1|Tt|spr|2|Folded from the bill for the canvas, by all accounts.
+Gentleman, Partly Erased|portrait|e4ddd0 6f5b49 8e2f2a|face 21|1 1.1 1|Ck|-|4|The restorer stopped when the mustache began to come off.
+Portrait of a Portrait|portrait|d9c79c 3b5f72 caa03f|face 22|1.1 1.2 1|Ck|-|3|Hanging next to itself would only cause confusion.
+The Lamplighter's Hat|portrait|2a2f45 f2b544 6e5a48|night 23|0.8 1.2 1|Ck|-|2|A good lamplighter could do a street in less time than a kettle needs.
+Tower of Small Shapes|portrait|f8f1de 2b9a8f d95f2c|shapes 24|0.75 1.4 1|Ck|-|1|Turning it upside down was tried once, and it became a different tower.
+The Smile, Under Review|portrait|ecc7a5 356b5e 9c7b2e|face 25|0.95 1.15 1|Ck|-|5|Experts agree that it is a smile, or that it was about to be.
+Bather in a Wool Suit|portrait|bfe3ea a8323a f0ede2|face 26|0.9 1.2 1|It|-|4|Wool can take up about a third of its weight in water before it feels wet.
+Cook Thinking of Soup|portrait|d8a884 a03c2c 5c4030|face 18|1 1 1|Ck Th|-|1|The spoon was painted over later, as it drew too much attention.
+
+# roundpicture
+Porthole View|roundpicture|a8dbe8 246a86 b98a35|sea 40|1 1 1|Tt It|-|1|Round, so that it cannot be hung crooked.
+Moon in a Bucket|roundpicture|22305c f2ecc4 8c6b45|night 41|1 1 1|Ck Tp|20-5|2|The bucket was empty in the morning, and the moon was fine.
+Saucer Landscape|roundpicture|e4efc2 5b8a45 d8b978|land 42|0.8 0.8 1|Ck Td|-|1|Painted on a real saucer, which explains the slope.
+Rosette of Primroses|roundpicture|fff3b8 3f8a4c c25f7a|flower 43|0.9 0.9 1|Tw|spr|2|Primrose means first rose, although it is neither.
+Cousin in a Circle|roundpicture|efcfae 6a2f55 e0c26a|face 44|0.9 1.1 1|Ck Tt|-|1|An oval saves a good amount of background.
+Plaza from Above|roundpicture|f3dcb4 a7492d 4c5b60|city 45|1.2 1.2 1|Ck|-|3|Perhaps by a pigeon. The confidence would fit.
+Target, Missed|roundpicture|f7f0e4 cf2f2f 26282e|shapes 46|1.1 1.1 1|Ck|-|3|The small hole is beside the rings, in the frame.
+Apple on a Round Table|roundpicture|e9ddbb b32a24 3e5a3a|still 47|1 1 1|Ck|-|2|It is the table that was difficult.
+Iceberg Miniature|roundpicture|cfeaf8 3b7fae f4f4f0|sea 48|0.7 0.7 1|Sh Sd|-|4|About nine tenths of it is hidden under the paint, as is correct.
+Eclipse, Hand-Tinted|roundpicture|2b1d3c f59a2a c9c9d0|night 49|1.15 1.15 1|Ck Dd|-|5|A total eclipse lasts under eight minutes, so the hand was quick.
+
+# tile
+Blue Mill Tile|tile|f2f4f4 2a56a5 e3e6ea|land 50|1 1 1|Th Tm|-|1|Blue from cobalt survives the kiln when most other colors give up.
+Fish Kitchen Tile|tile|e6f3ee 1f7f8a c9ddd6|sea 51|1 1 1|Th Tt|-|1|It spent ninety years behind a stove and still smells of nothing.
+Star Tile from a Bathhouse|tile|2f9fb0 f3e7c8 154f66|checks 4|1 1 1|Dd|-|2|Eight points, because the compass and the ruler agreed on it.
+Honeycomb Tile|tile|e6b23c 7d4a16 f0dfae|spots 7|1 0.9 1|Dd Dh|-|2|Hexagons cover a floor with the least grout, as any bee will tell you.
+Crackled Green Tile|tile|7fbf8a 2e5f46 d9e6cf|veins 6|1 1 1|Jd|-|3|The cracks happen when glaze shrinks faster than clay, usually on a Monday.
+Lizard Roof Tile|tile|d0673a 6a2a1a a34a28|bands 3|0.9 1.3 1|Jh Jd|-|3|Lizards sat on it for so long that one was finally painted there.
+Portrait Tile, Chipped|tile|f0dcc0 35557a c7b89a|face 52|1 1 1|Td|-|2|The chip took one ear and, oddly, improved the look.
+Ship Tile|tile|f7f3e6 7a2f6a d6cbb8|sea 53|1.1 1.1 1|It Rh|-|3|Floor tiles often rode at the bottom of ships as useful ballast.
+Tulip Hearth Tile|tile|fbf5e2 d6502b 3f7f5a|flower 54|0.95 1.05 1|Th Tq|spr aut|2|A single tulip, painted by somebody who had been told about them.
+Lava Glaze Tile|tile|3a2320 f0672a 1e1716|blotch 4|1 1 1|Vh|-|4|Crushed basalt really does melt into a decent glaze.
+Swimming Bath Number Nine|tile|e8fbff 163c78 9fd0e0|shapes 55|0.8 1.2 1|Rh|-|4|Marks the deep end of a pool that has since become deeper.
+Subway Test Tile|tile|f5f2e8 2d6b4a bfb9a6|city 56|1.3 0.7 1|Tq|-|5|Glossy white was chosen because lamps were few and tiles were cheap.
+Tile of a Larger Pattern|tile|2c7c8c f0e4c0 d8a848|shapes 16|1 1 1|Dd Jh|-|2|It only makes sense next to eleven others, and so it keeps looking for them.
+
+# bust
+Bust of a Listener|bust|ebe6dc b9b0a2 5a5650|veins 5|1 1 1|Ck Th|-|1|The ears are slightly larger than life, as a professional courtesy.
+Head with Seaweed Hair|bust|cfd8cf 3f7a58 8f9a8a|speckle 9|1 1 1|Rh|-|3|The hair was not part of the original commission.
+Senator of Nowhere|bust|f0e2c8 c2a67c 7b4a35|-|1.1 1 1|Dd|-|2|Roman carvers kept bodies in stock and made only the heads to order.
+Terracotta Neighbor|bust|cf7448 8c3e22 e2b48a|-|0.9 1 1|Dd Td|-|2|Fired hollow, since a solid head tends to burst in the kiln.
+The Noseless Scholar|bust|d6d2c8 8d8a80 33393f|veins 3|0.95 1.1 1|Th Ck|-|1|Noses go first. It is the price of being in front.
+Basalt Philosopher|bust|4c4f55 2a2c30 9a8f7c|speckle 14|1 1.1 1|Vh|-|4|Rings faintly when tapped, and seems to disapprove.
+Plaster Opera Singer|bust|faf7ef d8a94a a63a45|-|1.15 1.1 1|Ck|-|3|Caught on the high note, and the mouth has been collecting dust since.
+Bronze Lady in Verdigris|bust|5fa08a 2f5f52 6b4a2e|blotch 5|0.9 1.15 1|Rh It|-|5|The green layer protects the metal beneath, like a very slow raincoat.
+Bust with a Cold Shoulder|bust|c8d8e4 8ca4b8 6c7c8c|veins 5|1.05 1 1|Sh Sd|-|3|The other shoulder is still in the stone, where it may have been warmer.
+
+# statue
+Girl Holding Nothing|statue|efe8da c4b8a2 8a8478|veins 4|0.85 1 1|Th Ck|-|1|There was a jug once. She has not been told.
+The Sandstone Usher|statue|e0b377 a87740 6f4d2c|bands 9|1 1.1 1|Dh Dd|-|2|One arm points to where a door used to be.
+Mossy Guardian|statue|8f9c86 4f7a3e 5c5f58|blotch 7|1.2 1 1|Jh|-|2|Moss has no roots, so it can sit on a shoulder without asking for more.
+Snow-Capped Saint|statue|b8c4d0 7b8896 4a525c|speckle 12|0.9 1.15 1|Sh|-|3|Swept clean every morning by the wind, and covered again by the same wind.
+Drowned Dancer|statue|bcd9cf 5a9a94 e7dcc6|speckle 8|0.8 1.2 1|Rh|-|4|A small fish lives in the crook of the arm and takes no visitors.
+Garden Goddess of Weeds|statue|d9d6c6 97a06a 7a6a54|-|1 0.9 1|Tw Th|spr-aut|2|Her corner of the garden is doing extremely well.
+Limestone Water Carrier|statue|f4ecd4 d0b98a b5a27c|-|1.05 1 1|Dd|-|3|Shells are visible in the stone, so the sea got to the desert first.
+Obsidian Night Watchman|statue|23222b 6a6480 b0482a|-|0.9 1.05 1|Vh Vb|-|5|Volcanic glass cannot hold a chisel mark, so this was ground for years.
+The Forgotten Committee|statue|c9a58a 80604e 544238|-|1.4 0.8 1|Td Tq|-|1|There were six. The other five sent apologies.
+Someone Waiting for a Bus|statue|b8a890 7c6c58 5c5048|speckle 9|0.9 1.1 0.9|Th Ck|-|1|There has never been a bus line here. The statue sees no reason to give up.
+
+# animalstatue
+Horse Without a General|animalstatue|7fa08c 3f5a4c b7ab95|-|1.1 1.1 1|Th Ck|-|1|The rider was moved to another square, and the horse is visibly relieved.
+Temple Cat, Off Duty|animalstatue|3c3f46 d6a83a 8c6b46|-|0.7 1.3 0.9|Dd|-|2|Sits precisely where everybody has to walk.
+Elephant of Soft Stone|animalstatue|b9a893 87725c 5f5146|speckle 8|1.4 1.2 1.2|Jh Jd|-|2|Elephants really are ticklish enough to feel a single fly land.
+River Horse in Faience|animalstatue|3fb0b5 1c4f63 d8c79a|lines 5|1.5 0.8 1.2|Dd|-|4|Glazed turquoise and decorated with the plants it stood in.
+Ice Bear Paperweight|animalstatue|e3f2fa 9cc4dc 6d7f8d|-|1.3 0.9 1.1|Sd Sh|-|3|Carved from soapstone, which feels like soap and washes nothing.
+Dog Who Guards the Gate|animalstatue|d2cbbd 948b7b 6b6459|-|0.9 1 1|Th|-|1|The gate was taken away years ago, and nobody had the heart to mention it.
+Lava Llama|animalstatue|5a3a34 d9622d 2c2320|spots 6|0.8 1.4 1|Vh|-|3|Llamas hum when they are curious. This one only ticks while cooling.
+Painted Carousel Pony|animalstatue|f7efe0 d6335c 3f7fc0|spots 5|1.2 1.15 0.9|Ck Th|sum|2|Went round for forty summers and has never been anywhere.
+Coral-Crusted Lion|animalstatue|d8bfa0 e07a6a 7a9a9a|blotch 8|1.25 1 1.1|Rh|-|5|The mane is growing about a centimeter a year.
+Jaguar with a Jug Handle|animalstatue|d9963a 3a2416 a56a3c|spots 9|1.3 0.75 1|Jd|-|1|Part statue, part teapot, entirely serious.
+
+# vase
+Vase for One Twig|vase|e9e2d2 8a6f56 5b4636|-|0.7 1.3 0.7|Ck Tw|-|1|Having two twigs would be showing off.
+Ox-Blood Vase|vase|9e1f22 e8b9a0 f0e3cf|fade 1|1 1 1|Ck|-|2|The deep red is copper, starved of air in the kiln at the right moment.
+Celadon Bottle Vase|vase|a9cdb4 6d9a86 d7c594|veins 8|0.85 1.2 0.85|Jd|-|3|The gray-green comes from a pinch of iron and great patience.
+Vase with a Sea Lodger|vase|4f9ab0 e4eed8 2b5a6a|bands 7|1 1 1|Rh|-|2|The lodger is a small octopus, and the lease seems to be permanent.
+Desert Water Vase|vase|dc9a5c 6b2f1c f1d7ac|stripes 6|1.2 0.9 1.2|Dd Dh|-|1|Unglazed clay sweats a little, and that keeps the water cool.
+Wedding Vase, Two Necks|vase|2c2b2f c7683f e6d5b6|checks 8|1.1 1.1 1|Ck Dd|-|3|A design that settles the question of who drinks first.
+Snowdrop Vase|vase|f1f6f8 6fa36a c4d3da|spots 10|0.75 1.05 0.75|Td|win spr|2|Dug up in a bed of snowdrops, who had been holding it up from below.
+Vase, Mended with Gold|vase|33566b e4b63c 1f3340|veins 3|1 1.1 1|Ck|-|5|The cracks are now worth more than the vase.
+Umbrella Vase|vase|3f6b4a e0c05a c49a3f|bands 5|0.8 1.5 0.8|Th Tt|rain|1|Promoted from art to furniture, and then back again.
+Lava Drip Vase|vase|e8772e 3b2320 1f1a1a|blotch 5|1.05 0.95 1.05|Vh|-|4|The glaze ran, and everybody decided it was on purpose.
+Vase Nobody May Touch|vase|d03c4c f4d8a0 e0b040|spots 8|0.8 1.3 0.8|Ck Dd|-|3|The sign was bigger than the vase. Somebody touched the sign instead.
+
+# plate
+Plate of Painted Peas|plate|f4f0e2 5f9a3a c7b98a|spots 14|1 1 1|Ck Td|-|1|Guests keep trying to push them to the side.
+Willow Bridge Plate|plate|eef3f7 2d5ba0 b7c8de|bands 3|1.05 1.05 1|Th Tm|-|1|The story about the lovers was invented afterwards to sell the plate.
+Plate with Blue Carp|plate|dff0ee 2a7f9c 1d4a63|stripes 8|1.2 1.2 1|Jd Jh|-|2|Four carp swim round the rim and none of them has caught up.
+Peacock Luster Plate|plate|2f8f86 c79a2e 6a3a70|spots 11|1.1 1.1 1|Dd|-|4|Luster is a film of real silver and copper, thinner than a soap bubble.
+Shipwreck Dinner Plate|plate|c9d8cf 4a6f82 9aa99a|speckle 11|1 1 1|Rh|-|1|One of four thousand from a cargo that arrived rather late.
+Storm-Polished Plate|plate|e7d8b6 a34b32 cbb48a|bands 5|0.85 0.85 1|Tt It|-|2|Sand has worn off half the pattern and all of the soup.
+Harvest Charger|plate|d9912f 7a2d1c 4d5a2c|checks 6|1.3 1.3 1|Td|aut|3|A charger is a plate that is never eaten from, which seems unfair to it.
+Snowflake Plate|plate|9cc6e6 f6fbff 5a7fa8|lines 6|0.95 0.95 1|Sd|-|3|Six arms, as in nature. Eight-armed snowflakes are the work of tired decorators.
+Black Moon Plate|plate|22242c dcd6c2 7f7a88|blotch 2|1.15 1.15 1|Vh Ck|-|2|Smoked in ash until no light came back out of it.
+Lemon Grove Plate|plate|f4e8c0 e0b820 4c7c3c|spots 7|1 1 1|Ih Tt|-|1|The lemons go all the way around, and there is no good place for the fish.
+
+# carving
+Panel of Quarreling Geese|carving|a8703c 6a4020 40281a|stripes 9|1.2 1 1|Ck Th|-|1|Eleven beaks, all open, and not one of them listening.
+Oak Leaf Cupboard Door|carving|b98a4e 7c5427 5a3a1e|veins 7|0.8 1.3 1|Tw Ck|aut|1|The cupboard went one way and the door another.
+Driftwood Whale Panel|carving|bfb5a2 6f7f86 8d8170|lines 8|1.4 0.8 1|Tb Tt|-|2|The grain already had a whale in it, and little was asked of the knife.
+Canoe Prow Board|carving|7a3a22 e6c89a 2b1a14|bands 7|0.7 1.4 1|Ih Ib|-|3|Carved to look fierce at the water, which has not reacted.
+Jungle Door, No House|carving|6e4a2a c08a4a 3a5a34|checks 5|0.9 1.4 1|Jh|-|3|Knocking is customary. Waiting is optional.
+Bog Oak Knotwork|carving|2f2622 8a7258 1c1715|veins 12|1 1 1|Td Tp|-|4|Bog water turned the oak black over some thousand years, free of charge.
+Whale Watchers' Bench Back|carving|8fa0a8 3f5866 dde5e8|lines 4|1.5 0.7 1|Sh Sb|-|2|Worn smooth in five places by people who saw nothing.
+Cedar Panel of the Moon|carving|c46a44 f0cf9a 7a3524|spots 2|1.1 1.1 1|Ck Jd|-|5|Cedar keeps moths away, even from a carved lamp.
+Woodworm Improvisation|carving|d0a66a 7f5a30 9c7844|speckle 18|1 0.8 1|Th Tw|-|2|The beetle larvae did the fine details, without being commissioned.
+
+# carpet
+Rug with a Crooked Camel|carpet|b5382c f1d9a0 e9dfc8|checks 6|1.1 1 1|Dh Ck|-|1|The camel limps where the weaver ran out of brown.
+Goat Hair Tent Strip|carpet|3a322e d2a867 8a7a68|stripes 10|0.65 1.4 1|Dh|-|2|Goat hair swells when wet, so the tent closes its own holes.
+Garden Carpet, Winter Use|carpet|2f6a4a e26a72 f0e2ba|spots 9|1.2 1.2 1|Ck|-|3|Laid out like a real garden with canals, for months without one.
+Prayer for Dry Feet|carpet|2e4f86 e6c25a d9d2c0|bands 6|0.8 1.2 1|Tt|aut rain|2|Washed ashore, so the prayer was heard only in part.
+Bark Cloth Hanging|carpet|d8b48a 5a3020 b98f60|checks 9|1 1.3 1|Ih Jh|-|2|Made without a loom, by beating bark until it gives in.
+Moth-Approved Runner|carpet|7a5a8a d9c9a2 bfae8c|speckle 7|0.7 1.5 1|Ck Th|-|1|Only the larvae of clothes moths eat wool. The adults have no working mouth.
+Reindeer Blanket Square|carpet|f0ece2 a8322e 3f4a5a|stripes 12|1 1 1|Sh|-|3|Reindeer hair is hollow, which makes even the pattern warm.
+Carpet That Hovers a Bit|carpet|5f2a78 f0b83a e8c86a|veins 5|1.2 0.9 1|Dd|-|5|Measured twice. The floor may simply be lower there.
+Rag Rug of Old Shirts|carpet|d67a4a 4a8aa0 efe6d0|stripes 16|1.3 0.8 1|Th Ck|-|1|Three buttons were missed and are now considered ornaments.
+
+# mobile
+Mobile of Seven Fish|mobile|e8643c 2f8fa8 3a3a3e|stripes 5|1 1 1|Ck Tb|-|1|They turn to face whoever opens the door.
+Driftwood Mobile|mobile|c7b79c 7d8f94 6b5a48|lines 7|1.2 1 1|Tb Ib|-|1|Balanced by the sea, then again by somebody with string.
+Red Discs, Light Draft|mobile|d42a26 20242c 111317|-|1.3 1.1 1|Ck|-|2|A mobile balances like a set of scales that has stopped weighing things.
+Shell Curtain Remainder|mobile|f3dcc6 d98f86 b8a27c|speckle 6|0.8 1.3 1|Ib Jb|-|2|The rest of the curtain is still a curtain somewhere.
+Icicle Mobile|mobile|cfeefa 7fb4d8 d8dde2|fade 1|0.9 1.4 1|Sh|-|3|It is glass. The first version was not, and lasted until noon.
+Paper Birds, Grounded|mobile|f5f1e6 5f86c4 9a9a92|-|1.1 0.8 1|Tw|spr sum|3|Found hanging in a pine, where the wind had filed them.
+Planets, Out of Order|mobile|e0a13a 5a4f9a 8c8c96|bands 4|1.4 1 1|Ck|-|4|Saturn hangs first because it was the prettiest.
+
+# abstract
+Untitled, Heavy|abstract|8d949c 4d5560 2b2d31|-|1 1 1|Th|-|1|Four people carried it in and five had opinions on it.
+Loop, Regretting Itself|abstract|c9702e f0c078 3a2c26|-|0.8 1.3 1|Ck Tq|-|2|It turns back just before making its point.
+Conversation in Bronze|abstract|7a5a34 3f8a7a c8bfae|blotch 4|1.3 0.9 1|Ck Vh|-|2|Both ends talk, and there is a hole where the listening goes.
+Knot for a Dry Dock|abstract|b0432e e0d6c2 6a6f74|speckle 13|1.1 1 1|Rh Tt|-|3|Nobody has undone it, and two sailors have stopped speaking.
+Wind, Standing Up|abstract|ece6d8 a9c4c8 8f7f6a|bands 11|0.75 1.45 1|Dh|-|4|Sand on the wind did the polishing, a method also used on real cliffs.
+Possibly a Bird|abstract|2f5f9e f2d24a 1d1f26|-|1.2 1.1 0.8|Ck Th|-|3|The label at the last museum said fish.
+Frozen Gesture|abstract|d6eef6 5a9ac8 f2f6f8|veins 4|1 1.2 1|Sh|-|2|One hand, five fingers, and no agreement about the thumb.
+Hole with Surroundings|abstract|e8e4dc 3c5c9c 2c2c30|-|1.2 0.9 1.1|Tq Dh|-|2|The artist asked to be paid for the hole as well, and was.
+
+# musicbox
+Box with a Tired Dancer|musicbox|8c2f3c e6c66a f6dfd6|-|1 1 1|Ck Tm|-|1|She slows down at the difficult part, as everyone does.
+Walnut Waltz Box|musicbox|6b4226 a8733c f0e0b8|veins 9|1.2 0.9 1|Ck|-|2|Each steel tooth of the comb plays exactly one note and waits for its turn.
+Sea-Damp Music Box|musicbox|4f8790 c9d6c8 d8a24a|speckle 9|1 0.9 1|Tt It|-|2|Plays a sailor's tune with three notes missing and a bubble.
+Snowed-In Carillon|musicbox|dbe7f0 4a6a9a c23a3a|-|0.85 1.15 1|Sh|-|3|Cold metal contracts, so it is always a little sharp up here.
+Box That Plays Backwards|musicbox|2f2f4a b98ad0 e0e0e8|checks 6|1.1 1 1|Ck|-|4|Wind it the wrong way and it becomes quite popular.
+Buried Birthday Box|musicbox|e39ab0 f6eac0 5f9a70|spots 8|0.8 0.8 1|Td Tm|-|1|Knows one song. You know it, too.
+Cuckoo without Clock|musicbox|3f6a3c 8a5a30 e8b53a|-|0.9 1.3 1|Tw Ck|spr sum|2|Freed from the hours, it now calls whenever it feels like it.
+Sultan's Snuff Music Box|musicbox|d4a12a 2f7f8c f8f0d8|lines 9|0.7 0.7 0.8|Dm Dd|-|5|A tiny singing bird pops up, looks around and thinks better of it.
+
+# fan
+Fan with Distant Hills|fan|f0e6c6 4f7f7a 6a4a30|land 60|1 1 1|Ck Vh|-|1|The hills move closer in hot weather.
+Fan of Falling Petals|fan|fbe3ea d25a86 3a2a2a|flower 61|1.1 1 1|Ck Tw|spr|1|Cherry petals fall at about the speed of a slow walk.
+Opera Fan, Black Lace|fan|25222a b03a4a d9c9a0|checks 12|1.15 1.1 1|Ck|-|2|Has peepholes, for those who came to see the audience.
+Palm Leaf Fan|fan|b8c46a 6f7a30 a3743c|lines 12|0.9 1.2 1|Ih Jh|-|1|Works best when somebody else is holding it.
+Fan of a Hundred Waves|fan|d3ecf2 2f6fa8 e8dcc0|sea 62|1.2 1 1|It|-|3|Ninety-seven, in fact, but the title had already been printed.
+Feathered Court Fan|fan|f2b04a 9a2f4a f4ead2|stripes 14|1.3 1.2 1|Jd Dd|-|4|The feathers were shed, collected and complimented.
+Iron Fan|fan|7c8590 c23a2c 34383e|bands 4|1 0.95 1|Tm|-|3|Folds into a short club, for guests who will not cool down.
+Lantern Night Fan|fan|1f2450 f6b04c 8f2f2f|night 63|1.05 1.05 1|Ck|-|2|Bamboo ribs split along the grain, so all of them come from one stick.
+
+# glasswork
+Glass Poppy|glasswork|e23a2a f7b23c 4f8a4a|fade 1|1 1 1|Ck Th|sum|1|Needs no water, but does need everyone to stand back.
+Green Bubble Flower|glasswork|7fcf9a dff6d8 3d7a5a|spots 12|1.1 0.9 1|Ck Tb|-|1|The bubbles are the glassblower's breath, still on display.
+Violet Lily of Venice|glasswork|8a5ad0 f0d6f6 c9b46a|veins 5|0.9 1.3 1|Ck|-|3|Manganese gives the purple, a trick older than the city.
+Sea-Tumbled Blossom|glasswork|9fd6d0 e8f4ee 7fa8a4|speckle 7|0.85 0.8 1|Tb Ib|-|2|Decades of sand have taken off the shine and all the sharp remarks.
+Frost Orchid in Glass|glasswork|e4f4fc a6c8ea bcd0dc|lines 6|0.8 1.2 1|Sh|-|4|Looks as if it would melt, and enjoys the attention.
+Ember Rose|glasswork|f0702c 5a1a22 2a2224|fade 1|1.05 1 1|Vh|-|3|Glass softens at the heat of slow lava, but it is much better mannered.
+Reef Anemone in Glass|glasswork|f49ac0 fbe6a0 6fb0a8|stripes 9|1.2 0.9 1|Rh|-|2|A clownfish moved in before anyone could explain.
+Glass Thistle, Unfriendly|glasswork|8c5cb4 c8e08c 4c8c5c|-|0.9 1.15 0.9|Th Ck|-|2|Blown in a single breath, and dusted very rarely since.
+
+# puppet
+The Reluctant King|puppet|8a2440 d8aa72 2f2a2c|-|1.1 1.1 1|Ck Th|-|1|Bows only when somebody else decides to.
+Baker Puppet, Floury|puppet|f4efe2 c98f5a 8a6a4a|speckle 10|1.2 0.9 1|Ck|-|1|The flour is chalk, and the bread roll is glued on for good reasons.
+Shadow Theater Hero|puppet|2a2320 b8802e d8b06a|lines 6|0.7 1.3 0.7|Id Ck|-|3|Only the shadow was ever famous.
+Sailor on Tangled Strings|puppet|2f5a9a e3bb88 f0ead8|stripes 8|0.9 1 1|Tt|-|2|Ties eleven knots, none of them voluntarily.
+Puppet Who Lost a Cue|puppet|4f9a5a c48a50 6a3f8a|checks 7|0.95 1.05 1|Th|sum|2|He has been waiting in the wings since the fair moved on.
+Snow Maiden Marionette|puppet|bfe0f2 ecd2b0 5f7fa8|spots 9|0.85 1.15 1|Sh|-|3|Performs outdoors only, for artistic reasons.
+Witch with a Kind Face|puppet|4a2f6a c9a06a e07a2a|-|1 1.2 1|Tw|aut|4|The carver was asked to make her scary and could not go through with it.

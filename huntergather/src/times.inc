@@ -29,7 +29,7 @@ bool fruitless(const Tree& t) const { const u32 k = P->inst[t.inst].kind; return
 // the sea leaves things behind once a storm is over
 void washUp() {
     for (size_t k = 0; k < items.size();) { if (whenOf(items[k].item).sky == AFTER_STORM && items[k].wild && act != A_GRAB) items.erase(items.begin() + k); else k++; }
-    auto put = [&](int item, bool isle, int n) { for (int i = 0; i < n; i++) { vec3 p; if (spot(1, isle, p, time > 1 ? 6.0f : 0.0f)) addItem(item, p, 0, true, isle, p.y); } }; put(BOTTLE, false, 1); put(AMBER, false, 2); put(AMBER, true, 1); put(SCALLOP, false, 3); put(STARFISH, false, 2); put(CONCH, true, 2); toast("The storm left things on the beaches", BOTTLE);
+    auto put = [&](int item, bool isle, int n) { for (int i = 0; i < n; i++) { vec3 p; if (spot(1, isle, p, time > 1 ? 6.0f : 0.0f)) addItem(item, p, 0, true, isle, p.y); } }; put(BOTTLE, false, 1); put(AMBER, false, 2); put(AMBER, true, 1); put(SCALLOP, false, 3); put(STARFISH, false, 2); put(CONCH, true, 2); stormFinds(); toast("The storm left things on the beaches", BOTTLE);
 }
 void newSeason() { static const char* S[4] = { "Spring is here. The meadows are blooming", "Summer is here. Watch the meadows at night", "Autumn is here. The leaves are turning", "Winter is here. Everything is white" }; toast(S[season()]); for (auto& t : trees) if (fruitless(t)) t.left = 0, t.wait = rnd(5, 30); }
 void advance(double minutes) {
@@ -43,7 +43,7 @@ void updateAir(float dt, bool now = false) {
 // Resting on a bench skips to a later hour. Not twice in a row, or one could sleep from storm to storm for what they wash up.
 double nextAt(float h) const { double t = floor(clock / 1440) * 1440 + h * 60; if (t < clock + 30) t += 1440; return t; }
 void rest(double t) { menu = M_NONE; restTo = t; fadeTo = 100; }
-void wake() { advance(restTo - clock); updateAir(0, true); restWait = 180; for (auto& b : bugs) placeBug(b); for (auto& f : fish) if (!on(f.item, isIsle(f.p))) placeFish(f); for (size_t k = 0; k < items.size();) { if (items[k].wild && whenOf(items[k].item).sky != AFTER_STORM && !on(items[k].item, items[k].isle)) items.erase(items.begin() + k); else k++; } for (auto& a : patches) if (a.want > 1) grow(a, 6); /* what grows quickly is back */ for (auto& t : trees) t.wait = 0; for (auto& o : ores) o.wait = 0; const float h = hour(); toast(h < 11 ? "Good morning" : h < 16 ? "Good day" : h < 21 ? "Good evening" : "It is dark now"); saveWait = tmin(saveWait, 1.0f); }
+void wake() { advance(restTo - clock); updateAir(0, true); restWait = 180; for (auto& b : bugs) placeBug(b); for (auto& f : fish) if (!on(f.item, isIsle(f.p))) placeFish(f); for (size_t k = 0; k < items.size();) { if (items[k].wild && items[k].way != Y_STORM && whenOf(items[k].item).sky != AFTER_STORM && !on(items[k].item, items[k].isle)) items.erase(items.begin() + k); else k++; } for (auto& a : patches) if (a.want > 1) grow(a, 6); /* what grows quickly is back */ for (auto& t : trees) t.wait = 0; for (auto& o : ores) o.wait = 0; const float h = hour(); toast(h < 11 ? "Good morning" : h < 16 ? "Good day" : h < 21 ? "Good evening" : "It is dark now"); saveWait = tmin(saveWait, 1.0f); }
 
 // ------------------------------------------------------------------ what the light looks like right now
 std::vector<vec3> lampAt; std::vector<float> lampK;

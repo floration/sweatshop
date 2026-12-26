@@ -1,0 +1,239 @@
+# plants wing: 190 finds
+
+# roundfruit: A skin, B blush and dots, C leaf
+Damson Plum|roundfruit|4c3478 8c78b8 5c8c3c|-|0.8 0.95 0.8|Th|sum aut|1|The pale bloom on it is wax. Everyone wipes it off, and it was the best part.
+Sour Cherry|roundfruit|d81c2c 7c0c18 4c9c38|-|0.65 0.65 0.65|Th|sum|1|Ripe for two weeks a year, as the starlings know better than anyone.
+Peach|roundfruit|fcb060 e85048 6cac40|fade 1|1 0.95 1|Th|sum|2|A nectarine is the same fruit with one gene missing, namely the one for fuzz.
+Crab Apple|roundfruit|e8c040 e04c30 5c9434|speckle 8|0.7 0.7 0.7|Th Tw|aut|1|Too sour to eat and full of pectin, so it was clearly meant to be jelly.
+Medlar|roundfruit|a4703c 6c4424 74803c|speckle 14|0.75 0.65 0.75|Th|aut win|3|Only good once it has gone brown and soft. It is the patron fruit of late starters.
+Greengage|roundfruit|b4d058 e8e48c 4c8434|-|0.75 0.8 0.75|Th|sum|2|A plum that stays green when ripe, and is tired of being told to wait.
+Blood Orange|roundfruit|f07828 b81c24 3c8c3c|blotch 4|0.95 0.95 0.95|Ck|-|2|The red inside only comes with cold nights. It dresses up for winter.
+Mango|roundfruit|f8b82c e0443c 2c7c38|fade 1|1.3 1.05 0.95|Ih Jh|-|1|A relative of the cashew and of poison ivy. The family meets rarely.
+Key Lime|roundfruit|a0cc3c d4e060 2c8840|speckle 12|0.65 0.7 0.65|Ih|-|3|Turns yellow when it is ripe, which is why nobody has ever seen a ripe one.
+Breadfruit|roundfruit|98b848 687c2c 205c30|checks 14|1.4 1.3 1.4|Ih Vh|-|4|Smells like fresh bread when baked, and a single tree can drop two hundred a year.
+Mangosteen|roundfruit|5c2040 902c54 58a048|-|0.85 0.8 0.85|Jh|-|4|Count the little petals underneath: that is how many segments are inside.
+Lychee|roundfruit|f0607c b02c4c 388c48|speckle 18|0.7 0.75 0.65|Jh|-|2|Rough like a tiny dragon outside, and clear like a grape inside.
+Pomegranate|roundfruit|d03c38 f08c5c 7c9438|blotch 5|1.1 1.1 1.1|Dh|-|2|Holds several hundred seeds. It is not always 613, but people keep counting.
+Noni|roundfruit|e4ecb0 88a058 247c38|spots 9|0.85 1.15 0.85|Vh Ih|-|2|Grows on fresh lava and smells of old cheese. It has few visitors and does not mind.
+
+# pear: A skin, B blush, C leaf
+Conference Pear|pear|a8a848 846434 4c8838|fade 1|0.8 1.25 0.8|Th|aut|1|Long, sensible and slightly brown. It can even set fruit without any pollen.
+Quince|pear|f8d838 d4b06c 6c9444|blotch 6|1.15 0.95 1.15|Th|aut|2|Hard as wood and covered in fluff, but it perfumes the whole cupboard.
+Fig|pear|64346c a86c98 3c843c|lines 9|0.75 0.75 0.75|Dh|-|2|Not one fruit but hundreds of tiny flowers, turned outside in for privacy.
+Avocado|pear|3c5c28 28381c 58a048|speckle 16|1 1.1 1|Jh|-|3|Ripens only after it is picked, and then all at once while you are asleep.
+Guava|pear|cce070 f48c84 38904c|-|0.85 0.85 0.9|Ih|-|1|Contains far more vitamin C than an orange, and does not advertise it.
+Cashew Apple|pear|f04c28 f8c038 5cac3c|fade 1|0.7 1 0.7|Ih Jh|-|4|The nut hangs underneath, on the outside, as if it was added at the last minute.
+
+# berries: A berries, B shine side, C leaves
+Blackberry|berries|2c1c3c 6c4c84 4c8c38|-|0.9 0.9 0.9|Th|sum aut|1|Not a berry, say the botanists. The banana is one. Nobody has recovered from this.
+Red Currant|berries|ec2c2c fc8c78 5ca040|-|0.8 1.35 0.8|Th|sum|1|So clear that you can count the seeds, if the birds leave you the time.
+Bilberry|berries|38488c 8494c8 74a848|-|0.75 0.75 0.75|Tw|sum|1|Blue through and through, unlike the big ones from the shop. The tongue confirms it.
+Beautyberry|berries|b03ccc e48cf0 a0b44c|-|0.8 1.2 0.85|Th|aut|3|Purple enough to look artificial, and it holds on well after the leaves have left.
+Cloudberry|berries|f8a030 fcd074 6c8c4c|-|0.95 0.85 0.95|Sh|-|3|Red when unripe and gold when ready. The good spots are a family secret in the north.
+Crowberry|berries|1c1820 505468 3c7040|-|0.7 0.7 0.7|Sh|-|3|Waits under the snow all winter and is still fresh for the first birds of spring.
+Date|berries|a4581c e0a050 88a050|-|1.2 1.45 1.2|Dh|-|1|One old seed of about two thousand years was planted, and simply grew.
+Ohelo Berry|berries|e85034 f8b878 8cac6c|-|0.85 0.8 0.85|Vh|-|2|Grows on cooled lava, and the local geese plant it wherever they have been.
+Coffee Cherry|berries|c81c30 f06858 1c6c34|-|1 1 1|Jh Vh|-|2|The fruit around the bean is sweet. Everybody throws it away and roasts the rest.
+Sea Grape|berries|84386c a8c078 48a060|-|1.15 1.2 1.05|Ib|-|2|Ripens one grape at a time, so nobody ever gets a whole bunch.
+
+# strawberry: A fruit, B seeds, C leaf
+Woodland Strawberry|strawberry|e4202c f8d858 58a83c|-|0.65 0.75 0.65|Tw|sum|3|As small as a fingertip, and tastes like all the big ones were diluted.
+Pineberry|strawberry|fcf0e8 e8383c 68ac4c|-|0.85 0.8 0.85|Th|sum|4|A white strawberry with red seeds. It is not a negative, it was developed like this.
+Mock Strawberry|strawberry|f4483c b81c24 3c8c30|-|0.65 0.65 0.7|Th|sum|3|Looks perfect and tastes of water. Its flowers are yellow, which was the hint.
+Raspberry|strawberry|e84878 fca4bc 7cb050|-|0.75 0.8 0.75|Th Tw|sum aut|1|Leaves its core on the bush when picked, and is therefore hollow by profession.
+Beach Strawberry|strawberry|b82434 f0b064 247038|-|0.75 0.7 0.8|Vh Vb|-|3|Brought to far-off islands by birds long ago, and one parent of the garden strawberry.
+Pineapple|strawberry|e8a42c 7c5820 4c9454|checks 9|1.25 1.5 1.25|Ih|-|2|A hundred or more flowers that agreed to become one fruit with one haircut.
+
+# gourd: A ribs, B grooves, C stem
+Red Kuri Squash|gourd|f0581c c8380c c8b080|-|0.8 1.05 0.8|Th|aut|1|Tastes faintly of chestnuts, and nobody has ever bothered to peel it.
+Acorn Squash|gourd|1c4c30 e88c30 a89860|blotch 2|0.7 0.9 0.7|Th|aut|3|A native of the Americas, and shaped by someone who had only heard of acorns.
+Turban Squash|gourd|e86c38 f4ecc8 88a058|bands 2|1.1 0.8 1.1|Th|aut|4|Dressed better than it tastes, and usually ends up as a decoration.
+Horned Melon|gourd|f8a41c b4581c 789440|spots 7|0.7 1.15 0.7|Dh|-|3|Spikes outside, green jelly inside. A cucumber with a difficult youth.
+Colocynth|gourd|a4c84c ecf0a0 8c7c4c|stripes 8|0.65 0.65 0.65|Dh|-|1|Looks like a tiny watermelon and is one of the bitterest things in the desert.
+Cocoa Pod|gourd|c87830 7c2c24 5c4028|lines 10|0.7 1.45 0.7|Jh|-|2|Grows straight out of the trunk, as if the tree could not wait.
+Calabash|gourd|bcd484 709850 6c5434|blotch 5|1.3 1.2 1.3|Ih Jh|-|2|Dry it and it is a bowl. Shake it and it is a band.
+
+# nut: A nut, B cap, C stem
+English Oak Acorn|nut|b88844 748048 7c5c34|lines 5|0.85 1.1 0.85|Th Tw|aut|1|Mostly planted by jays, who forget where. This is how forests happen.
+Hazelnut|nut|cc9450 8cb450 688040|-|0.8 0.75 0.8|Th|aut|1|Blossoms in the middle of winter, and then takes until autumn to show for it.
+Sweet Chestnut|nut|7c3c1c a8b850 b09c64|fade 1|1.05 0.85 0.9|Th Tw|aut|2|Comes in a green hedgehog. Gloves are recommended by everyone who used none.
+Horse Chestnut|nut|94401c 80a04c 5c4c2c|-|1.15 1 1.15|Th|aut|1|Of no use to anyone, and still there are three in every coat pocket.
+Walnut|nut|d0a870 5c7c38 40381c|veins 7|1.1 1.05 1.1|Th|aut|2|The green husk stains hands brown for weeks, so the squirrels always get caught.
+Brazil Nut|nut|5c4030 3c2c24 88684c|lines 3|1.4 1.05 1.2|Jh|-|4|Falls in a wooden ball with some twenty inside. Mostly opened by one small rodent.
+Candlenut|nut|3c342c 98a87c b0a07c|-|0.95 0.9 0.95|Vh Ih|-|2|So oily that it burns like a candle, one nut after the other on a string.
+Sea Heart|nut|702818 301410 9c7048|-|1.3 0.65 1.3|Ib|-|3|A seed that floats across the ocean for months and arrives polished.
+Coco de Mer|nut|2c1c14 60442c 7c9054|-|1.5 1.25 1.35|Ib|-|5|The largest seed in the world. It cannot float, so it waits at home for visitors.
+
+# root: A root, B rings, C leaves
+Garden Carrot|root|f47c1c d05c10 50a03c|bands 9|0.8 1.35 0.8|Th|sum aut|1|Does not make you see in the dark, but rabbits have never complained.
+Red Beet|root|8c1840 c84870 74843c|bands 6|1.2 0.8 1.2|Th|sum aut|1|Colors the soup, the board, the hands and one shirt per household.
+Radish|root|ec2c5c fcf4f4 6cb848|fade 1|0.65 0.65 0.65|Th|spr sum|1|Ready about four weeks after sowing. The impatient gardener's only friend.
+Parsnip|root|f0e4bc c8a874 88ac58|bands 12|0.95 1.4 0.95|Th|aut win|2|Gets sweeter after the first frost, which is more than most of us can say.
+Cassava|root|74482c f4ecdc 48985c|blotch 7|1 1.5 0.9|Jh|-|2|Feeds hundreds of millions of people, but insists on being cooked first.
+Taro|root|a08878 7c4c74 389058|bands 10|1.3 1 1.3|Ih|-|2|The leaves let water roll off in beads, and make a fair umbrella.
+Mandrake Root|root|9c7848 5c4024 4c7048|veins 6|1.15 1.3 0.85|Dh|-|5|Was said to scream when pulled. It was silent, and seemed embarrassed.
+Roseroot|root|c4a484 e88c94 a4c08c|speckle 8|1.05 0.75 1.05|Sh|-|3|Cut the root and it smells of roses, in a place that has never met one.
+
+# cone: A scales, B edge of the scales, C core
+Norway Spruce Cone|cone|b87840 e0ac70 5c3820|-|0.7 1.5 0.7|Tw|aut win|1|Hangs down, falls in one piece, and is called a fir cone by everybody.
+European Larch Cone|cone|94785c c8b090 4c3828|-|0.65 0.65 0.65|Tw|-|3|From the conifer that drops its needles every autumn and pretends it was planned.
+Douglas Fir Cone|cone|a4643c ecd49c 744424|-|0.8 1.15 0.8|Tw|-|2|Little three-pointed tails stick out, as if mice had dived in to hide.
+Giant Sequoia Cone|cone|6c5030 9c9458 382818|-|0.85 0.9 0.85|Tw|-|4|The size of an egg, from the heaviest tree on Earth. The seeds are like oat flakes.
+Black Spruce Cone|cone|4c3c44 846c70 2c2428|-|0.65 0.8 0.65|Sh|-|2|Stays shut with resin for years, waiting for warmer times.
+Monkey Puzzle Cone|cone|5c7c3c c8a850 5c4c30|-|1.45 1.3 1.45|Vh|-|5|From volcano slopes in the south. No monkey lives there, so none was ever puzzled.
+Cycad Cone|cone|e88c30 f4c868 9c4c20|-|1.2 1.45 1.2|Jh|-|3|Warms itself in the evening to call its beetles. The design predates flowers.
+
+# toadstool: A cap, B dots, C stem
+Panther Cap|toadstool|7c5c40 f8f4ec ece4d8|spots 9|0.95 0.95 0.95|Tw|sum aut|3|Brown with white flakes, and best admired from exactly this distance.
+Blusher|toadstool|c89080 e4c8b8 e8b4a8|spots 7|1.05 0.9 1.05|Tw|sum aut|2|Turns pink wherever it is touched, and would rather not be.
+Scarlet Waxcap|toadstool|f0281c f88c30 f4b440|-|0.7 0.75 0.7|Th|aut|2|Shines as if freshly polished, and only moves into very old meadows.
+Parrot Waxcap|toadstool|5cb85c e8d448 a4cc6c|fade 1|0.65 0.85 0.65|Th|aut|4|Starts out green and slimy, turns yellow, and is a beauty the entire time.
+Amethyst Deceiver|toadstool|8c4cb8 c09cdc a47cc4|-|0.7 1.2 0.7|Tw|aut|3|Purple when wet and beige when dry, so it is well named on both counts.
+The Sickener|toadstool|e85068 fcd4d8 fcfcf8|-|0.95 1 0.95|Tw|aut|3|The name is the review. Lives among the pines and keeps to itself.
+Indigo Milk Cap|toadstool|3c5cb8 8ca4e0 6c84c8|bands 5|1.2 0.75 1.2|Jh|-|4|Bleeds deep blue milk, which slowly turns green. It is perfectly fine.
+
+# bolete: A cap, B underside, C stem
+Penny Bun|bolete|a8683c f0e8c4 e4d0a8|-|1.2 1.1 1.2|Tw|sum aut|3|Refuses to be farmed. It needs a tree as a partner, and the tree has to agree.
+Bay Bolete|bolete|703c20 d8d878 b88450|-|0.95 1 0.95|Tw|aut|1|The yellow underside bruises blue at a touch and forgives you by supper.
+Slippery Jack|bolete|8c5030 f4e05c f0dc9c|-|0.9 0.85 0.9|Tw Vh|aut|1|Has a slimy cap and a ring, and goes wherever pine trees are planted.
+Devil's Bolete|bolete|dcdccc c8202c e08450|-|1.4 0.95 1.4|Tw|sum|4|Pale hat, red foot, and it smells worse the older it gets.
+Old Man of the Woods|bolete|4c4440 a8a098 5c5450|checks 9|1 1.05 1|Tw|sum aut|4|Shaggy, gray and hard to tell from a pinecone. It likes it that way.
+Orange Birch Bolete|bolete|f08430 d4ccb8 c4c0bc|-|1.15 1.35 1.1|Sh Tw|sum aut|2|In the far north it stands taller than the birch it belongs to.
+Cornflower Bolete|bolete|e0c890 f8f4d8 d0b478|speckle 10|1.05 0.9 1.05|Tw|sum|3|Scratch it and it turns cornflower blue before you can apologize.
+
+# tallcap: A cap, B gills, C stem
+Shaggy Ink Cap|tallcap|f4ece0 3c3034 ece8e0|speckle 9|0.8 1.3 0.8|Th|aut|1|Turns itself into black ink within a day or so. People have written letters with it.
+Parasol Mushroom|tallcap|d0b494 f8f0e0 a48468|spots 10|1.5 1.35 1.5|Th Tw|sum aut|2|Has a ring that slides up and down the stem, like a real umbrella.
+Fairy Ring Mushroom|tallcap|dca870 f4e4c4 e0c090|-|0.75 0.75 0.75|Th|sum aut|1|Grows in circles that widen every year. Some rings are older than the house.
+Magpie Inkcap|tallcap|2c2420 f0ece4 e4dcd4|blotch 6|0.7 1.45 0.7|Tw|aut|3|Black and white like its namesake, but it steals nothing except the show.
+Green Pepe|tallcap|b8f0b0 7cf09c d4f4d0|-|0.65 0.8 0.65|Jh Ih|19-5|4|Glows green in the dark on rotten wood, for reasons it keeps to itself.
+Blue Pinkgill|tallcap|1c84d8 e8a4b8 4ca4e0|-|0.7 1.1 0.7|Jh|-|4|Entirely blue with pink underneath, and once printed on a banknote in its homeland.
+Desert Shaggy Mane|tallcap|c8a47c 402c24 b48c60|lines 6|0.65 1.5 0.65|Dh|-|2|A mushroom that likes deserts, and has been seen sharing a roof with termites.
+
+# tulip: A petals, B inside, C leaves
+Spring Crocus|tulip|a46ce0 f8a820 4c8c44|-|0.65 0.65 0.65|Th|spr|1|Comes up through the snow and closes again whenever a cloud passes.
+Saffron Crocus|tulip|c490dc d83018 5c8c54|lines 7|0.7 0.7 0.75|Th Dh|aut|5|Three red threads per flower, picked by hand. That explains the price of the rice.
+Parrot Tulip|tulip|f4642c 58a03c 5c9c6c|blotch 5|1.2 1 1.2|Th|spr|2|Ruffled like a bird after a bath. Every one of its bulbs is a copy.
+Broken Tulip|tulip|fcf4ec b01c34 6c9c78|lines 9|0.95 1.3 0.95|Ck|-|5|The flames came from a virus. People once paid the price of a house for them.
+Arctic Poppy|tulip|f8f078 d8e8a0 688c60|-|0.8 0.75 0.85|Sh|-|2|Turns with the sun all day, and in summer the day has no end.
+California Poppy|tulip|fc9414 f0600c 8cb0a0|fade 1|0.85 0.8 0.85|Dh|7-18|1|Folds up at night and on dull days. An example to us all.
+Sacred Lotus|tulip|fc9cc0 f8e070 40986c|fade 1|1.45 1 1.45|Jh|6-16|3|Keeps its flower as warm as a bath, and the mud never sticks to its leaves.
+
+# daisy: A petals, B heart, C leaves
+Common Daisy|daisy|fcfcfc fcd02c 4c9c3c|-|0.65 0.65 0.65|Th|spr-aut 7-19|1|Closes at night and opens in the morning. The name once meant the day's eye.
+Oxeye Daisy|daisy|f4f0e0 e8a41c 60803c|-|1.05 1.2 1.05|Th|sum|1|Says yes or no when plucked. The number of petals decides, and will not discuss it.
+Dandelion|daisy|fcd814 f0b010 5ca830|-|0.8 0.75 0.8|Th|spr-aut 8-18|1|What looks like one flower is up to two hundred, and all of them have plans.
+Cornflower|daisy|3464e8 5c2c94 84a48c|-|0.75 1.1 0.75|Th|sum|2|Traveled the world as a stowaway in sacks of grain.
+Purple Coneflower|daisy|dc74b8 c4541c 487c3c|-|1.15 1.35 1.1|Th|sum aut|2|The middle is as prickly as a hedgehog, and named after one in Greek.
+Namaqua Daisy|daisy|fc8020 3c2418 7c9c58|-|0.9 0.75 0.9|Dh|9-17|1|Millions of them open together after the rain, and then the desert is orange.
+Desert Marigold|daisy|f8e83c d8b820 a8b8a4|-|0.7 1.05 0.7|Dh|-|3|Wears gray wool against the sun, in a place where nobody else wears wool.
+Giant Daisy Tree Bloom|daisy|f0f4dc a8b84c 2c7044|-|1.35 1 1.35|Vh|-|3|Its relatives are daisies, and it became a forest, since the islands had no trees.
+Arctic Daisy|daisy|f0c4dc dcc83c 3c6c50|-|0.75 0.65 0.8|Sh|-|2|A few centimeters tall, because anything above that is wind.
+
+# bellflower: A bells, B rim, C leaves
+Harebell|bellflower|8ca0f0 b8c8fc 6c9c58|-|0.75 0.95 0.75|Th|sum|1|Hangs on a stem as thin as thread, and has never been broken by a storm.
+Lily of the Valley|bellflower|fcfcf8 e4ecd8 2c8038|-|0.65 0.75 0.65|Tw Th|spr|2|Smells lovely and is poisonous from top to bottom. A complicated friend.
+Snowdrop|bellflower|f0f8f8 48a850 5c8870|-|0.7 0.65 0.7|Th Tw|win|1|Its sap has antifreeze in it. On hard mornings it lies flat, then gets up again.
+English Bluebell|bellflower|4c58cc 7c84e4 3c8444|-|0.8 1.15 0.8|Tw|spr|2|All of them nod to the same side, as if someone important had walked past.
+Snake's Head Fritillary|bellflower|8c3c70 d89cc4 7c9470|checks 10|1.15 0.85 1.15|Tp Th|spr|4|A flower with a proper checkerboard on it. No one has managed a full game.
+White Arctic Heather|bellflower|f8f0e4 d04444 547048|-|0.65 0.65 0.75|Sh|-|2|Small white bells on red stalks. It burns even when green, as cold travelers knew.
+Canary Bellflower|bellflower|f07c38 a83420 58a060|lines 8|1.3 1.1 1.2|Vh|-|4|Grows on old volcanoes, and small songbirds do the work of the bees.
+
+# rose: A petals, B inner petals, C leaves
+Dog Rose|rose|fcc8d4 f8ecb8 58943c|-|0.75 0.7 0.75|Th|sum|1|The wild one from the hedge. A famous one on a cathedral wall is centuries old.
+Damask Rose|rose|e85c94 c43c74 4c7c48|-|0.95 1 0.95|Dh Ck|5-11|3|Picked before sunrise for its oil, and it takes thousands of flowers for a spoonful.
+Common Peony|rose|c81c50 e85c80 387838|-|1.35 1.05 1.35|Th|spr|2|Ants visit the buds for the sugar. The peony manages to open without their help.
+Japanese Camellia|rose|e42c38 f86c64 185c34|-|1 0.8 1|Th|win spr|2|Blooms in the cold, and drops whole instead of losing its petals one by one.
+Garden Dahlia|rose|f89438 f8dc60 40703c|-|1.2 1.2 1.2|Th Vh|sum aut|1|Comes from volcanic highlands, where it was first valued for its tubers.
+Persian Buttercup|rose|fce050 f8b818 7ca854|-|0.8 0.9 0.8|Dh|-|2|Has well over a hundred petals, all thin as paper, and lost count long ago.
+Tiare Gardenia|rose|fcfcf4 f4ecc4 1c7c3c|-|0.85 0.75 0.85|Ih|-|2|Worn behind one ear or the other, depending on whether you are taken.
+
+# orchid: A petals, B lip, C stem
+Bee Orchid|orchid|e8a4d0 6c341c 7ca44c|-|0.75 1.05 0.75|Th|sum|3|Dresses up as a bee to meet bees. In the north it gave up and pollinates itself.
+Fly Orchid|orchid|88a454 3c1c1c 6c9440|-|0.65 1.25 0.65|Tw|spr sum|4|Looks like a fly, smells like a wasp, and is visited by very confused gentlemen.
+Lady's Slipper Orchid|orchid|702c30 f8d82c 5c8c3c|-|1.2 1.1 1.2|Tw|spr|5|Bees fall into the shoe and must leave by the back door, past the pollen.
+Calypso Orchid|orchid|d864b8 f8e8dc 844c5c|-|0.7 0.7 0.7|Sh|-|4|One leaf, one flower, and no nectar at all. It relies on beginners.
+Moth Orchid|orchid|fcf4fc e060a4 4c8448|-|1.3 1 1.3|Ih Ck|-|1|Sits on trees with its roots in the air, and on windowsills with its feelings hurt.
+Vanilla Orchid|orchid|e0e89c f4d868 3c8c44|-|1 0.95 1|Jh|6-12|4|Each flower opens for one single morning. Growers pollinate them with a stick.
+Monkey-faced Orchid|orchid|8c3428 f0d8c4 5c7844|speckle 11|1.1 1.15 1.05|Jh|-|5|Grins like a small monkey and smells of ripe orange. No monkey has commented.
+Darwin's Orchid|orchid|f4fce8 dcf0c0 709858|-|1.25 1.45 1.25|Jh|18-6|4|Its nectar sits a foot deep. A moth with a tongue to match was predicted, then found.
+Bamboo Orchid|orchid|c49ce8 9c2c94 98b450|fade 1|0.9 1.35 0.9|Vh Jh|-|2|Dressed as bamboo until it blooms, and quick to settle on fresh lava.
+
+# star: A petals, B heart, C leaves
+Wood Anemone|star|f8f8fc e8dc60 4c8c40|-|0.8 0.7 0.8|Tw|spr 8-18|1|Spreads about two meters in a hundred years. The forest is in no hurry either.
+Borage|star|4c74f0 241c44 84a478|-|0.7 0.85 0.7|Th|sum|3|Tastes like cucumber and refills its nectar within minutes. The bees keep a tab.
+Purple Saxifrage|star|c43ca8 f0943c 485c40|-|0.65 0.65 0.65|Sh|-|2|One of the northernmost flowers in the world. It blooms while the snow is leaving.
+Frangipani|star|fcf0d0 fcc028 389048|fade 1|1.05 0.8 1.05|Ih|-|1|Smells strongest at night to attract moths, and has no nectar for them. Awkward.
+Wax Flower|star|f4b8c0 b82850 2c6c40|-|0.75 0.75 0.9|Jh|-|3|Looks molded from candle wax. The next flowers grow from the same old stalk.
+Carrion Flower|star|a84c3c ecd490 708464|stripes 11|1.45 0.75 1.45|Dh|-|4|A hairy star that smells of old meat. The flies give it five stars.
+
+# lily: A petals, B stamens, C leaves
+Martagon Lily|lily|c8689c 8c3428 3c7c40|spots 11|0.8 1.15 0.8|Tw|sum|3|Rolls its petals back like a turban and smells best after dark.
+Tiger Lily|lily|f86c1c 4c1c14 4c8838|spots 13|1.05 1.2 1.05|Th|sum|2|It has spots, not stripes. Nobody checked with the tiger.
+White Water Lily|lily|fcf8f4 fcc834 2c7850|-|1.3 0.65 1.3|Tp|sum 8-18|2|Opens in the morning and closes after tea. Frogs are the usual audience.
+Beach Spider Lily|lily|f0f8ec 6cb060 48a848|-|1.15 1.05 1.15|Ib|-|3|Thin white legs in all directions, but it has never bitten anyone.
+Flame Lily|lily|e83020 f8d02c 60a848|fade 1|0.95 1.35 0.95|Jh|-|3|Climbs with the tips of its leaves, and looks like a small campfire up there.
+Desert Lily|lily|e8ecf4 e8d450 7ca0a0|lines 3|0.9 1 0.9|Dh|-|3|The bulb can sit deep underground for years until a good enough winter comes.
+Kamchatka Lily|lily|4c2434 e8c838 5c8848|-|0.7 0.75 0.7|Sh|-|4|Chocolate brown, and smells of wet dog. The flies find it charming.
+
+# spike: A flowers, B tips, C leaves
+True Lavender|spike|8468d8 b49cf0 8ca488|-|0.7 0.85 0.7|Th|sum|1|Keeps moths out of the wardrobe and bees in the garden.
+Common Foxglove|spike|d05cb0 f8d4ec 58903c|spots 9|1.1 1.3 1.1|Th Tw|sum|2|Bumblebees start at the bottom and work upward, floor by floor, like the mail.
+Grape Hyacinth|spike|3444b4 e4ecfc 48943c|-|0.65 0.65 0.65|Th|spr|1|Not a grape and barely a hyacinth, but it comes back every year regardless.
+Cattail|spike|70401c d8b068 6c9c50|-|0.75 1.45 0.65|Tp|sum aut|1|One brown sausage holds a couple hundred thousand seeds. Do not squeeze it indoors.
+Prairie Lupine|spike|6c7ce8 f0e8f8 94b0a0|-|0.9 0.7 0.9|Vh|-|2|The first plant to settle on the ash of a famous volcano, and it made the soil itself.
+Dwarf Fireweed|spike|e83c9c a4245c 6c8c74|-|0.95 0.75 1|Sh|-|3|Grows on bare river gravel in the far north, and calls that a garden.
+Ocotillo|spike|f04c24 f89c48 68943c|-|0.8 1.5 0.8|Dh|-|2|A bundle of dry sticks, until it rains. It has leaves again within days.
+Red Ginger|spike|d81434 fcf0f0 249044|-|1.35 1.1 1.3|Jh|-|1|The red parts are only leaves. The real flower is small, white and rarely asked.
+Eelgrass|spike|98c458 d8e89c 3c8c4c|lines 5|0.65 1.4 0.7|Rh|-|2|A true flowering plant that went back to sea and is pollinated by the current.
+
+# fern: A leaf, B back, C stem
+Male Fern|fern|4c9c3c 9c6c34 7c6438|-|1 1 1|Tw|spr-aut|1|People looked for its seeds for centuries. There are none, only spores.
+Bracken|fern|a4a43c c88434 94783c|-|1.4 1.3 1.2|Tw|sum aut|1|One plant can cover a hillside and be older than the village below it.
+Royal Fern|fern|70c050 b8782c a89058|-|1.2 1.45 1.1|Tp|spr-aut|3|Carries its spores on top like a bunch of old flowers. Rank has its duties.
+Silver Fern|fern|2c7c48 ecf0f0 5c4434|-|1.25 1.1 1.2|Jh|-|3|Turned over, the leaves shine in the moonlight and mark the way back.
+Amau Fern|fern|e0542c 508c3c 604030|fade 1|1.1 0.9 1.1|Vh|-|2|The young leaves are red like the lava they grow on, and turn green when it is safe.
+Fragrant Wood Fern|fern|7c9458 6c4830 8c7054|-|0.65 0.7 0.7|Sh|-|2|Sits in the cracks of cold cliffs and keeps its dead leaves on as a blanket.
+Feather Caulerpa|fern|3ce07c 1c9c58 2c8454|-|0.75 1.05 0.7|Rh|-|3|A whole plant with fronds and all, made of one single cell.
+
+# broadleaf: A leaf, B veins, C stem
+Norway Maple Leaf|broadleaf|f8b424 d8582c a8342c|veins 5|1.2 1 1|Th|aut|1|The yellow was there all summer. The green was just standing in front of it.
+Copper Beech Leaf|broadleaf|7c2c38 b05c58 5c3428|-|0.8 0.95 1|Th|spr-aut|3|All copper beeches descend from a few odd trees that turned out this color.
+Ginkgo Leaf|broadleaf|f8e440 d0b82c b8b048|lines 14|1.05 0.8 1|Th|aut|3|The same leaf is found in rocks from the time of the dinosaurs. No updates needed.
+Quaking Aspen Leaf|broadleaf|b8d448 e8ecac c8c078|-|0.65 0.7 1|Tw|spr-aut|2|Trembles in the slightest breeze because its stem is flat. It is not nervous.
+Monstera Leaf|broadleaf|1c7c40 5cac5c 3c6c3c|-|1.45 1.35 1|Jh|-|1|Nobody is quite sure what the holes are for. The leaf is not telling.
+Sea Almond Leaf|broadleaf|d83c28 f0a858 885030|blotch 4|1 1.3 1|Ib|-|1|One of the few trees of the tropics that bother with autumn colors.
+Arctic Willow Leaf|broadleaf|88ac7c d0dcb4 b48444|-|0.65 0.85 1|Sh|-|2|From a real tree that may live two centuries and never reach your knee.
+Welwitschia Leaf|broadleaf|74a088 b89058 6c5438|lines 8|0.7 1.5 1|Dh|-|5|The plant grows two leaves and then no more, for a thousand years or so.
+Sea Lettuce|broadleaf|7ce840 b8f484 54b83c|-|1.3 0.9 1|Rh|-|1|Two cells thick and no more. The salad of the sea, thinly sliced.
+Sugar Kelp|broadleaf|b07c24 e4b854 704c18|bands 11|0.75 1.45 1|Rh|-|2|Hung at the door it feels limp before rain. It is as reliable as the radio.
+
+# cactus: A body, B thorns, C flower
+Saguaro|cactus|4c8c54 dcd0b0 fcf8f0|lines 12|0.85 1.5 0.85|Dh|-|2|Takes some seventy years to grow its first arm. It wanted to be sure.
+Golden Barrel Cactus|cactus|6cac48 f8d040 f8e84c|lines 14|1.4 0.95 1.4|Dh Ck|-|3|Also known as mother-in-law's cushion, though no one admits to naming it.
+Prickly Pear|cactus|80b86c a8543c f8b83c|spots 10|1.15 0.85 0.65|Dh Vh|-|1|The big thorns are honest. It is the tiny hairs that you will remember.
+Old Man Cactus|cactus|a4b094 f8f8f8 e87c84|speckle 18|0.7 1.35 0.7|Dh|-|4|The white hair is its parasol by day and its blanket by night. No comb helps.
+Bishop's Cap|cactus|94a8a0 f4f4e8 f0e070|speckle 16|1.05 0.65 1.05|Dh|-|3|Gave up thorns entirely and grew five neat corners instead.
+Queen of the Night|cactus|3c6440 948c74 f4fcfc|-|0.65 1.4 0.65|Dh Jh|20-4|5|Blooms for a single night. Be there, or hear about it from the bats.
+Lava Cactus|cactus|c8b840 5c4c34 fcf4d8|-|0.75 0.75 0.75|Vh|-|3|Often the first to settle on new lava. The young stems are yellow, the old gray.
+Turk's Cap Cactus|cactus|2c7850 d8a89c f05c98|lines 10|1.1 1.05 1.1|Ih Ib|-|2|Once grown up it puts on a red woolly hat and never takes it off.
+Christmas Cactus|cactus|4cc068 88d88c f44888|-|1.3 0.7 0.95|Jh|-|1|Comes from a damp rainforest, sits in trees, and finds deserts overrated.
+
+# rosette: A leaves, B tips, C heart
+Common Houseleek|rosette|78ac58 a03c44 a8cc80|-|0.8 0.7 0.8|Th|-|1|Planted on roofs to keep lightning away. The roofs with one are still there.
+Butterwort|rosette|d0e870 a8c44c e8f4a0|-|0.9 0.65 0.9|Tp|spr sum|3|The leaves are greasy like butter, and small flies find that out too late.
+Echeveria|rosette|a8ccd4 f090a0 c8e4e0|-|1 0.8 1|Dh Ck|-|3|A powder of wax keeps the sun off. Every fingerprint on it stays for good.
+Living Stones|rosette|b49c88 7c6058 fcf4e4|veins 9|0.65 0.65 0.65|Dh|-|4|Pretends to be two pebbles. Then it blooms, and the whole disguise is ruined.
+Haleakala Silversword|rosette|dce8ec b0c4cc f0f8f8|-|1.45 1.3 1.45|Vh|-|5|Lives on one volcano, waits for decades, and then blooms once with all it has.
+Black Tree Aeonium|rosette|4c1c38 74304c 80b050|-|1.2 0.9 1.2|Vh|-|2|The darker the sun paints it, the greener its middle seems to be.
+Urn Bromeliad|rosette|9cb4a8 5c8070 f078a8|stripes 9|1.3 1.35 1.3|Jh|-|2|Collects rain in the middle, and rents the pool out to frogs.
+
+# holly: A leaves, B berries, C twig
+Hawthorn Sprig|holly|5c9c3c c82828 847060|-|0.85 0.85 0.85|Th|aut win|1|Hedges of it have kept cows out of trouble for a few thousand years.
+Firethorn Sprig|holly|387c34 fc7c18 6c3c2c|-|1.05 1.2 0.95|Th|aut win|1|Thorns like needles, and blackbirds sit in there as if in a safe.
+Oregon Grape|holly|2c5848 5c74b4 a08840|-|1.2 0.95 1.2|Th Tw|sum|2|Neither a grape nor a holly, though it does its best to look like both.
+Mistletoe|holly|a4bc50 f8f8e8 8ca444|-|1.1 0.8 1.1|Th|win|3|Never touches the ground. Its seeds are stuck to branches by tidy thrushes.
+Butcher's Broom|holly|1c6430 e8181c 4c7c44|-|0.7 1.3 0.7|Tw|aut win|2|What look like leaves are flat bits of stem, with a berry in the middle of them.
+Juniper Sprig|holly|7c9c90 34406c 8c5c40|-|0.75 1.05 0.75|Sh Tw|-|1|The berries are really tiny cones and need two or three years to turn blue.
+Goji Sprig|holly|a4b888 f85428 d0c4a4|-|0.95 1.45 0.9|Dh|-|2|A cousin of the tomato that moved to the dry country and got thorns.
+Coralberry Sprig|holly|40a048 f03c6c 5c4840|-|1.3 1.05 1.3|Jh|-|2|Keeps its berries for months, often right next to the flowers of the next year.

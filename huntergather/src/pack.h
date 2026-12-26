@@ -10,6 +10,7 @@ struct GroundPt { float h; i8 f[3]; u8 ao; };      // f: path, sand, soil
 struct InstDef { u32 model; float x, y, z, yaw, s, rad; u32 kind; };
 struct Rect { float x, z, hx, hz, yaw, h; u32 surf; };      // surf 1: a floor at height h, 0: a wall
 struct Pt { char name[16]; float x, y, z, w; };
+static const int SKIN0 = 100000;      // things to draw from this number on are finds that came in a family: SKIN0 + item, see Renderer::skins
 enum InstKind { K_STILL, K_APPLE, K_PEAR, K_PALM, K_ORE, K_DARK, K_PINE, K_HALL, K_DECO = 10, K_WATER, K_PLAIN };
 struct Pic { int w = 0, h = 0; std::vector<u8> px; };
 // The places. Town and island share one piece of ground, the others lie a kilometer apart to the south

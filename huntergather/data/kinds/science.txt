@@ -1,0 +1,243 @@
+# SCIENCE: 190 instruments, models, experiments and real meteorite types. Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# microscope
+School Microscope|microscope|8a9096 2c2f33 1b1c1f|-|1 1 1|Th Ck|-|1|Generations of pupils have used it to study their own eyelashes.
+Drum Microscope|microscope|d9a53a 8a5a22 5a3a1e|-|0.8 0.85 0.8|Td Ck|-|2|Small enough for a coat pocket, if the coat takes itself seriously.
+Field Microscope|microscope|b5924c 3f5a3c 2c3a2a|-|0.75 0.9 0.75|Jh|-|2|There was a beetle on the slide, and it has since left on foot.
+Polarizing Microscope|microscope|c9ccd0 20242c 6a6f78|-|1.05 1.25 1|Vh|-|4|Turns dull slices of lava into stained glass, using nothing but light.
+Dissecting Microscope|microscope|e0ddd0 5a6b78 383d44|-|1.3 0.9 1.2|Tp Ck|spr sum|3|Two eyepieces, because depth takes a second opinion.
+Pond Life Microscope|microscope|c08a30 2f6f68 1f3a38|bands 4|0.9 1.1 1|Tp|spr-aut|1|One drop of pond water has more going on than most towns.
+Snowflake Microscope|microscope|d8e0e6 3a5f94 24344c|-|0.95 1.4 0.95|Sh|-|3|You have to hold your breath, or the specimen turns into weather.
+Sunken Microscope|microscope|6fa08a 8f7a4a 4a5a54|blotch 6|1 1.05 1|Rh|-|5|The plankton now look in from the other end.
+Toy Microscope|microscope|e04c3c f4e8d0 3c5c8c|-|0.7 0.7 0.75|Ck Th|-|1|It makes everything 20 times larger, above all the hopes of whoever gets it.
+
+# sextant
+Octant|sextant|4a2f1e e9dcb4 d8ecee|-|1.1 1 1|Ck Tt|-|2|Measures an eighth of a circle and lets mirrors do the rest.
+Box Sextant|sextant|c89a3c f2ead0 b8dce4|-|0.7 0.7 0.9|Tm Dm|-|3|Surveyors kept it in a pocket, next to the sandwich.
+Brass Quadrant|sextant|dcb04a 6a4a1c e8f0ea|-|1.2 1.2 1|Dd|-|3|A quarter of a circle, a weight on a string, and a clear night.
+Practice Sextant|sextant|e6e2d6 d6402e a8c8d0|-|0.9 0.9 1|Th Tb|sum|1|Plastic, light, and confident of being somewhere in the harbor.
+Barnacled Sextant|sextant|7f9a86 d8cfb4 6aa0a4|speckle 14|1 1 1|Rh|-|2|It knows exactly where it sank.
+Polar Sextant|sextant|b9c2ca 2f3f5a dff2fa|-|1.05 1.1 1|Sh|-|4|With no visible horizon, navigators made one from a tray of mercury.
+Lifeboat Sextant|sextant|8a9f6a e8d870 cfe0da|-|0.8 0.85 0.8|It Ib|-|1|The manual assumes that the reader is wet and in a hurry.
+
+# gramophone
+Picnic Gramophone|gramophone|3f7a68 7a3a2a 1c1c20|-|0.8 0.75 0.9|Tw Ck|sum|1|Weighs more than the picnic, and the ants dislike the tenor.
+Tulip Horn Gramophone|gramophone|e0708a 5a3a26 23232a|stripes 9|1.1 1.2 1|Ck|-|2|The petals of the horn are not decoration only. They stiffen the metal.
+Wax Cylinder Player|gramophone|b98a44 6b4628 3a2418|-|0.9 0.9 1.2|Ck|-|3|Early cylinders wore out after a few dozen plays, like most jokes.
+Expedition Phonograph|gramophone|c9a23a 3a4a30 7a4a2a|-|1 0.9 1|Jh|-|4|The birds listened politely and then did it better.
+Weather Station Gramophone|gramophone|8fa4b4 d8dee4 27272b|-|0.95 1.1 1|Sh|-|3|One record, both sides known by heart to everyone within ninety miles.
+Paper Cone Phonograph|gramophone|efe3c4 b0653a 4a2f22|-|0.7 0.9 0.7|Th|-|1|A pin, a paper cone and a steady hand really are enough to play a record.
+Blue Morning Glory Horn|gramophone|3f5fc0 9a6a34 1f1f26|fade 1|1.3 1.3 1.2|Ck|-|2|Bigger horns are louder because they grip more air.
+Waterlogged Gramophone|gramophone|6a9a90 58503c 2a3436|blotch 5|1.05 1 1|Rh Tt|-|2|Plays something between a waltz and a gargle.
+
+# meteorite
+Ordinary Chondrite|meteorite|3a2f2a a89a88 d8cfbe|speckle 12|1 1 1|Dh Dd Tq|-|1|The most common kind that falls, and still from outer space.
+H Chondrite|meteorite|4a2c1e b08a68 e0d8cc|speckle 16|1.2 0.9 1|Dh Sh|-|1|H stands for high iron, not for heavy, though it is that too.
+L Chondrite|meteorite|2e2a2c c2bdb2 8f8578|speckle 9|0.9 1 1.1|Dd Sd|-|1|Its parent asteroid broke up about 470 million years ago. The pieces keep coming.
+LL Chondrite|meteorite|514a42 dcd4c0 a89c86|blotch 6|1.1 1.1 1|Dh|-|2|Low in iron, low in metal, and undemanding company.
+Carbonaceous Chondrite|meteorite|1c1b1e 34343a d6e0e6|speckle 20|0.9 0.85 0.9|Sh Dh|-|3|Older than the Earth and containing traces of water.
+Enstatite Chondrite|meteorite|5a3a28 7a7f86 c8ccd2|speckle 7|0.8 0.9 1|Dd|-|4|Formed with so little oxygen that its iron never got the chance to rust.
+Iron Octahedrite|meteorite|5f5a58 c4cad0 8a9098|checks 14|1.1 0.8 1|Tm Dm|-|2|Its crystal pattern needs millions of years of slow cooling, so please do not rush it.
+Hexahedrite|meteorite|6f665e dfe3e6 a8afb6|lines 10|0.8 0.8 0.8|Dm|-|3|One big iron crystal, crossed by fine lines from an ancient knock.
+Ataxite|meteorite|45403e eceef0 c6c9ce|-|1.4 0.8 1.1|Dm Tm|-|4|So rich in nickel that etching brings out no pattern at all. It is not sorry.
+Pallasite|meteorite|4e4238 c8ccd0 b9c23a|spots 9|1.2 1.2 0.8|Dh Sh|-|5|Green olivine crystals in polished iron, like a church window nobody ordered.
+Mesosiderite|meteorite|3b3634 8f8a80 d0d4d8|blotch 9|1 0.9 1.2|Sd|-|4|Half stone and half metal, after a collision that both sides remember.
+Eucrite|meteorite|15130f b8b4ac 6a665e|veins 5|1 0.9 0.9|Dh|-|3|Lava from an asteroid that once had volcanoes of its own.
+Diogenite|meteorite|6a5a3a a9b08a dcdcc0|blotch 8|0.9 1.1 1|Sh Dd|-|3|Comes from deep inside the asteroid Vesta, without having been asked.
+Howardite|meteorite|2a2624 9c948a e6e0d2|speckle 11|1.1 0.9 1.1|Dd|-|2|Asteroid gravel, pressed together by a long series of bad days.
+Aubrite|meteorite|cbb898 f1eee6 9a9a98|blotch 4|1 1 0.9|Sd Dd|-|4|Nearly white, and often mistaken for a stone with nothing to say.
+Ureilite|meteorite|232428 5c5f66 f0f4f8|speckle 18|0.85 1 0.9|Dh Sd|-|3|Contains diamonds, all of them far too small to get excited about.
+Lunar Meteorite|meteorite|4c4a4a c9c9c6 f4f4f0|blotch 11|0.7 0.8 0.8|Dd Sh|-|5|A piece of the moon that came by itself, which saved a good deal of trouble.
+Martian Shergottite|meteorite|2c201c 9a6a52 5a4a44|veins 7|0.75 0.75 0.9|Dh|-|5|Knocked off Mars, and the gas trapped inside still matches the air there.
+Tektite|meteorite|1f2420 3a4a3c 6f8070|lines 6|0.7 1.3 0.7|Jd Tq|-|2|Not from space at all. It is Earth that was splashed upward and came back.
+Quarry Micrometeorites|meteorite|5a5f66 2f3338 d8dce0|spots 16|0.65 0.65 0.65|Tq Tm|-|2|Tiny ones land on every roof and settle in the dust. This is a year's worth.
+
+# globe
+Schoolroom Globe|globe|5a9fd0 d8b45a 6a4426|-|1 1 1|Ck Th|-|1|Spun so often that the equator is worn smooth.
+Library Floor Globe|globe|d9cfa8 8a6a3e 4a2c1a|-|1.4 1.4 1.4|Ck|-|3|The seas have yellowed, so all voyages now lead through tea.
+Moon Globe|globe|b8b8b4 7c7c7a 2f3036|spots 10|0.9 0.9 0.9|Ck Tm|-|2|The far side was left blank until 1959, when somebody finally looked.
+Mars Globe|globe|c8623a 7a3422 3c3c40|blotch 7|0.95 0.95 0.95|Ck Dh|-|2|Drawn with canals, which turned out to be tired eyes.
+Celestial Globe|globe|1f2f6a e8d06a b88a34|spots 13|1.1 1.1 1.1|Ck|-|4|Shows the stars from outside, where nobody has ever stood.
+Globe with a Dent|globe|3f8fb8 7fae5a 8c8f94|-|0.85 0.8 0.85|Th Tt|-|1|The dent is in the South Pacific and has improved the shipping routes.
+Ocean Floor Globe|globe|1f4f7c 5fb0c0 2b2b30|bands 9|1 1.05 1|Rh Ib|-|3|Most of the volcanoes on Earth are down here, minding their own business.
+Snow Globe, Literally|globe|dfeef8 8aa8c4 5a4a40|-|0.9 1 0.9|Sh|-|2|Only the poles are marked, and this one was found close to one of them.
+Lava Planet Globe|globe|e8602a 33222a 1f1d20|veins 9|1.15 1.15 1.15|Vh|-|5|The young Earth looked roughly like this, and there were no postcards.
+Venus Globe|globe|e8c478 b0743c 4c4c54|blotch 5|1 1 1|Vh Ck|-|4|Mapped by radar, because the clouds over there have not opened even once.
+
+# flask
+Cabbage Indicator Flask|flask|8a4ac0 e8eef2 c9a47a|-|1 1 1|Th Td|aut win|1|Red cabbage juice turns pink with vinegar and blue-green with soap.
+Blue Vitriol Flask|flask|1f6fe0 dceaf4 3a3f46|-|0.9 1 0.9|Tq Ck|-|1|Copper sulfate grows blue crystals overnight, if nobody keeps checking.
+Glowing Algae Flask|flask|2fe0c0 cfe8ec 2a3440|fade 1|1.1 0.95 1.1|Rh Ib|-|3|Shake it gently and it glows, mainly from annoyance.
+Hot Spring Flask|flask|e8c83a e0e6d8 6a5a48|bands 5|0.85 0.9 0.85|Vh|-|2|The microbes inside find boiling point quite reasonable.
+Glacier Water Flask|flask|cfeaf4 f2f8fa 7f95a8|-|0.8 1.2 0.8|Sh|-|1|It fell as snow before anyone had invented the flask.
+Swamp Gas Flask|flask|7a8f3a d0dcc0 4a4a34|spots 8|1.2 1 1.2|Jh Tp|-|2|Mostly methane, plus a smell that is remembered separately.
+Oil and Water Flask|flask|d8a02a dff0f6 5b4636|bands 2|1 1.15 1|Ck|-|1|They were introduced several times, and it never took.
+Quinine Flask|flask|a8c8f8 e8eef8 6a3a2a|-|0.75 1.05 0.75|Jd|-|3|Shines pale blue in ultraviolet light and is bitter about it in any other.
+Alchemist's Last Attempt|flask|c0902c b8c0a8 2f2620|veins 6|1.3 1.1 1.3|Dd Ck|-|5|It is not gold. The next label reads: also not gold.
+Ship in a Lab Flask|flask|4f9fc8 d8ecec 8a6a44|-|1.4 0.85 1.1|Tt|-|4|Somebody in the laboratory had a slow winter.
+Invisible Ink Flask|flask|f4f0dc dce8ec 8c6c4c|-|0.8 1 0.8|Ck Td|-|2|Lemon juice, mostly. It turns brown over a candle, and so does the letter.
+
+# telescope
+Backyard Refractor|telescope|e8e8e4 2a2c30 7a5a3a|-|1 1 1|Th Ck|clear|1|First light was spent on the neighbor's weathervane.
+Captain's Spyglass|telescope|d2a13c 5a2f1c 3a2a20|-|0.9 0.7 0.7|Tt Tm|-|2|Held to the wrong eye it still works. It just looks less heroic.
+Stubby Reflector|telescope|3f4f9a c8ccd4 2c2c32|-|0.8 1 1.4|Ck|-|2|Uses a mirror instead of a lens, and so avoids colored edges.
+Desert Observatory Finder|telescope|f2ede0 b0502c 54585e|-|0.75 0.85 0.8|Dh|-|3|Dry air twinkles less, and astronomers dislike twinkling.
+Solar Telescope|telescope|c83a24 e8c040 303238|-|1.2 1.05 0.9|Dh Ck|-|4|Sunspots look dark only because the rest is so very bright.
+Whale Watch Telescope|telescope|5f8a98 e6e0cc 8a8f94|-|1.1 0.9 1|Sh Ih|-|2|Takes a coin, shows a wave, and calls it even.
+Cardboard Telescope|telescope|b98d5a 8a5f34 a5a08e|stripes 7|1.3 0.8 0.8|Th|-|1|Two lenses and a poster tube will show the moons of Jupiter.
+Aurora Camera Scope|telescope|2a3a44 7fe0a0 9aa4ac|-|0.85 1.1 1.2|Sh|-|3|Auroras are usually green because of oxygen, about sixty miles up.
+
+# compass
+Scout Compass|compass|c8a23c f4efdc c22f28|-|0.8 0.8 0.8|Tm Tw|-|1|Points north, and the scouts went for ice cream.
+Dry Card Compass|compass|6a4024 f0e4c0 2a3f6a|-|1.1 1 1.1|Ck|-|2|The whole card turns, so north comes to you.
+Ship's Binnacle Compass|compass|d8ae4a e8f0ee 1f1f24|-|1.4 1.3 1.4|Rh Tt|-|3|Floats in alcohol so it stays level, unlike the people around it.
+Spoon Compass|compass|4a4238 b88a4a 2c2a2e|-|1.2 0.7 1.2|Dd Ck|-|4|A lodestone spoon on a bronze plate, whose handle points south.
+Miner's Dial|compass|b8863a dcd6c0 24262c|-|1 0.9 1|Tq|-|2|Useless next to iron ore, which is a pity, considering.
+Confused Island Compass|compass|7f8a4a f2ecd0 d8582a|-|0.9 0.85 0.9|Vh Vb|-|3|Lava rock is magnetic enough to give a needle second thoughts.
+Polar Compass|compass|a8b8c8 f6fafc c03a3a|-|1.05 0.95 1.05|Sh|-|2|Near the magnetic pole the needle would like to point straight down.
+Pocket Sundial Compass|compass|e4d6a8 8a6a3a 3a5a8a|-|0.7 0.75 1|Dm Tm|clear|1|Tells the direction and the time, except at night, when it tells neither.
+
+# balance
+Chemist's Balance|balance|c89c3e e6e2d2 4a2e1c|-|1 1 1|Ck|-|1|Kept in a glass case, because a breath weighs more than you would think.
+Letter Scale|balance|8f979c dfe2e4 2f4a3a|-|0.7 0.8 0.8|Ck Th|-|1|Has settled many arguments about one more page.
+Gold Dust Scale|balance|e0b83c b08a2a 7a4a2a|-|0.75 0.7 0.75|Tm Dm|-|2|Weighed in grains, which began as actual grains of barley.
+Spring Balance|balance|b04a34 d8d4c6 6a6e72|-|0.65 1.4 0.7|Th Tq|-|2|Measures pull instead of mass, so it would be wrong on the moon.
+Salt Trader's Scale|balance|7a5a3a d6c09a 94704a|-|1.3 1.1 1|Dh Dd|-|3|Two baskets and a stick, more honest than most of the thumbs involved.
+Torsion Balance|balance|3f454c c0c6cc 8a5f34|-|0.9 1.5 0.9|Ck|-|5|With one like this, somebody weighed the Earth without leaving the shed.
+Snow Load Scale|balance|9fb8cc f0f4f6 40505f|-|1.2 0.9 1.1|Sh|-|3|Fresh snow is nine tenths air, but roofs notice the rest.
+Sunken Assay Scale|balance|5f9a88 a8b89a 4c5850|speckle 10|1 0.95 1|Rh|-|2|A hermit crab sits on the left pan and is currently winning.
+Egg Grading Scale|balance|e8e0cc d8a84c 6c7c5c|-|0.8 0.85 0.9|Th Ck|-|1|Small, medium, large. The goose egg broke both the scale and the system.
+
+# hourglass
+Three-Minute Egg Timer|hourglass|f0a63a e8f2f4 b0683a|-|0.65 0.65 0.65|Ck Th|-|1|Three minutes exactly. The egg has always disagreed.
+Sermon Glass|hourglass|e8d6a8 dcebec 3a261a|-|1.1 1.2 1.1|Ck|-|2|Preachers were allowed to turn it over once.
+Ship's Log Glass|hourglass|c8b48a cfe4e6 7a5530|-|0.7 0.9 0.7|Tt Rh|-|2|Runs twenty-eight seconds, for counting knots on a rope. Hence knots.
+Black Sand Hourglass|hourglass|2c2a2e e6eef0 a8482c|-|1 1 1|Vb Vh|-|3|Black beaches are lava that met the sea and went to pieces.
+Hourglass of Star Sand|hourglass|f6ead2 d6f0f0 3f8a90|speckle 9|0.85 1.05 0.85|Ib|-|4|The grains are tiny shells with five or six points, so it runs in jerks.
+Pink Sand Hourglass|hourglass|f0a8a4 eaf4f4 e8dcc4|-|0.8 0.85 0.8|Ib Jb|-|3|Pink beaches owe their color to single-celled animals with red shells.
+Dune Hourglass|hourglass|d98a40 e2ead8 8a6a4a|-|1.3 1.35 1.3|Dh|-|2|Desert grains are rounded by the wind, so they flow beautifully and build badly.
+Stuck Hourglass|hourglass|a89a80 c8d4d4 5f5a50|-|0.95 1 0.95|Td|-|1|It has been a quarter past for some time now.
+
+# bulb
+Carbon Filament Bulb|bulb|f6e2b0 7a3a1a c49a44|-|1 1 1|Ck|-|1|Some of these have burned for over a century, by never being asked to hurry.
+Radio Tube|bulb|d8e8ee 8a8f94 26262a|-|0.7 1.2 0.7|Ck Tm|-|1|Grew hot, glowed, and brought the football results.
+Lighthouse Bulb|bulb|f4f8f8 b8a060 8c9298|-|1.5 1.4 1.5|Tb Sb|win|3|Surprisingly modest. The lens around it did most of the work.
+Neon Test Lamp|bulb|f0603a e8e0dc 303238|-|0.65 1.4 0.65|Ck|-|2|Neon glows red-orange. All the other neon colors are other gases.
+Mercury Vapor Lamp|bulb|a8e6e0 6a7078 d8d8d4|fade 1|0.85 1.3 0.85|Th Tq|20-5|2|Every moth in the county has met this lamp.
+Lightning in a Globe|bulb|7a4ae0 f0b0f8 1f1f26|veins 11|1.4 1.2 1.4|Ck|-|4|Touch the glass and it reaches for you, quite harmlessly.
+Deep-Sea Lamp|bulb|bfe4dc e0b04a 4a6a6a|speckle 8|1.1 0.9 1.1|Rh|-|3|Blue light travels farthest in water, so everything below wears blue.
+Bulb from the Fish Boat|bulb|8fd070 d8c890 7a7f80|-|1.2 1.1 1.2|Tt It|-|1|Squid boats carry lamps so bright that they can be seen from orbit.
+Red Darkroom Bulb|bulb|d8342c f4b080 5c4434|-|0.9 0.9 0.9|Ck Tm|-|2|Photo paper could not see red, so one could work in front of it and it never noticed.
+
+# magnet
+Classroom Magnet|magnet|d82a26 d0d4d8 6a4a30|-|1 1 1|Ck Tm|-|1|Has picked up every paper clip in the building at least once.
+Lodestone Horseshoe|magnet|4a4440 8f8a84 a8824e|speckle 9|0.9 0.85 1.1|Tq|-|3|Natural magnets may have been made by lightning striking the ore.
+Beachcomber's Magnet|magnet|e87a2a b0b8b8 c8b48a|-|1.2 0.9 1|Tb Ib|-|1|Collects black sand, which is really iron ore ground very fine.
+Old Laboratory Magnet|magnet|7a1f22 c8a24a 2a1f1c|stripes 6|1.1 1.4 1|Ck|-|2|A small iron bar was kept across the ends so it would not lose heart.
+Meteorite Hunter's Magnet|magnet|3a62a8 e0e4e8 5a5f64|-|0.7 1.3 0.8|Dh Dm|-|2|Dragged behind a truck for four hundred miles, and it found three bolts.
+Magma Survey Magnet|magnet|c8482a 3f3a3a 241f20|-|1.3 1 1.2|Vh|-|4|Rock forgets its magnetism when it gets hot, and learns it anew on cooling.
+Cow Magnet|magnet|b8bcc0 f0d040 7a9a5a|bands 3|0.65 1.1 0.7|Td Tm|spr-aut|2|Swallowed by cows to catch stray nails. This is a real thing that people do.
+
+# gears
+Clockmaker's Demonstration|gears|d8b04a a87a2c 4a3020|-|1 1 1|Ck|-|1|Shows how a clock works, without committing to a time.
+Windmill Gearing|gears|a87a4a 6a4a2c 8a8478|-|1.4 1.3 1.2|Th|aut|2|Millers used wooden teeth, because sparks and flour dust do not mix.
+Greek Calendar Gears|gears|5f9a80 8a7a4a b8a888|blotch 7|0.9 1 0.8|Rh|-|5|Bronze wheels that could foretell eclipses, found where a ship did not see one thing coming.
+Egg Beater Mechanism|gears|c0c8cc 5fa89a d04a3a|-|0.75 1.2 0.8|Ck Tm|-|1|One turn of the crank gives five of the whisk, which is honest leverage.
+Differential Gear|gears|6a747c c05a30 2a2d30|-|1.2 0.9 1.4|Tm Dh|-|3|Lets the outer wheel run faster in a bend, so nobody has to skid.
+Pepper Mill Works|gears|3f3f44 b0763c 7a5230|-|0.65 1.1 0.65|Ck|-|2|Tiny teeth, large opinions about pepper.
+Reef Winch Gear|gears|b0643c 7fa08a 5a6468|blotch 5|1.3 1 1.1|Rh Ih|-|2|The rust is doing the holding now, and the bolts are guests.
+Wooden Clock Wheels|gears|cfa468 8a4a2a 5a4a3a|lines 9|1.1 1.15 0.7|Jh Ck|-|3|Oily tropical wood needs no oiling, which clockmakers called a miracle.
+Lift Gear of the Ice Mine|gears|7a90a4 d8dee2 3a4652|-|1.5 1.2 1.3|Sh|-|4|Cold grease is as stiff as fudge, so it was warmed up before breakfast.
+Planetary Gear|gears|c8a050 7c8c94 3c4048|-|1.05 1.05 0.9|Tq Vh|-|3|Small wheels circle a large one. It was named by somebody who liked the sky.
+
+# thermometer
+Greenhouse Thermometer|thermometer|e02a2a e8f0f0 3f7a4a|-|1 1 1|Ck Tw|spr sum|1|Reads four degrees above whatever the gardener claims.
+Bath Thermometer|thermometer|2f6fd0 eef4f4 c89a60|-|0.8 0.7 1.2|Tt Ck|-|1|Built into a small wooden boat, for morale.
+Polar Spirit Thermometer|thermometer|c02a5a dceaf2 e6eaec|-|0.9 1.4 1|Sh|-|2|Filled with alcohol, since mercury freezes solid at minus 38 Fahrenheit and more so below.
+Desert Shade Thermometer|thermometer|f0682a f0ead8 c8a068|-|1 1.3 1|Dh|-|2|The word shade on the label is the optimistic part.
+Lava Edge Thermometer|thermometer|f8b02a c8b8a8 2f2826|-|1.2 1.1 1|Vh|-|4|It goes up to 2200, and the needle has been to all of them.
+Rainforest Hygrometer|thermometer|3f9a5a e0ece0 6a4426|-|1.1 0.9 1|Jh|-|3|Says wet. It has said wet since it was hung up.
+Hair Hygrometer|thermometer|8a4a2a f4f0e4 b8b0a0|-|0.7 1.1 1|Ck|-|3|Uses a single human hair, which grows longer in damp air, as many suspected.
+Reversing Sea Thermometer|thermometer|6a3fb0 cfe6ea 5f8088|-|0.65 1.45 0.9|Rh Ib|-|2|Flips over at depth to lock in the reading, a trick that pleased everybody.
+
+# molecule
+Water Molecule Model|molecule|d8302a f4f4f0 9aa0a4|-|0.7 0.7 0.7|Ck Tp|-|1|Bent at 104.5 degrees. Life depends on the slouch.
+Methane Model|molecule|2a2a2e eceeee 8f9498|-|0.8 0.8 0.8|Jh Tp|-|1|One carbon, four hydrogens, and the smell is somebody else's fault.
+Caffeine Model|molecule|3a3a40 3a6ae0 b8a88a|-|1.2 1 1|Ck Jh|-|1|Plants make it to annoy insects. It has not worked on people.
+Sugar Model|molecule|f2f0ea d83a34 6f7478|-|1.3 1.1 1|Th|-|2|Forty-five atoms, arranged as a very good idea.
+Salt Lattice Model|molecule|6fc04a b090e0 c8c8c4|-|1.1 1.1 1.1|Dh Tb|-|2|Two dangerous elements that calmed down completely once they met.
+Football Carbon Model|molecule|4a4a52 8a8a94 d0a040|-|1.4 1.4 1.4|Ck|-|4|Sixty carbon atoms in a ball. It also occurs in ordinary soot.
+Double Helix Model|molecule|e04a7a 3fa0d8 e8e4d8|stripes 5|0.65 1.5 0.65|Ck|-|3|Yours, uncoiled, would be about six feet long per cell.
+Sulfur Ring Model|molecule|f0d82a e0a81e 5a5450|-|1.2 0.75 1.2|Vh|-|3|Eight atoms sit in a crown and smell of nothing. The gases are to blame.
+Ozone Model|molecule|5a9af0 a8d0fa b0b8c0|-|1 0.7 0.7|Sh|-|2|Three oxygen atoms, up high, holding a parasol over everybody.
+Ice Crystal Model|molecule|bfe6fa e03a3a dfe6ea|-|1.35 1 1.35|Sh Ck|-|2|The gaps in it are why ice floats, to the great relief of fish.
+Carbon Dioxide Model|molecule|3c3c40 d84434 c8c8c8|-|1.3 0.65 0.7|Th Vh|-|1|One carbon and two oxygens in a straight line. Every lemonade is full of them.
+
+# orrery
+Tabletop Orrery|orrery|f0c23a 4a7ac0 b8893a|-|1 1 1|Ck|-|2|Turn the crank and a year passes in four seconds. It feels familiar.
+Moon Phase Model|orrery|f4e08a c8ccd0 3a2f2a|-|0.75 0.9 0.75|Th Ck|clear|1|The moon turns once per orbit and has shown the same side ever since.
+Tellurion|orrery|f8d050 3f8f6a 6a3f22|-|1.2 0.9 1|Ck|-|3|Explains the seasons with a candle and a tilt of 23 degrees.
+Double Star Orrery|orrery|f07a2a 6ab0f8 9aa0a8|-|1.3 1 1.3|Dh|-|4|About half of all sunlike stars have company. Ours prefers it quiet.
+Jupiter and Company|orrery|d8a070 e8d8a8 4a4f58|bands 7|1.1 1.05 1.1|Tm|-|2|Four large moons on wires, and ninety small ones in the footnotes.
+Bamboo Planet Machine|orrery|e8b838 c84a3a a8a04a|-|0.9 1.2 0.9|Jh Ih|-|3|Runs on dripping water and is right about Venus.
+Temple Star Machine|orrery|e0b050 2f5f9a 7a5a3a|speckle 8|1.4 1.2 1.4|Dd|-|5|The planets on it stop at Saturn, because eyes do as well.
+
+# rocket
+Water Rocket|rocket|7fc8e8 e8482a 5a6068|-|0.8 0.9 0.8|Th|spr sum|1|Air, water and a soda bottle, and one very wet uncle.
+Weather Sounding Rocket|rocket|f2f2ee d8382a 7a7f84|bands 3|0.65 1.4 0.65|Sh|-|2|Spends fifteen minutes in the sky and three days being looked for.
+Checkerboard Test Rocket|rocket|f6f6f2 1c1c20 9a9a96|checks 5|1 1.2 1|Dh Dm|-|2|The painted squares show how fast it spins on film.
+Firework Rocket, Unlit|rocket|a82a7a f0c83a b08a58|stripes 8|0.7 1 0.7|Tw|win|1|Found on the first of January, still waiting for the big moment.
+Stubby Moon Rocket Model|rocket|d8dce0 e09a2a 3a3f48|-|1.4 0.9 1.4|Ck|-|3|Most of a moon rocket is fuel for lifting the fuel.
+Washed-Up Booster Tip|rocket|c8ccc4 7a8a5a 8f9aa0|blotch 5|1.3 0.75 1.3|It Ib|-|4|Spent rocket stages drop into the sea on purpose. This was close enough.
+Reef Rocket|rocket|e0a89a 4aa09a 6a7a80|speckle 12|1.1 1.1 1.1|Rh|-|3|Aimed at the stars, reached the starfish.
+Tin Moon Rocket|rocket|3aa85a e8d040 c84038|-|0.9 0.8 0.9|Ck Tm|-|2|Friction motor, three fins, and no plan for the way back.
+
+# abacus
+Shop Counter Abacus|abacus|b8402e e8d8b0 5a3a22|-|1 1 1|Ck|-|1|Faster than a calculator in practiced hands, and never needs charging.
+Nursery Abacus|abacus|3aa0e0 f0c030 e05a4a|-|1.1 1 1|Th Ck|-|1|One bead shows teeth marks, from early research.
+Rosewood Merchant Abacus|abacus|6a2a24 2a2022 8a4a34|-|1.5 0.8 1|Jd Ck|-|3|Two beads above and five below, for people who count in sixteenths.
+Jade Bead Abacus|abacus|5fb088 c8e0c8 3a2a20|veins 4|0.8 0.7 1|Jd|-|5|Too beautiful for sums, so it was used for very round numbers.
+Sand Abacus Counters|abacus|d8c8a8 8a5a3a b89460|speckle 7|1.2 0.9 1|Dd|-|2|Pebbles in grooves. The Latin word for pebble is calculus, and it stuck.
+Shipping Clerk's Abacus|abacus|3a5a6a c89a5a 7a6a58|-|1.3 1.1 1|Tt|-|2|The last sum on it reads forty-one barrels, or thereabouts.
+Snow Hut Tally Frame|abacus|e8e4d8 7a3a2a a8b0b4|-|0.9 1.2 1|Sh|-|3|Counts days until the supply ship. Someone has moved a few beads ahead.
+
+# battery
+Lemon Battery|battery|f2e03a b8703a c83028|-|0.8 0.7 0.8|Ck Th|-|1|Six lemons will light a small lamp and ruin a lemonade.
+Voltaic Pile|battery|c87a3a a8b0b4 5a4a3a|bands 12|0.65 1.4 0.65|Ck|-|3|Zinc, copper and salty cardboard. The first steady current came out of it.
+Leyden Jar|battery|c8e0d8 b8bcc0 d8a83a|-|0.8 1.2 0.8|Ck|-|2|Stores a spark in a jar, for people who like to be surprised twice.
+Telegraph Battery|battery|7ab8d8 b86a3a 2a4a3a|-|1.3 1 1|Tm Dh|-|2|A row of jars could send a word farther than a horse, and it ate less.
+Clay Pot Battery|battery|b8744a c8854a 6a6a68|-|0.9 1.1 0.9|Dd|-|4|An old pot with copper in it. Whether it was a battery is still being argued.
+Seawater Battery|battery|5fb0a8 c0c8c4 e07a3a|speckle 9|1.1 0.9 1.1|Rh Tb|-|1|Works for as long as the ocean stays salty.
+Volcano Sensor Battery|battery|4a4e54 f08a2a d8c03a|-|1.2 0.8 1.2|Vh|-|2|Listens to the mountain rumble, and is recharged by its steam.
+Frostproof Battery|battery|d8ecf4 4a6a9a e8503a|-|1.4 1.1 1.2|Sh|-|3|Batteries get sluggish in the cold, a point on which we can all agree.
+
+# prism
+Rainbow Prism|prism|eef4f8 e84a6a c89a4a|-|1 1 1|Ck|-|1|The rainbow was in the light all along. The glass only sorts it.
+Deck Prism|prism|a8dcc8 e8f0d0 7a6a50|-|1.1 0.7 1.1|Tt Rh|-|2|Set in the deck, it lit the cabin below without any candle near the powder.
+Chandelier Prism|prism|f4eef8 f0c060 b8b8c0|-|0.65 1.4 0.65|Tw Ck|-|1|The rest of the chandelier has not been traced.
+Lighthouse Lens Wedge|prism|c8e8d8 7ac0e0 a8843a|lines 10|1.4 1.3 1|Tb Sb|win rain|4|Ringed prisms can throw one lamp's light over twenty miles of water.
+Salt Prism|prism|f8e8e0 f0a0b0 c08a60|veins 3|0.9 0.9 0.9|Dh Dd|-|3|Salt lets heat rays through better than glass does. Do not leave it in the rain.
+Ice Prism|prism|d0ecfc 9ad0f8 e0e6ea|-|1.2 1 1|Sh|-|2|Ice crystals in high cloud do the same thing and call it a sundog.
+Obsidian Mirror Wedge|prism|2a2830 7a70a0 a04a30|-|1.1 1.1 0.8|Vh|-|3|Reflects everything, slightly darker, like an honest friend.
+Calcite Double Prism|prism|f0ecdc d8b4e0 5c5048|-|1 0.9 1.2|Vr Tr|-|3|Everything seen through it is there twice, which makes reading slower.
+
+# circuit
+Crystal Radio Board|circuit|b0824a c8b83a b8602a|-|1 1 1|Ck Th|-|1|Runs on nothing but the radio waves themselves. The volume is about what you would expect.
+Moth-Friendly Relay Panel|circuit|5a4a3a c0a060 d84a3a|-|1.3 1.2 1|Ck|-|3|A moth once got stuck in a relay and was taped into the logbook as a bug.
+Woven Memory Board|circuit|2f4a3a 8a8f94 e0a040|checks 16|1.1 1.1 1|Ck|-|4|Each tiny ring remembers one yes or no, and was threaded by hand.
+First Homemade Synthesizer|circuit|d8683a 2a2a30 f0d850|-|1.4 0.8 1|Th Tm|-|2|Makes three sounds, two of them on purpose.
+Weather Balloon Board|circuit|3f9a5a e8e8e0 c8c8c0|-|0.7 0.7 1|Tw Sh|-|1|Went up twenty miles and came down in a tree, as most do.
+Tide Gauge Circuit|circuit|3a6aa0 d8a83a 6fb0a0|speckle 6|0.9 1.1 1|Rh Ib|-|2|It predicted high water correctly, right up to the end.
+Desert Radio Receiver|circuit|c89a5a 3a3a3e 4a90c0|-|1.2 0.9 1|Dh Dm|-|2|Tuned to a quiet frequency, in the hope that someone says hello.
+Seismograph Amplifier|circuit|7a2f2a e0c890 3a3a40|-|1 1.3 1|Vh|-|5|Sensitive enough to notice an earthquake abroad and somebody dancing upstairs.
+
+# jar
+Sea Cucumber in a Jar|jar|cfe0c0 7a4a3a 3a3a3e|-|1 0.9 1|Rh Tb|-|1|Not a cucumber, as the first salad revealed.
+Giant Isopod in a Jar|jar|d8e4d0 b8a0a8 4a4f54|-|1.2 0.9 1.2|Rh|-|3|A relative of the garden woodlouse that saw what the deep sea had to offer.
+Plankton Sample|jar|a8d8b8 e8f4a0 d0d4d4|-|0.65 0.8 0.65|Tb Ib|-|1|About half of the oxygen you breathe was made by things this size.
+Volcanic Ash Sample|jar|b0aca8 4a4644 c84a2a|speckle 15|0.8 0.9 0.8|Vh|-|1|Under a lens it is not dust but tiny splinters of glass.
+Tardigrades, Resting|jar|dff0f4 9a8a70 2f5a7a|-|0.7 0.7 0.7|Tw Sh|-|4|Dried out, they can wait for years. They are better at it than we are.
+Leeches, Retired|jar|c8d0a0 3a3428 8a6a3a|-|0.9 1.1 0.9|Tp|spr-aut|2|Kept to forecast storms, by climbing up the glass when the air changed.
+Slime Mold, Very Clever|jar|e8e4c8 f0c820 5a5a50|veins 9|1.1 0.8 1.1|Jh Tw|-|3|No brain, but it can find the shortest way through a maze.
+Ant Colony in Gel|jar|7ad0e8 2a2220 e8e8e4|veins 7|1.4 1 0.8|Ck Td|-|2|The tunnels are straighter on weekdays.
+Coelacanth Scale in a Jar|jar|d0c890 3a5a8a 6a4a2a|spots 8|0.8 1.25 0.8|If|-|5|The whole family was thought extinct for 66 million years. Nobody had asked the fish.

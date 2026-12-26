@@ -1,0 +1,235 @@
+# artifacts: things people made between 500 and 10,000 years ago
+# Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# pot
+Linear Pottery Jar|pot|b9794a 3b2416 8a5632|lines 8|1.1 0.95 1.1|Td|-|1|Its makers scratched wavy lines into it 7,000 years ago and called it a day.
+Bell Beaker|pot|d06a38 f4dfba 9a4a28|bands 8|0.8 1.25 0.8|Td|-|1|An upside down bell. Residues suggest that some of them held beer or mead.
+Corded Ware Beaker|pot|a88c64 5c4028 6e5238|bands 15|0.9 1.1 0.9|Td Tq|-|2|Decorated by pressing string into wet clay, the original copy and paste.
+Jomon Flame Pot|pot|96583a 4c2a1c d08a54|veins 6|0.95 1.4 0.95|Ck|-|4|The rim looks like fire. Soot inside proves that somebody still cooked dinner in it.
+Black-Topped Jar|pot|c0432c 1c1614 1c1614|fade 1|0.75 1.3 0.75|Dd|-|2|Egyptian potters stood it upside down in the ashes, which is how it got its black top.
+Naqada Boat Jar|pot|ead0a4 a0402c c08858|veins 4|1.2 0.9 1.2|Dd|-|3|Painted with boats full of oars 5,500 years ago, for a shelf far from the water.
+Lapita Pot|pot|cc7450 f6ead6 8c4630|checks 12|1.2 0.8 1.2|Id Ib|-|2|Crossed the Pacific 3,000 years ago with stamped patterns and very good sailors.
+Maya Chocolate Pot|pot|e07c30 2b1a12 b23a24|stripes 6|0.85 1.15 0.85|Jd|-|4|Chemists found cacao inside, and the glyphs on the outside had said so all along.
+Moche Stirrup Jug|pot|f0e2c4 b0402a b0402a|blotch 4|1 1 1|Dd|-|2|The handle is also the spout, so it pours slowly and evaporates even slower.
+Nazca Double Spout Pot|pot|c8362a f2c84a 3a2420|bands 4|1.25 0.85 1.25|Dd|-|3|Two spouts, one bridge and up to a dozen colors. Restraint was not the goal.
+Marajoara Jar|pot|f4ead8 a83c28 5a2a1c|veins 9|1 1.2 1|Jd|-|3|Made on an island in the mouth of the Amazon by people who disliked empty space.
+Roman Cooking Pot|pot|6a6660 2c2a28 4a4642|speckle 9|1.1 0.85 1.1|Td Tq|-|1|Blackened on one side only, because dinner was cooked at the edge of the fire.
+Roman Face Pot|pot|d8a878 8a5434 b88454|-|0.9 1.1 0.9|Td|-|3|It has eyebrows, a nose and ears. The potter saw no need to explain.
+Thule Soapstone Pot|pot|7c8a84 48524e 5c6862|speckle 6|1.3 0.7 1.1|Sd|-|2|Soapstone keeps heat so well that supper was still warm after the story.
+Minoan Octopus Jar|pot|f0d8a8 3a2a24 8c4a2c|spots 7|1.15 1 1.15|Rh|-|5|Eight arms fill every corner. The octopus had clearly asked for more room.
+Cypriot Base Ring Jug|pot|8c4a34 e8d8bc 6a3424|lines 5|0.7 1.35 0.7|Rh|-|3|Upside down it looks like a poppy pod, which may have been the advertisement.
+Inca Aryballo Jar|pot|c87848 3c2820 e0c8a0|checks 8|0.95 1.2 0.95|Jd|-|3|Its base is pointed, so it was carried on the back with a rope and never just put down.
+
+# amphora
+Roman Wine Amphora|amphora|d49a6c f0dcbc b87e52|speckle 7|0.75 1.3 0.75|Rh|-|1|The pointed foot was no mistake. It let them stack neatly in the belly of a ship.
+Roman Oil Amphora|amphora|c8a878 8a6440 a88858|-|1.4 1 1.4|Rh Tt|-|2|A hill in Rome consists of some fifty million of these, all broken and tidily piled.
+Fish Sauce Amphora|amphora|e4c89c 6c8088 c0a070|blotch 5|0.85 1.2 0.85|Rh|-|2|It carried a sauce of fermented fish. The smell has left, the gulls still check.
+Phoenician Amphora|amphora|c4704c 5c2c20 a85a3a|bands 3|0.8 1.1 0.8|Rh It|-|1|Phoenician captains kept their routes a secret. Their jars were less careful.
+Canaanite Jar|amphora|dcb48c 9c6844 c49a70|-|1.1 1.15 1.1|Rh Dd|-|2|It shipped resin and wine to Bronze Age Egypt, which kept ordering more.
+Black-Figure Amphora|amphora|e07434 17120f 17120f|checks 5|1 1.1 1|Rh Ck|-|3|Details were scratched through the black slip with a needle. One did not sneeze.
+Red-Figure Amphora|amphora|1c1614 e67a38 1c1614|blotch 4|0.95 1.2 0.95|Rh Ck|-|4|About 520 BC somebody in Athens left the figures red and painted the night around them.
+Geometric Amphora|amphora|e8c890 4a2c1c 4a2c1c|bands 14|0.9 1.35 0.9|Rh Ib|-|3|Greek potters around 750 BC feared an empty spot more than a crooked line.
+Etruscan Bucchero Amphora|amphora|34343c 6a6a74 24242a|lines 9|1.1 1 1.1|Td|-|3|Black all the way through, because the Etruscans starved the kiln of air.
+Gaulish Wine Amphora|amphora|f0dcb4 c89c64 d8bc8c|-|1.2 0.95 1.2|Td Tq|-|1|This one has a flat foot. It went by river and cart and had to stand on its own.
+Punic Torpedo Amphora|amphora|d0a47c b07c54 c09068|-|0.7 1.25 0.7|Rh Tt|-|2|Long and thin, so that more of them fit into a ship. Packing has always been a science.
+
+# bowl
+Samian Bowl|bowl|cc4428 d85a38 a83420|spots 12|1 1 1|Td|-|1|Glossy red Roman tableware. Potters stamped their names in it, so we know whom to thank.
+Nabataean Eggshell Bowl|bowl|e88c64 8c2c1c d07850|veins 8|1.1 0.7 1.1|Dd|-|3|Thinner than a cracker and made in the desert, where nobody dared to do the dishes.
+Mimbres Bowl|bowl|f4eee0 2a201c 2a201c|lines 12|1.1 0.9 1.1|Dd|-|4|A rabbit sits in the middle, painted with a chewed yucca leaf. It looks busy.
+Ubaid Bowl|bowl|c4c48c 3c3c28 5a5a3c|bands 5|1.2 0.85 1.2|Dd|-|2|Mesopotamia, 6,500 years ago. The clay went green because someone overdid the fire.
+Beveled Rim Bowl|bowl|d8b88c c4a070 b8946a|speckle 5|0.85 1 0.85|Dd|-|1|Uruk made these by the thousands and threw them away, a bit like paper plates.
+Halaf Painted Bowl|bowl|f0b878 8c2820 2c1c18|checks 10|1.25 0.75 1.25|Dd|-|3|Painted so finely 7,500 years ago that the potter must have held his breath.
+Maya Tripod Bowl|bowl|e06c28 f4d8a0 3a1c14|stripes 7|1 1.2 1|Jd|-|2|Its hollow feet hold little clay balls, so a Maya dinner rattled when it was served.
+Taino Clay Bowl|bowl|b06844 804428 94543a|lines 7|1.15 0.9 1|Id Ib|-|1|The small faces on the rim are handles. They have seen a lot of pepper stew.
+Anglo-Saxon Hanging Bowl|bowl|b48c44 c83c30 7c6030|-|1 0.8 1|Tm|-|4|Three hooks on the rim and no instructions. Experts still debate why it was hung up.
+Norse Soapstone Bowl|bowl|8c9690 646e68 747e78|veins 4|1.3 0.8 1.2|Sd Sb|-|1|Cut straight out of the cliff. When it cracked, the Vikings mended it with iron.
+Song Celadon Bowl|bowl|8cc4a4 b4e0c8 6ca488|-|1 0.85 1|Rh|-|4|The glaze was meant to look like jade and has turned out equally good at the sea.
+Roman Ribbed Glass Bowl|bowl|2c70c0 74b4e8 1c5090|stripes 16|0.9 0.9 0.9|Rh Td|-|3|Two thousand years old and still the only one of the set without a chip.
+
+# coin
+Lydian Electrum Coin|coin|ecd880 b89c48 d0b860|-|0.75 1 1.4|Dm|-|5|One of the first coins ever, with a lion on it. Nobody had any change yet.
+Athenian Owl Coin|coin|dcdce0 74747c b4b4bc|-|0.9 1 1.3|Rh Dm|-|3|Athens put an owl on its silver, and people simply called the money owls.
+Roman Sestertius|coin|d4a44c 7c5c24 a88038|-|1.35 1 1.2|Tm|-|2|Big shiny brass. The name means two and a half, which made sense to the Romans.
+Roman Denarius|coin|e4e0d4 8c8880 c0bcb0|-|0.8 1 0.9|Tm|-|2|Silver at first, then a little less each year, in the hope that nobody would bite it.
+Roman As|coin|a8643c 5c3018 7c4828|blotch 5|1.1 1 1|Tm Td|-|1|The small change of Rome. A tavern in Pompeii sold a drink for one, but not the good one.
+Barbarous Radiate|coin|8c7c4c 4c5c3c 6c6038|speckle 8|0.7 1 0.8|Tm|-|1|A homemade copy of a Roman coin. The portrait looks surprised to be there.
+Celtic Rainbow Cup|coin|f4c838 c08c1c e0ac28|spots 3|0.85 1 1.5|Tm|rain|4|A cupped gold coin. Farmers said that they drop where a rainbow touches the field.
+Celtic Potin Coin|coin|9ca494 545c50 747c6c|-|0.85 1 1.1|Tm Tq|-|1|Cast in strips, like chocolate. The bull on it has been reduced to the essentials.
+Chinese Cash Coin|coin|c09040 604820 906c30|checks 2|1 1 0.7|Rh Ck|-|1|The square hole is for a string. A thousand on one string was a serious pocket.
+Viking Silver Penny|coin|c8ccd4 5c6470 98a0ac|speckle 5|0.9 1 0.65|Tm|-|3|Full of tiny nicks, from people testing the silver. Trust came later.
+Medieval Silver Penny|coin|b0a89c 48443c 8c8478|-|0.75 1 0.65|Tm|-|2|Cut it along the cross on the back, and you have two halfpennies. Perfectly normal.
+Islamic Gold Dinar|coin|f0c040 8c6410 d4a42c|bands 4|1 1 0.75|Dm|-|4|No picture, just fine writing all around the edge, which makes it a very short book.
+Aksumite Coin|coin|b47c48 f0c848 7c5028|-|0.7 1 0.85|Dm|-|4|The kingdom of Aksum gilded only the spot behind the portrait. Elegant, and cheaper.
+Parthian Drachm|coin|d4d0c8 686058 a8a49c|lines 6|0.95 1 1|Dm|-|2|The archer on the back stayed seated for over four centuries of coins.
+Ptolemaic Bronze Coin|coin|6c5434 a8885c 4c3820|-|1.5 1 1.4|Dm Rh|-|1|Large as a cookie, with an eagle. The dimple in the middle comes from the workshop.
+Indian Punch-Marked Coin|coin|a4a8a4 3c403c 7c807c|spots 5|0.9 1 0.8|Im|-|2|Five stamps on a bent bit of silver: a sun, a hill, and three to argue about.
+Byzantine Cup Coin|coin|e0b040 b07c24 c89030|-|1.1 1.1 1.3|Dm Ck|-|3|Bent like a little bowl on purpose. Why they did it is still being argued about.
+
+# mask
+Maya Jade Mask|mask|3cac74 1c5c40 f0e8d8|checks 9|0.9 1.1 1|Jd|-|5|A mosaic of some two hundred bits of jade, a thousand years before the jigsaw puzzle.
+Teotihuacan Stone Mask|mask|8cb49c 5c7c68 2c3830|-|1.3 0.9 1|Jd|-|2|They all have the same calm face. Perhaps the whole city was simply well rested.
+Olmec Stone Mask|mask|5c6c5c 94a48c 1c241c|veins 3|1 1 1.1|Jd|-|3|Nearly 3,000 years old and still pouting. Nobody remembers what was said.
+Neolithic Stone Mask|mask|e8d8b4 a08c64 4c3c28|speckle 5|1 1.05 0.8|Dd|-|4|One of the oldest masks there are: 9,000 years, limestone, and holes for the string.
+Greek Comedy Mask|mask|d87c4c f4e4c8 3c1c14|-|1.15 1 1.2|Rh Td|-|3|A small clay souvenir of the stage. The grin was large, so the last row got it too.
+Phoenician Grinning Mask|mask|b85838 2c1c18 f4e8d0|lines 7|0.85 1.15 1|Rh Id|-|2|It has wrinkles, a crooked grin and a secret, and turns up all around the sea.
+Egyptian Cartonnage Mask|mask|f0c454 2858a8 ffffff|stripes 9|0.95 1.2 1|Dd|-|3|Linen and plaster, like a papier mache project with much better paint.
+Sican Gold Mask|mask|e4a828 cc3424 2c6c5c|-|1.45 0.9 0.8|Dd|-|4|Peru, about 1000 AD. The gold was painted red, as if gold were not enough.
+Dorset Driftwood Mask|mask|a88c70 c44c34 44342c|lines 10|0.9 1 0.85|Sd Sb|-|1|Carved in the high Arctic, where a new face was always worth the trouble.
+Taino Shell Face|mask|fce4d4 e08c78 5c2c24|-|0.7 0.8 0.9|Ib Id|-|1|Called a guaiza. It is small, all teeth, and was given to guests in friendship.
+
+# lamp
+Roman Factory Lamp|lamp|d08050 a85c34 3c2018|-|1.1 0.9 1|Td|-|1|Mass-produced, with the maker's name below. Quite a few of the names are fake.
+Roman Volute Lamp|lamp|ecc894 b48450 4c3020|spots 3|1 0.8 1.1|Td Rh|-|1|There is a dancing bear on top, slightly worn, from everyone's thumb.
+Greek Black-Glazed Lamp|lamp|24201e d06c34 6c3018|-|1.2 0.75 1.2|Rh Td|-|2|It burned olive oil, so reading late in Athens cost you a salad.
+Phoenician Saucer Lamp|lamp|c89468 8c5c3c 2c1c14|speckle 5|1.3 0.65 1.3|Rh Dd|-|1|A saucer with its edge pinched together. Nobody saw a reason to improve it for ages.
+Byzantine Slipper Lamp|lamp|e0a884 9c4c34 5c3428|lines 9|1.4 0.85 0.85|Dd|-|2|Named for its shape. Nobody ever wore one, as far as the greasy evidence goes.
+Fatimid Glazed Lamp|lamp|2ca49c 1c6c74 1c2c2c|fade 1|0.9 1.3 0.9|Dd|-|3|Egypt, a thousand years ago. Turquoise outside, soot inside, like most good parties.
+Inuit Seal Oil Lamp|lamp|6c7674 9ca6a4 1c2020|-|1.5 0.65 0.9|Sd|-|2|A half-moon of soapstone that lit the house, cooked supper and dried the mittens.
+Roman Bronze Lamp|lamp|5c9c80 c49c4c 2c3c34|blotch 6|1.2 1.1 1|Rh Tm|-|4|The expensive one. It came with a chain and a lid and gave precisely the same light.
+
+# figurine
+Cycladic Figurine|figurine|f8f4ec d8d0c4 8c8478|-|0.75 1.4 0.7|Id Rh|-|3|Folded arms and no face. Its paint wore off, which made it modern by accident.
+Hamangia Thinker|figurine|4c3c34 7c6858 2c241e|-|0.95 1 1|Td|-|5|It has rested its head in its hands since about 5000 BC. No conclusion so far.
+Vinca Figurine|figurine|b87048 f0dcc0 7c4428|lines 7|0.85 1.15 0.8|Td|-|3|Large cat-like eyes, from the Danube, 7,000 years ago. It has noticed you.
+Jomon Dogu|figurine|a4805c 5c4430 74583c|veins 8|1.35 1.05 0.85|Ck|-|4|Its eyes look like snow goggles. Most were broken on purpose, and nobody knows why.
+Shabti|figurine|38a8c4 1c3c5c dcc48c|bands 9|0.65 1.4 0.65|Dd|-|1|A faience helper that promises to answer when there is field work. It has not moved yet.
+Bes Figurine|figurine|4cb490 f0d060 2c5c4c|spots 8|1.3 0.8 1.1|Dd|-|2|Bes guarded Egyptian bedrooms by sticking out his tongue. It seems to have worked.
+Indus Terracotta Lady|figurine|d88458 f0b88c 9c5434|-|1 1.2 0.8|Dd|-|2|Her headdress has a cup on each side, perhaps for a little lamp oil and a wick.
+Tanagra Lady|figurine|f0b4b8 7cb4d8 e8dcc8|fade 1|0.85 1.35 0.9|Td Rh|-|3|Dressed to go out since 300 BC, with a fan, a sun hat and traces of pink.
+Jaina Figurine|figurine|e8945c 3478c0 b85c34|blotch 4|1 1.1 1|Id Jd|-|4|From a Maya island. Many of these are also whistles, which saves a pocket.
+Veracruz Smiling Figure|figurine|f4d0a0 c85c40 d09c68|-|1.25 0.95 0.9|Jd|-|2|Potters in old Veracruz modeled people laughing. The joke itself did not survive.
+Tlatilco Figurine|figurine|ecd8b8 cc4c30 b89c74|-|0.8 0.85 0.75|Jd|-|1|Fits in a pocket and is 3,000 years old. Some have two faces, for hesitant days.
+Taino Cemi|figurine|748c84 3c4c48 54645c|veins 5|1.2 0.9 1.2|Id|-|3|It housed a spirit, advised on the weather and expected a share of the cassava.
+Valdivia Figurine|figurine|c45c38 7c3420 e0a880|lines 14|0.75 1 0.75|Jd Ib|-|2|Ecuador, about 4,500 years ago. Nearly all of the effort went into the hair.
+Thule Ivory Figure|figurine|f0e4c4 a88c5c 7c6444|-|0.65 1 0.65|Sd Sb|-|1|Palm-sized, armless and very calm. The Arctic does not reward waving.
+Roman Household God|figurine|6ca48c d4b45c 5c4430|speckle 6|0.9 1.2 0.9|Tm|-|2|He danced on a shelf by the kitchen and was given a bite of every dinner.
+Nok Terracotta Head|figurine|b4683c 7c4026 8c5030|speckle 8|0.95 1 1|Dd Ck|-|4|Its eyes are triangles with a hole for the pupil, and it has a very good hairstyle.
+
+# beast
+Faience Hippo|beast|38a4d0 1c3458 e4d4b0|veins 6|1.3 0.8 1.2|Dd|-|5|Water plants are painted all over it, so you get the hippo and its pond in one.
+Egyptian Bronze Cat|beast|4c5c50 e4bc50 2c2c28|-|0.7 1.45 0.8|Dd|-|4|It wears gold earrings. The cat clearly decided to put up with that.
+Colima Dog|beast|c84c2c 8c2c1c 6c2418|-|1.15 0.9 1.3|Jd|-|3|A plump red clay dog from west Mexico. It has been a good boy for 2,000 years.
+Indus Zebu Bull|beast|e0a070 8c4c2c b87c50|stripes 7|1.2 1.1 0.9|Dd|-|1|It has a hump and a head that nodded on a string. Toy makers had it figured out early.
+Wheeled Clay Ram|beast|dccaa4 7c6444 9c8460|speckle 6|1.1 1.05 1|Dd|-|3|The holes are for axles. Somebody pulled it across a floor over 4,000 years ago.
+Boeotian Clay Horse|beast|f4dcb0 4c2418 c89460|bands 9|1 1.35 0.7|Rh Td|-|2|Legs like stove pipes and a long neck. The potter had once been told about horses.
+Celtic Bronze Boar|beast|6c9c74 34543c 4c3c2c|lines 9|1.25 0.95 0.75|Tm|-|3|Its back bristles stand up proudly. The Celts admired boars, also with apples.
+Roman Bronze Mouse|beast|a87c3c 5c4420 8c8478|-|0.8 0.7 0.8|Tm|-|4|Mice drank the oil from Roman lamps, so somebody put a bronze one there for good.
+Trypillia Clay Bull|beast|b85c34 2c1c14 e0b884|veins 4|1.05 0.85 1|Td|-|1|Six thousand years old, with horns larger than its legs. Farmers had priorities.
+Dorset Floating Bear|beast|f4ecd8 5c4c3c b4a484|lines 5|1.5 0.65 0.75|Sd|-|4|Carved with stretched legs, so that it swims or flies. The bear does not comment.
+Thule Ivory Bird|beast|dcc490 7c5c34 5c4c3c|spots 9|1 0.65 0.7|Sd Sb|-|1|Flat below and rather like a duck above. A flock of them may have been a game.
+Maya Jaguar Whistle|beast|ec9438 2c1c18 b05c28|spots 8|1.1 0.9 1.1|Jd|-|2|Blow into the tail and the jaguar hoots. The real ones object to this method.
+Gold Frog Pendant|beast|f4bc30 b07c14 3c2c24|-|1.1 0.65 1.4|Jd|-|4|Cast in ancient Costa Rica. The wide flat feet are for glitter, not for swimming.
+Inca Silver Llama|beast|d4d8e0 8c94a4 6c5444|bands 12|0.75 1.5 0.75|Dd|-|3|Every curl of wool is engraved. The expression is that of all llamas since.
+Tang Clay Camel|beast|d89434 4c9c54 f0e0b8|blotch 5|1.2 1.4 0.95|Dd Ck|-|2|A Silk Road camel with its head thrown back, complaining in three glazes.
+
+# arrowhead
+Barbed Flint Arrowhead|arrowhead|c4a87c 8c7048 4c3c2c|-|1 1 1|Td Tq|-|1|Bronze Age, two barbs and a stem. It took an hour to make and a second to lose.
+Leaf-Shaped Arrowhead|arrowhead|e4dccc a8a090 5c4c3c|speckle 6|0.75 1.2 0.7|Td|spr|1|Neolithic and thin as a leaf. It hid among real ones for 5,500 years.
+Mesolithic Microlith|arrowhead|74706c b4b0ac 4c4038|-|0.65 0.7 0.65|Tq Td|-|1|Smaller than a fingernail. Ten of them in one stick made a respectable tool.
+Dalton Point|arrowhead|f0c8a4 b87858 5c4434|bands 6|0.8 1.45 0.8|Td|-|2|About 10,000 years old. When dull it became a knife, then a drill, and now a find.
+Saharan Flint Point|arrowhead|e8a040 a86420 6c5434|-|0.8 0.95 0.8|Dd Dh|-|1|Made when the Sahara was green, for a lakeside that is now a dune.
+Fayum Arrowhead|arrowhead|b87c5c 7c4838 e0c89c|veins 4|1.2 1.05 0.7|Dd|-|2|Hollow base, long wings. The first farmers of Egypt still liked to keep busy.
+Maya Obsidian Point|arrowhead|24282c 6c7c84 7c5c3c|-|0.9 1.3 0.9|Jd|-|2|Obsidian breaks to an edge finer than a scalpel. Kindly hold it by the middle.
+Arctic Slate Point|arrowhead|5c6c80 94a4b4 5c5044|lines 6|0.7 1.4 0.65|Sd|-|2|Ground smooth instead of flaked. Polar winters leave plenty of time for sanding.
+Thule Harpoon Head|arrowhead|f4e8cc c0a474 4c4440|-|0.85 1.25 1.3|Sd Sb|-|3|It turns sideways like a toggle on a coat, so that the walrus did not simply leave.
+Scythian Bronze Point|arrowhead|6cac8c b48c48 4c3c30|-|0.65 0.85 1.4|Dm|-|1|Three edges and a socket, cast by the handful and lost all over the steppe.
+Stingray Spine Point|arrowhead|e8d4b0 9c7c54 6c4c30|stripes 14|0.65 1.5 0.65|Ib|-|2|The stingray had already done most of the design work. Islanders added a stick.
+
+# axe
+Polished Jadeite Axe|axe|5cac74 8c6844 d0b88c|veins 4|0.9 1 0.65|Td|-|5|Green stone from high in the Alps, polished for weeks and never used. Too good for wood.
+Polished Flint Axe|axe|e0d0ac 7c5c3c a88c5c|speckle 5|1 1 1|Td Tq|-|2|Polishing took ages and hardly helped with the chopping. It just looked right.
+Bronze Palstave|axe|c89040 6c4c30 4c3424|-|0.8 1.1 0.9|Tm|-|2|A small ridge stops the handle from splitting. All of Bronze Age Europe copied it.
+Socketed Bronze Axe|axe|5c9478 947048 5c4430|blotch 6|0.75 0.95 1.2|Tm|-|1|Hollow for the handle, with a loop for a string. Often buried in heaps, then forgotten.
+Copper Flat Axe|axe|e07c4c a88454 6c4c34|-|1.1 1 0.75|Tm|-|3|Copper was the new thing. It bent easily, but nobody wanted to be the first to say so.
+Shoe-Last Adze|axe|545c64 b08c5c 7c6444|-|0.65 1.05 1.3|Td|-|1|Named after a shoemaker's tool. The first farmers built longhouses with it.
+Taino Petaloid Celt|axe|48846c 8c5c38 c4a874|-|1.2 0.9 0.8|Id Ib|-|2|Shaped like a petal. Later finders were sure that lightning had dropped it there.
+Polynesian Basalt Adze|axe|3c3c44 b88850 e0d0a8|speckle 9|0.9 1.2 1.1|Id|-|1|Tools like this built the canoes that found Hawaii. Not bad for a stone.
+Maya Greenstone Axe|axe|94c48c 6c4c34 bc5c3c|fade 1|1 0.8 0.9|Jd|-|3|The rain god swings one of these to make thunder. For firewood, look elsewhere.
+Viking Bearded Axe|axe|8c94a0 74503c 3c3430|-|1.4 1.1 0.75|Tm Sd|-|3|The long beard lets you hold it close to the edge. Most of them built houses and boats.
+Shaft-Hole Battle Axe|axe|585c5c 8c6840 c8b088|-|1.1 1 1.2|Td|-|3|Polished for weeks, hole and all, and then hardly used. Some tools are for showing.
+
+# dagger
+Flint Fishtail Dagger|dagger|c89c64 c89c64 a07844|speckle 5|0.95 1 1|Td|-|4|Carved in stone to look like the metal ones, by somebody who could not get metal.
+Bronze Age Dagger|dagger|70a488 5c4030 c49848|blotch 5|0.8 0.85 1|Tm|-|2|The grip rotted away and was replaced by us. It probably met a lot of cheese.
+Roman Pugio|dagger|a4a8b0 6c5440 d4b04c|-|1.1 0.95 1|Tm|-|3|Its sheath was often fancier than the blade, since that was the part people saw.
+Luristan Bronze Dagger|dagger|c08c3c 8c6428 a4742c|lines 3|0.9 1.2 0.8|Dm Dd|-|3|Cast in one piece in the mountains of Iran, so there is no handle to come loose.
+Egyptian Copper Dagger|dagger|e08858 f4ecd8 4c3424|-|0.85 1 0.75|Dd|-|2|Soft copper, hammered to make it harder. The ivory knob sits neatly in the palm.
+Maya Obsidian Blade|dagger|282c34 a87448 d8c08c|-|0.65 0.9 0.7|Jd|-|1|Pressed off a stone core in one go. The wooden grip is a polite guess.
+Norse Belt Knife|dagger|6c6c70 c8ac7c 5c4430|bands 3|0.75 0.75 0.85|Sd Tm|-|1|Everybody carried one, for bread, fish, rope and carving the next spoon.
+
+# helmet
+Corinthian Helmet|helmet|b8904c a83428 7c5c2c|-|0.9 1.15 1|Rh|-|4|Hammered from a single sheet of bronze. You can see ahead and hear nothing at all.
+Illyrian Helmet|helmet|6c9c84 3c3430 4c6c5c|blotch 5|0.95 1 1.05|Rh Tm|-|3|Open in front, so that one could finally talk to the neighbors again.
+Roman Legion Helmet|helmet|b0b4bc c83c2c c89c44|-|1.05 0.95 1.1|Tm|-|2|The wide neck guard also keeps rain out of the collar, which mattered up north.
+Celtic Jockey Helmet|helmet|d4a040 6c4424 3c8c5c|bands 5|1 0.85 1.3|Tm Td|-|3|Its peak is at the back. Put on wrongly it is a jockey cap, hence the name.
+Villanovan Crested Helmet|helmet|7c6c3c a89450 5c5030|spots 14|0.85 1.5 1.1|Td|-|4|Italy, about 800 BC. The crest is a tall bronze fin, designed by an enemy of doorways.
+Viking Iron Helmet|helmet|5c5c64 7c7c84 3c3c40|speckle 6|1 1.05 0.95|Tm Sd|-|3|It has no horns. There never were any horns. The museum would like to stress this.
+
+# necklace
+Faience Bead Necklace|necklace|34b4c0 e8b848 c8a878|-|1 1 1|Dd|-|1|Egyptian faience is mostly glazed sand, so this is the desert on its best day.
+Baltic Amber Beads|necklace|f0942c c46414 5c4434|-|0.9 1.05 1|Tb Td|aut-spr|2|Bronze Age traders carried amber from the Baltic to Greece. It weighed next to nothing.
+Viking Glass Beads|necklace|2c5cc0 f0d048 6c4c34|checks 6|1.1 0.95 1|Td Sd|-|2|No two match. Each came from another market, and that was the whole point.
+Roman Melon Beads|necklace|5ccccc 2c8c94 a08460|stripes 12|1.15 0.85 1.1|Td|-|1|Ribbed like melons, and worn by ladies, by children and by quite a few horses.
+Maya Jade Beads|necklace|44b468 d4f0dc 4c3424|-|1.3 0.95 1.1|Jd|-|3|To the Maya jade was worth more than gold. They had plenty of time to match the greens.
+Spondylus Necklace|necklace|f8dcd0 d8644c 6c5444|blotch 4|1 1.2 1|Td|-|3|Aegean shell, worn far inland 7,000 years ago by people who never saw the sea.
+Taino Stone Beads|necklace|e4e4dc 7c9484 8c6848|-|0.8 0.9 0.9|Id|-|1|Drilled with sand, water and a stick. One bead was a hobby for the whole week.
+Shell Disc Necklace|necklace|fcf4e4 5c3828 b89464|bands 16|1.05 1.15 0.85|Ib Id|-|1|Hundreds of shell discs, ground round on one string. The beach delivered for free.
+Tusk Shell Necklace|necklace|f0e8d0 b8a078 3c4c5c|lines 5|0.75 1.3 0.8|Sb Ib|-|2|Tusk shells come with the hole already in them. The sea can be considerate.
+Sumerian Lapis Necklace|necklace|2438a8 f0c040 e0ccA0|speckle 6|1.25 1.1 1|Dd|-|5|The blue stone came from Afghanistan to Sumer 4,500 years ago, partly by donkey.
+Phoenician Eye Beads|necklace|1c74b8 fcf4dc 7c6048|spots 6|1 0.9 1.2|Rh|-|3|Glass beads that stare back at the evil eye. None of them has blinked yet.
+
+# ring
+Roman Key Ring|ring|c49848 7c5c28 a83c4c|-|1 1 1.3|Tm|-|2|A finger ring with a key on it, because a toga has no pockets.
+Roman Intaglio Ring|ring|a8a8b0 d85028 4c5c84|-|1.05 1 0.9|Tm|-|3|The tiny carved stone was your signature. Losing it meant a very awkward week.
+Viking Twisted Ring|ring|dce0e8 98a0ac 3c4c44|stripes 12|1.1 1 1|Tm|-|2|Twisted silver wire. In a pinch you snipped off a piece and paid with it.
+Medieval Posy Ring|ring|f4c844 e8a82c 74345c|lines 3|0.85 0.9 1.1|Tm|spr|3|A love verse is hidden inside the band, where only one finger can read it.
+Egyptian Faience Ring|ring|30b0c8 2470a0 e4d0a0|-|0.9 1.1 0.8|Dd|-|1|Handed out at feasts and so fragile that few of them outlasted dessert.
+Mycenaean Gold Ring|ring|e8b030 fcdc74 5c2c24|-|1.3 1.15 0.8|Rh|-|4|A whole garden party is engraved on it. Eyesight must have been excellent in 1400 BC.
+Islamic Turquoise Ring|ring|c0c4c4 38c0b8 8c3c30|-|1 1.25 1|Dm|-|3|Turquoise was said to turn pale when its owner felt unwell. This one looks fine.
+Bronze Age Spiral Ring|ring|74a884 54846c b8a484|bands 7|0.9 0.85 1.5|Tm Td|-|1|One long wire, wound to fit any finger. No jeweler has found a flaw in the idea.
+
+# tablet
+Sumerian Beer Receipt|tablet|d4a474 7c5434 5c4430|lines 5|0.8 0.8 1.2|Dd|-|3|So many jars of beer, received. Much of the oldest writing is bookkeeping.
+Old Babylonian Letter|tablet|b88c60 6c4828 3c3430|lines 9|0.8 1.15 1|Dd|-|2|It came in a clay envelope, which had to be smashed to get at the news.
+Babylonian Times Table|tablet|e0c49c 947048 7c5c44|checks 7|1 1.1 0.8|Dd|-|2|A pupil's exercise in base 60. Every clock in the building still counts that way.
+Linear B Tablet|tablet|8c5c48 3c241c b89c78|lines 4|1.45 0.7 0.8|Id|-|4|It lists sheep. A palace fire baked the clay, so the sheep outlived the palace.
+Ugaritic Alphabet Tablet|tablet|9c948c 4c4844 6c2c24|lines 2|1.4 0.65 0.7|Dd|-|5|Thirty letters in order, small as a finger and 3,300 years old. Hum along.
+Babylonian Complaint|tablet|c47c54 6c3420 44342c|lines 13|0.85 1.3 0.9|Dd|-|4|A customer was sent poor copper around 1750 BC. He goes on about it on both sides.
+Babylonian Recipes|tablet|a89c7c 5c5438 7c6c4c|lines 11|1.1 1.2 1|Dd|-|3|Broths with leek, garlic and more leek. The cooking time is left to your conscience.
+Egyptian Ostracon|tablet|ecd4ac 2c2420 a88458|speckle 5|1.2 0.9 0.65|Dd Dh|-|1|A bit of broken pot with ink on it: the notepad of Egypt, for lists and excuses.
+Roman Wax Tablet|tablet|3c3028 a87c4c 8c5c38|-|1.15 0.9 0.7|Td|rain|2|Notes in wax were smoothed away, but a heavy hand went through to the wood.
+Norse Rune Stick|tablet|c8a878 5c3c24 7c848c|stripes 11|1.5 0.65 0.65|Sd Td|-|1|Most sticks like this just say who owns the sack. One tells a man to go home.
+Roman Curse Tablet|tablet|8c9498 4c5458 6c6058|-|1.1 0.7 0.7|Td Tm|-|3|A sheet of lead asking a goddess to deal with whoever stole a bathing cloak.
+
+# scarabseal
+Steatite Scarab|scarabseal|d8c8a0 8c7850 b89c6c|-|1 1 1|Dd|-|1|A beetle pushed the sun along each day, said Egypt, and wore it as a signet.
+Blue Faience Scarab|scarabseal|2c98d0 1c4c84 dcc490|lines 5|1.1 0.9 1.1|Dd|-|2|Its underside wishes the owner a happy new year. It is rather late by now.
+Lapis Scarab|scarabseal|2440a4 e8c04c 4c4440|speckle 8|0.9 1 0.95|Dd|-|4|Night blue with specks of golden pyrite, all for an insect that rolls dung.
+Amethyst Scarab|scarabseal|9c64c8 d4b0f0 e4d8c0|-|0.8 1.1 0.8|Dd|-|3|These were often left plain below, as if a purple beetle needed no words.
+Etruscan Carnelian Scarab|scarabseal|e0542c f4a878 d8ac44|-|0.95 1.2 0.9|Td|-|3|The Etruscans borrowed the beetle from Egypt and carved a tired hero underneath.
+Phoenician Jasper Scarab|scarabseal|2c7450 74b48c 7c5c3c|blotch 4|1 1.05 0.85|Rh Id|-|2|Green jasper from Sardinia, in a style that is half Egypt and half hearsay.
+Royal News Scarab|scarabseal|7cc4a8 3c6c5c 5c4c3c|lines 11|1.4 1.1 1.4|Dd|-|5|A palace bulletin on a beetle as big as a fist: a new lake, a wedding, many lions.
+Indus Unicorn Seal|scarabseal|f4f0e4 a89c84 8c7c64|checks 4|1.3 0.65 1.3|Dd|-|4|Nobody can read the script above the one-horned animal, and the animal is no help.
+Minoan Seal Stone|scarabseal|a83c34 e8c0a8 3c4c54|bands 6|1.2 0.75 1.05|Rh Id|-|1|Found again much later by women on Crete, who wore such stones as milk charms.
+
+# comb
+Viking Antler Comb|comb|e0cca0 8c6c44 5c4c40|spots 9|1.3 0.8 1|Td Sd|-|1|Vikings combed daily and bathed on Saturdays. The neighbors found this suspicious.
+Roman Boxwood Comb|comb|d0a050 7c5424 a08c74|-|1 1.05 0.9|Td|-|1|Coarse teeth on one side and fine on the other. The fine side was for the lice.
+Egyptian Ivory Comb|comb|f8f0dc c0a070 9c7448|-|0.75 1.4 0.8|Dd|-|3|A giraffe stands on top, or most of one. The hairdo of 3500 BC was safe with it.
+Canaanite Lice Comb|comb|c4b08c 5c4830 e0d4bc|lines 7|0.9 0.7 0.75|Dd|-|5|It bears one of the oldest sentences in an alphabet: a heartfelt wish against lice.
+Thule Ivory Comb|comb|ecdcb8 6c7c84 44505c|lines 4|0.7 1.2 0.7|Sd Sb|-|2|The handle is a small person without arms, but with very neat hair.
+Polynesian Tattoo Comb|comb|e4d4b8 2c3c5c 8c5c38|fade 1|0.65 0.9 0.65|Id Ib|-|3|Its bone teeth never met any hair. The word tattoo is Polynesian too.
+Chimu Cactus Comb|comb|a8643c e8b83c 3c6c7c|bands 6|1.15 1 0.7|Dd|-|2|Cactus spines, tied in a row with bright thread. Comb with a certain respect.
+Iron Age Weaving Comb|comb|a89478 4c3c2c 6c6c64|spots 4|0.8 1.3 1.1|Td Tq|win-spr|1|Meant for wool, probably. Experts have disagreed about it for over a century.
+Merovingian Case Comb|comb|e0cca0 a8845c b89c70|lines 9|1.2 0.9 1.2|Td|-|2|A comb with a cover of its own, from a time that is not known for being tidy.
+
+# idol
+Small Moai|idol|7c746c 4c4640 9c7c5c|speckle 7|0.85 1.35 1|Id|-|5|Islanders say that the statues walked. With ropes and a rocking step, they really can.
+Olmec Stone Head|idol|847c78 b4aca4 4c4c44|-|1.4 0.85 1.4|Jd|-|4|The large ones weigh as much as twenty cows and wear a helmet. This one is for indoors.
+Celtic Three-Faced Stone|idol|b8b09c 747060 5c6c48|blotch 6|1.1 0.9 1.1|Td Tq|-|2|Three faces around one stone, so there is no polite way to sneak past.
+Statue Menhir|idol|d8b494 a07c60 7c8c5c|-|1.15 1.2 0.65|Td|-|3|Carved 5,000 years ago with eyes, nose and a belt, but no mouth. Very discreet.
+Tell Brak Eye Idol|idol|f8f0e0 5c5448 c8b48c|-|0.75 0.7 0.65|Dd|-|1|All eyes and no other features. Hundreds lay in a single temple, looking.
+Marquesan Stone Tiki|idol|5c4c48 94807c 3c5c3c|speckle 5|1.2 1 1.15|Id Jh|-|2|Huge round eyes and hands on the belly, like someone after a very good lunch.
+San Agustin Statue|idol|a4a88c c0584c 5c6448|veins 5|1 1.15 0.95|Jd Jh|-|3|From the green hills of Colombia, with fangs and a flat hat. The makers left no note.
+Lepenski Vir Fish Face|idol|e0c8a8 a8605c 8c7c70|veins 3|1.05 0.75 1.05|Td|-|4|Half human and half fish, from the Danube 8,000 years ago. Both halves look startled.

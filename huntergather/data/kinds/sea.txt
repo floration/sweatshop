@@ -1,0 +1,239 @@
+# sea, 190 finds
+
+# perch
+Zander|perch|b0a878 5a5a3c d8c890|bands 7|1.4 0.8 0.9|To|spr-aut 18-7|3|Its glassy eyes are made for murky water, so it hunts when you cannot see it.
+Ruffe|perch|a08a54 6a5a34 c8b080|speckle 12|0.65 0.8 0.85|To|-|1|Small, spiny and slimy, and somehow always the one that bites.
+Bluegill|perch|4a78a0 2a3a4a e89a48|stripes 7|0.7 1.2 0.85|To|spr-aut 7-20|1|The father guards a nest of gravel that he fanned clean with his tail.
+Pumpkinseed|perch|e8a040 2a9ab0 f0c860|spots 9|0.65 1.15 0.8|To|spr-aut 7-20|2|Orange with blue scribbles, and it crunches snails with teeth in its throat.
+Largemouth Bass|perch|7a9a4c 2e3a24 b0b878|lines 2|1.2 1.05 1.15|To|spr-aut 5-21|2|Tries to swallow frogs, ducklings and anything painted by an angler.
+European Bass|perch|b8c4cc 5a6a78 e4e8ea|-|1.25 0.85 0.9|Tf|spr-aut|2|Can live for over twenty years and grows as if it knew.
+Gilt-head Bream|perch|c8ccc8 e8b838 a8a8b0|lines 6|0.95 1.2 0.85|Tf Vf|sum-aut 7-20|2|Wears a gold band between its eyes, and most start as males and end as females.
+Red Snapper|perch|f05a4c c83a34 f89a88|fade 1|1.05 1.15 1|If|-|2|Regularly served in restaurants while being some other fish entirely.
+Barramundi|perch|8c9c90 3e4a44 e8c878|-|1.35 1.05 1.05|Jf|-|3|Nearly every one is born male and becomes female after a few years.
+Banded Archerfish|perch|ecece0 26241e e8d070|stripes 5|0.75 1 0.75|Jf|7-19|3|Shoots insects off leaves with a jet of water and allows for refraction.
+Golden Redfish|perch|f07838 a83424 f8a870|belly 1|1 1 1.1|Sf Tf|-|2|Gives birth to live young, tens of thousands at a time. Sends no cards.
+Wreckfish|perch|5a4e48 332c2a 8a7a70|blotch 5|1.2 1.25 1.3|Vf|-|4|Young ones drift for years under floating wreckage, then move to a cave.
+
+# carp
+Common Carp|carp|b08a40 7a5a2c c87a40|checks 14|1.1 1 1.05|To|-|1|Rummages in the mud with its mouth and spits out what it did not order.
+Mirror Carp|carp|9a7038 e8d08c 6a4a34|blotch 6|1.05 1.15 1.15|To|-|2|Has a few huge scales and a lot of bare skin, as if the tiler had left.
+Tench|carp|5e7a30 a89a3c 3a4a28|-|0.95 0.95 1.1|To|spr-aut 18-8|2|Tiny scales, thick slime and small red eyes. A bar of soap with opinions.
+Common Bream|carp|c0a870 8a7a5c 5a5450|-|0.95 1.4 0.65|To|-|1|Flat as a tray. In spring the males grow warts to look their best.
+Roach|carp|bcc8d0 6a7a88 e85a34|-|0.8 1 0.75|To|-|1|Red eyes, red fins, and present in every pond in Europe that has a bench.
+Rudd|carp|e0b84c 8a7a30 f03a28|lines 5|0.75 1.1 0.75|To|spr-aut 7-20|1|Its mouth points upward, because it dines at the surface.
+Crucian Carp|carp|c89030 6a4a20 a86a30|fade 1|0.75 1.3 0.95|To So|-|2|Survives months without oxygen under the ice by turning sugar into alcohol.
+Goldfish|carp|ff8420 fcf0dc ffb060|blotch 3|0.65 0.95 0.9|To|-|3|Remembers things for months. The three seconds are a rumor, it recalls.
+Golden Orfe|carp|f8b450 fce8c0 f88a50|speckle 5|1.2 0.8 0.8|To|spr-aut 7-20|3|A garden version of the ide, bred to be easy to find. It came out nervous.
+Milkfish|carp|d4e0e8 5a7a90 a8bcc8|-|1.4 0.85 0.85|If Jf|-|2|No teeth at all, a diet of algae, and still up to six feet long.
+Tarpon|carp|e8eef4 3a5a78 8a9cac|checks 10|1.5 1.05 1|Jf If|-|4|Gulps air from the surface like a customer, and leaps when offered a hook.
+
+# mackerel
+Atlantic Herring|mackerel|3a6a90 7ab0c8 eef2f4|-|0.8 1 0.9|Tf Sf|-|1|Herring appear to talk at night by releasing bubbles from the back end.
+Sardine|mackerel|4a9a9a 1e3a58 f0f0e4|spots 8|0.7 1 0.85|Tf Vf|-|1|Travels in shoals miles long. Being packed closely was its own idea.
+European Anchovy|mackerel|5a8a5c 8ab8d8 e0e8e8|lines 2|0.65 0.8 0.75|Tf Vf|spr-aut|1|Swims with its mouth wide open, which is all there is to the recipe.
+Garfish|mackerel|2ab088 1a5a6a f4f8f4|lines 3|1.5 0.65 0.65|Tf|spr-sum|2|Its bones are bright green. It is perfectly fine and puts everyone off.
+Flying Fish|mackerel|2c4cb0 6a8ae0 f8fafc|-|0.9 0.85 1.1|If|7-19|2|Can glide for over 600 feet, and always lands in water again, so far.
+Skipjack Tuna|mackerel|2e3e7c 1c2444 d0d4e0|-|1 1.3 1.25|If Vf|-|2|Wears its stripes on the belly, unlike everyone else, and never stops swimming.
+Atlantic Bluefin Tuna|mackerel|1c2c54 e8c840 c0ccd8|fade 1|1.5 1.4 1.4|Tf Vf|sum|4|Runs warmer than the sea and crosses the Atlantic as others cross a street.
+Great Barracuda|mackerel|7a8c98 2a3038 fcfcfc|bands 9|1.45 0.9 0.9|Rn If|-|2|Follows divers around out of plain curiosity, with all its teeth on show.
+Mahi-mahi|mackerel|2ac078 2a6ae0 f8dc3c|spots 10|1.3 1.35 0.85|If|-|3|Gold, green and blue, changing by the second, and grown up in five months.
+Sailfish|mackerel|3a50c8 7a5ad0 c8d8f0|stripes 10|1.5 1.1 1|If|7-19|5|Raises its sail to herd sardines, then takes turns with the others, politely.
+
+# salmon
+Rainbow Trout|salmon|7a9c7c f07a90 f0ece4|speckle 14|0.95 1 1|To|-|1|The ones that go to sea return much larger and are called steelhead.
+Brown Trout|salmon|a87838 5a2c1c f0d890|spots 9|0.85 1.05 1|To So|-|1|Has more spot patterns than there are streams, and each stream insists.
+Sea Trout|salmon|9cb0bc 2a3038 fafafa|speckle 7|1.15 1 1|Tf|spr-aut 19-6|3|A brown trout that went to sea, turned silver, and comes home at night.
+Brook Trout|salmon|4a6a48 e8dc8c f07838|veins 8|0.8 1.1 1.05|To So|-|2|Not a trout but a char, and only happy where the water hurts your hand.
+Lake Trout|salmon|5a625c d4d8c4 e8e4d0|blotch 9|1.3 1.1 1.15|So|-|2|Lives deep under the ice and may well be older than whoever caught it.
+Grayling|salmon|8a86b0 3a3458 d8d4e4|spots 4|0.9 1.15 0.85|So|7-18|3|Has a fin like a flag and is said to smell faintly of thyme.
+Sockeye Salmon|salmon|e03028 3a8a4a f07a60|fade 1|1.05 1.25 1.05|Sf|-|4|Silver at sea, red with a green head at home. Travel changes a fish.
+Northern Pike|salmon|6a8a3a e4e4a0 e8e8d0|spots 12|1.5 0.85 0.85|To So|-|2|Waits in the reeds like a log, except that logs seldom accelerate.
+Atlantic Cod|salmon|a89458 6a5830 f0ead8|speckle 10|1.2 1.25 1.25|Tf Sf|aut win|1|Has one whisker on its chin and grunts with its swim bladder.
+Polar Cod|salmon|8a9098 4c4648 dce4ec|-|0.65 0.85 0.8|Sf|-|1|Keeps antifreeze in its blood and hides in cracks of the sea ice.
+
+# reeffish
+Blue Tang|reeffish|2458e8 141c3c f8dc30|-|1.1 1 0.85|Rn|7-18|1|Has a blade as sharp as a scalpel folded away on each side of its tail.
+Royal Gramma|reeffish|9a3ad0 fcc82c c060e0|fade 1|0.75 0.75 0.85|Rn|7-18|3|Purple in front, yellow behind, and often upside down under a ledge.
+Cleaner Wrasse|reeffish|4ab0f0 14141c e0f0fc|lines 2|0.95 0.65 0.65|Rn|7-18|2|Runs a cleaning station with a queue. Some customers could swallow it whole.
+Rainbow Parrotfish|reeffish|e88a3c 38c898 30a8a0|fade 1|1.4 1.05 1.1|Rn|7-18|2|Eats coral and leaves sand. A good many beaches went through a parrotfish.
+Clown Triggerfish|reeffish|1e1e26 fcfcfc f8c030|spots 6|1.25 1.15 0.95|Rn|7-18|4|Locks itself into a crevice with a spine that works like a trigger.
+Red Lionfish|reeffish|b83428 fcece0 e87a60|stripes 12|1.05 1.1 1.4|Rn|17-8|2|All fins and venom, and in no hurry, as nobody ever pushes.
+Longnose Hawkfish|reeffish|fcf4ec e83838 f8a8a0|checks 9|0.95 0.65 0.75|Rn|7-18|3|A tablecloth with a snout. It perches on sea fans and watches the traffic.
+Banggai Cardinalfish|reeffish|d8dce0 1a1a20 3a3a48|stripes 3|0.65 1 0.75|Rn|-|4|Father carries the eggs in his mouth for weeks and skips every meal.
+Mandarinfish|reeffish|1c70d8 f88020 20b0a0|veins 7|0.7 0.7 1.1|Rn|17-20|4|Its blue is a real pigment, rare in animals. Wears slime instead of scales.
+
+# angelfish
+Emperor Angelfish|angelfish|2a50c0 f8dc40 fcfcf4|lines 10|1.1 1 1.05|Rn|7-18|3|Young ones have white rings instead of stripes and pass for another fish.
+Queen Angelfish|angelfish|38b0d0 fcd42c 2a50a8|checks 12|1.15 1.05 1|Rn|7-18|2|Has a spotted blue crown on its forehead, and eats sponges like a queen.
+Flame Angelfish|angelfish|f84820 2a1c50 f8a030|stripes 5|0.65 0.75 0.9|Rn|7-18|3|Four inches long, colored like a warning, and it keeps to the small holes.
+Moorish Idol|angelfish|fcf4c8 1c1a1c f89a2c|stripes 3|0.95 1.4 0.75|Rn|7-18|2|Has a streamer for a fin and a face like a very elegant badger.
+Spotted Scat|angelfish|a8a068 3a3a2c 7a7a50|spots 8|0.85 0.85 1|Jf|-|1|Swims in and out of rivers and eats anything at all, as its name admits.
+Lookdown|angelfish|dce8f0 a8bcd0 f0f4f8|-|0.85 1.3 0.65|If|-|3|Seen from the side it is a mirror. Seen from the front it is hardly there.
+John Dory|angelfish|b0a468 e0d49c 6a5c3c|spots 1|1.05 1.15 0.7|Tf|sum-aut|3|Wears a dark thumbprint on each side. Nobody has come forward.
+Opah|angelfish|8a9cd0 f03c34 f86a50|spots 11|1.4 1.2 1.2|Vf If|-|5|The first fish found to be warm-blooded all through. It flaps its fins to do it.
+
+# puffer
+Porcupinefish|puffer|d8b478 4a3420 fcf8ec|spots 8|1 1 1|Rn If|-|1|Swallows water until it is a ball of spikes. Dessert is then off the table.
+White-spotted Puffer|puffer|8c8464 fcfcf0 f0ece0|spots 12|0.85 0.8 0.85|Rn|-|4|Draws a perfect ringed circle in the sand, seven feet wide, to find a wife.
+Longhorn Cowfish|puffer|e8d85c 7ab8d8 f4f0b8|speckle 6|1.3 0.85 0.75|Rn|7-18|3|Has the horns of a cow, the shape of a parcel and the pace of the post.
+Green Spotted Puffer|puffer|a8d438 24281c fcfcfc|spots 7|0.65 0.7 0.7|Jf|-|1|Its teeth never stop growing, so it must keep on cracking snails.
+Lumpfish|puffer|5a7a7c 3a4a50 f0805c|speckle 9|1.1 1.15 1.1|Tf Sf|win spr|2|Holds on to rocks with a suction cup on its belly, and to its opinions.
+Ocean Sunfish|puffer|a8b0b8 6a747c dce0e4|blotch 4|1.35 1.5 0.65|Vf Tf|sum 7-19|5|Looks unfinished, weighs as much as a car, and sunbathes on its side.
+
+# eel
+European Conger|eel|5c5c6c 2c2c38 c8c4c8|-|1.4 1.2 1.2|Tf|20-5|2|Lives in shipwrecks and can grow longer than the person who meets it.
+Mediterranean Moray|eel|5a3420 f0c848 a87848|blotch 9|1.15 1.05 1.1|Vf|19-6|3|Wealthy Romans kept them as pets, and a few are said to have worn earrings.
+Giant Moray|eel|a87c44 3a2818 d8b888|speckle 9|1.5 1.35 1.35|Rn|18-7|4|Sometimes hunts together with a grouper, which has to come and ask.
+Ribbon Eel|eel|2468f0 fce038 4a8cf8|-|1.3 0.75 0.65|Rn|-|3|Starts black, turns blue as a male, and ends up yellow as a female.
+Spotted Garden Eel|eel|f0ece0 2a2828 fcfcf8|spots 11|0.8 0.65 0.65|Rn|7-18|1|Stands in the sand by the hundred like a lawn, and withdraws like one never would.
+Atlantic Wolffish|eel|6a7c98 2e3a50 a8b4c4|stripes 9|1 1.5 1.45|Sf Tf|-|2|Cracks sea urchins with its teeth, and grows a new set every year.
+Weather Loach|eel|b89048 5a4024 e8d4a0|lines 4|0.65 0.8 0.75|To|spr-aut|4|Gets restless when the air pressure drops, and is right more often than some.
+Oarfish|eel|dce4f0 f04040 f4f8fc|stripes 14|1.5 1.5 0.65|Tt It|-|5|The longest bony fish. It swims upright and probably started the sea serpent.
+
+# flatfish
+European Plaice|flatfish|8a6a40 f07a28 f0e0b0|spots 7|1 1 1|Tf|-|1|One eye moves over to the other side in its youth. Nobody mentions it.
+European Flounder|flatfish|8a9060 5a5c3c d8c870|blotch 6|0.9 1 0.85|Tf|-|1|Wanders far up rivers, lying down the whole way.
+Common Sole|flatfish|6e5244 3a2a26 c8a888|blotch 4|1.25 1 0.65|Tf|spr-aut 20-5|2|Lies buried by day and comes out at night to feel for worms with its face.
+Turbot|flatfish|b89a70 6a5238 e8c890|speckle 13|1 1.1 1.4|Tf|-|3|Nearly round and covered in bony knobs, and it has its own shape of kettle.
+Greenland Halibut|flatfish|4a4650 2a2832 c8d0d8|-|1.3 1.1 0.75|Sf|-|1|Dark on both sides, as it often swims upright like an ordinary fish.
+Atlantic Halibut|flatfish|5e6a58 3c4438 f0f0e0|veins 6|1.5 1.35 1.1|Sf Tf|-|4|Among the largest of flatfish, at times the size of a door, and as chatty.
+Peacock Flounder|flatfish|c8a478 2a80f0 f0f0b0|spots 9|0.95 0.95 1.15|Rh|-|2|Matches any seabed within seconds, and once managed a checkerboard fairly well.
+Wide-eyed Flounder|flatfish|3e3a3e 5aa8e0 fcdc80|spots 5|0.7 0.9 0.95|Vf|-|2|The male has eyes set far apart, and so sees almost everything but the point.
+
+# shark
+Small-spotted Catshark|shark|d0a878 5a3820 fcf4e4|speckle 16|0.8 0.85 0.85|Tf|-|1|Curls into a ring when picked up, like a cat, and is sandpaper all over.
+Spiny Dogfish|shark|7a8490 b0b8c0 f0f0ec|spots 4|0.9 0.8 0.8|Tf Sf|-|1|Pregnant for almost two years, which is longer than an elephant would like.
+Blacktip Reef Shark|shark|b89c80 1e1c20 fcfcfc|fade 1|1.05 0.95 0.95|Rn|-|1|Patrols water so shallow that its back fin is sunburnt. It can tan.
+Epaulette Shark|shark|e0c090 382a20 f8ecd8|spots 6|0.95 0.65 0.75|Rh|18-6|2|Walks on its fins from pool to pool at low tide, holding its breath.
+Zebra Shark|shark|f0dc88 4a3018 fcf8e0|spots 10|1.4 0.9 1|Rn|-|3|Has spots. The stripes are only for the young ones, who got there first.
+Bull Shark|shark|8a8c8c 5c5e62 e8e8e4|-|1.1 1.2 1.35|Jf|-|3|Moves into rivers as it pleases, and has been met far up the Amazon.
+Scalloped Hammerhead|shark|9a8468 6a5644 f4f0e8|belly 1|1.3 1.1 1.05|Vf|19-6|4|Sees all the way around, above and below, but not the tip of its nose.
+Greenland Shark|shark|4a4c50 6c6e70 7a7c7c|blotch 7|1.5 1.15 1.3|Sf|-|5|May live for centuries at a mile an hour. The two are thought to be related.
+
+# ray
+Thornback Ray|ray|b08c5c 6a5030 e4d0a8|veins 7|0.95 1 1|Tf|spr-aut|2|Has thorns with button-like bases, and eggs that look like small purses.
+Bluespotted Ribbontail Ray|ray|c8a040 2a90fc 4ab0f8|spots 8|0.8 0.95 0.85|Rh|18-7|2|Hides under sand but leaves the bright blue dots on. It has a stinger to spare.
+Spotted Eagle Ray|ray|34405c f4f8fc 1c2030|spots 13|1.05 0.9 1.3|Rn|-|3|Digs for clams with a snout like a shovel, then leaps out of the water.
+Reef Manta Ray|ray|202430 f0f4f8 181a24|belly 1|1 0.85 1.5|Rn|-|4|Has the largest brain of any fish and visits cleaners by appointment.
+Mangrove Whipray|ray|8a7c78 fcf4e8 3a3030|spots 6|1.1 1 1.1|Jf|-|2|Rests among mangrove roots at high tide with a tail far longer than itself.
+Marbled Electric Ray|ray|a8643c 5a2c1c d08c60|blotch 8|0.75 1.3 0.8|Vf|19-6|3|Gives up to 200 volts. The Romans prescribed one, once, for a headache.
+Starry Skate|ray|c89c80 4a3830 9a7060|speckle 11|0.85 1.1 0.95|Sf Tf|-|2|Has star-shaped thorns down its back and no objection to freezing water.
+
+# seahorse
+Short-snouted Seahorse|seahorse|8a5c3c d8b888 5a3a28|-|0.9 0.85 1|Tt|-|3|A poor swimmer, so storms carry it ashore. It would like to go back.
+Tiger Tail Seahorse|seahorse|f0cc3c 2a2420 f8e890|bands 10|1 1.1 0.9|Rn|-|2|Couples greet each other every morning with a dance, and then part until the next.
+Thorny Seahorse|seahorse|d88c7c f0d8b0 a84a50|bands 6|1.1 1.05 1.1|Rn|-|3|Covered in spikes, like all who have to stay put and be pleasant.
+Pygmy Seahorse|seahorse|e8b0c0 e83c5c f8e0e8|spots 9|0.65 0.65 0.7|Rn|-|4|Under an inch long. It was found by accident, on a coral in a laboratory.
+Weedy Seadragon|seahorse|c84c38 7a50b8 f8d050|spots 7|1.35 1.2 1|It|-|4|Father carries the eggs on his tail. Lives nowhere but southern Australia.
+Leafy Seadragon|seahorse|b8b038 7a9c38 e8d878|stripes 7|1.4 1.35 1.45|Rn|-|5|Drifts about as seaweed and steers with fins that you can hardly see.
+
+# jellyfish
+Moon Jelly|jellyfish|dce4fc b8b4e8 e08cc8|-|1 0.8 1|Tb Tt|spr-aut|1|Is 95 percent water, and the four pink rings are not eyes.
+Compass Jelly|jellyfish|f0dcb0 a8582c d8a078|stripes 12|1 1 0.95|Tt|sum|2|Has the lines of a compass on top, and drifts wherever it is taken.
+Barrel Jelly|jellyfish|c8d8d4 6a58c0 e8e0d0|-|1.4 1.4 1.4|Tt|spr-sum|3|As wide as a dustbin lid, with frilly arms and no harm meant.
+Lion's Mane Jelly|jellyfish|d8642c f0a040 8a2c2c|fade 1|1.45 0.95 1.45|Sb Sf Tt|sum-aut|3|Its threads can be longer than a blue whale. The rest is quite modest.
+Mauve Stinger|jellyfish|c070b8 e8a0c8 8a4a9c|speckle 11|0.75 0.9 0.8|Vb Tt|sum-aut|2|Glows at night when jostled by waves, and stings when jostled by you.
+Upside-down Jelly|jellyfish|8a9c6c d8e4b0 5a7048|blotch 7|1.05 0.65 1.1|Rh Jb|-|2|Lies on its back in the shallows to give its algae a tan.
+Portuguese Man o' War|jellyfish|7a8cf0 3448c0 f090c8|-|0.85 1.3 0.7|It Ib Tt|sum-aut|4|Not one animal but a whole colony, each with a job. None of them steer.
+Immortal Jelly|jellyfish|f0f8fc e8f0f0 f03c38|-|0.65 0.75 0.65|Rn|-|5|When old or hurt it turns back into a baby and starts over. Results vary.
+
+# octopus
+Common Octopus|octopus|b8683c f0d0b0 f0d048|speckle 10|1.1 1 1.1|Tf Vf|-|1|Has three hearts, blue blood, and a brain that is partly in its arms.
+Common Cuttlefish|octopus|8c7058 ecdcc0 2a2820|stripes 11|1.2 0.75 0.8|Tf|spr-sum|2|Its pupils are shaped like a W, and it changes color without seeing any.
+Blue-ringed Octopus|octopus|e8c458 2470f8 6a4a20|spots 6|0.65 0.7 0.65|Rh|-|4|The rings light up when it is cross. It is small and always means it.
+Mimic Octopus|octopus|f4ecdc 5a3824 2a1c14|stripes 9|1 0.65 1.35|Rh|7-18|4|Plays flatfish, sea snake and lionfish, whichever the audience fears most.
+Coconut Octopus|octopus|6c3034 d8e4f0 e8b080|veins 8|0.8 0.85 0.85|Rh|-|3|Carries coconut halves across the sand and shuts itself in when bothered.
+Giant Pacific Octopus|octopus|c83c28 f8dcd0 f8f0d0|blotch 5|1.5 1.35 1.5|Sf|-|3|The largest octopus. In aquariums it has been known to unscrew the lid.
+Hawaiian Bobtail Squid|octopus|c0a498 8a4038 58c8d8|speckle 18|0.7 1.05 0.7|Rn|20-5|3|Houses glowing bacteria, so that it casts no shadow in the moonlight.
+
+# crab
+Shore Crab|crab|5a7a40 8a9c50 c8904c|speckle 11|0.85 0.95 0.9|Tb|-|1|Walks sideways, eats everything, and has emigrated to most continents.
+Edible Crab|crab|c0683c 2a1c1c a84c30|-|1.35 1 1|Tf|-|1|Edged like a pie, which has not helped its position.
+Hermit Crab|crab|e8a078 d0583c f0c8a8|bands 5|0.65 1.25 0.95|Tb Ib|-|1|They line up by size, and then everyone moves into the next bigger shell.
+Fiddler Crab|crab|2c3c5c f88c34 c84c40|blotch 5|0.75 0.9 0.8|Jb|7-18|1|The male has one enormous claw and waves it at everyone, all day long.
+Mud Crab|crab|3c5648 486c98 6a7a50|-|1.45 1.1 1.15|Jb Jf|18-6|2|Has claws like a nutcracker and a burrow under the mangrove roots.
+Horned Ghost Crab|crab|f0e4c4 fcf8ec d8c090|-|0.7 1.1 0.8|Ib|18-7|1|One of the fastest things on eight legs, and gone before you say crab.
+Coconut Crab|crab|4a4078 7a4468 a85c48|veins 6|1.2 1.45 1.5|Ib|19-5|4|The largest animal with jointed legs on land. It does open coconuts.
+Snow Crab|crab|d89464 f0d0a8 e8b080|-|0.95 0.85 1.4|Sf|-|1|Mostly legs. It walks the cold seabed as if on stilts.
+Red King Crab|crab|b82c34 8a1c28 d85848|speckle 7|1.3 1.35 1.45|Sf|-|4|Not a true crab but a relative of the hermit that gave up on shells.
+Sally Lightfoot|crab|f04c24 f88c70 48a8c0|speckle 8|1 0.85 1.05|Vb|7-19|1|Black when young, for the lava, then red, for everyone else.
+Boxer Crab|crab|f8dcc0 f890b0 8a3830|checks 6|0.65 0.8 0.7|Rh|-|3|Holds a small sea anemone in each claw and shakes them at trouble.
+
+# lobster
+European Lobster|lobster|28407c 1c2c5c d84c34|speckle 9|1.2 1.1 1.1|Tf|spr-aut 19-6|3|Blue all its life. The red is only what the pot leaves over.
+Norway Lobster|lobster|f8a47c f8d4bc e8704c|bands 5|0.85 0.75 0.75|Tf Sf|-|1|Known as langoustine on menus, where it costs more.
+Northern Prawn|lobster|f87c80 fcb0a8 f8c8c0|-|0.65 0.65 0.65|Sf Tf|-|2|Starts life as a male and becomes a female later, as many prawns do.
+Slipper Lobster|lobster|a87850 7a4c34 9058a8|speckle 13|1 0.75 1.4|Vf|20-5|3|Has two flat plates where others have feelers, like a bulldozer in doubt.
+Caribbean Spiny Lobster|lobster|b86048 f4e8b8 4a2c30|spots 6|1.35 1 1|Rh If|19-6|2|Marches over the seabed in single file, feelers on the one in front.
+Peacock Mantis Shrimp|lobster|28a868 f04828 3878e0|spots 5|0.9 0.95 0.95|Rh|-|4|Punches so fast that the water around its fist boils for a moment.
+Noble Crayfish|lobster|5a3c2c c8483c 7a5038|-|0.7 0.9 0.9|To|sum-aut 20-5|4|A river nobleman with red undersides to its claws and very clean habits.
+
+# urchin
+Sea Potato|urchin|d8c094 f0e4c4 a89068|-|1.05 0.75 0.95|Tb|-|2|A furry urchin that lives in the sand. It has the looks and pace of its name.
+Long-spined Urchin|urchin|1c1828 2a2438 f08c40|-|1 1.5 1|Rh|-|1|Swings its spines toward any shadow that falls on it. Do not cast one.
+Slate Pencil Urchin|urchin|7a2c30 e87058 d8c0a0|-|1.15 0.9 1.15|Rh|18-6|3|Its fat spines used to write on slates, and still look unsharpened.
+Sand Dollar|urchin|b8a0b8 d8c8d0 8a7088|-|1 0.65 1.1|Ib|-|1|Young ones swallow heavy grains of sand so as not to be swept away.
+Purple Sea Urchin|urchin|5c3080 9a50c0 e8d8e8|-|0.85 0.9 0.85|Vb Tb|-|1|Slowly grinds itself a hollow in the rock and may then grow too big to leave.
+Green Sea Urchin|urchin|7a9c50 a8c878 e8e8c8|-|0.75 0.8 0.75|Sb Tb|-|2|Chews with five teeth in a circle, an arrangement called Aristotle's lantern.
+
+# starfish
+Common Sunstar|starfish|d83c50 f8c8a8 f8e8c8|bands 4|1.2 1 1.2|Sf Tt|win|3|Has up to fourteen arms and uses them mainly on other starfish.
+Cushion Star|starfish|a8a868 d8c890 e8dcb0|speckle 9|0.7 1.25 0.7|Tb|-|2|Small, plump, and born male. It becomes a lady at about four.
+Common Brittle Star|starfish|8c5878 d8a878 e8d0c8|bands 9|0.85 0.65 0.85|Tb|-|1|Lets go of an arm in an argument and grows another when it is over.
+Northern Basket Star|starfish|f0b890 c87850 f8e0c8|bands 12|1.45 0.75 1.45|Sf|-|5|Its arms branch until they are a net, and then it waits for dinner to drift in.
+Blue Sea Star|starfish|3058e0 5a80f8 8aa0e0|-|1.1 0.9 1.1|Rh|-|2|Leave it one arm and, given time, it can grow all the rest back.
+Crown-of-thorns Starfish|starfish|7a6898 f06838 e8c878|speckle 10|1.35 1.2 1.35|Rh|-|3|Pushes its stomach out over the coral and digests the reef where it stands.
+Chocolate Chip Star|starfish|e8c498 4a2818 f0e0c8|-|1 1.15 1|Ib Rh|-|1|The dark knobs are horns against hungry fish. They fool only bakers.
+Spiny Starfish|starfish|7a90a0 e0ecf0 f0d8a8|spots 10|1.25 0.95 1.25|Vb Tb|-|2|Each spine sits in a ring of tiny pincers that keep the back swept.
+
+# scallop
+Queen Scallop|scallop|e88c78 fce4d0 c86050|bands 4|0.8 0.9 0.8|Tb|-|2|Swims by clapping its shells, and applauds itself the whole way.
+Common Cockle|scallop|e8d8b0 b89868 8a6c44|bands 5|0.75 1.3 0.75|Tb|-|1|Can jump several inches with its foot. It does not say when.
+Iceland Scallop|scallop|c85048 f0b8a0 7a2c30|bands 6|1 0.85 1.05|Sb|-|2|Carries rings of growth like a tree, one for each very cold winter.
+Lion's Paw|scallop|f08038 a83820 6a2418|blotch 4|1.3 1.05 1.25|Ib|-|4|Has knuckles on its ribs and looks ready to be shaken.
+Spiny Oyster|scallop|b03468 f8d0d8 682040|stripes 9|1.05 1.4 1.05|Vb|-|3|Stone Age traders carried its shells halfway across Europe as jewelry.
+Flame Scallop|scallop|f83020 fcd8c0 f87858|-|0.9 1 0.95|Rh|-|2|A band of tiny mirrored spheres along its lip flashes like bad wiring.
+Giant Clam|scallop|38a0a8 684cc0 d8d8c8|veins 6|1.5 1.35 1.45|Rh|-|4|Can live for a hundred years in one spot, farming algae in its lips.
+
+# conch
+Common Whelk|conch|d8c8a0 f8f0d8 a89878|bands 8|0.8 0.95 0.75|Tb Sb|-|1|Its empty egg cases were once used by sailors as sponges for washing.
+Queen Conch|conch|f0d4a8 f88c98 d8a070|-|1.25 1.1 1.25|Ib Rh|-|3|Hops along on one foot and peers about with eyes on stalks.
+Horse Conch|conch|d8783c f89848 a85428|bands 6|1.5 0.95 0.95|It|-|4|Grows to about two feet, eats other snails, and has a bright orange foot.
+Purple Dye Murex|conch|c0a88c 9c4890 7c6450|bands 5|0.85 1.05 0.95|Vb|-|3|It took thousands of them to dye one hem purple, and the workshop stank.
+Common Spider Conch|conch|a87048 fce0c0 5c3828|speckle 8|1.1 0.8 1.5|Rh|-|2|Its long fingers of shell keep it from being rolled over by the waves.
+Crown Conch|conch|58403c f4e4cc c8a088|bands 4|0.7 1.2 0.8|Jb|18-7|3|Creeps between mangrove roots at night, wearing a crown and hunting oysters.
+Triton's Trumpet|conch|c88850 f88830 5c2c1c|checks 11|1.5 1.15 1.1|Rh|-|5|Hunts the crown-of-thorns, which flees at the smell. Also works as a horn.
+
+# spiral
+Common Tower Shell|spiral|d8a878 a87048 f0dcc0|bands 12|0.95 0.75 0.75|Tb|-|1|Sits buried in mud and lets its dinner drift in with the water.
+Common Wentletrap|spiral|c8ac94 fcf4e8 7c5c4c|stripes 8|0.75 0.85 0.8|Tt|-|3|Its name is Dutch for a spiral staircase. Nobody has been up yet.
+Pelican's Foot|spiral|b88c70 e8d0b8 fcece0|bands 7|0.8 0.95 1.35|Tt|-|3|When grown up its shell spreads into a webbed foot. It still cannot swim.
+Common Cerith|spiral|8c8478 4c4440 e0d8c8|speckle 11|0.8 1 0.95|Vb|-|1|Covered in small knobs and usually, on closer inspection, let to a hermit crab.
+Marlinspike Auger|spiral|f8ecd8 d87830 e8c8a0|spots 12|1.5 0.8 0.8|Ib|-|2|Named after the tool sailors use to pry open knots in rope.
+Mangrove Horn Snail|spiral|4c3830 2c2220 8c7060|bands 14|1.1 1.1 1.1|Jb|-|2|Grazes on mud at low tide with thousands of others, in no particular order.
+Precious Wentletrap|spiral|fcf8f4 e8d4cc f8e4dc|-|1.05 1.4 1.4|It|-|5|Once so costly that, it is told, fakes were made of rice paste.
+
+# cowrie
+Spotted Cowrie|cowrie|e8b8a8 6c4038 fcf4f0|spots 3|0.65 0.8 0.75|Tb|-|2|Barely half an inch long and counted as lucky, mostly by those who find it.
+Money Cowrie|cowrie|f8e88c e8c050 fcfcf0|-|0.7 0.75 0.85|Ib|-|1|Was money on three continents. The exchange rate has gone quiet.
+Snakehead Cowrie|cowrie|4c2c20 f0e0c8 c8a898|speckle 14|0.8 0.9 0.95|Ib Vb|-|2|Clings to rocks in the worst of the surf, for the peace and quiet.
+Tiger Cowrie|cowrie|f0e4d4 3c2824 fcf8f4|spots 7|1.35 1.2 1.2|Rh Ib|-|3|Spotted, not striped. The animal polishes its own shell by hugging it.
+Flamingo Tongue|cowrie|f8c888 e87038 fcf0e0|spots 5|1.05 0.7 0.7|Rh|-|2|The pattern is only skin. Underneath is a plain shell in cream.
+Egg Cowrie|cowrie|fcfcfc e8e4e0 a84c38|-|1.2 1.1 1.05|Rh|-|3|White outside, rusty inside, and the animal that lives there is jet black.
+Golden Cowrie|cowrie|f08838 fcecd8 f8d8c0|-|1.3 1.3 1.25|Rh|20-5|5|In Fiji only chiefs wore it. It hides in caves and leaves them to it.
+
+# coral
+Cold-water Coral|coral|fcecdc f8b090 8c8c8c|-|1 1.05 1|Tf Sf|-|4|Builds reefs in the dark at a rate of perhaps an inch in five years.
+Pink Sea Fan|coral|f07c98 fcc0cc 787878|-|1.2 1.1 0.65|Tt|-|3|Grows across the current like a net and gains half an inch a year.
+Yellow Tree Coral|coral|f8b828 fce880 58504c|-|0.9 1.35 0.9|Vf|-|3|Needs no sun, so it lights up walls of lava where no diver has been.
+Staghorn Coral|coral|c89868 fcf4e4 b0a898|-|1.05 1.2 1.05|Rh|-|1|Grows up to eight inches a year, which for a coral is a gallop.
+Blue Coral|coral|5870b8 a8bce8 98a0a0|-|0.8 1 1.2|Rh|-|3|Its skeleton is blue right through, thanks to iron salts and good taste.
+Elkhorn Coral|coral|a8703c f0d8a0 c0b498|-|1.4 0.9 1.4|Rh It|-|3|A piece snapped off by a storm can take hold and become a new colony.
+
+# braincoral
+Symmetrical Brain Coral|braincoral|c8a844 7c8c3c 9c9484|-|1 1 1|Rh|-|1|Forms almost perfect domes. All that wrinkling, and not one thought.
+Boulder Brain Coral|braincoral|a87c50 5c6c4c 8c8478|-|1.4 1.3 1.4|Rh|-|2|Some domes are several hundred years old and grew by half an inch a year.
+Grooved Brain Coral|braincoral|d8b898 6c4c38 a89c90|-|1.1 0.85 1.1|Rh|-|1|At night it puts out rows of tentacles and has a late supper.
+Maze Coral|braincoral|98a0a8 385c50 787068|-|1.2 0.75 0.95|Rh|-|3|Has walls, valleys and dead ends, and not a single exit.
+Open Brain Coral|braincoral|e84870 38b87c c0b4a8|-|0.75 0.7 0.9|Rh|-|4|Begins attached, then lets go and lives loose on the sand, swelling at noon.
+Rose Coral|braincoral|5c8c48 c8d888 b0a088|-|0.65 0.9 0.65|It Rh|-|2|A small loose coral that can right itself after a wave has turned it over.

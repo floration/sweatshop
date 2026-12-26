@@ -1,6 +1,8 @@
 // ui.h - the interface: white glossy panels on a picture 720 units high. Buttons work with the mouse, the arrow keys and a controller.
 #pragma once
 #include "render.h"
+#include "items.h"
+static inline int sheetIcon(int n) { return n - IC0 + ITEMS; }      // where one of the IC_ pictures is on the icon sheet, counted from its first picture
 
 struct Col { float r, g, b, a; };
 static inline Col col(u32 rgb, float a = 1) { return { (rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f, a }; }
@@ -15,7 +17,9 @@ struct Ui {
     void shade(float x, float y, float w, float h, float r, float a) { box(x - 5, y - 2, w + 10, h + 12, r + 8, col(0x12303f, a), 3); }
     void panel(float x, float y, float w, float h, float r = 22, float a = 1) { shade(x, y, w, h, r, 0.34f * a); box(x, y, w, h, r, col(PANEL, 0.97f * a)); box(x, y, w, h, r, col(0xbfe0ee, a), 5); }
     void pill(float x, float y, float w, float h, u32 c = PANEL, float a = 0.96f) { shade(x, y, w, h, h / 2, 0.24f * a); box(x, y, w, h, h / 2, col(c, a), c == PANEL ? 0 : 4); }
-    void icon(int n, float x, float y, float s, float a = 1, float flat = 0, u32 c = 0x9fb6c2) { const float px = (n % 8) / 8.0f, py = (n / 8) / IC_ROWS, e = 0.5f / 1024, g = 0.5f / (128 * IC_ROWS); Col q = col(c, a); quad(x, y, x + s, y + s, px + e, py + g, px + 0.125f - e, py + 1 / IC_ROWS - g, q, flat, 0, 0, 2); }
+    void icon(int n, float x, float y, float s, float a = 1, float flat = 0, u32 c = 0x9fb6c2) {
+        if (n >= IC0) n = sheetIcon(n); else if (n >= ITEMS) { n -= ITEMS; const int per = Renderer::KROW * Renderer::KROW, k = n % per; const float w = 1.0f / Renderer::KROW, e = 0.5f / Renderer::KSHEET, px = k % Renderer::KROW * w, py = k / Renderer::KROW * w; quad(x, y, x + s, y + s, px + e, py + e, px + w - e, py + w - e, col(c, a), flat, (float)(n / per), 0, 11); return; }
+        const float px = (n % 8) / 8.0f, py = (n / 8) / IC_ROWS, e = 0.5f / 1024, g = 0.5f / (128 * IC_ROWS); Col q = col(c, a); quad(x, y, x + s, y + s, px + e, py + g, px + 0.125f - e, py + 1 / IC_ROWS - g, q, flat, 0, 0, 2); }
     void photo(int n, float x, float y, float w, float a = 1) { quad(x, y, x + w, y + w * 0.75f, 0, 0, 1, 1, col(0xffffff, a), (float)n, 0, 0, 6); }      // 4 wide, 3 high
     void sky(int id, float x, float y, float r, float blur, float a) { quad(x - r * 1.28f, y - r * 1.28f, x + r * 1.28f, y + r * 1.28f, -1.28f, 1.28f, 1.28f, -1.28f, col(0xffffff, a), (float)id, blur, 0, 7); }      // something in the sky around x, y; it gives its own light
     void skyPhoto(int id, float x, float y, float w, float blur, float a = 1) { quad(x, y, x + w, y + w * 0.75f, -1, 0.75f, 1, -0.75f, col(0xffffff, a), (float)id, blur, 0, 10); }

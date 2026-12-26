@@ -1,6 +1,7 @@
 // items.h - everything that can be found and everything that can be bought. Prices and texts live here and nowhere else.
 #pragma once
 #include "base.h"
+#include "pack.h"
 
 enum How { H_HAND, H_NET, H_ROD, H_SHOVEL, H_PICK, H_DETECT, H_TRACK, HOWS };      // the last two: found with the metal detector, measured after a dart put it to sleep
 enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ANTLER, WATCH, PAINTING, MICROSCOPE, POTATO,
@@ -10,7 +11,9 @@ enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSH
     FOX, FENNEC, JAGUAR, POLARBEAR, GOAT, ITEMS };      // saves count on this order: new ones go to the end
 // size: the longest side in meters when it lies in the world. turn, tilt: how it is shown on a plinth, in degrees
 struct ItemDef { const char *key, *name, *line, *where; int value; How how; float size, turn, tilt; };
-static const ItemDef ITEM[ITEMS] = {
+struct WhenDef { float from, to; int seasons, sky, light; };      // light: the one a photo looks best in
+static const WhenDef& kindWhen(int i); static int kindWing(int i), kindWork(int i), itemValue(int i);      // the same for the finds that come in families, see kinds.h
+static const ItemDef BASE_ITEM[ITEMS] = {
     { "riverstone", "River Stone", "Rolled smooth by a stream that is long gone. Two veins of quartz run through it.", "Around the pond", 8, H_HAND, 0.38f, 0, 0 },
     { "iron", "Iron Ore", "Heavy, dark and rusty around the edges.", "Rocks in the quarry", 35, H_PICK, 0.40f, 0, 0 },
     { "copper", "Native Copper", "Pure metal, straight out of the rock. The green parts have seen some rain.", "Rocks in the quarry", 45, H_PICK, 0.40f, 0, 0 },
@@ -106,9 +109,8 @@ static inline int cutOf(int i) { return i == AMETHYST ? CUTAMETHYST : i == EMERA
 
 // When something is around. Things without an entry are there at any hour, all year, in any weather.
 enum { SPRING = 1, SUMMER = 2, AUTUMN = 4, WINTER = 8, WARM = 7, ALL_YEAR = 15 }; enum { ANY_SKY, IN_RAIN, CLEAR_SKY, AFTER_STORM }; enum { LOW_SUN, MOONLIGHT, RAINLIGHT };
-struct WhenDef { float from, to; int seasons, sky, light; };      // light: the one a photo looks best in
 static inline WhenDef whenOf(int i) {
-    switch (i) {
+    if (i >= ITEMS) return kindWhen(i); switch (i) {
     case APPLE: case PEAR: case MUSHROOM: return { 0, 24, WARM, ANY_SKY, LOW_SUN }; case SUNFLOWER: case STRAWBERRY: return { 0, 24, SUMMER, ANY_SKY, LOW_SUN }; case TULIP: case EGGSHELL: return { 0, 24, SPRING, ANY_SKY, LOW_SUN }; case PUMPKIN: case SALMON: return { 0, 24, AUTUMN, ANY_SKY, LOW_SUN }; case HOLLY: case MITTEN: return { 0, 24, WINTER, ANY_SKY, LOW_SUN };
     case MORPHO: return { 7, 19, WARM, ANY_SKY, LOW_SUN }; case BRIMSTONE: return { 6, 20, WARM, ANY_SKY, LOW_SUN }; case DRAGONFLY: return { 7, 20, WARM, ANY_SKY, LOW_SUN }; case LADYBUG: return { 5, 21, ALL_YEAR, ANY_SKY, LOW_SUN }; case STAG: return { 16, 8, WARM, ANY_SKY, LOW_SUN };
     case FIREFLY: return { 20, 3, SUMMER, ANY_SKY, MOONLIGHT }; case LUNAMOTH: return { 20, 5, WARM, ANY_SKY, MOONLIGHT }; case WINTERMOTH: return { 17, 8, WINTER, ANY_SKY, MOONLIGHT };
@@ -121,7 +123,7 @@ static inline std::string clockText(float h, bool minutes = false) { int m = (in
 static const char* SEASON[4] = { "Spring", "Summer", "Autumn", "Winter" };
 // "Only in summer, from 8 PM to 3 AM", empty for things that are always there
 static inline std::string whenText(int i) {
-    const WhenDef w = whenOf(i); std::string s; auto add = [&](const std::string& t) { s += s.empty() ? t : ", " + t; }; for (int k = 0; k < 4; k++) if (w.seasons == 1 << k) add(std::string("only in ") + (char)(SEASON[k][0] | 32) + (SEASON[k] + 1)); if (w.seasons == WARM) add("not in winter");
+    const WhenDef w = whenOf(i); std::string s; auto add = [&](const std::string& t) { s += s.empty() ? t : ", " + t; }; for (int k = 0; k < 4; k++) if (w.seasons == 1 << k) add(std::string("only in ") + (char)(SEASON[k][0] | 32) + (SEASON[k] + 1)); if (w.seasons == WARM) add("not in winter"); else for (int k = 0; k < 4; k++) if (w.seasons != ALL_YEAR && w.seasons >> k & 1 && !(w.seasons >> (k + 3) % 4 & 1) && w.seasons >> (k + 1) % 4 & 1) { int t = k; while (w.seasons >> (t + 1) % 4 & 1) t = (t + 1) % 4; add(std::string("from ") + (char)(SEASON[k][0] | 32) + (SEASON[k] + 1) + " to " + (char)(SEASON[t][0] | 32) + (SEASON[t] + 1)); }
     if (w.from != 0 || w.to != 24) add("from " + clockText(w.from) + " to " + clockText(w.to)); if (w.sky == IN_RAIN) add("when it rains"); if (w.sky == CLEAR_SKY) add("when the sky is clear"); if (w.sky == AFTER_STORM) add("washed up by a storm"); if (!s.empty() && s[0] >= 'a') s[0] = (char)(s[0] - 32); return s;
 }
 
@@ -136,7 +138,7 @@ static const WingDef WING[WINGS] = {
 static const int GATE_NEEDS = 4;      // the big gate in the hall, with Art, Science and Oddities behind it, stays locked until this many wings are open
 static const int WING_STEP = 25;      // the first wing is free, every further one costs this much more
 static inline int wingOf(int i) {
-    switch (i) {
+    if (i >= ITEMS) return kindWing(i); switch (i) {
     case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: case FIREFLY: case LUNAMOTH: case WINTERMOTH: case SCORPION: case HERCULES: return W_BUGS;
     case FOX: case FENNEC: case JAGUAR: case POLARBEAR: case GOAT: case DARTFROG: case SALAMANDER: return W_ANIMALS; case CHARFISH: case PEARL: case SEAHORSE: case CORAL: return W_SEA; case ORCHID: case EDELWEISS: return W_PLANTS; case RAPTORCLAW: case TUSK: return W_FOSSILS; case DESERTROSE: case OBSIDIAN: case SULFUR: return W_ROCKS;
     case OILLAMP: case JADE: return W_ARTIFACTS; case SKATE: case TYPEWRITER: case SHIPBELL: case RING: case MEDAL: return W_HISTORY; case BUST: return W_ART; case GRAMOPHONE: case SEXTANT: return W_SCIENCE; case OLDKEY: case TOYSOLDIER: return W_ODD;
@@ -150,8 +152,8 @@ static inline int wingOf(int i) {
 static const int SAMPLE[WINGS] = { MORPHO, KOI, ANTLER, SUNFLOWER, AMMONITE, AMETHYST, MASK, WATCH, PAINTING, MICROSCOPE, POTATO };
 
 enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, T_CAM, T_DET, T_DART, TOOLS };
-enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 12, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER, IC_TRUCK, IC_BIKE, IC_MOTOR, IC_HELMET, IC_PLANE, IC_MAP, IC_PAW, IC_WRENCH };
-static inline int toolIcon(int t, int level) { return t == 0 ? IC_HAND : t == T_DET ? IC_TOOL + 10 : t == T_DART ? IC_TOOL + 11 : IC_TOOL + (t - 1) * 2 + (level > 1); }      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
+enum { IC0 = 4000, IC_TOOL = IC0, IC_HAND = IC_TOOL + 12, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER, IC_TRUCK, IC_BIKE, IC_MOTOR, IC_HELMET, IC_PLANE, IC_MAP, IC_PAW, IC_WRENCH };
+static inline int toolIcon(int t, int level) { return t == 0 ? IC_HAND : t == T_DET ? IC_TOOL + 10 : t == T_DART ? IC_TOOL + 11 : IC_TOOL + (t - 1) * 2 + (level > 1); }      // the icon sheet: the first 92 finds, then (counted from IC0 on) net, wide net, rod, strong rod, shovel..., then these
 struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the brushes for the workbench
 static const Ware WARE[] = {
     { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
@@ -170,7 +172,7 @@ static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, {
 // Perfect is only for work done by hand in the office or the lab without a mistake: it sells for more, but in the museum it counts like restored.
 static const char* STATE[4] = { "As found", "Cleaned", "Restored", "Perfect" };
 static const float STATE_PRICE[4] = { 1.0f, 1.35f, 1.9f, 2.4f };
-static inline int restorePrice(int i) { return 5 + (int)(ITEM[i].value * 0.4f); }
+static inline int restorePrice(int i) { return 5 + (int)(itemValue(i) * 0.4f); }
 // The people in town who know about one kind of thing. Nobody has to talk to them. x, z: about where they stand, yaw: where they look
 struct SpecDef { const char *name, *hello, *work; int who; u32 wings; float x, z, yaw; };
 static const SpecDef SPEC[] = {
@@ -182,7 +184,7 @@ static const SpecDef SPEC[] = {
 static const int SPECS = sizeof SPEC / sizeof SPEC[0]; static const float SPEC_PAYS = 1.25f;      // for things from their own field
 static inline int specOf(int item) { for (int s = 0; s < SPECS; s++) if (SPEC[s].wings >> wingOf(item) & 1) return s; return 0; }
 // what they say about a thing nobody has found yet: everything one has to know to get it
-static const char* TIP[ITEMS] = {
+static const char* BASE_TIP[ITEMS] = {
     "Pebbles pile up around the pond in the south east. Just pick one up.", "Any pickaxe will do. Three hits on a rock in the quarry, up in the north west.", "In the same quarry rocks as iron, a little less often.", "Keep breaking quarry rocks. About one in five has it inside.", "Quarry rocks again, one in nine or so. They fill up after two minutes.", "The dark rocks have it, one in the quarry and three on the island. You need the steel pickaxe.",
     "Shake the apple trees west of the plaza.", "Shake the pear trees south of the plaza.", "It grows under the pines, in the woods to the west.", "Shake a pine, or look under one.", "They stand in the open meadows.", "Row to the island and shake a palm.", "All along the beaches in town.", "On the town's beaches, fewer than shells.", "Only on the island's beaches. You need the rowboat.",
     "It flies over the meadows. Hold Shift, walk up slowly, and swing the net from two steps away.", "Meadows, in town and on the island. The easy one to net.", "It sits on the two tree stumps, one south of the plaza and one in the west. Sneak, or it is gone.", "Always over the pond. Stand on the pier there and wait for it to stop.", "In the grass, on the ground. It hardly notices you.", "Only on the island, on the ground. Sneak up on it with a net.",
@@ -216,6 +218,22 @@ struct WorkDef { const char *name, *line; int price[3], icon; };
 static const WorkDef WORK[O_TOOLS] = {
     { "Chisel", "Knocks the last stone off fossils", { 120, 350, 900 }, IC_CHISEL }, { "Glue", "Puts pots, shells and bottles back together", { 120, 350, 900 }, IC_GLUE }, { "Polish", "Brings the shine back to metal", { 120, 350, 900 }, IC_POLISH },
 };
-static inline int workOf(int i) { switch (i) { case AMMONITE: case TRILOBITE: case TOOTH: case RAPTORCLAW: case TUSK: return O_CHISEL; case POT: case BOTTLE: case CONCH: case OILLAMP: case BUST: return O_GLUE; case SHIPBELL: case SEXTANT: case RING: case OLDKEY: case MEDAL: case GRAMOPHONE: case TYPEWRITER: case SKATE: case COIN: case WATCH: case MICROSCOPE: case MASK: case COPPER: case GOLD: case METEORITE: return O_POLISH; default: return -1; } }
+static inline int workOf(int i) { if (i >= ITEMS) return kindWork(i); switch (i) { case AMMONITE: case TRILOBITE: case TOOTH: case RAPTORCLAW: case TUSK: return O_CHISEL; case POT: case BOTTLE: case CONCH: case OILLAMP: case BUST: return O_GLUE; case SHIPBELL: case SEXTANT: case RING: case OLDKEY: case MEDAL: case GRAMOPHONE: case TYPEWRITER: case SKATE: case COIN: case WATCH: case MICROSCOPE: case MASK: case COPPER: case GOLD: case METEORITE: return O_POLISH; default: return -1; } }
 static inline int agesOf(int i) { return i == AMMONITE ? 180 : i == TRILOBITE ? 450 : i == TOOTH ? 67 : i == AMBER ? 40 : i == RAPTORCLAW ? 75 : 0; }      // million years; 0: nothing to date
 static const float DATED_PAYS = 1.25f; static const int SCOPE_PRICE[2] = { 400, 2400 };
+
+#include "kinds.h"
+static const WhenDef& kindWhen(int i) { return kind(i).when; } static int kindWing(int i) { return kind(i).wing; } static int kindWork(int i) { return kind(i).f->work; } static int itemValue(int i) { return ITEM[i].value; }
+static inline const char* tipOf(int i) { return species(i) ? kind(i).tip.c_str() : BASE_TIP[i]; }
+static inline bool fishy(int i) { return species(i) ? kind(i).f->move == MV_FLOAT && ITEM[i].how != H_HAND : ITEM[i].how == H_ROD || i == SEAHORSE; }      // hangs in the water: on a little post in the museum, swimming in a tank
+
+// ------------------------------------------------------------------ the halls. One wing holds sixteen cases with fourteen pieces each, in four rows; the numbers are the ones of tools\halls.py
+static const int HALL_ROWS = 4, HALL_COLS = 4, CASES = 16, PER_CASE = 14; static const float CASE_Z[HALL_ROWS] = { 18.4f, 15.0f, 11.6f, 8.2f }, CASE_X[HALL_COLS] = { -11, -4.9f, 4.9f, 11 }, CASE_L = 5.4f, CASE_D = 1.5f, HALL_X = 14.8f, HALL_N = 3.75f, HALL_S = 24.3f;      // the first case is front left, when coming in
+static const int FULL_WING = 100;      // this many pieces make a wing count as full
+static std::vector<int> HALL[WINGS]; static short SLOT[MAXK];      // which find goes where: the ones of a wing in order, and back
+static void loadHalls() { for (auto& h : HALL) h.clear(); for (int i = 0; i < KN; i++) { auto& h = HALL[wingOf(i)]; SLOT[i] = (short)h.size(); h.push_back(i); } for (int w = 0; w < WINGS; w++) if (HALL[w].size() > CASES * PER_CASE) fatal("Too many finds for one hall"); }
+static inline vec3 caseAt(int c) { return V(CASE_X[c % HALL_COLS], 0, CASE_Z[c / HALL_COLS]); }      // measured from the middle of the wing
+static inline vec3 slotAt(int n) { const int s = n % PER_CASE; return caseAt(n / PER_CASE) + V((s % 7 - 3) * 0.74f, s < 7 ? 0.80f : 1.15f, s < 7 ? 0.375f : -0.375f); }
+
+// ------------------------------------------------------------------ the big skeleton on the stand in the entrance hall. Its parts turn up seldom, while digging and mining
+static const int PARTS = 12; static const char* PART_NAME[PARTS] = { "skull", "lower jaw", "neck", "back", "left ribs", "right ribs", "pelvis", "left leg", "right leg", "arms", "front half of the tail", "tip of the tail" };

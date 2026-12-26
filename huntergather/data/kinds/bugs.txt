@@ -1,0 +1,229 @@
+# bugs, 190 finds, all caught with the net
+
+# butterfly
+Painted Lady|butterfly|e8862a 2a1d18 f4ead6|spots 6|1 1 1|Tn Dn Vn|spr-aut 8-18|1|Crosses whole continents, and never makes a fuss about it.
+Red Admiral|butterfly|3a2624 d8401f f8f4ea|bands 2|1.05 1 1|Tn Vn|spr-aut 9-18|1|Gets tipsy on fallen plums in autumn, and is entirely unashamed.
+Peacock Butterfly|butterfly|b8371f 241a1c 7fa6e0|eyes 1|1 1 1.05|Tn|spr-aut 9-18|1|Hisses by rubbing its wings together, which is a lot for a butterfly.
+Small Tortoiseshell|butterfly|f0702a 33221e f6d860|blotch 5|0.85 1 0.9|Tn Sn|spr-aut 9-18|1|Sleeps through the winter in sheds and wakes whenever the heating does.
+Cabbage White|butterfly|f6f4e4 3a3a38 3a3a38|spots 2|0.95 1 1|Tn In Vn|spr-aut 8-19|1|As a caterpillar it reads every cabbage in town from cover to cover.
+Orange Tip|butterfly|fbf7ec f58a24 6a8a3a|fade 1|0.8 1 0.9|Tn|spr 9-17|2|Only the males have the orange tips. The females are tired of explaining.
+Common Blue|butterfly|6f93ee 27305a f4f6ff|-|0.7 1 0.8|Tn Vn|spr-aut 9-18|2|Ants look after its caterpillar and are paid in something sweet.
+Speckled Wood|butterfly|6a4c34 ecd9a0 2a1c14|spots 7|0.85 1 1|Tn|spr-aut 9-18|2|Two males will spiral for minutes over the rights to one patch of sun.
+Monarch|butterfly|ee7d1c 1c1614 ffffff|veins 8|1.2 1 1.05|Tn Jn|aut 9-17|3|Flies to Mexico for the winter without ever having been there before.
+Owl Butterfly|butterfly|8a6238 e8c060 2a1c14|eyes 1|1.4 1 1.3|Jn|17-20|2|Wears the eyes of an owl and flies at dusk to make the most of them.
+Glasswing|butterfly|d8ebe8 7a3a24 f4f4ee|-|0.8 1 0.75|Jn|8-17|3|Tiny waxy pillars on its clear wings swallow the glare. Windows could learn.
+Paper Kite|butterfly|f2f2e6 262626 e8dc90|spots 9|1.35 1 1.1|In|8-18|2|Floats about like a scrap of newspaper, slowly, since it tastes awful.
+Queen Alexandra's Birdwing|butterfly|4fc48c 1c1c1a f0c830|bands 3|1.5 1 1.1|Jn|7-18|5|The largest butterfly there is. It needs a run-up and a clear schedule.
+Postman Butterfly|butterfly|1e1a1c e0283a f4e8b0|bands 1|1.1 1 0.75|Jn|7-17|1|Visits the same flowers on the same round every day, Sundays included.
+Eighty-Eight|butterfly|f0ece0 1c1c20 d82a34|bands 6|0.75 1 0.85|Jn|8-17|3|Has the number 88 written under its wings and has never said why.
+Polaris Fritillary|butterfly|c8703a 4a2a20 f6f0e4|checks 7|0.8 1 0.85|Sn|9-17|3|High Arctic summers are so short that growing up takes it two of them.
+Apollo|butterfly|f0f0e6 d8303a 3a3a3a|eyes 1|1.2 1 1.1|Sn|9-17|4|Furry, half transparent and at home on mountains. It drifts more than it flies.
+Pulelehua|butterfly|d8522a 1c1614 f8e8d0|blotch 3|1.05 1 1|Vn|9-17|3|One of just two butterflies native to Hawaii. It drinks the sap of koa trees.
+
+# pointed
+Comma|pointed|dc742a 4a2a18 2e211c|spots 6|0.85 1 1|Tn|spr-aut 9-18|1|Has a white comma under each hind wing and never finishes the sentence.
+Clouded Yellow|pointed|f2b428 2b2420 8a9a3a|-|0.85 1 0.9|Tn Vn|sum-aut 9-18|2|Turns up from the south in great numbers some years, and hardly at all in others.
+Map Butterfly|pointed|3a2a26 f0e4cc 5a3a28|bands 2|0.75 1 0.85|Tn|spr-sum 9-18|2|Orange in spring and black in summer. Science once took it for two species.
+Purple Emperor|pointed|4c3cb4 f0ece4 2a2230|bands 1|1.2 1 1.1|Tn|sum 10-17|4|Rules the oak tops, ignores all flowers, and comes down for dung.
+Great Orange Tip|pointed|f8f0dc ff8a20 5a4a3a|fade 1|1.3 1 1.05|In|8-17|3|Carries a poison also found in cone snails. Neither side will comment.
+Dead Leaf Butterfly|pointed|3a62b4 e88a2a 5a4028|bands 1|1.15 1 1.15|Jn|8-17|3|Shuts its wings and is a dead leaf, down to the midrib and the mold.
+Northern Clouded Yellow|pointed|e87a34 5a3a24 b8b060|fade 1|0.8 1 0.8|Sn|10-16|3|Flies low over the tundra to keep out of the wind, like anybody sensible.
+Cleopatra|pointed|f4e850 ff9a30 dcd890|blotch 1|1 1 1.05|Vn|9-18|2|A cousin of the brimstone that went south and came home with a blush.
+Desert Orange Tip|pointed|fdf6ea e0502a 3a3230|spots 3|0.7 1 0.8|Dn|8-17|1|Raises its caterpillars on caper plants and has never once thought of a salad.
+
+# swallowtail
+Old World Swallowtail|swallowtail|f2d450 1f1c1a 4a78c8|veins 7|1 1 1|Tn Sn Vn|spr-sum 9-18|3|Bother its caterpillar and out comes an orange horn that smells of bad fruit.
+Scarce Swallowtail|swallowtail|f8f0d4 3a2c26 e87a30|stripes 6|1.05 1 1.1|Tn Vn|spr-sum 9-18|3|Named by the British, who never see it. Everybody else calls it common.
+Zebra Swallowtail|swallowtail|dcece6 1e1e20 d83030|stripes 10|0.85 1 1.2|Tn|spr-sum 9-18|3|Raises its young on pawpaw leaves and will not hear of anything else.
+Sahara Swallowtail|swallowtail|ecc87a 3a2c1c 5a7ab0|bands 4|0.9 1 0.9|Dn|7-17|4|Meets others of its kind on hilltops. In the desert this takes patience.
+Pipevine Swallowtail|swallowtail|1f4f86 14161c ff8a30|-|1 1 0.95|Dn|7-18|2|Eats poison when young, tastes of it for life, and is copied by the harmless.
+Emerald Swallowtail|swallowtail|1f6a50 54e0b0 f0a050|bands 1|1.05 1 1|Jn|8-17|3|Not truly green. Tiny bowls on its scales mix yellow light with blue.
+Green Dragontail|swallowtail|b4ecd0 2a2a28 ffffff|bands 3|0.7 1 1.5|Jn|9-16|3|Mostly tail. Drinks at puddles and squirts the spare water out behind.
+Ulysses|swallowtail|2a7cf4 14161e 6ab4ff|-|1.25 1 1|In|8-17|2|Bright blue from above, brown from below, so it blinks as it flies away.
+Two-tailed Pasha|swallowtail|7a3e24 f0a030 8fb0e0|bands 2|1.1 1 1.1|Vn|10-18|4|Lives on strawberry trees, prefers rotting figs, and picks fights at noon.
+
+# moth
+Garden Tiger|moth|f4ead6 5a3220 e0562a|blotch 5|1 1 1|Tn|sum 22-4|2|Flashes red hind wings at trouble. Its caterpillar is a hearth brush.
+Death's-head Hawkmoth|moth|4a3a34 e0a838 8a6a48|bands 3|1.4 1 1|Tn Vn|sum-aut 21-4|4|Sneaks into beehives by smelling like a bee, and squeaks when picked up.
+Elephant Hawkmoth|moth|d8608c a0a040 e88aa8|bands 3|1.1 1 0.85|Tn|spr-sum 21-3|2|Pink and olive, and one of the few animals that sees color in the dark.
+Hummingbird Hawkmoth|moth|8a7a6c ee8a30 6a5c50|fade 1|0.9 1 0.75|Tn Vn|sum-aut 8-19|2|Reported as a hummingbird every summer, in countries that have none.
+Peppered Moth|moth|f2f0e8 2a2a2a e0dcd0|speckle 16|1 1 0.85|Tn|spr-sum 21-4|1|Went dark with the factory soot and pale again once the air cleared.
+Merveille du Jour|moth|96c890 1e2a22 dce8c8|blotch 7|0.85 1 0.85|Tn|aut 19-3|3|French for marvel of the day. It flies at night and looks like lichen.
+Winter Moth|moth|b8a48a 7a6650 c8b8a0|bands 5|0.7 1 0.8|Tn Sn|win 17-23|1|Only the males fly. The females have stubs for wings and climb the tree.
+Rosy Maple Moth|moth|f8e070 f088a4 fcf0a8|bands 2|0.8 1 0.9|Tn|spr-sum 21-4|2|Dressed as sherbet, and yet the adult never eats a thing.
+Six-spot Burnet|moth|1f3a4a e8283a 1a1a22|spots 4|0.75 1 0.65|Tn Vn|sum 9-18|1|Contains cyanide, and has twelve red spots in total to say so.
+Atlas Moth|moth|c45c2a f4e2c8 8a3a20|bands 2|1.5 1 1.3|Jn In|19-5|4|The tips of its wings look like snakes. The rest of it looks like a curtain.
+Oleander Hawkmoth|moth|5aa45a ecb4bc 88b080|veins 5|1.2 1 0.85|In Vn|19-4|3|Grows up on oleander, which is poison to nearly everybody else.
+Black Witch|moth|3e2c28 8a5a7a 2c201c|lines 6|1.45 1 1.1|In Vn|19-5|2|Can fly hundreds of miles over open sea, then settles under your porch.
+White-lined Sphinx|moth|6e5a3a f4e4d0 e07a8a|lines 5|1.1 1 0.8|Dn|18-6|1|Wet years send its caterpillars marching across the desert by the thousand.
+Yucca Moth|moth|fcfcf4 d8d0b8 f0e8d0|-|0.65 1 0.7|Dn|20-4|3|Pollinates the yucca on purpose, by hand, and pays itself in seeds.
+Arctic Woolly Bear|moth|8c8c86 e8e4da a85a2c|bands 4|0.8 1 0.9|Sn|-|4|Can spend seven years as a caterpillar, most of it frozen solid.
+Black Mountain Moth|moth|24262c 6a7080 3a3c44|speckle 12|0.7 1 0.75|Sn|9-16|2|Flies by day and wears black, as warmth on a mountain is hard to come by.
+Blackburn's Sphinx|moth|9a9890 403c3a ee9a30|veins 7|1.25 1 0.9|Vn|18-5|5|Believed extinct until a few turned up on Maui in 1984, acting normal.
+
+# bigmoth
+Swallow-tailed Moth|bigmoth|f8f4b4 c8b870 fcfadc|bands 2|0.7 1 0.65|Tn|sum 22-3|1|Pale yellow, punctual, and mostly seen around lamps in July.
+Spanish Moon Moth|bigmoth|8cd4b4 8a3426 d8b060|veins 7|0.85 1 0.85|Tn|spr 21-2|4|Lives in mountain pine woods and looks like a stained glass window.
+Indian Moon Moth|bigmoth|c0f0d4 e8a0b4 ffffff|eyes 1|1.15 1 1.1|Jn|20-4|3|Hatches without a working mouth, so the week it has is free of dinners.
+African Moon Moth|bigmoth|dcec80 b85a3a f4f0c0|eyes 1|1 1 1.3|Jn|20-4|3|Dancers used to fill its empty cocoons with pebbles for ankle rattles.
+Malaysian Moon Moth|bigmoth|f2d23c 9a3e5a f8e890|blotch 4|1.2 1 1|Jn In|20-4|4|Male and female look so different that they could deny knowing each other.
+Comet Moth|bigmoth|f8b81c c0302a e8d870|eyes 1|1.2 1 1.5|Jn|20-4|5|Grows six inches of tail and then has about a week to wear it.
+Madagascan Sunset Moth|bigmoth|1c2a2a 38d088 f06a3a|bands 5|0.9 1 0.75|Jn|8-17|3|The first scientist to describe it wrote down butterfly. It lets that stand.
+
+# dragonfly
+Emperor Dragonfly|dragonfly|3a8cea 2a9a4a 8a7a5a|-|1.2 1 1.1|Tn Vn|sum 9-19|2|Eats butterflies in flight and lets the wings fall where they may.
+Broad-bodied Chaser|dragonfly|9cbcec 5a4a28 c89a4a|-|0.75 1.1 1|Tn|spr-sum 9-18|1|Short, wide and pale blue, and the first to move in at any new pond.
+Banded Demoiselle|dragonfly|1c4ea8 20b0a0 2a3a8a|-|0.85 0.7 0.8|Tn|spr-sum 9-18|2|Courts by fluttering its dark wing patches along quiet streams.
+Azure Damselfly|dragonfly|6cc4fc 1a1a22 c8d8e0|bands 8|0.7 0.65 0.7|Tn|spr-sum 9-18|1|So thin that holding it up to the light is mostly holding up the light.
+Southern Hawker|dragonfly|2e2620 9ade3a 6a5a40|spots 8|1.15 1 1.05|Tn|sum-aut 9-20|1|Flies up to inspect you, finds nothing of interest, and leaves.
+Golden-ringed Dragonfly|dragonfly|1a1a18 f4c820 b09a50|bands 7|1.3 1 1.1|Tn Vn|sum 9-18|3|Spends up to five years buried in a stream bed with only its eyes out.
+Globe Skimmer|dragonfly|eaaa3a c0502a d8c090|-|0.9 1 1.05|Tn In Dn Jn|sum 7-19|2|Crosses the Indian Ocean in stages. It is two inches long.
+Scarlet Skimmer|dragonfly|e8242a 7a1418 d86a50|-|0.9 1.05 0.9|In|8-18|1|The male turns red with age. In people this is called a tan.
+Helicopter Damselfly|dragonfly|26344e f0e040 a8b8c8|fade 1|1.5 0.65 1.4|Jn|9-16|4|Plucks spiders out of their webs, which nobody had asked it to do.
+Treeline Emerald|dragonfly|1f6a50 c89a4a 8a9a90|-|1 0.9 0.95|Sn|10-16|4|Lives where the forest gives up, and flies on the few days that allow it.
+Flame Skimmer|dragonfly|ff7418 a83a14 ffb050|-|1 1.1 1|Dn|8-18|1|Fond of desert ponds and warm springs, and colored accordingly.
+Giant Hawaiian Darner|dragonfly|38bcd0 3a3228 9aa8a0|bands 6|1.45 1 1.25|Vn|9-17|4|The biggest dragonfly in the United States, as long as you go to Hawaii.
+
+# ladybug
+Seven-spot Ladybug|ladybug|e03420 1a1614 f8f4ea|-|1 1 1|Tn Sn Vn|spr-aut 8-19|1|Bleeds yellow from the knees when annoyed. It is annoyed easily.
+Twenty-two-spot Ladybug|ladybug|fae41c 20201c f4f0b0|spots 9|0.7 1 0.75|Tn|spr-aut 8-19|2|Eats mildew off leaves and leaves the aphids to its colleagues.
+Harlequin Ladybug|ladybug|2a2224 e85020 f4f0e8|spots 3|1.05 1.1 1|Tn|spr-aut 8-19|1|Comes in over a hundred patterns and moves into window frames in October.
+Eyed Ladybug|ladybug|b8401c f4dca0 1e1816|spots 6|1.25 1.05 1.15|Tn|sum 8-19|3|The largest ladybug in Europe. It lives on pines and puts a ring on every dot.
+Orange Ladybug|ladybug|f49428 fcf6e2 e8c890|spots 6|0.85 1 0.9|Tn|spr-aut|2|Once rare, then it learned to like sycamores and never looked back.
+Convergent Ladybug|ladybug|f06038 1c1a1a ffffff|spots 5|1.05 0.85 0.85|Tn Dn|spr-sum 8-19|1|Sleeps in mountain canyons in heaps of thousands. Nobody knows who books.
+Hieroglyphic Ladybug|ladybug|c89a5c 2a1c18 f0e4cc|veins 4|0.8 0.95 0.75|Tn Sn|sum 9-18|4|Lives on heather, and its markings have yet to be translated.
+Steelblue Ladybug|ladybug|2c62b0 18263c 5a8ad0|-|0.8 1.1 0.85|In|8-18|2|Shipped around the Pacific to eat scale insects, which it enjoyed.
+Golden Tortoise Beetle|ladybug|f0bc30 a83a24 fff0b8|fade 1|0.9 0.8 1.1|Jn|7-18|3|Turns from gold to dull red when upset, simply by losing its shine.
+Pleasing Fungus Beetle|ladybug|3c2468 ff9430 1e1830|bands 4|1.2 1.1 0.8|Jn|-|2|Somebody had to name it and was in a good mood. It eats mushrooms.
+
+# scarab
+Rhinoceros Beetle|scarab|7a3a1c 4a2010 3a1c10|-|1.1 1.05 1|Tn Vn|sum 20-2|3|Grows up in compost heaps, then flies into lamps with real weight behind it.
+Cockchafer|scarab|a05a2c f0e6d8 7a4020|lines 6|0.9 0.95 0.9|Tn|spr 19-23|1|Spends three or four years underground to fly badly for a few weeks.
+Rose Chafer|scarab|3caa50 e8ecd0 2a5a34|speckle 6|0.85 0.9 0.95|Tn Vn|spr-sum 9-18|1|Flies with its wing cases shut, like a car that never opens its hood.
+Rainbow Scarab|scarab|2ab07c e8723a 1c4a3a|fade 1|0.9 1 0.95|Tn Dn|sum 8-20|3|Copper, green and gold, and digging tunnels underneath a cow pat.
+Japanese Beetle|scarab|c8783a 2a9a5a f0f0e4|lines 5|0.7 0.85 0.8|Tn|sum 9-18|1|Leaves a rose leaf as a net of veins, neatly, and then calls its friends.
+Minotaur Beetle|scarab|1c1c24 3a3a4a 2a2020|lines 8|0.85 1.05 0.9|Tn|aut win 18-1|2|Has three horns and a tunnel up to five feet deep, stocked with droppings.
+Sacred Scarab|scarab|201e22 4a4440 2a2420|-|1 0.9 1.1|Dn|7-19|1|Once thought to roll the sun across the sky. It was dung all along.
+Night Dung Beetle|scarab|3a2e40 1c1820 5a4638|-|0.95 1 1.05|Dn|19-5|4|Steers by the Milky Way while pushing a ball of dung backward.
+Coconut Rhinoceros Beetle|scarab|3a1812 6a2a1a 2a120e|-|1.25 1.1 1|In|19-5|2|Bores into the crowns of palms, which is not how one opens a coconut.
+Goliath Beetle|scarab|f0ece0 2a1a1a 3a2a28|stripes 5|1.5 1.15 1.25|Jn|8-18|4|As a grub it can weigh more than three ounces, which is a great deal of grub.
+Silver Jewel Scarab|scarab|dce2e8 a8b0b8 b89a80|-|1 1 0.95|Jn|19-4|5|Shines like a spoon, and in wet forest that is as good as invisible.
+
+# stag
+Lesser Stag Beetle|stag|38363c 5a5860 222024|-|0.75 1 0.85|Tn|spr-aut 17-23|1|Lesser in name only. It has the same grudge in a smaller box.
+Blue Stag Beetle|stag|2c62c4 6aa0f0 1e2a44|-|0.65 0.9 0.75|Tn|spr 10-17|4|Half an inch of metallic blue that chews buds high in the oaks.
+Giant Stag Beetle|stag|8a4420 c07a40 2a1812|-|1.2 1 1|Tn|sum 20-2|3|Its jaws are long, handsome, and rather weak at biting.
+Rainbow Stag Beetle|stag|2ad480 f05a90 2a8a5a|fade 1|1.05 1.05 1|Jn|19-4|5|Green, copper and pink at once, as if somebody could not decide.
+Giraffe Stag Beetle|stag|42201a 7a4030 1c1010|-|1.5 0.95 0.95|Jn|18-4|3|The longest of all stag beetles, about half of which is jaw.
+Golden Stag Beetle|stag|d4b430 f4e880 a87a20|-|0.8 1 0.85|Jn In|8-18|3|Comes in gold, green, blue or copper, sometimes all in one family.
+Chilean Stag Beetle|stag|8a6a3a 50b480 5a3a20|fade 1|1.35 0.95 0.9|Jn|15-22|4|Throws its rivals out of the tree, and now and then its sweetheart too.
+Cape Stag Beetle|stag|1a1614 4a2c20 2a1a14|-|0.8 1.15 1|Sn|6-19|5|Cannot fly, and has been stuck on its mountaintop since the ice age.
+
+# hercules
+Elephant Beetle|hercules|b08a54 2a1a14 e0c080|speckle 10|1.1 1.15 1.2|Jn|19-5|2|Covered in fine yellow fuzz that wears off with age, as fuzz does.
+Atlas Beetle|hercules|26382c 161c18 5a4a3a|-|1.1 1 1.1|Jn In|19-5|2|Named after a giant who carried the sky. It mostly carries itself.
+Caucasus Beetle|hercules|3a2c24 1c1614 7a6048|-|1.3 1 1.1|Jn|19-5|3|Has nothing to do with the Caucasus. It lives in Southeast Asia.
+Actaeon Beetle|hercules|2a2a30 3c3a40 4a4440|-|1.25 1.25 1.35|Jn|19-5|4|Its grub grows for up to three years and becomes heavier than the beetle.
+Five-horned Beetle|hercules|e0b068 1c1614 3a2a20|-|0.95 1.05 1|Jn|19-5|2|Four horns on the neck, one on the nose, and a peaceful life in bamboo.
+Japanese Horned Beetle|hercules|7e2e1c 3a1610 b0703a|-|0.8 1 0.95|Tn In|sum 20-4|3|Wrestles over tree sap by getting its horn under the other fellow.
+Western Hercules Beetle|hercules|c4c8a4 2a2420 b08040|spots 7|1 1 1|Dn|19-4|4|Pale gray with dark spots, and turns darker when the air is damp.
+
+# longhorn
+Musk Beetle|longhorn|2aa874 1c4a5a 2a3a6a|-|1.1 1 1|Tn|sum 10-19|2|Smells pleasantly of musk and roses, for a beetle or for anyone.
+Wasp Beetle|longhorn|1e1a18 f4cc20 c87a30|bands 5|0.7 0.9 0.75|Tn|spr-sum 9-18|1|Dressed as a wasp and walks like one, but could not sting a pudding.
+Rosalia Longicorn|longhorn|9cc0dc 1e2430 6a90b0|blotch 4|1.05 1 0.95|Tn|sum 10-18|4|Powder blue with black spots and tufted feelers. Needs old, sunny beech.
+Asian Longhorn Beetle|longhorn|18181e f4f4f4 c8d4e0|spots 8|1.15 1.1 1.1|Tn In|sum 8-19|2|Travels the world inside wooden crates and never has its papers ready.
+Timberman|longhorn|a89c88 4a4038 c8bca8|bands 3|0.75 0.8 1|Tn Sn|spr 9-18|3|The male's feelers can be five times as long as the timberman himself.
+White-spotted Sawyer|longhorn|2e2a30 e8e4d8 4a4440|speckle 8|1 1 0.85|Sn|8-20|2|Its grubs chew so loudly that you can hear them from outside the log.
+Cactus Longhorn|longhorn|2a2a34 f0ece4 1a1a20|bands 1|0.95 1.25 1.15|Dn|17-9|2|Cannot fly, looks like a stink beetle, and eats prickly pear with the prickles.
+Palo Verde Beetle|longhorn|5a3420 2e1a12 8a5434|lines 5|1.35 1.1 1.2|Dn|19-2|3|After about three years eating roots it comes up, does not eat, and bumps into things.
+Harlequin Beetle|longhorn|ec7a58 262220 b8c078|veins 6|1.25 1 1.15|Jn|18-5|3|Tiny pseudoscorpions ride under its wings from tree to tree, free of charge.
+Titan Beetle|longhorn|6a341c 2a1410 4a2418|-|1.5 1.1 1.25|Jn|19-4|5|One of the longest beetles alive. It can snap a pencil, but owns none.
+Ohia Longhorn|longhorn|d09a48 3c2a20 e0c890|lines 2|0.8 0.95 0.8|Vn|8-18|4|Lives off ohia, one of the first trees to grow on fresh lava. It was waiting.
+
+# grasshopper
+Meadow Grasshopper|grasshopper|6ab440 a8b060 c8b880|lines 3|0.8 1 0.9|Tn|sum-aut 9-19|1|Sings by dragging its legs along its wings, and only when the sun is out.
+Great Green Bush-cricket|grasshopper|4cc43a 7ad060 a8e080|-|1.25 1.1 0.9|Tn|sum-aut 14-2|2|Performs from noon until long after midnight, and does not take requests.
+Field Cricket|grasshopper|221c1c 4a2e20 c89a40|-|0.85 0.95 1.15|Tn Vn|spr-sum 10-23|3|Keeps a tidy lawn in front of its burrow and sings from the doorstep.
+Mole Cricket|grasshopper|9a6c40 6a4628 d8b888|-|1.1 0.7 1.1|Tn|spr 19-2|4|Digs its burrow in the shape of a horn, so that the song comes out louder.
+Blue-winged Grasshopper|grasshopper|a89a8c 5a4e48 58b8f0|bands 3|0.9 1 1|Tn Vn|sum-aut 10-18|2|Gray as gravel, then flashes sky blue wings, then is gravel again.
+Desert Locust|grasshopper|f0c838 b87a30 e8dcb0|speckle 8|1.1 1 1|Dn|7-19|1|Quite shy when alone. The trouble starts when it makes friends.
+Rainbow Grasshopper|grasshopper|2c4a9c f0683a f4e060|bands 6|0.85 0.9 1.05|Dn|8-18|2|Painted like a toy to warn birds, and too well dressed to bother flying.
+Peacock Katydid|grasshopper|8a7a3c 5a4a24 c06a48|veins 6|1.15 1.4 1|Jn|19-5|4|A dead leaf that, when poked, opens into two large staring eyes.
+Wetapunga|grasshopper|c89654 7a4a28 a87848|bands 7|1.4 1.2 1.4|In|19-5|5|Weighs more than a sparrow, has no wings, and enjoys a carrot.
+Siberian Grasshopper|grasshopper|b0aa5c 7a5a38 d0c090|-|0.75 1.05 1.05|Sn|10-16|3|The male has swollen front legs, as if it had come with boxing gloves on.
+Lava Cricket|grasshopper|3a3230 6a5a50 584c48|-|0.7 0.85 1|Vn|19-5|4|Moves onto new lava before any plant does, and leaves once things grow.
+
+# mantis
+European Mantis|mantis|74c43c a0d468 f0e8b0|-|1 1 1|Tn Vn|sum-aut 8-20|2|Turns its head to look back at you over its shoulder. Few insects can.
+Conehead Mantis|mantis|b89c78 7a5a48 e0b060|bands 7|1.1 1.15 0.8|Tn Dn|spr 9-19|3|Wears a tall pointed hat and spends the winter outdoors as a child.
+Desert Mantis|mantis|dcae80 b8845a 5a3a2a|speckle 9|0.65 0.8 1.1|Dn|7-18|1|Too small in the wing to fly, so it sprints over hot stones instead.
+Giant Asian Mantis|mantis|9cd048 5aa040 f8f8d0|-|1.3 1.1 1.05|In Jn|-|1|Green or brown, and always looking at you as if you were late.
+Orchid Mantis|mantis|fce0ec f0a0c4 a86ab0|fade 1|0.8 1 1.1|Jn In|7-18|4|Attracts more insects than the actual flowers do, which must sting.
+Dead Leaf Mantis|mantis|7c5234 4c3022 c89a68|veins 4|0.95 1.1 1.3|Jn|-|2|Sways gently when watched, so as to be a dead leaf in a light breeze.
+Spiny Flower Mantis|mantis|f4f0d4 7cbc6c f0b040|stripes 5|0.7 1 1.15|Jn|7-18|3|Has a swirl on each wing like an eye, or a lollipop, depending on who asks.
+Devil's Flower Mantis|mantis|e8e4d0 5a7a44 7a3a68|blotch 5|1.25 1.25 1.25|Jn Dn|7-19|3|Rears up in red, white and purple when alarmed. Lunch and enemies both leave.
+
+# bee
+Honeybee|bee|d89a3c 4a2e1c e0e8ec|-|0.75 0.85 0.8|Tn In Vn|spr-aut 8-18|1|Dances to give directions, and the directions are better than most.
+Buff-tailed Bumblebee|bee|f0c030 1e1a18 c8d0d4|bands 3|1.1 1 1|Tn|spr-aut 7-20|1|Bites a hole in the back of long flowers and robs them like a pantry.
+Common Carder Bee|bee|d8883c 8a5a34 d8dcd8|-|0.85 0.95 0.9|Tn|spr-aut 7-20|1|Combs moss into a roof for its nest, and looks combed itself.
+Ashy Mining Bee|bee|c4c8cc 20242c a8b0b8|bands 2|0.8 0.8 0.85|Tn|spr 9-17|2|Lives alone in a hole in the lawn, next to a hundred others living alone.
+Violet Carpenter Bee|bee|2c2440 5a3aa8 5a4ab0|-|1.35 1 1.1|Tn Vn|spr-sum 9-19|3|Sounds like a small aircraft and only wants a piece of dead wood.
+Bilberry Bumblebee|bee|e8682c 2a2020 d0d4d8|belly 1|0.95 1.05 0.95|Tn Sn|sum 8-19|3|Most of its lower half is orange. It lives high up, near the berries.
+Arctic Bumblebee|bee|d09a30 14120f b0b8c0|bands 2|1.25 1.2 1.15|Sn|-|2|Shivers itself warm before takeoff, then flies in weather that grounds planes.
+Cactus Bee|bee|e4c890 a87a4c e8e4dc|-|0.9 1 0.95|Dn|8-15|1|Rolls about in cactus flowers and comes out yellow and very pleased.
+Orchid Bee|bee|20c078 1a7a9a a8a080|-|0.8 0.9 0.85|Jn|7-16|2|Polished green, and the male collects perfume to impress the ladies.
+Blue-banded Bee|bee|3a3430 5ac4f4 d8d8d0|bands 6|0.85 1 0.8|In|8-18|2|Bangs its head on tomato flowers hundreds of times a second. It works.
+Giant Mason Bee|bee|34302e f0ece0 4a3a30|bands 1|1.5 1.1 1.2|In|8-17|5|As long as a thumb, and still nobody managed to find it for 38 years.
+Hawaiian Yellow-faced Bee|bee|18181c f0e050 9aa4b0|-|0.65 0.7 0.75|Vn|8-17|4|Carries pollen home in its stomach, having no baskets to put it in.
+
+# cicada
+Periodical Cicada|cicada|1e1c24 e8342a f0a040|-|0.85 0.95 0.9|Tn|spr 8-20|4|Counts to seventeen years underground, then comes up with everybody else.
+Large Brown Cicada|cicada|4a3026 2a1c1a a8683a|-|1.05 1 1|Tn In|sum 8-19|1|Its call sounds like something frying, on days when something might.
+Evening Cicada|cicada|a8603a 5aa04a d8e8e0|bands 5|0.9 1 0.85|Tn|sum 17-20|2|Sings at dusk so sadly that films use it to say summer is over.
+Greengrocer|cicada|54cc50 2a8a3a d8f0d8|-|1 1.05 1.05|In|16-22|2|An Australian that reaches 120 decibels, about vegetables or otherwise.
+Apache Cicada|cicada|2c2820 e8d8a8 e0dcc8|bands 1|0.95 0.95 0.95|Dn|9-19|1|Sweats to stay cool, which hardly any other insect has thought of.
+Emperor Cicada|cicada|8a7040 3a4a2a c8c0a0|blotch 4|1.5 1.15 1.2|Jn|18-20|3|The largest cicada, eight inches from wing to wing, and just as subtle.
+Ash Cicada|cicada|6a6860 c8b890 e8ecec|speckle 8|1.15 0.95 0.95|Vn|9-19|1|Falls silent the moment you come near its tree, and resumes behind you.
+
+# shieldbug
+Green Shieldbug|shieldbug|58b83c 8a6a38 3a7a2c|speckle 16|1 1 1|Tn|spr-aut 8-20|1|Turns brown for the winter and green again in spring, like the hedge.
+Striped Shieldbug|shieldbug|e83428 1c1a1a 2a2020|lines 6|0.9 1.1 0.95|Tn Vn|sum 9-19|1|Red and black stripes, always on a wild carrot, always off to a match.
+Parent Bug|shieldbug|b0785a 6a4a3c 8a9a50|speckle 10|0.75 0.95 0.8|Tn|spr-sum 8-20|3|Sits on its eggs for weeks and then keeps the children together. Rare in bugs.
+Juniper Shieldbug|shieldbug|8cc048 c8485a 5a8a3a|blotch 2|0.95 1 0.85|Tn Sn|aut 9-18|3|Has a pink boomerang on each side and an evergreen for a house.
+Harlequin Bug|shieldbug|2a2630 ff8a34 f4f0e8|blotch 6|0.8 1 0.9|Tn Dn|sum 8-19|2|Lays eggs that look like little barrels with hoops, in two neat rows.
+Man-faced Stink Bug|shieldbug|f4c43c 201c24 e05a3a|spots 2|1.15 1 1.2|Jn In|8-18|3|Seen upside down it is a gentleman with a large haircut.
+Cotton Harlequin Bug|shieldbug|f0842c 2a6ac0 b83a2a|blotch 4|1.05 1.2 1.1|In|8-18|2|The mother stands over her eggs and tilts her shield at whoever comes.
+Giant Mesquite Bug|shieldbug|8a3424 f0b848 c8582c|veins 5|1.45 0.9 1.3|Dn|7-19|1|Young ones are red and white and sit in crowds. Everything about it says no.
+Koa Bug|shieldbug|2cb488 e8784a 3a4a8a|fade 1|1.1 1.15 1.05|Vn|8-18|2|A Hawaiian jewel in green and copper, living on seeds of the koa tree.
+
+# stick
+French Stick Insect|stick|9aac5c b88a68 d8c8a0|-|0.85 0.8 0.9|Tn Vn|sum-aut 20-5|2|Nearly all of them are female. The matter of males was quietly dropped.
+Indian Stick Insect|stick|7a9a50 d84a48 a8b880|-|1 1 1|Jn|19-6|1|Found in more classrooms than forests, and just as still in both.
+Pink-winged Stick Insect|stick|c0a070 f08aa8 e8d0b0|lines 3|1.05 0.85 0.95|In Jn|19-6|2|Folds out bright pink wings, embarrasses everyone, and is a twig again.
+Creosote Walkingstick|stick|a8a498 5a5448 7a8a50|bands 9|0.8 0.7 0.8|Dn|19-6|2|Lives on a desert bush that smells of rain and tastes, by all accounts, of tar.
+Walking Leaf|stick|60c044 a87838 98d870|veins 6|0.7 1.4 1.5|Jn In|-|3|Even has brown nibbled edges, so that nobody bothers nibbling it.
+Jungle Nymph|stick|90dc40 4a7a28 f0a0a0|-|1.25 1.4 1.35|Jn|19-6|4|Among the heaviest insects of all. Hisses, kicks, and lays eggs like beans.
+Lord Howe Stick Insect|stick|3a2018 6a3a28 1e1210|-|1.2 1.3 1.2|In|20-5|5|Believed gone for 80 years, then found under one bush on a sea cliff.
+
+# spider
+Garden Cross Spider|spider|c88848 6a4428 fbf4e4|spots 5|1 1 1|Tn|sum-aut|1|Eats its old web in the evening and spins it again. Nothing goes to waste.
+Wasp Spider|spider|f8e24c 2a2420 e8e8e0|stripes 7|1.05 0.9 1.15|Tn Vn|sum 8-20|2|Weaves a white zigzag into its web, and experts still argue about why.
+Ladybird Spider|spider|e83020 1c1a1e fcfcfc|spots 2|0.7 1 0.8|Tn|spr 10-17|5|Britain was down to a handful at a single site. It has since moved out more.
+Money Spider|spider|3c3438 5a3a28 8a7a78|-|0.65 0.7 0.7|Tn Sn Vn|-|1|Sails for miles on a thread of silk, and tends to be early on new islands.
+Goliath Birdeater|spider|7a5038 5a3828 c89870|-|1.5 1.2 1.5|Jn|19-5|3|As wide as a dinner plate, though it mostly eats earthworms.
+Golden Silk Orb-weaver|spider|d8b04c 4a3a50 f0e8d0|lines 4|1.3 0.85 1.25|Jn In|-|2|Spins yellow silk, strong enough that a cape was once woven from it.
+Spiny Orb-weaver|spider|fcfcf0 c8202c 1c1a1e|spots 6|0.8 1.05 0.75|In|7-19|1|Looks like a crab that was drawn from memory and then given a web.
+Mexican Redknee|spider|2c2624 e8702c f0c088|bands 1|1.25 1.15 1.25|Dn|18-6|3|Females may live for thirty years, most of it in the same doorway.
+Peacock Spider|spider|3060d8 e8482c f4ecd0|stripes 4|0.65 0.95 0.65|Dn|8-17|4|The size of a grain of rice. Lifts a painted flap and dances for her.
+Arctic Wolf Spider|spider|4c4844 28262a a8a090|lines 2|0.85 0.85 0.95|Sn|-|1|Spins no web, runs down its dinner, and carries its eggs along.
+Happy-face Spider|spider|f4f06a d8303a fafac8|blotch 2|0.7 0.85 0.75|Vn|19-6|3|Has a grin on its back. Birds may find that confusing, and so it helps.
+
+# scorpion
+Yellow-tailed Scorpion|scorpion|32282a 5a3e34 f0c04c|-|0.65 0.8 0.75|Tn Vn|spr-aut 20-4|2|Lives in cracks of old walls and would much rather not sting anyone.
+Desert Hairy Scorpion|scorpion|5a4c38 e8c04c c89a3c|bands 6|1.3 1 1.15|Dn|19-5|1|Senses the footsteps of a beetle through the sand. Yours are deafening.
+Deathstalker|scorpion|f0d880 e0b858 8a6a48|-|1 0.85 0.95|Dn|19-5|3|Slender, straw yellow, and the source of a dye that makes tumors glow.
+Arizona Bark Scorpion|scorpion|d8a468 ecc890 b87a48|lines 2|0.9 0.75 0.8|Dn|19-5|2|Climbs walls, hangs upside down, and glows blue-green under black light.
+Emperor Scorpion|scorpion|20242c 3a2420 8a3828|-|1.5 1.2 1.3|Jn|18-6|2|Huge and rather mild. It carries its pale young around on its back.
+Asian Forest Scorpion|scorpion|1e3a5a 14181e 3a5a7a|-|1.3 1.15 1.2|Jn In|18-6|1|Blue-black and shiny after rain. It pinches first and stings second.

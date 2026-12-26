@@ -1,0 +1,219 @@
+# animals wing: 190 finds. Living ones are only visited, eggs are hatched shells, horns and skulls are old finds or casts.
+
+# snail: A shell, B rings of the shell, C body
+Grove Snail|snail|f2c84a 5a3420 b8a890|bands 4|0.8 0.8 0.8|Tn Th|spr-aut rain|1|Wears up to five stripes, or none, and offers no explanation.
+White-lipped Snail|snail|f6eebc c8a860 8a8478|-|0.75 0.75 0.75|Tn Th|spr-aut rain|1|Told apart from its cousin only by the pale rim of its door.
+Roman Snail|snail|d8b888 a07848 d0c0a4|lines 3|1.3 1.3 1.3|Tn Th|spr sum rain|2|Seals its door with a chalk lid for the winter and is not at home to anybody.
+Copse Snail|snail|8a4e24 e0b868 3a3430|speckle 14|0.9 0.85 0.9|Tn Tw|spr-aut|2|One thin dark stripe runs around the shell, like a careful signature.
+Great Pond Snail|snail|c09a5c 6e4e28 7c7254|-|1.3 1.4 0.8|Tn Tp|spr-aut|2|Lives under water, breathes air, and has made commuting its whole life.
+Ramshorn Snail|snail|a8442c 5c2018 9c3c34|bands 3|0.7 1.2 0.65|Tn Tp|spr-aut|3|Its blood is red like ours, which is unusual for a snail and never mentioned by it.
+Door Snail|snail|6a4430 b08c68 5c5650|lines 8|0.65 1.5 0.65|Th Tw|spr-aut rain|3|Owns a tiny spoon-shaped door on a spring, and closes it behind itself.
+Giant African Snail|snail|7a3e1e e8c890 5a4a3c|stripes 7|1.5 1.4 1.3|Jn Jh|-|2|The shell can grow as long as a hand. The hurry stays the same size.
+Cuban Painted Snail|snail|f2742c fff0c8 e8d8b0|bands 5|0.9 0.9 0.9|In|-|4|No two shells are painted alike, and it brushes algae off the coffee bushes too.
+Florida Tree Snail|snail|fbf4e4 4a8a5a c8b490|bands 6|0.8 1.4 0.8|In|-|3|Nearly sixty color forms are known, some from a single clump of trees.
+Candy Cane Snail|snail|fffaf0 e0384c 6c6470|bands 8|0.8 1.45 0.8|In|-|4|Lives in trees and eats what grows on the bark. The candy is only on the outside.
+Manus Green Tree Snail|snail|5cc434 f0e04c a89058|-|0.85 1.1 0.85|Jn|-|5|Truly green shells are rare among snails. This one has one yellow seam as a treat.
+Decollate Snail|snail|d8a878 9c6c44 5a5454|-|0.65 1.4 0.65|Dn Dh|20-9|2|Snaps off the pointed end of its own shell when it gets too long. Very tidy.
+Desert Snail|snail|f4f0e4 d0c4a8 d8c09c|-|1.05 0.9 1.05|Dh Dn|-|3|One spent about four years glued to a museum card, then woke up and went for a walk.
+
+# frog: A skin, B legs, C eyes
+Common Frog|frog|9a8a44 6e5a2c e8b83c|blotch 5|1 1 1|Tn|spr-aut|1|Swallows with its eyes, which sink into the head and push. Table manners vary.
+Common Toad|frog|8c6844 7a5838 e88030|speckle 12|1.15 0.95 1.15|Tn|spr-aut 20-5|1|Walks back to the pond where it was a tadpole, year after year, on foot.
+Edible Frog|frog|5cae3c 7c8a34 e8c84c|spots 6|1.05 1 1.05|Tn|spr sum|1|A cross between two other frogs, and it still needs one of them around to carry on.
+European Tree Frog|frog|7cd83c 98e058 d8a83c|-|0.75 0.85 0.75|Tn|spr sum 18-2|2|Five centimeters long and louder than the whole campsite.
+Natterjack Toad|frog|8a9058 a89860 c8dc4c|lines 1|0.95 0.9 0.95|Tn|spr sum 20-4|3|Has a yellow line down the back and runs like a mouse instead of hopping.
+Fire-bellied Toad|frog|5c6440 e8602c 3a2c20|blotch 8|0.7 0.8 0.75|Tn|spr sum|3|When worried it bends backward to show the orange parts. This is meant as a warning.
+Midwife Toad|frog|a89c88 8c8070 d8a038|speckle 9|0.75 0.9 0.75|Tn|spr sum 19-4|3|The father carries the eggs around on his hind legs until they are ready to hatch.
+Moor Frog|frog|5c9ce8 88b4e4 e0b848|-|0.9 0.95 0.9|Tn|spr|4|The males turn bright blue for a few days in spring, then never speak of it again.
+Spring Peeper|frog|c89868 d8b084 6a4c30|lines 3|0.65 0.8 0.65|Tn|spr 18-4|1|As big as a thumbnail, and heard more than a kilometer away.
+Northern Leopard Frog|frog|78a83c a8b868 f0d060|spots 8|1 1.05 1|Tn|spr-aut|2|Its call sounds like somebody rubbing a balloon with great patience.
+Wood Frog|frog|b87848 d09868 2c2018|-|0.85 0.95 0.85|Tn Sn|spr|2|Freezes solid in the winter, thaws in the spring, and carries on with its day.
+Red-eyed Tree Frog|frog|3cc83c f08428 e82020|-|0.9 1.15 0.9|Jn|18-6|2|Sleeps as a plain green leaf and startles everybody by opening its eyes.
+Glass Frog|frog|b8e88c d4f0b0 f0c83c|speckle 10|0.7 0.8 0.7|Jn|19-5|4|You can see through the belly, so it never has to talk about its feelings.
+Golden Poison Frog|frog|fcc418 fcd84c 181410|-|0.8 0.95 0.8|Jn|6-18|4|Gets its poison from its food. On a diet of plain crickets it is quite harmless.
+Strawberry Poison Frog|frog|e83428 2c4c9c 141010|-|0.65 0.8 0.65|Jn|6-18|2|Mother carries each tadpole piggyback up a tree to its own private puddle.
+Tomato Frog|frog|e85c30 d84824 c8a840|-|1.2 1.1 1.2|Jn|-|3|Round and red like the vegetable, and gluey when bothered. Best left on the vine.
+Goliath Frog|frog|4c5c34 88803c d8bc60|speckle 6|1.5 1.25 1.45|Jn|19-5|5|The largest frog there is moves stones to build ponds for its tadpoles.
+Amazon Milk Frog|frog|a4c4d4 6c4c44 e8d088|bands 3|1 1.05 1|Jn|19-5|3|Sings from water-filled holes in trees, because the acoustics are better there.
+Desert Rain Frog|frog|e0c4a0 ecd8bc 1c1814|blotch 6|0.85 1.2 0.85|Dn|20-6|4|Its fearsome battle cry sounds exactly like a rubber toy.
+Water-holding Frog|frog|8c9478 b0a888 c8b058|-|1.1 1.1 1.1|Dn|rain|3|Can wait years for rain, underground, in a sleeping bag made of its own skin.
+Couch's Spadefoot|frog|b8b840 58602c e8e070|veins 6|1 1 1|Dn|18-6|2|Tadpoles here grow up in about nine days, since the puddle will not wait for them.
+Coqui|frog|a07040 c09058 e0a850|speckle 8|0.65 0.85 0.65|In Jn|18-5|1|Says its own name all night, about as loud as a lawn mower.
+
+# newt: A skin, B marks, C eyes
+Smooth Newt|newt|a88c50 584424 d8b040|spots 9|0.85 0.9 0.85|Tn|spr sum|1|Wraps every one of its eggs in a leaf, by hand, a few hundred times.
+Alpine Newt|newt|3c5c8c 1c2838 e0b858|spots 12|0.85 0.95 0.85|Tn|spr sum|2|Slate blue above, plain orange below, and only shows it when turned over by a wave.
+Great Crested Newt|newt|38342c e8882c f0c048|speckle 10|1.2 1.4 1|Tn|spr|3|Grows a dragon's crest to impress the ladies, then puts it away until next year.
+Palmate Newt|newt|bca060 74602c b08838|speckle 14|0.7 0.8 0.75|Tn|spr sum|1|The males have webbed hind feet and a thread on the tail. Nobody asked for either.
+Marbled Newt|newt|54b83c 1c2418 e8c860|blotch 7|1.1 1.05 1|Tn|spr sum|3|Females keep a neat orange line down the back, like a well-made book.
+Red Eft|newt|f06028 a82818 20140c|spots 5|0.75 0.85 0.75|Tn|spr-aut rain|2|Roams the woods for some years, then turns green and moves back into the pond.
+Spotted Salamander|newt|2c3444 f4d42c 0c0c0c|spots 4|1.15 1 1.15|Tn|spr rain|2|Tiny green algae live inside its eggs, and both sides seem happy with the rent.
+Tiger Salamander|newt|d8b02c 1c1c18 282018|stripes 7|1.25 1.15 1.25|Tn|spr-aut 19-5|3|One of the biggest salamanders on land, and spends nearly all of it underground.
+Hellbender|newt|7c5c44 4c3828 b89868|blotch 5|1.5 0.8 1.4|Tn|sum aut 20-5|5|Half a meter of wrinkles it breathes through. Its friends call it the snot otter.
+Axolotl|newt|f8c4cc e87890 101010|-|1.1 1.15 1.05|Jn|-|5|Never grows up, regrows lost legs, and smiles about both.
+Siberian Salamander|newt|8c7c68 c8a064 14100c|lines 2|0.85 0.8 0.85|Sn|-|4|Has woken up after years in the permafrost and simply walked off.
+Sword-tailed Newt|newt|3c2c28 d8982c c89038|lines 4|0.95 0.9 0.85|In|-|3|Lives on a few warm islands and keeps a very long tail for its size.
+
+# lizard: A skin, B back ridge, C eyes
+Common Wall Lizard|lizard|a08c5c 54442c c86c30|lines 4|0.8 0.8 0.8|Tn|spr-aut 9-18|1|Leaves its tail behind when startled and grows another, slightly less good.
+Sand Lizard|lizard|4cac40 7c5c3c 2c2014|spots 8|0.95 1 1|Tn|spr sum 9-18|2|The males dress in green for the spring and are back in brown by autumn.
+Viviparous Lizard|lizard|7c5838 c0a070 1c1410|speckle 12|0.75 0.75 0.75|Tn Sn|spr-aut 9-17|2|Skips the eggs in cold places and has its young ready to run.
+European Green Lizard|lizard|6cd838 3c9ce0 5c4020|speckle 15|1.15 1.05 1.05|Tn|spr sum 10-18|3|Bright green with a blue throat, and convinced that nobody can see it in the hedge.
+Green Iguana|lizard|74b85c c8a854 d8903c|stripes 6|1.45 1.4 1.3|Jn In|7-18|1|Has a small third eye on top of the head, just for noticing birds.
+Green Basilisk|lizard|2cc878 70dce0 f0d83c|spots 6|1.2 1.45 1|Jn|7-18|2|Runs across water when in a hurry, and never brings it up afterward.
+Tokay Gecko|lizard|7c9cc0 e86c34 e0b83c|spots 9|1.1 0.95 1.15|Jn|19-5|1|Shouts its own name in the middle of the night, in case anyone was wondering.
+Panther Chameleon|lizard|20b8a0 e84838 f0e8c0|stripes 5|1 1.5 1.1|Jn|7-18|3|Changes color by moving tiny crystals in its skin, mostly to win arguments.
+Komodo Dragon|lizard|6c6858 484438 c89c50|-|1.5 1.3 1.5|In|8-18|5|The largest lizard of all, and entirely aware of it. Please net it politely.
+Gold Dust Day Gecko|lizard|8ce838 e8402c 2470c8|speckle 9|0.8 0.8 0.85|In|7-18|1|With no eyelids to blink, it cleans its eyes with its tongue.
+Leopard Gecko|lizard|f0cc58 4c3040 b0a890|spots 11|0.95 0.9 1|Dn|19-5|1|One of the few geckos that can blink, and it does so with quiet pride.
+Thorny Devil|lizard|e0a04c 9c4c24 281c14|blotch 5|0.85 1.4 1.2|Dn|7-17|4|Stands in a puddle and drinks with its feet. The skin has little channels for that.
+Gila Monster|lizard|f0886c 241c1c 0c0c0c|blotch 9|1.1 0.9 1.35|Dn|-|4|Keeps its supplies in its tail and gets by on a handful of meals a year.
+Marine Iguana|lizard|38383c 8c3c34 a87c4c|blotch 4|1.3 1.35 1.25|Vn Rn|8-18|2|Grazes seaweed under water, then sneezes out the salt. Often on a neighbor.
+Lava Lizard|lizard|7c7470 d84c30 3c2c24|speckle 7|0.8 0.85 0.8|Vn|7-18|1|Does push-ups at anyone who enters its patch, and has never lost to a tourist.
+El Hierro Giant Lizard|lizard|54483c e8a048 904c28|spots 3|1.35 1.05 1.2|Vn|9-18|4|Believed lost for decades, until a goatherd mentioned that he saw them all the time.
+Tenerife Lizard|lizard|2c3848 38a0e0 805830|spots 5|1 0.9 0.95|Vn|9-18|2|Has blue cheeks and helps itself to fruit, which it then plants elsewhere.
+Pink Iguana|lizard|f0a4a4 58484c a04440|stripes 4|1.4 1.45 1.35|Vn|8-17|5|Lives on one single volcano, and was only noticed to be its own species in 2009.
+
+# snake: A skin, B pattern band, C eyes
+Grass Snake|snake|7c8c5c f0dc4c 281c14|stripes 12|1.05 0.9 1.05|Tn|spr-aut 8-19|1|Faints with its tongue out when bothered, and faints again if you turn it over.
+Common Adder|snake|a8a498 24201c d83c24|checks 9|0.8 0.95 0.8|Tn|spr-aut 9-18|3|Has a zigzag down its back and lives farther north than any other snake.
+Aesculapian Snake|snake|88783c c8bc74 5c4420|-|1.3 0.85 1.3|Tn|spr-aut 9-19|4|The one on the pharmacy sign. It has never once asked about the royalties.
+Corn Snake|snake|e8803c a02c1c e0542c|blotch 8|1.1 0.95 1.1|Tn|spr-aut 18-6|2|The checks on its belly look like colored corn, and it likes barns anyway.
+Common Garter Snake|snake|34402c e8dc6c a07830|lines 3|0.9 0.85 0.9|Tn|spr-aut|1|In one Canadian province thousands wake up together and share the same few caves.
+Emerald Tree Boa|snake|28b854 f4f8f0 d8d06c|stripes 10|1.1 1.25 1.1|Jn|19-5|3|Born orange or red, and grows into being a leaf later.
+Ball Python|snake|4c3424 c89850 18100c|blotch 5|1 1.35 1|Jn|19-6|1|Its answer to every problem is to become a ball and wait.
+Paradise Tree Snake|snake|30382c a8e054 40301c|speckle 16|0.85 0.8 0.85|Jn|7-18|3|Flattens itself and glides from tree to tree. A snake with a good glide angle.
+King Cobra|snake|908454 e4d8a0 b88430|stripes 9|1.25 1.45 1.2|Jn|8-18|4|The only snake that builds a nest for its eggs, and then stays to guard it.
+Green Anaconda|snake|5c6c30 1c2014 c8a848|spots 5|1.5 1.4 1.5|Jn|-|5|The heaviest snake in the world. It floats, which must be a relief.
+Sidewinder|snake|dcb890 a87850 c0a080|blotch 7|0.9 0.8 0.95|Dn|18-7|2|Travels sideways because the sand is hot, and touches it as little as possible.
+Kenyan Sand Boa|snake|f09838 5c3018 a83c18|blotch 4|0.75 1.05 0.75|Dn|19-6|1|Buries all of itself but the eyes, and considers that a full day.
+Banded Sea Krait|snake|98b8dc 18202c 0c1018|stripes 14|1 0.85 1.05|In Rn|-|2|Goes to sea for dinner and comes ashore to lie down afterward.
+Yellow-bellied Sea Snake|snake|20201c f8dc24 101010|belly 1|0.95 0.75 1|Rn|-|3|Lives in salt water all its life and waits for rain to get a proper drink.
+Olive Sea Snake|snake|a89860 d8cc9c 403420|-|1.2 0.9 1.15|Rn|-|2|Can sense light with its tail, so as not to leave it sticking out of the hole.
+Turtle-headed Sea Snake|snake|585c60 e8e4d4 282420|bands 7|0.85 0.9 0.8|Rn|-|3|Eats only the eggs of small fish, scraped off the reef with a very stiff lip.
+
+# turtle: A shell plates, B gaps, C skin
+European Pond Turtle|turtle|3c3828 e8d058 4c4c30|speckle 14|0.9 0.85 0.9|Tn|spr-aut 9-18|2|Dries on a log in the sun, and drops off it the moment it is admired.
+Painted Turtle|turtle|3c4c3c e04c30 60683c|-|0.85 0.75 0.85|Tn|spr-aut 9-18|1|Spends the winter under the ice for months without coming up for a breath.
+Red-eared Slider|turtle|5c8038 e8dc5c 709c4c|lines 6|1 0.85 1|Tn|spr-aut 9-18|1|The male courts by fluttering his long nails in front of her face.
+Eastern Box Turtle|turtle|7c4824 f4b02c b86c30|veins 7|0.8 1.35 0.8|Tn|spr-aut|2|Folds in at both ends and closes completely. There is no bell.
+Hermann's Tortoise|turtle|dcb444 2c2418 a08c5c|blotch 4|0.8 1.2 0.8|Tn|spr sum 8-18|3|Walks through the herb garden and leaves the impression of having been a rock.
+Green Sea Turtle|turtle|788c50 dcd09c 98a078|fade 1|1.3 0.75 1.25|Rn|-|1|Grazes on seagrass like a small calm cow with flippers.
+Hawksbill Turtle|turtle|c0702c f4c868 584838|stripes 6|1.05 0.7 1.05|Rn|-|3|Lives mostly on sponges, some of which are partly made of glass.
+Loggerhead Turtle|turtle|a4502c e4b880 d8a868|-|1.35 0.9 1.25|Rn|-|2|Finds its way across an ocean by feeling the magnetic field. No map, no signal.
+Olive Ridley Turtle|turtle|8c9070 5c604c b0b094|-|0.95 0.8 1.05|Rn Ib|-|2|Thousands come ashore on the same few nights to nest. Parking is dreadful.
+Leatherback Turtle|turtle|2c3440 8898a8 3c4450|lines 6|1.5 0.9 1.4|Rn|-|5|Has leather for a shell and dives a kilometer deep, for jellyfish.
+Galapagos Giant Tortoise|turtle|685c50 443c34 787064|-|1.45 1.5 1.4|Vn|7-18|5|Rests about sixteen hours a day and passes a hundred by not rushing it.
+Desert Tortoise|turtle|a88458 6c4c30 988468|bands 4|1 1.15 1|Dn|6-11|2|Can go a year without a drink, since it brought its own.
+Indian Star Tortoise|turtle|2c1c10 f4dc84 c8a868|lines 8|0.9 1.4 0.85|Dn|-|4|Wears a star on every plate, and the high shell helps it roll back onto its feet.
+Mata Mata|turtle|7c5034 9c7850 a8744c|blotch 6|1.15 0.8 1.1|Jn|-|4|Looks like old leaves, breathes through a snorkel, and is delighted with both.
+
+# egg: A egg, B feathers, C nest
+Song Thrush Eggshell|egg|48b8dc 9c7c54 846444|spots 5|0.8 0.8 0.8|Th Tw|spr|1|Sky blue with a few black dots, in a nest plastered smooth with mud.
+Blackbird Eggshell|egg|94c8b4 3c3028 6c5030|speckle 14|0.85 0.85 0.85|Th|spr sum|1|Blue-green with freckles. The former tenant now sings from the chimney.
+Quail Eggshell|egg|e8d8b4 5c3c28 c0a468|blotch 7|0.7 0.7 0.7|Th Dh|spr sum|2|Every hen keeps her own pattern for life, like a signature she sits on.
+Lapwing Eggshell|egg|a89860 383024 948858|blotch 10|0.9 0.85 0.9|Th|spr|2|Left on open ground and found by almost nobody, which was the idea.
+Cuckoo Eggshell|egg|c8b8a0 84644c a49070|speckle 9|0.75 0.75 0.75|Tw Th|spr|4|Painted to match somebody else's nest. The family noticed nothing.
+Greylag Goose Eggshell|egg|f4ecd8 a8a49c b8a47c|-|1.25 1.2 1.25|Tp|spr|1|Goslings follow the first thing they see. Hatch somewhere sensible.
+Guillemot Eggshell|egg|3cb0a4 28282c 787878|veins 8|1 1.35 1|Sh Sb|-|2|Each one is scribbled differently, so parents find theirs on a crowded ledge.
+King Penguin Eggshell|egg|dce4d8 e8a838 98a4ac|-|1.15 1.25 1.1|Sh Sb|-|3|Kept warm on top of the feet for weeks, by both parents in shifts. No nest at all.
+Ostrich Eggshell|egg|f8e4bc 3c3834 d0b080|speckle 20|1.5 1.4 1.5|Dh|-|2|The largest egg of any living bird, and strong enough to stand on. Please do not.
+Emu Eggshell|egg|1c4c44 6c5c4c a88454|speckle 18|1.35 1.4 1.3|Dh|-|3|The father sits for eight weeks and hardly eats, then raises them all as well.
+Cassowary Eggshell|egg|90d048 201c24 5c5030|speckle 12|1.4 1.3 1.35|Jh|-|4|Pea green, and looked after by a father nobody argues with.
+Great Tinamou Eggshell|egg|20a8c8 785c44 4c4028|-|0.95 1 0.95|Jh|-|3|So glossy that it looks like porcelain, and reflects a slightly surprised visitor.
+Maleo Eggshell|egg|f4ccb4 404044 54484c|-|1.2 1.45 1.1|Vh Vb|-|4|Buried in sand that a volcano keeps warm, so the parents can take the summer off.
+White Tern Eggshell|egg|f0e8e0 fcfcfc 947c60|veins 5|0.8 0.9 0.8|Ih|-|2|Laid on a bare branch with no nest whatsoever. It works more often than it should.
+
+# feather: A vane, B tip, C shaft
+Jay Feather|feather|3c90e8 14182c 2c2c34|stripes 14|0.7 0.7 0.8|Th Tw|-|2|There is no blue pigment in it. The color is only light being clever.
+Magpie Feather|feather|1c3c50 f4f4f4 181818|fade 1|0.95 1.25 0.8|Th|-|1|From a bird that knows itself in the mirror and seems pleased each time.
+Barn Owl Feather|feather|e8b468 f8f0e0 c8a878|stripes 4|1.05 0.95 1.1|Th|19-7|3|The front edge has a soft comb that keeps the flight silent. Listen: nothing.
+Pheasant Tail Feather|feather|b07c44 2c1c14 e0c490|stripes 12|0.65 1.5 0.65|Th Tw|aut win|1|Longer than the bird has any use for, except for looking like this.
+Mallard Feather|feather|2c5cc0 f8f8f4 8c8c88|-|0.8 0.75 0.9|Tp|-|1|Drakes and ducks both wear this blue patch, all year, under the wing.
+Kingfisher Feather|feather|18b8d8 0c5ca0 503c2c|speckle 6|0.65 0.65 0.7|Tp|-|3|Hold it against the light and it turns brown. The blue was never really there.
+Green Woodpecker Feather|feather|94b03c e8dc5c 40382c|spots 7|0.85 0.95 0.85|Tw|-|2|Its owner has a tongue so long that it is stored around the back of the head.
+Mute Swan Feather|feather|fcfcfc e8e8ec dcd4c0|-|1.35 1.2 1.3|Tp|-|1|One of many thousands on a single swan. It has not been missed.
+Peacock Feather|feather|2c9c5c 1c38a8 b88c4c|speckle 5|1.2 1.5 1|Jh Ck|-|2|The whole train is dropped every year and grown again, eyes included.
+Scarlet Macaw Feather|feather|ec2424 f8cc20 38202c|fade 1|0.85 1.4 0.8|Jh|-|2|Parrots mix a red that no other bird has. The recipe is not for sale.
+Quetzal Feather|feather|10c078 1c78a8 283c2c|-|0.75 1.5 0.65|Jh|-|5|Nearly a meter long. Its owner leaves the nest hole tail last, or simply folds it.
+Flamingo Feather|feather|fc8ca0 e84c5c f4dcd4|fade 1|1.05 0.85 1.05|Ib Ih|-|1|Pink from top to bottom because of what it had for lunch.
+Snowy Owl Feather|feather|f0f4f8 6c6c70 d8d8d8|stripes 5|1.2 1.1 1.25|Sh|-|2|The males grow whiter with age, as many of us do.
+Frigatebird Feather|feather|1c1c24 3c5c4c 484440|-|0.75 1.45 0.75|Vb Ib|-|3|All the feathers of this bird weigh more than its bones. It sleeps in the air.
+Blue-footed Booby Feather|feather|84705c f0e8dc b4a898|lines 4|0.9 1.05 0.9|Vb|-|2|The feet get all the attention, so here is a feather, for balance.
+Roadrunner Feather|feather|4c4434 e8e0cc 746450|lines 6|0.75 1.2 0.95|Dh|-|1|On cold mornings the bird lifts its back feathers and lets the sun do the heating.
+
+# antler: A antler, B base, C tips
+Roe Deer Antler|antler|8c6844 543820 e8dcc4|lines 5|0.65 0.75 0.65|Tw Th|aut win|1|Dropped late in the autumn, and the next pair is grown in the cold on purpose.
+Red Deer Antler|antler|6c4428 3c2818 f4e8d0|lines 7|1.3 1.35 1.1|Tw|spr|2|Among the fastest growing things on any animal, up to a couple of centimeters a day.
+Fallow Deer Antler|antler|b08c60 745434 dcc8a0|-|1.1 1.1 1.45|Tw|spr|2|Flat like a shovel at the end. The deer has never been seen shoveling.
+White-tailed Deer Antler|antler|d0b080 8c6c48 fcf4e4|-|0.9 0.95 0.9|Tw Th|win|1|Mice nibble at these for the calcium. This one was found before the mice.
+Sika Deer Antler|antler|a05c3c 4c241c d8b490|speckle 8|0.75 1.2 0.7|Tw Jh|spr|3|In one old city these deer have learned to bow for crackers.
+Moose Antler|antler|947c5c 5c4834 c0ac88|blotch 4|1.5 1.1 1.5|Sh|-|3|Works as a dish that helps the moose hear better. Reception is excellent.
+Reindeer Antler|antler|c8bca8 7c6c5c f0ece0|-|1.45 1.4 0.85|Sh|-|1|The only deer whose ladies wear antlers too, and they keep them longer.
+Chital Antler|antler|7c6c4c 9c8458 b8a47c|lines 3|0.85 1.45 0.8|Jh|-|2|These deer have no fixed season for dropping them. One simply comes off someday.
+
+# horn: A horn, B rings, C board
+Billy Goat Horn|horn|a89c84 6c6050 9c6c3c|bands 9|0.8 0.9 0.8|Th|-|1|A ring for every winter. This goat retired at eleven, stubborn to the last interview.
+Jacob Sheep Horn|horn|3c3430 7c7068 b88c58|bands 14|1 0.8 1.1|Th|-|2|The breed often grows four horns at once. It seems to think nothing of it.
+Highland Cow Horn|horn|e8d8b8 40342c 744824|fade 1|1.5 0.75 0.9|Th|-|2|Useful for scraping snow off the grass, and for being asked to pose.
+Chamois Horn|horn|1c1818 4c4440 a47444|bands 6|0.65 1 0.65|Sh|-|3|Small, black, and bent at the end like a coat hook. This is a cast.
+Pronghorn Sheath|horn|483c34 8c7c68 c49c64|lines 4|0.75 1.05 0.9|Dh|-|2|The only animal that sheds its horns every year, so nobody had to ask for it.
+Greater Kudu Horn|horn|785c40 b4987c 5c3c24|bands 3|1.1 1.5 1.1|Dh|-|3|Two and a half turns when fully grown. A corkscrew with no known bottle.
+Arabian Oryx Horn|horn|544c48 a89c90 d8b484|bands 16|0.7 1.5 0.7|Dh|-|4|From the side the two horns look like one, which may have started some rumors.
+Addax Horn|horn|c4a47c 84643c 8c5434|bands 11|0.95 1.35 1|Dh|-|4|A twisted cast from an antelope that turns white in summer to keep cool.
+Musk Ox Horn|horn|d0c4a4 5c4c3c 485058|lines 5|1.35 0.7 1.4|Sh|-|3|Its owner wears the warmest wool there is and stands in the wind to prove it.
+Water Buffalo Horn|horn|60606c 2c2c34 bc7c4c|bands 5|1.5 1.1 1.25|Jh|-|1|Spreads wider than any other cattle horn. Doors remain a problem.
+
+# skull: A bone, B teeth, C board
+Badger Skull|skull|ece0c4 fcf8ec 5c3c24|-|1.15 0.95 1.1|Tw|-|3|The jaw is hinged so firmly that it cannot come loose. Good workmanship.
+Hedgehog Skull|skull|e0c89c f8f0d8 8c5c34|-|0.7 0.7 0.8|Th Tw|-|2|Thirty-six teeth, which is more than you expect from a pincushion.
+Mole Skull|skull|d4c4a8 f4ecdc 3c3028|-|0.65 0.65 0.65|Th|-|2|Narrow as a pencil at the front. The famous extra thumb is on the hands, sadly.
+Beaver Skull|skull|f0dcb4 e8742c 705030|-|1.25 1.15 1.15|Tp|-|3|The orange is iron in the enamel, so the teeth rust in the most useful way.
+Red Squirrel Skull|skull|f8ecd4 f0b84c a86434|-|0.7 0.8 0.7|Tw|-|1|The front teeth never stop growing, hence the nuts.
+Arctic Hare Skull|skull|f4f4ec e4dcc8 5c7080|-|1 0.9 0.75|Sh|-|2|Hides a second, tiny pair of front teeth right behind the first. Just in case.
+Capybara Skull|skull|dcbc8c f0a850 4c5430|-|1.45 1.2 1.2|Jh|-|3|The largest rodent of them all, and by most accounts the most relaxed.
+Three-toed Sloth Skull|skull|c8b48c 947454 385030|-|0.85 1 0.95|Jh|-|3|Has the most neck bones of any mammal, for looking around without moving.
+Jerboa Skull|skull|fcf4e0 f8d88c c89050|-|0.65 0.75 0.85|Dh|20-6|4|Much of it is ear. The little domes at the back pick up the quietest sand.
+Camel Skull|skull|e8d0a0 c8ac7c 945c30|speckle 10|1.5 1.3 1.1|Dh|-|1|Bleached by the sun and still looking down on everyone.
+
+# track: A plaster, B print, C frame
+House Cat Track|track|f8f4ec c8bcac 6c4428|-|0.7 1 0.7|Th|-|1|The hind paw lands exactly in the print of the front paw. Then on the counter.
+Badger Track|track|e4dccc 7c6448 3c2c24|-|1.1 1 0.95|Tw|20-6|2|Five toes in a row and long claw marks. The road leads to the same door every night.
+Hedgehog Track|track|ecdcc4 a88860 b4783c|-|0.65 1 0.65|Th|spr-aut 20-6|1|Like a very small hand, followed closely by another very small hand.
+Otter Track|track|d8dcd8 5c7078 40545c|-|1 1 1.05|Tp|-|3|Webbed toes, and next to them a long smooth line where it chose to slide.
+Raccoon Track|track|dcd4c8 4c4844 787068|-|0.85 1 0.9|Th Tp|20-6|1|Feels its food in the water with its hands, as if checking for change.
+Wolf Track|track|ccd4dc 58606c 2c343c|-|1.35 1 1.2|Sh|-|2|The whole pack steps in one line of prints, so counting them is guesswork.
+Snow Leopard Track|track|f0f4f8 98a8b8 a8b0b8|-|1.2 1 1.25|Sh|-|5|The furry paws leave a print, the rest of the cat leaves only a doubt.
+Canada Lynx Track|track|e0e8f0 b8a894 846c54|-|1.3 1 1.35|Sh|-|3|Paws like snowshoes. The hare it follows had the same idea.
+Fennec Track|track|f4dcac c08c50 e0b06c|-|0.65 1 0.75|Dh|20-7|2|Blurry, because the soles have fur against the hot sand.
+Dromedary Track|track|e8c484 9c6c3c 704c2c|-|1.5 1 1.45|Dh|-|1|Two toes on one wide cushion. It crossed the dune and did not think much of it.
+Jaguar Track|track|c8b498 503c28 5c6c34|-|1.25 1 1.3|Jh|-|4|Broad, round and close to the river, since this cat enjoys a swim.
+Tapir Track|track|a89880 3c3020 2c4428|-|1.05 1 1.15|Jh|-|2|Four toes in front and three behind. It could not decide and kept both.
+Iriomote Cat Track|track|dccca8 6c7450 c8a470|-|0.75 1 0.85|Ih Ib|19-6|5|Only about a hundred of these cats exist, all on one island, all out at night.
+Island Fox Track|track|a09890 3c3438 585058|-|0.8 1 0.8|Vh|-|3|A fox that moved to an island and slowly became the size of a cat.
+
+# nest: A twigs, B lining, C one feather
+Wren Nest|nest|6c7c3c a88c5c 8c5c34|-|0.75 1.35 0.75|Tw|aut win|1|He builds half a dozen, she picks one. This was one of the others.
+Long-tailed Tit Nest|nest|a0aca0 f0dce0 e8a4b0|-|0.7 1.5 0.7|Tw Th|aut win|4|Moss, spider silk and up to two thousand feathers. It stretches with the family.
+Barn Swallow Nest|nest|a48468 dcd0b8 24386c|-|1.05 0.8 0.9|Th|aut win|1|About a thousand beaks full of mud, carried one at a time and left for the winter.
+Harvest Mouse Nest|nest|d8c060 f0e4a8 b8a050|-|0.65 0.85 0.65|Th|aut|2|A ball of woven grass on a stalk, by a builder that weighs as much as a coin.
+Sociable Weaver Nest|nest|dcac5c c4944c 6c5440|-|1.5 1.3 1.5|Dh|-|3|A piece of a grass house shared by a hundred families, some for a century.
+Hummingbird Nest|nest|7c9470 fcf8f0 28c87c|-|0.65 0.65 0.7|Jh|-|4|As big as half a walnut, and tied to the twig with spider web.
+Oropendola Nest|nest|9c6c3c 5c4428 f4d024|-|0.8 1.45 0.85|Jh|-|2|Hangs from the branch like a sock. Wasps next door are considered a good sign.
+Flightless Cormorant Nest|nest|4c5838 74443c 3c3430|-|1.35 0.7 1.3|Vb|-|3|Seaweed, mostly. The partner keeps bringing more of it as a present.
+Eider Nest|nest|787060 b0a89c f4f4f0|-|1.15 0.75 1.15|Sh Sb|-|2|Lined with down so warm that people wait politely until the ducks have moved out.
+
+# bird: A back, B breast, C beak and legs
+Carved Blue Tit|bird|4c94d8 f8dc44 3c4448|-|0.7 0.75 0.75|Ck Th|-|1|These birds once learned to open milk bottles, and taught the neighbors.
+Carved House Sparrow|bird|8c5c34 c8beb0 4c4034|lines 6|0.75 0.75 0.8|Ck Th|-|1|Lives wherever people do, and has bathed in dust in every century so far.
+Carved Bullfinch|bird|6c7884 f0605c 1c1c1c|-|0.8 0.95 0.95|Ck|-|2|Young ones can learn a tune by ear. The wooden one is still practicing.
+Carved Goldfinch|bird|c8a070 f4ecdc e8c4a0|blotch 3|0.7 0.8 0.7|Ck Th|-|2|A flock of them is called a charm, which must be nice to hear.
+Carved Cardinal|bird|c81c28 f03c34 f08430|-|0.9 1.05 0.85|Ck|-|1|Fights its own reflection in windows every spring. The record is even.
+Carved Crossbill|bird|b0442c d86c4c 5c4c44|-|0.85 0.9 0.9|Ck Tw|-|3|The crossed beak is not a carving mistake. It opens pine cones like that.
+Carved Hoopoe|bird|24201c e8a470 58483c|stripes 5|1 1.15 0.85|Ck Dh|-|2|Wears a crown and has a nest that smells terrible. It does both on purpose.
+Carved Waxwing|bird|b8988c dcb4a0 2c2420|-|0.85 0.85 0.85|Ck Sh|-|3|Sometimes eats berries that have fermented, and is then a little unsteady.
+Carved Puffin|bird|18181c fcfcfc f4702c|-|0.95 1.1 1.05|Ck Sh|-|1|Takes the colorful part of its beak off for the winter, like a party hat.
+Carved Toco Toucan|bird|141820 f8f4e4 f89c1c|-|1.2 1.1 1|Ck Jh|-|2|The enormous beak is mostly air, and serves as a radiator on hot days.
+Carved Iiwi|bird|e83c20 f0502c f88c78|-|0.75 0.9 0.7|Ck Vh|-|4|The curved beak fits certain curved flowers, and it speaks like a squeaky hinge.
+Carved Bird of Paradise|bird|8c4420 f8c83c 8cb4c8|-|1.35 1.2 1|Ck Jh|-|4|Scholars once believed that it had no feet and never landed. The carver knew better.
+Carved Dodo|bird|7c8488 b4b4ac d8b868|-|1.4 1.5 1.45|Ck|-|5|A very large pigeon, as it turned out. Carved from an old sketch, with sympathy.

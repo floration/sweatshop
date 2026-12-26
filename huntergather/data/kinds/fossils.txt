@@ -1,0 +1,232 @@
+# fossils: Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# ammonite
+Dactylioceras|ammonite|8f9499 5e6368 3c4044|stripes 18|1 1 0.8|Td Tb Tr|-|1|Old legend says it is a snake turned to stone. Carvers used to add the missing head.
+Hildoceras|ammonite|b9a27a 7c6545 4f3f2a|stripes 12|1 1 0.75|Tr Tq|-|1|Named after an abbess who was said to have a firm way with snakes.
+Promicroceras|ammonite|c9cfd2 7f878c 565d61|stripes 14|0.7 0.7 0.7|Tb Tt|-|1|Rarely wider than a coin, but it turns up by the hundred in a single slab.
+Asteroceras|ammonite|6f7f5c 3f4a35 d8cfa8|stripes 9|1.1 1.1 1|Tb Td|aut-spr|2|Its hollow chambers often filled with green calcite, long after rent stopped coming in.
+Arietites|ammonite|7a6a5a 4a3d32 2f2620|stripes 11|1.3 1.3 0.8|Tr Tq|-|2|One of the early large ammonites, coiled like a rope somebody meant to use again.
+Perisphinctes|ammonite|e4d2a8 b08f5c 7a5c38|stripes 16|1.25 1.25 0.85|Dd Dh|-|1|The ribs split in two near the edge. Even a snail-shaped life has its decisions.
+Kosmoceras|ammonite|c7a24a 7d5a22 4a3514|spots 12|0.9 0.9 0.8|Td Tq|rain|3|The small males carried long flaps beside the opening, and nobody is sure what for.
+Cadoceras|ammonite|a87f5e 6e4b32 3f2a1c|stripes 8|0.95 0.95 1.45|Sd Sb|-|2|Plump and deep in the middle, it lived in cold northern seas and was dressed for it.
+Phylloceras|ammonite|d9c7b0 a4664a 6e3c2b|veins 9|1 1 0.7|Id Ir|-|2|The seams between its chambers look like rows of tiny leaves, drawn very patiently.
+Cleoniceras|ammonite|e07b3a a83c26 f2d9a0|veins 14|1.05 1.05 0.7|Ir Id Ck|-|1|Most polished pairs in gift shops are this one. It is used to being looked at.
+Placenticeras|ammonite|d8432f 3fa66b e6b83c|blotch 9|1.3 1.3 0.65|Dd|-|5|Its mother of pearl became ammolite, a gem in all the colors of a parrot.
+Douvilleiceras|ammonite|c2a98f 8a6d52 e8dcc6|checks 14|0.95 0.95 1.3|Id Vr|-|3|Row upon row of blunt knobs, like a very old and very determined tire.
+Parapuzosia|ammonite|a7a48f 6c6a58 45443a|stripes 7|1.5 1.5 0.9|Tq|-|4|The largest known ammonite, about as wide as a bed. This one is a young one.
+Goniatites|ammonite|3d3a3c 8d8780 c4beb2|veins 8|0.8 0.8 1.2|Dd Dh Ck|-|1|Older than true ammonites, with seams that fold in plain and sensible zigzags.
+Ceratites|ammonite|b7b09c 857c66 5c5544|stripes 6|1.1 1.1 0.9|Tr Tq|-|2|It lived in the shallow sea that once covered Germany, before the country was built.
+Amaltheus|ammonite|b59a3e 6b5a2c 2f2a1e|lines 10|1 1 0.65|Td Tb|spr sum|3|The rim is twisted like a rope, which helps collectors and probably helped nobody else.
+Stephanoceras|ammonite|cda66e 91683a 5f4222|stripes 13|1.05 1.05 1.25|Dd Jd|-|3|Its name means crown horn. Seen from the side it does look ready to be worn.
+Scaphites|ammonite|efe3cf c08a7a 8d5a50|speckle 12|0.8 1.1 0.9|Sd Dd|-|4|It stopped coiling when it grew up and finished with a hook instead.
+Lytoceras|ammonite|9c8e7a 5c4e40 3a322c|lines 16|1 1 0.75|Tb Tr|-|2|Its coils barely touch one another, as if it did not quite like itself.
+
+# trilobite
+Phacops|trilobite|5d564e 2e2a27 a59a86|speckle 14|0.9 1 1.2|Dd Dh|-|1|Each large eye was a cluster of separate calcite lenses, so it stared at you in stone.
+Calymene|trilobite|8c7a62 574a39 b9b4a6|stripes 13|1 1.1 1|Tr Tq Td|-|1|Quarrymen in Dudley found so many that the town put one on its coat of arms.
+Elrathia|trilobite|2f2d2f 151416 8f8c88|stripes 12|0.9 0.9 1|Dd Dh Ck|-|1|Probably the most collected trilobite of all. It has been very calm about the fame.
+Olenellus|trilobite|b98d5a 7c5530 d8c39c|stripes 15|1.1 0.8 1|Dd|-|2|One of the first trilobites, and already complete with spines and large curved eyes.
+Paradoxides|trilobite|6b6f5a 3a3d2f 9aa088|stripes 18|1.4 0.9 1.1|Tr Sd|-|2|Some grew longer than a school ruler, half a billion years before there were schools.
+Asaphus|trilobite|c49a5b 8a6030 efe6d2|stripes 8|1.1 1.1 1.1|Sd Tb|-|3|One relative wore its eyes on tall stalks, perhaps to look out of the mud it lay in.
+Walliserops|trilobite|3b3331 1d1817 cbb893|spots 10|1.2 1.3 0.9|Dd|-|5|It carried a long trident on its nose. Science suspects a fencing match over partners.
+Dicranurus|trilobite|7b4a34 42241a d9c6a2|stripes 9|1.2 1.4 1.1|Dd Dh|-|4|Two curled horns behind the head, like a ram that took up walking on the seabed.
+Olenoides|trilobite|4a5560 252c33 8d99a3|stripes 7|1.15 0.8 1.1|Sd|-|3|A few were pressed so gently that even their legs and feelers can still be counted.
+Redlichia|trilobite|d06f45 8e3e22 e9c9a0|stripes 14|1.1 0.8 0.95|Jd Id|-|2|Common in the old rocks of China and Australia, which were closer neighbors back then.
+Isotelus|trilobite|a5a7a0 6a6d68 d3d2c6|fade 1|1.5 1 1.3|Tq Tr|-|4|The biggest known trilobite belongs to this genus and is as long as a dachshund.
+Agnostus|trilobite|e0c98a a3813f 6f5a34|belly 1|0.65 0.8 0.65|Td Tr|-|1|Smaller than a lentil, blind, and with a tail that is easily mistaken for the head.
+Cryptolithus|trilobite|918a9c 565064 c3bfca|spots 18|0.8 0.9 1.3|Tr Tq|-|2|It wears a wide collar full of tiny pits. No eyes, so somebody else chose it.
+Flexicalymene|trilobite|b0a48c 6f6450 837a68|stripes 10|0.75 1.5 0.9|Td Tq|rain|2|When worried it rolled up into a ball. Many are still worried.
+Erbenochile|trilobite|c9b7a5 8c7462 5a4a3c|spots 8|0.95 1.5 1|Dd|-|3|The tall eyes have small brims on top, the oldest sunshades anyone has found.
+Ellipsocephalus|trilobite|9c8f3f 5f5522 c9be8b|stripes 11|0.85 0.9 0.85|Jd Vr|-|3|Often found in whole crowds facing about the same way, waiting for something.
+
+# tooth
+Megalodon Tooth|tooth|5b6068 2e3238 a7adb3|fade 1|1.3 1.5 1.2|Rh Id|-|4|As large as a hand. The shark it belonged to never had to repeat itself.
+Otodus Tooth|tooth|d9b98a 9c7446 f1e3c4|-|1.1 1.15 1|Dd Dh Rh Ck|-|1|From a shark sixty million years back, with a small spare point on each side.
+Mako Tooth|tooth|8d9aa5 5a4c40 c8d0d6|-|0.8 1.1 0.8|Tb Tt Rh|-|1|A smooth, narrow blade. Fish did not enjoy it then, and do not enjoy it now.
+Sand Tiger Tooth|tooth|3f4650 7a6b58 8b95a0|lines 6|0.65 1.2 0.7|Tb Tt|-|1|Slim as a needle. A sand tiger drops thousands in a lifetime and misses none of them.
+Ptychodus Tooth|tooth|b98f6b 7b583c e2c7a4|stripes 9|1.4 0.65 1.4|Td Tq|-|3|This shark crushed shells with teeth like cobblestones. Dinner must have been noisy.
+Cow Shark Tooth|tooth|6d5b4a 3d3128 a8927a|stripes 5|1.5 0.75 0.8|Tb Rh|win|3|Shaped like a small comb. The shark has six gills, one more than most of its cousins.
+Snaggletooth Tooth|tooth|c7823f 7d4a22 efc98a|lines 10|1.1 0.95 0.9|Ib Rh|-|2|The edge has coarse points like a bread knife, and it was used in the same spirit.
+Spinosaurus Tooth|tooth|a8552f 6d3018 d98f57|lines 14|0.75 1.4 0.75|Dd Dh Ck|-|2|A cone made for holding slippery fish, on a dinosaur longer than a bus.
+Carcharodontosaurus Tooth|tooth|7c3a2a 4a1f17 c46f4a|stripes 16|1.15 1.35 0.7|Dd|-|4|Its name means shark-toothed lizard. Somebody took one look and did not waste words.
+Iguanodon Tooth|tooth|5c4a3a 34291f 9b8468|lines 5|0.95 0.8 1.2|Tr Td|-|2|A leaf cutter. It looked so much like an iguana's that the animal was named after it.
+Mosasaur Tooth|tooth|e6cf9e b99a62 7d5f35|fade 1|0.9 1.2 1.1|Dd Dh|-|1|From a sea lizard the length of a truck. Desert now, but nobody told the tooth.
+Ichthyosaur Tooth|tooth|2f3a44 8f866f 5c6b78|lines 12|0.65 0.95 0.65|Tb Sd|-|2|Ichthyosaurs looked like dolphins, but they were reptiles that got the idea first.
+Plesiosaur Tooth|tooth|4b3a30 211a16 7e6656|lines 8|0.65 1.45 0.7|Sd Vr|-|3|Long, thin and curved. Together they closed like a basket around small fish.
+Cave Bear Tooth|tooth|f0dfb8 a88a58 fff3d6|speckle 8|1.05 1 1.3|Sd Td|-|2|A large tooth for a mostly vegetarian bear. The cave was simply where it slept.
+Woolly Rhino Molar|tooth|c9b89a 5f4e3a 8e7b60|veins 7|1.35 0.8 1.35|Sd|-|3|Tall and folded, for grinding grass all day in weather that needed a wool coat.
+Mammoth Molar|tooth|d8c39a 6a4b2e 3f2d1d|stripes 13|1.5 1 1.1|Sd|-|5|A mammoth wore out six sets of these in a lifetime, each like a loaf of sliced bread.
+Hybodus Tooth|tooth|5c4638 8c7458 3c2c24|-|1.2 0.7 0.8|Tb It|-|2|From a shark with two kinds of teeth: some for catching, some for cracking.
+
+# claw
+Baryonyx Claw|claw|4a3b32 80664f 2b211b|-|1.4 1.1 1|Td Tq|-|3|A plumber found the first one in a clay pit. It was as long as a forearm.
+Therizinosaurus Claw|claw|d6bd93 9b7b4d 5b4229|fade 1|1.5 0.8 0.7|Dd|-|5|Longest claws of any animal known, and it most likely used them to reach leaves.
+Deinonychus Claw|claw|2d2a2e 5f5752 8c6d4b|lines 5|0.9 1.4 0.8|Dd|-|3|It was held up off the ground while walking, to keep it sharp for the occasion.
+Megalonyx Claw|claw|a77a4c 6c4a2a 3b2a1b|lines 8|1.2 1 1.2|Jd|-|4|From a giant ground sloth. It was slow, but nobody hurried it.
+Cave Bear Claw|claw|8b6a45 c9ae84 4e3a26|-|0.75 0.8 0.9|Sd Td|-|1|Blunt from years of digging up roots, which is about as fierce as its menu got.
+Allosaurus Claw|claw|5e6a63 38423d 9d8a6a|speckle 10|1.1 1.2 1|Dd Dh|-|2|Three of these on each hand. Shaking it was not recommended in the Jurassic.
+Iguanodon Thumb Spike|claw|b5a58d 7a6b55 463c2f|speckle 16|0.8 0.7 1.3|Jd Vr|-|2|For years it was drawn on the nose, until a complete skeleton politely disagreed.
+Cave Lion Claw|claw|efe0bf b08e5c 6f5434|-|0.65 1 0.7|Sd|-|3|The cat was larger than a lion today, and left paw prints in cave mud to prove it.
+
+# tusk
+Mastodon Tusk|tusk|e3cda0 a37c4c 5c4128|lines 7|1.1 0.8 1.1|Td Tp|-|2|Mastodons browsed twigs in wet forests. The tusks were for pushing things and opinions.
+Gomphotherium Tusk|tusk|b98a55 7b532c 41301f|lines 10|0.8 0.65 0.8|Dd Dh|-|2|This elephant relative had four tusks, two above and two below, like a forklift.
+Deinotherium Tusk|tusk|8d7a66 554637 b7a88f|lines 5|0.9 1.4 0.9|Dd|-|4|These grew down from the chin. Every theory about their use begins with maybe.
+Stegodon Tusk|tusk|d4b37a 8b5e35 2f2319|fade 1|1.5 0.9 0.8|Jd Id|-|3|So long and so close together that the trunk may have had to hang to one side.
+Dwarf Elephant Tusk|tusk|f1e4c6 c49c68 7a5a3a|-|0.65 0.65 0.65|Id Ib Rh|-|3|Elephants on islands shrank over time. The smallest stood no higher than a pony.
+Straight-Tusked Elephant|tusk|c7bda8 6e6350 3d3a34|speckle 9|1.4 0.65 1|Tq Td|-|4|It roamed warm Europe between ice ages and was a good deal bigger than a mammoth.
+Ice Age Walrus Tusk|tusk|a9b1ac 5e6a68 34424a|veins 6|0.7 1.2 0.75|Sb Sd|-|1|Walruses haul themselves onto ice with these. The tusk has kept the habit of holding on.
+Smilodon Fang|tusk|6a4630 33211a c9a676|stripes 14|0.65 1.1 0.65|Dd|-|5|Long as a banana and rather brittle, so this cat had to bite with some care.
+
+# amber
+Gnat in Amber|amber|f0a52e ffd878 3a2a18|-|0.8 0.8 0.9|Tb Tt|-|1|Landed for a second, stayed for forty million years. The leg is still raised.
+Ant in Amber|amber|d8791e ffbd5a 2a1610|fade 1|0.95 0.85 1|Tt Td|-|1|Ants are among the most common guests in amber. They were always climbing something.
+Spider in Amber|amber|b5571a f39a45 1c1412|veins 5|1 1.05 0.95|Tb Tq|win|2|It came to see what was stuck in the resin, and so became part of the display.
+Beetle in Amber|amber|e8b84a fff0b0 24402c|speckle 7|1.1 0.8 1.1|Tt Ck|-|2|Some still show their metallic color. Good varnish pays off in the long run.
+Oak Hairs in Amber|amber|f4c95c ffe9a6 a88a5a|speckle 15|0.85 1.1 0.85|Td Tb|spr|3|Tiny star-shaped hairs from oak buds. They hint that the amber forest had a spring.
+Stingless Bee in Amber|amber|c8461c ff9a4c 40250f|blotch 4|0.9 0.95 1.15|Jd Id|-|2|These bees collected resin to build their nests. The resin collected some as well.
+Termite in Amber|amber|dd9238 ffcf82 e6d2ae|fade 1|1.15 0.75 0.95|Jd|-|1|Preserved so well that even the lodgers in its stomach have been studied.
+Pseudoscorpion in Amber|amber|a4681f e0a854 5c1f14|veins 9|0.7 0.9 0.8|Jd Ir|-|3|Too small to walk far, it hitched rides on beetles. This trip ran a little long.
+Feather in Amber|amber|e2a24d ffe0a0 6b5648|lines 5|1.25 0.9 1|Jd|-|4|Some feathers in amber from Myanmar are older than any bird that would admit to it.
+Gecko in Amber|amber|cf7a22 ffc668 7d8c4a|blotch 3|1.35 1.05 1.15|Jd Id|-|5|Its sticky toes look just like those of geckos today. They did not help on this occasion.
+Blue Amber|amber|3f6fc4 9ac8ff 6b4a22|fade 1|1.05 1 1.05|Id Ck|-|3|Brown under a lamp, blue in the sun. It glows in the ultraviolet light of the day.
+Copal Lump|amber|f6e27a fffbd0 8d7440|speckle 4|1.3 1.2 1.3|Jh Ih Ck|-|2|Young resin on its way to being amber. It still has some millions of years to go.
+
+# fishslab
+Knightia|fishslab|e6d3a4 6b4426 c0a878|-|0.75 0.75 1|Dd Dh Ck|-|1|A small herring that swam in schools and still does, now and then a dozen to a slab.
+Diplomystus|fishslab|f0e2bf 8b4a22 d2bb8c|stripes 6|1.1 1.1 1|Dd Dh|-|1|Some were found with a smaller fish stuck in the throat, eyes bigger than the mouth.
+Priscacara|fishslab|dcc08a 3f2a1a a88a58|speckle 10|0.9 1.1 1|Dd|-|2|Strong spines on the back made it hard to swallow. The rock managed.
+Mioplosus|fishslab|cdb48c 5a2f16 97805c|bands 7|1.3 0.8 1|Dd Dh|-|2|It hunted alone, which is why slabs show one of them and a whole crowd of others.
+Phareodus|fishslab|f3e8d0 a0683a ccb893|blotch 5|1.2 1 1|Dd Jd|-|3|Long fangs and a wide mouth. Its relatives in the tropics can still jump for insects.
+Heliobatis|fishslab|e9d8b6 73502f b59c70|speckle 16|1.1 1.4 1|Dd|-|4|A freshwater stingray, flattened further. It had less far to go than most.
+Leptolepides|fishslab|f7efd9 b5834a dccfae|veins 6|0.65 0.65 1|Tq Tr|-|1|No longer than a finger. The lagoon it swam in gave us very fine printing stone.
+Dapedium|fishslab|7c828a 2b2d33 53585f|checks 12|0.95 1.2 1.1|Tb Tr|-|2|Round and covered in thick shiny scales, like a dinner plate in chain mail.
+Aspidorhynchus|fishslab|e2d5b8 9a6a2f b9a67f|lines 9|1.5 0.65 1|Tq|-|4|It had a beak like a swordfish. Some were caught by pterosaurs who then regretted it.
+Coelacanth|fishslab|b9b6a6 4d3b2c 85826f|blotch 7|1.35 1.15 1.1|Ir Id|-|3|Known only from fossils until 1938, when one turned up in a fishing net looking normal.
+Palaeoniscum|fishslab|4c4a4d b08a3e 2e2c30|speckle 7|1 0.75 1|Tq Sd|-|1|Miners found it in black copper slate, so shiny that people took it for metal.
+Rhacolepis|fishslab|c9a27c 5f3b2a 8e6a4a|bands 4|0.95 0.7 1.4|Jd Vr|-|2|Sealed in its own stone nodule so quickly that some have kept their muscles.
+
+# fernslab
+Neuropteris|fernslab|6d7076 1f2124 484b50|-|0.9 1 1|Tq Tr|-|1|It looks like a fern but bore seeds, a fact that kept botanists busy for decades.
+Pecopteris|fernslab|8a8278 2f2a26 5e5750|bands 5|1 1.1 1|Tq Td|-|1|Fronds of a tree fern from the coal swamps. A leaf like a comb, hence the name.
+Annularia|fernslab|565c60 d9dcd6 34393c|speckle 9|0.85 0.85 1|Tr Tq|-|2|Small green stars once, from a horsetail that grew as tall as a house.
+Alethopteris|fernslab|3e3b3c c7b37a 252324|veins 4|1.05 1.2 1|Tq|-|1|Pressed so neatly you would think someone meant to go back to the book.
+Sphenopteris|fernslab|a1968a 4b3b2f 746a5f|speckle 13|0.8 1.05 1|Td Tr|aut|2|Delicate as lace, and it has outlasted every tablecloth ever made.
+Glossopteris|fernslab|c98f5e 6e2f1c 96633c|veins 7|0.95 1.4 1|Sd|-|3|The same leaf in Africa, India and Antarctica helped to show that continents move.
+Ginkgo Leaf Fossil|fernslab|d5c39b 7a5a28 a8946a|lines 11|0.9 0.75 1|Sd Td|-|2|The tree has hardly changed since. When it works, it works.
+Lepidodendron Bark|fernslab|4f463f 8c7b68 2f2925|checks 11|1.2 1.3 1.1|Jd Vr|-|3|The diamonds are leaf scars. At early fairs the bark was shown as the skin of a dragon.
+Sigillaria Bark|fernslab|737a72 3a403a 515850|spots 13|0.8 1.45 1.1|Jd|-|1|Leaf scars in tidy rows, as if someone had gone over the whole trunk with a seal.
+Archaeopteris|fernslab|8f5a42 dcbfa0 603828|bands 8|1.1 1.35 1|Id Sd|-|4|One of the first real trees. Before it, there was very little shade to sit in.
+Metasequoia Twig|fernslab|ead7ae a3501f bfa677|lines 6|0.75 1.1 1|Sd Jd|-|2|First described as a fossil, then found alive in a Chinese valley a few years later.
+Fossil Palm Frond|fernslab|efe1c2 5d6b3a c5b48c|lines 15|1.45 1.4 1|Dd Dh|-|3|Palms once grew far up north. The holiday came to you in those days.
+
+# footslab
+Grallator|footslab|a8563c 6f2f20 7c3e2b|-|0.75 0.9 1|Tq Dh|-|1|The name means stilt walker. A slim dinosaur crossed some mud and did not look back.
+Eubrontes|footslab|8b4a3a 4d231b 63342a|speckle 8|1.1 1.15 1|Dh Dd|-|2|Found by the thousand in the Connecticut Valley, where they were first taken for birds.
+Anomoepus|footslab|c08a68 7d4c33 92664a|bands 5|0.8 0.75 1|Tr|-|2|Sometimes it sat down to rest, and the mud kept a note of that too.
+Iguanodontipus|footslab|b8a887 6f6148 8a7c60|blotch 4|1.2 1.1 1.2|Tb Tq|win-spr|2|Broad, rounded toes. Winter storms uncover them on beaches that used to be floodplains.
+Megalosauripus|footslab|9a9a92 53534d 6f6f68|veins 5|1.3 1.35 1|Vh Vr|-|3|Three toes, three claws, and one long stride away from whatever was here before.
+Caririchnium|footslab|dab98a 97703f ae8f63|speckle 13|1.25 0.95 1.15|Dh Jh|-|1|A plant eater walking on all fours, with small round prints in front, like an afterthought.
+Tyrannosauripus|footslab|77695c 3c332b 554a40|blotch 7|1.5 1.5 1.3|Dh|-|4|The size of a bathtub. Only a few are known, perhaps because nobody stayed to take notes.
+Aquatilavipes|footslab|d9d3c3 8d8672 aaa491|fade 1|0.65 0.65 0.9|Ih Sd|-|3|Small birds pottering along a Cretaceous shore, much as they do on any shore today.
+
+# shellslab
+Gryphaea|shellslab|7f8488 3d4144 5b6064|stripes 5|0.8 0.9 1.3|Tb Td Tp|-|1|Known as the devil's toenail. It is an oyster, and has never commented on the name.
+Trigonia|shellslab|d8bd8c 8a6436 ab9060|lines 7|1 1 1.1|Tb Tr|-|2|Thought extinct until living relatives were found off Australia, minding their business.
+Mucrospirifer|shellslab|6b5f54 b9a78c 463e36|lines 13|1.4 0.8 1|Tr Tq|-|1|Drawn out into two wings. It looks like a butterfly that chose the wrong element.
+Terebratula|shellslab|f0e6d0 c9a56a cabf9f|-|0.85 1.05 1.1|Td Tq|-|1|A lamp shell, shaped like a small oil lamp. It never gave light, only opinions.
+Rhynchonella|shellslab|b39a7a 5c4630 85704f|lines 16|0.7 0.8 1.2|Tr Td|-|1|The zigzag edge kept sand out while the shell was open. A very old mosquito net.
+Inoceramus|shellslab|e8e4d8 8f9a9c bdbaae|bands 9|1.5 1.3 1|Tq|-|2|Some grew over two meters across. Small fish moved in without asking.
+Chesapecten|shellslab|e6b48a a65a3a b98a62|lines 9|1.15 1.15 1|Tb Ib Rh|-|1|A scallop from Virginia, and the first North American fossil anyone drew for a book.
+Turritella Slab|shellslab|4a3a30 e0cfae 30261f|spots 9|1.1 0.7 1.1|Dd Ck|-|2|The stone is sold under this name, though the snails inside are really called Elimia.
+Exogyra|shellslab|c8c2a2 6d6a4c 99947a|blotch 6|1.05 1.1 1.45|Dh Dd|-|2|An oyster that curled up sideways. Sitting still for years does that to a posture.
+Productus|shellslab|94785e e3d2b4 68533f|speckle 11|1.1 0.9 1.25|Vr Ir|-|3|It stood on thin spines so it would not sink into the mud. Now it is the mud.
+Atrypa|shellslab|a7aaa0 5f5a3f 7a7d73|bands 13|0.75 0.75 1.15|Ir Vh|-|3|Inside the shell sat two tiny spiral springs, for sieving lunch out of the sea.
+
+# bugslab
+Protolindenia|bugslab|f2e6c8 a0713c cdbd95|-|1.2 1 1|Tq|-|3|A dragonfly from the Jurassic, and you could mistake it for one from last Tuesday.
+Meganeura|bugslab|55504c c9b48c 38332f|veins 6|1.5 1.4 1|Tq Jd|-|5|Wings as wide as a crow's. There was more oxygen in the air, and more to swat.
+Palaeovespa|bugslab|d6ccb8 5a3a1c a69c86|bands 6|0.8 0.8 1|Dd|-|3|A wasp caught by fine volcanic ash. It is still said to be in a bad mood.
+Fossil Crane Fly|bugslab|e3d6b2 6f5a3e b4a680|speckle 9|0.9 1.2 1|Dd Dh|-|2|All six legs are present, which is more than most crane flies manage today.
+Fossil Cockroach|bugslab|6f6a66 241f1c 494541|speckle 12|1 0.85 1.1|Tr Tq|-|1|Its kin were already under everything three hundred million years ago.
+Fossil Mayfly|bugslab|eadfc9 9c8f6a c2b698|lines 8|0.7 0.95 1|Id Jd|-|2|A mayfly lives for about a day. This one got a considerable extension.
+Titanomyrma|bugslab|4f4438 a8552a 322a22|blotch 6|1.15 0.75 1.1|Jd|-|4|A queen ant the size of a hummingbird. The picnic would have been hers.
+Kalligramma|bugslab|dfd0ab 7d3f28 b0a27d|spots 4|1.3 1.35 1|Id Jd|-|3|A lacewing with eyespots like a butterfly, long before there were butterflies to copy.
+Fossil March Fly|bugslab|cbbd9c 2f2a24 998c6e|bands 11|0.65 0.7 1|Dd Vh|-|1|March flies gather in clouds, and whole clouds of them settled in the lake mud.
+Fossil Lacewing|bugslab|e0d0a8 7c5c3c b09c74|-|1.2 0.9 1|Dd Td|-|3|The net of veins in its wings has outlasted every net people ever made.
+
+# sealily
+Encrinus|sealily|cfc3a6 8a7550 a0947a|-|1 1.1 1|Tr Tq|-|1|It looks like a tulip carved in stone, but it is a relative of the starfish.
+Pentacrinites|sealily|56524e b8963f 37332f|speckle 6|1.1 1.35 1|Tb Tr|-|2|Whole groups hung from driftwood and traveled that way, upside down and well fed.
+Seirocrinus|sealily|3f4246 a9a49a 282a2d|veins 5|1.3 1.5 1|Tq|-|4|Stems up to twenty meters long, trailing below floating logs like very slow kites.
+Scyphocrinites|sealily|6e5c4a d8c4a0 4a3d30|blotch 5|1.2 1.2 1.1|Dd Dh Ck|-|1|It hung from a hollow float of its own making, so it needed no sea floor at all.
+Uintacrinus|sealily|e4cf9f 9a6f3f b89f6c|speckle 14|1.35 0.9 1|Dd|-|3|No stem, and arms longer than a meter. It was found in crowds, all of them tangled.
+Taxocrinus|sealily|9b8f86 e6ddcf 6e645c|bands 6|0.8 0.95 1|Tr Td|-|2|Its arms curl in at the tips, like a hand that has just caught something small.
+Platycrinites|sealily|b77f5a 6a3a24 855636|lines 5|0.85 1.2 1|Vr Ir|-|2|The stem is twisted like a ribbon, which let it bend whichever way the current liked.
+Cupressocrinites|sealily|a9b0a4 5e6b62 788076|checks 8|0.7 0.8 1.2|Tq Vr|-|1|Closed, it resembles a cypress cone. Many people have looked for the tree.
+Eucalyptocrinites|sealily|d9cdbc 7f6d8a a99e8d|spots 7|0.95 0.85 1.3|Ir Id|-|3|The arms rest in ten little niches around the cup, like umbrellas in a stand.
+
+# vertebra
+Ichthyosaur Vertebra|vertebra|3c4048 7c828a 6a5236|bands 6|0.8 1 1|Tb Tt|-|1|Hollow on both sides, like an egg timer that has been told to keep still.
+Plesiosaur Vertebra|vertebra|7d6b58 b8a58a 3d3026|speckle 9|1 0.9 1.1|Tb Td|-|2|Some had more than seventy in the neck alone. It is easy to spare one.
+Mosasaur Vertebra|vertebra|dcc08e a07d4a 5a4530|-|1.1 0.95 0.9|Dd Dh|-|1|Fits into the next one like a ball into a cup. The rest of the set is still out there.
+Titanosaur Vertebra|vertebra|a86a48 d9a57c 47301f|blotch 6|1.5 1.5 1.4|Dd Jd|-|4|Needed two shovels and a rethink. Inside, it is full of hollows to save weight.
+Basilosaurus Vertebra|vertebra|f0e3c6 c4a878 77603f|veins 6|1.4 1 1|Dd Dh|-|3|The name means king lizard. It is a whale, but by then the letters had been posted.
+Hadrosaur Vertebra|vertebra|5d4a3c 917458 2f241c|lines 8|1 1.3 1|Sd Jd|-|2|From a duck-billed dinosaur, somewhere between the shoulders and the long way back.
+Megalodon Vertebra|vertebra|b9b3a4 8b7f6c 59606a|bands 14|1.2 1.2 0.7|Rh Ib|-|3|Sharks have rings in their bones, one more each year or so, just like trees.
+Titanoboa Vertebra|vertebra|8f8a4e c8bf82 41402a|spots 6|1.3 0.8 1.2|Jd Ir|-|2|From a snake as long as a bus. There were around two hundred and fifty more of these.
+
+# longbone
+Moa Leg Bone|longbone|e4d1a6 b39763 5e4a33|-|0.9 1 0.9|Id Td|-|2|Moas had no wings at all, not even small ones. The legs had to do everything.
+Diplodocus Femur|longbone|7a5a48 a98468 38281e|speckle 7|1.3 1.4 1.2|Dd|-|4|It carried a quarter of ten tons or more, and it still stands very straight.
+Cave Bear Femur|longbone|cdb084 8f6f45 4a3827|blotch 5|0.85 0.8 1.2|Sd Td|-|1|Some caves held thousands of bears, one winter after another. Never all at once.
+Giant Deer Leg Bone|longbone|6a4a30 9c7850 30221a|lines 6|0.95 1.2 0.8|Tp Td|-|2|Preserved by the bog. Above it once stood the widest antlers ever grown.
+Pterosaur Wing Bone|longbone|f3ead6 d0bd96 806a4c|veins 7|1.5 0.65 0.65|Id Ir|-|3|Hollow, with walls as thin as a card. One finger held up most of the wing.
+Triceratops Femur|longbone|94826c c0ad92 4c4438|speckle 14|1.1 1.1 1.45|Dd Dh|-|1|Short, thick and practical. The other end of the animal got all the attention.
+Elephant Bird Leg Bone|longbone|d99e62 a56a36 583a22|fade 1|1.15 1.25 1.15|Id Ib|-|4|Belonged to the heaviest bird known. It weighed as much as a horse and did not fly.
+Woolly Rhino Femur|longbone|4e463e 80735f 262a30|bands 5|1 0.9 1.4|Sd Sb|-|3|Kept by frozen ground so well that some rhinos nearby still had their wool.
+
+# dinoskull
+Triceratops Skull|dinoskull|cbb189 f0e6cc 4b3a2a|blotch 5|1.4 1.4 1.4|Dd Dh|-|4|One of the largest skulls of any land animal, and it seems to have used all of it.
+Velociraptor Skull|dinoskull|e2b77e fff2d8 5e4129|-|0.8 0.75 0.7|Dd|-|3|The size of a turkey, with feathers. The films rounded up a little.
+Allosaurus Skull|dinoskull|6a4f3e e6d8b8 2e231c|speckle 8|1.25 1.15 0.9|Dd Dh|-|2|It may have struck with the upper jaw like a hatchet, having missed the invention of tools.
+Protoceratops Skull|dinoskull|d98f5e f6e0bc 6c4027|fade 1|0.9 1 1.2|Dd Dh|-|2|So common in the Gobi that it was nicknamed the sheep of the Cretaceous.
+Psittacosaurus Skull|dinoskull|b7a996 e9dcc2 514838|lines 6|0.7 0.95 0.9|Jd Dd|-|2|A parrot beak at one end and long bristles on the tail. The middle was quite ordinary.
+Pachycephalosaurus Skull|dinoskull|8c6a50 dcc7a0 3c2c21|spots 8|0.9 1.35 1.05|Dd|-|4|The dome is solid bone as thick as a brick, for reasons that were probably social.
+Edmontosaurus Skull|dinoskull|4d4a4c b9ab90 262628|veins 7|1.45 0.9 0.9|Sd|-|3|Hundreds of small teeth in each jaw. It even lived in Alaska, through the dark winters.
+Coelophysis Skull|dinoskull|a4553a f0d5b0 542a1c|-|0.95 0.65 0.65|Dd Tq|-|3|Light and narrow. One skull has been to space, which it did not see coming.
+Plateosaurus Skull|dinoskull|9f9a80 e2dcc0 4e4c3e|speckle 13|1 0.8 0.75|Tq Td|-|3|A small head on a long neck, common enough in Germany to be called a local.
+Carnotaurus Skull|dinoskull|c1402c f2d8b4 451c16|blotch 8|1 1.3 0.95|Jd|-|5|Two horns above the eyes and arms so short that it is best not to bring them up.
+Dilophosaurus Skull|dinoskull|d8c49c 8a5a34 73563a|stripes 7|1.15 1.25 0.75|Dd|-|4|It wore two thin crests on top. It never spat at anyone, whatever you have heard.
+Stegosaurus Skull|dinoskull|77805f d9d2b0 3a3f2e|lines 9|1.05 0.7 0.7|Tq|-|4|The brain weighed about as much as a lime. It did well for millions of years on that.
+Ankylosaurus Skull|dinoskull|5f5145 c4b494 2c2520|checks 9|1 0.85 1.5|Sd Dd|-|5|Armored all over, and close relatives even had bony eyelids. It slept without worry.
+Oviraptor Skull|dinoskull|efdcb6 c98d52 8a6a44|spots 5|0.65 1.1 0.8|Dd|-|3|Named egg thief by mistake. The eggs beneath it turned out to be its own kind.
+Cryolophosaurus Skull|dinoskull|3f5560 cfd8d2 1f2c33|bands 6|1.2 1.3 0.85|Sd|-|5|From Antarctica, with a crest combed forward like a singer from the fifties.
+
+# dinoegg
+Oviraptorid Egg|dinoegg|6f7f78 d6c49a c9a26a|lines 14|1.3 0.9 0.8|Dd|-|2|Traces of pigment show that some of these were blue-green, tasteful even by now.
+Hypselosaurus Egg|dinoegg|a98f7a 6d4a36 b98a5c|speckle 16|1.2 1.2 1.2|Dd Ir|-|3|Round as a football, from the south of France, where even the eggs lie in the sun.
+Maiasaura Egg|dinoegg|cfc0a0 8b7048 9c835c|speckle 9|0.95 1.1 0.95|Dd Sd|-|3|The name means good mother lizard. The nests were set a grown-up's length apart.
+Titanosaur Egg|dinoegg|8a4f3a d29a72 a5623f|spots 18|1.45 1.4 1.45|Jd Dd|-|2|It held an animal that would grow to thirty meters. It had to start somewhere.
+Troodontid Egg|dinoegg|ded6c6 a39a84 857a5e|fade 1|0.7 1.35 0.7|Dd|-|4|Laid two at a time and set upright in the mud, which takes a certain concentration.
+Therizinosaur Egg|dinoegg|4b4640 b7a88a 77664c|blotch 9|1 0.95 1.05|Tq Dd|-|4|The nests lay side by side in one colony, so somebody was always on guard.
+Macroelongatoolithus|dinoegg|35363c a08a68 5d5a56|lines 18|1.5 0.8 0.85|Jd|-|5|Longer than a forearm, and named by someone who was clearly not paid by the letter.
+Dendroolithus Egg|dinoegg|8c7c74 5c4c44 b89c7c|speckle 12|0.95 0.9 0.95|Dd|-|3|Named for pores that branch like a tree. An egg has to breathe as well.
+
+# wood
+Petrified Araucaria|wood|b8472f e8a24a 5c2a1e|bands 7|1.2 1 1.2|Dh Dd Ck|-|2|A whole log jam from the Triassic. Every cell replaced by quartz, one at a time.
+Petrified Palm Wood|wood|c9a878 5a3a22 7d6242|spots 17|0.9 1 0.9|Dh Jd|-|2|Full of dots instead of rings, since palms never got around to counting years.
+Petrified Oak|wood|8b6238 d9b67c 4a3320|bands 14|1 0.8 1|Tq Td|-|1|You can still count the years. The dry ones are narrow, as in any diary.
+Petrified Ginkgo Wood|wood|5f6a58 b9b08a 33392f|bands 10|0.8 1.1 0.85|Vr Tr|-|3|Lava buried the trunks at the bottom of a lake, and they took it very well.
+Opalized Wood|wood|e9e2ea 7fb6d0 8c7a86|blotch 6|0.75 0.9 0.8|Dd|-|4|Water full of silica moved in and redecorated the entire tree in opal.
+Tempskya|wood|4a3f3c c4ad92 2a2322|speckle 17|0.95 1.4 0.95|Dd Jd|-|2|This tree fern had a false trunk, made of many thin stems leaning on each other.
+Petrified Redwood|wood|a5623f 3f2a20 cbb08a|bands 19|1.5 1.2 1.5|Tr Vh|-|1|Giants grew here once, then a volcano put them under ash and there was no more pruning.
+Petrified Cypress|wood|a87c50 6c4430 4c3c34|bands 8|1 1 1.1|Tq Dh|-|2|Swamp wood from a place where there is no swamp anymore, and no wood either.
+
+# fossilurchin
+Micraster|fossilurchin|dedbd0 8f8d84 f5f3ea|-|0.9 0.9 0.9|Tb Tq|-|1|A heart in the chalk. It changed so steadily that geologists tell the time by it.
+Echinocorys|fossilurchin|5a5650 b7b1a2 e9e6da|speckle 5|1 1.4 1|Tb Td|-|1|Farmers called it a fairy loaf and kept one on the shelf so there was always bread.
+Clypeus|fossilurchin|d9b878 97713a b0a07c|veins 4|1.4 0.65 1.4|Td|spr aut|2|Dairymaids are said to have weighed butter with it. The butter was not consulted.
+Hemicidaris|fossilurchin|a3907c 5e4a3a 7c7468|spots 11|0.7 0.95 0.7|Tr Dd|-|2|The knobs carried long spines like pencils, which fell off soon after class.
+Clypeaster|fossilurchin|efdfbe c08e58 9c8a68|fade 1|1.35 0.9 1.35|Dh Ib Rh|-|1|A flower with five petals on its back. The pyramids are built from stone with these in it.
+Fossil Sand Dollar|fossilurchin|c98a6c 7c4632 e2c9a6|bands 5|1.1 0.65 1.1|Ib Rh|-|3|Young ones swallow heavy sand grains so that the waves do not carry them off.

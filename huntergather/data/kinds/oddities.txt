@@ -1,0 +1,244 @@
+# ODDITIES: 190 strange, funny, harmless things. Name|family|A B C|pattern|shape|where|when|rarity|line
+
+# potato
+Surprised Potato|potato|d8b070 3a2a20 a8c878|-|1 1 1|Td|sum aut|1|It did not expect to be dug up, and it shows.
+Judgmental Potato|potato|a8703f 1f1814 d8c090|speckle 8|1.1 1.1 1|Td|aut|2|Has watched you peel its cousins.
+Blushing Potato|potato|d87a80 6a2a34 e8b0c0|-|0.9 0.9 0.9|Td Jd|-|1|Red skins come from the same pigments as red apples. Shyness is a theory.
+Purple Uncle Potato|potato|5a3a78 e8d8f0 9a7ab8|blotch 5|1.2 0.9 1|Jd|-|2|It stays purple when boiled, which upsets the soup.
+Two-Faced Potato|potato|e0c890 4a3420 7a9a4a|-|1.4 0.8 1|Td Ck|-|4|One side agrees with you. Please do not turn it around.
+Sleeping Potato|potato|c09a60 5a4430 d0d8a0|spots 10|1.3 0.75 1.1|Td|win|3|Potatoes really do go dormant for the winter. Speak softly.
+Highland Potato|potato|3f3448 f0c060 c0708a|-|0.75 0.75 0.8|Vh|-|3|Thousands of kinds grow in high mountains, and this one looks down on them all.
+Freeze-Dried Potato|potato|e8e4dc 8a8078 b8b4a8|-|0.8 0.7 0.8|Sh|-|2|Left out on frosty nights and trodden on by day, it keeps for years and stays bitter.
+Royal Potato|potato|e8c040 7a3a1a 5a9a50|bands 4|1 1.3 1|Ck|-|5|The crown is a sprout, but nobody has dared to say so.
+Potato in Profile|potato|c8a468 4c3424 8ca45c|speckle 10|0.75 1.15 0.9|Td|-|2|It looks to the left at all times. What is over there, it will not say.
+
+# carrotman
+Carrot Out for a Walk|carrotman|f07a24 b84a14 4a9a3a|bands 8|1 1 1|Td|sum aut|1|Carrots split into legs when they meet a stone. This one kept going.
+Parsnip on Tiptoe|carrotman|f0e0b8 b89a68 7ab050|bands 10|0.8 1.3 0.8|Td|aut win|1|Frost makes parsnips sweeter, though not more graceful.
+Dancing Radish|carrotman|e03a6a f8e8ec 5fb048|fade 1|0.9 0.8 1|Td|spr|2|Ready in four weeks, and evidently bored after three.
+Heroic Beet|carrotman|8a1f44 d86a8a 6a8a3a|bands 6|1.3 0.9 1.2|Td Ck|-|3|Stands with its hands on its hips, as far as a beet can.
+Ginger Wrestler|carrotman|d8b078 a87a48 c8c06a|bands 12|1.4 0.85 1.2|Jd|-|2|Ginger is a stem and not a root, and it will fight you about it.
+Tired Turmeric|carrotman|e8942a a8541a 8ab04a|stripes 9|1.1 0.7 1|Id Jd|-|3|Sat down once and stained the chair forever.
+Mandrake, Quiet|carrotman|8a6848 5a3f2a 4a7a4a|speckle 11|1 1.15 1|Dd|-|4|Said to scream when pulled. This one only cleared its throat.
+Glacier Carrot|carrotman|b8a0d8 6a4a9a a8c8a0|-|0.75 1.1 0.75|Sd|-|5|Carrots were purple long before they were orange, and it has kept to that.
+
+# key
+Key to Nothing|key|b8b0a0 7a5a3a 9a9284|speckle 9|1 1 1|Tm Ck|-|1|Has been tried in every lock in town. The search goes on, as a hobby.
+Key to the Sea|key|5fa89a 2f5f60 c89a4a|blotch 7|1.2 1 1|Tt Rh|-|2|The sea was open, as it turned out.
+Key Bent by Doubt|key|c8a050 8a6428 5a5a60|-|0.9 0.8 1.2|Tm|-|1|Somebody was sure it was this one.
+Key to the Desert Gate|key|d8b060 a04a2a 3a8a90|-|1.4 1.1 1|Dm|-|3|There is no fence on either side of the gate.
+Chocolate Key|key|6a3a22 a86a44 d8a83a|-|0.8 0.9 1|Ck|-|2|Opens most conversations, and only on cool days.
+Spare Key's Spare Key|key|e0e4e8 9aa0a8 d84a4a|-|0.7 0.7 0.8|Th Tm|-|2|Found under the third flower pot, behind the second.
+Key to the Volcano|key|3a3436 f06a2a 2a2426|veins 6|1.3 1.2 1.2|Vh|-|4|Please lock up after yourself.
+Icebox Key|key|c8dcea 6a8ab0 f0f6fa|-|1 0.75 1|Sh|-|3|Kept outdoors, next to all the ice.
+
+# soldier
+Soldier Facing Backward|soldier|c83a34 2a3a6a e8c0a0|-|1 1 1|Td Tm|-|1|Guards the rear, and with great success so far.
+Melted Lieutenant|soldier|6a7a5a 3f4a3a c8b090|-|1.2 0.7 1.2|Vh Dh|-|3|Tin melts at 450 degrees Fahrenheit. He stood his ground slightly longer.
+Tin Trombonist|soldier|e8e4d8 a82a34 e8b890|-|0.95 1.05 1|Ck|-|2|The trombone needs more room than the parade allowed.
+Deserter with a Bucket|soldier|c8a468 7a5a38 d8a880|-|0.9 0.95 0.9|Dd|-|2|Left the box one afternoon to build a castle.
+Underwater Sentry|soldier|4f8a8a 8a6a4a a8c0a8|blotch 6|1 1.05 1|Rh|-|2|Nobody has come to relieve him, and nobody has got past him either.
+Snow Patrol Private|soldier|f0f4f8 5a7a9a e8b8a8|-|0.85 0.9 0.85|Sh|-|3|His camouflage was so good that it took years to find him.
+Very Tall Corporal|soldier|2f4a9a f0e8d8 e0b088|-|0.7 1.45 0.7|Ck Tm|-|1|Does all the looking over walls.
+General of One|soldier|7a2a5a e0b83a f0c8a8|stripes 7|1.15 1.15 1.1|Tq|-|5|Issues orders, carries them out, and salutes himself in the evening.
+
+# mitten
+Mitten with Two Thumbs|mitten|d85a3a f0e0c0 3a5a7a|stripes 6|1.2 1 1|Tw Th|win|1|Fits either hand and flatters neither.
+Oven Mitt of Honor|mitten|a83a3a e8d8b8 e8b040|checks 6|1.3 1.2 1.2|Ck|-|2|Retired after the casserole of last spring.
+Mitten Knitted in the Dark|mitten|5a4a8a c8d060 e88ab0|blotch 8|1.1 0.9 1|Tw|aut win|2|You can tell exactly where the lamp came back on.
+Mitten for a Giant's Pinky|mitten|4a8a5a f0ece0 d84a40|spots 7|0.65 1.5 0.65|Sh|-|4|The pattern asked for five of these.
+Sailor's Felted Mitten|mitten|3a4a6a c8c0b0 8aa0b0|-|1 0.85 1.1|Tt Tb|win|1|Washed in seawater until it shrank tight enough to keep the water out.
+Tropical Mitten|mitten|f0c050 2fa090 e86a70|stripes 9|0.9 1 0.9|Ih It|-|3|Sent by a worried grandmother, against all evidence.
+Mitten the Dog Returned|mitten|8a6a4a d8c8a8 5a3f2a|speckle 10|0.95 0.8 1|Th|win spr|1|Only slightly larger than before, and never quite dry.
+Mitten with a Trapdoor|mitten|2a2a30 d8a040 9ac8d8|lines 5|1 1.1 1|Sh Ck|-|3|The flap is for photographers and for people with snacks.
+
+# sock
+Left Sock|sock|3a70b8 f0e8d8 d84a3a|stripes 7|1 1 1|Th Tw|-|1|The right one has a new life and does not write.
+Other Left Sock|sock|e0a030 5a3a2a 3a8a7a|spots 8|1 1 1|Th|-|1|A sock has no left. This one insists.
+Sock Puppet, Resigned|sock|6aa84a e84a5a f0f0e8|-|1.2 0.9 1|Ck|-|2|One button eye left, and it has seen things.
+Desert Hiker's Third Sock|sock|c8a878 8a4a2a a8a898|-|0.9 1.1 0.9|Dh|-|2|Nobody could explain the third foot, so we did not ask.
+Sock of Seven Darnings|sock|a89888 3a6a5a c85a7a|checks 9|1.05 1 1|Ck|-|3|There is no original sock left in it. It is a good question whether it is still the same.
+Penguin's Sock|sock|22242c f8f4e8 f0a030|belly 1|0.7 0.8 0.8|Sh|-|3|Penguins carry their own warmth around their feet. This was a present.
+Sock Full of Sand|sock|e8d8b0 4aa0b8 f0f4f0|bands 5|1.3 0.8 1.2|Tb Ib|sum|1|Contains most of a holiday and one small, startled shell.
+Sock with Separate Toes|sock|8a4ab0 f0d040 4ac0a0|bands 8|1.1 0.75 1.1|Jh|-|4|The fourth toe is empty, and it will not say why.
+Sock That Sings|sock|e86c3c f4d04c 4c7cb4|bands 7|1.1 0.9 1|Th Ih|spr-aut|2|Only in the key of wool, and only when it is wet.
+
+# shoe
+Pond Boot|shoe|4a6a44 2a2c28 c8b070|blotch 5|1.1 1.2 1|To|-|1|Every pond has one. It is in the regulations.
+Shoe with a Tenant|shoe|8a5a34 3a2820 e8d8b8|-|1 1 1|Tw|spr-aut|2|A wren nested in the toe, and wrens do like boots for that.
+Very Long Shoe|shoe|b82a34 f0e4c8 2a2a30|-|1.5 0.8 1|Ck|-|2|In some towns the length was limited by law, and so was the fun.
+Clown's Work Shoe|shoe|f0c02a d83a3a 3a7ad0|spots 6|1.45 1 1.3|Th Ck|sum|1|Sturdy, waterproof, and squeaks on the serious days.
+Shoe That Sailed the World|shoe|6a8a98 e8e0d0 a8c0b8|speckle 9|0.95 0.9 1|Tt It|-|3|Left and right shoes drift in different directions, so beaches collect one side.
+Sandal of the Second Step|shoe|d8a868 a07040 6a3a2a|lines 6|1 0.65 1|Dd Dh|-|2|The first step was taken barefoot, and regretted.
+Snowshoe for a Cat|shoe|b88a58 7a5a3a e8e8e0|checks 10|0.65 0.65 0.8|Sh|-|4|One of four. The cat wore them for the length of one stare.
+Lava Walker's Slipper|shoe|d84a28 2a2424 f0a840|veins 8|0.9 0.7 1|Vh|-|3|The sole has given its best and most of its rubber.
+
+# hat
+Hat with Its Own Weather|hat|8a98a8 4a5868 f0d060|blotch 6|1.2 1.1 1.2|Tw Tt|rain|3|Drips for an hour after everybody else has dried.
+Mushroom Picker's Hat|hat|b8483a f0e8d8 6a8a4a|spots 8|1.1 0.8 1.1|Tw|aut|2|Two hikers nearly picked it, with the picker underneath.
+Hat for Thinking|hat|3a4a7a c8a840 e8e8f0|-|0.8 1.4 0.8|Ck|-|1|The thoughts gather in the tip, where they are hard to reach.
+Hat the Goat Chewed|hat|d8c080 7a8a4a c86a4a|lines 8|1.15 0.75 1.1|Th|spr sum|1|One side is now a much more modern shape.
+Sun Hat for a Camel|hat|f0dca8 d8603a 4a9ab0|stripes 11|1.4 0.8 1.4|Dh|-|2|Has two holes for the ears and none for gratitude.
+Hat Pretending to Be Coral|hat|f07a78 f8d8c0 5ab0a8|veins 10|1 1 1|Rh|-|3|Three fish have been fooled, and one of them has moved in.
+Party Hat from the Ice|hat|5ac0e8 f0609a f8f0a0|stripes 5|0.7 1.3 0.7|Sh|-|2|Somebody up here had a birthday, in the six-month night.
+Invisible Man's Hat|hat|2a2a2e 8a2a3a d8d8d4|-|1 1.15 1|Ck|-|4|He says he has not got a head for hats.
+
+# duck
+Bath Duck Emeritus|duck|f8d02a f0802a 1f1f24|-|1 1 1|Ck Tt|-|1|Has served forty years at the warm end.
+Ocean-Going Duck|duck|e8dca0 d8a070 4a4a50|-|0.95 0.95 0.95|Tt It Sb|-|2|A lost crate of bath toys once helped scientists map the currents.
+Pirate Duck|duck|2a2c34 e8b030 d83a3a|-|1.1 1 1|Ib It|-|2|The patch switches sides depending on the light.
+Duck on the Pond, Fooled|duck|a86a3a e8c040 1a1a1c|bands 4|1.2 0.9 1|Tp|spr-aut|1|A mallard has brought it bread twice.
+Deep-Sea Duck|duck|3a5a9a f0d8a0 a8f0e0|fade 1|1 0.85 1.1|Rh|-|3|Floats everywhere except here, and will not discuss it.
+Snow-White Swan Duck|duck|f8f8f4 f09040 2a2a30|-|0.9 1.4 1|Sh|-|3|Always hoped to turn out to be something else.
+Lava Duck|duck|f0581e 3a2826 f8d850|veins 7|1.05 1.05 1.05|Vh|-|4|Takes its baths very hot, and always alone.
+Desert Duck|duck|d8a45c 8a5030 3a2a20|speckle 9|0.8 0.8 0.9|Dh Dd|-|2|Has been told about water, and thinks it sounds exaggerated.
+Duck of State|duck|7a2a8a f0c848 e8f0f8|spots 11|1.3 1.3 1.3|Ck|-|5|It opens every session by being squeezed once.
+Duck in Mourning Coat|duck|3c3c4c e8b840 f4f0e8|-|0.95 1.05 1|Tt Ck|-|3|It was painted black for a play, got good reviews, and never went back to yellow.
+
+# marble
+Cat's Eye Marble|marble|b8e0d0 2f9a5a c0c0c0|veins 2|0.8 0.8 0.8|Td Th|spr sum|1|Looks back at you with no interest whatsoever.
+Marble with a Tiny Storm|marble|4a6a9a e8f0f8 c0c0c0|blotch 5|1 1 1|Ck|-|3|The storm turns the other way in the other hand.
+Last Marble|marble|d84a3a f8e0a0 c0c0c0|veins 4|0.9 0.9 0.9|Td Tm|-|2|The others have been lost, as people often remarked.
+Bubblegum Marble|marble|f890b8 f8f0f4 c0c0c0|blotch 3|0.85 0.85 0.85|Ck Th|-|1|Tooth marks on one side confirm the resemblance.
+Clay Marble of Old|marble|b8784a 7a4a2c c0c0c0|speckle 6|0.7 0.7 0.7|Dd|-|1|Children have rolled marbles for thousands of years, mostly under furniture.
+Sea Marble|marble|5ac0b8 d8f0e0 c0c0c0|speckle 12|0.95 0.95 0.95|Tb Ib Rh|-|2|Once stopped up a lemonade bottle, before it retired to the coast.
+Marble with a Small Sun|marble|2a2040 f8b830 c0c0c0|spots 3|1.1 1.1 1.1|Jh Vh|-|4|Warm in the morning, a little cooler by evening.
+Frozen Bubble Marble|marble|dcf0fa 8ab8e0 c0c0c0|spots 12|1.05 1.05 1.05|Sh|-|3|The bubbles were on their way up and are still planning to arrive.
+The Big One|marble|3a3a44 d8c060 c0c0c0|veins 7|1.5 1.5 1.5|Tq|-|5|Nobody has ever wanted to play for it.
+
+# die
+Die with Seven|die|f4efe2 1f1f24 c0c0c0|-|1 1 1|Ck|-|3|Opposite sides add up to seven, and one side took that personally.
+Loaded Die, Unloaded|die|c8323a f8f0e0 c0c0c0|-|0.9 0.9 0.9|Ck Tm|-|1|Now honest, and noticeably unlucky.
+Sheep Knuckle Die|die|e8d8b8 8a6a48 c0c0c0|speckle 8|1.2 0.8 0.8|Dd|-|2|Ankle bones land on four sides, so nobody ever argued about a five.
+Bamboo Die|die|c8c06a 5a6a2a c0c0c0|lines 7|0.8 1.3 0.8|Jh Jd|-|1|Rolls beautifully in one direction only.
+Stone Die of the Quarry|die|9a9a98 3a3a3e c0c0c0|speckle 14|1.4 1.4 1.4|Tq|-|2|It takes two people to roll and one to apologize to the table.
+Die That Landed on Edge|die|3a7ac8 f8f8f0 c0c0c0|-|1 1.1 1|Th|-|4|The game has been paused since, out of respect.
+Lava Rock Die|die|3a3030 f07030 c0c0c0|spots 13|1.1 1.1 1.1|Vh|-|2|Full of natural holes, so it is usually a ninety.
+Ice Die|die|c8e8f8 4a80b0 c0c0c0|veins 4|0.95 0.95 0.95|Sh|-|3|All bets have to be settled before spring.
+
+# button
+Button in a Hurry|button|3a6ab8 f0f0e8 c8c0b0|-|0.8 0.8 0.8|Th|-|1|Left the coat at a run, halfway down the hill.
+Button with Five Holes|button|d8b080 6a4a30 a83a3a|-|1 1 1|Ck Tm|-|2|Four are for thread, and one is for thinking.
+Elevator Button|button|e8e4d8 d83a2a 8a8f94|spots 1|1.1 1.1 1.2|Ck|-|3|Pressing it twice still does not help, even in a museum.
+Mother-of-Pearl Button|button|f0ecf4 b8d8d8 e8c8d8|fade 1|0.75 0.75 0.75|Tb Ib|-|1|Cut from a shell, and lost on the same beach a century later.
+Coconut Button|button|7a4a2a d8b888 4a8a5a|lines 9|1.05 1.05 1|Ih Jh|-|1|Fell from a shirt and not from a tree, for once.
+Giant's Waistcoat Button|button|8a2a3a e8c060 f0e0b0|bands 3|1.5 1.5 1.3|Tq Td|-|4|A saucer, says one expert. The other has seen the waistcoat.
+Belly Button|button|f0b898 d08a6a f8d8c0|-|0.65 0.65 0.9|Ck|-|2|Came off a teddy bear, exactly where you would think.
+Snowman's Middle Button|button|2a2a2e 5a5a60 f0f4f8|speckle 6|0.9 0.9 1.1|Sh Th|win|2|A piece of coal that did well for itself.
+Button of Contention|button|c83c3c f0e0c0 3c3c5c|-|1 1 1|Tm Ck|-|2|Two coats claim it. Neither has been able to present a thread as evidence.
+
+# bear
+Bear with One Ear|bear|b8804a e8d0a0 3a7ab8|-|1 1 1|Ck Th|-|1|A very good listener, on that side.
+Bear Washed Too Hot|bear|e8a0a8 f8e0d8 5ab090|-|0.65 0.65 0.75|Ck|-|1|He went in brown and large, and came out wiser.
+Suspicious Bear|bear|5a4636 a88a68 d83a3a|-|1.1 0.95 1|Tw|aut|2|Sits with his back to the wall, always.
+Bear Stuffed with Letters|bear|d8b870 f4ecd8 8a2a4a|-|1.15 1.1 1.1|Ck|-|4|Rustles when hugged. Nobody has opened him, and nobody will.
+Salty Sea Bear|bear|8aa0a0 d8d0b8 e8a03a|blotch 5|1 0.9 1.1|Tt It|-|2|Swam ashore on his own, going by his expression.
+Bear in Hibernation|bear|3f3430 8a7460 c8c8a0|-|1.3 0.75 1.2|Tw|win|3|Real bears do not eat for months in winter. This one never has.
+Jungle Bear|bear|6a8a4a c8d890 f0c040|spots 7|0.9 1.1 0.9|Jh|-|3|There are no bears here, he was told, and he took it well.
+Ice Station Bear|bear|f4f4ee c8d4dc c82a3a|-|0.95 1.2 1|Sh|-|2|Elected station leader in the fourth month.
+
+# globeglass
+Snow Globe of a Desert|globeglass|e0a850 f8f0e0 8a5a34|-|1 1 1|Dh Ck|-|2|Shake it and nothing falls. Very accurate.
+Upside-Down Snow Globe|globeglass|c84a3a e8f0f8 3a4a6a|-|1 0.9 1|Ck|-|1|The snow has settled on the ceiling and is quite comfortable.
+Globe with a Tiny Museum|globeglass|c8b89a f8f8f8 7a3a3a|-|1.1 1.1 1.1|Ck|-|5|If you look closely, somebody inside is looking closely.
+Ash Globe|globeglass|3a3434 a8a4a0 d8582a|-|0.95 1 0.95|Vh|-|3|Comes with a mountain inside and advice to stand back.
+Snow Globe of Fog|globeglass|a8b0b4 e0e4e4 6a7074|fade 1|0.9 0.95 0.9|Tt Tw|aut win|2|There is said to be a harbor in it.
+Reef Souvenir Globe|globeglass|f07a6a c8f0e8 2a8a90|spots 6|0.85 0.85 0.85|Rh Ib|-|1|It is raining sand on a very small castle.
+Globe with a Leak|globeglass|4a8a5a f0f4f4 b8903a|-|0.8 0.75 0.8|Th Td|-|1|A drought has reached the little village.
+Pine in Eternal Snow|globeglass|2a6a44 ffffff 9aa8b8|-|1.05 1.25 1.05|Sh|-|3|The flakes were once ground bone china, which falls just slowly enough.
+
+# gnome
+Gnome Who Moves at Night|gnome|3a6ab0 d8302a f0ece4|-|1 1 1|Tw Th|20-5|3|Eleven inches since Tuesday, measured by the neighbor.
+Off-Duty Gnome|gnome|d8c8a0 5a8a5a e8e0d0|-|1.1 0.85 1|Th|sum|1|Left his fishing rod by the pond with a note saying lunch.
+Gnome with a Bad Knee|gnome|7a5a3a c8582a d8d4c8|-|0.95 0.9 1|Ck Td|-|1|Can tell the rain two days ahead and does tell.
+Reef Gnome|gnome|2f8a8a f08a5a c8e0c8|speckle 8|0.9 1 0.9|Rh|-|2|Divers build underwater gnome gardens, and nobody can quite make them stop.
+Volcano Gnome|gnome|3a3034 f0601e a89a90|-|1 1.1 1|Vh|-|3|The beard was longer when he arrived.
+Gnome of the Dunes|gnome|e8d0a0 3a7a9a f4ecd8|stripes 6|0.85 1.2 0.85|Dh|-|2|Wrapped up to the eyes, and still finds sand in his hat.
+Snowed-Under Gnome|gnome|a8c4e0 7a2a4a ffffff|-|1.2 0.8 1.2|Sh|-|2|Only the tip of the hat was showing, and it was enough.
+Grand Chief Gnome|gnome|6a2a7a e8b830 f8f4e8|spots 9|1.3 1.5 1.3|Tw|spr|4|The others stand a little straighter when he is on the shelf.
+Gnome on Vacation|gnome|f08c3c 3cb4c0 f4f0e8|-|0.95 1 0.95|Ih Vb|-|2|He sends a postcard home every week, to a flower bed.
+
+# mug
+Mug Before Coffee|mug|7a8088 2a2c30 4a3020|-|1 1 1|Ck Th|-|1|Do not talk to it yet. It will let you know.
+Mug After Coffee|mug|f0a840 5a2a1a f8f0d8|-|1 1 1|Ck|-|1|Has a plan, and a second plan in case the first is finished by nine.
+Mug with a Broken Nose|mug|b85a40 f0dcc0 e8e0cc|-|1.05 0.9 1|Td|-|2|The handle is fine, which seems unfair.
+Weeping Mug|mug|4a80b8 d8ecf4 c8d4d8|-|0.9 1.1 0.9|Tt Tp|rain|3|It is a hairline crack, but the timing is remarkable.
+Toby of the Jungle|mug|5a7a3a d8c070 3a2a1c|blotch 7|1.15 1.2 1.1|Jd Jh|-|3|Some small frog has been raising tadpoles in his head.
+Ice Fisher's Mug|mug|e4ecf0 c83a3a 8a5a3a|bands 3|1.2 0.8 1.2|Sh|-|2|Frozen to the table for the season, tea included.
+Mug from the Seabed|mug|7aa898 4a4a40 d8e0d0|speckle 11|0.95 0.95 1|Rh|-|2|Octopuses do move into mugs, and are said to be tidy.
+Mug That Winks|mug|e8d050 3a3a5a f8f8f0|-|0.8 0.85 0.8|Ck|-|5|Never when two people are looking.
+Mug with an Opinion|mug|6c9ca4 2c3c4c f4ecdc|-|1 1.1 1|Ck Th|-|1|It has never said a word, and yet everyone at breakfast knew.
+
+# toast
+Toast with a Landscape|toast|e8c080 7a4420 9a5a2c|land 70|1 1 1|Ck Th|-|1|The hills are where the butter would have gone.
+Portrait on Toast|toast|f0cc90 5a3018 a86a34|face 71|0.95 1.05 1|Ck|-|2|People see faces in anything. This one saw them first.
+Abstract Toast|toast|e8d0a0 3a2418 8a5028|shapes 72|1.1 0.9 1|Th|-|1|The toaster is said to be working on a series.
+Volcano Toast|toast|c8803a 1f1614 4a2c1c|blotch 5|1 1 1.2|Vh|-|3|Done in half a second, on both sides, in the wrong order.
+Ship's Biscuit with a Fish|toast|d8c498 8a6a40 b89458|sea 73|0.8 0.8 1.3|Tt Rh|-|3|Baked to last for years. It has exceeded all hopes and most teeth.
+Toast of the Pharaohs|toast|c89a60 6a4228 a07040|still 74|1.2 1 1.1|Dd|-|4|Bread that old does exist, kept fresh by dry air and low expectations.
+Midnight Toast|toast|b88858 2a1a14 6a4024|night 75|0.9 1 1|Ck|-|2|Made in the dark, eaten nowhere, blamed on the cat.
+Frozen Toast|toast|dce0d8 8a7a68 a89c88|city 76|1 1.1 0.9|Sh|-|2|Freezing keeps bread from going stale, while the refrigerator speeds it up.
+
+# top
+Top That Hums|top|d83a3a f0d040 3a5ab0|-|1 1 1|Ck Th|-|1|One tune, always the same, somewhere near B flat.
+Stubborn Top|top|6a4a30 c8a060 3a2a20|-|1.2 0.7 1.2|Ck|-|2|Prefers to lie on its side, like the rest of us on Sundays.
+Acorn Top|top|a87038 5a3a1e d8b070|-|0.65 0.8 0.65|Tw|aut|1|Every oak hands these out by the thousand.
+Top from the Tomb|top|d8b48a 3a8a94 a87048|-|0.8 1 0.8|Dd|-|3|Thousands of years old, and still good for eleven seconds.
+Top That Turns Itself Over|top|f0a8b8 8a3a6a c8e0a8|-|0.9 0.85 0.9|Ck|-|4|Spins, flips, and carries on standing on its stem. Physicists have written papers.
+Shell Top|top|f0dcc8 c87a5a e8b898|speckle 7|0.75 1.1 0.75|Ib Jb|-|1|Some sea snail had the idea long before the toy makers.
+Ice Top|top|b8e0f4 5a8ac8 e8f4fa|-|1.1 1.15 1.1|Sh|-|2|With so little friction, nobody has been able to stay for the end.
+Basalt Top|top|4a4a50 e87838 2c2a2e|-|1.3 1 1.3|Vh|-|3|Digs its own hole and goes on spinning down there, by the sound of it.
+
+# spoon
+Spoon Bent by the Mind|spoon|c8ccd0 9aa0a6 3a3a5a|-|1 1 1|Ck|-|3|The mind had some help from the thumb.
+Spoon with a Hole|spoon|b0b4b8 5a5f66 8a5a3a|-|0.95 1 1|Th Tm|-|1|For people who are cutting down on soup.
+Spoon That Met Ice Cream|spoon|dce0e4 e8a8b8 7a5a4a|-|1.1 0.8 1.2|Ck Th|sum|1|The ice cream was straight from the freezer and won.
+Corkscrew Spoon|spoon|d8b050 a87a2c 4a3a30|stripes 9|0.7 1.3 0.7|Ck|-|2|Stirs in one direction and complains in the other.
+Buried Treasure Spoon|spoon|e0c060 7a6a44 a83a30|blotch 5|1 1.1 1|Im Dm|-|2|There was a chest, and this was used to dig for it.
+Left-Handed Gravy Spoon|spoon|a8a098 c8b898 5a4a3a|-|1.3 0.9 1.1|Td Tm|-|2|The spout is on the correct side for one person in ten.
+Diver's Long Spoon|spoon|6a9a94 c8d8c8 4a5a60|speckle 9|0.65 1.5 0.8|Rh|-|3|Whatever was in the jar, somebody wanted the last of it.
+Desert Mirage Spoon|spoon|e8c898 f8ecd0 c08a50|fade 1|1.2 1.2 0.9|Dh|-|4|A spoon shows you upside down on one side only. Turn it to recover.
+Spoon with Two Ends|spoon|c8ccd4 a8b0bc 6c4c34|-|1 1.3 1|Rh Td|-|3|For sharing soup with somebody very close, or for a great misunderstanding.
+
+# jar
+Jar of Monday|jar|a8b0b8 6a7078 4a4e54|-|1 1 1|Ck|-|1|Slightly heavier than it looks.
+Jar of Pickled Thunder|jar|5a6a8a f0e060 2a2a34|veins 5|1.1 1.1 1.1|Tw|sum rain|4|Put your ear on the lid. Then perhaps take it off again.
+Jar of Sea Air|jar|c8e8ec f4f8f4 4a90a8|-|0.8 0.9 0.8|Tb Ib|-|1|Sea air smells of a gas made by tiny algae. The rest is mood.
+Jar with a Smaller Jar|jar|d8f0d8 8ac0a0 c87a3a|-|1.2 1.2 1.2|Ck Th|-|2|The smaller one is labeled large.
+Jar of Lost Buttons|jar|f0e8d0 d84a5a 3a6a8a|-|0.9 0.8 0.9|Td Ck|-|1|Every one of them is a spare for something thrown away.
+Jar of Old Silence|jar|2f3040 5a5c70 a8a8b0|-|0.7 1.2 0.7|Dd|-|3|Opened once, and for a moment nobody knew what to say.
+Jar of Cold Lava|jar|4a3230 f08030 7a7a7e|blotch 6|1 0.85 1|Vh|-|3|It is orange jam. The label was somebody's little joke.
+Pickle of Great Age|jar|b8c860 4a6a2a d8d4c0|-|0.75 1 0.75|Td|-|2|Still crunchy, according to a visitor we have asked not to return.
+Jar of Yellow Snow|jar|f0e88a f8f4d0 c8d0d8|-|1.05 0.95 1.05|Sh|-|5|Lemon, insists the note. The museum has decided to believe it.
+
+# puzzle
+Puzzle Cube, Almost Done|puzzle|d84040 3a70c8 f0d040|-|1 1 1|Ck Th|-|1|One corner is wrong, and has been since somebody helped.
+Puzzle with One Solution|puzzle|c89a5a 7a4a2a e8c890|-|0.95 0.95 0.95|Ck|-|2|It is: put it down and have some tea.
+Puzzle with a Spare Piece|puzzle|6aa870 e8e0c8 a85a40|-|1.1 1 1|Th Ck|-|1|It is complete without the piece, which bothers everyone more.
+Burr Puzzle of Teak|puzzle|8a5430 c88a50 4a2c1a|lines 8|1.2 1.2 1.2|Jh|-|3|Six notched sticks hold each other without glue or explanation.
+Sand-Filled Puzzle Cube|puzzle|e8c080 b87a40 f4e8c8|speckle 10|0.9 0.9 0.9|Dd Dh|-|2|Every turn grinds a little, like doing sums before breakfast.
+Drifting Puzzle Cube|puzzle|7ab0b0 d8d8c0 5a7a88|speckle 8|0.85 0.85 0.85|Tt It|-|2|The sea has had several tries and is getting closer.
+All-White Puzzle Cube|puzzle|f4f4f0 e0e0dc ececea|-|1.05 1.05 1.05|Sh|-|4|Already solved, or not solved at all. It is hard to tell in this light.
+Puzzle Box with a Rattle|puzzle|3a2f4a d8a040 8a5a8a|checks 5|1.4 0.9 1|Ck Td|-|3|What rattles inside is the instructions.
+
+# figure
+Thing with Kind Eyes|figure|7ab890 e8f0c8 2a2a30|-|1 1 1|Tw|-|1|Nobody can name it, though several people have waved.
+Small Blue Whatsit|figure|4a7ad0 c8e0f8 f0d040|spots 8|0.8 0.8 0.8|Th Ck|-|1|Listed under W, for want of anything better.
+Pond Thing, Damp|figure|4a6a4a b8c878 e88a2a|blotch 6|1.2 0.8 1.1|Tp|spr-aut|2|Left wet footprints on the shelf, and it is made of clay.
+Desert Hummer|figure|e0b878 a85a38 1f1a18|stripes 8|0.75 1.2 0.8|Dh|-|2|Some dunes really do hum when the sand slides. This one takes requests.
+Whatever Lives Under Ferns|figure|3a8a4a e8a8c8 f8f8f0|speckle 9|1 0.75 1.2|Jh|-|3|The ferns were lifted, it looked up, and the ferns were put back.
+Snow Lump with Opinions|figure|ecf4f8 b8c8d8 2a3a5a|-|1.3 1 1.2|Sh|-|2|Rolls its eyes, which is most of what it has.
+Ash Imp|figure|4a4042 e87030 f8e060|speckle 13|0.85 1.1 0.85|Vh|-|3|Sneezes a little gray cloud when dusted, so we stopped dusting.
+Bubble Goblin|figure|7a5ac8 f8b0c8 f0f8a0|spots 12|0.9 0.95 1|Rh|-|2|Collects anchors, but has room for only one.
+Quarry Grumbler|figure|8a8478 5a5248 d8b040|veins 6|1.4 0.9 1.3|Tq|-|4|Was asleep between two layers and would have liked to finish.
+Figure That Was Not There|figure|d8d0e8 f4f0f8 8a3a5a|fade 1|0.7 1.5 0.7|Tw Jh|20-5|5|The shelf was empty at closing time. Everyone is quite sure of that.
+
+# bottle
+Bottle of Tuesday Fog|bottle|b8c4c8 f0f0e8 8a6a48|fade 1|1 1 1|Tb|aut win|1|Best before noon, when fog usually lifts.
+Bottle with a Pear Inside|bottle|d8e8b0 e8e0c0 a87a4a|-|1.3 1 1.3|Ck Th|-|2|The bottle was hung over the twig, and the pear grew up indoors.
+Bottle Containing a Reply|bottle|6ab0a0 f4ecd0 9a7048|-|0.9 1.1 0.9|Tt It|-|4|It says: thank you, all well here, please stop writing.
+Bottle of Spare Rainbow|bottle|e88ab8 f0f0f0 5a8ad0|bands 7|0.8 1.2 0.8|Tw|spr rain|3|Mostly green now. Green keeps the longest.
+Giant's Cough Syrup|bottle|7a2a3a f0e0b0 b08a5a|-|1.3 1.5 1.3|Ck|-|3|One barrel, three times a day, not on an empty valley.
+Bottle of Dry Water|bottle|e0d0a8 a86a3a d8c090|speckle 6|0.95 0.9 0.95|Dh Dd|-|1|A powder that is mostly water really exists. This is just sand.
+Bottle of Crab Perfume|bottle|f08060 f8e8d8 6a9a98|-|0.7 0.7 0.7|Rh Jb|-|2|Very popular with crabs, and with nobody else on the tram.
+Bottled Midnight Sun|bottle|f8b848 e8f0f8 3a4a7a|spots 4|1 1.3 1|Sh|-|2|Collected at three in the morning, without a lamp.
