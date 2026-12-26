@@ -11,10 +11,14 @@ static str hvTime(float s) { char b[24]; snprintf(b, 24, "%d:%02d", (int)s / 60,
 static str hvPercent(int permille) { char b[24]; snprintf(b, 24, "%d.%d%%", permille / 10, permille % 10); return b; }
 
 struct HooverWin : Win {
-    const int VH = BagWin::viewH(), VW = VH * 4 / 3; const float k = VH / 480.f;
+    // Everything but the lettering is painted on a small picture, LW x LH, and every dot of it covers DOT x DOT dots of the desktop
+    static const int DOT = 2;
+    const int LH = BagWin::viewH() / DOT, LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT;
+    const float k = LH / 480.f, kText = VH / 480.f;          // dots per unit of the cockpit: on the small picture, and on the desktop
+    Dots low;
     std::shared_ptr<HvArt> art; std::unique_ptr<HvGame> g; HvView view, back; HvSpr small_[HI_ALL]; bool paused = false, best = false; float t = 0, winT = 0, sayT = 0, humAt = 0, musicAt = 0, shake = 0, tick = 0, suckT = 0; int beat = 0; str said;
 
-    HooverWin() { title = "Hoover!"; icon = "hoover"; w = VW + 8; h = VH + 48; art = hvArt(VW, VH); }
+    HooverWin() { title = "Hoover!"; icon = "hoover"; w = VW + 8; h = VH + 48; art = hvArt(LW, LH); low.assign((size_t)LW * LH, 0); }
     ~HooverWin() { memset(HELD, 0, sizeof HELD); }
     void say(const str& s, float secs = 3.5f) { said = s; sayT = secs; }
     bool idle() const { return !g || g->st == HvGame::WAIT; }
@@ -69,9 +73,13 @@ struct HooverWin : Win {
 
     // ---- the instruments. All of them are measured in the units of the cockpit, 640 x 480
     Box at_ = {};                                            // where the picture is on the desktop
-    int X(float x) const { return at_.x + (int)roundf(x * k); } int Y(float y) const { return at_.y + (int)roundf(y * k); }
+    int X(float x) const { return (int)roundf(x * k); }      // on the small picture
+    int Y(float y) const { return (int)roundf(y * k); }
+    int TX(float x) const { return at_.x + (int)roundf(x * kText); }   // on the desktop, for letters
+    int TY(float y) const { return at_.y + (int)roundf(y * kText); }
     void fillU(float x, float y, float a, float b, u32 c) const { const int x0 = X(x), y0 = Y(y); fillB(x0, y0, std::max(1, X(x + a) - x0), std::max(1, Y(y + b) - y0), c); }
-    template <class F> void dots(float x, float y, float a, float b, F f) const { for (int j = Y(y); j < Y(y + b); j++) for (int i = X(x); i < X(x + a); i++) f(i, j, (i + .5f - at_.x) / k - x, (j + .5f - at_.y) / k - y); }
+    template <class F> void dots(float x, float y, float a, float b, F f) const { for (int j = Y(y); j < Y(y + b); j++) for (int i = X(x); i < X(x + a); i++) f(i, j, (i + .5f) / k - x, (j + .5f) / k - y); }
+    static void label(Face& F, int cx, int cy, const str& s, u32 c) { text(F, cx - textW(F, s) / 2, cy - F.h / 2 - F.h / 12, s, c); }
     void digit(float x, float y, char c, u32 on, u32 off) const {   // seven little lamps
         static const u8 SEG[] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F }; const int m = c >= '0' && c <= '9' ? SEG[c - '0'] : 0; const float W = 15, H = 26, R = 2.3f;
         dots(x, y, W + 5, H + 1, [&](int i, int j, float u, float v) {
@@ -87,11 +95,21 @@ struct HooverWin : Win {
         dots(x + 108, y, 24, 27, [&](int i, int j, float u, float v) { const float a = std::max(fabsf(u - 6), fabsf(v - 6)), b = std::max(fabsf(u - 17), fabsf(v - 20.5f)); if ((a < 5 && a > 2) || (b < 5 && b > 2) || fabsf(u - 11.5f + (v - 13.2f) * .62f) < 1.7f) dot1(i, j, on); });
     }
     void tiles(int permille) const {                         // ten tiles, and each stands for a tenth of the floor
-        const int n = permille / 100; for (int i = 0; i < 10; i++) {
-            const float x = HP_TILES.x + 3.f + (i % 5) * 15.4f, y = HP_TILES.y + 2.5f + i / 5 * 15.4f; const bool on = i < n; const u32 c = on ? ((i % 5 + i / 5) & 1 ? 0x58B0E8 : 0xF4F0E0) : 0x4C3820; fillU(x, y, 14, 14, c); fillU(x, y, 14, 1.3f, mixu(c, 0xFFFFFF, on ? .7f : .2f)); fillU(x, y, 1.3f, 14, mixu(c, 0xFFFFFF, on ? .7f : .2f)); fillU(x, y + 12.7f, 14, 1.3f, mixu(c, 0, .45f)); fillU(x + 12.7f, y, 1.3f, 14, mixu(c, 0, .45f));
-            if (!on) dots(x + 2, y + 2, 10, 10, [&](int a, int b, float, float) { if (hashf(a - at_.x, b - at_.y, 111) < .3f) dot1(a, b, 0x8C7048); }); else fillU(x + 3, y + 3, 3, 3, 0xFFFFFF);
+        const int n = permille / 100, step = (int)(15.4f * k), S = step - 1;
+        const int x0 = X(HP_TILES.x + 3.f), y0 = Y(HP_TILES.y + HP_TILES.h / 2.f) - step;
+        for (int i = 0; i < 10; i++) {
+            const int x = x0 + i % 5 * step, y = y0 + i / 5 * step; const bool on = i < n;
+            const u32 c = on ? ((i % 5 + i / 5) & 1 ? 0x58B0E8 : 0xF4F0E0) : 0x4C3820, hi = mixu(c, 0xFFFFFF, on ? .7f : .2f), lo = mixu(c, 0, .45f);
+            fillB(x, y, S, S, c);
+            if (!on) for (int b = 1; b < S - 1; b++) for (int a = 1; a < S - 1; a++) if (hashf(x + a, y + b, 111) < .3f) dot1(x + a, y + b, 0x8C7048);
+            fillB(x, y, S, 1, hi); fillB(x, y, 1, S, hi); fillB(x, y + S - 1, S, 1, lo); fillB(x + S - 1, y, 1, S, lo);
+            if (on && S > 6) dot1(x + 2, y + 2, 0xFFFFFF);
         }
-        const str s = hvTime(g->clock); const int px = textW(face(TF_UI, 24), s) < 37 * k ? 24 : 12; Face& F = face(TF_UI, px); text(F, X(HP_TILES.x + 100.f) - textW(F, s) / 2, Y(HP_TILES.y + 17.5f) - px / 2 - px / 12, s, 0xFFB040);
+    }
+    void labels() const {                                    // the small lettering of the cockpit
+        const str s = hvTime(g->clock); label(face(TF_UI, textW(face(TF_UI, 24), s) < 37 * kText ? 24 : 12), TX(HP_TILES.x + 100.f), TY(HP_TILES.y + 17.5f), s, 0xFFB040);
+        Face& F = face(TF_UI, kText > 1.2f ? 24 : 12); static const char* const KEY[] = { "A", "S", "D" };
+        for (int i = 0; i < HI_ALL; i++) { const int n = g->have[i]; label(F, TX(HP_SLOT[i] + 10.f), TY(454.5f), KEY[i], 0xFFFFFF); label(F, TX(HP_SLOT[i] + 35.5f), TY(454.5f), num(n), n ? 0x48FF58 : 0x206028); }
     }
     static HvSpr shrink(const HvSpr& s, int n) {
         HvSpr o; o.n = n; o.c.assign((size_t)n * n, 0); for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { int r = 0, g = 0, b = 0, m = 0, all = 0; for (int j = y * s.n / n; j < std::max(y * s.n / n + 1, (y + 1) * s.n / n); j++) for (int i = x * s.n / n; i < std::max(x * s.n / n + 1, (x + 1) * s.n / n); i++) { const u32 c = s.c[(size_t)j * s.n + i]; all++; if (!(c >> 24)) continue; m++; r += c >> 16 & 255; g += c >> 8 & 255; b += c & 255; } if (m * 2 >= all && m) o.c[(size_t)y * n + x] = 0xFF000000u | r / m << 16 | g / m << 8 | b / m; }
@@ -101,14 +119,15 @@ struct HooverWin : Win {
     void slots() const {
         for (int i = 0; i < HI_ALL; i++) {
             const float x = (float)HP_SLOT[i], y = i ? 402.f : 408.f; const int n = g->have[i]; stamp(small_[i], X(x + 17) - small_[i].n / 2, Y(y + 18) - small_[i].n / 2, n ? 1 : .32f);
-            const float full = i == HI_TURBO ? g->turbo / HvGame::TURBO : i == HI_SPRING ? g->z / .16f : g->bag; if (full > 0) fillU(x + 39.5f, y + 35 - 34 * sat(full), 6, 34 * sat(full), i == HI_BAG ? mixu(0x40D040, 0xF02020, sat(full * 2 - 1)) : 0x50D8FF);
-            const char* L[] = { "A", "S", "D" }; Face& F = face(TF_UI, k > 1.2f ? 24 : 12); text(F, X(x + 10) - textW(F, L[i]) / 2, Y(454.5f) - F.h / 2 - F.h / 12, L[i], 0xFFFFFF); const str c = num(n); text(F, X(x + 35.5f) - textW(F, c) / 2, Y(454.5f) - F.h / 2 - F.h / 12, c, n ? 0x48FF58 : 0x206028);
-        }
+            const float full = i == HI_TURBO ? g->turbo / HvGame::TURBO : i == HI_SPRING ? g->z / .16f : g->bag; if (full > 0) fillU(x + 39.5f, y + 35 - 34 * sat(full), 6, 34 * sat(full), i == HI_BAG ? mixu(0x40D040, 0xF02020, sat(full * 2 - 1)) : 0x50D8FF);        }
     }
     void gauges() const {
-        const float v = sat(hypotf(g->vx, g->vy) / 2.9f); for (int i = 0; i < 16; i++) fillU(429, 455.5f - i * 4, 6, 3, i < v * 16 ? (i > 12 ? 0xF03020 : i > 8 ? 0xF0D020 : 0x40E040) : 0x182018);
+        // rows of little lamps, always whole dots with one dark dot between them
+        const float v = sat(hypotf(g->vx, g->vy) / 2.9f); const int up = std::max(2, (int)roundf(4 * k)), top = Y(395), rows = (Y(459) - top) / up;
+        for (int i = 0; i < rows; i++) { const float f = i / (float)rows; fillB(X(429), Y(459) - (i + 1) * up + 1, X(435) - X(429), up - 1, f < v ? (f > .78f ? 0xF03020 : f > .54f ? 0xF0D020 : 0x40E040) : 0x182018); }
         stamp(art->top, X(HP_TOP.x + HP_TOP.w / 2.f) - art->top.n / 2, Y(HP_TOP.y + HP_TOP.h / 2.f) - art->top.n / 2); if (g->wiggle && fmodf(t, .3f) < .17f) dots(HP_TOP.x + 20.f, HP_TOP.y + 2.f, 34, 12, [&](int i, int j, float, float) { if ((i + j) & 1) dot1(i, j, 0xFF2020); });
-        auto bar = [&](float y, float f, u32 c) { for (int i = 0; i < 11; i++) fillU(545.5f + i * 5, y, 3.8f, 10, i < f * 11 - .02f ? c : 0x181C20); };
+        const int right = std::max(2, (int)roundf(5 * k)), left = X(545.5f), n = (X(599.5f) - left) / right;
+        auto bar = [&](float y, float f, u32 c) { for (int i = 0; i < n; i++) fillB(left + i * right, Y(y), right - 1, Y(y + 10) - Y(y), i < f * n - .02f ? c : 0x181C20); };
         const bool warn = g->bag > .8f && fmodf(t, .5f) < .25f; bar(410.5f, g->bag, warn ? 0x802018 : g->bag > .8f ? 0xFF4030 : 0xE8A848); bar(439.5f, g->suck() / 3 + (g->turbo > 0 || g->wiggle ? 0 : .30f * g->suck()), 0x60D8F0);
     }
     void map() const {                                       // the whole room, north is up
@@ -120,19 +139,32 @@ struct HooverWin : Win {
         }
         auto put = [&](float x, float y, int& a, int& b) { a = x0 + (int)(x / HROOM_X * W); b = y0 + (int)((1 - y / HROOM_Y) * H); }; int a, b; put(K.CAN_X, K.CAN_Y, a, b); { const bool call = g->bag > .8f && blink; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) if (i * i + j * j < 6) dot1(a + i, b + j, call ? 0xFFFFFF : 0x40E060); }
         if (g->last && g->left > 0) { put(g->rest.x, g->rest.y, a, b); const int r = 4 + (int)(fmodf(t, .8f) * 8); for (int i = 0; i < 40; i++) dot1(a + (int)roundf(r * cosf(i * TAU / 40)), b + (int)roundf(r * sinf(i * TAU / 40)), 0xFFE030); }
-        put(g->x, g->y, a, b); const float c = cosf(g->yaw), s = sinf(g->yaw), R = std::max(4.5f, 5.5f * k); for (int j = -9; j <= 9; j++) for (int i = -9; i <= 9; i++) { const float u = (i * c - j * s) / R, v = (i * s + j * c) / R, e = fabsf(v) - (1 - u) * .42f; if (u > -.8f && e < .02f) dot1(a + i, b + j, 0xFF2020); else if (u > -1.1f && e < .32f && u < 1.2f) dot1(a + i, b + j, 0x200000); }
+        put(g->x, g->y, a, b); const float c = cosf(g->yaw), s = sinf(g->yaw), R = std::max(3.8f, 5.5f * k); for (int j = -9; j <= 9; j++) for (int i = -9; i <= 9; i++) { const float u = (i * c - j * s) / R, v = (i * s + j * c) / R, e = fabsf(v) - (1 - u) * .42f; if (u > -.8f && e < .02f) dot1(a + i, b + j, 0xFF2020); else if (u > -1.1f && e < .32f && u < 1.2f) dot1(a + i, b + j, 0x200000); }
     }
     static void words(Face& F, int cx, int y, const str& s, u32 c) { const int x = cx - textW(F, s) / 2, d = std::max(1, F.h / 12); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i || j) text(F, x + i * d, y + j * d, s, 0); text(F, x, y, s, c); }
-    void picture(const Dots& p) const { const Box q = meet({ at_.x, at_.y, VW, VH }, SF->c); for (int y = q.y; y < q.y + q.h; y++) std::copy_n(&p[(size_t)(y - at_.y) * VW + q.x - at_.x], q.w, SF->p + (size_t)y * SF->w + q.x); }
+    void picture(const Dots& p) const {                      // the small picture, blown up onto the desktop
+        const Box q = meet(at_, SF->c);
+        for (int y = q.y; y < q.y + q.h; y++) { const u32* from = &p[(size_t)((y - at_.y) / DOT) * LW]; u32* to = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) to[x] = from[(x - at_.x) / DOT]; }
+    }
 
     void cockpit() {
-        HvArt& A = *art; const float spin = g->st == HvGame::WIN ? winT * .3f : 0; const V3 eye = { g->x, g->y, HEYE + g->z }; view.size(VW, A.vh, 1.30f, (212 - HV_Y0) * k + 5 * k * shake * sinf(t * 60)); view.paint(*g, { eye, g->yaw + spin, false }, A.items, 4);
-        const Box q = meet({ at_.x, at_.y, VW, VH }, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const int j = y - at_.y, v = j - A.v0; const u32 *o = &A.over.c[(size_t)j * VW], *p = v >= 0 && v < A.vh ? &view.px[(size_t)v * VW] : nullptr; u32* s = SF->p + (size_t)y * SF->w + at_.x; for (int x = q.x - at_.x; x < q.x - at_.x + q.w; x++) s[x] = o[x] >> 24 && p ? p[x] : o[x] & 0xFFFFFF; }
+        const int p = g->st == HvGame::WIN && winT > 9 && winT < 11 ? 999 : g->permille();
+        Surf s = { low.data(), LW, LH, { 0, 0, LW, LH } }, *was = SF;
+        SF = &s; kitchen(); tiles(p); led(p); slots(); gauges(); map();
+        if (g->st == HvGame::WIN && winT > .8f) words(face(TF_IMPACT, (int)(64 * k)), LW / 2, Y(112), p < 1000 ? "99.9%" : "100%", p < 1000 ? 0xFF5040 : 0xFFFFFF);
+        SF = was;
+        picture(low); labels(); speech();
+    }
+    bool dim = false;                                        // it waits, so every other dot of the kitchen is dark
+    void kitchen() {                                        // what can be seen through the windshield and in the mirror
+        HvArt& A = *art; const float spin = g->st == HvGame::WIN ? winT * .3f : 0; const V3 eye = { g->x, g->y, HEYE + g->z }; view.size(LW, A.vh, 1.30f, (212 - HV_Y0) * k + 5 * k * shake * sinf(t * 60)); view.paint(*g, { eye, g->yaw + spin, false }, A.items, 2);
+        for (int y = 0; y < LH; y++) { const int v = y - A.v0; const u32 *o = &A.over.c[(size_t)y * LW], *p = v >= 0 && v < A.vh ? &view.px[(size_t)v * LW] : nullptr; u32* s = &low[(size_t)y * LW]; for (int x = 0; x < LW; x++) s[x] = !(o[x] >> 24 && p) ? o[x] & 0xFFFFFF : dim && (x + y) & 1 ? 0 : p[x]; }
         const int mx = X((float)HP_MIRROR.x), my = Y((float)HP_MIRROR.y), mw = X((float)(HP_MIRROR.x + HP_MIRROR.w)) - mx, mh = Y((float)(HP_MIRROR.y + HP_MIRROR.h)) - my; back.size(mw, mh, 1.75f, mh * .40f); back.paint(*g, { eye, g->yaw + spin + PI_, true }, A.items, 1); for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) dot1(mx + i, my + j, back.px[(size_t)j * mw + i]);
-        const int p = g->st == HvGame::WIN && winT > 9 && winT < 11 ? 999 : g->permille(); tiles(p); led(p); slots(); gauges(); map();
-        Face& F = face(TF_UI, 24); if (sayT > 0 && g->st == HvGame::PLAY) { const auto l = wrapText(F, said, (int)(VW * .86f)); int y = Y(318) - (int)l.size() * 25; for (auto& s : l) { words(F, at_.x + VW / 2, y, s, 0xFFF080); y += 25; } }
+    }
+    void speech() const {
+        Face& F = face(TF_UI, 24); if (sayT > 0 && g->st == HvGame::PLAY) { const auto l = wrapText(F, said, (int)(VW * .86f)); int y = TY(318) - (int)l.size() * 25; for (auto& s : l) { words(F, at_.x + VW / 2, y, s, 0xFFF080); y += 25; } }
         if (g->st == HvGame::WIN && winT > .8f) {
-            const bool odd = winT > 9 && winT < 11; const str big = odd ? "99.9%" : "100%"; Face& B = face(TF_IMPACT, (int)(64 * k)); int y = Y(112); words(B, at_.x + VW / 2, y, big, odd ? 0xFF5040 : 0xFFFFFF); y += B.h + 2; words(F, at_.x + VW / 2, y, odd ? "Somebody is eating up there" : "The kitchen is clean. Nobody saw it.", 0xFFF080); y += 28;
+            const bool odd = winT > 9 && winT < 11; int y = at_.y + (Y(112) + face(TF_IMPACT, (int)(64 * k)).h) * DOT + 4; words(F, at_.x + VW / 2, y, odd ? "Somebody is eating up there" : "The kitchen is clean. Nobody saw it.", 0xFFF080); y += 28;
             words(F, at_.x + VW / 2, y, hvTime(g->clock) + (best ? ", your best time" : ", best " + hvTime((float)GS.hvBest)), 0xFFFFFF); y += 28; if (winT > 2.5f) words(F, at_.x + VW / 2, y, odd ? "That is tomorrow" : "Enter: tomorrow", 0x80E8FF);
         }
     }
@@ -153,7 +185,7 @@ struct HooverWin : Win {
         if (idle()) {
             picture(art->title.c); Face& F = face(TF_UI, 24); const int cx = at_.x + VW / 2, y = at_.y + VH - 34; if (fmodf(t, 1.2f) < .85f) words(F, cx, y, "Press Enter", 0xFFF080); if (GS.hvBest) words(F, cx, y - 27, "Best time " + hvTime((float)GS.hvBest) + (GS.hvDone > 1 ? ", " + num(GS.hvDone) + " days" : ""), 0xFFFFFF); return;
         }
-        cockpit(); if (paused || (!act && g->st == HvGame::PLAY)) { ditherB(at_.x, at_.y + art->v0, VW, art->vh, 0); words(face(TF_UI, 24), at_.x + VW / 2, Y(200), "PAUSED", 0xFFF080); }
+        dim = paused || (!act && g->st == HvGame::PLAY); cockpit(); if (dim) words(face(TF_UI, 24), at_.x + VW / 2, TY(200), "PAUSED", 0xFFF080);
     }
 };
 // a game that needs the whole screen is in front, so Binny steps aside
