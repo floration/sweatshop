@@ -18,10 +18,10 @@
 #include "shaders_spv.h"
 
 // material byte: low 7 bits pick a pattern in world.frag, bit 7 = unlit (glows, ignores the sun)
-enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_UNLIT = 128 };
+enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_UNLIT = 128 };
 
 struct Vtx { float x, y, z, u, v, w; u8 r, g, b, m; i8 nx, ny, nz, pad; };
-// a basic shape that throws a shadow, traced per pixel in world.frag. sphere: a = middle, radius. box: a = middle, b c d = its axes, each divided by half its length. capsule: a = one end, radius, c = the other end. b.w = which of the three
+// a basic shape that throws a shadow, traced per pixel in world.frag. sphere: a = middle, radius. box: a = middle, b c d = its axes, each divided by half its length. capsule: a = one end, radius, c = the other end. leaves: a sphere that lets spots of light through. b.w = which of the four
 struct Caster { float a[4], b[4], c[4], d[4]; };
 struct UiV { float x, y; float r, g, b, a; };
 

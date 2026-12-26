@@ -41,8 +41,8 @@ static const int NPADS = sizeof PADS / sizeof PADS[0];
 static int padAt(double x, double z) { for (int i = 0; i < NPADS; i++) if (x >= PADS[i].x0 && x < PADS[i].x1 && z >= PADS[i].z0 && z < PADS[i].z1) return i; return -1; }
 static int yardSurf(double x, double z) { int i = padAt(x, z); return i < 0 ? SF_CONCRETE : PADS[i].surf; }
 
-struct Station { const char* name; float x, z, yaw; };
-static const Station STATIONS[] = { { "PITCH", 0, 24, 0 }, { "SLALOM", -44, -20, 0 }, { "RAMPS", -48, 6, 0 }, { "KICK WALL", -52, 36, PI }, { "SURFACES", 52, -54, PI }, { "THREE BALLS", 0, 4, PI / 2 } };
+struct Station { const char* name; float x, z, yaw; int level; };
+static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "PARK FIELD", 0, 8.5f, 0, 1 } };
 static const int NSTATIONS = sizeof STATIONS / sizeof STATIONS[0];
 
 struct Yard {
@@ -71,10 +71,11 @@ struct Yard {
         addBox(W, V(-52, 1.5f, 47), V(7, 1.5f, 0.3f), SF_CONCRETE, brick, M_BRICK, 2); addBox(W, V(-62, 1, 42), V(0.2f, 1, 3), SF_WOOD, V(0.70f, 0.50f, 0.30f), M_PLANKS, 2, 0, 0.6f);
         for (int i = 1; i < NPADS; i++) { const Patch& p = PADS[i]; addBox(W, V(66.4f, 0.75f, (p.z0 + p.z1) * 0.5f), V(0.2f, 0.75f, 4), p.surf, V(p.r, p.g, p.b) * 0.9f, i == 1 ? M_SPECK : p.surf == SF_WOOD ? M_PLANKS : M_FLAT, 2); }
     }
+    static void shapes(const Phys& W, Mesh& o) { for (const Shape& s : W.shapes) { if (s.mat < 0) continue; vec3 c = V(s.col[0], s.col[1], s.col[2]); vec3 ax[3] = { F(s.ax[0]), F(s.ax[1]), F(s.ax[2]) }; if (s.type == SH_BOX) box(o, F(s.c), ax, F(s.h), c, s.mat, s.uv); else { vec3 h = ax[1] * (float)s.h.y; tube(o, F(s.c) - h, F(s.c) + h, (float)s.r, (float)s.r, c, 8); } } }
     static void mesh(const Phys& W, Mesh& o) {
         for (int z = (int)-YARD_Z; z < (int)YARD_Z; z += 2) for (int x = (int)-YARD_X; x < (int)YARD_X; x += 2) { int i = padAt(x + 1, z + 1); vec3 c = i < 0 ? V(0.42f, 0.42f, 0.44f) : V(PADS[i].r, PADS[i].g, PADS[i].b); int m = i < 0 ? M_SPECK : PADS[i].surf == SF_GRASS ? M_PITCH : PADS[i].surf == SF_WOOD ? M_PLANKS : PADS[i].surf == SF_RUBBER ? M_CHECK : PADS[i].surf == SF_ICE ? M_FLAT : M_SPECK;
             float X = (float)x, Z = (float)z; Vtx q[4]; const int e[4][2] = { { 0, 0 }, { 2, 0 }, { 2, 2 }, { 0, 2 } }; for (int k = 0; k < 4; k++) q[k] = vtx(V(X + e[k][0], 0, Z + e[k][1]), V(X + e[k][0], Z + e[k][1], 0), c, m, V(0, 1, 0)); o.push_back(q[0]); o.push_back(q[1]); o.push_back(q[2]); o.push_back(q[0]); o.push_back(q[2]); o.push_back(q[3]); }
-        for (const Shape& s : W.shapes) { vec3 c = V(s.col[0], s.col[1], s.col[2]); vec3 ax[3] = { F(s.ax[0]), F(s.ax[1]), F(s.ax[2]) }; if (s.type == SH_BOX) box(o, F(s.c), ax, F(s.h), c, s.mat, s.uv); else { vec3 h = ax[1] * (float)s.h.y; tube(o, F(s.c) - h, F(s.c) + h, (float)s.r, (float)s.r, c, 8); } }
+        shapes(W, o);
         // big plain things behind the wall, so there is something to steer by
         const vec3 X[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }; for (int z = -400; z < 400; z += 20) for (int x = -410; x < 410; x += 20) { if (x >= -70 && x < 70 && z >= -60 && z < 60) continue; float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), V(0.50f, 0.55f, 0.36f), M_FLAT); }      // in tiles and never under the yard: snapping bends a huge one right up through the grass
         u32 r = 77; for (int i = 0; i < 46; i++) { float a = i * 2 * PI / 46 + rnd01(r) * 0.1f, d = 105 + rnd01(r) * 60; vec3 p = V(cosf(a) * d * 1.1f, 0, sinf(a) * d); float k = rnd01(r); int t = (int)(rnd01(r) * 4);
@@ -91,6 +92,6 @@ struct Yard {
         float best = 0; for (const Shape& s : W.shapes) { if (s.type != SH_BOX || !s.solid || s.ax[1].y < 0.6) continue; d3 o = D(p) - s.c; if (fabs(o.x) > s.bound || fabs(o.z) > s.bound) continue; double h = s.c.y + (s.h.y - o.x * s.ax[1].x - o.z * s.ax[1].z) / s.ax[1].y; d3 q = D(p.x, h, p.z) - s.c; if (fabs(dot(q, s.ax[0])) > s.h.x + 1e-6 || fabs(dot(q, s.ax[2])) > s.h.z + 1e-6) continue; if (h <= p.y + reach && h > best) best = (float)h; } return best;
     }
     static void pushOut(const Phys& W, vec3& p, vec3& v, float r) {
-        for (int it = 0; it < 3; it++) for (const Shape& s : W.shapes) { if (!s.solid) continue; for (float h : { 0.55f, 1.1f, 1.6f }) { d3 q = D(p.x, p.y + h, p.z), o = q - s.c; double far = s.bound + r; if (dot(o, o) > far * far) continue; d3 n; double d = Phys::distTo(s, q, n) - r; if (d >= 0) continue; vec3 m = V((float)n.x, 0, (float)n.z); float l = len(m); if (l < 0.3f) continue; m = m * (1 / l); p += m * (float)-d; float vn = dot(v, m); if (vn < 0) v = v - m * vn; } }
+        for (int it = 0; it < 3; it++) for (const Shape& s : W.shapes) { if (!s.solid || (s.type == SH_BOX && s.ax[1].y > 0.99 && s.c.y + s.h.y <= p.y + 0.42)) continue; for (float h : { 0.55f, 1.1f, 1.6f }) { d3 q = D(p.x, p.y + h, p.z), o = q - s.c; double far = s.bound + r; if (dot(o, o) > far * far) continue; d3 n; double d = Phys::distTo(s, q, n) - r; if (d >= 0) continue; vec3 m = V((float)n.x, 0, (float)n.z); float l = len(m); if (l < 0.3f) continue; m = m * (1 / l); p += m * (float)-d; float vn = dot(v, m); if (vn < 0) v = v - m * vn; } }
     }
 };

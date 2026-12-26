@@ -21,7 +21,7 @@ CONTROLS (Xbox names, PlayStation in brackets)
   X (square)          ball back to your feet
   Y (triangle)        drop the ball from 2 m
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
-                      three balls
+                      three balls, park field
   D-pad up            physics view: forces as arrows, numbers, the ball's path
   D-pad down          slow motion
   START (OPTIONS)     settings
@@ -32,6 +32,17 @@ Strikes go where you look. Right side of the ball bends it left, left side
 bends it right, low lifts it with backspin, high keeps it down with topspin.
 After a strike or a trick the right stick only looks again once it has been
 back in the middle.
+
+
+LEVELS
+
+  TRAINING GROUND   the big pitch and everything around it
+  PARK FIELD        a small caged pitch, 16 by 26 m, with small goals. The mesh
+                    fence and the wooden seats send the ball back. You can run
+                    up the seats to the path and the slope behind them
+
+Pick one at the top of the settings, or with the D-pad. The game starts where
+you left it. A ball that goes over a fence comes back to you.
 
 
 THE BALL
@@ -48,7 +59,8 @@ velocity, and the impact decides what comes out.
              falls with speed, static and kinetic friction, sliding that turns
              into rolling, rolling resistance, an estimate of how far the ball
              is squeezed, ball against ball
-  surfaces   grass, concrete, ice, sand, mud, rubber, wood, metal, net
+  surfaces   grass, concrete, ice, sand, mud, rubber, wood, metal, net,
+             mesh fence, hedge
   stepping   120 ticks a second, 4 physics steps in each, SI units, double
              precision. The same input gives the same result on the same exe
 
@@ -74,6 +86,7 @@ test_results\. With the word physics in that file it skips the pictures.
 
   src\ball.h      the physics, nothing else in it
   src\yard.h      the training ground
+  src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
   src\draw.inc    picture and display
   src\tests.h     the self-test

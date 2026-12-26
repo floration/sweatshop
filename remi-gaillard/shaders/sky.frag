@@ -10,5 +10,6 @@ void main() {
     c += U.sunCol.rgb * pow(s, 16.0) * 0.12;
     if (s > 0.9985) c = vec3(1.0, 0.97, 0.86);
     c = mix(U.fogCol.rgb, c, smoothstep(-0.10, 0.05, d.y));
+    c = mix(c, vec3(0.27, 0.38, 0.18), smoothstep(-0.015, -0.04, d.y));      // below the horizon there is only earth: snapped seams in the ground must not sparkle
     o = vec4(crush(c, gl_FragCoord.xy), 1.0);
 }

@@ -11,8 +11,16 @@ layout(location = 0) out vec4 o;
 struct Caster { vec4 a, b, c, d; };   // see render.h
 layout(set = 0, binding = 1, std430) readonly buffer Cast { uvec4 n; Caster s[]; } C;
 
+float h21(vec2 t) {
+    uvec2 q = uvec2(ivec2(t) + 32768);
+    uint h = q.x * 73856093u ^ q.y * 19349663u; h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+    return float(h & 0xffffu) / 65535.0;
+}
+
 bool shaded(vec3 p) {
     vec3 L = U.sun.xyz;
+    vec3 t1 = normalize(cross(L, vec3(0.0, 1.0, 0.0))), t2 = cross(L, t1); vec2 at = vec2(dot(p, t1), dot(p, t2));      // where a leaf's shadow comes from
+    float gaps = 0.6 * h21(floor(at * 1.3)) + 0.4 * h21(floor(at * 4.0) + 77.0);
     for (uint i = 0u; i < C.n.x; i++) {
         Caster k = C.s[i];
         vec3 q = k.a.xyz - p;
@@ -25,6 +33,9 @@ bool shaded(vec3 p) {
             vec3 t0 = (-1.0 - ro) / rd, t1 = (1.0 - ro) / rd, lo = min(t0, t1), hi = max(t0, t1);
             float a = max(lo.x, max(lo.y, lo.z)), b = min(hi.x, min(hi.y, hi.z));
             if (b > a && b > 0.05 && a > 0.002) return true;
+        } else if (k.b.w > 2.5) {     // the crown of a tree: full of gaps, more of them near the edge
+            float t = dot(q, L); vec3 e = q - L * t; float d = dot(e, e) / (k.a.w * k.a.w);
+            if (t > k.a.w * 0.6 && d < 1.0 && gaps > 0.37 + 0.40 * d * d) return true;
         } else {                      // capsule: how close the light's ray gets to its middle line
             vec3 u = k.c.xyz - k.a.xyz, w = q; float uu = dot(u, u), uL = dot(u, L), uw = dot(u, w), Lw = dot(L, w), D = uu - uL * uL;
             float s = clamp(D > 1e-6 ? (uL * Lw - uw) / D : 0.0, 0.0, 1.0); vec3 c = w + u * s; float t = dot(c, L); vec3 e = c - L * t;
@@ -32,12 +43,6 @@ bool shaded(vec3 p) {
         }
     }
     return false;
-}
-
-float h21(vec2 t) {
-    uvec2 q = uvec2(ivec2(t) + 32768);
-    uint h = q.x * 73856093u ^ q.y * 19349663u; h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-    return float(h & 0xffffu) / 65535.0;
 }
 
 // a painted line of half width w whose middle is d away. Never thinner than a pixel, only fainter
@@ -61,6 +66,20 @@ vec3 pitch(vec3 c, vec2 p) {
     return mix(c, vec3(0.93, 0.95, 0.90) * dot(c, vec3(1.0)) / 0.72, l * 0.9);
 }
 
+// the small pitch in the park: white lines on turf, or yellow ones on the red court next to it
+vec3 park(vec3 c, vec3 uv) {
+    vec2 p = uv.xy; bool court = uv.z > 0.5; if (court) p.y += 29.3;
+    float far = clamp(1.0 - length(fwidth(uv.xy)) * 1.5, 0.0, 1.0);
+    c *= 1.0 + (h21(floor(uv.xy * 11.0)) - 0.5) * (court ? 0.10 : 0.17) * far + (h21(floor(uv.xy * 1.5) + 40.0) - 0.5) * 0.05;
+    const vec2 H = vec2(8.0, 13.0);
+    float l = rectLine(p, H);
+    l = max(l, abs(p.x) < H.x ? line(p.y, 0.05) : 0.0);
+    float g = H.y - abs(p.y);
+    l = max(l, g > 0.0 ? line(length(vec2(p.x, g)) - 5.0, 0.05) : 0.0);
+    l = max(l, 1.0 - smoothstep(0.10, 0.14, length(p)));
+    return mix(c, (court ? vec3(0.93, 0.74, 0.30) : vec3(0.93, 0.95, 0.90)) * dot(vCol, vec3(1.0)) / (court ? 1.05 : 0.80), l * 0.9);
+}
+
 void main() {
     vec3 c = vCol; int m = vMat & 127; vec2 uv = vUv.xy;
     float far = clamp(1.0 - length(fwidth(uv)) * 0.7, 0.0, 1.0);
@@ -69,6 +88,16 @@ void main() {
         if (max(f.x, f.y) < 0.5 - w.x && max(f.x, f.y) < 0.5 - w.y) discard;
         if (max(w.x, w.y) > 0.28 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;      // too far off for strings
     }
+    if (m == 8) {                      // the fence: thin wires, further off only a haze of dots
+        vec2 f = abs(fract(uv) - 0.5), fw = fwidth(uv), w = max(vec2(0.03, 0.05), fw * 0.5);
+        if (max(fw.x, fw.y) > 0.34) { ivec2 q = ivec2(gl_FragCoord.xy); if (((q.x + (q.y >> 1)) & 1) != 0 || (q.y & 1) != 0) discard; }
+        else if (f.x < 0.5 - w.x && f.y < 0.5 - w.y) discard;
+    }
+    if (m == 9) {                      // leaves: a clump of light and dark squares with holes
+        float d = distance(vWorld, U.cam.xyz), s = d < 14.0 ? 5.0 : d < 30.0 ? 2.5 : 1.25; vec3 q = floor(vWorld * s + 0.01); float h = h21(q.xy + q.z * vec2(17.0, 31.0));
+        if (h < 0.16) discard; c *= 0.72 + 0.5 * h;
+    }
+    if (m == 10) c = park(c, vUv);
     if (m == 1) c = pitch(c, uv);
     else if (m == 2) c *= mod(floor(uv.x) + floor(uv.y), 2.0) < 1.0 ? 1.0 : mix(0.92, 0.82, far);
     else if (m == 3) c *= 1.0 + (h21(floor(uv * 6.0)) - 0.5) * 0.22 * far;
