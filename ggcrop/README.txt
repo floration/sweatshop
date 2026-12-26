@@ -53,9 +53,22 @@ BUILD
   build.bat (Visual Studio Build Tools, or g++). Raw C++17 and Windows system libraries only,
   no Vulkan: it is one picture and a few bars, so the window is drawn on the CPU.
   assets\nokiafc22.ttf is Nokia Cellphone FC Small by zeh (www.fatorcaos.com.br), drawn at 8 pixels.
-  assets\ggcrop.ico (exe, shortcuts) and assets\title.ico (title bar) are drawn by src\icons.h.
-  src\media.h   reads mp4 / mov / mkv, writes the cut and joins clips
-  src\decode.h  preview frames, sound, playback
-  src\encode.h  Export to 20 MB, and Export for clips of different kinds
-  src\main.cpp  window, strip and timeline
-  src\test.h    self test, runs from build.bat when obj\autotest exists, results in test_results\
+  assets\ggcrop.ico (exe, shortcuts) and assets\title.ico (title bar) are drawn by tests\icons.h.
+
+  The code in src\, from the bottom up. Each file only knows the ones above it:
+  base.h     files, big-endian numbers, the mp4 box writer
+  movie.h    what a video is to us: tracks and samples
+  mp4.h      reads mp4 and mov
+  mkv.h      reads mkv and webm
+  open.h     opens any of them, works out which frames are shown
+  cut.h      Export without re-encoding, joins clips
+  picture.h  resizing, turning and color conversion (SSE2)
+  decode.h   pictures and sound through the decoders in Windows
+  player.h   shows any frame, plays
+  encode.h   Export to 20 MB, and Export for clips of different kinds
+  canvas.h   rectangles, text and images in the window
+  app.h      the window
+  main.cpp   starts it
+
+  tests\ is an exe of its own. build.bat makes and runs it when obj\autotest exists, results in
+  test_results\. The word in that file picks the part: all, cuts, join, fit, window, bench, icons.
