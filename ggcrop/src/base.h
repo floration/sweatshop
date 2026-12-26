@@ -1,5 +1,6 @@
 // Files, big-endian numbers and the mp4 box writer. Everything else is built on these.
 #pragma once
+#ifdef _WIN32
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -10,6 +11,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "linux/win32.h"
+#endif
 #include <algorithm>
 #include <atomic>
 #include <cmath>

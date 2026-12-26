@@ -63,9 +63,11 @@ static Played play(App& a) {
 
 static void oneClip(App& a) {
     say("window");
+#ifdef _WIN32
     wchar_t face[64] = L"";
     GetTextFaceW(a.g.dc, 64, face);
     check(!wcscmp(face, L"Nokia Cellphone FC"), "text is in %ls", face);
+#endif
     check(!a.ticking, "the timer rests");
     shot(a, L"test_results\\empty.png");
 

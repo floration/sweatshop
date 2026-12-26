@@ -180,7 +180,58 @@ static Bytes icoFile(const std::vector<IconSize>& sizes) {
     return head;
 }
 
-// Writes both files, and test_results\icons.png: the icons enlarged ten times, and every size as Windows loads it from this exe
+// ---------------------------------------------------------------- for the Linux version, which can't ask Windows to draw these
+
+// src\linux\font.inc: the letters at 8 pixels, exactly as they look here
+static void writeLinuxFont() {
+    Canvas2D g;             // loads the font
+    HFONT font = CreateFontW(-8, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_ONLY_PRECIS, 0, NONANTIALIASED_QUALITY, 0, L"Nokia Cellphone FC");
+    HGDIOBJ old = SelectObject(g.dc, font);
+    TEXTMETRICW tm;
+    GetTextMetricsW(g.dc, &tm);
+    MAT2 same = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
+    std::string s;
+    for (wchar_t c = 32; c < 0x180; c++) {
+        WORD index;
+        GLYPHMETRICS m = {};
+        uint32_t bits[64] = {};
+        if (GetGlyphIndicesW(g.dc, &c, 1, &index, GGI_MARK_NONEXISTING_GLYPHS) != 1 || index == 0xffff) continue;
+        GetGlyphOutlineW(g.dc, c, GGO_METRICS, &m, 0, 0, &same);       // a space has nothing but these
+        const int wide = m.gmCellIncX;
+        DWORD size = GetGlyphOutlineW(g.dc, c, GGO_BITMAP, &m, sizeof bits, bits, &same);
+        int h = size && size != GDI_ERROR ? std::min<int>(12, m.gmBlackBoxY) : 0, advance = wide;
+        if (c < 127 && h) advance = std::max(advance, (int)m.gmptGlyphOrigin.x + (int)m.gmBlackBoxX + 1);
+        char b[128];
+        snprintf(b, sizeof b, "{%d,%d,%d,%d,%d,{", c, advance, (int)m.gmptGlyphOrigin.x, (int)(tm.tmAscent - m.gmptGlyphOrigin.y), h);
+        s += b;
+        for (int i = 0; i < h; i++) { snprintf(b, sizeof b, "%s0x%04x", i ? "," : "", _byteswap_ulong(bits[i]) >> 16); s += b; }
+        s += h ? "}},\n" : "0}},\n";
+    }
+    saveFile(L"src\\linux\\font.inc", s.data(), s.size());
+    SelectObject(g.dc, old);
+    DeleteObject(font);
+}
+// src\linux\icon.inc: width, height and pixels of each size, the way X11 wants them
+static void writeLinuxIcons(const Icon& app, const Icon& title) {
+    std::string s;
+    char b[16];
+    auto add = [&](const Icon& icon, int zoom) {
+        int n = icon.n * zoom;
+        s += std::to_string(n) + "," + std::to_string(n) + ",\n";
+        for (int i = 0; i < n * n; i++) {
+            snprintf(b, sizeof b, "0x%x,", icon.px[(size_t)(i / n / zoom) * icon.n + i % n / zoom]);
+            s += b;
+            if (i % n == n - 1) s += "\n";
+        }
+    };
+    add(title, 1);
+    add(app, 1);
+    add(app, 2);
+    add(app, 4);
+    saveFile(L"src\\linux\\icon.inc", s.data(), s.size());
+}
+
+// Writes all of these files, and test_results\icons.png: the icons enlarged ten times, and every size as Windows loads it from this exe
 static int makeIcons() {
     Icon app = appIcon(), title = titleIcon();
     std::vector<IconSize> appSizes, titleSizes;
@@ -190,6 +241,8 @@ static int makeIcons() {
     Bytes a = icoFile(appSizes), t = icoFile(titleSizes);
     saveFile(L"assets\\ggcrop.ico", a.data(), a.size());
     saveFile(L"assets\\title.ico", t.data(), t.size());
+    writeLinuxFont();
+    writeLinuxIcons(app, title);
 
     Canvas2D g;
     g.resize(940, 344);

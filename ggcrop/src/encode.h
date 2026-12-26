@@ -1,23 +1,17 @@
-// The exports that re-encode, to H.264 and AAC with the encoders in Windows: "Export to 20 MB" (or any size),
+// The exports that re-encode, to H.264 and AAC with the encoders of the system: "Export to 20 MB" (or any size),
 // and Export for clips that can't be joined as they are.
 // The encoder only roughly hits the bit rate it is asked for. So the finished file is measured, and encoded again with a
 // corrected rate if it is too big or wastes room.
 #pragma once
 #include "cut.h"
-#include "decode.h"
-#include <mfreadwrite.h>
-#include <codecapi.h>
-#include <strmif.h>
+#ifdef _WIN32
+#include "encoder.h"
+#else
+#include "linux/encoder.h"
+#endif
 
 static const int64_t kDiscordLimit = 20000000;      // the default. 20.0 MB, whether a MB is counted as 1000 or 1024 KB
 
-struct Plan {
-    int w = 0, h = 0;
-    double fps = 30, sec = 0;
-    int64_t rate = 0, cap = 0;      // bits per second of picture. More than cap gains nothing
-    int soundRate = 0;
-    std::vector<int> steps;         // for each clip: every how many frames one is kept
-};
 struct FitResult {
     Plan plan;
     int passes = 0;
@@ -28,35 +22,9 @@ struct FitResult {
 
 // ---------------------------------------------------------------- color
 
-// as mp4 numbers
-struct Color { int primaries = 1, transfer = 1, matrix = 1; bool full = false; };
-
-inline Color colorOf(const Track& t, IMFMediaType* type) {
-    Color c;
-    if (t.height < 720) c.primaries = c.matrix = 6;
-    switch (MFGetAttributeUINT32(type, MF_MT_YUV_MATRIX, 0)) {
-    case 0: break;
-    case 1: c.matrix = 1; break;
-    case 2: c.matrix = 6; break;
-    case 3: c.matrix = 7; break;
-    default: c.matrix = 9;
-    }
-    switch (MFGetAttributeUINT32(type, MF_MT_VIDEO_PRIMARIES, 0)) {
-    case 2: c.primaries = 1; break;
-    case 4: c.primaries = 5; break;
-    case 5: c.primaries = 6; break;
-    case 6: c.primaries = 7; break;
-    case 9: c.primaries = 9; break;
-    }
-    switch (MFGetAttributeUINT32(type, MF_MT_TRANSFER_FUNCTION, 0)) {
-    case 0: break;
-    case 7: c.transfer = 13; break;
-    case 15: c.transfer = 16; break;
-    case 16: c.transfer = 18; break;
-    default: c.transfer = 1;
-    }
-    c.full = MFGetAttributeUINT32(type, MF_MT_VIDEO_NOMINAL_RANGE, 0) == MFNominalRange_0_255;
-
+inline Color colorOf(const VideoDecoder& d, const Decoded& s) {
+    const Track& t = d.t;
+    Color c = d.color(s);
     // what the file itself says wins. 2 = unknown
     if (t.stsd.size() <= 24 + 78) return c;
     const uint8_t* entry = t.stsd.data() + 16;
@@ -66,7 +34,7 @@ inline Color colorOf(const Track& t, IMFMediaType* type) {
         take(4, c.primaries);
         take(6, c.transfer);
         take(8, c.matrix);
-        if (b.n >= 11) c.full = b.p[10] >> 7;
+        if (b.n >= 11 && VideoDecoder::kKeepsRange) c.full = b.p[10] >> 7;
     });
     return c;
 }
@@ -192,7 +160,7 @@ inline Plan planFit(const Clips& clips, int64_t limit) {
 struct ClipPictures {
     const ClipRef c;
     VideoDecoder d;
-    Ref<IMFSample> sample;
+    Decoded sample;
     int frame = -1;
     std::atomic<bool>& cancel;
 
@@ -219,54 +187,6 @@ struct ClipPictures {
             if (f >= c.first) { frame = f; return r; }
         }
         return VideoDecoder::End;
-    }
-};
-
-struct Encoder {
-    Ref<IMFSinkWriter> w;
-    DWORD video = 0, sound = 0;
-    const wchar_t* err = L"Windows' H.264 encoder did not start.";
-
-    bool open(const std::wstring& path, const Plan& p, const Color& color, int soundHz) {
-        Ref<IMFAttributes> at, settings;
-        MFCreateAttributes(at.out(), 1);
-        at->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
-        if (FAILED(MFCreateSinkWriterFromURL(path.c_str(), 0, at.p, w.out()))) return false;
-
-        UINT32 num = 30, den = 1;
-        MFAverageTimePerFrameToFrameRate((UINT64)llround(1e7 / p.fps), &num, &den);
-        auto out = videoType(MFVideoFormat_H264, p.w, p.h, num, den, MFVideoInterlace_Progressive);
-        auto in = videoType(MFVideoFormat_NV12, p.w, p.h, num, den, MFVideoInterlace_Progressive);
-        for (auto* t : { &out, &in }) {
-            (*t)->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, color.full ? MFNominalRange_0_255 : MFNominalRange_16_235);
-            (*t)->SetUINT32(MF_MT_YUV_MATRIX, color.matrix == 1 ? 1 : color.matrix == 9 ? 4 : 2);
-        }
-        out->SetUINT32(MF_MT_AVG_BITRATE, (UINT32)p.rate);
-        out->SetUINT32(MF_MT_MPEG2_PROFILE, 100);
-        in->SetUINT32(MF_MT_DEFAULT_STRIDE, p.w);
-
-        // measured against the other modes: this one gives the best picture and stays closest to the rate
-        MFCreateAttributes(settings.out(), 6);
-        settings->SetUINT32(CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_PeakConstrainedVBR);
-        settings->SetUINT32(CODECAPI_AVEncCommonMeanBitRate, (UINT32)p.rate);
-        settings->SetUINT32(CODECAPI_AVEncCommonMaxBitRate, (UINT32)(p.rate * 2));
-        settings->SetUINT32(CODECAPI_AVEncCommonQualityVsSpeed, 80);
-        settings->SetUINT32(CODECAPI_AVEncMPVGOPSize, (UINT32)std::max(1., p.fps * 4));
-        settings->SetUINT32(CODECAPI_AVEncMPVDefaultBPictureCount, 2);
-        if (FAILED(w->AddStream(out.p, &video)) || FAILED(w->SetInputMediaType(video, in.p, settings.p))) return false;
-
-        if (soundHz) {
-            auto aac = audioType(MFAudioFormat_AAC, soundHz, 2), pcm = audioType(MFAudioFormat_PCM, soundHz, 2);
-            aac->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, p.soundRate / 8);
-            pcm->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, soundHz * 4);
-            pcm->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
-            if (FAILED(w->AddStream(aac.p, &sound)) || FAILED(w->SetInputMediaType(sound, pcm.p, 0))) { err = L"Windows' AAC encoder did not start."; return false; }
-        }
-        return SUCCEEDED(w->BeginWriting());
-    }
-    template <class F> bool send(DWORD stream, size_t bytes, int64_t time, int64_t dur, F fill) {
-        auto s = makeSample(bytes, time, dur, fill);
-        return s && SUCCEEDED(w->WriteSample(stream, s.p));
     }
 };
 
@@ -345,15 +265,13 @@ struct Canvas {
         innerH = clamp((int)(s.h * k / 2 + .5) * 2, 2, h);
     }
     bool draw(ClipPictures& c, uint8_t* out) {
-        int turns = turnsOf(c.d.t);
-        IMFMediaType* type = c.d.d.type.p;
         if (innerW == w && innerH == h) {
-            if (!c.d.reader.toEncoder(c.sample.p, type, w, h, turns, out)) return false;
+            if (!c.d.toEncoder(c.sample, w, h, out)) return false;
             if (recolorIt) recolor(out, w, h, from, to);
             return true;
         }
         inner.resize((size_t)innerW * innerH * 3 / 2);
-        if (!c.d.reader.toEncoder(c.sample.p, type, innerW, innerH, turns, inner.data())) return false;
+        if (!c.d.toEncoder(c.sample, innerW, innerH, inner.data())) return false;
         recolor(inner.data(), innerW, innerH, from, to);
         size_t pixels = (size_t)w * h;
         memset(out, to.full ? 0 : 16, pixels);
@@ -367,8 +285,10 @@ struct Canvas {
 
 // All clips one after the other into a plain mp4. color: what the first clip has, the others are made to match
 inline bool encodeRun(const Clips& clips, const Plan& p, const std::wstring& path, Color& color, bool& soundMissing, Job& job) {
+    if (cantEncode()) return job.fail(cantEncode());
     auto cantDecode = [&](const Movie& m) {
-        job.err = clips.size() < 2 ? L"Windows can't decode this video, so it can't be encoded either." : L"Windows can't decode " + nameOf(m.path) + L", so it can't be encoded.";
+        job.err = kDecoderName;
+        job.err += clips.size() < 2 ? L" can't decode this video, so it can't be encoded either." : L" can't decode " + nameOf(m.path) + L", so it can't be encoded.";
         return false;
     };
     std::unique_ptr<ClipPictures> pics(new ClipPictures(clips[0], job.cancel));
@@ -376,7 +296,7 @@ inline bool encodeRun(const Clips& clips, const Plan& p, const std::wstring& pat
     auto got = pics->advance();
     if (job.cancel) return job.fail(L"Canceled.");
     if (got != VideoDecoder::Frame) return cantDecode(*clips[0].m);
-    color = colorOf(pics->d.t, pics->d.d.type.p);
+    color = colorOf(pics->d, pics->sample);
 
     std::vector<double> starts = { 0 };
     int total = 0, done = 0;
@@ -395,7 +315,7 @@ inline bool encodeRun(const Clips& clips, const Plan& p, const std::wstring& pat
             got = pics->open() ? pics->advance() : VideoDecoder::Broken;
         }
         Canvas canvas(p, m.vt(), clips.size() == 1);
-        if (got == VideoDecoder::Frame) canvas.from = colorOf(m.vt(), pics->d.d.type.p);
+        if (got == VideoDecoder::Frame) canvas.from = colorOf(pics->d, pics->sample);
         canvas.to = color;
         canvas.recolorIt = ci > 0;
 
@@ -416,7 +336,7 @@ inline bool encodeRun(const Clips& clips, const Plan& p, const std::wstring& pat
         done += c.frames();
     }
     pics.reset();
-    if (!sound.send(enc, 1e30) || FAILED(enc.w->Finalize())) return job.fail(L"Encoding failed.");
+    if (!sound.send(enc, 1e30) || !enc.finish())return job.fail(L"Encoding failed.");
     return true;
 }
 

@@ -1,7 +1,9 @@
-// Turns samples into pictures and sound, with the decoders built into Windows (Media Foundation).
+// Turns samples into pictures and sound, with the decoders built into Windows (Media Foundation). Linux has its own in
+// linux\decode.h
 #pragma once
 #include "movie.h"
 #include "picture.h"
+#include "soundtrack.h"
 #include <initguid.h>
 #include <d3d11.h>
 #include <d3d10.h>
@@ -317,9 +319,16 @@ private:
 
 // ---------------------------------------------------------------- the video track
 
+typedef Ref<IMFSample> Decoded;
+
+inline const wchar_t* noPicture() { return L"Windows has no decoder for this video, so no picture. Cutting still works."; }
+inline const wchar_t* cantEncode() { return 0; }        // why nothing can be encoded on this PC. Windows always can
+static const wchar_t* const kDecoderName = L"Windows";
+
 struct VideoDecoder {
     enum Step { Broken = -1, Busy, Frame, End };
     static const int64_t kFrameTime = 333333;       // made up times: decoders hand them back, so they carry a frame's place
+    enum { kKeepsRange = true };                    // full range video comes out as such
 
     const Movie& m;
     const Track& t;
@@ -356,13 +365,14 @@ struct VideoDecoder {
         return d.open(true, input.p, gpu.p);
     }
     bool openAny() { return open(true) || open(false); }
+    bool starting() const { return false; }         // going somewhere takes so long that the first picture should be waited for
 
     void seek(int key) { d.flush(); next = key; skipped = -1; ended = false; }
     // so that the shown frame f comes out after a few steps
     void seekFrame(int f) { from = t.firstShown + f; seek(keyFor(t, from)); }
 
     // one unit of work. at: the picture's place in Track::order
-    Step step(Ref<IMFSample>& s, int& at) {
+    Step step(Decoded& s, int& at) {
         Decoder::Result r = d.pull(s);
         if (r == Decoder::Got) {
             LONGLONG time = 0;
@@ -383,7 +393,39 @@ struct VideoDecoder {
         if (r != Decoder::NeedsMore) next++;
         return Busy;
     }
-    bool toScreen(IMFSample* s, int w, int h, Picture& p) { return reader.toScreen(s, d.type.p, w, h, turnsOf(t), p); }
+    // w, h: the size after turning
+    bool toScreen(const Decoded& s, int w, int h, Picture& p) { return reader.toScreen(s.p, d.type.p, w, h, turnsOf(t), p); }
+    bool toEncoder(const Decoded& s, int w, int h, uint8_t* out) { return reader.toEncoder(s.p, d.type.p, w, h, turnsOf(t), out); }
+
+    // what the decoder says about the color, or what is usual for this size if it says nothing
+    Color color(const Decoded&) const {
+        IMFMediaType* type = d.type.p;
+        Color c;
+        if (t.height < 720) c.primaries = c.matrix = 6;
+        switch (MFGetAttributeUINT32(type, MF_MT_YUV_MATRIX, 0)) {
+        case 0: break;
+        case 1: c.matrix = 1; break;
+        case 2: c.matrix = 6; break;
+        case 3: c.matrix = 7; break;
+        default: c.matrix = 9;
+        }
+        switch (MFGetAttributeUINT32(type, MF_MT_VIDEO_PRIMARIES, 0)) {
+        case 2: c.primaries = 1; break;
+        case 4: c.primaries = 5; break;
+        case 5: c.primaries = 6; break;
+        case 6: c.primaries = 7; break;
+        case 9: c.primaries = 9; break;
+        }
+        switch (MFGetAttributeUINT32(type, MF_MT_TRANSFER_FUNCTION, 0)) {
+        case 0: break;
+        case 7: c.transfer = 13; break;
+        case 15: c.transfer = 16; break;
+        case 16: c.transfer = 18; break;
+        default: c.transfer = 1;
+        }
+        c.full = MFGetAttributeUINT32(type, MF_MT_VIDEO_NOMINAL_RANGE, 0) == MFNominalRange_0_255;
+        return c;
+    }
 
 private:
     Bytes headers, packet;
@@ -415,32 +457,18 @@ private:
 
 // ---------------------------------------------------------------- the sound track
 
-struct AudioDecoder {
-    const Movie& m;
-    const Track& t;
-    int rate = 0;
-
-    AudioDecoder(const Movie& m) : m(m), t(m.tracks[m.sound]) {}
+struct AudioDecoder : SoundTrack {
+    AudioDecoder(const Movie& m) : SoundTrack(m) {}
 
     bool open() {
+        if (isRaw()) return openRaw();
         rate = t.rate ? t.rate : (int)t.timescale;
         int channels = std::max(1, t.channels);
-        switch (t.codec) {
-        case fcc("sowt"): case fcc("twos"): case fcc("lpcm"): case fcc("ipcm"): case fcc("fpcm"): case fcc("in24"): case fcc("in32"): case fcc("fl32"):
-            if (!t.bytesPerPacket || (t.bits != 16 && t.bits != 24 && t.bits != 32)) return false;
-            rate = t.timescale;
-            return raw = true;
-        }
         GUID sub;
         Bytes setup;
         bool mp4a = t.codec == fcc("mp4a");
         if (mp4a && (t.objectType == 0x40 || t.objectType == 0x67) && !t.extra.empty()) {
-            static const int rates[] = { 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350 };
-            if (t.extra.size() > 1) {       // the real numbers are in the AudioSpecificConfig
-                int r = (t.extra[0] & 7) << 1 | t.extra[1] >> 7, n = t.extra[1] >> 3 & 15;
-                if (r < 13) rate = rates[r];
-                if (n && n < 8) channels = n == 7 ? 8 : n;
-            }
+            readAacSetup(rate, channels);
             sub = MFAudioFormat_AAC;
             setup.assign(12, 0);            // the end of a HEAACWAVEINFO
             setup[2] = 0xFE;
@@ -460,81 +488,11 @@ struct AudioDecoder {
         if (d.type) rate = MFGetAttributeUINT32(d.type.p, MF_MT_AUDIO_SAMPLES_PER_SECOND, rate);
         return true;
     }
-    // goes there and decodes the first bit, after that rate is final
-    void seek(double sec) {
-        fifo.clear();
-        ended = false;
-        int64_t pts = llround((sec - 0.1) * t.timescale);      // a little early, so the decoder is warmed up
-        next = std::partition_point(t.samples.begin(), t.samples.end(), [&](const Sample& s) { return s.pts + s.dur <= pts; }) - t.samples.begin();
-        if (!raw) d.flush();
-        float one[2];
-        read(llround(sec * rate), 1, one);
-    }
-    // n stereo samples from position pos on, silence where there is no sound
-    void read(int64_t pos, int n, float* o) {
-        while (fifo.empty() || fifoAt + frames() < pos + n) {
-            if (!fifo.empty() && fifoAt < pos) {
-                int64_t cut = std::min(pos - fifoAt, frames());
-                fifo.erase(fifo.begin(), fifo.begin() + (size_t)cut * 2);
-                fifoAt += cut;
-            }
-            if (!decodeMore()) break;
-        }
-        for (int i = 0; i < n; i++, o += 2) {
-            int64_t k = pos + i - fifoAt;
-            bool have = k >= 0 && k < frames();
-            o[0] = have ? fifo[(size_t)k * 2] : 0;
-            o[1] = have ? fifo[(size_t)k * 2 + 1] : 0;
-        }
-    }
-
 private:
     Decoder d;
-    bool raw = false, ended = false;
-    size_t next = 0;
-    std::vector<float> fifo, work;      // decoded stereo sound that nobody has read yet
-    int64_t fifoAt = 0;                 // position of its first sample
-    Bytes bytes;
 
-    int64_t frames() const { return (int64_t)fifo.size() / 2; }
-
-    void push(const float* f, int n, int channels, int64_t pos) {
-        if (fifo.empty()) fifoAt = pos;
-        int64_t gap = pos - (fifoAt + frames());
-        if (gap > rate / 100) fifo.resize(fifo.size() + (size_t)std::min<int64_t>(gap, rate * 60ll) * 2);
-        size_t at = fifo.size();
-        fifo.resize(at + (size_t)n * 2);
-        for (float* o = &fifo[0] + at; n--; f += channels, o += 2) {
-            o[0] = f[0];
-            o[1] = channels > 1 ? f[1] : f[0];
-            if (channels < 5) continue;     // surround: center and the last two go into both sides
-            o[0] = (o[0] + .7f * f[2] + .7f * f[channels - 2]) * .5f;
-            o[1] = (o[1] + .7f * f[2] + .7f * f[channels - 1]) * .5f;
-        }
-    }
-    bool loadNext() {
-        const Sample& s = t.samples[next];
-        bytes.resize(s.size);
-        return m.file.read(s.off, bytes.data(), s.size);
-    }
-    bool decodeRaw() {
-        if (next >= t.samples.size() || !loadNext()) return false;
-        int each = t.bits / 8, channels = std::max(1, (int)(t.bytesPerPacket / each)), n = (int)bytes.size() / (each * channels);
-        work.resize((size_t)n * channels);
-        const uint8_t* b = bytes.data();
-        for (float& f : work) {
-            uint32_t v = 0;
-            for (int k = 0; k < each; k++) v = v << 8 | b[t.littleEndian ? each - 1 - k : k];
-            v <<= 32 - t.bits;
-            if (t.isFloat) memcpy(&f, &v, 4); else f = (int32_t)v / 2147483648.f;
-            b += each;
-        }
-        if (n) push(work.data(), n, channels, t.samples[next].pts);
-        next++;
-        return true;
-    }
-    bool decodeMore() {
-        if (raw) return decodeRaw();
+    void restart() override { d.flush(); }
+    bool decodeMore() override {
         for (int guard = 0; guard < 64; guard++) {
             Ref<IMFSample> s;
             Decoder::Result r = d.pull(s);

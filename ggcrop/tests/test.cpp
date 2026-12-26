@@ -4,12 +4,17 @@
 //   cuts, join, fit, window     only that part
 //   bench    how fast it is
 //   icons    draws the .ico files again
+#ifdef _WIN32
 #include "bench.h"
 #include "icons.h"
 #include "window.h"
+#else
+#include "window.h"
+#include "xwindow.h"
+#endif
 
 static int selfTest(const std::string& part) {
-    logFile = fopen("test_results\\test.log", "w");
+    logFile = _wfopen(L"test_results\\test.log", L"w");
     if (!logFile) return 2;
     auto wants = [&](const char* name) { return part == "all" || part == name; };
 
@@ -45,12 +50,24 @@ static int selfTest(const std::string& part) {
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-    startWindows();
+    startSystem();
+#ifndef _WIN32
+    backslashPaths() = true;
+#endif
     timeBeginPeriod(1);
     CreateDirectoryW(L"test_results", 0);
     char part[16] = "all";
-    if (FILE* f = fopen("obj\\autotest", "r")) { if (fscanf(f, "%15s", part) != 1) strcpy(part, "all"); fclose(f); }
+#ifdef _WIN32
+    const wchar_t* order = L"obj\\autotest";
+#else
+    const wchar_t* order = L"obj\\autotest_linux";
+#endif
+    if (FILE* f = _wfopen(order, L"r")) { if (fscanf(f, "%15s", part) != 1) strcpy(part, "all"); fclose(f); }
+#ifdef _WIN32
     if (!strcmp(part, "bench")) return bench();
     if (!strcmp(part, "icons")) return makeIcons();
+#else
+    if (arguments().size() > 1) return useWindow();
+#endif
     return selfTest(part);
 }

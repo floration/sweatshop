@@ -2,7 +2,7 @@
 #include "app.h"
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-    startWindows();
+    startSystem();
     static App app;
     if (!app.create(true)) return 1;
 

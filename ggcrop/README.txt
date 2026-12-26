@@ -51,9 +51,20 @@ SEVERAL CLIPS
   The preview uses the decoders in Windows; HEVC and AV1 may need Microsoft's free or paid
   extension from the Store. Without one there is no picture, but cutting still works.
 
+LINUX
+  ggcrop_linux is the same program for 64 bit Linux in one file: chmod +x ggcrop_linux, then run it.
+  Install ffmpeg with your package manager. The preview, the sound and Export to 20 MB go through it.
+  Without it there is no picture, but cutting still works. Its H.264 encoder can be x264 or openh264.
+  Sound comes out through pacat (PulseAudio, PipeWire) or aplay (ALSA), whichever is there.
+  Picking files with a click needs zenity or kdialog, dropping them on the window needs nothing.
+  The window talks X11 directly, on Wayland it runs through XWayland. Seeking is slower than on
+  Windows, because ffmpeg is started again for every jump.
+
 BUILD
   build.bat (Visual Studio Build Tools, or g++). Raw C++17 and Windows system libraries only,
   no Vulkan: it is one picture and a few bars, so the window is drawn on the CPU.
+  It also makes ggcrop_linux, with the Zig compiler. That is fetched from ziglang.org into obj\ the
+  first time (about 90 MB). On Linux itself: sh build.sh (g++ or clang++, no libraries), makes ./ggcrop
   assets\nokiafc22.ttf is Nokia Cellphone FC Small by zeh (www.fatorcaos.com.br), drawn at 8 pixels.
   assets\ggcrop.ico (exe, shortcuts) and assets\title.ico (title bar) are drawn by tests\icons.h.
 
@@ -65,12 +76,25 @@ BUILD
   open.h     opens any of them, works out which frames are shown
   cut.h      Export without re-encoding, joins clips
   picture.h  resizing, turning and color conversion (SSE2)
+  soundtrack.h  a movie's sound from any position
   decode.h   pictures and sound through the decoders in Windows
+  soundout.h the way to the speakers
   player.h   shows any frame, plays
+  encoder.h  writes H.264 and AAC with the encoders in Windows
   encode.h   Export to 20 MB, and Export for clips of different kinds
   canvas.h   rectangles, text and images in the window
+  dialog.h   asks for files
   app.h      the window
   main.cpp   starts it
 
+  src\linux\ has its own canvas.h, decode.h, encoder.h, soundout.h and dialog.h, and under them:
+  win32.h    the few pieces of Win32 that the rest is written against
+  x11.h      talks to the X server
+  process.h  starts ffmpeg and others, with pipes on them
+  mkvpipe.h  the stream that ffmpeg gets from us
+  font.inc, icon.inc   letters and icons, drawn by tests\icons.h
+
   tests\ is an exe of its own. build.bat makes and runs it when obj\autotest exists, results in
   test_results\. The word in that file picks the part: all, cuts, join, fit, window, bench, icons.
+  obj\autotest_linux does the same for the Linux version, inside WSL (tools\linux_test.sh), and then
+  uses its real window on an X server without a screen. xwindow is only that.

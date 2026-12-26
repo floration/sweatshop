@@ -53,6 +53,11 @@ static void pixelTest() {
 
 // ---------------------------------------------------------------- plain cuts
 
+#ifndef _WIN32
+static const bool kGpus[] = { false };
+static void windowsView(const wchar_t*, int, int) {}
+#else
+static const bool kGpus[] = { false, true };
 // what Windows' own mp4 reader makes of the file. It ignores edit lists, so this only informs
 static void windowsView(const wchar_t* path, int first, int n) {
     const DWORD video = (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM;
@@ -76,6 +81,7 @@ static void windowsView(const wchar_t* path, int first, int n) {
     }
     say("  info    Windows' own reader: %d frames, first is number %d at %.3f s (cut: %d frames from %d)", count, number, start, n, first);
 }
+#endif
 static bool sameBytes(const Movie& source, const Movie& cut, int first) {
     const Track& x = source.vt(), & y = cut.vt();
     int key = keyFor(x, x.firstShown + first);
@@ -117,7 +123,7 @@ static void cutTest(const wchar_t* src, bool numbered) {
             say("  info    sound until %.4f s of %.4f", a.sec(std::min(a.endPts, a.samples.back().pts + a.samples.back().dur)), got);
         }
         if (!numbered) continue;
-        for (bool gpu : { false, true }) {
+        for (bool gpu : kGpus) {
             auto v = numbers(k, gpu);
             int wrong = 0;
             for (int i = 0; i < (int)v.size(); i++) wrong += v[i] != first + i;
@@ -141,11 +147,11 @@ static double likeness(const Movie& a, int first, int step, const Movie& b) {
     int w = (int)size.w, h = (int)size.h, n = 0;
     double sum = 0;
     auto goTo = [&](VideoDecoder& d, int frame, Picture& p) {
-        Ref<IMFSample> s;
+        Decoded s;
         int place = -1;
         for (;;) {
             auto r = d.step(s, place);
-            if (r == VideoDecoder::Frame && place >= d.t.firstShown + frame) return d.toScreen(s.p, w, h, p);
+            if (r == VideoDecoder::Frame && place >= d.t.firstShown + frame) return d.toScreen(s, w, h, p);
             if (r == VideoDecoder::End || r == VideoDecoder::Broken) return false;
         }
     };
@@ -223,9 +229,10 @@ static void fitTests() {
     const wchar_t* never = L"test_results\\no.mp4";
     Movie m;
     openMovie(m, kClip);
+    DeleteFileW(never);
     Job tooSmall, canceled;
     FitResult r;
-    bool made = exportFit({ { &m, 0, 199 } }, never, 100000, tooSmall, r);
+    bool made = exportFit({ { &m, 0, 199 } }, never, 100000, tooSmall, r, false);
     check(!made && !exists(never), "refuses the impossible: %ls", tooSmall.err.c_str());
     canceled.cancel = true;
     made = exportFit({ { &m, 0, 199 } }, never, 300000, canceled, r, false);
@@ -316,7 +323,7 @@ static void mixTest(const std::vector<Piece>& list, int64_t limit, const char* w
 
     int wrong = 0, seen = 0;
     Picture canvas, inner;
-    eachPicture(k, false, [&](IMFSample* s, int f, VideoDecoder& d) {
+    eachPicture(k, false, [&](const Decoded& s, int f, VideoDecoder& d) {
         size_t i = 0;
         while (i < p.clips.size() && f >= p.clips[i].frames()) f -= p.clips[i++].frames();
         if (f < 0 || i == p.clips.size()) return;
@@ -340,7 +347,10 @@ static void mixTest(const std::vector<Piece>& list, int64_t limit, const char* w
         double sec = p.clips[i].sec();
         auto source = beepsOf(p.clips[i]), mine = beepsIn(k, start, start + sec);
         auto b = compareBeeps(mine, source);
-        bool all = source.empty() ? mine.empty() : b.found > 0 || sec < .7;
+        // beeps are found to a millisecond, so the first one of the next part may seem to be the last of this one
+        bool all = source.empty() ? mine.empty() || mine[0] > sec - .0015 : b.found > 0 || sec < .7;
+        if (source.empty() && all) b = BeepCheck();
+        if (source.empty() && !mine.empty()) say("  info    heard at %.4f s of %.4f", mine[0], sec);
         check(b.worst < .005 && all, "  part %d sound (%d beeps, worst %.1f ms)", (int)i, b.found, b.worst * 1000);
         start += sec;
     }

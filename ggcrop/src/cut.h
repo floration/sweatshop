@@ -18,6 +18,15 @@ struct Job {
     bool fail(const wchar_t* why) { err = why; return false; }
 };
 
+// how an export is encoded, if it is. Made in encode.h
+struct Plan {
+    int w = 0, h = 0;
+    double fps = 30, sec = 0;
+    int64_t rate = 0, cap = 0;      // bits per second of picture. More than cap gains nothing
+    int soundRate = 0;
+    std::vector<int> steps;         // for each clip: every how many frames one is kept
+};
+
 // ---------------------------------------------------------------- can clips be joined as they are?
 
 // H.264 and HEVC also have key frames that do not reset the decoder. After another clip those come out in the wrong order

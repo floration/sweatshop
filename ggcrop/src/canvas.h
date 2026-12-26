@@ -2,10 +2,6 @@
 #pragma once
 #include "picture.h"
 
-static const unsigned char kFont[] = {
-#include "font_nokia.inc"
-};
-
 enum Ink : uint32_t { cBack = 0x191919, cStrip = 0x2c2c2c, cSelected = 0x77746b, cInk = 0xe9e5da, cDim = 0x8d8a82, cRed = 0xd23b2f, cButton = 0x3a3a38, cButtonHot = 0x4b4a47, cWhite = 0xffffff, cBlack = 0 };
 enum Font { Small, Big };       // 8 and 16 pixels
 
@@ -18,6 +14,13 @@ struct Box4 : RECT {            // a RECT that knows a few things
     int midY() const { return (top + bottom) / 2; }
     bool has(int x, int y) const { return x >= left && x < right && y >= top && y < bottom; }
     Box4 grown(int by) const { return { (int)left - by, (int)top - by, (int)right + by, (int)bottom + by }; }
+};
+
+#ifndef _WIN32
+#include "linux/canvas.h"
+#else
+static const unsigned char kFont[] = {
+#include "font_nokia.inc"
 };
 
 struct Canvas2D {
@@ -106,3 +109,4 @@ private:
 
     static BITMAPINFO header(int w, int h) { BITMAPINFO b = {}; b.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB }; return b; }
 };
+#endif

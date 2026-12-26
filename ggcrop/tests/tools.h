@@ -83,10 +83,38 @@ enum { kFrames = 200 };
 
 struct ClipKind { int frames = kFrames, w = 640, h = 360, rate = 1500000; bool grain = false, fragmented = false; };     // grain: moving noise, for heavy files
 
-// The number of a frame is in its top, as 8 light or dark bars. A key frame every 60, B-frames, a short beep at every 20th frame
-static bool makeClip(const wchar_t* path, const ClipKind& k = ClipKind()) {
-    Ref<IMFAttributes> at, settings;
+// writes a clip. send(isVideo, data, bytes, time, duration)
+struct ClipWriter {
+#ifndef _WIN32
+    Encoder e;
+
+    bool open(const wchar_t* path, const ClipKind& k) {
+        Plan p;
+        p.w = k.w;
+        p.h = k.h;
+        p.fps = 1 / kFrame;
+        p.rate = k.rate;
+        p.soundRate = 160000;
+        Color c;
+        c.matrix = c.primaries = k.h < 720 ? 6 : 1;
+        return e.open(path, p, c, 48000);
+    }
+    bool send(bool isVideo, const void* d, size_t n, int64_t time, int64_t dur) { return e.send(isVideo ? e.video : e.sound, n, time, dur, [&](BYTE* p) { memcpy(p, d, n); return true; }); }
+    bool finish() { return e.finish(); }
+};
+#else
     Ref<IMFSinkWriter> w;
+    DWORD video, sound;
+
+    bool open(const wchar_t* path, const ClipKind& k);
+    bool send(bool isVideo, const void* d, size_t n, int64_t time, int64_t dur) {
+        auto s = makeSample(n, time, dur, [&](BYTE* p) { memcpy(p, d, n); return true; });
+        return s && SUCCEEDED(w->WriteSample(isVideo ? video : sound, s.p));
+    }
+    bool finish() { return SUCCEEDED(w->Finalize()); }
+};
+inline bool ClipWriter::open(const wchar_t* path, const ClipKind& k) {
+    Ref<IMFAttributes> at, settings;
     MFCreateAttributes(at.out(), 2);
     at->SetGUID(MF_TRANSCODE_CONTAINERTYPE, k.fragmented ? MFTranscodeContainerType_FMPEG4 : MFTranscodeContainerType_MPEG4);
     at->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, 1);
@@ -104,14 +132,15 @@ static bool makeClip(const wchar_t* path, const ClipKind& k = ClipKind()) {
     MFCreateAttributes(settings.out(), 2);
     settings->SetUINT32(CODECAPI_AVEncMPVGOPSize, 60);
     settings->SetUINT32(CODECAPI_AVEncMPVDefaultBPictureCount, 2);
-    DWORD video, sound;
     if (FAILED(w->AddStream(h264.p, &video)) || FAILED(w->AddStream(aac.p, &sound))) return false;
-    if (FAILED(w->SetInputMediaType(video, nv12.p, settings.p)) || FAILED(w->SetInputMediaType(sound, pcm.p, 0)) || FAILED(w->BeginWriting())) return false;
+    return SUCCEEDED(w->SetInputMediaType(video, nv12.p, settings.p)) && SUCCEEDED(w->SetInputMediaType(sound, pcm.p, 0)) && SUCCEEDED(w->BeginWriting());
+}
+#endif
 
-    auto send = [&](DWORD stream, const void* d, size_t n, int64_t time, int64_t dur) {
-        auto s = makeSample(n, time, dur, [&](BYTE* p) { memcpy(p, d, n); return true; });
-        return s && SUCCEEDED(w->WriteSample(stream, s.p));
-    };
+// The number of a frame is in its top, as 8 light or dark bars. A key frame every 60, B-frames, a short beep at every 20th frame
+static bool makeClip(const wchar_t* path, const ClipKind& k = ClipKind()) {
+    ClipWriter w;
+    if (!w.open(path, k)) return false;
     Bytes picture((size_t)k.w * k.h * 3 / 2, 128);
     std::vector<int16_t> beep;
     int64_t pos = 0;
@@ -122,7 +151,7 @@ static bool makeClip(const wchar_t* path, const ClipKind& k = ClipKind()) {
             if (y < k.h * 2 / 9) v = n >> x * 8 / k.w & 1 ? 220 : 30;
             picture[(size_t)y * k.w + x] = (uint8_t)v;
         }
-        if (!send(video, picture.data(), picture.size(), llround(n * kFrame * 1e7), llround(kFrame * 1e7))) return false;
+        if (!w.send(true, picture.data(), picture.size(), llround(n * kFrame * 1e7), llround(kFrame * 1e7))) return false;
 
         int64_t start = pos, end = llround((n + 1) * kFrame * 48000);
         beep.clear();
@@ -131,9 +160,9 @@ static bool makeClip(const wchar_t* path, const ClipKind& k = ClipKind()) {
             int16_t v = in < 0.02 ? (int16_t)(20000 * sin(t * 6283.2 * 2)) : 0;
             beep.insert(beep.end(), 2, v);
         }
-        if (!send(sound, beep.data(), beep.size() * 2, start * 10000000 / 48000, (pos - start) * 10000000 / 48000)) return false;
+        if (!w.send(false, beep.data(), beep.size() * 2, start * 10000000 / 48000, (pos - start) * 10000000 / 48000)) return false;
     }
-    return SUCCEEDED(w->Finalize());
+    return w.finish();
 }
 
 // a small mkv made from an mp4: millisecond times, simple blocks
@@ -214,20 +243,20 @@ static int readNumber(const Picture& p) {
 template <class F> static bool eachPicture(const Movie& m, bool gpu, F f) {
     VideoDecoder d(m);
     if (!d.open(gpu)) { say("  (decoder would not open, gpu %d)", gpu); return false; }
-    Ref<IMFSample> s;
+    Decoded s;
     int place = 0;
     for (;;) {
         auto r = d.step(s, place);
         if (r == VideoDecoder::End || r == VideoDecoder::Broken) return r == VideoDecoder::End;
-        if (r == VideoDecoder::Frame) f(s.p, place - m.vt().firstShown, d);
+        if (r == VideoDecoder::Frame) f(s, place - m.vt().firstShown, d);
     }
 }
 // the number every shown frame carries, -1 for frames that never came
 static std::vector<int> numbers(const Movie& m, bool gpu = false) {
     std::vector<int> r(m.frames(), -1);
     Picture p;
-    eachPicture(m, gpu, [&](IMFSample* s, int f, VideoDecoder& d) {
-        if (f >= 0 && f < m.frames() && d.reader.toScreen(s, d.d.type.p, 320, 180, 0, p)) r[f] = readNumber(p);
+    eachPicture(m, gpu, [&](const Decoded& s, int f, VideoDecoder& d) {
+        if (f >= 0 && f < m.frames() && d.toScreen(s, 320, 180, p)) r[f] = readNumber(p);
     });
     return r;
 }

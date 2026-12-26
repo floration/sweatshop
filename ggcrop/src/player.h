@@ -1,8 +1,13 @@
 // Shows any frame of a movie as fast as it can, and plays its sound. Decoding happens on its own thread, the window only
 // says which frame it wants and gets WM_PICTURE when there is something new to draw.
 #pragma once
+#ifdef _WIN32
 #include "decode.h"
-#include <mmsystem.h>
+#include "soundout.h"
+#else
+#include "linux/decode.h"
+#include "linux/soundout.h"
+#endif
 #include <condition_variable>
 #include <deque>
 #include <thread>
@@ -130,7 +135,7 @@ private:
         const int first = movie->vt().firstShown;
         bool ok = d.openAny(), worked = false;
         onGpu = d.onGpu;
-        Ref<IMFSample> latest;      // what the decoder gave last, and its place
+        Decoded latest;             // what the decoder gave last, and its place
         int latestAt = -1;
         int before = -1, back = 0;  // stepping backwards: decode a few frames more, they are needed next
         ULONGLONG lastPreview = 0;
@@ -140,7 +145,7 @@ private:
             { std::lock_guard<std::mutex> l(mu); if (!spares.empty()) { p = std::move(spares.back()); spares.pop_back(); } }
             if (!p) p = std::make_shared<Picture>();
             p->frame = frame;
-            if (!d.toScreen(latest.p, want.w, want.h, *p)) p.reset();
+            if (!d.toScreen(latest, want.w, want.h, *p)) p.reset();
             return p;
         };
         auto deliver = [&](const Want& want) {
@@ -164,20 +169,22 @@ private:
 
             // go back to a key frame unless simply decoding on gets there
             int key = keyFor(movie->vt(), start);
-            if (latestAt >= at || key > d.next || d.skipped >= start) { d.seek(key); latest.reset(); latestAt = -1; }
-            d.from = start;
+            bool away = latestAt >= at || key > d.next || d.skipped >= start, stale = away && d.starting();
+            if (away && !stale) { d.seek(key); latest.reset(); latestAt = -1; }
+            if (!stale) d.from = start;
 
-            Ref<IMFSample> s;
+            Decoded s;
             int place = 0;
             switch (d.step(s, place)) {
             case VideoDecoder::Busy: break;
             case VideoDecoder::Broken: ok = false; break;
-            case VideoDecoder::End: ok = latest && deliver(want); break;        // the last one there is has to do
+            case VideoDecoder::End: ok = stale || (latest && deliver(want)); break;     // the last one there is has to do
             case VideoDecoder::Frame:
                 worked = true;
                 latest = std::move(s);
                 latestAt = place;
-                if (place >= at) ok = deliver(want);        // past it: the decoder skipped the one we want
+                if (stale) { if (Pic p = convert(want, place - first)) publish(std::move(p)); }     // where we wanted to be a moment ago
+                else if (place >= at) ok = deliver(want);   // past it: the decoder skipped the one we want
                 else if (back && place >= start) { if (Pic p = convert(want, place - first)) keep(p); }
                 else if (place >= first && GetTickCount64() - lastPreview > 60 && movingOn(want.frame)) {
                     // a long way to go and the target keeps moving: show what comes by
@@ -202,48 +209,25 @@ private:
         AudioDecoder d(*movie);
         bool ok = d.open();
         if (ok) d.seek(from);
-        WAVEFORMATEX format = { WAVE_FORMAT_PCM, 2, (DWORD)d.rate, (DWORD)d.rate * 4, 4, 16, 0 };
-        HANDLE done = CreateEventW(0, 0, 0, 0);
-        HWAVEOUT out = 0;
-        if (!ok || waveOutOpen(&out, WAVE_MAPPER, &format, (DWORD_PTR)done, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
+        SoundOut out;
+        if (!ok || !out.open(d.rate)) {
             started = ticks();      // no sound: go by the clock
             heard = -1;
-            CloseHandle(done);
             return;
         }
         soundRate = d.rate;
-        const int kBuffers = 5, n = d.rate / 25;        // 40 ms each
-        std::vector<int16_t> pcm((size_t)n * 2 * kBuffers);
-        std::vector<float> f((size_t)n * 2);
-        WAVEHDR headers[kBuffers] = {};
-        for (int i = 0; i < kBuffers; i++) {
-            headers[i].lpData = (LPSTR)&pcm[(size_t)i * n * 2];
-            headers[i].dwBufferLength = n * 4;
-            waveOutPrepareHeader(out, &headers[i], sizeof(WAVEHDR));
-            headers[i].dwFlags |= WHDR_DONE;
-        }
+        std::vector<float> f((size_t)out.n * 2);
         int64_t pos = llround(from * d.rate), end = llround(until * d.rate);
         while (!stopSound) {
-            for (auto& h : headers) {
-                if (stopSound || !(h.dwFlags & WHDR_DONE)) continue;
-                d.read(pos, n, f.data());
-                int16_t* o = (int16_t*)h.lpData;
-                for (int i = 0; i < n * 2; i++) o[i] = pos + i / 2 < end ? (int16_t)(clamp(f[i], -1.f, 1.f) * 32767) : 0;
-                pos += n;
-                h.dwFlags &= ~WHDR_DONE;
-                waveOutWrite(out, &h, sizeof h);
+            while (int16_t* o = stopSound ? 0 : out.room()) {
+                d.read(pos, out.n, f.data());
+                for (int i = 0; i < out.n * 2; i++) o[i] = pos + i / 2 < end ? (int16_t)(clamp(f[i], -1.f, 1.f) * 32767) : 0;
+                pos += out.n;
+                out.send();
             }
-            MMTIME t;
-            t.wType = TIME_SAMPLES;
-            if (waveOutGetPosition(out, &t, sizeof t) == MMSYSERR_NOERROR) {
-                if (t.wType == TIME_SAMPLES) heard = t.u.sample;
-                if (t.wType == TIME_BYTES) heard = t.u.cb / 4;
-            }
-            WaitForSingleObject(done, 5);
+            int64_t at = out.heard();
+            if (at >= 0) heard = at;
+            out.wait();
         }
-        waveOutReset(out);
-        for (auto& h : headers) waveOutUnprepareHeader(out, &h, sizeof h);
-        waveOutClose(out);
-        CloseHandle(done);
     }
 };

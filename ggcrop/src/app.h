@@ -3,9 +3,11 @@
 #include "canvas.h"
 #include "encode.h"
 #include "player.h"
-#include <commdlg.h>
-#include <shellapi.h>
-#include <windowsx.h>
+#ifdef _WIN32
+#include "dialog.h"
+#else
+#include "linux/dialog.h"
+#endif
 
 struct Clip {
     std::shared_ptr<Movie> movie;
@@ -162,7 +164,7 @@ struct App {
         if (p) g.image(*p, pictureRect(*clip().movie));
         if (!player->dead) return;
         g.rect(0, 0, W, 24 * sc, cBack);
-        g.text(Small, 16 * sc, 5 * sc, g.fit(Small, L"Windows has no decoder for this video, so no picture. Cutting still works.", W - 32 * sc), cInk);
+        g.text(Small, 16 * sc, 5 * sc, g.fit(Small, noPicture(), W - 32 * sc), cInk);
     }
 
     void drawStrip() {
@@ -425,13 +427,13 @@ struct App {
     }
     static std::shared_ptr<Picture> thumbnail(VideoDecoder& d, int frame, int w, int h) {
         d.seekFrame(frame);
-        Ref<IMFSample> s;
+        Decoded s;
         int place = -1;
         VideoDecoder::Step r;
         do r = d.step(s, place); while (r == VideoDecoder::Busy || (r == VideoDecoder::Frame && place < d.t.firstShown + frame));
         auto p = std::make_shared<Picture>();
         p->frame = frame;
-        return r == VideoDecoder::Frame && d.toScreen(s.p, w, h, *p) ? p : nullptr;
+        return r == VideoDecoder::Frame && d.toScreen(s, w, h, *p) ? p : nullptr;
     }
     void onLoaded() {
         loader.join();
@@ -453,20 +455,10 @@ struct App {
         redraw();
     }
     void pick() {
-        std::vector<wchar_t> names(65536);
-        OPENFILENAMEW o = { sizeof o };
-        o.hwndOwner = wnd;
-        o.lpstrFile = names.data();
-        o.nMaxFile = (DWORD)names.size();
-        o.lpstrFilter = L"Video\0*.mp4;*.mov;*.m4v;*.mkv;*.webm\0All files\0*.*\0";
-        o.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-        if (!GetOpenFileNameW(&o)) return;
-        // one file: its path. Several: the folder, then the names
-        std::wstring folder = names.data();
-        std::vector<std::wstring> paths;
-        for (const wchar_t* n = &names[folder.size() + 1]; *n; n += wcslen(n) + 1) paths.push_back(folder + (folder.back() == L'\\' ? L"" : L"\\") + n);
-        if (paths.empty()) paths.push_back(folder);
-        open(paths);
+        std::wstring err;
+        auto paths = askForVideos(wnd, err);
+        if (!paths.empty()) open(paths);
+        if (!err.empty()) { say(err, true); redraw(); }
     }
     void onDrop(HDROP d) {
         std::vector<std::wstring> paths;
@@ -597,7 +589,7 @@ struct App {
         std::wstring s = L"Saved " + nameOf(outPath);
         if (fitting) s += result.size >= 1000000 ? format(L", %.1f MB", ceil(result.size / 1e5) / 10) : format(L", %.0f KB", ceil(result.size / 1e3));
         else if (encoding) s += L", re-encoded: " + savingWhy;
-        if (result.soundMissing) s += L", sound missing: Windows can't decode it";
+        if (result.soundMissing) s += std::wstring(L", sound missing: ") + kDecoderName + L" can't decode it";
         say(s);
     }
 
@@ -909,10 +901,12 @@ struct App {
     }
 };
 
-inline void startWindows() {
+#ifdef _WIN32
+inline void startSystem() {
     typedef BOOL(WINAPI * SetDpi)(HANDLE);
     SetDpi perMonitor = (SetDpi)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext");
     if (perMonitor) perMonitor((HANDLE)-4); else SetProcessDPIAware();
     CoInitializeEx(0, COINIT_APARTMENTTHREADED);
     MFStartup(MF_VERSION, MFSTARTUP_LITE);
 }
+#endif

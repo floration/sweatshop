@@ -129,6 +129,9 @@ inline int turnsOf(const Track& t) {
     return b > 0x8000 ? 1 : b < -0x8000 ? 3 : a < -0x8000 ? 2 : 0;
 }
 
+// what the numbers in a picture mean, as mp4 numbers
+struct Color { int primaries = 1, transfer = 1, matrix = 1; bool full = false; };
+
 struct Size { double w, h; };
 
 // with pixel aspect and rotation applied

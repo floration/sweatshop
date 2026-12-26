@@ -49,7 +49,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\browser_check.ps1
 call :unlock ggcrop_prebuilt.exe
 copy /y ggcrop.exe ggcrop_prebuilt.exe >nul || goto failed
 for %%s in (ggcrop_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes
+call :linux || echo THE LINUX VERSION WAS NOT BUILT, ggcrop_linux is the old one
 echo BUILD OK
+exit /b 0
+
+:linux
+rem Zig compiles C++ for Linux from here. It is fetched once into obj\zig
+set "TEST="
+if exist obj\autotest_linux set "TEST=-Test"
+if not exist obj\zig\zig.exe powershell -NoProfile -ExecutionPolicy Bypass -File tools\get_linux_tools.ps1 %TEST%
+if not exist obj\zig\zig.exe exit /b 1
+set "ZIG_GLOBAL_CACHE_DIR=%CD%\obj\zigcache"
+set "ZIG_LOCAL_CACHE_DIR=%CD%\obj\zigcache"
+set "ZIG=obj\zig\zig.exe c++ -target x86_64-linux-musl -std=c++17 -O2 -static -s -Wall -Isrc"
+%ZIG% -o obj/ggcrop_linux src/main.cpp || exit /b 1
+if defined TEST (%ZIG% -Wno-format-security -o obj/ggcrop_test_linux tests/test.cpp || exit /b 1)
+rem what build.sh does on a normal distribution should compile too
+if defined TEST (obj\zig\zig.exe c++ -target x86_64-linux-gnu -std=c++17 -O2 -pthread -Isrc -o obj/ggcrop_glibc src/main.cpp || exit /b 1)
+copy /y obj\ggcrop_linux ggcrop_linux >nul || exit /b 1
+for %%s in (ggcrop_linux) do echo LINUX SIZE %%~zs bytes
+if not defined TEST exit /b 0
+rem WSL often can't look up names, so the script gets the address of Ubuntu's package server
+set "IP="
+if not exist obj\xvfb\root\usr\bin\Xvfb_here for /f %%a in ('powershell -NoProfile -Command "([Net.Dns]::GetHostAddresses('archive.ubuntu.com') | Where-Object AddressFamily -eq InterNetwork)[0].IPAddressToString"') do set "IP=%%a"
+start "" /b /wait /low wsl -e sh tools/linux_test.sh %IP%
 exit /b 0
 
 :unlock
