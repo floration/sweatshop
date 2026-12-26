@@ -68,7 +68,7 @@ static str fitText(Face& f, str s, int w) { if (textW(f, s) <= w) return s; whil
 static std::vector<str> wrapText(Face& f, const str& s, int w) { std::vector<str> o; for (auto& para : split(swapAll(s, "\n", "\n "), '\n')) { str l; for (auto& k : split(para, ' ')) { str t = l.empty() ? k : l + " " + k; if (textW(f, t) > w && !l.empty()) { o.push_back(l); l = k; } else l = t; } o.push_back(l); } return o; }
 
 // ------------------------------------------------------------------ gifs
-struct Pic { Recipe r; int w = 0, h = 0; str alt; std::shared_ptr<Gif> g; bool queued = false; };
+struct Pic { Recipe r; int w = 0, h = 0; str alt; std::shared_ptr<Gif> g; bool queued = false, photo = false; };   // photo: a real picture, its recipe can not make it again
 typedef std::shared_ptr<Pic> PicP;
 static struct Pool {
     std::mutex m; std::condition_variable cv; std::vector<PicP> jobs; std::vector<std::thread> th; bool quit = false; int busy = 0; std::map<u64, PicP> all;

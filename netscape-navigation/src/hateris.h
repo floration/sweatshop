@@ -101,7 +101,8 @@ struct HaterisWin : Win {
             if (!paused) step();
             IN_.ch.clear();
         }
-        int nx; if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "New game (F2)", [] { if (auto* m = findW<HaterisWin>()) m->fresh(); } }, { "Pause (P)", [] { if (auto* m = findW<HaterisWin>()) if (m->st == PLAY) m->paused = !m->paused; } }, { "-" }, { "How to play", [] { msg("Hateris", "Fill a row and it goes away.\n\nThe pieces are rolled in a field of 4 x 4. Each one has a gap in it. This was checked.\n\nLeft and right move, up turns, down is faster, Space gives up on this piece.", "hateris"); } } });
+        int nx; if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "New game (F2)", [] { if (auto* m = findW<HaterisWin>()) m->fresh(); } }, { "Pause (P)", [] { if (auto* m = findW<HaterisWin>()) if (m->st == PLAY) m->paused = !m->paused; } } });
+        helpWord(nx, c.y + 1, "hateris", "Hateris", "Fill a row and it goes away.\n\nThe pieces are rolled in a field of 4 x 4. Each one has a gap in it. This was checked.\n\nLeft and right move, up turns, down is faster, Space gives up on this piece.", nx);
         const int X = c.x + 8, Y = c.y + 25, W = HatePit::BW * C, H = HatePit::BH * C; bevel(X - 3, Y - 3, W + 6, H + 6, true, 0);
         for (int y = 0; y < HatePit::BH; y++) for (int x = 0; x < HatePit::BW; x++) if (!pit.cell[y][x]) dot1(X + x * C + C / 2, Y + y * C + C / 2, 0x404040);
         { ClipTo k({ X, Y, W, H }); const bool blind = paused || !act;   // nobody plans in a pause

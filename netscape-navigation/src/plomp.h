@@ -107,7 +107,7 @@ struct PNote { float x, y, t; str s; u32 c; };
 enum { PS_LOAD, PS_TITLE, PS_PLAY, PS_OVER };
 struct PlompWin : Win {
     int st = PS_LOAD, score = 0, ammo = PSHOTS, shots = 0, hits = 0, got[PKINDS] = {}, potHits = 0, blkHits = 0; bool best = false, clock = false, told = false; float cam = (PWW - PVW) / 2.f, t = 0, left = PTIME, next = 0, lock = 0, tst = 0, panic = 0, snail = 0, kick = 0; std::vector<Plomp> v; std::vector<PBit> bits; std::vector<PNote> notes;
-    PlompWin() { title = "Plomp Season"; icon = "target"; w = PVW + 8; h = PVH + 28; PA.start(); }
+    PlompWin() { title = "Plomp Season"; icon = "target"; w = PVW + 8; h = PVH + 48; PA.start(); }
     static int SX(float x, float z) { return (int)floorf(PWW / 2 + x / z * PF + .5f); } static int SY(float y, float z) { return (int)floorf(PHOR - (y - PEYE) / z * PF + .5f); }
     const PSpr& spr(const Plomp& p) const { return PA.s[p.k][p.z][p.st ? PSN : imod((int)(p.t * (p.k == PK_MURF ? 22 : p.k == PK_DOLLOP ? 10 : 8)), PSN)]; }
     void start() { st = PS_PLAY; tst = 0; score = shots = hits = potHits = blkHits = 0; ammo = PSHOTS; best = clock = told = false; left = PTIME; next = .3f; panic = lock = kick = 0; snail = 14; v.clear(); bits.clear(); notes.clear(); for (int& g : got) g = 0; helperEvent("game", "plomp"); sfx(392, 392, .16f, .14f, WV_FM); sfx(523, 523, .16f, .14f, WV_FM, .13f); sfx(659, 659, .35f, .14f, WV_FM, .26f); }
@@ -158,7 +158,10 @@ struct PlompWin : Win {
         static const u32 GUM[] = { 0xF04C6C, 0x38A8E0, 0xFFC828, 0x50B858, 0xF08020 }; plate({ c.x + PVW - 232, c.y + PVH - 48, 222, 38 }); for (int i = 0; i < PSHOTS; i++) { int x = c.x + PVW - 208 + i * 29, y = c.y + PVH - 30; if (i < ammo) ball(x, y - (lock > 0 ? (int)(8 * sinf(sat(lock / .3f) * 3.14f)) : 0), 12, GUM[(shots + i) % 5]); else { lineB(x - 3, y - 3, 6, 6, 0x5A3414); } }
     }
     void run(Box c, bool act) override {
-        const float dt = std::min(g_dt, .1f); if (act) { t += dt; tst += dt; }
+        const float dt = std::min(g_dt, .1f); if (act) { t += dt; tst += dt; } auto me = [] { return findW<PlompWin>(); }; int nx;
+        if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "New game (F2)", [me] { if (auto* m = me()) if (m->st != PS_LOAD) m->start(); } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
+        helpWord(nx, c.y + 1, "target", "Plomp Season", "They do not want to go to bed. You have gumballs.\n\nLeft click shoots, right click (or Space) reloads. Move to the edge of the picture to look around, or use the arrow keys.\n\nThe small ones far away are worth more. Leave the postman alone. The teapot and the clock do something.\n\nNobody is hurt. They are touched, and then they are asleep.", nx);
+        c.y += 20; c.h -= 20;
         if (st == PS_LOAD) { if (PA.ready()) { st = PS_TITLE; tst = 0; } else { fillB(c.x, c.y, c.w, c.h, 0x26452C); int x = c.x + 190, y = c.y + 250; word(c.x + 360, c.y + 190, "Waking up the meadow", 24, 0xFFF4D0); bevel(x, y, 340, 24, true, 0x18281C); int n = 332 * PA.done / PArt::ALL; for (int i = 0; i + 9 <= n; i += 11) fillB(x + 4 + i, y + 4, 9, 16, 0x72C238); g_cursor = hot(c) ? CU_BUSY : g_cursor; return; } }
         bool in = hot(c); int mx = IN_.mx - c.x, my = IN_.my - c.y; bool enter = act && (keyHit(VK_RETURN) || keyHit(VK_F2)); if (act && st == PS_PLAY) { float m = 0; if (in && mx < 70) m = -(70 - mx) / 70.f; if (in && mx > PVW - 70) m = (mx - PVW + 70) / 70.f; if (HELD[VK_LEFT] || HELD['A']) m = -1; if (HELD[VK_RIGHT] || HELD['D']) m = 1; cam = clampv(cam + m * 620 * dt, 0.f, (float)(PWW - PVW)); }
         if (st == PS_PLAY) { if (in) g_cursor = CU_AIM; bool rl = act && (keyHit(VK_SPACE) || keyHit('R')); if ((in && IN_.rpress) || rl) reload(); if (in && IN_.press) shoot(mx, my); if (act) { IN_.ch.clear(); step(dt); } scene(c, true); if (!act) word(c.x + PVW / 2, c.y + 220, "paused", 36, 0xFFFFFF); return; }

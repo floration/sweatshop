@@ -1,0 +1,56 @@
+// test_shots.h - part of the self test: the Help menu of every game and the site behind it. And with the word shots in obj\autotest
+// it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
+#pragma once
+
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "hateris" };
+
+static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
+static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
+
+// ------------------------------------------------------------------ the Help menu
+static void helpLinks() {
+    GS.binny = 1; GS.hateris = 1; g_online = true; closeAll(); int good = 0;
+    for (const char* n : GAMES_) {
+        const WebSite* s = gameSite(n); check(s != nullptr, str("a site for ") + n); if (!s) continue;
+        Win* w = openGame(n); if (!w) { check(false, str("opens: ") + n); continue; }
+        // along the menu bar, until something opens that has the address in it
+        bool hit = false;
+        for (int x = 8; x < 200 && !hit; x += 6) {
+            MENU.open = false; g_front = w; IN_.mx = w->x + x; IN_.my = w->y + 24 + 10; IN_.press = true; frames(1);
+            if (MENU.open && MENU.it.back().s == s->url) { hit = true; if (!strcmp(n, "room") || !strcmp(n, "target")) { frames(1); shot((str("help_") + n).c_str()); } auto f = MENU.it.back().f, how = MENU.it.front().f; MENU.open = false; how(); frames(2); check(dynamic_cast<MsgWin*>(WINS.back().get()) != nullptr, str("how to play ") + n); WINS.back()->dead = true; frames(1); f(); frames(3); }
+        }
+        Nav* v = findW<Nav>(); check(hit && v && v->url() == s->url, str("the Help menu leads to the site of ") + n); good += hit && v; closeAll();
+        // and the button on the site leads back to the game
+        browse(s->url); frames(2); v = findW<Nav>(); const size_t had = WINS.size(); v->go("act:play:" + str(n)); frames(2); check(WINS.size() == had + 1 && WINS.back()->icon == n, str("the site starts ") + n); closeAll();
+    }
+    GS.hateris = 0; const size_t had = WINS.size(); playGame("hateris"); frames(2); check(WINS.size() == had + 1 && dynamic_cast<MsgWin*>(WINS.back().get()), "Hateris is not there before it was given back"); GS.hateris = 1; closeAll(); g_online = false;
+    LOGT("%d of 8 games know their site", good);
+}
+static void gameSites() {                                    // every page of them, as a picture
+    int pages = 0; for (const char* n : GAMES_) if (const WebSite* s = gameSite(n)) for (int i = 0; i < (int)s->posts.size(); i++) { pageShot((str("game_") + n + (i ? num(i) : "")).c_str(), gamePageUrl(*s, i), 2600); pages++; }
+    LOGT("the games have %d pages", pages);
+}
+
+// ------------------------------------------------------------------ taking the pictures
+static void takeShot(const str& name, Box from, float part, int colors, int dither) {   // part: how large it is on the page
+    const int w = (int)(from.w * part + .5f), h = (int)(from.h * part + .5f); Frames f(1, std::vector<u32>((size_t)w * h));
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        const int x0 = from.x + x * from.w / w, x1 = std::max(x0 + 1, from.x + (x + 1) * from.w / w), y0 = from.y + y * from.h / h, y1 = std::max(y0 + 1, from.y + (y + 1) * from.h / h); int c[3] = {}, n = 0;
+        for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) { const u32 q = g_scr[(size_t)j * SW + i]; for (int k = 0; k < 3; k++) c[k] += q >> (16 - 8 * k) & 255; n++; }
+        f[0][(size_t)y * w + x] = 0xFF000000 | c[0] / n << 16 | c[1] / n << 8 | c[2] / n;
+    }
+    const Gif g = encodeGif(f, w, h, 10, colors, PM_ADAPT, dither); const int n = std::min(255, (int)g.pal.size());
+    std::vector<u8> o = { (u8)w, (u8)(w >> 8), (u8)h, (u8)(h >> 8), (u8)n }; for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) o.push_back((u8)(g.pal[i] >> (16 - 8 * k))); o.insert(o.end(), g.fr[0].begin(), g.fr[0].end());
+    CreateDirectoryA("assets", 0); CreateDirectoryA("assets\\shots", 0); const str file = "assets\\shots\\" + name + ".shot"; check(writeFile(widen(file), o), "writes " + file); LOGT("%s: %d x %d, %d colors", file.c_str(), w, h, n);
+}
+static void takeShots() {
+    GS.binny = 0; GS.hateris = 1; GS.res = NMODE - 1; frames(3); closeAll(); auto whole = [](Win* w) { return Box{ w->x, w->y, w->w, w->h }; }; auto inside = [](Win* w, int vw, int vh) { return Box{ w->x + 4, w->y + 44, vw, vh }; };
+    { auto* w = (AppleWin*)openGame("apple"); frames(12); key(VK_RETURN); frames(5); key(VK_RETURN); frames(40); int cap = 0; while (w->st == AS_PLAY && w->eaten < 6 && cap++ < 9000) frames(1); takeShot("apple", whole(w), .75f, 48, 0); closeAll(); }
+    { auto* w = (MineWin*)openGame("bomb"); w->mx = 6; w->my = 2; IN_.mx = w->x + 13 + 3 * 24 + 12; IN_.my = w->y + 94 + 5 * 24 + 12; IN_.press = IN_.down = true; frames(2); IN_.down = false; frames(70); IN_.mx = IN_.my = 5; frames(1); takeShot("bomb", whole(w), 1, 32, 0); closeAll(); }
+    { auto* w = (SpiderWin*)openGame("spider"); POOL.wait(); for (int i = 0; i < 9; i++) w->k.draw(); w->sp.clear(); static const float SP[][5] = { { 150, 330, .4f, 11.5f, 9 }, { 330, 390, 2.6f, 8, 0 }, { 440, 300, -1.2f, 9.8f, 0 }, { 250, 250, .9f, 11.8f, 0 } }; for (auto& q : SP) { Spi s = {}; s.x = q[0]; s.y = q[1]; s.a = q[2]; s.r = q[3]; s.kind = (int)q[1] % 3; s.walk = q[0]; s.tx = 900; s.ty = 200; s.stop = 9; s.notice = 9; s.rear = q[4]; w->sp.push_back(s); } w->next = 99; frames(1); takeShot("spider", whole(w), .62f, 48, DI_DIFFUSE); closeAll(); }
+    { auto* w = (PlompWin*)openGame("target"); while (!PA.ready()) Sleep(10); frames(5); w->start(); for (int i = 0; i < 9; i++) w->spawn(i & 3, i % 3); IN_.mx = w->x + 370; IN_.my = w->y + 260; int cap = 0; while (cap++ < 300 && w->v.size() < 12) frames(1); frames(40); takeShot("target", inside(w, PVW, PVH), .5f, 64, DI_DIFFUSE); closeAll(); }
+    { auto* w = (BagWin*)openGame("baguette"); while (!w->art->ok) Sleep(10); frames(4); key(VK_RETURN); frames(3); BagGame& b = w->b; b.st = BagGame::PLAY; b.x = MOUTH_AT.x - .6f; b.y = MOUTH_AT.y - 3.2f; b.vx = .5f; b.vy = 6; b.down[0] = b.down[1] = true; b.score = 418250; b.saver = 0; frames(1); takeShot("baguette", inside(w, w->w - 8, w->VH), .46f, 48, DI_DIFFUSE); closeAll(); }
+    { auto* w = (HooverWin*)openGame("hoover"); while (!w->art->ok) Sleep(10); frames(4); key(VK_RETURN); frames(3); HvBot bot; HvGame& b = *w->g; while (b.permille() < 610) { bot.drive(b, 1 / 30.f); b.step(1 / 30.f); } b.ev.clear(); b.x = 4.9f; b.y = 2.9f; b.yaw = 3.3f; b.vx = b.vy = b.turn = 0; w->sayT = 0; frames(1); takeShot("hoover", inside(w, w->VW, w->VH), .47f, 48, DI_DIFFUSE); closeAll(); }
+    { auto* w = (RoomWin*)openGame("room"); while (!w->art->ok) Sleep(10); frames(4); key(VK_RETURN); frames(110); key(VK_RETURN); frames(110); RoomGame& b = *w->g; b.x = 3.2f; b.y = 6; b.yaw = .05f; b.mobs.clear(); static const float M[][4] = { { RM_CHAIR, 5.6f, 6.7f, 1 }, { RM_SOFA, 9.2f, 6.3f, 1 }, { RM_LAMP, 8.0f, 4.0f, 0 }, { RM_CHAIR, 9.5f, 8.8f, 0 } }; for (auto& q : M) { RmMob m = {}; m.kind = (int)q[0]; m.x = q[1]; m.y = q[2]; m.yaw = atan2f(b.y - m.y, b.x - m.x); m.hp = 50; m.st = q[3] ? RmMob::WIND : RmMob::PAIN; b.mobs.push_back(m); } b.hp = 71; b.nails = 38; b.kills = 5; b.flash = .2f; b.ouch = b.red = b.gold = 0; w->sayT = 0; frames(1); takeShot("room", inside(w, w->VW, w->VH), .47f, 48, DI_DIFFUSE); closeAll(); }
+    { auto* w = (HaterisWin*)openGame("hateris"); key(VK_RETURN); frames(2); for (int i = 0; i < 11 && w->st == HaterisWin::PLAY; i++) { hateBot(w->pit); if (w->pit.over) break; w->piece(); } frames(20); takeShot("hateris", whole(w), .7f, 48, 0); closeAll(); }
+}

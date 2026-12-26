@@ -1,0 +1,412 @@
+=== www.one-big-room.com
+kind game
+game room
+title Room
+button ROOM / ONE LEFT
+line THERE IS ONLY ONE
+motif key,hammer,lock,boom,flame
+trend metalheart
+topic Locks
+owner Dennis
+colors 1C1008 F0D8A8 FF9030 C83018
+words room doom shooter 3d first person furniture chair sofa wardrobe shareware game action roomsoft
+--- index | YOU ARE IN IT | sweating
+Room is a three-dimensional action game that takes place in <b>one room</b>. It took me 14 months. In month 9 I noticed that I was also in one.
+@ room | An actual picture of the actual room. The chair was fine a minute ago
+You wake up on a carpet. The exit is on the other side. Between you and the exit is all of the furniture, and it has <b>opened its eyes</b>.
+- One (1) room, 30 by 22 meters, with a ceiling
+- Four kinds of furniture. One of them is a sofa and I am still thinking about it
+- Two tools: a nail gun and a very big stapler
+- A pool of coffee. Do not ask who
+- Light! Some of the lamps are off, that is also light
+- A face at the bottom of the screen that sweats when you do. I drew it in a mirror
+> "I got out. I sat on the floor for the rest of the evening. I do not trust it but it is the floor." - Clyde, Ohio
+> "There is a room in this game." - PC Barn Magazine
+# What you need
++ Part ; At least ; Better
++ Computer ; 486 with 66 MHz ; two of them
++ Memory ; 8 MB ; good ones only
++ Sound card ; any ; not after 10 p.m.
++ Chair ; no ; no
+Room is on your desktop already. I do not know how it got there. I hear that a lot.
+--- cheats | Codes for people who live there | helpful
+You type these <b>while you play</b>. No menu, no Enter, just type them in the room like a madman.
+| SITDOWN     nothing can hurt you any more. You are still not sitting
+| TOOLBOX     all of the nails, all of the staples, and the big stapler
+| LANDLORD    you have the key. You have always had the key
+# Things I did not tell anybody
+- One of the paintings on the south wall shows this room, with a door in it. There is no door there. Go and stand in front of it and press Space
+- Shoot the soda. Do not stand next to the soda
+- The sofa needs a moment before it runs. In that moment, be somewhere else
+- The lamp only throws when it can see you. So do I
+- The wardrobe has the key. It will not give it to you, it will have to be asked 420 times
+If you are faster than 2 minutes 30 you are faster than me, and I know where everything is, I put it there.
+--- order | MORE ROOMS | hopeful
+What you have is the <b>shareware version</b>. It has 1 room. The registered version has <b>more rooms</b>. That is the main thing about it.
++ Room ; What is in it ; Finished?
++ KITCHEN ; a sink, and what is in the sink ; yes
++ HALLWAY ; it is long ; I am not at the end yet
++ ROOM 2 ; like this one, but 2 ; yes
++ BATHROOM ; somebody is in it ; we are waiting
++ OUTSIDE ; there is a lot of it, it will not fit on the disk ; no
+To get more rooms, put <b>$20 in an envelope</b> and send it to:
+| ROOMSOFT
+| c/o Dennis's mother
+| 2nd door after the smell
+| 14 Carpet Road
+| Dampford, Ohio 4430 1/2
+No coins. They rattle, and then she knows. No checks, she reads them. Please do not write "Room" on the envelope, she thinks I am moving out.
+You get a disk in 6 to 8 weeks. If you get two disks, one of them is my homework.
+--- faq | Questions, and me answering them | defensive
+<b>Is this like that other game?</b> No. That one has rooms, plural.
+<b>Why is the furniture angry?</b> You sat on it. For years. You never asked.
+<b>Can I look up and down?</b> There is a ceiling and there is a carpet. Now you know both.
+<b>What is behind the exit door?</b> The registered version.
+<b>I hear breathing.</b> The sound card does that. If you do not have a sound card, please leave the room. The real one.
+<b>Will there be a multiplayer mode?</b> I tried it with my brother. He took the bed.
+<b>What is the damp?</b> In the game it is 14 KB of noise. In here we do not know, a man is coming on Thursday.
+=== www.apple-eater.com
+kind game
+game apple
+title Apple Eater
+button APPLE / EATER
+line IT GOES AROUND
+motif apple,snake,cellphone
+trend 8-bit
+topic Telephones
+owner Marlene
+colors 9CB48C 101C10 203878 405830
+words apple eater snake phone row one dimensional game telephone shareware
+--- index | One row. One snake. One way | focused
+You know the snake from the telephone. Everybody played it on the toilet. But that snake had <b>two dimensions</b>, and I looked at it for a long time and I thought: he only needs one.
+@ apple | Level 4. He is going to the left. He is always going to the left
+- Go left, or go right
+- There is no up. We looked
+- Eat all the apples until the snake is as long as the world
+- Then he meets himself
+> "I turned around once. ONCE." - a man from Tulsa
+> "My son finished it in 40 seconds and has been quiet since." - Debbie
+# System requirements
+- 1 row of pixels. The other rows are for the battery
+- A thumb
+It is on your desktop. It was always on your desktop. That is where snakes go.
+--- strategy | The strategy guide | certain
+I am often asked for a strategy guide, so here it is. It is <b>complete</b>.
+# Chapter 1: The beginning
+Press left or right. Now you are playing.
+# Chapter 2: The middle
+Do not press the other one. The other one is your own neck.
+# Chapter 3: Advanced
+Up and down do nothing. Some players press up and feel better. We measured it, the snake does not know.
++ Key ; What it does ; Should you
++ Left ; left ; if you started with left
++ Right ; right ; if you started with right
++ Both ; neck ; no
++ 5 ; yes ; yes
+# Chapter 4: The end
+There is an end. You are holding it.
+--- science | How it was made | dry mouth
+The first version had two rows. Testers got lost in it. One of them went to the second row and we did not hear from him until Wednesday.
+Then I took away the second row and everybody was calm. I took away the first row too, to see what happens, but then nobody could find the apples.
+| row  0  . . . . o o o o @ . . . a . . .
+| row  1  (removed, too exciting)
+| row -1  (removed, nobody knew)
+The snake goes out on the left and comes in on the right. It is the same snake. I followed him around the back of the telephone to be sure and I have not slept well after that.
+> "What does he want?" - my husband, in the door, at 3:40
+He wants <b>apples</b>, Peter.
+=== www.minefinder-club.org
+kind game
+game bomb
+title Minefinder
+button MINE / FINDER
+line YOU HAVE ONE CLICK
+motif bomb,boombomb,warning,crosshair
+trend win95
+topic Magnets
+owner Norbert
+colors C0C0C0 000000 0000C0 800000
+words mine minefinder bomb click sweeper field flag club luck game
+--- index | We have found some of them | nervous
+Welcome to the page of the Minefinder Club. There is one mine in the field. You have <b>one click</b>. You are not trying to avoid it. You want it. It took my family years to understand this.
+@ bomb | Hugo in March. He was sure. Look at the face, the face knew
+People ask us: is it luck? No. Luck is when something happens to you. This is when it <b>does not</b>, 80 times out of 81, and you know why every time, afterwards.
+- 9 by 9: for guests
+- 16 by 16: for members
+- 30 by 16: for Norbert
+You can put down a flag. The flag helps with the feeling. It does not help with the mine.
+> "It was next to it. It is always next to it." - Hugo, secretary
+> "I found one in 1996." - Norbert, president
+# What the club offers
+- A meeting. We click once and go home
+- Tea
+- A list of fields that had no mine where I clicked, 412 pages, not sorted
+Minefinder is on your desktop. It is the one with the fuse.
+--- method | The Norbert Method | awake since Sunday
+Everybody has a method. Mine is the only one with a drawing.
+| . . . . . . . . .
+| . . . x . . . . .     x  where Hugo clicks
+| . . . . . . . . .     n  where I click
+| . . . . . . n . .     *  where it was
+| . . . . . . . * .
+# Step by step
+- Do not look at the field. It notices
+- Put the hand on the mouse. The hand is wet, that is correct, water knows where iron is
+- Think of a number from 1 to 81. It is not that one
+- Say the number out loud. Now the mine has moved, <b>and now you know where from</b>
+- Click
++ Method ; Clicks ; Mines
++ The corner ; 1,204 ; 11
++ Where it was last time ; 2,310 ; 24
++ Eyes closed ; 900 ; 13
++ The Norbert Method ; 7,744 ; 92
+You will say this is one in 81 for all of them. <b>Yes. It is exactly one in 81. Nobody is suspicious of that but me.</b>
+--- wall | The Wall of Finds | proud
+Everybody on this wall found a mine, in front of a witness who was not related to them.
++ Name ; Field ; What they said
++ Norbert ; 9 x 9 ; nothing, he had to lie down
++ Hugo ; 9 x 9 ; "that was a mistake"
++ Aunt Renate ; 30 x 16 ; "is this the e-mail"
++ The cat ; 16 x 16 ; walked away
+Aunt Renate has been asked to come to the meetings. She has <b>not answered</b>. She did it with the first click she ever made in her life, on the largest field there is, and she thinks she broke something.
+We do not talk about the cat.
+=== www.spiders-in-the-cards.com
+kind game
+game spider
+title Spider Solitaire
+button SPIDER / SOLITAIRE
+line THEY SAW YOU
+motif spider,playingcards,eye,cursor
+trend goth
+topic Conspiracies
+owner Agatha
+colors 14100E D8D0C8 E8B040 6C2020
+words spider solitaire cards klondike patience king ace bite cursor game spiders
+--- index | It is called that because of the spiders | whispering
+There is another game with this name and in that one the spider is an <b>idea</b>. In ours it has eight legs and it has seen your hand.
+@ spider | A quiet evening. The one on the left has lifted its front legs. That is about you
+You know the rules: red on black, black on red, aces up. My grandmother taught me. She did not teach me about the <b>other thing</b> because in her time the cards were clean.
+- 52 real cards
+- An unknown number of spiders
+- They walk across the table. They have their own game and you are in it
+- If one bites your cursor, the game is over and <b>so is the cursor</b>
+> "I had three kings. THREE KINGS." - Harold
+> "It came out of the window. I mean the game window. I mean I think so." - Mandy, accounting
+The fuller the table, the more of them come. They do not like it tidy. If you win they fall down all at once, and that is not better.
+--- bites | First aid for your cursor | clinical
+Has it been bitten? Look at it now. Do not touch it with the other hand.
++ How it looks ; What it means
++ White, with a black edge ; healthy
++ Swollen, a bit purple ; it was bitten
++ Blinking ; that is the text one, it does that
++ Not there ; <b>stand up slowly</b>
+# What to do
+- Do not suck on the mouse
+- Press Enter and get a new one. They are free. That should worry us more than it does
+- Tell the others. They will not believe you. Tell them anyway
+# What not to do
+- Leave the window. They can leave it too. Out there they are <b>faster</b>
+- Lead it to the trash can. He eats everything and then he talks about it
+--- signs | They are listening to the shuffle | not alone
+Count the legs of the spider. Eight. Now count the letters in SOLITAIR. <b>Eight.</b> They took the E. Where is the E? I found one on a keyboard and it was warm.
+I have dealt 1,140 games with the light on and 1,140 games with the light off.
+| light on     4.1 spiders in a game
+| light off    4.1 spiders in a game
+| no computer  4.1 spiders in a game
+So it is <b>not the game</b>. The game is only where one can see them.
+- They come from the edge. What is behind the edge? Nobody has a screenshot
+- They wait until you hold a card. You need that hand
+- They never touch the queen of spades. I asked her. She looked to the side, she always looks to the side
+If you have a photo of one that is not on a card please send it to me. If it is blurry that is <b>better</b>.
+=== www.plomp-season.com
+kind game
+game target
+title Plomp Season
+button PLOMP / SEASON
+line PAST THEIR BEDTIME
+motif target,gumball,moon,snail
+trend kidcore
+topic Gardens
+owner Ingrid
+colors D8F0B8 203018 A01858 389040
+words plomp season meadow napwick shooting gallery gumball bedtime chicken game ears belly
+--- index | It is late in Napwick Meadow | singing
+It is still light, that is the problem. Everybody in the meadow is <b>tired</b> and nobody admits it. The four Plomps were told at seven, and at eight, and at nine. Now it is you, and you have gumballs.
+@ target | They are not hurt. They are asleep before they land. We have asked a doctor
+- Seven gumballs, then you have to shake the tin
+- 80 seconds, because after that somebody would have to call their mother
+- The small ones far away are worth more. They know this. Look how they fly
+- Shoot the teapot. Go on
+Nobody is hurt in this game. They are <b>touched</b>, and then they sleep. The soft sound they make is a real sound. I recorded it in the garden, and I do not want to say of what.
+> "My children cried until I let them stop." - a mother
+> "It is very peaceful if you turn off the sound, and the picture." - Otto
+--- cast | Meet the Plomps | warm forehead
+They live in a hill. There is a door in the hill, and it locks <b>from the outside</b>.
++ Who ; Likes ; Bedtime
++ The round one ; standing behind things ; 7:00
++ The tall one ; waving. He does not stop ; 7:00
++ The one with the hat ; it is not a hat ; 7:00
++ The small one ; you ; none so far
++ The postman ; is a snail. He is <b>working</b> ; leave him alone
+# About the postman
+Shooting the postman costs 20 points. People do it anyway. He has a family. He has letters from other people's families. It is raining on him and he goes on, at the only speed he has.
+# About the clock
+The clock with the face makes everything count double for a while. It is in a panic. We think it is because it is the only one there who can tell the time.
+--- letters | Letters from parents | careful
+> "He says goodnight to the hill behind our house now. We do not have a hill." - Karin
+Dear Karin: how nice!
+> "What is the belly for? There is a picture on the belly. In the picture is our kitchen." - a father in Ohio
+Dear father: that is the weather. The belly shows the weather.
+> "She will not eat gumballs any more. She says they belong to somebody." - Tilda
+Dear Tilda: they do.
+> "How do I turn it off?" - Clyde
+Dear Clyde: gently.
+We answer every letter. If yours is not here, we have <b>answered it in person</b>.
+=== www.face-baguette.com
+kind game
+game baguette
+title 3D Pinball Face Baguette
+button FACE / BAGUETTE
+line TROIS BALLS, UNE FACE
+motif mustache,cheese,wineglass,candle
+trend casino
+topic Mustaches
+owner Jean-Something
+colors 101840 F8F0D8 FFC840 C02038
+words pinball face baguette beret mustache cheese cigarette bread france game table flipper
+--- index | I am the table | smoking
+Bonjour. My name is Jean-Something. One day a man said to me: with this face you could <b>be a pinball table</b>. I was insulted for a year. Then I needed the money.
+@ baguette | It is me. The ball is about to go into my mouth. I let it, I am a professional
+- Two baguettes, hit from below, fresh every morning
+- A mustache that throws things back
+- Three cheeses. Feed me all three and I open the mouth
+- A ramp to my beret. There is a <b>cork</b> that starts the ball. It was a good year
+- A cigarette that burns down while you play. When it is out I am not nice. Hit the TABAC
+> "The ball went up his nose and he looked at me." - Harold
+> "Finally a table that also hates pinball." - PC Barn Magazine
+# Oui
+You are promoted when you do what I ask. The first promotion takes one minute, and the last one, one has to be born with.
+--- tilt | On the pushing of the table | insulted
+With the up arrow you can push me. I know why you do it. The ball is going down and you are a little person with little hands. But think.
++ Pushes ; What I do
++ 1 ; I raise a brow
++ 2 ; I raise the other one
++ 3 ; I say something, it is not for children
++ 4 ; <b>I close</b>
+When I close, the baguettes hang down and the ball goes home. This is not a punishment. It is lunch.
+# Other questions
+<b>Are the baguettes real?</b> They were.
+<b>Is it bad for the bread?</b> It is bad for everybody.
+<b>Why is there oil on the ball?</b> That is me. It is 34 degrees under this lamp.
+--- care | The daily care of a face like this | waxed
+You have played, and now I am sticky. Nobody thinks of this. Here is what happens after you close the window.
+- The crumbs. There are always crumbs. They go into the ears and in the ears it is dark
+- The mustache is taken off its springs, washed, waxed, and <b>put back on in the correct direction</b>. In March it was not and for a week everything went to the left
+- New bread
+- The left eye is polished. The right eye does not like that
+| wax for the mustache     2 tins a week
+| cork, new                1
+| cheese                   I do not write this down
+| bandages, small          40
+Then I am alone, and I look up, because I can not look anywhere else. The lamp goes off. In the dark I hear the ball. <b>It is still in there.</b>
+=== www.hoover-exclamation-mark.com
+kind game
+game hoover
+title Hoover!
+button HOOVER! / 100%
+line YOU ARE THE VACUUM
+motif cookie,sneaker,trashcan,deskfan
+trend atomic age
+topic Desk Fans
+owner Doris
+colors F0E4C8 402818 B02818 208078
+words hoover vacuum cleaner kitchen crumbs dust clean bag sock 100% game driving
+--- index | THERE IS A CRUMB BEHIND YOU | clean hands
+You are a <b>vacuum cleaner</b>. You are alone. This is the kitchen. Somebody has been in here, with toast.
+@ hoover | The kitchen on a Tuesday. It is at 61%. I can feel the other 39 in my teeth
+- A complete kitchen, with an underneath
+- Every crumb is counted. By me
+- A bag that gets full. When it is full you suck <b>less</b>, like anybody
+- Socks. They hold on. Shake them off: left, right, left
+- Turbo
+You have to reach 100%. Not 99. I have been at 99. I moved the refrigerator, in the game and then at home, and at home it was worse.
+> "I finished it, and then I cleaned my real kitchen, and then I moved." - Mandy, accounting
+> "What does he do on weekends?" - Tilda, 6
+# The exclamation mark
+It is part of the name. Please do not leave it out. A version without it exists and <b>nobody comes back from it</b>.
+--- crumbs | Where the last crumb is | on the floor
+Every day I get the same letter: "Doris, I am at 99.6% and there is nothing left." There is something left. There is always something left. <b>It is on this list.</b>
++ Place ; How often it is there
++ Under the table, by the leg ; 31%
++ The corner next to the door ; 22%
++ Behind you ; 19%
++ Where you already were ; 17%
++ It fell down after you looked ; 11%
+# How to do it
+- First the edges, then the rest. My mother did it the other way around and look at us
+- When little arrows show up, follow them. That is me, pointing
+- Take the bag to the trash can by the door <b>before</b> it is full. Do not wait until it is hot
+- Hop only when you have to. The neighbors have written to us again
+--- bag | What is in the bag | wide awake
+I opened one. Somebody had to. I put on the gloves and I laid out everything on a newspaper, sorted by size.
+| crumbs, toast             1,204
+| crumbs, not toast           318
+| hair, mine                   41
+| hair                        212
+| sock, left                    3
+| sock, right                   0
+| a small key                   1
+| a tooth (plastic?)            1
+| dust                      the rest
+Three left socks. <b>Where are they going?</b> I have followed the machine for nine days now. It does not go anywhere. It is standing in the closet with the light off and the hose turned a little to the door.
+I put the key in every lock that we have. It fits none of ours. I wrote to {www.one-big-room.com|the man with the room} and he has not answered me, and that is an answer.
+=== www.hateris.com
+kind game
+game hateris
+title Hateris
+button NEW! / HATERIS
+line NOW WITH IMPROVED RULES
+motif rubikcube,angryface,isocubes,hotlabel
+trend memphis
+topic Calculators
+owner The Marketing Department
+colors FFF4D8 301840 C01868 1890A8
+words hateris blocks falling pieces row tetris improved gap holes puzzle game binny
+--- index | YOU ASKED FOR IT! (YOU DID NOT) | cheerful
+For years you have been playing with <b>old</b> pieces. Straight ones. Ones that fit. Our research has shown that pieces that fit are gone in an instant, and then what do you have? Nothing. A clean screen. <b>An empty life.</b>
+@ hateris | Now with 40% more hole
+That is why every Hateris piece now contains a <b>gap</b>! It is checked by hand. The hand is named Kevin.
+- NEW! Pieces nobody has seen before, including us
+- IMPROVED! Rows
+- BETTER TASTE! We are not allowed to say of what
+- The same great price of the thing you paid already
+> "Please bring back the old one." - everybody, 14,000 letters
+> "Wow!" - a letter we wrote
+# Where can I get it?
+You can not download Hateris. It is <b>inside somebody</b>. It has been there for quite a while and he will not let go of it just because you ask. We hear that if one pokes him too often, he gets ill.
+--- pieces | The Family Of Pieces | synergy
+The old game had seven pieces. Seven! A child can count that. We have thrown them out and made these.
+| ##.#    #..#    ####    .#..
+| #...    ####    #..#    #.#.
+| ##..    ....    ####    .#..
+|
+| Kurt    Bed     Room    Oh
++ Piece ; Where it fits
++ Kurt ; on top of Kurt
++ Bed ; no
++ Room ; ask {www.one-big-room.com|them}
++ Oh ; oh
+There are thousands. We have not looked at all of them. In a survey, 9 of 10 people could not find the straight one. <b>There is no straight one.</b> The tenth person is still looking and we have stopped the clock.
+--- change | An open letter about the change | legal
+Dear customers.
+You have written to us. Some of you have written on <b>bricks</b>. We have heard you, two of them came in through the same window.
+You say: "It was fine." We thought about that sentence for a whole weekend at a hotel with a pool. And we do not think it was fine. We think you were <b>used to it</b>.
+# What has changed
++ Before ; Now
++ It fits ; It has character
++ You feel calm ; You feel something
++ Four rows at once ; One. In June
++ The music ; We own a different music
+# What has not changed
+- The name of the arrow keys
+- Kevin
+The classic version will <b>never come back</b>. It will come back in the fall, it will be called Classic, and it will have the gap.

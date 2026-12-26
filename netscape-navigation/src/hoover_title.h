@@ -65,19 +65,21 @@ static C4 hvLit(const HvSkin& k, V3 d, V3 n, V3 sun, float shade) {
     return addc(c, spec * k.spark);
 }
 // a small picture of one thing, seen straight from a direction, on nothing. size: how many units are from edge to edge; low: the height at the lower edge
-template <class M> static HvSpr hvSprite(int n, const M& map, V3 from, V3 up, V3 mid, float size) {
+// skin: what the thing is made of. fine: how many times each dot is looked at, across and down
+template <class M, class S> static HvSpr hvSprite(int n, const M& map, V3 from, V3 up, V3 mid, float size, S skin, int fine) {
     HvSpr s; s.n = n; s.c.assign((size_t)n * n, 0); const V3 d = norm(from) * -1, r = norm(hvCross(d, up)), u = hvCross(r, d), sun = norm(V3{ -.5f, -.55f, .75f });
     pRows(n, [&](int y) { for (int x = 0; x < n; x++) {
         C4 a = { 0, 0, 0, 0 }; int hits = 0;
-        for (int k = 0; k < 9; k++) {
-            const float X = ((x + (k % 3 + .5f) / 3) / n - .5f) * size, Y = (.5f - (y + (k / 3 + .5f) / 3) / n) * size; V3 p = mid + r * X + u * Y - d * 5; float t = 0; bool hit = false; PHit h = { 0, 0 };
+        for (int k = 0; k < fine * fine; k++) {
+            const float X = ((x + (k % fine + .5f) / fine) / n - .5f) * size, Y = (.5f - (y + (k / fine + .5f) / fine) / n) * size; V3 p = mid + r * X + u * Y - d * 5; float t = 0; bool hit = false; PHit h = { 0, 0 };
             for (int i = 0; i < 90 && t < 10; i++) { h = map(p + d * t); if (h.d < .003f) { hit = true; break; } t += h.d * .85f; }
-            if (!hit) continue; hits++; const V3 q = p + d * t, m = pNormal(map, q, .006f); const C4 c = satc(hvLit(hvSkin(h.m, q, m), d, m, sun, pShadow(map, q + m * .02f, sun, 3, 9))); a = { a.r + c.r, a.g + c.g, a.b + c.b, 0 };
+            if (!hit) continue; hits++; const V3 q = p + d * t, m = pNormal(map, q, .006f); const C4 c = satc(hvLit(skin(h.m, q, m), d, m, sun, pShadow(map, q + m * .02f, sun, 3, 9))); a = { a.r + c.r, a.g + c.g, a.b + c.b, 0 };
         }
-        if (hits > 4) s.c[(size_t)y * n + x] = bDither(mulc(a, 1.f / hits), x, y) | 0xFF000000u;
+        if (hits * 2 >= fine * fine && hits) s.c[(size_t)y * n + x] = bDither(mulc(a, 1.f / hits), x, y) | 0xFF000000u;
     } });
     return s;
 }
+template <class M> static HvSpr hvSprite(int n, const M& map, V3 from, V3 up, V3 mid, float size) { return hvSprite(n, map, from, up, mid, size, hvSkin, 3); }
 static V3 hvSpin(V3 p, float a) { const float c = cosf(a), s = sinf(a); return { p.x * c + p.y * s, p.y * c - p.x * s, p.z }; }
 static void hvItems(std::vector<HvSpr>* o, std::atomic<int>& done) {
     const V3 from = { 0, -1, .22f }, up = { 0, 0, 1 }, mid = { 0, 0, .56f }; const int n = 72, TURN = 12;

@@ -9,6 +9,11 @@
 //   + a table row ; next cell ; next cell      $ something to order | 9.95
 //   everything else is a paragraph, with <b> <i> <small> and {address|label}
 //
+// games.txt has the sites of the games on the desktop (src\gamesite.h sets them). They have kind game, and
+//   game room                    the name of the icon it has on the desktop
+//   --- cheats | Title |         a page, at www.address.com/cheats.html. The first one is the front page
+//   @ room | what one sees       the picture assets\shots\room.shot, taken by the self test (the word shots)
+//
 // letters.txt has what readers write under the posts:
 //   === www.address.com          then   >>> 2   for the letters under post number 2 (the oldest is 1), and in there
 //   name | text                  a letter                > name | text      an answer to the one above it
@@ -20,7 +25,7 @@
 
 struct WebLetter { str who, t; bool answer; };
 struct WebPost { str date, title, mood, body; std::vector<WebLetter> letters; };
-struct WebSite { str url, title, b1, b2, line, motifs, trend, topic, owner, words, intro; bool ad = false; u32 col[4] = {}; int cols = 0; std::vector<WebPost> posts; };
+struct WebSite { str url, title, b1, b2, line, motifs, trend, topic, owner, words, intro; bool ad = false, game = false; str icon; u32 col[4] = {}; int cols = 0; std::vector<WebPost> posts; bool blog() const { return !ad && !game; } };
 
 static std::vector<str> cells(const str& s, char d) { std::vector<str> o(1); for (char c : s) if (c == d) o.push_back(""); else o.back() += c; return o; }   // like split, but an empty cell counts
 static str webText() { const std::vector<u8> d = packed(L"WEB", L"ZTEXT"); return str(d.begin(), d.end()); }
@@ -49,7 +54,7 @@ static const std::vector<WebSite>& webSites() {
         if (!s.posts.empty()) { s.posts.back().body += l + "\n"; continue; }
         const size_t sp = l.find(' '); if (sp == str::npos) continue;
         const str k = l.substr(0, sp), t = trim(l.substr(sp + 1));
-        if (k == "kind") s.ad = t == "ad"; else if (k == "title") s.title = t; else if (k == "line") s.line = t;
+        if (k == "kind") s.ad = t == "ad", s.game = t == "game"; else if (k == "game") s.icon = t; else if (k == "title") s.title = t; else if (k == "line") s.line = t;
         else if (k == "button") { auto q = split(t, '/'); q.resize(2); s.b1 = trim(q[0]); s.b2 = trim(q[1]); }
         else if (k == "motif") s.motifs = t; else if (k == "trend") s.trend = t; else if (k == "topic") s.topic = t;
         else if (k == "owner") s.owner = t; else if (k == "words") s.words = t; else if (k == "intro") s.intro = t;
@@ -59,7 +64,9 @@ static const std::vector<WebSite>& webSites() {
 }
 static const std::vector<str>& guestLines(const str& section) { static const std::vector<str> none; webSites(); auto it = g_guestLines.find(section); return it == g_guestLines.end() ? none : it->second; }
 static const WebSite* webAt(const str& root) { static std::map<str, const WebSite*> m; if (m.empty()) for (auto& s : webSites()) m[s.url] = &s; auto it = m.find(root); return it == m.end() ? nullptr : it->second; }
-static const WebSite& webPick(Rng& g, bool ad) { std::vector<const WebSite*> c; for (auto& s : webSites()) if (s.ad == ad) c.push_back(&s); return *c[g.i((int)c.size())]; }
+static const WebSite& webPick(Rng& g, bool ad) { std::vector<const WebSite*> c; for (auto& s : webSites()) if (s.ad == ad && !s.game) c.push_back(&s); return *c[g.i((int)c.size())]; }
+static const WebSite* gameSite(const str& icon) { for (auto& s : webSites()) if (s.game && s.icon == icon) return &s; return nullptr; }
+static str gameUrl(const str& icon) { const WebSite* s = gameSite(icon); return s ? s->url : "www.shareware-barn.com"; }
 static int wordsIn(const str& s) { int n = 0; bool in = false; for (char c : s) { const bool w = c > ' '; n += w && !in; in = w; } return n; }
 static str firstPart(const str& body) { for (auto& l : split(body, '\n')) if (l.size() > 60 && !strchr("#|-+>$", l[0])) return l; return ""; }
 

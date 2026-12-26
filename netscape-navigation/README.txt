@@ -62,6 +62,13 @@ CONTROLS
                    shaken off (left, right, left). Jam takes a while, puddles are
                    slippery. The map at the bottom shows what is left, and points to it
                    at the end. P pauses, F2 starts again
+  Room             there is one room. Enter starts, choose how much of it. Up and down (or
+                   W and S) walk, left and right turn, A and D step aside, Shift runs,
+                   Ctrl or a click shoots, Space or E opens things, 1 and 2 change the
+                   tool, P pauses, F2 starts again. The furniture bites. Find the key,
+                   then the exit. One wall is not a wall. After the exit it says where
+                   to send the $20
+  Every game has a Help menu with its rules and the address of its own web site.
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
                    starts again. Every piece has a gap in it. It is not on the desktop
                    at first: Binny has eaten it
@@ -114,7 +121,10 @@ BUILDING
   fits, where lines and colors sit, whether the pointer can leave), with power only the
   power button, with look only the icons, with sick only Binny's stomach and Hateris,
   with sound only the mixer and the sound card (muted), with bag only Face Baguette,
-  with hoover only Hoover! (a bot cleans the kitchen six times).
+  with hoover only Hoover! (a bot cleans the kitchen six times), with room only Room (a
+  bot looks for the exit 24 times). The word shots takes new pictures for the sites of
+  the games into assets\shots; build once more to put them into the exe. The word all
+  tests everything.
   If it crashes, the log has the addresses; obj\netnav.map says what is there.
   Add the word valid and the Vulkan SDK checks every call: test_results\validation.log.
 
@@ -193,7 +203,15 @@ WHERE THINGS ARE
   src\hoover_play.h     its rules: driving, sucking, socks, the bag, and the test bot
   src\hoover_kitchen.h  the room: furnish() places everything, hvPaint() is what things
                    look like, explore() finds the floor that can be reached
-  src\hoover_draw.h     the 3D engine, in software like in 1995
+  src\hoover_draw.h     its pictures
+  src\quad_world.h, src\quad_view.h   the 3D engine of Hoover! and Room, in software like
+                   in 1995
+  src\room.h       Room: the window, keys, sounds, the status bar, the thank you page
+  src\room_play.h  its rules: walking, shooting, what the furniture does, and the test bot
+  src\room_level.h the room, and where everything in it stands
+  src\room_art.h   the furniture, the tools, the face and the envelope
+  web\games.txt    the web sites of the games. src\gamesite.h sets their pages, and
+                   src\gamehelp.h is the Help menu that leads there
   src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)

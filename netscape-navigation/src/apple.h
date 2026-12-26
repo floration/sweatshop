@@ -7,7 +7,7 @@ static const int LW = 84, LH = 48, LZ = 6, ROW = 20, ACELL = 4, APPLES = ROW - 3
 enum { AS_SPLASH, AS_MENU, AS_HELP, AS_PLAY, AS_BITE, AS_OVER };
 struct AppleWin : Win {
     int st = AS_SPLASH, sel = 0, dir = 1, want = 1, apple = -1, score = 0, eaten = 0, noKey = 0; float t = 0, tst = 0, acc = 0, noT = 0; bool best = false; str why; std::vector<int> sn; u32 px[LW * LH]; float ink[LW * LH] = {};
-    AppleWin() { title = "Apple Eater"; icon = "apple"; w = 556; h = 420; }
+    AppleWin() { title = "Apple Eater"; icon = "apple"; w = 556; h = 420 + 20; }
     void to(int s) { st = s; tst = 0; }
     static int cell(int c) { return (c + ROW) % ROW; }
     void place() { if ((int)sn.size() >= ROW) { apple = -1; return; } do apple = DR.i(ROW); while (std::find(sn.begin(), sn.end(), apple) != sn.end()); }
@@ -50,8 +50,10 @@ struct AppleWin : Win {
     void run(Box c, bool act) override {
         static const int VK[][2] = { { VK_UP, 2 }, { VK_DOWN, 8 }, { VK_LEFT, 4 }, { VK_RIGHT, 6 }, { VK_RETURN, 5 }, { VK_SPACE, 5 }, { VK_ESCAPE, 0 }, { 'W', 2 }, { 'S', 8 }, { 'A', 4 }, { 'D', 6 }, { '2', 2 }, { '8', 8 }, { '4', 4 }, { '6', 6 }, { '5', 5 }, { VK_NUMPAD2, 2 }, { VK_NUMPAD8, 8 }, { VK_NUMPAD4, 4 }, { VK_NUMPAD6, 6 }, { VK_NUMPAD5, 5 } };
         if (act) { for (auto& k : VK) if (keyHit(k[0])) press(k[1]); IN_.ch.clear(); }
+        auto me = [] { return findW<AppleWin>(); }; int nx; if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "New game", [me] { if (auto* m = me()) m->start(); } }, { "Menu", [me] { if (auto* m = me()) m->to(AS_MENU); } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
+        helpWord(nx, c.y + 1, "apple", "Apple Eater", "You are the snake from the telephone. There is one row. It goes around.\n\nLeft and right, or 4 and 6: turn around. If you turn around you bite your neck. Up and down do nothing. There is no up.\n\nEat apples until there are none left. Each one makes you longer. 5 is yes, C is back.", nx);
         // the phone around it
-        fillB(c.x, c.y, c.w, c.h, U_FACE); slab({ c.x + 3, c.y + 3, c.w - 6, c.h - 6 }, 26, 0x46546C, 0x1C2433); slab({ c.x + 10, c.y + 10, c.w - 20, LH * LZ + 28 }, 18, 0x10141C, 0x1A202C); const int X = c.x + (c.w - LW * LZ) / 2, Y = c.y + 24;
+        c.y += 20; c.h -= 20; fillB(c.x, c.y, c.w, c.h, U_FACE); slab({ c.x + 3, c.y + 3, c.w - 6, c.h - 6 }, 26, 0x46546C, 0x1C2433); slab({ c.x + 10, c.y + 10, c.w - 20, LH * LZ + 28 }, 18, 0x10141C, 0x1A202C); const int X = c.x + (c.w - LW * LZ) / 2, Y = c.y + 24;
         static const struct { int k; const char* s; } KEYS[] = { { 0, "C" }, { 4, "4  <" }, { 2, "2  ^" }, { 5, "5" }, { 8, "8  v" }, { 6, "6  >" } }; for (int i = 0; i < 6; i++) { Box b = { c.x + 30 + i * 83, c.y + c.h - 47, 74, 32 }; bool ov = hot(b), dn = ov && IN_.down; slab({ b.x, b.y + 2, b.w, b.h }, 15, 0x0C1018, 0x0C1018); slab({ b.x, b.y + dn, b.w, b.h }, 15, ov ? 0xF4F6F8 : 0xDCE0E4, 0x98A0AA); ut(b.x + (b.w - textW(UIB(), KEYS[i].s)) / 2, b.y + 10 + dn, KEYS[i].s, 0x1C2433, true); if (ov) g_cursor = 1; if (ov && IN_.press) press(KEYS[i].k); }
         if (act) { float dt = std::min(g_dt, .1f); t += dt; tst += dt; noT -= dt; if (st == AS_PLAY) { float s = .30f - .03f * GS.appleLvl; acc += dt; while (acc >= s && st == AS_PLAY) { acc -= s; step(); } } if (st == AS_BITE && tst > 1.7f) { to(AS_OVER); helperEvent("apple", num(score)); } }
         screen(); const float k = sat(g_dt * 22); fillB(X - 6, Y - 6, LW * LZ + 12, LH * LZ + 12, 0x9DB83A); for (int j = 0; j < LH; j++) for (int i = 0; i < LW; i++) { float& a = ink[j * LW + i]; a += ((px[j * LW + i] ? 1.f : 0.f) - a) * k; if (a < .02f) { fillB(X + i * LZ, Y + j * LZ, LZ - 1, LZ - 1, 0x98B337); continue; } fillB(X + i * LZ + 2, Y + j * LZ + 2, LZ, LZ, mixu(0x9DB83A, 0x7F9A30, a)); }

@@ -24,4 +24,9 @@ $text = ''
 foreach ($t in Get-ChildItem "$here\web\*.txt" | Sort-Object Name) { $text += [IO.File]::ReadAllText($t.FullName).Replace("`r", '') + "`n" }
 Write-Packed ([Text.Encoding]::ASCII.GetBytes($text)) "$here\obj\z\web.z"
 $rc += 'WEB ZTEXT "obj/z/web.z"'
+# The screenshots on the sites of the games
+foreach ($s in Get-ChildItem "$here\assets\shots\*.shot" -ErrorAction SilentlyContinue | Sort-Object Name) {
+    Write-Packed ([IO.File]::ReadAllBytes($s.FullName)) "$here\obj\z\shot_$($s.BaseName).z"
+    $rc += "$($s.BaseName) ZSHOT ""obj/z/shot_$($s.BaseName).z"""
+}
 [IO.File]::WriteAllText("$here\obj\fonts.rc", ($rc -join "`r`n") + "`r`n")

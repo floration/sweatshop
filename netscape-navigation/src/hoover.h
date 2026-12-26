@@ -171,7 +171,7 @@ struct HooverWin : Win {
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar = c.y + 1; auto me = [] { return findW<HooverWin>(); }; at_ = { c.x, c.y + 20, VW, VH };
         if (barWord(c.x + 2, bar, "Game", nx)) openMenu(c.x + 2, bar + 18, { { "New game (F2)", [me] { if (auto* m = me()) if (m->art->ok) m->fresh(); } }, { "Pause (P)", [me] { if (auto* m = me()) if (!m->idle()) m->paused = !m->paused; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
-        const int hx = nx; if (barWord(hx, bar, "Help", nx)) openMenu(hx, bar + 18, { { "How to play", [] { msg("Hoover!", "You are a vacuum cleaner. You are alone. This is the kitchen.\n\nArrow keys: drive. Clean everything you can reach, 100% of it. When the bag is full you suck less: touch the trash can by the door.\n\nA: turbo. S or Space: hop. D: a new bag. More of them lie around. A sock has to be shaken off: left, right, left.\n\nThe blue one on the box is not in the game.", "hoover"); } } });
+        helpWord(nx, bar, "hoover", "Hoover!", "You are a vacuum cleaner. You are alone. This is the kitchen.\n\nArrow keys: drive. Clean everything you can reach, 100% of it. When the bag is full you suck less: touch the trash can by the door.\n\nA: turbo. S or Space: hop. D: a new bag. More of them lie around. A sock has to be shaken off: left, right, left.\n\nThe blue one on the box is not in the game.", nx);
         if (!art->ok) {
             fillB(c.x, at_.y, c.w, VH, 0); Face& F = face(TF_UI, 24); const str s = art->done < art->all / 2 ? "Making the kitchen dirty" : "Finding the outlet"; text(F, c.x + (c.w - textW(F, s)) / 2, at_.y + VH / 2 - 40, s, 0xFF6050);
             const int bw = 300, x = c.x + (c.w - bw) / 2, n = (int)((bw - 8) * std::min(1.f, art->done / (float)std::max(1, art->all))); bevel(x, at_.y + VH / 2, bw, 22, true, 0); for (int i = 0; i + 9 <= n; i += 11) fillB(x + 4 + i, at_.y + VH / 2 + 4, 9, 14, 0xD82838); if (hot(at_)) g_cursor = CU_BUSY; return;
@@ -188,5 +188,3 @@ struct HooverWin : Win {
         dim = paused || (!act && g->st == HvGame::PLAY); cockpit(); if (dim) words(face(TF_UI, 24), at_.x + VW / 2, TY(200), "PAUSED", 0xFFF080);
     }
 };
-// a game that needs the whole screen is in front, so Binny steps aside
-static bool gameFront() { for (size_t i = WINS.size(); i-- > 0;) if (!WINS[i]->mini && !WINS[i]->dead) return dynamic_cast<BagWin*>(WINS[i].get()) || dynamic_cast<HooverWin*>(WINS[i].get()); return false; }

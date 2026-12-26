@@ -61,7 +61,7 @@ static void deliver(const str& from, const str& subj, const str& body) { GS.mail
 // ------------------------------------------------------------------ keeping pictures
 static void keepPic(const PicP& p) { if (!p) return; if (GS.gifs.size() >= 200) { msg("Page Maker", "Your disk is full of pictures. Throw one away in the Page Maker first.", "floppy"); return; } GS.gifs.push_back(p->r); GS.onPage.push_back(GS.gifs.size() <= 60); saveState(); toast("Kept! It is on your home page now."); helperEvent("keep", ""); sChat(); }
 static void savePic(const PicP& p) { auto g = POOL.ready(p); if (!g) return; std::wstring d = g_dir + L"\\gifs"; CreateDirectoryW(d.c_str(), 0); str n = lower(swapAll(KD_NAMES[p->r[R_KIND]], " ", "_")); for (char& c : n) if (!isalnum((u8)c) && c != '_') c = '_'; for (int i = 1; i < 10000; i++) { std::wstring f = d + L"\\" + widen(n + "_" + num(i) + ".gif"); if (GetFileAttributesW(f.c_str()) != INVALID_FILE_ATTRIBUTES) continue; if (writeFile(f, g->file)) toast("Saved as gifs\\" + n + "_" + num(i) + ".gif"); else msg("Save", "The disk said no.", "floppy"); return; } }
-static void picMenu(const PicP& p) { openMenu(IN_.mx, IN_.my, { { "Keep for my home page", [p] { keepPic(p); } }, { "Save as a real .gif file", [p] { savePic(p); } }, { "Use as wallpaper", [p] { GS.paper = p->r; GS.hasPaper = true; saveState(); } } }); }
+static void picMenu(const PicP& p) { if (p && p->photo) { openMenu(IN_.mx, IN_.my, { { "Save as a real .gif file", [p] { savePic(p); } } }); return; } openMenu(IN_.mx, IN_.my, { { "Keep for my home page", [p] { keepPic(p); } }, { "Save as a real .gif file", [p] { savePic(p); } }, { "Use as wallpaper", [p] { GS.paper = p->r; GS.hasPaper = true; saveState(); } } }); }
 
 // ------------------------------------------------------------------ the Navigator
 struct AdWin : Win { PicP p; str url; AdWin() { title = pick("CONGRATULATIONS|Message from a friend|You have won|Important|Please read|A special offer", DR); icon = "newburst"; p = adPic(DR, url, true); if (DR.ch(.5f)) title = siteOf(url).title; w = std::max(170, p->w + 24); h = p->h + 44; x = 20 + DR.i(std::max(1, SW - w - 40)); y = 20 + DR.i(std::max(1, SH - h - 80)); }
@@ -114,6 +114,7 @@ void Nav::go(str u, bool raw) {
     if (!raw && u.compare(0, 4, "act:") == 0) { act_(u.substr(4)); return; } u = cleanUrl(u); if (u.empty()) return; if (raw && (!has(u, ".") || has(u, " "))) u = "www.yeehaw.com/search?q=" + swapAll(u, " ", "+"); size_t f = u.find("/files/"); if (f != str::npos && u.size() > 4 && u.compare(u.size() - 4, 4, ".exe") == 0) { openDownload(u.substr(f + 7)); return; }
     if (!g_online) { Nav_dial(u); return; } hist.resize(hi + 1); hist.push_back(u); hi++; if (hist.size() > 300) { hist.erase(hist.begin()); hi--; } load(u);
 }
+static void playGame(const str& icon);                       // the button on the site of a game, see below
 void Nav::act_(const str& a) {
     auto F = [&]() -> str { return v.d && !v.d->fields.empty() ? trim(v.d->fields[clampv(v.focus, 0, (int)v.d->fields.size() - 1)]) : ""; }; auto plus = [](str s) { s = swapAll(swapAll(s, "&", " "), "=", " "); return swapAll(trim(s), " ", "+"); };
     if (a == "random") go(randUrl(DR)); else if (a.compare(0, 5, "ring:") == 0) go(lowUrl(clampv(atoi(a.c_str() + 5), 0, NTOPIC - 1), DR.i(RINGN))); else if (a.compare(0, 6, "piece:") == 0) letter(clampv(atoi(a.c_str() + 6), 0, 6));
@@ -121,6 +122,7 @@ void Nav::act_(const str& a) {
     else if (a.compare(0, 6, "smile:") == 0) { if (v.d && !v.d->fields.empty()) { str& t = v.d->fields[0]; t += str(t.empty() || t.back() == ' ' ? "" : " ") + MOODS[clampv(atoi(a.c_str() + 6), 0, NMOOD - 1)].code + " "; v.focus = 0; } }
     else if (a == "mail") msg("Mail", pick("Your letter was sent. It came back. It says hi.|This mailbox is full. It has been full since 1996.|The webmaster read your letter and moved to another town.|Mail sent! Please allow 6 to 8 weeks for the electricity.", DR), "envelope");
     else if (a == "order") msg("Order received", pick("Thank you! Your order will arrive in 6 to 8 weeks, or it will not.|Your card was declined. You did not enter a card. It was declined anyway.|Thank you! Please stand near your door until Thursday.|We are out of these. We will send you something that weighs the same.", DR), "gift");
+    else if (a.compare(0, 5, "play:") == 0) playGame(a.substr(5));
     else if (a == "bid") msg("eBarn", pick("You are the highest bidder! For 4 seconds. You were.|Congratulations, you own it now. There is no way to give it back.|Gary has outbid you. Gary always does.|The seller wants to know what you plan to do with it.", DR), "pricetag");
     else if (a == "sign") { str t = F(); if (t.empty()) { msg("Guestbook", "You signed with nothing. Bold, but please write something.", "pencil"); return; } str root = siteOf(url()).root; auto& b = GS.books[root]; b.push_back(GS.nick + "\t" + swapAll(t, "\t", " ")); saveState(); turnTo(noQuery(url())); toast("Signed. Somebody will be very happy."); if (root == "home.compuswerve.net/~starla97" && b.size() == 1) deliver("starla97", "you signed!!", "hi " + GS.nick + "!!<br><br>nobody ever signs. this mail sends itself when somebody does, i set it up before the phone line went away.<br><br>i left something in my attic for people who sign: {home.compuswerve.net/~starla97/attic.html|the attic}<br><br>*~ starla ~*"); }
     else if (a == "post") { str t = F(); if (t.empty()) { msg("Forumz", "Your post was empty. It is still better than most.", "pencil"); return; } const str u = noQuery(url()); GS.posts[u].push_back("ME\t" + swapAll(t, "\t", " ")); saveState(); turnTo(pageUrl(u, threadPages(u))); v.sc = 1 << 28; int n = 1 + DR.i(3); double w_ = g_now; for (int i = 0; i < n; i++) { w_ += 4000 + DR.i(9000); LATER.push_back({ w_, u, num(DR.i(400)) + "\t" + fillIn(pick(REPLIES, DR), DR) }); } }
@@ -138,6 +140,7 @@ struct GameWin : Win {
         g.draw(); Box b = meet({ c.x, c.y, 640, 480 }, SF->c); for (int y = b.y; y < b.y + b.h; y++) { const u32* s = &g.px[(size_t)((y - c.y) / 2) * GW]; u32* d = SF->p + (size_t)y * SF->w; for (int x = b.x; x < b.x + b.w; x++) d[x] = s[(x - c.x) / 2]; } if (!act) { ditherB(c.x, c.y, 640, 480, 0); int tw = textW(face(TF_UI, 24), "PAUSED"); text(face(TF_UI, 24), c.x + 320 - tw / 2, c.y + 220, "PAUSED", 0xFFFFFF); }
     }
 };
+#include "gamehelp.h"
 #include "apple.h"
 #include "mine.h"
 #include "spider.h"
@@ -146,7 +149,8 @@ struct GameWin : Win {
 #include "hateris.h"
 #include "baguette.h"
 #include "hoover.h"
-static bool playing() { return findW<BagWin>() || findW<HooverWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
+#include "room.h"
+static bool playing() { return findW<BagWin>() || findW<HooverWin>() || findW<RoomWin>() || findW<GameWin>() || findW<AppleWin>() || findW<MineWin>() || findW<SpiderWin>() || findW<PlompWin>() || findW<HaterisWin>(); }
 static void startGame(const Game1& g) {
     helperEvent("game", g.slug); if (g.virus) { static const char* const W[] = { "", "It has turned your screen around so you can see the other side.", "It says your monitor is too warm.", "It brought friends.", "It has some offers for you.", "It frightened your icons." }; infect(g.virus); msg(g.slug, "This was not a game. " + str(W[g.virus]) + "\n\nIt will get bored in a moment.", "bomb"); return; } openW(new GameWin(g));
 }
@@ -228,11 +232,15 @@ static void world() {
 }
 struct Ico { const char *m, *s; std::function<void()> f; };
 static void trash() { if (!GS.binny) { helperEvent("poke", ""); return; } msg("Trash", "Binny remembers:\n\n" + pick("- 3 drafts of a letter to Debbie\n- level 2|- a screensaver of a toaster\n- your first password (it was \"password\")|- the manual\n- the other manual\n- a photo of the manual|- a list called \"people who are Gary\"\n- it is one name", DR), "trashcan"); }
-static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } } };
+static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } } };
     static const size_t own = v.size();                    // Hateris comes last, and only when Binny has given it back
     if (GS.hateris && v.size() == own) v.push_back({ "hateris", "Hateris", [] { showW<HaterisWin>(); } });
     if (!GS.hateris && v.size() > own) v.pop_back();
     return v;
+}
+static void playGame(const str& icon) {
+    for (auto& i : icons()) if (icon == i.m) { i.f(); return; }
+    msg("Not found", "This game is not on your computer. It is in somebody on your computer.\n\nHe is standing at the bottom right and he looks full.", "trashcan");
 }
 static void iconLabel(int cx, int y, const str& s, bool on) {   // a long name has two lines
     for (auto& l : wrapText(UI(), s, 92)) { const int tw = textW(UI(), l); if (on || GS.hasPaper) fillB(cx - 2 - tw / 2, y, tw + 4, 15, on ? U_SEL : 0x008080); ut(cx - tw / 2, y + 2, l, 0xFFFFFF); y += 13; }
