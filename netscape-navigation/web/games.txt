@@ -614,7 +614,7 @@ You are <b>Dr. Elwood Pruitt</b>. You are 81. You work in the Blue Mesa Research
 Other games let you save everybody. In this one you have an orange suit that talks, a crowbar to lean on, two bad knees, dirty glasses and a tray with forms in it. The world ends on Wednesday. The forms are due at five.
 - A tram ride that lasts 52 seconds. We timed it with our own lives
 - A walk of 35 meters, in real time
-- <b>One click, one step.</b> The crowbar goes first. Then the leg. Then you click again
+- <b>One click, one step.</b> The crowbar goes where you clicked. He goes after it. Then you click again
 - 24 forms, 3 trays, 2 rubber stamps, 1 stapler
 - Realistic hands. They shake. They cramp. They are 81
 - Eyes that get worse by themselves

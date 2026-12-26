@@ -109,9 +109,9 @@ CONTROLS
                    at the bottom is the compass. About 90 rooms, new ones every game, and
                    no enemies
   Quarter-Life     you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
-                   tram brings you (Enter skips it). Click (or Space) puts the crowbar he
-                   leans on down in front of him, and that allows one step: Up or W, Down
-                   or S, A and D step aside. Then click again. Left and right turn,
+                   tram brings you (Enter skips it). Click where you want to go: he puts
+                   the crowbar he leans on down there, takes one step after it and turns
+                   that way. Then click again. Left and right (or A and D) look around,
                    G wipes the glasses, stand still when the knees are empty. E uses
                    the boxes on the wall: white for the knees, brown for the suit. F is
                    the flashlight. Walk to your office and to the chair.
