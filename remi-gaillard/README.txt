@@ -31,6 +31,8 @@ CONTROLS (Xbox names, PlayStation in brackets)
 
 Strikes go where you look. Right side of the ball bends it left, left side
 bends it right, low lifts it with backspin, high keeps it down with topspin.
+Volleys: hold RB while the ball comes at you and let go as it arrives. Your feet
+leave it alone until then, and letting go a little early or late still hits it.
 After a strike or a trick the right stick only looks again once it has been
 back in the middle.
 
