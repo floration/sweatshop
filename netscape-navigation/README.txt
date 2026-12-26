@@ -288,6 +288,8 @@ WHERE THINGS ARE
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet
+  src\wagon_hires.h     its screen, that of a home computer of 1985: 280 x 192, six colors
+                   that clash in blocks of seven dots, patterns, and the letters
   src\wagon_art.h       its pictures: the car, the family, the 12 stops, the stones
   assets\dos\      the font of World Leaders, Modern DOS 8x16 by Jayvee Enaguas (public domain, CC0)
   src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit

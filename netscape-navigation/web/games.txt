@@ -435,8 +435,9 @@ colors F0E0B0 402010 6C9C48 A8662C
 words wagon queen vacation family trip road car trail dad gravyland gas buffet underwear snacks patience tombstone game
 --- index | 2,000 MILES. ONE DAD | we are not lost
 You are a <b>family</b>. You are in a <b>station wagon</b>. Her name is on the side, so that she can be returned. At the end of the road is Gravyland, and Dad knows the way.
-@ wagon | Day 2. Everybody is still a person
+@ wagon | July 2. Everybody is still a person
 - 12 stops, and one of them is a hole
+- Six colors. Dad says that is all of them
 - Dad. He can not be talked to
 - 6 things to have, among them dysentery
 - A buffet with a man who looks at you

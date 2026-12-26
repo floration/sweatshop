@@ -32,8 +32,11 @@ static float ballLight(float u, float v) {                   // how bright a bal
     return sat(.25f + (-.5f * u - .6f * v) * .62f + .5f * sqrtf(std::max(0.f, 1 - u * u - v * v)));
 }
 static void area(std::vector<PV> p, u32 c) {                 // a filled shape with corners
-    for (int y = SF->c.y; y < SF->c.y + SF->c.h; y++) {
-        std::vector<float> cut;
+    float top = 1e9f, foot = -1e9f; for (auto& q : p) { top = std::min(top, q.y); foot = std::max(foot, q.y); }
+    const int y0 = std::max(SF->c.y, (int)floorf(std::max(top, -1e6f))), y1 = std::min(SF->c.y + SF->c.h, (int)ceilf(std::min(foot, 1e6f)) + 1);
+    std::vector<float> cut;
+    for (int y = y0; y < y1; y++) {
+        cut.clear();
         for (size_t i = 0; i < p.size(); i++) {
             const PV a = p[i], b = p[(i + 1) % p.size()];
             if ((a.y <= y) != (b.y <= y)) cut.push_back(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));

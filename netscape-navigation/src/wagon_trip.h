@@ -174,9 +174,9 @@ struct WgTrip {
 struct WgFood { const char* name; float lb; bool bad; };
 enum { WF_HOTDOG, WF_EGG, WF_PIE, WF_JELLO, WF_CHICKEN, WF_SALAD, WF_SHRIMP, WF_OLDEGG, WF_THING, WF_COUNT };
 static const WgFood WG_FOODS[WF_COUNT] = { { "hot dog", 1, false }, { "egg", .6f, false }, { "pie", 2.4f, false }, { "jello", 1.2f, false }, { "chicken", 3, false }, { "potato salad", 1.8f, false }, { "green shrimp", 1.5f, true }, { "green egg", .6f, true }, { "something", 2.6f, true } };
-static const int WB_W = 320, WB_TOP = 74, WB_STEP = 38;     // the shelves: the first one, and the way to the next
+static const int WB_W = 280, WB_TOP = 82, WB_STEP = 32;    // the shelves: the first one, and the way to the next
 struct WgBuffet {
-    struct Item { float x; int row, food; }; std::vector<Item> v; Rng g; float t = 0, snap = 0, busy = 0, gap[3] = {}, look = 0, wait = 3; int n[WF_COUNT] = {}, caught = 0, held = -1; float hx = 160, hy = 100; float lb = 0;
+    struct Item { float x; int row, food; }; std::vector<Item> v; Rng g; float t = 0, snap = 0, busy = 0, gap[3] = {}, look = 0, wait = 3; int n[WF_COUNT] = {}, caught = 0, held = -1; float hx = 140, hy = 100; float lb = 0;
     enum { SECONDS = 20, POCKETS = 28, PRICE = 6, FINE = 5 };
     enum { READS, RUSTLES, LOOKS } man = READS;
     explicit WgBuffet(u64 seed) : g(seed) { for (int r = 0; r < 3; r++) for (float x = 10; x < WB_W; x += g.r(38, 60)) v.push_back({ x, r, food() }); for (float& q : gap) q = g.r(30, 50); }

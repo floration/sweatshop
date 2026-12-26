@@ -1,13 +1,17 @@
-// wagon_art.h - the pictures of The Wagon Queen. The game is 320 x 200 dots, shown twice as large. Every picture is drawn with the
-// brushes of cardbacks.h (area, disc, path, shadeOf): flat colors, ordered dithering, no gradients. The upper WG_PH lines are the picture.
+// wagon_art.h - the pictures of The Wagon Queen, painted with the inks of wagon_hires.h and the brushes of cardbacks.h (area, disc,
+// path, bend). A stop fills the upper WG_PIC lines; under it are two lines with its name and the date, and one that waits for a key.
 #pragma once
 
-static const int WG_W = 320, WG_H = 200, WG_PH = 108, WG_ROAD = 92;   // WG_ROAD: where the wheels stand
-static const u32 WG_NIGHTSKY = 0x0C1030;
+static const int WG_PIC = 160, WG_HORIZON = 60;              // WG_HORIZON: where the wheels stand on the road
 
-static void wgRect(int x, int y, int w, int h, u32 fill, u32 edge) { fillB(x, y, w, h, edge); fillB(x + 1, y + 1, w - 2, h - 2, fill); }
-// Letters of 3 x 5 dots, for signs and for the side of the car. big: the size of one dot
-static bool wgFlip = false;
+// what things are made of
+static const u32 WG_SHADE = hi(HW, HK, HI_SLASH), WG_GRAY = hi(HW, HK, HI_HALF), WG_DARK = hi(HK, HW, HI_DOTS), WG_STEEP = hi(HW, HK, HI_STEEP);
+static const u32 WG_LAWN = hi(HG, HK, HI_FEW), WG_LEAF = hi(HG, HK, HI_HALF), WG_SAND = hi(HO, HW, HI_GRASS), WG_ROCK = hi(HO, HK, HI_SLASH), WG_BOARDS = hi(HW, HK, HI_WIDE);
+
+static bool wgFlip = false;                                  // the car on its way back
+static void wgRect(int x, int y, int w, int h, u32 fill, u32 edge) { fillB(x, y, w, h, edge); fillB(x + 2, y + 1, w - 4, h - 2, fill); }
+
+// Letters of 3 x 5 dots, for signs. big: the size of one dot
 static int wgLetters(int x, int y, const char* s, u32 c, int big = 1) {
     static const struct { char c; const char* r[5]; } L[] = {
         { 'A', { ".#.", "#.#", "###", "#.#", "#.#" } }, { 'B', { "##.", "#.#", "##.", "#.#", "##." } }, { 'C', { ".##", "#..", "#..", "#..", ".##" } }, { 'D', { "##.", "#.#", "#.#", "#.#", "##." } },
@@ -16,244 +20,368 @@ static int wgLetters(int x, int y, const char* s, u32 c, int big = 1) {
         { 'P', { "##.", "#.#", "##.", "#..", "#.." } }, { 'Q', { ".##.", "#..#", "#..#", "#.#.", ".#.#" } }, { 'R', { "##.", "#.#", "##.", "#.#", "#.#" } }, { 'S', { ".##", "#..", ".#.", "..#", "##." } }, { 'T', { "###", ".#.", ".#.", ".#.", ".#." } },
         { 'U', { "#.#", "#.#", "#.#", "#.#", "###" } }, { 'V', { "#.#", "#.#", "#.#", "#.#", ".#." } }, { 'W', { "#...#", "#...#", "#.#.#", "##.##", "#...#" } }, { 'X', { "#.#", "#.#", ".#.", "#.#", "#.#" } }, { 'Y', { "#.#", "#.#", ".#.", ".#.", ".#." } },
         { '1', { ".#", "##", ".#", ".#", ".#" } }, { '2', { "##.", "..#", ".#.", "#..", "###" } }, { '4', { "#.#", "#.#", "###", "..#", "..#" } }, { '$', { ".##", "##.", ".#.", ".##", "##." } }, { '\'', { "#", "#", ".", ".", "." } }, { '!', { "#", "#", "#", ".", "#" } } };
-    int ends = x;                                           // for a picture that gets turned over: the letters are turned over first
-    if (wgFlip) { wgFlip = false; const Box o = SF->c; SF->c = { 0, 0, 0, 0 }; ends = wgLetters(x, y, s, 0, big) - big; SF->c = o; wgFlip = true; }
-    const int left = x;
     for (; *s; s++) {
         if (*s == ' ') { x += 3 * big; continue; }
         for (auto& l : L) if (l.c == *s) {
             const int w = (int)strlen(l.r[0]);
-            for (int j = 0; j < 5; j++) for (int i = 0; i < w; i++) if (l.r[j][i] == '#') {
-                const int px = x + i * big;
-                fillB(wgFlip ? left + ends - px - big : px, y + j * big, big, big, c);
-            }
+            for (int j = 0; j < 5; j++) for (int i = 0; i < w; i++) if (l.r[j][i] == '#') fillB(x + i * big, y + j * big, big, big, c);
             x += (w + 1) * big;
         }
     }
     return x;
 }
 static int wgWide(const char* s, int big = 1) { const Box o = SF->c; SF->c = { 0, 0, 0, 0 }; const int w = wgLetters(0, 0, s, 0, big); SF->c = o; return w - big; }
-static void wgSign(int cx, int y, const char* s, u32 board, u32 ink, int post, int big = 1) {   // on two posts that are so long
-    const int w = wgWide(s, big) + 8; if (post) { fillB(cx - w / 3, y + 8, 2, post, 0x5A4028); fillB(cx + w / 3 - 1, y + 8, 2, post, 0x5A4028); }
-    wgRect(cx - w / 2, y, w, 5 * big + 6, board, 0x201810); wgLetters(cx - w / 2 + 4, y + 3, s, ink, big);
+// A board on two posts that are so long. Its letters are text, so they stay readable
+static void wgSign(int cx, int y, const char* s, int post, int big = 1) {
+    const int w = wgWide(s, big) + 10, h = 5 * big + 6;
+    if (post) for (int px : { cx - w / 3, cx + w / 3 - 2 }) fillB(px, y + h, 3, post, HK);
+    fillB(cx - w / 2 - 1, y - 1, w + 2, h + 2, HK); fillB(cx - w / 2 + 1, y, w - 2, h, HTW); wgLetters(cx - w / 2 + 5, y + 3, s, HTK, big);
 }
 
-// ------------------------------------------------------------------ the family
-static u32 wgHair(int who) { static const u32 H[] = { 0x4A2C14, 0xB05020, 0xE8C858, 0x201818, 0xC8C8D0 }; return H[who]; }
-static void wgHead(float x, float y, float r, int who, bool ill, bool sad) {   // from the side, looking to the right
-    const u32 skin = ill ? 0xA8C878 : 0xF0B888; disc(x, y, r, r * 1.1f, wgHair(who)); disc(x + r * .3f, y + r * .2f, r * .78f, r * .9f, skin);
-    const int px = std::max(1, (int)(r / 4)); fillB((int)(x + r * .55f), (int)(y - r * .05f), px, px + (r > 6), 0x181010); fillB((int)(x + r * .98f), (int)(y + r * .2f), px + 1, px, skin);
-    if (who == 0) { fillB((int)(x + r * .35f), (int)(y + r * .45f), (int)(r * .7f), std::max(1, px), 0x4A2C14); fillB((int)(x - r), (int)(y - r * 1.05f), (int)(r * 2), (int)(r * .6f), 0xD04838); fillB((int)(x + r * .5f), (int)(y - r * .6f), (int)(r * .9f), std::max(1, px), 0xA02818); }   // the mustache, and the cap
-    else if (r > 6) fillB((int)(x + r * .45f), (int)(y + r * (sad ? .62f : .55f)), (int)(r * .45f), 1, 0xA04838);
+// ------------------------------------------------------------------ the title and its lines
+// Letters for a wanted poster: thick stems with a thorn in the middle
+static void wgTitle(int y) {
+    const u32 W = HTW, K = HTK; const int base = y + 24, mid = base - 8;
+    auto stem = [&](int x, int top) { fillB(x, top, 4, base - top, W); fillB(x - 2, top, 8, 2, W); fillB(x - 2, base - 2, 8, 2, W); fillB(x - 1, (top + base) / 2 - 1, 6, 3, W); };
+    auto ring = [&](int x) { disc(x + 7.f, mid - .5f, 7.5f, 7.8f, W); disc(x + 7.f, mid - .5f, 3.4f, 5.8f, K); };
+    auto arch = [&](int x) { stem(x, base - 16); disc(x + 8.f, base - 11.f, 7, 4.6f, W); disc(x + 7.f, base - 8.f, 3.4f, 5, K); fillB(x + 4, base - 8, 6, 8, K); stem(x + 10, base - 11); fillB(x + 8, base - 11, 8, 2, W); };
+    auto e = [&](int x) { ring(x); fillB(x + 2, mid - 1, 11, 2, W); fillB(x + 9, mid + 1, 7, 3, K); };
+    auto a = [&](int x) { ring(x); fillB(x + 11, mid - 8, 4, 16, W); fillB(x + 11, base - 2, 6, 2, W); };
+    auto g = [&](int x) {
+        ring(x); disc(x + 7.f, base + 2.f, 7.5f, 5, W); disc(x + 7.f, base + 1.f, 3.8f, 3, K); fillB(x - 1, base - 1, 5, 2, K);
+        fillB(x + 11, mid - 8, 4, 19, W); fillB(x + 11, mid - 8, 6, 2, W);
+    };
+    auto u = [&](int x) {
+        disc(x + 7.f, base - 5.f, 7, 5, W); fillB(x + 4, base - 16, 6, 12, K); disc(x + 7.f, base - 6.f, 3, 3.4f, K);
+        for (int s : { x, x + 10 }) { fillB(s, base - 16, 4, 12, W); fillB(s - 1, base - 16, 6, 2, W); fillB(s - 1, base - 10, 6, 2, W); } fillB(x + 10, base - 5, 4, 5, W); fillB(x + 10, base - 2, 6, 2, W);
+    };
+    auto slant = [&](int x0, int x1, bool up, int wide) { path({ { (float)x0, up ? base - 3.f : (float)y }, { (float)x1, up ? (float)y : base - 3.f } }, W, wide); };
+    // The
+    fillB(6, y, 21, 4, W); fillB(6, y, 3, 8, W); fillB(24, y, 3, 8, W); stem(14, y); stem(32, y); arch(32); fillB(30, y, 6, 2, W); fillB(32, y, 4, 24, W); e(50);
+    // Wagon
+    slant(74, 81, false, 4); slant(83, 88, true, 2); slant(87, 94, false, 4); slant(96, 101, true, 2); for (int x : { 71, 84, 97 }) fillB(x, y, 10, 2, W);
+    a(105); g(122); ring(139); arch(158);
+    // Queen
+    disc(191, y + 11.5f, 10.5f, 12.4f, W); disc(191, y + 11.5f, 5.4f, 10, K); path({ { 189, base - 7.f }, { 201, base + 2.f } }, W, 3); fillB(179, y + 10, 3, 3, W); fillB(200, y + 10, 3, 3, W);
+    u(206); e(224); e(241); arch(259);
 }
-// The portrait on the page about the family: from the front
-static void wgFace(int x, int y, int who, const WgPerson& p) {
-    wgRect(x, y, 26, 26, p.alive ? 0x9CC8E0 : 0x686870, 0x101010); ClipTo k(meet(SF->c, { x + 1, y + 1, 24, 24 }));
-    if (!p.alive) { disc(x + 13.f, y + 13.f, 7, 7, 0x9898A0); fillB(x + 6, y + 13, 15, 12, 0x9898A0); fillB(x + 12, y + 10, 2, 9, 0x585860); fillB(x + 9, y + 12, 8, 2, 0x585860); return; }
-    const u32 skin = p.ill ? 0xA8C878 : 0xF0B888, hair = wgHair(who); static const u32 SHIRT[] = { 0xE8E0C0, 0xD86890, 0x3878C8, 0xE8A030, 0x7858A8 };
-    fillB(x + 5, y + 21, 17, 5, SHIRT[who]); disc(x + 13.f, y + 12.f, 8, 9, hair); if (who == 3) fillB(x + 5, y + 10, 17, 12, hair); disc(x + 13.f, y + 14.f, 6.4f, 7.4f, skin); fillB(x + 11, y + 20, 5, 2, skin);
-    if (who == 2) fillB(x + 7, y + 7, 13, 2, hair); if (who == 4) { fillB(x + 7, y + 11, 6, 5, 0x404040); fillB(x + 14, y + 11, 6, 5, 0x404040); fillB(x + 8, y + 12, 4, 3, 0xD0E8F0); fillB(x + 15, y + 12, 4, 3, 0xD0E8F0); }
-    fillB(x + 9, y + 13, 2, 2, 0x101010); fillB(x + 16, y + 13, 2, 2, 0x101010); fillB(x + 13, y + 15, 1, 2, 0xC88058);
-    if (who == 0) { fillB(x + 9, y + 17, 9, 2, hair); fillB(x + 5, y + 3, 17, 5, 0xD04838); fillB(x + 5, y + 8, 17, 1, 0xA02818); }
-    if (p.hp > 65 && !p.ill) { fillB(x + 11, y + 19, 5, 1, 0x903828); dot1(x + 10, y + 18, 0x903828); dot1(x + 16, y + 18, 0x903828); } else if (p.hp > 30) fillB(x + 11, y + 19, 5, 1, 0x903828); else { fillB(x + 11, y + 18, 5, 1, 0x903828); dot1(x + 10, y + 19, 0x903828); dot1(x + 16, y + 19, 0x903828); }
+static void wgRule(int y) {                                  // a line with a hubcap in the middle
+    fillB(20, y, 240, 1, HB); fillB(44, y - 2, 60, 1, HB); fillB(176, y - 2, 60, 1, HB);
+    for (int s : { -1, 1 }) {
+        bend({ 140.f + s * 12, y + 4.f }, { 140.f + s * 24, y - 7.f }, { 140.f + s * 40, y - 1.f }, HB, 2); bend({ 140.f + s * 12, y - 5.f }, { 140.f + s * 24, y + 7.f }, { 140.f + s * 40, y + 1.f }, HB, 2);
+        area({ { 140.f + s * 120, y - 4.f }, { 140.f + s * 128, y + .5f }, { 140.f + s * 120, y + 5.f }, { 140.f + s * 112, y + .5f } }, HB); fillB(140 + s * 120 - 2, y, 4, 1, HW);
+    }
+    disc(140, (float)y, 10, 7, HB); disc(140, (float)y, 7, 5, HK); disc(140, (float)y, 3, 2, HW); fillB(133, y, 14, 1, HW); fillB(139, y - 5, 2, 11, HW);
 }
 
 // ------------------------------------------------------------------ the Wagon Queen
-// x: her back end, ground: under the wheels, k: how large (1 is 106 dots long). roll: how far the wheels have turned. left: she drives to the left
-struct WgCar { float k = 1; float roll = 0; int bounce = 0; bool lights = false, sad = false; const WgTrip* t = nullptr; };
+// She drives to the left, where the west is. x: her front end, ground: under the wheels, k: how large (1 is 100 dots long).
+// roll: how far the wheels have turned. edge: a black line around her, for bright places
+struct WgCar { float k = 1, roll = 0; int bounce = 0; bool edge = false; const WgTrip* t = nullptr; };
+static void wgWagonOnce(int x, int ground, const WgCar& q, bool shadow) {
+    const float k = q.k; auto X = [&](float u) { return wgFlip ? x + (100 - u) * k : x + u * k; }; auto Y = [&](float v) { return ground - q.bounce + v * k; };
+    auto ink = [&](u32 c) { return shadow ? (u32)HK : c; };
+    auto shape = [&](std::initializer_list<PV> p, u32 c) { std::vector<PV> v; for (auto& a : p) v.push_back({ X(a.x), Y(a.y) }); area(v, ink(c)); };
+    auto rect = [&](float u, float v, float w, float h, u32 c) {
+        const float a = X(u), b = X(u + w); const int x0 = (int)roundf(std::min(a, b)), x1 = (int)roundf(std::max(a, b)), y0 = (int)roundf(Y(v)); fillB(x0, y0, std::max(1, x1 - x0), std::max(1, (int)roundf(Y(v + h)) - y0), ink(c));
+    };
+    auto line = [&](float u0, float v0, float u1, float v1, u32 c, int wide) { path({ { X(u0), Y(v0) }, { X(u1), Y(v1) } }, ink(c), wide); };
+    // on the roof everything is under one large canvas, as it has always been done on the way west
+    shape({ { 33, -37 }, { 30, -56 }, { 37, -61 }, { 49, -58 }, { 63, -57 }, { 78, -58 }, { 91, -62 }, { 99, -57 }, { 95, -37 } }, HW);
+    for (float u : { 45.f, 63.f, 81.f }) line(u, -57, u + (u - 63) * -.08f, -39, HB, 2);
+    line(33, -52, 38, -39, HK, 1); line(95, -53, 91, -39, HK, 1);
+    // the roof, the windows, and who is still in there
+    shape({ { 26, -21 }, { 37, -36 }, { 95, -36 }, { 99, -21 } }, HW); rect(34, -37, 63, 1.4f, HK);
+    const u32 GLASS = HK; shape({ { 31, -23 }, { 39, -33 }, { 49, -33 }, { 49, -23 } }, GLASS); shape({ { 53, -23 }, { 53, -33 }, { 70, -33 }, { 70, -23 } }, GLASS); shape({ { 74, -23 }, { 74, -33 }, { 92, -33 }, { 95, -23 } }, GLASS);
+    static const float AT[] = { 43, 46.5f, 58, 66, 84 };
+    for (int i = WG_FAMILY - 1; i >= 0; i--) if (!q.t || q.t->who[i].alive) {
+        const bool kid = i == 2 || i == 3; const float u = AT[i], v = kid ? -26.f : -27.5f, r = kid ? 2.6f : 3.4f;
+        disc(X(u), Y(v), r * k, r * 1.15f * k, ink(q.t && q.t->who[i].ill ? HB : HO)); if (i == 0) rect(u - 5, v - 4, 8, 2.4f, HW);   // the cap
+    }
+    // the body, and the wood that is not wood
+    shape({ { 1, -8 }, { 0, -15 }, { 3, -20 }, { 27, -23 }, { 99, -23 }, { 100, -8 } }, HW); rect(25, -19, 74, 9, HO); rect(25, -20, 74, 1, HK); rect(25, -10, 74, 1, HK);
+    for (int i = 0; i < 6; i++) rect(29.f + i * 12, -17.f + i % 3 * 2.6f, 8, .9f, HK);
+    rect(51, -23, 1.4f, 13, HK); rect(72, -23, 1.4f, 13, HK); rect(0, -17, 3, 3, HO); rect(-2, -10, 8, 2, HW); rect(96, -10, 6, 2, HW); rect(6, -14, 14, 1, HK);
+    // wheels like the ones that went there first
+    for (float u : { 17.f, 82.f }) {
+        const float cx = X(u), cy = ground - 8 * k; disc(cx, cy, 11 * k, 10.4f * k, HK); disc(cx, cy, 9 * k, 8.4f * k, ink(HW)); disc(cx, cy, 6.4f * k, 5.9f * k, HK);
+        for (int i = 0; i < 3; i++) { const float a = q.roll + i * TAU / 6, c = cosf(a) * 6.4f * k, s = sinf(a) * 5.9f * k; path({ { cx - c, cy - s }, { cx + c, cy + s } }, ink(HW), k > 1.1f ? 2 : 1); }
+        disc(cx, cy, 2 * k, 2 * k, ink(HW));
+    }
+}
 static void wgWagon(int x, int ground, const WgCar& q) {
-    const float k = q.k; auto X = [&](float u) { return x + u * k; }; auto Y = [&](float v) { return ground - q.bounce + v * k; };
-    auto shape = [&](std::initializer_list<PV> p, u32 c) { std::vector<PV> v; for (auto& a : p) v.push_back({ X(a.x), Y(a.y) }); area(v, c); };
-    auto rect = [&](float u, float v, float w, float h, u32 c) { const int x0 = (int)roundf(X(u)), y0 = (int)roundf(Y(v)); fillB(x0, y0, std::max(1, (int)roundf(X(u + w)) - x0), std::max(1, (int)roundf(Y(v + h)) - y0), c); };
-    const u32 GREEN = 0x6C9C48, LIGHT = 0x98C468, DEEP = 0x3C6428, DARK = 0x182010, WOOD = 0xA8662C, GRAIN = 0x7C4418, CREAM = 0xF0E0B0, CHROME = 0xD8E0E8;
-    disc(X(53), (float)ground, 54 * k, 2.5f * k, 0x383838);
-    // what they take along
-    rect(10, -44, 50, 1, CHROME); for (float u : { 12.f, 34.f, 57.f }) rect(u, -43, 1, 3, 0x788088);
-    rect(12, -53, 17, 9, 0xB83830); rect(12, -50, 17, 1, 0x7C2018); rect(19, -54, 4, 1, 0x501410); rect(30, -51, 13, 7, 0x3868A8); rect(30, -48, 13, 1, 0x204878); rect(35, -52, 3, 1, 0x183050);
-    rect(44, -50, 14, 6, 0xE0A838); rect(46, -50, 1, 6, 0x906018); rect(55, -50, 1, 6, 0x906018); rect(16, -57, 24, 4, 0x58A090); rect(20, -57, 1, 4, 0x2C6058); rect(34, -57, 1, 4, 0x2C6058);
-    path({ { X(46), Y(-51) }, { X(49), Y(-61) } }, 0xE8E8E8, std::max(1, (int)k)); path({ { X(55), Y(-51) }, { X(52), Y(-61) } }, 0xE8E8E8, std::max(1, (int)k)); rect(47, -58, 8, 2, 0xD85888);   // a garden chair on its back
-    // the roof and the windows
-    shape({ { 4, -24 }, { 8, -41 }, { 64, -41 }, { 78, -24 } }, DARK); shape({ { 5, -24 }, { 9, -40 }, { 63, -40 }, { 76, -24 } }, GREEN); rect(9, -40, 54, 1, LIGHT);
-    const u32 GLASS = q.lights ? 0x50483C : 0x9CD0E0; shape({ { 8, -26 }, { 11, -37 }, { 27, -37 }, { 27, -26 } }, GLASS); rect(30, -37, 16, 11, GLASS); shape({ { 49, -26 }, { 49, -37 }, { 61, -37 }, { 71, -26 } }, GLASS);
-    {   // who is still in it
-        const Box b = { (int)X(7), (int)Y(-37), (int)(66 * k), (int)(11 * k) }; ClipTo c(b); static const float AT[] = { 58, 50.5f, 41, 34, 20 };
-        for (int i = WG_FAMILY - 1; i >= 0; i--) if (!q.t || q.t->who[i].alive) wgHead(X(AT[i]), Y(i > 1 && i < 4 ? -29.5f : -31.f), (i > 1 && i < 4 ? 3.6f : 4.2f) * k, i, q.t && q.t->who[i].ill, q.sad);
-        rect(27, -37, 3, 11, GREEN); rect(46, -37, 3, 11, GREEN);
-    }
-    // the body
-    shape({ { 1, -9 }, { 0, -14 }, { 1, -26 }, { 78, -26 }, { 103, -23 }, { 106, -18 }, { 106, -8 }, { 1, -8 } }, DARK); shape({ { 2, -9 }, { 1, -14 }, { 2, -25 }, { 78, -25 }, { 102, -22 }, { 105, -18 }, { 105, -9 } }, GREEN);
-    shape({ { 2, -25 }, { 78, -25 }, { 102, -22 }, { 78, -23 }, { 2, -23 } }, LIGHT); rect(2, -11, 103, 2, DEEP);
-    rect(3, -22, 76, 11, CREAM); rect(4, -21, 74, 9, WOOD); for (int i = 0; i < 9; i++) rect(5 + i * 8 + (i & 1) * 2.f, -20.f + i % 4 * 2, 6, 1 / k, GRAIN); for (float u : { 28.f, 47.f }) { rect(u, -25, 1, 15, DARK); rect(u + 2, -24, 4, 1, CHROME); }
-    {   // her name, between the two wheels
-        const int big = (int)std::max(1.f, k), nx = (int)X(52.5f) - wgWide("WAGON QUEEN", big) / 2, ny = (int)Y(-19.5f);
-        wgLetters(nx, ny, "WAGON QUEEN", 0x501C08, big); wgLetters(nx, ny - 1, "WAGON QUEEN", 0xFFF0C0, big);
-    }
-    rect(103, -20, 3, 4, q.lights ? 0xFFFFA0 : 0xF0F0E0); rect(1, -21, 2, 5, 0xD02820); rect(-1, -12, 6, 3, CHROME); rect(100, -12, 8, 3, CHROME); rect(-1, -10, 6, 1, 0x788088); rect(100, -10, 8, 1, 0x788088);
-    for (float u : { 20.f, 85.f }) {
-        disc(X(u), Y(-8.5f), 10.5f * k, 10 * k, DARK); disc(X(u), ground - 7.5f * k, 8 * k, 7.6f * k, 0x181818); disc(X(u), ground - 7.5f * k, 5 * k, 4.8f * k, 0xF0F0F0); disc(X(u), ground - 7.5f * k, 4 * k, 3.8f * k, 0xA8B0B8);
-        for (int i = 0; i < 3; i++) { const float a = q.roll + i * TAU / 6; path({ { X(u) - cosf(a) * 3 * k, ground - 7.5f * k - sinf(a) * 3 * k }, { X(u) + cosf(a) * 3 * k, ground - 7.5f * k + sinf(a) * 3 * k } }, 0x586068); }
-        disc(X(u), ground - 7.5f * k, 1.2f * k, 1.2f * k, 0xE8E8E8);
-    }
-    if (q.lights) for (int i = 0; i < 46; i++) for (int j = -i / 6; j <= i / 5; j++) if ((i + j) & 1 && i < 46) dot1((int)X(107) + i, (int)Y(-18) + j + i / 10, 0xF8F0A0);
-}
-static void wgBinny(int x, int ground, float t) {            // the trash can at every stop. It is the same one
-    const u32 A = 0xB8C4CC, B = 0x808C98, C = 0x485058, K = 0x101418; const int lift = fmodf(t, 5) < .5f ? 2 : 0;
-    area({ { x + 0.f, ground - 21.f }, { x + 18.f, ground - 21.f }, { x + 16.f, (float)ground }, { x + 2.f, (float)ground } }, K); area({ { x + 1.f, ground - 20.f }, { x + 17.f, ground - 20.f }, { x + 15.f, ground - 1.f }, { x + 3.f, ground - 1.f } }, B);
-    for (int i = 0; i < 3; i++) fillB(x + 4 + i * 4, ground - 19, 2, 17, i ? C : A); wgRect(x - 1, ground - 25 - lift, 21, 5, A, K); fillB(x + 6, ground - 28 - lift, 7, 3, K); fillB(x + 7, ground - 27 - lift, 5, 1, B);
-    for (int e : { 4, 10 }) { disc(x + e + 2.f, ground - 14.f, 3, 3.4f, K); disc(x + e + 2.f, ground - 14.f, 2.2f, 2.6f, 0xFFFFFF); fillB(x + e + 2 + (fmodf(t, 4) < 2 ? -1 : 1), ground - 14, 1, 2, K); } fillB(x + 4, ground - 19, 4, 1, K); fillB(x + 11, ground - 19, 4, 1, K);
+    if (q.edge) for (int s : { -2, 2 }) { wgWagonOnce(x + s, ground, q, true); wgWagonOnce(x, ground + s / 2, q, true); }
+    wgWagonOnce(x, ground, q, false);
 }
 
-// ------------------------------------------------------------------ the country
-struct WgLand { u32 sky0, sky1, far_, hill, ground, grass; };
-static WgLand wgLand(float miles) {
-    if (miles < 400) return { 0x58A8E8, 0xC8E8F8, 0x88B0C8, 0x58A050, 0x78B848, 0x489030 };       // where they live
-    if (miles < 1000) return { 0x50A0E8, 0xF0F0D0, 0xA0B8A8, 0xB8A040, 0xD8B848, 0xA88420 };      // corn
-    if (miles < 1300) return { 0x5098D8, 0xD0E8F0, 0x7890A8, 0x3C7848, 0x589048, 0x2C6030 };      // woods
-    if (miles < 1890) return { 0x4090D8, 0xF8E0B0, 0xC08868, 0xC87848, 0xE0B070, 0xB88048 };      // desert
-    return { 0x6888C0, 0xF0D8B0, 0x907868, 0x885830, 0xA87840, 0x684018 };                         // gravy
+// ------------------------------------------------------------------ people, about 44 dots tall. who as in WgTrip; k: how large
+// wave: one arm is up, and this high
+static void wgFigure(int x, int ground, int who, float k = 1, bool edge = false, float wave = 0) {
+    static const float TALL[] = { 1, .94f, .72f, .66f, .84f }; const float s = TALL[who] * k;
+    for (int pass = edge ? 0 : 1; pass < 2; pass++) for (int o = 0; o < (pass ? 1 : 4); o++) {
+        const int ox = pass ? 0 : o == 0 ? -2 : o == 1 ? 2 : 0, oy = pass ? 0 : o == 2 ? -1 : o == 3 ? 1 : 0;
+        auto ink = [&](u32 c) { return pass ? c : (u32)HK; };
+        auto box = [&](float u, float v, float w, float h, u32 c) { fillB((int)roundf(x + ox + u * s), (int)roundf(ground + oy + v * s), std::max(1, (int)roundf(w * s)), std::max(1, (int)roundf(h * s)), ink(c)); };
+        auto ball = [&](float u, float v, float a, float b, u32 c) { disc(x + ox + u * s, ground + oy + v * s, a * s, b * s, ink(c)); };
+        auto form = [&](std::initializer_list<PV> p, u32 c) { std::vector<PV> v; for (auto& a : p) v.push_back({ x + ox + a.x * s, ground + oy + a.y * s }); area(v, ink(c)); };
+        const u32 SKIRT = who == 1 ? HV : hi(HV, HW, HI_HALF);
+        if (who == 1 || who == 3 || who == 4) {              // a dress that reaches down
+            if (who == 3) { box(-4, -7, 3, 6, HW); box(2, -7, 3, 6, HW); } form({ { -5, -30 }, { 5, -30 }, { who == 3 ? 9.f : 11.f, who == 3 ? -7.f : -3.f }, { who == 3 ? -9.f : -11.f, who == 3 ? -7.f : -3.f } }, SKIRT);
+            box(-5, -2, 4, 2, HW); box(2, -2, 4, 2, HW);
+        } else { box(-6, -18, 5, 16, who ? HG : HW); box(1, -18, 5, 16, who ? HG : HW); box(-8, -3, 7, 3, HW); box(1, -3, 7, 3, HW); if (!who) box(-7, -20, 14, 9, HG); box(-7, -32, 14, 14, who ? HW : hi(HW, HV, HI_HALF)); }
+        const u32 SLEEVE = who == 0 || who == 2 ? (u32)HW : SKIRT;
+        form({ { -6, -32 }, { -11, -24 }, { -9, -16 }, { -6, -17 }, { -8, -24 }, { -5, -28 } }, SLEEVE); ball(-8, -15, 2, 2, HW);
+        if (wave > 0) { form({ { 4, -32 }, { 17, -36 - wave }, { 19, -32 - wave }, { 6, -26 } }, SLEEVE); ball(18, -35 - wave, 2.6f, 2.6f, HW); }
+        else { form({ { 6, -32 }, { 11, -24 }, { 9, -16 }, { 6, -17 }, { 8, -24 }, { 5, -28 } }, SLEEVE); ball(8, -15, 2, 2, HW); }
+        box(-2, -34, 4, 3, HW); ball(0, -38, 5.4f, 6, HW);
+        if (pass) { box(-3, -39, 1.6f, 1.6f, HK); box(2, -39, 1.6f, 1.6f, HK); box(-2, who == 0 ? -36.5f : -35.4f, 5, who == 0 ? 1.8f : 1, HK); }   // Dad has a mustache
+        if (who == 0) { box(-6, -44, 12, 4, HG); box(-11, -41, 8, 1.6f, HG); }
+        else if (who == 1) { ball(0, -43.4f, 7, 3.2f, HV); box(-7, -42, 3, 9, HV); box(5, -42, 3, 9, HV); } else if (who == 2) { ball(0, -43, 5.6f, 2.6f, HG); box(3, -44, 4, 2, HG); }
+        else if (who == 3) { ball(-6, -42, 2.6f, 3, HV); ball(6, -42, 2.6f, 3, HV); ball(0, -43, 5, 2, HV); } else { ball(0, -43, 6, 3, HW); ball(0, -46, 3, 2.4f, HW); if (pass) box(-5, -40, 11, 1, HK); }
+    }
 }
-static int wgLight(int hour) { return hour >= 21 || hour < 6 ? 2 : hour >= 19 ? 1 : 0; }   // 0 day, 1 evening, 2 night
-static u32 wgDim(u32 c, int light) { return light == 2 ? mixu(c, 0x101848, .66f) : light == 1 ? mixu(c, 0xC05030, .28f) : c; }
-static void wgSky(WgLand l, int light, float drift) {
-    if (light == 1) { l.sky0 = 0x504888; l.sky1 = 0xF8A060; } if (light == 2) { l.sky0 = WG_NIGHTSKY; l.sky1 = 0x283068; }
-    for (int y = 0; y < 72; y++) for (int x = 0; x < WG_W; x++) dot1(x, y, shadeOf(y / 72.f, { l.sky0, mixu(l.sky0, l.sky1, .5f), l.sky1 }, x, y));
-    if (light == 2) { for (int i = 0; i < 50; i++) dot1(hash2(i, 1, 9) % WG_W, hash2(i, 2, 9) % 60, i % 5 ? 0x7880B8 : 0xFFFFFF); disc(262, 17, 9, 9, 0xF8F0C8); disc(258, 14, 8, 8, l.sky0); }
-    else for (int i = 0; i < 4; i++) { const float x = fmodf(hashf(i, 3, 9) * 420 + 420 - fmodf(drift * .1f, 420), 420) - 50, y = 10.f + i * 9; const u32 c = light ? 0xF8C0A0 : 0xFFFFFF, d = light ? 0xC88080 : 0xC8E0F0; disc(x, y + 1, 17, 4, d); disc(x, y, 16, 3.4f, c); disc(x - 5, y - 3, 7, 4, c); disc(x + 5, y - 2, 6, 3.4f, c); }
-}
-static void wgHills(float scroll, float size, int base, int tall, u32 c, u32 edge, int seed) {
-    for (int x = 0; x < WG_W; x++) { const float n = pnoise((x + scroll) / size, .5f, 4096, 4096, seed) * .7f + pnoise((x + scroll) / size * 2.7f, 1.5f, 4096, 4096, seed) * .3f; const int y = base - (int)(n * tall); fillB(x, y, 1, WG_PH - y, c); dot1(x, y, edge); }
-}
-static void wgHouse(int x, int y, u32 wall, u32 roof, int light) {
-    fillB(x, y - 20, 34, 20, wgDim(wall, light)); area({ { x - 3.f, y - 20.f }, { x + 17.f, y - 33.f }, { x + 37.f, y - 20.f } }, wgDim(roof, light)); fillB(x + 14, y - 12, 7, 12, wgDim(0x6C3818, light));
-    for (int e : { 4, 24 }) { fillB(x + e, y - 15, 7, 7, light ? 0xF8D860 : 0x9CD0E8); fillB(x + e + 3, y - 15, 1, 7, wgDim(0xF0F0F0, light)); } fillB(x + 26, y - 33, 4, 8, wgDim(0x984830, light));
-}
-static void wgTree(int x, int y, bool pine, int light) {
-    fillB(x - 1, y - 9, 3, 9, wgDim(0x6C4420, light)); const u32 a = wgDim(0x2C6C38, light), b = wgDim(0x489850, light);
-    if (pine) for (int i = 0; i < 3; i++) { area({ { x - 9.f + i * 2, y - 7.f - i * 7 }, { x + 9.f - i * 2, y - 7.f - i * 7 }, { (float)x, y - 20.f - i * 7 } }, a); path({ { x - 6.f + i * 2, y - 9.f - i * 7 }, { (float)x, y - 19.f - i * 7 } }, b); }
-    else { disc((float)x, y - 17.f, 10, 9, a); disc(x - 3.f, y - 20.f, 6, 5, b); }
-}
-static void wgCactus(int x, int y, int light) {
-    const u32 a = wgDim(0x3C8048, light), b = wgDim(0x68B060, light); fillB(x - 2, y - 25, 5, 25, a); fillB(x - 9, y - 18, 3, 9, a); fillB(x - 9, y - 11, 8, 3, a); fillB(x + 7, y - 22, 3, 9, a); fillB(x + 2, y - 15, 8, 3, a); fillB(x - 1, y - 25, 1, 25, b); fillB(x - 9, y - 18, 1, 9, b); fillB(x + 7, y - 22, 1, 9, b);
-}
-static void wgCow(int x, int y, int light) {
-    const u32 w = wgDim(0xF0F0F0, light), k = wgDim(0x282020, light); fillB(x, y - 13, 18, 8, w); for (int i : { 1, 4, 13, 16 }) fillB(x + i, y - 5, 2, 5, w); fillB(x + 3, y - 12, 5, 4, k); fillB(x + 11, y - 10, 4, 4, k); fillB(x + 17, y - 17, 7, 6, w); fillB(x + 22, y - 14, 3, 3, wgDim(0xE8A0A0, light)); dot1(x + 20, y - 15, k); fillB(x + 16, y - 18, 2, 1, k);
-}
-// what stands beside the road, one thing for every 74 dots
-static void wgBeside(int i, int x, float miles, int light) {
-    const int y = 78, r = hash2(i, 7, 3) % 12; static const char* const AD[] = { "GRAVYLAND", "TEETH", "LAST GAS", "THE HOLE $4", "SHRIMP", "TURN BACK", "EAT", "YARN", "ARE YOU SURE", "HELLO KEVIN" };
-    if (r == 0 || r == 7) { const char* s = AD[hash2(i, 9, 3) % 10]; wgSign(x, y - 27, s, wgDim(r ? 0xF8F0D8 : 0xF0D048, light), 0x801818, 19); return; }
-    if (miles < 400) { if (r < 7) wgHouse(x - 17, y, r & 1 ? 0xE8D8B8 : r & 2 ? 0xB8D0D8 : 0xE0B0A0, r & 1 ? 0x984838 : 0x586078, light); else wgTree(x, y, false, light); }
-    else if (miles < 1000) { if (r == 3) wgCow(x, y, light); else if (r == 5) { fillB(x - 13, y - 21, 27, 21, wgDim(0xA83028, light)); area({ { x - 16.f, y - 20.f }, { x - 8.f, y - 31.f }, { x + 9.f, y - 31.f }, { x + 17.f, y - 20.f } }, wgDim(0x584848, light)); wgRect(x - 5, y - 13, 11, 13, wgDim(0x882018, light), wgDim(0xF0E8D8, light)); }
-        else for (int c = -30; c < 34; c += 5) { fillB(x + c, y - 13 - (c & 3), 1, 14, wgDim(0x588028, light)); fillB(x + c - 2, y - 9, 5, 1, wgDim(0x78A038, light)); fillB(x + c + 1, y - 13, 2, 4, wgDim(0xF8D850, light)); } }
-    else if (miles < 1300) { for (int c = -1; c < 2; c++) wgTree(x + c * 19 + r, y + (c & 1), (r + c) % 3 != 0, light); }
-    else if (miles < 1890) { if (r < 8) wgCactus(x, y, light); else { area({ { x - 16.f, (float)y }, { x - 11.f, y - 8.f }, { x + 3.f, y - 11.f }, { x + 14.f, (float)y } }, wgDim(0xA86840, light)); if (r == 9) { disc(x + 24.f, y - 3.f, 4, 3, wgDim(0xF0E8D8, light)); fillB(x + 22, y - 4, 1, 1, 0); fillB(x + 26, y - 4, 1, 1, 0); } } }
-    else { disc((float)x, y - 1.f, 14, 5, wgDim(0x7C4820, light)); disc(x - 2.f, y - 3.f, 8, 2.5f, wgDim(0xB87840, light)); }
-}
-static void wgRoadBed(int light, float scroll) {
-    fillB(0, 82, WG_W, 22, wgDim(0x606068, light)); fillB(0, 82, WG_W, 1, wgDim(0xC8C0B0, light)); fillB(0, 103, WG_W, 1, wgDim(0xC8C0B0, light)); const int s = (int)scroll % 36;
-    for (int x = -s; x < WG_W; x += 36) fillB(x, 98, 18, 1, wgDim(0xF8E060, light));
-}
-// the car on the road, somewhere on the way
-static void wgOnRoad(const WgTrip& t, float scroll, float time, bool goes) {
-    const WgLand l = wgLand(t.miles); const int light = wgLight(t.hour); wgSky(l, light, scroll);
-    wgHills(scroll * .12f, 46, 74, 34, wgDim(l.far_, light), wgDim(mixu(l.far_, 0xFFFFFF, .25f), light), 21); wgHills(scroll * .35f, 60, 80, 20, wgDim(l.hill, light), wgDim(mixu(l.hill, 0xFFFFFF, .2f), light), 22);
-    fillB(0, 76, WG_W, WG_PH - 76, wgDim(l.ground, light)); for (int i = 0; i < 90; i++) { const int x = imod((int)(hash2(i, 4, 5) % 400) - (int)scroll % 400, 400), y = i % 3 ? 77 + i % 5 : 104 + i % 4; fillB(x, y, 2, 1, wgDim(l.grass, light)); }
-    for (int i = (int)(scroll / 110) - 1; i < (int)(scroll / 110) + 5; i++) { const int x = (int)(i * 110 - scroll); fillB(x, 40, 2, 42, wgDim(0x583C24, light)); fillB(x - 6, 43, 14, 1, wgDim(0x583C24, light)); for (int e : { -5, 6 }) bend({ (float)x + e, 42 }, { x + 55.f + e, 54 }, { x + 110.f + e, 42 }, wgDim(0x383838, light)); }
-    const int first = (int)floorf(scroll / 74) - 1; for (int i = first; i < first + 8; i++) wgBeside(i, (int)(i * 74 - scroll) + 20 + hash2(i, 6, 3) % 20, t.miles, light);
-    wgRoadBed(light, scroll); WgCar c; c.t = &t; c.roll = scroll / 7.6f; c.bounce = goes && fmodf(time, .5f) < .12f; c.lights = light == 2; c.sad = t.morale < 35; wgWagon(96, WG_ROAD + 6, c);
-    if (goes) for (int i = 0; i < 3; i++) { const float f = fractf(time * 1.6f + i / 3.f); disc(92 - f * 26, WG_ROAD - 4 - f * 8, 1 + f * 4, 1 + f * 3, wgDim(0xC8C8C8, light)); }
+static void wgBinny(int x, int ground) {                     // the trash can at every stop. It is the same one
+    area({ { x - 1.f, ground - 22.f }, { x + 21.f, ground - 22.f }, { x + 18.f, ground + 1.f }, { x + 2.f, ground + 1.f } }, HK); area({ { x + 1.f, ground - 21.f }, { x + 19.f, ground - 21.f }, { x + 16.f, (float)ground }, { x + 4.f, (float)ground } }, HW);
+    for (int i = 0; i < 3; i++) fillB(x + 6 + i * 4, ground - 9, 1, 8, HK);
+    fillB(x - 3, ground - 26, 26, 5, HK); fillB(x - 1, ground - 25, 22, 3, HW); fillB(x + 6, ground - 29, 8, 3, HK); fillB(x + 8, ground - 28, 4, 2, HW);
+    for (int e : { 6, 12 }) { fillB(x + e - 1, ground - 17, 4, 5, HK); fillB(x + e, ground - 16, 2, 2, HTW); }
 }
 
-// ------------------------------------------------------------------ the stops
-static void wgPump(int x, int y) { wgRect(x, y - 24, 12, 24, 0xD83830, 0x201010); fillB(x + 2, y - 21, 8, 6, 0xF0F0E0); fillB(x + 3, y - 19, 6, 1, 0x202020); fillB(x + 3, y - 12, 6, 2, 0xF8F0C0); path({ { x + 12.f, y - 16.f }, { x + 16.f, y - 12.f }, { x + 15.f, y - 4.f }, { x + 12.f, y - 6.f } }, 0x181818); }
-static void wgStation(const char* name, int light, bool poor) {
-    fillB(178, 42, 130, 40, wgDim(poor ? 0xC8A880 : 0xF0E8D8, light)); fillB(178, 42, 130, 4, wgDim(0xD83830, light)); fillB(178, 46, 130, 1, 0x501010); for (int i = 0; i < 3; i++) { wgRect(188 + i * 28, 53, 22, 17, light ? 0xF8D860 : 0x98C8D8, 0x282828); path({ { 191.f + i * 28, 66 }, { 199.f + i * 28, 56 } }, 0xE8F8FF); } wgRect(278, 52, 17, 30, 0x487898, 0x182838); fillB(291, 66, 2, 2, 0xF8E060);
-    if (poor) { path({ { 180, 60 }, { 186, 66 }, { 183, 74 } }, 0x584028); fillB(216, 53, 22, 3, 0x886040); path({ { 217, 69 }, { 237, 54 } }, 0x886040, 2); }
-    fillB(24, 28, 124, 7, wgDim(0xF0F0F0, light)); fillB(24, 34, 124, 2, wgDim(0xD83830, light)); fillB(34, 36, 3, 46, 0x888888); fillB(134, 36, 3, 46, 0x888888); wgSign(86, 12, name, 0xF8E048, 0xA01818, 0, 2); wgPump(66, 82); wgPump(98, 82);
+// ------------------------------------------------------------------ the country at the road
+enum { WG_HOMES, WG_CORN, WG_WOODS, WG_DESERT, WG_GRAVY };
+static int wgLand(float miles) { return miles < 400 ? WG_HOMES : miles < 1000 ? WG_CORN : miles < 1290 ? WG_WOODS : miles < 1890 ? WG_DESERT : WG_GRAVY; }
+static u32 wgField(int land, bool night) {
+    const u32 c = land == WG_DESERT ? HO : land == WG_GRAVY ? hi(HO, HK, HI_FEW) : (u32)HG; return night ? hi(c & 15, HK, HI_HALF) : c;
 }
-static void wgGround(const WgLand& l, int light) { wgSky(l, light, 0); wgHills(100, 46, 74, 30, wgDim(l.far_, light), wgDim(mixu(l.far_, 0xFFFFFF, .25f), light), 21); wgHills(40, 60, 80, 18, wgDim(l.hill, light), wgDim(mixu(l.hill, 0xFFFFFF, .2f), light), 22); fillB(0, 78, WG_W, 30, wgDim(l.ground, light)); }
+static void wgFar(int land, float scroll) {                  // what is at the end of the country: a strip from 12 to 30
+    for (int x = 0; x < WG_W; x++) {
+        const float u = x - scroll; auto n = [&](float size, int seed) { return pnoise(u / size + 900, .5f, 4096, 4096, seed); };
+        int top = 28; u32 c = HV, snow = HW; float lit = n(9, 5);
+        if (land == WG_HOMES) { const int i = (int)floorf(u / 34), k = imod((int)floorf(u), 34); top = 22 - (int)(hash2(i, 1, 3) % 5) + abs(k - 17) / 3 + (k > 30 ? 9 : 0); lit = k < 17 ? 1.f : 0.f; }
+        else if (land == WG_CORN) { top = 25 - (int)(n(50, 7) * 5); c = HG; snow = HG; const int k = imod((int)floorf(u), 190); if (k > 60 && k < 72) { top = 13; c = HW; snow = HW; } if (k > 74 && k < 102) { top = 19 + abs(k - 88) / 4; c = HV; snow = HV; } }
+        else if (land == WG_WOODS) { const int k = imod((int)floorf(u), 12); top = 17 + abs(k - 6) + (int)(n(40, 8) * 5); c = HG; snow = hi(HG, HW, HI_HALF); }
+        else if (land == WG_DESERT) { const float m = n(46, 9); top = m > .62f ? 13 : m > .5f ? 18 : m > .4f ? 24 : 27; c = HO; snow = HW; lit = n(7, 6); }
+        else { top = 27 - (int)(n(34, 10) * 14); c = HO; snow = hi(HO, HK, HI_HALF); }
+        const int ridge = top + 2 + (int)(lit * 7); fillB(x, top, 1, 31 - top, c); if (ridge < 31 && lit > .35f) fillB(x, top, 1, ridge - top, snow);
+    }
+}
+static void wgPine(int x, int y, float h, u32 c) { for (int i = 0; i < 3; i++) area({ { x - h * (.3f - i * .06f), y - h * (.12f + i * .25f) }, { x + h * (.3f - i * .06f), y - h * (.12f + i * .25f) }, { (float)x, y - h * (.5f + i * .25f) } }, c); fillB(x - 1, (int)(y - h * .14f), 3, (int)(h * .14f) + 1, HW); }
+static void wgCactus(int x, int y, float k, u32 c) {
+    auto r = [&](float u, float v, float w, float h) { fillB(x + (int)(u * k), y + (int)(v * k), std::max(2, (int)(w * k)), (int)(h * k) + 1, c); };
+    r(-3, -30, 6, 30); r(-11, -22, 4, 10); r(-11, -14, 9, 4); r(8, -27, 4, 11); r(2, -18, 9, 4);
+}
+static void wgCow(int x, int y) {
+    fillB(x, y - 13, 20, 8, HW); for (int i : { 1, 5, 14, 18 }) fillB(x + i, y - 5, 2, 5, HW); fillB(x + 4, y - 12, 6, 4, HK); fillB(x + 13, y - 9, 4, 3, HK); fillB(x - 7, y - 17, 8, 7, HW); fillB(x - 5, y - 15, 2, 2, HK); fillB(x - 7, y - 11, 4, 2, HV); fillB(x + 20, y - 12, 2, 7, HW);
+}
+static void wgBeside(int i, int x, int land) {               // one thing for every 96 dots
+    const int y = WG_HORIZON, r = hash2(i, 7, 3) % 6; static const char* const AD[] = { "GRAVYLAND", "TEETH", "LAST GAS", "THE HOLE", "SHRIMP", "TURN BACK", "EAT", "YARN", "WE ARE NOT LOST", "HELLO KEVIN" };
+    if (r == 0) { const char* s = AD[hash2(i, 9, 3) % 10]; const int w = wgWide(s) + 10; for (int p : { x - w / 3, x + w / 3 - 2 }) fillB(p, y - 13, 2, 13, HW); fillB(x - w / 2, y - 24, w, 11, HTW); wgLetters(x - w / 2 + 5, y - 21, s, HTK); return; }
+    switch (land) {
+    case WG_HOMES: if (r < 4) { fillB(x - 16, y - 15, 32, 15, HW); area({ { x - 20.f, y - 15.f }, { (float)x, y - 25.f }, { x + 20.f, y - 15.f } }, HV); fillB(x - 11, y - 11, 6, 5, HK); fillB(x + 5, y - 11, 6, 5, HK); fillB(x - 3, y - 9, 6, 9, HV); } else { fillB(x - 1, y - 8, 3, 8, HW); disc((float)x, y - 14.f, 10, 7, WG_LEAF); disc(x - 2.f, y - 16.f, 6, 4, HG); } break;
+    case WG_CORN: if (r == 1) wgCow(x, y); else for (int c = -30; c < 32; c += 10) {
+            const int h = 21 + (hash2(c, i, 5) % 4); fillB(x + c, y - h, 2, h, HG); fillB(x + c + 2, y - h + 6, 3, 6, HW); fillB(x + c, y - h - 2, 2, 2, HW);
+            for (int s : { -1, 1 }) bend({ (float)x + c, y - 5.f + s }, { x + c + s * 3.f, y - 15.f }, { x + c + s * 6.f, y - 9.f }, HG, 2);
+        } break;
+    case WG_WOODS: for (int c = -1; c < 2; c++) wgPine(x + c * 17 + r, y, 24.f + (r + c) % 3 * 3, c ? WG_LEAF : (u32)HG); break;
+    case WG_DESERT: if (r < 5) wgCactus(x, y, .7f, HG); else { disc((float)x, y - 4.f, 7, 5, HW); fillB(x - 4, y - 5, 3, 3, HK); fillB(x + 2, y - 5, 3, 3, HK); fillB(x - 3, y, 7, 1, HK); } break;
+    default: disc((float)x, y - 1.f, 15, 4, HO); disc(x + 2.f, y - 5.f, 2, 4, HW); disc(x - 6.f, y - 7.f, 2, 4, HW); break;   // it steams
+    }
+}
+// the road, somewhere on the way. Only the strip above the field and the field; what is written under it belongs to the page
+static void wgOnRoad(const WgTrip& t, float scroll, float time, bool goes, int fieldEnd = 110) {
+    const int land = wgLand(t.miles); const bool night = t.isNight(); const float s = wgFlip ? -scroll : scroll; fillB(0, 0, WG_W, WG_HORIZON, HK);
+    if (night) { for (int i = 0; i < 26; i++) fillB(hash2(i, 1, 9) % WG_W, hash2(i, 2, 9) % 13, 2, 1, HW); disc(40, 9, 9, 6, HW); disc(44, 8, 7, 5, HK); }
+    wgFar(land, s * .08f); const int first = (int)floorf(-s * .6f / 96) - 1; for (int i = first; i < first + 5; i++) wgBeside(i, (int)(i * 96 + s * .6f) + 30 + hash2(i, 6, 3) % 30, land);
+    fillB(0, WG_HORIZON - 1, WG_W, fieldEnd - WG_HORIZON + 1, wgField(land, night)); for (int i = 0; i < 14; i++) { const int x = imod((int)(hash2(i, 4, 5) % 300) + (int)s, 300) - 10, y = WG_HORIZON + 4 + i * 7 % 46; if (y < fieldEnd - 1) { fillB(x, y, 6, 1, HK); fillB(x + 2, y - 1, 2, 1, HK); } }
+    WgCar c; c.k = .78f; c.t = &t; c.roll = (wgFlip ? 1 : -1) * scroll / 6; c.bounce = goes && fmodf(time, .5f) < .12f; const int x = wgFlip ? 24 : 182; wgWagon(x, WG_HORIZON + 1, c);
+    if (goes) for (int i = 0; i < 3; i++) { const float f = fractf(time * 1.5f + i / 3.f); disc(wgFlip ? 20 - f * 16 : 264 + f * 16, WG_HORIZON - 7 - f * 7, 2 + f * 4, 1 + f * 3, f < .5f ? (u32)HW : WG_GRAY); }
+}
+static void wgTurned(const WgTrip& t, float time) { wgFlip = true; wgOnRoad(t, time * 90, time, true); wgFlip = false; }
+
+// ------------------------------------------------------------------ the pictures of the stops
+static void wgCloud(float x, float y, float s) {
+    disc(x, y, 17 * s, 4 * s, HW); disc(x - 7 * s, y - 3 * s, 8 * s, 5 * s, HW); disc(x + 5 * s, y - 5 * s, 9 * s, 6 * s, HW); disc(x + 14 * s, y - 1 * s, 8 * s, 3 * s, HW); disc(x + 2 * s, y + 3 * s, 14 * s, 2 * s, hi(HB, HW, HI_HALF));
+}
+static void wgSky(int down, int seed) {
+    fillB(0, 0, WG_W, down, HB); for (int i = 0; i < 5; i++) wgCloud(hashf(i, seed, 1) * 300 - 10, 8 + hashf(i, seed, 2) * (down - 26), .7f + hashf(i, seed, 3) * .8f);
+    fillB(0, down - 6, WG_W, 3, hi(HB, HW, HI_HALF)); fillB(0, down - 3, WG_W, 3, HW);
+}
+static void wgRidge(int base, int tall, int seed, u32 c, u32 shade) {   // hills with the light from the left
+    for (int x = 0; x < WG_W; x++) {
+        auto at = [&](int u) { return pnoise(u / 44.f, .5f, 4096, 4096, seed) * .75f + pnoise(u / 13.f, 1.5f, 4096, 4096, seed) * .25f; };
+        const int y = base - (int)(at(x) * tall); const bool dark = at(x + 5) < at(x); fillB(x, y, 1, base - y, dark ? shade : c); fillB(x, y, 1, 1, HK);
+    }
+}
+static void wgTufts(int y0, int y1, int n, int seed, u32 c, bool dark = true) {   // grass. The nearer, the longer
+    for (int i = 0; i < n; i++) {
+        const float v = hashf(i, 1, seed); const int x = hash2(i, 2, seed) % WG_W, y = y0 + (int)(v * (y1 - y0)), h = 2 + (int)(v * 6);
+        for (int b = -1; b < 2; b++) path({ { (float)x + b * 2, (float)y }, { x + b * (3.f + v * 3), (float)y - h + abs(b) } }, b || !dark ? c : (u32)HK);
+    }
+}
+static void wgTree(int x, int y, float s) {
+    area({ { x - 3 * s, (float)y }, { x - 2 * s, y - 26 * s }, { x + 3 * s, y - 26 * s }, { x + 5 * s, (float)y } }, HK); path({ { x - 1.f, (float)y }, { x - 1.f, y - 20 * s } }, HW, 2);
+    for (int i = 0; i < 22; i++) { const float a = hashf(i, x, 4) * TAU, r = sqrtf(hashf(i, x, 5)); const float cx = x + cosf(a) * r * 17 * s, cy = y - 37 * s + sinf(a) * r * 13 * s; disc(cx + 2, cy + 2, 7 * s, 5 * s, HK); disc(cx, cy, 6.4f * s, 4.4f * s, i % 3 ? WG_LEAF : (u32)HG); if (i % 4 == 0) disc(cx - 2, cy - 2, 2.4f * s, 1.6f * s, HW); }
+}
+// A box with a front, a side to the right that is in the shade, and a roof
+static void wgBlock(int x, int y, int w, int h, int d, u32 front, u32 side) {
+    fillB(x - 1, y - h - 1, w + 2, h + 2, HK); fillB(x + 1, y - h, w - 1, h, front);
+    area({ { x + w + 0.f, (float)y - h }, { x + w + (float)d, y - h - d * .35f }, { x + w + (float)d, y - d * .35f }, { x + w + 0.f, (float)y } }, side); path({ { x + w + (float)d, y - h - d * .35f }, { x + w + (float)d, y - d * .35f } }, HK, 2);
+}
+static void wgRoof(int x, int y, int w, int d, int rise, u32 c) {   // on a wgBlock whose top is at y
+    area({ { x - 6.f, y + 2.f }, { x + d * .5f, y - (float)rise }, { x + w + d * .6f, y - (float)rise }, { x + w + d + 4.f, y - d * .35f + 1 }, { x + w + 3.f, y + 2.f } }, HK);
+    area({ { x - 2.f, y + 1.f }, { x + d * .5f + 2, y - rise + 1.f }, { x + w + d * .6f - 2, y - rise + 1.f }, { x + w + 0.f, y + 1.f } }, c);
+}
+static void wgWindow(int x, int y, int w, int h) { fillB(x - 2, y - 1, w + 4, h + 2, HK); fillB(x, y, w, h, HW); fillB(x + 2, y + 1, w - 4, h - 2, HK); path({ { x + 3.f, y + h - 3.f }, { x + w * .6f, y + 2.f } }, HW, 2); }
+static void wgPump(int x, int y) {
+    fillB(x - 2, y - 41, 22, 42, HK); fillB(x, y - 40, 18, 40, HO); fillB(x + 2, y - 37, 14, 10, HW); for (int i = 0; i < 3; i++) fillB(x + 4, y - 35 + i * 3, 10, 1, HK); fillB(x + 2, y - 23, 14, 2, HW); fillB(x - 3, y - 2, 24, 4, HK); fillB(x - 1, y - 1, 20, 2, HW); disc(x + 9.f, y - 44.f, 7, 6, HK); disc(x + 9.f, y - 44.f, 5, 4.4f, HW);
+    bend({ x + 19.f, y - 26.f }, { x + 32.f, y - 2.f }, { x + 22.f, y - 30.f }, HK, 2);
+}
+static void wgStation(const char* name, bool poor) {
+    wgBlock(150, 116, 86, 46, 30, poor ? WG_BOARDS : (u32)HW, WG_SHADE); fillB(144, 68, 98, 5, HK); fillB(146, 69, 94, 3, HO); area({ { 240, 72 }, { 272, 61 }, { 272, 57 }, { 240, 68 } }, HK);
+    fillB(156, 79, 30, 22, HK); fillB(158, 80, 26, 20, HW); fillB(160, 81, 22, 18, HK); wgWindow(190, 80, 14, 18); fillB(211, 78, 18, 38, HK); fillB(213, 80, 14, 36, poor ? WG_GRAY : WG_BOARDS); fillB(223, 97, 2, 3, HK);
+    disc(171, 90, 7, 6, HW); fillB(163, 96, 17, 3, HW); fillB(166, 88, 3, 3, HK); fillB(173, 88, 3, 3, HK); fillB(168, 93, 7, 1, HK);   // he does not blink
+    if (poor) { path({ { 160, 97 }, { 183, 81 } }, HW, 3); path({ { 150, 84 }, { 156, 90 }, { 152, 100 }, { 158, 114 } }, HK, 2); }
+    fillB(34, 34, 4, 90, HK); fillB(34, 34, 2, 90, HW); wgSign(66, 24, name, 0, 2); wgPump(84, 126); wgPump(116, 122);
+}
+static void wgYarn(float cx, float cy, float r) {
+    disc(cx, cy, r + 2, r + 1, HK);
+    oval(cx, cy, r, r, [&](float u, float v, int, int) -> u32 {
+        const float turn = floorf((u * .7f + v * .4f + 2) * 2.2f); const int kind = imod((int)turn, 3); const float a = kind == 0 ? u + v * v * .5f : kind == 1 ? v - u * u * .4f : (u - v) * .8f;
+        const int strand = imod((int)floorf(a * r * .5f), 4); const float light = -u * .6f - v * .6f; if (strand == 0) return HK; if (light < -.45f) return hi(HV, HK, HI_HALF); return strand == 2 && light > .1f ? HW : HV;
+    });
+}
 static void wgFountain(float t) {                            // the only one
-    disc(236, 80, 58, 11, 0x585058); disc(236, 78, 56, 10, 0xD8D0C8); disc(236, 78, 51, 8, 0x8C4C18); disc(228, 77, 30, 4, 0xB87030);
-    fillB(231, 40, 11, 38, 0xC8C0B8); fillB(231, 40, 3, 38, 0xF0E8E0); disc(236, 42, 25, 5, 0xA8A098); disc(236, 40, 24, 5, 0xE0D8D0); disc(236, 40, 20, 3, 0x9C5820); fillB(233, 22, 7, 17, 0xC8C0B8);
-    area({ { 224, 13 }, { 248, 13 }, { 254, 9 }, { 250, 19 }, { 243, 24 }, { 229, 24 }, { 222, 19 } }, 0x504848); area({ { 225, 14 }, { 247, 14 }, { 252, 11 }, { 249, 18 }, { 242, 23 }, { 230, 23 }, { 223, 18 } }, 0xF0E8E0);   // a gravy boat on top
-    for (int s : { -1, 1 }) for (int i = 0; i < 26; i++) { const float f = fractf(i / 26.f + t * .8f), x = 236 + s * (6 + f * 34), y = 24 - 12 * f + 60 * f * f; disc(x, y, 1.8f, 2.2f, i % 3 ? 0x9C5820 : 0xD89048); }
+    disc(176, 128, 86, 18, HK); disc(176, 126, 83, 16, HW); disc(176, 127, 76, 12, HK); disc(176, 127, 74, 11, HO); for (int i = 0; i < 9; i++) fillB(112 + i * 14, 122 + (i * 5 + (int)(t * 3)) % 10, 10, 1, HK);
+    fillB(166, 74, 21, 52, HK); fillB(168, 74, 17, 52, HW); fillB(178, 74, 7, 52, WG_SHADE); disc(176, 78, 40, 8, HK); disc(176, 76, 38, 7, HW); disc(176, 76, 32, 4, HO);
+    area({ { 148, 34 }, { 196, 34 }, { 212, 24 }, { 206, 44 }, { 192, 58 }, { 160, 58 }, { 146, 46 } }, HK); area({ { 151, 36 }, { 196, 36 }, { 208, 28 }, { 203, 43 }, { 190, 56 }, { 162, 56 }, { 149, 45 } }, HW); area({ { 182, 36 }, { 196, 36 }, { 208, 28 }, { 203, 43 }, { 190, 56 }, { 178, 56 } }, WG_SHADE); bend({ 148, 38 }, { 126, 42 }, { 152, 52 }, HK, 3); fillB(170, 57, 12, 14, HK); fillB(172, 57, 8, 14, HW);   // a gravy boat on top
+    for (int s : { -1, 1 }) for (int i = 0; i < 40; i++) { const float f = fractf(i / 40.f + t * .5f), x = 176 + s * (18 + f * 46), y = 34 - 26 * f + 116 * f * f; disc(x, y, 3.4f, 3, HK); disc(x, y, 2.4f, 2.2f, i % 5 ? HO : HW); }
 }
 static void wgStopPicture(int stop, const WgTrip& t, float time) {
-    const float m = (float)WG_STOPS[stop].mile; const WgLand l = wgLand(m < 1 ? 0 : m); const int light = wgLight(t.hour); wgGround(l, light); int car = 24; bool road = true;
+    WgCar c; c.t = &t; c.edge = true; ClipTo k({ 0, 0, WG_W, WG_PIC });
     switch (stop) {
-    case 0: wgHouse(214, 80, 0xE8D8B8, 0x984838, light); fillB(248, 58, 34, 22, 0xE8D8B8); wgRect(251, 62, 28, 18, 0xF8F8F0, 0x908070); for (int i = 0; i < 3; i++) fillB(252, 66 + i * 5, 26, 1, 0xB0A890); wgTree(300, 80, false, light); wgHouse(12, 78, 0xB8D0D8, 0x586078, light); fillB(188, 74, 2, 8, 0x584028); wgRect(184, 68, 11, 7, 0x3868A8, 0x101828);
-        disc(64, 60, 3, 3, 0xF0B888); fillB(61, 63, 7, 10, 0xD86850); fillB(61, 73, 2, 6, 0x384878); fillB(66, 73, 2, 6, 0x384878); path({ { 68, 65 }, { 73, 60 + sinf(time * 5) * 3 } }, 0xF0B888, 2); break;
-    case 1: wgStation("GAS 'N' REGRET", light, false); break;
-    case 2: {   // the bridge goes on and on
-        fillB(0, 66, WG_W, 42, 0x3878B8); for (int i = 0; i < 40; i++) { const int y = 68 + hash2(i, 1, 6) % 38; fillB((hash2(i, 2, 6) + (int)(time * 6)) % WG_W, y, 7, 1, 0x88C0E8); } fillB(0, 62, 60, 46, l.ground);
-        for (int i = 0; i < 9; i++) { const float x = 60 + i * 34.f - i * i * .6f, h = 34 - i * 3.f; fillB((int)x, (int)(60 - h), 3, (int)h + 30 - i * 2, 0xB04030); if (i < 8) { const float n = 60 + (i + 1) * 34.f - (i + 1) * (i + 1) * .6f; bend({ x + 1, 60 - h }, { (x + n) / 2, 58 - h * .2f }, { n + 1, 63 - h }, 0xD86048); } }
-        fillB(40, 82, 280, 22, 0x606068); fillB(40, 81, 280, 2, 0xB04030); fillB(40, 103, 280, 2, 0x702018); wgRect(176, 44, 30, 40, 0xF0E0A0, 0x402010); wgRect(181, 51, 20, 14, 0x304050, 0x101010); disc(191, 60, 4, 4.5f, 0xF0B888); fillB(186, 54, 10, 3, 0x283860); fillB(172, 38, 38, 7, 0xD83830); wgLetters(182, 39, "TOLL", 0xFFFFFF); for (int i = 0; i < 9; i++) fillB(206 + i * 7, 72, 7, 3, i & 1 ? 0xF8F8F8 : 0xD83830); break; }
-    case 3: {   // yarn
-        for (int y = -36; y <= 36; y++) for (int x = -36; x <= 36; x++) if (x * x + y * y < 1290) { const float u = x / 36.f, v = y / 36.f; const int band = (int)floorf((u * .8f + v * .5f + 3) * 1.6f), s = band % 3 == 0 ? x * 2 + y : band % 3 == 1 ? x - y * 2 : x + y; const float b = ballLight(u, v); dot1(236 + x, 46 + y, imod(s, 5) == 0 ? shadeOf(b, { 0x601030, 0x982048, 0xC03060 }, x, y) : shadeOf(b, { 0x982048, 0xD84070, 0xF07898, 0xFFC0D0 }, x, y)); }
-        bend({ 262, 74 }, { 296, 88 }, { 312, 74 }, 0xD84070, 2); fillB(188, 80, 96, 3, 0x806040); wgSign(166, 56, "NO. 2", 0xF8F0D8, 0x801818, 18); break; }
-    case 4: wgHouse(196, 80, 0xF0C8D0, 0x785088, light); fillB(230, 54, 66, 26, wgDim(0xF0C8D0, light)); area({ { 226, 55 }, { 236, 44 }, { 290, 44 }, { 300, 55 } }, wgDim(0x785088, light)); for (int i = 0; i < 3; i++) { wgRect(238 + i * 19, 60, 13, 11, 0xF8E8A0, 0xFFFFFF); fillB(238 + i * 19, 60, 3, 9, 0xE880A0); fillB(248 + i * 19, 60, 3, 9, 0xE880A0); }
-        for (int i = 0; i < 9; i++) { const int x = 150 + i * 17; disc((float)x, 80, 3, 2, 0x388038); disc((float)x, 77, 2.2f, 2.2f, i % 3 ? 0xF05080 : 0xF8E050); } disc(180, 66, 3.4f, 3.6f, 0xF0B888); disc(180, 63, 5, 4, 0xC8C8D0); fillB(175, 70, 11, 11, 0xE05898); break;
-    case 5: {   // the road goes under a bridge, and so does the water
-        fillB(140, 30, 180, 26, 0xA8A098); fillB(140, 30, 180, 3, 0xD0C8C0); fillB(140, 55, 180, 2, 0x585450); for (int i = 0; i < 9; i++) fillB(146 + i * 20, 22, 2, 8, 0x787878); fillB(140, 22, 180, 2, 0x989898); fillB(140, 56, 18, 52, 0x888078); fillB(302, 56, 18, 52, 0x888078); fillB(158, 57, 144, 51, 0x181C28);
-        const int top = 100 - (int)(t.feet * 6); for (int y = top; y < WG_PH; y++) for (int x = 126 + (y - top) / 2; x < WG_W; x++) dot1(x, y, imod(x + y * 3 + (int)(time * 7), 23) < 5 && y % 4 == 0 ? 0xA0C8C0 : y == top ? 0x90B8B0 : 0x4C7870);
-        wgRect(231 - wgWide("MAX 12 FT") / 2 - 5, 38, wgWide("MAX 12 FT") + 10, 13, 0xF8D848, 0x201808); wgLetters(231 - wgWide("MAX 12 FT") / 2, 42, "MAX 12 FT", 0x201808); path({ { 262, top - 9.f }, { 266, top + 2.f }, { 286, top + 2.f }, { 290, top - 9.f }, { 262, top - 9.f } }, 0xC0C8D0); for (int i = 0; i < 4; i++) path({ { 268.f + i * 5, top - 9.f }, { 269.f + i * 4, top + 2.f } }, 0xC0C8D0); road = false; car = 10;
-        fillB(0, 82, 128, 22, 0x606068); for (int x = 0; x < 120; x += 36) fillB(x, 98, 18, 1, 0xF8E060); break; }
-    case 6: {
-        wgRect(160, 36, 150, 46, wgDim(0xE8C890, light), 0x402818); area({ { 152, 38 }, { 170, 20 }, { 300, 20 }, { 318, 38 } }, wgDim(0xA83028, light)); wgSign(235, 22, "ALL YOU CAN", 0xF8F0D8, 0xA01818, 0); wgSign(235, 6, "BUFFET", 0xF8E048, 0xA01818, 0, 2); for (int i = 0; i < 4; i++) { wgRect(168 + i * 27, 46, 20, 16, light ? 0xF8D860 : 0xA0D0E0, 0x402818); } wgRect(280, 46, 20, 36, 0x487898, 0x182838);
-        for (int i = 0; i < 5; i++) disc(174.f + i * 27, 58, 3, 3, 0xF0B888); break; }
-    case 7: disc(236, 78, 66, 16, 0x9C5C34); disc(236, 80, 60, 13, 0x603018); disc(236, 82, 54, 10, 0x180808); for (int i = 0; i < 15; i++) { const int x = 162 + i * 11; if (abs(x - 236) > 68) continue; const int y = 62 - (int)(4 * sinf(i * .21f)); fillB(x, y, 1, 9, 0xF0F0F0); fillB(x, y + 2, 11, 1, 0xC8C8C8); } wgSign(166, 42, "THE HOLE", 0xF8F0D8, 0x801818, 22); fillB(292, 54, 18, 24, 0xA83028); fillB(290, 51, 22, 4, 0xF0F0F0); wgLetters(296, 60, "$4", 0xF8F0C0, 1); break;
-    case 8: {
-        wgRect(150, 26, 160, 56, 0x58B8D8, 0x184858); fillB(150, 26, 160, 9, 0xF8F8F8); for (int i = 0; i < 16; i++) fillB(151 + i * 10, 27, 5, 7, 0xE04890); wgSign(230, 10, "CAR WASH", 0xF8E048, 0x1848A0, 0, 2); wgRect(164, 40, 60, 42, 0x101820, 0x184858);
-        for (int i = 0; i < 6; i++) { const float x = 170 + i * 10 + 2 * sinf(time * 6 + i); fillB((int)x, 41, 6, 40, i & 1 ? 0xE04890 : 0x3868C8); fillB((int)x + 1, 41, 1, 40, 0xF8F8F8); } for (int i = 0; i < 24; i++) { const float f = fractf(time * .3f + hashf(i, 3, 3)); disc(156 + hashf(i, 1, 3) * 90, 82 - f * 50, 1.f + i % 3, 1.f + i % 3, 0xE8F8FF); } wgRect(240, 46, 56, 20, 0xF8F8F8, 0x184858); wgLetters(247, 50, "WINDOWS!", 0xC01818); wgLetters(250, 58, "DELUXE $4", 0x1848A0); break; }
-    case 9: wgStation("LAST GAS", light, true); wgCactus(162, 82, light); break;
-    case 10: {
-        disc(226, 80, 92, 24, 0x606068); disc(226, 80, 90, 22, 0x707078); disc(226, 78, 46, 11, 0x508838); disc(226, 76, 44, 10, 0x68A848); for (int i = 0; i < 24; i++) { const float a = i * TAU / 24; fillB((int)(226 + 69 * cosf(a)), (int)(80 + 17 * sinf(a)), 5, 1, 0xF8F8F8); }
-        wgRect(219, 56, 15, 19, 0xB0A8A0, 0x484440); fillB(222, 38, 9, 18, 0x88A090); disc(226, 34, 4.4f, 4.8f, 0x88A090); path({ { 230, 42 }, { 239, 34 }, { 234, 32 } }, 0x88A090, 2); fillB(227, 33, 2, fmodf(time, 3) < .2f ? 1 : 2, 0x182018); for (int i = 0; i < 4; i++) { const int x = 150 + i * 50; wgSign(x, 40 + (i & 1) * 6, "EXIT", 0x207848, 0xFFFFFF, 14); } road = false; break; }
-    case 11: wgFountain(time); wgRect(8, 14, 142, 24, 0xA83028, 0x401008); wgLetters(20, 19, "GRAVYLAND", 0x401008, 3); wgLetters(19, 18, "GRAVYLAND", 0xF8E8A0, 3); fillB(14, 38, 4, 42, 0xD8D0C8); fillB(140, 38, 4, 42, 0xD8D0C8); for (int i = 0; i < 12; i++) { static const u32 SHIRT[] = { 0xD04848, 0x4878C8, 0xE8B040, 0x58A058 }; const float x = 158 + i * 13.f, y = 80; disc(x, y - 9, 2.6f, 2.8f, i % 4 == 1 ? 0xB07850 : 0xF0B888); fillB((int)x - 3, (int)y - 6, 6, 8, SHIRT[i & 3]); } break;
+    case 0:                                                  // the driveway
+        wgSky(76, 3); wgRidge(80, 20, 5, HG, WG_LEAF); fillB(0, 78, WG_W, 82, HG); wgBlock(22, 104, 40, 30, 14, WG_BOARDS, WG_SHADE); wgRoof(22, 74, 40, 14, 14, WG_STEEP); wgWindow(30, 82, 12, 10);
+        wgBlock(112, 112, 74, 40, 0, WG_BOARDS, WG_SHADE); wgBlock(186, 112, 60, 36, 22, HW, WG_SHADE); wgRoof(112, 72, 74, 22, 22, WG_SHADE); wgRoof(186, 76, 60, 22, 16, WG_GRAY); fillB(160, 42, 12, 16, HK); fillB(162, 43, 8, 14, WG_GRAY);
+        wgWindow(120, 82, 18, 14); fillB(150, 82, 18, 30, HK); fillB(152, 84, 14, 28, WG_SHADE); wgWindow(172, 84, 9, 10); fillB(192, 84, 48, 28, HK); for (int i = 0; i < 4; i++) fillB(194, 85 + i * 7, 44, 5, HW);
+        area({ { 190, 113 }, { 242, 113 }, { 268, 160 }, { 120, 160 } }, WG_GRAY); wgTree(268, 120, 1.1f); wgTufts(116, 160, 60, 4, HK); c.k = 1.02f; wgWagon(128, 150, c);
+        wgFigure(80, 122, 2, 1.1f, true, 6 + sinf(time * 5) * 4); fillB(56, 128, 4, 20, HK); fillB(48, 118, 22, 12, HK); fillB(50, 119, 18, 10, HW); fillB(66, 114, 3, 8, HK); wgBinny(14, 152); break;
+    case 1:                                                  // gas
+        wgSky(84, 7); wgRidge(90, 16, 6, HG, WG_LEAF); fillB(0, 90, WG_W, 20, HG); fillB(0, 108, WG_W, 52, WG_GRAY); fillB(0, 107, WG_W, 1, HK); wgStation("GAS 'N' REGRET", false);
+        fillB(20, 146, 216, 3, HW); disc(108, 138, 13, 3, HK); disc(104, 137, 5, 1, HW); wgBinny(244, 138); break;
+    case 2: {                                                // the bridge goes on and on, and the river does not
+        wgSky(62, 11); wgRidge(66, 14, 8, HW, WG_SHADE); fillB(0, 64, WG_W, 96, HB); for (int i = 0; i < 90; i++) { const int y = 66 + hash2(i, 1, 6) % 92, w = 4 + (y - 60) / 6; fillB(hash2(i, 2, 6) % WG_W, y, w, 1, i % 4 ? HW : HK); }
+        area({ { 0, 118 }, { 60, 96 }, { 78, 104 }, { 40, 160 }, { 0, 160 } }, WG_LEAF);
+        for (int i = 7; i >= 0; i--) { const float f = 1 / (1 + i * .55f), x = 266 - f * 190, top = 60 - f * 56, foot = 64 + f * 50; for (float o : { 0.f, 26 * f }) { fillB((int)(x + o) - 1, (int)top, (int)(6 * f) + 3, (int)(foot + 34 * f - top), HK); fillB((int)(x + o), (int)top + 1, std::max(2, (int)(5 * f)), (int)(foot + 30 * f - top), i & 1 ? HW : WG_GRAY); }
+            if (i < 7) { const float g = 1 / (1 + (i + 1) * .55f), x1 = 266 - g * 190, t1 = 60 - g * 56; bend({ x, top + 2 }, { (x + x1) / 2, 64 + g * 26 }, { x1, t1 + 2 }, HK, 2); for (int j = 1; j < 5; j++) { const float q = j / 5.f, hx = mixf(x, x1, q); path({ { hx, mixf(top, t1, q) + 34 * f * (1 - fabsf(q * 2 - 1)) }, { hx, 64 + mixf(f, g, q) * 50 } }, HK); } } }
+        area({ { 0, 124 }, { 262, 63 }, { 270, 63 }, { 120, 160 }, { 0, 160 } }, HK); area({ { 0, 128 }, { 262, 65 }, { 268, 65 }, { 112, 160 }, { 0, 160 } }, WG_GRAY); for (int i = 0; i < 7; i++) { const float f = 1 / (1 + i * .6f); path({ { 268 - f * 214, 64 + f * 88 }, { 268 - f * 170, 64 + f * 70 } }, HW, i < 2 ? 3 : 2); }
+        wgBlock(18, 134, 34, 46, 12, HW, WG_SHADE); fillB(12, 82, 56, 7, HK); fillB(14, 83, 52, 5, HO); wgWindow(24, 98, 20, 16); disc(34, 108, 4, 5, HW); fillB(29, 101, 11, 2, HW); wgSign(38, 70, "TOLL", 0, 1); fillB(56, 118, 60, 5, HK); for (int i = 0; i < 7; i++) fillB(58 + i * 8, 119, 8, 3, i & 1 ? HO : HW);
+        wgBinny(86, 152); break; }
+    case 3:                                                  // yarn
+        wgSky(80, 13); wgRidge(86, 14, 9, HG, WG_LEAF); fillB(0, 84, WG_W, 76, WG_LAWN); fillB(82, 26, 6, 104, HK); fillB(84, 26, 2, 104, HW); fillB(236, 26, 6, 104, HK); fillB(238, 26, 2, 104, HW); area({ { 72, 28 }, { 162, 2 }, { 252, 28 } }, HK); area({ { 80, 26 }, { 162, 4 }, { 244, 26 } }, WG_STEEP);
+        wgYarn(162, 84, 50); bend({ 200, 116 }, { 236, 142 }, { 272, 128 }, HK, 4); bend({ 200, 116 }, { 236, 142 }, { 272, 128 }, HV, 2); fillB(90, 128, 146, 6, HK); fillB(92, 129, 142, 3, HW); for (int i = 0; i < 12; i++) fillB(66 + i * 17, 124, 3, 16, HK); fillB(66, 130, 190, 2, HK);
+        wgSign(40, 62, "NO. 2", 60, 2); wgFigure(60, 150, 2, .8f, true); wgFigure(92, 152, 4, .8f, true); wgTufts(138, 160, 40, 3, HK); wgBinny(14, 154); break;
+    case 4:                                                  // Aunt Carol
+        wgSky(78, 17); wgRidge(84, 12, 4, HG, WG_LEAF); fillB(0, 82, WG_W, 78, HG); wgBlock(84, 118, 110, 48, 34, WG_BOARDS, WG_SHADE); wgRoof(84, 70, 110, 34, 32, WG_STEEP); fillB(190, 26, 14, 24, HK); fillB(192, 27, 10, 22, WG_GRAY); for (int i = 0; i < 3; i++) disc(198.f + i * 7, 20.f - i * 6, 4.f + i * 2, 3.f + i, HW);
+        for (int x : { 94, 160 }) { wgWindow(x, 82, 24, 20); area({ { x + 1.f, 82 }, { x + 11.f, 82 }, { x + 1.f, 100 } }, HV); area({ { x + 23.f, 82 }, { x + 13.f, 82 }, { x + 23.f, 100 } }, HV); } fillB(130, 80, 20, 38, HK); fillB(132, 82, 16, 36, HV); disc(144, 101, 2, 2, HW);
+        area({ { 132, 119 }, { 150, 119 }, { 172, 160 }, { 118, 160 } }, WG_GRAY); for (int i = 0; i < 28; i++) { const int x = i * 10 + 2; if (x > 112 && x < 170) continue; fillB(x, 131, 7, 20, HK); fillB(x + 2, 132, 4, 18, HW); fillB(x + 3, 130, 2, 2, HW); } fillB(0, 138, 114, 2, HW); fillB(172, 138, 108, 2, HW);
+        for (int i = 0; i < 26; i++) { const int x = 4 + i * 11; if (x > 108 && x < 174) continue; const int y = 125 + i * 7 % 5; fillB(x, y, 1, 7, HK); disc((float)x, (float)y - 1, 4, 3, HK); disc((float)x, (float)y - 1, 3, 2, i % 3 ? HV : HW); } wgFigure(196, 130, 4, 1.05f, true); wgTufts(152, 160, 30, 8, HK, false); wgBinny(82, 158); break;
+    case 5: {                                                // the road goes under a bridge, and so does the water
+        wgSky(44, 19); area({ { 0, 160 }, { 0, 60 }, { 48, 44 }, { 70, 160 } }, WG_LEAF); area({ { 280, 160 }, { 280, 52 }, { 236, 44 }, { 218, 160 } }, WG_LEAF); fillB(0, 26, WG_W, 32, HK); fillB(0, 28, WG_W, 27, HW); fillB(0, 44, WG_W, 11, WG_GRAY); fillB(0, 34, WG_W, 1, HK); for (int i = 0; i < 15; i++) { fillB(4 + i * 20, 12, 4, 15, HK); fillB(5 + i * 20, 13, 2, 14, HW); } fillB(0, 12, WG_W, 3, HK); fillB(0, 13, WG_W, 1, HW);
+        fillB(36, 56, 26, 104, HK); fillB(38, 57, 21, 103, HW); fillB(50, 57, 9, 103, WG_SHADE); fillB(218, 56, 26, 104, HK); fillB(220, 57, 21, 103, HW); fillB(220, 57, 12, 103, WG_SHADE); fillB(61, 58, 158, 102, HK);
+        const int top = 118 - (int)(t.feet * 6); for (int y = top; y < WG_PIC; y++) fillB(0, y, WG_W, 1, HB); for (int i = 0; i < 80; i++) { const int y = top + 1 + hash2(i, 1, 8) % (WG_PIC - top - 1), w = 5 + (y - top) / 5; fillB(imod((int)(hash2(i, 2, 8) % 300) + (int)(time * (3 + i % 4)), 300) - 10, y, w, 1, i % 3 ? HW : HK); }
+        wgSign(140, 32, "MAX 12 FT", 0, 2); path({ { 150, top - 16.f }, { 158, top - 16.f }, { 164, top + 3.f } }, HW, 2); area({ { 160, top - 12.f }, { 196, top - 14.f }, { 190, top + 3.f }, { 165, top + 3.f } }, HW); for (int i = 0; i < 5; i++) path({ { 167.f + i * 6, top - 12.f }, { 169.f + i * 5, top + 2.f } }, HK, 2); fillB(162, top - 6, 32, 1, HK);
+        area({ { 0, 136 }, { 62, 128 }, { 104, 160 }, { 0, 160 } }, HK); area({ { 0, 139 }, { 60, 131 }, { 98, 160 }, { 0, 160 } }, WG_GRAY); path({ { 6, 156 }, { 34, 148 } }, HW, 3); wgBinny(12, 146); break; }
+    case 6:                                                  // the buffet at the crossing
+        wgSky(80, 23); wgRidge(86, 14, 12, HG, WG_LEAF); fillB(0, 84, WG_W, 76, WG_LAWN); wgBlock(70, 116, 138, 38, 34, HW, WG_SHADE); area({ { 58, 80 }, { 82, 56 }, { 232, 56 }, { 250, 70 }, { 214, 80 } }, HK); area({ { 64, 78 }, { 84, 58 }, { 214, 58 }, { 208, 78 } }, WG_ROCK);
+        for (int i = 0; i < 4; i++) { wgWindow(78 + i * 25, 88, 18, 15); disc(87.f + i * 25, 99, 4, 5, HW); fillB(82 + i * 25, 102, 10, 1, HW); } fillB(182, 86, 20, 30, HK); fillB(184, 88, 16, 28, WG_BOARDS); wgSign(136, 63, "ALL YOU CAN", 0, 2);
+        fillB(24, 20, 5, 100, HK); fillB(26, 20, 2, 100, HW); wgSign(50, 14, "BUFFET", 0, 2);        area({ { 0, 132 }, { 280, 122 }, { 280, 136 }, { 0, 150 } }, HK); area({ { 0, 134 }, { 280, 124 }, { 280, 134 }, { 0, 148 } }, WG_GRAY); area({ { 150, 118 }, { 170, 118 }, { 250, 160 }, { 196, 160 } }, WG_GRAY); path({ { 0, 141 }, { 150, 135 } }, HW, 2); path({ { 164, 122 }, { 222, 160 } }, HW, 2); wgFigure(114, 128, 0, .7f, true); wgFigure(130, 128, 4, .7f, true); wgFigure(148, 127, 0, .7f, true); wgBinny(20, 128); break;
+    case 7:                                                  // a hole
+        wgSky(70, 29); wgRidge(78, 26, 14, HO, WG_ROCK); fillB(0, 76, WG_W, 84, WG_SAND); disc(150, 122, 112, 30, HK); disc(150, 121, 109, 28, HO); disc(150, 123, 104, 26, WG_ROCK); disc(150, 126, 98, 23, HK);
+        for (int i = 0; i < 26; i++) { const float a = .35f + i * .1f; path({ { 150 - cosf(a) * 97, 126 + sinf(-a) * 22 }, { 150 - cosf(a) * 90, 134 + sinf(-a) * 18 } }, HW, 2); }
+        for (int i = 0; i < 17; i++) { const float a = PI_ + .3f + i * .16f, x = 150 + cosf(a) * 116, y = 120 + sinf(a) * 33; fillB((int)x - 1, (int)y - 15, 5, 17, HK); fillB((int)x, (int)y - 14, 2, 15, HW); if (i < 16) { const float b = a + .16f; path({ { x, y - 11 }, { 150 + cosf(b) * 116, 109 + sinf(b) * 33 } }, HK, 3); path({ { x, y - 10 }, { 150 + cosf(b) * 116, 110 + sinf(b) * 33 } }, HW, 1); } }
+        wgFigure(108, 92, 0, .8f, true); wgFigure(126, 91, 1, .8f, true); wgFigure(142, 90, 3, .8f, true); wgSign(62, 34, "THE HOLE", 36, 2); wgBlock(226, 88, 34, 38, 14, HW, WG_SHADE); area({ { 218, 52 }, { 242, 38 }, { 278, 46 }, { 268, 54 } }, HK); wgWindow(232, 58, 20, 12); wgSign(243, 78, "$4", 0, 1); wgBinny(4, 104); break;
+    case 8:                                                  // the car wash
+        wgSky(76, 31); wgRidge(82, 18, 15, HO, WG_ROCK); fillB(0, 80, WG_W, 80, WG_SAND); wgBlock(96, 132, 122, 74, 40, HW, WG_SHADE); fillB(92, 54, 130, 8, HK); fillB(94, 55, 126, 6, HB); area({ { 220, 62 }, { 262, 47 }, { 262, 40 }, { 220, 54 } }, HK); wgSign(156, 40, "CAR WASH", 0, 2);
+        fillB(106, 72, 74, 60, HK); for (int i = 0; i < 9; i++) { const float x = 110 + i * 8 + 2 * sinf(time * 5 + i); fillB((int)x, 73, 5, 56, i & 1 ? HB : HW); } fillB(106, 72, 74, 3, HK); wgSign(200, 74, "$4", 0, 1); fillB(188, 92, 24, 26, HK); fillB(190, 93, 20, 24, WG_BOARDS);
+        area({ { 0, 140 }, { 104, 132 }, { 184, 132 }, { 150, 160 }, { 0, 160 } }, WG_GRAY); c.k = .8f; c.roll = time; wgWagon(66, 146, c); for (int i = 0; i < 26; i++) { const float f = fractf(time * .22f + hashf(i, 3, 3)), r = 2.f + i % 4, x = 96 + hashf(i, 1, 3) * 100, y = 136 - f * 74; disc(x, y, r + 1, r, HB); disc(x, y, r - 1, r - 1, HW); } wgCactus(258, 134, 1.2f, HK); wgBinny(14, 134); break;
+    case 9:                                                  // last gas
+        wgSky(84, 37); wgRidge(92, 34, 16, HO, WG_ROCK); fillB(0, 90, WG_W, 70, WG_SAND); wgStation("LAST GAS", true); area({ { 0, 128 }, { 280, 124 }, { 280, 146 }, { 0, 154 } }, WG_GRAY); path({ { 0, 141 }, { 280, 135 } }, HW, 2); wgCactus(20, 124, 1.3f, HK); wgCactus(262, 158, 1.1f, HK); wgBinny(222, 142);
+        disc(180, 152, 9, 4, HW); fillB(176, 149, 3, 2, HK); fillB(182, 149, 3, 2, HK); path({ { 188, 150 }, { 200, 146 } }, HW, 2); break;
+    case 10:                                                 // the roundabout
+        wgSky(58, 41); wgRidge(66, 14, 17, HG, WG_LEAF); fillB(0, 64, WG_W, 96, WG_LAWN); area({ { 0, 96 }, { 280, 96 }, { 280, 112 }, { 0, 112 } }, WG_GRAY); area({ { 120, 64 }, { 156, 64 }, { 176, 160 }, { 96, 160 } }, WG_GRAY); disc(140, 108, 112, 38, HK); disc(140, 108, 109, 36, WG_GRAY); for (int i = 0; i < 22; i++) { const float a = i * TAU / 22; fillB((int)(140 + 82 * cosf(a)) - 4, (int)(108 + 26 * sinf(a)), 9, 2, HW); }
+        disc(140, 106, 56, 18, HK); disc(140, 105, 53, 16, HG); wgTufts(98, 116, 22, 5, HK, false); fillB(120, 82, 41, 26, HK); fillB(122, 83, 37, 24, HW); fillB(144, 83, 15, 24, WG_SHADE); fillB(116, 104, 49, 5, HK); fillB(118, 105, 45, 3, HW);
+        wgFigure(140, 82, 0, 1.25f, true, 4); if (fmodf(time, 3) < .2f) fillB(135, 32, 12, 3, HW); for (int i = 0; i < 4; i++) { const int x = i < 2 ? 30 : 250, y = i & 1 ? 122 : 58; wgSign(x, y, "EXIT", 14, 2); }
+        c.k = .55f; wgWagon(196, 138, c); wgBinny(66, 158); break;
+    case 11:                                                 // Gravyland
+        wgSky(92, 43); wgRidge(96, 30, 18, HO, WG_ROCK); fillB(0, 94, WG_W, 66, WG_GRAY); wgFountain(time); fillB(10, 40, 9, 100, HK); fillB(12, 41, 5, 98, HW); fillB(104, 40, 9, 100, HK); fillB(106, 41, 5, 98, HW); disc(14, 38, 6, 5, HK); disc(14, 38, 4, 3.6f, HO); disc(108, 38, 6, 5, HK); disc(108, 38, 4, 3.6f, HO);
+        wgSign(61, 48, "GRAVYLAND", 0, 2); for (int i = 0; i < 6; i++) wgFigure(120 + i * 27, 156 + i % 2 * 3, (i * 2 + 1) % 5, .62f, true); for (int i = 1; i < WG_FAMILY; i++) if (t.who[i].alive) wgFigure(8 + i * 20, 157, i, .95f, true); wgFigure(108, 157, 0, .95f, true); break;
     }
-    if (road) wgRoadBed(light, 9); if (stop == 2) fillB(40, 103, 280, 2, 0x702018);
-    WgCar c; c.t = &t; c.sad = t.morale < 35; c.lights = light == 2; wgWagon(car, WG_ROAD + 6, c); if (stop != 11) wgBinny(stop == 5 ? 118 : 138, stop == 5 ? 84 : 100, time);
 }
-static void wgTurned(const WgTrip& t, float time) {          // she goes home. The picture is the road in a mirror
-    static std::vector<u32> q; q.resize(WG_W); WgTrip u = t; u.hour = 19; wgFlip = true; wgOnRoad(u, time * 90, time, true); wgFlip = false;
-    for (int y = 0; y < WG_PH; y++) { u32* r = SF->p + (size_t)y * SF->w; std::reverse(r, r + WG_W); }
+// a picture with its name, as it is shown when one arrives
+static void wgCaption(const str& a, const str& b) { fillB(0, WG_PIC, WG_W, 20, HTW); hiMid(WG_PIC + 2, a, true); hiMid(WG_PIC + 10, b, true); }
+
+// ------------------------------------------------------------------ a stone, as large as the screen
+static void wgStone(const WgGrave& g, const str& typed, bool typing, float time) {
+    fillB(0, 0, WG_W, WG_H, HK); const int foot = 158;
+    auto slab = [&](float in, u32 c) { area({ { 44 + in, (float)foot }, { 40 + in, 74 }, { 48 + in, 40 + in * .5f }, { 72 + in * .6f, 18 + in * .7f }, { 118, 7 + in * .7f }, { 168, 5 + in * .7f }, { 206 - in * .6f, 14 + in * .7f }, { 234 - in, 38 + in * .5f }, { 242 - in, 76 }, { 236 - in, (float)foot } }, c); };
+    slab(0, HW); { ClipTo k({ 0, 0, WG_W, foot }); for (int y = 4; y < foot; y++) for (int x = 40; x < 244; x++) { const float n = pnoise(x / 17.f, y / 11.f, 4096, 4096, 3), edge = std::max(fabsf(x - 141.f) / 100, fabsf(y - 84.f) / 78); if (n + edge > 1.42f && SF->p[(size_t)y * WG_W + x] == HW) dot1(x, y, n > .62f ? hi(HW, HK, HI_THICK) : WG_SHADE); } }
+    for (int i = 0; i < 9; i++) { const float x = 52.f + hash2(i, 1, 12) % 176, y = 14.f + hash2(i, 2, 12) % 24; path({ { x, y }, { x + 6, y + 3 }, { x + 9, y + 9 } }, HK, 2); }
+    // a smooth place for the words
+    for (int y = 34; y < 140; y++) { const int l = 62 + (int)(pnoise(y / 9.f, .5f, 4096, 4096, 7) * 10), r = 222 - (int)(pnoise(y / 8.f, 2.5f, 4096, 4096, 7) * 10); fillB(l - 2, y, 2, 1, HK); fillB(l, y, r - l, 1, HTW); fillB(r, y, 2, 1, HK); }
+    hiMid(42, "Here lies", true, 142); hiMid(52, g.name.substr(0, 21), true, 142); hiMid(66, "died of", true, 142); hiMid(74, g.cause, true, 142);
+    int y = 92; for (auto& l : hiWrap(typed + (typing && fmodf(time, .8f) < .5f ? "\x7F" : ""), 20)) { hiMid(y, l, true, 142); y += 9; }
+    path({ { 0, (float)foot }, { 279, (float)foot } }, HG); for (int i = 0; i < 90; i++) { const float x = (float)(hash2(i, 1, 13) % WG_W), h = 4.f + hash2(i, 2, 13) % (x < 52 || x > 230 ? 34 : 10), lean = hash2(i, 3, 13) % 17 - 8.f; bend({ x, (float)foot }, { x, foot - h * .6f }, { x + lean, foot - h }, i % 4 ? HG : HW, 1); }
 }
-static void wgStone(const WgGrave& g, const str& typed, bool typing, float time) {   // the whole screen
-    for (int y = 0; y < WG_H; y++) for (int x = 0; x < WG_W; x++) dot1(x, y, y < 128 ? shadeOf(y / 128.f, { 0x283060, 0x605890, 0xD08878 }, x, y) : (hash2(x / 2, y, 4) % 7 ? 0x48783C : 0x386030));
-    fillB(0, 118, WG_W, 10, 0x606068); fillB(0, 122, WG_W, 1, 0xC8B850); wgSign(284, 88, ("MI" + str("LE")).c_str(), 0x207848, 0xFFFFFF, 20); ut(284 - textW(UIB(), num(g.mile)) / 2, 74, num(g.mile), 0xFFFFFF, true);
-    disc(160, 170, 104, 12, 0x2C4828); auto slab = [](int in, u32 c) { disc(160, 62.f, 86.f - in, 44.f - in, c); fillB(74 + in, 62, 173 - in * 2, 106 - in, c); }; slab(0, 0x383840); slab(1, 0xC8C8D0); { ClipTo k({ 78, 20, 165, 150 }); slab(4, 0xA0A0AC); }
-    for (int i = 0; i < 160; i++) { const int x = 80 + hash2(i, 1, 7) % 160, y = 40 + hash2(i, 2, 7) % 126; fillB(x, y, 1 + i % 2, 1, i & 1 ? 0x9090A0 : 0xB4B4C0); } path({ { 232, 60 }, { 226, 70 }, { 230, 78 }, { 225, 86 } }, 0x686874);
-    auto mid = [](int y, const str& s, u32 c, bool b) { const int w = textW(b ? UIB() : UI(), s); ut(161 - w / 2, y + 1, s, 0xD8D8E0, b); ut(160 - w / 2, y, s, c, b); };
-    mid(40, "HERE LIES", 0x303038, false); mid(56, fitText(UIB(), g.name, 156), 0x181820, true); mid(74, fitText(UI(), "died of " + g.cause, 158), 0x303038, false); fillB(110, 92, 100, 1, 0x686874);
-    int y = 102; for (auto& l : wrapText(UI(), typed + (typing && fmodf(time, .8f) < .5f ? "_" : ""), 154)) { mid(y, l, 0x181820, false); y += 14; }
-    for (int i = 0; i < 5; i++) { const float x = 86.f + i * 37; path({ { x, 170 }, { x + 1, 162 } }, 0x386030); disc(x + 1, 161, 2.4f, 2.4f, i & 1 ? 0xF8E050 : 0xF080A0); }
+
+// ------------------------------------------------------------------ what one has, for the list of it
+static void wgThing(int ware, int x, int y) {                // about 40 x 28, y: where it stands
+    switch (ware) {
+    case WS_GAS: fillB(x + 4, y - 24, 26, 24, HO); fillB(x + 8, y - 30, 12, 3, HO); fillB(x + 8, y - 30, 2, 7, HO); fillB(x + 18, y - 30, 2, 7, HO); area({ { x + 26.f, y - 24.f }, { x + 36.f, y - 33.f }, { x + 38.f, y - 30.f }, { x + 30.f, y - 20.f } }, HW); path({ { x + 7.f, y - 20.f }, { x + 26.f, y - 4.f } }, HK, 2); path({ { x + 26.f, y - 20.f }, { x + 7.f, y - 4.f } }, HK, 2); break;
+    case WS_SNACKS: area({ { x + 2.f, (float)y }, { x + 4.f, y - 26.f }, { x + 24.f, y - 26.f }, { x + 26.f, (float)y } }, HW); for (int i = 0; i < 4; i++) fillB(x + 4 + i * 6, y - 27, 3, 3, HK); area({ { x + 6.f, y - 6.f }, { x + 14.f, y - 20.f }, { x + 22.f, y - 6.f } }, HO); fillB(x + 13, y - 14, 2, 2, HK); fillB(x + 11, y - 9, 2, 2, HK); disc(x + 34.f, y - 5.f, 7, 5, HO); disc(x + 34.f, y - 5.f, 3, 2, HK); break;
+    case WS_PATIENCE: fillB(x + 6, y - 30, 24, 3, HO); fillB(x + 6, y - 3, 24, 3, HO); area({ { x + 9.f, y - 27.f }, { x + 27.f, y - 27.f }, { x + 19.f, y - 15.f }, { x + 27.f, y - 3.f }, { x + 9.f, y - 3.f }, { x + 17.f, y - 15.f } }, HW); area({ { x + 11.f, y - 26.f }, { x + 25.f, y - 26.f }, { x + 21.f, y - 20.f }, { x + 15.f, y - 20.f } }, HK); break;
+    case WS_UNDERWEAR: for (int i = 0; i < 2; i++) { const float u = x + i * 12.f, v = y - i * 10.f; area({ { u, v - 14 }, { u + 26, v - 14 }, { u + 27, v - 7 }, { u + 17, v }, { u + 9, v }, { u - 1, v - 7 } }, HK); area({ { u + 2, v - 13 }, { u + 24, v - 13 }, { u + 24, v - 8 }, { u + 15, v - 1 }, { u + 11, v - 1 }, { u + 2, v - 8 } }, HW); fillB((int)u + 2, (int)v - 11, 23, 1, HB); } break;
+    default: disc(x + 18.f, y - 14.f, 17, 14, HW); disc(x + 18.f, y - 14.f, 15, 12, hi(HK, HW, HI_DOTS)); disc(x + 18.f, y - 14.f, 9, 7, HW); disc(x + 18.f, y - 14.f, 5, 4, HK); disc(x + 18.f, y - 14.f, 2, 2, HO); break;
+    }
+}
+// The way, from the right to the left. Dad has added a loop to it
+static PV wgWay(float miles) {
+    static const PV P[] = { { 256, 54 }, { 236, 66 }, { 214, 56 }, { 190, 74 }, { 176, 98 }, { 192, 112 }, { 204, 96 }, { 176, 84 }, { 146, 92 }, { 126, 72 }, { 100, 78 }, { 80, 100 }, { 56, 96 }, { 40, 116 }, { 24, 110 } };
+    const int n = (int)(sizeof P / sizeof *P) - 1; const float f = clampv(miles / WG_ALL, 0.f, 1.f) * n; const int i = std::min(n - 1, (int)f); return { mixf(P[i].x, P[i + 1].x, f - i), mixf(P[i].y, P[i + 1].y, f - i) };
+}
+static void wgMap(float miles, float time) {
+    fillB(8, 22, 264, 122, HW); fillB(10, 23, 260, 120, HK); { ClipTo k({ 12, 24, 256, 118 }); fillB(12, 24, 256, 118, HB);
+        area({ { 10, 60 }, { 30, 36 }, { 90, 30 }, { 150, 38 }, { 214, 28 }, { 270, 36 }, { 262, 92 }, { 244, 128 }, { 196, 138 }, { 150, 130 }, { 96, 142 }, { 40, 136 }, { 16, 116 } }, HW); area({ { 14, 61 }, { 32, 38 }, { 90, 32 }, { 150, 40 }, { 214, 30 }, { 266, 38 }, { 259, 91 }, { 242, 126 }, { 196, 136 }, { 150, 128 }, { 96, 140 }, { 42, 134 }, { 19, 115 } }, HK);
+        for (int i = 0; i < 9; i++) { const int x = 88 + i * 9 % 50, y = 46 + i * 5 % 22; area({ { x - 5.f, y + 4.f }, { (float)x, y - 4.f }, { x + 5.f, y + 4.f } }, HW); fillB(x, y, 3, 4, HK); } bend({ 222, 30 }, { 204, 74 }, { 226, 134 }, HB, 2); }
+    for (float m = 0; m < WG_ALL; m += 6) { const PV p = wgWay(m); if (m <= miles) fillB((int)p.x, (int)p.y, 3, 2, HO); else if ((int)(m / 6) % 4 < 2) fillB((int)p.x, (int)p.y, 2, 1, HW); }
+    for (auto& s : WG_STOPS) { const PV p = wgWay((float)s.mile); fillB((int)p.x - 3, (int)p.y - 2, 8, 6, HK); fillB((int)p.x - 2, (int)p.y - 1, 6, 4, s.mile <= miles ? HO : HW); }
+    const PV p = wgWay(miles); if (fmodf(time, .8f) < .5f) { path({ { p.x - 6, p.y - 5 }, { p.x + 6, p.y + 5 } }, HTW, 2); path({ { p.x + 6, p.y - 5 }, { p.x - 6, p.y + 5 } }, HTW, 2); }
 }
 
 // ------------------------------------------------------------------ the buffet
-static void wgFood(int f, int x, int y) {                    // y: where it stands
+static void wgFood(int f, int x, int y) {                    // y: where it stands. What is green should not be
+    const float X = (float)x, Y = (float)y;
     switch (f) {
-    case WF_HOTDOG: disc((float)x, y - 4.f, 11, 4, 0x804818); disc((float)x, y - 4.f, 10, 3.2f, 0xE0A858); disc((float)x, y - 6.f, 11, 2.4f, 0xB83828); path({ { x - 8.f, y - 6.f }, { x - 4.f, y - 7.f }, { (float)x, y - 6.f }, { x + 4.f, y - 7.f }, { x + 8.f, y - 6.f } }, 0xF8D830); break;
-    case WF_EGG: disc((float)x, y - 3.f, 9, 3, 0xB0B0A8); disc((float)x, y - 4.f, 8, 2.8f, 0xF8F8F0); disc((float)x, y - 5.f, 3.4f, 2, 0xF8A820); dot1(x - 1, y - 6, 0xFFE8A0); break;
-    case WF_PIE: area({ { x - 11.f, y - 7.f }, { x + 11.f, y - 7.f }, { x + 8.f, (float)y }, { x - 8.f, (float)y } }, 0x906030); disc((float)x, y - 7.f, 11, 4, 0xD89848); for (int i = -6; i <= 6; i += 4) path({ { x + i - 2.f, y - 6.f }, { x + i + 2.f, y - 9.f } }, 0x982040); break;
-    case WF_JELLO: disc((float)x, y - 1.f, 10, 2, 0xD8D8E0); area({ { x - 8.f, y - 1.f }, { x - 5.f, y - 12.f }, { x + 5.f, y - 12.f }, { x + 8.f, y - 1.f } }, 0xC01838); path({ { x - 5.f, y - 3.f }, { x - 3.f, y - 11.f } }, 0xFF90A0, 2); break;
-    case WF_CHICKEN: disc((float)x, y - 6.f, 10, 7, 0x8C4818); disc(x - 2.f, y - 7.f, 7, 5, 0xD08838); path({ { x + 7.f, y - 6.f }, { x + 13.f, y - 11.f } }, 0xF8F0E0, 2); disc(x + 14.f, y - 11.f, 1.6f, 1.6f, 0xF8F0E0); break;
-    case WF_SALAD: disc((float)x, y - 8.f, 10, 4, 0xF8F0C0); disc(x - 4.f, y - 10.f, 3, 2, 0xE8D888); disc(x + 3.f, y - 9.f, 3, 2, 0xFFFFF0); area({ { x - 11.f, y - 7.f }, { x + 11.f, y - 7.f }, { x + 6.f, (float)y }, { x - 6.f, (float)y } }, 0x3868A8); dot1(x, y - 11, 0x388038); break;
-    case WF_SHRIMP: bend({ x + 7.f, y - 10.f }, { x - 15.f, y - 12.f }, { x + 1.f, y - 1.f }, 0x58A030, 4); bend({ x + 7.f, y - 10.f }, { x - 13.f, y - 11.f }, { x + 1.f, y - 2.f }, 0xA0D858, 1); dot1(x + 7, y - 10, 0x101010); path({ { x + 9.f, y - 9.f }, { x + 14.f, y - 13.f } }, 0x58A030); break;
-    case WF_OLDEGG: disc((float)x, y - 3.f, 9, 3, 0x889078); disc((float)x, y - 4.f, 8, 2.8f, 0xC8D8A0); disc((float)x, y - 5.f, 3.4f, 2, 0x487828); break;
-    default: disc((float)x, y - 5.f, 10, 6, 0x486028); disc(x - 2.f, y - 6.f, 7, 4, 0x789038); disc(x + 3.f, y - 8.f, 2, 2, 0xF8F8E0); dot1(x + 3, y - 8, 0x101010); break;
+    case WF_HOTDOG: disc(X, Y - 4, 12, 4, HW); disc(X, Y - 6, 13, 3, HK); disc(X, Y - 6, 12, 2.4f, HO); break;
+    case WF_EGG: disc(X, Y - 4, 10, 4, HW); disc(X, Y - 5, 4, 2.4f, HO); break;
+    case WF_PIE: area({ { X - 12, Y - 7 }, { X + 12, Y - 7 }, { X + 8, Y }, { X - 8, Y } }, HW); disc(X, Y - 8, 13, 4, HO); for (int i = -8; i <= 6; i += 6) path({ { X + i, Y - 6 }, { X + i + 4, Y - 10 } }, HK, 2); break;
+    case WF_JELLO: area({ { X - 9, Y - 2 }, { X - 5, Y - 13 }, { X + 5, Y - 13 }, { X + 9, Y - 2 } }, HV); path({ { X - 5, Y - 4 }, { X - 3, Y - 11 } }, HW, 2); fillB(x - 11, y - 2, 22, 2, HW); break;
+    case WF_CHICKEN: disc(X - 2, Y - 7, 11, 7, HO); disc(X - 5, Y - 9, 4, 2, HW); path({ { X + 7, Y - 7 }, { X + 14, Y - 12 } }, HW, 3); disc(X + 15, Y - 12, 2.4f, 2.4f, HW); break;
+    case WF_SALAD: disc(X, Y - 9, 10, 4, HW); area({ { X - 12, Y - 8 }, { X + 12, Y - 8 }, { X + 7, Y }, { X - 7, Y } }, HB); fillB(x - 4, y - 11, 2, 2, HK); fillB(x + 3, y - 10, 2, 2, HK); break;
+    case WF_SHRIMP: bend({ X + 8, Y - 11 }, { X - 17, Y - 13 }, { X + 2, Y - 2 }, HG, 4); path({ { X + 10, Y - 10 }, { X + 15, Y - 14 } }, HG, 2); fillB(x + 7, y - 10, 2, 2, HK); break;
+    case WF_OLDEGG: disc(X, Y - 4, 10, 4, HG); disc(X, Y - 5, 4, 2.4f, HW); break;
+    default: disc(X, Y - 6, 11, 6, hi(HG, HK, HI_HALF)); disc(X - 3, Y - 8, 6, 3, HG); fillB(x + 2, y - 9, 4, 4, HW); fillB(x + 3, y - 8, 2, 2, HK); break;
     }
 }
 static void wgBuffetPicture(const WgBuffet& b, float time) {
-    for (int y = 0; y < 46; y++) for (int x = 0; x < WG_W; x++) dot1(x, y, x % 24 < 12 ? 0xE8C080 : 0xD8A868); fillB(0, 44, WG_W, 2, 0x804818);
+    fillB(0, 0, WG_W, WG_H, HK);
     // the man, and what he reads
-    const bool looks = b.man == WgBuffet::LOOKS; disc(160, 27, 11, 12, 0xE0A878); fillB(149, 13, 23, 8, 0xF8F8F8); fillB(147, 20, 27, 2, 0xC8C8C8); fillB(153, 26, 5, 4, 0xFFFFFF); fillB(163, 26, 5, 4, 0xFFFFFF); const int e = looks ? (b.hx < 130 ? -1 : b.hx > 190 ? 1 : 0) : 0; fillB(155 + e, 27, 2, 3, 0x101010); fillB(165 + e, 27, 2, 3, 0x101010); fillB(152, 23, 7, 2, 0x402818); fillB(162, 23, 7, 2, 0x402818); fillB(156, 34, 9, 1, 0x803020);
-    const int shake = b.man == WgBuffet::RUSTLES ? ((int)(time * 30) & 1 ? 1 : -1) : 0, py = looks ? 36 : 14 + (b.man == WgBuffet::RUSTLES ? 4 : 0); fillB(128 + shake, py, 64, 32, 0x484038); fillB(129 + shake, py + 1, 62, 31, 0xF0ECE0); fillB(159 + shake, py + 1, 2, 31, 0xB8B0A0); wgLetters(134 + shake, py + 4, "NEWS", 0x181818); for (int i = 0; i < 6; i++) { fillB(134 + shake, py + 12 + i * 3, 21, 1, 0x908878); fillB(165 + shake, py + 5 + i * 4, 21 - i % 3 * 4, 1, 0x908878); }
-    fillB(0, 46, WG_W, WG_H - 46, 0x8890A0);
-    for (int r = 0; r < 3; r++) { const int y = b.rowY(r); fillB(0, y - 30, WG_W, 30, 0x384050); for (int x = 0; x < WG_W; x += 4) dot1(x + (y & 1), y - 29, 0xF8D880); fillB(0, y, WG_W, 6, 0xC8D0D8); fillB(0, y, WG_W, 1, 0xFFFFFF); fillB(0, y + 5, WG_W, 3, 0x505868); const int s = imod((int)(b.t * b.speed(r)), 12); for (int x = s - 12; x < WG_W; x += 12) fillB(x, y + 2, 6, 1, 0x8890A0); }
+    const bool looks = b.man == WgBuffet::LOOKS; disc(140, 22, 13, 13, HW); fillB(126, 4, 29, 9, HW); fillB(124, 12, 33, 1, HK); const int e = looks ? (b.hx < 115 ? -2 : b.hx > 165 ? 2 : 0) : 0;
+    for (int s : { 131, 143 }) { fillB(s, 19, 7, 5, HK); fillB(s + 2, 20, 4, 3, HTW); fillB(s + 3 + e / 2, 20, 2, 3, HTK); fillB(s - 1, 16, 9, 2, HK); } fillB(135, 29, 11, 2, HK);
+    const int shake = b.man == WgBuffet::RUSTLES ? ((int)(time * 30) & 1 ? 2 : -2) : 0, py = looks ? 34 : 12 + (shake ? 4 : 0); fillB(102 + shake, py, 76, 34, HK); fillB(104 + shake, py + 1, 72, 32, HTW); fillB(139 + shake, py + 1, 2, 32, HTK); wgLetters(110 + shake, py + 4, "NEWS", HTK, 1);
+    for (int i = 0; i < 6; i++) { fillB(110 + shake, py + 12 + i * 3, 24, 1, HTK); fillB(146 + shake, py + 5 + i * 4, 24 - i % 3 * 4, 1, HTK); } fillB(0, 46, WG_W, WG_H - 46, HK); fillB(0, 46, WG_W, 2, HO);
+    for (int r = 0; r < 3; r++) { const int y = b.rowY(r); fillB(0, y, WG_W, 5, HW); const int s = imod((int)(b.t * b.speed(r)), 14); for (int x = s - 14; x < WG_W; x += 14) fillB(x, y + 1, 6, 3, HK); }
     for (auto& i : b.v) wgFood(i.food, (int)i.x, b.rowY(i.row));
-    for (int r = 0; r < 3; r++) for (int i = 0; i < 5; i++) { const float f = fractf(time * .4f + i * .23f + r * .4f); const int x = 30 + i * 66 + (int)(3 * sinf(f * 9)), y = (int)(b.rowY(r) - 12 - f * 16); dot1(x, y, 0xC0C8D8); dot1(x, y - 1, 0xC0C8D8); }
-    fillB(0, 164, WG_W, 36, 0x282830); fillB(0, 164, WG_W, 1, 0x686878);
     // the tongs
-    const int x = (int)b.hx, y = (int)b.hy, open = b.snap > 0 ? 2 : 6; const u32 c = b.busy > .4f ? 0xD04040 : 0xE8F0F8; for (int s : { -1, 1 }) { path({ { (float)x, y - 34.f }, { x + s * (open + 4.f), y - 12.f }, { x + s * (float)open, (float)y } }, 0x282830, 3); path({ { (float)x, y - 34.f }, { x + s * (open + 4.f), y - 12.f }, { x + s * (float)open, (float)y } }, c, 2); }
-    if (b.held >= 0) wgFood(b.held, x, y + 6);
+    const float x = b.hx, y = b.hy, open = b.snap > 0 ? 2.f : 7.f; for (int s : { -1, 1 }) for (int o : { 1, 0 }) path({ { x, y - 34 }, { x + s * (open + 4), y - 12 }, { x + s * open, y } }, o ? HK : b.busy > .4f ? HO : HW, o ? 5 : 3);
+    if (b.held >= 0) wgFood(b.held, (int)x, (int)y + 6);
 }
