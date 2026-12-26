@@ -1284,6 +1284,7 @@ static bool siteWanted(int k) {   // numbers in obj\selftest limit the site test
 static void selfTest(const std::string& part) {   // part: which tests this process runs (see runTests)
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); initItemState(); g_sgrid.clear(); const bool demo = part == "demo";
     if (part == "phys") { physTest(); return; }
+    if (part == "pause") { pauseTest(); return; }
     if (demo) { // what each fastener gives on a 3.5" x 3.5" patch between pairs of materials
       int pairs[5][2] = { { IT_2X4, IT_2X4 }, { IT_W8, IT_W8 }, { IT_2X4, IT_W8 }, { IT_2X4, IT_CMU }, { IT_2X4, IT_GLASS } };
       for (int pr = 0; pr < 5; pr++) { int a = addPiece(pairs[pr][0], ITEMS[pairs[pr][0]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false), b = addPiece(pairs[pr][1], ITEMS[pairs[pr][1]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false);
@@ -1407,6 +1408,7 @@ static void runTests() {
         LOG("======== %s (exit code %u, %.0f s in)", p.name.c_str(), (unsigned)code, (qnow() - t0) / 1000);
         FILE* f = fopen((obj + "test_" + p.name + ".txt").c_str(), "r"); if (f) { char b[2000]; while (fgets(b, sizeof b, f)) { size_t n = strlen(b); while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0; LOG("%s", b); } fclose(f); } } ps.clear(); };
     if (testFlag("selftest", 'p')) { launch("selftest", "phys", 8); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
+    if (testFlag("selftest", 'g')) { launch("selftest", "pause", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does anything stop in mid-air, at the frame rates people play at
     if (testFlag("selftest", 'c')) {   // just the big collapses, one at a time, with how busy the rest of the computer is
         const char* big[4] = { "all", "sky", "high", "tower" }; for (int k = 0; k < 4; k++) { FILETIME i0, k0, u0, i1, k1, u1; GetSystemTimes(&i0, &k0, &u0); Sleep(1000); GetSystemTimes(&i1, &k1, &u1);
             auto d = [](FILETIME a, FILETIME b) { return (double)(((unsigned long long)b.dwHighDateTime << 32 | b.dwLowDateTime) - ((unsigned long long)a.dwHighDateTime << 32 | a.dwLowDateTime)); };

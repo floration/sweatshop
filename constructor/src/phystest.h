@@ -13,6 +13,27 @@ static void whyAwake() {   // what keeps things from falling asleep, and a few o
     for (size_t k = 0; k < g_B.size(); k++) { const Body& b = g_B[k]; if (!b.alive || b.sleeping) continue; n++; const float R = tmax(0.1f, 0.5f * len(b.mx - b.mn)); if (len2(b.v) > .02f) fast++; if (len2(b.w) > .05f) spin++; if (len2(b.dv) > 9e-4f) dv++; if (len2(b.dw) * R * R > 9e-4f) dw++; if (b.anT < .05f) moved++; if (!any[k]) air++; if (!b.judged && (int)b.pcs.size() > BIG_BLOCK) unj++;
         if (shown < 4 && (k * 7919) % 13 == 0 && !b.pcs.empty()) { shown++; LOG("      %s: v %.3f w %.3f dv %.3f dw %.3f R %.2f still for %.2f s, y %.2f", ITEMS[g_P[b.pcs[0]].item].name, len(b.v), len(b.w), len(b.dv), len(b.dw), R, b.anT, b.x.y); } }
     LOG("      of %d awake: %d move fast, %d spin, %d going somewhere, %d turning over, %d not in place, %d touch nothing, %d big and not judged", n, fast, spin, dv, dw, moved, air, unj); }
+// Does anything stop in mid-air while a building comes down? Steps the way the game does at a given frame rate (and speed: .25
+// is slow motion), and counts things that were falling and stood still a frame later touching nothing, bad numbers caught, and
+// things that sleep with nothing next to them.
+static void pauseRun(int site, float fps, float speed, float secs) {
+    buildSite(site); physFrames(60); g_nanFixes = 0;
+    if (site == 32) for (int i = 0; i <= 5; i++) for (int j = 0; j < 4; j++) { const float z[4] = { 0, 264, 360, 624 }; blast(V(-15.24f + i * 6.096f, 1.8f, -24 + z[j] * INCH), 10); }
+    else if (site == 8) for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) blast(V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f), 15);
+    else blast(V(0, 1, -10), 50);
+    struct Was { u32 ser; float vy; }; std::vector<Was> was; float acc = 0, simmed = 0; const float step = 1.0f / 120; int halted = 0, worst = 0, worstAwake = 0, frames = 0; double t0 = qnow(); int floats = 0, slept = 0, looks = 0; float nextLook = 2;
+    while (simmed < secs) { const float dt = speed / fps; was.resize(g_B.size()); for (size_t k = 0; k < g_B.size(); k++) { const Body& b = g_B[k]; was[k].ser = b.alive && !b.sleeping ? b.ser : 0; was[k].vy = b.v.y; }
+        acc += dt; int n = 0; while (acc >= step && n < 5) { acc -= step; n++; } if (acc > step) acc = 0; const double s0 = g_simTime; simFrame(dt, n, step); simmed += (float)(g_simTime - s0); g_ev.clear(); frames++; if (frames > secs * fps / speed * 3) break;
+        std::vector<char> touch(g_B.size(), 0); for (const Contact& c : g_ct) { if (c.ba < (int)touch.size()) touch[c.ba] = 1; if (c.bb >= 0 && c.bb < (int)touch.size()) touch[c.bb] = 1; }
+        int h = 0, aw = 0; for (size_t k = 0; k < g_B.size(); k++) { const Body& b = g_B[k]; if (!b.alive) continue; if (!b.sleeping) aw++; if (k < was.size() && was[k].ser && was[k].ser == b.ser && was[k].vy < -2 && len2(b.v) < .01f) h++; } halted += h; worst = tmax(worst, h); worstAwake = tmax(worstAwake, aw);
+        if (simmed >= nextLook) { nextLook += 2; looks++; std::vector<char> sl(g_B.size(), 0); for (size_t k = 0; k < g_B.size(); k++) if (g_B[k].alive && g_B[k].sleeping) { sl[k] = 1; g_B[k].sleeping = false; }
+            rebuildDynGrid(); genContacts(0); std::vector<char> held(g_B.size(), 0); for (const Contact& c : g_ct) if (c.depth > -.03f) { held[c.ba] = 1; if (c.bb >= 0) held[c.bb] = 1; }
+            for (size_t k = 0; k < sl.size(); k++) if (sl[k]) { g_B[k].sleeping = true; slept++; if (!held[k]) floats++; } g_ct.clear(); } }
+    LOG("%s at %.0f fps%s: %d falling things stopped dead (at most %d in one frame, of up to %d moving), %d bad numbers caught, %d of %d sleepers hang in the air (%d looks), %.1f ms a frame", SITE_NAME[site], fps, speed < 1 ? " in slow motion" : "", halted, worst, worstAwake, g_nanFixes, floats, slept, looks, (qnow() - t0) / tmax(frames, 1));
+}
+static void pauseTest() {
+    pauseRun(8, 60, 1, 6); pauseRun(8, 165, 1, 6); pauseRun(8, 60, .25f, 6); pauseRun(8, 25, 1, 6); pauseRun(32, 60, 1, 8); pauseRun(32, 144, 1, 8); pauseRun(2, 240, 1, 6);
+}
 static void physTest() {
     // 1. a 6 m column leaning 5 degrees: how long until it lies down
     clearSite(); { const float L = 6; int pi = looseBox(IT_OAK8, V(L / 2, .15f, .15f), V(0, L / 2 * cosf(.0873f) + .15f * sinf(.0873f), 0), qmul(qaxis(V(0, 0, 1), -.0873f), orientQ(1, 0))); recomputeTopology();

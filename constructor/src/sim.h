@@ -1039,6 +1039,7 @@ static float crushLoad(const Piece& p) {
     const float s = tmax(p.strength, 0.05f) * (p.mat == MT_CONCRETE && p.rebar ? 4.0f : 1.0f); return tmax(200.0f, s * tmin(M.comp * b * c, 16 * M.MOR * b * c * c / 6 / a)); }
 static inline bool calmBody(const Body& b) { const float R = tmax(0.1f, 0.5f * len(b.mx - b.mn)); return len2(b.dv) < sqr(0.03f) && len2(b.dw) * R * R < sqr(0.03f); }
 static void physicsStep(float dt) {
+    if (!(dt > 1e-6f)) return;
     // forces
     for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); }   // gravity comes in the small steps below
     if (g_drive.on && g_drive.body >= 0 && g_B[g_drive.body].alive) {   // the bulldozer: tracks drive along its nose and won't slide sideways
@@ -1185,11 +1186,17 @@ static void physicsStep(float dt) {
     // whoever just fell asleep notes which bodies it lies on (n points from the first body to the second)
     if (slept) { auto on = [&](int up, int lo) { Body& u = g_B[up]; for (const RestOn& r : u.sup) if (r.body == lo) return; RestOn r = { lo, g_B[lo].ser, g_B[lo].x }; u.sup.push_back(r); };
         for (const Contact& c : g_ct) { if (c.ln <= 0) continue; int lo = c.bb >= 0 ? c.bb : c.pb >= 0 ? g_P[c.pb].body : -1; if (lo < 0 || lo == c.ba || !g_B[lo].alive || !g_B[c.ba].alive) continue;
-            if (c.n.y < -0.15f && was[c.ba] && g_B[c.ba].sleeping) on(c.ba, lo); else if (c.n.y > 0.15f && was[lo] && g_B[lo].sleeping) on(lo, c.ba); } }
+            if (c.n.y < -0.15f && was[c.ba] && g_B[c.ba].sleeping) on(c.ba, lo); else if (c.n.y > 0.15f && was[lo] && g_B[lo].sleeping) on(lo, c.ba); }
+        // held only from the sides, jammed in between others: then it hangs on all of those
+        static std::vector<char> under; under.assign(g_B.size(), 0); for (size_t bi = 0; bi < g_B.size(); bi++) if (!g_B[bi].sup.empty() || !g_B[bi].rest.empty()) under[bi] = 1;
+        for (const Contact& c : g_ct) if (c.ln > 0 && c.bb < 0 && c.pb < 0) under[c.ba] = 1;   // on the ground
+        for (const Contact& c : g_ct) { int o = c.bb >= 0 ? c.bb : c.pb >= 0 ? g_P[c.pb].body : -1; if (o < 0 || o == c.ba || !g_B[o].alive || !g_B[c.ba].alive) continue;
+            if (!under[c.ba] && was[c.ba] && g_B[c.ba].sleeping) on(c.ba, o); if (!under[o] && was[o] && g_B[o].sleeping) on(o, c.ba); }
+        for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (b.alive && b.sleeping && was[bi] && !under[bi] && b.sup.empty() && !b.sphere) { b.sleeping = false; b.sleepT = b.anT = b.farT = 0; } } }   // nothing holds it at all: no sleep
     // sleeping bodies keep pressing on what holds them; wake if that is gone
     for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || !b.sleeping) continue; bool lost = false;
         for (const RestLoad& r : b.rest) { if (r.piece >= (int)g_P.size()) { lost = true; break; } Piece& q = g_P[r.piece]; if (!q.alive || q.serial != r.serial || q.body >= 0) { lost = true; break; } q.Fst += r.f; q.Tst += cross(r.p - q.pos, r.f); }
-        for (const RestOn& r : b.sup) { const Body& o = g_B[r.body]; if (!o.alive || o.ser != r.ser || len2(o.x - r.x) > (g_heap ? 0.04f : 2e-4f)) { lost = true; break; } }
+        for (const RestOn& r : b.sup) { const Body& o = g_B[r.body]; if (!o.alive || o.ser != r.ser || len2(o.x - r.x) > (g_heap ? 2.5e-3f : 2e-4f)) { lost = true; break; } }
         if (lost) { g_wakes[1]++; wakeBody((int)bi); } }
     // filter the loads: a low-pass softens impacts (contact lasts ~20 ms, not one step), a hold keeps peaks for the frame solver
     float kl = tmin(1.0f, dt / 0.02f), kh = tmin(1.0f, dt / 0.08f);
@@ -1307,8 +1314,8 @@ static void simFrame(float dt, int steps, float stepDt) {
     topoIfDirty();
     // with thousands of things in motion one step per frame has to do (sleepers are cheap and don't count)
     { static bool coarse = false; int awake = 0; for (const Body& b : g_B) if (b.alive && !b.sleeping) awake++; coarse = awake > (coarse ? 1500 : 2500); const bool wasHeap = g_heap; g_heap = awake > (g_heap ? 1500 : 7000);
-      if (wasHeap && !g_heap) for (Body& b : g_B) if (b.alive && b.sleeping) for (RestOn& r : b.sup) if (g_B[r.body].alive && g_B[r.body].ser == r.ser) r.x = g_B[r.body].x;   // strict again from here on, without waking everything at once
- if (coarse) { stepDt *= steps; steps = 1; } }
+      if (wasHeap && !g_heap) for (Body& b : g_B) if (b.alive && b.sleeping) for (RestOn& r : b.sup) if (g_B[r.body].alive && g_B[r.body].ser == r.ser && len2(g_B[r.body].x - r.x) < 4e-4f) r.x = g_B[r.body].x;   // strict again from here on, without waking everything at once: only what would be left hanging
+      if (coarse && steps > 1) { stepDt *= steps; steps = 1; } }   // a frame shorter than a step has none at all: never make that a step of length zero, everything in it would lose its speed
     for (int s = 0; s < steps; s++) { physicsStep(stepDt); topoIfDirty(); }
     { double t = qnow(); dealDamage(); g_tm[4] += qnow() - t; } topoIfDirty();
     static float fireT = 0; fireT += dt; if (fireT > 0.1f) { double t = qnow(); fireStep(fireT); g_tm[5] += qnow() - t; fireT = 0; topoIfDirty(); }
