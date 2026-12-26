@@ -13,14 +13,14 @@ static const char* const PIP13[4][13] = {
     { "..###...###..", ".#####.#####.", "#############", "#############", "#############", "#############", ".###########.", "..#########..", "...#######...", "....#####....", ".....###.....", "......#......", "............." },
     { ".....###.....", "....#####....", "....#####....", "....#####....", ".###.###.###.", "#####.#.#####", "#############", "#####.#.#####", ".###..#..###.", "......#......", "......#......", ".....###.....", "....#####...." },
     { "......#......", ".....###.....", "....#####....", "...#######...", "..#########..", ".###########.", "#############", ".###########.", "..#########..", "...#######...", "....#####....", ".....###.....", "......#......" } };
-static bool pipIn(int s, float u, float v) {                 // the large ones, for the aces. -1..1 both ways
+// The large heart, row by row from the top: how far from the middle its right half begins and ends
+static const int HEART_ROWS = 29;
+static const signed char HEART31[HEART_ROWS][2] = {
+    { 5, 10 }, { 3, 12 }, { 2, 13 }, { 1, 14 }, { 1, 14 }, { 0, 15 }, { 0, 15 }, { 0, 15 }, { 0, 15 }, { 0, 15 }, { 0, 15 }, { 0, 15 }, { 0, 14 }, { 0, 14 }, { 0, 13 },
+    { 0, 13 }, { 0, 12 }, { 0, 11 }, { 0, 10 }, { 0, 9 }, { 0, 8 }, { 0, 7 }, { 0, 6 }, { 0, 5 }, { 0, 4 }, { 0, 3 }, { 0, 2 }, { 0, 1 }, { 0, 0 } };
+static bool heartIn(int i, int j) { j += HEART_ROWS / 2; return j >= 0 && j < HEART_ROWS && i >= HEART31[j][0] && i <= HEART31[j][1]; }
+static bool pipIn(int s, float u, float v) {                 // the other large ones, for the aces. -1..1 both ways
     auto ci = [](float a, float b, float r) { return a * a + b * b < r * r; };
-    if (s == 1) {                                            // two circles, and from each of them straight sides that touch it and meet in the tip
-        const float R = .53f, cx = .47f, cy = -.40f, tip = .97f, D = hypotf(cx, tip - cy), L2 = D * D - R * R, a = fabsf(u);
-        if (ci(a - cx, v - cy, R)) return true;
-        const float along = (a * cx + (tip - v) * (tip - cy)) / D, aside = fabsf(a * (tip - cy) - (tip - v) * cx) / D;
-        return along >= 0 && along <= L2 / D && aside <= along * R / sqrtf(L2);
-    }
     if (s == 3) return fabsf(u) + fabsf(v) < 1;              // 45 degrees, so every step of its edge is one dot
     if (s == 2) {                                            // three round leaves with air between them, on a stem that gets wide at the ground
         const float t = sat((v - .30f) / .68f);
@@ -29,12 +29,12 @@ static bool pipIn(int s, float u, float v) {                 // the large ones, 
     const float foot = sat((v - .5f) / .48f); if (v > .2f && v < .98f && fabsf(u) < .07f + .36f * foot * foot) return true;
     return ci(fabsf(u) - .46f, v - .20f, .47f) || (v > -1 && v < .28f && fabsf(u) < .92f * powf((v + 1) / 1.28f, 1.2f));
 }
-static void pip(int cx, int cy, int r, int s, bool flip = false) {   // r: 4 and 6 are drawn by hand
+static void pip(int cx, int cy, int r, int s, bool flip = false) {   // r: 4 for a corner, 6 for a number card, 15 for an ace
     const u32 ink = s & 1 ? 0xC81420 : 0x101014;
-    for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) {
+    for (int j = -r; j <= r; j++) for (int i = 0; i <= r; i++) {     // only the right half is worked out. The left one is its mirror, to the dot
         const int v = flip ? -j : j;
-        const bool on = r == 4 ? PIP9[s][v + 4][i + 4] == '#' : r == 6 ? PIP13[s][v + 6][i + 6] == '#' : pipIn(s, i / (r + .3f), v / (r + .3f));
-        if (on) dot1(cx + i, cy + j, ink);
+        const bool on = r == 4 ? PIP9[s][v + 4][i + 4] == '#' : r == 6 ? PIP13[s][v + 6][i + 6] == '#' : s == 1 ? heartIn(i, v) : pipIn(s, i / (r + .3f), v / (r + .3f));
+        if (on) { dot1(cx + i, cy + j, ink); dot1(cx - i, cy + j, ink); }
     }
 }
 

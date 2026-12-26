@@ -22,6 +22,9 @@ static void cardsTest() {
           writePng((L"test_results\\card_fronts_" + widen(num(page)) + L".png").c_str(), b.data(), W, H);
       } }
     { std::vector<u32> b((size_t)13 * 75 * 4 * 100, 0x0E6440); for (int c = 0; c < 52; c++) for (int y = 0; y < KH; y++) for (int x = 0; x < KW; x++) if (const u32 k = cardPic(c)[y * KW + x]; k != 0xFF000000) b[(size_t)(c / 13 * 100 + 2 + y) * 975 + c % 13 * 75 + 2 + x] = k; writePng(L"test_results\\card_deck.png", b.data(), 975, 400); }
+    // the aces: the left half of the big sign is the mirror of the right one, and it stands in the middle of the card
+    for (int c = 0; c < 52; c += 13) { const u32* q = cardPic(c); int n = 0, l = KW, r = 0; for (int y = 32; y < 65; y++) for (int x = 16; x < KW - 16; x++) { n += q[y * KW + x] != q[y * KW + KW - 1 - x]; if (q[y * KW + x] != 0xFFFFFF) { l = std::min(l, x); r = std::max(r, x); } } check(!n && l == KW - 1 - r, "the big sign of an ace is symmetrical"); }
+    { const int z = 10; std::vector<u32> b((size_t)4 * 40 * z * 40 * z); for (int y = 0; y < 40 * z; y++) for (int x = 0; x < 160 * z; x++) b[(size_t)y * 160 * z + x] = cardPic(x / (40 * z) * 13)[(28 + y / z) * KW + 15 + x / z % 40]; writePng(L"test_results\\card_aces.png", b.data(), 160 * z, 40 * z); }
     for (int c = 0; c < 52; c++) if (c % 13 >= 10) { const u32* q = cardPic(c); int n = 0; for (int i = 0; i < KW * KH; i++) n += q[i] != q[KW * KH - 1 - i]; check(n < 12, "a court card looks the same when it is turned"); }
 
     // the panel, from the menu bar
