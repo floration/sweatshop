@@ -29,7 +29,7 @@ static const ScGlyph SC_LETTERS[] = {
     { 'R', 78, "0 0 58 0 74 14 74 46 62 58 80 100 53 100 38 62 25 62 25 100 0 100|25 20 25 42 45 42 50 37 50 25 45 20" },
     { 'F', 58, "0 0 60 0 58 22 24 22 24 40 52 40 52 61 24 61 24 100 0 100" },
     { '-', 40, "0 42 40 42 40 62 0 62" },
-    { '^', 100, "6 0 36 0 76 78 90 78 90 100 60 100 43 60 24 100 0 100 31 36 23 20 6 20" },   // a lambda
+    { '^', 98, "0 0 32 0 52 42 70 0 98 0 64 66 72 84 72 112 62 126 40 126 30 112 30 84 38 66 14 22 0 22|47 84 55 84 58 90 58 106 54 111 48 111 44 106 44 90" },   // a lowercase gamma, its loop hangs below the line
 };
 struct ScInk {                                               // how far the next edge of a letter is, below zero inside. Sampled once
     struct Edge { float x0, y0, x1, y1; }; std::vector<Edge> e; int w = 0, h = 0; float step = 0; std::vector<float> d;
