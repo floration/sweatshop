@@ -69,6 +69,11 @@ CONTROLS
                    D step aside, Shift runs, Space, E, Ctrl or a click opens the exit (in
                    the east wall, under the red sign), P pauses, F2 starts again. After
                    the exit it says where to send the $20
+  World Leaders    you are the leader on the left. Any key goes past the two title screens.
+                   Type an angle, Enter, a velocity, Enter. 45 is halfway up, 90 straight
+                   up, 60 is a normal velocity. The arrow at the bottom is the wind. The
+                   other one misses twice, his third throw nearly always hits and his
+                   fourth always does. F2 brings two other leaders
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -132,7 +137,8 @@ BUILDING
   power button, with look only the icons, with sick only Binny's stomach and Hateris,
   with sound only the mixer and the sound card (muted), with bag only Face Baguette,
   with hoover only Hoover! (a bot cleans the kitchen six times), with room only Room (a
-  bot looks for the exit 24 times). The word music writes all .mid files again and plays
+  bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
+  in 150 cities). The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
@@ -238,6 +244,10 @@ WHERE THINGS ARE
   src\musiclib.h   all of them in one small piece for the exe
   web\games.txt    the web sites of the games. src\gamesite.h sets their pages, and
                    src\gamehelp.h is the Help menu that leads there
+  src\leaders.h    World Leaders: the cast, the screens, the sounds
+  src\leaders_play.h    its rules: the city as one bit per dot, how a pile flies, how the
+                   other leader aims and types. src\test_leaders.h plays it
+  assets\dos\      its font, Modern DOS 8x16 by Jayvee Enaguas (public domain, CC0)
   src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)

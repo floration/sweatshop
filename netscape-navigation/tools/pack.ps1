@@ -30,6 +30,8 @@ foreach ($f in $fonts.Split(' ')) {
 $text = ''
 foreach ($t in Get-ChildItem "$here\web\*.txt" | Sort-Object Name) { $text += [IO.File]::ReadAllText($t.FullName).Replace("`r", '') + "`n" }
 Write-Packed ([Text.Encoding]::ASCII.GetBytes($text)) "$here\obj\z\web.z"
+Write-Packed ([IO.File]::ReadAllBytes("$here\assets\dos\ModernDOS8x16.ttf")) "$here\obj\z\dos.z"
+$rc += 'DOS ZDOS "obj/z/dos.z"'
 $rc += 'WEB ZTEXT "obj/z/web.z"'
 $rc += 'MUSIC ZTEXT "obj/z/music.z"'
 # The screenshots on the sites of the games

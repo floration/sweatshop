@@ -2,7 +2,7 @@
 // it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
 #pragma once
 
-static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "hateris" };
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "hateris" };
 
 static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
 static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
@@ -24,7 +24,7 @@ static void helpLinks() {
         browse(s->url); frames(2); v = findW<Nav>(); const size_t had = WINS.size(); v->go("act:play:" + str(n)); frames(2); check(WINS.size() == had + 1 && WINS.back()->icon == n, str("the site starts ") + n); closeAll();
     }
     GS.hateris = 0; const size_t had = WINS.size(); playGame("hateris"); frames(2); check(WINS.size() == had + 1 && dynamic_cast<MsgWin*>(WINS.back().get()), "Hateris is not there before it was given back"); GS.hateris = 1; closeAll(); g_online = false;
-    LOGT("%d of 8 games know their site", good);
+    LOGT("%d of %d games know their site", good, (int)(sizeof GAMES_ / sizeof *GAMES_));
 }
 static void gameSites() {                                    // every page of them, as a picture
     int pages = 0; for (const char* n : GAMES_) if (const WebSite* s = gameSite(n)) for (int i = 0; i < (int)s->posts.size(); i++) { pageShot((str("game_") + n + (i ? num(i) : "")).c_str(), gamePageUrl(*s, i), 2600); pages++; }
@@ -52,5 +52,10 @@ static void takeShots() {
     { auto* w = (BagWin*)openGame("baguette"); while (!w->art->ok) Sleep(10); frames(4); key(VK_RETURN); frames(3); BagGame& b = w->b; b.st = BagGame::PLAY; b.x = MOUTH_AT.x - .6f; b.y = MOUTH_AT.y - 3.2f; b.vx = .5f; b.vy = 6; b.down[0] = b.down[1] = true; b.score = 418250; b.saver = 0; frames(1); takeShot("baguette", inside(w, w->w - 8, w->VH), .46f, 48, DI_DIFFUSE); closeAll(); }
     { auto* w = (HooverWin*)openGame("hoover"); while (!w->art->ok) Sleep(10); frames(4); key(VK_RETURN); frames(3); HvBot bot; HvGame& b = *w->g; while (b.permille() < 610) { bot.drive(b, 1 / 30.f); b.step(1 / 30.f); } b.ev.clear(); b.x = 4.9f; b.y = 2.9f; b.yaw = 3.3f; b.vx = b.vy = b.turn = 0; w->sayT = 0; frames(1); takeShot("hoover", inside(w, w->VW, w->VH), .47f, 48, DI_DIFFUSE); closeAll(); }
     { auto* w = (RoomWin*)openGame("room"); while (!w->art->ok) Sleep(10); frames(4); key(VK_RETURN); frames(110); RoomGame& b = *w->g; b.x = 2.9f; b.y = 2.4f; b.yaw = .52f; b.clock = 9; w->sayT = 0; frames(1); takeShot("room", inside(w, w->VW, w->VH), .47f, 48, DI_DIFFUSE); closeAll(); }
+    {   // a few rounds of throws, and one pile in the air
+        auto* w = (LeadersWin*)openGame("leaders"); frames(12); key(VK_SPACE); frames(12); key(VK_SPACE); frames(2); w->g = Rng(5); w->cast[0] = 0; w->cast[1] = 2; w->round();
+        auto throw_ = [&](int a, int v) { IN_.ch = num(a); frames(1); key(VK_RETURN); frames(1); IN_.ch = num(v); frames(1); key(VK_RETURN); frames(1); }; auto ours = [&] { int n = 0; while (!(w->turn == 0 && w->phase == LeadersWin::ASK) && w->winner < 0 && n++ < 3000) frames(1); };
+        throw_(50, 45); ours(); throw_(55, 55); ours(); if (w->winner < 0) { throw_(62, 66); frames(28); } takeShot("leaders", inside(w, WL_W, WL_H), .6f, 24, 0); closeAll();
+    }
     { auto* w = (HaterisWin*)openGame("hateris"); key(VK_RETURN); frames(2); for (int i = 0; i < 11 && w->st == HaterisWin::PLAY; i++) { hateBot(w->pit); if (w->pit.over) break; w->piece(); } frames(20); takeShot("hateris", whole(w), .7f, 48, 0); closeAll(); }
 }

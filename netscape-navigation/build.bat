@@ -18,6 +18,8 @@ rem Its lettering fonts. WantedPoster and Postmark (580 KB) are left out to keep
 set "FONTS=Hardpoint Runecarver Elderglyph Grimoire ArcaneSigil Cryptwick Dragonscale Starlane Ionframe Stitchface Bloodletter Voidrunner Nightcrawl NebulaSoft QuasarGrid Clawmark Telemetry ExoPanel Glitchmarket Synthskin Megacorp Chromejack BlackIce ApexLine BouncyCastle Tangram Toybox Jellybean Gumdrop NitroBurst InsertCoin HiScore GameOver SaloonDoor CommonGround VelvetRope SodaFountain CastIron NeonDiner FreshPaint Marshmallow Dumpling Chrysanthemum JazzCellar Skyscraper RevolvingDoor TightSqueeze MidnightRevue Heartstrings TallBit NameTile FlatBit PotatoStamp CutPaper TornPaper HighNoon DearFriend CrossStitch Thornbush VarsityBlock Lollipop KowloonRain Blueprint PokerChip GrandLobby Kingsmark"
 for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" copy /y "..\ggeocities\assets\fonts\%%f.ttf" "assets\fonts\%%f.ttf" >nul
 for %%f in (%FONTS%) do if not exist "assets\fonts\%%f.ttf" echo MISSING FONT %%f
+rem The font of World Leaders, out of the zip it came in.
+if not exist assets\dos\*.ttf powershell -NoProfile -ExecutionPolicy Bypass -File tools\dosfont.ps1 || (echo BUILD FAILED: no DOS font & exit /b 1)
 rem Fonts and the long texts in web\ go into the exe deflated, which saves 2 MB.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack.ps1 "%FONTS%" || (echo BUILD FAILED: could not pack the fonts and texts & exit /b 1)
 set "GLSLC="

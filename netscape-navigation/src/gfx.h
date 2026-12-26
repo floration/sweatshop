@@ -38,7 +38,8 @@ static void grip(int x, int y, int h) { fillB(x, y, 3, h, U_FACE); fillB(x, y, 3
 #include "icons98.h"
 
 // ------------------------------------------------------------------ text. The interface uses Dialtone, drawn below; web pages use what every PC had.
-enum { TF_UI, TF_TIMES, TF_ARIAL, TF_COMIC, TF_COURIER, TF_VERDANA, TF_GEORGIA, TF_IMPACT };
+enum { TF_UI, TF_TIMES, TF_ARIAL, TF_COMIC, TF_COURIER, TF_VERDANA, TF_GEORGIA, TF_IMPACT, TF_DOS };
+static std::wstring g_dosFont;                               // Modern DOS 8x16 by Jayvee Enaguas (CC0), picked by goochie. It has 16 as its size
 struct Gly { int w = 0, h = 0, ox = 0, adv = 0; std::vector<u8> b; };
 struct Face { int h = 12, asc = 9; Gly g[128]; };
 #include "font_dialtone.h"
@@ -51,7 +52,7 @@ static Face makeUi(int k, bool bold) {
 }
 static Face& face(int fam, int px, bool b = false, bool i = false) {
     static std::map<int, std::unique_ptr<Face>> C; int key = fam << 12 | px << 2 | (b ? 2 : 0) | (i ? 1 : 0); auto& q = C[key]; if (q) return *q; q.reset(new Face); if (fam == TF_UI) { *q = makeUi(std::max(1, px / 12), b); return *q; }
-    static const wchar_t* FN[] = { L"", L"Times New Roman", L"Arial", L"Comic Sans MS", L"Courier New", L"Verdana", L"Georgia", L"Impact" };
+    static const wchar_t* FN[] = { L"", L"Times New Roman", L"Arial", L"Comic Sans MS", L"Courier New", L"Verdana", L"Georgia", L"Impact", g_dosFont.c_str() };
     HDC dc = CreateCompatibleDC(0); HFONT f = CreateFontW(-px, 0, 0, 0, b ? 700 : 400, i, 0, 0, ANSI_CHARSET, OUT_TT_PRECIS, 0, NONANTIALIASED_QUALITY, 0, FN[fam]); HGDIOBJ of = SelectObject(dc, f); TEXTMETRICW tm; GetTextMetricsW(dc, &tm); int W = tm.tmMaxCharWidth + 24, H = tm.tmHeight; W = std::min(W, px * 4 + 24); q->h = H; q->asc = tm.tmAscent;
     BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); HGDIOBJ ob = SelectObject(dc, bm); SetTextColor(dc, 0xFFFFFF); SetBkMode(dc, TRANSPARENT);
     for (int c = 32; c < 127; c++) { memset(bits, 0, (size_t)W * H * 4); wchar_t wc = (wchar_t)c; TextOutW(dc, 8, 0, &wc, 1); GdiFlush(); SIZE z; GetTextExtentPoint32W(dc, &wc, 1, &z); const u32* p = (const u32*)bits; int x0 = W, x1 = -1; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (p[y * W + x] & 0xFF00) { x0 = std::min(x0, x); x1 = std::max(x1, x); } Gly& g = q->g[c]; g.adv = z.cx; if (x1 < 0) continue; g.w = x1 - x0 + 1; g.h = H; g.ox = x0 - 8; for (int y = 0; y < H; y++) for (int x = x0; x <= x1; x++) g.b.push_back((p[y * W + x] & 0xFF00) != 0); }

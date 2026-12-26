@@ -14,6 +14,7 @@ static struct State {
     long long bagTop = 0; int bagRank = 0, bagPlays = 0;   // Face Baguette
     int hvBest = 0, hvDone = 0, hvPlays = 0;                 // Hoover!: the best time in seconds, how many days were finished, how many begun
     int rmBest = 0, rmDone = 0, rmPlays = 0;                 // Room: the same
+    int wlWon = 0, wlLost = 0;                               // World Leaders
     int saver = 1, svWait = 1; str svText; Recipe svRec;   // saver: 0 none, 1 a different one every time, 2 the one in svRec; svWait in minutes
 } GS;
 static const char SEVEN[8] = "GOODBYE";
@@ -41,6 +42,7 @@ static void saveState() {
     L("baguette", num(GS.bagTop) + "\t" + num(GS.bagRank) + "\t" + num(GS.bagPlays));
     L("hoover", num(GS.hvBest) + "\t" + num(GS.hvDone) + "\t" + num(GS.hvPlays));
     L("room", num(GS.rmBest) + "\t" + num(GS.rmDone) + "\t" + num(GS.rmPlays));
+    L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
     for (size_t i = 0; i < GS.gifs.size(); i++) L("gif", num(GS.onPage[i]) + "\t" + recStr(GS.gifs[i])); for (auto& g : GS.guests) L("guest", enc(g)); for (auto& m : GS.marks) L("mark", enc(m.first) + "\t" + enc(m.second)); for (auto& q : GS.posts) for (auto& s : q.second) L("post", enc(q.first) + "\t" + enc(s)); for (auto& q : GS.books) for (auto& s : q.second) L("book", enc(q.first) + "\t" + enc(s));
     for (auto& g : GS.games) L("game", enc(g.slug) + "\t" + num(g.beat)); for (auto& m : GS.mail) L("mail", num(m.read) + "\t" + enc(m.from) + "\t" + enc(m.subj) + "\t" + enc(m.body)); int n = 0; for (auto& v : g_visited) if (n++ < 3000) L("seen", enc(v.first));
     writeSave(std::move(o));
@@ -55,6 +57,7 @@ static void loadState() {
         else if (k == "baguette") { GS.bagTop = std::max(0ll, atoll(f[1].c_str())); GS.bagRank = clampv(N(2), 0, 9); GS.bagPlays = std::max(0, N(3)); }
         else if (k == "hoover") { GS.hvBest = std::max(0, N(1)); GS.hvDone = std::max(0, N(2)); GS.hvPlays = std::max(0, N(3)); }
         else if (k == "room") { GS.rmBest = std::max(0, N(1)); GS.rmDone = std::max(0, N(2)); GS.rmPlays = std::max(0, N(3)); }
+        else if (k == "leaders") { GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }
         else if (k == "clock") g_clockShift = dayWrap(N(1));
         else if (k == "tube") { GS.mask = clampv(N(1), 0, 2); GS.cable = N(2) != 0; if (f.size() > 4) { GS.qual = clampv(N(3), 0, 3); GS.hdr = N(4) != 0; } if (f.size() > 5) GS.res = clampv(N(5), 0, NMODE - 1); } else if (k == "saver") { GS.saver = clampv(N(1), 0, 2); if (GS.saver == 2) GS.saver = 1; GS.svWait = clampv(N(2), 1, 60); if (f.size() > 3) GS.svText = dec(f[3]); } else if (k == "saverpic") { if (recOf(f, 1, GS.svRec) && svKind(GS.svRec[R_KIND]) && GS.svRec[R_TREND] < NWEB) GS.saver = 2; }
         else if (k == "piece") for (int i = 0; i < 7 && i < (int)f[1].size(); i++) GS.piece[i] = f[1][i] == '1'; else if (k == "paper") GS.hasPaper = recOf(f, 1, GS.paper); else if (k == "gif") { Recipe r; if (recOf(f, 2, r)) { GS.gifs.push_back(r); GS.onPage.push_back((u8)N(1)); } }

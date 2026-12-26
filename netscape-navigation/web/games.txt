@@ -363,6 +363,64 @@ I opened one. Somebody had to. I put on the gloves and I laid out everything on 
 | dust                      the rest
 Three left socks. <b>Where are they going?</b> I have followed the machine for nine days now. It does not go anywhere. It is standing in the closet with the light off and the hose turned a little to the door.
 I put the key in every lock that we have. It fits none of ours. I wrote to {www.one-big-room.com|the man with the room} and he has not answered me, and that is an answer.
+=== www.world-leaders-game.org
+kind game
+game leaders
+title World Leaders
+button WORLD / LEADERS
+line THE TALKS HAVE FAILED
+motif crown,handshake,globe,trophy
+trend 8-bit
+topic Conspiracies
+owner The Undersecretary
+colors 0000A0 F0F0F0 FFFF55 FFAA55
+words world leaders gorillas dos basic poop throw angle velocity wind city president suit game explosion
+--- index | THE TALKS HAVE FAILED | diplomatic
+Two leaders. Two roofs. One of them is you, <b>the one on the left</b>. For eleven years they have tried it with letters. Now they are trying it with <b>poop</b>, and it explodes.
+@ leaders | The summit, day one. The one in the air is a proposal
+You type an angle. You type a velocity. Then it is in the air and nobody can take it back, that is what makes it politics.
+- 8 leaders, every one of them in a real suit
+- A new city each time, because of what happened to the last one
+- Wind! It is nobody's fault
+- 16 colors, and one of them is the important one
+- The sun can see all of it
+> "I pressed Enter and then I was in office." - Clyde, Ohio
+> "The brown is very good." - PC Barn Magazine
+# What you need
++ Part ; At least ; Better
++ Computer ; 286 ; 286 with a lid
++ Letters ; 80 x 25 ; the same
++ Suit ; dark ; brown
+It is on your desktop already. It was installed by a <b>commission</b>.
+--- strategy | Notes for the delegation | confidential
+These pages were found under a table in Geneva. Two of them were stuck together.
+| 45      halfway up. Good for a flat city
+| 60      over most houses. Take a velocity of 60 to 70
+| 80      over anything. It takes a while, you can wave
+| 90      straight up. Think about where it comes down
+| 0       straight at the wall in front of you
+# About the other one
+He types with one finger. He looks for the 7. Do not laugh, he is <b>learning</b>:
++ His throw ; What happens
++ First ; lands somewhere near you
++ Second ; you will need to change the shirt
++ Third ; 9 out of 10 ambassadors do not get up again
++ Fourth ; no
+So you have three throws to be a statesman. The arrow at the bottom is the wind. If it is long, aim into it. If there is no arrow there is no excuse.
+# Houses
+A house stops one pile. Then it has a hole and the next pile can go through the hole. That is called a <b>roadmap</b>.
+--- treaty | The treaty | binding
+The following was signed by all parties, on the roof, with gloves.
+- Article 1. Nobody throws while the other one is typing
+- Article 2. The suit stays on
+- Article 3. The winner may wave his arms. First the left one, then the right one. <b>Not both</b>
+- Article 4. The city is rebuilt overnight. Nobody asks by whom
+- Article 5. The sun is neutral
+# Questions from the press
+> "Is one of them supposed to be somebody?"
+No. We made them up. We have received <b>four letters</b> from people who recognized themselves, and we are keeping those.
+> "What is it made of?"
+We have looked into it. We would not do that again.
 === www.hateris.com
 kind game
 game hateris

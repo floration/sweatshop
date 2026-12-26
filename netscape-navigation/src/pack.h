@@ -73,6 +73,8 @@ static std::vector<u8> packed(LPCWSTR name, LPCWSTR type) {
 // Call it right after loadFonts. The lettering fonts come first and sorted: pictures in old save files know their font by its number
 static void packedFonts() {
     static std::vector<FontDef> mine; mine.clear();
+    const std::vector<u8> dos = packed(L"DOS", L"ZDOS"); DWORD one = 0;
+    if (!dos.empty() && AddFontMemResourceEx((void*)dos.data(), (DWORD)dos.size(), 0, &one)) g_dosFont = widen(ttfFace(dos.data(), dos.size()));
     EnumResourceNamesW(0, L"ZFONT", [](HMODULE, LPCWSTR type, LPWSTR name, LONG_PTR) -> BOOL {
         const std::vector<u8> d = packed(name, type); DWORD n = 0; const str f = ttfFace(d.data(), d.size());
         if (f.empty() || !AddFontMemResourceEx((void*)d.data(), (DWORD)d.size(), 0, &n)) return TRUE;
