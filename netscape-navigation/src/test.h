@@ -555,6 +555,7 @@ static void bootTest() {
 #include "test_shots.h"
 #include "test_cards.h"
 #include "test_wagon.h"
+#include "test_hoover_times.h"
 #include "test_achieve.h"
 #include "test_music.h"
 // A crash writes down where it was; obj\netnav.map tells which function that is (Rva+Base, the base is 140000000)
@@ -570,10 +571,11 @@ static int runTest(HINSTANCE hi) {
     bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false, sick = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; sick = strstr(b, "sick") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; g_onlyPower = strstr(b, "power") != nullptr; tube_ = g_onlyPower || scenes || settings || modes || strstr(b, "crt");
         const bool bag = strstr(b, "bag") != nullptr,hoover = strstr(b, "hoover") != nullptr, room = strstr(b, "room") != nullptr, shots = strstr(b, "shots") != nullptr, music = strstr(b, "music") != nullptr;
         const bool leaders = strstr(b, "leaders") != nullptr, cards = strstr(b, "cards") != nullptr, wagon = strstr(b, "wagon") != nullptr, achieve_ = strstr(b, "achieve") != nullptr; ACH.quiet = true;
-        if (bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
+        const bool times = strstr(b, "clean") != nullptr;    // "clean": how long Hoover! takes for a low, a normal, a high and a tool assisted player
+        if (times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);
             POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40);
-            iconSheets(); if (bag) bagTest(); if (hoover) hooverTest(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
+            iconSheets(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
             LOGT("%s, only games, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
         }
         const bool sound = strstr(b, "sound") != nullptr; if (sound || strstr(b, "all")) soundTest();

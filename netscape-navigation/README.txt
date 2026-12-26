@@ -64,8 +64,10 @@ CONTROLS
                    bag sucks less: touch the trash can by the door. A sock has to be
                    shaken off (left, right, left). Jam takes a while, puddles are
                    slippery. The map at the bottom shows what is left, and points to it
-                   at the end. P pauses, F2 starts again
-  Room             there is one room, and nothing in it does anything except the exit.
+                   at the end. P pauses, F2 starts again. There is one level and it is
+                   always the same, down to every crumb. After 100% it thanks you and
+                   wants $19.95 for the full version; Enter cleans the kitchen again
+  Room            there is one room, and nothing in it does anything except the exit.
                    Enter starts. Up and down (or W and S) walk, left and right turn, A and
                    D step aside, Shift runs, Space, E, Ctrl or a click opens the exit (in
                    the east wall, under the red sign), P pauses, F2 starts again. After
@@ -153,7 +155,9 @@ BUILDING
   fits, where lines and colors sit, whether the pointer can leave), with power only the
   power button, with look only the icons, with sick only Binny's stomach and Hateris,
   with sound only the mixer and the sound card (muted), with bag only Face Baguette,
-  with hoover only Hoover! (a bot cleans the kitchen six times), with room only Room (a
+  with hoover only Hoover! (a bot cleans the kitchen twice), with
+  clean how long Hoover! takes players of low, normal and high skill (48 runs each) and a
+  tool assisted search (5 runs); the CLEAR lines in test_results\test.log, with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
   in 150 cities), with wagon only The Wagon Queen (1200 vacations), with cards only the
   card backs, with achieve only the achievements. The word music writes all .mid files again and plays
@@ -264,6 +268,7 @@ WHERE THINGS ARE
   src\bag_render.h the renderer that paints the table when the game is opened
   src\hoover.h     Hoover!: the window, keys, sounds, what is said, the instruments
   src\hoover_play.h     its rules: driving, sucking, socks, the bag, and the test bot
+  src\test_hoover_times.h   the players of different skill for the word clean
   src\hoover_kitchen.h  the room: furnish() places everything, hvPaint() is what things
                    look like, explore() finds the floor that can be reached
   src\hoover_draw.h     its pictures

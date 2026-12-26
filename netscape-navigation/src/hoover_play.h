@@ -17,16 +17,19 @@ struct HvGame {
     int total = 1, left = 1, have[HI_ALL] = { 1, 1, 0 }, wiggle = 0, lastSide = 0, rains = 0, tens = 0; float bag = 0, room = 1, turbo = 0, nextItem = 12, near_ = 0, pace = 0; bool gas = false, back = false, wet = false, last = false, full = false; int steer = 0;   // steer: 1 is left
     V2 rest = { 0, 0 };                                      // the nearest dirt, for the end
 
-    HvGame(const HvKitchen* K, u64 seed) : k(K), g(seed) {
+    // This is the shareware version, so there is one level, and it is always the same one: the same dirt, crumbs, socks and items. Also
+    // what turns up later comes at the same time in the same place, whatever one does; every one of those things has dice of its own
+    static const int LEVEL = 5; int drops = 0;               // LEVEL: another number is another layout. drops: how many items have turned up
+    explicit HvGame(const HvKitchen* K) : k(K), g(LEVEL) {
         const int n = HGX * HGY; dust.assign(n, 0); ground = k->ground; total = 0; const float a = g.r(0, 90), b = g.r(0, 90);
         for (int i = 0; i < n; i++) if (k->reach[i]) { const V2 p = k->mid(i); const float t = std::max(fabsf(p.x - k->TX) - k->THX, fabsf(p.y - k->TY) - k->THY); dust[i] = (u8)clampv(120 + 170 * pfbm(p.x * 1.7f + a, p.y * 1.7f + b, 4096, 4096, 71, 4) + (t < 0 ? 45 : 0), 110.f, 255.f); total++; }
-        room = total * .44f; for (int i = 0; i < 26; i++) { V2 c = any(.0f); const int kind = g.i(4), m = 4 + g.i(9); for (int j = 0; j < m; j++) { const float w = g.r(0, TAU), r = .30f * g.f(); crumb(c.x + r * cosf(w), c.y + r * sinf(w), 0, kind); } }
-        for (int i = 0; i < 40; i++) { const float px = k->TX + g.r(-1.0f, 1.0f), py = k->TY + g.r(-.7f, .7f); crumb(px, py, 0, 0); }
-        for (int i = 0; i < 3; i++) { const V2 p = any(.12f); socks.push_back({ p.x, p.y }); total += SOCK; } left = total; for (int i = 0; i < 3; i++) item(i);
+        room = total * .44f; for (int i = 0; i < 26; i++) { V2 c = any(.0f, g); const int kind = g.i(4), m = 4 + g.i(9); for (int j = 0; j < m; j++) { const float w = g.r(0, TAU), r = .30f * g.f(); crumb(c.x + r * cosf(w), c.y + r * sinf(w), 0, kind, g); } }
+        for (int i = 0; i < 40; i++) { const float px = k->TX + g.r(-1.0f, 1.0f), py = k->TY + g.r(-.7f, .7f); crumb(px, py, 0, 0, g); }
+        for (int i = 0; i < 3; i++) { const V2 p = any(.12f, g); socks.push_back({ p.x, p.y }); total += SOCK; } left = total; for (int i = 0; i < 3; i++) item(i);
     }
-    V2 any(float free) { for (int i = 0; i < 4000; i++) { const int c = g.i(HGX * HGY); if (!k->open[c]) continue; const V2 p = k->mid(c); if (hypotf(p.x - x, p.y - y) > .7f && (free <= 0 || k->gap(p.x, p.y) > HBODY + free)) return p; } return { 3.9f, 3.4f }; }
-    void crumb(float a, float b, float h, int kind) { if (a < 0 || b < 0 || a >= HROOM_X || b >= HROOM_Y || !k->reach[k->cell(a, b)] || k->gap(a, b) < .02f) return; static const float R[] = { .008f, .0085f, .012f, .011f }; crumbs.push_back({ a, b, h, 0, R[kind] * g.r(.7f, 1.35f), g.r(0, TAU), kind }); total += CRUMB; left += CRUMB; }
-    void item(int what) { const V2 p = any(.10f); items.push_back({ p.x, p.y, g.r(0, 5), what }); }
+    V2 any(float free, Rng& g) const { for (int i = 0; i < 4000; i++) { const int c = g.i(HGX * HGY); if (!k->open[c]) continue; const V2 p = k->mid(c); if (hypotf(p.x - k->START_X, p.y - k->START_Y) > .7f && (free <= 0 || k->gap(p.x, p.y) > HBODY + free)) return p; } return { 3.9f, 3.4f }; }
+    void crumb(float a, float b, float h, int kind, Rng& g) { if (a < 0 || b < 0 || a >= HROOM_X || b >= HROOM_Y || !k->reach[k->cell(a, b)] || k->gap(a, b) < .02f) return; static const float R[] = { .008f, .0085f, .012f, .011f }; crumbs.push_back({ a, b, h, 0, R[kind] * g.r(.7f, 1.35f), g.r(0, TAU), kind }); total += CRUMB; left += CRUMB; }
+    void item(int what) { Rng g(LEVEL * 1000 + 500 + drops++); const V2 p = any(.10f, g); items.push_back({ p.x, p.y, g.r(0, 5), what }); }
     void tell(int e, float p = 1) { if (ev.size() < 64 || e == HE_WIN) ev.push_back({ e, p }); }
     void start() { st = PLAY; }
     // 1000 is clean, and nothing less than everything is 1000
@@ -66,11 +69,11 @@ struct HvGame {
     }
     void around() {                                          // the slower things
         for (size_t i = 0; i < items.size();) { items[i].t += DT; if (hypotf(items[i].x - x, items[i].y - y) < .21f && have[items[i].what] < 9) { have[items[i].what]++; tell(HE_ITEM, (float)items[i].what); items.erase(items.begin() + i); } else i++; }
-        nextItem -= DT; if (nextItem <= 0) { nextItem = 22; int n[HI_ALL] = {}, least = g.i(HI_ALL); for (auto& i : items) n[i.what]++; for (int i = 0; i < HI_ALL; i++) if (n[i] < n[least]) least = i; if (items.size() < 4) item(least); }
+        nextItem -= DT; if (nextItem <= 0) { nextItem = 22; if (items.size() < 4) item(drops % HI_ALL); else drops++; }
         if (bag > .02f && hypotf(x - k->CAN_X, y - k->CAN_Y) < k->CAN_R + HBODY + .05f) { bag = 0; full = false; tell(HE_EMPTY); }
         for (auto& c : crumbs) if (c.z > 0) { c.vz -= 7 * DT; c.z += c.vz * DT; if (c.z <= 0) { c.z = 0; c.vz = 0; } }
         // Somebody is eating at the table. There is nobody at the table
-        static const float WHEN[] = { 45, 100, 160 }; if (rains < 3 && clock > WHEN[rains] && permille() < 880) { rains++; tell(HE_RAIN, (float)rains); const float a = k->TX + g.r(-.9f, .9f), b = k->TY + (g.i(2) ? .55f : -.55f); for (int i = 0; i < 16; i++) crumb(a + g.r(-.22f, .22f), b + g.r(-.16f, .16f), k->TOP + g.r(0, .5f), 0); }
+        static const float WHEN[] = { 45, 100, 160 }; if (rains < 3 && clock > WHEN[rains] && permille() < 880) { rains++; tell(HE_RAIN, (float)rains); Rng g(LEVEL * 1000 + 900 + rains); const float a = k->TX + g.r(-.9f, .9f), b = k->TY + (g.i(2) ? .55f : -.55f); for (int i = 0; i < 16; i++) crumb(a + g.r(-.22f, .22f), b + g.r(-.16f, .16f), k->TOP + g.r(0, .5f), 0, g); }
         const int p = permille(); if (p / 100 > tens) { tens = p / 100; if (p < 1000) tell(HE_TEN, (float)tens); }
         near_ -= DT; if (p >= 960 && near_ <= 0) { near_ = .2f; if (!last) { last = true; tell(HE_LAST); } seek(); }
     }

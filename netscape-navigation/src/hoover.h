@@ -23,9 +23,33 @@ struct HooverWin : Win {
     void say(const str& s, float secs = 3.5f) { said = s; sayT = secs; }
     bool idle() const { return !g || g->st == HvGame::WAIT; }
     void fresh() {
-        g = std::make_unique<HvGame>(&art->room, DR.next()); g->start(); GS.hvPlays++; paused = best = false; winT = t = 0; beat = 0; musicAt = 1.5f; humAt = 0; for (int q : { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN }) while (keyHit(q)) {}
+        g = std::make_unique<HvGame>(&art->room); g->start(); GS.hvPlays++; paused = best = nag = false; winT = t = 0; beat = 0; musicAt = 1.5f; humAt = 0; for (int q : { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN }) while (keyHit(q)) {}
         sfx(60, 210, .7f, .20f, WV_SAW, 0, .1f); sfx(700, 2600, .7f, .12f, WV_NOISE, 0, .1f);
-        say(GS.hvDone ? "Day " + num(GS.hvDone + 1) + ". " + pick("It is dirty again.|Somebody has been here.|You did all this yesterday.|There was no party. There are crumbs.", DR) : str("Clean the floor. All of it."), 5);
+        say(GS.hvDone ? pick("The same kitchen. The same crumbs.|You have cleaned this before. All of it.|Level 1. There is no other one.|That sock was there last time, too.", DR) : str("Clean the floor. All of it."), 5);
+    }
+
+    // ---- after the only level: thanks, and where to send the money
+    static constexpr float CHEER = 7;                        // seconds until it asks for money by itself
+    bool nag = false;
+    void beg() { nag = true; winT = 0; sfx(440, 440, .12f, .12f, WV_FM); sfx(330, 330, .3f, .12f, WV_FM, .13f); }
+    void order() const {
+        for (int y = 0; y < VH; y++) for (int x = 0; x < VW; x++) { u32* p = nullptr; const Box q = SF->c; if (q.in(at_.x + x, at_.y + y)) { p = &SF->p[(size_t)(at_.y + y) * SF->w + at_.x + x]; *p = mixu(art->title.c[(size_t)(y / DOT) * LW + x / DOT], 0x100818, .84f); } }
+        struct Line { str s; u32 c; bool loud; };
+        const Line L[] = {
+            { "THANK YOU FOR PLAYING HOOVER!", 0xFFE060, true },
+            { "You cleaned the kitchen in " + hvTime(g->clock) + (best ? ". That is your best time!" : ". Your best time is " + hvTime((float)GS.hvBest) + "."), 0xFFFFFF, false },
+            { "This was the shareware version. It has 1 level. If you like being a vacuum cleaner, you have to buy the full version within 30 days, or stop liking it.", 0xFFFFFF, false },
+            { "The full version of Hoover! has:", 0x80E8FF, false },
+            { "* 24 more rooms, and 3 of them have a carpet", 0xFFFFFF, false },
+            { "* The Stairs (you can not climb stairs)", 0xFFFFFF, false },
+            { "* Under the bed. We are not allowed to say more", 0xFFFFFF, false },
+            { "* The other sock", 0xFFFFFF, false },
+            { "Send $19.95 + $4 for the bag to: Doris, P.O. Box 100%, Dustin, Ohio. Please allow 6 to 8 weeks. Please do not call. The phone wakes it up.", 0xFFE060, false } };
+        Face &small12 = face(TF_UI, 12), &F = VH >= 520 ? face(TF_UI, 24) : small12, &H = VH >= 400 ? face(TF_UI, 24) : small12; const int cx = at_.x + VW / 2, wide = VW * 88 / 100;
+        int all = 0; for (auto& l : L) all += (int)wrapText(l.loud ? H : F, l.s, wide).size() * (l.loud ? H : F).h;
+        const int foot = F.h * 2, gap = std::max(2, (VH - foot - all) / (cnt(L) + 1)); int y = at_.y + gap;
+        for (auto& l : L) { Face& f = l.loud ? H : F; for (auto& s : wrapText(f, l.s, wide)) { words(f, cx, y, s, l.c); y += f.h; } y += gap; }
+        if (winT > 1 && fmodf(winT, 1.2f) < .85f) words(F, cx, at_.y + VH - F.h * 3 / 2, "Press Enter to clean it again", 0x48FF58);
     }
 
     // ---- what is heard and said
@@ -148,10 +172,10 @@ struct HooverWin : Win {
     }
 
     void cockpit() {
-        const int p = g->st == HvGame::WIN && winT > 9 && winT < 11 ? 999 : g->permille();
+        const int p = g->permille();
         Surf s = { low.data(), LW, LH, { 0, 0, LW, LH } }, *was = SF;
         SF = &s; kitchen(); tiles(p); led(p); slots(); gauges(); map();
-        if (g->st == HvGame::WIN && winT > .8f) words(face(TF_IMPACT, (int)(64 * k)), LW / 2, Y(112), p < 1000 ? "99.9%" : "100%", p < 1000 ? 0xFF5040 : 0xFFFFFF);
+        if (g->st == HvGame::WIN && winT > .8f) words(face(TF_IMPACT, (int)(64 * k)), LW / 2, Y(112), "100%", 0xFFFFFF);
         SF = was;
         picture(low); labels(); speech();
     }
@@ -164,8 +188,8 @@ struct HooverWin : Win {
     void speech() const {
         Face& F = face(TF_UI, 24); if (sayT > 0 && g->st == HvGame::PLAY) { const auto l = wrapText(F, said, (int)(VW * .86f)); int y = TY(318) - (int)l.size() * 25; for (auto& s : l) { words(F, at_.x + VW / 2, y, s, 0xFFF080); y += 25; } }
         if (g->st == HvGame::WIN && winT > .8f) {
-            const bool odd = winT > 9 && winT < 11; int y = at_.y + (Y(112) + face(TF_IMPACT, (int)(64 * k)).h) * DOT + 4; words(F, at_.x + VW / 2, y, odd ? "Somebody is eating up there" : "The kitchen is clean. Nobody saw it.", 0xFFF080); y += 28;
-            words(F, at_.x + VW / 2, y, hvTime(g->clock) + (best ? ", your best time" : ", best " + hvTime((float)GS.hvBest)), 0xFFFFFF); y += 28; if (winT > 2.5f) words(F, at_.x + VW / 2, y, odd ? "That is tomorrow" : "Enter: tomorrow", 0x80E8FF);
+            int y = at_.y + (Y(112) + face(TF_IMPACT, (int)(64 * k)).h) * DOT + 4; words(F, at_.x + VW / 2, y, "The kitchen is clean. Nobody saw it.", 0xFFF080); y += 28;
+            words(F, at_.x + VW / 2, y, hvTime(g->clock) + (best ? ", your best time" : ", best " + hvTime((float)GS.hvBest)), 0xFFFFFF);
         }
     }
     void run(Box c, bool act) override {
@@ -178,13 +202,15 @@ struct HooverWin : Win {
         }
         if (!small_[0].n) for (int i = 0; i < HI_ALL; i++) small_[i] = shrink(art->items[i][i == HI_BAG ? 1 : 0], std::max(8, (int)(33 * k)));
         if (act) {
-            const bool over = idle() || (g->st == HvGame::WIN && winT > 1.5f); if (keyHit(VK_F2) || (over && (keyHit(VK_RETURN) || (IN_.press && hot(at_))))) fresh(); else while (keyHit(VK_RETURN)) {}
+            const bool won = !idle() && g->st == HvGame::WIN, over = idle() || (won && winT > (nag ? 1.f : 1.5f)), yes = over && (keyHit(VK_RETURN) || (IN_.press && hot(at_)));
+            if (keyHit(VK_F2) || (yes && (!won || nag))) fresh(); else if (yes || (won && !nag && winT > CHEER)) beg(); else while (keyHit(VK_RETURN)) {}
             if (keyHit('P') && !idle()) paused = !paused;
             if (!paused) { t += dt; if (!idle()) { sayT -= dt; tick -= dt; winT += dt; shake = std::max(0.f, shake - dt * 4); keys(); g->step(dt); events(); hum(dt); music(dt); } } IN_.ch.clear();
         }
         if (idle()) {
-            picture(art->title.c); Face& F = face(TF_UI, 24); const int cx = at_.x + VW / 2, y = at_.y + VH - 34; if (fmodf(t, 1.2f) < .85f) words(F, cx, y, "Press Enter", 0xFFF080); if (GS.hvBest) words(F, cx, y - 27, "Best time " + hvTime((float)GS.hvBest) + (GS.hvDone > 1 ? ", " + num(GS.hvDone) + " days" : ""), 0xFFFFFF); return;
+            picture(art->title.c); Face& F = face(TF_UI, 24); const int cx = at_.x + VW / 2, y = at_.y + VH - 34; if (fmodf(t, 1.2f) < .85f) words(F, cx, y, "Press Enter", 0xFFF080); if (GS.hvBest) words(F, cx, y - 27, "Best time " + hvTime((float)GS.hvBest) + (GS.hvDone > 1 ? ", cleaned " + num(GS.hvDone) + " times" : ""), 0xFFFFFF); return;
         }
+        if (nag) { order(); return; }
         dim = paused || (!act && g->st == HvGame::PLAY); cockpit(); if (dim) words(face(TF_UI, 24), at_.x + VW / 2, TY(200), "PAUSED", 0xFFF080);
     }
 };

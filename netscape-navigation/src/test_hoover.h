@@ -5,8 +5,12 @@ static void hooverRules(const HvKitchen& K) {
     int n = 0, seen = 0; for (int i = 0; i < HGX * HGY; i++) { n += K.reach[i]; seen += K.open[i]; } LOGT("the kitchen: %d walls, %d obstacles, %.1f m2 can be cleaned, %.1f m2 can be driven on", (int)K.quads.size(), (int)K.obs.size(), n * HCELL * HCELL, seen * HCELL * HCELL);
     check(n * HCELL * HCELL > 18, "most of the floor can be reached");
     std::vector<float> all; int e[HE_ORANGE + 1] = {};
-    for (int s = 0; s < 6; s++) {
-        HvGame b(&K, s * 11 + 5); HvBot bot; b.start(); float fast = 0; int out = 0, was = 1000 - b.permille(); bool back = false; float half = 0, most = 0;
+    // the same level every time, also what turns up later, no matter where he is
+    { HvGame a(&K), b(&K); a.start(); b.start(); check(a.dust == b.dust && a.total == b.total, "always the same dirt"); b.gas = true; b.steer = 1; bool same = true;
+      for (int i = 0; i < 60 * 70; i++) { a.items.resize(std::min(a.items.size(), (size_t)3)); b.items.resize(std::min(b.items.size(), (size_t)3)); a.step(1 / 60.f); b.step(1 / 60.f); same &= a.drops == b.drops; } check(same && a.rains == 1 && b.rains == 1 && a.drops > 5, "and the same things at the same time"); }
+    const int DAYS = 2;
+    for (int s = 0; s < DAYS; s++) {
+        HvGame b(&K); HvBot bot; b.start(); if (s) { b.x = 1.2f; b.y = 3.9f; } float fast = 0; int out = 0, was = 1000 - b.permille(); bool back = false; float half = 0, most = 0;
         while (b.st == HvGame::PLAY && b.clock < 1500) {
             bot.drive(b, 1 / 30.f); b.step(1 / 30.f); for (auto& q : b.ev) e[q.what]++; b.ev.clear(); fast = std::max(fast, hypotf(b.vx, b.vy)); out += b.x < HBODY - .01f || b.y < HBODY - .01f || b.x > HROOM_X - HBODY + .01f || b.y > HROOM_Y - HBODY + .01f || b.x != b.x || (b.z <= 0 && K.gap(b.x, b.y) < HBODY - .03f);
             if (!half && b.permille() >= 500) half = b.clock; if (!most && b.permille() >= 950) most = b.clock; const int p = 1000 - b.permille(); back |= p > was + 8; was = p;
@@ -14,10 +18,10 @@ static void hooverRules(const HvKitchen& K) {
         if (b.st != HvGame::WIN) { b.seek(); LOGT("   game %d stops at %.1f%%: %d left, he is at %.2f %.2f, dirt at %.2f %.2f", s, b.permille() / 10.f, b.left, b.x, b.y, b.rest.x, b.rest.y); }
         LOGT("   day %d: half after %.0f s, 95%% after %.0f, done after %.0f, fastest %.1f m/s, left the floor %d times", s, half, most, b.clock, fast, out); check(b.st == HvGame::WIN, "100% can be reached"); check(!out, "it stays in the kitchen"); check(!back, "the percentage does not jump back"); check(b.crumbs.empty() && b.socks.empty(), "100% means everything"); all.push_back(b.clock);
     }
-    std::sort(all.begin(), all.end()); LOGT("Hoover!: %.0f to %.0f s; a game: %.0f bumps, %.0f crumbs, %.1f items, %.1f times full, %.1f emptied, %.1f new bags, %.1f socks, %.1f rains", all[0], all.back(), e[HE_BUMP] / 6., e[HE_CRUMB] / 6., e[HE_ITEM] / 6., e[HE_FULL] / 6., e[HE_EMPTY] / 6., e[HE_BAG] / 6., e[HE_FREE] / 6., e[HE_RAIN] / 6.);
-    check(e[HE_FREE] >= 18 && e[HE_ITEM] && e[HE_RAIN], "socks, items and crumbs from above happen");
+    std::sort(all.begin(), all.end()); LOGT("Hoover!: %.0f to %.0f s; a game: %.0f bumps, %.0f crumbs, %.1f items, %.1f times full, %.1f emptied, %.1f new bags, %.1f socks, %.1f rains", all[0], all.back(), e[HE_BUMP] / 2., e[HE_CRUMB] / 2., e[HE_ITEM] / 2., e[HE_FULL] / 2., e[HE_EMPTY] / 2., e[HE_BAG] / 2., e[HE_FREE] / 2., e[HE_RAIN] / 2.);
+    check(e[HE_FREE] >= 3 * DAYS && e[HE_ITEM] && e[HE_RAIN], "socks, items and crumbs from above happen");
     // a hop gets it off the ground, and it comes down again; a full bag never stops it
-    { HvGame b(&K, 3); b.start(); b.use(HI_SPRING); float top = 0; for (int i = 0; i < 60; i++) { b.step(1 / 60.f); top = std::max(top, b.z); } LOGT("a hop is %.2f m high", top); check(top > .1f && b.z == 0, "it hops and lands"); b.bag = 1; check(b.suck() > .2f, "a full bag still sucks a little"); }
+    { HvGame b(&K); b.start(); b.use(HI_SPRING); float top = 0; for (int i = 0; i < 60; i++) { b.step(1 / 60.f); top = std::max(top, b.z); } LOGT("a hop is %.2f m high", top); check(top > .1f && b.z == 0, "it hops and lands"); b.bag = 1; check(b.suck() > .2f, "a full bag still sucks a little"); }
 }
 static void hooverTest() {
     const int was = GS.res; GS.binny = 1; for (auto& w : WINS) w->dead = true; frames(2); bnQuiet();
@@ -37,8 +41,11 @@ static void hooverTest() {
             Win* o = showW<MouseWin>(); frames(3); const float c0 = b.clock; frames(10); check(b.clock == c0, "it waits while another window is in front"); shot("hoover_pause"); o->dead = true; frames(2);
             b.use(HI_SPRING); b.have[HI_BAG] = 1; key('D'); frames(1); check(b.bag < .1f, "D changes the bag"); 
             for (int i = 0; i < 30 * 1500 && b.permille() < 975; i++) { bot.drive(b, 1 / 30.f); b.step(1 / 30.f); } b.ev.clear(); frames(12); shot("hoover_last"); while (b.st == HvGame::PLAY && b.clock < 2500) { bot.drive(b, 1 / 30.f); b.step(1 / 30.f); }
-            const int days = GS.hvDone; frames(2); check(b.st == HvGame::WIN && GS.hvDone == days + 1 && GS.hvBest > 0, "100% ends the day, and the best time is kept"); frames(90); shot("hoover_win"); while (w->winT < 9.6f) frames(1); shot("hoover_crumb"); b.x = 5.05f; b.y = 1.45f; b.yaw = -PI_ / 2; w->winT = 0; frames(1); crop("hoover_mat", w->x + 4, w->y + 44, w->VW, w->VH, 1); w->winT = 3; key(VK_RETURN); frames(3); check(w->g->st == HvGame::PLAY && w->g->clock < 1, "Enter: the next day");
+            const int days = GS.hvDone; frames(2); check(b.st == HvGame::WIN && GS.hvDone == days + 1 && GS.hvBest > 0, "100% ends the day, and the best time is kept"); frames(90); shot("hoover_win"); b.x = 5.05f; b.y = 1.45f; b.yaw = -PI_ / 2; w->winT = 0; frames(1); crop("hoover_mat", w->x + 4, w->y + 44, w->VW, w->VH, 1); w->winT = 3; key(VK_RETURN); frames(3); check(w->nag && w->g->st == HvGame::WIN, "it says thanks, and wants money"); key(VK_RETURN); frames(1); check(w->nag, "for at least a second");
+            frames(40); shot("hoover_order"); key(VK_RETURN); frames(3); check(!w->nag && w->g->st == HvGame::PLAY && w->g->clock < 1, "Enter: the same kitchen again");
         }
+        // the page with the order has to fit at every size
+        w->g->clock = 251; w->g->st = HvGame::WIN; w->winT = 0; frames(2); w->winT = w->CHEER; frames(2); check(w->nag, "the money comes up by itself"); frames(40); w->winT = 1.3f; crop((n + "_order").c_str(), w->x, w->y, w->w, w->h, 1);
         w->dead = true; frames(2); bnQuiet();
     }
     GS.res = was; frames(3); memset(HELD, 0, sizeof HELD);
