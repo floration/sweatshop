@@ -14,7 +14,7 @@
 #include "fx.h"
 
 struct UiV { float x, y, u, v, r, g, b, a, k[4]; };      // k: see ui.frag
-struct DrawCmd { int model; Mat m; float glow, shake, wing, fade; float shine, soft, bend[4]; /* a streak of light now and then; which sort of plant it is and how it is bent, see soft.inc */ };
+struct DrawCmd { int model; Mat m; float glow, shake, wing, fade; float shine, soft, bend[4]; /* a streak of light now and then; which sort of plant it is and how it is bent, see soft.inc */ bool unseen; /* only its shadow */ };
 struct Glint { vec3 p; float size, turn, r, g, b, k; int frame; };      // a twinkle, see soft.inc
 struct Skin { int model; u32 c[4]; float st[3]; };      // the model of a family, three colors and a pattern, how it is stretched
 struct Air { float sunC[4], skyC[4], hazeC[4], skyA[4], skyB[4], seas[4], wx[4], misc[4], moon[4], lamp[16][4]; };      // hour, weather and season as the shaders see them, see common.glsl
@@ -212,7 +212,7 @@ struct Renderer {
     void things(VkCommandBuffer c, const FrameDesc& f, bool sh) {
         const float tx = f.ty * W / H, kx = sqrtf(1 + tx * tx), ky = sqrtf(1 + f.ty * f.ty); VkDeviceSize zero = 0; vkCmdBindVertexBuffers(c, 0, 1, &vb.b, &zero); vkCmdBindIndexBuffer(c, ib.b, 0, VK_INDEX_TYPE_UINT16); if (!sh) drawn = 0;
         for (const DrawCmd& d0 : f.draws) { DrawCmd d = d0; const Skin* sk = 0; if (d.model >= SKIN0) { sk = &skins[d.model - SKIN0]; d.model = sk->model; if (d.fade < 99) { d.m.x = d.m.x * sk->st[0]; d.m.y = d.m.y * sk->st[1]; d.m.z = d.m.z * sk->st[2]; } } const Model& m = pk->models[d.model]; vec3 p = mPt(d.m, V(m.c[0], m.c[1], m.c[2])); float s = tmax(len(d.m.x), tmax(len(d.m.y), len(d.m.z))), R = m.r * s * (d.soft > 0 ? 1.35f : 1.0f);
-            if (sh) { if (d.fade > 99) continue; /* shards are only cut out when they are drawn */ vec3 q = p - smid; if (fabsf(dot(q, sa)) > SH_HALF + R || fabsf(dot(q, sb)) > SH_HALF + R || R > 28) continue; } else { vec3 q = p - f.cam; float w = dot(q, f.f); if (w < -R || fabsf(dot(q, f.r)) > w * tx + R * kx || fabsf(dot(q, f.u)) > w * f.ty + R * ky || (R < 0.6f && w > 55)) continue; drawn++; }
+            if (sh) { if (d.fade > 99) continue; /* shards are only cut out when they are drawn */ vec3 q = p - smid; if (fabsf(dot(q, sa)) > SH_HALF + R || fabsf(dot(q, sb)) > SH_HALF + R || R > 28) continue; } else { if (d.unseen) continue; vec3 q = p - f.cam; float w = dot(q, f.f); if (w < -R || fabsf(dot(q, f.r)) > w * tx + R * kx || fabsf(dot(q, f.u)) > w * f.ty + R * ky || (R < 0.6f && w > 55)) continue; drawn++; }
             one(c, d, m, sh ? 0 : sk); }
     }
     void one(VkCommandBuffer c, const DrawCmd& d, const Model& m, const Skin* sk) {

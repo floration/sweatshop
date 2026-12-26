@@ -22,7 +22,7 @@ vec3 skipPos, skStand; bool skipSet = false; static vec3 skDir() { return V(0, 0
 float shoreFrom(vec3 p) const { for (float k = 0.4f; k < 9; k += 0.1f) if (depth(p.x, p.z + k) > 0.12f) return k; return 99; }
 bool laneFree(vec3 p) const { const float a = shoreFrom(p); if (a > 5) return false; for (float k = a + 0.3f; k < 90; k += 0.5f) for (float s : { -1.2f, 0.0f, 1.2f }) if (depth(p.x + s, p.z + k) < 0.05f) return false; for (auto& b : buoys[0]) if (fabsf(b.p.x - p.x) < 2.6f && b.p.z > p.z) return false; return true; }
 void skipInit() {
-    float best = 1e9f; for (const vec3& p : spots[0]) { if (p.x < -28 || p.x > 22 || p.z < 12 || P->field(p.x, p.z, 1) <= 0 || !freeSpot(p, 1)) continue; const float a = shoreFrom(p), sc = fabsf(a - 1.6f) * 3 + fabsf(p.x + 5) * 0.25f; if (sc >= best || !laneFree(p)) continue;
+    float best = 1e9f; for (const vec3& p : spots[0]) { if (p.x < -28 || p.x > 22 || p.z < 12 || P->field(p.x, p.z, 1) <= 0 || !freeSpot(p, 1)) continue; const float a = shoreFrom(p), sc = fabsf(a - 1.6f) * 3 + fabsf(p.x + 18) * 0.25f; /* where the path from his hut comes down */ if (sc >= best || !laneFree(p)) continue;
         vec3 q = p; float bd = 0.35f; for (const vec3& t : spots[0]) { const float d = dist2(t, p + skSide() * 1.55f); if (d < bd) { bd = d; q = t; } } if (bd >= 0.35f || !laneFree(q)) continue; best = sc; skipPos = p; skStand = q; }
     skipSet = best < 1e8f; LOG("stone skipping at %.1f %.1f, the water is %.1f m away", skipPos.x, skipPos.z, skipSet ? shoreFrom(skipPos) : 0);
 }

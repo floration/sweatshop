@@ -20,7 +20,7 @@ W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a', typha='7d4a26').items()}); I.kind('typha', 'soft', .5, 'box', .05)
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
 I2.add()
-import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd
+import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd, island as Is
 W.KEYS = list(C)
 if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
 W.material = lambda k: None
@@ -101,25 +101,42 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., bod
 # ------------------------------------------------------------------ the island. x to the east, y to the north
 POND = (17., -4., 6., 3.8); ISLE = (78., -8.)
 def coast(x, y):
-    a = np.arctan2(y * 1.35, x); d1 = (1 - np.hypot(x / 42, y / 31) + .05 * np.sin(3 * a + 1) + .035 * np.sin(5 * a + 2.3) + .015 * np.sin(11 * a)) * 31
+    a = np.arctan2(y * 1.3, x + 5); d1 = (1 - np.hypot((x + 5) / 47, y / 36) + .05 * np.sin(3 * a + 1) + .035 * np.sin(5 * a + 2.3) + .015 * np.sin(11 * a)) * 36 + 11 * np.exp(-((x - 35) ** 2 + (y - 25) ** 2) / 50)      # and the point in the north east, for the lighthouse
     a = np.arctan2(y - ISLE[1], x - ISLE[0]); d2 = (1 - np.hypot((x - ISLE[0]) / 15, (y - ISLE[1]) / 13) + .06 * np.sin(3 * a + .5) + .04 * np.sin(5 * a)) * 13; return np.maximum(d1, d2)
 def pondr(x, y): a = np.arctan2(y - POND[1], x - POND[0]); return np.hypot((x - POND[0]) / POND[2], (y - POND[1]) / POND[3]) * (1 + .05 * np.sin(3 * a + .7))
-FLAT = [(0, 13.5, 7.5, 6.5, .52), (13.5, 8, 4, 3, .5), (-15, 11, 4.2, 3.6, .55), (30, 9, 4, 3.4, .5), (78, -4, 4, 3, .95)]
-def height(x, y):
+HOUSE = (33.5, 23.2); HUT = (-18.5, -18.4); CHEST = (-36.4, 10.4); WEST = (-30.4, -4.); LOOK = (-36.2, .4); NEST = (-5., 21.2)      # the lighthouse, Skip's hut, the chest, the top of the hill, the gull's tree
+FLAT = [(0, 13.5, 7.5, 6.5, .52), (13.5, 8, 4, 3, .5), (-15, 11, 4.2, 3.6, .55), (30, 9, 4, 3.4, .5), (78, -4, 4, 3, .95), (*HOUSE, 4.2, 4., 2.9), (*HUT, 4.0, 3.6, .55), (*LOOK, 3.2, 2.8, 6.2), (*CHEST, 2.6, 2.4, 3.6)]
+def hillr(x, y): return np.hypot((x + 37) / 13, (y - 1) / 12) * (1 + .05 * np.sin(3 * np.arctan2(y - 1, x + 37) + .6))      # 1: about its foot
+def land(x, y):
     x = np.asarray(x, float); y = np.asarray(y, float); d = coast(x, y); h = np.interp(d, [-16, -8, -3, 0, 2.5, 5, 8, 100], [-3.4, -2.6, -1.3, -.37, .0, .26, .5, .5]); inl = sst(5, 12, d)
-    h = h + inl * (.16 * np.sin(x * .24 + 1) * np.cos(y * .27) + .07 * np.sin(x * .61 + y * .4)) + inl * (3.4 * np.exp(-((x + 25) ** 2 / 70 + (y - 20) ** 2 / 26)) + 1.5 * np.exp(-((x - 20) ** 2 / 60 + (y - 21) ** 2 / 20)) + 1.2 * np.exp(-((x + 32) ** 2 / 30 + (y + 8) ** 2 / 60))) + sst(1, 7, d) * .75 * np.exp(-((x - 79) ** 2 / 40 + (y + 6) ** 2 / 34))
+    h = h + inl * (.16 * np.sin(x * .24 + 1) * np.cos(y * .27) + .07 * np.sin(x * .61 + y * .4)) + inl * (3.4 * np.exp(-((x + 25) ** 2 / 70 + (y - 20) ** 2 / 26)) + 1.5 * np.exp(-((x - 20) ** 2 / 60 + (y - 21) ** 2 / 20))) + sst(2.3, 6.3, d) * (5.7 * sst(1.18, .36, hillr(x, y)) + 2.4 * np.exp(-((x - 33.5) ** 2 / 60 + (y - 23.5) ** 2 / 46))) + sst(1, 7, d) * .75 * np.exp(-((x - 79) ** 2 / 40 + (y + 6) ** 2 / 34))
     for cx, cy, rx, ry, z in FLAT: e = np.hypot((x - cx) / rx, (y - cy) / ry); h = h + (z - h) * sst(1.35, .9, e)
     e = pondr(x, y); h = h + (.08 - h) * sst(1.75, 1.12, e); return h - 1.15 * np.clip((1.14 - e) / .5, 0, 1) ** 1.1
+# the paths that climb: up the hill, down to the quarry, along the north, to the lighthouse. The ground is cut and filled along them, so they rise evenly
+TRAILS = [[(-9, -9.5), (-17, -10.2), (-23, -12.2), (-29, -13), (-34.5, -11.8), (-38.6, -8.4), (-40.2, -4.4), (-38.6, -1.6), (LOOK[0] + .6, LOOK[1])], [(LOOK[0] + .6, LOOK[1]), (-33, 3.6), (-29.4, 7.4), (-26.2, 10.6), (-23.4, 14)],
+          [(-21, 9.6), (-17.6, 16), (-11, 20.6), (-3, 24.4), (6, 25), (14, 23.6), (21, 20.6), (27, 19.4)], [(22, 4), (20.8, 9), (22, 14.6), (27, 19.4), (HOUSE[0] - 1.9, HOUSE[1] - 1.9)]]
+def rise(q):
+    P = np.array([p[:2] for p in curve([(a, b, 0) for a, b in q], 14)]); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); u = np.arange(0, s[-1] + .3, .6); P = np.stack([np.interp(u, s, P[:, k]) for k in (0, 1)], 1); z = land(P[:, 0], P[:, 1]); k = np.exp(-(np.arange(-15, 16) * .6 / 3.) ** 2 / 2); k /= k.sum(); z = np.convolve(np.pad(z, 15, mode='edge'), k, 'valid')
+    print('PACK trail %3.0f m long, from %.1f up to %.1f, steepest %.2f' % (u[-1], z[0], z.max(), np.abs(np.diff(z)).max() / .6)); return np.column_stack([P, z])
+CLIMB = np.concatenate([rise(q) for q in TRAILS])
+def height(x, y):
+    x = np.asarray(x, float); y = np.asarray(y, float); h = land(x, y); X = x.ravel(); Y = y.ravel(); near = np.empty(len(X)); z = np.empty(len(X))
+    for k in range(0, len(X), 4096): q = (X[k:k + 4096, None] - CLIMB[:, 0]) ** 2 + (Y[k:k + 4096, None] - CLIMB[:, 1]) ** 2; near[k:k + 4096] = np.sqrt(q.min(1)); w = np.exp(-q / 1.1) + 1e-30; z[k:k + 4096] = (w * CLIMB[:, 2]).sum(1) / w.sum(1)
+    return h + (z.reshape(x.shape) - h) * sst(2.7, 1.2, near).reshape(x.shape)
+def steep(x, y): return np.hypot(height(x + .4, y) - height(x - .4, y), height(x, y + .4) - height(x, y - .4)) / .8
 def shore(y, side, lo, hi):  # where a line going out to sea leaves the dry sand
     xs = np.linspace(lo, hi, 800); h = height(xs, np.full(800, y)); k = np.where(h > -.02)[0]; return float(xs[k[-1] if side > 0 else k[0]])
 DOCK1 = shore(-9., 1, 20, 50); DOCK2 = shore(-8., -1, 55, 78)
-PATHS = [[(0, 9), (0, 5), (1, 1), (.5, -4), (-1, -10), (-1, -17), (0, -24)], [(1, 2), (6, 3.6), (10, 4.4), (14, 4.6), (22, 4), (27, 1), (29, -5), (32, -8.6), (DOCK1 + .5, -9)], [(0, 4), (-6, 4), (-12, 5.6), (-15, 7.4)], [(-10, 5), (-17, 5), (-21, 9), (-23, 14)], [(22, 4), (27, 5), (30, 6)], [(-1, -8), (-9, -9.5), (-18, -8), (-25, -5)], [(DOCK2 - .5, -8), (72, -7.6), (76, -7)]]
+# every path meets another one or ends at a door, a pier or a beach. One can walk all the way round without turning back
+PATHS = [[(0, 9), (0, 5), (1, 1), (.5, -4), (-1, -10), (-1, -17), (-.6, -25), (-1, -31.5)], [(1, 2), (6, 3.6), (10, 4.4), (14, 4.6), (22, 4), (27, 1), (29, -5), (32, -8.6), (DOCK1 + .5, -9)], [(0, 4), (-6, 4), (-12, 5.6), (-15, 7.2), (-15.5, 8.4)], [(-10, 5), (-17, 5), (-21, 9), (-23, 14)], [(22, 4), (26, 4.4), (28.3, 5.4), (28.7, 7.2)], [(-1, -8), (-9, -9.5)], [(DOCK2 - .5, -8), (72, -7.6), (76, -7)],
+         [(-1, -19.5), (5, -20.6), (11.5, -19.6), (18.5, -17), (24.5, -13.4), (29, -9.6), (32, -8.6)], [(-1, -20.5), (-8, -22), (-14, -24.6), (-17.4, -28), (-18, -32.4)], [(-14, -24.6), (-19.6, -22.8), (-25, -19), (-25.6, -15), (-23, -12.2)], [(-19.6, -22.8), (-19.4, -20.6)]] + TRAILS
+SEEN = np.array([p[:2] for q in PATHS for p in curve([(a, b, 0) for a, b in q], 14)])
 def fields(x, y):
-    pts = np.array([p[:2] for q in PATHS for p in curve([(a, b, 0) for a, b in q], 14)]); d = np.full(len(x), 99.)
-    for p in pts: d = np.minimum(d, np.hypot(x - p[0], y - p[1]))
+    d = np.concatenate([np.sqrt(((x[k:k + 4096, None] - SEEN[:, 0]) ** 2 + (y[k:k + 4096, None] - SEEN[:, 1]) ** 2).min(1)) for k in range(0, len(x), 4096)])
     w = .12 * np.sin(x * 2.1 + y) + .1 * np.sin(y * 2.7 - x * .6); h = height(x, y); path = np.maximum(.95 - d, 3.4 - np.hypot(x, y - 5.2) * 1.0) - w * .5
-    sand = np.maximum((.17 - h) * 3.2, (1.42 - pondr(x, y)) * 2.2) - w * .4; soil = np.maximum(1 - np.hypot((x + 25) / 7, (y - 19) / 5), 1 - np.hypot((x - 78) / 4, (y + 4) / 3)) * 3 - w; return np.stack([path, sand, soil], 1)
-X0, Y0, STEP, NX, NY = -56., -44., .5, 312, 176
+    sand = np.maximum((.17 - h) * 3.2, (1.42 - pondr(x, y)) * 2.2) - w * .4; soil = np.maximum(1 - np.hypot((x + 25) / 7, (y - 19) / 5), 1 - np.hypot((x - 78) / 4, (y + 4) / 3)) * 3 - w
+    soil = np.maximum(soil, np.where((x < 54) & (h > .35), np.minimum(1., (steep(x, y) - 1.0) * 3 - w), -9.)); return np.stack([path, sand, soil], 1)      # bare ground where it is too steep for grass
+X0, Y0, STEP, NX, NY = -64., -48., .5, 328, 193
 
 # ------------------------------------------------------------------ props
 def flat0(): st.height = lambda x, y: 0.; st.PATHS = PATHS
@@ -374,6 +391,7 @@ def benches(spots, fields, height, oy=0):
         x, y, a, d = best; c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); under = lambda px, py: abs((px - x) * c + (py - y) * s) < 1.0 and abs(-(px - x) * s + (py - y) * c) < .55
         INST[:] = [q for q in INST if q[7] != 10 or not under(q[1], q[2] - oy)]      # nothing grows through the seat
         INST.append(('bench', x, y + oy, float(height(x, y)), a, 1., .6, KINDS['still'])); print('PACK bench at %.1f %.1f, turned %.0f, %.1f from where it was wanted' % (x, y, a, d))
+LAMPS = ((-4.3, 7.6), (4.3, 7.6), (9.5, 5.8), (24, 5.8), (-11, 7), (1.9, -7), (30.6, -6.6), (.9, -18.4), (-12.4, -22.4), (-23.4, -21.6), (-20.4, -13), (24.1, 14), (28.4, 17.8), (23.4, -11.6), (-19, 11), (1.6, 23.4))
 def layout():
     rnd = random.Random(8); mz = .52; k = 1.3; mx, my = 0, 14
     put('museum', mx, my, 0, k, 0, z=mz); rect(mx, my + .45 * k, 2.75 * k + .1, 1.35 * k + .1)
@@ -385,48 +403,67 @@ def layout():
     n1 = 30; put('dock1', DOCK1 - 1.2, -9, 0, 1, z=0); rect(DOCK1 - 1.2 + n1 * .27 / 2, -9, n1 * .27 / 2, .85, 0, .14, 1); e1 = DOCK1 - 1.2 + n1 * .27; n2 = 26; put('dock2', DOCK2 + 1.2, -8, 180, 1, z=0); rect(DOCK2 + 1.2 - n2 * .27 / 2, -8, n2 * .27 / 2, .85, 0, .14, 1); e2 = DOCK2 + 1.2 - n2 * .27
     PTS.append(('dock1', e1 - .9, .14, 9, 0)); PTS.append(('dock2', e2 + .9, .14, 8, 0)); PTS.append(('boat1', e1 - .9, WL, 9 + 1.7, 0)); PTS.append(('boat2', e2 + .9, WL, 8 + 1.7, 0)); PTS.append(('isle', ISLE[0], 0, -ISLE[1], 15)); PTS.append(('pond', POND[0], 0, -POND[1], 6)); print('PACK docks from', round(e1, 1), 'to', round(e2, 1))
     pd = shore(-3.5, 1, 4, 11.6); put('dock3', pd - .8, -3.5, 0, 1, z=0); rect(pd - .8 + 14 * .27 / 2, -3.5, 14 * .27 / 2, .85, 0, .14, 1)
-    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4), (25.4, -2.6, 2.8)]
+    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4), (25.4, -2.6, 2.8), (*HOUSE, 4.6), (*HUT, 3.4), (*LOOK, 2.6), (*CHEST, 1.9), (*NEST, 2.6), (-19.5, -8.8, 1.2), (11, -17.4, 1.2), (-20.4, 14.2, 1.2), (29.6, 22.6, 1.4), (-17, -28, 3), (CHEST[0] + 1.3, CHEST[1] - 1.2, 1.1), (-19.4, -12.4, 2.2)] + [(a, b, .5) for a, b in LAMPS]
+    put('cottage2', *HUT, 4, 1.3); rect(*HUT, 2.3, 1.95, 4); a = math.radians(-45); put('lighthouse', *HOUSE, -45, 1., 2.32, z=2.9); PTS.append(('lighthouse', HOUSE[0] + 2.5 * math.sin(a), 2.9, -(HOUSE[1] - 2.5 * math.cos(a)), 0)); PTS.append(('lantern', HOUSE[0], 2.9 + Is.LAMP, -HOUSE[1], 0))
+    put('chest', *CHEST, 48, 1., .62); PTS.append(('chest', CHEST[0], float(height(*CHEST)), -CHEST[1], math.radians(48))); put('pine', *NEST, 0, 2., .62, 'pine'); PTS.append(('nest', NEST[0] + .72, float(height(*NEST)) + 5.22, -(NEST[1] + .20), 0)); q = PTS[-1]; put('nest', q[1], -q[3], 90, 1., 0, z=q[2]); put('gull', q[1], -q[3], 112, 1., 0, z=q[2] + .02)
+    for dx, dy, a, s in ((-1.9, 1.0, 20, 1.7), (-.5, 2.1, 140, 1.3)): x = CHEST[0] + dx; y = CHEST[1] + dy; put('rock2', x, y, a, s, .55 * s); taken.append((x, y, s))
+    for dx, dy in ((1.5, 1.7), (-1.2, -1.9)): x = CHEST[0] + dx; y = CHEST[1] + dy; put('bush2', x, y, rnd.uniform(0, 360), 1.3, .55, z=float(height(x, y)) - .14); taken.append((x, y, .9))
     def free(x, y, r): return all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and fields(np.array([x]), np.array([y]))[0].max() < -.35 - r * .25 and height(x, y) > .3
     for x, y in ((-8, -4), (-12.5, -2.5), (-6.5, -13), (-12, -14)): put('tree1', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'apple'); taken.append((x, y, 1.6))
     for x, y in ((6, -10.5), (10.5, -14), (4.5, -16.5)): put('tree2', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'pear'); taken.append((x, y, 1.6))
-    for x, y in ((8, 14), (-7.5, 10.5), (22, 9.5), (37, 4), (-24, 2)): put('tree3', x, y, rnd.uniform(0, 360), rnd.uniform(1.05, 1.25), .4, 'plain'); taken.append((x, y, 1.6))
+    for x, y in ((8, 14), (-7.5, 10.5), (17.4, 13), (37, 4), (-22.5, 1), (36, -3), (23.5, -19), (12, -25), (-9, -27), (-28, -22.6), (-32, -18), (17, 26.6), (4, 28.6), (-13, 26), (-34, 18), (33.6, 14.8), (28.6, -15.8), (31, -12.6), (7.6, -28.2), (-26.4, -26), (-37.6, -15.8)): fields(np.array([float(x)]), np.array([float(y)]))[0].max() < -.4 and put('tree3', x, y, rnd.uniform(0, 360), rnd.uniform(1.05, 1.25), .4, 'plain'); taken.append((x, y, 1.6))
     a = 0
-    for i in range(4000):  # the woods in the west, and a row of pines along the north
-        x, y = rnd.uniform(-37, -18), rnd.uniform(-17, 9)
-        if i % 3 == 0: x, y = rnd.uniform(-18, 32), rnd.uniform(18, 26)
-        if a >= 34 or not free(x, y, 1.2): continue
-        put('pine' if rnd.random() < .72 else 'tree3', x, y, rnd.uniform(0, 360), rnd.uniform(.95, 1.4), .4, 'pine' if INST is None else 'pine'); INST[-1] = INST[-1][:7] + (KINDS['pine' if INST[-1][0] == 'pine' else 'plain'],); taken.append((x, y, 1.2)); a += 1
+    taken += [(-4.4, -7., 1.), (*WEST, 1.3)]
+    for x, y in ((2.2, 1.1), (-20.6, -14.4), (20.4, 6.2), (-2.8, -18.6)): put('sign', x, y, 0, 1, .15); taken.append((x, y, .7))
+    def tree(x, y, pines, gap, lo, hi): n = 'pine' if rnd.random() < pines else 'tree3'; put(n, x, y, rnd.uniform(0, 360), rnd.uniform(lo, hi), .4, 'pine' if n == 'pine' else 'plain'); taken.append((x, y, gap))
+    for i in range(9000):  # the forest on the hill: as dense as one can still walk through. Open only at the top, toward the sea
+        x, y = rnd.uniform(-51, -23), rnd.uniform(-12, 14); r = float(hillr(x, y))
+        if a >= 96 or r > 1.12 or (x < LOOK[0] - 1 and abs(y - LOOK[1]) < 1.2 + .32 * (LOOK[0] - x)) or any(math.hypot(x - p, y - q) < c + .95 for p, q, c in taken) or height(x, y) < .4: continue
+        f = fields(np.array([x]), np.array([y]))[0]
+        if f[0] > -.5 or f[1] > -.5 or steep(np.array([x]), np.array([y]))[0] > 1.15: continue
+        tree(x, y, .62, .98, 1.0, 1.45); a += 1
+    print('PACK forest', a, 'trees'); a = 0
+    for i in range(6000):  # looser woods around its foot, and single trees and pines along the north
+        x, y = (rnd.uniform(-34, -17), rnd.uniform(-19, 9)) if i % 5 < 3 else (rnd.uniform(-34, 24), rnd.uniform(19, 32))
+        if a >= 30 or not free(x, y, 1.5): continue
+        tree(x, y, .7, 1.5, .95, 1.35); a += 1
+    print('PACK woods', a, 'trees'); a = 0
+    for i in range(3000):  # rocks in the cliff under the hill, and in the water around the lighthouse
+        x, y = (rnd.uniform(-51, -40), rnd.uniform(-12, 12)) if i % 2 else (rnd.uniform(30, 45), rnd.uniform(18, 38)); h = float(height(x, y)); s = rnd.uniform(1.5, 2.7)
+        if a >= 30 or not (.5 < h < 4.2 and steep(np.array([x]), np.array([y]))[0] > 1.15 if i % 2 else -1.5 < h < -.15) or any(math.hypot(x - p, y - q) < 1.0 * s + c * .6 for p, q, c in taken) or (i % 2 == 0 and x < 33 and y < 30): continue
+        put(('rock1', 'rock2')[i // 2 % 2], x, y, rnd.uniform(0, 360), s, .55 * s, z=h - .22 * s); taken.append((x, y, .8 * s)); a += 1
+    print('PACK cliff', a, 'rocks')
     for x, y, r in ((-29, 21, 1.2), (-25.5, 23, 1.3), (-21, 21.5, 1.1), (-28.5, 16.5, 1.15), (-20.5, 17, 1.2), (-31.5, 18.5, 1.0)): put('ore', x, y, rnd.uniform(-40, 40), r, .85 * r, 'ore'); taken.append((x, y, 1.4))
     put('darkore', -24.6, 18.2, 10, 1.25, 1.0, 'dark'); taken.append((-24.6, 18.2, 1.6))
     for x, y in ((76, -1.6), (80.5, -2.6), (82.4, -5.6)): put('darkore', x, y, rnd.uniform(-40, 40), 1.15, .95, 'dark'); taken.append((x, y, 1.5))
     for x, y, a in ((74.2, -4.6, 20), (78.5, -.8, 200), (84.2, -9.5, 100)): put('ruin', x, y, a, 1.1, .55); taken.append((x, y, 1.3))
     for x, y in ((71, -13), (74, -15.6), (80, -15.4), (86, -12), (87, -6), (84, .2), (70.4, -3), (76.5, -11.5)): put('palm', x, y, rnd.uniform(0, 360), rnd.uniform(1., 1.25), .3, 'palm'); taken.append((x, y, 1.))
-    for x, y in ((-4.3, 7.6), (4.3, 7.6), (9.5, 5.8), (24, 5.4), (-11, 7), (1.9, -7), (30.6, -7.2)): put('lamp', x, y, 0, 1, .15); taken.append((x, y, .6))
+    for x, y in LAMPS: put('lamp', x, y, 0, 1, .15); taken.append((x, y, .6))
     for x, y in ((-3.9, 4.4), (4.0, 3.2), (11.6, -9.4)): taken.append((x, y, 1.))      # the benches come last, see below
-    put('sign', 2.2, 1.1, 0, 1, .15); taken.append((2.2, 1.1, .7)); put('stump', -4.4, -7.0, 0, 1, .5); taken.append((-4.4, -7., 1)); PTS.append(('stump', -4.4, float(height(-4.4, -7)) + .52, 7., 0)); put('stump', -29, -3, 0, 1.1, .55); PTS.append(('stump', -29, float(height(-29, -3)) + .57, 3., 0)); taken.append((-29, -3, 1))
-    for i in range(7): put('fence', 21.5 + i, 7.2, 0, 1, 0);
-    rect(25., 7.2, 3.6, .12)
+    put('stump', -4.4, -7.0, 0, 1, .5); PTS.append(('stump', -4.4, float(height(-4.4, -7)) + .52, 7., 0)); put('stump', *WEST, 0, 1.1, .55, z=float(height(*WEST)) - .06); PTS.append(('stump', WEST[0], float(height(*WEST)) + .51, -WEST[1], 0))
+    for i in range(3): put('fence', 24. + i, 7.4, 0, 1, 0);
+    rect(25.5, 7.4, 1.6, .12)
     for i in range(5): put('fence', -20.5 + i, 7.6, 0, 1, 0)
     rect(-18, 7.6, 2.6, .12); a = 0
     for i in range(3000):
-        if a >= 26: break
-        x, y = rnd.uniform(-38, 38), rnd.uniform(-24, 26)
+        if a >= 42: break
+        x, y = rnd.uniform(-46, 40), rnd.uniform(-31, 30)
         if free(x, y, .8): put(rnd.choice(('bush1', 'bush2')), x, y, rnd.uniform(0, 360), rnd.uniform(.85, 1.35), .55); taken.append((x, y, .9)); a += 1
     a = 0
-    for i in range(6000):
-        if a >= 330: break
-        x, y = (rnd.uniform(-40, 40), rnd.uniform(-28, 28)) if a % 9 else (rnd.uniform(65, 90), rnd.uniform(-18, 4)); f = fields(np.array([x]), np.array([y]))[0]
-        if f.max() > -.2 or height(x, y) < .2 or any(math.hypot(x - p, y - q) < c * .75 for p, q, c in taken[:7]): continue
-        put(rnd.choice(('tuft1', 'tuft2', 'tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb')) if a % 9 else rnd.choice(('tuft1', 'tuft2')), x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.5), 0, 'deco'); a += 1
+    for i in range(9000):
+        if a >= 450: break
+        x, y = (rnd.uniform(-49, 43), rnd.uniform(-34, 33)) if a % 11 else (rnd.uniform(65, 90), rnd.uniform(-18, 4)); f = fields(np.array([x]), np.array([y]))[0]
+        if f.max() > -.2 or height(x, y) < .2 or any(math.hypot(x - p, y - q) < c * .75 for p, q, c in taken[:10]) or any(math.hypot(x - p, y - q) < c * .5 for p, q, c in taken[10:]): continue
+        put(rnd.choice(('tuft1', 'tuft2', 'tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb')) if a % 11 else rnd.choice(('tuft1', 'tuft2')), x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.5), 0, 'deco'); a += 1
     for i in range(40):
         t = rnd.uniform(-1.3, 2.4); x = POND[0] + POND[2] * 1.03 * math.cos(t); y = POND[1] + POND[3] * 1.03 * math.sin(t)
         if i < 11: put(rnd.choice(('reeds1', 'reeds2')), x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.2), 0, 'deco')
     for x, y in ((14.2, -5.8), (15.6, -6.3), (19.8, -2.2), (20.6, -5.2), (18.4, -6.2)): put('lily', x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.3), 0, 'water', z=WL + .02)
-    for i in range(16):
-        x, y = rnd.uniform(-41, 41), rnd.uniform(-31, 30); d = float(coast(np.array(x), np.array(y)))
-        if .5 < d < 5: put(rnd.choice(('rock1', 'rock2')), x, y, rnd.uniform(0, 360), rnd.uniform(.7, 1.4), .6);
-    for x, y in ((-3.4, -1.), (9, 1.5), (-20, 13), (33, 1)): put('rock2', x, y, rnd.uniform(0, 360), .8, .5)
-    benches(((-4.4, 2.6), (4.6, 1.8), (11.6, 2.6)), fields, height)
+    for i in range(110):
+        x, y = rnd.uniform(-50, 43), rnd.uniform(-37, 34); d = float(coast(np.array(x), np.array(y)))
+        if .5 < d < 5 and all(math.hypot(x - p, y - q) > c + .9 for p, q, c in taken) and fields(np.array([x]), np.array([y]))[0][0] < -.6 and abs(y + 9) > 2.4 and not (-24 < x < -10 and y < -24): taken.append((x, y, .8)); put(rnd.choice(('rock1', 'rock2')), x, y, rnd.uniform(0, 360), rnd.uniform(.7, 1.4), .6);
+    for x, y in ((-3.4, -1.), (9, 1.5), (-11.6, 14), (33, 1)): put('rock2', x, y, rnd.uniform(0, 360), .8, .5)
+    benches(((-4.4, 2.6), (4.6, 1.8), (11.6, 2.6), (-36, 2.4), (29, 16.6), (3, 26.8), (15, -16.6), (-8.4, -24)), fields, height)
     for x, y, n, s, a in ((-60, 150, 'isle1', 38, 0), (-10, 210, 'isle2', 30, 20), (90, 170, 'isle1', 34, 40), (150, 120, 'isle2', 40, 0), (-150, 40, 'isle1', 32, 80), (30, -190, 'isle2', 44, 10), (170, -70, 'isle1', 30, 70), (-120, -120, 'isle2', 34, 50)): put(n, x, y, a, s, 0, z=-.6)
     # the museum: the hall at x = 300, then a wing every 40 meters. Never seen together, one walks through a fade
     H = 300.; q = lambda n, x, y, yaw=0: put(n, x, y, yaw, 1, 0, 'hall', z=0); block = lambda x, y, r: PTS.append(('block', x, 0, -y, r)); q('hall', H, 0); q('emblems', H, 0); q('guestbook', H + 3.3, -6.0); wa = math.radians(20); q('workbench', H - 10., -5.2, 20); PTS.append(('work', H - 10., .966, 5.2, wa)); [block(H - 10. + k * math.cos(wa), -5.2 + k * math.sin(wa), .48) for k in (-.72, 0, .72)]; PTS.append(('hall', H, 0, 0, 0)); PTS.append(('guestbook', H + 3.3, 0, 6.0, 0)); block(H + 3.3, -6.0, .45)
@@ -502,7 +539,7 @@ def main():
     model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
     for n, f in zip(I.NAMES, I.ITEMS): model('i_' + n, f, stand=True, ao=.8)
     for n in K.names(): model('f_' + n, K.FAMS[n], stand=True, ao=.8)
-    for n, (f, ao) in {**Ha.models(), **Ga.models(), **Se.models()}.items(): flat0(); model(n, f, ground=False, ao=ao)
+    for n, (f, ao) in {**Ha.models(), **Ga.models(), **Se.models(), **Is.models()}.items(): flat0(); model(n, f, ground=False, ao=ao)
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
     for n in (1, 2): model('h_nethang%d' % n, lambda: I.net(n == 2, hang=True), ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')

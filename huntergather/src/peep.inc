@@ -18,8 +18,10 @@ void peephole(FrameDesc& f) {
     f.peep = 0; if (menu == M_TITLE || act == A_PHOTO || menu == M_CLEAN || menu == M_CASE || workMenu()) { peepOn = false; peepK = peepV = 0; peepAt = time; return; }
     // five points on the player: covered when two of them are out of sight, in the open again when none is
     static const float AT[5][2] = { { 0, 1.35f }, { 0, 0.85f }, { -0.24f, 0.95f }, { 0.24f, 0.95f }, { 0, 0.35f } }; float hit[5] = { 2, 2, 2, 2, 2 };
-    for (const DrawCmd& c : f.draws) {
+    for (DrawCmd& c : f.draws) {
         if (c.model >= SKIN0 || c.fade > 99 || c.fade < 0.5f || fmodf(c.fade, 2) < 0.5f) continue; const Model& m = P->models[c.model]; const float R = m.r * len(c.m.x); if (R < 0.5f) continue;
+        // the camera sits in the leaves of this one: in the dense forest that happens all the time, so all that stays of it is the shadow
+        if (!inside && !freeCam && ((c.fade > 3.5f && c.fade < 35.5f) || !strncmp(m.name, "pine", 4))) { const vec3 e = (camP - mPt(c.m, V(m.c[0], m.c[1], m.c[2]))) * (1 / len(c.m.x)); if (hypotf(e.x, e.z) < 0.42f * (m.hi[0] - m.lo[0]) + 0.7f && e.y < m.hi[1] - m.c[1] + 0.3f && e.y > m.lo[1] - m.c[1]) { c.unseen = true; continue; } }
         const vec3 a = pos + V(0, PEEP_Y, 0) - camP, q = mPt(c.m, V(m.c[0], m.c[1], m.c[2])) - camP; const float k = clampf(dot(q, a) / dot(a, a), 0, 1); if (len(q - a * k) > R + 0.7f) continue;
         for (int i = 0; i < 5; i++) hit[i] = tmin(hit[i], firstHit(c, camP, pos + fr * AT[i][0] + V(0, AT[i][1], 0)));
     }

@@ -28,6 +28,13 @@ The first tools have one better version each, which gets at things the first one
 can't. There are more than 2,200 things to find, about 200 for each wing of the
 museum, three stones to cut and 16 things in the sky.
 
+THE FIRST ISLAND
+Paths lead to everything and round in loops. The hill in the west carries a dense
+forest: one path climbs from the south to a bench at the top, another goes down to
+the quarry. Nobody can climb the rock on its sea side. The lighthouse stands on the
+point in the north east and sends its beams round at night. Read the note at its
+door: somewhere in the forest is a locked chest, and somebody has the key.
+
 OTHER PLACES
 A rowboat takes you to the island. The rest needs something bigger, from the
 stall. Get in where it is parked and pick a place on the map.
@@ -155,10 +162,10 @@ You never have to talk to anybody, but it pays off. Each of them buys things fro
 their own field for 25% more than the stall, restores them, and tells you where
 to find the ones you are still missing. The collection book remembers it.
 
-  Taxidermist    bugs, sea life, animals          by the house west of the museum
-  Botanist       plants                           under the apple trees
-  Archaeologist  fossils, rocks, artifacts        on the way to the quarry
-  Antiquarian    history, art, science, oddities  by the house in the east
+  Taxidermist    bugs, sea life, animals          at the foot of the forest hill
+  Botanist       plants                           by the path south of the pond
+  Archaeologist  fossils, rocks, artifacts        next to the quarry
+  Antiquarian    history, art, science, oddities  at the lighthouse
 
 CONTROLS
                     Keyboard and mouse        Controller
@@ -230,6 +237,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               skip.inc has the skills, Skip and the stone skipping: circles,
               speeds, skips and prizes per level are at its top
               (shaders\stone.glsl draws the stone in the menus)
+              chest.inc has the lighthouse, its note, the key and the chest
+              (tools\island.py the models), islandtests.h checks the island
               fx.h paints the ripples, light nets, foam and sphere maps at the
               start, soft.inc has the springs that squash and stretch the
               plants, fxtests.h checks both
@@ -259,7 +268,8 @@ plays through the rules and saves pictures in test_results\. With the word
 "rooms" in it, only the pictures of the six rooms are taken, with "places" only
 those of the places, vehicles and animals, with "halls" only those of the wings,
 with "fx" only those of swaying plants, water and shiny things. With "walk"
-only those of walking and the tools, with "skip" only those of stone skipping.
+only those of walking and the tools, with "skip" only those of stone skipping,
+with "town" only those of the first island.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and
