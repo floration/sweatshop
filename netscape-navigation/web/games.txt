@@ -607,7 +607,7 @@ trend atomic age
 topic Conspiracies
 owner Volvo Software
 colors 181410 F0E0C0 F0A020 48C858
-words after life afterlife half blue mesa laboratory old man scientist crowbar lambda suit headcrab glasses arthritis paperwork forms stamp stapler tram alien kevin
+words after life afterlife half blue mesa laboratory old man scientist crowbar gamma suit headcrab glasses arthritis paperwork forms stamp stapler tram alien kevin
 --- index | RUN! THINK! SIT! | slowly
 You are <b>Dr. Elwood Pruitt</b>. You are 81. You work in the Blue Mesa Research Facility, deep under the desert, where science is about to tear a hole in the world. <b>You are in a different office.</b>
 @ quarter | The corridor. It gets longer in the afternoon

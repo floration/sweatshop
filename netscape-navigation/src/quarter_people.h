@@ -118,7 +118,7 @@ static HvSkin qlPeopleSkin(int who, int m, V3 p, V3 n) {
     if (army && (m == QB_SHIRT || m == QB_PANTS)) return { hex(spot > .58f ? 0x383C2C : spot > .47f ? 0x7C7C5C : spot > .38f ? 0xA8A080 : 0x585C40), 6, .03f, 0 };
     switch (m) {
     case QB_CASE: return { mulc(hex(0x54341C), .85f + .3f * g), 24, .3f, 0 }; case QB_RED: return { g > .74f ? hex(0x787068) : hex(0xC01C18), 26, .45f, 0 }; case QB_RUBBER: return { mulc(hex(army || K.wears == QW_GUARD ? 0x343C48 : 0x2C2C34), fractf(p.z * 34) < .25f && !army ? .75f : 1.f), 14, .25f, 0 };
-    case QB_SIGN: { if (army) return { hex(0x506878), 34, .9f, .1f }; const float k = K.tall / 1.76f; const int s = qlLambda(p.x / (.062f * k), (p.z / k - 1.275f) / .062f); return { hex(s ? 0xFFC850 : 0x281C14), 24, .3f, s ? .5f : 0.f }; }
+    case QB_SIGN: { if (army) return { hex(0x506878), 34, .9f, .1f }; const float k = K.tall / 1.76f; const int s = qlGamma(p.x / (.062f * k), (p.z / k - 1.275f) / .062f); return { hex(s ? 0xFFC850 : 0x281C14), 24, .3f, s ? .5f : 0.f }; }
     case QB_CRAB: return { mixc(mixc(hex(0xB08858), hex(0xE0BC88), smooth(.3f, .7f, g)), hex(0xC86858), .5f * smooth(.62f, .85f, bNoise(p.x * 40 + 5, p.y * 40 + p.z * 20, 513))), 24, .30f, .05f }; case QB_CLAW: return { hex(0xE8DCB4), 26, .4f, .05f }; case QB_COLLAR: return { hex(0x30A048), 30, .7f, .12f };
     case QB_SKIN: return { mixc(hex(K.skin), mulc(hex(K.skin), .85f), g * .6f), 12, .10f, .03f }; case QB_HAIR: return { mulc(hex(K.hairs), .75f + .4f * bNoise(p.x * 90, p.z * 60, 511)), 12, .15f, 0 };
     case QB_EYE: return { hex(0xFFFFFF), 30, .3f, .25f }; case QB_DARK: return { hex(0x1C1C24), 24, .35f, 0 }; case QB_FRAME: return { hex(0x302820), 30, .5f, 0 };

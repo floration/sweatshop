@@ -9,7 +9,7 @@ enum {
     QX_LAMP, QX_WARM, QX_COOL, QX_RED,                                                                                    // these glow
     QX_METAL, QX_TREAD, QX_TRIM, QX_DUCT, QX_VENT, QX_RAIL, QX_PIPE, QX_GREEN, QX_HAZARD, QX_GRATE, QX_TRACK,             // steel
     QX_DOOR, QX_SHUT, QX_WOOD, QX_LOGO, QX_SAFE, QX_POSTER1 = QX_SAFE + QL_DAYS, QX_POSTER2, QX_OFFICES, QX_VENDING, QX_SCREEN, QX_GOO, QX_BARREL,
-    QX_CLEAR, QX_BURNT, QX_CABINET, QX_SEAT, QX_BOARD, QX_CRATE, QX_LAMBDA, QX_HEAL, QX_POWER, QX_ALL };                  // CLEAR: nothing at all, one sees through it
+    QX_CLEAR, QX_BURNT, QX_CABINET, QX_SEAT, QX_BOARD, QX_CRATE, QX_GAMMA, QX_HEAL, QX_POWER, QX_ALL };                  // CLEAR: nothing at all, one sees through it
 
 struct QlSigns {                                             // words for the walls
     HvWord blue, mesa, days, no[QL_DAYS], lift, knees, eyes, have, offices, soup, sector;
@@ -111,7 +111,7 @@ static C4 qxPaint(int t, float u, float v, const QlSigns& W) {
     case QX_LOGO: {                                          // a flat mountain in the evening
         C4 c = qxTone(u, v, 0x34393F, 0x484C50, S); if (e < .02f) return hex(0x1C1E20); const float x = fabsf(u - .5f) * 1.33f, y = v - .66f, r = hypotf(x, y); if (r < .285f) { c = hex(0xBCB4A0); if (r < .255f) { const float top = x < .10f ? .07f : x < .125f ? .07f - (x - .10f) * 5 : -.055f - (x - .125f) * .55f; c = y < top ? hex(0x202838) : mixc(hex(0xBC8850), hex(0x44607C), smooth(-.02f, .22f, y)); if (y < top && y > top - .016f) c = hex(0xC89C70); if (y < -.13f) c = fabsf(y + .155f) < .008f ? hex(0xBCB4A0) : hex(0x44607C); } }
         if (rmInk(W.blue, u, v, .16f, .13f, .84f, .34f)) c = hex(0xBCB4A0); if (rmInk(W.mesa, u, v, .22f, .045f, .78f, .115f)) c = hex(0xA07C4C); return qxStain(mulc(c, .92f + .16f * n), u, v, S + 6, .7f); }
-    case QX_LAMBDA: { const int s = qlLambda(u * 2.3f - 1.15f, v * 2.3f - 1.15f); C4 c = s ? qxTone(u, v, 0xA86C20, 0xC08434, S) : qxTone(u, v, 0x363A3E, 0x484A4A, S + 20); if (s && qf(u, v, 14, 14, S + 30) > .66f) c = hex(0x58503F); return qxStain(e < .02f ? hex(0x1C1E20) : c, u, v, S + 6, .7f); }
+    case QX_GAMMA: { const int s = qlGamma(u * 2.3f - 1.15f, v * 2.3f - 1.15f); C4 c = s ? qxTone(u, v, 0xA86C20, 0xC08434, S) : qxTone(u, v, 0x363A3E, 0x484A4A, S + 20); if (s && qf(u, v, 14, 14, S + 30) > .66f) c = hex(0x58503F); return qxStain(e < .02f ? hex(0x1C1E20) : c, u, v, S + 6, .7f); }
     case QX_HEAL: case QX_POWER: {                           // the boxes on the wall. One is for the knees, one for the suit
         const bool heal = t == QX_HEAL; C4 c = heal ? qxTone(u, v, 0xA8A498, 0xC0BCB0, S) : qxTone(u, v, 0x8A5E30, 0xA0733C, S); if (e < .05f) return mulc(c, .45f); if (e < .08f) return mulc(c, 1.2f); if (v > .56f && v < .88f && u > .18f && u < .82f) { if (heal) { const float a = fabsf(u - .5f), b = fabsf(v - .72f) * 1.5f; c = std::min(a, b) < .055f && std::max(a, b) < .18f ? hex(0xE8E0D0) : hex(0xA82C24); } else { const float q = fabsf(fractf(u * 6) - .5f); c = v < .60f || v > .84f || q > .32f ? hex(0x282018) : mixc(hex(0xE8D080), hex(0xC06C18), q * 3); } }
         if (v > .14f && v < .44f && fabsf(u - .5f) < .24f) { c = hex(0x24282C); if (hypotf(u - .5f, (v - .29f) * 1.5f) < .13f) c = heal ? hex(0x4C90B0) : hex(0xC08028); if (hypotf(u - .46f, (v - .33f) * 1.5f) < .035f) c = hex(0xF0F0E8); } return c; }

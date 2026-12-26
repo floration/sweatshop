@@ -8,10 +8,12 @@ enum { QM_SKIN = 200, QM_NAIL, QM_CUFF, QM_COAT, QM_BUTTON, QM_WOOD, QM_BRASS, Q
     QM_BEIGE, QM_BLUE, QM_WIRE, QM_CANE, QM_IRON, QM_FINGER, QM_PALM, QM_ARM, QM_SLEEVE };
 enum { QH_POINT, QH_PEN, QH_YES, QH_NO, QH_STAPLE, QH_FIST, QH_ALL };   // what the hand is doing. QH_FIST holds the magnifying glass and the cane
 
-// the sign of the laboratory: a lambda in a ring. u to the right, v up, both from -1 to 1. 1 the letter, 2 the ring, 3 the quarter of the ring that is lit
-static int qlLambda(float u, float v) {
+// the sign of the laboratory: a lowercase gamma in a ring. u to the right, v up, both from -1 to 1. 1 the letter, 2 the ring, 3 the quarter of the ring that is lit
+static int qlGamma(float u, float v) {
     auto seg = [&](float ax, float ay, float bx, float by) { const float dx = bx - ax, dy = by - ay, t = sat(((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy)); return hypotf(u - ax - dx * t, v - ay - dy * t); };
-    const float r = hypotf(u, v); if (r > 1) return 0; if (r > .80f) return u > 0 && v > 0 ? 3 : 2; return std::min(std::min(seg(-.42f, .52f, -.20f, .52f), seg(-.20f, .52f, .28f, -.50f)), std::min(seg(.28f, -.50f, .48f, -.42f), seg(-.02f, .12f, -.36f, -.52f))) < .105f ? 1 : 0;
+    const float r = hypotf(u, v); if (r > 1) return 0; if (r > .80f) return u > 0 && v > 0 ? 3 : 2; 
+    const float arms = std::min(std::min(seg(-.52f, .36f, -.38f, .50f), seg(-.38f, .50f, -.24f, .42f)), std::min(seg(-.24f, .42f, .08f, -.24f), seg(.46f, .52f, .02f, -.24f))), drop = hypotf((u - .02f) / .17f, (v + .42f) / .26f), hole = hypotf((u - .02f) / .045f, (v + .46f) / .10f);   // two arms that cross, and the loop below them
+    return arms < .100f || (drop < 1 && hole > 1) ? 1 : 0;
 }
 struct QlPose { float lift, bend[4][3], lean[4]; V3 thumb[4]; };   // bend: how far each joint is closed, lean: to the side, both in degrees
 static const QlPose QL_POSE[QH_ALL] = {
