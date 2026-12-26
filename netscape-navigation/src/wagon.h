@@ -7,9 +7,9 @@
 #include "wagon_art.h"
 #include "wagon_rob.h"
 
-// Who else has been there. The player's best trip is sorted in. Nobody beats Clark; the Kowalskis are a good trip with any job
+// Who else has been there. The player's best trip is sorted in. Nobody beats Gary; the Kowalskis are a good trip with any job
 static const struct { const char* name; int points; } WG_TOP[] = {
-    { "Clark", 7650 }, { "The Kowalskis", 4500 }, { "Barb", 4120 }, { "Family of 9", 3740 }, { "Dale", 3310 }, { "Dale again", 2860 }, { "Uncle Ray", 2300 }, { "A Lamp", 1650 }, { "Todd (alone)", 900 }, { "Doug", 14 } };
+    { "Gary", 7650 }, { "The Kowalskis", 4500 }, { "Barb", 4120 }, { "Family of 9", 3740 }, { "Dale", 3310 }, { "Dale again", 2860 }, { "Uncle Ray", 2300 }, { "A Lamp", 1650 }, { "Todd (alone)", 900 }, { "Doug", 14 } };
 static const char* wgRank(int points) { return points >= 4000 ? "Navigator" : points >= 2500 ? "Front seat" : points >= 1000 ? "Back seat" : "Luggage"; }
 
 static const char* const WG_LEARN[] = {
