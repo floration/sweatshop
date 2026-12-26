@@ -4,19 +4,21 @@
 
 enum { F_CLIP, F_FLAT, F_GRAD, F_BEVEL, F_CHROME, F_GOLD, F_LIQUID, F_GEL, F_NEON, F_LINE, F_INK, F_HALFTONE, F_DITHER, F_GLITTER, F_CRAYON, F_HOLO, F_RAINBOW, F_FIRE, F_ICE, F_BLOOD, F_MARBLE, F_STRIPES, F_CHECK, F_LEOPARD, F_SPACE, F_MATRIX, F_STATIC,
        F_DOTS, F_ZIGZAG, F_ZEBRA, F_TIGER, F_CAMO, F_BRICK, F_PLAID, F_HEARTS, F_STARP, F_FLOWERP, F_HONEY, F_HOUND, F_MAZE, F_CIRCUIT, F_WATER, F_PLASMA, F_OPART, F_BARS,
-       F_WOODG, F_STONE, F_COPPER, F_ROSEG, F_SLIME, F_LAVA, F_SUNSET, F_CANDY, F_DFADE, F_MOSAIC, F_GLASS, F_PEARL, F_SCANF, F_XRAY, F_FUR, F_SNOWCAP, F_COUNT };
+       F_WOODG, F_STONE, F_COPPER, F_ROSEG, F_SLIME, F_LAVA, F_SUNSET, F_CANDY, F_DFADE, F_MOSAIC, F_GLASS, F_PEARL, F_SCANF, F_XRAY, F_FUR, F_SNOWCAP, F_BRUSHED, F_OIL, F_KNITF, F_EMBER, F_BLOCKF, F_LAVALAMP, F_COW, F_GIRAFFE, F_SNAKE, F_DISCO, F_BOLTS, F_TRUCHET, F_SPLATS, F_POOL, F_COUNT };
 static const char* const F_NAMES[] = { "clipart", "flat", "gradient", "bevel", "chrome", "gold", "liquid metal", "gel", "neon", "line art", "woodcut", "halftone", "1-bit dither", "glitter", "crayon", "hologram", "rainbow", "fire", "ice", "blood", "marble", "stripes", "checker", "leopard", "space", "code rain", "static",
     "polka dots", "zigzag", "zebra", "tiger", "camo", "bricks", "plaid", "heart print", "star print", "flower print", "honeycomb", "houndstooth", "maze", "circuit", "water", "plasma", "op art", "color bars",
-    "wood", "stone", "copper", "rose gold", "slime", "lava", "sunset", "candy cane", "dithered fade", "mosaic", "stained glass", "pearl", "scanlines", "x-ray", "fur", "snow cap" };
+    "wood", "stone", "copper", "rose gold", "slime", "lava", "sunset", "candy cane", "dithered fade", "mosaic", "stained glass", "pearl", "scanlines", "x-ray", "fur", "snow cap", "brushed steel", "oil slick", "knitted", "embers", "toy bricks", "lava lamp", "cow print", "giraffe print", "snakeskin", "disco tiles", "bolt print", "loops", "paint splats", "swimming pool" };
 enum { B_NONE, B_SOLID, B_GRAD, B_STARS, B_MARBLE, B_CLOUDS, B_GRID, B_CHECKER, B_STRIPES, B_HALFTONE, B_PLASMA, B_BURST, B_STATIC, B_MATRIX, B_BUBBLES, B_SWIRL, B_LEOPARD, B_WATER, B_CIRCUIT, B_CAMO, B_STEEL, B_PAPER, B_GRAPH, B_WARP, B_TUNNEL, B_CONFETTI, B_BRICK, B_FIRE, B_RIBBONS, B_CONTOUR, B_OPART, B_PLAID, B_HEARTS,
        B_DOTS, B_ZIGZAG, B_SCALES, B_HONEY, B_ZEBRA, B_TIGER, B_WOOD, B_SUNSET, B_CITY, B_MOUNT, B_SEA, B_RAIN, B_SNOW, B_LIGHTNING, B_GALAXY, B_MAZE, B_BLOCKS, B_ARGYLE, B_HOUND, B_BARS, B_BULLSEYE, B_MOIRE, B_BASKET, B_STARP, B_TERRAZZO,
        B_LAVA, B_MEADOW, B_EMBOSS, B_FLOWERP, B_PLATE, B_CURTAIN, B_BOKEH, B_DAMASK, B_BLUEPRINT, B_NOTEBOOK, B_PUZZLE, B_RIPPLES, B_DIGICAMO, B_EYES, B_FENCE, B_DENIM, B_CORK, B_VHS, B_SPOTS, B_LEDS, B_FLOOR, B_KALEIDO,
+       B_AURORA, B_DISCO, B_ISO, B_COW, B_GIRAFFE, B_TRUCHET, B_LAVALAMP, B_POOL, B_CHALK, B_NEWSPRINT, B_STAVES, B_HYPNOSQ, B_BOLTS, B_SPLATS, B_SNAKE, B_RADAR, B_GLITTERBG, B_TROPIC, B_SYNTHSUN, B_CHECKWAVE,
        B_P0, B_PGRAY = B_P0, B_PBOXES, B_PCARGO, B_PBUTTONS, B_PCOBBLE, B_PWHEEL, B_PCRITTER, B_PDAISY, B_PDIAMOND, B_PDIZZY, B_PKEY, B_PSTAIRS, B_PPAISLEY, B_PQUILT, B_PROUND, B_PDOG, B_PTHATCH, B_PTULIP, B_PWAFFLE, B_PSAILS, B_PGINGHAM, B_PPLUS, B_PWEAVE, B_PPAWS,
        B_RIVETS, B_RINGS, B_PARQUET, B_BUBWALL, B_GREEK, B_BIGHOUND, B_PINSTRIPE, B_STRAW, B_CUBES, B_CLAY, B_PYRAMID, B_DOTWAVE, B_LINKS, B_GOLDW, B_SAND, B_KNIT, B_PAVERS, B_FOREST, B_PLASTER, B_SETUPKEYS, B_SETUPBLOCKS, B_SETUPFADE, B_WINSKY, B_WINAQUA, B_RUG, B_ARCHES, B_CASTLE, B_LEAVES, B_FLOCK,
        B_FLYWIN, B_PIPES, B_MYSTIFY, B_MAZE3D, B_DEFRAG, B_MINES, B_CARDBACK, B_CUP, B_ARCADE, B_BUSSEAT, B_FOIL, B_GRANITE, B_TIEDYE, B_DROPS, B_VGA, B_COUNT };
 static const char* const B_NAMES[] = { "none", "solid", "gradient", "stars", "marble", "clouds", "horizon grid", "checker", "stripes", "halftone", "plasma", "sunburst", "tv static", "code rain", "bubbles", "swirl", "leopard", "water", "circuit", "camo", "steel", "paper", "graph paper", "warp speed", "tunnel", "confetti", "bricks", "fire", "ribbons", "contours", "op art", "plaid", "hearts",
     "polka dots", "zigzag", "scales", "honeycomb", "zebra", "tiger", "wood", "sunset sky", "night city", "mountains", "deep sea", "rain", "snowfall", "lightning", "galaxy", "maze", "color noise", "argyle", "houndstooth", "color bars", "bullseye", "moire", "basket weave", "star print", "terrazzo",
     "lava", "meadow", "embossed tile", "flower print", "diamond plate", "curtain", "bokeh", "damask", "blueprint", "notebook", "jigsaw", "ripples", "pixel camo", "eye print", "chain link", "denim", "cork", "vhs", "spotlights", "led wall", "floor tiles", "kaleidoscope",
+    "aurora", "disco floor", "stacked cubes", "cow print", "giraffe print", "loops", "lava lamp", "swimming pool", "chalkboard", "newsprint", "sheet music", "hypno squares", "lightning bolts", "paint splats", "snakeskin", "radar", "glitter", "tropical leaves", "sunset grid", "wavy checker",
     "win gray", "win boxes", "win cargo", "win buttons", "win cobbles", "win pinwheels", "win critters", "win daisies", "win diamonds", "win dizzy", "win tiny key", "win stairs", "win paisley", "win quilt", "win beads", "win terriers", "win thatch", "win tulips", "win waffle", "win sails", "win gingham", "win pluses", "win weave", "win paws",
     "win rivets", "win circles", "win parquet", "win bubbles", "win greek key", "win houndstooth", "win pinstripe", "win straw mat", "win red blocks", "win clay tiles", "win pyramids", "win dot waves", "win metal links", "win gold weave", "win sandstone", "win knit", "win pavers", "win forest", "win plaster", "win setup keys", "win setup cubes", "win setup fade", "win sky", "win aquarium", "win rug", "win arches", "win castle", "win leaves", "win flock",
     "flying windows", "3D pipes", "mystify", "3D maze", "defrag", "minefield", "card back", "paper cup", "arcade carpet", "bus seat", "crumpled foil", "granite", "tie dye", "water drops", "vga dither" };
@@ -84,7 +86,7 @@ static void shade(Cv& cv, const Reg& r, const Sty& s) {
         if (in) cv.put(x + r.x0, y + r.y0, fillColor(s, r, x, y, d)); else if (-d < s.ow) cv.put(x + r.x0, y + r.y0, s.ink); else if (-d < glow) { C4 g = s.a; g.a = powf(1 + d / glow, 1.7f) * .75f; cv.put(x + r.x0, y + r.y0, g); }
     }
 }
-static bool fillNeedsDist(int f) { return !(f == F_FLAT || f == F_GRAD || f == F_RAINBOW || f == F_STRIPES || f == F_CHECK || f == F_LEOPARD || f == F_MATRIX || f == F_STATIC || f == F_HALFTONE || f == F_GLITTER || f == F_CRAYON || (f >= F_DOTS && f <= F_BARS) || f == F_LAVA || f == F_SUNSET || f == F_DFADE || f == F_MOSAIC || f == F_SCANF || f == F_SNOWCAP); }
+static bool fillNeedsDist(int f) { return !(f == F_FLAT || f == F_GRAD || f == F_RAINBOW || f == F_STRIPES || f == F_CHECK || f == F_LEOPARD || f == F_MATRIX || f == F_STATIC || f == F_HALFTONE || f == F_GLITTER || f == F_CRAYON || (f >= F_DOTS && f <= F_BARS) || f == F_LAVA || f == F_SUNSET || f == F_DFADE || f == F_MOSAIC || f == F_SCANF || f == F_SNOWCAP || f == F_KNITF || f >= F_LAVALAMP); }
 static void paintPath(Cv& cv, const Path& p, const M23& m, Sty s) { s.pad = (int)(s.ow + 1.5f + (s.fill == F_NEON ? s.S * 4.5f : 0)); Reg r = fillPath(p, m, cv.w, cv.h, s.pad, s.ow > 0 || fillNeedsDist(s.fill)); if (r.ok()) shade(cv, r, s); }
 
 // flames that rise from whatever is in the mask
@@ -136,6 +138,7 @@ static C4 bgColor(int k, int x, int y, int W, int H, float t, const C4* pal, int
     case B_PLAID: { auto b = [&](int q) { q = imod(q, 24); return q < 8 ? 1.f : q == 12 || q == 18 ? 2.f : 0.f; }; float a = b(x), c = b(y); C4 o = mixc(A, M, ((a == 1) + (c == 1)) * .5f); if (a == 2 || c == 2) o = mixc(o, C, .75f); return ((x + y) & 1) ? o : mulc(o, .93f); }
     case B_HEARTS: { int cs = 16; float yy = (float)y; int row = (int)floorf(yy / cs); float lx = (imod(x + (row & 1) * 8, cs) - 7.5f) / 6.f, ly = (imod(y, cs) - 7.f) / 6.f; ly = -ly; float p = .85f + .2f * sinf(TAU * t + row); lx /= p; ly /= p; float q = lx * lx + ly * ly - .55f; return q * q * q - lx * lx * ly * ly * ly < 0 ? M : A; }
 #include "bgs2.h"
+#include "bgs3.h"
     }
     return { 0, 0, 0, 0 };
 }

@@ -2,7 +2,7 @@
 #pragma once
 
 // the years each camera was around, and how often it turned up; in the order of CAMS
-static const struct { int y0, y1; float w; } CAM_AGE[] = { { 1997, 1999, 5 }, { 1997, 2001, 3 }, { 1999, 2002, 4 }, { 2000, 2003, 5 }, { 2001, 2005, 5 }, { 2003, 2007, 4 }, { 2005, 2007, 5 }, { 1997, 2005, 2.5f }, { 2004, 2007, 1.6f }, { 2002, 2006, 1 }, { 1997, 2005, 1.3f }, { 1998, 2006, .7f }, { 1998, 2007, .25f } };
+static const struct { int y0, y1; float w; } CAM_AGE[] = { { 1997, 1999, 5 }, { 1997, 2001, 3 }, { 1999, 2002, 4 }, { 2000, 2003, 5 }, { 2001, 2005, 5 }, { 2003, 2007, 4 }, { 2005, 2007, 5 }, { 1997, 2005, 2.5f }, { 2004, 2007, 1.6f }, { 2002, 2006, 1 }, { 1997, 2005, 1.3f }, { 1998, 2006, .7f }, { 1998, 2007, .25f }, { 1997, 2001, 2 }, { 2004, 2007, 2.5f }, { 1997, 2004, 1 }, { 1999, 2006, .4f }, { 1997, 2007, .2f }, { 2002, 2006, .5f }, { 1997, 2003, 1.2f } };
 static_assert(sizeof CAM_AGE / sizeof *CAM_AGE == sizeof dg::CAMS / sizeof *dg::CAMS, "a camera has no years");
 static float camWeight(int k) { switch (k) { case KD_C_LANDMARK: return 3; case KD_C_GROUP: case KD_C_PARTY: case KD_C_BIRTHDAY: case KD_C_BEACH: return 1.7f; case KD_C_SCHOOL: case KD_C_PORTRAIT: case KD_C_SOFA: case KD_C_CITY: return 1.3f; case KD_C_ACCIDENT: return .5f; case KD_C_PLANE: case KD_C_MUSEUM: case KD_C_SALE: return .7f; } return 1; }
 static bool camUsed(const Recipe& r, int f) {

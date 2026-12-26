@@ -8,7 +8,11 @@
 #pragma once
 
 struct IcPaintDef { const char *name, *a, *b, *c; };
-static const IcPaintDef PAINTS[] = { { "its own", "s", "d", "w" }, { "yellow", "ys", "o", "w" }, { "gray", "s", "d", "w" }, { "white", "w", "s", "w" }, { "red", "r", "m", "w" }, { "blue", "b", "n", "c" }, { "green", "g", "e", "w" }, { "cyan", "c", "t", "w" }, { "pink", "p", "v", "w" }, { "navy", "n", "k", "b" }, { "cream", "yw", "s", "w" }, { "rose", "pw", "p", "w" }, { "sky", "cw", "t", "w" }, { "mint", "gw", "e", "w" }, { "orange", "yr", "m", "y" }, { "brown", "ro", "m", "yr" }, { "black", "d", "k", "s" }, { "maroon", "m", "k", "r" }, { "forest", "e", "k", "g" }, { "teal", "t", "k", "c" }, { "violet", "v", "k", "p" }, { "salmon", "rw", "r", "w" }, { "olive", "o", "k", "y" }, { "lilac", "bw", "n", "w" }, { "bright yellow", "y", "o", "w" }, { "khaki", "os", "o", "w" }, { "plum", "vs", "v", "w" }, { "slate", "ds", "d", "w" } };
+static const IcPaintDef PAINTS[] = { { "its own", "s", "d", "w" }, { "yellow", "ys", "o", "w" }, { "gray", "s", "d", "w" }, { "white", "w", "s", "w" }, { "red", "r", "m", "w" }, { "blue", "b", "n", "c" }, { "green", "g", "e", "w" }, { "cyan", "c", "t", "w" }, { "pink", "p", "v", "w" }, { "navy", "n", "k", "b" }, { "cream", "yw", "s", "w" }, { "rose", "pw", "p", "w" }, { "sky", "cw", "t", "w" }, { "mint", "gw", "e", "w" }, { "orange", "yr", "m", "y" }, { "brown", "ro", "m", "yr" }, { "black", "d", "k", "s" }, { "maroon", "m", "k", "r" }, { "forest", "e", "k", "g" }, { "teal", "t", "k", "c" }, { "violet", "v", "k", "p" }, { "salmon", "rw", "r", "w" }, { "olive", "o", "k", "y" }, { "lilac", "bw", "n", "w" }, { "bright yellow", "y", "o", "w" }, { "khaki", "os", "o", "w" }, { "plum", "vs", "v", "w" }, { "slate", "ds", "d", "w" },
+#define IC_MORE_PAINTS
+#include "icondata2.h"
+#undef IC_MORE_PAINTS
+};
 enum { IC_COMPUTER, IC_PAPER, IC_TOOLS, IC_MEDIA, IC_SIGNS, IC_PEOPLE, IC_HOUSE, IC_CLIP, IC_COUNT };
 static const char* const IC_NAMES[] = { "computers", "paper", "tools", "sound & film", "signs", "people", "household", "clip art" };
 static_assert(cnt(IC_NAMES) == IC_COUNT, "a group of objects has no name");
@@ -184,6 +188,9 @@ static const IcObj ICOBJ[] = {
     { "program list", IC_COMPUTER, "gray", "R A 1 3 30 28;L C 1 27 1 3 30 3;R n 3 5 28 9;I w 3 11 28 26;R r 6 13 9 15;R b 14 13 17 15;R g 22 13 25 15;R c 6 20 9 22;R y 14 20 17 22;R p 22 20 25 22;~L k 5 17 10 17;~L k 13 17 18 17;~L k 21 17 26 17;~L k 5 24 10 24;~L k 13 24 18 24;~L k 21 24 26 24" },
     { "sliders", IC_COMPUTER, "gray", "R A 6 2 25 29;L C 6 28 6 2 25 2;L B 25 3 25 29 7 29;I w 9 5 22 10;L k 10 13 10 26;L k 15 13 15 26;L k 20 13 20 26;B A 8 21 12 24;B A 13 15 17 18;B A 18 18 22 21" },
     { "magic wand", IC_TOOLS, "black", "!k S A 3 4 28 18 13;S w 3 18 13 20 11|!n P y 25 1 26 5 30 6 26 7 25 11 24 7 20 6 24 5;X y 17 4 28 13 30 2 15 8" },
+#define IC_MORE_OBJECTS
+#include "icondata2.h"
+#undef IC_MORE_OBJECTS
 };
 static const int NICO = cnt(ICOBJ), NIOBJ = NICO + NMOTIF;   // after the pixel objects come all the motifs of the web gifs
 static const char* icName(int o) { return o < NICO ? ICOBJ[o].name : MOTIFS[o - NICO].name; }
@@ -210,10 +217,17 @@ static const IcComp ICOMP[] = {
     { KD_I_LETTER, "two letters", "gray", "@t 1 A 0 0 20 20 4|@t 2 b 10 9 31 31 4" }, { KD_I_LETTER, "on a page", "white", "@blank_page 0 0 32|!n@t 1 D 8 9 22 27 4" }, { KD_I_LETTER, "stacked", "white", "!k@t 1 A 0 0 31 15 7|!k@t 2 A 0 16 31 31 7" }, { KD_I_LETTER, "on a tile", "navy", "R A 0 0 31 31;L C 0 30 0 0 31 0|!n@t 0 w 3 6 28 26 4" }, { KD_I_LETTER, "under a line", "white", "R A 1 1 30 30|!n@t 1 r 3 4 28 15 4;|!n R D 3 17 28 18|!n@t 2 k 3 21 28 28 7" }, { KD_I_LETTER, "on a ball", "blue", "E A 0 0 31 31;S w 2 7 10 11 6|!n@t 1 w 4 8 27 24 2" }, { KD_I_LETTER, "with a pencil", "white", "@blank_page 0 0 32|!n@t 1 D 8 9 20 22 4|@pencil 11 11 20" }, { KD_I_LETTER, "on a chip", "black", "!k R s 2 7 29 8;R s 2 12 29 13;R s 2 17 29 18;R s 2 22 29 23|R A 5 3 26 27;L C 6 4 25 4|!n@t 1 w 7 8 24 22 2" }, { KD_I_LETTER, "with a thing", "", "@1 0 0 26|@t 1 D 13 12 31 31 4" }, { KD_I_LETTER, "key cap", "cream", "P B 2 2 29 2 31 30 0 30|R A 5 3 26 24;L C 5 23 5 3 26 3|!n@t 1 k 8 6 23 21 2" },
     { KD_I_GAUGE, "battery", "gray", "@g 0" }, { KD_I_GAUGE, "levels", "gray", "@g 1" }, { KD_I_GAUGE, "needle", "", "@g 2" }, { KD_I_GAUGE, "volume", "cream", "@g 3" }, { KD_I_GAUGE, "loading", "gray", "@g 4" }, { KD_I_GAUGE, "signal", "", "@g 5" }, { KD_I_GAUGE, "clock", "gray", "@g 6" }, { KD_I_GAUGE, "disk space", "cyan", "@g 7" }, { KD_I_GAUGE, "equalizer", "black", "@g 8" }, { KD_I_GAUGE, "rating", "", "@g 9" }, { KD_I_GAUGE, "arrows", "", "@g 10" },
     { KD_I_PEOPLE, "with a thing", "", "@p 0 0 26|@1 13 13 19" }, { KD_I_PEOPLE, "program user", "gray", "@window 9 0 23|@1 15 7 12|@p 0 7 24" }, { KD_I_PEOPLE, "two of them", "", "@q 11 0 21|@p 0 6 25" }, { KD_I_PEOPLE, "papers of", "white", "@pages 9 0 23|@p 0 13 19" }, { KD_I_PEOPLE, "thinking of", "white", "E w 11 0 31 17|!k E w 12 18 15 21|@1 14 1 14|@p 0 13 19" }, { KD_I_PEOPLE, "id card", "white", "R A 1 5 30 27;L B 30 6 30 27 2 27;R D 1 5 30 8|!n H k 18 12 27 24 3|@p 2 9 16" }, { KD_I_PEOPLE, "a crowd", "", "@q 0 0 18|@p 14 0 18|@q 6 11 21" }, { KD_I_PEOPLE, "portrait", "brown", "R A 1 1 30 30;L C 1 29 1 1 30 1;I D 4 4 27 27|!n@p 5 5 22" }, { KD_I_PEOPLE, "alone", "", "@p 0 0 32" },
+#define IC_MORE_COMPS
+#include "icondata2.h"
+#undef IC_MORE_COMPS
 };
 // little things on top, used on any icon
 struct IcOver { const char *name, *art; };
-static const IcOver OVERS[] = { { "none", "" }, { "shortcut", "!k R w 0 21 10 31;P k 3 23 8 23 8 28 6 26 4 29 3 28 5 25" }, { "shared", "R b 0 25 5 31|P w 6 25 13 24 21 26 30 28 30 30 20 31 6 31" }, { "input", "!k P m 1 3 3 1 7 5 9 3 10 10 3 9 5 7" }, { "forbidden", "!n W r 15 15 14 0 360 3;S r 3 6 6 25 25" }, { "crossed out", "!n S r 3 5 5 26 26;S r 3 26 5 5 26" }, { "error", "@stop 18 18 14" }, { "warning", "@warning 17 17 15" }, { "question", "@info 17 17 15" }, { "locked", "@padlock 18 17 14" }, { "done", "@check_mark 17 17 15" }, { "waiting", "@hourglass 18 16 15" }, { "new", "!n L y 6 0 6 12;L y 0 6 12 6;L y 2 2 10 10;L y 10 2 2 10;X w 6 6 5 6 7 6 6 5 6 7" }, { "starred", "@star 18 18 14" }, { "zipped", "!n X k 15 1 16 2 15 3 16 4 15 5 16 6 15 7 16 8 15 9 16 10 15 11 16 12;X y 16 1 15 2 16 3 15 4 16 5 15 6 16 7 15 8 16 9 15 10 16 11 15 12|!k R s 14 13 17 18" }, { "number 2", "!k E r 18 18 31 31;T w 21 20 28 29 2 2" }, { "on fire", "@fire 16 16 16" }, { "loved", "@heart 18 18 14" }, { "with cobwebs", "!n L w 0 12 12 0;L w 0 7 7 0;L w 0 0 10 10;L w 0 0 14 4;L w 0 0 4 14;X k 14 15 15 15 14 16 15 16 13 14 16 14 13 17 16 17" }, { "bitten off", "!n Z 22 -5 38 11" } };
+static const IcOver OVERS[] = { { "none", "" }, { "shortcut", "!k R w 0 21 10 31;P k 3 23 8 23 8 28 6 26 4 29 3 28 5 25" }, { "shared", "R b 0 25 5 31|P w 6 25 13 24 21 26 30 28 30 30 20 31 6 31" }, { "input", "!k P m 1 3 3 1 7 5 9 3 10 10 3 9 5 7" }, { "forbidden", "!n W r 15 15 14 0 360 3;S r 3 6 6 25 25" }, { "crossed out", "!n S r 3 5 5 26 26;S r 3 26 5 5 26" }, { "error", "@stop 18 18 14" }, { "warning", "@warning 17 17 15" }, { "question", "@info 17 17 15" }, { "locked", "@padlock 18 17 14" }, { "done", "@check_mark 17 17 15" }, { "waiting", "@hourglass 18 16 15" }, { "new", "!n L y 6 0 6 12;L y 0 6 12 6;L y 2 2 10 10;L y 10 2 2 10;X w 6 6 5 6 7 6 6 5 6 7" }, { "starred", "@star 18 18 14" }, { "zipped", "!n X k 15 1 16 2 15 3 16 4 15 5 16 6 15 7 16 8 15 9 16 10 15 11 16 12;X y 16 1 15 2 16 3 15 4 16 5 15 6 16 7 15 8 16 9 15 10 16 11 15 12|!k R s 14 13 17 18" }, { "number 2", "!k E r 18 18 31 31;T w 21 20 28 29 2 2" }, { "on fire", "@fire 16 16 16" }, { "loved", "@heart 18 18 14" }, { "with cobwebs", "!n L w 0 12 12 0;L w 0 7 7 0;L w 0 0 10 10;L w 0 0 14 4;L w 0 0 4 14;X k 14 15 15 15 14 16 15 16 13 14 16 14 13 17 16 17" }, { "bitten off", "!n Z 22 -5 38 11" },
+#define IC_MORE_OVERS
+#include "icondata2.h"
+#undef IC_MORE_OVERS
+};
 // the machine it was drawn for
 enum { ER_95, ER_31, ER_98, ER_XP, ER_MAC7, ER_MAC1, ER_NEXT, ER_AMIGA, ER_PALM, ER_CGA, ER_EGA, ER_VBOY, ER_COUNT };
 static const char* const ER_NAMES[] = { "Windows 95", "Windows 3.1", "Windows 98", "millennium", "System 7", "1984", "four grays", "Workbench", "handheld", "CGA", "DOS shell", "red screen" };
@@ -226,6 +240,14 @@ static const int ICSIZES[] = { 16, 24, 32, 48, 64 };
 static const std::vector<int>& icComps(int k) { static const std::vector<std::vector<int>> V = [] { std::vector<std::vector<int>> o(KD_PHONE - KD_ICO); for (int i = 0; i < cnt(ICOMP); i++) o[ICOMP[i].kind - KD_ICO].push_back(i); return o; }(); return V[k - KD_ICO]; }
 static const std::vector<const char*>& icOpts(int k) { static const std::vector<std::vector<const char*>> V = [] { std::vector<std::vector<const char*>> o(KD_PHONE - KD_ICO); for (auto& c : ICOMP) o[c.kind - KD_ICO].push_back(c.name); return o; }(); return V[k - KD_ICO]; }
 // small things that work as a helper in the corner
-static const char* const HELPERS[] = { "phone", "phone", "magnifier", "magnifier", "padlock", "key", "clock", "gear", "question", "pencil", "pencil", "warning", "stop", "globe", "star", "note", "pointing hand", "pointer", "plug", "wrench", "bulb", "hourglass", "speaker", "heart", "battery", "magic wand", "info", "check mark", "cross", "arrow", "disc", "floppy", "letter", "page", "mug", "bomb", "scissors", "brush", "coins", "umbrella", "hammer", "handset", "fire", "person" };
+static const char* const HELPERS[] = { "phone", "phone", "magnifier", "magnifier", "padlock", "key", "clock", "gear", "question", "pencil", "pencil", "warning", "stop", "globe", "star", "note", "pointing hand", "pointer", "plug", "wrench", "bulb", "hourglass", "speaker", "heart", "battery", "magic wand", "info", "check mark", "cross", "arrow", "disc", "floppy", "letter", "page", "mug", "bomb", "scissors", "brush", "coins", "umbrella", "hammer", "handset", "fire", "person",
+#define IC_MORE_HELPERS
+#include "icondata2.h"
+#undef IC_MORE_HELPERS
+};
 static const int IC_ORDER[] = { R_KIND, R_LAYOUT, R_OBJ, R_OBJ2, R_PAINT, R_ERA, R_SIZE, R_LEVEL, R_OVER, R_ISTATE, R_ISHADOW, R_IMOVE, R_ILABEL, R_FRAMES, R_DELAY, R_SEED };   // rolled and listed in this order
-static const char* const LETTERS[] = { "T T", "MS DUS", "A a", "B2 B", "X Y", "3D", "W !", "N C", "CD 2", "R U", "IP ?", "UN DO", "Q &A", "WI FI", "56 K", "Y 2K", "A Z", "SO DA", "HT ML", "E Z", "OK", "PC", "GO", "NO", "V 4", "@", "WWW", "F1", "&", "ZZ TOP", "DO S", "EX E", "BA T", "TX T", "32 BIT", "16 BIT", "ON OFF", "IN OUT", "HI LO", "AM FM" };
+static const char* const LETTERS[] = { "T T", "MS DUS", "A a", "B2 B", "X Y", "3D", "W !", "N C", "CD 2", "R U", "IP ?", "UN DO", "Q &A", "WI FI", "56 K", "Y 2K", "A Z", "SO DA", "HT ML", "E Z", "OK", "PC", "GO", "NO", "V 4", "@", "WWW", "F1", "&", "ZZ TOP", "DO S", "EX E", "BA T", "TX T", "32 BIT", "16 BIT", "ON OFF", "IN OUT", "HI LO", "AM FM",
+#define IC_MORE_LETTERS
+#include "icondata2.h"
+#undef IC_MORE_LETTERS
+};

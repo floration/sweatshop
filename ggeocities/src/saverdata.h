@@ -40,7 +40,19 @@ static const SvDef& svDef(int kind) {   // in the order of the kinds in styles.h
         { U_M | U_W | U_I | U_B, { "mixed", "wipes", "blinds", "dissolves", "pushes" }, 2 },
         { 0, { "defrag", "disk check", "format" }, 5 },
         { U_B | U_N | U_Z, { "bouncing", "floating", "checkered giant" }, 1 },
-        { U_M, { "day and night", "stormy", "alien sky" }, 2 } };
+        { U_M, { "day and night", "stormy", "alien sky" }, 2 },
+        { U_M, { "night highway", "desert", "along the sea", "snow pass" }, 1 },
+        { U_M | U_N, { "steam freight", "night express", "toy train" }, 4 },
+        { U_M, { "brick breaker", "paddle tennis", "snake", "falling blocks", "space battle" }, 6 },
+        { U_N | U_Z, { "plasma globe", "thunderstorm", "tesla coils" }, 0 },
+        { U_N, { "spectrum", "oscilloscope", "rings", "speakers" }, 2 },
+        { U_N | U_Z, { "from above", "from the side", "one with rings" }, 1 },
+        { U_M | U_N | U_Z, { "over a motif", "hourglass", "sand painting" }, 7 },
+        { U_M | U_N, { "trees", "vines", "meadow", "frost" }, 3 },
+        { U_M | U_W | U_B | U_N | U_Z, { "popping up", "dragged around", "bouncing" }, 5 },
+        { U_Z, { "spiral", "rings", "swelling checks", "squares" }, 0 },
+        { U_N | U_Z, { "in the dark", "a huge one", "a wall of them" }, 1 },
+        { U_M | U_N, { "ant farm", "picnic" }, 1 } };
     static_assert(sizeof S / sizeof *S == KD_CAM - KD_SAVER, "a screensaver has no definition"); return S[clampv(kind - KD_SAVER, 0, KD_CAM - KD_SAVER - 1)];
 }
 static const char* const AMT_NAMES[] = { "a few", "some", "normal", "many", "way too many" };

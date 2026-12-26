@@ -34,6 +34,9 @@ void SmPaint::scene(int n) {
     case 26: { SmLook l = with(EY_WIDE, MO_WAVY, HN_NONE); if (!l.hat) l.hat = smId(HATS, "genie turban"); guy(l, P_(0, -3 + .6f * W1), false); art("$6030A0M-14 16L-11 11L11 11L14 16Z|nM-5 13L5 13L3.6 10.4L-3.6 10.4Z", I); put(pEll(0, 0, 5, 5, 32), mixc(hex(0x6080F0), hex(0xE080F0), .5f + .5f * W1), true, smAt(0, 6)); glyph((int)(t * 2) & 1 ? "?" : "$", 0, 6, hex(0xFFFFFF), 1, false); art(".wO-2 3.6 1.4 1", I); hand(HA_OPEN, 8.4f, 6 + W2, 1, -.08f); hand(HA_OPEN, -8.4f, 6 - W2, -1, .08f); break; }
     case 27: { float y = -4 - 2 * fabsf(W2); for (int s = -1; s <= 1; s += 2) { float a = s * W2; lines({ { s * 2.f, y + 6 }, { s * 1.f + 4.6f * a, y + 11 } }, 1.7f, skin, true); art("rM-2 -1.4L1 -1.4L4 .4L4 2L-2 2Z", smAt(sn(s * 1.f + 4.6f * a), sn(y + 11 + fabsf(a) * .4f), -.05f * a)); } SmPose p = P_(0, y, .025f); p.lx = 1.4f; guy(with(L.mood ? L.eyes : EY_WIDE, L.mouth ? L.mouth : MO_OPEN), p, false); hand(HA_FIST, 9 + 1.6f * W2, y + 3, 1); hand(HA_FIST, -8 + 1.6f * W2, y + 3, -1); for (int i = 0; i < 3; i++) { float q = fractf(t * 2 + i / 3.f); put(pEll(0, 0, 1 + 1.6f * q, .8f + 1.2f * q, 12), hex(0xE0D8C8), q < .6f, smAt(-10 - 9 * q, 8 - 3 * q)); } art(".kU.7M-12 -6L-17 -6|.kU.7M-13 -2L-19 -2", smAt(-2 * fractf(t * 2), 0)); break; }
     case 28: { float q = smooth(.1f, .85f, t); put([&] { Path p; p.c.push_back({ { -4, -22 }, { 4, -22 }, { 13, 9 }, { -13, 9 } }); return p; }(), hex(f.fi & 1 ? 0xE0FF80 : 0xC8F860), false, I); float z = 1 - .55f * q; guy(with(EY_POP, MO_SHOUT, HN_BOTHWAVE), P_(1.6f * W2, -17 * q, .3f * q, z, z), q < .4f); art("$90E8FFM-6 -26Q-5.6 -33 0 -33Q5.6 -33 6 -26Z|.$50C040O0 -28 2 2.4|.kR-1.2 -28.6 .9 1|.kR.4 -28.6 .9 1|sO0 -24.4 14 3.6", I); for (int i = 0; i < 5; i++) put(pEll(0, 0, 1.1f, 1.1f, 10), hex(((i + (int)(t * 6)) % 3) ? 0xFFE040 : 0xFF3030), false, smAt(-9 + i * 4.5f, -24)); break; }
+#define SM_CASES_SCENE
+#include "smilescenes2.h"
+#undef SM_CASES_SCENE
     default: { art("wR-7 -10 14 9 1.6|sR4.4 -8 2.4 1", smAt(-10, 0)); SmLook l = with(EY_SQUEEZE, MO_TEETH); l.mark = MK_SWEAT; l.prop = propId("newspaper"); art("wM-9 6L9 6L7 13L5 18L-5 18L-7 13Z|wR-10 4 20 3.4 1.6", smAt(0, 2)); guy(l, P_((f.fi & 1) ? .5f : -.5f, -4)); break; }
     }
 }
@@ -61,6 +64,9 @@ void SmPaint::duo(int n, const Recipe& r) {
     case 16: { float a = .045f * W1; look(A, EY_HAPPY, W1 < 0 ? MO_OPEN : MO_SMILE); look(B, EY_HAPPY, W1 > 0 ? MO_OPEN : MO_SMILE); M23 m = smAt(0, 8, a); V2 p = m.at({ -17, -8.6f }), q = m.at({ 17, -8.6f }); art("eM0 8L-5 16L5 16Z", I); art("1R-24 -1 48 2.2 1", m); at_(A, p.x, p.y, a, 1); at_(B, q.x, q.y, a, -1); break; }
     case 17: { look(A, 0, MO_SMIRK); look(B, 0, MO_SMIRK); A.glass = B.glass = 1; A.mark = B.mark = MK_NONE; at_(A, -7, 0, -.02f, -1.2f); at_(B, 7, 0, .02f, 1.2f); lines({ { -13, 3 }, { -8, 7 }, { -4, 5 } }, 2, hex(0xFFE818), true); hnd(A, HA_THUMB, -16, 2 - b, -1); hnd(B, HA_THUMB, 16, 2 - b, 1); break; }
     case 18: { look(A, EY_HAPPY, MO_SMILE); look(B, EY_HAPPY, MO_SMILE); at_(A, -11, 0, 0, 1); at_(B, 11, 0, 0, -1); art("nR-.6 -14 1.2 16.6|wM.6 -13.6L6 -12.8L11 -13.6L11 -7L6 -6.6L.6 -7.2Z", smAt(20, 1, .02f * W1)); hnd(B, HA_FIST, 20, 2, 1); hnd(A, HA_FIST, -1.6f, 4 + 1.4f * W2, 1); hnd(B, HA_FIST, 1.2f, 4 + 1.4f * W2, -1); break; }
+#define SM_CASES_DUO
+#include "smilescenes2.h"
+#undef SM_CASES_DUO
     default: { look(A, EY_HAPPY, MO_SMILE); look(B, EY_CLOSED, MO_CAT); B.mark = MK_BLUSH; B.hat = 0; float y = std::max(0.f, W2); at_(A, -11, -1, .02f, 1); at_(B, 10, 1.4f - y * .6f, 0, 0, 0, 1 + .05f * (1 - y), 1 - .07f * (1 - y)); hnd(A, HA_OPEN, 8, -7 - 2.4f * y, 1, .2f); heart(18, -9 - 3 * t, .8f); break; }
     }
 }
@@ -78,6 +84,9 @@ void SmPaint::gang(int n, const Recipe& r) {
     case 6: { static const char* const P_[] = { "electric guitar", "microphone", "guitar" }; art("&$303038R30 -8 9 17 1|&eO34.5 -3 3 3|&eO34.5 4.4 3.4 3.4", smAt(0, 0)); for (int i = 0; i < 3; i++) { SmLook l = one_(i); look(l, i == 1 ? EY_SQUEEZE : EY_CLOSED, i == 1 ? MO_SHOUT : MO_SMIRK); l.hair = 1 + hash2(i, 6, base.seed) % (cnt(HAIRS) - 1); l.hat = 0; if (i == 1) l.glass = 1; float x = (i - 1) * 21.f, y = -1.6f * fabsf(W_(t * 2 + i * .2f)); SmPose p; p.x = sn(x); p.y = sn(y); p.rot = .03f * W_(t); l.prop = propId(P_[i]); face(l, p, true, false); } { SmPose p; p.y = -4; effect(FX_NOTES, p, true); } break; }
     case 7: { art("eR22 -16 2 24|wR17 -17 17 7 1", smAt(14, 0)); glyph("WC", 39.6f, -13.4f, hex(0x2040A0)); for (int i = 0; i < 5; i++) { SmLook l = one_(i); static const int E_[] = { EY_SQUEEZE, EY_HALF, EY_ANGRY, EY_SIDE, EY_TALL }, M_[] = { MO_WAVY, MO_FLAT, MO_SAD, MO_WHISTLE, MO_SMILE }; look(l, E_[i], M_[i]); l.hand = i == 0 ? HN_NONE : HN_NONE; float hop = i == 0 ? -3 * fabsf(W_(t * 2)) : i == 2 ? -.8f * (f.fi & 1) : 0; at_(l, 22 - i * 15.4f, hop, i == 0 ? .05f * W_(t * 2) : 0); if (i == 0) { SmPose p; p.x = 22; p.y = hop; L = l; effect(FX_DROPS, p, true); wear(base); } } break; }
     case 8: { std::vector<std::pair<float, int>> o; for (int i = 0; i < 6; i++) o.push_back({ sinf(TAU * (t + i / 6.f)), i }); std::sort(o.begin(), o.end()); for (auto& q : o) { float a = TAU * (t + q.second / 6.f); SmLook l = one_(q.second); look(l, EY_HAPPY, MO_OPEN); at_(l, 25 * cosf(a), 10 * sinf(a) - 7, 0, .86f + .16f * sinf(a)); } break; }
+#define SM_CASES_GANG
+#include "smilescenes2.h"
+#undef SM_CASES_GANG
     default: for (int i = 5; i >= 0; i--) { float e = smooth(.08f + i * .09f, .2f + i * .09f, t) * (1 - smooth(.88f, 1, t)); SmLook l = one_(i); look(l, e > .5f ? EY_X : EY_WIDE, e > .5f ? MO_FLAT : MO_O); at_(l, (i - 2.5f) * 14.6f + 2.4f * e, .8f * e, .2f * e); } break;
     }
 }

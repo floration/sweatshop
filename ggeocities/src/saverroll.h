@@ -6,14 +6,16 @@ static bool svUsed(const Recipe& r, int f) {
     const int k = r[R_KIND], L = r[R_LAYOUT], u = svDef(k).use; bool mot = (u & U_M) != 0, words = (u & U_W) != 0;
     if (k == KD_S_LOGO) { mot = L == 1 || L == 2; words = L != 1; } if (k == KD_S_FIREWORK) mot = L == 2; if (k == KD_S_AQUA) mot = L == 2; if (k == KD_S_FIRE) { mot = L == 2; words = L == 1; } if (k == KD_S_RAIN) words = L == 2; if (k == KD_S_TILES) { mot = L != 1; words = L == 0; }
     if (k == KD_S_WORMS) mot = words = L == 2; if (k == KD_S_CLOCK) { mot = L == 0; words = L == 1; } if (k == KD_S_OBJECT) mot = r[R_SOLID] == SH_MOTIF || r[R_SOLID] == SH_COIN || r[R_SOLID] == SH_TEXT || r[R_SOLID] == SH_CUBE;
+    if (k == KD_S_GAMES) mot = L == 4; if (k == KD_S_SAND) mot = L == 0; if (k == KD_S_GARDEN) mot = L == 2; if (k == KD_S_TRAIN) mot = L != 1; if ((k == KD_S_EYES && L) || (k == KD_S_VIZ && (L == 1 || L == 2)) || (k == KD_S_PLANETS && L == 2) || (k == KD_S_SAND && L == 1)) if (f == R_AMT) return false;
+    if ((k == KD_S_BOLT && L) || (k == KD_S_PLANETS && L == 2) || (k == KD_S_SAND && L)) if (f == R_BIG) return false;
     switch (f) {
     case R_TREND: case R_KIND: case R_LAYOUT: case R_SIZE: case R_PAL: case R_PACE: case R_RES: case R_SCR: case R_FRAMES: case R_DELAY: case R_COLORS: case R_PALM: case R_DITHER: case R_SEED: return true;
-    case R_MOTIF: case R_TINT: case R_LOOK: return mot; case R_MOTIF2: return (u & U_2) != 0; case R_FONT: return words && k != KD_S_RAIN; case R_FILL: return (u & U_I) && words; case R_SOLID: return (u & U_S) != 0; case R_MAT: case R_SPIN: return (u & U_A) != 0;
+    case R_MOTIF: case R_TINT: case R_LOOK: return mot; case R_MOTIF2: return (u & U_2) != 0; case R_FONT: return words && k != KD_S_RAIN && k != KD_S_ERRORS; case R_FILL: return (u & U_I) && words; case R_SOLID: return (u & U_S) != 0; case R_MAT: case R_SPIN: return (u & U_A) != 0;
     case R_BG: return (u & U_B) != 0 && !(k == KD_S_WORMS && L != 2) && !(k == KD_S_MAZE && L == 0) && !(k == KD_S_BALLS && L == 2); case R_AMT: return (u & U_N) != 0 && !(k == KD_S_OBJECT && L == 2) && !(k == KD_S_BALLS && L == 2); case R_BIG: return (u & U_Z) != 0; case R_TRAIL: return (u & U_T) != 0 && !(k == KD_S_LOGO && r[R_BG] != B_NONE);
     }
     return false;
 }
-static bool svWords(const Recipe& r) { return r[R_KIND] == KD_S_RAIN ? r[R_LAYOUT] == 2 : r[R_KIND] != KD_S_CLOCK && svUsed(r, R_FONT); }   // do the words show up anywhere?
+static bool svWords(const Recipe& r) { return r[R_KIND] == KD_S_RAIN ? r[R_LAYOUT] == 2 : r[R_KIND] == KD_S_ERRORS ? true : r[R_KIND] != KD_S_CLOCK && svUsed(r, R_FONT); }   // do the words show up anywhere?
 static void rollSvField(Recipe& r, int f, const RollOpts& o, Rng& g) {
     const Trend& t = TR[std::min(r[R_TREND], NWEB - 1)]; const int k = r[R_KIND]; static const int MID[] = { 0, 1, 1, 2, 2, 2, 2, 3, 3, 4 };
     switch (f) {
