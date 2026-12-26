@@ -465,11 +465,11 @@ FLAT = dict(morpho=(180, 58), brimstone=(180, 58), dragonfly=(180, 52), starfish
 
 # ------------------------------------------------------------------ tools: the pole runs along -y through the fist at the origin
 def pole(a, b, r=.021, c='polew'): tube([(0, a, 0), (0, b, 0)], r, C[c], 10)
-def net(big=False, end=.42):  # end: where the handle stops, shorter in the icons
+def net(big=False, end=.42, hang=False):  # end: where the handle stops, shorter in the icons. hang: the bag droops toward the handle, for carrying it upright
     r = .33 if big else .25; e = -1.02; hoop = 'steel' if big else 'wood2'; mesh_ = 'netb' if big else 'net'
     pole(end, e); tube([(0, end - .12, 0), (0, end, 0)], .028, C['grip'], 10); tube([(0, -.93, 0), (0, -1.05, 0)], .03, C['gold' if big else 'grip'], 10); cen = Vector((0, e - r - .02, 0))
     ring = [cen + Vector((math.sin(a) * r, math.cos(a) * r, 0)) for a in np.linspace(0, 2 * pi, 33)]; tube(ring, .017, C[hoop], 8); n = 24; V = []
-    for j in range(8): t = j / 7; rr = r * (1 - t ** 2.2) * .97 + .008; V += [tuple(cen + Vector((math.sin(2 * pi * k / n) * rr, math.cos(2 * pi * k / n) * rr + .10 * t * t, -.52 * t))) for k in range(n)]
+    for j in range(8): t = j / 7; rr = r * (1 - t ** 2.2) * .97 + .008; V += [tuple(cen + Vector((math.sin(2 * pi * k / n) * rr, math.cos(2 * pi * k / n) * rr + (.10 * t + .46 * t * t if hang else .10 * t * t), -(.40 * t - .12 * t * t if hang else .52 * t)))) for k in range(n)]
     for k in range(0, n, 2): tube([V[j * n + (k + j) % n] for j in range(8)], .007, C[mesh_], 5); tube([V[j * n + (k - j) % n] for j in range(8)], .007, C[mesh_], 5)
 def net2(): net(True)
 def rod(c='polew', reel='steel2', g='grip'):

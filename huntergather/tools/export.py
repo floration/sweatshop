@@ -291,15 +291,15 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         a = np.linspace(-pi / 2, 0, 6); b = np.linspace(0, pi / 2, 6); lathe([(max(.003, r0 * math.cos(q)), z0 + r0 * math.sin(q)) for q in a] + [(max(.003, r1 * math.cos(q)), z1 + r1 * math.sin(q)) for q in b], C[c], n)
     def thigh(): capsule(-.27, .106, 0, .124, pants)
     def shin():
-        capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.300), (.104, -.298), (.114, -.24), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
-        ball((0, -.045, -.240), (.112, .178, .078), C[boot], 26); ball((0, -.043, -.288), (.100, .162, .032), C['black'], 26)
+        capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.290), (.060, -.283), (.090, -.262), (.106, -.232), (.114, -.200), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
+    def foot(): ball((0, -.045, -.015), (.112, .178, .078), C[boot], 26); ball((0, 0, 0), (.108, .104, .085), C[boot], 22); ball((0, -.043, -.063), (.100, .162, .032), C['black'], 26)      # turns round the ankle, .225 below the knee
     def uarm(): capsule(-.21, .080, 0, .098, coat)
     def fore(): capsule(-.15, .073, 0, .0795, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
     def farmR():  # a fist: the pole goes through at (.028, y, -.29), thumb in front (-y), palm toward the body (+x)
         fore(); Hd.put('fist', skin)
     def farmL():  # open and relaxed, palm toward the body (-x), thumb in front
         fore(); Hd.put('relaxed', skin)
-    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5)
+    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('foot', foot), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5)
 def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
 def grid_apron(col='apron'):
     def f(u, v): a = math.radians(-52 + 104 * u) - pi / 2; z = .44 + .66 * v; r = np.interp(z, [.40, .56, .8, .98, 1.12], [.322, .327, .275, .243, .224]) + .004; k = 1 if z < .84 else .55; a = -pi / 2 + (a + pi / 2) * k; return (r * math.cos(a), r * math.sin(a), z)
@@ -465,6 +465,7 @@ def main():
     for n in K.names(): model('f_' + n, K.FAMS[n], stand=True, ao=.8)
     for n, (f, ao) in {**Ha.models(), **Ga.models(), **Se.models()}.items(): flat0(); model(n, f, ground=False, ao=ao)
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
+    for n in (1, 2): model('h_nethang%d' % n, lambda: I.net(n == 2, hang=True), ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')
     person('taxi', 'linen', 'tweed', 'boot', 'skin', 'rusty', 'bowler', 'vest'); person('bota', 'linen', 'pants', 'w3', 'dskin', 'seed', 'kerchief', 'garden'); person('arch', 'khaki', 'pants', 'bag', 'tan', 'seed', 'pith', 'digger'); person('anti', 'plum', 'camb', 'camb', 'skin', 'silver', 'top', 'dealer')
     flat0()
