@@ -4,11 +4,11 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_STEP, S_SAND, S_WOOD, S_PICK, S_FOUND, S_NEW, S_SWING, S_CATCH, S_DIG, S_CLINK, S_CRACK, S_PLOP, S_NIBBLE, S_BITE, S_SNAP, S_REEL, S_LEAVES, S_COIN, S_BUY, S_NO, S_MOVE, S_YES, S_DOOR, S_OAR, S_PLACE, S_TALK, S_COUNT };
+enum Snd { S_STEP, S_SAND, S_WOOD, S_PICK, S_FOUND, S_NEW, S_SWING, S_CATCH, S_DIG, S_CLINK, S_CRACK, S_PLOP, S_NIBBLE, S_BITE, S_SNAP, S_REEL, S_LEAVES, S_COIN, S_BUY, S_NO, S_MOVE, S_YES, S_DOOR, S_OAR, S_PLACE, S_TALK, S_THUNDER, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
-    std::vector<float> snd[S_COUNT], tune[2]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit = false; bool ok = false; volatile float volSnd = 0.8f, volMus = 0.6f, sea = 0; volatile int which = 0; u32 r = 991; size_t at[2] = { 0, 0 }; float mix_[2] = { 0, 0 }, w1 = 0, w2 = 0, sk = 0; double seaT = 0;
+    std::vector<float> snd[S_COUNT], tune[2]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit = false; bool ok = false; volatile float volSnd = 0.8f, volMus = 0.6f, sea = 0, rain = 0, crickets = 0, gust = 0; float rk = 0, ck = 0, gk = 0, r1 = 0, g1 = 0, g2 = 0; volatile int which = 0; u32 r = 991; size_t at[2] = { 0, 0 }; float mix_[2] = { 0, 0 }, w1 = 0, w2 = 0, sk = 0; double seaT = 0;
 
     float n() { return rnd01(r) * 2 - 1; }
     template<class T> void make(int id, float secs, T f) { auto& s = snd[id]; s.resize((size_t)(secs * RATE)); float pk = 1e-6f; for (size_t i = 0; i < s.size(); i++) { s[i] = f(i / (float)RATE); pk = tmax(pk, fabsf(s[i])); } for (size_t i = 0; i < s.size(); i++) s[i] *= tmin(1.0f, (s.size() - i) / 400.0f) / pk; }
@@ -24,6 +24,7 @@ struct Audio {
         a = b = 0; make(S_LEAVES, 0.6f, [&](float t) { a += (n() - a) * 0.6f; b += (a - b) * 0.3f; return (a - b) * (0.6f + 0.4f * sinf(t * 70)) * smooth(0, 0.05f, t) * expf(-t * 6); }); make(S_COIN, 0.5f, [&](float t) { return bell(t, 1980, 9) + bell(t - 0.07f, 2640, 7); }); make(S_BUY, 1.0f, [&](float t) { return bell(t, 1980, 9) + bell(t - 0.06f, 2640, 9) + bell(t - 0.14f, hz(84), 4) + bell(t - 0.22f, hz(91), 4) + 0.5f * n() * expf(-t * 90); }); make(S_NO, 0.25f, [&](float t) { return bell(t, hz(55), 16) + bell(t - 0.09f, hz(52), 16); });
         make(S_MOVE, 0.06f, [&](float t) { return bell(t, hz(81), 60); }); make(S_YES, 0.16f, [&](float t) { return bell(t, hz(79), 26) + bell(t - 0.04f, hz(86), 26); }); a = 0; make(S_DOOR, 0.7f, [&](float t) { a += (n() - a) * 0.1f; return 0.35f * sinf(2 * PI * (240 + 60 * sinf(t * 19)) * t) * smooth(0, 0.1f, t) * smooth(0.45f, 0.3f, t) * 0.4f + a * expf(-t * 20) + 1.4f * sinf(2 * PI * 85 * (t - 0.42f)) * (t > 0.42f ? expf(-(t - 0.42f) * 30) : 0); });
         a = b = 0; make(S_OAR, 0.8f, [&](float t) { a += (n() - a) * 0.2f; b += (a - b) * 0.03f; return (a - b) * smooth(0, 0.15f, t) * expf(-t * 5) + 0.1f * sinf(2 * PI * 160 * t) * expf(-t * 12); }); make(S_PLACE, 0.6f, [&](float t) { return 0.8f * sinf(2 * PI * 140 * t) * expf(-t * 40) + 0.3f * n() * expf(-t * 140) + bell(t - 0.08f, hz(72), 8) + bell(t - 0.16f, hz(79), 7); }); make(S_TALK, 0.07f, [&](float t) { return sinf(2 * PI * (330 + 500 * t) * t) * smooth(0, 0.01f, t) * expf(-t * 35) + 0.3f * sinf(2 * PI * 990 * t) * expf(-t * 60); });
+        { float c = 0, d = 0; a = b = 0; make(S_THUNDER, 4.2f, [&](float t) { const float x = n(); a += (x - a) * 0.030f; b += (a - b) * 0.012f; c += (x - c) * 0.18f; d += (c - d) * 0.05f; const float roll = expf(-t * 1.1f) + 0.7f * expf(-fabsf(t - 0.8f) * 4) + 0.5f * expf(-fabsf(t - 1.6f) * 3); return (b * 3.2f + a * 0.8f) * roll * smooth(0, 0.04f, t) + (c - d) * 0.9f * expf(-t * 9); }); }
         song(0, 88, false); song(1, 104, true);
     }
     // a plucked string: noise going round in a loop that dulls it a little every time
@@ -43,7 +44,11 @@ struct Audio {
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
     void mixInto(short* o) {
-        static float m[N * 2]; for (int i = 0; i < N; i++) { sk += (sea - sk) * 0.0002f; seaT += 1.0 / RATE; float x = n(); w1 += (x - w1) * 0.06f; w2 += (w1 - w2) * 0.01f; float s = (w1 - w2) * sk * 0.5f * (0.45f + 0.55f * (float)(sin(seaT * 0.62) * 0.5 + 0.5)) * volSnd; for (int k = 0; k < 2; k++) { mix_[k] += ((which == k ? 1.0f : 0.0f) - mix_[k]) * 0.00004f; if (mix_[k] > 0.001f) { s += tune[k][at[k]] * mix_[k] * volMus; at[k] = (at[k] + 1) % tune[k].size(); } } m[i * 2] = m[i * 2 + 1] = s; }
+        static float m[N * 2]; for (int i = 0; i < N; i++) { sk += (sea - sk) * 0.0002f; seaT += 1.0 / RATE; float x = n(); w1 += (x - w1) * 0.06f; w2 += (w1 - w2) * 0.01f; float s = (w1 - w2) * sk * 0.5f * (0.45f + 0.55f * (float)(sin(seaT * 0.62) * 0.5 + 0.5)) * volSnd;
+            rk += (rain - rk) * 0.0001f; ck += (crickets - ck) * 0.00005f; gk += (gust - gk) * 0.0001f; if (rk > 0.002f) { r1 += (x - r1) * 0.35f; s += ((r1 - w1) * 0.11f + (x > 0.9985f ? 0.10f : 0.0f)) * rk * volSnd; }
+            if (gk > 0.05f) { const float sw = 0.5f + 0.5f * (float)(sin(seaT * 0.41) * sin(seaT * 0.173 + 1)); g1 += (x - g1) * (0.012f + 0.030f * sw); g2 += (g1 - g2) * 0.004f; s += (g1 - g2) * gk * (0.25f + 0.75f * sw) * 0.55f * volSnd; }
+            if (ck > 0.01f) for (int k = 0; k < 2; k++) { const double p = seaT * (k ? 0.83 : 1.27) + k * 0.4, f = p - floor(p); if (f < 0.42) s += (float)(sin(2 * PI * (k ? 3720.0 : 4210.0) * seaT) * (0.5 - 0.5 * cos(2 * PI * (k ? 27.0 : 33.0) * seaT)) * sin(PI * f / 0.42)) * ck * 0.011f * volSnd; }
+            for (int k = 0; k < 2; k++) { mix_[k] += ((which == k ? 1.0f : 0.0f) - mix_[k]) * 0.00004f; if (mix_[k] > 0.001f) { s += tune[k][at[k]] * mix_[k] * volMus; at[k] = (at[k] + 1) % tune[k].size(); } } m[i * 2] = m[i * 2 + 1] = s; }
         EnterCriticalSection(&cs); for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; const std::vector<float>& s = *v.s; bool done = false; for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float f = (float)(v.pos - p), xx = (s[p] + (s[p + 1] - s[p]) * f) * volSnd; m[i * 2] += xx * v.l; m[i * 2 + 1] += xx * v.r; v.pos += v.rate; } if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; } LeaveCriticalSection(&cs);
         for (int i = 0; i < N * 2; i++) { float x = m[i]; x = x / (1 + fabsf(x) * 0.5f); o[i] = (short)(clampf(x, -1, 1) * 32000); }
     }

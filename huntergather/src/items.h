@@ -3,7 +3,8 @@
 #include "base.h"
 
 enum How { H_HAND, H_NET, H_ROD, H_SHOVEL, H_PICK };
-enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ANTLER, WATCH, PAINTING, MICROSCOPE, POTATO, ITEMS };
+enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ANTLER, WATCH, PAINTING, MICROSCOPE, POTATO,
+    TULIP, EGGSHELL, STRAWBERRY, FIREFLY, PUMPKIN, SALMON, HOLLY, MITTEN, LUNAMOTH, WINTERMOTH, EEL, BOTTLE, AMBER, SNAIL, METEORITE, ITEMS };      // saves count on this order: new ones go to the end
 // size: the longest side in meters when it lies in the world. turn, tilt: how it is shown on a plinth, in degrees
 struct ItemDef { const char *key, *name, *line, *where; int value; How how; float size, turn, tilt; };
 static const ItemDef ITEM[ITEMS] = {
@@ -44,7 +45,42 @@ static const ItemDef ITEM[ITEMS] = {
     { "painting", "Small Seascape", "Washed up without a name on it. The sea painted by someone who had seen it.", "Beaches in town, seldom", 95, H_HAND, 0.62f, 0, 0 },
     { "microscope", "Brass Microscope", "Left behind in the quarry by someone who was looking for something smaller.", "In the quarry, seldom", 130, H_HAND, 0.50f, 0, 0 },
     { "potato", "Familiar Potato", "It looks like somebody. Everybody says somebody else.", "Crossed spots in the ground, seldom", 66, H_SHOVEL, 0.38f, 0, 0 },
+    { "tulip", "Tulip", "People once paid a house for one of these. One.", "Meadows", 15, H_HAND, 0.62f, 0, 0 },
+    { "eggshell", "Robin Eggshell", "Whoever lived in it has better things to do now.", "Under the pines", 48, H_HAND, 0.24f, 0, 18 },
+    { "strawberry", "Strawberry", "Not a berry. A banana is one, but this is not.", "Meadows", 14, H_HAND, 0.24f, 0, 0 },
+    { "firefly", "Firefly", "Nearly all of its light is light. A lamp turns most of it into heat.", "Meadows", 50, H_NET, 0.24f, 150, 16 },
+    { "pumpkin", "Pumpkin", "Ninety percent water, ten percent decoration.", "Meadows", 26, H_HAND, 0.48f, 0, 0 },
+    { "salmon", "Salmon", "It finds its way home across a whole ocean by smell.", "The sea", 75, H_ROD, 0.64f, 0, 0 },
+    { "holly", "Holly", "The leaves grow spikes where something tried to eat them.", "Under the pines", 17, H_HAND, 0.40f, 0, 0 },
+    { "mitten", "Lost Mitten", "The other one is also lost, just somewhere else.", "Under the pines, seldom", 60, H_HAND, 0.36f, 0, 0 },
+    { "lunamoth", "Luna Moth", "It has no mouth. It lives for a week and does not waste it on lunch.", "Meadows. Walk softly", 85, H_NET, 0.50f, 180, 58 },
+    { "wintermoth", "December Moth", "Wears a fur coat and flies when everybody else has given up.", "Meadows", 45, H_NET, 0.40f, 180, 58 },
+    { "eel", "Eel", "Nobody has ever seen one lay an egg.", "The pond", 95, H_ROD, 0.70f, 0, 0 },
+    { "bottle", "Message in a Bottle", "It says: \"Weather fine. Send pencils.\"", "Beaches", 140, H_HAND, 0.42f, 0, 0 },
+    { "amber", "Amber", "Tree sap with a gnat in it that had other plans, forty million years ago.", "Beaches", 90, H_HAND, 0.28f, 0, 0 },
+    { "snail", "Garden Snail", "Carries its house, and is never late, because nobody expects it.", "In the grass", 24, H_HAND, 0.30f, 0, 0 },
+    { "meteorite", "Meteorite", "Cut open, it shows a pattern that takes a million years of cooling.", "Meadows, seldom", 160, H_HAND, 0.40f, 0, 0 },
 };
+
+// When something is around. Things without an entry are there at any hour, all year, in any weather.
+enum { SPRING = 1, SUMMER = 2, AUTUMN = 4, WINTER = 8, WARM = 7, ALL_YEAR = 15 }; enum { ANY_SKY, IN_RAIN, CLEAR_SKY, AFTER_STORM }; enum { LOW_SUN, MOONLIGHT, RAINLIGHT };
+struct WhenDef { float from, to; int seasons, sky, light; };      // light: the one a photo looks best in
+static inline WhenDef whenOf(int i) {
+    switch (i) {
+    case APPLE: case PEAR: case MUSHROOM: return { 0, 24, WARM, ANY_SKY, LOW_SUN }; case SUNFLOWER: case STRAWBERRY: return { 0, 24, SUMMER, ANY_SKY, LOW_SUN }; case TULIP: case EGGSHELL: return { 0, 24, SPRING, ANY_SKY, LOW_SUN }; case PUMPKIN: case SALMON: return { 0, 24, AUTUMN, ANY_SKY, LOW_SUN }; case HOLLY: case MITTEN: return { 0, 24, WINTER, ANY_SKY, LOW_SUN };
+    case MORPHO: return { 7, 19, WARM, ANY_SKY, LOW_SUN }; case BRIMSTONE: return { 6, 20, WARM, ANY_SKY, LOW_SUN }; case DRAGONFLY: return { 7, 20, WARM, ANY_SKY, LOW_SUN }; case LADYBUG: return { 5, 21, ALL_YEAR, ANY_SKY, LOW_SUN }; case STAG: return { 16, 8, WARM, ANY_SKY, LOW_SUN };
+    case FIREFLY: return { 20, 3, SUMMER, ANY_SKY, MOONLIGHT }; case LUNAMOTH: return { 20, 5, WARM, ANY_SKY, MOONLIGHT }; case WINTERMOTH: return { 17, 8, WINTER, ANY_SKY, MOONLIGHT };
+    case KOI: case CLOWNFISH: return { 5, 20, ALL_YEAR, ANY_SKY, LOW_SUN }; case PUFFER: return { 16, 10, ALL_YEAR, ANY_SKY, LOW_SUN }; case EEL: return { 19, 6, ALL_YEAR, ANY_SKY, MOONLIGHT };
+    case SNAIL: return { 0, 24, WARM, IN_RAIN, RAINLIGHT }; case METEORITE: return { 20, 9, ALL_YEAR, CLEAR_SKY, MOONLIGHT }; case BOTTLE: case AMBER: return { 0, 24, ALL_YEAR, AFTER_STORM, LOW_SUN };
+    default: return { 0, 24, ALL_YEAR, ANY_SKY, LOW_SUN }; }
+}
+static inline std::string clockText(float h, bool minutes = false) { int m = (int)(h * 60 + 0.01f) % 1440; const int a = m / 60; char b[24]; if (minutes) snprintf(b, sizeof b, "%d:%02d %s", (a + 11) % 12 + 1, m % 60, a < 12 ? "AM" : "PM"); else snprintf(b, sizeof b, "%d %s", (a + 11) % 12 + 1, a < 12 ? "AM" : "PM"); return b; }
+static const char* SEASON[4] = { "Spring", "Summer", "Autumn", "Winter" };
+// "Only in summer, from 8 PM to 3 AM", empty for things that are always there
+static inline std::string whenText(int i) {
+    const WhenDef w = whenOf(i); std::string s; auto add = [&](const std::string& t) { s += s.empty() ? t : ", " + t; }; for (int k = 0; k < 4; k++) if (w.seasons == 1 << k) add(std::string("only in ") + (char)(SEASON[k][0] | 32) + (SEASON[k] + 1)); if (w.seasons == WARM) add("not in winter");
+    if (w.from != 0 || w.to != 24) add("from " + clockText(w.from) + " to " + clockText(w.to)); if (w.sky == IN_RAIN) add("when it rains"); if (w.sky == CLEAR_SKY) add("when the sky is clear"); if (w.sky == AFTER_STORM) add("washed up by a storm"); if (!s.empty() && s[0] >= 'a') s[0] = (char)(s[0] - 32); return s;
+}
 
 // The museum's wings. The order is the one of the "wdoor" and "stand" places and of NAMES in tools\museum.py.
 enum Wing { W_BUGS, W_SEA, W_ANIMALS, W_PLANTS, W_FOSSILS, W_ROCKS, W_ARTIFACTS, W_HISTORY, W_ART, W_SCIENCE, W_ODD, WINGS };
@@ -58,10 +94,11 @@ static const int GATE_NEEDS = 4;      // the big gate in the hall, with Art, Sci
 static const int WING_STEP = 25;      // the first wing is free, every further one costs this much more
 static inline int wingOf(int i) {
     switch (i) {
-    case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: return W_BUGS;
-    case SCALLOP: case STARFISH: case CONCH: case PERCH: case KOI: case CLOWNFISH: case PUFFER: case MACKEREL: return W_SEA;
-    case APPLE: case PEAR: case MUSHROOM: case PINECONE: case SUNFLOWER: case COCONUT: return W_PLANTS;
-    case AMMONITE: case TRILOBITE: case TOOTH: return W_FOSSILS; case RIVERSTONE: case IRON: case COPPER: case AMETHYST: case GOLD: case EMERALD: return W_ROCKS;
+    case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: case FIREFLY: case LUNAMOTH: case WINTERMOTH: return W_BUGS;
+    case SCALLOP: case STARFISH: case CONCH: case PERCH: case KOI: case CLOWNFISH: case PUFFER: case MACKEREL: case SALMON: case EEL: return W_SEA;
+    case APPLE: case PEAR: case MUSHROOM: case PINECONE: case SUNFLOWER: case COCONUT: case TULIP: case STRAWBERRY: case PUMPKIN: case HOLLY: return W_PLANTS;
+    case EGGSHELL: case SNAIL: return W_ANIMALS; case BOTTLE: return W_HISTORY; case METEORITE: return W_SCIENCE; case MITTEN: return W_ODD;
+    case AMMONITE: case TRILOBITE: case TOOTH: case AMBER: return W_FOSSILS; case RIVERSTONE: case IRON: case COPPER: case AMETHYST: case GOLD: case EMERALD: return W_ROCKS;
     case POT: case COIN: case MASK: return W_ARTIFACTS; case ANTLER: return W_ANIMALS; case WATCH: return W_HISTORY; case PAINTING: return W_ART; case MICROSCOPE: return W_SCIENCE; default: return W_ODD; }
 }
 // the piece each wing gets in the test museum
@@ -100,4 +137,6 @@ static const char* TIP[ITEMS] = {
     "It flies over the meadows. Hold Shift, walk up slowly, and swing the net from two steps away.", "Meadows, in town and on the island. The easy one to net.", "It sits on the two tree stumps, one south of the plaza and one in the west. Sneak, or it is gone.", "Always over the pond. Stand on the pier there and wait for it to stop.", "In the grass, on the ground. It hardly notices you.", "Only on the island, on the ground. Sneak up on it with a net.",
     "Cast near a shadow in the pond.", "The pond too, less often. It bites fast, so be ready.", "The sea, now and then. Cast from a beach or a pier.", "The sea, seldom. The pull is short, a strong rod helps a lot.", "The sea is full of them.", "Dig where the ground in town is crossed. It is the most common one.", "Crossed spots, in town or on the island.", "Crossed spots. On the island they turn up much more often.",
     "Crossed spots in town, about one in five.", "Crossed spots, mostly on the island.", "Only on the island, and only with the good shovel. Every third spot or so.", "There is one lying under the pines at any time. After you take it, the next one needs a few minutes.", "Crossed spots in town. Keep digging, it is one in fourteen.", "One washes up on the town's beaches every few minutes. Walk all the way round.", "Somebody keeps losing them in the quarry. Look on the ground between the rocks.", "Crossed spots in town. You will know it when you see it.",
+    "They come up all over the meadows once winter is over.", "Look under the pines, that is where it falls out of the nest.", "Low in the grass of the meadows. Look for something red.", "Look for lights over the meadows after dark.", "The meadows are full of them, you will not miss it.", "They come in from the sea. Cast from a beach or a pier.", "It grows in the woods to the west, under the pines.", "People drop one in the woods every winter. Never two.",
+    "It flies over the meadows at night. Sneak up on it with a net.", "Meadows, in the cold. Nothing else flies then, so it is easy to spot.", "It only leaves the mud of the pond in the dark. Cast near a shadow.", "Go round the beaches after a storm. The sea brings one every time.", "The sea throws it up in storms. Town beaches and the island.", "They come out into the grass when it is wet.", "Watch the sky on a clear night, then look in the meadows. It is still warm.",
 };

@@ -19,8 +19,25 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Camera    photos of finds before you pick them up
 
 Each tool has one better version, which gets at things the first one can't.
-The rowboat takes you to an island with finds of its own. There are 37 things to
+The rowboat takes you to an island with finds of its own. There are 52 things to
 find.
+
+DAYS, WEATHER AND SEASONS
+A day takes 24 real minutes, a season three days. The time stands still in the
+pause menu. The pill under your bag shows the hour, the weather and the season.
+
+  Hours     Some bugs and fish are only around at certain hours: fireflies and
+            moths at night, the morpho by day
+  Weather   Clear, clouds, rain, fog and storms, and snow in winter. Snails come
+            out in the rain. When a storm is over, look along the beaches: some
+            things only ever get washed up
+  Seasons   Spring blossom, summer, autumn leaves and snow, each with finds of
+            its own. Fruit trees are bare in winter. The island is always warm
+  Resting   Benches let you sleep until morning, midday, evening or night, and
+            show the weather then. Not twice within three minutes
+
+The collection book shows the hours and seasons of everything you have found or
+been told about.
 
 THE MUSEUM
 A big open entrance hall on two floors with a door for each of the 11 wings:
@@ -46,8 +63,11 @@ the hall lists what is still missing.
              restored by one of the villagers below, for money. Clean and
              restored pieces also sell for more.
   Photo      Take the camera, find one of the same kind out in the world, and get
-             it big and in the middle. One to three stars. The photo stands next
-             to the piece in its wing. Fish come up while you look through the
+             it big and in the middle. One to three stars, 8 points each, and 6
+             more in the right light: low sun for most things, moonlight for the
+             night animals, rain for the snail. A small sun marks it. Things you
+             dug up stay where they are, so you can come back when the light is
+             right. The photo stands next to the piece in its wing. Fish come up while you look through the
              camera, and nothing runs away from it.
 
 PEOPLE WHO KNOW THINGS
@@ -89,9 +109,9 @@ sharp around the curator, soft in front and behind. Pause has a button for
 strong, soft or off.
 
 NOT IN YET
-Day and night, weather, seasons, the observatory and the lab, more than one piece
-in a wing, living animals, vehicles, the metal detector and more places. PLAN.txt
-has all of it, in the order it is meant to be built.
+The observatory and the lab, more than one piece in a wing, living animals,
+vehicles, the metal detector and more places. PLAN.txt has all of it, in the
+order it is meant to be built.
 
 BUILDING
 Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
@@ -101,7 +121,8 @@ compiled again; otherwise the committed ones in src\spv are used.
 
   src\        the game. items.h has every find and price, game.h the rules,
               view.inc the camera, poses and menus, menus.inc the workbench,
-              viewfinder, guest book and villagers, tests.h the self-test
+              viewfinder, guest book and villagers, times.inc the clock, weather
+              and seasons, tests.h the self-test
   shaders\    GLSL
   data\       pack.bin: models, the island, textures, icons. Goes into the exe
   tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,
@@ -114,7 +135,7 @@ Self-test: put an empty file called autotest into obj\ and run build.bat. It
 plays through the rules and saves pictures in test_results\.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 over a hundred saves in different ways and writes how long everything took and
-what each tool earns into test_results\log.txt. Takes about 90 seconds.
+what each tool earns into test_results\log.txt. Takes two to three minutes.
 
 ART STYLE
 2F, medium poly with detailed painted textures, was picked out of twelve. The

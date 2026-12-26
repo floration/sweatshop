@@ -20,10 +20,11 @@ RULES THAT DO NOT CHANGE
 [x] Workbench in the museum: brush the dirt off, finer brushes to buy
 
 2. TIME
-[ ] Day and night, with a clock. Some bugs and fish only at certain hours
-[ ] Weather: rain, fog, storms that wash things ashore
-[ ] Four seasons, with their own finds and their own look
-[ ] Photos count more in the right light
+[x] Day and night, with a clock. Some bugs and fish only at certain hours
+[x] Weather: rain, fog, storms that wash things ashore
+[x] Four seasons, with their own finds and their own look
+[x] Photos count more in the right light
+    A day is 24 real minutes and a season three days, for now. Benches skip ahead
 
 3. WINGS THAT HOLD A COLLECTION
 [ ] Halls instead of single rooms: cases, tanks, walls of drawers, with space
@@ -55,4 +56,4 @@ RULES THAT DO NOT CHANGE
 STILL TO BE DECIDED
 - What the weapon is and how hunting should feel: photos and shed parts only,
   a tranquilizer, or real hunting
-- Whether the clock runs on real time, like Animal Crossing, or faster
+- Whether the fast clock stays, or it should run on real time like Animal Crossing

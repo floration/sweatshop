@@ -1,7 +1,7 @@
 // menus.inc - included inside struct Game: rating, workbench, viewfinder and the people who know things.
 void starsAt(float x, float y, float s, float n, int of = 5) {
-    const float px = (IC_STAR % 8) / 8.0f, py = (IC_STAR / 8) / 7.0f;
-    for (int i = 0; i < of; i++) { const float k = clampf(n - i, 0, 1), sx = x + i * s; ui.icon(IC_STAR, sx, y, s, 0.9f, 1, 0xc6d6de); if (k > 0.01f) ui.quad(sx, y, sx + s * k, y + s, px + 0.0005f, py + 0.0006f, px + 0.0005f + 0.124f * k, py + 1 / 7.0f - 0.0006f, col(0xffffff), 0, 0, 0, 2); }
+    const float px = (IC_STAR % 8) / 8.0f, py = (IC_STAR / 8) / IC_ROWS;
+    for (int i = 0; i < of; i++) { const float k = clampf(n - i, 0, 1), sx = x + i * s; ui.icon(IC_STAR, sx, y, s, 0.9f, 1, 0xc6d6de); if (k > 0.01f) ui.quad(sx, y, sx + s * k, y + s, px + 0.0005f, py + 0.0006f, px + 0.0005f + 0.124f * k, py + 1 / IC_ROWS - 0.0006f, col(0xffffff), 0, 0, 0, 2); }
 }
 // the corner of a cell: a brush for clean, a star for restored
 void stateDot(int slot, float x, float y, float s) { const int it = bag[slot]; if (!qual[it] || have(it) != 1) return; const float k = s * 0.26f; ui.icon(qual[it] == 2 ? IC_STAR : IC_BRUSH, x + 4, y + s - k - 4, k); }
@@ -14,9 +14,9 @@ void guestBook() {
     for (int i = 0; i < WINGS; i++) {
         const float ry = y + 98 + i * 41.5f, ty = ry + 24.5f; const int it = piece[i], sc = wingScore(i); ui.box(x + 24, ry, w - 48, 37, 12, col(i % 2 ? 0xffffff : 0xe6f1f7)); ui.box(x + 38, ry + 11, 15, 15, 7.5f, col(WING[i].color)); ui.text(WING[i].name, x + 64, ty, 17, col(INK), 0, 0.03f);
         if (it < 0) { ui.text(isOpen[i] ? "Nothing on display yet" : "Still closed", x + 212, ty, 16, col(INK2)); ui.text("0", x + w - 40, ty, 17, col(INK2), 1); continue; }
-        ui.icon(it, x + 170, ry + 2, 33); ui.text(ITEM[it].name, x + 212, ty, 16, col(INK)); ui.text(STATE[qual[it]], x + 520, ty, 16, col(qual[it] == 2 ? GREENB : qual[it] ? SKYB : INK2), 0, 0.03f); starsAt(x + 648, ry + 6, 25, (float)photo[it], 3); snprintf(b, sizeof b, "%d", sc); ui.text(b, x + w - 40, ty, 17, col(sc == 100 ? GREENB : INK), 1, 0.04f);
+        ui.icon(it, x + 170, ry + 2, 33); ui.text(ITEM[it].name, x + 212, ty, 16, col(INK)); ui.text(STATE[qual[it]], x + 520, ty, 16, col(qual[it] == 2 ? GREENB : qual[it] ? SKYB : INK2), 0, 0.03f); starsAt(x + 648, ry + 6, 25, (float)photo[it], 3); sunMark(x + 728, ry + 5, 27, photo[it] && light[it]); snprintf(b, sizeof b, "%d", sc); ui.text(b, x + w - 40, ty, 17, col(sc == 100 ? GREENB : INK), 1, 0.04f);
     }
-    ui.text("40 points for a piece, up to 30 for its condition, up to 30 for a photo of one in the wild.", x + 32, y + h - 34, 16, col(INK2));
+    ui.text("40 points for a piece, up to 30 for its condition. Its photo: 8 for each star, 6 more for the right light.", x + 32, y + h - 34, 16, col(INK2));
 }
 
 void bench() {
@@ -47,11 +47,11 @@ void photoHud() {
     for (int i = 0; i < 4; i++) { const float cx = i & 1 ? x1 - 14 : x0 + 14, cy_ = i & 2 ? y1 - 14 : y0 + 14, sx = i & 1 ? -1.0f : 1.0f, sy = i & 2 ? -1.0f : 1.0f; ui.line(cx, cy_, cx + 46 * sx, cy_, 3.5f, c); ui.line(cx, cy_, cx, cy_ + 46 * sy, 3.5f, c); }
     aim = framed(); if (aim.item >= 0) {
         float x, y, z; if (shotT > 0.3f && project(aim.c, x, y, &z)) { const float r_ = clampf(aim.r / (z * lens) * 360, 22, 230) * 1.25f; bracket(x, y, r_ * 0.9f, r_ * 0.36f, 3, aim.stars == 3 ? col(0x8ff08a) : aim.stars == 2 ? col(0xffe28a) : col(0xffffff)); }
-        const char* n = found[aim.item] ? ITEM[aim.item].name : "Something new"; const float nw = ui.f->width(n, 20) + 132; ui.pill(W / 2 - nw / 2, 28, nw, 46); ui.text(n, W / 2 - nw / 2 + 22, 58, 20, col(INK), 0, 0.03f); starsAt(W / 2 + nw / 2 - 98, 37, 28, (float)aim.stars, 3);
+        const char* n = found[aim.item] ? ITEM[aim.item].name : "Something new"; const float nw = ui.f->width(n, 20) + 170; ui.pill(W / 2 - nw / 2, 28, nw, 46); ui.text(n, W / 2 - nw / 2 + 22, 58, 20, col(INK), 0, 0.03f); starsAt(W / 2 + nw / 2 - 136, 37, 28, (float)aim.stars, 3); sunMark(W / 2 + nw / 2 - 46, 36, 30, goodLight(aim.item));
     }
-    ui.over(aim.item < 0 ? "Look for something that belongs in the museum" : aim.stars == 3 ? "Perfect" : "Bigger and in the middle is better", W / 2, 614, 17, 0.5f, 0.95f); ui.over(isPad ? "A or X takes it, the sticks walk and look, shoulder buttons zoom, B puts it away" : "Click to take it, wheel to zoom, WASD to walk, Esc to put it away", W / 2, 680, 17);
+    ui.over(aim.item < 0 ? "Look for something that belongs in the museum" : aim.stars < 3 ? "Bigger and in the middle is better" : goodLight(aim.item) ? "Perfect" : lightHint(aim.item), W / 2, 614, 17, 0.5f, 0.95f); ui.over(isPad ? "A or X takes it, the sticks walk and look, shoulder buttons zoom, B puts it away" : "Click to take it, wheel to zoom, WASD to walk, Esc to put it away", W / 2, 680, 17);
     if (shotT < 0.22f) ui.box(x0, y0, w, h, 0, col(0xffffff, 0.9f * smooth(0.22f, 0.02f, shotT)));
-    if (lastShot >= 0 && shotT > 0.12f && shotT < 3.4f) { const float a = smooth(0.12f, 0.4f, shotT) * smooth(3.4f, 3.1f, shotT), px = 26 - (1 - a) * 330, py = 400; ui.shade(px, py, 264, 246, 4, 0.4f); ui.box(px, py, 264, 246, 5, col(0xffffff)); ui.photo(lastShot, px + 12, py + 12, 240); ui.text(found[lastShot] ? ITEM[lastShot].name : "Something new", px + 14, py + 224, 16, col(INK), 0, 0.03f); starsAt(px + 176, py + 204, 25, (float)lastStars, 3); }
+    if (lastShot >= 0 && shotT > 0.12f && shotT < 3.4f) { const float a = smooth(0.12f, 0.4f, shotT) * smooth(3.4f, 3.1f, shotT), px = 26 - (1 - a) * 330, py = 400; ui.shade(px, py, 264, 246, 4, 0.4f); ui.box(px, py, 264, 246, 5, col(0xffffff)); ui.photo(lastShot, px + 12, py + 12, 240); ui.text(found[lastShot] ? ITEM[lastShot].name : "Something new", px + 14, py + 224, 16, col(INK), 0, 0.03f); starsAt(px + 150, py + 204, 25, (float)lastStars, 3); sunMark(px + 227, py + 203, 27, light[lastShot] > 0); }
 }
 
 void specialist() {

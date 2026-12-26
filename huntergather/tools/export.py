@@ -102,6 +102,16 @@ def tree_(leafs, sd, marks):
         for p in marks:
             for k in range(3): ball(p, .06, C['apple'], 8)
     return f
+def bare():  # what is left of a leafy tree in winter
+    rnd = random.Random(6); lathe([(.36, -.1), (.25, .18), (.19, .6), (.18, 1.3), (.20, 1.6)], C['bark'], 16)
+    for i in range(5): a = i * 1.257 + 1; tube([(.12 * math.cos(a), .12 * math.sin(a), .16), (.34 * math.cos(a), .34 * math.sin(a), .02), (.5 * math.cos(a + .2), .5 * math.sin(a + .2), -.08)], [.1, .07, .03], C['bark'], 8)
+    def grow(p, d, l, r, n):
+        q = p + d * l * .5 + Vector((rnd.uniform(-.06, .06), rnd.uniform(-.06, .06), .03)) * l; e = p + d * l; tube([p - d * r * .6, q, e], [r, r * .82, r * .62], C['bark'], 9 if n > 1 else 6)
+        if not n: return
+        s = d.orthogonal().normalized(); t = d.cross(s); a0 = rnd.uniform(0, 6.28); m = 3 if n > 1 else 2
+        for k in range(m): a = a0 + k * 2 * pi / m + rnd.uniform(-.3, .3); w = rnd.uniform(.45, .75); g = (d + (s * math.cos(a) + t * math.sin(a)) * w + Vector((0, 0, .22))).normalized(); grow(e, g, l * rnd.uniform(.66, .80), r * .62, n - 1)
+    for k in range(4): a = k * 1.571 + .4; grow(Vector((0, 0, 1.42 + .07 * k)), Vector((math.cos(a) * .72, math.sin(a) * .72, .70)).normalized(), .82, .105, 3)
+    grow(Vector((0, 0, 1.55)), Vector((.05, .02, 1)).normalized(), .74, .13, 3)
 FRUIT = [(.55, -1.12, 2.02), (-.62, -1.02, 2.34), (1.36, -.42, 2.42), (-1.36, -.16, 2.18), (.05, -1.30, 2.62)]
 def pine(): flat0(); st.pine(0, 0, 1, 0)
 def bush(sd): return lambda: st.bush(0, 0, 1, sd)
@@ -125,6 +135,7 @@ def stall():
     for x, f, k in ((-1.0, 'apple', 0), (-.42, 'pear', 1)):
         box((x, -.40, 1.05), (.5, .5, .1), C['board'])
         for i in range(9): ball((x - .14 + .14 * (i % 3), -.54 + .14 * (i // 3), 1.14), .075, C[f], 10)
+    tube([(-.62, -.66, 2.36), (-.62, -.66, 2.12)], .012, C['black'], 6); st.B.push(T(-.62, -.66, 1.78)); lathe([(.05, .0), (.085, .02), (.085, .04)], C['black'], 8); lathe([(.075, .04), (.10, .16), (.075, .27)], C['lamp'], 8, smooth=False); lathe([(.12, .27), (.03, .35)], C['black'], 8, smooth=False); st.B.pop(); tube([(-1.45, -.62, 2.35), (1.45, -.62, 2.35)], .035, C['wood2'], 8)  # a lantern for the evening
     with at(T(.85, -.35, 1.0)): lathe([(.2, 0), (.2, .05), (.03, .06), (.03, .3)], C['brass'], 18); tube([(-.3, 0, .3), (.3, 0, .3)], .018, C['brass'], 8); [lathe_at(x, C['brass']) for x in (-.28, .28)]
 def lathe_at(x, c):
     with at(T(x, 0, .1)): lathe([(.02, 0), (.13, .03), (.14, .06), (.12, .05), (.01, .03)], c, 16)
@@ -383,12 +394,12 @@ def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart
         with at(R(turn, 'Y'), S(*k)): f()
     return g
 def icons():
-    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 7; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))]
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 9; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))]
     cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
     for i, (f, pose) in enumerate(cells):
         keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
         c = right * (ox - k * (a.max() + a.min()) / 2) + cu * (oy - k * (b.max() + b.min()) / 2); st.B = keep; st.B.push(T(*c) @ S(k) @ M); f(); st.B.pop()
-    ob = W.mesh('icons'); st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = nx; o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 896; sc.render.resolution_percentage = 100
+    ob = W.mesh('icons'); st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = max(nx, ny); o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 128 * ny; sc.render.resolution_percentage = 100
     a = st.shoot(sc, 'icons', 96, False); al = np.clip(a[..., 3:], 0, 1); c = a[..., :3] / np.maximum(al, .02) * .80; c = c * (1 + c * .22) / (1 + c * .60) * 1.2; im = np.clip(enc(c), 0, 1); g = st.lum(im)[..., None]; im = np.clip(g + (im - g) * 1.13, 0, 1)
     m = al[..., 0]; fill = blur((im * al).astype(np.float32), 3) / np.maximum(blur(al.astype(np.float32), 3), .01); jpg('icons', im * al + fill * (1 - al), 90); jpg('iconsa', np.repeat(al, 3, 2), 90); jpg('sheet', (im * al + hx('dfe9ef') * (1 - al)), 92)
 def hand():
@@ -399,7 +410,7 @@ def hand():
 # ------------------------------------------------------------------ all of it
 def main():
     st.LOW = False; sc = st.reset()
-    marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
+    marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('treebare', bare, ao=0); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
     model('museum', museum); model('cottage1', cottage('wall', 'roof')); model('cottage2', cottage('wall2', 'roof')); model('stall', stall); model('dock1', dock(30), ground=False); model('dock2', dock(26), ground=False); model('dock3', dock(14), ground=False); model('boat', boat, ground=False); model('oar', oar, ground=False, ao=0)
     for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, guestbook=guestbook, workbench=workbench, board=board, sheet=sheet, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'guestbook', 'workbench', 'board', 'sheet', 'desk', 'bench', 'fence') else 1.2)
     model('hall', Mu.hall, ground=False, ao=0); model('emblems', Mu.emblems, ground=False, ao=.2); model('doors', Mu.doors, ground=False, ao=.3); model('gate_l', Mu.gate_l, ground=False, ao=0); model('gate_r', Mu.gate_r, ground=False, ao=0); model('gatelock', Mu.gatelock, ground=False, ao=0)  # big flat boxes get no ao: their hidden corners would darken whole walls

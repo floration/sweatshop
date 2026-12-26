@@ -4,6 +4,7 @@
 
 struct Col { float r, g, b, a; };
 static inline Col col(u32 rgb, float a = 1) { return { (rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f, a }; }
+static const float IC_ROWS = 9;      // rows of 8 icons, see tools\export.py
 static const u32 INK = 0x2f4757, INK2 = 0x6d8796, SKYB = 0x3fa9dc, PANEL = 0xf7fbfd, SOFT = 0xdcebf3, GREENB = 0x4fb06a, GOLDB = 0xe0a42c, REDB = 0xd9564a;
 
 struct Ui {
@@ -14,7 +15,7 @@ struct Ui {
     void shade(float x, float y, float w, float h, float r, float a) { box(x - 5, y - 2, w + 10, h + 12, r + 8, col(0x12303f, a), 3); }
     void panel(float x, float y, float w, float h, float r = 22, float a = 1) { shade(x, y, w, h, r, 0.34f * a); box(x, y, w, h, r, col(PANEL, 0.97f * a)); box(x, y, w, h, r, col(0xbfe0ee, a), 5); }
     void pill(float x, float y, float w, float h, u32 c = PANEL, float a = 0.96f) { shade(x, y, w, h, h / 2, 0.24f * a); box(x, y, w, h, h / 2, col(c, a), c == PANEL ? 0 : 4); }
-    void icon(int n, float x, float y, float s, float a = 1, float flat = 0, u32 c = 0x9fb6c2) { const float px = (n % 8) / 8.0f, py = (n / 8) / 7.0f, e = 0.5f / 1024, g = 0.5f / 896; Col q = col(c, a); quad(x, y, x + s, y + s, px + e, py + g, px + 0.125f - e, py + 1 / 7.0f - g, q, flat, 0, 0, 2); }
+    void icon(int n, float x, float y, float s, float a = 1, float flat = 0, u32 c = 0x9fb6c2) { const float px = (n % 8) / 8.0f, py = (n / 8) / IC_ROWS, e = 0.5f / 1024, g = 0.5f / (128 * IC_ROWS); Col q = col(c, a); quad(x, y, x + s, y + s, px + e, py + g, px + 0.125f - e, py + 1 / IC_ROWS - g, q, flat, 0, 0, 2); }
     void photo(int n, float x, float y, float w, float a = 1) { quad(x, y, x + w, y + w * 0.75f, 0, 0, 1, 1, col(0xffffff, a), (float)n, 0, 0, 6); }      // 4 wide, 3 high
     // size: capitals are 0.7 of it. y is the baseline. align 0 left, 0.5 middle, 1 right
     float text(const char* s, float x, float y, float size, Col c, float align = 0, float bold = 0) {

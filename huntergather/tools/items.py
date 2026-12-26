@@ -310,9 +310,113 @@ def potato():  # a potato that looks like somebody
         for x, l in ((-.05, .13), (.04, .18), (.11, .10)): tube(curve([(x, 0, .50), (x * 1.3, -.02, .54 + l * .6), (x * 2.2, -.03, .54 + l)], 4), [.02 - .0015 * i for i in range(9)], C['stem' if 'stem' in C else 'leaf2'], 7)
     st.seg = keep
 
-ITEMS = [riverstone, iron, copper, amethyst, gold, emerald, apple, pear, mushroom, pinecone, sunflower, coconut, scallop, starfish, conch, morpho, brimstone, stag, dragonfly, ladybug, scarab, perch, koi, clownfish, puffer, mackerel, ammonite, trilobite, tooth, pot, coin, mask, antler, watch, painting, microscope, potato]
-NAMES = 'riverstone iron copper amethyst gold emerald apple pear mushroom pinecone sunflower coconut scallop starfish conch morpho brimstone stag dragonfly ladybug scarab perch koi clownfish puffer mackerel ammonite trilobite tooth pot coin mask antler watch painting microscope potato'.split()
-FLAT = dict(morpho=(180, 58), brimstone=(180, 58), dragonfly=(180, 52), starfish=(0, 64), stag=(28, 14), ladybug=(28, 10), scarab=(28, 10), trilobite=(0, 58))  # how things that lie flat are shown: turn, tilt
+# ------------------------------------------------------------------ finds of one season, one time of day or one kind of weather
+C.update({k: hexc(v) for k, v in dict(tulip='e2436a', tulip2='f7a24a', robin='6fc4cf', robin2='f4f6ee', twig='8a6844', berry='dc2b32', bseed='f4cf6a', ffly='2c2a30', fflye='c9a24a', fthor='d8603a', fglow='d6f25a', pump='e67f22', pump2='c9641a', pstem='6d7a3a', salm='c2ccd2', salm2='d9604e', salm3='4f6e74', holly='1f7a3e', holly2='49a55c', hberry='d01f2a',
+    mitt='c43a3e', mitt2='f3ece0', luna='a9dfa6', luna2='cdeebb', lunae='9a4f6e', dmoth='6a5a5c', dmoth2='a08c84', dmothe='e2d2b8', eelt='4d5a34', eelb='c9c08a', bottle='6fae8e', cork='b98a58', scroll='f0e2bf', amber='e08a1c', amber2='f6b84a', snaily='b98f6c', shs='c98a4a', shs2='7a4a2a', metal='4a4648', metal2='6c5a50').items()})
+kind('tulip tulip2 berry hberry holly holly2', 'soft', .5, 'box', .45); kind('robin robin2', 'soft', .6, 'box', .3); kind('twig cork', 'bark', .35, 'uv', 0); kind('ffly fthor', 'soft', .4, 'box', .7); kind('fflye fglow bseed', 'soft', .4, 'box', .5); kind('pump pump2', 'soft', .7, 'box', .35); kind('pstem', 'bark', .4, 'uv', 0); kind('salm salm2 salm3', 'scales', .7, 'uv', .6); kind('mitt mitt2', 'cloth', .55, 'box', 0)
+kind('luna luna2 dmoth dmoth2', 'wing', .7, 'uv', .1); kind('lunae dmothe scroll', 'soft', .5, 'box', .1); kind('eelt eelb snaily', 'soft', .5, 'box', .75); kind('bottle amber amber2', 'soft', .6, 'box', .95); kind('shs shs2', 'shell', .6, 'uv', .5); kind('metal metal2', 'rock', .7, 'box', .4)
+W.KEYS = list(C)
+def tulip():
+    tube(curve([(0, .02, 0), (.03, .02, .35), (0, 0, .82)]), .034, C['leaf2'], 10); leafy([(.02, .02, .04), (.20, -.03, .40), (.34, -.08, .86)], .10, C['leaf2']); leafy([(-.02, .02, .02), (-.22, -.04, .30), (-.42, -.10, .60)], .11, C['leaf'])
+    with at(T(0, 0, .80)):
+        ball((0, 0, .06), (.12, .12, .08), C['leaf2'], 16)
+        for r, z, k, c in ((.085, .23, 0, 'tulip2'), (.115, .21, 60, 'tulip')):
+            for i in range(3):
+                with at(R(k + 120 * i), T(r, 0, z), R(7, 'Y')): ball((0, 0, 0), (.055, .135, .215), C[c], 20, colf=lambda v, c=c: C['tulip2'] if v[2] < -.62 else C[c]); ball((.005, 0, .19), (.03, .045, .07), C[c], 12)
+def eggshell():
+    def half(cut, sd, inner=True):
+        def f(k):
+            def g(u, v): j = abs(((u * 9 + sd) % 1) - .5) * 2; t = math.pi - v * (math.pi - cut - .30 * j * (.6 + .4 * math.sin(u * 23 + sd))); return (.36 * k * math.sin(t) * math.cos(u * 2 * pi), .36 * k * math.sin(t) * math.sin(u * 2 * pi), .47 * k * math.cos(t) + .46)
+            return g
+        grid(f(1), 46, 14, C['robin'], True); grid(f(.94), 46, 14, C['robin2'], True)
+        for i in range(16): a = i * 2.39996; t = pi - .5 - (i % 6) * .16; ball((.362 * math.sin(t) * math.cos(a), .362 * math.sin(t) * math.sin(a), .47 * math.cos(t) + .46), (.018, .018, .014), C['twig'], 6)
+    with at(T(-.20, .06, .02), R(-12, 'Y')): half(1.42, 1)
+    with at(T(.46, -.18, .02), R(20), R(58, 'Y'), T(0, 0, -.12)): half(1.72, 4)
+    for a, b in (((-.72, -.30, .03), (.10, -.46, .05)), ((-.50, .44, .03), (.62, .34, .04)), ((.02, -.36, .04), (.78, -.52, .03))): tube(curve([a, tuple((np.array(a) + np.array(b)) / 2 + np.array((0, .05, .02))), b], 4), .022, C['twig'], 7)
+def strawberry():
+    P = [(.01, .0), (.10, .03), (.22, .15), (.35, .36), (.42, .56), (.38, .72), (.24, .81), (.05, .83), (.01, .83)]; lathe(P, C['berry'], 30); pr = np.array(P)
+    for i in range(46): z = .08 + .66 * ((i + .5) / 46) ** .85; r = float(np.interp(z, pr[:7, 1], pr[:7, 0])); a = i * 2.39996; ball((r * math.cos(a), r * math.sin(a), z), (.019, .019, .028), C['bseed'], 7)
+    for i in range(7): a = 2 * pi * i / 7; d = (math.cos(a), math.sin(a)); leafy([(d[0] * .02, d[1] * .02, .84), (d[0] * .22, d[1] * .22, .90), (d[0] * .43, d[1] * .43, .76)], .085, C['leaf2'])
+    tube(curve([(0, 0, .82), (.01, 0, .96), (.10, 0, 1.10)]), .028, C['leaf2'], 8)
+def firefly():
+    legs(((-.16, -34), (.06, 4), (.26, 36)), .20, .26, 'ffly', z=.10)
+    for s in (-1, 1): ball((s * .10, .12, .17), (.125, .44, .11), C['ffly'], 26, colf=lambda v, s=s: C['fflye'] if v[0] * s > .62 or v[0] * s < -.72 else C['ffly'])
+    ball((0, .40, .12), (.175, .26, .105), C['fglow'], 24); ball((0, .56, .12), (.12, .13, .08), C['fglow'], 18); ball((0, -.36, .17), (.20, .13, .10), C['fthor'], 22); ball((0, -.36, .25), (.075, .09, .035), C['ffly'], 14); ball((0, -.50, .15), (.12, .09, .085), C['ffly'], 18)
+    for s in (-1, 1): ball((s * .085, -.53, .17), .045, C['black'], 12); tube(curve([(s * .04, -.56, .19), (s * .14, -.74, .28), (s * .28, -.88, .26)]), .014, C['ffly'], 6)
+def pumpkin():
+    for i in range(10): a = 2 * pi * i / 10; ball((.25 * math.cos(a), .25 * math.sin(a), .38), (.27, .27, .38), C['pump'], 22, colf=lambda v: C['pump2'] if v[2] < -.72 else C['pump'])
+    ball((0, 0, .36), (.40, .40, .30), C['pump2'], 20); tube(curve([(0, 0, .66), (.02, 0, .84), (.12, -.03, .96)]), [.085 - .0024 * i for i in range(17)], C['pstem'], 9)
+    leafy([(.03, 0, .78), (.24, -.14, .86), (.44, -.24, .76)], .13, C['leaf']); tube(curve([(-.02, -.02, .76), (-.16, -.10, .84), (-.26, -.18, .76), (-.20, -.22, .68), (-.28, -.27, .64)]), .013, C['leaf2'], 6)
+def salmon():
+    body(1.22, .27, .66, lambda v: C['salm3'] if v[2] > .10 else C['salm2'] if v[2] > -.10 and v[0] > -.50 else C['salm'], .64)
+    prism([(.70, .02), (1.08, -.36), (.96, 0), (1.10, .36)], .035, C['salm3']); prism([(-.18, .20), (-.08, .44), (.10, .42), (.24, .20)], .03, C['salm3']); prism([(.44, .10), (.50, .24), (.58, .22), (.56, .06)], .028, C['salm3']); prism([(.22, -.18), (.32, -.40), (.48, -.32), (.44, -.12)], .03, C['salm2']); sidefin(-.34, -.10, 'salm3', .85, .15); eyes(-.68, .05, .11, .055)
+    tube(curve([(-.84, 0, -.05), (-.94, 0, -.06), (-.98, 0, -.01), (-.94, 0, .03)], 4), .024, C['salm3'], 8)
+def holly():
+    def leaf(l, w):
+        def f(u, v):
+            t = v * .98 + .01; sp = abs(math.sin(t * pi * 4)) ** 1.6; k = w * (math.sin(pi * t ** .9) ** .6 * .72 + .34 * sp * math.sin(pi * t) ** .4); x = (u * 2 - 1); return (x * k, -l * t, .05 * math.sin(pi * t) + .10 * abs(x) ** 1.5 * (.35 + sp) * math.sin(pi * t) + .012 * math.cos(x * pi))
+        grid(f, 9, 40, C['holly'], thick=(0, 0, -.014)); tube([(0, -.02, .02), (0, -l * .5, .066), (0, -l * .96, .02)], [.018, .013, .005], C['holly2'], 6)
+    with at(T(0, .10, .30), R(38, 'X')):
+        for a, l in ((0, .74), (68, .70), (-68, .70), (142, .58), (-142, .58)):
+            with at(R(a), R(9, 'X')): leaf(l, .20)
+        for x, y, z in ((-.10, -.02, .10), (.10, -.03, .10), (0, .12, .10), (.01, -.05, .23)): ball((x, y, z), .098, C['hberry'], 18); ball((x, y - .03, z + .088), .017, C['black'], 7)
+        tube([(0, .02, .0), (0, .10, -.30)], .03, C['bark'], 8)
+def mitten():
+    with at(T(-.06, 0, .10)):
+        lathe([(.20, .0), (.25, .02), (.265, .12), (.26, .24), (.23, .27), (.20, .27)], C['mitt2'], 30)
+        for i in range(15): a = 2 * pi * i / 15; tube([(.258 * math.cos(a), .258 * math.sin(a), .03), (.268 * math.cos(a), .268 * math.sin(a), .13), (.252 * math.cos(a), .252 * math.sin(a), .245)], .021, C['mitt2'], 6)
+        lathe([(.21, .25), (.27, .36), (.325, .55), (.325, .78), (.27, .97), (.16, 1.08), (.01, 1.11)], C['mitt'], 32, colf=lambda v: C['mitt2'] if .58 < v[2] < .66 or .74 < v[2] < .80 else C['mitt'])
+        with at(T(.24, 0, .46), R(42, 'Y')): lathe([(.13, -.08), (.135, .10), (.125, .24), (.08, .34), (.01, .37)], C['mitt'], 20)
+        tube(curve([(-.26, 0, .12), (-.44, -.06, .05), (-.52, -.22, -.06), (-.30, -.42, -.075), (.05, -.38, -.075)], 6), .022, C['mitt2'], 7)
+@turned
+def lunamoth():
+    wings([(.03, .10), (.24, .40), (.52, .60), (.90, .72), (.80, .44), (.58, .14), (.05, -.02)], [(.05, .02), (.46, .06), (.52, -.16), (.40, -.42), (.46, -.74), (.56, -1.02), (.40, -1.06), (.28, -.74), (.18, -.40), (.05, -.12)], 'luna', 'luna2', [(.52, .36, .05, 'lunae'), (.52, .36, .026, 'bseed'), (.32, -.16, .05, 'lunae'), (.32, -.16, .026, 'bseed')], 'lunae', body='white')
+    ball((0, .16, .04), (.085, .15, .075), C['white'], 18); ball((0, .32, .04), (.06, .06, .055), C['white'], 14)
+    for s in (-1, 1):
+        for i in range(6): t = .25 + i * .13; x = s * (.03 + .19 * t); y = .32 + .26 * t; tube([(x, y, .05 + .08 * t), (x + s * .07, y - .03, .05 + .08 * t)], .008, C['bseed'], 4)
+@turned
+def wintermoth():
+    wings([(.03, .10), (.22, .36), (.50, .50), (.74, .48), (.72, .22), (.54, .02), (.05, -.04)], [(.05, .0), (.44, .0), (.54, -.18), (.44, -.36), (.24, -.40), (.05, -.14)], 'dmoth', 'dmoth2', [(.38, .22, .05, 'dmothe'), (.60, .34, .032, 'dmothe'), (.60, .24, .028, 'dmothe'), (.32, -.16, .034, 'dmothe')], 'dmothe', body='seed')
+    ball((0, .14, .045), (.10, .17, .085), C['seed'], 20); ball((0, -.12, .04), (.075, .20, .065), C['dmoth2'], 16); ball((0, .32, .045), (.065, .06, .06), C['seed'], 14)
+def eel():
+    P = curve([(-.78, 0, .02), (-.52, .02, .05), (-.24, .10, -.04), (.06, .02, -.10), (.34, -.10, .0), (.60, .0, .08), (.90, .08, .02)], 8); m = len(P); h = lambda i: .100 * min(1, .62 + i / 9) * (1 - .82 * max(0, i / (m - 1) - .35) / .65)
+    keep = st.seg; st.seg = lambda n: n; tube(P, [(h(i), h(i) * 1.12) for i in range(m)], C['eelt'], 20, colf=lambda v: C['eelb'] if v[2] < np.interp(v[0], [p[0] for p in P], [p[2] for p in P]) - .035 else C['eelt']); st.seg = keep
+    for sg, a, b, k in ((1, 14, m, .075), (-1, 22, m, .055)):
+        Q = [P[i] + np.array((0, 0, sg * h(i) * .9)) for i in range(a, m)]; V = [tuple(q) for q in Q] + [tuple(q + np.array((.02, 0, sg * k * min(1, i / 4) * (1 - .3 * i / len(Q))))) for i, q in enumerate(Q)]; n = len(Q); st.B.add(V, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], C['eelt'])
+    ball((-.80, 0, .015), (.075, .062, .062), C['eelt'], 18); eyes(-.79, .045, .056, .024); sidefin(-.52, .03, 'eelt', .42, .085); tube(curve([(-.872, 0, -.005), (-.81, .062, -.008), (-.73, .082, .0)], 4), .007, C['black'], 5); tube(curve([(-.872, 0, -.005), (-.81, -.062, -.008), (-.73, -.082, .0)], 4), .007, C['black'], 5)
+def bottle():
+    with at(T(-.10, .10, .22), R(-6), R(82, 'Y')): lathe([(.01, -.62), (.17, -.62), (.215, -.58), (.22, -.50), (.22, .10), (.19, .22), (.09, .34), (.075, .40), (.075, .58), (.095, .60), (.095, .66), (.07, .67)], C['bottle'], 32); lathe([(.066, .60), (.070, .76), (.055, .78), (.01, .78)], C['cork'], 16); lathe([(.223, -.40), (.226, -.39), (.226, -.10), (.223, -.09)], C['scroll'], 32)
+    with at(T(.06, -.36, .10), R(14), R(90, 'Y')): lathe([(.01, -.44), (.085, -.44), (.095, -.43), (.095, .43), (.085, .44), (.01, .44)], C['scroll'], 22); lathe([(.030, .445), (.058, .446), (.058, .449), (.030, .450)], C['twig'], 18); lathe([(.030, -.445), (.058, -.446), (.058, -.449), (.030, -.450)], C['twig'], 18); lathe([(.097, -.035), (.108, -.03), (.108, .03), (.097, .035)], C['redb'], 22)
+    with at(T(.06, -.475, .13)): ball((0, 0, 0), (.032, .022, .032), C['redb'], 10); [ball((s * .06, .0, .015), (.05, .016, .032), C['redb'], 12) for s in (-1, 1)]
+def amber():
+    ball((0, 0, .40), (.52, .38, .42), C['amber'], 34, .16, 1.9, 5, colf=lambda v: C['amber2'] if v[2] > .25 or v[1] < -.70 else C['amber'])
+    with at(T(-.02, -.345, .44), R(90, 'X'), R(24)):  # a gnat that sat down in the wrong place
+        ball((0, .09, .02), (.042, .085, .03), C['black'], 14); ball((0, -.03, .025), (.05, .05, .035), C['black'], 14); ball((0, -.105, .02), (.035, .032, .028), C['black'], 12)
+        for s in (-1, 1):
+            for y, a in ((-.05, -40), (-.01, 6), (.04, 46)): a = math.radians(a); tube([(s * .03, y, .03), (s * (.03 + .10 * math.cos(a)), y + .10 * math.sin(a), .045), (s * (.03 + .17 * math.cos(a)), y + .19 * math.sin(a), .02)], .0085, C['black'], 5)
+            st.B.add([(s * .02, -.02, .058), (s * .10, .08, .056), (s * .10, .20, .052), (s * .04, .17, .054)], [(0, 1, 2, 3)], C['dwing'], None, False)
+def snail():
+    P = curve([(-.62, 0, .17), (-.46, 0, .10), (-.20, 0, .09), (.20, 0, .08), (.50, 0, .06), (.76, 0, .025)], 6); m = len(P); tube(P, [((.10 + .075 * math.sin(pi * min(1, i / (m - 1) * 1.05))) * (1 - .8 * max(0, i / (m - 1) - .7) / .3), .10 * (1 - .75 * max(0, i / (m - 1) - .6) / .4)) for i in range(m)], C['snaily'], 18)
+    ball((-.63, 0, .20), (.12, .105, .115), C['snaily'], 20)
+    for s in (-1, 1): tube(curve([(-.64, s * .045, .28), (-.70, s * .085, .42), (-.75, s * .11, .54)]), .020, C['snaily'], 8); ball((-.755, s * .112, .56), .034, C['black'], 12); tube([(-.72, s * .04, .15), (-.82, s * .07, .10)], [.018, .012], C['snaily'], 7)
+    n = 120; Q = []; Rr = []
+    for i in range(n + 1): t = i / n; a = -.5 * pi - t * 2.75 * 2 * pi + 2.75 * 2 * pi; g = math.exp(2.0 * (t - 1)); Q.append((.265 * g * math.cos(a), .10 * (1 - g), .265 * g * math.sin(a))); Rr.append((.205 * g + .006, .185 * g + .006))
+    with at(T(.12, 0, .52)):
+        k = st.seg(22); tube(Q, Rr, np.array([C['shs2'] if j in (3, 4) or i % 13 == 0 else C['shs'] for i in range(n) for j in range(k)] + [C['shs2']] * 2), 22, up=(0, 1, 0))
+        with at(S(1, -1, 1)): tube(Q[:86], Rr[:86], C['shs'], 22, up=(0, 1, 0))
+def meteorite():
+    ball((0, .04, .42), (.58, .42, .44), C['metal'], 34, .20, 2.6, 13, colf=lambda v: C['metal2'] if math.sin(v[0] * 9 + v[2] * 7) > .82 else C['metal'])
+    with at(T(-.02, -.40, .42), R(-6, 'X'), R(90, 'X')):  # one side is cut and polished, which shows the pattern no metal from Earth has
+        lathe([(.01, -.10), (.355, -.10), (.36, .0), (.35, .012), (.01, .014)], C['steel'], 34)
+        for a in (12, 72, 132):
+            for j in range(-4, 5):
+                o = j * .072 + (a % 5) * .008; l = math.sqrt(max(0, .335 ** 2 - o * o)); d = (math.cos(math.radians(a)), math.sin(math.radians(a))); q = (-d[1] * o, d[0] * o)
+                if l > .05: tube([(q[0] - d[0] * l, q[1] - d[1] * l, .013), (q[0] + d[0] * l, q[1] + d[1] * l, .013)], .0085 if j % 2 else .013, C['steel2'] if j % 2 else C['iron'], 5)
+
+ITEMS = [riverstone, iron, copper, amethyst, gold, emerald, apple, pear, mushroom, pinecone, sunflower, coconut, scallop, starfish, conch, morpho, brimstone, stag, dragonfly, ladybug, scarab, perch, koi, clownfish, puffer, mackerel, ammonite, trilobite, tooth, pot, coin, mask, antler, watch, painting, microscope, potato,
+         tulip, eggshell, strawberry, firefly, pumpkin, salmon, holly, mitten, lunamoth, wintermoth, eel, bottle, amber, snail, meteorite]
+NAMES = 'riverstone iron copper amethyst gold emerald apple pear mushroom pinecone sunflower coconut scallop starfish conch morpho brimstone stag dragonfly ladybug scarab perch koi clownfish puffer mackerel ammonite trilobite tooth pot coin mask antler watch painting microscope potato tulip eggshell strawberry firefly pumpkin salmon holly mitten lunamoth wintermoth eel bottle amber snail meteorite'.split()
+FLAT = dict(morpho=(180, 58), brimstone=(180, 58), dragonfly=(180, 52), starfish=(0, 64), stag=(28, 14), ladybug=(28, 10), scarab=(28, 10), trilobite=(0, 58), firefly=(150, 16), lunamoth=(180, 58), wintermoth=(180, 58), eggshell=(0, 18))  # how things that lie flat are shown: turn, tilt
 
 # ------------------------------------------------------------------ tools: the pole runs along -y through the fist at the origin
 def pole(a, b, r=.021, c='polew'): tube([(0, a, 0), (0, b, 0)], r, C[c], 10)
