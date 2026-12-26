@@ -11,14 +11,22 @@ static const char* const PIP9[4][9] = {
 static const char* const PIP13[4][13] = {
     { "......#......", ".....###.....", "....#####....", "...#######...", "..#########..", ".###########.", "#############", "#############", "#############", ".####.#.####.", "......#......", ".....###.....", "....#####...." },
     { "..###...###..", ".#####.#####.", "#############", "#############", "#############", "#############", ".###########.", "..#########..", "...#######...", "....#####....", ".....###.....", "......#......", "............." },
-    { ".....###.....", "....#####....", "....#####....", "....#####....", ".##..###..##.", "####.###.####", "#############", "#############", "####.###.####", ".##...#...##.", "......#......", ".....###.....", "....#####...." },
-    { "......#......", ".....###.....", "....#####....", "...#######...", "..#########..", "..#########..", ".###########.", "..#########..", "..#########..", "...#######...", "....#####....", ".....###.....", "......#......" } };
+    { ".....###.....", "....#####....", "....#####....", "....#####....", ".###.###.###.", "#####.#.#####", "#############", "#####.#.#####", ".###..#..###.", "......#......", "......#......", ".....###.....", "....#####...." },
+    { "......#......", ".....###.....", "....#####....", "...#######...", "..#########..", ".###########.", "#############", ".###########.", "..#########..", "...#######...", "....#####....", ".....###.....", "......#......" } };
 static bool pipIn(int s, float u, float v) {                 // the large ones, for the aces. -1..1 both ways
     auto ci = [](float a, float b, float r) { return a * a + b * b < r * r; };
-    if (s == 1) return ci(fabsf(u) - .46f, v + .38f, .52f) || (v > -.30f && v < .98f && fabsf(u) < (.98f - v) * .76f);
-    if (s == 3) return fabsf(u) * 1.25f + fabsf(v) < 1;
+    if (s == 1) {                                            // two circles, and from each of them straight sides that touch it and meet in the tip
+        const float R = .53f, cx = .47f, cy = -.40f, tip = .97f, D = hypotf(cx, tip - cy), L2 = D * D - R * R, a = fabsf(u);
+        if (ci(a - cx, v - cy, R)) return true;
+        const float along = (a * cx + (tip - v) * (tip - cy)) / D, aside = fabsf(a * (tip - cy) - (tip - v) * cx) / D;
+        return along >= 0 && along <= L2 / D && aside <= along * R / sqrtf(L2);
+    }
+    if (s == 3) return fabsf(u) + fabsf(v) < 1;              // 45 degrees, so every step of its edge is one dot
+    if (s == 2) {                                            // three round leaves with air between them, on a stem that gets wide at the ground
+        const float t = sat((v - .30f) / .68f);
+        return ci(u, v + .55f, .44f) || ci(fabsf(u) - .555f, v - .16f, .44f) || ci(u, v + .10f, .30f) || (v > 0 && v < .99f && fabsf(u) < .075f + .33f * t * t * t);
+    }
     const float foot = sat((v - .5f) / .48f); if (v > .2f && v < .98f && fabsf(u) < .07f + .36f * foot * foot) return true;
-    if (s == 2) return ci(u, v + .48f, .44f) || ci(fabsf(u) - .48f, v - .16f, .44f) || ci(u, v, .3f);
     return ci(fabsf(u) - .46f, v - .20f, .47f) || (v > -1 && v < .28f && fabsf(u) < .92f * powf((v + 1) / 1.28f, 1.2f));
 }
 static void pip(int cx, int cy, int r, int s, bool flip = false) {   // r: 4 and 6 are drawn by hand

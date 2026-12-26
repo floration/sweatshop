@@ -15,7 +15,7 @@ static void cardsTest() {
       for (int page = 0; page < 3; page++) {
           std::fill(b.begin(), b.end(), 0x0E6440);
           for (int i = 0; i < 6; i++) {
-              static const int PLAIN[] = { 0, 13, 26, 9, 30, 43 };
+              static const int PLAIN[] = { 13, 26, 39, 9, 30, 43 };
               const int c = page < 2 ? (page * 2 + i / 3) * 13 + 10 + i % 3 : PLAIN[i];
               for (int y = 0; y < KH * z; y++) for (int x = 0; x < KW * z; x++) if (const u32 k = cardPic(c)[y / z * KW + x / z]; k != 0xFF000000) b[(size_t)((i / 3 * (KH + 6) + 3) * z + y) * W + (i % 3 * (KW + 6) + 3) * z + x] = k;
           }
