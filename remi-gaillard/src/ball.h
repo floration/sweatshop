@@ -54,7 +54,7 @@ struct BallParams {
     double radius = 0.11, mass = 0.43, casing = 0.008, valve = 0.012;      // a size 5 ball: a shell 8 mm thick, 1.2 % more inertia around two axes because of the valve
     double gravity = 9.81, airDensity = 1.2, viscosity = 1.5e-5, buoyancy = 1;
     double dragSlow = 0.47, dragFast = 0.19, crisis = 13.5, crisisWidth = 1.6, dragSpin = 0.25;      // drag coefficient below and above the speed where the air around the ball turns turbulent
-    double magnus = 1, spinDecay = 0.012, knuckle = 0.14, windX = 0, windZ = 0, gust = 0;
+    double magnus = 2.2, spinDecay = 0.012, knuckle = 0.30, windX = 0, windZ = 0, gust = 0;
     double stiffness = 52000, bounceLoss = 0.006, restSpeed = 0.25, tangentBounce = 0.12;      // N/m of the inflated ball; restitution lost per m/s; below this no bounce; how much the casing springs back sideways when it grips
     double footMass = 1.9;      // what the foot and shin weigh as far as the ball can tell
     double substeps = 4;
@@ -115,11 +115,12 @@ struct Phys {
         d3 fd = d * (-q * Cd);
         // Magnus: across the flight, only the spin that is across it counts
         double Cl = P.magnus * S / (2 * S + 1); d3 fm = S > 1e-9 ? cross(norm(wp), d) * (q * Cl) : D(0, 0, 0);
-        // knuckleball: with next to no spin the air lets go of the ball unevenly. Which way depends on how the panels face the wind, and the wake wanders
+        // knuckleball: with next to no spin the air lets go of the ball unevenly. Which way depends on how the
+        // panels face the wind and on the wake, which stays on one side for some meters and then jumps over: the ball swerves all of a sudden
         double still = 1 - smoothd(0.03, 0.16, S), k = P.knuckle * still * (1 - 0.85 * thin); d3 fs = D(0, 0, 0);
         if (k > 1e-6) { d3 e1 = norm(cross(d, D(0, 1, 0)), D(1, 0, 0)), e2 = cross(e1, d), f = qinv(b.q, d);
-            double way = len(D(b.p.x, 0, b.p.z)) / (2 * R), s1 = sin(5.1 * f.x + 4.3 * f.y + 1.3) + sin(6.7 * f.z - 3.9 * f.x + 0.4), s2 = sin(5.7 * f.y + 4.9 * f.z + 2.2) + sin(6.1 * f.x + 3.1 * f.y + 5.0), w1 = sin(0.11 * way + 1.7 * t), w2 = sin(0.13 * way + 2.1 * t + 1.9);
-            fs = (e1 * (0.38 * s1 + 0.24 * w1) + e2 * (0.38 * s2 + 0.24 * w2)) * (q * k); }
+            double s1 = sin(3.1 * f.x + 2.3 * f.y + 1.3) + sin(2.7 * f.z - 1.9 * f.x + 0.4), s2 = sin(2.7 * f.y + 2.9 * f.z + 2.2) + sin(3.1 * f.x + 2.1 * f.y + 5.0), w1 = sin(0.41 * b.p.x + 0.47 * b.p.z + 1.7 * t + s1), w2 = sin(0.38 * b.p.x - 0.43 * b.p.z + 2.1 * t + 1.9 + s2);
+            fs = (e1 * (0.75 * tanh(5 * w1)) + e2 * (0.55 * tanh(5 * w2))) * (q * k); }
         if (store) { b.fDrag = fd; b.fMagnus = fm; b.fSide = fs; b.Re = Re; b.Cd = Cd; b.Cl = Cl; b.S = S; }
         return acc + (fd + fm + fs) * (1 / P.mass);
     }

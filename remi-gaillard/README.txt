@@ -30,8 +30,19 @@ CONTROLS (Xbox names, PlayStation in brackets)
   F11, Alt+Enter      fullscreen
   Esc                 settings. Arrow keys and Enter work in there
 
-Strikes go where you look. Right side of the ball bends it left, left side
-bends it right, low lifts it with backspin, high keeps it down with topspin.
+Strikes go roughly where you look. Right side of the ball bends it left, left
+side bends it right, low lifts it with backspin, high makes it dip.
+  dead center     the tip of the boot: much harder, hardly any spin, and the
+                  ball flutters and swerves on its way
+  3/4 of the way  and down diagonally, right for the right foot, left for the
+                  left one: a clean curler. It starts wide and comes back in
+  all the way     round the outside of the ball: slower, bends most, goes wide
+You never hit the exact spot. Most strikes land a little lower than aimed, and
+it gets worse when you sprint, hit from an off angle, use the weaker foot or the
+outside of the boot. Red on the ball at the bottom right is where you aimed,
+yellow is where you hit it. You are right-footed and use that foot unless the
+ball is well over on the other side; "Left-footed" and "Strike inaccuracy" are
+in the settings.
 Volleys: hold RB while the ball comes at you and let go as it arrives. Your feet
 leave it alone until then, and letting go a little early or late still hits it.
 On the run you keep your speed while you charge. Let go and you run after the
@@ -90,7 +101,8 @@ velocity, and the impact decides what comes out.
              precision. The same input gives the same result on the same exe
 
 The turbulence, the knuckleball and the squeeze are approximations tuned to
-look like real footballs, not a flow or soft body simulation.
+look like real footballs, not a flow or soft body simulation. Curl and flutter
+are stronger than in real life.
 
 All of it can be changed in the settings, per surface too. Values you changed
 are yellow; A (Enter) puts one back. They are kept in remi-gaillard.cfg.
