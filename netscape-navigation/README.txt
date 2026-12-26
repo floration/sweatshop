@@ -263,6 +263,7 @@ WHERE THINGS ARE
   src\apple.h      Apple Eater, the snake game with one row
   src\mine.h       Minefinder, one mine and one click
   src\spider.h     Spider Solitaire: the cards, the rules and the spiders
+  src\courts.h     its suits, and its jacks, queens and kings
   src\cardbacks.h  the 16 card backs. A new one is a painter and a row in CARD_BACKS (and
                    SPI_BACKS in state.h)
   src\plomp.h      Plomp Season: the 3D models, the meadow and the shooting gallery

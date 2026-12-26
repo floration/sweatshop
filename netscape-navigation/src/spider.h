@@ -3,6 +3,7 @@
 // Leave the window during a chase and they break through its frame and come after you across the desktop.
 #pragma once
 #include "cardbacks.h"
+#include "courts.h"
 
 static const int KX = 82;   // the step from pile to pile
 struct Cards {   // the rules, without any picture. A card is suit * 13 + rank; +64 when it lies face up. Suits: spades, hearts, clubs, diamonds
@@ -32,21 +33,20 @@ struct Cards {   // the rules, without any picture. A card is suit * 13 + rank; 
 };
 // ---- the deck, painted once
 static u32 KFACE[52][KW * KH]; static u8 KOK[52];
-static bool pipIn(int s, float u, float v) {   // -1..1 both ways
-    auto ci = [](float a, float b, float r) { return a * a + b * b < r * r; }; auto heart = [&](float a, float b) { return ci(fabsf(a) - .46f, b + .38f, .52f) || (b > -.30f && b < .98f && fabsf(a) < (.98f - b) * .76f); }; auto stem = [](float a, float b) { return b > .2f && b < .98f && fabsf(a) < .10f + .38f * sat((b - .55f) / .43f); };
-    switch (s) { case 0: return heart(u, .15f - v * 1.12f) || stem(u, v); case 1: return heart(u, v); case 2: return ci(u, v + .48f, .44f) || ci(fabsf(u) - .48f, v - .16f, .44f) || ci(u, v, .3f) || stem(u, v); default: return fabsf(u) * 1.25f + fabsf(v) < 1; }
-}
-static void pip(int cx, int cy, int r, int s, bool flip = false) { for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (pipIn(s, i / (r + .3f), (flip ? -j : j) / (r + .3f))) dot1(cx + i, cy + j, s & 1 ? 0xC81420 : 0x101014); }
 static const u32* cardPic(int c) {   // the front of a card
-    u32* q = KFACE[c]; if (KOK[c]) return q; Surf s = { q, KW, KH, { 0, 0, KW, KH } }, *o = SF; SF = &s; bool ok = true;
+    u32* q = KFACE[c]; if (KOK[c]) return q; Surf s = { q, KW, KH, { 0, 0, KW, KH } }, *o = SF; SF = &s;
     {
-        const int r = c % 13, su = c / 13; const u32 ink = su & 1 ? 0xC81420 : 0x101014; static const char* const N[] = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }; fillB(0, 0, KW, KH, 0xFFFFFF); auto corner = [&] { int tw = textW(UIB(), N[r]); ut(9 - tw / 2, 4, N[r], ink, true); pip(8, 21, 4, su); }; corner(); for (int j = 0; j < KH / 2; j++) for (int i = 0; i < KW; i++) q[(KH - 1 - j) * KW + KW - 1 - i] = q[j * KW + i];
-        if (r >= 10) { static const char* const M[] = { "clown", "witch", "wizard" }; fillB(16, 8, KW - 32, KH - 16, su & 1 ? 0xF6E3C0 : 0xD8E2EE); lineB(16, 8, KW - 32, KH - 16, 0x26315C); lineB(18, 10, KW - 36, KH - 20, 0xC79A2A); auto g = POOL.ready(iconPic(M[r - 10], 48)); if (g) { ClipTo k({ 17, 9, KW - 34, KH - 18 }); blitTo(*g, 0, 35 - g->w / 2, 48 - g->h / 2, g->w, g->h); } else ok = false; pip(24, 18, 4, su); pip(KW - 25, KH - 19, 4, su, true); }
+        const int r = c % 13, su = c / 13; const u32 ink = su & 1 ? 0xC81420 : 0x101014; static const char* const N[] = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }; fillB(0, 0, KW, KH, 0xFFFFFF); auto corner = [&] { int tw = textW(UIB(), N[r]); ut(8 - tw / 2, 4, N[r], ink, true); pip(7, 21, 4, su); }; corner(); for (int j = 0; j < KH / 2; j++) for (int i = 0; i < KW; i++) q[(KH - 1 - j) * KW + KW - 1 - i] = q[j * KW + i];
+        if (r >= 10) {
+            lineB(13, 4, KW - 26, KH - 8, 0x2848A8);
+            Court(r - 10, su).paint(14, 5);
+            pip(19, 10, 4, su); pip(KW - 20, KH - 11, 4, su, true);
+        }
         else if (!r) pip(35, 48, 15, su); else {
             struct P { int x; float y; }; static const std::vector<P> L[] = { { { 1, 0 }, { 1, 1 } }, { { 1, 0 }, { 1, .5f }, { 1, 1 } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 1, .5f } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 0, .5f }, { 2, .5f } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 0, .5f }, { 2, .5f }, { 1, .25f } }, { { 0, 0 }, { 2, 0 }, { 0, 1 }, { 2, 1 }, { 0, .5f }, { 2, .5f }, { 1, .25f }, { 1, .75f } }, { { 0, 0 }, { 2, 0 }, { 0, .333f }, { 2, .333f }, { 0, .667f }, { 2, .667f }, { 0, 1 }, { 2, 1 }, { 1, .5f } }, { { 0, 0 }, { 2, 0 }, { 0, .333f }, { 2, .333f }, { 0, .667f }, { 2, .667f }, { 0, 1 }, { 2, 1 }, { 1, .167f }, { 1, .833f } } };
             for (auto& a : L[r - 1]) pip(22 + a.x * 13, 15 + (int)(a.y * 65 + .5f), 6, su, a.y > .51f); }
     }
-    trimCard(q); SF = o; KOK[c] = ok; return q;
+    trimCard(q); SF = o; KOK[c] = 1; return q;
 }
 static void putCard(int x, int y, u8 c) { putPic(x, y, Cards::up(c) ? cardPic(c & 63) : backPic(GS.spiBack)); }
 

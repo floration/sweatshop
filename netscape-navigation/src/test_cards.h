@@ -10,6 +10,20 @@ static void cardsTest() {
       std::vector<u32> half((size_t)W * H / 2); for (int k = 0; k < 2; k++) { std::copy(b.begin() + k * (size_t)W * H / 2, b.begin() + (k + 1) * (size_t)W * H / 2, half.begin()); writePng(k ? L"test_results\\card_backs_2.png" : L"test_results\\card_backs_1.png", half.data(), W, H / 2); } }
     for (int i = 0; i < SPI_BACKS; i++) for (int j = 0; j < i; j++) check(memcmp(backPic(i), backPic(j), sizeof(u32) * KW * KH) != 0, "two card backs are the same");
 
+    // the fronts: the courts five times as large, and one card of each other kind. Every card looks the same when it is turned, except the odd pips
+    { const int z = 5, W = 3 * (KW + 6) * z, H = 2 * (KH + 6) * z; std::vector<u32> b((size_t)W * H);
+      for (int page = 0; page < 3; page++) {
+          std::fill(b.begin(), b.end(), 0x0E6440);
+          for (int i = 0; i < 6; i++) {
+              static const int PLAIN[] = { 0, 13, 26, 9, 30, 43 };
+              const int c = page < 2 ? (page * 2 + i / 3) * 13 + 10 + i % 3 : PLAIN[i];
+              for (int y = 0; y < KH * z; y++) for (int x = 0; x < KW * z; x++) if (const u32 k = cardPic(c)[y / z * KW + x / z]; k != 0xFF000000) b[(size_t)((i / 3 * (KH + 6) + 3) * z + y) * W + (i % 3 * (KW + 6) + 3) * z + x] = k;
+          }
+          writePng((L"test_results\\card_fronts_" + widen(num(page)) + L".png").c_str(), b.data(), W, H);
+      } }
+    { std::vector<u32> b((size_t)13 * 75 * 4 * 100, 0x0E6440); for (int c = 0; c < 52; c++) for (int y = 0; y < KH; y++) for (int x = 0; x < KW; x++) if (const u32 k = cardPic(c)[y * KW + x]; k != 0xFF000000) b[(size_t)(c / 13 * 100 + 2 + y) * 975 + c % 13 * 75 + 2 + x] = k; writePng(L"test_results\\card_deck.png", b.data(), 975, 400); }
+    for (int c = 0; c < 52; c++) if (c % 13 >= 10) { const u32* q = cardPic(c); int n = 0; for (int i = 0; i < KW * KH; i++) n += q[i] != q[KW * KH - 1 - i]; check(n < 12, "a court card looks the same when it is turned"); }
+
     // the panel, from the menu bar
     SpiderWin* m = (SpiderWin*)openGame("spider"); POOL.wait(); for (auto& n : KOK) n = 0; m->next = 99; bool found = false;
     for (int x = 8; x < 160 && !found; x += 6) {
