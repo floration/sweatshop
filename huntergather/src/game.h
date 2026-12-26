@@ -308,7 +308,12 @@ struct Game {
         case A_SHOW: if (at > 0.45f && (press || (at > 0.9f && fabsf(in.mx) + fabsf(in.my) > 0.4f))) setAct(A_NONE); else if (at > (isNew ? 6.0f : 1.7f)) setAct(A_NONE); break;
         case A_ROW: if ((int)(at / 1.15f) != (int)((at - dt) / 1.15f) && at < 6.6f) play(S_OAR, 0.8f, rnd(0.9f, 1.1f)); if (at >= ROW) { side ^= 1; const Pt& d = P->pt(side ? "dock2" : "dock1"); pos = V(d.x, d.y, d.z); yaw = side ? PI / 2 : -PI / 2; setAct(A_NONE); play(S_WOOD); for (auto& b : bugs) if (!b.fixed) placeBug(b); for (auto& f : fish) if (!f.pond) placeFish(f); } break; }
     }
-    static constexpr float ROW = 7.0f; vec3 boatPos(float* a = 0) const { const Pt &x = P->pt("boat1"), &y = P->pt("boat2"); float k = side ? 1.0f : 0.0f; if (act == A_ROW) { const float t = smooth(0.0f, 1.0f, at / ROW); k = side ? 1 - t : t; } if (a) *a = k; return V(lerpf(x.x, y.x, k), -0.33f + 0.02f * sinf(time * 1.7f), lerpf(x.z, y.z, k) + sinf(k * PI) * 2.2f); }
+    static constexpr float ROW = 7.0f; vec3 boatPos(float* a = 0) const { const Pt &x = P->pt("boat1"), &y = P->pt("boat2"); float k = side ? 1.0f : 0.0f; if (act == A_ROW) { const float t = smooth(0.0f, 1.0f, at / ROW); k = side ? 1 - t : t; } if (a) *a = k; return V(lerpf(x.x, y.x, k), -0.33f + 0.02f * sinf(time * 1.7f), lerpf(x.z, y.z, smooth(0.0f, 1.0f, k)) + sinf(k * PI) * sinf(k * PI) * 2.2f); }
+    // where the bow points: along the curve. It lies at the pier with the bow to the land, so it first backs out and then swings round, away from the pier
+    float boatYaw() const {
+        const Pt &x = P->pt("boat1"), &y = P->pt("boat2"); if (act != A_ROW) return side ? 0 : PI; float k; boatPos(&k); const float go = side ? -1.0f : 1.0f, dz = (y.z - x.z) * 6 * k * (1 - k) + PI * sinf(2 * k * PI) * 2.2f, out = side ? 1 - k : k;
+        return atan2f(-dz * go, (y.x - x.x) * go) + go * -PI * (1 - smooth(-0.02f, 0.62f, out));
+    }
     void scareFish(int i) { if (i < 0) return; fish[i].gone = true; fish[i].t = -rnd(5, 12); puff(V(fish[i].p.x, -0.3f, fish[i].p.z), V(0.85f, 0.95f, 1.0f), 8, 1.2f, 5); }
     void updateFishing(const In& in, bool press, float dt) {
         ft += dt; const float win = (fi >= 0 && (fish[fi].item == KOI || fish[fi].item == PUFFER || (species(fish[fi].item) && kind(fish[fi].item).rarity > 3)) ? 0.42f : 0.62f) * (lvl[T_ROD] > 1 ? 1.7f : 1.0f); if (at > 0.5f && fst != F_BITE && fabsf(in.mx) + fabsf(in.my) > 0.6f) { if (fst == F_NIBBLE) scareFish(fi); fi = -1; setAct(A_NONE); play(S_REEL, 0.5f); return; }
