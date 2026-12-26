@@ -43,28 +43,32 @@ Every knob: click for the picker, scroll to flip through, the die rolls only
 that knob, the box locks it. The picker shows your gif with every choice, moving.
 Type to search, Enter takes the first match, Esc closes it. Motifs also have
 category buttons. "Roll a wall like it" makes a wall of relatives; locked
-knobs never change.
+knobs never change. If the left side does not fit into the window, scroll it with
+the wheel.
 
 "Save page" writes the wall and an index.html to pages\, in the HTML of
 the day. Put your own .ttf or .otf files in fonts\ next to the program and they
 show up in the font list.
 
 WHAT IS IN IT
-  48 styles     homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
+  64 styles     homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
                 memphis, rave, goth, hacker, metalheart, swiss, risograph,
                 psychedelic, neo tribal, bling, kidcore, win95, coffeehouse,
                 scene, glitch, bauhaus, weirdcore, office clipart, 8-bit, zine
                 punk, atomic age, mystic, kawaii, infomercial, motorsport,
                 cyberpunk, steampunk, medieval, western, tiki, art deco, pop art,
                 dreamcore, cottagecore, varsity, casino, christmas, halloween,
-                nautical, lab, tropical house
+                nautical, lab, tropical house, disco, retro arcade, luchador,
+                game show, space opera, jungle safari, candy shop, tabloid,
+                grunge, wedding site, truck stop, underwater, nu metal, cozy
+                winter, toy commercial, corporate memphis
   22 kinds     word art, 3D letters, clipart, 3D object, sticker, badge, picture,
                 poster, 88x31 button, 468x60 banner, blinkie, stamp, divider, hit
                 counter, popup, bullet, tiling background, loading bar, web ring,
                 avatar, ticket, trading card. Most have several layouts.
-  452 animated motifs in 16 categories, 17 ways to arrange one or two of them
-  and 11 ways to color them. 61 fills, 148 backgrounds, 46 solids in 29 materials,
-  219 palettes, 96 fonts, plus borders, extras, motions and letter shapes.
+  555 animated motifs in 16 categories, with many ways to arrange one or two of
+  them and to color them. 75 fills, 168 backgrounds, solids in many materials,
+  449 palettes, 96 fonts, plus borders, extras, motions and letter shapes.
   68 of the backgrounds are after the Windows 3.1 to 98 desktop and other 90s
   surfaces: 8x8 desktop patterns, wallpapers, setup screens, screen savers, bus
   seats, arcade carpet. Type "win" in the background picker to see the Windows
@@ -72,7 +76,7 @@ WHAT IS IN IT
   "background" gif they are cut so that they repeat without a seam.
 
 SIGNATURES
-  36 styles     cybercore, y2k tech, scifi hud, japanese techno, industrial
+  50 styles     cybercore, y2k tech, scifi hud, japanese techno, industrial
                 cyberpunk, rave graphics, techno futurism, digital brutalism,
                 mechanical design, skeuomorphism, techno organic, digital
                 militarism, post digital, neo futurist, machine age, synthetic
@@ -80,7 +84,7 @@ SIGNATURES
                 ps2 era, arcade futurism, mecha interface, j-techno, gits
                 cyberbrain, iidx lanes, wipeout racer, aphex mind, cyberkinetic,
                 biohazard techno, liquid chrome, depthcore, clan war, jungle tek,
-                trance flyer, photoshop brush
+                trance flyer, photoshop brush and more
   6 kinds       signature, fan signature, userbar, userbar stack, player card,
                 forum avatar
   Userbars      exactly 350 x 19 with a 1 pixel black border, stacks have no
@@ -89,7 +93,7 @@ SIGNATURES
                 capitals and small letters are drawn differently, so there is a
                 knob for the case. "mixed" gives every bar in a stack its own.
   Fan of        fake celebs, cars, brands, bands, DJs, games, movies, teams,
-                drinks, gadgets, anime, and habits. All of them are made up.
+                drinks, gadgets, anime, habits and five more. All made up.
   Knobs         14 renders (faces, androids, mechs, cars, racers, turntables,
                 devices, any motif or 3D object), 36 backdrops, lights, 27
                 overlays, Japanese, 16 title looks, frames, movements.
@@ -98,19 +102,19 @@ SCREENSAVERS
   F or Full screen     run the selected one on every monitor. Any key, a click or
                        moving the mouse ends it.
   Save .scr            writes a real Windows screensaver to screensavers\. It is a
-                       copy of this program with the recipe at the end (6 MB) and
+                       copy of this program with the recipe at the end (7 MB) and
                        needs nothing else.
   Install              the same, and opens the Windows screensaver settings with
                        it picked
   Save, Copy           the preview as a gif
-  36 kinds      flying things, flyby, starfield, mystify, curves, 3D pipes, 3D
+  48 kinds      flying things, flyby, starfield, mystify, curves, 3D pipes, 3D
                 maze, 3D text, 3D shapes, marquee, bouncing logo, code rain,
                 fireworks, aquarium, plasma, fire, tunnel, kaleidoscope, flower
                 box, lava lamp, snowfall, pond, meltdown, sliding tiles,
                 spotlight, life, fractal, spirograph, clock, flyover, worms,
-                night city, slideshow, defrag, balls, desert island. Most have
-                three or four versions, 126 in all.
-  Knobs         the 48 web styles, motifs, words, fonts and backgrounds where a
+                night city, slideshow, defrag, balls, desert island and twelve
+                more. Most have three or four versions.
+  Knobs         the 64 web styles, motifs, words, fonts and backgrounds where a
                 kind uses them, plus how many, how big, pace, trails, resolution
                 (120 to 480 lines, shown as big square pixels) and monitor:
                 scanlines, curved tube, glow, snowy reception, color bleed.
@@ -127,15 +131,15 @@ DIGICAM
   F or See it big      takes the selected photo again at 640 pixels
   Save, Copy           a real .jpg with the date and the camera in it; Save goes to
                        photos\
-  44 subjects   travel, parties, childhood, people, animals and things, everyday.
-                141 scenes in all, from a tour group at the leaning tower to a
+  58 subjects   travel, parties, childhood, people, animals and things, everyday.
+                Most have several scenes, from a tour group at the leaning tower to a
                 class photo, a first bike, the singer from the crowd or a picture
                 of the inside of a pocket.
-  20 landmarks  towers, domes, a temple, pyramids, standing stones, a pagoda, the
+  30 landmarks  towers, domes, a temple, pyramids, standing stones, a pagoda, the
                 world's largest donut
   People        kids to grandparents, alone or in crowds, with 8 kinds of clothes
                 and 11 poses
-  Camera        13 of them, from a floppy disk camera to a flip phone, webcam and
+  Camera        20 of them, from a floppy disk camera to a flip phone, webcam and
                 camcorder, each with its own lens, noise, colors and JPEG. Without
                 a choice you get what was around in that year. 16 mishaps: shaky
                 hands, a finger, red eyes, somebody blinked, light leaks, double
@@ -148,14 +152,13 @@ SMILEYS
   Small transparent gifs, 15 pixels and up, cut to fit whatever is going on in
   them. Zoom only makes them bigger on the wall; Save writes the real size.
   Hover one to see what you would have typed for it, like :) or :beer:.
-  11 kinds      just a face, dressed up, holding things, in action (30 scenes,
-                from banging its head on a wall to a UFO), with a sign, words, two
-                of them (20), a whole gang (10), characters (52), animals (26),
-                and things with faces
-  66 moods      each brings its own face, movement and effects. Every part can
-                also be picked by itself: eyes, eyebrows, mouth, 63 hats, hair,
-                glasses, beard, something in each hand, gestures, 28 movements,
-                31 effects, 43 skins, 22 head shapes.
+  11 kinds      just a face, dressed up, holding things, in action (from banging
+                its head on a wall to a UFO), with a sign, words, two of them, a
+                whole gang, characters, animals, and things with faces
+  Moods         each brings its own face, movement and effects. Every part can
+                also be picked by itself: eyes, eyebrows, mouth, hats, hair,
+                glasses, beard, something in each hand, gestures, movements,
+                effects, skins, head shapes.
   Looks         10 ways to shade the ball, 8 outlines, faces from 15 to 64 pixels.
                 Drawn on the pixel grid: no smoothing, no half pixels
   On the left   which kinds and moods are in the dice, your own words for signs
@@ -168,11 +171,11 @@ ICONS
                        that works as a mouse pointer. To use one: right-click a
                        folder or shortcut, Properties, Change Icon.
   13 kinds      one thing, with a helper, folders, documents, programs, transfers,
-                drives, machines, disks, messages, lettering, status, users. 114
-                layouts in all: a thing on a folder, in a window, inside a monitor,
+                drives, machines, disks, messages, lettering, status, users, in
+                over 100 layouts: a thing on a folder, in a window, inside a monitor,
                 flying over to another thing, crossed out, on a floppy and so on.
-  Things        161 drawn for this in eight groups (computers, paper, tools, sound
-                and film, signs, people, household, clip art), plus the 452 motifs
+  Things        173 drawn for this in eight groups (computers, paper, tools, sound
+                and film, signs, people, household, clip art), plus the 555 motifs
                 of the web gifs
   12 systems    Windows 3.1, 95 and 98, the millennium look, 1984 black and white,
                 System 7, four grays, Workbench, handheld, CGA, DOS shell, and one
@@ -185,10 +188,12 @@ ICONS
                 go into names and lettering.
 
 PHONES
-  10 kinds      operator logos (72 x 14), picture messages (72 x 28), start
-                screens, phone savers, menus, games, ring tones, text messages,
-                color wallpapers from 96 x 65 to 240 x 320, and whole phones. 65
-                layouts, 9 screens from gray green to pink backlight.
+  14 kinds      operator logos (72 x 14), picture messages (72 x 28), start
+                screens, phone savers, menus, 16 games, ring tones, text messages,
+                color wallpapers from 96 x 65 to 240 x 320, whole phones (12
+                bodies), pagers, virtual pets, watches, calculators
+  Knobs         15 screens from gray green to pink backlight, 10 ways to draw, 16
+                borders, 13 movements
   Save          the .gif, plus an .ngg for operator logos, a .wbmp for picture
                 messages, and a .wav and the notes as text for ring tones
   T             plays the ring tone
@@ -196,32 +201,40 @@ PHONES
 KEYGENS
   They are only pictures: every program, crew and serial number is made up and
   the serials open nothing.
-  5 kinds       keygen, cracktro, trainer, patch, about box
-  Knobs         17 window shapes (ticket, wings, television, ears, torn paper), 18
-                effects behind the logo, 8 surfaces, 10 logo looks, 7 scrollers
-  T             plays its tune: 8 kinds of chiptune, from keygen anthem to fake
+  9 kinds       keygen, cracktro, trainer, patch, about box, installer, serial
+                list, music player, menu disk
+  Knobs         30 window shapes (ticket, wings, television, ears, torn paper), 38
+                effects behind the logo, 36 color schemes, 18 surfaces, 22 logo
+                looks, 11 scrollers
+  T             plays its tune: 14 kinds of chiptune, from keygen anthem to fake
                 baroque, written new for every keygen. Save also writes the .wav.
 
 ANSI
   Real text mode, 80 columns and 16 colors, in the old PC font.
-  10 kinds      login screens, crew logos, scenes, .nfo files, file_id.diz, menus,
-                last callers, one-liners, goodbye screens, door games
-  Knobs         12 kinds of block letters, extras such as drips and spikes, 11
-                frames, 9 backdrops, 7 monitors, and arriving line by line at 2400
+  16 kinds      login screens, crew logos, 20 scenes, .nfo files, file_id.diz,
+                menus, last callers, one-liners, goodbye screens, 10 door games,
+                file area, mail, voting booth, high scores, chat, dialer
+  Knobs         19 kinds of block letters, 30 color schemes, extras such as drips
+                and spikes, 16 frames, 16 backdrops, 12 monitors, and movements
+                such as arriving line by line at 2400
   Save          the .gif and the .ans with its SAUCE record; .nfo files also as
                 .nfo and file_id.diz as .diz
 
 TELETEXT
   40 columns, 25 rows, eight colors and 2 x 3 blocks.
-  18 kinds      index, news, weather, horoscopes, flights, results, league table, TV
+  29 kinds      index, news, weather, horoscopes, flights, results, league table, TV
                 guide, lottery, quiz, recipe, traffic, stocks, lonely hearts,
-                adverts, a kids' page, closedown, test page
-  Knobs         14 color schemes, 6 headers, bad reception, pages that are still
+                adverts, a kids' page, closedown, test page, jokes, music charts,
+                travel offers, lost and found, subtitles, cinema, the sky tonight,
+                auction, radio, huge numbers, a text adventure
+  Knobs         24 color schemes, 11 headers, bad reception, pages that are still
                 being looked for, quiz answers that get revealed
 
 CURSORS
   15 pointers in every set: arrow, help, busy, text, hand, resize and so on.
-  7 kinds       arrows, things, pets, gloves, sparkly, big pixels, crosshairs
+  9 kinds       arrows, things, pets, gloves, sparkly, big pixels, crosshairs,
+                paws, name tags
+  Knobs         40 color schemes, 21 fills, 18 waiting animations
   T or Try it on     wear the selected set inside this program
   Save               the .gif and a folder with all fifteen .cur and .ani files and
                      an install.inf (right-click it, Install)
@@ -264,7 +277,9 @@ BUILD
   src\xmode.h    what the five newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
-                 words, choices, dice, drawing and files
+                 words, choices, dice, drawing and files. A number at the end of
+                 a file name (phone2.h, ansi2.h, icondata2.h) means more of the
+                 same.
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program; app_x.h is the part for the five newest modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs

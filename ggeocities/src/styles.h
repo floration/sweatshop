@@ -12,9 +12,9 @@ enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE,
        KD_SMILE, KD_M_FACE = KD_SMILE, KD_M_WEAR, KD_M_HOLD, KD_M_SCENE, KD_M_SIGN, KD_M_WORD, KD_M_DUO, KD_M_GANG, KD_M_SUIT, KD_M_BEAST, KD_M_THING,
        KD_ICO, KD_I_THING = KD_ICO, KD_I_PAIR, KD_I_FOLDER, KD_I_PAPER, KD_I_WINDOW, KD_I_MOVE, KD_I_DRIVE, KD_I_SCREEN, KD_I_DISK, KD_I_SIGN, KD_I_LETTER, KD_I_GAUGE, KD_I_PEOPLE,
        KD_PHONE, KD_P_LOGO = KD_PHONE, KD_P_PICTURE, KD_P_START, KD_P_SAVER, KD_P_MENU, KD_P_GAME, KD_P_RING, KD_P_SMS, KD_P_WALL, KD_P_HANDSET, KD_P_PAGER, KD_P_PET, KD_P_WATCH, KD_P_CALC,
-       KD_KEY, KD_K_KEYGEN = KD_KEY, KD_K_TRO, KD_K_TRAINER, KD_K_PATCH, KD_K_ABOUT,
-       KD_ANSI, KD_A_LOGIN = KD_ANSI, KD_A_LOGO, KD_A_SCENE, KD_A_NFO, KD_A_DIZ, KD_A_MENU, KD_A_CALLERS, KD_A_ONELINE, KD_A_BYE, KD_A_DOOR,
-       KD_TTX, KD_T_INDEX = KD_TTX, KD_T_NEWS, KD_T_WEATHER, KD_T_STARS, KD_T_FLIGHTS, KD_T_SPORT, KD_T_TABLE, KD_T_TV, KD_T_LOTTO, KD_T_QUIZ, KD_T_RECIPE, KD_T_TRAFFIC, KD_T_STOCKS, KD_T_LONELY, KD_T_ADVERT, KD_T_KIDS, KD_T_BYE, KD_T_TEST,
+       KD_KEY, KD_K_KEYGEN = KD_KEY, KD_K_TRO, KD_K_TRAINER, KD_K_PATCH, KD_K_ABOUT, KD_K_INSTALL, KD_K_SERIALS, KD_K_PLAYER, KD_K_DISK,
+       KD_ANSI, KD_A_LOGIN = KD_ANSI, KD_A_LOGO, KD_A_SCENE, KD_A_NFO, KD_A_DIZ, KD_A_MENU, KD_A_CALLERS, KD_A_ONELINE, KD_A_BYE, KD_A_DOOR, KD_A_FILES, KD_A_MAIL, KD_A_VOTE, KD_A_SCORES, KD_A_CHAT, KD_A_DIAL,
+       KD_TTX, KD_T_INDEX = KD_TTX, KD_T_NEWS, KD_T_WEATHER, KD_T_STARS, KD_T_FLIGHTS, KD_T_SPORT, KD_T_TABLE, KD_T_TV, KD_T_LOTTO, KD_T_QUIZ, KD_T_RECIPE, KD_T_TRAFFIC, KD_T_STOCKS, KD_T_LONELY, KD_T_ADVERT, KD_T_KIDS, KD_T_BYE, KD_T_TEST, KD_T_JOKES, KD_T_CHART, KD_T_TRAVEL, KD_T_LOST, KD_T_SUBS, KD_T_CINEMA, KD_T_SKY, KD_T_AUCTION, KD_T_RADIO, KD_T_BIG, KD_T_STORY,
        KD_CUR, KD_U_CLASSIC = KD_CUR, KD_U_THING, KD_U_PET, KD_U_GLOVE, KD_U_BLING, KD_U_CHUNKY, KD_U_TARGET, KD_U_PAW, KD_U_NAME, KD_COUNT };
 static const int NMODE = 11;
 static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : k < KD_PHONE ? 5 : k < KD_KEY ? 6 : k < KD_ANSI ? 7 : k < KD_TTX ? 8 : k < KD_CUR ? 9 : 10; }   // web gifs, then signatures, screensavers, digicam pictures, smileys, icons, phones, keygens, text mode art, teletext and cursors
@@ -30,9 +30,9 @@ static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D
     "just a face", "dressed up", "holding things", "in action", "with a sign", "words", "two of them", "a whole gang", "characters", "animals", "things",
     "one thing", "with a helper", "folders", "documents", "programs", "transfers", "drives", "machines", "disks", "messages", "lettering", "status", "users",
     "operator logo", "pic message", "start screen", "phone saver", "phone menu", "phone game", "ring tone", "text message", "wallpaper", "whole phone", "pager", "virtual pet", "watch", "calculator",
-    "keygen", "cracktro", "trainer", "patch", "about box",
-    "login screen", "crew logo", "scene", "nfo file", "file_id.diz", "main menu", "last callers", "one-liners", "goodbye screen", "door game",
-    "index", "news", "weather", "horoscopes", "flights", "sports results", "league table", "tv guide", "lottery", "quiz", "recipe", "traffic", "stocks", "lonely hearts", "advert", "for kids", "closedown", "test page",
+    "keygen", "cracktro", "trainer", "patch", "about box", "installer", "serial list", "music player", "menu disk",
+    "login screen", "crew logo", "scene", "nfo file", "file_id.diz", "main menu", "last callers", "one-liners", "goodbye screen", "door game", "file area", "mail", "voting booth", "high scores", "chat", "dialer",
+    "index", "news", "weather", "horoscopes", "flights", "sports results", "league table", "tv guide", "lottery", "quiz", "recipe", "traffic", "stocks", "lonely hearts", "advert", "for kids", "closedown", "test page", "jokes", "music charts", "travel offers", "lost and found", "subtitles", "cinema", "sky tonight", "auction", "radio", "huge numbers", "adventure",
     "arrows", "things", "pets", "gloves", "sparkly", "big pixels", "crosshairs", "paws", "name tags" };
 static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT, "a kind has no name");
 enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_COUNT };
