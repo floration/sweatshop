@@ -6,6 +6,10 @@ if errorlevel 1 (
   echo BUILD FAILED
   exit /b 1
 )
+rem Tests the bot's embed code and draws a preview of a status embed.
+if not exist "%~dp0tools\embed\obj" mkdir "%~dp0tools\embed\obj"
+node "%~dp0tools\embed\preview.js" "%~dp0..\..\embeds.js" "%~dp0tools\embed\status.md" "%~dp0tools\embed\obj\preview.html" || goto bad
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\embed\shot.ps1" || goto bad
 if not exist "%~dp0cdexplorer\obj" mkdir "%~dp0cdexplorer\obj"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\test_clean_quark.ps1" || goto bad
 node "%~dp0cdexplorer\tools\origin.js" "%~dp0cdhistory" "%~dp0qfusion" "%~dp0cdexplorer" || goto bad
