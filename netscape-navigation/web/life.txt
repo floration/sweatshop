@@ -1,0 +1,783 @@
+~~~ hello me
+Hi, my name is <b>{o}</b>. I am {J} and I live in {L}.
+<b>{o}</b> here! {Y} years old, {J}, writing to you from {L}.
+I am {o}. In real life I am {J}. This is not real life, so sit down.
+You are looking at the work of <b>{o} {F}</b>, {J}, {L}.
+This page was made by a person. The person is {J} and is called {o}.
+Name: {o}. From: {L}. During the day: {J}. At night: this.
+People in {L} know me as {J}. Here you can call me <b>{o}</b>.
+My name is {o} and I will be your webmaster today. I am {J}, but do not let that worry you.
+Greetings from {L}! <b>{o}</b> is the name. Yes, I am {J}. No, I do not want to talk about it.
+{o} {F}, {Y}, {J}. That is all that fits on my card, so I made a page.
+I live in {L}. I am {J}. I have an attic, a modem and a lot to say, and people call me {o}.
+Dear world: I am {o}, {J}, and I am finally on the internet. {L} says hello.
+My children asked me to put my name here, so: {o}. Occupation: {J}. Place: {L}. Mood: open.
+<b>{o}</b> speaking. If you know me from work ({J}), please act surprised.
+I am {Y}. I am {J}. I am {o}. I am from {L}. I am going to tell you about {T} now.
+Somebody had to do it, and it was {o} from {L}, who is {J}.
+
+~~~ closing
+Best viewed at 1024 x 768 with your eyes.
+Best viewed sitting down.
+This page was made with Notepad and a lot of soup.
+Optimized for Navigator. In the other one everything is brown.
+No animals were scanned for this page.
+If something is broken, please hit the side of your monitor. Not hard.
+You are allowed to copy everything except for my face.
+This page is 100 percent hand typed. You can feel it.
+Last updated: just now. Do not ask me what I changed.
+If you print this page it is 14 meters long. I have tried it at work.
+Made in {L}, on a chair from the kitchen.
+Best heard with the speakers off.
+All spelling mistakes are for sale.
+Please turn off your monitor when you leave.
+I do not know how the web works but I am very happy to be in it.
+Thank you for scrolling all the way down. Nobody does that.
+Looks best at night, and so do I.
+This page may contain nuts.
+Hosted on a computer in a cupboard. Please do not visit all at once.
+Do not resize the window. I beg you.
+
+~~~ counter hello
+You are visitor number
+People who have been here, including the ones who left:
+This many can not be wrong:
+Hits since I repaired it:
+My mother and
+You and all of these people:
+Souls:
+I look at this number before I go to sleep:
+Lost visitors so far:
+Number of times that somebody ended up here:
+Please wipe your feet, visitor
+The counter goes up when you breathe:
+
+~~~ awards line
+We won these awards. (We made these awards.)
+I do not know who gives these out, but I said yes.
+My page has been noticed! By whom, I do not know.
+These are real. You can click on them. Nothing happens, but you can click on them.
+I had to put three of their banners on my page for these.
+I showed them to my boss. He asked what I do all day.
+This one hung at the refrigerator of the internet.
+There were four of us in the category and I came first and third.
+Awarded by {f}, who also lives here.
+
+~~~ button hello
+Link to me! This is my button:
+Put this on your page and I will put yours on mine, and nobody has to be alone:
+My button. I needed a weekend for it:
+Take it. I have more:
+If you like me, wear this:
+For your page, your fridge or your car:
+You may borrow my button, but I want it back:
+
+~~~ gallery hello
+Right-click a picture to keep it. I can not stop you.
+All of these were taken with a DIGITAL CAMERA. It is the size of a brick and it holds 16 pictures.
+I took these. If you are in one of them, that is how you looked.
+Click on a picture to make it big. If nothing happens: wait. It is coming. It is a big one.
+Please view these from top to bottom, they are in the order in which I was happy.
+My brother-in-law has a scanner now, so here is everything.
+Not all of these are about {T}. I also have a life.
+Look, but do not lick.
+There were 200. {f} said "choose the good ones", and that is why there are so few.
+Some of these are photos and some are pictures that I simply liked. I will tell you which is which.
+The colors were better on the day itself.
+If you want one on paper, send me an envelope and tell me who you are.
+I have asked everybody in the pictures. Almost everybody.
+Warning: 11 MB. Go and have dinner.
+
+~~~ links hello
+These are ALL the good pages. The rest of the web is empty.
+Places I go when I am done here.
+I have visited each of these at least twice, and I was sober for one of them.
+My bookmarks. My real ones. I feel a little naked.
+Leave through one of these doors, please, and not through the window.
+If your page is on this list, I have read it when you were asleep.
+Sorted by how much I miss them.
+Doors:
+You came in through the front. Here are the other ways out.
+These people do not know that I like them.
+
+~~~ guestbook hello
+Please sign it. Please.
+Say something. It does not have to be good.
+I read every single one of these out loud at dinner.
+Rules of the guestbook: one name, one thought, no poems longer than the page.
+It is only a small box, but I check it before I check on the children.
+Write who you are, where you are, and what you had for lunch.
+If you were here and do not sign, I can see it in the counter.
+You do not have to say anything nice. But you could.
+Leave a message for me or for one of the others. We are all here all the time.
+Everybody who signs gets an answer. In my head.
+
+~~~ shop slogan
+Quality since last year.
+If it breaks, you bought it.
+Family owned. The family is fine.
+Now also open on doors.
+We put the {n} back in business.
+Your satisfaction is being processed.
+If we do not have it, you have dreamed it.
+We were here first. The building was second.
+Cheap, fast, {n}. Choose one.
+Ask for {f}. {f} knows where it is.
+Not the biggest. Not the best. Open until six.
+The place your neighbor does not want to talk about.
+Everything must go, and it does, mostly at night.
+Three generations of guessing.
+
+~~~ club about
+Founded in 1951 by four people, of whom three did not know it.
+22 members, 1 of them active.
+We were 40. Then we changed the day. Now we are 6, but the good 6.
+Founded in 1974, dissolved in 1975, founded again an hour later by the same people without {f}.
+We have a flag, a treasurer and a waiting list with one name on it.
+There are 11 of us and 12 chairs. We do not talk about it.
+Members: 9. Former members: 212.
+We are the second oldest club of this kind in {L}. The oldest is across the road, and we can see them.
+Founded after an argument. We still have the argument.
+All ages welcome. Our youngest is 64.
+
+~~~ club minutes
+{f} spoke for 50 minutes about a trip to the dentist, and then we had to give back the room. ^ It was 40 minutes. I have the X-ray with me again next time.
+We voted on the new logo. The old one won, and the new one did not want to be here any more.
+{f} showed slides. They were of {h}'s vacation. {h} did not know. ^ I would really like to know who gave you those. {h}
+The heating was on. We did not turn it on. We thanked it.
+The treasurer reported that we have 31 dollars. The treasurer was wearing a new hat. ^ It was a gift!
+Item 1: the door. Item 2: the door. Item 3 was moved, because of the door.
+{f} brought a {n} in a bag. We all had a turn. ^ I have not washed my hands since.
+Elections were held. Nobody ran. {f} won.
+There was a complaint about the minutes. It will not be written down here.
+A person came in, sat with us for an hour, and asked if this was the French class. He is now our secretary. ^ Oui. It is going very well.
+{f} apologized. {h} did not know what for, and now we have a new item for next month.
+We listened to the tape of the last meeting. It was longer than the last meeting. ^ There is somebody on it who coughs, and none of us coughs.
+We practiced the emergency exit. {f} is still outside.
+The coffee machine is now a member. It was a close vote.
+{f} suggested a trip. {h} suggested a different trip. We stayed.
+We found the minutes from 1978. It was the same discussion, but with better jackets. ^ I still have that jacket.
+A minute of silence was held. {f} asked who for. Nobody knew, but it had been nice.
+The raffle was won by {f} again. The raffle is being looked into by {f}. ^ I have looked into it. It is fine.
+The microphone worked. This caused problems.
+We talked about getting younger members. {h} said that {h} feels younger. That was noted.
+The new member asked what we do here. We are going to answer in March. ^ I am the new member. I have marked it in my calendar.
+Somebody had put the chairs in a circle. We did not know where the front was, and nobody spoke.
+
+~~~ more rules
+The one who arrives first turns on the light. The one who arrives last gets to say why. ^ I had a very good reason and nobody has asked me about it yet.
+Questions to the guest speaker have to end with a question mark. ^ That one is about me and I think it is a pity.
+You may bring your husband, but he has to sit with the other ones. ^ We play cards. Please let us stay there.
+No whistling. We all remember why. ^ I am new, I do not remember why, and nobody wants to say it.
+The key is under the pot. The pot is inside. ^ I have been in front of the door since eight.
+{n} before business. ^ I had this printed on a cushion.
+Members who fall asleep are covered with the flag. ^ I have woken up under it. It is very emotional.
+If you say "back in my day" you put a coin into the glass. ^ The glass has paid for the new roof.
+Two votes for everybody who helps with the chairs. ^ That is how I became vice president.
+Phones go into the basket. {f} goes next to the basket. ^ I look after the basket. It is an honor.
+We do not mention the other club. If you have to, say "them". ^ Hello from them. We mention you all the time.
+Snacks have to be able to be eaten without a sound. ^ Bananas are fine. Bananas are ALWAYS fine.
+The secretary writes down everything, also this. ^ also this
+No photographs of the back wall. ^ There is something on the back wall in picture 3 of the gallery, or is that dirt
+
+~~~ more top
+The one that {f} threw away ^ On number {no}. I have apologized for this TWICE.
+A {n} so small that you would have to know about it ^ Number {no}! I have the same one. I think. It is somewhere here.
+The {n} in the waiting room ^ I sat across from number {no} for an hour and then they called my name and I did not want to go.
+The one with the bite ^ Who bit number {no}? I am only asking because it fits.
+{n} number 9, the quiet one ^ It should be higher than {no}. But that is the way it is with the quiet ones.
+What was left of the {n} ^ Number {no} made me cry at the office. I said that it was the onions. We sell carpets.
+Grandpa's, before the paint ^ I have a picture of number {no} from BEFORE. It was green. I am sorry.
+A {n} in a glass case (you had to ask for the key) ^ I am the man with the key to number {no}. You were very careful.
+Every {n} on television between 1981 and 1984 ^ That is 312 pieces on number {no}. I have the list.
+The one I gave back ^ Why did you give back number {no}? I have read the page twice now to find it out.
+{f}'s, but only on Sundays ^ I can also bring it on a Monday. {f}
+A drawing of a {n}, by a five-year-old ^ I drew number {no}! I am 31 now.
+
+~~~ more shop
+{n} (display model, please do not sit on it) ^ I sat on it. It was ${p}.95 and it is my display model now.
+Half a {n} ^ I have bought two halves for ${p}.95 each, and they are the same half.
+{n} for people who are often away ^ It was gone when I came home. So it works.
+Winter {n} ^ I bought the winter one for ${p}.95 in June, because I like to look forward to something.
+{n} with instructions (instructions sold separately) ^ I bought only the instructions. They are very exciting.
+The {n} from the TV commercial ^ In the commercial there was a woman who laughed next to it. She did not come with mine.
+{n}, wrapped, we do not remember what is inside ^ It is a sweater.
+Heavy {n} ^ The postman wants to talk to you about the heavy one.
+Second-hand {n} (first hand unknown) ^ ${p}.95 and there was a phone number in it. I called. We are having coffee on Friday.
+{n} by the meter ^ I took 4 meters and I am {L} meters short, sorry, I wrote the address in the wrong box.
+Our own {n}, made in the back ^ I have been in the back. Buy it. But do not go in the back.
+
+~~~ more museum
+{n} with handle, before handles were invented ^ Fig. {no}: how did they know where to hold it?
+The {n} that was in the river ^ I was also in the river. Fig. {no} is looking a lot better than me.
+A {n} drawn by a monk who had never seen one ^ The monk from Fig. {no} was quite close! Except for the wheels.
+Cast of a footprint, next to a {n} ^ The foot of Fig. {no} is the same size as mine and I am missing an evening.
+{n}, probably for the left ear ^ I tried it on when the guard was looking at Fig. 1. It is for the right ear.
+Letter in which a {n} is mentioned ^ I read the letter of Fig. {no}. The part about the uncle is worse.
+Empty case (the {n} is being cleaned) ^ Fig. {no} has been away for cleaning since 1992. I come every year to ask.
+{n}, gift of a widow who was in a hurry ^ Fig. {no} was my father's. She was not a widow.
+Wax {n}, do not turn on the light ^ I turned on the light. I am very sorry about Fig. {no}.
+A {n} like the one your grandmother had ^ How did you know that. Fig. {no} even has the crack
+{n}, 1900 to 1901 ^ Only one year! What happened to Fig. {no}? It looks so full of life.
+
+~~~ more opening
+when the glue is dry ^ It is still wet. I touched it. I am still touching it.
+on my birthday, and I will not say when that is ^ It is in May! Your mother told me. I will bring balloons.
+as soon as {f} gives back the ladder ^ I NEED the ladder. {f}
+in 1998, or 1989, it is smudged ^ I was here in 1989 and there was nothing here. So it is the other one.
+right after lunch ^ That was in March. What are you eating?
+when it is finished ^ I like that you are honest about it.
+the day after the day after tomorrow ^ I come here every day and it is always the same distance.
+if it does not rain ^ It has been raining on your page since I found it.
+
+~~~ more diary
+{f} wants to have the {n} back. I said that I do not know where it is. It is under my shirt. It is cold. ^ I could see it under the shirt. {f}
+Sat in the car in front of the house until the song was finished. Then came another good one. ^ We were at the window. We were wondering if we should bring you something to eat.
+I practiced saying no in front of the mirror. The mirror won. ^ How do you practice this? I have said yes to nine things since Monday.
+Bought a plant. It is my turn now to be the strong one.
+{f} laughed about something today, and I do not know what it was, and now it is night. ^ It was about a horse. It had nothing to do with you!
+Took a day off to do nothing. Did it wrong. Have to do it again on Thursday.
+I found my old diary. On this day in 1986 I also wrote about {t}. ^ I also found something from 1986. It still fits. I was just surprised.
+Somebody has written "wash me" on my car. The handwriting is mine. ^ That gave me goosebumps. Did you wash it?
+Learned a new word: "nevertheless". Used it four times. Got what I wanted three times.
+I waved at somebody who had not waved at me. I kept on waving. I am now a person who waves. ^ I am the somebody. I thought about it all day. I am sorry. Hello!
+The smoke alarm has been chirping since Friday. I have started to answer. ^ What do you say? Ours only listens to my husband.
+{f} asked me what I want for my birthday. I said "nothing". We both know that this is a trap. ^ I have bought nothing and I have not slept since. {f}
+Walked past the {n}. Did not look. Walked past again to see if it had noticed. ^ It had noticed.
+It was so quiet today that I could hear the refrigerator thinking.
+Found 5 dollars in a jacket. Then I noticed that it was not my jacket. ^ So that is where it is! Keep the money, I only need the jacket.
+
+~~~ more about
+I have been struck by lightning once and since then I can taste batteries from the other side of the room. ^ Which one have I got in my hand right now?
+I can not swim but I have a very good explanation for it. ^ I would like to hear it. I am sitting in the boat.
+I count stairs. I do not do anything with the number. ^ 14, from here to the cellar. In case you need it.
+My first word was "no" and my second one was "{n}". ^ My son's second word was "dishwasher". They will get along.
+I have an identical cousin. ^ He was here on Friday. He was very nice about you.
+I once won a car in a contest, and it was the size of a shoe. ^ I came second and I got the shoe.
+I have lived in nine places, and in each of them there was a man called {f} on the floor below. ^ I also keep running into YOU.
+I eat the same lunch every day and it has never let me down.
+I still have my appendix. I have looked after it well. ^ Congratulations! Mine left in 1991 and it did not write.
+I am the tallest one in my family if we all sit down.
+I have never seen the end of a film. I always go early because of the parking. ^ Do you want to know how the one with the ship ends
+I am allergic to something, and we are going through the list. We are at F. ^ I hope that it is not figs. I would not wish that on anybody.
+I believe that every person has one good page in them. This is my third. ^ I am looking forward to the good one!
+I talk in my sleep. {f} takes notes. ^ On Tuesday you sold somebody a boat.
+
+~~~ more poems
+The bus was late / the sky was wide / I had a {n} / and nowhere to hide ^ "Nowhere to hide." I had one on a bus too and it was the only thing that people talked about.
+I called you up / you were not in / I told the {n} / about my skin ^ And did the doctor look at it in the end? It is a beautiful poem, but I am worried.
+There is a light / in the refrigerator / it waits for me / I come much later ^ I read it with the door open and the light on me. Thank you.
+My father said / a man needs a {n} / I am a man / it is 5 a.m. ^ My father said the same thing, but about insurance.
+Snow on the roof / snow on the car / snow on the {n} / there you are ^ THERE YOU ARE. I turned around in my chair.
+The dentist hums / I look at the lamp / there is a {n} / in his other hand ^ I am a dentist, and that was one time.
+Two spoons, one cup / the clock says four / your {n} is still / behind my door ^ You can keep it. I have written a poem back but it only has rude words in it.
+O moon, o moon / you big white plate / I ate my dinner / much too late ^ I read this to my stomach.
+Somebody whistled / I looked around / it was the {n} / it makes that sound ^ Mine makes that sound too!! I had it looked at. It is the bearing.
+If I were you / and you were me / I would still sit / next to me ^ I have read this one eleven times and I wrote it on a napkin and gave it to somebody.
+
+~~~ faq
+What is a {n}? ~ If you have to ask, please go home and lie down. ^ I went home and lay down and I still do not know what it is.
+Is it dangerous? ~ Only on the last step.  ^ I am writing this from the last step.
+How did you get into {T}? ~ There was a door and it was open.
+My {n} makes a noise. What should I do? ~ Make the same noise. Wait. If it answers, call me. ^ It has answered. I have been trying to reach you all day.
+Can I bring children? ~ How many, and what for? ^ Two, and they are mine, what do you mean "what for"
+Where can I buy a good one? ~ You can not buy a good one. You have to be given one by somebody who is tired.
+Are you a doctor? ~ No. But I am usually the first one there. ^ Thank you again for Sunday. The real one said that you had folded me well.
+Why is the page orange? ~ It is not orange. Check your cable. ^ It was the cable. My whole life was orange. I have called my mother.
+How much does it cost? ~ In money? ^ This answer kept me awake.
+Can I put a {n} in the dishwasher? ~ Once.
+I have written to you three times. Why do you not answer? ~ I have read them all. They were good. I was happy with them as they were.
+What does your family say about it? ~ They say "dinner is ready". ^ That is love, you know.
+Which one is better, the old one or the new one? ~ The old one is better. The new one is newer. ^ I have printed this out for my husband and we could end the discussion.
+How do I clean it? ~ With respect, and then with a toothbrush. ^ Whose toothbrush? It is a bit urgent.
+Is it true what they say about {f}? ~ Yes, but it was dark. ^ It was not THAT dark. {f}
+Who was the first person to have a {n}? ~ A man called {f}, and he had no idea what he was doing to us all.
+Can I be buried with it? ~ I have asked. You need a form and a bigger hole. ^ I work there. It is form 9.
+Do you do weddings? ~ Not any more. ^ Our wedding was the last one! It was not your fault, the horse was already nervous.
+Can two of them be in the same room? ~ Yes, but you should also be in there.
+When will this FAQ be finished? ~ When you stop asking. ^ Why?
+How often is "often"? ~ Four times.
+Will it hurt? ~ It will be a story. ^ I am telling it right now to a very nice nurse.
+Does it work in {L}? ~ Nothing works in {L}, but the people are lovely. ^ I am from there and it is true, both parts.
+
+~~~ family
+Dad ~ Has been fixing the same lamp since 1989. We have bought other lamps. ^ I am nearly there. It was the switch. Dad
+Mom ~ Knows everything. We do not know from whom. ^ From you, dear. You talk when you eat.
+{f}, 17 ~ Plays the drums. Has a room that is outside of the house now.
+{f}, 6 ~ Bites. We are working on it. ^ I was at the birthday party. Please work faster.
+Uncle {f} ~ Came for a weekend in 1993. ^ Is there any coffee left? Uncle {f}
+Grandma ~ Won 400 dollars at poker and will not tell us from whom. ^ It was me. She smiled the whole time.
+Grandpa ~ Does not believe in the internet. He is looking at it over my shoulder and does not believe in it.
+The dog ~ Is called Steve. We wanted a different name but he only comes when you say Steve. ^ My husband is also called Steve, and with him it is the other way around.
+My sister {f} ~ Has the good hair. That is all that I want to say about it here. ^ I have read this. I am telling Mom.
+My brother {f} ~ Is in the army or in a band, the line was bad. ^ BAND
+Aunt {f} ~ Sends a sweater every year in the size that you had the year before. ^ You are all growing on purpose.
+Cousin {f} ~ Sold us the car. Nobody has seen him since the car. ^ What about the car? Is it about the car? I am in Spain
+The twins ~ We had a system with colored socks and then they learned to take off their socks. ^ {f} is me. No, wait.
+The baby ~ Has no opinion about {T} yet. We are patient.
+Great-Aunt {f}, 97 ~ Smokes, drives, and has buried all of her doctors. ^ I drive very well. People come out of the way.
+The lodger ~ Pays on time. Hums. We think that he is a spy. ^ I am not a spy. And how did you find out that I hum?
+The goldfish ~ The third one, but {f}, who is 6, does not need to know that. ^ I can read. {f}
+My husband ~ Asked me not to write anything about him. He is 1.82 m and he collects spoons.
+My wife ~ Is standing behind me. She is wonderful. ^ That was very nice, dear. Now write what we talked about.
+The parrot ~ Can say "not now", and he learned it in this very room.
+The neighbor {f} ~ Is not family, but he is here at every meal. ^ I bring the wine!
+Stepdad ~ Has two rules. We have broken both of them, and he made a third one, and he looked happy.
+Me ~ In the middle, as always. In the photo I am the one that nobody told about the jacket.
+
+~~~ quotes
+"I am not lost. I just have not been here before." ~ {f}, in a forest ^ We are still in that forest. {f}
+"It was like that when I bought it." ~ My father, about everything
+"You do not need a map if you do not want to go anywhere." ~ {f}, from the couch
+"A {n} a day." ~ {f} did not finish the sentence ^ I had to answer the door. It ends with "is a lot".
+"Never trust a soup that is quiet." ~ Grandma ^ We had a quiet one on Thursday. She was right.
+"I did not say it was good. I said it was finished." ~ The man who built our garage ^ I am the man who built your garage. Do not open both doors at once.
+"Who is that? And why is he in my chair?" ~ {f}, about a mirror
+"If it is stupid and it works, then I would like to see it." ~ {f}, engineer
+"There is no such thing as {T}. There is only {f}." ~ {f} ^ I stand by it. It was a big evening for me.
+"Time heals everything except this." ~ My dentist
+"I have two left feet and this is the good one." ~ {f}, at a wedding ^ I danced with that foot. It is true.
+"Do not look now." ~ Everybody, always too late
+"What do you mean, both?" ~ The waiter, 1994 ^ I am the waiter. I have told my children about you.
+"It is only money." ~ {f}, holding mine
+"I would do it again, but not today." ~ {f}, coming down ^ We have made a sign with this and put it at the top.
+"That is not a {n}. THIS is also not a {n}." ~ An expert ^ I was in the audience, and somebody fainted.
+"The early bird can have it." ~ Me, daily ^ Thank you. The early bird
+"I came, I saw, I had a seat." ~ {f}
+"Please hold my {n}." ~ {f}'s last words before the summer holidays ^ I am still holding it. My arm is asleep.
+"Nobody will notice." ~ Everybody noticed
+
+~~~ house rules
+Shoes off. Socks as well, please, we have had an incident.
+If the door is closed, I am working. If it is open, I am working, but it is warm. ^ What is it if it is open just a bit? I have been standing here for some time.
+Whoever eats the last one says it OUT LOUD.
+No talking about {T} between 12 and 12:05. We need this. ^ Those five minutes are the hardest. We hold hands.
+The remote control belongs to the person who is sick. ^ Everybody here has been sick since Friday.
+Do not feed {f}. {f} has already eaten. ^ I have NOT.
+In this house we do not say "whatever". We say "as you wish, my captain".
+The third step is broken. We all know it. Now you know it too. ^ I read this on the way down.
+Knock on the {n} before you use it.
+Bedtime is at nine. This rule is for the adults.
+You can cry in the kitchen, but then you do the onions.
+Guests can stay for as long as they still laugh at my jokes. ^ Ha ha ha! Is there breakfast?
+If you hear me sing, you did not hear anything. ^ I did not hear anything. It was the second verse that I did not hear.
+What falls on the floor belongs to the dog. This includes the phone.
+The thermostat has been set by a professional. That is me. Do not touch it. ^ 19 degrees! In JANUARY! I have written this with a glove. {f}
+Only one person can be right at a time. There is a list on the fridge.
+No running, except towards me.
+Every argument is over when the clock strikes. We had to buy a second clock.
+
+~~~ poll
+How many {t} are too many? ~ one ~ nine ~ there is no such number ~ ask my wife ^ I am the wife. I voted, and it was not for the third one.
+What do you do when nobody is looking? ~ nothing ~ the same, but slower ~ who told you ~ dance ^ 41 percent dance! I am not alone in the corridor!
+Where do you read this page? ~ at work ~ in bed ~ at the library ~ in the bath ^ I voted for the bath and now the button is wet.
+Should I shave it off? ~ yes ~ no ~ only the left side ~ shave what ^ I do not know you, but no.
+Who did it? ~ {f} ~ {h} ~ the dog ~ it was an accident ^ It is shameful that people vote for the dog. He was with me.
+What should be on this page? ~ more {t} ~ fewer {t} ~ a map ~ your face ^ I voted "a map" and I see that I was the only one. Fine.
+What is the best time of the day? ~ before ~ during ~ after ~ soup ^ Soup is not a time. But I see that it is winning.
+Do you believe me? ~ yes ~ no ~ I would like to ~ I have seen it too ^ I have seen it too.
+Which is the best day for a {n}? ~ Monday ~ Thursday ~ every day ~ the day it is ready
+Is it warm in your room as well? ~ no ~ a little ~ I am in a towel ~ I AM the warmth ^ "I AM the warmth." I clicked on it before I knew what I was doing.
+What did your last computer die of? ~ old age ~ coffee ~ a child ~ we do not know, it was at peace ^ It was the child. He is 24 now and he is an engineer.
+How did you get here? ~ by accident ~ a friend sent me ~ I live here ~ where am I
+
+~~~ way
+Take the road that goes past the church. Not the first church. ^ We were at the first church for an hour, and it was lovely.
+At the bakery you turn to where it smells of rubber.
+Go straight on until you think "this can not be right". That is where you turn left. ^ I think that at every corner.
+There used to be a tree there. Turn where it used to be. ^ I had to ask three people about the tree. One of them cried.
+You will see a dog. If he runs, you are in the right place.
+Drive slowly past number 14, {f} is looking out of the window. Wave. ^ Thank you for waving. {f}, number 14
+If you can see the sea, you have gone wrong four hours ago. ^ It is beautiful here. We are staying.
+Cross the bridge only one at a time, and do not say its name.
+Behind the gas station there is a small road that is not on any map, and there is a reason for that. ^ We met the reason. He had a rake.
+The traffic light is always red. Look, think, go. ^ Officer here. Please do not write that on the internet.
+Count the cows. After the ninth one turn right. ^ One of them was lying down. Does it count? We are now in {P}.
+Ring the bell twice. If you ring once, my brother opens. ^ I rang once. We had a very good evening.
+You can park on the grass, but not on THAT grass.
+The door is green. In the evening it is blue.
+If you are at the river, call out. ^ I called out. Somebody else came.
+Now turn around. You have walked past it. ^ I read that on the paper, in front of your door, and I looked so stupid.
+
+~~~ wishlist
+A {n} that does not squeak ~ the big size, please
+One hour with nobody in the house ~ 3 hours if it is on sale ^ I would like to order the same one.
+32 MB of RAM ~ or 16 and a hug
+Socks ~ I have reached the age ^ You will never look back.
+An apology from {f} ~ in writing ^ What for? There were several things.
+A lamp in the shape of a {n} ~ I saw it once in {P}, and I should have bought it
+The missing piece of the puzzle ~ it is sky, a bit of a branch, bottom right ^ I have a piece that does not belong to any of ours. Branch, sky. I am sending it.
+A second telephone line ~ so that Mom can get through ^ I would settle for you hanging up now and then. Mom
+A small boat ~ it does not have to float
+World peace ~ and if that is not possible: a sandwich maker ^ I can help you with one of the two.
+A dog ~ {f} says no. This page is for {f} ^ I have read it. We will talk about it at dinner. No.
+A better chair ~ this one has a spring, and we have become very close
+Somebody who laughs at the right place ~ no hurry ^ Ha! Was that the right place?
+A big {n} for the garden ~ so that {h} can see it from the kitchen ^ I can see everything from the kitchen. {h}
+My youth ~ used is fine
+A stamp from 1974 ~ the one with the mistake
+More disk space ~ I am standing in it up to here
+Gloves for a very large hand ~ just the right one ^ I am the left one! We should get in touch.
+That song from the bus ~ it goes "da da daaa, something, my love" ^ I know it!!! It goes "da da daaa, SOMEBODY, my love". I do not know what it is called either.
+
+~~~ events
+The Great {n} Evening ~ my kitchen, at 8, bring a chair ^ I brought a chair, and I took home a different one. I hope that it was not a good one.
+Talk: "Are We {t}?" ~ library, room 2, with a break because of the lights ^ I left in the break, and I am still thinking about the question.
+Swap meet ~ behind the supermarket until somebody comes ^ Somebody came. I had just taken my shoes off to swap them.
+Open house ~ we could not close the door
+Night walk with flashlights ~ meet at the bench, {f} knows the way ^ I do not know the way. I said that I know the BENCH.
+Annual dinner ~ last year's leftovers ^ I am the one with the allergy. I will bring my own leftovers.
+{T} for beginners ~ three evenings, then you are on your own
+Silent auction ~ it was so silent that we still have everything ^ I nodded the whole time! Nobody saw me!
+Karaoke against the choir ~ church hall. The choir asked for this. ^ The choir would like to have a rematch.
+Bring your grandmother ~ town hall, 3 p.m., prizes ^ Mine came second and has not talked to the first one since.
+First aid course ~ last time we needed it before it had started
+{n} race ~ from the mill to the pond. Ambulance: {f}'s car ^ The car would not start. I went by {n}.
+Film night: "The {n} That Knew" ~ sheet between two trees, if there is no wind ^ There was wind. I saw a film with a very big nose in it.
+Meeting of the ones who could not come to the last meeting ~ same place, nobody was there
+Flea market ~ please bring your own table and no fleas ^ I had understood that the wrong way round, and I am sorry.
+Farewell party for {f} ~ {f} does not know yet ^ Farewell? {f}
+Moon viewing ~ my roof, 6 people at most, it used to be 7 ^ My leg is fine again. See you at the next full moon.
+
+~~~ rants
+Escalators that are standing still ~ It is a staircase! And yet every one of us takes the first step like a newborn deer. I have seen a judge fall over. ^ I am a judge.
+People who say "quick question" ~ It has never been quick, and three times it was not even a question. ^ Quick question: who were you thinking of here?
+The person who parks on the line ~ I know your car. I know your shoes. I know that you like tennis. ^ It was a rental car. The shoes are mine.
+"Serving suggestion" ~ I have bought a can with a picture of a parsley leaf on it, and there was no parsley. I have written to them. They sent me a parsley leaf.
+Teaspoons ~ We bought 24 of them. We have 3. Where do you GO? ^ I have 45 of them here and I have never bought a single one. Does yours have a rose on it
+The middle seat ~ BOTH armrests belong to the middle. That is all he has got. ^ I have been waiting for this sentence since 1978.
+Plastic plants at the doctor's ~ If not even they can manage it, what is the message here?
+"We have always done it like this" ~ {f}, you have been here since April. ^ And since April we have done it like this. {f}
+Doors that say PUSH and mean it ~ I pulled. In front of everybody. For quite a long time. ^ I thought that you worked there.
+Small print ~ I have bought a magnifying glass, and now there is even smaller print. ^ Did you read what it says at the bottom of this page
+People who clap when the plane lands ~ Do you also clap for the bus? THE BUS WAS LATE AND IT STILL CAME. ^ As a bus driver, I would like to say thank you.
+Wrapping paper with scissors on the shelf above ~ They are packed in plastic. You need scissors to open them. I am the joke. ^ I opened mine with my teeth and I needed two dentists.
+Shower curtains ~ It comes towards me. It is not the draft. It WANTS something. ^ I have it with a shower door. It just looks.
+"Reply all" ~ Now 340 people know about my back. ^ How is the back? Accounting is thinking of you.
+Alarm clocks with a melody ~ I used to love that song.
+The word "moist" ~ You read it just now and did not feel good. There. That is what I mean.
+
+~~~ hall
+Loudest sneeze ~ {f}. Car alarm, two streets away. ^ I had tried to hold it in. That was the mistake.
+Longest phone call ~ {f} and {h}, 11 hours. They live in the same house. ^ We had things to say.
+Most {t} in one mouth ~ {f}. Please do not try to beat this.
+Fastest exit ~ {f}, at the word "volunteers" ^ I had left something on the stove.
+Best excuse ~ {f}: "I was there, but I was behind you." ^ And it was TRUE.
+Bravest question ~ {f}, aged 7: "And what is it for?" ^ I am 8 now and I still do not know.
+Most patient person ~ {f} waited for four hours in the wrong line and then said "what a pity".
+Fewest words in one year ~ {f}. "Yes" (May) and "Oh" (October). ^ Thanks
+Smallest {n} ~ {f} had it here a minute ago. ^ Nobody move.
+Highest jump out of a chair ~ {f}, spider
+Best handwriting ~ {f}. We can not read it, but look at it. ^ It says: help.
+Oldest sandwich ~ {f}. 1991. It has a name. ^ Do not tell them the name, {h}.
+Most polite burglar ~ Unknown. He did the dishes. ^ You had run out of soap. I put it on the list.
+Kindest lie ~ {f}: "No no, I had wanted to walk." ^ It was 19 kilometers. It was no trouble.
+
+~~~ thanks
+{f}, for the ladder and for holding it, most of the time ^ I sneezed. I have said that I am sorry.
+the man at the hotline who stayed on the phone with me until it got light ^ How is the printer? We think about you here.
+my mother, who types all of this for me and changes some things ^ I only took out the swear words, dear.
+the person who invented the back button
+{f}, who said "nobody will ever read that" ^ I have read all of it. Twice. {f}
+Mrs. {F}, my teacher, who said that I would end up on a wall some day
+the neighbors, for the quiet, and for the one time that it was not quiet ^ That was the bookshelf.
+the fan
+{h}, who knows what for ^ I do, and I will never speak of it.
+nobody at the bank
+the dog, for listening to the whole thing about {T} ^ He looked at the door a lot.
+coffee
+the woman in the blue coat, who picked up my {n} and ran after me with it ^ I am still a bit out of breath. You walk very fast.
+all 4 people on my mailing list
+{f}, for the photo of {h}, and {h}, for not calling the police ^ I am still thinking about it. {h}
+whoever left the soup in front of my door in February ^ It was meant for number 6. But I am glad.
+
+~~~ lost
+LOST ~ One glove, gray, left. Answers to nothing. I miss it more than I expected. ^ I have a gray glove here, but it is a right one, and it is very sad too.
+FOUND ~ A tooth. It is not from anybody in this house, we have checked. ^ Is it a big one or a small one? I am asking for a hockey team.
+LOST ~ My train of thought, on Friday, near the bakery.
+FOUND ~ A key with a label that says "NOT THIS ONE". ^ OH NO. Do not try it. Where are you?
+LOST ~ One {n}. It was on the roof of the car when I drove off. ^ I was behind you! It is on MY car now. I did not know how to tell you.
+FOUND ~ A love letter to somebody called {f}. It is very good. {f}, call him. ^ I have called him. We are meeting on Saturday.
+LOST ~ 400 dollars in a bet. I would like to talk about it with the winner.
+FOUND ~ A parrot. He knows a phone number, but the last digit is a cough. ^ It is a 7. Please, please, it is a 7.
+LOST ~ My grandfather's watch. It only shows the right time twice a day, but those are good moments.
+FOUND ~ In my garden: a sandal, a piece of pipe, a very old coin, and {f}, asleep. ^ Where did you put the sandal? {f}
+LOST ~ One cat, orange, big, not very bright. He may think that he lives with you. ^ He does live with me. His name is Admiral. We need to talk.
+FOUND ~ A suitcase with 31 left shoes. We have closed it again. ^ I have the other one. How do we do this.
+LOST ~ The instructions for the shelf. FOUND ~ {n}, wet. ^ The wet one is mine. I will come by when it is dark.
+FOUND ~ A shopping list: "milk, rope, candles, milk". Are you all right? ^ We are fine. It was a birthday. We drink a lot of milk.
+
+~~~ pet
+They say that I am {f}'s pet. I let them. ^ I open the door, I bring the food, I say sorry. It is a fair description.
+Today I looked at the wall for two hours. It is getting better. ^ I also saw that wall when I came for dinner. You are right about it.
+I had my dinner. Then I told {h} that I had not had my dinner. ^ I fell for it. AGAIN.
+There is somebody in the mirror who has my face and does everything that I do, but too late.
+I know what is in the cupboard. I will not say it here. They read this. ^ What is in the cupboard?!
+The vacuum cleaner is a coward. It always runs back to its cable.
+My favorite place is the one that you were just about to sit down on. ^ I have been standing since 1995.
+I brought them something from the garden and I put it in a shoe. They screamed. You are welcome. ^ It was my wedding shoe. He looked so proud.
+They took me to the man with the cold hands. I have made a note of his address.
+I can open doors. They do not know this yet. This is the first that they are hearing of it. ^ THAT explains March.
+At night I run from one end of the hall to the other. Somebody has to. ^ I am the one downstairs. I thought it was a ghost with a job.
+I have seventeen names. I come to "cheese".
+I am asleep on the keyboarrrrrrrrrrrrrrr
+Once a year I go into a box, and we go to a place with water, and nobody asks me. ^ I also only go because of the others.
+I love them. I will bite anybody who says so. ^ ow
+
+~~~ band line
+Our style is somewhere between {T} and an apology.
+We have been called "loud" (by a newspaper) and "still here?" (by a landlord). ^ I wrote the thing in the newspaper. I meant it well. I could not hear what I was writing.
+We play every song in the key that {f} can sing in, and it is F, and sometimes it is a door. ^ I am {f} and I am working on it.
+We broke up in 1995, 1996 and at lunch. ^ Is it still on for Friday, though? I have already put my make-up on.
+Two of us are in love with {h}, and {h} is in the other band. ^ I had no idea. Which two??
+Influences: a radio through a wall. ^ That was my radio! I also hear you through the wall.
+
+~~~ band gigs
+The Rusty Anchor ~ sold out! (the other room, a wedding) ^ I was at the wedding. We could hear you. It was a nice contrast.
+{f}'s garage ~ private, five people and a mower ^ It was my best evening in that garage.
+School dance ~ stopped at 8:10
+Opening of a carpet store ~ we were paid in carpet ^ And the sound was so good! You have to play on carpet more often.
+Battle of the Bands ~ 3rd of 3, and there was some blood
+Retirement home, afternoon ~ best audience ever, two encores, one marriage proposal ^ My offer stands. Room 14, Hilda.
+On the ferry ~ nobody could leave ^ I was on that ferry. I looked at the life boats a lot. But the slow song was nice.
+Prison ~ they asked us to come only once
+A tree house ~ acoustic, and only until the crack
+Town festival ~ between the mayor and the pig ^ The pig won. But you were a good second.
+Record store ~ we sold one, to ourselves
+Street corner ~ 4 dollars and a sandwich, and somebody took back the sandwich ^ I had made a mistake. It was my only one.
+
+~~~ band songs
+"{n} on My Mind" ~ 9:40
+"I Left My {n} in the Van" ~ 2:10
+"Mrs. {F}, Please Turn It Down" ~ 3:33 ^ I said it only once, and you wrote a SONG about it. I am a little bit proud. Mrs. {F}
+"Parking Ticket Blues" ~ 6:02
+"Not That {f} (The Other One)" ~ 4:15 ^ I am the other one.
+"Untitled (Soup)" ~ 0:51 ^ My favorite! It stops where it hurts.
+"Everybody Leaves at Eleven" ~ 11:00
+"The Drummer Has a Cold" ~ 7:20, instrumental
+"{n}, {n}, {n}" ~ 3:01
+"Do Not Tell My Mother" ~ 2:44 ^ I am your mother and I have the tape.
+"Song About {f}" ~ taken off the tape by {f}'s lawyer
+"Slow One" ~ 1:12 ^ We had this one at our wedding. We had to dance very fast.
+
+~~~ town
+Population: 412. In summer 409.
+Our town was founded by mistake in 1790, by people who had wanted to go somewhere else. ^ My family is one of the first ones here, and we still want to go somewhere else.
+We have one bank, one bench and one bandit, and they are all in the same street. ^ I am retired!
+The mayor is always there for you between ten and ten past ten.
+Our river flows backwards on some days. We do not know why. We say "oh, it is Thursday". ^ That is the reason why the duck came back.
+Twin town: {P}. They have not answered yet.
+We are famous for {t}. Ask anybody here. Do not ask in the next town. ^ I am from the next town. Ha ha. No.
+The church bell rings 13 times at noon. The man who could repair it moved away because of the noise. ^ You can hear it here as well. I have moved further away.
+In 1964 somebody famous stopped here to use the bathroom. There is a plaque. ^ I made the plaque. We never got his name.
+Every year we choose a {n} Queen. In the last years it has been {f}. ^ I would like to pass it on at last. My husband has stopped waving.
+
+~~~ town sights
+The Big {n} ~ 4 meters tall, made of concrete, faces away from the road ^ We drove for six hours. It has a very nice back.
+The Old Mill ~ burned down in 1911. You can look at where it was.
+The Museum ~ in {f}'s living room. Please ring. Please call before you ring. ^ I was in the bath. But it was a pleasure to show you everything.
+The Hotel ~ it has two stars, and you can see them through the roof ^ I slept there. It was Orion.
+The Viewpoint ~ view of the next town, which has a cinema
+The Fountain ~ is turned on when somebody important comes. It was on in 1982. ^ It was not even for me, I had only held the door.
+The Longest Bench ~ 31 meters. People still sit at the ends. ^ I met my wife there. It took a year until we were in the middle.
+The Restaurant ~ there is a menu, but {f} decides what you get ^ You looked like fish.
+The Cemetery ~ best parking in town
+The Pond ~ do not
+
+~~~ kids
+{f} (7) ~ "My mom says I know too much about {t}. My dad says it is a phase."
+{f} (8) ~ "A {n} is when you have something and then you have it again." ^ This is better than what is in the textbook. I have written textbooks.
+{f} (6) ~ "I drew one but it is resting." ^ I am the father. He also said that about the vegetables.
+{f} (7) ~ "I do not like it but I like the color."
+{f} (9) ~ "In the olden days there was no {n}, and people just stood there." ^ I was there in the olden days. That is exactly what we did.
+{f} (8) ~ "My uncle has one in the garage and we are not allowed to tell." ^ {f}, call your uncle please.
+{f} (7) ~ "If you put it to your ear you can hear the shop."
+{f} (6) ~ "Is it lunch"
+{f} (8) ~ "The teacher cried, but because it was so good." ^ It was because it was so good. Mrs. {F}
+{f} (9) ~ "I have counted them. There are more of them than there are of us." ^ I have not been able to sleep since this sentence and I am 40.
+{f} (7) ~ "When I grow up I want to be a {n} or a doctor for the ones who fell off." ^ We need both!
+{f} (6) ~ "mine died" ^ Oh no, {f}. We are all thinking of you. Room 9
+{f} (8) ~ "I asked my grandma, and she said a bad word, and then she told us a good story." ^ It was a different time. Grandma
+{f} (7) ~ "I sat next to {h} and {h} ate the example." ^ it was good. {h}
+
+~~~ have
+A {n}, nearly complete ~ it knows where it wants to go
+14 {t} ~ please take all of them, it is urgent ^ I took all of them. They are happy here. I am not.
+One left ski ~ or it is a shelf
+Wedding dress ~ worn once by accident
+Encyclopedia, A to M ~ I know nothing about rabbits ^ I have N to Z! I know nothing about bears, and that is a problem, I live in the woods.
+Half a year of {n} magazines ~ the other half got wet
+A piano ~ you have to get it out yourself. It was here before the walls. ^ We came with six men. We now have a very good relationship with the piano, and we have left it where it was.
+Two concert tickets ~ from 1987, still good, I did not go
+Exercise bike ~ very good coat rack ^ It arrived. Four coats!
+A box of cables ~ one of them is the right one ^ It was the last one. It is always the last one.
+A tooth from a shark, or from {f} ~ ask {f} ^ No comment.
+Fish tank ~ the fish says he is staying
+
+~~~ want
+A better {n}
+Anything with a lid ^ I have a lid. Do you have anything?
+The same, but in blue
+A ride to {P} on Friday ^ I am driving there on Friday! You have to be able to sing.
+Eggs
+Somebody who can get a piano out ^ We are six men and we would rather not.
+Your {t}, no matter how old, I will look after them ^ I have thought about it for a week. I am sending them. Be kind.
+Peace and quiet, or a drum
+One right ski ^ What if we just stand next to each other?
+What have you got?
+
+~~~ shrine
+You were not the best {n}. But you were there. ^ This is also what they are going to say about me, and I would be glad.
+1984 to 1997. Lost in the wash. ^ I lost one that way as well. My shirts still remember it.
+We found you on a Sunday and we lost you on a Sunday, and in between it was a very long week.
+{f} says I should get a new one. {f} did not know you like I did. ^ I only meant well. I have lit a candle now. {f}
+I still leave a light on in the kitchen.
+You never complained, except for that noise. ^ I know the noise. I had to stand up.
+I have kept the small part. It is in a matchbox, and the matchbox is in my coat.
+At the ceremony there were four of us, and the garbage men took off their hats. ^ It was an honor. We do not get asked to do that often.
+If anybody has a picture of the two of us together, please write to me. ^ I have one! You are both a bit out of focus, but you look so happy.
+You are in the big drawer now, with the others.
+
+~~~ team
+0 : 9 ~ their field. The bus was nice. ^ I am the driver. Thank you. We had singing on the way back!
+1 : 1 ~ against nobody. They did not come, and we still could not win. ^ I saw it. Your best game.
+2 : 14 ~ our two were beautiful
+0 : 3 ~ stopped because of a horse ^ He only wanted to play.
+4 : 5 ~ SO CLOSE. The other team said so too.
+3 : 0 ~ WE WON!!! (it turned out later to have been a different sport) ^ We had been wondering. But it was fair, and we had fun.
+0 : 0 ~ {f} fell asleep in goal, and that was enough ^ I was concentrating.
+1 : 22 ~ they had a coach
+0 : 1 ~ own goal, but technically perfect ^ I have watched it on video. I would do it again. The number 4
+2 : 2 ~ against our own parents. It was a hard night at home. ^ Your father can not lift his arms. He is so proud.
+0 : 6 ~ it was raining for us and not for them
+5 : 5 ~ nobody was counting any more, and somebody had brought sausages ^ That was me. Is it true that you play at home again on Sunday?
+
+~~~ cv
+At the beginning ~ Born, against the advice of several people. ^ I was the doctor. I only said "wait a moment".
+Age 4 to 5 ~ Kindergarten. Left by mutual agreement. ^ We still have the sign up with your name on it. Kindergarten
+Age 7 ~ Won a pencil.
+Age 11 ~ Paper route. Read all of them first. That was the problem. ^ I got mine at four in the afternoon, but with notes. I miss the notes.
+1990 ~ Summer job in {T}. I have not been the same since then.
+1991 ~ Two weeks at a bank. I can not talk about it and neither can they. ^ That is correct. The bank
+1992 ~ Learned to type. Lost feeling in one finger. Learned it again.
+1993 to 1994 ~ "Traveling" (my parents' garage)
+1995 ~ Employee of the month. There were two of us, and the other one was {f}. ^ I got it in July. You only got it because I was on vacation.
+1996 ~ Certificate in {T}, printed by myself, but on good paper
+1997 ~ This page.
+Skills ~ Can carry 9 plates. Can look like I am listening. Can start a fire. ^ We would like to invite you for an interview, but about the third one.
+Languages ~ English, some German, and one sentence in Finnish that got me into trouble ^ I am from Finland. Please never say it to anybody again.
+References ~ {f} (if awake), {h} (do not mention {f}) ^ He can mention me as often as he likes.
+Hobbies ~ {T}. That is the only one, but it is a big one.
+
+~~~ complaint
+Dear {f}, I am writing to you for the ninth time about the {n}. ^ I have kept all nine letters. I read them to my wife. You write beautifully.
+I have been told that it is "within the rules". I have read the rules. They are 4 lines long and one of them is about swans.
+On the 4th it stood on my side. On the 5th it stood on my side again. On the 6th I moved it, and on the 7th there were two. ^ On the 8th there were four. I am {f}'s neighbor on the other side and I am only watching.
+My wife has asked me to stop. My wife can not hear it, because she sleeps with a radio.
+I have added a drawing. The small one is me. ^ You drew yourself very small. That made me think. {f}
+I am a reasonable person. I have it in writing.
+At the town hall they gave me a number. It was 212. They were at 40, and it was a Friday. ^ I had 211! How did it go for you?
+I have offered you soup. You said "what kind". That is not an answer between neighbors. ^ It is a very fair question about a soup.
+If I do not hear from you by the 31st, I will write again. ^ I am looking forward to it. {f}
+PS: You left your light on. I did not want to say anything, but it is expensive.
+
+~~~ story
+Chapter 1 ~ It was a dark night, and it was also a {n}. "Who are you?" asked {f}. "I am not sure," said the {n}, "but I have your coat." ^ I was hooked from the word "coat".
+Chapter 2 ~ They rode for three days. On the fourth day they noticed that they had only one horse, and that it was a table.
+Chapter 3 ~ (This chapter was eaten by the computer. {f} dies in it. It was very good.) ^ {f} DIES? I read it out to my book club, and we had to stop for the evening.
+Chapter 4 ~ {f} came in through the door. "I thought you were dead," said {h}. "That was in chapter 3," said {f}, and they both laughed, and it started to rain on {h}. ^ How did it rain inside? Is that explained later?
+Chapter 5 ~ Now I have to describe the castle. It was big. It had all the things that a castle has. {h} said "wow".
+Chapter 6 ~ The villain turned around slowly. It took a while, because of the chair. "So you have found my {t}," he said, and all of them were surprised, most of all the {t}. ^ I am sure that it is the uncle. It is always the uncle.
+Chapter 7 ~ There is a kiss here. I am going to write it when I have had one. ^ Take your time. We can wait.
+Chapter 8 ~ War broke out. I will do this in three sentences. They were for it. They were against it. It was over.
+Chapter 9 ~ "It was you all along," whispered {f} to the {n}. The {n} did not say anything. It had never said anything. They had only imagined it, in chapter 1. ^ I threw my mouse across the room. My wife has read it now and she threw it back.
+Chapter 10 ~ (coming soon. I need to find out how to spell "sword".)
+The End? ~ (it says "?" because I would like to be asked) ^ Is there going to be a part 2? I am asking!
+
+~~~ masthead
+Price: whatever you have on you ~ Weather: some
+All the news that {f} heard at the bakery ~ Late edition
+Printed on both sides ~ Corrections on page 9
+Independent since the argument ~ Weather: behind you
+Circulation: 1 ~ Today with crossword
+The only paper in {L} ~ since the other one burned down
+Founded this morning ~ Subscription: you already have one
+
+~~~ headlines
+LOCAL PERSON HAS OPINION
+EXPERTS DIVIDED, THEN MULTIPLIED
+"I WAS THERE," SAYS {f}
+{T}: IS IT TOO LATE?
+A QUIET WEEK, EXCEPT FOR THIS
+EXCLUSIVE: WHAT WE THINK
+SOURCES CLOSE TO THE {n} SPEAK OUT
+NEIGHBORS SAY THEY SAW NOTHING, IN DETAIL
+MAYOR LOOKS AT {n}, NODS
+REPORTER GOES OUTSIDE
+STILL NO {n} IN SIGHT
+BIGGER THAN LAST YEAR, SAYS RULER
+
+~~~ splash
+WARNING: You are about to enter a page about {T}. Some of it is loud.
+You must be 18 or have your own chair.
+By clicking on ENTER you agree that it was your idea.
+This site has frames, sounds, and one draft.
+Please choose your version. Both are the same.
+Take off your shoes. I am serious. I just put in a new background.
+If you are {f}, do not enter. ^ I went in. I just want you to know. {f}
+Loading time: about one cigarette. (I do not smoke. I use a pencil.)
+Behind this door is two years of work. Please do not just run through.
+Welcome, traveler. There are cookies inside. The other kind.
+
+~~~ dear
+Dear stranger,
+Dear whoever is reading this,
+To the person at the computer:
+Hello you,
+Dear {f}, or whoever finds this first,
+Dear visitor, dear Mom,
+My dear friend whom I have not met,
+
+~~~ yours
+Yours, until the phone bill comes,
+With warm hands,
+Your friend on the other end of the cable,
+Regards from me and from the {n},
+Sincerely (I mean it, I looked up the word),
+I have to stop now, the soup is boiling over. Yours,
+Love, or whatever is usual on the internet,
+
+~~~ cam
+This is a LIVE picture of my room. A new one comes every minute. Nothing happens, but it happens NOW. ^ Something moved at 4:12!! It was you. I waved.
+My camera looks out at the street. If you see my car, please tell me where it is. ^ It is in front of the bakery.
+Live from my kitchen. I have forgotten how to turn it off. ^ You sing well.
+The camera is pointing at the {n}. If it does something, write down the time. ^ 3:07, 3:09, and then a longer one at 3:30.
+I look at this at work to see if I am at home. ^ I looked for you. You were not at home.
+My mother asked for this, so that she can see that I am eating. ^ That was a banana. That is not dinner. Mom
+
+~~~ hotlist
+Before breakfast
+For when it is raining
+Do not show this to {f}
+I do not understand these, but they feel right
+Pages that load
+The ones that made me cry
+Behind the shed
+
+~~~ badge words
+TOP 5%
+COOL SITE
+BEST OF WEB
+3RD PLACE
+IT LOADS
+MOM APPROVED
+GOLDEN MODEM
+NICE TRY
+SEEN BY MANY
+WARM PAGE
+SITE OF THE HOUR
+VERY LONG
+TWO THUMBS
+CERTIFIED PAGE
+NO CRASHES
+HONORABLE MENTION

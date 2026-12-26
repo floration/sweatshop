@@ -387,20 +387,6 @@ It is wearing your shirt. I had to turn on the light in the hall for this one.
 I put the fan on three and read it again and the paper really looked at me.
 60 times a second it forgives you. Mine is only at 56. It is a bit slower with me.
 
-~~~ gallery
-You look happy in "{1}". Which one is you?
-There is a number 2 in the gallery but I can not find number 1. What happened to number 1.
-I agree with the picture where you only wrote "nice". I looked at it for ten minutes and yes. Nice.
-The blurry one in the gallery is the best one. I think that it was not the camera.
-"Before" was good. You should have stopped there.
-I looked at "after" first and then I did not dare to look at "before".
-Is it really asleep in that picture? One of them is looking at me.
-Your favorite in the gallery is also mine. I have looked at the others again, to be fair to them.
-OK, I will not ask about the picture. But I have some questions.
-I know that place! "{1}". I was there on the same day, I am the elbow.
-The big one in the gallery is really big. Please put something next to it. A cup or a horse.
-From the back it looks like my uncle, the picture I mean. Send him my regards.
-
 ~~~ shop
 "Deluxe, used once." Used for WHAT? ${2}.95 is not a lot and that is what worries me.
 I have the "{1}" for ${2}.95. I have been a starter for two years. When do I get the rest?
@@ -429,8 +415,8 @@ Number {1}, with a hat. I laughed so much that my mother came in. She says it is
 I put one on the table. It was only for a second. I heard Walter breathe in.
 "The president is always right (Walter)." Thank you for writing that down. Walter
 What raffle?
-I am a new member and I brought cake. It was a store cake. Is that why nobody spoke to me
-My cake was better this month. I saw Otto take a second piece and put it in his hat.
+I am new and I introduced myself. It took 40 minutes and then somebody told me that this was the bus.
+I have been a member since 1981 and there is a draft at that window. I believe it is on purpose.
 I broke it and I paid for it, as it says in the rules. But I paid with a check from the club.
 Ties are optional and pants are not. There was a discussion about this last month, and I want to say again that I was cold.
 It was NOT in the newsletter. I read all four pages. I know what happened at that meeting, I was under the table.
@@ -438,7 +424,7 @@ It was NOT in the newsletter. I read all four pages. I know what happened at tha
 ~~~ meeting
 I came to the meeting, {1}, {2}. I was the only one there and I elected myself.
 Is the next meeting really in {2}? My wife has already dropped me off.
-I will be late, {1} is my bowling night. Otto can start.
+I will be late, {1} is my bowling night. Please start without me and tell me who cried.
 There is another club in {2} at the same time and they have better chairs. I stayed there. Sorry.
 
 ~~~ museum

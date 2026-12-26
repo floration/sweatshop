@@ -146,7 +146,7 @@ BUILDING
   build.bat        needs the Visual Studio Build Tools (C++), or g++. It builds
                    netnav.exe and copies it to netnav_prebuilt.exe. The Vulkan SDK
                    is only needed to change the shaders.
-  Self test: make an empty file obj\autotest and build. It reads 1700 pages, checks
+  Self test: make an empty file obj\autotest and build. It reads 2400 pages, checks
   that every picture with a link matches its site, wins the games with a bot, and
   leaves pictures in test_results\. No window, no sound. With the word web in that
   file it only tests the internet.
@@ -255,6 +255,17 @@ WHERE THINGS ARE
   web\letters.txt  the letters under each blog post: they are about that post and answer
                    each other. A new post needs its own
   web\guestbooks.txt  what guests write, one line for each thing a site can show
+  web\life.txt     what stands on homemade pages: FAQs, families, rants, lost and found,
+                   letters... The answer of a guest goes behind a ^ in the same line
+  web\people.txt   who has a homepage: job, age, what they photograph, what they write
+  web\photos.txt   captions for the digicam photos. What stands before the colon is an
+                   order for the camera ("a finger/rain: ..."). Also: excuses for gifs
+  src\subs.h       which pages a site has and what they are called there
+  src\shells.h     the 14 layouts (frames, tabs, portal, newspaper, DOS, letter...)
+  src\homes.h      the front pages, about, links, guestbook, diary, poems
+  src\bodies.h     the 25 other kinds of pages; src\gallery.h  the 10 kinds of galleries
+  src\album.h      takes the photos. Test: the word sites in obj\autotest makes one
+                   picture of everything and lists the most repeated sentences
   src\guests.h     picks the things on a site, for its pages and for its guests, so a
                    guest only writes about what is really there
   src\web.h        reads those texts and sets their pages

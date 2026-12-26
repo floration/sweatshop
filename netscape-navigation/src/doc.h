@@ -15,7 +15,7 @@ static std::map<str, int> g_visited;
 
 // ------------------------------------------------------------------ writing pages
 struct Pg {
-    DocP d; std::vector<std::vector<Blk>*> st; int f, px, al = 0; bool b = false, i = false, u = false, bl = false; u32 col; str href;
+    DocP d; std::vector<std::vector<Blk>*> st; int f, px, al = 0; bool b = false, i = false, u = false, bl = false; u32 col; str href; bool navDone = false; int paper = -1;   // navDone: the menu of the site is on the page already; paper: what a cell without a color gets in a table with lines (they would show through)
     Pg(DocP q) : d(q), f(q->fam), px(q->px), col(q->fg) { st.push_back(&d->b); }
     std::vector<Blk>& out() { return *st.back(); }
     Blk& flow() { auto& o = out(); if (o.empty() || o.back().k != BK_FLOW || o.back().al != al) { Blk n; n.al = al; o.push_back(n); } return o.back(); }
@@ -46,7 +46,7 @@ struct Pg {
     // tables: beg(width), then cell(width, color) for every cell and row() between rows, then end()
     Pg& beg(int w, int pad = 4, int bw = 0, u32 bc = 0x808080) { Blk n; n.k = BK_TABLE; n.al = al; n.w = w; n.pad = pad; n.bw = bw; n.bc = bc; n.rows.push_back({}); out().push_back(n); tb.push_back({ &out(), (int)out().size() - 1, al, col, false }); return *this; }
     Pg& row() { auto& q = tb.back(); if (q.open) { st.pop_back(); q.open = false; } (*q.o)[q.i].rows.push_back({}); return *this; }
-    Pg& cell(int w = 0, int bg = -1, int align = 0) { auto& q = tb.back(); if (q.open) st.pop_back(); q.open = true; auto& r = (*q.o)[q.i].rows.back(); if (r.empty()) r.reserve(16); Cel c; c.w = w; c.bg = bg; r.push_back(c); st.push_back(&r.back().b); al = align; return *this; }
+    Pg& cell(int w = 0, int bg = -1, int align = 0) { auto& q = tb.back(); if (q.open) st.pop_back(); q.open = true; auto& r = (*q.o)[q.i].rows.back(); if (r.empty()) r.reserve(16); Cel c; c.w = w; c.bg = bg < 0 && (*q.o)[q.i].bw ? paper : bg; r.push_back(c); st.push_back(&r.back().b); al = align; return *this; }
     Pg& end() { auto q = tb.back(); if (q.open) st.pop_back(); tb.pop_back(); al = q.al; col = q.col; return *this; }
     struct Tb { std::vector<Blk>* o; int i, al; u32 col; bool open; }; std::vector<Tb> tb;
 };
@@ -132,7 +132,7 @@ static void srcBlocks(const std::vector<Blk>& v, const Doc& d, str& o, int in) {
     str pad(in * 2, ' '); char c[32]; for (auto& b : v) {
         if (b.k == BK_HR) { o += pad + "<HR>\n"; continue; } if (b.k == BK_GAP) { o += pad + "<P>\n"; continue; } if (b.k == BK_MARQ) { o += pad + "<MARQUEE>" + esc(b.in[0].s) + "</MARQUEE>\n"; continue; }
         if (b.k == BK_TABLE) { o += pad + "<TABLE WIDTH=\"" + (b.w > 0 ? num(b.w) : num(b.w ? -b.w : 100) + "%") + "\" CELLPADDING=\"" + num(b.pad) + "\">\n"; for (auto& r : b.rows) { o += pad + " <TR>\n"; for (auto& q : r) { snprintf(c, 32, " BGCOLOR=\"#%06X\"", q.bg & 0xFFFFFF); o += pad + "  <TD" + (q.bg >= 0 ? c : "") + ">\n"; srcBlocks(q.b, d, o, in + 2); o += pad + "  </TD>\n"; } o += pad + " </TR>\n"; } o += pad + "</TABLE>\n"; continue; }
-        if (b.al == 1) o += pad + "<CENTER>\n"; o += pad; for (auto& n : b.in) { if (n.k == IN_BR) { o += "<BR>\n" + pad; continue; } if (!n.href.empty()) o += "<A HREF=\"" + n.href + "\">"; if (n.k == IN_PIC) o += "<IMG SRC=\"" + lower(swapAll(KD_NAMES[n.pic->r[R_KIND]], " ", "_")) + num(n.pic->r[R_SEED] % 1000) + ".gif\" WIDTH=" + num(n.pic->w) + " HEIGHT=" + num(n.pic->h) + ">"; else if (n.k == IN_FIELD) o += "<INPUT TYPE=\"text\">"; else if (n.k == IN_BTN) o += "<INPUT TYPE=\"submit\" VALUE=\"" + n.s + "\">"; else o += str(n.b ? "<B>" : "") + (n.blink ? "<BLINK>" : "") + esc(n.s) + (n.blink ? "</BLINK>" : "") + (n.b ? "</B>" : ""); if (!n.href.empty()) o += "</A>"; } o += "\n"; if (b.al == 1) o += pad + "</CENTER>\n";
+        if (b.al == 1) o += pad + "<CENTER>\n"; o += pad; for (auto& n : b.in) { if (n.k == IN_BR) { o += "<BR>\n" + pad; continue; } if (!n.href.empty()) o += "<A HREF=\"" + n.href + "\">"; if (n.k == IN_PIC) o += "<IMG SRC=\"" + lower(swapAll(KD_NAMES[n.pic->r[R_KIND]], " ", "_")) + num(n.pic->r[R_SEED] % 1000) + extOf(n.pic->r) + "\" WIDTH=" + num(n.pic->w) + " HEIGHT=" + num(n.pic->h) + ">"; else if (n.k == IN_FIELD) o += "<INPUT TYPE=\"text\">"; else if (n.k == IN_BTN) o += "<INPUT TYPE=\"submit\" VALUE=\"" + n.s + "\">"; else o += str(n.b ? "<B>" : "") + (n.blink ? "<BLINK>" : "") + esc(n.s) + (n.blink ? "</BLINK>" : "") + (n.b ? "</B>" : ""); if (!n.href.empty()) o += "</A>"; } o += "\n"; if (b.al == 1) o += pad + "</CENTER>\n";
     }
 }
 static str htmlOf(const Doc& d) { char c[160]; snprintf(c, 160, "<BODY BGCOLOR=\"#%06X\" TEXT=\"#%06X\" LINK=\"#%06X\" VLINK=\"#%06X\"%s>\n", d.bg, d.fg, d.link, d.vlink, d.tile ? " BACKGROUND=\"bg.gif\"" : ""); str o = "<HTML>\n<HEAD>\n<TITLE>" + esc(d.title) + "</TITLE>\n<META NAME=\"GENERATOR\" CONTENT=\"Notepad and tears\">\n</HEAD>\n" + c; if (!d.comment.empty()) o += "<!-- " + d.comment + " -->\n"; if (d.tune) o += "<BGSOUND SRC=\"music.mid\" LOOP=\"INFINITE\">\n"; srcBlocks(d.b, d, o, 0); return o + "</BODY>\n</HTML>\n"; }

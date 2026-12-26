@@ -86,11 +86,23 @@ static struct Pool {
     std::shared_ptr<Gif> ready(const PicP& p) { std::lock_guard<std::mutex> l(m); return p->g; }
     void wait() { for (;;) { { std::lock_guard<std::mutex> l(m); if (jobs.empty() && !busy) return; } Sleep(5); } }
 } POOL;
+static const char* extOf(const Recipe& r) { return r[R_KIND] >= KD_CAM && r[R_KIND] < KD_SMILE ? ".jpg" : ".gif"; }
 static int frameOf(const Gif& g, double ms) { return g.fr.size() < 2 ? 0 : (int)(fmod(ms, g.delay * 10.0 * g.fr.size()) / (g.delay * 10.0)) % (int)g.fr.size(); }
+// a digicam photo has no frames and no palette, only pixels
+static void blitPhoto(const Gif& g, int x, int y, int w, int h, int rows, bool flip) {
+    if ((int)g.pic.size() < g.w * g.h || w < 1 || h < 1) return;
+    const Box b = meet({ x, y, w, std::min(h, rows) }, SF->c);
+    for (int j = b.y; j < b.y + b.h; j++) {
+        const u32* s = &g.pic[(size_t)((j - y) * g.h / h) * g.w]; u32* d = SF->p + (size_t)j * SF->w;
+        for (int i = b.x; i < b.x + b.w; i++) { const int q = (i - x) * g.w / w; d[i] = s[flip ? g.w - 1 - q : q] & 0xFFFFFF; }
+    }
+}
 static void blit(const Gif& g, int fr, int x, int y, int rows = 1 << 20, bool flip = false) {
+    if (!g.pic.empty()) { blitPhoto(g, x, y, g.w, g.h, rows, flip); return; }
     const auto& f = g.fr[fr]; Box b = meet({ x, y, g.w, std::min(g.h, rows) }, SF->c); for (int j = b.y; j < b.y + b.h; j++) { const u8* s = &f[(size_t)(j - y) * g.w]; u32* d = SF->p + (size_t)j * SF->w; for (int i = b.x; i < b.x + b.w; i++) { int k = s[flip ? g.w - 1 - (i - x) : i - x]; if (k != g.trans && k < (int)g.pal.size()) d[i] = g.pal[k]; } }
 }
 static void blitTo(const Gif& g, int fr, int x, int y, int w, int h, bool flip = false) {
+    if (!g.pic.empty()) { blitPhoto(g, x, y, w, h, 1 << 20, flip); return; }
     const auto& f = g.fr[fr]; Box b = meet({ x, y, w, h }, SF->c); for (int j = b.y; j < b.y + b.h; j++) { const u8* s = &f[(size_t)((j - y) * g.h / h) * g.w]; for (int i = b.x; i < b.x + b.w; i++) { int q = (i - x) * g.w / w, k = s[flip ? g.w - 1 - q : q]; if (k != g.trans && k < (int)g.pal.size()) SF->p[(size_t)j * SF->w + i] = g.pal[k]; } }
 }
 static void tileGif(const Gif& g, int fr, Box a, int ox, int oy) { ClipTo c(a); int x0 = a.x - imod(ox, g.w), y0 = a.y - imod(oy, g.h); for (int y = y0; y < a.y + a.h; y += g.h) for (int x = x0; x < a.x + a.w; x += g.w) blit(g, fr, x, y); }

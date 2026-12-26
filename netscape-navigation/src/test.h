@@ -31,7 +31,7 @@ static void walkWeb() {   // read the web without looking at the pictures
     q.push_back(MY_URL); for (int i = 0; i < threadCount(); i++) q.push_back("www.forumz.net/t/" + num(i));
     for (int t = 0; t < NTOPIC; t++) for (int i = 0; i < 3; i++) q.push_back(lowUrl(t, i));
     int n = 0, dead = 0, pics = 0, wrong = 0; size_t nl = 0;
-    for (size_t i = 0; i < q.size() && n < 1700; i++) {
+    for (size_t i = 0; i < q.size() && n < 2400; i++) {
         const str u = q[i]; if (seen[u]++) continue;
         DocP d = makeDoc(u); n++; dead += d->error; check(!d->b.empty(), "empty page " + u);
         str t; std::vector<str> L; allText(d->b, t, L); nl += L.size();
@@ -40,12 +40,61 @@ static void walkWeb() {   // read the web without looking at the pictures
         std::vector<std::pair<PicP, str>> P; linkedPics(d->b, P); const str home = siteOf(u).root;
         for (auto& p : P) if (siteOf(p.second).root != home) { pics++; if (!fits(p.first, p.second) && ++wrong < 20) check(false, "on " + u + " a picture of " + MOTIFS[p.first->r[R_MOTIF]].name + " saying " + p.first->r.text + " leads to " + p.second); }
         View v; v.set(d); v.layout(864); check(v.H > 100 && v.H < 14000, "odd height " + num(v.H) + " of " + u);
-        if (q.size() < 4000) for (auto& l : L) if (l.compare(0, 4, "act:") && !has(l, ".exe")) q.push_back(l);
+        if (q.size() < 6000) for (auto& l : L) if (l.compare(0, 4, "act:") && !has(l, ".exe") && (!has(l, "photo.html") || l.size() % 9 == 0)) q.push_back(l);   // not every photo
         if (d->error) check(has(u, "the-end"), "dead link " + u);
         forget();
     }
     check(!wrong && pics > 2000, num(wrong) + " of " + num(pics) + " linked pictures do not match their site");
     LOGT("read %d pages with %d links, %d dead, in %.1f s; %d linked pictures, %d wrong", n, (int)nl, dead, (nowMs() - t0) / 1000, pics, wrong);
+}
+// every page of a homemade site, also the ones behind the splash page and the big photos
+static std::vector<str> pagesOf(const Site& s, bool photos = true) {
+    std::vector<str> v = { s.root }; if (s.lay == LAY_SPLASH && !s.web) v.push_back(s.root + "/main.html");
+    for (auto& q : subsOf(s)) if (q.standard != ST_BOOK) v.push_back(s.root + "/" + q.file);
+    if (photos && hasSub(s, "gallery.html")) for (int i = 0; i < (int)albumOf(s).size(); i++) v.push_back(photoUrl(s, i));
+    return v;
+}
+// Every wish before a caption has to be known to the camera, and every name in the lists has to exist
+static void lifeTest() {
+    int captions = 0, lines = 0; std::map<str, int> said;
+    auto look = [&](const str& section, int kind) {
+        const auto& v = rowsOf(section); check(v.size() >= 5, "photos.txt: " + section + " has only " + num((int)v.size()) + " captions");
+        for (auto& r : v) { Recipe q; q[R_KIND] = kind; str c = r.t; captions++; check(camOrder(q, c), "photos.txt: a wish in: " + r.t); check(!said[c]++, "twice in photos.txt: " + c); }
+    };
+    for (int k = KD_CAM; k < KD_SMILE; k++) look(str("photo ") + KD_NAMES[k], k);
+    look("photo any", KD_CAM); check(rowsOf("gif comments").size() >= 20, "gif comments");
+    for (auto& r : rowsOf("gif comments")) check(has(r.t + r.reply, "{m}") || r.t.size() > 10, "gif comment " + r.t);
+    for (auto& q : split(LIKED, '|')) check(motifId(split(q, '=')[0]) >= 0, "LIKED: " + q);
+    for (auto& t : TOPICS) for (auto& c : split(topicCams(t.name), ',')) check(c.empty() || camKindOf(c) >= 0, str("topicCams: ") + t.name + ": " + c);
+    for (auto& p : people()) { check(p.lines.size() >= PERSON_N && p.young < p.old && !p.cams.empty(), "people.txt: " + p.job); for (auto& c : p.cams) check(camKindOf(c) >= 0, "people.txt: " + p.job + " photographs " + c); }
+    for (auto& b : BODIES) { check(motifId(b.icon) >= 0, str("BODIES: icon ") + b.icon); if (*b.section) check((int)rowsOf(b.section).size() >= b.n, str("life.txt: ") + b.section); lines += (int)rowsOf(b.section).size(); }
+    for (auto& b : STANDARD) check(motifId(b.icon) >= 0, str("STANDARD: icon ") + b.icon);
+    for (const char* k : { "hello me", "closing", "counter hello", "awards line", "badge words", "button hello", "gallery hello", "links hello", "guestbook hello", "shop slogan", "club about", "club minutes", "town", "want", "band line", "band songs", "masthead", "headlines", "splash", "dear", "yours" }) check(rowsOf(k).size() >= 3, str("life.txt: ") + k);
+    // how often does one meet the same sentence? Every sentence counts once for each site
+    std::map<str, int> met, lay, kind, looks; int sites = 0;
+    for (int t = 0; t < NTOPIC; t++) for (int i = 1; i < RINGN; i += 5) {
+        const Site s = siteOf(lowUrl(t, i)); sites++; lay[num(s.lay)]++; kind[num(s.kind)]++; if (hasSub(s, "gallery.html")) looks[num(galleryLook(s))]++;
+        std::set<str> here; std::function<void(const std::vector<Blk>&)> walk = [&](const std::vector<Blk>& v) { for (auto& b : v) { for (auto& n : b.in) if (n.s.size() > 34) here.insert(n.s); for (auto& r : b.rows) for (auto& c : r) walk(c.b); } };
+        for (auto& u : pagesOf(s, false)) { walk(makeDoc(u)->b); forget(); }
+        for (auto& q : here) met[q]++;
+    }
+    std::vector<std::pair<int, str>> most; int all = 0; for (auto& q : met) { most.push_back({ q.second, q.first }); all += q.second; } std::sort(most.rbegin(), most.rend());
+    auto list = [](std::map<str, int>& m) { str o; for (auto& q : m) o += " " + q.first + ":" + num(q.second); return o; };
+    LOGT("%d captions, %d people, %d lines for pages. %d sites, layouts%s", captions, (int)people().size(), lines, sites, list(lay).c_str());
+    LOGT("kinds%s, galleries%s", list(kind).c_str(), list(looks).c_str());
+    LOGT("%d long sentences, %d different ones. The most common:", all, (int)met.size()); for (int i = 0; i < 25 && i < (int)most.size(); i++) LOGT("  %3d of %d sites: %s", most[i].first, sites, most[i].second.c_str());
+}
+// one picture of every layout, every page of BODIES and every gallery
+static void siteShots() {
+    std::set<int> lay, body, look, kind;
+    for (int i = 0; i < RINGN; i++) for (int t = 0; t < NTOPIC; t++) {
+        const str u = lowUrl(t, i); const Site s = siteOf(u); if (s.web) continue; const str home = homeOf(s);
+        if (lay.insert(s.lay).second) { pageShot(("lay" + num(s.lay)).c_str(), u, 2200); pageShot(("lay" + num(s.lay) + "_sub").c_str(), s.root + "/" + subsOf(s)[0].file, 1600); }
+        if (kind.insert(s.kind).second) { if (s.kind >= SK_BODY) { body.insert(s.kind - SK_BODY); pageShot((str("body_") + BODIES[s.kind - SK_BODY].file).c_str(), home, 2200); } else pageShot(("kind" + num(s.kind)).c_str(), home, 2200); }
+        for (auto& q : subsOf(s)) if (q.body >= 0 && body.insert(q.body).second) pageShot((str("body_") + q.file).c_str(), s.root + "/" + q.file, 2200);
+        if (hasSub(s, "gallery.html") && look.insert(galleryLook(s)).second) pageShot(("gallery" + num(galleryLook(s))).c_str(), subUrl(s, ST_GALLERY), 2600);
+    }
+    check(lay.size() == LAY_N && body.size() == BY_N && look.size() == GA_N, "every layout, page and gallery is somewhere in the rings");
 }
 // The letters under the blogs belong to their post, and a guest may only write about what really is on the site
 static void lettersAndGuests() {
@@ -61,7 +110,7 @@ static void lettersAndGuests() {
     // one answer for each row of the list it belongs to
     auto rows = [](const char* section, const char* list) { const size_t a = guestLines(section).size(), b = split(list, '|').size(); check(a == b, str("guestbooks.txt: ") + section + " has " + num((int)a) + " lines for " + num((int)b) + " rows"); };
     for (auto& t : TOPICS) rows(t.name, t.facts);
-    rows("about", ABOUT); rows("diary", DIARY); rows("poems", POEMS); rows("gallery", CAPTIONS); rows("shop", PRODUCTS); rows("top", TOP_THINGS); rows("rules", CLUB_RULES); rows("museum", MUSEUM_FIGS); rows("opening", OPENINGS);
+    rows("about", ABOUT); rows("diary", DIARY); rows("poems", POEMS); rows("shop", PRODUCTS); rows("top", TOP_THINGS); rows("rules", CLUB_RULES); rows("museum", MUSEUM_FIGS); rows("opening", OPENINGS);
     for (const char* k : { "meeting", "construction", "research", "files", "background", "music", "counter", "button", "ring", "job", "place", "anything", "home.compuswerve.net/~starla97" }) check(guestLines(k).size() >= 2, str("guestbooks.txt: ") + k);
 
     auto bare = [](const str& s) { str o; for (char c : lower(s)) if (c > ' ') o += c; return o; };
@@ -72,7 +121,7 @@ static void lettersAndGuests() {
     for (auto& u : urls) {
         const Site s = siteOf(u); sites++;
         str t; std::vector<str> L, all;
-        for (const char* k : { "", "/about.html", "/gallery.html", "/diary.html", "/poems.html", "/files.html", "/notes.html" }) { allText(makeDoc(u + k)->b, t, L); forget(); }
+        for (auto& k : pagesOf(s)) { allText(makeDoc(k)->b, t, L); forget(); }
         t = bare(t);
         const auto v = guestsOf(s); check(v.size() >= 9, "only " + num((int)v.size()) + " guests on " + u);
         for (auto& g : v) {
@@ -87,7 +136,7 @@ static void lettersAndGuests() {
 }
 static void gameSites();
 static void writtenSites() {  // web\*.txt, and what is made of it
-    lettersAndGuests();
+    lifeTest(); lettersAndGuests();
     str disk; std::vector<str> files; WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA("web\\*.txt", &fd); if (h != INVALID_HANDLE_VALUE) { do files.push_back(fd.cFileName); while (FindNextFileA(h, &fd)); FindClose(h); } std::sort(files.begin(), files.end());
     for (auto& f : files) if (FILE* q = fopen(("web\\" + f).c_str(), "rb")) { char b[4096]; size_t k; while ((k = fread(b, 1, sizeof b, q)) > 0) disk.append(b, k); fclose(q); disk += "\n"; }
     disk = swapAll(disk, "\r", ""); const str in = webText(); check(in == disk && in.size() > 50000, "the text in the exe is the text in the folder"); for (char c : in) if ((u8)c > 126 || ((u8)c < 32 && c != '\n')) { check(false, "only plain letters in web\\*.txt"); break; }
@@ -577,7 +626,7 @@ static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
 static int runTest(HINSTANCE hi) {
     SetUnhandledExceptionFilter(crashed);
     CreateDirectoryA("test_results", 0); g_log = fopen("test_results\\test.log", "w"); if (!g_log) return 1; g_test = true; double t0 = nowMs(); g_clockFixed = 19 * 3600 + 42 * 60; GS.res = NMODE - 1;   // the size most of these tests were written for
-    bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false, sick = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; sick = strstr(b, "sick") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; g_onlyPower = strstr(b, "power") != nullptr; tube_ = g_onlyPower || scenes || settings || modes || strstr(b, "crt");
+    bool modes = false, look = false, tube_ = false, scenes = false, settings = false, web_ = false, sites_ = false, sick = false; if (FILE* f = fopen("obj\\autotest", "r")) { char b[64] = {}; fread(b, 1, 63, f); fclose(f); web_ = strstr(b, "web") != nullptr; sites_ = strstr(b, "sites") != nullptr; sick = strstr(b, "sick") != nullptr; look = strstr(b, "look") != nullptr; scenes = strstr(b, "scenes") != nullptr; settings = strstr(b, "settings") != nullptr; modes = strstr(b, "modes") != nullptr; g_onlyPower = strstr(b, "power") != nullptr; tube_ = g_onlyPower || scenes || settings || modes || strstr(b, "crt");
         const bool bag = strstr(b, "bag") != nullptr,hoover = strstr(b, "hoover") != nullptr, room = strstr(b, "room") != nullptr, shots = strstr(b, "shots") != nullptr, music = strstr(b, "music") != nullptr;
         const bool leaders = strstr(b, "leaders") != nullptr, cards = strstr(b, "cards") != nullptr, wagon = strstr(b, "wagon") != nullptr, achieve_ = strstr(b, "achieve") != nullptr; ACH.quiet = true;
         const bool times = strstr(b, "clean") != nullptr;    // "clean": how long Hoover! takes for a low, a normal, a high and a tool assisted player
@@ -611,6 +660,7 @@ static int runTest(HINSTANCE hi) {
     while (!g_bootOk) Sleep(10); LOGT("the boot picture is painted in %.0f ms", g_bootMs);
     for (int t = 0; t < NTOPIC; t++) { for (auto& m : split(TOPICS[t].motifs, ',')) check(motifId(m) >= 0, "motif " + m); for (auto& s : split(TOPICS[t].trends, ',')) { bool ok = false; for (int i = 0; i < NWEB; i++) ok |= TR[i].name == s; check(ok, "style " + s); } check(split(TOPICS[t].facts, '|').size() >= 6, str("facts of ") + TOPICS[t].name); }
     { int n = 0; EnumResourceNamesW(0, L"ZFONT", [](HMODULE, LPCWSTR, LPWSTR, LONG_PTR p) -> BOOL { ++*(int*)p; return TRUE; }, (LONG_PTR)&n); check(n == 66, "66 lettering fonts are packed, not " + num(n)); }
+    if (sites_) { POOL.start(8); lifeTest(); siteShots(); POOL.stop(); LOGT("%s, only the homemade sites, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; }   // "sites" in obj\autotest
     talkTest(); walkWeb(); POOL.start(8); writtenSites(); POOL.wait(); POOL.stop();
     if (web_) { POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); pageShot("yeehaw", "www.yeehaw.com", 2600); pageShot("search3", "www.yeehaw.com/search?q=thermal+paste"); pageShot("forumz", "www.forumz.net"); pageShot("board", "www.forumz.net/board/3"); pageShot("barn", "www.shareware-barn.com"); pageShot("letters", "www.scanlinemonk.net/log/2", 4600); pageShot("guests", lowUrl(5, 0) + "/guestbook.html"); pageShot("guests2", lowUrl(12, 1) + "/guestbook.html"); smileTest(); pageShot("thread", "www.forumz.net/t/30", 2600); pageShot("thread2", "www.forumz.net/t/300112", 2600); pageShot("board4", "www.forumz.net/board/4?p=3"); pageShot("starlat", "www.forumz.net/t/starla"); talkShots(); pageShot("geo", "www.ggeocities.com"); int got = 0; for (int t = 0; t < NTOPIC && got < 3; t++) for (int i = 0; i < RINGN && got < 3; i++) if (siteOf(lowUrl(t * 7 % NTOPIC, i)).kind == SK_NOTES) { pageShot(("k10_" + num(got++)).c_str(), lowUrl(t * 7 % NTOPIC, i), 2600); break; } for (int i = 0; i < 4; i++) pageShot(("new" + num(i)).c_str(), lowUrl(30 + i * 4, 3), 2600); g_online = true; for (int i = 0; i < 6; i++) openW(new AdWin); showW<ChatWin>(); frames(3); shot("ads"); POOL.stop(); LOGT("%s, only the web, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; }   // "web" in obj\autotest
     // every kind of game must be possible to win

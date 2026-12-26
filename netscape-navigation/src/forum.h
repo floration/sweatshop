@@ -42,7 +42,7 @@ static const Board BOARDS[] = {
     { "Computers & Soup", "Merged in 1996, nobody knows why", "computer", "Computers|Cooking|Baud Rates|Keyboards|Calculators|Batteries|Desk Fans|Toasters|Cheese|Cassettes|Y2K|Robots" },
     { "The Unexplained", "Lights, noises, Gary", "ufo", "UFOs|Conspiracies|Bigfoot|Vampires|Skeletons|Fairies|Wolves|Clocks|Magnets|Telephones|Ham Radio|Magic Tricks|Gardens" },
     { "Buying & Selling", "Gravel only, please", "price tag", "" },
-    { "Animals", "No bees (see Bees)", "cat", "Frogs|Hamsters|Cats|Wolves|Dolphins|Fishing|Snails|Octopuses" },
+    { "Animals", "No bees (see Bees)", "cat", "Frogs|Hamsters|Cats|Wolves|Dolphins|Fishing|Snails|Octopuses|Dogs|Horses|Birdwatching|Pigeons|Goats|Dinosaurs" },
     { "Bees", "Bees", "bee", "Bees" },
     { "Off Topic", "What was the topic", "dice", "" },
 };
@@ -146,7 +146,7 @@ static Thread makeThread(int id) {
     // the titles of a board come one after the other, so that no page has the same one twice; the subject is a surprise
     const auto& ideas = ideasFor(t.board); const auto& subjects = subjectsOf(t.board);
     const u32 n = (u32)id % 100000, m = (u32)ideas.size(), step = m % 5 ? 5 : m % 7 ? 7 : 11;
-    const ThreadIdea& idea = ideas[(n * step + n / m * 3 + t.board) % m];
+    const ThreadIdea& idea = ideas[(n * step + t.board) % m];
     t.topic = subjects[g.i((int)subjects.size())];
     const auto things = split(TOPICS[t.topic].things, ',');
     t.thing = things[t.board == BD_ANIMALS ? 0 : g.i((int)things.size())];
