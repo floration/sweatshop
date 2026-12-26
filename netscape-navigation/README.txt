@@ -340,8 +340,10 @@ WHERE THINGS ARE
   src\simp_town.h       its rules, and the map as letters
   src\simp_faces.h      the portraits: 3D heads, one row of numbers for each streamer
   src\simp_city.h       how every building is painted. src\simp_paper.h: the newspaper, its
-                   photos and the title
-  src\epen.h       Epenstein3D: the window and its pages. src\test_epen.h plays it
+                   photos
+  src\simp_title.h      the title: roofs at night, the billboard and Gillian, ray traced
+                   when the game is opened for the first time
+  src\epen.h      Epenstein3D: the window and its pages. src\test_epen.h plays it
   src\epen_words.h      everything anybody says in it, one line each
   src\epen_play.h       the house, the doors, the people walking about, the bot
   src\epen_view.h       the walls and the people on the screen. src\epen_art.h: wall

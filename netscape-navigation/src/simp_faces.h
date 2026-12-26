@@ -124,12 +124,12 @@ struct ScModel {
 
 struct ScPortrait { std::vector<u32> big, small_, soft; };   // soft: before the colors were crushed. Only the newspaper prints from it
 // What a disk had room for: every portrait gets 10 colors of its own, and all that lies between them is a pattern of two
-struct ScCrush {
-    static const int COLORS = 10, STEPS = 4; C4 pal[COLORS];
+template <int COLORS> struct ScCrushT {
+    static const int STEPS = 4; C4 pal[COLORS];
     static float off(C4 a, C4 b) { const float r = a.r - b.r, g = a.g - b.g, l = a.b - b.b; return .9f * r * r + 1.4f * g * g + .7f * l * l; }
     static C4 punch(C4 c) { auto k = [](float v) { v = sat(v); return mixf(v, v * v * (3 - 2 * v), .85f); }; return { k(c.r), k(c.g), k(c.b), 1 }; }   // more contrast first
     int nearest(C4 c) const { int b = 0; for (int i = 1; i < COLORS; i++) if (off(c, pal[i]) < off(c, pal[b])) b = i; return b; }
-    ScCrush(const std::vector<C4>& px) {
+    ScCrushT(const std::vector<C4>& px) {
         std::vector<C4> s; for (size_t i = 0; i < px.size(); i += 3) if (px[i].r + px[i].g + px[i].b > .03f) s.push_back(punch(px[i]));
         pal[0] = { 0, 0, 0, 1 }; std::vector<float> d(s.size()); for (size_t i = 0; i < s.size(); i++) d[i] = off(s[i], pal[0]);
         for (int k = 1; k < COLORS; k++) { size_t m = 0; for (size_t i = 1; i < s.size(); i++) if (d[i] > d[m]) m = i; pal[k] = s.empty() ? pal[0] : s[m]; for (size_t i = 0; i < s.size(); i++) d[i] = std::min(d[i], off(s[i], pal[k])); }
@@ -145,6 +145,7 @@ struct ScCrush {
         static const int M[4] = { 0, 2, 3, 1 }; const C4 o = M[(y & 1) * 2 + (x & 1)] < N ? pal[B] : pal[A]; return (u32)(o.r * 255 + .5f) << 16 | (u32)(o.g * 255 + .5f) << 8 | (u32)(o.b * 255 + .5f);
     }
 };
+using ScCrush = ScCrushT<10>;
 static C4 scSkinned(const ScModel& M, PHit h, V3 p, V3 n) {
     const ScFace& f = M.f; C4 a, b, c; float shine = .5f, tight = 26; auto three = [&](u32 x, u32 y, u32 z) { a = hex(x); b = hex(y); c = hex(z); };
     switch (h.m) {

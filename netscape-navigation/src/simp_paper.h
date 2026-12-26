@@ -1,4 +1,4 @@
-// simp_paper.h - SimpCity 2027: the newspaper with its photos, and the picture of the title. Painted once, then only copied.
+// simp_paper.h - SimpCity 2027: the newspaper with its photos. Painted once, then only copied.
 #pragma once
 
 static const int SC_W = 632, SC_H = 400;                     // the screen of the game
@@ -66,32 +66,3 @@ struct ScPage {
         int q = side(colX(3), y, SC_POLITICS[p.politics], foot); filler(colX(3), q + 6, COL, foot, p.day + 3); q = side(colX(4), y, SC_POP[p.pop], foot); filler(colX(4), q + 6, COL, foot, p.day + 4);
     }
 };
-
-// ------------------------------------------------------------------ the title
-static void scLetters(int x, int y, const str& s, int size, int deep, std::initializer_list<u32> front, u32 side) {   // letters made of a thick plate
-    Face& F = face(TF_IMPACT, size); const int w = textW(F, s) + 8, h = F.h; std::vector<u32> m((size_t)w * h, 0); { ScPaint b(m, w, h); text(F, 2, 0, s, 1); } auto on = [&](int i, int j) { return i >= 0 && j >= 0 && i < w && j < h && m[(size_t)j * w + i]; };
-    int top = h, foot = 0; for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (on(i, j)) { top = std::min(top, j); foot = std::max(foot, j); }
-    for (int k = deep; k > 0; k--) for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (on(i, j)) dot1(x + i - k, y + j + k, k == deep ? 0u : mixu(side, 0, .65f * k / deep));
-    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (on(i, j)) { const bool lit = !on(i - 1, j) || !on(i, j - 1) || !on(i - 1, j - 1), dim = !on(i + 1, j) || !on(i, j + 1); dot1(x + i, y + j, lit ? 0xFFFFFFu : dim ? mixu(side, 0, .5f) : shadeOf((float)(j - top) / std::max(1, foot - top), front, x + i, y + j)); }
-}
-static const Box SC_BOARD = { 226, 34, 386, 214 };           // the billboard
-static void scTitle(const ScPortrait& face_) {
-    for (int y = 0; y < SC_H; y++) for (int x = 0; x < SC_W; x++) dot1(x, y, shadeOf(y / 330.f, { 0x020210, 0x080838, 0x141468, 0x4030A0, 0xA04890 }, x, y)); for (int i = 0; i < 170; i++) { const int x = hash2(i, 1, 5) % SC_W, y = hash2(i, 2, 5) % 230; dot1(x, y, i % 3 ? 0x9098D0 : 0xFFFFFF); if (i % 23 == 0) { dot1(x - 1, y, 0x6068B0); dot1(x + 1, y, 0x6068B0); dot1(x, y - 1, 0x6068B0); dot1(x, y + 1, 0x6068B0); } }
-    static const float BEAM[][3] = { { 70, -60, 26 }, { 250, 150, 34 }, { 420, 640, 30 }, { 560, 380, 22 } }; for (auto& b : BEAM) for (int y = 0; y < 300; y++) { const float t = y / 300.f, m = mixf(b[1], b[0], t), w = mixf(b[2], 3, t); for (int x = (int)(m - w); x <= m + w; x++) if (SF->c.in(x, y)) { u32& q = SF->p[y * SC_W + x]; const float k = (1 - fabsf(x - m) / w) * .42f; q = mixu(q, 0x70A0FF, floorf(k * 8 + hashf(x & 3, y & 3, 2)) / 8); } }
-    for (int r = 0; r < 3; r++) for (int i = 0, x = -10; x < SC_W; i++) {   // the city, far away and closer
-        const int w = 22 + hash2(i, r, 9) % 26, h = 40 + hash2(i, r, 10) % 70 - r * 14, y = 266 + r * 34 - h; const u32 c = r == 0 ? 0x281C58 : r == 1 ? 0x1C1440 : 0x120C28; fillB(x, y, w, SC_H - y, c); fillB(x, y, w, 1, mixu(c, 0xB080F0, .45f)); fillB(x + w - 3, y, 3, SC_H - y, mixu(c, 0, .4f));
-        for (int v = y + 5; v < y + h + 20; v += 6) for (int u = x + 3; u < x + w - 5; u += 5) if (hash2(u, v, r) % 5 < 2) fillB(u, v, 2, 3, r == 2 ? 0xF8D860 : r ? 0xB08850 : 0x685088); if (hash2(i, r, 12) % 4 == 0) { fillB(x + w / 2, y - 14, 1, 14, c); dot1(x + w / 2, y - 15, 0xFF3030); } x += w + (r == 2 ? hash2(i, r, 11) % 14 : 0); }
-    // it stands between the houses. It is the size of a hospital
-    const float cx = 112, cy = 124; for (int s : { -1, 1 }) { path({ { cx, 216 }, { cx + s * 74.f, 398 } }, 0x08080C, 9); path({ { cx - 2, 216 }, { cx + s * 74.f - 2, 398 } }, 0x606078, 3); } path({ { cx, 206 }, { cx, 392 } }, 0x08080C, 9); path({ { cx - 2, 206 }, { cx - 2, 392 } }, 0x8080A0, 3); fillB((int)cx - 9, 224, 18, 12, 0x181820); fillB((int)cx - 9, 224, 18, 2, 0x9090B0);
-    for (int j = -112; j <= 112; j++) for (int i = -112; i <= 112; i++) {
-        const float r = hypotf((float)i, (float)j); const int x = (int)cx + i, y = (int)cy + j; if (!SF->c.in(x, y)) continue; u32& q = SF->p[y * SC_W + x];
-        if (r < 74) { const int a = i + SC_FACE / 2, b = j + SC_FACE / 2 - 2; if (a >= 0 && b >= 0 && a < SC_FACE && b < SC_FACE) q = face_.big[(size_t)b * SC_FACE + a]; } else if (r < 78 || (r > 98 && r < 102)) q = i + j < 0 ? 0xA8A8C0 : 0x383848; else if (r <= 98) { const float k = 1 - fabsf(r - 88) / 10; q = shadeOf(k * 1.7f, { 0xE89858, 0xFFE0A0, 0xFFFFFF }, x, y); if (fmodf(atan2f((float)j, (float)i) * 180 / 3.14159f + 360, 15) < 1.2f) q = 0xE8B070; } else if (r < 112) q = mixu(q, 0xFFD890, floorf((112 - r) / 10 * .5f * 6 + hashf(x & 3, y & 3, 4)) / 6);
-    }
-    // the roof, seen from above, and the board on it
-    area({ { 196, 336 }, { 632, 312 }, { 632, 400 }, { 178, 400 } }, 0x584850); area({ { 196, 336 }, { 632, 312 }, { 632, 317 }, { 196, 341 } }, 0x907880); area({ { 196, 336 }, { 201, 336 }, { 184, 400 }, { 178, 400 } }, 0x907880); for (int i = 0; i < 900; i++) { const int x = 200 + hash2(i, 5, 5) % 430, y = 345 + hash2(i, 6, 5) % 55; dot1(x, y, i & 1 ? 0x483840 : 0x685860); }
-    const Box b = SC_BOARD; for (int x : { b.x + 26, b.x + b.w / 2 - 4, b.x + b.w - 34 }) { fillB(x, b.y + b.h, 8, 86, 0x282830); fillB(x, b.y + b.h, 2, 86, 0x9898A8); path({ { x + 4.f, b.y + b.h + 4.f }, { x + 44.f, b.y + b.h + 78.f } }, 0x383840, 3); } fillB(b.x + 10, b.y + b.h + 34, b.w - 20, 3, 0x484850);
-    fillB(b.x - 9, b.y + 9, b.w, b.h, 0x08080C); bevel(b.x, b.y, b.w, b.h, false, 0x9C2020); for (int y = b.y + 14; y < b.y + b.h - 14; y++) for (int x = b.x + 14; x < b.x + b.w - 14; x++) dot1(x, y, shadeOf((y - b.y) / (float)b.h, { 0x000018, 0x101050, 0x3028A0 }, x, y)); lineB(b.x + 13, b.y + 13, b.w - 26, b.h - 26, 0x400808);
-    { Face& F = face(TF_IMPACT, 90); const str a = "SIMPCITY"; scLetters(b.x + (b.w - textW(F, a)) / 2 + 2, b.y + 10, a, 90, 7, { 0xFFF060, 0xFF9020, 0xE82010, 0xA00810 }, 0xB02008); } { Face& F = face(TF_IMPACT, 84); const str a = "2027"; scLetters(b.x + (b.w - textW(F, a)) / 2 + 4, b.y + 100, a, 84, 7, { 0xFFFFFF, 0xA8C0E0, 0x405890, 0xC8E0FF }, 0x586890); }
-    // the people who paid for it
-    for (int i = 0; i < 9; i++) { const float x = 232.f + i * 43 + hash2(i, 1, 3) % 14, y = 352.f + hash2(i, 2, 3) % 20; for (int k = -8; k <= 10; k++) ditherB((int)x + k, (int)y + 25, 1, 3, 0x201820); fillB((int)x - 4, (int)y + 14, 3, 13, 0x101018); fillB((int)x + 2, (int)y + 14, 3, 13, 0x101018); static const u32 T[] = { 0x506080, 0x704838, 0x486050, 0x685070 }; fillB((int)x - 5, (int)y + 1, 11, 14, T[i % 4]); fillB((int)x - 5, (int)y + 1, 2, 14, mixu(T[i % 4], 0xFFFFFF, .3f)); disc(x, y - 4, 4, 5, 0xC89878); disc(x, y - 6, 4, 3.4f, i % 3 ? 0x302018 : 0xC89878); path({ { x + 5, y + 4 }, { x + 10, y - 6 } }, T[i % 4], 3); fillB((int)x + 9, (int)y - 13, 5, 8, 0x101010); fillB((int)x + 10, (int)y - 12, 3, 6, 0x90E0FF); }
-}

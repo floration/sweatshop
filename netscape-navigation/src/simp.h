@@ -5,18 +5,21 @@
 #include "simp_faces.h"
 #include "simp_city.h"
 #include "simp_paper.h"
+#include "simp_title.h"
 
 // What has to be painted before one can play. A thread does it while the window says so. The portraits stay for the next time.
 struct ScArt {
-    ScCity city; std::vector<u32> title = std::vector<u32>((size_t)SC_W * SC_H, 0); std::atomic<int> done{ 0 }; std::atomic<bool> ok{ false }; double ms = 0;
+    static const int ALL = SC_GIRLS + 3;                     // the title takes as long as three portraits
+    ScCity city; std::atomic<int> done{ 0 }; std::atomic<bool> ok{ false }; double ms = 0, titleMs = 0;
     static std::vector<ScPortrait>& faces() { static std::vector<ScPortrait> f(SC_GIRLS); return f; }
+    static ScTitlePic& title() { static ScTitlePic t; return t; }
 };
 static std::shared_ptr<ScArt> scPaintAll(const ScTown& t) {
     auto a = std::make_shared<ScArt>();
     a->city.make(t);
     std::thread([a] {
-        static std::mutex one; static bool had = false; { std::lock_guard<std::mutex> l(one); const double t0 = nowMs(); if (!had) for (int i = 0; i < SC_GIRLS; i++) { ScArt::faces()[i] = scPortrait(i); a->done = i + 1; } had = true; a->ms = nowMs() - t0; }
-        a->done = SC_GIRLS; a->ok = true;
+        static std::mutex one; static bool had = false; { std::lock_guard<std::mutex> l(one); const double t0 = nowMs(); if (!had) for (int i = 0; i < SC_GIRLS; i++) { ScArt::faces()[i] = scPortrait(i); a->done = i + 1; } const double t1 = nowMs(); if (!had) ScArt::title() = scTitle(); had = true; a->ms = t1 - t0; a->titleMs = nowMs() - t1; }
+        a->done = ScArt::ALL; a->ok = true;
     }).detach();
     return a;
 }
@@ -179,10 +182,12 @@ struct SimpWin : Win {
     void noteSheet() { const auto l = wrapText(UI(), noteText, 310); const Box b = frame(400, 86 + (int)l.size() * 15, noteHead); drawIco(noteIcon, b.x + 16, b.y + 30, 1); int y = b.y + 32; for (auto& s : l) { ut(b.x + 66, y, s); y += 15; } if (btn(b.x + b.w / 2 - 40, b.y + b.h - 34, 80, 24, "OK")) sheet = NONE; }
 
     // ---- the screen
-    void bulbs() const { const Box b = SC_BOARD; int n = 0; auto one = [&](int x, int y) { const bool on = (n++ + (int)(life * 6)) % 3 != 0; disc((float)x, (float)y, 3.2f, 3.2f, on ? 0xFFE060 : 0x704018); if (on) { dot1(x, y, 0xFFFFFF); dot1(x - 1, y - 1, 0xFFFFFF); } }; const int kx = 24, ky = 13; for (int i = 0; i < kx; i++) one(b.x + 7 + i * (b.w - 14) / kx, b.y + 7); for (int i = 0; i < ky; i++) one(b.x + b.w - 7, b.y + 7 + i * (b.h - 14) / ky); for (int i = 0; i < kx; i++) one(b.x + b.w - 7 - i * (b.w - 14) / kx, b.y + b.h - 7); for (int i = 0; i < ky; i++) one(b.x + 7, b.y + b.h - 7 - i * (b.h - 14) / ky); }
+    void bulbs() const {                                     // around the billboard: yellow, red, and one that is out
+        int n = 0; for (auto& b : ScArt::title().bulbs) { const int k = (n++ + (int)(life * 6)) % 3; static const u32 C[] = { 0xF8D820, 0xE81830, 0x501810 }, LOW[] = { 0xB06808, 0x700818, 0x200808 }; disc(b.x, b.y + .5f, b.r + .8f, b.r + .8f, 0x100408); disc(b.x, b.y, b.r, b.r, LOW[k]); disc(b.x - .5f, b.y - .6f, b.r * .74f, b.r * .74f, C[k]); dot1((int)(b.x - b.r * .35f), (int)(b.y - b.r * .45f), k == 2 ? 0xB09088 : 0xFFFFFF); if (k < 2) dot1((int)(b.x - b.r * .35f) + 1, (int)(b.y - b.r * .45f), 0xFFFFFF); }
+    }
     void paint(bool act, float dt) {
-        if (page == LOAD) { fillB(0, 0, SC_W, SC_H, 0x000018); const str a = "Reticulating streamers"; ut((SC_W - textW(UI(), a)) / 2, 180, a, 0xC0C8F0); sink(216, 200, 200, 14); fillB(217, 201, 198 * art->done / SC_GIRLS, 12, 0xE03060); return; }
-        if (page == TITLE) { px = art->title; bulbs(); if (fmodf(life, 1.2f) < .8f) { const str a = "Press any key"; const int x = 420 - textW(UIB(), a) / 2; fillB(x - 8, 268, textW(UIB(), a) + 16, 18, 0x100818); ut(x, 271, a, 0xFFFFFF, true); } return; }
+        if (page == LOAD) { fillB(0, 0, SC_W, SC_H, 0x000018); const str a = "Reticulating streamers"; ut((SC_W - textW(UI(), a)) / 2, 180, a, 0xC0C8F0); sink(216, 200, 200, 14); fillB(217, 201, 198 * art->done / ScArt::ALL, 12, 0xE03060); return; }
+        if (page == TITLE) { px = ScArt::title().px; bulbs(); auto say = [](int x, int y, const str& a, u32 c) { for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) ut(x + i, y + j, a, 0, true); ut(x, y, a, c, true); }; say(238, SC_H - 17, "(C)1997 MAXED OUT", 0xC0C0D0); if (fmodf(life, 1.2f) < .8f) { const str a = "Press any key"; say(SC_W - 8 - textW(UIB(), a), SC_H - 17, a, 0xFFFFFF); } return; }
         const Inp real = IN_; if (sheet != NONE || !act) IN_.press = false; map(act, dt); toolbox(act); if (sheet == NONE) footer(); IN_ = real; if (!act) IN_.press = false;
         if (sheet == GIVE) giveSheet(); else if (sheet == SELL) sellSheet(); else if (sheet == BOOKS) bookSheet(); else if (sheet == NOTE) noteSheet();
         if (sheet == PAPER && news) { const float k = sat(newsT / .22f); if (k >= 1) px = news->px; else { const int nw = (int)(SC_W * k), nh = (int)(SC_H * k); for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) dot1((SC_W - nw) / 2 + x, (SC_H - nh) / 2 + y, news->px[(size_t)(y * SC_H / nh) * SC_W + x * SC_W / nw]); } }
@@ -195,7 +200,7 @@ struct SimpWin : Win {
         if (sheet != NONE) { if (keyHit(VK_ESCAPE) || (sheet == NOTE && keyHit(VK_RETURN))) { sheet = NONE; if (lift >= 0) look(18, 18); } else if (sheet == GIVE) { if (keyHit(VK_LEFT)) { who = (who + SC_GIRLS - 1) % SC_GIRLS; thanks.clear(); } if (keyHit(VK_RIGHT)) { who = (who + 1) % SC_GIRLS; thanks.clear(); } } }
     }
     void run(Box c, bool act) override {
-        const float dt = std::min(g_dt, .1f); int nx; at_ = { c.x, c.y + 20, SC_W, SC_H }; auto me = [] { return findW<SimpWin>(); }; if (page == LOAD && art->ok) { { ScPaint b(art->title, SC_W, SC_H); scTitle(ScArt::faces()[0]); } page = TITLE; life = 0; } const bool play = page == CITY;
+        const float dt = std::min(g_dt, .1f); int nx; at_ = { c.x, c.y + 20, SC_W, SC_H }; auto me = [] { return findW<SimpWin>(); }; if (page == LOAD && art->ok) { page = TITLE; life = 0; } const bool play = page == CITY;
         if (barWord(c.x + 2, c.y + 1, "Game", nx)) openMenu(c.x + 2, c.y + 19, { { "New city (it is the same one)", play ? std::function<void()>([me] { if (auto* m = me()) m->restart(); }) : nullptr }, { "Donate", play ? std::function<void()>([me] { if (auto* m = me()) m->openGive(m->who); }) : nullptr }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
         helpWord(nx, c.y + 1, "simp", "SimpCity 2027", "The city is already built. You give money to streamers, that is the whole game.\n\nClick a LIVE sign on the map, or the heart on the left. Drag the map or use the arrow keys to look around. A click on a house tells you about it.\n\nYou get $160 every day and the rent is $280 every seven days. When you run out you can sell your things.\n\nHer home gets better. There is a newspaper every morning, and it has seen you.", nx);
         title = play ? scDate(t.day) + " <SimpCity 2027> " + scDollars(t.money) : "SimpCity 2027";
