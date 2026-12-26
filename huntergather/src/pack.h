@@ -27,14 +27,14 @@ struct Pack {
     int model(const char* n) const { for (u32 i = 0; i < nModels; i++) if (!strncmp(models[i].name, n, 16)) return (int)i; fatal("No model called %s", n); return 0; }
     const Pt& pt(const char* n, int k = 0) const { for (u32 i = 0; i < nPts; i++) if (!strncmp(pts[i].name, n, 16) && k-- == 0) return pts[i]; fatal("No place called %s", n); return pts[0]; }
     int count(const char* n) const { int k = 0; for (u32 i = 0; i < nPts; i++) k += !strncmp(pts[i].name, n, 16); return k; }
-    // pictures are JPEG; Windows itself unpacks them
-    Pic pic(const char* n) {
-        Pic o; if (!wic) { CoInitializeEx(0, COINIT_MULTITHREADED); if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (void**)&wic))) fatal("Windows cannot open pictures (WIC is missing)"); }
-        for (auto& q : pics) if (!strncmp(q.first, n, 16)) {
+    // pictures are JPEG, the player's photos PNG; Windows itself unpacks them
+    Pic pic(const char* n) { Pic o; for (auto& q : pics) if (!strncmp(q.first, n, 16)) { if (!unpack(q.second.first, q.second.second, o)) fatal("Picture %s cannot be read", n); return o; } fatal("No picture called %s", n); return o; }
+    bool unpack(const u8* data, u32 bytes, Pic& o) {
+        if (!wic) { CoInitializeEx(0, COINIT_MULTITHREADED); if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, (void**)&wic))) fatal("Windows cannot open pictures (WIC is missing)"); }
+        {
             IWICStream* s = 0; IWICBitmapDecoder* d = 0; IWICBitmapFrameDecode* fr = 0; IWICFormatConverter* c = 0; UINT w = 0, h = 0; HRESULT r = wic->CreateStream(&s);
-            if (SUCCEEDED(r)) r = s->InitializeFromMemory((BYTE*)q.second.first, q.second.second); if (SUCCEEDED(r)) r = wic->CreateDecoderFromStream(s, 0, WICDecodeMetadataCacheOnDemand, &d); if (SUCCEEDED(r)) r = d->GetFrame(0, &fr); if (SUCCEEDED(r)) r = wic->CreateFormatConverter(&c); if (SUCCEEDED(r)) r = c->Initialize(fr, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, 0, 0, WICBitmapPaletteTypeCustom); if (SUCCEEDED(r)) r = c->GetSize(&w, &h);
-            if (SUCCEEDED(r)) { o.w = w; o.h = h; o.px.resize((size_t)w * h * 4); r = c->CopyPixels(0, w * 4, (UINT)o.px.size(), o.px.data()); } if (c) c->Release(); if (fr) fr->Release(); if (d) d->Release(); if (s) s->Release(); if (FAILED(r)) fatal("Picture %s cannot be read", n); return o; }
-        fatal("No picture called %s", n); return o;
+            if (SUCCEEDED(r)) r = s->InitializeFromMemory((BYTE*)data, bytes); if (SUCCEEDED(r)) r = wic->CreateDecoderFromStream(s, 0, WICDecodeMetadataCacheOnDemand, &d); if (SUCCEEDED(r)) r = d->GetFrame(0, &fr); if (SUCCEEDED(r)) r = wic->CreateFormatConverter(&c); if (SUCCEEDED(r)) r = c->Initialize(fr, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, 0, 0, WICBitmapPaletteTypeCustom); if (SUCCEEDED(r)) r = c->GetSize(&w, &h);
+            if (SUCCEEDED(r)) { o.w = w; o.h = h; o.px.resize((size_t)w * h * 4); r = c->CopyPixels(0, w * 4, (UINT)o.px.size(), o.px.data()); } if (c) c->Release(); if (fr) fr->Release(); if (d) d->Release(); if (s) s->Release(); return SUCCEEDED(r); }
     }
     float ground(float x, float z) const { float a = clampf((x - x0) / step, 0, nx - 1.001f), b = clampf((z - z0) / step, 0, nz - 1.001f); int i = (int)a, j = (int)b; a -= i; b -= j; const GroundPt* q = g + j * nx + i; return a + b < 1 ? q[0].h + (q[1].h - q[0].h) * a + (q[nx].h - q[0].h) * b : q[nx + 1].h + (q[nx].h - q[nx + 1].h) * (1 - a) + (q[1].h - q[nx + 1].h) * (1 - b); }
     float field(float x, float z, int k) const { int i = (int)clampf((x - x0) / step + 0.5f, 0, nx - 1.0f), j = (int)clampf((z - z0) / step + 0.5f, 0, nz - 1.0f); return g[j * nx + i].f[k] / 127.0f; }

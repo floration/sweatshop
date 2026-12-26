@@ -1,0 +1,55 @@
+HUNTERGATHER, THE PLAN
+
+What the game is meant to become, and in which order. Things marked [x] are in.
+
+RULES THAT DO NOT CHANGE
+- Money comes from selling finds. Nobody pays for the museum, it is run out of
+  the goodwill of your heart. What the museum gives back is its rating.
+- Talking to villagers is optional. They pay better for their own field, they
+  tell you where missing things are, and they restore pieces. Everything can be
+  finished without looking anything up outside the game.
+- Finds belong to 11 wings: Bugs, Sea life, Animals, Plants, Fossils, Rocks,
+  Artifacts, History, Art, Science, Oddities.
+
+1. FIRST CHUNK
+[x] Camera: photos of finds in the wild, shown next to the piece
+[x] Museum rating, 0 to 5 stars, from pieces, their condition and their photos
+[x] No donations
+[x] Four villagers who know things: taxidermist, botanist, archaeologist,
+    antiquarian. Hints, better prices, restoring
+[x] Workbench in the museum: brush the dirt off, finer brushes to buy
+
+2. TIME
+[ ] Day and night, with a clock. Some bugs and fish only at certain hours
+[ ] Weather: rain, fog, storms that wash things ashore
+[ ] Four seasons, with their own finds and their own look
+[ ] Photos count more in the right light
+
+3. WINGS THAT HOLD A COLLECTION
+[ ] Halls instead of single rooms: cases, tanks, walls of drawers, with space
+    for 200 and more pieces in each wing. 11 wings make about 2,200 finds
+[ ] Finds made in families (one beetle model, many real species with their own
+    shape, colors, size, place, season and text), or that number is not doable
+[ ] The big empty stand in the hall gets something very big, put together from
+    parts
+[ ] Rating counts how full a wing is, not only its best piece
+
+4. ROOMS WITH THEIR OWN GAME
+[ ] Observatory above the Science wing: set up a telescope, point it, and
+    collect pictures of planets, nebulae and comets. Needs night and clear sky
+[ ] Science lab: find out what an unknown find is, date fossils, cut stones
+[ ] Restoration office: more tools for the bench (chisel for fossils, glue for
+    pots, polish for metal), each one upgraded on its own
+[ ] More rooms, unlocked by rating: greenhouse, aquarium, archive
+
+5. A BIGGER WORLD
+[ ] Bigger places: desert, jungle, snow, a volcano, a city with a flea market
+[ ] Bicycle, truck, motor boat, diving gear, plane
+[ ] Metal detector, for coins, relics and lost things under sand
+[ ] Hunting and tracking for the Animals wing. How it works is still open
+[ ] Things that break in the museum and want repairs
+
+STILL TO BE DECIDED
+- What the weapon is and how hunting should feel: photos and shed parts only,
+  a tranquilizer, or real hunting
+- Whether the clock runs on real time, like Animal Crossing, or faster

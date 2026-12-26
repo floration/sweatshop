@@ -206,7 +206,29 @@ def shadowfish(): V = [(a, b, 0) for a, b in ((-.5, 0), (-.3, .13), (0, .17), (.
 # loose things inside the museum; the rooms themselves are in museum.py
 def plinth(): box((0, 0, .06), (.86, .86, .12), C['stone2']); box((0, 0, .42), (.68, .68, .62), C['stone']); box((0, 0, .76), (.82, .82, .08), C['stone']); lathe([(.36, .8), (.37, .82), (.37, .86), (.34, .88)], C['wood2'], 40); box((0, -.355, .5), (.36, .03, .16), C['brass'])
 def post(): tube([(0, 0, 0), (0, 0, 1)], .028, C['brass'], 10)
-def donation(): box((0, 0, .45), (.62, .5, .9), C['wood']); box((0, 0, .93), (.7, .58, .08), C['wood2']); box((0, -.05, .975), (.3, .05, .02), C['slot']); box((0, -.26, .52), (.4, .03, .3), C['brass']); ball((0, -.28, .52), (.09, .02, .09), C['apple'], 14)
+def guestbook():  # visitors write down what they think
+    box((0, 0, .04), (.52, .46, .08), C['wood2']); box((0, 0, .10), (.36, .32, .05), C['wood']); box((0, .02, .52), (.13, .13, .84), C['wood']); box((0, .02, .92), (.22, .2, .07), C['wood2'])
+    with I.at(T(0, 0, 1.02), R(24, 'X')):
+        box((0, 0, 0), (.70, .50, .05), C['wood2']); box((0, -.245, .035), (.70, .02, .05), C['wood']); box((0, 0, .035), (.60, .40, .02), C['carpet'])
+        for s in (-1, 1):
+            I.grid(lambda u, v: (s * (.004 + .275 * u), -.185 + .37 * v, .050 + .034 * math.sin(min(1, u * 1.5 + .12) * pi * .82)), 9, 2, C['white'], thick=(0, 0, -.004))
+            for k in range(6): box((s * (.155 + (.02 if k % 3 == 2 else 0)), .13 - k * .05, .088 - (.004 if k % 2 else .005)), (.16 - (.04 if k % 3 == 2 else 0), .009, .004), C['black'])
+        box((.03, -.02, .092), (.012, .40, .006), C['band']); tube([(.24, .02, .100), (.33, .17, .16)], [.006, .011], C['gold'], 8)
+def workbench():  # the office: brushes, a lamp, and a mat where the piece stands
+    Mu.table(0, 0, 2.1, .85, .95); box((0, -.30, .82), (1.7, .06, .16), C['wood2']); [ball((x, -.345, .82), .025, C['brass'], 10) for x in (-.5, .5)]; box((0, -.02, .958), (.86, .62, .016), C['camb']); box((0, -.02, .960), (.80, .56, .016), C['w3'])
+    with I.at(T(-.78, .16, .95)):
+        lathe([(.005, 0), (.09, 0), (.10, .02), (.10, .19), (.09, .20), (.085, .185), (.005, .18)], C['clay'], 24)
+        for x, y, h, c in ((-.03, .01, .40, 'redb'), (.03, -.02, .46, 'gold'), (.0, .035, .43, 'w1'), (.045, .03, .36, 'wood')): tube([(x, y, .15), (x * 2.2, y * 1.6, h)], .010, C[c], 8); lathe_at_(x * 2.35, y * 1.7, h, C['steel'], C['bone2'])
+    with I.at(T(-.74, -.20, .95), R(24)): box((0, 0, .03), (.30, .20, .06), C['linen']); box((.01, 0, .075), (.27, .18, .03), C['linen'])
+    with I.at(T(.74, -.16, .95), R(-14)): box((0, 0, .09), (.40, .24, .18), C['redb']); box((0, 0, .19), (.42, .26, .03), C['steel']); tube(curve([(-.09, 0, .20), (-.07, 0, .27), (.07, 0, .27), (.09, 0, .20)], 4), .013, C['camb'], 8)
+    with I.at(T(.72, .24, .95)): lathe([(.13, 0), (.13, .02), (.03, .035), (.004, .036)], C['iron2'], 24); tube(curve([(0, 0, .03), (.10, 0, .36), (-.06, -.03, .66)], 6), .014, C['iron2'], 8); st.B.push(T(-.13, -.06, .63) @ R(28, 'Y')); lathe([(.03, .10), (.05, .08), (.135, -.06), (.125, -.06), (.03, .08)], C['w3'], 24); ball((0, 0, -.02), .05, C['lampy'], 12); st.B.pop()
+def lathe_at_(x, y, z, a, b):
+    with I.at(T(x, y, z)): lathe([(.014, -.02), (.016, .02), (.004, .021)], a, 10); ball((0, 0, .045), (.018, .018, .035), b, 10)
+def board():  # holds the photo of the piece, taken where it was found; the photo itself is "sheet"
+    box((0, .035, 1.36), (.88, .02, .68), C['wood2'])
+    for s in (-1, 1): box((s * .43, 0, 1.36), (.06, .07, .72), C['wood']); box((0, 0, 1.36 + s * .33), (.80, .07, .06), C['wood'])
+    tube([(0, .05, .04), (0, .05, 1.1)], .028, C['brass'], 12); lathe([(.24, 0), (.24, .025), (.05, .05), (.035, .10)], C['brass'], 30); box((0, -.045, 1.03), (.20, .012, .035), C['brass'])
+def sheet(): box((0, 0, 0), (.80, .012, .60), C['white'])
 def counterdesk(): box((0, 0, .5), (2.2, .7, 1.0), C['wood']); box((0, 0, 1.03), (2.4, .85, .08), C['wood2']); box((.6, 0, 1.12), (.5, .36, .1), C['carpet'])
 
 # ------------------------------------------------------------------ people: every part hangs from its joint. They look to -y; their right hand is at -x
@@ -218,6 +240,16 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             with at(T(0, .035, .38), R(-15, 'X'), T(0, 0, -1.545)): lathe([(.24, 1.565), (.43, 1.53), (.45, 1.55), (.27, 1.61), (.25, 1.78), (.18, 1.86), (.02, 1.88)], C['hat'], 30); lathe([(.272, 1.60), (.275, 1.63), (.262, 1.68), (.25, 1.69)], C['band'], 30)
         if hat == 'bun': ball((0, .1, .30), (.285, .25, .245), C[hair], 26, .02, 9, 1); ball((0, .2, .56), (.14, .14, .13), C[hair], 18); lathe_ring((0, .17, .47), .10, C['scarf']); [ball((s * .15, -.13, .43), (.14, .13, .085), C[hair], 16) for s in (-1, 1)]
         if hat == 'cap': ball((0, .03, .33), (.29, .28, .20), C['capg'], 26); ball((0, -.27, .345), (.17, .16, .022), C['capg'], 18); ball((0, .03, .53), .03, C['white'], 8)
+        crown = lambda prof, c, tilt=-6: (st.B.push(T(0, .035, .38) @ R(tilt, 'X')), lathe(prof, C[c], 32), st.B.pop())
+        glass = lambda x: tube([(x + .058 * math.cos(q), -.266, .235 + .058 * math.sin(q)) for q in np.linspace(0, 2 * pi, 19)], .009, C['gold'], 6)
+        if hat == 'bowler':
+            crown([(.23, .02), (.35, -.005), (.385, .025), (.36, .042), (.283, .046), (.280, .15), (.225, .25), (.11, .305), (.005, .31)], 'tweed'); crown([(.284, .048), (.288, .060), (.286, .095), (.280, .10)], 'wine')
+            for s in (-1, 1): tube(curve([(s * .008, -.262, .140), (s * .055, -.266, .124), (s * .105, -.245, .138), (s * .135, -.222, .165)], 4), .019, C[hair], 10); ball((s * .137, -.221, .168), .019, C[hair], 10)
+        if hat == 'kerchief':
+            ball((0, .065, .295), (.290, .262, .235), C['w8'], 28); ball((0, .29, .20), (.07, .05, .06), C['w8'], 12); [ball((0, .31 - i * .006, .13 - i * .075), (.062 - i * .006, .055 - i * .005, .058), C[hair], 14) for i in range(4)]; glass(-.095); glass(.095); tube([(-.037, -.268, .24), (.037, -.268, .24)], .008, C['gold'], 6)
+            with I.at(T(.17, -.17, .43), R(20, 'Y')): [ball((.045 * math.cos(q), -.01, .045 * math.sin(q)), (.030, .016, .030), C['white'], 10) for q in np.linspace(0, 2 * pi, 6)[:5]]; ball((0, -.022, 0), (.024, .016, .024), C['gold'], 10)
+        if hat == 'pith': crown([(.23, .03), (.38, -.045), (.415, -.040), (.405, -.018), (.30, .045), (.287, .13), (.235, .225), (.12, .285), (.005, .295)], 'khaki'); crown([(.299, .046), (.303, .058), (.297, .092), (.290, .096)], 'band'); crown([(.03, .29), (.035, .31), (.004, .325)], 'khaki')
+        if hat == 'top': crown([(.23, .02), (.345, -.005), (.37, .022), (.345, .034), (.268, .036), (.255, .10), (.262, .33), (.268, .36), (.255, .372), (.005, .374)], 'camb', -7); crown([(.268, .038), (.270, .046), (.262, .095), (.257, .10)], 'wine', -7); glass(.095); tube([(.153, -.262, .225), (.20, -.235, .10), (.19, -.22, .0)], .006, C['gold'], 6); ball((0, -.225, .055), (.085, .05, .075), C[hair], 16); [tube(curve([(s * .006, -.262, .138), (s * .05, -.262, .125), (s * .095, -.242, .115)], 4), .017, C[hair], 8) for s in (-1, 1)]
         if hat == 'curls':
             for i in range(26): t = i / 26; z = .16 + .34 * t; r = .27 * math.sqrt(max(.02, 1 - ((z - .24) / .32) ** 2)); a = i * 2.39996; y = r * math.sin(a) + .06; (y > -.02 or z > .40) and ball((r * math.cos(a), y, z), .098, C[hair], 12)
     def torso():
@@ -230,6 +262,11 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             with at(T(.32, -.02, .56), R(8, 'Y')): box((0, 0, 0), (.13, .32, .26), C['bag']); box((.07, 0, .05), (.03, .33, .17), C['wood2'])
             with at(T(-.08, -.17, 1.06), R(-8, 'Y')): box((0, -.03, -.03), (.09, .04, .24), C['scarf'])
         if extra == 'apron': lathe([(.31, .40), (.315, .56), (.262, .8), (.262, .84)], C['skirt'], 26); grid_apron(); lathe([(.262, .80), (.27, .82), (.258, .86)], C['apron'], 26)
+        VEST = [(.287, .50), (.314, .56), (.265, .8), (.245, .98), (.232, 1.05)]; strap = lambda c: tube([((np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.cos(math.radians(a)), (np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.sin(math.radians(a)), z) for a, z in zip(np.interp(np.linspace(0, 12, 61), range(13), [182, 212, 240, 268, 296, 322, 346, 370, 396, 424, 454, 483, 510]), np.interp(np.linspace(0, 12, 61), range(13), [1.150, 1.12, 1.04, .93, .82, .73, .66, .66, .72, .81, .92, 1.03, 1.12]))], .019, C[c], 8)
+        if extra == 'vest': lathe(VEST, C['tweed'], 28); [ball((0, -.258 - .02 * (z < .75), z), .018, C['gold'], 10) for z in (.68, .79, .90)]; box((-.13, -.215, .93), (.09, .03, .07), C['wine']); ball((0, -.215, 1.10), (.06, .04, .035), C['wine'], 12); ball((0, -.225, 1.10), (.022, .03, .022), C['wine'], 10)
+        if extra == 'garden': lathe([(.31, .40), (.318, .56), (.266, .8), (.264, .84)], C['pants'], 28); grid_apron('w3'); lathe([(.266, .80), (.274, .82), (.262, .86)], C['w3'], 26); box((0, -.335, .62), (.24, .035, .13), C['frond2']); [tube([(x, -.345, .66), (x * 1.4, -.355, .78)], .010, C[c], 8) for x, c in ((-.05, 'redb'), (.03, 'wood2'))]; lathe([(.13, 1.13), (.17, 1.17), (.165, 1.21), (.11, 1.24)], C['white'], 20)
+        if extra == 'digger': lathe([(.300, .60), (.308, .63), (.294, .67)], C['bag'], 26); box((0, -.300, .635), (.08, .03, .07), C['gold']); strap('bag'); [box((s * .11, -.215 - .012 * (s > 0), .96), (.10, .035, .10), C['khaki']) for s in (-1, 1)]; lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['w6'], 20); st.B.push(T(.33, -.02, .56) @ R(8, 'Y')); box((0, 0, 0), (.12, .28, .22), C['bag']); box((.065, 0, .04), (.02, .29, .14), C['wood2']); st.B.pop()
+        if extra == 'dealer': lathe([(.375, .34), (.335, .50), (.312, .57), (.300, .60)], C[coat], 28); ball((0, -.205, 1.09), (.075, .05, .06), C['white'], 14); ball((0, -.230, 1.02), (.05, .035, .055), C['white'], 14); [ball((0, -.262 - .012 * (z < .8), z), .018, C['gold'], 10) for z in (.72, .82, .92)]; tube(curve([(0, -.275, .76), (.07, -.285, .70), (.15, -.245, .77)], 4), .009, C['gold'], 6); box((-.13, -.215, .94), (.075, .03, .06), C['w8'])
         if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
         if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
     def capsule(z0, r0, z1, r1, c, n=24):  # one skin from the lower ball to the upper one, so nothing shows at the joints
@@ -250,9 +287,9 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         tube(curve([(.002, -.045, -.235), (-.010, -.078, -.268), (-.022, -.090, -.312)], 3), .0195, C[skin], 8); ball((-.022, -.090, -.312), .0195, C[skin], 8)
     for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5)
 def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
-def grid_apron():
+def grid_apron(col='apron'):
     def f(u, v): a = math.radians(-52 + 104 * u) - pi / 2; z = .44 + .66 * v; r = np.interp(z, [.40, .56, .8, .98, 1.12], [.322, .327, .275, .243, .224]) + .004; k = 1 if z < .84 else .55; a = -pi / 2 + (a + pi / 2) * k; return (r * math.cos(a), r * math.sin(a), z)
-    I.grid(f, 15, 12, C['apron'])
+    I.grid(f, 15, 12, C[col])
 
 # ------------------------------------------------------------------ where everything stands
 INST = []; RECT = []; PTS = []
@@ -313,7 +350,7 @@ def layout():
     for x, y in ((-3.4, -1.), (9, 1.5), (-20, 13), (33, 1)): put('rock2', x, y, rnd.uniform(0, 360), .8, .5)
     for x, y, n, s, a in ((-60, 150, 'isle1', 38, 0), (-10, 210, 'isle2', 30, 20), (90, 170, 'isle1', 34, 40), (150, 120, 'isle2', 40, 0), (-150, 40, 'isle1', 32, 80), (30, -190, 'isle2', 44, 10), (170, -70, 'isle1', 30, 70), (-120, -120, 'isle2', 34, 50)): put(n, x, y, a, s, 0, z=-.6)
     # the museum: the hall at x = 300, then a wing every 40 meters. Never seen together, one walks through a fade
-    H = 300.; q = lambda n, x, y, yaw=0: put(n, x, y, yaw, 1, 0, 'hall', z=0); block = lambda x, y, r: PTS.append(('block', x, 0, -y, r)); q('hall', H, 0); q('emblems', H, 0); q('donation', H + 2.9, -3.7); PTS.append(('hall', H, 0, 0, 0)); PTS.append(('exit', H, 0, 5.6, 0)); PTS.append(('donation', H + 2.9, 0, 3.7, 0)); block(H + 2.9, -3.7, .45)
+    H = 300.; q = lambda n, x, y, yaw=0: put(n, x, y, yaw, 1, 0, 'hall', z=0); block = lambda x, y, r: PTS.append(('block', x, 0, -y, r)); q('hall', H, 0); q('emblems', H, 0); q('guestbook', H + 2.9, -3.7); wa = math.radians(20); q('workbench', H - 6.4, -2.2, 20); PTS.append(('work', H - 6.4, .966, 2.2, wa)); [block(H - 6.4 + k * math.cos(wa), -2.2 + k * math.sin(wa), .48) for k in (-.72, 0, .72)]; PTS.append(('hall', H, 0, 0, 0)); PTS.append(('exit', H, 0, 5.6, 0)); PTS.append(('guestbook', H + 2.9, 0, 3.7, 0)); block(H + 2.9, -3.7, .45)
     a = math.radians(76); dx, dy = 8.1 * math.sin(a), 8.1 * math.cos(a); q('desk', H + dx, dy, -76); PTS.append(('desk', H + dx, 0, -dy, 0)); [block(H + dx + k * math.cos(a), dy - k * math.sin(a), .5) for k in (-.8, 0, .8)]; block(H, 0, 1.75); block(H - 2.12, 8.46, .22); [block(H + s * 9.1, .35, .4) for s in (-1, 1)]
     for a in Mu.ANGLE: b = math.radians(a); PTS.append(('wdoor', H + Mu.RH * math.sin(b), 0, -Mu.RH * math.cos(b), -b))
     PTS.append(('wdoor', H - 1.1, Mu.LAND, -Mu.Y0, 0)); PTS.append(('wdoor', H - 1.1, 0, -Mu.Y0, 0))
@@ -347,7 +384,7 @@ def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart
         with at(R(turn, 'Y'), S(*k)): f()
     return g
 def icons():
-    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 7; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [(tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0))]
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 7; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))]
     cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
     for i, (f, pose) in enumerate(cells):
         keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
@@ -365,13 +402,14 @@ def main():
     st.LOW = False; sc = st.reset()
     marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
     model('museum', museum); model('cottage1', cottage('wall', 'roof')); model('cottage2', cottage('wall2', 'roof')); model('stall', stall); model('dock1', dock(30), ground=False); model('dock2', dock(26), ground=False); model('dock3', dock(14), ground=False); model('boat', boat, ground=False); model('oar', oar, ground=False, ao=0)
-    for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, donation=donation, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'donation', 'desk', 'bench', 'fence') else 1.2)
+    for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, guestbook=guestbook, workbench=workbench, board=board, sheet=sheet, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'guestbook', 'workbench', 'board', 'sheet', 'desk', 'bench', 'fence') else 1.2)
     model('hall', Mu.hall, ground=False, ao=0); model('emblems', Mu.emblems, ground=False, ao=.2); model('doors', Mu.doors, ground=False, ao=.3); model('gate', Mu.gate, ground=False, ao=0)  # big flat boxes get no ao: their hidden corners would darken whole walls
     for n, (s, d) in zip(Mu.NAMES, Mu.ROOMS): model('s_' + n, s, ground=False, ao=0); flat0(); model('d_' + n, d, n in Mu.LEAFY, ground=False, ao=.7)
     model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
     for n, f in zip(I.NAMES, I.ITEMS): model('i_' + n, f, stand=True, ao=.8)
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')
+    person('taxi', 'linen', 'tweed', 'boot', 'skin', 'rusty', 'bowler', 'vest'); person('bota', 'linen', 'pants', 'w3', 'dskin', 'seed', 'kerchief', 'garden'); person('arch', 'khaki', 'pants', 'bag', 'tan', 'seed', 'pith', 'digger'); person('anti', 'plum', 'camb', 'camb', 'skin', 'silver', 'top', 'dealer')
     layout()
     # the ground: height, what grows there, and how much sky it sees
     x = X0 + np.arange(NX) * STEP; y = Y0 + np.arange(NY) * STEP; X, Y = np.meshgrid(x, y); H = height(X.ravel(), Y.ravel()); F = fields(X.ravel(), Y.ravel()); V = []

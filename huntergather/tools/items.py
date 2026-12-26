@@ -339,4 +339,19 @@ def pick(b='steel2', g='polew', k=1.):
     with at(T(0, -.665, 0)): P = curve([(0, .10, .40 * k), (0, .02, .22 * k), (0, 0, 0), (0, .02, -.22 * k), (0, .10, -.40 * k)], 5); m = len(P); tube(P, [(.036 * (1 - abs(2 * i / (m - 1) - 1) ** 2.2) + .007, .038 * (1 - abs(2 * i / (m - 1) - 1) ** 2.2 * .8) + .004) for i in range(m)], C[b], 10)
 def pick2(): pick('steel', 'redb', 1.15)
 def bobber(): ball((0, 0, 0), (.07, .07, .07), C['redb'], 18, colf=lambda v: C['redb'] if v[2] > 0 else C['white']); tube([(0, 0, .06), (0, 0, .15)], .01, C['white'], 6)
-TOOLS = dict(net=net, net2=net2, rod=rod, rod2=rod2, shovel=shovel, shovel2=shovel2, pick=pick, pick2=pick2)
+C.update({k: hexc(v) for k, v in dict(khaki='b99f66', tweed='6e5a44', linen='ece3cf', wine='7a2f48', plum='5a4a7c', rusty='93502c', silver='c9ccd0', camb='2f3338').items()})
+kind('khaki tweed linen wine plum', 'cloth', 1.4, 'box', 0); kind('camb', 'leather', .5, 'box', .3); kind('silver', 'soft', .5, 'box', .5); W.KEYS = list(C)
+def camera_(big=False):  # .30 wide around the origin, the lens looks to -y
+    top = 'gold' if big else 'steel'; box((0, 0, -.02), (.30, .10, .15), C['camb']); box((0, 0, .072), (.302, .102, .036), C[top]); box((0, 0, .105), (.10, .09, .04), C[top]); box((0, -.047, .107), (.06, .004, .022), C['glass'])
+    with at(T(-.10, 0, .088)): lathe([(.026, 0), (.026, .020), (.004, .022)], C['redb'], 16)
+    with at(T(.10, 0, .088)): lathe([(.034, 0), (.034, .016), (.004, .018)], C['camb'], 18)
+    l = .13 if big else .065
+    with at(T(0, -.045, -.018), R(90, 'X')): lathe([(.004, 0), (.074, 0), (.074, .022), (.066, .026), (.066, l), (.058, l + .006), (.050, l), (.047, l - .014), (.004, l - .014)], C['camb'], 28); lathe([(.0675, l - .022), (.0700, l - .020), (.0700, l - .008), (.0675, l - .006)], C[top], 28); lathe([(.046, l - .012), (.030, l - .004), (.004, l)], C['glass'], 24)
+def cam(big=False):  # hangs from the fist by its strap, the lens away from the leg
+    with at(T(0, 0, -.20), R(-90)): camera_(big)
+    tube(curve([(0, .150, -.135), (0, .115, -.050), (0, .048, .0), (0, -.048, .0), (0, -.115, -.050), (0, -.150, -.135)], 4), .011, C['grip'], 8)
+def cam2(): cam(True)
+def brush():
+    with at(R(38, 'Y')): tube([(0, 0, -.7), (0, 0, -.45), (0, 0, .05)], [.035, .06, .045], C['redb'], 14); lathe([(.05, .03), (.075, .06), (.085, .22), (.08, .24)], C['steel'], 20); lathe([(.078, .22), (.11, .40), (.085, .56), (.02, .66)], C['bone2'], 20)
+def star(): prism([(math.sin(a) * r, math.cos(a) * r) for a, r in ((i * pi / 5, .5 if i % 2 == 0 else .225) for i in range(10))], .16, C['gold'])
+TOOLS = dict(net=net, net2=net2, rod=rod, rod2=rod2, shovel=shovel, shovel2=shovel2, pick=pick, pick2=pick2, cam=cam, cam2=cam2)

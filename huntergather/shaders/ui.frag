@@ -1,5 +1,5 @@
 #version 450
-layout(set = 0, binding = 4) uniform sampler2D icons; layout(set = 0, binding = 5) uniform sampler2D font;
+layout(set = 0, binding = 4) uniform sampler2D icons; layout(set = 0, binding = 5) uniform sampler2D font; layout(set = 0, binding = 9) uniform sampler2DArray photos;
 layout(location = 0) in vec2 uv; layout(location = 1) in vec4 c; layout(location = 2) in vec4 k;   // k: half width, half height, corner radius, kind (0 box, 1 letter, 2 picture, 3 soft shadow, 4 box with a sheen, 5 ring)
 layout(location = 0) out vec4 o;
 float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -7,6 +7,7 @@ void main() {
     int m = int(k.w + 0.5); o = c;
     if (m == 1) { float d = texture(font, uv).r, w = fwidth(d) * 0.75; o.a *= smoothstep(0.5 - w, 0.5 + w, d + k.x); return; }
     if (m == 2) { vec4 t = texture(icons, uv); o = vec4(mix(t.rgb, c.rgb, k.x), t.a * c.a); return; }
+    if (m == 6) { o = vec4(texture(photos, vec3(uv, k.x)).rgb, c.a); return; }   // one of the player's photos
     float d = box(uv, k.xy, k.z), w = max(fwidth(d), 0.0001);
     if (m == 3) { o.a *= smoothstep(k.z * 0.9, -k.z * 0.9, d + k.z * 0.6); o.a *= o.a / max(c.a, 0.001); return; }
     if (m == 5) d = abs(d + 1.5) - 1.5;

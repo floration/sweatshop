@@ -1,4 +1,4 @@
-HUNTERGATHER (working title), first small test build
+HUNTERGATHER (working title), early build
 
 You are the curator of an empty museum. Pick things up around town, sell them
 or put them on display, buy better tools and a bigger museum, and end up with
@@ -16,6 +16,7 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Shovel    crossed spots in the ground: fossils, pots, coins
   Rod       fish. Cast near a shadow, wait for the float to go under, then pull
   Pickaxe   the rocks in the quarry: ores and crystals
+  Camera    photos of finds before you pick them up
 
 Each tool has one better version, which gets at things the first one can't.
 The rowboat takes you to an island with finds of its own. There are 37 things to
@@ -28,9 +29,34 @@ up the stairs, Oddities in the basement. All of them are boarded up at first. Yo
 pick which one to open next: the first is free, each further one costs $25 more
 than the last, and the basement stays locked until five others are open.
 Every wing shows one piece for now, and only takes finds that belong there.
-Better pieces bring more money into the donation box; bringing a new one swaps
-it with the old one. "Look at all 11 wings" on the title screen opens a finished
-museum to walk around in, without touching your save.
+Bringing a new one swaps it with the old one. "Look at all 11 wings" on the title
+screen opens a finished museum to walk around in, without touching your save.
+
+Nobody pays to get in. Money comes only from selling finds.
+
+THE RATING
+The museum has up to five stars. Every wing gives up to 100 points: 40 for having
+a piece, up to 30 for its condition and up to 30 for its photo. The guest book in
+the hall lists what is still missing.
+
+  Condition  Clean a piece at the workbench in the hall: hold the left mouse
+             button and scrub until the dirt is gone. A clean piece can then be
+             restored by one of the villagers below, for money. Clean and
+             restored pieces also sell for more.
+  Photo      Take the camera, find one of the same kind out in the world, and get
+             it big and in the middle. One to three stars. The photo stands next
+             to the piece in its wing. Fish come up while you look through the
+             camera, and nothing runs away from it.
+
+PEOPLE WHO KNOW THINGS
+You never have to talk to anybody, but it pays off. Each of them buys things from
+their own field for 25% more than the stall, restores them, and tells you where
+to find the ones you are still missing. The collection book remembers it.
+
+  Taxidermist    bugs, sea life, animals          by the house west of the museum
+  Botanist       plants                           under the apple trees
+  Archaeologist  fossils, rocks, artifacts        on the way to the quarry
+  Antiquarian    history, art, science, oddities  by the house in the east
 
 CONTROLS
                     Keyboard and mouse        Controller
@@ -40,23 +66,30 @@ CONTROLS
   Zoom              mouse wheel
   Interact          E or Space                A
   Use the tool      left click or F           X
-  Pick a tool       1 to 5, Ctrl + wheel      LB RB
+  Pick a tool       1 to 6, Ctrl + wheel      LB RB
   Bag               Tab or I                  Y
   Collection        C                         Back
   Pause             Esc                       Start
   Fullscreen        F11 or Alt + Enter
 
+  With the camera up
+  Look, walk        mouse, WASD               right stick, left stick
+  Take the photo    left click or F           A or X
+  Zoom              mouse wheel               LB RB
+  Put it away       right click, E or Esc     B
+
 Walk into the museum door to go in. The game saves by itself, into
-huntergather.sav next to the exe. Delete that file, or pick New game, to start
-over.
+huntergather.sav next to the exe, and keeps your photos in the photos folder
+there. Delete both, or pick New game, to start over.
 
 The picture has a tilt shift effect, as if it were a photo of a small model:
 sharp around the curator, soft in front and behind. Pause has a button for
 strong, soft or off.
 
 NOT IN YET
-Day and night, the observatory above the Science wing, more than one piece in a
-wing, living animals, seasons, the plane, and more than one island.
+Day and night, weather, seasons, the observatory and the lab, more than one piece
+in a wing, living animals, vehicles, the metal detector and more places. PLAN.txt
+has all of it, in the order it is meant to be built.
 
 BUILDING
 Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
@@ -65,7 +98,8 @@ external libraries. If glslc from the Vulkan SDK is there, the shaders are
 compiled again; otherwise the committed ones in src\spv are used.
 
   src\        the game. items.h has every find and price, game.h the rules,
-              view.inc the camera, poses and menus, tests.h the self-test
+              view.inc the camera, poses and menus, menus.inc the workbench,
+              viewfinder, guest book and villagers, tests.h the self-test
   shaders\    GLSL
   data\       pack.bin: models, the island, textures, icons. Goes into the exe
   tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,

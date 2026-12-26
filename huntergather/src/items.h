@@ -67,13 +67,37 @@ static inline int wingOf(int i) {
 // the piece each wing gets in the test museum
 static const int SAMPLE[WINGS] = { MORPHO, KOI, ANTLER, SUNFLOWER, AMMONITE, AMETHYST, MASK, WATCH, PAINTING, MICROSCOPE, POTATO };
 
-enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, TOOLS };
-enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 8, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE };      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
-struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat
+enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, T_CAM, TOOLS };
+enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 10, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR };      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
+struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the brushes for the workbench
 static const Ware WARE[] = {
     { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
     { "Wide Net", "Reaches further and forgives more.", 250, T_NET, 2, IC_TOOL + 1 }, { "Good Shovel", "Gets through the hard ground on the island.", 300, T_SHOVEL, 2, IC_TOOL + 5 }, { "Strong Rod", "Casts further, and fish hold on for longer.", 320, T_ROD, 2, IC_TOOL + 3 }, { "Steel Pickaxe", "Two hits instead of three, and dark rock too.", 380, T_PICK, 2, IC_TOOL + 7 },
-    { "Rowboat", "Tied up at the long pier. The island is not far.", 800, -1, 1, IC_BOAT },
+    { "Camera", "A photo of a find in the wild goes next to it in the museum.", 60, T_CAM, 1, IC_TOOL + 8 }, { "Zoom Camera", "For the ones that do not let you come close.", 280, T_CAM, 2, IC_TOOL + 9 }, { "Fine Brushes", "For the workbench in the museum. Cleans twice as fast.", 140, -2, 1, IC_BRUSH },
+    { "Rowboat","Tied up at the long pier. The island is not far.", 800, -1, 1, IC_BOAT },
 };
 static const int WARES = sizeof WARE / sizeof WARE[0], W_BOAT = WARES - 1;
-static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" } };
+static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" }, { "h_cam", "h_cam2" } };
+
+// How good a piece is: as found, cleaned at the workbench, restored by somebody who knows how. Better ones sell for more and count for more.
+static const char* STATE[3] = { "As found", "Cleaned", "Restored" };
+static const float STATE_PRICE[3] = { 1.0f, 1.35f, 1.9f };
+static inline int restorePrice(int i) { return 5 + (int)(ITEM[i].value * 0.4f); }
+// The people in town who know about one kind of thing. Nobody has to talk to them. x, z: about where they stand, yaw: where they look
+struct SpecDef { const char *name, *hello, *work; int who; u32 wings; float x, z, yaw; };
+static const SpecDef SPEC[] = {
+    { "Taxidermist", "Anything that crawls, swims or grows antlers, I can make it look alive again.", "set and brushed", 4, 1u << W_BUGS | 1u << W_SEA | 1u << W_ANIMALS, -12.4f, -7.4f, 0.5f },
+    { "Botanist", "Plants are easy. They hold still, and they never argue about the label.", "pressed and preserved", 5, 1u << W_PLANTS, -10.2f, 6.4f, 0.4f },
+    { "Archaeologist", "The deeper it lay, the more I want to see it. Show me what you dug up.", "put back together", 6, 1u << W_FOSSILS | 1u << W_ROCKS | 1u << W_ARTIFACTS, -19.5f, -12.0f, 0.8f },
+    { "Antiquarian", "I buy old, I sell older, and I ask no questions about potatoes.", "repaired and polished", 7, 1u << W_HISTORY | 1u << W_ART | 1u << W_SCIENCE | 1u << W_ODD, 26.6f, -6.2f, -0.4f },
+};
+static const int SPECS = sizeof SPEC / sizeof SPEC[0]; static const float SPEC_PAYS = 1.25f;      // for things from their own field
+static inline int specOf(int item) { for (int s = 0; s < SPECS; s++) if (SPEC[s].wings >> wingOf(item) & 1) return s; return 0; }
+// what they say about a thing nobody has found yet: everything one has to know to get it
+static const char* TIP[ITEMS] = {
+    "Pebbles pile up around the pond in the south east. Just pick one up.", "Any pickaxe will do. Three hits on a rock in the quarry, up in the north west.", "In the same quarry rocks as iron, a little less often.", "Keep breaking quarry rocks. About one in five has it inside.", "Quarry rocks again, one in nine or so. They fill up after two minutes.", "The dark rocks have it, one in the quarry and three on the island. You need the steel pickaxe.",
+    "Shake the apple trees west of the plaza.", "Shake the pear trees south of the plaza.", "It grows under the pines, in the woods to the west.", "Shake a pine, or look under one.", "They stand in the open meadows.", "Row to the island and shake a palm.", "All along the beaches in town.", "On the town's beaches, fewer than shells.", "Only on the island's beaches. You need the rowboat.",
+    "It flies over the meadows. Hold Shift, walk up slowly, and swing the net from two steps away.", "Meadows, in town and on the island. The easy one to net.", "It sits on the two tree stumps, one south of the plaza and one in the west. Sneak, or it is gone.", "Always over the pond. Stand on the pier there and wait for it to stop.", "In the grass, on the ground. It hardly notices you.", "Only on the island, on the ground. Sneak up on it with a net.",
+    "Cast near a shadow in the pond.", "The pond too, less often. It bites fast, so be ready.", "The sea, now and then. Cast from a beach or a pier.", "The sea, seldom. The pull is short, a strong rod helps a lot.", "The sea is full of them.", "Dig where the ground in town is crossed. It is the most common one.", "Crossed spots, in town or on the island.", "Crossed spots. On the island they turn up much more often.",
+    "Crossed spots in town, about one in five.", "Crossed spots, mostly on the island.", "Only on the island, and only with the good shovel. Every third spot or so.", "There is one lying under the pines at any time. After you take it, the next one needs a few minutes.", "Crossed spots in town. Keep digging, it is one in fourteen.", "One washes up on the town's beaches every few minutes. Walk all the way round.", "Somebody keeps losing them in the quarry. Look on the ground between the rocks.", "Crossed spots in town. You will know it when you see it.",
+};

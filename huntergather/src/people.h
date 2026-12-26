@@ -15,7 +15,7 @@ static Pose walking(float phase, float speed) {
 static const vec3 FIST = { 0.028f, -0.29f, 0 }, PALM = { -0.004f, -0.315f, 0 };      // where a pole runs through the fist, and the middle of an open right hand
 
 struct People {
-    enum { HEAD, TORSO, THIGH, SHIN, UARM, ARMR, ARML }; int m[4][7]; void init(const Pack& P) { const char *who[4] = { "cur", "shop", "va", "vb" }, *part[7] = { "head", "torso", "thigh", "shin", "uarm", "armR", "armL" }; for (int i = 0; i < 4; i++) for (int k = 0; k < 7; k++) m[i][k] = P.model((std::string(who[i]) + "_" + part[k]).c_str()); }
+    enum { HEAD, TORSO, THIGH, SHIN, UARM, ARMR, ARML }; static const int MANY = 8; int m[MANY][7]; void init(const Pack& P) { const char *who[MANY] = { "cur", "shop", "va", "vb", "taxi", "bota", "arch", "anti" }, *part[7] = { "head", "torso", "thigh", "shin", "uarm", "armR", "armL" }; for (int i = 0; i < MANY; i++) for (int k = 0; k < 7; k++) m[i][k] = P.model((std::string(who[i]) + "_" + part[k]).c_str()); }
     struct Hands { Mat r, l; };      // the forearms, to put things into the hands
     static Hands arms(const Mat& base, const Pose& p, Mat* upR = 0, Mat* upL = 0, Mat* chest = 0) {
         const float sink = sinkOf(p); const Mat T = base * mT(0, 0.56f - sink, 0) * mX(p.lean) * mY(p.twist) * mT(0, -0.56f, 0); if (chest) *chest = T; const Mat r = T * mT(-0.23f, 1.06f, 0) * mZ(-p.out) * mY(p.inR) * mX(-p.shR), l = T * mT(0.23f, 1.06f, 0) * mZ(p.out) * mY(-p.inL) * mX(-p.shL); if (upR) *upR = r; if (upL) *upL = l; return { r * mT(0, -0.21f, 0) * mX(-p.elR), l * mT(0, -0.21f, 0) * mX(-p.elL) };

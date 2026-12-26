@@ -1,5 +1,6 @@
 huntergather.exe
 obj/
+photos/
 uploads/
 test_results/
 __pycache__/
