@@ -183,6 +183,10 @@ strong, soft or off.
 Walk behind a tree or a house and a bubbly hole with a white rim pops open in
 it, so you never lose sight of the curator.
 
+Tilt the camera down to the sea: freighters, a liner, tall ships and trawlers
+pass along the horizon, sailboats come closer, and buoys bob off the beaches.
+At night their windows shine and the buoys blink red and green.
+
 BUILDING
 Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
 huntergather.exe and huntergather_prebuilt.exe. Raw C++17 and Vulkan, no
@@ -191,7 +195,8 @@ compiled again; otherwise the committed ones in src\spv are used.
 
   src\        the game. items.h has every find and price, game.h the rules,
               view.inc the camera, poses and menus, peep.inc the hole in what
-              covers the player (peep.glsl its outline), menus.inc the workbench,
+              covers the player (peep.glsl its outline), sea.inc the ships and
+              buoys (tools\ships.py their models), menus.inc the workbench,
               viewfinder, guest book and villagers, times.inc the clock, weather
               and seasons, rooms.inc the six rooms, craft.inc what one does in
               the lab and the office, sky.h and scope.inc the sky and the

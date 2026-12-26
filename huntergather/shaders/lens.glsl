@@ -9,7 +9,7 @@ float depthAt(vec2 px) {      // px in full size pixels. Water writes no depth, 
 }
 float blurAt(float z, vec2 px) {      // radius in pixels, below zero in front of the focus
     float f = u.dof.x, far = 1.0 - f * 1.18 / z, close = f * 0.84 / z - 1.0, y = abs(px.y / u.dof.w * 2.0 - 1.0);
-    float a = clamp(max(far, close) * 1.7, 0.0, 1.0); a = max(a, 0.45 * smoothstep(0.55, 1.05, y));      // the strips along the top and bottom that the tilted lens leaves soft
+    float a = clamp(max(far, close) * 1.7, 0.0, 1.0) * (1.0 - 0.84 * smoothstep(45.0, 150.0, z)); /* the horizon is less blurred, or one could not tell the ships apart */ a = max(a, 0.45 * smoothstep(0.55, 1.05, y));      // the strips along the top and bottom that the tilted lens leaves soft
     if (z < f && u.who.w > 0.0) {   // the rim of the peephole stays crisp, however close to the camera it is
         vec3 c = u.who.xyz + vec3(0, 0.80, 0) - u.cam.xyz; float w = dot(c, u.camF.xyz); vec2 q = px / u.dof.zw * 2.0 - 1.0, m = vec2(dot(c, u.camR.xyz), dot(c, u.camU.xyz)) - vec2(q.x * u.camR.w, -q.y * u.camU.w) * w; a *= smoothstep(1.35, 2.1, length(m) / u.who.w); }
     return (z < f ? -a : a) * u.dof.y;
