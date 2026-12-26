@@ -143,7 +143,7 @@ struct QuarterWin : Win {
         const float a = s.t / QlSmoke::LIFE, wide = smooth(0, .5f, s.t); const u32 c = QlView::lit(0xD4D0BC, g->L->lightNear(s.x, s.y)); if (s.t < .09f) view.puff(V3{ s.x, s.y, .12f } - view.fwd * .3f, .34f, 0xFFF4C0, 1, H);
         for (int i = 0; i < 22; i++) { auto h = [&](int n) { return hashf(i, n, 593); }; const float side_ = (h(1) - .5f) * (.35f + 1.05f * wide) + (h(2) - .5f) * .5f * a; view.puff(V3{ s.x, s.y, .10f + (1 - expf(-1.5f * s.t)) * (.12f + 1.15f * h(4) * h(3)) } + view.right * side_ - view.fwd * (.40f * h(5) - .05f), (.10f + .17f * h(6)) * (.5f + .5f * wide) + .12f * a, mixu(mixu(c, 0xC8C8B8, .35f), 0x606A58, .40f * h(7)), .92f * (1 - a * a) * (1 - .3f * h(8)), H); }
     }
-    void world(int H) {                                      // what is there, and then what he sees of it
+    void world(int H, float dt) {                                     // what is there, and then what he sees of it
         QlGame& G = *g; QlLevel& L = *G.L; const float walk = std::min(1.f, G.pace / .5f), lean = sinf(G.bob * PI_), jolt = G.shake > 0 ? G.shake * 1.6f * k * sinf(G.shake * 57) : G.phase == QlGame::TRAM ? .5f * k * sinf((float)G.t * 11) * (G.tram < -1) : 0; const bool desk = seated();
         view.size(LW, H, desk ? ATDESK : mixf(WIDE, ATDESK, smooth(.3f, 1, G.sit)), (desk ? H * .56f : H * .5f) + 2.6f * k * walk * fabsf(lean) + jolt); view.look(L.quads, L.tex, { { G.x, G.y, G.eye + .03f * walk * lean }, G.yaw + .018f * walk * lean, false }); hvSplit(6, [&](int i) { view.paint(L, H * i / 6, H * (i + 1) / 6); });
         for (auto& p : G.folk) if (!p.gone && !(desk && p.s.y > 19)) { const float turn = p.said ? atan2f(G.y - p.s.y, G.x - p.s.x) * 180 / PI_ + 90 : p.s.turn; if (p.s.who == QC_SUIT) suit(p.s.x, p.s.y, turn, p.act, H); else somebody(p.s.who, p.s.x, p.s.y, turn, p.light, H); } for (auto& r : G.runs) runs(r.who, r.x, r.y, r.dir, r.gone, H);
@@ -152,6 +152,7 @@ struct QuarterWin : Win {
             if (G.fallT > QlGame::THROW) suit(G.manX, QlGame::MAN_Y, 0, G.fallT - QlGame::THROW, H); else if (G.fallT > QlGame::LAUGH) view.person(art->laugh, { G.manX, QlGame::MAN_Y, .035f * fabsf(sinf(G.fallT * 19)) }, 2.02f, 0, H, L.lightNear(G.manX, QlGame::MAN_Y), false); else suit(G.manX, QlGame::MAN_Y, 180, -1, H);
         }
         for (auto& s : G.smoke) cloud(s, H);
+        if (G.phase == QlGame::WALK || (G.phase == QlGame::SITTING && G.sit < .45f)) cane(dt);   // his hands are a part of what he sees: the lamps color them, his eyes blur them, and they are behind the glasses
         // the light, when something is wrong: red lamps that turn, or something green
         const float red = G.alarm || (G.day == 3 && !desk) ? .5f + .5f * sinf(t * 2.6f) : 0, green = G.flash > 0 ? sat(G.flash / 1.6f) * (.55f + .45f * sinf(G.flash * 31)) : 0, dim = (G.day >= 3 ? .82f : 1) * (G.blink > 0 ? 1.45f : 1); if (dim > 1 ||red > 0 || green > 0 || dim < 1) { const int r = (int)(256 * dim * (1 + .35f * red) + 330 * green * .3f), gg = (int)(256 * dim * (1 - .45f * red) + 500 * green), b = (int)(256 * dim * (1 - .45f * red) + 130 * green); for (auto& c : view.px) c = std::min(255u, (c >> 16 & 255) * r >> 8) << 16 | std::min(255u, (c >> 8 & 255) * gg >> 8) << 8 | std::min(255u, (c & 255) * b >> 8); }
         blur(H, std::max(1, (int)(1.15f * k))); const float fog = G.sharp > 0 ? 0 : G.fog; const bool off = G.wipe > 0; const int mist = (int)(256 * sat(fog * 1.05f));
@@ -216,11 +217,11 @@ struct QuarterWin : Win {
         // the left one is empty. It sways against the step, pushes the button of a box, and wipes the glasses. In a mirror: x is to the left
         const float sway = sinf(G.bob * PI_) * std::min(1.f, G.pace / .5f), push_ = G.boxWait > 0 && G.boxNear() ? sinf(std::min(1.f, G.boxWait / .6f) * PI_) : 0, rub = G.wipe > 0 ? smooth(0, .3f, G.wipe) * smooth(1.5f, 1.2f, G.wipe) : 0;
         const V3 l = V3{ .265f + .03f * G.turn + shake(5), .56f + .05f * sway, -.205f - .02f * sway + shake(6) - .6f * away } + V3{ -.10f, .14f, .10f } * push_ + V3{ -.13f + .035f * sinf(T * 11), -.08f, .10f + .025f * cosf(T * 11) } * rub;
-        qlFist(parts, art->cane, l, norm(V3{ -.30f, .35f, 1 }), l + V3{ .12f, -.33f, -.25f }, true); painter.paint(low.data(), LW, LH, own, parts, mulc(caneLight, G.day >= 3 ? .85f : 1.f));
+        qlFist(parts, art->cane, l, norm(V3{ -.30f, .35f, 1 }), l + V3{ .12f, -.33f, -.25f }, true); painter.paint(view.px.data(), LW, LH, own, parts, caneLight);
     }
     void backdrop(float f) { for (int i = 0; i < LW * LH; i++) low[i] = mixu(0, art->title[i], f); }
     void game(float dt) {
-        QlGame& G = *g; const bool atDesk = seated(); TOP = G.dieT < 0 ? ROOM : (int)(LH * (.34f + .12f * smooth(0, 1.4f, G.dieT) + .10f * smooth(.6f, QlGame::THUD, G.fallT))); world(atDesk ? TOP : LH); if (atDesk) desk(); else { if (G.phase == QlGame::WALK || (G.phase == QlGame::SITTING && G.sit < .45f)) cane(dt); hud(); crosshair(); }
+        QlGame& G = *g; const bool atDesk = seated(); TOP = G.dieT < 0 ? ROOM : (int)(LH * (.34f + .12f * smooth(0, 1.4f, G.dieT) + .10f * smooth(.6f, QlGame::THUD, G.fallT))); world(atDesk ? TOP : LH, dt); if (atDesk) desk(); else { hud(); crosshair(); }
         shut += ((G.nap ? .80f + .06f * sinf(t * 1.9f) : 0) - shut) * std::min(1.f, dt * (G.nap ? 1.2f : 9)); if (!atDesk) return;
     }
     void deskTop() { QlGame& G = *g; if (G.paper) { G.paper->blur(); const float s = smooth(0, 1, G.slide); const float x = QlGame::PX + QlSheet::W / 2.f, y = QlGame::PY + QlSheet::H / 2.f; sheet(*G.paper, mixf(x, G.slideX, s), mixf(y, G.slideY, s), mixf(1, .28f, s), G.sharp <= 0); } if (G.leaving) { G.leaving->blur(); const float s = smooth(1, 0, G.slide); sheet(*G.leaving, mixf(QlGame::PX + QlSheet::W / 2.f, G.slideX, s), mixf(QlGame::PY + QlSheet::H / 2.f, G.slideY, s), mixf(1, .28f, s), true); } hands(); if (G.dieT < 0) deskTexts(); else if (G.fallT >= 0) faint(); }
