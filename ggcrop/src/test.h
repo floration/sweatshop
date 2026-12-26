@@ -319,6 +319,7 @@ static int selfTest() {
 
     say("window");
     static App a; a.mute = true; if (!a.create(false)) return 2;
+    { wchar_t face[64] = L""; TEXTMETRICW t; SelectObject(a.dc, a.font[0]); GetTextFaceW(a.dc, 64, face); GetTextMetricsW(a.dc, &t); check(!wcscmp(face, L"Nokia Cellphone FC"), "text is in %ls, ascent %d, descent %d, inner %d, weight %d", face, t.tmAscent, t.tmDescent, t.tmInternalLeading, t.tmWeight); }
     shot(a, "test_results\\empty.png");
     a.open(clip); pump(a, 8000, true); check(a.m && a.pl && !a.pl->dead && a.pl->pic(), "loads and shows a picture (gpu %d)", a.pl ? a.pl->hw : 0);
     if (a.m && a.pl) {

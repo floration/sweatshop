@@ -52,6 +52,7 @@ SEVERAL CLIPS
 BUILD
   build.bat (Visual Studio Build Tools, or g++). Raw C++17 and Windows system libraries only,
   no Vulkan: it is one picture and a few bars, so the window is drawn on the CPU.
+  assets\nokiafc22.ttf is Nokia Cellphone FC Small by zeh (www.fatorcaos.com.br), drawn at 8 pixels.
   src\media.h   reads mp4 / mov / mkv, writes the cut and joins clips
   src\decode.h  preview frames, sound, playback
   src\encode.h  Export to 20 MB, and Export for clips of different kinds

@@ -2,10 +2,7 @@
 rem Builds ggcrop.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
 setlocal
 cd /d "%~dp0"
-if exist determination.ttf.tmp del /q determination.ttf.tmp
-if not exist assets mkdir assets
-if not exist assets\determination.ttf if exist ..\ggdice\assets\determination.ttf copy /y ..\ggdice\assets\determination.ttf assets\determination.ttf >nul
-if not exist src\font_determination.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_determination.inc', ([IO.File]::ReadAllBytes('assets\determination.ttf') -join ','))"
+if not exist src\font_nokia.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_nokia.inc', ([IO.File]::ReadAllBytes('assets\nokiafc22.ttf') -join ','))"
 if not exist obj mkdir obj
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"

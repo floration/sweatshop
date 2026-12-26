@@ -17,7 +17,7 @@
 #include <cstdio>
 
 static const unsigned char kFont[] = {
-#include "font_determination.inc"
+#include "font_nokia.inc"
 };
 
 enum { WM_PIC = WM_APP + 1, WM_LOADED, WM_SAVED };
@@ -72,7 +72,7 @@ struct App {
         static bool added = false; if (!added) { DWORD n; AddFontMemResourceEx((void*)kFont, sizeof kFont, 0, &n); added = true; }
         for (int f = 0; f < 2; f++) {
             if (font[f]) DeleteObject(font[f]);
-            font[f] = CreateFontW(-12 * sc * (f + 1), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_ONLY_PRECIS, 0, NONANTIALIASED_QUALITY, 0, L"Determination");
+            font[f] = CreateFontW(-8 * sc * (f + 1), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_ONLY_PRECIS, 0, NONANTIALIASED_QUALITY, 0, L"Nokia Cellphone FC");
             HDC d = CreateCompatibleDC(0); SelectObject(d, font[f]); MAT2 id = { {0,1},{0,0},{0,0},{0,1} };
             for (int c = 32; c < 127; c++) { GLYPHMETRICS g = {}; GetGlyphOutlineW(d, c, GGO_METRICS, &g, 0, 0, &id); adv[f][c] = c == 32 ? g.gmCellIncX : std::max<int>(g.gmCellIncX, g.gmptGlyphOrigin.x + g.gmBlackBoxX + sc * (f + 1)); }
             DeleteDC(d);
@@ -81,6 +81,7 @@ struct App {
     int charW(int f, wchar_t c) { if (c < 127) return adv[f][c]; SelectObject(dc, font[f]); SIZE s; GetTextExtentPoint32W(dc, &c, 1, &s); return s.cx; }
     int textW(int f, const std::wstring& s) { int w = 0; for (wchar_t c : s) w += charW(f, c); return w; }
     void text(int f, int x, int y, const std::wstring& s, uint32_t c) {
+        y += 3 * sc;    // the letters sit high in their line
         SelectObject(dc, font[f]); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(c >> 16, c >> 8 & 255, c & 255));
         for (wchar_t ch : s) { TextOutW(dc, x, y, &ch, 1); x += charW(f, ch); }
         GdiFlush();
