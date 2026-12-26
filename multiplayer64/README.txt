@@ -189,7 +189,9 @@ POP-A-LOT  wasd move, shift run, space jump, hold left to fire the SMG, r reload
 SPIRES   wasd move, space jump (again in the air to double jump, hold it in the air for the jetpack, wasd steers),
          shift ski, left fire (hold to keep firing). The thin line under the crosshair is the jetpack's fuel.
 MOONS    wasd move, shift run, space jump, left throw a frisbee the way you're facing (hold to keep throwing).
-         The line under the crosshair is full when the next one's ready.
+         The line under the crosshair is full when the next one's ready. A red wedge round the middle of the screen
+         points at a frisbee that's about to go through where you're standing, but only if it's off your screen and
+         within 30 m (F1 panel: "warning range m"). It gets bigger and brighter as the frisbee comes.
 PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
          jump), c crouch, left punch, hold right to block (only while the glove is home). Two lines under the
          crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
@@ -250,7 +252,7 @@ only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
 (hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
-you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), orbit (moons: being launched, spectating, sudden death),
+you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used

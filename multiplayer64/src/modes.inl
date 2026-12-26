@@ -452,6 +452,15 @@ float discDue(int i, bool& behind) const {   // bots: seconds until the next fri
         float t = ph * o.r / tmax(2.0f, sp - dot(p.vel, go)); if (t < best && fabsf(off * o.r + dot(p.vel, q.n) * t) < DISC_REACH + .3f) { best = t; behind = dot(go, -p.ori.z) > .2f; } }
     return best;
 }
+int moonThreats(const Player& p, float tx, float ty, float* an, float* am, int mx) const {   // the frisbees whose circle runs through where p stands, coming, near enough, and off the screen (tx, ty: half its size at 1 m): which way round from straight ahead (right is plus) and how close, 0..1
+    if (orbs.empty()) return 0; const Orb& o = orbs[0]; vec3 u = norm(dlt(p.pos, o.c)), ey = eye(p), ft = cross(u, p.ori.x); float range = T(T_O_WARN); int n = 0;
+    for (size_t k = 0; k < discs.size() && n < mx; k++) { const Disc& q = discs[k]; if (q.owner >= 0 && q.owner < MAXP && &pl[q.owner] == &p && q.age < .6f) continue;
+        float off = dot(u, q.n); if (fabsf(off) * o.r > DISC_REACH + .2f) continue;   // not in line with you
+        vec3 at = rotAxis(q.d, q.n, q.a), pr = norm(u - q.n * off), go = cross(q.n, pr); float ph = atan2f(dot(cross(at, pr), q.n), dot(at, pr)); if (ph < 0) ph += 2 * PI; float far_ = ph * o.r; if (far_ > range) continue;
+        vec3 r = dlt(discAt(q), ey); float z = -dot(r, p.ori.z); if (z > .05f && fabsf(dot(r, p.ori.x)) < z * tx && fabsf(dot(r, p.ori.y)) < z * ty) continue;   // on the screen
+        an[n] = atan2f(-dot(go, p.ori.x), -dot(go, ft)); am[n++] = 1 - far_ / tmax(range, .1f); }
+    return n;
+}
 void moonBot(int i, float dt) {
     Player& p = pl[i]; Brain& b = p.b; if (orbs.empty()) return; b.senseT -= dt; b.strafeT -= dt; b.modeT -= dt; b.cool -= dt;
     static const float AIM[3] = { .16f, .10f, .06f }, SLOP[3] = { .46f, .39f, .30f }, MISS[3] = { .07f, .04f, .015f }, LAZY[3] = { 1.6f, 1.2f, .9f };

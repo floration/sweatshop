@@ -65,7 +65,7 @@ struct Renderer {
     HMODULE dll; VkInstance inst; VkDebugUtilsMessengerEXT dbg; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone; bool vsync, dirty, curVsync; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr; VkQueryPool qp; bool qpValid[FIF]; float gpuMs;
-    Buf ubo[FIF], instb[FIF], dyn[FIF], verts, index, heights, readback;
+    Buf ubo[FIF], instb[FIF], dyn[FIF], verts, index, heights, readback; Buf hudBack = {}; VkDeviceSize hudBackN = 0; bool shotHud = false;   // shotHud: screenshots with the HUD on, at the window's size
     Img color, depth, scopeC, scopeD, final_, hist, hud; bool histFresh = true; ViewDesc prevV; bool havePrev = false; int W, H, scale, SR; int targetLines;   // hist: last frame's post output, for the death datamosh
     VkDescriptorSetLayout dslScene, dslPost; VkDescriptorPool dpool; VkDescriptorSet dsScene[FIF], dsPost; VkPipelineLayout plScene, plPost, plUi; VkSampler samp;
     VkPipeline pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi, pBill; MeshRange range[M_COUNT]; u32 ringIndex[HN / 2 + 1];
@@ -306,6 +306,8 @@ struct Renderer {
             size_t nb = f.ui.size() * sizeof(UiV); if (nb && da + nb <= DYN_BYTES) { memcpy(dyn[fr].p + da, f.ui.data(), nb); float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &da); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
             vkCmdEndRendering(c);
             bar(c, hud.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            if (shot && shotHud) { const VkDeviceSize need = (VkDeviceSize)scExt.width * scExt.height * 4; if (!hudBack.b) { hudBack = makeBuf(need, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); hudBackN = need; }   // self-tests: the picture with the HUD on it
+                if (need <= hudBackN) { VkBufferImageCopy bc = {}; bc.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; bc.imageSubresource.layerCount = 1; bc.imageExtent.width = scExt.width; bc.imageExtent.height = scExt.height; bc.imageExtent.depth = 1; vkCmdCopyImageToBuffer(c, hud.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hudBack.b, 1, &bc); } }
             bar(c, scImg[im], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             VkImageBlit b = {}; b.srcSubresource.aspectMask = b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; b.srcSubresource.layerCount = b.dstSubresource.layerCount = 1; b.srcOffsets[1].x = b.dstOffsets[1].x = (int)scExt.width; b.srcOffsets[1].y = b.dstOffsets[1].y = (int)scExt.height; b.srcOffsets[1].z = b.dstOffsets[1].z = 1;
             vkCmdBlitImage(c, hud.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
@@ -333,12 +335,12 @@ struct Renderer {
     void writeBmp(const char* path) {   // 2x so it is readable
         if (path[0] == '*') { if (frameHook) frameHook(readback.p, W, H); return; }
         size_t pl = strlen(path); if (pl > 4 && !strcmp(path + pl - 4, ".png")) { writePng(path); return; }
-        const int K = 2; int w = W * K, h = H * K, pitch = (w * 3 + 3) & ~3; std::vector<u8> o(pitch * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const u8* s = readback.p + ((h - 1 - y) / K * W + x / K) * 4; u8* d = &o[y * pitch + x * 3]; d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; }
+        const bool hb = shotHud && hudBack.b; const int K = hb ? 1 : 2, sw = hb ? (int)scExt.width : W; const u8* src = hb ? hudBack.p : readback.p; int w = sw * K, h = (hb ? (int)scExt.height : H) * K, pitch = (w * 3 + 3) & ~3; std::vector<u8> o(pitch * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const u8* s = src + ((h - 1 - y) / K * sw + x / K) * 4; u8* d = &o[y * pitch + x * 3]; d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; }
         BITMAPFILEHEADER fh = {}; BITMAPINFOHEADER ih = {}; ih.biSize = sizeof ih; ih.biWidth = w; ih.biHeight = h; ih.biPlanes = 1; ih.biBitCount = 24; ih.biSizeImage = (DWORD)o.size(); fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof ih; fh.bfSize = fh.bfOffBits + ih.biSizeImage;
         FILE* f = fopen(path, "wb"); if (!f) { LOG("cannot write %s", path); return; } fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f); fwrite(o.data(), o.size(), 1, f); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeImg(hud); freeBuf(readback); freeBuf(verts); freeBuf(index); freeBuf(heights);
+        vkDeviceWaitIdle(dev); if (hudBack.b) freeBuf(hudBack); freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeImg(hud); freeBuf(readback); freeBuf(verts); freeBuf(index); freeBuf(heights);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(instb[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
         VkPipeline p[] = { pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi, pBill }; for (int i = 0; i < 8; i++) vkDestroyPipeline(dev, p[i], 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroySampler(dev, samp, 0); vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dslScene, 0); vkDestroyDescriptorSetLayout(dev, dslPost, 0); vkDestroyQueryPool(dev, qp, 0);

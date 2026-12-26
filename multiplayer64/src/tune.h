@@ -16,7 +16,7 @@ enum PId {
     T_T_TIME, T_T_HEIGHT, T_T_SIZE, T_T_GAP, T_T_SPEED, T_T_GRAV, T_T_RELOAD, T_T_KILLR, T_T_PUSHR, T_T_PUSH, T_T_FOG, T_T_JET, T_T_FUEL, T_T_REFUEL, T_T_SINK,
     T_R_TIME, T_R_RATE, T_R_REACH, T_R_PUSH, T_R_LIFT, T_R_WIND, T_R_FOG, T_R_GUST,
     T_L_TIME, T_L_RATE, T_L_FOG, T_L_PUSH,
-    T_O_TIME, T_O_RADIUS, T_O_GRAV, T_O_JUMP, T_O_WALK, T_O_KSPEED, T_O_HEIGHT, T_O_RATE, T_O_FOG, T_O_SHRINK,
+    T_O_TIME, T_O_RADIUS, T_O_GRAV, T_O_JUMP, T_O_WALK, T_O_KSPEED, T_O_HEIGHT, T_O_RATE, T_O_FOG, T_O_SHRINK, T_O_WARN,
     T_B_TIME, T_B_SIZE, T_B_GROW, T_B_REACH, T_B_SPEED, T_B_BACK, T_B_COOL, T_B_PUSH, T_B_LIFT, T_B_ARC, T_B_WALK, T_B_FOG, T_B_DASH, T_B_STEER, T_B_TURN, T_B_SUDDEN,
     T_C_TIME, T_C_SIZE, T_C_HEIGHT, T_C_GAP, T_C_WALK, T_C_HIT, T_C_SPEED, T_C_RATE, T_C_RAMP, T_C_WARN, T_C_FREEZE, T_C_FOG, T_C_SUDDEN,
     T_D_TIME, T_D_SIZE, T_D_GROW, T_D_STUFF, T_D_LIGHTS, T_D_WALK, T_D_FLASH, T_D_STROBE,
@@ -142,6 +142,7 @@ static Param P[T_COUNT] = {
     { "throw every s",       1.6f, 1.6f, .1f, 5, .05f, "%.2f", G_MOON, true },
     { "fog distance",        150, 150, 10, 400, 5, "%.0f", G_MOON, true },
     { "sudden: it shrinks to x", .6f, .6f, .2f, 1, .05f, "%.2f", G_MOON, true },
+    { "warning range m",     30, 30, 0, 150, 1, "%.0f", G_MOON, true },   // how near a frisbee you can't see has to be before a wedge points at it (0: never). 30 m is a second and a quarter
 
     { "time limit s",        90, 90, 20, 900, 10, "%.0f", G_FIST, true },
     { "island radius, 2 players (next)", 10, 10, 5, 40, .5f, "%.1f", G_FIST, true },   // both renamed when the islands shrank for the dash, so an old saved 12 and 1.5 aren't loaded
