@@ -255,8 +255,63 @@ def mask():
 def lathe_y(r, h, c):
     P = [(r * .98 * math.cos(a), .05, r * 1.24 * math.sin(a)) for a in np.linspace(0, 2 * pi, 41)]; tube(P, h, c, 8)
 
-ITEMS = [riverstone, iron, copper, amethyst, gold, emerald, apple, pear, mushroom, pinecone, sunflower, coconut, scallop, starfish, conch, morpho, brimstone, stag, dragonfly, ladybug, scarab, perch, koi, clownfish, puffer, mackerel, ammonite, trilobite, tooth, pot, coin, mask]
-NAMES = 'riverstone iron copper amethyst gold emerald apple pear mushroom pinecone sunflower coconut scallop starfish conch morpho brimstone stag dragonfly ladybug scarab perch koi clownfish puffer mackerel ammonite trilobite tooth pot coin mask'.split()
+# ------------------------------------------------------------------ one each for the wings that had nothing yet
+C.update({k: hexc(v) for k, v in dict(antl='9c7650', antl2='e6d3ae', dial='f7f0dc', dialink='33302f', canv='cfe6ea', seaa='3f8fae', seab='2c6d92', sail='f8f2e2', spud='b58a4e', spud2='8a6236', spud3='cda466', brassy='d8a83e', enam='2f3238').items()})
+kind('antl antl2', 'bark', .55, 'uv', .1); kind('dial canv seaa seab sail', 'soft', .6, 'box', .1); kind('brassy enam dialink', 'soft', .5, 'box', .8); kind('spud spud2 spud3', 'clay', .6, 'box', .1)
+def antler():
+    def beam(P, r0, r1, n=8):
+        Q = curve(P, n); m = len(Q); tube(Q, [r0 + (r1 - r0) * (i / (m - 1)) ** 1.1 for i in range(m)], C['antl'], 12, colf=lambda v: C['antl2'] if v[2] > .98 or v[0] < -.62 else C['antl'])
+        ball(Q[-1], r1 * 1.0, C['antl2'], 10)
+    with at(T(0, 0, .08)):
+        beam([(.34, 0, .02), (.16, .03, .2), (-.12, .06, .52), (-.22, .05, .88), (.02, 0, 1.18), (.36, -.06, 1.34)], .085, .022)  # the main beam and what branches off it
+        beam([(.10, .03, .27), (-.18, -.10, .28), (-.46, -.17, .40), (-.66, -.17, .62)], .056, .012); beam([(-.12, .06, .53), (-.36, -.04, .66), (-.58, -.10, .88), (-.66, -.10, 1.06)], .052, .012); beam([(-.22, .05, .90), (-.36, .02, 1.12), (-.36, -.03, 1.40)], .046, .012); beam([(-.02, 0, 1.16), (.02, -.03, 1.34), (.10, -.06, 1.52)], .036, .011)
+        ball((.36, 0, .0), (.14, .13, .06), C['antl'], 18, .12, 7, 2); ball((.40, 0, -.03), (.09, .085, .05), C['antl2'], 14)
+def watch():
+    with at(T(0, 0, .56), R(6, 'X'), R(90, 'X')):
+        lathe([(.01, -.09), (.42, -.09), (.50, -.05), (.52, .0), (.50, .05), (.455, .075), (.44, .055), (.01, .055)], C['brassy'], 40); lathe([(.01, .056), (.44, .056), (.44, .06), (.01, .062)], C['dial'], 40)
+        for i in range(12): a = i * pi / 6; k = .32 if i % 3 == 0 else .36; tube([(k * math.sin(a), k * math.cos(a), .068), (.41 * math.sin(a), .41 * math.cos(a), .068)], .014 if i % 3 == 0 else .008, C['dialink'], 5)
+        for a, l, w in ((-55, .22, .018), (62, .33, .012)): a = math.radians(a); tube([(-.05 * math.sin(a), -.05 * math.cos(a), .078), (l * math.sin(a), l * math.cos(a), .078)], [w, w * .5], C['dialink'], 6)
+        ball((0, 0, .08), .026, C['brassy'], 10); lathe_ring2((0, -.22, .066), .085, .007, 'dialink'); tube([(0, -.22, .07), (.035, -.165, .07)], .006, C['dialink'], 5)
+        tube([(0, .50, 0), (0, .60, 0)], [.05, .045], C['brassy'], 12); ball((0, .635, 0), (.085, .055, .085), C['brassy'], 18); lathe_ring2((0, .74, 0), .105, .018, 'brassy')
+    P = curve([(.10, .0, 1.32), (.30, -.02, 1.22), (.56, -.04, .72), (.60, -.10, .20), (.46, -.36, .035), (.12, -.44, .035), (-.24, -.40, .035), (-.40, -.46, .035)], 7)  # the chain runs down and lies on the stand
+    for i in range(0, len(P) - 1): p = Vector(P[i]); q = Vector(P[i + 1]); tube([p - (q - p) * .15, q + (q - p) * .15], .026 if i % 2 else .017, C['brassy'], 6)
+def lathe_ring2(p, r, w, k): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 21)], w, C[k], 7)
+def painting():
+    with at(R(-8, 'X'), T(0, 0, .52)):
+        for s in (-1, 1): box((s * .66, 0, 0), (.13, .12, 1.03), C['brassy']); box((0, 0, s * .45), (1.2, .12, .13), C['brassy']); box((s * .585, -.05, 0), (.03, .06, .80), C['gold']); box((0, -.05, s * .375), (1.18, .06, .03), C['gold'])
+        for a in (-1, 1):
+            for b in (-1, 1): ball((a * .66, -.055, b * .45), (.085, .04, .085), C['gold'], 14)
+        box((0, .02, 0), (1.2, .06, .8), C['canv']); ball((.30, -.012, .17), (.10, .012, .10), C['puff'], 20)
+        prism_at2([(-.58, -.38), (.58, -.38), (.58, -.05), (-.58, -.05)], -.014, .02, 'seaa'); prism_at2([(-.58, -.38), (.58, -.38), (.58, -.20), (.3, -.15), (.05, -.21), (-.25, -.15), (-.58, -.22)], -.026, .02, 'seab')
+        prism_at2([(-.33, -.12), (-.27, -.19), (.0, -.19), (.08, -.12)], -.036, .02, 'redb'); tube([(-.12, -.036, -.12), (-.12, -.036, .25)], .009, C['grip'], 5); prism_at2([(-.10, -.08), (.10, -.08), (-.10, .23)], -.036, .012, 'sail'); prism_at2([(-.14, -.08), (-.14, .17), (-.28, -.08)], -.036, .012, 'sail')
+        for x, z in ((-.40, .26), (-.28, .20), (.02, .30)): tube([(x - .05, -.014, z + .02), (x, -.014, z), (x + .05, -.014, z + .025)], .006, C['dialink'], 4)
+    tube([(0, .38, .0), (0, .10, .66)], .03, C['polew'], 6)  # it leans on its own leg
+def prism_at2(P, y, d, k):
+    with at(T(0, y, 0)): prism(P, d, C[k])
+def microscope():
+    prism_flat2([(-.34, -.40), (-.14, -.40), (-.12, .02), (.12, .02), (.14, -.40), (.34, -.40), (.36, .30), (.2, .42), (-.2, .42), (-.36, .30)], .0, .10, 'enam')
+    box((0, .26, .34), (.17, .16, .52), C['brassy']); tube(curve([(0, .26, .56), (0, .36, .80), (0, .32, 1.06), (0, .10, 1.18)], 6), .062, C['brassy'], 12); box((0, -.08, .47), (.46, .44, .045), C['enam']); box((0, -.10, .497), (.13, .32, .012), C['glass']); [box((s * .13, -.06, .505), (.035, .26, .014), C['brassy']) for s in (-1, 1)]
+    with at(T(0, -.08, .56), R(-13, 'X')):  # the tube leans toward whoever looks in
+        lathe([(.022, 0), (.032, .07), (.052, .08), (.055, .20), (.075, .21), (.078, .30), (.094, .31), (.094, .98), (.110, .99), (.110, 1.03), (.080, 1.04), (.080, 1.16), (.100, 1.17), (.100, 1.22), (.06, 1.22)], C['brassy'], 26); lathe([(.096, .50), (.098, .51), (.098, .86), (.096, .87)], C['enam'], 26); lathe([(.004, 1.215), (.06, 1.215), (.06, 1.222), (.004, 1.224)], C['black'], 18)
+    for s in (-1, 1):
+        with at(T(s * .10, .33, .82), R(90 * s, 'Y')): lathe([(.03, 0), (.03, .05), (.105, .055), (.105, .10), (.02, .105)], C['brassy'], 20)
+    with at(T(0, -.12, .24), R(38, 'X')): lathe([(.01, 0), (.13, 0), (.14, .02), (.12, .035), (.01, .03)], C['steel'], 22)
+    for s in (-1, 1): tube([(s * .145, -.12, .24), (s * .15, .05, .20), (s * .07, .20, .18)], .014, C['brassy'], 6)
+def prism_flat2(P, z, h, k): n = len(P); st.B.add([(x, y, q) for q in (z, z + h) for x, y in P], [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)], C[k], None, False)
+def potato():  # a potato that looks like somebody
+    keep = st.seg; st.seg = lambda n: n
+    with at(T(0, 0, .56), R(5, 'Y')):
+        ball((0, 0, 0), (.44, .35, .56), C['spud'], 40, .10, 1.9, 3); ball((.02, -.30, -.02), (.085, .13, .12), C['spud'], 20, .06, 4, 1); ball((.02, -.375, -.075), (.095, .075, .07), C['spud3'], 18, .06, 5, 2)
+        for s in (-1, 1):
+            ball((s * .16 + .01, -.285, .17), (.13, .075, .045), C['spud'], 18, .1, 5, 4 + s); ball((s * .155 + .01, -.295, .085), (.082, .045, .05), C['spud3'], 18); tube(curve([(s * .09 + .01, -.332, .085), (s * .155 + .01, -.345, .07), (s * .225 + .01, -.318, .088)], 4), .0095, C['spud2'], 6)
+            ball((s * .23, -.235, -.12), (.12, .09, .10), C['spud'], 18, .06, 4, 6); ball((s * .425, .01, .03), (.055, .075, .12), C['spud'], 16, .08, 5, 8)
+        tube(curve([(-.13, -.300, -.215), (-.05, -.340, -.235), (.05, -.342, -.228), (.15, -.290, -.195)], 4), .012, C['spud2'], 6); ball((.01, -.300, -.275), (.10, .06, .035), C['spud3'], 16); ball((0, -.215, -.40), (.15, .10, .09), C['spud'], 18, .05, 4, 3)
+        for x, y, z in ((.28, -.22, .33), (-.33, -.14, .30), (-.10, -.30, .36), (.30, -.18, -.33), (-.31, -.17, -.28)): ball((x, y, z), (.022, .018, .015), C['spud2'], 10)
+        for x, l in ((-.05, .13), (.04, .18), (.11, .10)): tube(curve([(x, 0, .50), (x * 1.3, -.02, .54 + l * .6), (x * 2.2, -.03, .54 + l)], 4), [.02 - .0015 * i for i in range(9)], C['stem' if 'stem' in C else 'leaf2'], 7)
+    st.seg = keep
+
+ITEMS = [riverstone, iron, copper, amethyst, gold, emerald, apple, pear, mushroom, pinecone, sunflower, coconut, scallop, starfish, conch, morpho, brimstone, stag, dragonfly, ladybug, scarab, perch, koi, clownfish, puffer, mackerel, ammonite, trilobite, tooth, pot, coin, mask, antler, watch, painting, microscope, potato]
+NAMES = 'riverstone iron copper amethyst gold emerald apple pear mushroom pinecone sunflower coconut scallop starfish conch morpho brimstone stag dragonfly ladybug scarab perch koi clownfish puffer mackerel ammonite trilobite tooth pot coin mask antler watch painting microscope potato'.split()
 FLAT = dict(morpho=(180, 58), brimstone=(180, 58), dragonfly=(180, 52), starfish=(0, 64), stag=(28, 14), ladybug=(28, 10), scarab=(28, 10), trilobite=(0, 58))  # how things that lie flat are shown: turn, tilt
 
 # ------------------------------------------------------------------ tools: the pole runs along -y through the fist at the origin

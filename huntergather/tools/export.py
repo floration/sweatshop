@@ -3,7 +3,7 @@
 import bpy, sys, os, math, random, struct
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import styles as st, wii as W, items as I
+import styles as st, wii as W, items as I, museum as Mu
 from styles import C, hexc, hx, mix, sst, fbm, enc, blur, T, R, S, curve
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -203,32 +203,7 @@ def stump(): lathe([(.56, -.05), (.45, .12), (.40, .5)], C['bark'], 24); lathe([
 def isle(k, amp, sd): return lambda: ball((0, 0, -.05), (1, .62, .55), C[k], 48, amp, 3, sd)
 def shadowfish(): V = [(a, b, 0) for a, b in ((-.5, 0), (-.3, .13), (0, .17), (.3, .07), (.5, .17), (.45, 0), (.5, -.17), (.3, -.07), (0, -.17), (-.3, -.13))]; st.B.add(V, [tuple(range(10))[::-1]], C['fishy'], None, False)
 
-# the museum inside. One hall, and a wing to the east that opens later
-def wallx(x0, x1, y, h, hole=None):
-    """a wall along x: skirting, paneling, plaster, cornice"""
-    c = (x0 + x1) / 2; w = x1 - x0; box((c, y, 1.75), (w, .3, 3.5), C['inwall']); box((c, y - .17, .62), (w, .05, 1.24), C['inwall2']); box((c, y - .19, 1.27), (w, .12, .09), C['wood2']); box((c, y - .19, .1), (w, .1, .2), C['wood2']); box((c, y - .2, 3.42), (w, .24, .2), C['stone'])
-    for i in range(int(w / 1.2)): x = x0 + (i + .5) * w / int(w / 1.2); box((x, y - .2, .68), (w / int(w / 1.2) - .3, .03, .8), C['inwall2'] * 1.18)
-def wally(y0, y1, x, s):
-    with at(T(x, 0, 0), R(-90 * s)): wallx(*sorted((-y0 * s, -y1 * s)), 0, 0)
-def pilaster(x, y): box((x, y, .15), (.62, .34, .3), C['stone']); box((x, y, 1.75), (.46, .26, 3.2), C['stone']); box((x, y, 3.3), (.62, .36, .16), C['stone'])
-def window(x, y): box((x, y, 2.25), (1.5, .1, 1.5), C['white']); box((x, y - .05, 2.25), (1.3, .06, 1.3), C['glass']); box((x, y - .09, 2.25), (.06, .05, 1.3), C['white']); box((x, y - .09, 2.25), (1.3, .05, .06), C['white']); box((x, y - .1, 1.46), (1.7, .22, .08), C['white'])
-def picture(x, y, c): box((x, y, 2.3), (1.3, .08, 1.0), C['brass']); box((x, y - .05, 2.3), (1.1, .04, .8), C[c]); prism_hill(x, y - .08)
-def prism_hill(x, y): st.B.push(T(x, y, 1.9)); prism([(-.55, 0), (.55, 0), (.55, .25), (.3, .42), (.02, .22), (-.25, .5), (-.55, .2)], .02, C['leaf']); st.B.pop()
-def hall():
-    box((0, 0, -.1), (18.6, 12.6, .2), C['floor']); box((0, -6.4, -.25), (18.6, .3, .5), C['stone2']); box((0, -2.5, .012), (2.0, 7.2, .024), C['carpet']); box((0, -2.5, .008), (2.3, 7.5, .016), C['brass'])
-    wallx(-9.3, 9.3, 6.15, 3.5); wally(-6.3, 6.3, -9.15, 1); wally(1.6, 6.3, 9.15, -1); wally(-6.3, -1.6, 9.15, -1)
-    for y in (-1.6, 1.6): box((9.15, y, 1.4), (.44, .3, 2.8), C['stone'])
-    box((9.15, 0, 2.95), (.44, 3.5, .35), C['stone']); box((9.15, 0, 3.3), (.3, 3.2, .42), C['inwall'])
-    for x in (-8.9, -3.0, 3.0, 8.85): pilaster(x, 5.95)
-    window(-5.9, 5.98); window(5.9, 5.98); picture(0, 5.96, 'wing2')
-def wing():
-    box((16.35, 0, -.1), (14.1, 10.6, .2), C['floor']); box((16.35, -5.4, -.25), (14.1, .3, .5), C['stone2']); box((15.6, .2, .012), (11.4, 1.9, .024), C['carpet']); box((15.6, .2, .008), (11.7, 2.2, .016), C['brass'])
-    wallx(9.3, 23.4, 5.15, 3.5); wally(-5.3, 5.3, 23.25, -1)
-    for x in (9.6, 14., 18.7, 23.0): pilaster(x, 4.95)
-    window(11.8, 4.98); picture(16.35, 4.96, 'glass'); window(20.9, 4.98)
-def boards():
-    for z, a in ((.5, 4), (1.1, -5), (1.75, 3), (2.3, -3)):
-        with at(T(8.86, 0, z), R(a, 'X')): box((0, 0, 0), (.07, 3.5, .34), C['board'])
+# loose things inside the museum; the rooms themselves are in museum.py
 def plinth(): box((0, 0, .06), (.86, .86, .12), C['stone2']); box((0, 0, .42), (.68, .68, .62), C['stone']); box((0, 0, .76), (.82, .82, .08), C['stone']); lathe([(.36, .8), (.37, .82), (.37, .86), (.34, .88)], C['wood2'], 40); box((0, -.355, .5), (.36, .03, .16), C['brass'])
 def post(): tube([(0, 0, 0), (0, 0, 1)], .028, C['brass'], 10)
 def donation(): box((0, 0, .45), (.62, .5, .9), C['wood']); box((0, 0, .93), (.7, .58, .08), C['wood2']); box((0, -.05, .975), (.3, .05, .02), C['slot']); box((0, -.26, .52), (.4, .03, .3), C['brass']); ball((0, -.28, .52), (.09, .02, .09), C['apple'], 14)
@@ -281,7 +256,7 @@ def grid_apron():
 
 # ------------------------------------------------------------------ where everything stands
 INST = []; RECT = []; PTS = []
-KINDS = dict(still=0, apple=1, pear=2, palm=3, ore=4, dark=5, pine=6, hall=7, wing=8, boards=9, deco=10, water=11, plain=12)
+KINDS = dict(still=0, apple=1, pear=2, palm=3, ore=4, dark=5, pine=6, hall=7, deco=10, water=11, plain=12)
 def put(name, x, y, yaw=0, s=1., rad=0, kind='still', z=None): INST.append((name, x, y, float(height(x, y)) if z is None else z, yaw, s, rad, KINDS[kind]))
 def rect(cx, cy, hx, hy, yaw=0, h=0, surf=0): RECT.append((cx, -cy, hx, hy, math.radians(yaw), h, surf))
 def layout():
@@ -337,9 +312,12 @@ def layout():
         if .5 < d < 5: put(rnd.choice(('rock1', 'rock2')), x, y, rnd.uniform(0, 360), rnd.uniform(.7, 1.4), .6);
     for x, y in ((-3.4, -1.), (9, 1.5), (-20, 13), (33, 1)): put('rock2', x, y, rnd.uniform(0, 360), .8, .5)
     for x, y, n, s, a in ((-60, 150, 'isle1', 38, 0), (-10, 210, 'isle2', 30, 20), (90, 170, 'isle1', 34, 40), (150, 120, 'isle2', 40, 0), (-150, 40, 'isle1', 32, 80), (30, -190, 'isle2', 44, 10), (170, -70, 'isle1', 30, 70), (-120, -120, 'isle2', 34, 50)): put(n, x, y, a, s, 0, z=-.6)
-    H = 300.; q = lambda n, x, y, k: put(n, H + x, y, 0, 1, 0, k, z=0); q('hall', 0, 0, 'hall'); q('wing', 0, 0, 'wing'); q('boards', 0, 0, 'boards'); q('donation', 2.6, -4.6, 'hall'); q('desk', -3.3, -5.0, 'hall'); PTS.append(('hall', H, 0, 0, 0)); PTS.append(('exit', H, 0, 5.6, 0)); PTS.append(('donation', H + 2.6, 0, 4.6, 0)); PTS.append(('desk', H - 3.3, 0, 5., 0))
-    hp = [(x, 4.7) for x in (-7.3, -4.45, -1.6, 1.6, 4.45, 7.3)] + [(-7.6, 1.7), (-7.6, -1.2), (-7.6, -4.), (7.5, -3.6), (-3.8, 1.6), (3.8, 1.6), (-3.8, -1.8), (3.8, -1.8), (0, 1.9), (7.5, 2.35)]; wp = [(x, 3.8) for x in (11, 13.5, 16.2, 18.9, 21.4)] + [(x, -3.7) for x in (11, 13.5, 16.2, 18.9, 21.4)] + [(x, -1.6) for x in (14.9, 17.6)] + [(x, 2.) for x in (14.9, 17.6)] + [(22.2, 1.6), (22.2, -1.4)]
-    for i, (x, y) in enumerate(hp + wp): PTS.append(('plinth', H + x, 0, -y, 1 if i >= 16 else 0))
+    # the museum: the hall at x = 300, then a wing every 40 meters. Never seen together, one walks through a fade
+    H = 300.; q = lambda n, x, y, yaw=0: put(n, x, y, yaw, 1, 0, 'hall', z=0); block = lambda x, y, r: PTS.append(('block', x, 0, -y, r)); q('hall', H, 0); q('emblems', H, 0); q('donation', H + 2.9, -3.7); PTS.append(('hall', H, 0, 0, 0)); PTS.append(('exit', H, 0, 5.6, 0)); PTS.append(('donation', H + 2.9, 0, 3.7, 0)); block(H + 2.9, -3.7, .45)
+    a = math.radians(76); dx, dy = 8.1 * math.sin(a), 8.1 * math.cos(a); q('desk', H + dx, dy, -76); PTS.append(('desk', H + dx, 0, -dy, 0)); [block(H + dx + k * math.cos(a), dy - k * math.sin(a), .5) for k in (-.8, 0, .8)]; block(H, 0, 1.75); block(H - 2.12, 8.46, .22); [block(H + s * 9.1, .35, .4) for s in (-1, 1)]
+    for a in Mu.ANGLE: b = math.radians(a); PTS.append(('wdoor', H + Mu.RH * math.sin(b), 0, -Mu.RH * math.cos(b), -b))
+    PTS.append(('wdoor', H - 1.1, Mu.LAND, -Mu.Y0, 0)); PTS.append(('wdoor', H - 1.1, 0, -Mu.Y0, 0))
+    for i, n in enumerate(Mu.NAMES): X = H + 40 * (i + 1); q('s_' + n, X, 0); q('d_' + n, X, 0); PTS.append(('stand', X, 0, -.9, 0)); block(X, .9, .55)
     for i, p in enumerate(FRUIT): PTS.append(('fruit', p[0], p[2], -p[1], 0))
 
 # ------------------------------------------------------------------ pictures
@@ -369,12 +347,12 @@ def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart
         with at(R(turn, 'Y'), S(*k)): f()
     return g
 def icons():
-    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 6; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [(tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0))]
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 7; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [(tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0))]
     cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
     for i, (f, pose) in enumerate(cells):
         keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
         c = right * (ox - k * (a.max() + a.min()) / 2) + cu * (oy - k * (b.max() + b.min()) / 2); st.B = keep; st.B.push(T(*c) @ S(k) @ M); f(); st.B.pop()
-    ob = W.mesh('icons'); st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = nx; o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 768; sc.render.resolution_percentage = 100
+    ob = W.mesh('icons'); st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = nx; o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 896; sc.render.resolution_percentage = 100
     a = st.shoot(sc, 'icons', 96, False); al = np.clip(a[..., 3:], 0, 1); c = a[..., :3] / np.maximum(al, .02) * .80; c = c * (1 + c * .22) / (1 + c * .60) * 1.2; im = np.clip(enc(c), 0, 1); g = st.lum(im)[..., None]; im = np.clip(g + (im - g) * 1.13, 0, 1)
     m = al[..., 0]; fill = blur((im * al).astype(np.float32), 3) / np.maximum(blur(al.astype(np.float32), 3), .01); jpg('icons', im * al + fill * (1 - al), 90); jpg('iconsa', np.repeat(al, 3, 2), 90); jpg('sheet', (im * al + hx('dfe9ef') * (1 - al)), 92)
 def hand():
@@ -388,8 +366,9 @@ def main():
     marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
     model('museum', museum); model('cottage1', cottage('wall', 'roof')); model('cottage2', cottage('wall2', 'roof')); model('stall', stall); model('dock1', dock(30), ground=False); model('dock2', dock(26), ground=False); model('dock3', dock(14), ground=False); model('boat', boat, ground=False); model('oar', oar, ground=False, ao=0)
     for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, donation=donation, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'donation', 'desk', 'bench', 'fence') else 1.2)
-    model('hall', hall, ground=False, ao=0); model('wing', wing, ground=False, ao=0)  # big flat boxes: their hidden corners would darken whole walls
-    model('boards', boards, ground=False, ao=.6); model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
+    model('hall', Mu.hall, ground=False, ao=0); model('emblems', Mu.emblems, ground=False, ao=.2); model('doors', Mu.doors, ground=False, ao=.3); model('gate', Mu.gate, ground=False, ao=0)  # big flat boxes get no ao: their hidden corners would darken whole walls
+    for n, (s, d) in zip(Mu.NAMES, Mu.ROOMS): model('s_' + n, s, ground=False, ao=0); flat0(); model('d_' + n, d, n in Mu.LEAFY, ground=False, ao=.7)
+    model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
     for n, f in zip(I.NAMES, I.ITEMS): model('i_' + n, f, stand=True, ao=.8)
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')

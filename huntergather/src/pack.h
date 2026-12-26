@@ -10,7 +10,7 @@ struct GroundPt { float h; i8 f[3]; u8 ao; };      // f: path, sand, soil
 struct InstDef { u32 model; float x, y, z, yaw, s, rad; u32 kind; };
 struct Rect { float x, z, hx, hz, yaw, h; u32 surf; };      // surf 1: a floor at height h, 0: a wall
 struct Pt { char name[16]; float x, y, z, w; };
-enum InstKind { K_STILL, K_APPLE, K_PEAR, K_PALM, K_ORE, K_DARK, K_PINE, K_HALL, K_WING, K_BOARDS, K_DECO, K_WATER, K_PLAIN };
+enum InstKind { K_STILL, K_APPLE, K_PEAR, K_PALM, K_ORE, K_DARK, K_PINE, K_HALL, K_DECO = 10, K_WATER, K_PLAIN };
 struct Pic { int w = 0, h = 0; std::vector<u8> px; };
 
 struct Pack {

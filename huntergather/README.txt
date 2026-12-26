@@ -18,10 +18,19 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Pickaxe   the rocks in the quarry: ores and crystals
 
 Each tool has one better version, which gets at things the first one can't.
-Put finds on the plinths in the museum. Visitors come to look and leave money in
-the donation box; more on display means more money. The museum wing doubles the
-space, and the rowboat takes you to an island with finds of its own. There are
-32 things to find and 32 plinths.
+The rowboat takes you to an island with finds of its own. There are 37 things to
+find.
+
+THE MUSEUM
+A round hall with a door for each of the 11 wings: Bugs, Sea life, Animals,
+Plants, Fossils, Rocks, Artifacts, History and Art on the ground floor, Science
+up the stairs, Oddities in the basement. All of them are boarded up at first. You
+pick which one to open next: the first is free, each further one costs $25 more
+than the last, and the basement stays locked until five others are open.
+Every wing shows one piece for now, and only takes finds that belong there.
+Better pieces bring more money into the donation box; bringing a new one swaps
+it with the old one. "Look at all 11 wings" on the title screen opens a finished
+museum to walk around in, without touching your save.
 
 CONTROLS
                     Keyboard and mouse        Controller
@@ -46,7 +55,8 @@ sharp around the curator, soft in front and behind. Pause has a button for
 strong, soft or off.
 
 NOT IN YET
-Day and night, seasons, animals, the plane, and more than one island.
+Day and night, the observatory above the Science wing, more than one piece in a
+wing, living animals, seasons, the plane, and more than one island.
 
 BUILDING
 Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
@@ -58,7 +68,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               view.inc the camera, poses and menus, tests.h the self-test
   shaders\    GLSL
   data\       pack.bin: models, the island, textures, icons. Goes into the exe
-  tools\      Python for Blender 5.3 that makes data\pack.bin (export.py, items.py)
+  tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,
+              items.py for the finds, museum.py for the hall and the wings)
   styles\     the art style pictures the look was picked from
 
 Models or the map changed? Write "all" into export.req (or "keep" to leave the

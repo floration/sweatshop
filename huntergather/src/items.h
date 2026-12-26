@@ -3,7 +3,7 @@
 #include "base.h"
 
 enum How { H_HAND, H_NET, H_ROD, H_SHOVEL, H_PICK };
-enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ITEMS };
+enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ANTLER, WATCH, PAINTING, MICROSCOPE, POTATO, ITEMS };
 // size: the longest side in meters when it lies in the world. turn, tilt: how it is shown on a plinth, in degrees
 struct ItemDef { const char *key, *name, *line, *where; int value; How how; float size, turn, tilt; };
 static const ItemDef ITEM[ITEMS] = {
@@ -39,15 +39,41 @@ static const ItemDef ITEM[ITEMS] = {
     { "pot", "Painted Pot", "Somebody carried water in this three thousand years ago.", "Crossed spots in the ground", 85, H_SHOVEL, 0.40f, 0, 0 },
     { "coin", "Old Coin", "It once bought a goat.", "Crossed spots in the ground, seldom", 110, H_SHOVEL, 0.32f, 0, 0 },
     { "mask", "Sun Mask", "Nobody knows whose face it is.", "Crossed spots on the island, with a good shovel", 300, H_SHOVEL, 0.48f, 0, 0 },
+    { "antler", "Shed Antler", "Its owner is fine. They drop them every winter and grow bigger ones.", "Under the pines, seldom", 75, H_HAND, 0.60f, 0, 0 },
+    { "watch", "Pocket Watch", "Stopped at ten to two. Nobody wrote down the year.", "Crossed spots in the ground, seldom", 120, H_SHOVEL, 0.36f, 0, 0 },
+    { "painting", "Small Seascape", "Washed up without a name on it. The sea painted by someone who had seen it.", "Beaches in town, seldom", 95, H_HAND, 0.62f, 0, 0 },
+    { "microscope", "Brass Microscope", "Left behind in the quarry by someone who was looking for something smaller.", "In the quarry, seldom", 130, H_HAND, 0.50f, 0, 0 },
+    { "potato", "Familiar Potato", "It looks like somebody. Everybody says somebody else.", "Crossed spots in the ground, seldom", 66, H_SHOVEL, 0.38f, 0, 0 },
 };
 
-enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, TOOLS };
-struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the museum's wing
-static const Ware WARE[] = {
-    { "Net", "For anything with wings.", 40, T_NET, 1, 32 }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, 36 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, 34 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, 38 },
-    { "Wide Net", "Reaches further and forgives more.", 250, T_NET, 2, 33 }, { "Good Shovel", "Gets through the hard ground on the island.", 300, T_SHOVEL, 2, 37 }, { "Strong Rod", "Casts further, and fish hold on for longer.", 320, T_ROD, 2, 35 }, { "Steel Pickaxe", "Two hits instead of three, and dark rock too.", 380, T_PICK, 2, 39 },
-    { "Museum Wing", "Sixteen more plinths behind the boards.", 500, -2, 1, 43 }, { "Rowboat", "Tied up at the long pier. The island is not far.", 800, -1, 1, 42 },
+// The museum's wings. The order is the one of the "wdoor" and "stand" places and of NAMES in tools\museum.py.
+enum Wing { W_BUGS, W_SEA, W_ANIMALS, W_PLANTS, W_FOSSILS, W_ROCKS, W_ARTIFACTS, W_HISTORY, W_ART, W_SCIENCE, W_ODD, WINGS };
+struct WingDef { const char *name, *line; float r, g, b, lamp; u32 color; };      // r g b: the light in the room, lamp: how strong the one over the piece is
+static const WingDef WING[WINGS] = {
+    { "Bugs", "Six legs and up", 0.96f, 1.0f, 0.90f, 0.5f, 0x7fae45 }, { "Sea life", "Everything that is not on land", 0.62f, 0.80f, 1.0f, 1.0f, 0x2f8fc4 }, { "Animals", "Large, small, and not here right now", 1.0f, 0.95f, 0.88f, 0.5f, 0xb0703c }, { "Plants", "Please do not water the paintings", 1.12f, 1.14f, 1.02f, 0.2f, 0x3f9f62 },
+    { "Fossils", "Very old news", 1.0f, 0.94f, 0.82f, 0.6f, 0xcfa766 }, { "Rocks", "They were here first", 0.52f, 0.52f, 0.66f, 1.8f, 0x8f74c8 }, { "Artifacts", "Old stuff", 1.0f, 0.90f, 0.78f, 0.6f, 0xd8743a }, { "History", "Not quite as old stuff", 0.80f, 0.74f, 0.68f, 1.2f, 0xa8344a },
+    { "Art", "Somebody meant something by this", 1.08f, 1.07f, 1.05f, 0.4f, 0xe9bb3e }, { "Science", "How it works, as far as we know", 0.62f, 0.68f, 0.90f, 1.4f, 0x38569a }, { "Oddities", "We do not know either", 0.46f, 0.38f, 0.56f, 2.0f, 0x643f86 },
 };
-static const int WARES = sizeof WARE / sizeof WARE[0];
-enum { IC_HAND = 40, IC_COIN = 41, IC_BOAT = 42, IC_MUSEUM = 43, IC_APPLE = 44 };
+static const int ODD_NEEDS = 5;      // the basement stays locked until this many other wings are open
+static const int WING_STEP = 25;      // the first wing is free, every further one costs this much more
+static inline int wingOf(int i) {
+    switch (i) {
+    case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: return W_BUGS;
+    case SCALLOP: case STARFISH: case CONCH: case PERCH: case KOI: case CLOWNFISH: case PUFFER: case MACKEREL: return W_SEA;
+    case APPLE: case PEAR: case MUSHROOM: case PINECONE: case SUNFLOWER: case COCONUT: return W_PLANTS;
+    case AMMONITE: case TRILOBITE: case TOOTH: return W_FOSSILS; case RIVERSTONE: case IRON: case COPPER: case AMETHYST: case GOLD: case EMERALD: return W_ROCKS;
+    case POT: case COIN: case MASK: return W_ARTIFACTS; case ANTLER: return W_ANIMALS; case WATCH: return W_HISTORY; case PAINTING: return W_ART; case MICROSCOPE: return W_SCIENCE; default: return W_ODD; }
+}
+// the piece each wing gets in the test museum
+static const int SAMPLE[WINGS] = { MORPHO, KOI, ANTLER, SUNFLOWER, AMMONITE, AMETHYST, MASK, WATCH, PAINTING, MICROSCOPE, POTATO };
+
+enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, TOOLS };
+enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 8, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE };      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
+struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat
+static const Ware WARE[] = {
+    { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
+    { "Wide Net", "Reaches further and forgives more.", 250, T_NET, 2, IC_TOOL + 1 }, { "Good Shovel", "Gets through the hard ground on the island.", 300, T_SHOVEL, 2, IC_TOOL + 5 }, { "Strong Rod", "Casts further, and fish hold on for longer.", 320, T_ROD, 2, IC_TOOL + 3 }, { "Steel Pickaxe", "Two hits instead of three, and dark rock too.", 380, T_PICK, 2, IC_TOOL + 7 },
+    { "Rowboat", "Tied up at the long pier. The island is not far.", 800, -1, 1, IC_BOAT },
+};
+static const int WARES = sizeof WARE / sizeof WARE[0], W_BOAT = WARES - 1;
 static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" } };

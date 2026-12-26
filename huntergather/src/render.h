@@ -14,7 +14,7 @@
 
 struct UiV { float x, y, u, v, r, g, b, a, k[4]; };      // k: see ui.frag
 struct DrawCmd { int model; Mat m; float glow, shake, wing, fade; };
-struct FrameDesc { float time = 0; vec3 cam, r, u, f; float ty = 0.36f; float focus = 8, blur = 0; bool inside = false; vec3 sun, who; /* focus in meters, blur: largest radius as a part of the picture's height */ std::vector<DrawCmd> draws; std::vector<UiV> ui; };
+struct FrameDesc { float time = 0; vec3 cam, r, u, f; float ty = 0.36f; float focus = 8, blur = 0; bool inside = false; vec3 mood = { 1, 1, 1 }, spot = { 0, 0, 0 }; float spotK = 0; vec3 sun, who; /* focus in meters, blur: largest radius as a part of the picture's height */ std::vector<DrawCmd> draws; std::vector<UiV> ui; };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
 #define VK_INST(X) X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
@@ -35,7 +35,7 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr_;
 struct Renderer {
     static const int FIF = 2, SHADOW = 4096, TEX = 1024; static constexpr float SH_HALF = 34.0f;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
-    struct Ubo { float vp[16], svp[16], cam[4], camR[4], camU[4], camF[4], sun[4], who[4], sh[4], dof[4]; };
+    struct Ubo { float vp[16], svp[16], cam[4], camR[4], camU[4], camF[4], sun[4], who[4], sh[4], dof[4], mood[4], spot[4]; };
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp; VkSwapchainKHR sc = 0; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone, semOld; bool dirty = false; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0; Buf ubo[FIF], ui[FIF], vb = {}, ib = {}, gv = {}, gi = {}, readback = {}; u32 groundN = 0, waterAt = 0, waterN = 0; const Pack* pk; Font font;
     Img color = {}, colorMs = {}, depth = {}, depth1 = {}, soft = {}, done = {}, shadow = {}, tex = {}, sky = {}, icons = {}, glyphs = {}; int W = 0, H = 0; VkSampler sShadow, sRep, sLin; VkQueryPool qp; bool timed[FIF] = {}; double gpuMs = 0; int gpuN = 0, drawn = 0;
@@ -158,7 +158,7 @@ struct Renderer {
         Ubo u; memset(&u, 0, sizeof u); const float tx = f.ty * W / H, ix = 1 / tx, iy = -1 / f.ty, A = ZF / (ZF - ZN), B = -ZN * ZF / (ZF - ZN); const float *r = &f.r.x, *up = &f.u.x, *fw = &f.f.x; for (int c = 0; c < 3; c++) { u.vp[c * 4] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[12] = -dot(f.r, f.cam) * ix; u.vp[13] = -dot(f.u, f.cam) * iy; u.vp[14] = -dot(f.f, f.cam) * A + B; u.vp[15] = -dot(f.f, f.cam);
         const vec3 L = norm(f.sun), a = norm(cross(V(0, 1, 0), L)), b = cross(L, a); const float half = SH_HALF, D = 90, tex1 = 2 * half / SHADOW; vec3 mid = f.who + norm(V(f.f.x, 0, f.f.z)) * 13; float ma = floorf(dot(mid, a) / tex1) * tex1, mb = floorf(dot(mid, b) / tex1) * tex1, ml = dot(mid, L); sa = a; sb = b; smid = a * ma + b * mb + L * ml;      // moves in whole texels so edges do not crawl
         const float *pa = &a.x, *pb = &b.x, *pc = &L.x; for (int c = 0; c < 3; c++) { u.svp[c * 4] = pa[c] / half; u.svp[c * 4 + 1] = pb[c] / half; u.svp[c * 4 + 2] = -pc[c] / (2 * D); } u.svp[12] = -ma / half; u.svp[13] = -mb / half; u.svp[14] = 0.5f + ml / (2 * D); u.svp[15] = 1; u.sh[0] = 1.0f / SHADOW; u.dof[0] = tmax(0.5f, f.focus); u.dof[1] = f.blur * H; u.dof[2] = (float)W; u.dof[3] = (float)H;
-        memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12); u.camF[3] = f.inside ? 1.0f : 0.0f; memcpy(u.sun, &L, 12); memcpy(u.who, &f.who, 12); memcpy(ubo[fr].p, &u, sizeof u);
+        memcpy(u.cam, &f.cam, 12); u.cam[3] = f.time; memcpy(u.camR, &f.r, 12); u.camR[3] = tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12); u.camF[3] = f.inside ? 1.0f : 0.0f; memcpy(u.sun, &L, 12); memcpy(u.who, &f.who, 12); memcpy(u.mood, &f.mood, 12); memcpy(u.spot, &f.spot, 12); u.spot[3] = f.spotK; memcpy(ubo[fr].p, &u, sizeof u);
     }
     vec3 sa, sb, smid;
     static void area(VkCommandBuffer c, int w, int h) { VkViewport vp = { 0, 0, (float)w, (float)h, 0, 1 }; VkRect2D sr = { {0, 0}, {(u32)w, (u32)h} }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); }
