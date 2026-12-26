@@ -1,4 +1,10 @@
 gubbys-layers.exe
 obj/
+shots/
 uploads/
 renders/draft_*
+tools/__pycache__/
+*.req
+*.sav
+*.sav.tmp
+*.broken

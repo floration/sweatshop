@@ -1,5 +1,5 @@
 GUBBY'S LAYERS - design (Strata + Gubby Eats Gubby + The Kiln + Gubby's Orbit)
-Status: design proposal, waiting for usbTypeF to pick an art style. Nothing is built yet.
+Status: built, in art style A (kids' TV plasticine), which usbTypeF picked. src\sim.h has the real numbers.
 
 IN ONE LINE
 You scrape a clay planet down layer by layer, fire what you dig, let a giant Gubby eat the
@@ -14,7 +14,7 @@ THE FOUR SYSTEMS, ONE LOOP
    Eight tiers. Tier 1 digs. Tier 2 makes tier 1, tier 3 makes tier 2, and so on, bought with
    clay. So growth is a polynomial that keeps climbing in degree, as in Antimatter Dimensions.
    Your own scraper hits for a share of what the tiers dig, so playing by hand never goes dead.
-3. FIRE (The Kiln, first reset, unlocks at the bottom of layer 1)
+3. FIRE (The Kiln, first reset, unlocks when two layers are cleared)
    Takes: clay and Gubbies. Gives: pots, by how much clay you had.
    You choose heat and glaze. Low heat is safe, high heat gives more but cracks some pots.
    Cracked pots are shards, the currency of a second tree, so a bad firing is a different
@@ -37,9 +37,9 @@ ACTIVE TO IDLE
    Starts by hand. Every reset automates the job from the reset below it, so your hands always
    move up to the newest thing. Offline progress counts, with a cap that upgrades raise.
 
-PACING TARGETS (to be checked by a bot before release)
-   first gubby 20 s, first layer falls through 4 min, first fire 8 min, first eat 1.5 h,
-   first planet 8 h, ending 40 to 60 h
+PACING (measured with src\bot.cpp, which plays well and never sleeps; people will be slower)
+   first gubby 1 s, first layer 1 min, first fire 4.5 min, first eat 27 min, second planet 8.5 h,
+   then 4 to 5.5 h a planet, ending 34 h. Longest time without anything new: 6 h, the last stretch.
 
 RULES
    No reset without showing exactly what it takes and gives first.

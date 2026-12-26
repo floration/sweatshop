@@ -81,9 +81,11 @@ class Lump:
         for v in me.vertices:
             c = base
             if P:
-                w = inv @ v.co; w = w + mnoise.noise_vector(w * 5) * .02
+                w = inv @ v.co; w = w + mnoise.noise_vector(w * 5) * getattr(s, 'wob', .02)
                 for p, r, k in P:
-                    if sum(((w[i] - p[i]) / r[i]) ** 2 for i in range(3)) < 1: c = k
+                    q = sum(((w[i] - p[i]) / r[i]) ** 2 for i in range(3)); so = getattr(s, 'soft', 0)
+                    if so: t = max(0, min(1, (1 - math.sqrt(q)) * min(r) / so + .5)); c = tuple(x + (y - x) * t for x, y in zip(c, k))
+                    elif q < 1: c = k
             buf.extend(c)
         a.data.foreach_set('color', buf); me.shade_smooth(); me.materials.clear(); me.materials.append(mat or clay(cen, swirl, grain)); 0 if len(me.vertices) else print('EMPTY', name, flush=True); return o
 
@@ -290,5 +292,5 @@ def studio():
     if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
     r.image_settings.file_format = 'PNG'
 
-for KEY in [k for k in S if k in ARGS] or list(S):
+for KEY in ([k for k in S if k in ARGS] or list(S)) if __name__ == '__main__' else ():      # assets.py borrows the clay from here
     ST = S[KEY]; studio(); build(); bpy.context.scene.render.filepath = os.path.join(OUT, ('draft_' if DRAFT else '') + ST['file'] + '.png'); bpy.ops.render.render(write_still=True); print('SAVED', ST['file'], flush=True)
