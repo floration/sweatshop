@@ -229,6 +229,9 @@ TELETEXT
                 auction, radio, huge numbers, a text adventure
   Knobs         24 color schemes, 11 headers, bad reception, pages that are still
                 being looked for, quiz answers that get revealed
+  Background    black or transparent, nothing else. Subtitles and newsflashes are
+                always transparent with black boxes behind the words, so the gif
+                can be laid over anything.
 
 CURSORS
   15 pointers in every set: arrow, help, busy, text, hand, resize and so on.
