@@ -20,7 +20,7 @@ W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a', typha='7d4a26').items()}); I.kind('typha', 'soft', .5, 'box', .05)
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
 I2.add()
-import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa
+import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd
 W.KEYS = list(C)
 if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
 W.material = lambda k: None
@@ -268,20 +268,22 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         if hat == 'top': crown([(.23, .02), (.345, -.005), (.37, .022), (.345, .034), (.268, .036), (.255, .10), (.262, .33), (.268, .36), (.255, .372), (.005, .374)], 'camb', -7); crown([(.268, .038), (.270, .046), (.262, .095), (.257, .10)], 'wine', -7); glass(.095); tube([(.153, -.262, .225), (.20, -.235, .10), (.19, -.22, .0)], .006, C['gold'], 6); ball((0, -.225, .055), (.085, .05, .075), C[hair], 16); [tube(curve([(s * .006, -.262, .138), (s * .05, -.262, .125), (s * .095, -.242, .115)], 4), .017, C[hair], 8) for s in (-1, 1)]
         if hat == 'curls':
             for i in range(26): t = i / 26; z = .16 + .34 * t; r = .27 * math.sqrt(max(.02, 1 - ((z - .24) / .32) ** 2)); a = i * 2.39996; y = r * math.sin(a) + .06; (y > -.02 or z > .40) and ball((r * math.cos(a), y, z), .098, C[hair], 12)
+    def bag():  # the curator's, on its own because it stays behind when diving
+        for pts in (((182, 1.150), (212, 1.12), (240, 1.04), (270, .93), (310, .82), (355, .72), (404, .67)), ((182, 1.150), (155, 1.12), (135, 1.03), (122, .93), (112, .84), (105, .75), (98, .67))):  # the strap lies on the coat all the way round
+            A = np.interp(np.linspace(0, 6, 31), range(7), [p[0] for p in pts]); Z = np.interp(np.linspace(0, 6, 31), range(7), [p[1] for p in pts]); rr = np.interp(Z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .235, .212, .115]) + .006; tube([(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a, z, r in zip(A, Z, rr)], .021, C['bag'], 8)
+        with at(R(72), T(.345, 0, .56), R(8, 'Y')): box((0, 0, 0), (.13, .32, .26), C['bag']); box((.07, 0, .05), (.03, .33, .17), C['wood2'])      # behind the hip, so the left arm swings past it
+    if extra == 'curator': model(pre + '_bag', bag, ground=False, ao=.5)
     def torso():
         lathe([(.27, .5), (.3, .56), (.25, .8), (.23, .98), (.21, 1.12), (.1, 1.2)], C[coat], 26); ball((0, 0, .54), (.255, .21, .10), C[pants], 20)
         if extra == 'curator':
             lathe([(.262, .76), (.268, .8), (.258, .84)], C['bag'], 26); box((0, -.262, .8), (.09, .03, .09), C['gold']); lathe([(.13, 1.13), (.175, 1.17), (.17, 1.23), (.11, 1.26)], C['scarf'], 20)
             for z in (.92, 1.02): ball((0, -.225, z), .022, C['boot'], 10)
-            for pts in (((182, 1.150), (212, 1.12), (240, 1.04), (268, .93), (296, .82), (322, .73), (346, .66)), ((182, 1.150), (150, 1.12), (122, 1.03), (94, .92), (64, .81), (36, .72), (10, .66))):  # the strap lies on the coat all the way round
-                A = np.interp(np.linspace(0, 6, 31), range(7), [p[0] for p in pts]); Z = np.interp(np.linspace(0, 6, 31), range(7), [p[1] for p in pts]); rr = np.interp(Z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .235, .212, .115]) + .006; tube([(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a, z, r in zip(A, Z, rr)], .021, C['bag'], 8)
-            with at(T(.32, -.02, .56), R(8, 'Y')): box((0, 0, 0), (.13, .32, .26), C['bag']); box((.07, 0, .05), (.03, .33, .17), C['wood2'])
             with at(T(-.08, -.17, 1.06), R(-8, 'Y')): box((0, -.03, -.03), (.09, .04, .24), C['scarf'])
         if extra == 'apron': lathe([(.31, .40), (.315, .56), (.262, .8), (.262, .84)], C['skirt'], 26); grid_apron(); lathe([(.262, .80), (.27, .82), (.258, .86)], C['apron'], 26)
-        VEST = [(.287, .50), (.314, .56), (.265, .8), (.245, .98), (.232, 1.05)]; strap = lambda c: tube([((np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.cos(math.radians(a)), (np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.sin(math.radians(a)), z) for a, z in zip(np.interp(np.linspace(0, 12, 61), range(13), [182, 212, 240, 268, 296, 322, 346, 370, 396, 424, 454, 483, 510]), np.interp(np.linspace(0, 12, 61), range(13), [1.150, 1.12, 1.04, .93, .82, .73, .66, .66, .72, .81, .92, 1.03, 1.12]))], .019, C[c], 8)
+        VEST = [(.287, .50), (.314, .56), (.265, .8), (.245, .98), (.232, 1.05)]; strap = lambda c: tube([((np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.cos(math.radians(a)), (np.interp(z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .240, .216, .118]) + .008) * math.sin(math.radians(a)), z) for a, z in zip(np.interp(np.linspace(0, 12, 61), range(13), [182, 212, 240, 270, 310, 355, 404, 458, 465, 472, 482, 495, 515]), np.interp(np.linspace(0, 12, 61), range(13), [1.150, 1.12, 1.04, .93, .82, .72, .67, .67, .75, .84, .93, 1.03, 1.12]))], .019, C[c], 8)
         if extra == 'vest': lathe(VEST, C['tweed'], 28); [ball((0, -.258 - .02 * (z < .75), z), .018, C['gold'], 10) for z in (.68, .79, .90)]; box((-.13, -.215, .93), (.09, .03, .07), C['wine']); ball((0, -.215, 1.10), (.06, .04, .035), C['wine'], 12); ball((0, -.225, 1.10), (.022, .03, .022), C['wine'], 10)
         if extra == 'garden': lathe([(.31, .40), (.318, .56), (.266, .8), (.264, .84)], C['pants'], 28); grid_apron('w3'); lathe([(.266, .80), (.274, .82), (.262, .86)], C['w3'], 26); box((0, -.335, .62), (.24, .035, .13), C['frond2']); [tube([(x, -.345, .66), (x * 1.4, -.355, .78)], .010, C[c], 8) for x, c in ((-.05, 'redb'), (.03, 'wood2'))]; lathe([(.13, 1.13), (.17, 1.17), (.165, 1.21), (.11, 1.24)], C['white'], 20)
-        if extra == 'digger': lathe([(.300, .60), (.308, .63), (.294, .67)], C['bag'], 26); box((0, -.300, .635), (.08, .03, .07), C['gold']); strap('bag'); [box((s * .11, -.215 - .012 * (s > 0), .96), (.10, .035, .10), C['khaki']) for s in (-1, 1)]; lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['w6'], 20); st.B.push(T(.33, -.02, .56) @ R(8, 'Y')); box((0, 0, 0), (.12, .28, .22), C['bag']); box((.065, 0, .04), (.02, .29, .14), C['wood2']); st.B.pop()
+        if extra == 'digger': lathe([(.300, .60), (.308, .63), (.294, .67)], C['bag'], 26); box((0, -.300, .635), (.08, .03, .07), C['gold']); strap('bag'); [box((s * .11, -.215 - .012 * (s > 0), .96), (.10, .035, .10), C['khaki']) for s in (-1, 1)]; lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['w6'], 20); st.B.push(R(72) @ T(.345, 0, .56) @ R(8, 'Y')); box((0, 0, 0), (.12, .28, .22), C['bag']); box((.065, 0, .04), (.02, .29, .14), C['wood2']); st.B.pop()
         if extra == 'dealer': lathe([(.375, .34), (.335, .50), (.312, .57), (.300, .60)], C[coat], 28); ball((0, -.205, 1.09), (.075, .05, .06), C['white'], 14); ball((0, -.230, 1.02), (.05, .035, .055), C['white'], 14); [ball((0, -.262 - .012 * (z < .8), z), .018, C['gold'], 10) for z in (.72, .82, .92)]; tube(curve([(0, -.275, .76), (.07, -.285, .70), (.15, -.245, .77)], 4), .009, C['gold'], 6); box((-.13, -.215, .94), (.075, .03, .06), C['w8'])
         if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
         if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
@@ -292,15 +294,11 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.300), (.104, -.298), (.114, -.24), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
         ball((0, -.045, -.240), (.112, .178, .078), C[boot], 26); ball((0, -.043, -.288), (.100, .162, .032), C['black'], 26)
     def uarm(): capsule(-.21, .080, 0, .098, coat)
-    def fore(): capsule(-.15, .073, 0, .0795, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30); tube([(0, 0, -.16), (0, 0, -.22)], .04, C[skin], 10)
+    def fore(): capsule(-.15, .073, 0, .0795, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
     def farmR():  # a fist: the pole goes through at (.028, y, -.29), thumb in front (-y), palm toward the body (+x)
-        fore(); ball((-.022, 0, -.262), (.036, .066, .068), C[skin], 14)
-        for i in range(4): y = .048 - .032 * i; tube(curve([(-.036, y, -.27), (-.022, y, -.325), (.026, y, -.341), (.070, y, -.315), (.074, y, -.275), (.050, y, -.258)], 3), .0185, C[skin], 8); ball((.050, y, -.258), .0185, C[skin], 8)
-        tube(curve([(-.012, -.050, -.225), (.020, -.074, -.245), (.062, -.070, -.272), (.088, -.052, -.292)], 3), .0205, C[skin], 8); ball((.088, -.052, -.292), .0205, C[skin], 8)
+        fore(); Hd.put('fist', skin)
     def farmL():  # open and relaxed, palm toward the body (-x), thumb in front
-        fore(); ball((.006, 0, -.268), (.030, .062, .066), C[skin], 14)
-        for i, l in enumerate((.074, .092, .098, .086)): y = .046 - .031 * i; tube(curve([(.008, y, -.30), (.006, y * 1.08, -.335), (-.008, y * 1.12, -.335 - l * .5), (-.030, y * 1.10, -.335 - l * .85)], 3), .0172, C[skin], 8); ball((-.030, y * 1.10, -.335 - l * .85), .0172, C[skin], 8)
-        tube(curve([(.002, -.045, -.235), (-.010, -.078, -.268), (-.022, -.090, -.312)], 3), .0195, C[skin], 8); ball((-.022, -.090, -.312), .0195, C[skin], 8)
+        fore(); Hd.put('relaxed', skin)
     for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5)
 def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
 def grid_apron(col='apron'):
@@ -444,9 +442,7 @@ def icons():
     a = st.shoot(sc, 'icons', 96, False); al = np.clip(a[..., 3:], 0, 1); c = a[..., :3] / np.maximum(al, .02) * .80; c = c * (1 + c * .22) / (1 + c * .60) * 1.2; im = np.clip(enc(c), 0, 1); g = st.lum(im)[..., None]; im = np.clip(g + (im - g) * 1.13, 0, 1)
     m = al[..., 0]; fill = blur((im * al).astype(np.float32), 3) / np.maximum(blur(al.astype(np.float32), 3), .01); jpg('icons', im * al + fill * (1 - al), 90); jpg('iconsa', np.repeat(al, 3, 2), 90); jpg('sheet', (im * al + hx('dfe9ef') * (1 - al)), 92)
 def hand():
-    ball((0, 0, .3), (.30, .13, .32), C['skin'], 24)
-    for i, l in enumerate((.42, .54, .58, .5)): x = .22 - .15 * i; tube([(x, 0, .45), (x * 1.15, -.02, .62 + l * .4), (x * 1.22, -.04, .55 + l)], .072, C['skin'], 12); ball((x * 1.22, -.04, .55 + l), .072, C['skin'], 12)
-    tube(curve([(.2, -.02, .16), (.42, -.06, .34), (.50, -.08, .56)]), .078, C['skin'], 12); ball((.50, -.08, .56), .078, C['skin'], 12); tube([(0, 0, -.2), (0, 0, .1)], [.2, .19], C['coat'], 16)
+    Hd.put('icon', 'skin'); lathe([(.02, -.34), (.23, -.33), (.255, -.29), (.255, -.12), (.23, -.08), (.15, -.075)], C['coat'], 24)
 
 # ------------------------------------------------------------------ all of it
 def squeeze(raw):
