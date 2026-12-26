@@ -1,4 +1,4 @@
-// room_level.h - the room of Room: its pictures, everything that is built in it, the light, and who and what waits where.
+// room_level.h - the room of Room: its pictures, everything that is built in it, and the light. Nobody waits in it.
 // Meters. x goes east, y north, z up. It is 30 x 22 m and 5 m high, and there is only one of it.
 #pragma once
 #include "hoover_title.h"
@@ -16,10 +16,10 @@ static HvWord rmWord(Face& F, const char* s) {
     return o;
 }
 struct RmWords {
-    HvWord exit, room, fragile, here, soda, twenty;
+    HvWord exit, room, fragile, here, twenty, soft;
     RmWords() {
         Face &big = face(TF_IMPACT, 64), &mid = face(TF_IMPACT, 40);
-        exit = rmWord(big, "EXIT"); room = rmWord(big, "ROOM"); fragile = rmWord(mid, "FRAGILE"); here = rmWord(face(TF_ARIAL, 24), "YOU ARE HERE"); soda = rmWord(mid, "SODA"); twenty = rmWord(big, "20");
+        exit = rmWord(big, "EXIT"); room = rmWord(big, "ROOM"); fragile = rmWord(mid, "FRAGILE"); here = rmWord(face(TF_ARIAL, 24), "YOU ARE HERE"); twenty = rmWord(big, "20"); soft = rmWord(mid, "SOFT");
     }
 };
 // is there ink at u, v when the word fills the field x0 to x1, y0 to y1? v goes up
@@ -28,7 +28,7 @@ static bool rmInk(const HvWord& w, float u, float v, float x0, float y0, float x
 }
 
 // ------------------------------------------------------------------ the pictures on everything
-enum { RT_CARPET, RT_PAPER, RT_PANEL, RT_CEIL, RT_LAMP, RT_LAMPOFF, RT_CARD, RT_CARDFRONT, RT_PARQUET, RT_STAGE, RT_PILLAR, RT_DOOR, RT_EXIT, RT_BLACK, RT_ART1, RT_ART2, RT_ART3, RT_SECRET,
+enum { RT_CARPET, RT_PAPER, RT_PANEL, RT_CEIL, RT_LAMP, RT_LAMPOFF, RT_CARD, RT_CARDFRONT, RT_PARQUET, RT_STAGE, RT_PILLAR, RT_DOOR, RT_EXIT, RT_BLACK, RT_ART1, RT_ART2, RT_ART3,
     RT_MAP, RT_OUTLET, RT_METAL, RT_POOL, RT_PLANK, RT_COFFEE, RT_ALL = RT_COFFEE + 4 };
 static C4 rmFramed(float u, float v, float w, C4 inside) {   // a gold frame around it
     const float e = hvEdge(u, v); if (e > w) return inside;
@@ -71,11 +71,11 @@ static C4 rmPaint(int t, float u, float v, const RmWords& W) {
     }
     case RT_STAGE: { const float a = fractf(u * 2); C4 c = hvWood(v, u, 0x4C2810, 0x88542C, 216); if (v > .90f) return mulc(c, 1.7f); if (hvEdge(a, v) < .05f) return mulc(c, .4f); const float m = std::min(std::min(a, 1 - a) * .9f, std::min(v, .9f - v)); return m > .13f && m < .17f ? mulc(c, a < .5f ? 1.5f : .5f) : c; }
     case RT_PILLAR: { const float g = fractf(u * 3); C4 c = mulc(mixc(hex(0xA49474), hex(0xC8B894), hvNoise(u, v, 24, 217)), .72f + .36f * sinf(sat(g) * PI_)); if (fabsf(fractf(v * 1) - .06f) < .012f) c = mulc(c, .5f); return hvNoise(u, v, 9, 218) > .82f ? mixc(c, hex(0x685838), .5f) : c; }
-    case RT_DOOR: {                                          // steel, two leaves, yellow and black at the bottom, a keyhole for a large key
+    case RT_DOOR: {                                          // steel, two leaves, yellow and black at the bottom, a brass button
         C4 c = mulc(mixc(hex(0x5C6870), hex(0x8C98A0), .3f + .5f * hvNoise(u, v, 16, 219)), .9f + .15f * hvNoise(u, v, 64, 220)); if (hvEdge(u, v) < .02f) return hex(0x303840); if (fabsf(u - .5f) < .010f) return hex(0x101418);
         for (float x : { .06f, .55f }) for (float y : { .24f, .60f }) if (u > x && u < x + .39f && v > y && v < y + .31f) { const float m = std::min(std::min(u - x, x + .39f - u), std::min(v - y, y + .31f - v)); if (m < .02f) return mulc(c, m == x + .39f - u || m == v - y ? .5f : 1.35f); }
         if (v < .17f) return fractf((u + v * .8f) * 5) < .5f ? hex(0xD8A818) : hex(0x181410);
-        const float d = hypotf(u - .60f, (v - .50f) * 1.5f); if (d < .055f) return d < .018f || (fabsf(u - .60f) < .010f && v < .50f && v > .462f) ? hex(0x080808) : mixc(hex(0x8C6010), hex(0xFFE070), sat((v - .47f) * 14)); return c;
+        const float d = hypotf(u - .60f, (v - .50f) * 1.5f); if (d < .055f) return d > .036f && d < .042f ? hex(0x604010) : mixc(hex(0x8C6010), hex(0xFFE070), sat((v - .47f) * 14)); return c;
     }
     case RT_EXIT: return hvEdge(u, v) < .05f ? hex(0x501010) : rmInk(W.exit, u, v, .06f, .02f, .94f, .98f) ? hex(0xFFF0D0) : hex(0xD01818);
     case RT_BLACK: return hex(0x000000);
@@ -85,9 +85,6 @@ static C4 rmPaint(int t, float u, float v, const RmWords& W) {
     }
     case RT_ART2: { C4 c = mixc(hex(0x182028), hex(0x4C3830), v); const float f = hypotf((u - .5f) / .20f, (v - .56f) / .25f), b = hypotf((u - .5f) / .40f, (v - .08f) / .32f); if (b < 1) c = hex(0x201820); if (f < 1) c = mixc(hex(0xD8A880), hex(0x8C5C40), smooth(.4f, 1, f) + (u > .5f ? .2f : 0)); if (fabsf(v - .60f) < .02f && fabsf(fabsf(u - .5f) - .08f) < .03f) c = hex(0x100808); if (fabsf(v - .40f - .12f * fabsf(u - .5f)) < .008f && fabsf(u - .5f) < .08f) c = hex(0x481810); if (v > .72f && f < 1.12f && f > .5f) c = hex(0x382818); return rmFramed(u, v, .07f, c); }   // the landlord
     case RT_ART3: { const float a = bNoise(u * 5 + 9, v * 5, 223), b = bNoise(u * 5, v * 5 + 9, 224); C4 c = a > .55f ? hex(0xC83020) : b > .55f ? hex(0xE8B830) : a < .35f ? hex(0x204880) : hex(0xE8E0C8); if (fabsf(a - .55f) < .02f || fabsf(b - .55f) < .02f) c = hex(0x101010); return rmFramed(u, v, .07f, c); }   // somebody's nephew made it
-    case RT_SECRET: {                                        // a painting of this room, with a door where there is none
-        C4 c = v < .34f ? mixc(hex(0x502810), hex(0x90481C), hvNoise(u, v, 24, 225)) : mixc(hex(0x586030), hex(0xA89848), v); if (fabsf(v - .34f) < .008f) c = hex(0x301808); const float x = fabsf(u - .5f); if (x < .15f && v > .22f && v < .72f) c = x > .13f || v > .69f ? hex(0x4C2810) : mixc(hex(0x100808), hex(0x302018), v); if (hypotf(u - .5f, (v - .42f) * .8f) < .03f || (x < .02f && v > .22f && v < .40f)) c = hex(0xE8D8A8); return rmFramed(u, v, .06f, c);
-    }
     case RT_MAP: { C4 c = hex(0xF0E8D0); if (u > .12f && u < .88f && v > .34f && v < .86f) { const float e = std::min(std::min(u - .12f, .88f - u), std::min(v - .34f, .86f - v)); if (e < .018f) c = hex(0x202020); if (hypotf(u - .22f, (v - .43f)) < .035f) c = hex(0xE01818); } if (rmInk(W.here, u, v, .10f, .10f, .90f, .27f)) c = hex(0x202020); return hvEdge(u, v) < .012f ? hex(0x807860) : c; }   // it is one room
     case RT_OUTLET: { C4 c = hex(0xE0D8C0); if (hvEdge(u, v) < .05f) return hex(0x887C60); for (float y : { .30f, .70f }) { if (fabsf(v - y) < .07f && fabsf(fabsf(u - .5f) - .14f) < .03f) c = hex(0x201810); if (hypotf(u - .5f, v - y + .12f) < .05f) c = hex(0x201810); } return c; }
     case RT_METAL: return mulc(hex(0x8C9098), .75f + .3f * pnoise(u * 4, v * 48, 4, 48, 226));
@@ -99,36 +96,20 @@ static C4 rmPaint(int t, float u, float v, const RmWords& W) {
     C4 c = mixc(hex(0x381808), hex(0x7C3C10), n); if (fabsf(n - .5f) < .045f) c = hex(0xD89850); if (m > .80f) c = hex(0xF0D098); return c;
 }
 
-// ------------------------------------------------------------------ who and what
-enum { RM_CHAIR, RM_LAMP, RM_SOFA, RM_WARDROBE, RM_KINDS };
-enum { RI_NAILS, RI_STAPLES, RI_STAPLER, RI_SANDWICH, RI_SOUP, RI_QUILT, RI_KEY, RI_ALL };
-struct RmSpot { int what; float x, y, deg; int skill; };     // skill: from which one on it is there
-static const RmSpot RM_WHO[] = {
-    { RM_CHAIR, 7.5f, 9.5f, 200, 0 }, { RM_CHAIR, 10.5f, 6.8f, 180, 0 }, { RM_CHAIR, 4.0f, 13.0f, 260, 0 }, { RM_CHAIR, 19.5f, 4.2f, 170, 0 }, { RM_CHAIR, 20.5f, 13.6f, 200, 0 }, { RM_CHAIR, 9.5f, 17.0f, 250, 0 }, { RM_CHAIR, 27.0f, 6.5f, 180, 1 }, { RM_CHAIR, 6.0f, 19.8f, 300, 1 },
-    { RM_CHAIR, 15.5f, 15.2f, 220, 1 }, { RM_CHAIR, 25.0f, 13.5f, 200, 2 }, { RM_CHAIR, 17.0f, 6.2f, 190, 2 }, { RM_CHAIR, 11.0f, 20.5f, 270, 2 },
-    { RM_LAMP, 1.2f, 16.0f, 300, 0 }, { RM_LAMP, 22.6f, 2.0f, 150, 0 }, { RM_LAMP, 16.0f, 20.8f, 260, 0 }, { RM_LAMP, 28.6f, 13.8f, 200, 1 }, { RM_LAMP, 24.0f, 21.0f, 250, 1 }, { RM_LAMP, 10.4f, 13.6f, 220, 2 },
-    { RM_SOFA, 15.0f, 3.0f, 170, 0 }, { RM_SOFA, 26.5f, 9.2f, 180, 0 }, { RM_SOFA, 9.0f, 20.2f, 270, 1 }, { RM_SOFA, 20.0f, 20.8f, 250, 2 },
-    { RM_WARDROBE, 28.3f, 20.4f, 225, 0 } };
-static const RmSpot RM_WHAT[] = {
-    { RI_NAILS, 5.0f, 5.2f, 0, 0 }, { RI_NAILS, 3.8f, 11.2f, 0, 0 }, { RI_NAILS, 12.9f, 2.0f, 0, 0 }, { RI_NAILS, 27.4f, 2.6f, 0, 0 }, { RI_NAILS, 14.8f, 17.6f, 0, 0 }, { RI_NAILS, 2.4f, 20.8f, 0, 0 }, { RI_NAILS, 21.8f, 9.0f, 0, 0 }, { RI_NAILS, 23.2f, 16.6f, 0, 0 },
-    { RI_STAPLER, 15.0f, 10.5f, 0, 0 }, { RI_STAPLES, 19.4f, 8.2f, 0, 0 }, { RI_STAPLES, 11.0f, 15.6f, 0, 0 }, { RI_STAPLES, 23.0f, 21.2f, 0, 0 }, { RI_STAPLES, 28.8f, 4.6f, 0, 0 }, { RI_STAPLES, 14.4f, -1.5f, 0, 0 },
-    { RI_SANDWICH, 8.6f, 3.0f, 0, 0 }, { RI_SANDWICH, 2.6f, 11.2f, 0, 0 }, { RI_SANDWICH, 18.8f, 18.0f, 0, 0 }, { RI_SANDWICH, 22.8f, 11.4f, 0, 0 }, { RI_SOUP, 28.4f, 1.4f, 0, 0 }, { RI_SOUP, 13.0f, 20.6f, 0, 0 }, { RI_SOUP, 24.0f, 18.8f, 0, 0 },
-    { RI_QUILT, 15.2f, -1.6f, 0, 0 }, { RI_KEY, 28.6f, 18.6f, 0, 0 } };
-static const V2 RM_KEGS[] = { { 8.2f, 8.4f }, { 8.8f, 8.9f }, { 21.6f, 4.0f }, { 19.2f, 12.6f }, { 19.7f, 13.1f }, { 5.2f, 18.2f }, { 12.2f, 16.8f }, { 27.8f, 10.2f }, { 23.0f, 14.6f } };
-
 // ------------------------------------------------------------------ the room itself
 struct RoomLevel : QuadWorld {
-    static constexpr float DOOR_Y0 = 10.2f, DOOR_Y1 = 11.8f, DOOR_H = 2.4f, SECRET_X0 = 14.0f, SECRET_X1 = 15.6f, SECRET_H = 2.3f, START_X = 2.4f, START_Y = 2.4f;
+    static constexpr float DOOR_Y0 = 10.2f, DOOR_Y1 = 11.8f, DOOR_Y = 11, DOOR_H = 2.4f, START_X = 2.4f, START_Y = 2.4f;
+    static constexpr float CHAIR_X = 5.4f, CHAIR_Y = 3.4f, CHAIR_YAW = 2.6f;   // somebody got up from it a moment ago
     static constexpr float PX0 = 12, PY0 = 8, PX1 = 18, PY1 = 13, DEEP = -.35f;   // the coffee
-    static constexpr float CELL = .25f; static const int GX = 128, GY = 98; static constexpr float OX = 0, OY = -2.5f;   // a grid to find the way
+    static constexpr float CELL = .25f; static const int GX = 128, GY = 88; static constexpr float OX = 0, OY = 0;   // a grid to find the way
     // something that slides up when it is opened: which quads, which obstacle, which box
     struct Slide { size_t quad0, quad1, ob, box; float high; std::vector<V3> was; };
-    Slide door, secret; std::vector<size_t> coffee;
+    Slide door; std::vector<size_t> coffee;
     std::vector<u8> glow; std::vector<float> ground, room;   // for each cell: the light, how high the floor is, and how far it is to the next thing in the way
     std::atomic<int> done{ 0 }; const int all = RT_ALL + 3;
 
-    struct Lamp { float x, y, k; }; static constexpr int LAMPS = 12;
-    static const Lamp& lamp(int i) { static const Lamp L[LAMPS] = { { 4, 4, 1 }, { 11, 5, 1 }, { 18, 4, 0 }, { 24, 5, 1 }, { 4, 11, .8f }, { 26, 11, 1.1f }, { 4, 18, 0 }, { 11, 17, 1 }, { 17.5f, 18.5f, .8f }, { 27, 19, 1.2f }, { 22, 11.5f, 0 }, { 14.8f, -1, .35f } }; return L[i]; }
+    struct Lamp { float x, y, k; }; static constexpr int LAMPS = 11;
+    static const Lamp& lamp(int i) { static const Lamp L[LAMPS] = { { 4, 4, 1 }, { 11, 5, 1 }, { 18, 4, 0 }, { 24, 5, 1 }, { 4, 11, .8f }, { 26, 11, 1.1f }, { 4, 18, 0 }, { 11, 17, 1 }, { 17.5f, 18.5f, .8f }, { 27, 19, 1.2f }, { 22, 11.5f, 0 } }; return L[i]; }
 
     // ---- building
     void slabFloor(float x0, float y0, float x1, float y1, float z, int t, float size) {   // in pieces, so that every piece gets a good map of light
@@ -154,22 +135,21 @@ struct RoomLevel : QuadWorld {
         box(14.4f, 9.9f, DEEP, 15.6f, 11.1f, .02f, RT_STAGE, 1.2f); solid(14.4f, 9.9f, 15.6f, 11.1f, .02f); box(11.6f, 10.25f, .0f, 14.55f, 10.75f, .06f, RT_PLANK, .5f); solid(11.6f, 10.25f, 14.55f, 10.75f, .06f);   // an island, and a plank to it
         // the ceiling
         boxes.push_back({ RX / 2, RY / 2, RX / 2 + 2, RY / 2 + 3, RZ, RZ + 1, 1, 0 }); for (int j = 0; j < 3; j++) for (int i = 0; i < 4; i++) quad({ i * 7.5f, (j + 1) * RY / 3, RZ }, { 7.5f, 0, 0 }, { 0, -RY / 3, 0 }, RT_CEIL, 3, 3);
-        for (int i = 0; i < LAMPS - 1; i++) { const Lamp& l = lamp(i); box(l.x - .7f, l.y - .7f, RZ - .08f, l.x + .7f, l.y + .7f, RZ, RT_METAL, 1.4f); boxes.pop_back(); HvQuad& q = quads.back(); q.tex = l.k > 0 ? RT_LAMP : RT_LAMPOFF; q.su = q.sv = 1; q.glow = l.k > 0; }
-        // the walls. The south one has a closet behind it, the east one the way out
-        const float d = DOOR_H, e = SECRET_H, deep = 1.7f; wallFace({ 0, RY }, { RX, RY }); wallFace({ 0, 0 }, { 0, RY }); thick(-1, RY, RX + 1, RY + 1); thick(-1, -1, 0, RY + 1);
-        wallFace({ RX, 0 }, { SECRET_X1, 0 }); wallFace({ SECRET_X0, 0 }, { 0, 0 }); wallFace({ SECRET_X1, 0 }, { SECRET_X0, 0 }, e); thick(SECRET_X1, -3, RX + 1, 0); thick(-1, -3, SECRET_X0, 0);
+        for (int i = 0; i < LAMPS; i++) { const Lamp& l = lamp(i); box(l.x - .7f, l.y - .7f, RZ - .08f, l.x + .7f, l.y + .7f, RZ, RT_METAL, 1.4f); boxes.pop_back(); HvQuad& q = quads.back(); q.tex = l.k > 0 ? RT_LAMP : RT_LAMPOFF; q.su = q.sv = 1; q.glow = l.k > 0; }
+        // the walls. The east one has the way out in it
+        const float d = DOOR_H, deep = 1.7f;
+        wallFace({ 0, RY }, { RX, RY }); wallFace({ 0, 0 }, { 0, RY }); wallFace({ RX, 0 }, { 0, 0 });
+        thick(-1, RY, RX + 1, RY + 1); thick(-1, -1, 0, RY + 1); thick(-1, -1, RX + 1, 0);
         wallFace({ RX, RY }, { RX, DOOR_Y1 }); wallFace({ RX, DOOR_Y0 }, { RX, 0 }); wallFace({ RX, DOOR_Y1 }, { RX, DOOR_Y0 }, d); thick(RX, DOOR_Y1, RX + 3, RY + 1); thick(RX, -1, RX + 3, DOOR_Y0);
         auto over = [&](float x0, float y0, float x1, float y1, float z) { boxes.push_back({ (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, z, RZ, 1, 0 }); quad({ x0, y1, z }, { x1 - x0, 0, 0 }, { 0, y0 - y1, 0 }, RT_STAGE, 1, 1); };
         // the way out: a short passage, a door in it, and behind it nothing
         slabFloor(RX, DOOR_Y0, RX + deep, DOOR_Y1, 0, RT_METAL, 1); over(RX, DOOR_Y0, RX + deep, DOOR_Y1, d); quad({ RX, DOOR_Y1, 0 }, { deep, 0, 0 }, { 0, 0, d }, RT_METAL, 1.7f, 2.4f); quad({ RX + deep, DOOR_Y0, 0 }, { -deep, 0, 0 }, { 0, 0, d }, RT_METAL, 1.7f, 2.4f);
         quad({ RX + deep, DOOR_Y1, 0 }, { 0, DOOR_Y0 - DOOR_Y1, 0 }, { 0, 0, d }, RT_BLACK, 1, 1, true); thick(RX + deep, DOOR_Y0 - 1, RX + 3, DOOR_Y1 + 1);
-        size_t q0 = quads.size(); quad({ RX + .5f, DOOR_Y1, 0 }, { 0, DOOR_Y0 - DOOR_Y1, 0 }, { 0, 0, d }, RT_DOOR, 1, 1); quad({ RX + .5f, DOOR_Y0, 0 }, { .12f, 0, 0 }, { 0, DOOR_Y1 - DOOR_Y0, 0 }, RT_BLACK, 1, 1); quads.back().n = quads.back().n * -1.f; door = slide(q0, RX + .5f, DOOR_Y0, RX + .62f, DOOR_Y1, d);
+        const size_t q0 = quads.size(); quad({ RX + .5f, DOOR_Y1, 0 }, { 0, DOOR_Y0 - DOOR_Y1, 0 }, { 0, 0, d }, RT_DOOR, 1, 1); quad({ RX + .5f, DOOR_Y0, 0 }, { .12f, 0, 0 }, { 0, DOOR_Y1 - DOOR_Y0, 0 }, RT_BLACK, 1, 1); quads.back().n = quads.back().n * -1.f; door = slide(q0, RX + .5f, DOOR_Y0, RX + .62f, DOOR_Y1, d);
         for (float y : { DOOR_Y0 - .16f, DOOR_Y1 }) box(RX - .10f, y, 0, RX, y + .16f, d, RT_METAL, .8f); box(RX - .10f, DOOR_Y0 - .16f, d, RX, DOOR_Y1 + .16f, d + .16f, RT_METAL, .8f);
         box(RX - .16f, 10.45f, 2.72f, RX, 11.55f, 3.22f, RT_METAL, 1); quad({ RX - .165f, 11.55f, 2.72f }, { 0, -1.1f, 0 }, { 0, 0, .5f }, RT_EXIT, 1, 1, true);
-        // the closet. The painting stands back a little, which is all one gets as a hint
-        const float cy = -2.3f; slabFloor(SECRET_X0, cy, SECRET_X1, 0, 0, RT_PARQUET, 1.2f); box(14.5f, -1.4f, e - .05f, 15.1f, -.8f, e, RT_METAL, 1); boxes.pop_back(); quads.back().tex = RT_LAMP; quads.back().glow = true;
-        over(SECRET_X0, cy, SECRET_X1, 0, e); quad({ SECRET_X0, cy, 0 }, { 0, -cy, 0 }, { 0, 0, e }, RT_PANEL, 2, 1); quad({ SECRET_X1, 0, 0 }, { 0, cy, 0 }, { 0, 0, e }, RT_PANEL, 2, 1); quad({ SECRET_X1, cy, 0 }, { SECRET_X0 - SECRET_X1, 0, 0 }, { 0, 0, e }, RT_PAPER, 1, 1.3f); thick(SECRET_X0 - 1, cy - 1, SECRET_X1 + 1, cy);
-        q0 = quads.size(); quad({ SECRET_X1, -.10f, 0 }, { SECRET_X0 - SECRET_X1, 0, 0 }, { 0, 0, e }, RT_SECRET, 1, 1); secret = slide(q0, SECRET_X0, -.2f, SECRET_X1, -.10f, e);
+        // the chair is a picture, see RmArt, but one still walks into it. The box is for its shadow
+        post(CHAIR_X, CHAIR_Y, .28f, 9); boxes.push_back({ CHAIR_X, CHAIR_Y, .22f, .22f, .40f, .45f, 1, 0 });
         // the stage in the corner, with stairs
         box(22, 15.5f, 0, RX, RY, 1.2f, RT_STAGE, 1.2f); quads[quads.size() - 1].tex = RT_PARQUET; quads.back().su = 5; quads.back().sv = 4; solid(22, 15.5f, RX, RY, 1.2f);
         for (int i = 0; i < 3; i++) { const float x = 20.2f + i * .6f, h = .3f * (i + 1); box(x, 17.2f, 0, 22, 20.2f, h, RT_STAGE, 1.2f); quads.back().tex = RT_PARQUET; solid(x, 17.2f, 22, 20.2f, h); }
@@ -186,7 +166,7 @@ struct RoomLevel : QuadWorld {
     float lit(V3 p, V3 n, u32 seed) const {
         p = p + n * .01f; float o = 0, sum = 0;
         for (int l = 0; l < LAMPS; l++) {
-            const Lamp& L = lamp(l); if (L.k <= 0) continue; const bool closet = l == LAMPS - 1; if (closet != (p.y < -.12f)) continue; const float top = closet ? SECRET_H - .05f : RZ - .1f;
+            const Lamp& L = lamp(l); if (L.k <= 0) continue; const float top = RZ - .1f;
             for (int i = 0; i < 4; i++) {
                 const V3 d = V3{ L.x + ((i & 1) + hashf(i, seed, 1) - 1) * .7f, L.y + ((i >> 1) + hashf(i, seed, 2) - 1) * .7f, top } - p; const float r = len(d); const V3 e = d * (1 / r); const float c = dot(n, e); if (c <= 0 || e.z <= 0) continue;
                 if (far_(p, e, r) >= r - 1e-3f) o += L.k * c * (.3f + .7f * e.z) * 1.15f / (.4f + .055f * r * r) / 4;

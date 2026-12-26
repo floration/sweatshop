@@ -62,12 +62,11 @@ CONTROLS
                    shaken off (left, right, left). Jam takes a while, puddles are
                    slippery. The map at the bottom shows what is left, and points to it
                    at the end. P pauses, F2 starts again
-  Room             there is one room. Enter starts, choose how much of it. Up and down (or
-                   W and S) walk, left and right turn, A and D step aside, Shift runs,
-                   Ctrl or a click shoots, Space or E opens things, 1 and 2 change the
-                   tool, P pauses, F2 starts again. The furniture bites. Find the key,
-                   then the exit. One wall is not a wall. After the exit it says where
-                   to send the $20
+  Room             there is one room, and nothing in it does anything except the exit.
+                   Enter starts. Up and down (or W and S) walk, left and right turn, A and
+                   D step aside, Shift runs, Space, E, Ctrl or a click opens the exit (in
+                   the east wall, under the red sign), P pauses, F2 starts again. After
+                   the exit it says where to send the $20
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -217,9 +216,9 @@ WHERE THINGS ARE
   src\quad_world.h, src\quad_view.h   the 3D engine of Hoover! and Room, in software like
                    in 1995
   src\room.h       Room: the window, keys, sounds, the status bar, the thank you page
-  src\room_play.h  its rules: walking, shooting, what the furniture does, and the test bot
+  src\room_play.h  its rules: walking, the exit, and somebody who looks for it in the tests
   src\room_level.h the room, and where everything in it stands
-  src\room_art.h   the furniture, the tools, the face and the envelope
+  src\room_art.h   the title with the man on the plastic chair, his face, and the envelope
   music\           the .mid files, one folder for each disc. Put one in and build, and it is
                    in the game. music\scores: the classical scores (LilyPond, public
                    domain). music\songs: the demo songs as text, README.txt explains how

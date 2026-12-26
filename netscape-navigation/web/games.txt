@@ -4,22 +4,22 @@ game room
 title Room
 button ROOM / ONE LEFT
 line THERE IS ONLY ONE
-motif key,hammer,lock,boom,flame
+motif key,lock,flame
 trend metalheart
 topic Locks
 owner Dennis
 colors 1C1008 F0D8A8 FF9030 C83018
-words room doom shooter 3d first person furniture chair sofa wardrobe shareware game action roomsoft
+words room doom 3d first person plastic chair exit walking shareware game roomsoft
 --- index | YOU ARE IN IT | sweating
-Room is a three-dimensional action game that takes place in <b>one room</b>. It took me 14 months. In month 9 I noticed that I was also in one.
-@ room | An actual picture of the actual room. The chair was fine a minute ago
-You wake up on a carpet. The exit is on the other side. Between you and the exit is all of the furniture, and it has <b>opened its eyes</b>.
+Room is a three-dimensional game that takes place in <b>one room</b>. It took me 14 months. In month 9 I noticed that I was also in one.
+@ room | An actual picture of the actual room. That is the chair. It is not for sale
+You get up from a plastic chair. The exit is on the other side. Between you and the exit is <b>nothing at all</b>, and you have to go through it.
 - One (1) room, 30 by 22 meters, with a ceiling
-- Four kinds of furniture. One of them is a sofa and I am still thinking about it
-- Two tools: a nail gun and a very big stapler
+- No monsters. No weapons. No items. I tested this for 5 months
+- One exit. It works
 - A pool of coffee. Do not ask who
 - Light! Some of the lamps are off, that is also light
-- A face at the bottom of the screen that sweats when you do. I drew it in a mirror
+- A face at the bottom of the screen that sweats when you stay too long. I drew it in a mirror
 > "I got out. I sat on the floor for the rest of the evening. I do not trust it but it is the floor." - Clyde, Ohio
 > "There is a room in this game." - PC Barn Magazine
 # What you need
@@ -27,20 +27,22 @@ You wake up on a carpet. The exit is on the other side. Between you and the exit
 + Computer ; 486 with 66 MHz ; two of them
 + Memory ; 8 MB ; good ones only
 + Sound card ; any ; not after 10 p.m.
-+ Chair ; no ; no
++ Chair ; plastic ; plastic
 Room is on your desktop already. I do not know how it got there. I hear that a lot.
---- cheats | Codes for people who live there | helpful
-You type these <b>while you play</b>. No menu, no Enter, just type them in the room like a madman.
-| SITDOWN     nothing can hurt you any more. You are still not sitting
-| TOOLBOX     all of the nails, all of the staples, and the big stapler
-| LANDLORD    you have the key. You have always had the key
+--- cheats | The complete walkthrough | helpful
+People write to me and they are stuck. It is always the same people. <b>Spoilers from here on.</b>
+| 1   get up. You are already up, the game does that for you
+| 2   turn to the red sign
+| 3   walk. Hold Shift if you have somewhere to be
+| 4   stand in front of the door and press Space
+| 5   the door goes up. Go through the hole that is left
 # Things I did not tell anybody
-- One of the paintings on the south wall shows this room, with a door in it. There is no door there. Go and stand in front of it and press Space
-- Shoot the soda. Do not stand next to the soda
-- The sofa needs a moment before it runs. In that moment, be somewhere else
-- The lamp only throws when it can see you. So do I
-- The wardrobe has the key. It will not give it to you, it will have to be asked 420 times
-If you are faster than 2 minutes 30 you are faster than me, and I know where everything is, I put it there.
+- You cannot sit down again. I tried to program it and I got upset
+- The boxes are closed. There is nothing in them, and it says so in the code, 14 times
+- One painting is a horse. It is there twice, but it is one horse
+- If you stand in the coffee, you are standing in coffee. That is all that happens
+- There is no secret. Stop knocking on the walls, the neighbor thinks it is me
+If you are faster than 15 seconds you are faster than me, and I know where everything is, there is only the door.
 --- order | MORE ROOMS | hopeful
 What you have is the <b>shareware version</b>. It has 1 room. The registered version has <b>more rooms</b>. That is the main thing about it.
 + Room ; What is in it ; Finished?
@@ -59,7 +61,9 @@ No coins. They rattle, and then she knows. No checks, she reads them. Please do 
 You get a disk in 6 to 8 weeks. If you get two disks, one of them is my homework.
 --- faq | Questions, and me answering them | defensive
 <b>Is this like that other game?</b> No. That one has rooms, plural.
-<b>Why is the furniture angry?</b> You sat on it. For years. You never asked.
+<b>Who is the man on the title?</b> He came with the chair.
+<b>What happened to the monsters?</b> They were in version 0.9. They got out. It is a room, it has an exit.
+<b>What do I do in it?</b> You leave. I do not know what you do in other rooms.
 <b>Can I look up and down?</b> There is a ceiling and there is a carpet. Now you know both.
 <b>What is behind the exit door?</b> The registered version.
 <b>I hear breathing.</b> The sound card does that. If you do not have a sound card, please leave the room. The real one.
