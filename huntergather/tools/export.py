@@ -405,8 +405,8 @@ def sky():  # clouds all the way round: red says where, green how bright. Bottom
 def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart when small
     def g():
         if n.startswith('net'): I.net(n == 'net2', -.42); return
-        k, turn = dict(rod=((3.4, 1, 3.4), 90), shovel=((1.75, 1, 1.75), 0), pick=((2.1, 1, 1.25), 90), det=((1.7, 1, 1.7), 0), dart=((1.9, 1, 1.9), 90))[n.rstrip('2')]
-        with at(R(turn, 'Y'), S(*k)): f()
+        k, turn = dict(rod=((3.4, 1, 3.4), 90), shovel=((1.75, 1, 1.75), 0), pick=((2.1, 1, 1.25), 90), det=((1.7, 1, 1.7), 0), dart=((1.9, 1, 1.9), -90))[n.rstrip('2')]      # the rifle lies with its scope up
+        with at(R(108 if n.startswith('shovel') else 0), R(turn, 'Y'), S(*k)): f()      # the shovel stands on its blade, down on the left where the key's number doesn't cover it
     return g
 def icons():
     W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 16; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA] + Pl.icons()
