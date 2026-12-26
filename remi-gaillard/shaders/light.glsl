@@ -13,7 +13,7 @@ float mapVis(vec3 p, vec3 n, bool fine) {
     return v / 16.0;
 }
 const float SOFT = 0.022;      // how wide the sun is
-// worn: the boots and socks sit inside their own capsules, so only what is well above them counts
+// worn: the boots sit inside the player's own capsules, so only what is well above them counts
 float blobVis(vec3 q, float r, bool worn) { vec3 L = U.sun.xyz; float t = dot(q, L), d = length(q - L * t), w = max(t * SOFT, 0.003); return 1.0 - (1.0 - smoothstep(r - w, r + w, d)) * (worn ? smoothstep(r * 0.85, r * 1.35, t) : smoothstep(0.0, r * 0.25, t)); }
 float bodyVis(vec3 p, int skip, bool worn) {
     vec3 L = U.sun.xyz; float v = 1.0;

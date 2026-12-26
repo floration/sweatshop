@@ -48,18 +48,12 @@ void main() {
     } else if (m == 7) {               // bricks
         vec2 b = vec2(uv.x + mod(floor(uv.y), 2.0) * 0.5, uv.y), f = 0.5 - abs(fract(b) - 0.5); float l = max(aline(f.x, 0.022, fw.x), aline(f.y, 0.045, fw.y));
         s.alb *= (0.80 + 0.36 * h21(b)) * (1.0 + (vnoise(uv * vec2(30.0, 15.0)) - 0.5) * 0.3 * keep(fw, 30.0)); s.alb = mix(s.alb, lin(vec3(0.70, 0.68, 0.62)), l * 0.75); s.rough = 0.8;
-    } else if (m == 12) {              // boot leather: laces on top, two slanted bars on the sides, a seam before the toes
-        float a = uv.x, side = min(abs(a), abs(a - 1.0)), u = uv.y, top = abs(a - 0.25); side = min(side, abs(a - 0.5)); s.rough = 0.30; float w = fw.y;
-        float bar = max(aline(u - 0.46 + (side - 0.05) * 0.9, 0.018, w), aline(u - 0.55 + (side - 0.05) * 0.9, 0.018, w)) * (1.0 - smoothstep(0.09, 0.10, side)) * step(a, 0.62); s.alb = mix(s.alb, lin(vec3(0.95, 0.42, 0.12)), bar);
-        float lace = aline(abs(fract((u - 0.36) / 0.045) - 0.5) - 0.0, 0.22, w / 0.045) * step(0.36, u) * step(u, 0.585) * (1.0 - smoothstep(0.050, 0.056, top)); s.alb = mix(s.alb, vec3(0.75), lace); s.rough = mix(s.rough, 0.8, lace); s.ao *= 1.0 - 0.5 * aline(u - 0.66 - top * 0.25, 0.004, w) * step(top, 0.24);
-    } else if (m == 13) {              // a knitted sock
-        s.ao = mix(0.78, 0.55 + 0.45 * (0.5 + 0.5 * cos(uv.x * 6.2832 * 36.0)), keep(fw, 36.0)); s.alb *= s.ao; s.rough = 0.9; s.spec = 0.4; s.wrap = 0.3;
     } else if (m == 14) {              // ice
         s.rough = 0.08 + 0.18 * fbm(g * 1.3); s.alb *= 0.9 + 0.2 * fbm(g * 0.8); s.alb = mix(s.alb * 1.25, s.alb, smoothstep(0.0, 0.012 + px, abs(fbm(g * 1.1 + 9.0) - 0.5)));
     } else s.rough = 0.42;
     if (alpha <= 0.02) discard;
-    if (n.y < 0.6 && m != 9 && m != 12 && m != 13 && P.y > -0.01) s.ao *= mix(0.62, 1.0, smoothstep(0.0, 0.55, P.y));      // walls get darker where they meet the ground
-    bool mine = m == 12 || m == 13; if (!mine) s.ao *= bodyAO(P, n, -1);      // the boots and socks are inside their own capsules
-    float vis = m == 9 ? mix(1.0, mapVis(P, n, false), 0.75) : mapVis(P, n, true) * bodyVis(P, -1, mine);
+    if (n.y < 0.6 && m != 9 && P.y > -0.01) s.ao *= mix(0.62, 1.0, smoothstep(0.0, 0.55, P.y));      // walls get darker where they meet the ground
+    s.ao *= bodyAO(P, n, -1);
+    float vis = m == 9 ? mix(1.0, mapVis(P, n, false), 0.75) : mapVis(P, n, true) * bodyVis(P, -1);
     o = vec4(screen(finish(light(s, P, vis), P)), alpha);
 }

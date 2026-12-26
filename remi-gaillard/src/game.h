@@ -3,6 +3,7 @@
 // or press on it (Phys::press), and what the ball does after that is up to ball.h.
 #pragma once
 #include "park.h"
+#include "boot.h"
 #include "ui.h"
 #include "audio.h"
 

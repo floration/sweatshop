@@ -59,7 +59,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     else { loadXInput(); snprintf(G.cfg, sizeof G.cfg, "%s%s.cfg", g_dir, NAME); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    R.init(g_wnd, hi, !test, 360, ballPrint()); if (!test) { G.init(&A); A.init((float)G.K.volume); } auto world = [&]() { showLevel(R, G); }; world();
+    R.init(g_wnd, hi, !test, 360, ballPrint()); { Mesh m; Boot(m).build(); R.setBoot(m); LOG("boot: %d triangles", (int)m.size() / 3); } if (!test) { G.init(&A); A.init((float)G.K.volume); } auto world = [&]() { showLevel(R, G); }; world();
     if (test) { shots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
 
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; double acc = 0; const double TICK = 1.0 / 120; Pad last, pend; float rep = 0; int dir0 = 0;

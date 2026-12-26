@@ -82,6 +82,8 @@ the picture afterwards: no bloom, no blur, no screen space effects.
              The white lines are white blades. Ball and boots press them down
   ball       32 stitched leather panels. Color, normal, roughness, occlusion
              and height maps are made on the graphics card when the game starts
+  boots      black leather with a red heel, sewn panels, laces, a folded tongue
+             and twelve studs. Only the boots are drawn, no legs. No brands
   shadows    the level's shadow map is drawn once when it loads, the ball and
              the player get soft shadows of their own
 
@@ -104,6 +106,7 @@ test_results\. With the word physics in that file it skips the pictures.
   src\yard.h      the training ground
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
+  src\boot.h      the shape of the boots (seams and leather: shaders\boot.glsl)
   src\draw.inc    picture and display
   src\render.h    Vulkan: the one pass, the shadow map, the ball's maps
   src\grass_tex.inc   blade textures from touch-grass

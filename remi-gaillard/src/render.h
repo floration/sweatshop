@@ -19,7 +19,7 @@
 #include "grass_tex.inc"
 
 // material byte: low 7 bits pick a pattern in world.frag, bit 7 = unlit (glows, ignores the sun)
-enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_BOOT, M_SOCK, M_ICE, M_SHADE, M_UNLIT = 128 };
+enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_ICE = 14, M_SHADE, M_UNLIT = 128 };
 
 struct Vtx { float x, y, z, u, v, w; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 // something that moves and throws a shadow, see light.glsl. sphere: a = middle, radius. capsule: a = one end, radius, c = the other end. b.w: 0 or 2, which of the two
@@ -31,6 +31,7 @@ struct UiV { float x, y; float r, g, b, a; };
 struct FrameDesc {
     float time; vec3 cam, r, u, f; float tx, ty;
     float fogStart, fogEnd; vec3 skyTop, skyHor; vec3 sun; float amb; vec3 sunCol;
+    float boot[2][16];      // left, right: the axes of each, w = where it is, see boot.vert
     int level; float grass; float press[8][4]; std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
 };
 
@@ -61,11 +62,11 @@ struct Renderer {
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone, semOld; bool vsync, dirty, curVsync; HWND hwnd;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr;
     static const int MAXCAST = 255;
-    Buf ubo[FIF], cast[FIF], dyn[FIF], world, readback; u32 worldCount;
+    Buf ubo[FIF], cast[FIF], dyn[FIF], world, boot, readback; u32 worldCount, bootCount;
     Img color, colorMs, depth; int W, H, scale, uiW, uiH, targetLines;      // scale: how many pixels one of the HUD's is
     Img shadow, blade, bladeN, print, ballC, ballN, ballH; VkSampler sShadow, sLin; float svp[16], shTexel; VkQueryPool qp; bool timed[FIF]; double gpuMs = 0; int gpuN = 0, blades = 0, tilesDrawn = 0;
     VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkPipelineLayout plScene, plUi;
-    VkPipeline pWorld, pSky, pUi, pShadow, pGrass, pBall; char shotPath[512];
+    VkPipeline pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT; static const VkSampleCountFlagBits MS = VK_SAMPLE_COUNT_4_BIT; static const int SHADOW = 4096, BAKE = 1024, BALL_N = 48;
     static const VkDeviceSize DYN_BYTES = 12 * 1024 * 1024;
 
@@ -112,7 +113,7 @@ struct Renderer {
     }
 
     void init(HWND w, HINSTANCE hi, bool vs, int lines, const std::vector<u8>& printed) {      // lines: how many of its own pixels the HUD is high. printed: the ball's lettering, 512 x 1024
-        hwnd = w; vsync = vs; targetLines = lines; shotPath[0] = 0; fr = 0; sc = 0; dirty = false; memset(&color, 0, sizeof(Img)); depth = colorMs = color; memset(timed, 0, sizeof timed); memset(svp, 0, sizeof svp); shTexel = 1; memset(&readback, 0, sizeof readback); memset(&world, 0, sizeof world); worldCount = 0;
+        hwnd = w; vsync = vs; targetLines = lines; shotPath[0] = 0; fr = 0; sc = 0; dirty = false; memset(&color, 0, sizeof(Img)); depth = colorMs = color; memset(timed, 0, sizeof timed); memset(svp, 0, sizeof svp); shTexel = 1; memset(&readback, 0, sizeof readback); memset(&world, 0, sizeof world); boot = world; worldCount = bootCount = 0;
         dll = LoadLibraryA("vulkan-1.dll"); if (!dll) fatal("vulkan-1.dll not found.\nInstall a current graphics driver.");
         vkGetInstanceProcAddr_ = (PFN_vkGetInstanceProcAddr)(void*)GetProcAddress(dll, "vkGetInstanceProcAddr");
         if (!vkGetInstanceProcAddr_) fatal("vulkan-1.dll is broken: no vkGetInstanceProcAddr");
@@ -159,6 +160,7 @@ struct Renderer {
         VkPushConstantRange pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.setLayoutCount = 0; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
 #define SPV(n) spv_##n, sizeof spv_##n
         { Pipe o; o.layout = 1; o.cover = true; pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, o); } { Pipe o; o.write = false; pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, o); } { Pipe o; o.test = o.write = false; o.blend = true; o.layout = 3; pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, o); }
+        { Pipe o; o.layout = 1; pBoot = makePipe(SPV(boot_vert), SPV(boot_frag), plScene, o); }
         { Pipe o; o.layout = 1; o.nCol = 0; o.ms = VK_SAMPLE_COUNT_1_BIT; o.bias = true; pShadow = makePipe(SPV(world_vert), SPV(shadow_frag), plScene, o); } { Pipe o; o.cover = o.strip = true; pGrass = makePipe(SPV(grass_vert), SPV(grass_frag), plScene, o); } { Pipe o; o.n = BALL_N; pBall = makePipe(SPV(ball_vert), SPV(ball_frag), plScene, o); }
         { VkSamplerCreateInfo s = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; s.magFilter = s.minFilter = VK_FILTER_LINEAR; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; s.maxLod = 16; VKC(vkCreateSampler(dev, &s, 0, &sLin)); s.compareEnable = VK_TRUE; s.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST; VKC(vkCreateSampler(dev, &s, 0, &sShadow)); }
         { VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = FIF * 2; VKC(vkCreateQueryPool(dev, &qc, 0, &qp)); }
@@ -175,6 +177,7 @@ struct Renderer {
     // work done now and waited for
     VkCommandBuffer begin1() { VKC(vkDeviceWaitIdle(dev)); VKC(vkResetCommandPool(dev, pool[0], 0)); VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(cb[0], &bi)); return cb[0]; }
     void end1() { VKC(vkEndCommandBuffer(cb[0])); VkCommandBufferSubmitInfo ci = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; ci.commandBuffer = cb[0]; VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &ci; VKC(vkQueueSubmit2(q, 1, &si, VK_NULL_HANDLE)); VKC(vkDeviceWaitIdle(dev)); }
+    void setBoot(const std::vector<Vtx>& v) { VKC(vkDeviceWaitIdle(dev)); freeBuf(boot); bootCount = (u32)v.size(); if (bootCount) upload(boot, v.data(), v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); }
     // the level: its triangles, and the sun's shadows of everything in it that stands still. The map covers `half` meters each way from `mid`
     void setWorld(const std::vector<Vtx>& v, vec3 sun, vec3 mid, float half) {
         VKC(vkDeviceWaitIdle(dev)); freeBuf(world); worldCount = (u32)v.size(); if (worldCount) upload(world, v.data(), v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -297,6 +300,7 @@ struct Renderer {
             area(c, W, H); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &ds[fr], 0, 0); const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
             drawGrass(c, f, tx, f.ty);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBall); for (const BallDraw& b : f.balls) { vkCmdPushConstants(c, plScene, VF, 0, 64, &b); vkCmdDraw(c, 36 * BALL_N * BALL_N, 1, 0, 0); }
+            if (bootCount) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBoot); vkCmdBindVertexBuffers(c, 0, 1, &boot.b, &zero); for (int i = 0; i < 2; i++) { vkCmdPushConstants(c, plScene, VF, 0, 64, f.boot[i]); vkCmdDraw(c, bootCount, 1, 0, 0); } }
             const float k0[4] = { 0, 0, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); vkCmdPushConstants(c, plScene, VF, 0, 16, k0);
             if (worldCount) { vkCmdBindVertexBuffers(c, 0, 1, &world.b, &zero); vkCmdDraw(c, worldCount, 1, 0, 0); }
             if (haveDyn) { vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.dyn.size(), 1, 0, 0); }
@@ -330,9 +334,9 @@ struct Renderer {
         const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); for (Img* m : { &shadow, &blade, &bladeN, &print, &ballC, &ballN, &ballH, &colorMs }) freeImg(*m); vkDestroySampler(dev, sLin, 0); vkDestroySampler(dev, sShadow, 0); vkDestroyQueryPool(dev, qp, 0); freeImg(color); freeImg(depth); freeBuf(readback); freeBuf(world);
+        vkDeviceWaitIdle(dev); for (Img* m : { &shadow, &blade, &bladeN, &print, &ballC, &ballN, &ballH, &colorMs }) freeImg(*m); vkDestroySampler(dev, sLin, 0); vkDestroySampler(dev, sShadow, 0); vkDestroyQueryPool(dev, qp, 0); freeImg(color); freeImg(depth); freeBuf(readback); freeBuf(world); freeBuf(boot);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(cast[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
-        for (VkPipeline p : { pWorld, pSky, pUi, pShadow, pGrass, pBall }) vkDestroyPipeline(dev, p, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
+        for (VkPipeline p : { pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot }) vkDestroyPipeline(dev, p, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dsl, 0);
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0); for (size_t i = 0; i < semOld.size(); i++) vkDestroySemaphore(dev, semOld[i], 0); vkDestroySwapchainKHR(dev, sc, 0); vkDestroyDevice(dev, 0); vkDestroySurfaceKHR(inst, surf, 0); vkDestroyInstance(inst, 0);
     }

@@ -29,6 +29,12 @@ static const uint32_t spv_ball_vert[] =
 static const uint32_t spv_ball_frag[] =
 #include "spv/ball.frag.inc"
 ;
+static const uint32_t spv_boot_vert[] =
+#include "spv/boot.vert.inc"
+;
+static const uint32_t spv_boot_frag[] =
+#include "spv/boot.frag.inc"
+;
 static const uint32_t spv_bake_vert[] =
 #include "spv/bake.vert.inc"
 ;
