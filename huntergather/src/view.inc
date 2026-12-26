@@ -126,7 +126,7 @@ void worldUi() {
     if (!inside && act != A_SHOW) for (auto& f : folk) if (f.say > 0) { float x, y; if (!project(f.p + V(0, 2.05f, 0), x, y)) continue; const float a = smooth(0, 0.3f, f.say); const char* s = talk(f.line); const int n = ui.para(s, 0, 0, 300, 17, col(INK), 0.5f, false); const float h = n * 22.5f + 24; x = clampf(x, 190, scrW - 190); y = clampf(y, h + 90, 560); ui.panel(x - 172, y - h, 344, h, 20, a); ui.para(s, x, y - h + 28, 300, 17, col(INK, a), 0.5f); }
     if (act == A_FISH && fst == F_BITE) { float x, y; if (project(bob + V(0, 0.9f, 0), x, y)) ui.over("!", x, y, 64 + 6 * sinf(time * 30)); }
 }
-// the compass in the corner: the pink end of the needle shows north. It has some weight, so it swings past and settles, and the case dangles from its loop when one turns quickly
+// the compass in the corner: the red point of the star shows north. It floats, so it swings past and settles, and the case tilts when one turns quickly
 float ndA = 0, ndV = 0, caseA = 0, caseV = 0, cyWas = 0, compassBig = 1 /* for the test pictures */;
 void updateCompass(float dt) {
     const float turn = clampf(wrapAngle(cy - cyWas), -0.5f, 0.5f); cyWas = cy; dt = tmin(dt, 0.1f); if (dt <= 0) return; caseV += clampf(turn * 4.5f, -0.7f, 0.7f); if (act == A_NONE && speed > 1) caseV += 0.22f * dt * sinf(time * 9);
@@ -134,7 +134,7 @@ void updateCompass(float dt) {
 }
 void hud(const In& in) {
     const float W = scrW, H = 720; char b[200]; const char* K = isPad ? "A" : "E";
-    if (!inside && act != A_SHOW) { int n = 1; for (int i = 1; i < TOOLS; i++) n += lvl[i] > 0; const bool tight = n > 1 && W / 2 - n * 35 - 20 < 160; ui.compass(86 * compassBig, tight ? H - 170 : H - 78 * compassBig, 54 * compassBig, ndA, caseA); }      // above the tools where the picture is narrow
+    if (!inside && act != A_SHOW) { int n = 1; for (int i = 1; i < TOOLS; i++) n += lvl[i] > 0; const bool tight = n > 1 && W / 2 - n * 35 - 20 < 160; ui.compass(84 * compassBig, tight ? H - 186 : H - 92 * compassBig, 51 * compassBig, ndA, caseA); }      // above the tools where the picture is narrow
     { std::string m = cash((int)(shownMoney + 0.5f)); const float w = ui.f->width(m.c_str(), 24) + 76, k = moneyPop * 4; ui.pill(24, 20, w, 52); ui.icon(IC_COIN, 32 - k / 2, 24 - k / 2, 44 + k); ui.text(m.c_str(), 82, 55, 24, col(INK), 0, 0.03f); snprintf(b, sizeof b, "Bag %d / %d", (int)bag.size(), BAG); const float w2 = ui.f->width(b, 15) + 32; ui.pill(24, 80, w2, 32, full() ? REDB : PANEL); ui.text(b, 40, 101.5f, 15, col(full() ? 0xffffff : INK2)); if (inside) { ui.pill(24, 120, 162, 38); starsAt(35, 125, 28, rating()); } if (!trial) timePill(24, inside ? 166.0f : 120.0f); }
     if (act == A_SHOW) { const ItemDef& q = ITEM[shown]; const float w = 620, x = W / 2 - w / 2, k = smooth(0.05f, 0.3f, at), y = H - 188 + (1 - k) * 40; ui.panel(x, y, w, 146, 24, k); ui.icon(shown, x + 18, y + 18, 110, k); ui.text(q.name, x + 146, y + 46, 27, col(INK, k), 0, 0.04f); std::string v = cash(q.value); ui.text(v.c_str(), x + w - 26, y + 45, 22, col(GOLDB, k), 1, 0.04f); ui.para(q.line, x + 146, y + 78, w - 176, 17, col(INK2, k)); if (isNew) { ui.box(x + 24, y - 16, 112, 32, 16, col(GREENB, k), 4); ui.text("New find", x + 80, y + 5.5f, 16, col(0xffffff, k), 0.5f, 0.04f); } return; }
     vec3 where = V(0, 0, 0); int ic = -1; const std::string g = goal(&where, &ic); { const float w = ui.f->width(g.c_str(), 17) + 44; ui.pill(W - 24 - w, 20, w, 44); ui.text(g.c_str(), W - 24 - w / 2, 47.5f, 17, col(INK), 0.5f); }

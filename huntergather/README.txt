@@ -8,7 +8,7 @@ Run huntergather_prebuilt.exe, or build it yourself (below). Windows with a
 Vulkan graphics driver.
 
 HOW TO PLAY
-The compass in the lower left corner shows north with the pink end of its needle.
+The compass in the lower left corner shows north with the red point of its star.
 You start with no money and no tools. Fruit, shells, mushrooms, flowers and
 stones can be gathered by hand: walk up to them, or shake the trees. Sell them
 at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
