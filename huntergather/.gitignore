@@ -1,4 +1,8 @@
 huntergather.exe
 obj/
 uploads/
+test_results/
+__pycache__/
 *.req
+*.log
+*.sav

@@ -1,0 +1,36 @@
+// shaders_spv.h - compiled by build.bat from shaders\ (kept in src\spv so nobody needs the Vulkan SDK)
+#pragma once
+#include <stdint.h>
+static const uint32_t spv_world_vert[] =
+#include "spv/world.vert.inc"
+;
+static const uint32_t spv_world_frag[] =
+#include "spv/world.frag.inc"
+;
+static const uint32_t spv_shadow_vert[] =
+#include "spv/shadow.vert.inc"
+;
+static const uint32_t spv_shadow_frag[] =
+#include "spv/shadow.frag.inc"
+;
+static const uint32_t spv_ground_vert[] =
+#include "spv/ground.vert.inc"
+;
+static const uint32_t spv_ground_frag[] =
+#include "spv/ground.frag.inc"
+;
+static const uint32_t spv_water_frag[] =
+#include "spv/water.frag.inc"
+;
+static const uint32_t spv_sky_vert[] =
+#include "spv/sky.vert.inc"
+;
+static const uint32_t spv_sky_frag[] =
+#include "spv/sky.frag.inc"
+;
+static const uint32_t spv_ui_vert[] =
+#include "spv/ui.vert.inc"
+;
+static const uint32_t spv_ui_frag[] =
+#include "spv/ui.frag.inc"
+;

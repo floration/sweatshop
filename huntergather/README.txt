@@ -1,44 +1,69 @@
-HUNTERGATHER (working title)
+HUNTERGATHER (working title), first small test build
 
 You are the curator of an empty museum. Pick things up around town, sell them
 or put them on display, buy better tools and a bigger museum, and end up with
 everything in the world under one roof.
 
-STATUS
-There is no game yet. The art style is being picked first:
+Run huntergather_prebuilt.exe, or build it yourself (below). Windows with a
+Vulkan graphics driver.
 
-  styles\1_field_plate.png   copper engraving with watercolor, a page from an old nature book
-  styles\2_diorama.png       handmade miniature: flocked grass, painted plaster, painted sky
-  styles\3_woodblock.png     Japanese print: flat pigments, ink outlines, wood grain
-  styles\4_cartridge.png     late 90s console: low poly, chunky texels, dithering
-  styles\5_enamel.png        cloisonne: glossy colored glass between gold wires
+HOW TO PLAY
+You start with no money and no tools. Fruit, shells, mushrooms, flowers and
+stones can be gathered by hand: walk up to them, or shake the trees. Sell them
+at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
 
-2, the diorama, was picked. Seven versions of it to choose between:
+  Net       bugs. They flee if you run at them, so sneak up on the shy ones
+  Shovel    crossed spots in the ground: fossils, pots, coins
+  Rod       fish. Cast near a shadow, wait for the float to go under, then pull
+  Pickaxe   the rocks in the quarry: ores and crystals
 
-  styles\2A_clay.png         modeling clay: pressed on leaves, dents, soft edges
-  styles\2B_wool.png         needle felt: fuzz on everything, stitched paths
-  styles\2C_toy_box.png      painted wooden toys: grain, lacquer, chipped edges
-  styles\2D_old_exhibit.png  a dusty museum case: dry grass, faded paint, wooden frame
-  styles\2E_after_hours.png  the original diorama at night, lit by its little lamps
-  styles\2F_medium_poly.png  late 2000s console look: medium poly models, detailed painted textures
-                             (its tiling textures are in styles\textures, painted by tools\wii.py;
-                             render it on its own with "final 2F")
-  styles\2G_marionettes.png  string puppet theater: carved lacquered heads, plywood trees,
-                             a foil pond, cotton clouds on threads (tools\marionette.py, on its
-                             own with "final 2G"; "final 2G close" also puts close-ups in obj\)
+Each tool has one better version, which gets at things the first one can't.
+Put finds on the plinths in the museum. Visitors come to look and leave money in
+the donation box; more on display means more money. The museum wing doubles the
+space, and the rowboat takes you to an island with finds of its own. There are
+32 things to find and 32 plinths.
 
-All of them show the same scene. They are mockups rendered in Blender, not
-screenshots of a game.
+CONTROLS
+                    Keyboard and mouse        Controller
+  Walk              WASD or arrows            left stick
+  Sneak             Shift                     left trigger
+  Turn the view     drag right mouse, Q R     right stick
+  Zoom              mouse wheel
+  Interact          E or Space                A
+  Use the tool      left click or F           X
+  Pick a tool       1 to 5, Ctrl + wheel      LB RB
+  Bag               Tab or I                  Y
+  Collection        C                         Back
+  Pause             Esc                       Start
+  Fullscreen        F11 or Alt + Enter
 
-RENDERING THEM AGAIN
-Needs Blender 5.3. Write "final 1 2 3 4 5" or "final 2A 2B 2C 2D 2E" (or
-"draft 3") into styles.req and run build.bat. Don't mix the two groups in one
-run. The scene and the first five are in tools\styles.py, the versions of 2 in
-tools\variants.py.
+Walk into the museum door to go in. The game saves by itself, into
+huntergather.sav next to the exe. Delete that file, or pick New game, to start
+over.
 
-FIRST SMALL BUILD, AFTER THE PICK (proposal)
-  - one town with a meadow, trees and a pond, plus the museum you can walk into
-  - about 25 things to find: rocks, fruit, bugs, fish, a few gems and fossils
-  - sell or display each one; a collection book shows what is missing
-  - bare hands first, then net, rod, shovel and pickaxe, each with one upgrade
-  - one museum expansion, and the rowboat to one small island as the ending
+NOT IN YET
+Day and night, seasons, animals, the plane, and more than one island.
+
+BUILDING
+Run build.bat. It finds the Visual Studio Build Tools (or g++) and makes
+huntergather.exe and huntergather_prebuilt.exe. Raw C++17 and Vulkan, no
+external libraries. If glslc from the Vulkan SDK is there, the shaders are
+compiled again; otherwise the committed ones in src\spv are used.
+
+  src\        the game. items.h has every find and price, game.h the rules,
+              view.inc the camera, poses and menus, tests.h the self-test
+  shaders\    GLSL
+  data\       pack.bin: models, the island, textures, icons. Goes into the exe
+  tools\      Python for Blender 5.3 that makes data\pack.bin (export.py, items.py)
+  styles\     the art style pictures the look was picked from
+
+Models or the map changed? Write "all" into export.req (or "keep" to leave the
+textures and icons as they are) and run build.bat.
+Self-test: put an empty file called autotest into obj\ and run build.bat. It
+plays through the rules and saves pictures in test_results\.
+
+ART STYLE
+2F, medium poly with detailed painted textures, was picked out of twelve. The
+others are still in styles\ as mockups: 1 to 5, 2A to 2E and 2G. To render them
+again, write "final 1 2 3 4 5", "final 2A 2B 2C 2D 2E", "final 2F" or "final 2G"
+into styles.req and run build.bat.

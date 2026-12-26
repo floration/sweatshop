@@ -237,4 +237,4 @@ def picture(strip):
     if not strip: b = np.maximum(im - .72, 0).astype(np.float32); im = im + blur(b, int(7 * k) + 1) * .35 + blur(b, int(22 * k)) * .35
     return im
 
-a = picture(False); b = picture(True); st.save('2F', a, b, hx('5a6a74')); print('STYLES DONE')
+if __name__ == '__main__': a = picture(False); b = picture(True); st.save('2F', a, b, hx('5a6a74')); print('STYLES DONE')

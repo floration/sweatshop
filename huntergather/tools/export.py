@@ -1,0 +1,414 @@
+# Builds data\pack.bin for the game: models, the island, textures, icons, sky. Same meshes and textures as style 2F.
+# export.req through build.bat: "all", or "keep" to leave the pictures (textures, icons, sky) as they are.
+import bpy, sys, os, math, random, struct
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import styles as st, wii as W, items as I
+from styles import C, hexc, hx, mix, sst, fbm, enc, blur, T, R, S, curve
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+pi = math.pi; ROOT = st.ROOT; DATA = os.path.join(ROOT, 'data'); os.makedirs(DATA, exist_ok=True); KEEP = 'keep' in sys.argv; WL = -.35
+ball, box, tube, lathe, prism, at = st.ball, st.box, W.tube, W.lathe, st.prism, I.at
+REAL_MATERIAL = W.material
+
+# a few more colors and textures than the picture had
+def d_clay(): h = W.tf(9, 9, 201, 5); return W.g3((.86 + .16 * W.tf(5, 5, 206, 3)) * W.relief(W.tblur(h, 1), 1.6, 2))
+def d_boards():  # floor boards, long ones lying along x
+    N = W.N; y = np.arange(N)[:, None] / N * 6; r = y.astype(int) % 6; x = np.arange(N)[None] / N; off = np.random.default_rng(5).random(6)[r]; e = np.abs(((x + off) % 1) - .5) * 2; i = y % 1; tint = np.random.default_rng(6).random((6, 2))[r, ((x + off) % 1 > .5).astype(int)]
+    return W.d_wood() * (.84 + .3 * tint)[..., None] * (1 - .55 * np.exp(-(np.minimum(i, 1 - i) / .018) ** 2))[..., None]
+W.d_clay = d_clay; W.d_boards = d_boards
+C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a').items()})
+I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
+W.KEYS = list(C); W.material = lambda k: None
+FULL = ['grass', 'path', 'sand', 'soil', 'water', 'leafcard']
+DET = ['soft', 'leaf', 'bark', 'wood', 'planks', 'shingle', 'stone', 'blocks', 'plaster', 'cloth', 'straw', 'leather', 'rock', 'isle', 'scales', 'wing', 'gem', 'shell', 'glass', 'clay', 'boards']
+LAYER = {n: i for i, n in enumerate(FULL + DET)}
+
+# ------------------------------------------------------------------ mesh out of Blender: triangles with everything the game wants
+def grab(me, uv, cols, layer, mode, gloss, drop=None, nrm=None):
+    me.calc_loop_triangles(); nt = len(me.loop_triangles); lt = np.empty(nt * 3, int); me.loop_triangles.foreach_get('loops', lt); pi_ = np.empty(nt, int); me.loop_triangles.foreach_get('polygon_index', pi_)
+    li = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', li); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    if nrm is None: nrm = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get('vector', nrm); nrm = nrm.reshape(-1, 3)
+    if drop is not None: k = ~drop[pi_]; lt = lt.reshape(-1, 3)[k].ravel(); pi_ = pi_[k]
+    f = np.repeat(pi_, 3); return dict(p=co[li[lt]], n=nrm[lt], uv=uv[lt], c=cols[f], m=np.stack([layer[f], mode[f], gloss[f]], 1))
+def bvh_of(p, ground):
+    v = p.tolist(); f = np.arange(len(p)).reshape(-1, 3).tolist()
+    if ground: n = len(v); v += [[-60, -60, -.004], [60, -60, -.004], [60, 60, -.004], [-60, 60, -.004]]; f += [[n, n + 1, n + 2], [n, n + 2, n + 3]]
+    return BVHTree.FromPolygons(v, f, all_triangles=True)
+DIRS = None
+def occl(tree, P, N, dist, rays=28):
+    """how much of the sky each point sees"""
+    global DIRS
+    if DIRS is None: g = np.random.default_rng(3); i = np.arange(64) + .5; r = np.sqrt((i * .618034) % 1); a = i * 2.39996; DIRS = np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - r * r)], 1)
+    out = np.empty(len(P)); D = DIRS[:rays]; up = np.where(np.abs(N[:, 2:]) > .9, [[1., 0, 0]], [[0, 0, 1.]]); t = np.cross(up, N); t /= np.maximum(np.linalg.norm(t, axis=1), 1e-9)[:, None]; b = np.cross(N, t); cast = tree.ray_cast
+    for k in range(len(P)):
+        d = D[:, :1] * t[k] + D[:, 1:2] * b[k] + D[:, 2:] * N[k]; o = Vector(P[k] + N[k] * .012); h = 0.
+        for q in d.tolist():
+            s = cast(o, q, dist)[3]
+            if s is not None: h += 1 - s / dist
+        out[k] = 1 - h / rays
+    return out
+MODELS = {}; SOLID = {}
+def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1.):
+    st.B = W.Bag()
+    if scale != 1: st.B.push(S(scale))
+    fn(); B = st.B; ob = W.ORIG['mesh'](name); me = ob.data; cc = np.array(B.c); lib = np.array([C[k] for k in W.KEYS]); u, inv = np.unique(np.round(cc[:, :3], 6), axis=0, return_inverse=True); kk = [W.KEYS[int(np.argmin(np.abs(lib - q).sum(1)))] for q in u]
+    info = [W.KIND.get(k, ('soft', 1, 'box', 0)) for k in kk]; inv = inv.ravel(); layer = np.array([LAYER[q[0]] for q in info])[inv]; mode = np.array([1 if q[2] == 'box' else 0 for q in info])[inv]; gloss = np.array([q[3] * 255 for q in info])[inv]; size = np.array([1 / q[1] for q in info])[inv]
+    cnt = np.array([len(f) for f in B.f]); fl = np.repeat(np.arange(len(cnt)), cnt); uv = np.array([x for f in B.uv for x in f], float); uv = np.where((mode[fl] == 1)[:, None], np.stack([size[fl], size[fl] * 0], 1), uv)
+    drop = None; cob = None
+    if cards: cob = W.cards(ob); drop = np.abs(cc[:, :3] - C['apple']).sum(1) < 1e-4
+    a = grab(me, uv, cc[:, :3], layer, mode, gloss, drop); tree = bvh_of(a['p'], ground); SOLID[name] = a['p']
+    if cob:
+        m = cob.data; n = len(m.polygons); u2 = np.empty(n * 8); m.uv_layers[0].data.foreach_get('uv', u2); c2 = np.empty(n * 16); m.attributes['col'].data.foreach_get('color', c2); s2 = np.empty(n * 12); m.attributes['sn'].data.foreach_get('vector', s2); s2 = s2.reshape(-1, 3)
+        q = grab(m, u2.reshape(-1, 2), c2.reshape(-1, 4, 4)[:, 0, :3], np.full(n, LAYER['leafcard']), np.full(n, 2), np.zeros(n), None, s2); ctr = q['p'].reshape(-1, 6, 3).mean(1); see = occl(tree, ctr, q['n'].reshape(-1, 6, 3)[:, 0], .6, 12) > .42; k = np.repeat(see, 6); q = {j: v[k] for j, v in q.items()}; a = {j: np.concatenate([a[j], q[j]]) for j in a}
+    if stand: lo = a['p'].min(0); hi = a['p'].max(0); off = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]); a['p'] = a['p'] - off; tree = bvh_of(a['p'][a['m'][:, 1] < 2], ground)
+    # same corners share one vertex, in the order they are first used
+    pk = np.round(np.concatenate([a['p'] * 4096, a['n'] * 100, a['uv'] * 2048, a['c'] * 1020, a['m']], 1)).astype(np.int64); _, first, iv = np.unique(pk, axis=0, return_index=True, return_inverse=True); iv = iv.ravel(); order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order)); idx = rank[iv]; f = first[order]; p, n, uvv, c, m = (a[k][f] for k in ('p', 'n', 'uv', 'c', 'm'))
+    n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; pn = np.round(np.concatenate([p * 512, n * 16], 1)).astype(int); _, fi, ii = np.unique(pn, axis=0, return_index=True, return_inverse=True); o = occl(tree, p[fi], n[fi], ao, 24)[ii.ravel()] if ao else np.ones(len(p))
+    v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['uv'] = uvv; v['c'][:, :3] = np.round(enc(c) * 255); v['c'][:, 3] = 255; v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
+    lo = g.min(0); hi = g.max(0); ctr = (lo + hi) / 2; assert len(p) < 65536, name; MODELS[name] = dict(v=v, i=idx.astype(np.uint16), b=(*ctr, float(np.linalg.norm(g - ctr, axis=1).max()), *lo, *hi)); bpy.data.objects.remove(ob); cob and bpy.data.objects.remove(cob); print('PACK model %-12s %6d vertices %6d triangles' % (name, len(p), len(idx) // 3))
+
+# ------------------------------------------------------------------ the island. x to the east, y to the north
+POND = (17., -4., 6., 3.8); ISLE = (78., -8.)
+def coast(x, y):
+    a = np.arctan2(y * 1.35, x); d1 = (1 - np.hypot(x / 42, y / 31) + .05 * np.sin(3 * a + 1) + .035 * np.sin(5 * a + 2.3) + .015 * np.sin(11 * a)) * 31
+    a = np.arctan2(y - ISLE[1], x - ISLE[0]); d2 = (1 - np.hypot((x - ISLE[0]) / 15, (y - ISLE[1]) / 13) + .06 * np.sin(3 * a + .5) + .04 * np.sin(5 * a)) * 13; return np.maximum(d1, d2)
+def pondr(x, y): a = np.arctan2(y - POND[1], x - POND[0]); return np.hypot((x - POND[0]) / POND[2], (y - POND[1]) / POND[3]) * (1 + .05 * np.sin(3 * a + .7))
+FLAT = [(0, 13.5, 7.5, 6.5, .52), (13.5, 8, 4, 3, .5), (-15, 11, 4.2, 3.6, .55), (30, 9, 4, 3.4, .5), (78, -4, 4, 3, .95)]
+def height(x, y):
+    x = np.asarray(x, float); y = np.asarray(y, float); d = coast(x, y); h = np.interp(d, [-16, -8, -3, 0, 2.5, 5, 8, 100], [-3.4, -2.6, -1.3, -.37, .0, .26, .5, .5]); inl = sst(5, 12, d)
+    h = h + inl * (.16 * np.sin(x * .24 + 1) * np.cos(y * .27) + .07 * np.sin(x * .61 + y * .4)) + inl * (3.4 * np.exp(-((x + 25) ** 2 / 70 + (y - 20) ** 2 / 26)) + 1.5 * np.exp(-((x - 20) ** 2 / 60 + (y - 21) ** 2 / 20)) + 1.2 * np.exp(-((x + 32) ** 2 / 30 + (y + 8) ** 2 / 60))) + sst(1, 7, d) * .75 * np.exp(-((x - 79) ** 2 / 40 + (y + 6) ** 2 / 34))
+    for cx, cy, rx, ry, z in FLAT: e = np.hypot((x - cx) / rx, (y - cy) / ry); h = h + (z - h) * sst(1.35, .9, e)
+    e = pondr(x, y); h = h + (.08 - h) * sst(1.75, 1.12, e); return h - 1.15 * np.clip((1.14 - e) / .5, 0, 1) ** 1.1
+def shore(y, side, lo, hi):  # where a line going out to sea leaves the dry sand
+    xs = np.linspace(lo, hi, 800); h = height(xs, np.full(800, y)); k = np.where(h > -.02)[0]; return float(xs[k[-1] if side > 0 else k[0]])
+DOCK1 = shore(-9., 1, 20, 50); DOCK2 = shore(-8., -1, 55, 78)
+PATHS = [[(0, 9), (0, 5), (1, 1), (.5, -4), (-1, -10), (-1, -17), (0, -24)], [(1, 2), (6, 3.6), (10, 4.4), (14, 4.6), (22, 4), (27, 1), (29, -5), (32, -8.6), (DOCK1 + .5, -9)], [(0, 4), (-6, 4), (-12, 5.6), (-15, 7.4)], [(-10, 5), (-17, 5), (-21, 9), (-23, 14)], [(22, 4), (27, 5), (30, 6)], [(-1, -8), (-9, -9.5), (-18, -8), (-25, -5)], [(DOCK2 - .5, -8), (72, -7.6), (76, -7)]]
+def fields(x, y):
+    pts = np.array([p[:2] for q in PATHS for p in curve([(a, b, 0) for a, b in q], 14)]); d = np.full(len(x), 99.)
+    for p in pts: d = np.minimum(d, np.hypot(x - p[0], y - p[1]))
+    w = .12 * np.sin(x * 2.1 + y) + .1 * np.sin(y * 2.7 - x * .6); h = height(x, y); path = np.maximum(.95 - d, 3.4 - np.hypot(x, y - 5.2) * 1.0) - w * .5
+    sand = np.maximum((.17 - h) * 3.2, (1.42 - pondr(x, y)) * 2.2) - w * .4; soil = np.maximum(1 - np.hypot((x + 25) / 7, (y - 19) / 5), 1 - np.hypot((x - 78) / 4, (y + 4) / 3)) * 3 - w; return np.stack([path, sand, soil], 1)
+X0, Y0, STEP, NX, NY = -56., -44., .5, 312, 176
+
+# ------------------------------------------------------------------ props
+def flat0(): st.height = lambda x, y: 0.; st.PATHS = PATHS
+def tree_(leafs, sd, marks):
+    def f():
+        lathe([(.36, -.1), (.25, .18), (.19, .6), (.18, 1.3), (.24, 1.9)], C['bark'], 16)
+        for a in (0, 2.1, 4.2): tube([(0, 0, 1.2), (.4 * math.cos(a), .4 * math.sin(a), 1.9)], [.11, .06], C['bark'], 8)
+        for i in range(5): a = i * 1.257 + sd; tube([(.12 * math.cos(a), .12 * math.sin(a), .16), (.34 * math.cos(a), .34 * math.sin(a), .02), (.5 * math.cos(a + .2), .5 * math.sin(a + .2), -.08)], [.1, .07, .03], C['bark'], 8)
+        for i, (a, b, c, r) in enumerate([(0, 0, 2.75, 1.0), (.75, .1, 2.3, .78), (-.7, .25, 2.35, .8), (.1, -.7, 2.25, .78), (-.1, .72, 2.4, .74), (.35, -.2, 3.2, .7), (-.42, -.35, 2.95, .66)]): ball((a, b, c), (r, r, r * .88), C[leafs[i in (0, 5, 6)]], 24, .10, 4.2, sd + i)
+        for p in marks:
+            for k in range(3): ball(p, .06, C['apple'], 8)
+    return f
+FRUIT = [(.55, -1.12, 2.02), (-.62, -1.02, 2.34), (1.36, -.42, 2.42), (-1.36, -.16, 2.18), (.05, -1.30, 2.62)]
+def pine(): flat0(); st.pine(0, 0, 1, 0)
+def bush(sd): return lambda: st.bush(0, 0, 1, sd)
+def palm():
+    P = curve([(0, 0, -.1), (.12, 0, .9), (.38, 0, 2.0), (.82, 0, 3.1)], 5); tube(P, [.21 - .006 * i + (.018 if i % 2 else 0) for i in range(len(P))], C['trunk'], 14); c = Vector((.82, 0, 3.12))
+    for i in range(9):
+        a = i * .698 + .2; d = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-d.y, d.x, 0)); dr = .75 + .3 * (i % 3); m = 27; Q = [c + d * (1.9 * t) + Vector((0, 0, .55 * math.sin(t * 2.2) - dr * t * t)) for t in np.linspace(0, 1, m)]; tube(Q[::2], [.028 - .0019 * k for k in range(14)], C['stem'], 6); V = []; F = []
+        for k in range(2, m):  # narrow leaflets, close together, each bent in the middle
+            p = Q[k]; t = (Q[k] - Q[k - 1]).normalized(); l = .60 * math.sin(pi * (.14 + .78 * k / m)) ** .8
+            for sg in (-1, 1): n = len(V); o = s * sg; V += [tuple(p - t * .045), tuple(p + t * .045), tuple(p + o * l * .55 + t * (.12 * l + .055) + Vector((0, 0, -.05 * l))), tuple(p + o * l * .55 + t * (.12 * l - .045) + Vector((0, 0, -.07 * l))), tuple(p + o * l + t * .34 * l + Vector((0, 0, -.34 * l)))]; q = [(n, n + 1, n + 2, n + 3), (n + 3, n + 2, n + 4)]; F += [a[::-1] for a in q] if sg > 0 else q
+        st.B.add(V, F, C['palm']); st.B.add([(x, y, z - .006) for x, y, z in V], [f[::-1] for f in F], C['palm'] * .8)
+def museum(): flat0(); st.museum(0, 0)
+def cottage(wall, roof): return lambda: (flat0(), st.house(0, 0, 0, C[wall], C[roof]))
+def stall():
+    box((0, -.35, .46), (3.0, .75, .92), C['wall2'] * .0 + C['wood'], None); box((0, -.38, .96), (3.2, .95, .09), C['wood2']); box((0, -.735, .5), (2.7, .03, .55), C['awnw'])
+    for x in (-1.45, 1.45): tube([(x, -.62, 0), (x, -.62, 2.35)], .06, C['wood2'], 10); tube([(x, 1.2, 0), (x, 1.2, 2.75)], .06, C['wood2'], 10)
+    n = 8; w = 3.5 / n
+    for i in range(n):
+        x = -1.75 + i * w; c = C['awn'] if i % 2 == 0 else C['awnw']; V = [(x, -1.15, 2.22), (x + w, -1.15, 2.22), (x + w, 1.3, 2.82), (x, 1.3, 2.82)]; st.B.add(V, [(0, 1, 2, 3)], c, None, False); st.B.add([(a, b, z - .03) for a, b, z in V], [(3, 2, 1, 0)], c, None, False)
+        q = [(x + w / 2 - w / 2 * math.cos(a), -1.15, 2.22 - .24 * math.sin(a)) for a in np.linspace(0, pi, 9)]; st.B.add(q, [tuple(range(9))[::-1]], c, None, False); st.B.add([(a, b + .02, z) for a, b, z in q], [tuple(range(9))], c, None, False)
+    for x, f, k in ((-1.0, 'apple', 0), (-.42, 'pear', 1)):
+        box((x, -.40, 1.05), (.5, .5, .1), C['board'])
+        for i in range(9): ball((x - .14 + .14 * (i % 3), -.54 + .14 * (i // 3), 1.14), .075, C[f], 10)
+    with at(T(.85, -.35, 1.0)): lathe([(.2, 0), (.2, .05), (.03, .06), (.03, .3)], C['brass'], 18); tube([(-.3, 0, .3), (.3, 0, .3)], .018, C['brass'], 8); [lathe_at(x, C['brass']) for x in (-.28, .28)]
+def lathe_at(x, c):
+    with at(T(x, 0, .1)): lathe([(.02, 0), (.13, .03), (.14, .06), (.12, .05), (.01, .03)], c, 16)
+    for a in (0, 2.1, 4.2): tube([(x, 0, .3), (x + .12 * math.cos(a), .12 * math.sin(a), .15)], .005, c, 4)
+def dock(n):
+    def f():
+        for i in range(n): box((.15 + i * .27, 0, .1), (.24, 1.7, .07), C['wood'] if i % 2 else C['wood'] * .85)
+        for px in np.arange(.2, n * .27, 1.5):
+            for s in (-1, 1): tube([(px, s * .8, -2.2), (px, s * .8, .42)], .085, C['wood2'], 12); lathe_top(px, s * .8)
+    return f
+def lathe_top(x, y): ball((x, y, .43), (.095, .095, .04), C['wood'], 12)
+def boat():
+    n = 21; V = []; k = 9
+    for i in range(n): t = -1 + 2 * i / (n - 1); w = .62 * (1 - abs(t) ** 2.6) + .03; V += [(1.55 * t, w * q, (.44 + .18 * t * t) * (abs(q) ** 2.2) - .1) for q in np.linspace(-1, 1, k)]
+    F = [(i * k + j, (i + 1) * k + j, (i + 1) * k + j + 1, i * k + j + 1) for i in range(n - 1) for j in range(k - 1)]; st.B.add(V, F, C['door']); st.B.add([(x, y * 1.03, z - .03) for x, y, z in V], [f[::-1] for f in F], C['door'])
+    for s in (0, k - 1): tube([V[i * k + s] for i in range(n)], .045, C['wood'], 8)
+    for s in (-1, 1): tube([(1.56 * s, 0, -.14), (1.57 * s, 0, .20), (1.56 * s, 0, .56)], .05, C['wood'], 8)
+    fl = []  # a floor inside, above the water outside
+    for i in range(n): t = -1 + 2 * i / (n - 1); w = .62 * (1 - abs(t) ** 2.6) + .03; fl.append((1.55 * t * .985, w * (.162 / (.44 + .18 * t * t)) ** (1 / 2.2) + .012))
+    m = len(fl); st.B.add([(x, -w, .054) for x, w in fl] + [(x, w, .054) for x, w in fl], [(i, i + 1, m + i + 1, m + i) for i in range(m - 1)], C['wood2'] * .7, None, False)  # dark under the gaps
+    for y0 in range(-3, 3):  # six boards along the hull
+        a, b = y0 * .14 + .004, y0 * .14 + .136; o = [(x, max(-w, min(w, a)), max(-w, min(w, b))) for x, w in fl]; o = [q for q in o if q[2] - q[1] > .01]; m = len(o); st.B.add([(x, p, .062) for x, p, q in o] + [(x, q, .062) for x, p, q in o], [(i, i + 1, m + i + 1, m + i) for i in range(m - 1)], C['wood'] * (.92 + .1 * (y0 % 2)), None, False)
+    for x in (-.6, .35): box((x, 0, .2), (.26, 1.02, .05), C['wood'])
+def oar(): tube([(0, 0, -.55), (0, 0, .95)], .024, C['wood'], 8); st.B.push(T(0, 0, 1.12)); ball((0, 0, 0), (.095, .018, .24), C['wood'], 14); st.B.pop()
+def lamp(): lathe([(.13, 0), (.13, .14), (.05, .2), (.045, 2.1), (.1, 2.15)], C['black'], 14); lathe([(.1, 2.15), (.16, 2.5)], C['lamp'], 6, smooth=False); lathe([(.22, 2.5), (.03, 2.72)], C['black'], 6, smooth=False)
+def fence():
+    for x in (0, 1.): box((x, 0, .32), (.12, .12, .8), C['white'])
+    for z in (.28, .5): box((.5, 0, z), (1., .05, .1), C['white'])
+def reeds(sd):
+    def f():
+        r = random.Random(sd)
+        for i in range(6): x, y, h = r.uniform(-.35, .35), r.uniform(-.3, .3), r.uniform(.8, 1.3); tube([(x, y, -.5), (x + .03, y, h * .6 - .1), (x + r.uniform(-.1, .1), y, h)], [.022, .02, .012], C['stem'], 6); ball((x + .02, y, h * .84), (.05, .05, .15), C['bark'], 10)
+        for i in range(9): a = r.uniform(0, 6.28); x, y = .3 * math.cos(a), .25 * math.sin(a); tube([(x, y, -.3), (x * 1.3, y * 1.3, .35), (x * 1.9, y * 1.9, .62)], [.03, .024, .003], C['stem2'], 5)
+    return f
+def tuft(sd):
+    def f():
+        r = random.Random(sd)
+        for k in range(9): a = r.uniform(0, 6.28); l = r.uniform(.2, .36); q = r.uniform(.04, .16); tube([(.04 * math.cos(a), .04 * math.sin(a), -.03), (q * .6 * math.cos(a), q * .6 * math.sin(a), l * .6), (q * 1.5 * math.cos(a), q * 1.5 * math.sin(a), l)], [.024, .018, .003], C['stem2'] if k % 3 else C['stem'], 5)
+    return f
+def flower(col, mid):
+    def f():
+        for j, (x, y, h) in enumerate(((0, 0, .34), (.16, .1, .26), (-.13, .12, .22))):
+            tube([(x, y, -.02), (x + .02, y, h)], .014, C['stem'], 6)
+            with at(T(x + .02, y, h), R(-28 if j != 1 else 20, 'X'), R(j * 25)):
+                for k in range(6): a = k * pi / 3; ball((.062 * math.cos(a), .062 * math.sin(a), .008), (.044, .044, .016), C[col], 10)
+                ball((0, 0, .02), (.032, .032, .022), C[mid], 8)
+    return f
+def lily():
+    a = np.linspace(.3, 6.0, 26); V = [(0, 0, 0)] + [(.36 * math.cos(t), .36 * math.sin(t), .012) for t in a]; st.B.add(V, [tuple(range(27))], C['lily'], None, False)
+    for k in range(8): b = k * pi / 4; ball((.12 + .07 * math.cos(b), .07 * math.sin(b), .06), (.06, .03, .05), C['pink'], 8)
+def rocky(sd, col, big=False):
+    def f():
+        ball((0, 0, .28), (.62, .52, .42), C[col], 20, .22, 2.2, sd); ball((.48, .14, .12), (.3, .28, .22), C[col], 16, .22, 2.4, sd + 3)
+        if big: ball((-.3, .2, .52), (.42, .4, .46), C[col], 18, .22, 2.4, sd + 9)
+    return f
+def ore():
+    rocky(4, 'rock', True)()
+    for i, (x, y, z, r) in enumerate(((-.12, -.44, .42, .12), (.22, -.42, .26, .1), (-.46, -.16, .56, .11), (.34, -.2, .55, .09), (-.05, -.16, .86, .1))): ball((x, y, z), (r, r * .8, r), C[('copper', 'gold', 'iron')[i % 3]], 12, .25, 4, i)
+def darkore():
+    rocky(14, 'dark', True)()
+    for i, (x, y, z, r, tx, ty) in enumerate(((-.12, -.4, .42, .10, 60, -10), (.24, -.36, .34, .09, 55, 20), (-.52, -.05, .62, .09, 10, -50), (.05, .02, .84, .1, 8, 8))): I.crystal(x, y, .4, r, tx, ty, C['emerald'], C['emerald2'], z - .1)
+def crack():  # something is buried here
+    for i in range(7): a = i * .9; ball((.24 * math.cos(a), .2 * math.sin(a), -.02), (.17, .15, .085), C['dirt2'], 12, .2, 4, i)
+    ball((0, 0, .02), (.2, .18, .09), C['dirt'], 12, .2, 4, 9)
+    for s in (-1, 1): tube([(-.17 * s, -.13, .1), (.17 * s, .13, .1)], .022, C['quartz'], 6)
+def hole(): ball((0, 0, -.02), (.36, .32, .05), C['dirt2'], 18, .06, 3, 2); ball((0, 0, .015), (.25, .22, .03), C['slot'], 16)
+def ruin():
+    box((0, 0, .1), (1.0, 1.0, .3), C['stone2']); lathe([(.36, .24), (.38, .34), (.31, .44), (.29, 1.5), (.285, 1.9)], C['stone'], 20)
+    with at(T(1.35, .5, .24), R(70), R(90, 'Y')): lathe([(.29, -.7), (.285, .7)], C['stone'], 20)
+def signpost(): tube([(0, 0, -.1), (0, 0, 1.25)], .055, C['wood2'], 10); prism([(-.12, .82), (.62, .82), (.8, .98), (.62, 1.14), (-.12, 1.14)], .06, C['wood']); st.B.push(T(0, .07, -.40)); prism([(.12, .82), (.12, 1.14), (-.55, 1.14), (-.72, .98), (-.55, .82)], .06, C['wood']); st.B.pop()
+def bench():
+    for y, z in ((-.16, .42), (0, .42), (.16, .42)): box((0, y, z), (1.5, .14, .05), C['wood'])
+    for z in (.64, .82): box((0, .27, z), (1.5, .05, .13), C['wood'])
+    for x in (-.62, .62): box((x, 0, .2), (.07, .42, .42), C['black']); box((x, .27, .46), (.07, .06, .92), C['black'])
+def stump(): lathe([(.56, -.05), (.45, .12), (.40, .5)], C['bark'], 24); lathe([(.38, .5), (.38, .515)], C['wall2'], 24); lathe([(.2, .515), (.2, .52)], C['wood'], 20)
+def isle(k, amp, sd): return lambda: ball((0, 0, -.05), (1, .62, .55), C[k], 48, amp, 3, sd)
+def shadowfish(): V = [(a, b, 0) for a, b in ((-.5, 0), (-.3, .13), (0, .17), (.3, .07), (.5, .17), (.45, 0), (.5, -.17), (.3, -.07), (0, -.17), (-.3, -.13))]; st.B.add(V, [tuple(range(10))[::-1]], C['fishy'], None, False)
+
+# the museum inside. One hall, and a wing to the east that opens later
+def wallx(x0, x1, y, h, hole=None):
+    """a wall along x: skirting, paneling, plaster, cornice"""
+    c = (x0 + x1) / 2; w = x1 - x0; box((c, y, 1.75), (w, .3, 3.5), C['inwall']); box((c, y - .17, .62), (w, .05, 1.24), C['inwall2']); box((c, y - .19, 1.27), (w, .12, .09), C['wood2']); box((c, y - .19, .1), (w, .1, .2), C['wood2']); box((c, y - .2, 3.42), (w, .24, .2), C['stone'])
+    for i in range(int(w / 1.2)): x = x0 + (i + .5) * w / int(w / 1.2); box((x, y - .2, .68), (w / int(w / 1.2) - .3, .03, .8), C['inwall2'] * 1.18)
+def wally(y0, y1, x, s):
+    with at(T(x, 0, 0), R(-90 * s)): wallx(*sorted((-y0 * s, -y1 * s)), 0, 0)
+def pilaster(x, y): box((x, y, .15), (.62, .34, .3), C['stone']); box((x, y, 1.75), (.46, .26, 3.2), C['stone']); box((x, y, 3.3), (.62, .36, .16), C['stone'])
+def window(x, y): box((x, y, 2.25), (1.5, .1, 1.5), C['white']); box((x, y - .05, 2.25), (1.3, .06, 1.3), C['glass']); box((x, y - .09, 2.25), (.06, .05, 1.3), C['white']); box((x, y - .09, 2.25), (1.3, .05, .06), C['white']); box((x, y - .1, 1.46), (1.7, .22, .08), C['white'])
+def picture(x, y, c): box((x, y, 2.3), (1.3, .08, 1.0), C['brass']); box((x, y - .05, 2.3), (1.1, .04, .8), C[c]); prism_hill(x, y - .08)
+def prism_hill(x, y): st.B.push(T(x, y, 1.9)); prism([(-.55, 0), (.55, 0), (.55, .25), (.3, .42), (.02, .22), (-.25, .5), (-.55, .2)], .02, C['leaf']); st.B.pop()
+def hall():
+    box((0, 0, -.1), (18.6, 12.6, .2), C['floor']); box((0, -6.4, -.25), (18.6, .3, .5), C['stone2']); box((0, -2.5, .012), (2.0, 7.2, .024), C['carpet']); box((0, -2.5, .008), (2.3, 7.5, .016), C['brass'])
+    wallx(-9.3, 9.3, 6.15, 3.5); wally(-6.3, 6.3, -9.15, 1); wally(1.6, 6.3, 9.15, -1); wally(-6.3, -1.6, 9.15, -1)
+    for y in (-1.6, 1.6): box((9.15, y, 1.4), (.44, .3, 2.8), C['stone'])
+    box((9.15, 0, 2.95), (.44, 3.5, .35), C['stone']); box((9.15, 0, 3.3), (.3, 3.2, .42), C['inwall'])
+    for x in (-8.9, -3.0, 3.0, 8.85): pilaster(x, 5.95)
+    window(-5.9, 5.98); window(5.9, 5.98); picture(0, 5.96, 'wing2')
+def wing():
+    box((16.35, 0, -.1), (14.1, 10.6, .2), C['floor']); box((16.35, -5.4, -.25), (14.1, .3, .5), C['stone2']); box((15.6, .2, .012), (11.4, 1.9, .024), C['carpet']); box((15.6, .2, .008), (11.7, 2.2, .016), C['brass'])
+    wallx(9.3, 23.4, 5.15, 3.5); wally(-5.3, 5.3, 23.25, -1)
+    for x in (9.6, 14., 18.7, 23.0): pilaster(x, 4.95)
+    window(11.8, 4.98); picture(16.35, 4.96, 'glass'); window(20.9, 4.98)
+def boards():
+    for z, a in ((.5, 4), (1.1, -5), (1.75, 3), (2.3, -3)):
+        with at(T(8.86, 0, z), R(a, 'X')): box((0, 0, 0), (.07, 3.5, .34), C['board'])
+def plinth(): box((0, 0, .06), (.86, .86, .12), C['stone2']); box((0, 0, .42), (.68, .68, .62), C['stone']); box((0, 0, .76), (.82, .82, .08), C['stone']); lathe([(.36, .8), (.37, .82), (.37, .86), (.34, .88)], C['wood2'], 40); box((0, -.355, .5), (.36, .03, .16), C['brass'])
+def post(): tube([(0, 0, 0), (0, 0, 1)], .028, C['brass'], 10)
+def donation(): box((0, 0, .45), (.62, .5, .9), C['wood']); box((0, 0, .93), (.7, .58, .08), C['wood2']); box((0, -.05, .975), (.3, .05, .02), C['slot']); box((0, -.26, .52), (.4, .03, .3), C['brass']); ball((0, -.28, .52), (.09, .02, .09), C['apple'], 14)
+def counterdesk(): box((0, 0, .5), (2.2, .7, 1.0), C['wood']); box((0, 0, 1.03), (2.4, .85, .08), C['wood2']); box((.6, 0, 1.12), (.5, .36, .1), C['carpet'])
+
+# ------------------------------------------------------------------ people: every part hangs from its joint. They look to -y; their right hand is at -x
+def person(pre, coat, pants, boot, skin, hair, hat, extra):
+    def head():
+        ball((0, .06, .25), (.275, .24, .25), C[hair], 26); ball((0, 0, .23), (.26, .25, .25), C[skin], 30); ball((0, -.258, .18), (.035, .035, .032), C[skin], 12); tube([(0, 0, -.08), (0, 0, .06)], .09, C[skin], 14)
+        for s in (-1, 1): ball((s * .095, -.238, .235), (.026, .018, .04), C['black'], 12); ball((s * .25, .0, .2), (.04, .05, .06), C[skin], 12)
+        if hat == 'straw':
+            with at(T(0, .035, .38), R(-15, 'X'), T(0, 0, -1.545)): lathe([(.24, 1.565), (.43, 1.53), (.45, 1.55), (.27, 1.61), (.25, 1.78), (.18, 1.86), (.02, 1.88)], C['hat'], 30); lathe([(.272, 1.60), (.275, 1.63), (.262, 1.68), (.25, 1.69)], C['band'], 30)
+        if hat == 'bun': ball((0, .1, .30), (.285, .25, .245), C[hair], 26, .02, 9, 1); ball((0, .2, .56), (.14, .14, .13), C[hair], 18); lathe_ring((0, .17, .47), .10, C['scarf']); [ball((s * .15, -.13, .43), (.14, .13, .085), C[hair], 16) for s in (-1, 1)]
+        if hat == 'cap': ball((0, .03, .33), (.29, .28, .20), C['capg'], 26); ball((0, -.27, .345), (.17, .16, .022), C['capg'], 18); ball((0, .03, .53), .03, C['white'], 8)
+        if hat == 'curls':
+            for i in range(26): t = i / 26; z = .16 + .34 * t; r = .27 * math.sqrt(max(.02, 1 - ((z - .24) / .32) ** 2)); a = i * 2.39996; y = r * math.sin(a) + .06; (y > -.02 or z > .40) and ball((r * math.cos(a), y, z), .098, C[hair], 12)
+    def torso():
+        lathe([(.27, .5), (.3, .56), (.25, .8), (.23, .98), (.21, 1.12), (.1, 1.2)], C[coat], 26); ball((0, 0, .54), (.255, .21, .10), C[pants], 20)
+        if extra == 'curator':
+            lathe([(.262, .76), (.268, .8), (.258, .84)], C['bag'], 26); box((0, -.262, .8), (.09, .03, .09), C['gold']); lathe([(.13, 1.13), (.175, 1.17), (.17, 1.23), (.11, 1.26)], C['scarf'], 20)
+            for z in (.92, 1.02): ball((0, -.225, z), .022, C['boot'], 10)
+            for pts in (((182, 1.150), (212, 1.12), (240, 1.04), (268, .93), (296, .82), (322, .73), (346, .66)), ((182, 1.150), (150, 1.12), (122, 1.03), (94, .92), (64, .81), (36, .72), (10, .66))):  # the strap lies on the coat all the way round
+                A = np.interp(np.linspace(0, 6, 31), range(7), [p[0] for p in pts]); Z = np.interp(np.linspace(0, 6, 31), range(7), [p[1] for p in pts]); rr = np.interp(Z, [.56, .8, .98, 1.12, 1.2], [.30, .268, .235, .212, .115]) + .006; tube([(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for a, z, r in zip(A, Z, rr)], .021, C['bag'], 8)
+            with at(T(.32, -.02, .56), R(8, 'Y')): box((0, 0, 0), (.13, .32, .26), C['bag']); box((.07, 0, .05), (.03, .33, .17), C['wood2'])
+            with at(T(-.08, -.17, 1.06), R(-8, 'Y')): box((0, -.03, -.03), (.09, .04, .24), C['scarf'])
+        if extra == 'apron': lathe([(.31, .40), (.315, .56), (.262, .8), (.262, .84)], C['skirt'], 26); grid_apron(); lathe([(.262, .80), (.27, .82), (.258, .86)], C['apron'], 26)
+        if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
+        if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
+    def capsule(z0, r0, z1, r1, c, n=24):  # one skin from the lower ball to the upper one, so nothing shows at the joints
+        a = np.linspace(-pi / 2, 0, 6); b = np.linspace(0, pi / 2, 6); lathe([(max(.003, r0 * math.cos(q)), z0 + r0 * math.sin(q)) for q in a] + [(max(.003, r1 * math.cos(q)), z1 + r1 * math.sin(q)) for q in b], C[c], n)
+    def thigh(): capsule(-.27, .106, 0, .124, pants)
+    def shin():
+        capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.300), (.104, -.298), (.114, -.24), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
+        ball((0, -.045, -.240), (.112, .178, .078), C[boot], 26); ball((0, -.043, -.288), (.100, .162, .032), C['black'], 26)
+    def uarm(): capsule(-.21, .080, 0, .098, coat)
+    def fore(): capsule(-.15, .073, 0, .0795, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30); tube([(0, 0, -.16), (0, 0, -.22)], .04, C[skin], 10)
+    def farmR():  # a fist: the pole goes through at (.028, y, -.29), thumb in front (-y), palm toward the body (+x)
+        fore(); ball((-.022, 0, -.262), (.036, .066, .068), C[skin], 14)
+        for i in range(4): y = .048 - .032 * i; tube(curve([(-.036, y, -.27), (-.022, y, -.325), (.026, y, -.341), (.070, y, -.315), (.074, y, -.275), (.050, y, -.258)], 3), .0185, C[skin], 8); ball((.050, y, -.258), .0185, C[skin], 8)
+        tube(curve([(-.012, -.050, -.225), (.020, -.074, -.245), (.062, -.070, -.272), (.088, -.052, -.292)], 3), .0205, C[skin], 8); ball((.088, -.052, -.292), .0205, C[skin], 8)
+    def farmL():  # open and relaxed, palm toward the body (-x), thumb in front
+        fore(); ball((.006, 0, -.268), (.030, .062, .066), C[skin], 14)
+        for i, l in enumerate((.074, .092, .098, .086)): y = .046 - .031 * i; tube(curve([(.008, y, -.30), (.006, y * 1.08, -.335), (-.008, y * 1.12, -.335 - l * .5), (-.030, y * 1.10, -.335 - l * .85)], 3), .0172, C[skin], 8); ball((-.030, y * 1.10, -.335 - l * .85), .0172, C[skin], 8)
+        tube(curve([(.002, -.045, -.235), (-.010, -.078, -.268), (-.022, -.090, -.312)], 3), .0195, C[skin], 8); ball((-.022, -.090, -.312), .0195, C[skin], 8)
+    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5)
+def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
+def grid_apron():
+    def f(u, v): a = math.radians(-52 + 104 * u) - pi / 2; z = .44 + .66 * v; r = np.interp(z, [.40, .56, .8, .98, 1.12], [.322, .327, .275, .243, .224]) + .004; k = 1 if z < .84 else .55; a = -pi / 2 + (a + pi / 2) * k; return (r * math.cos(a), r * math.sin(a), z)
+    I.grid(f, 15, 12, C['apron'])
+
+# ------------------------------------------------------------------ where everything stands
+INST = []; RECT = []; PTS = []
+KINDS = dict(still=0, apple=1, pear=2, palm=3, ore=4, dark=5, pine=6, hall=7, wing=8, boards=9, deco=10, water=11, plain=12)
+def put(name, x, y, yaw=0, s=1., rad=0, kind='still', z=None): INST.append((name, x, y, float(height(x, y)) if z is None else z, yaw, s, rad, KINDS[kind]))
+def rect(cx, cy, hx, hy, yaw=0, h=0, surf=0): RECT.append((cx, -cy, hx, hy, math.radians(yaw), h, surf))
+def layout():
+    rnd = random.Random(8); mz = .52; k = 1.3; mx, my = 0, 14
+    put('museum', mx, my, 0, k, 0, z=mz); rect(mx, my + .45 * k, 2.75 * k + .1, 1.35 * k + .1)
+    for i in range(3): rect(mx, my + (-.5 + i * .14) * k, (6.9 - i * .3) / 2 * k, (5.3 - i * .3) / 2 * k, 0, mz + (.17 + i * .16) * k, 1)
+    for x in (-2.45, -1.05, 1.05, 2.45): RECT.append((mx + x * k, -(my - 1.7 * k), .34, .34, 0, 0, 0))
+    PTS.append(('door', mx, mz + .64, -(my - 1.5 * k), 0)); PTS.append(('front', mx, mz, -(my - 5.6), 0))
+    put('stall', 13.5, 8, 0, 1.15); rect(13.5, 7.6, 1.85, .6); PTS.append(('stall', 13.5, float(height(13.5, 6.2)), -6.0, 0)); PTS.append(('keeper', 13.5, float(height(13.5, 8.6)), -8.55, 0))
+    put('cottage1', -15, 11, 14, 1.3); rect(-15, 11, 2.3, 1.95, 14); put('cottage2', 30, 9.5, -10, 1.3); rect(30, 9.5, 2.3, 1.95, -10)
+    n1 = 30; put('dock1', DOCK1 - 1.2, -9, 0, 1, z=0); rect(DOCK1 - 1.2 + n1 * .27 / 2, -9, n1 * .27 / 2, .85, 0, .14, 1); e1 = DOCK1 - 1.2 + n1 * .27; n2 = 26; put('dock2', DOCK2 + 1.2, -8, 180, 1, z=0); rect(DOCK2 + 1.2 - n2 * .27 / 2, -8, n2 * .27 / 2, .85, 0, .14, 1); e2 = DOCK2 + 1.2 - n2 * .27
+    PTS.append(('dock1', e1 - .9, .14, 9, 0)); PTS.append(('dock2', e2 + .9, .14, 8, 0)); PTS.append(('boat1', e1 - .9, WL, 9 + 1.7, 0)); PTS.append(('boat2', e2 + .9, WL, 8 + 1.7, 0)); PTS.append(('isle', ISLE[0], 0, -ISLE[1], 15)); PTS.append(('pond', POND[0], 0, -POND[1], 6)); print('PACK docks from', round(e1, 1), 'to', round(e2, 1))
+    pd = shore(-3.5, 1, 4, 11.6); put('dock3', pd - .8, -3.5, 0, 1, z=0); rect(pd - .8 + 14 * .27 / 2, -3.5, 14 * .27 / 2, .85, 0, .14, 1)
+    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4)]
+    def free(x, y, r): return all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and fields(np.array([x]), np.array([y]))[0].max() < -.35 - r * .25 and height(x, y) > .3
+    for x, y in ((-8, -4), (-12.5, -2.5), (-6.5, -13), (-12, -14)): put('tree1', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'apple'); taken.append((x, y, 1.6))
+    for x, y in ((6, -10.5), (10.5, -14), (4.5, -16.5)): put('tree2', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'pear'); taken.append((x, y, 1.6))
+    for x, y in ((8, 14), (-7.5, 10.5), (22, 9.5), (37, 4), (-24, 2)): put('tree3', x, y, rnd.uniform(0, 360), rnd.uniform(1.05, 1.25), .4, 'plain'); taken.append((x, y, 1.6))
+    a = 0
+    for i in range(4000):  # the woods in the west, and a row of pines along the north
+        x, y = rnd.uniform(-37, -18), rnd.uniform(-17, 9)
+        if i % 3 == 0: x, y = rnd.uniform(-18, 32), rnd.uniform(18, 26)
+        if a >= 34 or not free(x, y, 1.2): continue
+        put('pine' if rnd.random() < .72 else 'tree3', x, y, rnd.uniform(0, 360), rnd.uniform(.95, 1.4), .4, 'pine' if INST is None else 'pine'); INST[-1] = INST[-1][:7] + (KINDS['pine' if INST[-1][0] == 'pine' else 'plain'],); taken.append((x, y, 1.2)); a += 1
+    for x, y, r in ((-29, 21, 1.2), (-25.5, 23, 1.3), (-21, 21.5, 1.1), (-28.5, 16.5, 1.15), (-20.5, 17, 1.2), (-31.5, 18.5, 1.0)): put('ore', x, y, rnd.uniform(-40, 40), r, .85 * r, 'ore'); taken.append((x, y, 1.4))
+    put('darkore', -24.6, 18.2, 10, 1.25, 1.0, 'dark'); taken.append((-24.6, 18.2, 1.6))
+    for x, y in ((76, -1.6), (80.5, -2.6), (82.4, -5.6)): put('darkore', x, y, rnd.uniform(-40, 40), 1.15, .95, 'dark'); taken.append((x, y, 1.5))
+    for x, y, a in ((74.2, -4.6, 20), (78.5, -.8, 200), (84.2, -9.5, 100)): put('ruin', x, y, a, 1.1, .55); taken.append((x, y, 1.3))
+    for x, y in ((71, -13), (74, -15.6), (80, -15.4), (86, -12), (87, -6), (84, .2), (70.4, -3), (76.5, -11.5)): put('palm', x, y, rnd.uniform(0, 360), rnd.uniform(1., 1.25), .3, 'palm'); taken.append((x, y, 1.))
+    for x, y in ((-4.3, 7.6), (4.3, 7.6), (9.5, 5.8), (24, 5.4), (-11, 7), (1.9, -7), (30.6, -7.2)): put('lamp', x, y, 0, 1, .15); taken.append((x, y, .6))
+    for x, y, a in ((-3.9, 4.4, 60), (4.0, 3.2, -70), (11.6, -9.4, 170)): put('bench', x, y, a, 1, .6); taken.append((x, y, 1.))
+    put('sign', 2.2, 1.1, 0, 1, .15); taken.append((2.2, 1.1, .7)); put('stump', -4.4, -7.0, 0, 1, .5); taken.append((-4.4, -7., 1)); PTS.append(('stump', -4.4, float(height(-4.4, -7)) + .52, 7., 0)); put('stump', -29, -3, 0, 1.1, .55); PTS.append(('stump', -29, float(height(-29, -3)) + .57, 3., 0)); taken.append((-29, -3, 1))
+    for i in range(7): put('fence', 21.5 + i, 7.2, 0, 1, 0);
+    rect(25., 7.2, 3.6, .12)
+    for i in range(5): put('fence', -20.5 + i, 7.6, 0, 1, 0)
+    rect(-18, 7.6, 2.6, .12); a = 0
+    for i in range(3000):
+        if a >= 26: break
+        x, y = rnd.uniform(-38, 38), rnd.uniform(-24, 26)
+        if free(x, y, .8): put(rnd.choice(('bush1', 'bush2')), x, y, rnd.uniform(0, 360), rnd.uniform(.85, 1.35), .55); taken.append((x, y, .9)); a += 1
+    a = 0
+    for i in range(6000):
+        if a >= 330: break
+        x, y = (rnd.uniform(-40, 40), rnd.uniform(-28, 28)) if a % 9 else (rnd.uniform(65, 90), rnd.uniform(-18, 4)); f = fields(np.array([x]), np.array([y]))[0]
+        if f.max() > -.2 or height(x, y) < .2 or any(math.hypot(x - p, y - q) < c * .75 for p, q, c in taken[:7]): continue
+        put(rnd.choice(('tuft1', 'tuft2', 'tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb')) if a % 9 else rnd.choice(('tuft1', 'tuft2')), x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.5), 0, 'deco'); a += 1
+    for i in range(40):
+        t = rnd.uniform(-1.3, 2.4); x = POND[0] + POND[2] * 1.03 * math.cos(t); y = POND[1] + POND[3] * 1.03 * math.sin(t)
+        if i < 11: put(rnd.choice(('reeds1', 'reeds2')), x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.2), 0, 'deco')
+    for x, y in ((14.2, -5.8), (15.6, -6.3), (19.8, -2.2), (20.6, -5.2), (18.4, -6.2)): put('lily', x, y, rnd.uniform(0, 360), rnd.uniform(.9, 1.3), 0, 'water', z=WL + .02)
+    for i in range(16):
+        x, y = rnd.uniform(-41, 41), rnd.uniform(-31, 30); d = float(coast(np.array(x), np.array(y)))
+        if .5 < d < 5: put(rnd.choice(('rock1', 'rock2')), x, y, rnd.uniform(0, 360), rnd.uniform(.7, 1.4), .6);
+    for x, y in ((-3.4, -1.), (9, 1.5), (-20, 13), (33, 1)): put('rock2', x, y, rnd.uniform(0, 360), .8, .5)
+    for x, y, n, s, a in ((-60, 150, 'isle1', 38, 0), (-10, 210, 'isle2', 30, 20), (90, 170, 'isle1', 34, 40), (150, 120, 'isle2', 40, 0), (-150, 40, 'isle1', 32, 80), (30, -190, 'isle2', 44, 10), (170, -70, 'isle1', 30, 70), (-120, -120, 'isle2', 34, 50)): put(n, x, y, a, s, 0, z=-.6)
+    H = 300.; q = lambda n, x, y, k: put(n, H + x, y, 0, 1, 0, k, z=0); q('hall', 0, 0, 'hall'); q('wing', 0, 0, 'wing'); q('boards', 0, 0, 'boards'); q('donation', 2.6, -4.6, 'hall'); q('desk', -3.3, -5.0, 'hall'); PTS.append(('hall', H, 0, 0, 0)); PTS.append(('exit', H, 0, 5.6, 0)); PTS.append(('donation', H + 2.6, 0, 4.6, 0)); PTS.append(('desk', H - 3.3, 0, 5., 0))
+    hp = [(x, 4.7) for x in (-7.3, -4.45, -1.6, 1.6, 4.45, 7.3)] + [(-7.6, 1.7), (-7.6, -1.2), (-7.6, -4.), (7.5, -3.6), (-3.8, 1.6), (3.8, 1.6), (-3.8, -1.8), (3.8, -1.8), (0, 1.9), (7.5, 2.35)]; wp = [(x, 3.8) for x in (11, 13.5, 16.2, 18.9, 21.4)] + [(x, -3.7) for x in (11, 13.5, 16.2, 18.9, 21.4)] + [(x, -1.6) for x in (14.9, 17.6)] + [(x, 2.) for x in (14.9, 17.6)] + [(22.2, 1.6), (22.2, -1.4)]
+    for i, (x, y) in enumerate(hp + wp): PTS.append(('plinth', H + x, 0, -y, 1 if i >= 16 else 0))
+    for i, p in enumerate(FRUIT): PTS.append(('fruit', p[0], p[2], -p[1], 0))
+
+# ------------------------------------------------------------------ pictures
+def jpg(name, a, q, size=None):
+    """numpy picture, top row first, 0..1, saved as it is"""
+    h, w = a.shape[:2]; px = np.ones((h, w, 4), np.float32); px[..., :3] = np.clip(a[..., :3], 0, 1); b = bpy.data.images.new(name, w, h, alpha=False); b.colorspace_settings.name = 'sRGB'; b.pixels.foreach_set(px[::-1].ravel()); f = os.path.join(DATA, name + '.jpg')
+    if size: b.scale(*size)
+    b.file_format = 'JPEG'; b.filepath_raw = f; b.save(filepath=f, quality=q); bpy.data.images.remove(b); print('PACK picture', name, os.path.getsize(f) // 1024, 'KB')
+def load(path):
+    b = bpy.data.images.load(path, check_existing=False); w, h = b.size; a = np.empty(w * h * 4, np.float32); b.pixels.foreach_get(a); bpy.data.images.remove(b); return a.reshape(h, w, 4)[::-1].copy()
+def textures():
+    for n in FULL + DET:
+        f = os.path.join(W.TEX, n + '.png')
+        if not os.path.exists(f): W.MADE.discard(n); W.image(n)
+        a = load(f); big = n in ('grass', 'path', 'sand', 'soil', 'water', 'leafcard', 'shingle', 'blocks', 'bark', 'stone', 'plaster', 'rock', 'boards', 'planks', 'wood'); jpg('t_' + n, a, 70 if n in FULL else 72, None if big else (512, 512))
+        if n == 'leafcard': jpg('t_leafalpha', np.repeat(a[..., 3:], 3, 2), 85, (512, 512))
+def sky():  # clouds all the way round: red says where, green how bright. Bottom edge is the horizon
+    h, w = 512, 2048; y, x = np.mgrid[0:h, 0:w].astype(float); m = np.zeros((h, w)); hg = np.zeros((h, w)); rng = np.random.default_rng(12); wx = (fbm(h, w, 60, 3) - .5) * 20; wy = (fbm(h, w, 60, 8) - .5) * 16
+    for c in range(17):
+        cx = (c + rng.uniform(-.3, .3)) * w / 17; far = rng.random(); cy = 455 - 330 * far ** 1.4; s = .5 + .75 * far + rng.uniform(-.1, .25)
+        for i in range(26): a = float(np.clip(rng.normal(0, 1), -1.7, 1.7)); r = rng.uniform(16, 40) * s * math.exp(-a * a * .35); px = cx + a * 74 * s; py = cy - rng.random() * 52 * s * math.exp(-a * a * .8); dx = (x + wx * sst(0, 80, np.minimum(x, w - x)) - px + w / 2) % w - w / 2; d = 1 - (dx ** 2 + (y + wy - py) ** 2) / r ** 2; hg = np.maximum(hg, np.sqrt(np.clip(d, 0, 1)) * r); m = np.maximum(m, sst(0, .35, d) * sst(cy + 9 * s, cy - 4 * s, y + wy * .3))
+    q = np.concatenate([hg[:, -64:], hg, hg[:, :64]], 1).astype(np.float32); q = blur(q, 4)[:, 64:-64]; l = np.clip(.72 + (q - np.roll(q, (5, 5), (0, 1))) * .05, 0, 1); jpg('sky', np.stack([m, l, m * 0], 2), 88)
+def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart when small
+    def g():
+        if n.startswith('net'): I.net(n == 'net2', -.42); return
+        k, turn = dict(rod=((3.4, 1, 3.4), 90), shovel=((1.75, 1, 1.75), 0), pick=((2.1, 1, 1.25), 90))[n.rstrip('2')]
+        with at(R(turn, 'Y'), S(*k)): f()
+    return g
+def icons():
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 6; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [(tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0))]
+    cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
+    for i, (f, pose) in enumerate(cells):
+        keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
+        c = right * (ox - k * (a.max() + a.min()) / 2) + cu * (oy - k * (b.max() + b.min()) / 2); st.B = keep; st.B.push(T(*c) @ S(k) @ M); f(); st.B.pop()
+    ob = W.mesh('icons'); st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = nx; o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 768; sc.render.resolution_percentage = 100
+    a = st.shoot(sc, 'icons', 96, False); al = np.clip(a[..., 3:], 0, 1); c = a[..., :3] / np.maximum(al, .02) * .80; c = c * (1 + c * .22) / (1 + c * .60) * 1.2; im = np.clip(enc(c), 0, 1); g = st.lum(im)[..., None]; im = np.clip(g + (im - g) * 1.13, 0, 1)
+    m = al[..., 0]; fill = blur((im * al).astype(np.float32), 3) / np.maximum(blur(al.astype(np.float32), 3), .01); jpg('icons', im * al + fill * (1 - al), 90); jpg('iconsa', np.repeat(al, 3, 2), 90); jpg('sheet', (im * al + hx('dfe9ef') * (1 - al)), 92)
+def hand():
+    ball((0, 0, .3), (.30, .13, .32), C['skin'], 24)
+    for i, l in enumerate((.42, .54, .58, .5)): x = .22 - .15 * i; tube([(x, 0, .45), (x * 1.15, -.02, .62 + l * .4), (x * 1.22, -.04, .55 + l)], .072, C['skin'], 12); ball((x * 1.22, -.04, .55 + l), .072, C['skin'], 12)
+    tube(curve([(.2, -.02, .16), (.42, -.06, .34), (.50, -.08, .56)]), .078, C['skin'], 12); ball((.50, -.08, .56), .078, C['skin'], 12); tube([(0, 0, -.2), (0, 0, .1)], [.2, .19], C['coat'], 16)
+
+# ------------------------------------------------------------------ all of it
+def main():
+    st.LOW = False; sc = st.reset()
+    marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
+    model('museum', museum); model('cottage1', cottage('wall', 'roof')); model('cottage2', cottage('wall2', 'roof')); model('stall', stall); model('dock1', dock(30), ground=False); model('dock2', dock(26), ground=False); model('dock3', dock(14), ground=False); model('boat', boat, ground=False); model('oar', oar, ground=False, ao=0)
+    for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, donation=donation, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'donation', 'desk', 'bench', 'fence') else 1.2)
+    model('hall', hall, ground=False, ao=0); model('wing', wing, ground=False, ao=0)  # big flat boxes: their hidden corners would darken whole walls
+    model('boards', boards, ground=False, ao=.6); model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
+    for n, f in zip(I.NAMES, I.ITEMS): model('i_' + n, f, stand=True, ao=.8)
+    for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
+    person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')
+    layout()
+    # the ground: height, what grows there, and how much sky it sees
+    x = X0 + np.arange(NX) * STEP; y = Y0 + np.arange(NY) * STEP; X, Y = np.meshgrid(x, y); H = height(X.ravel(), Y.ravel()); F = fields(X.ravel(), Y.ravel()); V = []
+    for n, px, py, pz, yaw, s, rad, k in INST:
+        if px > 200 or k in (10, 11) or n.startswith('isle') or n not in SOLID: continue
+        a = math.radians(yaw); p = SOLID[n] * s; V.append(np.stack([p[:, 0] * math.cos(a) - p[:, 1] * math.sin(a) + px, p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a) + py, p[:, 2] + pz], 1))
+    V = np.concatenate(V); tr = bvh_of(V, False); gx, gy = np.gradient(H.reshape(NY, NX), STEP)[::-1]; N = np.stack([-gx.ravel(), -gy.ravel(), np.ones(NX * NY)], 1); N /= np.linalg.norm(N, axis=1)[:, None]; P = np.stack([X.ravel(), Y.ravel(), H + .02], 1); A = np.ones(NX * NY); land = H > -.8; A[land] = occl(tr, P[land], N[land], 2.6, 24); print('PACK ground', NX, NY)
+    # written with north at the top, the way the game's z runs
+    idx = np.arange(NX * NY).reshape(NY, NX)[::-1].ravel(); g = np.zeros(NX * NY, dtype=[('h', '<f4'), ('f', 'i1', 3), ('a', 'u1')]); g['h'] = H[idx]; g['f'] = np.round(np.clip(F[idx], -1, 1) * 127); g['a'] = np.round(np.clip(A[idx], 0, 1) * 255)
+    if not KEEP or not os.path.exists(os.path.join(DATA, 'icons.jpg')): textures(); sky(); icons()
+    pics = ['t_' + n for n in FULL + DET] + ['t_leafalpha', 'sky', 'icons', 'iconsa']; o = [struct.pack('<4sI', b'HGP1', len(MODELS))]; vo = io = 0; names = list(MODELS)
+    for n in names: m = MODELS[n]; o.append(struct.pack('<16s4I10f', n.encode(), vo, len(m['v']), io, len(m['i']), *[float(q) for q in m['b']])); vo += len(m['v']); io += len(m['i'])
+    o.append(struct.pack('<II', vo, io)); o += [MODELS[n]['v'].tobytes() for n in names] + [MODELS[n]['i'].tobytes() for n in names] + [b'\0' * (io % 2 * 2)]
+    o.append(struct.pack('<IIfff', NX, NY, X0, -(Y0 + (NY - 1) * STEP), STEP) + g.tobytes()); o.append(struct.pack('<I', len(INST)))
+    for n, px, py, pz, yaw, s, rad, k in INST: o.append(struct.pack('<I6fI', names.index(n), px, pz, -py, math.radians(yaw), s, rad, k))
+    o.append(struct.pack('<I', len(RECT))); o += [struct.pack('<7f', *r) for r in RECT]; o.append(struct.pack('<I', len(PTS))); o += [struct.pack('<16s4f', p[0].encode(), *p[1:]) for p in PTS]; o.append(struct.pack('<I', len(pics)))
+    for n in pics: b = open(os.path.join(DATA, n + '.jpg'), 'rb').read(); o.append(struct.pack('<16sI', n.encode(), len(b))); o.append(b + b'\0' * (-len(b) % 4))
+    b = b''.join(o); open(os.path.join(DATA, 'pack.bin'), 'wb').write(b); print('PACK vertices %d indices %d instances %d, %.2f MB' % (vo, io, len(INST), len(b) / 1e6)); print('PACK DONE')
+main()
