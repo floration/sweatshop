@@ -70,6 +70,27 @@ def occl_clean(tree, P, N, dist, pos, tri):
     v[~ok] = 1; w = np.bincount(e[:, 0], None, n); has = w > 0
     for _ in range(3): s = np.bincount(e[:, 0], v[e[:, 1]], n); v[has] = v[has] * .5 + s[has] / w[has] * .5
     print('PACK   of %d corners %d are inside something' % (len(P), inside.sum())); return v
+TREES = ('tree', 'pine', 'bush', 'palm', 'jtree', 'swtree')      # the same names are in Pack::open (src\pack.h): of these the game only draws the outside
+def is_tree(name): return any(name == t or name[:-1] == t for t in TREES) or name == 'treebare'
+def outside(tree, a, name):
+    """for the trees: turns triangles that look inward around, and leaves out the parts of the crown that lie inside another part of the crown.
+    A point in front of a triangle is inside something when a ray from there leaves more surfaces than it enters. Holes in the models fool some rays, so nine of them vote"""
+    P = a['p'].reshape(-1, 3, 3); fn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); fn /= np.maximum(np.linalg.norm(fn, axis=1), 1e-12)[:, None]; g = np.random.default_rng(8); D = g.normal(0, 1, (9, 3)); D /= np.linalg.norm(D, axis=1)[:, None]; D = [Vector(d) for d in D]
+    def around(p):
+        votes = []
+        for d in D:
+            o = Vector(p); w = 0
+            for _ in range(60):
+                h = tree.ray_cast(o, d)
+                if h[0] is None: break
+                w += 1 if h[1].dot(d) > 0 else -1; o = h[0] + d * 1e-4
+            votes.append(w)
+        return float(np.median(votes))
+    ctr = P.mean(1); front = np.array([around(p) for p in ctr + fn * .003]); turned = front < 0
+    leaf = np.min([np.abs(a['c'][::3] - np.array(C[k][:3])).sum(1) for k in ('leaf', 'leaf2', 'pine')], axis=0) < 1e-4; deep = leaf & (front > 0)
+    for i in np.where(deep)[0]: deep[i] = all(around(q + fn[i] * .003) > 0 for q in P[i] * .98 + ctr[i] * .02)      # one that is only partly inside stays
+    for k in a: v = a[k].reshape(len(P), 3, *a[k].shape[1:]).copy(); v[turned] = v[turned][:, ::-1]; a[k] = v[~deep].reshape(-1, *a[k].shape[1:])
+    t = np.repeat(turned[~deep], 3); a['n'] = np.where(t[:, None], -a['n'], a['n']); print('PACK   %s: %d of %d triangles were inside the crown, %d looked inward' % (name, deep.sum(), len(P), turned.sum())); return a
 MODELS = {}; SOLID = {}
 def is_mask(q): return (q.min(1) < 5e-4) & (q.max(1) > .3)
 def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., body=False):
@@ -87,6 +108,7 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., bod
     drop = None; cob = None
     if cards: cob = W.cards(ob); drop = np.abs(cc[:, :3] - C['apple']).sum(1) < 1e-4
     a = grab(me, uv, cc[:, :3], layer, mode, gloss, drop); a['c'] = fn.paint(a['p']) if hasattr(fn, 'paint') else a['c'] * fn.shade(a['p'])[:, None] if hasattr(fn, 'shade') else a['c']; tree = bvh_of(a['p'], ground); SOLID[name] = a['p']
+    if is_tree(name): a = outside(bvh_of(a['p'], False), a, name)
     if cob:
         m = cob.data; n = len(m.polygons); u2 = np.empty(n * 8); m.uv_layers[0].data.foreach_get('uv', u2); c2 = np.empty(n * 16); m.attributes['col'].data.foreach_get('color', c2); s2 = np.empty(n * 12); m.attributes['sn'].data.foreach_get('vector', s2); s2 = s2.reshape(-1, 3)
         q = grab(m, u2.reshape(-1, 2), c2.reshape(-1, 4, 4)[:, 0, :3], np.full(n, LAYER['leafcard']), np.full(n, 2), np.zeros(n), None, s2); ctr = q['p'].reshape(-1, 6, 3).mean(1); see = occl(tree, ctr, q['n'].reshape(-1, 6, 3)[:, 0], .6, 12) > .42; k = np.repeat(see, 6); q = {j: v[k] for j, v in q.items()}; a = {j: np.concatenate([a[j], q[j]]) for j in a}

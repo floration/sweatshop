@@ -25,8 +25,10 @@ void main() {
     float away = length(v), rough = vM.x == 18u ? 0.065 : vM.x == 12u || vM.x == 13u ? 0.034 : vM.x == 8u ? 0.10 : vM.x == 10u || vM.x == 26u || vM.x == 11u ? 0.050 : vM.x == 14u || vM.x == 16u || vM.x == 25u ? 0.012 : 0.0; rough *= 1.0 - 0.45 * u.camF.w; if (vM.y != 2u) n = bump(n, vP, dot(t, vec3(0.3, 0.6, 0.1)), rough * smoothstep(15.0, 6.0, away));      // bark, stone and boards: relief out of the painted picture
     if (pc.size.w > 5.5 && vM.x == 6u && alb.b > alb.r * 1.25 && n.y > 0.8) { vec2 r = ripple(vP.xz * 2.6); alb *= 0.8 + 0.9 * caustic(vP.xz * 1.7 + r * 0.1); n = normalize(vec3(r.x * 0.22, 1.0, r.y * 0.22)); gloss = 0.8; }      // the water in the fountain
     float kind = floor(vK.w * 0.5 + 0.01); bool fades = vK.w - kind * 2.0 > 0.5;
+    float turned = vM.y == 2u ? dot(normalize(vN), v) / max(away, 1e-4) : 1.0; if (fades) { a *= smoothstep(-0.50, -0.30, turned); if (a < 0.05) discard; }   // the leaves on the far side of a crown. The ones just behind its outline stay, they make it leafy
     float rim = 0.0; if (fades && u.who.w > 0.0) {   // whatever stands between the camera and the player gets a hole cut into it
-        vec3 dir = -v / away; vec2 e = peepEdge(dir); float px = 2.0 * u.camU.w * length(peepAt()) / u.dof.w; if (away < dot(peepAt(), dir)) {
+        vec3 dir = -v / away; vec2 e = peepEdge(dir); float px = 2.0 * u.camU.w * length(peepAt()) / u.dof.w; if (turned < 0.0 && e.x < e.y) discard;   // inside the hole no leaf is seen from behind
+        if (away < dot(peepAt(), dir)) {
             a *= clamp(e.x / px + 0.5, 0.0, 1.0); if (a < 0.05) discard; rim = clamp((e.y - e.x) / px + 0.5, 0.0, 1.0); if (rim > 0.99) { o = vec4(1.0, 1.0, 1.0, a); return; } } }
     float glow = 0.0; vec3 glowC = vec3(1.0, 0.74, 0.36); if (kind > 0.5 && kind < 19.5) {   // what the seasons and the weather do to scenery
         float out_ = 1.0 - island(vP), nz = vn(vP.xz * 1.9 + vP.y * 1.3); bool leaves = vM.x >= 5u && vM.x <= 7u;

@@ -41,8 +41,12 @@ struct Pack {
         // the rest may sit at an odd address: copied out
         nInst = u(); insts.resize(nInst); memcpy(insts.data(), p, nInst * sizeof(InstDef)); inst = insts.data(); p += nInst * sizeof(InstDef); nRect = u(); rects.resize(nRect); memcpy(rects.data(), p, nRect * sizeof(Rect)); rect = rects.data(); p += nRect * sizeof(Rect); nPts = u(); points.resize(nPts); memcpy(points.data(), p, nPts * sizeof(Pt)); pts = points.data();
         sortPlaces(); p = after; u32 n = u(); for (u32 i = 0; i < n; i++) { const char* nm = (const char*)p; p += 16; u32 len = u(); pics.push_back({ nm, { p, len } }); p += (len + 3) & ~3u; }
+        // of the trees only the outside gets drawn. Their leaf cards are seen from both sides and come last, so a tree is drawn in two pieces
+        shell.assign(nModels, 0); for (u32 i = 0; i < nModels; i++) { const Model& m = models[i]; if (!isTree(m.name)) continue; u32 k = 0; while (k < m.in && v[m.vo + idx[m.io + k]].m[1] != 2) k += 3; shell[i] = k; }
         LOG("pack: %u models, %u vertices, %u things, %u pictures", nModels, nv, nInst, n);
     }
+    std::vector<u32> shell;      // how many numbers at the start of a model's list are the closed surface of a tree, 0: not a tree
+    static bool isTree(const char* n) { if (!strcmp(n, "treebare")) return true; for (const char* t : { "tree", "pine", "bush", "palm", "jtree", "swtree" }) { const size_t l = strlen(t); if (!strncmp(n, t, l) && (!n[l] || !n[l + 1])) return true; } return false; }      // the same names are in tools\export.py
     typedef int16_t i16_; std::vector<InstDef> insts; std::vector<Rect> rects; std::vector<Pt> points;
     void sortPlaces() {      // town and island are one stretch, with the inside of the museum in it; the rest follows place by place
         for (int k = 0; k < PLACES; k++) { int a = -1, b = -1; for (u32 i = 0; i < nInst; i++) if (tmax(1, placeOf(V(0, 0, inst[i].z))) == tmax(1, k)) { if (a < 0) a = i; b = i + 1; } instOf[k][0] = tmax(0, a); instOf[k][1] = tmax(0, b); a = b = -1; for (u32 i = 0; i < nRect; i++) if (tmax(1, placeOf(V(0, 0, rect[i].z))) == tmax(1, k)) { if (a < 0) a = i; b = i + 1; } rectOf[k][0] = tmax(0, a); rectOf[k][1] = tmax(0, b); }
