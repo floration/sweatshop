@@ -60,7 +60,7 @@ static void bagTest() {
     for (int r = NMODE - 1; r >= 0; r--) {
         GS.res = r; frames(4); for (auto& i : icons()) if (!strcmp(i.m, "baguette")) i.f(); frames(3); BagWin* w = findW<BagWin>(); check(w != nullptr, "Face Baguette opens"); if (!w) return;
         const str n = "bag_" + num(MODES[r].w); if (r == NMODE - 1) shot("bag_load"); while (!w->art->ok) Sleep(10); LOGT("Face Baguette at %d: %d x %d, painted in %.1f s", SW, w->w, w->h, w->art->ms / 1000);
-        check(SW == MODES[r].w && w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR, "it fits on the desktop"); IN_.mx = 5; IN_.my = 5; frames(40); shot((n + "_title").c_str());
+        check(SW == MODES[r].w && w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR, "it fits on the desktop"); IN_.mx = 5; IN_.my = 5; frames(40); shot((n + "_title").c_str()); crop((n + "_sign").c_str(), w->x + 4 + w->VW + 10, w->y + 44 + 9, w->art->tw, w->art->th, 3);
         crop((n + "_big").c_str(), w->x + 4, w->y + 44, w->VW, w->VH * 2 / 3, 2);
         crop((n + "_belt").c_str(), w->x + 4 + w->VW / 7, w->y + 44 + w->VH * 5 / 6, w->VW * 5 / 7, w->VH / 6, 3);
         crop((n + "_ramps").c_str(), w->x + 4 + w->VW / 7, w->y + 44 + w->VH / 7, w->VW * 5 / 7, w->VH / 4, 3);

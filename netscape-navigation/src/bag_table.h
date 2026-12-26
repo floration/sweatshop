@@ -392,12 +392,32 @@ static BScene bagTitleScene() {
     B.melt = 1; B.ell({ .45f, -3.0f, .25f }, { 2.25f, .85f, 1.5f }, BM_FELT, .14f); B.ell({ 1.5f, -2.75f, .2f }, { 1.4f, .8f, 1.2f }, BM_FELT, .3f); B.caps({ .4f, -3.6f, .2f }, { .55f, -4.3f, .2f }, .16f, .13f, BM_FELT); B.melt = 0;
     S.sort(); return S;
 }
-static BCam bagTitleCam(int w, int h) { BCam C; C.eye = { 0, 3, 24 }; C.right = { 1, 0, 0 }; C.fwd = norm(V3{ 0, -.13f, -1 }); C.up = { 0, C.fwd.z, -C.fwd.y }; C.f = h * 3.0f; C.cx = w * .60f; C.cy = h * .50f; return C; }
+// Where the big word at the bottom goes: as wide as the picture, but never so tall that no room is left for the face
+struct BagWord {
+    int size, top, low, y;                                   // of the font; the first and last row of its capitals; where its line starts
+    BagWord(int w, int h) {
+        const int edge = std::max(8, h / 20);
+        for (size = std::min(w * 27 / 100, h * 40 / 100); size > 12; size--) {
+            rows(); if (textW(face(TF_IMPACT, size), "BAGUETTE") <= w - 14 && low - top < h * 28 / 100) break;
+        }
+        rows(); y = h - edge - low; top += y; low += y;
+    }
+    void rows() {
+        const Gly& g = face(TF_IMPACT, size).g[(int)'B']; top = g.h; low = 0;
+        for (int j = 0; j < g.h; j++) for (int i = 0; i < g.w; i++) if (g.b[(size_t)j * g.w + i]) { top = std::min(top, j); low = std::max(low, j + 1); }
+    }
+};
+// He is as large as he can be with beret, mustache and cigarette all above the word
+static BCam bagTitleCam(int w, int h, int wordTop) {
+    BCam C; C.eye = { 0, 3, 24 }; C.right = { 1, 0, 0 }; C.fwd = norm(V3{ 0, -.13f, -1 }); C.up = { 0, C.fwd.z, -C.fwd.y }; C.f = 1; C.cx = C.cy = 0;
+    float x, z, top, low; C.at({ .5f, -4.25f, .2f }, x, top, z); C.at({ .5f, 1.72f, 1.6f }, x, low, z);
+    C.f = (wordTop - 4) / (low - top); C.cy = 1 - C.f * top; C.cx = w * .64f; return C;
+}
 
 // ------------------------------------------------------------------ all the pictures for one size of the window
 struct BagArt {
-    int w, h, tw, th; BCam cam; BShot base, title; std::vector<BPatch> patch[G_ALL]; std::atomic<int> done{ 0 }; std::atomic<bool> ok{ false }; std::atomic<int> all{ 1 }; double ms = 0;
-    BagArt(int W, int H, int TW, int TH) : w(W), h(H), tw(TW), th(TH), cam(bagCam(W, H)) {}
+    int w, h, tw, th; BCam cam; BagWord word; BShot base, title; std::vector<BPatch> patch[G_ALL]; std::atomic<int> done{ 0 }; std::atomic<bool> ok{ false }; std::atomic<int> all{ 1 }; double ms = 0;
+    BagArt(int W, int H, int TW, int TH) : w(W), h(H), tw(TW), th(TH), cam(bagCam(W, H)), word(TW, TH) {}
     static void blank(BShot& s, int w, int h) { s.w = w; s.h = h; s.c.assign((size_t)w * h, 0); s.z.assign((size_t)w * h, 1e9f); }
     Box reach(const BScene& S, int g) const {                // the part of the picture that a moving part can change, with its shadow
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
@@ -410,7 +430,7 @@ struct BagArt {
     }
     void make() {
         const double t0 = nowMs(); const BScene S = bagScene(); u8 st[BGROUPS] = {}; std::vector<Box> bx; int rows = h + th; for (int g = 0; g < G_ALL; g++) { bx.push_back(reach(S, g)); rows += bx[g].h * (BAG_STATES[g] - 1); } all = rows;
-        blank(title, tw, th); { const BScene T = bagTitleScene(); bRender(T, bagTitleCam(tw, th), st, title, { 0, 0, tw, th }, 0, &done); }
+        blank(title, tw, th); { const BScene T = bagTitleScene(); bRender(T, bagTitleCam(tw, th, word.top), st, title, { 0, 0, tw, th }, 0, &done); }
         blank(base, w, h); bRender(S, cam, st, base, { 0, 0, w, h }, LAMPS, &done);
         for (int g = 0; g < G_ALL; g++) for (int k = 1; k < BAG_STATES[g]; k++) {
             BShot s; blank(s, w, h); st[g] = (u8)k; const Box b = bx[g]; bRender(S, cam, st, s, b, 0, &done); st[g] = 0;
