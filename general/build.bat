@@ -13,6 +13,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\embed\shot.ps1" 
 rem Draws the map of a house in netscape-navigation's Epenstein3D.
 node "%~dp0epenmap\map.js" || goto bad
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0epenmap\map.ps1" || goto bad
+rem Tests the Cocaine Diesel master server and its patch for the game.
+call "%~dp0cdmaster\check.bat" || goto bad
 if not exist "%~dp0cdexplorer\obj" mkdir "%~dp0cdexplorer\obj"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\test_clean_quark.ps1" || goto bad
 node "%~dp0cdexplorer\tools\origin.js" "%~dp0cdhistory" "%~dp0qfusion" "%~dp0cdexplorer" || goto bad

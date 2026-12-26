@@ -1,0 +1,570 @@
+diff --git a/make.lua b/make.lua
+index 84693d2..ac9ee0b 100644
+--- a/make.lua
++++ b/make.lua
+@@ -140,9 +140,11 @@ bin( "server", {
+ 		"picohttpparser",
+ 		"tracy",
+ 		"zstd",
++		platform_curl_libs,
+ 	},
+ 
+ 	windows_ldflags = "ole32.lib ws2_32.lib crypt32.lib shell32.lib user32.lib advapi32.lib",
++	macos_ldflags = "-lcurl",
+ 	linux_ldflags = "-lm -lpthread",
+ } )
+ 
+diff --git a/source/client/cl_main.cpp b/source/client/cl_main.cpp
+index 5189fa9..e8c678d 100644
+--- a/source/client/cl_main.cpp
++++ b/source/client/cl_main.cpp
+@@ -346,16 +346,6 @@ static void CL_ConnectionlessPacket( const NetAddress & address, msg_t * msg ) {
+ 
+ 	const char * s = MSG_ReadStringLine( msg );
+ 
+-	if( StartsWith( s, "getserversResponse" ) ) {
+-		ParseMasterServerResponse( msg, false );
+-		return;
+-	}
+-
+-	if( StartsWith( s, "getserversExtResponse" ) ) {
+-		ParseMasterServerResponse( msg, true );
+-		return;
+-	}
+-
+ 	TempAllocator temp = cls.frame_arena.temp();
+ 	Tokenized args = Tokenize( &temp, MakeSpan( s ) );
+ 
+@@ -975,8 +965,6 @@ static bool CL_NetFrame( int realMsec, int gameMsec ) {
+ 	// resend a connection request if necessary
+ 	CL_CheckForResend();
+ 
+-	ServerBrowserFrame();
+-
+ 	return true;
+ }
+ 
+diff --git a/source/client/server_browser.cpp b/source/client/server_browser.cpp
+index a0e3966..590f7b3 100644
+--- a/source/client/server_browser.cpp
++++ b/source/client/server_browser.cpp
+@@ -1,89 +1,52 @@
+ #include "qcommon/base.h"
+ #include "qcommon/array.h"
+-#include "qcommon/locked.h"
+-#include "qcommon/threads.h"
+ #include "qcommon/time.h"
+ #include "qcommon/version.h"
+ #include "client/client.h"
++#include "client/downloads.h"
+ #include "client/server_browser.h"
+ 
+-#include "nanosort/nanosort.hpp"
+-
+ #include <inttypes.h>
+ 
+-struct MasterServer {
+-	NetAddress address;
+-	Opaque< Thread > resolver_thread;
+-	bool query_next_frame;
+-};
+-
+-struct MasterServers {
+-	MasterServer servers[ ARRAY_COUNT( MASTER_SERVERS ) ];
+-	size_t num_dns_queries_in_flight;
+-};
+-
+-static Locked< MasterServers > locked_master_servers;
+ static NonRAIIDynamicArray< ServerBrowserEntry > servers;
+ 
+ void InitServerBrowser() {
+ 	TracyZoneScoped;
+ 
+-	locked_master_servers.data = { };
+-	InitMutex( &locked_master_servers.mutex );
+-
+ 	servers.init( sys_allocator );
+ }
+ 
+ void ShutdownServerBrowser() {
+ 	servers.shutdown();
+-
+-	// leak the mutex and resolver threads because we can't shut them down
+-	// quickly and reliably
+ }
+ 
+ Span< const ServerBrowserEntry > GetServerBrowserEntries() {
+ 	return servers.span();
+ }
+ 
+-static void GetMasterServerAddress( void * data ) {
+-	TracyCSetThreadName( "Master server resolver" );
+-
+-	size_t idx = size_t( uintptr_t( data ) );
+-
+-	NetAddress address = NULL_ADDRESS;
+-	bool ok = DNS( MASTER_SERVERS[ idx ], &address );
+-	if( !ok ) {
+-		Com_Printf( "Failed to resolve master server address: %s\n", MASTER_SERVERS[ idx ] );
+-	}
+-	else {
+-		address.port = PORT_MASTER;
++static void OnServerListDone( int http_status, Span< const u8 > data ) {
++	if( http_status / 100 != 2 ) {
++		Com_Printf( "Couldn't get the server list from the master server (%d)\n", http_status );
++		return;
+ 	}
+ 
+-	DoUnderLock( &locked_master_servers, [ idx, address ]( MasterServers * master_servers ) {
+-		master_servers->servers[ idx ].address = address;
+-		master_servers->servers[ idx ].query_next_frame = true;
+-		master_servers->num_dns_queries_in_flight--;
+-	} );
+-}
+-
+-static void QueryMasterServer( MasterServer * master ) {
+-	const char * command = master->address.family == AddressFamily_IPv4 ? "getservers" : "getserversExt";
+-
+ 	TempAllocator temp = cls.frame_arena.temp();
+-	const char * query = temp( "{} {} {} full empty", command, APPLICATION_NOSPACES, s32( APP_PROTOCOL_VERSION ) );
+-	Netchan_OutOfBandPrint( cls.socket, master->address, "%s", query );
+-	master->query_next_frame = false;
+-}
++	const char * list = temp( "{}", data.cast< const char >() );
++	const char * query = temp( "info {}", cls.monotonicTime.flicks );
+ 
+-void ServerBrowserFrame() {
+-	DoUnderLock( &locked_master_servers, []( MasterServers * master_servers ) {
+-		for( MasterServer & master : master_servers->servers ) {
+-			if( master.query_next_frame ) {
+-				JoinThread( master.resolver_thread );
+-				QueryMasterServer( &master );
+-			}
++	// one "ip port" per line
++	char ip[ 64 ];
++	u16 port;
++	int len;
++	while( sscanf( list, "%63s %hu%n", ip, &port, &len ) == 2 ) {
++		list += len;
++
++		NetAddress address;
++		if( DNS( ip, &address ) ) {
++			address.port = port;
++			Netchan_OutOfBandPrint( cls.socket, address, "%s", query );
+ 		}
+-	} );
++	}
+ }
+ 
+ void RefreshServerBrowser() {
+@@ -98,92 +61,12 @@ void RefreshServerBrowser() {
+ 		Netchan_OutOfBandPrint( cls.socket, broadcast, "%s", query );
+ 	}
+ 
+-	// query master servers
+-	DoUnderLock( &locked_master_servers, []( MasterServers * master_servers ) {
+-		for( MasterServer & master : master_servers->servers ) {
+-			QueryMasterServer( &master );
+-		}
+-
+-		if( master_servers->num_dns_queries_in_flight == 0 ) {
+-			for( size_t i = 0; i < ARRAY_COUNT( MASTER_SERVERS ); i++ ) {
+-				if( master_servers->servers[ i ].address == NULL_ADDRESS ) {
+-					master_servers->servers[ i ].resolver_thread = NewThread( GetMasterServerAddress, ( void * ) uintptr_t( i ) );
+-				}
+-			}
+-		}
+-	} );
+-}
+-
+-static u16 Bswap( u16 x ) {
+-	return ( x >> 8 ) | ( x << 8 );
+-}
+-
+-void ParseMasterServerResponse( msg_t * msg, bool allow_ipv6 ) {
+-	TempAllocator temp = cls.frame_arena.temp();
+-
+-	MSG_BeginReading( msg );
+-	MSG_ReadInt32( msg ); // skip the -1
+-	MSG_SkipData( msg, strlen( allow_ipv6 ? "getserversExtResponse" : "getServersResponse" ) );
+-
+-	DynamicArray< NetAddress > game_servers_to_query( &temp );
+-
+-	bool ok = false;
+-
+-	while( true ) {
+-		char separator = MSG_ReadInt8( msg );
+-		NetAddress address = NULL_ADDRESS;
+-
+-		if( separator == '\\' ) {
+-			address.family = AddressFamily_IPv4;
+-			MSG_ReadData( msg, &address.ipv4, sizeof( address.ipv4 ) );
+-		}
+-		else if( separator == '/' ) {
+-			if( !allow_ipv6 ) {
+-				Com_Printf( "Master server responded with an IPv6 address when we only asked for IPv4\n" );
+-				break;
+-			}
+-
+-			address.family = AddressFamily_IPv6;
+-			MSG_ReadData( msg, &address.ipv6, sizeof( address.ipv6 ) );
+-		}
+-		else {
+-			Com_Printf( "Bad separator in master server response\n" );
+-			break;
+-		}
+-
+-		address.port = Bswap( MSG_ReadUint16( msg ) );
+-
+-		if( address.port == 0 && msg->readcount == msg->cursize ) {
+-			ok = true;
+-			break;
+-		}
+-
+-		if( msg->readcount > msg->cursize ) {
+-			Com_Printf( "Truncated master server response\n" );
+-			break;
+-		}
+-
+-		game_servers_to_query.add( address );
+-	}
+-
+-	if( !ok ) {
+-		return;
+-	}
+-
+-	nanosort( game_servers_to_query.begin(), game_servers_to_query.end(), []( const NetAddress & a, const NetAddress & b ) {
+-		if( a.family != b.family )
+-			return a.family < b.family;
+-		if( a.port != b.port )
+-			return a.port < b.port;
+-		int cmp = a.family == AddressFamily_IPv4 ? memcmp( a.ipv4.ip, b.ipv4.ip, sizeof( a.ipv4.ip ) ) : memcmp( a.ipv6.ip, b.ipv6.ip, sizeof( a.ipv6.ip ) );
+-		return cmp < 0;
+-	} );
+-
+-	const char * query = temp( "info {}", cls.monotonicTime.flicks );
+-	for( size_t i = 0; i < game_servers_to_query.size(); i++ ) {
+-		if( i > 0 && game_servers_to_query[ i ] == game_servers_to_query[ i - 1 ] )
+-			continue;
+-		Netchan_OutOfBandPrint( cls.socket, game_servers_to_query[ i ], "%s", query );
++	// get the rest from the master server. there's only one download at a time
++	// so leave it alone if we're joining a server and might be fetching a map
++	if( cls.state == CA_DISCONNECTED ) {
++		TempAllocator temp = cls.frame_arena.temp();
++		CancelDownload();
++		StartDownload( temp( "{}/servers?protocol={}", MASTER_SERVER_URL, s32( APP_PROTOCOL_VERSION ) ), OnServerListDone, NULL, 0 );
+ 	}
+ }
+ 
+diff --git a/source/client/server_browser.h b/source/client/server_browser.h
+index 3c125e0..13d429a 100644
+--- a/source/client/server_browser.h
++++ b/source/client/server_browser.h
+@@ -19,8 +19,5 @@ void ShutdownServerBrowser();
+ Span< const ServerBrowserEntry > GetServerBrowserEntries();
+ void RefreshServerBrowser();
+ 
+-void ServerBrowserFrame();
+-
+ struct msg_t;
+-void ParseMasterServerResponse( msg_t * msg, bool allow_ipv6 );
+ void ParseGameServerResponse( msg_t * msg, const NetAddress & address );
+diff --git a/source/gameshared/q_comref.h b/source/gameshared/q_comref.h
+index 6263290..50b8ae7 100644
+--- a/source/gameshared/q_comref.h
++++ b/source/gameshared/q_comref.h
+@@ -43,7 +43,7 @@ enum pmtype_t {
+ 
+ //==============================================
+ 
+-constexpr const char * MASTER_SERVERS[] = { "dpmaster.deathmask.net", "excalibur.nvg.ntnu.no" };
++#define MASTER_SERVER_URL "http://master.example.com:27950" // TODO: the real one
+ 
+ // SyncEntityState->event values
+ // entity events are for effects that take place relative
+diff --git a/source/qcommon/net.cpp b/source/qcommon/net.cpp
+index 853195c..77ef131 100644
+--- a/source/qcommon/net.cpp
++++ b/source/qcommon/net.cpp
+@@ -131,7 +131,7 @@ bool DNS( const char * hostname, NetAddress * address, DNSFamily family ) {
+ 	}
+ 
+ 	sockaddr_storage storage = { };
+-	memcpy( &storage, addresses->ai_addr, sizeof( *addresses->ai_addr ) );
++	memcpy( &storage, addresses->ai_addr, addresses->ai_addrlen );
+ 	*address = SockaddrToNetAddress( &storage );
+ 	freeaddrinfo( addresses );
+ 	return true;
+diff --git a/source/qcommon/qcommon.h b/source/qcommon/qcommon.h
+index 1893bee..26180ef 100644
+--- a/source/qcommon/qcommon.h
++++ b/source/qcommon/qcommon.h
+@@ -123,7 +123,6 @@ PROTOCOL
+ ==============================================================
+ */
+ 
+-constexpr u16 PORT_MASTER = 27950;
+ constexpr u16 PORT_SERVER = 44400;
+ 
+ //=========================================
+diff --git a/source/server/server.h b/source/server/server.h
+index 301dbb1..7336ab8 100644
+--- a/source/server/server.h
++++ b/source/server/server.h
+@@ -165,7 +165,6 @@ struct server_constant_t {
+ 	Time nextHeartbeat;
+ 	unsigned int snapFrameTime;     // msecs between server packets
+ 	unsigned int gameFrameTime;     // msecs between game code executions
+-	Time lastMasterResolve;
+ };
+ 
+ //=============================================================================
+@@ -206,16 +205,17 @@ void SV_WriteClientdataToMessage( client_t * client, msg_t * msg );
+ void SV_InitOperatorCommands();
+ void SV_ShutdownOperatorCommands();
+ 
+-void SV_MasterHeartbeat();
+-
+ int SVC_FakeConnect( char * userinfo );
+ 
+ //
+ // sv_oob.c
+ //
+ void SV_ConnectionlessPacket( const NetAddress & address, msg_t * msg );
+-void SV_InitMaster();
+-void SV_UpdateMaster();
++
++//
++// sv_master.cpp
++//
++void SV_MasterHeartbeat();
+ 
+ //
+ // sv_init.c
+diff --git a/source/server/sv_ccmds.cpp b/source/server/sv_ccmds.cpp
+index b2f0db7..de11895 100644
+--- a/source/server/sv_ccmds.cpp
++++ b/source/server/sv_ccmds.cpp
+@@ -49,7 +49,6 @@ static void SV_Map_f( const Tokenized & args ) {
+ 
+ 	sv.state = ss_dead; // don't save current level when changing
+ 
+-	SV_UpdateMaster();
+ 	SV_Map( map, StrCaseEqual( args.tokens[ 0 ], "devmap" ) );
+ }
+ 
+diff --git a/source/server/sv_main.cpp b/source/server/sv_main.cpp
+index b4bd063..1ec828b 100644
+--- a/source/server/sv_main.cpp
++++ b/source/server/sv_main.cpp
+@@ -371,9 +371,6 @@ void SV_Init() {
+ 	svc.snapFrameTime = int( 1000.0f / pps );
+ 	svc.gameFrameTime = int( 1000.0f / fps );
+ 
+-	//init the master servers list
+-	SV_InitMaster();
+-
+ 	sv_initialized = true;
+ 
+ 	if( is_dedicated_server ) {
+diff --git b/source/server/sv_master.cpp b/source/server/sv_master.cpp
+new file mode 100644
+index 0000000..421afd8
+--- /dev/null
++++ b/source/server/sv_master.cpp
+@@ -0,0 +1,91 @@
++#include "server/server.h"
++#include "qcommon/threads.h"
++#include "qcommon/time.h"
++
++#define CURL_STATICLIB
++#include "curl/curl.h"
++
++static Opaque< Semaphore > heartbeat_semaphore;
++
++struct AnnounceReply {
++	char text[ 256 ];
++	size_t n;
++};
++
++static size_t OnAnnounceReply( char * data, size_t size, size_t nmemb, void * user_data ) {
++	AnnounceReply * reply = ( AnnounceReply * ) user_data;
++	size_t len = size * nmemb;
++	size_t to_copy = Min2( len, sizeof( reply->text ) - 1 - reply->n );
++	memcpy( reply->text + reply->n, data, to_copy );
++	reply->n += to_copy;
++	return len;
++}
++
++static CURLcode Announce( CURL * curl, long ip_version ) {
++	AnnounceReply reply = { };
++	curl_easy_setopt( curl, CURLOPT_IPRESOLVE, ip_version );
++	curl_easy_setopt( curl, CURLOPT_WRITEDATA, &reply );
++
++	CURLcode err = curl_easy_perform( curl );
++	if( err != CURLE_OK ) {
++		return err;
++	}
++
++	long http_status = 0;
++	curl_easy_getinfo( curl, CURLINFO_RESPONSE_CODE, &http_status );
++	if( http_status != 200 ) {
++		Com_Printf( "Master server won't list us: %s\n", reply.text );
++	}
++
++	return CURLE_OK;
++}
++
++static void HeartbeatThread( void * data ) {
++	TracyCSetThreadName( "Master server heartbeat" );
++
++	char body[ 32 ];
++	snprintf( body, sizeof( body ), "port=%d", int( uintptr_t( data ) ) );
++
++	CURL * curl = curl_easy_init();
++	if( curl == NULL ) {
++		Fatal( "curl_easy_init" );
++	}
++
++	curl_easy_setopt( curl, CURLOPT_URL, MASTER_SERVER_URL "/announce" );
++	curl_easy_setopt( curl, CURLOPT_POSTFIELDS, body );
++	curl_easy_setopt( curl, CURLOPT_WRITEFUNCTION, OnAnnounceReply );
++	curl_easy_setopt( curl, CURLOPT_NOSIGNAL, 1l );
++	curl_easy_setopt( curl, CURLOPT_TIMEOUT, 15l );
++	curl_easy_setopt( curl, CURLOPT_FORBID_REUSE, 1l ); // don't send the IPv6 announce down the IPv4 connection
++
++	while( true ) {
++		Wait( &heartbeat_semaphore );
++
++		// the master lists the address we connect from so announce over both,
++		// lots of servers only have one so only complain if neither works
++		CURLcode ipv4 = Announce( curl, CURL_IPRESOLVE_V4 );
++		CURLcode ipv6 = Announce( curl, CURL_IPRESOLVE_V6 );
++		if( ipv4 != CURLE_OK && ipv6 != CURLE_OK ) {
++			Com_Printf( "Can't reach the master server: %s\n", curl_easy_strerror( ipv4 ) );
++		}
++	}
++}
++
++void SV_MasterHeartbeat() {
++	Time now = Now();
++	if( !sv_public->integer || svc.nextHeartbeat > now ) {
++		return;
++	}
++	svc.nextHeartbeat = now + Minutes( 5 );
++
++	static bool started = false;
++	if( !started ) {
++		started = true;
++		curl_global_init( CURL_GLOBAL_DEFAULT );
++		InitSemaphore( &heartbeat_semaphore );
++		// leak the thread because we can't shut it down quickly and reliably
++		NewThread( HeartbeatThread, ( void * ) uintptr_t( sv_port->integer ) );
++	}
++
++	Signal( &heartbeat_semaphore );
++}
+diff --git a/source/server/sv_oob.cpp b/source/server/sv_oob.cpp
+index 595c355..a26f93c 100644
+--- a/source/server/sv_oob.cpp
++++ b/source/server/sv_oob.cpp
+@@ -23,99 +23,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #include "qcommon/string.h"
+ #include "qcommon/time.h"
+ 
+-struct SvMasterServer {
+-	NetAddress ipv4, ipv6;
+-};
+-
+-static SvMasterServer master_servers[ ARRAY_COUNT( MASTER_SERVERS ) ];
+-
+ extern Cvar * sv_iplimit;
+ 
+-//==============================================================================
+-//
+-//MASTER SERVERS MANAGEMENT
+-//
+-//==============================================================================
+-
+-static void SV_ResolveMaster() {
+-	TracyZoneScoped;
+-
+-	memset( master_servers, 0, sizeof( master_servers ) );
+-
+-	if( sv.state > ss_game ) {
+-		return;
+-	}
+-
+-	if( !sv_public->integer ) {
+-		return;
+-	}
+-
+-	for( size_t i = 0; i < ARRAY_COUNT( MASTER_SERVERS ); i++ ) {
+-		bool ipv4 = DNS( MASTER_SERVERS[ i ], &master_servers[ i ].ipv4, DNSFamily_IPv4 );
+-		bool ipv6 = DNS( MASTER_SERVERS[ i ], &master_servers[ i ].ipv6, DNSFamily_IPv6 );
+-
+-		if( !ipv4 && !ipv6 ) {
+-			Com_Printf( "Can't resolve master server: %s\n", MASTER_SERVERS[ i ] );
+-			continue;
+-		}
+-
+-		Com_GGPrintNL( "Added new master server #{} at", i );
+-
+-		if( ipv4 ) {
+-			master_servers[ i ].ipv4.port = PORT_MASTER;
+-			Com_GGPrintNL( " {}", master_servers[ i ].ipv4 );
+-		}
+-		if( ipv6 ) {
+-			master_servers[ i ].ipv6.port = PORT_MASTER;
+-			Com_GGPrintNL( "{}{}", ipv4 ? " and " : " ", master_servers[ i ].ipv6 );
+-		}
+-		Com_Printf( "\n" );
+-	}
+-
+-	svc.lastMasterResolve = Now();
+-}
+-
+-void SV_InitMaster() {
+-	SV_ResolveMaster();
+-
+-	svc.nextHeartbeat = Now();
+-}
+-
+-void SV_UpdateMaster() {
+-	// refresh master server IP addresses periodically
+-	if( svc.lastMasterResolve + Days( 1 ) < Now() ) {
+-		SV_ResolveMaster();
+-	}
+-}
+-
+-void SV_MasterHeartbeat() {
+-	Time time = Now();
+-
+-	if( svc.nextHeartbeat > time ) {
+-		return;
+-	}
+-
+-	svc.nextHeartbeat = time + Minutes( 5 );
+-
+-	if( !sv_public->integer ) {
+-		return;
+-	}
+-
+-	if( sv.state > ss_game ) {
+-		return;
+-	}
+-
+-	for( const SvMasterServer & master : master_servers ) {
+-		// warning: "DarkPlaces" is a protocol name here, not a game name. Do not replace it.
+-		if( master.ipv4 != NULL_ADDRESS ) {
+-			Netchan_OutOfBandPrint( svs.socket, master.ipv4, "heartbeat DarkPlaces\n" );
+-		}
+-		if( master.ipv6 != NULL_ADDRESS ) {
+-			Netchan_OutOfBandPrint( svs.socket, master.ipv6, "heartbeat DarkPlaces\n" );
+-		}
+-	}
+-}
+-
+ //============================================================================
+ 
+ /*
