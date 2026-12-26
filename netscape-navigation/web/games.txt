@@ -596,6 +596,64 @@ There is. It is in one of the rooms.
 You press Ctrl. He makes a phone call. Nobody has been hurt so far, but the bill is $900.
 > "I found the bottle on the first try."
 Then please come by. We have a house.
+=== www.quarter-life.com
+kind game
+game quarter
+title Quarter-Life
+button QUARTER / LIFE
+line HE IS ON HIS WAY
+motif hourglass,warning,door,key
+trend atomic age
+topic Conspiracies
+owner Volvo Software
+colors 181410 F0E0C0 F0A020 48C858
+words quarter life quarterlife half blue mesa laboratory old man scientist cane glasses arthritis paperwork forms stamp stapler tram alien kevin
+--- index | RUN! THINK! SIT! | slowly
+You are <b>Dr. Elwood Pruitt</b>. You are 81. You work in the Blue Mesa Research Facility, deep under the desert, where science is about to tear a hole in the world. <b>You are in a different office.</b>
+@ quarter | The corridor. It gets longer in the afternoon
+Other games let you save everybody. In this one you have a cane, two bad knees, dirty glasses and a tray with forms in it. The world ends on Wednesday. The forms are due at five.
+- A tram ride that lasts 52 seconds. We timed it with our own lives
+- A walk of 35 meters, in real time
+- 24 forms, 3 trays, 2 rubber stamps, 1 stapler
+- Realistic hands. They shake. They cramp. They are 81
+- Eyes that get worse by themselves
+- Intelligent colleagues who run past your window screaming
+- <b>No weapons.</b> There is a hole punch, but it is on level 4
+> "I hurried. It said I was hurrying." - Clyde, Ohio
+> "The most realistic walk to an office I have ever seen. I went to bed." - PC Barn Magazine
+# What you need
++ Part ; At least ; Better
++ Computer ; 133 MHz ; it does not matter, he is slower
++ Glasses ; yours ; his
++ Time ; one week ; 58 years
+--- desk | How to do a form | with the good hand
+@ quarter2 | The desk. That is Kevin at the window. He is new
+Most of the work is sitting down. After that it is easy.
+- Click the black tray for a form. It will be too small to read
+- The magnifying glass is the right mouse button, or Space. Read the red print. The rest is only there because somebody wrote it
+- Pick up what it asks for: a stamp, the pen, the stapler. Then use it on the paper
+- To write, hold the button. It does not have to be pretty. It will not be
+- Put it in the tray with the right name. Your hand will have its own opinion
+# When the hand gets stiff
+There are pills on the desk. The cap is safe for children, and for you. Try three times.
+# When the eyes get bad
+Coffee. You will be able to read for a while. You will not be able to hold still.
+# When you do nothing
+You fall asleep, and it is five. This is allowed. There is an achievement.
+--- week | The week | what happens elsewhere
++ Day ; In the laboratory ; In your office
++ Monday ; nothing ; somebody wants a pen
++ Tuesday ; a sample arrives, it hums ; somebody wants a pen
++ Wednesday ; <b>the end of the world</b> ; a noise complaint
++ Thursday ; visitors, with three legs ; a new colleague named Kevin
++ Friday ; a plumber saves everybody ; your retirement, if the form is complete
+# Letters to Volvo Software
+> "Who is the man in the blue suit?"
+Which man? You should clean your glasses.
+> "How do I fight the monsters?"
+Those are colleagues. One of them has filled in a form.
+> "When is the next part coming out?"
+We have done part one. We have done part two. We do not know what comes after two.
 === www.hateris.com
 kind game
 game hateris

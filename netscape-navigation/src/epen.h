@@ -140,5 +140,3 @@ struct EpWin : Win {
         paint(act ? dt : 0);
     }
 };
-// a game that needs the whole screen is in front, so Binny steps aside
-static bool gameFront() { for (size_t i = WINS.size(); i-- > 0;) if (!WINS[i]->mini && !WINS[i]->dead) { Win* w = WINS[i].get(); return dynamic_cast<BagWin*>(w) || dynamic_cast<HooverWin*>(w) || dynamic_cast<RoomWin*>(w) || dynamic_cast<EpWin*>(w); } return false; }

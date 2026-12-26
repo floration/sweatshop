@@ -34,3 +34,19 @@ ACHIEVEMENTS (set by the client)
   API name     ACH_APPLE_49
   Name         No Thank You, I'm Full
   Description  Finish a game of Apple Eater with exactly 49 points.
+
+  API name     ACH_QL_WEEK
+  Name         The Right Man
+  Description  Work until Friday, 5 p.m., in Quarter-Life.
+
+  API name     ACH_QL_PERFECT
+  Name         This Has Never Happened
+  Description  Do every form of a day in Quarter-Life without a mistake.
+
+  API name     ACH_QL_NAP
+  Name         Present
+  Description  Sleep through a whole day in Quarter-Life without touching a form.
+
+  API name     ACH_QL_SUIT
+  Name         He Was Thin
+  Description  See the man in the blue suit in Quarter-Life. Clean glasses help.

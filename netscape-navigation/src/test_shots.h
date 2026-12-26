@@ -2,7 +2,7 @@
 // it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
 #pragma once
 
-static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "simp", "epen", "hateris" };
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "simp", "epen", "quarter", "hateris" };
 
 static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
 static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
@@ -68,6 +68,10 @@ static void takeShots() {
     {   // the title, and somebody in a corridor who does not know anything
         auto* w = (EpWin*)openGame("epen"); while (!w->art->ok) Sleep(10); frames(1); w->t = 1; frames(1); takeShot("epen2", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); w->begin(5); frames(40); EpGame& b = *w->g; EpWho q = b.who[0]; q.kind = 4; for (auto& R : b.h.rooms) if (R.hall && R.w > 20) { b.x = R.x + 3; b.y = R.y + 1; b.yaw = 0; q.x = b.x + 1.7f; q.y = b.y - .25f; break; } q.wait = 99; b.who = { q }; b.vx = b.vy = 0; key(VK_SPACE); frames(2);
         w->say("I have walked down this corridor eleven times. I was very good every time.", 9, "TOP MODEL"); frames(1); takeShot("epen", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); closeAll();
+    }
+    {   // the corridor through clean glasses, and the desk while Kevin is at the window
+        const auto kept = GS.quarter; GS.quarter.clear(); auto* w = (QuarterWin*)openGame("quarter"); while (!w->art->ok) Sleep(10); w->begin(0); w->go(); w->g->arriveNow(); frames(30); QlGame& G = *w->g; G.x = -.25f; G.y = 11.3f; G.yaw = PI_ / 2 - .12f; G.fog = .08f; w->sayT = w->replyT = 0; w->say("One foot. Then the other one.", 9); frames(1); takeShot("quarter", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE);
+        G.x = 5.4f; G.y = 23.8f; for (int i = 0; i < 150 && G.phase != QlGame::DESK; i++) frames(1); G.take(); frames(20); G.visitor = QC_KEVIN; G.fog = .05f; G.tool = QH_YES; IN_.mx = w->deskBox().x + w->deskBox().w * 45 / 100; IN_.my = w->deskBox().y + w->deskBox().h * 60 / 100; frames(20); w->sayT = 0; frames(1); takeShot("quarter2", inside(w, w->VW, w->VH), .47f, 64, DI_DIFFUSE); GS.quarter = kept; closeAll();
     }
     { auto* w = (HaterisWin*)openGame("hateris"); key(VK_RETURN); frames(2); for (int i = 0; i < 11 && w->st == HaterisWin::PLAY; i++) { hateBot(w->pit); if (w->pit.over) break; w->piece(); } frames(20); takeShot("hateris", whole(w), .7f, 48, 0); closeAll(); }
 }

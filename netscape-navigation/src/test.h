@@ -611,6 +611,7 @@ static void bootTest() {
 #include "test_leaders.h"
 #include "test_simp.h"
 #include "test_epen.h"
+#include "test_quarter.h"
 #include "test_shots.h"
 #include "test_cards.h"
 #include "test_mouse.h"
@@ -634,14 +635,15 @@ static int runTest(HINSTANCE hi) {
         const bool leaders = strstr(b, "leaders") != nullptr, cards = strstr(b, "cards") != nullptr, wagon = strstr(b, "wagon") != nullptr, achieve_ = strstr(b, "achieve") != nullptr; ACH.quiet = true;
         const bool simp = strstr(b, "simp") != nullptr;      // "simp": SimpCity 2027
         const bool epen = strstr(b, "epen") != nullptr;      // "epen": Epenstein3D
+        const bool quarter = strstr(b, "quarter") != nullptr;   // "quarter": Quarter-Life
         const bool times = strstr(b, "clean") != nullptr;   // "clean": how long Hoover! takes for a low, a normal, a high and a tool assisted player
         const bool mouse = strstr(b, "mouse") != nullptr;    // "mouse": the Mouse window and the pointer trails
         const bool record_ = strstr(b, "record") != nullptr;   // "record": whether the top ten of The Wagon Queen can be beaten
         const bool bios = strstr(b, "bios") != nullptr;      // "bios": the setup behind F1, and turning the computer off
-        if (epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
+        if (quarter || epen || simp || bios || record_ || mouse || times || bag || hoover || room || leaders || cards || wagon || achieve_ || shots || music) {   // "bag", "hoover", "room" or "leaders" in obj\autotest: only that game. "shots": new pictures for the sites of the games
             while (!g_bootOk) Sleep(10);
             POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40);
-            iconSheets(); if (epen) epenTest(); if (simp) simpTest(); if (bios) { biosTest(); byeTest(hi, true); } if (record_) wagonScores(); if (mouse) mouseWindowTest(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
+            iconSheets(); if (quarter) quarterTest(); if (epen) epenTest(); if (simp) simpTest(); if (bios) { biosTest(); byeTest(hi, true); } if (record_) wagonScores(); if (mouse) mouseWindowTest(); if (bag) bagTest(); if (hoover) hooverTest(); if (times) hooverTimes(); if (room) roomTest(); if (leaders) leadersTest(); if (cards) cardsTest(); if (wagon) wagonTest(); if (achieve_) achieveTest(); if (music) musicTest(); if (shots) { takeShots(); GS.res = NMODE - 1; frames(3); helpLinks(); gameSites(); } shot("game_desk"); POOL.stop();
             LOGT("%s, only games, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0;
         }
         const bool sound = strstr(b, "sound") != nullptr; if (sound || strstr(b, "all")) soundTest();
@@ -723,7 +725,7 @@ static int runTest(HINSTANCE hi) {
         { m->v.clear(); m->spawn(PK_SNAIL, 0); Plomp& s = m->v[0]; s.x = 0; m->cam = 360; m->score = 50; m->next = 99; fire(s); check(m->score == 30, "the postman costs 20"); m->v.clear(); m->spawn(PK_MURF, 1); m->v[0].x = 0; m->v[0].base = 3.4f; m->v[0].y = 3.4f; fire(m->v[0]); check(m->score == 40, "a Plomp in the middle is worth 10"); m->next = 0; m->score = m->hits = m->shots = 0; }
         int cap = 0, wait = 0; bool pic = false; while (m->st == PS_PLAY && cap++ < 9000) { IN_.mx = m->x + 364; if (!m->ammo) { IN_.rpress = true; frames(1); wait = 14; continue; } if (wait-- > 0) { frames(1); continue; } bool did = false; for (auto& p : m->v) if (!p.st && p.k != PK_SNAIL && fire(p)) { did = true; break; } wait = did ? 11 : 0; if (!did) frames(1); if (!pic && m->left < 45 && m->v.size() > 6) { pic = true; shot("plomp_play"); } if (cap == 900) m->cam = 40; if (cap == 1500) m->cam = 700; } check(m->st == PS_OVER && m->hits > 25, "a season can be played to the end"); LOGT("Plomp Season: the bot gets %d points, %d of %d shots hit", m->score, m->hits, m->shots); check(GS.plompTop == m->score, "the best score is kept"); frames(40); shot("plomp_over");
         m->start(); m->cam = 0; auto look = [&](int mat) { for (int y = 60; y < 400; y++) for (int x = 20; x < PWW - 20; x++) if (PA.w.m[y * PWW + x] == mat && PA.w.m[(y + 5) * PWW + x + 3] == mat && PA.w.m[(y + 5) * PWW + x] == mat) { m->cam = (float)clampv(x - 360, 0, PWW - PVW); aim(x - (int)m->cam, y + 3); return true; } return false; }; m->next = 99; for (int mat : { PW_POT, PW_FACE, PW_BLOCK }) { m->v.clear(); m->ammo = PSHOTS; m->lock = 0; check(look(mat), "the meadow has everything in it"); for (int i = 0; i < 3; i++) { int mx = IN_.mx, my = IN_.my; IN_.press = true; frames(1); IN_.mx = mx; IN_.my = my; } if (mat == PW_POT) check(m->v.size() >= 4, "the lid comes off the teapot"); if (mat == PW_FACE) check(m->panic > 0, "the clock doubles the points"); if (mat == PW_BLOCK) check(m->score == 30, "the blocks are worth something"); } m->dead = true; bnQuiet(); IN_.mx = 5; IN_.my = 600; frames(2); }
-    sickTest(); haterisTest(); bagTest(); hooverTest(); roomTest(); leadersTest(); simpTest(); epenTest(); cardsTest(); wagonTest(); musicTest(); helpLinks();
+    sickTest(); haterisTest(); bagTest(); hooverTest(); roomTest(); leadersTest(); simpTest(); epenTest(); quarterTest(); cardsTest(); wagonTest(); musicTest(); helpLinks();
     // the mouse pointers
     mouseWindowTest();
     { const int z = 4, cw = 34 * z, W = cw * 9, H = cw * NMOUSE; std::vector<u32> b((size_t)W * H); Surf s = { b.data(), W, H, { 0, 0, W, H } }, *o = SF; SF = &s; for (int l = 0; l < NMOUSE; l++) { fillB(0, l * cw, W, cw, 0x5E8A80); for (int k = 0; k < 9; k++) { int kind = k < 7 ? k : CU_WAIT; CurImg m = curImg(kind, l, k == 7 ? 6 : k == 8 ? 8 : 2, false); check(kind == CU_WAIT || m.p[m.hy * CUS + m.hx], "the pointer points with ink"); check(osCursor(kind, l, 2, false, 2.41f) != LoadCursor(0, IDC_ARROW), "Windows takes the pointer"); m.hx = m.hy = 0; drawCur(m, k * cw + z, l * cw + z, z); } } SF = o; writePng(L"test_results\\cursors.png", b.data(), W, H);

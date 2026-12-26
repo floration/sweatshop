@@ -1,0 +1,205 @@
+// quarter_words.h - everything that is said and printed in Quarter-Life. One line each, so more can be added easily.
+// Dr. Elwood Pruitt is 81 and has worked in the Blue Mesa Research Facility since before it had a roof.
+#pragma once
+
+static const int QL_DAYS = 5;
+static const char* const QL_DAY[QL_DAYS] = { "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY" };
+static const char* const QL_DAYLINE[QL_DAYS] = {
+    "Five more days",
+    "Four more days. The coffee is new",
+    "Three more days. There is an experiment. You are not invited",
+    "Two more days. It smells a little burnt",
+    "The last day. Bring a pen" };
+
+// ------------------------------------------------------------------ the forms
+enum { QT_SECURITY, QT_SCIENCE, QT_ACCOUNTS, QL_TRAYS }; static const char* const QL_TRAY[QL_TRAYS] = { "SECURITY", "SCIENCE", "ACCOUNTS" };
+enum { QS_NONE, QS_YES, QS_NO };                             // which stamp a form wants, and which box
+struct QlForm {
+    int day; const char *no, *title, *body, *how;            // how: the small print. The self test checks that it says the same as the five numbers below
+    int stamp; bool sign, staple; int tick, tray;
+};
+static const QlForm QL_FORMS[] = {
+    // Monday
+    { 0, "27-B", "Request for a New Pen", "My pen is empty. I have been pressing harder since April. I am asking for one (1) pen. Blue, if there is a choice.\n\nDr. Oates, Sector C",
+        "Stamp DENIED. Send to ACCOUNTS.", QS_NO, false, false, 0, QT_ACCOUNTS },
+    { 0, "3", "Receipt of This Form", "With this form you confirm that you have received this form. If you have not received this form, do not fill in this form.",
+        "Sign on the line. Send to SCIENCE.", QS_NONE, true, false, 0, QT_SCIENCE },
+    { 0, "112", "Lost: One Lunch", "Left in the refrigerator on level 3. Tuna. It had my name on it. It now has somebody else's name on it, over my name.\n\nDr. Fenwick",
+        "Stamp APPROVED. Send to SECURITY.", QS_YES, false, false, 0, QT_SECURITY },
+    { 0, "40", "Yearly Eye Test", "Can you read this?\n\nIf you can read this, you do not need this form. If you can not, please tell us which part.",
+        "Tick YES. Send to SCIENCE.", QS_NONE, false, false, 1, QT_SCIENCE },
+    { 0, "61-A", "Permission to Move a Chair", "From: the left side of the room. To: the right side of the room. Reason: the draft. The chair is ready. It has been ready since 1989.",
+        "Stamp APPROVED and sign. Send to SCIENCE.", QS_YES, true, false, 0, QT_SCIENCE },
+    { 0, "8", "Birthday Collection", "For somebody in Sector F. We do not know who. There is a card. Please give two dollars or explain yourself on the back.",
+        "Staple the corner, the money is in there. Send to ACCOUNTS.", QS_NONE, false, true, 0, QT_ACCOUNTS },
+    // Tuesday
+    { 1, "27-C", "Appeal: New Pen", "I asked for a pen. It was denied. I am writing this with a carrot. Please think about it again.\n\nDr. Oates, Sector C",
+        "Stamp DENIED. Send to ACCOUNTS.", QS_NO, false, false, 0, QT_ACCOUNTS },
+    { 1, "900", "Large Experiment (Wednesday)", "We would like to put the new sample into the big machine at 110 percent. The machine goes up to 100. Is that all right?\n\nThe young people from level 9",
+        "Not our department. Stamp APPROVED. Send to SCIENCE.", QS_YES, false, false, 0, QT_SCIENCE },
+    { 1, "14", "Elevator Inspection", "The elevator was inspected. It goes up. It goes down. It also goes a third way. We have asked it to stop that.",
+        "Sign, then staple the corner. Send to SECURITY.", QS_NONE, true, true, 0, QT_SECURITY },
+    { 1, "55", "Are You Satisfied?", "Your opinion matters. On a scale from yes to no, how satisfied are you with the length of the corridor?",
+        "Tick NO. Send to ACCOUNTS.", QS_NONE, false, false, 2, QT_ACCOUNTS },
+    { 1, "71", "Request for Shorter Corridor", "The walk to the office takes me 50 minutes. When I arrive it is time for the walk back. Could it be moved closer?\n\nE. Pruitt",
+        "This is your own request. You can not approve it. Stamp DENIED and sign. Send to SECURITY.", QS_NO, true, false, 0, QT_SECURITY },
+    { 1, "3", "Receipt of Form 3", "You have signed form 3. This is form 3, which says that we have it. Please sign it, so that we know that you know.",
+        "Sign on the line. Staple the corner. Send to SCIENCE.", QS_NONE, true, true, 0, QT_SCIENCE },
+    // Wednesday
+    { 2, "900-X", "URGENT: Stop the Experiment", "The numbers are wrong! Please stop everything before 10 a.m.! This is the most important paper you will ever hold!\n\nReceived in this office: 2 p.m.",
+        "Too late. Stamp DENIED. Send to SCIENCE.", QS_NO, false, false, 0, QT_SCIENCE },
+    { 2, "16", "Noise Complaint", "There was a loud noise. After that there was a second noise, which was green. I have a headache and a taste of coins.\n\nDr. Fenwick",
+        "Stamp APPROVED. Sign. Send to SECURITY.", QS_YES, true, false, 0, QT_SECURITY },
+    { 2, "77", "Broken Lamp", "The lamp in the corridor is red now. It also turns. Nobody asked for that. Please send somebody with a ladder.",
+        "Stamp APPROVED. Staple the corner. Send to ACCOUNTS.", QS_YES, false, true, 0, QT_ACCOUNTS },
+    { 2, "5", "Fire Drill: Did You Take Part?", "There was a fire drill today. It was very well done. There was even a fire. Did you leave the building?",
+        "Tick NO. Send to SECURITY.", QS_NONE, false, false, 2, QT_SECURITY },
+    { 2, "27-D", "Second Appeal: Pen", "There is a hole in my wall. There is a light in the hole. I can see a different sky. I would like to write this down.\n\nDr. Oates",
+        "Stamp DENIED. Sign. Send to ACCOUNTS.", QS_NO, true, false, 0, QT_ACCOUNTS },
+    { 2, "120", "Overtime", "Because of what happened some colleagues will be here longer. Some of them will be here in other places.",
+        "Sign and staple. Send to ACCOUNTS.", QS_NONE, true, true, 0, QT_ACCOUNTS },
+    // Thursday
+    { 3, "1", "New Employee: Kevin", "Name: KEVIN. Age: YES. Height: IT DEPENDS. Legs: 3. Earlier jobs: THE OCEAN. Can start: HAS STARTED.",
+        "Welcome him. Stamp APPROVED and sign. Send to ACCOUNTS.", QS_YES, true, false, 0, QT_ACCOUNTS },
+    { 3, "112", "Lost: One Dr. Fenwick", "Last seen near the refrigerator on level 3. He was holding a tuna sandwich. The sandwich was found.",
+        "Stamp APPROVED. Send to SECURITY.", QS_YES, false, false, 0, QT_SECURITY },
+    { 3, "33", "wEt FoRm", "we are plEased to be hEre. the cEiling is good. is it alLowed to live in the cEiling. we alrEady do",
+        "tick YES. send to SCIENCE.", QS_NONE, false, false, 1, QT_SCIENCE },
+    { 3, "18", "Visitors Without a Badge", "Several visitors were seen without a badge. Some of them were seen without a front. Rules are rules.",
+        "Stamp DENIED. Staple the corner. Send to SECURITY.", QS_NO, false, true, 0, QT_SECURITY },
+    { 3, "27-E", "Pen", "PEN\n\nPEN\n\nit is quiet in here now. dr. oates",
+        "Stamp DENIED. Send to ACCOUNTS.", QS_NO, false, false, 0, QT_ACCOUNTS },
+    { 3, "202", "Use of a Wrench Indoors", "A man in a rubber suit was seen hitting boxes with a wrench. There was nothing in the boxes. He looked in every one.",
+        "Sign. Send to SECURITY.", QS_NONE, true, false, 0, QT_SECURITY },
+    // Friday. The last one always comes last
+    { 4, "27-F", "Your Pen Has Arrived", "Dear Dr. Oates,\n\nenclosed you will find one (1) pen. Blue. We are sorry that it took a while.",
+        "Staple the pen to the form. Send to ACCOUNTS.", QS_NONE, false, true, 0, QT_ACCOUNTS },
+    { 4, "2", "Employee of the Week", "Kevin has been here for one day. He is never late, because he is in the ceiling. Everybody likes Kevin.",
+        "Stamp APPROVED. Send to SCIENCE.", QS_YES, false, false, 0, QT_SCIENCE },
+    { 4, "44", "Was It Your Fault?", "Something happened on Wednesday. We are asking everybody. Did you approve the large experiment?",
+        "Tick NO and sign. Send to SECURITY.", QS_NONE, true, false, 2, QT_SECURITY },
+    { 4, "9", "End of the World", "The world may end on Saturday. Please empty your desk before you leave and turn off the light.",
+        "Sign. Staple the corner. Send to SCIENCE.", QS_NONE, true, true, 0, QT_SCIENCE },
+    { 4, "65", "Application for Retirement", "After 58 years I would like to stop.\n\nDr. Elwood Pruitt, 81\n\nThis form counts only if it is complete. Take your time.",
+        "Stamp APPROVED. Sign. Staple the corner. Send to ACCOUNTS.", QS_YES, true, true, 0, QT_ACCOUNTS },
+};
+static const int QL_FORM_N = (int)(sizeof QL_FORMS / sizeof *QL_FORMS);
+static const int QL_QUOTA[QL_DAYS] = { 4, 5, 5, 5, 5 };      // how many of them come in on each day
+
+// ------------------------------------------------------------------ on the way. The voice in the tram: first meters, then what it says
+struct QlTold { float at; const char* s; };
+static const QlTold QL_TRAM[QL_DAYS][4] = {
+    { { 2, "Good morning, and welcome to the Blue Mesa automated tram. It is 8:47 a.m." }, { 16, "The temperature is 68 degrees. On some levels it is not." }, { 30, "Please keep your arms and legs. You will need them for work." }, { 44, "You will arrive shortly. Dr. Pruitt, you may begin to stand up." } },
+    { { 2, "Good morning. This is the same tram as yesterday." }, { 16, "A reminder: the green liquid is not for drinking. The blue liquid is a color error of the green liquid." }, { 30, "Today is somebody's birthday. Statistically." }, { 44, "Next stop: Sector E, offices, archive, and bench." } },
+    { { 2, "Good morning. Today there is an experiment. Expected danger: some." }, { 16, "Should you see a second sky, please report it to the first person you see." }, { 30, "The cafeteria has soup. The soup has been asked to remain calm." }, { 44, "Have a safe day. This is a recording. I have never been here." } },
+    { { 2, "Good. Morning. Welcome. To. Well." }, { 16, "The temperature is." }, { 30, "Please do not feed the colleagues in the ceiling." }, { 44, "Days without an incident: thank you for asking." } },
+    { { 2, "Good morning, Dr. Pruitt. It is just us now." }, { 16, "I looked up how long you have been riding with me. It is 4 years, without the stops." }, { 30, "They gave me a face once, for the poster. Nobody hung it up." }, { 44, "This is your stop. It was always your stop." } },
+};
+// people who stand around. who: a row of QL_CAST; x, y: where; turn: where they look, in degrees
+enum { QC_BALD, QC_BUN, QC_CURLY, QC_GUARD, QC_SUIT, QC_PLUMBER, QC_KEVIN, QC_ALL };
+struct QlStand { int day, who; float x, y, turn; const char* says; };
+static const QlStand QL_STANDS[] = {
+    { 0, QC_GUARD, -2.35f, 7.3f, 0, "Morning, Doc. You left the house at five again, huh? I'll write you down as early." },
+    { 0, QC_BALD, .72f, 13.2f, 180, "Ah, Pruitt! We passed each other here yesterday. Were you on your way in, or still on your way out?" },
+    { 0, QC_BUN, 6.2f, 20.45f, 120, "Don't get up. Oh. You are up." },
+    { 1, QC_GUARD, -2.35f, 7.3f, 0, "Hey, Doc. Badge? Ha, I'm kidding. Nobody would pretend to be you." },
+    { 1, QC_CURLY, -.72f, 14.6f, 0, "The sample came last night! It hums. We think it likes us. Tomorrow we put it in the machine!" },
+    { 1, QC_BUN, 3.0f, 20.45f, 90, "They asked me whether 110 percent is a lot. I said it depends of what." },
+    { 1, QC_SUIT, 9.3f, 20.5f, 170, nullptr },
+    { 2, QC_GUARD, -2.35f, 7.3f, 0, "Big day, Doc. If you hear something loud, that's level 9. If you hear nothing, that's worse." },
+    { 2, QC_BALD, .72f, 12.0f, 180, "I can't talk, Pruitt, I have to be at the machine in four minutes. Walk with me! No? No." },
+    { 2, QC_CURLY, -.72f, 17.0f, 0, "I forgot my goggles! Do you think it matters? It probably does not matter." },
+    { 2, QC_SUIT, 9.3f, 20.5f, 170, nullptr },
+    { 3, QC_KEVIN, -2.35f, 7.3f, 0, "Mrrrb." },
+    { 3, QC_PLUMBER, .72f, 13.4f, 180, "..." },
+    { 3, QC_KEVIN, 4.8f, 20.5f, 90, "Blorp. Blorp?" },
+    { 3, QC_SUIT, -.5f, 21.7f, 60, nullptr },
+    { 4, QC_KEVIN, -2.35f, 7.3f, 0, "Mrrrb. Doc." },
+    { 4, QC_KEVIN, .72f, 12.4f, 180, "Blorp blorp. Congra. Tulations." },
+    { 4, QC_BUN, 3.2f, 20.45f, 90, "You came to work. Elwood, there is no roof on level 2. You came to work." },
+    { 4, QC_SUIT, 9.3f, 20.5f, 170, nullptr },
+};
+// what he answers, once, when they have said it
+static const char* const QL_REPLY[QC_ALL] = {
+    "What?|I am on my way in.|You look well. Who are you?|I can not stop now. I would have to start again.",
+    "Good morning, Margaret.|I am up. I regret it.|What day is it? Do not tell me.",
+    "That is nice.|In my day we had one machine, and it was a stove.|Ask the young people. I am also the young people's boss, I think.",
+    "Good morning, Barry.|My badge is in the other coat. This is the other coat.|How are the kids? I mean mine.",
+    "A man in a blue suit. He is gone. He was thin.",
+    "The plumber is here. Good.|That is a big wrench. The sink is upstairs.|He does not say much. I like him.",
+    "Kevin has lost weight.|He must be from Accounting.|What a firm handshake. It is still shaking.|You should see somebody about that eye, Kevin. Both. All.",
+};
+// what he thinks while he walks
+static const char* const QL_WALK = "One foot. Then the other one.|This corridor was shorter in 1974.|I came here for something. It was work.|My left knee knows it will rain.|I used to run here. Once. There was cake.|"
+    "Who put a wall here? Good. I can lean on it.|I am in no hurry. That is not a decision.|If I stop now I will still be here on Thursday.|I can hear the lamps.|They moved the floor.|Halfway. Or not.|There was a bench here. I miss that bench.";
+static const char* const QL_KNEES = "One moment.|The knees. One moment.|I am only looking at the wall.|You go ahead. I will catch up.|I am not stuck. I am standing.";
+static const char* const QL_HURRY = "I am hurrying.|This is hurrying.|Faster than this is falling.";
+static const char* const QL_WIPE = "There. Now they are evenly dirty.|Better. Or different.|Who made these so small?|I can see my thumb print. It is a good one.";
+static const char* const QL_WALLS = "That is a wall.|Not that way.|Closed. It has been closed since the opening.|I do not work in there. Or do I.";
+
+// ------------------------------------------------------------------ in the office. minute: after nine o'clock
+enum { QE_TANNOY, QE_THINK, QE_RUN, QE_SHAKE, QE_FLASH, QE_ALARM, QE_CALM, QE_RING, QE_VISIT, QE_GONE };
+struct QlEvent { int day, minute, kind, who; const char* s; };   // who: for RUN and VISIT; below zero: to the left
+static const QlEvent QL_EVENTS[] = {
+    { 0, 6, QE_THINK, 0, "First I sit. That is half of the work." },
+    { 0, 55, QE_RUN, QC_CURLY, nullptr },
+    { 0, 120, QE_TANNOY, 0, "Attention. The lost shoe on level 4 has been found. It is still warm." },
+    { 0, 200, QE_RING, 0, nullptr },
+    { 0, 300, QE_RUN, -QC_BALD - 10, nullptr },
+    { 0, 330, QE_TANNOY, 0, "Attention. Whoever parked on the helicopter, please move." },
+    { 1, 6, QE_THINK, 0, "Somebody has moved my chair. No. I have moved." },
+    { 1, 60, QE_RUN, -QC_CURLY - 10, nullptr },
+    { 1, 64, QE_THINK, 0, "He is carrying something that glows. They all have new telephones." },
+    { 1, 150, QE_TANNOY, 0, "Attention. The sample has arrived. It asks to be called Sample." },
+    { 1, 215, QE_RING, 0, nullptr },
+    { 1, 310, QE_VISIT, QC_SUIT, nullptr }, { 1, 336, QE_GONE, 0, "There was somebody at the window. He wrote something down. I hope it was his name." },
+    { 2, 20, QE_RUN, QC_BALD, nullptr }, { 2, 28, QE_RUN, QC_CURLY, nullptr },
+    { 2, 70, QE_TANNOY, 0, "Attention. The experiment begins now. Please hold on to something you like." },
+    { 2, 84, QE_SHAKE, 0, nullptr }, { 2, 86, QE_FLASH, 0, nullptr }, { 2, 96, QE_THINK, 0, "They are vacuuming upstairs." },
+    { 2, 104, QE_ALARM, 0, nullptr }, { 2, 112, QE_RUN, -QC_BALD - 10, nullptr }, { 2, 116, QE_RUN, -QC_CURLY - 10, nullptr }, { 2, 122, QE_RUN, -QC_BUN - 10, nullptr },
+    { 2, 130, QE_THINK, 0, "It must be lunch. Everybody is running." },
+    { 2, 160, QE_TANNOY, 0, "Attention. Please walk to the nearest exit. If the exit walks to you, use a different one." },
+    { 2, 200, QE_RING, 0, nullptr },
+    { 2, 250, QE_FLASH, 0, nullptr }, { 2, 254, QE_RUN, QC_KEVIN, nullptr }, { 2, 262, QE_THINK, 0, "Was that a dog? They let everybody bring a dog now." },
+    { 2, 330, QE_SHAKE, 0, nullptr }, { 2, 334, QE_THINK, 0, "Something fell. It was not me. Good." },
+    { 2, 400, QE_RUN, QC_PLUMBER, nullptr }, { 2, 410, QE_THINK, 0, "The plumber. Finally." },
+    { 3, 1, QE_ALARM, 0, nullptr }, { 3, 6, QE_THINK, 0, "They have changed the lamps to red. It is supposed to be warm." },
+    { 3, 70, QE_VISIT, QC_KEVIN, nullptr }, { 3, 84, QE_THINK, 0, "There is Kevin. He is waving. With which arm is he waving." }, { 3, 130, QE_GONE, 0, nullptr },
+    { 3, 150, QE_TANNOY, 0, "Attention. To the visitors: the exit is behind you. To the staff: the visitors are behind you." },
+    { 3, 210, QE_RING, 0, nullptr }, { 3, 262, QE_RUN, QC_PLUMBER, nullptr }, { 3, 266, QE_RUN, QC_KEVIN, nullptr }, { 3, 276, QE_THINK, 0, "Now Kevin is chasing the plumber. Young people." },
+    { 3, 300, QE_RUN, -QC_PLUMBER - 10, nullptr }, { 3, 312, QE_THINK, 0, "And back again." }, { 3, 380, QE_FLASH, 0, nullptr }, { 3, 386, QE_THINK, 0, "Somebody is taking photographs." },
+    { 4, 6, QE_THINK, 0, "The last day. I should have brought cake. I should have told somebody." },
+    { 4, 50, QE_VISIT, QC_KEVIN, nullptr }, { 4, 62, QE_THINK, 0, "Kevin came to say goodbye. He is licking the window." }, { 4, 110, QE_GONE, 0, nullptr },
+    { 4, 150, QE_RING, 0, nullptr }, { 4, 220, QE_TANNOY, 0, "Attention. The world is safe. Somebody has unplugged it and plugged it in again." },
+    { 4, 290, QE_VISIT, QC_SUIT, nullptr }, { 4, 300, QE_THINK, 0, "He says he has an offer for me. I told him I already have a job." }, { 4, 340, QE_GONE, 0, nullptr },
+};
+// the telephone, one for each day. He always gets there. That is not the problem
+static const char* const QL_PHONE[QL_DAYS] = {
+    "Hello? They hung up. That is the third time this decade.",
+    "Hello? It was my wife. She is asking when I will be home. I said Saturday.",
+    "A man was shouting: do not open the. I did not open it. I do not know what it was.",
+    "Hello? Somebody was breathing. Wetly. I said I would pass it on.",
+    "Hello? It was Personnel. They say I retired in 1996. I said: not without the form." };
+static const char* const QL_MISSED = "It has stopped. If it was important they will write a letter.|It was ringing for somebody else. I could hear it.";
+static const char* const QL_REACH = "Coming.|I am coming. Do not hang up.|Nearly there. It is 40 centimeters.";
+static const char* const QL_PILLS[3] = { "Push down and turn.", "Push. Down. And turn. At the same time. Who thought of this?", "It is open. Two for the hands, one for the walk home." };
+static const char* const QL_COFFEE = "Cold. But it is awake.|There is a hair in it. It is mine.|Now I can read. Now I can also not hold still.|This was hot under a different president.";
+static const char* const QL_CRAMP = "My hand. One moment.|It has closed by itself. It will open again.|The fingers are having a meeting.";
+static const char* const QL_WAKE = "I was not sleeping. I was reading with my eyes closed.|What? Yes. Approved.|I was thinking.|Is it Friday?";
+static const char* const QL_DONE = "That one is done. The world turns.|Good. Next.|Very neat. Nobody will ever read it.|Another one. I should get a medal, or a chair.|Done. I could do this until I die.";
+static const char* const QL_IDLE = "I can hear my watch.|It is nice to sit.|I have sat in this chair longer than most people have been alive.|The lamp is buzzing in B flat.|What was I doing? This.";
+static const char* const QL_EMPTY = "The tray is empty. Now I sit here until five.";
+
+// what the office says at the end of the day, from bad to good
+static const char* const QL_REMARK[4] = {
+    "Dr. Pruitt was present.",
+    "Dr. Pruitt has moved some paper from one side to the other. That is the job.",
+    "Solid work. Two people have noticed.",
+    "Without a mistake. This has never happened. We are looking into it." };
+static const char* const QL_NEWS[QL_DAYS] = {
+    "Elsewhere: nothing. It was a normal day.",
+    "Elsewhere: the sample was moved to level 9. It waved.",
+    "Elsewhere: a hole was torn in the fabric of space. Seven sectors are missing. You were not in them.",
+    "Elsewhere: a man with a wrench reached the surface. He was sent back for his badge.",
+    "Elsewhere: the world was saved by somebody else. He has not filled in the form." };
+static const char* const QL_LOADING[] = { "Waking up", "Looking for the glasses", "They were on the head", "Putting on the other shoe", "Leaving the house at five" };

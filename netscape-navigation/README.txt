@@ -108,6 +108,16 @@ CONTROLS
                    starts again. Servants often say which way it is, and FACING in the bar
                    at the bottom is the compass. About 90 rooms, new ones every game, and
                    no enemies
+  Quarter-Life     you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
+                   tram brings you (Enter skips it). Arrows or W and S walk and turn, A
+                   and D step aside, G wipes the glasses, stand still when the knees are
+                   empty. Walk to your office and to the chair. At the desk: click IN for a
+                   form, right mouse button or Space is the magnifying glass, the red print
+                   says what to do. Click a stamp, the pen or the stapler to pick it up,
+                   click on the paper to use it (hold the button to write), then click the
+                   tray it belongs to. Pills help the hand, coffee the eyes. The phone can
+                   be answered. Five days; the day you have reached is saved. P pauses, F2
+                   starts a new week
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file
@@ -181,7 +191,8 @@ BUILDING
   tool assisted search (5 runs); the CLEAR lines in test_results\test.log, with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
   in 150 cities), with simp only SimpCity 2027 (all newspapers, 700 days),
-  with epen only Epenstein3D (150 houses, a bot finds the bottle 40 times), with wagon only The Wagon Queen (1200 vacations), with cards only the
+  with epen only Epenstein3D (150 houses, a bot finds the bottle 40 times),
+  with quarter only Quarter-Life (a bot works a whole week), with wagon only The Wagon Queen (1200 vacations), with cards only the
   card backs, with record whether the top ten of The Wagon Queen can be beaten (90 seconds;
   Gary can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
@@ -350,6 +361,11 @@ WHERE THINGS ARE
                    pictures, furniture, bottles
   src\epen_people.h     the servants, the models and Walt. src\epen_title.h: New York at
                    night. src\epen_logo.h: the lettering
+  src\quarter.h      Quarter-Life: the window, what he sees, the desk. src\test_quarter.h plays it
+  src\quarter_words.h   every form, every line and what happens at which minute, as tables
+  src\quarter_play.h    its rules: the tram, the walk, the hand, the paper, and the bot
+  src\quarter_level.h   the building. src\quarter_people.h: the colleagues, and Kevin
+  src\quarter_hand.h    his hands and the things on the desk. src\quarter_title.h: the title
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
   src\wagon_words.h     everything that can happen, as tables. A new disaster is one row
   src\wagon_trip.h      its rules, hour by hour, and the buffet
