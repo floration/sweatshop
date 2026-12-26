@@ -633,7 +633,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         }
         g_ctfOn = G.active && G.ctf; for (int q = 0; q < MAXP; q++) g_teamOf[q] = G.pl[q].team;
         c.yaw = g_yaw; c.pitch = g_pitch; c.stance = g_stance; c.weapon = G.mode == MODE_MURK ? g_weapon : W_RIFLE;
-        bool frozen = G.active && g_menu && G.role == R_SOLO; if (!frozen) G.update(dt, G.active ? &c : 0); if (G.autoplay && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
+        LARGE_INTEGER pf0, pf1, pf2; QueryPerformanceCounter(&pf0); bool frozen = G.active && g_menu && G.role == R_SOLO; if (!frozen) G.update(dt, G.active ? &c : 0); QueryPerformanceCounter(&pf1); if (G.autoplay && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         if (G.spacey() && me.alive) { g_yaw = me.yaw; g_pitch = me.pitch; }
         { static int lastRound = -99; if (G.roundNo != lastRound) { lastRound = G.roundNo; g_wasAlive = false; if (G.mode == MODE_SKI && me.alive) me.yaw = me.skiYaw; } }   // a new round: look the way you were put down
         bool onAir = G.active && G.rstate == RS_INTRO && G.rT <= T(T_STATIC) + .02f && G.rT > .06f;   // the TV station between games
@@ -761,6 +761,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         if (flashTest && G.active && G.rstate == RS_PLAY && (G.roundNo & 1) && G.playT > 8 && !G.sudden()) G.playT = T(T_SUDDEN) + .001f;   // every other round goes to the strobes early
         if (flashTest && flashT <= 0 && G.active && G.rstate == RS_PLAY && G.playT > 2) { int pn; bool lit = G.darkPulse(pn) > .75f; for (size_t i = 0; i < G.flashes.size(); i++) lit |= G.flashes[i].age < .05f; if (lit) { flashT = 1.5f; snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.bmp", g_dir, shot, 9000 + flashN++); } }
         if (shotEvery && frame && frame % shotEvery == 0)snprintf(R.shotPath, sizeof R.shotPath, "%s%s_%04d.bmp", g_dir, shot, frame); if (g_hit[VK_F12]) { static int sn; snprintf(R.shotPath, sizeof R.shotPath, "%sscreenshot_%u_%d.bmp", g_dir, (u32)GetTickCount(), sn++); }
+        static const bool perfTest = arg("--perf") != 0; if (perfTest) {   // self-test: where the time goes, a line every four seconds of play (run it with --novsync)
+            QueryPerformanceCounter(&pf2); static double up = 0, bd = 0, tot = 0, gp = 0; static std::vector<float> fr; static size_t balls = 0, fxn = 0; static float bdMost = 0, upMost = 0; double k = 1000.0 / fq.QuadPart, a = (pf1.QuadPart - pf0.QuadPart) * k, b = (pf2.QuadPart - pf1.QuadPart) * k;
+            if (G.active && G.rstate == RS_PLAY && frame > 200) { up += a; bd += b; upMost = tmax(upMost, (float)a); bdMost = tmax(bdMost, (float)b); tot += el * 1000; gp += R.gpuMs; fr.push_back((float)el * 1000); if (g_shotsOf >= 0) balls = tmax(balls, G.cshots[g_shotsOf].size()); fxn = tmax(fxn, F.fx[0].size());
+                if (tot > 4000) { size_t n = fr.size(); std::sort(fr.begin(), fr.end()); LOG("perf %-9s at %3.0f s: %4.0f fps, slowest 1%% %.2f ms, worst %.2f | game %.2f (worst %.2f), scene %.2f (worst %.2f), gpu %.2f ms | %d balls, %d fx vertices", MODE_NAME[G.mode], G.playT, n * 1000 / tot, fr[n * 99 / 100], fr[n - 1], up / n, upMost, bd / n, bdMost, gp / n, (int)balls, (int)fxn); up = bd = tot = gp = 0; upMost = bdMost = 0; balls = fxn = 0; fr.clear(); } } }
         R.draw(F);
         frame++; if ((maxFrames && frame >= maxFrames) || (maxSecs > 0 && run >= maxSecs)) g_quit = true; if (IsIconic(g_wnd)) Sleep(15);
     }

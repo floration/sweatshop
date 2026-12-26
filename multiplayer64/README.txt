@@ -253,7 +253,7 @@ The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/c
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 The weapons and the hands on them come from tools/clay_weapons.py the same way, into src/clay_weapons.inc; obj\guns.req redoes only those.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose),
-guns (every weapon alone, in your hands, being reloaded, and in other people's hands), simcage
+guns (every weapon alone, in your hands, being reloaded, and in other people's hands), perf (four games with vsync off, and where each frame's time goes), simcage
 (hitbox with bots, no window), cageend (hitbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
 you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), orbit (moons: being launched, spectating, sudden death),
