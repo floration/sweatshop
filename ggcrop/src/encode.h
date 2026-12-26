@@ -1,4 +1,4 @@
-// The exports that re-encode, to H.264 and AAC with the encoders in Windows: "Export to 20 MB" (the size Discord takes),
+// The exports that re-encode, to H.264 and AAC with the encoders in Windows: "Export to 20 MB" (or any size),
 // and Export for clips that can't be joined as they are.
 // The encoder only roughly hits the bit rate it is asked for. So the finished file is measured, and encoded again with a
 // corrected rate if it is too big or wastes room.
@@ -9,7 +9,7 @@
 #include <codecapi.h>
 #include <strmif.h>
 
-static const int64_t kDiscordLimit = 20000000;      // 20.0 MB, whether a MB is counted as 1000 or 1024 KB
+static const int64_t kDiscordLimit = 20000000;      // the default. 20.0 MB, whether a MB is counted as 1000 or 1024 KB
 
 struct Plan {
     int w = 0, h = 0;
@@ -490,7 +490,8 @@ inline bool exportFit(const Clips& clips, const std::wstring& out, int64_t limit
         result.plan = p;
         if (p.rate < 80000) {
             wchar_t b[96];
-            swprintf(b, 96, L"Too long for %.1f MB. Mark %.0f minutes or less.", limit / 1e6, floor(limit * 8 / 200e3 / 60));
+            double most = floor(limit * 8 / 200e3);         // seconds
+            swprintf(b, 96, L"Too long for %g MB. Mark %.0f %ls or less.", limit / 1e6, most < 120 ? most : floor(most / 60), most < 120 ? L"seconds" : L"minutes");
             return job.fail(b);
         }
         for (int pass = 0; pass < 7; pass++) {

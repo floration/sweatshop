@@ -2,7 +2,36 @@
 #pragma once
 #include "exports.h"
 
-static const wchar_t* const kCutOut = L"test_results\\clip_cut.mp4", * const kFitOut = L"test_results\\clip_20mb.mp4";
+static const wchar_t* const kCutOut = L"test_results\\clip_cut.mp4", * const kFitOut = L"test_results\\clip_0.23mb.mp4";
+
+static void write(App& a, const wchar_t* s) { for (; *s; s++) SendMessageW(a.wnd, WM_CHAR, *s, 0); }
+static void clickFit(App& a) { mouseDown(a, a.rFit.left + 5, a.rFit.midY()); mouseUp(a); }       // beside the number
+
+static void limitField(App& a) {
+    check(a.limit == 20000000 && a.limitText() == L"20", "the limit starts at 20 MB");
+    auto enter = [&](const wchar_t* s, WPARAM key) {
+        click(a, a.limitRect());
+        write(a, s);
+        press(a, key);
+        return a.limitText();
+    };
+    check(enter(L"50", VK_RETURN) == L"50" && a.limit == 50000000, "typing replaces it (%ls)", a.limitText().c_str());
+    check(enter(L"8", VK_ESCAPE) == L"50", "Esc leaves it");
+    check(enter(L"0", VK_RETURN) == L"50" && enter(L"\b", VK_RETURN) == L"50", "nothing and zero leave it");
+    check(enter(L"9x,5.\b\b\b10", VK_RETURN) == L"10", "Backspace, and only numbers go in (%ls)", a.limitText().c_str());
+    check(enter(L"9,5", VK_RETURN) == L"9.5" && a.limit == 9500000, "a comma is a point (%ls)", a.limitText().c_str());
+
+    int first = a.clip().first, last = a.clip().last, count = a.count();
+    click(a, a.limitRect());
+    for (WPARAM key : { (WPARAM)'I', (WPARAM)'O', (WPARAM)VK_SPACE, (WPARAM)VK_DELETE, (WPARAM)VK_LEFT }) press(a, key);
+    check(a.count() == count && a.clip().first == first && a.clip().last == last && !a.player->playing && !a.saving, "shortcuts rest while typing");
+    shot(a, L"test_results\\limit_all.png");
+    write(a, L"100");
+    shot(a, L"test_results\\limit_typing.png");
+    click(a, a.blockRect(0));
+    check(!a.typing && a.limitText() == L"100", "a click elsewhere takes the number (%ls)", a.limitText().c_str());
+    shot(a, L"test_results\\limit.png");
+}
 
 static int shownNumber(App& a) { auto p = a.player->picture(); return p ? readNumber(*p) : -1; }
 static int lineY(App& a) { return a.rLine.midY(); }
@@ -93,15 +122,17 @@ static void oneClip(App& a) {
         check(k.frames() == 83, "exports next to the source (%d frames)", k.frames());
     }
     shot(a, L"test_results\\saved.png");
-    a.limit = 230000;
-    click(a, a.rFit);
+    limitField(a);
+    click(a, a.limitRect());
+    write(a, L"0.23");
+    clickFit(a);        // takes the number and starts right away
     waitFor([&] { return !a.saving || a.job.permille >= 400; }, 5000);
     shot(a, L"test_results\\encoding.png");
     settle(a, 60000);
     {
         Movie k;
         openMovie(k, kFitOut);
-        check(k.frames() == 83 &&fileSize(kFitOut) <= a.limit, "the 20 MB button (%d frames, %ls)", k.frames(), a.note.c_str());
+        check(k.frames() == 83 &&fileSize(kFitOut) <= a.limit, "exports to the size that was typed (%d frames, %ls)", k.frames(), a.note.c_str());
     }
     shot(a, L"test_results\\fitted.png");
     DeleteFileW(kCutOut);
@@ -164,7 +195,6 @@ static void severalClips(App& a) {
     double want = 117 * kFrame;
     check(p.clips == "012" && a.clip().cur == 107 && fabs(p.sec - want) < .3, "plays through all clips (%.2f s of %.2f, longest picture gap %.0f ms)", p.sec, want, p.longestGap);
 
-    a.limit = 350000;
     check(a.why.empty(), "will not re-encode");
     click(a, a.rExport);
     settle(a, 60000);
@@ -177,13 +207,13 @@ static void severalClips(App& a) {
         }
         check(parts == "10-40 150-180 53-107 ", "Export joins them in this order (%s, %ls)", parts.c_str(), a.note.c_str());
     }
-    click(a, a.rFit);
+    clickFit(a);
     settle(a, 60000);
     {
         Movie k;
         std::vector<int> v;
         if (openMovie(k, kFitOut)) v = numbers(k);
-        check(v.size() == 117 && v[0] == 10 && v[31] == 150 && v[62] == 53 && v[116] == 107 && fileSize(kFitOut) <= a.limit, "Export to 20 MB too (%d frames, %ls)", (int)v.size(), a.note.c_str());
+        check(v.size() == 117 && v[0] == 10 && v[31] == 150 && v[62] == 53 && v[116] == 107 && fileSize(kFitOut) <= a.limit, "Export to a size too (%d frames, %ls)", (int)v.size(), a.note.c_str());
     }
     a.clear();
     a.open(kCutOut);

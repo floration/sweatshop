@@ -22,7 +22,7 @@ struct App {
     // Blocks never change size: 10 of them, the + and the margins are exactly 1280 wide
     enum { kBlock = 118, kGap = 4, kThumb = 27, kMargin = 16 };
     // what the mouse is on. A block is hBlock + its index, the x on it is hRemove + its index
-    enum Spot { hNone = -1, hPlayhead, hStart, hEnd, hPlay, hExport, hFit, hAdd, hScroll, hPan, hBlock = 100, hRemove = 100000 };
+    enum Spot { hNone = -1, hPlayhead, hStart, hEnd, hPlay, hExport, hFit, hLimit, hAdd, hScroll, hPan, hBlock = 100, hRemove = 100000 };
     enum Handle { Playhead, Start, End };
 
     HWND wnd = 0;
@@ -52,8 +52,10 @@ struct App {
     bool loading = false;
 
     std::thread saver;
-    bool saving = false, saveOk = false, fitting = false, encoding = false;     // fitting: the 20 MB button
-    int64_t limit = kDiscordLimit;
+    bool saving = false, saveOk = false, fitting = false, encoding = false;     // fitting: "Export to 20 MB"
+    int64_t limit = kDiscordLimit;      // of that button, in bytes
+    bool typing = false, typeOver = false;      // the number on it is being changed; typeOver: the next key replaces all of it
+    std::wstring typed;
     Job job;
     FitResult result;
     std::wstring outPath, savingWhy;
@@ -87,6 +89,13 @@ struct App {
         double k = std::min(rView.w() / s.w, rView.h() / s.h);
         int w = std::max(2, (int)(s.w * k + .5)), h = std::max(2, (int)(s.h * k + .5)), x = (rView.w() - w) / 2, y = (rView.h() - h) / 2;
         return { x, y, x + w, y + h };
+    }
+
+    // the field with the number in "Export to 20 MB"
+    Box4 limitRect() {
+        int before = g.textWidth(Small, L"Export to "), field = g.textWidth(Small, L"00000") + 8 * sc, after = g.textWidth(Small, L" MB");
+        int x = rFit.midX() - (before + field + after) / 2 + before;
+        return { x, (int)rFit.top + 5 * sc, x + field, (int)rFit.bottom - 5 * sc };
     }
 
     int xOf(double frame) { return rLine.left + (int)floor((frame - clip().viewL) / (clip().viewR - clip().viewL) * rLine.w() + .5); }
@@ -260,10 +269,25 @@ struct App {
         g.rect(r.left, r.top, r.left + r.w() * job.permille / 1000, r.bottom, cSelected);
         centered(Small, r, r.midY() - 7 * sc, L"Cancel", cInk);
     }
+    void drawFit() {
+        drawExport(rFit, L"", hFit, fitting);
+        if (saving && fitting) return;
+        Box4 r = limitRect();
+        uint32_t ink = saving ? cDim : cInk;
+        std::wstring s = typing ? typed : limitText();
+        int y = rFit.midY() - 7 * sc, w = g.textWidth(Small, s), x = r.midX() - w / 2;
+        g.text(Small, r.left - g.textWidth(Small, L"Export to "), y, L"Export to ", ink);
+        g.text(Small, r.right, y, L" MB", ink);
+        g.rect(r, typing || (hot == hLimit && !saving) ? cInk : cSelected);
+        g.rect(r.grown(-sc), cBack);
+        if (typing && typeOver) g.rect(x - 2 * sc, r.top + 3 * sc, x + w + sc, r.bottom - 3 * sc, cSelected);
+        g.text(Small, x, y, s, ink);
+        if (typing && !typeOver) g.rect(x + w, r.top + 4 * sc, x + w + sc, r.bottom - 4 * sc, cInk);
+    }
     void drawButtons() {
         drawButton(rPlay, player->playing ? L"Stop" : L"Play", hPlay, true);
         drawExport(rExport, L"Export", hExport, !fitting);
-        drawExport(rFit, L"Export to 20 MB", hFit, fitting);
+        drawFit();
 
         double sec = 0;
         int frames = 0;
@@ -343,7 +367,7 @@ struct App {
         active = -1;
         scroll = 0;
         drag = hot = hNone;
-        carrying = false;
+        carrying = typing = false;
         why.clear();
         say(L"");
         SetWindowTextW(wnd, L"ggcrop");
@@ -544,7 +568,7 @@ struct App {
         const std::wstring& src = clips[0].movie->path;
         size_t slash = src.find_last_of(L"\\/"), dot = src.find_last_of(L'.');
         if (dot == std::wstring::npos || (slash != std::wstring::npos && dot < slash)) dot = src.size();
-        std::wstring base = src.substr(0, dot) + (fitting ? L"_20mb" : L"_cut");
+        std::wstring base = src.substr(0, dot) + (fitting ? L"_" + limitText() + L"mb" : L"_cut");
         std::wstring ext = encoding || clips[0].movie->mkv || dot == src.size() ? L".mp4" : src.substr(dot);
         outPath = base + ext;
         for (int i = 2; GetFileAttributesW(outPath.c_str()) != INVALID_FILE_ATTRIBUTES; i++) outPath = base + std::to_wstring(i) + ext;
@@ -583,7 +607,7 @@ struct App {
         if (empty()) return hNone;
         if (rPlay.has(x, y)) return hPlay;
         if (rExport.has(x, y)) return hExport;
-        if (rFit.has(x, y)) return hFit;
+        if (rFit.has(x, y)) return !saving && limitRect().has(x, y) ? hLimit : hFit;
         if (rAdd.has(x, y)) return hAdd;
         if (maxScroll() && Box4(rBar.left, rBar.top - 2 * sc, rBar.right, rBar.bottom + 2 * sc).has(x, y)) return hScroll;
         if (rStrip.has(x, y)) {
@@ -600,8 +624,38 @@ struct App {
     }
     void grab(int spot) { drag = spot; SetCapture(wnd); }
 
+    // ---- the number in "Export to 20 MB"
+
+    std::wstring limitText() const { return format(L"%g", limit / 1e6); }
+    void startTyping() {
+        typing = typeOver = true;
+        typed = limitText();
+        redraw();
+    }
+    // a number that makes no sense leaves it as it was
+    void stopTyping(bool take = true) {
+        if (!typing) return;
+        typing = false;
+        double mb = wcstod(typed.c_str(), 0);
+        if (take && mb >= .1) limit = llround(std::min(mb, 9999.0) * 1e6);
+        redraw();
+    }
+    void type(wchar_t c) {
+        if (!typing) return;
+        if (c == L',') c = L'.';
+        bool digit = c >= L'0' && c <= L'9', dot = c == L'.', back = c == L'\b';
+        if (!digit && !dot && !back) return;
+        if (typeOver) typed.clear();
+        else if (back && !typed.empty()) typed.pop_back();
+        typeOver = false;
+        if (!back && typed.size() < 5 && !(dot && typed.find(L'.') != std::wstring::npos)) typed += c;
+        redraw();
+    }
+
     void press(int x, int y) {
         int spot = spotAt(x, y);
+        if (spot == hLimit) { startTyping(); return; }
+        stopTyping();
         if (spot >= hRemove) { remove(spot - hRemove); return; }
         if (spot >= hBlock) {
             select(spot - hBlock);
@@ -674,9 +728,17 @@ struct App {
         if (y >= rStrip.top && y < rBar.bottom + 2 * sc) { scrollTo(scroll - (int)(notches * pitch())); redraw(); }
         else zoom(pow(0.8, notches), clamp<int>(x, rLine.left, rLine.right));
     }
-    void hover(int spot) { if (spot != hot) { hot = spot; redraw(); } }
+    void hover(int spot) {
+        if (spot == hot) return;
+        hot = spot;
+        redraw();
+    }
 
     void key(WPARAM k) {
+        if (typing) {       // the other keys belong to the number, see type()
+            if (k == VK_RETURN || k == VK_ESCAPE) stopTyping(k == VK_RETURN);
+            return;
+        }
         if (k == 'O' && GetKeyState(VK_CONTROL) < 0) { pick(); return; }
         if (empty() || carrying) return;
         Clip& c = clip();
@@ -779,6 +841,16 @@ struct App {
             return 0;
         }
         case WM_KEYDOWN: key(w); return 0;
+        case WM_CHAR: type((wchar_t)w); return 0;
+        case WM_KILLFOCUS: stopTyping(); return 0;
+        case WM_SETCURSOR: {
+            if (LOWORD(l) != HTCLIENT) break;
+            POINT p;
+            GetCursorPos(&p);
+            ScreenToClient(wnd, &p);
+            SetCursor(LoadCursorW(0, (LPCWSTR)(spotAt(p.x, p.y) == hLimit ? IDC_IBEAM : IDC_ARROW)));
+            return 1;
+        }
         case WM_DROPFILES: onDrop((HDROP)w); return 0;
         case WM_TIMER: tick(); return 0;
         case WM_PICTURE: refreshThumb(); redraw(); return 0;

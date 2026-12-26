@@ -1,7 +1,7 @@
 GGCROP
 Drop in videos, put them in order, set the start and end frame of each, export them as one.
 Export does not re-encode, unless the clips are of different kinds (it says so before you press it).
-Export to 20 MB encodes the result so it is never bigger than that, the size Discord takes.
+Export to 20 MB encodes the result so it is never bigger than that. Click the number to change it.
 
 USE
   Drop videos on the window (or click, or Ctrl+O, or + for more). mp4, mov, m4v, mkv, webm.
@@ -21,11 +21,13 @@ USE
   Enter            export, Esc cancels
 
 EXPORT TO 20 MB
+  Click the number in the button to type another limit, 0.1 to 9999 MB. Enter or a click anywhere
+  else takes it, Esc leaves it as it was. It is 20 again at the next start, the size Discord takes.
   Encodes the marked parts as <name>_20mb.mp4, never over 20.0 MB (20,000,000 bytes, so it is under
   the limit whichever way megabytes are counted). It measures the result and encodes again if it was
   too big or left room, so expect one to three passes. It starts on the exact frame in every player.
   Long clips get a smaller picture, and 30 instead of 60 fps, when 20 MB would not look good otherwise.
-  The limit is about 13 minutes. Short clips come out smaller than 20 MB: more bits would add nothing.
+  20 MB are enough for about 13 minutes. Short clips come out smaller than 20 MB: more bits would add nothing.
   If a single clip already fits and starts on a key frame, it is copied without quality loss.
   Only the first sound track goes in, that is the one Discord plays. H.264 and AAC, encoded by Windows.
 
