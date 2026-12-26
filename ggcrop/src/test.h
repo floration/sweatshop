@@ -290,7 +290,16 @@ static void stripTest(App& a, const wchar_t* clip, const wchar_t* mkv) {
     { RECT c = a.crossRect(a.blockRect(1)); down(c.left + 3, c.top + 3); up(); } check(a.clips.size() == 3 && !a.clips[1].m->mkv && a.act == 2, "the x removes a block (%d left, selected %d)", (int)a.clips.size(), a.act);
     button(a.rExport); { Movie k; double w = 0, h = 0; bool ok = openMovie(k, cut); if (ok) shownSize(k.vt(), w, h); check(ok && k.frames() == 380 && w == 640 && h == 360, "different sizes get encoded (%d frames, %ls)", k.frames(), a.note.c_str()); shot(a, "test_results\\strip_encoded.png"); } DeleteFileW(cut);
     SendMessageW(a.wnd, WM_KEYDOWN, VK_DELETE, 0); check(a.clips.size() == 2 && a.act == 1, "Delete removes the selected one");
-    for (int i = 0; i < 12; i++) a.open(i % 3 ? small : tall); waitFor([&] { return !a.busyLoad && a.jobs.empty(); }, 20000); pump(a, 3000, true); shot(a, "test_results\\strip_many.png"); check(a.clips.size() == 14 && a.blockRect(13).right <= a.rStrip.right, "14 blocks fit");
+    // constant width: ten blocks fill 1280 exactly, the eleventh brings the scroll bar
+    int wide = a.blockRect(0).right - a.blockRect(0).left; auto idle = [&] { waitFor([&] { return !a.busyLoad && a.jobs.empty(); }, 20000); pump(a, 3000, true); };
+    for (int i = 0; i < 8; i++) a.open(i % 3 ? small : tall); idle(); shot(a, "test_results\\strip_ten.png");
+    check(a.W == 1280 && a.clips.size() == 10 && !a.maxScroll() && a.blockRect(9).right == a.rStrip.right && a.rAdd.right == a.W - a.blockRect(0).left, "ten blocks and the + fill a 1280 window exactly (%d wide, last ends at %d of %d)", wide, (int)a.blockRect(9).right, (int)a.rStrip.right);
+    a.open(clip); idle(); shot(a, "test_results\\strip_eleven.png"); check(a.maxScroll() == a.pitch() && a.scroll == a.maxScroll() && a.blockRect(10).right == a.rStrip.right && a.blockRect(3).right - a.blockRect(3).left == wide, "the eleventh brings the scroll bar and is in sight");
+    for (int i = 0; i < 4; i++) a.open(small); idle(); int by = (a.rBar.top + a.rBar.bottom) / 2; { RECT t = a.thumbRect(); down(t.left + 5, by); move(-500, by); int s0 = a.scroll; move(a.W + 500, by); int s1 = a.scroll; up(); check(s0 == 0 && s1 == a.maxScroll() && s1 == 5 * a.pitch(), "the scroll bar goes from end to end (%d, %d)", s0, s1); }
+    { POINT s = { 200, a.rStrip.top + 10 }; ClientToScreen(a.wnd, &s); double z = a.v1 - a.v0; int s0 = a.scroll; SendMessageW(a.wnd, WM_MOUSEWHEEL, MAKEWPARAM(0, 120), MAKELPARAM(s.x, s.y)); check(a.scroll == s0 - a.pitch() && a.v1 - a.v0 == z, "the wheel over the strip scrolls it"); }
+    // carry the first block to the right edge and hold it there: the strip follows to the end
+    a.scrollTo(0); { POINT p = mid(0); down(p.x, p.y); up(); a.go(33, 1); down(p.x, p.y); move(a.rStrip.right - 4, p.y); waitFor([&] { return a.act == 14; }, 5000); shot(a, "test_results\\strip_many.png"); up(); check(a.act == 14 && a.S == 33 && a.scroll == a.maxScroll(), "a block carried to the edge scrolls along (now at %d)", a.act); }
+    a.select(0); check(a.scroll == 0, "selecting brings a block into sight");
     while (!a.clips.empty()) SendMessageW(a.wnd, WM_KEYDOWN, VK_DELETE, 0); check(!a.m && !a.pl, "empty again"); DeleteFileW(small); DeleteFileW(tall);
 }
 
@@ -335,7 +344,7 @@ static int selfTest() {
         SetWindowPos(a.wnd, 0, 0, 0, 700, 500, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); pump(a, 3000, true); shot(a, "test_results\\small.png");
         for (auto r : real) if (GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) { a.clear(); a.open(r); pump(a, 15000, true); check(a.m && a.pl && !a.pl->dead && a.pl->pic(), "previews %ls (gpu %d)", r, a.pl ? a.pl->hw : 0); }
         shot(a, "test_results\\real.png");
-        SetWindowPos(a.wnd, 0, 0, 0, 1116, 799, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); stripTest(a, clip, mkv);
+        { RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, 0); SetWindowPos(a.wnd, 0, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); } stripTest(a, clip, mkv);
         a.clear(); a.open(L"build.bat"); pump(a, 500, false); shot(a, "test_results\\error.png");
     }
     DestroyWindow(a.wnd);

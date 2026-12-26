@@ -5,7 +5,8 @@ Save for Discord does re-encode, to fit 20 MB.
 
 USE
   Drop videos on the window (or click, or Ctrl+O, or + for more). mp4, mov, m4v, mkv, webm.
-  Every clip is a block on the strip, all equally wide. Drag blocks to reorder them.
+  Every clip is a block on the strip, always the same width. Drag blocks to reorder them.
+  Ten blocks fit a 1280 wide window. With more there is a scroll bar; the mouse wheel works there too.
   Click a block to work on that clip. The bar at the bottom of a block shows which part of it is kept.
   Drop files between two blocks to put them there, anywhere else to add them at the end.
   Drag the two handles on the timeline. The picture shows the exact frame you are on.
@@ -16,7 +17,7 @@ USE
   Home / End       jump to start / end
   Space            play to the end mark, then on through the clips after it
   Delete           take the selected clip off the strip (or the x on its block)
-  Mouse wheel      zoom the timeline, middle drag moves it
+  Mouse wheel      zoom the timeline, middle drag moves it. Over the strip: scroll the strip
   Enter            export, Esc cancels
 
 SAVE FOR DISCORD
