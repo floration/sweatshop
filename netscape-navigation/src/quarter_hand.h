@@ -116,22 +116,24 @@ static PHit qlProp(int kind, V3 p) {
 }
 
 // ------------------------------------------------------------------ what it is made of. p: in the coordinates of the hand
-// the skin of the hands that are made of triangles is a painting: dark where the light does not get, pink at the joints, soft wrinkles. up: 1 on the back
-// of the hand, -1 on the inside
-static C4 qlPaintedSkin(float up, float g) { return mixc(mixc(hex(0xB47E62), hex(0xC89674), smooth(-1, .1f, up)), hex(0xE6BA9A), smooth(0, .95f, up) * (.80f + .3f * g)); }
+// the skin of the hands that are made of triangles is a small painting, as in 1998: tan, washed out where the light comes from and dark brown on the
+// sides, with worn places, creases that are never complete, and veins. up: 1 on the back of the hand, -1 on the inside. worn: from 0 to 1
+static C4 qlPaintedSkin(float up, float worn) { return mixc(mixc(hex(0x784626), hex(0xBA8050), smooth(-1.1f, .30f, up)), hex(0xE4BA86), smooth(.15f, 1.0f, up) * (.62f + .38f * worn)); }
 static HvSkin qlPainted(int m, V3 p) {
-    const auto near_ = [](float x, float at, float wide) { const float d = (x - at) / wide; return expf(-d * d); }; const float g = bNoise(p.x * 6 + p.z * 3, p.y * 3 + p.z * 5, 506);
+    const auto near_ = [](float x, float at, float wide) { const float d = (x - at) / wide; return expf(-d * d); }; const auto cloud = [](float x, float y, int s, int oct) { return pfbm(x + 60, y + 60, 4096, 4096, s, oct); };
     if (m == QM_FINGER) {                                    // p: how far along (the joints are at 1 and 2, the end at 3), up, to the side
-        const float s = p.x, up = p.y; C4 c = qlPaintedSkin(up, g); c = mixc(c, hex(0xD07C62), .50f * std::max(near_(s, 1, .20f), .8f * near_(s, 2, .18f))); c = mixc(c, hex(0xD88870), .35f * smooth(2.3f, 3.0f, s));
-        float line = 0; for (int j = 1; j < 3; j++) for (int i = -1; i <= 1; i++) line = std::max(line, near_(s, j + i * .085f, .028f) * (i ? .6f : 1.f)); c = mulc(c, 1 - .30f * line); c = mulc(c, 1 - .20f * near_(s, .22f, .16f) * smooth(.6f, -.2f, up));
-        if (up > .80f && s > 2.36f && s < 2.98f) { const float e = std::max(fabsf(s - 2.67f) / .29f, fabsf(p.z) / .40f); if (e < 1) c = mixc(hex(0xF4D4C0), hex(0xD89880), smooth(.72f, 1, e)); else if (e < 1.25f) c = mulc(c, .80f); } return { c, 9, .07f, .20f };
+        const float s = p.x, up = p.y, worn = smooth(.30f, .70f, cloud(s * 1.5f, p.z * 1.1f + up, 506, 2)), fine = bNoise(s * 14, p.z * 8 + up * 6, 508) - .5f; C4 c = qlPaintedSkin(up, worn); c = mulc(c, 1 + .13f * fine);
+        c = mulc(c, 1 - .42f * smooth(.62f, 1.02f, fabsf(p.z)) * smooth(1.0f, .2f, up)); float crease = 0; for (int j = 1; j < 3; j++) { c = mixc(c, hex(0xB4704C), .34f * near_(s, j + .02f, .17f)); c = mulc(c, 1 + .10f * near_(s, j - .30f, .16f) * smooth(.3f, .9f, up)); for (int i = -1; i <= 1; i++) { if (fabsf(s - j - i * .10f) > .13f) continue; const float n = bNoise(p.z * 2.6f + i * 7, up * 2 + j * 5, 509); crease = std::max(crease, near_(s, j + i * .10f + .14f * (n - .5f), .024f) * smooth(.28f, .62f, bNoise(p.z * 3.4f + i * 9 + 3, j * 4.f + up, 510)) * (i ? .6f : 1.f)); } }
+        c = mulc(c, 1 - .34f * crease); c = mulc(c, 1 - .40f * smooth(.42f, .02f, s) * smooth(.9f, .1f, up)); c = mixc(c, hex(0xB46A4C), .30f * smooth(2.4f, 3.0f, s) * smooth(.95f, .2f, up));
+        if (up > .84f && s > 2.40f && s < 3.02f) { const float x = fabsf(p.z) / .46f, y = (s - 2.44f) / .52f; if (x < 1 && y > .16f * x * x) c = mulc(mixc(hex(0xDCAE8C), hex(0xF0D8B8), smooth(.75f, .9f, y)), 1 - .30f * smooth(.72f, 1, x) - .28f * smooth(.22f, .02f, y - .16f * x * x)); } return { c, 14, .10f, .02f };
     }
     if (m == QM_PALM) {                                      // p: y, up, x
-        const float up = p.y, on = smooth(.2f, .8f, up), row = .5f + .5f * cosf((p.z + .30f) / .21f * TAU); C4 c = qlPaintedSkin(up, g); c = mulc(c, 1 - on * .20f * (1 - row) * smooth(-.60f, -.05f, p.x)); c = mixc(c, hex(0xD48468), on * .42f * row * near_(p.x, -.02f, .10f));
-        c = mixc(c, hex(0x907880), on * .20f * near_(p.z + .10f * sinf(p.x * 5), .05f, .022f) * smooth(-.95f, -.7f, p.x) * smooth(-.15f, -.35f, p.x)); const float spot = bNoise(p.x * 9 + 7, p.z * 9 + 3, 502); return { mixc(c, hex(0xA06C4C), .30f * on * smooth(.66f, .84f, spot)), 9, .07f, .20f };
+        const float up = p.y, on = smooth(.2f, .8f, up), row = .5f + .5f * cosf((p.z + .30f) / .21f * TAU), worn = smooth(.30f, .70f, cloud(p.x * 2.2f, p.z * 2.4f, 511, 2)), fine = bNoise(p.x * 22, p.z * 22 + up * 4, 512) - .5f; C4 c = mulc(qlPaintedSkin(up, worn), 1 + .13f * fine);
+        c = mixc(c, hex(0xB4704C), on * .30f * row * near_(p.x, .0f, .10f)); c = mulc(c, 1 - on * .28f * (1 - row) * smooth(-.62f, -.05f, p.x)); c = mulc(c, 1 + on * .16f * row * near_(p.x, -.08f, .07f)); c = mulc(c, 1 - on * .34f * row * near_(p.x + .03f * (bNoise(p.z * 14, 3, 513) - .5f), .015f, .022f));   // tendons, the light on the knuckles, and the creases on them
+        const float vein = std::max(near_(p.z + .09f * sinf(p.x * 7), .09f, .022f), .7f * near_(p.z - .05f * sinf(p.x * 9 + 2), -.13f, .017f)); c = mixc(c, hex(0x6C6460), on * .24f * vein * smooth(-.95f, -.7f, p.x) * smooth(-.12f, -.35f, p.x)); c = mulc(c, 1 - .30f * smooth(-.72f, -1.0f, p.x)); const float spot = bNoise(p.x * 11 + 7, p.z * 11 + 3, 502); return { mixc(c, hex(0x8C5434), .30f * on * smooth(.74f, .86f, spot)), 14, .10f, .02f };
     }
-    // the coat: how far from the hand, up, to the side. White cotton with long soft folds and a seam
-    if (m == QM_LINING) return { hex(0x5C5A58), 4, 0, 0 }; C4 c = mulc(hex(0xECEAE2), .88f + .16f * bNoise(p.x * 1.6f + p.z * 1.5f, p.z * 2 + 9, 507)); if (p.x > .20f) c = mulc(c, 1 - .16f * near_(p.x, .27f, .022f)); return { mulc(c, .80f + .20f * smooth(-1, .3f, p.y)), 4, 0, .05f };
+    // the coat: how far from the hand, up, to the side. White cotton that has been washed for 58 years: folds, a seam, and a gray edge
+    if (m == QM_LINING) return { hex(0x3C3A38), 4, 0, 0 }; const float fold = cloud(p.x * 1.3f + p.z * 1.1f, p.z * 1.6f + p.y, 507, 2); C4 c = mulc(hex(0xE2DED0), .78f + .26f * smooth(.30f, .70f, fold) + .06f * (bNoise(p.x * 24, p.z * 14 + p.y * 14, 514) - .5f)); if (p.x > .20f) c = mulc(c, 1 - .34f * near_(p.x, .27f, .020f)); c = mixc(c, hex(0x8C8068), .45f * smooth(.12f, .0f, p.x)); return { mulc(c, .70f + .30f * smooth(-1, .4f, p.y)), 4, 0, .02f };
 }
 static HvSkin qlSkin(int m, V3 p, V3 n) {
     if (m >= QM_FINGER && m <= QM_LINING) return qlPainted(m, p);

@@ -1,11 +1,11 @@
-// quarter_poly.h - models made of triangles for Quarter-Life. The hands are built the way it was done in 1998: every finger is a tube with six sides,
-// the palm and the sleeve have eight, the light runs smoothly over them, and creases and nails are only painted on.
+// quarter_poly.h - models made of triangles for Quarter-Life. The hands are built the way it was done in 1998: every finger is a box with six flat
+// sides and a blunt end, the palm and the sleeve have eight, one can see the edges, and creases, veins and nails are only painted on.
 // They follow the joints of QlHand (quarter_hand.h), so every pose there works here too. One unit is 10 centimeters.
 #pragma once
 #include "quarter_play.h"
 
 struct QlMesh {
-    struct Corner { V3 p, n; float open; V3 t; }; struct Tri { int a, b, c; int m; }; std::vector<Corner> v; std::vector<Tri> t;   // open: how much light gets there, t: the place on the texture
+    struct Corner { V3 p, n; float open; V3 t; }; struct Tri { int a, b, c; int m; V3 flat[3] = {}; float hard = 0; }; std::vector<Corner> v; std::vector<Tri> t;   // open: how much light gets there, t: the place on the texture
     // ---- out of a shape. map: what is made into triangles. cell: how fine
     template <class M> void build(const M& map, V3 lo, V3 hi, V3 cell) {
         const int nx = (int)ceilf((hi.x - lo.x) / cell.x) + 1, ny = (int)ceilf((hi.y - lo.y) / cell.y) + 1, nz = (int)ceilf((hi.z - lo.z) / cell.z) + 1; std::vector<float> d((size_t)nx * ny * nz); auto id = [&](int i, int j, int k) { return ((size_t)k * ny + j) * nx + i; }; auto at = [&](int i, int j, int k) { return V3{ lo.x + i * cell.x, lo.y + j * cell.y, lo.z + k * cell.z }; };
@@ -20,26 +20,35 @@ struct QlMesh {
         }
         const int n = (int)v.size() - first; pRows(n / 64 + 1, [&](int b) { for (int i = b * 64; i < std::min(n, b * 64 + 64); i++) { Corner& c = v[first + i]; c.n = pNormal(map, c.p, .012f); float shut = 0; for (float r : { .06f, .14f, .30f }) shut += std::max(0.f, 1 - map(c.p + c.n * r).d / r) / 3; c.open = 1 - .85f * shut; } });
     }
+    // where a point of a triangle looks, u and v: its share of a and b. hard: how much of it comes from the flat side of the tube and not from the round
+    // one, so that one sees the long edges. Along the tube a side bends softly (flat has one direction for each corner), or it looks like a wooden doll
+    V3 normal(const Tri& T, float u, float v_) const { const float w = 1 - u - v_; const V3 sm = norm(v[T.a].n * u + v[T.b].n * v_ + v[T.c].n * w); return T.hard > 0 ? norm(sm * (1 - T.hard) + (T.flat[0] * u + T.flat[1] * v_ + T.flat[2] * w) * T.hard) : sm; }
     // ---- a tube with flat sides through some rings. a, b: how wide and how high a ring is, s: how far along it is. tex: the place on the texture
+    // form: the corners of a ring, x to the side, y up. A finger is a box with two edges cut off at the top
     struct Ring { V3 c, side, up; float a, b, s; };
-    template <class T> void tube(const std::vector<Ring>& R, int sides, int m, bool closed, const T& tex) {
-        const int first = (int)v.size(), n = (int)R.size(); const float fat = 1 / cosf(PI_ / sides);
-        for (auto& r : R) for (int i = 0; i < sides; i++) { const float w = (i + .5f) * TAU / sides + PI_ / 2, up = sinf(w), side = cosf(w); const V3 p = r.c + r.side * (r.a * fat * side) + r.up * (r.b * fat * up); v.push_back({ p, {}, 1, tex(r.s, up, side, p) }); }
-        auto tri = [&](int a, int b, int c, V3 out) { V3 q = hvCross(v[b].p - v[a].p, v[c].p - v[a].p); if (dot(q, out) < 0) q = q * -1; for (int i : { a, b, c }) v[i].n = v[i].n + q; t.push_back({ a, b, c, m }); };
+    static std::vector<V2> fingerForm() { return { { -.60f, 1.02f }, { -1.04f, .40f }, { -.80f, -.95f }, { .80f, -.95f }, { 1.04f, .40f }, { .60f, 1.02f } }; }
+    static std::vector<V2> palmForm() { return { { -.62f, 1.06f }, { -1.04f, .34f }, { -.98f, -.45f }, { -.60f, -1.02f }, { .60f, -1.02f }, { .98f, -.45f }, { 1.04f, .34f }, { .62f, 1.06f } }; }
+    static std::vector<V2> roundForm(int n) { std::vector<V2> o; const float fat = 1 / cosf(PI_ / n); for (int i = 0; i < n; i++) { const float w = (i + .5f) * TAU / n + PI_ / 2; o.push_back({ cosf(w) * fat, sinf(w) * fat }); } return o; }
+    template <class T> void tube(const std::vector<Ring>& R, const std::vector<V2>& form, float hard, int m, bool closed, const T& tex) {
+        const int first = (int)v.size(), n = (int)R.size(), sides = (int)form.size();
+        for (auto& r : R) for (auto& q : form) { const V3 p = r.c + r.side * (r.a * q.x) + r.up * (r.b * q.y); v.push_back({ p, {}, 1, tex(r.s, q.y, q.x, p) }); }
+        auto tri = [&](int a, int b, int c, V3 out) { V3 q = hvCross(v[b].p - v[a].p, v[c].p - v[a].p); if (dot(q, out) < 0) q = q * -1; for (int i : { a, b, c }) v[i].n = v[i].n + q; t.push_back({ a, b, c, m, { q, q, q }, hard }); }; const size_t t0 = t.size();
         for (int j = 0; j + 1 < n; j++) for (int i = 0; i < sides; i++) { const int a = first + j * sides + i, b = first + j * sides + (i + 1) % sides, c = a + sides, d = b + sides; const V3 out = (v[a].p + v[b].p + v[c].p + v[d].p) * .25f - (R[j].c + R[j + 1].c) * .5f; tri(a, b, c, out); tri(b, d, c, out); }
-        if (closed) { const Ring& r = R[n - 1]; const V3 out = norm(r.c - R[n - 2].c), tip = r.c + out * (r.b * .45f); const int c = (int)v.size(); v.push_back({ tip, {}, 1, tex(r.s + .1f, 0, 0, tip) }); for (int i = 0; i < sides; i++) tri(first + (n - 1) * sides + i, first + (n - 1) * sides + (i + 1) % sides, c, out); }
+        if (n > 1) { std::vector<V3> side_; for (size_t i = t0; i < t.size(); i += 2) side_.push_back(norm(t[i].flat[0] + t[i + 1].flat[0])); auto at = [&](int j, int i) { return norm(side_[(size_t)std::max(0, j - 1) * sides + i] + side_[(size_t)std::min(n - 2, j) * sides + i]); };   // at ring j: between the piece before and the one after it
+            for (int j = 0; j + 1 < n; j++) for (int i = 0; i < sides; i++) { Tri &x = t[t0 + ((size_t)j * sides + i) * 2], &y = (&x)[1]; const V3 p = at(j, i), q = at(j + 1, i); x.flat[0] = x.flat[1] = p; x.flat[2] = q; y.flat[0] = p; y.flat[1] = y.flat[2] = q; } }
+        if (closed) { const Ring& r = R[n - 1]; const V3 out = norm(r.c - R[n - 2].c), tip = r.c + out * (r.b * .18f); const int c = (int)v.size(); v.push_back({ tip, {}, 1, tex(r.s + .1f, 0, 0, tip) }); for (int i = 0; i < sides; i++) tri(first + (n - 1) * sides + i, first + (n - 1) * sides + (i + 1) % sides, c, out); for (int i = 0; i < sides; i++) for (V3& q : t[t.size() - 1 - i].flat) q = norm(q); }
         for (int i = first; i < (int)v.size(); i++) v[i].n = norm(v[i].n);
     }
 };
 
 struct QlArm {                                               // one hand in one pose, and a sleeve. The hand can bend at the wrist
-    QlMesh hand, sleeve; V3 wrist = {};
+    static constexpr float HARD = .78f; QlMesh hand, sleeve; V3 wrist = {};
     static V3 finger(float s, float up, float side, V3) { return { s, up, side }; } static V3 flat(float, float up, float, V3 p) { return { p.y, up, p.x }; }    // p: four joints. out: where the back of the finger looks at each joint. root: where it begins, inside of the palm
     void digit(const V3 (&p)[4], const V3 (&out)[4], const float (&r)[4], V3 root) {
         std::vector<QlMesh::Ring> R; auto ring = [&](V3 c, V3 along, V3 back, float w, float s) { back = norm(back - along * dot(back, along)); R.push_back({ c, hvCross(along, back), back, w * 1.06f, w, s }); };
         V3 d[3]; for (int i = 0; i < 3; i++) d[i] = norm(p[i + 1] - p[i]); const V3 in_ = norm(p[0] - root); ring(root, in_, V3{ 0, 0, 1 }, r[0] * .75f, -.4f); ring(p[0], norm(in_ + d[0]), out[0] + V3{ 0, 0, 1 }, r[0], 0); ring(p[0] + (p[1] - p[0]) * .55f, d[0], out[0] + out[1], (r[0] + r[1]) * .47f, .55f);
         for (int i = 1; i < 3; i++) { const V3 m = norm(d[i - 1] + d[i]); ring(p[i], m, out[i], r[i], (float)i); R.back().b *= std::min(1.25f, 1 / std::max(.3f, dot(m, d[i]))); ring(p[i] + (p[i + 1] - p[i]) * .55f, d[i], i == 1 ? out[1] + out[2] : out[3], i == 1 ? (r[1] + r[2]) * .47f : r[3], i + .55f); }
-        ring(p[3], d[2], out[3], r[3] * .66f, 2.95f); hand.tube(R, 6, QM_FINGER, true, finger);
+        ring(p[3], d[2], out[3], r[3] * .76f, 2.95f); hand.tube(R, QlMesh::fingerForm(), HARD, QM_FINGER, true, finger);
     }
     explicit QlArm(int pose) {
         const QlHand H(pose); wrist = H.wrist;
@@ -49,10 +58,10 @@ struct QlArm {                                               // one hand in one 
         }
         { V3 out[4]; for (int j = 0; j < 4; j++) out[j] = pose == QH_FIST ? V3{ -.25f, H.thumb[j].y - QL_GRIP.y, j < 2 ? .1f : H.thumb[j].z - QL_GRIP.z } : V3{ -.62f, 0, .78f }; digit(H.thumb, out, { .145f, .128f, .112f, .092f }, { -.02f, -1.0f, H.wrist.z }); }
         const V3 row = norm(H.f[3][0] - H.f[0][0]), mid = (H.f[0][0] + H.f[3][0]) * .5f; const float wz = H.wrist.z; const V3 X = { 1, 0, 0 }, Z = { 0, 0, 1 };
-        hand.tube({ { { 0, -1.12f, wz }, X, Z, .145f, .11f, 0 }, { { 0, -.96f, wz }, X, Z, .195f, .145f, 0 }, { { -.01f, -.66f, mixf(wz, mid.z, .5f) }, X, Z, .30f, .160f, 0 }, { { 0, -.30f, mid.z }, norm(X + row), Z, .375f, .145f, 0 }, { mid + V3{ 0, .0f, .005f }, row, Z, .395f, .118f, 0 }, { mid + V3{ 0, .07f, -.01f }, row, Z, .36f, .075f, 0 } }, 8, QM_PALM, true, flat);
+        hand.tube({ { { 0, -1.12f, wz }, X, Z, .145f, .11f, 0 }, { { 0, -.96f, wz }, X, Z, .195f, .145f, 0 }, { { -.01f, -.66f, mixf(wz, mid.z, .5f) }, X, Z, .30f, .160f, 0 }, { { 0, -.30f, mid.z }, norm(X + row), Z, .375f, .145f, 0 }, { mid + V3{ 0, .0f, .005f }, row, Z, .395f, .118f, 0 }, { mid + V3{ 0, .07f, -.01f }, row, Z, .36f, .075f, 0 } }, QlMesh::palmForm(), HARD * .85f, QM_PALM, true, flat);
         // the sleeve of the white coat. Its place 0, 0, 0 is the wrist, it goes along -y
-        auto cloth = [](float s, float up, float side, V3) { return V3{ s, up, side }; }; sleeve.tube({ { { 0, -.10f, 0 }, X, Z, .320f, .285f, 0 }, { { 0, -.26f, 0 }, X, Z, .330f, .290f, .14f }, { { 0, -.95f, .01f }, X, Z, .370f, .335f, .8f }, { { 0, -1.8f, 0 }, X, Z, .415f, .385f, 1.6f }, { { 0, -4.6f, 0 }, X, Z, .52f, .49f, 4.4f } }, 8, QM_SLEEVE, false, cloth);
-        sleeve.tube({ { { 0, -.10f, 0 }, X, Z, .320f, .285f, 0 }, { { 0, -.11f, 0 }, X, Z, .290f, .255f, 0 }, { { 0, -.34f, 0 }, X, Z, .280f, .245f, .3f } }, 8, QM_LINING, true, cloth);
+        auto cloth = [](float s, float up, float side, V3) { return V3{ s, up, side }; }; sleeve.tube({ { { 0, -.10f, 0 }, X, Z, .320f, .285f, 0 }, { { 0, -.26f, 0 }, X, Z, .330f, .290f, .14f }, { { 0, -.95f, .01f }, X, Z, .370f, .335f, .8f }, { { 0, -1.8f, 0 }, X, Z, .415f, .385f, 1.6f }, { { 0, -4.6f, 0 }, X, Z, .52f, .49f, 4.4f } }, QlMesh::roundForm(8), HARD * .7f, QM_SLEEVE, false, cloth);
+        sleeve.tube({ { { 0, -.10f, 0 }, X, Z, .320f, .285f, 0 }, { { 0, -.11f, 0 }, X, Z, .290f, .255f, 0 }, { { 0, -.34f, 0 }, X, Z, .280f, .245f, .3f } }, QlMesh::roundForm(8), 0, QM_LINING, true, cloth);
     }
     QlMesh whole() const { QlMesh m = hand; const int n = (int)m.v.size(); for (auto c : sleeve.v) { c.p = c.p + wrist; m.v.push_back(c); } for (auto q : sleeve.t) m.t.push_back({ q.a + n, q.b + n, q.c + n, q.m }); return m; }
 };
@@ -71,7 +80,7 @@ template <class M> static HvSpr qlArmPicture(int n, const QlMesh& A, bool left, 
             const int X = x * F + k % F, Y = y * F + k / F; const Dot& o = dots[(size_t)Y * N + X]; const V3 p = L.mid + r * (((X + .5f) / N - .5f) * L.size) + u * ((.5f - (Y + .5f) / N) * L.size) - d * 5; float t = 0; PHit h = { 9, 0 }; bool hit = false; C4 c;
             for (int i = 0; i < 90 && t < std::min(10.f, o.t); i++) { h = tool(p + d * t); if (h.d < .003f) { hit = true; break; } t += h.d * .85f; }
             if (hit && t < o.t) { const V3 q = p + d * t, m = pNormal(tool, q, .006f); c = hvLit(qlSkin(h.m, q, m), d, m, sun, pShadow(tool, q + m * .02f, sun, 3, 9)); }
-            else if (o.tri >= 0) { const auto& T = A.t[o.tri]; const auto &a = A.v[T.a], &b = A.v[T.b], &e = A.v[T.c]; const float w = 1 - o.a - o.b; const V3 m = norm(turn(a.n * o.a + b.n * o.b + e.n * w)); c = hvLit(qlSkin(T.m, a.t * o.a + b.t * o.b + e.t * w, m), d, m, sun, 1); }
+            else if (o.tri >= 0) { const auto& T = A.t[o.tri]; const auto &a = A.v[T.a], &b = A.v[T.b], &e = A.v[T.c]; const float w = 1 - o.a - o.b; const V3 m = turn(A.normal(T, o.a, o.b)); c = hvLit(qlSkin(T.m, a.t * o.a + b.t * o.b + e.t * w, m), d, m, sun, 1); }
             else continue; hits++; c = satc(c); sum = { sum.r + c.r, sum.g + c.g, sum.b + c.b, 0 };
         }
         if (hits * 2 >= F * F) s.c[(size_t)y * n + x] = bDither(mulc(sum, 1.f / hits), x, y) | 0xFF000000u;
