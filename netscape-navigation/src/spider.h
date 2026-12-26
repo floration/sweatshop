@@ -36,7 +36,12 @@ static u32 KFACE[52][KW * KH]; static u8 KOK[52];
 static const u32* cardPic(int c) {   // the front of a card
     u32* q = KFACE[c]; if (KOK[c]) return q; Surf s = { q, KW, KH, { 0, 0, KW, KH } }, *o = SF; SF = &s;
     {
-        const int r = c % 13, su = c / 13; const u32 ink = su & 1 ? 0xC81420 : 0x101014; static const char* const N[] = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }; fillB(0, 0, KW, KH, 0xFFFFFF); auto corner = [&] { int tw = textW(UIB(), N[r]); ut(8 - tw / 2, 4, N[r], ink, true); pip(7, 21, 4, su); }; corner(); for (int j = 0; j < KH / 2; j++) for (int i = 0; i < KW; i++) q[(KH - 1 - j) * KW + KW - 1 - i] = q[j * KW + i];
+        const int r = c % 13, su = c / 13; const u32 ink = su & 1 ? 0xC81420 : 0x101014; static const char* const N[] = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }; fillB(0, 0, KW, KH, 0xFFFFFF); 
+        if (r == 9) {   // two letters of the font are too wide for the corner, so the ten is drawn by hand, as wide as the suit below it
+            static const char* const TEN[7] = { ".##..####.", "###.##..##", ".##.##..##", ".##.##..##", ".##.##..##", ".##.##..##", "####.####." };
+            for (int y = 0; y < 7; y++) for (int x = 0; x < 10; x++) if (TEN[y][x] == '#') q[(6 + y) * KW + 3 + x] = ink;
+        } else ut(8 - textW(UIB(), N[r]) / 2, 4, N[r], ink, true);
+        pip(7, 21, 4, su); for (int j = 0; j < KH / 2; j++) for (int i = 0; i < KW; i++) q[(KH - 1 - j) * KW + KW - 1 - i] = q[j * KW + i];
         if (r >= 10) {
             lineB(13, 4, KW - 26, KH - 8, 0x2848A8);
             Court(r - 10, su).paint(14, 5);
