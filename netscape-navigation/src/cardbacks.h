@@ -1,6 +1,8 @@
 // cardbacks.h - the backs of the cards in Spider Solitaire. One function paints one back, and CARD_BACKS at the end lists them.
 // To add one: write a function, add a line to the list, and raise SPI_BACKS in state.h.
-// A back is painted once, dot by dot, in a few flat colors with ordered dithering. The white rim and the round corners are added later.
+// They are printed designs, not scenes: a frame or a texture, the same on both sides, and one clear spider (goochie's favorites are
+// Casino, It Sees You, Good Rug, Flypaper). A back is painted once, dot by dot, in a few flat colors with ordered dithering.
+// The white rim and the round corners are added later.
 #pragma once
 
 static const int KW = 71, KH = 96;                           // a card
@@ -45,7 +47,7 @@ static void area(std::vector<PV> p, u32 c) {                 // a filled shape w
         for (size_t i = 0; i + 1 < cut.size(); i += 2) { const int x0 = (int)ceilf(cut[i]), x1 = (int)floorf(cut[i + 1]); if (x1 >= x0) fillB(x0, y, x1 - x0 + 1, 1, c); }
     }
 }
-// A line through the points, one or two dots wide, without the double dots at its steps. mirror: paint it again on the other side of that column
+// A line through the points, one or more dots wide, without the double dots at its steps. mirror: paint it again on the other side of that column
 static void path(const std::vector<PV>& p, u32 c, int wide = 1, int mirror = -1) {
     std::vector<std::pair<int, int>> d;
     for (size_t i = 0; i + 1 < p.size(); i++) {
@@ -84,6 +86,19 @@ static const std::vector<const char*> SMALL_SPIDER = {
     "#..#...#..#",
     "...#...#..." };
 
+// Where a dot is in its quarter of the card: the four quarters of most backs are the same
+struct Quarter { int dx, dy, e, along; };                    // from the middle; from the edge; and along the nearest edge, from its middle
+static Quarter quarter(int x, int y) {
+    const int dx = abs(x - KMID), dy = y < 48 ? 47 - y : y - 48, ex = 31 - dx, ey = 43 - dy;
+    return { dx, dy, std::min(ex, ey), ex < ey ? dy : dx };
+}
+// Is there a thread of a web around (cx, cy)? tall: how much higher than wide it is
+static bool onWeb(int x, int y, float cx, float cy, float tall, int threads, float step) {
+    const float u = x - cx, v = (y - cy) / tall, l = hypotf(u, v), a = atan2f(v, u) / TAU * threads, f = fabsf(a - floorf(a + .5f));
+    const float ring = l / (1 - .2f * (1 - 4 * f * f)) / step;
+    return f * l * TAU / threads < .5f || (ring - floorf(ring)) * step < .95f;
+}
+
 // A spider seen from above. size: half of its body; down: 1 when the head is at the bottom, -1 when it is at the top
 struct SpiderInk { u32 body, light, mark; };
 static void spiderAt(int cx, int cy, float size, int down, SpiderInk ink, int legWide = 1) {
@@ -94,45 +109,55 @@ static void spiderAt(int cx, int cy, float size, int down, SpiderInk ink, int le
     oval((float)cx, cy + down * .75f * size, .52f * size, .5f * size, skin);
     if (ink.mark) for (int j = -(int)(size * .5f); j <= size * .5f; j++) { const int w = (abs(j) * 2 + 1) / 2; fillB(cx - w, cy - (int)(down * .55f * size) + j, 2 * w + 1, 1, ink.mark); }
 }
-// A web around a point: straight threads, and rings that sag between them
-static void webAt(float cx, float cy, int threads, float step, float size, u32 c, float turn = 0) {
-    auto at = [&](float i, float r) { const float a = (i / threads + turn) * TAU; return PV{ cx + cosf(a) * r, cy + sinf(a) * r }; };
-    for (int i = 0; i < threads; i++) path({ { cx, cy }, at((float)i, size) }, c);
-    for (float r = step; r < size; r += step) for (int i = 0; i < threads; i++) bend(at((float)i, r), at(i + .5f, r * .74f), at(i + 1.f, r), c);
+// The large one, for the middle of a card: a dark edge around everything, legs that are strong at the body and thin at the foot.
+// It is about 5 sizes wide and 6 high. up: 1 when the head is at the top. mark: the hourglass, 0 for none
+struct GrandInk { u32 edge, body, light, mark; };
+static PV grandBelly(float cy, float s, int up) { return { .95f * s, cy + up * .95f * s }; }   // how wide the back of its body is, and where
+static void grandSpider(int cx, float cy, float s, GrandInk k, int up = 1) {
+    static const PV LEG[4][4] = {
+        { { .30f, -.55f }, { .95f, -1.55f }, { 1.0f, -2.45f }, { .60f, -3.05f } }, { { .42f, -.45f }, { 1.45f, -1.05f }, { 2.05f, -1.65f }, { 2.40f, -2.35f } },
+        { { .42f, -.25f }, { 1.45f, -.05f }, { 2.10f, .40f }, { 2.45f, 1.10f } }, { { .32f, -.10f }, { 1.30f, .65f }, { 1.80f, 1.85f }, { 1.40f, 2.95f } } };
+    auto at = [&](const PV& p, float off) { return PV{ cx + p.x * s + off, cy + up * p.y * s + off }; };
+    for (int pass = 0; pass < 2; pass++) {
+        const float o = pass ? 0.f : -1.f; const u32 c = pass ? k.body : k.edge; const int more = pass ? 0 : 2;
+        for (auto& l : LEG) { path({ at(l[0], o), at(l[1], o) }, c, (s > 6 ? 2 : 1) + more, cx); path({ at(l[1], o), at(l[2], o), at(l[3], o) }, c, 1 + more, cx); }
+    }
+    const PV belly = grandBelly(cy, s, up); const float hy = cy - up * .42f * s;
+    disc((float)cx, belly.y, belly.x + 1, 1.2f * s + 1, k.edge); disc((float)cx, hy, .58f * s + 1, .62f * s + 1, k.edge);
+    auto skin = [&](float u, float v, int, int) { return hypotf(u + .38f, v + .45f) < .24f ? k.light : k.body; };
+    oval((float)cx, belly.y, belly.x, 1.2f * s, skin); oval((float)cx, hy, .58f * s, .62f * s, skin);
+    for (int e : { -1, 1 }) { dot1(cx + e * (int)(.2f * s + .5f), (int)(hy - up * .34f * s + .5f), k.light); dot1(cx + e * (int)(.42f * s + .5f), (int)(hy - up * .18f * s + .5f), k.light); }
+    if (k.mark) { const int h = (int)(.62f * s), y = (int)floorf(belly.y + .5f); for (int j = -h; j <= h; j++) { const int w = abs(j) * 3 / 4; fillB(cx - w, y + j, 2 * w + 1, 1, k.mark); } }
 }
 
 // ------------------------------------------------------------------ the backs
-static void backNight() {                                    // a widow lets itself down in front of the moon
-    cover([](int x, int y) { return shadeOf((y - 4) / 80.f, { 0x070716, 0x10103A, 0x1E2466, 0x3C3C98, 0x7058B0 }, x, y); });
-    for (int i = 0; i < 26; i++) { const int x = 5 + (int)(hash2(i, 1, 40) % 61), y = 5 + (int)(hash2(i, 2, 40) % 60); dot1(x, y, i % 4 ? 0x9098D8 : 0xFFFFFF); }
-    oval(35, 36, 24, 24, [](float u, float v, int x, int y) { return shadeOf(ballLight(u, v) * 1.25f, { 0xC08838, 0xE8C060, 0xF8E898, 0xFFFFE0 }, x, y); });
-    static const float CRATER[][3] = { { 20, 30, 4 }, { 47, 24, 5 }, { 26, 50, 5 }, { 49, 45, 3.5f }, { 30, 18, 2.5f } };
-    for (auto& q : CRATER) { disc(q[0], q[1], q[2], q[2] * .85f, 0xD8A848); disc(q[0] + .8f, q[1] + .8f, q[2] - 1, q[2] * .85f - 1, 0xF0D078); }
-    // the roofs
-    area({ { 4, 76 }, { 12, 66 }, { 20, 76 }, { 20, 92 }, { 4, 92 } }, 0x0C0A20); fillB(14, 64, 4, 8, 0x0C0A20);
-    fillB(21, 73, 17, 19, 0x120E2A); fillB(20, 71, 19, 2, 0x0A0818);
-    area({ { 38, 80 }, { 52, 62 }, { 66, 80 }, { 66, 92 }, { 38, 92 } }, 0x0C0A20); fillB(57, 62, 4, 10, 0x0C0A20);
-    path({ { 29, 71 }, { 29, 61 } }, 0x0A0818); path({ { 25, 63 }, { 33, 63 } }, 0x0A0818); path({ { 26, 66 }, { 32, 66 } }, 0x0A0818);
-    static const int LIT[][2] = { { 9, 80 }, { 24, 76 }, { 31, 76 }, { 31, 83 }, { 50, 77 }, { 45, 84 }, { 56, 84 } };
-    for (auto& q : LIT) { fillB(q[0], q[1], 4, 5, 0xF8C840); fillB(q[0] + 2, q[1], 1, 5, 0x5A3A18); }
-    path({ { 35, 4 }, { 35, 30 } }, 0x282430);
-    spiderAt(35, 38, 6.5f, 1, { 0x08080C, 0x808098, 0xE01820 });
+static void backNight() {                                    // the widow in the moon; around it the moon as it is on the other nights
+    static const u32 SILVER = 0xC8D0E8, SKY = 0x0C1034;
+    cover([](int x, int y) {
+        const Quarter q = quarter(x, y); if (q.e == 0 || q.e == 10) return SILVER;
+        if (q.e < 10) {
+            const int n = (q.along + 5) / 10, a = (q.along + 5) % 10 - 5, b = q.e - 5; const int r = a * a + b * b;
+            return r > 13 ? SKY : a * 2 > n * 3 - 5 ? 0xFFF4B8u : r > 7 ? 0x5C64A0u : 0x232A60u;
+        }
+        const float ray = atan2f(q.dy + .5f, (float)q.dx) / TAU * 48; return ((int)(ray + .5f) & 1) ? 0x1A2258u : 0x2C3888u;
+    });
+    disc(35, 47.5f, 21, 26, SKY); disc(35, 47.5f, 20, 25, SILVER);
+    oval(35, 47.5f, 19, 24, [](float u, float v, int x, int y) { return shadeOf(1.15f - hypotf(u, v) * .75f, { 0xD89C40, 0xF0C860, 0xFCEC9C, 0xFFFCE0 }, x, y); });
+    for (int e : { -1, 1 }) for (int f : { -1, 1 }) { const int x = 35 + e * 17, y = f < 0 ? 18 : 77; for (int i = -3; i <= 3; i++) { dot1(x + i, y, SILVER); dot1(x, y + i, SILVER); } fillB(x - 1, y - 1, 3, 3, 0xFFFFFF); }
+    path({ { 35, 23 }, { 35, 46 } }, 0x3C3420); grandSpider(35, 46, 6, { 0xF0C860, 0x0A0814, 0x7078A8, 0xE01820 });
 }
-static void backHourglass() {                                // the belly of a widow, very near
-    cover([](int x, int y) { return shadeOf(hypotf(x - 35.f, y - 50.f) / 66, { 0xE89050, 0xD05838, 0x981C28, 0x480818 }, x, y); });
-    static const PV LEG[][3] = { { { 40, 22 }, { 56, 22 }, { 62, 2 } }, { { 42, 26 }, { 62, 34 }, { 74, 18 } }, { { 42, 30 }, { 66, 56 }, { 72, 96 } }, { { 40, 32 }, { 58, 66 }, { 55, 98 } } };
-    for (auto& l : LEG) { path({ l[0], l[1], l[2] }, 0x08070C, 3, KMID); path({ { l[0].x, l[0].y }, { l[1].x, l[1].y }, l[2] }, 0x4A4860, 1, KMID); }
-    auto shell = [](float u, float v, int x, int y) {
-        const float gloss = hypotf((u + .42f) * 1.3f, (v + .52f) * 1.1f), edge = u * u + v * v;
-        if (gloss < .16f) return (u32)0xF4F8FF;
-        return shadeOf(std::max(sat(.62f - gloss) * 1.1f, sat((edge - .8f) * 2.2f) * (u > 0 && v > 0)), { 0x07070B, 0x1A1A26, 0x50506C, 0x9098B8 }, x, y);
-    };
-    oval(35, 24, 9, 9, shell); oval(35, 56, 22, 28, shell);
-    for (int j = -13; j <= 13; j++) {
-        const int w = 2 + (int)(9 * powf(abs(j) / 13.f, 1.15f)) - (abs(j) > 11 ? 2 : 0);
-        for (int i = -w; i <= w; i++) dot1(35 + i, 58 + j, i == -w || i == w ? 0x90101C : shadeOf(.75f - (i + j) / 34.f, { 0xB81420, 0xF02820, 0xFF7848 }, i + 35, j));
-    }
-    for (int e : { -1, 1 }) { disc(35.f + e * 4, 19, 1.6f, 1.6f, 0xE02020); dot1(35 + e * 4 - 1, 18, 0xFFC0B0); path({ { 35.f + e * 3, 14 }, { 35.f + e * 4, 9 } }, 0x08070C, 2); }
+static void backHourglass() {                                // her mark, many times, and in the middle where it comes from
+    static const u32 RED = 0xC01824, BLACK = 0x120C12, CREAM = 0xF8E8D0;
+    cover([](int x, int y) {
+        const Quarter q = quarter(x, y);
+        if (q.e == 1 || q.e == 5) return CREAM; if (q.e < 5) return q.e == 3 && q.along % 4 < 2 ? CREAM : RED;
+        const int row = (y - 4 + 2) / 12, i = abs((x - 35 + 60 + (row & 1) * 6) % 12 - 6), j = abs((y - 4 + 2) % 12 - 6);
+        if (j == 6) return (u32)0x501018;
+        return i <= j - (j == 5) ? RED : i == 6 ? 0x501018u : BLACK;
+    });
+    disc(35, 47.5f, 25, 34, CREAM); disc(35, 47.5f, 24, 33, BLACK); disc(35, 47.5f, 22.5f, 31.5f, CREAM);
+    oval(35, 47.5f, 21.5f, 30.5f, [](float, float, int x, int y) { return onWeb(x, y, 35, 47.5f, 1.35f, 12, 5.5f) ? 0xE8A890u : CREAM; });
+    grandSpider(35, 45, 8, { CREAM, BLACK, 0x9C90A8, 0xE02028 });
 }
 static void backFace() {                                     // a jumping spider looks at the player. What it sees is in its eyes
     cover([](int x, int y) {                                 // the fur grows away from the middle
@@ -220,187 +245,184 @@ static void backFlypaper() {                                 // it hangs in the 
     for (int e : { -1, 1 }) dot1(34 + e * 2, 54, 0xFFFFFF);
     for (int i = 0; i < 5; i++) { const float x = 24.f + i * 5; path({ { x, 63.f + i % 2 * 3 }, { x, 67.f + i % 3 * 2 } }, 0xFCE8A0); }
 }
-static void backWindow() {                                   // somebody is home
-    static const u32 BRICK[] = { 0x7C2C20, 0x8C3828, 0x9C4830, 0x6C241C };
-    cover([](int x, int y) {
-        const int row = (y - 4) / 6, sx = x + 6 * (row & 1), col = sx / 12, i = sx % 12, j = (y - 4) % 6;
-        if (j == 5 || i == 11) return (u32)0x3C2420;
-        const u32 c = BRICK[hash2(col, row, 3) & 3]; return j == 0 ? mixu(c, 0xE8A078, .35f) : j == 4 ? mixu(c, 0, .25f) : c;
+static void backDoily() {                                    // she makes them faster than anybody wants them
+    static const u32 PLUM = 0x6C2448, LACE = 0xFFF8EC;
+    auto lace = [](int x, int y) {
+        const float u = (x - 35) / 30.f, v = (y - 47.5f) / 42.f, r = hypotf(u, v), a = atan2f(v, u) / TAU * 16, f = fabsf(a - floorf(a + .5f));   // f: 0 at a thread, .5 between two
+        if (r > 1 - .16f * f * f * 4) return false;
+        if (r > .90f) return true;
+        if (r > .74f) return hypotf((f - .5f) * r * 2.4f, (r - .81f) * 2.1f) > .15f;      // round holes along the edge
+        if (r > .70f) return true;
+        if (r > .46f) { const float w = (r - .46f) / .24f; return f < .07f || fabsf(f - .5f * w) < .075f; }   // points like leaves
+        return r > .42f;                                     // and the middle is open, for her
+    };
+    cover([&](int x, int y) {
+        if (lace(x, y)) return LACE; if (lace(x - 1, y - 1)) return (u32)0x3C1028;
+        if (hypotf((x - 35) / 30.f, (y - 47.5f) / 42.f) < .43f) return (u32)0x50183A;
+        const int s = (x + 1) % 6, d = (y + (x / 6 & 1) * 5) % 10; return s == 0 ? 0x8C3C60u : s == 3 && d < 3 ? 0xB86888u : PLUM;
     });
-    fillB(13, 13, 45, 62, 0x20140E); fillB(14, 14, 43, 60, 0xE8DCC0); fillB(14, 14, 43, 1, 0xFFFFF0); fillB(14, 14, 1, 60, 0xFFFFF0); fillB(56, 15, 1, 59, 0xA89878); fillB(18, 18, 35, 52, 0x4A3010);
-    for (int y = 19; y < 69; y++) for (int x = 19; x < 52; x++) dot1(x, y, shadeOf(1.1f - hypotf(x - 35.f, y - 36.f) / 46, { 0xC06810, 0xF0A020, 0xFCD048, 0xFFF4A0 }, x, y));
-    {
-        ClipTo k({ 19, 19, 33, 50 });
-        path({ { 35, 19 }, { 35, 40 } }, 0x201008); spiderAt(35, 45, 7.5f, 1, { 0x140A08, 0x140A08, 0 }, 2);
-        for (int y = 19; y < 60; y++) { const int w = y < 46 ? 9 - (y - 19) * 5 / 27 : 4 + (y - 46) / 4; for (int i = 0; i < w; i++) { const u32 c = (i + y / 9) % 3 == 0 ? 0x8C1C30 : i % 3 == 1 ? 0xD84858 : 0xB83044; dot1(19 + i, y, c); dot1(51 - i, y, c); } }
+    grandSpider(35, 47, 4.6f, { 0x50183A, LACE, 0xFFFFFF, 0xC03068 });
+}
+static void backCaught() {                                   // whose are they? Look at your hand
+    static const u32 SILK = 0xA8DCD8;
+    cover([](int x, int y) {
+        const Quarter q = quarter(x, y); if (q.e == 0 || q.e == 2) return SILK; if (q.e == 1) return (u32)0x06282C;
+        if (onWeb(x, y, 35, 47.5f, 1.25f, 16, 7)) return (u32)0x5CA09C;
+        return hypotf((float)q.dx, q.dy * .8f) < 21 ? 0x0C5458u : 0x083C44u;
+    });
+    // four pointers, wrapped up, each with its point to the middle
+    static const std::vector<const char*> POINTER = {
+        "kk...........", "kwk..........", "kwwk.........", "ksssk........", "kwwwwk.......", "kwwwwwk......", "ksssssak.....", "kwwwwwwwk....", "kwwwwwwwwk...", "kssssssssak..", "kwwwwwkkkkkk.", "kwwkwwk......", "kwk.kssk.....", "kk..kwwk.....", ".....kwwk....", ".....kkkk...." };
+    for (int e : { 0, 1 }) for (int f : { 0, 1 }) for (int j = 0; j < 16; j++) for (int i = 0; i < 13; i++) {
+        const char c = POINTER[j][i]; if (c == '.') continue; const int x = 21 - i, y = 26 - j;
+        dot1(e ? 70 - x : x, f ? 95 - y : y, c == 'k' ? 0x041014u : c == 'w' ? 0xFFFFFFu : 0x6CA0A4u);
     }
-    fillB(18, 29, 35, 3, 0xE8DCC0); fillB(18, 31, 35, 1, 0xA89878);
-    fillB(9, 74, 53, 5, 0xE8DCC0); fillB(9, 74, 53, 1, 0xFFFFF0); fillB(9, 78, 53, 1, 0x8C7C60); fillB(10, 79, 51, 2, 0x20140E);
-    // the flowers of the grandmother
-    for (int j = 0; j < 9; j++) fillB(44 + j / 4, 66 + j, 11 - j / 4 * 2, 1, j < 2 ? 0xF08850 : 0xC85828);
-    for (int i = 0; i < 5; i++) bend({ 49, 66 }, { 46.f + i * 1.5f, 60 }, { 42.f + i * 3.5f, 56.f + abs(i - 2) * 2 }, 0x1C7030);
-    for (int i = 0; i < 5; i++) { const float x = 42.f + i * 3.5f, y = 55.f + abs(i - 2) * 2; disc(x, y, 2.2f, 2.2f, 0xD02058); dot1((int)x, (int)y, 0xFFE050); }
+    grandSpider(35, 45, 7, { 0x188884, 0x080608, 0x9CB0B8, 0xF02828 });
 }
-static void backCaught() {                                   // whose is it? Look at your hand
-    cover([](int x, int y) { return shadeOf(1.05f - hypotf(x - 33.f, y - 46.f) / 52, { 0x04181C, 0x08343C, 0x0C5458, 0x148078 }, x, y); });
-    webAt(33, 46, 13, 7.5f, 70, 0x98C8C8, .02f);
-    for (int i = 0; i < 22; i++) { const float a = (i % 13) / 13.f + .02f, r = 7.5f * (2 + hash2(i, 3, 8) % 5); const int x = (int)(33 + cosf(a * TAU) * r), y = (int)(46 + sinf(a * TAU) * r); dot1(x, y, 0xFFFFFF); dot1(x, y + 1, 0xC8F0F0); }
-    // the pointer, lying in the web, wrapped up
-    auto pointer = [](float g, u32 c) { area({ { 21 - g, 22 - g * 2.2f }, { 21 - g, 65 + g * 2.2f }, { 30.5f, 56 + g }, { 37 - g, 71 + g }, { 44.5f + g, 68 + g * .3f }, { 38 + g, 53.5f + g }, { 51 + g * 2.2f, 53 + g } }, c); };
-    pointer(1.3f, 0x050808); pointer(0, 0xF8F8F8);
-    { static std::vector<u32> keep; keep.assign(SF->p, SF->p + KW * KH);
-      for (int i = 0; i < 6; i++) for (int t = 0; t < 2; t++) { bend({ 17, 30.f + i * 7 + t * 2 }, { 34, 36.f + i * 7 + (i & 1 ? 5 : -2) }, { 56, 29.f + i * 7 + (i & 1) * 7 }, t ? 0x4E7C84 : 0x9CBEC4); }
-      for (int i = 0; i < KW * KH; i++) if (keep[i] != 0xF8F8F8) SF->p[i] = keep[i]; }
-    path({ { 53, 4 }, { 53, 14 } }, 0xD8F0F0); spiderAt(53, 21, 4.5f, 1, { 0x0A0608, 0xA08890, 0xE82820 });
-}
-static void backSweater() {                                  // knitted by an aunt, with a hole
-    static const u32 GREEN = 0x1E4A38, WINE = 0x8C2038, SAND = 0xD8BC80, LINE = 0xF0C040;
+static void backSweater() {                                  // knitted by an aunt. One letter is one stitch; the left half is the mirror of this one
+    static const char* const EDGE[7] = { "GGGGGGGGGGG", "WGWGWGWGWGW", "GGGGGGGGGGG", "RRWRRRWRRRW", "RWRWRWRWRWR", "WRRRWRRRWRR", "GGGGGGGGGGG" };
+    static const char* const BODY[15] = {
+        "RRWRRRRRWRR", "RRRWRRRRWRR", "WRRWRRRWRRR", "WWWRRRWRRRR", "WWWWWWRRRRR", "WWWRRRRRRRR", "WWWWWWWRRRR", "WWWWRRRWWRR", "WWWWWWRRRWR", "RRWWRRWRRRW", "RWWWRRRWRRR", "RRWWRRRWRRR", "WWWWRRRWRRR", "WWWRRRRWRRR", "WRRRRRWRRRR" };
     cover([](int x, int y) {
-        const int col = (x + 1) / 4, i = (x + 1) % 4, lift = i == 0 || i == 3 ? 0 : 1, row = (y + lift) / 3, j = (y + lift) % 3;   // one stitch is a V of 4 x 3
-        const int sx = col - 9, sy = row - 16;               // in stitches: a diamond is 8 wide and 14 high, and thin lines cross in their middles
-        const float a = sx / 8.f + sy / 14.f, b = sx / 8.f - sy / 14.f, fa = fabsf(a - floorf(a + .5f)), fb = fabsf(b - floorf(b + .5f));
-        const int p = (int)floorf(a + .5f), q = (int)floorf(b + .5f);
-        const u32 c = fa < .04f || fb < .04f ? LINE : (p + q) & 1 ? GREEN : (p & 1) ? SAND : WINE;
-        return j == 2 || i == 0 ? mixu(c, 0, .42f) : j == 0 && i == 2 ? mixu(c, 0xFFFFFF, .22f) : c;
+        const int col = abs((x - 4) / 3 - 10), i = (x - 4) % 3, lift = i == 1 ? 1 : 0, r = std::min(28, (y - 4 + 1 - lift) / 3), j = (y - 4 + 1 - lift) % 3;
+        const char c = r < 7 ? EDGE[r][col] : r > 21 ? EDGE[28 - r][col] : BODY[r - 7][col];
+        const u32 k = c == 'W' ? 0xF4E8CC : c == 'G' ? 0x1C5840 : 0xA81C30;
+        return j == 0 ? mixu(k, 0, .38f) : j == 1 && i != 1 ? mixu(k, 0xFFFFFF, .18f) : i == 1 ? mixu(k, 0, .12f) : k;
     });
-    // something moved in
-    oval(45, 66, 12, 10, [](float u, float v, int x, int) { const float r = hypotf(u, v); return r > .84f + .12f * hashf(x, 1, 4) ? (u32)0x30180C : (u32)0x080406; });
-    static const PV EYE[] = { { 41, 64 }, { 49, 64 }, { 44, 61 }, { 46, 61 } };
-    for (int i = 0; i < 4; i++) { const float r = i < 2 ? 2.3f : .9f; disc(EYE[i].x, EYE[i].y, r, r, 0xF8E860); if (i < 2) fillB((int)EYE[i].x, (int)EYE[i].y, 2, 2, 0x100404); }
-    for (int e : { -1, 1 }) for (int i = 0; i < 2; i++) path({ { 45.f + e * (4 + i * 3), 71.f - i * 2 }, { 45.f + e * (11 + i * 3), 69.f - i * 7 }, { 45.f + e * (14 + i * 3), 78.f - i * 5 } }, 0x140A0C, 2);
-    bend({ 36, 74 }, { 26, 76 }, { 30, 84 }, WINE); bend({ 30, 84 }, { 34, 90 }, { 24, 88 }, WINE);
 }
-static void backDrain() {                                    // the bathroom at three in the morning
+static void backMosaic() {                                   // from the floor of a house in Pompeii. They had been warned
+    static const u32 STONE = 0xE8DCC0, BLACK = 0x1C1A20, CLAY = 0xB44C28, SEA = 0x2C6078;
+    static const char* const PIC[23] = {                     // the inner floor, one letter for a stone
+        ".................", ".###..#..#.#.###.", ".#...#.#.#.#.#...", ".#...###.#.#.##..", ".#...#.#.#.#.#...", ".###.#.#..#..###.", ".................",
+        "...#.........#...", "..#...#...#...#..", "..#..#.....#..#..", "...#.#.###.#.#...", "....#.#####.#....", ".....#######.....", "..###.#####.###..", ".#...#######...#.",
+        "#...###ccc###...#", "...#.##.c.##.#...", "..#..##ccc##..#..", ".#...#######...#.", ".#....#####....#.", ".#.....###.....#.", "..#...........#..", "................." };
     cover([](int x, int y) {
-        const int i = (x - 4) % 9, j = (y - 4) % 11, n = hash2((x - 4) / 9, (y - 4) / 11, 5) % 5;
-        if (i == 8 || j == 10) return (u32)0x6C98A0;
-        if (i == 0 || j == 0) return (u32)0xF8FFFF; if (i == 7 || j == 9) return (u32)0xA0C8CC;
-        return n == 0 ? (u32)0xB8DCE0 : (u32)0xD4ECEC;
+        const int i = (x - 4) / 3, j = std::min(28, (y - 4) / 3), a = (x - 4) % 3, b = (y - 4) % 3, e = std::min({ i, j, 20 - i, 28 - j });
+        u32 c = STONE;
+        if (e == 0) c = BLACK;
+        else if (e == 1) { const int l = (j == 1 || j == 27) ? i : j; c = l % 4 < 2 ? SEA : STONE; if ((i == 1 || i == 19) && (j == 1 || j == 27)) c = CLAY; }
+        else if (i >= 2 && i <= 18 && j >= 3 && j <= 25) { const char p = PIC[j - 3][i - 2]; c = p == '#' ? BLACK : p == 'c' ? CLAY : STONE; }
+        else c = CLAY;
+        const float n = hashf(i, j, 17); c = mixu(c, n > .5f ? 0xFFFFFF : 0x604828, fabsf(n - .5f) * .34f);
+        return a == 2 || b == 2 ? mixu(c, 0x8C7C64, .45f) : a == 0 && b == 0 ? mixu(c, 0xFFFFFF, .16f) : c;
     });
-    // the plug on its chain
-    for (int i = 0; i < 17; i++) { const float t = i / 16.f; disc(48 - 38 * t, 21 - 14 * sinf(t * 2.2f), 1, 1, i & 1 ? 0x3C444C : 0x8C98A4); }
-    disc(52, 24, 9, 7.5f, 0x7CA4AC); oval(50, 21, 9, 7.5f, [](float u, float v, int x, int y) { return hypotf(u, v) < .55f && hypotf(u, v) > .42f ? (u32)0x585460 : shadeOf(ballLight(u, v) * .8f, { 0x101014, 0x28262E, 0x48444E }, x, y); }); disc(50, 20, 2, 2, 0xD8DCE0);
-    // the drain
-    disc(37, 60, 22, 20, 0x88B0B8);
-    oval(35, 57, 22, 20, [](float u, float v, int x, int y) { const float a = atan2f(v, u); return shadeOf(.5f + .5f * sinf(a * 2 + 2.4f) - .1f, { 0x505860, 0x98A4AC, 0xE0E8EC, 0xFFFFFF }, x, y); });
-    disc(35, 57, 18, 16, 0x30383E); oval(35, 58, 17, 15, [](float u, float v, int x, int y) { return shadeOf(sat(v - .35f) * .8f, { 0x040406, 0x10161C, 0x26323A }, x, y); });
-    static const PV LEG[][3] = { { { 26, 60 }, { 14, 42 }, { 8, 54 } }, { { 28, 64 }, { 10, 64 }, { 7, 78 } }, { { 31, 54 }, { 25, 34 }, { 17, 32 } }, { { 40, 54 }, { 46, 33 }, { 55, 37 } }, { { 44, 60 }, { 57, 44 }, { 63, 57 } }, { { 42, 64 }, { 60, 66 }, { 62, 80 } }, { { 38, 67 }, { 45, 84 }, { 53, 88 } } };
-    for (auto& l : LEG) { path({ { l[1].x + 2, l[1].y + 3 }, { l[2].x + 1, l[2].y + 1 } }, 0x88B0B8, 2); path({ l[0], l[1], l[2] }, 0x100A0C, 2); path({ l[0], l[1] }, 0x5C4A44, 1); }
-    for (int e : { -1, 1 }) { disc(35.f + e * 4, 58, 2.4f, 2.4f, 0xE8F8A0); fillB(35 + e * 4, 58, 1, 2, 0x080808); disc(35.f + e * 8, 55, 1, 1, 0xA0B858); }
-    static const PV DROP[] = { { 14, 82 }, { 24, 86 }, { 10, 30 }, { 60, 88 }, { 30, 30 } };
-    for (auto& d : DROP) { disc(d.x, d.y, 2.3f, 2, 0x78B0C8); disc(d.x - .5f, d.y - .5f, 1, 1, 0xFFFFFF); }
 }
 static void backTarot() {                                    // number eight. It means what you think
-    static const u32 INK = 0x1C1048, GOLD = 0xE0B048, DEEP = 0x9C6C20, PALE = 0xFFF0B0;
-    cover([](int x, int y) { return shadeOf(1 - hypotf(x - 35.f, y - 46.f) / 50, { INK, 0x2C1C6C, 0x482C90 }, x, y); });
-    lineB(6, 6, 59, 84, GOLD); lineB(8, 8, 55, 80, DEEP);
-    for (int e : { 0, 1 }) for (int f : { 0, 1 }) { const int x = e ? 60 : 10, y = f ? 85 : 10; fillB(x - 4, y - 4, 9, 9, INK); for (int i = -4; i <= 4; i++) { dot1(x + i, y, GOLD); dot1(x, y + i, GOLD); } disc((float)x, (float)y, 2, 2, PALE); }
-    // the lashes are legs
-    static const PV LEG[][3] = { { { 40, 40 }, { 46, 22 }, { 41, 14 } }, { { 45, 42 }, { 56, 28 }, { 58, 17 } }, { { 45, 53 }, { 56, 66 }, { 58, 76 } }, { { 40, 55 }, { 46, 70 }, { 42, 79 } } };
-    for (auto& l : LEG) { path({ l[0], l[1], l[2] }, DEEP, 2, KMID); path({ l[0], l[1], l[2] }, GOLD, 1, KMID); }
-    for (int y = 34; y < 62; y++) for (int x = 9; x < 62; x++) {
-        const float u = (x - 35) / 23.f, h = 12.5f * (1 - u * u), v = fabsf(y - 47.5f);
-        if (fabsf(u) < 1 && v <= h) dot1(x, y, v > h - 1.6f || fabsf(u) > .93f ? GOLD : shadeOf(1.1f - v / 13 - fabsf(u) * .3f, { 0xC8A070, 0xF8ECC8, 0xFFFFF4 }, x, y));
+    static const u32 INK = 0x1C1048, GOLD = 0xE8B848, PALE = 0xFFF0B0;
+    cover([](int x, int y) {
+        const Quarter q = quarter(x, y); if (q.e == 1 || q.e == 4) return GOLD; if (q.e < 4) return INK;
+        const float a = atan2f(y - 44.f, x - 35.f) / TAU * 32; const bool ray = fabsf(a - floorf(a + .5f)) < .16f && hypotf(x - 35.f, y - 44.f) > 24;
+        return ray ? 0x5C3CA8u : shadeOf(1 - hypotf(x - 35.f, y - 44.f) / 52, { INK, 0x2C1C6C, 0x4A2E98 }, x, y);
+    });
+    for (int e : { 0, 1 }) for (int f : { 0, 1 }) { const int x = e ? 61 : 9, y = f ? 86 : 9; fillB(x - 4, y - 4, 9, 9, INK); for (int i = -4; i <= 4; i++) { dot1(x + i, y, GOLD); dot1(x, y + i, GOLD); } disc((float)x, (float)y, 2, 2, PALE); }
+    // the moon hangs over her
+    disc(35, 16, 4.5f, 4.5f, PALE); disc(35, 14, 4, 4, 0x2C1C6C);
+    grandSpider(35, 45, 9.6f, { 0x100830, GOLD, PALE, 0 });
+    for (int e : { -1, 1 }) for (int i = 0; i < 2; i++) dot1(35 + e * (2 + i * 2), 38 + i, INK);
+    // one eye, on her back
+    for (int y = 46; y < 63; y++) for (int x = 26; x < 45; x++) {
+        const float u = (x - 35) / 8.f, h = 5.5f * (1 - u * u), v = fabsf(y - 54.f); if (fabsf(u) > 1 || v > h + 1) continue;
+        dot1(x, y, v > h - .4f ? 0x501028u : hypotf(x - 35.f, y - 54.f) < 1.6f ? 0x140408u : hypotf(x - 35.f, y - 54.f) < 3.8f ? 0xD02830u : 0xFFFFF4u);
     }
-    oval(35, 47.5f, 10, 10, [](float u, float v, int x, int y) { const float r = hypotf(u, v); return r > .88f ? (u32)0x400818 : fmodf(atan2f(v, u) / TAU * 16 + 16, 1.f) < .3f && r > .5f ? (u32)0xF08840 : shadeOf(.9f - r * .7f, { 0x700C1C, 0xB81C28, 0xE84828 }, x, y); });
-    for (int j = -6; j <= 6; j++) { const int w = abs(j) / 2; fillB(35 - w, 47 + j, 2 * w + 1, 2, 0x0C0408); }
-    fillB(30, 42, 2, 2, 0xFFFFFF);
-    // the moon above, a star below
-    disc(35, 18, 5.5f, 5.5f, PALE); disc(35, 16, 4.6f, 4.6f, 0x241858);
-    for (int i = -4; i <= 4; i++) { const int w = i ? (4 - abs(i)) / 2 : 4; fillB(35 - w, 75 + i, 2 * w + 1, 1, PALE); }
-    static const int STAR[][2] = { { 17, 34 }, { 53, 34 }, { 17, 61 }, { 53, 61 }, { 24, 24 }, { 46, 24 }, { 25, 82 }, { 45, 82 } };
-    for (auto& s : STAR) { dot1(s[0], s[1], PALE); for (int e : { -1, 1 }) { dot1(s[0] + e, s[1], DEEP); dot1(s[0], s[1] + e, DEEP); } }
+    // the plate with the number
+    fillB(23, 78, 25, 10, GOLD); fillB(24, 79, 23, 8, INK); static const std::vector<const char*> VIII = { "#...#.###.###.###", "#...#..#...#...#.", "#...#..#...#...#.", ".#.#...#...#...#.", "..#...###.###.###" };
+    stamp(27, 81, VIII, { { '#', PALE } });
 }
-static void backMany() {                                     // all of them go the same way, except the one that noticed
-    cover([](int x, int y) { return ((x - 4) / 13 + (y - 4) / 11) & 1 ? 0x94D0A8u : 0xA8DCB8u; });
-    for (int r = 0; r < 8; r++) for (int c = 0; c < 5; c++) {
-        const bool odd = r == 5 && c == 3; const int x = 4 + c * 13 - (c > 2 ? 1 : 0), y = 5 + r * 11;
-        stamp(x + (c > 2), y, SMALL_SPIDER, { { '#', odd ? 0xD81828u : 0x142820u } }, odd ? 2 : 0);
-        if (!odd) { dot1(x + (c > 2) + 4, y + 3, 0xF0FFF0); dot1(x + (c > 2) + 6, y + 3, 0xF0FFF0); }
+static void backMany() {                                     // the wallpaper of a very good hotel. One of them has noticed
+    static const u32 GREEN = 0x0E4434, DARK = 0x08281F, GOLD = 0xCCA048;
+    cover([](int x, int y) {
+        const Quarter q = quarter(x, y); if (q.e == 0 || q.e == 2) return GOLD; if (q.e == 1) return DARK;
+        const float f = cosf((x - 35) * TAU / 22) + cosf((y - 47.5f) * TAU / 30), in = fabsf(f);
+        if (in < .13f) return GOLD; if (in < .30f) return DARK; if (in < .42f && f > 0) return 0x8C6C2Cu;
+        return f > 0 ? GREEN : (q.dx + q.dy) % 2 ? 0x18604Au : 0x145440u;
+    });
+    for (int r = -2; r <= 2; r++) for (int c = -2; c <= 2; c++) {
+        if ((r + c) & 1) continue; const int x = 35 + c * 11 - 5, y = 43 + r * 15 + (r > 0); const bool odd = r == 1 && c == 1;
+        stamp(x, y, SMALL_SPIDER, { { '#', odd ? 0xF03030u : (r & 1) ? DARK : GOLD } }, r > 0 && !odd ? 2 : 0);
+        if (odd) { dot1(x + 4, y + 4, 0xFFFFFF); dot1(x + 6, y + 4, 0xFFFFFF); }
     }
-    dot1(4 + 39 + 4, 5 + 55 + 5, 0xFFFF80); dot1(4 + 39 + 6, 5 + 55 + 5, 0xFFFF80);
 }
 static void backSkull() {                                    // rent is due on Friday
-    cover([](int x, int y) { return shadeOf(1.1f - hypotf(x - 35.f, y - 50.f) / 48, { 0x100818, 0x28103C, 0x481C60, 0x703088 }, x, y); });
-    webAt(4, 4, 16, 8, 38, 0x9C80B4); webAt(66, 4, 16, 8, 30, 0x9C80B4);
-    auto bone = [](float u, float v, int x, int y) { return shadeOf(ballLight(u, v) * 1.1f, { 0x5C3C30, 0xA88058, 0xE0C890, 0xFCF4D0 }, x, y); };
-    disc(35, 41, 25, 24, 0x0A0410); disc(35, 65, 17, 19, 0x0A0410);
-    oval(35, 66, 15, 16, bone); oval(35, 41, 23.4f, 22.4f, bone); for (int e : { -1, 1 }) oval(35.f + e * 15, 56, 7, 6, bone);
-    for (int e : { -1, 1 }) { disc(35.f + e * 10, 47, 7.6f, 7.2f, 0x8C6444); disc(35.f + e * 10, 47.5f, 6.8f, 6.4f, 0x0C0408); }
-    area({ { 35, 53 }, { 30.6f, 62 }, { 39.4f, 62 } }, 0x0C0408); fillB(35, 58, 1, 5, 0xC8A470);
-    // the teeth
-    fillB(24, 68, 23, 9, 0x2C1814); for (int i = 0; i < 6; i++) for (int r = 0; r < 2; r++) { const int x = 25 + i * 4 - (i > 2), y = 68 + r * 5; if (i == 4 && !r) continue; fillB(x, y, 3, 4, 0xF4E8BC); fillB(x + 2, y, 1, 4, 0xB89868); }
-    path({ { 45, 22 }, { 42, 27 }, { 46, 30 }, { 43, 35 } }, 0x5C3C30); path({ { 46, 30 }, { 50, 32 } }, 0x5C3C30);
-    // the tenant
-    static const PV LEG[][3] = { { { 42, 46 }, { 38, 34 }, { 32, 36 } }, { { 44, 44 }, { 46, 30 }, { 42, 24 } }, { { 47, 44 }, { 56, 31 }, { 61, 35 } }, { { 48, 47 }, { 60, 45 }, { 63, 55 } }, { { 47, 50 }, { 55, 60 }, { 52, 67 } }, { { 42, 50 }, { 38, 59 }, { 41, 65 } } };
-    for (auto& l : LEG) { path({ { l[1].x + 1, l[1].y + 2 }, { l[2].x + 1, l[2].y + 2 } }, 0x7C5840); path({ l[0], l[1], l[2] }, 0x0C0608, 2); }
-    oval(45, 48, 5, 4.5f, [](float u, float v, int, int) { return ballLight(u, v) > .8f ? (u32)0x786878 : (u32)0x140C14; });
-    for (int e : { -1, 1 }) { fillB(45 + e * 2 - (e < 0), 48, 2, 2, 0xFF3828); dot1(45 + e * 4, 47, 0xFF9060); }
-}
-static void backDoor() {                                     // this computer has a guest
+    static const u32 BONE = 0xF4E8C0, SHADE = 0xB09468, NIGHT = 0x160A20, PLUM = 0x4C2064;
     cover([](int x, int y) {
-        const float n = .5f + .25f * sinf(x * .19f + y * .08f + 1) + .25f * sinf(x * .1f - y * .17f + 2.4f);
-        return shadeOf(sat((n - .5f) * 2.2f + (y - 50) / 60.f), { 0x3C78D0, 0x68A8F0, 0xB0D8FC, 0xFFFFFF }, x, y);
+        const Quarter q = quarter(x, y); if (q.e == 1 || q.e == 6) return BONE;
+        if (q.e < 6) { const int a = (q.along + 6) % 12 - 6, b = q.e * 2 - 7; if (q.e == 0) return NIGHT; return (abs(a) < 4 && abs(b) <= 1) || (abs(abs(a) - 4) < 1 && abs(b) <= 3) ? BONE : NIGHT; }   // bones, end to end
+        const float l = onWeb(x, y, q.dx + 35 == x ? 60.f : 10.f, y < 48 ? 10.f : 85.f, 1, 16, 5) && hypotf(25.f - q.dx, 37.5f - q.dy) < 20 ? 1.f : 0.f;
+        return l > 0 ? 0x9870B0u : shadeOf(1 - hypotf((float)q.dx, q.dy * .75f) / 34, { NIGHT, 0x2C1240, PLUM }, x, y);
     });
-    fillB(23, 10, 40, 72, 0x101020); fillB(24, 11, 38, 71, 0xE8E8F0); fillB(24, 11, 38, 1, 0xFFFFFF); fillB(61, 12, 1, 70, 0x9090A8);
-    for (int y = 15; y < 82; y++) for (int x = 28; x < 58; x++) dot1(x, y, shadeOf(hypotf(x - 43.f, y - 42.f) / 48, { 0x3A0C44, 0x1C0628, 0x08020E }, x, y));
-    // the open leaf, on hinges at its right side
-    area({ { 27, 15 }, { 27, 82 }, { 6, 90 }, { 6, 7 } }, 0x0A1440); area({ { 26, 17 }, { 26, 81 }, { 8, 88 }, { 8, 10 } }, 0x2048C0);
-    area({ { 23, 23 }, { 23, 45 }, { 12, 45 }, { 12, 19 } }, 0x102C80); area({ { 22, 25 }, { 22, 45 }, { 13, 45 }, { 13, 22 } }, 0x3C70E8);
-    area({ { 23, 51 }, { 23, 74 }, { 12, 78 }, { 12, 51 } }, 0x102C80); area({ { 22, 53 }, { 22, 74 }, { 13, 77 }, { 13, 53 } }, 0x3C70E8);
-    disc(10, 49, 1.8f, 1.8f, 0xF8D048); dot1(9, 48, 0xFFFFE0);
-    // the guest holds on to the frame
-    for (int i = 0; i < 4; i++) { const float y = 24.f + i * 13; path({ { 47, 44 }, { 53.f - i % 2 * 2, y - 7 }, { 64, y } }, 0x0A080C, 2); path({ { 53.f - i % 2 * 2, y - 7 }, { 64, y } }, 0x685C78); }
-    for (int i = 0; i < 3; i++) { const float y = 26.f + i * 17; path({ { 39, 44 }, { 33, y - 6 }, { 24, y } }, 0x0A080C, 2); path({ { 33, y - 6 }, { 24, y } }, 0x685C78); }
-    oval(43, 44, 8, 7, [](float u, float v, int, int) { return ballLight(u, v) > .8f ? (u32)0x685C78 : (u32)0x0A080C; });
-    for (int e : { -1, 1 }) { disc(43.f + e * 3, 45, 1.9f, 1.9f, 0xF83020); dot1(43 + e * 3, 45, 0xFFF0A0); disc(43.f + e * 5, 41, .9f, .9f, 0xF83020); }
-    // clouds in front of the step
-    static const float PUFF[][3] = { { 8, 91, 8 }, { 20, 88, 7 }, { 31, 86, 8 }, { 43, 88, 7 }, { 53, 86, 8 }, { 64, 90, 9 } };
-    for (auto& p : PUFF) disc(p[0], p[1], p[2] + 1, p[2] * .8f + 1, 0x90C0F0); for (auto& p : PUFF) disc(p[0], p[1] + 1, p[2], p[2] * .8f, 0xFFFFFF);
+    grandSpider(35, 41, 8.4f, { 0x0A0410, BONE, 0xFFFFFF, 0 });
+    for (int e : { -1, 1 }) { fillB(35 + e * 2 - (e < 0), 34, 2, 2, 0xE02828); }
+    // the skull it carries
+    disc(35, 52, 11, 11, 0x0A0410); fillB(29, 59, 13, 8, 0x0A0410); disc(35, 51.5f, 10, 10, BONE); fillB(30, 59, 11, 7, BONE);
+    for (int e : { -1, 1 }) { disc(35.f + e * 4.4f, 53, 3.4f, 3.6f, SHADE); disc(35.f + e * 4.4f, 53.4f, 2.8f, 3.1f, 0x140814); dot1(35 + e * 4, 54, 0xF03828); }
+    fillB(35, 57, 1, 1, 0x140814); fillB(34, 58, 3, 2, 0x140814); for (int i = -2; i <= 2; i++) fillB(35 + i * 2, 62, 1, 4, 0x5C3C30); fillB(30, 61, 11, 1, SHADE);
 }
-static void backVacation() {                                 // do not sit under this tree
+static void backDoor() {                                     // the elevator of the hotel. It is already on its way
+    static const u32 BRASS = 0xE0B050, DIM = 0x8C6424, COAL = 0x12161E, JADE = 0x1C5C58;
     cover([](int x, int y) {
-        if (y < 62) return shadeOf((y - 4) / 58.f, { 0x2888D8, 0x58B8F0, 0xA8E4F8, 0xFFF4C8 }, x, y);
-        const int wave = (x + (int)(3 * sinf(y * 1.7f)) + y * 5) % 17;
-        return wave < 4 && y % 3 == 0 ? 0xD0FFF4u : shadeOf((y - 62) / 30.f, { 0x1470A8, 0x1C98B8, 0x40C8C0 }, x, y);
+        const Quarter q = quarter(x, y);
+        const int step = std::max(0, 8 - q.dx / 4);          // the frame gets thicker in steps toward the middle of the top and the foot
+        const int e = std::min(31 - q.dx, 43 - q.dy - step); if (e < 0) return (43 - q.dy) % 3 == 0 ? BRASS : COAL;
+        if (e == 0 || e == 3) return BRASS; if (e < 3) return COAL;
+        if (q.dx == 0) return (u32)0x04060A; if (q.dx == 1) return BRASS;
+        const float l = hypotf((float)q.dx, q.dy * .8f), a = atan2f((float)q.dy, (float)q.dx) / TAU * 56; const bool ray = ((int)floorf(a) & 1) != 0;
+        if (l > 27.5f && l < 29) return BRASS; if (l > 25 && l < 26) return DIM;
+        return l < 25 ? COAL : ray ? shadeOf(1.3f - l / 48, { 0x5C3C14, DIM, BRASS, 0xF8E090 }, x, y) : JADE;
     });
-    disc(14, 16, 7, 7, 0xFFF8B0); disc(14, 16, 5, 5, 0xFFFFFF);
-    for (int i = 0; i < 3; i++) { const float x = 48.f + i * 6; disc(x, 14.f + (i & 1) * -2, 5, 3, 0xFFFFFF); }
-    oval(35, 86, 29, 10, [](float u, float v, int x, int y) { return v < -.2f || hypotf(u, v) < .9f ? shadeOf(.8f - v * .5f - u * .3f, { 0xC89048, 0xE8C070, 0xFCE8A8 }, x, y) : (u32)0xE0FFF8; });
-    disc(29, 82, 13, 2.4f, 0xB88040);
-    // the trunk
-    for (int i = 0; i <= 42; i++) { const float t = i / 42.f; const int x = (int)(27 + 9 * t * t + 2), y = 81 - i, w = 6 - (int)(t * 2); fillB(x, y, w, 1, i % 5 == 4 ? 0x5A3410 : 0x9A6428); dot1(x, y, 0xD09848); dot1(x + w - 1, y, 0x5A3410); }
-    // its leaves have knees
-    static const PV LEG[][3] = { { { 40, 34 }, { 48, 19 }, { 62, 27 } }, { { 41, 36 }, { 56, 28 }, { 65, 44 } }, { { 41, 38 }, { 56, 38 }, { 61, 57 } }, { { 39, 40 }, { 47, 45 }, { 48, 62 } }, { { 36, 34 }, { 28, 19 }, { 13, 28 } }, { { 35, 36 }, { 20, 29 }, { 8, 45 } }, { { 35, 38 }, { 20, 39 }, { 13, 57 } }, { { 37, 40 }, { 28, 46 }, { 24, 62 } } };
-    for (auto& l : LEG) for (int s = 0; s < 2; s++) {
-        const PV a = l[s], b = l[s + 1]; const float len = hypotf(b.x - a.x, b.y - a.y);
-        for (float q = 0; q < len; q += 2) { const float t = q / len, x = mixf(a.x, b.x, t), y = mixf(a.y, b.y, t), h = s ? 5 * (1 - t) + 1 : 3 + 2 * t; path({ { x, y }, { x - 1, y + h } }, 0x146030); path({ { x, y }, { x + 1, y + h - 1 } }, 0x2C9038); }
-        path({ a, b }, 0x68D048, 1);
-    }
-    oval(38, 35, 7, 7.5f, [](float u, float v, int x, int y) { return shadeOf(ballLight(u, v), { 0x3A1C08, 0x7A4418, 0xB87838, 0xE8B870 }, x, y); });
-    for (int e : { -1, 1 }) { disc(38.f + e * 3, 36, 2, 2, 0xFFFFFF); fillB(38 + e * 3, 36, 1, 2, 0x180808); dot1(38 + e * 5, 32, 0x180808); dot1(38 + e * 2, 32, 0x180808); }
-    // and somebody has left a towel
-    area({ { 45, 81 }, { 58, 81 }, { 55, 88 }, { 41, 88 } }, 0xF8F8F8); for (int i = 0; i < 3; i++) area({ { 47.f + i * 4, 81 }, { 49.f + i * 4, 81 }, { 46.f + i * 4, 88 }, { 44.f + i * 4, 88 } }, 0xE03050);
+    grandSpider(35, 45, 7.8f, { COAL, BRASS, 0xF4D078, 0 });
+    path({ { 35, 24 }, { 35, 71 } }, 0x04060A);              // where the two doors meet
 }
-static void backOld() {                                      // the first one
-    fillB(4, 4, KW - 8, KH - 8, 0x7A1420);
-    ClipTo k({ 5, 5, KW - 10, KH - 10 });
-    for (int j = 5; j < KH - 5; j++) for (int i = 5; i < KW - 5; i++) {
-        const float x = i - 35.f, y = j - 47.5f, a = atan2f(y, x) / TAU * 12, l = hypotf(x, y), f = fabsf(a - floorf(a + .5f)), sag = 1 - .16f * (1 - 4 * f * f);
-        float ring = l / sag / 9.5f; ring -= floorf(ring);
-        dot1(i, j, f * l * .52f < .5f || ring * 9.5f < 1.05f ? 0xE8C8B8 : 0x9A1C2A);
+static void backVacation() {                                 // the shirt of a dentist
+    static const u32 LEAF = 0x146C48, YOUNG = 0x3CB060, VEIN = 0xA0E890;
+    cover([](int x, int y) { return shadeOf(.5f + .3f * sinf(x * .2f) * cosf(y * .13f) + (y - 48) / 200.f, { 0x0C4C74, 0x1478A0, 0x28A0B8 }, x, y); });
+    // palm leaves: a stem, and feathers on both sides of it
+    auto leaf = [](PV a, PV b, float wide) {
+        const float len = hypotf(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+        for (float q = 2; q < len; q += 2.4f) { const float t = q / len, w = wide * sinf(t * 2.7f + .35f); for (int e : { -1, 1 }) path({ { a.x + ux * q, a.y + uy * q }, { a.x + ux * (q + w * .7f) - uy * w * e, a.y + uy * (q + w * .7f) + ux * w * e } }, e < 0 ? LEAF : YOUNG, 1, KMID); }
+        path({ a, b }, VEIN, 1, KMID);
+    };
+    static const PV STEM[][2] = { { { 37, 30 }, { 62, 4 } }, { { 38, 38 }, { 66, 32 } }, { { 38, 58 }, { 66, 63 } }, { { 37, 66 }, { 61, 91 } }, { { 36, 26 }, { 40, 4 } }, { { 36, 70 }, { 41, 91 } } };
+    for (auto& s : STEM) leaf(s[0], s[1], 8);
+    auto flower = [](float cx, float cy, float r, bool pink) {
+        for (int y = (int)(cy - r); y <= cy + r; y++) for (int x = (int)(cx - r); x <= cx + r; x++) {
+            const float u = x - cx, v = y - cy, l = hypotf(u, v) / r, a = atan2f(u, -v) / TAU * 5, f = fabsf(a - floorf(a + .5f)), edge = .98f - 1.5f * f * f - (f < .05f ? .08f : 0);
+            if (l > edge) continue; const float k = l / edge;
+            dot1(x, y, k > .86f ? (pink ? 0xFFB8C8u : 0xFFFFFFu) : f > .43f ? (pink ? 0xA81848u : 0xE0A860u) : pink ? shadeOf(k, { 0x8C1040, 0xE02860, 0xF85888 }, x, y) : shadeOf(k, { 0xE04830, 0xFFD070, 0xFFF4D8 }, x, y));
+        }
+        path({ { cx, cy }, { cx + 3, cy - 4 } }, 0xFFF080); fillB((int)cx + 3, (int)cy - 5, 2, 2, 0xFFC020);
+    };
+    flower(12, 17, 9, true); flower(58, 17, 9, true); flower(12, 78, 9, true); flower(58, 78, 9, true);
+    flower(35, 13, 7, false); flower(35, 83, 7, false); flower(7, 48, 7, false); flower(63, 48, 7, false);
+    grandSpider(35, 44, 7, { 0xFFF4D8, 0x181018, 0x9890B0, 0xF85888 });
+}
+static void backOld() {                                      // two of the same family, who do not look at each other
+    static const u32 RED = 0xB01828, DARK = 0x7C0C1C, PALE = 0xFFF4EC;
+    cover([](int x, int y) {
+        const Quarter q = quarter(x, y);
+        if (q.e == 1 || q.e == 6) return PALE; if (q.e == 0) return RED;
+        if (q.e < 6) { const int a = abs((q.along + 3) % 6 - 3), b = abs(q.e * 2 - 7) / 2; return a + b == 2 || a + b == 0 ? PALE : RED; }
+        const int row = (43 - q.dy) / 5, i = (q.dx + (row & 1) * 5) % 10 - 5, j = (43 - q.dy) % 5; const float l = hypotf((float)i, (float)j);   // scales, one row over the other
+        return l > 4.2f && l < 5.4f ? PALE : l < 1.5f ? PALE : l < 3 ? DARK : RED;
+    });
+    for (int f : { -1, 1 }) {
+        const float cy = 47.5f + f * 18.5f;
+        disc(35, cy, 20, 20, PALE); disc(35, cy, 19, 19, RED); disc(35, cy, 17.6f, 17.6f, PALE);
     }
-    for (int j = -5; j <= 5; j++) for (int i = -4; i <= 4; i++) if (i * i * 1.4f + j * j < 22) dot1(35 + i, 48 + j, 0x140A0C);
-    for (int e : { -1, 1 }) for (int n = 0; n < 4; n++) for (int t = 0; t < 9; t++) dot1(35 + e * (4 + t), 48 - 6 + n * 4 + (n < 2 ? -1 : 1) * (t < 4 ? t : 7 - t) * (n % 3 ? 1 : 2) / 2, 0x140A0C);
+    fillB(20, 46, 31, 4, RED); fillB(18, 47, 35, 2, PALE);
+    for (int f : { -1, 1 }) {
+        const float cy = 47.5f + f * 18.5f;
+        disc(35, cy, 16.6f, 16.6f, 0x5C0814);
+        grandSpider(35, cy, 5, { 0x5C0814, PALE, 0xFFFFFF, 0 }, f < 0 ? 1 : -1);
+    }
 }
 
 // ------------------------------------------------------------------ the list
 struct CardBack { const char* name; void (*paint)(); };
 static const CardBack CARD_BACKS[] = {
     { "Night Shift", backNight }, { "Hourglass", backHourglass }, { "It Sees You", backFace }, { "Good Rug", backRug },
-    { "Casino", backCasino }, { "Flypaper", backFlypaper }, { "Grandma Is Up", backWindow }, { "Caught", backCaught },
-    { "Aunt's Sweater", backSweater }, { "Drain, 3 AM", backDrain }, { "Number VIII", backTarot }, { "One Noticed", backMany },
-    { "The Tenant", backSkull }, { "Doors", backDoor }, { "Vacation", backVacation }, { "The Old One", backOld } };
+    { "Casino", backCasino }, { "Flypaper", backFlypaper }, { "Grandma's Doily", backDoily }, { "Caught", backCaught },
+    { "Aunt's Sweater", backSweater }, { "Pompeii", backMosaic }, { "Number VIII", backTarot }, { "One Noticed", backMany },
+    { "The Tenant", backSkull }, { "Going Down", backDoor }, { "Vacation", backVacation }, { "The Old Ones", backOld } };
 static_assert(sizeof CARD_BACKS / sizeof *CARD_BACKS == SPI_BACKS, "SPI_BACKS in state.h counts the backs");
 
 static void trimCard(u32* q) {                               // the dark edge and the round corners that every card has
