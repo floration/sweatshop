@@ -65,7 +65,7 @@ struct Game {
     void worldMesh(Mesh& m) { m.clear(); if (level) Park::mesh(W, m); else Yard::mesh(W, m); newWorld = false; }
     void go(int s) {
         station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = buffer = 0; footStick = false; place(0, 0.9f); cur = 0; spotBall = -1; mine = 0;
-        const float T[3][2] = { { 6, 4 }, { 7.2f, 4.12f }, { 7.2f, 3.88f } }; for (int i = 0; i < 3; i++) put(1 + i, V(T[i][0], (float)W.P.radius, T[i][1])); snprintf(toast, sizeof toast, "%s", S.name); label = 2; lastSurf = W.groundSurf(W.balls[0].p.x, W.balls[0].p.z); sw = Kick(); charging = false; W.sole.on = false; for (int i = 0; i < 2; i++) foot[i] = pfoot[i] = pos + right() * (i ? 0.11f : -0.11f) + V(0, 0.04f, 0); prev = W.balls; trail.clear();
+        const float T[3][2] = { { 6, 4 }, { 7.2f, 4.12f }, { 7.2f, 3.88f } }; for (int i = 0; i < 3; i++) put(1 + i, V(T[i][0], (float)W.P.radius, T[i][1])); snprintf(toast, sizeof toast, "%s", S.name); label = 2; lastSurf = W.groundSurf(W.balls[0].p.x, W.balls[0].p.z); sw = Kick(); charging = false; W.sole.on = false; standStill(); prev = W.balls; trail.clear();
     }
     void put(int i, vec3 p) { Ball& b = W.balls[i]; quat q = b.q; memset(&b, 0, sizeof b); b.q = q; b.p = D(p); b.sqN = b.tn = D(0, 1, 0); b.hit.surf = -1; if (i < (int)prev.size()) prev[i] = b; }
     void place(int i, float ahead) { vec3 p = pos + fwd() * ahead; Bounds o = boundsOf(level); p.x = clampf(p.x, o.x0 + 0.3f, o.x1 - 0.3f); p.z = clampf(p.z, o.z0 + 0.3f, o.z1 - 0.3f); p.y = Yard::floorAt(W, p, 1.0f) + (float)W.P.radius + 0.001f; put(i, p); }
@@ -160,7 +160,7 @@ struct Game {
     static void stick(float& x, float& y, float dead, float curve) { float l = sqrtf(x * x + y * y); if (l <= dead) { x = y = 0; return; } float k = clampf((l - dead) / (0.96f - dead), 0, 1); k = powf(k, curve) / l; x *= k; y *= k; }
     void tick(float dt, Pad in) {
         was = pad; stick(in.lx, in.ly, (float)K.deadzone, 1.15f); stick(in.rx, in.ry, (float)K.deadzone, 1); pad = in; now += dt; label = tmax(0.0f, label - dt);
-        ppos = pos; pyaw = yaw; ppitch = pitch; pfoot[0] = foot[0]; pfoot[1] = foot[1]; prev = W.balls; for (Net& n : W.net) n.mark(); for (Knock& k : knock) k.t += dt;
+        ppos = pos; pyaw = yaw; ppitch = pitch; for (int i = 0; i < 2; i++) { pfoot[i] = foot[i]; pfootPitch[i] = footPitch[i]; ptoe[i] = toe[i]; pfootYaw[i] = footYaw[i]; } prev = W.balls; for (Net& n : W.net) n.mark(); for (Knock& k : knock) k.t += dt;
         auto hitB = [&](bool Pad::* m) { return pad.*m && !(was.*m); };
         if (hitB(&Pad::left)) { go(station - 1); return; } if (hitB(&Pad::right)) { go(station + 1); return; } if (hitB(&Pad::up)) { view = !view; trail.clear(); } if (hitB(&Pad::down)) { slow = !slow; }
         if (hitB(&Pad::x)) { place(cur, 0.8f); sw = Kick(); } if (hitB(&Pad::y)) { place(cur, 1.3f); W.balls[cur].p.y += 2.0; prev[cur] = W.balls[cur]; W.balls[cur].v = D(vel); sw = Kick(); }
@@ -204,19 +204,7 @@ struct Game {
         if (A) { for (const Heard& h : him.heard) { from(h.p, at, pan); A->play(h.id, h.gain * at, h.rate, pan); } if (him.sayNow >= 0 && him.voice.ready) { from(him.eyeMid, at, pan); A->play(him.voice.line[him.sayNow], 0.95f * at, 1, pan); } } him.heard.clear(); him.sayNow = -1;
     }
 
-    // where the boots are: a running cycle, unless one of them has something to do
-    void feet(float dt) {
-        float sp = len(vel), cad = 0.95f + 0.15f * sp, duty = lerpf(0.62f, 0.38f, clampf(sp / 7, 0, 1)), half = tmin(0.52f, sp * duty / cad * 0.5f), go = clampf(sp / 1.2f, 0, 1); float old = phase; phase += cad * dt * (sp > 0.2f ? 1.0f : 0); vec3 md = sp > 0.1f ? vel * (1 / sp) : fwd(); float R = (float)W.P.radius;
-        for (int i = 0; i < 2; i++) {
-            float p = phase + i * 0.5f; p -= floorf(p); float s, lift = 0; if (p < duty) s = 1 - 2 * p / duty; else { float u = (p - duty) / (1 - duty); s = -1 + 2 * smooth(0, 1, u); lift = sinf(PI * u) * (0.05f + 0.022f * sp) * go; }
-            vec3 t = pos + right() * (i ? 0.12f : -0.12f) + md * (s * half * go) + V(0, 0.04f + lift, 0); float k = 30, fp = p >= duty ? -0.5f * lift * 3 : 0;
-            if (soling && i == lastFoot) { t = F(ball().p) + V(0, R + 0.045f, 0) - fwd() * 0.05f; k = 45; fp = 0.25f; }
-            if (sw.kind && sw.foot == i) { vec3 c = F(sw.c); float ext = fabsf(dot(c, fwd())) * 0.14f + fabsf(dot(c, right())) * 0.05f; vec3 at = F(ball().p) + c * (R + ext); at.y = tmax(at.y, pos.y + 0.05f);
-                if (!sw.done) { t = mix(pfoot[i], at, smooth(0, 1, sw.t / sw.pre)); k = 200; } else { float u = (sw.t - sw.pre) / sw.post; vec3 through = pos + flat(foot[i] - pos) - c * (sw.kind == KICK ? 0.03f : 0.008f) + V(0, 0.1f + (sw.kind == PUSH ? 0 : 0.35f * sinf(PI * clampf(u, 0, 1))), 0); t = mix(through, t, smooth(0.4f, 1, u)); k = 40; } }
-            foot[i] = foot[i] + vel * dt; foot[i] = mix(t, foot[i], expf(-k * dt)); footPitch[i] = damp(footPitch[i], fp, 25, dt); vec3 o = foot[i] - pos; if (len(o) > 1.15f) foot[i] = pos + o * (1.15f / len(o));
-        }
-        if (A && sp > 1 && floorf(old * 2) != floorf(phase * 2)) A->play(S_STEP, 0.10f + 0.02f * sp, 0.9f + 0.2f * hashf((int)(phase * 2), 3, 5));
-    }
+#include "feet.inc"
 
     // ------------------------------------------------------------------ the settings panel. Works with the pad, and with the arrow keys if there is none
     void menuMove(int dy, int dx, bool reset, float dt) {

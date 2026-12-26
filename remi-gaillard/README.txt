@@ -104,7 +104,9 @@ the picture afterwards: no bloom, no blur, no screen space effects.
   ball       32 stitched leather panels. Color, normal, roughness, occlusion
              and height maps are made on the graphics card when the game starts
   boots      black leather with a red heel, sewn panels, laces, a folded tongue
-             and twelve studs. Only the boots are drawn, no legs. No brands
+             and twelve studs. Only the boots are drawn, no legs. No brands.
+             A boot that is down stays put: heel first, then flat, then it
+             bends at the ball of the foot as the heel lifts off
   shadows    the level's shadow map is drawn once when it loads, the ball and
              the player get soft shadows of their own
 
@@ -122,13 +124,14 @@ are used.
 If a file obj\autotest exists, build.bat also runs the self-test: physics
 against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
-guy it only checks the man with the book.
+guy it only checks the man with the book, with steps only how the boots step.
 
   src\ball.h      the physics, nothing else in it
   src\net.h       the goal nets
   src\yard.h      the training ground
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
+  src\feet.inc    how the boots step, roll and bend (and shaders\bend.glsl)
   src\boot.h      the shape of the boots (seams and leather: shaders\boot.glsl)
   src\guy.h       the man with the book: poses, moods, book, can, spilled drink
   src\sculpt.h    his shape, made from formulas at startup

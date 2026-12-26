@@ -52,12 +52,13 @@ call :unlock remi-gaillard_prebuilt.exe
 copy /y remi-gaillard.exe remi-gaillard_prebuilt.exe >nul || (echo BUILD FAILED: could not copy remi-gaillard_prebuilt.exe & exit /b 1)
 rem Developer self-test: only when obj\autotest exists (obj\ is never committed). Checks the physics and the dribbling, then
 rem saves pictures in test_results\. With the word physics in that file, only the checks, without a window;
-rem with the word guy, only the man with the book.
+rem with the word guy, only the man with the book; with the word steps, only how the boots step.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   set "PART="
   findstr /c:"physics" obj\autotest >nul && set "PART=--physics"
   findstr /c:"guy" obj\autotest >nul && set "PART=--guy"
+  findstr /c:"steps" obj\autotest >nul && set "PART=--steps"
   call start "" /wait /belownormal remi-gaillard.exe --test %%PART%%
   type test_results\log.txt
 )

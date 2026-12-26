@@ -1,5 +1,6 @@
 // the boot's leather: which piece is sewn onto which, the padding and the stitches. p is a place on the boot in meters, see src/boot.h
 float bFade(float px, float size) { return clamp(1.6 - px / size * 2.2, 0.0, 1.0); }      // something this small is gone once a pixel is bigger
+float bFold = 0.0;      // how much the boot is bent right now, 0 to 1: the creases get deeper
 float mid(float z) { return -(z - 0.02) * 0.075; }
 float gap(vec3 p) {      // distance to the gap under the laces
     if (p.z < 0.0 || p.y < 0.010) return 1.0; float x = p.x - mid(p.z), w = mix(0.0125, 0.0080, clamp((p.z - 0.02) / 0.070, 0.0, 1.0));
@@ -37,7 +38,7 @@ float relief(vec3 p, int part, float px) {
     if (g < 0.0) return h * 0.4;                                                     // the tongue underneath
     float stay = 1.0 - step2(g - STAY); h += stay * 0.0011 + (1.0 - step2(c)) * 0.0009 * (1.0 - stay) + (1.0 - step2(q)) * 0.0008;
     if (onToe(p)) h += 0.0015 * (1.0 - exp(-quilt(p).x / 0.0022)) * smoothstep(0.0, 0.004, quarter(p)) * smoothstep(0.0, 0.012, p.y);
-    float bend = exp(-pow((p.z - 0.082 - 0.35 * (p.y - 0.02)) / 0.016, 2.0)) * smoothstep(0.0, 0.010, g - STAY) * smoothstep(-0.012, 0.0, p.y); h += bend * (fbm(vec2(p.z * 420.0 + p.y * 160.0, p.y * 60.0)) - 0.5) * 0.0011;      // creases where the foot bends
+    float bend = exp(-pow((p.z - 0.082 - 0.35 * (p.y - 0.02)) / 0.016, 2.0)) * smoothstep(0.0, 0.010, g - STAY) * smoothstep(-0.012, 0.0, p.y); h += bend * (fbm(vec2(p.z * 420.0 + p.y * 160.0, p.y * 60.0)) - 0.5) * (0.0011 + 0.0022 * bFold);      // creases where the foot bends
     return h + thread(p, px) * 0.00030 * bFade(px, 0.0009);
 }
 // color, shine and dirt of every part

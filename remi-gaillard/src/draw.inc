@@ -8,13 +8,13 @@
         Caster k; memset(&k, 0, sizeof k); k.a[0] = p.x; k.a[1] = p.y; k.a[2] = p.z; k.a[3] = R; f.cast.push_back(k);
     }
     // only the boots are drawn (boot.h). The rest of the player is a shadow on the grass
-    void drawBoots(FrameDesc& f, vec3 P, vec3 R, vec3 F_, const vec3* ft) {
+    void drawBoots(FrameDesc& f, vec3 P, vec3 Rh, vec3 Fh, const vec3* ft, float al) {
         for (int i = 0; i < 2; i++) {
-            float fp = footPitch[i]; vec3 bf = norm(F_ * cosf(fp) + V(0, sinf(fp), 0)), ax[3] = { R, cross(R, bf) * -1.0f, bf }; if (ax[1].y < 0) ax[1] = -ax[1];
-            { const vec3 X = R * (i ? 1.0f : -1.0f); const float M[16] = { X.x, X.y, X.z, ft[i].x, ax[1].x, ax[1].y, ax[1].z, ft[i].y, bf.x, bf.y, bf.z, ft[i].z, 0, 0, 0, 0 }; memcpy(f.boot[i], M, sizeof M); }
-            for (int k = 0; k < 2; k++) { vec3 c = ft[i] + bf * (k ? 0.10f : -0.04f) + V(0, 0.04f, 0); const float pr[4] = { c.x, c.y, c.z, 0.08f }; memcpy(f.press[4 + i * 2 + k], pr, 16); }
-            vec3 an = ft[i] - bf * 0.055f + ax[1] * 0.05f, hip = P + V(0, 0.90f, 0) + R * (i ? 0.095f : -0.095f) - F_ * 0.04f, d = hip - an; float l = len(d), a = 0.45f, b = 0.45f, L = tmin(l, a + b - 0.002f), x = (a * a - b * b + L * L) / (2 * L), y = sqrtf(tmax(0.0f, a * a - x * x)); vec3 u = d * (1 / tmax(l, 1e-4f)), kn = norm(F_ - u * dot(F_, u)), knee = an + u * (x * l / L) + kn * y;
-            auto cap = [&](vec3 A_, vec3 B_, float r) { Caster k; memset(&k, 0, sizeof k); k.a[0] = A_.x; k.a[1] = A_.y; k.a[2] = A_.z; k.a[3] = r; k.b[3] = 2; k.c[0] = B_.x; k.c[1] = B_.y; k.c[2] = B_.z; f.cast.push_back(k); }; cap(ft[i] - bf * 0.06f, ft[i] + bf * 0.13f, 0.045f); cap(an, knee, 0.055f); cap(knee, hip, 0.09f);
+            const float fp = lerpf(pfootPitch[i], footPitch[i], al), tb = lerpf(ptoe[i], toe[i], al), yw = pfootYaw[i] + wrapAngle(footYaw[i] - pfootYaw[i]) * al; const vec3 F_ = V(sinf(yw), 0, -cosf(yw)), R = V(cosf(yw), 0, sinf(yw)); auto on = [&](float y, float z) { return bootPoint(ft[i], yw, fp, tb, y, z); }; vec3 bf = norm(F_ * cosf(fp) + V(0, sinf(fp), 0)), ax[3] = { R, cross(R, bf) * -1.0f, bf }; if (ax[1].y < 0) ax[1] = -ax[1];
+            { const vec3 X = R * (i ? 1.0f : -1.0f); const float M[16] = { X.x, X.y, X.z, ft[i].x, ax[1].x, ax[1].y, ax[1].z, ft[i].y, bf.x, bf.y, bf.z, ft[i].z, tb, 0, 0, 0 }; memcpy(f.boot[i], M, sizeof M); }
+            for (int k = 0; k < 2; k++) { vec3 c = on(0, k ? 0.11f : -0.04f) + V(0, 0.04f, 0); const float pr[4] = { c.x, c.y, c.z, 0.08f }; memcpy(f.press[4 + i * 2 + k], pr, 16); }
+            vec3 an = ft[i] - bf * 0.055f + ax[1] * 0.05f, hip = P + V(0, 0.90f, 0) + Rh * (i ? 0.095f : -0.095f) - Fh * 0.04f, d = hip - an; float l = len(d), a = 0.45f, b = 0.45f, L = tmin(l, a + b - 0.002f), x = (a * a - b * b + L * L) / (2 * L), y = sqrtf(tmax(0.0f, a * a - x * x)); vec3 u = d * (1 / tmax(l, 1e-4f)), kn = norm(F_ - u * dot(F_, u)), knee = an + u * (x * l / L) + kn * y;
+            auto cap = [&](vec3 A_, vec3 B_, float r) { Caster k; memset(&k, 0, sizeof k); k.a[0] = A_.x; k.a[1] = A_.y; k.a[2] = A_.z; k.a[3] = r; k.b[3] = 2; k.c[0] = B_.x; k.c[1] = B_.y; k.c[2] = B_.z; f.cast.push_back(k); }; cap(on(0, -0.06f), on(0, 0.07f), 0.045f); cap(on(0, 0.07f), on(0, 0.13f), 0.040f); cap(an, knee, 0.055f); cap(knee, hip, 0.09f);
         }
         Caster k; memset(&k, 0, sizeof k); vec3 A_ = P + V(0, 1.0f, 0), B_ = P + V(0, 1.35f, 0); k.a[0] = A_.x; k.a[1] = A_.y; k.a[2] = A_.z; k.a[3] = 0.19f; k.b[3] = 2; k.c[0] = B_.x; k.c[1] = B_.y; k.c[2] = B_.z; f.cast.push_back(k); k.b[3] = 0; k.a[1] = P.y + 1.68f; k.a[3] = 0.12f; f.cast.push_back(k);
     }
@@ -34,7 +34,7 @@
         vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), sp = len(vel), ph = phase * 4 * PI; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); float bk = (float)K.bob * clampf(sp / 6, 0, 1.2f);
         f.r = Rt; f.f = dirFrom(Y, T); f.u = cross(f.r, f.f); f.cam = P - Fh * 0.12f + V(0, 1.68f + sinf(ph) * 0.022f * bk, 0) + Rt * (sinf(ph * 0.5f) * 0.016f * bk); f.ty = tanf((float)K.fov * PI / 360); f.tx = f.ty * SW / SH;
         for (int i = 0; i < (int)W.balls.size(); i++) drawBall(f, W.balls[i], prev[i], al, i == 0);
-        vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft); drawNets(f, al); him.draw(f, al);
+        vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft, al); drawNets(f, al); him.draw(f, al);
 
         Ui u; u.v = &f.ui; u.W = SW; u.H = SH; const Col W1 = C(0.96f, 0.96f, 0.93f), W2 = C(0.66f, 0.67f, 0.68f), ON = C(1, 0.82f, 0.30f), DK = C(0.05f, 0.06f, 0.08f, 0.72f); Ball& b = ball(); const char* KEY[2][4] = { { "RT", "LT", "LB", "RB" }, { "R2", "L2", "L1", "R1" } };
         if (view) {      // what the physics is doing, as arrows and numbers
