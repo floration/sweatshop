@@ -122,7 +122,29 @@ struct ScModel {
     }
 };
 
-struct ScPortrait { std::vector<u32> big, small_; };
+struct ScPortrait { std::vector<u32> big, small_, soft; };   // soft: before the colors were crushed. Only the newspaper prints from it
+// What a disk had room for: every portrait gets 10 colors of its own, and all that lies between them is a pattern of two
+struct ScCrush {
+    static const int COLORS = 10, STEPS = 4; C4 pal[COLORS];
+    static float off(C4 a, C4 b) { const float r = a.r - b.r, g = a.g - b.g, l = a.b - b.b; return .9f * r * r + 1.4f * g * g + .7f * l * l; }
+    static C4 punch(C4 c) { auto k = [](float v) { v = sat(v); return mixf(v, v * v * (3 - 2 * v), .85f); }; return { k(c.r), k(c.g), k(c.b), 1 }; }   // more contrast first
+    int nearest(C4 c) const { int b = 0; for (int i = 1; i < COLORS; i++) if (off(c, pal[i]) < off(c, pal[b])) b = i; return b; }
+    ScCrush(const std::vector<C4>& px) {
+        std::vector<C4> s; for (size_t i = 0; i < px.size(); i += 3) if (px[i].r + px[i].g + px[i].b > .03f) s.push_back(punch(px[i]));
+        pal[0] = { 0, 0, 0, 1 }; std::vector<float> d(s.size()); for (size_t i = 0; i < s.size(); i++) d[i] = off(s[i], pal[0]);
+        for (int k = 1; k < COLORS; k++) { size_t m = 0; for (size_t i = 1; i < s.size(); i++) if (d[i] > d[m]) m = i; pal[k] = s.empty() ? pal[0] : s[m]; for (size_t i = 0; i < s.size(); i++) d[i] = std::min(d[i], off(s[i], pal[k])); }
+        for (int t = 0; t < 10; t++) { C4 sum[COLORS] = {}; int n[COLORS] = {}; for (auto& c : s) { const int k = nearest(c); sum[k].r += c.r; sum[k].g += c.g; sum[k].b += c.b; n[k]++; } for (int k = 1; k < COLORS; k++) if (n[k]) pal[k] = mulc(sum[k], 1.f / n[k]); }
+        for (auto& c : pal) { auto q = [](float v) { return floorf(sat(v) * 15 + .5f) / 15; }; c = { q(c.r), q(c.g), q(c.b), 1 }; }   // 4 bits for each of red, green and blue
+    }
+    u32 at(C4 c, int x, int y) const {                       // the best pair, and which of the two this dot gets
+        if (c.r + c.g + c.b < .02f) return 0; c = punch(c); int A = 0, B = 0, N = 0; float best = 99;
+        for (int a = 0; a < COLORS; a++) for (int b = a; b < COLORS; b++) {
+            const C4 p = pal[a], q = pal[b]; const float w = off(p, q); const float dr = q.r - p.r, dg = q.g - p.g, db = q.b - p.b, t = w < 1e-6f ? 0 : sat((.9f * (c.r - p.r) * dr + 1.4f * (c.g - p.g) * dg + .7f * (c.b - p.b) * db) / w); const int n = (int)(t * STEPS + .5f); const float k = n / (float)STEPS;
+            const float e = off(c, { p.r + dr * k, p.g + dg * k, p.b + db * k, 1 }) + (n && n < STEPS ? .035f * w : 0); if (e < best) { best = e; A = a; B = b; N = n; }
+        }
+        static const int M[4] = { 0, 2, 3, 1 }; const C4 o = M[(y & 1) * 2 + (x & 1)] < N ? pal[B] : pal[A]; return (u32)(o.r * 255 + .5f) << 16 | (u32)(o.g * 255 + .5f) << 8 | (u32)(o.b * 255 + .5f);
+    }
+};
 static C4 scSkinned(const ScModel& M, PHit h, V3 p, V3 n) {
     const ScFace& f = M.f; C4 a, b, c; float shine = .5f, tight = 26; auto three = [&](u32 x, u32 y, u32 z) { a = hex(x); b = hex(y); c = hex(z); };
     switch (h.m) {
@@ -154,20 +176,21 @@ static ScPortrait scPortrait(int id) {
     std::vector<C4> px((size_t)N * N / 2);
     pRows(N, [&](int y) {
         for (int x = 0; x < N / 2; x++) {
-            C4 sum = { 0, 0, 0, 1 };
+            C4 sum = { 0, 0, 0, 1 }; int hits = 0;
             for (int s = 0; s < S * S; s++) {
                 V3 p = { (x + (s % S + .5f) / S) / (N / 2) * span, mid + span - (y + (s / S + .5f) / S) / (N / 2) * span, 1.3f }; const float k = 1 + (p.x * p.x + p.y * p.y) * .0f; (void)k; bool hit = false; PHit h = {};
                 for (int i = 0; i < 90 && p.z > -.9f; i++) { h = M.at(p, false); if (h.d < .006f) { hit = true; break; } p.z -= h.d * .82f; }
-                if (!hit) continue;
+                if (!hit) continue; hits++;
                 for (int i = 0; i < 3; i++) p.z -= fine(p).d * .8f;   // down to the wart
                 h.m = M.at(p, false).m; const C4 c = satc(scSkinned(M, h, p, pNormal(fine, p, .005f))); sum.r += c.r; sum.g += c.g; sum.b += c.b;
             }
-            px[(size_t)y * (N / 2) + x] = mulc(sum, 1.f / (S * S));
+            px[(size_t)y * (N / 2) + x] = hits * 2 < S * S ? C4{ 0, 0, 0, 1 } : mulc(sum, 1.f / hits);   // a hard edge against the black
         }
     });
     auto at = [&](int x, int y) { return px[(size_t)y * (N / 2) + (x < N / 2 ? N / 2 - 1 - x : x - N / 2)]; };
-    for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) o.big[(size_t)y * N + x] = bDither(at(x, y), x < N / 2 ? N - 1 - x : x, y);
+    const ScCrush few(px); o.soft.assign((size_t)N * N, 0); pRows(N, [&](int y) { for (int x = N / 2; x < N; x++) o.big[(size_t)y * N + x] = o.big[(size_t)y * N + N - 1 - x] = few.at(at(x, y), x, y); });
+    for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) o.soft[(size_t)y * N + x] = bDither(at(x, y), x < N / 2 ? N - 1 - x : x, y);
     const int T = SC_THUMB; o.small_.assign((size_t)T * T, 0);   // the small one shows the face, without the shoulders
-    const int from = 14, size = N - 28; for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) { C4 c = { 0, 0, 0, 1 }; int n = 0; for (int j = from + y * size / T; j < from + (y + 1) * size / T; j++) for (int i = from + x * size / T; i < from + (x + 1) * size / T; i++) { const C4 q = at(i, j); c.r += q.r; c.g += q.g; c.b += q.b; n++; } o.small_[(size_t)y * T + x] = bDither(mulc(c, 1.12f / std::max(1, n)), x, y); }
+    const int from = 14, size = N - 28; for (int y = 0; y < T; y++) for (int x = 0; x < T; x++) { C4 c = { 0, 0, 0, 1 }; int n = 0; for (int j = from + y * size / T; j < from + (y + 1) * size / T; j++) for (int i = from + x * size / T; i < from + (x + 1) * size / T; i++) { const C4 q = at(i, j); c.r += q.r; c.g += q.g; c.b += q.b; n++; } o.small_[(size_t)y * T + x] = few.at(satc(mulc(c, 1.12f / std::max(1, n))), x, y); }
     return o;
 }
