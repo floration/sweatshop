@@ -13,19 +13,22 @@ def limb(P, r, n=5):  # through the joints, thick as given at each of them, roun
     for p, q in ((P[0], r[0]), (P[-1], r[-1])): ball(p, q, C['skin'], 14)
 def wrist(): tube([(-.004, 0, -.13), (-.004, 0, -.17), (-.006, -.001, -.205), (-.010, -.001, -.235)], [(.034, .040), (.034, .041), (.032, .044), (.030, .052)], C['skin'], 18, up=(0, 1, 0))
 
+def back(P, r):  # the solid middle of the hand, one flat rounded block from the wrist to the knuckles. The fingers only start at its end: with a tube for each of them from the wrist on they look like sausages
+    tube(P, r, C['skin'], 28, up=(0, 1, 0)); ball(P[-1], (r[-1][0], r[-1][1], .020), C['skin'], 28)
+
 def fist():
-    wrist(); cx, cz = .028, -.290; at = lambda a, r, y: (cx + r * math.cos(math.radians(a)), y, cz + r * math.sin(math.radians(a)))
+    wrist(); back([(-.006, 0, -.165), (-.012, 0, -.205), (-.019, .001, -.235), (-.025, .001, -.262), (-.029, 0, -.282)], [(.034, .041), (.031, .050), (.029, .060), (.027, .066), (.024, .065)]);cx, cz = .028, -.290; at = lambda a, r, y: (cx + r * math.cos(math.radians(a)), y, cz + r * math.sin(math.radians(a)))
     ball((-.022, .002, -.252), (.025, .056, .046), C['skin'], 20)
     for y, r, up, turn in ((-.0500, .0190, .000, 0), (-.0165, .0196, -.003, 4), (.0165, .0188, .000, 2), (.0480, .0168, .006, -6)):      # index to little finger
-        k = (-.033, y, -.283 + up); limb([(-.014, y * .62, -.205), (-.026, y * .86, -.245), k], [.021, .0215, r * 1.12])      # the back of the hand up to the knuckle
+        k = (-.033, y, -.283 + up)      # the knuckle
         limb([k, at(222, .0520, y), at(270 + turn, .0530, y), at(312 + turn, .0475, y * .99), at(350 + turn, .0480, y * .98), at(388 + turn, .0425, y * .97)], [r * 1.12, r * 1.02, r * 1.04, r * .97, r * .96, r * .84])
     # the thumb: from the ball at the wrist over the pole, then across the tips of the index and middle finger. A hair of air to both, or they melt together
     ball((-.008, -.038, -.230), (.026, .027, .034), C['skin'], 18); limb([(-.010, -.038, -.216), (.012, -.060, -.226), (.046, -.066, -.230), (.081, -.055, -.236), (.102, -.030, -.268)], [.0225, .0225, .0210, .0200, .0165])
 
 def relaxed():
-    wrist(); ball((.002, .002, -.258), (.023, .057, .050), C['skin'], 20)
-    for y, y1, l, r, b in ((-.0520, -.064, .090, .0168, 0), (-.0175, -.025, .102, .0174, 5), (.0175, .021, .094, .0166, 10), (.0500, .066, .075, .0148, 16)):      # they spread a little, so there is air between them
-        up = .012 if l < .08 else .003 if l < .09 else 0; k = np.array([.006, y, -.296 + up]); limb([(-.002, y * .62, -.205), (.004, y * .86, -.250), tuple(k)], [.021, .0215, r * 1.10]); P = [k]
+    wrist(); back([(-.004, 0, -.165), (-.003, 0, -.205), (.000, .001, -.238), (.003, .001, -.270), (.005, .001, -.294)], [(.034, .041), (.031, .051), (.029, .062), (.027, .068), (.023, .067)])
+    for y, y1, l, r, b in ((-.0500, -.060, .073, .0182, 0), (-.0168, -.023, .083, .0188, 5), (.0168, .020, .077, .0180, 10), (.0490, .063, .060, .0162, 16)):      # they spread a little, so there is air between them
+        up = .012 if l < .065 else .003 if l < .075 else 0; k = np.array([.006, y, -.300 + up]); P = [k]
         for part, bend in ((.44, 10 + b), (.31, 30 + b), (.25, 46 + b)): a = math.radians(bend); P.append(P[-1] + np.array([-math.sin(a) * l * part, (y1 - y) * part, -math.cos(a) * l * part]))      # every joint bends a little more
         limb([tuple(p) for p in P], [r * 1.10, r * 1.03, r * .97, r * .82])
     ball((-.004, -.040, -.236), (.024, .026, .036), C['skin'], 18); limb([(-.002, -.038, -.220), (-.012, -.066, -.242), (-.026, -.090, -.268), (-.036, -.104, -.300)], [.0225, .0220, .0195, .0160])

@@ -323,7 +323,7 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.290), (.060, -.283), (.090, -.262), (.106, -.232), (.114, -.200), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
     def foot(): ball((0, -.045, -.015), (.112, .178, .078), C[boot], 26); ball((0, 0, 0), (.108, .104, .085), C[boot], 22); ball((0, -.043, -.063), (.100, .162, .032), C['black'], 26)      # turns round the ankle, .225 below the knee
     def uarm(): capsule(-.21, .080, 0, .098, coat)
-    def fore(): capsule(-.15, .073, 0, .0735, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
+    def fore(): capsule(-.15, .073, 0, .063, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
     def farmR():  # a fist: the pole goes through at (.028, y, -.29), thumb in front (-y), palm toward the body (+x)
         fore(); Hd.put('fist', skin)
     def farmL():  # open and relaxed, palm toward the body (-x), thumb in front
