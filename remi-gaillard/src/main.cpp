@@ -1,5 +1,5 @@
 // remi-gaillard - a first-person football game for two analog sticks. Raw C++17 + Vulkan + Win32, no libraries.
-#include "film.h"
+#include "goals.h"
 #include <xinput.h>
 
 static const char* NAME = "remi-gaillard";
@@ -63,7 +63,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     R.init(g_wnd, hi, !test, 360, ballPrint()); { Mesh m; Boot(m).build(); R.setBoot(m); LOG("boot: %d triangles", (int)m.size() / 3); }
     { LARGE_INTEGER q, a, b; QueryPerformanceFrequency(&q); QueryPerformanceCounter(&a); Mesh m; guy::build(m, 3); R.setMan(1, m); const int few = (int)m.size() / 3; guy::build(G.body); R.setMan(0, G.body); QueryPerformanceCounter(&b); LOG("the man with the book: %d triangles, %d from far away, made in %.0f ms", (int)G.body.size() / 3, few, (b.QuadPart - a.QuadPart) * 1000.0 / q.QuadPart); }
     if (!test) { G.init(&A); A.init((float)G.K.volume); G.him.voice.start(); } auto world = [&]() { showLevel(R, G); }; world();
-    if (film) { static Film M(R, G, A, g_dir); M.run(); LOG(g_bad ? "FILM FAILED" : "film done"); R.shutdown(); fclose(g_log); return 0; }
+    if (film) { static Goals M(R, G, A, g_dir); if (strstr(cmd, "--film-goals")) M.reel(); else M.run(); LOG(g_bad ? "FILM FAILED" : "film done"); R.shutdown(); fclose(g_log); return 0; }
     if (test) { const bool step = strstr(cmd, "--steps") != 0; if (!step) guyShots(R, G, g_dir); if (!strstr(cmd, "--guy")) { strikeShots(R, G, g_dir); stepShots(R, G, g_dir); } if (!step && !strstr(cmd, "--guy")) shots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
 
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; double acc = 0; const double TICK = 1.0 / 120; Pad last, pend; float rep = 0; int dir0 = 0;

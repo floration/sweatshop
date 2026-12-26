@@ -53,7 +53,8 @@ copy /y remi-gaillard.exe remi-gaillard_prebuilt.exe >nul || (echo BUILD FAILED:
 rem Developer self-test: only when obj\autotest exists (obj\ is never committed). Checks the physics and the dribbling, then
 rem saves pictures in test_results\. With the word physics in that file, only the checks, without a window;
 rem with the word guy, only the man with the book; with the word steps, only how the boots step;
-rem with the word film, no checks but a video of shots at him, test_results\shooting_him.mp4.
+rem with the word film, no checks but a video of shots at him, test_results\shooting_him.mp4;
+rem with the word goals, a video of all kinds of strikes at goal, test_results\goals.mp4.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   set "PART="
@@ -61,9 +62,10 @@ if exist obj\autotest (
   findstr /c:"guy" obj\autotest >nul && set "PART=--guy"
   findstr /c:"steps" obj\autotest >nul && set "PART=--steps"
   findstr /c:"film" obj\autotest >nul && set "PART=--film"
+  findstr /c:"goals" obj\autotest >nul && set "PART=--film-goals"
   call start "" /wait /belownormal remi-gaillard.exe --test %%PART%%
   type test_results\log.txt
-  if exist test_results\shooting_him.mp4 for %%s in (test_results\shooting_him.mp4) do echo film: %%~zs bytes
+  for %%s in (test_results\*.mp4) do echo %%~nxs: %%~zs bytes
 )
 echo BUILD OK
 exit /b 0

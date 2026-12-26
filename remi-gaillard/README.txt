@@ -143,7 +143,9 @@ against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
 guy it only checks the man with the book, with steps only how the boots step.
 The word film makes a video of the man being shot at instead:
-test_results\shooting_him.mp4, with sound, using the encoder in Windows.
+test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
+word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
+tried many times with the normal inaccuracy, the nicest goal of each is filmed.
 
   src\ball.h      the physics, nothing else in it
   src\net.h       the goal nets
@@ -163,4 +165,5 @@ test_results\shooting_him.mp4, with sound, using the encoder in Windows.
                   guy.* the man
   src\tests.h     the self-test
   src\film.h      the video: scenes, cameras, mp4 writer
+  src\goals.h     the video of goals: finds the shots and films them
   src\main.cpp    window, controllers, main loop

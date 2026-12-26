@@ -68,12 +68,13 @@ struct Film {
         strcpy(R.shotPath, "*"); R.draw(f);
     }
     // plays a take from tick a to tick b. speed: how fast at a given tick. Every picture is the average of a few moments, like the shutter of a camera
-    template<class S> void shoot(const Take& T, int a, int b, const Cam& c, S speed) {
-        begin(T); int k = 0; for (; k < a; k++) { if (k == a - 12) G.A = &A; tick(T, k); } G.A = &A; const int N = 6; float acc = 0; const DWORD t0 = GetTickCount(); sum.resize(R.W * R.H * 3); rgb.resize(sum.size());
+    template<class S> void shoot(const Take& T, int a, int b, const Cam& c, S speed) { roll(a, b, [&] { begin(T); }, [&](int k) { tick(T, k); }, [&](float al, float u) { picture(c, al, u); }, speed); }
+    template<class B, class T_, class P, class S> void roll(int a, int b, B begin_, T_ tick_, P picture_, S speed) {
+        begin_(); int k = 0; for (; k < a; k++) { if (k == a - 12) G.A = &A; tick_(k); } G.A = &A; const int N = 6; float acc = 0; const DWORD t0 = GetTickCount(); sum.resize(R.W * R.H * 3); rgb.resize(sum.size());
         while (k < b) {
             std::fill(sum.begin(), sum.end(), 0.0f); const float step = speed(k) * 120 / mp.fps; A.pace = speed(k);
-            for (int i = 0; i < N; i++) { picture(c, acc, smooth(0, 1, (k - a + acc) / (b - a))); { copy.resize(R.W * R.H / 4 + 1); const __m128i* q = (const __m128i*)R.readback.p; for (int j = 0; j < R.W * R.H / 4; j++) _mm_storeu_si128((__m128i*)&copy[j], _mm_stream_load_si128((__m128i*)q + j)); } const u8* p = (const u8*)copy.data(); for (size_t j = 0, n = (size_t)R.W * R.H; j < n; j++) for (int q = 0; q < 3; q++) { const float v = p[j * 4 + q]; sum[j * 3 + q] += v * v; } acc += step * 0.6f / N; while (acc >= 1) { tick(T, k++); acc -= 1; } }
-            acc += step * 0.4f; while (acc >= 1) { tick(T, k++); acc -= 1; } for (size_t j = 0; j < rgb.size(); j++) rgb[j] = (u8)(sqrtf(sum[j] / N) + 0.5f); mp.frame(rgb); if (mp.frames % 30 == 0) LOG("  %d s of film, tick %d, %.1f s", (int)(mp.frames / 30), k, (GetTickCount() - t0) / 1000.0); while (mp.samples * mp.fps < mp.frames * Audio::RATE) { A.mixInto(mix_); mp.sound(mix_, Audio::N); }
+            for (int i = 0; i < N; i++) { picture_(acc, smooth(0, 1, (k - a + acc) / (b - a))); { copy.resize(R.W * R.H / 4 + 1); const __m128i* q = (const __m128i*)R.readback.p; for (int j = 0; j < R.W * R.H / 4; j++) _mm_storeu_si128((__m128i*)&copy[j], _mm_stream_load_si128((__m128i*)q + j)); } const u8* p = (const u8*)copy.data(); for (size_t j = 0, n = (size_t)R.W * R.H; j < n; j++) for (int q = 0; q < 3; q++) { const float v = p[j * 4 + q]; sum[j * 3 + q] += v * v; } acc += step * 0.6f / N; while (acc >= 1) { tick_(k++); acc -= 1; } }
+            acc += step * 0.4f; while (acc >= 1) { tick_(k++); acc -= 1; } for (size_t j = 0; j < rgb.size(); j++) rgb[j] = (u8)(sqrtf(sum[j] / N) + 0.5f); mp.frame(rgb); if (mp.frames % 30 == 0) LOG("  %d s of film, tick %d, %.1f s", (int)(mp.frames / 30), k, (GetTickCount() - t0) / 1000.0); while (mp.samples * mp.fps < mp.frames * Audio::RATE) { A.mixInto(mix_); mp.sound(mix_, Audio::N); }
         }
         G.A = 0; A.rollK = A.windK = 0; LOG("film: %.2f s, scene took %.1f s to make", mp.frames / (float)mp.fps, (GetTickCount() - t0) / 1000.0);
     }

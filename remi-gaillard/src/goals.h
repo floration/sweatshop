@@ -1,0 +1,91 @@
+// goals.h - with the word goals in obj\autotest: a reel of different strikes at goal, test_results\goals.mp4. A virtual player plays every kind of
+// shot many times on the sticks, with the normal inaccuracy, and the nicest one of each is filmed. Nothing helps the ball on its way.
+#pragma once
+#include "film.h"
+
+enum { STAND, JOG, SPRINT, VOLLEY, RUNVOLLEY };      // how it is played
+enum { CLEAN, CURL, SWERVE, POST, BAR };             // what is looked for
+enum { NONE_, BEHIND, NETCAM, CLOSE_, SIDE };        // the camera of the replay
+struct Shot {
+    const char* name; int lv; float x, z, tx; int kind; float ax, ay; int run, hold, want, cam;
+    float yaw = 0, dy = 0, vy = 0; u32 luck = 1; int struck = -1, line = -1, metal = -1; float v = 0, rpm = 0, score = -1, bow = 0; vec3 from = { 0, 0, 0 }, hitAt = { 0, 0, 0 }, in = { 0, 0, 0 };      // found by trying
+};
+struct Goals : Film {
+    std::vector<vec3> path; bool let = false; Goals(Renderer& r, Game& g, Audio& a, const char* d) : Film(r, g, a, d) {}
+    static float gz(int lv) { return lv ? -(Park::Z + 0.05f) : -(GOAL_Z + 0.06f); }
+    static float gw(int lv) { return lv ? 1.5f : GOAL_W; }
+    static float gh(int lv) { return lv ? 2.0f : GOAL_H; }
+    void start(const Shot& T) {
+        G.A = 0; G.pad = Pad(); const int was = G.level; if (have[T.lv]) { G.W = world[T.lv]; G.him = man[T.lv]; G.level = T.lv; } else { G.level = -1; G.enter(T.lv); world[T.lv] = G.W; man[T.lv] = G.him; have[T.lv] = true; } if (was != T.lv) G.newWorld = true;
+        G.go(T.lv ? Game::firstOf(1) : 0); G.K = Feel(); clearBalls(G); G.lastFoot = 0; G.cool = G.power = G.pace = G.speedAmt = G.shown = 0; G.wish = V(0, 0, 0); G.charging = G.soling = G.view = G.planted = G.early = G.backward = false; G.luck = T.luck; G.phase = G.bobT = 0; G.now = 0; G.aimX = G.aimY = 0; G.haveHit = false;
+        G.pos = G.ppos = V(T.x, 0, T.z); G.vel = V(0, 0, 0); G.yaw = G.pyaw = yawOf(V(T.tx, 0, gz(T.lv)) - G.pos) + T.yaw; G.pitch = G.ppitch = -0.22f; G.standStill(); const float R_ = (float)G.W.P.radius;
+        if (T.kind == STAND) G.put(0, G.pos + G.fwd() * 0.66f + G.right() * (T.ax < -0.5f ? 0.16f : 0.13f) + V(0, R_, 0)); else if (T.kind < VOLLEY) G.place(0, 0.8f);
+        else { G.put(0, G.pos + G.fwd() * 15.0f + G.right() * 2.0f + V(0, 1.0f, 0)); const vec3 to = flat(G.pos + G.right() * 0.15f - F(G.ball().p)); G.ball().v = D(norm(to) * 11.5f + V(0, 6.0f + T.vy, 0)); G.ball().asleep = false; G.prev = G.W.balls; }
+        s0 = G.strikes; path.clear(); let = false;
+    }
+    void play(const Shot& T, int k) {
+        Pad p; p.on = true; const bool gone = G.strikes > s0; bool hold_ = false;
+        if (T.kind == STAND) hold_ = k >= 30 && k < 30 + T.hold; else if (T.kind < VOLLEY) { if (k >= 20 && !gone) { p.ly = 1; p.rt = T.kind == SPRINT ? 1.0f : 0; } hold_ = k >= 20 + T.run && k < 20 + T.run + T.hold; }
+        else { if (T.kind == RUNVOLLEY && !gone) p.ly = 0.6f; if (!let && k > 60 && G.ballDist(G.ball()) - G.closing(G.ball()) * 0.12f < 0.95f) let = true; hold_ = k >= 30 && !let; }
+        if (hold_) { p.rb = true; const float x = T.ax, y = clampf(T.ay + T.dy, -1, 1), l = sqrtf(x * x + y * y), d = (float)G.K.deadzone; if (l > 0.02f) { const float s = (d + tmin(l, 1.0f) * (0.96f - d)) / l; p.rx = x * s; p.ry = y * s; } }
+        G.haveHit = false; G.tick(1 / 120.0f, p); G.pitch = damp(G.pitch, gone ? -0.08f : -0.20f, gone ? 5.0f : 20.0f, 1 / 120.0f); if (gone) { G.yaw += wrapAngle(yawOf(flat(F(G.ball().p) - G.pos)) - G.yaw) * 0.02f; } G.label = 0; if (G.strikes > s0) path.push_back(F(G.ball().p));
+    }
+    // plays it once. False: no goal, or not the kind that is wanted
+    bool attempt(Shot& T) {
+        start(T); T.struck = T.line = T.metal = -1; T.score = -1; const float Z = gz(T.lv), W_ = gw(T.lv), H_ = gh(T.lv); double wag = 0, head = 0; int ground = 0;
+        for (int k = 0; k < 760; k++) {
+            play(T, k); const Ball& b = G.ball(); const vec3 p = F(b.p); if (T.struck < 0) { if (k > 480) return false; if (G.strikes == s0) continue; T.struck = k; T.from = p; T.v = (float)len(b.v); T.rpm = (float)len(b.w) * 9.55f; head = atan2(b.v.x, -b.v.z); if (T.v < 14 || b.v.z > 0) return false; continue; }
+            if (T.line >= 0) { if (k > T.line + 45) return score(T, wag, ground); if (p.z > Z - 0.05f) return false; continue; }
+            if (G.haveHit && G.lastHit.surf == SF_METAL) { if (T.metal >= 0) return false; T.metal = k; T.hitAt = F(G.lastHit.p); } if (G.haveHit && G.lastHit.surf == SF_GRASS) ground++;
+            if (T.metal < 0 && !b.touch) { const double h = atan2(b.v.x, -b.v.z); wag += fabs(remainder(h - head, 2 * PI)); head = h; } else head = atan2(b.v.x, -b.v.z);
+            if (p.z < Z - 0.18f) { if (fabsf(p.x) > W_ - 0.05f || p.y > H_ - 0.05f) return false; T.line = k; T.in = p; } if (k - T.struck > 260) return false;
+        }
+        return false;
+    }
+    bool score(Shot& T, double wag, int ground) {
+        const float W_ = gw(T.lv), H_ = gh(T.lv); const vec3 a = T.from, c = flat(T.in - a), u = norm(c), r = V(-u.z, 0, u.x); T.bow = 0; const int n = (T.metal >= 0 ? T.metal : T.line) - T.struck; for (int i = 0; i < n && i < (int)path.size(); i++) { const float d = dot(path[i] - a, r); if (fabsf(d) > fabsf(T.bow)) T.bow = d; }
+        const bool hitBar = T.metal >= 0 && T.hitAt.y > H_ - 0.12f, hitPost = T.metal >= 0 && !hitBar; if (T.want == POST ? !hitPost : T.want == BAR ? !hitBar : T.metal >= 0) return false;
+        T.score = 0.5f * fabsf(T.in.x) / W_ + 0.5f * T.in.y / H_ - 0.35f * ground + T.v * 0.008f; if (T.want == CURL) T.score += fabsf(T.bow) * 0.8f; if (T.want == SWERVE) T.score += (float)wag * 4 + fabsf(T.bow) - T.rpm * 0.01f; if (T.kind >= VOLLEY) T.score += tmin(T.from.y, 0.9f); return true;
+    }
+    bool search(Shot& T, u32& s) {
+        Shot best = T; best.score = -1e9f; int goals = 0, n = 0; const int most = T.want >= POST ? 4000 : T.want == SWERVE ? 1500 : 400, enough = T.want >= POST ? 5 : T.want == SWERVE ? 150 : 40; const DWORD t0 = GetTickCount(); for (; n < most && goals < enough && GetTickCount() - t0 < 40000; n++) { Shot t = T; t.yaw = (rnd01(s) - 0.5f) * (T.want >= POST ? 0.10f : 0.12f); t.dy = (rnd01(s) - 0.5f) * 0.3f; t.vy = (rnd01(s) - 0.5f) * 2; t.luck = rnd32(s) | 1; if (attempt(t)) { goals++; if (t.score > best.score) best = t; } }
+        if (!goals) { LOG("goals: %s: none of %d went in as wanted", T.name, n); g_bad++; return false; } T = best; Shot again_ = T; const bool same = attempt(again_) && again_.line == T.line && again_.metal == T.metal; check("goals: played again it is the same shot", same, 1, 1, "");
+        LOG("  %s: %d of %d were what I want, %.1f s. From %.1f m at %.0f km/h, %.0f rpm, struck %.2f m up, bows %.2f m, in at %.2f %.2f%s, ticks %d %d %d", T.name, goals, n, (GetTickCount() - t0) / 1000.0, len(flat(T.in - T.from)), T.v * 3.6f, T.rpm, T.from.y, T.bow, T.in.x, T.in.y, T.metal < 0 ? "" : T.want == BAR ? " off the bar" : " off the post", T.struck, T.metal, T.line); return same;
+    }
+    void eye(vec3 at_, vec3 e, float fov) { f.ui.clear(); f.cam = e; f.f = norm(at_ - e); f.r = norm(cross(f.f, V(0, 1, 0))); f.u = cross(f.r, f.f); f.ty = tanf(fov * PI / 360); f.tx = f.ty * R.W / R.H; }
+    void show(const Shot& T, int cam, float al) {
+        if (G.newWorld) showLevel(R, G); G.render(f, al, R.uiW, R.uiH); const vec3 b = mix(F(G.prev[0].p), F(G.W.balls[0].p), al), to = norm(flat(T.in - T.from)), rt = V(-to.z, 0, to.x);
+        if (cam == BEHIND) { eye(T.from + to * 12.0f + V(0, 0.9f - T.from.y, 0), T.from - to * 4.6f + V(0, 1.9f - T.from.y, 0), 46); const vec3 ax[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }; for (size_t i = 0; i + 2 < path.size(); i += 3) { const float d = tmax(0.012f, len(path[i] - f.cam) * 0.0016f); box(f.dyn, path[i], ax, V(d, d, d), V(1, 0.85f, 0.25f), M_UNLIT); } }
+        if (cam == NETCAM) eye(mix(T.from, b, 0.35f) + V(0, 0.5f, 0), V(T.in.x * 0.35f, 1.25f, gz(T.lv) - 3.6f), 48);
+        if (cam == CLOSE_) { const float s = T.hitAt.x > 0 ? -1.0f : 1.0f; if (T.want == BAR) eye(T.hitAt + V(0, -0.25f, 0), T.hitAt + V(s * 1.7f, -0.75f, 2.7f), 50); else eye(T.hitAt + V(s * 0.25f, 0, 0), T.hitAt + V(s * 1.5f, 0.35f, 2.8f), 50); }
+        if (cam == SIDE) eye(T.from - to * 0.1f + V(0, 0.45f - T.from.y, 0), T.from + rt * 2.7f - to * 0.6f + V(0, 0.75f - T.from.y, 0), 50);
+        Ui o; o.v = &f.ui; o.W = R.uiW; o.H = R.uiH; char s[128]; if (G.strikes > s0) snprintf(s, sizeof s, "%s   %.0f km/h", T.name, T.v * 3.6f); else snprintf(s, sizeof s, "%s", T.name); const float w = (float)Ui::width(s), x = floorf((R.uiW - w) / 2); o.rect(x - 6, 9, w + 12, 19, C(0.05f, 0.06f, 0.08f, 0.72f)); o.text(x, 14, s, C(0.96f, 0.96f, 0.93f)); if (cam) o.text(10, 14, "REPLAY", C(1, 0.82f, 0.30f));
+        strcpy(R.shotPath, "*"); R.draw(f);
+    }
+    template<class S> void cut(const Shot& T, int a, int b, int cam, S speed) { roll(tmax(a, 0), b, [&] { start(T); }, [&](int k) { play(T, k); }, [&](float al, float) { show(T, cam, al); }, speed); }
+    void reel() {
+        Shot t[] = {
+            { "STANDING, CURLED WITH THE INSIDE", 0, -6, -23, 2.7f, STAND, 0.53f, -0.53f, 0, 95, CURL, BEHIND },
+            { "STANDING, DEAD CENTER", 0, 3, -20, -1.5f, STAND, 0, 0, 0, 102, SWERVE, BEHIND },
+            { "JOGGING, LOW ON THE BALL", 0, 5, -15, -2.4f, JOG, 0.1f, -0.35f, 60, 75, CLEAN, NONE_ },
+            { "SPRINTING, NOT AIMED", 0, -4, -9, 1.8f, SPRINT, 0, 0, 60, 80, CLEAN, NETCAM },
+            { "VOLLEY, STANDING", 0, 1, -28, -2.0f, VOLLEY, 0, -0.1f, 0, 0, CLEAN, SIDE },
+            { "VOLLEY ON THE RUN, CURLED", 0, -5, -21, 2.2f, RUNVOLLEY, 0.5f, -0.3f, 0, 0, CURL, BEHIND },
+            { "SPRINTING, CURLED", 0, -9, -9, 2.6f, SPRINT, 0.55f, -0.45f, 60, 85, CURL, BEHIND },
+            { "OUTSIDE OF THE BOOT", 0, 7, -25, -2.2f, STAND, -0.75f, -0.35f, 0, 95, CURL, BEHIND },
+            { "SPRINTING, NEAR THE CENTER", 0, 2, -6, 0.5f, SPRINT, 0, 0.2f, 60, 90, SWERVE, BEHIND },
+            { "PARK, CURLED ON THE RUN", 1, -4, 6, 0.6f, JOG, 0.55f, -0.40f, 50, 50, CURL, BEHIND },
+            { "OFF THE POST AND IN", 0, -4, -24, 3.5f, STAND, 0.45f, -0.45f, 0, 95, POST, CLOSE_ },
+            { "RUNNING, OFF THE BAR AND IN", 0, 3, -15, -0.8f, JOG, 0, -0.45f, 60, 90, BAR, CLOSE_ },
+            { "VOLLEY, OFF THE POST AND IN", 0, 2, -28, -3.5f, VOLLEY, 0, -0.15f, 0, 0, POST, CLOSE_ } };
+        A.silent(0.85f); u32 s = 1984; std::vector<Shot> good; for (Shot& k : t) if (search(k, s)) good.push_back(k); if (good.empty()) return;
+        std::wstring path_; { std::string q = std::string(dir) + "test_results\\goals.mp4"; wchar_t w[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, q.c_str(), -1, w, MAX_PATH); path_ = w; } if (!mp.open(path_.c_str(), R.W, R.H, 30, 2100000)) return;
+        for (const Shot& k : good) {
+            cut(k, k.struck - (k.kind == STAND ? 80 : k.kind < VOLLEY ? 150 : 130), k.line + 65, NONE_, [](int) { return 1.0f; });
+            const auto slow = [](int at_, int a, int b, float s_) { return [=](int q) { return q < at_ - a ? 0.6f : q < at_ + b ? s_ : 0.6f; }; };
+            if (k.cam == BEHIND) cut(k, k.struck - 14, k.line + 24, BEHIND, [](int) { return 0.5f; }); if (k.cam == NETCAM) cut(k, k.struck - 14, k.line + 34, NETCAM, slow(k.line, 14, 24, 0.22f));
+            if (k.cam == SIDE) cut(k, k.struck - 40, k.struck + 24, SIDE, slow(k.struck, 16, 10, 0.16f)); if (k.cam == CLOSE_) cut(k, k.metal - 34, k.line + 40, CLOSE_, slow(k.metal, 8, 14, 0.13f));
+        }
+        mp.close(); mp.look(path_.c_str(), R, dir);
+    }
+};
