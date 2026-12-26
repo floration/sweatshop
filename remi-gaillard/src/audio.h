@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_TOUCH, S_KICK, S_TURF, S_HARD, S_WOOD, S_POST, S_NET, S_SOFT, S_STEP, S_UI, S_COUNT };
+enum Snd { S_TOUCH, S_KICK, S_TURF, S_HARD, S_WOOD, S_POST, S_NET, S_SOFT, S_STEP, S_UI, S_CAN, S_PAGE, S_SPLASH, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -20,6 +20,9 @@ struct Audio {
         const float M[5] = { 412, 1093, 2127, 3398, 4810 }; make(S_POST, 1.1f, [&](float t) { float s = 0; for (int k = 0; k < 5; k++) s += sinf(2 * PI * M[k] * t) * expf(-t * (3.5f + k * 3)) / (1 + k * 0.7f); return s + n() * expf(-t * 160); });
         float a = 0, b = 0; make(S_NET, 0.5f, [&](float t) { a += (n() - a) * 0.5f; b += (a - b) * 0.08f; return (a - b) * smooth(0, 0.03f, t) * expf(-t * 9); });
         make(S_UI, 0.05f, [&](float t) { return sinf(2 * PI * 620 * t) * expf(-t * 70); });
+        const float K[5] = { 1240, 2310, 3170, 4650, 6230 }; make(S_CAN, 0.28f, [&](float t) { float s = 0; for (int k = 0; k < 5; k++) s += sinf(2 * PI * K[k] * t) * expf(-t * (22 + k * 9)) / (1 + k * 0.4f); return s + 0.8f * n() * expf(-t * 120); });      // thin sheet metal
+        a = b = 0; make(S_PAGE, 0.34f, [&](float t) { a += (n() - a) * 0.75f; b += (a - b) * 0.25f; return (a - b) * smooth(0, 0.10f, t) * smooth(0.34f, 0.16f, t) * (0.6f + 0.4f * sinf(t * 190)); });
+        a = b = 0; make(S_SPLASH, 0.60f, [&](float t) { a += (n() - a) * 0.35f; b += (a - b) * 0.05f; float g = 0; for (int k = 0; k < 7; k++) { float u = t - 0.05f * k - 0.02f * (k & 1); if (u > 0) g += sinf(2 * PI * (520 + 130 * (k * 3 % 5) + 900 * u) * u) * expf(-u * 48) * 0.35f; } return (a - b) * expf(-t * 11) * smooth(0, 0.01f, t) + g; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
@@ -38,5 +41,6 @@ struct Audio {
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL);
     }
     void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
-    void play(int id, float g, float rate = 1, float pan = 0) { if (!ok || g < 0.01f) return; Voice v = { &snd[id], 0, rate, g * tmin(1.0f, 1 - pan), g * tmin(1.0f, 1 + pan) }; EnterCriticalSection(&cs); if (voices.size() < 48) voices.push_back(v); LeaveCriticalSection(&cs); }
+    void play(int id, float g, float rate = 1, float pan = 0) { play(snd[id], g, rate, pan); }
+    void play(const std::vector<float>& s, float g, float rate, float pan) { if (!ok || g < 0.01f) return; Voice v = { &s, 0, rate, g * tmin(1.0f, 1 - pan), g * tmin(1.0f, 1 + pan) }; EnterCriticalSection(&cs); if (voices.size() < 48) voices.push_back(v); LeaveCriticalSection(&cs); }
 };

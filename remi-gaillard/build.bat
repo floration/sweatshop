@@ -25,13 +25,13 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock remi-gaillard.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feremi-gaillard.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feremi-gaillard.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib ole32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock remi-gaillard.exe
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o remi-gaillard.exe src/main.cpp -lwinmm -lgdi32 -luser32
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o remi-gaillard.exe src/main.cpp -lwinmm -lgdi32 -luser32 -lole32
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
@@ -51,10 +51,14 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock remi-gaillard_prebuilt.exe
 copy /y remi-gaillard.exe remi-gaillard_prebuilt.exe >nul || (echo BUILD FAILED: could not copy remi-gaillard_prebuilt.exe & exit /b 1)
 rem Developer self-test: only when obj\autotest exists (obj\ is never committed). Checks the physics and the dribbling, then
-rem saves pictures in test_results\. With the word physics in that file, only the checks, without a window.
+rem saves pictures in test_results\. With the word physics in that file, only the checks, without a window;
+rem with the word guy, only the man with the book.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
-  findstr /c:"physics" obj\autotest >nul && (start "" /wait /low remi-gaillard.exe --test --physics) || (start "" /wait /belownormal remi-gaillard.exe --test)
+  set "PART="
+  findstr /c:"physics" obj\autotest >nul && set "PART=--physics"
+  findstr /c:"guy" obj\autotest >nul && set "PART=--guy"
+  call start "" /wait /belownormal remi-gaillard.exe --test %%PART%%
   type test_results\log.txt
 )
 echo BUILD OK

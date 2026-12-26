@@ -21,7 +21,7 @@ CONTROLS (Xbox names, PlayStation in brackets)
   X (square)          ball back to your feet
   Y (triangle)        drop the ball from 2 m
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
-                      three balls, park field
+                      three balls, sideline (the man with the book), park field
   D-pad up            physics view: forces as arrows, numbers, the ball's path
   D-pad down          slow motion
   START (OPTIONS)     settings
@@ -45,6 +45,18 @@ Pick one at the top of the settings, or with the D-pad. The game starts where
 you left it. A ball that goes over a fence comes back to you.
 
 
+THE MAN WITH THE BOOK
+
+He sits beside the pitch in both levels, reads, turns a page now and then and
+sips his drink. If the ball gets close he looks up at you. Hit him and he says
+something, the book flies out of his hand and the drink spills. After a while he
+takes a new book out of his bag and a new can out of his cool box. A ball left
+in his lap comes back.
+
+The voice is the one that comes with Windows. Without one he only gets the text.
+He swears.
+
+
 THE BALL
 
 The feet never set the ball's speed. They pick a contact point and a foot
@@ -60,7 +72,7 @@ velocity, and the impact decides what comes out.
              into rolling, rolling resistance, an estimate of how far the ball
              is squeezed, ball against ball
   surfaces   grass, concrete, ice, sand, mud, rubber, wood, metal, net,
-             mesh fence, hedge
+             mesh fence, hedge, the reader
   goal nets  one layer of knots and strings hung on the goal's frame. The ball
              pushes into them and they take its speed. Walking into one moves
              it too. A net that hangs still costs nothing
@@ -106,7 +118,8 @@ are used.
 
 If a file obj\autotest exists, build.bat also runs the self-test: physics
 against known numbers, dribbling with virtual sticks, and pictures, all in
-test_results\. With the word physics in that file it skips the pictures.
+test_results\. With the word physics in that file it skips the pictures, with
+guy it only checks the man with the book.
 
   src\ball.h      the physics, nothing else in it
   src\net.h       the goal nets
@@ -114,9 +127,13 @@ test_results\. With the word physics in that file it skips the pictures.
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
   src\boot.h      the shape of the boots (seams and leather: shaders\boot.glsl)
+  src\guy.h       the man with the book: poses, moods, book, can, spilled drink
+  src\sculpt.h    his shape, made from formulas at startup
+  src\voice.h     what he says (add lines here) and the Windows voice
   src\draw.inc    picture and display
   src\render.h    Vulkan: the one pass, the shadow map, the ball's maps
   src\grass_tex.inc   blade textures from touch-grass
-  shaders\        turf.glsl and grass.* the turf, bake.* and ball.* the ball
+  shaders\        turf.glsl and grass.* the turf, bake.* and ball.* the ball,
+                  guy.* the man
   src\tests.h     the self-test
   src\main.cpp    window, controllers, main loop

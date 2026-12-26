@@ -2,7 +2,7 @@
 // between. The feet never move the ball by decree. They plan a contact point and a foot velocity and then hit it (Phys::strike)
 // or press on it (Phys::press), and what the ball does after that is up to ball.h.
 #pragma once
-#include "park.h"
+#include "guy.h"
 #include "boot.h"
 #include "ui.h"
 #include "audio.h"
@@ -24,7 +24,7 @@ struct Game {
     struct Kick { int kind = NONE, foot = 0; float t = 0, pre = 0.07f, post = 0.16f, power = 0; d3 c = { 0, 0, 1 }; bool done = false; } sw; int lastFoot = 0;
     vec3 foot[2], pfoot[2]; float footPitch[2] = { 0, 0 }; std::vector<Ball> prev;
     bool view = false, slow = false, menu = false; int level = -1; bool newWorld = false; float outT[4] = { 0, 0, 0, 0 }; int sel = 0, top = 0, surfSel = 0; float held = 0, rumLo = 0, rumHi = 0, label = 0; int lastSurf = -1; Impact lastHit = {}; bool haveHit = false; std::vector<vec3> trail; float trailT = 0; int touches = 0; char toast[64] = "";
-    std::vector<Tune> tunes; struct Knock { vec3 p = { 0, 0, 0 }; float a = 0, t = 9; } knock[4]; int knockAt = 0; std::vector<Mesh> netMesh;      // where the fence is still shaking; the nets as last drawn
+    std::vector<Tune> tunes; struct Knock { vec3 p = { 0, 0, 0 }; float a = 0, t = 9; } knock[4]; int knockAt = 0; std::vector<Mesh> netMesh; Guy him; Mesh body;      // where the fence is still shaking; the nets as last drawn
 
     vec3 fwd() const { return V(sinf(yaw), 0, -cosf(yaw)); }
     vec3 right() const { return V(cosf(yaw), 0, sinf(yaw)); }
@@ -52,7 +52,7 @@ struct Game {
     // ------------------------------------------------------------------ setup
     void init(Audio* a) { A = a; W.balls.clear(); for (int i = 0; i < 4; i++) W.add(D(0, 1, 0)); list(); load(); go(station); }
     static int firstOf(int lv) { for (int i = 0; i < NSTATIONS; i++) if (STATIONS[i].level == lv) return i; return 0; }
-    void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); for (Knock& k : knock) k = Knock(); newWorld = true; }      // newWorld: the picture has to be rebuilt too
+    void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); him.sit(W, lv); for (Knock& k : knock) k = Knock(); newWorld = true; }      // newWorld: the picture has to be rebuilt too
     void worldMesh(Mesh& m) { m.clear(); if (level) Park::mesh(W, m); else Yard::mesh(W, m); newWorld = false; }
     void go(int s) {
         station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = buffer = 0; footStick = false; place(0, 0.9f); cur = 0;
@@ -152,7 +152,7 @@ struct Game {
         float fl = Yard::floorAt(W, pos, 0.42f); if (pos.y > fl + 0.02f) { vy -= 9.81f * dt; pos.y = tmax(fl, pos.y + vy * dt); if (pos.y > fl + 0.25f) {} else pos.y = damp(pos.y, fl, 14, dt); } else { vy = 0; pos.y = damp(pos.y, fl, 18, dt); }
 
         handle(dt); W.body.on = true; W.body.a = D(pos + V(0, 0.3f, 0)); W.body.b = D(pos + V(0, 1.55f, 0)); W.body.v = D(vel); W.body.low = pos.y + 0.6;
-        W.step(dt); happen(); feet(dt);
+        W.step(dt); happen(); feet(dt); him.tick(dt, W, pos + V(0, 1.62f, 0), foot); hear();
         for (int i = 0; i < (int)W.balls.size(); i++) { Ball& q = W.balls[i]; Bounds o = boundsOf(level); bool sane = len(q.p) < 300 && q.p.y > -1, in = q.p.x > o.x0 && q.p.x < o.x1 && q.p.z > o.z0 && q.p.z < o.z1; outT[i] = in ? 0 : outT[i] + dt; if (!sane || outT[i] > 1.5f) { outT[i] = 0; place(i, 1); } }      // over the fence: you see it go, then somebody throws it back
         if (view && (trailT -= dt) <= 0) { trailT = 1 / 40.0f; trail.push_back(F(b.p)); if (trail.size() > 100) trail.erase(trail.begin()); }
         int sf = b.touch && b.tn.y > 0.6 ? b.surf : lastSurf; if (sf != lastSurf && b.touch) { lastSurf = sf; snprintf(toast, sizeof toast, "%s", W.surf[sf].name); label = 1.2f; }
@@ -160,10 +160,15 @@ struct Game {
     }
     void happen() {      // what was heard and felt
         for (const Impact& h : W.events) { if (h.ball == cur) { lastHit = h; haveHit = true; } float g = clampf((float)h.speed / 14, 0, 1.2f), d = len(F(h.p) - pos), at = 1 / (1 + d * 0.08f), pan = d > 1 ? clampf(dot(F(h.p) - pos, right()) / d, -1, 1) * 0.6f : 0, rate = 0.94f + 0.12f * fmodf((float)fabs(h.p.x * 7.3 + h.p.z * 3.1), 1.0f);
-            int s = S_HARD; switch (h.surf) { case SF_BOOT: s = h.speed > 9 ? S_KICK : S_TOUCH; g = 0.16f + g; if (h.ball == cur) { rumLo = tmax(rumLo, clampf((float)h.speed / 24, 0.06f, 1)); rumHi = tmax(rumHi, 0.25f + 0.5f * clampf((float)h.speed / 20, 0, 1)); } break; case SF_GRASS: s = S_TURF; break; case SF_SAND: case SF_MUD: case SF_BODY: s = S_SOFT; break; case SF_WOOD: case SF_RUBBER: s = S_WOOD; break; case SF_METAL: s = S_POST; g *= 0.8f; break; case SF_FENCE: s = S_POST; g *= 0.45f; rate *= 0.62f; break; case SF_HEDGE: case SF_NET: s = S_NET; break; }
+            int s = S_HARD; switch (h.surf) { case SF_BOOT: s = h.speed > 9 ? S_KICK : S_TOUCH; g = 0.16f + g; if (h.ball == cur) { rumLo = tmax(rumLo, clampf((float)h.speed / 24, 0.06f, 1)); rumHi = tmax(rumHi, 0.25f + 0.5f * clampf((float)h.speed / 20, 0, 1)); } break; case SF_GRASS: s = S_TURF; break; case SF_GUY: if (h.speed > 0.6) him.hit(F(h.n), (float)h.speed); s = S_SOFT; g *= 1.3f; break; case SF_SAND: case SF_MUD: case SF_BODY: s = S_SOFT; break; case SF_WOOD: case SF_RUBBER: s = S_WOOD; break; case SF_METAL: s = S_POST; g *= 0.8f; break; case SF_FENCE: s = S_POST; g *= 0.45f; rate *= 0.62f; break; case SF_HEDGE: case SF_NET: s = S_NET; break; }
             if (h.surf == SF_FENCE) { Knock& k = knock[knockAt++ & 3]; k.p = F(h.p); k.t = 0; k.a = tmin(0.13f, (float)h.speed * 0.007f) * (dot(h.n, flat(h.p)) < 0 ? -1.0f : 1.0f); }      // hit from inside it goes out first
             if (A) A->play(s, g * at * 0.8f, rate, pan); }
         W.events.clear(); Ball& b = ball(); if (A) { A->rollK = b.touch ? clampf(len(F(b.v)) / 8, 0, 1) : 0; A->rollHi = b.surf == SF_GRASS || b.surf == SF_MUD ? 0.25f : 0.8f; A->windK = clampf((len(vel) - 3) / 8, 0, 1) * 0.5f; }
+    }
+
+    void hear() {      // the man with the book, his things and what he has to say
+        auto from = [&](vec3 p, float& at, float& pan) { float d = len(p - pos); at = 1 / (1 + d * 0.10f); pan = d > 0.6f ? clampf(dot(p - pos, right()) / d, -1, 1) * 0.6f : 0; }; float at, pan;
+        if (A) { for (const Heard& h : him.heard) { from(h.p, at, pan); A->play(h.id, h.gain * at, h.rate, pan); } if (him.sayNow >= 0 && him.voice.ready) { from(him.eyeMid, at, pan); A->play(him.voice.line[him.sayNow], 0.95f * at, 1, pan); } } him.heard.clear(); him.sayNow = -1;
     }
 
     // where the boots are: a running cycle, unless one of them has something to do
@@ -191,4 +196,4 @@ struct Game {
 #include "draw.inc"
 };
 // builds the picture of the level the game is in, with its shadows
-static void showLevel(Renderer& R, Game& G) { Mesh m; G.worldMesh(m); const Light l = lightOf(G.level); R.setWorld(m, l.sun, V(l.x, 0, l.z), l.half); LOG("%s: %d vertices, %d shapes", LEVELS[G.level], (int)m.size(), (int)G.W.shapes.size()); }
+static void showLevel(Renderer& R, Game& G) { Mesh m; G.worldMesh(m); const u32 seen = (u32)m.size(); G.him.still(G.body, m); const Light l = lightOf(G.level); R.setWorld(m, seen, l.sun, V(l.x, 0, l.z), l.half); LOG("%s: %d vertices, %d shapes", LEVELS[G.level], (int)m.size(), (int)G.W.shapes.size()); }

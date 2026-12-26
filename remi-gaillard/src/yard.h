@@ -65,7 +65,7 @@ static int padAt(double x, double z) { for (int i = 0; i < NPADS; i++) if (x >= 
 static int yardSurf(double x, double z) { int i = padAt(x, z); return i < 0 ? SF_CONCRETE : PADS[i].surf; }
 
 struct Station { const char* name; float x, z, yaw; int level; };
-static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "PARK FIELD", 0, 8.5f, 0, 1 } };
+static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "SIDELINE", 31.8f, 12.2f, 1.107f, 0 },{ "PARK FIELD", 0, 8.5f, 0, 1 } };
 static const int NSTATIONS = sizeof STATIONS / sizeof STATIONS[0];
 
 struct Yard {
@@ -104,6 +104,8 @@ struct Yard {
         const float B = 30 * PI / 180; addBox(W, V(-56, 1.5f * sinf(B) - 0.1f * cosf(B), -4), V(2, 0.1f, 1.5f), SF_WOOD, V(0.74f, 0.53f, 0.31f), M_PLANKS, 2, B);
         for (int i = 0; i < 3; i++) addBox(W, V(-62, 0.05f + i * 0.05f, -8 + i * 3.0f), V(1.6f, 0.05f + i * 0.05f, 0.25f), SF_CONCRETE, yellow);
         addBox(W, V(-52, 1.5f, 47), V(7, 1.5f, 0.3f), SF_CONCRETE, brick, M_BRICK, 2); addBox(W, V(-62, 1, 42), V(0.2f, 1, 3), SF_WOOD, V(0.70f, 0.50f, 0.30f), M_PLANKS, 2, 0, 0.6f);
+        // a bench by the touchline. Somebody sits on it, see guy.h
+        addBox(W, V(36.21f, 0.355f, 10), V(0.27f, 0.025f, 0.85f), SF_WOOD, V(0.62f, 0.42f, 0.25f), M_PLANKS, 6); for (int i = -1; i <= 1; i += 2) addBox(W, V(36.21f, 0.165f, 10 + i * 0.70f), V(0.20f, 0.165f, 0.035f), SF_METAL, V(0.24f, 0.25f, 0.27f));
         for (int i = 1; i < NPADS; i++) { const Patch& p = PADS[i]; addBox(W, V(66.4f, 0.75f, (p.z0 + p.z1) * 0.5f), V(0.2f, 0.75f, 4), p.surf, V(p.r, p.g, p.b) * 0.9f, i == 1 ? M_SPECK : p.surf == SF_WOOD ? M_PLANKS : M_FLAT, 2); }
     }
     static void shapes(const Phys& W, Mesh& o) { for (const Shape& s : W.shapes) { if (s.mat < 0) continue; vec3 c = V(s.col[0], s.col[1], s.col[2]); vec3 ax[3] = { F(s.ax[0]), F(s.ax[1]), F(s.ax[2]) }; if (s.mat == M_LEAF) hedge(o, F(s.c), ax, F(s.h), c); else if (s.type == SH_BOX) box(o, F(s.c), ax, F(s.h), c, s.mat, s.uv); else { vec3 h = ax[1] * (float)s.h.y; tube(o, F(s.c) - h, F(s.c) + h, (float)s.r, (float)s.r, c, 8); } } }

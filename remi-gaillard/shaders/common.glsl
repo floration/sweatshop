@@ -15,6 +15,7 @@ layout(set = 0, binding = 0) uniform View {
     vec4 grass;     // x full density out to here, y blades end here, z amount (0 = off), w blade length scale
     vec4 press[8];  // balls and boots that bend the blades: xyz, w radius
     vec4 knock[4];  // where the mesh fence was hit: xyz, w how far it stands out there right now, toward the pitch
+    vec4 bone[192]; // the reading man: three rows for each of his bones, from the bone's own space to the world
 } U;
 
 uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }

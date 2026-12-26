@@ -55,12 +55,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; }
     bool test = strstr(cmd, "--test") != 0, only = strstr(cmd, "--physics") != 0; char lp[MAX_PATH]; if (test) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%s%s.log", g_dir, NAME); g_log = fopen(lp, "w"); g_quiet = test;
     static Renderer R; static Audio A; static Game G; SetProcessDPIAware(); timeBeginPeriod(1); loadPixFont(12);
-    if (test) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); physTests(); netTests(); G.init(0); playTests(G); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (only) { fclose(g_log); return 0; } }
+    if (test) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); const bool man = strstr(cmd, "--guy") != 0; if (!man) { physTests(); netTests(); } G.init(0); guyTests(G); if (!man) playTests(G); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (only) { fclose(g_log); return 0; } }
     else { loadXInput(); snprintf(G.cfg, sizeof G.cfg, "%s%s.cfg", g_dir, NAME); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    R.init(g_wnd, hi, !test, 360, ballPrint()); { Mesh m; Boot(m).build(); R.setBoot(m); LOG("boot: %d triangles", (int)m.size() / 3); } if (!test) { G.init(&A); A.init((float)G.K.volume); } auto world = [&]() { showLevel(R, G); }; world();
-    if (test) { shots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
+    R.init(g_wnd, hi, !test, 360, ballPrint()); { Mesh m; Boot(m).build(); R.setBoot(m); LOG("boot: %d triangles", (int)m.size() / 3); }
+    { LARGE_INTEGER q, a, b; QueryPerformanceFrequency(&q); QueryPerformanceCounter(&a); Mesh m; guy::build(m, 3); R.setMan(1, m); const int few = (int)m.size() / 3; guy::build(G.body); R.setMan(0, G.body); QueryPerformanceCounter(&b); LOG("the man with the book: %d triangles, %d from far away, made in %.0f ms", (int)G.body.size() / 3, few, (b.QuadPart - a.QuadPart) * 1000.0 / q.QuadPart); }
+    if (!test) { G.init(&A); A.init((float)G.K.volume); G.him.voice.start(); } auto world = [&]() { showLevel(R, G); }; world();
+    if (test) { guyShots(R, G, g_dir); if (!strstr(cmd, "--guy")) shots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
 
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; double acc = 0; const double TICK = 1.0 / 120; Pad last, pend; float rep = 0; int dir0 = 0;
     while (pump() && !G.quit) {
@@ -78,5 +80,5 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         G.render(fd, G.menu ? 1.0f : (float)(acc / TICK), R.uiW, R.uiH); R.draw(fd);
         { LARGE_INTEGER t2; QueryPerformanceCounter(&t2); if ((t2.QuadPart - t1.QuadPart) / (double)fq.QuadPart < 1.0 / 300) Sleep(1); }
     }
-    rumble(0, 0); keepPointer(false); G.save(); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
+    rumble(0, 0); keepPointer(false); G.save(); A.shutdown(); G.him.voice.stop(); R.shutdown(); if (g_log) fclose(g_log); return 0;
 }

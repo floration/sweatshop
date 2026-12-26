@@ -41,14 +41,14 @@ static inline quat qturn(d3 rv) { double a = len(rv); if (a < 1e-12) { quat i = 
 // what a surface does to a ball. bounce: restitution of a slow hit. grip / slide: static and kinetic friction. roll: rolling
 // resistance (how far ahead of the middle the ground pushes back, over the radius). drag: blades, grains and mud holding the ball, 1/s.
 // drill: how fast it eats spin around the vertical, 1/s
-enum SurfId { SF_GRASS, SF_CONCRETE, SF_ICE, SF_SAND, SF_MUD, SF_RUBBER, SF_WOOD, SF_METAL, SF_NET, SF_BOOT, SF_BODY, SF_BALL, SF_FENCE, SF_HEDGE, SF_COUNT };
+enum SurfId { SF_GRASS, SF_CONCRETE, SF_ICE, SF_SAND, SF_MUD, SF_RUBBER, SF_WOOD, SF_METAL, SF_NET, SF_BOOT, SF_BODY, SF_BALL, SF_FENCE, SF_HEDGE, SF_GUY, SF_COUNT };
 struct Surf { const char* name; double bounce, grip, slide, roll, drag, drill; };
 static const Surf SURF0[SF_COUNT] = {
     { "GRASS",    0.68, 0.70, 0.55, 0.105, 0.10, 0.80 }, { "CONCRETE", 0.90, 0.75, 0.62, 0.012, 0.00, 0.10 }, { "ICE",      0.76, 0.05, 0.03, 0.004, 0.00, 0.02 },
     { "SAND",     0.18, 0.65, 0.60, 0.420, 1.40, 4.00 }, { "MUD",      0.36, 0.42, 0.32, 0.220, 0.70, 2.50 }, { "RUBBER",   0.94, 1.10, 0.95, 0.020, 0.00, 0.20 },
     { "WOOD",     0.80, 0.55, 0.42, 0.012, 0.00, 0.10 }, { "METAL",    0.82, 0.35, 0.28, 0.010, 0.00, 0.05 }, { "NET",      0.08, 0.90, 0.80, 0.100, 0.00, 3.00 },
     { "BOOT",     0.60, 0.65, 0.55, 0.000, 0.00, 0.00 }, { "BODY",     0.25, 0.60, 0.50, 0.000, 0.00, 0.00 }, { "BALL",     0.78, 0.35, 0.30, 0.000, 0.00, 0.00 },
-    { "FENCE",    0.48, 0.50, 0.42, 0.010, 0.00, 0.10 }, { "HEDGE",    0.12, 0.90, 0.80, 0.100, 0.00, 3.00 } };
+    { "FENCE",    0.48, 0.50, 0.42, 0.010, 0.00, 0.10 }, { "HEDGE",    0.12, 0.90, 0.80, 0.100, 0.00, 3.00 }, { "READER",   0.32, 0.65, 0.55, 0.060, 0.00, 1.50 } };
 
 struct BallParams {
     double radius = 0.11, mass = 0.43, casing = 0.008, valve = 0.012;      // a size 5 ball: a shell 8 mm thick, 1.2 % more inertia around two axes because of the valve

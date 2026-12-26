@@ -34,7 +34,7 @@
         vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), sp = len(vel), ph = phase * 4 * PI; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); float bk = (float)K.bob * clampf(sp / 6, 0, 1.2f);
         f.r = Rt; f.f = dirFrom(Y, T); f.u = cross(f.r, f.f); f.cam = P - Fh * 0.12f + V(0, 1.68f + sinf(ph) * 0.022f * bk, 0) + Rt * (sinf(ph * 0.5f) * 0.016f * bk); f.ty = tanf((float)K.fov * PI / 360); f.tx = f.ty * SW / SH;
         for (int i = 0; i < (int)W.balls.size(); i++) drawBall(f, W.balls[i], prev[i], al, i == 0);
-        vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft); drawNets(f, al);
+        vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft); drawNets(f, al); him.draw(f, al);
 
         Ui u; u.v = &f.ui; u.W = SW; u.H = SH; const Col W1 = C(0.96f, 0.96f, 0.93f), W2 = C(0.66f, 0.67f, 0.68f), ON = C(1, 0.82f, 0.30f), DK = C(0.05f, 0.06f, 0.08f, 0.72f); Ball& b = ball(); const char* KEY[2][4] = { { "RT", "LT", "LB", "RB" }, { "R2", "L2", "L1", "R1" } };
         if (view) {      // what the physics is doing, as arrows and numbers
@@ -46,6 +46,10 @@
             row("MOMENTUM", W1, "%.2f kg m/s", W.P.mass * len(b.v)); row("ANGULAR MOM.", W1, "%.4f kg m2/s", len(b.L)); row("ENERGY, MOVING", W1, "%.1f J", W.energyLin(b)); row("ENERGY, SPIN", W1, "%.1f J", W.energyRot(b)); row("REYNOLDS", W1, "%.0f k", b.Re / 1000); row("DRAG", C(1, 0.45f, 0.35f), "%.2f N  Cd %.2f", len(b.fDrag), b.Cd); row("MAGNUS", C(1, 0.5f, 0.95f), "%.2f N  Cl %.2f", len(b.fMagnus), b.Cl); row("WOBBLE", C(0.5f, 1, 0.5f), "%.2f N", len(b.fSide));
             u.text(12, y, "LAST IMPACT", ON, 1, false); if (haveHit) u.textf(206, y, ON, 1, 2, "%s", W.surf[lastHit.surf].name); y += 13; if (haveHit) { row("CLOSING, SLIP", W1, "%.1f, %.1f m/s %s", lastHit.speed, lastHit.slip, lastHit.grip ? "GRIP" : "SLIDE"); row("SQUEEZED", W1, "%.1f mm in %.1f ms", lastHit.depth * 1000, lastHit.ms); row("BOUNCE", W1, "%.2f  lost %.1f J", lastHit.e, tmax(0.0, lastHit.lost)); }
         }
+        if (him.talking() && !menu) {      // over his head, or at the bottom if he is out of view
+            const char* s = QUIPS[him.line].s; const vec3 d = him.eyeMid + V(0, 0.26f, 0) - f.cam; const float w = dot(d, f.f), tw = (float)Ui::width(s), a = clampf((him.talkLen + 1.0f - him.talk) * 3, 0, 1); float x = SW * 0.5f, y = SH - 62.0f;
+            if (w > 0.3f) { float X = dot(d, f.r) / (w * f.tx), Y_ = dot(d, f.u) / (w * f.ty); if (fabsf(X) < 1.05f && fabsf(Y_) < 1.1f) { x = (X * 0.5f + 0.5f) * SW; y = (0.5f - Y_ * 0.5f) * SH - 14; } }
+            x = floorf(clampf(x, tw / 2 + 12, SW - tw / 2 - 12)); y = floorf(clampf(y, 12, SH - 50.0f)); u.rect(floorf(x - tw / 2) - 6, y - 5, tw + 12, 19, fade(DK, a)); u.text(x - floorf(tw / 2), y, s, fade(W1, a)); }
         // which mode the buttons have put the feet in
         const char* NM[4] = { mode == RUN && pad.rt > 0.1f ? "SPRINT" : "RUN", "CLOSE CONTROL", "SOLE", "STRIKE" }; const char* WHAT[4] = { "right stick looks", "right stick moves the ball with quick touches", "right stick rolls the ball under your foot", "right stick picks the spot on the ball, let go to hit it" };
         if (!menu) { float x = 10, y = SH - 17.0f; const char* K_[4] = { KEY[pad.sony][0], KEY[pad.sony][1], KEY[pad.sony][2], KEY[pad.sony][3] }; const char* L[4] = { "sprint", "close", "sole", "strike" }; for (int i = 0; i < 4; i++) { bool on = i == 0 ? mode == RUN && pad.rt > 0.1f : mode == i; u.text(x, y, K_[i], on ? ON : W1); x += Ui::width(K_[i]) + 5; u.text(x, y, L[i], on ? ON : W2); x += Ui::width(L[i]) + 13; }
