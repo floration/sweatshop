@@ -1,5 +1,5 @@
-// gear.h - what you're wearing. Six slots (skis, boots, bindings, a weapon kit and two perks); everything is there to pick from the
-// start, and everything that isn't a perk costs you something. A build comes down to one struct of multipliers, GM, and the macros at the
+// gear.h - what you're wearing. Six slots (skis, boots, bindings, a weapon kit and two perks); the ski pass opens them one by one
+// (progress.h), and everything that isn't a perk costs you something. A build comes down to one struct of multipliers, GM, and the macros at the
 // bottom quietly put those into the numbers the rest of the game already reads. Included by game.h.
 #pragma once
 
@@ -45,9 +45,8 @@ static const GearItem G_PERKS[] = {
     { "LIGHT FEET", "bridges and ice hold twice as long", "", [](Mods& m) { m.icefuse *= 2; } } };
 #define GN(a) (int)(sizeof(a) / sizeof(a[0]))
 static const GearItem* gearList(int slot, int& n) { switch (slot) { case 0: n = GN(G_SKIS); return G_SKIS; case 1: n = GN(G_BOOTS); return G_BOOTS; case 2: n = GN(G_BINDS); return G_BINDS; case 3: n = GN(G_KITS); return G_KITS; default: n = GN(G_PERKS); return G_PERKS; } }
-static int g_gear[GSLOTS] = { 0, 0, 0, 0, 1, 2 }, g_windLeft = 0;
+static int g_gear[GSLOTS] = { 0, 0, 0, 0, 1, 0 }, g_windLeft = 0;
 static const GearItem& gearOf(int slot) { int n; const GearItem* l = gearList(slot, n); return l[g_gear[slot] % n]; }
-static Mods modsOf() { Mods m; for (int i = 0; i < GSLOTS; i++) if (i != 5 || g_gear[5] != g_gear[4]) gearOf(i).f(m); return m; }
 static void setGear(int slot, int v) { int n; gearList(slot, n); g_gear[slot] = ((v % n) + n) % n; if (slot >= 4 && g_gear[4] == g_gear[5] && g_gear[slot]) g_gear[slot] = (g_gear[slot] + 1) % n; }
 
 // (inside its own macro a name means the plain slider value again)

@@ -8,8 +8,8 @@ Raw Win32 + Vulkan 1.3 in C++, no libraries. Every sound is synthesised; the mus
 Run skiibal_prebuilt.exe, or build.bat to compile skiibal.exe.
 
 KEYS
-title        W S (or up/down) pick a mountain    A D (or left/right) difficulty    G  gear    click  start
-             G opens the gear screen after a run as well
+menus        W S (or up/down) move    A D (or left/right) change    enter, space or click  pick    esc  back
+             the mouse works everywhere. G opens the gear from the title and after a run
 mouse        look / aim (your head turns on your body; carving turns your body)
 left click   fire (hold for minigun/flamer/saw)    right click  scope / aim down sights (rifle: wheel zooms)
 1-5, wheel   pick a weapon (1 rifle, 2 minigun, 3 RPG, 4 flamer, 5 saw)    Q  last weapon    R  reload
@@ -27,11 +27,28 @@ AIR          a ring on the snow shows where you'll land: cyan clean, orange it'l
              so a jump at speed doesn't sail for ever. Every shot in the air pushes you the other way: the
              minigun is a thruster, the RPG a kick, the flamer a steady shove, the rifle a nudge. SKIING tab
              has all of it.
-esc          pause (R restart, Q quit to title)
+esc          pause (R restart, Q end the run)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
-tab          SETTINGS (anywhere; pauses the run)
+tab          every number in the game (anywhere; pauses the run)
 
-SETTINGS
+SKI PASS
+Every run earns xp, whichever way it ends, and every level opens one thing: a piece of gear, a mountain, the second perk
+slot. The last one comes at level 27; the levels go on after that.
+  SCORE   a better run pays more, but not in proportion: ten times the points is three times the xp. Easy x0.8, hard x1.3.
+  GOALS   three at a time (38 in all). Some have to be done in one run, others add up over as many as it takes. They show
+          for the first seconds of a run and in the pause. Swap one you don't like on the ski pass screen. When you've
+          done them all they come round again, asking and paying half as much again.
+  MEDALS  four on each mountain, for its best score on any difficulty: bronze 50,000, silver 250,000, gold 1,000,000,
+          black diamond 2,500,000.
+Mountains open at level 3 (GLASSWATER), 5 (IRON PASS), 8 (THE WIDOWMAKER) and 11 (HOLLOW GLACIER); WHITEPINE, BROKENBACK and
+the DAILY MOUNTAIN always are. A save from before the ski pass keeps every mountain and the gear it had on, and its
+records are paid out as xp. A TUNED RUN (see below) earns nothing.
+Don't want any of that? OPTIONS, "open everything at once".
+
+OPTIONS
+Mouse speed, field of view, volumes, screen shake, speed blur, blood, fullscreen. From the title and from the pause.
+
+EVERY NUMBER IN THE GAME
 TAB opens a slider for every number in the game, in tabs: SKIING (gravity, max speed, drag, grip, turn,
 carve, skate, jump, air drift, flips, landing tolerances, tree smashing, boost, health), CAMERA (FOV, FOV widening,
 head lean in an air drift, gun weight, shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
@@ -105,19 +122,20 @@ seconds you're scored against each other on tricks, rails, gates and stunts (sco
 They throw flips, spins and grabs off the same kickers, jump trains, and wipe out sometimes. Win for points, health and
 ammo. They never attack you. You can shoot them, but that ends the contest and starts a fight.
 
-GEAR (G) - everything is there from the start; each piece gives something and most take something
+GEAR (G) - opened a piece at a time by the ski pass; each one gives something and most take something
 SKIS all-mountain, downhill racers, twin tips, powder fats, ice blades.   BOOTS soft shells, spring heels, race shells, shock boots.
 BINDINGS standard, bolted down (hardly any recoil), quick release, loose screws (every gun is an engine).
 WEAPON KIT standard issue, marksman, gunner, demolition, lumberjack.
 PERKS (two) second wind, showoff, vampire, hot streak, magpie, bulldozer, daredevil, light feet.
-The bars at the bottom show what the whole build does to you. It's kept in skiibal.cfg.
+The bars on the right show what your whole build would be with the piece you're looking at (white tick: as it is now). You
+can look at the locked ones too. It's kept in skiibal.cfg.
 
 RECOIL
 Every shot pushes you, on the snow as well as in the air. Fire behind you to speed up, ahead to lose a little, to the side to
 slide across the run, and an RPG at your feet to hop. The minigun is the strongest over time. SKIING tab: snow and air recoil.
 
 DAILY MOUNTAIN
-W / S on the title goes round the six mountains, and after the last comes the DAILY MOUNTAIN: today's date is the seed,
+A / D on MOUNTAIN on the title goes round all six, and after the last comes the DAILY MOUNTAIN: today's date is the seed,
 so it's the same mountain for everyone today - the same bends, trees, kickers and rails, and the same first skiers out of
 the same trees. It has its own BEST for each difficulty, which starts again at midnight.
 
@@ -260,7 +278,7 @@ Every boss you kill drops a perk: the run stops and you pick one of three (1 2 3
   COLD BLOODED  hits hurt 20% less (x3)     DEEP BREATH   health comes back sooner and 50% faster (x2)
 What you've got shows under the score. ENEMIES tab: switch them off.
 
-DIFFICULTY (A / D or LEFT / RIGHT on the title screen; each has its own BEST)
+DIFFICULTY (on the title screen; each has its own BEST)
   HARD     the game exactly as the sliders have it, but ammo from kills (and what you start with) x0.7.
            Normal gives x1.1, easy x1.6.
   NORMAL   enemy damage x0.7, throw rate x0.78, aim error x1.25, 80% as many, stumbles x0.7, regen x1.4,
@@ -338,13 +356,16 @@ A file named rare.req checks the rare enemies and the events: --feel --rare (a r
 autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
 A file named haz.req checks the six mountains: --feel --haz (bridges, lakes, trains, caves, rivals, recoil and gear in numbers, in
 feel.log), then --sky --haz (pictures of them all).
+A file named menu.req checks the menus: --feel --menu (the ski pass's sums, an old save, every menu worked with made-up keys and
+clicks), then --sky --haz --menu (a picture of each).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
 SOURCE
 tune.h    every tweakable number (registered sliders, saved to skiibal_tune.cfg)
 world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift placement (hashed cells)
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring, the perks bosses drop
-rare.h / rareai.h / models_rare.h  the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
+progress.h  the ski pass: xp, levels, what opens when, goals, medals;  menu.h  every screen that isn't the run
+rare.h / rareai.h / models_rare.h the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
 mountains.h  the six mountains and where their gorges, lakes, railways, caves and the glacier's chambers go;  hazards.h / drawhaz.h  what those do, looks
 cave.h / drawcave.h  the ice caves: icicles, wall rides;  the shell, pillars, crystals and their light

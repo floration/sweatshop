@@ -65,6 +65,7 @@ static void startEvent(int k) {
     popup(tip, g_bannerCol, 1); g_au.ui(S_SPECIAL, 0.6f, 0.5f); if (g_atWar) g_au.jungle.sting = true; LOG("event: %s at %.0f s", EV_NAME[k], g_playT);
 }
 static void endEvent(const char* name, int pts) {   // name 0: no prize
+    if (name && !g_attract && !P.dead) goalCount("SURVIVED");
     if (HV.kind == EV_FIRE) { Burnt b = { HV.z, HV.z1 }; BURNTS.push_back(b); if (BURNTS.size() > 6) BURNTS.erase(BURNTS.begin()); }
     if (name && !P.dead) { event(name, pts, C_GOLD, 2); g_au.ui(S_BANK, 0.4f, 0.9f); }
     LOG("event over: %s, %s", EV_NAME[HV.kind], name ? name : "no prize"); HV = Happening(); HV.kind = -1; g_evT = T_EVGAP * MT.evGap * rnd(0.7f, 1.3f);

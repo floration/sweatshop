@@ -197,6 +197,9 @@ static void sfxAt(int id, vec3 p, float gain, float ref, float rate = 1) { g_au.
 static void popup(const char* s, vec3 col, int size = 1) { if (!g_attract) LOG("  %s", s); Popup p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.col = col; p.size = size; POPS.insert(POPS.begin(), p); if (POPS.size() > 7) POPS.pop_back(); }
 static const vec3 C_GOLD = { 1.0f, 0.82f, 0.25f }, C_RED = { 1.0f, 0.25f, 0.2f }, C_WHITE = { 1, 1, 1 }, C_CYAN = { 0.4f, 0.95f, 1.0f }, C_PINK = { 1.0f, 0.45f, 0.8f }, C_GREEN = { 0.5f, 1.0f, 0.45f };
 
+static int g_gatesHit = 0, g_gatesMiss = 0, g_grinds = 0, g_perfects = 0; static float g_grindM = 0;
+#include "progress.h"   // the ski pass: xp, levels, goals, medals
+
 // every scoring move kicks you downhill a little harder: the better you play, the faster you go
 static void rush(float dv) {
     if (P.crashT > 0 || P.dead) return;
@@ -212,7 +215,7 @@ static float speedMul() {
 }
 static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     if (g_attract) return;
-    rush(1.0f + tmin(multAdd, 4) * 0.9f);
+    goalCount(name); rush(1.0f + tmin(multAdd, 4) * 0.9f);
     pts = (int)(pts * T_PTS * speedMul() * (1 + 0.15f * g_perk[PK_ADREN]));
     // doing the same thing again within the window buys less and less combo time (and after a couple, no multiplier):
     // keep a combo alive by mixing it up, not by farming one move
@@ -278,7 +281,6 @@ static std::vector<vec3> g_terrDirty;   // spots where a shadow has gone: the dr
 // ---------------------------------------------------------------- slalom: how the course you're on is going
 static struct Course { int k, chain, hit; u8 st[8]; float t; } g_course = { -1 };   // st: 0 to come, 1 through, 2 missed
 static float g_zoneT = 9;   // since the last change of zone: its name shows at the top for a moment
-static int g_gatesHit = 0, g_gatesMiss = 0, g_grinds = 0, g_perfects = 0; static float g_grindM = 0;
 
 // ---------------------------------------------------------------- particles, decals, gore
 static void decal(vec3 p, float size, vec3 col) {
@@ -870,7 +872,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
         sfxAt(S_GIB, e.pos + V(0, 2, 0), 1.4f, 60, 0.6f); sfxAt(S_BOOM, e.pos + V(0, 2, 0), 0.8f, 60, 0.7f);
         if (!g_attract) {
             char b[48]; snprintf(b, sizeof b, "%s IS DEAD", bossTitle(e)); g_noRefill = envKill(cause); special(b, 4000 + 1500 * g_bossN, 3, V(1.0f, 0.85f, 0.3f)); g_noRefill = false;
-            P.hp = MAXHP; S.kills++; g_hitstop = tmax(g_hitstop, 0.25f); if (T_PERKS > 0.5f) g_perkPending = true; g_shake = tmax(g_shake, 1.6f); if (!envKill(cause)) ammoFromKill(15);
+            P.hp = MAXHP; S.kills++; g_runBosses++; goalCount("BOSS"); g_hitstop = tmax(g_hitstop, 0.25f); if (T_PERKS > 0.5f) g_perkPending = true; g_shake = tmax(g_shake, 1.6f); if (!envKill(cause)) ammoFromKill(15);
         }
         return true;
     }
@@ -895,7 +897,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
     for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.wild = envKill(cause); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
-    if (!g_attract) { S.kills++; if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4 + 5.0f * g_perk[PK_VAMP] + (envKill(cause) ? 0.0f : GM.killHp)); if (e.type == E_RIVAL && !envKill(cause)) event("SORE LOSER", 150, V(1.0f, 0.62f, 0.90f)); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
+    if (!g_attract) { S.kills++; { static const char* BY[W_COUNT] = { "BY RIFLE", "BY MINIGUN", "BY RPG", "BY FLAMER", "BY SAW" }; goalCount(envKill(cause) ? "BY NATURE" : BY[tmax(0, killWeapon(cause))]); } if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4 + 5.0f * g_perk[PK_VAMP] + (envKill(cause) ? 0.0f : GM.killHp)); if (e.type == E_RIVAL && !envKill(cause)) event("SORE LOSER", 150, V(1.0f, 0.62f, 0.90f)); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
     return true;
 }
 #include "rival.h"   // the ones who are only here to ski
@@ -1509,8 +1511,8 @@ static void takePerk(int k) {
     g_au.ui(S_SPECIAL, 0.6f, 1.25f); LOG("perk %s (%d)", PERKS[k].name, g_perk[k]);
 }
 static void resetRun(bool attract) {
-    GM = attract ? Mods() : modsOf(); g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals();
-    g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false;
+    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals();
+    g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false; goalsBegin(!attract && !g_runTuned);
     if (g_daily && !attract) dailyRoll();
     g_seed = attract ? 7 : g_daily ? (hash2(g_dailyDate, 31, 0x5eedu) | 1u) : (u32)(GetTickCount() * 2654435761u) | 1u;
     if (g_daily && !attract) g_rng = hash2(g_dailyDate, 37, 0xda11u) | 1u;   // same opening too: the same first skiers out of the same trees

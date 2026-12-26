@@ -8,14 +8,20 @@ void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fm
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); MessageBoxA(0, b, "SKIIBAL", MB_ICONERROR); ExitProcess(1); }
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false; static bool g_perkOpen = false; static float g_perkT = 0;
-static bool g_gearOpen = false; static int g_gearSel = 0;
-static void saveCfg() { if (g_shots) return; FILE* f = fopen("skiibal.cfg", "w"); if (!f) return;
+static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FILE* f = fopen(path, "w"); if (!f) return;
+    fprintf(f, "xp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0);
+    for (int i = 0; i < 3; i++) fprintf(f, "goalid%d %d\ngoaln%d %lld\n", i, g_goal[i].id, i, g_goal[i].n);
+    fprintf(f, "liferuns %lld\nlifem %lld\nlifekills %lld\nlifebosses %lld\nlifesecs %lld\n", LF.runs, LF.m, LF.kills, LF.bosses, LF.secs);
     for (int i = 0; i < NMTN * 3; i++) fprintf(f, "best%d %lld\n", i, g_bestM[i / 3][i % 3]);   // (the first three are the home mountain's)
     for (int i = 0; i < GSLOTS; i++) fprintf(f, "gear%d %d\n", i, g_gear[i]);
     fprintf(f, "mountain %d\ndiff %d\nsens %.2f\nmusic %d\n", g_mtn, g_diff, g_sens, g_music ? 1 : 0);
     fprintf(f, "daily %d\ndailydate %d\ndailybest0 %lld\ndailybest1 %lld\ndailybest2 %lld\n", g_daily ? 1 : 0, g_dailyDate, g_dailyBests[0], g_dailyBests[1], g_dailyBests[2]); fclose(f); }
 
-static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; char k[32]; double v; while (fscanf(f, "%31s %lf", k, &v) == 2) {
+static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r"); if (!f) return; char k[32]; double v; bool pass = false; while (fscanf(f, "%31s %lf", k, &v) == 2) {
+        if (!strcmp(k, "xp")) { pass = true; g_xp = tmax(0ll, (long long)v); } if (!strcmp(k, "own")) g_own = (u32)v; if (!strcmp(k, "unlockall")) g_unlockAll = v != 0; if (!strcmp(k, "seen")) g_seenNew = v != 0;
+        if (!strcmp(k, "goaldone")) g_goalDone = (unsigned long long)v; if (!strcmp(k, "goallap")) g_goalLap = (int)clampf((float)v, 0, 1000);
+        if (!strcmp(k, "liferuns")) LF.runs = (long long)v; if (!strcmp(k, "lifem")) LF.m = (long long)v; if (!strcmp(k, "lifekills")) LF.kills = (long long)v; if (!strcmp(k, "lifebosses")) LF.bosses = (long long)v; if (!strcmp(k, "lifesecs")) LF.secs = (long long)v;
+        { int s; if (sscanf(k, "goalid%d", &s) == 1 && s >= 0 && s < 3) g_goal[s].id = v >= 0 && v < NGOAL ? (int)v : -1; if (sscanf(k, "goaln%d", &s) == 1 && s >= 0 && s < 3) g_goal[s].n = (long long)v; }
         if (!strcmp(k, "best")) g_bestM[0][2] = (long long)v;   // from before difficulties: that was hard mode
         int q; if (sscanf(k, "best%d", &q) == 1 && q >= 0 && q < NMTN * 3) g_bestM[q / 3][q % 3] = (long long)v;
         if (sscanf(k, "gear%d", &q) == 1 && q >= 0 && q < GSLOTS) setGear(q, (int)v);
@@ -24,7 +30,7 @@ static void loadCfg() { FILE* f = fopen("skiibal.cfg", "r"); if (!f) return; cha
         if (!strcmp(k, "diff")) g_diff = (int)clampf((float)v, 0, 2);
         if (!strcmp(k, "daily")) g_daily = v != 0; if (!strcmp(k, "dailydate")) g_dailyDate = (int)v;
         if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; }
-    fclose(f); if (g_daily) g_mtn = 0; }   // (the daily one is always built on the home mountain)
+    fclose(f); if (g_daily) g_mtn = 0; if (!pass) migrateProgress(); }   // (the daily one is always built on the home mountain)
 static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_diff = d; saveCfg(); }
 // the run is over, whichever way (wiped out, restarted, quit to the title, window closed): if it's a record, keep it.
 // It used to be saved only when you died, so a record run that you restarted or quit out of was lost.
@@ -32,9 +38,11 @@ static void recordBest() {
     if (g_attract || g_shots || g_runTuned || g_newBest || S.total <= 0) return;
     if (S.total > curBest()) { curBest() = S.total; g_newBest = true; saveCfg(); LOG("new best %lld (%s%s)", S.total, g_daily ? "daily " : "", DF.name); }
 }
+// everything that happens once when a run ends: the record, then what it earned on the ski pass
+static void endRun() { if (g_attract) return; goalStep(); const int medal0 = medalOf(mtnBest(g_mtn)); recordBest(); finishProgress(medal0); saveCfg(); }
 static const u32 DIFFCOL[3] = { 0x70e090ff, 0x80c0ffff, 0xff6050ff };
 
-static void startRun(bool attract) { resetRun(attract); clearCaches(); g_perkOpen = false; setHour(MT.hour > 0 ? MT.hour : attract ? 17.0f : T_DAYSTART); }   // (the home mountain's title demo skis into the sunset)
+static void startRun(bool attract) { ER.on = false; resetRun(attract); clearCaches(); g_perkOpen = false; setHour(MT.hour > 0 ? MT.hour : attract ? 17.0f : T_DAYSTART); }   // (the home mountain's title demo skis into the sunset)
 // the title's own run is the preview of the mountain you've picked: it starts just above the first thing that mountain is known for
 static void titleRun() { startRun(true); if (!g_mtn) return; const float z = HOLLOW ? 520 : siteOf(2).kind ? siteOf(2).z - 190 : 560; P.pos = V(pathX(z), 0, z); P.pos.y = groundH(P.pos.x, z); P.startZ = P.lastZ = z; P.heading = atan2f(pathX(z + 10) - pathX(z), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 24.0f; }
 // W / S on the title goes round the mountains, with today's daily one after the last
@@ -276,11 +284,28 @@ static void hazReport() {
     for (int s = 0; s < 6; s++) { int c; gearList(s, c); for (int i = 0; i < c; i++) { for (int& g : g_gear) g = 0; setGear(s, i); startRun(false); g_seed = 9001; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = g_rivalT = 1e9f; float v = 0; int cr = 0; bool was = false; for (int k = 0; k < 120 * 60; k++) { P.hp = MAXHP; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in); updateFelled(dt); updateFx(dt); v += len(P.vel); if (P.crashT > 0 && !was) cr++; was = P.crashT > 0; } if (s < 5) LOG("gear %-9s %-16s avg %3.0f km/h, %d crashes, mags %d %d %d", GSLOT[s], gearOf(s).name, v / (120 * 60) * 3.6f, cr, WD[0].mag, WD[1].mag, WD[2].mag); } }
 }
 
+// --feel: the ski pass without a game round it. What the levels cost, the goals going round twice, an old save coming in, a save read back
+static void progressReport() {
+    const int gear0[GSLOTS] = { g_gear[0], g_gear[1], g_gear[2], g_gear[3], g_gear[4], g_gear[5] }; g_unlockAll = false; int bad = 0; startRun(false); g_diff = 1;
+    for (int sc : { 5000, 30000, 100000, 400000, 1000000 }) { int n[4] = {}; const int at[4] = { 2, 5, 11, TOPLVL }; for (int i = 0; i < 4; i++) n[i] = (int)ceil((double)xpAt(at[i]) / xpForScore(sc)); LOG("pass: a run of %7d pays %5d xp. runs to level 2: %d, 5: %d, 11: %d, %d: %d (no goals or medals)", sc, xpForScore(sc), n[0], n[1], n[2], TOPLVL, n[3]); }
+    for (int i = 0; i < NUNLOCK; i++) { g_xp = xpAt(i + 2) - 1; if (isOpen(UNLOCKS[i].slot, UNLOCKS[i].item)) bad++; g_xp++; if (!isOpen(UNLOCKS[i].slot, UNLOCKS[i].item) || levelOf(g_xp) != i + 2) bad++; for (int j = 0; j < i; j++) if (UNLOCKS[j].slot == UNLOCKS[i].slot && UNLOCKS[j].item == UNLOCKS[i].item) bad++; }
+    g_xp = 0; int runs = 0, seen[NGOAL] = {}, lap2 = 0; while (g_goalLap < 2 && runs < 200) { g_goalsOn = true; S.total = 20000; for (auto& g : g_goal) if (g.id >= 0) { g.done = true; seen[g.id]++; } finishProgress(0); runs++; if (g_goalLap && !lap2) lap2 = runs; for (int i = 0; i < 3; i++) for (int j = 0; j < i; j++) if (g_goal[i].id >= 0 && g_goal[i].id == g_goal[j].id) bad++; }
+    int never = 0; for (int s : seen) never += !s; LOG("pass: all %d goals done in %d runs, twice in %d, %d never offered, level %d by then", NGOAL, lap2, runs, never, levelOf(g_xp)); if (never || runs >= 200) bad++;
+    for (int i = 0; i < NGOAL; i++) { g_goalDone = 0; g_goalLap = 0; g_goal[0] = GoalSlot(); g_goal[0].id = i; g_goal[1].id = g_goal[2].id = -1; startRun(false); g_goalsOn = true; if (GOALS[i].kind <= G_SUM) { std::string k = GOALS[i].key; k = k.substr(0, k.find('|')); const int need = (int)goalNeed(i); for (int q = 0; q < need; q++) { if (g_goal[0].done) bad++; goalCount((k + "!").c_str()); goalStep(); } } else { S.kills = S.heads = S.bestStreak = g_gatesHit = (int)tmin(1000000ll, goalNeed(i)); S.bestCombo = S.total = goalNeed(i); g_grindM = (float)goalNeed(i); P.pos.z = P.startZ + goalNeed(i) * 1000.0f + 1; g_runSpeedMax = goalNeed(i) / 3.6f + 0.1f; goalStep(); } if (!g_goal[0].done) { bad++; LOG("pass: goal %d can't be reached", i); } }
+    for (int lap = 0; lap < 4; lap++) for (int i = 0; i < NGOAL; i++) { g_goalLap = lap; char t[64], q[24], p[56]; goalText(i, t, sizeof t); const long long need = goalNeed(i); fmtN(need, q, sizeof q); snprintf(p, sizeof p, "%s/%s", q, q); if (textW(t) + (need >= 10000 ? textW("100%") : need == 1 ? 0 : textW(p)) + 6 > 268) { bad++; LOG("pass: too long for its line: %s %s", t, p); } }   // (268: the narrowest place they're shown)
+    // an old save with two records and some gear on, then the whole lot written out and read back
+    long long keep[NMTN][3]; memcpy(keep, g_bestM, sizeof keep); memset(g_bestM, 0, sizeof g_bestM); g_bestM[0][1] = 1043218; g_bestM[0][2] = 859148; g_xp = 0; g_own = 0; const int old[GSLOTS] = { 3, 0, 1, 0, 6, 7 }; for (int i = 0; i < GSLOTS; i++) g_gear[i] = old[i]; migrateProgress();
+    for (int i = 0; i < GSLOTS; i++) if (!wearing(i)) bad++; for (int m = 0; m < NMTN; m++) if (!mtnOpen(m)) bad++; LOG("pass: an old save with 1,043,218 and 859,148 comes in at level %d (%lld xp)", levelOf(g_xp), g_xp);
+    const long long x = g_xp; const u32 o = g_own; g_goalDone = (1ull << 37) | 5; g_goalLap = 3; g_goal[1].id = 7; g_goal[1].n = 4; LF.kills = 12345; saveCfg("obj\\cfgtest.cfg"); g_xp = 1; g_own = 0; g_goalDone = 0; g_goalLap = 0; g_goal[1] = GoalSlot(); LF.kills = 0; loadCfg("obj\\cfgtest.cfg"); if (g_xp != x || g_own != o || g_goalDone != ((1ull << 37) | 5) || g_goalLap != 3 || g_goal[1].id != 7 || g_goal[1].n != 4 || LF.kills != 12345 || g_bestM[0][1] != 1043218) { bad++; LOG("pass: the save doesn't read back"); }
+    memcpy(g_bestM, keep, sizeof keep); for (int i = 0; i < GSLOTS; i++) g_gear[i] = gear0[i]; LF = Life(); g_xp = 0; g_own = 0; g_goalDone = 0; g_goalLap = 0; for (int i = 0; i < 3; i++) { g_goal[i] = GoalSlot(); g_goal[i].id = i; } g_mtn = 0; g_daily = false; g_unlockAll = true; LOG("pass: bad %d", bad);
+}
+
 // ---------------------------------------------------------------- HUD
 static u32 colA(vec3 c, float a) { return rgbaOf(c, a); }
 static void drawArrow(float cx, float cy, float ang, float s, u32 col) {
     float c = cosf(ang), si = sinf(ang); uiTri(cx + c * s, cy + si * s, cx - c * s * 0.6f - si * s * 0.7f, cy - si * s * 0.6f + c * s * 0.7f, cx - c * s * 0.6f + si * s * 0.7f, cy - si * s * 0.6f - c * s * 0.7f, col);
 }
+#include "menu.h"
 static void trickText(char* out, size_t n) {
     int flips = (int)floorf(fabsf(P.flip) / (2 * PI) + 0.5f); char b[64] = "";
     if (flips > 0) { static const char* M[5] = { "", "", "DOUBLE ", "TRIPLE ", "QUAD " }; strcat(b, M[tmin(flips, 4)]); strcat(b, P.flip > 0 ? "BACKFLIP" : "FRONTFLIP"); }
@@ -363,14 +388,13 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         bool rolling = (double)S.total - shown > 0.5; snprintf(b, sizeof b, "%lld", (long long)(shown + 0.5)); uiText(14, 10, b, rolling ? colA(C_GOLD, 1) : 0xffffffff, 2);
     }
     snprintf(b, sizeof b, "%dm   KILLS %d   %s", (int)(P.pos.z - P.startZ), S.kills, DF.name); uiText(14, 36, b, 0xd8e4f0ff);
-    {   // the perks you've picked up this run
-        float px = 14; bool any = false;
-        for (int i = 0; i < PK_COUNT; i++) if (g_perk[i]) { char t[32]; snprintf(t, sizeof t, "%s%s", PERKS[i].name, g_perk[i] > 1 ? (g_perk[i] > 2 ? " III" : " II") : ""); if (!any) { uiText(px, 60, "PERKS", 0xffd04080); px += textW("PERKS", 1) + 8; any = true; } uiText(px, 60, t, 0xffe0a0c0); px += textW(t, 1) + 10; }
-    }
     if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
-    { float bar; bool alarm; if (eventLine(b, sizeof b, bar, alarm)) {   // what the mountain is up to
+    float perkY = 62;
+    { float bar; bool alarm; if (eventLine(b, sizeof b, bar, alarm)) { perkY = 80;   // what the mountain is up to
         const vec3 ec = HV.kind == EV_FIRE || HV.kind == EV_VOLC ? V(1.0f, 0.55f, 0.15f) : HV.kind == EV_METEOR ? V(1.0f, 0.45f, 0.3f) : V(0.80f, 0.92f, 1.0f); if (alarm) uiTextC(cx, 82, b, fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff, 2);
         uiText(14, 62, b, colA(alarm ? C_RED : ec, 1)); if (bar >= 0) { uiRect(14, 74, 110, 4, 0x00000080); uiRect(14, 74, 110 * bar, 4, colA(alarm ? C_RED : ec, 0.95f)); } } }
+    {   // the perks you've picked up this run, under that: a new line when they'd run into the middle
+        float px = 14; for (int i = 0; i < PK_COUNT; i++) if (g_perk[i]) { char t[32]; snprintf(t, sizeof t, "%s%s", PERKS[i].name, g_perk[i] > 1 ? (g_perk[i] > 2 ? " III" : " II") : ""); const float w = textW(t); if (px > 14 && px + w > 190) { px = 14; perkY += 12; } uiText(px, perkY, t, 0xffe0a0c0); px += w + 10; } }
     { bool alarm; if (!P.dead && hazardLine(b, sizeof b, alarm)) uiTextC(cx, 16, b, alarm ? (fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff) : 0xffd890ff, alarm ? 2 : 1); }
     if (g_con.on) {   // you against them
         const long long mine = g_style - g_con.mine0; const bool lead = mine > g_con.theirs; snprintf(b, sizeof b, "TRICK CONTEST %ds", (int)ceilf(tmax(0.0f, g_con.t))); uiTextR(UIW - 14, 42, b, g_con.t < 6 && fmodf(realT, 0.4f) < 0.2f ? 0xffffffff : colA(C_RIVAL, 1));
@@ -383,7 +407,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         break;
     }
     if (g_runTuned) uiTextR(UIW - 14, 10, "TUNED RUN: NO BEST", 0xffd04090);
-    else { snprintf(b, sizeof b, "%sBEST %lld", g_daily ? "DAILY " : "", tmax(curBest(), S.total)); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
+    else { char q[32]; fmtN(tmax(curBest(), S.total), q, sizeof q); snprintf(b, sizeof b, "%sBEST %s", g_daily ? "DAILY " : "", q); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     { float sm = speedMul(); if (sm > 1.04f) { snprintf(b, sizeof b, "POINTS x%.1f", sm); uiTextR(UIW - 14, UIH - 56, b, colA(mix(C_GOLD, V(1, 0.4f, 0.2f), clampf((sm - 1) / tmax(0.01f, T_SPDPTSX - 1), 0, 1)), 1)); } }
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
@@ -443,47 +467,6 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         uiTextC(cx, y, p.s, colA(p.col, a), sc);
     }
 }
-static void dim(float a) { uiRect(0, 0, UIW, UIH, colA(V(0.02f, 0.03f, 0.06f), a)); }
-static void drawTitle(float t) {
-    dim(0.35f);
-    float bob = sinf(t * 2) * 2; const float cx = UIW / 2; char b[160];
-    uiTextC(cx + 3, 18 + bob + 3, "SKIIBAL", 0x40001080, 6); uiTextC(cx, 18 + bob, "SKIIBAL", 0xffffffff, 6);
-    uiFrame(76, 78, 488, 92, 0x0a0e18a0, 0xffffff40);
-    uiTextC(cx, 84, mtnName(), colA(V(1.0f, 0.93f, 0.78f), 1), 2); drawArrow(100, 92, -PI / 2, 6, 0xffffffc0); drawArrow(114, 92, PI / 2, 6, 0xffffffc0); snprintf(b, sizeof b, "%d of %d", mtnSlot() + 1, NMTN + 1); uiTextR(552, 87, b, 0x90a0b0ff);
-    uiTextC(cx, 105, g_daily ? "the same mountain for everyone, all day long." : MT.blurb, 0xe0e8f0ff); uiTextC(cx, 118, g_daily ? "it has its own best, and a new one opens at midnight." : MT.blurb2, 0xa0b8d0ff);
-    snprintf(b, sizeof b, "< %s >", DF.name); if (curBest() > 0) { char q[40]; snprintf(q, sizeof q, "     BEST %lld", curBest()); strcat(b, q); } uiTextC(cx, 135, b, DIFFCOL[g_diff]);
-    uiTextC(cx, 153, "W S  mountain     A D  difficulty     G  gear", 0xffd890ff);
-    b[0] = 0; for (int i = 0; i < GSLOTS; i++) if (g_gear[i]) { if (b[0]) strcat(b, ", "); if (strlen(b) + strlen(gearOf(i).name) < 58) strcat(b, gearOf(i).name); else { strcat(b, "..."); break; } } uiTextC(cx, 176, b[0] ? b : "plain gear", 0xb8c8d8ff);
-    if (fmodf(t, 1.0f) < 0.7f) uiTextC(UIW / 2, 193, "CLICK OR PRESS ENTER TO DROP IN", 0xffffffff, 2);
-    uiFrame(76, 216, 488, 130, 0x0a0e18c0, 0xffffff40);
-    const char* L[] = { "MOUSE aim  LEFT fire  RIGHT scope/aim  1-5/WHEEL/Q weapon",
-                        "A D carve   S brake   SPACE jump (hold: higher)   R reload",
-                        "IN THE AIR: A D drift   W S flip   SHIFT grab",
-                        "ESC pause   TAB settings   [ ] mouse   M music   F11 full",
-                        "", "land straight. thread the gates, grind the rails.",
-                        "every gun kicks: shoot behind you to speed up,",
-                        "to the side to slide, at your feet to hop." };
-    for (int i = 0; i < 8; i++) uiTextC(UIW / 2, 224 + i * 14.5f, L[i], i < 4 ? 0xe0e8f0ff : 0xa0b8d0ff);
-}
-static void drawOver(float t) {
-    dim(tmin(0.6f, t * 0.8f));
-    uiTextC(UIW / 2, 50, "WIPED OUT", 0xff4030ff, 4);
-    char b[80]; snprintf(b, sizeof b, "%s, %s", mtnName(), DF.name); uiTextC(UIW / 2, 86, b, 0xa0b8d0ff);
-    snprintf(b, sizeof b, "%lld", S.total); uiTextC(UIW / 2, 106, b, 0xffffffff, 4);
-    if (g_runTuned) uiTextC(UIW / 2, 160, "TUNED RUN (SLIDERS MOVED): NOT ON THE BEST LIST", 0xffd040ff);
-    else if (g_newBest) { if (fmodf(t, 0.6f) < 0.4f) uiTextC(UIW / 2, 156, "NEW BEST", colA(C_GOLD, 1), 2); }
-    else { snprintf(b, sizeof b, "BEST %lld", curBest()); uiTextC(UIW / 2, 160, b, 0xc0d0e0ff); }
-    int acc = S.shots ? S.hits * 100 / S.shots : 0;
-    const char* fmt[6] = { "distance      %d m", "kills         %d  (%d headshots)", "best combo    %lld", "best streak   %d in a row", "accuracy      %d%%", "top speed     %d km/h" };
-    snprintf(b, sizeof b, fmt[0], (int)(P.pos.z - P.startZ)); uiText(200, 190, b, 0xe0e8f0ff);
-    snprintf(b, sizeof b, fmt[1], S.kills, S.heads); uiText(200, 206, b, 0xe0e8f0ff);
-    snprintf(b, sizeof b, fmt[2], S.bestCombo); uiText(200, 222, b, 0xe0e8f0ff);
-    snprintf(b, sizeof b, fmt[3], S.bestStreak); uiText(200, 238, b, 0xe0e8f0ff);
-    snprintf(b, sizeof b, fmt[4], acc); uiText(200, 254, b, 0xe0e8f0ff);
-    snprintf(b, sizeof b, fmt[5], (int)(g_runSpeedMax * 3.6f)); uiText(200, 270, b, 0xe0e8f0ff);
-    snprintf(b, sizeof b, "gates %d    grinds %d (%d m)    perfect landings %d", g_gatesHit, g_grinds, (int)g_grindM, g_perfects); uiText(200, 286, b, 0xe0e8f0ff);
-    if (t > 1.0f) uiTextC(UIW / 2, 312, "CLICK / ENTER: again     G: gear     ESC: title", 0xffffffff);
-}
 // a boss dropped a perk: three cards, pick one (1 2 3, or click)
 static const float PK_CX0 = 65, PK_CW = 160, PK_CGAP = 15, PK_CY = 120, PK_CH = 112;
 static void drawPerks(float t) {
@@ -502,20 +485,10 @@ static void drawPerks(float t) {
         if (PERKS[k].max > 1) { snprintf(b, sizeof b, "%d / %d", g_perk[k], PERKS[k].max); uiTextC(x + PK_CW / 2, y + 94, b, 0x8090a0ff); }
     }
 }
-static void drawPause() {
-    dim(0.55f); uiTextC(UIW / 2, 110, "PAUSED", 0xffffffff, 4);
-    uiTextC(UIW / 2, 170, "ESC  resume      R  restart      Q  quit to title", 0xe0e8f0ff);
-    char b[64]; snprintf(b, sizeof b, "mouse speed %.2f   ( [ and ] )      music %s  (M)", g_sens, g_music ? "on" : "off"); uiTextC(UIW / 2, 196, b, 0xa0b8d0ff);
-    uiTextC(UIW / 2, 222, "TAB  settings: every number in the game, live", 0xffd040ff);
-}
 
 // ---------------------------------------------------------------- the settings screen: a slider for every number in tune.h
 static int g_tuneTab = 0, g_tuneScroll = 0, g_tuneSel = 0, g_tuneDrag = -1; static bool g_tuneWorldPending = false;
 static const float TU_X = 16, TU_Y = 8, TU_W = 608, TU_H = 344, TU_ROW0 = 50, TU_RH = 13, TU_SX0 = 300, TU_SX1 = 516; static const int TU_ROWS = 20;
-static void tuneMouse(float& x, float& y) {
-    POINT p; GetCursorPos(&p); ScreenToClient(g_hwnd, &p); RECT rc; GetClientRect(g_hwnd, &rc);
-    x = rc.right > 0 ? p.x * (float)UIW / rc.right : 0; y = rc.bottom > 0 ? p.y * (float)UIH / rc.bottom : 0;
-}
 static std::vector<int> tuneRows() { std::vector<int> r; auto& T = tunes(); for (int i = 0; i < (int)T.size(); i++) if (!strcmp(T[i].tab, TUNE_TABS[g_tuneTab])) r.push_back(i); return r; }
 static void tuneSet(Tune& t, float v) {
     v = clampf(v, t.lo, t.hi); if (t.integer) v = floorf(v + 0.5f);
@@ -591,26 +564,30 @@ static void drawTune() {
     for (auto& bt : B) { bool hov = my >= fy && my < fy + 16 && mx >= bt.x && mx < bt.x + bt.w; uiFrame(bt.x, fy, bt.w, 16, hov ? 0x3a5a90ff : 0x1a2436ff, 0xffffff50); uiTextC(bt.x + bt.w / 2, fy + 2, bt.s, 0xffffffff); }
 }
 
-// ---------------------------------------------------------------- the gear screen: six slots, what each thing is good and bad for, and what it all comes to
-static const float GR_Y = 40, GR_H = 38;
-static void gearInput() {
-    float mx, my; tuneMouse(mx, my); int step = 0; if (pressed(VK_ESCAPE) || pressed('G') || pressed(VK_RETURN)) { g_gearOpen = false; saveCfg(); return; }
-    if (pressed('W') || pressed(VK_UP)) g_gearSel = (g_gearSel + GSLOTS - 1) % GSLOTS; if (pressed('S') || pressed(VK_DOWN)) g_gearSel = (g_gearSel + 1) % GSLOTS;
-    if (pressed('A') || pressed(VK_LEFT)) step = -1; if (pressed('D') || pressed(VK_RIGHT)) step = 1;
-    if (pressed(VK_LBUTTON)) { const int r = (int)floorf((my - GR_Y) / GR_H); if (r >= 0 && r < GSLOTS) { g_gearSel = r; step = mx < 150 ? -1 : 1; } else if (my > 334) { g_gearOpen = false; saveCfg(); return; } }
-    if (g_wheel) step = g_wheel > 0 ? -1 : 1;
-    if (step) { const int was = g_gear[g_gearSel]; setGear(g_gearSel, was + step); if (g_gearSel >= 4 && g_gear[4] == g_gear[5] && g_gear[4]) setGear(g_gearSel, was + 2 * step); g_au.ui(S_SWITCH, 0.4f, 1.0f + 0.08f * step); }
+// what the menu picks up for the pictures: somebody a few evenings in, with a run just over
+static void stageMenu(int what) {
+    g_unlockAll = false; g_own = 0; g_xp = xpAt(9) + 1500; g_goalLap = 0; g_goalDone = 0; g_seenNew = false; LF = { 47, 212400, 1893, 9, 15120 }; g_goal[0] = { 5, 3, false }; g_goal[1] = { 7, 8, false }; g_goal[2] = { 13, 0, false };
+    if (what == 20) g_xp = xpAt(6) + 900;
+    memset(g_bestM, 0, sizeof g_bestM); g_bestM[0][0] = 41200; g_bestM[0][1] = 318450; g_bestM[1][1] = 96300; const int G[GSLOTS] = { 2, 1, 0, 1, 2, 1 }; for (int i = 0; i < GSLOTS; i++) g_gear[i] = G[i]; g_selMain = what == 20 ? 1 : 0; g_gearSlot = 4; g_gearItem = 3; g_selOpt = 1;
 }
-static void drawGear() {
-    dim(0.55f); uiFrame(12, 6, 616, 348, 0x0a0e18e8, 0xffffff50); uiText(24, 13, "GEAR", 0xffffffff, 2); uiTextR(616, 17, "W S slot    A D change    G done", 0xffd890ff);
-    for (int i = 0; i < GSLOTS; i++) {
-        const float y = GR_Y + i * GR_H; const GearItem& g = gearOf(i); int n; gearList(i, n); if (i == g_gearSel) uiFrame(16, y - 2, 608, GR_H - 1, 0x2a3c5cc0, 0xffffff60); else uiRect(16, y - 2, 608, GR_H - 1, i & 1 ? 0xffffff08 : 0xffffff10);
-        uiText(24, y + 2, GSLOT[i], 0x90a8c0ff); char b[64]; snprintf(b, sizeof b, "%d/%d", g_gear[i] + 1, n); uiTextR(616, y + 2, b, 0x708090ff);
-        if (i == g_gearSel) { drawArrow(140, y + 6, PI, 5, 0xffffffff); drawArrow(152, y + 6, 0, 5, 0xffffffff); } uiText(164, y + 2, g.name, 0xffffffff); uiText(164, y + 13, g.good, 0x80e890ff); if (g.bad[0]) uiText(164, y + 24, g.bad, !strncmp(g.bad, "nothing", 7) ? 0x708090ff : 0xff8070ff); }
-    // against plain gear: the notch in the middle is ordinary
-    const Mods m = modsOf(); const struct { const char* n; float k; } B[6] = { { "SPEED", 1 / m.drag }, { "TURNING", m.turn * sqrtf(m.grip) }, { "JUMP", m.jump }, { "LANDING", m.landHurt * m.landFlip }, { "RECOIL", m.recoilG }, { "TRICKS", m.flip * m.trick } };
-    for (int i = 0; i < 6; i++) { const float x = 24 + (i % 3) * 200.0f, y = 278 + (i / 3) * 22.0f, k = clampf(0.5f + 0.42f * log2f(tmax(0.05f, B[i].k)), 0.04f, 1.0f); uiText(x, y, B[i].n, 0xd0dce8ff); uiRect(x + 72, y + 1, 104, 8, 0x00000090); uiRect(x + 73, y + 2, 102 * k, 6, B[i].k > 1.02f ? 0x60d880ff : B[i].k < 0.98f ? 0xe06050ff : 0x90a8c0ff); uiRect(x + 73 + 51, y - 1, 1, 12, 0xffffffa0); }
-    uiTextC(UIW / 2, 334, "it's all yours from the start. nothing to unlock.", 0x90a8c0ff);
+
+// --feel: every menu worked with keys and clicks nobody pressed, no window, nothing saved
+static void menuReport() {
+    const bool sh = g_shots; g_shots = true; g_unlockAll = false; g_xp = 0; g_own = 0; int bad = 0, n = 0;
+    auto hit = [&](int vk, float x = -1, float y = -1) { g_uv.clear(); g_keys.clear(); g_keys.push_back(vk); g_down[VK_LBUTTON] = vk == VK_LBUTTON; g_act = ACT_NONE; g_uiLive = true; g_mMoved = x >= 0; g_mx = x; g_my = y; drawMenus(2, 3); g_keys.clear(); g_mMoved = false; };
+    auto want = [&](bool ok, const char* what) { n++; if (!ok) { bad++; LOG("menu: WRONG, %s", what); } };
+    auto type = [&](const char* s) { for (; *s; s++) hit(*s); };
+    LF = Life(); g_howFrom = 0; g_mtn = 0; g_daily = false; titleRun(); g_state = ST_TITLE; g_screen = SC_MAIN; g_selMain = 0;
+    hit(VK_RETURN); want(g_screen == SC_HOW && g_act == ACT_NONE, "the first run shows how to play"); hit(VK_RETURN); want(g_act == ACT_START && g_screen == SC_MAIN, "and then drops in"); LF.runs = 1;
+    type("SSSSSSSS"); want(g_selMain == 0, "the title goes round"); type("W"); want(g_selMain == 7, "and back"); hit(VK_RETURN); want(g_act == ACT_QUIT, "quit"); type("S");
+    type("D"); want(g_mtn == 1, "D: the next mountain"); type("D"); want(g_mtn == 2 && !mtnOpen(2), "the third one is locked"); hit(VK_RETURN); want(g_act == ACT_NONE, "a locked mountain can't be skied"); type("DDDD"); want(g_daily, "the daily one is last"); hit(VK_RETURN); want(g_act == ACT_START, "the daily one is always open"); type("D"); want(!g_daily && g_mtn == 0, "round to the first");
+    hit(VK_LBUTTON, 250, 125); want(g_mtn == 1, "a click on the name: next"); hit(VK_LBUTTON, 194, 125); type("WWWWWWWW"); g_mtn = 0; g_daily = false; g_selMain = 2; const int d0 = g_diff; type("D"); want(g_diff == (d0 + 1) % 3, "difficulty"); type("A"); want(g_diff == d0, "and back");
+    hit(VK_LBUTTON, 100, 165); want(g_screen == SC_GEAR, "a click on GEAR"); g_gearSlot = 0; g_gearItem = 0; g_gear[0] = 0; type("SS"); hit(VK_RETURN); want(g_gear[0] == 0, "locked skis stay on the shelf"); g_xp = xpAt(2); hit(VK_RETURN); want(g_gear[0] == 2, "open ones go on"); hit(VK_LBUTTON, 100, 80); want(g_gear[0] == 0, "a click puts the first on"); type("A"); want(g_gearSlot == 5, "slots go round"); g_xp = xpAt(27); g_gear[4] = 1; g_gear[5] = 2; g_gearItem = 1; hit(VK_RETURN); want(g_gear[5] == 1 && g_gear[4] == 2, "a perk that's on swaps over"); hit(VK_ESCAPE); want(g_screen == SC_MAIN, "back from the gear");
+    g_selMain = 4; g_seenNew = false; hit(VK_RETURN); want(g_screen == SC_PASS && g_seenNew, "the ski pass"); g_selGoal = 1; const int id = g_goal[1].id; hit(VK_RETURN); want(g_goal[1].id != id && g_goal[1].id >= 0 && g_goal[1].id != g_goal[0].id && g_goal[1].id != g_goal[2].id, "a goal swaps"); hit(VK_ESCAPE);
+    g_selMain = 5; hit(VK_RETURN); want(g_screen == SC_OPT, "options"); g_selOpt = 1; const float fov = T_FOV; type("D"); want(T_FOV == fov + 3, "field of view up"); type("A"); hit(VK_LBUTTON, 385, 80); want(fabsf(T_FOV - 90) < 0.5f, "dragged to the middle"); g_optDrag = -1; hit(VK_BACK); want(T_FOV == 80, "back to normal"); g_selOpt = 9; hit(VK_RETURN); want(g_unlockAll, "open everything"); hit(VK_RETURN); g_selOpt = 10; hit(VK_RETURN); want(g_act == ACT_TUNE, "the sliders"); g_selOpt = 12; hit(VK_RETURN); want(g_screen == SC_MAIN, "back from the options"); T_FOV = fov;
+    startRun(false); g_state = ST_PAUSE; g_selPause = 0; hit(VK_ESCAPE); want(g_act == ACT_RESUME, "esc resumes"); hit(VK_LBUTTON, 100, 170); want(g_act == ACT_RESTART, "restart"); type("W"); g_selPause = 4; hit(VK_RETURN); want(g_act == ACT_TITLE, "end the run"); g_selPause = 1; hit(VK_RETURN); hit(VK_ESCAPE); want(g_screen == SC_MAIN && g_act == ACT_NONE, "options and back to the pause");
+    g_state = ST_OVER; g_selOver = 0; hit(VK_RETURN); want(g_act == ACT_START, "again"); type("D"); hit(VK_RETURN); want(g_screen == SC_GEAR, "gear after a run"); hit(VK_ESCAPE); want(g_screen == SC_MAIN && g_act == ACT_NONE, "and back"); hit(VK_ESCAPE); want(g_act == ACT_TITLE, "to the title");
+    LOG("menu: %d things tried, bad %d", n, bad); g_uiLive = false; g_act = ACT_NONE; g_uv.clear(); g_down[VK_LBUTTON] = false; g_shots = sh; g_unlockAll = true; g_screen = SC_MAIN; const int G[GSLOTS] = { 0, 0, 0, 0, 1, 0 }; for (int i = 0; i < GSLOTS; i++) g_gear[i] = G[i];
 }
 
 // ---------------------------------------------------------------- main
@@ -621,7 +598,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
     const bool rareOnly = strstr(cmd, "--rare") != 0;   // with --feel, --anim or --sky: just the rare enemies and the events
     const bool hazOnly = strstr(cmd, "--haz") != 0;     // with --feel or --sky: the mountains, their hazards, the rivals and the gear
-    if (strstr(cmd, "--feel")) { if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
+    const bool menuOnly = strstr(cmd, "--menu") != 0;   // with --feel --haz or --sky --haz: just the ski pass and the menus
+    if (g_shots) g_unlockAll = true;
+    if (strstr(cmd, "--feel")) { progressReport(); if (menuOnly) menuReport(); else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
     WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -664,31 +643,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (pressed(VK_F11)) toggleFullscreen();
         if (pressed('M')) { g_music = !g_music; saveCfg(); }
         if (pressed(VK_OEM_4)) { g_sens = tmax(0.1f, g_sens - 0.1f); saveCfg(); } if (pressed(VK_OEM_6)) { g_sens = tmin(5.0f, g_sens + 0.1f); saveCfg(); }
-        bool go = pressed(VK_RETURN) || pressed(VK_LBUTTON) || pressed(VK_SPACE);
         bool tuneFrame = g_tuneOpen;
-        bool gearFrame = g_gearOpen; if (g_gearOpen && !g_shots) gearInput();
-        else if (!g_tuneOpen && !g_shots && pressed('G') && (g_state == ST_TITLE || (g_state == ST_OVER && stateT > 0.5f))) { if (g_state == ST_OVER) { titleRun(); g_state = ST_TITLE; stateT = 0; } g_gearOpen = gearFrame = true; g_au.ui(S_SWITCH, 0.4f, 0.8f); }
-        if (gearFrame) {}
-        else if (!g_tuneOpen && !g_shots && pressed(VK_TAB) && (g_state != ST_PLAY || !P.dead)) { g_tuneOpen = true; tuneFrame = true; g_tuneDrag = -1; }
-        else if (g_tuneOpen) tuneInput();
-        if (tuneFrame || gearFrame) {
-        } else if (g_state == ST_TITLE) {
-            if (pressed('W') || pressed(VK_UP)) { setMtn(mtnSlot() - 1); g_au.ui(S_TRICK, 0.35f, 0.8f); }
-            if (pressed('S') || pressed(VK_DOWN)) { setMtn(mtnSlot() + 1); g_au.ui(S_TRICK, 0.35f, 1.2f); }
-            if (pressed('A') || pressed(VK_LEFT)) { setDiff(g_diff - 1); g_au.ui(S_TRICK, 0.3f, 0.9f); }
-            if (pressed('D') || pressed(VK_RIGHT)) { setDiff(g_diff + 1); g_au.ui(S_TRICK, 0.3f, 1.1f); }
-            if (go && stateT > 0.3f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); pendFire = false; }
-            if (pressed(VK_ESCAPE)) g_quit = true;
-        } else if (g_state == ST_PLAY) {
-            if (pressed(VK_ESCAPE) && !P.dead) { g_state = ST_PAUSE; stateT = 0; }
-        } else if (g_state == ST_PAUSE) {
-            if (pressed(VK_ESCAPE)) { g_state = ST_PLAY; stateT = 0; }
-            if (pressed('R')) { recordBest(); startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
-            if (pressed('Q')) { recordBest(); titleRun(); g_state = ST_TITLE; stateT = 0; }
-        } else if (g_state == ST_OVER) {
-            if (go && stateT > 1.0f) { startRun(false); g_state = ST_PLAY; stateT = 0; g_au.ui(S_START, 0.6f); }
-            if (pressed(VK_ESCAPE)) { titleRun(); g_state = ST_TITLE; stateT = 0; }
-        }
+        if (!g_tuneOpen && !g_shots && (pressed(VK_TAB) || g_act == ACT_TUNE) && (g_state != ST_PLAY || !P.dead)) { g_tuneOpen = true; tuneFrame = true; g_tuneDrag = -1; }
+        else if (g_tuneOpen) { tuneInput(); if (g_runTuned) g_goalsOn = false; }   // (a run you've moved the sliders in earns nothing)
+        // what was picked in a menu last frame
+        const int act = g_act; g_act = ACT_NONE; auto go = [&](int st) { g_state = st; stateT = 0; g_screen = SC_MAIN; };
+        if (act == ACT_FULL) toggleFullscreen(); if (act == ACT_QUIT) g_quit = true; if (act == ACT_RESUME) go(ST_PLAY);
+        if (act == ACT_START) { startRun(false); go(ST_PLAY); g_au.ui(S_START, 0.6f); pendFire = false; }
+        if (act == ACT_RESTART) { endRun(); const Earned e = ER; startRun(false); go(ST_PLAY); g_au.ui(S_START, 0.6f);   // no screen for this one, so what the last run earned is said on the way out of the gate
+            if (e.on) { char t[80]; if (!g_unlockAll) for (int l = e.lvl0 + 1; l <= e.lvl1 && l <= TOPLVL; l++) { snprintf(t, sizeof t, "LEVEL %d: %s", l, unlockName(l - 2)); popup(t, C_GOLD, 1); } snprintf(t, sizeof t, "LAST RUN: +%d XP", e.total); popup(t, C_GOLD, 1); } }
+        if (act == ACT_TITLE) { if (g_state == ST_PAUSE) { bank(); endRun(); g_selOver = 0; go(ST_OVER); } else { titleRun(); go(ST_TITLE); } }
+        if (!tuneFrame && !act && g_state == ST_PLAY && pressed(VK_ESCAPE) && !P.dead && !g_shots) { g_selPause = 0; go(ST_PAUSE); }
         bool playing = g_state == ST_PLAY;
         // a boss dropped a perk: once his slow-mo has played out, everything stops while you pick
         bool perkFrame = g_perkOpen;
@@ -705,7 +670,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; }   // a run just started (or restarted)
         setCapture(playing && !g_shots && g_focus && !g_tuneOpen && !g_perkOpen); holdCapture();
-        if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_state = ST_PAUSE; stateT = 0; }
+        if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_selPause = 0; g_screen = SC_MAIN; g_state = ST_PAUSE; stateT = 0; }
 
         // ---- input for the sim
         Cam cam = makeCam(realT);
@@ -748,7 +713,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
         if (g_bullet > 0) { g_bullet -= rdt; scale = tmin(scale, 0.3f + 0.7f * smooth(0, 0.25f, -g_bullet + 0.25f)); }   // special-kill slow-mo, easing back out
         g_bannerT += rdt;
-        bool simulate = !g_portrait && (g_state == ST_PLAY || g_state == ST_TITLE || g_state == ST_OVER);
+        bool simulate = !g_portrait && (g_state == ST_PLAY || g_state == ST_TITLE || (g_state == ST_OVER && P.dead));   // (a run you ended yourself just stops where it was)
         if (simulate) {
             dayStep(rdt * scale); acc += rdt * scale; int steps = 0;
             while (acc >= STEP && steps < 12) {
@@ -761,7 +726,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 updatePlayer(STEP, s); animPlayer(STEP, s);
                 if (!g_attract || g_state == ST_TITLE) updateEnemies(STEP);
                 updateBalls(STEP); updateRockets(STEP); updateEvents(STEP); updateHazards(STEP); updateFelled(STEP); updateFx(STEP);
-                if (g_state == ST_PLAY) g_playT += STEP;
+                if (g_state == ST_PLAY) { g_playT += STEP; if (!P.dead) goalStep(); }
             }
             if (pendFire && (P.boltT > 0.2f || P.reloadT > 0)) pendFire = false;
             if (acc > STEP * 4) acc = 0;
@@ -769,8 +734,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         g_shake = tmax(0.0f, g_shake - rdt * 2.5f); g_red = tmax(0.0f, g_red - rdt * 1.6f); g_white = tmax(0.0f, g_white - rdt * 1.5f); g_hitmark -= rdt; g_headmark -= rdt;
         g_fovKick *= expf(-rdt * 2.6f); g_rush = tmax(0.0f, g_rush - rdt * 0.7f); g_dip *= expf(-rdt * 7.5f);
         if (g_state == ST_PLAY && P.dead && P.deadT > 2.0f) {
-            g_state = ST_OVER; stateT = 0; bank();
-            recordBest();
+            g_state = ST_OVER; stateT = 0; g_screen = SC_MAIN; g_selOver = 0; bank();
+            endRun();
             LOG("run over: score %lld, %d m, %d kills", S.total, (int)(P.pos.z - P.startZ), S.kills);
         }
         // ---- audio state
@@ -813,11 +778,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             WorldPC gp = camPC(vc, noFog, FOGK); gp.extra[0] = cam.eye.x; gp.extra[2] = cam.eye.z;   // (where it really is, for the shadows of the clouds)
             beginSeg(gp, true); const size_t g0 = g_wv.size(); drawGun(vc); if (caveIn(cam.eye.z)) for (size_t i = g0; i < g_wv.size(); i++) g_wv[i].lk |= K_CAVE << 4; endSeg(); }
         envEnd(cam);
-        if ((g_state == ST_PLAY || g_state == ST_PAUSE) && !g_portrait) drawHUD(pc, cam, realT);
-        if (g_state == ST_TITLE) { if (g_gearOpen) drawGear(); else drawTitle(realT); }
+        if (g_state == ST_PLAY && !g_portrait) { drawHUD(pc, cam, realT); if (!g_perkOpen && (!g_shots || menuOnly)) goalIntro(); }
         if (g_perkOpen && g_state == ST_PLAY) drawPerks(g_perkT);
-        if (g_state == ST_PAUSE) drawPause();
-        if (g_state == ST_OVER) drawOver(stateT);
+        menuFrame(!g_shots && !tuneFrame && !g_tuneOpen && g_focus && stateT > 0.05f && g_state != ST_PLAY);   // (not in the frame it came up: the key that did that isn't for the menu)
+        drawMenus(realT, stateT);
         if (g_tuneOpen) drawTune();
         float sp = len(P.vel);
         g_post[0] = clampf((g_red + (P.hp < 30 && g_state == ST_PLAY ? 0.25f + 0.15f * sinf(realT * 6) : 0)) * T_FLASH, 0, 1); g_post[1] = clampf(g_white * T_FLASH, 0, 1); g_post[2] = (0.35f + P.zoom * 0.2f) * T_VIGNETTE;
@@ -836,14 +800,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 static const HStop HS[] = { { 0, 0, 0, 0, 0.06f, 0.3f, 0, 26, 0, "volcano_asleep" }, { 0, 0, 0, 0, 0.10f, 7.5f, 0, 24, 11, "volcano_day" }, { 0, 0, 0, 0, 0.10f, 9.0f, 22.5f, 24, 11, "volcano_night" }, { 0, 0, 0, 0, 0.06f, 6.5f, 17.4f, 14, 11, "volcano_sunset" }, { 0, 0, 0, 0, -0.22f, 0.55f, 0, 20, 12, "lava_pits" }, { 0, 0, 0, 0, -0.22f, 0.55f, 22.5f, 20, 12, "lava_pits_night" }, { 0, 0, 0, 0, -0.16f, 2.9f, 0, 0, 13, "lava_stream" }, { 0, 0, 0, 0, -0.16f, 2.9f, 22.5f, 0, 13, "lava_stream_night" }, { 0, H_CAVE, 118, 0, 0.0f, 0.2f, 0, 24, 14, "lava_cave_mouth" }, { 0, H_CAVE, 62, 0, 0.0f, 0.3f, 0, 24, 14, "lava_cave" }, { 0, H_CAVE, 20, 0, 0.05f, 0.3f, 0, 24, 14, "lava_cave_in" }, { 5, H_CAVE, 100, 0, 0.03f, 0.3f, 0, 24, 14, "lava_chamber" }, { 5, H_CAVE, 175, 0, 0.0f, 0.3f, 0, 24, 14, "lava_chamber_seam" }, { 5, H_CAVE, 455, 0, 0.0f, 0.2f, 0, 24, 0, "hollow_mouth" }, { 5, H_CAVE, 330, 0, 0.03f, 0.2f, 0, 26, 0, "hollow_hall" }, { 5, H_CAVE, 85, 0, 0.10f, 0.2f, 0, 26, 0, "hollow_cathedral" }, { 5, H_CAVE, 24, 0, 0.75f, 0.2f, 0, 20, 0, "hollow_hole" }, { 5, H_CAVE, 60, 0, 0.30f, 0.2f, 23.0f, 24, 0, "hollow_night" }, { 5, H_CAVE, -240, 0, 0.0f, 0.2f, 0, 26, 0, "hollow_pipe" }, { 5, H_CAVE, -520, 0, 0.0f, 0.2f, 0, 26, 0, "hollow_river" }, { 5, H_CAVE, -780, 0, 0.0f, 0.2f, 0, 26, 0, "hollow_deep" }, { 5, H_CAVE, 60, 0, 0.08f, 0.35f, 0, 24, 10, "hollow_drop" }, { 5, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_hollow" }, { 0, H_CAVE, 165, 0, -0.06f, 0.2f, 0, 26, 0, "cave_far" }, { 0, H_CAVE, 108, 0, 0.0f, 0.15f, 0, 22, 0, "cave_mouth" }, { 0, H_CAVE, 66, 0, -0.02f, 0.15f, 0, 24, 0, "cave_inside" }, { 0, H_CAVE, 40, 0, 0.05f, 0.15f, 0, 24, 0, "cave_hall" }, { 0, H_CAVE, -42, 0, -0.03f, 0.2f, 0, 24, 0, "cave_exit" }, { 2, H_CAVE, -96, 180, 0.12f, 0.15f, 0, 8, 0, "cave_behind" }, { 4, H_CAVE, 46, 0, 0.02f, 0.2f, 23.0f, 24, 0, "cave_night" }, { 0, H_CAVE, 60, 0, 0.12f, 1.3f, 0, 24, 8, "cave_icicle" }, { 1, H_CAVE, 40, 0, 0.0f, 0.9f, 0, 24, 9, "cave_fight" },
                     { 1, H_BRIDGE, 52, 0, -0.10f, 0.2f, 0, 26, 0, "haz_bridge" }, { 1, H_BRIDGE, 24, 180, -0.12f, 1.45f, 0, 25, 0, "haz_bridge_falling" }, { 1, H_BRIDGE, 32, 0, -0.16f, 0.1f, 0, 8, 1, "haz_bridge_gone" }, { 2, H_LAKE, 82, 0, -0.12f, 0.2f, 0, 26, 0, "haz_lake" }, { 2, H_LAKE, 40, 180, -0.25f, 2.6f, 0, 26, 0, "haz_lake_behind" },
                     { 3, H_RAIL, 34, 0, -0.04f, 0.5f, 0, 9, 2, "haz_train" }, { 3, H_RAIL, 60, 0, -0.04f, 0.4f, 21.5f, 9, 2, "haz_train_night" }, { 3, H_RAIL, 14, 50, 0.0f, 0.3f, 0, 3, 2, "haz_train_close" }, { 0, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_whitepine" }, { 1, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_brokenback" }, { 2, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_glasswater" }, { 3, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_ironpass" }, { 4, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_widowmaker" },
-                    { 4, 0, 0, 180, 0.05f, 0.9f, 0, 28, 5, "mtn_avalanche" }, { 0, 0, 0, 0, 0, 0.1f, 13, 0, 3, "rival_poses" }, { 0, 0, 0, 0, -0.05f, 5.0f, 13, 28, 4, "rival_run" }, { 0, 0, 0, 0, -0.05f, 8.0f, 13, 28, 4, "rival_run2" }, { 2, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_glasswater" }, { 3, 0, 0, 0, 0, 5.5f, 0, 0, 6, "title_ironpass" }, { 1, 0, 0, 0, 0, 0.5f, 0, 0, 7, "gear" } };
+                    { 4, 0, 0, 180, 0.05f, 0.9f, 0, 28, 5, "mtn_avalanche" }, { 0, 0, 0, 0, 0, 0.1f, 13, 0, 3, "rival_poses" }, { 0, 0, 0, 0, -0.05f, 5.0f, 13, 28, 4, "rival_run" }, { 0, 0, 0, 0, -0.05f, 8.0f, 13, 28, 4, "rival_run2" }, { 2, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_glasswater" }, { 3, 0, 0, 0, 0, 5.5f, 0, 0, 6, "title_ironpass" }, { 0, 0, 0, 0, 0, 2.0f, 0, 0, 19, "menu_title" }, { 4, 0, 0, 0, 0, 2.0f, 0, 0, 20, "menu_locked" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 21, "menu_gear" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 22, "menu_pass" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 23, "menu_options" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 24, "menu_how" }, { 0, 0, 0, 0, -0.05f, 2.0f, 0, 26, 25, "menu_goals" }, { 0, 0, 0, 0, -0.05f, 0.4f, 0, 26, 26, "menu_pause" }, { 0, 0, 0, 0, -0.05f, 2.6f, 0, 26, 27, "menu_over" } };   // 19 on: the menus, staged by stageMenu
                 static int hi_ = -1; static float ht = 0; ht += rdt; const int NH = sizeof HS / sizeof HS[0];
                 if (hi_ >= 0 && ht > HS[hi_].at) { shot(HS[hi_].name); LOG("  %s z %.0f, %d rivals, bridge front %.0f, train %.0f, holes %d", MT.name, P.pos.z, g_rivalN, g_brFront, TRN.x, (int)HOLES.size()); ht = 1e9f; }
                 if (hi_ < 0 || ht > 1e8f) {
-                    if (++hi_ >= NH) { LOG("shots done"); break; } ht = 0; const HStop& h = HS[hi_]; g_portrait = false; g_mtn = h.mtn; g_gearOpen = h.what == 7; if (h.what == 6 || h.what == 7) { if (h.what == 7) { const int G[6] = { 2, 1, 3, 3, 2, 7 }; for (int i = 0; i < 6; i++) g_gear[i] = G[i]; g_gearSel = 2; } titleRun(); g_state = ST_TITLE; continue; }
+                    do hi_++; while (hi_ < NH && menuOnly && HS[hi_].what < 19);
+                    if (hi_ >= NH) { LOG("shots done"); break; } ht = 0; const HStop& h = HS[hi_]; g_portrait = false; g_mtn = h.mtn; g_screen = SC_MAIN; if (h.what >= 19) stageMenu(h.what); if (h.what == 6 || (h.what >= 19 && h.what <= 24)) { if (h.what >= 21) g_screen = SC_GEAR + h.what - 21; titleRun(); g_state = ST_TITLE; continue; }
                     startRun(false); g_state = ST_PLAY; stateT = 1; g_seed = 4021; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = g_rivalT = 1e9f; if (h.hour > 0) setHour(h.hour);
                     float z = 940; int k = 2; if (h.kind) { for (k = 2; k < 2000 && (siteOf(k).kind != h.kind || (h.what == 14) != siteOf(k).lava); k++) {} z = siteOf(k).z - h.back; } P.pos = V(pathX(z), 0, z); P.pos.y = groundH(P.pos.x, z); P.lastZ = z; P.startZ = 0; P.heading = atan2f(pathX(z + 10) - pathX(z), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * h.speed;
                     P.lookYaw = P.lookPitch = 0; if (h.what == 1) g_brGone.push_back(k); if (h.what == 2) { startTrain(siteOf(k), 0); TRN.dir = 1; TRN.x = siteOf(k).hw * 0.45f; } if (h.what == 5) { startEvent(EV_AVAL); HV.z = P.pos.z - 55; } if (h.what == 4) g_rivalT = 0;
+                    if (h.what == 26) { g_perk[0] = 1; g_perk[2] = 2; g_goal[2].n = 61000; g_state = ST_PAUSE; }
+                    if (h.what == 27) { P.startZ = P.pos.z - 7340; g_playT = 412; S.total = 1284300; S.kills = 96; S.heads = 31; S.shots = 210; S.hits = 122; S.bestStreak = 14; S.bestCombo = 48200; S.tricks = 27; g_gatesHit = 11; g_grindM = 186; g_runSpeedMax = 44; g_goal[1].done = g_goal[2].done = true; g_goalsOn = true; const int m0 = medalOf(mtnBest(0)); curBest() = S.total; g_newBest = true; finishProgress(m0); P.dead = true; g_state = ST_OVER; stateT = 0; }
                     if (h.what == 11) startEvent(EV_VOLC); if (h.what >= 12 && h.what <= 13) { g_volcK = g_volcFlow = g_volcAsh = 1; }
                     if (h.what == 12) for (int i = 0; i < 6; i++) { const float pz = z + 17 + i * 8.5f, px = pathX(pz) + (i & 1 ? 1.0f : -1.0f) * (2.5f + i * 0.9f); addPool(V(px, 0, pz), 1.5f + 0.25f * (i % 4)); POOLS.back().t = i == 4 ? POOLS.back().life * 0.8f : 3.0f; }
                     if (h.what == 13) { addFlow(z + 44, -1); addFlow(z + 82, 1); }
@@ -1016,7 +983,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         g_keys.clear(); g_mdx = g_mdy = 0; g_wheel = 0;
     }
-    if (g_state == ST_PLAY || g_state == ST_PAUSE) recordBest();   // closed the window mid-run: a record still counts
+    if (g_state == ST_PLAY || g_state == ST_PAUSE) endRun();   // closed the window mid-run: a record still counts
     setCapture(false);
     g_au.shutdown();
     if (g_log) fclose(g_log);

@@ -626,6 +626,7 @@ static void uiRing(float cx, float cy, float r0, float r1, u32 rgba, int n = 48)
     }
 }
 static void uiText(float x, float y, const char* s, u32 rgba, int scale = 1, bool shadow = true) {
+    x = floorf(x); y = floorf(y);   // (letters on half a pixel lose rows)
     if (shadow) uiText(x + scale, y + scale, s, 0x000000ffu & (0xffffff00u | (rgba & 255)), scale, false);
     float W = 16.0f * fontCW, H = 8.0f * fontCH; float cw = (float)fontCW * scale, ch = (float)fontCH * scale;
     for (; *s; s++, x += cw) {

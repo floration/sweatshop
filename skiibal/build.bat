@@ -107,6 +107,14 @@ if exist haz.req (
   start "" /wait skiibal.exe --sky --haz
   if exist skiibal.log type skiibal.log
 )
+rem menu.req: the ski pass checked without a window, then a picture of every menu (well under a minute)
+if exist menu.req (
+  del menu.req
+  if not exist shots mkdir shots
+  start "" /wait /low skiibal.exe --feel --menu
+  start "" /wait skiibal.exe --sky --haz --menu
+  if exist skiibal.log type skiibal.log
+)
 if exist feel.log type feel.log
 for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0
