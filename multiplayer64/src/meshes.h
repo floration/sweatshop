@@ -343,7 +343,7 @@ struct MeshBuilder {
               mat(.60f, .60f, .60f, 0); vec3 a = e0 * .134f - up * .012f, b = e1 * .134f - up * .012f, c = e1 * .126f + up * .006f, d = e0 * .126f + up * .006f; quad(a, b, c, d, em * -1.0f); tri(V(0, .010f, 0), d, c, V(0, -1, 0)); } }
         end(M_DISC);
         begin(M_MOON);   // the moon: a unit sphere, fine enough to stand on. The craters are the shader's (mesh.frag, sway -3). Pale grey, so the tint is its colour
-        { const int NR = 72, NS = 132; mat(.50f, .50f, .49f, 0);
+        { const int NR = 104, NS = 190; mat(.50f, .50f, .49f, 0);
           auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)); };
           for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j), m = norm(a + b + c + d); if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); } }
         end(M_MOON);

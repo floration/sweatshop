@@ -133,11 +133,11 @@ static Param P[T_COUNT] = {
     { "bullet knockback",    2, 2, 0, 20, .25f, "%.2f", G_LOT, true },
 
     { "time limit s",        100, 100, 20, 900, 10, "%.0f", G_MOON, true },
-    { "radius for 8 (next)", 20, 20, 5, 60, 1, "%.0f", G_MOON, true },
+    { "moon radius for 8 (next)", 40, 40, 5, 80, 1, "%.0f", G_MOON, true },   // this and the speed were renamed when the moon doubled, so an old saved 20 and 12 aren't loaded
     { "pull",                8, 8, 1, 30, .5f, "%.1f", G_MOON, true },
     { "jump speed",          5.3f, 5.3f, 1, 15, .1f, "%.1f", G_MOON, true },
     { "walk speed",          5.5f, 5.5f, 1, 15, .1f, "%.1f", G_MOON, true },
-    { "frisbee speed",       12, 12, 2, 60, .5f, "%.1f", G_MOON, true },
+    { "frisbee speed m/s",   24, 24, 2, 60, .5f, "%.1f", G_MOON, true },
     { "frisbee height",      .7f, .7f, .1f, 2, .05f, "%.2f", G_MOON, true },
     { "throw every s",       1.6f, 1.6f, .1f, 5, .05f, "%.2f", G_MOON, true },
     { "fog distance",        150, 150, 10, 400, 5, "%.0f", G_MOON, true },

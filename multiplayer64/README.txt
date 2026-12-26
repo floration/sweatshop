@@ -80,10 +80,10 @@ POP-A-LOT  A parking lot that repeats forever under a light grey fog: painted st
          that hits a player doesn't hurt them, it nudges them back. Nobody dies: the round ends the
          moment the last balloon pops (or the time runs out), and most points takes the star.
          Everyone starts in a tight ring.
-MOONS    One cratered moon under the stars (20 m radius for 8 players, smaller for fewer, down to 12 m
+MOONS    One cratered moon under the stars (40 m radius for 8 players, smaller for fewer, down to 24 m
          for 2), and everybody starts on it equally far from everybody else. You throw frisbees, one
          every 1.6 s. They never land and never stop: each one flies round the moon for ever, always the
-         same circle at the same height (0.7 m), straight through whoever it hits, so the air only gets
+         same circle at the same height (0.7 m) at 24 m/s, straight through whoever it hits, so the air only gets
          fuller, and yours come back for you too. The one defence is to jump over them. Hit standing or
          coming down, you drop dead. Hit on your way up, you're catapulted into orbit and go round the
          moon for the rest of the round. You can hear them whirr, which helps with the ones behind you.

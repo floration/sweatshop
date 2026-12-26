@@ -30,8 +30,8 @@ void shade() {
         vec3 V_ = -rel/d; float sp = pow(max(dot(reflect(-V_, N), normalize(vec3(-0.30, 0.90, -0.30))), 0.0), 12.0)*(1.0 - m); q = q*daylight(N) + q*lights(rel, N)*4.0 + vec3(0.05, 0.065, 0.062)*sp*gloom;
         o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -2.5) {   // the moon: craters on craters in fine dust, the light bent by their walls. lp is on the unit ball, and the ball is never turned, so it's the normal too
-        vec3 s = normalize(lp), nn = s; float k = 1.0; vec2 dust = vec2(lump(s*7.0), lump(s*31.0)); k = 0.80 + 0.26*dust.x + 0.14*dust.y;
-        craters(s, 2.6, 11, 1.0, k, nn); craters(s, 7.0, 12, 0.9, k, nn); craters(s, 19.0, 13, 0.7, k, nn); nn = normalize(nn + (vec3(lump(s*90.0), lump(s.yzx*90.0 + 9.0), lump(s.zxy*90.0 + 31.0)) - 0.5)*0.22);
+        vec3 s = normalize(lp), nn = s; float k = 1.0; vec2 dust = vec2(lump(s*12.0), lump(s*62.0)); k = 0.80 + 0.26*dust.x + 0.14*dust.y;
+        craters(s, 3.4, 11, 1.0, k, nn); craters(s, 12.0, 12, 0.9, k, nn); craters(s, 38.0, 13, 0.7, k, nn); nn = normalize(nn + (vec3(lump(s*180.0), lump(s.yzx*180.0 + 9.0), lump(s.zxy*180.0 + 31.0)) - 0.5)*0.22);
         o = vec4(mix(c.rgb*k*(0.90 + 0.16*a)*(daylight(nn) + 0.10), skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -0.5) {   // blackout's walls, pillars and ceiling (-1) and its crates (-2)
         built = true; vec3 wp = v.cam.xyz + rel, q = misc.w < -1.5 ? planks(lp, wp, N, c.rgb) : concrete(wp, N), sp, li = darkLights(rel, N, 14.0, sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + sp*0.05), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
