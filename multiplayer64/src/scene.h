@@ -184,10 +184,10 @@ struct Scene {
             if (p.fistS) { vec3 d = p.fistS == 1 ? p.fistD : norm(delta(p.fistP, g.eye(p))); m = xfLook(p.fistP, yawOf(d), pitchOf(d)); if (p.fistS == 1) m.z = m.z * 1.15f; }
             vec3 r = vrel(m.t, cam); float dd = len(r); if (dd > far_ || !visible(v, r, .6f)) continue; f.inst[vi][M_GLOVE].push_back(gloveInst(m, i));
             if (!vi && g_hot > 0) {   // sudden death: a halo round it and light thrown on whatever's near, pulsing
-                float pu = g_hot * (.75f + .25f * sinf(tN * 11 + i * 2)), e = fogCpu(v, dd, 2.2f), nr = smooth(.5f, 3, dd); vec3 hc = playerCol(i) * .5f + V(.8f, .35f, .08f);
+                float pu = g_hot * (.75f + .25f * sinf(tN * 11 + i * 2)), e = fogCpu(v, dd, 2.2f), nr = smooth(.5f, 3, dd); vec3 hc = playerCol(i) * 1.2f;
                 disc(f.fx[0], v, r, .85f, 0, hc * (e * pu * .55f * nr), 0); disc(f.fx[0], v, r, 1.9f, 0, hc * (e * pu * .20f * nr), 0);
                 if (dd < 40 && f.lights[0].size() < 3) { Light l = { r, 9, hc * (1.6f * pu) }; f.lights[0].push_back(l); } }
-            if (!vi && p.fistS == 1 && dd > .8f) { float px = dd * v.ty / (H_ * .5f), e = fogCpu(v, dd, 1.6f), L = tmin(3.0f, p.fistGo); vec3 pc = mix(playerCol(i), V(2.6f, 1.2f, .3f), g_hot); streak(f.fx[0], r + m.z * .2f, r + m.z * (.2f + L * (1 + g_hot)), tmax(.13f + .1f * g_hot, px), .01f, pc * (e * .55f), V(0, 0, 0)); } }
+            if (!vi && p.fistS == 1 && dd > .8f) { float px = dd * v.ty / (H_ * .5f), e = fogCpu(v, dd, 1.6f), L = tmin(3.0f, p.fistGo); vec3 pc = playerCol(i) * (1 + 1.5f * g_hot); streak(f.fx[0], r + m.z * .2f, r + m.z * (.2f + L * (1 + g_hot)), tmax(.13f + .1f * g_hot, px), .01f, pc * (e * .55f), V(0, 0, 0)); } }
         if (vi) return;
         for (int k = 0; k < 6 && f.lights[0].size() < 8; k++) { float a = k * PI / 3 + .4f; vec3 r = vrel(C + V(cosf(a) * (R + 2.5f), .5f, sinf(a) * (R + 2.5f)), cam); Light l = { r, R * .75f, V(.22f, .80f, .10f) * (.8f + .2f * sinf(tN * 1.3f + k * 2)) }; f.lights[0].push_back(l); }
         for (int k = 0; k < 190; k++) {   // bubbles

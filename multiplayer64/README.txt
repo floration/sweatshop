@@ -257,7 +257,7 @@ Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line:
 guns (every weapon alone, in your hands, being reloaded and in other people's hands, then every grip, the glove and your hands from close up), perf (four games with vsync off, and where each frame's time goes), simcage
 (hitbox with bots, no window), cageend (hitbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
-you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), displays (the menu and
+you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hotgloves (punchbowl in sudden death), hud (the text, at full size), displays (the menu and
 six games' HUDs at 1080p), fontdump (every letter and the unlit cell), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
