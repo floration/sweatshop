@@ -23,11 +23,12 @@ The rowboat takes you to an island with finds of its own. There are 37 things to
 find.
 
 THE MUSEUM
-A round hall with a door for each of the 11 wings: Bugs, Sea life, Animals,
-Plants, Fossils, Rocks, Artifacts, History and Art all around, Science and
-Oddities behind the big gate in the middle. All of them are boarded up at first.
+A big open entrance hall on two floors with a door for each of the 11 wings:
+Bugs, Sea life, Animals, Rocks, Artifacts and History downstairs, Plants and
+Fossils up the wide stairs, and Art, Science and Oddities up there behind the big
+gate. All of them are boarded up at first.
 You pick which one to open next: the first is free, each further one costs $25
-more than the last. The gate is chained shut until five wings are open; then you
+more than the last. The gate is chained shut until four wings are open; then you
 have the key and unlock it yourself, for free.
 Every wing shows one piece for now, and only takes finds that belong there.
 Bringing a new one swaps it with the old one. "Look at all 11 wings" on the title

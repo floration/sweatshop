@@ -40,8 +40,9 @@ RULES THAT DO NOT CHANGE
 [ ] Science lab: find out what an unknown find is, date fossils, cut stones
 [ ] Restoration office: more tools for the bench (chisel for fossils, glue for
     pots, polish for metal), each one upgraded on its own
-[x] A big locked gate in the middle of the hall, opened once five wings are open.
-    Science and Oddities are behind it, and later rooms can go there too
+[x] A big open entrance hall on two floors, and at the top of its stairs a big
+    locked gate, opened once four wings are open. Art, Science and Oddities are
+    behind it, and later rooms can go there too
 [ ] More rooms, unlocked by rating: greenhouse, aquarium, archive
 
 5. A BIGGER WORLD

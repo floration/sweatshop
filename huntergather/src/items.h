@@ -54,7 +54,7 @@ static const WingDef WING[WINGS] = {
     { "Fossils", "Very old news", 1.0f, 0.94f, 0.82f, 0.6f, 0xcfa766 }, { "Rocks", "They were here first", 0.52f, 0.52f, 0.66f, 1.8f, 0x8f74c8 }, { "Artifacts", "Old stuff", 1.0f, 0.90f, 0.78f, 0.6f, 0xd8743a }, { "History", "Not quite as old stuff", 0.80f, 0.74f, 0.68f, 1.2f, 0xa8344a },
     { "Art", "Somebody meant something by this", 1.08f, 1.07f, 1.05f, 0.4f, 0xe9bb3e }, { "Science", "How it works, as far as we know", 0.62f, 0.68f, 0.90f, 1.4f, 0x38569a }, { "Oddities", "We do not know either", 0.46f, 0.38f, 0.56f, 2.0f, 0x643f86 },
 };
-static const int GATE_NEEDS = 5;      // the big gate in the hall, with Science and Oddities behind it, stays locked until this many wings are open
+static const int GATE_NEEDS = 4;      // the big gate in the hall, with Art, Science and Oddities behind it, stays locked until this many wings are open
 static const int WING_STEP = 25;      // the first wing is free, every further one costs this much more
 static inline int wingOf(int i) {
     switch (i) {

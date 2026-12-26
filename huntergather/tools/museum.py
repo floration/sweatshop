@@ -1,6 +1,6 @@
-# The inside of the museum: a round hall with a door for every wing, and eleven small rooms. Used by export.py.
+# The inside of the museum: a big entrance hall on two floors with a door for every wing, and eleven small rooms. Used by export.py.
 # x to the east, y to the north, z up. Every room is open to the south, where the camera is, like a doll's house.
-# game.h knows the size of the big gate, the room behind it and of the walkable floor; change both together.
+# game.h knows the size of the stairs, the landing, the big gate, the room behind it and of the walkable floor; change both together.
 import math, random
 import numpy as np
 import styles as st, wii as W, items as I
@@ -11,14 +11,13 @@ pi = math.pi
 ball, box, tube, lathe, prism = st.ball, st.box, W.tube, W.lathe, st.prism
 
 NAMES = 'bugs sea animals plants fossils rocks artifacts history art science oddities'.split()
-ANGLE = [-76, -62, -48, -34, -20, 20, 34, 48, 62]  # where the nine doors of the ground floor are, degrees from north
-C.update({k: hexc(v) for k, v in dict(
+C.update({k: hexc(v) for k, v in dict(chk1='f4ecda', chk2='e0b27c',
     w0='7fae45', w1='2f8fc4', w2='b0703c', w3='3f9f62', w4='cfa766', w5='8f74c8', w6='d8743a', w7='a8344a', w8='e9bb3e', w9='38569a', w10='643f86',
     hwall='f0e6cf', hpanel='7fa79e', bugw='7f9f62', bugp='54713f', seaw='3f86ad', seap='28597c', aniw='a87c50', anip='7c5230', plaw='cfe6e2', foss='dcc08e', fosp='b28a56', roc='77727e', rocp='5a5563', artw='e0a878', artp='b8663a', hisw='8c3445', hisp='5e3420', whitew='f4f1ea', pale='d8b88a', sciw='36507c', scip='6a4a34', oddw='564668', oddp='3c3048',
     honey='eaa52c', honey2='f6c95a', honey3='a8651c', deep='1c6f9c', deep2='58b7d0', sandy='ecd8a4', coral='f2776a', coral2='f7a84c', coral3='c86ab8', kelp='4f8f3c', sky1='7fc0e4', sky2='a8d8ec', sky3='d4eef2', hill1='8fb9a2', hill2='6c9f6c', hill3='4f8648', moss='739a42', birch='efe9dc', soil='5c3e26', tile='c9c2b2', gpane='bfe4e4', st1='c79a5e', st2='e2c48c', st3='a8764a', st4='8c6a56', st5='d8b27a',
     amber='f0902c', teal='3fb8b0', cloth1='c23a3c', book1='3f6f9c', book2='b0503c', book3='4c8a5c', book4='d8a43c', book5='6a4a86', paper='f2e4c0', ink='3a3028', board1='2f4a44', chalk='e8f0ea', copperp='c9763e', candle='f6ecd0', flame='ffd060', curtain='7a2f52', iron2='474a54', marble='f2efe8', lampy='fff0b0', slime='9fd05c', frond='4a9a34', frond2='74bb3c').items()})
 I.kind('w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10', 'cloth', 1.4, 'box', 0); I.kind('hwall', 'stone', 2.8, 'box', .05); I.kind('hpanel anip hisp scip aniw oddp', 'wood', 1.5, 'box', .15); I.kind('bugw seaw hisw sciw whitew artw curtain cloth1', 'cloth', 2.4, 'box', 0); I.kind('bugp seap', 'wood', 1.5, 'box', .2)
-I.kind('plaw gpane', 'glass', 1.6, 'box', .5); I.kind('foss fosp st1 st2 st3 st4 st5 roc rocp', 'rock', 2.4, 'box', 0); I.kind('artp tile marble', 'stone', 1.7, 'box', .1); I.kind('oddw', 'blocks', 2.2, 'box', 0); I.kind('pale', 'boards', 2.6, 'box', .3)
+I.kind('plaw gpane', 'glass', 1.6, 'box', .5); I.kind('foss fosp st1 st2 st3 st4 st5 roc rocp', 'rock', 2.4, 'box', 0); I.kind('artp tile marble chk1 chk2', 'stone', 1.7, 'box', .1); I.kind('oddw', 'blocks', 2.2, 'box', 0); I.kind('pale', 'boards', 2.6, 'box', .3)
 I.kind('honey honey2 honey3 amber', 'soft', .5, 'box', .6); I.kind('teal', 'gem', .5, 'uv', .8); I.kind('coral coral2 coral3', 'clay', .5, 'box', .1); I.kind('moss kelp frond frond2','leaf', 1.1, 'box', 0); I.kind('soil', 'rock', .7, 'box', 0); I.kind('birch', 'bark', .9, 'uv', 0); I.kind('book1 book2 book3 book4 book5', 'leather', .4, 'box', .2); I.kind('copperp iron2', 'soft', .5, 'box', .7); I.kind('board1', 'soft', 1.4, 'box', 0)
 
 def c(k): return C[k]
@@ -64,36 +63,87 @@ UP = R(90, 'X') @ R(180)
 def EMBLEM(): return [(I.morpho, UP), (fish_, R(0)), (I.antler, R(0)), (I.sunflower, R(0)), (I.ammonite, R(0)), (I.amethyst, R(0)), (I.mask, R(0)), (I.watch, R(0)), (palette_, R(0)), (I.microscope, R(0)), (eye_, R(0))]
 
 # ------------------------------------------------------------------ the hall
-RH = 10.; PW = 2 * RH * math.tan(math.radians(7)); RC = RH / math.cos(math.radians(7)); OW, OH, HH = 1.5, 2.35, 5.; Y0 = 9.817; FRONT = 6.2
-GX, SP, AX, YB = 1.75, 2.5, 2.15, 13.3  # the big gate: half its width, where the arch starts, half the width of the room behind it, that room's back wall
+# A big open entrance hall: 34 wide, 24 deep, 9 high. Wide stairs in the middle lead up to a landing with the big gate, and the doors are far apart on two floors.
+OW, OH = 1.5, 2.35; XW, YS, Y0, TOP = 17., -9., 15., 9.  # the doors; half the width of the hall, its open south edge, its back wall, its height
+LAND, LX, LY, SX, SY = 3., 6.3, 9.5, 2.5, 3.9; HH = TOP - LAND  # the landing: height, half its width, front edge; the stairs: half their width, their foot
+GX, SP, AX, YB = 2.4, 2.6, 3.3, 18.8  # the big gate: half its width, where the arch starts, half the width of the room behind it, that room's back wall
+DOORS = [(-XW, -2, 0, 90), (-XW, 6, 0, 90), (-11.5, Y0, 0, 0), (-4.6, Y0, LAND, 0), (4.6, Y0, LAND, 0), (11.5, Y0, 0, 0), (XW, 6, 0, -90), (XW, -2, 0, -90), (-2.1, YB, LAND, 0), (0, YB, LAND, 0), (2.1, YB, LAND, 0)]  # x, y, z, turn; in the order of NAMES. The last three are behind the gate
 def arch(x): return SP + math.sqrt(max(0, GX * GX - x * x))
 def plaque(z, col, r=.52, x=0., y=0.):
     with fine(), at(T(x, y - .02, z), R(90, 'X')): lathe([(.01, 0), (r, 0), (r, .06), (r * .93, .09), (r * .86, .07), (.01, .07)], c('brass'), 34); lathe([(.01, .072), (r * .85, .072), (r * .85, .078), (.01, .078)], c(col), 34)
 def surround(w, h, col):
     for s in (-1, 1): box((s * (w / 2 + .09), -.04, h / 2), (.18, .16, h), c(col)); box((s * (w / 2 + .09), -.05, .14), (.24, .2, .28), c('stone'))
     box((0, -.04, h + .1), (w + .52, .18, .2), c(col)); box((0, -.07, h + .1), (.26, .2, .28), c('stone'))
-def segment(a, i):
-    with at(R(-a), T(0, RH, 0)):
-        if i is None: box((0, .15, HH / 2), (PW, .3, HH), c('hwall')); box((0, -.03, .55), (PW, .06, 1.1), c('hpanel')); box((0, -.04, 1.13), (PW, .1, .08), c('wood2'))
-        else:
-            col = 'w%d' % i; jw = (PW - OW) / 2
-            for s in (-1, 1): box((s * (OW + jw) / 2, .15, HH / 2), (jw, .3, HH), c('hwall')); box((s * (OW / 2 + .04), .8, OH / 2), (.1, 1.6, OH), c(col))
-            box((0, .15, (OH + HH) / 2), (OW, .3, HH - OH), c('hwall')); box((0, 1.55, OH / 2), (OW, .1, OH), c(col)); box((0, .8, -.052), (OW, 1.6, .1), c('floor')); box((0, .8, OH + .04), (OW, 1.6, .1), c(col)); surround(OW, OH, col); plaque(3.32, col); box((0, -.02, 4.4), (PW, .06, .26), c(col))
-        box((0, -.05, HH - .09 + (.004 if i is None or i % 2 else 0)), (PW + .08, .5, .18), c('stone'))
-    for s in (-7, 7):
-        if i is None or s > 0 or a in (-76, 20):
-            with at(R(-(a + s)), T(0, RC - .03, 0)): box((0, 0, .16), (.44, .32, .32), c('stone')); box((0, 0, HH / 2), (.28, .2, HH - .3), c('stone')); box((0, 0, HH - .3), (.44, .34, .16), c('stone'))
+def opening(i, h, w=2.0):  # a door to a wing, in a wall that is h high
+    col = 'w%d' % i
+    for s in (-1, 1): box((s * (OW / 2 + .04), .8, OH / 2), (.1, 1.6, OH), c(col))
+    box((0, .15, (OH + h) / 2), (OW, .3, h - OH), c('hwall')); box((0, 1.55, OH / 2), (OW, .1, OH), c(col)); box((0, .8, -.052), (OW, 1.6, .1), c('floor')); box((0, .8, OH + .04), (OW, 1.6, .1), c(col)); surround(OW, OH, col); plaque(3.32, col)
+def wall(a, b, z0, doors, sky, posts=(), windows=()):  # along x from a to b, facing south, up to the top of the hall. doors: (x, wing)
+    E = [a] + [x + s * OW / 2 for x, _ in sorted(doors) for s in (-1, 1)] + [b]
+    for p, q in zip(E[::2], E[1::2]): box(((p + q) / 2, .15, (z0 + TOP) / 2), (q - p, .3, TOP - z0), c('hwall'))
+    G = [a] + [x + s * (OW / 2 + .2) for x, _ in sorted(doors) for s in (-1, 1)] + [b]
+    for p, q in zip(G[::2], G[1::2]): box(((p + q) / 2, -.03, z0 + .55), (q - p, .06, 1.1), c('hpanel')); box(((p + q) / 2, -.04, z0 + 1.13), (q - p, .1, .08), c('wood2')); box(((p + q) / 2, -.05, z0 + .09), (q - p, .1, .18), c('wood2'))
+    for x, i in doors:
+        with at(T(x, 0, z0)): opening(i, TOP - z0)
+    box(((a + b) / 2, -.07, TOP - .12), (b - a, .5, .24), c('stone'))
+    if sky:  # a painted sky all around, above the doors
+        L = b - a; m = (a + b) / 2; r = random.Random(int(a * 7 + b * 13) + 500); box((m, -.01, 7.0), (L, .05, 3.4), c('sky2')); box((m, -.08, 5.24), (L, .3, .16), c('stone')); box((m, -.05, 5.10), (L, .16, .14), c('brass'))
+        for col, y, h, n in (('hill1', -.040, 1.0, 5), ('hill2', -.044, .72, 7), ('hill3', -.048, .42, 9)):
+            P = [(a + L * t, 5.32 + h * (.62 + .22 * math.sin(t * n + r.random() * .2 + h * 9) + .16 * math.sin(t * n * 2.3 + h * 5))) for t in np.linspace(0, 1, 40)]
+            for u, v in zip(P, P[1:]): st.B.add([(u[0], y, 5.3), (v[0], y, 5.3), (v[0], y, v[1]), (u[0], y, u[1])], [(0, 1, 2, 3)], c(col), None, False)
+        x = a + 1.6
+        while x < b - 1.4:
+            z = r.uniform(7.0, 8.0); k = r.uniform(.8, 1.25)
+            for dx, dz, w, h in ((0, 0, .95, .26), (-.35, .2, .42, .34), (.25, .28, .5, .42), (.62, .1, .34, .24)): e = np.linspace(0, 2 * pi, 22, False); st.B.add([(x + k * (dx + w * math.cos(t)), -.05 - .002 * dx, z + k * (dz + h * math.sin(t))) for t in e], [tuple(range(22))], c('white'), None, False)
+            x += r.uniform(2.6, 4.2)
+    for x in posts:
+        h = 5.1 if sky else TOP - .2; box((x, -.1, z0 + .2), (.62, .36, .4), c('stone')); box((x, -.08, (z0 + h) / 2), (.42, .26, h - z0), c('marble')); box((x, -.1, h - .12), (.62, .38, .24), c('stone'))
+        if sky: box((x, -.08, 7.0), (.30, .2, 3.5), c('marble'))
+    for x in windows:
+        box((x, -.05, 3.05), (1.9, .1, 2.9), c('white')); box((x, -.09, 3.05), (1.66, .06, 2.66), c('glass')); box((x, -.13, 3.05), (.07, .05, 2.66), c('white')); box((x, -.18, 1.55), (1.5, .3, .1), c('white'))
+        for z in (2.2, 3.05, 3.9): box((x, -.13, z), (1.66, .05, .06), c('white'))
+        tube([(x - 1.4, -.24, 4.7), (x + 1.4, -.24, 4.7)], .045, c('brass'), 10)
+        for s in (-1, 1): ball((x + s * 1.43, -.24, 4.7), .09, c('brass'), 14); [tube([(x + s * (.86 + k * .13), -.24 - .05 * (k % 2), 4.66), (x + s * (.90 + k * .13), -.22 - .05 * (k % 2), 1.35)], [.075, .10], c('cloth1'), 10) for k in range(4)]
+def baluster(x, y, z): lathe_z(x, y, z, [(.09, 0), (.09, .06), (.045, .10), (.08, .28), (.04, .50), (.075, .62), (.075, .68)], 'marble')
+def lathe_z(x, y, z, prof, col, n=14):
+    with at(T(x, y, z)): lathe(prof, c(col), n)
+def newel(x, y, z): box((x, y, z + .5), (.34, .34, 1.0), c('marble')); box((x, y, z + 1.03), (.44, .44, .1), c('stone')); ball((x, y, z + 1.22), .17, c('brass'), 20)
 def ring(r0, r1, z, col, n=64, fy=1.):
     A = np.linspace(0, 2 * pi, n, False); st.B.add([(q * math.cos(a), q * math.sin(a) * fy, z) for q in (r0, r1) for a in A], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], c(col), None, False)
 def hall():
-    A = np.linspace(0, 2 * pi, 96, False); E = [(10.15 * math.cos(a), (10.15 if math.sin(a) > 0 else FRONT) * math.sin(a)) for a in A]; n = len(E); st.B.add([(x, y, 0) for x, y in E], [tuple(range(n))], c('floor'), None, False)
-    st.B.add([(x * 1.02, y * 1.02, 0) for x, y in E] + [(x * 1.02, y * 1.02, -.5) for x, y in E], [(k, k + n, (k + 1) % n + n, (k + 1) % n) for k in range(n)], c('stone2')); st.B.add([(x * .975, y * .975, .006) for x, y in E] + [(x * 1.02, y * 1.02, .006) for x, y in E], [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)], c('stone2'), None, False)
-    for i, a in enumerate(ANGLE): segment(a, i)
-    for a in (76, 90, -90): segment(a, None)
-    with at(R(-76), T(0, RH, 0)): box((0, -.06, 2.6), (1.5, .1, 1.9), c('white')); box((0, -.1, 2.6), (1.3, .06, 1.7), c('glass')); box((0, -.14, 2.6), (.06, .05, 1.7), c('white')); box((0, -.14, 2.6), (1.3, .05, .06), c('white')); box((0, -.16, 1.62), (1.7, .24, .08), c('white'))
-    # the middle: a big arch for the gate, and behind it a small room with the doors to science and oddities
-    X = 2.27; n = 20; A = [math.pi * k / n for k in range(n + 1)]
-    with at(T(0, Y0 + .15, 0)):
+    def tiles(x0, x1, y0, y1, z, s):  # a checkered floor
+        for i in range(int(round((x1 - x0) / s))):
+            for j in range(int(round((y1 - y0) / s))): x, y = x0 + i * s, y0 + j * s; st.B.add([(x, y, z), (x + s, y, z), (x + s, y + s, z), (x, y + s, z)], [(0, 1, 2, 3)], c('chk2' if (i + j) % 2 else 'chk1'), None, False)
+    tiles(-XW, XW, YS, Y0, 0, 2.); box((0, YS - .12, -.24), (2 * XW + .6, .28, .52), c('stone2')); box((0, 3, -.3), (2 * XW, 24, .5), c('stone2'))
+    side = dict(posts=(-8.75, -4.6, .5, 3.5, 8.6, 12.7), windows=(2.0, 10.65))
+    with at(T(-XW, 0, 0), R(90)): wall(YS, Y0, 0, [(-2, 0), (6, 1)], True, **side)
+    with at(T(XW, 0, 0), R(-90)): wall(-Y0, -YS, 0, [(-6, 6), (2, 7)], True, **{k: [-x for x in v] for k, v in side.items()})
+    with at(T(0, Y0, 0)):
+        for s, i in ((-1, 2), (1, 5)): wall(*sorted((s * XW, s * LX)), 0, [(s * 11.5, i)], True, posts=(s * 14.4, s * 8.6))
+        for s, i in ((-1, 3), (1, 4)): wall(*sorted((s * LX, s * 2.88)), LAND, [(s * 4.6, i)], False)
+    # the landing, two more doors on it, and columns that carry a beam above
+    box((0, (LY + Y0) / 2, LAND / 2 - .03), (2 * LX, Y0 - LY, LAND - .06), c('hwall')); tiles(-LX, LX, LY, LY + 5.4, LAND, 1.8 / 2); box((0, Y0 - .03, LAND - .03), (2 * LX, .3, .055), c('stone')); box((0, LY - .04, LAND - .12), (2 * LX + .1, .2, .24), c('stone')); box((0, LY - .04, .16), (2 * LX + .1, .2, .32), c('stone'))
+    for s in (-1, 1):
+        box((s * (LX + .03), (LY + Y0) / 2, LAND - .12), (.16, Y0 - LY, .24), c('stone')); box((s * (LX + .03), (LY + Y0) / 2, .16), (.16, Y0 - LY, .32), c('stone')); m = s * (LX + SX) / 2 - s * .05
+        box((m, LY - .02, 1.52), (2.5, .06, 1.7), c('hpanel')); quadring(m, 1.52, 2.5, 1.7, LY - .04, .1, 'brass', .1); disc(m, LY - .05, 1.52, .62, .08, 'brass'); disc(m, LY - .12, 1.52, .52, .03, 'carpet'); star(m, LY - .17, 1.52, .42)
+        for k in range(8): baluster(s * (SX + .38 + k * .42), LY + .12, LAND)
+        for k in range(12): baluster(s * (LX - .12), LY + .5 + k * .42, LAND)
+        box((s * (SX + LX) / 2, LY + .12, LAND + .74), (LX - SX, .2, .12), c('stone')); box((s * (LX - .12), (LY + Y0) / 2, LAND + .74), (.2, Y0 - LY, .121), c('stone'))
+        with fine(), at(T(s * 6.75, LY - .25, 0)): lathe([(.52, 0), (.52, .22), (.44, .30), (.44, .42), (.34, .52), (.36, 3.), (.30, 7.7), (.36, 7.76), (.30, 7.84), (.44, 8.06), (.44, 8.2)], c('marble'), 32); box((0, 0, 8.3), (1.0, 1.0, .22), c('stone'))
+        box((s * 6.75, (LY + Y0) / 2, 8.68), (.7, Y0 - LY + .8, .6), c('hwall')); _urn(s * 7.9, 9.2, .34, .6, 'clay'); fronds(s * 7.9, 9.2, .52, 9, .85, .15, 'leaf2', 1.1, 14 + s)
+        for x, y, q in ((15.8, 13.8, 1), (15.9, -7.6, 3)): _urn(s * x, y, .42, .72, 'clay'); fronds(s * x, y, .64, 11, 1.2, .18, 'leaf2', 1.2, 4 + s + q)
+    box((0, LY - .25, 8.68), (14.2, .7, .6), c('hwall')); box((0, LY - .25, 8.99), (14.5, .95, .12), c('stone')); box((0, LY - .62, 8.44), (13, .06, .1), c('brass'))
+    # the stairs
+    n = 18
+    for i in range(n): z = LAND * (i + 1) / n; h = LAND / n; y = SY + (LY - SY) * i / n; d = LY - y; box((0, y + d / 2, z - h / 2), (2 * SX, d, h), c('marble')); box((0, y + .16, z + .006), (2.2, .32, .012), c('brass')); box((0, y + .16, z + .009), (2.0, .325, .018), c('carpet')); box((0, y - .006, z - h / 2), (2.0, .012, h), c('carpet'))
+    for s in (-1, 1):
+        x = s * (SX - .1); Q = lambda y: LAND * min(1, max(0, (y - SY) / (LY - SY))) + .08
+        for k in range(12): y = SY + .55 + k * .43; baluster(x, y, Q(y) - .02)
+        tube([(x, SY + .1, Q(SY + .1) + .72), (x, LY, Q(LY) + .70)], .09, c('stone'), 12); newel(x, SY + .02, 0); newel(x, LY + .12, LAND)
+        newel(s * (LX - .12), LY + .12, LAND)
+    # a big arch for the gate, and behind it a small room with three more doors
+    X = 2.88; n = 24; A = [math.pi * k / n for k in range(n + 1)]
+    with at(T(0, Y0 + .15, LAND)):
         g = GX + .02  # the wall sits a little behind the marble
         for s in (-1, 1): box((s * (g + X) / 2, 0, HH / 2), (X - g, .3, HH), c('hwall')); box((s * (GX + .11), -.03, SP / 2), (.22, .44, SP), c('marble')); box((s * (GX + .11), -.05, .17), (.30, .52, .34), c('stone')); box((s * (GX + .10), -.05, SP - .02), (.34, .54, .16), c('stone'))
         for a, b in zip(A, A[1:]):
@@ -102,36 +152,35 @@ def hall():
             a, b = math.pi * k / 11 + .012, math.pi * (k + 1) / 11 - .012; t = .22; D = [a, (a + b) / 2, b]
             if k != 5: prism_at0(0, -.03, 0, [(-GX * math.cos(u), SP + GX * math.sin(u)) for u in D] + [(-(GX + t) * math.cos(u), SP + (GX + t) * math.sin(u)) for u in D[::-1]], .44, 'marble')
         prism_at0(0, -.06, 0, [(-.26, SP + GX - .06), (.26, SP + GX - .06), (.33, SP + GX + .36), (-.33, SP + GX + .36)], .54, 'stone'); ball((0, -.35, SP + GX + .16), (.11, .06, .11), c('brass'), 16)
-    box((0, Y0 - .06, HH - .085), (4.7, .5, .18), c('stone'))
-    box((0, (10.1 + YB) / 2, -.052), (2 * AX + .3, YB - 10.1 + .3, .1), c('floor'))
-    for s in (-1, 1):
-        box((s * (AX + .15), (10.1 + YB + .3) / 2, HH / 2), (.3, YB + .3 - 10.1, HH), c('hwall')); box((s * (AX - .03), (10.1 + YB) / 2, .55), (.06, YB - 10.1, 1.1), c('hpanel')); box((s * (AX - .04), (10.1 + YB) / 2, 1.13), (.1, YB - 10.1, .08), c('wood2')); box((s * (AX - .05), (10.1 + YB) / 2, HH - .087), (.5, YB - 10.1, .18), c('stone'))
-        with at(T(s * (AX - .02), 12.45, 2.35)): box((0, 0, 0), (.06, .16, .34), c('brass')); tube(curve([(0, 0, -.08), (-s * .16, 0, -.12), (-s * .2, 0, .04)], 5), .02, c('brass'), 8); ball((-s * .2, 0, .15), .12, c('lampy'), 20)
-    jamb = AX - 1.05 - OW / 2
-    with at(T(0, YB, 0)):
-        for x, w in ((0, .6), (-AX + jamb / 2, jamb), (AX - jamb / 2, jamb)): box((x, .15, HH / 2), (w, .3, HH), c('hwall'))
-        for x, i in ((-1.05, 9), (1.05, 10)):
-            col = 'w%d' % i
-            with at(T(x, 0, 0)):
-                for s in (-1, 1): box((s * (OW / 2 + .04), .8, OH / 2), (.1, 1.6, OH), c(col))
-                box((0, .15, (OH + HH) / 2), (OW, .3, HH - OH), c('hwall')); box((0, 1.55, OH / 2), (OW, .1, OH), c(col)); box((0, .8, -.052), (OW, 1.6, .1), c('floor')); box((0, .8, OH + .04), (OW, 1.6, .1), c(col)); surround(OW, OH, col); plaque(3.32, col); box((0, -.02, 4.4), (2.08, .06, .26), c(col))
-        box((0, -.05, HH - .083), (2 * AX, .5, .18), c('stone'))
-    box((0, 7.85, .009), (2.2, 9.7, .018), c('brass')); box((0, 7.85, .012), (2.0, 9.72, .024), c('carpet'))  # the carpet goes all the way through
-    # the round spot in the middle is kept free for something very big
-    ring(1.9, 3.0, .010, 'carpet'); ring(1.82, 1.9, .012, 'brass'); ring(3.0, 3.09, .012, 'brass'); box((0, -4.4, .009), (2.2, 3.3, .018), c('brass')); box((0, -4.4, .012), (2.0, 3.32, .024), c('carpet'))
+    B0 = Y0 + .28; ym, yl = (B0 + YB) / 2, YB - B0
+    with at(T(0, 0, LAND)):
+        box((0, Y0 - .07, HH - .12), (2 * X, .5, .24), c('stone')); box((0, ym, -.052), (2 * AX + .3, yl + .5, .1), c('floor'))
+        for s in (-1, 1):
+            box((s * (AX + .15), ym + .15, HH / 2), (.3, yl + .3, HH), c('hwall')); box((s * (AX - .03), ym, .55), (.06, yl, 1.1), c('hpanel')); box((s * (AX - .04), ym, 1.13), (.1, yl, .08), c('wood2')); box((s * (AX - .05), ym, HH - .087), (.5, yl, .18), c('stone'))
+            with at(T(s * (AX - .02), YB - .7, 2.75)): box((0, 0, 0), (.06, .16, .34), c('brass')); tube(curve([(0, 0, -.08), (-s * .16, 0, -.12), (-s * .2, 0, .04)], 5), .02, c('brass'), 8); ball((-s * .2, 0, .15), .12, c('lampy'), 20)
+        jamb = AX - 2.1 - OW / 2
+        with at(T(0, YB, 0)):
+            for x, w in ((-1.05, .6), (1.05, .6), (-AX + jamb / 2, jamb), (AX - jamb / 2, jamb)): box((x, .15, HH / 2), (w, .3, HH), c('hwall'))
+            for x, i in ((-2.1, 8), (0, 9), (2.1, 10)):
+                with at(T(x, 0, 0)): opening(i, HH, 2.08)
+            box((0, -.05, HH - .083), (2 * AX, .5, .18), c('stone'))
+    def runner(y0, y1, z): box((0, (y0 + y1) / 2, z + .009), (2.2, y1 - y0, .018), c('brass')); box((0, (y0 + y1) / 2, z + .012), (2.0, y1 - y0 + .01, .024), c('carpet'))
+    runner(YS, -5, 0); runner(1.05, SY, 0); runner(LY, YB, LAND)
+    with at(T(0, -2, 0)): middle()
+def star(x, y, z, r, col='gold'): prism_at0(0, y, 0, [(x + (r if k % 2 == 0 else r * .45) * math.sin(k * pi / 5), z + (r if k % 2 == 0 else r * .45) * math.cos(k * pi / 5)) for k in range(9, -1, -1)], .05, col)
+def middle():  # the round spot in front of the stairs is kept free for something very big; a sun around it
+    for k in range(24):
+        a, d, r = 2 * pi * k / 24, .115, 4.6 if k % 2 else 4.0; st.B.add([(3.0 * math.cos(a - d), 3.0 * math.sin(a - d), .006), (r * math.cos(a), r * math.sin(a), .006), (3.0 * math.cos(a + d), 3.0 * math.sin(a + d), .006)], [(0, 1, 2)], c('honey2' if k % 2 else 'w8'), None, False)
+    ring(1.9, 3.0, .010, 'carpet'); ring(1.82, 1.9, .012, 'brass'); ring(3.0, 3.09, .012, 'brass')
     with fine(): lathe([(1.5, 0), (1.5, .14), (1.42, .18), (1.42, .30), (1.48, .34), (1.48, .40)], c('stone'), 64)
     ring(.0, 1.36, .405, 'wood2'); P = [(1.68 * math.cos(a), 1.68 * math.sin(a)) for a in np.linspace(pi / 8, 2 * pi + pi / 8, 9)]
     for i in range(8):
         x, y = P[i]; q = P[i + 1]; lathe_at(x, y, [(.12, 0), (.12, .03), (.03, .06), (.026, .8), (.05, .84), (.01, .9)], 'brass'); tube(curve([(x, y, .76), ((x + q[0]) / 2, (y + q[1]) / 2, .54), (*q, .76)], 5), .028, c('cloth1'), 8)
-    for s in (-1, 1): _urn(s * 9.1, .35, .36, .62, 'clay'); fronds(s * 9.1, .35, .55, 9, .95, .15, 'leaf2', 1.1, 4 + s)
 def lathe_at(x, y, prof, col, n=20):
     with at(T(x, y, 0)): lathe(prof, c(col), n)
 def emblems():
-    E = EMBLEM()
-    for i, a in enumerate(ANGLE):
-        with at(R(-a), T(0, RH - .15, 3.32)): brassed(*E[i], .62)
-    with at(T(-1.05, YB - .15, 3.32)): brassed(*E[9], .62)
-    with at(T(1.05, YB - .15, 3.32)): brassed(*E[10], .62)
+    for e, (x, y, z, a) in zip(EMBLEM(), DOORS):
+        with at(T(x, y, z), R(a), T(0, -.15, 3.32)): brassed(*e, .62)
 def doors():  # shut and boarded up
     for s in (-1, 1): box((s * .375, .12, OH / 2), (.74, .08, OH - .02), c('board')); box((s * .375, .07, .5), (.5, .03, .6), c('wood2')); box((s * .375, .07, 1.6), (.5, .03, 1.1), c('wood2')); ball((s * .09, .03, 1.12), .045, c('brass'), 12)
     for z, a, l in ((.55, 7, 1.95), (1.15, -9, 2.0), (1.78, 5, 1.9)):
@@ -144,11 +193,11 @@ def gate(s):  # one half of the big gate, s: -1 the left one, 1 the right one. I
     box((X(GX - .06), 0, (SP + .30) / 2), (.10, .11, SP + .30), iron); box((X(.045), 0, (top(.05) + .04) / 2), (.08, .11, top(.05) - .04), iron)
     for z, h in ((.12, .14), (1.02, .09), (1.34, .09), (SP - .02, .11)): box((X(GX / 2), 0, z), (GX - .1, .085, h), iron)
     tube([(X(GX * math.sin(a) * .963 + .02), 0, SP + GX * math.cos(a) * .963) for a in np.linspace(0, pi / 2, 16)], .05, iron, 10)
-    U = np.linspace(.24, GX - .24, 7)
+    U = np.linspace(.24, GX - .24, 9)
     for u in U: tube([(X(u), 0, .1), (X(u), 0, top(u) - .02)], .027, iron, 10); ball((X(u), 0, 1.92), (.05, .05, .075), gold, 14)
     for u in (U[:-1] + U[1:]) / 2: tube([(X(u), 0, .1), (X(u), 0, .80)], .02, iron, 8); lathe_y0(X(u), .80, gold)  # short bars with points between the long ones
-    for k in range(7): u = .20 + k * (GX - .40) / 6; ring_xz(X(u), 1.18, .098, .017, gold)  # a row of rings between the two rails
-    for u, r in ((.40, .24), (.92, .20)):  # rings in the arch
+    for k in range(10): u = .20 + k * (GX - .40) / 9; ring_xz(X(u), 1.18, .098, .017, gold)  # a row of rings between the two rails
+    for u, r in ((.48, .32), (1.10, .26), (1.60, .20)):  # rings in the arch
         ring_xz(X(u), SP + .06 + r, r, .026, gold); ball((X(u), 0, SP + .06 + r), (.05, .04, .05), gold, 14)
     for z in (.45, 1.75, SP - .02): box((X(GX - .02), 0, z), (.11, .16, .15), gold)  # hinges
 def ring_xz(x, z, r, w, col): tube([(x + r * math.cos(a), 0, z + r * math.sin(a)) for a in np.linspace(0, 2 * pi, 25)], w, col, 8)
@@ -157,10 +206,10 @@ def lathe_y0(x, z, col):
 def gate_l(): gate(-1)
 def gate_r(): gate(1)
 def gatelock():  # chains across the middle and a lock as big as a head
-    b = .24 + 5 * (GX - .48) / 6  # the bar the ends are slung around
+    b = .24 + 6 * (GX - .48) / 8  # the bar the ends are slung around
     for z0, z1 in ((1.50, 2.30), (2.30, 1.50)):
-        P = [(-b + 2 * b * t, -.075 - .03 * math.sin(pi * t) - .015 * (k % 2), z0 + (z1 - z0) * t - .10 * math.sin(pi * t)) for k, t in enumerate(np.linspace(0, 1, 35))]
-        for k in range(34): tube([P[k], P[k + 1]], .026 if k % 2 else .038, c('steel2'), 6)
+        P = [(-b + 2 * b * t, -.075 - .03 * math.sin(pi * t) - .015 * (k % 2), z0 + (z1 - z0) * t - .10 * math.sin(pi * t)) for k, t in enumerate(np.linspace(0, 1, 45))]
+        for k in range(44): tube([P[k], P[k + 1]], .026 if k % 2 else .038, c('steel2'), 6)
         for x, z in ((-b, z0), (b, z1)):
             Q = [(x + .072 * math.cos(a), .072 * math.sin(a), z + .012 * math.sin(2 * a)) for a in np.linspace(0, 2 * pi, 9)]
             for k in range(8): tube([Q[k], Q[k + 1]], .026 if k % 2 else .036, c('steel2'), 6)
