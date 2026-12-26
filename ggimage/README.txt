@@ -5,8 +5,8 @@ A mouse only image viewer for Windows and Linux. Start it, pick a folder, look a
   Linux     ggimage_linux (64 bit PC, any distribution). If it doesn't start: chmod +x ggimage_linux
 
 MOUSE
-  Right click      next image (after the last comes the first)
-  Left click       previous image
+  Left click       next image (after the last comes the first)
+  Right click      previous image
   Wheel            zoom in and out around the pointer
   Middle click     switch between lanczos3 and pixel perfect
   Left drag        move the image around when it is bigger than the window

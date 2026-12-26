@@ -41,8 +41,8 @@ struct WindowTest {
         return p.x >= o.x && p.y >= o.y && p.x < o.x + app.cw && p.y < o.y + app.ch;
     }
     void send(UINT m, WPARAM w, LPARAM l) { SendMessageW(app.win.wnd, m, w, l); }
-    void clickL() { send(WM_LBUTTONDOWN, 0, here()); send(WM_LBUTTONUP, 0, here()); }
-    void clickR() { send(WM_RBUTTONDOWN, 0, here()); send(WM_RBUTTONUP, 0, here()); }
+    void next() { send(WM_LBUTTONDOWN, 0, here()); send(WM_LBUTTONUP, 0, here()); }
+    void back() { send(WM_RBUTTONDOWN, 0, here()); send(WM_RBUTTONUP, 0, here()); }
     void clickM() { send(WM_MBUTTONDOWN, 0, here()); }
     void wheel(int n) { send(WM_MOUSEWHEEL, MAKEWPARAM(0, (WORD)(short)(n * 120)), 0); }
     std::string shown() { const std::string& p = app.loader.files[app.index]; return p.substr(p.rfind(kSlash) + 1); }
@@ -75,33 +75,33 @@ struct WindowTest {
         CHECK(app.zoom == 1 && app.cw == lo.w && app.ch == lo.h, "tiny image: 100%%, window at its minimum %d x %d", app.cw, app.ch);
 
         pointAt(app.cw / 2, app.ch / 2);
-        clickR();
-        CHECK(shown() == "2.png" && app.cw == 700 && app.ch == 400, "right click: 2.png, window %d x %d", app.cw, app.ch);
+        next();
+        CHECK(shown() == "2.png" && app.cw == 700 && app.ch == 400, "left click:2.png, window %d x %d", app.cw, app.ch);
         CHECK(bar() == "2.png in images, image 2/6, 700x400, 100% lanczos3", "title bar: %s", bar().c_str());
         draw();
         CHECK(!memcmp(t.px, pics.photo.data(), pics.photo.size() * 4), "at 100%% every pixel is the file's");
         pointAt(690, 390);
-        clickR();
-        CHECK(shown() == "10.png", "right click: skips the broken 3.png, 10 comes after 2");
+        next();
+        CHECK(shown() == "10.png", "left click:skips the broken 3.png, 10 comes after 2");
         CHECK((app.cw == m.w || app.ch == m.h) && app.cw <= m.w && app.ch <= m.h && app.view.dw == app.cw && app.view.dh == app.ch,
               "huge image: %.2f%%, window %d x %d = image %d x %d, maximized is %d x %d", app.zoom * 100, app.cw, app.ch, app.view.dw, app.view.dh, m.w, m.h);
         picture("1_huge_fit.png");
         double begin = ms();
         for (int i = 0; i < 5; i++) app.paint(t);
         SAY("      35 megapixels to the window: %.1f ms", (ms() - begin) / 5);
-        clickR();
+        next();
         CHECK(shown() == "11.png" && app.cw == 300 && app.ch == 300 && cursorInside(), "window shrinks to 300 x 300 and the pointer is still in it");
         picture("2_transparent.png");
-        clickR();
+        next();
         draw();
         uint32_t c0 = t.px[50 * t.w + 50], c1 = t.px[50 * t.w + 150], c2 = t.px[350 * t.w + 50];
         CHECK(app.cw == 200 && app.ch == 400 && (c0 >> 8 & 255) > 200 && (c0 >> 16 & 255) < 60 && (c1 >> 16 & 255) > 200 && (c1 >> 8 & 255) < 60 && (c2 & 255) > 200 && (c2 >> 8 & 255) > 200,
               "sideways photo stands upright, %d x %d", app.cw, app.ch);
-        clickR();
+        next();
         CHECK(shown() == "1.png", "after the last comes the first");
-        clickL();
-        CHECK(shown() == "12.jpg", "left click goes back");
-        clickL(); clickL(); clickL();
+        back();
+        CHECK(shown() == "12.jpg", "right click goes back");
+        back(); back(); back();
         CHECK(shown() == "2.png", "and back over the broken one");
 
         // zooming with Lanczos3
@@ -144,7 +144,7 @@ struct WindowTest {
         CHECK(cursorInside(), "pointer still in the window");
 
         // pixel perfect
-        clickR(); clickL();
+        next(); back();
         pointAt(app.cw / 2, app.ch / 2);
         for (int i = 0; i < 6; i++) wheel(1);
         double was = app.zoom;
@@ -157,7 +157,7 @@ struct WindowTest {
         clickM();
         for (int i = 0; i < 4; i++) wheel(-1);
         CHECK(app.step == -2 && app.view.dw == 350, "wheel down 4: 1/%dx", -app.step);
-        clickL();
+        back();
         CHECK(shown() == "1.png" && app.step == 1, "previous image opens at 1x");
         pointAt(app.cw / 2, app.ch / 2);
         for (int i = 0; i < 11; i++) wheel(1);
@@ -166,7 +166,7 @@ struct WindowTest {
         for (int y = 0; y < app.ch && exact; y++) for (int x = 0; x < app.cw; x++) if (t.px[y * t.w + x] != pics.art[(y / 12) * 48 + x / 12]) { exact = false; break; }
         CHECK(exact, "12x: every pixel is an exact 12 x 12 square, window %d x %d", app.cw, app.ch);
         picture("4_pixel_12x.png");
-        clickR(); clickR();
+        next(); next();
         CHECK(shown() == "10.png" && app.step < -1 && app.view.dw <= m.w && app.view.dh <= m.h && 
               ((7000 - app.step - 2) / (-app.step - 1) > m.w || (5000 - app.step - 2) / (-app.step - 1) > m.h), "huge image pixel perfect: 1/%dx is the biggest that fits", -app.step);
         clickM();
@@ -188,7 +188,7 @@ struct WindowTest {
         CHECK(app.index == at, "neither does letting go of a button pressed elsewhere");
 
         // an edge dragged by hand
-        clickR();
+        next();
         RECT r;
         GetWindowRect(app.win.wnd, &r);
         send(WM_ENTERSIZEMOVE, 0, 0);
@@ -196,7 +196,7 @@ struct WindowTest {
         send(WM_EXITSIZEMOVE, 0, 0);
         wheel(1);
         CHECK(app.cw == 390 && app.ch == 350, "a window sized by hand keeps its size when zooming: %d x %d", app.cw, app.ch);
-        clickR();
+        next();
         CHECK(app.cw == 200 && app.ch == 400, "until the next image: %d x %d", app.cw, app.ch);
 
         oddFolders();
@@ -225,7 +225,7 @@ struct WindowTest {
         CHECK(problem.empty() && app.loader.files.size() == 6, "odd names in a folder of %d letters: %d of 6 found. %s", (int)deep.size(), (int)app.loader.files.size(), problem.c_str());
         int good = 0;
         std::set<std::string> bars;
-        for (size_t i = 0; i < app.loader.files.size(); i++) { good += app.img && app.img->px[0] == red; bars.insert(bar()); clickR(); }
+        for (size_t i = 0; i < app.loader.files.size(); i++) { good += app.img && app.img->px[0] == red; bars.insert(bar()); next(); }
         CHECK(good == 6 && bars.size() == 6, "all of them open");
         CHECK(bars.count("100% %s %n.png in " + std::string(60, 'f') + ", image 2/6, 1x1, 100% lanczos3") || bars.count("100% %s %n.png in " + std::string(60, 'f') + ", image 3/6, 1x1, 100% lanczos3"), "percent signs in a name are only letters");
 
@@ -233,7 +233,7 @@ struct WindowTest {
         fs::create_directories(base / "one");
         savePng(base / "one" / "photo.jpg", &red, 1, 1);
         problem = app.open(narrow((base / "one").wstring()));
-        clickR(); clickR(); clickL();
+        next(); next(); back();
         CHECK(problem.empty() && app.index == 0 && app.img->px[0] == red, "a png called .jpg, and next and previous in a folder with one image");
         wheel(200);
         clickM();
@@ -244,7 +244,7 @@ struct WindowTest {
         problem = app.open(narrow((base / "one").wstring()));
         fs::remove_all(base / "one", none);
         app.loader.open(app.loader.files);
-        clickR();
+        next();
         CHECK(app.img && app.img->px[0] == red, "all files deleted meanwhile: the last image stays");
 
         // lines
@@ -259,7 +259,7 @@ struct WindowTest {
             bool there = false;
             for (int i = 0; i < t.w * t.h; i++) there |= (t.px[i] & 0xff00ff) != (BACKGROUND & 0xff00ff);
             CHECK(problem.empty() && app.view.dw >= 1 && app.view.dh >= 1 && app.cw <= app.maxClient().w && app.ch <= app.maxClient().h && there, "a %d x %d line shows as %d x %d", app.img->w, app.img->h, app.view.dw, app.view.dh);
-            clickR();
+            next();
         }
         wheel(200); draw(); wheel(-200); draw();
         clickM();
@@ -274,7 +274,7 @@ struct WindowTest {
         for (int i = 0; i < 300; i++) {
             double a = ms();
             int k = rand() % 10;
-            if (k < 4) clickR(); else if (k < 7) clickL(); else if (k < 9) wheel(rand() % 7 - 3); else clickM();
+            if (k < 4) next(); else if (k < 7) back(); else if (k < 9) wheel(rand() % 7 - 3); else clickM();
             worst = std::max(worst, ms() - a);
         }
         CHECK(app.img && app.view.dw > 0, "300 random clicks and notches in %.1f s, the slowest took %.0f ms", (ms() - begin) / 1000, worst);

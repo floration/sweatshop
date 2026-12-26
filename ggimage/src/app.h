@@ -247,10 +247,10 @@ struct App : WindowEvents {
         if (b == LeftButton) {
             bool click = left && !panning;
             cancel();
-            if (click) show(index - 1, -1, true);
+            if (click) show(index + 1, 1, true);
         }
         if (b == RightButton) {
-            if (right && !left) show(index + 1, 1, true);
+            if (right && !left) show(index - 1, -1, true);
             right = false;
         }
     }

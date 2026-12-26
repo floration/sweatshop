@@ -51,6 +51,8 @@ struct XWindowTest {
     std::string shown() { const std::string& p = app.loader.files[app.index]; return p.substr(p.rfind(kSlash) + 1); }
     void move(int px, int py) { Point o = app.win.origin(); robot.move(o.x + px, o.y + py); pump(20); }
     void click(int b) { robot.press(b); robot.let(b); robot.x.sync(); pump(300); }
+    void next() { click(1); }
+    void back() { click(3); }
     void wheel(int n) { for (int i = 0; i < std::abs(n); i++) { robot.press(n > 0 ? 4 : 5); robot.let(n > 0 ? 4 : 5); } robot.x.sync(); pump(400); }
 
     // The server's opinion about the window, and every pixel on the screen
@@ -106,17 +108,17 @@ struct XWindowTest {
         CHECK(x.read(app.win.id(), x.atom("_NET_WM_NAME")) == want, "title: %s", x.read(app.win.id(), x.atom("_NET_WM_NAME")).c_str());
 
         move(app.cw / 2, app.ch / 2);
-        click(3);
-        CHECK(shown() == "2.png", "right click: %s", shown().c_str());
+        next();
+        CHECK(shown() == "2.png", "left click: %s", shown().c_str());
         agrees("2.png");
         Size m = app.maxClient();
         CHECK(app.cw == std::min(700, m.w) && app.ch == std::min(400, m.h), "window as big as the image");
         move(690, 390);
-        click(3);
+        next();
         CHECK(shown() == "10.png" && (app.cw == m.w || app.ch == m.h), "the huge one: %.2f%% in %d x %d of %d x %d", app.zoom * 100, app.cw, app.ch, m.w, m.h);
         agrees("10.png", "x2_huge.png");
-        click(1);
-        CHECK(shown() == "2.png", "left click: back over the broken one");
+        back();
+        CHECK(shown() == "2.png", "right click: back over the broken one");
         agrees("2.png again");
 
         move(200, 100);
@@ -153,17 +155,17 @@ struct XWindowTest {
         while (robot.x.sync() && app.win.step(200)) if (seconds() - begin > 20 || !app.win.step(0)) break; else if (seconds() - begin > 3) break;
         agrees("after 200 fast notches");
         click(2);
-        click(1);
-        click(3);
+        back();
+        next();
 
         if (managed) {
             state(1);
             CHECK(app.win.stuck() && app.cw >= m.w && app.ch >= m.h, "maximized: %d x %d, computed %d x %d", app.cw, app.ch, m.w, m.h);
             agrees("maximized", "x4_maximized.png");
             move(400, 300);
-            click(3);
+            next();
             CHECK(app.win.stuck() && shown() == "10.png", "stays maximized for the next image");
-            click(1);
+            back();
             state(0);
             CHECK(!app.win.stuck() && app.cw == std::min(700, m.w) && app.ch == std::min(400, m.h), "and has the image's size afterwards: %d x %d", app.cw, app.ch);
             agrees("not maximized any more");
@@ -181,7 +183,7 @@ struct XWindowTest {
         move(400, 300);
         wheel(1);
         CHECK(app.cw == 900 && app.ch == 500, "keeps that when zooming");
-        click(1);
+        back();
         CHECK(!app.handSized && app.cw == app.win.least.w, "until the next image");
         agrees("next image");
 

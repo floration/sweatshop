@@ -307,8 +307,8 @@ kwlllllggk
         i.rect(15, 7, 16, 17, "k")
         i.rect(15, 10, 16, 14, "w")
         i.rect(16, 11, 16, 14, "g")
-        i.rows(9, 11, "..w\n.ww\nwww\n.ww\n..w")     # to the last one, to the next one
-        i.rows(20, 11, "w..\nww.\nwww\nww.\nw..")
+        i.rows(10, 11, "w..\nww.\nwww\nww.\nw..")     # to the next one, to the last one
+        i.rows(20, 11, "..w\n.ww\nwww\n.ww\n..w")
         i.outline()
     return i
 
