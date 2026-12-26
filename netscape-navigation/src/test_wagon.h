@@ -41,12 +41,14 @@ struct WgBot {
 static void wagonTrips() {
     const int N = 400; float rate[3] = {};
     for (int job = 0; job < WG_NJOB; job++) {
-        int won = 0, dead = 0, days = 0, points = 0, turned = 0; float far_ = 0, morale = 0; int cash = 0, hours = 0;
+        int won = 0, dead = 0, days = 0, points = 0, turned = 0, second = 0; float far_ = 0, morale = 0; int cash = 0, hours = 0;
         for (int i = 0; i < N; i++) {
             WgBot b; b.go(job, 1000 + i * 7 + job); if (b.t.won) { won++; days += b.t.day; points += b.t.score(); dead += 4 - b.t.alive(); morale += b.t.morale; cash += b.t.cash; hours += b.t.hours; check(b.stops == WG_NSTOP - 2 && b.stones >= 1, "every stop, and the old stones"); } else { far_ += b.t.miles; turned += b.t.alive() > 0; }
+            if (b.t.won) { check(b.t.score() < WG_TOP[0].points, "nobody beats Clark"); second += b.t.score() > WG_TOP[1].points; }
             check(b.t.cash >= 0 && b.t.gas >= 0 && b.t.snacks >= 0 && b.t.underwear >= 0 && b.t.miles <= WG_ALL, "nothing is less than nothing");
         }
         const int w = std::max(1, won); rate[job] = won * 100.f / N; LOGT("   %s: %d of %d vacations get there, in %.1f days (%.0f hours), %.2f die, morale %.0f, $%d left, %d points; the others turn around after %.0f miles (%d of them with somebody left)", WG_JOBS[job].name, won, N, days / (float)w, hours / (float)w, dead / (float)w, morale / w, cash / w, points / w, far_ / std::max(1, N - won), turned);
+        LOGT("      %d of %d are better than the second place", second, N); check(second > N / 5 && second < N * 3 / 5, "the second place is there for a good trip, with every job");
     }
     // This driver knows the chances behind every answer, which nobody else does. So a dentist may always get there
     check(rate[0] > 75 && rate[1] > 45 && rate[1] < rate[0] && rate[2] > 15 && rate[2] < rate[1] - 5, "a dentist has it easy, an inventor does not");

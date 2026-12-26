@@ -24,11 +24,14 @@ static const WgIllness WG_ILLS[WI_COUNT] = {
 };
 
 // ------------------------------------------------------------------ who Dad is
-struct WgJob { const char *name, *line; int cash, factor; };
+// tenths: what the points are multiplied with, in tenths. Set so that a good trip is worth about the same with every job, and a bit
+// more with the poor ones, who arrive less often. After a change look at the word "record" (test_wagon_score.h)
+struct WgJob { const char *name, *line; int cash, tenths; };
 static const WgJob WG_JOBS[] = {
-    { "Dentist", "He has $800. He looks at everybody's teeth.", 800, 1 },
-    { "Substitute teacher", "He has $640. Nobody listens to him at work, either.", 640, 2 },
-    { "Inventor", "He has $560 and a patent for a wet lamp.", 560, 3 } };
+    { "Dentist", "He has $800. He looks at everybody's teeth.", 800, 20 },
+    { "Substitute teacher", "He has $640. Nobody listens to him at work, either.", 640, 23 },
+    { "Inventor", "He has $560 and a patent for a wet lamp.", 560, 26 } };
+static str wgTimes(int job) { const int t = WG_JOBS[job].tenths; return "x " + num(t / 10) + (t % 10 ? "." + num(t % 10) : str()); }
 static const int WG_NJOB = 3;
 static const char* const WG_NAMES[4][6] = {
     { "Mom", "Linda", "Barb", "Carol", "Gail", "Peggy" }, { "Kevin", "Todd", "Randy", "Scott", "Doug", "Brent" },

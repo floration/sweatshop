@@ -179,7 +179,7 @@ struct WgTrip {
         v.push_back({ num(alive() + 1) + " people who are there", hp + 200 }); v.push_back({ "Morale", (int)morale * 6 }); v.push_back({ "Money that is left", cash });
         v.push_back({ "Clean underwear", underwear * 5 }); v.push_back({ "Snacks and patience", (int)(snacks + patience * 2) }); v.push_back({ "Days, " + num(day), -40 * std::max(0, day - 3) }); return v;
     }
-    int score() const { int n = 0; for (auto& l : points()) n += l.points; return std::max(0, n) * WG_JOBS[job].factor; }
+    int score() const { int n = 0; for (auto& l : points()) n += l.points; return std::max(0, n) * WG_JOBS[job].tenths / 10; }
 };
 
 // ------------------------------------------------------------------ the buffet

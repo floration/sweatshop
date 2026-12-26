@@ -81,11 +81,12 @@ static void wagonScores() {
         std::sort(v.begin(), v.end()); const int n = (int)v.size(); int won = 0, beat = 0; double sum = 0;
         for (int q : v) { won += q > 0; beat += q > first; sum += q; }
         LOGT("RECORD %s, %s: %d trips, %.1f%% arrive, those get %.0f on average, median of all %d, best %d; %d (%.2f%%) beat %d [%.0f s]", who, WG_JOBS[job].name, n, won * 100. / n, sum / std::max(1, won), v[n / 2], v[n - 1], beat, beat * 100. / n, first, (nowMs() - t0) / 1000);
-        str s; for (auto& q : WG_TOP) s += str(" ") + q.name + " " + num((int)(v.end() - std::upper_bound(v.begin(), v.end(), q.points))); LOGT("   trips above each:%s", s.c_str());
+        str p; for (float q : { .1f, .25f, .5f, .75f, .9f, .95f, .99f }) { const int lost = n - won; p += "  " + num((int)(q * 100)) + "%: " + num(v[std::min(n - 1, lost + (int)(won * q))]); } LOGT("   of those who arrive, this many percent stay below:%s", p.c_str());
+        str s; for (auto& q : WG_TOP) s +=str(" ") + q.name + " " + num((int)(v.end() - std::upper_bound(v.begin(), v.end(), q.points))); LOGT("   trips above each:%s", s.c_str());
     };
     for (int job = 0; job < WG_NJOB; job++) {
         { const double t0 = nowMs(); std::vector<int> v(200000); pRows((int)v.size(), [&](int i) { WgTrip t; WgBot b; b.go(job, 9000000 + i); v[i] = b.t.won ? b.t.score() : 0; }); tell("sensible", job, v, t0); }
-        const double t0 = nowMs(); std::vector<WgExpert> e(job == WG_NJOB - 1 ? 5000 : 96); std::vector<int> v(e.size()); pRows((int)v.size(), [&](int i) { v[i] = e[i].play(job, 4000 + i); });
+        const double t0 = nowMs(); std::vector<WgExpert> e(600); std::vector<int> v(e.size()); pRows((int)v.size(), [&](int i) { v[i] = e[i].play(job, 4000 + i); });
         const int top = (int)(std::max_element(v.begin(), v.end()) - v.begin()); str s; for (auto& l : e[top].t.points()) s += "  " + l.what + " " + num(l.points); LOGT("   the best trip:%s", s.c_str());
         tell("expert", job, v, t0);
     }

@@ -7,10 +7,10 @@
 #include "wagon_art.h"
 #include "wagon_rob.h"
 
-// Who else has been there. The player's best trip is sorted in
+// Who else has been there. The player's best trip is sorted in. Nobody beats Clark; the Kowalskis are a good trip with any job
 static const struct { const char* name; int points; } WG_TOP[] = {
-    { "Clark", 7650 }, { "The Kowalskis", 6100 }, { "Barb", 5230 }, { "Family of 9", 4480 }, { "Dale", 3900 }, { "Dale again", 3120 }, { "Uncle Ray", 2400 }, { "A Lamp", 1700 }, { "Todd (alone)", 900 }, { "Doug", 14 } };
-static const char* wgRank(int points) { return points >= 5000 ? "Navigator" : points >= 2500 ? "Front seat" : points >= 1000 ? "Back seat" : "Luggage"; }
+    { "Clark", 7650 }, { "The Kowalskis", 4500 }, { "Barb", 4120 }, { "Family of 9", 3740 }, { "Dale", 3310 }, { "Dale again", 2860 }, { "Uncle Ray", 2300 }, { "A Lamp", 1650 }, { "Todd (alone)", 900 }, { "Doug", 14 } };
+static const char* wgRank(int points) { return points >= 4000 ? "Navigator" : points >= 2500 ? "Front seat" : points >= 1000 ? "Back seat" : "Luggage"; }
 
 static const char* const WG_LEARN[] = {
     "Try taking a journey by station wagon across 2,000 miles of highway, corn and desert. Your family of five leaves home on July 1, 1990. Dad knows the way. Dad has always known the way.",
@@ -140,7 +140,7 @@ struct WagonWin : Win {
     }
     void drawJob() {
         wgRule(12); hiSay(21, 28, "Many kinds of dads drive to Gravyland.", 34); hiText(21, 52, "He may:");
-        const int n = menu(35, 66, 34, { "Be a dentist from Ohio", "Be a substitute teacher", "Be an inventor with a patent" }); hiSay(21, 120, WG_JOBS[sel].line, 34); hiText(21, 146, "Points at the end: x " + num(WG_JOBS[sel].factor)); wgRule(166);
+        const int n = menu(35, 66, 34, { "Be a dentist from Ohio", "Be a substitute teacher", "Be an inventor with a patent" }); hiSay(21, 120, WG_JOBS[sel].line, 34); hiText(21, 146, "Points at the end: " + wgTimes(sel)); wgRule(166);
         if (n >= 0) { start_ = n; to(NAMES); }
     }
     void drawNames() {
@@ -337,7 +337,7 @@ struct WagonWin : Win {
         wgRule(12);
         if (t.won) {
             hiMid(26, "Points for arriving in Gravyland"); int y = 46; for (auto& l : t.points()) { hiText(28, y, l.what); const str s = num(l.points); hiText(245 - hiWide(s), y, s); y += 11; }
-            const str f = "x " + num(WG_JOBS[t.job].factor), s = num(t.score()); fillB(189, y, 56, 1, HW); hiText(28, y + 5, "Because Dad is what he is"); hiText(245 - hiWide(f), y + 5, f); hiText(28, y + 18, "Total"); hiText(245 - hiWide(s), y + 18, s); hiMid(150, record ? "It is a record." : "The line for the fountain is 3 hours.");
+            const str f = wgTimes(t.job), s = num(t.score()); fillB(189, y, 56, 1, HW); hiText(28, y + 5, "Because Dad is Dad"); hiText(245 - hiWide(f), y + 5, f); hiText(28, y + 18, "Total"); hiText(245 - hiWide(s), y + 18, s); hiMid(150, record ? "It is a record." : "The line for the fountain is 3 hours.");
         } else {
             hiMid(30, "You are not there yet."); hiSay(21, 52, "You got " + num((int)t.miles) + " of 2,000 miles, in " + num(t.day) + (t.day == 1 ? " day." : " days.") + (t.who[0].alive ? " The way back is quiet and takes no time at all." : " The Wagon Queen is still parked there. The blinker is on.") + " The stone stays where it is. You will pass it again.", 34); if (GS.wgBest) hiText(21, 116, "Your best trip: " + num(GS.wgBest) + " points");
         }

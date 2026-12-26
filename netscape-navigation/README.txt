@@ -161,7 +161,8 @@ BUILDING
   tool assisted search (5 runs); the CLEAR lines in test_results\test.log, with room only Room (a
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
   in 150 cities), with wagon only The Wagon Queen (1200 vacations), with cards only the
-  card backs, with record whether the top ten of The Wagon Queen can be beaten (4 minutes;
+  card backs, with record whether the top ten of The Wagon Queen can be beaten (90 seconds;
+  Clark can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
   the achievements. The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of

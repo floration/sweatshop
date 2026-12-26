@@ -450,9 +450,9 @@ Most games are about getting somewhere. This one is about the car.
 --- packing | What to take along | a list on the fridge
 Dad has a job, and the job decides how much is in the envelope:
 + Dad ; In the envelope ; Points
-+ Dentist ; $800 ; x 1
-+ Substitute teacher ; $640 ; x 2
-+ Inventor ; $560 ; x 3
++ Dentist ; $800 ; x 2
++ Substitute teacher ; $640 ; x 2.3
++ Inventor ; $560 ; x 2.6
 Then there is a shop, and then there is the rest of your life.
 | Gas        $6 for 5 gallons. She drinks
 | Snacks     $5 for 5 pounds. Gone before the corner
