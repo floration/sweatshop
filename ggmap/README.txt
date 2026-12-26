@@ -64,7 +64,10 @@ Click            select. Ctrl adds or removes. Dragging from an empty spot draws
 Drag              move at the same height. Alt moves up and down
 White line        point near an edge of a selected brush: the white line shows which side a drag will resize
 Shift             holds on to the selection, also when you point past it
-V                 vertices: drag the dots, Alt up and down. The small dots move whole edges
+V                 vertices: drag the dots, Alt up and down. The small dots move whole edges. Hold Shift while dragging to
+                  snap onto the corner or edge under the pointer, of the same or any other brush. A pulled edge snaps to a
+                  corner with the end that is closer, and lies flush on edges that run the same way
+Holding a key     Shift, Ctrl and Alt light up what they do in the status bar, the panels, tooltips and the list of keys
 G                 clone, a step closer to you and a step up
 Backspace         delete
 Z, X              undo, redo

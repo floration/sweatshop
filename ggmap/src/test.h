@@ -324,6 +324,7 @@ static void testSets() {   // ggtexture inside ggmap: making and saving sets, ev
 #include "testsky.h"
 #include "testtheme.h"
 #include "testpipe.h"
+#include "testsnap.h"
 static int runTest() {
-    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt(); testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
+    if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt(); testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); testSnap(); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
 }
