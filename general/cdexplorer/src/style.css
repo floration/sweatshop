@@ -67,6 +67,15 @@ button[aria-pressed="true"] { background: var(--diesel); color: #161616; border-
 #orgkey div { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
 #orgkey i { flex: 1; height: 12px; background: linear-gradient(90deg, #508cff, #a8ac92 75%, #ffcc26); }
 body.side #orgkey { right: calc(var(--side) + 12px); top: 104px; }
+#notebtn { white-space: nowrap; }
+#notekey { position: fixed; right: 12px; top: 68px; width: 190px; background: var(--box); border: 1px solid var(--line); padding: 4px; }
+#notekey button { display: flex; align-items: center; width: 100%; border: 0; padding: 5px 8px; text-align: left; }
+#notekey em { font-style: normal; margin-left: auto; }
+body.side #notekey { right: calc(var(--side) + 12px); top: 104px; }
+.dot { display: inline-block; width: 11px; height: 11px; margin-right: 6px; flex: none; }
+.note { border-left: 5px solid var(--v); background: #0e0e0e; padding: 8px 12px; margin: 0 0 12px; max-width: 640px; }
+.note b { color: var(--v); } .note span { color: var(--dim); margin-left: 6px; }
+#panel .note p { margin: 4px 0 0; }
 .org { display: flex; height: 12px; margin: 12px 0 6px; }
 .org i:first-child { background: #8fb4e8; } .org i:last-child { background: #ffcc26; }
 #panel .orgt { max-width: none; display: flex; justify-content: space-between; margin: 0 0 2px; }
@@ -97,12 +106,13 @@ body.side.touring #corner { display: none; }
 @media (max-width: 760px) {
   #home { white-space: normal; line-height: 16px; text-align: left; }
   #top { gap: 5px; padding: 0 6px; }
-  #top button { padding: 7px 8px; }
+  #top button { padding: 7px 5px; font-size: 13px; }
   #crumbs { max-width: calc(100vw - 24px); }
-  #orgbtn { white-space: normal; line-height: 16px; width: 80px; }
-  #home { width: 92px; flex: none; }
-  #find { min-width: 90px; }
-  #orgkey, body.side #orgkey { right: 12px; top: 104px; }
+  #orgbtn { white-space: normal; line-height: 16px; width: 58px; }
+  #notebtn { white-space: normal; line-height: 16px; width: 60px; }
+  #top #home { width: 80px; flex: none; font-size: 12px; line-height: 14px; padding: 2px 0; }
+  #find { min-width: 60px; }
+  #orgkey, body.side #orgkey, #notekey, body.side #notekey { right: 12px; top: 104px; }
   #panel { top: auto; left: 0; width: 100%; height: 46vh; border-left: 0; border-top: 1px solid var(--line); }
   #mini, body.side #grip { display: none; }
   #panel pre { font-size: 13px; }

@@ -1,0 +1,67 @@
+; core, group k_work: threads, files, tests, profiling
+sub:k_work | = | The practical odds and ends: a thread pool of two hundred lines, plain file access, and thin wrappers for tests, the profiler and ASAN. All of it small enough to understand at once. The file code trusts that writing worked before the file is closed, and the test framework is lovely but has only six tests to run.
+
+unit:qcommon/threadpool | = | One ring of jobs, one mutex, two semaphores and an arena per thread. The main thread helps while it waits, so nothing sits idle. Simple enough to be right, and fast enough while jobs are chunky. A job must not start a ParallelFor of its own: it would wait for itself to finish. That deserves a comment or an assert.
+@ qcommon/threadpool.cpp
+Job | = | A function pointer and a void pointer. No type safety, but also no allocation per job, which std::function could not promise.
+Worker | = | Each thread owns an arena, so jobs get scratch memory without touching a lock. This is the best part of the design.
+jobs | = | 4096 slots used as a ring. Running over is only caught by an Assert, so a public build would overwrite waiting jobs.
+jobs_mutex | = | One lock for the whole queue. Every job takes it twice, which is fine for tens of jobs and not for thousands of tiny ones.
+jobs_sem | = | Counts the waiting jobs. The main thread takes jobs without touching it, so workers sometimes wake for nothing and check again.
+completion_sem | ? | Signaled once per finished job, but nobody has to wait for each signal. The leftovers pile up, and a later wait burns through them one at a time before it really sleeps.
+shutting_down | = | Guarded by the mutex, so it needs no atomic. The workers look at it before they look for work.
+jobs_head | = | Only ever counts up and is wrapped when used, which makes full and empty easy to tell apart.
+jobs_not_started | = | Together with jobs_head this gives the tail, so there is no third index to keep right.
+jobs_done | = | Equal to jobs_head when everything taken has finished. The whole completion test is one comparison.
+main_thread_arena | = | The main thread runs jobs too and needs its own scratch space. Easy to forget, and not forgotten.
+workers | = | At most 32. On a big workstation the other cores stay free, which players will thank you for.
+num_workers | = | One less than the cores, leaving room for the main thread. A single core machine gets 0 workers and still works, because the main thread helps.
+ThreadPoolWorker | ? | Keeps a pointer into the ring after letting go of the lock and reads the job through it. If the ring wrapped all the way around first, it would be another job. Very unlikely, but copying 16 bytes would rule it out.
+InitThreadPool | = | Gives every thread a fixed 1 MB. A job that needs more dies in the allocator with a clear message, and that is better than growing in secret.
+ShutdownThreadPool | = | Workers leave as soon as they see the flag, so jobs still in the queue are dropped. Call ThreadPoolFinish first if they matter.
+ThreadPoolDo | = | Queues a single job and returns. With no workers it only runs once somebody calls ThreadPoolFinish, so fire and forget is not quite true.
+ParallelFor | ? | Finishes by waiting for all jobs in the pool and not just its own. Called from inside a job it can never return, since that job counts as unfinished.
+ThreadPoolFinish | + | Works through the queue itself and only sleeps when nothing is left to take. That is worth a whole extra core compared with plain waiting.
+@ qcommon/threadpool.h
+ParallelFor | + | The typed front for a span, turning the element size into a stride so nobody has to write a sizeof. The callback still gets a void pointer.
+
+unit:qcommon/fs | ? | Reads whole files, writes whole files, lists folders. That covers nearly all a game needs, and the interface is small and clear. The weak point is writing: errors that only show up when the file is closed are ignored, and files are overwritten in place. A full disk while saving can leave a player with a broken config and a success message.
+@ qcommon/fs.cpp
+root_dir_path | = | Where the game is installed, found through the executable and not the working directory, so shortcuts work.
+home_dir_path | = | Where the player's own files go. The same as the install folder in development, so everything is in one place while working.
+FindRootDir | = | The constcast is there only to store the path in a mutable span that will be freed later. BasePath cuts a slice off the original, and the pointer stays the same.
+InitFS | = | Two paths, set once, before anything else needs a file. The split between development and public builds is easy to see here.
+ShutdownFS | = | Frees two strings. Mostly there to keep the leak report clean, which is reason enough.
+RootDirPath | = | Hands out a const view, so nobody can change the path by accident. Better than an extern variable.
+HomeDirPath | = | Same idea for the writable side. Both are safe to call from any thread after startup.
+FileSize | ? | Jumps back to the start of the file as a side effect, which the name does not say. ftell returns a 32 bit long on Windows, so files over 2 GB fail, and its -1 is not checked.
+ReadFileBinary | + | Allocates with 16 byte alignment, so the bytes can be cast straight to file format structs. That one argument is why asset loading here needs so little code.
+FileExists | = | Opens the file to see if it is there. That really tests whether it can be read, which is usually the better question.
+CreatePathForFile | ? | Creates each folder on the way. It knows only forward slashes, and on Windows it skips three characters after a drive letter even if the path is just "C:".
+WriteFile | ! | Ignores the result of fclose. On a full disk a small file waits in the buffer, fwrite reports success, the flush on close fails, and this returns true for a cut off config. The old file is gone too.
+OpenFileModeToString | = | Turns "w+bx" into a name a person can read. A switch without a default, so the compiler complains about a forgotten mode. Two of the modes have no users.
+ReadPartialFile | = | Reports the count and separately whether it failed, so the end of the file is not an error. The right way to wrap fread.
+WritePartialFile | = | Checking the count would be enough, ferror after it adds nothing. Harmless belt and suspenders.
+Seek | = | Dies on failure, so callers have no error to handle. checked_cast to long means positions over 2 GB are caught on Windows, in development builds.
+CloseFile | ? | Asks ferror before closing, but the last buffer is only written by fclose, and that result is dropped. A full disk at the very end goes unnoticed. Return both.
+ListDirRecursive | = | Uses one growing path string and cuts it back after each entry, which is nice and cheap. Skips everything that starts with a dot, so .git and friends stay out.
+ListDir | = | Returns a span of separately allocated strings, so the caller frees each one and then the span. With a temp allocator you can forget about that, and most callers use one.
+@ qcommon/fs.h
+OpenFileMode | ? | Six named modes and not "r+b" riddles, good. OpenFile_AppendExisting however is "ab", which creates the file if it is missing, so the name promises more than it does.
+MoveFileReplace | = | Makes the caller say whether an existing file may be replaced. Platforms differ on the default, so asking is wise.
+ListDirRecurse | = | One more yes or no with a name. Recursing is value 0, which is only a trap if somebody casts a bool to it.
+
+unit:qcommon/testing | + | A test framework in 36 lines. A test is a function next to the code it checks, it registers itself, and the server runs them all with one option. No library, no extra build target, and public builds never register them. It is so little effort to add a test that having only six of them is hard to excuse.
+@ qcommon/testing.h
+Test | + | Links itself into a list from its constructor. The head and tail are inline statics set up before any test runs, so the order of the globals does not matter.
+dummy | = | A first node that is not a test, so adding needs no check for an empty list. Whoever walks the list has to skip it.
+
+unit:qcommon/tracy | = | Uses the C interface of the profiler and not the C++ headers, which are heavy and would be included in every file. The macros keep the usual names, so the code reads like any other Tracy project. The zone variable has a fixed name, so two zones in one scope do not compile and the inner one needs its own braces.
+@ qcommon/tracy.h
+tracy_is_active | = | A global switch that lets the main loop turn profiling off before it eats all the memory. Zones check it when they start, so the ones already open still end properly.
+
+unit:qcommon/asan | = | Defines the two poison macros as nothing when the sanitizer is off, so the arena code needs no #if around each use. Small and correct. Poisoning by hand is what makes ASAN see into the arenas at all, since to it an arena is just one large valid block.
+unit:qcommon/source_location | + | Its own version of std::source_location on the same compiler builtins, in 15 lines and without the header. As a default argument it gives you the line of the caller, and that is how allocations, fatal errors and tests know where they came from. No macros involved. Only watch out for wrappers that do not pass it on.
+@ qcommon/source_location.h
+SourceLocation | = | File, function and line as plain fields. The column is left out, and nobody has ever missed a column in a leak report.
+CurrentSourceLocation | + | The builtins are default arguments, which is the trick that makes them report the caller's line. It has to be used as a default argument in turn, or it points at the wrong place.

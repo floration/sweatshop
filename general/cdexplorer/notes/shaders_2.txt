@@ -1,0 +1,192 @@
+; shaders: s_compute, s_ui, s_inc
+sub:s_compute | ? | Particles live entirely on the GPU and lights are sorted into screen tiles there too. That is the right design for this many effects, and the code is short enough to follow. The edges are less careful: an off by one in the tile loop spoils one tile, and particle age is kept in half precision. The comments are honest about what is still a shortcut.
+
+unit:client/renderer/hlsl/particle_compute | = | Moves every particle, drops the dead ones, packs the rest. The atomic counter gives a dense list with no sorting, but the order changes every frame, which can show as flicker in blended smoke. Collision was planned and is gone; the flags for it are still in the shared header. The big TODO about wave operations is good advice nobody needs yet.
+@ client/renderer/hlsl/particle_compute.hlsl
+b_PrevParticles | = | Last frame's list. Two buffers swapped each frame avoid reading what another thread is writing.
+b_NextParticles | = | New particles go to the front, survivors behind them. That split lets both be written at the same time without a lock.
+b_NewParticles | = | Filled by the CPU and copied here by the shader. The comment admits a copy command would be cleaner.
+b_PrevParticleCount | = | Read by every thread to know when to stop. In uniform-like use, a structured buffer is a little slow but simple.
+b_NextParticleCount | = | One counter hit by every living particle. Contention is fine at thousands, and the TODO says what to do at millions.
+b_UpdateParams | = | Has a collision field that C++ always sets to 0 and nobody reads. Safe to delete.
+SimulateParticle | ! | Age is a half. From age 4 on its steps are 0.0039, so at a steady 1000 fps (a menu option) adding 0.001 rounds back to the same value. The 5 second rain and menu particles stop aging at 4.0 and never die.
+ComputeMain | = | Thread 0 copies all new particles in a loop while the others wait. Fine for small bursts, as the comment says. The early return for dead slots makes the dispatch size forgiving.
+
+unit:client/renderer/hlsl/particle_setup_indirect | + | Six lines that let the GPU decide how much work it has next frame, so the CPU never reads a count back. That avoids the classic one-frame stall. The only oddity is the naming: "compute count" and "next compute count" trade places every frame, so you have to look at the C++ to know which is which.
+@ client/renderer/hlsl/particle_setup_indirect.hlsl
+b_NewParticles | ? | Named like the particle list in particle_compute.hlsl, but holds a count and a clear flag. A different name would save a double take.
+b_NextComputeCount | = | Zeroed here, ready for the next round of appends. Doing it in this pass saves a separate clear.
+b_ComputeCount | = | Survivors plus newcomers. This is the number everything else in the system trusts.
+b_ComputeIndirect | = | Only x is written; y and z stay at the 1 they were created with. Works, but the buffer must never be recreated empty.
+b_DrawIndirect | = | Only the instance count changes, six vertices are set at creation. Smallest possible update.
+ComputeMain | = | Divides and adds 1, so exact multiples of 64 run one empty group. That spare group is needed when there are zero particles: thread 0 is the one that copies in new ones.
+
+unit:client/renderer/hlsl/particle | + | Builds each quad from the instance number, so there is no vertex buffer at all. Atlas trimming keeps the quads tight and saves overdraw, which is the real cost of particles. Stretching along the velocity is done in view space with few instructions. Soft particles are still a TODO, so smoke cuts hard lines into walls.
+@ client/renderer/hlsl/particle.hlsl
+u_View | = | Supplies the matrices plus the camera position for the fog. Nothing special.
+u_MaterialProperties | ? | Declared because the material layout has it in slot 0; this shader never reads it. A comment would stop someone from removing it.
+u_SpriteAtlas | + | All effect sprites in one texture array, so a whole blend mode draws in a single call. The right trade.
+u_Sampler | = | Filtering on an atlas can bleed between neighbors at small mips. The trimming hides most of it.
+DrawCallPushConstants | = | One pointer to the particle buffer. Hard to improve.
+u_DrawCall | = | Eight bytes per draw, and there are two particle draws in a frame.
+VertexInput | ? | Not used. VertexMain still takes it as a parameter, but every value comes from the instance and vertex id. Left over from when there was a quad mesh.
+VertexOutput | = | nointerpolation on the layer and position is correct and saves interpolators. The color is the same at all four corners and could be marked too.
+PositionToTexCoord | = | Flips y and moves the center. The trim code then has to undo the shift, so the two are more tied together than they look.
+VertexMain | ? | normalize( stretch ) divides by zero when a stretched particle has no speed across the screen, and the quad turns into NaN and vanishes. Clamping the length to 0 afterwards does not rescue it.
+FragmentMain | = | Fades alpha in the fog instead of the color, which is right for both blend modes. The discard below 0.01 saves blending but not shading.
+
+unit:client/renderer/hlsl/tile_culling | ? | Every tile tests every light and decal against a cone, which is brute force but easy to trust, and fast at a few hundred items. At 1080p that is about 2000 tiles, so thousands of decals would start to hurt. When a tile passes 50 items the rest are silently dropped, which shows as square 32 pixel holes. One off by one corrupts a tile.
+@ client/renderer/hlsl/tile_culling.hlsl
+u_View | = | The real camera view, with the inverse matrices this pass depends on.
+u_TileCulling | = | Rows and columns come from C++, so there is one source for the count. The fragment shader works out its own column count again, though.
+u_Decals | = | The full list, scanned by every tile. Order matters: the last ones in are the first to be lost when a tile is full.
+u_Lights | = | 12 bytes per light, with the position rounded to whole units. Good packing for a list read this often.
+u_DecalTiles | = | 200 bytes per tile, fixed size. Wasteful for empty tiles, but no allocator and no second pass.
+u_LightTiles | = | Same fixed layout as the decals. Fifty lights on one tile is far more than the image can use.
+u_TileCounts | = | Kept apart from the index lists, so a tile with nothing in it costs one small read in the fragment shader.
+SphereCone | = | Distance from a sphere to the cone surface, signed by side. Exact enough, and errs on the safe side. A sphere centered exactly on the axis normalizes a zero vector, which is rare enough to ignore.
+SphereInTile | = | Fills in the camera position and nothing else. It does make the two loops read better.
+CullTile | = | A cone around the tile instead of a frustum, so corners catch a few extra items. The half width is not divided by the distance to the tile center, which makes it more generous toward the screen edge. Safe, slightly slow.
+ComputeMain | ! | The bound check uses > where it needs >=. The dispatch always covers index cols * rows, which lands on the first tile of row 1. That tile at the left edge can show the wrong lights and decals.
+
+sub:s_ui | = | Four small shaders for panels, text, the sniper scope and trails. They do little per pixel and mostly get color space right by turning vertex colors linear in the vertex stage. The text shader is the only one with real work in it and it is well thought out. The imgui and vfx shaders are near copies of each other.
+
+unit:client/renderer/hlsl/imgui | = | Textured, tinted triangles: all an immediate UI needs. Blending happens in linear light, so half transparent panels look a bit different from the usual gamma blended tools, but this is the correct way. The negative mip bias keeps shrunken icons crisp at the cost of some shimmer when they move.
+@ client/renderer/hlsl/imgui.hlsl
+u_View | = | The 2D projection. Using the same struct as the 3D view costs some unused bytes and saves a special case.
+ImDrawVert | = | Named after the library struct it mirrors, with the layout taken from offsetof on the C++ side, so a library update cannot silently break it.
+VertexOutput | = | Position, color, uv. Same as vfx.hlsl, field for field.
+VertexMain | + | Converts the 8 bit color to linear per vertex, not per pixel. Gradients then blend in linear light and it costs next to nothing.
+FragmentMain | = | SampleBias with -1 for sharpness. A magic number without a comment, but a common and sensible one.
+
+unit:client/renderer/hlsl/text | + | Distance field text that stays sharp at any size, with border and shadow map support from the same shader. The five sample blur of the edge is a thoughtful extra: it cleans up small sizes where a single sample falls apart. It costs five fetches per pixel of glyph box, padding included, which is fine for the amount of text here.
+@ client/renderer/hlsl/text.hlsl
+VertexInput | = | float4 position takes both 2D vertices from imgui and 3D ones from world text, since missing parts are filled with 0 and 1.
+VertexOutput | = | Just uv. Color and border come from the uniform, so mixed colors in one string need separate draws.
+u_View | = | Declared between two includes because the material include does not bring its own. The order here is only habit.
+DrawCallPushConstants | = | Points at one TextUniforms per string. Fine, since each string is its own draw anyway.
+u_DrawCall | = | The Get() is repeated in several places in SampleMSDF. A local copy would read better; the compiled code is the same.
+VertexMain | = | Transform and pass on. The glyph quads were already padded by the C++ side.
+Median | + | The whole secret of multi-channel distance fields in one line. Correct and as cheap as it gets.
+LinearStep | = | Chosen over smoothstep on purpose: a linear ramp matches the coverage of an edge better. Divides by zero only if the text has no screen size.
+SampleMSDF | = | The border is one full pixel wide by formula, so it does not grow with the text. Good for HUD numbers, thin for huge titles.
+FragmentMain | + | Turns the uv derivative into a distance per pixel, then blends five taps with weights that add to 3. Averaging final colors instead of distances is what makes small text look smooth.
+
+unit:client/renderer/hlsl/scope | = | A sniper scope with no textures: a cross, a red dot and a dark ring from one distance. Nice and sharp at every resolution. The cross is counted in pixels though, so it is three pixels wide everywhere and becomes a hair at 4K, while the ring scales with the screen. One of the two rules should win.
+@ client/renderer/hlsl/scope.hlsl
+u_View | = | viewport_size only. This is the most common reason these small shaders bind the view at all.
+VertexInput | = | Another full screen position. Nothing to say that was not said for the others.
+VertexOutput | = | A struct for one field. Returning a bare float4 would save the wrapper.
+VertexMain | = | Pass-through, long form. The short form in srgb.hlsl does the same in one line.
+FragmentMain | ? | floor( p ) at -1, 0 and 1 makes the lines three pixels wide but shifted: one pixel on one side of the center and two on the other. The red center line is also half a pixel off. Hard to see, odd for a sniper.
+
+unit:client/renderer/hlsl/vfx | = | Beams and trails: textured, tinted, blended. It is imgui.hlsl with a 3D position and no mip bias, and one define could merge them. It has no fog and no void fade, while particles have both, so a rail beam shines at full strength across the whole map. That may well be wanted.
+@ client/renderer/hlsl/vfx.hlsl
+u_View | = | Main camera view. The beams are already turned to face the camera on the CPU.
+VFXVertex | = | Shares its name with the C++ struct and gets its offsets from it. Good habit.
+VertexOutput | = | No world position, which is why fog cannot be added here without touching it.
+VertexMain | = | The same three lines as imgui.hlsl. The linear color conversion is in the right place here too.
+FragmentMain | = | Texture times color. Additive blending does the rest of the look.
+
+sub:s_inc | = | The shared toolbox, and the best organized part of the shaders: small files, one topic each, credit given where code was borrowed. Two things have gone stale: the "at infinity" fog depth from before inverted depth, and a whole BSP tracer in GLSL that nothing includes. The rest is solid, and the shadow filter is a good pick.
+
+unit:client/renderer/hlsl/include/common | = | Color conversion, clamped loads, matrix helpers and pointer reads. Everything here is used widely, so a mistake shows everywhere, and there is one: the packed color version of sRGBToLinear bends alpha too. The dated notes about compiler oddities are worth more than most documentation.
+@ client/renderer/hlsl/include/common.hlsl
+PI | ? | No shader uses it. A constant that costs nothing, but it is still dead.
+MASK_CURVED | = | Bit 0 of the surface flags. Lives here so the writer and the reader cannot drift apart.
+sRGBToLinear | ! | The packed uint version runs alpha through the color curve, but C++ stores alpha linear. Particles set to alpha 0.5 draw at 0.21, and 0.25 at 0.05, so muzzle flashes are far fainter than authored.
+DequantizeU8 | = | Does what Dequantize01 further down does for one byte. Either would do.
+LinearTosRGB | + | The exact two-part curve, not a 2.2 power. Alpha is left alone here, as it should be.
+ClampedTextureLoad | = | Asks the texture for its size on every call, four times per pixel in the edge pass. Cheap on most GPUs, and the comment says why the clamp must be there.
+Adjugate | ? | Good trick for normals without an inverse, but this builds the cofactor matrix, the transpose of the adjugate. The callers use it correctly, so only the name can mislead.
+mul34 | + | Treats a 3x4 as a 4x4 with an implied last row. Saves a quarter of the memory for every bone and transform, and keeps the call sites readable.
+Broadcast2 | = | Exists because of the port from GLSL, where vec2( x ) was fine. HLSL would take a plain ( float2 ) x cast.
+Broadcast3 | = | Same story as Broadcast2, used by the glitch code only.
+LoadIndex | = | Pointer arithmetic by hand, since vk::BufferPointer has no indexing. Nothing checks the index, so the caller must get it right.
+Float3x4 | + | A struct around one matrix, only because the compiler would transpose it otherwise. The dated note next to it will save somebody a day.
+Dequantize01 | + | One template for every integer width, with the divisor worked out from the type. Much better than a row of hand typed 255s and 65535s.
+Dequantize11 | + | Handles the extra negative value of signed formats with a max, so -32768 gives exactly -1. Easy to forget, done right.
+
+unit:client/renderer/hlsl/include/decals | ? | Projects decals onto surfaces per pixel, front to back with an early stop, and works out its own texture gradients, all of which is right. The fake relief from screen derivatives is a cute cheap trick, but it is blocky by nature and looks to be upside down vertically since the move from OpenGL.
+@ client/renderer/hlsl/include/decals.hlsl
+Quaternion | = | A struct around a float4 so it cannot be confused with a color. Fine, though q.q.x reads like a stutter.
+QuaternionToBasis | = | Expanded by hand, run per decal per pixel. Sending two packed axes instead would trade a few bytes for a dozen multiplies.
+ProjectedScale | = | Position along an axis in units of its length. Small and correct.
+DecalUV | = | Goes from world position to atlas position in one step. Called three times per decal for the gradients, two of which are just linear offsets.
+float3x4_to_3x3 | ? | Nothing calls it. A plain cast does this elsewhere in the same include folder.
+AddDecals | ? | ddy points down the screen but is used as view space up, so relief looks lit from the wrong side vertically. The alpha of decal.color is never used either, although effect files and C++ both set it.
+
+unit:client/renderer/hlsl/include/lights | = | One loop over the lights of a tile. The falloff is built backwards from the radius so it hits exactly zero at the edge, which is what lets the tile culling be exact. Diffuse and shine use different falloffs, so close to a light the highlight looks weak against the glow. No shadows from these lights, as expected at this cost.
+@ client/renderer/hlsl/include/lights.hlsl
+AddLights | = | Subtracting the normal to avoid a zero direction is a hack with a useful side effect: it softens light right at the surface. sRGB is decoded for every light on every pixel; linear colors in the buffer would avoid that.
+
+unit:client/renderer/hlsl/include/lighting | = | Two textbook formulas, ten lines. Phong rather than Blinn or anything physically based, which suits the flat look of the game. There is no energy balance between shininess and strength, so artists have to tune both together.
+@ client/renderer/hlsl/include/lighting.hlsl
+LambertLight | = | Not clamped on purpose: the caller wants the negative half for its softer wrap-around light. Worth a comment, since everyone expects a clamp here.
+SpecularLight | = | Classic Phong with a reflected vector. Not masked by the diffuse term, so shine can leak onto faces turned away from the light.
+
+unit:client/renderer/hlsl/include/shadows | = | Borrowed from a well known sample, with the license kept. The nine tap filter gives soft edges for the price of nine lookups and is a great choice. The blend between cascades is set wide, so most shadowed pixels pay for two cascades, 18 lookups. The slope bias path is off, honestly labeled as broken.
+@ client/renderer/hlsl/include/shadows.hlsl
+EnableBrokenAutoBias | ? | Points for honesty. It also keeps six derivative calls and a dead branch in the source. Fix it from the linked article or delete it.
+SampleShadowmap | = | Offsets the lookup in texels and slides the depth along with it. With auto bias off, dZ_dUV is always 0 and the second line does nothing.
+GetShadowPosOffset | ? | Looks like it wants the direction toward the sun but gets the way the light travels, so nDotL is negated. Lit faces then always get the full offset, and shadows detach slightly more than needed.
+SampleShadowmapOptimizedPCF | + | Nine hardware filtered taps with weights that add up to a smooth 7 by 7 kernel. The 0.0015 bias is one number for all cascades, so it is loose for near ones and tight for far ones.
+ShadowCascade | = | One base matrix plus an offset and scale per cascade, so moving between them is cheap. The derivative block is only needed by the disabled bias.
+GetLight | ? | Fades over the last half of each cascade's distance. With 768, 2304 and 6912 as limits, three quarters of a band samples two cascades. A threshold of 0.1 would look nearly the same for half the price.
+
+unit:client/renderer/hlsl/include/fog | ? | Distance fog to black plus the void below the map, hard coded for every map. The world gets distance fog, players do not, which keeps enemies readable and looks like a gameplay choice. The screen space helpers need the real camera and inverted depth, and at the moment one caller misses the first and one constant misses the second.
+@ client/renderer/hlsl/include/fog.hlsl
+FOG_STRENGTH | = | At 0.0007 half the light is gone after about 1000 units. One value for the whole game; a map setting would be cheap.
+Fog | = | Exponential, so there is no visible start. The lerp to a zero color is a long way to write a multiply, but leaves room for a color.
+FogAlpha | = | The same curve on alpha. fog_color as a name for an alpha of zero is copy and paste showing through.
+VOID_FADE_START | ? | The fade starts at -600 while dieselmap stretches walls from -1024 down. The two numbers must stay in step and live in different programs with no comment.
+VOID_FADE_END | = | Everything below -1300 is gone, which hides the bottom of the stretched walls. Good way to need no floor.
+VoidFog | = | Fades to 0.01 instead of black so it meets the cloud color. smoothstep is given its edges in falling order, which works everywhere but is undefined on paper.
+VoidFogAlpha | = | For anything blended. One minus a reversed smoothstep; swapping the two edges would remove both quirks.
+ScreenSpaceVoidFog | = | Rebuilds the height of a pixel from depth. Correct when given the real camera view, silently useless with the 2D one, and nothing warns you.
+ScreenSpaceVoidFogAtInfinity | ! | Depth 0.999 was far away once. With inverted depth it is one unit from the camera, so the sky fades by camera height and not by where the pixel points. Looking down past the map shows sky instead of void.
+ScreenSpaceVoidFogAlpha | ? | A copy of ScreenSpaceVoidFog with the last call swapped. A shared "height at this pixel" function would leave one place to fix.
+
+unit:client/renderer/hlsl/include/dither | = | Eight lines of blue noise against banding, used on the world and the sky. Good idea and good noise. It is added in linear light though, where a fixed amount is much more visible in the dark than in the light, so dark areas get a bit of film grain.
+@ client/renderer/hlsl/include/dither.hlsl
+Dither | ? | Adds up to 1/512 either way before sRGB encoding. Around a linear value of 0.01 that is about three 8 bit steps, more than needed, and near white it is under half a step, so too little there.
+
+unit:client/renderer/hlsl/include/skinning | + | Four bones, four pointer reads, one weighted sum. Reading the pose through a GPU address means no bone texture and no binding limit. Plain matrix blending pinches twisted wrists and shoulders, as always, but nobody will notice at this speed.
+@ client/renderer/hlsl/include/skinning.hlsl
+SkinningMatrix | = | Trusts the weights to add up to 1 and always reads four bones, also when a weight is 0. Both are normal for exported models.
+
+unit:client/renderer/hlsl/include/standard_material | = | The material half of the binding contract: properties, texture, sampler. Three lines, shared by every textured shader. The names must match the strings in the C++ code, which is only checked when it runs.
+@ client/renderer/hlsl/include/standard_material.hlsl
+u_MaterialProperties | = | A buffer for two floats, shine and strength. Room to grow, and the indirection is hidden from the shaders.
+u_Texture | = | One color texture per material and no normal or roughness maps. That limit is a big part of why the art is quick to make.
+u_Sampler | = | Bound next to its texture, so a material can pick wrap or clamp without another shader.
+
+unit:client/renderer/hlsl/include/standard_renderpass | = | The frame-wide half of the bindings: view, shadows, lights, decals, atlas. Twelve fixed slots in one place is easy to check against the C++ list. Outline and other simple shaders include it too and declare far more than they use, which costs nothing.
+@ client/renderer/hlsl/include/standard_renderpass.hlsl
+u_View | = | Indexed with [ 0 ] everywhere, because it is a structured buffer with one element. A constant buffer would drop the index.
+u_BlueNoise | = | Bound for the whole pass since the world shader dithers. Slot 1, and the sky has it in slot 3, so do not copy lines between them.
+u_StandardSampler | = | Doubles as the sampler for the decal atlas, where the shader works out its own gradients.
+u_Shadowmap | = | The cascade numbers, not the image. Easy to mix up with the next line but one.
+u_ShadowmapTextureArray | = | One layer per cascade. Cleaner than the old way of packing them into one large image.
+u_ShadowmapSampler | = | Compares with greater or equal, to match the inverted depth. Doing the test in hardware is what makes the nine tap filter cheap.
+u_TileCounts | = | Read once per pixel, before anything else about dynamics. Zero in most tiles.
+u_DecalTiles | = | Indices, not decals, so there are two hops per decal. The price of keeping tiles small.
+u_LightTiles | = | Same layout as u_DecalTiles, and the counts for both sit side by side.
+u_Decals | = | 32 bytes each with 16 bit positions. The position is rounded down to whole units, so a decal can be up to a unit off its hit.
+u_Lights | = | The unit rounding matters even less here, since lights are never seen directly.
+u_SpriteAtlas | = | Shared by decals and particles. Only alpha is used for decals, which fits the BC4 format it is stored in.
+
+unit:client/renderer/hlsl/include/trace | ? | Collision tracing on the GPU against the old BSP, for particles that bounced. Nothing includes it, it is still GLSL among HLSL files, and its first line says everything is wrong since the kd-tree. It belongs in version control history, not in the include folder.
+@ client/renderer/hlsl/include/trace.glsl
+BSPNodeLinks | ? | Describes a map format the game no longer has. Same goes for the three structs below it.
+BSPNode | ? | Joins links and plane for reading. Dead with the rest of the file.
+BSPLeaf | ? | A brush range. The new kd-tree leaf holds the same two numbers, so this one would be easy to revive.
+BSPBrush | ? | First side and count, much like MapBrush today, but without bounds.
+layout | ? | Four GLSL storage buffers. None of them is bound anywhere in the C++ code any more.
+GetNode | ? | Puts one node together from two buffers. Planes were indexed by node, which the kd-tree does not need.
+ClipBrush | ? | The standard slab test, entering and leaving planes. The logic is sound; it divides before checking for a zero denominator and lets infinity sort it out.
+ClipLeaf | ? | Loops the brushes and keeps the nearest hit. Fine as code, unused as a function.
+TracePoint | ? | Walks the tree with its own stack, the right way on a GPU. The loop allows stackIdx to equal STACKSIZE, which is one past the end of the array.
+State | ? | Node plus time range. TracePoint uses two parallel arrays for the same thing, so the two were written on different days.
+TraceSphere | ? | Widens each plane by the radius and visits both sides when needed. More careful than TracePoint, with the same stack limit slip.
+Trace | ? | Picks the point version when the radius is exactly 0. Reasonable, and called by nobody.

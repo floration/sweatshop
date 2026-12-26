@@ -1,0 +1,104 @@
+; renderer, back ends: group note and Vulkan
+sub:r_back | ? | Vulkan for Windows and Linux, Metal for Macs, and shared memory code in between. The split is good: small interface, modern features, no abstraction for its own sake. Vulkan is close to finished but swallows its own errors and leaks command buffers. Metal is clearly behind, with several copy and paste slips and NOMERGE marks, so expect to fix things before a Mac build looks right.
+
+unit:client/renderer/vulkan_backend | ? | A complete Vulkan 1.3 renderer in 2800 lines, using the modern shortcuts: dynamic rendering, push descriptors, buffer addresses, one timeline semaphore. Barriers are precise and most limits are checked. What hurts is error handling: every failed call is ignored because the Fatal is commented out, which hides exactly the mistakes this file still has.
+@ client/renderer/vulkan_backend.cpp
+VkAbort | ! | The Fatal inside is commented out, so this does nothing. A failed vkCreateDevice or a lost GPU goes unnoticed until something crashes later, far away from the cause.
+VK_CHECK | ? | Wrapping every call with its source location is exemplary. It just ends in a VkAbort that is empty, so all those checks currently check nothing.
+VulkanSpan | + | Hides Vulkan's call twice pattern behind a template and returns a span. Saves a dozen near identical blocks across the file.
+VulkanSpanUnchecked | = | The same for functions that return void. Slightly misleading name, since there is no result to check in the first place.
+GPUAllocation | = | Memory, a buffer over all of it and its address. One buffer per block means an allocation plus an offset is all a caller ever needs.
+BackendTexture | = | Keeps a view per layer for rendering into array textures. Every texture gets that heap allocated list, even the ones with a single layer.
+VulkanDevice | = | Device, sync objects, pools and limits in one struct. Copying the few limits that matter into plain fields is nicer than keeping the raw Vulkan structs.
+Swapchain | + | The present semaphore belongs to the image, not the frame, which is the correct and often missed way to do it.
+BindGroup | = | A struct around a single descriptor set. Looks silly here, but it lets the API share the name with Metal's version.
+PushDescriptorTemplate | = | Remembers which name goes to which binding, so a whole pass is bound with one call. PrepareCompute uses the maps, NewRenderPass goes back to the reflection data instead.
+ReflectedDescriptorSet | = | What the shader says about its bindings. stride is stored for each one and never read afterward.
+RenderPipeline | ? | Fixed size maps inside make this a large object, and NewRenderPass copies it by value for every pass.
+ComputePipeline | = | Pipeline, layout and bindings, nothing extra. No variants needed, since compute has neither vertex formats nor MSAA.
+CommandBuffer | = | Two flags and the sample count travel with the buffer. wait_on_swapchain_acquire is set but nothing reads it.
+global_instance | = | A plain global. One window, one renderer, no reason to pass it around.
+global_debug_callback | = | Null unless validation is compiled in. Shutdown checks for that, as it should.
+global_device | = | Used by nearly every function here. CreateDevice returns by value instead of writing to it, a little discipline that pays off.
+global_surface | = | Must exist before the device, because picking present modes needs it. The init order respects that.
+global_swapchain | = | Replaced as a whole on resize, so there is never a half updated one.
+frame_counter | + | One number drives the frame slot, the timeline semaphore and the waiting. Much easier to reason about than an array of fences.
+frame | = | A struct for a single image index. Presumably there to mirror the Metal file, which keeps more in it.
+allocations | = | 1024 slots, plenty because each block is at least 128 MB on a normal card. A full pool would mean something else is wrong.
+textures | = | Declared again as inline so it merges with the one in material.cpp. Legal, clever, and confusing on first sight.
+bind_groups | ? | Sized to the number of materials, but fonts, the ImGui atlas and the sprite atlas take slots as well. Fine until someone really has 4096 materials.
+render_pipelines | = | 128 slots for about 35 shaders. A fixed pool is all this needs.
+compute_pipelines | = | 128 slots for three compute shaders. Optimistic, but it costs next to nothing.
+samplers | + | A fixed array indexed by the enum. Four samplers for the whole game is refreshingly few.
+tracy_render_pass_zones | ? | Set up but unused, because Tracy wants zones in submission order. The TODO explains the plan, so the per pass GPU timings are missing until then.
+no_scissor | = | A huge rectangle that means no clipping, because the scissor is dynamic state and must always be set.
+DebugLabel | + | Names every Vulkan object, so RenderDoc and validation messages are readable. The size assert keeps wrong handle types out.
+GPUMalloc | ? | The dedicated_allocation_image parameter is never passed by anyone, so dedicated textures are not really dedicated for the driver. Memory types are also picked once, without checking what the buffer allows.
+GPUFree | = | Destroys the buffer, then the memory. Correct order, and only used for whole blocks.
+CreateInstance | ? | A driver without Vulkan 1.3 only trips an assert, which tells a player nothing. This is the one place where a friendly message really matters.
+DebugReportCallback | ? | Built on the old debug_report extension and mutes three messages by magic number. Those numbers change between validation versions, though the comments say what they were.
+RegisterDebugCallback | = | Copes with the extension missing. Only runs with EnableValidation, which is a constant you must edit and rebuild.
+PickPhysicalDevice | ? | Takes the first discrete GPU without checking that it can do what the renderer needs or can show the window. No way to choose one either, which laptop owners will miss.
+CreateDevice | ! | strcmp lacks an == 0 when looking for present_id and present_wait, so both always count as found. On a driver without them the device is not created and the game cannot start.
+GetSwapchainFormat | + | Prefers 10 bits per channel for smoother gradients, then sRGB. The last resort formats[0] may need a gamma correction that nobody applies.
+CreateSwapchain | ? | Uses currentExtent as it comes. On Wayland that is a special "you decide" value of 0xFFFFFFFF, which looks like it would ask for an absurdly big image.
+DeleteSwapchain | = | Views, semaphores, then the swapchain. The images belong to the swapchain, and leaving them alone is correct.
+MaybeRecreateSwapchain | = | Waits for the whole GPU to go idle. Blunt, but it only happens when the window or vsync changes, so who cares.
+VertexFormatToVulkan | = | One line per format and an assert at the end. Correct in every row, which cannot be said of its Metal twin.
+SpirvID | = | Everything that might be known about an id, all optional. Uses some memory while parsing and keeps the parser short.
+ParseSPIRV | ? | Homemade shader reflection in 120 lines, no library needed. It trusts the compiler to emit exactly the patterns it knows, so an update of the shader compiler is the day to test it.
+CompileShader | ? | Does not check that the file exists. A missing .spv is parsed as an empty span, and the resulting crash does not tell you which shader is missing.
+PushDescriptor | = | A union of buffer and image info, so all entries have the same size for the template. image and sampler are the same type, just for readability.
+NewPushDescriptorTemplate | ? | Entries are placed in reflection order, but the callers write by binding index. That matches only while the shader's bindings are numbered 0, 1, 2 in order.
+TextureFormatToVulkan | = | Readable table. BC1 maps to the version without alpha here and to the one with alpha on Metal, so a cutout texture could look different.
+blend_states | = | Three presets that all leave destination alpha alone in the end. Metal's version does write alpha, but nobody reads it.
+DeleteRenderPipeline | = | Frees everything NewRenderPipeline made. Safe only when the GPU is idle, so the hotload has to make sure of that.
+NewRenderPipeline | ? | 200 straight lines, long but easy to follow. It builds each vertex layout for each MSAA count without a pipeline cache, so all startup compiling is left to the driver's mercy.
+SelectRenderPipelineVariant | ? | Compares whole vertex descriptors for each draw. With at most four variants it is quick, but an index stored in the mesh would be free.
+depth_funcs | + | Less becomes GREATER because depth is reversed. Translating it in one table lets the rest of the game think in normal terms.
+BindMesh | = | Binds the buffers that exist, one call each. The index buffer offset must be a multiple of 4, and an assert says so.
+PrepareDraw | ? | Passing buffer addresses in push constants is as cheap as it gets. State is set again for every draw though, and a missing variant prints a warning every frame until the console is useless.
+EncodeDrawCall | = | A thin layer over the two draw calls. first_index doubles as the first vertex for meshes without indices.
+EncodeIndirectDrawCall | = | Draw count is always 1, which suits particles. Metal has no counted version, so the limit is shared on purpose.
+EncodeScissor | = | Converts one struct to another, or resets to the big rectangle. Nothing to add.
+DeleteComputePipeline | = | Four handles, four destroy calls. As with render pipelines, the GPU must be done with them first.
+NewComputePipeline | = | The short sibling of NewRenderPipeline. The descriptor layout block is nearly the same code and could be shared.
+Barriers | = | Fills in the fields everyone forgets. Also called when there is nothing to wait for, which gives a pointless but harmless empty barrier.
+Barrier | = | Single image convenience wrapper. Used by uploads and by the final transition for presenting.
+AllocateGPUMemory | = | One line, but it is the seam the shared allocators are built on. Fatal on failure would be nice here.
+ReallocateGPUMemory | ? | Nobody calls it. Growing a buffer would also change its address while others still hold the old one, so better delete it than use it.
+AllocateCoherentMemory | + | Mapped once and never unmapped, which is how it should be done today. The pointer is returned together with the handle.
+AddDebugMarker | = | Empty on Vulkan, and it says why. Fine as an interface filler.
+RemoveAllDebugMarkers | = | The other empty half. Metal has a real implementation.
+NewTransferCommandBuffer | ? | Resets and reuses one global buffer, with the older version still commented out above it. The name promises a new one, so having two at once would go wrong quietly.
+DeleteTransferCommandBuffer | = | Empty because the pool frees the buffer. Metal needs to do something here, hence the function.
+NewCommandBuffer | ! | num_used is never set back to 0 when the pool is reset, so no buffer is ever reused. Every pass of every frame allocates another one, and memory grows for as long as the game runs.
+MakeGlobalBarrier | + | Exact stages and access bits for each case instead of ALL_COMMANDS everywhere. If one is wrong, there is a single place to look.
+ImageLayoutTransitionType | = | Three transitions cover all the passes there are. Naming the change instead of the layouts keeps old and new consistent.
+MakeImageTransition | + | Six constant barriers written out in full. Repetitive on purpose, and far easier to check than logic that assembles flags. A default case for a new enum value would help.
+NewRenderPass | ? | Does the attachments, barriers and bindings in one honest long function. A binding whose name the shader does not know is skipped without a word, where Metal at least prints it.
+NewComputePass | = | Begin, label, barrier, done. Compute leaves the images alone, so buffer barriers are all it needs.
+PrepareCompute | ? | A wrong name prints "can't bind" and nothing else. The Metal version includes the name, copy that.
+EncodeComputeCall | = | Takes the number of groups, not of items, so rounding is up to the caller. Same convention as both APIs.
+EncodeIndirectComputeCall | = | Lets the GPU decide how much particle work there is. Two lines, as it should be.
+SubmitStagingCommandBuffer | ? | Waits for the entire device after each upload. Invisible at load time, a hitch if something is uploaded in the middle of a match.
+SubmitRenderPasses | = | One submit for the whole frame, with a note that this also delays compute work until the screen image is free. Knowing the cost and writing it down is good practice.
+CopyGPUBufferToBuffer | = | Handles in, one Vulkan call out. No barrier, because uploads wait for the device anyway.
+CopyGPUBufferToTexture | = | Color data only, one layer and mip per call. Vulkan works out the row size itself, so it is shorter than on Metal.
+NextPow2 | = | The well known bit smearing trick. Returns 0 for 0, which cannot happen with the one caller it has.
+GetGoodGPUAllocationSize | + | Makes blocks big enough that all of video memory fits within the driver's limit on allocations. Few engines think about that at all.
+GPUUploadTexture | = | Undefined, copy, readable: the textbook sequence. Makes the image visible to fragment shaders only, which is where textures are used.
+NewBackendTexture | ? | The label is passed as a literal "{}", so memory blocks have no useful name. Textures that share a block never give their space back when they are deleted.
+DeleteBackendTexture | ? | Frees memory only for dedicated textures. For all others the image goes away and the space in the block stays lost, so hotloading textures slowly eats video memory.
+SwapchainIsNotsRGB | ? | Knows about one format, the 10 bit one. If GetSwapchainFormat falls back to some other plain format, the picture is too dark and nothing says why.
+SamplerWrapToVulkan | = | Two cases and an assert. Border color would be the third, and the shadowmap would be the one to want it.
+NewSampler | ! | maxLod is not set and so it is 0, which clamps sampling to the biggest mipmap. All those mipmaps are loaded and uploaded but never used, so distant textures shimmer.
+NewMaterialBindGroup | ? | Updates the descriptor set in place on hotload, which is only allowed when no frame still uses it. Cheap and usually fine for a developer feature.
+PresentMode | = | Immediate or plain vsync. Mailbox, no tearing with low latency, is missing, and a shooter would have a good use for it.
+InitRenderBackend | = | Short, and the order is the documentation. Every step needs the one before it.
+ShutdownRenderBackend | + | Waits for the GPU and then destroys everything in a sensible order, down to the debug callback. Many games just exit here.
+RenderBackendWaitForNewFrame | ! | Waits for a present id, but no id is ever attached when presenting. The wait can only end by its 16 ms timeout, so with present_wait on it adds delay instead of cutting latency.
+RenderBackendBeginFrame | ? | If acquiring says the swapchain is out of date, the error is ignored and the frame goes on with the previous image index. The size check above usually catches a resize first.
+RenderBackendEndFrame | = | One increment that moves everything to the next slot. A pleasant side effect of the single counter.
+RenderBackendSupportedMSAA | ? | Returns a bit mask that CreateDevice fills by looping over 1, 2, 3, 4 instead of powers of two, so it can include counts the GPU does not have.
+FrameSlot | + | One modulo that decides which pool, semaphore and arena is in use. Everything per frame derives from this, so nothing can get out of step.

@@ -1,0 +1,71 @@
+; client: c_net
+sub:c_net | ? | Snapshot and message parsing is Quake 3 with cleaner types, the downloader and server browser are new and much shorter. The new parts are pleasant but each has a piece of state that isn't reset properly (a download path, a DNS counter), so they work the first time and get stuck later. Those bugs only show when something goes wrong, which is why they survived.
+
+unit:client/cl_parse | ? | Takes messages apart and dispatches them. The switch and the command table are easy to follow, and the clock sync in CL_ParseFrame is the delicate part. The download wrapper at the top doesn't really belong here and carries the worst bug in the file.
+@ client/cl_parse.cpp
+DownloadInProgress | = | A path and a callback, and a non-NULL path doubles as "busy". Fine as long as every way out clears it, and one doesn't.
+download | ? | Only OnDownloadDone ever clears it, and a cancelled download never gets there. The state lives here while the cancelling happens in downloads.cpp, which can't know about it.
+OnDownloadDone | = | Prints, calls back, then frees the path. The path has to outlive the callback because it's passed to it, and the order respects that.
+CL_DownloadFile | ! | Disconnect in the middle of a map download and download.path stays set, since CancelDownload never calls back. From then on every download says "Already downloading something" until the game is restarted.
+CL_ParseServerData | ? | Good messages for a version mismatch. It assigns server_name and download_url without freeing the old ones, and a map change gets here without going through CL_Disconnect, so both leak each time.
+CL_ParseBaseline | = | Passes the message on together with the global baselines. One line that exists so the parser itself doesn't know about globals.
+CL_ParseFrame | ? | The clock estimate uses cls.gametime, but CL_AdjustServerTime uses cls.game_time. In normal play they agree. Demo pause and demo jump move only one of them, and that's where playback goes wrong.
+CL_RequestMoreBaselines | = | Asks for the next batch where the last one stopped. Simple flow control driven by the client. Typo in the message: "rqeuest".
+svcmds | + | Name, handler and argument count in one table, so handlers can rely on their arguments being there. The best kind of small table.
+CL_ParseServerCommand | + | Looks up the table and checks the argument count in one place. In dev builds an unknown command asserts, so a client and server that drifted apart get noticed early.
+CL_ParseServerMessage | = | A flat switch over message types with debug prints on top. Returning false for anything odd and letting the caller disconnect is the right policy.
+
+unit:client/snap_read | ? | The Quake 3 delta snapshot reader, almost unchanged in structure. The algorithm is proven, but the "step to next old entity" block is pasted four times and the naming still follows Q3. New fields only touch msg.cpp, which is a good separation. Worth restructuring one day, starting with a small helper for the stepping.
+@ client/snap_read.cpp
+svc_strings | = | Names for the debug print. The order has to match the message enum by hand, a generated or designated list would be safer. 256 slots mean any byte can be looked up.
+_SHOWNET | = | Prints position and message name at level 2. Only exists for debugging the protocol, and names with a leading underscore are best left to the compiler.
+SNAP_ParseDeltaGameState | = | Turns a missing old frame into NULL, which means "delta against zero". One line, only there for symmetry with its neighbors.
+SNAP_ParsePlayerstate | ? | Forwards its three arguments unchanged. It adds a name and nothing else, calling MSG_ReadDeltaPlayerState directly would be clearer.
+SNAP_ParseDeltaEntity | = | Reads straight into the new frame's slot, no copy. The number is set after the delta read because it isn't part of the delta.
+SNAP_ParseBaseline | = | Deltas against an all-zero entity, so a baseline costs only the fields that are set. Neat reuse of the normal delta code.
+SNAP_ParsePacketEntities | ? | Merges two sorted lists, the classic way to do it. The same six lines to advance the old index appear four times, and oldnum != newnum is tested inside a branch where they are equal.
+SNAP_ParseFrameHeader | = | Decides whether the delta base is still around and prints why not. "Not supposed to happen!" twice in one function is an honest comment on the protocol.
+SNAP_ParseFrame | ? | Reads a whole snapshot in one long function: commands, match, players, entities. Four sections in a fixed order would split nicely into four functions, and then the overall format could be read at a glance.
+
+unit:client/downloads | + | libcurl reduced to four functions, one request at a time, pumped from the frame loop. No threads, no queue, and every curl error has a name in the message. Headers are supported although nobody passes any, so it was probably borrowed from a more general version.
+@ client/downloads.cpp
+curl | = | The multi handle, used so transfers run without blocking the frame. For a single request that is still the simplest way.
+request | = | One slot for one transfer. NULL means idle, and CancelDownload relies on that to be callable at any time.
+CurlRequestContext | + | The header list has to outlive the request, so it lives next to the data, with a comment and a link explaining why. Good comment to copy.
+CheckEasyError | = | Fatal with function name and curl's own text. These only fail on programmer mistakes, so ending the game is defensible.
+CheckMultiError | = | Twin of CheckEasyError because curl has two error types. Can't be avoided without a template that would be longer.
+InitDownloads | = | Sets 8 connections for a module that only ever does one download. Otherwise the plain curl recipe.
+ShutdownDownloads | = | Cancels first, then cleans up in the order curl wants. Nothing to add.
+CheckedEasyOpt | + | The static_assert rejects plain int, because curl reads a long through varargs and gets garbage otherwise. Catches a classic curl bug at compile time.
+CurlDataCallback | + | Stops the transfer at 50 MB by returning 0, which is how curl wants to be told. A limit in the right place, before the memory is taken.
+StartDownload | = | Connect timeout plus a minimum speed instead of a total time limit, so slow lines can still finish. Overwrites request without checking it, the caller has to know it's free.
+CancelDownload | ? | Cleans up everything in here, and PumpDownloads reuses it after success. But it never tells whoever started the download, and cl_parse.cpp keeps thinking one is running.
+PumpDownloads | = | Survives a callback that cancels the download, because CancelDownload does nothing the second time. The first while loop never repeats, since any error is fatal. An if would do.
+
+unit:client/server_browser | ? | Asks LAN and two master servers, then pings what they return. DNS runs on threads, so a slow lookup never freezes the menu, which is the hard part and it's done right. The counter that should limit those threads is broken, though, and parsing replies with one large sscanf is compact but brittle.
+@ client/server_browser.cpp
+MasterServer | = | Address, thread and a flag. The flag tells the main thread to send, so the socket is only used from one thread. Good split.
+MasterServers | ? | num_dns_queries_in_flight is only ever decremented, nothing adds to it. As an unsigned number it wraps around to something huge after the first lookup.
+locked_master_servers | + | Data and mutex wrapped together, so it can only be reached through DoUnderLock. Hard to get wrong, a pattern worth spreading.
+servers | = | A growing list that is searched from the start for each reply. With the number of servers this game has, that's no concern at all.
+InitServerBrowser | = | Zeroes the data and creates the mutex. No network traffic yet, that waits for the menu.
+ShutdownServerBrowser | = | Leaks the mutex and the DNS threads on purpose, with a comment saying why. Right choice, a blocked DNS call can't be stopped politely.
+GetServerBrowserEntries | = | Returns a view into the live list. Fine since adding and drawing happen on the same thread.
+GetMasterServerAddress | = | Runs on its own thread, resolves, stores the result under the lock. On failure it still asks for a query, which then goes to no address and is dropped.
+QueryMasterServer | = | Picks the command by address family, straight from the DarkPlaces master protocol. "full empty" asks for full and empty servers too, which matters with this player count.
+ServerBrowserFrame | = | Joins finished threads and sends the first query from the main thread. It joins inside the lock, but only once the thread is past its last use of it.
+RefreshServerBrowser | ! | The DNS counter is never incremented, so the first finished lookup wraps it below zero and lookups never start again. Launch the game offline and refresh stays empty until a restart.
+Bswap | = | Swaps a port into the machine's order. ntohs exists, but this avoids pulling in socket headers. Only right on little endian, like the rest of the engine.
+ParseMasterServerResponse | + | Sorts and removes duplicates before pinging, so a server listed by both masters is asked once. The end marker parsed as an address with port 0 is a cute trick that could use a comment.
+ParseGameServerResponse | ? | One sscanf for the whole reply. An empty server name or a map name over 31 letters doesn't match the pattern, and the server silently disappears from the list.
+@ client/server_browser.h
+ServerBrowserEntry | = | Fixed size text fields, so the list is one block with nothing to free. map has room for 64 letters, the parser only ever fills 31.
+
+unit:client/discord | + | Builds the full presence every frame and only sends it when it differs from the last one. That is the easy way to keep an outside service in step: no events to hook, nothing to forget. Formatting a few short strings each loop is the price, and it's small.
+@ client/discord.cpp
+RichPresence | = | A copy of Discord's struct with owned strings, needed because the real one only holds pointers and couldn't be compared next frame.
+ggformat | = | Deduces the buffer size from the array so callers can't pass a wrong one. Nothing in this file uses it any more.
+old_presence | = | Last sent state, for the comparison. Cleared at startup so the first frame always sends.
+InitDiscord | = | Registers the application and asks for no callbacks, so joining through Discord isn't supported. The id is public anyway.
+DiscordFrame | ? | Dev builds show "gamedev lol", others the round and score. One function builds every text for every state, a small table would be easier to extend. After the match the first line stays empty.
+ShutdownDiscord | = | Clears the presence when the game closes, otherwise friends would see you playing until Discord notices.

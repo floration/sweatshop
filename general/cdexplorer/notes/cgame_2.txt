@@ -1,0 +1,107 @@
+; cgame, view: view, ents, events, democams
+sub:g_view | ? | Turns snapshots into a moving picture: camera, entity interpolation and events. The structure is good, one pass per job and in a clear order. The details have worn thin, though. Half finished ports and old Quake smoothing leave branches that never run, and several effects differ between what you see and what the server did. Careful reading pays off here.
+
+unit:cgame/cg_view | ? | Camera, chase camera, screen shake and the order everything is drawn in. CG_RenderView is a readable recipe for one frame. Around it are leftovers that no longer do anything: a camera override the server never sets, a smoothing factor that is always 1, a fall kick branch that cannot be reached. Removing them would make the live parts much easier to trust.
+@ cgame/cg_view.cpp
+chaseCam | = | Remembers that a key is still held, so one press moves one player further and not one per frame. Not static, because CG_Reset pokes at it.
+CG_ChaseStep | ? | When the watched player is gone it works out a replacement and then returns false without using it. The loop below checks the same condition each time, so for real spectators it only spins.
+CG_CalcViewFov | = | Blends from 107.9 to the zoom FOV by zoom time. The comment on that constant says it was chosen to upset everyone equally, which is the best documentation in the module.
+CG_CalcViewBob | ? | The ground test sets maxs to bounds.mins, so it only probes under one corner of the player. On a ledge the bob can stop although you are still standing.
+CG_StartFallKickEffect | ? | The first lines clear the rebounce time whenever a kick is running, so the halfway branch below never gets its turn. It also hides that all kicks end up at 400 ms or less.
+CG_InterpolatePlayerState | ? | Skips the blend after a teleport, then blends velocity again just below for everybody, so the guard does not cover it. weapon_state is also copied onto itself.
+CG_ThirdPersonOffsetView | ? | Debug camera with two traces so it does not end up inside a wall. In the hold angle mode, negating the view angles looks like it turns the camera twice as fast instead of holding it.
+CG_ViewSmoothPredictedSteps | = | Lowers the eye by what is left of the last step. Three lines that make stairs feel like a ramp, and used for the player model too so both agree.
+CG_ViewSmoothFallKick | = | Half a sine wave over the fall time, gone when it ends. It resets its own state when read, so calling it is not entirely free of side effects.
+CG_UpdateChaseCam | ? | Runs for living players as well, so every strafe also sends a chase command that the server ignores. For spectators one attack press sends toggle free fly and previous player together.
+WidescreenFov | = | Turns the classic 4:3 number into a vertical FOV, so a wider screen shows more at the sides. Well known trick, and here it is one line.
+CalcHorizontalFov | = | Checks its input and falls back to 100. The caller parameter is for the error text, though there is only one caller to name.
+ScreenShake | ? | Picks a new random offset every frame, so at high frame rates it buzzes more than it shakes. The comment about busted noclip explains the 3 second limit, but not when it will be fixed.
+CG_LerpPlayerState | = | Fills in the two values prediction does not cover, flash and progress. Unlike the spectator version it does not check that the progress type stayed the same.
+CG_SetupViewDef | ! | The red damage tint is multiplied by 0.97 per drawn frame, not per second. At 60 fps it lingers, at 240 it is gone four times sooner. An exponent with the frame time would fix it.
+DrawSilhouettes | = | Declares two passes, a mask and an add, then one fullscreen draw. The setup is long because each pass spells out its targets, which I prefer to hidden state.
+DrawOutlines | = | Screen space outlines from depth and a mask of curved surfaces. With MSAA on it still names the plain shader as representative, a detail worth checking.
+CG_RenderView | ? | A clear list of what happens in a frame. The smoothing block above it clamps a positive number to the range -1 to 0, so xerpSmoothFrac ends up 1 every time and that smoothing does nothing.
+
+unit:cgame/cg_ents | ? | Reads new snapshots and places every entity between two of them. The interpolation is old Quake code, thoroughly patched, with its magic numbers intact. Entity types are handled in three long switches that must be kept in step, and a dozen projectile cases differ only by a file name and a light size. A table of projectile types would remove most of this file.
+@ cgame/cg_ents.cpp
+CG_UpdateLinearProjectilePosition | ? | Calculates where a rocket is right now from its start, which needs no interpolation at all. The antilag part is commented out with a TODO that asks if that fixed something.
+CG_NewPacketEntityState | ? | Sorts out teleports, new arrivals and normal movement. Uses serverFrame -99 to mean start fresh and 512 units per axis to guess a teleport, which works but reads like a riddle.
+CG_LostMultiviewPOV | = | Finds the player with the nearest number when the watched one leaves. Nearest number means nothing to a viewer, but any stable choice will do.
+CG_SetFramePlayerState | = | Marks demo views as unpredicted and as chase camera. A small lie to the rest of the code that saves many demo checks elsewhere.
+CG_UpdatePlayerState | = | Finds the same player in the old and the new snapshot. If the old one has none it uses the new one twice, so nothing slides across the map.
+CG_NewFrameSnap | ? | Copies two very large structs on every snapshot. It also looks at frame.valid only after the entities have already been processed, which is late for a guard.
+CG_ExtrapolateLinearProjectile | = | Moves the entity straight to its calculated position each frame. Returns true for every linear mover, so the can draw flag it sets is never false.
+CG_LerpGenericEnt | ? | Three layers of smoothing with 0.5 and 0.65 mixed in, each fixing an artifact of the one before. The half snapshot part has no effect because its factor is always 1.
+DrawEntityModel | = | Model lookup, optional animation, silhouette, draw. The TODO about fragile animation is fair: it plays whichever clip happens to be first in the file.
+CG_AddPlayerEnt | = | Skips players without a team, with a TODO asking whether that is still needed. Two lines that somebody should either trust or delete.
+CG_LerpLaser | = | Blends both ends of a map laser. Honest and short, and the only place where origin2 really is a second point.
+CG_AddLaserEnt | = | Reuses the radius field as beam width. Saves a network field, costs the next reader a minute.
+CG_UpdateLaserbeamEnt | = | Copies the beam ends to the player who owns it, so the beam is drawn with the player. The 10 ms lifetime keeps it on until the next update.
+CG_LerpLaserbeamEnt | ? | Extends the beam by 1 ms every frame so it stays visible exactly as long as its entity exists. Clever, but a plain on flag would say the same thing openly.
+CG_SoundEntityNewState | = | Picks between global, fixed and attached sound. If the owner is not in this snapshot it falls back to the position, so the sound is never lost.
+CG_LerpSpikes | ? | Repeats the timings 100, 1000, 1050, 1500 and 2000 from the server file by hand. Change one side and the spikes will hurt before they show.
+CG_UpdateSpikes | = | Plays a sound when a time mark falls between two snapshots, so none is missed and none doubled. Shares the same copied timings as the drawing.
+CG_EntityLoopSound | = | Keeps a sound alive by asking for it every frame. Stops by itself when the entity goes away, so there is no stop call to forget.
+PerkIdleSounds | = | The wheel gets louder and higher with speed, a nice touch. The four numbers for it sit in the code instead of with the perk.
+DrawEntityTrail | = | Particles from the last to the current position plus a ribbon. The end point goes through a parameter called normal, which is worth knowing before you change either.
+DrawEntities | ? | A dozen projectile cases with the same four calls, differing by a path and a number. Bomb and light handling hide in between, where they are easy to overlook.
+CG_LerpEntities | ? | The second switch over all types. Most cases share one body, so a few exceptions and a default would say it in a third of the lines.
+CG_UpdateEntities | = | Handles what changes once per snapshot. Unknown types assert in dev builds, which is how you find out that a third switch needed your new entity.
+
+unit:cgame/cg_events | ? | One off things: shots, jumps, deaths, explosions. Each event is short and easy to find, and first person events are predicted so they feel instant. The weak spot is the parm number, a 64 bit value whose layout is agreed on by hand between server and client. Bullets, bombs and sticky grenades each get it a little wrong.
+@ cgame/cg_events.cpp
+RailImpact | = | Effect and sound in one call, used by the shot itself and by hits on players. Good size for a helper.
+BulletImpact | = | The comment calls the lifetime scale a hack for shotgun decal spam. Honest, although no caller passes anything but the default now.
+WallbangImpact | = | Only draws if the surface really can be shot through. Shares the leftover scale parameter with BulletImpact.
+GetMuzzleTransform | = | One question, three answers: view weapon, other player or plain entity. Good to have in one place, since every tracer starts here.
+RailTrailParticles | = | One particle every 4 units with a limit of 256. After about 1000 units they simply get spaced out, which nobody notices on a beam.
+FireRail | ! | Ignores the viewer in the trace, not the shooter. When somebody else fires, the ray starts inside their own box and stops there, so their beam has no length. from_origin is never true either.
+CG_LaserBeamEffect | ? | Always asks for the alternate fire range, and the comment admits it is a guess. In first person it also calculates laserPoint and then never looks at it.
+CG_Event_LaserBeam | ? | Takes the range of the rail alternate fire even for the laser gun, whose range is half as long. The variable called range is a duration in milliseconds, to round it off.
+CG_FireWeaponEvent | ? | Weapon to animation is a switch without a default, and Bat, Pistol, Scout, Sticky and Sawblade are missing. They fire without moving in third person.
+TraceBullet | = | Same shared trace as the server, so wallbangs look right. The branch for flesh impact holds a comment and no sound.
+CG_Event_FireBullet | = | Rebuilds the spread from a seed so the tracer can match the real shot. A good design that needs the right seed, which CG_EntityEvent does not deliver.
+CG_Event_FireShotgun | = | A fixed pattern, so no seed is needed and client and server always agree. One extra trace down the middle gives a single impact sound instead of twenty.
+cg_announcerevent_t | = | A struct around one hash. Presumably it held more once, the queue below would work the same with plain hashes.
+cg_announcerEvents | = | Ring of 32 waiting announcer lines. The only one of these four variables that is not static, by accident as far as I can tell.
+cg_announcerEventsCurrent | = | Read position that only ever counts up, wrapped when used. Simple, and an int lasts for a few billion announcements.
+cg_announcerEventsHead | = | Write position. If the queue overflows, the reader ends up playing newer lines twice instead of dropping the oldest, though 32 is hard to fill.
+cg_announcerEventsDelay | = | Counts down 1.5 seconds between lines. Not cleared with the queue, so the first line on a new map may wait a moment.
+speaker_origins | = | Positions of the map speakers, up to 1024. More than that are dropped silently, but a map with so many would have other problems.
+ResetAnnouncerSpeakers | = | Called for each snapshot because the list is rebuilt from the entities every time. Cheap, and it means speakers can move.
+AddAnnouncerSpeaker | = | Stores the position only. The entity number would allow the sound to follow a moving speaker, which nobody has needed yet.
+PlayAnnouncerSound | + | With speakers in the map the voice comes from them, without any it plays in your head. Map makers get the feature by placing an entity, no setting needed.
+CG_ClearAnnouncerEvents | = | Resets both positions but not the delay. One more assignment and it would do all of what the name promises.
+CG_AddAnnouncerEvent | ? | The test for a full queue has its sides swapped, so it is almost always true. It does no harm, because the body holds only a comment.
+CG_ReleaseAnnouncerEvents | = | One line per 1.5 seconds, however long the line is. Checking whether the last sound has finished would fit both short and long ones.
+CG_StartVsay | = | Blocks another voice line for 2.5 seconds, and the TODO notes it should depend on the length. After the match all voices play globally, a friendly detail.
+CG_Event_Fall | = | Louder and slightly lower with impact speed. Works out ground_position first and then forgets about it.
+CG_Event_Pain | = | Sound by damage level, animation at random. The sound list doubles as the range check, which keeps the two from drifting apart.
+CG_Event_Die | = | Sound and animation come packed in two bit fields of one number. The chain of nested ?: to pick the sound would read better as an if.
+CG_Event_Dash | = | Animation by direction, plus a fix so the next jump starts with the other leg. Somebody looked closely at their own legs.
+CG_Event_WallJump | = | Compares the wall direction with where you look to pick one of four animations. The ev parameter is not used.
+CG_Event_Jetpack | = | Sets a 50 ms timer that each new event extends. The effect stops by itself when events stop, no off message needed.
+PlayEntityOrFirstPersonSFX | + | Your own sounds play flat, those of others from their position. A rule that is written out by hand in several other functions here, which should call this.
+CG_JetpackEffect | = | The inner check for the timer repeats the first line of the function and is always true. Sound, flame and stop click are otherwise well timed.
+CG_PlayJumpSound | = | Maps the kind of jump to a sound. Has no default, so a new jump type stays silent until someone wonders why.
+CG_Event_Jump | = | Alternates legs while running and uses a neutral jump on the spot. Two branches end in the same neutral animation and could be one.
+DoEntFX | ? | Reads parm as a direction. The bomb explosion sends its radius there instead, so that effect points in a direction that means nothing.
+CG_EntityEvent | ! | Unpacks the bullet seed with parm >> 8, but the shared code stores it from bit 16. Tracers and bullet holes therefore show a different spread than the shot the server fired.
+CG_FireEntityEvents | = | Two rounds, so a weapon is put down before the next one comes up. The filter for team only entities in demos is copied from CG_UpdateEntities.
+CG_FirePlayerStateEvents | = | Things only you should hear, hit sounds and damage tint. Both hit branches update the crosshair, so that line could stand once below them.
+CG_FireEvents | = | Makes sure the events of a snapshot fire once, however many frames are drawn from it. Small and important.
+
+unit:cgame/cg_democams | ? | A free camera for watching demos, cut down from a scripted camera system. What is left would be useful, but the last line of the update picks the wrong view, so plain playback and free flight are swapped. Since hardly anything else depends on this file, it is a quick repair.
+@ cgame/cg_democams.cpp
+CamIsFree | ? | Never reset when a demo starts, so the choice from the last demo carries over. Off by default, which at the moment is the unlucky setting.
+cam_velocity | ? | Only ever set to zero, although the sound system asks for it. Flying past a noisy thing gives no doppler shift.
+cam_angles | = | Taken straight from the mouse while flying. Starts at zero, so the camera does not begin where the player was looking.
+CG_DemoCamGetViewDef | = | Turns off HUD, view weapon and prediction for the free camera. Exactly the right settings for it, if only it were active then.
+CG_DemoCamGetOrientation | = | Hands out three statics through pointers. A small struct as return value would be clearer.
+CG_DemoCamFreeFly | ? | SPEED is 500 but maxspeed cuts it to 250 unless you hold the second ability. up is calculated and never used. It flies, just not at the speed it says.
+CG_DemoCamUpdate | ! | The last line is the wrong way round. A demo normally shows the unmoved free camera at 0 0 0 without a HUD, and typing demoFreeFly brings back the player view while the camera flies unseen.
+CG_DemoFreeFly_Cmd_f | = | Accepts on, off or nothing to toggle, and says which mode is active. With the mix up in CG_DemoCamUpdate the message says the opposite of what you see.
+CG_DemoCamInit | = | Registers the command only during demos. Does not place the camera, so free flight starts at the center of the map.
+CG_DemoCamShutdown | = | Checks the same demo flag as the init, so the command is only removed if it was added. Tidy.
+@ cgame/cg_democams.h
+ViewType | = | Two values, player and demo. With only two and both easy to confuse, it did not protect anyone from mixing them up.

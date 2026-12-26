@@ -1,0 +1,137 @@
+; players, views, spectating, bots, commands and votes
+unit:game/p_client | ? | The life of a player from connect to corpse. The rules in here are thoughtful, but ClientThink and G_ClientRespawn have grown into long scripts where the order of the lines is the real logic, and wiping a whole struct then restoring the good parts by hand is the house style. Still easy to follow, because it is plain code with hardly any indirection.
+@ game/p_client.cpp
+G_Obituary | = | Sends the kill as a text command with a random seed, so every client picks the same joke. Clever and cheap, but the fields are purely positional and both ends must be changed together.
+ClientObituary | = | The sad trombone on a suicide is worth the function alone. Below it are three nearly identical log lines, an inflictor argument nobody reads, and every killer that is not a client gets written down as the world.
+CreateCorpse | ? | Which weapons gib is a hardcoded list in here instead of a flag in the weapon table. In a match it also sets a 3 to 6 second nextThink but no think function, so that timer expires and nothing happens.
+DropHeldItem | + | Dying while cooking a flash drops it live at your feet, driven by drop_on_death in the gadget table. A good little risk for the holder and a warning for whoever rushes the body.
+G_GhostClient | = | Turns a player into something without solidity or inventory. It also zeroes the snap struct, a side effect that player_die has to know about and work around.
+player_die | = | Copies the snap data, calls G_GhostClient, then puts the copy back because that call wiped it. Works, but it is a trap for whoever reorders these lines next.
+G_Client_UpdateActivity | = | A null check and a timestamp. The interesting question is who calls it, and the answer is nearly every sign of life.
+G_Client_InactivityRemove | ? | Moves idlers to spectators, which a round game with one life badly needs. Odd place to correct a cvar though: the 15 second minimum is enforced inside the per player check, every frame.
+G_ClientGetStats | = | One line accessor that trusts you to hand it a client. Fine as a shorthand, no more than that.
+G_ClientClearStats | ? | Nobody calls it. The places that reset a score assign an empty struct through G_ClientGetStats instead, so this one can go, null checks and all.
+G_ClientRespawn | ? | Handles spawning, ghosting and joining the spectators in 120 lines, with fields saved, wiped and restored by hand. Forget one new field here and it silently resets on every respawn.
+G_PlayerCanTeleport | = | Leans on the order of the pm_type enum with a greater than test. Letting spectators use teleporters is a kind touch.
+G_TeleportPlayer | + | Keeps your horizontal speed and turns it toward the exit, so fast players come out fast. Whoever stands on the exit dies, which is brutal but at least a rule everybody can learn.
+ClientBegin | + | Puts a newcomer straight on the team that needs a player and only falls back to spectating. No team menu between you and the game, exactly right for something this quick.
+ValidateAndTrimName | ? | Decodes UTF-8 only to refuse everything outside ASCII, and the upper bound refuses the tilde too. A bad name silently becomes Player, with no message telling you why.
+G_SetName | + | Adds (2), (3) and so on to duplicates, and shortens the name first so the number always fits. The loop can not run past MAX_CLIENTS. This is the careful version most games skip.
+ClientUserinfoChanged | ? | The rename message is paid out of your chat flood budget, so trying a few names can mute you for a moment. Two unrelated things that should not share a purse.
+ClientConnect | = | Gives a proper message for a wrong password and handles bots on the same path. The checks at the top repeat each other in two different styles.
+ClientDisconnect | + | Kills the body before wiping the client, so a leaving bomb carrier drops the bomb and the round can end. Going through the normal death path saves a pile of special cases.
+G_PredictedFireWeapon | = | View angles travel in origin2 because the event had a spare vector. Compact and cryptic, a named field would have saved the next reader ten minutes.
+G_PredictedEvent | ? | The martyr perk's explosion lives here as raw numbers: 100 damage, radius 150, knockback 150. Every other weapon has a table for that, and the author's own comment calls it horrible.
+G_PredictedUseGadget | = | The fire weapon function again, with a gadget and its charge squeezed into one number and the angles hidden in origin2 the same way. The two could share a helper.
+G_GiveWeapon | = | Giving a weapon you already own refills the clip, sensible. With all slots full the new weapon just vanishes without a word to the caller.
+G_SelectWeapon | = | Swaps without the usual switch sound, so round starts are not a chorus of clicks. General on paper, but callers only ever ask for the first slot.
+ClientThink | ? | The heart of the server side of a player: lag smoothing, movement, touches, void death, weapons and flash fade in 130 lines. The void is a hardcoded -1024, and batting someone into it earns no kill, the world gets it.
+G_ClientThink | = | Runs one player for one frame, and bots pass through the same door as people. That shared path is the main reason bots stay honest test dummies.
+G_CheckClientRespawnClick | = | Allows a respawn click after 600 ms and forces it after 6 seconds, or 3 seconds of killcam in round modes. Good rhythm, though all the times are loose numbers in the middle of the branches.
+G_GivePerk | + | Keeps the fraction of health when the maximum changes, so swapping perks while hurt is no free heal. Stamina is refilled too, with the state set to Stamina_UsedAbility rather than to a fresh start.
+
+unit:game/p_view | = | Builds what each client sees and hears at the end of a frame. Damage feedback is well tuned, while the camera part carries Quake leftovers, including a death camera that calculates an angle and throws it away. Small file, a tidy afternoon would fix all of it.
+@ game/p_view.cpp
+G_ProjectThirdPersonView | = | Museum piece from Quake: a third person angle that is always 0 is still fed through sine and cosine, and the last AngleVectors result goes unused. The trace that keeps the camera out of walls is worth keeping.
+G_Client_DeadView | ! | It works out the yaw toward your killer and stores it in ps.viewangles, then overwrites that with ent->s.angles a few lines later. So the death camera never follows the killer, it keeps the angle you died with.
+G_ClientAddDamageIndicatorImpact | + | Keeps one running direction weighted by damage instead of a list of hits. Two shooters blend into one arrow between them, a fair price for so little code.
+G_ClientDamageFeedback | = | Hit sounds in steps at 35, 20 and 10 damage tell you what landed without looking, and a kill sound beats them all. Shame the steps are bare numbers in a chain of ifs.
+G_ClientSetStats | = | Short copy of player facts into the snapshot. Spectators get their health forced to 0 here, and the team is copied twice under two names.
+G_ClientEndSnapFrame | = | Smuggles velocity to clients in origin2, and the comment admits it is pretty hackish. G_SnapEntities does the same thing again, so the hack has to be maintained twice.
+
+unit:game/g_chase | ? | Spectating follows a good rule, no peeking at enemies while your team lives, and gets the plumbing wrong. Entity numbers and player numbers are mixed up in the stepping code, the fallback camera forgets to change state, and new targets are picked by slot number. It works well enough that nobody looked closer.
+@ game/g_chase.cpp
+G_Chase_SetChaseActive | = | A one line setter that half the file ignores by writing the field directly. Either use it everywhere or drop it.
+G_Chase_IsValidTarget | + | You may watch the enemy only when your whole team is dead, so the dead can not scout for the living. The best rule in the file. The second ghost test can never be reached, the first one already returned.
+G_EndFrame_UpdateChaseCam | = | Copies the target's whole player state and patches four fields back, blunt but it never misses one. The 1.5 second linger on a dead target is good taste. The check for chasing yourself can not be true here.
+G_EndServerFrames_UpdateChaseCam | ? | Handles teams first so spectators can copy a finished camera, says the comment. But someone who is chasing is a ghost, ghosts are never valid targets, so the two passes buy nothing.
+G_ChasePlayer | ? | Always hands you the lowest valid slot, not the nearest player or your killer. With nobody left it moves you to a random dead camera without ending the chase, so a chaser gets a fresh pick every frame.
+G_ChaseStep | ! | old_target is an entity number counted from 1, but candidates are looked up counted from 0. Stepping back therefore tries the next player, then the current one, so the previous player button goes forward or stays put.
+Cmd_Spectate | = | The flood check comes after the switch, so only the announcement gets swallowed and your wish to leave is always granted. Right order for once.
+Cmd_ToggleFreeFly | = | Flips between flying and following for spectators, nothing for the dead of a team, which protects the no scouting rule. Reads well, the message argument is just along for the ride.
+
+unit:game/g_ai | ? | Not AI in any real sense: bots join, press ready and stand there. As targets for weapon testing that is fair, and running them through the normal client path is the right idea. Just do not expect a practice match, and maybe rename the file to something more modest.
+@ game/g_ai.cpp
+bot_names | + | Friends, devs and Twitch subscribers as bot names, the cheapest thank you page in gaming. Picks can repeat, but G_SetName just adds a number.
+ConnectFakeClient | + | Builds userinfo and goes through the same connect function as a person, so bots exercise real code instead of a parallel fake one.
+AI_SpawnBot | = | Sets a bot classname and die callback that the respawn right after replaces. The bot counter is raised by hand, one forgotten decrement away from being wrong.
+AI_Respawn | = | One line that refreshes the activity clock, so the idle rule does not bench a bot for standing still. Standing still is its whole job.
+AI_Think | ? | The entire brain: join a team, get ready, send an empty command. No step, no aim. It also writes a nextThink although the client loop is what drives it.
+
+unit:game/g_cmds | = | The things players can type or press outside of movement. The function table is a clean idea, and small rules like spray range and vsay cooldowns show care for how it feels. Flood control is the weak spot, half of it is copied code that never runs. The typewriter you hear while someone types is the charming bit.
+@ game/g_cmds.cpp
+Cmd_Noclip_f | = | Checks the cheats cvar, flips the movetype, prints the result. Exactly as much code as noclip deserves.
+Cmd_Suicide_f | ? | No delay and no condition, so a player who is nearly dead can press it and rob the attacker of the kill. The usual answer is to credit whoever hit him last.
+Cmd_ChaseNext_f | = | Passes +1 to G_ChaseStep. The working half of the pair.
+Cmd_ChasePrev_f | = | Passes -1 along, nothing wrong here. The step backward goes wrong inside G_ChaseStep, not in this line.
+Cmd_Position_f | = | Prints your own position and angles with four decimals, handy for mappers and bug reports. The server answers what the client already knows.
+CheckFlood | ? | Every caller passes false for teamonly, so the whole team half and its cvar are dead. The delay clamp writes g_floodprotection_penalty, a cvar that does not exist: the real one was registered as g_floodprotection_delay.
+TypewriterSound | + | Typing makes clacks at your position that others can hear, so chatting mid round gives you away. Funny and a real rule at once, the best kind of feature.
+Say | = | The dead can still talk to living teammates, which in a round game is free scouting. Common in casual shooters and probably a deliberate choice, but it is one.
+Cmd_SayCmd_f | = | Public chat as a one line call. The odd Cmd in the name is there because Say was already taken.
+Cmd_SayTeam_f | = | Same line with true for team chat. It draws from the same flood budget as public chat, so callouts and banter compete.
+Cmd_TypewriterClack_f | = | The ordinary key sound, one call with the clack name in it. Nothing left to simplify.
+Cmd_TypewriterSpace_f | = | The space bar gets a sound of its own. Someone cared about typewriters, and it shows.
+Cmd_Spray_f | + | 96 units of reach, 2.5 seconds between sprays, world and map models only. The cooldown is spent only when paint really lands, so missing the wall costs nothing.
+G_vsay_f | = | Half a second between voice lines keeps the noise bearable, and the dead stay quiet until the match is over. The line goes out by name rather than by number, simple to extend.
+Cmd_Join_f | = | One flood check in front of the team code. All the real rules live in g_teams, where they belong.
+Cmd_Timeout_f | ? | Two breaks of 3 minutes per team, and any member can stop the game in the middle of a duel. The FRAMETIME it adds is 0.016 on a count of milliseconds, so it does nothing.
+Cmd_Timein_f | + | Only the team that called the break may end it, and everybody gets 5 seconds to find the mouse again. Fair and easy to explain.
+g_Commands | = | A plain array of functions indexed by the command enum. No string compares, no lookup, and an empty slot is easy to spot.
+G_AddCommand | + | Asserts that a slot is still free, so two features can not quietly fight for one command. Game modes add their own through it as well.
+G_InitGameCommands | + | One list you can read top to bottom to learn everything a player may ask for. Some entries are lambdas and some are functions, but that is all there is to complain about.
+ClientCommand | = | Every command refreshes the activity clock, so voting or chatting counts as being present. Generous, and better than kicking someone who is busy typing.
+
+unit:game/g_callvotes | ? | Good bones: a table of votes with validate and execute functions, clear messages, early failure when a vote can not pass. Then two small mistakes in the shared part spoil it: votes without an argument can not be started, and the cooldown between votes is 83 minutes. Both look like nobody called a second vote after a refactor.
+@ game/g_callvotes.cpp
+clientVote | + | Yes, no or nothing as an Optional bool. Much nicer than the usual -1, 0, 1 that everybody reads wrong once.
+lastclientVote | = | Remembers when you last changed your mind. It is not cleared with the vote or the slot, but at 500 ms nobody will ever notice.
+callvotedata_t | ? | Room for 1024 arguments because argv is sized with a constant meant for characters, and the comment even says so. No vote takes more than one.
+callvotetype_t | + | Validate, execute, current value and extra help as function pointers, so a new vote is one function pair and one table entry. Good design for a feature that keeps growing.
+callvotestate_t | = | Timeout plus the running vote, kept apart from the struct that vote functions see. Small but sensible split.
+callvoteState | = | A single global, therefore one vote at a time. For 16 players that is a feature.
+ListPlayersExcept | = | Prints slot numbers next to the names, which saves you from typing somebody's decorated nickname. The caller is left out of his own list.
+G_VoteMapExtraHelp | = | Rereads the map folder on every help request, so a freshly added map shows up. A long list gets cut at the message limit without any sign that more exists.
+G_VoteMapValidate | = | Refuses the map you are on and maps that do not exist, each with its own message. Later checks are skipped on purpose and the comment explains why.
+G_VoteMapPassed | = | Ends the match on the spot, even one that is a round from finishing. That is what the majority asked for, but it stings if you were winning.
+G_VoteMapCurrent | = | Returns the map name for the help text. The only vote that fills in this callback, so it is a whole table column for one line.
+G_VoteStartValidate | = | Checks the match state and counts who is not ready, all sensible. Pity that G_CallVote never lets this vote begin.
+G_VoteStartPassed | = | Sets everyone ready and runs G_Match_CheckReadys inside the loop, once per player instead of once at the end. Harmless, since the check is cheap.
+G_VoteSpectateExtraHelp | = | One call that lists only people who are playing. The false at the end would be kinder as a named constant.
+G_VoteSpectateValidate | = | Stores the slot at the start so a rename during the vote changes nothing, a good catch. The way there is wordy: tokick turns into who, then into target.
+G_VoteSpectatePassed | = | Checks again that the target is still there and still playing before moving him. It tells everyone, but the player can simply join again.
+G_VoteKickExtraHelp | = | Same list as for spectate, this time with spectators in it, since they can be a nuisance too.
+G_VoteKickValidate | ? | Nearly a copy of G_VoteSpectateValidate with the branches shuffled around. One shared function to find the target would halve both.
+G_VoteKickPassed | = | Drops the player and nothing else: no ban, no timer. Fine among friends, thin against somebody determined.
+G_VoteTimeoutValidate | = | Only asks whether a break is already running. The command version also looks at the match state, so the two ways to pause follow different rules.
+G_VoteTimeoutPassed | + | The break belongs to nobody, so it costs neither team one of its two. That is the fair way to count it.
+G_VoteTimeinValidate | = | Refuses when the pause is about to end anyway, with a message for each case. More polite than it needed to be.
+G_VoteTimeinPassed | = | Leaves TIMEIN_TIME on the clock rather than resuming at once. Same useless FRAMETIME of 0.016 milliseconds as in the command.
+G_VoteForceEvenValidate | = | Compares strings with 0 and 1 and says when nothing would change. Anything else is refused without a reason, you only get the usage text.
+G_VoteForceEvenPassed | = | Writes the argument straight into the cvar, safe because the validator let only 0 or 1 through. Nice and short.
+votes | = | The whole feature at a glance, seven entries. They are filled by position though, which leaves rows of bare NULLs. The weapon code already names its fields, this table should too.
+G_CallVotes_ResetClient | = | Clears one slot so a newcomer does not inherit the vote of whoever left. Tiny and necessary.
+G_CallVotes_Reset | ! | callvoteCooldown is Seconds( 5000 ), surely 5000 milliseconds once. After any vote ends, its caller is told no for the next 83 minutes on that map.
+G_FreeCallvotes | = | Reset under another name, with false so nobody is charged for the vote. Fine for shutdown.
+G_CallVotes_PrintUsagesToPlayer | = | Loops over the table, so the help can never go out of date. It copies each struct on the way, a missing ampersand and nothing worse.
+G_CallVotes_PrintHelpToPlayer | + | Usage, current value, description and extra list, each only if the vote has one. Good help from very little code.
+format | + | Teaches ggformat how to print a vote, so the message, the log and the game state all show the same text. Good use of what is already there.
+G_CallVotes_CheckState | ? | Fails early once yes can not win any more, good. But spectators always count as voters: a cvar g_allow_spectator_voting exists and nothing reads it.
+Vote | = | You may change your mind every half second, and bots stay out of politics. Each vote is counted at once, so the deciding one feels immediate.
+G_CallVotes_VoteYes | = | Vote with true. The command table then wraps it in a lambda, so one yes travels through three functions.
+G_CallVotes_VoteNo | = | The no button, equally short. Saves callers from guessing what a bool means.
+G_CallVotes_Think | = | A public name for the private CheckState. It runs every frame, cheap because without a vote it returns at the first line.
+G_CallVote | ! | Wants at least two tokens, though the first is already the vote name, and then the count must match exactly. So start, timeout and timein can never be called, and the menu's Start match button only prints usage.
+G_Callvotes_HasVoted | = | Fills the voted flag in the snapshot, so your client knows whether you still owe an answer. The lowercase v in Callvotes is one more spelling in a file that already has three.
+G_CallVote_Cmd | = | Splits the text and hands it on, with bots turned away at the door. Good place for that check, G_CallVote stays readable.
+G_CallVotes_Init | = | Calls reset with vote_happened set to true although nothing happened. No effect, because there is no caller yet, but false would be the honest value.
+
+unit:game/g_svcmds | = | Four console commands for whoever runs the server: say, kick, kill bots and the bookkeeping around them. Small and complete enough for a dedicated box. Adding and removing are two separate lists that have to be kept in step by hand, the only thing here that can rot.
+@ game/g_svcmds.cpp
+Cmd_ConsoleSay_f | = | Prints the text to everyone as the console. No name in front beyond that, admins remain mysterious.
+Cmd_ConsoleKick_f | = | Finds the player by text, drops him, and prints usage when you get it wrong. No reason can be given, so the kicked one is left guessing.
+Cmd_ConsoleKill_f | = | Kills bots only, which is a surprisingly polite limit for a server admin. Useful for clearing the range between weapon tests.
+G_AddServerCommands | = | Registers the commands in a short list. Has to match G_RemoveCommands line for line, and only the reader checks that.
+G_RemoveCommands | = | The mirror image of the list above. One shared table walked in both directions would make it impossible to forget one.
+
+sub:m_player | ? | The rules around players are the best thing in the module: no scouting for the dead, health kept as a fraction, speed carried through teleporters, typing you can hear. The plumbing is weaker, with long functions that depend on line order and small slips in stepping, votes and flood limits that a single test session would have shown. Good taste, not enough second looks.

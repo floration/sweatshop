@@ -1,0 +1,182 @@
+; game module: sub:m_core
+sub:m_core | ? | The heart of the rules: entities, frames, spawning, physics, traces. The newest layer (map loading, collision frames for lag compensation) is well thought out. Below it lies 25 years of Quake: a struct with every field any entity ever needed, raw pointers between entities, physics with its own FIXMEs. It holds up, but most real bugs I found sit where old and new meet.
+unit:game/g_main | = | Globals, cvars and the start and end of a game. Little logic, which is good for a file everything depends on. The comments still talk about a DLL being loaded and about save games, neither of which exists. A few globals are dead (meansOfDeath, g_antilag), and one cvar is registered under a different name than the rest of the code uses.
+@ game/g_main.cpp
+game | = | One static struct with all entities and clients, so nothing here ever allocates. The world is always entity 0 and players follow, an arrangement half the code relies on.
+server_gs | = | State shared with the prediction code, plus function pointers it calls back through. That is how client and server run the same movement code. Clean trick.
+level | = | Everything that dies with the map, cleared with one memset in G_InitLevel. If you wonder where to put a new per-match variable, it goes here.
+meansOfDeath | ? | Defined here, declared nowhere else, never read or written. The damage type is a parameter now, so this can go.
+knockbackOfDeath | ? | A global that carries the last knockback from G_Damage to the gibs of the corpse. Works because only one entity dies at a time. A parameter would be honest.
+damageFlagsOfDeath | ? | Second secret passage out of the damage code, this one so the kill message knows about wallbangs. Set on every hit, meaningful only on the last.
+sv_password | = | Plain cvar, not archived, so a password set for one evening does not survive the restart. g_needpass tells the server list about it.
+g_maxvelocity | = | Speed cap for thrown things only; players have their own limits in pmove. Default 16000 is so high that it acts as a safety net, not as a rule.
+sv_cheats | = | On by default in developer builds, off in public ones. devmap switches it on by force, and no code switches it off again.
+g_floodprotection_messages | = | 4 messages per window, 0 turns the limit off. CheckFlood clamps it to the ring size when it changes.
+g_floodprotection_team | = | Separate limit for team chat, 0 by default, which means no limit of its own. Shouting at your own team is a protected right.
+g_floodprotection_seconds | = | Length of the window. The code resets values of 0 or less to 4 on the next chat message rather than when you type them.
+g_floodprotection_penalty | ! | Registered as g_floodprotection_delay, but CheckFlood repairs negative values by setting g_floodprotection_penalty, which does not exist. The repair only prints No such cvar.
+g_inactivity_maxtime | = | 90 seconds before an idle player is moved out. Gametypes can switch the rule off during countdowns, when standing still is not a choice.
+g_projectile_prestep | = | How far a projectile starts ahead of the muzzle. Developer only, because changing it changes how every launcher feels.
+g_numbots | = | Wanted number of bots, checked once a second by G_CheckNumBots. A target number is nicer than add and remove commands.
+g_maxtimeouts | = | Timeouts per team, -1 for no limit. Two is a sensible default for a match of short rounds.
+g_antilag | ? | Declared, never registered, never read. Lag compensation is simply always on, and anyone using this pointer would get NULL.
+g_antilag_maxtimedelta | = | Caps how far the past is searched, 200 ms by default. This is the honest compromise between fairness for the shooter and for the target.
+g_antilag_timenudge | = | Fixed offset added to the time of each shot. Kept inside maxtimedelta by G_CheckCvars. Default 0, probably untouched for years.
+g_autorecord | = | Records matches on dedicated servers by default. Registered in SV_Init although it is declared here, so look there for the default.
+g_autorecord_maxdemos | + | Keeps the newest 200 automatic demos and deletes the rest. Whoever has had a server disk run full will understand.
+g_allow_spectator_voting | = | On by default. Spectators deciding the map for the people playing is a choice, but at least it is a switch.
+G_GS_Trace | = | Adapter from an entity number to a pointer. The range check turns -1 into no entity, so shared code never touches edict pointers.
+G_InitGameShared | ? | Refuses to start if maxclients is above MAX_EDICTS, but the arrays it protects are sized MAX_CLIENTS. The server clamps earlier, so this check only looks useful.
+G_Init | = | Registers cvars and clears the entity arrays. Setting modified by hand on six cvars makes the clamping code run once at start. A bit roundabout, effective.
+G_Shutdown | = | Frees entities one by one through G_FreeEdict, so links are undone properly. The memset in the next G_Init would hide it if they were not.
+G_NextMap | = | A voted map or the same one again. There is no map rotation at all, which suits a game that ships one main map.
+G_ExitLevel | ? | Same map restarts in place, another map goes through the map command, which now rebuilds the whole game. The code after it, marking players as reconnecting, then runs on fresh slots.
+unit:game/g_local | ? | The header of the whole module: every struct and nearly every prototype, sorted by source file, with .c names that have not existed for years. It works as a table of contents. The price is that any change rebuilds everything, and that edict_t keeps growing because it is always the nearest place to add a field.
+@ game/g_local.h
+movetype_t | = | Nine ways to move. Bounce and bounce grenade differ only in how the model is turned, so a flag would have been enough.
+timeout_t | = | Pause state plus how many timeouts each team has used. endtime 0 means paused until someone calls timein.
+level_locals_t | = | Per-match globals. finalMatchDuration is written at the end of a match and read by nobody. The gametype table lives in here too, so it is reset with the map.
+spawn_temp_t | ? | Keeps editor-only values out of edict_t, a good idea. distance, height and pausetime are parsed and never read; weapon is read and never parsed.
+score_stats_t | = | Kills, deaths, score, damage. ready lives here and in level.ready, and both have to be written together.
+RespawnQueues | + | A small fixed ring of players per team. It decides who sits out when teams are uneven, and it does so in turns, which is the fair way.
+projectileinfo_t | = | Min and max for damage and knockback, so splash can fade with distance. The bomb borrows it too, by filling it in by hand.
+chasecam_t | ? | mode still says 3rd or 1st person, but nothing uses it anymore. Three fields are really in use.
+assistinfo_t | = | Who hit you, for how much and when. Four of these per entity is enough to hand out assists.
+moveinfo_t | = | Data for doors, trains and rotating things. The comments fixed data and state data are a nice touch; two structs would let the compiler enforce it.
+client_snapreset_t | + | Grouping fields by when they are cleared (snap, respawn, level) and then clearing each group with one memset. Simple, and it kills a whole class of stale state bugs.
+client_respawnreset_t | = | Cleared on every respawn. Holds the event ring too, so sounds still waiting for you are dropped when you respawn.
+client_levelreset_t | = | Survives respawns, dies with the map. Two flood rings with 32 timestamps each are most of its size.
+gclient_t | ? | frags is printed in the server status and sent to the server list, but no line of code ever adds to it. The real numbers are in level.stats.
+edict_t | ? | One struct for players, doors, rockets and sounds, with about 60 fields of which each kind uses ten. The warning not to touch the order above is from the DLL days. Pointers to other edicts are never checked for reuse.
+game_locals_t | = | All entities plus frame times. serverflags for cross level triggers is a Quake 2 leftover, and the comment about latched cvars sits above numentities, which is not a cvar.
+ENTNUM | + | constexpr pointer math with an overload per type, so an entity and a client of the same player give the same number. The + 1 for the world is hidden in one place.
+PLAYERNUM | = | Zero-based twin of ENTNUM. The two are easy to mix up, and code that writes player_indices[ i ] - 1 shows people have to stop and think.
+PLAYERENT | = | The way back from a player number. No range check, so -1 quietly gives you the world.
+G_ISGHOSTING | ? | A dead or spectating player is recognized by not being solid. Clever, but it ties rules to collision: make a living player non-solid once and he counts as dead.
+@ game/g_public.h
+entity_shared_t | ? | What is left of the block shared between engine and game. Three fields; they could simply move into edict_t and take this header with them.
+unit:game/g_frame | ? | Runs the game: timeouts, players, entities, gametype, then the collision snapshot. The normal path is short and in a good order. The paused path is the weak one: the countdown announces wrong numbers, and the clock correction adds up too much each frame. Nobody notices in public games because nobody calls timeouts there.
+@ game/g_frame.cpp
+G_Timeout_Reset | = | Clears the pause and all counters in one assignment. Runs at the end of a match, so used timeouts do not carry over.
+G_Timeout_Update | ! | Picks the sound with countdown[ seconds_left + 1 ] from three entries; it should be - 1. With one second left it says three, and for two and three seconds the index is off the end.
+G_UpdateClientScoreboard | = | Copies stats into the networked scoreboard for each snapshot. Everything in one place, so scoreboard bugs have one address.
+G_CheckCvars | = | Clamps antilag settings when they change. Reads the warmup limit as an integer while G_Match_LaunchState reads it as a float, so 2.5 minutes depends on who asks.
+G_SnapClients | = | Final view, stats and chase cams after all movement is done. The order matters: spectators copy the finished view of the player they follow.
+G_SnapEntities | ? | Sends velocity through origin2 for players and corpses. The comment admits it is hackish. A named field in SyncEntityState would cost a few bits.
+entity_sound_backup | ? | Looping sounds are muted during a pause by moving them here before the snapshot and back after it. A paused flag on the client would replace the array and both loops.
+G_ClearSnap | = | Removes one-shot events once the snapshot has gone out. Loops over MAX_CLIENTS rather than maxclients, harmless, and carries a comment about old_origin with no code behind it.
+G_SnapFrame | = | Gets the world ready to send. It sets g_needpass by force 20 times a second, although it changes about once a year.
+G_RunEntities | = | One pass over all entities in index order. Things spawned during the pass still run in the same frame, since they land at the end.
+G_RunClients | = | Players move before the world does, so a door sees where you are now and not where you were.
+G_RunFrame | ! | While paused, each frame adds svs.gametime - prevServerTime, but prevServerTime only advances when not paused. The correction grows every frame, so clock and rockets are far off after a timeout.
+unit:game/g_spawn | = | Turns the text entities of a map into game objects. The spawn table and the overloaded parsers are pleasant to extend: one line per entity, one per key. Unknown keys and classes are reported instead of ignored, which mappers will love. Restarting the level always rebuilds everything from the map data, so no state leaks between rounds.
+@ game/g_spawn.cpp
+EntitySpawnCallback | = | Class name and function. The name is hashed at compile time, so comparing is one integer.
+spawn_callbacks | + | One line per entity type, and you see all the game knows at a glance. Two aliases keep old maps and one stubborn map editor working, with a comment that says which.
+SpawnEntity | + | Tries the table first, then the gametype, then prints a warning. Letting a gametype bring its own entities keeps bomb sites out of the core.
+ParseEntityValue | + | Eight overloads picked by the type of the field, so the caller is just a list of names. Bad numbers become 0 without a word, the one thing I would change.
+ParseModelScale | ? | One number scales evenly, three scale per axis. Two numbers leave the third at 0 and give you a flat model without a warning.
+ParseEntityKeyValue | ! | Readable list of keys, but weapon is missing. A shooter in a map asks for st->weapon, so its key is reported as invalid and the shooter never gets its weapon.
+G_FreeEntities | = | Wipes everything at the start of a map, but frees one by one on a restart so the reuse delay in G_Spawn still works. Two paths for a good reason.
+SpawnMapEntities | = | spawn_probability lets a mapper make things appear only sometimes. The entity is created before the dice are rolled and freed after, a bit wasteful and easy to follow.
+G_InitLevel | ? | Everything a fresh map needs, in one long list whose order matters. It spawns the map entities itself, which clashes with a gametype that already did so in its Init.
+G_ResetLevel | = | Throws all entities away and spawns them again each round. Brute force, but no broken window or stuck door ever survives into the next round.
+G_RespawnLevel | = | Restart without loading. A failure here is Fatal, fair enough, since the same map worked a minute ago.
+G_HotloadCollisionModels | ? | Swaps collision data under a running game, great while mapping. The result of LoadServerMap is ignored, so a map saved in a broken state is only noticed when it is used.
+SP_worldspawn | = | Three lines, because the world is only a big static entity. It being a pusher has no effect as long as it stands still.
+unit:game/g_maps | = | Loads maps and .glb models for collision on the server. Plain file reading with proper messages for each way it can fail. All models under base are loaded, used or not, which is easy to reason about and slow to start. Also holds small accessors, so the storage itself stays private to this file.
+@ game/g_maps.cpp
+collision_models | = | The one storage for all collision shapes on the server. Static here and handed out read-only, as it should be.
+ServerMapData | = | Hash and raw file bytes. The decoded map points into these bytes, so they must live as long as the map does.
+maps | ? | Collects every file ever loaded. Restarting the same map loads it again and keeps the old copy too, until a real map change clears the list.
+AddGLTFModel | = | Parse, load buffers, validate, with a message for each step and defer for cleanup. A broken model is skipped, and the game starts anyway.
+InitServerCollisionModels | ? | Walks the entire base folder and parses each .glb at every map start. A list of models the map needs would cut most of that time.
+ShutdownServerCollisionModels | = | Frees the storage and the map files. The list itself is only cleared by the next init, so calling it twice in a row would free twice.
+LoadServerMap | ? | Accepts a plain or a compressed map and says exactly what is wrong otherwise. It never checks whether the map is loaded already, so each restart reads and decompresses it again.
+FindServerMap | = | Lookup by hash, NULL if missing. SpawnMapEntities uses the result without a check, fine as long as loading came first.
+FindServerMapSubModelCollisionData | = | One-line forward to the shared lookup with the storage filled in.
+ServerEntityBounds | = | Shortcut that spares the caller the storage argument. Most of the game code calls EntityBounds directly instead.
+ServerCollisionModelStorage | = | Getter used in dozens of calls as the first argument. A sign that the server side could use a default.
+unit:game/g_utils | = | The toolbox: find, spawn and free entities, events, prints, sounds, small effects. Mostly short functions with one job. The best parts are the entity reuse delay and the event slots with priority. The worst is repetition: four print functions each replace quotes by hand, and six tiny wrappers exist only to check a pointer for NULL.
+@ game/g_utils.cpp
+entity_generations | = | Counts how often each slot has been reused, so the client can tell a new rocket from the old one. Game code itself does not use it for its pointers, sadly.
+ResetEntityGenerations | = | Starts the counters again with each level. Clients reload at that point too, so old ids cannot come back to haunt anyone.
+G_Find | + | Takes a member pointer, so one function searches by name, class or any other hash. Passing the last hit back in to continue is old C style that still reads well.
+G_PickRandomEnt | = | Counts, rolls, then walks again to the winner. Two passes instead of a buffer. The candidate array in G_PickTarget is the other way to do it, so there are two styles for one job.
+G_PickTarget | = | Picks at random when several entities share a name, handy for random teleports. Logs a miss without saying which name was missing.
+Think_Delay | = | The second half of the delay in G_UseTargets. Fires and removes itself.
+G_UseTargets | ? | The message branch is dead: no map key sets ent->message anymore. The delay helper copies message but forgets the sound that goes with it, so it was half broken anyway.
+G_SetMovedir | = | Turns angles from the editor into a direction and then clears them, so the model does not turn as well. The clearing is the surprising part.
+G_FreeEdict | = | Unlinks, wipes, keeps the number. Safe to call twice. Commented-out hashtable code shows where entity handles were meant to go.
+G_InitEdict | = | Zero plus sane defaults: scale 1, gravity 1, not sent until someone wants it. Good that hidden is the default.
+G_Spawn | + | Waits half a second before reusing a slot, so a client does not blend a dead rocket into a new door. The comment explains why, and there is a fallback when slots get rare.
+G_AddEvent | + | Two event slots per snapshot, and a low priority event never pushes out an important one. The slot juggling takes a second look, but it is right.
+G_SpawnEvent | = | Creates a whole entity to send one event, removed after the next snapshot. Heavy for a puff of smoke, but it needs no extra network code.
+G_InitMover | = | Two assignments and a commented-out third. Saves three callers from forgetting to make the mover visible.
+G_CallThink | = | Calls think if there is one. The NULL check is the entire point.
+G_CallTouch | = | Also refuses to let an entity touch itself, which the other wrappers have no need for.
+G_CallUse | = | Wrapper for triggers and buttons. Things without a use function simply ignore being used.
+G_CallStop | = | Called when a tossed thing comes to rest. The bomb uses it to show its marker only once it lies still.
+G_CallPain | = | Passes a float damage on to a callback that takes an int. The fraction is lost on the way, and nobody will feel it.
+G_CallDie | = | Six parameters handed straight through. A small struct describing the kill would shorten the whole chain.
+G_PrintMsg | = | NULL means everyone and is mirrored to the server console. Swaps double quotes for single ones because the text travels inside a quoted command.
+G_ChatMsg | = | Same quoting rule, done on a copy. The empty branch with the comment wtf is a client without a client, and I would like to know the story too.
+G_CenterPrintMsg | + | Also sends the text to everyone spectating that player, so spectators see what he sees. Easy to forget, nicely done.
+G_ClearCenterPrint | = | Prints an empty string. The odd looking %s with an empty argument keeps the compiler from complaining about an empty format.
+G_DebugPrint | ? | The only print function without the gnu::format attribute, so the compiler does not check its arguments. BombGiveToRandom shows what that costs.
+_G_SpawnSound | = | Common part of the four sound functions. The leading underscore is a habit from before static was enough.
+G_Sound | = | Attaches the sound to an entity and starts it at the center of its bounds. Not allowed on events, since they are gone before the sound ends.
+G_PositionedSound | = | A sound at a fixed place, for things that hit walls. Takes no owner, so nothing drags it along.
+G_GlobalSound | = | Heard everywhere at the same volume. Gladiator uses it when somebody is thrown out of the arena, which is worth hearing.
+G_LocalSound | = | Only for one player, by combining two flags. ONLYOWNER alone would still be culled by distance, hence BROADCAST.
+KillBox | ? | Clears a spawn spot by killing whoever stands there. The test for hitting the world can never be true, because the world is the entity the trace ignores.
+LookAtKillerYAW | = | Turns your dead view toward the killer. Falls back to the weapon, then to where you looked. Small thing that makes deaths readable.
+G_SpawnTeleportEffect | ? | tele_out holds the same path as tele_in, and no tele_out sound ships. So the in flag makes no difference and could be dropped.
+G_TeleportEffect | = | Passes both arguments on. It is the public name of the function above, no more.
+G_RespawnEffect | = | Plays the teleport sound for a respawn. The shared code underneath makes sure ghosts stay silent.
+G_CheckGround | ? | Prepared for players with their own speed limit of 180, but the only caller skips players. Their ground check lives in pmove, so that half is dead.
+G_ReleaseClientPSEvent | = | Hands out two events per snapshot from a ring of 16. A burst of announcer lines comes out spread over a few snapshots.
+G_AddPlayerStateEvent | ? | Adds to the ring without checking whether it is full. More than 16 waiting events overwrite the oldest, and then some are played twice.
+G_ClearPlayerStateEvents | = | Empties the ring when you switch the player you watch, so you do not hear leftovers from the last one.
+G_PlayerForText | = | Number or name. A number wins, so a player who calls himself 3 cannot be reached by name. The name loop also looks at slots nobody uses.
+G_AnnouncerSound | ? | To everyone, a team or one player, depending on three parameters. Team_Count means all teams, which you only learn from the filter in the middle. Spectators hear the team they watch, nice.
+G_SunCycle | + | Moves the sun to a new random angle between rounds, so shadows sweep over the map. Pure decoration and the most charming function in the file.
+unit:game/g_phys | ? | Movement for everything that is not a player: doors and trains, grenades, rockets. Straight out of Quake 2 with patches on top, and SV_Physics_Toss carries a FIXME asking for a rewrite. Rockets are the exception, computed fresh from their start each frame. The pusher code keeps its undo list in globals and the undo is not complete for players.
+@ game/g_phys.cpp
+EntityOverlapsAnything | = | A trace that goes nowhere as an overlap test. Reuses all the trace code, and G_Trace4D has to support length zero for it.
+SV_CheckVelocity | = | Caps speed and keeps direction. The extra test for 0 only matters if someone sets the limit below zero.
+SV_RunThink | = | Clears nextThink before calling, so a think function has to ask for its next turn. The event check repeats one in G_RunEntities.
+SV_Impact | = | Both sides get to react to a touch. The second one receives an empty normal, so it cannot tell which side it was hit from.
+SV_PushEntity | ? | The retry with goto is for pushers, but only SV_Physics_Toss calls this and it never handles pushers. The label and half the function can go.
+pushed_t | = | Undo record for one moved entity. Angles, view yaw and pmove origin are all in there, if only everyone filled them in.
+pushed_p | ? | File-wide array plus a cursor into it, reset by the caller of the function that uses it. Works while no push triggers another push.
+obstacle | ? | A global used as a second return value of SV_Push. An out parameter costs nothing and cannot go stale.
+SV_Push | ! | On a blocked move the undo writes pmove_origin and yaw back to players, but nobody stored them when the player was pushed. The view jumps to leftover values for one snapshot.
+SV_Physics_Pusher | ? | Checks for an overflow of the undo list after writing to it, and the message admits memory is corrupted by then. With one record per entity it does not happen.
+SV_Physics_Toss | ? | The test whether the entity still exists sits before the move, not after it. If a touch frees the entity, the rest of the function edits and links an empty slot. The FIXME above is right.
+SV_Physics_LinearProjectile | + | Computes the position from start point and flight time instead of adding steps. No drift, and the client gets the same path from the same formula.
+G_RunEntity | = | A switch over the movement type. A freed entity has type 0, which is MOVETYPE_NONE, so one that frees itself while thinking falls through safely.
+unit:game/g_clip | + | Collision queries with a memory: the last 64 frames of positions are kept, so a shot is tested against the world as the shooter saw it. Every trace takes a time, and 0 means now. A strong design, easy to use from the outside. It costs tens of megabytes and copies a full edict_t per candidate, which a CPU from this decade forgives.
+@ game/g_clip.cpp
+CollisionEntity | + | Exactly the fields a trace needs, instead of a copy of the entire entity. That is what makes 64 frames of history affordable.
+CollisionFrame | = | One moment of the world: grid plus positions. Each frame holds the full grid, so a copy costs the same whether one thing moved or a hundred.
+g_collision_frames | = | 64 frames at 16 ms is about one second of history, far more than the 200 ms lag compensation allows. Half would do.
+g_current_collision_frame | = | Counts up forever and is taken modulo at each use. The same modulo expression appears a dozen times; a helper is missing.
+GetCollisionEntity | = | Copies out the fields for the history. Solidity is not among them, so whether you were solid is always judged by now.
+ApplyCollisionEntity | = | The reverse of the one above. Add a field to one and you must add it to the other, and nothing reminds you.
+GClip_BackUpCollisionFrame | = | Copies the entire grid and all entities into the next slot each tick. Simple and robust. Storing only changes would be faster and much easier to get wrong.
+GetCollisionFrames4D | ? | index is unsigned math, so the check for index < 0 never fires. If the time is too old it returns the present, with a comment that says idk.
+LerpCollisionEntity4D | = | Blends two moments, including the size of the shape, so crouching is rewound too. Thorough. The commented-out assert in the default case makes me curious.
+CheckSimilarCollisionEntities | + | Refuses to blend across a reused slot or a changed model by comparing generation ids. Without it a shot could hit a ghost halfway between two unrelated things.
+CollisionEntity4D | ? | Copies a complete edict_t for each candidate of each trace, only to move seven fields. Returning a CollisionEntity would save most of the work.
+G_Trace4D | ? | Coarse grid first, then exact shapes, with owner rules so rockets ignore who fired them. The last owner check uses passent even when it is -1; it should test for that first.
+G_Trace | = | The present-day version, time 0. Most callers want this one, so it is good that it has the shorter name.
+GClip_FindInRadius4D | ? | Contains if( true ) under a TODO to check the radius. It returns everything in the grid cells it touches, so callers get far more than they asked for and must check again.
+G_SplashFrac4D | ? | If the past position cannot be found it returns without setting pushdir or frac, and its callers use both. Only happens if someone raises the lag limit past the stored second.
+GClip_ClearWorld | = | Clears the grid cells of the current frame only. Old frames sort themselves out, because ids change with the level.
+GClip_LinkEntity | = | Must be called after each move, by hand. Forget it and the entity is seen in one place and hit in another. The classic trap of this engine.
+GClip_UnlinkEntity | = | Takes the entity out of the grid of the current frame. Older frames keep it, since history is never edited.
+GClip_TouchTriggers | = | Finds triggers through the grid and then tests the real shapes. Checks after each call whether the entity still exists. Careful work.
+G_PMoveTouchTriggers | ? | Tests overlap by tracing toward the origin of the trigger, while GClip_TouchTriggers uses EntityOverlap. Two answers to one question, so players and grenades may disagree at an edge.
+GClip_FindInRadius | = | Time 0 version of the search. Same caveat: the radius is a suggestion.
+IsHeadshot | = | A hit in the top 16 units of the box is a headshot. No separate head shape, so aiming beside the head at that height counts too. Cheap, and players learn it fast.

@@ -1,0 +1,180 @@
+; core, group k_mem: allocators, containers, basic types
+sub:k_mem | + | A replacement for the parts of the standard library a game needs, in about two thousand lines you can read in an evening. Explicit allocators, spans with bounds checks, typed handles and no hidden allocations. The trade is that containers assume plain data, limits are fixed, and many checks vanish in public builds. For a team that knows the rules it beats std on compile time and on debugging.
+
+unit:qcommon/allocators | + | One interface with three implementations: a tracked malloc, an arena, and a scoped temp allocator that rewinds itself. Leaks and stray frees are reported with file and line in development builds, and the arena poisons its memory for ASAN. Nested temp allocators need discipline, since growing an outer array while an inner one is alive gets rewound.
+@ qcommon/allocators.cpp
+Allocator::allocate | + | The version that never returns NULL, with the caller's function and line in the message. Nearly all code uses this one and is free of error checks.
+Allocator::reallocate | = | The same promise for growing. The two names, try_allocate and allocate, make the difference visible where it matters.
+AllocManyHelper | + | Checks the multiplication for overflow before allocating. Pulling it out of the template means it is compiled once and not once per type.
+ReallocManyHelper | ? | Divides by new_n without the zero check that AllocManyHelper has. The one caller never passes 0, but the next one might.
+AllocationTracker | = | The public build version with two empty functions, so SystemAllocator needs no #if inside. The optimizer removes the calls.
+AllocationTracker#2 | + | Every live allocation with its source line, and a fatal error at exit if any remain. It lists five leaks into 2048 characters, of which FatalImpl shows 1024. The only place that lets in std::unordered_map.
+SystemAllocator | = | malloc with bookkeeping. It untracks before realloc, because another thread could get the old address the moment it is free. Asserts that nobody wants more than 16 byte alignment, which malloc could not promise.
+TempAllocator::TempAllocator | = | A copy counts as one more live temp and shares the old cursor. Returning one by value from temp() is why this must exist.
+TempAllocator::~TempAllocator | + | Rewinds the arena and poisons what was used, so a pointer kept past the scope blows up under ASAN and not three weeks later.
+TempAllocator::try_allocate | = | Forwards to the arena. Going through the private function skips the assert that no temp allocators exist, which is the whole point.
+TempAllocator::try_reallocate | = | One line of forwarding, but it makes DynamicArray work on temp memory with no extra code.
+TempAllocator::deallocate | = | Does nothing on purpose. The destructor frees everything at once, so code written for the system allocator still runs unchanged.
+ArenaAllocator::ArenaAllocator | = | Takes memory and never allocates itself, so the owner decides where it comes from. Poisons the block straight away.
+ArenaAllocator::try_allocate | + | Asserts that no temp allocator is alive, since its rewind would eat this allocation. One line that prevents a very nasty class of bug.
+ArenaAllocator::try_reallocate | = | Same guard as the allocate above it. Good that it was not forgotten here, where it is easier to overlook.
+ArenaAllocator::try_temp_allocate | = | Align, compare, bump. Comparing aligned + size with top would wrap for absurd sizes. Subtracting instead costs nothing.
+ArenaAllocator::try_temp_reallocate | = | Grows in place when the block is the last one, which is the common case for arrays. Otherwise it copies current_size bytes, so shrinking an older block would copy too much. Nobody does that today.
+ArenaAllocator::deallocate | = | Empty as in every arena. The last block could be given back cheaply, but then behavior would depend on order.
+ArenaAllocator::temp | + | One call gives you scratch memory that cleans up after itself. This is the reason most code here has no Free at all.
+ArenaAllocator::clear | = | Checks for live temps, poisons and rewinds. It resets the high water mark too, so read max_utilisation before calling it.
+ArenaAllocator::get_memory | = | Exists only so the owner can free the block it passed in. Asking the arena to remember it saves a variable.
+ArenaAllocator::max_utilisation | ? | Measures from the cursor and not from the start of the memory, so the number is only right while the arena is empty. The one caller asks at the start of a frame, where it is.
+sys_allocator_ | = | A global with a constructor and a destructor, and the destructor is where the leak report comes from. Anything freed later than that would hit a dead tracker.
+sys_allocator | = | A pointer to the object above, so everything takes an Allocator * the same way. It could be const, nobody ever points it elsewhere.
+@ qcommon/allocators.h
+TempAllocator | = | Assignment is deleted and copying allowed, exactly what is needed to return it from a function. The default constructor leaves both fields unset, which only temp() should ever see.
+ArenaAllocator | = | Four pointers and a counter. The members are private and TempAllocator is a friend, a rare bit of access control in this codebase that pays off.
+Allocator::operator | ? | Calling the allocator like a function to format a string is cute and short. But the version without a source location takes its own line in allocators.h, so every leak from it blames this header.
+Allocator::sv | ? | Passes buf.n + 1 as the size although buf.n already counts the terminator, so ggformat is told about a byte that is not there. It never writes that far. Leaks from it also point at this header.
+Clone | = | Allocate and assign. Assigning into raw memory is fine for plain structs, which is all this codebase puts on the heap.
+CloneSpan | = | Two identical bodies, one for const and one for mutable spans, because a template cannot see through the conversion. Always returns a mutable copy, as it should.
+
+unit:qcommon/base | + | The header everybody includes, and it stays small: defer, bit helpers, asserts, printing, a few span and optional helpers. defer alone removes a whole family of cleanup bugs. Beyond three small C headers it pulls in nothing from the standard library, which you can feel in the build time.
+@ qcommon/base.cpp
+FatalImpl | = | Shows a message box and calls abort, so a debugger or a crash dump gets the real stack. The text is cut at 1024 characters, which clips the longer leak reports.
+FatalErrno | = | Adds strerror and the number, with the caller's location through a default argument and not a macro. Much nicer in a debugger.
+AssertFail | + | Keeping this out of line leaves only a test and a call at each Assert, so they are cheap enough to sprinkle everywhere.
+format | = | Copies what fits and still counts the full length, like snprintf. Allocator::sv and DynamicString depend on that count to size their buffers.
+CopyString | = | Runs the formatter twice to copy a string, once to measure and once to write. A strlen and a memcpy would do, but nobody copies strings in a hot loop.
+MakeSpan | = | strlen and wrap, once for const and once not. The explicit name is better than an implicit conversion that hides the strlen.
+@ qcommon/base.h
+bit_cast | = | The memcpy version from before C++20. The standard one is constexpr and this is not, but it would pull in a header.
+HasAnyBit | = | Reads better than "( a & b ) != 0" and takes both sides as the same type, so flags of two enums cannot be mixed.
+HasAllBits | = | True when needle is 0, which is correct set logic and still surprises people. Used mostly for single flags, where it equals HasAnyBit.
+NearlyEqual | ? | An absolute tolerance of 0.001 for all magnitudes. Fine for angles and fractions, meaningless for world coordinates in the thousands.
+ScopeExit | + | The oldest trick in the C++ book and still the best one. It is copyable, so a copy would run the cleanup twice, but the defer macro never makes one.
+DeferHelper | = | Exists only so that operator+ can take a lambda, which lets defer look like a keyword. Ugly here so it can be pretty everywhere else.
+StaticSpan | = | Turns a C array into a span with the right length. A constructor on Span would do it silently, and that is refused on purpose for char buffers.
+Default | = | value_or as a free function. Both arguments are always evaluated, so do not put anything expensive in the second one.
+Kilobytes | = | Kilobytes( 64 ) tells you more than 65536 or 64 << 10. Uses 1024, as everyone but disk makers does.
+Megabytes | = | Same idea one size up. Being constexpr, it can size static arrays too.
+break1 | = | True while F1 is held, so you can write "if( break1 ) Breakpoint();" anywhere and stop at the right moment. Crude and very effective.
+break2 | = | The F2 one. They live in base.h, so every file in the game can see them, dedicated server included, where nobody can press the key.
+break3 | = | The F3 one. Probably used once a year, and on that day worth it. The key handler sets it in public builds as well, where nothing reads it.
+break4 | = | As an array these four would need an index at the use site, so separate names are the friendlier choice.
+Com_GGPrintNL | ? | The macro without NL adds the newline and the function with NL does not, so the name reads backwards. It formats into 4096 bytes and Com_Printf then cuts at 3072.
+
+unit:qcommon/types | + | The vocabulary of the whole engine in one header: ints, Span, Optional, Allocator, handles, vectors and boxes. It includes almost nothing, so it is cheap to include everywhere. Span with checked indexing is the best thing in here. Dislikes: constructors that leave fields unset, and asserts that public builds drop entirely.
+@ qcommon/types.h
+MinInt | = | No versions for unsigned types, so asking for one is a compile error and not a surprise. That may well be deliberate.
+MaxInt | = | A variable template with one line per type. Replaces numeric_limits and its header, and reads better too.
+IsSigned | = | Tests whether -1 is less than 0 after the cast. Works for every number type and needs no type_traits.
+integer_constant_too_big | + | An ordinary function called from a consteval operator, so a constant that is too large fails to compile with this name in the error. Sneaky, and the message is actually readable.
+ARRAY_COUNT | + | A template and not the sizeof macro, so passing a pointer does not compile. The second overload even counts an array member without an object.
+checked_cast | ? | Verifies that the value survives the trip and keeps its sign. Only in development builds, though. In public builds it is a plain cast with a reassuring name.
+align_cast | + | Asserts the alignment and tells the compiler about it. The extra reinterpret_cast line only exists to reject casting away const, and a comment says so.
+AlignPow2 | = | The usual mask trick, only valid for powers of two, as the name warns. An Assert would back up the name.
+IsPowerOf2 | = | Says true for 0, the classic exception. Hashtable< 0 > would pass its static_assert.
+Swap2 | = | Three copies and no move, fine for plain data. The 2 keeps it clear of the Windows headers and std::swap.
+Min2 | = | Returns by value, so it never dangles like std::min can. With a NaN on either side it returns the second argument.
+Max2 | = | The mirror of Min2, returning b on ties and on NaN. The number in the name dodges the max macro from windows.h.
+Clamp | ? | The order is lo, x, hi, while std::clamp and GLSL put x first. All three have the same type, so nobody will tell you when you mix it up. It asserts lo <= hi, which catches some of it.
+Clamp01 | = | Common enough to deserve a name. A NaN comes out as 1, because of the way Min2 picks its answer.
+SameType | = | std::is_same in two lines, avoiding a header that takes longer to compile than this file.
+DestupidInitializerLists | ? | A const_cast in a costume, with a specialization for each pointer type that failed to deduce. The name says what the authors think, and they are not wrong. Writing through the result would be undefined.
+Span#2 | = | A forward declaration in the middle of the file, because the helper above needs it before the struct is defined.
+Span | + | Pointer and length with checked indexing and slicing. The constructor for char arrays only takes const ones, so a half filled buffer cannot slip in by accident. constcast returns a byte count, right only for chars.
+Allocator | + | Two virtual functions that may fail, two that may not, and a source location on everything. The default arguments on virtuals are repeated in each class and must agree.
+Alloc | = | Returns raw memory, no constructor is run. Correct for this codebase of plain structs and a trap for anybody coming from new.
+AllocMany | = | Typed front of the helper, so size and alignment always match the type. The memory is not zeroed, which the name does not mention.
+ReallocMany | = | Needs the old count because arenas do not store sizes. That is a burden on callers, but only DynamicArray calls it.
+AllocSpan | + | Memory and its length in one value, so the size cannot get lost on the way. This should be the default choice over AllocMany.
+Free | = | Takes const void *, so freeing a Span< const char > needs no cast. Passing the wrong allocator is on you, though the tracker will notice.
+NoneType | = | An empty type so that "return NONE;" works for any Optional. Same idea as std::nullopt.
+NONE | = | Short and readable. A very common macro name in other people's headers, so one day something will collide.
+Optional | ? | Small and constexpr, but default construction leaves exists unset, and the implicit constructor is greedy: in a function returning Optional< u64 >, "return false" becomes a present 0. T must be default constructible.
+PoolHandleType | = | Specialize it to choose the integer behind a handle. An empty default means forgetting that is a compile error.
+PoolHandle | + | An index that knows what it points into, so a texture handle cannot be used as a mesh. Costs nothing at runtime and catches real mistakes.
+Time | + | A struct around a u64, so nobody can add milliseconds to seconds by accident. Unsigned, so subtracting a later time gives a huge number.
+Vec2 | = | The single float constructor is explicit, which stops accidental splats. Indexing walks from &x into y, not strictly legal C++ and working in every compiler.
+Vec3 | = | A plain 12 byte struct, the right layout for vertex data and files. Vec3::Z( 5 ) is a small kindness for a game where up is z.
+Vec4 | = | Not aligned to 16, so it packs well in structs and SIMD code must use the unaligned loads. The kernels should keep that in mind.
+Mat3 | = | Stored by column but constructed by row, so the source looks like the math book. Everything here follows that rule.
+Mat4 | = | Aligned to 16 for the SIMD kernels. Building one from a Mat3x4 is explicit, so losing the cheaper type is a visible step.
+Mat3x4 | + | An affine transform without the row that is always 0 0 0 1, a quarter less memory and work. Converting from Mat4 asserts three of the bottom values and forgets that the fourth should be 1.
+Mat4::Mat4 | = | Adds the missing bottom row. It sits outside the struct because Mat3x4 has to be complete first.
+EulerDegrees2 | ? | Its default constructor zeroes, while EulerDegrees3 and the vectors leave garbage. Either rule is fine, two rules are not.
+EulerDegrees3 | + | The unit is in the type name, which kills the oldest bug in game math. yaw_only() is a nice touch.
+Quaternion | = | x, y, z, w in the order glTF uses, so model data loads without shuffling. Not enforced to be normalized anywhere.
+Transform | = | Rotation, translation and one uniform scale, 32 bytes. Leaving out separate axis scales keeps the math closed and is a good call.
+Plane | = | A normal and a distance. The sign convention is not written down, and that is exactly what everybody has to look up.
+MinMax1 | = | An interval that starts at Empty with lo above hi, so the first point you add wins both sides.
+MinMax2 | = | Used for screen and font rectangles. Same Empty trick as its siblings, so growing a box needs no first time flag.
+MinMax3 | + | Two explicit constructors for boxes around the origin, one per axis and one uniform. The workhorse of collision code.
+CenterExtents3 | = | The other way to say box, better for plane tests. As a separate type it cannot be mistaken for mins and maxs.
+Sphere | = | A center and a radius with no constructor. Aggregate initialization with field names is all it needs.
+Capsule | = | Two points and a radius, able to stand in any direction. More general than a player needs, which costs nothing.
+RGB8 | = | Three bytes. Carries no hint that it holds sRGB values, so the caller has to know when to convert.
+RGBA8 | = | Alpha defaults to 255, right nine times out of ten. Going from RGB8 is explicit, which keeps the overloads of LinearTosRGB apart.
+IsEnum | = | A concept on a compiler builtin, so the enum operators below only apply to enums and no header is needed.
+UnderlyingType | = | The builtin behind std::underlying_type. All three compilers have it, so skipping type_traits is free.
+
+unit:qcommon/array | = | A fixed array, a growing one you shut down by hand, and a growing one with a destructor. All index checked in development builds and marked nodiscard where a failure matters. They only support plain data: growth is a memcpy and no constructors run. Adding an element of the array to itself while it grows reads freed memory, which std handles.
+@ qcommon/array.h
+BoundedDynamicArray | ? | A fixed array with a count and an add that reports when it is full. The default constructor leaves the count unset, so on the stack you must write "= { }". Zero is what everyone will expect.
+ARRAY_COUNT | ? | Returns the capacity and not the number of elements in use. Consistent with the version for C arrays and still a likely misreading.
+NonRAIIDynamicArray | = | No destructor, so ownership of the memory can be handed out as a span. Starts at 64 elements, wasteful in arenas for short lists. add( arr[ 0 ] ) on a full array copies from memory that was just moved.
+DynamicArray | = | The same with a destructor. Copying is deleted but moving was never added, so you cannot return one from a function.
+
+unit:qcommon/arraymap | = | An array of key and value pairs with linear search. For a dozen entries that beats any hash table, and iteration order is the insertion order. One oddity: must_add aborts in every build, while must_add on BoundedDynamicArray only asserts, so the same name makes two different promises. Do not put a thousand things in.
+@ qcommon/arraymap.h
+ArrayMap | ? | add looks for an existing key through get2, which copies the whole value just to see whether it is there. Harmless for small types. must_add_or_exists has a single user in the Vulkan backend.
+
+unit:qcommon/hashmap | + | A hash table of indices on top of a dense array of values, so walking all values is a plain loop over memory and lookup stays fast. The table is twice the size of the array, so it never gets more than half full. HashPool on top hands out typed handles that stay valid because nothing can be removed.
+@ qcommon/hashmap.h
+HashMap | ? | Keys are not stored with the values, so removal needs a GetKey function to fix up the element that moved. Adding a key twice only asserts, and a public build then returns and overwrites the last element.
+HashPool | + | Leaves out remove on purpose, and in return a handle is valid forever. upsert with the old handle replaces a value in place, just what hot reloading needs. A small and very fitting idea.
+
+unit:qcommon/hashtable | = | Robin hood hashing with fixed size and u64 to u64, in 150 lines. Deleted slots keep their key with the top bit set, which keeps the probe distances honest. The caller must hash the key first, 0 is not allowed, and there is no rehash, so heavy adding and removing slowly fills the table with tombstones.
+@ qcommon/hashtable.h
+Hashtable | ? | The top bit marks deleted entries, so two keys differing only there are the same key. A tombstone is reused only if its probe distance is short enough. Fine at half load, but none of these rules are written down.
+
+unit:qcommon/pool | ? | An array with a counter that hands out typed handles. Nothing can be freed one by one, only cleared all together, so Pool promises more than it delivers. It does fit its users, the graphics backends, which create pipelines and memory blocks and keep them. The bounds checks are thinner than in the other containers.
+@ qcommon/pool.h
+Pool | ? | allocate only asserts that there is room, where HashPool returns an Optional, and operator[] has no assert at all. A Fatal in allocate would be more honest. Everything is public, data and n included.
+
+unit:qcommon/span2d | + | A two dimensional view with a separate row stride, so a piece of an image is as easy to pass around as the whole. It hides the usual y * stride + x in a single operator, so there is only one place left to mix the two up. A piece keeps the stride of its parent and nothing is copied.
+@ qcommon/span2d.h
+Span2D | + | The stride is counted apart from the width, which makes slice() free of copies. Row access gives a checked Span, so the bounds are covered in both directions.
+AllocSpan2D | ? | Takes no source location, so leaks from it are reported in this header. The product w * h is not checked for overflow, unlike AllocMany.
+CopySpan2D | = | One memcpy per row, correct for any pair of strides. It asserts equal sizes and does not try to be clever when both are contiguous.
+
+unit:qcommon/string | = | A fixed string on the stack and a growing one on an allocator, both built on ggformat and both always terminated. Good for messages and paths. Neither tries to be a full string class, which is wise. String::remove has an off by start bug that no caller can hit yet.
+@ qcommon/string.h
+String | ? | remove() moves len - to_remove bytes from the middle, but it should be len - start - to_remove. With start above 0 it reads and writes past the text. The only caller passes 0. The rest is careful about its limits.
+DynamicString | = | Formats twice, once to measure and once to write, so the size is always right. truncate keeps the memory, which ListDirRecursive uses nicely to walk a tree with one string.
+format | = | Lets both string types be printed with {}. Goes through c_str(), so the formatter measures a length the string already knows.
+
+unit:qcommon/hash | = | FNV-1a with a compile time version, so asset names in the code cost nothing at runtime. It is simple and good enough for a few thousand names. The StringHash type is the real gem, with the readable name kept in development builds. One byte at a time makes it a poor choice for large files.
+@ qcommon/hash.cpp
+Hash32 | = | Forwards to the constexpr version, so both give the same result by construction. The basis argument lets you continue a hash across pieces.
+Hash64 | = | The u64 overload is the splitmix finalizer and nothing like the other two, under the same name. It maps 0 to 0, which Hashtable does not accept as a key.
+CaseHash64 | = | Lowers and hashes one character per call. Chaining through the basis means no temporary copy is needed. ASCII only, as the helper says.
+StringHash::StringHash | ? | At runtime the development build sets str to NULL, so names from files or the network print as "NULL". The pointer could dangle, so that is the careful choice, but it hides the name when you want it most.
+format | ? | Prints 64 bit hashes with 08x, so the ones with leading zeros come out at different widths. It should be 016x.
+@ qcommon/hash.h
+Hash32 | = | Hashes the bytes of a span, so a struct with padding will hash its padding. Used on tightly packed types only.
+Hash64 | = | Only matches Span< const T >, so a mutable span needs a conversion first. The compile error for that is not a kind one.
+Hash32_CT | ? | data is char and gets sign extended, so any byte from 0x80 up gives something other than real FNV-1a, and another value where char is unsigned. Cast to u8 first and it matches everybody else.
+Hash64_CT | = | The version that makes StringHash( "models/foo" ) a constant. It has the same sign extension as the 32 bit one, harmless while names are ASCII.
+StringHash | + | 8 bytes in public builds, plus a readable name in development builds. Literals hash at compile time through the implicit constructor, everything else has to be explicit. Exactly the right split.
+
+unit:qcommon/opaque | + | Lets headers hold a mutex or a socket scan by value without including the operating system headers. You give the size, and static_asserts check it where the real type is known. Better than a pointer to something allocated, and it keeps windows.h locked up in the platform folder, where it belongs.
+@ qcommon/opaque.h
+OpaqueSize | = | 0 by default, and the struct refuses 0 with a message that tells you what to write. Good error design in one line.
+OpaqueAlignment | = | Pointer alignment unless you say otherwise. unwrap checks it against the real type, so a wrong guess does not compile.
+OpaqueCopyable | = | True by default, which is the risky way around. Mutex and Semaphore do switch it off, but the next type has to remember to.
+Opaque | + | Copying is allowed or deleted with a requires clause, and the size checks sit in unwrap, the one place that sees the real type. Going through char memory bends the aliasing rules, which nobody enforces here.
+
+unit:qcommon/locked | ? | A value together with its mutex, so you can see which lock guards what. A good thought that stopped halfway: the fields are public and the mutex must be initialized by hand, so nothing keeps you from reading the value without the lock. One file in the client uses it.
+@ qcommon/locked.h
+Locked | = | Documentation in the form of a struct. As long as the value is public the compiler is not helping, and a private one would be better.
+DoUnderLock | ? | Locks, calls, unlocks, without a defer although base.h has one. The result of the function is thrown away, so you have to smuggle values out by reference.
+
+unit:qcommon/initializer_list | ? | Declares std::initializer_list by hand so that no standard header is needed for it. The rules do not allow that, and MSVC and clang want different constructors. It also defines the include guards of the real headers so they skip themselves. GCC refuses to play along and gets the real one. Bold, and one compiler update away from breaking.

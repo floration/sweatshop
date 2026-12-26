@@ -1,0 +1,164 @@
+; cgame, core: main, local, public, ref, predict, input, cmds, media, teams
+sub:g_core | ? | The plumbing of the client game, and the most old fashioned group in it. The prediction code and the command tables are solid work. Around them sit three huge globals, a header that everything includes, cvars and declarations nobody uses, and a button layer with two real bugs. Nothing here is hard to follow, it has just never been cleaned out.
+
+unit:cgame/cg_main | ? | Startup, reset and shutdown for everything in cgame. Every subsystem has to be remembered by hand in CG_Init and again in CG_Reset, and the two lists have drifted apart: gibs are missing from the reset and trails from both. A table of systems with init and reset functions would end that whole class of mistake.
+@ cgame/cg_main.cpp
+cgs | ? | Meant for things that stay fixed during a map, but the font sizes in it are recalculated every frame. The split between cgs and cg is Quake tradition more than a rule anybody follows.
+cg | ? | The whole client game state in one global, written from nearly every file here. Handy for a debugger, hopeless when you ask who changed a field.
+cg_entities | = | One fixed slot per entity number, so lookup is a plain index and nothing is allocated. Costs memory for slots that stay empty, which is a fair price.
+cg_showMiss | = | Prints prediction errors. Useful when touching movement code, and one of the few debug cvars here still wired to something current.
+cg_mask | ? | This pointer is never read. The menus use the cvar by name, and cl_main registers the same cvar again, so the variable could go.
+cg_thirdPerson | = | Developer only. Value 1 is the normal camera behind you, and value 2 is a hidden second mode that you only learn about in cg_view.
+cg_thirdPersonRange | = | Camera distance for the third person view, 90 units by default. Archived nowhere and flagged for developers, which is right for a debug camera.
+cg_projectileAntilagOffset | ? | Does nothing. The code that used it is commented out in cg_ents, yet it is still saved to the config and dutifully clamped to its range on every snapshot.
+cg_showClamp | = | Prints when the interpolation fraction leaves 0 to 1. A cheap way to see a bad clock, and it costs one integer test per frame.
+cg_showServerDebugPrints | = | Lets a player decide whether server debug text is shown. Archived without a developer flag, so it stays on once you forget about it.
+CG_LocalPrint | = | Sends one line to the console and to the chat box. Two sinks in one place, so no caller can forget the second one.
+CG_GS_Trace | = | Adapter from the shared trace signature to the client one. The assert on timeDelta is honest: only the server can rewind time, and this says so.
+CG_InitGameShared | = | Fills the table of callbacks the shared code uses. The slot for predicted weapon fire is left empty, so the shared side must know not to call it.
+CG_RegisterVariables | = | Seven cvars in one place, but others are registered in CG_ScreenInit, cl_main and elsewhere. Finding a cvar still takes a search.
+PlayerName | + | Checks the index and returns an empty name instead of trusting the caller. Half the HUD relies on that, and it is why those callers can stay short.
+CG_Reset | ? | A hand kept list of things to clear, and it misses gibs and trails. The memset at the end also wipes the sound handles, so a looping sound can no longer be stopped through them.
+PrintMap | = | Four lines for a debug question that comes up often. Handles no map loaded, which is exactly when you would type it.
+CG_Init | ? | A long list where the order matters and no comment says which parts depend on which. demoName is stored and never read, and InitTrails is missing because nobody calls it.
+CG_Shutdown | = | Undoes the commands and the HUD, roughly in reverse. The rest needs no teardown since it lives in static arrays, which is one real benefit of them.
+
+unit:cgame/cg_local | ? | The header every file here includes, so touching it rebuilds the module. It has no include guard, its section comments still name .c files, and it declares CG_Precache and CG_DrawScoreboard, which do not exist anymore. Splitting it by file would show the real dependencies.
+@ cgame/cg_local.h
+centity_t | ? | One struct for players, rockets, spikes and speakers, so each entity carries laser and jetpack fields. respawnTime, fly_stoptime and two linearProjectileViewer vectors are leftovers nobody reads.
+cgs_media_t | = | Used to hold every asset of the game, now just three arrays of icon hashes. The hashed asset system made the rest unnecessary, which is progress.
+cg_viewdef_t | = | Everything about the camera for one frame, rebuilt from scratch each time so nothing stale survives. type is an int although a ViewType enum exists for it.
+cg_static_t | ? | The comment above admits it is not exactly static. textSizeTiny and textSizeBig are calculated every frame and never used by anyone.
+PlayerTweenState | = | Two floats, chasing and smoothed_health. Small enough that it could sit in cg_state_t, but the name does help the reader.
+cg_state_t | ? | Prediction, bobbing, recoil, damage tint and two full snapshots side by side. The pointed player fields are never written anymore. Grouping by feature would cost nothing at runtime.
+ChasecamState | = | A struct around a single bool. It had more fields once, and now it is mostly a longer way to write a bool.
+
+unit:cgame/cg_public | ? | The border between client and cgame from the days when cgame was a DLL. Now both sit in the same exe, and the client already calls some cgame functions directly, so the table of function pointers only hides who calls what. It is small and harmless, but a plain header with declarations would do the same job.
+@ cgame/cg_public.h
+gcommand_t | = | A bitmask of receivers plus an offset into one text buffer. Compact, and a snapshot can carry many commands without a pointer in sight.
+snapshot_t | ? | Room for 1024 full entity states plus 16 KB of commands, and it is copied by value on every new snapshot. Swapping two pointers would do the same work.
+cgame_export_t | ? | A function table for a library boundary that is gone. Every call through it costs a jump and, worse, breaks go to definition in your editor.
+@ cgame/cg_syscalls.cpp
+GetCGameAPI | ? | Fills the export table for a caller in the same exe. The file is even named syscalls. Direct calls would be simpler, and the input code already makes them.
+
+unit:cgame/ref | + | A small, focused header: the interpolated entity and colors known at compile time. The sRGB table looks heavy, but it buys constants that are correct in both color spaces with no startup code. The name is the weak part, since ref is what Quake called the renderer interface, and that is not what this file holds now.
+@ cgame/ref.h
+InterpolatedEntity | = | What is left to draw after interpolation, and nothing else. origin2 is a copy of origin except for lasers, where it is the far end, so it wants a clearer name.
+srgb_to_linear_lut | + | 256 numbers so the conversion can run in constexpr, where powf is not allowed. Ugly to look at, never needs to change, and saves work at runtime.
+sRGBToLinearCT | + | Three lookups and a divide. The CT for compile time in the name keeps it apart from the normal runtime version, which is thoughtful.
+MultiTypeColor | + | Holds each named color as sRGB and linear at once, so nobody passes the wrong one by accident without writing .srgb or .linear. Worth copying.
+
+unit:cgame/cg_predict | + | The best code in this group. It reruns the player's own inputs through the same movement code the server uses, caches the last finished step so it does not start from zero each frame, and traces through a spatial hash. The gaps are honest ones: triggers are a TODO, so jump pads are felt one round trip late.
+@ cgame/cg_predict.cpp
+cg_grid | = | Spatial hash rebuilt from each snapshot, shared code with the server. Much better than testing every solid entity for every trace.
+ucmdReady | ? | A file level flag that is really an argument to CG_PredictedEvent, set just before Pmove. It works because everything runs in one thread, but you have to know it is there.
+CG_PredictedEvent | = | Remembers one time per event type, so rerunning the same input does not play the jump sound twice. Two events of one type in a single command would count as one.
+CG_PredictedUseGadget | ? | Empty body, still wired into the shared callbacks. Gadgets therefore only react when the server answers, and nothing here says if that is on purpose.
+CG_CheckPredictionError | ? | Casts the error to int, so anything under one unit is dropped and never smoothed. The two print branches are the same line twice.
+CG_BuildSolidList | = | Clears and refills the grid for each snapshot. It links by index into the snapshot, not by entity number, so traces are only valid against that same frame.
+CG_Predict_TouchTriggers | ? | The body is commented out with a TODO, so jump pads are not predicted. With high ping you stand on the pad for a moment before it throws you.
+CG_Trace | + | Bounds of the sweep, grid lookup, then exact tests on the few candidates. The usual broad then narrow pattern, short enough to check by eye.
+predictedSteps | = | Stair height per input, indexed modulo CMD_BACKUP. Several checks use its size as the limit instead of the constant, which is a bit roundabout.
+CG_PredictAddStep | = | Adds the leftover of an unfinished step to the new one, so running up stairs stays smooth. Linear decay over 150 ms, plain and good enough.
+CG_PredictSmoothSteps | = | Walks back 150 ms of inputs and replays their steps every frame. Redoing it is wasteful on paper, tiny in practice, and needs no extra state.
+CG_PredictMovement | + | Saves the state after the last closed input, so most frames simulate only one or two commands. If it falls 64 behind it freezes instead of guessing, which is the right call.
+
+unit:cgame/cg_input | ? | Turns key commands into button bits. The same eleven buttons are spelled out in the variables, the callbacks, the bits, the clearing and both command lists. A table with name, button and bit would shrink 300 lines to about 80. The two bugs here, two keys on one action and quick taps, are also easier to miss in all that repetition.
+@ cgame/cg_input.cpp
+Button | = | Tracks up to two physical keys per action plus a pressed this frame flag. Right idea, since the bind menu allows two keys for one action.
+button_forward | = | Drives both walking and nothing else, since movement is sent as a stick vector and not as a bit. Has an edge flag that nobody reads.
+button_back | = | Cancels out with forward by subtraction, so holding both keys stands still. Simple and predictable.
+button_left | = | Strafe left. The old +left command of Quake turned the view, so the reuse of that name can surprise people with an ancient config.
+button_right | = | The other half of the strafe axis. Four separate globals for what could be one small array of directions.
+button_ability1 | = | Jump or whatever the current perk does with it. Numbered instead of named, because its meaning changes with the perk.
+button_ability2 | = | Second movement ability, dash or walljump and the like. Lives next to plant in the list, which is the only hint that these three belong together.
+button_plant | = | A key of its own for the bomb, so planting never fights with another action. Only the carrier has a use for it, everyone else owns a spare key.
+button_attack1 | = | The most important bit in the game, and handled with the same code as the rest. No special case is a good sign here.
+button_attack2 | = | Alternate fire or zoom depending on the weapon. That decision sits in the shared weapon code, where it belongs.
+button_gadget | = | Throw or use the gadget. Hold and release both matter to the cooking gadgets, so the down state is what counts here.
+button_reload | = | Mostly a tap, which makes it one of the buttons that suffers when a very quick press falls between two frames.
+ClearButton | = | Sets edge from the old down state, but every reader also wants down to be true, so that edge can never be seen. Plain zeroing would be clearer.
+KeyDown | = | Ignores a key it already knows, which filters key repeat. Three keys on one action prints a message as if that were an error on your part.
+KeyUp | ! | Releases the action as soon as either key goes up. Bind W and the up arrow to forward, hold both, let go of one: you stop although the other is still held. It should check that both slots are empty.
+IN_ForwardDown | = | One of 22 one line wrappers in this file. They exist because a command callback gets no user pointer to say which button it is for.
+IN_ForwardUp | = | The minus half of the forward command. The key number arrives as an extra argument, which is how two keys on one action are told apart.
+IN_BackDown | = | Passes its button and the arguments along. A template taking the button address would remove the need to write it.
+IN_BackUp | = | Same line as the others with one word changed, which is the kind of thing where a copy mistake hides for years. This one is right.
+IN_LeftDown | = | Correct and dull. It shows what a missing void pointer in the command system costs everybody downstream.
+IN_LeftUp | = | Release half of strafe left. Shares the two keys problem of KeyUp, like every function with Up in its name here.
+IN_RightDown | = | Written out rather than made by a macro, which at least lets the debugger stop in it.
+IN_RightUp | = | Nothing to improve locally. The real fix would be one level up, in how the commands are registered.
+IN_Ability1Down | = | Could be a lambda right in the AddCommand list, as cg_chat does it. Then the name would not be written three times.
+IN_Ability1Up | = | Matters for charged abilities, where the release is the action. Goes through the same generic code, so no special timing.
+IN_Ability2Down | = | The digit is the only difference to its neighbor above, so read twice before editing.
+IN_Ability2Up | = | Closes the pair for the second ability. If an ability button is ever added, five places in this file need to know.
+IN_PlantDown | = | Only passes the press along. Whether planting is allowed is decided in shared code and on the server, as it should be.
+IN_PlantUp | = | Letting go stops the plant, so this one is time critical for a player under fire. It is just a flag here, fast enough.
+IN_Attack1Down | = | The shot starts here as a flag and only becomes a command at the next input frame, so the delay is at most one frame.
+IN_Attack1Up | = | Ends automatic fire. If the press and this happen within one frame, the shot is lost, see CG_GetButtonDownEdges.
+IN_Attack2Down | = | Starts zoom or alternate fire. Hold only, there is no toggle option at this level, which some players would like for scopes.
+IN_Attack2Up | = | Unzooms by releasing. A toggle zoom would need just a second flag in Button.
+IN_GadgetDown | = | Begins the switch to the gadget, or cooking it. The state machine for that sits in the shared weapon code, not here.
+IN_GadgetUp | = | Releases the throw. Since cook time is measured by the shared code from commands, no clock is needed here.
+IN_ReloadDown | = | Asks for a reload and lets the prediction decide. No check for a full clip here, which avoids having the rule twice.
+IN_ReloadUp | = | Has to exist so the button does not stay down, although nobody holds reload for a reason.
+CG_GetButtonBits | ? | Seven if statements that pair a button with its bit. The same pairs appear again just below, so a small table would serve both functions.
+CG_GetButtonDownEdges | ! | Wants down and edge at once, so a key pressed and released between two frames is dropped. The mouse wheel always does exactly that, so reload or attack bound to the wheel never happens.
+CG_GetMovement | = | Adds keyboard and stick, then clamps each axis. Diagonals stay at 1,1 here, so the movement code has to handle the longer vector.
+mouse_movement | = | Mouse travel for this frame, already scaled. Written in one function and read in another, so the order of the two calls matters.
+CG_GetSensitivityScale | + | Scales by the ratio of zoomed to normal FOV, so the mouse feels the same through a scope without a second setting. Correctly off during demos.
+CG_MouseMove | = | Multiplies by sensitivity and stores. Looks up the cvar by name for each event, where a cached pointer is the habit elsewhere in this module.
+CG_GetDeltaViewAngles | = | Keeps Quake's 0.022 degrees per count, so people can bring their sensitivity from other games. The comment about the old defaults explains it.
+CG_ClearInputState | = | Lists all eleven buttons once more. Called on reset so no key stays stuck across a map change, which is the bug it exists for.
+CG_InitInput | = | 22 AddCommand lines that must match the 22 RemoveCommand lines below. They do match, I counted. A loop over a table would not need counting.
+CG_ShutdownInput | = | Mirror image of the init. Commands are removed one by one because the callbacks belong to this module, another trace of the DLL past.
+
+unit:cgame/cg_cmds | + | Commands from the server, from the console and to the server, each as a small table with names and functions. Adding one is a single line, and wrong argument counts are caught in one place. The exceptions are the demo download, which cannot work at the moment, and weapon scrolling with a few odd corners.
+@ cgame/cg_cmds.cpp
+CG_SC_Print | = | One line, because the table has already checked that there is an argument. That is what the table is for.
+CG_SC_ChatPrint | ? | cg_chat uses 0, 1 and 2 as magic numbers for off, all and team only. There is also a token named color that is built and never used, one line before it is built again.
+CG_SC_CenterPrint | = | Forwards the text to the screen code. The newest message replaces the old one, there is no queue.
+CG_SC_Debug | = | Checks the cvar on the client, so the server sends debug text to everybody whether they show it or not. Fine for the small amount there is.
+demo_requested | ? | A static inside the module that CG_Init never resets. Once it is stuck on true, only a restart of the game clears it.
+CG_Cmd_DemoGet_f | ! | Client and server disagree on the message format, so a normal demoget 5 never gets an answer. The flag then stays set and every later try says a demo is already being requested.
+CG_SC_DownloadDemo | + | Ignores the command unless you asked for it, checks the name and the extension, saves only under demos/server and never overwrites. Careful in all the right places.
+CG_SC_ChangeLoadout | = | Parses first and opens the menu only if that worked. Ignored in demos, so playback does not throw menus at you.
+CG_SC_SaveLoadout | = | The server says which loadout it accepted and the client stores that in a cvar. A simple way to keep the choice between sessions.
+ServerCommand | + | Name, function and expected argument count. Putting the count in the table saves every handler from checking it, a small idea with a good payoff.
+server_commands | = | Nine entries, readable at a glance. The names are short like obry and tch because they go over the wire as text, though a number would be shorter still.
+CG_GameCommand | ? | An unknown command asserts in developer builds and is silently ignored in public ones. A line in the console would help whoever runs mismatched versions.
+SwitchWeapon | = | Wraps one assignment, so all paths that change weapon meet here. The real decision happens later in the shared weapon code.
+CG_Cmd_UseWeapon_f | = | Finds the weapon by its display name, ignoring case. Keeps looping after a hit, which is harmless since names are unique.
+ScrollWeapon | ? | Stops at both ends instead of wrapping around. If the current weapon is not in a slot it quietly counts from slot 0, so the result depends on where you happen to be.
+CG_Cmd_NextWeapon_f | ? | The demo branch can never run, because the command table does not register weapnext during demos. The chase camera branch still works.
+CG_Cmd_PrevWeapon_f | = | From a melee weapon it returns to the last weapon instead of scrolling. A nice touch for knife users, though next does not do the same.
+CG_Cmd_LastWeapon_f | = | Quick switch in one line. Leans on prediction to remember the last weapon, so it reacts before the server answers.
+CG_Cmd_Weapon_f | + | Parses the slot with its valid range in one call, so 0, 9 and abc are all rejected by the same line. This is how to read a number.
+CG_Viewpos_f | = | Prints position and angles in the format of the map file, so you can paste them into an entity. Rounded to whole units, enough for that.
+cgcmd_t | = | Name, function and whether it works in demos. The flag is a good idea and saves an if in every command.
+ClientToServerCommand | = | Pairs what the player types with what goes over the wire. Two fields, no function, since all of them do the same thing.
+cgcmds | ? | The two scores entries put a lambda inside a lambda for no reason I can find. The inner one can simply go.
+game_commands_no_args | = | Seventeen console commands without one line of code each. The menus call the same ones, so mouse and console users take the same path.
+game_commands_yes_args | = | The same idea for commands with text behind them. The text goes along unparsed, which leaves all checking to the server, where it has to be anyway.
+ReliableCommandNoArgs | = | Looks its own name up in the table to find out which command it is. Odd at first, but it lets one function serve 17 commands.
+ReliableCommandYesArgs | = | Twin of the one above, plus the text. Bare say with nothing after it is sent as an empty message, and the server has to shrug it off.
+CG_RegisterCGameCommands | = | Skips everything a demo cannot use, so typing such a command says unknown instead of failing strangely. Three loops over three tables.
+CG_UnregisterCGameCommands | = | Has to apply the same demo rule as the registration, and does. If demoPlaying ever changed in between, the lists would no longer match.
+
+unit:cgame/cg_media | + | Fifteen lines that build icon names from the weapon, gadget and perk tables. This used to be the file that loaded every sound and model by hand. Assets are now found by hash when needed, so a new weapon gets its icon by dropping a file in the right folder.
+@ cgame/cg_media.cpp
+CG_RegisterMedia | + | Builds each path from the short name in the definition, so no list of icons has to be kept in step. The only cost is that a missing file is noticed when it is first drawn.
+
+unit:cgame/cg_teams | = | Who gets which color, in 70 lines, with a second palette for color blind players and one rule for ally and enemy. The cvar is looked up by name on every call and there are many calls per frame, but that is the only thing to grumble about.
+@ cgame/cg_teams.cpp
+TEAM_COLORS | = | Nine entries, one per team value, with the color name in a comment. The order has to match the enum and nothing checks that, a static_assert on the size would.
+COLORBLIND_TEAM_COLORS | + | A second palette instead of a filter over the screen, so red becomes orange and the art stays as it is. That is the kinder way to do it.
+IsAlly | = | A spectator has no team, so team one counts as friendly and the colors stay stable. The one special case is worth the extra line.
+CG_RealTeamColor | = | Picks the palette and indexes it. Used where every team needs its own color, as in gladiator with up to eight of them.
+CG_TeamColor | = | Your side is always blue in bomb mode, whichever team it is. Good for reading a fight quickly, a bit confusing when two people describe the same round.
+AllyColor | = | Fixed to the color of team one. Repeats the palette choice from CG_RealTeamColor, which it could just call.
+EnemyColor | = | Same as AllyColor with team two. Players cannot choose their own enemy color, which other arena shooters allow.
+RGB8ToVec4 | = | Converts to linear and adds full alpha. Needed because text and shaders want linear while the palette is easier to write in sRGB.
+CG_TeamColorVec4 | = | Convenience version for the renderer. Runs the whole chain with a cvar lookup per call, once per player icon and name tag.
+AllyColorVec4 | = | One of three wrappers that only change the type. An overload or a small color struct like MultiTypeColor would make them unnecessary.
+EnemyColorVec4 | = | Completes the set, and the HUD script gets it as cd.enemyColor. The current hud.lua only asks for the ally one.

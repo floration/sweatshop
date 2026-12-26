@@ -37,7 +37,13 @@ $shots = @(
   @('code', '1600,1000', 'shot=game/g_combat.cpp:G_Damage&z=2'),
   @('tour', '1600,1000', 'shot=x&tour=2&at=4'),
   @('search', '1600,1000', 'shot=home&q=bomb'),
-  @('phone', '520,900', 'shot=client/cl_main&sel=1')
+  @('phone', '520,900', 'shot=client/cl_main&sel=1'),
+  @('notes', '1600,1000', 'shot=home&notes=1'),
+  @('notes_group', '1600,1000', 'shot=m_combat&notes=1'),
+  @('notes_file', '1600,1000', 'shot=gameshared/gs_pmove&sel=1&notes=1'),
+  @('notes_func', '1600,1000', 'shot=game/g_combat.cpp:G_Damage&sel=1&notes=1'),
+  @('notes_bad', '1600,1000', 'shot=a_loadout&notes=1&only=3'),
+  @('notes_phone', '520,900', 'shot=client/cl_main&sel=1&notes=1')
 )
 foreach ($s in $shots) {
   $png = "$obj\$($s[0]).png"

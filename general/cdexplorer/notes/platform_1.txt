@@ -1,0 +1,152 @@
+; platform: Windows, Linux, macOS (sub:p_all)
+unit:qcommon/platform/fs | = | Files for three systems behind one small interface, with UTF-8 everywhere inside and UTF-16 only at the Windows border. No #ifdef maze, each system has its own file. Names with umlauts work, which many small engines still get wrong. The file watchers are for developers only, and they are the sloppier part: change enough files at once and events get lost on both Windows and Linux.
+@ qcommon/platform/windows_fs.cpp
+ReplaceBackslashes | + | Turns paths around right where they enter the program, so the rest of the code never sees a backslash. Edits in place and returns its argument, which lets calls nest.
+FindHomeDirectory | = | Documents/My Games is where Windows players look for their configs. On many PCs Documents syncs to OneDrive, so demos and settings may go traveling.
+GetExePath | ? | Grows its buffer until the path fits, better than trusting MAX_PATH. Then it shrinks the array to n and still reads the terminator behind the end, which works because shrinking doesn't touch memory.
+OpenFile | = | Converts path and mode to UTF-16 for every open. Two tiny allocations against a disk access is no contest, and players named Björn can start the game.
+MoveFile | = | The #undef in front is there because windows.h turns MoveFile into a macro. The replace option is an enum, so nobody overwrites a file by passing the wrong bool.
+RemoveFile | = | Reports success as a bool and throws the reason away. A file that another program holds open looks the same as one that was never there.
+CreateDirectory | = | "Already exists" counts as success, which is what every caller wants. It would also say yes if a plain file has that name, and the next step then fails instead.
+ListDirHandle | = | The find data is allocated separately so that this fits into the Opaque handle. The first flag exists because Windows returns the first entry from the opening call.
+BeginListDir | = | Asks for basic info and large fetches, the fast way to list a folder. An unreadable folder turns into an empty list, not into an error.
+ListDirNext | ? | Returns "." and "..", unlike the unix version, and works only since callers skip dotted names. Stop halfway through a listing and the handle and both buffers leak, as there is no function to end it early.
+FSChangeMonitor | = | The OVERLAPPED and its 16 KB buffer must stay put while Windows writes to them, so living in one heap block is the right call.
+NewFSChangeMonitor | ? | One line ends in a comma instead of a semicolon, so it runs on into the next statement. It compiles to the same thing, by luck. A missing folder returns NULL, which the other two functions accept.
+DeleteFSChangeMonitor | ? | Closes the handles and frees the buffer while a read may still be pending. Windows should be asked to cancel first. In practice this runs when the program quits.
+PollFSChangeMonitor | ? | Ignores the byte count, and zero bytes means "too many changes, I gave up". The old buffer is then read a second time as if it were news. Entries beyond n are dropped as well.
+@ qcommon/platform/unix_fs.cpp
+FindHomeDirectory | + | Honors XDG_DATA_HOME and falls back to ~/.local/share. Doesn't litter the home folder with another dot directory, for which Linux users will be grateful.
+OpenFile | = | fopen with the mode string, since unix takes UTF-8 paths as they are. The allocator goes unused and is there only to match Windows.
+RemoveFile | = | unlink, so it won't remove directories, same as on Windows. Good that both sides agree on that.
+CreateDirectory | = | EEXIST is fine too, just like the Windows one. 0755 lets other users read the folder, normal for a game on a desktop machine.
+ListDirHandle | = | One pointer in a struct, so that both systems share the same Opaque type. Compared with the five fields Windows needs, almost relaxing.
+BeginListDir | = | A failed opendir is stored as NULL, and the next call checks for it. The error is gone by then, so an unreadable folder looks empty.
+ListDirNext | ? | Trusts d_type, which some file systems leave as DT_UNKNOWN, and a symlinked folder isn't DT_DIR either. Both are then treated as files. The variable is named dirent like its type, bold.
+@ qcommon/platform/linux_fs.cpp
+GetExePath | = | readlink doesn't terminate its result and cuts it off silently, and both facts are handled. The growing loop is the same as on Windows, a familiar sight by now.
+MoveFile | ? | Calls renameat2 by number, with a comment blaming an old glibc. On a kernel or file system without it, the EINVAL or ENOSYS branch stops the program, where a plain rename would have done.
+FSChangeMonitor | = | An array of 4096 paths plus a table from watch number to path. inotify watches folders and not trees, so somebody has to keep this list.
+AddInotifyWatchesRecursive | ? | Never compares num_wd_paths with its limit of 4096. The assets have far fewer folders, but point it at the wrong directory and it writes past the array. The comment about trailing slashes is a good one.
+NewFSChangeMonitor | = | Watches every folder that exists at startup. One created later is invisible until a restart, which will puzzle an artist exactly once.
+DeleteFSChangeMonitor | = | Frees each stored path and then the monitor. Closing the descriptor drops all watches by itself, so there is no need to remove them one at a time.
+PollFSChangeMonitor | ? | Takes the capacity n and never uses it, so results is filled for as long as events come. 16 KB of events against 1024 slots at the callers mostly saves it. A queue overflow shows up as watch -1, which isn't handled.
+@ qcommon/platform/macos_fs.cpp
+GetExePath | = | Asks once, grows to the size the system wants, asks again. Two calls and no loop, because this system tells you how much it needs.
+MoveFile | + | RENAME_EXCL makes "don't replace" atomic instead of testing first and renaming after. The same promise as on Linux, kept with the native call.
+NewFSChangeMonitor | = | Returns NULL, and the rest of the interface treats that as "nothing ever changes". Hot reload is simply missing on macOS, without a word in the log.
+DeleteFSChangeMonitor | = | Empty, to match the one that creates nothing. Balanced, in its way.
+PollFSChangeMonitor | = | Always an empty list. A stub that needs no special case in the caller is a decent way to skip a feature.
+unit:qcommon/platform/net | = | A thin coat over sockets that hides handle types, error codes and the difference between select and poll. The unix and Windows files are laid out alike, so you can read them side by side. Shifting handles by one lets a zeroed struct mean "no socket", a small decision that simplifies everything above. The port argument that nobody uses should go.
+@ qcommon/platform/net.h
+UDPOrTCP | + | An enum instead of a bool, so OpenOSSocket says what it opens. The name is as plain as it gets, and there is no question left to ask.
+@ qcommon/platform/windows_net.cpp
+FatalWSA | = | Trims the line break Windows puts behind its messages, one strlen at a time. FatalGLE in windows_sys.cpp is nearly the same function without the trimming, so they could share.
+OSSocketToHandle | + | Adds one, so 0 can mean "no socket" on every system and a memset struct is valid. One line that saves a lot of comparing with INVALID_SOCKET.
+HandleToOSSocket | = | Takes the one off again and Asserts it isn't zero. In public builds a zero handle becomes -1, which the system refuses, so that ends reasonably too.
+InitNetworking | = | WSAStartup with version 2.2, as since 1996. Failing here is fatal, though somebody might want to walk around offline.
+ShutdownNetworking | ? | A failing WSACleanup crashes a program that was about to quit anyway. During shutdown a log line would be the kinder answer.
+OpenOSSocket | ? | Has a port parameter that it never reads, binding happens elsewhere. If the system has IPv6 turned off, socket() fails and the game stops, where running on IPv4 alone would do.
+BindOSSocket | ? | Returns false only if the address isn't available. A port already in use, the classic mistake of starting two servers, ends in a fatal error with a Windows message rather than a hint.
+CloseOSSocket | = | Closing should not fail, so failure is treated as a bug. That finds double closes quickly during development.
+OSSocketMakeNonblocking | = | A separate call instead of an option when opening. Each caller has to remember it, and a forgotten one would freeze a frame.
+OSSocketSetSockOptOne | = | Setting an option to 1 is all this engine ever needs, so the helper does only that. Refreshing not to see a general purpose wrapper.
+OSSocketSend | = | A full buffer returns true with zero bytes sent, a closed connection returns false. Three outcomes in a bool and a count, and the comment that explains it lives in the header.
+OSSocketReceive | = | "Nothing there" and "connection closed politely" both come out as true with zero bytes, so for TCP the caller must know the difference from elsewhere.
+OSSocketListen | = | Quietly accepts a handle of 0, so the caller can listen on IPv4 and IPv6 without checking which exists. The queue length of 8 is a bare number, plenty for map downloads.
+OSSocketAccept | = | Uses 0 for "nobody waiting", the same value as "no socket" everywhere else in here. The conventions fit together, and that takes some care.
+WaitForSockets | ? | select with a TODO to replace it. write_fds is filled even when nobody asked for it, so all sockets would be reported as writeable. The one caller that doesn't ask also passes no results, so it never shows.
+@ qcommon/platform/unix_net.cpp
+InitNetworking | = | Empty, because unix has sockets without a ceremony. The other half of a pair only Windows needs.
+ShutdownNetworking | = | Also empty, sharing a line style with its partner. No cost and no #ifdef in the caller, a fair deal.
+OSSocketToHandle | = | Descriptor 0 is a legal socket on unix if stdin was closed, so the shift by one isn't just for looks here.
+HandleToOSSocket | = | checked_cast back to int, so a damaged handle gets noticed in debug builds. Identical to the Windows version except for the type.
+OpenOSSocket | = | Same unused port as its twin. macOS needs SO_NOSIGPIPE set on each socket and gets it right here, where nobody can forget.
+BindOSSocket | ? | Line for line the Windows logic with errno. EADDRINUSE deserves its own message on a dedicated server more than anywhere else, because there it happens at every hasty restart.
+CloseOSSocket | = | The fatal message says "CloseOSSocket" while all the others name the system call. An EINTR from close is treated as an error too, rare enough to live with.
+OSSocketMakeNonblocking | = | ioctl with FIONBIO instead of the usual two fcntl calls. Works on both Linux and macOS and mirrors the Windows code.
+OSSocketSetSockOptOne | = | Even the char cast that only Windows wants has been copied along. Harmless, and it shows which file came first.
+OSSocketBindToInterface | = | Ties the server to one network device, for machines with several. Linux only, and a wrong name returns false so that the caller can print something sensible.
+OSSocketSend | = | Starts over when a signal interrupts it, which Windows doesn't need. MSG_NOSIGNAL is chosen by a constant at the top, tidier than an #if inside the call.
+OSSocketReceive | = | The retry loop for EINTR is right. Same contract as on Windows, true with zero bytes when nothing is there, so the shared code above needs no cases.
+OSSocketListen | = | A copy of the Windows version down to the 8. The two files could share this through one header, at the cost of being harder to read.
+OSSocketAccept | = | An interruption is reported as "nobody there" and not retried, which is fine since the caller polls again soon. Returned sockets are blocking until told otherwise.
+WaitForSockets | ? | Builds fd_to_socket in a second loop identical to the first one. If a signal interrupts poll it returns without touching results, and a caller that reads them anyway sees whatever was there before.
+unit:qcommon/platform/threads | = | Threads, locks and semaphores in under 300 lines for three systems, each with the native primitive: SRW locks, pthreads, dispatch semaphores. The Opaque wrapper keeps system headers out of the rest of the engine, and compile times will thank it. One function in the Linux file waits for a time that is over fifty years in the past.
+@ qcommon/platform/windows_threads.cpp
+Thread | = | A HANDLE in a struct of its own, so it can't be mixed up with an event or a file. That is the whole purpose, and it is a good one.
+Mutex | + | SRWLOCK, one pointer in size, no cleanup and no kernel object. Much better than the CRITICAL_SECTION or CreateMutex you still find in old engines.
+Semaphore | = | A kernel object, so every signal is a system call. The thread pool hands out big enough jobs for that not to matter.
+ThreadStartData | = | Exists to carry a callback of the engine's own signature through CreateThread. A page of glue for one mismatched return type.
+ThreadWrapper | = | Deletes the start data after the callback returns. Doing it before would be safer for threads that never come back, and there are some.
+NewThread | ? | Uses new, with a comment saying the server list leaks its threads and the usual allocator would notice. Silencing the leak detector is not quite the same as fixing the leak. Honest, though.
+JoinThread | = | Waits forever and closes the handle. A hung thread hangs the shutdown, and at least a debugger will show who it was.
+InitMutex | = | Can't fail on Windows, so there is nothing to check. The unix twin has to test a return value for the same line.
+DeleteMutex | = | Empty because an SRWLOCK owns nothing. Keeping it means unix code doesn't leak when somebody only tests on Windows.
+Lock | = | Always exclusive. The reader part of the reader writer lock is never used, and SRW is still the fastest plain lock Windows offers.
+Unlock | = | Unlocking from another thread is undefined and unchecked. A scoped guard in most callers makes that unlikely.
+InitSemaphore | ? | A maximum count of 8192 without a reason given. Together with how Signal treats a full semaphore, this number is a limit on queued jobs that nobody wrote down.
+DeleteSemaphore | = | Closes the handle and ignores the result, where the Linux version treats a failure as fatal. The two files have different tempers.
+Signal | ? | Ignores ERROR_TOO_MANY_POSTS, and in that case Windows adds none of the n, not just the ones that didn't fit. Jobs would then sit in the queue with nobody woken up. Looks like it needs over 8192 at once.
+Wait | = | Doesn't check the result. With INFINITE only a bad handle can fail, and then this returns at once, so a worker would spin instead of stopping loudly.
+GetCoreCount | = | Counts logical cores of the current processor group, so at most 64. The thread pool subtracts one and has its own cap, so the number is only advice.
+@ qcommon/platform/unix_threads.cpp
+Thread | = | Wraps pthread_t, which is a pointer on macOS and a number on Linux. A struct around it means that nobody outside ever learns which.
+Mutex | = | A default pthread mutex: not recursive, and on Linux a deadlock if you lock it twice. Same behavior as the Windows one, so bugs show on both.
+ThreadStartData | = | Copied from the Windows file, comments and all. Two fields aren't worth a shared header, but the copies will wander apart some day.
+ThreadWrapper | = | Differs from the Windows version only in the return type. Threads get no name here, so in a debugger they are all just numbers.
+TryPthread | + | pthread functions return the error instead of setting errno, a classic trap. This helper gets it right once, and all callers become one-liners with a readable message.
+NewThread | = | Default stack size, which is 8 MB on Linux, half a megabyte on macOS and one on Windows. Code that is deep on the stack should be tried on a Mac.
+JoinThread | = | Fails loudly on a bad join, unlike Windows, which returns as if all went well. If you have a threading bug, run it here first.
+InitMutex | = | Attribute NULL, so no error checking type even in debug builds. PTHREAD_MUTEX_ERRORCHECK there would catch double locks for free.
+DeleteMutex | = | Destroying a locked mutex reports EBUSY on Linux, and TryPthread makes that fatal. A free test for sloppy shutdown order.
+Lock | = | Checks the result of every single lock. It costs one compare and has probably never fired, and it is still the right habit.
+Unlock | = | Same treatment on the way out. With a default mutex most mistakes return 0 anyway, so the check promises a little more than it can deliver.
+GetCoreCount | = | Online cores, not the ones a container is allowed to use. On a rented server with 64 cores and a limit of 2, the pool will be too optimistic.
+@ qcommon/platform/linux_threads.cpp
+Semaphore | = | An unnamed POSIX semaphore, no kernel object until somebody has to wait. macOS never implemented these, hence the file of its own.
+InitSemaphore | = | Shared between threads and starting at zero, as the two bare zeros in the call would like to tell you.
+DeleteSemaphore | = | Checks sem_destroy, though it hardly ever reports anything useful. Destroying it while somebody waits is undefined and goes unnoticed.
+Signal | = | Posts n times in a loop because POSIX has no batch version. Waking 15 workers takes 15 calls, still cheaper than the jobs they wake up for.
+Wait | ! | The timed version passes timeout_seconds as is, but sem_timedwait wants a clock time, so 1 means January 1970. It returns at once, and the hang detector of public Linux servers spins on a whole core.
+@ qcommon/platform/macos_threads.cpp
+Semaphore | = | Grand Central Dispatch's semaphore, the usual way out because sem_init on macOS always fails. A comment about that would save the next porter an hour.
+InitSemaphore | = | Creates it at zero. dispatch objects crash if released below their starting value, so zero is the only safe number to begin with.
+DeleteSemaphore | = | dispatch_release does the job outside of Objective-C. No result to check, for once.
+Signal | = | One call per count, like Linux. The return value would tell whether a thread woke up, and nobody needs to know.
+Wait | = | Waits forever and can't be interrupted, so no loop is needed. There is no timeout version here, since only Linux servers have the hang detector.
+unit:qcommon/platform/sys | = | What was left over after files, sockets and threads moved out: one init call, one fatal error helper and a memory meter. The Windows side does something, the unix side politely does nothing. Returning Optional from the memory query is the right idea, because the caller can tell "unknown" apart from "zero percent" and has a plan for it.
+@ qcommon/platform/windows_sys.cpp
+FatalGLE | ? | Puts the system's own message and the number into the report, which support will be happy about. The text ends in a line break that lands before the number. FatalWSA next door shows how to trim it.
+Sys_Init | = | Switches console output to UTF-8. Input is still read in the old OEM code page and converted by hand in windows_console.cpp, so only half of the console made it to this century.
+SystemMemoryUsagePercent | = | Memory of the whole machine, not of the game. Used to stop the profiler before a developer's PC starts swapping, a problem you only solve after having had it.
+@ qcommon/platform/unix_sys.cpp
+Sys_Init | = | Nothing to set up, terminals here speak UTF-8. The function exists so that main doesn't have to ask what it runs on.
+SystemMemoryUsagePercent | = | Always "don't know", and the caller then goes by a ten minute limit instead. An honest stub is better than a made up number.
+unit:qcommon/platform/time | = | Calendar time and sleeping. Frame timing lives elsewhere, which is a good separation. The two files are the same apart from localtime_s against localtime_r with swapped arguments and the sleep call, so one shared file with a tiny difference would do. Everything here is local time, and not every caller seems to know.
+@ qcommon/platform/windows_time.cpp
+Sys_Sleep | ? | Sleep( 1 ) can take 15 ms if nobody raised the timer resolution. The client sleeps here to hold its frame limit, so the limiter is only as smooth as Windows feels like that day.
+FormatTimestamp | = | Local time through strftime, returning false if the buffer is too small. The result of localtime_s goes unchecked, so a broken timestamp formats whatever is in the struct.
+FormatCurrentTime | ? | Gives local time. The log in common.cpp asks for a format that ends in "Z", which claims UTC, so log times are off by the time zone. Harmless until two logs have to be compared.
+GetDayID | + | Year times 1000 plus day of the year, a number that changes at local midnight. The menu uses it as a random seed, so everybody gets the same surprise all day. Charming and three lines long.
+@ qcommon/platform/unix_time.cpp
+Sys_Sleep | = | usleep in microseconds, marked obsolete by POSIX and working everywhere. Accurate enough, but a signal can cut it short.
+FormatTimestamp | = | The same lines as on Windows with localtime_r, whose arguments are the other way round. That swap is the one reason for this copy.
+FormatCurrentTime | = | One line that calls its neighbor with the current time. Identical in both files, and a candidate for the shared code above them.
+GetDayID | = | Matches the Windows version digit for digit, so players on both systems roll the same daily seed, as long as they share a time zone.
+unit:qcommon/platform/console | ? | Reading commands typed into a dedicated server's window. Unix gets away with one read call, since the terminal does the editing. Windows does it all by hand, one key event at a time, with code that has hardly changed since the nineties. It assumes a real console with a person in front of it, which is not how most servers are run today.
+@ qcommon/platform/windows_console.cpp
+hinput | = | Fetched on first use and kept. A NULL check decides whether to fetch, and a process without a console gets NULL each time, so it asks over and over.
+houtput | = | Used only to echo what is typed, because the raw events skip Windows' own echo. Two globals for what could be two static locals.
+console_text | = | 256 characters of unfinished command line. It has to outlive the call, because a line arrives over many frames.
+console_textlen | = | A signed int compared with a sizeof, so the compiler gets to complain about it. Resetting this is what clears the line.
+OEM_to_utf8 | ? | Through UTF-16 with a static result buffer. Reading wide characters in the first place would remove this function and keep letters the old code page doesn't have.
+Sys_ConsoleInput | ? | With redirected input GetNumberOfConsoleInputEvents fails, and the server quits with a fatal error instead of running without a console. Keys count when released, so holding one types a single letter.
+@ qcommon/platform/unix_console.cpp
+stdin_active | + | Set to false at end of file so that a server started with < /dev/null doesn't spin on it. The message tells the admin why the console went quiet. This is the case Windows lacks.
+Sys_ConsoleInput | ? | Cuts off the last character on the assumption that it is a line break. A piped script without a final newline loses a letter, and two lines arriving in one read become one odd command.
+unit:qcommon/platform/windows_text | + | The two conversions between UTF-8 and UTF-16 that let the rest of the engine forget Windows speaks another dialect. Ask for the length, allocate, convert: thirty lines, used by every file function. That there is one place for it, with an allocator passed in, is worth more than any cleverness. Handling of broken input is left to Asserts.
+@ qcommon/platform/windows_utf8.cpp
+UTF8ToWide | = | Passing -1 includes the terminator in the length, so nothing has to be added by hand. Invalid bytes turn into replacement characters rather than an error, and the file is then simply not found.
+WideToUTF8 | ? | An empty string has length 0, just like a failed conversion, so the Assert fires for harmless input. The overload with a length is there for change notifications, which come without a terminator.
+sub:p_all | = | A platform layer the way it should be cut: one small interface, one file per system, no #ifdef in the engine above, and modern primitives underneath. Reading it takes an hour. Quality follows usage: file access and locks get used daily and are solid, while the file watchers, the Windows server console and the Linux timed wait have clearly had fewer eyes on them. Some small functions exist twice word for word, a price worth paying for files you can read alone.

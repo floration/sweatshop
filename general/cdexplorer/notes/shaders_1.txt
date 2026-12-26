@@ -1,0 +1,139 @@
+; shaders: s_world, s_post
+sub:s_world | = | A small forward renderer: one uber shader, a depth prepass, a procedural sky and two hull or mask passes. The pieces are short and cheap, and the pull-style buffers keep them free of binding noise. The weak spots are at the seams: the outline hull skips the model rotation, and the sky fog still uses a depth value from before the switch to inverted depth.
+
+unit:client/renderer/hlsl/standard | = | One uber shader for world, models and viewmodels, split by seven defines. It stays readable because decals, lights and shadows live in includes. The lighting constants are stacked by hand (three separate "times 0.5 plus 0.5" steps), so nobody can say what the ambient level is without working it out: it is 0.25 for the world. The VERTEX_COLORS path is never switched on.
+@ client/renderer/hlsl/standard.hlsl
+DrawCallPushConstants | + | Three GPU addresses and nothing else. No descriptor sets per draw, the pose costs nothing when unused, and the order is the only contract with the C++ side.
+u_DrawCall | = | Push constant holding pointers, so each fragment does a memory read for material_color. Fine here; a color passed down from the vertex stage would save the fetch.
+VertexInput | ? | VERTEX_COLORS is not defined by any variant or build script, although gltf_pnuc meshes are declared for this shader. Models with vertex colors load them and then draw without them.
+VertexOutput | = | Carries uv even for TEXTURELESS, set to zero, so the fragment code needs no second path. One wasted interpolator is a fair price for that.
+VertexMain | + | Normals go through the cofactor matrix with a sign fix from the determinant, so mirrored and unevenly scaled models light correctly. Most engines this size get that wrong.
+FragmentOutput | = | A whole R8 target for one bit of "this surface is curved". Cheap enough, and seven bits are left for the next post effect that needs a flag.
+FragmentMain | ? | Dynamic lights are added before the shadow factor is applied, so a rocket flash in sun shadow is half as bright. The curved mask is also taken after decals bend the normal, so blood can thin out edge lines.
+
+unit:client/renderer/hlsl/depth_only | + | Position in, depth out, with skinning as the only option, shared by the prepass and the shadow maps. As small as it can be. The one thing to watch is that its position math must match standard.hlsl closely, because the prepass depends on both giving the same depth.
+@ client/renderer/hlsl/depth_only.hlsl
+u_View | = | The same slot holds the camera view or a shadow cascade view, which is why one shader can serve both passes.
+DrawCallPushConstants | = | The pose pointer is declared even for unskinned variants. write_silhouette_mask hides the same field behind an ifdef; either is fine, but picking one would be nicer.
+u_DrawCall | = | Two pointers per draw. With this many shadow draws, keeping it at 16 bytes is worth something.
+VertexInput | = | Only position, plus joints when skinned. Works well with the split vertex streams, since normals and uvs never get fetched.
+VertexMain | ? | Skins the point and then transforms it, while standard.hlsl multiplies the matrices first. The two can differ in the last bit, which matters if a skinned model is ever drawn against an equal depth test.
+FragmentMain | = | Empty on purpose. A pipeline with no fragment stage at all would do the same for less, but then the shader loader needs a special case.
+
+unit:client/renderer/hlsl/skybox | ? | Moving clouds from four noise lookups, no cubemap, tiny download. It looks good for the money. The void fade is the broken part: it asks for "infinity" with a depth that now means one unit from the camera, so the sky below the map does not fade by direction any more. All colors and speeds are baked in, so every map has the same sky.
+@ client/renderer/hlsl/skybox.hlsl
+u_View | = | Uses the sun direction and the inverse matrices from the main view, so the sky needs no uniforms of its own.
+u_Time | = | A one-float structured buffer. Heavy machinery for a float, but consistent with everything else, and the clock is reset after about an hour to keep precision.
+u_RGBNoise | = | Only the red channel is read, four times per pixel. Sampling once and using other channels for some octaves would save fetches.
+u_BlueNoise | + | Dithering the sky is the right call: a slow dark gradient is where 8 bit color bands the most.
+u_StandardSampler | = | One wrapping, filtering sampler shared by both noise textures. The value noise depends on the filtering, so swapping in a point sampler would turn clouds into blocks.
+VertexInput | = | A float4 so the cube corners can carry w = 0, which puts the sky at infinity without touching the view matrix. Neat trick.
+VertexOutput | = | world_position is really a direction, since w is 0. A better name would stop someone from subtracting the camera from it.
+VertexMain | + | Transforms a point at infinity and leans on the epsilon in the projection matrix to land just in front of the cleared depth. Few lines, no depth hacks.
+value | = | Smooth value noise by bending the texture coordinate and letting the bilinear filter do the blend. One fetch instead of four, at the cost of depending on a 256 pixel texture.
+FragmentMain | = | Four octaves, each warped by the last, with magic numbers everywhere (66.6, 2.2, 4 and 7). The horizon divide by z is saved by the two smoothstep masks. smoothstep( 30, 0 ) is reversed, which the spec leaves undefined.
+
+unit:client/renderer/hlsl/outline | ? | The classic inverted hull: draw the model again, swollen, back faces only. Cheap and good for reading players at a distance, and the C++ side scales the height with distance. But the swelling happens along normals that were never rotated into the world, so the outline is uneven and changes as the player turns.
+@ client/renderer/hlsl/outline.hlsl
+DrawCallPushConstants | = | Outline settings sit between transform and pose, so the pose slot moves compared with standard.hlsl. Correct as bound today, easy to trip over when copying code.
+u_DrawCall | = | The fragment stage reads the outline block through the pointer twice for one color. The compiler merges that, so it is only noise for the reader.
+VertexInput | = | Needs normals on top of position, and relies on them being smooth: at a hard edge the hull splits and the outline shows gaps.
+VertexOutput | = | world_position is only here so the void fade can use its height. One float would be enough.
+VertexMain | ! | The offset adds the normal in model space to a world space position. Models get a Y-up to Z-up turn plus the player yaw, so the hull is pushed the wrong way: thick on one side, missing on another, changing as they turn.
+FragmentMain | = | Flat color with the void fade and no distance fog, which matches the models it wraps.
+
+unit:client/renderer/hlsl/write_silhouette_mask | + | Draws team mates and the bomb as flat color into a mask with no depth test, so they show through walls. Simple approach, one draw per mesh, and the edge finding is left to a later pass. It is a copy of depth_only.hlsl with a color, and could be a variant of it.
+@ client/renderer/hlsl/write_silhouette_mask.hlsl
+u_View | = | The normal camera view, so the mask lines up with the image pixel for pixel.
+DrawCallPushConstants | = | The pose pointer is compiled out when unskinned, so the struct really changes size between variants. The other shaders just leave the field unused.
+u_DrawCall | = | The color sits before the pose, so both variants find it at the same offset. Quietly important.
+VertexInput | = | Identical to the one in depth_only.hlsl. A shared include for "position plus joints" would remove two copies.
+VertexMain | = | Same skin, model, view, projection chain as depth_only.hlsl, copied. No harm until one of them gets changed.
+FragmentMain | = | Returns a linear color into an sRGB target, which encodes it for free. Remember that when reading it back: the sampler already undoes it.
+
+sub:s_post | ? | Cheap full screen passes with a strong look, but this group shows the scars of the move to the new backend. The color grading pass is switched off in C++, the edge pass is bound to the wrong view so its fades do nothing, and the silhouette pass decodes sRGB twice. All three are small fixes. The edge detector itself is a clever one.
+
+unit:client/renderer/hlsl/postprocess_world_gbuffer | ? | Edge lines from depth alone. A second difference of inverted depth is zero on any flat plane, so walls stay clean at every angle, which is a lovely property. The fades that should soften those lines in fog and in the void do not work: the pass gets the 2D view, whose inverse projection is the identity. With MSAA it also runs per sample, four loads each.
+@ client/renderer/hlsl/postprocess_world_gbuffer.hlsl
+u_View | ? | The pass binds ortho_view_uniforms here. viewport_size is right, but near_clip is -1 and both inverse matrices are identity, so anything that rebuilds a world position gets nonsense.
+u_OutlineColor | = | A single dark gray from C++, already linear. Making it a uniform instead of a constant was free and lets maps tint it one day.
+u_DepthTexture | = | Multisampled depth read without a resolve. That is what keeps the lines antialiased, and what makes this pass scale with the sample count.
+u_CurvedSurfaceMask | = | Read per sample too, although the value rarely differs inside a pixel. Consistent with the depth, so leave it.
+ClampedTextureLoadMaybeMSAA | + | Two overloads hide the MSAA difference, so the main function is written once. The unused sample_index in the plain version is the small price.
+u_DepthTexture#2 | = | Same name and slot as the MSAA one, different type. Only one exists per compile, so the C++ bindings do not have to care.
+u_CurvedSurfaceMask#2 | = | Integer texture, so it can only be loaded and never filtered. Right choice for flags.
+VertexInput | = | A position for a full screen triangle that comes from a real vertex buffer. SV_VertexID could build it with no buffer at all.
+VertexOutput | = | A struct around one position. The newer post shaders return a bare float4 and are easier to read for it.
+VertexMain | = | Passes clip space straight through. Three post shaders have their own copy of these four lines.
+LinearizeDepth | ! | near / ( 1 - ndc ) is the formula for normal depth, but the engine clears to 0 and stores near / distance. It should divide by ndc. With near_clip at -1 from the 2D view the result is about -1 for everything far away.
+EdgeDetect | + | Weights 4, -2, -1, -1 on a triangle of neighbors cancel exactly on a plane, so a floor at a grazing angle gives no false lines. Three extra samples instead of the usual four or eight.
+FragmentMain | ! | Runs with the 2D view bound, so FogAlpha sees a distance near -1 and the void fade sees a height between 0 and 1. Edge lines never fade: walls that sank into fog or the void still have crisp gray outlines.
+
+unit:client/renderer/hlsl/postprocess_silhouette_mask | ? | Finds edges in the silhouette mask with three samples and blends them on top. Small and quick, and drawing only the edge keeps players visible behind it. The line is one pixel wide at every resolution, so it gets hard to see at 4K, and team colors come out darker than set because sRGB is decoded twice.
+@ client/renderer/hlsl/postprocess_silhouette_mask.hlsl
+u_SilhouetteMask | ? | An sRGB texture, so every load already returns linear values. Nothing here says that, and the shader below gets it wrong.
+VertexInput | = | Same float3 as the gbuffer pass. Harmless repetition.
+VertexOutput | = | Exists only to hold SV_Position. Could go, like in srgb.hlsl.
+VertexMain | = | Full screen pass-through. Belongs in an include with its twins.
+FragmentMain | ! | The mask is an sRGB target, so the load gives linear color, and then sRGBToLinear runs again. A half bright channel ends at about a fifth, so team colors look dark and oversaturated. White hides the bug.
+
+unit:client/renderer/hlsl/postprocess_preui | ? | Exposure, saturation, contrast, vignette and zoom blur. None of it runs: SubmitPostprocessPreuiPass returns on its first line, so the brightness and gamma settings have no effect right now. The grading is pasted Photoshop math with six-way branches, and the blur takes 16 samples even at strength zero. Worth cutting down before it is switched back on.
+@ client/renderer/hlsl/postprocess_preui.hlsl
+u_View | = | Only viewport_size is used, so the 2D view is fine here, unlike in the gbuffer pass.
+u_Postprocess | = | Seven named floats straight from cvars. Easy to tweak live, which is how grading should be done.
+u_Framebuffer | = | Sampled with filtering 16 times per pixel by the blur. That read is nearly the whole cost of this pass.
+u_RGBNoise | ? | Bound in C++ and never sampled in this shader. Looks like a leftover from the grain that IGNDither replaced.
+u_StandardSampler | ? | A wrapping sampler on the framebuffer. The blur saturates its coordinate, but bilinear filtering right at the border can still pull in the opposite edge.
+VertexMain | + | One line, no struct. This is how the other full screen shaders should look.
+minc | = | Smallest channel. Fine as a helper; min of three is not built into HLSL.
+maxc | = | The twin of minc. Both get called several times on the same color, which the compiler sorts out.
+ExposureLuminance | ? | Uses the old 0.299, 0.587, 0.114 weights, while ColorCorrection in the same file uses 0.2125, 0.7154, 0.0721. Two ideas of brightness in one formula will shift hues.
+ExposureSaturation | = | Max minus min, the Photoshop definition. Correct partner for ExposureSetSaturation.
+ExposureClipColor | = | Pulls out of range colors back toward their own brightness instead of clamping, which keeps the hue. The divisions are safe because each sits behind its own range check.
+ExposureSetLuminance | = | Shift, then clip. Straight from the blend mode formulas, and fine at one line.
+ExposureSetSaturation | ? | Six branches for the channel order, chosen with float equality. It works since the values are copies, but ( c - cmin ) * s / cDiff does the same for all three channels in one line.
+ExposureRamp | ? | The 0.9332 and the double log are unexplained. It maps a slider to a gamma exponent and gives 1 at the middle, but nobody will dare touch it without the source it came from.
+ColorCorrection | ? | Mixes a screen blend, a hue-preserving set and a contrast step around the gamma value itself. With neutral settings it is close to a no-op, but not exactly one, so the default image is slightly altered.
+radialBlur | ? | Always takes 16 samples, even when radial_blur is 0 and all of them hit the same pixel. A branch on the uniform would make the common case one fetch.
+IGNDither | + | Interleaved gradient noise in one line with no texture. Good pattern for hiding banding, and nicer than a noise fetch.
+Vignette | + | Dithers the distance before darkening, so the slow falloff does not show rings. The kind of detail most vignettes forget. It is round in uv space, so it is an oval on screen.
+FragmentMain | = | Blur, grade, vignette, in the right order. The vertical flow makes it easy to turn one of them off while testing.
+
+unit:client/renderer/hlsl/postprocess | = | Damage glitch and the CRT look for spectating, borrowed from shader sites and tuned by hand; the original values are still in the comments, which helps. It always runs in full: with both amounts at zero every pixel still pays two noise fetches, three framebuffer reads and several sines to output the image unchanged. An early out would be easy.
+@ client/renderer/hlsl/postprocess.hlsl
+u_View | = | Used for viewport_size alone. SV_Position over texture dimensions would work without it.
+u_Postprocess | = | Time, damage and crt. The clock is reset now and then on the C++ side, which matters because this shader multiplies it by 2236 before frac.
+u_Framebuffer | = | Read three times at slightly different places, one per color channel, and usually at the same place because the effect is off.
+u_RGBNoise | = | Drives the glitch pattern. The 64 in the lookup means the pattern repeats often, but nobody studies it while dying.
+u_StandardSampler | ? | Wraps, so shifted red, green or blue samples near the border come from the other side of the screen. In a glitch effect that passes as style.
+VertexMain | = | Clip space pass-through again. Fourth copy, though at least the short version.
+SPEED | = | A quarter of the original 0.1, noted next to it. Keeping the old values as comments is a cheap undo.
+ABERRATION | = | Left at 1.0, so today it only names a place to turn. Used in both branches of glitch, as it should be.
+STRENGTH | ? | A second global multiplier at 1.0 on top of the damage amount. One of the two could go.
+MPEG_BLOCKSIZE | = | 4 pixels instead of 16. In pixels, not in screen fraction, so the blocks look half as large at 4K as at 1080p.
+MPEG_OFFSET | = | How far glitched blocks jump. Then scaled again by 0.1, 0.2 and 0.125 in the code, so the real numbers are hidden there.
+MPEG_INTERLEAVE | ? | Does two jobs: the height of the colored stripes and how bright they are. Making the stripes taller also makes them glow more.
+MPEG_BLOCKS | = | Chance of a broken block, halved from the source. Damage scales it, so light hits stay readable.
+MPEG_BLOCK_LUMA | = | Fraction of the broken blocks that lose color. At 0.1 of 0.1 it is rare enough that few players will ever notice it.
+MPEG_BLOCK_INTERLEAVE | = | Same value as the original. Compared against the same noise channel as the luma loss, so gray blocks always get stripes too.
+MPEG_LINES | = | Turned down from 0.7. Whole broken lines hurt aiming far more than blocks, so this was the right knob to lower.
+MPEG_LINE_DISCOLOR | ? | Called discolor, but it paints the line black. At 1.0 it hits as many lines as the threshold allows, just on another noise channel.
+MPEG_LINE_INTERLEAVE | = | Unchanged from the source. Stripes on the lines that survived the blackout.
+LENS_DISTORT | = | The sign was flipped from the original -1.0, so the image bulges the other way. Scaled by damage, so it eases back to flat.
+lensDistort | = | Pushes points out by radius squared, then rescales so the corners stay in frame. The step at the end leaves off-screen points alone, which matters when the CRT bend ran first.
+noise | = | A wrapper that saves typing the sampler. Fine.
+fnoise | ? | The famous sin hash. It gives different patterns on different GPUs and gets blocky with large inputs. Good enough for screen fuzz, not for anything that must match.
+float4pow | = | Raises rgb and leaves w alone, because glitch uses w as a separate switch. The name does not hint at that.
+interleave | = | Picks red, green or blue by row with two ifs. A color of 8 blows the pixel out on purpose.
+glitch | ? | Two noise reads and three framebuffer reads for every pixel of every frame, also with amount 0, when the result is the plain image. The variable names are good, the cost check is missing.
+roundBox | + | Standard rounded box distance. Used for both the picture edge and the bezel, so the two always agree.
+crt_on_screen | = | Turns the distance into a soft 0 to 1 mask. The 150 makes the edge soft in uv, so it is wider on bigger screens.
+crtDistort | = | Bends each axis by the other one squared, a cheap fake of tube glass. x is changed before y uses it, so the curve is not quite symmetric; nobody will see it.
+crtEffect | ? | Banding, scanlines and a lit bezel. A lerp with weight 0.0 and a commented-out return are debris. The last line ignores amount, which is only safe because nothing lands off screen when crt is 0.
+FragmentMain | = | Distort first, then sample, then paint the tube on top. Correct order, and the only place where the two effects meet.
+
+unit:client/renderer/hlsl/srgb | = | The last step when the swapchain is 10 bit without automatic sRGB. The conversion itself is exact. The catch is upstream: the images before it hold linear light in 10 bits, which leaves about ten steps for the darkest tenth of the range. In a game this dark that means banding, and the dither is what hides it.
+@ client/renderer/hlsl/srgb.hlsl
+u_Framebuffer | = | Read with Load, no sampler. Right for a one to one copy.
+VertexMain | = | Same two-line pass-through as postprocess.hlsl. Good size for it.
+FragmentMain | + | One load, one exact curve, no filtering. This is the spot where a last dither would do the most good, right before going back to few bits.

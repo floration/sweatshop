@@ -1,0 +1,90 @@
+; server, first half: sub:v_run
+sub:v_run | = | The part that keeps the server alive: boot, frame loop, map start, operator commands. The frame loop is short and readable and the hang detector is a good idea. The weak spot is SV_Map, which still acts like a level change that keeps clients connected, while every caller now forces a full restart. Half of its steps run on freshly zeroed clients, and nobody has cleaned up since.
+unit:server/sv_main | + | One loop you can follow from top to bottom: timeouts, packets, game frame, snapshots, demo, heartbeat. Snapshot rate and simulation rate are kept apart on purpose. The cvar list and SV_Init are plain. The fragile bit is SV_RunGameFrame, where three clocks (accTime, gametime, nextSnapTime) have to agree and only mostly do.
+@ server/sv_main.cpp
+sv_initialized | = | Guards SV_Shutdown against running twice. Easy to confuse with svs.initialized, which means a game is running; two flags with one name and two meanings.
+sv_port | = | One number for both the UDP game socket and the TCP download server, so an operator opens one port and gets both. Nice touch.
+sv_interface | = | Bind address, Linux only by flag. Empty means all interfaces, which is the default you want on a rented box.
+sv_downloadurl | = | Doubles as an off switch: set it and InitWebServer does not start at all. Sensible, but only the code tells you.
+sv_timeout | = | 15 seconds, in seconds, read as a float by SV_CheckTimeouts. Not archived, so a changed value is gone after a restart unless it is in the config.
+sv_maxclients | = | Clamped in SV_Init and then checked again in SV_InitGame with a different fix (the default instead of the nearest limit). One of the two is enough.
+sv_showChallenge | = | Debug print switch for one line in SVC_GetChallenge. A whole cvar for that is generous, but it costs nothing.
+sv_showInfoQueries | = | Logs server browser queries. Useful for the ten minutes when your server does not show up in the list.
+sv_hostname | = | Goes out in the serverdata message and in the info replies. Default is the application name plus server, so an unconfigured server is at least recognizable.
+sv_public | + | Defaults to on only for public dedicated builds, so a developer running a debug build never lands in the real server list by accident.
+sv_defaultmap | = | Only used once, at dedicated server start. If the map is missing the server quits with a Fatal, which beats idling without a map.
+sv_iplimit | = | 3 players per address. The check multiplies it by 2 because a zombie slot counts half, a trick that deserves a comment next to the number.
+sv_debug_serverCmd | = | Old Warsow netcode tracing. Prints every resent reliable command, so expect a wall of text the moment a client lags.
+sv_demodir | ? | Subfolder under demos, default server. An empty string quietly means demos itself; GetDemoDir handles it, and it is the only place that knows.
+SV_CalcPings | = | Averages the best sample with the mean of up to 16, which hides spikes on the scoreboard. A plain median would say what it means; this has to be explained.
+SV_ProcessPacket | ? | Reads and throws away three header fields by hand to get back to the payload. The same layout is spelled out in SV_ReadPackets, so a header change needs both.
+SV_ReadPackets | + | Finds the client by session id, not by address, and then updates remoteAddress. A player whose router changes the port in the middle of a match just keeps playing.
+SV_CheckTimeouts | = | Two rules in one loop: zombies expire after 2 seconds, silent clients after sv_timeout. Bots get their timer refreshed so nothing else has to special-case them.
+SV_RunGameFrame | ? | Uses the socket wait as frame sleep, which is neat. But after a hitch accTime is cut to one frame while svs.gametime keeps the real time, so level.time and gametime drift apart for good.
+SV_Frame | + | Good order: read input, simulate, send, record, clean up. The RNG is reseeded from the system every frame, which makes it unpredictable but also means no frame can ever be replayed.
+SV_Init | = | Long but linear. 32 MB frame arena up front, cvars, limits, first map. pps and fps are local constants with a static_assert, so the tick rate is not an operator setting.
+SV_Shutdown | = | Undoes SV_Init in the right order. The master server list and cvars stay, which is fine because the process ends right after.
+unit:server/server | = | Two very different things share this box: server.cpp is the tidy main of the dedicated server (test runner, hang detector, loop), server.h is the header everybody includes. The header shows its age: comments about limits that have changed, two declarations without a body, and a client struct so large that every connection is measured in megabytes of snapshots.
+@ server/server.cpp
+CL_Init | = | Empty stub so the shared startup code links without a client. Cheaper than an ifdef at every call site, and the linker complains if one is missing.
+CL_Shutdown | = | Counterpart stub. Qcommon_Shutdown can call it blindly on both builds.
+CL_Frame | = | Lets Qcommon_Frame run client and server in one line. The dedicated server pays for one empty call per frame.
+CL_Disconnect | = | SV_InitGame calls this before starting a game. With no client there is nobody to disconnect, so nothing to do.
+CL_DemoPlaying | = | Always false here. The cheat cvar check asks this question, which is why the server needs an answer at all.
+Con_Print | = | The in-game console sink. On a dedicated server printf has already done the job, so dropping the text is right.
+InitKeys | = | Keyboard bindings for a program without a keyboard. Stub, as it should be.
+ShutdownKeys | = | Pairs with InitKeys. Seven empty functions is a fair price for one shared startup path.
+RunTests | + | A test framework in 35 lines: prints slow tests, colors failures, and with --testdbg breaks and reruns the failing one under the debugger. Everything you need, nothing to install.
+hang_detector_thread | = | Exists only in public Linux builds. A Windows server that hangs stays hung until someone notices.
+hang_detector_shutdown_semaphore | + | Used as an interruptible sleep: the thread wakes once a second to look, or at once when the server quits. Better than a sleep and a flag.
+hang_time | = | Atomic heartbeat stamped after each frame. Holds milliseconds since start, not a duration, so last_frame_time would be a better name.
+HangDetector | + | Ten seconds without a frame and it raises SIGQUIT, so you get a core dump of the hang itself instead of a silent restart. Great trick for a server nobody is watching.
+main | = | Flat and readable. It busy-spins until the millisecond clock moves, but the real sleep happens in the socket wait. Tests are compiled out of reach in public builds.
+@ server/server.h
+ginfo_t | ? | Glue between engine and game from when they were separate modules. Both live in one binary now, so these four fields just copy game and svs.
+server_t | = | Everything that belongs to one map, wiped with a single memset in SV_SpawnServer. That is a good rule. The comment on nextSnapTime describes a formula nobody uses anymore.
+client_snapshot_t | ? | Every snapshot holds a player state for all MAX_CLIENTS, but only the demo client with multipov fills more than ps[0]. Normal players carry the empty ones along.
+game_command_t | = | A string plus the frame it belongs to, so the client can run it at the right moment. 1 KB fixed per entry, no allocation.
+client_t | ? | Easy to memset, expensive to look at: 64 reliable and 64 game commands of 1 KB each plus all kept snapshots. challenge and lastconnect are written once and never read.
+challenge_t | = | Address, number, time. time is a raw int64_t from Sys_Milliseconds, while most of the newer code uses the Time type for this.
+client_entities_t | ? | One ring buffer shared by all clients. It is sized for 64 entities per snapshot, and the comment calls that a guess; a busier map wraps earlier than the bookkeeping expects.
+server_static_t | = | What survives a map: clock, arena, socket, clients. Clear split from server_t. Not much really survives though, since each map command restarts the whole game.
+server_constant_t | ? | Called constant, but nextHeartbeat changes every five minutes. gameFrameTime is computed at startup and read by nobody; the real 16 ms sits in SV_RunGameFrame.
+unit:server/sv_init | ? | Brings a game up and takes it down. SV_InitGame and SV_ShutdownGame mirror each other well enough. SV_Map is the odd one: dropping bots, resetting client states and broadcasting changing and reconnect date from a time when clients stayed connected. Today a map change tears everything down first, so most of that runs on empty slots.
+@ server/sv_init.cpp
+svc | = | Settings that outlive a game. The comment says truly persistent, and it is: only SV_Init clears it.
+svs | = | The big global. Every server file reaches into it directly, which is honest for a program that only ever runs one server.
+sv | = | State of the current map. Note that sv.state is mirrored by Com_SetServerState, so there are two copies to keep equal.
+SV_CreateBaseline | = | Copies the settled entities so later updates only send differences. Starts at 1 because entity 0 is the world and never moves.
+SV_SpawnServer | ? | devmap forces sv_cheats to 1 and nothing ever sets it back, so a later plain map still runs with cheats on. Running two frames to let doors and items settle is a good habit.
+SV_InitGame | ? | Reloads every .glb model and restarts the web server on each map command, because a map change is a full restart. Costs seconds of dead time that keeping them would save.
+SV_FinalMessage | ? | Sends one shared tmpMessage twice in case a packet is lost. The first send compresses it in place, so the second one tries to compress compressed data. Works, by luck of zstd not gaining more.
+SV_ShutdownGame | ! | Frees svs.clients without setting it to NULL. After a listen server host disconnects, typing status passes the check for no server and walks through freed memory. sv.state also stays at ss_game.
+SV_Map | ? | Both callers arrive with sv.state at ss_dead, so SV_InitGame always starts from scratch. The bot loop, the client state loop and both broadcasts then work on empty slots. Delete or revive.
+unit:server/sv_ccmds | = | Seven console commands and their registration. Small enough to read in a minute. The add and remove lists have to be kept in step by hand, and status is the only place that shows an operator who is connected, so it deserves better than a score column that is always zero.
+@ server/sv_ccmds.cpp
+SV_Map_f | = | Checks that the map file exists before killing the running game, so a typo costs nothing. Setting sv.state to ss_dead here is what silently turns every map change into a full restart.
+SV_Status_f | ? | The score column prints client->frags, and nothing in the game ever writes frags. Everybody has 0. The real score is in gameState.players.
+SV_Heartbeat_f | = | Just moves the next heartbeat to now and lets the frame loop do the work. No second code path, which is exactly right.
+SV_InitOperatorCommands | = | Small lambdas wrap functions with other signatures. serverrecordpurge only exists on dedicated servers, matching the check inside SV_DeleteOldDemos.
+SV_ShutdownOperatorCommands | ? | Repeats the command names from the init function. One table with name and callback would make it impossible to forget one.
+unit:server/platform/server | = | The few lines that differ between Windows and Unix. The Unix side turns Ctrl+C and SIGTERM into a clean shutdown with a goodbye to the players. The Windows side has empty bodies, so closing the console window just kills the server. Dedicated servers mostly run on Linux, so that is a fair choice, but SetConsoleCtrlHandler is ten lines.
+@ server/platform/windows_server.cpp
+is_dedicated_server | + | A link-time constant instead of a macro: shared code uses a normal if, both sides always compile, and only one value is ever linked in.
+ShowErrorMessage | = | printf instead of a message box, so a crashed server does not wait for someone to click OK. No flush, but Fatal exits right after.
+OSServerInit | ? | Empty. Without a console handler, Ctrl+C on Windows ends the process with no disconnect message and an unfinished demo file.
+OSServerShouldQuit | = | Always false, because nothing on this platform could set it. The quit command in the console is the only polite way out.
+@ server/platform/unix_server.cpp
+is_dedicated_server | = | Same constant as the Windows file. Could live in server.cpp once, since it has nothing to do with the platform.
+ShowErrorMessage | = | Word for word the Windows version. The client is the one that needs different error dialogs, not the server.
+received_shutdown_signal | = | sig_atomic_t is the right type for a handler. It should be volatile too, though the function call in the main loop hides the difference.
+ShutdownSignal | + | Sets a flag and nothing else, which is about all you may safely do inside a signal handler. Many projects get this wrong.
+QuitOnSignal | = | sigaction instead of the old signal call. No SA_RESTART, so a blocking wait returns early and the server quits promptly.
+OSServerInit | = | Covers SIGINT and SIGTERM, the two that a terminal and systemd send. SIGHUP is left alone, so closing the ssh session still kills the server the hard way.
+OSServerShouldQuit | = | Polled once per frame by main. A getter for one flag, there only so the flag can stay static.
+unit:server/sv_game | ? | What is left of the interface between engine and game module. PF_ comes from the progs functions of Quake, two rewrites ago. Now that game code is compiled in, these four functions are thin wrappers that could simply be the functions they wrap. Harmless, but each one is an extra stop when you follow a call.
+@ server/sv_game.cpp
+PF_DropClient | = | Turns an entity into a client slot with a range check. The NULL branch exists because SV_DropClient treats a missing format as a quiet disconnect.
+PF_GetClientState | = | Returns -1 for a bad number instead of asserting. Callers compare with CS_SPAWNED, so -1 falls out as not there.
+PF_GameCmd | = | One client or all of them, chosen by NULL. Unlike PF_DropClient it does not check that the entity really is a client; callers have to know.
+SV_LocateEntities | ? | Copies the edict array address into sv.gi. Needed when the game was a DLL with its own memory, now a second name for game.edicts.

@@ -1,0 +1,84 @@
+; shared: player movement (sub:h_move)
+unit:gameshared/gs_pmove | ? | The Quake move pipeline with a modern test bench bolted on. Taking the trace function as a parameter so PM_SlideMove can run against a fake map is the best idea in here. The rest still talks through three file globals, and the authors left a TODO saying the clip plane loop "seems busted", which is an honest and slightly worrying thing to read in the function everybody walks with.
+@ gameshared/gs_pmove.cpp
+pm | ? | File-global pointer to whoever is moving right now. Fine while moves run one at a time, but it means two players can never be moved in parallel, and half the file ignores the parameters it could have had.
+pml | = | Scratch state for one move, wiped at the start of each. Being static it survives between calls, so correctness depends on PM_BeginMove clearing it, which it does.
+pmove_gs | = | Third global of the set. The perk files get the same pointer passed as an argument, so the codebase already knows the better way and only this file has not caught up.
+PM_AddTouchEnt | = | Linear duplicate check over at most 32 entries, cheaper than anything clever. When the list is full the touch is silently lost, which would take 32 different entities in one move to notice.
+PM_SlideMove | ? | maxmoves is 4 and MAX_CLIP_PLANES is 5, so the "can't store more planes" branch can never run. The break after a third plane only leaves the innermost loop, so clipping goes on with zero velocity.
+PM_StepSlideMove | ? | Four step heights, so doors with a sill work: a good fix with a comment that says why, for up to 24 more traces. The ramp exit test compares normal.z == 0.95f, surely meant as >=, so it almost never fires.
+PM_Friction | ? | Classic Quake friction, subtracting speed * friction * frametime. That is an Euler step, so 125 short commands and 62 long ones stop a player at slightly different places. Below speed 1 only x and y are zeroed.
+PM_Accelerate | = | The famous dot product accelerate that makes strafe jumping possible, kept as is on purpose. no_friction_time switching it off completely is what makes knockback feel like knockback.
+PM_Aircontrol | = | Turns you in the air while only forward is held, and keeps the speed exactly. The 4440 is explained as a multiplier, not where it comes from, and frametime makes the turn slightly step dependent.
+PM_LadderMove | ? | The 25 ups limit clamps world x and world y separately instead of the length, so sideways speed on a ladder depends on which way the ladder faces. Diagonal ladders get 41 percent more.
+PM_Move | ? | Ladder, ground and air in one function with an early return in the middle. Blending the zoom slowdown with Lerp avoids a jolt. The ground branch pushes velocity.z down to 0 twice within six lines.
+PM_GroundTrace | = | A quarter unit probe downwards, as in every Quake game. Sensible as its own function since both the normal path and the unstick path need the identical trace.
+PM_UnstickPosition | = | Tries the 8 diagonal corners one unit away, then gives up and returns to the last position. It never tries a plain up nudge, which is the most common way out of a floor, but the fallback is safe.
+PM_CategorizePosition | ? | Appends to touchents by hand instead of calling PM_AddTouchEnt, so the floor can be listed twice and ClientThink has to filter duplicates again. The 180 ups cutoff still carries a comment signed by ZOID.
+PM_CheckSpecialMovement | = | One extra box trace a single unit ahead for every command, only to learn whether that is a ladder. You have to face the ladder to hold on, because it uses the view direction and not the wish direction.
+PM_FlyMove | ? | Runs PM_SlideMove, throws the result away unless trapped, then does the entire thing again through PM_StepSlideMove. Spectators clip against Solid_NotSolid anyway, so it is a lot of ceremony for origin += velocity.
+PM_AdjustBBox | ? | Relies on PM_FREEZE and everything after it in the enum having no body. Reorder pmtype_t and frozen cameras get hitboxes. Writing the two types out would cost nothing.
+PM_UpdateDeltaAngles | ? | The name is a fossil: no delta is computed any more, it copies the command angles, and only on the server. The comment at the call site still talks about teleports moving the view.
+PM_ApplyMouseAnglesClamp | ! | At a pitch of exactly 90, where the view clamp stops, cosf is slightly negative because float pi/2 is a hair too big. Normalize blows that up to a unit vector pointing backwards, so dashes go the wrong way.
+PM_BeginMove | + | Zeroing all locals before every move, with a comment that says it is to keep client and server identical, is exactly the discipline prediction needs. Cheap insurance, worth copying.
+PM_EndMove | ? | Copies origin and velocity back. Pmove changes velocity.z once more after calling this, and that change never reaches the player state, so the write-back point is easy to get wrong.
+PM_InitPerk | ? | A switch over perks, rerun each command, that installs two function pointers. Anything unknown, including Perk_None, quietly becomes Boomer, a perk that is disabled in the loadout.
+Pmove | ? | The order of steps is clear, with lint in between: pitch is divided by 3, so the "straight up" hacks can't trigger, one branch is forward = forward, and velocity.z = 0 comes after the result was saved.
+TestTrace | + | Builds a real one-brush map with a KD-tree leaf by hand and runs the actual sweep code on it, so the tests cover the true epsilons. It overwrites the solid_mask argument, fine for a test.
+unit:gameshared/gs_slidebox | = | What is left after everything interesting moved out: velocity clipping and the position formula for movers. The file name promises a box slide that now lives in gs_pmove.cpp. Both parts are pure functions of their inputs, which is why client and server can call them without thinking.
+@ gameshared/gs_slidebox.cpp
+GS_ClipVelocity | = | Overbounce of 1.0001 pushes the result a hair off the plane so the next trace doesn't start inside it. Multiplying or dividing by sign is how Quake 3 did it, and it holds up.
+GS_LinearMovement | + | Position as a function of time instead of stepped each frame, so a door can never drift between client and server. A duration of 0 means "fly forever", which deserves a comment.
+GS_LinearMovementDelta | = | Two full evaluations and a subtraction. For endless movers a long way from the start, the difference of two big floats loses digits, but no door travels that far.
+unit:gameshared/movement | = | Private header between gs_pmove.cpp and the perk files. The callback signature is written out in full four times where one using line would do, and there is no include guard, so it only works because nobody includes it twice. The section titled "pmove_ files" is a nice table of contents for the perks.
+@ gameshared/movement.h
+LadderMovement | + | Ladder_Fake is a neat trick: wall climbing perks just claim to be on a ladder and get the ladder's friction and gravity handling for free, with no second movement mode.
+pml_t | ? | One bag for vectors, tuning values and callbacks. maxAirSpeed is never read or written anywhere, a leftover knob that would confuse anyone trying to tune air speed.
+unit:gameshared/pmove_shared | = | The toolbox the perks are built from: wall search, stamina, jump, dash, wall jump. Pulling this out means a new perk is a hundred lines. The functions take all their state as arguments, better than gs_pmove itself. Some parameters no longer do anything, and PlayerTouchWall is a heavy hammer for a question asked this often.
+@ gameshared/pmove_shared.cpp
+Normalize2D | ? | Normalizes x and y in place, leaves z alone and returns the old length. Handy, but the result is not a unit vector, and a caller who forgets z gets a strange direction.
+PlayerTouchWall | ? | Twelve traces in a circle to find the nearest wall. With z set, the height uses the same cosf as x, so the ring tilts along the world x axis only, and walls to the north are searched differently from walls to the east.
+StaminaAvailable | = | Takes a rate per second and scales it by the frame time, so the check matches what StaminaUse will take away. The pair keeps perks independent of command length.
+StaminaAvailableImmediate | = | The flat cost version. Mixing it up with the rate version would compile happily, so the long name earns its keep.
+StaminaUse | = | Clamps at zero, so a perk can overspend its last sliver for free. Nobody will complain about 16 ms of extra climbing.
+StaminaUseImmediate | = | Same clamp without the frame time. Used by the wall jump, where the cost is per jump and not per second.
+StaminaRecover | = | Clamping to exactly 1.0f here is load bearing: the wheel dash checks stamina == 1.0f and would never fire if this overshot or stopped just short.
+PM_InitPerk | ? | Copies perk numbers into pml. A max_speed override changes maxSpeed, but forwardPush is still scaled by the perk's own speed and saved only by a later clamp. It also shares its name with a static in gs_pmove.cpp.
+Jump | ? | On a ladder it returns without a word, so callers that already spent stamina or buffering don't find out. Clipping against the ground first is what gives slope jumps their direction.
+Dash | ? | Copy of the jump's ground clip, but it tests velocity.z < 0 where Jump tests > 0, under the very same comment. One of the two doesn't do what the comment says. The event direction as 0 to 3 wants an enum.
+Walljump | ? | jumpupspeed and dashupspeed are passed in and never used. The floor check is one trace, then PlayerTouchWall adds twelve. Keeping a faster upward speed instead of resetting it is a nice touch for players.
+unit:gameshared/pmove_hooligan | = | The default perk: jump, dash on the ground, wall jump in the air. Easy to read, all tuning values sit at the top of the file with names. The "//50%" comment is even correct here, unlike its twin in the jetpack file. If someone asks what a perk looks like in this codebase, show them this one.
+@ gameshared/pmove_hooligan.cpp
+PM_HooliganJump | = | Holding jump hops forever, since there is no held flag here, so bunny hopping is free for everyone. Recovering stamina at the top of a jump function is a bit hidden.
+PM_HooliganWalljump | = | Takes the stamina only when Walljump reports success, so a miss is free and the player can keep holding the key until a wall shows up. Friendly design in one if.
+PM_HooliganDash | ? | With no direction key it overwrites forwardPush with 625 so that Dash picks the right animation. That also feeds the air move later in the same command, a side effect nobody would look for.
+PM_HooliganSpecial | = | Ground means dash, air means wall jump. Holding the key on the ground dashes again on every command that starts grounded, because only the wall jump checks the held flag.
+PM_HooliganInit | = | One line that ties the perk's numbers to its two callbacks. All six perk files end like this, a pattern you learn once.
+unit:gameshared/pmove_midget | = | Small player that climbs walls by pretending they are ladders. The perk works out well from few parts, but it shows its age: jump_buffering is reused as a wall jump cooldown, one stamina formula multiplies by a length that is always 1, and the climb decides by view pitch, with a 30 degree window written as bare numbers.
+@ gameshared/pmove_midget.cpp
+CanClimb | = | Two probes two units left and right of center, so climbing past a narrow gap doesn't drop you. An improvement over the single probe in the ninja file, which never got it.
+PM_MidgetJump | ? | jump_buffering has nothing to do with buffering here, it is the pause before climbing works again after a wall jump. The wall jump asks for a trickle of stamina and then takes all of it.
+PM_MidgetSpecial | ? | Length( wishvel ) * stamina_use_moving right after Normalize is a multiplication by 1. Comparing jump_buffering with exactly 0 only works because the jump function clamps it there.
+PM_MidgetInit | = | Hands over the jump and climb callbacks. Pmove calls them in order, jump first, and the cooldown between the two depends on that.
+unit:gameshared/pmove_wheel | = | A player inside a wheel: dash scales with current speed, walls bounce you. The speed formula is written as a comment above its constants, which every tuning file should do. The bounce part sits in the jump function though it has nothing to do with jumping, and it pays for a floor trace before checking the cheap conditions.
+@ gameshared/pmove_wheel.cpp
+PM_WheelDash | ? | Compares stamina == 1.0f. It works because StaminaRecover clamps to exactly 1, but one rounding change elsewhere would switch the dash off. fwd is a unit vector and gets normalized again.
+PM_WheelJump | ? | Fires EV_CHARGEJUMP on every command while jump is held, which restarts the leg animation again and again. The floor trace runs each command even on the ground, where the next condition makes it pointless.
+PM_WheelInit | = | Jump goes to ability 1 and dash to ability 2. The bounce rides along inside the jump callback, so removing the jump would remove the bouncing too.
+unit:gameshared/pmove_jetpack | ? | Thrust, boost and fuel as a small state machine on stamina_state. Speeds written as 25 * 62 give away that they were once tuned per tick and then converted to per second, a clean way to do it. What remains is a branch that recovers 0.0 fuel and a comment saying 50% next to 0.1f. The fuel rules are spread over two functions and hard to hold in the head.
+@ gameshared/pmove_jetpack.cpp
+PM_JetpackJump | ? | Jump, thrust and landing logic in one go. The 60 ms jump buffer only counts down while the key stays held, so a tap just before landing is not buffered at all, which is the case buffering is for.
+PM_JetpackSpecial | ? | refuel_air is 0.0f, so the else-if adds nothing and only looks like a rule. If the boost is held without a direction it writes a speed into forwardPush, the same hidden side effect as the dash perks.
+PM_JetpackInit | = | Binds thrust to jump and boost to the special key. The thrust checks the boost flag from the previous command, because jump always runs first.
+unit:gameshared/pmove_ninja | ? | A disabled perk that is kept compiling, which is better than letting it rot in a comment. It did rot a little: it has the old single probe climb test and an early return that forgets to switch the stamina state, both solved in the midget file that was made from it. Worth fixing before anyone flips the disabled flag.
+@ gameshared/pmove_ninja.cpp
+CanClimb | ? | One probe straight ahead, and it accepts any hit, floors and slopes included. The midget version rejects walkable planes. Same name, same job, two sets of rules.
+PM_NinjaJump | = | The jump key dashes, and only on the ground. The comment asking whether sidePush should be ignored has a "ch :" signature and is still waiting for an answer.
+PM_NinjaSpecial | ? | Hanging still returns before stamina_state is set, so stamina recovers at 1.0 per second while the hang costs 0.2. A ninja who presses no direction hangs there forever. The perk is disabled, so no complaints.
+PM_NinjaInit | = | Still wired up in the perk switch although perk_defs marks it disabled, so bringing the ninja back takes one flag.
+unit:gameshared/pmove_boomer | ? | A heavy character with a shield-charge style sprint. Disabled in the loadout, yet it is the default case of the perk switch, so players without a perk run this code. The charge ignores the player's forward input entirely, a clear idea, but the sideways part has a unit mistake that would be obvious in the first playtest.
+@ gameshared/pmove_boomer.cpp
+PM_BoomerJump | ? | Sets PMF_ABILITY1_HELD and four lines later tests whether it is set. Always true, so the condition is only about the buffer timer. Reads as if a rule was meant to be there.
+PM_BoomerSpecial | ! | sidePush = cmd.sidemove * 400, but sidemove goes to 127 and is divided by 127 everywhere else. Any strafe key makes 50800 sideways against 900 forward, so the charge turns fully sideways. Disabled perk for now.
+PM_BoomerInit | = | Registers the pair of callbacks for the heaviest perk. Also what a player with Perk_None gets, by way of the default case in the caller.
+sub:h_move | ? | Player movement that runs on both sides of the wire, and mostly in a way that keeps them equal: locals are zeroed, everything scales with command time, and mover positions are formulas. The perk split is good, each perk a short file on a shared toolbox. The core slide loop is thirty years of Quake with known quirks the authors describe themselves. The five tests are a start, more of them would let someone finally clean it up.

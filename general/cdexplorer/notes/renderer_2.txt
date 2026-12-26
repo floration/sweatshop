@@ -1,0 +1,192 @@
+; renderer, what gets drawn: gltf, cdmap, material, text, skybox, noise, dds
+sub:r_draw | ? | Models, maps, materials, text and sky. The data formats are small and well chosen, sprites end up in one packed atlas, and artists can hotload nearly everything. Behind that are features that did not survive the move to the new API: material blending and 3D text no longer work, map models ignore their draw options, and materials are looked up by hash for every node, every frame.
+
+unit:client/renderer/gltf | ? | Loads glTF into flat node arrays and animates them in very little code, and lights or effects can be placed as nodes in Blender. It leans on unwritten rules though: uniform scale, one primitive per mesh, tightly packed vertices, fewer than 256 nodes. The inverse transform used to attach things to hands is wrong for rotated parents.
+@ client/renderer/gltf.cpp
+GetNodeIdx | ? | Reads the node index back out of the light pointer, since cgltf has no free field for it. Works only because models with real lights are rejected earlier.
+SetNodeIdx | ? | Smuggles an index through node->light, shifted by one so that null means not visited. Funny and effective, but it deserves a comment for the next reader.
+AccessorToSpan | ? | Takes count times stride from the offset, which assumes the buffer is not interleaved. Blender exports are fine, other tools may not be.
+VertexFormatFromGLTF | = | Straight lookup from glTF types to ours. Signed types are a TODO, and hitting one asserts in a debug build and silently becomes Floatx4 in a release.
+LoadGeometry | ? | Strides are hardcoded whatever the format, so byte joints or RGBA colors would be read wrong. The bounds use two transformed corners, which is too small once a node is rotated.
+GLTFExtras | = | Sixteen key and value pairs on the stack, no allocation. Plenty, since the most a node uses is five.
+LoadExtras | ? | Parses custom properties from the exporter with jsmn and assumes the object is flat. A nested value shifts all pairs after it, which the TODO half admits.
+GetExtrasKey | = | Linear search over a handful of strings. Returning an empty span for missing keys lets the float parser fall back to its default.
+GetLocalTransform | ? | Keeps only scale[0], and the asserts that would catch uneven scale are commented out. Such a model looks right while static and changes shape when animated.
+Inverse | ? | The rotation version is fine. The Transform version just negates the translation, which is not the inverse once rotation or scale is involved.
+TransformToMat3x4 | + | Rotation, translation and scale written straight into a 3x4 matrix. No temporary matrices, and the comment above says exactly what it equals.
+GetInverseWorldTransform | ! | Multiplies the parents' inverses in the wrong order, on top of a wrong Inverse. Correct only while the parents have no rotation or scale; a hand node under a rotated and offset parent puts the weapon in the wrong place.
+LoadNode | ? | Depth first numbering puts parents before children, which the animation code depends on without saying so. It also parses JSON extras for every node, mostly to find nothing.
+InterpolationModeFromGLTF | = | Cubic curves are quietly treated as linear, and their extra tangent samples are not skipped. A warning would save an animator some head scratching.
+LoadChannel | = | cgltf does the format conversion, so compressed keys work too. A failed read is only caught by an assert.
+LoadScaleChannel | = | Reads three floats, keeps one, asserts they match. The check GetLocalTransform should have as well.
+CreateSingleSampleChannel | ? | Nothing calls it, and it would not compile if something did: it allocates T where the span wants AnimationSample of T. Unused templates hide this kind of thing.
+LoadAnimation | = | Files each channel under its node, which makes sampling a simple loop. Duration is last key minus first, so a clip that does not start at zero gets cut short.
+LoadSkin | = | One skin per model, and only loaded if the file has animations. Fine for the characters here.
+NewGLTFRenderData | ? | The defer that cleans up on failure can never fire, because the function always returns true. The node count check is still a TODO, with u8 indices everywhere.
+DeleteGLTFRenderData | ? | Frees the CPU side only. The vertex buffers stay in the GPU allocator, so every model hotload costs a little more video memory.
+SampleAnimationChannel | ? | Linear search from the first key for every channel, bone and frame. The TODO says binary search, and remembering the last key would be cheaper still.
+LerpVec3 | = | Exists because an overloaded function cannot be passed as a template argument. The comment above says so, and that is all it needs.
+LerpFloat | = | The float half of the same workaround. A single generic lambda could replace the pair.
+SampleAnimation | = | Produces a full pose from the caller's allocator, falling back to the rest pose for missing channels. Easy to blend afterward because the poses are plain arrays.
+ComputeMatrixPalettes | + | One forward loop and no recursion, since parents always come first in the array. Fast and easy to check; an assert on that order would make it bulletproof.
+FindNodeByName | ? | Returns a bool with an out parameter while the function right below returns an Optional for the same job. Pick one; the Optional is nicer.
+FindAnimationByName | = | Compares hashes and returns an Optional. A linear scan is fine for a dozen clips.
+MergePosesRecursive | = | Recurses for siblings as well as children, so the depth grows with wide skeletons. At under 256 nodes that does no harm.
+MergeLowerUpperPoses | + | Copies the upper body subtree over the lower body pose. Running while shooting in ten lines, with a data layout made for exactly this.
+LerpPoses | = | Blends two poses node by node. Only the developer tools call it so far, so it is a preview of crossfades the game does not have yet.
+AddPoses | = | Additive layering, also only used by the developer tools. There is no weight parameter, so it is all or nothing.
+DrawVfxNode | ? | Guesses the effect size from the shortest axis of the matrix, with the comment "idk about this cheers". Works, but the decal branch forgets to apply the entity color.
+OddNumberOfReflections | + | Uses the sign of the determinant to notice mirrored transforms. Exactly right, and the name explains why anyone would compute a determinant here.
+SkinnedShader | ? | Maps two shaders to their skinned versions by comparing handles. Any other shader falls through unchanged and the model is drawn without its skeleton.
+NodeCullFace | = | Handles mirrored and two sided meshes in one place. Two sided meshes also lose culling in the outline pass, where front culling is the whole trick.
+DrawModelNode | ? | Looks the material up by hash for each node and frame, see the TODO. A rigid node inside a skinned model also gets the skinned shader, whose joint inputs it does not have.
+DrawShadowsNode | + | Draws entities only into the first few cascades, set by the quality level. An easy saving that nobody notices on screen.
+DrawOutlinesNode | ? | The classic inflated back face trick. The unskinned outline shader has one output while this pass has two, so only skinned models are safe here; today nothing else asks for outlines.
+DrawSilhouetteNode | = | Writes a flat color into a mask texture that is edge detected later. Culling is left alone, which makes sense for a mask.
+DrawGLTFModel | = | One loop, one uniform upload per node, then each pass that was asked for. No visibility test, so players behind you are fully drawn.
+@ client/renderer/gltf.h
+GLTFInterpolationMode | = | Cubic is commented out rather than forgotten. Step and linear cover what the exporters in use produce.
+ModelVfxType | = | Tag for the union in Node. None being zero matters because the nodes are cleared with memset.
+GLTFRenderData | ? | Readable nested types, and a union for the effect data. A Node also carries two matrices, a whole Mesh and its animations, so walking the array touches a lot of cold memory.
+@ client/renderer/model.h
+DrawModelConfig | + | Optionals for outline and silhouette mean the color and the on switch are one thing. Reads very well at the call site.
+ModelType | = | Two kinds of model, glTF and map. Named instead of a bool, which leaves space for a third.
+ModelRenderData | + | A tagged union so entities can be a model or a piece of the map without caring. No virtual functions needed for two cases.
+
+unit:client/renderer/cdmap | ? | Sixty lines to draw a whole map, possible because the compiler already sorted everything into meshes per material. It is also the least finished draw path: every mesh goes into every shadow cascade with no culling, and the options passed in are ignored, so outlines or no shadows cannot be asked for.
+@ client/renderer/cdmap.cpp
+NewMapRenderData | = | One vertex and index buffer for the entire map, positions kept apart for the depth passes. A comma where a semicolon belongs after index_format, harmless but funny.
+DrawMapModel | ? | Never looks at config, so draw, cast_shadows, outline and silhouette_color do nothing for doors and other map pieces. The depth prepass always culls back faces, so two sided materials lose their back.
+@ client/renderer/cdmap.h
+MapSubModelRenderData | = | A hash and an index instead of a pointer, so it survives map hotloading. The price is a map lookup on each draw.
+
+unit:client/renderer/material | ? | Textures, materials, sprites and their hotloading in 1300 lines. The text format is easy to write, PNG beats DDS while you are working, and the packed atlas makes UI drawing cheap. But blendfunc lost its shader in the port, wave colors are half ignored, and it wants to be three files.
+@ client/renderer/material.cpp
+MaterialConfig | = | The parsed form, separate from the runtime Material, with sane defaults right in the struct. outlined can only be set from code, there is no key for it.
+MaterialSpecKey | + | Keyword plus parse function, so a new key is one line in a table. All parsers share one signature, which is why most of them ignore two arguments.
+textures | ? | inline so that the backends can reach into it, as the note admits. Render targets share the pool with assets, so a texture file could in theory take the name of a render target.
+materials | = | Looked up by name hash and never shrinks. Hotloading overwrites in place, so handles stay valid.
+missing_texture | + | A magenta checkerboard as the fallback for every failed lookup. Impossible to overlook and no null checks needed anywhere.
+missing_material | = | The fallback material, not outlined. FindMaterial copies it under each unknown name, which has a side effect on hotload.
+rgb_noise | = | Used for dithering and the sky. Built into the exe so the very first frame can have it.
+blue_noise | = | Better spread than white noise for dithering gradients. Stored as signed bytes, which the sampling shader has to know.
+sprites | = | A name to atlas rectangle map, rebuilt from zero with every repack. Fine at this size.
+sprite_atlas | = | One array texture for all sprites, so the whole HUD can be drawn without switching textures. That is the point of it.
+sprite_atlas_bind_group | = | Kept next to the atlas because hotloading must renew both. Forgetting one would be easy, and PackSpriteAtlas does not.
+CompressedTextureFormat | = | A switch over the four block formats. New formats fall into default without a warning, so it has to be remembered.
+BitsPerPixel | = | Honest table with an assert for anything unexpected, such as float formats. Bits instead of bytes because BC1 and BC4 need half a byte.
+BlockSize | = | 4 for block compressed, 1 for the rest. Repeats the format list of CompressedTextureFormat and could just call it.
+MipmappedByteSize | ? | Counts pixels, but block formats never go below one 4x4 block. A DDS with mips down to 1x1 is rejected as having a bad size even though the file is correct.
+ParseMaterialToken | ? | Puts a closing brace back so the outer loop can see it. SkipToEndOfLine does not, so "blendfunc add }" on a single line swallows the brace.
+ParseMaterialFloat | = | Defaults to 0 for a missing number and says nothing. A material with a typo ends up dark instead of reported.
+ParseVector | = | Reads n floats into a raw pointer. Fine for its three callers, but a span would carry the length itself.
+SkipToEndOfLine | ? | Eats a closing brace if it meets one, unlike ParseMaterialToken. The two should agree on who owns the brace.
+ParseWave | ? | An unknown wave name silently becomes a sine. Not one material that ships with the game uses waves, so it is also untested code.
+ParseCull | = | Accepts disable, none and twosided for the same thing, a habit from Quake 3 shaders. Anything else is ignored without a message.
+ParseShaded | = | Warns when combined with world, whichever comes first. The kind of message that saves a mapper ten minutes, once it gets a line break.
+ParseWorld | = | Mirror image of ParseShaded with the same warning. MaterialFromConfig lets world win, which the message could say.
+ParseSpecular | = | One float into the config. Nothing checks for negative values, but it is an art file and you would see it.
+ParseShininess | = | Same as specular for the exponent, with 64 as the default. Fine.
+ParseBlendFunc | ? | Understands blend and add only, and skips the rest of the line, so an old style "GL_SRC_ALPHA GL_ONE" passes through without a word and does nothing.
+ParseRGBGen | ? | colorwave and entitycolorwave read three color values that EvaluateMaterialColor never uses. const guesses 0 to 255 when any channel is above 1, handy until someone wants a bright color.
+ParseAlphaGen | = | Smaller sibling of ParseRGBGen. It cannot produce EntityWave, although the evaluation code has a branch waiting for it.
+FindTexture | ? | Falls back to the checkerboard and prints nothing, so you see that a texture is missing but not which one.
+ParseTexture | + | A leading dot means next to this material file, so asset folders can be moved as a whole. Small feature, big comfort.
+SkipComment | = | Comments are just a key named "//", handled by the same table. Cute, and it means "//text" without a space is an unknown key.
+shaderkeys | = | Ten keys, checked one after the other. Quick enough for a few hundred materials, and trivially readable.
+ParseMaterialKey | + | Unknown keys get a warning with the material name and the line is skipped, so one typo does not ruin the rest of the file.
+ParseMaterial | = | Defaults to the white texture, so a color alone makes a valid material. Reports a missing closing brace by name.
+UnloadTexture | = | Two overloads that free the CPU copy only, not the GPU texture. FreePixels would be a more truthful name.
+MaterialFromConfig | ! | blendfunc moves a material to the Transparent pass but keeps the standard shader, which has blending off and outputs that do not match that pass. The glass in the players materials cannot render as glass.
+AddMaterial | ? | When a missing name was looked up earlier, this overwrites the bind group shared with missing_material. Add that material by hotload and every other missing one starts to show its texture.
+MakeTexture | = | Copies the config into the runtime struct and creates the GPU side. Two structs with nearly the same fields, kept in step by hand.
+NewMaterialBindGroup | ? | Allocates a fresh properties buffer on every call, and buffers are never freed. Hotload textures all day and it adds up, a few bytes at a time.
+NewTexture | = | Reuses the old slot, so handles stay valid when a texture changes. Destroying the old one here relies on the caller to rebuild every bind group that used it.
+GetTextureFormat | ? | Has no callers. The other small getters are used, so this one was probably just added for symmetry.
+TextureWidth | = | One for textures, one for materials. The material version reads a cached handle, so it skips the name lookup.
+TextureHeight | = | The other half of the pair. A single function returning both would be one lookup instead of two in HalfPixelSize.
+TextureMSAASamples | = | Lets a render pass work out its sample count from its targets. Better than passing the number around separately.
+AddTextureAndDefaultMaterial | + | Any texture is a usable material without writing a file, and an editable PNG beats a compiled DDS. Both rules make life easier for whoever draws the art.
+LoadSTBTexture | ? | The format table assumes four channels are color and one or two are not, a guess the font loader has to work around. The empty third entry relies on RGB being expanded first.
+LoadDDSTexture | + | Checks size, magic, dimensions, format and the exact byte count, each with its own message naming the file. How asset loaders should look.
+LoadMaterialFile | = | Skips the token after the name without checking that it is an opening brace. A forgotten brace shows up later as a confusing key warning.
+DecodeSTBTextureJob | ? | failure_reason and atlased are never written or read. The first one was clearly meant to fix a real problem in InitMaterials.
+SpriteAtlasLayer | ? | Nothing uses this type anymore. The packing code works with a flat list of blocks instead, since layers have mipmaps now.
+FastBC4 | + | Fixed endpoints and a lookup on the top 3 bits of alpha, so no search at all. Rough quality, but perfect for previewing a PNG sprite right after saving.
+RGBAToBC4 | = | Keeps only alpha and drops the color, which is right for tinted sprites. Expects sizes divisible by 4, checked by the caller.
+GetMipmap | = | Walks past the bigger levels to find one. Assumes sizes that halve cleanly, which is the reason for the warning about small mip counts.
+TrimTexture | ? | Skips blocks whose endpoints are both 0, but FastBC4 always writes 255 and 0, so PNG sprites are never trimmed. A fully empty sprite makes the subtraction wrap around.
+QuantizeU16x2 | = | Two floats to 16 bit fractions. Precise enough to hit exact pixels in a 2048 atlas.
+QuantizeU16x4 | = | The four wide version, for the trim rectangle. One caller, but it keeps the packing code legible.
+ParseCDTextureSprite | = | A side file next to the texture marks it as a sprite. A one word file format is about as simple as metadata gets.
+PackSpriteAtlas | ? | 185 lines doing six jobs, and it repacks everything when any texture changes. The smallest mip count wins for the whole atlas, so one PNG sprite removes the mipmaps from all of them.
+Must | = | Turns "cannot fail at startup" into an assert, for textures and materials. Honest, and it keeps the nodiscard results from being dropped.
+LoadBuiltinMaterials | = | Materials the engine cannot run without, defined in code. world and wallbangable are each registered under two names, a leftover from different map editors.
+StbiLoadFromMemoryConvertRGBToRGBA | ? | GPUs have no 24 bit formats, so expanding is needed. It reads *channels even when decoding failed, before anything has set it.
+InitMaterials | ! | PNGs are decoded on worker threads, but stbi_failure_reason is asked on the main thread and is stored per thread. A corrupt PNG gives a null or unrelated reason, and LoadSTBTexture asserts instead of naming the problem.
+RecreateMaterialBindGroups | ? | Rebuilds every material when one texture changes, simple and safe. It does not update material.texture, so the size lookups can still point at the old handle.
+HotloadMaterials | + | Edit a texture, sprite or material and see it in the running game. The order is right too: bind groups are rebuilt after all files are in.
+ShutdownMaterials | = | Frees the decoded pixels only. GPU textures were already destroyed with the backend.
+RGBNoiseTexture | = | Read access to a static handle. The sky and postprocessing need it, nothing else should.
+BlueNoiseTexture | = | Same idea for the blue noise. Two getters are cheaper than one more global.
+FindMaterial | ? | A lookup that writes: unknown names are stored as copies of the missing material and fill the pool. No warning is printed, so a typo only shows up as magenta.
+TryFindSprite | = | The Try prefix and the Optional make it clear that it can fail. Callers then draw the material the ordinary way.
+SpriteAtlasTexture | = | Hands out the atlas for passes that bind it themselves, like decals. Must be asked every frame because hotloading replaces the texture.
+SpriteAtlasBindGroup | = | The version for 2D drawing, with sampler and properties attached. One call gives everything a sprite needs.
+HalfPixelSize | = | Half a texel in UV units, to keep bilinear filtering off the edges. Named for exactly what it returns.
+MaterialRenderPass | = | Reads one field through the handle. Keeps the materials pool private to this file.
+MaterialBindGroup | = | Another small getter. The 2D code wants the bind group without the 3D shader that comes with it.
+MaterialPipelineState | + | Turns a material into something Draw accepts. Callers can then override depth or culling on their own copy.
+EvaluateWaveFunc | ? | Takes the game time modulo 1000 ms before multiplying by the rate, so any rate that is not a whole number jumps once per second.
+EvaluateMaterialColor | ? | Uses only the wave for colorwave and drops the parsed base color. The EntityWave branch for alpha can never be reached, since no key produces it.
+@ client/renderer/material.h
+WaveFunc | = | The names come from Quake 3 shaders. Square and noise were left out, and no material here misses them.
+ColorGenType | ? | Doubles for color and alpha, although some values make sense for only one of them. Half of the enum is unused by the shipped materials.
+Wave | ? | Four floats whose meaning is given by a comment: offset, amplitude, phase, rate. Named fields would cost nothing and spare the args[ 3 ] in the evaluation.
+ColorGen | ? | args is a color, a scale or a single alpha depending on type and user. It works, but you have to read the parser to know which.
+BoundedString | ? | Marked TODO and cuts names at 64 characters without a word. A long texture path then no longer finds its .cdtexture file.
+Sprite | + | Layer, rectangle and trim in 18 bytes of 16 bit values. The shader uses the same encoding, so nothing has to be converted on the way.
+
+unit:client/renderer/text | ? | Distance field text that stays sharp at any size and slots into the ImGui draw list, so text and UI sort together. Limits are Latin-1 only and no kerning. Font pointers may be null, and only some of the functions check for it. The 3D text path did not survive the renderer rewrite.
+@ client/renderer/text.cpp
+Font | = | Atlas, bind group and glyph metrics by value. The 256 glyph table is in here too, so copying a Font is not cheap, though it happens only once.
+fonts | = | A fixed array, so pointers handed out by RegisterFont stay valid. A growing one would have been a nasty surprise.
+InitText | = | Only clears the list, the fonts are registered by whoever wants them. Needed when the renderer restarts.
+RegisterFont | ? | Decodes the atlas PNG a second time because the normal loader treats it as sRGB, a flag would avoid that. Returns NULL when a file is missing, and the startup code does not check.
+Area | = | Clamps each side at zero, so inverted bounds count as empty. Used to skip spaces.
+DrawTextBaseline | ? | Everything above 255 becomes a question mark, so a Polish or Russian name is unreadable. The padding comment calls itself bogus, but the result looks fine at normal sizes.
+DrawFittedText | = | Measures at size 1 and scales to fit the box, neat. A string made only of spaces has no height, so the division gives infinity.
+DrawText | ? | Four overloads. The plain ones survive a missing font, the aligned one reads font->metadata right away, so the same mistake is harmless or fatal depending on the overload.
+TextVisualBounds | ? | The one place that measures text, but the width starts at 0 and uses advances, so it is not quite the visual width. Expects a valid font, unlike the drawing code.
+TextBaselineBounds | = | Same width with a fixed height from the font, so lines do not jump when a letter has a tail. Good reason for a second function.
+Draw3DText | ! | Uses shaders.text, which is only built for the 2D ImGui vertex layout. The draw is skipped with "No shader variant" every frame, so a map's name in the intro casts a shadow but cannot be seen.
+@ client/renderer/text.h
+XAlignment | = | Left, center, right. An enum per axis is easier to handle than nine combined values.
+YAlignment | + | Ascent, middle, baseline and descent, named after the font metric they use. More precise than top and bottom, which nobody agrees on.
+Alignment | = | Both axes in one struct so call sites pass one name. Tiny and useful.
+Alignment_LeftTop | = | Shorthand so layout code does not spell out both enums. Top means the ascent line, so small letters sit a little lower.
+Alignment_CenterTop | = | For titles hanging from the top edge of a box. Centering uses the advance width, so it can be off by a pixel.
+Alignment_RightTop | = | For counters that grow to the left. Digits of different width will still wobble.
+Alignment_LeftMiddle | = | The usual choice for list rows. Middle is halfway between ascent and descent, not the middle of the actual letters.
+Alignment_CenterMiddle | = | The button label case. For all caps text it can look a touch high, since the descent counts as well.
+Alignment_RightMiddle | = | Mirrors LeftMiddle for values at the end of a row. Nothing special.
+Alignment_LeftBottom | = | Bottom is the descent line, so tails stay inside the box. Baseline would be the other sensible reading.
+Alignment_CenterBottom | = | For captions along the bottom edge. Same descent rule as the other two bottom ones.
+Alignment_RightBottom | = | Completes the set of nine. Having all of them beats wondering why one is missing.
+
+unit:client/renderer/skybox | + | A cube with w set to 0 so it projects to infinity, and all the looks happen in the shader. No textures to load, no far plane problems, and only 36 indices. The one thing that can go wrong is not its fault: it trusts whichever depth target the MSAA code left behind.
+@ client/renderer/skybox.cpp
+sky_mesh | = | Created once and drawn once per frame. Static to the file, as it should be.
+InitSkybox | + | w = 0 puts the corners at infinity, so moving the camera cannot get you closer to the sky. The one line comment is all the explanation it needs.
+DrawSkybox | = | Runs after the opaque world, so hidden sky costs almost nothing. Picking the MSAA or the resolved target with Default is compact, but each target is chosen on its own.
+unit:client/renderer/noise | = | Two noise textures stored as PNG bytes inside the source. It keeps them out of the asset system, so they exist before anything is loaded and can never go missing. The arrays cannot be reviewed, but the blue noise file names its generator, which is the part that matters.
+@ client/renderer/blue_noise.cpp
+blue_noise_png | = | 128 x 128 blue noise with its source noted. Not const, so the bytes land in writable memory for no reason.
+@ client/renderer/rgb_noise.cpp
+rgb_noise_png | = | Color noise as raw PNG bytes. Unlike its blue neighbor it does not say where it came from.
+unit:client/renderer/dds | = | Just enough DDS to load what the project's own texture compiler writes: one header, four block formats, no DX10 extension. A tight subset like this beats pulling in a library, but textures saved by a modern external tool will probably be turned away.
+@ client/renderer/dds.h
+FourCC | + | Builds the code at compile time from a readable string. Much better than a magic number with a comment.
+DDSTextureFormat | = | BC1, BC3, BC4 and BC5 under their old DXT and ATI names. DX10 style files are not recognized and get rejected with a message.
+DDSHeader | = | The unused parts of the header are padding named after what the author thinks of them. Size and offsets are what matters, and those are right.
+BC4Block | = | Two endpoints and 48 bits of indices, 8 bytes. As small as the format itself.

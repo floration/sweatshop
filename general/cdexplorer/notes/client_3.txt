@@ -1,0 +1,41 @@
+; client: c_input
+sub:c_input | = | Two very different halves. keys.cpp is new, compact and driven by one good table. cl_input.cpp is the old user command code, where resend logic and frame pacing are tangled and partly dead. Both work in practice, and players feel only the good part: mouse movement is applied at the full frame rate while commands go out at 62 a second.
+
+unit:client/cl_input | ? | Builds one command per 16 ms and keeps the unfinished one updated for prediction. That idea is right and important. The code around it has unused parameters, stale comments and a resend calculation that looks backwards, so touch it carefully and with a bad network at hand to test on.
+@ client/cl_input.cpp
+cl_ucmdMaxResend | ? | Archived setting for how many old commands to repeat. The code using it computes 0 in every normal case, so it has no visible effect. See CL_WriteUcmdsToMessage.
+cl_ucmdFPS | = | How many commands are built per second, 62 by default. Every player gets the same rate, so a named constant would do the job of this cvar.
+CL_UpdateGameInput | = | Adds mouse movement to the view and clamps pitch at 90. The frameTime argument is unused, and the comment still promises timing work that moved away.
+CL_UserInputFrame | = | Two calls in the right order: turn the view first, then build a command from it. That saves a frame of mouse lag.
+CL_InitInput | = | Registers two settings. Everything else about input is set up in keys.cpp or SDL.
+CL_RefreshUcmd | ? | Collects buttons with |= so a short tap isn't lost, good. One function serves both the unfinished and the final command, and the ready flag rewrites msec it added up just before.
+CL_WriteUcmdsToMessage | ? | The resend branch looks inverted: normal play always gives 0, and the else would subtract below zero in an unsigned. It works because everything unacked is sent anyway. "Seduce the send" is a lovely typo.
+CL_NextUserCommandTimeReached | ? | Yet another hand-made millisecond accumulator with statics, the third in the client. While connecting it lowers the rate to 10 and then returns false regardless, so that branch does nothing.
+CL_CreateNewUserCommand | + | Updates the current command every frame and closes it when it's due, so prediction always has the newest input. The most important idea in the file and it's done in 20 lines.
+
+unit:client/keys | + | One table holds each key's enum, ImGui key, SDL scancode, config name and display name, and every lookup goes through it. Adding a key is one line. Linear searches over a hundred rows are fine at human typing speed. The best organized file in this half of the client.
+@ client/keys.cpp
+binds | = | One command text per key, owned copies. Two keys can share a command, but a key can't hold two, which is how people expect it.
+pressed | = | Remembers what is down so everything can be released when a menu opens. Without it players would keep running into walls.
+KeyInfo | + | Optional for the scancode instead of an unknown value, with a comment saying why an unknown value would match real events. Someone got bitten and wrote it down.
+keys | + | The heart of the file, a constexpr table that reads like documentation. Two gaps: NumLock is in the enum but not here, and the extra key next to left shift on European keyboards is missing.
+KeyFromName | = | Ignores case, so hand-written configs work either way. Linear search, called only for bind commands.
+BindKeyCmd | + | With one argument it shows the current bind, which is handy. The command is taken as the raw text from the first to the last argument, so spacing survives and most people never need quotes.
+UnbindKeyCmd | = | Checks the key name and tells you when it's wrong. Same shape as BindKeyCmd, nothing surprising.
+InitKeys | = | Runs before the configs so binds can load, and common.cpp says so at the call. Clears the arrays that are already zero at startup.
+ShutdownKeys | = | Removes the commands and frees every bind, so leak checkers stay quiet.
+KeyEvent | + | Commands starting with + get a matching - on release, with the key added so two keys can hold the same action. The old Quake convention, still hard to beat. Escape is handled separately and first.
+AllKeysUp | = | Sends a release for each held key. Called every loop while a menu is open, cheap since usually nothing is pressed any more.
+SetKeyBind | = | Frees the old text before copying the new one, so passing a key its own bind back would read freed memory. No caller does that today.
+GetKeyBind | = | Returns a view of the stored text, empty when unbound. Callers must not keep it across a rebind.
+UnbindKey | = | Sets an empty bind. Nicer at the call site than passing an empty string.
+UnbindAllKeys | = | Loops over all keys. Also the first line of every saved config, so removed binds stay removed.
+GetKeyInfo | = | Searches the table and returns a copy of the row. The enum order nearly matches the table, so an index would work, but a search can't be broken by reordering.
+KeyName | = | Asks SDL for the name under the current layout, so a French player sees the right letter. Looks the key up twice in one line for no reason.
+GetKeyBindsForCommand | = | Finds up to two keys for a command, exactly what the settings menu shows. Two output pointers feel old next to the rest of the file.
+KeyToImGui | = | One table lookup. Lets the loadout menu close with the key that opened it.
+KeyFromSDL | = | Uses scancodes, so binds follow the position on the keyboard and WASD stays in place on any layout. The right choice for a shooter.
+KeyFromImGui | = | The settings menu uses it to catch a key for rebinding. ImGuiKey_None would match Mouse 6, but the caller only passes real keys.
+WriteKeyBindingsConfig | ? | Writes plain bind commands, so the config is simply a script. Quotes inside a command are not escaped, and a bind like say "hi" comes back broken after a restart.
+@ client/keys.h
+Key | = | Own enum instead of SDL's or ImGui's, so libraries can be swapped, as happened when GLFW went away. Key_NumLock has no row in the table and can never be bound.

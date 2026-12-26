@@ -1,0 +1,200 @@
+; cgame, HUD: hud, hud.lua, screen, chat, draw, death messages
+sub:g_hud | + | Everything drawn over the world. The best idea is moving the HUD into a Luau script with a flex style layout, so it can be edited while the game runs. The move is about two thirds done: the scoreboard still positions things by hand, and crosshair, bomb markers and kill feed remain in C++ behind small wrappers. Good direction, worth finishing.
+
+unit:cgame/cg_hud | ? | Three files in one: the death messages, the binding between Luau and the Clay layout library, and the function that hands the game state to the script. The bindings check their input well and give useful errors. The state table is 250 lines of push and setfield that could be a table or a few templates. Splitting out the obituaries would help too.
+@ cgame/cg_hud.cpp
+light_gray | ? | Not used by anything in this file and static, so nobody else can use it either. The script now brings its own grays.
+hud_L | = | The one script state. NULL means the script failed to load, and drawing then does nothing, so a broken HUD never stops the game.
+clay_element_counter | = | Ids simply count up during a frame. Enough for drawing, though an element cannot be recognized from one frame to the next, which hover effects would need.
+LuauConst | = | A name and a value of any type. Lets the two tables below stay plain lists.
+numeric_constants | ? | Contains Team_Sevent, so a script asking for Team_Seven gets nil. The two BombProgress entries appear twice. Generating the names from the enums with a macro would prevent both.
+asset_constants | = | Five icons with short names. cd.asset does the same for any path, so this is only a convenience.
+CG_GetSpeed | = | Horizontal speed only, which is what movement players want to see. Cut to a whole number.
+CG_GetFPS | = | Average of 32 frame times, cleared when the option changes. Frame times are whole milliseconds, so at several hundred fps the number gets rough.
+CG_IsLagging | = | True when the server has not confirmed the last 63 commands. Also the point where prediction gives up, so the icon fits what you feel.
+obituary_type_t | ? | OBITUARY_SUICIDE is checked in one place and never assigned anywhere, so killing yourself counts as a normal kill by yourself.
+obituary_t | = | Names are copied, not referenced, so a line stays right even if the player leaves a second later.
+cg_obituaries | = | Ring of 32 kills with the time of each. Old ones are not removed, just no longer drawn after 5 seconds.
+cg_obituaries_current | = | Starts at -1 so the first entry lands in slot 0. The other rings in this module use a head and a count, no two are written alike.
+self_obituary | ? | A global with an unnamed type and no static. An entropy of 0 means there is nothing to show, so one seed in a great many is out of luck.
+CG_SC_ResetObituaries | = | Named like a server command, but it is called by CG_Init and CG_Reset. Only the name is misleading.
+normal_obituaries | + | Included from a header that is just a list of strings, so adding a word needs no code. The contents belong to the culture of the game more than to engineering.
+prefixes | = | Same include trick. Some end in a space and some do not, which decides if the result is one word or two, a subtle and rather clever format.
+suicide_prefixes | ? | Never shown, because the type they depend on is never set. Five words waiting for one missing if.
+void_obituaries | = | Verbs for falling out of the map, written so that THE VOID can be the subject. Someone cared about grammar.
+spike_obituaries | = | Seven ways to say the same unpleasant thing. Alphabetical, like all the lists here.
+conjunctions | = | Sixteen words for and, from + to GEULIGO. Chosen with the shared seed, so everyone reads the same one.
+RandomPrefix | = | A chance and a pick. Always uses the generator passed in, which keeps the messages the same on all clients.
+Uppercase | = | Allocates and converts, ASCII only, so accented names stay half in lower case. There is already a ToUpperASCII with an allocator that cg_ents uses.
+MakeObituary | + | Draws the random parts one by one because C++ does not fix the order of arguments, and the comment says so. Without that, two compilers would print two different messages.
+CG_SC_Obituary | = | Turns six numbers from the server into a sentence, with a shared seed so the chat agrees with what the victim sees. Deaths by other world damage return early and stay out of the chat.
+DamageTypeToIcon | = | One icon for any cause of death. Alternate fire shares the icon of the weapon, and unknown causes end in the default material, which is ugly enough to be noticed.
+GlitchText | + | Swaps a few letters 14 times per second, seeded by the clock, so there is no state to keep. A cheap effect that gives the scope its character.
+CG_DrawScope | = | The sniper scope shows the distance and a random word over a target. Two sine waves make the number tremble a little. Drawn even when the rest of the HUD is hidden, as it should be.
+PushLuaAsset | = | Hides a 64 bit hash in a pointer, so scripts pass assets around without any allocation. Needs 64 bit pointers, which is a safe bet now.
+CallWithStackTrace | = | Errors come with a stack trace. It relies on the traceback function sitting in slot 1 of the stack, a rule that only CG_InitHUD knows about.
+LuaToSpan | = | Returns whatever is there, empty if it is not a string. For places that have already checked the type.
+LuaCheckSpan | = | The strict twin that raises an error. Having both, with matching names, makes it clear which one you want.
+LuaPushSpan | = | Pushes with a length, so no terminating zero is needed. One line, used often.
+CheckRGBA8Component | + | Converts to a byte and compares with the original, so 256, -1 and 0.5 are all caught by one test. Neat.
+CheckColor | = | Takes a hex string or a table and always returns linear. The table part reads eight fields one after another, a small helper per field would halve it.
+LuauRGBA8 | = | Returns a table marked as sRGB, so a color carries its own color space. A new table for each call is a bit of work for the garbage collector.
+LuauRGBALinear | = | Copies its arguments without looking at them. A wrong type only shows up later, where the color is used.
+LuausRGBToLinear | = | One channel at a time, and the current script does not use it. Leaves a spare empty table on the stack like several functions here.
+LuauPrint | = | Debug output into the console, takes one string. Better than the built in one, which would go where nobody looks.
+LuauAsset | = | Any path to a hash. There is no check that the asset exists, so a typo becomes a default texture on screen.
+CheckHash | = | Nil counts as no asset, anything else must be a real one. Good separation of missing and wrong.
+LuauDraw2DBox | = | Four numbers, a color and an optional texture. The old immediate way of drawing, still used by the scoreboard and the bars.
+LuauDraw2DBoxUV | = | As above with texture coordinates. Ten numbered arguments is near the limit of what a caller can keep in order.
+CheckAlignment | = | Two arrays in the same order, 18 entries each. One array of pairs, as in CheckClayFloatAttachment, could not get out of step.
+CheckFont | = | Accepts normal and bolditalic, while the layout nodes want regular and bold-italic. The same four fonts should have one set of names.
+LuauDrawText | = | Reads the options table field by field with clear errors. The defaults for font and alignment make short calls possible.
+LuauGetBind | + | Shows both keys if there are two, and the command name if there is none, so a hint is never empty. Exactly what a player needs.
+Vec4ToLuauColor | = | Marks the color as linear, so CheckColor will not convert it twice. The counterpart of LuauRGBA8.
+LuauGetTeamColor | = | Team number in, color table out. The scoreboard fetches it once per team and then changes the alpha in place, which is safe because each call makes a new table.
+LuauAllyColor | = | Direct pass through to cg_teams. The script fetches it on every draw, which costs a cvar lookup and a table.
+LuauEnemyColor | = | Offered to the script and not used by it at the moment. Costs nothing to keep.
+LuauAttentionGettingColor | = | The blinking color comes from C++, so the script and the bomb markers blink in the same rhythm.
+LuauPlantableColor | = | A color with one meaning, you can plant now. Naming it by meaning is better than repeating the value in the script.
+LuauAttentionGettingRed | = | The red version for the last seconds of the clock. The third of these wrappers, a parameter would have been enough.
+LuauGetPlayerName | = | Scripts count players from 1, and the shift happens here. For a wrong number it returns nothing instead of an error.
+LuauGetWeaponIcon | = | Weapon number to icon hash. Creates an empty table first that nobody asked for, a line copied through this whole group.
+LuauGetGadgetIcon | = | The same three lines for gadgets. A template over the array would cover all three icon functions.
+LuauGetPerkIcon | = | Third and last of the icon functions. Fine as it is, just a lot of ceremony for one array access.
+LuauGetWeaponReloadTime | ? | Only needed by code that is commented out in hud.lua, so nobody calls it. The reload bar it was for seems to have been lost on the way.
+LuauGetWeaponStagedReload | ? | No script asks for it. Same story as the reload time next to it.
+LuauGetGadgetAmmo | = | Registered as getGadgetMaxAmmo, the better name, since it returns the maximum and not what you have left.
+LuauGetClockTime | ? | With a match duration set, the countdown math overwrites that duration and always ends at 0. Nobody sees it because the HUD only asks during play, when no duration is set.
+HUD_DrawBombIndicators | = | Three sizes in, C++ does the rest. The third size is passed on and then not used.
+HUD_DrawCrosshair | = | Always in the center, no arguments. Lets the script decide when it is drawn relative to other parts.
+HUD_DrawDamageNumbers | = | Passes the two text sizes. World to screen math stays in C++, which is the right side of the fence for it.
+HUD_DrawPointed | = | Draws the names of your teammates. The name still speaks of the pointed player, a feature that is gone.
+HUD_DrawObituaries | ? | Draws the kill feed and then also the huge word across the screen when you die, which its name does not hint at. The 5 second limit is written out twice.
+CheckFloat | + | Accepts plain numbers and strings like 2vh or 5vw, so layouts scale with the window. Borrowed from CSS, and the best part of it.
+CheckU16 | = | Range check with the key name in the message. Rounds down, and a TODO in the text code wonders if that is right.
+CheckClaySize | = | fit, grow, a percentage or a size, with an error for anything else. Every option Clay offers in a form a web developer would guess.
+CheckClayPadding | + | All sides, then x and y, then single sides, each overriding the one before. The aligned columns make the order plain at a glance.
+CheckClayLayoutDirection | ? | Reads the option at idx instead of at the top of the stack like its neighbors. It works only because every caller happens to pass -1.
+CheckClayChildAlignment | = | Nine names for nine places. CheckClayFloatAttachment has a second table of nine for floating elements, and they could share one.
+CheckOptionalColor | = | Nil means no color, anything else must be valid. A small helper that keeps the callers readable.
+GetOptionalClayColor | = | Converts back to sRGB because Clay stores what it gets as is. So a hex color goes there and back again before it is drawn.
+GetClayBorderRadius | = | One radius for all four corners. The drawing side has a TODO that rounded corners are wrong most of the time, so nobody has pushed it.
+CheckClayFont | = | Returns the position in the list, so the order must match the fonts registered in cl_clay. A comment on one of the two would be kind.
+ClayTextAndConfig | = | Bundles the text with everything needed to draw it. A nested struct for fitted text keeps that special case out of the way.
+CheckClayFittedText | = | Text that fills its box, with its own padding. A text border given together with fit looks like it gets lost, since the drawing code only knows a shadow.
+GetOptionalClayTextConfig | = | Copies the string so the layout can use it after the script is done. Mixes idx and -1 for the same thing, and has a TODO marked NOMERGE that was merged.
+GetClayLayoutConfig | = | One field per line with defaults from Clay. Reads like the documentation of what a node accepts.
+GetClayBorderConfig | = | Overall width first, single sides after, like the padding. The corners are drawn by other code and may not follow.
+GetClayImageConfig | ? | The aspect ratio is fixed at 1 with a TODO, so pictures that are not square need to say so in the script. Returns three things, two of them through pointers.
+CheckClayFloatAttachment | = | Two words such as top-left bottom-right, own corner and parent corner. Compact, with an error for typos, and easy to mix up which is which.
+GetClayFloatConfig | = | Only builds something if float is set. Offsets take the same units as everything else, thanks to CheckFloat.
+GetOptionalClayCallbackConfig | = | Fetches two references stored as numbers. The idx - 1 to account for the pushed value only works with negative positions, as used here.
+DrawClayNodeRecursive | = | Walks the tree of tables and feeds Clay. A false child is skipped, so scripts can write condition and node or false. That keeps the script free of ifs.
+LuauRender | = | Entry for the script with a profiler zone. One call per screen part, so each can fail or be removed on its own.
+CopyLuaTable | = | A shallow copy by hand on the stack. Needed because styles are shared between nodes and must not be changed.
+LuauNode | = | What the second argument is decides the kind: table, text, image or function. Short to write, though a plain number is silently ignored, hence the tostring calls in the script.
+CG_ScoreboardShown | = | Always on after the match, otherwise when you hold the key. Two lines, one clear rule.
+CG_InitHUD | = | Compiles the script, registers the functions and sandboxes it. A script error is printed and the HUD stays off until the next save. All standard libraries are opened, with a TODO.
+CG_ShutdownHUD | = | Closes the state but leaves the old pointer in place. CG_InitHUD clears it right after, so it only matters if someone draws in between.
+CG_DrawHUD | ? | Builds the whole state table from zero every frame, about 60 pairs of push and setfield. Easy to extend and easy to mistype. scoreAlpha and teams[1].score hold the same number twice.
+CG_DrawClayLuaHUDElement | = | Runs a script function when its box is finally drawn, then frees the references. If the layout is never drawn they leak, which a TODO in CG_DrawHUD admits.
+
+unit:hud/hud | ? | The HUD itself. The newer half describes boxes inside boxes and is a pleasure to read. The older half, mostly the scoreboard, counts pixels and changes shared tables as it goes. There is one real bug in it, and a few leftovers such as a function nobody calls. Being able to fix all this while the game is running is the good news.
+@ hud/hud.lua
+ShowHotkeys | ? | NOT_CHASING does not exist, so it is nil, and chasing is nil when you play yourself. The comparison is right by pure luck. not state.chasing would say it.
+Override | + | Copies a style and changes a few fields, so variations are one line each. The comment warns that the copy is shallow.
+DrawChasing | ? | Never called, so nothing on screen tells a spectator whom they are watching. It looks finished, it just got lost when the layout changed.
+DrawBoxOutline | = | A larger box drawn behind the real one. Works for solid boxes only, which is how it is used.
+DrawDevInfo | = | FPS and speed in the corners at a fixed 16 pixels. Tiny on a 4K screen, where everything else grows with the window.
+DrawBombProgress | = | Grows from the middle outward, readable from the corner of your eye. The text sits a bit above center, probably adjusted by eye for the font.
+DrawLagging | = | A simple icon in the corner at 5 percent of the width. Clear enough, and it only appears when something is really wrong.
+DrawScoreboardEmptySlot | = | Dashes for missing players, so the board keeps its size. It changes the shared options table, and the next call has to set everything again.
+DrawScoreboardPlayer | ? | Dims dead players by changing the shared team color and then setting it back, with a comment calling that a hack. Ping fades from white to red, a nice detail.
+DrawScoreboardTeam | = | Column positions are fractions of the width, repeated with other numbers in the gladiator part. Always shows four rows at least, so the board does not jump.
+DrawScoreboard | ! | The spectators line uses nameX, which only exists inside the gladiator branch. With anyone spectating, opening the board raises an error every frame, and the callvote box after it is never drawn.
+DrawCallvote | + | Text, two keys and a count in a small tree of nodes. It blinks until you have voted and then calms down. The best example of the new style.
+DrawClock | = | Below zero means the bomb is ticking, so a bomb icon replaces the time. The milliseconds in small print are pure decoration and work well.
+DrawPlayerIcons | ? | Every icon is 60 pixels wide while its height follows the window. All other sizes here use vh, so this one looks forgotten.
+DrawScore | = | A number in the team color. One line, but it keeps the row in DrawTop easy to read.
+DrawTop | = | Warmup hint, clock, scores and match point text. Returns early for the warmup, so the two layouts do not get in each other's way.
+DrawPerk | = | Black icon on white, the reverse of everything around it. You find it at once, which is a lot of attention for something you picked yourself.
+Lerp | = | The argument order a, t, b matches the C++ code. Good consistency, even if most Lua users would expect a, b, t.
+AmmoColor | = | From red to yellow, and it also colors the icon fill. One function for both keeps them the same.
+DrawWeaponIconForeground | + | Fills the icon from the bottom like a glass, by cutting the texture at the same height. Ammo at a glance without reading a number.
+DrawWeaponOrGadget | = | Eight parameters and seven style tables, of which most lines are plain styling. Moving the fixed styles outside would avoid building them for each weapon every frame.
+DrawGadget | ? | Takes show_hotkeys and ignores it, so the gadget key is always shown even when hotkeys are turned off. The weapons do respect the setting.
+DrawStaminaBarBackground | = | Repeats a diagonal pattern at a fixed 8 pixels. Looks fine at 1080p and gets finer on larger screens.
+DrawStaminaBar | = | Two segments for the Hooligan perk, one for the rest. The number of charges is known by the game too, so this is a second copy of a rule.
+HealthColor | = | Straight from green to red, passing through a muddy olive in the middle. A curve through yellow would be brighter.
+DrawHealthCross | = | Two boxes instead of a texture, so it is sharp at any size and takes the color for free.
+DrawHealthBarHotkey | = | Shows the most important hint only: loadout, then plant, then drop. A clear order in one if chain.
+AmmoFraction | ? | The part that would show reload progress is commented out and refers to a state it does not get. The bar therefore stays put during a reload.
+DrawWeapon | = | Hides the counter for weapons without ammo by passing nil. The key hint asks for the bind of weapon 1, 2 and so on, so it is always right.
+DrawBottomLeft | ? | The red part after the health bar is smoothed minus real health. When health rises without reaching the maximum, that looks like it goes below zero percent.
+DrawHUD (main) | = | The table of contents: each part is one call, in drawing order. A few sizes are divided out right here, and the comments that explain them are needed.
+
+unit:cgame/cg_screen | ? | The parts of the HUD that stayed in C++: crosshair, names, damage numbers, bomb markers and center text. Each is small and tuned with care. Some state from removed features is still around, and the bomb functions start particle effects from inside the HUD code, which a comment there already regrets, and rightly so.
+@ cgame/cg_screen.cpp
+cg_showPointedPlayer | ? | Declared, never registered and never read. The feature behind it is gone as well, only the variable stayed.
+cg_draw2D | = | Hides the HUD for screenshots, marked as a cheat cvar. The game menu has a button for it, so nobody needs to know the name.
+cg_crosshair_size | = | 1 to 50, default 3. Clamped when used and not when set, so the console will happily show a value that is not in effect.
+cg_crosshair_gap | = | Space in the middle, 0 by default. Without a center dot, a large gap leaves you with nothing to aim with, but that is your choice.
+cg_crosshair_dynamic | = | Can be switched off, which some players will insist on. Good that it is an option and not a law.
+scr_damagetime | = | Colors the crosshair red for 200 ms after a hit. A single timestamp, no timer to update.
+dynamic_crosshair_recover_time | = | Only the end time is stored and the size follows from what remains. Less state than a current size that has to be animated.
+scr_centerstring | = | Up to 1023 characters, longer text is cut. One message at a time, the newest wins.
+scr_centertime_off | = | Counts down milliseconds, unlike the two times above that store a moment. It also stands still while the HUD is hidden, and a new map does not clear it.
+CG_CenterPrint | = | Always 2.5 seconds, however long the text. The comment still describes it as for important messages, and kill messages come through here too.
+CG_DrawCenterString | = | At three quarters of the height, so not in the center. That is a better place for it than its name suggests.
+CG_ScreenInit | = | Registers four of the five cvars declared above, the fifth being the dead one.
+CG_ScreenCrosshairDamageUpdate | = | Stores the time and that is it. A setter keeps the variable private to this file.
+CG_IsShownCrosshair | = | No crosshair for knife, bat and sniper, or while zooming. The list of weapons would fit better as a flag in the weapon table.
+CG_ScreenCrosshairShootUpdate | + | Stores a logarithm so that the drawing side gets the wanted gap back from an exponential, which gives a quick start and a soft end. Worth a comment, but well made.
+CG_FillRect | = | A box without a texture. Its int coordinates keep the crosshair on whole pixels, which matters for something this thin.
+CG_DrawCrosshair | = | Four black bars, then four colored ones on top as the outline. Eight nearly equal lines that are easier to check than a loop would be.
+CG_DrawPlayerNames | ? | Shows teammates by distance with one trace each, which is fine. The branch for the pointed player never runs, because nothing sets pointedNum anymore.
+mini_obituaries | = | Around 330 short words for the text that pops out of a kill. The drawing code cuts them at 15 letters and all of them are well below that today.
+DamageNumber | = | Start point, drift and time. The position is calculated from the age while drawing, so nothing needs an update step.
+damage_numbers | = | Room for 16, oldest replaced. They live for about a second, so it takes a very good second to run out.
+damage_numbers_head | = | The next slot to write. Missing the static that the array right above it has.
+CG_InitDamageNumbers | = | Sets each damage to 0, which means empty. No separate flag needed, since zero damage would not be shown anyway.
+CG_AddDamageNumber | = | Moves the start point a little at random so several hits do not cover each other. Damage and the headshot flag share one number.
+CG_DrawDamageNumbers | ? | A damage of exactly 255 means a kill and shows a word instead. A real hit for 255 would do the same, so a flag bit beside the headshot one would be safer.
+BombSiteIndicator | = | Where and which letter. Collected again every frame, so sites need no removal.
+BombState | = | Four states from the view of the HUD. The server has its own finer list, and this one is guessed from the entity.
+BombIndicator | = | State and position of the one bomb. The marker cannot handle two, and the rules do not have two.
+bomb_sites | = | Position and letter of each site. Only shown while the bomb is carried or dropped, since after that everybody knows where to go.
+num_bomb_sites | = | Back to zero every frame, since the sites are ordinary entities and get added again as they are drawn.
+bomb | = | A global with a very general name, but static, so it stays in this file. Carried is the default when no bomb entity is visible.
+CG_AddBombIndicator | ? | Works out the state from a team flag and the radius field. Then it also animates the model to find the tip of the fuse for sparks, and the comment says that does not belong here.
+CG_AddBombSiteIndicator | = | Copies position and letter from the entity. The letter comes from the map maker, so sites can be named freely.
+CG_DrawBombHUD | ! | Starts the sparkle of a dropped bomb after the particles of this frame were sent off. The count carries over to the next frame but the buffer does not, so stale data gets drawn in its place.
+CG_ResetBombHUD | = | Clears the count and assumes the bomb is carried, before the entities correct that. The order in CG_RenderView makes it work.
+CG_EscapeKey | = | Demo menu or game menu. A tiny decision that has to be made somewhere, and this is as good a place as any.
+CG_CalcColorBlend | + | The white of a flashbang, squared so the last remains are faint and out of your way. The top quarter of the scale is fully blind, a clear design choice in one constant.
+CG_SCRDrawViewBlend | = | One white box over the world, but below the HUD, so you can still read your health while blinded. Skipped when it is nearly invisible.
+AddDamageEffect | ? | Adding 0 means the full amount, which is a surprise. The default parameter should simply be 1.
+CG_Draw2DView | = | Flash, center text, HUD, chat, in that order. The countdown of the center text happens here in the middle of the drawing.
+CG_Draw2D | = | The scope is drawn before the check for hidden HUD, so a screenshot through the scope still looks like one.
+
+unit:cgame/cg_chat | + | The chat box: history, input line and typewriter sounds, in under 200 lines with all state in one struct. It scrolls sensibly, stays down only if you were down already, and hides old lines without moving the rest. The habit of keeping a file's state in one struct could spread to the other files here.
+@ cgame/cg_chat.cpp
+ChatMode | = | None, all or team. None doubles as closed, so there is no second flag that could disagree.
+ChatMessage | = | 512 bytes of text and a time. Colors are already inside the text as tokens, so the drawing code does not need to know who spoke.
+Chat | + | Everything the chat remembers in one struct, reset by a single assignment. The cleanest state handling in cgame.
+chat | = | The one instance, static, with no outside access. History is lost on reconnect, which is fine for a game like this.
+OpenChat | = | Refused during demos. Clears the input, so a half written message does not come back later.
+CloseChat | = | One assignment, but it has a name that both callers can use. The typed text stays until the next open clears it.
+CG_InitChat | = | Two commands as lambdas right where they are registered. This is how the button wrappers in cg_input could look.
+CG_ShutdownChat | = | Removes the two commands and nothing else, as the rest is static memory.
+CG_AddChat | = | A ring of 64 lines, written out by hand with head and length. Only scrolls down if you were at the bottom, so reading old lines is not interrupted.
+SendChat | = | Builds a say command and runs it like typed text, so chat box and console behave the same. An empty line simply closes the box.
+InputCallback | + | Plays a typewriter click for each letter and tells the server, so others hear you typing. Limited to one per frame. Silly, and part of the charm.
+CG_DrawChat | = | Hides old lines by drawing empty space of the same size, so the layout stays put. The height is rounded to whole lines, which avoids half a line at the top. Good care in the details.
+
+unit:cgame/cg_draw | = | Two ways from a world position to the screen, one that may land outside and one that stays at the edge. Tiny and useful. Both leave the question of points behind the camera partly to the caller, and both build the same matrix product again for every point.
+@ cgame/cg_draw.cpp
+ClipToScreen | = | Flips y and scales to the window. Shared by both functions below, so the convention lives in one place.
+WorldToScreen | ? | A point behind you gets a valid looking position in front. The callers test for that themselves, and the next one will forget.
+WorldToScreenClamped | = | Handles points behind the camera and pushes them to the border, so a marker always points the right way. A target exactly behind you divides by zero twice, very unlikely in practice.
+unit:cgame/death_messages | = | Three headers that hold nothing but strings: verbs, prefixes and short words, about three thousand in all. Including them into an array is simple and costs no loading code, though each new joke means a new build. A text file in the assets would let the community add its own, but every client must have the same list for the messages to match.

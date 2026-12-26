@@ -1,0 +1,123 @@
+; renderer, back ends: Metal, the shared part and the private header
+unit:client/renderer/metal_backend | ? | Half the size of the Vulkan file for the same interface, and it shows what a good fit the API is. It looks like a port in progress: 16 bit vertex formats, MSAA, scissor and shadow comparison all have slips, and heaps are never announced to the encoders. Nothing deep, but it needs a week on a real Mac with validation switched on.
+@ client/renderer/metal_backend.cpp
+NSString | = | Shortens the longest call in the file. The strings are autoreleased, so they live until the end of the frame's pool.
+ArgumentBufferEncoder | = | Metal's encoder plus name lookups, the counterpart of the push descriptor template. The encoder is a counted object that nobody releases.
+RenderPipeline | = | Same shape as in Vulkan, with depth clamping stored here because Metal sets it per draw. Vertex buffers start after the argument buffers, given a proper constant.
+ComputePipeline | ? | name is a span that borrows the caller's string, while RenderPipeline clones its own. It works as long as the path is a literal in the shader table.
+MetalDevice | = | The few objects Metal needs, plus the frame counter. argument_buffers_tier is stored and never looked at.
+GPUAllocation | = | Heap, buffer and address. heap is null for shared memory, and shutdown knows about that.
+CommandBuffer | = | One of three encoders is set depending on the kind of pass. An enum would say so more clearly than checking for null.
+BindGroup | = | Just a buffer holding encoded arguments. Simpler than Vulkan's descriptor sets, that is Metal at its best.
+BackendTexture | = | One pointer. Metal textures know their own layers, so no list of views is needed.
+global_device | = | Same role and name as in the Vulkan file, which makes comparing the two easy.
+frame_semaphore | = | Counts free frames, the approach from Apple's samples. Vulkan does it with a timeline instead.
+old_framebuffer_height | = | Remembers the drawable size, so it is only set again when it changes. The width sits on the same line.
+frame | = | Drawable, its texture and the autorelease pool, all valid for one frame. Grouping them makes the lifetime obvious.
+StartCapture | ? | Writes a GPU trace with a timestamp, great for debugging. But the front end always asks for 0 frames, so it never runs, and when unsupported it aborts the game instead of declining.
+MaybeEndCapture | = | Counts down and stops. Costs a single check in normal play.
+allocations | = | Same pool and size as in Vulkan. The type name matches too, with different contents.
+textures | = | The other inline copy of the pool in material.cpp. Only one backend is compiled per platform, so they never meet.
+bind_groups | ? | Metal allocates a new argument buffer on each hotload and drops the old one, so the slots are stable but the memory behind them is not.
+render_pipelines | = | The same 128 slots as the Vulkan side. Keeping the limits equal avoids surprises on one platform only.
+compute_pipelines | ? | Fills up during hotloading, since NewComputePipeline always takes a new slot. 128 slots and three shaders make about 40 reloads.
+AllocateGPUMemory | = | A placement heap with one buffer covering it, so buffers and textures share a block as in Vulkan. A neat way to make both backends behave alike.
+AllocateCoherentMemory | = | Shared storage gives a pointer for free. Shorter than the Vulkan version by all the mapping code.
+AddDebugMarker | + | Metal can name ranges inside a buffer, and this uses it, so a capture shows what each suballocation is. Worth the odd empty function on Vulkan.
+RemoveAllDebugMarkers | = | Called when the arenas reset, otherwise the markers would pile up forever.
+NewTransferCommandBuffer | = | Really makes a new one each time, true to its name. Unretained references save some counting.
+DeleteTransferCommandBuffer | = | Metal insists that an encoder is ended before it goes away. That is the entire reason for this function.
+SubmitStagingCommandBuffer | = | Waits for this one command buffer, gentler than Vulkan's wait for the entire device.
+SubmitRenderPasses | ? | The event chain that orders passes is clever: frame number times pass count plus pass. While minimized, the frame semaphore hangs on a buffer committed before the passes, so it looks like it can fire too early.
+CopyGPUBufferToBuffer | = | One call through the blit encoder. Handles go in, so the front end never sees a Metal type.
+CopyGPUBufferToTexture | = | Works out bytes per row in blocks, which Metal wants and Vulkan does not. The one place BlockSize is really needed.
+samplers | = | Fixed array by enum, same as Vulkan. Four objects made at startup.
+SamplerWrapToMetal | = | A switch without a return at the end. Fine while the enum has two values, a compiler warning for the future.
+NewSampler | ! | The shadow comparison is Less, but the shadow maps use reversed depth and Vulkan uses GREATER_OR_EQUAL. Lit and shadowed areas trade places on a Mac.
+DepthFuncConfig | = | Two fields so that InitDepthFuncs reads like a table. Good use of designated initializers.
+NewDepthFunc | = | Wraps the create and release dance. defer keeps it leak free in four lines.
+depth_funcs | = | Metal wants these baked into objects, so all six are made up front. Vulkan just has a constant table.
+InitDepthFuncs | = | Less maps to Greater for reversed depth, the same as in Vulkan. Six entries by hand, all correct.
+TextureFormatToMetal | = | Complete, same order as the Vulkan one. A_U8 gets a real alpha format here, so no swizzle trick is needed.
+NewBackendTexture | ! | Picks a multisample texture type but never calls setSampleCount. With 4x MSAA the render targets do not have the 4 samples the pipelines were built for.
+DeleteBackendTexture | = | Release and done. The space in the heap is not reused, the same limitation as in Vulkan.
+SwapchainIsNotsRGB | ? | Returns false for BGRA8Unorm, the very format InitRenderBackend picks, and that one is not sRGB. The NOMERGE note above knows about it.
+NewMaterialBindGroup | + | Encodes into the staging buffer because encoders cannot write private memory. The comment explains it, and it saves the next person an afternoon.
+VertexFormatToMetal | ! | All six 16 bit formats return the 8 bit UChar versions. Skinned models with 16 bit joint indices read the wrong bones and fall apart.
+StripPrefix | = | Small helper for names the shader compiler decorates. Returns the string unchanged when there is no prefix.
+ParseArgumentBuffer | = | Asks Metal for the reflection data instead of parsing it by hand, so a fraction of the Vulkan effort. The inner loop reuses i and name, legal but easy to misread.
+DeleteRenderPipeline | ? | Frees the pipeline states but not the two argument encoders, so every shader hotload leaks a few.
+SpanToDispatchData | = | Metal takes shader code only in this wrapper. It copies the data, so the asset can go away.
+NewRenderPipeline | = | Same structure as in Vulkan, and here failures print the reason and stop. That is how the Vulkan side should behave.
+SelectRenderPipelineVariant | = | Line for line the Vulkan logic. Could move to the generic file if the pipeline types were templated, but it is two lines.
+BindMesh | = | Clears unused slots too, so leftovers of the previous mesh cannot sneak in. Vulkan does not bother.
+CullFaceToMetal | = | Three cases, no surprises. No fallback return, like the other switches in this file.
+BindBindGroup | = | Binds for vertex and fragment stage, always both. The name reads like a stutter but is accurate.
+EncodeArgumentBuffer | = | Writes buffer addresses into per frame memory, so there is nothing to clean up. Unknown names are printed with the name, unlike in Vulkan.
+BindArgumentBuffer | = | One overload for rendering, one for compute. The encoders have no common base for this, so two it is.
+EncodeAndBindArgumentBuffer | = | Three similar loops for buffers, textures and samplers. The representative shader must have such a set, there is no check as in Vulkan.
+PrepareDraw | = | Mirrors the Vulkan version step by step. Buffer addresses go in as plain bytes, Metal's answer to push constants.
+EncodeDrawCall | ? | Without an index buffer first_index is ignored, and a NOMERGE TODO says so. Vulkan honors it, so the two would draw different things.
+EncodeIndirectDrawCall | = | Both argument layouts match Vulkan's, so the same compute shader can fill them. That is why the front end needs no special case.
+EncodeScissor | ! | The height is s.y instead of s.h. Each clipped UI element gets a scissor as tall as its distance from the top, so lists and text near the top of the screen vanish.
+NewComputePipeline | ? | Ignores old_pipeline: every hotload takes a new slot and the previous pipeline stays alive. The descriptor is never released either.
+PrepareCompute | = | Shorter than Vulkan because EncodeArgumentBuffer is shared with rendering. A good bit of reuse.
+SubgroupSize | ? | Uses the biggest threadgroup the pipeline allows instead of the 64 the shaders declare. It looks like compute could then run with more threads than it was written for.
+EncodeComputeCall | = | Metal wants the threadgroup size on each call, Vulkan reads it from the shader. The rest is identical.
+EncodeIndirectComputeCall | = | Takes group counts from a buffer, same layout as Vulkan. Inherits the question about SubgroupSize.
+InitRenderBackend | ? | The vsync parameter is ignored, so the setting does nothing on a Mac. The comments with links for each limit are good.
+ShutdownRenderBackend | = | Waits for the frames in flight by taking the semaphore back, then releases things. The event, encoders and swapchain leftovers are forgotten, harmless at exit.
+RenderBackendWaitForNewFrame | = | One semaphore wait before input is read, so latency stays low. Nothing clever, nothing broken.
+RenderBackendBeginFrame | ? | Asks for a drawable even when the window is minimized, and does not check for null, which nextDrawable can return after a timeout. vsync is ignored here as well.
+RenderBackendEndFrame | = | Releases the autorelease pool, so all the temporary Metal objects go at once. A clean place for it.
+RenderBackendSupportedMSAA | = | A bit mask built with powers of two and asked from the device. The loop Vulkan should have.
+FrameSlot | = | Same modulo as in Vulkan with the counter kept in the device struct. Two copies of one line are fine.
+UseGPUSlabAllocator | ? | Has the right idea, telling Metal about every heap, but the only call to it is commented out.
+UseAllocators | ! | The body is commented out with a TODO. The buffers and textures are only reached through addresses and argument buffers, and Metal needs useHeap for that, so the GPU may read memory that is not there.
+NewRenderPass | ! | Both resolve textures are set to target.texture instead of target.resolve_target. With MSAA on, the image resolves into itself and the real target stays empty. The NOMERGE MSAA note is honest.
+NewComputePass | = | Serial dispatch, so calls within one pass need no barriers. Between passes the event does the ordering.
+
+unit:client/renderer/generic_backend | + | The part both backends share: a slab allocator for things that stay, per frame arenas for things that do not, and a staging buffer. It fits in 350 lines and explains its odd corners. The price of the simplicity is that nothing in a slab is ever freed, so hotloading and changing settings only ever use more memory.
+@ client/renderer/generic_backend.cpp
+staging_buffer | = | One 32 MB block that all uploads pass through. Allocated once and kept for the whole run.
+staging_command_buffer | = | Always open and ready to record, so uploads can happen anywhere. Handy, as long as someone flushes at the end.
+staging_buffer_cursor | = | A bump pointer that goes back to 0 on each flush. No ring buffer, hence the waiting.
+persistent_allocator | = | Holds every mesh and texture. Being a file static keeps the backends from poking at it.
+device_temp_allocator | = | GPU only scratch space for compute results. Reset each frame with no bookkeeping.
+coherent_temp_allocator | = | The busiest allocator here: each uniform and each UI vertex goes through it. Bump allocation is exactly right for that.
+NewGPUSlabAllocator | + | Starts with an empty dummy slab, so the allocation path needs no null check. Three lines that remove a special case.
+DeleteGPUSlabAllocator | ? | Prints its statistics with printf on every exit, also in release builds. "unused" counts only the newest slab.
+NewDeviceGPUArenaAllocator | = | Allocates the size once per frame in flight, so the GPU can still read the last frame while the next is written.
+NewCoherentGPUArenaAllocator | = | Same plus a CPU pointer. Wraps the other arena instead of repeating its logic.
+ClearGPUArenaAllocator | = | Sets a cursor to zero, the cheapest free there is. Clearing the debug markers matters only on Metal.
+ClearGPUArenaAllocators | = | Resets both arenas together at the start of a frame, right after the wait. Must not be called earlier.
+InitGPUAllocators | = | The backend passes in its limits and everything else is shared. A clean boundary.
+ShutdownGPUAllocators | = | Frees only the CPU bookkeeping. The GPU blocks belong to the backend, which has its own list.
+Reserve | = | Works out the aligned position twice, because a flush in between moves the cursor. Easy to get wrong, and right here.
+Stage | = | Reserve and copy in one step. Returning an offset rather than a pointer is what the copy commands want.
+StageArgumentBuffer | = | Exists for Metal alone. It records the copy before the caller has written the data, fine because nothing runs until the flush.
+UploadBuffer | = | Skips empty uploads and says that Vulkan forbids them. One short comment, one bug that will not come back.
+UploadTexturePart | = | One layer of one mip level per call, aligned to 16 bytes, the biggest block size. Correct for all the formats in use.
+UploadTexture | ? | Expects all layers of a mip before the next mip, the reverse of how DDS files store arrays. The sprite atlas is the only array, so it works, but it should be written down.
+FlushStagingBuffer | ? | Stops until the GPU has finished copying. The TODO names the fix, two buffers and a semaphore; for a loading screen this is good enough.
+NewBuffer | + | Slab allocation that also respects bufferImageGranularity, the Vulkan rule most allocators get wrong. Counts used and wasted bytes. Nothing is ever freed one by one.
+NewTempBuffer | = | Rounds up, moves the cursor, adds the offset of the current frame. As fast as a GPU allocation can be, and the caller cannot forget to free it.
+NewCoherentTempBuffer | = | Adds the CPU pointer to the arena result. The empty label means these all look the same in a Metal capture.
+NewDeviceTempBuffer | = | The labeled version for compute scratch. Labels are required here and missing for the coherent one, which is a bit uneven.
+NewBackendTexture | = | Supplies the persistent allocator, so callers outside do not need to know it exists. A forwarding line with a purpose.
+PersistentBufferAllocator | ? | Nothing uses this struct. The slab allocator above replaced it, and it can go.
+VertexAttributeToString | = | Short labels for the "No shader variant" message. Abbreviated enough to fit on one console line.
+VertexFormatToString | = | Every format by hand, since C++ has no enum names. Has to be extended together with the enum, and the assert will remind you.
+format | + | Prints a complete vertex layout in a compact form. When a shader variant is missing, this message tells you exactly which layout to add.
+InitSamplers | ? | The shadowmap sampler keeps the default Repeat wrap, so a lookup just outside a cascade reads the opposite edge. Clamp would be the safer choice.
+unit:client/renderer/private | = | What the two backends and the shared code agree on, kept out of the public header. The limits sit together at the top, which is good. It has grown into a mixture though: texture internals that belong to the material code live next to the memory allocators.
+@ client/renderer/private.h
+CoherentMemory | = | A whole mapped block, compared to CoherentBuffer, which is a slice of one. The two names are close enough to mix up.
+GPUSlabAllocator | + | A linked list of blocks plus the state for the granularity rule, with a comment that proves why the first allocation is not special.
+GPUArenaAllocator | = | Capacity is per frame, not for the whole allocation, which you only see in the init function. Four fields, no magic.
+CoherentGPUArenaAllocator | = | Composition instead of a nullable pointer in the base struct. A small choice in favor of clarity.
+Texture | ? | Mixes the GPU handle with leftover CPU pixels and sprite flags. stb_data stays in memory for the whole session just in case the atlas gets repacked.
+SamplerWrap | = | Repeat and clamp, one byte. Mirroring has no users, so it is not here.
+SamplerConfig | = | Defaults describe the ordinary texture sampler, so each special one lists only what differs. Four lines in InitSamplers prove the point.
+@ client/renderer/spirv.h
+SPIRVHeader | ? | Unused: the parser skips five words with a constant and takes the magic number from the official header. This file could be deleted, or finally used in place of spirv[ 3 ].

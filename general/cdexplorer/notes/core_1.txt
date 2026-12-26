@@ -1,0 +1,118 @@
+; core, group k_run: startup, commands, cvars, map list
+sub:k_run | ? | The part you meet first is also the least polished. Startup and the frame loop are short and readable, and cvars that load from config before they exist are a good idea. But most of the real bugs of the core live here: info strings that only grow, a set command that does nothing at runtime, negative cvars that read as 0, and tab completion that offers files the command cannot open.
+
+unit:qcommon/common | = | Startup, frame, shutdown and printing on one page, in an order you can follow, with shutdown mirroring init. The weak spot is Com_Error: a whole setjmp and longjmp setup from Quake that jumps over every defer in the engine and today serves exactly one caller. The terminal color code also prints each run of text in the wrong color.
+@ qcommon/common.cpp
+quitting | = | A flag checked at the end of the frame instead of exiting on the spot, so a quit command never pulls the floor out from under its caller.
+disable_tracy_start_time | = | Only read by the ten minute fallback in Qcommon_Frame, and only when the memory query fails. It could be a static inside a TRACY_ENABLE block.
+abortframe | ? | The Quake way of throwing. Nothing with a destructor or a defer survives being jumped over, and only one Com_Error call in the game still needs it.
+timescale | ? | A non static global that other files can grab with extern. A negative value quietly means real time, which no help text mentions.
+logconsole | = | Doubles as the "are we initialized yet" flag: Qcommon_Frame checks it for NULL and Com_CloseConsoleLog clears it. Works, but it is a lot of meaning for one pointer.
+logconsole_append | = | On by default and only read when the log opens, so changing it later does nothing until logconsole changes too.
+logconsole_flush | = | Off by default, so the last lines before a crash stay in the stdio buffer. Those are usually the lines you wanted.
+logconsole_timestamp | = | Checked for NULL before use because prints happen before the cvars exist. Fair, that is the price of logging from the first line on.
+com_print_mutex | = | Protects stdout, the console and the log file in one go. It is not recursive, so nothing called while it is held may print, and the code respects that.
+log_file | = | Opened lazily by the first frame, so everything printed during Qcommon_Init is missing from the log. The startup errors are in there too.
+server_state | = | Starts at ss_dead, which must be 0 because callers write "if( Com_ServerState() )". An enum used as a bool deserves a comment.
+client_state | = | The connection state of the client, kept in shared code so cvars can ask about it. On a dedicated server it just sits at CA_UNINITIALIZED.
+Com_CloseConsoleLog | ? | Two bools where one overrides the other: shutdown forces lock to true, so ( false, true ) is a lie. The call sites read as true, true and false, false. Two small functions would say more.
+Com_ReopenConsoleLog | + | Collects the error in a buffer and prints it after the unlock, because Com_Printf takes the same mutex. Easy to get wrong, done right here.
+Get256Color | ? | Uses 55 + 40 * i for every cube level, but level 0 of the xterm cube is 0, not 55. Black and other dark colors are compared against a gray that is not there.
+ColorDistance | = | Plain squared RGB distance without the square root, which is all a comparison needs. Perceptual accuracy would be wasted on a terminal.
+Nearest256Color | ? | Rounds to six even steps of 51, but the real cube levels are 0, 95, 135, 175, 215 and 255, so the pick is often one step off. A table of the six levels would fix this and Get256Color.
+PrintStdout | ! | Prints the escape for the new color before the text that came before it. Each run comes out in the color of the next one: "a (red) b (white) c" shows a red a and a white b. Swap the printf and the fwrite.
+Com_Printf | = | Format once, then stdout, console, profiler and log under one lock. Every call gets its own timestamp, so a line printed in three pieces has three of them, and that timestamp uses a 3072 byte buffer.
+Com_Error | ? | longjmp skips every defer between the caller and the frame, so whatever they held stays held. Not marked noreturn either. With one caller left in cg_ents.cpp, returning an error there would let the whole mechanism go.
+Com_DeferQuit | + | Quitting is a request and not an exit call, so SV_Frame and CL_Frame finish normally first. The name tells you exactly that.
+Com_ServerState | = | A getter for a file static, so the state can at least only be changed through one door. Handy place for a breakpoint.
+Com_SetServerState | = | Accepts any state from any state. An assert on the legal transitions would be cheap documentation.
+Com_ClientState | = | Shared code asking about the client is a bit upside down, but Cvar_CheatsAllowed needs it and this is the smallest hole for it.
+Com_SetClientState | = | A bare assignment. The interesting side effects of changing state live with the callers, so reading this tells you nothing about what connects happen.
+Qcommon_Init | = | A careful order with a comment where it matters (keys before configs). The comment about Now() in debug builds is stale, since every build starts the clock at one year.
+Qcommon_Frame | = | The fraction of a scaled millisecond is carried over in extratime, a nice touch. Tracy turning itself off at 80 percent memory is odd to find in the main loop, but it has clearly saved somebody.
+Qcommon_Shutdown | = | Tears down in reverse and removes its own command. The print mutex goes last, so late prints from the other shutdowns still work.
+
+unit:qcommon/qcommon | ? | The classic everything header: message functions, protocol enums, packet sizes, state getters and the client and server entry points, on top of four gameshared headers. Touch it and half the game rebuilds. The newer headers next to it show the authors know better. Two demo functions are still declared here with no definition anywhere.
+@ qcommon/qcommon.h
+FromQFAxis | ? | The axis parameter is really a raw offset into nine floats, so callers must pass 0, 3 or 6. Passing 1 compiles and gives a vector made of two rows.
+FromAxisAndOrigin | ? | Builds two matrices and multiplies them to place a translation. Setting col3 on the rotation gives the same result with none of the 12 dot products.
+msg_t | ? | One struct for writing (maxsize, cursize) and reading (cursize, readcount), so each side carries fields that mean nothing to it. The later DeltaBuffer and SerializationBuffer have the same habit.
+svc_ops_e | ? | Must stay in step with the svc_strings array in snap_read by hand, as the comment above admits. They match today. An X macro or designated initializers would make that a fact.
+clc_ops_e | = | Three messages is all a client ever says, which is pleasantly small. The comment on clc_move has had one bracket too many for years.
+
+unit:qcommon/cmd | ? | A console you can understand in ten minutes: a hash map of callbacks with tab completion attached to each command. The rough edges are at the borders. A long config aborts the game, completion for exec and config suggests paths that do not open, and command line arguments are glued into a string only to be split again.
+@ qcommon/cmd.cpp
+ConsoleCommand | = | Name, callback, completion callback and a disabled flag. The name is a borrowed span, fine for literals, but a caller with a temporary string would leave a dangling name behind.
+commands | = | A fixed 1024 slots keyed by the lowercase hash. Commands are never erased, only disabled, which is why HashMap without a remove function is enough.
+GrabLine | = | Returns the line and reports the end through a pointer. It keeps the \r of Windows files, which the tokenizer then has to swallow.
+FindCommand | = | Case insensitive by hashing the lowercase name. Two names with the same 64 bit hash would be one command, which will not happen before the heat death.
+Cmd_ExecuteLine | + | Command first, then cvar, then a complaint. The tokens are allocated from whatever allocator the caller hands in and freed by a defer. Easy to follow and no special cases.
+Argv | = | Returns an empty string past the end, so "-set" as the last argument turns into an empty set command and not a crash.
+ClearArg | = | Writes NULL into argv to mark an argument as used. A little rude to argv, but simpler than carrying a second list.
+Cmd_ExecuteEarlyCommands | = | Picks out set, exec and config before the cvars are created, which is the only moment set works. Quotes in a value are not escaped on the way through the command string.
+Cmd_ExecuteLateCommands | ? | Joins arguments into a 1024 byte string to tokenize them again, as the TODO regrets. Anything starting with a minus begins a new command, so "+sensitivity -1" becomes two commands.
+ExecConfig | ! | "if( i > 500 ) abort();" counts blank lines and comments too. A config with 501 lines takes the game down with no message at all. It looks like a leftover guard against an endless loop. Print something and stop reading.
+Cmd_Exec_f | = | Reads from the home directory, with base/ added only in development builds. That difference is easy to miss, and the tab completion did miss it.
+Cmd_Config_f | ? | Opens the name relative to the working directory, while exec next door uses the home directory. Two commands that differ only in where they look need a line of help text.
+SearchCommands | = | Finds the partial name anywhere in a command, for the find command. Apart from CaseContains this is TabCompleteCommand again.
+Cmd_Find_f | + | Lists commands and cvars together, gets the plural right, and shows how a defer keeps two allocations tidy across an early return.
+ExecDefaultCfg | = | Reads default.cfg from the install directory, never from the home directory, so a player cannot lose the default binds by breaking their own config.
+AddCommand | + | Adding a command twice is only allowed if it was removed first and the callbacks are the same. Those two asserts catch copy and paste mistakes the moment the game starts.
+RemoveCommand | ? | Dereferences FindCommand without a check, so a typo in a name crashes at shutdown. It also only disables the command, so Remove is a slightly optimistic name.
+TabCompleteCommand | = | A linear scan over all commands plus a sort per Tab press. For a few hundred entries and one human finger that is the right amount of engineering.
+TabCompleteArgument | ! | Input of only spaces gives zero tokens and then tokens[ 0 ] is read anyway. The console filters the empty string but not a single space, so space then Tab trips the assert, or reads through NULL in a public build.
+TabCompleteFilename | ? | Walks the whole directory tree recursively on every Tab press, allocating a copy of each path. Fine for a config folder, noticeable once somebody keeps thousands of demos.
+TabCompleteFilenameHomeDir | = | A thin wrapper that puts the home directory in front. The result strips it again through the skip length, so the player sees short names.
+TabCompleteExec | ! | Lists files in the base folder of the home directory, but public builds of Cmd_Exec_f read straight from the home directory. Players get offered names that then fail with "Couldn't execute".
+TabCompleteConfig | ! | Lists base/*.cfg with base/ cut off, while Cmd_Config_f opens the name relative to the working directory. Accept a completion and the file is not found. Either keep the prefix or add it when opening.
+Cmd_Init | = | Three commands. exec and config differ in one letter of behavior, find is the one people should know about.
+Cmd_Shutdown | + | Asserts that every command ever added was removed again. A cheap way to keep the init and shutdown of every module honest.
+@ qcommon/cmd.h
+Cmd_Execute | = | Formats a string, tokenizes it and frees it, so C++ code can press buttons through the console. Convenient, but arguments with quotes in them need care by the caller.
+
+unit:qcommon/cvar | ? | The design is good: config values wait in their own table until the code creates the cvar, flags are checked in one place, and unknown settings survive a save. The details are not. Negative numbers get integer 0, set ignores cvars that exist, and info strings only ever append, so a changed name is hidden behind the old one.
+@ qcommon/cvar.cpp
+ConfigEntry | + | A name and value read from a config before anybody has claimed them. This one small struct removes all ordering problems between configs and NewCvar.
+cvars | = | 1024 cvars stored by value in a fixed map, so Cvar pointers stay valid forever and callers can keep them. NewCvar asserts before it runs full.
+config_entries | = | The waiting room for set lines. Entries stay even after a cvar picked up its value, a little memory for a lot less bookkeeping.
+userinfo_modified | ? | A global with an extern in the header. SetCvar raises it, the client lowers it, and nothing stops a third party from doing either.
+Cvar_CheatsAllowed | = | Allowed when disconnected, when watching a demo, or with sv_cheats on your own server. One readable line, though it pulls client and server state into cvar code.
+Cvar_InfoValidate | = | Rejects backslash, quote and semicolon, the same rules as Info_ValidateKeyValue in gameshared. Two copies of one rule tend to drift.
+FindCvar | = | Hashes the name in lowercase and looks it up. Returns NULL for unknown names, a fact that the four getters below ignore.
+Cvar_String | ? | No check on FindCvar, so a misspelled name is a crash through NULL. An Assert with the name would turn a debugger session into a one line message.
+Cvar_Integer | ? | Same missing NULL check as Cvar_String, and the value is 0 for anything that is not a plain whole number, "1.0" included.
+Cvar_Float | ? | Hashes a string and probes a table for each call, and some input code calls it every frame. Not slow enough to matter, but keeping the Cvar pointer is free.
+Cvar_Bool | = | Only looks at the integer, so "true" and "0.5" both count as off. Quake tradition, and worth knowing.
+SetCvar | ! | cvar->integer is 0 for every negative value, because SpanToS64 in gameshared hands the minus sign to the unsigned parser. Setting g_antilag_timenudge to -20 reads back as 0. The number field is fine.
+Cvar_SetInteger | = | Goes through snprintf and the string parser to store a number. Slow and safe, and it keeps the text and the number in agreement, at least for positive ones.
+NewCvar | + | Applies a waiting config value on creation, and asserts that a second registration has the same default and flags. Much better than the Quake behavior of whoever comes first wins.
+Cvar_ForceSet | = | The back door for code, skipping every flag check. The name is loud enough that you will not use it by accident.
+Cvar_Set | = | All permission checks in a row, each with its own message. Setting a cheat cvar back to its default is always allowed, a thoughtful detail.
+ResetCheatCvars | = | Walks all cvars and restores the protected ones. Does nothing when cheats are allowed, so callers need not think about it.
+TabCompleteCvar | = | The same function as TabCompleteCommand with another table. A template or a callback would merge the four search functions into one.
+SearchCvars | = | The find half for cvars. The parameter is called partial here and needle at the call site, and needle is the better word.
+Cvar_Command | + | One token prints the value and the default, two set it, more print the usage. That covers everything people type at a console.
+SetConfigCvar | ! | "set name value" for a cvar that already exists only stores a config entry and never touches the live cvar. In the console, or in a config run later, it silently does nothing. The TODO knows.
+Cvar_Reset_f | ? | Clears from_config even when Cvar_Set refused the change, for example while the server runs. The value then stays, but the memory of where it came from is gone.
+Cvar_MakeConfig | + | Writes settings nobody claimed back out, so an old build does not eat the options of a newer one. Sorting the lines makes the file diffable. Quotes inside a value are not escaped.
+MakeInfoString | ! | The static buffer is never cleared, and Info_SetValueForKey only appends while readers take the first match. After a name change the old name still wins, until the 512 bytes are full. Clear info first.
+Cvar_GetUserInfo | = | Returns a pointer into the static buffer of MakeInfoString, so the text changes under you at the next call. Callers copy it right away.
+Cvar_GetServerInfo | = | The server half of the pair. It shares its static buffer with the user half, so do not hold both results at the same time.
+Cvar_Init | = | Clears both maps before use so a second init starts clean. The set command must exist before the first config runs, and it does.
+Cvar_Shutdown | = | Frees every string by hand, field by field. Correct, but a new allocated field in Cvar has to be remembered here, or the leak tracker will do the remembering.
+@ qcommon/cvar.h
+CvarFlags | = | A typed enum with its own operator|, although types.h already has one for all enums. Developer and LinuxOnly show how practical the set is.
+Cvar | ? | value is a char pointer, default_value a span, and both hold the same kind of string. The single modified flag means only one piece of code can ever watch a cvar for changes.
+
+unit:qcommon/application | = | The name of the game in one place, in the variants the rest needs. These are macros because some get glued to other literals at compile time, which constexpr spans cannot do. That is a good reason, and anyone renaming a fork will be glad to edit a single file.
+unit:qcommon/version | = | The protocol number is a hash of the version string, so nobody can forget to bump it. The flip side is that every release is its own protocol: a build that changed one texture cannot talk to the previous one. For a small game that updates everybody at once this is a sane trade.
+unit:qcommon/maplist | ? | A sorted list of the names in base/maps. The dedupe pass breaks when several maps exist in both compressed and plain form, exact and case insensitive lookups sit next to each other, and two calls to StripExtension cut names that contain a dot. The TODO says it belongs in the server, which sounds right.
+@ qcommon/maplist.cpp
+maps | = | A file static array without a destructor, set up and torn down by hand. That avoids any question about the order in which globals die.
+InitMapList | = | Runs one refresh at startup. The TODO above it plans to move the list into the server, so do not build on this one.
+FreeMaps | = | Frees each name and clears the array but keeps its memory for the next refresh. Good reuse for one line less than a shutdown.
+ShutdownMapList | = | The mirror of InitMapList. The array has no destructor, so forgetting this would show up in the leak tracker.
+RefreshMapList | ! | The dedupe swaps the last name into the hole, so the list it compares by neighbors is no longer sorted: a, a, b, b, c, c ends as a, b, c, c. Needs several maps with both a .cdmap and a .cdmap.zst.
+GetMapList | = | Hands out the internal array, reinterpreted as const spans. The next refresh frees every string in it, so nobody may keep the result.
+MapExists | = | A linear search and case sensitive, while tab completion ignores case. Typing the name with the wrong case completes but does not load.
+CompleteMapName | = | Copies the matches into the caller's temp allocator. The list is already sorted, so unlike the other completion functions it needs no sort.

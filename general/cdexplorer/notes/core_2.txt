@@ -1,0 +1,154 @@
+; core, group k_net: sockets, channel, messages, snapshots
+sub:k_net | = | The best and the oldest code of the core side by side. The delta encoder in msg.cpp, where one function both writes and reads a struct, is worth copying. The channel and the snapshot writer are still Quake 3 and Warsow with the original comments, some of which describe things that are gone. It works and it is understandable, but new code should follow msg.cpp.
+
+unit:qcommon/net | = | A small socket layer that hides IPv4 and IPv6 behind one Socket, with the ugly parts left to the platform folder. Bool parameters are enums, so call sites read well. The address code needs care: resolved IPv6 addresses lose their last bytes and a bracketed address without a port is parsed wrong. Accept and receive each contain the same block twice.
+@ qcommon/net.cpp
+SockaddrToNetAddress | + | Zeroes the result first and copies the bytes with memcpy, so there is no aliasing trouble and no garbage in the union. Anything that is not IPv4 is taken as IPv6.
+NetAddressToSockaddr | = | The exact reverse, with an optional size that only the send path wants. The references into sockaddr_storage are the usual sockets API sin.
+EqualIgnoringPort | = | Repeats the last line of operator==. That operator could call this one and compare the port, then the family rule lives in one place.
+format | = | Makes addresses printable with {} everywhere, with brackets around IPv6 so the port stays readable. The 64 byte buffer is enough for the longest one.
+SplitIntoHostnameAndPort | ! | "[::1]" without a port splits at the last colon and returns "[:". With a port the brackets stay in the hostname and go to the resolver that way. It also reads str[ 0 ] before checking that there is one.
+DNS | ! | Copies sizeof( *ai_addr ), which is 16, but sockaddr_in6 has 28 bytes. The last 8 bytes of every resolved IPv6 address become zero, so connecting by name over IPv6 goes to the wrong host. Use ai_addrlen.
+OpenSocket | ? | address4 and address6 are not zeroed, so sin6_scope_id and sin6_flowinfo hold stack garbage when bind reads them. "= { }" on both would do. The device name is ignored without a word outside Linux.
+NewUDPClient | = | Opens one socket per family on port 0. If one family is missing its handle is 0 and the rest of the code skips it, a pleasant way to degrade.
+NewUDPServer | = | Same as the client with a port and a device. When both binds fail you get a Socket with two zeros, and only the caller can notice.
+NewTCPServer | = | Calls listen on both handles without checking them. That is safe only because OSSocketListen ignores 0, which you have to look up in another folder.
+CloseSocket | = | Takes the Socket by value, so the caller keeps two stale handles afterwards. A pointer that gets zeroed would make a double close harmless.
+UDPSend | = | Picks the handle by address family and treats the null address as nowhere. Returning the bytes sent keeps the callers short.
+UDPReceive | ? | The IPv4 half and the IPv6 half are copies of each other that have already drifted apart by a line. A helper taking the handle would leave one version to maintain.
+TCPAccept | ? | Fifteen lines, twice, differing in one field name. A small helper taking the handle and the family would halve it.
+TCPSend | = | A client socket has only one of the two handles set, so it takes the one that is not 0. Asserting on the type catches a server socket passed by mistake.
+TCPReceive | = | The mirror of TCPSend, down to the line that finds the handle. That line could be a function of its own.
+GetBroadcastAddress | = | IPv4 only, because IPv6 has no broadcast. LAN server search therefore never sees a server that only speaks IPv6.
+GetLoopbackAddress | = | Writes 127.0.0.1 byte by byte, which is refreshingly free of htonl. Someone with an IPv6 only setup is out of luck.
+@ qcommon/net.h
+AddressFamily | = | IPv4 is 0, so a zeroed NetAddress is 0.0.0.0 port 0, which is what NULL_ADDRESS relies on.
+IPv4 | = | Four bytes in network order. A struct around the array makes it copyable and comparable, unlike the bare array.
+IPv6 | = | Sixteen bytes and no scope id, so link local addresses like fe80:: cannot be reached with it. A fair cut for a game.
+NetAddress | = | A tagged union with proper equality operators that only compare the active member. Small enough to pass by value and often is.
+SocketType | + | Knowing client or server and UDP or TCP lets every function assert that it got the right kind. Cheap type checking at runtime.
+Socket | + | One value holds both the IPv4 and the IPv6 handle, so nobody above this layer has to care which one a player uses.
+NonBlockingBool | + | An enum with bool as its type, so call sites say NonBlocking_Yes and not true. The core does this too rarely, see Com_CloseConsoleLog.
+NULL_ADDRESS | = | All zeros, compared by value. UDPSend quietly drops anything sent to it, so callers without a real address need no special case.
+DNSFamily | = | Nearly AddressFamily plus Any. An Optional< AddressFamily > would avoid the second enum, but this reads fine.
+WaitForSocketWriteableBool | = | The same named bool trick again. The name is a mouthful, though in a call with six arguments you are grateful for it.
+WaitForSocketResult | = | Two flags per socket, filled into an array the caller provides. No copies of the poll or select types leak out, good.
+
+unit:qcommon/net_chan | ? | The Quake 3 channel with a session id in place of the game port. The logic has proven itself for decades, but the file is hard to trust when reading: the header comment documents fields that no longer exist, a copied comment says the opposite of what its function does, and most debug prints are commented out inside an if that remains.
+@ qcommon/net_chan.cpp
+showpackets | ? | Most of what this cvar printed is commented out, so turning it on now mainly repeats what showdrop shows.
+showdrop | = | Reports lost and reordered packets with the address. The one debug cvar of the three that still earns its keep.
+net_showfragments | ? | Every print behind it is commented out, so this cvar does nothing at all. Either bring back the messages or drop it.
+Netchan_OutOfBand | = | A message with sequence -1 and then raw data. An extra copy through a stack buffer, which for the odd status packet costs nothing.
+Netchan_OutOfBandPrint | = | The buffer is MAX_PACKETLEN - 4, leaving exactly the room for the -1 header. Longer text is cut without a warning.
+Netchan_Setup | = | A memset of more than 64 KB because both fragment buffers sit in the struct, then incomingSequence is set to 0 a second time for good measure.
+Netchan_CompressMessage | + | If zstd does not make the message smaller it is sent as it was, with no flag. Simple and always right. The static 32 KB buffer makes it main thread only.
+Netchan_DecompressMessage | = | Leaves the already read header in place and swaps the rest for the unpacked bytes, so callers can go on reading. Uses its own static buffer.
+Netchan_DropAllFragments | ? | The comment says "Send all remaining fragments at once" and the function throws them away. Copied from the function further down.
+Netchan_TransmitNextFragment | ? | The nested ceilf spreads the bytes evenly over the fragments, clever but it needs a second look. A message that is an exact multiple costs an extra empty packet, as the comment explains.
+Netchan_PushAllFragments | = | Loops until everything is out or a send fails. Bursting a whole snapshot at once is hard on small routers, and nobody paces it here.
+Netchan_Transmit | = | Small messages go out directly, large ones get copied into the channel and cut up. The header code is written twice, once here and once for fragments.
+Netchan_Process | ? | 150 lines doing headers, ordering, loss counting and reassembly in one go, with flags declared at the top and used much later. Splitting out the fragment part would make each half easy to check.
+Netchan_Init | = | Registers three debug cvars, of which one and a half still print something.
+Netchan_Shutdown | = | Empty, but called in the right place. Harmless symmetry, and somebody will be glad if the channel ever owns something.
+@ qcommon/net_chan.h
+netchan_t | ? | Carries two 32 KB buffers per client, used or not. With 16 clients that is one megabyte, a fair price for no allocations. Mixed naming styles (remoteAddress, incoming_acknowledged) show its age.
+
+unit:qcommon/msg | + | The best idea in the network code: one Delta function per type that both writes and reads, so the two sides cannot drift apart. Changed bits are collected separately from the data, which also helps the compressor. The price is a const_cast and an angle that gets rounded in the source. Adding a field is one line, forgetting one is hard.
+@ qcommon/msg.cpp
+NewMSGWriter | = | Returns a small struct by value, with the buffer owned by the caller. Clear ownership and no init function to forget.
+NewMSGReader | ? | Two sizes in a row, n and data_size, both size_t. Swapping them compiles, and only the parameter names tell them apart. A span plus a length would be safer.
+MSG_Clear | = | Resets the write position and the compressed flag but not readcount. MSG_BeginReading does that one, so reuse needs both.
+MSG_GetSpace | = | An Assert followed by an if with the same condition, so the assert only adds a second message for development builds. Returning void * costs every caller a cast or a memcpy.
+DeltaBuffer | + | Flags in one array, payload in another. Since most flags are 0, the front of the message compresses to almost nothing. The serializing flag is what makes one function serve both directions.
+MSG_WriteDeltaBuffer | = | Count, then mask bytes, then data. Writing the number of fields makes the format describe itself a little.
+MSG_StartReadingDeltaBuffer | = | Points straight into the message for the payload and copies only the mask, so reading a delta moves very little memory.
+MSG_FinishReadingDeltaBuffer | = | Advances the message by what the delta used. It must be called by hand after each read, and a small scope object could do that.
+DeltaWriter | = | Designated initializers leave the rest at zero, so the mask starts empty without a memset. Neat use of the newer C++.
+AddBit | = | One bit per field, set or not, through a byte and a bit index. Writing whole words would be faster, but the profile is elsewhere.
+GetBit | = | The reading twin of AddBit with its own cursor, because on this side num_fields is already the total.
+AddBytes | = | The error flag sticks, so a long chain of Delta calls needs no checks in between. The same pattern as in the serializer.
+GetBytes | = | Fills the target with zeros when there is nothing left, so a struct read from a short buffer is at least predictable.
+DeltaFundamental | + | Six lines that are the whole protocol: compare, one bit, maybe the bytes. For floats, a NaN never equals itself and -0 equals 0, neither of which matters here.
+Delta | ! | The RGBA8 version compares green with the old blue and blue with the old green. Both sides swap, so it decodes, but a color where they differ counts as changed in every snapshot and idle entities are resent.
+DeltaEnum | = | Checks the value against the count, so the enum knows its own valid range. The cast from E & to T & is aliasing through the underlying type, which compilers accept.
+DeltaBitfieldEnum | = | The mask version of DeltaEnum for flags. UserCommand does not use it yet, although the TODO there asks for exactly this.
+SmallestSufficientIntType | + | A constexpr function that returns a value only so decltype can take its type. Odd at first sight, and much shorter than a std::conditional ladder.
+DeltaString | = | A length in the smallest integer that fits, then the characters without a terminator. Compares whole strings, so one changed letter sends the lot.
+DeltaAngle | ? | Writes the rounded 16 bit angle back into x even when serializing, so sending an entity changes the entity through a const_cast. It keeps both sides equal, but nobody expects a write to modify its input.
+MSG_Write | = | The base of all writers: get space, copy. With this in place the typed functions are one line each.
+MSG_WriteFundamental | = | A memcpy of sizeof( T ), safe on unaligned targets. It assumes little endian on both ends, which is true for every platform the game ships on.
+MSG_WriteInt8 | = | Nothing calls it. It completes the set, and one unused line is cheaper than a hole in the pattern.
+MSG_WriteUint8 | = | The workhorse for op codes. Passing an enum through it narrows silently, which is fine while there are ten of them.
+MSG_WriteInt16 | = | Used mostly for small differences between frame numbers. Callers pass int or int64_t, and the narrowing to 16 bits happens without a word.
+MSG_WriteUint16 | = | MSG_WriteMsg wraps its argument in checked_cast before calling this. A good habit that the signed version's callers do not share.
+MSG_WriteInt32 | = | Fixed four bytes, used for sequence numbers where a varying size would be a nuisance.
+MSG_WriteUint32 | = | Carries the protocol version, which is a hash and uses all 32 bits. For small counts MSG_WriteUintBase128 is the better choice.
+MSG_WriteInt64 | = | No caller. Signed 64 bit values all go through MSG_WriteIntBase128 instead, which is shorter on the wire.
+MSG_WriteUint64 | = | Carries the session id, which is random, so a variable length would only make it bigger. Right tool.
+MSG_WriteUintBase128 | + | Standard varint with a 10 byte buffer, the exact maximum for 64 bits. Small numbers cost one byte, and most numbers are small.
+MSG_WriteIntBase128 | = | Zigzag, so -1 costs one byte and not ten. It shifts a negative number left, formally undefined before C++20 and fine since.
+MSG_WriteString | = | Characters and a zero. The 2048 limit is asserted here to match the buffer of the reader, and both use the same macro.
+MSG_WriteMsg | = | A 16 bit length and the bytes, so a message can sit inside another. checked_cast guards the length in development builds.
+MSG_BeginReading | = | Sets one field to 0. NewMSGReader already does that, so it only matters for buffers that were just written.
+MSG_ReadFundamental | = | Returns a default when the message has ended, so the readers never fail loudly. Every caller has to decide what an empty message looks like.
+MSG_ReadInt8 | = | The server browser is the only caller, reading a separator character. Everything else that is one byte wide goes through the unsigned version.
+MSG_ReadUint8 | = | Yields 0 at the end, unlike the signed version with -1. MSG_ReadString2 still expects the -1 and never gets it.
+MSG_ReadInt16 | = | -1 when nothing is left, and -1 is also the marker that ends the game command list. A handy coincidence, or a plan.
+MSG_ReadUint16 | = | 0 at the end of the message, which for a length prefix means an empty string of bytes. That default fits its use.
+MSG_ReadInt32 | = | Several callers use it only to step over a header field and drop the result. MSG_SkipData would state that more plainly.
+MSG_ReadUint32 | = | Default 0. Together with the other seven this is a neat table of one line functions over a single template.
+MSG_ReadInt64 | = | Unused, like its writing partner. The pair could go, but then the table would have a gap.
+MSG_ReadUint64 | = | Reads the session id. A default of 0 is a fine "no session" as long as 0 is never handed out.
+MSG_ReadUintBase128 | = | The ten byte cap ends the loop on nonsense input. It mirrors the writer closely enough to check by eye.
+MSG_ReadIntBase128 | = | Undoes the zigzag without a branch. The comment above it says what the expression is, which is all it needs.
+MSG_ReadData | ? | Calls MSG_ReadUint8 once per byte, with a range check each time. A single check and a memcpy would be shorter and faster.
+MSG_SkipData | = | Returns 1 or 0 as an int where a bool would do. If the skip does not fit it moves nothing, which is the safe choice.
+MSG_ReadString2 | ? | "c == -1" can never be true, since MSG_ReadUint8 returns 0 at the end. The result is a static buffer, so a second read overwrites the first string while you may still hold it.
+MSG_ReadString | = | A name for the false argument. The returned pointer is only good until the next string is read.
+MSG_ReadStringLine | = | The same with true, stopping at a newline as well. Two named wrappers beat a bare bool at every call site.
+MSG_ReadMsg | + | Returns a view into the parent message and not a copy, and an empty message when the length does not fit. Tidy use of the by value struct.
+MSG_WriteEntityNumber | = | Packs the remove flag into the lowest bit, so removing an entity costs two bytes at most. The missing parentheses around the shift work, but make you look up the precedence.
+MSG_ReadEntityNumber | = | The reverse, going through int from a 64 bit read. Returning a struct with both fields would beat the out parameter.
+MSG_WriteDeltaEntity | = | Encodes first and then looks at the mask to see if anything changed, so an idle entity costs no bytes. A 32 KB stack buffer per call is generous for a few hundred bytes.
+MSG_ReadDeltaEntity | = | Start, delta, finish. All the knowledge sits in the shared Delta function, so there is nothing here to get out of step.
+MSG_WriteDeltaUsercmd | = | The timestamp travels outside the delta as a varint, since it changes in every command and a flag for it would be wasted.
+MSG_ReadDeltaUsercmd | = | Reads the timestamp after the delta, matching the writer by hand. This is the only spot of the pair where order still matters.
+MSG_WriteDeltaPlayerState | = | A static zeroed state stands in when there is no baseline, so the first snapshot needs no special path.
+MSG_ReadDeltaPlayerState | = | Has its own copy of the dummy baseline. It must be all zeros on both ends, and as a static it always is.
+MSG_WriteDeltaGameState | = | Same shape as the player state version, line for line. A template over the struct would replace all four of these.
+MSG_ReadDeltaGameState | = | The fourth copy of the pattern with a dummy baseline. Short enough that nobody has bothered, and that is defensible.
+ReaderFromWriter | + | Turns a finished writer into a reader so the test can go around the loop without a message. A little support code that makes the encoder testable.
+
+unit:qcommon/snap_write | ? | Warsow code that has been moved but not rewritten. It lives in qcommon and includes server/server.h, so the layers point both ways. Player states are copied for several views, filters are repeated from loop to loop, and constants like 9999, 128 and 0.05 have no names. The entity merge in SNAP_EmitPacketEntities is still a fine algorithm.
+@ qcommon/snap_write.cpp
+SNAP_EmitPacketEntities | = | A merge of two sorted lists: same number means delta, only new means baseline, only old means remove. Lovely idea from Quake. The 9999 for "list is over" should be MAX_EDICTS.
+SNAP_WriteDeltaGameStateToClient | = | An op code and a delta against the old frame if there is one. Two lines that keep the big function readable.
+SNAP_WritePlayerstateToClient | = | The previous state is called ops and the new one ps. Everywhere else in the file these are from and to.
+SNAP_WriteMultiPOVCommands | ? | Merges the commands of all clients for server demos, with the same long filter written out in both loops. A helper for "does this client count" would remove half the noise. Hard to follow even with the comments.
+SNAP_WriteFrameSnapToClient | ? | Picks the old frame, writes the header, commands, match, players and entities. The order is the protocol. lastframe may be -1 and goes out as an unsigned varint, which costs ten bytes to say "none".
+struct | = | An unnamed struct behind a typedef, as C needed it, for the list of entities in one snapshot. The bitmap next to the array makes the duplicate check free.
+SNAP_AddEntNumToSnapList | = | Checks a bit before adding, so an entity forced in twice appears once. Too many entities are dropped without a word, which the comment calls overflood.
+SNAP_SortSnapList | + | Throws the list away and reads it back from the bitmap in order. A sort without comparing anything. It also means the list built before was never needed.
+SNAP_GainForAttenuation | ? | The OpenAL distance formula written out again on the server. If the client changes its falloff, this copy will cull the wrong sounds.
+SNAP_SnapCullSoundEntity | ? | 128 units of slack because the player moves, and a cutoff at a gain of 0.05. Reasonable numbers, and neither has a name or says where it comes from.
+SNAP_SnapCullEntity | = | A row of flag filters, each with a short reason. The order carries meaning (team before broadcast), and the comment there is the kind you want.
+SNAP_AddEntitiesVisibleAtOrigin | = | Visits every entity for every client. With 1024 of them and a handful of flag tests that is fine. The add may fail for a duplicate, and the continue there skips the forced owner too.
+SNAP_BuildSnapEntitiesList | = | Clears, adds the client itself, adds the rest, sorts. The FIXME about several points of view has been waiting for a while.
+SNAP_BuildClientFrameSnap | ? | Counts the players with one loop and then runs the same loop again to copy them, where the copy could have counted. The comment still promises areabits, which are long gone.
+
+unit:qcommon/compression | = | One function around zstd that gives a readable error for each way a file can be broken. Checking the magic number by hand is not needed, since zstd does it too, but the message "isn't a zstd file" is much kinder than an error code. There is no matching Compress, so each tool calls zstd on its own.
+@ qcommon/compression.cpp
+Decompress | = | Frees the output on failure, but leaves the pointer in *decompressed, so callers must look at the result. If the size is off without an error, the message ends in "No error detected".
+
+unit:qcommon/serialization | + | The same one function for both directions idea as in msg.cpp, with operator& chaining the fields. A new struct is one line and cannot be read in another order than it was written. Used for demo and font metadata. The long overloads are 4 bytes on Windows and 8 on Linux, so keep those out of files.
+@ qcommon/serialization.cpp
+NewDeserializationBuffer | = | Zeroes everything and then sets four fields. serializing = false is stated even though it is already the default, which helps the reader.
+NewSerializationBuffer | = | Appends to an array owned by the caller. The allocator stays NULL because writing never needs one.
+SerializeFundamental | = | The error sticks and later reads do nothing, so chains need one check at the end. The cursor moves on even when the read failed, harmless because the flag stops everything after it.
+Serialize | ? | A line per basic type, spelled as char, short and long so that s64 always finds a match. The two long versions change size between Windows and Linux. There is no Mat3x4 overload, the one matrix the game uses most.
+@ qcommon/serialization.h
+DynamicArray | = | A forward declaration that keeps array.h out of this header. Worth the one line, given how many files include it.
+SerializationBuffer | = | Reader and writer in one struct with a flag, so half the fields are unused either way. That is the cost of having only one function per type.
+Deserialize | + | Succeeds only if every byte was used. Old files with extra data at the end fail loudly and do not half work.
+Serialize | = | The const_cast is the honest price of sharing one function for reading and writing. The span version allocates while reading, and the caller owns the result.

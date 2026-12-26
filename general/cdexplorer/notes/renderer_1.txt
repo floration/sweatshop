@@ -1,0 +1,137 @@
+; renderer, front end: renderer, api, shader, shader_variants, shader_shared
+sub:r_front | + | The best designed part of the renderer. One small API covers Vulkan and Metal, passes are plain structs with their targets, barriers and bindings spelled out, and every shader sits in one table. The weak spots are the seams of a half finished port: screenshots are commented out, some passes are enabled in other files, and settings such as MSAA break when they change while the game runs.
+
+unit:client/renderer/renderer | ? | The frame is easy to follow because RendererSetView declares the passes in order. State changes are where it hurts: render targets are recreated from a handful of last_ globals, and toggling MSAA or typing a bad r_samples goes wrong. TakeScreenshot is an empty shell, and NOMERGE and TODO comments show the port was still moving when this was written.
+@ client/renderer/renderer.cpp
+fullscreen_mesh | + | One oversized triangle instead of a quad: no diagonal seam, no pixels shaded twice, no index buffer. The right way to do a fullscreen pass.
+last_screenshot_date | ? | Still cleared at startup, but the only code that would read it is commented out inside TakeScreenshot. A leftover until screenshots return.
+same_date_count | ? | Counter for two screenshots in one second. A good idea with no working screenshot to number, so it is only ever set to zero.
+last_viewport_height | = | Remembers the size to spot a resize. The width next to it doubles as the "first time" flag when it is 0, which is one meaning too many.
+last_msaa | = | Compared once per frame to decide on a rebuild. Fine, though a small struct of last settings with one comparison would beat four loose globals.
+last_shadow_quality | = | Set to ShadowQuality_Count at init so the first frame always differs. Neat, but it rebuilds every render target, not just the shadowmap.
+r_samples | = | The MSAA setting, off by default. Validated against the GPU, only a little too late in RendererBeginFrame.
+r_shadow_quality | ? | Defaults to Ultra, which is four 4096 x 4096 layers of 32 bit depth, 256 MB of video memory. A bold first impression for an integrated GPU.
+TakeScreenshot | ! | The whole body is commented out, yet the screenshot command is registered and the settings menu offers a key for it. Pressing it does nothing and says nothing.
+GetShadowParameters | + | All quality levels readable in four lines. Low repeats 2048 for the cascades it does not use, and a designated initializer would explain the bare 2 and 4 at the end.
+InitRenderer | = | Sensible order: backend, cvars, fullscreen mesh, then subsystems. frame_static is reset by hand here, a reminder that all of this lives in globals.
+ShutdownRenderer | = | The backend goes first and the materials after it, which looks backwards but works because ShutdownMaterials only frees CPU memory. Worth a comment.
+OrthographicProjection | = | A 0 to 1 depth range matrix written out by hand. Near and far are plain parameters, so the shadow code gets reversed depth just by swapping them.
+PerspectiveProjection | + | Reversed depth with an infinite far plane: best precision there is and no far clip to tune. The comment names its source and admits what the author did not verify.
+InvertPerspectiveProjection | + | Uses the known zero pattern instead of a general 4x4 inverse, so it is cheaper and more exact. Only valid for this one projection, as the name says.
+ViewMatrix | = | Two overloads, one from angles and one from a direction. The second goes through ViewVectors, which has to pick an up vector itself when the sun is straight overhead.
+InvertViewMatrix | + | Transposes the rotation and drops in the position, so no general inverse and no rounding. Asking the caller for the position makes the assumption visible.
+CreateRenderTargets | ! | Going from 4x to Off clears msaa_color but not msaa_depth, so the sky pass pairs a 4x depth buffer with a 1x color one. Turning MSAA on again asks for a new "MSAA color RT" while the old one still exists.
+RendererBeginFrame | ! | r_samples is copied into frame_static before it is checked. Type r_samples 3 and this frame builds targets with 3 samples, then prints that the value is invalid.
+InverseScaleTranslation | + | Inverts only what an orthographic matrix can contain. Six lines, exact, and the name states the limits.
+SetupShadowCascades | ! | m is built from cascade 0 before the texel snapping moves it, so shadow lookups drift by up to half a texel as you move. Every cascade is also centered at the camera, which wastes half of each map.
+RendererSetView | ? | A readable list of passes, but some are created in cg_view, cl_screen and skybox, with only comments marking the gaps. The hand written layout transitions break silently if one of those is skipped.
+RendererEndFrame | + | One backward walk finds the next live pass for each pass, so optional passes chain up without special cases. Good code for a fiddly problem.
+EncodeComputeCall | = | Looks the command buffer up by pass name and forwards. The enum lookup keeps callers free of handles, which is the point of this layer.
+EncodeIndirectComputeCall | = | Same forwarding as the direct version. Compute keeps running while minimized, so no early return is needed here.
+Draw | + | Skipping when minimized and asserting that the pass exists happens once here, so callers never have to think about it.
+DrawIndirect | = | Twin of Draw with the same guards. Only the particle system uses it today.
+EncodeScissor | ? | Draw returns early when the window is minimized, this does not. The only caller happens to be saved by ImGui reporting a zero size, which is luck more than design.
+FullscreenMesh | = | A getter so the mesh can stay static in this file. Returns the struct by value, which is a bit large but harmless.
+Draw2DBox | + | Insets the UVs by half a texel so the wrapping standard sampler does not bleed the opposite edge in. A small detail many UIs forget.
+Draw2DBoxUV | = | Appends to the ImGui draw list, so 2D art and UI text sort together for free. Colors pass through 8 bit sRGB on the way, fine for a HUD.
+FindModelRenderData | = | Tries glTF models, then map submodels, with two hash lookups. Simple, though it runs for every entity every frame instead of once when the model is set.
+DrawModel | = | A two way switch on the model type. Map models drop the skinning palettes, and DrawMapModel then ignores most of the config too.
+@ client/renderer/renderer.h
+VFXVertex | = | Position, UV and color in 24 bytes. Lives in the header that says it should go away, so it probably belongs next to the trail and beam code.
+
+unit:client/renderer/api | + | A thin graphics API with room for two very different backends: typed pool handles, designated initializers, optionals instead of magic values. Barriers and transitions are listed by hand per pass, honest but easy to get wrong. The frame globals and Material at the bottom do not belong in the same header.
+@ client/renderer/api.h
+PoolHandleType | + | Gives GPU allocations a 16 bit handle type. Handles instead of pointers keep Vulkan and Metal types out of this header and cannot be mixed up.
+GPUBuffer | + | Allocation, offset and size: buffers are just slices of big blocks. Cheap to copy and makes suballocation the default instead of an optimization.
+CoherentBuffer | = | A GPU slice plus the pointer to write it through. Nothing stops you from keeping it past the frame, when the memory gets reused.
+CoherentSpan | + | The typed version of CoherentBuffer. Decals, lights and particles are written straight into GPU visible memory without a copy.
+NewBuffer | ? | Handy overloads with one trap: pass a Span of non const T and the single object version wins, so it uploads the span itself, a pointer and a count, and compiles happily.
+NewTempBuffer | + | Per frame uniforms in one call with no cleanup, which is what makes the draw code so short. It shares the overload trap of NewBuffer.
+NewCoherentSpan | = | Multiplies by the element size and wraps the pointer in a span, so callers get bounds checks in development builds.
+NewDeviceTempBuffer | = | Scratch memory for compute output, sized from a type. The two real users pass sizes by hand and call the untyped version.
+PoolHandleType#2 | = | 16 bits for textures. The pool is capped at 4096 anyway, so there is plenty of room left.
+TextureFormat | = | Only the formats the game needs, with Swapchain as a stand in for whatever the display chose. Mixing in Depth and Swapchain keeps render target setup simple.
+TextureConfig | = | Reads well with designated initializers. Leaving data empty is what makes a texture a render target, a rule you only learn from the backend.
+VertexFormat | = | The _01 suffix for normalized is short and clear. Most of the compact formats are waiting for the packed vertices that are still commented out in the shader table.
+VertexAttribute | = | Format, buffer and offset. size_t is generous for values that never pass a few dozen.
+VertexDescriptor | = | Doubles as the key for picking a pipeline, so each draw compares optional arrays field by field. Clear, but a precomputed hash would be cheaper.
+IndexFormat | = | Two entries, u16 and u32, because that is all the hardware agrees on. Zero means U16, which the ImGui code quietly relies on.
+Mesh | ? | Easy to fill in, but it is a big struct of optionals and gets passed by value through Draw, EncodeDrawCall and PrepareDraw for every call.
+BlendFunc | = | Off, blend and add. Three modes cover the whole game, and keeping it that small is a decision worth respecting.
+RenderPipelineOutputFormat | ? | A bare span of color formats that owns nothing, so whoever builds one must keep the list alive. The shader table stores these in locals.
+RenderPipelineConfig | = | Everything baked into a pipeline in one struct. Vertex layouts are given up front as variants, so nothing gets compiled in the middle of a fight.
+PoolHandleType#3 | = | 8 bit handles for render pipelines. The pool holds 128 and about 35 are used, so this fits with room to spare.
+PoolHandleType#4 | = | 8 bit handles again, for three compute pipelines. Hard to outgrow.
+DepthFunc | = | Named from the viewer's side, so Less really is GREATER in the backends because depth is reversed. Right choice, surprising the first time you read it.
+CullFace | = | The usual three. Fits the two bits it gets in RenderPipelineDynamicState with one value left over.
+RenderPipelineDynamicState | + | Depth and cull state in one byte with a static_assert guarding it. Keeping these dynamic avoids multiplying the pipeline count.
+SamplerType | ? | A fixed list instead of sampler objects per material is good. Clamp and Unfiltered are created at startup and nothing in the source uses them.
+PoolHandleType#5 | = | 16 bits for bind groups, matching the material count they are made for.
+BufferBinding | = | Binds by hashed name, so shader and C++ meet without slot numbers. A typo turns into a missing binding at runtime.
+GPUBindings | = | Three spans of names and resources. Clean at the call site, though the backend looks each name up again for every pass, every frame.
+RenderPass | + | The frame graph as an enum: order is execution order and the comments say what each pass reads and writes. Much easier to debug than an automatic graph.
+LoadOp | = | Maps one to one onto both APIs. DontCare is the default, which is fast and shows garbage when you forget to pick.
+StoreOp | = | Two values and two commented out. Nobody passes DontCare yet, so tile based GPUs get no savings from it.
+GPUBarrier | + | Named after the situation instead of stage and access bits. Six cases can be read and reviewed, and the messy masks stay in one Vulkan function.
+RenderPassConfig | = | Good that every pass states its needs in one place. Vulkan and Metal synchronization sit side by side, so each backend ignores half of the struct.
+RenderPassSubmit | = | next_pass exists for the Metal event chain and Vulkan ignores it. Small price for one shared submit call.
+PipelineState | + | Shader, dynamic state and an optional material. Small enough to build on the stack for each draw, which keeps hidden state out of the renderer.
+DrawCallExtras | = | Optional leftovers of a draw call with safe defaults. override_num_vertices also counts indices, so the name is a little off.
+Scissor | = | Unsigned fields, so callers must clamp negative positions first. The ImGui code clamps the corner but keeps the old width.
+MatrixPalettes | = | Node transforms and skinning matrices together, empty when nothing is animated. The null pointer check doubles as the "is animated" flag.
+ComputePassConfig | = | Name, pass and barriers. Nicely minimal, and it uses the same comments as RenderPassConfig to say who needs which field.
+Material | ? | Works, but carries a second copy of texture, sampler and properties just to rebuild its bind group on hotload. The author agrees: both TODOs in here say so.
+PoolHandleType#6 | = | 16 bits for materials. Handles stay valid through a hotload because slots are overwritten in place.
+ShadowQuality | = | Four levels plus Count, and Count is reused as "not set yet". Stored as a plain number in the config, so new levels should go at the end.
+ShadowParameters | = | A small bundle of numbers per quality level. entity_cascades is the good idea: models skip the far cascades where nobody would see them.
+FrameStatic | ? | A global bag of size, matrices, uniforms, targets and command buffers that anything can write. Practical in a small codebase, but it hides who depends on what.
+frame_static | ? | An inline global in a header that every client file can change. It keeps signatures short and makes rendering two views in one frame impossible.
+
+unit:client/renderer/shader | + | Loads the shader table through member pointers and hotloads it. Saving a shader reruns the build and swaps the pipelines in the running game, which is worth a lot. The rough edges: the build blocks the frame, a failed compile is not reported, and one changed file reloads every pipeline.
+@ client/renderer/shader.cpp
+shaders | = | One global struct of handles. shaders.world at the call site is hard to beat for clarity.
+fs_change_monitor | = | Watches the shader source folder for hotloading. Created even in builds where hotloading is off, which costs next to nothing.
+ShaderFilename | ? | Joins the features in the order they are listed, so the order here must match the one in the build script exactly or the file is not found.
+LoadShaders | + | Writes each handle through a member pointer, so adding a shader is one table entry and no new code. The hotload path is the same loop with old handles.
+InitShaders | = | Resets the struct, loads everything, starts the watcher. The source path is relative, so hotloading needs the game started from the repo.
+ShutdownShaders | = | Only the file monitor needs freeing, the backend already destroyed the pipelines. One line, and correct.
+HotloadShaders | ? | Runs ninja through system() on the main thread, so the game freezes while shaders build. It only complains when ninja cannot start, not when a shader fails to compile.
+@ client/renderer/shader.h
+Shaders | = | A flat list with one field per variant. The suffix names grow with each feature, but you can read what exists at a glance.
+
+unit:client/renderer/shader_variants | + | Every pipeline in the game in one table: source file, features, outputs, vertex layouts, blending. Adding a shader is one entry and nothing is compiled lazily in the middle of a match. The visitor trick that keeps temporary lists alive is clever but fragile, and the output format locals do not get its protection.
+@ client/renderer/shader_variants.h
+GraphicsShaderDescriptor | ? | Good table row. viewmodel_depth is set for the viewmodel shader, but LoadShaders never reads it, so it does nothing at all.
+ComputeShaderDescriptor | = | Target field and file name, which is all a compute shader needs since its bindings are read from the compiled code.
+ShaderDescriptors | = | Two spans handed to the visitor. The data lives only as long as the call, so it must not be stored.
+ImGuiVertexDescriptor | + | Uses offsetof on the real ImDrawVert, so an ImGui update cannot silently shift the layout. Shared with the drawing code, so both sides always match.
+VisitShaderDescriptors | ? | A great table, risky plumbing. The visitor keeps the inline lists alive, but standard_output, depthy and depthless are locals whose color lists formally die at the end of their own statement.
+
+unit:client/renderer/shader_shared | + | One header included by both C++ and HLSL, so uniform structs and constants cannot drift apart. This removes a whole class of rendering bugs. Scalar layout does the heavy lifting, and the comments point out the one place where alignment still differs. Would gain from a few static_asserts on struct sizes.
+@ client/renderer/shader_shared.h
+FORWARD_PLUS_TILE_SIZE | = | 32 pixels per tile. A normal compromise between culling cost and wasted lights, and both sides read the same number.
+FORWARD_PLUS_TILE_CAPACITY | = | 50 decals and 50 lights per tile, the rest are dropped in buffer order. In a corner full of blood that limit can show up as square cut edges.
+SKINNED_MODEL_MAX_JOINTS | ? | Nothing uses it. Skinning reads matrices from a buffer of any length now, so this limit is only here to mislead.
+LIGHT_CUTOFF | + | Turns brightness into a finite radius, and the shader subtracts the same value so lights fade to exactly zero at the edge. No visible circles.
+PARTICLE_THREADGROUP_SIZE | = | 64 suits every GPU. The tile culling shader borrows it too, so the name has become too narrow.
+ParticleFlags | ? | The two collision flags are defined and even listed in the parser, but commented out there. Particles do not collide with anything right now.
+VertexAttributeType | + | Used as the attribute location in both the pipeline setup and the shaders, so vertex inputs are matched by name instead of by number.
+FragmentShaderOutputType | = | An enum in C++ and macros in HLSL for the same two outputs. A bit ugly, but HLSL semantics leave little choice.
+DescriptorSetType | + | Sets split by how often they change: pass, material, draw. The textbook layout, and the same numbers work as Metal buffer slots.
+IndirectComputeArgs | = | Has to match the GPU's own dispatch layout. It does, three u32 in x, y, z order.
+IndirectDrawArgs | ? | Matches Vulkan's non indexed draw, but field three is the first vertex, not base_vertex. The name invites a mistake if someone starts to use it.
+ViewUniforms | = | Carries the inverse matrices as well, so shaders never invert anything. For the shadow cascades most fields are simply left at zero.
+MaterialProperties | = | Two floats, specular and shininess. Old fashioned Phong inputs, and they fit the flat look the game is after.
+ShadowmapUniforms | = | One matrix plus an offset and scale per cascade instead of four matrices. Compact, and well suited to picking a cascade per pixel.
+TileCullingInputs | = | Grid size and counts for the culling pass. Four u32, so no padding surprises on either side.
+TileCountsUniforms | = | Counts per tile, kept apart from the index lists. An empty tile then costs the pixel shader one tiny read.
+TileIndices | = | A fixed 200 bytes per tile, used or not. Wasteful next to a shared index list, but no allocation and no overflow handling on the GPU.
+Decal | + | Position, orientation and atlas rectangle packed into 40 bytes with half floats and 16 bit integers. Tight, and it matters because every tile reads these.
+Light | = | 16 bytes: color, position, radius. Integer positions are fine for lights, nobody will notice half a unit.
+OutlineUniforms | = | Color and thickness. The caller already scales the height with distance, so the shader stays trivial.
+Particle | = | Position stays full precision and the rest is half floats. Carrying start and end values means the GPU can animate a particle with no lookup.
+NewParticlesUniforms | = | clear is a u32 used as a bool, the usual way across the C++ and HLSL border.
+ParticleUpdateUniforms | ? | The collision field is sent to the GPU, but the compute shader never reads it. Left over from particles that used to bounce.
+PostprocessPreUIUniforms | = | Zoom effects and the player's color settings in one struct. Seven floats, no surprises.
+PostprocessUniforms | = | Time, damage and the CRT look for spectating. Kept separate from the pre UI values because this pass also covers the HUD.
+TextUniforms | = | Everything the distance field shader needs per string. Two colors plus has_border, since a transparent border color would not mean the same thing.

@@ -1,0 +1,41 @@
+; client: c_plat
+sub:c_plat | = | Very little code, because SDL does the heavy lifting. Each platform gets its own file with the same five functions, so there are no nested ifdefs to untangle. Linux and macOS are clearly second here: errors go to stdout, where someone who started the game from an icon never sees them. Some functions are left over and have no callers.
+
+unit:client/platform/client | = | Three files, one per system, all with the same functions. Empty bodies on the systems that don't need something are easier to read than checks at the call. The interface has a few leftovers from before SDL: the autorelease pool pair is implemented three times and called by nobody.
+@ client/platform/windows_client.cpp
+InitClientPlatform | ? | Begins with return, so attaching to the console that started the game never happens. The comment says it's handy at times. A command line switch would beat editing the source.
+CreateAutoreleasePoolOnMacOS | ? | An empty stand-in for a macOS idea, and even on macOS nothing calls it any more. Delete the pair on all three systems.
+ReleaseAutoreleasePoolOnMacOS | ? | Goes with the one above: empty here, unused everywhere. The name is honest at least.
+ShowErrorMessage | + | A message box for players, a debugger break or the runtime's report window for developers. Everyone gets the version that helps them.
+OpenInWebBrowser | = | ShellExecute with its strange convention that success is any value over 32. Handled correctly, though the only caller ignores the result.
+@ client/platform/linux_client.cpp
+InitClientPlatform | = | Nothing to set up on Linux. An empty body is cheaper than a check at the call.
+CreateAutoreleasePoolOnMacOS | ? | A macOS function in the Linux file, empty and never called. Can go together with its Windows copy.
+ReleaseAutoreleasePoolOnMacOS | ? | Second half of the unused pair. No caller on any system.
+ShowErrorMessage | ? | Prints to the terminal, which is fine if there is one. Started from a desktop icon, the game simply vanishes. SDL has a message box that would work here.
+OpenInWebBrowser | ! | If xdg-open isn't installed, execlp returns and the child carries on as a second copy of the running game, sharing its window and sockets. It needs _exit after the exec. Children are never collected either.
+@ client/platform/macos_client.cpp
+global_pool | ? | Only touched by the two functions below, which have no callers. SDL's callback style main most likely took over this job.
+InitClientPlatform | = | Empty, same as on Linux. SDL has already done what a Mac app needs by this point.
+CreateAutoreleasePoolOnMacOS | ? | Real code, but nothing calls it since SDL drives the main loop. Remove it, or make sure a pool really exists per frame.
+ReleaseAutoreleasePoolOnMacOS | ? | Would release the pool made above. Equally unused, and it would crash if ever called on its own.
+ShowErrorMessage | ? | Prints to stdout, invisible to anyone who starts the game from the Finder. The TODO links to a proper solution, SDL_ShowSimpleMessageBox would be shorter still.
+OpenInWebBrowser | + | posix_spawnp with "open", so there's no fork to get wrong. The Linux version should look just like this one.
+
+unit:client/platform/livepp | = | Live++ patches running code, a big time saver for people working on the game feel. It's loaded through a small DLL for license reasons and is entirely optional: no DLL, no feature, no error. Public builds skip it. A good way to plug in a paid tool without forcing it on anyone.
+@ client/platform/windows_livepp.cpp
+livepp | = | Module handle, only needed inside InitLivePP. Never unloaded, which is right for something that patches your code.
+livepp_Frame | = | Function pointer that doubles as "is it loaded". NULL everywhere except on a machine with the tool.
+InitLivePP | = | Loads the DLL if it's there and quietly carries on if not. Checked against is_public_build, so players never load it.
+LivePPFrame | = | Called at the very top of the frame, the only safe moment to swap code. Someone read the manual.
+@ client/platform/unix_livepp.cpp
+InitLivePP | = | Empty, Live++ only exists for Windows. Two stubs in their own file keep the caller free of ifdefs.
+LivePPFrame | = | The other stub. A function call per frame that does nothing, and that's fine.
+
+unit:client/platform/renderdoc | + | Finds RenderDoc if the game was started from it and never tries to load it by itself. That's how the RenderDoc documentation wants it. Fifty lines for all three systems, and in practice it's used to keep F12 free for captures.
+@ client/platform/renderdoc.cpp
+api | = | The interface pointer, NULL outside RenderDoc. Asking for the oldest version, 1.0.0, means any RenderDoc will do.
+LoadAPI | = | Shared by Windows and Linux, marked maybe_unused because macOS has no use for it. The local maybe_api avoids storing a half-valid pointer.
+InitRenderDoc | + | GetModuleHandle and RTLD_NOLOAD only find a library that's already loaded, so nothing gets pulled in. The right call on both systems.
+RunningInRenderDoc | = | A NULL test with a readable name. Keeps F12 from triggering a bind while capturing.
+TriggerRenderDocCapture | ? | Takes a capture from code, but nothing calls it. Useful enough to keep around if it were wired to a dev command.

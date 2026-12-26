@@ -1,0 +1,166 @@
+; game module: sub:m_modes
+sub:m_modes | ? | Two game modes behind one small table of functions, plus teams and match flow. The structure is good: adding a mode means filling in a GametypeDef. Bomb was translated from a script language and still looks like it, Gladiator was written fast and for fun. Both work, but most of the bugs in this half are here, usually an index or a counter that is slightly off.
+unit:game/g_gametypes | = | Match states (warmup, countdown, playing, end) and the calls into the current mode. The state switch is easy to follow, and a table of function pointers is the right amount of abstraction for two modes. Weak spots are functions that sound like questions and change things, and a bot counter that loses track when a bot leaves by another door.
+@ game/g_gametypes.cpp
+g_warmup_timelimit | ? | Meant to end warmup after 5 minutes. G_RunFrame resets the warmup clock on every frame, although its comment says only if there are too few players, so the time never runs out.
+G_Match_Autorecord_Start | = | Skips matches with only bots and puts date, map and a random number in the name. The inner break only leaves one team, so it keeps searching after it already knows.
+G_Match_Autorecord_Stop | = | Stops and then deletes surplus demos, but only when autorecord is on, so a demo started by hand on other servers is left alone.
+G_Match_CheckStateAbort | = | Ends a match when fewer than two teams have players. Runs every frame, so the last one standing is not kept waiting.
+G_Match_LaunchState | ? | One switch with all states and their lengths, good to read. The durations 2000, 4000 and 3000 are bare numbers. An unknown state falls into warmup, polite but it hides mistakes.
+G_Match_ScorelimitHit | = | Pure question, no side effects, 0 means no limit. The modes add their own rules on top, such as leading by two.
+G_Match_TimelimitHit | ? | Sounds like a question but sets level.exitNow and then returns false. Calling it twice would be fine, calling it from a new place might end the match.
+G_EndMatch | = | A name for launching the post match state. Reads better at the call site than the enum does.
+G_Match_CheckReadys | = | Starts when every player on at least two teams is ready. Returns at the first one who is not, so a single sleeper holds up everybody. That is the idea.
+G_Match_Ready | = | Three checks with a message each. Writes ready in two places, level.ready and the stats, because one is for logic and one for the scoreboard.
+G_Match_NotReady | = | Mirror of the function above, same two writes. The message A match is not being setup is a longer way to say not in warmup.
+G_Match_ToggleReady | = | One key for both. Nicer for players than two commands.
+G_EachNewSecond | ? | True once per second, by comparing with a static. Ask twice in one frame and the second one gets false, so it can only ever have one user.
+G_CheckNumBots | ! | numBots only goes down in here. A bot that is kicked or makes room for a player stays counted, so when that player leaves the server believes it has enough bots and stays empty.
+G_EachNewMinute | = | Same trick with minutes, copied. Fires when the minute changes on the level clock, not every 60 seconds since something.
+G_CheckEvenTeam | ? | Asks the bigger team once a minute to please switch. Three FIXMEs, two about the wording and one about doing something. Off by default, since uneven teams are allowed.
+G_RunGametype | = | Members, abort check, time limit, mode logic, then slow chores. A good place to start reading if you want to know what happens in a match.
+GT_CallMatchStateStarted | = | Resets all stats when play begins and then tells the mode, so every mode starts from zero without having to remember.
+GT_CallPlayerConnected | = | Optional hook with a NULL check. There is a matching PlayerDisconnected in the table that nothing calls and no mode fills in.
+GT_CallPlayerRespawning | = | Runs before the old body is gone, so the bomb mode can still take the bomb off the player. Optional, checked.
+GT_CallPlayerRespawned | = | No NULL check, unlike its neighbors, because both modes need it. Which hooks are required is written nowhere, you find out by crashing.
+GT_CallPlayerKilled | = | Straight call. Attacker may be NULL or the world, and each mode has to deal with that itself.
+GT_CallSelectSpawnPoint | = | Required hook. A mode may return NULL, which SelectSpawnPoint catches.
+GT_CallSelectDeadcam | = | Optional camera to watch after your death. NULL means the caller picks one at random.
+IsGladiatorMap | = | The map says which mode it is for, with a gametype key. Simple, and it keeps players from voting a mode the map cannot do.
+InitGametype | = | A ternary, not a registry. With two modes that is honest engineering. A third one would still fit on the line.
+ShutdownGametype | = | Clears the table after shutdown, so a call at the wrong time crashes right away instead of running the old mode.
+@ game/g_gametypes.h
+GametypeDef | + | A plain struct of function pointers plus four settings. No class hierarchy, no registration, a mode is one function that returns this. PlayerDisconnected is never called, remove it.
+unit:game/gt_bomb | ? | The main mode of the game in one file: sites, bomb, rounds, scoring. Comments like site.as and round.as mark where script files were pasted together. As one state machine it reads fine from top to bottom. Details have slipped: a defuse bar that flickers, a ready sound that cannot play, times that must match by hand. A cleanup pass would pay off here first.
+@ game/gt_bomb.cpp
+BombState | = | Six states that cover the life of the bomb. Order matters, since Bomb_SelectDeadcam compares with less than Planted.
+BombDropReason | = | Normal and Killed share a branch and differ by one factor. A clear enum beats two booleans.
+BombAnnouncement | = | Index into the two sound tables below. The Count entry sizes them, so a missing sound shows up as an empty one.
+snd_announcements_off | = | What the attackers hear. Hashed at compile time, so a typo in a path becomes silence, not an error.
+snd_announcements_def | = | The defenders hear other words for the same event. Two tables with the same index is just enough structure for that.
+g_bomb_roundtime | = | 60 seconds per round. Short rounds are the soul of this mode, and an operator can still change it.
+g_bomb_bombtimer | = | 30 seconds of fuse. BombThink divides by it for the animation, so 0 would be a bad idea.
+bomb_armtime | = | One second to plant. Float with a ms comment, because it is only ever used as a divisor.
+bomb_defusetime | = | Four seconds, and no defuse kit to shorten it. Next to a 30 second fuse that leaves real drama.
+max_sites | = | 26, because sites are named by letter. The limit explains itself, and SpawnBombSite says so when a map goes over it.
+countdown_max | ? | Set to 6 so that five seconds round up to it. The round length of 5000 is a separate number elsewhere, and the ready sound depends on both.
+BombSite | = | The marker, its HUD twin and a letter. Entities are freed each round, so the list is rebuilt together with them.
+bomb_state | ? | An anonymous struct with everything in it. round_state_start is unused, round_start_time is written and never read, and round_check_end is set to true everywhere.
+Show | = | Makes visible and links. Its partner Hide does not unlink, so a hidden thing keeps its place in the collision grid.
+Hide | ? | Only stops sending the entity. The bomb hidden on a carrier still sits in the grid where it was last seen, and is saved by being made non-solid as well.
+EntCanSee | = | From the middle of the body, not from the eyes. Any solid thing in between counts as cover, including a teammate.
+FirstNearbyTeammate | ? | First match in entity order, not the nearest. Relies on the grid search, which ignores the radius, so the real distance is only checked one step later in BombThink.
+OtherTeam | = | Flips between two teams. Anything that is not team one becomes team one, spectators included.
+AttackingTeam | = | Reads the networked state, so server and HUD cannot disagree about who attacks.
+DefendingTeam | = | Derived, not stored. One fact in one place.
+Announce | = | One event, two texts, one call. Queued, so it does not talk over the previous line.
+ResetKillCounters | = | A loop where a memset would do. Called once per round, so nobody cares.
+BombSiteCarrierTouched | = | Plant needs button, low speed, flat ground and one second since the last try. Four conditions on one long line, each of them sensible.
+GetSiteFromIndicator | = | Linear search over at most 26 sites, run once at spawn. Falls back to site A after the assert.
+ResetBombSites | = | Sets the count to 0 and leaves the old pointers behind it. Fine, since only entries below the count are read.
+SpawnBombSite | ? | Sets nextThink without a think function, so that does nothing. Creates a second entity for the HUD because one entity can only have one type.
+PlantAreaThink | ? | Runs one tick late so that all sites exist, then stores the site index in ownerNum, a networked field meant for something else. Practical, and confusing to whoever debugs it.
+PlantAreaTouch | = | Filters by round state and carrier before doing anything. Early returns, one reason each, easy to check.
+SpawnPlantArea | = | Makes the area a trigger and hooks up both callbacks. Good and short.
+BombTouch | = | Six reasons not to pick up the bomb, then one line that does. The delay after a drop keeps the thrower from catching his own throw.
+BombStop | + | Shows the marker for a dropped bomb only when it has come to rest, so the HUD icon does not bounce down the stairs.
+SpawnBomb | = | Builds the bomb entity field by field. Writing bomb_state.bomb.model fourteen times is what a local variable is for.
+SpawnBombHUD | = | A second invisible entity for the icon. Splitting it from the model lets the icon stay team-only while the bomb is on the ground.
+BombPickup | = | Hides the model and hangs it on the back of the carrier. Also used to cancel a plant, which is a neat reuse.
+RemoveCarrier | = | Undoes the effects and sets -1. Safe to call without a carrier, and the callers count on that.
+BombSetCarrier | = | One entry point for both pickup and round start, with a flag for the sound. That keeps the carrier rules in one place.
+DropBomb | = | Throwing and dying differ only in height. The trace in front keeps the bomb from landing inside a wall. Clean use of the enum.
+BombStartPlanting | = | Freezes the planter with max_speed 0 and drops the bomb to the floor below him. A lone TODO without text marks the spot where somebody wanted more.
+BombPlanted | = | Starts the fuse, shows the icon to both teams, frees the planter. The temp allocator is not used by anything, a leftover from a formatted string.
+BombDefused | = | Gives the round to the defenders and prints the hero. Another temp allocator that nobody asked for.
+BombExplode | + | In 3 of 100 cases Tyler was careless and the police arrive instead of the explosion. The attackers still get the point. Best easter egg in the code base.
+BombThink | ! | Planted with nobody near and progress 0, it lands in the else and adds progress. The next frame resets it. Defenders see a defuse bar flicker on and off until someone stands on the bomb.
+BombCanPlant | = | Traces the player box down 100 units and asks for walkable ground. Lets you plant during a small jump, which feels generous rather than wrong.
+BombGiveToRandom | ! | Passes a whole SyncScoreboardPlayer to %s in the debug prints, the .name is missing. That is undefined, and it prints a name only by luck. The logic that prefers humans over bots is fine.
+EnableMovementFor | = | -1 means default speed. Restores abilities at the same time, so freeze and thaw are a matching pair.
+EnableMovement | = | Loops over players who are in the game and on a team. Same loop as in DisableMovement, only the call differs.
+DisableMovementFor | ? | Players may shuffle at speed 100 but not shoot. no_shooting_time is 5000 by hand, and has to be the same as the countdown length in RoundNewState.
+DisableMovement | = | Runs once at the start of the countdown. Whoever joins later gets frozen in Bomb_PlayerRespawned.
+PlayXvXSound | = | Announces last man standing against three or more, and 1v1 only if it was a 1vX before. A small rule that saves the drama for when it is earned.
+SetTeams | ? | Swaps sides at half time, then every round in overtime. The formula ( scorelimit - 1 ) * 2 for overtime is written here and again in SetRoundType.
+NewGame | = | Turns automatic respawning off and starts the first countdown. Changes level.gametype directly, so the table is not as constant as it looks.
+RoundWonBy | = | Score, two sounds, next state. Everything that ends a round goes through here, so a point cannot be forgotten.
+EndGame | = | Stops the rounds, removes all players from the field and says game over. The order lets the final camera start on an empty arena.
+ScoreLimitHit | = | Reaching the limit is not enough, you must lead by two. A long expression because the scores are u8 and need casts to subtract.
+SetRoundType | = | Normal, match point, overtime, overtime match point. Only for the HUD, but it repeats the overtime formula, so change both.
+RoundNewState | = | All round states with their durations in one switch. The countdown case is a long list of resets, and it runs in the right order: level, bomb, players, carrier.
+RoundThink | ? | The ready sound needs remaining_seconds equal to countdown_max inside a branch that requires less than countdown_max, so it never plays. Otherwise a long but honest list of end conditions.
+UpdateScore | = | Half a point per kill, one per 100 damage. Helping counts, not only finishing. Recalculated for all players each frame, which is cheaper than being clever.
+SetTeamProgress | = | Sends the plant or defuse bar to all living teammates, so the whole team knows somebody is on it. Ghosts get theirs cleared.
+Bomb_SelectSpawnPoint | = | Random spawn for your side, with old CTF names as a fallback for converted maps. Two players may roll the same spot, and KillBox decides the rest.
+Bomb_SelectDeadcam | + | After a plant the dead watch the camera at the site where it matters. Before that it returns NULL. Good instinct for spectators.
+Bomb_PlayerConnected | = | Takes the saved loadout from the client settings, or the default. Nobody starts with empty hands.
+Bomb_PlayerRespawning | = | A carrier who switches teams drops the bomb where he stands. One small case that would be a nasty bug if missing.
+Bomb_PlayerRespawned | ? | Handles team changes, loadouts, late joiners and freezing. The TODO asks why a respawn does not really respawn them, and the return below it means nobody found out.
+Bomb_PlayerKilled | = | Drops the bomb, counts for the ace, announces the last man. An ace needs at least three enemies, so 1v1 heroes stay humble.
+Bomb_Think | = | Scores, round logic, then the per-player flags for the HUD. The 50 ms window for can_plant hides that touches come once per tick.
+Bomb_MatchStateStarted | = | Three of five cases do something, all five are listed. That way the compiler tells you when a state is added.
+Bomb_Init | = | Resets the state and adds three client commands as small lambdas. The score limit of 10 is fixed in code while round and fuse time are cvars. Odd choice of what may be tuned.
+Bomb_SpawnEntity | = | Accepts new and old class names side by side. Each pair is one line, so old maps cost nearly nothing to support.
+GetBombGametype | = | Fills in the table by name. You see at a glance which hooks the mode uses. autoRespawn is true here and turned off once the match starts.
+unit:game/gt_gladiator | ? | Last team standing in a small arena, everyone with the same random weapons, and a bomb that ends stalling. Fun to play and clearly fun to write, down to the sound names. It is also the roughest file here: loop bounds off by one, a roulette whose slowing down never works, map entities spawned twice. All small fixes that somebody should sit down and make.
+@ game/gt_gladiator.cpp
+gladiator_state | ? | next() is a neat way to stay in one weapon category. randomize() rolls its loop limit anew on every pass, so it usually stops early and the later weapons come up less often.
+g_glad_bombtimer | = | 40 seconds before everyone dies. The best cure for two people hiding from each other.
+GladiatorArena | = | Map hash and an optional forced perk. Wheel arenas need wheels.
+arenas | = | Heap array that outlives a frame, hence the manual init and shutdown. Filled again after each map restart.
+BombExplode | = | Starts the explosion at the world origin, so arenas have to be built around 0 0 0. Damage follows one frame later in BombKill.
+BombKill | = | 100 damage to everyone. Enough for each perk that is switched on; the disabled boomer has 150 and would walk away from it.
+PickRandomArena | = | New arena, perk and weapons, then a level reset to load it. The perk loop rerolls until it finds one that is enabled. Can pick the same arena twice in a row.
+GiveGladInventory | ? | Clears and refills the inventory on every countdown frame, then restores the raise animation by hand under the comment hack. Changing only what the roulette changed would not need the hack.
+GiveGladInventories | ! | Loops from 0 instead of Team_One. So spectators get weapons, and the last team is skipped: it misses the roulette and starts the round with other weapons than everybody else.
+NewRound | = | Next arena, next weapons, players back in. Sets countdown to a literal 4 one line after using countdown_seconds, which is also 4.
+NewRoundState | ? | Losers lose a point here, so the lead moves back and forth. If the bomb kills everyone the point goes to Team_None. At the limit all scores reset and the match simply goes on.
+NewGame | = | Same three lines as in the bomb mode, with other types. Two copies are fine, a third would want a shared helper.
+EndGame | = | Clears the arena and says game over. Safe to call every frame, since Gladiator_Think returns early once the state is None.
+Gladiator_Think | ! | countdown_state multiplies a counter of at most 4 as if it were milliseconds, so it is always 0. The weapon roulette was meant to change pace toward the end and never does.
+Gladiator_SelectSpawnPoint | + | Takes the spawn whose nearest player is farthest away. Two plain loops, no weights, and it does what you want in a small arena.
+Gladiator_PlayerConnected | = | Hands out the current weapons, so a late joiner fights with the same set as the rest.
+Gladiator_PlayerRespawned | = | Queue handling as in the bomb mode, plus a crown for the leading team. At 0 to 0 everybody leads, so the first round is full of kings.
+Gladiator_PlayerKilled | = | Plays smackdown when you die falling fast and already hurt, so being thrown out of the arena is celebrated. Good sense of humor.
+Gladiator_MatchStateStarted | = | Same skeleton as the bomb version with its own opening line, let the games begin.
+LoadArenaFolder | = | Lists a folder and loads all maps in it. Strips two extensions because the maps may be compressed. A broken arena is skipped with a message.
+LoadArenas | = | The folder decides the perk, so adding an arena means dropping a file in the right place. Nice for mappers.
+Gladiator_Init | ! | PickRandomArena resets the level, which spawns the map entities, and G_InitLevel then spawns them again. Until the first round every door and trigger exists twice.
+Gladiator_Shutdown | ? | Sets the map back to gladiator so the next load rolls again, but G_InitLevel wipes that field and uses sv.mapname. The rolling happens anyway, so only the comment is wrong.
+Gladiator_SpawnEntity | = | One class name, dropped to the floor. Everything else in an arena is standard.
+GetGladiatorGametype | = | numTeams is computed from the enum, so all teams are open. Assigning by name makes it easy to compare with the bomb table.
+unit:game/gt_utils | = | Loadouts: remember what each player picked and hand it out. Only the bomb mode uses it, since Gladiator deals its own cards. Short and tidy, with one array and four functions. Storing picks by player slot is fine because a connecting player always gets a value written first, so nobody inherits the taste of the last one.
+@ game/gt_utils.cpp
+loadouts | = | One loadout per player slot, kept across rounds and maps. Not in gclient_t, which keeps shop details out of the core.
+ShowShop | = | Tells the client to open the menu with the current choice filled in. Spectators get nothing, not even a message.
+GiveInventory | = | Clears first and then gives, so nothing is left from the last life. Always starts with slot 1 in hand.
+DefaultLoadout | = | The assert loop makes sure each category has a weapon, so adding a category without a default fails at once. Good habit. Bazooka by default says a lot about the game.
+SetLoadout | = | Parsing does all the checking, so a bad string never gets further. The two ifs at the end do the same thing and could be one.
+unit:game/g_teams | = | Joining, leaving, counting and queueing for respawn. Automatic team choice and the fair rotation of who sits out are solid. The rest shows small neglect: a cvar without effect, a branch that cannot be reached, a warning that names the wrong function. Member lists are rebuilt from scratch each frame, which is cheap for 16 players and never out of date.
+@ game/g_teams.cpp
+g_teams_maxplayers | ? | Registered and archived, so it looks like a setting, but no code reads it. An operator who sets it will wonder why nothing happens.
+g_teams_allow_uneven | = | On by default. Used both to refuse a join and to nag about uneven teams, so one switch covers the topic.
+G_Teams_Init | = | g_force_even_teams is registered without keeping the pointer, and SpawnTeams then looks it up by name. Different from its two neighbors for no visible reason.
+G_Teams_CompareMembers | ? | Best score first, but on a tie the names come out from Z to A, because the same sign is used for both. Harmless, and a little funny on the scoreboard.
+G_Teams_UpdateMembersList | = | Rebuilds and sorts all lists each frame. The header argues it is cheaper to count once than many times, and with 16 players it is hard to argue back.
+PlayersAliveOnTeam | = | Counts players who are solid and have health. Needs the member list to be fresh, and it is, because that is updated first in each frame.
+G_Teams_SetTeam | = | Resets stats when you come from or go to spectators, so nobody parks a good score there. The TODO about checking ready each frame would simplify things.
+G_Teams_CanKeepEvenTeam | ? | Always lets you join the smallest team, otherwise the difference may be one. The first condition mixes counts from before and after the move, so it takes a pencil to verify.
+G_GameTypes_DenyJoinTeam | ? | Error codes come back as int from an anonymous enum. The warning names G_GameTypes_CanJoinTeam, a function that does not exist anymore.
+G_Teams_JoinTeam | ? | Explains two of the three refusals. Try to join after the match has ended and nothing happens, without a word.
+G_Teams_JoinAnyTeam | + | Fewest players wins, and if all are equal the team with the lowest score. A sensible balance rule in two short loops.
+G_Teams_Join_Cmd | ? | Team_None is answered with No such team, so the next branch, which was meant to handle spectator, is never reached. Spectating works through another command.
+GhostEveryone | = | Takes all connected players out of the game world before a new round. Good name, too.
+InitRespawnQueues | = | Empty braces reset the struct. A function so that the modes need not know the layout.
+RemoveIndexFromRespawnQueue | ? | Shifts everything after idx down by one, and with a full queue the last step reads one past the array. The value is never used, but the loop should stop one earlier.
+RemovePlayerFromRespawnQueues | = | Searches all teams, since a player may have switched. Does not break after a hit, so it would also clean up duplicates.
+RemoveDisconnectedPlayersFromRespawnQueues | = | Collects first and removes after, so the queue does not change under the loop. Correct, if a bit long.
+EnqueueRespawn | = | Append with an assert on the size. A player is always removed before being added again, so it cannot fill up.
+DequeueRespawn | + | Takes the first and puts him at the end again, so whoever sat out last time is next in line. Fairness in four lines.
+SpawnTeams | + | With g_force_even_teams the bigger team rotates its extra players and tells everyone who is sitting out. Off by default, but well done.
+unit:game/g_spawnpoints | = | Three small functions about where players appear. Each mode picks its own spawn, so what is left here is the fallback and the drop to the floor. The empty function for cameras looks like a mistake and is not: the entity only has to exist so that others can find it by class name. One comment would save the next reader a search.
+@ game/g_spawnpoints.cpp
+SP_post_match_camera | = | Empty on purpose. The camera is found by class name later and needs no behavior, but without a spawn function the entity would be thrown away.
+DropSpawnToFloor | ? | Removes spawns stuck in a wall and says where. If there is no floor within 1024 units it moves the spawn down there anyway, without a warning.
+SelectSpawnPoint | = | If the mode has no spawn you get the world, which means the origin. You will be somewhere odd, but you will be.

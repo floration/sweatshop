@@ -1,0 +1,60 @@
+; client: c_assets
+sub:c_assets | + | The best part of the client. Everything in base/ is loaded into memory at startup, looked up by hash, and reloaded when a file changes on disk. No reference counts, no loading screens, no missing file in the middle of a match. It works because the game is small, and the code is honest about that with fixed limits. The hot loading paths leak a little and trust that new files are good.
+
+unit:client/assets | + | One array, one hash table and a list of what changed. Any system can find its files and react to edits with two function calls. The Windows loader with overlapped reads is far more work than the ten line Unix version, but it's measured, commented and kept behind the same function. Two mistakes in its error handling need fixing.
+@ client/assets.cpp
+Asset | = | Path, bytes and two flags about where the bytes came from. The flags exist only so hot loading knows what to replace and how to free it.
+assets_mutex | = | Only needed while loading, when workers add decompressed files. Reads afterwards go without it, which is fine since nothing changes then.
+assets | + | A flat array of 4096. Pointers to entries stay valid for the whole run, something a growing array couldn't promise.
+asset_paths | = | The same paths as in assets, laid out so AssetPaths can return them as one span. Some duplication for a very simple interface.
+assets_hashtable | = | Twice as many slots as assets, so searches stay short. Maps a hash to an index and nothing else.
+fs_change_monitor | = | Hides the file watching of each platform. Created even in public builds, where hot loading is off by default.
+modified_asset_paths | + | Filled by a reload, read by every system in the same frame, then cleared. No callbacks to register, no order problems. A lovely way to do hot loading.
+IsCompressedBool | + | A bool with a name, so AddAsset calls say IsCompressed_Yes instead of true. More codebases should do this.
+UseVirtualFree | = | Same trick for the second flag. Exists on every platform although only Windows ever says yes.
+CheckedVirtualFree | = | Turns a failed free into a fatal error with the Windows reason. If that ever fires, something is badly wrong anyway.
+FreeAssetData | = | Picks the matching free. The comment on why the pointer can be NULL saves the next reader ten minutes.
+AddAsset | ? | Handles new and changed files alike. The "too many" test comes before the lookup, so with exactly 4096 assets hot loading stops working too, and that path leaks the data.
+DecompressAssetJob | = | Owns copies of what the worker needs. virtual_free is a plain bool here, the named enum got lost on the way.
+DecompressAsset | = | Frees everything it was given, whether or not it worked. A broken file is reported by Decompress and skipped.
+LaunchDecompressAssetJob | = | Copies the path because the caller's list may be gone by the time a worker runs. Correct and unremarkable.
+LoadAsset | + | An uncompressed file wins over its .zst twin, so an artist can drop in an edited version and see it at once. Hash collisions stop the game with both names, rather than showing the wrong texture.
+FileSize | = | Windows only, any failure is fatal. Same name style as the helpers in fs.h, but private to this file.
+LoadAssets | ! | An empty file in base/ hangs startup on Windows: it counts as a read, but no read is issued, so GetQueuedCompletionStatus waits forever. file_iocp is also the shared port itself and gets closed once per file.
+InitAssets | = | Lists, sorts and drops .zst files whose plain version sits right before them. Clears the changed list at the end, since at startup everything is new.
+HotloadAssets | + | Sorts and removes duplicate events, because editors save in strange ways. Prints what it reloaded, so you know your edit arrived. Reads files at once, so half-written ones can slip through.
+DoneHotloadingAssets | = | Clears the list at the start of the next frame, which gives every system one full frame to react.
+ShutdownAssets | = | Frees paths and data, stops the monitor. The hash table keeps its entries, nobody asks after this.
+AssetString | = | Returns an empty span for a missing asset, so parsers just see an empty file. Reporting it is left to the caller.
+AssetBinary | = | The same lookup with another type. One stored buffer and two views, no copies.
+AssetPaths | = | Every loader loops over this at startup and filters by extension. A few thousand string compares per system, not worth an index.
+ModifiedAssetPaths | = | The counterpart for changed files. The two functions look alike on purpose, so loaders can share their loop body.
+
+unit:client/cl_maps | = | Finds maps in the assets, sets up drawing and collision, and handles maps that arrive by download or are edited while running. Short and easy to follow. The client keeps its own collision data apart from the server's, so neither needs to know about the other. Every .glb is parsed here once more just for its collision shapes.
+@ client/cl_maps.cpp
+maps | = | Room for 128, all loaded at startup. With maps this small, that's simpler than loading on demand.
+map_models | = | All submodels of all maps in one table, found by a hash of map and number. One lookup per door, no matter which map it belongs to.
+collision_models | = | The client's own copy of collision data, the server has another. Playing on a local server keeps both, a bit wasteful and nicely independent.
+FillMapModelsHashtable | ? | Rebuilds the table for every map each time one is added, so startup does it over and over. Harmless with a few maps, and calling it once after the loop would be free.
+AddMap | ? | Replaces a map in place, so pointers to it stay valid. The old render data is never released, so each hot reload of a map leaks its GPU buffers.
+AddGLTFModel | ? | Repeats the parse, load and validate steps that gltf.cpp has just done for the same file, warnings included. Parsing once and passing the result to both would halve that work.
+InitMaps | = | One loop over all assets with two extensions. The order doesn't matter, which keeps it this simple.
+HotloadMaps | = | Tells a running local server to reload its collision too, so a map can be edited while standing in it. The comment explains the shortcut it takes.
+ShutdownMaps | = | Frees names and collision, leaves GPU data to the renderer's own shutdown. Runs before ShutdownRenderer, as it must.
+FindMap | = | A hash lookup, NULL when the map isn't there. That NULL is what starts a download.
+FindMapSubModelRenderData | = | Looks up names like "*3" already combined with the map's hash. Doors and platforms find their mesh through here.
+FindClientMapSharedCollisionData | = | Passes the client's storage to the shared collision code. The long name keeps it apart from the server's version.
+FindClientMapSubModelCollisionData | = | Another one-line forwarder. Since ClientCollisionModelStorage hands out the storage, this one and its neighbor could go.
+ClientCollisionModelStorage | = | Gives read access to the storage for traces and prediction. The const return is the important part.
+@ client/maps.h
+Map | = | Name, hash, decoded data and mesh, all one needs to draw and collide with a level. Four fields, and none of them is there for just one caller.
+
+unit:client/gltf | + | Loads all models at startup, replaces them in place on edit and refuses files it can't handle with a clear message. The strict rules (one scene, one skin, one primitive per mesh) keep the renderer simple, and artists find out about a bad export at once.
+@ client/gltf.cpp
+gltf_models | = | Up to 1024 models by value. Lookups return pointers into it, which stay good through a hot reload because the slot is reused.
+LoadGLTFRenderData | + | Each unsupported feature gets its own message naming the file. "Trivial models only please" sets the tone. Much better than drawing something half right.
+LoadGLTF | + | Builds the new model completely before deleting the old one, so a broken export leaves the previous version on screen. That's how a reload should work.
+InitGLTFModels | = | Loads every .glb one after another on the main thread. The thread pool is right there if startup ever feels slow.
+ShutdownGLTFModels | = | Releases each model. The table itself isn't cleared, but init does that.
+HotloadGLTFModels | = | The init loop over the changed list instead of the full one. Merging the two would save ten lines and gain nothing.
+FindGLTFRenderData | = | Returns NULL for unknown names and lets the caller decide. Model names come without extension, so assets can change format.

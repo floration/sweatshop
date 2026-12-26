@@ -1,0 +1,82 @@
+; weapons, projectiles, damage
+unit:game/g_weapon | ? | Twenty odd weapons and gadgets in 1170 lines, and most of them are a dozen lines each on top of a few shared helpers. That is a great shape for trying ideas. The price is that numbers in the table are not always connected: knockback that never pushes, spread that is nearly zero, a rail meant to pierce that stops at the first body, a flash that does not blind. Each is a small fix, but only playing with the table open would reveal them.
+@ game/g_weapon.cpp
+CanHit | ? | Shots ignore teammates for their first 50 ms so you can fire past a friend's shoulder. Only the touch is ignored though, bouncing shots are still stopped or turned by his body.
+SpawnFX | + | One event carries the effect, the sound, the team and the direction. This little helper is why every weapon function below stays short.
+Explode | ! | The push direction for a direct hit comes from the splash function, with the projectile's splash radius. The assault rifle has no splash, so radius 0 gives a zero direction and its knockback of 30 never moves anyone.
+W_Touch_Assault | = | Ask CanHit, then Explode. Two lines, but the backtrace below calls it directly, so it earns its name.
+W_Assault_Backtrace | ? | Sweeps the last step again with a 2 unit box against players, so these bullets are fatter for bodies than for walls. Hitting a teammate would loop forever, hence the counter that gives up after five tries.
+W_Think_Assault | ? | Shared by the assault rifle and the bubble gun, with a type check to decide who explodes at the end and who fades. Two think functions would say the same thing without the riddle.
+W_AutoTouch_Assault | = | Runs the backtrace first so a player just in front of the wall gets hit before the wall does. Right order, worth a comment it does not have.
+G_ProjectileDistancePrestep | ? | Starts shots up to 100 units down the line, which makes them feel instant up close. The assault hack at the end checks a type that no caller has set yet, so that branch never runs.
+ProjectileStats | + | Weapons and gadgets are both poured into this one struct before firing. It is what lets an axe and a rocket go through the same FireProjectile.
+WeaponProjectileStats | ! | Extra spread without zoom goes through atanf( Radians() ) here, while hitscan guns use their number as it is. The rifle's 0.05 shrinks to about 0.0009, so firing from the hip is practically as exact as aiming.
+GadgetProjectileStats | = | A plain copy from the gadget table with spread fixed at zero. Gadgets always fly where you look, which is right for things you only get one of.
+GenEntity | + | Every projectile is born with a timer that frees it. Whatever a weapon forgets, nothing flies forever.
+FireProjectileConfig | ? | A struct nobody uses. It looks like someone began to bundle the arguments of FireProjectile and got called to dinner.
+FireProjectile | = | The one door all projectiles go through: spread, lag delta, solidity, prestep. The prestep fires before the caller sets a type or touch function, and several oddities in this file grow out of that order.
+FireLinearProjectile | + | Position becomes a formula of time, so clients draw the shot exactly with no updates in between. Smart and cheap, the best networking idea in this file.
+HitWithSpread | ? | Melee swings a fan of rays and stops at the first body that can take damage, including a teammate who then takes none. A friend at the edge of your swing eats the whole hit.
+HitOrStickToWall | ? | A bolt or axe in the wall keeps its touch function and solidity until it times out. Looks like an enemy walking into it still takes the full damage, seconds after the throw.
+W_Fire_Knife | = | Eight rays, first body counts, all numbers from the table. The damage is modest, so the knife is about being fast and quiet rather than deadly.
+W_Fire_Bat | + | Charging lifts damage from 10 to 30 and knockback from nothing to 220. A quick tap is weak, a full swing sends people off the map. Easy to understand, very funny, good weapon.
+W_Fire_Bullet | ? | Server and client draw the same bullet path, good. But there is no falloff, and a headshot rings the bell without doing more damage, which teaches people to aim for a reward that is only a sound.
+W_Fire_Shotgun | ? | A fixed pellet pattern makes it fair and learnable, and damage is added up for one clean number. The fence rattle is only heard if the pellet also hit someone, while a normal bullet always rattles it.
+W_Launcher_Explode | = | Adapts Explode to the shape of a think function. The grenade's fuse ends here.
+W_Touch_Launcher | + | Bounce volume follows how hard the grenade hits, with sliding along the floor counted at a tenth. You can hear how close and how fast it is, great detail for a game about sound.
+W_Fire_Launcher | = | The alternate fire halves the speed for a short lob. It is halved after the prestep already moved the grenade, and as a loose 0.5 instead of a number in the table.
+W_Touch_Crossbow | = | Hit a player or stick in the wall, all through the shared helper. Three lines of glue.
+W_Fire_Crossbow | = | Honest arc and a bolt that sticks out of the wall, lovely. The table also gives it a splash radius of 120 that is never used, because the bolt never explodes.
+W_Touch_Bazooka | = | The simplest touch there is: check, explode. The gadget rocket reuses it, as it should.
+W_Fire_Bazooka | + | Same rocket, but the alternate fire gives it gravity and lets you lob it over a wall. One movetype changed, a whole new trick gained.
+W_Fire_Assault | ? | Real bullets at 4500 units a second instead of hitscan, so you lead a little and can see where fire comes from. Two mechanisms, touch and think, chase the same hit, and the knockback gets lost in Explode.
+FireBubble | = | W_Fire_Assault once more with other names in it. A shared setup for the two would save twelve lines and the next mismatch.
+W_Fire_Bubble | ? | Everything after the first bubble is for a ring of extra ones, but the count in the table is 1 and the spacing is 0. The loop never runs, a flower pattern that stayed in the drawer.
+G_Laser_Think | ! | Frees the beam unless the owner holds Weapon_Rail, but Weapon_Laser uses the same beam entity. Firing the laser gun, its beam dies on the next frame and is spawned again with every shot.
+LaserImpact | ! | Always reports Weapon_Rail as the damage type. Kill someone with the laser gun and the kill feed praises your rail, and the body gibs like a rail kill too.
+FindOrSpawnLaser | = | Looks through up to 1024 entities per shot for a beam that a pointer on the client could remember. Fast enough, still a detour.
+W_Fire_Laser | + | The laser gun's alternate fire has a knockback of -18, so it drags people toward you. Wonderful idea. The end point is sent at full range rather than where the beam hit, the client has to sort that out.
+W_Fire_Rail | ! | The loop is written to pierce, with a comment about stopping at teammates, but ignore is set to NULL and never again to the body just hit. So it runs exactly once and the rail stops at the first player.
+W_Touch_Rifle | ? | Passes through one body and stops at the next touch. Whether it gets there depends on where the frame ends: start the next step inside the same victim and the bullet is gone.
+W_Fire_Rifle | = | The wallbang solidity is set after the shot was launched, so the first 100 units still use the normal one. A wall right in front of you is harder than the same wall further away.
+StickyExplodeNormal | ? | One sticky sets off every other in range, enemy ones included, so good aim can turn a trap on its owner. Fun rule. Each step of the chain puts another 1024 entry array on the stack.
+StickyExplode | = | Exists because think functions take only one argument. Passes no normal and not silent, that is all.
+W_Touch_Sticky | ? | The fuse length is stored in recoil_recovery, marked with the comment gg. The bomb sticks to a point in space rather than to what it hit, so on a door it stays hanging when the door leaves.
+W_Fire_Sticky | ? | Adds a random wobble scaled by unzoom_spread, which is 0 for this weapon, so the wobble never happens. The wildly spinning model does work and looks right for a thrown bomb.
+BouncingProjectile | ? | Returns true for worn out, and false both for keep flying and for already freed. Callers have to know which false they got, and one of them does not check. solid_mask is never used either.
+W_Touch_Blaster | = | Five bounces, then gone. The limit is a bare number here while everything else about the weapon is in the table.
+W_Fire_Blaster | + | A shotgun of twelve bouncing balls in a fixed pattern, best shot around a corner. Multiplying by range just before turning it into angles has no effect, but the weapon has character.
+W_Touch_Pistol | ? | Flying flat until the first bounce and falling after it is a neat twist. But the else branch also runs when the bullet was just freed by a hit, so it writes gravity into a dead entity.
+W_Fire_Pistol | = | Gravity from the table is overwritten with 0 at launch and restored on the first bounce. Works, though the table alone will mislead whoever tunes it.
+W_Touch_Sawblade | + | Seven bounces and then it sticks in the wall instead of vanishing. A satisfying end for a sawblade.
+W_Fire_Sawblade | = | Bounces all around the room and never hurts its owner, since CanHit always skips him. Safe to use in a closet, which takes some of the thrill out.
+W_Fire_Roadgun | = | Borrows type and touch from the blaster, so it also bounces five times with the blaster's sounds. A cheap start for a weapon that deserves its own hit effect.
+G_FireWeapon | = | One big switch from weapon to function, dull and easy to search. Six guns share the bullet case, good. The commented out minigun with recoil flight at the bottom deserves another chance.
+TouchAxe | = | Bodies or walls through HitOrStickToWall, with its own two sounds. Nothing to add.
+UseAxe | + | Holding longer raises both damage, 30 to 60, and speed, 2000 to 2500. A panicked throw is weak, a calm one takes more than half your health. Exactly what a charge should do.
+ExplodeFlash | ! | Traces from the grenade to the eye against every solid, but the eye sits inside its owner's body box. The way I read it the trace always ends at that body, so nobody is ever blinded. Worth a quick test in the game. Teammates also get their older flash scaled by 0.25.
+TouchFlash | = | A direct hit does 10 damage and pops it at once, walls just bounce it. Nice reward for throwing a flash straight at a face.
+UseFlash | = | Charge decides how far it flies, and when you die holding it, speed 1 drops it at your feet. Speed 1 instead of 0, probably to keep Normalize happy, would deserve a word.
+TouchShuriken | = | Same three lines as the axe, and the wall sound is borrowed from it as well.
+UseRocket | + | A rocket in the gadget slot costs you no health, because gadgets do no self damage. That makes it a great movement tool, and a kinder way to learn rocket jumping.
+UseShuriken | = | Four of them, fast and straight, 25 damage each, so all four must land to kill a healthy player. Flies by formula like the rifle bullet, so it looks smooth at any ping.
+G_UseGadget | = | Another tidy switch, with the drop on death rule settled in one line at the top. The martyr is missing because it goes through an event, which you only learn by searching.
+
+unit:game/g_combat | ? | All damage goes through one G_Damage with ten arguments, and the feel is right: strong knockback, soft splash curve, assists, clear hit events. The weak side is state on the side, two globals remember the last push and flags for whoever dies next. No friendly fire is a sane rule for this speed, though teammates still block shots and swings.
+@ game/g_combat.cpp
+G_IsTeamDamage | = | Same team but not yourself, in one line. Every friendly fire decision asks here, so changing the rule is a one line job.
+G_CanSplashDamage | = | Five rays, the middle and four corners 15 units out, all at one height. Standing half behind a crate protects you if the crate hides all five. The tolerance is a fraction, so it grows with distance.
+G_Killed | ? | Counts stats, tells the game mode, then calls die, in that order, and guards against dying twice. Anything without a killer is booked as a suicide, so a crushing door makes you look clumsy.
+G_AddAssistDamage | = | Four slots, the oldest attacker gets thrown out. Damage never fades, so a scratch from a minute ago counts like one from just now. In rounds this short that hardly matters.
+G_FindTopAssistor | ? | Takes the one with the most damage, and if that is the killer himself, returns nobody. The runner up who did 40 percent goes home without an assist, it should look for the second best.
+G_KnockBackPush | ? | Pushes by mass with extra lift, which makes for lively fights. The last push is kept in a global for the gibs, so a kill with no knockback throws them the way of an earlier hit, maybe on somebody else.
+SpawnDamageEvents | + | Number for the shooter, blood for everyone, and a headshot ding the whole area hears. Pain sounds are limited to one per 400 ms, so automatic fire does not turn into a choir.
+G_Damage | ? | Ten arguments in a row, several of them vectors, so swapping two compiles fine. Pushing before self damage is zeroed is what makes rocket jumps work, and stats happily count overkill.
+ShortestDistanceToSegment | = | Textbook projection with a clamp. A segment of length zero would divide by zero, but a player capsule is always taller than wide.
+ShortestDistanceToCapsule | + | Distance to the capsule minus its radius, never below zero. Makes splash care about the body instead of its center, so a rocket at your feet hurts as it should.
+ShortestDistanceToEntity | = | Only exact for players, and an author's note says so with a date and the reason. More functions should admit things like that.
+G_SplashFrac | + | The falloff follows a sine up to 80 degrees, so the middle of the blast stays generous and only the rim is soft. Feels better than a straight line, and radius plus body distance keep it honest.
+G_RadiusKnockback | ? | The loop of G_RadiusDamage with the damage taken out, used by the flash. One function with damage zero would do and would keep the two from drifting apart.
+G_RadiusDamage | ? | Moves targets back by the shooter's lag even for a grenade that explodes seconds later. Kind to the thrower, but a victim can be hit where he no longer stands. His own body is not moved back, which is fair.
+
+sub:m_combat | ? | The most fun part of the module: a bat that launches people, a beam that pulls, sawblades that bounce, grenades you can judge by ear, and each costs only a dozen lines. The shared helpers deserve the praise. What is missing is a check that every number in the weapon table arrives in the game, because several do not, and nobody notices a knockback or a flash that quietly does nothing until they look for it.

@@ -1,0 +1,70 @@
+; audio: u_all
+sub:u_all | = | All game sound in one file: OpenAL Soft does the 3D and HRTF mixing, SDL only carries the result to the speakers. That split is smart, because changing the output device never touches the playing sounds. Sound effects are small text files that reload while the game runs. The looping "immediate" sounds are the weak spot: they do not follow a moving point, and they change pitch every frame.
+
+unit:client/audio/audio | = | A fixed pool of 256 voices, data-driven effects and an API you can learn in a minute. Decoding runs on all cores, biggest files first, which makes startup quick. Everything is decoded into memory up front, simple but not small. Error checks after every OpenAL call are loud in development and quiet for players, which is the right way round.
+@ client/audio/audio.cpp
+SoundFormat | = | Exists mostly to warn that MP3 cannot loop cleanly, because the format adds silence at both ends. Good reason for an enum of two.
+SoundAsset | = | Keeps the decoded samples because the OpenAL buffer only points at them. num_samples is per channel, so the span is half its real length for stereo.
+SoundEffect | = | Up to 8 layers, each with up to 128 random picks. Fixed arrays make it over 8 KB per effect, times 4096 slots: roughly 35 MB set aside, mostly empty.
+PlayingSFX | = | Tracks each layer with a source, a started and a stopped flag. An enum per layer would rule out the impossible combinations.
+al_device | = | A loopback device, so OpenAL never opens real hardware. That one decision makes the rest of the file simple.
+al_context | = | The single context, made current once. Shared with the audio thread, which OpenAL Soft allows.
+device_initialized | = | Means "the output works", not "audio exists". Effects are skipped without it, while the OpenAL side keeps running.
+s_device | = | The only setting that is not static, because the menu lists devices. Picking one takes effect on the next frame through the modified flag.
+s_volume | = | Multiplied into each source instead of the listener, so changing it means visiting every playing sound. It also scales the music, as players expect.
+s_musicvolume | = | Separate from effects, times the overall volume. Nothing unusual.
+s_muteinbackground | + | Mutes through the listener gain, so sounds keep their place in time and continue where they should when you come back.
+GetPlayingSFXKey | = | Lets the hash map find the key again when it swaps items on removal. Three lines the container needs.
+sound_assets | = | Keyed by the path hash without its extension, so an mp3 and an ogg with one name collide. The code notices and warns.
+sound_effects | = | Every sound file gets an entry here automatically, and a text file with the same name replaces it. Saves writing hundreds of trivial files.
+free_sound_sources | + | A stack of 256 sources made at startup. Playing a sound never allocates, and running out is a message instead of a failure.
+playing_sounds | = | Holds pointers into sound_effects, which is safe because that map never removes or moves entries. Worth a comment, since it looks risky.
+playing_sound_handle_autoinc | = | Counts up from 1 and is hashed into a handle, so an old handle never hits a new sound. 64 bits last forever.
+music_source | = | One source outside the pool, so a busy fight cannot steal the music.
+music_playing | = | Our own flag instead of asking OpenAL. It can fall out of step if the output device fails while music plays.
+ALErrorMessage | = | Numbers to words. OpenAL Soft can do this itself with alGetString, but then the text is less friendly.
+CheckALErrors | + | Fatal for developers, a red line for players. Formats the arguments of the failed call as well, so the log says what went wrong and with which values.
+CheckedALListener | = | Call, then check, for floats and vectors. Overloads keep the call sites the same shape.
+CheckedALListenerOrientation | = | OpenAL wants six floats in a row, and an array of two Vec3 is exactly that. Fine as long as Vec3 has no padding, and it does not.
+CheckedALGetSource | ? | If the call fails in a public build, res is returned without ever being set. Starting it at 0 would cost nothing.
+CheckedALSource | = | Four overloads for int, unsigned, float and vector. Passing a double or an enum could pick a surprising one, but nobody does.
+CheckedALSourcePlay | = | One call with a check. Exists so no raw OpenAL call is left without one.
+CheckedALSourceStop | = | The same for stopping. Stopping a source that already ended is allowed, so the callers need no guard.
+InitOpenAL | ? | HRTF on by default is great for headphones. Doppler velocity and speed of sound are both 10976 though, and OpenAL Soft multiplies the two, so it looks like doppler ends up far too weak to hear.
+ShutdownOpenAL | = | Deletes by the pool's capacity, not its size, trusting that every source was handed back first. ShutdownSound makes sure of that.
+DecodeSoundJob | + | Inputs and outputs in separate named blocks. For work handed to another thread this makes it obvious who owns what.
+DeleteSoundAsset | = | Buffer first, then the samples it points at. That order matters with alBufferDataStatic, and it is right.
+AddSoundAsset | = | Hands the decoded memory to OpenAL without copying, and stops everything before replacing a sound, so nothing plays from freed memory. The early returns for full tables leak the samples, which is harmless.
+LoadSounds | + | Decodes in parallel, longest first, then registers on one thread. Textbook use of a job system. Vorbis needs float exceptions turned off, and that is noted where it happens.
+HotloadSounds | ? | Save a file and hear it in the running game, a real time saver. The decoding is a second copy of the code in LoadSounds; one shared function would do.
+ParseSoundEffect | ? | Reads a value before checking whether the key was a closing brace, so "} {" on one line eats the next brace. A misspelled sound name is accepted here and simply stays silent later, with no message.
+LoadSoundEffect | = | Parse, hash the path, store. On an error it keeps the old version, so a typo during tuning does not mute the sound.
+LoadSoundEffects | = | One pass over all assets for the .cdsfx files. Must run after LoadSounds so the text files win over the automatic entries, and it does.
+HotloadSoundEffects | ? | Swaps the effect while it may be playing. If the new version has fewer layers, the extra ones are never stopped and their sources are lost until restart. HotloadSounds stops everything first; this should too.
+AudioCallback | ? | Runs on the audio thread but shares alGetError with the main thread, so either can pick up the other's error. Loopback calls report through alcGetError anyway, which is not asked.
+InitSound | = | Clear order: settings, OpenAL, sounds, effects, and the device last, so the callback never sees half-loaded data. The source pool is not cleared, fine as this runs once.
+ShutdownSound | + | Closes the output before touching any buffers, so the audio thread cannot read freed samples. The order is the whole function.
+FindSoundAsset | = | A map lookup with a type. Returns null for unknown names, and StartSound copes.
+FindSoundEffect | = | Same as FindSoundAsset for effects. Also gets asked about empty names, which is how "no sound" is spelled here.
+StartSound | ? | Good warnings for stereo sounds with a position and for looping MP3s. A line segment gets its length vector as velocity, which makes no physical sense. The pick can be fixed by entropy, but the pitch stays random.
+StopSound | = | Detaches the buffer before giving the source back, so a hotload can delete it. Easy to forget, and done.
+StopSFX | = | Two versions, by pointer and by handle. The handle one forgives stale handles, so callers never have to ask first.
+UpdateSound | ? | Rolls pitch_random again on every call, and looping sounds call it each frame. The jetpack idle sound asks for 0.25, so its pitch jumps by up to a quarter every frame. The roll should be stored when the sound starts.
+SoundFrame | = | Starts delayed layers, collects finished ones and moves the rest. Removing while looping is handled properly. Two passes over the layers could be one, but the reading order is clear.
+PlaySFXConfigGlobal | = | For interface and announcer sounds: no position, full volume. The default for PlaySFX, which fits.
+PlaySFXConfigPosition | = | A sound that stays where it happened. Four of these builders share the same three lines, an honest price for clear call sites.
+PlaySFXConfigEntity | + | The sound follows the entity by itself, so callers can fire and forget. The most useful of the four.
+PlaySFXConfigLineSegment | + | Plays from the point on a line closest to the listener. A great fit for beams and near-miss bullets, and rare to see in engines this size.
+PlaySFXInternal | = | Unknown names fail without a word, needed since empty names are normal here. A message for names that are not empty would catch many typos.
+PlaySFX | = | Unwraps the pointer to a handle, so the rest of the game never holds a pointer into the pool.
+PlayImmediateSFX | ! | When the sound already plays, only volume and pitch are passed on and the new position is dropped. The laser tip sound stays where the beam first landed while the beam sweeps away.
+StopAllSounds | = | Always removes the first one until none are left. The clear at the end has nothing left to do.
+StartMenuMusic | = | The song is a fixed path, and calling it every frame is fine thanks to the early return. MusicIsWayTooLoud = 0.25 is the most honest constant in the engine.
+StopMenuMusic | ? | Skips the real stop when the output device is gone but clears the flag anyway. Leave the menu on a dead device, pick a working one, and the menu song plays on into the match.
+
+unit:client/audio/api | + | What the game sees of the sound system: a config struct, four builders and a handful of calls. The usual cases fit on one line, and the unusual ones set a field first. No OpenAL types leak out, so the backend could be replaced without touching a caller. A model for the other engine headers.
+@ client/audio/api.h
+SpatialisationMethod | + | Four ways to place a sound, each explained in a few words. The comments are what a new contributor needs and nothing more.
+PlaySFXConfig | = | A union with the method as its tag, and optional entropy so everyone hears the same random pick. Volume and pitch of a hand made config start at 0, so use the builders.
+@ client/audio/types.h
+PlayingSFXHandle | = | A number in a struct, so it cannot be mixed up with other ids. 0 means no sound. In its own header, so entity structs do not pull in the audio API.

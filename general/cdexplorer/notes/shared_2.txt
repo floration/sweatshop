@@ -1,0 +1,53 @@
+; shared: weapons, gadgets, perks (sub:h_weap)
+unit:gameshared/gs_weapons | + | Weapons as tables of states with a small function each, stepped by one loop. Adding the bat meant one new table that reuses three existing states, which is the proof that the design works. Side effects go through callbacks, so prediction and server run the same code. The rough edges are events fired while a queued switch waits, and header declarations of GS_FindWeapon that nobody implements.
+@ gameshared/gs_weapons.cpp
+GS_TraceBullet | = | Up to three traces per pellet: the shot, then again for walls it went through, then for fences. The spread is added without normalizing, so wide pellets fly slightly farther. 25 shotgun pellets make this count.
+RandomSpreadPattern | + | Seeds a fresh generator from the 16 bits of entropy in the user command, so client and server draw the same pattern without sending it. A small idea that removes a class of desyncs.
+ZoomSpreadness | ? | Takes an alt flag and never looks at it. The projectile path in g_weapon.cpp turns the same number into an angle first, so unzoom_spread means slightly different things for bullets and projectiles.
+FixedSpreadPattern | + | 2.4 radians per step is the golden angle, so any pellet count fills a disc evenly in one line. The number deserves a name, because nobody will guess that from i * 2.4f.
+GS_TraceLaserBeam | = | A trace with a 1 unit thick box, so a beam forgives slightly bad aim. Going through the api table means the client can draw its end point with the exact same call.
+FindWeapon | = | Linear search over the slots, plus the usual const_cast twin. Searching for Weapon_None finds the first empty slot rather than nothing, so callers have to check for None first, and they do.
+GetSelectedWeapon | = | Returns NULL with empty hands. The gun states never check it, which holds because Weapon_None is routed to the dispatch table before they run.
+HasAmmo | + | Testing clip_size == 0 first lets melee weapons and empty hands skip the slot, so a NULL slot is never touched. Order matters here, and a comment would protect it.
+TransitionType | = | Three ways to change state: normal, keep the timer, restart the same state. That third one is what lets smooth fire and staged reload loop on themselves.
+ItemStateTransition | + | The implicit constructor from WeaponState lets a state just return WeaponState_Idle. Implicit conversion used well for once: the table reads almost like prose.
+FireWeaponEvent | ? | Packs weapon, alt flag, entropy and zoom time into 64 bits and documents the layout. The client reads entropy with a shift of 8 where this writes it at 16, so the tracers it draws use other bits than the real shots.
+NoReset | = | Changes state while the clock keeps running. Semi auto fire needs it, or letting go of the trigger would restart the refire delay.
+ForceReset | = | Restarts the timer even when the state stays the same, which a plain transition treats as "stop, nothing to do". The three helpers together make the loop readable.
+ItemState | = | State plus think function, constexpr so the tables live in read-only memory. Lambdas as plain function pointers keep each state next to its name.
+GenericDelay | ? | Harmless itself, but next is an argument and therefore evaluated right away. The refire state passes AllowWeaponSwitch(...) here, so its side effects happen on every command and not when the delay is over.
+HandleZoom | ? | The condition for being allowed to zoom fills four lines and must list each firing state by hand. A new state will not zoom until someone remembers this spot. A flag per state would do it.
+FireWeapon | = | Fires the event first, then takes the ammo. The template argument for the event type saves nothing over a parameter, but it does keep the two calls apart.
+Dispatch | ? | Selects the pending item. A pending gadget with no ammo falls into the weapon branch, and with no weapon pending that means equipping Weapon_None and announcing it with an event.
+dispatch_states | = | Two states sharing one function that asks which of the two it is, just to stay quiet after a respawn. A bool would hide that better, but the table shows it openly.
+AllowWeaponSwitch | ! | Reads like a question but sends EV_WEAPONDROP. The refire state calls it on every command, so a switch queued during the delay after a shot (1.25 s on the shotgun) keeps restarting the lowering animation.
+WeaponAttackBits | = | Attack2 only counts as an attack if the weapon has an altfire, otherwise it is the zoom key. One place that decides this, good.
+generic_gun_states | ? | A readable table for twenty guns. The semi auto state checks Button_Attack1 only, so the launcher's altfire repeats while held. A normal reload empties the clip at once, so canceling it costs all rounds.
+bat_states | ? | Charging borrows WeaponState_Cooking and reload_time as the charge length, so the bat's data claims it reloads for a second. It also bypasses FireWeapon, and its firing_mode setting is never read.
+generic_throwable_states | ? | After a throw, pending_weapon is set to last_weapon without looking, so a weapon key pressed during the throw is forgotten. The cook timer is clamped, not allowed to blow up in your hand.
+MartyrStage | ? | Uses gadget_ammo as a progress counter so each step fires once. It works and needs no new network field, but anyone reading "gadget_ammo = 100" will wonder about the arsenal.
+martyr_states | = | One state that runs a little timeline: a voice line, up to 20 beeps getting faster, a bang at 2.5 seconds. The beep schedule is worked out again on every command, cheap enough for a dying player.
+FindItemStateMachine | = | Decides by gadget, then by weapon. A gadget missing from the switch falls through to the gun tables, which would be a confusing afternoon for whoever adds the sixth one.
+FindState | = | Linear search over at most nine entries. NULL is a useful answer: the caller then jumps to the first state of the table, so changing tables needs no extra glue.
+SaturatingAdd | + | The state timer is 16 bits, and without this a weapon left idle for 65 seconds would wrap to zero. Widening to u32 first is the right way to write it.
+ClearInventory | ? | Resets every field by hand and misses last_weapon, which the throw state uses to decide what to pull out next. A nested struct with one = { } could not forget a field.
+UpdateWeapons | ? | Each transition sets the timer to 0 and drops the leftover milliseconds, so rate of fire depends on command length: a 40 ms refire takes 48 ms with 16 ms commands. The loop that runs several states per command is good.
+GS_CanEquip | = | Owning a weapon is all it takes. The answer for Weapon_None depends on whether a slot is empty, a question nobody means to ask.
+ParseLoadout | + | Strict in every way: each weapon must be in its category's slot, disabled perks are refused, trailing text fails the lot. Returning Optional makes ignoring a bad string impossible. A model for parsing player input.
+format | + | Prints exactly the string ParseLoadout reads, in the same file right below it. Keeping writer and reader side by side is how the two stay in step.
+@ gameshared/gs_weapons.h
+WeaponDef | + | Splitting per weapon settings from per shot settings makes an altfire just a second Fire. Defaults in the struct keep the table short. Nothing says which fields a hitscan weapon ignores, though.
+GadgetDef | ? | A flat list for all gadgets, so fields get borrowed: for the flash, min_damage is really the distance of a full blinding. A field with its own name would cost four bytes.
+PerkDef | = | Body, speed and friction of a perk in ten numbers. "disabled" sits first so it stands out in the table, and the parser respects it.
+unit:gameshared/gs_weapondefs | + | All balance numbers in one compiled-in table with designated initializers and static_asserts on the row counts. A designer can read it top to bottom, and client and server cannot disagree because it is the same binary data. The price is a rebuild for each tweak. A few fields lie about their meaning, and those are the ones that will cost someone an evening.
+@ gameshared/gs_weapondefs.cpp
+CopyFireToAltFire | + | constexpr helper so launcher and bazooka state their numbers once and still have a second fire mode. The game code decides what differs. Saves two blocks that would drift apart.
+weapon_defs | ? | Easy to scan and checked for length, though not for order. The sticky keeps its fuse time in recoil_recovery, two values are marked "not implemented", and the #if 0 minigun uses a layout the struct no longer has.
+GS_GetWeaponDef | = | Array lookup with an Assert. The only getter of the family that kept its GS_ prefix, the others were renamed and this one was not.
+GetWeaponDefProperties | = | Saves typing .properties all over the place. It gets called with Weapon_None often, which is fine because row zero exists and says "no clip, no zoom".
+GetWeaponDefFire | ? | The Assert explains itself in a comment, but public builds compile it out. There, asking for a missing altfire gives back a default Fire with a refire time of 0.
+gadget_defs | = | Six rows, one of them blank for None. The flash writes min_damage = 120 and means units of distance. Compare damage = 10 one line up and it looks like a typo.
+GetGadgetDef | = | Bounds Assert and an index. The parser already limits gadget numbers from strings, so this check is for programmers.
+perk_defs | = | Reads like a character sheet: a wheel with 1000 speed and almost no grip says it all. Ninja and boomer stay in the table with .disabled = true instead of being commented out, good.
+GetPerkDef | = | Same shape as its siblings. Row zero has a scale of 0 and health of 0, so using Perk_None on a living player would give you a very small problem.
+sub:h_weap | + | The best designed part of the shared code. Weapons are data, behavior is a set of small state tables, randomness comes from the command, and both sides run it all. Problems are in the seams: side effects hidden in a helper that looks like a check, borrowed fields such as recoil_recovery as a fuse, and timers that round up to the command length. None of that needs a redesign.

@@ -1,0 +1,35 @@
+; Notes on libs/. These judge the choice of library and how it is used, not the library's own code.
+
+mod:libs | + | Well chosen and mostly small, each with a few lines of build script, all in the repository. Clone it, build it, done, no package manager in sight. The price is that updates only happen when somebody remembers, and the large ones are stored as finished binaries that make the repository heavy.
+
+sub:l_gfx | + | A tasteful shelf: one small library per job instead of one big framework. The only real overlap is text and boxes, where ImGui, Clay and the game's own distance field fonts live next to each other.
+unit:libs/volk | + | Finds the Vulkan functions at startup, so there is no Vulkan SDK to link against and the calls skip a layer. Tiny, standard and the right choice.
+unit:libs/vulkan-headers | = | Definitions only, no code. Having them in the repository means everybody builds against the same version.
+unit:libs/metal-cpp | = | Apple's own C++ wrapper, which lets the Mac renderer be written in the same language as the rest. The library is fine. Keeping a second renderer alive for the few players on Macs is the expensive part.
+unit:libs/cgltf | + | One header that reads .glb files, the format every 3D program exports. Dropping the old Quake model formats for this was one of the best decisions in the project. The server uses it as well, for collision.
+unit:libs/imgui | = | Unbeatable for the console and the tools. Player facing menus were built with it too, which is why there is so much positioning by hand in the menu code. Clay is slowly taking that part over, and I would finish the move.
+unit:libs/clay | + | Does only layout and lets the game do the drawing, so it slots into an existing renderer without a fight. A young library, but small enough to fix yourself if it ever stands still.
+unit:libs/stb | + | Images in and out, font reading and ogg decoding from a handful of files. Image formats the game does not use are switched off at build time, which is less code and less that can go wrong.
+unit:libs/rgbcx | = | Texture compression, used by the bc4 tool only. Its lookup table is a 450 KB header, but as it never ends up in the game nobody has to care.
+unit:libs/msdfgen | + | Turns letters into distance fields, so one small image gives sharp text at any size. Only dieselfont needs it, so the game does not carry it.
+unit:libs/freetype | ? | A very large font library, linked in so ImGui text looks a little nicer. The game's own text already comes from distance fields. If ImGui's part shrinks, this is the first thing I would throw out.
+unit:libs/meshoptimizer | + | Reorders map triangles so the graphics card draws them faster, once, inside the map compiler. Free speed for every player and no cost in the game.
+unit:libs/renderdoc | + | One header that lets a capture be started from inside the game. Costs nothing and saves hours when a frame looks wrong.
+
+sub:l_net | = | The parts that talk to the outside world, so the ones where the version matters. Encryption comes from a respected small library and web handling is kept minimal. Somebody should own the job of updating these.
+unit:libs/curl | ? | Used in one file, to download maps. It is 8.5.0 from December 2023, which is old for something that talks to the internet. Mac builds use the system's copy and avoid the problem. An update once in a while should be on a checklist.
+unit:libs/mbedtls | = | Only there to give curl https on Linux. A whole encryption library for map downloads is a lot, but writing your own would be far worse. Same advice as curl: keep it fresh.
+unit:libs/picohttpparser | + | A tiny and fast parser for web requests, used by the server's built in map download. It reads the request and nothing more, which leaves very little that can break.
+unit:libs/monocypher | + | A small, audited encryption library, used here for the random number generator. Good taste: about the smallest thing you can trust.
+unit:libs/zstd | + | Fast to unpack and packs well, used for maps, textures and demos. It is the reason a full bomb map fits in 848 KB. The best choice there is today.
+unit:libs/jsmn | ? | A tiny JSON reader that only the renderer's gltf file uses, next to cgltf which already contains one. Probably needed for the extra fields artists put on models, but it is one parser more than necessary.
+unit:libs/discord | ? | This is the old rich presence library, which Discord stopped working on years ago. It still shows what you are playing, so there is no hurry. Expect to replace it on the day it stops.
+
+sub:l_sys | + | Window, sound, scripts and profiling. Every one of these is either the standard answer or deliberately tiny, and I would not swap a single one.
+unit:libs/sdl | + | Version 3, up to date, and it hides the differences between Windows, Linux and Mac. That deleted a lot of old platform code. Shipping it as a finished binary for each system is what makes this folder heavy.
+unit:libs/openal | = | Mixes and places sounds in 3D reliably. At 98 MB it is the largest folder in libs because of the static builds. The engine uses only the basics: position, volume and pitch, no reverb or walls muffling a sound, though the library could do both.
+unit:libs/dr_mp3 | + | One header that decodes mp3. It cannot loop cleanly because of how mp3 pads its ends, and the engine knows that: it refuses to loop them and says so. That is why loops here are ogg.
+unit:libs/luau | ? | A great scripting language, and today it runs exactly one script, the HUD. That is much weight for one file. It pays off if weapons or game modes move into scripts one day, and I think they should.
+unit:libs/tracy | + | A profiler that shows every frame down to the function, wired through the entire engine. This is a large part of why the game runs so well: they can see where the time goes instead of guessing.
+unit:libs/gg | + | The developers' own small helpers for printing, time and randomness. ggformat checks types and replaces the printf family, which closes a whole class of old Quake bugs. Many places still use the old printing, so the move is not finished.
+unit:libs/nanosort | + | A tiny sort in place of the one in the C++ library, which is slow to compile and drags in a lot. A small choice that says much about the project: build times are treated as a feature.

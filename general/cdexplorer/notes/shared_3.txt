@@ -1,0 +1,89 @@
+; shared: replicated state, events, demos (sub:h_state)
+unit:gameshared/gs_synctypes | = | Everything that crosses the wire, in one header. That makes it the best place to start reading this game: 600 lines and you know what a match consists of. The flip side is that each edit is a protocol change and rebuilds nearly everything. Comments are partly from an older game (ET_BEAM, "ducked"), and nothing here reminds you to update msg.cpp too.
+@ gameshared/gs_synctypes.h
+Gametype | = | Two modes and a Count, sized to a byte. The Count entries are not decoration in this file, the network code uses them to range check what it reads.
+MatchState | = | Declared in the order things happen, and callers rely on that with tests like >= MatchState_PostMatch. Insert new states with care.
+EntityType | ? | Starting events at 96 lets one comparison find them, but the comment says "types below this" and means below on the page. The gap also makes EntityType_Count useless as an array size.
+DamageCategory | = | The answer type of DecodeDamageType. Weapon and WeaponAlt being separate saves the callers a second out parameter.
+WeaponCategory | + | One slot per category, and the enum is the index into the loadout array. ParseLoadout checks each weapon against its slot with it, so the rule lives in one place.
+WeaponType | = | The order must match weapon_defs row by row, and only the count is checked. Swap two lines here and the sniper fires bubbles. Balance patches have shipped with less.
+ZoomType | = | Iron sights or a scope overlay. Purely about presentation, yet it sits in the shared types because the weapon table needs it.
+GadgetType | = | Five gadgets with None at zero, so a zeroed player state is empty handed. The same convention runs through all these enums, and it pays off with memset.
+WorldDamage | ? | Has no _Count, unlike WeaponType and GadgetType, so DamageType can't assert that everything still fits. Adding one line would make the encoding below checkable.
+DamageType | ? | Weapon, gadget and world causes squeezed into 7 bits by offsets, plus an altfire bit. Pleasant to use thanks to the constructors, but no static_assert says 128 values are enough, and == ignores altfire.
+PerkType | = | The names here, the numbers in perk_defs, the behavior in pmove files: three places for one perk, which is about as few as it gets.
+StaminaState | ? | Four words that each perk reads differently. For the jetpack Reloading is a lockout, for the wheel UsedAbility means "bouncy". A shared network field, not a shared meaning.
+Loadout | = | Four weapons, a gadget and a perk in six bytes. Small enough to pass around by value, and it is.
+WeaponState | = | Guns, bats and grenades share one list, so states get reused: Cooking also means winding up the bat. The tables in gs_weapons.cpp say who uses what.
+FiringMode | = | Auto, smooth, semi and clip each lead to their own state. Smooth exists for beams, where a shot is a tick and not an event with a bang.
+RoundType | = | Overtime match point as its own value is four cases for two flags. As bits it would be tidier, as an enum it is easier to switch over.
+RoundState | = | Finished and Post differ only in what the server is waiting for. The names don't tell, and you have to look into gt_bomb.cpp to learn which comes with the fireworks.
+BombDown | ? | Travels in the general purpose radius field of the entity. So the HUD compares a radius with BombDown_Dropped, a sentence that needs explaining to every new reader.
+BombProgress | = | Whether the bar on screen means planting or defusing. A type plus a u16 fraction is a tidy way to describe any progress bar.
+Team | ? | Eight teams, and SolidBits repeats the same eight by hand with a shift by team number tying the two together. A static_assert between them would be free.
+SyncScoreboardPlayer | = | The full name goes in here for all 16 players, but delta coding means it costs nothing while nobody renames himself. The bools could be bits, and don't need to be.
+SyncTeamState | = | A list of player indices with its own count, so the client doesn't have to group and sort players. Indices as int next to counts as u8 is a little uneven.
+SyncBombGameState | ? | alpha and beta here, Team_One and Team_Two everywhere else, COCAINE and DIESEL on screen. Three vocabularies for two teams, and the reader has to translate.
+SyncGameState | = | Match, clock, camera, callvote, bomb and sun position in one global struct. Clients get all of it, bomb or not. Simple beats modular here since only deltas are sent.
+SyncEvent | = | s8 for the type while events are numbered up to MAX_EVENTS = 128. Nobody comes near it today, but 127 is where it ends, and the constant is off by that one.
+CollisionModelType | ? | Six kinds, but sphere is never created and capsule never in use, so their code paths are untested. Point could be a box of size zero.
+CollisionModel | = | Tagged union, compact and easy to send. map_model and gltf_model are both a StringHash, so mixing them up would go unnoticed by the compiler.
+EntityID | + | Slot plus generation is the proper cure for "entity 57 is now somebody else". It exists next to the plain int number most code still uses, so the cure is only half taken.
+EntityFlags | = | Every flag has a comment that says who gets to see the entity, and that is where such rules belong. SVF_FAKECLIENT is about bots and looks lost in this company.
+SyncEntityState | ? | One struct for rockets, doors, lights and players, so fields get second jobs: origin2 is a velocity or an end point, radius is damage for blood. Efficient on the wire, demanding on the reader.
+pmove_state_t | ? | What prediction needs to replay a move. pm_type is an int though it has an enum, and the pm_flags comment mentions ducking, which this game doesn't have.
+WeaponSlot | = | Weapon and ammo in two bytes. u8 caps every clip at 255, far above anything in the weapon table.
+TouchInfo | = | Who last touched you, and with what. Lets a fall into the void count as somebody's kill, a small struct with a satisfying purpose.
+SyncPlayerState | ? | weapons has room for every weapon in the game, 23 slots for a loadout of four, so no code needs a "full" case. The struct mixes HUD, prediction and permissions, and only gs_weapons.cpp knows which part is which.
+UserCommandButton | = | Seven of eight bits taken. Ability1 and Ability2 are generic on purpose, since jump and dash mean something else for each perk.
+UserCommand | + | Carries its own entropy so spread can be predicted, and down_edges so a quick tap between two frames isn't lost. The s8 moves are Quake heritage, scaled back to 1 by dividing by 127.
+ClientCommandType | + | Commands as an enum instead of strings, so both sides agree at compile time and the server can switch or index. A big step up from parsing "say_team" out of text.
+unit:gameshared/gs_public | = | The contract between shared code and its two hosts, plus a drawer of constants such as gravity, step size and player box. constexpr where someone cleaned up and #define where nobody has been yet. The function table at its heart is the reason player movement can be tested at all, and prediction can run the server's code untouched.
+@ gameshared/gs_public.h
+pmove_t | = | In and out parts of one move, marked by comments. bounds and solid_mask sit under "results" though they are working values, but in C with classes that counts as documented.
+gs_module_api_t | + | Five function pointers are all the shared code knows about its host. The client traces against snapshots, the server against history, the tests against a single brush. The best seam in the module.
+gs_state_t | = | Which side am I, how many clients, the game state and the callbacks. The module field is used to skip a few things on the client, which is honest if not elegant.
+ISWALKABLEPLANE | = | The 0.7 rule, about 45 degrees, straight from Quake. A constexpr function wearing the name of the macro it replaced, so no caller had to change.
+EventType | = | Cutting predictable events off at 32 lets one compare decide who plays them. Nine door, train, button and platform events near the end look like tenants from the engine's past.
+JumpType | = | The parameter for EV_JUMP. Two values so far, just enough to give the wheel dash its own animation without another event.
+playerstate_event_t | ? | Hit feedback in steps of 10 damage, so each new threshold needs an enum value although events carry a 64 bit parameter. PSEV_MAX_EVENTS = 0xFF promises more than the s8 type can hold.
+unit:gameshared/gs_misc | ? | Leftovers: jump pads and the DamageType encoding. The encoding is a good little abstraction, with one constructor that stores nothing in its altfire bit because the parameter has the same name as the member. A compiler warning for shadowed names or a single test would have caught it in a second.
+@ gameshared/gs_misc.cpp
+GS_EvaluateJumppad | = | The painkiller kind keeps your sideways speed and replaces only the part along the push. Project divides by the push's length squared, so a pad with zero push would produce NaN.
+GS_TouchPushTrigger | ? | Turns friction off for 500 ms so that the pad's arc isn't braked. The comment above the event talks about a walljump counter that is gone, and the client no longer predicts pads at all.
+DamageType::DamageType | ! | With two arguments, the parameter altfire hides the member, so altfire = u8( altfire ) assigns it to itself and the bit stays uninitialized. g_weapon.cpp:196 relies on it, so Weapon or WeaponAlt is left to chance.
+DecodeDamageType | = | Undoes the offsets in the order they were added. All out parameters can be NULL, so callers ask only for what they need, a decent C style interface.
+unit:gameshared/gs_gameteams | = | Two small lookups between a team number and its name. The names are English capitals compiled in, so there is no translating them and no renaming them per map. Fine for a game with exactly two famous teams, and the file is short enough that its license header is the longer half.
+@ gameshared/gs_gameteams.cpp
+gs_teamNames | = | COCAINE and DIESEL got real names, the next two are called THREE and FOUR. Someone ran out of nouns, or of time.
+GS_TeamName | = | Hands back a plain C string, while most of the code base has moved to Span. The printf style callers are the reason.
+GS_TeamFromName | ? | A misspelled name gives Team_None, exactly what "SPECTATOR" gives. The caller can't tell a typo from a wish to watch. Optional<Team> exists for this.
+unit:gameshared/vsays | = | A constexpr list of voice packs whose sound hashes are computed by the compiler. Adding one is a single line. The index goes over the network, so the order is part of the protocol, and a comment should say so before someone sorts the list alphabetically. Living in a header, every file that includes it gets its own copy.
+@ gameshared/vsays.h
+Vsay | + | The constructor builds the hash of "sounds/vsay/" plus the short name at compile time. The path can't be mistyped per entry, and nothing is left to do at startup.
+vsays | = | Eleven of thirteen are called "something pack". The description is shown to people and the short name goes into the path, a clear split.
+unit:gameshared/q_comref | ? | A lumber room between client and server: movement types, connection states, master servers and a cast macro. Several comments have gone stale, a grappling hook that no longer exists and two ability flags whose "Special" and "Jump" labels are swapped. Nothing here is wrong in effect, it is just where things went when they had no home.
+@ gameshared/q_comref.h
+pmtype_t | ? | The order is a rule: code asks for >= PM_FREEZE to find the types that cannot move. Only the grouping comments hint at that.
+MASTER_SERVERS | ? | Two community dpmaster hosts fixed at compile time. If both go away, the server browser is empty until a new build ships. A console variable would age better.
+connstate_t | = | Meant to be compared with < and >, from uninitialized to active. The comments explain each step of joining a server, better than most of this header.
+server_state_t | = | Three states in lower case ss_ style, a living fossil next to the PascalCase enums. The middle one matters, since spawning must not run game frames.
+unit:gameshared/demo | = | Demos are the server's own messages, squeezed with zstd, plus a versioned header for the browser. A solid format. Metadata comes first and is known last, so recording goes to a temp file that gets copied at the end, which costs double the disk for a moment. Compression errors are not looked at while recording, and a full disk is only noticed at the end.
+@ gameshared/demo.cpp
+DemoHeader | = | Magic and metadata size, 16 bytes that let the browser skip the compressed part. The magic says "cddemo" with two zero bytes making it fit a u64.
+Serialize | + | One function for reading and writing, with fields added by version number. This is how old files stay readable without a pile of special cases. Copy this.
+FlushDemo | ? | The return value of ZSTD_compressStream2 goes straight into remaining == 0. An error code is a huge number, so at the end of a recording a failing compressor would loop here instead of reporting.
+WriteToDemo | = | Fills the input buffer and flushes when full. decompressed_size is counted here, the one place all bytes pass through, so the header can't be wrong about it.
+WriteDemoMessage | = | A 16 bit length before each message, with checked_cast in debug builds watching the limit. Skipping empty messages keeps a length of zero out of the file.
+MaybeWriteDemoMessage | ? | Flushes once the buffer is half full, on the hope that no single baseline needs the other half. It holds, but the hope is not written down.
+CheckedZstdSetParameter | + | Wraps the C error convention once so that callers stay one-liners. Fatal is right: a bad compression level is a programmer's mistake. It makes FlushDemo's silence stand out.
+StartRecordingDemo | ! | If the temp file can't be opened, the cleanup calls Free on temp_file (which is NULL at that point) instead of temp_filename, so the name leaks. The empty demo file it already created is left on disk as well.
+StopRecordingDemo | + | One defer block cleans up everything on all paths, and a broken demo is deleted instead of left as a trap. By the time strerror( errno ) runs, errno may belong to another call.
+ReadDemoHeader | = | Copies the header out with memcpy instead of casting the pointer, so alignment never matters. Returning Optional instead of a flag is the house style at its best.
+ReadDemoMetadata | = | Lets the demo browser show map, date and length without unpacking anything. Clears the output first, so a failed read leaves an empty struct and not half of one.
+DecompressDemo | ? | Allocates with a but frees with sys_allocator on failure. Its one caller passes sys_allocator, so it works by luck. Version 1 demos never stored a size and can't be unpacked by this at all.
+@ gameshared/demo.h
+RecordDemoContext | = | Two files, two buffers and a compressor. filename is kept only to delete the file if recording fails, a sign that someone thought about failing.
+DemoMetadata | = | Everything the browser lists. Player names are missing, and those are what people look for when they hunt for that one match.
+DemoMetadataVersions | + | Versions named after what they added, with the current one derived from _Count. You can read the format's history in the enum. More projects should do this.
+sub:h_state | = | The vocabulary of the game: replicated structs, events, damage types and demos. It is compact and honest C style, readable in one sitting. Fields with second jobs and comments from older games make it slower to learn than it looks. The versioned demo metadata shows how good this could be; the enums that must match by hand and are not checked show the opposite end.

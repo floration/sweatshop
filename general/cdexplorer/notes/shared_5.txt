@@ -1,0 +1,101 @@
+; shared: math and strings (sub:h_util)
+unit:gameshared/q_math | = | Everyday vector and angle helpers, half Quake heritage and half well chosen newer pieces such as the uniform samplers and the matrix to quaternion routine with its source linked. The two halves don't talk to each other: three functions build the same rotation with three sign conventions. Results depend on the C library's sinf and cosf, so a Windows client and a Linux server may disagree in the last bit.
+@ gameshared/q_math.cpp
+PackedVec3 | + | A direction in 8 bytes: x and y at 31 bits each, one bit for the sign of z and one for "no direction". Bitfields spell the layout out better than shifts would.
+DirToU64 | = | Drops the lowest mantissa bit of x and y, far below anything visible. z is rebuilt on the other side, so the input must be a unit vector, and nothing checks that.
+U64ToDir | = | The Max2 with 0 before the square root is needed, since rounding can push x² + y² over 1. For directions near the horizon z loses precision, fine for sparks.
+SignedOne | = | copysignf, so negative zero gives -1. RayVsAABB and OrthonormalBasis want exactly that, while a comparison with 0 would get it wrong.
+ViewVectors | ? | Crosses with world up, so a vertical forward normalizes a zero vector. Two callers pass impact directions, and straight up is not that rare. OrthonormalBasis below doesn't have this problem.
+AngleVectors | = | The Quake function every other one imitates. Six trig calls even if only forward is wanted, which is the common case, but it is easy to trust because nobody has touched it for decades.
+VecToAngles | ? | Returns pitch from 0 down to -360 instead of -90 to 90, so straight down is -270. Correct modulo 360 and a trap for anyone who clamps or averages the result.
+AnglesToAxis | ? | Same as Matrix3_FromAngles except that the second row is minus right, meaning left. Nothing in either name mentions it. Pick the wrong one and the model is mirrored.
+AnglesToMat3x4 | ? | Writes out AngleVectors once more by hand, then arranges it as a view matrix with -forward last. A call to AngleVectors would have been three lines and one place to be right.
+OrthonormalBasis | + | The branchless method by Duff and others, stable for each direction including straight down. A pity it is missing the comment with its source that other functions here have.
+LerpAngle | = | Corrects by one turn only, so the inputs must be less than 540 degrees apart. That is always true for normalized view angles, and it isn't stated.
+LerpAngles | = | Blends the three angles on their own. A turn through straight up looks odd that way, but for view and model angles between two snapshots it is unnoticeable.
+NormalizeAngle360 | = | One name for PositiveMod( angle, 360 ), and worth it, because the call site then says what is meant. Quantized angles in msg.cpp rely on it.
+NormalizeAngle180 | = | Goes through 360 first, so any input works, unlike the while loops this usually is. The result lies in (-180, 180].
+AngleDelta180 | + | Subtract and normalize, and the shortest turn falls out with the right sign. The overload for a pitch and yaw pair saves the recoil code from repeating itself.
+BoundsOverlap | = | Touching counts as overlapping. SweptAABBVsAABB uses it as its "already inside" test, so two boxes resting exactly against each other start out stuck.
+ToCenterExtents | = | Some formulas want min and max, others center and extents. Two types and a converter keep them from being confused, which plain Vec3 pairs would not.
+ToMinMax | = | The way back. Round trips can be off by one rounding step, nothing a collision epsilon of 1/32 would ever notice.
+MakePlayerCapsule | ? | Takes bounds.maxs.x as radius, right only if the box is centered on x and y. The Assert checks that x and y sizes match but not that. Used to measure explosion distance, which players will feel as fair.
+Matrix3_TransformVector | = | Row vector dot products on a bare float[9]. The file has proper Mat3x4 types by now, and mat3_t survives because a few old callers do.
+Matrix3_FromAngles | ? | The sibling of AnglesToAxis with right instead of left in the middle. If both must exist, their names should carry the difference.
+PositiveMod | + | The modulo people expect, for int and float. The header deletes the double overload, so a careless call fails to compile instead of losing precision. Nice touch.
+UniformSampleOnSphere | + | Picks z evenly and then an angle, the correct way. The tempting version with two angles bunches points up at the poles, and particle bursts would show it.
+UniformSampleInsideSphere | + | Cube root of a random number for the radius. Without it, explosions would look denser in the middle. Someone did the maths.
+UniformSampleCone | + | Even over the cone's cap, not over the angle, with an Assert on the range of theta. At theta = 0 it returns straight up exactly, no special case needed.
+UniformSampleInsideCircle | = | Square root for the radius, right again. Weapon spread uses this, so its evenness is a gameplay property and not just a visual one.
+SampleNormalDistribution | + | Adds FLT_MIN so log( 0 ) can't happen, and the comment explains why the top end stays below 1. That is a comment written by somebody who checked.
+Project | = | Divides by the squared length of b without a guard. Callers must know that b isn't zero, and the only one that matters gets it from a mapper.
+ClosestPointOnSegment | ? | A segment whose ends coincide gives 0 / 0, and NaN then passes through Clamp01 into a sound position. One test for a zero length would settle it.
+Mat4Rotation | = | Builds three matrices and multiplies them. Slower than writing the result out, but you can see which angle turns around which axis, and that is where people get lost.
+EulerDegrees3ToQuaternion | = | The usual half angle expansion in yaw, pitch, roll order. Radians is worked out twice for each angle, and the compiler sees through it.
+QuaternionFromAxisAndRadians | = | Assumes a unit axis and doesn't say so. Three lines, no surprises, and most rotation code here is built on it.
+QuaternionFromAxisAndCosine | ? | Skips the acos with half angle identities, elegant. If rounding makes the cosine 1.0000001, the square root gets a negative number, so a Max2 with 0 would be cheap insurance.
+QuaternionFromNormalAndRadians | = | Orients decals: turn x onto the normal, then spin around it. The nearly parallel case is handled with a fixed axis before Normalize can fail, as it should be.
+BasisToQuaternion | + | Picks the best conditioned of four formulas, with a link to the paper it comes from. The classic trace method loses precision near 180 degrees and this one doesn't.
+Union | = | Four overloads for boxes and ranges. Starting from MinMax3::Empty() makes "bounds of these points" a plain loop with no special first element.
+@ gameshared/q_math.h
+Dequantize01 | = | The Bits parameter allows odd widths and defaults to the whole type. Both ends come out exact, 0 is 0 and the maximum is 1.
+Quantize01 | = | Rounds by adding a half, correct because the input can't be negative. For 32 bits a float has too few digits to reach every step, which the smaller types never meet.
+Dequantize11 | + | The comment says why two integers map to -1: so that zero can be exact. A resting value that stays at zero matters more than one spare step at the end.
+Quantize11 | ? | Adding 0.5 and casting truncates toward zero, so negative numbers round the wrong way: -1 becomes -32766 as s16 instead of -32767. A tiny lean in decal rotations, and the unsigned version hides that it is a mistake here.
+Log2 | = | constexpr loop, so it can size arrays such as the MSAA pipelines. Log2( 0 ) is 0, which is wrong and harmless, because everybody asks about powers of two.
+unit:gameshared/q_shared | ? | String and parsing tools, with new Span functions living next to Quake's info strings. The new half is small, clear and mostly right. The number parser can't read negative integers, and that reaches console variables and map files. Info strings show their age. Also worth knowing: == between a Span and a literal ignores case, from a template in the header that few will read first.
+@ gameshared/q_shared.cpp
+COM_SanitizeFilePath | ? | Returns the pointer it walked with, which is NULL or the end of the string once it is done. Both callers ignore the result, luckily. It should be void.
+COM_ValidateFilename | ? | Nobody calls this any more, a search over the source finds only the definition and the header. Dead code with a responsible sounding name should go.
+COM_ValidateRelativeFilename | = | Looks at the text only and never touches the disk, so it can run before anything is opened. It returns a bare false, so the caller can't tell the player what was wrong with the name.
+IsWhitespace | = | Counts the zero byte as whitespace, so text with a stray terminator in the middle still splits into tokens. Convenient, and surprising enough to deserve a comment.
+ParseToken | + | No allocation, the token points into the input, and the comment explains how "" differs from the end of the text. No escaped quotes, so a value can never contain one. Nearly every parser here rests on it.
+Tokenize | = | all_but_first is a slice of the original text, so "say" keeps the spaces as typed. Only the outer quotes of the first and last word are lost on the way.
+SpanToU64 | ? | An empty string returns false, which quietly turns into an Optional holding 0, so "" counts as a valid number. The overflow test adds the digit to res and not to res * 10, so it misses the last few values.
+SpanToS64 | ! | For "-5" it hands the whole text, minus included, to SpanToU64, which takes digits only. So every negative integer fails: a cvar set to -1 reads 0, map entities get defaults, demojump -10 prints its usage.
+SpanToSigned | = | Range check on top of the parser, so callers state limits and get NONE outside of them. Good shape. It inherits the trouble with minus signs from below.
+SpanToUnsigned | = | The unsigned twin with just an upper limit. A leading "+" or spaces are refused, so what you accept is exactly what you would print.
+SpanToFloat | ? | Copies to a 128 byte buffer because strtof needs a terminator, and insists that every character was used. strtof listens to the locale, so one setlocale call by a library would turn "0.5" into an error.
+ParseInt | = | Next token as int, or the default. "missing" and "nonsense" look the same to the caller, so a typo in a script file goes by without a warning.
+ParseFloat | = | The workhorse of the particle and model scripts. A misspelled number silently becomes the default, and an artist then wonders why the emitter ignores him.
+ToLowerASCII | = | Hand written so that no locale can interfere, unlike tolower. The ASCII in the name is a promise and a warning at once.
+ToUpperASCII | = | The Span overload returns fresh memory, handy for menu labels. A player called Jörg keeps his small ö, which the name of the function admits.
+StrEqual | = | Four overloads for every mix of Span and C string. A bit of boilerplate here removes strlen and strcmp from hundreds of other lines.
+StrCaseEqual | = | Compares lengths first and then letter by letter. This is also what == does for a Span and a literal, so most comparisons in the code ignore case without saying so.
+StrRChrSpan | ? | The same function as MemRChr further down, character for character. The bool empty_if_missing reads like nothing at the call site: StrRChrSpan( path, '/', false ).
+StrChr | = | memchr with types. The const and the mutable version keep casts out of the callers, and embedded zero bytes don't stop it.
+StrRChr | = | NULL if not found, like the C function, but safe on text without a terminator. One caller, looking for the last colon of an address.
+StartsWith | = | Checks the length before memcmp, so short strings are safe. Case matters here and == ignores it, an inconsistency you find out about once.
+EndsWith | = | Mostly asked about file extensions, where ".PNG" then doesn't match ".png". For files saved by other people that is stricter than it is helpful.
+CaseStartsWith | = | For tab completion and map names, where typing in lower case should be good enough. Slicing first keeps it to one comparison.
+Trim | ? | Removes spaces and nothing else, tabs and line breaks stay. IsWhitespace is in the same file with a wider opinion of what blank means.
+StripPrefix | = | Gives the text back unchanged if the prefix isn't there, so it can be applied blindly. Often that is what you want, and once in a while you would like to know.
+CaseContains | = | Tries every position, which for searching a few hundred command names is nothing. As a filter behind a search box it is fast enough per key press.
+MemRChr | ? | An exact copy of StrRChrSpan with one single caller, BasePath. Looks like a rename that was never finished.
+FileExtension | = | Cuts off the folders first, so a dot in a directory name can't fool it. Includes the dot in the answer, which makes StripExtension trivial.
+StripExtension | = | Path length minus extension length, no copying. "map.cdmap.zst" loses only its last part, and callers with double extensions have to ask twice.
+FileName | = | Falls back to the whole path when there is no slash. Knows only forward slashes, which is fine since the platform layer turns the others around.
+BasePath | ? | Without a slash it returns the entire path instead of "" or ".". So the base path of "foo.txt" is "foo.txt", and that is not a folder.
+SortCStringsComparator | = | Plain byte order, so capitals come before small letters in lists that people read. For file lists the main thing is that it is the same everywhere.
+SortSpanStringsComparator | + | Compares the common part and then puts the shorter one first, which is the detail people forget. Gives a proper ordering, so sorts can't misbehave.
+SafeStrCpy | + | What strncpy should have been: always terminated, no padding, size given last. Cutting off silently is the price, and for names on a scoreboard that is all right.
+SafeStrCat | = | Finds the end each time, so building a long line in a loop is quadratic. The guard for an already full buffer is there, easy to forget and done right.
+RemoveTrailingZeroesFloat | = | Makes "0.500000" pleasant in the config file. Handles ".0" and says so in a comment. A shortest round trip print would make the entire function unnecessary.
+ParseHexDigit | = | Three ranges, three returns. Optional instead of -1 means a bad digit can't slip into the arithmetic one level up.
+ParseHexByte | = | Checks both digits after parsing both, so the last line reads like a formula. Small functions stacked like this are easy to believe.
+ParseHexColor | + | Takes #rgb, #rgba, #rrggbb and #rrggbbaa by first widening everything to eight digits. One path through the code instead of four. Web people will feel at home.
+Info_ValidateKeyValue | = | Forbids the three characters that would break an info string or a console command. The list has to match the one in Info_Validate, which is kept separately.
+Info_ValidateKey | = | A name for a call with the right length limit. It documents more than it does, and that is enough.
+Info_ValidateValue | = | Values get 63 characters. Everything a player can choose, from name to loadout, has to fit in there.
+Info_Validate | ? | Looks for '"' twice, once written as '\"', and holds values to MAX_INFO_KEY. Both limits happen to be 64, so nothing breaks until somebody changes one of them.
+Info_FindKey | ? | Takes a const string and returns a mutable pointer into it via a C cast. It validates the input again although its callers did so one line before.
+Info_ValueForKey | ? | Two static buffers taken in turns, so a third call overwrites the first answer, and a second thread ruins everything. A Span into the input would need no buffer.
+Info_SetValueForKey | ! | Only appends, while Info_FindKey returns the first match. MakeInfoString in cvar.cpp reuses its static buffer without clearing it, so a changed player name lands behind the old one and is never seen.
+ParseWorldspawnKey | ? | No callers left, GetWorldspawnKey reads the binary format now. It would also stop at the first empty value as if the entity had ended there.
+@ gameshared/q_shared.h
+ParseStopOnNewLine | + | An enum of two values instead of a bool, so a call reads Parse_StopOnNewLine and not true. The cheapest readability win there is, and used at a hundred call sites.
+Tokenized | = | The words plus the untouched rest of the line. Everything points into the original text, so it must outlive this struct.
+SpanToSigned | = | Template that takes the limits from the type, so SpanToSigned< int > can't overflow. An explicit range is still possible through the other overload.
+SpanToUnsigned | = | Two forms, one returning Optional and one with an out parameter. They do the same job, and new code seems to have settled on the first.
+sv_client_state_t | ? | Server side connection states in a header about strings. The order matters because code checks for < CS_SPAWNED, and connstate_t next door names its states almost the same.
+sub:h_util | = | The toolbox under everything else. The parts written lately (Span parsing, samplers, quaternions, hex colors) are short, tidy and often better than what bigger engines have. The parts left from Quake work but should be retired one by one. Two real bugs hide in plain sight, negative integers and info strings that never update, and a handful of TESTs like the ones in gs_pmove.cpp would have found both.

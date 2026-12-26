@@ -1,0 +1,102 @@
+; Notes on base/. "Not referenced" means no code and no other asset file names it. A map could still ask for it by hand.
+
+mod:assets | = | Naming by folder is the best idea in here: drop loadout/x/fire in place and the gun has a shot. The cost is that nothing checks the names, and a sound that is missing fails without a word. That is how about 30 .cdsfx files came to point at switch sounds that were renamed. One test that resolves every name in every asset would find nearly everything I list below.
+
+sub:a_loadout | ? | One folder per item is a joy to work in. It has collected leftovers though: renamed switch sounds that about 15 weapons still ask for by the old name, explosions and trails copied between guns instead of shared, and icons for grenades that no longer exist.
+unit:base/loadout/9mm | = | Complete and tidy: three shots, own draw sound, reload reuses the draw. The model is 646 KB for a pistol, more than three times the other pistol's.
+unit:base/loadout/_effects | ? | The right place for shared effects, but muzzle_burst, muzzle_flash, spray and wallbang_impact exist here and again in base/vfx with the same content. The code uses this folder for some and vfx for others, so editing one copy may do nothing.
+unit:base/loadout/_sounds | ! | The switch sounds are named weapon_switch1 to 3, while every .cdsfx that wants them asks for switch1 to 3. So drawing or reloading about 15 weapons makes no switch sound. fence_rattle is asked for by the game code and is not here at all. Renaming three files fixes most of it.
+unit:base/loadout/assault | = | Full set with its own explosion for the tiny exploding rounds, and a draw sound that works. trail.ogg is the exact same file as the blaster's, 155 KB each time.
+unit:base/loadout/axe | ? | Smart reuse: the hit is the knife's hit at a lower pitch. But switch_in asks for loadout/_sounds/knife/up and use asks for the old switch names, so taking out and throwing the axe are both quieter than intended.
+unit:base/loadout/bat | ? | The lightest weapon here at 34 KB of model, which suits a bat. Drawing it is silent because of the old switch names, and hit_player exists with a recording but nothing plays it.
+unit:base/loadout/bazooka | ? | Works, with baggage. untitled.glb is 324 KB nobody loads by name, the explosion and trail sounds are copied one to one into the rocket gadget, and draw and reload point at the missing switch sounds.
+unit:base/loadout/blaster | ? | Five bounce sounds and four shots give the ricochet gun plenty of variety. Draw and reload are silent because of the old switch names, and the trail is a full copy of the assault rifle's.
+unit:base/loadout/bomb | ! | The centerpiece of the main mode and its explosion effect is missing: the code asks for loadout/bomb/explosion and there is only a fuse and a pickup sparkle. You hear it go off but it has no blast of its own. The fuse effect is lovely, so this deserves a proper bang.
+unit:base/loadout/bubble | = | Small, characterful and cheap: a 42 KB model and tiny pops. Only the draw and reload sounds are lost to the old switch names.
+unit:base/loadout/burst | + | Nothing missing and nothing left over: three shots, own draw sound, reload shares it. This is what every weapon folder should look like.
+unit:base/loadout/crossbow | ? | The impale and thump sounds make the bolt feel heavy. The click after the shot asks for loadout/_sounds/noammo, but the file is called weapon_noammo, so half of the fire sound never plays. The same goes for draw and reload.
+unit:base/loadout/deagle | + | Four different shots, a working draw sound and no strays. The deagle gets the variety where you hear it most.
+unit:base/loadout/flash | = | A nice small set. tinnitus.mp3 is the ear ringing you would expect from a flashbang, but nothing plays it, which is a pity because it would sell the effect better than the white screen does.
+unit:base/loadout/he | ? | Only an icon for a grenade that is not in the weapon table. Either a leftover or a plan. Harmless, but new people will go looking for the grenade.
+unit:base/loadout/knife | ? | The hit sounds are good enough that the axe, the shuriken and the sawblade borrow them. The odd part is that no code asks for the knife's own hit_player or hit_wall, so the knife itself never plays them.
+unit:base/loadout/laser | = | Hum, stop, tip hit and tip miss: the beam has a proper start, middle and end. The impact model and impact.png look like leftovers, and drawing it is silent because of the old switch names.
+unit:base/loadout/launcher | ? | The spring clunk under the shot is a great detail. trail.cdsfx asks for trail1, which is not here, so grenades fly without a sound, and icon3 is a spare that ships to every player.
+unit:base/loadout/martyr | = | Only an icon, and that is right: the item borrows the shared explosion and the bazooka's sound. The least an item can be.
+unit:base/loadout/minigun | ? | The least finished gun: one plain shot recording without any variation, no altfire like the others have, and silent draw and reload. It is also set apart from the normal weapons in the table, so it is probably a map toy.
+unit:base/loadout/pistol | ? | Sound is fine, and it varies one recording by pitch instead of shipping three. The code asks for a bullet_impact effect that does not exist, only the sound does, so its bullets hit walls without a visual.
+unit:base/loadout/rail | ? | The beam and hit effects are clean. The charge effect and its five charge sounds are not referenced anywhere, so they seem to belong to an older version of the gun that charged up.
+unit:base/loadout/rifle | ? | The shot is the same recording as the scout's, byte for byte, so two rifles that kill differently sound alike. For a game played by ear this is worth a new recording.
+unit:base/loadout/roadgun | ? | The code asks for loadout/roadgun/trail and there is none, so its shots fly without a trail. bang.mp3 and pew.mp3 are spares, and the same two files lie in the sticky folder.
+unit:base/loadout/rocket | ? | About 190 KB of explosion and trail sounds copied from the bazooka. A .cdsfx can point into another folder, as the shuriken does, so none of these copies are needed.
+unit:base/loadout/sawblade | ? | The whirring trail, built from three layers, is one of the best sounds in the game. But the code asks for a blade_impact effect and sound that are missing, and hit_player.cdsfx is here with nobody calling it, so cutting someone gives less feedback than planned.
+unit:base/loadout/sawn-off | ? | The half reload click after the shot is a nice touch. The real reload points at loadout/_sounds/rg/reload, a path from an older folder layout, so reloading the sawn-off is silent.
+unit:base/loadout/scout | ? | At 894 KB this is the heaviest weapon model, though most of the time you look through its scope. trail.cdvfx and bullet.glb are not referenced, and the shot is shared with the rifle.
+unit:base/loadout/shotgun | ? | Four shots and a working reload. The pump after the shot asks for reload1, but the file is called reload, so that part never plays. A one letter fix that would make the gun feel heavier.
+unit:base/loadout/shuriken | + | Nearly free: a 12 KB model, and its hit and trail are the knife's and the axe's at another pitch. This is how the .cdsfx format is meant to be used. Only the throw sound suffers from the old switch names.
+unit:base/loadout/smg | ? | Good shots, but 851 KB of model for the cheap spray gun, and draw and reload are silent like on so many others. impact.glb is the same little leftover that sits in four other folders.
+unit:base/loadout/smoke | ? | Just an icon for a smoke grenade that the weapon table does not have. With the particles living on the GPU a real one would be possible, but it changes the game a lot.
+unit:base/loadout/sniper | = | The only gun with its own zoom in and zoom out sounds, and they matter because you hear yourself scope. Draw and reload are lost to the old switch names.
+unit:base/loadout/sticky | ? | The biggest folder, with eight impact sounds so a volley never sounds like a machine. The code also asks for an impact effect that is missing, and the explosion is a copy of the launcher's.
+
+sub:a_perks | = | Each perk needs very little, which fits. Ninja and boomer exist in the code but have no folder, so they have no icon either. If those two are ever shown in the shop that will be noticed.
+unit:base/perks/hooligan | = | One icon, and the perk needs nothing more because it works through numbers in the code.
+unit:base/perks/jetpack | + | Idle, hum and stop are separate loops, so the pack has a clear on and off that you can hear through a wall. Sound as game information, done right.
+unit:base/perks/midget | ? | The icon in here is the one in use. A second midget.png lies one folder up and is not referenced, so it can go.
+unit:base/perks/wheel | + | An icon and one rolling loop. The loop gives away where the wheel is, which is a fair price for how fast it goes.
+
+sub:a_sounds | ? | The .cdsfx idea is excellent: tiny text files that say which recordings, how loud and how much the pitch wanders. The housekeeping is not. Around 9 MB here can never be heard in the game as it is, and everything is read into memory at startup.
+unit:base/sounds/announcer | = | Covers bomb mode well, with separate lines for attackers and defenders and special ones for 1v1 and the ace. Only fight.mp3 goes unused, because gladiator has its own.
+unit:base/sounds/fanfare | ? | A full set of brass notes, long and short, that nothing refers to. Together with the trumpet folder it looks like an instrument for building little tunes that was never finished.
+unit:base/sounds/gladiator | ? | Funny and fitting for the mode. About half of it is not referenced, including the ones you would miss most: its_a_tie, the_king_is_back and you_both_suck. The lines are recorded, somebody only has to call them.
+unit:base/sounds/headshot | + | Six recordings, one .cdsfx and one place in the code that plays it. The most important sound in the game and it never gets old.
+unit:base/sounds/midget | ? | charge_jump.mp3 is not referenced. The charge jump event reaches the client and then makes no sound, so this one is probably just waiting to be hooked up.
+unit:base/sounds/misc | = | Four hit beeps that rise with damage plus the kill sound, all named directly by the code. hit_water has no user left.
+unit:base/sounds/movers | = | One start and one stop sound for every door in the game. Enough for a shooter with few doors.
+unit:base/sounds/music | ? | Two songs, one of them played. menu_1.mp3 is 3 MB that everybody downloads and keeps in memory for nothing. Playing one or the other at random would use it.
+unit:base/sounds/noise | ? | Four short bursts of white noise that nothing refers to. Small, so this is about tidiness, not size.
+unit:base/sounds/spikes | + | Arm, glint, deploy and retract are four separate sounds, so you can learn the timing of a spike trap by ear before you see it. Very good design for a deadly thing.
+unit:base/sounds/spray | + | Can shake and six different hisses for something purely cosmetic. This sort of care is why the game has a personality.
+unit:base/sounds/trombone | + | One sad trombone, for when you mess up. No notes.
+unit:base/sounds/trumpet | ! | None of this can ever play. All 23 files are .wav and the loader only takes .mp3 and .ogg. They still ship, 4.2 MB of them, and are still read into memory every time the game starts. The fanfare folder has almost the same notes as mp3.
+unit:base/sounds/typewriter | + | Every letter somebody types in chat clacks, space has its own sound and enter rings the carriage return. A silly idea carried out completely.
+unit:base/sounds/ui | = | A click and a hover, and the menu uses both. Nothing to add.
+unit:base/sounds/vsay | ? | 768 recordings in a dozen voices are a big part of the charm. They are also 20 MB, a quarter of all assets, loaded at startup even if nobody ever presses the key. If memory or load time matters one day, load these on demand first.
+unit:base/sounds/world | ? | One teleport sound that is used for both going in and coming out. The code also asks for sounds/world/jumppad, which is not here, though jump pads placed the normal way have their own sound.
+
+sub:a_world | = | The props are light, shared through a few materials and easy to reuse in maps. The hidden problem is the maps themselves: with one bomb map in the repository, somebody who clones the project sees very little of the game.
+unit:base/maps | ? | One real bomb map, carfentanil, and a tiny shell for gladiator. Small enough that shipping more of them would cost nothing. For now a fresh clone has exactly one place to play.
+unit:base/maps/gladiator | ? | Dropping small arenas into a shared shell is a neat way to get many arenas cheaply. There is only one of them here, so the idea is not getting used yet.
+unit:base/models | = | Arrow, box, capsule and spheres for debugging. No code names them right now, so they are only useful to somebody who puts them in by hand. Small enough to keep.
+unit:base/models/crown | + | A 5 KB crown for the gladiator winner. The cheapest model in the game and the one everybody fights over.
+unit:base/models/gibs | = | One 4 KB chunk, thrown out many times with the team color. Right for this art style: more shapes would cost work and nobody would see them.
+unit:base/models/masks | = | Twelve masks for your face, mostly tiny, sharing one material. The player picks a file by name, so adding one means dropping it in and nothing else.
+unit:base/models/speakers | = | One speaker wall that a map entity places and plays sound through. Does its job.
+unit:base/models/spikes | = | Single and wide spikes with their bases. The 108 KB wide base is far more detailed than the spikes that kill you, which is the wrong way around for something people stare at for half a second.
+unit:base/models/world | ? | A useful box of trusses, beams, dishes and lights for mappers. truck.glb is 1.3 MB plus its own ad texture, more than all the other props here put together.
+unit:base/players | = | The shared materials and one fall sound. A good sign that there is so little: both characters are built from the same parts.
+unit:base/players/jetpack | + | Has its own body but all its sounds just point at rigg's. Exactly what the .cdsfx files are good for, no copies at all.
+unit:base/players/rigg | ? | Funny sounds, nine ways to scream into the void among them. model.cfg lists the animation clips by line order, so one inserted line shifts every animation after it. Naming the clips would be safer, and the .glb files can hold names already.
+unit:base/entities/deadcam | = | A small camera model that only the map editor shows. It ends up in the game's memory too, at 7 KB nobody minds.
+unit:base/entities/decal | = | A preview model for the editor so mappers can see where a decal goes. Fine as it is.
+unit:base/entities/jumppad | + | Model, material and trigger sound in one folder, all found by name by one small entity. If you want to see how to add a map object, start with this one.
+unit:base/entities/laser | = | One texture and one material for the laser walls in maps. The beam itself is drawn by code, so nothing more is needed.
+unit:base/entities/mine_eye | ? | A 180 KB model that nothing refers to. The mine seems to be gone from the game and left its eye behind.
+
+sub:a_look | = | Effects as plain text files that reload while the game runs is a great way to work, and it shows in how good the effects look. The textures behind them came as a big pack, and only about half of them are used.
+unit:base/vfx | ? | Four of these files exist a second time in loadout/_effects. rain is the only weather, and blood is used by the flying gibs. I would keep one copy of each and delete the other.
+unit:base/vfx/movement | + | The boost is its own small effect on top of the normal jet, so you see at a glance that somebody is burning fuel. Colored by team as well.
+unit:base/vfx/trails | = | One beam texture and one material, shared by every trail in the game. No reason to have more.
+unit:base/textures/blood_decals | = | Eleven splats, enough that you do not notice repeats. The list is typed out by hand in two places in the code, so a twelfth splat has to be added twice.
+unit:base/textures/sprays | ? | 780 sprays, 15 MB, and each needs a second file that only says sprite. The heart of the community, so they should stay. A folder rule instead of 780 tiny files would halve the file count and make room below the asset limit.
+unit:base/textures/vfx | ? | 91 particle textures, and the effect files use only about half. The explosion, magic, slash and most star textures are never named. Around 2 MB could go without anyone noticing.
+unit:base/fonts | = | Each Decalotype style ships as a normal font and as a distance field image, because the menus and the HUD draw text in two different ways. Moving everything to the distance fields would drop one set and the second text path. The upright Sofachrome is not used.
+unit:base/hud | ? | The HUD as one script that reloads live is a very good setup. Next to it, nk.png weighs 2.6 MB for a single picture in the menu, more than all other HUD images together, and stop.png has no user.
+unit:base/hud/icons | ? | Clean icons, but the kill feed asks for crush, telefrag and trigger, which do not exist, so those deaths show without a proper icon. alive, cam, dead, dice and ready are the other way around: there, but not used.
+unit:base/shaders | = | Empty on purpose. The build puts the compiled shaders here and git ignores them.
+
+sub:a_dev | = | Both big level editors are supported, which is more than most small games offer. The docs stop at materials and textures though, and the two most interesting formats, sounds and effects, are only explained by the parser.
+unit:base/dev/docs | ? | Two short pages, for .cdmaterial and .cdtexture, and they are good. .cdsfx and .cdvfx have none, and those are the ones a newcomer would like to play with first.
+unit:base/dev/editor_textures | = | Clip, trigger, ladder and friends, drawn so a mapper can tell them apart. The game never needs to show them.
+unit:base/dev/imhex | + | A pattern file that lets a hex editor explain the font format. Nobody had to make this, and whoever debugs a broken font will be very happy about it.
+unit:base/dev/radiant | ? | The entity list is a full copy of TrenchBroom's, so every new entity has to be pasted into both. Some help texts still describe Quake 3 behavior.
+unit:base/dev/trenchbroom | ? | Works, but the readme sends you to base/trenchbroom while the folder is base/dev/trenchbroom. The first step of the instructions is the one that fails.

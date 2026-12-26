@@ -1,0 +1,97 @@
+; server, second half: sub:v_net
+sub:v_net | = | The conversation with the players, the master server and the demo file. The core idea is old and good: unreliable snapshots with delta compression, plus a small reliable command queue that is resent until acknowledged. New parts (session ids, the built-in web server) are clean. Old parts still lean on one shared message buffer and carry branches that nobody reaches.
+unit:server/sv_client | = | The life of a connection from connect to drop, and the parser for everything a client sends. The handshake (new, baselines, begin) is easy to follow and restarts itself when the map changed in between. The code speaks three dialects at once: Quake style variable blocks, Warsow comments, and the newer ARRAY_COUNT and u32 style.
+@ server/sv_client.cpp
+SV_ClientResetCommandBuffers | = | Puts all counters and buffers back to zero in one place, so connect, new and bot removal agree on what a fresh client is.
+SV_ClientConnect | = | Asks the game first and only then wipes the slot, so a refused player leaves no trace. challenge and lastconnect are stored here and never looked at again.
+SV_DropClient | = | Sends the goodbye right away instead of queueing it, then leaves a zombie so late packets do not hit a new player. A NULL format means quiet disconnect, which you have to know.
+SV_New_f | = | First message to a client: protocol, spawn count, tick length, slot. May be asked twice, since the reply can get lost, and the code allows for it.
+SV_Baselines_f | + | Sends baselines in chunks and lets the client ask for the next one, so the client sets the pace and a big map does not need one giant message. Stale spawn counts just restart the handshake.
+SV_Begin_f | ? | The error says Begin while connected, but it fires when the client is anything other than CS_CONNECTED. Whoever reads that message in a log will look in the wrong place.
+SV_Disconnect_f | = | A polite goodbye from the client. NULL as the format tells SV_DropClient there is no reason to announce.
+SV_UserinfoCommand_f | = | Hands the string straight to the game, which owns name and skin rules. Nothing for the server to decide here.
+SV_NoDelta_f | ? | The comment admits doubt about resetting lastframe. It is in fact enough on its own: without a valid lastframe the next snapshot cannot be a delta.
+ucmds | = | Command table with typed callbacks, small enough to scan. Shares its name with client_t::ucmds, which holds movement input. Two very different things.
+SV_ExecuteUserCommand | ? | Runs the server handler and then passes the same command to the game too. No break after a match, so the loop goes on for nothing. An early return would explain the intent.
+SV_FindNextUserCommand | ? | Searches the ring for the oldest input not yet executed. Not static although only this file uses it, and the check for a NULL client is pointless with its single caller.
+SV_ExecuteClientThinks | = | Replays all inputs since the last tick, so movement does not depend on the server frame rate. Each step is clamped to 200 ms and the backlog to one second.
+SV_ParseMoveCommand | = | Every packet repeats older inputs, so losing one costs nothing. Ping is estimated from command timestamps, and the comment calls it hackish but more accurate. Fair.
+SV_ParseClientMessage | = | Three message types in one switch, which is all a client has to say. The parser is that short because movement and commands go through their own functions.
+unit:server/sv_send | = | Everything outgoing: reliable commands, game commands, snapshots, fragments. The logic is sound and well commented where it matters. The price is tmpMessage, one global scratch buffer shared by six functions, and a broadcast path in SV_SendServerCommand that no caller uses since SV_BroadcastCommand loops by itself.
+@ server/sv_send.cpp
+tmpMessage | ? | One shared message for everybody. If a function that is filling it ever calls another that also uses it, the first message is gone. Works because the call chains are short.
+tmpMessageData | = | Backing memory for tmpMessage, 32 KB, static so it never lands on the stack. The frame arena would do the same without the sharing.
+SV_AddGameCommand | ? | Ring of 64 with no check: a burst of prints between two snapshots quietly overwrites the oldest unsent ones. The reliable queue next door at least drops the client and says so.
+SV_AddServerCommand | + | Comparing the overflow with == instead of >= stops the drop message from dropping the client again, and the comment explains it. The empty string is tested three ways, once is enough.
+SV_SendServerCommand | ? | Formats into a 32 KB stack buffer, then the queue cuts it to 1 KB. All callers pass a client, so the broadcast half with the demo copy below never runs.
+SV_AddReliableCommandsToMessage | = | Writes everything unacknowledged into every message until the client confirms. Wasteful on paper, unbeatable in simplicity, and the queue is nearly always empty.
+SV_BroadcastCommand | ? | Formats the text and then passes the result on as a format string. Harmless with the two fixed words it is called with today, but a percent sign in some future message would surprise someone.
+SV_SendClientsFragments | = | Pushes one pending fragment per client and tells the frame loop to hold the next snapshot. Simple pacing that spreads big messages over several frames.
+SV_Netchan_Transmit | = | Flushes old fragments before starting a new message, so messages never interleave. Compression edits the message in place, which SV_FinalMessage should know about.
+SV_InitClientMessage | ? | Takes a buffer and a size, and every caller passes NULL and 0. For a bot it returns early and leaves the old contents in the buffer. Drop two parameters.
+SV_SendMessageToClient | = | Stamps the send time for the keepalive logic and reports success for bots. A thin layer, but the right place for that check.
+SV_ResetClientFrameCounters | ? | The comment calls it a temporary sanity check. It has outlived the person who was going to remove it, and it now runs on slots that were just zeroed.
+SV_WriteFrameSnapToClient | = | Fills in the globals for SNAP_WriteFrameSnapToClient. The snapshot code itself takes parameters, which keeps it testable; this is the adapter.
+SV_BuildClientFrameSnap | = | Second adapter, picks entities and copies them into the ring. The demo recorder uses it with its own fake client, so the split pays off.
+SV_SendClientDatagram | = | Ack, reliable commands, snapshot, send. Four lines in the order they go over the wire. The comment about SyncEntityState is the only noise.
+SV_SendClientMessages | = | Spawned clients get a snapshot, connecting ones get pending commands or a keepalive every second. Bots only advance their frame counter so game commands stay in step.
+unit:server/sv_oob | = | Packets that arrive outside a connection: server browser queries, challenges, connect requests, plus the heartbeat to the master server. The command table with argument counts is a good modern touch over old handlers. SVC_FakeConnect does not belong here at all, since bots never send a packet, and the checks for sv.state above ss_game can never be true.
+@ server/sv_oob.cpp
+SvMasterServer | = | Keeps both address families per master, since either may be missing. An unresolved one stays NULL_ADDRESS and is skipped.
+SV_ResolveMaster | ? | Blocking DNS on the game thread, two lookups per master. At startup nobody minds. The test for sv.state > ss_game cannot be true, because ss_game is the last state.
+SV_InitMaster | = | Resolves the names and sets the first heartbeat to now, so a new server shows up in the list immediately.
+SV_UpdateMaster | ? | The comment says periodically, but the only caller is the map command. A server that votes its way through a week on one map keeps the address it found at boot.
+SV_MasterHeartbeat | = | Every five minutes. The warning that DarkPlaces is a protocol name and must not be replaced has probably saved somebody an afternoon. The state check below it is dead.
+SV_LongInfoString | ? | Hand-written string appending with three running lengths in a static buffer. SVC_InfoResponse next to it uses String and shows how much shorter this could be. Prints frags, which is always 0.
+SVC_InfoResponse | = | The reply for the server browser. Counts players and bots with the same loop as SV_LongInfoString, and hides bot slots from the player limit, which is a friendly detail.
+MasterOrLivesowResponse | = | Shares the body of two replies that differ in one word and one flag. Good. The name keeps the memory of livesow, a server list site of the old days.
+SVC_GetStatusResponse | = | One line, statusResponse with the player list. The name of the reply is fixed by the protocol, not by taste.
+SVC_MasterServerResponse | = | Same as the status reply without players. It answers getinfo, so the function name tells you who asks rather than what is sent.
+SVC_GetChallenge | = | Classic Quake 3 handshake: prove your address before you get a slot. oldestTime is an int while the stored time is int64_t, a mismatch worth fixing.
+SVC_DirectConnect | ! | A refusal by the game goes out as reject and the text, without the flag number all others send. The client reads the text as that number, so a wrong password shows an empty reason.
+SVC_FakeConnect | = | Gives a bot a normal client slot and skips the handshake, so the rest of the game needs few special cases. Has nothing to do with connectionless packets; sv_client would be its home.
+connectionless_cmd_t | ? | Leftover. The table below defines its own anonymous struct with another signature, so this type is used nowhere.
+connectionless_cmds | + | Name, handler and expected argument count in one constexpr table. Handlers can index their arguments without checking, because the count was tested before the call.
+SV_ConnectionlessPacket | = | Tokenizes the line into the frame arena and looks it up in the table. The loop copies each entry; a const reference would do.
+unit:server/sv_web | + | A small HTTP server in one file, so players can download maps and demos from the game server itself without the operator setting up nginx. Own thread, own arena, fixed 32 slots, a whitelist of two file types and a proven parser library. It does the minimum: one request per connection and no resume of broken downloads. Right size for the job.
+@ server/sv_web.cpp
+HTTPResponseCode | = | Four codes, explicit values. No 500: if reading the file fails, the connection is simply closed.
+HTTPResponse | = | Headers and file with a sent counter each, which is all a non-blocking sender needs to continue where it stopped.
+HTTPConnection | ? | The request buffer is 256 bytes. The game client fits in that, but an ordinary browser sends more headers and gets its connection closed without a word.
+web_server_running | = | Atomic flag read by the thread and written by shutdown. Also tells ShutdownWebServer whether there is anything to stop.
+connections | = | 32 fixed slots, no allocation. Enough for a server of 16 players where everybody needs the map at the same time.
+web_server_arena | + | Its own 128 KB arena, because the frame arena belongs to the game thread. Easy to get wrong, done right.
+web_server_socket | = | TCP on the same port number as the game. Closed only after the thread has been joined, so nobody uses it after it is gone.
+web_server_thread | = | One thread for all downloads, so a slow disk stalls other downloads but never the game. That is the whole point.
+TryAllocConnection | = | First free slot, where free means the address is NULL_ADDRESS. A linear scan over 32 entries needs no better idea.
+FreeConnection | = | Closes the file and resets the struct in one assignment. The socket is the job of the caller, and both callers remember to close it.
+ResponseCodeMessage | = | Switch without a default, so the compiler warns when a code is added. The assert below only catches nonsense values.
+RouteRequest | + | Validates the path first, then allows only .cdmap.zst and demo files. A whitelist instead of a blacklist is the right way around. A HEAD request reuses the same path up to the end.
+MakeResponse | = | Builds the headers for success and error in one place. There is no Connection: close line, although the server always closes; polite clients would like to know.
+ReceiveRequest | = | Feeds picohttpparser until the request is complete. The timeout is deliberately not refreshed here, so a request must be finished within ten seconds.
+SendFileChunk | = | Seeks to the offset for every 8 KB, so a partial send needs no leftover buffer. One extra system call per chunk buys a function without state.
+SendResponse | = | Headers first, then file, and stops as soon as the socket is full. Remembers its place, so the frame loop can come back later. Clear state handling.
+IPConnectionLimitReached | = | Counts open connections of an address with a plain loop. The limit of 3 is a local constant; sv_iplimit does the same for players with a cvar.
+AcceptIncomingConnections | = | Takes everything that is waiting in one go. When the slots are full it closes the new socket without a reply, and the client sees a dropped connection.
+WebServerFrame | = | Waits, accepts, reads, writes, cleans up. Reads like a list. The map from socket index back to connection is the only clever part.
+WebServerThread | = | Loops until the flag drops and then closes what is left. Shutdown takes at most one wait of 50 ms.
+InitWebServer | ? | Started and stopped with every map command, because the whole game restarts. A download that is running when the map changes is cut off, just when most people need one.
+ShutdownWebServer | = | Flag, join, close, free, in that order. Any other order would be a crash waiting to happen.
+unit:server/sv_demos | = | Records the match by pretending to be one more client that sees everybody. That trick reuses the snapshot code completely and is the best thing here. The rest is file handling: automatic recordings are thinned out by name, and players can list and download the last ones. Two FIXMEs mark places where the author was not sure either.
+@ server/sv_demos.cpp
+record_demo_context | = | File, compressor and buffers of the running recording. A file that is not NULL means recording, so every error path has to clear it.
+demo_client | + | A fake client with mv set, so the normal snapshot writer produces the demo. No second serializer to maintain, ever.
+demo_gametime | = | Start time of the recording, used once for the length in the metadata. Could be a field in the context.
+demo_utc_time | = | Wall clock at the start, so the demo browser can show a date without trusting the file system.
+GetDemoDir | = | Returns a literal or an arena string, both as Span, so the caller need not care. Small and convenient.
+SV_Demo_WriteSnap | ? | Stops recording when the last player leaves or goes to spectate, marked FIXME. The next recording then only starts with the next match, so a short bathroom break can cost you the demo.
+SV_Demo_AddServerCommand | ? | Only called from the broadcast half of SV_SendServerCommand, which itself is never reached. So server commands do not end up in demos.
+SV_Demo_InitClient | = | Clears the struct with memset and then sets the same fields to 0 by hand. Belt, suspenders, and a second belt.
+SV_Demo_Record | ! | If the .tmp file cannot be opened, StartRecordingDemo leaves ctx->file set and this returns without clearing it. The next snapshot then writes into a recording that was never set up.
+SV_Demo_Start_f | = | Argument check and one call. The file name is cleaned up in SV_Demo_Record, so autorecording gets the same treatment.
+SV_Demo_Stop | = | Fills in the metadata (map, server, length, version) and closes. The silent flag keeps the map change path from printing that nothing was recorded.
+GetServerDemos | ? | Lists the folder on the game thread for every demolist and demoget. The array lives in the arena but its strings on the heap, so all three callers repeat the same cleanup loop.
+IsDigit | = | Exists so locale and negative chars do not matter, which the C isdigit gets wrong. A shared helper would be better than one per file.
+SV_DeleteOldDemos | = | Finds automatic recordings by _auto and four digits in the name. Names start with the date, so sorted by name means oldest first. A bit hacky, and the comment says so.
+SV_DemoList_f | = | Shows the last ten with their numbers. A demo deleted between listing and download shifts the numbers, so you may get the neighbor.
+SV_DemoGetUrl_f | = | Turns a number from the list into a download command. It reads the folder again instead of remembering the list, which keeps the server free of state per player.

@@ -1,0 +1,99 @@
+; core, group k_math: vectors, numbers, random, time
+sub:k_math | + | Short, typed and pleasant to use. Time as integer flicks, angles with their unit in the name and vector code without a single template trick. The slow parts of debug builds were measured and fixed in one separate file. The mistakes are of the quiet kind: a scale operator that divides and a color conversion that turns the darkest shades black.
+
+unit:qcommon/linear_algebra | ! | Clear, boring vector math, as it should be, with vectorized kernels so debug builds stay playable. But line 195 says "v = v / scale" in operator*= for Vec4 and float, so scaling by 2 halves. I found no caller yet, so it waits for its first victim. The matrix kernels being pulled in by including a .cpp and undefining PUBLIC_BUILD is a trick to respect, not to copy.
+@ qcommon/linear_algebra.h
+Dot | = | One overload per vector size and one for quaternions, all constexpr. Everything else in this file leans on them.
+Length | = | Writes the squares out again where sqrtf( Dot( v, v ) ) would do. In a debug build that saves a function call, which may be the reason.
+LengthSquared | = | Good to have, so comparing distances needs no square root. There is none for Vec4, and nobody has missed it.
+Normalize | ? | The vector versions assert that the input is not zero, the quaternion version does not. In a public build a zero vector turns into NaN and travels on from there.
+SafeNormalize | ? | Only an exact zero is safe. A vector of 1e-30 has a squared length of 0 and still divides by it. Checking the length would cover both cases.
+Min2 | = | Component by component, for Vec2 only. The box code for Vec3 does this by hand elsewhere, so the missing overload has a use.
+Max2 | = | The partner for Vec2. Same story, a Vec3 version would find users in the bounds code right away.
+Clamp | = | Keeps the lo, x, hi order of the scalar version and inherits its assert for each component. Consistent, if not standard.
+Cross | = | Written with the operands swapped inside the products, which makes you check it twice. It is correct.
+Mat4Translation | = | Returns a Mat3x4, and has done so since the smaller type came in. The name should follow.
+Mat4Scale | = | Three overloads that all end in the first. Another old name for a function that returns a Mat3x4.
+NLerp | + | Takes the short way around by flipping the sign, then normalizes. Cheaper than a slerp, and between two animation frames you will never see the difference.
+Width | = | For Vec2 boxes. Small, but "Width( bounds )" beats reading a subtraction in layout code.
+Height | = | Goes with Width. The 3D box has Dimensions instead, so the two box types do not share a vocabulary.
+Dimensions | = | The full size and not the half size, which the name makes clear. Garbage in the form of an Empty box gives minus infinity or so.
+Center | = | Adds before halving, which overflows only for boxes the size of FLT_MAX. An Empty box gives 0 by luck of symmetry.
+Expand | = | Grows by the amount on both sides, so the box gets twice that wider. Natural for collision, worth knowing for anything else.
+format | = | Nine functions of format( fb, ", " ) so that vectors can be printed with {}. Boring to write once and useful every day after. Matrices print by row, matching how they are typed in.
+
+unit:qcommon/math | + | Declares the dozen C functions it needs by hand, because the real header is huge and this one is included everywhere. The double versions are deleted, so passing a double is a compile error and not a silent slow path. Both are unusual and both are well judged for a game.
+@ qcommon/math.h
+Radians | = | Multiplies before dividing, so constants fold at compile time but runtime calls cost a division. Folding PI / 180 first would avoid it.
+Degrees | = | The reverse, with the same order of operations. Used mostly where a person will read the number.
+Abs | = | Keeps -0 as it is, since -0 >= 0 is true. The smallest int stays negative, as it does in every abs ever written.
+Square | = | Saves writing a long expression twice, which is also how the typos in such expressions get in.
+Cube | = | Nobody calls it. It goes with Square and costs nothing, but unused is unused.
+Lerp | ? | The fraction sits in the middle, ( a, t, b ), while GLSL and std put it last. With three floats the compiler will not notice. The form used hits both ends exactly, which is good.
+Unlerp | ? | Divides by hi - lo without a check, so an empty range gives infinity or NaN. Callers with a duration of 0 have to think of it themselves.
+Unlerp01 | = | The clamp hides most trouble, and even a NaN comes out as 1 thanks to the order in Min2. Handy, though probably not planned.
+
+unit:qcommon/rng | + | PCG with the state in a struct you pass along, so every system has its own sequence and nothing hides in a global. Fast, tiny and good enough for anything in a game. The header gives the exact range of every function, open and closed ends included, which most random code leaves you to guess. The exact version of RandomUniform has no users.
+@ qcommon/rng.cpp
+NewRNG | ? | Without arguments it always gives the same sequence, from two fixed constants. Only the test uses it, and it would be safer if the name mentioned the fixed seed.
+Random32 | + | Straight from the reference code with the constants intact. The masked rotate avoids the undefined shift by 32, as it should.
+Random64 | = | Two draws glued together, high half first, in separate statements. In a single expression the order would be up to the compiler.
+RandomUniform | = | Multiply and shift, no division and no loop. The bias is far below anything a player could notice. hi is not included, and hi below lo gives nonsense quietly.
+RandomUniformExact | = | Lemire's method without bias, copied well. No caller in the game, as the simple version above is good enough for everything here.
+RandomFloat01 | = | Puts 23 random bits into the mantissa of a number between 1 and 2 and subtracts 1. Even steps, and 1 is never returned.
+RandomFloat11 | = | The sign comes from a bit the mantissa does not use, neat. The header promises -1 as a possible result, but it can never come out. Uses a union where the function above has bit_cast.
+RandomUniformFloat | = | Rounding in the Lerp can return hi itself in rare cases. Nothing in a game cares.
+Probability | + | "Probability( &rng, 0.1f )" reads like the sentence you had in your head. Using less than means 0 never and 1 always, both exactly right.
+@ qcommon/rng.h
+RNG | = | 16 bytes with the rule that inc must be odd written next to it. No constructor enforces that, so a zeroed RNG returns 0 forever. Copying one replays its numbers, handy for tests.
+RandomElement | = | Versions for a pointer with a count, a span and a C array. It asserts that the list is not empty, so check that before calling. The size goes through int on its way to RandomUniform.
+
+unit:qcommon/csprng | = | ChaCha20 from a known library with a key from the operating system, in 27 lines. That is the right way to do this: no home made mixing. It never takes fresh entropy after startup and is not safe to call from two threads, which is fine for what it does, seeding and ids, but should be said in the header.
+@ qcommon/csprng.cpp
+entropy | = | 40 bytes, 32 of key and 8 of nonce, addressed as entropy + 32. Two named arrays would explain themselves.
+ctr | = | The library returns the next block counter and this keeps it, so output never repeats. An unguarded global, so one thread only.
+InitCSPRNG | + | If the system cannot give entropy the game refuses to start. Going on with a weak seed is what everybody regrets later.
+ShutdownCSPRNG | + | Wipes the key with crypto_wipe and not with memset, which an optimizer would remove. Whoever wrote this has seen that happen.
+CSPRNG | = | A NULL input makes the cipher write its bare key stream. Leftover bytes of a block are thrown away, so small requests are a bit wasteful.
+
+unit:qcommon/f16 | = | Half float conversion by Fabian Giesen, the version everyone uses, with rounding and denormals done right. The CPUs this game runs on have had an instruction for it since about 2012, so the code could be one line. But vertex packing is not where the time goes, and this works anywhere.
+@ qcommon/f16.cpp
+FP32 | = | A union to look at the bits of a float. Not strictly allowed in C++, but it is how the original was written and all compilers support it.
+FloatToHalf | = | Lets the FPU do the rounding by adding magic numbers, which is clever and hard to read. Do not touch it. The links at the top lead to the commented original.
+HalfToFloat | = | No caller in the game, only the packing direction is used. Useful for a test of the other one, and there is no such test.
+
+unit:qcommon/srgb | ? | The two standard curves, plus overloads for colors that leave alpha alone. The dark end of the conversion to sRGB is broken, see below. The header also promises a float from the one function that returns a byte, and nobody noticed because the .cpp does not include its own header. Including it would have caught that.
+@ qcommon/srgb.cpp
+LinearTosRGB | ! | The branch for dark values returns linear * 12.92 as a u8 without scaling to 255, so it is always 0. Every sRGB shade from 1 to 10 turns into pure black. It is missing the Quantize01 the line below it has.
+sRGBToLinear | = | The exact two part curve and not the 2.2 approximation. A table with 256 entries would beat the powf, if anybody ever converts a lot of these.
+
+unit:qcommon/time | + | Time as an integer count of flicks, a unit that divides evenly by all common frame and sample rates, so nothing drifts. The clock starts at one year, which makes any code that puts absolute time in a float break on the first day and not after a week of uptime. That trick deserves to be stolen.
+@ qcommon/time.cpp
+zero_time | = | Written once at startup and then only read. Subtracting a year from it in unsigned math is fine even right after boot.
+InitTime | + | One subtraction that pretends the game has been running for a year. The comment says why, and the reason is excellent.
+AssertSmallEnoughToCastToFloat | + | The rule about floats and time, enforced. Below two hours the error is still under a millisecond. The name is long because it is the documentation.
+Now | = | Reads the clock on every call, so two calls in a frame differ. Frame code should use the frame time, and mostly does.
+ToSeconds | = | The only way out into float, and it refuses anything over two hours. Pass a difference and never a point in time.
+Sys_Milliseconds | = | The old interface over the new clock. As long as the server and client count in s64 milliseconds it has to stay.
+Hz | = | Refuses rates that do not divide evenly, which is the whole point of flicks. It has no callers I could find.
+Lerp | = | A special version because the general one scales both ends and would trip the float assert, as the comment explains. b must not be before a, since Time has no sign.
+Unlerp01 | ? | Divides by the length of the range with no check, so lo == hi gives 0 / 0. The generic version ends in a clamp that hides it, and this one clamps before the division.
+Sin | + | Takes the remainder first and goes to float afterwards, so the wave is as smooth after a month as in the first second. The period argument is clearer than a frequency.
+Sawtooth01 | = | The same modulo first approach for blinking and scrolling. A period of 0 would be an integer division by zero.
+@ qcommon/time.h
+Milliseconds | = | Multiplies before dividing, so whole numbers stay exact. The template accepts floats and ints alike.
+Seconds | = | With a float argument the precision of the float is the limit, and nobody cares below a few hours. Negative values wrap to huge ones.
+Minutes | ? | Time is unsigned, so Minutes( -5 ) is a moment far in the future. One development tool does write exactly that, and gets away with it because unsigned subtraction wraps back.
+Hours | = | Mostly used for limits, like the two hour rule for floats. Being constexpr makes that comparison free.
+Days | = | Used for the one year head start in InitTime and a daily lookup on the server. A u64 of flicks holds about 800 years, so there is room.
+
+unit:qcommon/fpe | + | Makes the CPU raise an exception on the first invalid float operation in development builds, so a NaN is caught where it is born and not in the renderer five functions later. Only on x86 and only for the thread that asked. Division by zero and overflow are let through, a sensible choice for game math.
+@ qcommon/fpe.cpp
+EnableFPE | = | Clears one bit in the control register for the current thread. On ARM it is an empty function, so Mac builds miss out.
+DisableFPE | = | Needed around libraries that produce NaN on purpose or by habit. The scoped version in the header is the one to use.
+
+unit:qcommon/utf8 | = | The decoder by Bjoern Hoehrmann, a table of byte classes and a tiny state table. Correct about overlong forms and surrogates, which home made decoders never are. The two search functions added on top have no users and a flaw each, so they could simply go.
+@ qcommon/utf8.cpp
+utf8d | = | A copied table that must not be edited by hand. The link above it is the only documentation, and it is a good one.
+DecodeUTF8 | = | One byte at a time with the state held by the caller. After a bad byte the state stays in reject, so callers must reset it. The char overload takes care of the sign.
+StrChrUTF8 | ? | No callers. For a character of several bytes it returns the address of the last byte and not the first, and one bad byte in the text makes it miss everything after it.

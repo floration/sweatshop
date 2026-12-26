@@ -1,0 +1,154 @@
+; client: c_core
+sub:c_core | = | The Quake skeleton is still here (connect states, snapshot clock, one giant frame function) with modern parts bolted around it: SDL3 callbacks, arenas, Optional, defer. The new code is mostly tidy and short. The old code around time and connection state is where the bugs live, because several clocks and flags describe nearly the same thing and nobody owns them.
+
+unit:client/cl_main | ? | The oldest file in the client and it shows. Connection handshake, server clock smoothing, frame pacing and startup order all share one file and two big globals. Reading it top to bottom works, but there are leftovers that no longer do anything (the timeout check, cls.rejected, menu_open), and those are worse than missing code because they look like protection.
+@ client/cl_main.cpp
+cl_timeout | ? | 120 seconds until a dead server is noticed, in theory. The only code that reads it sits behind a check that can't be true, so today the value does nothing. See CL_ReadPackets.
+cl_maxfps | = | Default 250, and CL_Frame forces at least 24. The video menu offers 240 and 333 but not 250, so nobody can pick the default again once they change it.
+cl_pps | = | Outgoing packets per second, forced into 40 to 62. With a range that narrow it hardly needs to be a setting, a constant would save the clamping code.
+cl_shownet | = | Levels 1, 2 and 3 print more and more about each message. Still the quickest way to see what the server sent, so worth keeping despite the magic numbers.
+cl_extrapolationTime | ? | Overwritten on every connect with half the snapshot time, then clamped in CL_UpdateSnapshot. A value the program computes for itself should be a field in cl, not a cvar.
+cl_extrapolate | = | Archived on/off switch for extrapolation, on by default. CL_GameModule_RenderView and CL_UpdateSnapshot both test it by hand and have to agree.
+cl_hotloadAssets | + | On in dev builds, off in public ones, still switchable. Exactly the right default for hot loading, though being archived means an old config can carry the dev value along.
+cl_debug_serverCmd | ? | Tested as a plain boolean in one place and as bit 4 in others, so 1 and 4 print different things and nothing documents it.
+cl_debug_timeDelta | = | Prints lost snapshots and clock clamps. The commented-out cheat flag next to it suggests someone needed it on a live server once. Fair.
+cl_devtools | + | One archived switch that reveals the model viewer and color correction buttons. Cheap, invisible to players, and no separate tools build to maintain.
+cg_showFPS | = | A cg_ setting owned by the client because the menus need it before cgame exists. The name says one module, the file says another.
+cls | = | The everything-that-survives-a-disconnect global. Convenient and used from every corner of the client, which is also why nothing here can be tested on its own.
+cl | = | Per-connection state that gets wiped with one memset. That is the best argument for the big struct: no field can be forgotten when a new server starts.
+cl_baselines | = | Entity baselines live outside cl, so CL_ClearState needs a second memset for them. It could simply be a member and be wiped with the rest.
+cl_initialized | = | Guards against a double init and lets CL_Shutdown run when init never finished. A plain bool is enough for that.
+CL_AddReliableCommand | ? | The drop test uses > before the increment, so 65 commands can be pending in 64 slots and the oldest and newest then share a slot. The Assert above fires in the case the if is there to handle.
+SerializeReliableCommands | + | Resends everything the server has not acked in every packet. No timers, no per-command state, and commands are rare enough that the repetition costs nothing.
+CL_ServerDisconnect_f | = | Disconnects first and prints the reason after, so the reason ends up in the console while the player looks at the main menu wondering what happened.
+CL_SendConnectPacket | = | The old Q3 connect string, now with a session id as well. Text is easy to read in a packet capture, and at one packet per connection its size doesn't matter.
+CL_CheckForResend | = | Retries every 3 seconds, gives up after four tries. Also starts the connection to your own listen server, which is a surprising thing to find in a resend function.
+CL_Connect | + | Leaves connect_time as NONE so the next frame sends right away. Using Optional for "never tried" is much nicer than the old trick with a negative time.
+CL_Connect_f | ? | Handles links, password@host and ports in a few lines, good. But DNS runs on the main thread, so a slow name server freezes the whole game until it answers.
+CL_ClearState | ? | Three memsets and it's a clean slate, good. It also resets cls.realtime, which the header describes as always increasing, and other code needs extra checks because of that.
+CL_Disconnect | = | Does it all in a sensible order and sends the goodbye three times because UDP. It returns early when already disconnected, so it's safe to call from anywhere, and everything does.
+CL_Changing_f | = | Drops back to CA_CONNECTED and forgets the snapshot numbers so the old map's frames are ignored. Small and does what the map change needs.
+CL_ServerReconnect_f | ? | Repeats half of CL_Disconnect by hand and misses server_name and download_url, so each map change leaks both when the next serverdata message overwrites them.
+CL_Reconnect_f | = | Disconnects, then calls CL_Connect, which disconnects again. Harmless because the second one returns early. Remembering the address in cls is all it needs.
+CL_ConnectionlessPacket | ? | A chain of string compares, fine for five messages. A refused connection runs a menu_open command that no longer exists, so the player gets the reason only in the console.
+CL_ProcessPacket | = | Netchan_Process already read this header, then it's read again here to get past it. Repeating the field list in two places is how they drift apart.
+CL_ReadPackets | ! | The timeout never fires: no packet means an early return, and a packet sets lastPacketReceivedTime to now just before comparing it. When a server dies the game waits forever instead of 120 seconds.
+precache_spawncount | = | Carries one number from the precache command to the begin command, possibly across a map download. A file global is a bit loose, a field in cl would be wiped on disconnect.
+CL_FinishConnect | = | Loads cgame and tells the server we're ready. Split out so the download callback can call it later. The TempAllocator inside is never used.
+AddDownloadedMap | = | Clear steps with a message for each failure. The map lives in memory only and is never written to disk, so the same map gets downloaded again after every restart.
+CL_Precache_f | ? | Ignores the result of CL_DownloadFile. If that refuses to start, nothing else moves the connection forward and the player sits on the connecting screen.
+CL_WriteConfiguration | ? | Only called from CL_Shutdown. A crash throws away every setting and key bind changed in that session. Writing it when a menu closes would be cheap insurance.
+CL_SetClientState | + | One place for what each state does to console, menu and music. The header comment says state is only set through here, though init and shutdown both write it directly.
+TabCompleteDemo | = | One line that gives the demo command completion over the demos folder. Shared by demo and yolodemo, as it should be.
+CL_InitLocal | ? | Registers a dozen cg_ cvars with the comment "avoid the game from crashing in the menu". The menus want settings that belong to cgame, so defaults now live in two places.
+CL_ShutdownLocal | = | Removes each command by name, a second list to keep in step with CL_InitLocal. Cmd_Shutdown asserts when one is forgotten, so at least mistakes are loud.
+CL_AdjustServerTime | ? | Drifts the clock by 1 ms per call instead of per unit of time, so how fast it corrects depends on how often the loop runs. A fast PC catches up much sooner than a slow one.
+CL_RestartTimeDeltas | = | Fills the whole history with one value so the average starts sane after a jump. The int declared on top and the loop without braces date it nicely.
+CL_SmoothTimeDeltas | ? | Averages 9 entries out of a ring of 8 because the loop is inclusive on both ends, so the newest delta counts twice. The result is only slightly off, which is why nobody noticed.
+CL_UpdateSnapshot | ? | Picks the newest valid snapshot and skips the rest. The commented-out break with "source of the lag bug" is worth more than most comments. The cvar clamping in the middle belongs elsewhere.
+CL_Netchan_Transmit | = | Flushes waiting fragments first, then compresses anything above 60 bytes. A sensible limit, small packets only grow from compression.
+CL_MaxPacketsReached | ? | The name says the opposite of what true means: true is "time to send". Static rounding state carries fractions of a millisecond along, a fixed timestep accumulator would be half as long.
+CL_SendMessagesToServer | = | Two branches that both begin by writing the ack. Pulling those lines out would show the real difference: only active players send userinfo and commands.
+CL_NetFrame | = | The 5 second check keeps a debugger pause from counting as a timeout. Thoughtful, and currently protecting a timeout that doesn't work.
+CL_Frame | ? | Pacing, networking, hot loading and rendering in one go, with four statics balancing milliseconds. It advances cls.game_time before zeroing gameMsec for a paused demo, which breaks the pause.
+CL_Init | + | A readable list of what starts in which order. Loading assets while the window opens is a nice win, and the comment says why Windows can't have it.
+CL_Shutdown | ? | Not quite the reverse of CL_Init, and the console is closed before the assets while ShutdownAssets can still print. Settings are saved before the disconnect, good.
+
+unit:client/client | ? | The header everybody includes, with everything in it. It still declares functions that no longer exist (CL_GameModule_InputFrame, AddViewAngles, AddMovement, CL_IsDownloading, CL_CancelDownload), and the comments name .c files. A cleanup afternoon would pay off, since this is the first file a newcomer opens.
+@ client/client.h
+client_state_t | = | Wiped as a whole on each new server, which keeps it honest. 64 full snapshots by value make it megabytes large, but then memset is the only allocator it needs.
+client_static_t | ? | Sockets, fonts, clocks, an arena and reliable commands together. It has five ways to tell the time, and the comments on realtime and gametime ("always increasing") are not true.
+
+unit:client/cl_sdl | + | Everything SDL in one file: window, input events, audio device and the program entry point. The TrySDL macro turns silent failures into a readable message, and the callback style fits macOS well. The weak spot is high density screens, where pixels and window units get mixed up in two functions.
+@ client/cl_sdl.cpp
+window | = | One window, one static pointer. The game will never have two, so there's no point pretending otherwise.
+is_dedicated_server | + | The server program defines the same name as true, so shared code can branch on it without build flags. A neat use of the linker.
+route_inputs_to_imgui | = | Decided once per loop and read by every event handler. Simple, but it means events between two InputFrame calls use the previous answer.
+framebuffer_height | ? | Cached so nobody asks SDL every frame. It gets pixels at startup and window units after a resize, which only match on normal density screens.
+window_minimized | = | Follows the minimize and restore events. GetFramebufferSize also treats a zero size as minimized, so a missed event doesn't hurt.
+content_scale | ? | Read once when the window opens. Drag the game to a monitor with other scaling and all menus keep the old size, because the scale changed event is not handled.
+TrySDLImpl | + | Wraps any SDL call and dies with the function name and the SDL error. Every caller gets proper error handling for free, at the price that no failure can be survived.
+DisplayIndexToID | + | Falls back to the first monitor when the saved one is gone. Exactly the case that happens when someone unplugs a screen.
+CreateWindow | ? | Creates it in one step through properties, so no flicker. The icon looks wrong: stb gives bytes in RGBA order, but SDL_PIXELFORMAT_RGBA8888 means the reverse order on PCs. RGBA32 is the byte order one.
+DestroyWindow | = | A single SDL call, plus a profiler zone. The static pointer stays set afterwards, fine since the program is ending.
+GetFramebufferSize | = | Returns the cached size and folds "too small to draw" into minimized, so the renderer has a single case to handle.
+GetContentScale | = | Getter for the cached scale. The menus multiply sizes by it all over the place, which works until one place forgets.
+FlashWindow | = | Blinks the taskbar until you look, used so alt-tabbed players notice the game needs them. One line, well worth it.
+GetWindowMode | ! | Reports the size in pixels, but SetWindowMode and CreateWindow take window units. On a Retina Mac at 2x the saved vid_mode doubles, so a windowed game opens twice as large each launch.
+SetWindowMode | ? | Straightforward, but every SDL call is wrapped in Fatal. A window manager that refuses to move a window should not be able to end the game.
+IsWindowFocused | = | Asks SDL on demand instead of tracking focus events, so it can't get out of step. Used for the fps limit and for muting.
+GetJoystickMovement | + | Lets ImGui deal with gamepads and reads the stick from there. Lazy in the best way, all the dead zone and hotplug work is already done.
+relative_mouse_movement | = | Adds up motion events between frames and is cleared after each one. A float vector, so fractional mouse deltas survive.
+GetRelativeMouseMovement | = | Getter only. The value is reset by SDL_AppIterate, not by reading it, so calling it twice in a frame is safe.
+OnKeyPressed | ? | F1 to F4 double as debugger break flags in all builds, and the console key is fixed to the one left of 1. F keys work even inside menus, which is a deliberate and good touch.
+OnMouseClicked | = | Maps buttons one by one, including two extra buttons SDL has no name for. Releases are dropped while a menu is open, AllKeysUp covers for that.
+OnMouseMoved | = | Ignores motion while a menu has the mouse, so closing a menu doesn't spin the view. Correct and tiny.
+OnScroll | = | Turns a wheel step into a press and release so it can be bound like a key. The size of the step is ignored, so fast wheels lose notches.
+OnWindowResizedOrMoved | ! | RESIZED events carry window units, but they are stored as framebuffer pixels. On a 2x Mac the game renders at a quarter of the pixels after any resize. PIXEL_SIZE_CHANGED is the right event.
+InputFrame | ? | Walks ImGui's internal window list looking for a custom flag to decide who owns the mouse. Clever, no separate "menu open" state, but tied to imgui_internal and run every loop.
+sdl_audio | = | The one output stream. The shutdown function passes it to SDL without a check, and SDL accepts NULL there.
+GetAudioDeviceNames | ? | Copies names into the caller's temp memory, clean. But the audio menu calls it every frame while the list is open, and a device unplugged at the wrong moment ends the game through TrySDLR.
+SDLAudioCallback | + | Mixes in chunks of 4096 frames on the stack, so no allocation on the audio thread and any request size works. Good shape for a callback.
+InitAudioDevice | + | Missing device falls back to default with a warning, and a failed open returns false instead of quitting. More forgiving than the rest of the file, and rightly so.
+ShutdownAudioDevice | = | Destroys the stream, which also stops the callback. Nothing else to clean up.
+last_frame_time | = | Keeps the leftover fraction below a millisecond, so no time is lost by rounding. The important half of the timing loop.
+SDL_AppInit | = | Console before engine, so early messages have somewhere to go. The order is short and right.
+SDL_AppEvent | + | ImGui sees every event first, then a flat switch to small handlers. Easy to follow, which can't be said of most window code.
+SDL_AppIterate | ? | Spins on the clock until a full millisecond has passed because the engine counts in whole ones. That keeps a CPU core busy the whole match, just to cope with integer milliseconds.
+SDL_AppQuit | = | Engine first, SDL last. Right order, two lines.
+
+unit:client/cl_vid | + | A hundred lines that turn one string, vid_mode, into a window and back. Saving the mode as readable text ("F 0", "W 1280x720 50x50") is friendly to people who edit configs by hand, and the shorthand form is a nice courtesy.
+@ client/cl_vid.cpp
+vid_mode | = | One text setting for mode, monitor, size and position. Its modified flag is the trigger for a change, so code that only records the size has to clear the flag by hand.
+vid_vsync | ? | The pointer is stored here and never used again, CL_Init and CL_Frame look the setting up by name. Drop one of the two habits.
+force_vsync | ? | Set to false at startup and never read anywhere. CL_Frame does its own "vsync in menus" test. Dead variable, delete it.
+ParseWindowMode | + | Three sscanf attempts from short to long, NONE when nothing fits. Optional as the result makes the failure impossible to ignore. Trailing junk is accepted, which hardly matters.
+format | = | The exact opposite of ParseWindowMode, so the setting survives a round trip. Keeping the two next to each other is the right call.
+UpdateVidModeCvar | = | Writes the real window state back and clears modified so it doesn't trigger itself. cl_sdl.cpp has a second copy of the same three lines.
+VID_CheckChanges | + | After a bad string it writes the actual mode back, so the setting never stays wrong. Good habit that most settings code skips.
+VID_Init | = | Falls back to fullscreen on the first monitor when there's nothing saved. Sensible for a shooter.
+
+unit:client/cl_game | = | A thin layer between client and cgame from the days when cgame was a separate DLL. Both are linked together now, so most of these functions only add a NULL check. They do keep the call directions clear, and cge being NULL is a decent "no game loaded" flag.
+@ client/cl_game.cpp
+cge | = | Points to a table of functions that are linked into the same program. Its real job today is telling whether a game is loaded.
+client_gs | = | Shared game state on the client side, matched by server_gs on the server. Two named globals are clearer than one that changes meaning.
+CL_GetUserCmd | = | Copies a command out of the ring. Negative frame numbers become 0, so asking for "the one before the first" is harmless.
+CL_GetCurrentUserCmdNum | = | Narrows a 64 bit counter to int. At 62 commands a second that takes over a year to matter.
+CL_GetCurrentState | = | Three optional outputs, each with its own NULL test. An old DLL style interface where returning a small struct would read better.
+CL_GameModule_Init | = | Shuts down any running instance first, so it can be called again on a map change. Still passes an empty demo name nobody needs.
+CL_GameModule_Reset | = | A softer restart used after demo jumps, keeps media loaded. Good to have as its own step, a full init there would stutter.
+CL_GameModule_Shutdown | + | Clears cgameActive before shutting down and sets cge to NULL after. Safe to call twice, and it is called twice.
+CL_GameModule_EscapeKey | = | Forwards the key so cgame can pick the right menu. Needs the NULL check, since escape can arrive while loading.
+CL_GameModule_NewSnapshot | = | Hands over new and current snapshot as pointers into the ring. Returning false without a game keeps the snapshot pending, which is what loading needs.
+CL_GameModule_RenderView | = | The one wrapper that checks cgameActive as well as cge. The nested extrapolation test in the argument would deserve its own line.
+CL_GameModule_GetButtonBits | = | Returns no buttons without a game loaded. Boilerplate, but it saves every caller the check.
+CL_GameModule_GetButtonDownEdges | = | Separate from the held buttons so a very quick tap between two commands isn't lost. Good idea, plain wrapper.
+CL_GameModule_MouseMove | = | Passes on raw mouse movement, sensitivity is applied in cgame. One more forwarder that could be a direct call.
+
+unit:client/cl_screen | ? | Post processing, the frame's draw order and a 1997 network graph in one file. The pass setup is declarative and pleasant to read. But one of the two passes is switched off with a return at the top, and its five color settings stay visible in the menus without doing anything.
+@ client/cl_screen.cpp
+scr_netgraph | = | Shows ping bars and dropped packets. Old but honest, one glance tells whether lag is yours or the server's.
+scr_timegraph | = | Shares the bar buffer with the net graph, so turning it on stops the net data. Acceptable for a debug tool, and there's a comment.
+scr_debuggraph | = | Shows whatever was last put into the bar buffer. No code feeds it anything of its own any more, so it's the net graph under another name.
+scr_graphheight | ? | Used as the right side of a % in SCR_DrawDebugGraph, so setting it to 0 with a graph on divides by zero. Needs a lower limit.
+scr_graphscale | = | Read as an integer, so 0.5 becomes 0 and flattens the graph. A float would cost nothing.
+scr_graphshift | = | Moves bars up or down, a leftover from Quake that's hard to find a use for. Harmless.
+scr_exposure | ? | Archived and has a slider, but the only pass that reads it is disabled. Moving it changes nothing on screen.
+scr_gamma | ? | Same story as exposure: saved to the config, shown in the dev menu, never reaches a shader that runs.
+scr_brightness | ? | The pointer is stored and never used, the value is looked up by name inside code that can't be reached.
+scr_contrast | ? | Would be multiplied with the explosion flash effect if the pass ran. Both are gone together at the moment.
+scr_saturation | ? | Fifth and last of the color settings that lost their pass. Either revive the pass or remove the sliders.
+struct | = | One bar: a height and a color. The typedef struct is a C habit that the rest of the code has dropped.
+current | = | Write position in the bar ring. A name this general for a file static is asking for confusion, graph_head would do.
+values | = | 1024 bars, always filled, even with every graph off. A few writes per packet, not worth an if.
+SCR_DebugGraph | = | Three color floats instead of a Vec4, then builds a Vec4. The ring buffer part is right.
+CL_AddNetgraph | = | Red bars for lost packets, then ping in steps of 30 ms capped at 30. The colors are bare numbers that look like the old palette converted once and never named.
+SCR_DrawFillRect | = | Passes ints on to Draw2DBox with the white material. A wrapper that saves typing one argument in two places.
+SCR_DrawDebugGraph | ? | One rectangle per screen column, so wide screens draw thousands of quads, and above 1024 pixels many of them land off screen. graphheight 0 divides by zero.
+SCR_InitScreen | = | Registers the settings. The first six are plain debug switches, the last five belong to a pass that's turned off.
+SCR_RenderView | = | Only checks that a map is known before letting cgame draw. Needed, the first snapshots can arrive before that.
+FlashStage | + | Writes a value only inside its time window, so calls in a row form a little timeline. Easy to read and to tweak. Sadly its only user is unreachable.
+SubmitPostprocessPreuiPass | ? | Starts with a bare return, so 50 lines never run: zoom vignette, radial blur, explosion flash and all color settings. No comment says why, or whether it's meant to come back.
+SubmitPostprocessPass | = | Fades the CRT look in and out while spectating someone, frame rate independent. The pass description as one nested initializer is dense but complete.
+MaybeResetShadertoyTime | + | Resets shader time at a respawn after an hour, or anywhere after 90 minutes, so floats stay precise and nobody sees the jump. Considerate detail.
+SCR_UpdateScreen | = | Game or menu background, then menus, Clay, ImGui. The order matters and is easy to see. It also zeroes cg.damage_effect, which is really cgame's own business.

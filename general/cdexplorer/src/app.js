@@ -183,6 +183,14 @@ const originText = (o) => { const p = share(o); return p === 0 ? '100% CD' : p =
 // Most of the map is under a quarter qfusion, so the color scale is stretched at that end.
 const originFill = (o, a) => { const t = o ? Math.sqrt(o[0] / (o[0] + o[1])) : 0, m = (x, y) => Math.round(((x * t + y * (1 - t)) * a) + 26 * (1 - a)); return o ? 'rgb(' + m(80, 255) + ',' + m(140, 204) + ',' + m(255, 38) + ')' : '#242424'; };
 function originBar(o, x, y, w, h) { const q = w * o[0] / (o[0] + o[1]); g.fillStyle = QC; g.fillRect(x, y, q, h); g.fillStyle = DC; g.fillRect(x + q, y, w - q, h); }
+// Claude's notes: one per box, with a verdict. Single asset files are covered by the note on their folder.
+let byNote = false, only = -1, nextAt = -1;
+const VERDICT = ['Fine', 'Good', 'Questionable', 'Problem'], VC = ['#8d97a8', '#4fd68a', '#ffcc26', '#ff5d5d'];
+const noteOf = (n) => n.e.t || (n.k === ASSET ? N[n.p].e.t : null);
+for (const n of N) n.v = [0, 0, 0, 0];
+for (let i = N.length - 1; i >= 0; i--) { const n = N[i]; if (n.e.t) n.v[n.e.t[0]]++; if (n.p >= 0) n.v.forEach((c, k) => (N[n.p].v[k] += c)); }
+const noteFill = (n, a) => { const t = noteOf(n), on = t && (only < 0 || (n.k < FUNC ? n.v[only] : t[0] === only)); return on ? shade(VC[only < 0 ? t[0] : only], a) : '#1d1d1d'; };
+function noteBar(v, x, y, w, h) { const all = v[0] + v[1] + v[2] + v[3]; for (const k of [1, 0, 2, 3]) if (v[k]) { const q = w * v[k] / all; g.fillStyle = VC[k]; g.fillRect(x, y, q, h); x += q; } }
 const labelsUp = [];
 const KINDWORD = ['Module', 'Group', 'File', 'Function', 'Type', 'Data', 'Asset'];
 const subtitle = (n) => n.k === UNIT ? (n.e.lib ? 'library' : n.e.asset ? n.kids.length + ' assets' : n.e.lines.toLocaleString('en-US') + ' lines') : '';
@@ -197,9 +205,10 @@ function drawNode(n, alpha) {
   }
   if (n.k >= FUNC) return drawLeaf(n, x, y, w, h, alpha, hot);
   if (front && o > 0) { drawTile(n, x, y, w, h, o, alpha); return; }
-  g.fillStyle = o > 0 ? (n.k === MOD ? n.sh.open : n.k === SUB ? n.sh.sub : n.sh.unit) : byOrigin ? originFill(n.e.o, 0.42) : n.sh.tile;
+  g.fillStyle = o > 0 ? (n.k === MOD ? n.sh.open : n.k === SUB ? n.sh.sub : n.sh.unit) : byNote ? noteFill(n, 0.4) : byOrigin ? originFill(n.e.o, 0.42) : n.sh.tile;
   g.fillRect(x, y, w, h);
-  if (o === 0 && n.e.o && w > 30 && h > 24) originBar(n.e.o, x, y + h - 5, w, 5);
+  if (byNote) { if (o === 0 && w > 30 && h > 24) noteBar(n.v, x, y + h - 5, w, 5); }
+  else if (o === 0 && n.e.o && w > 30 && h > 24) originBar(n.e.o, x, y + h - 5, w, 5);
   if (n.k === MOD || (o === 0 && w > 30)) { g.fillStyle = n.c; g.fillRect(x, y, w, n.k === MOD ? Math.max(3, Math.min(6, w / 40)) : 2); }
   g.strokeStyle = hot || linked.has(n.i) ? (hot ? '#ffffff' : linked.get(n.i) ? '#28ccff' : '#ffcc26') : n.sh.line;
   g.lineWidth = hot ? 3 : linked.has(n.i) ? 2 : 1;
@@ -223,12 +232,14 @@ function drawTile(n, x, y, w, h, o, alpha) {
     if (big && tw(n.n, 32) > w - 20) big = false;
     const px = big ? 32 : 16, t = cut(n.n, px, w - 12);
     let ty = y + 8;
-    if (h > px + 8 && t) { g.font = font(px); g.fillStyle = byOrigin ? '#fff' : n.c; g.textBaseline = 'top'; g.fillText(t, Math.round(x + (big ? 10 : 7)), Math.round(ty)); ty += px + 6; }
-    if (n.d && w > 110) {
+    if (h > px + 8 && t) { g.font = font(px); g.fillStyle = byOrigin || byNote ? '#fff' : n.c; g.textBaseline = 'top'; g.fillText(t, Math.round(x + (big ? 10 : 7)), Math.round(ty)); ty += px + 6; }
+    const words = byNote && n.e.t ? n.e.t[1] : n.d;
+    if (words && w > 110) {
       g.font = font(16); g.fillStyle = '#e6e6e6';
-      const L = wrap(n.d, 16, w - 22), room = Math.floor((y + h - ty - (n.e.o ? 28 : 4)) / 18);
+      const L = wrap(words, 16, w - 22), room = Math.floor((y + h - ty - (n.e.o && !byNote ? 28 : 8)) / 18);
       for (let i = 0; i < Math.min(L.length, room); i++) g.fillText(i === room - 1 && L.length > room ? L[i].replace(/.{0,3}$/, '') + '..' : L[i], Math.round(x + (big ? 10 : 7)), Math.round(ty + i * 18));
       ty += Math.min(L.length, Math.max(0, room)) * 18 + 4;
+      if (byNote) { g.globalAlpha = 1; return; }
       const lines = subtitle(n), org = n.e.o ? originText(n.e.o) : '', both = lines && org ? lines + ', ' + org : lines || org;
       const st = tw(both, 16) < w - 20 ? both : cut(org || lines, 16, w - 14);
       const base = y + h - (st ? 32 : 6);
@@ -258,10 +269,10 @@ function layCode(n) {
 }
 function drawLeaf(n, x, y, w, h, alpha, hot) {
   const s = cam.s;
-  g.fillStyle = byOrigin ? originFill(n.e.o, 0.3) : n.k === FUNC ? n.sh.leaf : '#1a1a1a';
+  g.fillStyle = byNote ? noteFill(n, 0.3) : byOrigin ? originFill(n.e.o, 0.3) : n.k === FUNC ? n.sh.leaf : '#1a1a1a';
   g.fillRect(x, y, w, h);
   if (w < 14) return;
-  if (n.e.o && h > 14) originBar(n.e.o, x, y + h - 3, w, 3);
+  if (!byNote && n.e.o && h > 14) originBar(n.e.o, x, y + h - 3, w, 3);
   const lk = linked.has(n.i);
   g.strokeStyle = hot ? '#fff' : lk ? (linked.get(n.i) ? '#28ccff' : '#ffcc26') : n.sh.dim;
   g.lineWidth = hot || lk ? 2 : 1;
@@ -273,6 +284,14 @@ function drawLeaf(n, x, y, w, h, alpha, hot) {
   g.font = font(px); g.textBaseline = 'top';
   const t = cut(n.n, px, w - 10);
   if (t) { g.fillStyle = hot ? '#fff' : n.k === FUNC ? '#f2f2f2' : n.c; g.fillText(t, Math.round(x + 6), Math.round(y + Math.min(4 * s, 8))); }
+  if (byNote && n.e.t) {
+    // The note takes the place of the code, as far as there is room.
+    const top = Math.round(y + Math.min(4 * s, 8)) + px + 6, L = w > 90 ? wrap(n.e.t[1], 16, w - 16) : [], room = Math.floor((y + h - top - 2) / 18);
+    if (room < 1) return;
+    g.font = font(16); g.fillStyle = '#e6e6e6';
+    for (let i = 0; i < Math.min(L.length, room); i++) g.fillText(cut(i === room - 1 && L.length > room ? L[i].replace(/.{0,3}$/, '') + '..' : L[i], 16, w - 10), Math.round(x + 6), top + i * 18);
+    return;
+  }
   if (n.k === ASSET) { if (h > 40) { g.fillStyle = '#a9a9a9'; g.font = font(16); g.fillText(cut(n.e.ext + '  ' + bytes(n.e.size), 16, w - 10), Math.round(x + 6), Math.round(y + 26)); } return; }
   if (s < 1.2) { if (h > 44 && w > 90) { g.fillStyle = '#a9a9a9'; g.font = font(16); const ln = n.lines + (n.lines === 1 ? ' line' : ' lines'), pc = n.e.o ? share(n.e.o) + '% qfusion' : ln; g.fillText(tw(ln + ', ' + pc, 16) < w - 10 && n.e.o ? ln + ', ' + pc : cut(pc, 16, w - 10) === pc ? pc : cut(ln, 16, w - 10), Math.round(x + 6), Math.round(y + 25)); } return; }
   const c = layCode(n), lh = c.lh * s, y0 = y + 22 * s;
@@ -470,6 +489,9 @@ function panel() {
   let h = '<button class="close" data-close aria-label="Close">X</button><div class="kind">' + kindWord + (n.p >= 0 ? ' in ' + esc(chain(sel)) : '') + '</div>';
   h += '<h1' + (n.n.length > 20 ? ' class="long"' : '') + ' style="--c:' + n.c + '">' + esc(n.n) + '</h1>';
   if (n.d) h += '<p>' + esc(n.d) + '</p>';
+  const note = noteOf(n);
+  if (note) h += '<div class="note" style="--v:' + VC[note[0]] + '"><b>' + VERDICT[note[0]] + '</b> <span>' + (n.e.t ? 'Claude\'s note' : 'Claude\'s note on the folder') + '</span><p>' + esc(note[1]) + '</p></div>';
+  if (n.kids.length) h += '<p class="where">' + [3, 2, 1, 0].filter((k) => n.v[k]).map((k) => '<i class="dot" style="background:' + VC[k] + '"></i>' + n.v[k] + ' ' + VERDICT[k].toLowerCase()).join(' &nbsp; ') + '</p>';
   if (n.f >= 0) h += '<p class="where"><a target="_blank" rel="noopener" href="' + REPO + srcPath(n.f) + '#L' + (n.a + 1) + '-L' + (n.b + 1) + '">' + esc(D.files[n.f][0]) + ', line ' + (n.a + 1) + '</a></p>';
   if (n.e.files) h += '<p class="where">' + n.e.files.map((f) => '<a target="_blank" rel="noopener" href="' + REPO + srcPath(f) + '">' + esc(D.files[f][0]) + '</a> ' + D.files[f][1].toLocaleString('en-US') + ' lines').join('<br>') + '</p>';
   if (n.k === ASSET) h += '<p class="where">' + n.e.paths.map((p) => 'base/' + esc(p)).join('<br>') + '<br>' + bytes(n.e.size) + '</p>';
@@ -594,7 +616,26 @@ function popups(open) {
   for (const [b, p] of [['tourbtn', 'tours'], ['wirebtn', 'wires']]) { const on = p === open && $(p).hidden; $(p).hidden = !on; $(b).setAttribute('aria-expanded', on); }
 }
 $('orgall').textContent = 'Whole game: ' + (() => { const o = N.filter((n) => n.p < 0 && n.e.o).reduce((s, n) => [s[0] + n.e.o[0], s[1] + n.e.o[1]], [0, 0]), p = Math.round(1000 * o[0] / (o[0] + o[1])) / 10; return p + '% qfusion, ' + rest(p) + '% CD'; })();
-$('orgbtn').onclick = () => { byOrigin = !byOrigin; $('orgbtn').setAttribute('aria-pressed', byOrigin); $('orgkey').hidden = !byOrigin; dirty = true; };
+function views(org, note) {
+  byOrigin = org; byNote = note; only = nextAt = -1;
+  $('orgbtn').setAttribute('aria-pressed', org); $('orgkey').hidden = !org;
+  $('notebtn').setAttribute('aria-pressed', note); $('notekey').hidden = !note;
+  noteKey(); dirty = true;
+}
+const totals = N.reduce((s, n) => (n.p < 0 ? s.map((c, k) => c + n.v[k]) : s), [0, 0, 0, 0]);
+function noteKey() {
+  $('notekey').innerHTML = [3, 2, 1, 0].map((k) => '<button data-v="' + k + '" aria-pressed="' + (only === k) + '"><i class="dot" style="background:' + VC[k] + '"></i>' + VERDICT[k] + '<em>' + totals[k].toLocaleString('en-US') + '</em></button>').join('') + (only < 0 ? '' : '<button data-v="next">Go to the next one</button>');
+}
+$('notekey').onclick = (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  if (b.dataset.v === 'next') {
+    for (let k = 0; k < N.length; k++) { nextAt = (nextAt + 1) % N.length; const t = N[nextAt].e.t; if (t && t[0] === only) { endTour(); select(nextAt, true); return; } }
+    return;
+  }
+  only = only === +b.dataset.v ? -1 : +b.dataset.v; nextAt = -1; noteKey(); dirty = true;
+};
+$('orgbtn').onclick = () => views(!byOrigin, false);
+$('notebtn').onclick = () => views(false, !byNote);
 $('tourbtn').onclick = () => popups('tours');
 $('wirebtn').onclick = () => popups('wires');
 $('tours').innerHTML = D.tours.map((t, i) => '<button class="row" data-tour="' + i + '">' + esc(t.title) + '<span>' + esc(t.text) + '</span></button>').join('');
@@ -636,7 +677,9 @@ if (h0.startsWith('shot=')) {
   if (shot.get('z')) zoomAt(...mid(), +shot.get('z'));
   if (shot.get('q')) { $('q').value = shot.get('q'); hits = search(shot.get('q')); showHits(); }
   if (shot.get('hov')) { draw(0); hover = ids.get(shot.get('hov')); }
-  if (shot.get('org'))$('orgbtn').click();
+  if (shot.get('org')) $('orgbtn').click();
+  if (shot.get('notes')) $('notebtn').click();
+  if (shot.get('only')) $('notekey').querySelector('[data-v="' + shot.get('only') + '"]').click();
   if (shot.get('pop')) popups(shot.get('pop'));
 } else if (ids.has(h0)) select(ids.get(h0), true, true);
 
@@ -673,6 +716,14 @@ if (h0 === 'selftest') {
     for (const n of N) if (n.kids.length && n.k < UNIT) { const s = n.kids.reduce((a, c) => a + (N[c].e.o ? N[c].e.o[0] + N[c].e.o[1] : 0), 0); ok(s === (n.e.o ? n.e.o[0] + n.e.o[1] : 0), 'origin counts of ' + n.n); }
     ok($('panel').querySelector('.org') && $('panel').querySelector('.ln.q, .ln.c'), 'origin in the panel');
     $('orgbtn').click(); draw(0); ok(byOrigin && !$('orgkey').hidden, 'origin view'); $('orgbtn').click(); ok(!byOrigin, 'origin view off');
+    // Every box has a note, the panel shows it and the notes view can step through a verdict.
+    const bare = N.filter((n) => !noteOf(n)); ok(!bare.length, bare.length + ' boxes without a note, first ' + (bare[0] || {}).id);
+    ok($('panel').querySelector('.note p').textContent === N[sel].e.t[1], 'note in the panel');
+    $('orgbtn').click(); $('notebtn').click(); ok(byNote && !byOrigin && !$('notekey').hidden && $('orgkey').hidden, 'notes view');
+    for (const v of [homeView(), ...N.filter((n) => n.k <= SUB || n.i % 41 === 0).map((n) => viewOf(n))]) { go(v, true); draw(0); }
+    $('notekey').querySelector('[data-v="3"]').click(); draw(0); ok(only === 3, 'only problems');
+    const was = sel; $('notekey').querySelector('[data-v="next"]').click(); ok(sel !== was && N[sel].e.t[0] === 3, 'next problem'); if (fly) stepFly(fly.t0 + 1e5); draw(0);
+    $('notebtn').click(); ok(!byNote && only === -1 && $('notekey').hidden, 'notes view off');
     $('tourbtn').click(); ok(!$('tours').hidden, 'tour list'); $('tours').querySelector('[data-tour="2"]').click(); ok(tour && N[sel].n === 'KeyEvent', 'tour start');
     $('tour').querySelector('[data-t="1"]').click(); ok(tour.at === 1, 'tour next'); $('tour').querySelector('[data-t="0"]').click(); ok(!tour, 'leaving a tour');
     $('panel').querySelector('[data-close]').click(); ok(sel < 0 && $('panel').hidden, 'closing the panel');

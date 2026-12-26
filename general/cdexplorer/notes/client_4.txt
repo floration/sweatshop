@@ -1,0 +1,189 @@
+; client: c_ui
+sub:c_ui | ? | Three UI systems at once: Clay for layout, ImGui for input and old widgets, and direct 2D drawing for the look. The menus have real character and the new style is getting there, but a button now takes a clone, two lambdas and a callback, and the older pages sit inside as "tmp old menu". It's a move in progress. Finishing it matters more than any single fix here.
+
+unit:client/cl_menus | ? | 2300 lines with every menu in the game, half in Clay and half in ImGui, plus big commented-out blocks. The bones are fine: a few enums and one function per page. It would gain a lot from being split into widgets, main menu, settings and in-game menu. Several small logic bugs hide in here simply because nobody reads the whole file.
+@ client/cl_menus.cpp
+UI_Color | = | Keeps each color in ImGui and Clay form, built at compile time. A small bridge between two libraries that disagree about what a color is.
+UIState | = | What is on screen in general, while MenuState is the page. Two levels are right, although both menus use MenuState and not all pages make sense in each.
+MenuState | ? | Main menu pages, in-game pages and a dev page in one enum. MainMenu has to treat Vote and Loadout as Main because the type allows states that make no sense there.
+DemoMenuState | = | Two values, menu or settings. Could reuse MenuState_Settings, which the game menu already does.
+SettingsState | = | The four settings tabs. The names match the table in Settings(), nothing to complain about.
+uistate | = | Changed from about ten places in this file. Manageable, though a single setter would be a good place to put a log line.
+menu_state | = | Survives hiding the menu but is reset each time one opens, so you always start at the top page. Predictable.
+demomenu_state | = | Page of the demo menu. Only two transitions exist, and none goes back from settings to the menu.
+devtool_render_callback | = | Which tool to draw, as a function pointer, so new tools need no new enum value. Only the model viewer uses it so far.
+devtool_cleanup_callback | = | Returned by the tool on each frame and called once it closes. An unusual contract, but the tool can't forget to register its cleanup.
+selected_server | = | An index into a list that can grow while you look at it. New entries go at the end and refresh clears it, so the index stays right.
+yolodemo | = | The checkbox state. The same name exists as a static in cl_demo.cpp, where it means the demo now playing. Confusing when you search.
+loadout | = | The menu's own copy, sent as a command on every click. Starts from what cgame passes in, so both sides agree.
+settings_state | = | Remembers the open tab between visits from the main menu. The in-game menu resets it to General, a small inconsistency.
+reset_video_settings | = | Asks the video page to reload the real window mode. A flag instead of a call because the mode is a static inside SettingsVideo.
+sensivity_range | = | 0.25 to 10 on a CSGO scale, fine. The name is missing a syllable, and it isn't const although nothing changes it.
+selected_mask | = | Index into masks, found again by name whenever the list is rebuilt. Correct in design, the search itself doesn't work.
+masks | = | Owned names with "None" at the front, so index 0 always exists and the combo box never needs an empty case.
+MASKS_DIR | = | The same constant exists in game/p_client.cpp. If one of them moves, masks quietly stop showing up. Should be shared.
+ImGuiHorizontalGradient | = | Names the corners once so callers can't mix them up. A commented-out vertical twin waits below it for someone to need it.
+ClayVerticalSpacing | = | An empty box with a height. Clay has gaps, but this reads better when the gaps differ.
+ClayHorizontalSpacing | = | Same as the vertical one for the other axis. Two tiny helpers that make the layouts much easier to read.
+ClayCallbackAndUserdata | = | Wraps a callback with its data so ClayImGui can add its cursor step in front. A lambda with captures would avoid it, at the cost of storage.
+ClayImGui | + | The bridge that makes the mix work: Clay decides where, the callback draws ImGui there. Because of it pages could be moved over one at a time.
+ClayTextShadow | = | Scales the offset by the display scale so shadows look the same on every screen. 40 degrees is the house angle.
+ClayTextCustom | ? | Sets a black border_color that nothing ever reads, since DrawClayText passes an empty border. Either the menus are missing an outline or this line can go.
+ClayButtonData | = | Id, draw, press and userdata. Splitting look from action is a decent design, but it means void pointers and casts in each button.
+ClayButton | ? | One template with two behaviors, and the instant one checks the mouse by hand, so holding the button and sweeping over a slider drags it along. IsItemHovered then refers to some other item.
+ClayButtonCustom | = | Clones the button data into the frame arena so it lives until drawing. Needed because Clay draws later than you call it.
+ClayCheckboxCustom | + | Draws YES or NO instead of a tick, big and readable. Reads and writes the cvar directly, so there's no second copy of the state.
+ClaySliderCustom | ? | A template for float, int and bool whose click handler stores the value in an int. Every use is int today, the first float slider will only give whole numbers.
+ClayTextInputCustom | ? | Hides a real input box off screen, gives it focus on hover and fakes a right arrow press to drop the selection. Impressive, but moving the mouse away while typing ends the input.
+MainMenuBackground | = | One dark rectangle, with the older patterned version commented out inside. Pick one and delete the other.
+ResetServerBrowser | = | Clears one value. The name promises more than that, the actual list is reset elsewhere.
+ClearMasksList | = | Frees each name, then the list. Used on rebuild and shutdown, as it should be.
+SetMask | = | Writes the bare name without the folder. RefreshMasksList expects the full path, and that is the whole bug.
+RefreshMasksList | ! | Compares cg_mask with "models/masks/" plus the name, but SetMask saves only the name. It never matches, so the function ends with SetMask( "None" ) and your mask is gone at each game start.
+Refresh | = | Selection reset plus network refresh. In a file with this many menus the name could say what it refreshes.
+UI_Init | = | Loads masks, opens the main menu, sets a few flags. Short because nearly everything here is built fresh each frame.
+UI_Shutdown | = | Frees the masks and lets an open dev tool clean up. The callback check covers quitting from inside the model viewer.
+SettingLabel | = | Label on the left, control starting 200 units in. One helper keeps all old settings pages aligned.
+ColorButton | = | Derives hover and pressed colors by adding or subtracting an eighth. Lets every caller pass one color instead of three.
+CvarTextbox | ? | Writes the cvar every frame whether or not you typed. It works since setting the same value does little, but testing the result of InputText would be free.
+CvarCheckbox | = | Reads, shows, writes back. No state kept between frames, the strong side of immediate mode UI.
+CvarSliderFloat | = | Trims trailing zeros so the config stays readable. Shows two decimals but stores more, which can confuse people copying a sensitivity.
+KeyBindButton | ? | Label, two key buttons, two clear buttons and a capture popup in one function. Uses a static to remember which key is being replaced. A key that already does something else is taken over without a warning.
+SelectableMapList | ! | Skips the gladiator map even when include_gladiator is true. In the vote menu you can click it, but the next frame moves on to the following map, so nobody can call a vote for it.
+SelectablePlayerList | ? | Rebuilds the names each frame and remembers only a position. When people join or leave, the same position means someone else. Remembering the player number would be right for a kick vote.
+Locker | = | A combo box with masks, the only thing you can customize. An actual preview would do more for it than any code change.
+SettingsButton | = | One row: 30 percent label, the rest is the control. Deep nesting for a simple row, that's what Clay code looks like.
+SettingsSection | + | Title bar plus a content callback, so each settings group looks the same with no effort. This is the new style at its best.
+SettingsGeneral | + | Reads like a list of settings: name, crosshair, HUD. Shows where the other three tabs should end up.
+SettingsControls | + | The complete list of what can be bound, grouped as a player thinks. Voice lines come from the vsay table, so new ones show up by themselves.
+ShadowQualityToString | = | Rookie, Regular, Made Man, Murica. Useless for knowing what you get and exactly right for this game.
+SettingsVideo | ? | Offers only fullscreen or an 80 percent window, resizing does the rest. The chosen monitor index isn't checked again after a screen is unplugged with the menu open. Apply and discard behave well.
+SettingsAudio | = | Device list, two volumes and a test button that plays "ace". The s_ cvars are written directly, no apply step needed.
+SettingsCategory | = | Icon, name and state for the four big tabs. A table beats four copies of the same button.
+SettingsCategoryDraw | = | Every size is a share of the button height, so it scales by itself. The icon is drawn twice to get a shadow, cheap and effective.
+Settings | ? | General is new Clay, the other three still go through a child window named "tmp settings old". Honest naming, but temporary things have a way of staying.
+ServerBrowser | ? | A clear four-column list with a frank note that nobody is online. Rows use the server name as ImGui id, so two servers with the same name fight over clicks.
+DemoBrowser | = | Reads demo details a few files per frame, so opening a big folder is instant. Old versions show in red, and the force-load checkbox is honest about its risks.
+CreateServer | = | Name, map, public, go. Ends in a normal map command, so the console and the menu do precisely the same.
+MainMenuHazardTape | = | Smuggles the scroll direction through the userdata pointer as a double's bits. Fun, needs 64 bit pointers, and it moves without any allocation.
+FromClayBounds | = | Width and height to min and max. The conversion is still written out by hand in several other places here.
+VersionAndCredits | = | The version text is also an invisible button for the credits. Thanking the Warsow team "except for slk and MWAGA" is history preserved in a string.
+MainMenuCategory | = | Icon, place, color and target state together. is_enabled is true in every row, so it could go or finally be used.
+categories | ? | One table defines the main menu, positions included, good. But ranked, career, extras and license lead to "Not implemented" while marked as enabled. is_enabled is right there.
+MainSectionButtonData | = | Nearly the same fields as MainMenuCategory, copied so the icon can be looked up early. A pointer to the table row would do.
+DrawShadowedSquare | = | Two boxes. Takes positions as size_t, so fractions are cut off, and half of its text is commented-out border code.
+DrawSectionIcon | = | Square plus icon on top. Shared by the main menu and the page header, so both always look alike.
+MainMenu_NotImplemented | = | At least it says so. Four of the nine main menu buttons end up here.
+SubMenuWindow | ? | Eight levels deep with lambdas inside lambdas. The header bar, back button and page switch are three functions waiting to be pulled out.
+MainSectionButton | = | Places buttons by share of the screen and lets the icon pulse while hovered. It borrows ImGui's internal hover timer for that, resourceful but fragile.
+MainMenu_Main | = | Loops over the table, only exit is special. Adding a button means adding a row.
+MainMenu | ? | The look is great: scrolling title, hazard tape, a new subtitle each day. The structure needs ImGui Begin and End as fake Clay elements with a z-index hack, and the comment there already describes the better way.
+GameMenuButton | + | Buttons run console commands, so everything in the menu can also be bound to a key. An old Quake idea that still pays off.
+SendLoadout | = | Formats the whole loadout and sends it as a command, on every click. Simple, and there's never a half-applied state.
+LoadoutButton | = | An invisible button with image and text drawn over it. A lone ImGui::GetCursorPos() call whose result is thrown away can be deleted.
+InitCategory | = | Moves to the next table column and prints a yellow heading. The name suggests setup, DrawCategoryHeader would fit.
+LoadoutCategory | = | Walks all weapons and shows those of one category, so a new weapon appears without touching the menu. Good use of the definitions table.
+Perks | = | Skips disabled perks. Perks, Gadgets and LoadoutCategory are the same loop three times, understandable with three different types.
+Gadgets | = | Same as Perks without the disabled check. The cast in loadout.gadget = GadgetType( i ) is left over, i already has that type.
+LoadoutMenu | = | Writes your choice as a sentence, "I AM name AND I'M" plus icons, laid out from right to left. More charm than most loadout screens. Rolling random weapons until the category fits is lazy and fine.
+GameMenu | ? | An if chain over pages, each beginning its own window. For settings, Clay draws only after ImGui::End here, so the controls end up in ImGui's fallback window. Looks like that hurts clicks in game.
+DemoMenu | ! | The HUD button is reversed: with the HUD visible it says "Show HUD" and sets cg_draw2D to 1, and hidden it sets 0. So it never changes anything. Pause and the two 15 s jumps beside it are broken in cl_demo.cpp.
+UI_Refresh | = | One if per state, dev tool cleanup first and the console on top at the end. A switch would show that only one of them can apply.
+UI_ShowConnectingScreen | = | Sets the state, nothing more. The screen itself has no cancel button, escape does it but nobody says so.
+UI_ShowMainMenu | = | Resets the page, starts the music and refreshes the server list, so it's current when you come back from a game.
+UI_ShowGameMenu | ? | Fakes an escape release so the key that opened the menu doesn't close it at once. Works and is commented, and it has to be repeated for each menu.
+UI_ShowDemoMenu | = | Copy of UI_ShowGameMenu for demos, including the escape trick.
+UI_HideMenu | = | One assignment. Mouse grab and key routing follow by themselves in the next InputFrame, which is a nice property.
+UI_ShowLoadoutMenu | = | Takes the current loadout from cgame, so the menu never opens with old choices. Opened by a key, so it needs no escape trick.
+
+unit:client/ui | = | The small public face of the menus, one function per screen to show. Thirty lines, no internals leaking out. The color helpers at the bottom are shared with the HUD and would fit a drawing header better, but that's a detail.
+@ client/ui.h
+ImGuiColorToken | + | Packs a color into five bytes of text, so colored names can go through any print function. A cute format that saves a lot of special drawing code.
+
+unit:client/cl_clay | + | A compact Clay backend: two contexts, one text arena, one loop over render commands. Custom elements let ImGui, Lua and fitted text share the same layout, which is what makes the new HUD possible. Rounded borders are wrong and a comment says so. A good example of adopting a library with 270 lines.
+@ client/cl_clay.cpp
+ClayContext | = | Clay's context plus the memory block, kept together so it can be freed. Clay itself won't hand the pointer back.
+hud_clay | = | The default context while a frame is being built, so HUD code needn't think about contexts at all.
+menu_clay | = | Separate from the HUD so the menus always lay out and draw on top, whatever the HUD does.
+text_arena | = | One megabyte, cleared once per frame. It stores callbacks and data as well as text by now, so the name has become too narrow.
+fonts | = | Four styles of the same typeface, indexed by the enum. The menus register the same four in cls again, a harmless double.
+ClayToCD | = | Clamps and converts sRGB to linear. Clay colors are 0 to 255 floats, so someone has to do this.
+ClayToImGui | = | Goes from sRGB to linear and straight back to sRGB. Correct result by a scenic route, a clamp and a cast would do.
+ErrorHandler | ? | Any Clay complaint ends the game, even a duplicate id in a HUD script. Good while developing, harsh for players. A warning in public builds would be kinder.
+MeasureText | = | Called by Clay for each piece of text it lays out. Uses the real font bounds, so text and boxes agree.
+NewClayContext | = | Asks Clay how much memory it wants and allocates once. No way to run out later without Clay reporting it.
+DeleteClayContext | ? | Not called by anything. ShutdownClay frees both contexts by hand instead. Use it there or remove it.
+InitClay | = | Arena, fonts, contexts. Each step depends only on the renderer being up, which CL_Init takes care of.
+ClayBeginFrame | = | Starts both layouts and leaves the HUD one active. The arena is cleared here rather than at the end, so the data survives until drawing.
+ShutdownClay | = | Frees three blocks and clears Clay's global pointer. Correct, and it could use DeleteClayContext twice.
+SwitchToClayHUDContext | = | Named wrapper so other files don't see the static contexts. UI_Refresh uses it with defer, so the HUD context always comes back.
+SwitchToClayMenuContext | = | Pair of the one above. Two named functions beat one with a bool.
+AllocateClayString | = | Copies text into the frame arena, since Clay keeps pointers until layout ends. Forgetting this is the classic Clay mistake.
+Corner | = | Ordered so that value times 90 is the start angle. The comment explains it, which makes it a good trick instead of a trap.
+Remap_0To1_1ToNeg1 | = | Turns 0 and 1 into 1 and -1. The name spells out the math because no better one exists.
+DrawBorderCorner | ? | Draws an arc through ImGui while the edges go through Draw2DBox, so they land in different layers. With see-through borders the overlap shows, as the TODO admits.
+DrawClayText | = | The text is always fitted to the box, so font size is ignored for menu text. Simple to use, but two labels next to each other can end up with different sizes.
+ClaySubmitFrameContext | = | One switch over command types, each case short. Uses lowercase assert in the default branch, not the engine's Assert, so that one behaves differently.
+ClaySubmitFrame | = | HUD first, menus second. Two lines that settle who is on top.
+ClayAllocator | = | Lets others put per-frame data where Clay needs it. The name gives away that this is no longer just a text arena.
+
+unit:client/clay | + | The types that connect Clay to the rest: fonts, custom element kinds and the config union. Short, and including clay.h in just one more header keeps the library contained. One enum value is unused, everything else earns its place.
+@ client/clay.h
+ClayFont | + | Takes its underlying type from Clay's own fontId field, so it can never be too wide. Small and very careful.
+ClayCustomElementType | = | ClayCustomElementType_ImGui is never created or handled, plain callbacks took over its job. Three real kinds remain.
+FittedTextShadow | = | Color, offset and an optional angle that defaults to 45 degrees. Menu text always passes 40, only others see the default.
+ClayCustomElementConfig | = | A tagged union, one per custom element per frame from the arena. border_color in the text part is filled in twice elsewhere and never read when drawing.
+
+unit:client/cl_imgui | = | ImGui setup, theme, draw submission and a few helpers under one roof. The helpers added to the ImGui namespace make the menu code nicer to read. The theme is a long list of numbers, as themes are. Heavy use of ImGui internals means each library update needs a careful look.
+@ client/cl_imgui.cpp
+atlas_texture | = | Handle to the font texture. Only used inside CL_InitImGui, where it could be a local.
+AddFontAsset | = | Points ImGui at the loaded asset and tells it not to free that memory. Exactly the two flags people forget.
+CL_InitImGui | ? | Bakes eleven fonts into the atlas, but huge, huge italic, big, medium and license are used by no live code. Three of those are 128 pixels tall. Dropping them saves startup time and memory.
+CL_ShutdownImGui | = | Backend first, then the context. The font texture is left for the renderer to clean up.
+SubmitDrawCalls | = | Turns each ImGui command into a draw with scissor. Background drawings go to the HUD pass, windows to the menu pass, which quietly decides the layering of the entire UI.
+CL_ImGuiBeginFrame | = | Two calls, straight from the ImGui examples. Runs even when no menu is open, since the HUD draws through it too.
+CL_ImGuiEndFrame | ? | Sorts ImGui's internal window list by a number the engine sneaked into a field. That gives real z order, which ImGui lacks, and it may break with any update.
+ImGuiColorToken::ImGuiColorToken | = | Raises every channel to at least 1 so no zero byte cuts the text short. An invisible difference in color for a much simpler format.
+format | = | Lets a color token be used inside a format string like any other value. Short and useful.
+CenterTextY | = | Moves the cursor by half the leftover height. Changes the cursor for whatever comes next, normal for ImGui helpers.
+CustomAttentionGettingColor | = | Blends two colors along a sine of real time, so it keeps moving while the game clock doesn't. All blinking UI goes through here.
+AttentionGettingColor | ? | Red to yellow 8 times a second. It does get attention, but that's a flicker rate some people can't look at. An option or a slower pulse would be considerate.
+PlantableColor | = | Pulses between 80 and 100 percent green. Subtle compared with its siblings, and reachable from the HUD script.
+AttentionGettingRed | = | The red version of PlantableColor with the same numbers. Exposed to Lua, so HUD authors get the house style for free.
+
+unit:client/console | = | The drop-down console with history, tab completion and paging in 370 lines, most of it ImGui. Pleasant to use. It keeps a megabyte of log and lays out all of it on each frame while open, so a full log costs noticeable time. Still opens with "TODO: finish cleaning up old stuff".
+@ client/console.cpp
+HistoryEntry | = | A fixed 1024 byte line. 64 of them are 64 KB, a fair price for never allocating.
+Console | = | Log, input, history and view flags in one struct. A power of two ring for history would remove one of its three counters.
+console | = | One static instance. The initialized flag allows printing before Con_Init without a crash.
+Con_ClearInput | = | Also resets the history position, so the up arrow starts from the newest line again.
+Con_Init | = | Sets everything by hand and flips initialized last, so other threads can't print into a half-built console.
+Con_Shutdown | ? | Deletes the mutex but leaves initialized true. Anything printed later, for example while assets shut down, locks a deleted mutex. Clearing the flag first fixes it.
+Con_ToggleConsole | ? | Refuses to open while connecting, which is when you most want to read the messages. An early return without a word about why.
+Con_Close | = | The if around the assignment does nothing useful. Setting false to false is free.
+MakeSpaceAndPrint | = | Drops whole lines from the front until the new text fits. Once full, each print moves up to a megabyte of memory. Acceptable at console speed.
+Con_Print | = | Locked, so any thread may print. Puts a white color code in front of each message so colors don't bleed into the next one.
+PrintCompletions | = | Prints the count and then all names on one line. Gets the plural right, which is more than many programs manage.
+CommonPrefixLength | = | Ignores case, matching how commands and cvars are looked up. A plain loop, easy to check.
+FindCommonPrefix | = | Can be called twice with the result fed back in, so commands and cvars are completed together. A nice small design.
+TabCompletion | ! | Type a single space and press Tab: the text isn't empty, so it's passed on as an argument, splits into zero words, and TabCompleteArgument reads word 0 of nothing. Crashes the game.
+InputCallback | = | History with up and down, completion with Tab. The index math over the ring is right, though it takes a minute to convince yourself.
+Con_Execute | = | Unknown commands become chat while in a match. Handy, until a mistyped command is sent to everyone. Repeated lines are stored once.
+NextChunkEnd | = | Cuts the log at line ends into pieces of about 512 letters because the renderer dislikes huge meshes. The comment gives the reason, good.
+Con_Draw | ? | Submits the complete log each frame, even the parts scrolled away. ImGui has a clipper for this, but it needs lines of known height, and wrapped text makes that awkward.
+
+unit:client/subtitles | + | Just a list of adjectives, included in the middle of a function and picked once per day, so everybody sees the same one. The empty first entry gives a plain "THE GAME" now and then. The cheapest joke in the codebase, and it keeps the menu fresh for years.
+
+unit:client/dev_tools | = | The model viewer, so far the only dev tool. Selecting a model, blending two animations and adding a third on top covers what an animator needs to check. It lives inside the game, so it shows the real renderer. Not hardened against odd models, and it crashes on simple ones.
+@ client/dev_tools.cpp
+ModelViewerState | = | Everything the viewer remembers, reset by one designated initializer when it opens. Two animations plus one additive mirror what the game blends.
+AnimationSelector | ! | Shows animations[ index ].name without checking the count. Pick a model with no animations, or fewer than the last one, and it reads past the list. Any static prop crashes the viewer.
+DrawModelViewer | ! | The additive clip takes its length from animation2, a copy and paste slip in add_duration. Its playback is cut short or runs over, depending on the other clip. Plus 200 lines in one function.
+
+unit:client/vid | = | The window interface: create, resize, focus, input deltas. Small, and hides SDL completely, so replacing the library once meant rewriting a single file. CreateWindow shares its name with a Windows macro, which stays harmless only while windows.h isn't included here.
+@ client/vid.h
+WindowMode | = | Monitor matters in fullscreen, the four numbers only in a window. An equality test that skips the unused half lives in cl_vid.cpp, as it has to.
+
+unit:client/icon | = | The window icon as a byte array in source. A build step would be cleaner, but this can't go missing, needs no path and shows up before assets load. Nobody will ever open the file twice.
+@ client/icon.cpp
+icon_png | = | A PNG inside the program, decoded with stb at startup. 150 lines of numbers that never change. Fine.

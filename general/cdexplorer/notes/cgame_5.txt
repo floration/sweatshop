@@ -1,0 +1,132 @@
+; cgame, effects: particles, dynamics, effects, trails, sprays, lents
+sub:g_fx | = | Particles, decals, lights, beams, trails, sprays and gibs. The base is modern: particles live on the GPU, decals and lights are sorted into screen tiles, and effects are text files that reload while the game runs. The older small systems around it are simple arrays that drop what does not fit. Trails are the exception, they were not brought along to the new renderer.
+
+unit:cgame/cg_particles | + | Reads effect files and feeds the GPU, which moves and draws the particles on its own. Emission does not depend on the frame rate and an artist can change everything without a compiler. The downsides are three long parsers with the same skeleton that ignore unknown words without a message, and a set of distribution types left from an older plan.
+@ cgame/cg_particles.cpp
+EasingFunction | ? | Five curves that nothing refers to. Probably from a plan for size and color over lifetime, which ended up as a straight blend.
+RandomDistribution3DType | ? | Belongs to RandomDistribution3D, which is unused as well. The emitter positions took over this job under other names.
+SphereDistribution | ? | One float and no user outside another unused struct. Safe to delete together with its neighbors.
+ConeDistribution | ? | Not even part of the union that was meant to hold it. The cone that effect files can ask for is built from an angle instead.
+DiskDistribution | ? | Normal and radius for a shape nothing can create. The disk case further down has a TODO and no way to reach it either.
+LineDistribution | ? | Holds an end point nobody sets. The line emitter gets its end from DoVisualEffect.
+RandomDistributionType | = | Uniform or normal, all an effect needs. A u8 so it packs well, though the struct using it stores a plain u8 anyway.
+RandomDistribution | = | One float with two names in a union. Zero means no variation, so effects that do not mention it get none for free.
+RandomDistribution3D | ? | A tagged union without a single caller. It shows a design with nested distributions that was dropped for something simpler, and better.
+ParticleEvents | ? | Meant for particles that trigger other effects on impact. Nothing uses it, since the particles moved to the GPU and the CPU no longer sees them land.
+ParticleSystem | = | Two buffers for the state before and after, plus counters the GPU writes itself. Named 1 and 2 here and flip and flop in the debug labels.
+VisualEffectType | = | Particles, decal or light, and one switch that knows all three. A fourth kind would touch three places, which is fine.
+VisualEffect | = | Type and hash, looked up in one of three maps for every use. A direct index would save the lookups, but would have to survive a reload.
+VisualEffectGroup | = | Up to 16 parts per effect, fixed size, no allocation. Going over the limit prints a message, as it should.
+ParticleEmitterPositionType | = | Three shapes, of which the parser can only produce two. Disk is waiting for someone to finish it.
+ParticleEmitterPosition | ? | normal and end share the same memory, so a line effect gets its end point through the parameter called normal. surface_offset and surface_theta are never used.
+ParticleEmitter | = | Everything an effect file can say about particles, with sensible defaults right in the struct. restitution is still here although collision is switched off.
+DecalEmitter | = | Size 32 and 30 seconds unless the file says otherwise. The four color distributions let one material look different at every impact.
+LightEmitter | = | The default intensity of 3200 for 5 seconds is a lot, so every effect should set its own. The ones I looked at do.
+addParticleSystem | = | All additive particles in one draw call, whatever their picture, thanks to the sprite atlas. Order does not matter when you only add.
+blendParticleSystem | = | The alpha blended ones. They are not sorted by distance, so smoke in front of smoke can look wrong, a common and reasonable shortcut.
+visualEffectGroups | = | Effect name to parts, 512 at most. Fixed size, so a mod with many effects will see the too many message.
+particleEmitters | = | Keyed by effect hash and position in the file. Reloading a file with fewer parts leaves the old extra ones behind, harmless but counted for memory.
+decalEmitters | = | Same key scheme as the particles, in its own map so each entry can be exactly as large as needed.
+lightEmitters | = | The smallest of the three maps. One map with a union could replace all three at the price of some wasted bytes.
+NewParticleSystem | ? | Takes an allocator and never uses it. The buffers it makes have no function to free them, so calling it a second time leaves the first set behind.
+ParseRandomDistribution | ? | Expects a kind and a number, and a missing kind gives no variation without a message. spray.cdvfx leaves out the word uniform for its lifetime twice, so those particles all live equally long.
+ParseParticleEmitter | ? | The acceleration branch is pasted twice, so the second can never run. Unknown keys are skipped without a warning, and the end alpha is always 0 whatever you write.
+ParseDecalEmitter | ? | The same loop, braces and messages as the particle version with other keys. A table of key names and fields would replace all three and could report typos.
+ParseLightEmitter | = | Third copy of the pattern and short enough to compare with the others. The red, green and blue lines are identical in all three.
+ParseVisualEffectGroup | = | Three blocks that differ only in type. If one part is broken the whole effect is refused, so you notice it right away.
+LoadVisualEffect | = | Replaces an effect of the same name, which is what makes reloading work. On an error the old version stays active, good for live editing.
+CreateParticleSystems | ? | Reserves 1000 particles per emitter in the files, whether it is a single flash or constant rain. Runs again after each reload and leaves the old GPU buffers allocated.
+InitVisualEffects | = | Finds effects by file extension, no list to maintain. Clears everything first, so it could be called again.
+HotloadVisualEffects | + | Save the text file and see the change in the running game. It loses the live particles and some GPU memory each time, a fair trade while editing.
+FindVisualEffectGroup | = | Two overloads, one for hashes and one for text. Not static, although only this file calls them.
+AllocateParticleBuffers | ? | Asks for room for the maximum number of new particles every frame, although most frames create a few dozen. Simple, but paid for in upload memory.
+UpdateParticleSystem | + | One compute pass moves and compacts, another writes the counts for the draw. The CPU never needs to know how many are alive, which is the right design.
+DrawParticleSystem | = | Swaps the two sets of buffers at the end, an important step to hide in a function called draw. The dt parameter is not used.
+DrawParticles | ? | Adds up the new particles for the profiler after the update has already set both counters to zero, so that graph always shows 0. Otherwise a neat list of passes.
+FloatToHalf | = | The vector version of the scalar function. Halves are enough for speeds and save a good deal of upload.
+EmitParticle | ? | When the buffer is full, new particles are dropped without a trace. t is passed in and ignored, and the size variation only affects the start size, so all shrink to the same end.
+SampleRandomDistribution | = | Uniform or bell curve around zero, added to the base value by the caller. Unknown types count as normal, which with sigma 0 does nothing.
+TransformKToDir | = | Builds the rotation by hand and takes care of both poles, where the cross product fails. OrthonormalBasis from the math code would do it without the special case.
+EmitParticles | + | Whole part as a loop and the fraction as a chance, so 0.3 particles per frame works out right at any frame rate. A small thing that many engines get wrong.
+EmitDecal | = | Picks a material, size and angle at random so impacts do not repeat. An effect file with a decal and no material is not caught here, it should be when parsing.
+EmitLight | = | Same recipe as the decal version. Distributions are added after the tint, so even a team colored light can shift its hue.
+DoVisualEffect | ? | The one entry point for all effects, by name. A wrong name does nothing and says nothing, which makes a typo hard to find. A message in dev builds would help.
+ClearParticles | = | Only sets a flag, the GPU does the clearing in the next pass. No waiting, no readback.
+
+unit:cgame/cg_dynamics | + | Collects decals and lights each frame and lets a compute pass sort them into screen tiles, so thousands of blood stains cost almost nothing. The data sent per decal is packed tight. The names are the main complaint: half the functions say decal and also handle lights. The buffers are also sized for the 100,000 maximum every frame.
+@ cgame/cg_dynamics.cpp
+dynamic_count | = | Counts per tile, written by the GPU. Allocated fresh each frame, so a resized window needs no extra code.
+decals_buffer | = | Filled at the end of the frame when all decals are known. The shader reads as many as were uploaded, not the whole buffer.
+lights_buffer | = | Sibling of the decal one. Both are handed to other passes before they are filled, which is fine because the GPU reads them later.
+decal_tiles_buffer | = | A fixed number of slots per tile. If more decals overlap in one spot the extra ones have to go, and it will be a very messy spot.
+light_tiles_buffer | = | Same layout as for decals. Tiles are only split by screen area and not by depth, enough for the light counts here.
+PersistentDecal | = | A finished decal plus when it ends. Since it is stored ready for the GPU, drawing it again is a plain copy.
+PersistentLight | = | Keeps the starting intensity and fades from there. Position is already rounded, so it cannot move, which no effect needs.
+decals | = | This frame's list. Room for 100,000 is generous, but a static array of small structs is only a few megabytes.
+lights | = | Also 100,000, a number no scene here will come near. A lower limit would shrink the upload buffer at no loss.
+persistent_decals | = | Filled by bullets and blood, emptied by time. When it is full new ones are dropped, though replacing the oldest would look better.
+persistent_lights | = | Muzzle flashes and explosions, so the list stays short in practice. Kept as large as the others for symmetry, it seems.
+GPUDecalTile | = | Mirrors the struct in the shader by hand. The shared capacity constant is what keeps the two in step.
+GPULightTile | = | Exists to have the right size for the allocation. Decal and light version could be one type with a neutral field name.
+GPUDynamicCount | = | Two counters side by side, so one read tells the shader both loop lengths. Good for its cache.
+InitDecals | ? | Calls ResetDecals and nothing else. Two names for one action, so readers will look for a difference that does not exist.
+ResetDecals | = | Also clears all lights, which the name keeps to itself. ResetDynamics would match the file.
+FloorToS16 | ? | Snaps positions to whole units, so slow lights move in tiny steps. The checked casts only complain in dev builds if a position does not fit in 16 bits.
+QuantizeQuaternion | = | Four values at 16 bits each. Three would be enough with some math, but the saving would not pay for the confusion.
+MakeDecal | + | Everything about a decal squeezed into a small struct in one place. Both ways to create one go through here, so the packing cannot differ.
+DrawDecal | ? | A material that is not a sprite prints the warning on every frame it is drawn. Once per material would be plenty.
+AddPersistentDecal | = | Checks the sprite once and stores the result, so later frames are free. The first half is the same as in DrawDecal.
+DrawPersistentDecals | = | Removes by swapping with the last, fast, but the order changes and overlapping decals may trade places. Rarely visible.
+LightIntensityToRadius | + | The distance where the light drops below a cutoff, from the inverse square law. So the culling radius follows brightness and nobody has to tune it.
+DrawLight | = | Lights only have a color, a place and a reach. No shadows and no direction, which is why hundreds are affordable.
+AddPersistentLight | = | Stores what is needed to fade later. Drops the light if the list is full, where a missing flash is no tragedy.
+DrawPersistentLights | ? | Fades by age divided by lifetime. EmitLight allows a lifetime of 0, and on its first frame such a light divides zero by zero. Skipping those would cost one line.
+PixelsToTiles | = | Rounds up, so the last partial row of tiles is covered. Easy to get wrong and right here.
+AllocateDecalBuffers | ? | Reserves for 100,000 decals and as many lights each frame, most of which stays empty. Also allocates light buffers, despite the name.
+UploadDecalBuffers | = | Copies one by one and starts the tile pass. Divides the tile count by 64 and adds 1, which wastes one small group now and then.
+GetDynamicsBuffers | + | Hands all five buffers over in a named struct. The drawing code cannot mix up the order, which five separate getters would invite.
+@ cgame/cg_dynamics.h
+DynamicsBuffers | = | Five handles with clear names. The one place that says dynamics where the rest says decals, and the better word.
+
+unit:cgame/cg_effects | = | Beams: a flat strip turned to face you, and a list of beams that fade out. The thin line handling is well done, lines stay visible at a distance by getting wider and fainter. Each beam is a separate draw with its own small buffers, which is fine for dozens and would hurt with hundreds.
+@ cgame/cg_effects.cpp
+DrawBeam | = | Never thinner than a pixel, it trades width for alpha instead, and the comment names the trick. Alpha only follows the start, so a long beam can be a bit off at the far end.
+PersistentBeam | = | Stores when to begin the fade, already calculated from the end. Saves a subtraction, costs the reader a second look.
+persistent_beams | ? | Holds 256, and every shotgun shot adds one per pellet for 200 ms. In a big fight the newest tracers are the ones that go missing.
+InitPersistentBeams | = | Just empties the list. Called at start and at map change, and unlike some neighbors it really is in both lists.
+AddPersistentBeam | = | Takes the fade as time before the end, which is how a designer thinks of it. A full list is ignored on purpose.
+DrawPersistentBeams | = | Handles a beam without fade as its own case, so there is no division by zero. The step back of i after a removal is easy to miss and correct.
+
+unit:cgame/cg_trails | ! | Ribbons behind projectiles. The idea is good: keep the path, drop points on straight parts, fade by age. But the draw never tells the renderer which texture to use, expired points are removed with a loop that skips some, and InitTrails is never called. It looks like the file that got forgotten when the renderer changed.
+@ cgame/cg_trails.cpp
+RingBuffer | = | A clear little container that overwrites the oldest entry. It has no constructor, so it is only valid because it lives in static memory.
+TrailPoint | = | Position and time, so age decides both width and alpha. No need to store either.
+Trail | ? | Each holds 512 points inline and there are 512 trails, which is several megabytes for ribbons that rarely need more than 50 points.
+TrailKey | = | The hash map wants a function to get the key from a value. The price of storing the key inside the struct.
+trails | = | Keyed by entity id and not by entity number, so a reused number does not connect two different rockets.
+InitTrails | ? | Nobody calls it, neither at start nor on a map change. Old trails simply run out after half a second, which hides the mistake.
+DrawTrail | ? | To drop needless points it checks whether the last three are in line, not whether the new one is, so a sharp turn can be cut short. Four lines there end in commas instead of semicolons.
+UpdateTrail | ! | shift already moves the next point to index i, and then i++ steps over it. When two or more points expire in one frame, as at a low frame rate, some stay too long and the texture offset jumps.
+DrawActualTrail | ! | Sets no material_bind_group, so the shader samples whatever texture the draw before left bound. The tint goes into a buffer that vfx.hlsl never reads, so team colors are lost. It also writes depth, unlike beams.
+DrawTrails | = | Updates and draws in one loop, removing as it goes. The unsigned i goes below zero for a moment and comes back, which is legal and ugly.
+
+unit:cgame/cg_sprays | + | Pictures on walls. The server sends only a random number, and since every client sorts the files the same way, all see the same picture as long as they have the same files. No image ever goes over the network, which saves bandwidth and also some unpleasant surprises.
+@ cgame/cg_sprays.cpp
+Spray | = | A decal with an end time. Very close to PersistentDecal, and keeping its own list means blood never pushes a spray out.
+spray_assets | + | Sorted by hash after loading, so the order does not depend on the file system. That one line makes the shared random choice work.
+sprays | = | Ring of 1024. With a 60 second lifetime, 16 players would need to be very bored to fill it.
+sprays_head | = | Counts up without end and is wrapped when used. Fine with 64 bits, and it keeps the arithmetic simple.
+num_sprays | = | Together with the head it describes the ring. The trail file has a ring buffer class that could have been shared.
+InitSprays | = | Scans all assets again on every map change although they did not change. A file that is not marked as a sprite gets a helpful message.
+AddSpray | = | Size, tilt and picture all come from the seed, so everyone sees the same. With no spray files at all it stores an empty name, which then warns every frame for a minute.
+DrawSprays | = | Expired ones are always at the front, so cleaning up is a short loop. All live sprays are sent again each frame, which decals make cheap.
+
+unit:cgame/cg_lents | = | What the file name once meant, local entities, is now just gibs. They fly, hit something, leave blood and vanish. Simple, and it looks right at the speed of this game. Bouncing pieces would be fun but would also cost a trace per piece for much longer.
+@ cgame/cg_lents.cpp
+RandomRadians | = | Names a common random angle. cg_events and cg_particles write out the same expression, so it could be shared.
+Gib | = | Position, speed, size, color. No rotation, so the pieces do not tumble, which is a pity and easy to add.
+gibs | = | 512 pieces, up to 60 per death. Not cleared on a map change by CG_Reset, so a few may fall into the next map.
+InitGibs | = | Only called at startup. It would do no harm to call it from CG_Reset too.
+SpawnGibs | = | All directions point up or sideways, which gives a fountain and not a ball. Placement keeps pieces inside the player's box so they do not start in a wall.
+GibImpact | ? | One in four leaves a stain, to keep the decal count down. The list of eleven stain names is copied from cg_events.
+DrawGibs | = | Removes a piece on its first contact. It uses the model without a check, relying on SpawnGibs having found it before.

@@ -1,0 +1,83 @@
+; cgame, models: pmodels, wmodels, vweap, players, anim
+sub:g_models | = | Player models, held weapons, their sounds and the small animations on top. Finding assets by name works very well, and a new weapon needs almost no code here. The player animation is older: legs and torso clips in a fixed order, picked by velocity. The view weapon is in the middle of a change of coordinate space, and some of its motions have not made the move yet.
+
+unit:cgame/cg_pmodels | ? | Loads player models, chooses clips from how fast and where a player moves, leans the body and hangs weapon, hat and mask on it. The two channels, looping base and one shot events, are a simple mixer that works. The config parser forgives too much, the crouch part is dead since its flag is never set, and CG_DrawPlayer has grown to 150 lines.
+@ cgame/cg_pmodels.cpp
+cg_entPModels | ? | 1024 animation states for 16 players and a few corpses. Indexing by entity number is convenient, and that is the whole argument for it.
+player_model_metadatas | = | Up to 128 models by hash. The code that picks a model only ever asks for two of them, so there is room to grow.
+ParsePlayerModelConfig | ? | A tag name with a typo silently becomes tag_bomb, and a missing joint leaves node 0 in use. Zero fps in a clip divides by zero. An error message in each case would save a modeler an evening.
+FindTag | = | For models without a config, tags are plain nodes with a fixed name. The TODO about the node's own transform means they sit without any offset for now.
+LoadPlayerModelMetadata | = | The ok = ok && chain stops at the first missing tag, so you fix them one message at a time. Calling all five first would list them together.
+PLAYER_SOUND_NAMES | + | The static_assert right below compares its length with the enum. A forgotten sound becomes a compile error, and I wish every table here had one.
+FindPlayerSounds | = | Folder plus name gives the hash, no file list needed. A model without one of the sounds is just silent there.
+InitPlayerModels | = | Takes every glb under players, with config or without. A nice open system, though two hard coded paths in GetPlayerModelMetadata are the only ones used.
+GetPlayerModelMetadata | ? | Jetpack gets one model and everybody else another, both paths in the code. The perk definition would be a better home for the name.
+CG_ResetPModels | = | Clears the animation state but leaves angles and muzzle transforms alone. The next snapshot overwrites those anyway.
+CG_OutlineScaleForDist | ? | Six fixed steps, so the outline visibly jumps as someone walks away. A straight line between the same points would look smoother and be shorter.
+CG_MoveFlagsToUpperAnimation | = | Maps weapons to five ways of holding them. New weapons fall through to the light weapon pose, a sensible default, though it means the Bat is held like a light gun.
+CG_MoveFlagsToLowerAnimation | ? | The duck branch can never run, because the code that sets the flag is commented out. Forward wins over sideways, so running diagonally looks like running straight.
+CG_GetBaseAnims | ? | Traces down for every player in each snapshot to see who is in the air, although movement state could simply be sent. Thresholds at 5 and 220 units separate stand, walk and run.
+GetAnimationTime | + | loop_from lets a clip play its intro once and then repeat only the tail. One extra float per clip, a good amount of control for the artist.
+CG_GetAnimationTimes | ? | The comment still has the name of an older function. It calculates a time for the head as well, and then only returns legs and torso.
+CG_PModel_ClearEventAnimations | = | Cuts off one shot animations when somebody teleports, so nobody arrives in mid reload. Leaves the base loop running.
+CG_PModel_AddAnimation | ? | Four ints in a row, with 0 meaning no change. Every call looks like entNum, 0, X, 0, and swapping legs and torso compiles without a word.
+CG_PModel_LeanAngles | ? | Leans into runs and turns with about a dozen loose numbers. Its axis comes from AnglesToAxis, where right is stored as left, so the signs only work by experiment.
+CG_UpdatePModelAnimations | = | Two lines behind a comment that explains why this waits for other entities. The comment is the valuable part.
+CG_UpdatePlayerModelEnt | = | Averages the velocity of the last three snapshots so the legs do not flicker between clips. Tests the teleported flag twice, before and after, for good reason.
+TagTransform | + | Works with and without an animated pose, so callers do not care which one they have. Reads exactly like the math it does.
+InverseNodeTransform | = | Puts the weapon's grip into the player's hand. If the weapon has no hand node it uses the identity, which places it by its origin instead.
+CG_DrawPlayer | ? | Pose, team color, outline, weapon, hat and mask in one function, with the draw config built twice. The muzzle is only updated when the player is drawn, so tracers can start from an old spot.
+@ cgame/cg_pmodels.h
+WeaponModelMetadata | = | Hashes for a model and six sounds. handpositionOrigin and handpositionAngles are never set or read since the hand node took over.
+GadgetModelMetadata | = | Same as the weapon one with fewer sounds. Keeping them apart avoids a pile of fields that gadgets do not have.
+animstate_t | = | Which clip and since when. Storing the start and not the progress means nothing has to be updated each frame.
+PlayerModelAnimationSet | = | Three ints, legs, torso and head. The enum of clips next to it has entries no code plays, kept because the order must match model.cfg.
+pmodel_animationstate_t | = | Playing clips plus pending ones. The pending step means an event can be set before the model is known to be visible.
+PlayerSound | = | Ten sounds, with Count at the end so arrays size themselves. Pain has four levels by remaining health, a Quake classic.
+PlayerModelMetadata | = | All that is known about a model in one struct: joints, tags, clips, sounds. Node numbers are bytes, so a skeleton is limited to 256 nodes.
+pmodel_t | = | Animation, angles and the muzzle position for one player. The last field is a cache for the effects code, which the name does not reveal.
+cg_viewweapon_t | ? | baseAnim and baseAnimStartTime are not used anywhere. Two transforms and one event animation are all that matters.
+
+unit:cgame/cg_wmodels | + | Names in, hashes out. Every weapon and gadget gets its model and sounds from a folder named after it, built once at start. There is nothing to register, so adding a weapon means adding files. A missing file is not reported here, you just hear nothing, which can cost some searching.
+@ cgame/cg_wmodels.cpp
+weapon_model_metadata | = | Indexed by weapon type, with the empty entry for no weapon filled in on purpose. That spares callers a special case.
+gadget_model_metadata | = | The gadget half, sized by its own enum. Static, and only read through one function, so its layout can change freely.
+BuildWeaponModelMetadata | + | Six paths by one pattern, which is why no weapon needs its own code here. The struct starts out uninitialized, so the two unused hand fields hold garbage.
+BuildGadgetModelMetadata | = | Uses the projectile as the model in the hand, so a grenade looks the same held and thrown. One model less to make.
+InitWeaponModels | = | Two loops with two different ways of writing the start index. Small, and the None entries are reset explicitly.
+GetWeaponModelMetadata | = | An array lookup with an assert. Returning a pointer to const keeps all changes inside this file.
+GetGadgetModelMetadata | = | The same accessor for gadgets. Together they are the only door to the tables, a good habit.
+GetEquippedItemRenderData | = | One version for entities and one for player states, because the two mark an active gadget differently. That difference deserves a comment.
+
+unit:cgame/cg_vweap | ? | The gun in your hands: placement, small procedural motions and recoil. It was recently moved into real world scale so it no longer pokes through walls, and a comment says so. The motions added on top were not converted, so gadgets, knife and bat drift in odd directions. Recoil is short, readable and feels thought through.
+@ cgame/cg_vweap.cpp
+SmoothStep | = | The textbook curve, local to this file. The renderer or math headers would be a better place, it is bound to be wanted elsewhere.
+EaseInQuadratic | = | Square with a friendlier name. Used once, for putting a weapon away.
+EaseOutQuadratic | ? | The 1 minus is commented out, so it runs from 1 down to 0, the opposite of what the name says. The callers count on that, so fixing one means fixing both.
+AddViewWeaponAnimations | ! | origin is in view space since the May 2026 change, but the offsets use the world axes in cg.view.axis. Raising a gadget or swinging the knife moves it a different way depending on where you look.
+CG_ViewWeapon_AddAnimation | = | Only for the player you are watching in first person. Stores the start time, so the clip can be sampled at any moment later.
+CG_CalcViewWeapon | ? | A model without a camera node prints a warning every frame and keeps the old transform. With a gadget in hand the warning even names the weapon, not the gadget.
+CG_AddViewWeapon | = | Plays the event clip if the model has one by that name, otherwise draws it at rest. The clip is never cleared, it just stays on its last frame.
+CG_AddRecoil | = | Random kick within a range per weapon, less when zoomed. Remembers where you aimed before the first shot, which is what makes the return feel right.
+SameSign | = | Counts zero as the same sign as anything. Fine for its only use, a trap for the next one.
+CG_Recoil | ? | Lets you fight the kick by moving the mouse, which feels good. It ends as soon as the pitch is back, so sideways drift just stops where it is. The first recovery_delta is thrown away.
+
+unit:cgame/cg_players | = | Three functions for player sounds. Every perk model can bring its own set, small players squeak and big ones rumble. The list of which sounds change pitch is written out as one long condition, which would be nicer as a flag beside the sound names.
+@ cgame/cg_players.cpp
+GetPlayerSound | = | Asserts that the model exists and then checks it again for public builds. Belt and suspenders, and it prints instead of crashing.
+CG_PlayerPitch | + | Pitch from the size of the model, so the midget perk sounds like one without extra recordings. Divides by the scale, so a scale of zero would be loud.
+CG_PlayerSound | ? | Seven comparisons decide which sounds follow body size. Jump, dash and smackdown are not among them, and I cannot tell if that is a choice.
+
+unit:cgame/cg_anim | + | A tiny tween helper: start, end, two times and a curve. Easy to reuse for any number that should glide, and the health bar proves that it works. Only two values use it so far, both kept as globals that survive a map change. TweenLinear is there for completeness and has no user.
+@ cgame/cg_anim.cpp
+Tween | + | Two values and two times, generic over the type. No callbacks, no manager, no update call. More code should be this modest.
+StartTween | = | Adds the duration in flicks by hand, although Time has an operator for that and the rest of the module uses it.
+TweenLerp | = | Applies an already curved x. Keeping the curve and the blend apart is why the versions below are two lines each.
+Ramp | = | Limits the top to 1 but not the bottom, and a tween of zero length would divide by zero. Neither happens with the two users here.
+TweenLinear | ? | Nobody calls it. As a template it costs nothing in the exe, but it is still one more thing to read.
+TweenSquareIn | = | Slow start, fast end. A good choice for the health bar: the lost part lingers for a moment and then drops away.
+TweenSquareOut | = | Fast start and soft landing, with the parabola flipped by hand. Used for sliding into spectating.
+IsChasing | = | Demos, spectators and yourself are all excluded in one line. The cgameActive test covers the moment before the first snapshot.
+chase_tween | ? | Global, not static, and not reset per map. The value it feeds, chasing, is calculated each frame and not read by the HUD anymore.
+health_tween | ? | Belongs to nobody in particular, so when you switch to another player the bar slides from the old player's health to the new one.
+CG_HandlePlayerTweens | = | Restarts from whatever is visible, so two quick hits blend into one drop. Full health skips the tween, which avoids a silly refill on respawn.

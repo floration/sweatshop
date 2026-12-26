@@ -1,0 +1,48 @@
+; client: c_demo
+sub:c_demo | ? | Recording is solid: metadata up front, compressed snapshots, and the browser reads details without opening whole files. Playback starts and runs, but every control on top of it is broken, because time moved to a new clock and only half of the code followed. Pause, jump and the 15 second buttons all need the same small round of fixes.
+
+unit:client/cl_demo | ? | A demo is just the server's messages played back through the normal parser, which is why so little code is needed. That idea is sound. The state around it is a set of statics, one of which (playing_demo_seek) is never switched off, and the pause and jump functions don't do what their buttons promise.
+@ client/cl_demo.cpp
+record_demo_context | = | File, compressor and buffers in one struct. file being NULL is the test for "not recording", so it's reset to zero after each stop.
+record_demo_game_time | = | Start of the recording, for the length in the metadata. Set when the first full snapshot arrives, not when you type the command.
+record_demo_utc_time | = | Date for the browser list. Read together with the game time, so the two always belong to the same moment.
+record_demo_waiting | = | True between the command and the first snapshot without a delta. Needed, a demo can't begin with a difference to something it doesn't have.
+record_demo_filename | = | Holds the name while waiting. Freed once recording starts but not set to NULL, safe only because the waiting flag guards it.
+playing_demo_metadata | = | Kept for the whole playback although only the size is used, and only at the start. Could be a local in CL_StartDemo.
+playing_demo_contents | = | The entire decompressed demo in memory. That makes jumping back a matter of setting readcount to 0. data being non-NULL means "playing".
+playing_demo_paused | ? | Toggled and shown correctly in the menu. The code that reads it freezes the wrong clock.
+playing_demo_seek | ? | Set true by the first jump and only cleared when another demo starts. The name reads like "a seek is running", in fact it means "has ever jumped".
+playing_demo_seek_time | + | Optional target time, picked up at the start of the next frame. Jumping from inside a menu callback would pull the ground from under it, so waiting is right.
+yolodemo | = | Allows demos from other game versions at your own risk. A good escape hatch, and the name sets expectations.
+CL_DemoPlaying | = | Asked all over the client. Derived from the data pointer, so it can't disagree with reality.
+CL_DemoPaused | = | Getter for the flag. The menu uses it for its label, CL_Frame for its attempt at stopping time.
+CL_DemoSeeking | = | True for the rest of the demo after the first jump. Callers use it to choose a soft reset over a full reload, where that happens to be what they want.
+CL_YoloDemo | = | Getter so the parser can decide whether a wrong version is a warning or the end.
+CL_DemoRecording | = | Counts waiting as recording, so typing record twice is refused. The only static one among these getters, used just here.
+CL_WriteDemoMessage | = | Called for each parsed message and returns right away when not recording. Cheap, and the parser needn't know.
+CL_DemoBaseline | ? | Waits for a complete snapshot, then opens the file. The result of StartRecordingDemo is ignored, so after a failure you only have the console line to tell you nothing is being recorded.
+CL_Record_f | + | Checks each reason not to record and gives each its own message. Asking the server for a full snapshot instead of waiting for one by chance is the right move.
+CL_StopRecording | = | Handles stopping before the first snapshot separately. The silent flag suppresses "Not recording a demo", since disconnect calls this every time.
+FreeDemoMetadata | = | Frees three texts and leaves the pointers as they were. Safe because ReadDemoMetadata clears the struct before anything else.
+CL_DemoCompleted | = | Frees and resets. Prints "Demo completed" even when you quit halfway, a white lie.
+CL_ReadDemoPackets | ? | Feeds messages until the snapshot clock is satisfied, neat. Running out of data returns false like an error does, so each demo that plays to its end says "malformed message from the server".
+CL_LatchedDemoJump | ! | Sets cls.game_time but not cls.gametime, which CL_ParseFrame uses for the clock offset. After a forward jump the clock leaps ahead again every frame and the demo races to its end. Jumping back stalls instead.
+CL_StartDemo | = | Accepts a name in the demos folder or a full path, extension optional. Checks metadata before decompressing. defer keeps all the early exits tidy.
+CL_PlayDemo_f | = | Argument check plus one call. The usage text fits.
+CL_YoloDemo_f | = | Same as CL_PlayDemo_f with true. Its usage text says "demo", copied along with the rest.
+CL_PauseDemo_f | ! | Flips the flag, but CL_Frame has already advanced cls.game_time by then, and that is the clock that fires snapshots. "Paused" demos keep playing in the background.
+CL_DemoJump_f | ! | Finds the + or - but then parses the text with the sign still on it, and SpanToSigned accepts neither. Every relative jump prints the usage text, including both 15 second buttons in the demo menu.
+
+unit:client/demo_browser | + | Lists the demos folder at once and fills in server, map and date over the next frames, two milliseconds at a time. Opening the page with hundreds of demos stays smooth without a thread. Putting the metadata at the start of the file was the decision that made this possible.
+@ client/demo_browser.cpp
+demos | = | The list in memory, rebuilt each time the page opens. No cache file that could go stale.
+metadata_load_cursor | + | A single index is all the state the gradual loading needs. Reset with the list, so it can't point into an old one.
+InitDemoBrowser | = | Only prepares the array. Nothing is read from disk until someone opens the page.
+ClearDemos | = | Paths are the only separately allocated part, everything else sits inside the entries.
+ShutdownDemoBrowser | = | Clear, then release the array. Nothing that needs a comment.
+GetDemoBrowserEntries | = | A const view for the menu. Entries fill in while being drawn, and the menu copes with empty fields.
+ReadFirst1kBytes | = | Enough for the header today, and the TODO knows it's a guess. The header states its own size, so reading twice would remove the guess.
+DemoBrowserFrame | + | Works until 2 ms are used up, then waits for the next frame. A time budget instead of a fixed count adapts to slow disks. Always does at least one file.
+RefreshDemoBrowser | ? | Sorts in descending order by negating a less-than, which makes equal items count as smaller than each other. Paths are unique so it works, swapping a and b would be correct as well.
+@ client/demo_browser.h
+DemoBrowserEntry | = | Fixed text fields filled in later, have_details says whether that worked. The menu never looks at the flag, unreadable demos just show blanks.

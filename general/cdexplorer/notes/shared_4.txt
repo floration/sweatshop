@@ -1,0 +1,98 @@
+; shared: collision, traces, map format (sub:h_coll)
+unit:gameshared/collision | ? | The layer between entities and geometry: which shape an entity has, how to sweep something against it, how to load brushes out of a GLB. Client and server share every line, exactly right for prediction. It also collects the module's open TODOs: rotated map models, points, a self-described hacky overlap test. The loader is strict about bad models and tells the artist which mesh is wrong.
+@ gameshared/collision.cpp
+CollisionModelAABB | + | Fills type and union member together so they can't disagree. A pity the other five kinds have no such helper, everyone sets those by hand.
+DeleteGLTFCollisionData | = | Three frees, one per array. Used on shutdown and when a model is hot reloaded, so reloading a file fifty times doesn't leak.
+InitCollisionModelStorage | = | Clears only the hash tables, because their sizes double as the array counts. Nothing else needs touching, as long as everybody remembers that trick.
+ShutdownCollisionModelStorage | = | Frees the model arrays and leaves maps alone, since map data belongs to whoever loaded the file. That ownership rule is nowhere to be read.
+IsConvex | + | Rejects concave brushes at load time and names the guilty node, instead of letting players fall through the floor later. 0.1 units of slack forgives exporters.
+AccessorToSpan | ? | Copied word for word from the renderer's gltf.cpp. It ignores strides that are wider than the element, which holds for files from one exporter and breaks with another's.
+PlaneFrom3Points | = | Returns false for a face without area instead of dividing by nothing. The caller passes the corners as a, c, b to get the winding right, which looks like a typo and isn't.
+LoadGLBBuffers | + | Its comment says exactly how it differs from cgltf_load_buffers: no loading from URIs. A model file that can't make the game open other files is a good default.
+LoadGLTFCollisionData | ! | The model's bounds come from just two transformed corners of each mesh. Turn a node by 45 degrees in Blender and the box collapses to a sliver, so with more than one brush SweptShapeVsGLTF rejects rays that should hit.
+GLTFBounds | ? | Transforms every vertex each time it is asked, and it is asked each time such an entity is linked. The 8 corners of the stored bounds would be cheaper, once those bounds are right.
+FindGLTFSharedCollisionData | = | Hash lookup that may return NULL, and all callers check. The pointer goes into a fixed array, so it stays valid across later loads.
+FillMapModelsHashtable | = | Rebuilds the entire submodel table whenever a map loads. Wasteful and impossible to get wrong, a fair trade for something that happens once per map.
+LoadMapCollisionData | ? | Stores spans into the map file without owning it, so the file must outlive this storage. Reloading a map under the same name replaces the slot, which is what makes hot reload work.
+FindMapSharedCollisionData | = | Same three lines as its siblings with another table. A template could merge them, though it would be harder to read than the copies.
+FindMapSubModelCollisionData | = | Finds "*3" style brush models by a hash of map name plus suffix. A Quake naming habit, hashed so that several loaded maps never collide.
+EntityCollisionModel | = | An override wins, then a GLTF, then a map model, otherwise a point. Two hash lookups per call, and callers tend to ask again a line later instead of passing the answer on.
+EntityBounds | ? | Repeats the type dispatch by hand and allows only point and box at the end. A sphere or capsule override would trip the Assert, or be read as a box in a public build. GLTF models are rotated here, map models are not.
+EntitySolidity | ? | Tests map_model == NULL right after taking the address of an array element, which is never NULL. The useful check happened two lines earlier.
+MakeMissedTrace | = | fraction 1, ent -1, end point at full length. Having one function for "nothing there" means no trace result is ever half filled.
+MakeTrace | ? | Steps the end point back by 1/32 so things don't stick together, but leaves fraction alone. A trace can say GotSomewhere and end where it began. The tests in gs_pmove.cpp complain about the same thing.
+TraceVsEnt | ? | The TODO with nine exclamation marks is right: angles are ignored for boxes and map models, so a turned door is solid where it used to be. Sphere and capsule hits come back without a normal.
+EntityOverlap | ? | Labeled "super hacky" by its author: it sorts the pair by enum order so that the simple shape comes first. The first box is used unscaled although EntityBounds would scale it.
+@ gameshared/collision.h
+GLTFCollisionBrush | = | Index ranges into shared plane and vertex arrays instead of pointers. Compact, easy to free, and a full u32 per index where map brushes only got 16 bits.
+GLTFCollisionData | = | broadphase_solidity is the OR of all brushes, so most queries end after one AND. A cheap trick that pays for itself with every trace.
+MapSubModelCollisionData | = | Map hash plus index, so finding a door's geometry takes two table lookups. It survives a map reload because nothing in here is a pointer.
+MapSharedCollisionData | = | MapData by value, which looks heavy but is only a dozen spans. The name says shared, and it is, though it doesn't own a byte.
+CollisionModelStorage | ? | Fixed arrays for 4096 models and 128 maps, tables at half load. No allocation and no pointers to go stale. Maps are checked against their limit when added, GLTF models are not.
+SpatialHashBounds | = | Six cell coordinates, both ends included. x1, x2, y1, y2 and so on reads like a drawing exercise, but the loops over it are clear.
+SpatialHashPrimitive | = | Remembers which cells an entity went into, so taking it out needs no knowledge of its old position. That is what keeps moving entities safe.
+SpatialHashCell | + | One bit per entity, 1024 bits per cell. Merging cells is an OR, duplicates vanish by themselves, and no lists have to be allocated. A good fit for a hard entity limit.
+SpatialHashGrid | = | 4096 cells of 128 bytes, half a megabyte flat. The server copies it for every frame of lag compensation history, which memcpy does without complaint but the cache will notice.
+@ gameshared/q_collision.h
+SolidBits | ? | Solid_MaskGenerator at the end lets the compiler work out "everything", which is clever. The comment asks for the eight team bits to go away. Fifteen of sixteen bits are taken, so the next idea needs a bigger type.
+trace_t | + | HitSomething, HitNothing, GotSomewhere and GotNowhere make movement code read like sentences, and nobody has to remember what fraction == 0 meant. The nicest four one-liners of the module.
+unit:gameshared/intersection_tests | + | The geometry kernel, and the most professional file in the module. Sources are cited (PBR, Real-Time Collision Detection), parallel rays get their own branch, and one Shape type covers rays and boxes. Sphere and capsule paths have mistakes that no one can see yet because nothing uses them. No tests here except those that come in through the player movement.
+@ gameshared/intersection_tests.cpp
+MakeRayOriginDirection | = | Precomputes the inverse direction and stores 0 for parallel axes instead of infinity. Every user then must test direction first, and they do.
+MakeRayStartEnd | = | Computes the length twice, once inside SafeNormalize. A zero length ray gets a zero direction, and the callees treat that as an overlap test. A good meaning for it.
+Gamma | + | The rounding error bound from the PBR book, with a comment that says so. Much better than sprinkling 0.0001f until the holes in the wall are gone.
+Contains | = | Edges count as inside. RayVsAABB says no to the same point when a moving ray runs along that edge, so touching means two things depending on the length.
+RayVsAABB | + | The slab test with the conservative far * ( 1 + 2 Gamma( 3 ) ) that keeps rays from slipping through edges. Normals come along for free. Start inside and the normal is zero, which means "stuck" upstream.
+RayVsSphere | = | Textbook version with the inside case handled. t is the distance directly since the ray direction is a unit vector. Waiting for its first customer.
+RayVsCapsule | ! | t is scaled to a distance before y = md + t * nd, but nd already contains the ray length. Unless a ray is 1 unit long, hits on the tube can be taken for cap hits. No capsule colliders exist yet, so it lies in wait.
+MinkowskiSum | = | Grows the target by the moving shape, so a box sweep becomes a ray test. The standard trick, with one overload per shape and a dispatcher.
+Support | ? | The box version adds Dot( center, dir ), the sphere version subtracts it. One of them is wrong for a shape off its origin, and that is the sphere. ShapeType_Sphere is never created, so nobody noticed.
+AxialSupport | = | Support along an axis without the dot products, since the tree walk asks this at every node. Here box and sphere do agree on the sign.
+SweptShapeVsPlane | + | Clips an enter and a leave time against one plane. Everything convex in this game is built out of this one small function, brushes from maps and from models alike.
+SweptShapeVsMapBrush | = | Bounds first, planes after. The box doubles as the six bevel planes, so sharp corners don't grow spikes when a player box is swept against them.
+SweptShapeVsMapLeaf | = | Tests every brush of a leaf. A large brush that sits in many leaves gets tested again in each of them, since nothing marks it as done.
+KDTreeTraversalWork | = | A node and the stretch of the ray that lies in it. Sixteen bytes on a small fixed stack, about as light as it gets.
+SweptShapeVsMapModel | ? | Iterative tree walk that shifts the split planes by the shape's size, neatly done. It never compares pending nodes with the best hit so far, so a shot into a nearby wall still visits everything behind it.
+MakeNormal | = | Makes a unit vector from axis and sign. RayVsAABB does the same job with a constant table and a TODO, so one of the two could go.
+SweptAABBVsAABB | ? | Straight from the book, but it returns t from 0 to 1 while all others return a distance, and a caller patches that with a TODO. The last if of the loop is indented as if it stood outside.
+SweptShapeVsGLTFBrush | + | Adds the axis planes a mesh doesn't have, or boxes would catch on slanted edges. Most hobby engines miss this. Planes are transformed again for each trace, and normals would tilt wrongly under uneven scaling.
+SweptShapeVsGLTF | = | Skips the bounds test for a single brush, where it would cost as much as the real one. Correct reasoning, though the bounds it trusts are not always correct.
+@ gameshared/intersection_tests.h
+ShapeType | ? | Lists Capsule, but none of the switches in the .cpp handle it. Sweep a capsule and you reach Assert( false ), or silently a zero radius in a public build.
+Shape | = | Union with a tag, so one sweep function serves bullets and players. Ray carries no data at all, a nice way to say "size zero".
+Intersection | = | Distance, normal, solidity. It doesn't tell which brush was hit, so tools and debug views can only show the point and not the culprit.
+Ray | = | Start, unit direction, length and the stored inverse. Splitting the length off means t is in world units all through the file, with one exception that has its own TODO.
+unit:gameshared/spatial_hash_grid | ? | Broadphase with 64 unit columns hashed into 4096 buckets of bitsets. Overlaps by hash collision only cost extra candidates, never wrong answers, so it is robust by design. The weak spot is a long diagonal trace: it asks for the box around the ray, which can be thousands of cells for a line that crosses a hundred.
+@ gameshared/spatial_hash_grid.cpp
+GetCellHash | = | Three chained Hash64 calls for three integers, in the innermost loop of every trace. A multiply and xor would spread them well enough and cost a fraction.
+GetSpatialHashBounds | ? | Casting to s32 rounds towards zero, so the cells around the origin are twice as wide as the rest. Padding the upper end by one hides it at the price of extra cells for everybody.
+TraverseSpatialHashGridGeneric | ? | Visits each cell of the box around the query, so a sniper shot across the map hashes thousands of cells, wraps around the table, and collects nearly everyone. Always putting the world first is a neat convention.
+TraverseSpatialHashGrid | = | Two overloads over one template with a bool. The version with two grids merges now and then, so lag compensated traces find players at both positions.
+UnlinkEntity | = | Walks the cells noted down when the entity was linked. The slot is zeroed first, so unlinking twice does no harm.
+LinkEntity | ? | Always unlinks and links again, even if a player moved two units and stays in the same cells. Comparing the new cell range with the stored one would skip most of that work.
+ClearSpatialHashGrid | ? | Wipes the cells and not the primitives, so stored bounds and solidity survive. Harmless because empty cells never lead to them, but half cleared is a strange state to leave things in.
+unit:gameshared/cdmap | + | A map format that needs no parsing: a header, a table of sections, and arrays you point into. Loading is a handful of size checks. The format carries the source of the map with it, so old maps can be recompiled years later, and a static_assert guards that promise. Few engines think that far ahead.
+@ gameshared/cdmap.cpp
+DecodeMapSection | + | One template turns any section into a typed span. No copying, no loop, and adding a section type is one more line in the caller. This is how a binary format should feel.
+DecodeMap | = | A version mismatch gets its own result, so the player reads "wrong version" instead of "broken file". The row of ok = ok && lines is wordy and hard to get wrong.
+GetWorldspawnKey | = | Linear search through the first entity's keys. The older ParseWorldspawnKey in q_shared.cpp does the same job on text and could retire.
+@ gameshared/cdmap.h
+MapSectionType | = | The section numbers are the file format, so their order is frozen. Source comes first, which the static_assert further down relies on.
+MapSection | = | Offset and size as u32, so a map stops at 4 GB. A comfortable limit for a game that ships its maps over a home connection.
+MapHeader | + | The static_assert that the source section never moves, with the reason in a comment, is the best line in this header. It is a promise to future maintainers which the compiler enforces.
+MapEntity | = | A range of key values, nothing typed. The game parses strings at spawn time, so new entity classes don't touch the map format.
+MapEntityKeyValue | = | The value directly follows the key in the text blob, so one offset and two sizes will do. Saves four bytes and nobody has to know.
+MapModel | = | Bounds, tree root and mesh range for each brush model. Door and world have the same type, so the same trace code handles both.
+MapKDTreeNode | + | Eight bytes per node, with axis or leaf mark in two bits and the first child always next to its parent. The layout from the PBR book, and a static_assert keeps it that size.
+MapBrush | ? | first_plane is u16, so a map ends at 65535 brush planes. The compiler checks it with a checked_cast, which an ambitious mapper will meet as an unfriendly message.
+MapMesh | = | Material as a raw u64 and not as StringHash, so the file layout doesn't depend on a class. There are no bounds per mesh, only per model, so finer culling would need a new format version.
+MapVertex | = | Normal and uv only, positions live in their own array. That split makes depth and shadow passes read less memory. Someone has written renderers before.
+MapData | = | Twelve spans into the loaded file. Copying it is cheap and copying it is also dangerous, because nothing in the type says who keeps the bytes alive.
+DecodeMapResult | = | Three outcomes, two of them distinct failures. A bool would have been enough for the code but not for the person reading the message.
+unit:gameshared/editor_materials | = | The dictionary between material names in the map editor and what is solid. Map compiler, renderer and collision all ask the same table, so a clip brush can't mean different things to different tools. Ten rows and a linear search, no more than the job needs, and mappers can be pointed at this file as documentation.
+@ gameshared/editor_materials.cpp
+editor_materials | = | bang_wall and wallbangable have the same bits and differ only in visibility, and the comment explains why both exist. "trigger" is solid to everything, which sounds wrong until you know how triggers are found.
+FindEditorMaterial | = | Ten hash compares at worst. The names are hashed at compile time, so this stays cheaper than any table that would replace it.
+@ gameshared/editor_materials.h
+EditorMaterial | = | Name, visible or not, solidity. The bool in the middle makes the table rows a little cryptic, { "ladder", false, ... } could mean anything at first sight.
+sub:h_coll | = | Two brush worlds, compiled maps and GLB models, behind one trace function that both sides of the network call. The map format and the sweep code are clean and well sourced. The entity layer on top is where it frays: unfinished cases left as TODOs, bounds that fail for rotated nodes, and a broadphase that is generous with cells on long traces. Good bones, some missing joints.

@@ -351,6 +351,10 @@ if (problems.length) { console.log(problems.slice(0, 40).join('\n')); process.ex
 const pct = (o) => (100 * o[0] / Math.max(1, o[0] + o[1])).toFixed(1) + '%';
 console.log('still qfusion:', pct(mods.reduce((s, m) => [s[0] + m.o[0], s[1] + m.o[1]], [0, 0])), mods.filter((m) => m.o[0] + m.o[1]).map((m) => m.id + ' ' + pct(m.o)).join(', '));
 
+// ---------- review notes ----------
+require('./notes').pinNotes(nodes, files, OUT, problem);
+if (problems.length) { console.log(problems.slice(0, 60).join('\n')); process.exit(1); }
+
 // ---------- output ----------
 const KK = ['mod', 'sub', 'unit', 'func', 'type', 'data', 'file'];
 const EK = ['call', 'ref', 'type', 'data', 'include', 'asset', 'link'];
@@ -368,6 +372,7 @@ const data = {
     if (n.k === 'file') { x.ext = n.x; x.size = n.size; x.paths = n.paths; }
     if (n.s && n.s.sub) x.sub = n.s.sub;
     if (n.o && n.o[0] + n.o[1]) x.o = n.o;
+    if (n.note) x.t = n.note;
     return [KK.indexOf(n.k), n.p == null ? -1 : n.p, n.n, R(n.X), R(n.Y), R(n.w), R(n.h), R(n.head || 0), n.d || '', n.f == null ? -1 : n.f, n.a || 0, n.b || 0, Object.keys(x).length ? x : 0];
   }),
   e: [...edges.values()].map((e) => [e[0], e[1], EK.indexOf(e[2]), e[3], lab(e[4])]),

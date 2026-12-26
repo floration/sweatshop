@@ -1,0 +1,119 @@
+; tools: t_map, t_other
+sub:t_map | = | The map compiler, from text file to game map in about 1500 lines, with no lightmaps or visibility pass to wait for. The brush geometry and the kd-tree are the strong half. The weak half is manners: parse errors give no line number, very shallow ramps lose their slope, and maps saved from TrenchBroom lose all texture alignment. Good bones, a few sharp edges for mappers.
+
+unit:tools/dieselmap/dieselmap | = | Turns brushes into triangles and a collision tree. Clear steps, each a function you can read alone, and the output is plain arrays the game can use directly. The author measured things: one meshopt pass is commented out as too slow. The same planes and hulls are computed twice, once for drawing and once for collision, which is simple but doubles the slowest part. Failed writes still exit with 0.
+@ tools/dieselmap/dieselmap.cpp
+LogDebugInstructions | + | Tells the mapper which menu jumps to a broken brush, for both editors, and only once. More helpful than most commercial tools.
+InterleavedMapVertex | = | Position, normal, uv together, because meshopt wants to compare whole vertices. Split apart again later when written out.
+VectorToSpan | = | Glue between std::vector and the engine's own spans. Only needed because this tool is the odd one out in using std::vector.
+CompiledMesh | = | One material's triangles. Used per face first and then per material, so a small map makes thousands of tiny vectors on the way.
+CompiledKDTree | = | Holds one entity's whole collision model. Indices are local and get shifted later, which keeps the builder simple.
+CompiledEntity | = | Everything about one entity before flattening. Copied by value into the list, vectors included; a move would do.
+PlaneFrom3Points | + | Refuses points on one line instead of returning a broken normal. The caller reports that as "non-planar face", which is not quite what is wrong.
+Intersect3Planes | ? | The 0.001 cutoff is absolute, so faces that meet at a very shallow angle count as parallel and lose their shared corner. That is one way to get the "map will have a hole" message.
+ULP | = | Distance to the next float by adding 1 to the bits. A classic, and it lets the tolerance grow with the coordinates.
+PointInsideBrush | + | The tolerance comes from counting float operations and was fuzzed, instead of a guessed 0.01. This is how every geometry epsilon should be justified.
+ProjectFaceVert | = | Flattens a corner to 2D for sorting by angle. Not worth a function on its own, but the name helps.
+BrushFaceToHull | = | Tries all plane pairs and tests each point, cubic in face count but capped at 32 faces. Corners shared by four or more planes appear several times and give zero-size triangles, which only waste indices.
+PlaneAndUVProjection | ? | Nothing uses this struct. Looks like the plan was to carry the uv matrix along with the plane.
+CreateQ3FaceBasis | = | Copies the editor's axis rule, epsilon included, so textures line up with what the mapper saw. Naming the editor function in the comment is the important part.
+BrushToCompiledMeshes | ? | Pushes corners below -1024 down to -999999 to fake a bottomless void. Straight walls are fine; a slanted face crossing that height gets bent. The number has a partner in fog.hlsl that nobody mentions.
+CandidatePlane | = | One side of a brush along an axis. start_edge as a bool reads better than the two-value enum in the book.
+CandidatePlanes | = | Three sorted lists, one per axis. Sorting once and filtering while going down is what keeps the build fast.
+MaxAxis | = | Longest side, with ties going to the later axis. Small helper, no traps.
+SurfaceArea | = | The number the whole tree quality rests on. Correct for any real box; an inside-out one would give garbage without a word.
+BuildCandidatePlanes | + | Sorts all edges once at the root. Placing end edges before start edges at the same spot means a cut between two touching brushes puts each on one side only.
+SplitBounds | = | Cuts a box in two. Out parameters where a pair would be tidier, but clear.
+MakeLeaf | = | Casts the brush count to 16 bits although the field has 30. It would only matter for a leaf with more than 65535 brushes, so it works as a sanity check.
+BuildKDTreeRecursive | ? | From the book, but without its check that a split beats a plain leaf, so it keeps cutting until the depth runs out. candidate_planes is also copied on every call, and two lines at the end assign vectors to themselves.
+BuildKDTree | = | The depth limit 8 + 1.3 log2( n ) is the book's formula too. It is the only brake on the recursion, so it does more work here than there.
+MergeMeshes | = | Joins faces with one material and shifts the indices. Loops with push_back where a reserve would save most of the copying.
+GenerateRenderGeometry | = | Sorts faces by material, merges, removes double vertices. The dummy mesh at the end is a neat way to flush the last group. optimizeOverdraw wants cache-ordered input, which is skipped here, so that pass may do little.
+IsNearlyAxial | ! | With the default 0.001, any normal within about 2.5 degrees of an axis counts as straight, and collision swaps that plane for a box side. A very shallow ramp looks sloped but is walked on as a flat block.
+GenerateCollisionGeometry | ? | Mixed materials get a warning, and then whichever face came last decides what the brush blocks. An invisible brush that is too thin to have corners gets an empty box here and no message at all.
+WriteFileOrComplain | ? | Complains, and that is all: nobody checks, and main still returns 0. A build script or editor sees success when the disk is full or the file is locked.
+section_names | + | Labels for the size report, with a static assert that the list matches the enum. Nobody can add a section and forget the name.
+Pack | + | Asserts that sections come in order of falling alignment, so no padding is ever needed and the game can point straight into the file. Also prints each size, which mappers will like.
+WriteCDMap | + | Zeroes the header first so the padding is the same every time, and stores the map source inside the file, so an old map can always be compiled again. Excellent decision.
+WriteObj | = | A plain text export with only the world's own geometry. Shares the normals index with the position, and the comment covers the axis flip that everyone gets wrong.
+GetKey | = | A linear search over at most 16 keys, returning an empty span when missing. No need for more.
+SetKey | ? | Does nothing when the key does not exist. Safe for its one caller, which checked first, but not what the name promises.
+ParseArg | ? | Ors flags into its outputs, which would suit a loop. It is called once by hand instead, and that is where the argument handling goes wrong.
+main | ! | first_plane is 16 bits and the shift into the shared list is unchecked. Past 65535 planes in total, doors and lifts wrap around and collide with the wrong ones. With two flags the first is ignored too.
+
+unit:tools/dieselmap/parsing | ? | A hand made parser combinator library plus two map formats. Every step passes failure along as a null span, so the grammar reads almost like the file format. The price is error reporting: any typo, a 17th key or a 33rd face ends in "Can't parse the map" and nothing more. The line numbers are already there, they are just not used for this.
+@ tools/dieselmap/parsing.cpp
+ParseRange | = | One character between two limits. Fails on empty input, so the bigger parsers need no length checks.
+ParseSet | = | One character out of a list. Linear search, which for four kinds of whitespace is the fastest way anyway.
+ParseNotSet | = | The opposite of ParseSet, and it also fails at the end of the text. That is why an unclosed quote stops instead of running on.
+Capture | ? | The float version knows a minus, digits and a dot, but no exponent. An editor that writes 1e-05 for a tiny texture offset would make the whole map fail to parse.
+ParseOr | = | First parser that works wins, with two or three choices. Written out twice instead of variadic, which is easier to debug.
+ParseOptional | = | Failure becomes "nothing read". The key building block for flags that only some editors write.
+ParseNOrMore | = | Would loop forever if a parser succeeds without moving forward. None of the ones passed to it do, so it holds.
+CaptureNOrMore | = | ParseNOrMore with results. Copies each entity into the vector, brushes and all; a move is one word away.
+ParseUpToN | ? | A full list turns into a plain parse failure. So a brush with 33 faces or an entity with 17 keys gives the same message as a missing bracket.
+SkipWhitespace | = | Runs before every token. All those small lambdas vanish in an optimized build.
+SkipLiteral | = | An exact prefix match and nothing clever. Does not check what follows, so "0" also matches the start of "0123".
+SkipToken | = | Whitespace, then the literal. With a null input it stays null, which is what makes the long chains below safe.
+ParseWord | = | Everything up to the next space. Material names with spaces would break, but the format does not allow them.
+ParseNOrMoreDigits | = | Used for both sides of a decimal point, with 1 or 0 as the minimum. Tidy.
+ParseFloat | = | Leading space, then Capture. The real work and the missing exponent are over there.
+ParseVec3 | = | Bracket, three numbers, bracket. Reads like the format it parses, which is the point of this style.
+ParsePlane | = | Three points per face, as every Quake editor since 1996 writes them. Keeps the raw points for the caller to judge.
+SkipFlags | ? | Accepts 0 or one known detail bit and fails on everything else. Good if it means "we do not support this", bad that the mapper is not told so.
+ParseMaterial | = | Hashes the name at once and puts back the textures/ prefix that editors strip. The name is lost, so later warnings cannot say which material it was.
+ParseQ1Face | ! | Reads offset, angle and scale and throws them away, leaving a zero uv matrix. TrenchBroom is configured for exactly this format, so maps from it have uv 0,0 on every vertex and each textured face shows a single color.
+ParseQ1Brush | = | At least four faces, else it is not a brush and the next format gets a try. A sensible minimum, since that is the simplest solid.
+ParseQ3Face | + | The texture matrix goes straight into a transform, no angles to undo. This is the better of the two formats and the code shows why.
+ParseQ3Brush | = | Two brackets deep, because the format wraps a brushDef. Simple once you have seen a file.
+ParsePatch | = | Reads curved patches completely, only for main to say they are not supported. At least the map still loads. Too many control points stops the program without a line number.
+ParseQuoted | = | Handles escaped quotes and backslashes while reading, but keeps the backslashes in the value. Fine, as nobody needs quotes in a key.
+ParseKeyValue | = | Two quoted strings. Line breaks inside quotes are allowed, which matches the editors.
+ParseEntity | = | Keys first, then brushes and patches in any order. A 20 KB patch sits on the stack in every round, also for plain brushes.
+ParseComment | = | From two slashes to the end of the line. It has no idea whether it is inside quotes, which is its caller's problem.
+StripComments | ? | Blanks out anything after two slashes, also inside a quoted value. A web address in a map's author key eats its closing quote and the map no longer parses.
+LineNumber | + | Binary search in a list of line breaks made once. Cheap enough to give every brush its line, which the error messages rely on.
+ParseEntities | ? | Assigns a line number to every brush, and then fails with a bare "Can't parse the map". Remembering the furthest point reached would turn that into the one line a mapper needs.
+@ tools/dieselmap/parsing.h
+ParsedKeyValue | = | Two spans into the source text, no copies. Works because main keeps the file in memory to the end.
+ParsedBrushFace | = | Raw points, material hash, texture matrix. Keeping points and not a plane means the renderer and the collision code redo the same math.
+ParsedBrush | = | Room for 32 faces inside, about 3 KB each, used or not. A map with ten thousand brushes takes 30 MB, which a compile tool can afford.
+ParsedControlPoint | = | Position and uv for patches the tool then skips. Cheap to keep until someone writes the curve code.
+ParsedPatch | = | 1024 points in a fixed array, so 20 KB per patch and per copy. Heavy for data nobody uses yet.
+ParsedEntity | ? | 16 keys is tight for a heavily scripted entity, and going over it kills the parse. model_id is never read or written.
+
+sub:t_other | = | Offline helpers for fonts and sprites, each one file with a main. They do the slow work once so the game ships small files: distance fields for text, BC4 for alpha sprites. Written for the team itself: little input checking, and failures are not always reported. Half of the font tool is an unfinished replacement for its own library, switched off.
+
+unit:tools/dieselfont/dieselfont | = | Bakes a font into one 2048 by 1024 distance field image. The result is great for the size. The working part is main plus 50 lines; the other half is a disabled attempt to replace msdfgen. Comments like "no idea why the translation needs to be * 0.5f" are honest and a bit worrying, and rightly so: that factor only holds for fonts with 2048 units per em.
+@ tools/dieselfont/dieselfont.cpp
+Point | = | Divides font units by 64. main has to undo it with stb_to_shape_units, a second 64 in another place. One shared constant would tie them together.
+STBShapeToMSDFShape | + | Skips edges of zero length, which are known to upset the library, and says where that check came from. Cubic outlines stop with "TTF only", so most .otf files are out.
+GlyphContours | ? | Data for the home made generator, inside an #if 0. Never compiled, so nobody knows if it still would.
+Point2 | ? | The Vec2 version of Point, in the disabled block. Kept only by its neighbors.
+STBShapeToDiesel | ? | Turns lines into curves with the control point in the middle. That gives DistanceToBezier a divide by zero for every straight edge, probably one reason this path was parked.
+CosAcosDiv3 | ? | A polynomial that avoids two trig calls, copied from a shader site. In an offline tool nobody needs that speed.
+Sign | ? | Returns 0 for 0, unlike copysign. Written twice, once per type, in the disabled block.
+Cross | ? | The 2D cross product, one line. Part of the parked generator like the ones around it.
+Abs | ? | Per component absolute value. The shader original has this built in, so porting meant writing it.
+Pow | ? | Only ever called with one third, so cbrtf would do and would also take negative numbers.
+Clamp | ? | A Vec3 clamp for picking curve parameters. Same status as the rest: dead code.
+DistanceToBezier | ? | A respectable port of a famous formula, with the ends extended as lines. It breaks for straight segments because kk is 1 / 0, and it sits in an #if 0 with two more #if 0 inside.
+CopySpan2DFlipY | = | Flips rows while copying, since the library counts from the bottom and images from the top. The size check up front is good.
+main | ! | The mystery * 0.5f is 1024 / unitsPerEm, so it only suits fonts with 2048 units per em. One with 1000, which is common, gets its glyphs shifted and cut off. The range also stops short of 0xff.
+
+unit:tools/dieselfont/font_metadata | = | The contract between the font tool and the game, shared as one header so both sides always agree. 256 glyph slots cover Western Europe and nothing else, so Polish, Russian or Korean names show as question marks. For a game with an international crowd that is the first thing to outgrow.
+@ tools/dieselfont/font_metadata.h
+FontMetadata | = | A flat table indexed by character code, the fastest lookup there is. No kerning pairs, so big titles need a kind eye.
+Serialize | = | Field order here is the file format, and there is no version number. Changing it means baking all fonts again, which takes seconds.
+
+unit:tools/bc4/bc4 | = | Turns the alpha of a PNG into a compressed one-channel texture with mips. Does one job in 150 lines, and builds every mip from the full image, which is better than chaining them. It is picky about its input without saying so: sizes that are not a multiple of 4 fail an assert, and a PNG without alpha quietly gives you its blue channel.
+@ tools/bc4/bc4.cpp
+BlockFormatMipLevels | ? | Stops when the short side falls under 4, so there are no partial blocks. An image smaller than 4 pixels gets zero levels and an empty file.
+MipDims | = | Halves and never goes below 1. The floor cannot be reached here because the level count stops earlier.
+MipSize | = | Reuses its own parameters as outputs, which takes a second look. Correct.
+Compress | = | Highest zstd level, slow to pack and fast to unpack. Fits something that is built once and loaded by everyone.
+main | ? | Takes the last channel as alpha, whatever the PNG has. A 30 by 30 image leaves its last pixels out and stops at an assert that does not mention image size. A check at the top would fix both.
+
+unit:tools/tools | = | The engine's Fatal wants a ShowErrorMessage. The Windows game opens a message box for it, the command line tools print. This file is that one difference, linked into every tool. A clean way to keep window code out of a font converter.
+@ tools/tools.cpp
+ShowErrorMessage | = | Prints to stdout, not stderr, so errors land in the same stream as progress. Minor, unless someone pipes the output.

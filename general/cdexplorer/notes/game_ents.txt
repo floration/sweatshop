@@ -1,0 +1,97 @@
+; doors, trains, triggers and other map things
+unit:game/g_func | ? | Doors, rotators and trains, old Quake 2 code put on top of a new idea: position as a formula of time, so clients draw movers perfectly. The two halves do not quite agree yet. The old code still pauses and pushes by velocity, the formula does not care, and stopped movers keep their humming sound. Doors work well in play, trains are where it creaks.
+@ game/g_func.cpp
+G_AssignMoverSounds | + | Three sounds with a map override and a default each. Short, and it saves the same three lines in every spawn function.
+Move_UpdateLinearVelocity | ! | The position follows the clock, and the clock does not stop when something is in the way. A train with BLOCK_STOPS that a player holds up for two seconds jumps ahead by two seconds of travel once it is free.
+Move_Done | = | Calls the end function, then the stop callback. The commented line at the bottom shows somebody was unsure about switching the linear movement off here.
+Move_Watch | = | Looks at the clock every frame until the time is up, although the end was known at the start. One nextThink would do, but this version is hard to get wrong.
+Move_Begin | = | Direction, speed, clock, go. It still sets a velocity next to the formula, the old and the new way side by side.
+Move_Calc | = | Starts at once if the mover itself is thinking, otherwise next frame. A subtle rule inherited from Quake, and still without a word of explanation.
+door_hit_top | = | Waits, then closes, unless it is a toggle door or the wait is negative. The three cases read in the order you would think of them.
+door_hit_bottom | ? | Sets the state and nothing else. The looping move sound is never cleared, so a door that was given a noise key keeps humming after its first trip.
+door_go_down | ? | Plays the sound called sound_end when the door begins to close, not when it is shut. The max_health part is dead, nothing ever sets that for a door.
+door_go_up | + | Touching an open door resets its timer, so it will not shut on you while you stand there. Firing the targets once per opening is right as well.
+door_use | = | Decides between up and down for toggle doors, everything else goes up. Clearing message and touch is leftover from doors that used to talk.
+Touch_DoorTrigger | ? | Fires on every touch without any wait. For a toggle door without a name that means it flips direction every frame while you stand in the area.
+Think_SpawnDoorTrigger | ? | Adds the door's origin to get a world center, then subtracts that from bounds that are local. Looks right only for doors whose origin is 0, which map brushes normally have.
+door_blocked | ? | Reverses for players but destroys everything else in the gap, and that includes a dropped bomb, which comes back at the attackers' spawn. Closing a door on it is a real tactic, planned or not.
+SP_func_door | = | Opens at 1500 units a second by default, fast enough to never be in your way. A wait of 0 can not be asked for, because 0 means use the 2 second default.
+rotating_blocked | = | Damage from the dmg key each frame you are stuck in it. Default 2, so a fan is a nuisance and not a blender.
+rotating_touch | = | The same damage call as the function above, but only while it spins. Lets the mapper make blades that hurt on contact.
+rotating_use | ? | Full speed or dead stop, no spin up. When stopped it clears movement and touch but not s.sound, so the thing stands still and goes on humming.
+SP_func_rotating | = | Six flags as bare numbers from 1 to 32, bring the map editor's manual. dmg gets a default of 2 and is then tested for zero, a test that always passes.
+train_blocked | = | 100 damage every half second, so a train kills you in one bump. The attacker is the world here while doors name themselves, a small difference in the kill log.
+train_wait | ? | For the toggle case it starts the next leg and then takes the velocity away again. The formula based movement stays switched on, so looks like clients would keep drawing it moving.
+train_next | ? | A goto with a flag handles teleport corners, and two in a row are caught with a clear message. Several corners with the same name are picked at random, nice for unpredictable routes.
+train_resume | = | The last seven lines of train_next copied out. If train_next had a second half as a function, this would be a call.
+func_train_find | = | Places the train at its first corner one frame after spawning, when all corners exist. A bad target gets a message with its name, mappers will be grateful.
+train_use | ? | Stops by zeroing velocity and nextThink, with the time formula and the sound still on. The same loose end as in train_wait, one stop function would fix both.
+SP_func_train | = | Speed 100, damage 100, target required and complained about when missing. BLOCK_STOPS sets damage to 0, so the polite train is also the harmless one.
+
+unit:game/g_trigger | ? | Push, hurt and teleport volumes, close to their Quake originals. The shared wait timer belongs to the trigger rather than to the person in it, so two players in the same volume get in each other's way. trigger_hurt is the sad case: it is never linked into the world, so out of the box it hurts nobody.
+@ game/g_trigger.cpp
+G_TriggerWait | ? | One timer per trigger, not per player. Two people landing on a pad within 100 ms means one flies and the other does not.
+InitTrigger | = | Three lines that make something a trigger. It hides the entity from clients, and trigger_push takes that back right after.
+G_JumpPadSound | = | Plays from the middle of the volume, since brush triggers have no useful origin. Correct and small.
+trigger_push_touch | ? | The timer is used up before checking what touched it, so a passing rocket can spend the pad's 100 ms for you. Grenades get thrown too, which makes for great trick shots.
+trigger_push_setup | ! | Flight time is the square root of the height difference. Put the target lower than the pad and that is the root of a negative number, so the push is NaN. With no target the pad deletes itself without a message.
+SP_trigger_push | = | Sound, team and wait, each with a sensible default. The Painkiller style pad that keeps your sideways speed hides behind flag 1.
+hurt_use | ? | The branch that makes it work only once can never run, since use is only set for toggle triggers. A trigger that starts off and is no toggle therefore stays off forever.
+hurt_touch | ? | The wait is shared, so in acid with two players only the first gets burned each tick. The noise key is read when spawning and never played, you suffer in silence.
+SP_trigger_hurt | ! | Every other trigger ends with GClip_LinkEntity, this one does not, so it never enters the collision grid and touches nobody. Only a toggle trigger starts to work, once something uses it.
+TeleporterTouch | = | Takes the first destination with the name, while jump pads and trains pick one at random. Players in a hurry also share one cooldown at the door. The entrance sound is a good cue for others.
+SP_trigger_teleport | = | Refuses to exist without a target and says so in the console. It could say which teleporter it was, the doors and trains do that better.
+
+unit:game/g_jumppad | ? | The newer jump pad with a model of its own, so mappers place a thing instead of drawing a brush. The launch math was copied from trigger_push together with its flaw, and the trigger box is built from too few corners. The default push straight up works fine, which is probably what every map uses.
+@ game/g_jumppad.cpp
+TouchJumppad | = | trigger_push_touch minus the team check. Two copies of one rule, and the shared timer problem came along for free.
+FindJumppadTarget | ! | Same square root as in trigger_push_setup: aim the pad at something below it and the velocity becomes NaN. A pad that throws you down off a ledge is a normal wish, so it will come up.
+SP_jumppad | ! | The box is spanned by two opposite corners after rotation. At a yaw of 45 degrees both corners lie on one axis, so the trigger shrinks to a sheet without width across the middle of the pad.
+
+unit:game/g_spikes | ? | A small trap with real design in it: a second of warning, half a second of death, then half a second to rearm. Players can bait it, time it or push others in. The code is readable from top to bottom. Only the trigger box has the same two corner trouble as the jump pad, and it matters more here because the plate is wide.
+@ game/g_spikes.cpp
+SpikesRearm | = | Sets the timestamp back to 0, which stands for idle. One field doing two jobs, but it is also what the client animates from, so nothing extra is sent.
+SpikesDeploy | + | Kills everything on the plate each frame until 1500 ms, with a push along the spikes' own up axis. Works on walls and ceilings without any extra code.
+SpikesTouched | + | The first one across starts the clock and usually lives, whoever follows a second later does not. A trap with a sense of humor. Flag 1 makes it deadly at all times.
+SP_spike | ? | The single spike, 16 units wide, with its box made from only two rotated corners. At odd angles the box gets thinner, on something this small few will notice.
+SP_spikes | ! | Turn this 128 unit plate by 45 degrees and its two rotated corners share an axis, so the box is a sheet with no width. You can then stand on most of the spikes and never set them off.
+
+unit:game/g_target | ? | The laser beam and an empty marker. The laser is the oldest code around here: raw flags, a damage key that is read and then ignored, sparks that were commented out. It looks good in a level and tracks its target properly, but a mapper who tries to tune it will wonder why nothing changes.
+@ game/g_target.cpp
+target_laser_think | ? | Does 5 damage every frame no matter what the map says, which kills in about a third of a second. The spark flag 0x80000000 is still kept up to date for an effect that is commented out.
+target_laser_on | = | Turns the beam on and lets it think at once, so there is no frame of delay. With nobody to blame, the laser becomes its own activator.
+target_laser_off | = | Hides it and stops the think. Three lines that cover everything, unlike the movers, which forget their sound.
+target_laser_use | = | A clean toggle. Whoever pressed the button is remembered and gets the kills, and his team is safe, so a laser can be a weapon.
+target_laser_start | ? | Gives dmg a default of 1 that nobody ever reads. A target that does not exist is reported by name, but the beam then has no direction and just sits there.
+SP_target_laser | = | Waits one frame so its target has spawned, and says why in a comment. The width comes from the size key, the damage sadly from nowhere.
+SP_target_position | = | Empty on purpose. It is a point with a name for others to aim at, and an empty function is the honest way to write that.
+
+unit:game/g_shooter | ? | A map entity that fires a player's weapon every so often, a great toy for traps. It dates from before weapons looked at who is holding them, and most projectile weapons now expect a player there. A flash of the old idea is still visible, but as it stands it is not safe to put into a map.
+@ game/g_shooter.cpp
+Shooter_Think | ! | Fires through G_FireWeapon, where WeaponProjectileStats reads the spread from self->r.client. A shooter has no client, so a map with a rocket or grenade shooter takes the server down at its first shot.
+SP_shooter | ? | Finds the weapon by comparing name hashes one by one, fine for a spawn. A misspelled name ends in a shooter that does nothing and does not tell the mapper.
+
+unit:game/window | = | Breakable glass in 21 lines, a sound and it is gone. The start of something every map could use, windows change sight lines and give away positions by ear. For now there are no shards and no way to choose how much a pane can take.
+@ game/window.cpp
+BreakWindow | = | Plays a sound at the origin and removes the pane. A few shards of glass would sell it, and brush models have their origin somewhere else entirely.
+TouchWindow | ? | An empty function with one commented line about jumping through the glass. Great idea, please finish it: crashing through a window is half the reason to have one.
+SP_window | = | One point of health, so any hit at all breaks it. Reasonable for glass, but a health key would let a mapper have the thick kind.
+
+unit:game/g_misc | = | The drawer for things without a home: gibs, path corners, models, lights, decals. Nearly all of it is small enough to need no thought. The exception is the touch code for path corners, written for Quake 2 monsters that left the building twenty years ago and still waiting for them.
+@ game/g_misc.cpp
+ThrowSmallPileOfGibs | = | One event, and the clients make as many gibs as they like, so the server does not track meat. It also lifts the body by 4 units on the way, not something the name suggests.
+path_corner_touch | ? | Leaves at the first check every time, because movetarget is never set anywhere. Forty lines of route logic for monsters that do not exist, safe to delete.
+SP_path_corner | ? | Makes a touch trigger out of a point that only trains look up by name. Drop the trigger together with path_corner_touch and each corner costs nothing.
+SP_model | = | Shows a model and links it. Everything interesting, scale, color, material, comes from the common keys.
+SP_light | ? | Prints spawn light for every single light in the map. That is a debug line that escaped, on a well lit map it buries the useful messages.
+SP_decal | = | Sets the type, makes it visible, links it. Radius and material come from the map keys, so there is nothing left to do here.
+
+unit:game/g_speakers | + | Eleven lines that hang the announcer's voice on the walls of the level. Instead of a voice in your head you get a loudspeaker in the room, loud next to it and distant elsewhere. One of those cheap ideas that give a game its place.
+@ game/g_speakers.cpp
+SP_speaker_wall | + | Registers itself as an announcer speaker and shows its model. That one call is the whole trick, the rest of the sound code never needs to know.
+
+unit:game/g_cinematic | = | A single entity that shows the map's name as text in the world, for menu and intro shots. Tiny, and a file of its own for it is generous. If more camera tricks are coming it is well placed, otherwise it would fit in the drawer called g_misc.
+@ game/g_cinematic.cpp
+SP_cinematic_mapname | = | Sets a type and lets the client write the name in 3D. Nice touch, since a renamed map never has the wrong sign in it.
+
+sub:m_ents | ? | The half of the module with the most dust on it. Doors, spikes and wall speakers are good, and movement as a formula of time is the right idea. But a lot of it looks as if no current map uses it: a hurt trigger that hurts nobody, pads that can not aim down, trains that skip ahead, a shooter that ends the game. One test map with every entity in it would find most of that in an afternoon.
