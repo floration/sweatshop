@@ -232,6 +232,10 @@ Rock              layered sandstone, granite blocks, basalt columns, jagged slat
 Depth, Size       how far the rock goes into the cubes, and how big its layers, blocks or bumps are
 Rough, Lean       small bumps on top, and how far the wall leans back
 Top               flat to walk on, with a worn edge, or rough all over
+Round top edge    the radius of the edge around the top, 0 for a sharp one. Cubes that end at the same height get one edge around
+                  all of them with a level top, also when they start at different heights. The top's texture comes down over it.
+                  Next to a higher cube it runs out. Cubes that are thin for the radius get a smaller one. With a worn top the
+                  edge is uneven, "Deep" says how much. Takes a few more rows of quads, smaller quads make it smoother
 Quads             Coarse, Medium, Fine, or any width and height. Every quad is two triangles and every triangle is a brush, so
                   half the size takes about four times as many. "Crooked quads" hides the grid, "Lines" shows the triangles
 Texture           one each for the rock, the top, flat sides and the bottom of cubes that hang over. Painting one triangle in the
