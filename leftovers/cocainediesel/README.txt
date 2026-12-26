@@ -14,7 +14,16 @@ is also where your settings are kept. To uninstall, delete that folder.
 cocainediesel_prebuilt.exe --server starts the dedicated server instead.
 
 You can also run client.exe from this folder, as long as base is next to it.
-After changing anything here, run build.bat one folder up to repack the exe.
+After changing anything here, delete cocainediesel_prebuilt.exe and run build.bat
+one folder up to repack it.
+
+VANILLA
+-------
+cocainediesel_vanilla_prebuilt.exe (one folder up) is the original game with no
+changes, built from commit 70cfcb2adb8af7a22e71b63c01cddc79ba3197f6 of
+https://github.com/mikejsavage/cocainediesel. It unpacks to
+%LOCALAPPDATA%\CocaineDieselVanilla and keeps its settings in Documents\My Games.
+The two versions can't join each other's matches.
 
 HOST A MATCH
 ------------

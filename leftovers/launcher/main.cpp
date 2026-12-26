@@ -12,6 +12,11 @@
 //   chunks   u32 count, then per chunk: u32 raw size, u32 packed size, LZMS data
 //   trailer  8 byte magic, u64 payload offset, u64 id (hash of the index and all raw data)
 
+// Where it unpacks to, under %LOCALAPPDATA%. Each edition needs its own.
+#ifndef INSTALL_NAME
+#define INSTALL_NAME "CocaineDiesel"
+#endif
+
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -335,11 +340,11 @@ static void InstallWithWindow( Payload & p, const fs::path & dir ) {
 static void Run( const wchar_t * args ) {
 	wchar_t * appdata = NULL;
 	if( SHGetKnownFolderPath( FOLDERID_LocalAppData, 0, NULL, &appdata ) != S_OK ) Fail( "Can't find your AppData folder." );
-	fs::path dir = fs::path( appdata ) / "CocaineDiesel";
+	fs::path dir = fs::path( appdata ) / INSTALL_NAME;
 	CoTaskMemFree( appdata );
 
 	// a second double click waits for the first one to finish unpacking
-	HANDLE mutex = CreateMutexW( NULL, FALSE, L"CocaineDieselUnpack" );
+	HANDLE mutex = CreateMutexA( NULL, FALSE, INSTALL_NAME "Unpack" );
 	WaitForSingleObject( mutex, INFINITE );
 	{
 		Payload p;
