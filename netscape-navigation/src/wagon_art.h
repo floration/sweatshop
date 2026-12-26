@@ -225,11 +225,22 @@ static void wgTree(int x, int y, float s) {
 // A box with a front, a side to the right that is in the shade, and a roof
 static void wgBlock(int x, int y, int w, int h, int d, u32 front, u32 side) {
     fillB(x - 1, y - h - 1, w + 2, h + 2, HK); fillB(x + 1, y - h, w - 1, h, front);
-    area({ { x + w + 0.f, (float)y - h }, { x + w + (float)d, y - h - d * .35f }, { x + w + (float)d, y - d * .35f }, { x + w + 0.f, (float)y } }, side); path({ { x + w + (float)d, y - h - d * .35f }, { x + w + (float)d, y - d * .35f } }, HK, 2);
+    area({ { x + w + 0.f, (float)y - h }, { x + w + (float)d, y - h - d * .35f }, { x + w + (float)d, y - d * .35f }, { x + w + 0.f, (float)y } }, side); path({ { x + w + 0.f, (float)y - h }, { x + w + (float)d, y - h - d * .35f }, { x + w + (float)d, y - d * .35f }, { x + w + 0.f, (float)y } }, HK, 2);
 }
-static void wgRoof(int x, int y, int w, int d, int rise, u32 c) {   // on a wgBlock whose top is at y
-    area({ { x - 6.f, y + 2.f }, { x + d * .5f, y - (float)rise }, { x + w + d * .6f, y - (float)rise }, { x + w + d + 4.f, y - d * .35f + 1 }, { x + w + 3.f, y + 2.f } }, HK);
-    area({ { x - 2.f, y + 1.f }, { x + d * .5f + 2, y - rise + 1.f }, { x + w + d * .6f - 2, y - rise + 1.f }, { x + w + 0.f, y + 1.f } }, c);
+// Both roofs lie on a wgBlock whose top is at y, and are seen from the same place: a little above, a little to the right.
+// This one has a ridge along the front. The end of it is a wall like the side of the house
+static void wgRoof(int x, int y, int w, int d, int rise, u32 c) {
+    const float L = x - 4.f, R = x + w + 3.f, deep = d * .35f, mid = d * .5f, top = y - (float)rise, F = y + 2.f;
+    area({ { x + w + 0.f, (float)y }, { x + w + (float)d, y - deep }, { x + w + mid, top + 1 } }, WG_SHADE);
+    const std::vector<PV> front = { { L, F }, { L + mid, top }, { R + mid, top }, { R, F } }; area(front, c); path({ front[0], front[1], front[2], front[3], front[0] }, HK, 2);
+    path({ { R + mid, top }, { R + d, y - deep + 1 } }, HK, 3);   // the edge of the other half
+}
+// And this one is flat: a board all around it, and its top
+static void wgFlat(int x, int y, int w, int d, u32 board, u32 top) {
+    const float L = x - 4.f, R = x + w + 4.f, deep = d * .35f, T = y - 6.f;
+    const std::vector<PV> lid = { { L, T }, { L + d, T - deep }, { R + d, T - deep }, { R, T } }; area(lid, top);
+    area({ { R, T }, { R + d, T - deep }, { R + d, T - deep + 7 }, { R, T + 7 } }, hi(board, HK, HI_HALF)); fillB((int)L, (int)T, (int)(R - L), 7, board);
+    path({ lid[0], lid[1], lid[2], lid[3], lid[0] }, HK, 2); path({ { L, T }, { L, T + 7 }, { R, T + 7 }, { R + d, T - deep + 7 }, { R + d, T - deep } }, HK, 2); path({ { R, T }, { R, T + 7 } }, HK, 2);
 }
 static void wgWindow(int x, int y, int w, int h) { fillB(x - 2, y - 1, w + 4, h + 2, HK); fillB(x, y, w, h, HW); fillB(x + 2, y + 1, w - 4, h - 2, HK); path({ { x + 3.f, y + h - 3.f }, { x + w * .6f, y + 2.f } }, HW, 2); }
 static void wgPump(int x, int y) {
@@ -237,7 +248,9 @@ static void wgPump(int x, int y) {
     bend({ x + 19.f, y - 26.f }, { x + 32.f, y - 2.f }, { x + 22.f, y - 30.f }, HK, 2);
 }
 static void wgStation(const char* name, bool poor) {
-    wgBlock(150, 116, 86, 46, 30, poor ? WG_BOARDS : (u32)HW, WG_SHADE); fillB(144, 68, 98, 5, HK); fillB(146, 69, 94, 3, HO); area({ { 240, 72 }, { 272, 61 }, { 272, 57 }, { 240, 68 } }, HK);
+    wgBlock(150, 116, 84, 46, 36, poor ? WG_BOARDS : (u32)HW, WG_SHADE); wgFlat(150, 70, 84, 36, HO, poor ? WG_STEEP : (u32)HW);
+    if (poor) { area({ { 196, 62 }, { 206, 57 }, { 226, 58 }, { 218, 63 } }, HK); path({ { 192, 63 }, { 214, 55 } }, HO, 2); }   // a hole, and somebody has seen it
+    else { wgBlock(206, 61, 16, 9, 8, HW, WG_GRAY); fillB(210, 55, 9, 1, HK); fillB(210, 57, 9, 1, HK); }
     fillB(156, 79, 30, 22, HK); fillB(158, 80, 26, 20, HW); fillB(160, 81, 22, 18, HK); wgWindow(190, 80, 14, 18); fillB(211, 78, 18, 38, HK); fillB(213, 80, 14, 36, poor ? WG_GRAY : WG_BOARDS); fillB(223, 97, 2, 3, HK);
     disc(171, 90, 7, 6, HW); fillB(163, 96, 17, 3, HW); fillB(166, 88, 3, 3, HK); fillB(173, 88, 3, 3, HK); fillB(168, 93, 7, 1, HK);   // he does not blink
     if (poor) { path({ { 160, 97 }, { 183, 81 } }, HW, 3); path({ { 150, 84 }, { 156, 90 }, { 152, 100 }, { 158, 114 } }, HK, 2); }
@@ -256,12 +269,47 @@ static void wgFountain(float t) {                            // the only one
     area({ { 148, 34 }, { 196, 34 }, { 212, 24 }, { 206, 44 }, { 192, 58 }, { 160, 58 }, { 146, 46 } }, HK); area({ { 151, 36 }, { 196, 36 }, { 208, 28 }, { 203, 43 }, { 190, 56 }, { 162, 56 }, { 149, 45 } }, HW); area({ { 182, 36 }, { 196, 36 }, { 208, 28 }, { 203, 43 }, { 190, 56 }, { 178, 56 } }, WG_SHADE); bend({ 148, 38 }, { 126, 42 }, { 152, 52 }, HK, 3); fillB(170, 57, 12, 14, HK); fillB(172, 57, 8, 14, HW);   // a gravy boat on top
     for (int s : { -1, 1 }) for (int i = 0; i < 40; i++) { const float f = fractf(i / 40.f + t * .5f), x = 176 + s * (18 + f * 46), y = 34 - 26 * f + 116 * f * f; disc(x, y, 3.4f, 3, HK); disc(x, y, 2.4f, 2.2f, i % 5 ? HO : HW); }
 }
+// The bridge, from the middle of its road. Everything is placed in front of one eye: `side` and `up` in dots at distance 1,
+// and `z` is how far away. All of it runs to the same point on the horizon
+struct WgEye {
+    float x = 150, y = 62;
+    PV at(float side, float up, float z) const { return { x + side / z, y - up / z }; }
+};
+static void wgBridge() {
+    const WgEye eye; const float ROAD = 105, LEG = 122, FLOOR = -98, TOP = 95, FIRST = 1.6f, SPAN = 2.2f, END = 16; 
+    const int TOWERS = 5, BOLD = 2;   // only the first BOLD towers have room for outlines
+    auto strip = [&](float a, float b, float z0, float z1, u32 ink) { area({ eye.at(a, FLOOR, z0), eye.at(a, FLOOR, z1), eye.at(b, FLOOR, z1), eye.at(b, FLOOR, z0) }, ink); };
+    strip(-ROAD - 7, ROAD + 7, .9f, END, HK); strip(-ROAD, ROAD, .9f, END, WG_GRAY);
+    for (float s : { -1.f, 1.f }) strip(s * ROAD * .88f, s * ROAD * .94f, .9f, END, HW);
+    for (int i = 0; i < 12; i++) { const float z = .95f + i * .7f; strip(-4, 4, z, z + .35f, HW); }
+    // the cable hangs lowest between two towers
+    auto cable = [&](float z) { const float q = fractf((z - FIRST) / SPAN + 1) * 2 - 1; return mixf(FLOOR + 30, TOP, q * q); };
+    for (int i = TOWERS - 1; i >= 0; i--) {
+        const float z = FIRST + i * SPAN, back = z - SPAN;       // a tower, and the cables from it toward the eye
+        for (float s : { -1.f, 1.f }) {
+            const PV top = eye.at(s * LEG, TOP + 6, z), foot = eye.at(s * LEG, FLOOR - 26, z);
+            const int w = std::max(2, (int)(13 / z)), x = (int)top.x - w / 2, y = (int)top.y, h = (int)(foot.y - top.y);
+            if (i < BOLD) fillB(x- 2, y - 1, w + 4, h + 2, HK);
+            fillB(x, y, w, h, HO); if (w > 5) fillB(x + w - 3, y, 3, h, WG_ROCK);
+        }
+        for (float up : { TOP - 8, 30.f }) {                     // the beams between the legs
+            const PV a = eye.at(-LEG, up, z), b = eye.at(LEG, up, z); const int h = std::max(2, (int)(14 / z)), half = std::max(2, (int)(13 / z)) / 2 + 1;
+            if (i < BOLD) fillB((int)a.x + half, (int)a.y - 1, (int)(b.x - a.x) - half * 2, h + 2, HK);
+            fillB((int)a.x + half, (int)a.y, (int)(b.x - a.x) - half * 2, h, HO);
+        }
+        if (i <= BOLD) for (float s : { -1.f, 1.f }) {
+            std::vector<PV> line; for (int j = 0; j <= 24; j++) { const float d = z - .001f - SPAN * .998f * j / 24; if (d > .7f) line.push_back(eye.at(s * LEG, cable(d), d)); }
+            if (line.size() > 1) path(line, HK, i < 2 ? 3 : 2);
+            for (int j = 1; j < 8 && i < BOLD; j++) { const float d = back + SPAN * j / 8; if (d > FIRST) path({ eye.at(s * LEG, cable(d), d), eye.at(s * LEG, FLOOR, d) }, HK, i ? 1 : 2); }
+        }
+    }
+}
 static void wgStopPicture(int stop, const WgTrip& t, float time) {
     WgCar c; c.t = &t; c.edge = true; ClipTo k({ 0, 0, WG_W, WG_PIC });
     switch (stop) {
     case 0:                                                  // the driveway
         wgSky(76, 3); wgRidge(80, 20, 5, HG, WG_LEAF); fillB(0, 78, WG_W, 82, HG); wgBlock(22, 104, 40, 30, 14, WG_BOARDS, WG_SHADE); wgRoof(22, 74, 40, 14, 14, WG_STEEP); wgWindow(30, 82, 12, 10);
-        wgBlock(112, 112, 74, 40, 0, WG_BOARDS, WG_SHADE); wgBlock(186, 112, 60, 36, 22, HW, WG_SHADE); wgRoof(112, 72, 74, 22, 22, WG_SHADE); wgRoof(186, 76, 60, 22, 16, WG_GRAY); fillB(160, 42, 12, 16, HK); fillB(162, 43, 8, 14, WG_GRAY);
+        wgBlock(112, 112, 74, 40, 22, WG_BOARDS, WG_SHADE); wgRoof(112, 72, 74, 22, 22, WG_SHADE); wgBlock(186, 112, 60, 36, 22, HW, WG_SHADE); wgRoof(186, 76, 60, 22, 16, WG_GRAY); fillB(160, 42, 12, 16, HK); fillB(162, 43, 8, 14, WG_GRAY);
         wgWindow(120, 82, 18, 14); fillB(150, 82, 18, 30, HK); fillB(152, 84, 14, 28, WG_SHADE); wgWindow(172, 84, 9, 10); fillB(192, 84, 48, 28, HK); for (int i = 0; i < 4; i++) fillB(194, 85 + i * 7, 44, 5, HW);
         area({ { 190, 113 }, { 242, 113 }, { 268, 160 }, { 120, 160 } }, WG_GRAY); wgTree(268, 120, 1.1f); wgTufts(116, 160, 60, 4, HK); c.k = 1.02f; wgWagon(128, 150, c);
         wgFigure(80, 122, 2, 1.1f, true, 6 + sinf(time * 5) * 4); fillB(56, 128, 4, 20, HK); fillB(48, 118, 22, 12, HK); fillB(50, 119, 18, 10, HW); fillB(66, 114, 3, 8, HK); wgBinny(14, 152); break;
@@ -270,12 +318,11 @@ static void wgStopPicture(int stop, const WgTrip& t, float time) {
         fillB(20, 146, 216, 3, HW); disc(108, 138, 13, 3, HK); disc(104, 137, 5, 1, HW); wgBinny(244, 138); break;
     case 2: {                                                // the bridge goes on and on, and the river does not
         wgSky(62, 11); wgRidge(66, 14, 8, HW, WG_SHADE); fillB(0, 64, WG_W, 96, HB); for (int i = 0; i < 90; i++) { const int y = 66 + hash2(i, 1, 6) % 92, w = 4 + (y - 60) / 6; fillB(hash2(i, 2, 6) % WG_W, y, w, 1, i % 4 ? HW : HK); }
-        area({ { 0, 118 }, { 60, 96 }, { 78, 104 }, { 40, 160 }, { 0, 160 } }, WG_LEAF);
-        for (int i = 7; i >= 0; i--) { const float f = 1 / (1 + i * .55f), x = 266 - f * 190, top = 60 - f * 56, foot = 64 + f * 50; for (float o : { 0.f, 26 * f }) { fillB((int)(x + o) - 1, (int)top, (int)(6 * f) + 3, (int)(foot + 34 * f - top), HK); fillB((int)(x + o), (int)top + 1, std::max(2, (int)(5 * f)), (int)(foot + 30 * f - top), i & 1 ? HW : WG_GRAY); }
-            if (i < 7) { const float g = 1 / (1 + (i + 1) * .55f), x1 = 266 - g * 190, t1 = 60 - g * 56; bend({ x, top + 2 }, { (x + x1) / 2, 64 + g * 26 }, { x1, t1 + 2 }, HK, 2); for (int j = 1; j < 5; j++) { const float q = j / 5.f, hx = mixf(x, x1, q); path({ { hx, mixf(top, t1, q) + 34 * f * (1 - fabsf(q * 2 - 1)) }, { hx, 64 + mixf(f, g, q) * 50 } }, HK); } } }
-        area({ { 0, 124 }, { 262, 63 }, { 270, 63 }, { 120, 160 }, { 0, 160 } }, HK); area({ { 0, 128 }, { 262, 65 }, { 268, 65 }, { 112, 160 }, { 0, 160 } }, WG_GRAY); for (int i = 0; i < 7; i++) { const float f = 1 / (1 + i * .6f); path({ { 268 - f * 214, 64 + f * 88 }, { 268 - f * 170, 64 + f * 70 } }, HW, i < 2 ? 3 : 2); }
-        wgBlock(18, 134, 34, 46, 12, HW, WG_SHADE); fillB(12, 82, 56, 7, HK); fillB(14, 83, 52, 5, HO); wgWindow(24, 98, 20, 16); disc(34, 108, 4, 5, HW); fillB(29, 101, 11, 2, HW); wgSign(38, 70, "TOLL", 0, 1); fillB(56, 118, 60, 5, HK); for (int i = 0; i < 7; i++) fillB(58 + i * 8, 119, 8, 3, i & 1 ? HO : HW);
-        wgBinny(86, 152); break; }
+        area({ { 0, 134 }, { 90, 128 }, { 210, 128 }, { 280, 134 }, { 280, 160 }, { 0, 160 } }, HK); area({ { 0, 136 }, { 90, 130 }, { 210, 130 }, { 280, 136 }, { 280, 160 }, { 0, 160 } }, WG_LEAF);
+        wgBridge();
+        wgBlock(8, 146, 34, 50, 16, HW, WG_SHADE); wgFlat(8, 96, 34, 16, HO, HW); wgWindow(14, 116, 22, 16); disc(25, 126, 4, 5, HW); fillB(20, 119, 11, 2, HW); wgSign(25, 101, "TOLL", 0, 1);
+        fillB(58, 134, 92, 6, HK); for (int i = 0; i < 9; i++) fillB(60 + i * 10, 135, 8 + (i < 8) * 2, 4, i & 1 ? HO : HW); fillB(54, 130, 8, 20, HK); fillB(56, 131, 4, 18, HW);   // the barrier
+        wgBinny(238, 156); break; }
     case 3:                                                  // yarn
         wgSky(80, 13); wgRidge(86, 14, 9, HG, WG_LEAF); fillB(0, 84, WG_W, 76, WG_LAWN); fillB(82, 26, 6, 104, HK); fillB(84, 26, 2, 104, HW); fillB(236, 26, 6, 104, HK); fillB(238, 26, 2, 104, HW); area({ { 72, 28 }, { 162, 2 }, { 252, 28 } }, HK); area({ { 80, 26 }, { 162, 4 }, { 244, 26 } }, WG_STEEP);
         wgYarn(162, 84, 50); bend({ 200, 116 }, { 236, 142 }, { 272, 128 }, HK, 4); bend({ 200, 116 }, { 236, 142 }, { 272, 128 }, HV, 2); fillB(90, 128, 146, 6, HK); fillB(92, 129, 142, 3, HW); for (int i = 0; i < 12; i++) fillB(66 + i * 17, 124, 3, 16, HK); fillB(66, 130, 190, 2, HK);
@@ -292,17 +339,18 @@ static void wgStopPicture(int stop, const WgTrip& t, float time) {
         wgSign(140, 32, "MAX 12 FT", 0, 2); path({ { 150, top - 16.f }, { 158, top - 16.f }, { 164, top + 3.f } }, HW, 2); area({ { 160, top - 12.f }, { 196, top - 14.f }, { 190, top + 3.f }, { 165, top + 3.f } }, HW); for (int i = 0; i < 5; i++) path({ { 167.f + i * 6, top - 12.f }, { 169.f + i * 5, top + 2.f } }, HK, 2); fillB(162, top - 6, 32, 1, HK);
         area({ { 0, 136 }, { 62, 128 }, { 104, 160 }, { 0, 160 } }, HK); area({ { 0, 139 }, { 60, 131 }, { 98, 160 }, { 0, 160 } }, WG_GRAY); path({ { 6, 156 }, { 34, 148 } }, HW, 3); wgBinny(12, 146); break; }
     case 6:                                                  // the buffet at the crossing
-        wgSky(80, 23); wgRidge(86, 14, 12, HG, WG_LEAF); fillB(0, 84, WG_W, 76, WG_LAWN); wgBlock(70, 116, 138, 38, 34, HW, WG_SHADE); area({ { 58, 80 }, { 82, 56 }, { 232, 56 }, { 250, 70 }, { 214, 80 } }, HK); area({ { 64, 78 }, { 84, 58 }, { 214, 58 }, { 208, 78 } }, WG_ROCK);
+        wgSky(80, 23); wgRidge(86, 14, 12, HG, WG_LEAF); fillB(0, 84, WG_W, 76, WG_LAWN); wgBlock(70, 116, 138, 38, 34, HW, WG_SHADE); wgRoof(70, 78, 138, 34, 26, WG_ROCK);
         for (int i = 0; i < 4; i++) { wgWindow(78 + i * 25, 88, 18, 15); disc(87.f + i * 25, 99, 4, 5, HW); fillB(82 + i * 25, 102, 10, 1, HW); } fillB(182, 86, 20, 30, HK); fillB(184, 88, 16, 28, WG_BOARDS); wgSign(136, 63, "ALL YOU CAN", 0, 2);
         fillB(24, 20, 5, 100, HK); fillB(26, 20, 2, 100, HW); wgSign(50, 14, "BUFFET", 0, 2);        area({ { 0, 132 }, { 280, 122 }, { 280, 136 }, { 0, 150 } }, HK); area({ { 0, 134 }, { 280, 124 }, { 280, 134 }, { 0, 148 } }, WG_GRAY); area({ { 150, 118 }, { 170, 118 }, { 250, 160 }, { 196, 160 } }, WG_GRAY); path({ { 0, 141 }, { 150, 135 } }, HW, 2); path({ { 164, 122 }, { 222, 160 } }, HW, 2); wgFigure(114, 128, 0, .7f, true); wgFigure(130, 128, 4, .7f, true); wgFigure(148, 127, 0, .7f, true); wgBinny(20, 128); break;
     case 7:                                                  // a hole
         wgSky(70, 29); wgRidge(78, 26, 14, HO, WG_ROCK); fillB(0, 76, WG_W, 84, WG_SAND); disc(150, 122, 112, 30, HK); disc(150, 121, 109, 28, HO); disc(150, 123, 104, 26, WG_ROCK); disc(150, 126, 98, 23, HK);
         for (int i = 0; i < 26; i++) { const float a = .35f + i * .1f; path({ { 150 - cosf(a) * 97, 126 + sinf(-a) * 22 }, { 150 - cosf(a) * 90, 134 + sinf(-a) * 18 } }, HW, 2); }
         for (int i = 0; i < 17; i++) { const float a = PI_ + .3f + i * .16f, x = 150 + cosf(a) * 116, y = 120 + sinf(a) * 33; fillB((int)x - 1, (int)y - 15, 5, 17, HK); fillB((int)x, (int)y - 14, 2, 15, HW); if (i < 16) { const float b = a + .16f; path({ { x, y - 11 }, { 150 + cosf(b) * 116, 109 + sinf(b) * 33 } }, HK, 3); path({ { x, y - 10 }, { 150 + cosf(b) * 116, 110 + sinf(b) * 33 } }, HW, 1); } }
-        wgFigure(108, 92, 0, .8f, true); wgFigure(126, 91, 1, .8f, true); wgFigure(142, 90, 3, .8f, true); wgSign(62, 34, "THE HOLE", 36, 2); wgBlock(226, 88, 34, 38, 14, HW, WG_SHADE); area({ { 218, 52 }, { 242, 38 }, { 278, 46 }, { 268, 54 } }, HK); wgWindow(232, 58, 20, 12); wgSign(243, 78, "$4", 0, 1); wgBinny(4, 104); break;
+        wgFigure(108, 92, 0, .8f, true); wgFigure(126, 91, 1, .8f, true); wgFigure(142, 90, 3, .8f, true); wgSign(62, 34, "THE HOLE", 36, 2); wgBlock(214, 92, 36, 42, 22, HW, WG_SHADE); wgFlat(214, 50, 36, 22, HO, HW); wgWindow(221, 57, 22, 13); fillB(217, 71, 30, 3, HK); fillB(218, 71, 28, 1, HW); wgSign(232, 78, "$4", 0, 1); wgBinny(4, 104); break;
     case 8:                                                  // the car wash
-        wgSky(76, 31); wgRidge(82, 18, 15, HO, WG_ROCK); fillB(0, 80, WG_W, 80, WG_SAND); wgBlock(96, 132, 122, 74, 40, HW, WG_SHADE); fillB(92, 54, 130, 8, HK); fillB(94, 55, 126, 6, HB); area({ { 220, 62 }, { 262, 47 }, { 262, 40 }, { 220, 54 } }, HK); wgSign(156, 40, "CAR WASH", 0, 2);
-        fillB(106, 72, 74, 60, HK); for (int i = 0; i < 9; i++) { const float x = 110 + i * 8 + 2 * sinf(time * 5 + i); fillB((int)x, 73, 5, 56, i & 1 ? HB : HW); } fillB(106, 72, 74, 3, HK); wgSign(200, 74, "$4", 0, 1); fillB(188, 92, 24, 26, HK); fillB(190, 93, 20, 24, WG_BOARDS);
+        wgSky(76, 31); wgRidge(82, 18, 15, HO, WG_ROCK); fillB(0, 80, WG_W, 80, WG_SAND); wgBlock(96, 132, 122, 74, 40, HW, WG_SHADE); wgFlat(96, 58, 122, 40, HB, HW); for (int x : { 128, 176 }) { disc((float)x + 6, 45, 11, 4, HK); disc((float)x + 6, 45, 9, 3, hi(HW, HK, HI_LINES)); }
+        wgSign(142, 62, "CAR WASH", 0, 1);
+        fillB(106, 80, 74, 52, HK); for (int i = 0; i < 9; i++) { const float x = 110 + i * 8 + 2 * sinf(time * 5 + i); fillB((int)x, 81, 5, 48, i & 1 ? HB : HW); } fillB(106, 80, 74, 3, HK); wgSign(201, 74, "$4", 0, 1); fillB(188, 92, 24, 26, HK); fillB(190, 93, 20, 24, WG_BOARDS);
         area({ { 0, 140 }, { 104, 132 }, { 184, 132 }, { 150, 160 }, { 0, 160 } }, WG_GRAY); c.k = .8f; c.roll = time; wgWagon(66, 146, c); for (int i = 0; i < 26; i++) { const float f = fractf(time * .22f + hashf(i, 3, 3)), r = 2.f + i % 4, x = 96 + hashf(i, 1, 3) * 100, y = 136 - f * 74; disc(x, y, r + 1, r, HB); disc(x, y, r - 1, r - 1, HW); } wgCactus(258, 134, 1.2f, HK); wgBinny(14, 134); break;
     case 9:                                                  // last gas
         wgSky(84, 37); wgRidge(92, 34, 16, HO, WG_ROCK); fillB(0, 90, WG_W, 70, WG_SAND); wgStation("LAST GAS", true); area({ { 0, 128 }, { 280, 124 }, { 280, 146 }, { 0, 154 } }, WG_GRAY); path({ { 0, 141 }, { 280, 135 } }, HW, 2); wgCactus(20, 124, 1.3f, HK); wgCactus(262, 158, 1.1f, HK); wgBinny(222, 142);
