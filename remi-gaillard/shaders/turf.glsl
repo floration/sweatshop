@@ -17,7 +17,7 @@ float marks(vec2 p, bool park, float f) {
     if (q.y > 13.0) l = max(l, aline(length(q - vec2(0.0, 9.0)) - 8.0, W, f));
     l = max(l, 1.0 - smoothstep(0.13 - f * 0.5, 0.13 + f * 0.5, length(q - vec2(0.0, 9.0)))); return max(l, 1.0 - smoothstep(0.15 - f * 0.5, 0.15 + f * 0.5, length(p)));
 }
-float pile(vec2 p, bool park, float f) { float w = park ? 2.6 : 6.0, s = abs(fract(p.y / w * 0.5) - 0.5) * 2.0; return clamp((s - 0.5) * w * 2.0 / max(f, 0.03), -1.0, 1.0); }      // the rolls it was laid in: every other one leans the other way
+float pile(vec2 p, bool park, float f) { float w = park ? 2.6 : 6.0, s = abs(fract(p.y / w * 0.5) - 0.5) * 2.0; return clamp((s - 0.5) * w * 2.0 / max(f, 0.03), -1.0, 1.0) * (1.0 - U.sh.z); }      // the rolls it was laid in: every other one leans the other way
 vec3 turfAlbedo(vec2 p, bool park, float f) { return mix(TURF * (0.90 + 0.20 * fbm(p * 0.35)), PAINT, marks(p, park, f)); }
 // leaning away from you you see the lit sides of the fibers, leaning toward you the tips and the dark between them
 float pileShade(vec3 v, float pl) { return 1.0 + 0.17 * pl * clamp(v.z * 3.0, -1.0, 1.0); }

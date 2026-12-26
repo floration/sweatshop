@@ -1,7 +1,7 @@
 // sun, shadows and surfaces. Everything that stands still is in one shadow map, drawn once when a level loads; the balls and the
 // player are spheres and capsules, whose soft shadows are worked out exactly
 struct Caster { vec4 a, b, c, d; };   // see render.h
-layout(set = 0, binding = 1, std430) readonly buffer Cast { uvec4 n; Caster s[]; } C;
+layout(set = 0, binding = 1, std430) readonly buffer Cast { uvec4 n; vec4 body; Caster s[]; } C;      // n: how many, how many of them are balls (they come first). body: a sphere round all the others, the player
 layout(set = 0, binding = 2) uniform sampler2DShadow shMap;
 
 float shTap(vec3 q, vec2 o) { return textureLod(shMap, vec3(q.xy + o * U.sh.x, q.z), 0.0); }
@@ -16,8 +16,8 @@ const float SOFT = 0.022;      // how wide the sun is
 // worn: the boots sit inside the player's own capsules, so only what is well above them counts
 float blobVis(vec3 q, float r, bool worn) { vec3 L = U.sun.xyz; float t = dot(q, L), d = length(q - L * t), w = max(t * SOFT, 0.003); return 1.0 - (1.0 - smoothstep(r - w, r + w, d)) * (worn ? smoothstep(r * 0.85, r * 1.35, t) : smoothstep(0.0, r * 0.25, t)); }
 float bodyVis(vec3 p, int skip, bool worn) {
-    vec3 L = U.sun.xyz; float v = 1.0;
-    for (int i = 0; i < int(C.n.x); i++) {
+    vec3 L = U.sun.xyz, bq = C.body.xyz - p; float v = 1.0, bt = dot(bq, L), br = C.body.w + max(bt, 0.0) * SOFT + 0.01; bool body = bt > -C.body.w && dot(bq, bq) - bt * bt < br * br;
+    for (int i = 0, n = int(body ? C.n.x : C.n.y); i < n; i++) {
         if (i == skip) continue; Caster k = C.s[i]; vec3 q = k.a.xyz - p;
         if (k.b.w > 0.5) { vec3 u = k.c.xyz - k.a.xyz; float uu = dot(u, u), uL = dot(u, L), D = uu - uL * uL; q += u * clamp(D > 1e-6 ? (uL * dot(L, q) - dot(u, q)) / D : 0.0, 0.0, 1.0); }
         v *= blobVis(q, k.a.w, worn);
@@ -27,11 +27,11 @@ float bodyVis(vec3 p, int skip, bool worn) {
 float bodyVis(vec3 p, int skip) { return bodyVis(p, skip, false); }
 // how much of the sky the balls and boots hide from here: the dark spot right under them
 float bodyAO(vec3 p, vec3 n, int skip) {
-    float a = 1.0;
-    for (int i = 0; i < int(C.n.x); i++) {
+    float a = 1.0, far = smoothstep(C.body.w + 0.6, C.body.w + 1.4, distance(p, C.body.xyz));
+    for (int i = 0, n_ = int(far < 1.0 ? C.n.x : C.n.y); i < n_; i++) {
         if (i == skip) continue; Caster k = C.s[i]; vec3 q = k.a.xyz - p;
         if (k.b.w > 0.5) { vec3 u = k.c.xyz - k.a.xyz; q += u * clamp(-dot(u, q) / max(dot(u, u), 1e-6), 0.0, 1.0); }
-        float d = max(length(q), k.a.w), h = k.a.w / d; a *= 1.0 - 0.9 * clamp(dot(n, q / d) * 0.8 + 0.2, 0.0, 1.0) * h * h;
+        float d = max(length(q), k.a.w), h = k.a.w / d; a *= 1.0 - 0.9 * (i < int(C.n.y) ? 1.0 : 1.0 - far) * clamp(dot(n, q / d) * 0.8 + 0.2, 0.0, 1.0) * h * h;
     }
     return a;
 }

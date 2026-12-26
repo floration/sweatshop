@@ -32,7 +32,8 @@ struct FrameDesc {
     float time; vec3 cam, r, u, f; float tx, ty;
     float fogStart, fogEnd; vec3 skyTop, skyHor; vec3 sun; float amb; vec3 sunCol;
     float boot[2][16];      // left, right: the axes of each, w = where it is, see boot.vert
-    int level; float grass; float press[8][4]; std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
+    int level; float plain = 0;      // plain: 1 = turf without its stripes, for the self-test
+    float grass; float press[8][4]; std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -164,7 +165,7 @@ struct Renderer {
         { Pipe o; o.layout = 1; o.nCol = 0; o.ms = VK_SAMPLE_COUNT_1_BIT; o.bias = true; pShadow = makePipe(SPV(world_vert), SPV(shadow_frag), plScene, o); } { Pipe o; o.cover = o.strip = true; pGrass = makePipe(SPV(grass_vert), SPV(grass_frag), plScene, o); } { Pipe o; o.n = BALL_N; pBall = makePipe(SPV(ball_vert), SPV(ball_frag), plScene, o); }
         { VkSamplerCreateInfo s = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; s.magFilter = s.minFilter = VK_FILTER_LINEAR; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; s.maxLod = 16; VKC(vkCreateSampler(dev, &s, 0, &sLin)); s.compareEnable = VK_TRUE; s.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST; VKC(vkCreateSampler(dev, &s, 0, &sShadow)); }
         { VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = FIF * 2; VKC(vkCreateQueryPool(dev, &qc, 0, &qp)); }
-        for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); cast[i] = makeBuf(16 + MAXCAST * sizeof(Caster), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); memset(cast[i].p, 0, 16); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
+        for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); cast[i] = makeBuf(32 + MAXCAST * sizeof(Caster), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); memset(cast[i].p, 0, 32); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
             VkDescriptorBufferInfo bi = { ubo[i].b, 0, sizeof(ViewUbo) }; VkWriteDescriptorSet wd = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
             wd.dstSet = ds[i]; wd.descriptorCount = 1; wd.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER; wd.pBufferInfo = &bi; vkUpdateDescriptorSets(dev, 1, &wd, 0, 0);
             VkDescriptorBufferInfo si2 = { cast[i].b, 0, VK_WHOLE_SIZE }; wd.dstBinding = 1; wd.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; wd.pBufferInfo = &si2; vkUpdateDescriptorSets(dev, 1, &wd, 0, 0); }
@@ -262,19 +263,19 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; }
         u.vp[12] = -dot(f.r, f.cam) * ix; u.vp[13] = -dot(f.u, f.cam) * iy; u.vp[14] = -dot(f.f, f.cam) * A + B; u.vp[15] = -dot(f.f, f.cam);
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f0.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12);
-        u.camF[3] = (float)f0.level; u.fog[0] = f0.fogStart; u.fog[1] = f0.fogEnd; u.fog[2] = (float)f.w; u.fog[3] = (float)f.h; memcpy(u.svp, svp, sizeof svp); u.sh[0] = 1.0f / SHADOW; u.sh[1] = shTexel; u.grass[0] = LOD; u.grass[1] = FAR_BLADE; u.grass[2] = f0.grass; u.grass[3] = 1; memcpy(u.press, f0.press, sizeof u.press);
+        u.camF[3] = (float)f0.level; u.fog[0] = f0.fogStart; u.fog[1] = f0.fogEnd; u.fog[2] = (float)f.w; u.fog[3] = (float)f.h; memcpy(u.svp, svp, sizeof svp); u.sh[0] = 1.0f / SHADOW; u.sh[1] = shTexel; u.sh[2] = f0.plain; u.grass[0] = LOD; u.grass[1] = FAR_BLADE; u.grass[2] = f0.grass; u.grass[3] = 1; memcpy(u.press, f0.press, sizeof u.press);
         memcpy(u.skyTop, &f0.skyTop, 12); memcpy(u.skyHor, &f0.skyHor, 12); vec3 sn = norm(f0.sun); memcpy(u.sun, &sn, 12); u.sun[3] = f0.amb; memcpy(u.sunCol, &f0.sunCol, 12);
         memcpy(dst, &u, sizeof u);
     }
     // the blades: tiles of 2 m that are in view, near ones first, each with as many blades as its nearest point needs (the shader drops the rest)
-    static constexpr float LOD = 4.0f, FAR_BLADE = 34.0f;
+    static constexpr float LOD = 3.2f, FAR_BLADE = 34.0f;
     void drawGrass(VkCommandBuffer c, const FrameDesc& f, float tx, float ty) {
         struct T { float d, x, z; int id, patch; }; static std::vector<T> t; t.clear(); blades = tilesDrawn = 0; if (f.grass <= 0.01f) return;
         for (int k = 0; k < (int)f.turf.size(); k++) { const TurfPatch& p = f.turf[k]; int ix0 = (int)floorf(tmax(p.x0, f.cam.x - FAR_BLADE) / 2), ix1 = (int)ceilf(tmin(p.x1, f.cam.x + FAR_BLADE) / 2), iz0 = (int)floorf(tmax(p.z0, f.cam.z - FAR_BLADE) / 2), iz1 = (int)ceilf(tmin(p.z1, f.cam.z + FAR_BLADE) / 2);
             for (int z = iz0; z < iz1; z++) for (int x = ix0; x < ix1; x++) { float X = x * 2.0f, Z = z * 2.0f, y = p.y + p.slope * (X + 1 - p.x0); vec3 v = V(X + 1, y, Z + 1) - f.cam; const float R = 1.65f, w = dot(v, f.f), a = dot(v, f.r), b = dot(v, f.u); if (w < -R || fabsf(a) > w * tx + R * sqrtf(1 + tx * tx) || fabsf(b) > w * ty + R * sqrtf(1 + ty * ty)) continue;
                 float dx = tmax(fabsf(v.x) - 1, 0.0f), dz = tmax(fabsf(v.z) - 1, 0.0f), dy = tmax(fabsf(v.y) - 0.3f, 0.0f), d = sqrtf(dx * dx + dy * dy + dz * dz); if (d < FAR_BLADE) t.push_back({ d, X, Z, (x + 64) + (z + 64) * 128 + k * 16384, k }); } }
         std::sort(t.begin(), t.end(), [](const T& a, const T& b) { return a.d < b.d; }); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGrass);
-        for (const T& e : t) { const TurfPatch& p = f.turf[e.patch]; float full = tmin(4 * (p.kind == 2 ? 2600.0f : 10800.0f) * f.grass, 65000.0f), n = ceilf(full * clampf(LOD * LOD / tmax(e.d * e.d, 1e-4f), 0.012f, 1)); int s = e.d < 3.5f ? 3 : e.d < 9 ? 2 : 1; const float k[12] = { e.x, e.z, (float)e.id, full, p.x0, p.z0, p.x1, p.z1, p.y, p.slope, (float)p.kind, (float)s };
+        for (const T& e : t) { const TurfPatch& p = f.turf[e.patch]; float full = tmin(4 * (p.kind == 2 ? 2600.0f : 10800.0f) * f.grass, 65000.0f), n = ceilf(full * tmin(1.0f, 1.25f / (1 + e.d * e.d / (LOD * LOD)))); int s = e.d < 2 ? 3 : e.d < 6 ? 2 : 1; const float k[12] = { e.x, e.z, (float)e.id, full, p.x0, p.z0, p.x1, p.z1, p.y, p.slope, (float)p.kind, (float)s };
             vkCmdPushConstants(c, plScene, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, k); vkCmdDraw(c, 2 * s + 2, (u32)n, 0, 0); blades += (int)n; tilesDrawn++; }
     }
 
@@ -286,7 +287,10 @@ struct Renderer {
         VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
         vkCmdResetQueryPool(c, qp, fr * 2, 2); vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, qp, fr * 2); const float tx = f.ty * W / H; Eye e0 = { f.cam, f.r, f.u, f.f, tx, f.ty, W, H }; fillUbo(ubo[fr].p, f, e0);
         VkDeviceSize dynAt = 0, uiAt = DYN_BYTES / 2; size_t nb = f.dyn.size() * sizeof(Vtx), nu = f.ui.size() * sizeof(UiV); bool haveDyn = nb && nb <= DYN_BYTES / 2, haveUi = nu && nu <= DYN_BYTES / 2;
-        { u32 n[4] = { (u32)tmin((int)f.cast.size(), MAXCAST), 0, 0, 0 }; memcpy(cast[fr].p, n, 16); if (n[0]) memcpy(cast[fr].p + 16, f.cast.data(), n[0] * sizeof(Caster)); }
+        {   // the balls first, then the player's own shapes, with one sphere round all of those so that most of the picture can skip them
+            u32 n[4] = { (u32)tmin((int)f.cast.size(), MAXCAST), 0, 0, 0 }; n[1] = tmin((u32)f.balls.size(), n[0]); vec3 lo = V(1e9f, 1e9f, 1e9f), hi = V(-1e9f, -1e9f, -1e9f); float s[4] = { 0, 0, 0, 0 };
+            for (u32 i = n[1]; i < n[0]; i++) { const Caster& k = f.cast[i]; for (int e = 0; e < (k.b[3] > 0.5f ? 2 : 1); e++) { const float* p = e ? k.c : k.a; lo = V(tmin(lo.x, p[0] - k.a[3]), tmin(lo.y, p[1] - k.a[3]), tmin(lo.z, p[2] - k.a[3])); hi = V(tmax(hi.x, p[0] + k.a[3]), tmax(hi.y, p[1] + k.a[3]), tmax(hi.z, p[2] + k.a[3])); } }
+            if (n[0] > n[1]) { vec3 m = (lo + hi) * 0.5f; s[0] = m.x; s[1] = m.y; s[2] = m.z; s[3] = len(hi - lo) * 0.5f; } memcpy(cast[fr].p, n, 16); memcpy(cast[fr].p + 16, s, 16); if (n[0]) memcpy(cast[fr].p + 32, f.cast.data(), n[0] * sizeof(Caster)); }
         if (haveDyn) memcpy(dyn[fr].p, f.dyn.data(), nb); if (haveUi) memcpy(dyn[fr].p + uiAt, f.ui.data(), nu);
         const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL; const VkPipelineStageFlags2 DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         VkDeviceSize zero = 0;

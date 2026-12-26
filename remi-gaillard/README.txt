@@ -79,7 +79,8 @@ Drawn at the full window resolution with 4x anti-aliasing. Nothing runs over
 the picture afterwards: no bloom, no blur, no screen space effects.
 
   turf       the blades from touch-grass, cut short like an artificial court.
-             The white lines are white blades. Ball and boots press them down
+             The white lines are white blades. Ball and boots press them down.
+             They thin out evenly from your feet to 34 m, with no ring around you
   ball       32 stitched leather panels. Color, normal, roughness, occlusion
              and height maps are made on the graphics card when the game starts
   boots      black leather with a red heel, sewn panels, laces, a folded tongue

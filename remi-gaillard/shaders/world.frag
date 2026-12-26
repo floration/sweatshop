@@ -21,7 +21,7 @@ void main() {
     if (m == 1 || (m == 10 && vUv.z < 0.5)) {                 // the turf's backing: dark crumb between the blades close by, the pile itself where the blades have ended
         bool park = m == 10; float pl = pile(g, park, px), ao = bodyAO(P, n, -1), vis = sunVis(P, n); vec3 c = turfFar(turfAlbedo(g, park, px), P, vis, ao, pl);
         c *= 1.0 + (vnoise(g * vec2(70.0, 45.0)) - 0.5) * 0.35 * keep(gw, 60.0);
-        c *= mix(1.0, mix(0.34, 1.0, smoothstep(U.grass.x * 0.8, U.grass.y * 0.85, dist)), step(0.01, U.grass.z)); o = vec4(screen(finish(c, P)), 1.0); return;
+        c *= mix(1.0, mix(0.60, 1.0, smoothstep(0.0, U.grass.y * 0.72, dist)), step(0.01, U.grass.z)); o = vec4(screen(finish(c, P)), 1.0); return;
     }
     if (m == 11) {                                            // grass that nobody laid
         vec3 c = lawnFar(lawnAlbedo(g), n, sunVis(P, n), bodyAO(P, n, -1)); c *= 1.0 + (vnoise(g * 38.0) - 0.5) * 0.5 * keep(gw, 38.0) + (vnoise(g * 9.0) - 0.5) * 0.25 * keep(gw, 9.0);
