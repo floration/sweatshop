@@ -138,6 +138,8 @@ static void wagonTest() {
     // the photo at The Hole, from every place
     for (int i = 0; i < WG_NEDGE; i++) {
         t = keep; t.here = WagonWin::HOLE; t.next = 8; t.miles = 1340; t.notes.clear(); w->posed = false; w->to(WagonWin::STOP); frames(6); if (!i) pic("stop7"); type_("8"); check(w->page == WagonWin::EDGE, "how close?"); w->sel = i; frames(6); pic("edge" + num(i)); const float mood = t.morale; type_(num(i + 1));
+        if (i) { check(w->page == WagonWin::BEG && !t.over, "the family begs him"); frames(8); type_("1"); check(w->page == WagonWin::EDGE && w->sel == i && !w->posed, "he listens"); frames(8); type_(num(i + 1)); }
+        for (int k = 0; k < (int)WG_BEG[i].size(); k++) { check(w->page == WagonWin::BEG && w->begged == k && hiWrap(w->plea, 34).size() <= 5, "and they beg again"); frames(8); pic("beg" + num(i) + num(k)); type_("2"); }
         if (i < WG_NEDGE - 1) { check(w->page == WagonWin::PHOTO && !t.over && t.morale != mood, "a photo"); frames(6); pic("photo" + num(i)); enter(); check(w->page == WagonWin::STOP && w->posed, "and back"); continue; }
         check(w->page == WagonWin::NOTE && t.over && !t.who[0].alive && t.alive() == 4, "Dad falls into the hole"); frames(12); pic("fall0"); frames(42); pic("fall1"); frames(50); pic("fall2"); enter(); check(w->page == WagonWin::EPITAPH, "a stone for Dad"); pic("stone_dad"); enter(); check(w->page == WagonWin::POINTS && !t.won, "game over"); frames(40); bnQuiet();
     }

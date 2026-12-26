@@ -19,11 +19,11 @@ static const char* const WG_LEARN[] = {
 static const int WG_NLEARN = 3;
 
 struct WagonWin : Win {
-    enum Page { TITLE, LEARN, TOPTEN, JOB, NAMES, SHOP, LOADING, STOP, ROAD, PACE, SNACKS, SUPPLIES, FAMILY, MAP, NOTE, RESULT, BUFFET, STONE, EPITAPH, THERE, POINTS, HOLDUP, ROBBERY, EDGE, PHOTO };
+    enum Page { TITLE, LEARN, TOPTEN, JOB, NAMES, SHOP, LOADING, STOP, ROAD, PACE, SNACKS, SUPPLIES, FAMILY, MAP, NOTE, RESULT, BUFFET, STONE, EPITAPH, THERE, POINTS, HOLDUP, ROBBERY, EDGE, BEG, PHOTO };
     static constexpr float HOUR = 1.15f; static const int LINE = 8, EPI = 46;   // seconds for an hour on the road; how many letters fit on a stone
     std::vector<u32> px = std::vector<u32>((size_t)WG_W * WG_H), lit = px;      // the inks, and what the monitor makes of them
     WgTrip t; std::unique_ptr<WgBuffet> b; Box at_ = {};
-    std::unique_ptr<WgRob> rob; bool posed = false; int shotFrom = 0; str hint;    // the robbery; the photo at The Hole and how close it was
+    std::unique_ptr<WgRob> rob; bool posed = false; int shotFrom = 0, begged = 0, begger = 0; str hint, plea;   // the robbery; the photo at The Hole and how close it was
     Page page = TITLE; float pageT = 0, time = 0, scroll = 0, clock_ = 0, puff = 0;
     int sel = 0, focus = 0, bought[WG_WARES] = {}, start_ = 0, leaf = 0, lastX = -1, lastY = -1;
     str result, typed, nope, names[4];
@@ -311,9 +311,22 @@ struct WagonWin : Win {
     // ---- the photo at The Hole
     static const int HOLE = 7;
     void drawEdge() {
-        wgEdge(sel, time); hiText(28, 94, "How close to the edge?"); std::vector<str> v; for (auto& e : WG_EDGE) v.push_back(e.label);
-        const int n = menu(42, 108, 30, v); if (n < 0) { if (act_ && keyHit(VK_ESCAPE)) to(STOP); return; }
-        posed = true; shotFrom = n; if (n == WG_NEDGE - 1) { t.fell(); go(); return; }
+        wgEdge(t, sel < WG_NEDGE ? sel : 0, time); hiText(28, 92, "How close to the edge?"); std::vector<str> v; for (auto& e : WG_EDGE) v.push_back(e.label);
+        v.push_back("No photo today"); const int n = menu(42, 104, 30, v); if (n == WG_NEDGE || (n < 0 && act_ && keyHit(VK_ESCAPE))) { to(STOP); return; }
+        if (n >= 0) { shotFrom = n; begged = 0; beg(); }
+    }
+    void beg() {                                             // the next one who begs him, or the photo
+        const auto& all = WG_BEG[shotFrom]; if (begged >= (int)all.size()) { pose(); return; }
+        begger = t.someone(); const int other = t.someone(begger); str s = all[begged]; if (!other) s = swapAll(s, "{K}", "the trash can");
+        plea = t.say(s, begger, other); beep(620.f + begger * 90, 820.f + begger * 90, .09f, .06f); beep(820.f + begger * 90, 520.f + begger * 90, .2f, .06f, .1f); to(BEG);
+    }
+    void drawBeg() {
+        wgEdge(t, shotFrom, time, begger); hiSay(21, 94, plea, 34);
+        const int n = menu(35, 136, 32, { "Listen to them", WG_STUBBORN[begged] }); if (n == 0 || (n < 0 && act_ && keyHit(VK_ESCAPE))) { const int was = shotFrom; to(EDGE); sel = was; return; }
+        if (n == 1) { begged++; beg(); }
+    }
+    void pose() {
+        const int n = shotFrom; posed = true; if (n == WG_NEDGE - 1) { t.fell(); go(); return; }
         hiss(4000, 2500, .08f, .12f); t.said.clear(); t.does(WG_EDGE[n].does, 0); result = t.say(WG_EDGE[n].line, t.someone(), 0); to(PHOTO);
     }
     void drawPhoto() { wgPhoto(shotFrom); if (pageT < .12f) fillB(0, 0, WG_W, WG_H, HW); else hiSay(21, 126, result, 34); if (foot()) go(); }
@@ -342,7 +355,7 @@ struct WagonWin : Win {
         case PACE: { static const char* const WHAT[] = { "45 miles an hour. She needs more patience than gas.", "55 miles an hour. Dad calls that slow.", "68 miles an hour. More gas, more things that happen." }; drawChoice("Change speed", WG_PACENAME[t.pace], WG_PACENAME, WHAT, t.pace); break; }
         case SNACKS: { static const char* const WHAT[] = { "Everybody is happy and there are crumbs.", "It is fair. Nobody likes it.", "They look out of the window at other people's food." }; drawChoice("Change snacks", WG_EATNAME[t.eat], WG_EATNAME, WHAT, t.eat); break; }
         case SUPPLIES: drawSupplies(); break; case FAMILY: drawFamily(); break; case MAP: drawMap(); break; case NOTE: drawNote(); break; case RESULT: drawResult(); break; case BUFFET: drawBuffet(dt); break; case EPITAPH: drawEpitaph(); break; case POINTS: drawPoints(); break;
-        case HOLDUP: drawHoldup(); break; case ROBBERY: drawRobbery(dt); break; case EDGE: drawEdge(); break; case PHOTO: drawPhoto(); break;
+        case HOLDUP: drawHoldup(); break; case ROBBERY: drawRobbery(dt); break; case EDGE: drawEdge(); break; case BEG: drawBeg(); break; case PHOTO: drawPhoto(); break;
         case STONE: wgStone(stone, stone.line, false, time); hiMid(164, "Mile " + num(stone.mile)); if (foot()) noted(); break;
         case THERE: wgStopPicture(WG_NSTOP - 1, t, time); wgCaption("Gravyland. You are there!", date()); if (foot()) to(POINTS); break;
         }

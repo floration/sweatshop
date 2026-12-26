@@ -181,21 +181,38 @@ static void wgRobPicture(const WgRob& b, float time) {
 
 // ------------------------------------------------------------------ the edge of The Hole, from the side. how: the place that is chosen
 static const struct { const char *label, *line, *does; int x; } WG_EDGE[] = {
-    { "Behind the fence", "It is a good photo of a fence. Behind it is Dad, and he is already packing up.", "m-2", 34 },
-    { "Ten feet away", "One can see Dad, and a dark spot. He will have to tell everybody what the spot is.", "m3", 84 },
-    { "Three feet away", "Dad, and a lot of hole. {N} looked up from the comic for this.", "m7", 126 },
-    { "One foot away", "It is the best photo Dad has ever taken. A pebble went over the edge. Nobody has heard it land yet.", "m13", 154 },
+    { "Behind the fence", "It is a good photo of a fence. Behind it is Dad, and he is already packing up.", "m-2", 72 },
+    { "Ten feet away", "One can see Dad, and a dark spot. He will have to tell everybody what the spot is.", "m3", 122 },
+    { "Three feet away", "Dad, and a lot of hole. {N} looked up from the comic for this.", "m7", 140 },
+    { "One foot away", "It is the best photo Dad has ever taken. A pebble went over the edge. Nobody has heard it land yet.", "m13", 156 },
     { "Toes over the edge", "", "", 172 } };
 static const int WG_NEDGE = (int)(sizeof WG_EDGE / sizeof *WG_EDGE), WG_BRINK = 174;
 
+// The family begs him to think again: one text after the other, for each of these places. {N} talks, {K} is somebody else
+static const std::vector<const char*> WG_BEG[] = {
+    {},
+    { "\"That is close enough,\" says {N}. \"Please. It was already close enough in the car.\"" },
+    { "\"Dad, please come back,\" says {N}. \"The sign says NO. It does not say no to what. It only says NO.\"" },
+    { "\"Please, Dad!\" says {N}. \"We will eat the potato salad. All of it. Also the old one.\"",
+      "{N} has said \"I love you\". Nobody in this family says that. {K} is crying now." },
+    { "\"DAD! Please think about it!\" says {N}. \"They have a postcard of the hole! It is 50 cents!\"",
+      "{N} holds on to {K}, and {K} holds on to the fence. \"We will never ask if we are there yet! NEVER again!\"",
+      "\"Nobody else can drive,\" says {N}, very quietly. \"We have talked about it. Dad. Nobody else can drive.\"" } };
+static const char* const WG_STUBBORN[] = { "Dad knows what he is doing", "It is only a photo", "One more step" };   // what he says to that
+
 static void wgCamera(int x, int y) { fillB(x - 7, y - 5, 14, 10, HK); fillB(x - 5, y - 4, 10, 8, HW); disc((float)x, (float)y, 3, 3, HK); fillB(x + 2, y - 7, 4, 3, HK); }
-static void wgEdge(int how, float time) {
+// begs: who of them is talking, 0 as long as nobody does
+static void wgEdge(const WgTrip& t, int how, float time, int begs = 0) {
     ClipTo k({ 0, 0, WG_W, 86 }); const int ground = 58;
     fillB(0, 0, WG_W, ground, HB); wgCloud(60, 12, 1); wgCloud(214, 18, 1.2f); fillB(0, ground - 5, WG_W, 5, HW);
     fillB(0, ground, WG_W, 28, HK); area({ { 0, (float)ground }, { (float)WG_BRINK, (float)ground }, { WG_BRINK - 4.f, 66 }, { WG_BRINK + 3.f, 74 }, { WG_BRINK - 6.f, 86 }, { 0, 86 } }, WG_ROCK); fillB(0, ground, WG_BRINK, 4, HO);
     area({ { 268, (float)ground }, { 280, (float)ground }, { 280, 86 }, { 272, 86 }, { 266, 70 } }, WG_ROCK); fillB(268, ground, 12, 4, HO);
-    for (int i = 0; i < 2; i++) { fillB(50 + i * 12, ground - 16, 5, 16, HK); fillB(51 + i * 12, ground - 15, 2, 15, HW); }
-    fillB(46, ground - 13, 26, 3, HK); fillB(46, ground - 12, 26, 1, HW);
+    static const int AT[] = { 0, 10, 27, 42, 55 };
+    for (int i = 1; i < WG_FAMILY; i++) if (t.who[i].alive) {   // when they beg, they jump, and whoever talks waves
+        const int hop = begs && fmodf(time * 2 + i * .37f, 1) < .3f ? 2 : 0; wgFigure(AT[i], ground - hop, i, .85f, true, i == begs ? 5 + 5 * sinf(time * 12) : 0);
+    }
+    for (int i = 0; i < 2; i++) { fillB(90 + i * 12, ground - 16, 5, 16, HK); fillB(91 + i * 12, ground - 15, 2, 15, HW); }
+    fillB(86, ground - 13, 26, 3, HK); fillB(86, ground - 12, 26, 1, HW);
     const int lean = how == WG_NEDGE - 1 ? (int)(1.6f * sinf(time * 7)) : 0, x = WG_EDGE[how].x + lean; wgFigure(x, ground, 0, 1, true, 4); wgCamera(x + 19, ground - 42);
 }
 // What the camera saw: Dad's face, and behind it as much hole as he dared
