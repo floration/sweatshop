@@ -42,5 +42,6 @@ FILES
    src\bot.cpp    the bot that checks the pace
    tools\assets.py renders every figure in Blender and packs assets\atlas.png and the letters:
       blender -b -P tools/assets.py -- [only name,name] [pack] [font]
+   tools\fingerprints.py makes the fingerprints on all the clay, figures and panel alike.
    The letters are Coil, drawn for this game as rolled strings of clay.
    DESIGN.txt has the plan, renders\ the five art styles it was picked from (A won).

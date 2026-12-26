@@ -1,2 +1,3 @@
 ATLAS RCDATA "..\\assets\\atlas.png"
+PRINTS RCDATA "..\\assets\\prints.png"
 FONT RCDATA "..\\assets\\font.png"

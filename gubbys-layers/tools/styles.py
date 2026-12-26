@@ -5,6 +5,9 @@ import bpy, bmesh, sys, os, math, random, time
 import numpy as np
 from mathutils import Vector, Matrix, noise as mnoise
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fingerprints as F
+PRNG = np.random.default_rng(1)     # where on the fingerprint map a lump is cut from
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'renders'); os.makedirs(OUT, exist_ok=True)
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []; DRAFT = 'draft' in ARGS
 
@@ -122,10 +125,8 @@ def clay(cen=None, swirl=None, grain=1.0):
     if not ST.get('glaze') and not swirl: col = mix(ST.get('dirt', .5), col, ramp(nz(9, 6).outputs[0], [(.35, g(.62)), (.6, g(1.1))]), 'MULTIPLY')
     ao = N.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .16; ao.samples = 8; col = mix(1., col, ramp(ao.outputs['AO'], [(.1, (.30, .22, .22, 1)), (.8, g(1))]), 'MULTIPLY')
     b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = ST['bump']; b.inputs['Distance'].default_value = .03; L.new(nz(8, 6).outputs[0], b.inputs['Height']); nrm = b.outputs[0]
-    if ST['prints']:                                # fingerprints here and there
-        vo = N.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 2.4; L.new(co, vo.inputs['Vector']); se = N.new('ShaderNodeSeparateColor'); L.new(vo.outputs['Color'], se.inputs[0])
-        wh = mth('SINE', mth('ADD', mth('MULTIPLY', vo.outputs['Distance'], 120.), mth('MULTIPLY', nz(2.6, 0).outputs[0], 95.))); some = mth('MULTIPLY', mth('GREATER_THAN', se.outputs[0], .5), mth('MAXIMUM', mth('SUBTRACT', .52, vo.outputs['Distance']), 0.))
-        q = N.new('ShaderNodeBump'); q.inputs['Distance'].default_value = .010; L.new(mth('MULTIPLY', some, 1.7 * ST['prints']), q.inputs['Strength']); L.new(wh, q.inputs['Height']); L.new(nrm, q.inputs['Normal']); nrm = q.outputs[0]
+    if ST['prints']:                                # handled all over, see fingerprints.py. Every lump gets its own piece of the map
+        q = N.new('ShaderNodeBump'); q.inputs['Strength'].default_value = 1; q.inputs['Distance'].default_value = 16 * .0022 * ST['prints']; L.new(F.node(T, co, os.path.join(ROOT, 'obj', 'prints'), PRNG.random(3) * 3).outputs['Color'], q.inputs['Height']); L.new(nrm, q.inputs['Normal']); nrm = q.outputs[0]
     if ST.get('cracks'):                            # dried out in some places, still wet in others
         w = N.new('ShaderNodeVectorMath'); w.operation = 'MULTIPLY_ADD'; L.new(nz(3, 4).outputs['Color'], w.inputs[0]); w.inputs[1].default_value = (.35,) * 3; L.new(co, w.inputs[2])
         vo = N.new('ShaderNodeTexVoronoi'); vo.feature = 'DISTANCE_TO_EDGE'; vo.inputs['Scale'].default_value = 2.3; L.new(w.outputs[0], vo.inputs['Vector']); dry = ramp(nz(.9, 2).outputs[0], [(.42, g(0)), (.56, g(1))])

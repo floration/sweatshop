@@ -183,7 +183,7 @@ J['allball'] = ending
 if 'pack' not in ARGS and 'font' not in ARGS:
     for n, f in J.items():
         if ONLY and not any(n.startswith(o) for o in ONLY): continue
-        K.DRAFT = DRAFT; K.studio(); f()
+        K.PRNG = np.random.default_rng(sum(ord(c) * (i + 3) ** 2 for i, c in enumerate(n))); K.DRAFT = DRAFT; K.studio(); f()
 
 # ------------------------------------------------------------ packing
 def readpng(p): im = bpy.data.images.load(p); im.colorspace_settings.name = 'Non-Color'; im.alpha_mode = 'CHANNEL_PACKED'; W, H = im.size; a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(H, W, 4)[::-1]
@@ -201,6 +201,7 @@ def pack():
         pos[q[0]] = (x, y); x += w + 8; row = max(row, h)
     H = (y + row + 4 + 63) // 64 * 64; sheet = np.zeros((H, W, 4), np.float32); L = ['// atlas.h - written by tools/assets.py: where each picture is, and where its anchor is in screen units.', '#pragma once', 'struct Spr { short x, y, w, h; float ox, oy, k; };', f'static const int ATLAS_W = {W}, ATLAS_H = {H};', 'enum { ' + ', '.join('SP_' + q[0].upper() for q in it) + ', SP_COUNT };', 'static const Spr SPR[SP_COUNT] = {']
     for n, a, l, t, k in it: x, y = pos[n]; h, w = a.shape[:2]; sheet[y:y + h, x:x + w] = a; L.append(f'    {{ {x}, {y}, {w}, {h}, {l:.3f}f, {t:.3f}f, {k:.5f}f }}, // {n}')
+    q = np.ones((1024, 1024, 4), np.float32); q[..., :3] = K.F.gray(1024)[..., None]; writepng(os.path.join(ROOT, 'assets', 'prints.png'), q)       # the same fingerprints for the panel, see quad.frag
     writepng(os.path.join(ROOT, 'assets', 'atlas.png'), sheet); open(os.path.join(ROOT, 'src', 'atlas.h'), 'w').write('\n'.join(L + ['};', '']))
 
 # ------------------------------------------------------------ "Coil", the game's own letters: every one is a rolled string of clay. L: a line through points, A: an arc (middle, radii, from, to)
