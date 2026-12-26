@@ -129,10 +129,11 @@ def steep(x, y): return np.hypot(height(x + .4, y) - height(x - .4, y), height(x
 def shore(y, side, lo, hi):  # where a line going out to sea leaves the dry sand
     xs = np.linspace(lo, hi, 800); h = height(xs, np.full(800, y)); k = np.where(h > -.02)[0]; return float(xs[k[-1] if side > 0 else k[0]])
 DOCK1 = shore(-9., 1, 20, 50); DOCK2 = shore(-8., -1, 55, 78)
+PUNTX = 13.2; q_ = np.linspace(-24, -44, 800); PUNTY = float(q_[np.where(height(np.full(800, PUNTX), q_) > -.02)[0][-1]])      # the pier on the south beach, where the swamp boat waits
 # every path meets another one or ends at a door, a pier or a beach. One can walk all the way round without turning back
 PATHS = [[(0, 9), (0, 5), (1, 1), (.5, -4), (-1, -10), (-1, -17), (-.6, -25), (-1, -31.5), (-.8, -33.6)], [(1, 2), (6, 3.6), (10, 4.4), (14, 4.6), (22, 4), (27, 1), (29, -5), (32, -8.6), (DOCK1 + .5, -9)], [(0, 4), (-6, 4), (-12, 5.6), (-15, 7.2), (-15.5, 8.4)], [(-10, 5), (-17, 5), (-21, 9), (-23, 14)], [(22, 4), (26, 4.4), (28.3, 5.4), (28.7, 7.2)], [(-1, -8), (-9, -9.5)], [(DOCK2 - .5, -8), (72, -7.6), (76, -7)],
          [(-1, -19.5), (5, -20.6), (11.5, -19.6), (18.5, -17), (24.5, -13.4), (29, -9.6), (32, -8.6)], [(-1, -20.5), (-8, -22), (-14, -24.6), (-17.4, -28), (-18, -32.4)], [(-14, -24.6), (-19.6, -22.8), (-25, -19), (-25.6, -15), (-23, -12.2)], [(-19.6, -22.8), (-19.4, -20.6)],
-         [(18.5, -17), (21.6, -19.2), (24, -22.6)], [(-3, 24.4), (-4.2, 27), (-5.2, 30.6)], [(-26.4, 20.4), (-27.4, 22.4), (-29.6, 25), (-32, 27.4)]] + TRAILS      # the last three go to the beaches where Cliff, Sandy and Pearl skip stones
+         [(11.5, -19.6), (12.5, -22.6), (PUNTX, -26.5), (PUNTX, PUNTY + .8)], [(18.5, -17), (21.6, -19.2), (24, -22.6)], [(-3, 24.4), (-4.2, 27), (-5.2, 30.6)], [(-26.4, 20.4), (-27.4, 22.4), (-29.6, 25), (-32, 27.4)]] + TRAILS      # the last three go to the beaches where Cliff, Sandy and Pearl skip stones
 SEEN = np.array([p[:2] for q in PATHS for p in curve([(a, b, 0) for a, b in q], 14)])
 def fields(x, y):
     d = np.concatenate([np.sqrt(((x[k:k + 4096, None] - SEEN[:, 0]) ** 2 + (y[k:k + 4096, None] - SEEN[:, 1]) ** 2).min(1)) for k in range(0, len(x), 4096)])
@@ -410,7 +411,7 @@ def benches(spots, fields, height, oy=0):
         x, y, a, d = best; c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); under = lambda px, py: abs((px - x) * c + (py - y) * s) < 1.0 and abs(-(px - x) * s + (py - y) * c) < .55
         INST[:] = [q for q in INST if q[7] != 10 or not under(q[1], q[2] - oy)]      # nothing grows through the seat
         INST.append(('bench', x, y + oy, float(height(x, y)), a, 1., .6, KINDS['still'])); print('PACK bench at %.1f %.1f, turned %.0f, %.1f from where it was wanted' % (x, y, a, d))
-LAMPS = ((-4.3, 7.6), (4.3, 7.6), (9.5, 5.8), (24, 5.8), (-11, 7), (1.9, -7), (30.6, -6.6), (.9, -18.4), (-12.4, -22.4), (-23.4, -21.6), (-20.4, -13), (24.1, 14), (28.4, 17.8), (23.4, -11.6), (-19, 11), (1.6, 23.4))
+LAMPS = ((-4.3, 7.6), (4.3, 7.6), (9.5, 5.8), (24, 5.8), (-11, 7), (1.9, -7), (30.6, -6.6), (.9, -18.4), (-12.4, -22.4), (-23.4, -21.6), (-20.4, -13), (24.1, 14), (28.4, 17.8), (23.4, -11.6), (-19, 11), (1.6, 23.4), (14.9, -28.4))
 def layout():
     rnd = random.Random(8); mz = .52; k = 1.3; mx, my = 0, 14
     put('museum', mx, my, 0, k, 0, z=mz); rect(mx, my + .45 * k, 2.75 * k + .1, 1.35 * k + .1)
@@ -422,7 +423,8 @@ def layout():
     n1 = 30; put('dock1', DOCK1 - 1.2, -9, 0, 1, z=0); rect(DOCK1 - 1.2 + n1 * .27 / 2, -9, n1 * .27 / 2, .85, 0, .14, 1); e1 = DOCK1 - 1.2 + n1 * .27; n2 = 26; put('dock2', DOCK2 + 1.2, -8, 180, 1, z=0); rect(DOCK2 + 1.2 - n2 * .27 / 2, -8, n2 * .27 / 2, .85, 0, .14, 1); e2 = DOCK2 + 1.2 - n2 * .27
     PTS.append(('dock1', e1 - .9, .14, 9, 0)); PTS.append(('dock2', e2 + .9, .14, 8, 0)); PTS.append(('boat1', e1 - .9, WL, 9 + 1.7, 0)); PTS.append(('boat2', e2 + .9, WL, 8 + 1.7, 0)); PTS.append(('isle', ISLE[0], 0, -ISLE[1], 15)); PTS.append(('pond', POND[0], 0, -POND[1], 6)); print('PACK docks from', round(e1, 1), 'to', round(e2, 1))
     pd = shore(-3.5, 1, 4, 11.6); put('dock3', pd - .8, -3.5, 0, 1, z=0); rect(pd - .8 + 14 * .27 / 2, -3.5, 14 * .27 / 2, .85, 0, .14, 1)
-    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4), (25.4, -2.6, 2.8), (*HOUSE, 4.6), (*HUT, 3.4), (*LOOK, 2.6), (*CHEST, 1.9), (*NEST, 2.6), (-19.5, -8.8, 1.2), (11, -17.4, 1.2), (-20.4, 14.2, 1.2), (29.6, 22.6, 1.4), (-17, -28, 3), (CHEST[0] + 1.3, CHEST[1] - 1.2, 1.1), (-19.4, -12.4, 2.2)] + [(a, b, .5) for a, b in LAMPS]
+    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4), (25.4, -2.6, 2.8), (*HOUSE, 4.6), (*HUT, 3.4), (*LOOK, 2.6), (*CHEST, 1.9), (*NEST, 2.6), (-19.5, -8.8, 1.2), (11, -17.4, 1.2), (-20.4, 14.2, 1.2), (29.6, 22.6, 1.4), (-17, -28, 3), (CHEST[0] + 1.3, CHEST[1] - 1.2, 1.1), (-19.4, -12.4, 2.2), (PUNTX, PUNTY + .4, 2.2), (PUNTX + .8, PUNTY - 3, 3.4)] + [(a, b, .5) for a, b in LAMPS]
+    put('dock2', PUNTX, PUNTY + 1.2, -90, 1, z=0); L = n2 * .27; rect(PUNTX, PUNTY + 1.2 - L / 2, .85, L / 2, 0, .14, 1); e = PUNTY + 1.2 - L; PTS.append(('puntdock0', PUNTX, .14, -(e + 1.0), pi)); PTS.append(('punt0', PUNTX + 1.62, WL, -(e + .5), 0)); put('sign', 13.8, -21.6, -90, 1, .15); taken.append((13.8, -21.6, .7)); print('PACK swamp boat at the pier from %.1f to %.1f' % (PUNTY, e))
     put('cottage2', *HUT, 4, 1.3); rect(*HUT, 2.3, 1.95, 4); a = math.radians(-45); put('lighthouse', *HOUSE, -45, 1., 2.32, z=2.9); PTS.append(('lighthouse', HOUSE[0] + 2.5 * math.sin(a), 2.9, -(HOUSE[1] - 2.5 * math.cos(a)), 0)); PTS.append(('lantern', HOUSE[0], 2.9 + Is.LAMP, -HOUSE[1], 0))
     put('chest', *CHEST, 48, 1., .62); PTS.append(('chest', CHEST[0], float(height(*CHEST)), -CHEST[1], math.radians(48))); put('pine', *NEST, 0, 2., .62, 'pine'); PTS.append(('nest', NEST[0] + .72, float(height(*NEST)) + 5.22, -(NEST[1] + .20), 0)); q = PTS[-1]; put('nest', q[1], -q[3], 90, 1., 0, z=q[2]); put('gull', q[1], -q[3], 112, 1., 0, z=q[2] + .02)
     for dx, dy, a, s in ((-1.9, 1.0, 20, 1.7), (-.5, 2.1, 140, 1.3)): x = CHEST[0] + dx; y = CHEST[1] + dy; put('rock2', x, y, a, s, .55 * s); taken.append((x, y, s))
@@ -430,7 +432,7 @@ def layout():
     def free(x, y, r): return all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and fields(np.array([x]), np.array([y]))[0].max() < -.35 - r * .25 and height(x, y) > .3
     for x, y in ((-8, -4), (-12.5, -2.5), (-6.5, -13), (-12, -14)): put('tree1', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'apple'); taken.append((x, y, 1.6))
     for x, y in ((6, -10.5), (10.5, -14), (4.5, -16.5)): put('tree2', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'pear'); taken.append((x, y, 1.6))
-    for x, y in ((8, 14), (-7.5, 10.5), (17.4, 13), (37, 4), (-22.5, 1), (36, -3), (23.5, -19), (12, -25), (-9, -27), (-28, -22.6), (-32, -18), (17, 26.6), (4, 28.6), (-13, 26), (-34, 18), (33.6, 14.8), (28.6, -15.8), (31, -12.6), (7.6, -28.2), (-26.4, -26), (-37.6, -15.8)): fields(np.array([float(x)]), np.array([float(y)]))[0].max() < -.4 and put('tree3', x, y, rnd.uniform(0, 360), rnd.uniform(1.05, 1.25), .4, 'plain'); taken.append((x, y, 1.6))
+    for x, y in ((8, 14), (-7.5, 10.5), (17.4, 13), (37, 4), (-22.5, 1), (36, -3), (23.5, -19), (17.6, -24.6), (-9, -27), (-28, -22.6), (-32, -18), (17, 26.6), (4, 28.6), (-13, 26), (-34, 18), (33.6, 14.8), (28.6, -15.8), (31, -12.6), (7.6, -28.2), (-26.4, -26), (-37.6, -15.8)): fields(np.array([float(x)]), np.array([float(y)]))[0].max() < -.4 and put('tree3', x, y, rnd.uniform(0, 360), rnd.uniform(1.05, 1.25), .4, 'plain'); taken.append((x, y, 1.6))
     a = 0
     taken += [(-4.4, -7., 1.), (*WEST, 1.3)]
     for x, y in ((2.2, 1.1), (-20.6, -14.4), (20.4, 6.2), (-2.8, -18.6)): put('sign', x, y, 0, 1, .15); taken.append((x, y, .7))

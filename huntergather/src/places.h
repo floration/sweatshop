@@ -3,7 +3,7 @@
 #include "items.h"
 #include "pack.h"
 
-enum Ride { RIDE_BIKE, RIDE_TRUCK, RIDE_MOTOR, RIDE_DIVE, RIDE_PLANE, RIDES };      // the order of the wares from W_BIKE on
+enum Ride { RIDE_BIKE, RIDE_TRUCK, RIDE_MOTOR, RIDE_DIVE, RIDE_PLANE, RIDES, RIDE_PUNT = RIDES /* the swamp boat: free, always there, goes only to the swamp and back */ };      // the order of the wares from W_BIKE on
 static const int RIDE_ICON[RIDES] = { IC_BIKE, IC_TRUCK, IC_MOTOR, IC_HELMET, IC_PLANE };
 static const char* RIDE_NAME[RIDES] = { "bicycle", "truck", "motorboat", "diving gear", "seaplane" };
 enum { BY_TRUCK = 1 << RIDE_TRUCK, BY_MOTOR = 1 << RIDE_MOTOR, BY_PLANE = 1 << RIDE_PLANE };
@@ -17,7 +17,7 @@ static const PlaceDef PLACE[PLACES] = {
     { "Volcano", "Warm feet, black sand, yellow stones", "Needs the motorboat or the seaplane", BY_MOTOR | BY_PLANE, 0xc9483a },
     { "City", "The flea market changes every day", "Needs the truck", BY_TRUCK, 0x8f74c8 },
     { "Reef", "Under water, around a wreck", "Needs the motorboat and the diving gear", BY_MOTOR, 0x1f7fa6 },
-    { "Swamp", "It never stops raining. Wear boots", "Needs the motorboat or the seaplane", BY_MOTOR | BY_PLANE, 0x7c8440 },
+    { "Swamp", "It never stops raining. Wear boots", "The green boat on the south beach goes there", BY_MOTOR | BY_PLANE, 0x7c8440 },
 };
 
 // Animals. scale: the models are about 1.2 long. hears: how far away it hears somebody running

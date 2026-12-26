@@ -37,7 +37,9 @@ door: somewhere in the forest is a locked chest, and somebody has the key.
 
 OTHER PLACES
 A rowboat takes you to the island. The rest needs something bigger, from the
-stall. Get in where it is parked and pick a place on the map.
+stall. Get in where it is parked and pick a place on the map. Only the swamp is
+free: a green boat waits at the small pier on the south beach and goes straight
+there and back.
 
   Truck        $1,500   the desert and the city
   Motorboat    $2,500   the island, the jungle, the volcano, the swamp and the

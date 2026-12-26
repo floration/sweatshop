@@ -46,7 +46,8 @@ def height(k, x, y):
     if k in PONDS: e = pondr(k, x, y); h = h + (.08 - h) * sst(2.1, 1.12, e); h = h - 1.15 * np.clip((1.14 - e) / .5, 0, 1) ** 1.1
     return h
 def beach(k):  # the y where the dry land ends in the south
-    ys = np.linspace(-44, 0, 900); h = height(k, np.zeros(900), ys); return float(ys[np.where(h < -.02)[0][-1]])
+    ys = np.linspace(-44, -26 if k == SWAMP else 0, 900)      # not as far as the puddles of the swamp, they lie below the sand too
+    h = height(k, np.zeros(900), ys); return float(ys[np.where(h < -.02)[0][-1]])
 BEACH = {k: beach(k) for k in (JUNGLE, SNOW, VOLCANO, SWAMP)}
 TRAILS = {DESERT: [[(0, -44), (0, -26), (-2, -12), (-8, 0), (-13, 8)], [(-2, -12), (6, -4), (10, 2)]], JUNGLE: [[(0, BEACH[JUNGLE] - .3), (-1, -20), (2, -8), (0, 2), (8, 9)], [(0, 2), (-6, 1)]], SNOW: [[(0, BEACH[SNOW] - .3), (0, -20), (-4, -8), (-9, -1)], [(-4, -8), (4, -5)], [(-9, -1), (-4, 10), (2, 14)]],
     VOLCANO: [[(0, BEACH[VOLCANO] - .3), (-1, -20), (-10, -14), (-17, -8), (-18, 4), (-14, 16)], [(-1, -20), (12, -12), (20, 0)]], CITY: [], REEF: [],
@@ -372,6 +373,19 @@ def motorboat():
     box((0, .30, .30), (1.30, .42, .36), C['leatherc']); box((0, .50, .62), (1.30, .12, .36), C['leatherc']); box((0, 1.45, .26), (1.36, .40, .28), C['leatherc'])
     with at(T(.30, -.42, .70), R(62, 'X')): lathe_ring2((0, 0, 0), .15, .013, 'chrome'); tube([(0, 0, 0), (0, 0, -.18)], .016, C['chrome'], 8); [tube([(0, 0, 0), (.15 * math.cos(a), .15 * math.sin(a), 0)], .009, C['chrome'], 6) for a in (.5, 2.6, 4.7)]
     box((0, 2.20, .62), (.34, .40, .42), C['iron_']); box((0, 2.20, .86), (.36, .44, .10), C['mbr']); box((0, 2.18, .10), (.13, .22, .80), C['iron_']); ball((0, 2.20, -.34), (.09, .24, .09), C['iron_'], 14); [leafy([(0, 2.46, -.34), (.10 * math.cos(a), 2.47, -.34 + .10 * math.sin(a)), (.19 * math.cos(a), 2.50, -.34 + .19 * math.sin(a))], .06, C['brass'], (0, 1, 0)) for a in (.4, 2.5, 4.6)]; box((0, 2.05, .56), (.24, .16, .16), C['iron_'])
+def swampboat():  # a flat green skiff with a lantern on its bow and a small engine. The water line is at z = 0, it looks to -y
+    n = 17; o, q = [], []
+    for i in range(n): t = -1 + 2 * i / (n - 1); w = .62 - .14 * abs(t) ** 2.2; b = -.12 + .34 * max(0, (abs(t) - .5) / .5) ** 1.5; h = .34 + .08 * t * t; o += [(-w, 1.7 * t, h), (-w * .84, 1.7 * t, b), (w * .84, 1.7 * t, b), (w, 1.7 * t, h)]; y = 1.66 * t; q += [(-w + .045, y, h), (-w * .84 + .045, y, b + .035), (w * .84 - .045, y, b + .035), (w - .045, y, h)]
+    F = [(i * 4 + k, (i + 1) * 4 + k, (i + 1) * 4 + k + 1, i * 4 + k + 1) for i in range(n - 1) for k in range(3)]; e = 4 * (n - 1); st.B.add(o, F + [(0, 1, 2, 3), (e + 3, e + 2, e + 1, e)], C['doorg'], None, False); st.B.add(q, [f[::-1] for f in F] + [(3, 2, 1, 0), (e, e + 1, e + 2, e + 3)], C['rotw2'], None, False)
+    for k in (0, 3): tube([(o[i * 4 + k][0] * .965, o[i * 4 + k][1], o[i * 4 + k][2] + .005) for i in range(n)], .040, C['rotw2'], 9)
+    for s in (-1, 1): box((0, s * 1.63, .425), (.98, .20, .05), C['rotw2'])
+    W_ = lambda y, f: (.62 - .14 * abs(y / 1.7) ** 2.2) * f - .05
+    for i in range(11): y = -1.10 + i * .22; box((0, y, .07), (2 * W_(y, .90), .20, .04), C['deckw' if i % 3 else 'rotw2'])
+    for y in (-.60, .62): box((0, y, .345), (2 * W_(y, .985), .30, .05), C['deckw']); [box((s * .30, y, .20), (.05, .22, .25), C['rotw2']) for s in (-1, 1)]
+    tube(curve([(0, -1.62, .36), (0, -1.63, .95), (0, -1.70, 1.28), (0, -1.88, 1.36)], 5), .026, C['iron_'], 9); tube([(0, -1.86, 1.36), (0, -1.86, 1.24)], .010, C['iron_'], 6)
+    with at(T(0, -1.86, .90)): lathe([(.01, .0), (.085, .0), (.085, .04)], C['iron_'], 12); lathe([(.072, .04), (.10, .15), (.075, .25)], C['lamp'], 10, smooth=False); lathe([(.12, .25), (.03, .34)], C['iron_'], 12, smooth=False)
+    for r, z in ((.15, .108), (.125, .128), (.15, .148)): lathe_ring2((.20, -.98, z), r, .018, 'ropec')
+    box((0, 1.80, .54), (.24, .28, .28), C['iron_']); box((0, 1.80, .70), (.26, .30, .06), C['doorr']); box((0, 1.80, .10), (.09, .15, .66), C['iron_']); ball((0, 1.80, -.24), (.06, .17, .06), C['iron_'], 12); [leafy([(0, 1.965, -.24), (.07 * math.cos(a), 1.975, -.24 + .07 * math.sin(a)), (.13 * math.cos(a), 1.99, -.24 + .13 * math.sin(a))], .045, C['brass'], (0, 1, 0)) for a in (.4, 2.5, 4.6)]; tube([(.06, 1.68, .56), (.14, 1.36, .60)], .020, C['iron_'], 8)
 def plane():  # the water line of the floats is at z = 0
     F = [(-2.55, 1.45, .40, .42), (-2.35, 1.45, .50, .52), (-1.6, 1.46, .55, .58), (-.6, 1.52, .56, .66), (.5, 1.52, .50, .60), (1.6, 1.56, .34, .42), (2.7, 1.66, .18, .24), (3.3, 1.72, .06, .14)]; P = curve([(0, a, b) for a, b, c, d in F], 5); m = len(P); u = np.linspace(0, len(F) - 1, m); rr = [(float(np.interp(k, range(len(F)), [f[2] for f in F])), float(np.interp(k, range(len(F)), [f[3] for f in F]))) for k in u]; keep = st.seg; st.seg = lambda q: q; tube(P, rr, C['planey'], 30, colf=lambda v: C['planew'] if v[2] < 1.34 + .05 * v[1] else C['planer'] if 1.34 + .05 * v[1] <= v[2] < 1.44 + .05 * v[1] else C['planey']); st.seg = keep
     with at(T(0, -2.55, 1.45), R(90, 'X')): lathe([(.44, -.02), (.46, .10), (.40, .20), (.20, .22), (.01, .22)], C['chrome'], 30); [tube([(.25 * math.cos(a), .25 * math.sin(a), .16), (.37 * math.cos(a), .37 * math.sin(a), .20)], .055, C['iron_'], 8) for a in np.linspace(0, 6.28, 9, False)]
@@ -429,10 +443,10 @@ def models():
     M.update(cactus1=(cactus(1), 0, 1.2), cactus2=(cactus(2), 0, 1.2), mesa1=(mesa(1), 0, 1.2), mesa2=(mesa(7), 0, 1.2), tumble=(tumble, 0, 0), ribs=(ribs, 0, 1.2), arch=(arch, 0, 1.2), tent=(tent, 0, 1.0), jtree1=(bigtree(1), 1, 2.), jtree2=(bigtree(4), 1, 2.), fern1=(fern(1), 0, 0), fern2=(fern(2), 0, 0), broad1=(broad(1), 0, 0), broad2=(broad(3), 0, 0), pyramid=(pyramid, 0, 1.5), bigbloom=(bigbloom, 0, .6),
         igloo=(igloo, 0, 1.0), iceberg=(iceberg, 0, 0), snowman=(snowman, 0, .8), cabin=(cabin, 0, 1.0), hut=(lambda: cabin('slate2'), 0, 1.0), basalt1=(basalts(1), 0, 1.2), basalt2=(basalts(5), 0, 1.2), rim=(rim(1.), 0, .8), fountain=(fountain, 0, .9), flea1=(fleastall(1, 'awna'), 0, .9), flea2=(fleastall(2, 'awn'), 0, .9), flea3=(fleastall(3, 'awnb'), 0, .9), crates=(crates, 0, .8), hydrant=(hydrant, 0, .5),
         coral1=(coralbush('coro', 'coro2', 1), 0, .8), coral2=(coralbush('corr', 'corr2', 5), 0, .8), coralfan=(coralfan, 0, 0), brain=(brain, 0, .6), kelp1=(kelp(1), 0, 0), kelp2=(kelp(4), 0, 0), anemone=(anemone, 0, .4), swtree1=(swamptree(1), 1, 2.), swtree2=(swamptree(4), 1, 2.), knees=(knees, 0, .5), bogstump=(bogstump, 0, .8), driftlog=(driftlog, 0, .3), stilthut=(stilthut, 0, 1.2), wreck=(wreck, 0, 1.2), ropeline=(ropeline, 0, 0),
-        truck=(truck, 0, .9), bicycle=(bicycle, 0, 0), bikewheel=(bikewheel, 0, 0), bikecrank=(bikecrank, 0, 0), bikepedal=(bikepedal, 0, 0), motorboat=(motorboat, 0, .8), plane=(plane, 0, .8), prop=(prop, 0, 0), helmet=(helmet, 0, .2), airtank=(airtank, 0, .2), puddle=(puddle, 0, 0), shards=(shards, 0, 0), looseboard=(looseboard, 0, .3), track=(track, 0, 0), dart=(dart, 0, 0), bitten=(bitten, 0, 0))
+        truck=(truck, 0, .9), bicycle=(bicycle, 0, 0), bikewheel=(bikewheel, 0, 0), bikecrank=(bikecrank, 0, 0), bikepedal=(bikepedal, 0, 0), motorboat=(motorboat, 0, .8), swampboat=(swampboat, 0, .5), plane=(plane, 0, .8), prop=(prop, 0, 0), helmet=(helmet, 0, .2), airtank=(airtank, 0, .2), puddle=(puddle, 0, 0), shards=(shards, 0, 0), looseboard=(looseboard, 0, .3), track=(track, 0, 0), dart=(dart, 0, 0), bitten=(bitten, 0, 0))
     for n in An.NAMES: M['a_%s_b' % n] = (lambda n=n: An.trunk(n), 0, .3); M['a_%s_f' % n] = (lambda n=n: An.leg(n, 1), 0, 0); M['a_%s_h' % n] = (lambda n=n: An.leg(n, 0), 0, 0); M['a_%s_l' % n] = (lambda n=n: An.lids(n), 0, 0)
     return M
-FREE = set('bicycle bikewheel bikecrank bikepedal motorboat plane prop helmet airtank puddle shards looseboard track dart driftlog'.split())      # nothing under them that takes light away
+FREE = set('bicycle bikewheel bikecrank bikepedal motorboat swampboat plane prop helmet airtank puddle shards looseboard track dart driftlog'.split())      # nothing under them that takes light away
 def icons():  # pictures for the menus, behind the ones of items.py
     import items2 as J
     bike = lambda: (bicycle(), [(st.B.push(T(*h)), bikewheel(), st.B.pop()) for h in (HUBR, HUBF)], (st.B.push(T(*BB)), bikecrank(), st.B.pop()))
@@ -458,7 +472,7 @@ def layout(X):
                 if sand is not None and (fields(k, np.array([x]), np.array([y]))[0][1] > 0) != sand: continue
                 s = g.uniform(smin, smax); put(g.choice(names), x, y, g.uniform(0, 360), s, rad * s, kind, r=rad * s + (.8 if kind in ('ore', 'dark') else .3 if rad else .05)); m += 1
         if k in BEACH:  # everybody comes ashore on a small pier in the south
-            by = BEACH[k]; L = 14 * .27; put('dock3', 0, by + .8, -90, 1, z=0, r=2.4); rect(0, by + .8 - L / 2, .85, L / 2, 0, .14, 1); e = by + .8 - L; pt('spawn%d' % k, 0, e + 1.0, .14, pi); pt('moor%d' % k, 1.95, e + 1.0, WL); pt('plane%d' % k, -5.4, e - .4, WL); taken.append((0, by + 3, 2.5))
+            by = BEACH[k]; L = 26 * .27; put('dock2', 0, by + 1.2, -90, 1, z=0, r=2.4); rect(0, by + 1.2 - L / 2, .85, L / 2, 0, .14, 1); e = by + 1.2 - L; pt('spawn%d' % k, 0, e + 1.0, .14, pi); pt('moor%d' % k, 1.95, e + 1.0, WL); pt('plane%d' % k, -5.4, e - .4, WL); taken.append((0, by + 3, 2.5))
             for a, n, s in ((40, 'isle1', 34), (150, 'isle2', 40), (250, 'isle1', 30)): X.INST.append((n, 170 * math.cos(math.radians(a)), oy + 170 * math.sin(math.radians(a)), -.6, a, s, 0, K['still']))
         if k in (DESERT, CITY): pt('spawn%d' % k, .3, -27.5, None, pi); pt('truck%d' % k, 3.2 if k == DESERT else 2.0, -29.0, None, pi); taken += [(3, -29, 3.4), (0, -27, 2)]
         if k in PONDS: q = PONDS[k]; taken.append((q[0], q[1], max(q[2:]) * 1.05)); pt('pond%d' % k, q[0], q[1], 0, max(q[2:]))
@@ -503,6 +517,7 @@ def layout(X):
             pt('spawn%d' % k, 0, -24, None, pi); pt('moor%d' % k, 1.2, -25.4, 10.6); put('ropeline', 1.2, -26.5, 0, 1., .3, r=2.); put('wreck', 5, 8, 40, 1.25, 0, r=5.5); q = math.radians(40); [rect(5 - math.sin(q) * t, 8 + math.cos(q) * t, 1.7, 1.2, 40) for t in (-3.6, -1.6, .4, 2.0)]
             scatter(('coral1', 'coral2'), 34, .8, 1.7, .5, gap=.35, near=31); scatter(('coralfan',), 20, .8, 1.5, .25, near=31); scatter(('brain',), 14, .8, 1.7, .62, near=31); scatter(('kelp1', 'kelp2'), 30, .9, 1.4, .25, near=31, gap=.3); scatter(('anemone',), 24, .8, 1.5, 0, near=30); scatter(('rock1', 'rock2'), 20, .8, 2.2, .6, near=32)
         if k == SWAMP:
+            pt('punt%d' % k, -1.62, e + 1.0, WL)      # the swamp boat, on the other side of the pier
             put('stilthut', 9.6, 17.9, 0, 1.0, 0, r=3.2); rect(9.6, 17.6, 1.95, 1.85); rect(9.6, 15.6, .40, .30); put('lamp', 7.9, 13.0, 0, 1, .15); put('lamp', 1.7, BEACH[k] + 3.2, 0, 1, .15); put('lamp', -8.6, -8.4, 0, 1, .15); put('lamp', 4.2, 3.0, 0, 1, .15); taken.append((9.5, 13.4, 1.6))
             walk = [(float(p[0]), float(p[1])) for q in TRAILS[k] for p in curve([(a, b, 0) for a, b in q], 14)]; wade = lambda x, y, r: all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and min(math.hypot(x - a, y - b) for a, b in walk) > 1.3 + r * .6 and float(coast(k, x, y)) > 7
             def inwater(names, n, smin, smax, rad, lo, hi, gap=.5, kind='still'):  # lo, hi: from the middle of a puddle to its shore
