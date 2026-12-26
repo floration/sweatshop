@@ -177,7 +177,7 @@ When you die you get a couple of seconds of datamoshed death cam (riding your ra
 blood-red gradient), then you spectate. Spectating starts through the other player's eyes; F switches to
 a third-person camera you swing round them with the mouse (F again goes back). Left click watches someone else.
 HUD: kept bare; text sits in amber segment displays: grainy smoked glass with the unlit segments showing behind every
-letter, in a speckled black plastic frame (the match-intro tape keeps its blue and white, floating labels have no frame).
+letter, in a thin speckled black plastic frame (the match-intro tape keeps its blue and white, floating labels have no frame).
 
 MURK     wasd move, shift ski (from a standstill it dashes), space jump, c crouch, z prone,
          e grapple (space reels in), left fire, right scope/aim, wheel zoom, r reload, 1 2 q weapon,

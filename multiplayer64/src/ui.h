@@ -102,11 +102,11 @@ struct Ui {
     std::vector<UiV>* v; int W, H; bool amber = false; bool lcd = true; bool bare = false;   // lcd: text drawn as glowing amber LCD (off: text keeps the colour it's given). bare: floating in the world, so no display behind it   // amber: everything drawn goes through the amber tube
     void text(float x, float y, const char* s, Col c, int k_ = 1) { if (*s) { TextQ q = { floorf(x), floorf(y), k_, c, lcd, bare, s }; g_texts.push_back(q); } }
     static void mount(float x, float y, float w, float h, float a = 1) { Box b = { x, y, w, h, a }; g_mounts.push_back(b); }   // something that isn't text but belongs in the display next to it (rounds, bars)
-    static float edge() { return 5.0f * g_uiK; }   // how wide a frame is
+    static float edge() { return tmax(3.0f, floorf(g_uiK * g_uiScale * 1.34f)) / g_uiScale; }   // how wide a frame is: a thin bezel, whole real pixels (4 at 1080p)
     void slope(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) { tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c); }
     void display(float x, float y, float w, float h, float a) {   // a panel meter: smoked glass at x y w h, set back in a black plastic frame that goes round the outside
-        bool was = amber; amber = false; const float k = (float)g_uiK, E = edge(), f = 2 * k, r = 1.0f / g_uiScale, x1 = x + w, y1 = y + h; float X0 = x - E, Y0 = y - E, X1 = x1 + E, Y1 = y1 + E; auto pl = [&](float g) { return matOf(C(g, g * .98f, g * .96f, a), MAT_PLASTIC); };
-        rect(X0 + k, Y0 + k, X1 - X0, Y1 - Y0, C(0, 0, 0, .38f * a));   // its shadow
+        bool was = amber; amber = false; const float k = (float)g_uiK, E = edge(), r = 1.0f / g_uiScale, f = floorf(E * g_uiScale * .5f) * r, x1 = x + w, y1 = y + h; float X0 = x - E, Y0 = y - E, X1 = x1 + E, Y1 = y1 + E; auto pl = [&](float g) { return matOf(C(g, g * .98f, g * .96f, a), MAT_PLASTIC); };
+        rect(X0 + f, Y0 + f, X1 - X0, Y1 - Y0, C(0, 0, 0, .38f * a));   // its shadow
         rect(X0, Y0, X1 - X0, f, pl(.115f)); rect(X0, Y1 - f, X1 - X0, f, pl(.085f)); rect(X0, Y0 + f, f, Y1 - Y0 - 2 * f, pl(.10f)); rect(X1 - f, Y0 + f, f, Y1 - Y0 - 2 * f, pl(.09f));   // the flat face
         rect(X0, Y0, X1 - X0, r, pl(.30f)); rect(X0, Y0 + r, r, Y1 - Y0 - r, pl(.20f)); rect(X0 + r, Y1 - r, X1 - X0 - r, r, pl(.02f)); rect(X1 - r, Y0 + r, r, Y1 - Y0 - 2 * r, pl(.03f));   // the light on its outer edges
         X0 += f; Y0 += f; X1 -= f; Y1 -= f;   // the slopes down to the glass, mitred: light from above falls on the bottom one
@@ -116,15 +116,15 @@ struct Ui {
         amber = was;
     }
     void screen(float x, float y, float w, float h) {
-        const float E = edge(); for (size_t i = 0; i < g_texts.size();) { const TextQ& t = g_texts[i]; if (t.x < x + w + E && t.x + width(t.s.c_str(), t.k) > x - E && t.y < y + h + E && t.y + 7 * t.k > y - E) g_texts.erase(g_texts.begin() + i); else i++; }   // whatever it covers doesn't show through
+        const float E = 5.0f * g_uiK; for (size_t i = 0; i < g_texts.size();) { const TextQ& t = g_texts[i]; if (t.x < x + w + E && t.x + width(t.s.c_str(), t.k) > x - E && t.y < y + h + E && t.y + 7 * t.k > y - E) g_texts.erase(g_texts.begin() + i); else i++; }   // whatever it covers doesn't show through
         display(x, y, w, h, 1); Box b = { x, y, w, h, 1 }; g_screens.push_back(b); }   // one display for a whole panel: the text inside doesn't get its own
     static void drop() { g_texts.clear(); g_mounts.clear(); g_screens.clear(); g_under.clear(); }
     static void flush(std::vector<UiV>& ui, int W, int H) {
-        static std::vector<Box> b; b.clear(); const float k = (float)g_uiK, E = edge();
-        auto add = [&](float x, float y, float w, float h, float a) { for (size_t i = 0; i < g_screens.size(); i++) { const Box& s = g_screens[i]; float mx = x + w / 2, my = y + h / 2; if (mx >= s.x && mx <= s.x + s.w && my >= s.y && my <= s.y + s.h) return; } Box q = { x - 4 * k, y - 3 * k, w + 8 * k, h + 6 * k, clampf(a * 3, 0, 1) }; b.push_back(q); };
+        static std::vector<Box> b; b.clear(); const float k = (float)g_uiK, E = 6 * k;   // E: how near two displays get before they become one
+        auto add = [&](float x, float y, float w, float h, float a) { for (size_t i = 0; i < g_screens.size(); i++) { const Box& s = g_screens[i]; float mx = x + w / 2, my = y + h / 2; if (mx >= s.x && mx <= s.x + s.w && my >= s.y && my <= s.y + s.h) return; } Box q = { x - 3 * k, y - 2 * k, w + 6 * k, h + 4 * k, clampf(a * 3, 0, 1) }; b.push_back(q); };
         for (size_t i = 0; i < g_texts.size(); i++) { const TextQ& t = g_texts[i]; if (t.lcd && !t.bare) add(t.x, t.y - t.k, (float)width(t.s.c_str(), t.k), 8.0f * t.k, t.c.a); }
         for (size_t i = 0; i < g_mounts.size(); i++) add(g_mounts[i].x, g_mounts[i].y, g_mounts[i].w, g_mounts[i].h, g_mounts[i].a);
-        for (bool again = true; again;) { again = false; for (size_t i = 0; i < b.size() && !again; i++) for (size_t j = i + 1; j < b.size(); j++) { Box& p = b[i]; const Box q = b[j]; if (p.x - E >= q.x + q.w + E || q.x - E >= p.x + p.w + E || p.y - E >= q.y + q.h + E || q.y - E >= p.y + p.h + E) continue;   // frames that would touch become one display
+        for (bool again = true; again;) { again = false; for (size_t i = 0; i < b.size() && !again; i++) for (size_t j = i + 1; j < b.size(); j++) { Box& p = b[i]; const Box q = b[j]; if (p.x - E >= q.x + q.w + E || q.x - E >= p.x + p.w + E || p.y - E >= q.y + q.h + E || q.y - E >= p.y + p.h + E) continue;   // close neighbours become one display
             float x1 = tmax(p.x + p.w, q.x + q.w), y1 = tmax(p.y + p.h, q.y + q.h); p.x = tmin(p.x, q.x); p.y = tmin(p.y, q.y); p.w = x1 - p.x; p.h = y1 - p.y; p.a = tmax(p.a, q.a); b.erase(b.begin() + j); again = true; break; } }
         static std::vector<UiV> out; out.clear(); out.swap(g_under); Ui u = { &out, W, H }; for (size_t i = 0; i < b.size(); i++) u.display(b[i].x, b[i].y, b[i].w, b[i].h, b[i].a);
         out.insert(out.end(), ui.begin(), ui.end()); for (size_t i = 0; i < g_texts.size(); i++) { const TextQ& t = g_texts[i]; u.lcd = t.lcd; u.bare = t.bare; u.draw(t.x, t.y, t.s.c_str(), t.c, t.k); } ui.swap(out); drop();
