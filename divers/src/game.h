@@ -20,7 +20,7 @@ struct Input {
     // tuck: held. flyBack: over onto his back or his belly again, an edge. dodge: 1 right, -1 left, an edge
     bool act, click, back, up, down, left, right, confirm, retry, pause;   // edges. click: the left mouse button. track (held) is for the bot and the tests, a player clicks
 };
-struct Settings { int volume = 8, mouse = 5; bool flipY = false, guide = true, wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; bool low = false, drone = true, suit = false; int paths = 3; };      // low: the aggressive guide. paths: how many ways the guide shows
+struct Settings { int volume = 8, mouse = 5; bool flipY = false, guide = true, wobble = true, dither = true, fullscreen = false; int viewH = SPR_AROUND, viewV = SPR_ROWS; bool low = false, drone = true, suit = false, hints = false; int paths = 3; };      // low: the aggressive guide. paths: how many ways the guide shows
 
 struct Ring { vec3 p, n; float r; bool gold, gate; int state; float flash; int stage, line; float a; };      // three rings a stage, one on each path: any of them counts. state 0 ahead, 1 hit, 2 missed, 3 on a path not taken
 struct Pop { char s[48]; float t; Col c; int sc; };
@@ -110,10 +110,10 @@ struct Game {
         vec3 d = -cF; float off = acosf(clampf(dot(d, sprDir(vIdx)), -1, 1)) * 180 / PI;
         ui.text(12, 11, "SPRITE VIEWER", 1, orange); ui.textf(12, 23, 1, white, 0, "SPRITE %d/%d", vIdx + 1, SPR_N); ui.textf(12, 34, 1, dim, 0, "AROUND %d  UP %d", deg(vAz), (int)floorf(vEl * 180 / PI + 0.5f)); ui.textf(12, 45, 1, dim, 0, "OFF %.1f  ZOOM %.1f", off, vZoom);
        
-        { int fr = vSlot(); float y = SLY[2], kx = SLX + floorf(SLW * fr / (SPR_FRAMES - 1)); ui.textf(SLX, y - 12, 1, white, 0, "POSE %d/%d", fr + 1, SPR_FRAMES); ui.text(SLX + SLW, y - 12, "B/N", 1, dim, 2);
+        { int fr = vSlot(); float y = SLY[2], kx = SLX + floorf(SLW * fr / (SPR_FRAMES - 1)); ui.textf(SLX, y - 12, 1, white, 0, "POSE %d/%d", fr + 1, SPR_FRAMES); if (set.hints) ui.text(SLX + SLW, y - 12, "B/N", 1, dim, 2);
           ui.rect(SLX, y, SLW, 3, C4(0.02f, 0.03f, 0.07f, 0.9f)); ui.rect(SLX, y, kx - SLX, 3, orange); ui.rect(kx - 2, y - 2, 5, 7, vGrab == 3 ? C4(1, 0.95f, 0.6f) : white); }
         for (int i = 0; i < 2; i++) { int val = i ? set.viewV : set.viewH, top = i ? SPR_ROWS : SPR_AROUND; float y = SLY[i], kx = SLX + floorf(SLW * (val - 1) / (top - 1)); bool hot = vGrab == i + 1;
-            ui.textf(SLX, y - 12, 1, white, 0, "%s ANGLES %d", i ? "V" : "H", val); ui.text(SLX + SLW, y - 12, i ? "C/V" : "Z/X", 1, dim, 2);
+            ui.textf(SLX, y - 12, 1, white, 0, "%s ANGLES %d", i ? "V" : "H", val); if (set.hints) ui.text(SLX + SLW, y - 12, i ? "C/V" : "Z/X", 1, dim, 2);
             ui.rect(SLX, y, SLW, 3, C4(0.02f, 0.03f, 0.07f, 0.9f)); ui.rect(SLX, y, kx - SLX, 3, orange); ui.rect(kx - 2, y - 2, 5, 7, hot ? C4(1, 0.95f, 0.6f) : white); }
         ui.textf(SLX, 141, 1, orange, 0, "%d SPRITES", vCount); ui.textf(SLX, 152, 1, dim, 0, "WORST OFF %.1f", vWorst);
         if (vMap) {   // every view in use as a dot on a ball, seen from the camera; the one in use is lit
@@ -121,7 +121,7 @@ struct Game {
             for (int i = 0; i < SPR_N; i++) { vec3 p = sprDir(i); if (!vUse[i] || dot(p, d) < 0 || i == vIdx) continue; ui.rect(floorf(cx + dot(p, cR) * R0), floorf(cy - dot(p, cU) * R0), 1, 1, C4(0.6f, 0.8f, 0.95f, 0.85f)); }
             vec3 p = sprDir(vIdx); ui.rect(floorf(cx + dot(p, cR) * R0) - 1, floorf(cy - dot(p, cU) * R0) - 1, 3, 3, C4(1, 0.8f, 0.2f)); ui.rect(floorf(cx), floorf(cy), 1, 1, C4(1, 1, 1));
         }
-        ui.text(W * 0.5f, H - 25, "DRAG OR ARROWS TURN   WHEEL ZOOM   SPACE SPIN   1-6 SIDES", 1, dim, 1); ui.text(W * 0.5f, H - 14, "T STAND/TRACK   Q/E STEP SPRITES   M MAP   R RESET   ESC BACK", 1, dim, 1);
+        if (set.hints) ui.text(W * 0.5f, H - 25, "DRAG OR ARROWS TURN   WHEEL ZOOM   SPACE SPIN   1-6 SIDES", 1, dim, 1), ui.text(W * 0.5f, H - 14, "T STAND/TRACK   Q/E STEP SPRITES   M MAP   R RESET   ESC BACK", 1, dim, 1);
     }
 
     // ------------------------------------------------------------------ persistence
@@ -129,14 +129,14 @@ struct Game {
         for (int i = 0; i < NLEVELS; i++) for (int s = 0; s < 2; s++) best[s][i] = bestMedal[s][i] = 0;
         char p[600]; snprintf(p, sizeof p, "%sdivers_cliff.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, b, m; while (fscanf(f, "%d %d %d", &i, &b, &m) == 3) { int s = i >= 100; i -= s * 100; if (i >= 0 && i < NLEVELS) { best[s][i] = b; bestMedal[s][i] = m; } } fclose(f); }      // 100 and up: in the suit
         snprintf(p, sizeof p, "%sdivers.cfg", dataDir); f = fopen(p, "r"); if (f) { char k[32]; int v; while (fscanf(f, "%31s %d", k, &v) == 2) {
-            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "mouse")) set.mouse = (int)clampf((float)v, 1, 10); else if (!strcmp(k, "mouse_flip")) set.flipY = v != 0; else if (!strcmp(k, "guide")) set.guide = v != 0; else if (!strcmp(k, "guide_low")) set.low = v != 0; else if (!strcmp(k, "suit")) set.suit = v != 0; else if (!strcmp(k, "guide_paths")) set.paths = (int)clampf((float)v, 1, 3); else if (!strcmp(k, "drone")) set.drone = v != 0; else if (!strcmp(k, "view_around")) set.viewH = v; else if (!strcmp(k, "view_rows")) set.viewV = v; } fclose(f); }
+            if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "mouse")) set.mouse = (int)clampf((float)v, 1, 10); else if (!strcmp(k, "mouse_flip")) set.flipY = v != 0; else if (!strcmp(k, "guide")) set.guide = v != 0; else if (!strcmp(k, "guide_low")) set.low = v != 0; else if (!strcmp(k, "suit")) set.suit = v != 0; else if (!strcmp(k, "key_hints")) set.hints = v != 0; else if (!strcmp(k, "guide_paths")) set.paths = (int)clampf((float)v, 1, 3); else if (!strcmp(k, "drone")) set.drone = v != 0; else if (!strcmp(k, "view_around")) set.viewH = v; else if (!strcmp(k, "view_rows")) set.viewV = v; } fclose(f); }
         set.volume = (int)clampf((float)set.volume, 0, 10);
     }
     void writeSave() {
         if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers_cliff.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int s = 0; s < 2; s++) for (int i = 0; i < NLEVELS; i++) if (!s || best[s][i]) fprintf(f, "%d %d %d\n", i + s * 100, best[s][i], bestMedal[s][i]); fclose(f); }
     }
     void writeCfg() {
-        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nwobble %d\ndither %d\nfullscreen %d\nmouse %d\nmouse_flip %d\nguide %d\nguide_low %d\nguide_paths %d\ndrone %d\nsuit %d\nview_around %d\nview_rows %d\n", set.volume, set.wobble, set.dither, set.fullscreen, set.mouse, set.flipY, set.guide, set.low, set.paths, set.drone, set.suit, set.viewH, set.viewV); fclose(f); }
+        if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers.cfg", dataDir); FILE* f = fopen(p, "w"); if (f) { fprintf(f, "volume %d\nwobble %d\ndither %d\nfullscreen %d\nmouse %d\nmouse_flip %d\nguide %d\nguide_low %d\nguide_paths %d\ndrone %d\nsuit %d\nkey_hints %d\nview_around %d\nview_rows %d\n", set.volume, set.wobble, set.dither, set.fullscreen, set.mouse, set.flipY, set.guide, set.low, set.paths, set.drone, set.suit, set.hints, set.viewH, set.viewV); fclose(f); }
     }
     void applyAudio() { A->volume = set.volume / 10.0f; }
 
@@ -541,23 +541,23 @@ struct Game {
                 else quitReq = true; }
             if (in.back) { if (sel == NLEVELS + 2) quitReq = true; else sel = NLEVELS + 2; }
         } else if (menu == MN_SETTINGS) {
-            int n = 8;
+            int n = 9;
             if (in.up) { setSel = (setSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { setSel = (setSel + 1) % n; A->play(S_UI, 0.3f); }
             int dx = (in.right ? 1 : 0) - (in.left ? 1 : 0); bool hit = in.confirm || in.act;
             if (dx || hit) {
                 if (setSel == 0) set.volume = (int)clampf((float)(set.volume + (dx ? dx : 1)), 0, 10) % 11;
                 if (setSel == 1) set.wobble = !set.wobble; if (setSel == 2) set.dither = !set.dither; if (setSel == 3) { set.fullscreen = !set.fullscreen; settingsDirty = true; }
                 if (setSel == 4) set.mouse = (int)clampf((float)(set.mouse + (dx ? dx : 1)), 1, 10); if (setSel == 5) set.flipY = !set.flipY;
-                if (setSel == 6) set.guide = !set.guide; if (setSel == 7 && hit) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; }
+                if (setSel == 6) set.guide = !set.guide; if (setSel == 7) set.hints = !set.hints; if (setSel == 8 && hit) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; }
                 applyAudio(); writeCfg(); A->play(S_UI, 0.35f);
             }
             if (in.back) { menu = ph == P_TITLE ? MN_MAIN : MN_PAUSE; A->play(S_UI, 0.3f); }
         } else if (menu == MN_OPT) {
-            int n = 8; if (in.up) { optSel = (optSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { optSel = (optSel + 1) % n; A->play(S_UI, 0.3f); }
+            int n = 9; if (in.up) { optSel = (optSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { optSel = (optSel + 1) % n; A->play(S_UI, 0.3f); }
             int dx = (in.right ? 1 : 0) - (in.left ? 1 : 0); bool hit = in.confirm || in.act;
-            if (optSel == 7) { if (hit) { toggleOptions(); return; } } else if (dx || hit) {
+            if (optSel == 8) { if (hit) { toggleOptions(); return; } } else if (dx || hit) {
                 if (optSel == 0) set.guide = !set.guide; if (optSel == 1) { set.low = !set.low; guideWait = strayT = 0; freeOn = false; for (Side& d : sides) { d.on = false; d.show = 0; } } if (optSel == 2) set.paths = dx ? (int)clampf((float)(set.paths + dx), 1, 3) : set.paths % 3 + 1;
-                if (optSel == 3) set.drone = !set.drone; if (optSel == 4) physShow = !physShow; if (optSel == 5) set.mouse = (int)clampf((float)(set.mouse + (dx ? dx : 1)), 1, 10); if (optSel == 6) set.volume = (int)clampf((float)(set.volume + (dx ? dx : 1)), 0, 10);
+                if (optSel == 3) set.drone = !set.drone; if (optSel == 7) set.hints = !set.hints; if (optSel == 4) physShow = !physShow; if (optSel == 5) set.mouse = (int)clampf((float)(set.mouse + (dx ? dx : 1)), 1, 10); if (optSel == 6) set.volume = (int)clampf((float)(set.volume + (dx ? dx : 1)), 0, 10);
                 applyAudio(); writeCfg(); A->play(S_UI, 0.35f); }
             if (in.back) toggleOptions();
         } else if (menu == MN_PAUSE) {
@@ -857,10 +857,10 @@ struct Game {
             const char* it[4] = { "RESUME", "RESTART JUMP", "SETTINGS", "QUIT TO MENU" }; menuList(ui, "PAUSED", it, 4, pauseSel); return; }
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), cyan = C4(0.4f, 0.95f, 1);
         if (ph == P_LEDGE) {
-            ui.textf(W * 0.5f, 20, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); ui.text(W * 0.5f, 31, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
-            if (exS == 0) { const Col off = C4(0.62f, 0.66f, 0.72f), on = C4(0.4f, 1, 0.5f); const char *a = "1 SLICK", *b = "2 TRACKING SUIT"; float gap = 18, wa = (float)ui.textW(a, 1), wb = (float)ui.textW(b, 1), x = floorf(W * 0.5f - (wa + gap + wb) * 0.5f);      // what he wears. The line below it says what that means
+            ui.textf(W * 0.5f, 20, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); if (exS != 0 || set.hints) ui.text(W * 0.5f, 31, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
+            if (exS == 0) { const Col off = C4(0.62f, 0.66f, 0.72f), on = C4(0.4f, 1, 0.5f); const char *a = set.hints ? "1 SLICK" : "SLICK", *b = set.hints ? "2 TRACKING SUIT" : "TRACKING SUIT"; float gap = 18, wa = (float)ui.textW(a, 1), wb = (float)ui.textW(b, 1), x = floorf(W * 0.5f - (wa + gap + wb) * 0.5f);      // what he wears. The line below it says what that means
                 ui.text(x, 46, a, 1, set.suit ? off : on); ui.text(x + wa + gap, 46, b, 1, set.suit ? on : off); ui.text(W * 0.5f, 57, set.suit ? "GLIDES FARTHER, FALLS SLOWER, TURNS AND DIVES SLOWER" : "FAST, STEEP AND QUICK TO TURN", 1, white, 1); }
-            ui.text(W * 0.5f, H - 58, "HOLD W AS YOU JUMP: FRONT FLIP. HOLD S: GAINER", 1, white, 1); ui.text(W * 0.5f, H - 46, "MOUSE: LOOK AROUND   A/D: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); exitHud(ui);
+            if (set.hints) { ui.text(W * 0.5f, H - 58, "HOLD W AS YOU JUMP: FRONT FLIP. HOLD S: GAINER", 1, white, 1); ui.text(W * 0.5f, H - 46, "MOUSE: LOOK AROUND   A/D: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); } exitHud(ui);
         }
         if (ph == P_FREE || ph == P_CANOPY || ph == P_LANDED || ph == P_TUMBLE) {
             if (ph == P_FREE) exitHud(ui);
@@ -887,20 +887,20 @@ struct Game {
             if (physShow && ph == P_FREE) physHud(ui);
             // hints
             if (ph == P_FREE) {
-                if (body.wild > 0.35f) ui.text(W * 0.5f, H - 30, body.daze > 0 ? "BAD EXIT! HANG ON" : tracking ? "TUMBLING! CLICK TO ARCH" : "TUMBLING! LET GO AND ARCH", 1, (int)(now * 5) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);
+                if (body.wild > 0.35f) ui.text(W * 0.5f, H - 30, body.daze > 0 ? "BAD EXIT! HANG ON" : !set.hints ? "TUMBLING!" : tracking ? "TUMBLING! CLICK TO ARCH" : "TUMBLING! LET GO AND ARCH", 1, (int)(now * 5) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);
                 else if (exS == 2) ui.text(W * 0.5f + 30, H - 46, "NOW THE OTHER LINE!", 1, orange, 1);
-                else if (jumpT < 6) { ui.text(W * 0.5f + 30, H - 46, tracking ? "MOUSE AIMS. CLICK FOR THE BOX POSITION" : "CLICK TO TRACK AWAY FROM THE WALL", 1, orange, 1); ui.text(W * 0.5f + 30, H - 34, "A/D SPIN   Q/E ROLL   W DIVE   S SLOW DOWN", 1, white, 1); ui.text(W * 0.5f + 30, H - 22, "FOLLOW A PATH. SPACE TO PULL.", 1, white, 1); }
-                else if (jumpT < 13 && onCourse()) { ui.text(W * 0.5f + 30, H - 34, "HOLD RIGHT MOUSE: TUCK. W/S FLIP, A/D ROLL", 1, white, 1); ui.text(W * 0.5f + 30, H - 22, "LET GO TO STOP. F BACK, Z/C DODGE", 1, white, 1); }
+                else if (jumpT < 6) { if (set.hints) ui.text(W * 0.5f + 30, H - 46, tracking ? "MOUSE AIMS. CLICK FOR THE BOX POSITION" : "CLICK TO TRACK AWAY FROM THE WALL", 1, orange, 1), ui.text(W * 0.5f + 30, H - 34, "A/D SPIN   Q/E ROLL   W DIVE   S SLOW DOWN", 1, white, 1), ui.text(W * 0.5f + 30, H - 22, "FOLLOW A PATH. SPACE TO PULL.", 1, white, 1); }
+                else if (jumpT < 13 && onCourse()) { if (set.hints) ui.text(W * 0.5f + 30, H - 34, "HOLD RIGHT MOUSE: TUCK. W/S FLIP, A/D ROLL", 1, white, 1), ui.text(W * 0.5f + 30, H - 22, "LET GO TO STOP. F BACK, Z/C DODGE", 1, white, 1); }
                 else if (!onCourse()) { float g = agl(); bool fast = -vel.y > OPEN_LIMIT, blink = (int)(now * 6) & 1;
                     if (fast) ui.text(W * 0.5f, H - 30, "TOO FAST TO PULL! NOSE UP", 1, blink ? C4(1, 0.4f, 0.3f) : white, 1);
-                    else if (g > 60 || outBy() > world.outAt(world.D_LOW + 170)) ui.text(W * 0.5f, H * 0.66f, "PULL! PRESS SPACE", 2, blink ? C4(0.5f, 1, 0.5f) : white, 1);
+                    else if (g > 60 || outBy() > world.outAt(world.D_LOW + 170)) ui.text(W * 0.5f, H * 0.66f, set.hints ? "PULL! PRESS SPACE" : "PULL!", 2, blink ? C4(0.5f, 1, 0.5f) : white, 1);
                     else ui.text(W * 0.5f, H - 30, "TRACK FLAT, GET CLEAR OF THE TREES", 1, white, 1); }
             } else if (ph == P_CANOPY) {
                 float ag = outBy() > world.aFoot - 70 ? agl() : 999;
-                if (phT < 6) ui.text(W * 0.5f, H - 34, "A/D STEER   W DIVE THE WING   S BRAKES", 1, white, 1);
+                if (phT < 6 && set.hints) ui.text(W * 0.5f, H - 34, "A/D STEER   W DIVE THE WING   S BRAKES", 1, white, 1);
                 if (twist > 0) ui.text(W * 0.5f, H * 0.62f, "LINE TWISTS! WAIT...", 1, (int)(now * 6) & 1 ? C4(1, 0.4f, 0.3f) : white, 1);
-                if (ag < 25 && !flareDone && flareT <= 0) ui.text(W * 0.5f, H * 0.62f, ag < 6 ? "FLARE NOW! HOLD SPACE" : "GET READY TO FLARE", 2, ag < 6 ? ((int)(now * 8) & 1 ? C4(1, 0.9f, 0.3f) : white) : white, 1);
-                else if (phT < 6) ui.text(W * 0.5f, H - 22, L().gates ? "FLY THE GATES, LAND ON THE TARGET. HOLD SPACE TO FLARE." : "LAND ON THE TARGET. HOLD SPACE TO FLARE.", 1, white, 1);
+                if (ag < 25 && !flareDone && flareT <= 0) ui.text(W * 0.5f, H * 0.62f, ag < 6 ? (set.hints ? "FLARE NOW! HOLD SPACE" : "FLARE NOW!") : "GET READY TO FLARE", 2, ag < 6 ? ((int)(now * 8) & 1 ? C4(1, 0.9f, 0.3f) : white) : white, 1);
+                else if (phT < 6) ui.text(W * 0.5f, H - 22, L().gates ? (set.hints ? "FLY THE GATES, LAND ON THE TARGET. HOLD SPACE TO FLARE." : "FLY THE GATES, LAND ON THE TARGET") : set.hints ? "LAND ON THE TARGET. HOLD SPACE TO FLARE." : "LAND ON THE TARGET", 1, white, 1);
             }
         }
         // popups
@@ -913,17 +913,17 @@ struct Game {
     }
     void settingsHud(Ui& ui) {
         if (ph == P_TITLE) ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f));
-        char it[8][40]; snprintf(it[7], 40, "BACK"); snprintf(it[5], 40, "MOUSE UP: NOSE %s", set.flipY ? "DOWN" : "UP"); snprintf(it[6], 40, "FLIGHT PATH INDICATOR  %s", set.guide ? "ON" : "OFF"); snprintf(it[0], 40, "VOLUME  < %d >", set.volume); snprintf(it[1], 40, "VERTEX WOBBLE  %s", set.wobble ? "ON" : "OFF");
+        char it[9][40]; snprintf(it[8], 40, "BACK"); snprintf(it[7], 40, "KEY HINTS  %s", set.hints ? "ON" : "OFF"); snprintf(it[5], 40, "MOUSE UP: NOSE %s", set.flipY ? "DOWN" : "UP"); snprintf(it[6], 40, "FLIGHT PATH INDICATOR  %s", set.guide ? "ON" : "OFF"); snprintf(it[0], 40, "VOLUME  < %d >", set.volume); snprintf(it[1], 40, "VERTEX WOBBLE  %s", set.wobble ? "ON" : "OFF");
         snprintf(it[2], 40, "DITHER  %s", set.dither ? "ON" : "OFF"); snprintf(it[3], 40, "FULLSCREEN  %s", set.fullscreen ? "ON" : "OFF"); snprintf(it[4], 40, "MOUSE SPEED  < %d >", set.mouse);
-        const char* p[8] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7] }; menuList(ui, "SETTINGS", p, 8, setSel);
+        const char* p[9] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8] }; menuList(ui, "SETTINGS", p, 9, setSel);
     }
     void optionsHud(Ui& ui) {
         if (ph == P_TITLE) ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f));
-        char it[8][48]; snprintf(it[0], 48, "FLIGHT PATH INDICATOR  %s", set.guide ? "ON" : "OFF"); snprintf(it[1], 48, "PATH STYLE  < %s >", set.low ? "AGGRESSIVE" : "NORMAL"); snprintf(it[2], 48, "PATHS SHOWN  < %d >", set.paths); snprintf(it[3], 48, "DRONE CAM  %s", set.drone ? "ON" : "OFF");
-        snprintf(it[4], 48, "PHYSICS DISPLAY  %s", physShow ? "ON" : "OFF"); snprintf(it[5], 48, "MOUSE SPEED  < %d >", set.mouse); snprintf(it[6], 48, "VOLUME  < %d >", set.volume); snprintf(it[7], 48, "BACK");
-        const char* p[8] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7] }; menuList(ui, "OPTIONS", p, 8, optSel);
-        const char* tip = optSel == 0 ? "THE DIAMOND THAT SHOWS WHERE TO POINT WHILE YOU TRACK" : optSel == 1 ? (set.low ? "HUGS THE GROUND, CUTS EDGES CLOSE AND GOES FOR THE CLIFFS" : "KEEPS SOME ROOM UNDER YOU") : optSel == 2 ? (set.paths == 1 ? "ONLY THE BEST ONE" : set.paths == 2 ? "THE BEST ONE AND ONE MORE WAY" : "THE BEST ONE, AND WAYS TO THE LEFT AND RIGHT") : 0;
-        if (tip) ui.text(W * 0.5f, H - 30.0f, tip, 1, C4(1, 0.65f, 0.15f), 1);
+        char it[9][48]; snprintf(it[0], 48, "FLIGHT PATH INDICATOR  %s", set.guide ? "ON" : "OFF"); snprintf(it[1], 48, "PATH STYLE  < %s >", set.low ? "AGGRESSIVE" : "NORMAL"); snprintf(it[2], 48, "PATHS SHOWN  < %d >", set.paths); snprintf(it[3], 48, "DRONE CAM  %s", set.drone ? "ON" : "OFF");
+        snprintf(it[4], 48, "PHYSICS DISPLAY  %s", physShow ? "ON" : "OFF"); snprintf(it[5], 48, "MOUSE SPEED  < %d >", set.mouse); snprintf(it[6], 48, "VOLUME  < %d >", set.volume); snprintf(it[7], 48, "KEY HINTS  %s", set.hints ? "ON" : "OFF"); snprintf(it[8], 48, "BACK");
+        const char* p[9] = { it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8] }; menuList(ui, "OPTIONS", p, 9, optSel);
+        const char* tip = optSel == 0 ? "THE DIAMOND THAT SHOWS WHERE TO POINT WHILE YOU TRACK" : optSel == 1 ? (set.low ? "HUGS THE GROUND, CUTS EDGES CLOSE AND GOES FOR THE CLIFFS" : "KEEPS SOME ROOM UNDER YOU") : optSel == 2 ? (set.paths == 1 ? "ONLY THE BEST ONE" : set.paths == 2 ? "THE BEST ONE AND ONE MORE WAY" : "THE BEST ONE, AND WAYS TO THE LEFT AND RIGHT") : optSel == 7 ? "SHOWS WHICH KEYS DO WHAT WHILE YOU PLAY" : 0;
+        if (tip) ui.text(W * 0.5f, H - 20.0f, tip, 1, C4(1, 0.65f, 0.15f), 1);
     }
     static const char* medalName(int m) { static const char* N[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "ACE" }; return N[m]; }
     static Col medalCol(int m) { static const Col C[5] = { { 0.6f, 0.6f, 0.6f, 1 }, { 0.85f, 0.5f, 0.25f, 1 }, { 0.8f, 0.85f, 0.95f, 1 }, { 1, 0.82f, 0.2f, 1 }, { 0.5f, 1, 0.95f, 1 } }; return C[m]; }
@@ -939,7 +939,7 @@ struct Game {
             Col mc = medalCol(medal); ui.disc(x + 22, iy + 32, 8, mc, 16); ui.ringO(x + 22, iy + 32, 8, 1, C4(0, 0, 0, 0.5f)); ui.text(x + 36, iy + 28, medalName(medal), 1, mc);
             if (newBest) ui.text(x + w - 10, iy + 28, "NEW BEST!", 1, (int)(now * 4) & 1 ? C4(1, 0.9f, 0.3f) : C4(1, 1, 1), 2); else ui.textf(x + w - 10, iy + 28, 1, C4(0.7f, 0.7f, 0.75f), 2, set.suit ? "SUIT BEST %d" : "SLICK BEST %d", best[set.suit][lv]);
         }
-        ui.text(W * 0.5f, y + h - 12, "SPACE NEXT ZONE   R RETRY   ESC MENU", 1, C4(0.8f, 0.8f, 0.85f), 1);
+        if (set.hints) ui.text(W * 0.5f, y + h - 12, "SPACE NEXT ZONE   R RETRY   ESC MENU", 1, C4(0.8f, 0.8f, 0.85f), 1);
     }
     void titleHud(Ui& ui) {
         // the logo: big chunky letters with a hot gradient and a long shadow
@@ -959,6 +959,6 @@ struct Game {
         if (sel < NLEVELS) { const Level& l = g_levels[sel]; float by = y + 14 + n * rowH; ui.text(W * 0.5f, by + 6, l.blurb, 1, C4(0.95f, 0.95f, 0.9f), 1);
             int kts = (int)(len2d(l.wind) * 1.94f + 0.5f); if (!l.rings) ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "CLIFF %d M   NO RINGS   NO GATES   WIND %d KTS", (int)cliffHeight(l), kts); else
             ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "CLIFF %d M   %d RINGS   %d GATES   WIND %d KTS", (int)cliffHeight(l), l.rings, l.gates, kts); }
-        ui.text(W * 0.5f, H - 14, "UP/DOWN CHOOSE   SPACE OR ENTER JUMP   F1 OPTIONS   ESC QUIT", 1, C4(0.85f, 0.85f, 0.9f), 1);
+        if (set.hints) ui.text(W * 0.5f, H - 14, "UP/DOWN CHOOSE   SPACE OR ENTER JUMP   F1 OPTIONS   ESC QUIT", 1, C4(0.85f, 0.85f, 0.9f), 1);
     }
 };

@@ -64,7 +64,8 @@ AERIALS
   W front flip, S back flip, A / D or Q / E barrel roll. Rolled up small he spins faster, stretched out he slows down, so
   the whole trick is when you let go: open up a little before he is around and he stops belly down on his heading.
   F flips him over onto his back and home again. In a track that is just half a barrel roll: he stays in the track position, steers the
-  same and keeps about nine tenths of his glide, slick or suit (back_track in physics.cfg). Out of the box he lies back with his arms
+  same and keeps about nine tenths of his glide, slick or suit (back_track in physics.cfg). It works the same whether you clicked
+  into the track or only hold W. Out of the box he lies back with his arms
   and legs out, the way skydivers do. Staying close to the
   ground that way pays more than twice as much.
   CLEAN STOP pays half as much again, a SLOPPY one a quarter, tumbling pays nothing and ends the streak. More turns in one go
@@ -117,7 +118,7 @@ CONTROLS
   1 / 2                    on the edge: slick / tracking suit
   Space                    pull, and (hold) flare for landing. On the edge the same as a click
   F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
-                           aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume. F1 again goes back
+                           aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume, key hints. F1 again goes back
   F3                       show the physics: speeds, forces, body angles, wind
   Esc or P                 pause menu (resume, restart jump, settings, quit to menu)
   R                        retry the zone, after landing or on the results screen
@@ -127,7 +128,8 @@ CONTROLS
                            press the left / right stick to dodge, D-pad up / down on the edge for slick / tracking suit, B back, Start pause
 
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
-SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches and the angle guide.
+SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches, the angle guide and KEY HINTS:
+the texts that say which key does what. They are off unless you turn them on.
 These and the F1 options live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 

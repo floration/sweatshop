@@ -15,7 +15,7 @@ struct Body {
     void reset(vec3 p, vec3 v, float y) { memset(this, 0, sizeof *this); pos = p; vel = v; yaw = course = y; control = 1; F = dirFrom(y, 0); U = V(0, 1, 0); R = cross(F, U); }
     void face(float y) { spinBy(V(0, -wrapAngle(y - yaw), 0)); angles(); course = yaw; }
     float ease() const { return walk.w(K_TRACK); }
-    float onBack() const { return tmax(walk.w(K_BACK), over * ease()); }      // flying on his back: in the back position when he skydives, still in the track when he tracks
+    float onBack() const { return tmin(1.0f, walk.w(K_BACK) + over * ease()); }      // flying on his back: in the back position when he skydives, still in the track when he tracks
     float small1() const { return walk.w(K_TUCK); }      // how far he is rolled up
     static vec3 turned(vec3 v, vec3 k, float c, float s) { return v * c + cross(k, v) * s + k * (dot(k, v) * (1 - c)); }
     void spinBy(vec3 r) { float a = len(r); if (a < 1e-7f) return; vec3 k = r * (1 / a); float c = cosf(a), s = sinf(a); F = norm(turned(F, k, c, s)); U = turned(U, k, c, s); U = norm(U - F * dot(U, F)); R = cross(F, U); }
@@ -25,7 +25,7 @@ struct Body {
     }
     void step(const Phys& P, const Fly& in, vec3 wind, float dt) { int n = (int)ceilf(dt * 100 - 0.01f); Fly f = in; for (int i = 0; i < n; i++) { tick(P, f, wind, dt / n); f.mx = f.my = 0; f.dodge = 0; } }
     void tick(const Phys& P, const Fly& in, vec3 wind, float dt) {
-        const float D = PI / 180; t += dt; bool lean_in = in.track || (in.dive > 0.15f && !in.back); over = approach(over, in.back ? 1.0f : 0.0f, dt / 0.4f);      // tracking on his back is the same track after half a roll
+        const float D = PI / 180; t += dt; bool lean_in = in.track || in.dive > 0.15f; over = approach(over, in.back ? 1.0f : 0.0f, dt / 0.4f);      // tracking on his back is the same track after half a roll
         daze = tmax(0.0f, daze - dt); float loose = 0.94f * smooth(0, 0.5f, daze);      // after a bad push off the edge it takes him a moment before he does anything about the way he turns
         // how much air he has to work with, 0 just off the edge to 1 near his terminal speed in the box. Without it he goes into the track slowly, and slower still while he is already swinging
         float calm = smooth(0.2f, 0.92f, len(vel - wind) / sqrtf(2 * P.mass * P.gravity / tmax(P.air_density * P.drag_coefficient * P.neutral_belly, 1e-3f)));
@@ -70,7 +70,7 @@ struct Body {
         control = lerpf(control, tmax(clampf(-front + tmax(nose, 0.0f), P.lost_control, 1) * (wU > wK ? 0.85f : P.back_control), 1 - s / 25), wB);
         float lost = tmax(tmax(clampf(1.25f - control * 1.6f, 0, 1) * (1 - wB * smooth(0.3f, 0.6f, -front)), clampf(len(w) / 4 - 0.8f, 0, 1)), clampf((fabsf(R.y) - 0.6f) * 3, 0, 1)) * (1 - tmax(wT, wS)) * (turning || catching ? 0.0f : 1.0f); wild = damp(wild, lost, lost > wild ? 10.0f : 1.8f, dt);
         float base = (in.track ? lerpf(in.brake > 0 ? lerpf(P.track_pitch, 4, in.brake) : P.track_pitch, P.steep_pitch, clampf(in.dive, 0, 1)) : in.dive > 0 ? P.dive_pitch * smooth(0, 1, in.dive) : 0) * D;
-        if (in.back && !in.track) base = lerpf(in.brake > 0 ? lerpf(P.back_pitch, 2, in.brake) : P.back_pitch, -50, clampf(in.dive, 0, 1)) * D; const float ey = tmax(e, wB);
+        if (in.back && !lean_in) base = lerpf(in.brake > 0 ? lerpf(P.back_pitch, 2, in.brake) : P.back_pitch, -50, clampf(in.dive, 0, 1)) * D; const float ey = tmax(e, wB);
         if (lean_in || in.back) { aimPitch = clampf(base + aimPitch + in.my, P.pitch_down * D, P.pitch_up * D) - base; aimYaw = clampf(aimYaw + in.mx, -0.7f, 0.7f); } else { aimPitch = damp(aimPitch, 0, 4, dt); aimYaw = damp(aimYaw, 0, 6, dt); }
         float asked = clampf(aimYaw * 4, -P.track_turn, P.track_turn); aimYaw -= asked * dt; float turn = clampf(in.spin, -1, 1) * lerpf(P.spin_rate, P.track_turn, ey) + asked, wob = P.wobble * D * grip * (1 + 1.5f * wK + 0.5f * wU);
         const bool trick = in.tuck || catching || turning || held > 0; if (trick) course = wrapAngle(course + (wT + wS < 0.2f ? asked * dt : 0)); else if (in.roll != 0 || loose > 0.3f || control < 0.6f - 0.25f * wB || U.y * (in.back ? -1 : 1) < 0.05f || wild > 0.3f) course = yaw; else course = wrapAngle(course + turn * dt);      // the heading he keeps, until the air takes it from him

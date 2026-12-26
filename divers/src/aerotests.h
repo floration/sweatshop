@@ -39,7 +39,23 @@ static void aeroPhys() {
 }
 // tracking on his back next to the same track on his belly, slick and suit: how far it carries, whether he stays in the position, how he steers
 static void shot(Renderer& R, Game& G, FrameDesc& fd, const char* name);
+// only forward held, without a click for the track: F has to give the same half roll as in the track, and keep the track position
+static void heldTests() {
+    LOG("on his back with only forward held"); const vec3 calm = V(0, 0, 0); const float dt = 1 / 120.0f, D = 180 / PI;
+    for (int s = 0; s < 2; s++) for (int m = 0; m < 3; m++) { Phys P; if (s) wearSuit(P); Fly f; memset(&f, 0, sizeof f); Body b; auto fly = [&](float t) { for (int i = 0; i < (int)(t * 120); i++) { b.step(P, f, calm, dt); f.mx = f.my = 0; } };      // m: how far he pulls the nose up with the mouse
+        b.reset(calm, V(0, -50, 0), 0); f.dive = 1; fly(1); f.my = m * 25 / D; fly(8); float g0 = len2d(b.vel) / -b.vel.y, n0 = b.pitch * D, y0 = b.yaw; bool stayed = true; f.back = true; int i = 0; for (; i < 600 && !(b.U.y * (fabsf(b.F.y) > 0.9f ? 3.0f : 1.0f) < -0.3f && len(b.w) < 1); i++) { b.step(P, f, calm, dt); stayed &= b.walk.at(K_TRACK); }
+        float t = i * dt; fly(8); LOG("  %s, belly: nose %.0f glide %.2f. F: over in %.2f s, position %s, nose %.0f, back up %.2f, glide %.2f, heading %+.0f, wild %.2f, %s", s ? "suit " : "slick", n0, g0, t, stayed ? "stays the track" : "CHANGED", b.pitch * D, b.U.y, len2d(b.vel) / -b.vel.y, wrapAngle(b.yaw - y0) * D, b.wild, KEY_NAMES[b.walk.a]);
+        f.dive = 0; fly(3); LOG("    let go of forward: %s, back up %.2f, wild %.2f", KEY_NAMES[b.walk.a], b.U.y, b.wild); f.dive = 1; fly(3); LOG("    forward again: %s, back up %.2f, nose %.0f", KEY_NAMES[b.walk.a], b.U.y, b.pitch * D); f.back = false; fly(3); LOG("    F home: %s, back up %.2f, nose %.0f, wild %.2f", KEY_NAMES[b.walk.a], b.U.y, b.pitch * D, b.wild); }
+}
+// every screen that used to name keys, without the key hints and with them
+static void hintShots(Renderer& R, Game& G) {
+    FrameDesc fd; const float dt = 1 / 60.0f; char nm[32]; Settings keep = G.set; Input in; auto go = [&](float t) { for (int i = 0; i < (int)(t * 60 + 0.5f); i++) { G.update(dt, in); G.render(fd, dt); } }; auto take = [&](const char* n, int h) { snprintf(nm, sizeof nm, "h%d_%s", h, n); G.render(fd, dt); shot(R, G, fd, nm); };
+    for (int h = 0; h < 2; h++) { memset(&in, 0, sizeof in); G.set.hints = h != 0; G.buildLevel(0); G.lv = 0; G.goTitle(); go(0.5f); take("a_title", h); G.startJump(); go(0.5f); take("b_edge", h); G.launch(0, 0); go(1.5f); take("c_box", h); in.pitch = 1; go(2.5f); in.flyBack = true; G.update(dt, in); in.flyBack = false; go(1.5f); take("d_forward_back", h); in.pitch = 0;
+        G.toggleOptions(); G.optSel = 7; take("e_options", h); G.toggleOptions(); G.pos = G.world.at(1500, 0) + V(0, 700, 0); go(0.3f); in.act = true; G.update(dt, in); in.act = false; go(3); take("f_canopy", h); }
+    G.set = keep; G.buildLevel(0); G.lv = 0; G.goTitle();
+}
 static void backTests(Renderer& R, Game& G) {
+    heldTests(); hintShots(R, G);
     LOG("tracking on his back"); const vec3 calm = V(0, 0, 0); const float dt = 1 / 120.0f, D = 180 / PI; float g[2][2], gb[2][2];
     for (int s = 0; s < 2; s++) { Phys P; if (s) wearSuit(P); const char* who = s ? "suit" : "slick"; Body b; Fly f; auto fly = [&](float sec) { for (int i = 0; i < (int)(sec / dt + 0.5f); i++) { b.step(P, f, calm, dt); f.mx = f.my = 0; } };
         for (int k = 0; k < 2; k++) { memset(&f, 0, sizeof f); f.track = true; b.reset(calm, V(0, -50, 0), 0); fly(12); f.back = k; fly(25); g[s][k] = len2d(b.vel) / -b.vel.y; LOG("  %s %s: across %.1f down %.1f, glide %.2f, back up %.2f, nose %.0f, wild %.2f, control %.2f, %s to %s", who, k ? "back " : "belly", len2d(b.vel), -b.vel.y, g[s][k], b.U.y, b.pitch * D, b.wild, b.control, KEY_NAMES[b.walk.a], KEY_NAMES[b.walk.b]);
