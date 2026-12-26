@@ -506,4 +506,39 @@ for size, big in ((16, 10), (32, 6)):
     for n, icon in enumerate(icons):
         save(f"icons/{size}_{n + 1:02}.png", icon.px)
     save(f"icons/sheet_{size}.png", sheet(icons, size, big))
+
+
+# goochie picked number 2, the cat, for both. The other sizes only ever use whole multiples or an empty border
+def stretched(px, z, size):
+    n, o = len(px), (size - len(px) * z) // 2
+    return [[px[(y - o) // z][(x - o) // z] if o <= x < o + n * z and o <= y < o + n * z else None for x in range(size)] for y in range(size)]
+
+
+def entry(rows):
+    n = len(rows)
+    d = struct.pack("<IiiHHIIiiII", 40, n, n * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+    d += b"".join(b"\0\0\0\0" if p is None else struct.pack("<I", 0xFF000000 | p) for r in reversed(rows) for p in r)
+    for r in reversed(rows):
+        bits = 0
+        for p in r:
+            bits = bits << 1 | (p is None)
+        wide = (n + 31) // 32 * 32
+        d += (bits << (wide - n)).to_bytes(wide // 8, "big")
+    return d
+
+
+small, large = polaroid(16).px, polaroid(32).px
+parts = [(n, entry(stretched(px, z, n))) for px, z, n in ((small, 1, 16), (small, 1, 20), (small, 1, 24), (large, 1, 32), (large, 1, 40), (small, 3, 48), (large, 2, 64), (large, 4, 128), (large, 8, 256))]
+with open("src/ggimage.ico", "wb") as f:
+    f.write(struct.pack("<HHH", 0, 1, len(parts)))
+    at = 6 + 16 * len(parts)
+    for n, d in parts:
+        f.write(struct.pack("<BBBBHHII", n & 255, n & 255, 0, 0, 1, 32, len(d), at))
+        at += len(d)
+    for n, d in parts:
+        f.write(d)
+with open("src/linux/icon.inc", "w", newline="\n") as f:
+    f.write("// The icon for the window on Linux, 16x16 and 32x32, 0xAARRGGBB. Written by tools/icons.py\n")
+    for name, px in (("kIcon16", small), ("kIcon32", large)):
+        f.write(f"static const uint32_t {name}[] = {{\n" + "".join(",".join("0" if p is None else hex(0xFF000000 | p) for p in r) + ",\n" for r in px) + "};\n")
 print("icons drawn")

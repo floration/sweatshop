@@ -56,7 +56,8 @@ BUILD
   src\image.h          opens files, lists the folder, loads the neighbors ahead
   src\png.h jpeg.h webp.h tiff.h (with gif) simple.h (all the others)
   src\windows, linux   window, folder dialog, files
-  src\vp8_tables.inc   number tables of WebP, copied out of its specification by tools\webp_tables.ps1
+  src\ggimage.ico      the icon, drawn by tools\icons.py (the other candidates are in icons\)
+  src\vp8_tables.inc  number tables of WebP, copied out of its specification by tools\webp_tables.ps1
 
   tests\               self test, build.bat runs it when obj\autotest exists. The words in that file say which parts:
                        all, or some of formats real speed damage window, and asan (memory checker), linux (in WSL),

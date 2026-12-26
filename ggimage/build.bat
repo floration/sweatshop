@@ -8,7 +8,7 @@ if not exist src\vp8_tables.inc powershell -NoProfile -ExecutionPolicy Bypass -F
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). See tests\test.cpp
 set "PARTS="
 if exist obj\autotest set /p PARTS=<obj\autotest
-rem the word icons only draws the icon candidates into icons\
+rem the word icons only draws the icons: the candidates into icons\, the picked one into src\
 if not defined PARTS goto start
 if "%PARTS:icons=%"=="%PARTS%" goto start
 "%ProgramFiles%\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe" -I tools\icons.py
@@ -31,7 +31,8 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 set "CC=cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4267 /wd4996 /Isrc /Foobj\"
-set "LIBS=user32.lib gdi32.lib ole32.lib shlwapi.lib windowscodecs.lib"
+rc /nologo /fo obj\ggimage.res src\ggimage.rc || goto failed
+set "LIBS=obj\ggimage.res user32.lib gdi32.lib ole32.lib shlwapi.lib windowscodecs.lib"
 %CC% /Feggimage.exe src\main.cpp /link /SUBSYSTEM:WINDOWS /OPT:REF,ICF %LIBS% || goto failed
 if defined PARTS (%CC% /Feobj\ggimage_test.exe tests\test.cpp /link /SUBSYSTEM:CONSOLE %LIBS% || goto failed)
 rem the word asan: a second test program that notices every wrong access to memory
@@ -44,7 +45,8 @@ goto built
 where g++ >nul 2>nul || goto none
 echo Building with g++
 set "CC=g++ -std=c++17 -O2 -static -Isrc"
-set "LIBS=-luser32 -lgdi32 -lole32 -lshlwapi -lwindowscodecs -luuid"
+windres src/ggimage.rc obj/ggimage_res.o || goto failed
+set "LIBS=obj/ggimage_res.o -luser32 -lgdi32 -lole32 -lshlwapi -lwindowscodecs -luuid"
 %CC% -municode -mwindows -o ggimage.exe src/main.cpp %LIBS% || goto failed
 if defined PARTS (%CC% -o obj/ggimage_test.exe tests/test.cpp %LIBS% || goto failed)
 

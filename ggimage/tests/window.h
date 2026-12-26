@@ -71,6 +71,26 @@ struct WindowTest {
         CHECK(problem.empty() && app.loader.files.size() == 6, "found %d image files, notes.txt is not one", (int)app.loader.files.size());
         if (!problem.empty()) return;
         CHECK(shown() == "1.png", "opens with 1.png");
+        for (int big : {0, 1}) {
+            // drawn on a color that is not in it
+            int n = GetSystemMetricsForDpi(big ? SM_CXICON : SM_CXSMICON, GetDpiForWindow(app.win.wnd));
+            HICON icon = (HICON)SendMessageW(app.win.wnd, WM_GETICON, big ? ICON_BIG : ICON_SMALL, 0);
+            BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), n, -n, 1, 32}};
+            void* bits = nullptr;
+            HDC dc = CreateCompatibleDC(nullptr);
+            HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            SelectObject(dc, bmp);
+            std::fill((uint32_t*)bits, (uint32_t*)bits + n * n, 0xff00ffu);
+            DrawIconEx(dc, 0, 0, icon, n, n, 0, nullptr, DI_NORMAL);
+            GdiFlush();
+            ImagePtr want = loadImage(big ? "icons\\32_02.png" : "icons\\16_02.png");
+            int wrong = 0;
+            bool native = want && want->w == n;
+            if (native) for (int i = 0; i < n * n; i++) wrong += (((uint32_t*)bits)[i] & 0xffffff) != (want->px[i] >> 24 ? want->px[i] & 0xffffff : 0xff00ff);
+            CHECK(icon && native && !wrong, "the %s icon is the picked one, %d x %d, %d pixels wrong", big ? "app's" : "title bar's", n, n, wrong);
+            DeleteDC(dc);
+            DeleteObject(bmp);
+        }
         Size m = app.maxClient(), lo = app.win.least;
         CHECK(app.zoom == 1 && app.cw == lo.w && app.ch == lo.h, "tiny image: 100%%, window at its minimum %d x %d", app.cw, app.ch);
 

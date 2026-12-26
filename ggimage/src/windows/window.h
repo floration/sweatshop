@@ -24,7 +24,6 @@ public:
         wc.lpfnWndProc = proc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
         wc.lpszClassName = L"ggimage";
         RegisterClassW(&wc);
         // on the screen the pointer is on
@@ -34,7 +33,15 @@ public:
         GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &mi);
         RECT r = mi.rcWork;
         CreateWindowExW(0, L"ggimage", L"ggimage", WS_OVERLAPPEDWINDOW | (maximized ? WS_MAXIMIZE : 0), (r.left + r.right) / 2 - 200, (r.top + r.bottom) / 2 - 150, 400, 300, nullptr, nullptr, wc.hInstance, this);
+        if (wnd) icons();
         return wnd != nullptr;
+    }
+    // for the title bar and the taskbar, in the sizes of the monitor it is on
+    void icons() {
+        for (int big : {0, 1}) {
+            int n = GetSystemMetricsForDpi(big ? SM_CXICON : SM_CXSMICON, GetDpiForWindow(wnd));
+            SendMessageW(wnd, WM_SETICON, big ? ICON_BIG : ICON_SMALL, (LPARAM)LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, n, n, LR_SHARED));
+        }
     }
     void show() { ShowWindow(wnd, SW_SHOWNORMAL); SetForegroundWindow(wnd); }
     void run() { MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m); }
@@ -152,6 +159,7 @@ private:
             if (unmax && !inMove) { unmax = false; on->refit(); }
             return 0;
         case WM_DPICHANGED: {
+            icons();
             const RECT* r = (const RECT*)l;
             SetWindowPos(wnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
             return 0;

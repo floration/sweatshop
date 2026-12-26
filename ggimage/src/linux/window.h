@@ -4,6 +4,7 @@
 #include "../screen.h"
 #include "system.h"
 #include "x11.h"
+#include "icon.inc"
 #include <sys/ipc.h>
 #include <sys/shm.h>
 
@@ -75,6 +76,14 @@ public:
         x.property(win, X11::aClass, X11::aString, 8, "ggimage\0ggimage", 16);
         uint32_t close = x.atom("WM_DELETE_WINDOW");
         x.property(win, x.atom("WM_PROTOCOLS"), X11::aAtom, 32, &close, 1);
+        // each size: width, height, pixels
+        std::vector<uint32_t> icon;
+        for (int n : {16, 32, 48, 64, 128}) {
+            int from = n == 16 || n == 48 ? 16 : 32, z = n / from;
+            icon.insert(icon.end(), 2, (uint32_t)n);
+            for (int i = 0; i < n * n; i++) icon.push_back((from == 16 ? kIcon16 : kIcon32)[i / n / z * from + i % n / z]);
+        }
+        x.property(win, x.atom("_NET_WM_ICON"), X11::aCardinal, 32, icon.data(), icon.size());
         shm = x.extension("MIT-SHM");
         askForFrame();
         return x.fd >= 0;
