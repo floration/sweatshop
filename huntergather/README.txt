@@ -13,7 +13,7 @@ There is no game yet. The art style is being picked first:
   styles\4_cartridge.png     late 90s console: low poly, chunky texels, dithering
   styles\5_enamel.png        cloisonne: glossy colored glass between gold wires
 
-2, the diorama, was picked. Five versions of it to choose between:
+2, the diorama, was picked. Seven versions of it to choose between:
 
   styles\2A_clay.png         modeling clay: pressed on leaves, dents, soft edges
   styles\2B_wool.png         needle felt: fuzz on everything, stitched paths
@@ -23,6 +23,9 @@ There is no game yet. The art style is being picked first:
   styles\2F_medium_poly.png  late 2000s console look: medium poly models, detailed painted textures
                              (its tiling textures are in styles\textures, painted by tools\wii.py;
                              render it on its own with "final 2F")
+  styles\2G_marionettes.png  string puppet theater: carved lacquered heads, plywood trees,
+                             a foil pond, cotton clouds on threads (tools\marionette.py, on its
+                             own with "final 2G"; "final 2G close" also puts close-ups in obj\)
 
 All of them show the same scene. They are mockups rendered in Blender, not
 screenshots of a game.
