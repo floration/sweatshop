@@ -63,7 +63,9 @@ AERIALS
   Tricks need no mode, you just fly them. Hold the right mouse button to roll up into a tuck, and give a direction with it:
   W front flip, S back flip, A / D or Q / E barrel roll. Rolled up small he spins faster, stretched out he slows down, so
   the whole trick is when you let go: open up a little before he is around and he stops belly down on his heading.
-  F flips him over onto his back and home again. Back flying steers like a track, just looser and flatter. Staying close to the
+  F flips him over onto his back and home again. In a track that is just half a barrel roll: he stays in the track position, steers the
+  same and keeps about nine tenths of his glide, slick or suit (back_track in physics.cfg). Out of the box he lies back with his arms
+  and legs out, the way skydivers do. Staying close to the
   ground that way pays more than twice as much.
   CLEAN STOP pays half as much again, a SLOPPY one a quarter, tumbling pays nothing and ends the streak. More turns in one go
   pay more, the same trick over and over pays less.

@@ -30,7 +30,8 @@ struct Phys {
     float tuck_area = 0.40f;                                                       // m2 from every side, rolled up small: he falls faster and hardly anything slows a spin
     float flip_throw = 135.0f, flip_tuck = 32.0f, flip_rate = 9.0f;                // Nm he gets out of throwing his arms while he is still long, Nm once he is small, and the rad/s he stops pushing at
     float tuck_roll = 24.0f, tuck_roll_rate = 8.0f;                                // the same along his length: rad/s2 and rad/s
-    float back_belly = 0.62f, back_along = 0.80f, back_side = 0.90f, back_force = 0.72f, back_control = 0.62f, back_pitch = -14.0f;      // on his back: areas, how well he tracks and steers next to a real track, where the nose is by itself
+    float back_belly = 0.62f, back_along = 0.80f, back_side = 0.90f, back_force = 0.72f, back_control = 0.62f, back_pitch = -14.0f;      // skydiving on his back: areas, how well he glides and steers next to a real track, where the nose is by itself
+    float back_track = 0.80f;                                                      // tracking on his back, in the same position as on his belly: how much of the track's lift is left
     float twist_rate = 5.6f;                                                       // rad/s, the half twist between belly and back
     float dodge_area = 0.95f, dodge_time = 0.34f, dodge_rest = 0.95f;              // m2 of air he throws to the side, for how long, and seconds until he can again
     float swoop_force = 1.6f, swoop_time = 1.5f;                                   // how much harder the air carries him when he pulls out of a dive, and how long that lasts at most
@@ -41,7 +42,7 @@ static const PhysName PHYS_NAMES[] = {
 #define P_(n) { #n, &Phys::n }
     P_(gravity), P_(air_density), P_(mass), P_(drag_coefficient), P_(neutral_belly), P_(neutral_along), P_(neutral_side), P_(brake_belly), P_(brake_along), P_(brake_side),
     P_(track_belly), P_(track_along), P_(track_side), P_(track_force), P_(max_horizontal), P_(max_vertical), P_(track_time), P_(track_time_slow), P_(response), P_(spin_rate), P_(track_turn), P_(roll_rate), P_(pitch_rate),
-    P_(track_pitch), P_(steep_pitch), P_(dive_pitch), P_(pitch_up), P_(pitch_down), P_(lean), P_(wobble), P_(inertia_pitch), P_(inertia_yaw), P_(inertia_roll), P_(tumble), P_(tail), P_(roll_strength), P_(lost_control), P_(roll_hold), P_(tuck_area), P_(flip_throw), P_(flip_tuck), P_(flip_rate), P_(tuck_roll), P_(tuck_roll_rate), P_(back_belly), P_(back_along), P_(back_side), P_(back_force), P_(back_control), P_(back_pitch), P_(twist_rate), P_(dodge_area), P_(dodge_time), P_(dodge_rest), P_(swoop_force), P_(swoop_time), P_(wind_scale), P_(wind_x), P_(wind_y), P_(wind_z)
+    P_(track_pitch), P_(steep_pitch), P_(dive_pitch), P_(pitch_up), P_(pitch_down), P_(lean), P_(wobble), P_(inertia_pitch), P_(inertia_yaw), P_(inertia_roll), P_(tumble), P_(tail), P_(roll_strength), P_(lost_control), P_(roll_hold), P_(tuck_area), P_(flip_throw), P_(flip_tuck), P_(flip_rate), P_(tuck_roll), P_(tuck_roll_rate), P_(back_belly), P_(back_along), P_(back_side), P_(back_force), P_(back_control), P_(back_pitch), P_(back_track), P_(twist_rate), P_(dodge_area), P_(dodge_time), P_(dodge_rest), P_(swoop_force), P_(swoop_time), P_(wind_scale), P_(wind_x), P_(wind_y), P_(wind_z)
 #undef P_
 };
 // The tracking suit: the same body and the same laws, in cloth that fills with air. Everything that is not in here is as it is in the slick.

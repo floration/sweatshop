@@ -286,7 +286,7 @@ struct Game {
         // the ground, the trees, and points for staying close to them
         float g = agl(); if (g <= 0.4f) { impact(false); return; } if (world.hitTree(pos, 0.3f)) { impact(true); return; }
         pickLine(a1, b1); if ((!botOn || guideRun) && !backOn && !tk.on) { stray(a1, b1, dt); plan(dt); planSides(a1, b1, track, dt); } easeGuide(dt, track);
-        closeNow = damp(closeNow, jumpT > 5 && a1 > 60 ? 1 - smooth(CLOSE * 0.6f, CLOSE, g) : 0, 6, dt); if (jumpT > 5 && a1 > 60 && g < CLOSE) { closeT += dt; closeF += dt * (backOn && body.walk.w(K_BACK) > 0.5f ? 130 : 60); int was = closePts; closePts = (int)closeF; score += closePts - was; }
+        closeNow = damp(closeNow, jumpT > 5 && a1 > 60 ? 1 - smooth(CLOSE * 0.6f, CLOSE, g) : 0, 6, dt); if (jumpT > 5 && a1 > 60 && g < CLOSE) { closeT += dt; closeF += dt * (backOn && body.onBack() > 0.5f ? 130 : 60); int was = closePts; closePts = (int)closeF; score += closePts - was; }
         // audible altimeter
         float al = alt(); const float BL[3] = { 1300, 900, 550 };
         if (beeps < 3 && al < BL[beeps]) { for (int k2 = 0; k2 <= beeps; k2++) A->play(S_BEEP, 0.35f, 1, k2 * 0.16f); beeps++; }
@@ -686,9 +686,9 @@ struct Game {
     float tvRush = 0, tvLow = 0;      // how fast he tracks and how close the ground is, both 0..1 and eased, so a bump in the ground or a trick doesn't make the lens pump
     float lensFor(float rush, float low) const { return 0.20f * rush + 0.28f * rush * low; }
     void lensTick(float dt) {
-        float p = clampf((len2d(vel) - 8) / 37, 0, 1), in = tmax(body.ease(), body.walk.w(K_BACK)), to = in * (0.8f * powf(p, 2.4f) + 0.2f * p * smooth(54, 68, len(vel))), near1 = jumpT > 5 ? 1 - smooth(10, 55, agl()) : 0;
+        float p = clampf((len2d(vel) - 8) / 37, 0, 1), in = tmax(body.ease(), body.onBack()), to = in * (0.8f * powf(p, 2.4f) + 0.2f * p * smooth(54, 68, len(vel))), near1 = jumpT > 5 ? 1 - smooth(10, 55, agl()) : 0;
         tvRush = damp(tvRush, to, to > tvRush ? 2.5f : 1.5f, dt); tvLow = damp(tvLow, near1, near1 > tvLow ? 2.0f : 1.2f, dt); }
-    float trackingFast() const { return tmax(body.ease(), body.walk.w(K_BACK)) * tmax(smooth(16, 36, len2d(vel)), smooth(58, 72, len(vel))); }
+    float trackingFast() const { return tmax(body.ease(), body.onBack()) * tmax(smooth(16, 36, len2d(vel)), smooth(58, 72, len(vel))); }
     // off the edge the camera goes around him, from exactly how the player had it to its place behind his back: a turn left or right and one up or down
     // that fade out on top of wherever its place is by then. The farther it has to go the longer it takes, and it starts and stops gently
     void swing(vec3 want, vec3 look, vec3& off, vec3& see, vec3& top) {
@@ -721,7 +721,7 @@ struct Game {
             if (l > 1e-5f) { float a = atan2f(l, dot(rideF, tF) + dot(rideU, tU) + dot(rideR, tR) - 1) * (1 - expf(-lerpf(8, 20, fast) * smooth(0, 1.0f, jumpT) * dt)), ca = cosf(a), sa = sinf(a); e = e * (1 / l);
                 rideF = norm(Body::turned(rideF, e, ca, sa)); rideU = Body::turned(rideU, e, ca, sa); rideU = norm(rideU - rideF * dot(rideU, rideF)); }
             float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), nose = asinf(clampf(rideF.y, -1, 1));
-            down = lerpf(down, lerpf(0.12f, 0, fast), loose1 ? 0.75f : tmax(body.ease(), body.walk.w(K_BACK) * 0.8f));      // in a track it looks along his body, a little under his nose while he is slow, right along it at full speed
+            down = lerpf(down, lerpf(0.12f, 0, fast), loose1 ? 0.75f : tmax(body.ease(), body.onBack() * 0.8f));      // in a track it looks along his body, a little under his nose while he is slow, right along it at full speed
             tvLift = 0; trackView = damp(trackView, tk.on ? 0 : trackingFast() * tvOn, 3, dt); down += tvTilt * trackView;
             rideDown = damp(rideDown, clampf(down, 0.0f, tmax(1.53f + nose, 0.0f)), lerpf(6, 11, fast), dt);      // with his nose far down it looks along him instead of under him
             float c = cosf(rideDown), s = sinf(rideDown); vec3 f = rideF * c - rideU * s, u = rideF * s + rideU * c;
@@ -763,7 +763,8 @@ struct Game {
         if (ph != P_TITLE) {
             bool landed = ph == P_LANDED || ph == P_RESULTS;
             auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px, SprHold& hold) { if (splat.on && landed) { splat.card(out, eye, u, px); return; } px /= tmax(len(eye - pos), 1.0f);
-                if (onSprite()) drawDiverSprite(out, pos + V(0, ph == P_CANOPY ? 1.1f * smooth(0.3f, 1.1f, phT) : 0.0f, 0), body.F, body.U, divePic(), eye, u, px, 0, tvLift, &hold);
+                if (onSprite()) drawDiverSprite(out, pos + V(0, ph == P_CANOPY ? 1.1f * smooth(0.3f, 1.1f, phT) : 0.0f, 0), body.F, body.U, divePic(), eye, u, px, 0, tvLift * clampf(dot(norm(eye - pos), body.U) * 3, -1, 1), &hold);      // on his back the camera looks at his front, so there it goes the other way
+               
                 else if (ph == P_LEDGE) { int n = (int)(exPose + 0.5f); vec3 F, U, c = sprStand(n, toes(), dirFrom(yaw, 0), F, U); drawDiverSprite(out, c, F, U, SPR_MOVE + n, eye, u, px, 0, 0, &hold); } };      // on the edge he stands on his feet
             if (ph != P_FREE) tvLift = 0; card(fd.spr, camPos, cU, H / (2 * ty), holdCam); tvLift = 0;
             if (ph != P_RESULTS) {   // the drone and its window. On the edge and early under the canopy it sits higher, over the lines of text

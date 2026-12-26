@@ -37,6 +37,23 @@ static void aeroPhys() {
         int q = sprWalk(b.walk); if (q != last) { changes++; if (!known[last][q]) { known[last][q] = true; ok[last][q] = nextTo(last, q); } if (!ok[last][q]) skips++; last = q; } }
     LOG("  55 minutes of random input: %s, %d changes of picture, %d of them skipped a pose%s", bad ? "BROKE" : "fine", changes, skips, skips ? "  POPS" : ""); char r[200] = ""; for (int k = 0; k < K_N; k++) snprintf(r + strlen(r), sizeof r - strlen(r), " %s %d", KEY_NAMES[k], reached[k]); LOG("  held:%s", r);
 }
+// tracking on his back next to the same track on his belly, slick and suit: how far it carries, whether he stays in the position, how he steers
+static void shot(Renderer& R, Game& G, FrameDesc& fd, const char* name);
+static void backTests(Renderer& R, Game& G) {
+    LOG("tracking on his back"); const vec3 calm = V(0, 0, 0); const float dt = 1 / 120.0f, D = 180 / PI; float g[2][2], gb[2][2];
+    for (int s = 0; s < 2; s++) { Phys P; if (s) wearSuit(P); const char* who = s ? "suit" : "slick"; Body b; Fly f; auto fly = [&](float sec) { for (int i = 0; i < (int)(sec / dt + 0.5f); i++) { b.step(P, f, calm, dt); f.mx = f.my = 0; } };
+        for (int k = 0; k < 2; k++) { memset(&f, 0, sizeof f); f.track = true; b.reset(calm, V(0, -50, 0), 0); fly(12); f.back = k; fly(25); g[s][k] = len2d(b.vel) / -b.vel.y; LOG("  %s %s: across %.1f down %.1f, glide %.2f, back up %.2f, nose %.0f, wild %.2f, control %.2f, %s to %s", who, k ? "back " : "belly", len2d(b.vel), -b.vel.y, g[s][k], b.U.y, b.pitch * D, b.wild, b.control, KEY_NAMES[b.walk.a], KEY_NAMES[b.walk.b]);
+            gb[s][k] = 0; char l[300] = ""; for (int d = 5; d >= -60; d -= d > -30 ? 5 : 10) { memset(&f, 0, sizeof f); f.track = true; b.reset(calm, V(0, -50, 0), 0); fly(6); f.back = k; f.my = (d - P.track_pitch) / D - b.aimPitch; fly(30); float q = len2d(b.vel) / -b.vel.y; gb[s][k] = tmax(gb[s][k], q); snprintf(l + strlen(l), sizeof l - strlen(l), "  %d: %.2f", d, q); } LOG("    nose, glide:%s", l); }
+        LOG("  %s: on his back %.0f%% of the glide by itself, %.0f%% at the best angle", who, g[s][1] / g[s][0] * 100, gb[s][1] / gb[s][0] * 100);
+        memset(&f, 0, sizeof f); f.track = true; b.reset(calm, V(0, -50, 0), 0); fly(14); float y0 = b.yaw, most = 0, h0 = b.pos.y; bool stayed = true; f.back = true; int i = 0; for (; i < 600 && !(b.U.y < -0.8f && len(b.w) < 1); i++) { b.step(P, f, calm, dt); stayed &= b.walk.at(K_TRACK); most = tmax(most, fabsf(wrapAngle(b.yaw - y0))); } LOG("  %s over in %.2f s, heading off by %.0f at most, %.0f m lower, position %s", who, i * dt, most * D, h0 - b.pos.y, stayed ? "stays the track" : "CHANGED");
+        fly(6); y0 = b.yaw; f.spin = 1; fly(1); f.spin = 0; LOG("    D for a second: %.0f", wrapAngle(b.yaw - y0) * D); fly(3); y0 = b.yaw; f.mx = 0.5f; fly(3); LOG("    mouse 29 right: %.0f, back up %.2f", wrapAngle(b.yaw - y0) * D, b.U.y); f.dive = 1; fly(4); LOG("    W: nose %.0f, back up %.2f, %.0f m/s, wild %.2f", b.pitch * D, b.U.y, len(b.vel), b.wild); f.dive = 0; fly(4); LOG("    and let go: nose %.0f, back up %.2f, glide %.2f", b.pitch * D, b.U.y, len2d(b.vel) / -b.vel.y);
+        stayed = true; f.back = false; for (i = 0; i < 600 && !(b.U.y > 0.8f && len(b.w) < 1); i++) { b.step(P, f, calm, dt); stayed &= b.walk.at(K_TRACK); } LOG("    home in %.2f s, position %s", i * dt, stayed ? "stays the track" : "CHANGED");
+        f.track = false; fly(3); f.back = true; fly(3); LOG("    out of the box: %s, back up %.2f. Then the track:", KEY_NAMES[b.walk.a], b.U.y); f.track = true; fly(3); LOG("    %s, back up %.2f", KEY_NAMES[b.walk.a], b.U.y); }
+    FrameDesc fd; Settings keep = G.set; char nm[48]; G.botOn = true; const float ft = 1 / 60.0f;
+    for (int s = 0; s < 2; s++) { G.set.suit = s != 0; G.buildLevel(BASE_LV); G.lv = BASE_LV; G.startJump(); G.launch(0, 0); G.pos = G.world.at(1500, 0) + V(0, 1500, 0); Input in; memset(&in, 0, sizeof in); in.track = true; auto go = [&](int n) { for (int i = 0; i < n; i++) { G.update(ft, in); G.render(fd, ft); in.flyBack = false; } }; go(60 * 14); shot(R, G, fd, s ? "b1a" : "b0a"); in.flyBack = true;
+        for (int i = 0; i < 7; i++) { go(i < 5 ? 8 : 90); snprintf(nm, sizeof nm, "b%d%c", s, 'b' + i); shot(R, G, fd, nm); } in.track = false; in.flyBack = true; go(120); in.flyBack = true; go(150); snprintf(nm, sizeof nm, "b%di", s); shot(R, G, fd, nm); in.track = true; go(120); in.track = false; }
+    G.botOn = false; G.set = keep; G.buildLevel(0); G.lv = 0;
+}
 // the same through the game: points by height, by how clean, the streak, the exit
 static void aeroGame(Game& G) {
     LOG("aerials in the game"); G.botOn = true; const float dt = 1 / 120.0f; static const char* Q[4] = { "TUMBLED", "sloppy", "ok", "clean" };
