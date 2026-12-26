@@ -112,39 +112,38 @@ struct EpBody {
 // ------------------------------------------------------------------ the owner
 struct EpFace { float look = 0, lids = .45f; bool glad = false; };   // look: -1 to 1, to his right and to his left
 static float epLine(float x, float z, float ax, float az, float bx, float bz) { const float dx = bx - ax, dz = bz - az, t = sat(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return hypotf(x - ax - dx * t, z - az - dz * t); }
-static float epFold(V3 p) { const float x = fabsf(p.x); return std::min(epLine(x, p.z, .118f, -.085f, .172f, -.190f), epLine(x, p.z, .172f, -.190f, .185f, -.310f)); }   // how far it is to the fold from his nose past his mouth
+static float epFold(V3 p) { const float x = fabsf(p.x); return std::min(epLine(x, p.z, .098f, -.115f, .134f, -.190f), epLine(x, p.z, .134f, -.190f, .146f, -.250f)); }   // how far it is to the fold from his nose past his mouth
 static PHit epHead(V3 p, const EpFace& s) {                 // about one unit from chin to hair
     RmForm f; const V3 m = { fabsf(p.x), p.y, p.z };
     auto dent = [&](float dist, float wide, float deep) { return deep * expf(-dist * dist / (wide * wide)); };
     float d = pEl(p, { 0, .03f, .08f }, { .385f, .43f, .45f }); d = pSmin(d, pEl(p, { 0, -.09f, -.20f }, { .265f, .285f, .25f }), .10f);
     // the jaw: down from the ear, a corner, and straight to a square chin
-    d = pSmin(d, sdCaps(m, { .318f, .03f, -.06f }, { .290f, -.01f, -.290f }, .040f), .06f); d = pSmin(d, sdCaps(m, { .290f, -.01f, -.290f }, { .090f, -.325f, -.455f }, .042f), .045f); d = pSmin(d, rmBlock(p, { 0, -.325f, -.440f }, { .095f, .055f, .055f }, .04f), .04f);
+    d = pSmin(d, sdCaps(m, { .318f, .03f, -.06f }, { .272f, -.02f, -.275f }, .046f), .09f); d = pSmin(d, sdCaps(m, { .272f, -.02f, -.275f }, { .090f, -.315f, -.440f }, .052f), .085f); d = pSmin(d, rmBlock(p, { 0, -.325f, -.440f }, { .095f, .055f, .055f }, .04f), .04f);
     d = pSmin(d, pEl(p, { 0, -.285f, -.27f }, { .135f, .105f, .115f }), .06f);
     // the nose: a straight narrow bridge, a small tip that points down a little, and the wings
     d = pSmin(d, sdCaps(p, { 0, -.385f, .12f }, { 0, -.474f, -.070f }, .041f), .045f); d = pSmin(d, sdCaps(p, { 0, -.482f, -.088f }, { 0, -.476f, -.128f }, .040f), .025f); d = pSmin(d, pEl(m, { .052f, -.430f, -.108f }, { .034f, .048f, .032f }), .022f);
     d = pSmin(d, sdCaps(m, { .215f, -.275f, -.035f }, { .335f, -.09f, .0f }, .040f), .06f); d = pSmin(d, pEl(m, { .15f, -.33f, .205f }, { .13f, .07f, .035f }), .05f); d = pSmin(d, pEl(m, { .395f, .05f, .01f }, { .055f, .10f, .135f }), .03f); d = pSmin(d, sdCaps(p, { 0, .06f, -.4f }, { 0, .10f, -.85f }, .20f), .035f);
     d = pSmin(d, pEl(m, { .200f, -.150f, -.170f }, { .105f, .150f, .180f }), .07f);   // cheeks: flat and firm
-    // heavy lids that hang down on the outside, and under each eye a bag with a smaller one below it
+    // heavy lids that hang down on the outside, and a bag under each eye. He is about 45
     d = pSmin(d, sdCaps(m, { .085f, -.405f, .142f }, { .240f, -.345f, .092f }, .024f), .02f);
     const float bow = 1 - std::min(1.6f, (m.x - .155f) * (m.x - .155f) / .0064f); const V3 b = { m.x, m.y + .022f * bow, m.z + .024f * bow };   // straight here is a hanging arc on his face
-    d = pSmin(d, sdCaps(b, { .085f, -.385f, .012f }, { .225f, -.345f, .012f }, .027f), .016f);
-    d = pSmin(d, sdCaps(b, { .105f, -.360f, -.040f }, { .225f, -.315f, -.034f }, .022f), .022f);
+    d = pSmin(d, sdCaps(b, { .085f, -.385f, .012f }, { .218f, -.342f, .012f }, .020f), .022f);
     // creases, seen from the front: how far it is to a line there
     if (p.y < -.15f) {
-        d += dent(epFold(m), .015f, .034f) - dent(epLine(m.x, m.z, .158f, -.115f, .232f, -.260f), .032f, .016f);
-        d += dent(epLine(b.x, b.z, .080f, -.018f, .235f, -.014f), .008f, .012f) + dent(epLine(b.x, b.z, .105f, .012f, .210f, .012f), .006f, .004f) + dent(epLine(b.x, b.z, .110f, -.068f, .235f, -.060f), .010f, .008f);
-        d += dent(epLine(m.x, m.z, .024f, .165f, .030f, .265f), .009f, .010f);   // a frown
+        d += dent(epFold(m), .012f, .017f);
+        d += dent(epLine(b.x, b.z, .080f, -.018f, .225f, -.012f), .007f, .007f) + dent(epLine(b.x, b.z, .100f, -.042f, .205f, -.036f), .010f, .004f);
+        d += dent(epLine(m.x, m.z, .024f, .165f, .030f, .235f), .009f, .006f);   // a frown
     }
     // a crease above the chin
     d += dent(sdCaps(m, { 0, -.385f, -.375f }, { .06f, -.365f, -.370f }, 0), .022f, .012f);
     // the mouth is a part of the skin: two lips and the line between them
     const float mw = s.glad ? .135f : .110f, mz = p.z + .285f - (s.glad ? 2.2f : .5f) * p.x * p.x, mr = hypotf(p.x / mw, mz / (s.glad ? .046f : .034f)); const bool mouth = mr < 1 && p.y < -.2f;
     if (mouth) d += (s.glad && mr < .72f ? .006f : -.012f * (1 - mr * mr)) + (s.glad ? 0 : dent(mz, .006f, .014f));
-    d += .0045f * sinf((p.z + .12f * p.x * p.x) * 85) * smooth(.24f, .29f, p.z) * smooth(.46f, .40f, p.z) * smooth(-.2f, -.3f, p.y); f.add(d, !mouth ? EH_FACE : s.glad && mr < .72f ? EH_TOOTH : EH_LIP);
+    d += .0018f * sinf((p.z + .12f * p.x * p.x) * 85) * smooth(.24f, .29f, p.z) * smooth(.46f, .40f, p.z) * smooth(-.2f, -.3f, p.y); f.add(d, !mouth ? EH_FACE : s.glad && mr < .72f ? EH_TOOTH : EH_LIP);
     for (float x : { -.150f, .150f }) { const V3 c = { x, -.335f, .085f }; f.add(pEl(p, c, { .085f, .075f, .062f }), EH_EYE); f.add(len(p - c - V3{ s.look * .042f, -.060f, -.004f }) - .032f, EH_PUPIL); f.add(std::max(pEl(p, c, { .098f, .098f, .078f }), c.z + .066f - .115f * s.lids - .38f * (m.x - .150f) - p.z), EH_SKIN); f.add(std::max(pEl(p, c, { .096f, .094f, .074f }), p.z - c.z + .042f), EH_SKIN); }
     // eyebrows: low, dark and almost straight, thin at the outer end
     const float up = s.glad ? .04f : 0; f.add((pSmin(rmTube(m, { .058f, -.400f, .180f + up }, { .175f, -.402f, .208f + up }, .023f, .027f), rmTube(m, { .175f, -.402f, .208f + up }, { .290f, -.338f, .188f + up * .5f }, .027f, .014f), .01f) + .0022f * sinf(m.x * 210 - p.z * 130)) * .8f, EH_BROW);
-    // silver, combed back, all of it his own
+    // going gray, combed back, all of it his own
     { const float front = std::min(-.235f - p.y, .375f - p.z); float k = std::max(pEl(p, { 0, .09f, .17f }, { .435f, .47f, .465f }), front); k = pSmin(k, sdCaps(m, { 0, -.24f, .47f }, { .20f, -.12f, .50f }, .085f), .07f); k = std::max(k, -.12f - p.z); f.add((k + .008f * sinf(p.x * 60 + p.z * 9)) * .85f, EH_HAIR); f.add(sdCaps(m, { .385f, -.07f, .12f }, { .365f, -.11f, -.12f }, .035f), EH_HAIR); }
     // his sunglasses are up there. It is night
     for (float x : { -.155f, .155f }) { const V3 q = p - V3{ x, -.375f, .485f }; const float a = .75f, y = q.y * cosf(a) - q.z * sinf(a), z = q.y * sinf(a) + q.z * cosf(a); const float r = hypotf(q.x / .135f, z / .105f); f.add(std::max((r - 1) * .10f, fabsf(y) - .014f), r > .86f ? EH_CHAIN : EH_LENS); }
@@ -221,13 +220,13 @@ static HvSkin epSkin(int m, V3 p, V3 n, const EpLook* L) {
     case EH_FACE: {                                          // the last shave was three days ago. In the coordinates of the head
         C4 c = mixc(hex(0xC87440), hex(0xE09860), g); const float x = fabsf(p.x), front = sat((-.05f - p.y) / .28f);
         float k = smooth(.04f, -.04f, p.z + .10f + .13f * front) * smooth(-.66f, -.54f, p.z); if (p.y < -.30f && x < .15f) k = std::max(k, smooth(-.145f, -.175f, p.z) * smooth(.15f, .12f, x)); if (p.y < -.435f && p.z > -.175f) k = 0;
-        const float hair = bNoise(atan2f(p.x, .05f - p.y) * 60 + 200, p.z * 150 + (p.z < -.47f ? p.y * 150 : 0), 309); if (p.y < -.15f) { const float q = epFold(p) / .016f; c = mixc(c, hex(0x5C2C18), .45f * expf(-q * q)); } c = mixc(c, hex(0x5C5858), k * (.24f + .50f * smooth(.45f, .75f, hair))); if (hair < .22f) c = mixc(c, hex(0xD8D8D8), k * .35f);
-        if (p.y < -.25f && hypotf((x - .155f) / .095f, (p.z + .015f) / .055f) < 1) c = mixc(c, hex(0x8C4840), .28f);   // and he has not slept either
+        const float hair = bNoise(atan2f(p.x, .05f - p.y) * 60 + 200, p.z * 150 + (p.z < -.47f ? p.y * 150 : 0), 309); if (p.y < -.15f) { const float q = epFold(p) / .012f; c = mixc(c, hex(0x5C2C18), .28f * expf(-q * q)); } c = mixc(c, hex(0x5C5858), k * (.24f + .50f * smooth(.45f, .75f, hair))); if (hair < .22f) c = mixc(c, hex(0xD8D8D8), k * .35f);
+        if (p.y < -.25f && hypotf((x - .155f) / .095f, (p.z + .015f) / .040f) < 1) c = mixc(c, hex(0x8C4840), .16f);   // and he has not slept either
         return { c, 18, .16f * (1 - k), 0 };
     }
     case EH_BROW: return { mixc(hex(0x38302C), hex(0x8C8680), bNoise(p.x * 60, p.z * 90, 310)), 10, .08f, 0 };
     case EH_SKIN: { C4 c = mixc(hex(0xC87440), hex(0xE09860), g); return { c, 18, .20f, 0 }; }   // he is from Florida, and it shows
-    case EH_HAIR: return { mixc(hex(0x9098A4), hex(0xF8F8F4), bNoise(p.x * 26, p.z * 5 + p.y * 5, 305)), 16, .25f, 0 }; case EH_EYE: return { hex(0xF0E8D8), 40, .3f, .2f }; case EH_PUPIL: return { hex(0x100804), 40, .5f, 0 }; case EH_LIP: return { hex(0x90483C), 10, .1f, 0 }; case EH_TOOTH: return { hex(0xFFFFFF), 30, .4f, .4f };
+    case EH_HAIR: return { mixc(hex(0x50545C), hex(0xC4C8CC), bNoise(p.x * 26, p.z * 5 + p.y * 5, 305)), 16, .25f, 0 }; case EH_EYE: return { hex(0xF0E8D8), 40, .3f, .2f }; case EH_PUPIL: return { hex(0x100804), 40, .5f, 0 }; case EH_LIP: return { hex(0x90483C), 10, .1f, 0 }; case EH_TOOTH: return { hex(0xFFFFFF), 30, .4f, .4f };
     case EH_JACKET: return { mulc(hex(0xCCBC98), .92f + .1f * bNoise(p.x * 220, p.z * 220 + p.y * 150, 306)), 4, 0, 0 };
     case EH_PANTS: {                                         // jeans: worn pale on the front, with a yellow seam along the pocket
         C4 c = mixc(hex(0x24406C), hex(0x6C94C4), sat(.25f + .45f * g * sat(-n.y) + .25f * bNoise(p.x * 260, p.z * 70, 307))); if (p.x > .085f && p.y < 0 && (fabsf(p.z - .872f) < .0025f || fabsf(p.z - .880f) < .0025f)) c = hex(0xE0A040); return { c, 5, .03f, 0 };
