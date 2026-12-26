@@ -68,6 +68,13 @@ CONTROLS
                    tool, P pauses, F2 starts again. The furniture bites. Find the key,
                    then the exit. One wall is not a wall. After the exit it says where
                    to send the $20
+  Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
+                   song for each of 147 genres, written for this computer. Double-click
+                   plays one, right-click or the button saves it as a real .mid file
+  Music Player     Space plays and pauses, left and right are the tracks. The Disc menu or
+                   the eject button puts in another disc. PROGRAM and a click on TRACK show
+                   the numbers. << and >> wind while they are held. View makes it small,
+                   and its red button saves the song. DOME to DIRECT is the room
   Every game has a Help menu with its rules and the address of its own web site.
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
                    starts again. Every piece has a gap in it. It is not on the desktop
@@ -102,6 +109,8 @@ CONTROLS
 FILES IT MAKES (next to the exe)
   netnav.sav       everything you kept. Delete it to get a new computer
   gifs\            pictures you saved
+  midi\            songs you saved
+  music\           make this one yourself: .mid files in it show up as the disc My Own
   tv.txt           the settings of the television as text, with an explanation and
                    the limits of each. Edit it while the game runs: it changes as
                    soon as you save. Delete it before a start for a normal one
@@ -122,7 +131,8 @@ BUILDING
   power button, with look only the icons, with sick only Binny's stomach and Hateris,
   with sound only the mixer and the sound card (muted), with bag only Face Baguette,
   with hoover only Hoover! (a bot cleans the kitchen six times), with room only Room (a
-  bot looks for the exit 24 times). The word shots takes new pictures for the sites of
+  bot looks for the exit 24 times). The word music writes all .mid files again and plays
+  every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
   If it crashes, the log has the addresses; obj\netnav.map says what is there.
@@ -210,6 +220,14 @@ WHERE THINGS ARE
   src\room_play.h  its rules: walking, shooting, what the furniture does, and the test bot
   src\room_level.h the room, and where everything in it stands
   src\room_art.h   the furniture, the tools, the face and the envelope
+  music\           the .mid files, one folder for each disc. Put one in and build, and it is
+                   in the game. music\scores: the classical scores (LilyPond, public
+                   domain). music\songs: the demo songs as text, README.txt explains how
+  src\player.h     the Music folder and the Music Player
+  src\synth.h      plays MIDI with the instruments of Windows (gm.dls in the system folder,
+                   read from there and never copied), or with plain waves without it
+  src\score.h, src\songs.h, tools\midimaker.cpp   turn scores and texts into .mid files
+  src\musiclib.h   all of them in one small piece for the exe
   web\games.txt    the web sites of the games. src\gamesite.h sets their pages, and
                    src\gamehelp.h is the Help menu that leads there
   src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit

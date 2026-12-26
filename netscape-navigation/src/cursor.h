@@ -1,10 +1,20 @@
 // cursor.h - the mouse pointers, drawn dot by dot. They are handed to Windows as real cursors, so they never lag behind the hand.
 #pragma once
 
-enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_NONE };   // NONE: while the computer starts, and while a screen saver runs
+enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_CONE, CU_NONE };   // NONE: while the computer starts, and while a screen saver runs
 static const char* const MOUSE_NAMES[] = { "White", "Black", "Steel", "Rainbow" }; static const int NMOUSE = 4, CUS = 32, GLASS = 11;
 struct CurImg { u32 p[CUS * CUS]; int hx, hy; };   // 0 is see-through, everything else has 0xFF on top
 static u32 hueOf(float h) { auto f = [&](float o) { float k = h + o; k -= floorf(k); return (int)(255 * sat(fabsf(k * 6 - 3) - 1)); }; return (u32)(f(0) << 16 | f(2 / 3.f) << 8 | f(1 / 3.f)); }
+// a purple cone that points with its tip, lit from the top right. The Music Player has it
+static void coneCursor(CurImg& o) {
+    const float ax = .64f, ay = .77f, LEN = 23, R = 7.6f;     // along the axis, and how wide it ends
+    for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) {
+        const float u = i * ax + j * ay, v = i * ay - j * ax, half = std::max(.7f, R * u / LEN), e = v / R, end = LEN + 2.6f * sqrtf(std::max(0.f, 1 - e * e));   // v: to the upper right
+        if (u < -.4f || u > end || fabsf(v) > half) continue;
+        const float t = sat((v / half + 1) / 2), k = floorf((t < .72f ? t / .72f : 1 - (t - .72f) * 1.6f) * 6 + .5f) / 6;
+        o.p[j * CUS + i] = 0xFF000000 | mixu(0x2C1078, k > .82f ? 0xE4D4FF : 0x9A6CF4, k);
+    }
+}
 // frame: 0..10 for the hourglass, any number for the rainbow
 static CurImg curImg(int kind, int look, int frame, bool turned) {
     static const char* const ARROW[] = { "X", "XX", "X.X", "X..X", "X...X", "X....X", "X.....X", "X......X", "X.......X", "X........X", "X.....XXXXX", "X..X..X", "X.X X..X", "XX  X..X", "X    X..X", "     X..X", "      X..X", "      X..X", "       XX", nullptr };
@@ -16,6 +26,7 @@ static CurImg curImg(int kind, int look, int frame, bool turned) {
     auto glass = [&](const char* const* a, int x, int y, int wd, int ht, int cap, int f) {   // fill it: glass is white, sand is dotted, and it runs from the top to the bottom
         put(a, x, y); for (int j = cap; j < ht - cap; j++) { int l = 0, r = wd - 1; while (a[j][l] == ' ') l++; r = (int)strlen(a[j]) - 1; int n = ht / 2 - cap - 1; bool topS = j < ht / 2 && j >= cap + 1 + f * n / 7, low = j >= ht / 2 && j >= ht - cap - f * n / 7, run_ = f < 7 && j >= ht / 2 - 1; for (int i = l + 1; i < r; i++) g[y + j][x + i] = (topS || low) && ((i + j) & 1) ? 's' : run_ && i == wd / 2 && (j + f) % 3 ? 's' : '.'; } };
     CurImg o = {}; switch (kind) {
+    case CU_CONE: coneCursor(o); break;
     case CU_HAND: put(HAND, 0, 0); o.hx = 5; break; case CU_TEXT: put(TEXT, 4, 1); o.hx = 7; o.hy = 9; break;
     case CU_WAIT: glass(WAIT, 10, 5, 13, 22, 3, std::min(frame % GLASS, 7)); o.hx = o.hy = 16; if (frame % GLASS > 7) { char q[CUS][CUS]; memcpy(q, g, sizeof q); float a = (frame % GLASS - 7) * TAU / 8, c = cosf(a), s = sinf(a); for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) { float x = i - 16.f, y = j - 15.5f; int u = (int)floorf(x * c + y * s + 16.5f), v = (int)floorf(-x * s + y * c + 16.f); g[j][i] = u >= 0 && v >= 0 && u < CUS && v < CUS ? q[v][u] : 0; } } break;
     case CU_SIZE: for (int j = 0; j < 15; j++) for (int i = 0; i < 15; i++) if (i + j < 7 || i + j > 21 || (abs(i - j) < 2 && i + j > 5 && i + j < 23)) g[j + 1][i + 1] = 'X'; o.hx = o.hy = 8; break;

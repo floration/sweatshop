@@ -2,6 +2,8 @@
 #pragma once
 #include "gfx.h"
 #include <mmsystem.h>
+#include "synth.h"
+static MusicBox g_box;                                       // what the Music Player plays, see player.h
 static const int SR = 48000;                                 // what nearly every sound card runs at, so nothing has to be converted
 enum { WV_SINE, WV_TRI, WV_SAW, WV_NOISE, WV_SQR, WV_FM, WV_DUAL };
 struct Voice { float f0, f1, dur, vol, atk, t, ph, lp; int wave; bool on, room; float now; };   // room: made by the television itself, not by its loudspeakers. now: where the wave is
@@ -80,10 +82,14 @@ struct Midi {
 };
 static void mixAudio(float* o, int n) {   // only the sound thread calls this
     static Midi M; static float speakers = 1, gain = 0; sfxTake();
+    float ml[64], mr[64]; bool music = false;                // the Music Player, in stereo
+    auto knee = [](float x) { const float a = fabsf(x); return a < .7f ? x : (x < 0 ? -1 : 1) * (.7f + .3f * tanhf((a - .7f) / .3f)); };
     for (int s = 0; s < n; s++) {
+        if (!(s & 63)) music = g_box.render(ml, mr, std::min(64, n - s));
         speakers += ((g_speakers ? 1.f : 0.f) - speakers) * .001f; gain += ((g_mute ? 0.f : g_vol * 1.4f) - gain) * .002f;   // no steps, those click too
         float acc = M.next() * .62f * speakers + g_cut; g_cut *= .995f; for (auto& v : g_vo) { if (!v.on) continue; v.t += 1.f / SR; if (v.t < 0) continue; float k = v.t / v.dur; if (k >= 1) { v.on = false; continue; } float f = v.f0 * powf(v.f1 / v.f0, k), env = v.wave == WV_DUAL ? std::min(1.f, std::min(v.t, v.dur - v.t) * 200) : (v.t < v.atk ? v.t / v.atk : 1.f) * (1 - k) * (1 - k), x; v.ph += f / SR; float p = v.ph - floorf(v.ph); switch (v.wave) { case WV_SINE: case WV_DUAL: x = sinf(p * 6.2832f); break; case WV_TRI: x = 4 * fabsf(p - .5f) - 1; break; case WV_SAW: x = (p * 2 - 1) * .7f; break; case WV_SQR: x = p < .5f ? .5f : -.5f; break; case WV_FM: x = sinf(v.ph * 6.2832f + 2.2f * (1 - k) * sinf(v.ph * 12.6f)); break; default: v.lp += (nrnd() - v.lp) * std::min(1.f, f / SR * 6.28f); x = v.lp * 2; } v.now = x * env * v.vol * (v.room ? 1 : speakers); acc += v.now; }
         acc *= gain; acc = acc / (1 + fabsf(acc)); o[s * 2] = o[s * 2 + 1] = acc * .915f;
+        if (music) { const float k = gain * speakers; o[s * 2] = knee(o[s * 2] + ml[s & 63] * k); o[s * 2 + 1] = knee(o[s * 2 + 1] + mr[s & 63] * k); }
     }
 }
 #include "audio_out.h"

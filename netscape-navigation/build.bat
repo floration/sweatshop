@@ -47,6 +47,9 @@ if not defined VS goto gcc
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 where cl >nul 2>nul || goto gcc
 :msvc
+rem The music: tools\midimaker packs every .mid file in music\. With the word music in obj\autotest it writes them again first.
+cl /nologo /std:c++17 /O1 /EHsc /MT /W3 /utf-8 /wd4244 /wd4267 /wd4996 /Foobj\ /Feobj\midimaker.exe tools\midimaker.cpp || goto done
+call :music || goto done
 echo Building with Visual C++
 call :unlock netnav.exe
 rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
@@ -54,11 +57,18 @@ cl /nologo /std:c++17 /O2 /Ob1 /Gw /bigobj /fp:fast /MT /EHsc /W3 /utf-8 /wd4244
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
+g++ -std=c++17 -O1 -static -o obj\midimaker.exe tools\midimaker.cpp || goto done
+call :music || goto done
 echo Building with g++
 call :unlock netnav.exe
 windres -I . obj\fonts.rc -O coff -o obj\fonts.res || goto done
 g++ -std=c++17 -O2 -static -mwindows -Isrc -Ivkheaders -o netnav.exe src/main.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm -lole32
 goto done
+:music
+if exist obj\autotest findstr /c:"music" obj\autotest >nul && obj\midimaker.exe make
+obj\midimaker.exe pack || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack.ps1 -music
+exit /b %errorlevel%
 :unlock
 rem a running copy keeps its exe locked, but Windows still lets it be renamed
 if not exist "%~1" exit /b 0

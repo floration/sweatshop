@@ -1,0 +1,442 @@
+# Internet | Vaporwave | Marble Lobby 640 x 480
+@ 72 Ab kit=24 sw=8
+i ep 5 v88 e4
+i bass 35 v104
+i sax 65 v90 e4 w40
+i pad 91 v68
+i bell 98 v52 o1 e6
+c A Dbmaj9 | Cm9 | Fm9 | Ebsus4
+c B Bbm9 | Ebsus4 | Abmaj9 | Abmaj9
+h e1 ep x.....x...x.....
+b b1 bass 1-----..1-..5---
+m s1 sax 5---3-5-6---5--- | ........7---5-4- | 5-------3---1--- | 2---------------
+h p1 pad x*
+m b0 bell 8.....7.....5... | ................
+d d1 kk=X.......x.x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X.......x.x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x. ht=............x... mt=.............x.. ft=..............x.
+s 4 A e1 p1 b0
+s 8 A e1 b1 p1 s1 d1
+s 4 B e1 b1 p1 b0 d2
+s 8 A e1 b1 p1 s1 b0 d2 fade
+
+# Internet | Barber Beats | Hot Towel Protocol
+@ 80 Dm kit=8 sw=24
+i ep 4 v84
+i bass 32 v116
+i sax 66 v94 o1 w30 e6
+i gtr 26 v74 p88 e3
+i str 49 v60
+c A Dm9 | Gm9 | Bbmaj9 | A7#9
+h e1 ep x......o..x.....
+b b1 bass 1---..5.~8---7-5-
+m g1 gtr ....5-7-5---4--- | 3---....1-3-4--- | ....5-3-2---1--- | ................
+m s1 sax 5-------4-5-7--- | 8-----7-5------- | 6-------5-3-5--- | +7---2---........
+h t1 str x*
+d d1 kk=X..x......x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x. sh=oooooooooooooooo
+d d2 kk=X..x..x...x..x.. sn=....X.......X..o hh=x.x.x.x.x.x.x.x. rd=....x.......x... co=...x..x....x..x.
+s 2 A e1 g1
+s 8 A e1 b1 g1 d1
+s 8 A e1 b1 s1 t1 d2 crash
+s 4 A b1 g1 d1
+s 6 A e1 b1 s1 t1 g1 d2 crash
+
+# Internet | Mallsoft | Food Court Closes At Never
+@ 66 C kit=24
+i ep 5 v76 e4
+i str 49 v70 o1
+i vib 11 v80 o1 e6
+i bass 35 v90
+i sea 126 v18
+c A Fmaj7 | Em7 | Dm7 | G13
+c B Cmaj9 | Am9 | Dm9 | G7sus4
+h e1 ep x.......x.......
+h s1 str x*
+m v1 vib 8...7...5...3... | 5.......7....... | 6...5...4...2... | 3.......5.......
+b b1 bass 1-------5-------
+h r1 sea x*
+d d1 kk=o.......o....... rm=....o.......o... sh=o.o.o.o.o.o.o.o.
+s 4 A e1 s1 r1
+s 8 A e1 s1 b1 v1 r1 d1
+s 4 B e1 s1 b1 r1 d1
+s 6 A e1 s1 b1 v1 r1 d1 fade
+
+# Internet | Future Funk | Sailor Suit Subwoofer
+@ 122 Ebm kit=24 sw=12
+i bass 36 v114 g60 duck
+i ep 5 v84 g50 duck
+i str 48 v82 o1 duck
+i brs 61 v84 g50 duck
+i vox 54 v88 o1 g70
+c A Cbmaj9 | Bb7 | Ebm9 | Db13
+b b1 bass 1..81.8.5..57.8.
+h e1 ep x..x..x..x..x.x.
+m s1 str 6-------5---3--- | 4-------5------- | 5---7---8---9--- | a---9---7---4---
+h r1 brs X..X............ | ..........X.X.X.
+m v1 vox 8.8.7.5...7.8... | 9.9.8.7...8.+7... | 8.8.7.5...4.5... | 7...5...4...3...
+d d1 kk=X...X...X...X... oh=..x...x...x...x. cl=....x.......x...
+d d2 kk=X...X...X...X... oh=..X...X...X...X. sn=....X.......X... hh=xxxxxxxxxxxxxxxx tb=..x...x...x...x.
+s 4 A e1 s1
+s 8 A e1 b1 s1 d1 crash
+s 8 A e1 b1 v1 r1 d2 crash
+s 4 A e1 v1 roll stop
+s 16 A e1 b1 s1 v1 r1 d2 crash
+
+# Internet | Signalwave | You Are Watching Channel 0
+@ 60 F kit=40 noend
+i ep 5 v80 e4
+i str 50 v60
+i bell 14 v44 o0
+i lead 82 v66 o1 w50
+i sea 122 v36
+c A Bbmaj7 | Am7 | Gm9 | C7sus4
+h e1 ep x.....x......... | x...............
+h s1 str x*
+m l1 lead 8---7---5------- | ........3---5--- | 6---5---3------- | ................
+m b0 bell 5............... | ................ | ................ | ................
+h w1 sea x*
+d d1 kk=o............... sn=........o.......
+s 4 A w1 e1 b0
+s 8 A w1 e1 s1 l1 d1
+s 6 A w1 s1 l1 e1 b0 fade
+
+# Internet | Slushwave | Tide Table Of The Moon Pool
+@ 58 G kit=24
+i ep 4 v78 e6
+i pad 95 v78
+i gtr 27 v76 e3
+i vox 91 v68 o1
+i bass 35 v84
+c A Cmaj9 | Bm9 | Em9 | Dsus4
+h p1 pad x*
+h e1 ep x...........x...
+a g1 gtr 1.3.5.7.8.7.5.3.
+m v1 vox 5-------7------- | 6-------5------- | 3---5---8------- | 7---------------
+b b1 bass 1---------------
+d d1 kk=x.........x..... sn=........x....... hh=o...o...o...o... sh=..o...o...o...o.
+s 4 A p1 g1
+s 8 A p1 g1 b1 v1 d1
+s 4 A p1 e1 b1 d1
+s 4 A p1 g1 v1 b1 d1 fade
+
+# Internet | Chillwave | Overexposed Beach Jpeg
+@ 96 A kit=24
+i syn 90 v78 duck
+i bass 38 v104
+i lead 82 v78 o1 w40 e3
+i gtr 27 v68 e3 p88
+i pad 94 v60
+c A Dmaj7 | Amaj7 | Bm7 | F#m7
+h y1 syn x--.x--.x--.x-x-
+b b1 bass 1-1-..1-5---1---
+m l1 lead 5---6-5-3------- | 3---5-3-1------- | 2---3-4-6---5--- | 5---4-3-1-------
+a g1 gtr 1.3.5.3.7.5.3.5.
+h p1 pad x*
+d d1 kk=x.....x.x....... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x.....x.x....... sn=....X.......X..o hh=xoxoxoxoxoxoxoxo cl=....x.......x... co=..x..x....x..x..
+s 4 A y1 p1
+s 8 A y1 b1 g1 d1
+s 8 A y1 b1 l1 p1 d2 crash
+s 8 A y1 b1 l1 g1 p1 d2 fade
+
+# Internet | Synthwave | Grid Runner Down
+@ 104 Am kit=24
+i bass 38 v112 g60
+i pad 50 v72 duck
+i lead 81 v82 o1 w20 e3
+i arp 80 v62 o1 g50
+i tom 118 v96 g60
+c A Am | F | C | G
+c B Dm | Am | F | E
+b b1 bass 1.1.1.1.1.1.1.1.
+b b2 bass 11111111111118.8
+h p1 pad x*
+a a1 arp 1235123512351235
+m l1 lead 5-----7-8---7-5- | 6-----5-3------- | 5-----7-9---8-7- | 7---5-4-2-------
+m l2 lead 8---9---a---8--- | 7---5---3------- | 6---8---a---9--- | 9---+7-------....
+d d1 kk=x...x...x...x... sn=....X.......X... hh=..x...x...x...x.
+d d2 kk=x...x...x...x... se=....X.......X... hh=x.xxx.xxx.xxx.xx ht=............x... mt=.............x.. lt=..............x.
+s 4 A b1 p1
+s 8 A b1 p1 a1 l1 d1 crash
+s 8 B b2 p1 l2 d2 crash fill
+s 8 A b2 p1 a1 l1 d2 crash
+s 4 B b2 p1 l2 d2 crash
+
+# Internet | Witch House | Upside Down Crosses In Ms Paint
+@ 68 Cphr kit=25
+i cho 52 v84
+i bass 87 v104 g95
+i saw 81 v66 o1 w60 e6
+i bel 14 v68
+c A Cm | Cm | Db | Ab
+h c1 cho x*
+b b1 bass 1-------..1---=2-
+m s1 saw 8-----7-8---5--- | 8-----9-8------- | 9-----8-6---4--- | 6---5---3-------
+m b0 bel 1.......5....... | 1.......2.......
+d d1 kk=X.....X...X..... sn=........X....... hh=x.x3x.x.x.x6x.x.
+d d2 kk=X..X..X...X..X.. sn=........X.....22 hh=xxx3xxx4xxx6xxx8 cl=........X.......
+s 4 A c1 b0
+s 8 A c1 b1 b0 d1 crash
+s 8 A c1 b1 s1 d2 crash
+s 4 A c1 b1 s1 b0 d1 fade
+
+# Internet | Dungeon Synth | Tavern Of The Wet Floor Sign
+@ 76 Dhm kit=48 noend
+i brs 60 v84
+i str 49 v76
+i hrp 46 v78 o1
+i flt 74 v80 o1
+i drm 47 v96 o-1
+i cho 52 v66
+c A Dm | Bb | Gm | A
+c B F | C | Bb | A
+h b0 brs x-------x---x---
+h s1 str x*
+a h1 hrp 1.3.5.3.6.5.3.5.
+m f1 flt 5---4-3-2---1--- | 3---4---5------- | 4---5-6-5---4--- | 2---3---+3-------
+b d0 drm 1.......1...1.1.
+h c1 cho x*
+s 4 A h1
+s 8 A h1 s1 f1
+s 8 B s1 b0 d0 c1
+s 8 A h1 s1 f1 b0 d0 c1 fade
+
+# Internet | Seapunk | Dolphin Render Farm
+@ 128 E kit=24
+i bell 98 v84 o1 e3
+i pad 95 v72 duck
+i bass 38 v108 g60
+i vox 54 v78 o1 g50
+i bird 123 v34
+c A Amaj7 | B6 | G#m7 | C#m7
+a a1 bell 1.5.3.7.5.8.7.5.
+h p1 pad x*
+b b1 bass ..1...1...1.1.8.
+m v1 vox 5.5...6.8....... | ....7.6.5.3..... | 5.5...7.9....... | ....8.7.5.......
+h s1 bird x............... | ................
+d d1 kk=X...X...X...X... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... oh=..x...x...x...x. cl=....X.......X.x. co=x..x..x..x..x.x. hh=xxxxxxxxxxxxxxxx
+s 4 A a1 p1 s1
+s 8 A a1 b1 p1 d1 crash
+s 8 A a1 b1 p1 v1 d2 crash
+s 4 A p1 v1 s1
+s 8 A a1 b1 p1 v1 d2 crash
+
+# Internet | Webcore | Under Construction Gif
+@ 136 C kit=0
+i mbx 10 v90 o1
+i pno 1 v78 g50
+i bass 33 v96 g60
+i sq 80 v66 o1 g60
+i mar 12 v78 o1
+c A C | F | Dm | G
+c B Am | Em | F | G
+h p1 pno ..x...x...x...x.
+b b1 bass 1...5...1...5...
+m m1 mbx 5.3.5.8.7.5.6... | 6.4.6.8.7.6.5... | 4.2.4.6.5.4.3... | 2.3.4.5.7.9.8...
+m s1 sq 1.1.3.1.3.3.5.3. | 7<.7<.3.<7.3.3.5.3. | 1.1.4.1.4.4.6.4. | 2.2.5.2.5.5.7.5.
+m r1 mar 8.5.3.5.8.5.3.5. | 7.5.3.5.7.5.3.5. | 8.6.4.6.8.6.4.6. | 7.5.4.5.7.5.4.5.
+d d1 kk=x...x...x...x... rm=....x.......x... sh=x.x.x.x.x.x.x.x.
+d d2 kk=x...x...x...x... sn=....x.......x..x hh=x.x.x.x.x.x.x.x. tr=x............... wb=..x..x....x..x..
+s 4 A m1
+s 8 A m1 p1 b1 d1
+s 8 B s1 r1 p1 b1 d2
+s 8 A m1 r1 p1 b1 d2 crash fill
+s 8 A m1 s1 r1 p1 b1 d2 crash +2
+
+# Internet | Dreamcore | Hallway With One Exit Sign
+@ 70 Dlyd noend
+i mbx 10 v80 o1 e6
+i pad 94 v76
+i cho 91 v60
+i ocr 79 v66 o1 w50
+c A Dmaj7 | E | Dmaj7 | C#m7
+h p1 pad x*
+m m1 mbx 5...3...1...4... | 2.......5....... | 5...3...8...7... | 6...............
+h c1 cho x-------........
+m o1 ocr 5-----------4--- | ........6------- | ~5-----------3--- | ................
+s 4 A m1
+s 8 A m1 p1
+s 8 A m1 p1 c1 o1
+s 4 A m1 o1 fade
+
+# Internet | Nightcore | Everything At 130 Percent
+@ 176 Bm kit=16
+i lead 85 v90 o2 g70
+i saw 81 v78 g50
+i bass 38 v106 g50
+i pno 1 v78 o1 g60
+i str 50 v58 o1
+c A G | A | F#m | Bm
+c B Em | A | D | F#
+b b1 bass ..11..11..11..11
+h w1 saw x..x..x.x..x..x.
+m v1 lead 5-5-4-3---5-8-7- | 7-7-5-4---5-7--- | 7-7-5-4-5-7-9-8- | 8---7-5-4-3-1---
+m v2 lead 4-4-3-4-5---7--- | 8-8-7-5-4------- | 5-5-7-8-9---a--- | 9---+7---5-------
+a p1 pno 1353135313531353
+h s1 str x*
+d d1 kk=X...X...X...X... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... oh=..X...X...X...X. sn=....X.......X... hh=xxxxxxxxxxxxxxxx
+s 4 A p1 v1
+s 8 A p1 b1 v1 d1 crash
+s 8 B b1 w1 v2 s1 d2 crash fill
+s 4 A p1 v1 roll
+s 16 A p1 b1 w1 v1 s1 d2 crash
+
+# Internet | Chiptune | Beeper Saves The Princess
+@ 150 C kit=25
+i sq1 80 v84 o1 g70
+i sq2 80 v62 o1 g40 e3
+i tri 38 v108 g70
+i arp 80 v54 g40 o1
+c A C | G | Am | F
+c B F | G | Em | Am
+b t1 tri 1.8.1.8.1.8.5.7.
+m l1 sq1 5.5.6.5.8---7--- | 5.5.6.5.9---7--- | 5.5.c.a.8.7.6--- | b.b.a.8.9---8---
+m l2 sq1 8.7.8.a.9.8.6.8. | 7.6.7.9.8.7.5.7. | 7.6.5.7.9.8.7.5. | 6.7.8.9.a---....
+a a1 arp 1231231231231231
+m c1 sq2 1...5...3...5... | 2...5...7<...5...
+d d1 kk=x...x...x...x... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x..x..x.x..x..x. sn=....X.......X.xx hh=xxxxxxxxxxxxxxxx
+s 4 A a1 t1 d1
+s 8 A l1 a1 t1 d1 crash
+s 8 B l2 a1 t1 d2 crash
+s 8 A l1 c1 a1 t1 d2 crash fill
+s 8 A l1 c1 a1 t1 d2 crash +2
+
+# Internet | IDM | Nephew Of The Aphid
+@ 122 Fm kit=25
+i pad 89 v76
+i kal 108 v84 o1 e3
+i bass 39 v104
+i gls 9 v64 o1 e6
+c A Fm9 | Dbmaj7 | Bbm9 | Ebsus2
+c B Abmaj7 | Gm7 | Dbmaj7 | C7b9
+h p1 pad x*
+m k1 kal 1..5.8..7..5.3.. | 6..8..5.3...1.3. | 4..6.8..b..8.6.. | 5....7..9...4...
+b b1 bass 1-----.1.~8-.5---
+m g1 gls ..8...5.....9... | ....c.....8.....
+d d1 kk=x..x....x.x..... sn=....x..3..,.x..5 hh=x3x.x.6.x.x8x.x. rm=.x....x....x....
+d d2 kk=X..x.4..x.X...x. sn=..2.X.,3.8,.X4.6 hh=xxx4x.8.x3xxx6x. cb=.......x.......x lt=.....x.....x....
+s 4 A p1 k1
+s 8 A p1 k1 b1 d1
+s 8 B p1 k1 b1 g1 d2
+s 4 A p1 g1
+s 8 A p1 k1 b1 g1 d2
+
+# Internet | Ambient | Server Room With Plants
+@ 60 Dlyd noend
+i pad 89 v84
+i sw 95 v66
+i bell 98 v60 o1 e6
+i cho 91 v56
+i bass 43 v66
+c A Dmaj9 | Dmaj9 | A6 | A6 | Bm11 | Bm11 | Gmaj7#11 | Gmaj7#11
+h p1 pad x*
+h s1 sw ........x-------
+m b0 bell 5............... | ....8........... | ..........7..... | 3............... | ................ | ......9......... | 6............... | ................
+h c1 cho x*
+b b1 bass 1*
+s 8 A p1 b0
+s 8 A p1 s1 b1 b0
+s 8 A p1 s1 c1 b1 b0 fade
+
+# Internet | Glitch | The Disc Is Skipping On Purpose
+@ 110 Em kit=25
+i pno 0 v80 g40
+i sin 79 v74 o1 g25
+i bass 39 v104 g50
+i pad 95 v60
+c A Em9 | Cmaj7
+h p1 pno x..xxxx...x...xx | x...x.xxxxx.....
+m s1 sin 8888....5.5.5555 | ..9999..7...7777
+b b1 bass 1...1.1.....111. | 1.....8.8.8.....
+h d0 pad x*
+d d1 kk=x..4....x.....8. sn=....x.......x..6 hh=8.x.6.x.8.x.4.x. cl=.......x........
+d d2 kk=X..8..x.X..4..x. sn=....X.8.....X.68 hh=8x8.x6x.8x4.x8x. cv=..x..x..x..x..x. wb=.....x........x.
+s 4 A p1 d0
+s 8 A p1 b1 d1 d0
+s 8 A p1 s1 b1 d2
+s 4 A s1 d0
+s 8 A p1 s1 b1 d2 d0
+
+# Internet | Dariacore | Eleven Songs At Once
+@ 170 F kit=16
+i hit 55 v92 g40
+i lead 80 v88 o1 g50
+i bras 62 v86 g45
+i bass 87 v110 g60
+i vox 85 v84 o2 g40
+i stl 114 v78 o1 g50
+c A F | C | Dm | Bb
+c B Db | Eb | F | F
+b b1 bass 1.1.1.8.1.1.7.8.
+h h1 hit X..X..X.X..X.XX.
+m l1 lead 5.5.8.5.6.5.3.5. | 5.5.9.5.7.5.4.2. | 6.6.8.6.a.8.6.5. | 4.6.8.b.a.8.6.4.
+h r1 bras x.xx.xx.x.xx.xx.
+m v1 vox 55.55.8.5.3.1111 | 2222.5.5.4.4.2.. | 66.66.8.a.8.6666 | b.a.8.6.4444....
+m s1 stl 1.3.5.8.5.3.1.3. | 2.4.5.7.5.4.2.4.
+d d1 kk=X...X...X...X... sn=....X..X.X..X... oh=..x...x...x...x. hh=xxxxxxxxxxxxxxxx
+d d2 kk=X.X...X.X.X...X4 sn=....X..x.x..X.4. hh=x.x.x.x.x.x.x.x. cr=X.......X.......
+d d3 kk=X..X..X.X..X..X. cl=....X.......X... wh=..x..x..x..x.... cb=x.xxx.xxx.xxx.xx
+s 4 A l1 h1
+s 8 A b1 r1 l1 d1 crash
+s 4 B h1 b1 v1 d3 crash
+s 8 A b1 v1 s1 d2 crash
+s 2 B h1 roll stop
+s 8 A b1 r1 l1 v1 h1 d1 crash
+s 8 A b1 r1 l1 s1 v1 d2 crash +2
+
+# Internet | Krushclub | Shutter Speed Of The Heart
+@ 145 C#m kit=25
+i saw 81 v84 g45
+i bass 39 v116
+i vox 91 v72
+i bell 10 v76 o2 e3
+c A Amaj7 | B | C#m7 | G#m7
+h w1 saw x.x..x.x..x.x.x.
+b b1 bass 1.1..1.1..1.~8---
+h v1 vox x*
+m b0 bell 5.3.5.8...7.5... | 4.2.4.7...5.4... | 3.5.7.8...7.5... | 5.4.3.2...3.....
+d d1 kk=X...X..X..X.X... cl=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X..X..X..X.X. cl=....X.......X... hh=xxxxxxxxxxxxxxxx oh=..X...X...X...X.
+s 4 A v1 b0
+s 8 A w1 b1 b0 d1 crash
+s 4 A v1 b0 roll stop
+s 16 A w1 b1 v1 b0 d2 crash
+s 4 A v1 b0
+
+# Internet | Sigilkore | Zip Disk Exorcism
+@ 156 F#phr kit=25
+i bel 14 v86 o1 g50
+i pno 0 v70 o-1
+i sub 39 v122
+i cho 101 v58
+c A F#m | F#m | G | F#m
+m b0 bel 1.5.2.5.1.5.8.5. | 1.5.2.5.1.4.2.1. | 2.6.4.6.2.6.9.6. | 1.5.2.5.8.7.5.4.
+m p1 pno 1...1...2...1... | 1...5...4...2...
+b b1 sub 1--.~8--.1-..~5---
+h c1 cho x*
+d d1 kk=X..x..X...X..... sn=........X....... hh=x.x3x.x.x.x6x.x.
+d d2 kk=X..X.XX..XX..X.X sn=........X.....X. hh=x3x.x4x.x6x.x8x. cl=........X....... cr=X...............
+s 4 A b0 c1
+s 8 A b0 b1 p1 d1 crash
+s 8 A b0 b1 c1 d2 crash
+s 4 A b0 p1
+s 12 A b0 b1 c1 p1 d2 crash
+
+# Internet | Weirdcore | Your Room But The Door Moved
+@ 88 Cpel kit=25
+i cal 82 v78 o1 w60
+i cel 8 v78 o1 e6
+i bass 32 v96
+i gob 101 v58
+c A Cm | Db | Cm | Bbm
+m c1 cal 1---3---4---3--- | 2---5---4------- | 1---3---5---7--- | 6---4---2-------
+m e1 cel 8..6..5..8..6.5. | 7..5..4..7..5.4.
+b b1 bass 1...5...=2...5...
+h g1 gob x*
+d d1 kk=x.......x....... rm=....x..x....x..x tr=x............... vs=..............x.
+s 4 A e1 g1
+s 8 A c1 b1 g1 d1
+s 8 A c1 e1 b1 d1
+s 4 A e1 g1 c1

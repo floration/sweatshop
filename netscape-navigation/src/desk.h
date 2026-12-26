@@ -5,7 +5,7 @@
 #include <array>
 
 static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false, g_timing = false; static Rng DR(1);
-struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false, closeOnly = false; Box old = {}; virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
+struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false, closeOnly = false; Box old = {}; u32 barA = 0x000080, barB = 0x1084D0; /* the title bar while it is in front */ virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
 static std::vector<std::unique_ptr<Win>> WINS, NEWW; static Win* g_front = nullptr; static Win* g_wd = nullptr; static int g_wdMode = 0, g_wdx = 0, g_wdy = 0;
 static const int BAR = 30;   // the height of the task bar
 // back onto the screen, and not larger than it. A window that can not be resized keeps its size; modeTick() finds a screen for it
@@ -20,11 +20,11 @@ template <class T> static T* showW() { T* t = findW<T>(); if (!t) return openW(n
 struct MenuItem { str s; std::function<void()> f; const char* icon = nullptr; };   // "-" is a line between two groups
 static struct { bool open = false, fresh = false, big = false; int x = 0, y = 0, w = 0, h = 0; std::vector<MenuItem> it; } MENU;   // big: the menu of the DOORS button, with pictures and the name of the system up its side
 static bool smallMenu() { return SH <= 600; }   // the menu of the DOORS button with small pictures, or it would not fit
-static int menuRow(const MenuItem& m) { return m.s == "-" ? 8 : !MENU.big ? 18 : smallMenu() ? 24 : 34; }
+static int menuRow(const MenuItem& m) { return m.s == "-" ? 8 : !MENU.big ? 18 : smallMenu() ? (SH < 600 ? 20 : 24) : 34; }
 static void openMenu(int x, int y, std::vector<MenuItem> v, bool up = false) { MENU.big = up; int w = 90, h = 6; for (auto& i : v) { w = std::max(w, textW(UI(), i.s) + (up ? 92 : 40)); h += menuRow(i); } MENU.x = clampv(x, 0, SW - w); MENU.y = clampv(up ? y - h : y, 0, SH - h); MENU.w = w; MENU.h = h; MENU.it = std::move(v); MENU.open = MENU.fresh = true; }
 static void drawMenu() {
     const int side = MENU.big ? 24 : 0; bevel(MENU.x, MENU.y, MENU.w, MENU.h, false); int y = MENU.y + 3; for (auto& m : MENU.it) { const int h = menuRow(m); const Box b = { MENU.x + 3 + side, y, MENU.w - 6 - side, h }; y += h; if (m.s == "-") { groove(b.x + 1, b.y + 3, b.w - 2); continue; } const bool o = hot(b) && m.f; if (o) fillB(b.x, b.y, b.w, b.h, U_SEL);
-        if (MENU.big) { const bool tiny = smallMenu(); if (m.icon && tiny) put98(tiny98(m.icon), 16, b.x + 6, b.y + 4); else if (m.icon) drawIco(m.icon, b.x + 4, b.y + 1, 1); ut(b.x + (tiny ? 30 : 44), b.y + (h - 12) / 2, m.s, o ? 0xFFFFFF : U_INK); } else if (m.f) ut(b.x + 17, b.y + 3, m.s, o ? 0xFFFFFF : U_INK); else { ut(b.x + 18, b.y + 4, m.s, U_HI); ut(b.x + 17, b.y + 3, m.s, U_LO); } }
+        if (MENU.big) { const bool tiny = smallMenu(); if (m.icon && tiny) put98(tiny98(m.icon), 16, b.x + 6, b.y + (h - 16) / 2); else if (m.icon) drawIco(m.icon, b.x + 4, b.y + 1, 1); ut(b.x + (tiny ? 30 : 44), b.y + (h - 12) / 2, m.s, o ? 0xFFFFFF : U_INK); } else if (m.f) ut(b.x + 17, b.y + 3, m.s, o ? 0xFFFFFF : U_INK); else { ut(b.x + 18, b.y + 4, m.s, U_HI); ut(b.x + 17, b.y + 3, m.s, U_LO); } }
     if (!side) return; static std::vector<u32> t; static int tw = 0, t1 = 0; Face& F = face(TF_UI, 24, true); if (t.empty()) { t1 = textW(F, "DoorWays"); tw = t1 + textW(face(TF_UI, 24), "97") + 2; t.assign((size_t)tw * 24, 0); Surf s = { t.data(), tw, 24, { 0, 0, tw, 24 } }, *o = SF; SF = &s; text(F, 0, 0, "DoorWays", 0xFFFFFF); text(face(TF_UI, 24), t1 + 2, 0, "97", 0xC0C0C0); SF = o; }
     const Box s = { MENU.x + 3, MENU.y + 3, 21, MENU.h - 6 }; static const int BY[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; for (int j = 0; j < s.h; j++) for (int i = 0; i < s.w; i++) { const int up = s.h - 1 - j; const float k = 1.15f - up / 210.f; dot1(s.x + i, s.y + j, k * 16 > BY[(j & 3) * 4 + (i & 3)] + .5f ? 0x0000FF : 0x000080); const int u = up - 7, v = i + 1; if (u >= 0 && u < tw && v < 24 && t[(size_t)v * tw + u]) dot1(s.x + i, s.y + j, t[(size_t)v * tw + u]); }
 }
@@ -169,6 +169,8 @@ struct FilesWin : Win {
     }
 };
 
+#include "player.h"
+
 // ------------------------------------------------------------------ chat
 struct ChatRoom { std::vector<std::pair<str, str>> log; std::vector<str> who; double next = 0; int line = 0; struct Due { double t; str who, s; }; std::vector<Due> due; };
 static ChatRoom CR[NROOM];
@@ -232,7 +234,7 @@ static void world() {
 }
 struct Ico { const char *m, *s; std::function<void()> f; };
 static void trash() { if (!GS.binny) { helperEvent("poke", ""); return; } msg("Trash", "Binny remembers:\n\n" + pick("- 3 drafts of a letter to Debbie\n- level 2|- a screensaver of a toaster\n- your first password (it was \"password\")|- the manual\n- the other manual\n- a photo of the manual|- a list called \"people who are Gary\"\n- it is one name", DR), "trashcan"); }
-static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } } };
+static const std::vector<Ico>& icons() { static std::vector<Ico> v = { { "globe", "Navigator", [] { if (!findW<Nav>()) browse("www.yeehaw.com"); else showW<Nav>(); } }, { "envelope", "Mail", [] { showW<MailWin>(); } }, { "speechbubble", "Chat", [] { showW<ChatWin>(); if (!g_online) Nav_dial(""); } }, { "paintpalette", "Page Maker", [] { showW<PageWin>(); } }, { "folder", "My Files", [] { showW<FilesWin>(); } }, { "music", "Music", [] { showW<MusicWin>(); } }, { "cdplayer", "Music Player", [] { showW<PlayerWin>(); } }, { "guestbook", "STARLA.TXT", [] { showW<NoteWin>(); } }, { "gear", "Control Panel", [] { showW<SetWin>(); } }, { "trashcan", "Trash", trash }, { "apple", "Apple Eater", [] { showW<AppleWin>(); } }, { "bomb", "Minefinder", [] { showW<MineWin>(); } }, { "spider", "Spider Solitaire", [] { showW<SpiderWin>(); } }, { "target", "Plomp Season", [] { showW<PlompWin>(); } }, { "baguette", "3D Pinball Face Baguette", [] { showW<BagWin>(); } }, { "hoover", "Hoover!", [] { showW<HooverWin>(); } }, { "room", "Room", [] { showW<RoomWin>(); } } };
     static const size_t own = v.size();                    // Hateris comes last, and only when Binny has given it back
     if (GS.hateris && v.size() == own) v.push_back({ "hateris", "Hateris", [] { showW<HaterisWin>(); } });
     if (!GS.hateris && v.size() > own) v.pop_back();
@@ -271,7 +273,7 @@ static bool titleButton(int x, int y, int kind, bool on = true) {
 static void chrome(Win* w, bool act) {
     bevel(w->x, w->y, w->w, w->h, false); fillB(w->x, w->y, w->w - 1, 1, U_SOFT); fillB(w->x, w->y, 1, w->h - 1, U_SOFT); fillB(w->x + 1, w->y + 1, w->w - 3, 1, U_HI); fillB(w->x + 1, w->y + 1, 1, w->h - 3, U_HI); 
     const Box bar = { w->x + 4, w->y + 4, w->w - 8, 18 };
-    gradB(bar.x, bar.y, bar.w, bar.h, act ? 0x000080 : 0x808080, act ? 0x1084D0 : 0xB5B5B5);
+    gradB(bar.x, bar.y, bar.w, bar.h, act ? w->barA : 0x808080, act ? w->barB : 0xB5B5B5);
     put98(tiny98(w->icon), 16, bar.x + 2, bar.y + 1);
     // from the right: close, a gap of 2, then maximize and minimize side by side. A window with a fixed size has a gray maximize
     const int by = bar.y + 2, closeX = bar.x + bar.w - 2 - TB_W, maxX = closeX - 2 - TB_W, minX = maxX - TB_W;
@@ -344,6 +346,6 @@ static void desktop(double now) {
     IN_ = full; trashDraw(0); helperDraw(now, hb); trashDraw(1); if (menu) { int hit = -1, ry = MENU.y + 3; for (int i = 0; i < (int)MENU.it.size(); i++) { const int rh = menuRow(MENU.it[i]); if (hot({ MENU.x + 3, ry, MENU.w - 6, rh })) hit = i; ry += rh; } if (full.press || full.rpress) { MENU.open = false; if (hit >= 0) { sClick(); auto f = MENU.it[hit].f; if (f) f(); } } } if (MENU.open) { drawMenu(); MENU.fresh = false; }
     if (web && !web->dead) web->drawLoose();
     for (size_t i = 0; i < WINS.size();) if (WINS[i]->dead) { if (g_front == WINS[i].get()) g_front = nullptr; if (g_wd == WINS[i].get()) g_wd = nullptr; g_drag = nullptr; WINS.erase(WINS.begin() + i); } else i++;
-    { u64 t = 0; if (GS.music) { for (auto& w : WINS) if (!w->mini) { if (auto* n = dynamic_cast<Nav*>(w.get())) if (n->v.d && g_online) t = n->v.d->tune; } for (auto& w : WINS) if (!w->mini) if (auto* g = dynamic_cast<GameWin*>(w.get())) t = g->g.st == GS_PLAY || g->g.st == GS_TITLE ? g->g.g.seed | 1 : 0; for (auto& w : WINS) if (!w->mini) if (auto* p = dynamic_cast<PlompWin*>(w.get())) t = p->st == PS_LOAD ? 0 : 90210; for (auto& w : WINS) if (!w->mini) if (auto* h = dynamic_cast<HaterisWin*>(w.get())) t = h->st == HaterisWin::PLAY && !h->paused && h == top ? 1989 : 0; if (gameFront()) t = 0; } g_tune = t; } post(); lastCursor(); if (rawX >= 0) curTrails(rawX, rawY, g_cursor, GS.mouse, now, VIR.kind == 1); saverShow(); IN_ = Inp(); IN_.mx = full.mx; IN_.my = full.my; IN_.down = full.down; modeTick();
+    { u64 t = 0; if (GS.music) { for (auto& w : WINS) if (!w->mini) { if (auto* n = dynamic_cast<Nav*>(w.get())) if (n->v.d && g_online) t = n->v.d->tune; } for (auto& w : WINS) if (!w->mini) if (auto* g = dynamic_cast<GameWin*>(w.get())) t = g->g.st == GS_PLAY || g->g.st == GS_TITLE ? g->g.g.seed | 1 : 0; for (auto& w : WINS) if (!w->mini) if (auto* p = dynamic_cast<PlompWin*>(w.get())) t = p->st == PS_LOAD ? 0 : 90210; for (auto& w : WINS) if (!w->mini) if (auto* h = dynamic_cast<HaterisWin*>(w.get())) t = h->st == HaterisWin::PLAY && !h->paused && h == top ? 1989 : 0; if (gameFront()) t = 0; } JUKE.tick(); if (JUKE.on()) t = 0; /* one song at a time */ g_tune = t; } post(); lastCursor(); if (rawX >= 0) curTrails(rawX, rawY, g_cursor, GS.mouse, now, VIR.kind == 1); saverShow(); IN_ = Inp(); IN_.mx = full.mx; IN_.my = full.my; IN_.down = full.down; modeTick();
 }
 #include "binny.h"

@@ -1,0 +1,184 @@
+2.35	Bach - Air on the G String.mid
+3.98	Bach - Invention No. 8.mid
+5.07	Bach - Minuet in G.mid
+4.88	Bach - Prelude in C Major.mid
+3.98	Bach - Prelude in C Minor.mid
+5.05	Bach - Toccata and Fugue in D Minor.mid
+11.55	Beethoven - Fur Elise.mid
+2.13	Beethoven - Ode to Joy.mid
+8.16	Beethoven - Pathetique Sonata, Adagio.mid
+0.81	Beethoven - Symphony No. 5, First Movement.mid
+3.25	Brahms - Waltz in A-flat.mid
+3.21	Chopin - Fantaisie-Impromptu.mid
+2.98	Chopin - Minute Waltz.mid
+6.58	Chopin - Prelude in E Minor.mid
+3.83	Debussy - Arabesque No. 1.mid
+6.43	Debussy - Clair de Lune.mid
+4.78	Dvorak - Songs My Mother Taught Me.mid
+3.04	Grieg - Anitra's Dance.mid
+1.37	Grieg - Ase's Death.mid
+1.26	Grieg - In the Hall of the Mountain King.mid
+7.17	Grieg - March of the Dwarfs.mid
+5.31	Grieg - Wedding Day at Troldhaugen.mid
+1.66	Handel - Hallelujah Chorus.mid
+2.27	Holst - Thaxted.mid
+1.78	Joplin - Maple Leaf Rag.mid
+2.48	Joplin - The Entertainer.mid
+1.03	Mozart - Dies Irae.mid
+5.03	Mozart - Eine kleine Nachtmusik.mid
+2.93	Mozart - Rondo alla Turca.mid
+6.10	Satie - Gymnopedie No. 1.mid
+3.30	Schubert - Moment Musical No. 3.mid
+3.08	Schumann - Traumerei.mid
+2.35	Sousa - The Liberty Bell.mid
+2.87	Sousa - The Stars and Stripes Forever.mid
+3.03	Tchaikovsky - March of the Wooden Soldiers.mid
+5.08	Tchaikovsky - Old French Song.mid
+2.22	Traditional - Greensleeves.mid
+1.57	2-Step - Champagne And Chat Rooms.mid
+1.38	Acid House - Smiley Error 303.mid
+1.55	Amapiano - Load Shedding Groove.mid
+1.44	Baile Funk - Corner Speaker Diplomacy.mid
+1.36	Big Room - One Note Main Stage.mid
+1.10	Breakbeat - Big Beige Box Beat.mid
+1.66	Deep House - Basement Humidity.mid
+1.34	Dubstep - Printer Tray Two Is Jammed.mid
+1.53	Electro - Robot In The Photo Booth.mid
+1.15	Eurodance - Rhythm Is A Dial Tone.mid
+1.15	Footwork - Knees Not Included.mid
+1.15	Future Bass - Kawaii Kernel Panic.mid
+1.66	House - Warehouse Of Broken Printers.mid
+1.50	Jersey Club - Bed Squeak Sample License.mid
+2.44	Minimal - One Pixel Moves.mid
+1.57	Moombahton - Slow It Down Until It Works.mid
+1.85	Progressive House - Forty Tabs Of Sunrise.mid
+1.52	Psytrance - Mushroom Driver Update.mid
+1.65	Reggaeton - Ringtone Del Barrio.mid
+1.44	Techno - Cooling Fan At 4 AM.mid
+1.71	Trance - Hands Up For The Uplink.mid
+1.83	UK Garage - Top Shelf Night Bus.mid
+1.27	Donk - Wigan Firmware.mid
+0.90	Early Hardcore - Bald Head Bios.mid
+0.92	Frenchcore - Baguette Overclock.mid
+0.75	Gabber - Rotterdam Tech Support.mid
+1.03	Happy Hardcore - Glowstick Parent Teacher Night.mid
+1.47	Hard Techno - Bunker Loyalty Card.mid
+0.91	Hardstyle - Reverse Bass Return Policy.mid
+1.48	Hardtek - Field With No Address.mid
+1.08	Industrial - Your Shift Has Been Extended.mid
+1.29	Jumpstyle - Knee Pads Recommended.mid
+0.99	Rawstyle - Kick Too Long For Filename.mid
+1.23	Schranz - Conveyor Belt Romance.mid
+0.61	Speedcore - Bandwidth Exceeded.mid
+1.55	Boom Bap - Corner Of Fifth And Floppy.mid
+1.57	Cloud Rap - Sleeping In The Lobby.mid
+1.34	Crunk - Yeah What Okay Modem.mid
+1.03	Drift Phonk - Handbrake Dot Dll.mid
+1.38	Drill - Cold Block Colder Laptop.mid
+1.67	G-Funk - Lowrider Warranty Void.mid
+1.35	Glitch Hop - Corrupted Swagger.mid
+1.40	Grime - Pirate Radio On Port 80.mid
+1.91	Lo-Fi Hip Hop - Homework Due 1998.mid
+1.80	Memphis Rap - Bootleg From The Trunk.mid
+1.36	Phonk - Tape Head Demagnetizer.mid
+1.25	Rage - Merch Table Pushup.mid
+1.33	Trap - Buffering Money.mid
+1.57	Trip Hop - Fog Machine Subscription.mid
+1.71	Wonky - Left Shoe Quantized.mid
+1.99	Ambient - Server Room With Plants.mid
+1.34	Barber Beats - Hot Towel Protocol.mid
+1.75	Chillwave - Overexposed Beach Jpeg.mid
+1.65	Chiptune - Beeper Saves The Princess.mid
+0.84	Dariacore - Eleven Songs At Once.mid
+2.51	Dreamcore - Hallway With One Exit Sign.mid
+1.95	Dungeon Synth - Tavern Of The Wet Floor Sign.mid
+1.54	Future Funk - Sailor Suit Subwoofer.mid
+1.62	Glitch - The Disc Is Skipping On Purpose.mid
+1.32	IDM - Nephew Of The Aphid.mid
+1.14	Krushclub - Shutter Speed Of The Heart.mid
+3.11	Mallsoft - Food Court Closes At Never.mid
+1.13	Nightcore - Everything At 130 Percent.mid
+1.28	Seapunk - Dolphin Render Farm.mid
+1.16	Sigilkore - Zip Disk Exorcism.mid
+3.74	Signalwave - You Are Watching Channel 0.mid
+2.81	Slushwave - Tide Table Of The Moon Pool.mid
+1.38	Synthwave - Grid Runner Down.mid
+1.96	Vaporwave - Marble Lobby 640 x 480.mid
+1.71	Webcore - Under Construction Gif.mid
+2.27	Weirdcore - Your Room But The Door Moved.mid
+1.55	Witch House - Upside Down Crosses In Ms Paint.mid
+1.06	Breakcore - Amen Dot Zip Dot Zip.mid
+1.21	Drum and Bass - Tunnel Vision Driver.mid
+1.08	Drumstep - Low End Loyalty Scheme.mid
+1.37	Halftime - Elevator To The Server Farm.mid
+1.40	Jungle - Ruffneck Cassette Side B.mid
+1.59	Liquid Drum and Bass - Rain On The Satellite Dish.mid
+0.97	Neurofunk - Firewall Has Teeth.mid
+1.29	Ragga Jungle - Selector Clicks Rewind.mid
+1.64	Boy Band Ballad - I'll Wait For Your Page To Load.mid
+1.49	Bubblegum Dance - Plastic Hamster Wedding.mid
+1.56	City Pop - Midnight Toll Booth.mid
+1.34	Disco - Polyester Uptime.mid
+1.73	Dream Pop - Screensaver Weather.mid
+0.98	Eurobeat - Drift Into The Guestbook.mid
+1.11	Hyperpop - xX_angel.exe has stopped_Xx.mid
+1.60	Italo Disco - Spaghetti Mainframe.mid
+1.16	J-Pop - Convenience Store Sunrise.mid
+1.39	K-Pop - Seven Members One Modem.mid
+1.12	New Wave - Answering Machine Haircut.mid
+1.42	Pop - Page Under Construction.mid
+1.65	Synth Pop - Floppy Romance.mid
+0.93	Black Metal - Frost Upon The Heatsink.mid
+1.43	Bluegrass - Barn Raising Uptime.mid
+1.11	Classic Rock - Highway To Helpdesk.mid
+1.56	Country - Truck Dot Bmp.mid
+0.87	Death Metal - Autopsy Of A Zip Drive.mid
+1.14	Djent - Seven Strings Zero Friends.mid
+1.28	Doom Metal - The Defrag That Never Ends.mid
+1.09	Grunge - Flannel Screensaver.mid
+0.94	Heavy Metal - Forged In The Boiler Room.mid
+1.46	Math Rock - Eleven Eight Tab Limit.mid
+1.46	Midwest Emo - Your Away Message Was About Me.mid
+1.24	Nu Metal - Wallet Chain Reaction.mid
+0.86	Pop Punk - Kicked Off My Own Message Board.mid
+1.27	Post Punk - Concrete Overcast.mid
+0.81	Punk - No Refunds On Shareware.mid
+1.11	Shoegaze - Eleven Pedals One Outlet.mid
+1.35	Ska - Checkerboard Taskbar.mid
+1.29	Surf Rock - Wipeout On The Information Highway.mid
+1.36	Acid Jazz - Turtleneck Firmware.mid
+1.37	Bebop - Dizzy Spell Checker.mid
+1.44	Blues - My Baby Took The Mouse Ball.mid
+1.36	Bossa Nova - Hold Music For Two.mid
+1.45	Contemporary RnB - Read At 2 47.mid
+1.44	Funk - Grease On The Keyboard.mid
+1.13	Gospel - Choir Of The Fourth Floor.mid
+1.38	Motown - Hitsville Hard Drive.mid
+1.46	Neo Soul - Incense On The Tower Case.mid
+1.12	New Jack Swing - Suspenders Over Hoodie.mid
+1.81	RnB - Call Waiting Interlude.mid
+1.66	Smooth Jazz - Dentist Lobby Forever.mid
+1.38	Soul - Sunday Driver Installed.mid
+1.27	Swing - Big Band Small Disk.mid
+1.46	Waltz Jazz - Three Legged Office Chair.mid
+1.47	Afrobeat - Lagos Local Area Network.mid
+1.32	Bhangra - Dhol Up Connection.mid
+2.01	Bolero - Slow Dance With The Mousepad.mid
+1.40	Celtic Reel - Shamrock Sound Blaster.mid
+1.54	Cumbia - Accordion Attachment Too Large.mid
+1.45	Dancehall - Bashment On The Bus Lane.mid
+1.81	Dub - Echo Chamber Of Commerce.mid
+1.82	Enka - Harbor Lights On A CRT.mid
+1.69	Flamenco - Heels On The Raised Floor.mid
+2.75	Gamelan - Bronze Interrupt Handler.mid
+1.59	Highlife - Palm Wine Printer Driver.mid
+1.28	Klezmer - Wedding At The Internet Cafe.mid
+1.25	Mambo - Hips Not Found 404.mid
+1.69	Mariachi - Moustache Compression.mid
+1.62	Polka - Oom Pah Operating System.mid
+1.89	Raga - Drone For A Busy Signal.mid
+1.75	Reggae - Irie Interrupt Request.mid
+1.31	Salsa - Montuno Memory Leak.mid
+1.14	Samba - Carnival Of Dialog Boxes.mid
+1.17	Steelpan Soca - Beach Body Buffer Overflow.mid
+2.00	Tango - Rose Between Two Keyboards.mid

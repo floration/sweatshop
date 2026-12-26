@@ -1,0 +1,290 @@
+# Hip Hop | Boom Bap | Corner Of Fifth And Floppy
+@ 90 Dm kit=8 sw=30
+i pno 0 v88 g70
+i bass 32 v112
+i str 48 v58
+i scr 121 v60
+i vib 11 v68 o1
+c A Dm9 | Dm9 | Bbmaj7 | A7
+h p1 pno x..o..x.....o...
+b b1 bass 1..1..5.~7-..1...
+h s1 str x*
+m v1 vib ....8.7.5...4... | ................
+d d1 kk=X.....xx..x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..x...x..x.. sn=....X.......X..o hh=x.x.x.x.x.x.x.x. oh=..............x.
+s 2 A p1
+s 8 A p1 b1 d1
+s 4 A p1 b1 s1 v1 d2
+s 8 A p1 b1 v1 d1 crash
+s 4 A p1 b1 s1 v1 d2
+s 2 A p1 b1
+
+# Hip Hop | G-Funk | Lowrider Warranty Void
+@ 94 Gm kit=24 sw=8
+i lead 80 v84 o2 w50
+i bass 38 v114
+i ep 4 v74 g60
+i gtr 28 v66 g40 p90
+i str 50 v56
+c A Gm7 | Gm7 | Cm7 | D7
+m l1 lead 1-----~3-~4-~5----- | ~5-~4-~3-~1-~3------- | 4-----~5-~7-~8----- | ~7-~5-~4-~3-~2-------
+b b1 bass 1..1.8..7..5.71.
+h e1 ep x.......x.....x.
+h g1 gtr ..x...x...x...x.
+h s1 str x*
+d d1 kk=X......x..x..... cl=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x...x..x..x.. cl=....X.......X... hh=xxxxxxxxxxxxxxxx tb=....x.......x... jb=x...x...x...x...
+s 2 A e1 d1
+s 8 A b1 e1 l1 d1 crash
+s 8 A b1 e1 g1 s1 d2 crash
+s 8 A b1 e1 g1 l1 s1 d2 crash
+s 4 A b1 l1 d1 fade
+
+# Hip Hop | Trap | Buffering Money
+@ 140 Cm kit=25
+i sub 39 v124
+i bell 14 v76
+i flt 73 v72 o1 e3
+i brs 61 v78 g60
+c A Cm | Cm | Ab | G
+b b1 sub 1-----..~8-..1-1- | ....1---~5---~1---
+m m1 bell 1..5..8.7.5.3... | 1..5..8.9.8.7... | 1..6..8.7.6.5... | +7...5...2...5...
+m f1 flt 5---....8-7-5--- | 3---....5-3-2--- | 4---....6-5-4--- | 5-------+7-------
+h r1 brs X.......X.....X.
+d d1 kk=X.....X...X..... sn=........X....... hh=x.x.x.x3x.x.x.x.
+d d2 kk=X..X..X...X..X.. sn=........X....... hh=x.xxx4x.x.x6x.x8 cl=........X....... oh=......x.........
+s 4 A m1
+s 8 A m1 b1 d1 crash
+s 8 A m1 b1 f1 d2 crash
+s 4 A f1 r1
+s 12 A m1 b1 f1 r1 d2 crash
+
+# Hip Hop | Drill | Cold Block Colder Laptop
+@ 142 Bbm kit=25
+i sub 39 v124
+i pno 0 v84 o0
+i str 48 v66 o1
+i vox 52 v60
+c A Bbm | Gb | Ebm | F
+b b1 sub 1--.~8--.~7-~5-~1--- | ..1-~3---~8-~1-....
+m p1 pno 1.3.5.8.5.3.1.3. | 1.3.6.8.6.3.1.3. | 4.6.8.b.8.6.4.6. | 2.5.+7.9.+7.5.2.5.
+m s1 str 8-------7---5--- | 6-------5---3---
+h v1 vox x*
+d d1 kk=X.....X......... sn=......X.....X... hh=x..x..x.x..x..x.
+d d2 kk=X..x..X....x.... sn=......X.....X..o hh=x..x..3.x..x..4. cl=......x.....x...
+s 4 A p1
+s 8 A p1 b1 d1 crash
+s 8 A p1 b1 s1 d2 crash
+s 4 A p1 v1
+s 12 A p1 b1 s1 v1 d2 crash
+
+# Hip Hop | Phonk | Tape Head Demagnetizer
+@ 132 F#phr kit=25
+i cow 113 v104 g50
+i sub 39 v122
+i vox 54 v70 g50
+i pad 101 v50
+c A F#m | F#m | G | F#m
+m c1 cow 1..1..1.5..4..2. | 1..1..1.8..7..5. | 2..2..2.6..5..4. | 1..1..1.5.4.2.1.
+b b1 sub 1--.1--.1---~8---
+m v1 vox 1.1.1...1....... | ................
+h p1 pad x*
+d d1 kk=X..x..X...X..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..X...X..x.. cl=....X.......X... hh=xxxxxxx3xxxxxxx4 oh=..x...x...x...x. sn=..............xx
+s 4 A c1 p1
+s 8 A c1 b1 d1 crash
+s 8 A c1 b1 v1 d2 crash
+s 4 A v1 p1
+s 12 A c1 b1 v1 p1 d2 crash
+
+# Hip Hop | Drift Phonk | Handbrake Dot Dll
+@ 158 Ephr kit=25
+i cow 113 v112 g45
+i dist 87 v116 o-1
+i kik 118 v122 o-1 g60
+i cho 52 v64
+c A Em | Em | F | Em
+m c1 cow 1.1.8.1.7.1.5.1. | 1.1.8.1.7.5.4.2. | 2.2.9.2.8.2.6.2. | 1.1.8.1.5.4.2.1.
+b b1 dist 1---1---1---~8---
+b k1 kik ^1...^1...^1...^1...
+h h1 cho x*
+d d1 kk=X...X...X...X... oh=..x...x...x...x.
+d d2 kk=X...X...X...X.X. oh=..X...X...X...X. cl=....X.......X... hh=xxxxxxxxxxxxxxxx
+s 4 A c1 h1
+s 4 A c1 h1 roll stop
+s 12 A c1 b1 k1 d1 crash
+s 4 A c1 h1
+s 16 A c1 b1 k1 h1 d2 crash
+
+# Hip Hop | Memphis Rap | Bootleg From The Trunk
+@ 74 Cphr kit=25
+i cow 113 v84 g50 o-1
+i sub 39 v122
+i str 44 v62
+i pno 0 v70 o-1
+c A Cm | Cm | Db | Cm
+m c1 cow 8.8...8.7...5... | 8.8...8.9...8...
+b b1 sub 1-----1-~5---~1---
+h s1 str x*
+m p1 pno 1...2...1...5... | 1...2...4...2...
+d d1 kk=X..X..X...X..X.. sn=....X.......X... hh=xxxxxxxxxxxxxxxx
+d d2 kk=X..X..X.X.X..X.. sn=....X.......X.22 hh=xx3xxx3xxx3xxx4x cl=....X.......X...
+s 4 A p1 s1
+s 8 A p1 b1 c1 d1 crash
+s 8 A s1 b1 c1 p1 d2 crash
+s 4 A c1 b1 d1
+
+# Hip Hop | Crunk | Yeah What Okay Modem
+@ 76 Fm kit=25
+i brs 62 v98 g60
+i sub 39 v122
+i lead 80 v80 o1 g50
+i vox 54 v88 g50
+c A Fm | Fm | Db | C
+h r1 brs X...X..X..X.X...
+b b1 sub 1---1--1--1-1---
+m l1 lead 1.1.5.5.4.4.3.2. | 1.1.8.8.7.7.5.4. | 1.1.6.6.5.5.4.3. | 2.2.5.5.+7.+7.5.2.
+m v1 vox ....1.......1... | ....1...1.1.1...
+d d1 kk=X...x..X..X..... cl=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X...x..X..X..... cl=....X.......X... hh=xxxxxxxxxxxxxxxx sn=............2222
+s 2 A l1
+s 8 A l1 b1 d1 crash
+s 8 A r1 b1 v1 d2 crash
+s 8 A r1 b1 l1 v1 d2 crash
+
+# Hip Hop | Cloud Rap | Sleeping In The Lobby
+@ 128 Ab kit=25
+i pad 94 v84 duck
+i bell 98 v78 o1 e6
+i sub 39 v116
+i vox 91 v66 o1
+c A Dbmaj9 | Cm7 | Bbm9 | Ab
+h p1 pad x*
+m b0 bell 5...3...8.....7. | 5.......3....... | 6...4...9.....8. | 5...............
+b b1 sub 1-------..1-~5---
+m v1 vox 3-------5------- | 7-------5-------
+d d1 kk=x.........x..... sn=........x....... hh=x.x.x.x.x.x3x.x.
+d d2 kk=x..x......x..x.. sn=........x....... hh=x.x3x.x.x.x.x4x6 cl=........x.......
+s 8 A p1 b0
+s 8 A p1 b0 b1 d1
+s 8 A p1 b1 v1 d2
+s 12 A p1 b0 b1 v1 d2 crash
+
+# Hip Hop | Lo-Fi Hip Hop | Homework Due 1998
+@ 78 C kit=40 sw=34
+i ep 4 v88
+i bass 32 v104
+i gtr 26 v70 p84 e3
+i wind 122 v26
+i vib 11 v58 o1
+c A Dm9 | G13 | Cmaj9 | Am9
+c B Fmaj7 | Em7 | Dm9 | Cmaj9
+h e1 ep x.....o...x..o..
+b b1 bass 1-----5-..1-7---
+m g1 gtr ....6.5.3---.... | ........2.3.5--- | ....7.5.3---.... | ..........5.6.8.
+h w1 wind x*
+m v1 vib 8.......7....... | 5...............
+d d1 kk=x......x..x..... sn=....x.......x... hh=x.o.x.o.x.o.x.o.
+d d2 kk=x.x....x..x..... sn=....x..,....x..o hh=x.o.x.oox.o.x.o. rm=..............x.
+s 2 A e1 w1
+s 8 A e1 b1 d1 w1
+s 8 A e1 b1 g1 d2 w1
+s 4 B e1 b1 v1 d1 w1
+s 8 A e1 b1 g1 v1 d2 w1 fade
+
+# Hip Hop | Trip Hop | Fog Machine Subscription
+@ 82 Em kit=8 sw=14
+i bass 32 v116
+i str 44 v64
+i ep 4 v76 e3
+i gtr 27 v70 e6 p88
+i vox 53 v68 o1
+c A Em9 | Cmaj7 | Am9 | B7
+b b1 bass 1---..1.5-..7-8-
+h s1 str x*
+h e1 ep ....x.......o...
+m g1 gtr 5---..4.+4-5---.. |................
+m v1 vox 8-------7------- | 5-------6---5--- | 8---7---5------- | +7-------2-------
+d d1 kk=X.....x...x..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..x...x..... sn=....X..o....X..o hh=xoxoxoxoxoxoxoxo rd=x...x...x...x...
+s 4 A b1 e1
+s 8 A b1 e1 d1 g1
+s 8 A b1 s1 e1 v1 d2 crash
+s 4 A b1 g1 d1
+s 6 A b1 s1 e1 v1 g1 d2 crash
+
+# Hip Hop | Glitch Hop | Corrupted Swagger
+@ 104 Gdor kit=25 sw=22
+i bass 87 v112 g60
+i clv 7 v80 g40
+i zap 80 v66 o1 g25
+i brs 62 v84 g45
+c A Gm7 | Gm7 | C9 | Bb
+b b1 bass 1..1~8.1..77.~5-1.
+b b2 bass 1111..~8-1..=23.~1-
+h c1 clv x..x..xx..x..xx.
+m z1 zap 1.8.1111...5.8.8 | ....1.5.8888....
+h r1 brs X......X..X.....
+d d1 kk=X..x......x..... sn=....X.......X... hh=x.x3x.x.x.x.x4x.
+d d2 kk=X..x...x..x..x.. sn=....X..,.4..X..6 hh=x3x.x.8.x.x6x.x. rm=..x.....x.x..... cb=.....x.......x..
+s 4 A c1 d1
+s 8 A b1 c1 d1 crash
+s 8 A b2 z1 r1 d2 crash
+s 4 A z1 c1
+s 8 A b1 c1 r1 z1 d2 crash
+s 4 A b2 z1 d2 crash
+
+# Hip Hop | Wonky | Left Shoe Quantized
+@ 86 Fdor kit=25 sw=42
+i syn 90 v84 w40
+i bass 38 v112
+i lead 80 v74 o1 w60
+i ep 5 v72
+c A Fm9 | Eb9 | Dbmaj9 | C7#9
+h y1 syn x..x-..x...x-...
+b b1 bass 1..~8-.1...7.~5-..
+m l1 lead ~5-.~8--.~7-.~5---.. | ~4-.~7--.~5-.~4---.. | ~8-.~9--.~8-.~6---.. | ~5-.~7--.~+3-.~5---..
+h e1 ep ....x.......x...
+d d1 kk=X..x...x.x...... sn=....X.......X... hh=x.xx.xx.xx.xx.xx
+d d2 kk=X..x...x.x...x.. sn=....X..o....X.o. hh=x.xx3xx.xx.xx4xx cl=.....x.......x..
+s 2 A y1
+s 8 A y1 b1 d1 crash
+s 8 A y1 b1 l1 e1 d2 crash
+s 4 A l1 e1
+s 8 A y1 b1 l1 d2 crash
+
+# Hip Hop | Grime | Pirate Radio On Port 80
+@ 140 Dphr kit=24
+i lead 80 v92 g50
+i bass 38 v118 g80
+i str 45 v80 o1 g50
+i brs 62 v80 g50
+c A Dm | Dm | Eb | Dm
+m l1 lead 1.1.5.1.2.1.8.7. | 1.1.5.1.2.1.4.2.
+b b1 bass 1---..1-..1-~8--- | ....1---~=2---~1---
+m s1 str 8.7.5.8.7.5.4.2.
+h r1 brs X.....X...X.....
+d d1 kk=X.....X...X..... sn=........X....... hh=x...x...x...x...
+d d2 kk=X..X..X...X..X.. sn=........X.....o. hh=x.x.x.x.x.x.x.xx cl=....x...X...x...
+s 4 A l1
+s 8 A l1 b1 d1 crash
+s 8 A s1 b1 r1 d2 crash
+s 4 A s1 l1
+s 12 A l1 b1 r1 s1 d2 crash
+
+# Hip Hop | Rage | Merch Table Pushup
+@ 154 C#m kit=25
+i saw 81 v90 g55 e3
+i sub 39 v122
+i bell 98 v66 o1
+c A C#m | A | E | B
+m s1 saw 1.3.5.8.5.3.5.7. | 1.3.6.8.6.3.6.8. | 3.5.7.a.7.5.7.9. | 2.4.7.9.7.4.7.8.
+b b1 sub 1-----1-..1-~8---
+h p1 bell x*
+d d1 kk=X.....X...X..... sn=........X....... hh=x.x.x.x.x.x.x.x3
+d d2 kk=X..X..X...X..X.. sn=........X....... hh=x.x4x.x.x.x6x.x8 cl=........X....... cr=X...............
+s 4 A s1
+s 8 A s1 b1 d1 crash
+s 8 A s1 p1 b1 d2 crash
+s 4 A s1 p1
+s 12 A s1 p1 b1 d2 crash

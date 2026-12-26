@@ -1,0 +1,176 @@
+# Jungle and Bass | Jungle | Ruffneck Cassette Side B
+@ 164 Am kit=8
+i sub 39 v118
+i pad 89 v76
+i ep 4 v72 e3 g60
+i hit 55 v84 g50
+i vox 54 v74 o1
+c A Am9 | Am9 | Fmaj7 | G
+b b1 sub 1-----..1--.~8--- | ....1-~5-..1-....
+b b2 sub 1---~7-1-..~8-~5-.. | 1--.1--.~3---~1---
+h p1 pad x*
+h e1 ep ..x.......x..... | ................
+h h1 hit X............... | ................ | ................ | ................
+m v1 vox 5-----4-5------- | ................ | 8-----7-5------- | ................
+d d1 kk=x.x.......x..... sn=....x..o.o..x..o hh=x.x.x.x.x.x.x.x.
+d d2 kk=x.x.......xx.... sn=....X..o.oo.X..o hh=x.x.x.x.x.xxx.x.
++ rd=x...x...x...x...
+d d3 kk=x.x...x...x..x.. sn=....X..o.x..o.Xo hh=xxx.x.xxx.x.xxx.
+d d4 kk=x..x......xx.... sn=..X.o..o3.X.o..4 hh=x.x.x.x.x.x.x.x.
+s 4 A p1 e1 v1
+s 8 A p1 e1 d1 h1
+s 8 A p1 b1 d2 h1 crash
+s 4 A p1 b2 v1 d3
+s 4 A p1 v1 d1
+s 8 A p1 b2 e1 v1 d3 h1 crash
+s 8 A b1 e1 d4 h1 crash
+s 4 A p1 e1 v1
+
+# Jungle and Bass | Ragga Jungle | Selector Clicks Rewind
+@ 166 Ddor kit=8
+i sub 39 v120
+i org 16 v80 g40
+i brs 61 v84 g50
+i mel 22 v84 o1
+i sir 80 v52 o1
+c A Dm | Dm | Dm | C
+b b1 sub 1--.1--.~5-~1-.... | 1--.~3--.~1-<7-....
+h o1 org ....x.......x...
+h r1 brs X.X.....X.......
+m m1 mel 5---4-3-1------- | ................ | 5---4-3-5-7-8--- | ................
+m w1 sir ~5-~c-~5-~c-~5-~c-~5-~c-
+d d1 kk=x.x.......x..... sn=....X..o.o..X..o hh=x.x.x.x.x.x.x.x. rm=...x..x...x.....
+d d2 kk=x.x...x...xx.... sn=..o.X..x.o.xX.3. hh=xxx.xxx.xxx.xxx. co=x..x..x..x.xx.x.
+s 4 A o1 m1
+s 2 A w1 roll
+s 8 A o1 b1 d1 crash
+s 8 A o1 b1 r1 m1 d2 crash
+s 4 A o1 m1
+s 2 A w1 roll
+s 12 A o1 b1 r1 m1 d2 crash
+
+# Jungle and Bass | Drum and Bass | Tunnel Vision Driver
+@ 174 Fm kit=24
+i reese 87 v106 g95
+i pad 95 v66
+i stab 63 v72 g40
+i bell 98 v60 o1 e3
+c A Fm | Fm | Db | Eb
+b b1 reese 1-------~1---~8--- | 1-----~3-~1-------
+b b2 reese 1-1-..1-..~8-~7-~5-
+h p1 pad x*
+h s1 stab ......x.......x.
+m e1 bell 1.....5.....8... | ........7.....5.
+d d1 kk=X.........X..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X.........X..... sn=....X..o.o..X..o hh=xxxxxxxxxxxxxxxx rd=x.x.x.x.x.x.x.x.
+d d3 kk=X..x......X...x. sn=....X..o.o..X.oo hh=xxxxxxxxxxxxxxxx oh=..............x.
+s 8 A p1 e1 d1
+s 4 A p1 e1 roll
+s 16 A b1 s1 e1 d2 crash
+s 4 A p1 e1
+s 4 A p1 roll stop
+s 12 A b2 s1 e1 d3 crash
+
+# Jungle and Bass | Liquid Drum and Bass | Rain On The Satellite Dish
+@ 174 Gm kit=0
+i pno 0 v88 e6
+i bass 39 v106
+i pad 89 v72
+i vox 53 v80 o1
+i str 48 v60 o1
+c A Gm9 | Ebmaj9 | Bbmaj7 | F
+c B Cm9 | Dm7 | Ebmaj9 | F
+a p1 pno 1..3..5..6..5.3.
+h h1 pad x*
+b b1 bass 1-------..1-5---
+m v1 vox 5-------7-5----- | 8-------7------- | 5-------3-4-5--- | 4-------2-------
+m s1 str 8*9*7*5*
+d d1 kk=x.........x..... sn=....x.......x... hh=o.o.o.o.o.o.o.o.
+d d2 kk=x.........x..... sn=....x..o.o..x..o hh=xoxoxoxoxoxoxoxo rd=x...x...x...x...
+s 8 A p1 h1
+s 8 A p1 h1 b1 d1 crash
+s 8 B p1 h1 b1 v1 d2 crash
+s 4 A p1 s1
+s 16 A p1 h1 b1 v1 s1 d2 crash
+
+# Jungle and Bass | Neurofunk | Firewall Has Teeth
+@ 174 Ephr kit=16
+i neuro 87 v112 g90
+i mid 84 v78 o-1 g60
+i drn 97 v60
+i zap 103 v60
+c A Em | Em | F | Em
+b n1 neuro 1-~8-~1-~5-~1-~=2-~1-~7- | 1--~3-~1-~8--~1-~=2-~1-
+b n2 neuro 11.1~8-.111.~5-~1-1
+b m1 mid ....1.1.....1.11
+h d0 drn x*
+h z1 zap x............... | ................
+d d1 kk=X.........X..... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X......X..X.. sn=....X..o.o..X..o hh=xxxxxxxxxxxxxxxx
+s 8 A d0 z1 d1 rise
+s 4 A d0 z1 roll stop
+s 8 A n1 m1 d1 crash
+s 8 A n1 m1 d2 crash
+s 4 A d0 z1
+s 2 A d0 roll stop
+s 12 A n2 m1 d2 crash
+
+# Jungle and Bass | Breakcore | Amen Dot Zip Dot Zip
+@ 200 Bm kit=8
+i sub 39 v112
+i mbx 10 v92 o1 e3
+i dist 30 v84 o-1 g60
+i str 48 v76
+i hps 6 v84 o1
+c A Bm | G | D | F#
+m x1 mbx 1.5.8.5.3.5.8.5. | 1.6.8.6.3.6.8.6. | 3.5.a.5.3.5.a.5. | 2.5.+7.5.2.5.9.5.
+m h1 hps 8.7.8.5.6.5.3.5. | 6.5.4.3.1.3.4.6. | 5.4.5.3.7.5.a.9. | +7.9.8.+7.5.4.2.<+7.
+h s1 str x*
+b b1 sub 1---~8---1---~5---
+b g1 dist 1.1.....1.111...
+d d1 kk=x.x.......x..... sn=....X..o.o..X..o hh=x.x.x.x.x.x.x.x.
+d d2 kk=x.xx..x...xx..x. sn=2...X.3o4o..X64o hh=x.x.x.x.x.x.x.x. cr=x.......x.......
+d d3 kk=X8X.4.X.X.6.X.X. sn=..X.8.X3..X.4.8X oh=x...x...x...x...
+s 4 A x1
+s 8 A x1 b1 s1 d1 crash
+s 8 A h1 b1 d2 crash
+s 4 A x1 s1
+s 8 A h1 b1 g1 d3 crash
+s 8 A x1 h1 b1 s1 d2 crash
+s 8 A x1 h1 b1 g1 d3 crash
+
+# Jungle and Bass | Halftime | Elevator To The Server Farm
+@ 170 C#m kit=25
+i sub 39 v122
+i vox 91 v80
+i plk 108 v84 o1 e6
+c A C#m9 | A | C#m9 | G#m
+b b1 sub 1-----..~8-~1-.... | ....1---~5---~3---
+h v1 vox x*
+m p1 plk 1...5...8.....7. | 5...3.......1...
+d d1 kk=X.........x..... sn=........X....... hh=x.x.x.x3x.x.x.x.
+d d2 kk=X..x......x..x.. sn=........X......o hh=x.x3x.x.x.x4x.x6 rm=....x.......x...
+s 8 A v1 p1
+s 8 A v1 b1 d1 crash
+s 8 A p1 b1 d2 crash
+s 4 A v1 p1
+s 16 A v1 p1 b1 d2 crash
+
+# Jungle and Bass | Drumstep | Low End Loyalty Scheme
+@ 172 Dm kit=16
+i wob 87 v112
+i lead 81 v76 o1 e3
+i pad 50 v66
+c A Dm | Bb | F | C
+b w1 wob 1.1.1.1.1---1.1. | 111.111.~8---~1---
+m l1 lead 5-----4-5---8--- | 7-----6-5---3--- | 5-----7-8---9--- | 7-----5-4---....
+h p1 pad x*
+d d1 kk=X.....X...X..... sn=........X....... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X..X...X..X.. sn=........X.....oo hh=x.x.x.x.x.x.x.x. cr=X...............
+s 8 A p1 l1
+s 4 A p1 l1 roll stop
+s 8 A w1 d1 crash
+s 8 A w1 l1 d2 crash
+s 4 A p1 l1
+s 2 A p1 roll stop
+s 12 A w1 l1 p1 d2 crash

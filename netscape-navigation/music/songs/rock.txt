@@ -1,0 +1,380 @@
+# Rock | Classic Rock | Highway To Helpdesk
+@ 122 Amix kit=16
+i g1 29 v92 p34 g70
+i g2 29 v84 p94 g60
+i bass 34 v108
+i lead 30 v84 o1 w25
+c A A5 | D5 A5 | G5 | D5
+c B D | A | G | E
+h r1 g1 X...X.x...x.X...
+h r2 g2 X...X.x...x.X...
+b b1 bass 1.1.1.1.1.1.1.3.
+m l1 lead 1-3-4-~5---4-3--- | ~4---3-1-<7---1--- | 3-4-~5-7-5-4-3--- | 1---4---3---1---
+m l2 lead ~8-------7-5-7--- | 5---4-3-1------- | ~7-------5-4-5--- | ~9---8-7-5-------
+d d1 kk=X.....x.X....... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..x.X..x.... sn=....X.......X..o oh=x.x.x.x.x.x.x.x. cb=x...x...x...x...
+s 4 A r1
+s 8 A r1 r2 b1 d1 crash
+s 8 B r1 r2 b1 l1 d2 crash fill
+s 8 A r1 r2 b1 l2 d2 crash
+s 8 A r1 r2 b1 l1 d2 crash fill
+
+# Rock | Punk | No Refunds On Shareware
+@ 196 E kit=16
+i g1 30 v92 p34 g80
+i g2 29 v84 p94 g80
+i bass 34 v110
+i vox 85 v80 g70
+c A E5 | A5 | B5 | A5
+c B C#5 | A5 | E5 | B5
+h r1 g1 xxxxxxxxxxxxxxxx
+h r2 g2 x.x.x.x.x.x.x.x.
+b b1 bass 1.1.1.1.1.1.1.1.
+m v1 vox 5.5.5.5.6-5-3--- | 4.4.4.4.6-4-.... | 5.5.5.5.7-5-4--- | 4-4-3-3-2-1-....
+d d1 kk=X...X...X...X... sn=..X...X...X...X. hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..XX...X..XX... sn=..X...X...X...X. cr=x.x.x.x.x.x.x.x.
+s 4 A r1
+s 8 A r1 r2 b1 d1 crash
+s 8 A r1 r2 b1 v1 d1 crash fill
+s 8 B r1 r2 b1 v1 d2 crash fill
+s 8 A r1 r2 b1 v1 d1 crash
+s 8 B r1 r2 b1 v1 d2 crash fill
+s 4 A r1 r2 b1 d2 crash
+
+# Rock | Pop Punk | Kicked Off My Own Message Board
+@ 178 G kit=16
+i g1 30 v88 p34 g90
+i g2 28 v84 p94 g50
+i bass 34 v108
+i lead 30 v76 o1
+i vox 85 v78 o1
+c A G5 | D5 | E5 | C5
+c B C5 | G5 | D5 | E5
+h r1 g1 X---X---x-x-X-x-
+h m1 g2 xxxxxxxxxxxxxxxx
+b b1 bass 1.1.1.1.1.1.1.1.
+m l1 lead 8.5.8.5.8.5.9.8. | 7.5.7.5.7.5.9.7. | 8.5.8.5.8.5.a.9. | 8.6.8.6.8.6.a.9.
+m v1 vox 3-3-3-4-5---3--- | 2-2-2-3-5---.... | 3-3-3-4-5---8--- | 6---5-4-3-------
+d d1 kk=X...x.X.X...x.X. sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X.X...X.X.X...X. sn=....X.......X... oh=x.x.x.x.x.x.x.x.
+d d3 kk=X...X...X...X... sn=..X...X...X...X. cr=x.x.x.x.x.x.x.x.
+s 4 A l1 m1
+s 8 A r1 b1 l1 d2 crash
+s 8 A m1 b1 v1 d1
+s 8 B r1 b1 v1 l1 d2 crash fill
+s 4 A m1 l1
+s 12 B r1 b1 v1 l1 d3 crash
+
+# Rock | Heavy Metal | Forged In The Boiler Room
+@ 160 Em kit=16
+i g1 30 v96 p30 o-1 g60
+i g2 30 v92 p98 o-1 g60
+i bass 34 v110
+i ld1 30 v82 o1 p50 w15
+i ld2 30 v78 o1 p78 w15
+c A E5 | E5 | C5 | D5
+c B A5 | C5 | G5 | B5
+b r1 g1 1.111.111.111.88
+b r2 g2 1.111.111.111.88
+b b1 bass 1.111.111.111.88
+m l1 ld1 5-7-8-7-5-4-3-1- | 3-4-5-7-8------- | 6-8-a-8-6-5-3-5- | 4-5-7-9-8-------
+m l2 ld2 7-9-a-9-7-6-5-3- | 5-6-7-9-a------- | 8-a-c-a-8-7-5-7- | 6-7-9-b-a-------
+d d1 kk=X.xxX.xxX.xxX.xx sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=xxxxxxxxxxxxxxxx sn=....X.......X... rd=x.x.x.x.x.x.x.x.
+s 4 A r1
+s 8 A r1 r2 b1 d1 crash fill
+s 8 A r1 r2 b1 l1 d1 crash
+s 8 B r1 r2 b1 l1 l2 d2 crash fill
+s 8 A r1 r2 b1 l1 l2 d2 crash fill
+s 4 B r1 r2 b1 d2 crash
+
+# Rock | Black Metal | Frost Upon The Heatsink
+@ 186 Bm kit=16
+i g1 30 v88 p24 g100
+i g2 30 v84 p104 g100
+i bass 34 v92
+i cho 52 v66
+c A Bm | G | Em | F#m
+c B D | A | Bm | Bb
+h r1 g1 xxxxxxxxxxxxxxxx
+m r2 g2 8888777755554444 | 6666555533332222 | 4444555577778888 | 5555444433332222
+b b1 bass 1.1.1.1.1.1.1.1.
+h c1 cho x*
+d d1 kk=x.x.x.x.x.x.x.x. sn=.x.x.x.x.x.x.x.x rd=x.x.x.x.x.x.x.x.
+d d2 kk=xxxxxxxxxxxxxxxx sn=x.x.x.x.x.x.x.x. cr=X.......X.......
+d d3 kk=X.....X.X....... sn=....X.......X... rd=x...x...x...x...
+s 4 A r1
+s 8 A r1 r2 b1 d1 crash
+s 8 B r1 r2 b1 c1 d2 crash
+s 4 A r2 c1 d3
+s 8 A r1 r2 b1 c1 d1 crash
+s 8 B r1 r2 b1 c1 d2 crash
+
+# Rock | Death Metal | Autopsy Of A Zip Drive
+@ 204 Dphr kit=16
+i g1 30 v98 p28 o-1 g50
+i g2 30 v96 p100 o-1 g50
+i bass 34 v112 o0
+i sq 30 v78 o1 w40
+c A D5 | D5 | Eb5 | D5
+b r1 g1 11.111.1=2.11.1.=2 | 111111.8.7.=2.1.1
+b r2 g2 11.111.1=2.11.1.=2 | 111111.8.7.=2.1.1
+b b1 bass 11.111.1=2.11.1.=2 | 111111.8.7.=2.1.1
+m q1 sq ~8---~9---~5---~2--- | 1-2-1-2-4-2-1-..
+d d1 kk=xxxxxxxxxxxxxxxx sn=....X.......X... ch=x...x...x...x...
+d d2 kk=x.x.x.x.x.x.x.x. sn=x.x.x.x.x.x.x.x. cr=X.......X.......
+d d3 kk=XX.XXX.XX.XX.X.. sn=........X....... ch=X...X...X...X...
+s 4 A r1 d3
+s 8 A r1 r2 b1 d1 crash
+s 8 A r1 r2 b1 q1 d2 crash fill
+s 4 A r1 r2 b1 d3 crash
+s 8 A r1 r2 b1 q1 d2 crash
+s 8 A r1 r2 b1 d1 crash fill
+s 4 A r1 r2 b1 d3 crash
+
+# Rock | Djent | Seven Strings Zero Friends
+@ 118 Dphr kit=16
+i g1 30 v98 p28 o-1 g35
+i g2 30 v96 p100 o-1 g35
+i bass 36 v112 g40
+i amb 99 v72 o1 e3
+c A Dm | Dm | Bb | C
+b r1 g1 1..11.1..1.11..1 | .11..1.1..1.~8.~=2.
+b r2 g2 1..11.1..1.11..1 | .11..1.1..1.~8.~=2.
+b b1 bass 1..11.1..1.11..1 | .11..1.1..1.~8.~=2.
+m a1 amb 5---8---7---5--- | 4---5---3---1---
+d d1 kk=X..XX.X..X.XX..X sn=........X....... ch=X...X...X...X...
+d d2 kk=.XX..X.X..X.X.X. sn=........X....... ch=X...X...X...X... oh=..x...x...x...x.
+s 4 A a1
+s 8 A r1 r2 b1 d1 crash
+s 8 A r1 r2 b1 a1 d2 crash
+s 4 A a1
+s 12 A r1 r2 b1 a1 d1 crash
+
+# Rock | Nu Metal | Wallet Chain Reaction
+@ 104 Dphr kit=16
+i g1 30 v98 p30 o-1 g60
+i g2 30 v94 p98 o-1 g60
+i bass 36 v112 g60
+i scr 121 v66 g40
+i cln 27 v80 o1 e3
+c A Dm | Dm | Eb | Dm
+b r1 g1 1..1.1..1..=2.1.. | 1..1.1..=6..5.4..
+b r2 g2 1..1.1..1..=2.1.. | 1..1.1..=6..5.4..
+b b1 bass 1..1.1..1..=2.1..
+m c1 cln 1..5..8..5..2..5 | 1..5..8..9..8..5
+m s1 scr ..5.5...5.555... | ................
+d d1 kk=X..X.X..X....... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X.X..X..X.X.. sn=....X.......X... ch=x...x...x...x...
+s 4 A c1 s1
+s 8 A c1 b1 s1 d1
+s 8 A r1 r2 b1 d2 crash
+s 4 A c1 d1
+s 12 A r1 r2 b1 s1 d2 crash fill
+
+# Rock | Grunge | Flannel Screensaver
+@ 116 Fm kit=16
+i cln 27 v84 g70
+i g1 30 v96 p34 g80
+i g2 29 v90 p94 g80
+i bass 34 v110
+i vox 85 v72 w30
+c A F5 | Bb5 | Ab5 | Db5
+h c1 cln x..xx.x.x..xx.x.
+h r1 g1 X..XX.X.X..XX.X.
+h r2 g2 X..XX.X.X..XX.X.
+b b1 bass 1..11.1.1..11.5.
+m v1 vox 5---5-4-3---.... | 4---4-3-1---.... | 3---3-4-5---.... | 6---5-4-3---....
+m v2 vox 8-8-7-7-5---.... | 4-4-5-4-3---....
+d d1 kk=x..x..x.x....... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..X..X.X.X..... sn=....X.......X.xx cr=x...x...x...x...
+s 4 A c1
+s 8 A c1 b1 v1 d1
+s 8 A r1 r2 b1 v2 d2 crash fill
+s 4 A c1 b1 d1
+s 8 A r1 r2 b1 v2 d2 crash fill
+
+# Rock | Shoegaze | Eleven Pedals One Outlet
+@ 108 E kit=16
+i g1 29 v88 p20 g100
+i g2 30 v80 p108 g100
+i str 50 v84
+i bass 34 v104
+i vox 53 v72 o1 e3
+c A Emaj7 | G#m | Amaj7 | Am6
+c B C#m7 | B | Amaj7 | Amaj7
+h r1 g1 x-x-x-x-x-x-x-x-
+h r2 g2 x*
+h s1 str x*
+b b1 bass 1.1.1.1.1.1.1.1.
+m v1 vox 5-------3------- | 7-------5------- | 8-------7---5--- | =6-------5-------
+d d1 kk=x.....x.x....... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X..x..x.X..x.... sn=....X.......X... cr=x...x...x...x... rd=x.x.x.x.x.x.x.x.
+s 4 A r1 s1
+s 8 A r1 b1 v1 d1
+s 8 B r1 r2 s1 b1 d2 crash fill
+s 8 A r1 r2 s1 b1 v1 d2 crash
+s 4 B r1 r2 s1 fade
+
+# Rock | Post Punk | Concrete Overcast
+@ 152 Am kit=16
+i bass 34 v116 g80 o1
+i gtr 27 v78 e3 p90 g50
+i syn 50 v64
+i vox 85 v66 o-1 w20
+c A Am | F | Dm | E
+b b1 bass 1.1.1.1.5.5.3.3. | 1.1.1.1.8.7.5.3.
+m g1 gtr 8...7.8.....5... | 6...5.6.....3...
+h s1 syn x*
+m v1 vox 5---5---4---3--- | 5---5-4-3------- | 6---6---5---4--- | +7<-------5-------
+d d1 kk=x...x...x...x... sn=....x.......x... hh=xxxxxxxxxxxxxxxx
+d d2 kk=x..x..x.x..x..x. sn=....X.......X... ft=x.x...x.x.x...x. hh=x.x.x.x.x.x.x.x.
+s 4 A b1 d1
+s 8 A b1 g1 d1
+s 8 A b1 g1 v1 d2
+s 8 A b1 s1 v1 d1 crash
+s 12 A b1 g1 s1 v1 d2 crash
+
+# Rock | Surf Rock | Wipeout On The Information Highway
+@ 164 Em kit=0
+i ld 27 v96 g70 w40
+i rth 27 v72 p90 g40
+i bass 33 v104
+i org 18 v60 g40
+c A Em | Em | Am | Em
+c B C | D | Em | B7
+m l1 ld 1122334455443322 | 1.1.5.4.3.2.1... | 4455667788776655 | 1.1.5.4.3.2.1...
+m l2 ld 8.8.7.6.5---.... | 7.7.6.5.4---.... | 5.4.3.2.1.2.3.4. | 5---+7<---2---....
+h r1 rth ....X.......X...
+b b1 bass 1...5...8...5...
+h o1 org ..x...x...x...x.
+d d1 kk=X...X...X...X... sn=....X.XX....X... rd=x.x.x.x.x.x.x.x.
+d d2 kk=X...X...X...X... ft=xxxxxxxxxxxxxxxx sn=....X.......X...
+s 4 A d2
+s 8 A l1 r1 b1 d1 crash
+s 8 B l2 r1 b1 o1 d1 crash fill
+s 8 A l1 r1 b1 d1 crash
+s 4 B d2 l2 b1
+s 8 A l1 r1 b1 o1 d1 crash fill
+
+# Rock | Math Rock | Eleven Eight Tab Limit
+@ 144 D bar=22 kit=0
+i g1 27 v90 p34 g70
+i g2 27 v84 p94 g60
+i bass 33 v104
+c A Dmaj7 | F#m7 | Bm7 | G6
+a t1 g1 1.3.5.7.5.3.5.7.8.7.5.
+m t2 g2 5.8.5.9.5.8.7.5.3.5.7. | 5.7.5.9.5.7.a.9.7.5.4.
+b b1 bass 1--.1.5.1--.1.8.7.5.3.
+d d1 kk=x...x.....x...x....... sn=......x.......o...x... hh=x.x.x.x.x.x.x.x.x.x.x.
+d d2 kk=X..xx.....X.x.x..x.... sn=......X..o....o...X..o rd=x.x.x.x.x.x.x.x.x.x.x. cr=X.....................
+s 4 A t1
+s 8 A t1 b1 d1
+s 8 A t1 t2 b1 d2 crash
+s 4 A t2 d1
+s 8 A t1 t2 b1 d2 crash
+
+# Rock | Midwest Emo | Your Away Message Was About Me
+@ 132 F bar=12 kit=0
+i g1 25 v88 p40 g90
+i g2 27 v80 p90 e3 g70
+i bass 33 v100
+i tpt 56 v78 o1 w10
+i vox 85 v62
+c A Fmaj7 | Am7 | Bb6 | Csus4
+c B Dm7 | Bbmaj7 | Fmaj7 | C
+a t1 g1 1.5.3.8.7.5.
+m t2 g2 5.6.8.9.8.6. | 5.7.9.7.5.3. | 6.8.9.8.6.5. | 4.5.8.5.4.2.
+b b1 bass 1---..5-1---
+m p1 tpt 5-----6---8- | 7-----5----- | 6-----8---9- | 8-----------
+m v1 vox 3.3.3.4.5--- | 3.3.3.2.1--- | 4.4.4.5.6--- | 5---4---2---
+d d1 kk=x.....x..... sn=....x.....x. rd=x.x.x.x.x.x.
+d d2 kk=X..x..x..x.. sn=....X.....X. cr=x...x...x... rd=x.x.x.x.x.x.
+s 8 A t1
+s 8 A t1 t2 b1 v1 d1
+s 8 B t1 t2 b1 v1 d2 crash
+s 8 A t1 b1 p1 d1
+s 8 B t1 t2 b1 p1 v1 d2 crash
+s 4 A t1
+
+# Rock | Ska | Checkerboard Taskbar
+@ 156 Bb kit=8
+i gtr 27 v84 p90 g30
+i org 16 v70 p40 g30
+i bass 33 v110
+i tpt 56 v90 g60 o1
+i tbn 57 v84 g60
+c A Bb | Gm | Eb | F
+h g1 gtr ..X...X...X...X.
+h o1 org ..x...x...x...x.
+b b1 bass 1...3...5...6...
+m t1 tpt 5.5.6.5.8-7-5--- | 3.3.5.3.8-6-5--- | 4.4.6.4.8---6--- | 5---4---2-------
+m t2 tbn 3.3.4.3.5-5-3--- | 1.1.3.1.5-3-3--- | 2.2.4.2.4---4--- | 2---2---7<-------
+d d1 kk=....X.......X... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=X...X...X...X... sn=....X.......X..x oh=..x...x...x...x.
+s 4 A g1 b1 d1
+s 8 A g1 o1 b1 t1 t2 d1 crash
+s 8 A g1 o1 b1 d2 fill
+s 8 A g1 o1 b1 t1 t2 d2 crash fill
+s 4 A g1 b1 d1
+s 8 A g1 o1 b1 t1 t2 d2 crash +2
+
+# Rock | Doom Metal | The Defrag That Never Ends
+@ 58 Cphr kit=16
+i g1 30 v100 p28 o-1
+i g2 30 v98 p100 o-1
+i bass 34 v114
+i org 19 v72
+i bel 14 v70
+c A C5 | C5 | Db5 | Bb5
+h r1 g1 X-----------x---
+h r2 g2 X-----------x---
+b b1 bass 1-----------1---
+h o1 org x*
+m b0 bel 1.......5.......
+d d1 kk=X.........x..... sn=........X....... ch=x...x...x...x...
+s 2 A b0 o1
+s 6 A r1 r2 b1 d1 crash
+s 4 A r1 r2 b1 o1 d1 crash
+s 4 A r1 r2 b1 o1 b0 d1 crash
+
+# Rock | Country | Truck Dot Bmp
+@ 112 G kit=0 sw8=12
+i gtr 25 v88 p44 g60
+i ban 105 v84 p86
+i bass 32 v108
+i fid 110 v84 o1 w20
+i stl 27 v72 o1 w50
+c A G | C | G | D7
+c B Em | C | G | D7
+h g1 gtr ....x.x.....x.x.
+a n1 ban 1235123512351235
+b b1 bass 1-------5-------
+m f1 fid 5-6-8-9-a---8--- | 6---5-6-8------- | 5-3-2-1-2---3--- | 2-------........
+m s1 stl ~5-------3------- | ~8-------6------- | ~5-------3------- | ~4-------2-------
+d d1 kk=x.......x....... rm=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x.....x.x....... sn=....X.......X... hh=xoxoxoxoxoxoxoxo
+s 4 A g1 b1 d1
+s 8 A g1 b1 n1 f1 d1
+s 8 B g1 b1 s1 d2 crash
+s 8 A g1 b1 n1 f1 s1 d2 crash fill
+s 4 A g1 b1 n1 f1 d2 crash
+
+# Rock | Bluegrass | Barn Raising Uptime
+@ 144 A kit=0
+i ban 105 v96 p44
+i fid 110 v92 p84 w10
+i mnd 25 v80 p96 o1 g30
+i bass 32 v108
+i gtr 25 v70 g50
+c A A | D | A | E | A | D | E | A
+a n1 ban 1325132513251325
+h m1 mnd ....X.......X...
+b b1 bass 1-------5-------
+h g1 gtr x..xx..xx..xx..x
+m f1 fid 1-3-5-6-5-3-2-1- | 4-6-8-6-5-4-3-1- | 5-3-1-3-5-6-8-6- | 7-5-4-2-5---.... | 1-3-5-6-8-a-9-8- | 6-8-9-8-6-5-4-6- | 5-4-2-7<-2-4-5-7- | 8---8-8-8---....
+m f2 ban 8586853186583565 | 8686468648684686
+s 8 A n1 b1
+s 8 A n1 m1 b1 f1
+s 8 A n1 m1 b1 g1
+s 16 A n1 m1 b1 g1 f1

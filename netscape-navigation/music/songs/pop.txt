@@ -1,0 +1,320 @@
+# Pop | Pop | Page Under Construction
+@ 118 C
+i pno 0 v86 p50
+i bass 33 v100
+i gtr 27 v64 p90 g60
+i lead 85 v88 o1 w20
+i str 48 v60 p40
+c V C | G | Am | F
+c B Am | F | C | G
+h p1 pno x..x..x.x..x..x.
+b b1 bass 1..1..1.1..1..5.
+h g1 gtr ..x...x...x...x.
+h s1 str x*
+m v1 lead 5.5.6.5.3---.... | 2.2.3.2.7---.... | 1.1.2.3.5-3-1... | 4-4-3-2-1---....
+m c1 lead 8---7-5-6-5-3--- | 4---4-5-6---.... | 5---3-5-8-7-5--- | 7---6-5-2---....
+d d1 kk=x.....x.x....... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x.....x.x.....x. sn=....X.......X... hh=xxxxxxxxxxxxxxx. tb=....x.......x...
+s 4 V p1
+s 8 V p1 b1 v1 d1
+s 8 B p1 b1 g1 s1 c1 d2 crash
+s 4 V p1 b1 v1 d1
+s 8 B p1 b1 g1 s1 c1 d2 crash fill
+s 8 B p1 b1 g1 s1 c1 d2 crash +2
+
+# Pop | Synth Pop | Floppy Romance
+@ 124 Dm kit=24
+i arp 81 v58 p80 g50 e3
+i bass 38 v104 g70
+i pad 50 v60
+i lead 80 v78 o1 w25 e6
+i bell 98 v60 p40 o1
+c A Dm | Bb | F | C
+c B Gm | Dm | Bb | A
+a a1 arp 1353135313531353
+b b1 bass 1.8.1.8.1.8.1.8.
+h h1 pad x*
+m l1 lead 5---..5.4.3.1--- | 3---..3.4.5.3--- | 5---..5.7.8.5--- | 4-3-2-1-2---....
+m l2 lead 8--.7--.5------- | 5--.4--.3------- | 6--.5--.4--.3--. | 2---3---+7-------
+m e1 bell 1...5...8...5... | ................
+d d1 kk=x...x...x...x... cl=....x.......x... hh=..x...x...x...x.
+d d2 kk=x...x...x...x... se=....x.......x... hh=x.xxx.xxx.xxx.xx oh=..x...x...x...x.
+s 4 A a1 e1
+s 8 A a1 b1 h1 l1 d1
+s 8 B a1 b1 h1 l2 d2 crash
+s 8 A a1 b1 h1 l1 e1 d2 crash
+s 8 B a1 b1 h1 l2 d2 crash fill
+s 4 A a1 b1 h1 l1 d2 crash
+
+# Pop | K-Pop | Seven Members One Modem
+@ 128 F#m kit=24
+i stab 62 v84 g50
+i bass 39 v108 duck
+i pluck 45 v80 o1 e3
+i lead 81 v72 o1 w15
+i choir 54 v66 duck
+c A F#m | D | A | E
+c B D | E | F#m | C#
+b b1 bass 1..1..1.1..1.88.
+b b2 bass 1.1.1.1.1.1.1.8.
+h s1 stab X..x..x.....x.x.
+h c1 choir x*
+m p1 pluck 1.3.5.3.1.3.5.8. | 6.4.3.1.6.4.3.1. | 3.5.7.5.3.5.7.5. | 2.4.7.4.2.4.+7<.4.
+m l1 lead 8-8-7-8-..5-7--- | 6-6-5-3-..1-3--- | 5-5-4-5-..7-8--- | 7-------5-4-2---
+m r1 lead 1111..1.3.1..... | 1111..1.4.3.....
+d d1 kk=x..x..x.x..x..x. cl=....x.......x... hh=x.x.x.x.x.xxx.x2
+d d2 kk=x...x...x...x... sn=....X.......X... oh=..x...x...x...x. hh=xxxxxxxxxxxxxxxx
+d d3 kk=X......X..X..... sn=........X....... hh=2.x.x.3.x.x.2.4.
+s 4 A p1 s1
+s 8 A b1 s1 r1 d3 crash
+s 4 B c1 p1 roll
+s 8 A b2 s1 c1 l1 d2 crash
+s 8 A b1 r1 p1 d3
+s 4 B c1 p1 roll stop
+s 8 A b2 s1 c1 l1 d2 crash +1
+
+# Pop | J-Pop | Convenience Store Sunrise
+@ 158 E
+i pno 1 v90 p50
+i bass 34 v100
+i gtr 29 v56 p90
+i brs 61 v72 g60
+i lead 73 v92 o1 w20
+i str 48 v64 o1
+c A A | B | G#m7 | C#m
+c B A | B | C#m | E7
+c I E | B | C#m | A
+h p1 pno x.x..x.xx.x..x.x
+b b1 bass 1.1.1.1.5.1.1.8.
+h g1 gtr x-------x---x---
+h r1 brs X..x............ | ........x.x.X--.
+m s1 str 8*7*5*3*
+m v1 lead 6-5-3-5-6-8-7-5- | 4-5-6-5-4-2-3--- | 5-3-2-3-5-7-5-3- | 6-----5-3-------
+m c1 lead 8---9-8-7-5-6--- | 9---8-7-5-7-9--- | a---9-8-7-8-5--- | 3-5-8-5-7---....
+d d1 kk=x.....x.x.x..... sn=....x.......x..o hh=x.x.x.x.x.x.x.x.
+d d2 kk=x...x.x.x...x.x. sn=....X.......X... oh=x.x.x.x.x.x.x.x. tb=xxxxxxxxxxxxxxxx
+s 4 I p1 b1 g1 r1 d2 crash
+s 8 I p1 b1 v1 d1
+s 8 A p1 b1 s1 v1 d1 fill
+s 8 A p1 b1 g1 r1 c1 d2 crash
+s 4 B p1 s1 c1
+s 8 A p1 b1 g1 r1 c1 s1 d2 crash fill
+s 8 I p1 b1 g1 r1 c1 d2 crash +1
+
+# Pop | City Pop | Midnight Toll Booth
+@ 108 Em sw=12
+i ep 5 v84 p44
+i bass 36 v104 g75
+i gtr 28 v70 p92 g50
+i brs 61 v76 g55
+i sax 65 v92 o0 w25
+i str 50 v56 o1
+c A Cmaj9 | B7 | Em9 | Dm7 G7
+c B Am9 | D13 | Gmaj9 | E7#9
+h e1 ep x...o..x..o.x...
+b b1 bass 1..81.5...1.8.57
+h g1 gtr ..o.x.oo..o.x.o.
+h r1 brs ..............X. | X...........x.x.
+h t1 str x*
+m v1 sax ....5.7.8---7-5- | +6---5-4-+7<---.... | ....5.7.8-9-8-7- | 6-5-4-2-4---....
+m c1 sax a---9-8-7-8-5--- | 6-7-8-9-7---.... | 9---8-7-5-7-8--- | 7-+6.5-4-----....
+d d1 kk=x..x..x...x..... sn=....X..o.o..X... hh=x.xxx.xxx.xxx.xx oh=..............x.
+d d2 kk=x...x...x...x.x. sn=....X.......X..o hh=xxxxxxxxxxxxxx.. oh=..x...x...x...x. cb=x...x...x...x...
+s 4 A e1 g1 d1
+s 8 A e1 b1 g1 t1 v1 d1 crash
+s 8 B e1 b1 g1 r1 t1 c1 d2 crash fill
+s 8 A e1 b1 g1 r1 v1 d2 crash
+s 4 B e1 b1 g1 t1 c1 d2 fade
+
+# Pop | Hyperpop | xX_angel.exe has stopped_Xx
+@ 162 C#m kit=25
+i saw 81 v74 g45 e3
+i bass 87 v112 g90
+i lead 85 v90 o2 g55 w60
+i bell 10 v84 o2
+i stab 63 v92 g40
+c A A | B | C#m | E
+c B F#m | A | C#m | B
+h s1 saw x.xx.xx.x.xx.xxx
+h s2 stab X..X..X...X.X.X.
+b b1 bass 1---~8---~1---~5-7-
+b b2 bass 1111....8.8.1111
+m l1 lead 5555653.5555683. | 4444353.44443.2. | 3333253.3333565. | 5.8.5.8.5.8.9.a.
+m l2 lead ~8-~5-~8-~5-88889998 | ~9-~7-~9-~7-aaaa9875
+m e1 bell 1.5.8.5.3.8.5.3.
+d d1 kk=X.....X...X..... cl=....X.......X..X hh=x.x.x3x.x.x.x4x6
+d d2 kk=X...X...X...X... se=....X.......X... hh=xx4xxx4xxx6xxx8x cr=X...............
+d d3 kk=X..X..X.X..X..X4 se=....8.......X.4. cb=x..x..x..x..x.x.
+s 4 A e1 l1
+s 8 A s1 b1 l1 d1 crash
+s 4 B e1 s1 roll stop
+s 8 A s1 s2 b2 l2 d2 crash
+s 4 A b1 d3
+s 8 B s1 b1 l1 e1 d1 crash
+s 4 B e1 s1 roll +2
+s 8 A s1 s2 b2 l2 e1 d3 crash +3
+
+# Pop | New Wave | Answering Machine Haircut
+@ 146 A kit=16
+i gtr 27 v76 p84 g55
+i bass 34 v106 g70
+i syn 90 v66 p40
+i lead 81 v72 o1 e3
+c A A | F#m | D | E
+c B Bm | D | A | E
+h g1 gtr x..x..x.x..x..x.
+b b1 bass 1111111111111157
+h y1 syn X-------..x-x-..
+m l1 lead 5.5.5.6.5-3-1--- | 3.3.3.4.3-1-<6--- | 6.6.6.7.6-4-2--- | 5-4-3-2-2---....
+m l2 lead 8---....7.6.5--- | 6---....5.4.2---
+d d1 kk=x...x...x...x... sn=....X.......X... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x..x..x.x..x..x. sn=....X.......X..x oh=x...x...x...x... ht=............x.x.
+s 4 A g1 d1
+s 8 A g1 b1 y1 l1 d1 crash
+s 8 B g1 b1 y1 l2 d2 crash fill
+s 8 A g1 b1 y1 l1 d1 crash
+s 8 B b1 y1 l2 d2
+s 8 A g1 b1 y1 l1 l2 d2 crash fill
+
+# Pop | Boy Band Ballad | I'll Wait For Your Page To Load
+@ 72 Eb
+i pno 4 v90
+i bass 35 v92
+i str 49 v70
+i gtr 24 v80 p86
+i lead 53 v100 o1 w30
+i bell 9 v56 o1
+c A Eb | Bb/D | Cm7 | Ab Bb
+c B Ab | Bb | Gm7 | Cm7
+h p1 pno x...o.o.x...o.o.
+b b1 bass 1-----5-1---..5.
+a g1 gtr 1.3.5.3.1.3.5.6.
+h s1 str x*
+m v1 lead ..3.3.4.5---3-1- | ..2.2.3.4---2-<7- | ..1.1.2.3-5-8--- | 7-6-5-4-5---....
+m c1 lead 8---7-8-9-8-7-6- | 7---6-5-7---.... | 5-7-9-7-8-7-5--- | 5-4-3-2-3---....
+m e1 bell 8.............5. | 9.............7.
+d d1 kk=x.......x.x..... sn=....x.......x... hh=x.x.x.x.x.x.x.x.
+d d2 kk=x......xx.x..... sn=....X.......X... hh=xxxxxxxxxxxxxxxx tb=....x.......x... wd=x...............
+s 2 A p1 e1
+s 4 A p1 g1 v1
+s 4 B p1 b1 g1 s1 c1 d1 crash
+s 4 A p1 b1 g1 v1 d1
+s 4 B p1 b1 g1 s1 c1 d2 crash fill
+s 4 B p1 b1 g1 s1 c1 e1 d2 crash +2
+s 2 A p1 s1 v1 +2
+
+# Pop | Eurobeat | Drift Into The Guestbook
+@ 154 Am kit=16
+i bass 38 v106 g60
+i brs 62 v88 g70
+i lead 81 v82 o1 w20
+i gtr 30 v66 p90 g60
+i pno 1 v72 o1 p40
+c A F | G | Em | Am
+c B Dm | G | C | E
+b b1 bass 1.881.881.881.88
+h r1 brs X-.X-.X-.X-.X-X-
+h g1 gtr x.xxx.xxx.xxx.xx
+h p1 pno ..x...x...x...x.
+m l1 lead a-a.a-9-8-9-a-8- | 9-9.9-8-7-8-9-5- | 7-7.7-8-9-7-5-7- | 8-------..5.7.8.
+m v1 lead 1.1.3.1.4---3--- | 2.2.4.2.5---4--- | 3.3.5.3.8---7--- | 7-6-5-+4-5---....
+d d1 kk=x...x...x...x... sn=....X.......X... oh=..x...x...x...x. hh=x.xxx.xxx.xxx.xx
+d d2 kk=x...x...x...x... sn=....X.......X.xx oh=..x...x...x...x. tb=xxxxxxxxxxxxxxxx cr=x...............
+s 8 A b1 r1 l1 g1 d1 crash fill
+s 8 B b1 p1 v1 d1 crash
+s 4 B b1 p1 v1 g1 roll
+s 8 A b1 r1 l1 g1 d2 crash fill
+s 8 B b1 p1 v1 d1
+s 8 A b1 r1 l1 g1 p1 d2 crash +2
+
+# Pop | Italo Disco | Spaghetti Mainframe
+@ 122 Dm kit=24
+i bass 38 v108 g55
+i str 51 v62
+i lead 80 v80 o1 e3
+i vox 54 v76 o0
+i bell 14 v60
+c A Dm | C | Bb | A
+c B Gm | C | F | A
+b b1 bass 1.881.881.881.88
+h s1 str x*
+m l1 lead 5.4.5.8.5.4.5.1. | 4.3.4.7.4.3.4.<7. | 3.2.3.6.3.2.3.<6. | 2.3.4.5.+7<.2.5.+7.
+m v1 vox 8-----7-5------- | 7-----5-4------- | 8-----7-6-5-4-3- | 5-------+7-------
+m t1 bell 1............... | ................
+d d1 kk=x...x...x...x... cl=....x.......x... oh=..x...x...x...x.
+d d2 kk=x...x...x...x... cl=....x.......x..x oh=..x...x...x...x. hh=xx.xxx.xxx.xxx.x ht=...........x.x.. lt=..............x.
+s 4 A b1 d1
+s 8 A b1 s1 l1 t1 d1 crash
+s 8 B b1 s1 v1 d2 crash
+s 8 A b1 s1 l1 d2 crash fill
+s 8 B b1 s1 v1 l1 d2 crash
+
+# Pop | Disco | Polyester Uptime
+@ 120 Gm
+i bass 33 v108 g70
+i gtr 28 v76 p90 g45
+i str 48 v80 o1
+i brs 61 v80 g60
+i ep 4 v70 p44
+i fl 73 v78 o1
+c A Gm7 | C9 | Gm7 | C9
+c B Ebmaj7 | Dm7 | Cm7 | D7
+b b1 bass 1.8.1.8.1.8.1.88
+b b2 bass 1..11.8.5..55.7.
+h g1 gtr x.xxx.xxx.xxx.xx
+h e1 ep ..x..x....x..x..
+h r1 brs X..x..X......... | ................
+m s1 str 5-------8------- | 7---+6---5---4--- | 5-------9------- | 8---7---+6---5---
+m s2 str 1.2.3.4.5.6.7.8. | 9---8---7---5---
+m f1 fl 8.7.5.8.7.5.4.3. | 4---3-1-........
+d d1 kk=x...x...x...x... sn=....x.......x... oh=..x...x...x...x. hh=xx.xxx.xxx.xxx.x
+d d2 kk=x...x...x...x... sn=....X.......X... oh=..x...x...x...x. hh=xx.xxx.xxx.xxx.x co=x..x..x..x.xx... tb=....x.......x...
+s 4 A b1 g1 d1
+s 8 A b1 g1 e1 s1 d1 crash
+s 8 B b2 g1 e1 r1 s2 d2 crash fill
+s 8 A b1 g1 e1 r1 f1 d2 crash
+s 8 B b2 g1 e1 r1 s2 s1 d2 crash
+
+# Pop | Bubblegum Dance | Plastic Hamster Wedding
+@ 140 G kit=24
+i bass 38 v106 g55
+i lead 80 v84 o1
+i vox 85 v84 o1
+i pno 1 v78 g60
+i steel 114 v70 o1
+c A G | D | Em | C
+c B C | D | G | Em
+b b1 bass ..1...1...1...1.
+h p1 pno x..x..x.x..x..x.
+m l1 lead 5.5.3.5.8.8.5.3. | 2.2.4.2.7<.7<.2.4. | 3.3.5.3.8.7.5.3. | 4.4.6.4.5-4-3-2-
+m v1 vox 3-3.3-2-1-1.1--- | 2-2.2-3-4-2.2--- | 3-3.3-5-8-7.5--- | 6-6.6-5-4---....
+m t1 steel 1.3.5.3.1.3.5.3.
+d d1 kk=x...x...x...x... cl=....x.......x... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... cl=....X.......X... oh=..x...x...x...x. hh=xxxxxxxxxxxxxxxx tb=..x...x...x...x.
+s 4 A p1 v1
+s 8 A b1 p1 v1 d1 crash
+s 8 B b1 p1 l1 t1 d2 crash fill
+s 8 A b1 p1 v1 d1
+s 4 B p1 t1 roll
+s 8 A b1 p1 l1 v1 t1 d2 crash +1
+
+# Pop | Dream Pop | Screensaver Weather
+@ 92 D
+i gtr 27 v78 p84 e3
+i pad 89 v72 duck
+i bass 35 v96
+i lead 91 v86 o1
+i glo 98 v54 o1 e6
+c A Dmaj7 | F#m7 | Gmaj7 | Gm6
+c B Bm9 | Gmaj9 | Dadd9 | A7sus4
+a g1 gtr 1.3.5.6.5.3.4.3.
+h p1 pad x*
+b b1 bass 1-----1-5---1---
+m l1 lead 5-------3---5--- | 7-------6---3--- | 6-------5---4--- | =6---5---3---2---
+m l2 lead 8-------9---a--- | 9-------7------- | 5-------6---5--- | 4-------2-------
+m x1 glo 8.....5.....9... | ................
+d d1 kk=x.....x...x..... sn=....x.......x... hh=o.o.o.o.o.o.o.o. sh=xoxoxoxoxoxoxoxo
+s 4 A g1 p1 x1
+s 8 A g1 p1 b1 l1 d1
+s 8 B g1 p1 b1 l2 x1 d1 crash
+s 8 A g1 p1 b1 l1 x1 d1 fade

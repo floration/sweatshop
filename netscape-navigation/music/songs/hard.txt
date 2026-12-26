@@ -1,0 +1,269 @@
+# Hard | Gabber | Rotterdam Tech Support
+@ 180 Gm kit=16
+i kik 118 v127 o-1 g70
+i dist 30 v84 o-1 g70
+i hoov 81 v92 g80
+i hit 55 v100 g50
+c A Gm | Gm | Eb | F
+b k1 kik ^1--.^1--.^1--.^1--.
+b k2 kik ^1.^1.^1.^1.^1.^1.^1111
+b t1 dist 1--.1--.1--.1--.
+m h1 hoov ~1--~5--~8---~7---~5- |~1--~5--~3---~2-----
+h x1 hit X..X..X...X.X...
+d d1 kk=X...X...X...X... ft=X...X...X...X...
+d d2 kk=X...X...X...X... ft=X...X...X...X... oh=..X...X...X...X. cl=....X.......X...
+d d3 kk=X.X.X.X.X.X.X4X4 ft=X...X...X...X... oh=..X...X...X...X. sn=....X.......X.4.
+s 4 A k1 t1 d1
+s 8 A k1 t1 x1 d2 crash
+s 4 A h1
+s 4 A h1 roll
+s 12 A k1 t1 h1 d2 crash
+s 4 A k2 x1 d3 crash
+s 8 A k1 t1 h1 x1 d2 crash
+
+# Hard | Early Hardcore | Bald Head Bios
+@ 172 Aphr kit=16
+i kik 118 v127 o-1 g80
+i dist 30 v78 o-1 g80
+i vox 52 v82 g60
+i lead 87 v90 o1 g60 e3
+c A Am | Am | Bb | Am
+b k1 kik ^1---^1---^1---^1---
+b t1 dist 1---1---1---1---
+h v1 vox X-------........ | X---X---X.X.X...
+m l1 lead 1.1.1.2.1.1.1.5. | 1.1.1.2.1.8.7.5.
+d d1 kk=X...X...X...X... ft=X...X...X...X... hh=..x...x...x...x.
+d d2 kk=X...X...X...X... ft=X...X...X...X... oh=..X...X...X...X. cl=....X..X....X... rd=x.x.x.x.x.x.x.x.
+s 4 A v1
+s 8 A k1 t1 d1 crash
+s 8 A k1 t1 l1 d2 crash
+s 4 A v1 l1 roll
+s 16 A k1 t1 l1 v1 d2 crash
+
+# Hard | Hardstyle | Reverse Bass Return Policy
+@ 150 F#m kit=16
+i kik 118 v127 o-1 g60
+i rev 87 v104 o-1 g70
+i lead 81 v90 o1 e3
+i sq 90 v78 o1 e3
+i pad 50 v72
+c A F#m | D | A | E
+b k1 kik ^1-..^1-..^1-..^1-..
+b r1 rev ..11..11..11..11
+m l1 lead 5---5-4-5-8-7--- | 6---6-5-6-8-5--- | 7---7-5-7-9-8--- | 9---8---7---5---
+m l2 sq 1.5.8.5.1.5.8.5. | 1.4.8.4.1.4.8.4. | 3.5.7.5.3.5.7.5. | 2.4.7.4.2.4.7.4.
+h p1 pad x*
+d d1 kk=X...X...X...X... ft=x...x...x...x... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... ft=x...x...x...x... cl=....X.......X... oh=..X...X...X...X. hh=xxxxxxxxxxxxxxxx
+s 8 A k1 r1 d1 crash
+s 8 A p1 l1
+s 4 A p1 l1 l2 roll rise stop
+s 16 A k1 r1 l1 l2 d2 crash
+s 4 A k1 r1 d1
+
+# Hard | Rawstyle | Kick Too Long For Filename
+@ 155 Dphr kit=16
+i kik 118 v127 o-1 g95
+i scr 84 v98 o1 g70
+i dist 30 v88 o-1
+i vox 101 v66
+c A Dm | Dm | Eb | Dm
+b k1 kik ^1---~5-.^1-~8-.^1111
+b k2 kik ^1--.^1--.^1--.~8-~1-
+b t1 dist 1---1---1---1---
+m s1 scr ~8---~5---~8-~9-~8--- | ~8---~5---~3-~2-~1---
+h v1 vox x*
+d d1 kk=X...X...X...X... ft=X...X...X...X... oh=..x...x...x...x.
+d d2 kk=X...X...X...X.XX ft=X...X...X...X... oh=..X...X...X...X. cl=....X.......X...
+s 4 A v1
+s 4 A v1 s1 roll stop
+s 8 A k1 t1 d1 crash
+s 8 A k2 t1 s1 d2 crash
+s 4 A v1 s1 roll stop
+s 12 A k2 t1 s1 d2 crash
+
+# Hard | Schranz | Conveyor Belt Romance
+@ 155 Gm kit=25
+i loop 87 v84 g35 e3
+i stab 63 v88 g40
+i bass 38 v112 g60 duck
+i met 93 v60 g50
+c A Gm | Gm | Gm | Ab
+b b1 bass .111.111.111.111
+h s1 stab ..X..X..X..X..X.
+h s2 stab X..X..X.X..X..X.
+a l1 loop 1212313212123132
+m m1 met 1.......=2......5 | ................
+d d1 kk=X...X...X...X... hh=..X...X...X...X.
+d d2 kk=X...X...X...X... oh=..X...X...X...X. hh=xxxxxxxxxxxxxxxx cl=....X.......X... lt=...x..x..x..x.xx
+d d3 kk=X...X...X...X.X. rd=x.x.x.x.x.x.x.x. oh=..X...X...X...X. cl=....X.......X..X lt=...x..x..x..x.xx ht=x..x..x..x..x...
+s 4 A d1
+s 8 A b1 l1 d1
+s 8 A b1 s1 l1 d2 crash
+s 4 A l1 m1 roll
+s 16 A b1 s1 l1 m1 d3 crash
+s 8 A b1 s2 l1 d3 crash
+
+# Hard | Hard Techno | Bunker Loyalty Card
+@ 148 Fphr kit=25
+i rum 38 v112 g80 duck
+i lead 81 v80 g50 e3
+i vox 54 v76 g40
+i sir 80 v60 o1
+c A Fm | Fm | Gb | Fm
+b b1 rum .111.111.111.111
+m l1 lead 1..1..1.2..1..1. | 1..1..1.5..4..2.
+m v1 vox 1...1...1.1.1... | ................
+m s1 sir ~8-------~c------- | ~8-------~5-------
+d d1 kk=X...X...X...X...
+d d2 kk=X...X...X...X... oh=..X...X...X...X. cl=....X.......X... hh=xxxxxxxxxxxxxxxx
+d d3 kk=X...X...X...X..X oh=..X...X...X...X. cl=....X.......X.X. rd=x.x.x.x.x.x.x.x.
+s 8 A b1 d1 rise
+s 8 A b1 v1 d2 crash
+s 8 A b1 l1 d2 crash
+s 4 A s1 v1 roll
+s 16 A b1 l1 v1 d3 crash
+
+# Hard | Happy Hardcore | Glowstick Parent Teacher Night
+@ 170 C kit=16
+i pno 1 v98 g70
+i bass 38 v106 g50
+i saw 81 v80 o1
+i vox 85 v88 o1 w20
+i str 50 v62
+c A C | G | Am | F
+c B F | G | C | Am
+h p1 pno X..X..X.X..X..X.
+b b1 bass ..1...1...1...1.
+m v1 vox 5---3-5-8---7--- | 7---5-7-9---8--- | 8---7-5-a---9--- | 8---6---5-------
+m l1 saw 8.8.5.8.a.a.8.5. | 9.9.7.9.b.b.9.7. | 8.8.5.8.a.a.8.5. | 8.8.6.8.a.a.9.7.
+h s1 str x*
+d d1 kk=X...X...X...X... oh=..x...x...x...x.
+d d2 kk=X...X...X...X... oh=..X...X...X...X. sn=....X..x.x..X... hh=xxxxxxxxxxxxxxxx
+s 8 A p1 v1 s1
+s 4 B p1 s1 v1 roll
+s 8 A p1 b1 v1 s1 d2 crash
+s 8 A b1 l1 p1 d2 crash fill
+s 4 B p1 s1 v1 roll
+s 12 A p1 b1 v1 l1 d2 crash +2
+
+# Hard | Frenchcore | Baguette Overclock
+@ 200 Em kit=16
+i kik 118 v127 o-1 g60
+i dist 30 v80 o-1 g60
+i acc 21 v96 o1 g70
+i lead 81 v82 o1 e3
+c A Em | C | G | B
+b k1 kik ^1-.1^1-.1^1-.1^1-.1
+b t1 dist 1-.11-.11-.11-.1
+m a1 acc 1.3.5.8.7.5.3.5. | 6.5.3.1.3.5.6.8. | 7.5.3.5.7.9.8.7. | +7.5.2.5.+7-------
+m l1 lead 8---7---5---3--- | 6---5---3---1--- | 5---7---9---7--- | +7-------2-------
+d d1 kk=X..xX..xX..xX..x oh=..x...x...x...x. ft=X...X...X...X...
+d d2 kk=X..xX..xX..xX..x oh=..X...X...X...X. ft=X...X...X...X... cl=....X.......X... hh=xxxxxxxxxxxxxxxx
+s 8 A a1
+s 4 A a1 roll
+s 12 A k1 t1 a1 d1 crash
+s 8 A k1 t1 l1 d2 crash
+s 4 A a1 roll stop
+s 12 A k1 t1 a1 l1 d2 crash
+
+# Hard | Speedcore | Bandwidth Exceeded
+@ 280 Cphr kit=16
+i kik 118 v127 o-1 g60
+i dist 30 v92 o-1 g60
+i hit 55 v104 g40
+i scr 84 v88 o1
+c A Cm | Cm | Db | Cm
+b k1 kik ^1.^1.^1.^1.^1.^1.^1.^1.
+b k2 kik ^1111^1111^1111^1111
+b t1 dist 1.1.1.1.1.1.1.1.
+h x1 hit X..X..X..X..X.X.
+m s1 scr ~8-------~1------- | ~8---~5---~9---~2---
+d d1 kk=X.X.X.X.X.X.X.X. sn=....X.......X... oh=..X...X...X...X.
+d d2 kk=XXXXXXXXXXXXXXXX sn=....X..X....X.XX cr=X.......X.......
+s 4 A x1
+s 8 A k1 t1 d1 crash
+s 8 A k1 t1 x1 d1 crash
+s 8 A k2 t1 s1 d2 crash
+s 4 A s1 x1
+s 4 A x1 roll stop
+s 16 A k1 t1 s1 x1 d1 crash
+s 12 A k2 t1 s1 x1 d2 crash
+
+# Hard | Hardtek | Field With No Address
+@ 175 Am kit=25
+i bass 38 v116 g50
+i clar 71 v92 o1 g60
+i org 16 v70 g40
+i zap 80 v64 o1 g30 e3
+c A Am | Am | Dm | E
+b b1 bass ..1...1...1...1.
+b b2 bass ..1.1.1...1.1.8.
+m c1 clar 1.3.5.3.8-7-5-3- | 1.3.5.3.4-3-2-1- | 4.6.8.6.b-a-9-8- | +7.5.+7.9.+7-------
+h o1 org ..x...x...x...x.
+m z1 zap 1.8.1.8.3.8.5.8.
+d d1 kk=X...X...X...X... hh=..x...x...x...x.
+d d2 kk=X...X...X...X.x. oh=..X...X...X...X. cl=....X.......X... co=x..x..x..x..x.x.
+s 4 A b1 d1
+s 8 A b1 z1 d1 crash
+s 8 A b1 o1 c1 d2 crash
+s 4 A c1 o1
+s 4 A z1 roll
+s 16 A b2 o1 c1 z1 d2 crash
+
+# Hard | Jumpstyle | Knee Pads Recommended
+@ 146 Dm kit=16
+i bass 87 v110 o-1 g60
+i lead 80 v90 o1 g70
+i stab 62 v84 g50
+c A Dm | Dm | Bb | C
+b b1 bass ..1...1...1...1.
+m l1 lead 1.1.5.1.1.5.4.3. | 1.1.5.1.1.7.5.4. | 1.1.6.1.1.6.5.4. | 2.2.7.2.2.7.5.4.
+h s1 stab X...X...X..X..X.
+d d1 kk=X...X...X...X... ft=X...X...X...X...
+d d2 kk=X...X...X...X... ft=X...X...X...X... cl=....X.......X... oh=..X...X...X...X.
+s 4 A b1 d1
+s 8 A b1 l1 d2 crash
+s 4 A s1 l1
+s 4 A l1 roll stop
+s 16 A b1 s1 l1 d2 crash
+
+# Hard | Donk | Wigan Firmware
+@ 150 Em kit=16
+i donk 117 v124 g40
+i pno 1 v92 g60
+i vox 85 v84 o1
+i saw 81 v70 g50
+c A Em | C | G | D
+b k1 donk ..1...1...1...1.
+h p1 pno X..X..X.X..X..X.
+m v1 vox 5-5-5-4-3---5--- | 6-6-6-5-3------- | 7-7-7-5-3---5--- | 4-------2-3-4---
+h s1 saw ..x...x...x...x.
+d d1 kk=X...X...X...X... hh=..x...x...x...x.
+d d2 kk=X...X...X...X... oh=..X...X...X...X. cl=....X.......X... hh=xxxxxxxxxxxxxxxx
+s 4 A p1 v1
+s 8 A k1 d1 crash
+s 8 A k1 p1 v1 d2 crash
+s 4 A p1 v1 roll
+s 16 A k1 p1 s1 v1 d2 crash
+
+# Hard | Industrial | Your Shift Has Been Extended
+@ 118 Cphr kit=16
+i gtr 30 v92 o-1 g60
+i bass 39 v112 g60
+i met 14 v66 g60
+i pad 97 v64
+i anv 115 v88 g30
+c A Cm | Cm | Db | Cm
+b b1 bass 1.11..1.1.11..=2.
+b g1 gtr 1-1-....1-1-..=2-
+m m1 met 1...........=2... | ........=5.......
+h p1 pad x*
+m n1 anv 1.....1.....1... | 1.....1...1.1.1.
+d d1 kk=X...X...X...X... sn=....X.......X...
+d d2 kk=X..XX...X..XX.X. sn=....X.......X..X ch=........x....... lt=..x...x...x...xx
+s 4 A p1 n1
+s 8 A b1 n1 d1 crash
+s 8 A b1 g1 m1 d2 crash
+s 4 A p1 m1 n1
+s 12 A b1 g1 m1 n1 p1 d2 crash

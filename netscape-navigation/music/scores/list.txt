@@ -1,0 +1,54 @@
+# Which score becomes which file in music\Classical, and how it is played.
+#
+#   score | composer | title | options
+#
+# bpm=      quarter notes per minute at the start (without it: what the score says)
+# tempo=    more of them later on, as quarter note:bpm
+# prog=     the General MIDI instrument (0 to 127) of every staff that has notes, from top to bottom
+# vol=      the same for the loudness
+# norepeat  play repeated parts once      appog   long grace notes, the way of the 18th century
+# pedal=    a new piano pedal every so many quarter notes
+# even      without the loud and soft of the score
+# cut=     stop after so many quarter notes
+# triangle= this staff is a triangle
+# A line that begins with "use" takes the place of the \score block of the file above it.
+
+air | Bach | Air on the G String | bpm=52 prog=73,24 vol=105,90
+minuet-in-g | Bach | Minuet in G | bpm=128 prog=6
+prelude-1 | Bach | Prelude in C Major | bpm=68 prog=0
+prelude-2 | Bach | Prelude in C Minor | bpm=112 prog=6
+invention-8 | Bach | Invention No. 8 | bpm=112 prog=6
+toccata-and-fugue | Bach | Toccata and Fugue in D Minor | bpm=72 prog=19
+fur-elise | Beethoven | Fur Elise | bpm=72 prog=0
+pathetique-2 | Beethoven | Pathetique Sonata, Adagio | bpm=36 prog=0
+ode-to-joy | Beethoven | Ode to Joy | bpm=112 prog=52
+symphony-5 | Beethoven | Symphony No. 5, First Movement | bpm=192 norepeat prog=73,68,71,70,60,56,47,48,48,41,42,43 vol=88,84,84,84,92,84,100,104,96,96,100,96
+use \new StaffGroup << \new Staff { \flauti } \new Staff { \oboi } \new Staff { \transposition bes \clarinetti } \new Staff { \fagotti } \new Staff { \transposition ees \cornies } \new Staff { \trombec } \new Staff { \timpani } \new Staff { \violinoone } \new Staff { \violinotwo } \new Staff { \viola } \new Staff { \violoncello } \new Staff { \transposition c \basso } >>
+brahms-waltz-15 | Brahms | Waltz in A-flat | bpm=116 prog=0
+chopin-prelude-4 | Chopin | Prelude in E Minor | bpm=56 prog=0
+fantaisie-impromptu | Chopin | Fantaisie-Impromptu | bpm=160 prog=0
+minute-waltz | Chopin | Minute Waltz | bpm=270 prog=0
+arabesque-1 | Debussy | Arabesque No. 1 | bpm=92 pedal=2 prog=0
+clair-de-lune | Debussy | Clair de Lune | bpm=66 pedal=4.5 prog=0
+songs-my-mother | Dvorak | Songs My Mother Taught Me | bpm=66 prog=40,0,0 vol=110,84,80
+anitras-dance | Grieg | Anitra's Dance | bpm=160 norepeat prog=40,48,41,41,42,45,43 vol=108,88,88,88,96,96,90
+ases-death | Grieg | Ase's Death | bpm=50 prog=48 vol=110,100
+mountain-king | Grieg | In the Hall of the Mountain King | bpm=138 prog=45,43 vol=104,110
+march-of-the-dwarfs | Grieg | March of the Dwarfs | bpm=132 prog=0
+troldhaugen | Grieg | Wedding Day at Troldhaugen | bpm=126 norepeat prog=0
+hallelujah | Handel | Hallelujah Chorus | bpm=96 prog=68,70,56,47,48,48,41,42,52,52,52,52 vol=80,80,84,96,92,88,88,96,110,104,104,108
+thaxted | Holst | Thaxted | bpm=84 prog=60,48 vol=108,92
+entertainer | Joplin | The Entertainer | bpm=80 prog=3
+maple-leaf-rag | Joplin | Maple Leaf Rag | bpm=88 norepeat prog=3
+alla-turca | Mozart | Rondo alla Turca | bpm=124 norepeat prog=0
+dies-irae | Mozart | Dies Irae | bpm=164 appog prog=71,70,56,47,48,48,41,52,52,53,52,19 vol=84,84,88,104,96,92,92,110,108,108,112,84
+nachtmusik | Mozart | Eine kleine Nachtmusik | bpm=138 appog norepeat prog=48,48,48,48 vol=108,96,92,104
+use \new StaffGroup << \new Staff { \violinOne } \new Staff { \violinTwo } \new Staff { \viola } \new Staff { \cello } >>
+gymnopedie-1 | Satie | Gymnopedie No. 1 | bpm=76 pedal=3 prog=0
+moment-musical-3 | Schubert | Moment Musical No. 3 | bpm=84 prog=0
+traumerei | Schumann | Traumerei | bpm=60 prog=0
+liberty-bell | Sousa | The Liberty Bell | bpm=232 norepeat even prog=61,58 vol=100,104
+stars-and-stripes | Sousa | The Stars and Stripes Forever | bpm=236 norepeat even prog=61,58 vol=100,104
+old-french-song | Tchaikovsky | Old French Song | bpm=70 prog=71,24 vol=104,96
+wooden-soldiers | Tchaikovsky | March of the Wooden Soldiers | bpm=132 prog=10
+greensleeves | Traditional | Greensleeves | bpm=84 prog=74,24 vol=108,96
