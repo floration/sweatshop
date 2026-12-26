@@ -37,7 +37,7 @@ ACHIEVEMENTS (set by the client)
 
   API name     ACH_QL_WEEK
   Name         The Right Man
-  Description  Work until Friday, 5 p.m., in Quarter-Life.
+  Description  Work until the very end in Quarter-Life.
 
   API name     ACH_QL_PERFECT
   Name         This Has Never Happened

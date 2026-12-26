@@ -34,6 +34,11 @@ struct QlView : QuadView {
             }
         }
     }
+    // a ball of smoke in the room, thin at its edge. hard: a small solid ball instead
+    void puff(V3 at, float r, u32 c, float thick, int H, bool hard = false) {
+        float X, Y, d; if (!spot(at, X, Y, d)) return; const float R = r * f / d, iz = 1 / d; if (d < .25f || R < .5f) return;
+        for (int y = std::max(0, (int)(Y - R)); y < std::min(H, (int)(Y + R + 1)); y++) for (int x = std::max(0, (int)(X - R)); x < std::min(w, (int)(X + R + 1)); x++) { const float a = (x + .5f - X) / R, b = (y + .5f - Y) / R, q = 1 - a * a - b * b; const size_t i = (size_t)y * w + x; if (q <= 0 || z[i] >= iz) continue; px[i] = hard ? c : mixu(px[i], c, thick * q * (2 - q)); }
+    }
     static u32 lit(u32 c, u32 k) { return std::min((c >> 16 & 255) * (k >> 16 & 255) >> 7, 255u) << 16 | std::min((c >> 8 & 255) * (k >> 8 & 255) >> 7, 255u) << 8 | std::min((c & 255) * (k & 255) >> 7, 255u); }
     // somebody, softened like the walls, and so is the outline. foot: the middle of the lower edge. light: in color, 128 is as bright as the picture itself
     void person(const HvSpr& s, V3 foot, float size, int r0, int r1, u32 light, bool flip) {

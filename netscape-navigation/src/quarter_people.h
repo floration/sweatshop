@@ -25,9 +25,10 @@ static void qlCrab(RmForm& o, V3 p, float size, bool up) {
     o.add(std::max(pEl(p, { 0, -1.06f, -.10f }, { .34f, .16f, .20f }), -.30f - p.z) * size * .8f, QB_MOUTH); o.add(rmTube(m, { .16f, -1.16f, .06f }, { .10f, -1.24f, -.22f }, .05f, .015f) * size * .8f, QB_EYE);
 }
 
-// step: 0 stands, 1 and 2 are the two halves of a run
+// step: 0 stands, 1 and 2 are the two halves of a run, 3 leans back and laughs, with a smoke bomb in the raised left hand
 static PHit qlPerson(const QlLook& K, int who, int step, V3 p) {
-    RmForm o; const float k = K.tall / 1.76f; p = p * (1 / k); if (step) { p.z -= .03f; p = { p.x, p.y * .985f + (p.z - .9f) * .17f, p.z }; }   // running, he leans forward
+    const bool laughs = step == 3; if (laughs) step = 0;
+    RmForm o; const float k = K.tall / 1.76f; p = p * (1 / k); if (laughs) p.y -= std::max(0.f, p.z - .9f) * .13f; if (step) { p.z -= .03f; p = { p.x, p.y * .985f + (p.z - .9f) * .17f, p.z }; }   // running, he leans forward
     const V3 s = { fabsf(p.x), p.y, p.z }; const float run = step == 0 ? 0.f : step == 1 ? 1.f : -1.f; const bool coat = K.wears == QW_COAT;
     // legs and shoes
     for (int i = 0; i < 2; i++) {
@@ -53,10 +54,15 @@ static PHit qlPerson(const QlLook& K, int who, int step, V3 p) {
     }
     // arms. The one with the folder or the crowbar is bent
     for (int i = 0; i < 2; i++) {
-        const float e = i ? 1.f : -1.f, go = -run * e; const bool holds = !i && (K.wears == QW_ARMY || K.wears == QW_RUBBER), gropes = K.hair == QA_GUEST; const V3 a = { e * .205f, .02f, 1.395f }, b = gropes ? V3{ e * .245f, -.17f, 1.27f } : step ? V3{ e * .255f, .02f - .13f * go, 1.13f } : V3{ e * .250f, .05f, 1.12f }, c = gropes ? V3{ e * .170f, -.40f, 1.34f - .10f * i } : step ? V3{ e * .20f, -.10f - .20f * go, 1.12f + .10f * go } : holds ? V3{ e * .19f, -.17f, 1.05f } : V3{ e * .262f, -.02f, .875f };
+        const float e = i ? 1.f : -1.f, go = -run * e; const bool holds = !i && (K.wears == QW_ARMY || K.wears == QW_RUBBER), gropes = K.hair == QA_GUEST; const V3 a = { e * .205f, .02f, 1.395f }, b = laughs && i ? V3{ .43f, -.02f, 1.33f } : gropes ? V3{ e * .245f, -.17f, 1.27f } : step ? V3{ e * .255f, .02f - .13f * go, 1.13f } : V3{ e * .250f, .05f, 1.12f }, c = laughs && i ? V3{ .40f, -.10f, 1.58f } : gropes ? V3{ e * .170f, -.40f, 1.34f - .10f * i } : step ? V3{ e * .20f, -.10f - .20f * go, 1.12f + .10f * go } : holds ? V3{ e * .19f, -.17f, 1.05f } : V3{ e * .262f, -.02f, .875f };
         const float puff = coat || K.wears == QW_SUIT ? .012f : 0; o.add(pSmin(rmTube(p, a, b, .058f + puff, .046f + puff), rmTube(p, b, c, .046f + puff, .036f + puff), .02f), coat || K.wears == QW_SUIT ? QB_COAT : top);
         const V3 w = norm(c - b), h = c + w * .055f; float g = pEl(p, h, { .032f, .036f, .042f }); g = pSmin(g, sdCaps(p, h + w * .02f, h + w * .075f, .022f), .02f); g = pSmin(g, sdCaps(p, h + V3{ -e * .02f, -.01f, .0f }, h + V3{ -e * .034f, -.030f, 0 } + w * .025f, .012f), .01f); o.add(g, K.wears == QW_RUBBER || K.wears == QW_ARMY ? QB_DARK : QB_SKIN); if (K.wears == QW_RUBBER) o.add(rmTube(p, a + V3{ 0, 0, -.06f }, b, .064f, .054f), QB_RUBBER);
-        if (!i && K.wears == QW_SUIT && !step) { const V3 q = p - h; o.add(rmBlock(q, { 0, .01f, -.225f }, { .040f, .205f, .135f }, .012f), QB_CASE); o.add(std::max(hypotf(hypotf(q.y - .01f, (q.z + .090f) * 1.1f) - .055f, q.x) - .011f, -.10f - q.z), QB_CASE); for (float y : { -.11f, .13f }) o.add(rmBlock(q, { 0, y, -.115f }, { .044f, .018f, .022f }, .004f), QB_BADGE); }
+        if (laughs && i) {   // the bomb, with a fuse. Four fingers come from behind it and bend over its top, the thumb is on the side of his head
+            const V3 b0 = h + w * .070f + V3{ 0, -.056f, 0 }; o.add(len(p - b0) - .042f, QB_DARK); o.add(sdCaps(p, b0, b0 + V3{ -.052f, -.012f, .058f }, .007f), QB_CLAW);
+            for (int n = 0; n < 4; n++) { const float x = -.026f + .0215f * n, top_ = n == 0 || n == 3 ? .040f : .048f; const V3 k0 = h + w * .050f + V3{ x, -.004f, 0 }, k1 = b0 + V3{ x, .034f, top_ }, k2 = b0 + V3{ x * .95f, -.012f, top_ + .008f }, k3 = b0 + V3{ x * .85f, -.040f, top_ - .020f }; o.add(std::min(std::min(sdCaps(p, k0, k1, .0115f), sdCaps(p, k1, k2, .0110f)), sdCaps(p, k2, k3, .0100f)), QB_SKIN); }
+            const V3 t1 = b0 + V3{ -.050f, .002f, -.020f }; o.add(std::min(sdCaps(p, h + V3{ -.024f, -.012f, .010f }, t1, .0125f), sdCaps(p, t1, b0 + V3{ -.036f, -.036f, -.002f }, .0110f)), QB_SKIN);
+        }
+        if (!i && K.wears == QW_SUIT) { const V3 q = p - h; o.add(rmBlock(q, { 0, .01f, -.225f }, { .040f, .205f, .135f }, .012f), QB_CASE); o.add(std::max(hypotf(hypotf(q.y - .01f, (q.z + .090f) * 1.1f) - .055f, q.x) - .011f, -.10f - q.z), QB_CASE); for (float y : { -.11f, .13f }) o.add(rmBlock(q, { 0, y, -.115f }, { .044f, .018f, .022f }, .004f), QB_BADGE); }
         if (holds && K.wears == QW_ARMY) o.add(rmBlock(p, h + V3{ .075f, -.012f, .075f }, { .110f, .012f, .145f }, .004f), QB_FOLDER);
         if (holds && K.wears == QW_RUBBER) { const V3 t = h + V3{ -.02f, -.10f, .38f }, l = h + V3{ .006f, .03f, -.14f }; o.add(sdCaps(p, l, t, .019f), QB_RED); o.add(pSmin(sdCaps(p, t, t + V3{ -.004f, -.055f, .050f }, .019f), rmTube(p, t + V3{ -.004f, -.055f, .050f }, t + V3{ -.01f, -.155f, .010f }, .019f, .009f), .015f), QB_METAL); }   // the crowbar
     }
@@ -65,6 +71,7 @@ static PHit qlPerson(const QlLook& K, int who, int step, V3 p) {
     float h = pEl(q, { 0, .10f, .22f }, { .72f, .84f, .82f }); h = pSmin(h, pEl(q, { 0, -.16f, -.46f }, { .54f, .60f, .52f }), .25f); h = pSmin(h, rmTube(q, { 0, -.74f, .12f }, { 0, -.98f, -.16f }, .10f, .15f), .09f); h = pSmin(h, pEl(m, { .74f, .10f, .02f }, { .09f, .16f, .23f }), .05f); o.add(h * S, QB_SKIN);
     for (float x : { -.27f, .27f }) { o.add(pEl(q, { x, -.63f, .13f }, { .13f, .10f, .085f }) * S, QB_EYE); o.add((len(q - V3{ x, -.725f, .13f }) - .050f) * S, QB_DARK); o.add(sdCaps(q, { x * .5f, -.76f, .33f }, { x * 1.5f, -.67f, .32f }, .045f) * S, QB_HAIR); }
     o.add(sdCaps(m, { 0, -.765f, -.50f }, { .18f, -.715f, -.50f }, .036f) * S, QB_MOUTH);
+    if (laughs) { o.add(pEl(q, { 0, -.735f, -.53f }, { .22f, .11f, .17f }) * S, QB_MOUTH); o.add(sdCaps(m, { 0, -.835f, -.415f }, { .13f, -.80f, -.42f }, .036f) * S, QB_EYE); }   // wide open, with teeth
     if (K.glasses) for (float x : { -.28f, .28f }) { const V3 e = q - V3{ x, -.80f, .13f }; o.add((hypotf(hypotf(e.x, e.z) - .22f, e.y) - .038f) * S, QB_FRAME); o.add(sdCaps(m, { .50f, -.78f, .14f }, { .74f, .06f, .14f }, .03f) * S, QB_FRAME); }
     if (K.glasses) o.add(sdCaps(q, { -.07f, -.84f, .15f }, { .07f, -.84f, .15f }, .03f) * S, QB_FRAME);
     if (K.mustache) o.add(sdCaps(m, { .04f, -.80f, -.34f }, { .26f, -.70f, -.42f }, .075f) * S, QB_HAIR);

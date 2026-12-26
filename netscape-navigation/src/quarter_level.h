@@ -17,7 +17,7 @@ struct QlLevel : QuadWorld {
     static constexpr float TRAM_FROM = -53, HALF = 1.2f, SIT_X = 5.4f, SIT_Y = 24.0f, EYE_UP = 1.50f, EYE_SIT = 1.18f, HEAL_Y = 12.9f, POWER_Y = 17.7f;   // HEAL, POWER: the boxes on the east wall of corridor A
     struct Hole { char side; float a, b, z0, z1; };          // side: n, s, e or w; from a to b along the wall
     struct Slide { size_t q0, q1, ob; float x, y, how = 0; V3 way; std::vector<V3> was; }; std::vector<Slide> doors;
-    std::vector<V2> off; std::vector<std::vector<u32>> map; QlDetail detail; QlLight sun; u32 hall[21] = {};   // for every quad: where its texture begins, and the light on it. hall: how bright it is along corridor B
+    std::vector<V2> off; std::vector<std::vector<u32>> map; QlDetail detail; QlLight sun; u32 hall[21] = {}, hallA[21] = {};   // for every quad: where its texture begins, and the light on it. hall, hallA: how bright it is along the corridors, every half meter
     size_t tram0 = 0, tram1 = 0; std::vector<V3> tramWas; std::vector<size_t> safe, burnt; std::atomic<int> done{ 0 }; const int all = QX_ALL + 3;
 
     // ---- what rooms are made of
@@ -143,8 +143,9 @@ struct QlLevel : QuadWorld {
 
     // the light on somebody who stands there, 0x808080 is as bright as the picture itself
     u32 light(float x, float y) const { const C4 c = sun.full({ x, y, 1.1f }, { 0, 0, 1 }, 4); auto q = [](float v) { return std::max(.24f, v * .85f + .10f); }; return QlLight::pack({ q(c.r), q(c.g), q(c.b), 1 }); }
+    u32 lightNear(float x, float y) const { return y > 19.9f ? hall[clampv((int)(x * 2 + .5f), 0, 20)] : y > 9.6f ? hallA[clampv((int)((y - 9.8f) * 2 + .5f), 0, 20)] : light(x, y); }   // the same, but quick
     void make(const QlSigns& W) {
-        tex.resize(QX_ALL); pRows(QX_ALL, [&](int t) { qxMake(tex[t], t, W); ++done; }); detail.make(); build(); ++done; sun.boxes = boxes; map.resize(quads.size()); pRows((int)quads.size(), [&](int i) { sun.bake(quads[i], map[i]); }); for (int i = 0; i <= 20; i++) hall[i] = light(i * .5f, 21.2f); done += 2;
+        tex.resize(QX_ALL); pRows(QX_ALL, [&](int t) { qxMake(tex[t], t, W); ++done; }); detail.make(); build(); ++done; sun.boxes = boxes; map.resize(quads.size()); pRows((int)quads.size(), [&](int i) { sun.bake(quads[i], map[i]); }); for (int i = 0; i <= 20; i++) { hall[i] = light(i * .5f, 21.2f); hallA[i] = light(0, 9.8f + i * .5f); } done += 2;
     }
 
     // ---- what changes

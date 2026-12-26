@@ -17,7 +17,7 @@
     A(ACH_APPLE_17,       "apple",   0, "17",   "Slow Food",              "Finish a game of Apple Eater with 17 points.") \
     A(ACH_APPLE_153,      "apple",   0, "153",  "Fast Food",              "Finish a game of Apple Eater with 153 points.") \
     A(ACH_APPLE_49,       "apple",   0, "49",   "No Thank You, I'm Full", "Finish a game of Apple Eater with exactly 49 points.") \
-    A(ACH_QL_WEEK,        "quarter", 0, "FRI",  "The Right Man",          "Work until Friday, 5 p.m., in Quarter-Life.") \
+    A(ACH_QL_WEEK,        "quarter", 0, "FRI",  "The Right Man",          "Work until the very end in Quarter-Life.") \
     A(ACH_QL_PERFECT,     "quarter", 0, "100%", "This Has Never Happened", "Do every form of a day in Quarter-Life without a mistake.") \
     A(ACH_QL_NAP,         "quarter", 0, "Zzz",  "Present",                "Sleep through a whole day in Quarter-Life without touching a form.") \
     A(ACH_QL_SUIT,        "quarter", 0, "SUIT", "He Was Thin",            "See the man in the blue suit in Quarter-Life. Clean glasses help.")
