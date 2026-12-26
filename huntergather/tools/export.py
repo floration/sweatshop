@@ -52,9 +52,27 @@ def occl(tree, P, N, dist, rays=28):
             if s is not None: h += 1 - s / dist
         out[k] = 1 - h / rays
     return out
+def occl_clean(tree, P, N, dist, pos, tri):
+    """the same for bodies. A corner that lies inside another part (the face under an eye, the chin in the beard) sees nothing and would smear a dark patch over the
+    skin around it, so it takes the light of its neighbors instead; then everything is smoothed a little. pos: which corners are in the same place, tri: the triangles between those places"""
+    o = occl(tree, P, N, dist, 48); D = DIRS[:48]; up = np.where(np.abs(N[:, 2:]) > .9, [[1., 0, 0]], [[0, 0, 1.]]); t = np.cross(up, N); t /= np.maximum(np.linalg.norm(t, axis=1), 1e-9)[:, None]; b = np.cross(N, t); inside = np.zeros(len(P), bool)
+    for k in range(len(P)):
+        p = Vector(P[k] + N[k] * .002); q = (D[::3, :1] * t[k] + D[::3, 1:2] * b[k] + D[::3, 2:] * N[k]).tolist(); back = 0
+        for r in q: h = tree.ray_cast(p, r, .8); back += h[1] is not None and h[1].dot(Vector(r)) > 0
+        inside[k] = back > .6 * len(q)
+    n = int(tri.max()) + 1; e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); e = np.unique(e, axis=0); e = e[e[:, 0] != e[:, 1]]
+    good = np.bincount(pos, ~inside, n); v = np.bincount(pos, o * ~inside, n) / np.maximum(good, 1); ok = good > 0
+    for _ in range(60):
+        if ok.all(): break
+        w = np.bincount(e[:, 0], ok[e[:, 1]], n); s = np.bincount(e[:, 0], v[e[:, 1]] * ok[e[:, 1]], n); new = ~ok & (w > 0)
+        if not new.any(): break
+        v[new] = s[new] / w[new]; ok |= new
+    v[~ok] = 1; w = np.bincount(e[:, 0], None, n); has = w > 0
+    for _ in range(3): s = np.bincount(e[:, 0], v[e[:, 1]], n); v[has] = v[has] * .5 + s[has] / w[has] * .5
+    print('PACK   of %d corners %d are inside something' % (len(P), inside.sum())); return v
 MODELS = {}; SOLID = {}
 def is_mask(q): return (q.min(1) < 5e-4) & (q.max(1) > .3)
-def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1.):
+def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., body=False):
     st.B = W.Bag()
     if scale != 1: st.B.push(S(scale))
     fn(); B = st.B; ob = W.ORIG['mesh'](name); me = ob.data; cc = np.array(B.c); lib = np.array([C[k] for k in W.KEYS]); u, inv = np.unique(np.round(cc[:, :3], 6), axis=0, return_inverse=True); kk = [W.KEYS[int(np.argmin(np.abs(lib - q).sum(1)))] for q in u]
@@ -75,7 +93,8 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1.):
     if stand: lo = a['p'].min(0); hi = a['p'].max(0); off = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]); a['p'] = a['p'] - off; tree = bvh_of(a['p'][a['m'][:, 1] < 2], ground)
     # same corners share one vertex, in the order they are first used
     pk = np.round(np.concatenate([a['p'] * 4096, a['n'] * 100, a['uv'] * 2048, a['c'] * 1020, a['m']], 1)).astype(np.int64); _, first, iv = np.unique(pk, axis=0, return_index=True, return_inverse=True); iv = iv.ravel(); order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order)); idx = rank[iv]; f = first[order]; p, n, uvv, c, m = (a[k][f] for k in ('p', 'n', 'uv', 'c', 'm'))
-    n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; pn = np.round(np.concatenate([p * 512, n * 16], 1)).astype(int); _, fi, ii = np.unique(pn, axis=0, return_index=True, return_inverse=True); o = occl(tree, p[fi], n[fi], ao, 24)[ii.ravel()] if ao else np.ones(len(p))
+    n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; pn = np.round(np.concatenate([p * 512, n * 16], 1)).astype(int); _, fi, ii = np.unique(pn, axis=0, return_index=True, return_inverse=True); o = occl(tree, p[fi], n[fi], ao, 24)[ii.ravel()] if ao and not body else np.ones(len(p))
+    if body: _, pi_ = np.unique(np.round(p * 4096).astype(int), axis=0, return_inverse=True); pi_ = pi_.ravel(); o = occl_clean(tree, p[fi], n[fi], ao, pi_[fi], pi_[idx.reshape(-1, 3)])[pi_]
     v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['uv'] = uvv; v['c'][:, :3] = np.round(enc(c) * 255); v['c'][:, 3] = np.where(is_mask(c), 0, 255) if name.startswith('f_') else 255;v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
     lo = g.min(0); hi = g.max(0); ctr = (lo + hi) / 2; assert len(p) < 65536, name; MODELS[name] = dict(v=v, i=idx.astype(np.uint16), b=(*ctr, float(np.linalg.norm(g - ctr, axis=1).max()), *lo, *hi)); bpy.data.objects.remove(ob); cob and bpy.data.objects.remove(cob); print('PACK model %-12s %6d vertices %6d triangles' % (name, len(p), len(idx) // 3))
 
@@ -297,19 +316,19 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             with at(R(58), T(.335, 0, .56)): ball((0, 0, 0), (.075, .125, .110), C['bag'], 20); tube([(.0 + .066 * math.cos(q), .108 * math.sin(q), .078) for q in np.linspace(0, 2 * pi, 21)], .017, C['wood2'], 8); [ball((x, y, .095), (.040, .048, .016), C[c], 14) for x, y, c in ((.018, -.045, 'skips'), (-.012, .035, 'rock'))]
         if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
         if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
-    def capsule(z0, r0, z1, r1, c, n=24):  # one skin from the lower ball to the upper one, so nothing shows at the joints
-        a = np.linspace(-pi / 2, 0, 6); b = np.linspace(0, pi / 2, 6); lathe([(max(.003, r0 * math.cos(q)), z0 + r0 * math.sin(q)) for q in a] + [(max(.003, r1 * math.cos(q)), z1 + r1 * math.sin(q)) for q in b], C[c], n)
+    def capsule(z0, r0, z1, r1, c, n=40):  # one skin from the lower ball to the upper one, so nothing shows at the joints
+        a = np.linspace(-pi / 2, 0, 11); b = np.linspace(0, pi / 2, 11); lathe([(max(.003, r0 * math.cos(q)), z0 + r0 * math.sin(q)) for q in a] + [(max(.003, r1 * math.cos(q)), z1 + r1 * math.sin(q)) for q in b], C[c], n)
     def thigh(): capsule(-.27, .106, 0, .124, pants)
     def shin():
         capsule(-.14, .100, 0, .105, pants); lathe([(.02, -.290), (.060, -.283), (.090, -.262), (.106, -.232), (.114, -.200), (.119, -.115), (.124, -.105), (.122, -.085), (.106, -.080), (.04, -.082)], C[boot], 24)
     def foot(): ball((0, -.045, -.015), (.112, .178, .078), C[boot], 26); ball((0, 0, 0), (.108, .104, .085), C[boot], 22); ball((0, -.043, -.063), (.100, .162, .032), C['black'], 26)      # turns round the ankle, .225 below the knee
     def uarm(): capsule(-.21, .080, 0, .098, coat)
-    def fore(): capsule(-.15, .073, 0, .0795, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
+    def fore(): capsule(-.15, .073, 0, .0735, coat); lathe([(.03, -.192), (.080, -.190), (.086, -.182), (.085, -.156), (.076, -.150), (.03, -.150)], C[coat], 30)
     def farmR():  # a fist: the pole goes through at (.028, y, -.29), thumb in front (-y), palm toward the body (+x)
         fore(); Hd.put('fist', skin)
     def farmL():  # open and relaxed, palm toward the body (-x), thumb in front
         fore(); Hd.put('relaxed', skin)
-    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('foot', foot), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5)
+    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('foot', foot), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5, body=True)
 def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
 def grid_apron(col='apron'):
     def f(u, v): a = math.radians(-52 + 104 * u) - pi / 2; z = .44 + .66 * v; r = np.interp(z, [.40, .56, .8, .98, 1.12], [.322, .327, .275, .243, .224]) + .004; k = 1 if z < .84 else .55; a = -pi / 2 + (a + pi / 2) * k; return (r * math.cos(a), r * math.sin(a), z)
