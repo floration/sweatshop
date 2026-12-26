@@ -4,6 +4,7 @@ layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(locatio
 layout(location = 0) out vec4 o;
 #include "turf.glsl"
 #include "bump.glsl"
+#include "shore.glsl"
 vec2 at;      // where the pictures are looked up: under water the ripples push them around
 vec3 T(int l, float s) { return texture(tex, vec3(at / s, float(l))).rgb; }
 float S(float a, float b, float x) { return smoothstep(0.0, 1.0, (x - a) / (b - a)); }
@@ -11,7 +12,7 @@ float S(float a, float b, float x) { return smoothstep(0.0, 1.0, (x - a) / (b - 
 vec3 litter(vec2 p, float size, float much) { vec2 c = floor(p), f = p - c - 0.5; float r = h21(c + 3.0), a = r * 6.28; f -= (vec2(h21(c + 9.0), h21(c + 14.0)) - 0.5) * 0.5; f = vec2(f.x * cos(a) - f.y * sin(a), f.x * sin(a) + f.y * cos(a)); f /= size; f.y += 0.14 * f.x * f.x - 0.05; float w = (fwidth(p.x) + fwidth(p.y)) * 0.9 / size, half_ = 0.55 * (1.0 - f.x * f.x) * (1.0 - 0.35 * f.x), d = abs(f.y) - half_; return vec3(smoothstep(w, -w, d) * step(abs(f.x), 1.0) * step(h21(c + 21.0), much), r, 1.0 - 0.38 * smoothstep(0.05 + w, 0.0, abs(f.y)) * smoothstep(0.6, 0.1, w) - 0.22 * step(0.0, f.y)); }
 void main() {
     float lu, nz, y = vP.y, deep = isAt(REEF) || isAt(DESERT) ? 0.0 : smoothstep(0.0, 0.5, WL - y), far = length(vP - u.cam.xyz), out_ = 1.0 - island(vP), grass; at = vP.xz + ripple(vP.xz) * 0.11 * deep; vec3 g = turf(at, out_, lu, nz); float wob = (lu - 0.22) * -1.1; vec4 se = u.seas * out_; lu = dot(g, vec3(0.21, 0.72, 0.07));
-    vec3 s = T(L_SAND, 2.1); s = mix(s, vec3(0.43, 0.25, 0.09), S(-0.14, -0.27, y)); float lap = y + (nz - 0.5) * 0.12 + 0.018 * sin(u.cam.w * 0.9 + vP.x * 0.35); s = mix(s, vec3(0.90, 0.96, 0.90), S(-0.325, -0.30, lap) * S(-0.245, -0.275, lap) * 0.9);
+    vec3 s = T(L_SAND, 2.1); vec3 sh_ = vec3(0); if (isAt(REEF) || isAt(DESERT) || isAt(CITY)) s = mix(s, vec3(0.43, 0.25, 0.09), S(-0.14, -0.27, y)); else { if (y < 0.2) sh_ = shore(vP.xz, WL - y); s *= mix(vec3(1), vec3(0.70, 0.62, 0.52), sh_.z); s = mix(s, vec3(0.43, 0.25, 0.09), 0.80 * smoothstep(0.0, 0.7, WL - y)); s *= mix(vec3(1), vec3(0.86, 0.98, 0.95), sh_.y); }
     // every far place has its own idea of grass, sand, path and soil
     vec3 pa = T(L_PATH, 2.3), so = T(L_SOIL, 1.3), hot = vec3(0); float crust = 0.0;
     if (isAt(DESERT)) { float bend = fb(vP.xz * 0.16) * 9.0, r = sin((vP.x * 0.55 + vP.z * 0.95) * 5.2 + bend * 2.2), big = vn(vP.xz * 0.09 + 3.0); s = mix(s, T(L_SAND, 5.7), 0.4) * mix(vec3(1.02, 0.86, 0.62), vec3(1.06, 0.98, 0.84), big); s *= 1.0 + 0.085 * r * smoothstep(40.0, 12.0, far) * smoothstep(0.25, 0.6, vn(vP.xz * 0.2 + 17.0)); pa = mix(pa, s, 0.35) * vec3(1.0, 0.86, 0.72); so = mix(texture(tex, vec3(vP.xz / 2.4, 13.0)).rgb * vec3(0.95, 0.70, 0.43), s, 0.25 + 0.6 * smoothstep(0.45, 0.62, nz)); g *= vec3(1.12, 1.0, 0.72); }
@@ -29,8 +30,10 @@ void main() {
     // snow: thick on grass, trodden thin on the path, none where the sea reaches
     vec3 n = normalize(vN); float trod = max(S(-0.10, 0.10, vF.x + wob * 0.6), 0.6 * S(-0.05, 0.1, vF.z)), sn = se.w * S(-0.12, 0.12, y + (nz - 0.5) * 0.18) * smoothstep(0.55, 0.8, n.y) * (1.0 - trod * smoothstep(0.30, 0.62, nz + lu * 0.35) * 0.85); vec3 snow = vec3(0.55, 0.61, 0.69) * (0.86 + 0.20 * vn(vP.xz * 0.7) + 0.10 * vn(vP.xz * 5.0) + 0.06 * vn(vP.xz * 23.0)); c = mix(c, snow, clamp(sn, 0.0, 1.0) * 0.96);
     float wet = u.wx.z * (1.0 - clamp(sn, 0.0, 1.0)), hard = 1.0 - grass, pud = wet * hard * smoothstep(0.50, 0.62, vn(vP.xz * 0.8 + 11.0)) * S(0.16, 0.24, y); c *= 1.0 - 0.34 * wet - 0.18 * pud; if (u.wx.x > 0.05 && far < 22.0) c += rings(vP.xz, u.cam.w) * u.wx.x * 0.10 * hard * u.skyC.w;
-    float rough = hard * (1.0 - pud) * (1.0 - deep) * smoothstep(17.0, 7.0, far); vec3 nb = bump(n, vP, dot(c, vec3(0.3, 0.6, 0.1)), 0.042 * rough * mix(1.0, 0.09, S(-0.1, 0.1, vF.y)));      // stones and grains that the light catches, out of the painted picture
+    float rough = hard * (1.0 - pud) * (1.0 - deep) * (1.0 - 0.8 * sh_.y) * smoothstep(17.0, 7.0, far); vec3 nb = bump(n, vP, dot(c, vec3(0.3, 0.6, 0.1)), 0.042 * rough * mix(1.0, 0.09, S(-0.1, 0.1, vF.y)));      // stones and grains that the light catches, out of the painted picture
+    c = mix(c, vec3(0.90, 0.96, 0.92), sh_.x * S(-0.03, 0.06, vF.y + wob) * (1.0 - S(-0.03, 0.06, vF.z + wob)));      // foam on the sand
     vec3 L = lit(c, nb, vP, vF.w, wet * hard * 0.30 + pud * 0.40, 0.0, shadow(vP, n)); if (deep > 0.0 && far < 45.0) L += c * u.sunC.rgb * caustic(vP.xz * 1.5) * deep * smoothstep(45.0, 20.0, far) * 0.55 * (1.0 - 0.8 * u.skyA.w);
-    if (pud > 0.01) { vec3 v = normalize(u.cam.xyz - vP); vec2 r = ripple(vP.xz * 2.0); float up = clamp(v.y + r.x * 0.10, 0.0, 1.0); vec3 s = mix(u.skyA.rgb, u.skyB.rgb, up * 1.2) * (0.80 + 0.35 * texture(fx, vec3((v.xz * 0.8 + vP.xz * 0.05) + r * 0.03, 1.0)).g); L = mix(L, s * s * 0.75, pud * (0.10 + 0.55 * pow(1.0 - up, 2.0))); }      // the sky in the puddles if (isAt(VOLCANO)) { float lava = S(-0.02, 0.05, vF.z + wob); L = mix(L, hot * (0.9 + 0.1 * sin(u.cam.w * 1.7 + vP.x)), lava * mix(1.0, 0.75, crust)); L += vec3(0.60, 0.15, 0.01) * c * 5.0 * S(-0.75, 0.0, vF.z) * (1.0 - lava); }
+    if (pud > 0.01) { vec3 v = normalize(u.cam.xyz - vP); vec2 r = ripple(vP.xz * 2.0); float up = clamp(v.y + r.x * 0.10, 0.0, 1.0); vec3 s = mix(u.skyA.rgb, u.skyB.rgb, up * 1.2) * (0.80 + 0.35 * texture(fx, vec3((v.xz * 0.8 + vP.xz * 0.05) + r * 0.03, 1.0)).g); L = mix(L, s * s * 0.75, pud * (0.10 + 0.55 * pow(1.0 - up, 2.0))); }      // the sky in the puddles
+    if (isAt(VOLCANO)) { float lava = S(-0.02, 0.05, vF.z + wob); L = mix(L, hot * (0.9 + 0.1 * sin(u.cam.w * 1.7 + vP.x)), lava * mix(1.0, 0.75, crust)); L += vec3(0.60, 0.15, 0.01) * c * 5.0 * S(-0.75, 0.0, vF.z) * (1.0 - lava); }
     o = vec4(tone(haze(L, vP)), 1);
 }
