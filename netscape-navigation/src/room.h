@@ -78,7 +78,7 @@ struct RoomWin : Win {
     int lightAt(float a, float b) const { const float d = hypotf(a - g->x, b - g->y); return std::max(20, (int)view.dimmed(g->L->light(a, b), d)); }
     void chair() {
         const float x = RoomLevel::CHAIR_X, y = RoomLevel::CHAIR_Y; int dir = (int)roundf((atan2f(g->y - y, g->x - x) - (RoomLevel::CHAIR_YAW - PI_ / 2)) / (PI_ / 4) + 64) & 7; const bool flip = dir > 4; if (flip) dir = 8 - dir;
-        view.sprite(art->chair[dir], { x, y, -.06f * RmArt::CHAIR }, RmArt::CHAIR, 0, VLH, lightAt(x, y), flip);
+        view.sprite(art->chair[dir], { x, y, -.08f * RmArt::CHAIR }, RmArt::CHAIR, 0, VLH, lightAt(x, y), flip);
     }
     void world() {                                           // what one sees, onto the upper part of the small picture
         RoomLevel& L = *g->L; const float walk = std::min(1.f, g->pace / 4), sway = sinf(g->bob * TAU); for (size_t i : L.coffee) L.quads[i].tex = RT_COFFEE + (int)(g->clock * 5) % 4;

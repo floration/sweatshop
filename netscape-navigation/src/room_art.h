@@ -10,6 +10,9 @@ enum { MM_PLASTIC, MM_ARM, MM_TEE, MM_JEANS, MM_SOCK, MM_SHOE, MM_SOLE, MM_ROCK,
 
 struct RmForm { PHit o = { 9, 0 }; void add(float d, int m) { if (d < o.d) o = { d, m }; } };   // the nearest part so far
 static float rmBlock(V3 p, V3 c, V3 h, float r) { return sdBox(p - c, h - V3{ r, r, r }) - r; }
+static float rmFlat(float x, float y, float hx, float hy, float r) {   // a rectangle with round corners, hx and hy from its middle to its edges
+    const float a = fabsf(x) - hx + r, b = fabsf(y) - hy + r; return hypotf(std::max(a, 0.f), std::max(b, 0.f)) + std::min(std::max(a, b), 0.f) - r;
+}
 static float rmTube(V3 p, V3 a, V3 b, float r0, float r1) {   // from a to b, r0 thick at a and r1 at b
     const V3 d = b - a; const float t = sat(dot(p - a, d) / dot(d, d)); return (len(p - a - d * t) - mixf(r0, r1, t)) * .95f;
 }
@@ -20,23 +23,36 @@ static V3 rmLean(V3 p, V3 at, float side, float ahead) {
 
 // ------------------------------------------------------------------ the chair: one piece of white plastic, as there are a billion of
 static PHit rmChair(V3 p) {
-    RmForm f; const V3 s = { fabsf(p.x), p.y, p.z };
-    // the seat, hollow in the middle, with a rounded lip in front
-    const float dip = .022f * (1 - sat(hypotf(p.x, p.y) / .24f)); f.add(rmBlock({ p.x, p.y, p.z + dip }, { 0, -.02f, .43f }, { .245f, .235f, .014f }, .012f) * .9f, MM_PLASTIC);
-    f.add(sdCaps(s, { 0, -.25f, .417f }, { .22f, -.25f, .417f }, .021f), MM_PLASTIC);
-    // four legs that stand a little apart
-    f.add(rmTube(s, { .235f, -.23f, .42f }, { .285f, -.28f, .02f }, .030f, .022f), MM_PLASTIC); f.add(rmTube(s, { .225f, .20f, .42f }, { .265f, .30f, .02f }, .030f, .022f), MM_PLASTIC);
-    // the back: bent, round on top, with slots
+    // Pressed in one go: thin walls everywhere, and nothing is a tube. After a photo from goochie
+    const V3 s = { fabsf(p.x), p.y, p.z }; float all = 9;
+    // the seat: round corners, a hollow in the middle, and a skirt below its edge that gets deeper toward the legs
     {
-        const V3 q = rmLean(s, { 0, .21f, .44f }, 0, -.15f); const float bent = q.y - .21f + .30f * q.x * q.x, top = .885f - 1.1f * q.x * q.x;
-        float d = std::max(std::max(fabsf(bent) - .012f, q.x - .235f), std::max(.40f - q.z, q.z - top));
-        const float bar = fabsf(fractf(q.x / .066f + .5f) - .5f) * .066f, slot = std::max(std::max(bar - .013f, fabsf(q.z - .66f) - .12f), q.x - .17f); d = std::max(d, -slot);
-        f.add(d * .8f, MM_PLASTIC); f.add(sdCaps(q, { .225f, .195f, .42f }, { .225f, .195f, .82f }, .019f), MM_PLASTIC);
+        const float o = rmFlat(s.x, s.y + .02f, .252f, .238f, .085f), dip = .020f * (1 - sat(hypotf(p.x, p.y) / .24f)), low = .392f - .040f * smooth(.06f, .24f, std::max(s.x, fabsf(s.y + .02f)));
+        all = std::min(rmFlat(std::max(o, -.2f) + .2f, s.z + dip - .431f, .2f, .010f, .008f) * .9f, std::max(fabsf(o + .007f) - .007f, std::max(low - s.z, s.z - .432f)));
     }
-    // the arms
-    const V3 A[] = { { .235f, .225f, .655f }, { .285f, .11f, .645f }, { .290f, -.19f, .640f }, { .245f, -.235f, .42f } };
-    for (int i = 0; i < 3; i++) f.add(sdCaps(s, A[i], A[i + 1], .024f), MM_PLASTIC);
-    return f.o;
+    // the legs: an angle of two plates, wide at the seat and narrow at the floor. The front ones go on up to the arms
+    auto leg = [&](float cx, float cy, float front, float wx, float wy, float top) {
+        const float a = cx - s.x, b = front * (s.y - cy), d = pSmin(rmFlat(a - wx / 2, b - .007f, wx / 2, .007f, .006f), rmFlat(a - .007f, b - wy / 2, .007f, wy / 2, .006f), .012f); return std::max(d, std::max(-s.z, s.z - top)) * .9f;
+    };
+    const float up = s.z / .64f, w = mixf(.036f, .088f, smooth(.0f, .40f, s.z)), over = smooth(.40f, .50f, s.z);
+    all = pSmin(all, leg(mixf(.312f, .296f, up), mixf(-.300f, -.236f, up), 1, mixf(w, .040f, over), mixf(w, .070f, over), .650f), .012f);
+    all = pSmin(all, leg(mixf(.292f, .246f, s.z / .43f), mixf(.335f, .222f, s.z / .43f), -1, w * .85f, w * .95f, .432f), .012f);
+    // the back: a round fan that is bent around whoever sits there. Five ribs that spread toward the top, and a broad rim
+    {
+        const V3 q = rmLean(s, { 0, .21f, .44f }, 0, -.15f); const float bent = q.y - .21f + 1.25f * q.x * q.x, wide = q.z > .62f ? .270f : mixf(.215f, .270f, smooth(.42f, .62f, q.z));
+        const float o = (hypotf(q.x / wide, std::max(0.f, q.z - .62f) / .285f) - 1) * wide, foot = .425f - q.z, fan = mixf(.120f, .262f, smooth(.42f, .90f, q.z)), rib = fabsf(fractf(q.x / fan * 3) - .5f) * fan / 3;
+        const float slot = std::max(std::max(rib - .155f * fan * .5f, .495f - q.z), o + .046f); float d = std::max(std::max(fabsf(bent) - .007f, std::max(o, foot)), -slot);
+        d = std::min(d, std::max(rmFlat(bent, o + .020f, .013f, .022f, .010f), foot)); all = pSmin(all, d * .62f, .008f);
+    }
+    // the arms: flat bands that run out of the rim, forward, and over the edge into the front legs
+    static const std::vector<V3> A = [] {
+        std::vector<V3> o; const V3 a = { .200f, .212f, .800f }, b = { .290f, .125f, .655f }, c = { .290f, -.03f, .652f }, d = { .294f, -.13f, .650f }, e = { .264f, -.204f, .645f };
+        for (int i = 0; i <= 8; i++) { const float t = i / 8.f, r = 1 - t; o.push_back(a * (r * r) + b * (2 * r * t) + c * (t * t)); }
+        for (int i = 1; i <= 4; i++) { const float t = i / 4.f, r = 1 - t; o.push_back(c * (r * r) + d * (2 * r * t) + e * (t * t)); }
+        return o;
+    }();
+    float arm = 9; for (size_t i = 0; i + 1 < A.size(); i++) { const V3 a = s - A[i], b = A[i + 1] - A[i], v = a - b * sat(dot(a, b) / dot(b, b)), over = norm(hvCross(norm(hvCross(b, { 0, 0, 1 })), b)); const float high = dot(v, over); arm = std::min(arm, rmFlat(len(v - over * high), high, .034f, .011f, .009f)); }   // over: straight up from the band, also where it climbs
+    return { pSmin(all, arm * .85f, .016f), MM_PLASTIC };
 }
 
 // ------------------------------------------------------------------ his face
@@ -115,7 +131,7 @@ static float rmWear(int m, V3 p) { return m == MM_JEANS ? 1 - .35f * smooth(.32f
 static HvSkin rmSkin(int m, V3 p, V3 n, const RmWords* W, float heat) {   // heat: how red the face is
     const float g = bNoise(p.x * 14, p.y * 14 + p.z * 11, 242);
     switch (m) {
-    case MM_PLASTIC: { const float dirt = pfbm(p.x * 9 + 40, (p.y + p.z) * 9 + 40, 4096, 4096, 251, 3); return { mixc(hex(0xF4F2EC), hex(0xB8AE98), .7f * smooth(.50f, .75f, dirt) + .3f * smooth(.10f, .0f, p.z)), 26, .30f, .06f }; }
+    case MM_PLASTIC: { const float dirt = pfbm(p.x * 9 + 40, (p.y + p.z) * 9 + 40, 4096, 4096, 251, 3); return { mixc(hex(0xF0F3F2), hex(0xC4C2B4), .30f * smooth(.45f, .80f, dirt) + .3f * smooth(.10f, .0f, p.z)), 34, .34f, .06f }; }
     case MM_ARM: return { mixc(hex(0xF0B890), hex(0xD89068), .5f * bNoise(p.x * 40, p.y * 40 + p.z * 30, 246)), 14, .10f, 0 };
     case MM_TEE: { const float a = bNoise(p.x * 18, p.z * 26 + p.y * 8, 243); return { mulc(mixc(hex(0x2C7828), hex(0x50A840), .3f + .5f * a), .85f + .25f * g), 5, .03f, 0 }; }   // green, like somebody else's armor
     case MM_JEANS: { const float a = bNoise(p.x * 60, (p.z + p.y) * 60, 244), b = bNoise(p.x * 9, (p.z + p.y) * 9, 245); return { mulc(mixc(hex(0x283C70), hex(0x6C88B8), .25f + .5f * b), .8f + .35f * a), 5, .02f, 0 }; }
@@ -236,13 +252,13 @@ struct RmTitle {
 
 // ------------------------------------------------------------------ all of it
 struct RmArt {
-    static const int DIRS = 5, HEAT = 5, LOOKS = 3; static constexpr float CHAIR = 1.05f;   // CHAIR: how many meters its picture is wide
+    static const int DIRS = 5, HEAT = 5, LOOKS = 3; static constexpr float CHAIR = 1.12f;  // CHAIR: how many meters its picture is wide
     int w, h; float k; int bar, strip; RmWords words; RoomLevel room; BShot title, panel; HvSpr chair[DIRS], face_[HEAT][LOOKS], grin[HEAT], envelope;
     std::atomic<int> done{ 0 }; int all; std::atomic<bool> ok{ false }; double ms = 0;
     RmArt(int W, int H, int strip_) : w(W), h(H), k(H / 200.f), strip(strip_) { bar = (int)ceilf(34 * k); all = h + room.all + DIRS + HEAT * (LOOKS + 1) + 1; }
     HvSpr shot(int n, const std::function<PHit(V3)>& map, V3 from, V3 mid, float size, int fine = 2, float heat = 0) { const RmWords* q = &words; HvSpr s = hvSprite(n, map, from, { 0, 0, 1 }, mid, size, [q, heat](int m, V3 p, V3 nn) { return rmSkin(m, p, nn, q, heat); }, fine); ++done; return s; }
     void pictures() {
-        for (int d = 0; d < DIRS; d++) { const float a = d * PI_ / 4; chair[d] = shot(112, [](V3 p) { return rmChair(p); }, { sinf(a), -cosf(a), .22f }, { 0, 0, CHAIR * .44f }, CHAIR, 3); }
+        for (int d = 0; d < DIRS; d++) { const float a = d * PI_ / 4; chair[d] = shot(112, [](V3 p) { return rmChair(p); }, { sinf(a), -cosf(a), .22f }, { 0, 0, CHAIR * .42f }, CHAIR, 3); }
         const int F = (int)(30 * k); const V3 from = { 0, -1, .04f }, mid = { 0, 0, -.06f };
         for (int i = 0; i < HEAT; i++) { const float s = i / (HEAT - 1.f); for (int l = 0; l < LOOKS; l++) face_[i][l] = shot(F, [=](V3 p) { return rmFace(p, { s, l - 1.f, false }); }, from, mid, 1.22f, 4, s); grin[i] = shot(F, [=](V3 p) { return rmFace(p, { s, 0, true }); }, from, mid, 1.22f, 4, s); }
         envelope = shot((int)(100 * k), [](V3 p) { RmForm f; f.add(rmBlock(p, { 0, 0, 0 }, { .74f, .035f, .44f }, .02f), MM_ENVELOPE); const float t = (p.z - .42f) / .40f; f.add(std::max(std::max(fabsf(p.x) - .72f * (1 - t), fabsf(p.y - .05f - .10f * t) - .010f), std::max(.40f - p.z, p.z - .82f)) * .6f, MM_FLAP); const V3 q = rmLean(p, { 0, 0, .4f }, .09f, 0); f.add(rmBlock(q, { 0, .012f + .02f * sinf(q.x * 5), .52f }, { .62f, .008f, .34f }, .004f) * .8f, MM_NOTE); return f.o; }, { -.28f, -1, .10f }, { 0, 0, .20f }, 1.72f, 3);

@@ -26,6 +26,10 @@ static void roomCast(const RmArt& A) {
 static void roomClose(const RmArt& A) {
     std::atomic<int> done{ 0 }; const int H = 1020; BShot s; RmTitle{ A.words, H * 4 / 3, H, 30 }.make(s, done); auto cut = [&](const wchar_t* f, float u0, float v0, float u1, float v1) {
         const int x0 = (int)(u0 * s.w), y0 = (int)(v0 * s.h), w = (int)((u1 - u0) * s.w), h = (int)((v1 - v0) * s.h); std::vector<u32> b((size_t)w * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) b[(size_t)y * w + x] = s.c[(size_t)(y0 + y) * s.w + x0 + x]; writePng(f, b.data(), w, h); };
+    // and the empty chair, from the front, the side and behind
+    const int n = 420; std::vector<u32> b((size_t)n * 3 * n); Surf q = { b.data(), n * 3, n, { 0, 0, n * 3, n } }, *was = SF; SF = &q; fillB(0, 0, n * 3, n, 0x807870);
+    for (int i = 0; i < 3; i++) { const float a = -.6f + i * 1.25f; RoomWin::stamp(hvSprite(n, [](V3 p) { return rmChair(p); }, { sinf(a), -cosf(a), .32f }, { 0, 0, 1 }, { 0, 0, .45f }, 1.22f, [&](int m, V3 p, V3 nn) { return rmSkin(m, p, nn, &A.words, 0); }, 2), i * n, 0); }
+    SF = was; writePng(L"test_results\\room_lawnchair.png", b.data(), n * 3, n);
     cut(L"test_results\\room_man.png", .12f, .14f, .72f, .97f); cut(L"test_results\\room_hands.png", .24f, .42f, .62f, .70f);
 }
 static void roomTest() {
