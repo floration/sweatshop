@@ -113,15 +113,21 @@ struct EpBody {
 struct EpFace { float look = 0, lids = .45f; bool glad = false; };   // look: -1 to 1, to his right and to his left
 static PHit epHead(V3 p, const EpFace& s) {                  // about one unit from chin to hair
     RmForm f; const V3 m = { fabsf(p.x), p.y, p.z };
-    float d = pEl(p, { 0, .03f, .08f }, { .385f, .43f, .45f }); d = pSmin(d, pEl(p, { 0, -.05f, -.25f }, { .30f, .32f, .27f }), .12f); d = pSmin(d, pEl(p, { 0, -.27f, -.44f }, { .13f, .10f, .085f }), .07f);
+    auto dent = [&](float dist, float wide, float deep) { return deep * expf(-dist * dist / (wide * wide)); };
+    float d = pEl(p, { 0, .03f, .08f }, { .385f, .43f, .45f }); d = pSmin(d, pEl(p, { 0, -.09f, -.20f }, { .265f, .285f, .25f }), .10f);
+    // the jaw: down from the ear, a corner, and straight to a square chin
+    d = pSmin(d, sdCaps(m, { .318f, .03f, -.06f }, { .290f, -.01f, -.290f }, .040f), .06f); d = pSmin(d, sdCaps(m, { .290f, -.01f, -.290f }, { .090f, -.325f, -.455f }, .042f), .045f); d = pSmin(d, rmBlock(p, { 0, -.325f, -.440f }, { .095f, .055f, .055f }, .04f), .04f);
+    d = pSmin(d, pEl(p, { 0, -.285f, -.27f }, { .135f, .105f, .115f }), .06f);
     d = pSmin(d, sdCaps(p, { 0, -.38f, .12f }, { 0, -.49f, -.07f }, .050f), .05f); d = pSmin(d, len(p - V3{ 0, -.50f, -.085f }) - .078f, .03f); d = pSmin(d, pEl(m, { .065f, -.44f, -.095f }, { .050f, .055f, .040f }), .03f);   // quite a nose
-    d = pSmin(d, pEl(m, { .20f, -.29f, -.10f }, { .11f, .09f, .09f }), .07f); d = pSmin(d, pEl(m, { .15f, -.33f, .205f }, { .13f, .07f, .035f }), .05f); d = pSmin(d, pEl(m, { .395f, .05f, .01f }, { .055f, .10f, .135f }), .03f); d = pSmin(d, sdCaps(p, { 0, .06f, -.4f }, { 0, .10f, -.85f }, .21f), .08f);
-    d += .0045f * sinf((p.z + .12f * p.x * p.x) * 85) * smooth(.24f, .29f, p.z) * smooth(.46f, .40f, p.z) * smooth(-.2f, -.3f, p.y); f.add(d, EH_SKIN);
+    d = pSmin(d, sdCaps(m, { .215f, -.275f, -.035f }, { .335f, -.09f, .0f }, .040f), .06f); d = pSmin(d, pEl(m, { .15f, -.33f, .205f }, { .13f, .07f, .035f }), .05f); d = pSmin(d, pEl(m, { .395f, .05f, .01f }, { .055f, .10f, .135f }), .03f); d = pSmin(d, sdCaps(p, { 0, .06f, -.4f }, { 0, .10f, -.85f }, .20f), .035f);
+    // hollow under the cheekbones, a fold from the nose to the corner of the mouth, and a crease above the chin
+    d += dent(len(m - V3{ .265f, -.20f, -.175f }), .085f, .022f) + dent(sdCaps(m, { .105f, -.42f, -.115f }, { .165f, -.335f, -.290f }, 0), .017f, .016f) + dent(sdCaps(m, { 0, -.385f, -.375f }, { .06f, -.365f, -.370f }, 0), .022f, .012f);
+    // the mouth is a part of the skin: two lips and the line between them
+    const float mw = s.glad ? .135f : .110f, mz = p.z + .285f - (s.glad ? 2.2f : .5f) * p.x * p.x, mr = hypotf(p.x / mw, mz / (s.glad ? .046f : .034f)); const bool mouth = mr < 1 && p.y < -.2f;
+    if (mouth) d += (s.glad && mr < .72f ? .006f : -.012f * (1 - mr * mr)) + (s.glad ? 0 : dent(mz, .006f, .014f));
+    d += .0045f * sinf((p.z + .12f * p.x * p.x) * 85) * smooth(.24f, .29f, p.z) * smooth(.46f, .40f, p.z) * smooth(-.2f, -.3f, p.y); f.add(d, !mouth ? EH_SKIN : s.glad && mr < .72f ? EH_TOOTH : EH_LIP);
     for (float x : { -.150f, .150f }) { const V3 c = { x, -.335f, .085f }; f.add(pEl(p, c, { .085f, .075f, .062f }), EH_EYE); f.add(len(p - c - V3{ s.look * .042f, -.060f, -.004f }) - .032f, EH_PUPIL); f.add(std::max(pEl(p, c, { .098f, .098f, .078f }), c.z + .070f - .115f * s.lids - p.z), EH_SKIN); f.add(std::max(pEl(p, c, { .096f, .094f, .074f }), p.z - c.z + .042f), EH_SKIN); }
     const float up = s.glad ? .05f : 0; for (float x : { -1.f, 1.f }) f.add(sdCaps(p, { x * .06f, -.42f, .195f + up }, { x * .27f, -.33f, .215f + up * .5f }, .036f) + .006f * sinf(p.x * 90), EH_HAIR);
-    // a mustache one could sweep a floor with
-    { float k = std::min(sdCaps(m, { .0f, -.475f, -.185f }, { .13f, -.425f, -.215f }, .058f), sdCaps(m, { .13f, -.425f, -.215f }, { .25f, -.315f, -.300f }, .038f)); f.add(k + .006f * sinf(p.x * 95), EH_HAIR); }
-    if (s.glad) f.add(pEl(p, { 0, -.355f, -.285f }, { .13f, .05f, .045f }), EH_TOOTH); else f.add(sdCaps(m, { 0, -.372f, -.290f }, { .10f, -.345f, -.298f }, .020f), EH_LIP);
     // silver, combed back, all of it his own
     { const float front = std::min(-.235f - p.y, .375f - p.z); float k = std::max(pEl(p, { 0, .09f, .17f }, { .435f, .47f, .465f }), front); k = pSmin(k, sdCaps(m, { 0, -.24f, .47f }, { .20f, -.12f, .50f }, .085f), .07f); k = std::max(k, -.12f - p.z); f.add((k + .008f * sinf(p.x * 60 + p.z * 9)) * .85f, EH_HAIR); f.add(sdCaps(m, { .385f, -.07f, .12f }, { .365f, -.11f, -.12f }, .035f), EH_HAIR); }
     // his sunglasses are up there. It is night
