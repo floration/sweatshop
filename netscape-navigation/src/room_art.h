@@ -161,7 +161,8 @@ struct RmTitle {
 
     // behind everything, or only the man: o is the color, cover how much of the dot he takes
     void scene(std::vector<C4>& far_, std::vector<C4>& man, std::atomic<int>& done) const {
-        const HvCamera C = hvLook({ 0, -3.3f, .80f }, { 0, 0, .80f }, 0, h * 1.60f, w * .405f, h * .488f); const V3 sun = norm(V3{ -.50f, -.75f, .70f }), back = norm(V3{ .55f, .75f, .30f });
+        const HvCamera C = hvLook({ 0, -3.3f, .80f }, { 0, 0, .80f }, 0, h * 1.60f, w * .480f, h * .488f);   // he sits turned, with his legs to the right: this puts the weight of him in the middle
+        const V3 sun = norm(V3{ -.50f, -.75f, .70f }), back = norm(V3{ .55f, .75f, .30f });
         pRows(h, [&](int y) {
             for (int x = 0; x < w; x++) {
                 C4 a = { 0, 0, 0, 0 }, b = { 0, 0, 0, 0 };
