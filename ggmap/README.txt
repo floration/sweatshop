@@ -201,6 +201,9 @@ Curves            patches: 4 around is the usual Quake 3 cylinder with its corne
 Sides             brushes: how round the pipes are
 Bend, Cuts        how wide the turns are, and into how many pieces they are cut. Few cuts make fewer brushes. For patches Bend also
                   sets how softly connectors flow into each other. Turns steeper than 90 degrees always get extra pieces
+Fit to bends      pipe brushes: the texture is always slanted to follow the cuts, but a flat side of a bend can only come close. This
+                  button cuts the brushes in bends and cones into triangles, so it lines up exactly. A 90 degree turn with 12 sides
+                  goes from 4 brushes to about 90. The straight parts stay whole. Click again to go back
 Rings             flanges at the ends of the pieces, 0 for none
 Hollow            open pipes with a wall, open through all bends and splits, so big ones can be walked through. "Lids" closes the ends
 Finalize          turns them into plain brushes, also the curved ones. To keep the curves just leave them live

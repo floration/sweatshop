@@ -5,7 +5,7 @@
 enum { PP_OUT, PP_IN, PP_END, PP_COUNT, PP_HID = PP_COUNT };
 static const char* const PPN[PP_COUNT] = { "Outside", "Inside", "Ends" };
 struct PipeSeg { int a = 0, b = 0; double r = 16; };
-struct PipeOpt { int sides = 12; bool hollow = false; double wall = 4; bool closed = false; double bend = 2; int cuts = 3; double collar = 0; bool patch = false; int arcs = 4; };   // patch: curved surfaces instead of brushes, arcs of them around. bend: how wide turns are, in radii. cuts: miters of a 90 degree turn. collar: how far the rings at the joints stick out
+struct PipeOpt { int sides = 12; bool hollow = false; double wall = 4; bool closed = false; double bend = 2; int cuts = 3; double collar = 0; bool patch = false; int arcs = 4; bool fit = false; };   // fit: brushes in bends are cut into triangles, so that the texture lines up exactly. patch: curved surfaces instead of brushes, arcs of them around. bend: how wide turns are, in radii. cuts: miters of a 90 degree turn. collar: how far the rings at the joints stick out
 struct PipeTex { int mat = 0; u32 contents = 0, flags = 0; int value = 0; double su = 2, sv = 2, ou = 0, ov = 0; bool turn = false, seam = true; };   // su, sv: texels per unit, U runs around. seam: stretched a little so that it repeats a whole number of times around
 struct PipeBit { int seg = -1, joint = -1; std::vector<u8> part; };   // what a brush belongs to, and what each of its sides is
 struct PatchV { V3 p; double u = 0, v = 0; };
@@ -16,7 +16,7 @@ struct PipeBend { bool on = false, flat = true; double phi = 0, T = 0, B = 0, R 
 struct PipeChain { std::vector<int> j, s; bool closed = false; };
 struct PipePlan { std::vector<std::vector<int>> at; std::vector<char> plain, hub; std::vector<V3> e1; std::vector<PipeBend> bend; std::vector<double> d; std::vector<PipeChain> ch; std::vector<std::vector<Brush>> fit; };   // d: where a segment starts at a fitting, [2 * segment + end]
 struct PipeArm { int s = 0, e = 0; V3 u, e1, e2; double r = 0, d = 0; };
-struct PipeSec { V3 o, a, e1, n0, n1; double s0 = 0, s1 = 0, r0 = 0, r1 = 0, w0 = 0, w1 = 0, v = 0; int seg = -1, joint = -1; int p0 = PP_HID, p1 = PP_HID; };   // a straight piece around the line o + a * s, cut at both ends. w: radius of the hole
+struct PipeSec { V3 o, a, e1, n0, n1; double s0 = 0, s1 = 0, r0 = 0, r1 = 0, w0 = 0, w1 = 0, v[2] = { 0, 0 }, kv[2] = { 1, 1 }; int seg = -1, joint = -1; int p0 = PP_HID, p1 = PP_HID; };   // a straight piece around the line o + a * s, cut at both ends. w: radius of the hole. v, kv: outside and inside, how far the texture has come in texels, and how much it is stretched to close a loop
 
 static double pipeInner(const Pipe& p, double r) { return p.o.hollow ? std::max(r * .15, r - std::max(.5, p.o.wall)) : 0; }
 static double pipeCorner(const Pipe& p) { return 1 / cos(DPI / p.o.sides); }
@@ -37,24 +37,13 @@ static void pipeTexBase(FaceTex& t, const PipeTex& x) { t.mat = x.mat; t.content
 static void pipeFlat(const Pipe& p, Face& f, int part, V3 c) {   // ends and fittings: lies straight on the side
     FaceTex t; if (part == PP_HID) { t.mat = caulkMat(); boxProject(t, f.p.n, 1); } else { const PipeTex& x = p.t[part]; pipeTexBase(t, x); V3 a, b; faceAxes(f.p.n, a, b); if (x.turn && part != PP_END) { t.U = b * x.su; t.V = a * -x.sv; } else { t.U = a * x.su; t.V = b * x.sv; } t.uo = g_mats[x.mat].w * .5 - dot(t.U, c) + x.ou; t.vo = g_mats[x.mat].h * .5 - dot(t.V, c) + x.ov; } t.value = part; f.t = t;
 }
-static void pipeWrap(const Pipe& p, Face& f, int part, const PipeSec& q, V3 nk, int k, double r0, double r1) {   // around and along the pipe
-    const PipeTex& x = p.t[part]; FaceTex t; pipeTexBase(t, x); const int N = p.o.sides; const double r = (r0 + r1) * .5, wf = 2 * r * tan(DPI / N), W = x.turn ? g_mats[x.mat].h : g_mats[x.mat].w, side = part == PP_IN ? -1 : 1;
-    double ka = x.turn ? x.sv : x.su, kl = x.turn ? x.su : x.sv; if (x.seam) { double rep = std::max(1., floor(N * wf * ka / W + .5)), n = rep * W / (N * wf); kl *= n / ka; ka = n; }
-    double s0 = q.s0 - r0 * dot(q.n0, nk) / dot(q.n0, q.a), s1 = q.s1 - r1 * dot(q.n1, nk) / dot(q.n1, q.a); V3 a = q.o + q.a * s0 + nk * r0, b = q.o + q.a * s1 + nk * r1, L = b - a; double l = len(L), run = q.s1 - q.s0; if (l < 1e-6 || dot(L, q.a) <= 0) { L = q.a; l = run; } else L = L * (1 / l);
-    V3 U = cross(nk * side, q.a) * ka, V = L * (kl * std::max(.25, std::min(4., run / l))); double uo = -side * k * wf * ka - dot(U, a), vo = q.v * kl - dot(V, a); if (x.turn) { t.U = V; t.uo = vo + x.ou; t.V = -U; t.vo = -uo + x.ov; } else { t.U = U; t.uo = uo + x.ou; t.V = V; t.vo = vo + x.ov; } t.value = part; f.t = t;
-}
 
 // ---- brushes ----
 typedef std::vector<std::pair<Brush, PipeBit>> PipeOut;
 static bool pipePut(const Pipe& p, Brush& b, int seg, int joint, PipeOut& out) {   // the part of a side travels in its value until the brush is built
     if (!buildBrush(b) || volume(b) < 1e-3) return false; PipeBit k; k.seg = seg; k.joint = joint; for (auto& f : b.f) { int c = std::max(0, std::min((int)PP_HID, f.t.value)); k.part.push_back((u8)c); f.t.value = c == PP_HID ? 0 : p.t[c].value; } out.push_back({ b, k }); return true;
 }
-static void pipeSection(const Pipe& p, const PipeSec& q, PipeOut& out) {
-    const V3 e2 = cross(q.a, q.e1), c0 = q.o + q.a * q.s0, c1 = q.o + q.a * q.s1; const int N = p.o.sides; auto cut = [&](Brush& b) { Face f; f.p.n = q.n0; f.p.d = dot(f.p.n, c0); pipeFlat(p, f, q.p0, c0); b.f.push_back(f); f.p.n = q.n1; f.p.d = dot(f.p.n, c1); pipeFlat(p, f, q.p1, c1); b.f.push_back(f); };
-    auto wall = [&](int k, bool in) { V3 nk = pipeSideN(p, q.e1, e2, k); double r0 = in ? q.w0 : q.r0, r1 = in ? q.w1 : q.r1; Face f; f.p.n = fabs(r0 - r1) < 1e-9 ? nk : norm(nk * (q.s1 - q.s0) + q.a * (r0 - r1)); f.p.d = dot(f.p.n, c0 + nk * r0); if (in) { f.p.n = -f.p.n; f.p.d = -f.p.d; } pipeWrap(p, f, in ? PP_IN : PP_OUT, q, nk, k, r0, r1); return f; };
-    if (q.w0 <= 0 || q.w1 <= 0) { Brush b; cut(b); for (int k = 0; k < N; k++) b.f.push_back(wall(k, false)); pipePut(p, b, q.seg, q.joint, out); return; }
-    for (int k = 0; k < N; k++) { Brush b; cut(b); b.f.push_back(wall(k, false)); b.f.push_back(wall(k, true)); for (int s = 0; s < 2; s++) { double g = (k + (s ? .5 : -.5)) * 2 * DPI / N; Face f; f.p.n = pipeRound(q.e1, e2, g + (s ? DPI / 2 : -DPI / 2)); f.p.d = dot(f.p.n, q.o); pipeFlat(p, f, PP_HID, c0); b.f.push_back(f); } pipePut(p, b, q.seg, q.joint, out); }
-}
+#include "pipetex.h"
 
 // ---- fittings where three or more pipes meet: the hull around the ends of all of them ----
 static bool pipeFit(const Pipe& p, std::vector<PipeArm>& A) {   // finds how far from the joint each pipe has to end so that its end lies flat on that hull
@@ -67,10 +56,10 @@ static bool pipeHub(const Pipe& p, V3 c, int joint, const std::vector<PipeArm>& 
     auto opening = [&](const Face& f) { for (size_t i = 0; i < A.size(); i++) if (dot(f.p.n, A[i].u) > 1 - 1e-7 && fabs(f.p.d - dot(A[i].u, c) - A[i].d) < .03) return (int)i; return -1; }; const double ring = N * tan(DPI / N);
     auto sealed = [&](const Brush& b, bool in) { size_t n = 0; for (auto& f : b.f) { int i = opening(f); if (i < 0) continue; double r = in ? pipeInner(p, A[i].r) : A[i].r, a = ring * r * r; const double x = faceArea(b, f); if (x > a * .99 - .1 && (!in || x < a * 1.01 + .1)) n++; } return n == A.size(); };
     auto covered = [&](const Face& f) { int i = opening(f); return i >= 0 && faceArea(O, f) < ring * A[i].r * A[i].r + .1; };   // not when a thin pipe stands on the wide side of a thick one, or a corner of another pipe sticks out next to it
-    if (!hull(false, O) || !sealed(O, false)) return false; for (auto& f : O.f) pipeFlat(p, f, covered(f) ? PP_HID : PP_OUT, c); if (!p.o.hollow) return pipePut(p, O, -1, joint, out);
+    if (!hull(false, O) || !sealed(O, false)) return false; const bool seam = joint < (int)p.seam.size() && p.seam[joint] > 0; auto corners = [&](const Brush& b, const Face& f) { std::vector<V3> v; for (int i : f.idx) v.push_back(b.v[i]); return v; }; for (auto& f : O.f) if (seam && !covered(f)) pipeRoundTex(p, f, PP_OUT, A[0], c, corners(O, f)); else pipeFlat(p, f, covered(f) ? PP_HID : PP_OUT, c); if (!p.o.hollow) return pipePut(p, O, -1, joint, out);
     Brush I; if (!hull(true, I) || !sealed(I, true)) return false; const V3 m = centerOf(I.v); size_t n0 = out.size(); double want = volume(O) - volume(I), got = 0;
     for (auto& f : I.f) {   // one piece of wall behind every side of the hole, cut along the lines from the middle through its edges
-        if (opening(f) >= 0) continue; Brush b; Face g; g.p.n = -f.p.n; g.p.d = -f.p.d; pipeFlat(p, g, PP_IN, c); b.f.push_back(g); const V3 fc = faceCenter(I, f); bool ok = true;
+        if (opening(f) >= 0) continue; Brush b; Face g; g.p.n = -f.p.n; g.p.d = -f.p.d; if (seam) pipeRoundTex(p, g, PP_IN, A[0], c, corners(I, f)); else pipeFlat(p, g, PP_IN, c); b.f.push_back(g); const V3 fc = faceCenter(I, f); bool ok = true;
         for (size_t i = 0; i < f.idx.size(); i++) { V3 n = cross(I.v[f.idx[i]] - m, I.v[f.idx[(i + 1) % f.idx.size()]] - m); if (len(n) < 1e-9) { ok = false; break; } n = norm(n); if (dot(n, fc - m) > 0) n = -n; Face h; h.p.n = n; h.p.d = dot(n, m); pipeFlat(p, h, PP_HID, c); b.f.push_back(h); } if (!ok) continue; b.f.insert(b.f.end(), O.f.begin(), O.f.end()); if (pipePut(p, b, -1, joint, out)) got += volume(out.back().first);
     }
     if (fabs(got - want) < want * .01 + 1) return true; out.resize(n0); return false;
@@ -133,12 +122,17 @@ static void pipePieces(const Pipe& src, std::vector<Brush>& out, std::vector<Pip
                 if (!b.flat) { V3 at = k.o + a * (l - sq), w = cross(a, v), d0 = a; const double g = b.phi / b.n, step = 2 * b.B * tan(g / 2); for (int m = 1; m < b.n; m++) { Mat R = rotAxis(w, g * m); V3 d = R.dir(a), d2 = rotAxis(w, g * (m + 1)).dir(a); PipeSec z; z.o = at; z.a = d; z.e1 = R.dir(e1); z.s0 = 0; z.s1 = step; z.r0 = z.r1 = b.R; z.w0 = z.w1 = pipeInner(p, b.R); z.n0 = -norm(d0 + d); z.n1 = norm(d + d2); z.joint = jb; tail.push_back(z); at = at + d * step; d0 = d; } }
             }
             {   // the straight part, with rings and closed ends
-                const bool ca = first && !q.hub[ja] && p.o.hollow && p.o.closed, cb = last && !q.hub[jb] && p.o.hollow && p.o.closed, ring = h > 0 && t1 - t0 >= 3 * cw; const double tw = std::min(std::max(.5, p.o.wall), (t1 - t0) / 3), in = pipeInner(p, r); std::vector<double> x = { s0, s1 }; if (ring) for (double v : { t0, t0 + cw, t1 - cw, t1 }) x.push_back(v); if (ca) x.push_back(t0 + tw); if (cb) x.push_back(t1 - tw); std::sort(x.begin(), x.end()); std::vector<double> y; for (double v : x) if (y.empty() || v - y.back() > .02) y.push_back(v); y.back() = s1;
+                const bool ca = first && !q.hub[ja] && p.o.hollow && p.o.closed, cb = last && !q.hub[jb] && p.o.hollow && p.o.closed, ring = h > 0 && t1 - t0 >= 3 * cw; const double tw = std::min(std::max(.5, p.o.wall), (t1 - t0) / 3), in = pipeInner(p, r); std::vector<double> x = { s0, s1 }; if (ring) for (double v : { t0, t0 + cw, t1 - cw, t1 }) x.push_back(v); if (ca) x.push_back(t0 + tw); if (cb) x.push_back(t1 - tw); if (p.o.fit) { x.push_back(t0); x.push_back(t1); } /* square ends, so the long part stays one piece */ std::sort(x.begin(), x.end()); std::vector<double> y; for (double v : x) if (y.empty() || v - y.back() > .02) y.push_back(v); y.back() = s1;
                 for (size_t m = 0; m + 1 < y.size(); m++) { PipeSec z = k; const double at = (y[m] + y[m + 1]) / 2; z.s0 = y[m]; z.s1 = y[m + 1]; z.r0 = z.r1 = ring && at > t0 && at < t1 && ((at < t0 + cw && !p.seam[ja]) || (at > t1 - cw && !p.seam[jb])) ? r + h : r; z.w0 = z.w1 = (ca && at < t0 + tw) || (cb && at > t1 - tw) ? 0 : in; z.n0 = m ? -a : n0; z.n1 = m + 2 < y.size() ? a : n1; z.seg = s; add(z); }
             }
             for (auto& z : tail) add(z);
         }
-        if (L.empty()) continue; double v = 0; for (auto& z : L) { z.v = v; v += z.s1 - z.s0; } auto side = [&](double r, double w, double r2, double w2) { return r > r2 + .001 ? (int)PP_OUT : w + .001 < w2 ? (int)PP_IN : (int)PP_HID; };
+        if (L.empty()) continue; const bool loop = c.closed || (c.j[0] == c.j.back() && p.seam[c.j[0]] > 0); for (int in = 0; in < (p.o.hollow ? 2 : 1); in++) {
+            const int part = in ? PP_IN : PP_OUT; auto dens = [&](const PipeSec& z) { return pipeDens(p, part, in ? (z.w0 + z.w1) * .5 : (z.r0 + z.r1) * .5); }; double all = 0, k = 1; for (auto& z : L) all += (z.s1 - z.s0) * dens(z).kl;
+            if (loop && p.t[part].seam && all > 1) { const PipeDens d = dens(L[0]); const double rest = c.closed ? 0 : 2 * p.seam[c.j[0]] * d.kl, w = std::max(1., floor((all + rest) / d.L + .5)) * d.L - rest; if (w > all * .6 && w < all * 1.6) k = w / all; }   // a whole number of pictures around the loop
+            double v = 0; for (auto& z : L) { z.v[in] = v; z.kv[in] = k; v += (z.s1 - z.s0) * dens(z).kl * k; }
+        }
+        auto side = [&](double r, double w, double r2, double w2) { return r > r2 + .001 ? (int)PP_OUT : w + .001 < w2 ? (int)PP_IN : (int)PP_HID; };
         for (size_t i = 0; i < L.size(); i++) { PipeSec& z = L[i]; if (i + 1 < L.size() || c.closed) { PipeSec& w = L[(i + 1) % L.size()]; z.p1 = side(z.r1, z.w1, w.r0, w.w0); w.p0 = side(w.r0, w.w0, z.r1, z.w1); } }
         if (!c.closed) { auto tip = [&](int j, int s, double r, double w) { return q.hub[j] ? side(r, w, p.s[s].r, pipeInner(p, p.s[s].r)) : (int)PP_END; }; L[0].p0 = tip(c.j[0], c.s[0], L[0].r0, L[0].w0); L.back().p1 = tip(c.j.back(), c.s.back(), L.back().r1, L.back().w1); } for (auto& z : L) pipeSection(p, z, all);
     }
