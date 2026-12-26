@@ -342,6 +342,14 @@ void moonGenerate(u32 seed) {
     orbs.clear(); u32 r = seed * 2654435761u + 77u; if (!r) r = 1; Orb o; o.c = V(cubeL * .5f, cubeL * .5f, cubeL * .5f); o.r = T(T_O_RADIUS) * clampf(sqrtf(usedCount() / 8.0f), .6f, 1);   /* the same ground each, down to a point */
     o.yaw = rnd01(r) * 2 * PI; o.mesh = M_MOON; o.tint = TINT[(seed >> 4) % 6]; orbs.push_back(o); moonR0.assign(1, o.r);
 }
+struct Heavens { vec3 sun, giant, small_, ring, plane, core; float rg, rs; int scheme; };   // what hangs in the sky this round: directions, the size of the two planets (a sine), the giant's ring axis, the galaxy's plane and its bright middle, and which set of colours
+Heavens heavens() const {   // from the round's seed, so everybody sees the same
+    Heavens h; u32 r = roundSeed * 1597334677u + 41u; if (!r) r = 1; rnd32(r); rnd32(r); h.sun = norm(V(-.52f, .45f, -.72f)); /* the same light as daylight() in the shaders */ h.rg = .36f; h.rs = .15f;
+    vec3 a = norm(cross(h.sun, V(.2f, 1, .1f))); a = rotAxis(a, h.sun, rnd01(r) * 2 * PI); vec3 b = rotAxis(a, h.sun, rnd01(r) < .5f ? 2.2f : -2.2f);
+    h.giant = norm(a * .90f - h.sun * .42f); h.small_ = norm(b * .97f + h.sun * .18f);   // the giant nearly full with its night side showing, the little one half lit, far enough apart that one of them is nearly always up
+    vec3 t = norm(cross(h.giant, V(.3f, .5f, .8f))); t = rotAxis(t, h.giant, rnd01(r) * 2 * PI); h.ring = norm(t + h.giant * .30f);   // tipped enough to see the rings open
+    vec3 g = rotAxis(t, h.giant, .9f); h.plane = norm(g + h.giant * .16f); h.core = rotAxis(norm(h.giant - h.plane * dot(h.giant, h.plane)), h.plane, rnd01(r) < .5f ? .85f : -.85f); h.scheme = (int)(rnd32(r) >> 8) % 3; return h;   // the galaxy runs past behind the giant
+}
 vec3 moonSpawn(int self) { if (orbs.empty()) return V(cubeL * .5f, cubeL * .5f, cubeL * .5f); return orbs[0].c + ballPoint(usedCount(), slotOf(self), roundSeed) * (orbs[0].r + .9f); }   // everybody equally far from everybody
 int moonNear(vec3 p, vec3& n, float& surf) const {   // the moon whose surface is nearest, the way out of it, and how far above it
     int best = -1; float bs = 1e9f; n = V(0, 1, 0); for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(p, orbs[k].c); float L = len(d), s = L - orbs[k].r; if (s < bs && L > 1e-4f) { bs = s; best = (int)k; n = d * (1 / L); } }
@@ -368,6 +376,7 @@ void moonAlign(Player& p, vec3 n, float rate, float dt) {   // turn the body (an
 void moonPlace(int i, float yaw) {   // set down on the nearest moon, upright, facing round it
     Player& p = pl[i]; vec3 n; float s; int k = moonNear(p.pos, n, s); if (k < 0) return;
     vec3 ref = fabsf(n.y) < .9f ? V(0, 1, 0) : V(1, 0, 0), t0 = norm(cross(ref, n)), t1 = cross(n, t0), f = t0 * cosf(yaw) + t1 * sinf(yaw);
+    { vec3 g = heavens().giant; g = g - n * dot(g, n); if (len(g) > .1f) f = norm(g); }   // everybody starts looking toward the giant planet
     p.upV = n; p.ori.x = norm(cross(f, n)); p.ori.z = -f; p.ori.y = n; p.home = k; p.grounded = true; p.vel = V(0, 0, 0); p.fuel = 1; p.pos = can(orbs[k].c + n * (orbs[k].r + .9f)); oriToAngles(p);
 }
 void moonMove(int i, float fwd, float side, bool jump, bool sprint, float dt) {

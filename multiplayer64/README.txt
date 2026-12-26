@@ -87,6 +87,9 @@ MOONS    One cratered moon under the stars (40 m radius for 8 players, smaller f
          fuller, and yours come back for you too. The one defence is to jump over them. Hit standing or
          coming down, you drop dead. Hit on your way up, you're catapulted into orbit and go round the
          moon for the rest of the round. You can hear them whirr, which helps with the ones behind you.
+         The sky: a galaxy, a white sun, a huge ringed gas giant and a smaller planet, in one of three sets of
+         colours each round (pink and turquoise with a jade giant, gold and aqua with a raspberry one, emerald and
+         pink with a blue one). Everybody starts facing the giant. The AFR-32 palette pull is off here too.
 PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under a deep blue sky.
          It comes in seven sizes, one for each player count (bots included): 10 m radius for 2,
          then 11.2, 12.4, 13.6, 14.8, 16, and 17.2 m for 8. Everyone starts in a tight ring with their backs to each other. Your weapon is a
@@ -247,7 +250,7 @@ only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
 (hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
-you, spectating, sudden death), orbit (moons: being launched, spectating, sudden death),
+you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used

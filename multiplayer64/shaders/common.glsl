@@ -22,7 +22,10 @@ bool tox() { return v.env.x > 6.5 && v.env.x < 7.5; }      // 7: punchbowl - an 
 bool room() { return v.env.x > 7.5 && v.env.x < 8.5; }     // 8: panoptik - a huge white room, white fog (v.lc[0].w: its sudden death, 0..1)
 bool dark() { return v.env.x > 8.5 && v.env.x < 9.5; }     // 9: blackout - a sealed concrete room, no light but the lamps and muzzle flashes in lp/lc (v.lc[0].w: a faint glow for the dead, 0..1)
 bool jungle() { return v.env.x > 9.5 && v.env.x < 10.5; }  // 10: canopy - giant trees over a void (v.lc[0].w: the height of its surface)
-float gloom = 1.0;   // canopy: how much of what little light there is gets down this far (mesh.frag sets it)
+bool space() { return v.env.x > 10.5 && v.env.x < 11.5; }  // 11: moons - deep space. v.men: 0 the ringed giant (xyz where, w its size), 1 the small planet, 2 the ring's axis (w: which colours, 0-2), 3 the galaxy's plane, 4 its core, 5 the sun
+vec3 spaceCol(vec3 a, vec3 b, vec3 c) { return v.men[2].w < 0.5 ? a : v.men[2].w < 1.5 ? b : c; }   // the three sets of colours: pink and turquoise, gold and aqua, emerald and pink
+vec3 spaceBase() { return spaceCol(vec3(0.010, 0.026, 0.034), vec3(0.034, 0.014, 0.022), vec3(0.012, 0.022, 0.030)); }
+float gloom = 1.0;  // canopy: how much of what little light there is gets down this far (mesh.frag sets it)
 vec3 roomTint() { return mix(vec3(1.0), vec3(1.0, 0.80, 0.79), v.lc[0].w * (0.45 + 0.35*sin(v.cam.w*5.0))); }   // sudden death: the light throbs red
 bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
@@ -58,6 +61,7 @@ vec3 skyCol(vec3 d) {
         vec3 c = h > 0.0 ? mix(vec3(0.95, 0.55, 0.38), vec3(0.20, 0.13, 0.36), smoothstep(0.0, 0.7, h)) : mix(vec3(0.95, 0.55, 0.38), vec3(0.10, 0.08, 0.20), smoothstep(0.0, 0.6, -h));
         return c + v.env.y * vec3(0.6);
     }
+    if (space()) return spaceBase();
     if (night() || dark()) return vec3(0.0);
     if (jungle()) return h > 0.0 ? mix(vec3(0.108, 0.152, 0.136), vec3(0.165, 0.222, 0.198), smoothstep(0.0, 0.9, h)) : mix(vec3(0.108, 0.152, 0.136), vec3(0.012, 0.018, 0.018), smoothstep(0.0, 0.65, -h));   // canopy: damp green-black murk, a little paler overhead
     if (tox()) return mix(vec3(0.200, 0.055, 0.340), vec3(0.150, 0.045, 0.300), smoothstep(0.0, 0.5, abs(h)));   // the fog; sky.frag puts the blue above it
@@ -105,7 +109,7 @@ float fogAmt(vec3 rel, float scale) {
     if (thermal()) return 1.0 - exp(-pow(d / v.fog.x, 6.0));
     vec2 w = v.cam.xz + rel.xz*0.5; float k = 6.2831853 / WORLD, t = v.cam.w;
     float bank = sin(w.x*k*7.0 + t*0.11) * sin(w.y*k*6.0 - t*0.08) + 0.5*sin((w.x+w.y)*k*13.0 + t*0.17);
-    float dens = cube() ? 1.0 : mix(1.14, 0.88, smoothstep(-14.0, 14.0, v.cam.y + rel.y*0.5)) * (1.0 + 0.10*bank);
+    float dens = cube() || space() ? 1.0 : mix(1.14, 0.88, smoothstep(-14.0, 14.0, v.cam.y + rel.y*0.5)) * (1.0 + 0.10*bank);
     return 1.0 - exp(-pow(d * dens / (v.fog.x * scale), 1.7));
 }
 vec3 voidCol(vec3 d) {   // canopy: the void looking along d, black with a slow swirl of mist lying on it. Under its surface there is nothing at all
@@ -158,4 +162,4 @@ vec3 lights(vec3 rel, vec3 n) {
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
-float daylight(vec3 n) { if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
+float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
