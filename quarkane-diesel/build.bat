@@ -49,13 +49,13 @@ if not exist obj\nanohrtf.obj cl %Z% /c src\nanohrtf.cpp || (echo BUILD FAILED &
 if not exist obj\d.obj cl %Z% /w /c src\d.cpp || (echo BUILD FAILED & exit /b 1)
 rc /nologo /fo obj\r.res src\r.rc >nul || (echo BUILD FAILED & exit /b 1)
 call :u %N%.exe
-cl %Z% /Ivkheaders /Fe%N%.exe src\main.cpp obj\k.obj obj\nanohrtf.obj obj\d.obj obj\r.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib ws2_32.lib cabinet.lib shell32.lib ole32.lib
+cl %Z% /Ivkheaders /Fe%N%.exe src\main.cpp obj\k.obj obj\nanohrtf.obj obj\d.obj obj\r.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib ws2_32.lib cabinet.lib shell32.lib ole32.lib windowscodecs.lib
 goto d
 :g
 where g++ >nul 2>nul || (echo no compiler & exit /b 1)
 call :u %N%.exe
 windres src\r.rc -O coff -o obj\r.o || (echo BUILD FAILED & exit /b 1)
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -Isrc/ubx -o %N%.exe src/main.cpp src/k.cpp src/nanohrtf.cpp src/d.cpp obj/r.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lws2_32 -lcabinet -lshell32 -lole32
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -Isrc/ubx -o %N%.exe src/main.cpp src/k.cpp src/nanohrtf.cpp src/d.cpp obj/r.o -lwinmm -lgdi32 -luser32 -ladvapi32 -lws2_32 -lcabinet -lshell32 -lole32 -lwindowscodecs -luuid
 goto d
 :u
 if not exist "%~1" exit /b 0

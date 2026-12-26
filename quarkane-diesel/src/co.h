@@ -1,27 +1,84 @@
 #pragma once
 #include "c.h"
-inline int xco(){hl=true;gv.cf=Cf();HWND h_=win(true);SetWindowPos(h_,0,0,0,1600,900,SWP_NOACTIVATE|SWP_NOZORDER);ini(h_,true);FILE*f=xf("comic");fo(i,8)ui.fra();const int PW=1600,PH=1576;vc<B>pg(PW*PH*4,255);fo(i,PW*PH){pg[i*4]=214;pg[i*4+1]=233;pg[i*4+2]=241;}
-V s;F bb=1e9f;fa(p,w.sp){V o=p;F q=0;fr(i,-5,6)fr(j,-3,4){TR t=tr(o+V(i*40.f,j*50.f,60),V(-8),V(8),o+V(i*40.f,j*50.f,-200),0,5);q+=t.h()&&!t.a?fabsf(t.e.z-o.z):300;}if(q<bb)bb=q,s=o;}
-const V d(0,-1,0),r(-1,0,0);double tt=100;int X0=0,Y0=0,pw=0,ph=0;auto gd_=[&](F a,F b){V o=s+r*a+d*b;TR t=tr(o+up(70),b0,b9,o-up(260),0,5);return t.e;};const V S=gd_(0,0);
-auto sn=[&](int x,int y,int w_,int h,int n,const std::function<void(int)>&dr,const std::function<void()>&u){X0=(1600-w_)/2;Y0=(900-h)/2;pw=w_;ph=h;rn.clr();fo(i,n){int g=0;while(!vk.beg()&&g++<50)Sleep(5);if(i==n-1)rn.sh_=true;gv.T=tt+=.03;gv.dt=.3f;rn.fr0(gv.T,.03f);rn.pp.d=rn.pp.c=0;dr(i);if(i==n-1)u();rn.end();vk.end();}vkDeviceWaitIdle(vk.d);rn.sh_=false;fo(j,h)fo(i,w_){bool e=i<5||j<5||i>=w_-5||j>=h-5;B*o=&pg[((y+j)*PW+x+i)*4];const B*q=rn.cb_.p+((Y0+j)*1600+X0+i)*4;fo(k,3)o[k]=e?12:q[k];}};
-auto cm=[&](V o,V t,F H){F D=ln(t-o);rn.cam(o,va(t-o),2*dg(atanf(H*450/ph/D)));gv.wld();};
-auto ac=[&](int c,F a,F b,F th,vc<Gv::Pj>j={},int wp=0,int da=-1,int tm_=1,int pk=pHO,F v=0){V o=gd_(a,b)-up(da<0?0.f:9.f);F y=90+th;Ap&A=gv.ap[c];A.py=y;A.lv=fw(V(0,y,0))*v;if(v>0)A.bb[0]=12,A.bt[0]=tt-.33;gv.pj_=j;gv.nd_=true;gv.dpl(c,o,y,0,A.lv,tm_==1?gv.tm():gv.tm()==1?2:1,pk,wp,0,da,tt-3,true,0,0,0,c);gv.pj_.clear();gv.nd_=false;return o+up(36);};
-auto po=[&](vc<V>p,V4 k,F g){V c;int n=(int)p.size();fa(x,p)c+=x/F(n);auto ofs=[&](F e){vc<V>o(n);fo(i,n){V a=nz(p[i]-p[(i+n-1)%n]),b=nz(p[(i+1)%n]-p[i]);V m=nz(V(a.y,-a.x,0)+V(b.y,-b.x,0));F q=mx(.45f,m.x*a.y-m.y*a.x);o[i]=p[i]+m*(e/q);}return o;};F A=0;fo(i,n)A+=cx(p[i],p[(i+1)%n]).z;if(A<0)std::reverse(p.begin(),p.end());vc<V>a=ofs(g),b=ofs(g+1.3f);fo(i,n){int j=(i+1)%n;rn.qd(c,a[i],a[j],a[j],k);rn.qd(a[i],a[j],b[i],b[j],k);for(int z:{6,3,4,1})(void)z;size_t e=rn.ux.size();for(int z:{4,3,1})rn.ux[e-z].c&=0xffffff;}};
-const V4 bk(.002f,.002f,.002f),wh(.93f,.93f,.9f);
+#include <objbase.h>
+#include <wincodec.h>
+inline void pn_(const st&n,const vc<B>&p,int W,int H_){vc<B>q(W*H_*3);fo(i,W*H_)fo(k,3)q[i*3+k]=p[i*4+k];IWICImagingFactory*f=0;IWICStream*s=0;IWICBitmapEncoder*e=0;IWICBitmapFrameEncode*r=0;CoInitializeEx(0,0);if(FAILED(CoCreateInstance(CLSID_WICImagingFactory,0,CLSCTX_INPROC_SERVER,IID_IWICImagingFactory,(void**)&f)))return;f->CreateStream(&s);std::wstring w_(n.begin(),n.end());s->InitializeFromFilename(w_.c_str(),GENERIC_WRITE);f->CreateEncoder(GUID_ContainerFormatPng,0,&e);e->Initialize(s,WICBitmapEncoderNoCache);e->CreateNewFrame(&r,0);r->Initialize(0);r->SetSize(W,H_);GUID g=GUID_WICPixelFormat24bppBGR;r->SetPixelFormat(&g);r->WritePixels(H_,W*3,(U)q.size(),q.data());r->Commit();e->Commit();r->Release();e->Release();s->Release();f->Release();}
+inline int xco(){hl=true;gv.cf=Cf();HWND h_=win(true);SetWindowPos(h_,0,0,0,1600,900,SWP_NOACTIVATE|SWP_NOZORDER);ini(h_,true);FILE*f=xf("comic");fo(i,8)ui.fra();
+const int PW=1600,HH=440;vc<B>pg;V s,d(0,-1,0),r(-1,0,0),S;double tt=100;int X0=0,Y0=0,pw=0,ph=0,cx_=24,cy_=0;F yb=90;
+auto gd_=[&](F a,F b){V o=s+r*a+d*b;TR t=tr(o+up(70),b0,b9,o-up(260),0,5);return t.e;};
+auto fs=[&]{F bb=1e9f;V q0,qd;fa(p,w.sp)fo(k,4){s=p;d=fw(V(0,k*90.f,0));r=V(d.y,-d.x,0);F q=0;fr(i,-3,4)fr(j,-1,3){V o=p+r*(i*38.f)+d*(j*36.f);TR t=tr(o+up(60),V(-8),V(8),o-up(200),0,5);q+=t.h()&&!t.a?fabsf(t.e.z-p.z):300;}fr(i,-2,3){TR t=tr(p+up(20)+r*(i*40.f),V(-3),V(3),p-d*270+up(45)+r*(i*20.f),0,5);if(t.h())q+=i?500.f:3000.f;}TR t=tr(p+up(20),V(-3),V(3),p+d*170+up(20),0,5);if(t.h())q+=400;if(q<bb)bb=q,q0=p,qd=d;}s=q0;d=qd;r=V(d.y,-d.x,0);yb=dg(atan2f(-d.y,-d.x));S=gd_(0,0);return bb;};
+auto sn=[&](int x,int y,int w_,int h,int n,const std::function<void(int)>&dr,const std::function<void()>&u){X0=(1600-w_)/2;Y0=(900-h)/2;pw=w_;ph=h;rn.clr();fo(i,n){int g=0;while(!vk.beg()&&g++<50)Sleep(5);if(i==n-1)rn.sh_=true;gv.T=tt+=.03;gv.dt=.3f;rn.fr0(gv.T,.03f);rn.pp.d=rn.pp.c=0;dr(i);if(i==n-1)u();rn.end();vk.end();}vkDeviceWaitIdle(vk.d);rn.sh_=false;if(pg.size()<size_t(y+h+24)*PW*4){size_t o=pg.size();pg.resize(size_t(y+h+24)*PW*4,255);for(size_t i=o;i<pg.size();i+=4)pg[i]=214,pg[i+1]=233,pg[i+2]=241;}fo(j,h)fo(i,w_){bool e=i<5||j<5||i>=w_-5||j>=h-5;B*o=&pg[((y+j)*PW+x+i)*4];const B*q=rn.cb_.p+((Y0+j)*1600+X0+i)*4;fo(k,3)o[k]=e?12:q[k];}};
+auto cm=[&](V o,V t,F H){F D=ln(t-o);rn.cam(o,va(t-o),2*dg(atanf(H*450/ph/D)));gv.wld();};auto cw=[&](F H,F x=0,F e=8){F t=38-.05f*H;cm(S-d*(H*1.75f)+r*x+up(t+e),S+r*x+up(t),H);};
+auto ac=[&](int c,F a,F b,F th,vc<Gv::Pj>j={},int wp=0,int da=-1,int tm_=1,int pk=pHO,F v=0){V o=gd_(a,b)-up(da<0?0.f:9.f);F y=n8(yb+th);Ap&A=gv.ap[c];A.py=y;A.lv=fw(V(0,y,0))*v;if(v>0)A.bb[0]=12,A.bt[0]=tt-.33;gv.pj_=j;gv.nd_=true;gv.dpl(c,o,y,0,A.lv,tm_==1?gv.tm():gv.tm()==1?2:1,pk,wp,0,da,tt-3,true,0,0,0,c);gv.pj_.clear();gv.nd_=false;return da<0?o+up(36):o-fw(V(0,y,0))*32-up(14);};
+auto po=[&](vc<V>p,V4 k,F g){V c;int n=(int)p.size();fa(x,p)c+=x/F(n);F A=0;fo(i,n)A+=cx(p[i]-c,p[(i+1)%n]-c).z;if(A<0)std::reverse(p.begin(),p.end());auto ofs=[&](F e){vc<V>o(n);fo(i,n){V a=nz(p[i]-p[(i+n-1)%n]),b=nz(p[(i+1)%n]-p[i]);V m=nz(V(a.y,-a.x,0)+V(b.y,-b.x,0));F q=mx(.45f,m.x*a.y-m.y*a.x);o[i]=p[i]+m*(e/q);}return o;};vc<V>a=ofs(g),b=ofs(g+1.3f);fo(i,n){int j=(i+1)%n;rn.qd(c,a[i],a[j],a[j],k);rn.qd(a[i],a[j],b[i],b[j],k);size_t e=rn.ux.size();for(int z:{4,3,1})rn.ux[e-z].c&=0xffffff;}};
+const V4 bk(.002f,.002f,.002f),wh(.93f,.93f,.9f),yw(1,.64f,.0225f),rr_(.9f,.03f,.02f);
 auto lx=[](const st&t){vc<st>l(1);for(char c:t)if(c=='\n')l.push_back("");else l.back()+=c;return l;};
-auto bu=[&](F x,F y,const st&t,V hd,F z=27,F rr=11){x+=X0;y+=Y0;auto l=lx(t);F w_=0;fa(q,l)w_=mx(w_,rn.tw_(q,z));F hw=w_*.5f+30,hh=l.size()*z*1.16f*.5f+19;vc<V>p;fo(i,72){F a=i*2*pi/72,c=cosf(a),e=sinf(a);auto P=[](F v){return(v<0?-1.f:1.f)*powf(fabsf(v),.62f);};p.push_back(V(x+hw*P(c),y+hh*P(e),0));}F u,v,u2,v2;rn.prj(hd,u,v);rn.prj(hd+up(rr),u2,v2);V H(u,v,0),C(x,y,0),D=nz(H-C),T=H-D*fabsf(v-v2),N(-D.y,D.x,0);F q=1/mx(fabsf(D.x)/hw,fabsf(D.y)/hh);V B0=C+D*(q*.72f);vc<V>tl_{B0+N*15,B0-N*15,T};po(p,bk,4);if(ln(T-C)>q)po(tl_,bk,4);po(p,wh,0);if(ln(T-C)>q)po(tl_,wh,0);fo(i,l.size())gv.t(x,y+(i-l.size()*.5f)*z*1.16f+z*.06f,z,l[i],bk,1,false);};
+auto bu=[&](F x,F y,const st&t,V hd,F z=26,F rr=11){auto l=lx(t);F w_=0;fa(q,l)w_=mx(w_,rn.tw_(q,z));F hw=w_*.5f+28,hh=l.size()*z*1.16f*.5f+18;x=cl(hw+12,x,pw-hw-12)+X0;y=mx(hh+12,y)+Y0;vc<V>p;fo(i,72){F a=i*2*pi/72,c=cosf(a),e=sinf(a);auto P=[](F v){return(v<0?-1.f:1.f)*powf(fabsf(v),.62f);};p.push_back(V(x+hw*P(c),y+hh*P(e),0));}F u,v,u2,v2;rn.prj(hd,u,v);rn.prj(hd+up(rr),u2,v2);V H(u,v,0),C(x,y,0),D=nz(H-C),T=H-D*fabsf(v-v2),N(-D.y,D.x,0);F q=1/mx(fabsf(D.x)/hw,fabsf(D.y)/hh);V B0=C+D*(q*.72f);bool k=ln(T-C)>q+6;vc<V>tl_{B0+N*15,B0-N*15,T};po(p,bk,4);if(k)po(tl_,bk,4);po(p,wh,0);if(k)po(tl_,wh,0);fo(i,l.size())gv.t(x,y+(i-l.size()*.5f)*z*1.16f+z*.06f,z,l[i],bk,1,false);};
 auto sr=[&](F x,F y,F a,F b,int n,F in,V4 k,F z,const st&t,V4 c){x+=X0;y+=Y0;vc<V>p;R q(n*7+int(x));fo(i,n*2){F g=i*pi/n,e=(i&1?in:1)*q.r(.88f,1.1f);p.push_back(V(x+cosf(g)*a*e,y+sinf(g)*b*e,0));}po(p,bk,5);po(p,k,0);gv.t(x,y-z*.55f,z,t,c,1,true);};
-auto be=[&](F x,F y,F z){gv.t(x+X0,y+Y0,z,"BEEP",yl,1,true);};
-typedef vc<Gv::Pj>J_;const J_ dn{{"L UpperArm",0,V(.05f,-1,-.28f)},{"L Forearm",0,V(.3f,-1,-.1f)},{"R UpperArm",0,V(.05f,-1,.28f)},{"R Forearm",0,V(.3f,-1,.1f)}};auto W=[&](J_ a,const J_&b){a.insert(a.end(),b.begin(),b.end());return a;};
-const J_ shr{{"L UpperArm",0,V(.25f,-1,-.5f)},{"L Forearm",0,V(.6f,.35f,-.8f)},{"R UpperArm",0,V(.25f,-1,.5f)},{"R Forearm",0,V(.6f,.35f,.8f)}};
-sn(24,20,1552,70,1,[&](int){rn.scn=false;},[&]{rn.bx2(X0,Y0,pw,ph,V4(1,.64f,.0225f));gv.t(X0+26,Y0+9,48,"STEALTH MISSION",bk,0,false);gv.t(X0+pw-26,Y0+22,26,"A QUARKANE-DIESEL COMIC",bk,2,false);});rn.scn=true;
-const int y1=106,H3=470,y2=y1+H3+16,y3=y2+H3+16;V a,b,c;
-sn(24,y1,1020,H3,3,[&](int){cm(S-d*230+up(34),S+up(30),98);ac(cSN,-80,8,28,dn);ac(cME,-42,-4,32,W(dn,{{"Head",1,V(0,18,0)}}));a=ac(cTA,2,-10,-8,{{"L UpperArm",0,V(.05f,-1,-.4f)},{"L Forearm",0,V(.5f,-.8f,.3f)},{"R UpperArm",0,V(.6f,-.35f,.7f)},{"R Forearm",0,V(.25f,1,.15f)}});ac(cDE,46,-4,-34,dn,0,-1,1,pDE);ac(cAS,84,8,-30,W(dn,{{"Head",1,V(0,-14,0)}}));},[&]{bu(420,72,"LISTEN UP. THIS IS A STEALTH MISSION.\nNOBODY MAKES A SOUND.",a,29);});
-sn(1060,y1,516,H3,3,[&](int){cm(S-d*150+up(36),S+up(33),62);a=ac(cDE,5,0,-22,shr,0,-1,1,pDE);ac(cTA,-31,22,38,W(dn,{{"Head",1,V(0,12,0)}}));},[&]{bu(270,62,"DOES BEEPING COUNT?",a);be(425,150,30);be(455,195,22);});
-sn(24,y2,507,H3,3,[&](int){cm(S-d*190+up(38),S+up(32),104);a=ac(cTR,-34,14,40,{{"L UpperArm",0,V(.9f,-.1f,-.5f)},{"L Forearm",0,V(1,.35f,-.1f)},{"R UpperArm",0,V(.05f,-1,.3f)},{"R Forearm",0,V(.4f,-1,.1f)}});b=ac(cRU,16,-12,78,{{"Head",1,V(0,-25,0)}},0,-1,1,pHO,420);},[&]{fo(i,6)rn.bx2(X0+185+(i*37)%50,Y0+255+i*24,75-(i*23)%40,3,V4(.9f,.9f,.9f,.75f));bu(345,48,"HI GUYS BYE GUYS!",b,24);bu(122,120,"WAIT, I LEFT\nA TRAP...",a,24);});
-sn(547,y2,506,H3,3,[&](int){cm(S-d*120+up(75),S+up(2),92);b=ac(cRU,0,0,90,{},0,0);M3 q=mt(S+r*30-d*8-up(27),V(0,20,0))*mt(V(),V(-90,0,0),V(1.2f));V4 k=gv.tc(gv.tm());auto M=[&](const char*n,M3 x){if(Mo*m=gv.md(st("loadout/mousetrap/")+n))rn.drw(m,x,k,0,true,true);};M("base",q);M("jaw",q*mt(V(),V(0,75,0)));M("jaw",q*mt(V(),V(0,0,180))*mt(V(),V(0,75,0)));},[&]{sr(265,105,215,92,13,.68f,V4(1,.64f,.0225f),74,"SNAP!",V4(.9f,.03f,.02f));bu(125,395,"FOUND IT.",S-r*33-up(20),27,7);});
-sn(1069,y2,507,H3,3,[&](int){cm(S-d*175+up(52),S+up(23),116);ac(cRU,0,-14,90,{},0,0);a=ac(cME,-22,0,24,{{"L UpperArm",0,V(.5f,-1,-.2f)},{"L Forearm",0,V(1,-.1f,.1f)},{"R UpperArm",0,V(.3f,-1,.3f)},{"R Forearm",0,V(1,-.35f,-.1f)},{"Head",1,V(0,-10,-16)}});b=ac(cRE,26,24,-24,{},wSY,-1,2);},[&]{bu(138,58,"HE'S GOING\nTO BE FINE.",a,26);bu(390,66,"NO RUSH.\nI'M EARLY.",b);});
-sn(24,y3,400,H3,3,[&](int){cm(S-d*120+up(36),S+up(33),66);a=ac(cDE,0,0,12,W(shr,{{"Head",1,V(0,10,0)}}),0,-1,1,pDE);},[&]{bu(200,66,"SO... IS THAT A YES?",a);be(70,140,24);be(335,165,32);be(345,215,40);});
-sn(440,y3,380,H3,9,[&](int i){cm(S-d*330+up(60),S+up(50),210);if(i<4)rn.vfx("loadout/_effects/explosion",S+up(10),up(1),2,V4(1,.45f,.1f));rn.lit(S-d*30+up(60),V(1,.5f,.15f),60000);},[&]{sr(190,215,182,165,15,.74f,V4(1,.24f,.01f),74,"BOOM!",V4(1,.8f,.1f));});
-sn(836,y3,740,H3,3,[&](int i){cm(S-d*200+up(66),S+up(18),104);if(!i)rn.vfx("loadout/_effects/explosion",S+d*60-up(20),up(1),1,V4(1,.45f,.1f));rn.lit(S+d*50+up(10),V(1,.45f,.12f),14000);a=ac(cTA,-29,-24,90,{},0,0);ac(cME,-56,34,-60,{},0,0);ac(cSN,62,26,-60,{},0,0);ac(cDE,66,-24,120,{},0,0);ac(cAS,8,62,60,{},0,0);b=ac(cRE,18,0,-6,{},wSY,-1,2);},[&]{bu(140,150,"WHO MADE\nA SOUND?",a-up(48)-r*31,27,12);bu(560,62,"RIGHT ON TIME.",b,30);});
-rn.sav("obj/comic.png",pg.data(),PW,PH);fprintf(f,"spot %.0f trap %d\nok\n",bb,gv.md("loadout/mousetrap/base")!=0);fclose(f);au.end();return 0;}
+auto fx=[&](F x,F y,F z,const char*t,V4 k){gv.t(x+X0,y+Y0,z,t,k,1,true);};
+auto ca=[&](const char*t){F z=24,a=rn.tw_(t,z);rn.bx2(X0,Y0,a+45,48,bk);rn.bx2(X0,Y0,a+40,43,yw);gv.t(X0+22,Y0+11,z,t,bk,0,false);};
+auto li=[&](F x,F y){fo(i,6)rn.bx2(X0+x+(i*37)%50,Y0+y+i*24,85-(i*23)%40,3,V4(.9f,.9f,.9f,.75f));};
+auto co=[&](V o,F R){F u,v;rn.prj(o,u,v);vc<V>p,q;fo(i,40){F a=i*pi/20;p.push_back(V(u+cosf(a)*R*.8f,v+sinf(a)*R,0));q.push_back(V(u+cosf(a)*R*.56f,v+sinf(a)*R*.74f,0));}po(p,bk,4);po(p,yw,0);po(q,V4(.72f,.38f,.01f),0);};
+typedef vc<Gv::Pj>J_;auto W=[](J_ a,const J_&b){a.insert(a.end(),b.begin(),b.end());return a;};auto hd=[](F y,F p=0){return J_{{"Head",1,V(0,y,p)}};};
+const J_ dn{{"L UpperArm",0,V(.05f,-1,-.28f)},{"L Forearm",0,V(.3f,-1,-.1f)},{"R UpperArm",0,V(.05f,-1,.28f)},{"R Forearm",0,V(.3f,-1,.1f)}},shr{{"L UpperArm",0,V(.25f,-1,-.5f)},{"L Forearm",0,V(.6f,.35f,-.8f)},{"R UpperArm",0,V(.25f,-1,.5f)},{"R Forearm",0,V(.6f,.35f,.8f)}},yay{{"L UpperArm",0,V(.2f,.7f,-.8f)},{"L Forearm",0,V(.15f,1,-.15f)},{"R UpperArm",0,V(.2f,.7f,.8f)},{"R Forearm",0,V(.15f,1,.15f)}},rp_{{"L UpperArm",0,V(.05f,-1,-.28f)},{"L Forearm",0,V(.3f,-1,-.1f)},{"R UpperArm",0,V(.6f,-.4f,.7f)},{"R Forearm",0,V(.35f,1,.15f)}},fw_{{"L UpperArm",0,V(.05f,-1,-.28f)},{"L Forearm",0,V(.3f,-1,-.1f)},{"R UpperArm",0,V(.8f,-.5f,.25f)},{"R Forearm",0,V(1,.2f,-.1f)}},gua{{"L UpperArm",0,V(.6f,-.8f,-.2f)},{"L Forearm",0,V(.6f,1,.15f)},{"R UpperArm",0,V(.6f,-.8f,.2f)},{"R Forearm",0,V(.6f,1,-.15f)}};
+auto P=[&](int w_,const std::function<void(int)>&a,const std::function<void()>&u,int n=3){if(cx_+w_>1578)cx_=24,cy_+=HH+16;sn(cx_,cy_,w_,HH,n,a,u);cx_+=w_+16;};
+auto ex=[&](V o,F k){rn.vfx("loadout/_effects/explosion",o,up(1),k,V4(1,.45f,.1f));};
+auto bm=[&](int w_){P(w_,[&](int i){cm(S-d*330+up(60),S+up(50),210);if(i<4)ex(S+up(10),2);rn.lit(S-d*30+up(60),V(1,.5f,.15f),60000);},[&]{sr(pw*.5f,205,pw*.46f,155,15,.74f,V4(1,.24f,.01f),74,"BOOM!",V4(1,.8f,.1f));},9);};
+V a,b,c,e;vc<vc<B>>al;static const char*fn[]={"let_it_ride","round_one","checkup","camping","shadow","the_itch","heads_or_tails","team_photo"};
+auto T_=[&](const char*n,int sd){gv.mch(sd);F q=fs();fprintf(f,"%s th %d %.0f\n",n,w.th,q);fflush(f);pg.clear();sn(24,20,1552,70,1,[&](int){rn.scn=false;},[&]{rn.bx2(X0,Y0,pw,ph,yw);gv.t(X0+26,Y0+9,48,n,bk,0,false);gv.t(X0+pw-26,Y0+22,26,"A QUARKANE-DIESEL COMIC",bk,2,false);});rn.scn=true;cx_=24;cy_=106;};
+auto E=[&]{pn_(st("obj/c")+char('1'+al.size())+"_"+fn[al.size()]+".png",pg,PW,(int)pg.size()/PW/4);al.push_back(pg);};
+T_("LET IT RIDE",10);
+P(500,[&](int){cw(80);a=ac(cGA,0,0,12,shr);},[&]{bu(250,60,"EVERY LIFE I GET\nA RANDOM KIT.",a);});
+P(500,[&](int){cw(80);a=ac(cGA,-6,0,-14,{},wSA);},[&]{bu(250,60,"A SAWBLADE!\nOH, I'M GOOD.",a);});
+P(520,[&](int){cm(S-d*130+up(80),S+up(6),96);a=ac(cGA,0,0,90,{},0,0);},[&]{sr(260,120,215,95,13,.68f,yw,70,"SPLAT!",rr_);bu(95,396,"RUDE.",a,26,1);});
+P(400,[&](int){cw(74);a=ac(cGA,0,0,10,hd(0,-14),wYO);},[&]{ca("NEXT LIFE");bu(200,105,"...A YOYO.",a);});
+P(560,[&](int){cw(104);a=ac(cTA,-32,0,42,{},wSA,-1,2);b=ac(cGA,34,0,-42,{},wYO);},[&]{bu(150,55,"NICE YOYO.",a);bu(400,80,"IT CAN WALK\nTHE DOG.",b);});
+P(560,[&](int){cm(S-d*170+up(60),S+up(19),122);ac(cTA,22,26,-20,W(dn,hd(0,-18)),0,-1,2);a=ac(cGA,0,-14,90,{},0,0);},[&]{bu(150,70,"DOUBLE OR NOTHING?",a,26,9);});E();
+T_("ROUND ONE",22);
+P(768,[&](int){cw(100);a=ac(cBR,-30,0,34,gua);b=ac(cRU,34,0,-36,dn);},[&]{bu(270,60,"NOBODY LASTS ONE ROUND\nWITH ME.",a,28);});
+P(768,[&](int){cw(100);a=ac(cBR,-30,0,34,dn);b=ac(cRU,34,0,-30,rp_);},[&]{bu(500,60,"DEAL. ONCE ROUND\nTHE BLOCK.",b,28);bu(190,110,"WAIT, WHAT?",a);});
+P(500,[&](int){cw(112);b=ac(cRU,14,-8,80,hd(-20),0,-1,1,pHO,420);ac(cBR,-34,22,40,dn);},[&]{li(185,250);bu(340,70,"KEEP UP!",b);});
+P(500,[&](int){cw(100);a=ac(cBR,0,0,-14,{},0,-1,1,pHO,420);},[&]{fx(110,120,34,"HUFF",yw);fx(395,90,44,"PUFF",yw);fx(400,190,30,"WHEEZE",yw);});
+P(520,[&](int){cm(S-d*170+up(60),S+up(19),122);b=ac(cRU,24,20,-24,W(rp_,hd(0,-16)));a=ac(cBR,0,-14,90,{},0,0);},[&]{bu(360,55,"HALF A LAP TO GO!",b,24);bu(110,150,"IS IT...\nOVER?",a,24,9);});E();
+T_("CHECKUP",35);
+P(500,[&](int){cw(100);a=ac(cME,-27,0,40,fw_);b=ac(cRE,28,0,-34,dn,0,-1,2);},[&]{bu(150,55,"WHEN DID YOU\nLAST EAT?",a);bu(400,120,"1347.",b);});
+P(500,[&](int){cw(100);a=ac(cME,-27,0,40,dn);b=ac(cRE,28,0,-34,dn,0,-1,2);},[&]{bu(170,50,"ANY WEIGHT LOSS?",a);bu(390,115,"SOME.",b);});
+P(520,[&](int){cw(100);a=ac(cME,-22,0,46,fw_);b=ac(cRE,26,0,-34,W(dn,hd(0,-20)),0,-1,2);},[&]{bu(150,50,"PULSE?",a);bu(390,95,"NO, THANKS.",b);});
+P(500,[&](int){cw(64);a=ac(cME,0,0,14,W(shr,hd(-14)));},[&]{bu(250,55,"I'M SORRY. I DON'T KNOW\nHOW TO SAY THIS...",a,25);});
+P(1036,[&](int){cw(96);a=ac(cME,-44,0,34,dn);b=ac(cRE,46,0,-26,{},wSY,-1,2);},[&]{bu(330,70,"YOU'RE DEAD.",a,30);bu(740,85,"HEY. THAT'S MY LINE.",b,30);});E();
+T_("CAMPING",46);
+P(500,[&](int){cw(100);a=ac(cSN,-18,0,30,{},wLO);},[&]{bu(250,60,"THREE HOURS I'VE BEEN\nCAMPING HERE.",a);});
+P(500,[&](int){cw(100);a=ac(cSN,-28,0,40,{},wLO);b=ac(cTR,28,0,-34,shr);},[&]{bu(350,55,"NICE! WHERE'S\nTHE TENT?",b);bu(120,125,"NO TENT.",a,24);});
+P(520,[&](int){cw(74);b=ac(cTR,0,0,-14,W(dn,hd(0,-16)));},[&]{bu(260,60,"SO... NO CAMPFIRE\nEITHER?",b);});
+P(500,[&](int){cw(100);a=ac(cSN,-42,20,50,dn);b=ac(cTR,-8,14,35,dn);c=ac(cDE,34,-10,-30,yay,0,-1,1,pDE);},[&]{bu(290,60,"DID SOMEBODY\nSAY FIRE?",c);});
+bm(380);
+P(640,[&](int i){cm(S-d*190+up(66),S+up(14),110);if(!i)ex(S+d*60-up(20),1);rn.lit(S+d*50+up(10),V(1,.45f,.12f),14000);b=ac(cTR,8,-18,90,{},0,0);a=ac(cSN,42,24,-90,{},0,0);ac(cDE,-62,48,60,{},0,0);},[&]{bu(300,60,"BEST TRIP EVER.",b,26,9);bu(470,140,"I MISS BEING ALONE.",a,26,9);});E();
+T_("SHADOW",58);
+P(560,[&](int){cw(84);a=ac(cAS,0,0,-24,{},wKN,-1,1,pHO,420);},[&]{bu(280,60,"I AM SHADOW.\nNO ONE CAN SEE ME.",a);});
+P(480,[&](int){cw(100);b=ac(cTA,-26,0,40,rp_);a=ac(cAS,28,0,-20,dn);},[&]{bu(150,60,"HEY, KEVIN.",b);});
+P(480,[&](int){cw(58);a=ac(cAS,0,0,14,dn);},[&]{bu(240,60,"THERE IS NO KEVIN.\nONLY THE NIGHT.",a);});
+P(480,[&](int){cw(100);b=ac(cME,-26,0,40,rp_);a=ac(cAS,28,0,-20,dn);},[&]{bu(180,60,"COOL SCARF, KEVIN.",b);});
+P(400,[&](int){cw(48);a=ac(cAS,0,0,4,dn);},[&]{bu(200,60,"...",a,40,8);});
+P(640,[&](int){cw(106);ac(cME,-52,8,40,W(dn,hd(10)));a=ac(cAS,0,0,-6,W(dn,hd(0,-22)));ac(cTA,52,6,-40,dn);},[&]{bu(320,60,"MY MOM MADE IT.",a,30);});E();
+T_("THE ITCH",13);
+P(500,[&](int){cw(104);a=ac(cTA,-28,0,30,rp_);b=ac(cME,30,0,-36,dn);},[&]{bu(150,55,"I HAVE AN ITCH.",a);bu(400,92,"WHERE?",b);});
+P(500,[&](int){cw(76);a=ac(cTA,0,0,14,shr);},[&]{bu(250,60,"UNDER THE ARMOR.",a);});
+P(520,[&](int){cw(104);ac(cTA,-44,16,50,dn);ac(cME,-8,22,40,dn);c=ac(cDE,32,-6,-28,rp_,0,-1,1,pDE);},[&]{bu(330,60,"I CAN REACH THAT.",c);});
+bm(400);
+P(1136,[&](int i){cm(S-d*210+up(62),S+up(26),104);if(!i)ex(S+d*70-up(20),1);rn.lit(S+d*50+up(10),V(1,.45f,.12f),14000);a=ac(cTA,-4,0,8,shr);ac(cME,-52,-4,90,{},0,0);ac(cDE,58,6,-90,{},0,0);},[&]{bu(330,80,"LITTLE TO THE LEFT.",a,32);});E();
+T_("HEADS OR TAILS",7);
+P(500,[&](int){cw(108,-8);a=ac(cRE,-30,0,-14,hd(38),wSY,-1,2);b=ac(cGA,30,0,-34,rp_);},[&]{bu(150,50,"YOUR TIME IS UP.",a,25);bu(370,108,"FLIP YOU FOR IT.",b,25);co(b-r*21+d*-12+up(3),13);});
+P(500,[&](int){cw(108,-8);a=ac(cRE,-30,0,-14,hd(38),wSY,-1,2);b=ac(cGA,30,0,-34,rp_);},[&]{bu(160,55,"HEADS, YOU COME\nWITH ME.",a,24);bu(400,135,"AND TAILS?",b,24);co(b-r*21+d*-12+up(3),13);});
+P(520,[&](int){cw(66);a=ac(cRE,0,0,16,dn,0,-1,2);},[&]{bu(260,60,"I COME BACK\nTOMORROW.",a);});
+P(440,[&](int){cw(80);b=ac(cGA,0,0,-10,yay);},[&]{bu(220,55,"TAILS!",b,34);co(b+r*24+up(2),24);});
+P(500,[&](int){cw(108,-8);a=ac(cRE,-30,0,-14,hd(38),wSY,-1,2);b=ac(cGA,30,0,-34,shr);},[&]{ca("TOMORROW");bu(360,75,"TAILS AGAIN.",b);bu(110,92,"HMM.",a);});
+P(580,[&](int){cw(108,-8);a=ac(cRE,-30,0,-14,hd(38),wSY,-1,2);b=ac(cGA,32,0,-20,W(dn,hd(-30)));},[&]{ca("DAY 412");bu(280,108,"CAN I SEE BOTH SIDES OF THAT COIN?",a,24);});E();
+T_("TEAM PHOTO",28);
+static const int od[]={cTR,cRU,cAS,cGA,cBR,cTA,cRE,cDE,cME};
+P(1552,[&](int){cw(112);fo(i,9){F x=(i-4)*37.f;V q=ac(od[i],x,i&1?14.f:0.f,-x*.12f,i==4||i==7?yay:dn,0,-1,1,i==7?pDE:pHO);if(i==8)a=q;}},[&]{bu(1290,60,"EVERYBODY SMILE!",a,30);});
+P(500,[&](int){cw(80);a=ac(cSN,0,0,10,{},wLO);},[&]{bu(250,60,"HOLD STILL.\nTAKING THE SHOT.",a);});
+P(560,[&](int){cw(100);b=ac(cGA,-26,0,16,W(shr,hd(-30)));ac(cBR,30,2,-4,gua);},[&]{bu(260,60,"HE DOES MEAN A PHOTO?",b);});
+P(460,[&](int){cm(S-d*160+up(20),S+up(300),160);},[&]{sr(230,220,205,165,14,.68f,yw,84,"BANG!",rr_);});
+P(1552,[&](int){cm(S-d*215+up(74),S+up(26),128);fo(i,9){F x=(i-4)*37.f;if(i==4)continue;ac(od[i],x,i&1?18.f:8.f,i<4?35.f:-35.f,W(dn,hd(0,-20)),0,-1,1,i==7?pDE:pHO);}c=ac(cBR,32,-20,90,{},0,0);a=S+r*240-d*60+up(60);},[&]{bu(1250,70,"YOU BLINKED. ONE MORE.",a,32);bu(776,75,"OW.",c,30,9);});E();
+fo(i,4){vc<B>q=al[i*2];q.insert(q.end(),al[i*2+1].begin()+PW*4*0,al[i*2+1].end());pn_(st("obj/comics_")+char('1'+i)+".png",q,PW,(int)q.size()/PW/4);}
+fprintf(f,"ok\n");fclose(f);au.end();return 0;}
