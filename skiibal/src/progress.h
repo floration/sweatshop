@@ -93,6 +93,7 @@ static void goalsBegin(bool counts) { g_goalsOn = counts; for (auto& g : g_goal)
 // ---------------------------------------------------------------- the end of a run: everything it earned, for the screen that shows it
 static struct Life { long long runs, m, kills, bosses, secs; } LF;          // since the day you got the pass
 struct Earned { bool on; int score, goals, medal, medalN, total, lvl0, lvl1; long long xp0; int goalId[3], goalPay[3]; long long goalNeed_[3]; };
+static u32 g_hintDone = 0;                                                 // which controls a new player has been shown (menu.h)
 static Earned ER = {}; static bool g_seenNew = true; static int g_runBosses = 0;
 static int xpForScore(long long pts) { return pts <= 0 ? 0 : (int)(9.0 * pow((double)pts, 0.47) * (g_diff == 0 ? 0.8 : g_diff == 2 ? 1.3 : 1.0)); }   // ten times the points is three times the xp, so a short run is never worth nothing
 // medal0: what this mountain had before the run. Once per run, however it ended

@@ -31,6 +31,11 @@ esc          pause (R restart, Q end the run)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 tab          every number in the game (anywhere; pauses the run)
 
+FIRST RUN
+The first time there's nothing to choose: drop in. The controls come up one at a time when they're some use (turn, jump, shoot,
+flip, scope, weapons, reload) and don't come back. Mountains, difficulty, gear and the ski pass appear on the title after that
+run. The weapon list only shows once there's a fight on.
+
 SKI PASS
 Every run earns xp, whichever way it ends, and every level opens one thing: a piece of gear, a mountain, the second perk
 slot. The last one comes at level 27; the levels go on after that.
@@ -43,10 +48,11 @@ slot. The last one comes at level 27; the levels go on after that.
 Mountains open at level 3 (GLASSWATER), 5 (IRON PASS), 8 (THE WIDOWMAKER) and 11 (HOLLOW GLACIER); WHITEPINE, BROKENBACK and
 the DAILY MOUNTAIN always are. A save from before the ski pass keeps every mountain and the gear it had on, and its
 records are paid out as xp. A TUNED RUN (see below) earns nothing.
-Don't want any of that? OPTIONS, "open everything at once".
+Don't want any of that? OPTIONS, MORE, "open all gear and mountains".
 
 OPTIONS
-Mouse speed, field of view, volumes, screen shake, speed blur, blood, fullscreen. From the title and from the pause.
+Mouse speed, field of view, volume, music, screen shake, fullscreen and the list of controls. MORE has sound effects, speed
+blur, blood and the slider screen below. From the title and from the pause.
 
 EVERY NUMBER IN THE GAME
 TAB opens a slider for every number in the game, in tabs: SKIING (gravity, max speed, drag, grip, turn,
@@ -127,8 +133,7 @@ SKIS all-mountain, downhill racers, twin tips, powder fats, ice blades.   BOOTS 
 BINDINGS standard, bolted down (hardly any recoil), quick release, loose screws (every gun is an engine).
 WEAPON KIT standard issue, marksman, gunner, demolition, lumberjack.
 PERKS (two) second wind, showoff, vampire, hot streak, magpie, bulldozer, daredevil, light feet.
-The bars on the right show what your whole build would be with the piece you're looking at (white tick: as it is now). You
-can look at the locked ones too. It's kept in skiibal.cfg.
+The screen only shows what you own, and a slot turns up once there's a choice in it. It's kept in skiibal.cfg.
 
 RECOIL
 Every shot pushes you, on the snow as well as in the air. Fire behind you to speed up, ahead to lose a little, to the side to
