@@ -19,6 +19,7 @@
 //   name | text                  a letter                > name | text      an answer to the one above it
 // guestbooks.txt has what visitors write into guestbooks, see src\guests.h:
 //   ~~~ section                  one line for each guest. The section is a subject from words.h, an address, or a part of a site
+// threads.txt, forum.txt and chat.txt have conversations, in sections that begin with %%%. src\talk.h explains and reads them
 #pragma once
 #include "pack.h"
 #include "state.h"
@@ -34,7 +35,10 @@ static const std::vector<WebSite>& webSites() {
     static std::vector<WebSite> v; if (!v.empty()) return v; size_t at = 0;
     std::vector<str>* guests = nullptr;                    // the section of a guestbook we are in
     int under = -1;                                        // the post whose letters we are reading
+    bool talking = false;                                  // conversations are for talk.h
     for (auto& l : split(webText(), '\n')) {
+        if (l.compare(0, 4, "%%% ") == 0) talking = true; else if (l.compare(0, 4, "=== ") == 0 || l.compare(0, 4, "~~~ ") == 0) talking = false;
+        if (talking) continue;
         if (l.compare(0, 4, "~~~ ") == 0) { guests = &g_guestLines[trim(l.substr(4))]; continue; }
         if (l.compare(0, 4, "=== ") == 0) guests = nullptr, under = -1;
         if (guests) { if (!trim(l).empty()) guests->push_back(trim(l)); continue; }

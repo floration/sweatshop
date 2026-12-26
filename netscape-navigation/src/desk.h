@@ -3,6 +3,7 @@
 #include "helper.h"
 #include <shellapi.h>
 #include <array>
+#include <deque>
 
 static double g_now = 0; static float g_dt = 0; static bool g_online = false, g_exit = false, g_test = false, g_timing = false; static Rng DR(1);
 struct Win { str title; const char* icon = "windowicon"; int x = -1, y = 0, w = 300, h = 200; bool mini = false, dead = false, sizable = false, maxed = false, closeOnly = false; Box old = {}; u32 barA = 0x000080, barB = 0x1084D0; /* the title bar while it is in front */ virtual ~Win() {} virtual void run(Box c, bool act) = 0; };
@@ -47,6 +48,9 @@ static int linkText(int x, int y, int w, const str& s, u32 col, bool draw, str* 
 }
 
 // ------------------------------------------------------------------ message boxes
+#ifdef _MSC_VER
+#pragma optimize("s", on)   // small instead of fast, up to the games: these windows only have buttons and text
+#endif
 struct MsgWin : Win {
     str body; std::vector<MenuItem> btn; std::vector<str> ln;
     MsgWin(const str& t, const str& b, const char* m, std::vector<MenuItem> v) : body(b), btn(std::move(v)) { title = t; icon = m; closeOnly = true; if (btn.empty()) btn.push_back({ "OK", nullptr }); ln = wrapText(UI(), b, 290); w = 400; h = 88 + std::max(48, (int)ln.size() * 16) + 26; }
@@ -125,7 +129,7 @@ void Nav::act_(const str& a) {
     else if (a.compare(0, 5, "play:") == 0) playGame(a.substr(5));
     else if (a == "bid") msg("eBarn", pick("You are the highest bidder! For 4 seconds. You were.|Congratulations, you own it now. There is no way to give it back.|Gary has outbid you. Gary always does.|The seller wants to know what you plan to do with it.", DR), "pricetag");
     else if (a == "sign") { str t = F(); if (t.empty()) { msg("Guestbook", "You signed with nothing. Bold, but please write something.", "pencil"); return; } str root = siteOf(url()).root; auto& b = GS.books[root]; b.push_back(GS.nick + "\t" + swapAll(t, "\t", " ")); saveState(); turnTo(noQuery(url())); toast("Signed. Somebody will be very happy."); if (root == "home.compuswerve.net/~starla97" && b.size() == 1) deliver("starla97", "you signed!!", "hi " + GS.nick + "!!<br><br>nobody ever signs. this mail sends itself when somebody does, i set it up before the phone line went away.<br><br>i left something in my attic for people who sign: {home.compuswerve.net/~starla97/attic.html|the attic}<br><br>*~ starla ~*"); }
-    else if (a == "post") { str t = F(); if (t.empty()) { msg("Forumz", "Your post was empty. It is still better than most.", "pencil"); return; } const str u = noQuery(url()); GS.posts[u].push_back("ME\t" + swapAll(t, "\t", " ")); saveState(); turnTo(pageUrl(u, threadPages(u))); v.sc = 1 << 28; int n = 1 + DR.i(3); double w_ = g_now; for (int i = 0; i < n; i++) { w_ += 4000 + DR.i(9000); LATER.push_back({ w_, u, num(DR.i(400)) + "\t" + fillIn(pick(REPLIES, DR), DR) }); } }
+    else if (a == "post") { str t = F(); if (t.empty()) { msg("Forumz", "Your post was empty. It is still better than most.", "pencil"); return; } const str u = noQuery(url()); t = swapAll(t, "\t", " "); bool newHere = true; for (auto& q : GS.posts) for (auto& l : q.second) newHere &= l.compare(0, 3, "ME\t") != 0; GS.posts[u].push_back("ME\t" + t); saveState(); turnTo(pageUrl(u, threadPages(u))); v.sc = 1 << 28; double w_ = g_now; for (auto& l : forumAnswers(u, t, newHere, DR)) { w_ += 4000 + DR.i(9000); LATER.push_back({ w_, u, l }); } }
     else if (a == "end") { str t = upper(swapAll(F(), " ", "")); if (t == SEVEN) { GS.ended = true; saveState(); helperEvent("end", ""); sKey(); go("www.the-end.net/last.html"); } else msg("the end", t.empty() ? "seven letters. you typed none." : "that is not it. " + num(pieces()) + " of 7 letters are in your STARLA.TXT.", "lock"); }
 }
 static void browse(const str& u) { Nav* n = showW<Nav>(); n->go(u); }
@@ -141,6 +145,9 @@ struct GameWin : Win {
     }
 };
 #include "gamehelp.h"
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "apple.h"
 #include "mine.h"
 #include "spider.h"
@@ -172,32 +179,7 @@ struct FilesWin : Win {
 #include "player.h"
 
 // ------------------------------------------------------------------ chat
-struct ChatRoom { std::vector<std::pair<str, str>> log; std::vector<str> who; double next = 0; int line = 0; struct Due { double t; str who, s; }; std::vector<Due> due; };
-static ChatRoom CR[NROOM];
-static void chatInit(int r) { ChatRoom& q = CR[r]; if (!q.who.empty()) return; Rng g(DR.next()); for (int i = 0, n = 7 + g.i(6); i < n; i++) q.who.push_back(fitText(UI(), handle(g), 128)); q.log.push_back({ "*", "You are now in " + str(ROOMS[r].name) + ". " + ROOMS[r].topic }); q.line = g.i(20); q.next = g_now + 900; }
-static void chatTick(int r) {
-    ChatRoom& q = CR[r]; for (size_t i = 0; i < q.due.size();) if (g_now >= q.due[i].t) { auto d = q.due[i]; q.due.erase(q.due.begin() + i); q.log.push_back({ d.who, d.s }); sChat(); if (d.who == "starla97" && has(d.s, "Y") && r == 0) letter(5); } else i++;
-    if (g_now > q.next) { q.next = g_now + 1500 + DR.i(4200); auto v = split(ROOMS[r].lines, '|'); if (DR.ch(.06f)) { size_t k = DR.i((int)q.who.size()); q.log.push_back({ "*", q.who[k] + " has left the room" }); q.who[k] = fitText(UI(), handle(DR), 128); q.log.push_back({ "*", q.who[k] + " has joined" }); } else { q.log.push_back({ q.who[DR.i((int)q.who.size())], fillIn(v[q.line++ % v.size()], DR) }); } } while (q.log.size() > 90) q.log.erase(q.log.begin());
-}
-static void chatSay(int r, const str& s) {
-    ChatRoom& q = CR[r]; q.log.push_back({ GS.nick, s }); str l = lower(s) + " "; helperEvent("chat", s); if (r == 0 && has(l, "starla")) { q.due.push_back({ g_now + 1500, "*", "it is suddenly very quiet in here" }); q.due.push_back({ g_now + 3600, "starla97", GS.piece[5] ? "[away] i already gave you mine. it was the Y" : "[away] you know my name. so this is for you: Y" }); return; }
-    str a; for (auto& k : KEYREPLY) { for (auto& w : split(k.keys, '|')) if (has(l, w.c_str())) { a = pick(k.lines, DR); break; } if (!a.empty()) break; } if (a.empty() && DR.ch(.65f)) a = pick(CHATTER, DR); if (!a.empty()) q.due.push_back({ g_now + 1100 + DR.i(1800), q.who[DR.i((int)q.who.size())], fillIn(a, DR) }); q.next = std::max(q.next, g_now + 2600);
-}
-struct ChatWin : Win {
-    int room = 0, sc = 0, lastN = -1; str in; ChatWin() { title = "DoorWays Chat"; icon = "speechbubble"; w = 720; h = 470; sizable = true; } void run(Box c, bool act) override {
-        if (!g_online) { ut(c.x + 30, c.y + 40, "You are alone in here, because you are not connected."); if (button(c.x + 30, c.y + 66, 120, 26, "Connect")) Nav_dial(""); return; } chatInit(room); chatTick(room); ChatRoom& q = CR[room]; for (int i = 0; i < NROOM; i++) if (button(c.x + 4, c.y + 6 + i * 27, 116, 24, ROOMS[i].name, true, i == room)) { room = i; lastN = -1; chatInit(i); } ut(c.x + 126, c.y + 6, fitText(UI(), str("Topic: ") + ROOMS[room].topic, c.w - 270));
-        Box a = { c.x + 126, c.y + 22, c.w - 126 - 144, c.h - 22 - 34 }; bevel(a.x, a.y, a.w, a.h, true, U_PAPER); int W = a.w - 34, H = 8; std::vector<int> hh; auto line = [&](auto& l) { return l.first == "*" ? "*** " + l.second : "<" + l.first + "> " + l.second; }; for (auto& l : q.log) { hh.push_back(linkText(0, 0, W, line(l), 0, false, nullptr)); H += hh.back(); } bool bottom = lastN < 0 || sc >= lastN - a.h - 4; if (bottom) sc = 1 << 28; lastN = H; if (hot(a)) sc -= IN_.wheel * 45; scrollbar({ a.x + a.w - 18, a.y + 2, 16, a.h - 4 }, H, sc, this);
-        str go; { ClipTo k({ a.x + 2, a.y + 2, a.w - 20, a.h - 4 }); int y = a.y + 6 - sc; static const u32 NC[] = { 0x902020, 0x206020, 0x702080, 0x805000, 0x006070, 0x404090 }; size_t i = 0; for (auto& l : q.log) { if (y > a.y - 80 && y < a.y + a.h) { u32 co = l.first == "*" ? 0x808080 : l.first == GS.nick ? 0x000000 : l.first == "starla97" ? 0xC02090 : NC[hashStr(l.first) % 6]; linkText(a.x + 8, y, W, line(l), co, true, &go); } y += hh[i++]; } }
-        Box b = { c.x + c.w - 140, c.y + 22, 136, a.h }; bevel(b.x, b.y, b.w, b.h, true, U_PAPER); { ClipTo k({ b.x + 2, b.y + 2, b.w - 4, b.h - 4 }); int y = b.y + 6; ut(b.x + 6, y, fitText(UIB(), GS.nick, 122), U_INK, true); for (auto& w_ : q.who) ut(b.x + 6, y += 15, w_); } if (act) { typeIn(in, 160); if (keyHit(VK_RETURN) && !trim(in).empty()) { chatSay(room, trim(in)); in.clear(); sc = 1 << 28; lastN = -1; } } fieldBox(c.x + 126, c.y + c.h - 29, c.w - 126 - 144, 25, in, act, g_now); if (button(c.x + c.w - 140, c.y + c.h - 29, 136, 25, "Say it") && !trim(in).empty()) { chatSay(room, trim(in)); in.clear(); lastN = -1; } if (!go.empty()) browse(go);
-    }
-};
-static const char* const IMS = "hey is this you??? {U}|you have to see this {U}|do NOT open {U}. ok open it|my cousin made this {U} please be nice|wrong person sorry. unless you like {T}? {U}|are you awake. {U}|psst {U}|i dont know who you are but {U} made me think of you|vote for my page {U}|this one plays music. turn it up {U}|found this at 3 am {U}|is this the pizza place|hello i am from the future. nothing works. {U}|my horse is on the internet now {U}|quick, before they take it down {U}|{U} {U} {U}|somebody on {U} said your name|there is a door on {U}. i did not open it";
-struct ImWin : Win {
-    str who, in; std::vector<std::pair<bool, str>> log; double ans = 0; ImWin() { who = handle(DR); title = "Message from " + who; icon = "speechbubble"; w = 380; h = 230; x = SW - w - 150 - DR.i(80); y = SH - h - 60 - DR.i(80); log.push_back({ false, fillIn(pick(IMS, DR), DR) }); } void run(Box c, bool act) override {
-        bevel(c.x + 4, c.y + 4, c.w - 8, c.h - 40, true, U_PAPER); str go; { ClipTo k({ c.x + 6, c.y + 6, c.w - 12, c.h - 44 }); int H = 0; for (auto& l : log) H += linkText(0, 0, c.w - 28, (l.first ? GS.nick : who) + ": " + l.second, 0, false, nullptr) + 3; int y = c.y + 10 + std::min(0, c.h - 54 - H); for (auto& l : log) y += linkText(c.x + 12, y, c.w - 28, (l.first ? GS.nick : who) + ": " + l.second, l.first ? 0 : 0x902020, true, &go) + 3; }
-        if (ans && g_now > ans) { ans = 0; log.push_back({ false, fillIn(pick("who is this|ok|haha|i have to go, my mom is behind me|you type like gary|cool. {U}|anyway {U}|do you also hear that|i will tell the others|that is what THEY want", DR), DR) }); sChat(); } if (act) { typeIn(in, 120); if (keyHit(VK_RETURN) && !trim(in).empty()) { log.push_back({ true, trim(in) }); in.clear(); ans = g_now + 1200 + DR.i(2000); } } fieldBox(c.x + 4, c.y + c.h - 31, c.w - 8, 25, in, act, g_now); if (!go.empty()) browse(go);
-    }
-};
+#include "chat.h"
 
 // ------------------------------------------------------------------ mail
 struct MailWin : Win {
@@ -220,6 +202,9 @@ struct PageWin : Win {
 
 // ------------------------------------------------------------------ notes, control panel, hello
 struct NoteWin : Win { NoteWin() { title = "STARLA.TXT - Notes"; icon = "guestbook"; w = 520; h = 400; } void run(Box c, bool) override { bevel(c.x, c.y, c.w, c.h, true, U_PAPER); Face& F = face(TF_COURIER, 14); int y = c.y + 10; static const char* const L[] = { "the hamster never stops. read that page the way", "a webmaster reads it (Source)", "one is on my own page, just take it", "sign my guestbook. i always answer", "ask the oracle about me", "win my game. it is on my page too", "say my name in #lobby", "the last server says it has no other pages. ask", "for one anyway, and look at the end of the line" }; static const int P[] = { 0, -1, 1, 2, 3, 4, 5, 6, -1 }, Q[] = { 0, 0, 1, 2, 3, 4, 5, 6, 6 }; text(F, c.x + 12, y, "where i left the letters (in order!!)", 0x303060); y += 26; for (int i = 0; i < 9; i++) { if (P[i] >= 0) { bool g = GS.piece[P[i]]; text(face(TF_COURIER, 14, true), c.x + 12, y, str("[") + (g ? SEVEN[P[i]] : ' ') + "]", g ? 0xC02090 : 0x909090); } text(F, c.x + 46, y, L[i], GS.piece[Q[i]] ? 0xA0A0A0 : 0x202020); y += P[i] < 0 || i == 2 || i == 3 || i == 4 || i == 5 || i == 6 ? 24 : 17; } str s; for (int i = 0; i < 7; i++) s += str(1, GS.piece[i] ? SEVEN[i] : '_') + " "; int tw = textW(face(TF_COURIER, 32, true), s); text(face(TF_COURIER, 32, true), c.x + (c.w - tw) / 2, y + 8, s, 0xC02090); text(F, c.x + 12, c.y + c.h - 44, "the door: www.the-end.net", 0x303060); text(F, c.x + 12, c.y + c.h - 24, "*~ starla ~*", 0x303060); } };
+#ifdef _MSC_VER
+#pragma optimize("", on)
+#endif
 #include "saver.h"
 struct HelloWin : Win { str n; HelloWin() { title = "Welcome to DoorWays 97"; icon = "computer"; w = 440; h = 220; } void run(Box c, bool act) override { drawIco("computer", c.x + 18, c.y + 20); ut(c.x + 96, c.y + 22, "This is your new computer.", U_INK, true); ut(c.x + 96, c.y + 44, "What should people on the internet call you?"); if (act) typeIn(n, 18); fieldBox(c.x + 96, c.y + 66, 240, 25, n, act, g_now); ut(c.x + 96, c.y + 104, "You can not be Gary. We have one."); bool ok = !trim(n).empty(); if (button(c.x + 96, c.y + c.h - 40, 140, 26, "Come in", ok) || (ok && act && keyHit(VK_RETURN))) { GS.nick = trim(n); if (lower(GS.nick) == "gary") GS.nick = "not_gary"; GS.started = true; saveState(); dead = true; toast("Double-click the Navigator."); } } };
 
@@ -229,6 +214,7 @@ static void world() {
     if (GS.started && GS.mailNo < NMAIL && g_now > CLK.mail) { const MailT& m = MAILS[GS.mailNo]; if (GS.mailNo < 2 || g_online) { deliver(m.from, m.subj, fillIn(swapAll(m.body, "NEW USER", GS.nick), DR)); GS.mailNo++; } CLK.mail = g_now + (GS.mailNo < 2 ? 14000 : 80000 + DR.i(100000)); }
     int up = 0; for (u8 b : GS.onPage) up += b; if (up) { GS.hits += g_dt * (.02 + .012 * std::min(up, 40)); if (!CLK.guest) CLK.guest = g_now + 30000; if (g_now > CLK.guest) { CLK.guest = g_now + 50000 + DR.i(90000); std::vector<int> on; for (size_t i = 0; i < GS.gifs.size(); i++) if (GS.onPage[i]) on.push_back((int)i); str s = pick(BUILDER_GUEST, DR); size_t p; while ((p = s.find("{M}")) != str::npos) s.replace(p, 3, MOTIFS[GS.gifs[on[DR.i((int)on.size())]][R_MOTIF]].name); GS.guests.push_back(handle(DR) + "\t" + swapAll(fillIn(s, DR), "{TITLE}", GS.pageTitle)); if (GS.guests.size() > 100) GS.guests.erase(GS.guests.begin()); toast("Somebody signed your guestbook"); } }
     for (size_t i = 0; i < LATER.size();) if (g_now > LATER[i].t) { Later l = LATER[i]; LATER.erase(LATER.begin() + i); GS.posts[l.url].push_back(l.line); Nav* n = findW<Nav>(); if (n && noQuery(n->url()) == l.url) { n->refresh(); sChat(); const int tot = threadPages(l.url); if (pageNo(n->url(), tot) < tot) toast("Somebody answered you on page " + num(tot)); } else toast("Somebody answered you on Forumz"); } else i++;
+    { ChatWin* c = findW<ChatWin>(); chatWatch(c && g_online ? c->room : -1); }
     if (g_online) { if (!CLK.im) CLK.im = g_now + 70000; if (g_now > CLK.im) { CLK.im = g_now + 90000 + DR.i(150000); if (countW<ImWin>() < 2 && !playing()) { Win* f = WINS.empty() ? nullptr : WINS.back().get(); openW(new ImWin); g_front = f; sChat(); } } if (!CLK.drop) CLK.drop = g_now + 1000. * (900 + DR.i(900)); if (!CLK.dropped && g_now > CLK.drop && !playing()) { CLK.dropped = true; g_online = false; helperEvent("offline", ""); msg("Connection lost", "Somebody in your house picked up the phone.\n\n\"Hello? Hello? It is making the noise again.\"", "phone", { { "Dial again", [] { Nav* n = findW<Nav>(); Nav_dial(n ? n->url() : ""); } }, { "Fine", nullptr } }); } }
     if (VIR.kind == 4 && g_now > VIR.next && g_now < VIR.until - 6000) { VIR.next = g_now + 800; if (countW<AdWin>() < 12) openW(new AdWin); } if (VIR.kind && g_now > VIR.until) { VIR.kind = 0; toast("It got bored and left."); } if (g_now > CLK.save) { if (CLK.save) saveState(); CLK.save = g_now + 30000; }
 }

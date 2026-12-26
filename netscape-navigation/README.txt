@@ -14,6 +14,8 @@ THE INTERNET
   forums, an auction house, quizzes, chat rooms, mail, pop-ups and shareware.
   Ten technical blogs have long posts by people who should be asleep; Yeehaw! lists
   them under Long reads. Every button, banner and ad looks like the site it opens.
+  People in the forums argue about the subject of the thread until a moderator has had
+  enough. People in the chat rooms talk to each other, come and go, and notice you.
   Every game has level 1. The rest is in the mail.
 
   Somewhere out there is the last page of the internet. Read STARLA.TXT.
@@ -185,8 +187,15 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
 
 
 WHERE THINGS ARE
-  src\words.h      everything the internet says. Add a row and it shows up on pages,
-                   in forums, chat, mail and search
+  src\words.h      the lists behind the pages, mail and search. Add a row and it shows
+                   up there. A new subject also needs two arguments in web\forum.txt
+  web\threads.txt  whole forum threads, written by hand
+  web\forum.txt    forum titles, the arguments about each subject, and how they end
+  web\chat.txt     what is said in the chat rooms and how people react to you
+  src\talk.h       reads those three; how to write a conversation is explained at the top
+  src\forum.h      the forums: boards, users, moderators, locked threads
+  src\chat.h       the chat rooms and private messages
+  src\test_talk.h  checks all of it and writes test_results\talk_*.txt to read through
   src\site.h       turns an address into a page; the special places are in here.
                    linkPic() makes every picture that leads to another site
   web\*.txt        the blogs and the companies behind the ads, as plain text. Add a

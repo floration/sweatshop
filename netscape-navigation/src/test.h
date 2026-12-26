@@ -28,7 +28,7 @@ static void walkWeb() {   // read the web without looking at the pictures
     const double t0 = nowMs(); std::vector<str> q; std::map<str, int> seen;
     for (auto& s : SPECIALS) q.push_back(s.url);
     for (auto& w : webSites()) { q.push_back(w.url); if (w.blog()) { q.push_back(w.url + "/notes.html"); for (size_t i = 0; i < w.posts.size(); i++) q.push_back(postUrl(w, (int)i)); } if (w.game) for (size_t i = 1; i < w.posts.size(); i++) q.push_back(gamePageUrl(w, (int)i)); }
-    q.push_back(MY_URL); for (int i = 0; i < NTHREAD; i++) q.push_back("www.forumz.net/t/" + num(i));
+    q.push_back(MY_URL); for (int i = 0; i < threadCount(); i++) q.push_back("www.forumz.net/t/" + num(i));
     for (int t = 0; t < NTOPIC; t++) for (int i = 0; i < 3; i++) q.push_back(lowUrl(t, i));
     int n = 0, dead = 0, pics = 0, wrong = 0; size_t nl = 0;
     for (size_t i = 0; i < q.size() && n < 1700; i++) {
@@ -113,12 +113,13 @@ static void smileTest() {
     for (auto& f : FEELS) known(f.moods);
     known(ANYHOW);
     for (auto& s : SCENES98) check(s.scene < fieldCount(iconRec(0, 32, KD_M_SCENE), R_LAYOUT), str("a scene for ") + s.words);
-    for (auto* b : BOARD_ICONS) check(iconThing(b) >= 0, str("a picture of ") + b);
-    for (int i = 0; i < NTHREAD; i++) check(iconThing(titleThing(threadTitle(i), i)) >= 0, "a picture for " + threadTitle(i));
+    for (auto& b : BOARDS) check(iconThing(b.icon) >= 0, str("a picture of ") + b.icon);
+    std::vector<str> said; for (int i = 0; i < threadCount(); i++) for (auto& q : threadOf(num(i)).v) said.push_back(q.t);
+    for (int i = 0; i < threadCount(); i++) check(iconThing(titleThing(threadTitle(i), i)) >= 0, "a picture for " + threadTitle(i));
     check(typedMood(":)") >= 0 && typedMood(":-(") == moodId("sad") && typedMood("10:30") < 0 && typedMood("and") < 0, "typed smileys are understood");
     int with = 0, all = 0; const double t0 = nowMs();
     for (int i = 0; i < 40; i++) {
-        auto d = std::make_shared<Doc>(); Pg p(d); say98(p, pick(REPLIES, DR), i, FORUM_SMILES, .6f, .1f); all++;
+        auto d = std::make_shared<Doc>(); Pg p(d); say98(p, said[DR.i((int)said.size())], i, FORUM_SMILES, .6f, .1f); all++;
         for (auto& b : d->b) for (auto& n : b.in) if (n.k == IN_PIC) { with++; check(n.pic->g && n.pic->w == n.pic->g->w && n.pic->w < 200 && n.pic->h < 100, "a smiley knows its size"); break; }
     }
     check(with > 8 && with < 36, num(with) + " of " + num(all) + " replies have a smiley");
@@ -544,6 +545,7 @@ static void bootTest() {
     LOGT("the boot picture stays for %.1f s, and for %.1f s with clicks, keys and a hang of 9 s", calm / 1000, rude / 1000);
     check(calm >= BOOT_MS - 100 && rude >= BOOT_MS - 200, "the boot picture is gone too fast");
 }
+#include "test_talk.h"
 #include "test_sick.h"
 #include "test_sound.h"
 #include "test_bag.h"
@@ -591,8 +593,8 @@ static int runTest(HINSTANCE hi) {
     while (!g_bootOk) Sleep(10); LOGT("the boot picture is painted in %.0f ms", g_bootMs);
     for (int t = 0; t < NTOPIC; t++) { for (auto& m : split(TOPICS[t].motifs, ',')) check(motifId(m) >= 0, "motif " + m); for (auto& s : split(TOPICS[t].trends, ',')) { bool ok = false; for (int i = 0; i < NWEB; i++) ok |= TR[i].name == s; check(ok, "style " + s); } check(split(TOPICS[t].facts, '|').size() >= 6, str("facts of ") + TOPICS[t].name); }
     { int n = 0; EnumResourceNamesW(0, L"ZFONT", [](HMODULE, LPCWSTR, LPWSTR, LONG_PTR p) -> BOOL { ++*(int*)p; return TRUE; }, (LONG_PTR)&n); check(n == 66, "66 lettering fonts are packed, not " + num(n)); }
-    walkWeb(); POOL.start(8); writtenSites(); POOL.wait(); POOL.stop();
-    if (web_) { POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); pageShot("yeehaw", "www.yeehaw.com", 2600); pageShot("search3", "www.yeehaw.com/search?q=thermal+paste"); pageShot("forumz", "www.forumz.net"); pageShot("board", "www.forumz.net/board/3"); pageShot("barn", "www.shareware-barn.com"); pageShot("letters", "www.scanlinemonk.net/log/2", 4600); pageShot("guests", lowUrl(5, 0) + "/guestbook.html"); pageShot("guests2", lowUrl(12, 1) + "/guestbook.html"); smileTest(); pageShot("thread", "www.forumz.net/t/30", 2600); pageShot("thread2", "www.forumz.net/t/300112", 2600); pageShot("geo", "www.ggeocities.com"); int got = 0; for (int t = 0; t < NTOPIC && got < 3; t++) for (int i = 0; i < RINGN && got < 3; i++) if (siteOf(lowUrl(t * 7 % NTOPIC, i)).kind == SK_NOTES) { pageShot(("k10_" + num(got++)).c_str(), lowUrl(t * 7 % NTOPIC, i), 2600); break; } for (int i = 0; i < 4; i++) pageShot(("new" + num(i)).c_str(), lowUrl(30 + i * 4, 3), 2600); g_online = true; for (int i = 0; i < 6; i++) openW(new AdWin); showW<ChatWin>(); frames(3); shot("ads"); POOL.stop(); LOGT("%s, only the web, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; }   // "web" in obj\autotest
+    talkTest(); walkWeb(); POOL.start(8); writtenSites(); POOL.wait(); POOL.stop();
+    if (web_) { POOL.start(8); g_boot = -9999; GS.started = true; GS.nick = "usb_wizard"; T_ = 1500; frames(20, .2f); while (!g_bnOk) Sleep(10); frames(40); bnQuiet(); pageShot("yeehaw", "www.yeehaw.com", 2600); pageShot("search3", "www.yeehaw.com/search?q=thermal+paste"); pageShot("forumz", "www.forumz.net"); pageShot("board", "www.forumz.net/board/3"); pageShot("barn", "www.shareware-barn.com"); pageShot("letters", "www.scanlinemonk.net/log/2", 4600); pageShot("guests", lowUrl(5, 0) + "/guestbook.html"); pageShot("guests2", lowUrl(12, 1) + "/guestbook.html"); smileTest(); pageShot("thread", "www.forumz.net/t/30", 2600); pageShot("thread2", "www.forumz.net/t/300112", 2600); pageShot("board4", "www.forumz.net/board/4?p=3"); pageShot("starlat", "www.forumz.net/t/starla"); talkShots(); pageShot("geo", "www.ggeocities.com"); int got = 0; for (int t = 0; t < NTOPIC && got < 3; t++) for (int i = 0; i < RINGN && got < 3; i++) if (siteOf(lowUrl(t * 7 % NTOPIC, i)).kind == SK_NOTES) { pageShot(("k10_" + num(got++)).c_str(), lowUrl(t * 7 % NTOPIC, i), 2600); break; } for (int i = 0; i < 4; i++) pageShot(("new" + num(i)).c_str(), lowUrl(30 + i * 4, 3), 2600); g_online = true; for (int i = 0; i < 6; i++) openW(new AdWin); showW<ChatWin>(); frames(3); shot("ads"); POOL.stop(); LOGT("%s, only the web, %.1f s", g_bad ? "NOT GOOD" : "ALL GOOD", (nowMs() - t0) / 1000); fclose(g_log); return g_bad ? 1 : 0; }   // "web" in obj\autotest
     // every kind of game must be possible to win
     for (int t = 0; t < GT_N; t++) { int win[2] = {}, N = t == GT_MAZE ? 16 : 24; float sum = 0; for (int s = 0; s < N; s++) for (int l = 1; l <= 2; l++) { Rng g(s * 7 + t * 1000 + 1); str sl = swapAll(swapAll(pick(GAME_NAMES[t], g), "{X}", pick(STARS, g)), " ", "_") + ".exe"; Game1 q = gameOf(sl); check(q.type == t, "wrong game type for " + sl); Play p(q); p.bot = 1; int go = 0; for (int tr = 0; tr < 6 && p.st != GS_NAG; tr++) { p.go(l); go++; for (int i = 0; i < 60 * 260 && p.st == GS_PLAY; i++) p.step(1 / 60.f); } if (p.st == GS_NAG) { win[l - 1]++; if (l == 1) sum += p.tst; } (void)go; forget(); } static const char* const GN[] = { "jump", "shoot", "brick", "snake", "maze", "drive" }; LOGT("%-6s bot wins level 1: %d of %d, level 2: %d of %d", GN[t], win[0], N, win[1], N); check(win[0] >= N * 3 / 4, str("too hard: ") + GN[t]); }
     memset(HELD, 0, sizeof HELD); LOGT("games done at %.1f s", (nowMs() - t0) / 1000); POOL.start(8); bootTest(); g_boot = -9999; GS.started = false; shot("hello"); GS.started = true; GS.nick = "usb_wizard"; if (auto* h = findW<HelloWin>()) h->dead = true; frames(3); frames(40, .2f); frames(80, .2f); while (!g_bnOk) Sleep(10); LOGT("Binny ready at %.1f s", (nowMs() - t0) / 1000); frames(60); shot("desk");

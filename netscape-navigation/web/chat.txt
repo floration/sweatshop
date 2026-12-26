@@ -1,0 +1,1070 @@
+%%% room #lobby
+--- how to leave a room
+a: does anyone know how to leave a room
+b: which room
+a: this one
+b: there is a door on the left
+c: that is the closet
+a: i am in the closet now
+b: say hi to {d}
+d: SHUT THE DOOR
+--- the pizza line
+a: is this the pizza line
+b: no
+c: yes. what do you want
+a: one large, half mushrooms
+c: 40 minutes
+b >a: {a} he does not have any pizza
+c: 50 minutes. because of {b}
+a: {b} please
+--- gary
+a: gary is back
+b: hi gary
+c: i am not gary
+a: that is exactly what gary would say
+c: gary would say it with a comma
+b: how do you know what gary would do
+c: ...he told me
+a: hi gary
+--- my name does not blink
+a: how do i make my name blink
+b: you have to blink. we do the same
+a: it works!!
+c: it does not work {a}
+a: then why did you blink
+c: i
+--- the phone
+a: brb phone
+- a | has left the room
+b: it was not for him
+c: how do you know
+b: it is my phone
++ a
+a: it was for {b}
+b: who was it
+a: he said hello and then it was us in the room, very quiet
+--- who said hi first
+a: hi
+b: hi
+c: hi
+a: who said hi
+b: you did
+a: i did not say it to YOU
+c: wow
+b: i take my hi back
+a: fine. hi
+--- everybody's typing speed
+a: i can do 70 words a minute
+b: which words
+a: any words
+c: say something in 5 seconds then. go
+a: something
+c: he is good
+b: 12 words a minute. i counted
+%%% room #hangout
+--- homework
+a: who has the homework
+b: what homework
+a: there was homework??
+c: there is always homework
+b: on what
+a: "write about somebody you admire"
+c: you can write about me
+b: it has to be two pages {c}
+--- the smell in my locker
+a: my locker has a smell
+b: good or bad
+a: it has a taste
+c: is it a sandwich
+a: it used to be
+b: throw it away
+a: it is somebody else's locker now. i moved. the smell has a better locker than me
+--- the brother
+a: this sux
+b: ur sux
+c: hi its his brother
+b: get out
+c: he still sleeps with a night light
+a: IT IS A MODEM
+c: it is shaped like a duck
+--- what lol means
+a: lol
+b: what does lol mean
+a: lots of love
+c: no it is laugh out loud
+a: ...
+a: i wrote it on a card to my grandma. for the funeral
+b: lol
+c: lots of love, {a}
+--- being 46
+a: how old is everybody
+b: 13
+c: 14
+d: 46
+a: WHAT
+d: i can not find the way out. i asked in october
+b: he does our math. let him stay
+d: x is 4
+--- my mom needs the phone
+a: i have to go my mom needs the phone
+b: ttyl
+c: ttyl
+b: he said ttyl but he is still here
+a: she is talking on it now
+c: then how are you online
+a: ...
+a: mom??
+--- the dance on friday
+a: who is going to the dance on friday
+b: only if {c} goes
+c: only if there is food
+a: there are chips
+c: which chips
+b: are we going together or are you going with the chips
+c: do not make me choose
+%%% room #ufo-watch
+--- the light
+a: light over {P}. moving
+b: that is the sun
+a: it is 11 pm
+b: big sun
+c: which way is it moving
+a: when i move, it moves
+c: are you wearing your headlamp
+a: ...
+a: false alarm
+--- the cow
+a: they took my cow
+b: which cow
+a: good cow. brown
+c: did they bring it back
+a: yes. but it knows things
+b: like what
+a: it looked at the calendar and then it looked at me
+c: do not milk it on thursday
+--- the van outside
+a: black van. across the street. two hours
+b: ask them for the time
+a: ok wait
+a: they knew the time
+c: TO THE MINUTE?
+a: yes
+b: normal people say "about ten"
+c: log off {a}
+a: they gave me a pizza too
+--- the word
+a: do not say the word
+b: what word
+a: the one from last week
+c: saucer?
+a: HE SAID IT
+b: everybody log off
+c: nobody is logging off
+a: it had to be said by three people. do not say it {b}
+b: say what. saucer?
+a: that is two
+--- what they want
+a: why do they come HERE
+b: for the water
+c: for the corn
+d: maybe they are lost and nobody ever asks
+a: {d} that is the saddest thing
+b: next time i will ask
+c: next time ask about my cow first
+--- a photo
+a: i have a photo now. you can see it clearly
+b: finally
+c: clearly?
+a: yes. sharp
+c: then it is not real. they are blurry
+b: he has a point
+a: i can make it blurry
+c: now THAT is proof
+%%% room #poetry
+--- the rain
+a: the rain / is wet / again
+b: *snap*
+c: *snap snap*
+d: is it about the rain
+a: it is about my father
+b: is he wet
+a: he is again
+b: *snap*
+--- orange
+a: what rhymes with orange
+b: do not start this again
+c: door hinge
+b: he has been gone two years and still we say door hinge
+a: who
+b: we do not say his name either
+c: what does it rhyme with
+b: orange
+--- the car
+a: i wrote this about my car / it is outside / it is not outside
+b: that was beautiful. is the car ok
+a: no
+c: i would cut the second line
+a: they already cut the second line. that is how they got in
+b: *snap*
+--- the moon
+a: the moon / is a plate / i am hungry
+b: same
+c: is it a metaphor
+a: it is ten in the evening and i had an apple
+c: i feel this one. the apple is the best part
+a: the apple is not in it
+c: that is what makes it good
+--- applause
+a: thank you, that was my last one
+d: *clap clap*
+b: we do not clap here
+d: what do i do then
+c: you snap
+d: i can not snap
+b: then feel something and be quiet
+d: ok
+a: i heard that. thank you {d}
+--- silence
+a: silence / is just / a slow modem
+b: ...
+c: ...
+a: does nobody like it
+b: we are reading it the way you wrote it
+a: oh. OH
+c: *snap*
+%%% room #warez
+--- cops
+a: are you a cop
+b: no. are you
+a: no
+c: you both have to say it three times
+b: no no no
+a: no no
+c: he stopped
+a: my hand slipped
+b: that is what a cop hand would do
+--- disk 14
+a: disk 14 of 15 is broken
+b: it is always disk 14
+c: i have disk 14
+a: SEND IT
+c: i only have disk 14
+b: what is on it
+c: the middle
+--- 99 percent
+a: my download is at 99 percent since thursday
+b: do not touch anything
+c: do not pick up the phone
+a: it is ringing
+b: {a} NO
+- a | has left the room (somebody picked up)
+c: he picked it up
+b: it was his mom. it is always the mom
++ a
+a: 4 percent
+--- the full version
+a: i have the full version
+b: of what
+a: just the full version
+c: how big is it
+a: it is FULL
+b: does it have a serial
+a: try the page {S}
+c: that page has my name on it
+b: then it works
+--- the genius
+a: whoever wrote notepad.exe is a genius
+b: it is a white box
+a: EXACTLY
+c: it even has a button for the date
+a: he has thought of everything
+b: i cracked it once
+a: it is free {b}
+b: it was very easy
+--- the letter
+a: got a letter from a software company today
+b: OH NO
+c: burn it
+a: they want to thank me. i am the only one who bought it
+b: you BOUGHT it?
+a: i pressed the wrong button
+c: * looks at {a} differently
+a: do not tell the others
+%%% room #lonely-hearts
+--- the boat
+a: looking for a man with a boat
+b: i have a photo of a boat
+a: how recent
+b: the photo or the boat
+a: you
+b: the boat is newer
+c: i have half a boat, if that helps
+a: which half
+--- hello ladies
+a: hello ladies
+b: there are no ladies here {a}
+c: i am a lady
+a: hello
+c: i am here for {b}
+b: what
+c: you left your umbrella at my place in 1995
+--- love at first byte
+a: do you believe in love at first byte
+b: get out
+c: i laughed
+b: do not laugh, he will do another one
+a: is your name wifi
+c: my what
+a: forget it. i am early
+--- what she is wearing
+a: what are you wearing
+b: a headset. this is tech support
+a: oh sorry
+b: have you turned it off and on
+a: have i turned WHAT off
+b: whatever it is that brings you here at 2 in the morning, sir
+--- the ex
+a: my ex is in this room
+b: which one
+a: he types with two spaces  like this
+c: i  do not
+a: hello mark
+c: hello  linda
+b: i will get some water for everybody
+--- a first date
+a: how did it go yesterday
+b: we both ordered soup
+a: and
+b: we both dropped the spoon at the same moment
+c: marry that person
+b: we are still under the table. they have a phone here
+%%% room #gnomes
+--- the moss
+a: good evening
+b: good evening
+c: good evening
+a: how is the moss
+b: the moss is good
+c: mine is dry
+a: DRY?
+c: a little. at the edge
+b: we will come by. bring nothing. say nothing
+--- which way they face
+a: mine faced east this morning
+b: mine too
+c: EAST??
+a: it has begun
+d: what has begun
+c: you will get a letter {d}
+d: i got one. it is a leaf
+b: that is the letter
+--- the hat
+a: somebody painted my hat
+b: which red
+a: the other red
+b: that is an act of war
+c: it was raining and i had one can left
+a: {c}.
+c: i thought you would like it
+a: ...it does look good from the side
+--- the map
+a: do not post the map
+b: which map
+a: the one with the pond
+c: i posted the map
+a: WHERE
+c: on {U}
+b: that is not the map. that is a menu
+a: good. good. he has posted the menu
+--- an elf
+d: hello! can elves join
+a: ...
+b: no elves. we have been over this
+d: i am asking for a friend
+c: how tall is the friend
+d: slim
+a: get the wheelbarrow
+- d | has left the room in a hurry
+b: good evening
+a: good evening
+--- the fishing rod
+a: i have been holding this rod since april
+b: is there water
+a: there was
+c: i can bring you a bucket
+a: that would change everything
+b: do not give him hope {c}
+a: too late. good evening, hope
+%%% room #help
+--- printing
+a: how do i print
+b: why would you
+a: i need it on paper
+c: draw it off the screen. use a thin paper
+a: it worked
+b: i hate this room
+c: next
+--- the any key
+a: it says press any key. i can not find it
+b: it is next to the other key
+a: there are two of them?
+c: a normal keyboard has 101 any keys
+a: mine only has the other ones
+b: press space {a}
+a: how do i get to space
+c: a small step for a man
+--- the illegal operation
+a: my computer has performed an illegal operation
+b: we all have
+a: will it go to jail
+c: a small fine usually
+b: what was it doing
+a: a letter to my aunt
+c: i would get it a lawyer
+--- the cd
+a: how do i get the cd out
+b: which cd
+a: the round one
+c: is there a button
+a: there was
+b: use a paper clip in the small hole
+a: ok. it bit me
+c: is it a dog
+--- i deleted the internet
+a: i deleted the internet
+b: we noticed
+c: check the trash can on your desktop
+a: it is in there!! i can see it. it is a little e
+b: drag it back
+a: ok
+c: THANK you {a}. my mail works again
+--- upside down
+a: the screen is upside down
+b: turn the desk
+a: did that. now the window is on the wrong side
+c: turn the house
+b: {c} be serious, he will do it
+a: i have called my cousin. he has a truck
+b: see
+%%% room #thermals
+--- room temperatures
+a: 37.4
+b: 38
+c: 36.9 but i am new
+a: 41 and rising
+b: what are you cooling {a}
+a: myself
+b: what with
+a: a second computer
+c: 37.2. i think it is this room that does it
+--- the fridge
+a: i put the case in the fridge
+b: AND
+a: the fridge is now hot
+c: where did you put the food
+a: in the case
+b: how is it
+a: the milk runs at 200 mhz
+--- mayonnaise
+a: mayonnaise. dont knock it
+b: he is talking about the mayonnaise again
+a: 11 degrees less for the first hour
+c: and the second hour
+a: we do not talk about the second hour
+b: we could SMELL the second hour {a}
+--- the fan
+a: my fan stopped
+b: which one
+a: the quiet one
+c: how did you notice
+a: it got louder
+b: that is the other ones, they are looking for it
+a: i can not listen to this. brb towel
+--- the paste
+a: the paste has to be thin
+b: how thin
+a: like a lie
+b: thinner
+c: i can see through my heatsink
+b: that is a window
+a: OPEN IT
+c: never
+--- the glove
+a: is it normal that the mouse floats
+b: on what
+a: on me
+c: drill a drain
+b: i did. it drips on the cat
+a: is he angry
+b: he is 34 degrees now. he has never been happier
+%%% room #nightshift
+--- who is awake
+a: who is awake
+b: yes
+c: yes
+d: define awake
+a: eyes
+d: one
+b: that is enough. welcome
+--- line 9
+a: there is a bug on line 9
+b: show me line 9
+a: there are only 8 lines
+b: EXACTLY
+c: add a line 9 and leave it empty
+a: ...it works
+b: do not ever tell anybody how
+--- the monitor
+a: hour 40. i can hear the monitor
+b: we all hear the monitor
+c: mine is off
+a: ...
+b: ...
+c: it is asking for {a}
+a: tell it that i am asleep
+--- somebody walked past
+a: somebody walked past the house
+b: that was me
+a: at 4 in the morning?
+b: i needed to know what outside is doing
+a: and
+b: cold. beautiful. never again
+c: did you see the dog
+b: the dog saw me
+--- the birds
+a: the birds have started
+b: no
+c: NO
+b: not the birds
+a: close the curtain
+b: what curtain, thats a flag
+c: it is still night if nobody writes the time
+a: it is 5:12
+c: {a} you had one job
+--- nearly finished
+a: what are you working on
+b: i do not know but i am nearly finished
+a: what does it do
+b: it stops
+a: when
+b: when i am nearly finished
+c: this is the best thing i have read all night
+--- good night
+a: good night
+b: he said it
+c: he is out
+a: i only said it to the lamp
+b: the lamp has to go too
+a: it is dark now. i am typing by smell
+c: you are doing very well
+%%% room #hum
+--- the note
+a: hmmmmmm
+b: hmmmm
+a: lower
+b: hmmmmm
+a: there
+c: hmmmmm
+a: {c} you are in the wrong room
+c: sorry. i was agreeing with something
+--- where it lives
+a: do you have it
+b: i have it. behind the fridge
+c: mine is in the wall
+a: which wall
+c: the one between me and the hum
+b: so it is on the OTHER side
+c: ...it thinks the same about me
+--- the socket
+a: do not touch the socket
+b: i touched the socket
+a: how was it
+b: informative
+c: what did it say
+b: 60. sixty times. very fast
+--- fifty
+a: 60 hz
+b: 50 here
+a: 50?? where do you live
+b: {P}
+a: that explains your voice
+c: can you two sing it together
+a: it makes a third one
+c: hello, i am the third one
+--- it stopped
+a: it stopped
+b: ...
+c: ...
+a: hello?
+b: it did not stop. YOU stopped
+a: hmmmmm
+b: good. good. again
+--- unplugging everything
+a: unplug everything
+b: did that in 1994
+a: and
+b: now it has nowhere else to be
+c: it can stay with me for a week
+b: you would do that?
+c: does it eat
+b: only the clock radio
+%%% room *
+--- soup
+a: what is everybody eating
+b: soup
+c: soup
+a: which soup
+b: the warm one
+c: i have the other one
+a: mine has an eye in it
+b: that is your reflection
+--- the horse
+a: how big is a horse
+b: why
+a: it is for a door
+c: is the horse already inside
+a: i would rather not say
+b: a door and a half. two and a half with a hat
+a: he has the hat
+--- a dream i had
+a: i dreamed about this room
+b: was i in it
+a: you were the topic line
+c: and me
+a: you left and came back all night
+c: that is my real life
+b: what did i say
+a: you said "no yelling"
+--- the weather
+a: is it raining at your place too
+b: yes
+c: no
+a: where are you {c}
+c: under the porch
+b: then it IS raining
+c: not on me
+--- the web page of my uncle
+a: my uncle has a page now {U}
+b: is that him on it
+a: no idea. he only sent me the address
+c: i looked. i did not see an uncle
+b: maybe he is further down
+a: he always was
+--- 8 o'clock
+a: my watch says 8
+b: mine says 9
+c: 8:30. so it is in the middle
+a: you can not vote on the time
+b: 2 to 1 {a}
+a: ok 8:30. now i have missed the bus
+c: it leaves at 9
+--- the noise
+a: what is that noise
+b: which one
+a: tick. tick. tick
+c: that is me typing
+a: stop for a second
+c: ok
+a: it is still there
+c: then there are two of us
+--- the chair
+a: my chair broke
+b: while sitting?
+a: while standing next to it
+c: so it was not even you
+a: it wanted me to see it
+b: what are you sitting on now
+a: the box of the monitor. it says THIS SIDE UP and it is right
+--- a bet
+a: i bet nobody here can hold their breath for one minute
+b: go
+c: ok
+a: ...
+a: hello?
+b: 58
+c: i breathed. i forgot that i was playing
+b: i won. what do i win
+a: air
+--- the dog next door
+a: the dog next door knows my password
+b: how
+a: i say it when i type it
+c: what is it
+a: sit
+b: change it
+a: to what. he knows all the words
+--- my new haircut
+a: i got a haircut
+b: which one
+c: show us
+a: how
+c: describe it
+a: less on the left
+b: is that what you asked for
+a: i asked for "normal"
+%%% hop
+a: anyway. {x}
+---
+a: ok new topic. {x}
+---
+a: can we talk about {x} again
+b: fine
+---
+a: nobody has said anything about {x} today
+b: because we were happy
+---
+a: speaking of {o}. what about {x}
+b: that has nothing to do with {o}
+---
+a: this reminds me of {x}
+b: everything reminds you of {x}
+---
+a: ok enough about {o}. {x}
+b: here we go
+---
+a: before i forget it: {x}
+---
+a: so
+b: so
+a: {x}
+b: oh god. ok
+---
+a: changing the subject. {x}
+b: thank you. i could not hear any more about {o}
+---
+a: wait, where were we
+b: {o}
+a: no, after that. {x}
+b: right
+%%% side
+lol
+lol {a}
+true
+{a} please
+haha
+oh no
+same
+this is why i come here
+{a} is right you know
+i just woke up, what is he talking about
+what did {a} say. i was in the kitchen
+rofl
+my mom is reading this and she agrees with {a}
+{a} that is the third time today
+i was just about to type that
+go on {a}
+wow
+*spills coffee*
+%%% link
+a: found this {U}. it is all about {T}
+b: of course it is about {T}. what else
+---
+a: is there anything GOOD about {T} on the web
+b: {U}
+a: that is it?
+b: that is it
+---
+a: {U}
+b: what is that
+a: {T}
+b: at this time of day?
+---
+a: somebody made a whole page about {T} {U}
+b: i know. i signed it
+---
+a: look at this {U}
+b: i looked. i do not know what i expected. {T}?
+a: you did not read the guestbook
+%%% greet
+hi {a}
+hey {a}!!
+hello {a}
+wb {a}
+oh good, {a} is here
+hi {a}, you missed everything
+{a}!!!
+%%% greetback
+hi all
+hi. what did i miss
+hello
+back
+hi {b}
+sorry, that was my cousin
+%%% leaving
+gtg, dinner
+ok bye everybody
+have to go, the phone
+bed. good night
+brb. maybe
+my turn is over, my sister needs the computer
+%%% farewell
+bye {a}
+cya {a}
+bye {a}. eat something
+night {a}
+finally
+take care {a}
+%%% me enter
+hi {ME}
+hey {ME}!!
+hello {ME}, wipe your feet
+oh, {ME}. hi
+hi {ME}. we were just talking about {x}
+welcome {ME}. it is about {x} right now, do not ask
+%%% me again
+wb {ME}
+{ME}!! you are back
+hi again {ME}
+that was quick {ME}
+wb {ME}. you missed the best part of {x}
+{ME} always comes back. i said so
+%%% me left
+did {ME} just leave
+bye {ME}
+oh. {ME} is gone
+{ME} did not even say bye
+ok {ME} is gone, now we can talk
+%%% react hello
+hi {ME}
+hey {ME}
+hello {ME}. how is it over there
+hi {ME}!!
+yo {ME}
+evening {ME}
+%%% react hello2
+hi {ME}
+you already said hi {ME}. but hi
+hi number two
+hello hello
+%%% react bye
+bye {ME}
+cya {ME}
+bye {ME}, that was nice
+take care {ME}
+night {ME}. close the window
+you will be back {ME}. bye
+%%% react thanks
+np {ME}
+any time
+you are welcome. for what
+do not mention it. really
+%%% react laugh
+haha
+lol
+what is so funny {ME}
+{ME} gets it
+:)
+{ME} laughed! everybody saw it
+%%% react question
+good question {ME}
+hm. i would have to ask my cousin
+nobody knows {ME}
+i used to know that
+depends
+yes. no. what was the first part
+{ME} asks the real questions
+let me look it up. ok it is not in there
+%%% react topic
+{x}. try to keep up {ME}
+{x}, i think. i stopped reading
+it was {x} a minute ago
+officially {x}. really it is always the same thing
+%%% react wordq
+{w}? no idea, sorry {ME}
+i would ask somebody who knows about {w}
+the last person who asked about {w} got a letter
+{w}... it is on the tip of my tongue
+depends on the {w}
+%%% react why
+because of the moon, mostly
+nobody ever told us why {ME}
+i asked that once. they gave me a different chair
+why not {ME}
+%%% react who
+not me
+gary, probably
+who wants to know {ME}
+somebody from the other room
+%%% react when
+thursday
+in a minute. it is always in a minute
+it was yesterday {ME}. sorry
+%%% react where
+behind you
+third door, then ask again
+i think it is near ohio
+%%% react howareyou
+fine, thanks {ME}. and you
+warm
+same as yesterday {ME}, but further down
+good. you? how is the weather in there
+%%% react likes
+nothing wrong with {w} {ME}
+oh nice, my brother is into {w} too
+a {w} person. i could tell
+ok that is kind of sweet {ME}
+%%% react hates
+what did {w} ever do to you
+same {ME}. never got over it
+strong words {ME}. true though
+easy {ME}, some of us have {w} at home
+%%% react word
+interesting
+interesting {ME}. tell me more about the {w}
+lol {w}
+{w}! haha
+did {ME} just say {w}
+hm. {w}. i never saw it like that
+that is actually interesting
+ok but which {w}
+{w}, says {ME}. just like that
+i have a cousin with {w}. nice guy
+good point {ME}
+{ME} knows about {w}, i like that
+%%% react any
+interesting
+lol
+true
+haha ok {ME}
+good point {ME}
+hm
+i never thought of it like that
+ok that is actually interesting
+fair
+same
+wow {ME}
+if you say so {ME}
+%%% react talk
+that is what i said about {x} too
+{ME} is right about {x} you know
+see, {ME} understands {x}
+interesting. so what does that mean for {x}
+%%% react short
+...
+ok {ME}
+{ME} is a person of few words
+noted
+%%% react yes
+see. {ME} agrees
+thank you {ME}
+that is one vote
+ok good
+%%% react no
+ok ok
+{ME} says no. it is a no
+wow. just no
+fair enough {ME}
+%%% react bot
+i am not a bot. i am not a bot. i am not a bot
+if i was a bot, would i have a cousin
+beep. i mean hello
+are YOU real {ME}
+%%% react swear
+language!!
+my grandma is in this room {ME}
+haha {ME}
+*looks at the ceiling*
+%%% react caps
+WHY ARE WE YELLING
+inside voice {ME}
+ok ok {ME}
+{ME} found the caps lock
+%%% react same
+you said that already {ME}
+i heard you the first time {ME}
+is there an echo in here
+%%% react gary
+do not say his name
+gary owes me 9 dollars
+i am not gary
+gary was here before the internet, {ME}
+%%% react love
+whoa {ME}
+get a private room
+aww
+i am telling my wife
+%%% react link
+i looked. i have questions
+nice page {ME}
+is that yours {ME}
+bookmarked
+%%% react game
+only level 1 is free. it is always only level 1
+i finished level 1 once. what a story
+is it better than spider solitaire {ME}
+%%% react second
+lol {R}
+{R} be nice
+i was going to say that {R}
+do not listen to {R}, {ME}
+haha
+{R} is right for once
+interesting, yes
+ignore {R} {ME}. we all do
+%%% nudge
+you are quiet {ME}
+what do you think {ME}
+{ME} are you still there
+hey {ME}, you have not said anything about {x}
+{ME} is just reading. i respect that
+who is {ME}. oh hi
+%%% im hello
+hey {ME}. are you awake
+hi {ME}! we were in the same room yesterday i think
+psst {ME}. got a minute
+{ME}?? is that you from school
+hello {ME}. you do not know me but i know your guestbook
+%%% im after
+you have to see this {U}
+my cousin made this {U} please be nice
+do NOT open {U}. ok open it
+somebody on {U} said your name
+is this the pizza place
+my page needs votes {U}
+found this at 3 am {U}. it is about {T}
+hello i am from the future. nothing works
+%%% im end
+ok i have to go, my mom is behind me. bye {ME}
+gtg {ME}. was nice talking to you
+ok bed. bye {ME}!!
+%%% forum hello
+welcome {ME}!! first post?
+hi {ME}. sit down, take your shoes off, this one is about {title}
+%%% forum question
+good question {ME}. {op} never told us
+i have asked {op} the same thing. no answer
+the FAQ says no, {a} says yes. so probably not
+finally somebody asks
+nobody knows {ME}. it is three pages and nobody knows
+%%% forum word
+{w}? in THIS thread? interesting
+interesting. {op}, did you hear that? {w}
+{ME} has a point with the {w}. it changes everything {a} wrote
+do not tell {a} about the {w}, we just got it quiet in here
+lol {w}
+i had not thought of the {w}. now i can not think of anything else
+as somebody who also has a {w} at home: yes
+what does {w} have to do with it. wait. oh. OH
+that is the first new thing anybody has said here since {op}
+%%% forum any
+interesting
+lol
+this
+{ME} gets it. unlike {a}
+i agree with {ME}, sorry {a}
+that is what i tried to say on page 1 but shorter
+quoted for truth
+no {ME}. read what {op} wrote again. then read it louder
+finally a normal person. hi {ME}
+ok {ME} wins the thread
+%%% forum second
+what {R} said
+{R} go outside
+see, even {R} agrees
+{R} you were wrong on page 1 and you are wrong now
+i am with {R}. and with {ME}. i just want this to end
+leave {ME} alone {R}
+%%% forum mod
+Welcome, {ME}. Please stay on the topic, nobody else does.
+{ME} has written the only useful post in here. I have saved a copy.
+Friendly reminder to everybody: {ME} is new. Do not send any gravel.

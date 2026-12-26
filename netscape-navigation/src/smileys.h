@@ -114,7 +114,7 @@ static void smileBar(Pg& p, const SmileSet& set) {
 
 // ------------------------------------------------------------------ icons
 static int iconThing(const str& name) { const int o = icObj(name); if (o >= 0) return o; const int m = motifId(name); return m < 0 ? -1 : NICO + m; }   // the icons' own things first, then the clip art
-static int iconLayout(int kind, const char* name) { const auto& v = icComps(kind); for (int i = 0; i < (int)v.size(); i++) if (!strcmp(ICOMP[v[i]].name, name)) return i; return 0; }
+static int iconLayout(int kind, const char* name) { if (kind < KD_ICO) return 0; const auto& v = icComps(kind); for (int i = 0; i < (int)v.size(); i++) if (!strcmp(ICOMP[v[i]].name, name)) return i; return 0; }
 static Recipe iconRec(int thing, int px, int kind = KD_I_THING, const char* layout = "", u64 seed = 5) {
     Recipe r; r[R_KIND] = kind; r[R_LAYOUT] = iconLayout(kind, layout); r[R_OBJ] = std::max(0, thing); r[R_ERA] = ER_95; r[R_SEED] = (int)(seed % 100000); r[R_IMOVE] = IM_STILL;
     for (int i = 0; i < cnt(ICSIZES); i++) if (ICSIZES[i] == px) r[R_SIZE] = i;
