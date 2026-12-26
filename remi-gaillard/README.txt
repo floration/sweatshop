@@ -19,6 +19,7 @@ CONTROLS (Xbox names, PlayStation in brackets)
 
   A (cross)           scoop the ball up
   X (square)          ball back to your feet
+  R3 (right stick in) ball back to where you last struck it
   Y (triangle)        drop the ball from 2 m
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
                       three balls, sideline (the man with the book), park field
