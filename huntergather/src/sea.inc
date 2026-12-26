@@ -17,7 +17,7 @@ void seaInit() {
     auto put = [&](int pl, int kind, vec3 p) { for (int r : { RIDE_MOTOR, RIDE_PLANE }) for (int q : { P_TOWN + 0, P_ISLE + 0 }) { const int at_ = pl <= P_ISLE ? q : pl; if (const Pt* e = ridePt(r, at_)) if (hypotf(e->x - p.x, e->z - p.z) < 5.5f) return; } buoys[pl].push_back({ kind, V(p.x, -0.35f, p.z), p.x * 1.7f + p.z }); };
     // the town: a gate of two on the way to the island, some along the shore, and a row of small ones off the south beach where one could swim
     const Pt &a = P->pt("boat1"), &b = P->pt("boat2"); const float mx = lerpf(a.x, b.x, 0.42f), mz = lerpf(a.z, b.z, 0.42f); put(0, 0, V(mx, 0, mz - 3.4f)); put(0, 1, V(mx + 0.6f, 0, mz + 5.8f));
-    int n = 0; for (float g : { 0.62f, 2.35f, 3.35f, -1.45f, -0.55f }) put(0, n++ & 1, offshore(V(0, 0, 0), g, 1.5f, 2.5f)); for (int i = 0; i < 9; i++) put(0, 2, offshore(V(0, 0, 0), -0.34f + 0.085f * i, 1.0f, 1.2f + 0.5f * sinf(i * 0.8f)));
+    int n = 0; for (float g : { 0.62f, 2.35f, 3.35f, -1.45f, -0.55f }) put(0, n++ & 1, offshore(V(0, 0, 0), g, 1.5f, 2.5f)); for (int i = 0; i < 9; i++) if (i != 3 && i != 4 /* Brook throws through here */) put(0, 2, offshore(V(0, 0, 0), -0.34f + 0.085f * i, 1.0f, 1.2f + 0.5f * sinf(i * 0.8f)));
     put(1, 1, offshore(V(78, 0, 8), 0.7f, 1.5f, 2.5f)); put(1, 0, offshore(V(78, 0, 8), 2.4f, 1.5f, 2.5f)); buoys[1].insert(buoys[1].end(), buoys[0].begin(), buoys[0].end()); buoys[0] = buoys[1];
     for (int pl = P_DESERT; pl < PLACES; pl++) if (shipsAt(pl)) { n = 0; for (float g : { 0.25f, 0.55f, 1.9f, 3.3f, 4.7f }) put(pl, n++ & 1, offshore(V(0, 0, pl * 1000.0f), g, 1.4f, 2.0f)); }
 }

@@ -124,7 +124,7 @@ void drawUi(std::vector<UiV>& out, const In& in0, const Font& font) {
     if (fade > 0) ui.box(-2, -2, W + 4, H + 4, 0, col(0x0e2430, smooth(0, 1, fade)));
 }
 void worldUi() {
-    if (act == A_SKIP) ringsUi(); if (skipSet && !inside && isIsle(pos) == P_TOWN && act != A_PHOTO && act != A_SHOW && act != A_SKIP && menu == M_NONE) { const float a = smooth(7.5f, 5.0f, dist2(skipPos, pos)); float x, y; if (a > 0.02f && project(skipPos + V(0, 2.05f, 0), x, y)) ui.over("Skip", x, y, 19, 0.5f, a); }
+    if (act == A_SKIP) ringsUi(); if (!inside && isIsle(pos) == P_TOWN && act != A_PHOTO && act != A_SHOW && act != A_SKIP && menu == M_NONE) for (int i = 0; i < THROWERS; i++) { const float a = thr[i].set ? smooth(7.5f, 5.0f, dist2(thr[i].p, pos)) : 0; float x, y; if (a > 0.02f && project(thr[i].p + V(0, 2.05f, 0), x, y)) { ui.over(thrower(i).name, x, y - 16, 19, 0.5f, a); ui.over(thrower(i).title, x, y, 14, 0.5f, a); } }
     for (auto& b : bits) { float x, y, z; if (!project(b.p, x, y, &z)) continue; const float s = b.size * 9 / z; ui.box(x - s, y - s, 2 * s, 2 * s, s, { b.c.x, b.c.y, b.c.z, 1 - b.t / b.life }); }
     if (inside && !room) for (int w = 0; w < WINGS; w++) { const Pt& d = doors[w]; const float a = locked(w) ? 0 : smooth(9.0f, 6.0f, hypotf(d.x - pos.x, d.z - pos.z)); float x, y; if (a > 0.02f && project(V(d.x, d.y + 2.5f, d.z) + dirOf(d.w) * 0.3f, x, y)) ui.over(WING[w].name, x, y, 24, 0.5f, a); }
     if (inHall() && inside && menu == M_NONE && act != A_PHOTO) {      // the signs in the gallery, and the name of the room one walks into

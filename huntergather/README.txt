@@ -59,16 +59,22 @@ for the museum from the measurements, and the animal wakes up and walks away.
 
 SKIPPING STONES
 One river stone in twenty is a perfect one. It goes into a pocket of its own and
-shows up at the top of the bag. Skip, in the striped shirt on the south beach,
-throws against anybody who brings one. That costs the stone, win or lose.
-Skip throws first. Then a chain of circles appears: hold the mouse button on the
+shows up at the top of the bag. Five people in striped shirts stand on the
+beaches and throw against anybody who brings one. That costs the stone, win or
+lose. Each of them always makes the same number of skips:
+  Skip    beginner       6   $150    south beach, west
+  Brook   intermediate  14   $300    end of the south path
+  Cliff   advanced      25   $600    southeast beach
+  Sandy   expert        43   $1000   north beach, behind the museum
+  Pearl   world-class   70   $1500   northwest beach, behind the quarry
+They throw first. Then a chain of circles appears: hold the mouse button on the
 stone at its start and flick it through all the small circles. Hit every one and
-be quick, and the throw is perfect: 10 to 15 skips at level 1. Leave the big
-circles and the throw is ruined. At least as many skips as Skip wins the prize,
-$150 for every level you have. Practice with an ordinary river stone flies half
-as far and pays only experience.
-Skills, in the pause menu, shows the level. There are ten, up to 17 circles and
-60 to 88 skips.
+be quick, and the throw is perfect: 7 to 10 skips at level 1. Leave the big
+circles and the throw is ruined. At least as many skips as the other one wins
+the prize. Practice with an ordinary river stone flies half as far and pays only
+experience.
+Skills, in the pause menu, shows the level and who is still to beat. There are
+ten levels, up to 17 circles and 60 to 88 skips.
 
 DAYS, WEATHER AND SEASONS
 A day takes 24 real minutes, a season three days. The time stands still in the
@@ -235,8 +241,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               the save, kinds.h the finds that come in families; tests.h,
               roomtests.h, placetests.h, halltests.h, walktests.h and
               skiptests.h are the self-test
-              skip.inc has the skills, Skip and the stone skipping: circles,
-              speeds, skips and prizes per level are at its top
+              skip.inc has the skills and the stone skipping: circles, speeds
+              and skips per level and the five people are at its top
               (shaders\stone.glsl draws the stone in the menus)
               chest.inc has the lighthouse, its note, the key and the chest
               (tools\island.py the models), islandtests.h checks the island

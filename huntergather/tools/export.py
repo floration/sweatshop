@@ -128,8 +128,9 @@ def shore(y, side, lo, hi):  # where a line going out to sea leaves the dry sand
     xs = np.linspace(lo, hi, 800); h = height(xs, np.full(800, y)); k = np.where(h > -.02)[0]; return float(xs[k[-1] if side > 0 else k[0]])
 DOCK1 = shore(-9., 1, 20, 50); DOCK2 = shore(-8., -1, 55, 78)
 # every path meets another one or ends at a door, a pier or a beach. One can walk all the way round without turning back
-PATHS = [[(0, 9), (0, 5), (1, 1), (.5, -4), (-1, -10), (-1, -17), (-.6, -25), (-1, -31.5)], [(1, 2), (6, 3.6), (10, 4.4), (14, 4.6), (22, 4), (27, 1), (29, -5), (32, -8.6), (DOCK1 + .5, -9)], [(0, 4), (-6, 4), (-12, 5.6), (-15, 7.2), (-15.5, 8.4)], [(-10, 5), (-17, 5), (-21, 9), (-23, 14)], [(22, 4), (26, 4.4), (28.3, 5.4), (28.7, 7.2)], [(-1, -8), (-9, -9.5)], [(DOCK2 - .5, -8), (72, -7.6), (76, -7)],
-         [(-1, -19.5), (5, -20.6), (11.5, -19.6), (18.5, -17), (24.5, -13.4), (29, -9.6), (32, -8.6)], [(-1, -20.5), (-8, -22), (-14, -24.6), (-17.4, -28), (-18, -32.4)], [(-14, -24.6), (-19.6, -22.8), (-25, -19), (-25.6, -15), (-23, -12.2)], [(-19.6, -22.8), (-19.4, -20.6)]] + TRAILS
+PATHS = [[(0, 9), (0, 5), (1, 1), (.5, -4), (-1, -10), (-1, -17), (-.6, -25), (-1, -31.5), (-.8, -33.6)], [(1, 2), (6, 3.6), (10, 4.4), (14, 4.6), (22, 4), (27, 1), (29, -5), (32, -8.6), (DOCK1 + .5, -9)], [(0, 4), (-6, 4), (-12, 5.6), (-15, 7.2), (-15.5, 8.4)], [(-10, 5), (-17, 5), (-21, 9), (-23, 14)], [(22, 4), (26, 4.4), (28.3, 5.4), (28.7, 7.2)], [(-1, -8), (-9, -9.5)], [(DOCK2 - .5, -8), (72, -7.6), (76, -7)],
+         [(-1, -19.5), (5, -20.6), (11.5, -19.6), (18.5, -17), (24.5, -13.4), (29, -9.6), (32, -8.6)], [(-1, -20.5), (-8, -22), (-14, -24.6), (-17.4, -28), (-18, -32.4)], [(-14, -24.6), (-19.6, -22.8), (-25, -19), (-25.6, -15), (-23, -12.2)], [(-19.6, -22.8), (-19.4, -20.6)],
+         [(18.5, -17), (21.6, -19.2), (24, -22.6)], [(-3, 24.4), (-4.2, 27), (-5.2, 30.6)], [(-26.4, 20.4), (-27.4, 22.4), (-29.6, 25), (-32, 27.4)]] + TRAILS      # the last three go to the beaches where Cliff, Sandy and Pearl skip stones
 SEEN = np.array([p[:2] for q in PATHS for p in curve([(a, b, 0) for a, b in q], 14)])
 def fields(x, y):
     d = np.concatenate([np.sqrt(((x[k:k + 4096, None] - SEEN[:, 0]) ** 2 + (y[k:k + 4096, None] - SEEN[:, 1]) ** 2).min(1)) for k in range(0, len(x), 4096)])
@@ -305,6 +306,21 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             crown([(.23, .02), (.40, -.06), (.412, -.045), (.29, .045), (.275, .06), (.243, .19), (.20, .222), (.005, .235)], 'khaki'); crown([(.284, .050), (.290, .064), (.281, .100), (.272, .104)], 'wine')
             ball((0, -.150, .055), (.185, .125, .125), C[hair], 26, .010, 12, 2); [ball((s * .185, -.085, .125), (.055, .080, .100), C[hair], 26) for s in (-1, 1)]
             for s in (-1, 1): tube(curve([(s * .006, -.266, .138), (s * .055, -.264, .126), (s * .110, -.236, .108)], 4), .021, C[hair], 10); ball((s * .111, -.235, .107), .021, C[hair], 10)
+        def plait(s, x, y, z, n, c):  # a braid that hangs down from x, y, z, with a band at its end
+            for i in range(n): ball((s * (x + .012 * math.sin(i * 1.6)), y, z - i * .058), (.056 - i * .004, .054 - i * .004, .046), C[hair], 16)
+            ball((s * x, y, z - n * .058 + .018), (.032, .032, .018), C[c], 14); ball((s * x, y, z - n * .058 - .026), (.028, .028, .038), C[hair], 14)
+        if hat == 'visor':  # Brook's: two braids and a sun visor
+            ball((0, .035, .335), (.284, .272, .185), C[hair], 28, .010, 12, 2); [plait(s, .262, .030, .150, 5, 'capg') for s in (-1, 1)]
+            crown([(.281, .010), (.294, .016), (.294, .074), (.281, .082)], 'capg', -4); ball((0, -.300, .350), (.190, .165, .018), C['capg'], 28)
+        if hat == 'beanie':  # Cliff's: a knitted cap with a turned up edge, and a big moustache
+            crown([(.24, .02), (.283, .015), (.306, .035), (.309, .065), (.303, .095), (.285, .108)], 'wine'); crown([(.285, .09), (.276, .150), (.235, .225), (.150, .280), (.005, .305)], 'wine'); ball((0, .075, .665), (.062, .062, .056), C['white'], 18, .012, 14, 3)
+            for s in (-1, 1): tube(curve([(s * .004, -.264, .140), (s * .060, -.268, .126), (s * .115, -.246, .100), (s * .140, -.224, .060)], 4), [.030 - .0014 * i for i in range(len(curve([(s * .004, -.264, .140), (s * .060, -.268, .126), (s * .115, -.246, .100), (s * .140, -.224, .060)], 4)))], C[hair], 12); tube(curve([(s * .060, -.262, .322), (s * .100, -.256, .334), (s * .138, -.240, .318)], 4), .013, C[hair], 10)
+        if hat == 'band':  # Sandy's: short on top, a high pony tail and a sweat band
+            ball((0, .035, .335), (.284, .272, .185), C[hair], 28, .010, 12, 2); crown([(.280, -.004), (.295, .004), (.295, .058), (.280, .066)], 'redb', -4); ball((0, .285, .440), (.050, .045, .050), C['redb'], 16)
+            P = curve([(0, .28, .44), (0, .385, .455), (.01, .43, .36), (.03, .425, .23), (.02, .40, .13)], 5); tube(P, [.040 + .046 * math.sin(pi * min(1, .12 + .88 * i / (len(P) - 1))) for i in range(len(P))], C[hair], 16)
+        if hat == 'pearl':  # Pearl's: a silver bun with a stick through it, round glasses, pearls in the ears
+            ball((0, .045, .320), (.288, .275, .205), C[hair], 28, .010, 12, 2); ball((0, .16, .555), (.135, .135, .115), C[hair], 24, .010, 12, 2); lathe_ring((0, .14, .480), .098, C['petalb']); tube([(-.19, .12, .60), (.19, .20, .53)], .013, C['wood2'], 10); [ball((s * .105, -.145, .420), (.122, .100, .070), C[hair], 26) for s in (-1, 1)]
+            glass(-.095); glass(.095); tube([(-.037, -.268, .24), (.037, -.268, .24)], .008, C['gold'], 6); [ball((s * .272, -.012, .128), .024, C['white'], 14) for s in (-1, 1)]
         if hat == 'top': crown([(.23, .02), (.345, -.005), (.37, .022), (.345, .034), (.268, .036), (.255, .10), (.262, .33), (.268, .36), (.255, .372), (.005, .374)], 'camb', -7); crown([(.268, .038), (.270, .046), (.262, .095), (.257, .10)], 'wine', -7); glass(.095); tube([(.153, -.262, .225), (.20, -.235, .10), (.19, -.22, .0)], .006, C['gold'], 6); ball((0, -.225, .055), (.085, .05, .075), C[hair], 16); [tube(curve([(s * .006, -.262, .138), (s * .05, -.262, .125), (s * .095, -.242, .115)], 4), .017, C[hair], 8) for s in (-1, 1)]
         if hat == 'curls':
             for i in range(26): t = i / 26; z = .16 + .34 * t; r = .27 * math.sqrt(max(.02, 1 - ((z - .24) / .32) ** 2)); a = i * 2.39996; y = r * math.sin(a) + .06; (y > -.02 or z > .40) and ball((r * math.cos(a), y, z), .098, C[hair], 12)
@@ -332,10 +348,11 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         if extra == 'digger': lathe([(.300, .60), (.308, .63), (.294, .67)], C['bag'], 26); box((0, -.300, .635), (.08, .03, .07), C['gold']); strap('bag'); [box((s * .11, -.215 - .012 * (s > 0), .96), (.10, .035, .10), C['khaki']) for s in (-1, 1)]; lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['w6'], 20); st.B.push(R(72) @ T(.345, 0, .56) @ R(8, 'Y')); box((0, 0, 0), (.12, .28, .22), C['bag']); box((.065, 0, .04), (.02, .29, .14), C['wood2']); st.B.pop()
         if extra == 'dealer': lathe([(.375, .34), (.335, .50), (.312, .57), (.300, .60)], C[coat], 28); ball((0, -.205, 1.09), (.075, .05, .06), C['white'], 14); ball((0, -.230, 1.02), (.05, .035, .055), C['white'], 14); [ball((0, -.262 - .012 * (z < .8), z), .018, C['gold'], 10) for z in (.72, .82, .92)]; tube(curve([(0, -.275, .76), (.07, -.285, .70), (.15, -.245, .77)], 4), .009, C['gold'], 6); box((-.13, -.215, .94), (.075, .03, .06), C['w8'])
         if extra == 'skipper':  # a striped shirt, a belt with a pouch full of flat stones, a red kerchief
+            stripe, kerch = dict(brook=('capg', 'w8'), cliff=('wine', 'skirt'), sandy=('redb', 'petalb'), pearl=('petalb', 'wine')).get(pre, ('drag', 'redb'))      # everybody who skips stones wears one, each in another color
             rr = lambda z: float(np.interp(z, [.5, .56, .8, .98, 1.12], [.27, .30, .25, .23, .21]))
-            for z in (.72, .79, .86, .93, 1.0, 1.07): lathe([(rr(z - .017) - .004, z - .019), (rr(z - .012) + .005, z - .012), (rr(z + .012) + .005, z + .012), (rr(z + .017) - .004, z + .019)], C['drag'], 26)      # as many corners as the shirt, or it pokes through
-            lathe([(.290, .60), (.300, .612), (.290, .662), (.280, .668)], C['bag'], 26); box((0, -.294, .637), (.08, .03, .065), C['gold']); lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C['redb'], 20)
-            knot('redb', .72)
+            for z in (.72, .79, .86, .93, 1.0, 1.07): lathe([(rr(z - .017) - .004, z - .019), (rr(z - .012) + .005, z - .012), (rr(z + .012) + .005, z + .012), (rr(z + .017) - .004, z + .019)], C[stripe], 26)      # as many corners as the shirt, or it pokes through
+            lathe([(.290, .60), (.300, .612), (.290, .662), (.280, .668)], C['bag'], 26); box((0, -.294, .637), (.08, .03, .065), C['gold']); lathe([(.13, 1.13), (.178, 1.17), (.172, 1.23), (.11, 1.26)], C[kerch], 20)
+            knot(kerch, .72)
             with at(R(58), T(.335, 0, .56)): ball((0, 0, 0), (.075, .125, .110), C['bag'], 20); tube([(.0 + .066 * math.cos(q), .108 * math.sin(q), .078) for q in np.linspace(0, 2 * pi, 21)], .017, C['wood2'], 8); [ball((x, y, .095), (.040, .048, .016), C[c], 14) for x, y, c in ((.018, -.045, 'skips'), (-.012, .035, 'rock'))]
         if extra == 'dress': lathe([(.40, .28), (.33, .5), (.262, .8), (.25, .84)], C[coat], 28); lathe([(.262, .78), (.268, .81), (.258, .84)], C['white'], 26)
         if extra == 'shirt': lathe([(.262, .60), (.27, .63), (.262, .66)], C['bag'], 26); tube([(0, -.235, .96), (0, -.27, .64)], .014, C['white'], 6)
@@ -544,7 +561,7 @@ def main():
     for n in (1, 2): model('h_nethang%d' % n, lambda: I.net(n == 2, hang=True), ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')
     person('taxi', 'linen', 'tweed', 'boot', 'skin', 'rusty', 'bowler', 'vest'); person('bota', 'linen', 'pants', 'w3', 'dskin', 'seed', 'kerchief', 'garden'); person('arch', 'khaki', 'pants', 'bag', 'tan', 'seed', 'pith', 'digger'); person('anti', 'plum', 'camb', 'camb', 'skin', 'silver', 'top', 'dealer')
-    person('skip', 'white', 'pants', 'bag', 'tan', 'silver', 'bucket', 'skipper'); model('skipstone', I.skipstone, ground=False, ao=0); model('perfectstone', I.perfectstone, ground=False, ao=0)
+    person('skip', 'white', 'pants', 'bag', 'tan', 'silver', 'bucket', 'skipper'); person('brook', 'white', 'skirt', 'boot', 'skin', 'rusty', 'visor', 'skipper'); person('cliff', 'white', 'camb', 'boot', 'dskin', 'seed', 'beanie', 'skipper'); person('sandy', 'white', 'khaki', 'bag', 'tan', 'blond', 'band', 'skipper'); person('pearl', 'white', 'plum', 'camb', 'skin', 'silver', 'pearl', 'skipper'); model('skipstone', I.skipstone, ground=False, ao=0); model('perfectstone', I.perfectstone, ground=False, ao=0)
     flat0()
     for n, (f, cards, ao) in Pl.models().items(): model(n, f, bool(cards), ground=n not in Pl.FREE and not n.startswith('a_'), ao=ao)
     layout(); Pa.share(INST)
