@@ -107,7 +107,7 @@ struct App {
         rLine = { g, H - 100 * sc, W - g, H - 60 * sc };
         int by = H - 44 * sc, bh2 = 28 * sc;
         rPlay = { g, by, g + 64 * sc, by + bh2 };
-        rExport = { W - g - 200 * sc, by, W - g, by + bh2 };
+        rExport = { W - g - 96 * sc, by, W - g, by + bh2 };
         rDiscord = { rExport.left - 8 * sc - 136 * sc, by, rExport.left - 8 * sc, by + bh2 };
         if (bw != W || bh != H) {
             if (bmp) { SelectObject(dc, oldBmp); DeleteObject(bmp); }
@@ -220,12 +220,12 @@ struct App {
             if (saving && discord == (k == 1)) {        // the button that was pressed turns into progress and Cancel
                 rect(q.left, q.top, q.right, q.bottom, cBtn); rect(q.left, q.top, q.left + (q.right - q.left) * permille / 1000, q.bottom, cSel);
                 std::wstring s = L"Cancel"; text(0, (q.left + q.right - textW(0, s)) / 2, q.top + 7 * sc, s, cInk);
-            } else button(q, k ? L"Export to 20 MB" : why.empty() ? L"Export without re-encoding" : L"Export with re-encoding", hot == (k ? hDiscord : hExport), !saving);
+            } else button(q, k ? L"Export to 20 MB" : L"Export", hot == (k ? hDiscord : hExport), !saving);
         }
         int x = rPlay.right + 16 * sc, y = rPlay.top + 7 * sc; double sum = 0; int nf = 0; for (auto& c : clips) { sum += c.m->endTime(c.E) - c.m->timeOf(c.S); nf += c.E - c.S + 1; }
         std::wstring len = (clips.size() > 1 ? L"Total " : L"Length ") + clock(sum); swprintf(b, 96, L"  %d frame%ls", nf, nf == 1 ? L"" : L"s"); len += b;
         std::wstring say = note; if (saving && encodes) { if (pass < 2) say = L"Encoding"; else { swprintf(b, 96, L"Fitting the size, pass %d", (int)pass); say = b; } }
-        if (say.empty() && !why.empty()) say = L"Clips can't be joined as they are: " + why;
+        if (say.empty() && !why.empty()) say = L"Export will re-encode: " + why;
         int end = rDiscord.left - 16 * sc, nx = x + textW(0, len) + 24 * sc;
         if (!say.empty() && nx + textW(0, say) > end) nx = x; else text(0, x, y, fit(0, len, end - x), cInk);     // no room for both: the news wins
         if (!say.empty()) text(0, nx, y, fit(0, say, end - nx), bad ? cRed : cDim);
@@ -410,7 +410,7 @@ struct App {
         switch (msg) {
         case WM_SIZE: if (w != SIZE_MINIMIZED && LOWORD(l) && HIWORD(l)) { W = LOWORD(l); H = HIWORD(l); layout(); redraw(); } return 0;
         case WM_DPICHANGED: { sc = std::max(1, (HIWORD(w) + 48) / 96); fonts(); RECT* r = (RECT*)l; SetWindowPos(wnd, 0, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); layout(); redraw(); return 0; }
-        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 800 * sc, 480 * sc }; return 0;
+        case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { 640 * sc, 480 * sc }; return 0;
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: { PAINTSTRUCT ps; HDC d = BeginPaint(wnd, &ps); render(); BitBlt(d, 0, 0, W, H, dc, 0, 0, SRCCOPY); EndPaint(wnd, &ps); return 0; }
         case WM_LBUTTONDOWN: if (!m) { if (!busyLoad) pick(); } else press(x, y); return 0;

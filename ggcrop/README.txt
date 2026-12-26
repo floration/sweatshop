@@ -1,8 +1,7 @@
 GGCROP
 Drop in videos, put them in order, set the start and end frame of each, export them as one.
-"Export without re-encoding" copies the video as it is. If the clips are of different kinds that is not
-possible, and the button then says "Export with re-encoding".
-"Export to 20 MB" encodes the result so it is never bigger than that, the size Discord takes.
+Export does not re-encode, unless the clips are of different kinds (it says so before you press it).
+Export to 20 MB encodes the result so it is never bigger than that, the size Discord takes.
 
 USE
   Drop videos on the window (or click, or Ctrl+O, or + for more). mp4, mov, m4v, mkv, webm.
@@ -30,7 +29,7 @@ EXPORT TO 20 MB
   If a single clip already fits and starts on a key frame, it is copied without quality loss.
   Only the first sound track goes in, that is the one Discord plays. H.264 and AAC, encoded by Windows.
 
-EXPORT WITHOUT RE-ENCODING
+HOW EXPORT CUTS
   The compressed picture and sound are copied byte for byte. Both marked frames are included.
   Compressed video can only begin at a key frame (the small marks along the top of the timeline).
   If a start is not on one, the few frames before it are copied too and the file tells players to
@@ -55,6 +54,6 @@ BUILD
   no Vulkan: it is one picture and a few bars, so the window is drawn on the CPU.
   src\media.h   reads mp4 / mov / mkv, writes the cut and joins clips
   src\decode.h  preview frames, sound, playback
-  src\encode.h  Export to 20 MB, and Export with re-encoding for clips of different kinds
+  src\encode.h  Export to 20 MB, and Export for clips of different kinds
   src\main.cpp  window, strip and timeline
   src\test.h    self test, runs from build.bat when obj\autotest exists, results in test_results\
