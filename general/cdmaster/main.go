@@ -1,11 +1,14 @@
-// Cocaine Diesel master server. Everything is plain HTTP, standard library only.
+// Cocaine Diesel master server, mike's protocol over plain HTTP. Standard library only.
 //
-//	POST /announce  port=44400        game servers, every 5 minutes, once over IPv4 and once over IPv6
-//	GET  /servers?protocol=-12345     the game: one "ip port" per line
-//	GET  /servers.json                people and bots: same list with names, maps and player counts
+//	POST /heartbeat                                 body: Heartbeat, every 5 minutes, once over IPv4 and once over IPv6
+//	GET  /servers?version=1&game=0&ipv4=1&ipv6=1    Query in the URL, body: Response
+//	GET  /servers.json                              everything, for websites and bots
+//
+// Little endian, no padding. str ends with a 0 byte like MSG_WriteString, bool is a u8,
+// IPAndPort is u8 4 or 6, then 4 or 16 bytes, then u16 port. Server[] runs to the end of the body.
 //
 // A server is only listed after it answers a UDP getinfo with a random
-// challenge, sent to the address the announce came from. So nobody can list
+// challenge, sent to the address the heartbeat came from. So nobody can list
 // somebody else's IP, and a server behind a closed port gets told about it.
 //
 // Don't run it behind a reverse proxy, it needs to see the real addresses.
@@ -13,44 +16,84 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	gameName      = "CocaineDiesel"
 	expireAfter   = 11 * time.Minute // two missed heartbeats
 	maxServers    = 4096
 	maxPerHost    = 32 // listed servers per IPv4 address or IPv6 /64
 	maxChecks     = 128
-	maxHostChecks = 4 // announces being checked at the same time per host
+	maxHostChecks = 4 // heartbeats being checked at the same time per host
 )
 
-type Server struct {
-	Address    string `json:"address"`
-	Protocol   string `json:"protocol"`
-	ID         string `json:"id"` // the same server has the same id on IPv4 and IPv6
-	Name       string `json:"name"`
-	Map        string `json:"map"`
-	Players    int    `json:"players"`
-	Bots       int    `json:"bots"`
-	MaxPlayers int    `json:"max_players"`
+type ServerInfo struct {
+	Name        string `json:"name"`
+	Map         string `json:"map"`
+	Players     uint8  `json:"players"`
+	MaxPlayers  uint8  `json:"max_players"`
+	HasPassword bool   `json:"has_password"`
+}
 
-	addr netip.AddrPort
-	seen time.Time
+type Heartbeat struct {
+	Version uint32
+	Game    uint8 // u6
+	Port    uint16
+	Info    ServerInfo
+}
+
+type Server struct {
+	Address netip.AddrPort `json:"address"`
+	Version uint32         `json:"version"`
+	Game    uint8          `json:"game"`
+	Info    ServerInfo     `json:"info"`
+	seen    time.Time
+}
+
+func parseHeartbeat(b []byte) (h Heartbeat, ok bool) {
+	if len(b) < 7 {
+		return h, false
+	}
+	h.Version = binary.LittleEndian.Uint32(b)
+	h.Game = b[4]
+	h.Port = binary.LittleEndian.Uint16(b[5:])
+	name, b, ok1 := bytes.Cut(b[7:], []byte{0})
+	mapname, b, ok2 := bytes.Cut(b, []byte{0})
+	if !ok1 || !ok2 || len(b) != 3 || len(name) > 127 || len(mapname) > 63 || h.Game > 63 || h.Port == 0 {
+		return h, false
+	}
+	h.Info = ServerInfo{string(name), string(mapname), b[0], b[1], b[2] != 0}
+	return h, true
+}
+
+func appendServer(b []byte, s Server) []byte {
+	ip := s.Address.Addr()
+	family := byte(4)
+	if ip.Is6() {
+		family = 6
+	}
+	b = append(b, family)
+	b = append(b, ip.AsSlice()...)
+	b = binary.LittleEndian.AppendUint16(b, s.Address.Port())
+	b = append(b, s.Info.Name+"\x00"+s.Info.Map+"\x00"...)
+	b = append(b, s.Info.Players, s.Info.MaxPlayers, 0)
+	if s.Info.HasPassword {
+		b[len(b)-1] = 1
+	}
+	return b
 }
 
 type Master struct {
@@ -83,10 +126,9 @@ func hostOf(ip netip.Addr) netip.Prefix {
 	return prefix
 }
 
-func (m *Master) beginCheck(addr netip.AddrPort) bool {
+func (m *Master) beginCheck(host netip.Prefix) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	host := hostOf(addr.Addr())
 	if m.nchecks >= maxChecks || m.checks[host] >= maxHostChecks {
 		return false
 	}
@@ -95,65 +137,61 @@ func (m *Master) beginCheck(addr netip.AddrPort) bool {
 	return true
 }
 
-func (m *Master) endCheck(addr netip.AddrPort) {
+func (m *Master) endCheck(host netip.Prefix) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	host := hostOf(addr.Addr())
 	m.nchecks--
 	if m.checks[host]--; m.checks[host] == 0 {
 		delete(m.checks, host)
 	}
 }
 
-func (m *Master) add(server Server, now time.Time) bool {
+func (m *Master) add(s Server) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, known := m.servers[server.addr]; !known {
+	if _, known := m.servers[s.Address]; !known {
 		sameHost := 0
 		for addr := range m.servers {
-			if hostOf(addr.Addr()) == hostOf(server.addr.Addr()) {
+			if hostOf(addr.Addr()) == hostOf(s.Address.Addr()) {
 				sameHost++
 			}
 		}
 		if len(m.servers) >= maxServers || sameHost >= maxPerHost {
 			return false
 		}
-		log.Printf("new server %s %q", server.addr, server.Name)
+		log.Printf("new server %s %q", s.Address, s.Info.Name)
 	}
-	server.seen = now
-	m.servers[server.addr] = server
+	m.servers[s.Address] = s
 	return true
 }
 
-func (m *Master) list(protocol string, now time.Time) []Server {
+func (m *Master) list(now time.Time, want func(Server) bool) []Server {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	list := []Server{}
-	for addr, server := range m.servers {
-		if now.Sub(server.seen) > expireAfter {
-			log.Printf("lost server %s %q", addr, server.Name)
+	for addr, s := range m.servers {
+		if now.Sub(s.seen) > expireAfter {
+			log.Printf("lost server %s %q", addr, s.Info.Name)
 			delete(m.servers, addr)
-		} else if protocol == "" || protocol == server.Protocol {
-			list = append(list, server)
+		} else if want(s) {
+			list = append(list, s)
 		}
 	}
-	slices.SortFunc(list, func(a, b Server) int {
-		return cmp.Or(b.Players-a.Players, a.addr.Compare(b.addr))
-	})
+	slices.SortFunc(list, func(a, b Server) int { return a.Address.Compare(b.Address) })
 	return list
 }
 
-// asks a game server for its info, like the old masters did
-func (m *Master) query(addr netip.AddrPort) (Server, error) {
+// is there really a game server at this address?
+func (m *Master) check(addr netip.AddrPort) error {
 	// connected socket: the kernel drops packets from anybody else
 	conn, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(addr))
 	if err != nil {
-		return Server{}, err
+		return err
 	}
 	defer conn.Close()
 
 	challenge := rand.Text()
-	want := "\xff\xff\xff\xffinfoResponse\n\\challenge\\" + challenge + "\\"
+	want := []byte("\xff\xff\xff\xffinfoResponse\n\\challenge\\" + challenge + "\\")
 	buf := make([]byte, 4096)
 	for range m.tries {
 		deadline := time.Now().Add(m.tryTimeout)
@@ -165,50 +203,23 @@ func (m *Master) query(addr netip.AddrPort) (Server, error) {
 				time.Sleep(time.Until(deadline)) // "port unreachable" comes back at once
 				break
 			}
-			if info, ok := bytes.CutPrefix(buf[:n], []byte(want)); ok {
-				return parseInfo(addr, string(info))
+			if bytes.HasPrefix(buf[:n], want) {
+				return nil
 			}
 		}
 	}
-	return Server{}, fmt.Errorf("no answer from %s, is UDP port %d open?", addr, addr.Port())
+	return fmt.Errorf("no answer from %s, is UDP port %d open?", addr, addr.Port())
 }
 
-// key\value\key\value
-func parseInfo(addr netip.AddrPort, info string) (Server, error) {
-	fields := strings.Split(info, "\\")
-	kv := map[string]string{}
-	for i := 0; i+1 < len(fields); i += 2 {
-		kv[fields[i]] = strings.ToValidUTF8(fields[i+1], "?")
-	}
-	if kv["gamename"] != gameName {
-		return Server{}, errors.New("that's not a " + gameName + " server")
-	}
-	number := func(key string) int {
-		n, _ := strconv.Atoi(kv[key])
-		return n
-	}
-	return Server{
-		addr:       addr,
-		Address:    addr.String(),
-		Protocol:   kv["protocol"],
-		ID:         kv["serverid"],
-		Name:       kv["sv_hostname"],
-		Map:        kv["mapname"],
-		Players:    max(0, number("clients")-number("bots")), // clients includes bots
-		Bots:       number("bots"),
-		MaxPlayers: number("sv_maxclients"),
-	}, nil
-}
-
-func (m *Master) announce(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 256)
-	port, err := strconv.ParseUint(r.PostFormValue("port"), 10, 16)
-	if err != nil || port == 0 {
-		http.Error(w, "bad port", http.StatusBadRequest)
+func (m *Master) heartbeat(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256))
+	h, ok := parseHeartbeat(body)
+	if err != nil || !ok {
+		http.Error(w, "bad heartbeat", http.StatusBadRequest)
 		return
 	}
 
-	// the address is never taken from the request, only from the connection
+	// the IP is never taken from the heartbeat, only from the connection
 	remote, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		http.Error(w, "bad address", http.StatusInternalServerError)
@@ -219,40 +230,55 @@ func (m *Master) announce(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "private address "+ip.String(), http.StatusForbidden)
 		return
 	}
-	addr := netip.AddrPortFrom(ip, uint16(port))
 
-	if !m.beginCheck(addr) {
-		http.Error(w, "too many announces, try again later", http.StatusTooManyRequests)
+	if !m.beginCheck(hostOf(ip)) {
+		http.Error(w, "too many heartbeats, try again later", http.StatusTooManyRequests)
 		return
 	}
-	defer m.endCheck(addr)
+	defer m.endCheck(hostOf(ip))
 
-	server, err := m.query(addr)
-	if err != nil {
+	addr := netip.AddrPortFrom(ip, h.Port)
+	if err := m.check(addr); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	if !m.add(server, time.Now()) {
+	if !m.add(Server{addr, h.Version, h.Game, h.Info, time.Now()}) {
 		http.Error(w, "server list is full", http.StatusServiceUnavailable)
+	}
+}
+
+func (m *Master) query(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	version, err1 := strconv.ParseUint(q.Get("version"), 10, 32)
+	game, err2 := strconv.ParseUint(q.Get("game"), 10, 6)
+	if err1 != nil || err2 != nil {
+		http.Error(w, "bad query", http.StatusBadRequest)
 		return
 	}
-	fmt.Fprintf(w, "listed as %s\n", addr)
+	ipv4, ipv6 := q.Get("ipv4") == "1", q.Get("ipv6") == "1"
+
+	response := []byte{}
+	for _, s := range m.list(time.Now(), func(s Server) bool {
+		is6 := s.Address.Addr().Is6()
+		return s.Version == uint32(version) && s.Game == uint8(game) && (is6 && ipv6 || !is6 && ipv4)
+	}) {
+		response = appendServer(response, s)
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Write(response)
+}
+
+func (m *Master) queryJSON(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	json.NewEncoder(w).Encode(m.list(time.Now(), func(Server) bool { return true }))
 }
 
 func (m *Master) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /announce", m.announce)
-	mux.HandleFunc("GET /servers", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		for _, server := range m.list(r.FormValue("protocol"), time.Now()) {
-			fmt.Fprintln(w, server.addr.Addr(), server.addr.Port())
-		}
-	})
-	mux.HandleFunc("GET /servers.json", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		json.NewEncoder(w).Encode(m.list(r.FormValue("protocol"), time.Now()))
-	})
+	mux.HandleFunc("POST /heartbeat", m.heartbeat)
+	mux.HandleFunc("GET /servers", m.query)
+	mux.HandleFunc("GET /servers.json", m.queryJSON)
 	return mux
 }
 

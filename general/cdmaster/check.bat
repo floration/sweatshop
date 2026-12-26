@@ -37,8 +37,8 @@ if not exist %VSW% echo no Visual Studio, patch not compiled& exit /b 0
 for /f "usebackq delims=" %%i in (`%VSW% -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS=%%i
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 set F=/nologo /Zs /std:c++20 /W3 /wd4244 /wd4267 /wd4530 /we4477 /we4715 /D_CRT_SECURE_NO_WARNINGS /GR- /EHs-c- /I obj\b\source /I ..\cocainediesel\source /I ..\cocainediesel\libs
-for %%f in (server\sv_master server\sv_oob server\sv_main server\sv_ccmds qcommon\net client\server_browser client\cl_main) do (
-  cl %F% obj\b\source\%%f.cpp || exit /b 1
+for %%f in (server\sv_master server\sv_oob server\sv_main server\sv_ccmds qcommon\net client\server_browser client\cl_main client\cl_menus) do (
+  cl %F% /I ..\cocainediesel\libs\sdl /I ..\cocainediesel\source\client obj\b\source\%%f.cpp || exit /b 1
 )
 echo patch compiles
 exit /b 0

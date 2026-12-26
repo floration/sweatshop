@@ -44,11 +44,33 @@ index 5189fa9..e8c678d 100644
  	return true;
  }
  
+diff --git a/source/client/cl_menus.cpp b/source/client/cl_menus.cpp
+index 70cfc30..e1f0f7a 100644
+--- a/source/client/cl_menus.cpp
++++ b/source/client/cl_menus.cpp
+@@ -1234,7 +1234,7 @@ static void ServerBrowser() {
+ 
+ 	Span< const ServerBrowserEntry > servers = GetServerBrowserEntries();
+ 	for( size_t i = 0; i < servers.n; i++ ) {
+-		if( ImGui::Selectable( servers[ i ].name, i == selected_server, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick ) ) {
++		if( ImGui::Selectable( temp( "{}{}", servers[ i ].name, servers[ i ].has_password ? " (password)" : "" ), i == selected_server, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick ) ) {
+ 			if( ImGui::IsMouseDoubleClicked( 0 ) ) {
+ 				CL_Connect( servers[ i ].address );
+ 			}
+@@ -1246,7 +1246,7 @@ static void ServerBrowser() {
+ 		ImGui::NextColumn();
+ 		ImGui::Text( "%d/%d", servers[ i ].num_players, servers[ i ].max_players );
+ 		ImGui::NextColumn();
+-		ImGui::Text( "%d", servers[ i ].ping );
++		ImGui::Text( "%s", servers[ i ].ping == -1 ? "-" : temp( "{}", servers[ i ].ping ) );
+ 		ImGui::NextColumn();
+ 	}
+ 
 diff --git a/source/client/server_browser.cpp b/source/client/server_browser.cpp
-index a0e3966..590f7b3 100644
+index a0e3966..885c806 100644
 --- a/source/client/server_browser.cpp
 +++ b/source/client/server_browser.cpp
-@@ -1,89 +1,52 @@
+@@ -1,189 +1,106 @@
  #include "qcommon/base.h"
  #include "qcommon/array.h"
 -#include "qcommon/locked.h"
@@ -109,12 +131,8 @@ index a0e3966..590f7b3 100644
 -	}
 -	else {
 -		address.port = PORT_MASTER;
-+static void OnServerListDone( int http_status, Span< const u8 > data ) {
-+	if( http_status / 100 != 2 ) {
-+		Com_Printf( "Couldn't get the server list from the master server (%d)\n", http_status );
-+		return;
- 	}
- 
+-	}
+-
 -	DoUnderLock( &locked_master_servers, [ idx, address ]( MasterServers * master_servers ) {
 -		master_servers->servers[ idx ].address = address;
 -		master_servers->servers[ idx ].query_next_frame = true;
@@ -125,14 +143,12 @@ index a0e3966..590f7b3 100644
 -static void QueryMasterServer( MasterServer * master ) {
 -	const char * command = master->address.family == AddressFamily_IPv4 ? "getservers" : "getserversExt";
 -
- 	TempAllocator temp = cls.frame_arena.temp();
+-	TempAllocator temp = cls.frame_arena.temp();
 -	const char * query = temp( "{} {} {} full empty", command, APPLICATION_NOSPACES, s32( APP_PROTOCOL_VERSION ) );
 -	Netchan_OutOfBandPrint( cls.socket, master->address, "%s", query );
 -	master->query_next_frame = false;
 -}
-+	const char * list = temp( "{}", data.cast< const char >() );
-+	const char * query = temp( "info {}", cls.monotonicTime.flicks );
- 
+-
 -void ServerBrowserFrame() {
 -	DoUnderLock( &locked_master_servers, []( MasterServers * master_servers ) {
 -		for( MasterServer & master : master_servers->servers ) {
@@ -140,27 +156,26 @@ index a0e3966..590f7b3 100644
 -				JoinThread( master.resolver_thread );
 -				QueryMasterServer( &master );
 -			}
-+	// one "ip port" per line
-+	char ip[ 64 ];
-+	u16 port;
-+	int len;
-+	while( sscanf( list, "%63s %hu%n", ip, &port, &len ) == 2 ) {
-+		list += len;
-+
-+		NetAddress address;
-+		if( DNS( ip, &address ) ) {
-+			address.port = port;
-+			Netchan_OutOfBandPrint( cls.socket, address, "%s", query );
++static ServerBrowserEntry * FindServer( const NetAddress & address ) {
++	for( ServerBrowserEntry & server : servers ) {
++		if( server.address == address ) {
++			return &server;
  		}
 -	} );
-+	}
- }
- 
- void RefreshServerBrowser() {
-@@ -98,92 +61,12 @@ void RefreshServerBrowser() {
- 		Netchan_OutOfBandPrint( cls.socket, broadcast, "%s", query );
+-}
+-
+-void RefreshServerBrowser() {
+-	servers.clear();
+-
+-	// query LAN servers
+-	{
+-		TempAllocator temp = cls.frame_arena.temp();
+-		const char * query = temp( "info {}", cls.monotonicTime.flicks );
+-
+-		NetAddress broadcast = GetBroadcastAddress( PORT_SERVER );
+-		Netchan_OutOfBandPrint( cls.socket, broadcast, "%s", query );
  	}
- 
+-
 -	// query master servers
 -	DoUnderLock( &locked_master_servers, []( MasterServers * master_servers ) {
 -		for( MasterServer & master : master_servers->servers ) {
@@ -175,15 +190,22 @@ index a0e3966..590f7b3 100644
 -			}
 -		}
 -	} );
--}
--
++	return NULL;
+ }
+ 
 -static u16 Bswap( u16 x ) {
 -	return ( x >> 8 ) | ( x << 8 );
 -}
--
++static void OnServerListDone( int http_status, Span< const u8 > data ) {
++	if( http_status / 100 != 2 ) {
++		Com_Printf( "Couldn't get the server list from the master server (%d)\n", http_status );
++		return;
++	}
+ 
 -void ParseMasterServerResponse( msg_t * msg, bool allow_ipv6 ) {
--	TempAllocator temp = cls.frame_arena.temp();
--
+ 	TempAllocator temp = cls.frame_arena.temp();
++	const char * query = temp( "info {}", cls.monotonicTime.flicks );
+ 
 -	MSG_BeginReading( msg );
 -	MSG_ReadInt32( msg ); // skip the -1
 -	MSG_SkipData( msg, strlen( allow_ipv6 ? "getserversExtResponse" : "getServersResponse" ) );
@@ -195,11 +217,19 @@ index a0e3966..590f7b3 100644
 -	while( true ) {
 -		char separator = MSG_ReadInt8( msg );
 -		NetAddress address = NULL_ADDRESS;
--
++	size_t n = Min2( data.n, size_t( MAX_MSGLEN ) ); // always room for 150 servers, normally more like 500
++	msg_t msg = NewMSGReader( const_cast< u8 * >( data.ptr ), n, n );
++	while( msg.readcount < msg.cursize ) {
++		ServerBrowserEntry server = { };
+ 
 -		if( separator == '\\' ) {
 -			address.family = AddressFamily_IPv4;
 -			MSG_ReadData( msg, &address.ipv4, sizeof( address.ipv4 ) );
--		}
++		u8 family = MSG_ReadUint8( &msg );
++		if( family == 4 ) {
++			server.address.family = AddressFamily_IPv4;
++			MSG_ReadData( &msg, &server.address.ipv4, sizeof( server.address.ipv4 ) );
+ 		}
 -		else if( separator == '/' ) {
 -			if( !allow_ipv6 ) {
 -				Com_Printf( "Master server responded with an IPv6 address when we only asked for IPv4\n" );
@@ -208,31 +238,50 @@ index a0e3966..590f7b3 100644
 -
 -			address.family = AddressFamily_IPv6;
 -			MSG_ReadData( msg, &address.ipv6, sizeof( address.ipv6 ) );
--		}
--		else {
++		else if( family == 6 ) {
++			server.address.family = AddressFamily_IPv6;
++			MSG_ReadData( &msg, &server.address.ipv6, sizeof( server.address.ipv6 ) );
+ 		}
+ 		else {
 -			Com_Printf( "Bad separator in master server response\n" );
--			break;
--		}
--
++			Com_Printf( "Bad address in master server response\n" );
+ 			break;
+ 		}
++		server.address.port = MSG_ReadUint16( &msg );
+ 
 -		address.port = Bswap( MSG_ReadUint16( msg ) );
--
++		SafeStrCpy( server.name, MSG_ReadString( &msg ), sizeof( server.name ) );
++		SafeStrCpy( server.map, MSG_ReadString( &msg ), sizeof( server.map ) );
++		server.num_players = MSG_ReadUint8( &msg );
++		server.max_players = MSG_ReadUint8( &msg );
++		server.has_password = MSG_ReadUint8( &msg ) != 0;
++		server.ping = -1;
+ 
 -		if( address.port == 0 && msg->readcount == msg->cursize ) {
 -			ok = true;
--			break;
--		}
--
++		if( msg.readcount > msg.cursize ) {
+ 			break;
+ 		}
+ 
 -		if( msg->readcount > msg->cursize ) {
 -			Com_Printf( "Truncated master server response\n" );
 -			break;
--		}
++		// it might be on our LAN too and have answered already
++		if( FindServer( server.address ) == NULL ) {
++			servers.add( server );
++			Netchan_OutOfBandPrint( cls.socket, server.address, "%s", query );
+ 		}
 -
 -		game_servers_to_query.add( address );
--	}
--
+ 	}
++}
+ 
 -	if( !ok ) {
 -		return;
 -	}
--
++void RefreshServerBrowser() {
++	servers.clear();
+ 
 -	nanosort( game_servers_to_query.begin(), game_servers_to_query.end(), []( const NetAddress & a, const NetAddress & b ) {
 -		if( a.family != b.family )
 -			return a.family < b.family;
@@ -241,26 +290,82 @@ index a0e3966..590f7b3 100644
 -		int cmp = a.family == AddressFamily_IPv4 ? memcmp( a.ipv4.ip, b.ipv4.ip, sizeof( a.ipv4.ip ) ) : memcmp( a.ipv6.ip, b.ipv6.ip, sizeof( a.ipv6.ip ) );
 -		return cmp < 0;
 -	} );
--
++	// query LAN servers
++	{
++		TempAllocator temp = cls.frame_arena.temp();
++		const char * query = temp( "info {}", cls.monotonicTime.flicks );
+ 
 -	const char * query = temp( "info {}", cls.monotonicTime.flicks );
 -	for( size_t i = 0; i < game_servers_to_query.size(); i++ ) {
 -		if( i > 0 && game_servers_to_query[ i ] == game_servers_to_query[ i - 1 ] )
 -			continue;
 -		Netchan_OutOfBandPrint( cls.socket, game_servers_to_query[ i ], "%s", query );
++		NetAddress broadcast = GetBroadcastAddress( PORT_SERVER );
++		Netchan_OutOfBandPrint( cls.socket, broadcast, "%s", query );
++	}
++
 +	// get the rest from the master server. there's only one download at a time
 +	// so leave it alone if we're joining a server and might be fetching a map
 +	if( cls.state == CA_DISCONNECTED ) {
 +		TempAllocator temp = cls.frame_arena.temp();
 +		CancelDownload();
-+		StartDownload( temp( "{}/servers?protocol={}", MASTER_SERVER_URL, s32( APP_PROTOCOL_VERSION ) ), OnServerListDone, NULL, 0 );
++		StartDownload( temp( "{}/servers?version={}&game={}&ipv4={}&ipv6={}", MASTER_SERVER_URL,
++			APP_PROTOCOL_VERSION, MASTER_SERVER_GAME, cls.socket.ipv4 == 0 ? 0 : 1, cls.socket.ipv6 == 0 ? 0 : 1 ),
++			OnServerListDone, NULL, 0 );
  	}
  }
  
+@@ -203,9 +120,17 @@ void ParseGameServerResponse( msg_t * msg, const NetAddress & address ) {
+ 		return;
+ 	}
+ 
+-	// dedupe by address and also dedupe ipv4/ipv6 by serverid
++	ServerBrowserEntry * known = FindServer( address );
++	if( known != NULL && known->ping != -1 ) {
++		return;
++	}
++
++	// the same server can be here with its IPv4 and IPv6 addresses, keep whichever answered first
+ 	for( const ServerBrowserEntry & other : servers ) {
+-		if( other.id == server_id || other.address == address ) {
++		if( other.ping != -1 && other.id == server_id ) {
++			if( known != NULL ) {
++				servers.remove_swap( known );
++			}
+ 			return;
+ 		}
+ 	}
+@@ -218,6 +143,12 @@ void ParseGameServerResponse( msg_t * msg, const NetAddress & address ) {
+ 	server.ping = ToSeconds( Min2( cls.monotonicTime - timestamp, Milliseconds( 9999 ) ) ) * 1000.0f;
+ 	server.num_players = num_players;
+ 	server.max_players = max_players;
++	server.has_password = strstr( info, "\\\\p\\\\1\\\\EOT" ) != NULL;
+ 
+-	servers.add( server );
++	if( known != NULL ) {
++		*known = server;
++	}
++	else {
++		servers.add( server );
++	}
+ }
 diff --git a/source/client/server_browser.h b/source/client/server_browser.h
-index 3c125e0..13d429a 100644
+index 3c125e0..24da723 100644
 --- a/source/client/server_browser.h
 +++ b/source/client/server_browser.h
-@@ -19,8 +19,5 @@ void ShutdownServerBrowser();
+@@ -8,9 +8,10 @@ struct ServerBrowserEntry {
+ 	u64 id;
+ 	char name[ 128 ];
+ 	char map[ 64 ];
+-	int ping;
++	int ping; // -1 until it answers us
+ 	int num_players;
+ 	int max_players;
++	bool has_password;
+ };
+ 
+ void InitServerBrowser();
+@@ -19,8 +20,5 @@ void ShutdownServerBrowser();
  Span< const ServerBrowserEntry > GetServerBrowserEntries();
  void RefreshServerBrowser();
  
@@ -270,15 +375,16 @@ index 3c125e0..13d429a 100644
 -void ParseMasterServerResponse( msg_t * msg, bool allow_ipv6 );
  void ParseGameServerResponse( msg_t * msg, const NetAddress & address );
 diff --git a/source/gameshared/q_comref.h b/source/gameshared/q_comref.h
-index 6263290..50b8ae7 100644
+index 6263290..44406ab 100644
 --- a/source/gameshared/q_comref.h
 +++ b/source/gameshared/q_comref.h
-@@ -43,7 +43,7 @@ enum pmtype_t {
+@@ -43,7 +43,8 @@ enum pmtype_t {
  
  //==============================================
  
 -constexpr const char * MASTER_SERVERS[] = { "dpmaster.deathmask.net", "excalibur.nvg.ntnu.no" };
 +#define MASTER_SERVER_URL "http://master.example.com:27950" // TODO: the real one
++constexpr u8 MASTER_SERVER_GAME = 0; // u6
  
  // SyncEntityState->event values
  // entity events are for effects that take place relative
@@ -369,26 +475,33 @@ index b4bd063..1ec828b 100644
  	if( is_dedicated_server ) {
 diff --git b/source/server/sv_master.cpp b/source/server/sv_master.cpp
 new file mode 100644
-index 0000000..421afd8
+index 0000000..ad2fceb
 --- /dev/null
 +++ b/source/server/sv_master.cpp
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,140 @@
 +#include "server/server.h"
-+#include "qcommon/threads.h"
++#include "qcommon/locked.h"
 +#include "qcommon/time.h"
++#include "qcommon/version.h"
 +
 +#define CURL_STATICLIB
 +#include "curl/curl.h"
 +
++struct Heartbeat {
++	u8 data[ 256 ];
++	size_t n;
++};
++
++static Locked< Heartbeat > locked_heartbeat;
 +static Opaque< Semaphore > heartbeat_semaphore;
 +
-+struct AnnounceReply {
++struct HeartbeatReply {
 +	char text[ 256 ];
 +	size_t n;
 +};
 +
-+static size_t OnAnnounceReply( char * data, size_t size, size_t nmemb, void * user_data ) {
-+	AnnounceReply * reply = ( AnnounceReply * ) user_data;
++static size_t OnHeartbeatReply( char * data, size_t size, size_t nmemb, void * user_data ) {
++	HeartbeatReply * reply = ( HeartbeatReply * ) user_data;
 +	size_t len = size * nmemb;
 +	size_t to_copy = Min2( len, sizeof( reply->text ) - 1 - reply->n );
 +	memcpy( reply->text + reply->n, data, to_copy );
@@ -396,8 +509,8 @@ index 0000000..421afd8
 +	return len;
 +}
 +
-+static CURLcode Announce( CURL * curl, long ip_version ) {
-+	AnnounceReply reply = { };
++static CURLcode SendHeartbeat( CURL * curl, long ip_version ) {
++	HeartbeatReply reply = { };
 +	curl_easy_setopt( curl, CURLOPT_IPRESOLVE, ip_version );
 +	curl_easy_setopt( curl, CURLOPT_WRITEDATA, &reply );
 +
@@ -418,32 +531,69 @@ index 0000000..421afd8
 +static void HeartbeatThread( void * data ) {
 +	TracyCSetThreadName( "Master server heartbeat" );
 +
-+	char body[ 32 ];
-+	snprintf( body, sizeof( body ), "port=%d", int( uintptr_t( data ) ) );
-+
 +	CURL * curl = curl_easy_init();
 +	if( curl == NULL ) {
 +		Fatal( "curl_easy_init" );
 +	}
 +
-+	curl_easy_setopt( curl, CURLOPT_URL, MASTER_SERVER_URL "/announce" );
-+	curl_easy_setopt( curl, CURLOPT_POSTFIELDS, body );
-+	curl_easy_setopt( curl, CURLOPT_WRITEFUNCTION, OnAnnounceReply );
++	curl_easy_setopt( curl, CURLOPT_URL, MASTER_SERVER_URL "/heartbeat" );
++	curl_easy_setopt( curl, CURLOPT_WRITEFUNCTION, OnHeartbeatReply );
 +	curl_easy_setopt( curl, CURLOPT_NOSIGNAL, 1l );
 +	curl_easy_setopt( curl, CURLOPT_TIMEOUT, 15l );
-+	curl_easy_setopt( curl, CURLOPT_FORBID_REUSE, 1l ); // don't send the IPv6 announce down the IPv4 connection
++	curl_easy_setopt( curl, CURLOPT_FORBID_REUSE, 1l ); // don't send the IPv6 heartbeat down the IPv4 connection
 +
 +	while( true ) {
 +		Wait( &heartbeat_semaphore );
 +
-+		// the master lists the address we connect from so announce over both,
++		Heartbeat heartbeat;
++		DoUnderLock( &locked_heartbeat, [ &heartbeat ]( Heartbeat * locked ) {
++			heartbeat = *locked;
++		} );
++		curl_easy_setopt( curl, CURLOPT_POSTFIELDS, heartbeat.data );
++		curl_easy_setopt( curl, CURLOPT_POSTFIELDSIZE, long( heartbeat.n ) );
++
++		// the master lists the address we connect from so send it over both,
 +		// lots of servers only have one so only complain if neither works
-+		CURLcode ipv4 = Announce( curl, CURL_IPRESOLVE_V4 );
-+		CURLcode ipv6 = Announce( curl, CURL_IPRESOLVE_V6 );
++		CURLcode ipv4 = SendHeartbeat( curl, CURL_IPRESOLVE_V4 );
++		CURLcode ipv6 = SendHeartbeat( curl, CURL_IPRESOLVE_V6 );
 +		if( ipv4 != CURLE_OK && ipv6 != CURLE_OK ) {
 +			Com_Printf( "Can't reach the master server: %s\n", curl_easy_strerror( ipv4 ) );
 +		}
 +	}
++}
++
++static Heartbeat MakeHeartbeat() {
++	int num_players = 0;
++	int num_bots = 0;
++	for( int i = 0; i < sv_maxclients->integer; i++ ) {
++		if( svs.clients[ i ].state >= CS_CONNECTED ) {
++			if( svs.clients[ i ].edict->s.svflags & SVF_FAKECLIENT ) {
++				num_bots++;
++			}
++			else {
++				num_players++;
++			}
++		}
++	}
++
++	// these need to match ServerBrowserEntry
++	Span< const char > name = MakeSpan( sv_hostname->value );
++	Span< const char > map = MakeSpan( sv.mapname );
++	name = name.slice( 0, Min2( name.n, size_t( 127 ) ) );
++	map = map.slice( 0, Min2( map.n, size_t( 63 ) ) );
++
++	Heartbeat heartbeat;
++	msg_t msg = NewMSGWriter( heartbeat.data, sizeof( heartbeat.data ) );
++	MSG_WriteUint32( &msg, APP_PROTOCOL_VERSION );
++	MSG_WriteUint8( &msg, MASTER_SERVER_GAME );
++	MSG_WriteUint16( &msg, checked_cast< u16 >( sv_port->integer ) );
++	MSG_WriteString( &msg, name );
++	MSG_WriteString( &msg, map );
++	MSG_WriteUint8( &msg, checked_cast< u8 >( num_players ) );
++	MSG_WriteUint8( &msg, checked_cast< u8 >( sv_maxclients->integer - num_bots ) );
++	MSG_WriteUint8( &msg, StrEqual( Cvar_String( "sv_password" ), "" ) ? 0 : 1 );
++	heartbeat.n = msg.cursize;
++	return heartbeat;
 +}
 +
 +void SV_MasterHeartbeat() {
@@ -457,11 +607,16 @@ index 0000000..421afd8
 +	if( !started ) {
 +		started = true;
 +		curl_global_init( CURL_GLOBAL_DEFAULT );
++		InitMutex( &locked_heartbeat.mutex );
 +		InitSemaphore( &heartbeat_semaphore );
 +		// leak the thread because we can't shut it down quickly and reliably
-+		NewThread( HeartbeatThread, ( void * ) uintptr_t( sv_port->integer ) );
++		NewThread( HeartbeatThread );
 +	}
 +
++	Heartbeat heartbeat = MakeHeartbeat();
++	DoUnderLock( &locked_heartbeat, [ &heartbeat ]( Heartbeat * locked ) {
++		*locked = heartbeat;
++	} );
 +	Signal( &heartbeat_semaphore );
 +}
 diff --git a/source/server/sv_oob.cpp b/source/server/sv_oob.cpp

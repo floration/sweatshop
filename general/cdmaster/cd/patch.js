@@ -26,7 +26,7 @@ const file = (name, fn) => {
 
 file('source/gameshared/q_comref.h', f => {
 	f.swap('constexpr const char * MASTER_SERVERS[] = { "dpmaster.deathmask.net", "excalibur.nvg.ntnu.no" };',
-		'#define MASTER_SERVER_URL "http://master.example.com:27950" // TODO: the real one');
+		'#define MASTER_SERVER_URL "http://master.example.com:27950" // TODO: the real one\nconstexpr u8 MASTER_SERVER_GAME = 0; // u6');
 });
 file('source/qcommon/qcommon.h', f => f.swap('constexpr u16 PORT_MASTER = 27950;\n', ''));
 // sizeof( *ai_addr ) is 16, which cuts IPv6 addresses in half
@@ -51,6 +51,8 @@ file('source/client/cl_main.cpp', f => {
 	f.swap('\tServerBrowserFrame();\n\n', '');
 });
 file('source/client/server_browser.h', f => {
+	f.swap('\tint ping;\n', '\tint ping; // -1 until it answers us\n');
+	f.swap('\tint max_players;\n', '\tint max_players;\n\tbool has_password;\n');
 	f.swap('void ServerBrowserFrame();\n\n', '');
 	f.swap('void ParseMasterServerResponse( msg_t * msg, bool allow_ipv6 );\n', '');
 });
@@ -68,35 +70,102 @@ file('source/client/server_browser.cpp', f => {
 	}
 
 	TempAllocator temp = cls.frame_arena.temp();
-	const char * list = temp( "{}", data.cast< const char >() );
 	const char * query = temp( "info {}", cls.monotonicTime.flicks );
 
-	// one "ip port" per line
-	char ip[ 64 ];
-	u16 port;
-	int len;
-	while( sscanf( list, "%63s %hu%n", ip, &port, &len ) == 2 ) {
-		list += len;
+	size_t n = Min2( data.n, size_t( MAX_MSGLEN ) ); // always room for 150 servers, normally more like 500
+	msg_t msg = NewMSGReader( const_cast< u8 * >( data.ptr ), n, n );
+	while( msg.readcount < msg.cursize ) {
+		ServerBrowserEntry server = { };
 
-		NetAddress address;
-		if( DNS( ip, &address ) ) {
-			address.port = port;
-			Netchan_OutOfBandPrint( cls.socket, address, "%s", query );
+		u8 family = MSG_ReadUint8( &msg );
+		if( family == 4 ) {
+			server.address.family = AddressFamily_IPv4;
+			MSG_ReadData( &msg, &server.address.ipv4, sizeof( server.address.ipv4 ) );
+		}
+		else if( family == 6 ) {
+			server.address.family = AddressFamily_IPv6;
+			MSG_ReadData( &msg, &server.address.ipv6, sizeof( server.address.ipv6 ) );
+		}
+		else {
+			Com_Printf( "Bad address in master server response\\n" );
+			break;
+		}
+		server.address.port = MSG_ReadUint16( &msg );
+
+		SafeStrCpy( server.name, MSG_ReadString( &msg ), sizeof( server.name ) );
+		SafeStrCpy( server.map, MSG_ReadString( &msg ), sizeof( server.map ) );
+		server.num_players = MSG_ReadUint8( &msg );
+		server.max_players = MSG_ReadUint8( &msg );
+		server.has_password = MSG_ReadUint8( &msg ) != 0;
+		server.ping = -1;
+
+		if( msg.readcount > msg.cursize ) {
+			break;
+		}
+
+		// it might be on our LAN too and have answered already
+		if( FindServer( server.address ) == NULL ) {
+			servers.add( server );
+			Netchan_OutOfBandPrint( cls.socket, server.address, "%s", query );
 		}
 	}
 }
 
 `);
+	f.swap('static void OnServerListDone(', `static ServerBrowserEntry * FindServer( const NetAddress & address ) {
+	for( ServerBrowserEntry & server : servers ) {
+		if( server.address == address ) {
+			return &server;
+		}
+	}
+	return NULL;
+}
+
+static void OnServerListDone(`);
 	f.cut('\t// query master servers\n', 'void ParseGameServerResponse(', `	// get the rest from the master server. there's only one download at a time
 	// so leave it alone if we're joining a server and might be fetching a map
 	if( cls.state == CA_DISCONNECTED ) {
 		TempAllocator temp = cls.frame_arena.temp();
 		CancelDownload();
-		StartDownload( temp( "{}/servers?protocol={}", MASTER_SERVER_URL, s32( APP_PROTOCOL_VERSION ) ), OnServerListDone, NULL, 0 );
+		StartDownload( temp( "{}/servers?version={}&game={}&ipv4={}&ipv6={}", MASTER_SERVER_URL,
+			APP_PROTOCOL_VERSION, MASTER_SERVER_GAME, cls.socket.ipv4 == 0 ? 0 : 1, cls.socket.ipv6 == 0 ? 0 : 1 ),
+			OnServerListDone, NULL, 0 );
 	}
 }
 
 `);
+	f.cut('\t// dedupe by address and also', '\tserver.address = address;', `	ServerBrowserEntry * known = FindServer( address );
+	if( known != NULL && known->ping != -1 ) {
+		return;
+	}
+
+	// the same server can be here with its IPv4 and IPv6 addresses, keep whichever answered first
+	for( const ServerBrowserEntry & other : servers ) {
+		if( other.ping != -1 && other.id == server_id ) {
+			if( known != NULL ) {
+				servers.remove_swap( known );
+			}
+			return;
+		}
+	}
+
+	ServerBrowserEntry server = { };
+`);
+	f.swap('\tserver.max_players = max_players;\n\n\tservers.add( server );\n', `	server.max_players = max_players;
+	server.has_password = strstr( info, "\\\\\\\\p\\\\\\\\1\\\\\\\\EOT" ) != NULL;
+
+	if( known != NULL ) {
+		*known = server;
+	}
+	else {
+		servers.add( server );
+	}
+`);
+});
+file('source/client/cl_menus.cpp', f => {
+	f.swap('ImGui::Selectable( servers[ i ].name, i == selected_server,',
+		'ImGui::Selectable( temp( "{}{}", servers[ i ].name, servers[ i ].has_password ? " (password)" : "" ), i == selected_server,');
+	f.swap('ImGui::Text( "%d", servers[ i ].ping );', 'ImGui::Text( "%s", servers[ i ].ping == -1 ? "-" : temp( "{}", servers[ i ].ping ) );');
 });
 file('make.lua', f => {
 	f.swap('\t\t"picohttpparser",\n\t\t"tracy",\n\t\t"zstd",\n\t},\n', '\t\t"picohttpparser",\n\t\t"tracy",\n\t\t"zstd",\n\t\tplatform_curl_libs,\n\t},\n');
