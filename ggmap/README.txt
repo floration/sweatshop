@@ -200,7 +200,7 @@ Window            the radius ("Use for all" copies it to every piece), "Add a jo
 Curves            patches: 4 around is the usual Quake 3 cylinder with its corners on the grid, 8 is rounder
 Sides             brushes: how round the pipes are
 Bend, Cuts        how wide the turns are, and into how many pieces they are cut. Few cuts make fewer brushes. For patches Bend also
-                  sets how softly connectors flow into each other
+                  sets how softly connectors flow into each other. Turns steeper than 90 degrees always get extra pieces
 Rings             flanges at the ends of the pieces, 0 for none
 Hollow            open pipes with a wall, open through all bends and splits, so big ones can be walked through. "Lids" closes the ends
 Finalize          turns them into plain brushes, also the curved ones. To keep the curves just leave them live

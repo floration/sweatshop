@@ -10,7 +10,7 @@ struct PipeTex { int mat = 0; u32 contents = 0, flags = 0; int value = 0; double
 struct PipeBit { int seg = -1, joint = -1; std::vector<u8> part; };   // what a brush belongs to, and what each of its sides is
 struct PatchV { V3 p; double u = 0, v = 0; };
 struct Patch { int w = 0, h = 0, mat = 0, part = 0, seg = -1, joint = -1, value = 0, fine = 6; u32 contents = 0, flags = 0; std::vector<PatchV> c; const PatchV& at(int i, int k) const { return c[(size_t)i * h + k]; } };   // a curved surface: w x h control points, column by column, u and v in whole pictures. fine: into how many flat pieces a curve is drawn
-struct Pipe { std::vector<V3> j; std::vector<PipeSeg> s; PipeOpt o; PipeTex t[PP_COUNT]; std::vector<BrushP> made; std::vector<PipeBit> bits; std::vector<char> bad; bool dirty = true; std::shared_ptr<std::vector<Patch>> pat; };   // bad: joints without enough room. pat: the curved version. Its brushes stay in the map too: for picking, walking into, and games without curves
+struct Pipe { std::vector<V3> j; std::vector<PipeSeg> s; PipeOpt o; PipeTex t[PP_COUNT]; std::vector<BrushP> made; std::vector<PipeBit> bits; std::vector<char> bad; bool dirty = true; std::shared_ptr<std::vector<Patch>> pat; std::vector<double> seam; };   // seam: only while building, by joint: half the length of the piece where a loop closes. bad: joints without enough room. pat: the curved version. Its brushes stay in the map too: for picking, walking into, and games without curves
 
 struct PipeBend { bool on = false, flat = true; double phi = 0, T = 0, B = 0, R = 0, lo = 0, want = 0; int n = 1; };   // T: from the joint to where the turn starts, B: radius of the turn
 struct PipeChain { std::vector<int> j, s; bool closed = false; };
@@ -79,7 +79,7 @@ static bool pipeHub(const Pipe& p, V3 c, int joint, const std::vector<PipeArm>& 
 // ---- the plan: which joints turn, which split, and how much room they get ----
 static void pipeChains(const Pipe& p, PipePlan& q) {
     const int nj = (int)p.j.size(), ns = (int)p.s.size(); q.at.assign(nj, {}); q.hub.assign(nj, 0); q.e1.assign(ns, V3(1, 0, 0)); q.ch.clear(); std::vector<char> done(ns, 0); for (int s = 0; s < ns; s++) if (pipeLen(p, s) > .5) { q.at[p.s[s].a].push_back(s); q.at[p.s[s].b].push_back(s); } else done[s] = 1;
-    auto stop = [&](int j) { return q.plain[j] || q.at[j].size() != 2; }; for (int j = 0; j < nj; j++) q.hub[j] = !q.plain[j] && q.at[j].size() > 2;
+    auto seam = [&](int j) { return j < (int)p.seam.size() && p.seam[j] > 0; }; auto stop = [&](int j) { return q.plain[j] || q.at[j].size() != 2 || seam(j); }; for (int j = 0; j < nj; j++) q.hub[j] = !q.plain[j] && (q.at[j].size() > 2 || seam(j));
     auto walk = [&](int j, int s) { PipeChain c; c.j = { j }; for (;;) { done[s] = 1; c.s.push_back(s); j = pipeOther(p, s, j); c.j.push_back(j); if (stop(j) || j == c.j[0]) break; int n = q.at[j][0] == s ? q.at[j][1] : q.at[j][0]; if (done[n]) break; s = n; } return c; };
     auto frames = [&](const PipeChain& c) { const int n = (int)c.s.size(); std::vector<V3> u; int k = 0; for (int i = 0; i < n; i++) u.push_back(pipeDir(p, c.j[i], c.j[i + 1])); bool ax = false; for (int i = 0; i < n; i++) if (axisV(u[i])) { k = i; ax = true; break; } if (!ax) for (int i = 1; i < n; i++) if (pipeLen(p, c.s[i]) > pipeLen(p, c.s[k])) k = i; q.e1[c.s[k]] = pipeBase(u[k]); for (int i = k + 1; i < n; i++) q.e1[c.s[i]] = pipeCarry(u[i - 1], u[i], q.e1[c.s[i - 1]]); for (int i = k; i-- > 0;) q.e1[c.s[i]] = pipeCarry(u[i + 1], u[i], q.e1[c.s[i + 1]]); };
     for (int j = 0; j < nj; j++) if (stop(j)) for (int s : q.at[j]) if (!done[s]) { q.ch.push_back(walk(j, s)); frames(q.ch.back()); }
@@ -91,22 +91,31 @@ static double pipeCone(double a, double b) { return fabs(a - b); }
 static void pipeBends(const Pipe& p, PipePlan& q) {
     q.bend.assign(p.j.size(), PipeBend()); for (size_t j = 0; j < p.j.size(); j++) {
         if (q.plain[j] || q.hub[j] || q.at[j].size() != 2) continue; PipeBend& b = q.bend[j]; const int s0 = q.at[j][0], s1 = q.at[j][1]; V3 u = -pipeDir(p, (int)j, pipeOther(p, s0, (int)j)), v = pipeDir(p, (int)j, pipeOther(p, s1, (int)j)); b.on = true; b.R = std::max(p.s[s0].r, p.s[s1].r); b.phi = atan2(len(cross(u, v)), dot(u, v)); b.flat = b.phi < 1e-6; if (b.flat) continue;
-        b.n = std::max(1, (int)floor(p.o.cuts * b.phi / (DPI / 2) + .5)); double t = tan(b.phi / 2), B = (b.R + p.o.collar) * pipeCorner(p) * 1.02; b.lo = B * t; b.want = std::max(B, p.o.bend * b.R) * t;
+        b.n = std::max(1, (int)floor(p.o.cuts * b.phi / (DPI / 2) + .5)); if (b.phi > DPI / 2 + .02) b.n = std::max(b.n, (int)ceil(b.phi / (DPI / 4) - 1e-3)); /* a steep turn in one or two cuts is a spike or a flat wedge */ double t = tan(b.phi / 2), B = (b.R + p.o.collar) * pipeCorner(p) * 1.02; b.lo = B * t; b.want = std::max(B, p.o.bend * b.R) * t;
     }
 }
 static PipePlan pipePlan(const Pipe& p, std::vector<char>& bad, PipeOut* fit = nullptr) {
     PipePlan q; const size_t nj = p.j.size(), ns = p.s.size(); q.plain.assign(nj, 0); bad.assign(nj, 0);
     for (size_t round = 0; round <= nj; round++) {   // whatever has no room ends flat at the joint instead, that always works
         pipeChains(p, q); pipeBends(p, q); q.d.assign(ns * 2, 0); bool again = false; auto drop = [&](int j) { bad[j] = 1; if (!q.plain[j]) { q.plain[j] = 1; again = true; } }; if (fit) fit->clear();
-        for (size_t j = 0; j < nj; j++) if (q.hub[j]) { std::vector<PipeArm> A; for (int s : q.at[j]) { PipeArm a; a.s = s; a.e = p.s[s].a == (int)j ? 0 : 1; a.u = pipeDir(p, (int)j, pipeOther(p, s, (int)j)); a.e1 = q.e1[s]; a.e2 = cross(a.u, a.e1); a.r = p.s[s].r; A.push_back(a); } PipeOut tmp; if (!pipeFit(p, A)) { drop((int)j); continue; } for (auto& a : A) q.d[a.s * 2 + a.e] = a.d; if (fit && !pipeHub(p, p.j[j], (int)j, A, *fit)) drop((int)j); }
+        for (size_t j = 0; j < nj; j++) if (q.hub[j]) { std::vector<PipeArm> A; for (int s : q.at[j]) { PipeArm a; a.s = s; a.e = p.s[s].a == (int)j ? 0 : 1; a.u = pipeDir(p, (int)j, pipeOther(p, s, (int)j)); a.e1 = q.e1[s]; a.e2 = cross(a.u, a.e1); a.r = p.s[s].r; A.push_back(a); } PipeOut tmp; if (!pipeFit(p, A)) { drop((int)j); continue; } if (j < p.seam.size() && p.seam[j] > 0) for (auto& a : A) a.d = p.seam[j]; for (auto& a : A) q.d[a.s * 2 + a.e] = a.d; if (fit && !pipeHub(p, p.j[j], (int)j, A, *fit)) drop((int)j); }
         auto end = [&](int s, int e, bool lo) { int j = e ? p.s[s].b : p.s[s].a; const PipeBend& b = q.bend[j]; return b.on ? (lo ? b.lo : b.T) + (p.s[s].r < b.R - 1e-9 ? pipeCone(b.R, p.s[s].r) : 0) : q.d[s * 2 + e]; }; std::vector<double> left(ns, 0);
         for (size_t s = 0; s < ns; s++) { double l = pipeLen(p, (int)s); if (l <= .5) continue; left[s] = l - end((int)s, 0, true) - end((int)s, 1, true); if (left[s] < -1e-6) { drop(p.s[s].a); drop(p.s[s].b); } } if (again) continue;
         for (size_t j = 0; j < nj; j++) { PipeBend& b = q.bend[j]; if (!b.on || b.flat) continue; double more = b.want - b.lo; for (int s : q.at[j]) { const PipeBend& o = q.bend[pipeOther(p, s, (int)j)]; more = std::min(more, std::max(0., left[s]) * (o.on && !o.flat ? .5 : 1)); } b.T = b.lo + more; b.B = b.T / tan(b.phi / 2); } break;
     } return q;
 }
 
-static void pipePieces(const Pipe& p, std::vector<Brush>& out, std::vector<PipeBit>& bits, std::vector<char>& bad) {
-    PipeOut fit; const PipePlan q = pipePlan(p, bad, &fit); PipeOut all; const double h = p.o.collar, cw = std::max(1., 2 * h);
+static int pipeSplit(Pipe& p, int s, V3 at);
+static std::vector<int> pipeSeams(Pipe& p) {   // a loop whose sides do not line up after one round is closed in the middle of its longest straight piece, so that all its corners are real bends. Returns which segment each added one was a part of
+    std::vector<int> from; p.seam.assign(p.j.size(), 0); PipePlan q; q.plain.assign(p.j.size(), 0); pipeChains(p, q); std::vector<PipeChain> L; for (auto& c : q.ch) if (!c.closed && c.s.size() > 2 && c.j[0] == c.j.back() && q.hub[c.j[0]] && q.at[c.j[0]].size() == 2) { q.hub[c.j[0]] = 0; L.push_back(c); } if (L.empty()) return from; pipeBends(p, q);
+    for (auto& c : L) {
+        int best = -1; double room = 4, at = 0; for (int s : c.s) { const PipeBend &x = q.bend[p.s[s].a], &y = q.bend[p.s[s].b]; const double a = x.lo + pipeCone(x.R, p.s[s].r), b = pipeLen(p, s) - y.lo - pipeCone(y.R, p.s[s].r); if (b - a > room) { best = s; room = b - a; at = (a + b) / 2; } } if (best < 0) continue;
+        const V3 a = p.j[p.s[best].a], b = p.j[p.s[best].b]; const double r = p.s[best].r; const int j = pipeSplit(p, best, a + norm(b - a) * at); p.seam.resize(p.j.size(), 0); p.seam[j] = std::max(1., std::min(r, room * .25)); from.push_back(best);
+    } return from;
+}
+static void pipePieces(const Pipe& src, std::vector<Brush>& out, std::vector<PipeBit>& bits, std::vector<char>& bad) {
+    Pipe p = src; p.made.clear(); p.pat = nullptr; const int nj0 = (int)p.j.size(), ns0 = (int)p.s.size(); const std::vector<int> from = pipeSeams(p);
+    PipeOut fit; const PipePlan q = pipePlan(p, bad, &fit); bad.resize(nj0); PipeOut all; const double h = p.o.collar, cw = std::max(1., 2 * h);
     for (auto& c : q.ch) {
         std::vector<PipeSec> L; const int n = (int)c.s.size(); auto add = [&](PipeSec k) { if (k.s1 - k.s0 < .01) return; L.push_back(k); };
         for (int i = 0; i < n; i++) {
@@ -125,7 +134,7 @@ static void pipePieces(const Pipe& p, std::vector<Brush>& out, std::vector<PipeB
             }
             {   // the straight part, with rings and closed ends
                 const bool ca = first && !q.hub[ja] && p.o.hollow && p.o.closed, cb = last && !q.hub[jb] && p.o.hollow && p.o.closed, ring = h > 0 && t1 - t0 >= 3 * cw; const double tw = std::min(std::max(.5, p.o.wall), (t1 - t0) / 3), in = pipeInner(p, r); std::vector<double> x = { s0, s1 }; if (ring) for (double v : { t0, t0 + cw, t1 - cw, t1 }) x.push_back(v); if (ca) x.push_back(t0 + tw); if (cb) x.push_back(t1 - tw); std::sort(x.begin(), x.end()); std::vector<double> y; for (double v : x) if (y.empty() || v - y.back() > .02) y.push_back(v); y.back() = s1;
-                for (size_t m = 0; m + 1 < y.size(); m++) { PipeSec z = k; const double at = (y[m] + y[m + 1]) / 2; z.s0 = y[m]; z.s1 = y[m + 1]; z.r0 = z.r1 = ring && at > t0 && at < t1 && (at < t0 + cw || at > t1 - cw) ? r + h : r; z.w0 = z.w1 = (ca && at < t0 + tw) || (cb && at > t1 - tw) ? 0 : in; z.n0 = m ? -a : n0; z.n1 = m + 2 < y.size() ? a : n1; z.seg = s; add(z); }
+                for (size_t m = 0; m + 1 < y.size(); m++) { PipeSec z = k; const double at = (y[m] + y[m + 1]) / 2; z.s0 = y[m]; z.s1 = y[m + 1]; z.r0 = z.r1 = ring && at > t0 && at < t1 && ((at < t0 + cw && !p.seam[ja]) || (at > t1 - cw && !p.seam[jb])) ? r + h : r; z.w0 = z.w1 = (ca && at < t0 + tw) || (cb && at > t1 - tw) ? 0 : in; z.n0 = m ? -a : n0; z.n1 = m + 2 < y.size() ? a : n1; z.seg = s; add(z); }
             }
             for (auto& z : tail) add(z);
         }
@@ -133,7 +142,7 @@ static void pipePieces(const Pipe& p, std::vector<Brush>& out, std::vector<PipeB
         for (size_t i = 0; i < L.size(); i++) { PipeSec& z = L[i]; if (i + 1 < L.size() || c.closed) { PipeSec& w = L[(i + 1) % L.size()]; z.p1 = side(z.r1, z.w1, w.r0, w.w0); w.p0 = side(w.r0, w.w0, z.r1, z.w1); } }
         if (!c.closed) { auto tip = [&](int j, int s, double r, double w) { return q.hub[j] ? side(r, w, p.s[s].r, pipeInner(p, p.s[s].r)) : (int)PP_END; }; L[0].p0 = tip(c.j[0], c.s[0], L[0].r0, L[0].w0); L.back().p1 = tip(c.j.back(), c.s.back(), L.back().r1, L.back().w1); } for (auto& z : L) pipeSection(p, z, all);
     }
-    all.insert(all.end(), fit.begin(), fit.end()); for (auto& k : all) { out.push_back(k.first); bits.push_back(k.second); }
+    all.insert(all.end(), fit.begin(), fit.end()); for (auto& k : all) { PipeBit& b = k.second; if (b.joint >= nj0) { b.seg = from[b.joint - nj0]; b.joint = -1; } else if (b.seg >= ns0) b.seg = from[b.seg - ns0]; out.push_back(k.first); bits.push_back(k.second); }
 }
 
 // ---- changing them ----
