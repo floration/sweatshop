@@ -7,7 +7,7 @@ import styles as st
 from styles import T, R, S, C, hexc, hx, mix, sst, noise, fbm, enc, blur, curve, DRAFT
 from mathutils import Vector, Matrix
 
-W, H = 1280, 720; WL = -.35; pi = math.pi; only = [a.upper() for a in st.args if a.upper() in ('2', '2G')] or ['2', '2G']
+W, H = 1280, 720; WL = -.35; pi = math.pi; only = [a.upper() for a in st.args if a.upper() in ('2', '2G', '2H')] or ['2', '2G']; K = None  # K is makeshift.py for 2H, the props made of household things
 C.update({k: hexc(v) for k, v in dict(awn='d9483a', awnw='fbf4e6', blue2='5b8fc4', capg='4c9a6a', brim='ecc92f', dskin='8a5a3c', blond2='d9a84a', dress2='6f86d6').items()})
 
 # ------------------------------------------------------------------ the island, as in export.py
@@ -110,12 +110,14 @@ def rod(tilt):
     """its handle goes through the fist. gives back the tip"""
     st.B.push(T(*G) @ R(tilt, 'X')); P = [(0, .0 - .10 * max(0, (z - .4) / 1.55) ** 2, z) for z in np.linspace(.2, 1.95, 16)]; st.tube([(0, 0, -.36), (0, 0, .24)], .026, C['black'], 14); st.tube(P, [.017 - .0008 * i for i in range(16)], C['wood'], 10)
     for i in (4, 8, 12, 15): x, y, z = P[i]; st.tube([(x + .016 * math.cos(a), y - .02 + .016 * math.sin(a), z) for a in np.linspace(0, 2 * pi, 11)], .004, C['gold'], 5)
-    st.B.push(T(0, -.065, .15) @ R(90, 'Y')); st.lathe([(.02, -.035), (.055, -.035), (.055, -.026), (.034, -.022), (.034, .022), (.055, .026), (.055, .035), (.02, .035)], C['gold'], 22); st.tube([(0, 0, .03), (0, 0, .07), (.045, 0, .07), (.045, 0, .10)], .008, C['black'], 6); st.B.pop(); st.tube([(0, 0, .15), (0, -.04, .15)], .012, C['gold'], 8); M = st.B.m[-1].copy(); st.B.pop(); return M @ Vector(P[-1])
+    st.B.push(T(0, -.065, .15) @ R(90, 'Y')); K.reel() if K else st.lathe([(.02, -.035), (.055, -.035), (.055, -.026), (.034, -.022), (.034, .022), (.055, .026), (.055, .035), (.02, .035)], C['gold'], 22); st.tube([(0, 0, .03), (0, 0, .07), (.045, 0, .07), (.045, 0, .10)], .008, C['black'], 6); st.B.pop(); st.tube([(0, 0, .15), (0, -.04, .15)], .012, C['gold'], 8); M = st.B.m[-1].copy(); st.B.pop(); return M @ Vector(P[-1])
 TIP = [None]
 def wrist(tilt): return G + R(tilt, 'X') @ Vector((-.045, -.020, -.075))
 
 def body_of(mod, mark, size, new):  # the curator without the arms holding the net
-    s = inspect.getsource(mod.curator); s = s[:s.index(mark)].replace('def curator', 'def body_').replace(size, new); exec(s + '    ARMS()\n    B.pop()\n', vars(mod)); return mod.body_
+    s = inspect.getsource(mod.curator); s = s[:s.index(mark)].replace('def curator', 'def body_').replace(size, new)
+    if K: a = s.index("st.box((0, 0, 0), (.14, .32, .25)"); s = s[:a] + 'BAG(); ' + s[s.index('B.pop()', a):]  # the bag is a matchbox
+    exec(s + '    ARMS()\n    B.pop()\n', vars(mod)); return mod.body_
 def arms2():
     c = C['coat']; w = wrist(TILT); st.tube(curve([(-.2, 0, 1.08), (-.355, .055, .90), tuple(w)]), [.09 - .0015 * i for i in range(17)], c, 16); st.ball(tuple(w), (.05, .05, .05), C['skin'], 14); fist(G, R(TILT, 'X')); TIP[0] = rod(TILT)
     st.tube(curve([(.2, 0, 1.08), (.36, -.02, .88), (.20, -.29, .84)]), [.09 - .0012 * i for i in range(17)], c, 16); st.ball((.175, -.31, .845), .05, C['skin'], 16); fist((.105, -.325, .855), R(-42, 'Y') @ S(-1, 1, 1))  # the left one holds the strap
@@ -147,14 +149,15 @@ def scene(M):
         if s: p = ground_at(sx, sy); place(p.x, p.y, sx, s, rock)
     for i, (sx, sy, s) in enumerate(((790, 466, 1.05), (830, 474, 1.15), (868, 482, .9), (1050, 492, .75), (1092, 496, 1.05), (1140, 492, 1.1), (1222, 470, 1.1), (1270, 462, 1.1), (1192, 342, 1.1), (1235, 352, 1.05), (1008, 288, .8), (1040, 284, .95))): p = ground_at(sx, sy, -.1); place(p.x, p.y, i * 70, s, reeds(i), -.1)
     for i, (x, y, s) in enumerate(((14.2, -5.8, 1.2), (15.6, -6.3, 1.0), (19.8, -2.2, 1.2), (20.6, -5.2, 1.3), (18.4, -6.2, .9))): place(x, y, i * 80, s, lily, WL + (.07 if M else .02))
-    for sx, sy, r, s in ((738, 322, 200, .75), (883, 323, 95, .6), (965, 405, 150, .95)): p = ground_at(sx, sy, WL); place(p.x, p.y, r, s, shadow, WL + (.14 if M else .012))
+    for sx, sy, r, s in () if K else ((738, 322, 200, .75), (883, 323, 95, .6), (965, 405, 150, .95)): p = ground_at(sx, sy, WL); place(p.x, p.y, r, s, shadow, WL + (.14 if M else .012))
     for sx, sy, s in ((265, 372, 1.1), (872, 598, 1.35), (905, 592, .9), (100, 640, 1.), (400, 620, .9), (330, 470, .8), (60, 330, 1.), (700, 640, .8)): p = ground_at(sx, sy); place(p.x, p.y, sx, s, tuft)
     for sx, sy, c in ((765, 160, 'pink'), (985, 185, 'pink'), (750, 202, 'white'), (1228, 222, 'white'), (1048, 118, 'white'), (245, 130, 'white'), (640, 160, 'gold'), (60, 160, 'pink'), (170, 230, 'gold'), (1215, 200, 'pink'), (1130, 215, 'gold'), (330, 590, 'pink'), (1080, 660, 'white'), (40, 580, 'gold')): p = ground_at(sx, sy); place(p.x, p.y, FACE, 1.25, flower(c))
     for sx, sy, z, s, r in ((152, 505, .95, .24, 70), (147, 158, 1.2, .24, 20)):
         p = ground_at(sx, sy, z); recolored(dict(wing='brim', wing2='brim'), lambda: place(p.x, p.y, FACE + r, 1, lambda: (B.push(R(40, 'X') @ S(s)), st.butterfly(34), B.pop()), z))
         if M: M.string((p.x, p.y, z + .03), (.02, .05))
     # the bobber, red above and white below
-    st.ball(tuple(BOB + Vector((0, 0, .06 if M else .02))), .085, C['white'], 20, colf=lambda v: C['apple'] if v[2] > .05 else C['white']); st.tube([BOB, BOB + Vector((0, 0, .19 if M else .15))], .012, C['apple'], 8)
+    if K: K.bobber(BOB + Vector((0, 0, .06))); p = ground_at(520, 505); place(p.x, p.y, 12, 1, K.tackle)
+    else: st.ball(tuple(BOB + Vector((0, 0, .06 if M else .02))), .085, C['white'], 20, colf=lambda v: C['apple'] if v[2] > .05 else C['white']); st.tube([BOB, BOB + Vector((0, 0, .19 if M else .15))], .012, C['apple'], 8)
     body = body_of(M, '    # right hand: carved fist', 'S(1.62)', 'S(.98)') if M else body_of(st, '    # the left arm hangs by the bag', 'S(1.34)', 'S(1.04)'); mod = M or st
     mod.ARMS = (lambda: arms2g(M)) if M else arms2; st.height, k = height, st.height; body(ME[0], ME[1], 191.3); p = ground_at(930, 160)
     mod.ARMS = (lambda: hang2g(M)) if M else arms_hang; recolored(dict(coat='blue2', hat='capg', band='capg', skin='dskin', scarf='blue2'), lambda: body(p.x, p.y, 250)); p = ground_at(225, 97)
@@ -193,6 +196,8 @@ def camera(sc, stop, w=W, h=H):
 def closeup(sc, name, tone):  # to check the hands
     o = sc.camera; t = Vector((ME[0] + .25, ME[1] + .1, MEZ + 1.0))
     for i, p in enumerate((Vector((2.1, -1.5, .9)), Vector((-1.6, 2.6, .5)))): o.location = t + p; o.rotation_euler = (-p).to_track_quat('-Z', 'Y').to_euler(); o.data.angle = math.radians(44); o.data.dof.use_dof = False; sc.render.resolution_x = sc.render.resolution_y = 640; save(os.path.join(st.OBJ, 'fish_%s_%d.png' % (name, i)), tone(st.shoot(sc, 'close', 48, False)))
+    for i, (sx, sy, k) in enumerate(((155, 330, 3.2), (500, 262, 4.6), (850, 470, 3.6), (340, 580, 1.8), (752, 335, 1.6), (1010, 440, 2.6), (560, 50, 7.), (20, 190, 3.), (1200, 150, 4.)) if K else ()):  # and the props
+        t = BOB + Vector((0, 0, .1)) if i == 4 else ground_at(sx, sy) + Vector((0, 0, .35)); p = (CAM - t).normalized() * k; o.location = t + p; o.rotation_euler = (-p).to_track_quat('-Z', 'Y').to_euler(); save(os.path.join(st.OUT, 'makeshift_%s.png' % ('bench', 'dock')[i]) if i < 2 else os.path.join(st.OBJ, 'fish_%s_p%d.png' % (name, i)), tone(st.shoot(sc, 'close', 160 if i < 2 else 48, False)))
 
 # ------------------------------------------------------------------ the game's interface on top
 def load(path):
@@ -214,13 +219,16 @@ def diorama():
     st.STYLE = 2; sc = st.reset(); st.B = st.Bag(); scene(None); ob = st.mesh('all'); m = st.material('mini'); ob.data.materials.append(m); flock(ob, m); st.lights(sc, sun=4.2, amb=.55, col=(1, .84, .62), sky=(.55, .68, 1), rot=(50, 0, -48 + FACE), ang=5); camera(sc, .22)
     def tone(p): al = np.clip(p[..., 3:], 0, 1); c = p[..., :3] / np.maximum(p[..., 3:], .004) * 1.05; c = c * (1 + c * .18) / (1 + c * .62) * 1.22; return enc(c) * al + hx('6fa6c4') * (1 - al)
     im = tone(st.shoot(sc, 'fish2', 48 if DRAFT else 224, False)); yy, xx = np.mgrid[-1:1:H * 1j, -1:1:W * 1j]; im = im * (1 - .22 * np.clip(xx ** 2 * .7 + yy ** 2 * .6 - .25, 0, 1))[..., None]; save(os.path.join(st.OUT, 'fishing_2_diorama.png'), hud(im, 'f7ecd2', 'b98a4a', False)); closeup(sc, '2', tone)
-def marionettes():
+def marionettes(tag='2G', name='marionettes', paper='f5e2b8', rim='9c2f28'):
+    global K
     import marionette as M
-    M.POND = POND; M.KIND.update(awn='cloth', awnw='cloth', blue2='cloth', capg='cloth', dskin='carved'); st.LOW = False; sc = st.reset(); st.B = M.Bag(); scene(M); M.mesh('town'); crumbs(M.material('plain')); st.lights(sc, sun=.45, amb=.40, col=(1, .92, .8), sky=(.82, .88, 1), rot=(55, 0, 20 + FACE), ang=8)
+    if tag == '2H': import makeshift as K; K.patch(); globals().update(K.PROPS)
+    M.POND = POND; M.KIND.update(awn='cloth', awnw='cloth', blue2='cloth', capg='cloth', dskin='carved'); st.LOW = False; sc = st.reset(); st.B = M.Bag(); scene(M); M.mesh('town'); crumbs(M.material('plain')); K and K.hairs(loose, M.material('plain')); st.lights(sc, sun=.45, amb=.40, col=(1, .92, .8), sky=(.82, .88, 1), rot=(55, 0, 20 + FACE), ang=8)
     for p, t, e, c, an, bl, r in (((-9.5, -15, 13), (-.8, -4.0, .6), 9500, (1, .90, .74), 58, .8, .16), ((10, -14, 12), (2, 0, 0), 5200, (1, .93, .82), 66, .8, .2), ((0, -8, 15), (0, 8, 0), 8500, (1, .90, .74), 80, .9, .2), ((-10, 8, 16), (-7, 22, 0), 9500, (1, .95, .86), 95, .9, .25), ((9, 8, 16), (5, 22, 0), 9500, (1, .95, .86), 95, .9, .25)): M.spot(sc, turned(p), turned(t), e, c, an, bl, r)
     camera(sc, .25)
     def tone(p): al = np.clip(p[..., 3:], 0, 1); c = p[..., :3] / np.maximum(p[..., 3:], .004) * 1.22; c = c * (1 + c * .16) / (1 + c * .62) * 1.24; im = np.clip(enc(c), 0, 1); im = im + .03 * np.sin((im - .5) * 2 * pi); return im * al + hx('86a8d6') * .6 * (1 - al)
-    im = tone(st.shoot(sc, 'fish2g', 48 if DRAFT else 256, False)); y, x = np.mgrid[0:H, 0:W].astype(float); v = ((x / W - .5) * 2) ** 2 * .6 + ((y / H - .5) * 2) ** 2 * .5; im = im * (1 - .30 * np.clip(v - .22, 0, 1))[..., None] + np.random.default_rng(1).normal(0, .011, (H, W))[..., None]; save(os.path.join(st.OUT, 'fishing_2G_marionettes.png'), hud(im, 'f5e2b8', '9c2f28', True)); closeup(sc, '2G', tone)
+    im = tone(st.shoot(sc, 'fish2g', 48 if DRAFT else 256, False)); y, x = np.mgrid[0:H, 0:W].astype(float); v = ((x / W - .5) * 2) ** 2 * .6 + ((y / H - .5) * 2) ** 2 * .5; im = im * (1 - .30 * np.clip(v - .22, 0, 1))[..., None] + np.random.default_rng(1).normal(0, .011, (H, W))[..., None]; save(os.path.join(st.OUT, 'fishing_%s_%s.png' % (tag, name)), hud(im, paper, rim, True)); closeup(sc, tag, tone)
 if '2' in only: diorama()
 if '2G' in only: marionettes()
+if '2H' in only: marionettes('2H', 'makeshift', 'ecd0a0', '8a5f35')
 print('STYLES DONE')

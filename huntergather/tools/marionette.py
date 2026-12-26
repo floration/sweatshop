@@ -25,12 +25,12 @@ def grid(X, Y, Z):
     n, m = X.shape; I = np.arange(n * m).reshape(n, m); return np.stack([X, Y, Z], -1).reshape(-1, 3), np.stack([I[:-1, :-1], I[:-1, 1:], I[1:, 1:], I[1:, :-1]], -1).reshape(-1, 4).tolist()
 
 class Bag(st.Bag):
-    def __init__(s): super().__init__(); s.a = []; s.paint = None
+    def __init__(s): super().__init__(); s.a = []; s.paint = None; s.kindnow = None; s.kinds = []
     def add(s, V, F, col, mid=None, smooth=True):
         if mid == 4 and len(V) == 40:  # the pond is a sheet of crumpled foil
-            q, t = np.meshgrid(np.linspace(.02, 1.14, 60), np.linspace(0, 2 * math.pi, 240)); X, Y = POND[0] + q * POND[2] * np.cos(t), POND[1] + q * POND[3] * np.sin(t); V, F = grid(Y * 0 + X, Y, -.26 + .15 * crumple(X, Y, 3, .8)); F = [f[::-1] for f in F]; smooth = False
+            q, t = np.meshgrid(np.linspace(.0002, 1.14, 60), np.linspace(0, 2 * math.pi, 240)); X, Y = POND[0] + q * POND[2] * np.cos(t), POND[1] + q * POND[3] * np.sin(t); V, F = grid(Y * 0 + X, Y, -.26 + .15 * crumple(X, Y, 3, .8)); F = [f[::-1] for f in F]; smooth = False
         if mid == 5: X, Y = np.meshgrid(np.arange(-19, 19.1, .11), np.arange(12.6, 19.3, .11)); V, F = grid(X, Y, -.62 + .55 * crumple(X, Y, 7, .8) + (Y - 13) * .06); smooth = False
-        V = np.asarray(V, float); p, s.paint = s.paint, None; s.a.append(np.tile([1., 0., 0.], (len(V), 1)) if p is None else p(V)); super().add(V, F, col, mid, smooth)
+        V = np.asarray(V, float); p, s.paint = s.paint, None; s.a.append(np.tile([1., 0., 0.], (len(V), 1)) if p is None else p(V)); s.kinds += [s.kindnow or ''] * len(F); super().add(V, F, col, mid, smooth)
 
 def cut(poly, col, y=0, th=.07, mid0=None, k=.6, light=(-.25, .35)):
     """plywood cutout, airbrushed darker toward the rim. poly is x,z around, star shaped seen from mid0"""
@@ -169,9 +169,9 @@ def shelf():
 MADE = {}
 def mesh(name):
     B = st.B
-    for V in B.v: x, y, z = V.T.copy(); k = np.where(np.abs(y) < 12, .045, 0) * sst(.0, 1.2, z) * (name == 'town'); V[:, 0] += k * np.sin(z * 1.1 + y * .9 + x * .5); V[:, 2] += k * np.sin(x * 1.2 + y * .4)
+    for V in B.v: x, y, z = V.T.copy(); k = np.where(np.abs(y) < (99 if 'fish' in st.args else 12), .045, 0) * sst(.0, 1.2, z) * (name == 'town'); V[:, 0] += k * np.sin(z * 1.1 + y * .9 + x * .5); V[:, 2] += k * np.sin(x * 1.2 + y * .4)
     ob = ORIG['mesh'](name); me = ob.data; at = me.attributes.new('paint', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', np.concatenate(B.a).astype(np.float32).ravel()); cc = np.array(B.c); lib = np.array([C[k] for k in KEYS]); u, inv = np.unique(np.round(cc[:, :3], 6), axis=0, return_inverse=True); kk = np.array([KIND.get(KEYS[int(np.argmin(np.abs(lib - q).sum(1)))], 'paint') for q in u])[inv.ravel()]; kk = kk.astype('<U8')
-    kk[(cc[:, 3] == 4) | (cc[:, 3] == 5)] = 'foil'; kk[(cc[:, 3] < 4) | (cc[:, 3] == 6)] = 'dust'; idx = np.zeros(len(cc), np.int32)
+    kk[(cc[:, 3] == 4) | (cc[:, 3] == 5)] = 'foil'; kk[(cc[:, 3] < 4) | (cc[:, 3] == 6)] = 'dust'; own = np.array(B.kinds, '<U8'); kk = np.where(own != '', own, kk); idx = np.zeros(len(cc), np.int32)
     for i, k in enumerate(np.unique(kk)): me.materials.append(material(str(k))); idx[kk == k] = i
     me.polygons.foreach_set('material_index', idx); print('STYLE mesh', name, len(cc)); return ob
 
@@ -231,6 +231,23 @@ def material(kind):
     elif kind == 'gloss': I['Roughness'].default_value = .12; I['Coat Weight'].default_value = .8; I['Specular IOR Level'].default_value = .6
     elif kind == 'metal': I['Metallic'].default_value = .8; I['Roughness'].default_value = .35
     elif kind == 'gem': I['Roughness'].default_value = .1; I['Transmission Weight'].default_value = .35; I['Coat Weight'].default_value = 1.
+    # household things of makeshift.py
+    elif kind == 'birch':  # paint: 1 - juice stain, along, across
+        gr = nz(1., 4, mul(pa.outputs['Vector'], (0., 3.5, 70.)), .4); c = mul(col, M('ADD', .72, M('ADD', M('MULTIPLY', gr, .42), M('MULTIPLY', nz(9, 4), .14)))); c = blend(M('MULTIPLY', M('SUBTRACT', 1., ps.outputs[0]), M('ADD', .35, M('MULTIPLY', nz(7, 4), .8))), c, hexc('c22f4c')); L(bump(gr, .25, .006), I['Normal']); I['Roughness'].default_value = .62
+    elif kind == 'corr':  # the edge of corrugated cardboard. paint: 1, along, across
+        v = M('SUBTRACT', ps.outputs[2], .5); wv = M('ABSOLUTE', M('SUBTRACT', v, M('MULTIPLY', M('SINE', M('MULTIPLY', ps.outputs[1], 80.)), .30))); f = M('MAXIMUM', M('LESS_THAN', wv, .12), M('GREATER_THAN', M('ABSOLUTE', v), .38)); c = mul(col, M('ADD', .20, M('MULTIPLY', f, .85))); L(bump(f, .8, .02), I['Normal']); I['Roughness'].default_value = .95
+    elif kind == 'kraft':
+        sp = Q.new('ShaderNodeSeparateXYZ'); L(pos, sp.inputs[0]); rib = M('SINE', M('MULTIPLY', sp.outputs[0], 80.)); c = mul(col, M('MULTIPLY', M('ADD', .55, M('MULTIPLY', ps.outputs[0], .45)), M('ADD', .74, M('ADD', M('MULTIPLY', nz(70, 3), .28), M('ADD', M('MULTIPLY', nz(1.6, 4), .24), M('MULTIPLY', rib, .025)))))); L(bump(rib, .25, .006), I['Normal']); I['Roughness'].default_value = .9
+    elif kind == 'paper': c = mul(col, M('ADD', .84, M('MULTIPLY', nz(14, 6), .3))); L(bump(nz(30, 4), .15, .01), I['Normal']); I['Roughness'].default_value = .75
+    elif kind in ('matt', 'swab'): c = mul(col, M('ADD', .7, M('MULTIPLY', nz(45, 3), .6))); L(bump(nz(70, 3), .5, .01), I['Normal']); I['Roughness'].default_value = .95
+    elif kind == 'enamel': I['Roughness'].default_value = .22; I['Coat Weight'].default_value = .6; I['Coat Roughness'].default_value = .1; I['Specular IOR Level'].default_value = .5
+    elif kind == 'tin': L(bump(nz(16, 5), .25, .02), I['Normal']); I['Metallic'].default_value = .95; I['Roughness'].default_value = .24
+    elif kind == 'thread': sp = Q.new('ShaderNodeSeparateXYZ'); L(pos, sp.inputs[0]); f = M('SINE', M('ADD', M('MULTIPLY', sp.outputs[2], 260.), M('MULTIPLY', nz(5, 2), 5.))); c = mul(col, M('ADD', .85, M('MULTIPLY', f, .22))); L(bump(f, .6, .012), I['Normal']); I['Roughness'].default_value = .6; I['Sheen Weight'].default_value = .3
+    elif kind == 'sponge': f = M('GREATER_THAN', nz(17, 2, None, .6), .56); f2 = M('GREATER_THAN', nz(48, 2), .58); q = M('ADD', M('MULTIPLY', f, .55), M('MULTIPLY', f2, .25)); c = mul(col, M('SUBTRACT', 1.05, q)); L(bump(M('SUBTRACT', 1., q), 1., .04), I['Normal']); I['Roughness'].default_value = 1.
+    elif kind == 'scour': f = nz(60, 6, None, 2.); c = mul(col, M('MULTIPLY', M('ADD', .5, M('MULTIPLY', ps.outputs[0], .5)), M('ADD', .25, M('MULTIPLY', f, 1.5)))); L(bump(f, 1., .04), I['Normal']); I['Roughness'].default_value = 1.
+    elif kind == 'cork': f = nz(26, 5, None, .5); c = mul(col, M('SUBTRACT', M('ADD', .75, M('MULTIPLY', f, .5)), M('MULTIPLY', M('GREATER_THAN', nz(15, 3), .62), .5))); L(bump(f, .7, .02), I['Normal']); I['Roughness'].default_value = .9
+    elif kind == 'sugar': f = nz(75, 2); c = mul(col, M('ADD', .85, M('MULTIPLY', f, .25))); L(bump(f, .8, .015), I['Normal']); I['Roughness'].default_value = .5
+    elif kind == 'pasta': c = mul(col, M('ADD', .8, M('MULTIPLY', nz(22, 4), .35))); L(bump(nz(40, 3), .2, .01), I['Normal']); I['Roughness'].default_value = .5
     L(c, I['Base Color']); return m
 def mul_c(Q, v): n = Q.new('ShaderNodeRGB'); n.outputs[0].default_value = (*v, 1); return n.outputs[0]
 
