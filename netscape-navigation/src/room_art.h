@@ -107,21 +107,11 @@ static V3 rmRockN(float x, float y) {                        // the ground is ro
     auto high = [](float a, float b) { return .10f * pfbm(a * 5 + 90, b * 5 + 90, 4096, 4096, 265, 4) + .05f * smooth(.0f, .035f, rmCrack(a, b)); };
     const float e = .012f, h = high(x, y); return norm(V3{ (h - high(x + e, y)) / e, (h - high(x, y + e)) / e, 1 });
 }
-// What years in hell do to a man and his chair: creases in the cloth, pores, sweat, soot. Only on the title. p: on him; the normal n is changed too
-static float rmGrime(int m, V3 p, V3& n, C4& tint) {
-    const bool cloth = m == MM_TEE || m == MM_JEANS || m == MM_SOCK, skin = m == MM_ARM || m == MM_SKIN, thing = m == MM_PLASTIC || m == MM_SHOE; tint = { 1, 1, 1, 1 }; if (!cloth && !skin && !thing) return 1;
-    auto rough = [&](V3 q, float s, int seed) { return pfbm(q.x * s + q.y * s * .6f + 60, q.z * s - q.y * s * .5f + 60, 4096, 4096, seed, 3); };
-    const float s = cloth ? 17.f : skin ? 48.f : 24.f, deep = cloth ? .016f : skin ? .0022f : .0035f, e = .004f, h = rough(p, s, 266);
-    n = norm(n + V3{ h - rough(p + V3{ e, 0, 0 }, s, 266), h - rough(p + V3{ 0, e, 0 }, s, 266), h - rough(p + V3{ 0, 0, e }, s, 266) } * (deep / e));
-    const float soot = rough(p, 7, 267), speck = rough(p, 55, 268); float k = 1 - (cloth ? .55f : skin ? .16f : .60f) * smooth(.47f, .68f, soot); k *= 1 - (skin ? .14f : .40f) * smooth(.50f, .72f, speck);
-    if (thing) tint = mixc(tint, hex(0xB08048), .75f * smooth(.42f, .62f, soot));   // yellow where it was white
-    if (m == MM_JEANS) k *= 1 - .45f * smooth(.30f, .10f, p.z); if (m == MM_SHOE) k *= 1 - .45f * smooth(.07f, .02f, p.z);
-    if (m == MM_TEE) {                                       // sweat: below the neck, below the arms, and something he ate
-        const float neck = hypotf(p.x / .085f, (p.z - .94f) / .12f), arm = hypotf((fabsf(p.x) - .19f) / .06f, (p.z - .84f) / .10f), wet = smooth(1.15f, .75f, std::min(neck, arm) + .5f * (soot - .5f)); k *= 1 - .42f * wet;
-        const float ate = hypotf((p.x + .055f) / .030f, (p.z - .735f) / .042f) + 1.2f * (speck - .5f); if (p.y < 0 && ate < .9f) tint = hex(0xE08850);
-    }
-    return k;
-}
+// The man and his chair on the title have no pattern of dirt (goochie's wish): what is dramatic about them is the light.
+// lit: how much of the sun arrives, 0 to 1. open: how open it is around that spot, 0 in a fold
+static float rmDrama(float lit, float open) { return mixf(.32f, .98f, smooth(.0f, .80f, lit)) * mixf(.30f, 1, open); }
+// Only soft wear: cuffs, soles and the feet of the chair are darker toward the ground
+static float rmWear(int m, V3 p) { return m == MM_JEANS ? 1 - .35f * smooth(.32f, .08f, p.z) : m == MM_SHOE ? 1 - .30f * smooth(.08f, .02f, p.z) : m == MM_PLASTIC ? 1 - .35f * smooth(.35f, .0f, p.z) : 1; }
 static HvSkin rmSkin(int m, V3 p, V3 n, const RmWords* W, float heat) {   // heat: how red the face is
     const float g = bNoise(p.x * 14, p.y * 14 + p.z * 11, 242);
     switch (m) {
@@ -179,10 +169,10 @@ struct RmTitle {
                     const float X = x + .25f + .5f * (k & 1), Y = y + .25f + .5f * (k >> 1); const V3 d = norm(C.fwd + C.right * ((X - C.cx) / C.f) + C.up * ((C.cy - Y) / C.f));
                     float t = 1.6f; PHit g = { 0, 0 }; bool hit = false; for (int i = 0; i < 150 && t < 40; i++) { g = map(C.eye + d * t); if (g.d < .0006f * t + .0004f) { hit = true; break; } t += g.d * .85f; }
                     if (hit && g.m != MM_ROCK) {
-                        const V3 p = C.eye + d * t, q = hvSpin(p, YAW); V3 n = pNormal(map, p, .0025f); HvSkin m = rmSkin(g.m, RmJoe::isHead(g.m) ? RmJoe::head(q) : q, n, &W, 0);
-                        C4 tint; const float clean = rmGrime(g.m, q, n, tint); m.c = mulc({ m.c.r * tint.r, m.c.g * tint.g, m.c.b * tint.b, 1 }, clean); m.spark *= clean * clean;
-                        C4 c = hvLit(m, d, n, sun, pShadow(map, p + n * .015f, sun, 3, 8)); const float fire = 1.1f * std::max(0.f, dot(n, back)) + .45f * powf(1 - sat(-dot(d, n)), 3);   // hell shines on him from behind
-                        c = satc(C4{ c.r + fire * (.8f * m.c.r + .14f), c.g + fire * .28f * m.c.g, c.b + fire * .06f * m.c.b, 1 }); b = { b.r + c.r, b.g + c.g, b.b + c.b, b.a + 1 };
+                        const V3 p = C.eye + d * t, q = hvSpin(p, YAW), n = pNormal(map, p, .0025f); HvSkin m = rmSkin(g.m, RmJoe::isHead(g.m) ? RmJoe::head(q) : q, n, &W, 0);
+                        const float sh = pShadow(map, p + n * .015f, sun, 3, 8); float shut = 0; for (float r : { .03f, .07f, .14f }) shut += std::max(0.f, 1 - map(p + n * r).d / r) / 3;
+                        const C4 own = m.c; if (g.m != MM_EYE) m.c = mulc(m.c, rmWear(g.m, q) * rmDrama(std::max(0.f, dot(n, sun)) * sh, 1 - shut)); C4 c = hvLit(m, d, n, sun, sh); const float fire = 1.1f * std::max(0.f, dot(n, back)) + .45f * powf(1 - sat(-dot(d, n)), 3);   // hell shines on him from behind
+                        c = satc(C4{ c.r + fire * (.8f * own.r + .14f), c.g + fire * .28f * own.g, c.b + fire * .06f * own.b, 1 }); b = { b.r + c.r, b.g + c.g, b.b + c.b, b.a + 1 };
                     }
                     C4 c = sky(X / w, Y / h);                // and what is behind him
                     if (d.z < -.004f) { const float r = -C.eye.z / d.z; const V3 p = C.eye + d * r; if (r < 60) c = mixc(satc(hvLit(rmSkin(MM_ROCK, p, { 0, 0, 1 }, &W, 0), d, r < 16 ? rmRockN(p.x, p.y) : V3{ 0, 0, 1 }, sun, r < 8 ? pShadow(map, p + V3{ 0, 0, .012f }, sun, 4, 8) : 1)), c, smooth(5, 24, r)); }
@@ -211,12 +201,14 @@ struct RmTitle {
         }
     }
     // The last coat: harder edges, deeper blacks, dirt, and dark corners. What turns a clean rendering into a box from a flea market
-    void grit(BShot& s) const {
+    // The man gets the contrast and the dark corners, but not the dirt
+    void grit(BShot& s, const std::vector<C4>& man) const {
         const std::vector<u32> o = s.c; const float unit = 200.f / h;
         pRows(h, [&](int y) { for (int x = 0; x < w; x++) {
             C4 b = { 0, 0, 0, 0 }; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { const C4 q = hex(o[(size_t)clampv(y + j, 0, h - 1) * w + clampv(x + i, 0, w - 1)]); b = { b.r + q.r / 9, b.g + q.g / 9, b.b + q.b / 9, 1 }; }
-            const C4 c = hex(o[(size_t)y * w + x]); const float U = x * unit, V = y * unit, e = hypotf((x + .5f) / w - .5f, (y + .5f) / h - .5f), dirt = (.88f + .26f * bNoise(U * 1.3f, V * 1.3f, 274)) * (1 - .22f * smooth(.50f, .70f, pfbm(U * .06f + 9, V * .06f + 9, 4096, 4096, 275, 5))) * (1 - .55f * smooth(.42f, .72f, e));
-            auto harder = [&](float v, float soft) { v = sat(v + .60f * (v - soft)); return mixf(v, v * v * (3 - 2 * v), .55f) * dirt; };
+            const C4 c = hex(o[(size_t)y * w + x]); const float U = x * unit, V = y * unit, e = hypotf((x + .5f) / w - .5f, (y + .5f) / h - .5f), him = man[(size_t)y * w + x].a, edge = mixf(.60f, .20f, him),
+                dirt = mixf((.88f + .26f * bNoise(U * 1.3f, V * 1.3f, 274)) * (1 - .22f * smooth(.50f, .70f, pfbm(U * .06f + 9, V * .06f + 9, 4096, 4096, 275, 5))), 1, him) * (1 - .55f * smooth(.42f, .72f, e));
+            auto harder = [&](float v, float soft) { v = sat(v + edge * (v - soft)); return mixf(v, v * v * (3 - 2 * v), .55f) * dirt; };
             s.c[(size_t)y * w + x] = toU({ harder(c.r, b.r), harder(c.g, b.g), harder(c.b, b.b), 1 });
         } });
     }
@@ -237,7 +229,7 @@ struct RmTitle {
         std::vector<C4> back((size_t)w * h), man((size_t)w * h, C4{ 0, 0, 0, 0 }); scene(back, man, done);
         o.w = w; o.h = h; o.c.resize(back.size()); for (size_t i = 0; i < back.size(); i++) o.c[i] = toU(satc(back[i])); clock(o); RmLogo(W, w, h).draw(o);
         for (size_t i = 0; i < man.size(); i++) if (man[i].a > 0) o.c[i] = mixu(o.c[i], toU(satc(C4{ man[i].r, man[i].g, man[i].b, 1 })), man[i].a);
-        sign(o); grit(o); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u32& c = o.c[(size_t)y * w + x]; c = y >= h - strip ? 0 : bDither(hex(c), x, y); }
+        sign(o); grit(o, man); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { u32& c = o.c[(size_t)y * w + x]; c = y >= h - strip ? 0 : bDither(hex(c), x, y); }
     }
 };
 
