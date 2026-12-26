@@ -161,7 +161,8 @@ has to go the longer it takes, 1.1 to 2.8 seconds (swing in src\game.h). Close t
 It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
-then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly.
+then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly. While he turns over it goes by his
+heading, not his head, and after a crash it stays ahead of him or beside him, never between him and your own view.
 Hitting the mountain at an angle throws him off it again: he folds up on the side that took the hit (chest, back, left, right or head), is flung
 through the air limbs first and bounces on down the slope, off trees too, until he hits something square or runs out of speed and stays lying
 there (src\tumble.h; DIRECT is how square a hit has to be for a splat, 0.62 is 38 degrees to the slope;

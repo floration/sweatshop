@@ -656,6 +656,7 @@ struct Game {
         if (ph == P_CANOPY) { float k = smooth(0, 1, open); vec3 S = V(cosf(yaw), 0, sinf(yaw)), a = norm(up + S * (bank * 0.45f) - h * (0.12f * brakes)); S = norm(S - a * dot(S, a)); vec3 G = cross(a, S);      // the same as in drawCanopy
             fd.caOn = true; fd.caC = pos + up * 1.2f + a * lerpf(2.5f, 7.0f, k); fd.caS = S * (1 / lerpf(1.2f, 4.7f, k)); fd.caF = G * (1 / (1.7f * (0.4f + 0.6f * k))); }
     }
+    bool droneWild() const { return tk.on || body.held > 0 || body.wild > 0.35f || body.small1() > 0.2f; }
     int divePic() const { return ph == P_TUMBLE ? tumble.picture() : jumpT < 0.56f && body.walk.at(K_BOX) ? SPR_MOVE + 4 + (int)tmin(jumpT / 0.2f + 0.2f, 2.0f) : sprWalk(body.walk); }      // the last three exit poses end in the box
     void drawRings(Mesh& M) {
         int nf = nextRing(false), ng = nextRing(true); float pulse = 0.5f + 0.5f * sinf(now * 7);
@@ -785,7 +786,7 @@ struct Game {
                 if (ph == P_TUMBLE) Tumble::clear(out, n0, eye, pos, agl()); };
             if (ph != P_FREE) tvLift = 0; card(fd.spr, camPos, cU, H / (2 * ty), holdCam); tvLift = 0;
             if (ph != P_RESULTS) {   // the drone and its window. On the edge and early under the canopy it sits higher, over the lines of text
-                drone.tick(world, ph == P_LEDGE ? 0 : ph == P_FREE || ph == P_TUMBLE ? 1 : ph == P_CANOPY ? 2 : 3, pos, vel, yaw, ph == P_TUMBLE ? -0.5f : body.pitch, jumpT, menu == MN_NONE ? dt : 0);
+                drone.tick(world, ph == P_LEDGE ? 0 : ph == P_FREE || ph == P_TUMBLE ? 1 : ph == P_CANOPY ? 2 : 3, pos, vel, ph == P_FREE && droneWild() ? body.course : yaw, body.pitch, jumpT, menu == MN_NONE ? dt : 0, ph == P_FREE && droneWild(), ph == P_TUMBLE || (ph == P_LANDED && splat.on), camPos);
                 pipUp = damp(pipUp, ph == P_LEDGE || (ph == P_FREE && jumpT < 6) || (ph == P_CANOPY && phT < 6) ? 1.0f : 0.0f, 5, dt); fd.pip = set.drone; fd.pw = 116; fd.ph = 74; fd.px = 8; fd.py = (int)floorf(H - 82 - 44 * pipUp + 0.5f);
                 fd.pcam = drone.eye; fd.pr = drone.R; fd.pu = drone.U; fd.pf = drone.F; fd.pty = drone.fov; fd.ptx = drone.fov * fd.pw / fd.ph; card(fd.spr2, drone.eye, drone.U, fd.ph / (2 * drone.fov), holdDrone); }
             if (ph == P_TUMBLE) tumble.draw(M); else if (ph != P_FREE && ph != P_LEDGE) { if (splat.on && landed) splat.draw(M, world); else if (!onSprite()) drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed && !neverPulled) drawCanopy(M, true); }
