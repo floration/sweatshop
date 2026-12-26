@@ -2,6 +2,7 @@
 #pragma once
 #include "world.h"
 #include "clay_soldier.inc"
+#include "clay_weapons.inc"
 
 struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens, 24..60: clay.  c.a: body heat, 255 = gun barrel
 struct MeshRange { u32 first, count; };
@@ -63,11 +64,15 @@ struct MeshBuilder {
         for (int i = 0; i < N; i++) for (int j = 0; j < K; j++) { int k = (j + 1) % K; vec3 c = p[i][j] + p[i + 1][k]; tri(p[i][j], p[i][k], p[i + 1][j], c); tri(p[i][k], p[i + 1][k], p[i + 1][j], c); }
     }
 
+    // one sculpted part out of a clay_*.inc. p: mesh, first vertex, first triangle, triangles
+    void clay(const short (*V_)[7], const unsigned short (*T_)[8], const int* p) {
+        for (int k = 0; k < p[3]; k++) { const unsigned short* t = T_[p[2] + k];
+            for (int q = 0; q < 3; q++) { const short* s = V_[p[1] + t[q]]; Vtx o; for (int a = 0; a < 3; a++) { o.p[a] = s[a] * 1e-4f; o.n[a] = (int8_t)s[3 + a]; o.c[a] = (u8)clampf(t[3 + a] * s[6] / 128.0f, 0, 255); } o.n[3] = (int8_t)(24 + t[7] * 36 / 100); o.c[3] = (u8)t[6]; v.push_back(o); } }   // n.w 24..60: clay, dull to shiny
+    }
     void build() {
         // --- the hazmat soldier, sculpted in clay by tools/clay_soldier.py: hood, gas mask with two lamps for eyes, tanks, gauntlets, coat tails, first-person arms ---
         for (const int* p : CLAY_PART) {
-            begin(p[0]); for (int k = 0; k < p[3]; k++) { const unsigned short* t = CLAY_T[p[2] + k];
-                for (int q = 0; q < 3; q++) { const short* s = CLAY_V[p[1] + t[q]]; Vtx o; for (int a = 0; a < 3; a++) { o.p[a] = s[a] * 1e-4f; o.n[a] = (int8_t)s[3 + a]; o.c[a] = (u8)clampf(t[3 + a] * s[6] / 128.0f, 0, 255); } o.n[3] = (int8_t)(24 + t[7] * 36 / 100); o.c[3] = (u8)t[6]; v.push_back(o); } }   // n.w 24..60: clay, dull to shiny
+            begin(p[0]); clay(CLAY_V, CLAY_T, p);
             if (p[0] == M_HEAD) for (int s = -1; s <= 1; s += 2) { glow = true; mat(1, .12f, .08f, .92f); /* the shader knows a lens by this heat */ cyl(V(s * .0415f, .118f, -.155f), V(s * .042f, .118f, -.178f), .0300f, .0262f, 16); glow = false; }   // the lamps
             end(p[0]); }
         {   // gibs: a skull and a long bone, bloodied at the ends. Origin in the middle
@@ -84,41 +89,8 @@ struct MeshBuilder {
         }
 
         // --- weapons: origin at the grip, muzzle toward -z ---
-        begin(M_RIFLE);
-        mat(.115f, .118f, .12f, 0); box(-.024f, -.015f, -.30f, .024f, .065f, .16f);                     // receiver
-        mat(.16f, .135f, .10f, 0); taper(V(0, -.15f, .02f), .018f, .026f, V(0, -.01f, -.01f), .02f, .03f);  // grip
-        mat(.15f, .13f, .10f, 0); { vec3 p[8] = { V(-.02f,-.085f,.16f), V(.02f,-.085f,.16f), V(.02f,-.13f,.43f), V(-.02f,-.13f,.43f), V(-.02f,.05f,.16f), V(.02f,.05f,.16f), V(.02f,.04f,.43f), V(-.02f,.04f,.43f) }; hex(p); }
-        mat(.06f, .06f, .062f, 0); box(-.022f, -.135f, .43f, .022f, .05f, .455f); box(-.017f, -.11f, -.20f, .017f, -.015f, -.10f);
-        mat(.19f, .19f, .185f, 0); box(-.027f, -.005f, -.62f, .027f, .058f, -.30f);                    // shroud
-        mat(.04f, .04f, .04f, 0); for (int i = 0; i < 6; i++) { float z = -.60f + i * .048f; box(-.029f, .012f, z, .029f, .04f, z + .024f); }
-        mat(.13f, .13f, .135f, 1); cyl(V(0, .03f, -.62f), V(0, .03f, -.98f), .013f, .012f, 6); cyl(V(0, .03f, -.95f), V(0, .03f, -1.07f), .024f, .024f, 6);
-        mat(.09f, .09f, .095f, 0); box(.024f, .03f, .02f, .075f, .042f, .032f); cyl(V(.075f, .036f, .026f), V(.092f, .030f, .03f), .013f, .013f, 5);
-        mat(.10f, .105f, .105f, .02f); box(-.03f, .085f, -.20f, .03f, .155f, .03f); cyl(V(0, .12f, -.20f), V(0, .12f, -.30f), .036f, .044f, 8); cyl(V(0, .12f, .03f), V(0, .12f, .085f), .026f, .030f, 8); box(-.052f, .10f, -.14f, -.03f, .14f, -.06f); box(-.012f, .06f, -.16f, .012f, .09f, -.13f); box(-.012f, .06f, -.03f, .012f, .09f, 0);
-        mat(.30f, .10f, .06f, .0f); cyl(V(0, .12f, -.298f), V(0, .12f, -.303f), .038f, .038f, 8);
-        mat(.12f, .12f, .12f, 0); cyl(V(-.02f, -.005f, -.56f), V(-.03f, -.03f, -.36f), .006f, .006f, 4); cyl(V(.02f, -.005f, -.56f), V(.03f, -.03f, -.36f), .006f, .006f, 4);
-        end(M_RIFLE);
-        begin(M_PISTOL);
-        // a heavy revolver: long barrel with an underlug, a fat six-shot cylinder, a spur hammer, a wooden grip
-        mat(.15f, .15f, .155f, 0); box(-.013f, .005f, -.075f, .013f, .058f, .035f);                                          // frame
-        mat(.17f, .17f, .175f, 1); cyl(V(0, .045f, -.075f), V(0, .045f, -.195f), .012f, .012f, 8); box(-.009f, .022f, -.19f, .009f, .036f, -.075f);   // barrel, underlug
-        mat(.11f, .11f, .115f, 0); box(-.004f, .056f, -.19f, .004f, .066f, -.075f);                                           // rib
-        mat(.13f, .13f, .135f, .3f); cyl(V(0, .033f, -.068f), V(0, .033f, -.002f), .031f, .031f, 6);                          // cylinder
-        mat(.05f, .05f, .05f, 0); for (int i = 0; i < 6; i++) { float a = i * PI / 3 + PI / 6; box(-.002f + sinf(a) * .031f, .031f + cosf(a) * .031f - .002f, -.066f, .002f + sinf(a) * .031f, .031f + cosf(a) * .031f + .002f, -.004f); }   // flutes
-        mat(.10f, .10f, .10f, 0); box(-.005f, .045f, .028f, .005f, .078f, .045f); box(-.003f, -.03f, -.04f, .003f, -.004f, -.03f); box(-.012f, -.034f, -.045f, .012f, -.03f, .005f);   // hammer, trigger, guard
-        { vec3 p[8] = { V(-.016f,-.115f,.03f), V(.016f,-.115f,.03f), V(.016f,-.115f,.085f), V(-.016f,-.115f,.085f), V(-.014f,.008f,-.005f), V(.014f,.008f,-.005f), V(.014f,.008f,.04f), V(-.014f,.008f,.04f) }; mat(.20f, .12f, .065f, 0); hex(p); }   // grip
-        mat(.62f, .36f, .12f, 0); box(-.003f, .066f, -.185f, .003f, .074f, -.175f); mat(.07f, .07f, .07f, 0); box(-.008f, .058f, .03f, -.003f, .067f, .036f); box(.003f, .058f, .03f, .008f, .067f, .036f);
-        end(M_PISTOL);
-        begin(M_SMG);     // a stubby submachine gun: slab receiver, long magazine ahead of the grip, folded wire stock
-        mat(.115f, .118f, .122f, 0); box(-.019f, .0f, -.19f, .019f, .066f, .105f);                                           // receiver
-        mat(.075f, .077f, .08f, 0); box(-.021f, .005f, -.275f, .021f, .056f, -.17f);                                         // handguard
-        mat(.04f, .04f, .04f, 0); for (int i = 0; i < 4; i++) { float z = -.265f + i * .023f; box(-.023f, .02f, z, .023f, .042f, z + .011f); }   // its slots
-        mat(.14f, .14f, .145f, 1); cyl(V(0, .036f, -.275f), V(0, .036f, -.335f), .010f, .010f, 6); cyl(V(0, .036f, -.318f), V(0, .036f, -.35f), .015f, .015f, 6);   // barrel, muzzle ring
-        { vec3 p[8] = { V(-.011f,-.185f,-.155f), V(.011f,-.185f,-.155f), V(.011f,-.175f,-.115f), V(-.011f,-.175f,-.115f), V(-.012f,.005f,-.13f), V(.012f,.005f,-.13f), V(.012f,.005f,-.082f), V(-.012f,.005f,-.082f) }; mat(.16f, .165f, .17f, 0); hex(p); }   // magazine
-        { vec3 p[8] = { V(-.014f,-.11f,.03f), V(.014f,-.11f,.03f), V(.014f,-.11f,.075f), V(-.014f,-.11f,.075f), V(-.014f,.005f,-.008f), V(.014f,.005f,-.008f), V(.014f,.005f,.038f), V(-.014f,.005f,.038f) }; mat(.06f, .06f, .062f, 0); hex(p); }   // grip
-        mat(.09f, .09f, .09f, 0); box(-.003f, -.03f, -.04f, .003f, .0f, -.03f); box(-.010f, -.036f, -.055f, .010f, -.031f, .0f);   // trigger, guard
-        mat(.15f, .15f, .15f, 0); box(.019f, .04f, -.15f, .034f, .05f, -.135f); box(.019f, .012f, -.05f, .025f, .02f, .10f); box(.019f, .05f, -.05f, .025f, .058f, .10f); box(.017f, -.02f, .095f, .027f, .062f, .107f);   // bolt handle, stock folded along the side
-        mat(.05f, .05f, .05f, 0); box(-.008f, .066f, .05f, -.004f, .084f, .06f); box(.004f, .066f, .05f, .008f, .084f, .06f); mat(.62f, .36f, .12f, 0); box(-.002f, .056f, -.262f, .002f, .080f, -.254f);   // sights
-        end(M_SMG);
+        // all of them, and the hands that hold them, are sculpted in clay by tools/clay_weapons.py
+        for (const int* p : CLAYW_PART) { begin(p[0]); clay(CLAYW_V, CLAYW_T, p); end(p[0]); }
 
         // --- scenery ---
         for (int i = 0; i < 3; i++) { begin(M_TREE0 + i); r = 4242 + i * 99; mat(.115f, .108f, .10f, 0); cyl(V(0, -.3f, 0), V(.02f, .5f, 0), .26f, .17f, 6, false); branch(V(.02f, .5f, 0), norm(V(rr(-.08f, .08f), 1, rr(-.08f, .08f))), 2.0f, .165f, 3); end(M_TREE0 + i); }
@@ -212,24 +184,6 @@ struct MeshBuilder {
         begin(M_FUNGUS); r = 3535; glow = true;   // shelves of mushrooms growing out of bark, toward +z, lit from inside
         for (int i = 0; i < 7; i++) { float x = rr(-.45f, .45f), y = i * .17f - .5f + rr(-.05f, .05f), R = rr(.10f, .24f), g = rr(.7f, 1.0f); mat(.30f * g, .80f * g, .62f * g, 0); cyl(V(x, y, .02f), V(x, y + .05f, .02f), R, R * .72f, 9); mat(.14f * g, .42f * g, .34f * g, 0); cyl(V(x, y - .05f, 0), V(x, y, 0), R * .35f, R * .97f, 9, false); }
         end(M_FUNGUS);
-        begin(M_LAUNCHER);   // a fat break-open grenade launcher: drum, short wide tube, folding stock. Origin at the grip, muzzle toward -z
-        mat(.13f, .14f, .12f, 0); cyl(V(0, .04f, -.12f), V(0, .04f, -.62f), .045f, .045f, 8); mat(.05f, .05f, .05f, 0); cyl(V(0, .04f, -.62f), V(0, .04f, -.625f), .032f, .032f, 8);
-        mat(.20f, .17f, .10f, 0); cyl(V(0, .02f, -.02f), V(0, .02f, -.14f), .075f, .075f, 8); mat(.08f, .08f, .08f, 0); for (int i = 0; i < 6; i++) { float a = i * PI / 3; box(sinf(a) * .07f - .01f, .02f + cosf(a) * .07f - .01f, -.13f, sinf(a) * .07f + .01f, .02f + cosf(a) * .07f + .01f, -.03f); }
-        mat(.11f, .11f, .11f, 0); box(-.02f, -.01f, -.02f, .02f, .05f, .14f); mat(.16f, .12f, .07f, 0); taper(V(0, -.15f, .02f), .018f, .026f, V(0, -.01f, -.01f), .02f, .03f); box(-.016f, -.07f, .14f, .016f, .03f, .36f);
-        mat(.11f, .11f, .11f, 0); box(-.012f, -.10f, -.36f, .012f, -.0f, -.32f); mat(.55f, .30f, .10f, 0); box(-.006f, .085f, -.58f, .006f, .1f, -.56f);
-        end(M_LAUNCHER);
-        begin(M_RPG);   // a shoulder rocket launcher: long olive tube with flared back end, a grip and trigger guard, a box sight. Origin at the grip, muzzle toward -z
-        mat(.20f, .23f, .13f, 0); cyl(V(0, .06f, .42f), V(0, .06f, -.78f), .055f, .055f, 10);
-        mat(.10f, .10f, .09f, 0); cyl(V(0, .06f, -.78f), V(0, .06f, -.80f), .062f, .062f, 10); cyl(V(0, .06f, .40f), V(0, .06f, .52f), .06f, .085f, 10);
-        mat(.04f, .04f, .04f, 0); cyl(V(0, .06f, -.801f), V(0, .06f, -.806f), .045f, .045f, 10);
-        mat(.13f, .15f, .09f, 0); box(-.06f, .04f, -.30f, .06f, .08f, -.22f); box(-.06f, .04f, .06f, .06f, .08f, .14f);   // bands
-        mat(.09f, .09f, .09f, 0); box(-.015f, -.11f, -.02f, .015f, .01f, .03f); box(-.015f, -.09f, -.20f, .015f, .01f, -.16f); box(-.004f, -.05f, -.06f, .004f, -.035f, .0f);   // grip, fore grip, trigger
-        mat(.07f, .07f, .07f, 0); box(-.03f, .115f, -.18f, -.005f, .165f, -.08f); mat(.6f, .2f, .1f, 0); box(-.022f, .15f, -.182f, -.012f, .158f, -.178f);   // sight, with a red dot
-        end(M_RPG);
-        begin(M_ROCKET);   // the rocket: a pointed warhead, a body, four fins. Nose toward -z, length about 1 unit
-        mat(.30f, .32f, .24f, 0); cyl(V(0, 0, .45f), V(0, 0, -.2f), .06f, .06f, 8); mat(.55f, .18f, .12f, 0); cyl(V(0, 0, -.2f), V(0, 0, -.5f), .06f, .006f, 8);
-        mat(.15f, .15f, .14f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f; box(cosf(a) * .1f - .008f, sinf(a) * .1f - .008f, .3f, cosf(a) * .1f + .008f, sinf(a) * .1f + .008f, .48f); }
-        end(M_ROCKET);
         // ---- freight: the cars. Origin on the ground at the middle of the car, length along z (15.2 m of car in a 16 m slot), 3.1 m wide
         auto under = [&]() {   // what every car stands on: two bogies of two axles, a centre sill, couplers
             mat(.07f, .065f, .06f, 0); box(-1.25f, .78f, -7.6f, 1.25f, 1.02f, 7.6f); box(-.13f, .8f, -8.0f, .13f, .98f, -7.6f); box(-.13f, .8f, 7.6f, .13f, .98f, 8.0f);
@@ -265,10 +219,6 @@ struct MeshBuilder {
         for (int e = 0; e < 4; e++) { float a = e * PI * .5f; vec3 n = V(sinf(a), 0, cosf(a)), t = V(cosf(a), 0, -sinf(a)); vec3 c = n * .66f; vec3 p[8] = { c - t * .66f + V(0, 0, 0) - n * .02f, c + t * .66f - n * .02f, c + t * .66f + n * .02f, c - t * .66f + n * .02f, c - t * .66f + V(0, .12f, 0) - n * .02f, c + t * .66f + V(0, .12f, 0) - n * .02f, c + t * .66f + V(0, .12f, 0) + n * .02f, c - t * .66f + V(0, .12f, 0) + n * .02f };
             hex(p); for (int k = 0; k < 8; k++) p[k].y += 1.18f; hex(p); }
         end(M_CRATE);
-        begin(M_BAT);   // a baseball bat: knob at the origin, the barrel toward -z
-        mat(.08f, .07f, .06f, 0); cyl(V(0, 0, .03f), V(0, 0, -.005f), .028f, .028f, 8); cyl(V(0, 0, 0), V(0, 0, -.22f), .017f, .018f, 8);   // knob and grip tape
-        mat(.62f, .44f, .25f, 0); cyl(V(0, 0, -.22f), V(0, 0, -.45f), .018f, .026f, 8); cyl(V(0, 0, -.45f), V(0, 0, -.84f), .026f, .036f, 10); cyl(V(0, 0, -.84f), V(0, 0, -.865f), .036f, .03f, 10);
-        end(M_BAT);
         begin(M_CACTUS);   // a saguaro, about 4.5 m: a ribbed trunk and two arms
         mat(.22f, .32f, .15f, 0); cyl(V(0, 0, 0), V(0, 4.3f, 0), .3f, .27f, 8); cyl(V(0, 4.3f, 0), V(0, 4.55f, 0), .27f, .12f, 8);
         cyl(V(0, 1.8f, 0), V(.75f, 1.9f, 0), .19f, .19f, 7); cyl(V(.75f, 1.9f, 0), V(.8f, 3.3f, 0), .19f, .16f, 7); cyl(V(.8f, 3.3f, 0), V(.8f, 3.45f, 0), .16f, .07f, 7);
@@ -305,10 +255,6 @@ struct MeshBuilder {
           mat(.92f, .92f, .92f, 0); for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { int k = (j + 1) % NS; vec3 o = (p[i][j] + p[i + 1][k]) * .5f; tri(p[i][j], p[i][k], p[i + 1][j], o); tri(p[i][k], p[i + 1][k], p[i + 1][j], o); }
           mat(.8f, .8f, .8f, 0); cyl(V(0, -.46f, 0), V(0, -.53f, 0), .03f, .055f, 6); }
         end(M_BALLOON);
-        begin(M_KNIFE);   // a throwing knife: no guard, a wrapped grip at the origin end, the blade toward -z, 0.3 m
-        mat(.12f, .09f, .07f, 0); box(-.012f, -.016f, 0, .012f, .016f, -.11f); mat(.25f, .24f, .23f, 0); cyl(V(0, 0, .01f), V(0, 0, -.005f), .02f, .02f, 6);
-        mat(.82f, .84f, .88f, 0); { vec3 p[8] = { V(-.004f, -.022f, -.11f), V(.004f, -.022f, -.11f), V(.002f, -.002f, -.30f), V(-.002f, -.002f, -.30f), V(-.004f, .022f, -.11f), V(.004f, .022f, -.11f), V(.002f, .002f, -.30f), V(-.002f, .002f, -.30f) }; hex(p); }
-        end(M_KNIFE);
         begin(M_SKI);   // one ski, boot at the origin, tip toward -z. Pale, so the tint (the player's colour) shows
         { const int S = 9; float zs[S + 1] = { .72f, .5f, .25f, 0, -.25f, -.5f, -.75f, -.92f, -1.02f, -1.08f }, ys[S + 1] = { .0f, 0, 0, 0, 0, 0, 0, .025f, .07f, .12f };
           mat(.82f, .82f, .8f, 0); for (int i = 0; i < S; i++) { float w0 = i >= 7 ? .045f - (i - 7) * .008f : .045f, w1 = i + 1 >= 7 ? .045f - (i + 1 - 7) * .008f : .045f; vec3 p[8] = { V(-w0, ys[i] - .012f, zs[i]), V(w0, ys[i] - .012f, zs[i]), V(w1, ys[i + 1] - .012f, zs[i + 1]), V(-w1, ys[i + 1] - .012f, zs[i + 1]), V(-w0, ys[i] + .012f, zs[i]), V(w0, ys[i] + .012f, zs[i]), V(w1, ys[i + 1] + .012f, zs[i + 1]), V(-w1, ys[i + 1] + .012f, zs[i + 1]) }; hex(p); } }
@@ -336,24 +282,11 @@ struct MeshBuilder {
         { mat(.20f, .19f, .19f, 0); const int N = 12; for (int i = 1; i < N; i++) { float c = -.92f + 1.84f * i / N; box(c - .018f, -.06f, -.92f, c + .018f, -.005f, .92f); box(-.92f, -.05f, c - .018f, .92f, -.01f, c + .018f); }
           mat(.26f, .24f, .23f, 0); box(-.92f, -.07f, -.92f, .92f, 0, -.88f); box(-.92f, -.07f, .88f, .92f, 0, .92f); box(-.92f, -.07f, -.88f, -.88f, 0, .88f); box(.88f, -.07f, -.88f, .92f, 0, .88f); }
         end(M_GRATE);
-        begin(M_DISC);   // a frisbee lying flat, .15 m in radius: domed top, rolled rim, hollow underneath. Pale, so the tint is its colour; the darker patch shows it spinning
-        { const int NS = 24, NP = 9; static const float pr[NP] = { 0, .055f, .075f, .115f, .138f, .149f, .150f, .143f, .134f }, py[NP] = { .019f, .019f, .018f, .015f, .008f, -.002f, -.013f, -.019f, -.012f };
-          for (int j = 0; j < NS; j++) { float a0 = 2 * PI * j / NS, a1 = 2 * PI * (j + 1) / NS; vec3 e0 = V(cosf(a0), 0, sinf(a0)), e1 = V(cosf(a1), 0, sinf(a1)), em = norm(e0 + e1), up = V(0, 1, 0);
-              for (int i = 0; i + 1 < NP; i++) { float sh = i == 1 ? .45f : i == 2 && j < 5 ? .55f : i > 3 ? .86f : .95f; mat(sh, sh, sh, 0); vec3 a = e0 * pr[i] + up * py[i], b = e1 * pr[i] + up * py[i], c = e1 * pr[i + 1] + up * py[i + 1], d = e0 * pr[i + 1] + up * py[i + 1], o = i == 7 ? em * -1.0f - up : up * (pr[i + 1] - pr[i]) + em * (py[i] - py[i + 1]); if (!i) tri(a, c, d, up); else quad(a, b, c, d, o); }
-              mat(.60f, .60f, .60f, 0); vec3 a = e0 * .134f - up * .012f, b = e1 * .134f - up * .012f, c = e1 * .126f + up * .006f, d = e0 * .126f + up * .006f; quad(a, b, c, d, em * -1.0f); tri(V(0, .010f, 0), d, c, V(0, -1, 0)); } }
-        end(M_DISC);
         begin(M_MOON);   // the moon: a unit sphere, fine enough to stand on. The craters are the shader's (mesh.frag, sway -3). Pale grey, so the tint is its colour
         { const int NR = 104, NS = 190; mat(.50f, .50f, .49f, 0);
           auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)); };
           for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j), m = norm(a + b + c + d); if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); } }
         end(M_MOON);
-        begin(M_GLOVE);   // punchbowl: a fat boxing glove, about 0.6 m, knuckles toward -z, thumb on the left (it's a right hand). Pale, so the tint is its colour
-        { auto ball = [&](vec3 c, float rx, float ry, float rz) { const int NR = 9, NS = 14; auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a) * rx, cosf(t) * ry, sinf(t) * sinf(a) * rz); };
-              for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), q = P(i + 1, j + 1), d = P(i + 1, j), m = a + b + q + d; m = V(m.x / (rx * rx), m.y / (ry * ry), m.z / (rz * rz)); if (i == 0) tri(c + a, c + q, c + d, m); else if (i == NR - 1) tri(c + a, c + b, c + q, m); else quad(c + a, c + b, c + q, c + d, m); } };
-          mat(.92f, .92f, .92f, .3f); ball(V(0, .0f, -.05f), .19f, .17f, .20f); ball(V(0, .055f, -.155f), .175f, .135f, .135f);   // the hand, the padding over the knuckles
-          mat(.80f, .80f, .80f, .3f); ball(V(-.165f, -.02f, -.06f), .065f, .075f, .135f);   // the thumb
-          mat(.86f, .86f, .86f, .3f); cyl(V(0, -.005f, .08f), V(0, -.005f, .27f), .125f, .15f, 14); mat(.28f, .28f, .28f, .3f); cyl(V(0, -.005f, .125f), V(0, -.005f, .165f), .142f, .146f, 14); cyl(V(0, -.005f, .255f), V(0, -.005f, .285f), .158f, .158f, 14); mat(.05f, .05f, .05f, .3f); cyl(V(0, -.005f, .284f), V(0, -.005f, .288f), .13f, .13f, 12); }   // cuff, strap, hem, the hole
-        end(M_GLOVE);
         begin(M_SNOWBALL);   // skiibal's sudden death: a unit ball of packed snow, lumpy, with bits of the hill rolled up in it so you can see it turn
         { r = 5151; const int NR = 12, NS = 20; float hh[NR + 1][NS]; for (int i = 0; i <= NR; i++) { float pole = rr(.95f, 1.05f); for (int j = 0; j < NS; j++) hh[i][j] = i == 0 || i == NR ? pole : rr(.92f, 1.08f); }
           auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)) * hh[i][j % NS]; };

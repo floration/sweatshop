@@ -7,7 +7,8 @@
 static float g_poseT = 0;                                   // the scene's clock, for breathing and flapping
 static bool g_bat = false;                                  // freight: everybody carries a baseball bat
 static bool g_gl = false;                                   // spires: everybody carries the grenade launcher
-static bool g_rpg = false;                                  // skiibal: everybody carries a rocket launcher
+static bool g_railgun = false;                              // potark: everybody carries the rail gun
+static bool g_rpg = false;                              // skiibal: everybody carries a rocket launcher
 static bool g_disc = false;                                 // moons: everybody throws frisbees
 static bool g_fist = false;                                 // punchbowl: floating boxing gloves, and the toxic pool
 static bool g_cage = false;                                 // panoptik: the white room, laser cages, empty hands
@@ -38,6 +39,35 @@ static void leg(Pose& o, float sd, vec3 hip, vec3 ankle, const Xf& boot, vec3 po
     vec3 k = bend(hip, ankle, .43f, .44f, pole), f = k - (hip + ankle) * .5f + norm(pole) * .06f; o.add(M_THIGH, limb(hip, k, f, sd)); o.add(M_SHIN, limb(k, ankle, f, sd)); Xf B = boot; B.x = B.x * sd; B.t = ankle; o.add(M_BOOT, B);
 }
 
+// ---- guns. Everything here is in the gun's own space (tools/clay_weapons.py): the top of the grip at the origin, the muzzle toward -z
+static const vec3 WRIST_R = { .016f, -.050f, .112f }, WRIST_L = { -.022f, -.072f, .085f }, WRIST_P = { -.050f, -.088f, .085f };   // where the sculpted hands' wrists are
+static int gunMesh(const Player& p) { return g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl ? M_LAUNCHER : g_railgun || p.weapon == W_RAIL ? M_RAIL : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : p.weapon == W_REVOLVER ? M_REVOLVER : M_PISTOL; }
+static bool isGear(int m) { return m == M_RIFLE || m == M_PISTOL || m == M_SMG || m == M_LAUNCHER || m == M_RPG || m == M_BAT || m == M_KNIFE || (m >= M_BOLT && m <= M_GREN); }   // cold in a thermal scope, but for the barrels
+struct GunKit { int n, mesh[4]; Xf part[4], R, L; bool support; void add(int m, const Xf& x) { mesh[n] = m; part[n++] = x; } };   // the gun's pieces and both hands. support: the left hand is folded round the right one, otherwise it's palm up under something
+static Xf shift(const Xf& G, vec3 d) { Xf x = G; x.t = mul(G, d); return x; }
+static void gunKit(const Player& p, const Xf& G, GunKit& k, bool third) {
+    int m = gunMesh(p); bool rel = p.reloadT > 0; float r = rel ? clampf(1 - p.reloadT / tmax(.01f, WPN[p.weapon].reload), 0, 1) : 1; k.n = 0; k.support = m == M_PISTOL || m == M_REVOLVER; k.R = G; k.add(m, G);
+    vec3 fore = m == M_RIFLE ? V(0, .0100f, third ? -.31f : -.40f) : m == M_SMG ? V(0, .0320f, -.225f) : m == M_LAUNCHER ? V(0, .0075f, third ? -.33f : -.39f) : m == M_RPG ? V(0, .0110f, third ? -.32f : -.40f) : V(0, .0020f, third ? -.32f : -.40f); k.L = k.support ? G : shift(G, fore);
+    auto e01 = [](float a, float b, float x) { return smooth(a, b, x); };
+    float drop = r < .26f ? powf(clampf((r - .10f) / .16f, 0, 1), 2) * .42f : (1 - e01(.42f, .66f, r)) * .30f; bool mag = !rel || r < .26f || r > .42f;   // the empty magazine falls out, the next one comes up in the left hand
+    if (m == M_RIFLE) {   // working the bolt: the handle up, back, forward and down, with the right hand on its knob
+        float u = p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) : 0, a = smooth(0, .35f, u) * 1.1f, c = cosf(a), s = sinf(a); Xf B; B.x = rot(G, V(c, s, 0)); B.y = rot(G, V(-s, c, 0)); B.z = G.z; B.t = mul(G, V(0, .036f, .058f + .080f * smooth(.25f, 1, u))); k.add(M_BOLT, B);
+        float on = smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT)); if (on > 0) { vec3 fist = V(.002f, -.052f, .008f), at = mix(mul(G, fist), mul(B, V(.060f, -.024f, .012f)), on); float t = .90f * on, ct = cosf(t), st = sinf(t); k.R.x = rot(G, V(ct, st, 0)); k.R.y = rot(G, V(-st, ct, 0)); k.R.t = at - rot(k.R, fist); }   // the fist turns over to close round the knob, elbow out
+        if (rel) { float q = e01(.05f, .25f, r) * (1 - e01(.70f, .90f, r)); k.L = shift(G, mix(fore, V(0, -.050f - .10f * sinf(r * PI * 5) * sinf(r * PI * 5), -.150f), q)); } }
+    else if (m == M_SMG) {
+        if (mag) k.add(M_SMAG, shift(G, V(0, -drop, -drop * .22f)));
+        if (rel) { vec3 at = V(0, -.1690f - drop, -.134f - drop * .22f), low = V(-.06f, -.44f, -.10f); k.L = shift(G, r < .30f ? mix(fore, low, e01(.02f, .28f, r)) : r < .42f ? mix(low, V(0, -.469f, -.20f), e01(.30f, .42f, r)) : mix(at, fore, e01(.70f, .90f, r))); } }
+    else if (m == M_PISTOL) {
+        bool empty = p.ammo[W_PISTOL] <= 0 && r < .80f + (rel ? 0.0f : 1.0f); k.add(M_PSLIDE, shift(G, V(0, 0, .034f * (empty ? 1.0f : smooth(.40f, .75f, p.kickAnim)))));   // it kicks back with every shot and stays back after the last
+        vec3 d = V(0, -drop * .94f, drop * .342f); if (mag) k.add(M_PMAG, shift(G, d));
+        if (rel) { vec3 at = V(0, -.107f, .061f) + d; if (r < .30f) k.L = shift(G, V(-.07f, -.34f, .06f) * e01(.02f, .28f, r)); else if (r < .82f) { k.support = false; k.L = shift(G, at + V(-.05f, -.34f, .04f) * e01(.68f, .82f, r)); } else k.L = shift(G, V(-.07f, -.34f, .06f) * (1 - e01(.82f, .97f, r))); } }
+    else if (m == M_REVOLVER) {   // the cylinder turns with every shot; reloading, it swings out to the left and the left hand feeds it
+        float o = rel ? e01(.08f, .20f, r) * (1 - e01(.80f, .90f, r)) : 0, a = o * 1.5f, c = cosf(a), s = sinf(a), sp = -p.kickAnim * PI / 3 + o * r * 9; vec3 h = V(-.010f, .004f, -.036f); Xf B = G; B.x = rot(G, V(cosf(sp), sinf(sp), 0)); B.y = rot(G, V(-sinf(sp), cosf(sp), 0)); B.t = mul(G, h + V(.010f * c - .026f * s, .010f * s + .026f * c, 0)); k.add(M_RCYL, B);
+        if (rel) { vec3 at = V(-.058f, -.030f - .05f * fabsf(sinf(r * PI * 6)), -.030f); if (r < .22f) k.L = shift(G, V(-.07f, -.34f, .06f) * e01(.02f, .20f, r)); else if (r < .82f) { k.support = false; k.L = shift(G, at + V(-.05f, -.34f, .04f) * (1 - e01(.22f, .34f, r) + e01(.70f, .82f, r))); } else k.L = shift(G, V(-.07f, -.34f, .06f) * (1 - e01(.82f, .97f, r))); } }
+}
+// An arm from the shoulder a to a wrist that's already decided
+static void armTo(Pose& o, float sd, vec3 a, vec3 w, vec3 pole) { vec3 e = bend(a, w, .28f, FOREARM, pole), in = (a + w) * .5f - e - norm(pole) * .04f; o.add(M_UARM, limb(a, e, in, sd)); o.add(M_LARM, limb(e, w, in, sd)); }
+
 // One foot through a step. u 0..1 from the heel touching down; S half a stride, sf the part of it spent on the ground
 struct Step { float along, lift, roll; };
 static Step footStep(float u, float S, float sf, float run) {
@@ -65,7 +95,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     pel.y += up1 * (mid * lerpf(.014f, -.038f, run) - go * lerpf(.018f, .065f, run) * (1 - c1) - .24f * land - .005f * br - (onSkis ? .13f : 0)); pel.x += up1 * (sinf(cyc * 2 * PI) * go * .022f * (1 - run) + .010f * sinf(tq * .53f) * (1 - go)); pel.z += up1 * (.10f * land + (onSkis ? .08f : 0));
     vec3 ln = (lv * .026f + (V(dot(p.vel, R.x), 0, dot(p.vel, R.z)) - lv) * .022f) * (live * gnd * (onSkis ? .25f : 1.0f)); { float l = len(ln); if (l > .30f) ln = ln * (.30f / l); if (ln.z > 0) ln.z *= .5f; }
     vec3 up = norm(mix(mix(V(0, 1, -.07f), V(0, 1, -.30f), c1) + ln + V(0, 0, -.30f * land - .02f * br - .10f * air * smooth(-1, -7, p.vel.y) - (onSkis ? .24f : 0) + .05f * p.kickAnim), V(0, .20f, -1), prone)); if (fall > 0) up = norm(mix(up, V(0.12f, 1, 0.10f), fall * up1));
-    bool rifle = g_rpg || g_gl || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; bool empty = g_cage || g_fist || g_disc;
+    bool rifle = g_rpg || g_gl || g_railgun || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; bool empty = g_cage || g_fist || g_disc;
     float tw = -.45f * live * (empty ? .1f : g_bat ? .35f : p.weapon == W_RIFLE ? 1.0f : .15f) * (1 - prone * .7f) - sw * lerpf(.10f, .20f, run) * fwd * (empty ? 1.3f : .7f), pw = sw * lerpf(.07f, .16f, run) * fwd;   // bladed toward the target, the shoulders winding against the hips
     Xf T; T.y = up; T.x = norm(V(cosf(tw), 0, sinf(tw)) - up * dot(V(cosf(tw), 0, sinf(tw)), up)); T.z = cross(T.x, T.y); T.t = pel + up * .06f;
     Xf P; P.t = pel; P.y = norm(mix(V(0, 1, 0), up, lerpf(.55f, 1, tmax(prone, fall))) + V(sinf(cyc * 2 * PI) * go * .05f, 0, 0)); P.x = V(cosf(pw), 0, sinf(pw)); P.z = norm(cross(P.x, P.y)); P.x = cross(P.y, P.z); Xf TW = mul(R, T), PW = mul(R, P); o.add(M_PELVIS, PW); o.add(M_TORSO, TW);
@@ -92,7 +122,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
 
     // ---- arms, and what's in them
     vec3 look = dirFrom(p.yaw, p.pitch); Xf G = xfLook(V(0, 0, 0), p.yaw, p.pitch); vec3 sh = H.t + G.x * .085f - V(0, .045f, 0), S_[2] = { mul(TW, V(-.215f, .42f, 0)), mul(TW, V(.215f, .42f, 0)) }; float reload = p.reloadT > 0 ? 1.0f : 0.0f, down = run * .75f + reload * .30f + (1 - clampf(1 - p.switchT * 2, 0, 1)) * .5f;
-    vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : H.t + look * ((p.weapon == W_MP5 ? .35f : .50f) - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
+    vec3 gp = rifle ? sh + look * (.27f - .05f * p.kickAnim) - G.y * .06f : p.weapon == W_MP5 ? sh + look * (.33f - .03f * p.kickAnim) - G.y * .03f : H.t + look * (.46f - .06f * p.kickAnim) + G.x * .03f + G.y * .05f; if (down > 0) { vec3 ax = G.x; G.y = rotAxis(G.y, ax, -down); G.z = rotAxis(G.z, ax, -down); gp = gp - V(0, .22f * down, 0); if (rifle && run > 0) { vec3 a2 = V(0, 1, 0); float q = run * .7f; G.x = rotAxis(G.x, a2, q); G.y = rotAxis(G.y, a2, q); G.z = rotAxis(G.z, a2, q); } }
     if (!empty) gp = gp + R.x * (sw * .022f) + V(0, fabsf(sw) * .014f, 0);   // it rides along with the stride
     G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f));
     auto pole = [&](float sd) { return rot(R, V(sd * .7f, -1, .25f)); };
@@ -108,9 +138,9 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     if (g_bat) {   // freight: the bat rests up over the right shoulder; a swing sweeps it flat across the front, right to left
         float q = p.kickAnim > 0 ? 1 - p.kickAnim : 0, e = q * q * (3 - 2 * q); vec3 bx = R.x, by = V(0, 1, 0), bz = R.z;   // body axes: right, up, back
         vec3 rest = norm(by * .85f + bz * .45f + bx * .15f), ahead = norm(bz * -1.0f + by * .1f), endD = norm(bx * -1.0f + bz * -.25f - by * .15f), d = p.kickAnim > 0 ? (e < .5f ? norm(mix(rest, ahead, e * 2)) : norm(mix(ahead, endD, e * 2 - 1))) : rest;
-        vec3 gp2 = p.kickAnim > 0 ? mix(sh + bx * .12f - V(0, .2f, 0), H.t + look * .35f - bx * .15f - V(0, .3f, 0), e) : sh + bx * .06f - V(0, .24f - .012f * sw, 0) + look * .20f;
+        vec3 gp2 = p.kickAnim > 0 ? mix(sh + bx * .12f - V(0, .2f, 0), H.t + look * .35f - bx * .15f - V(0, .3f, 0), e) : sh + bx * .02f - V(0, .24f - .012f * sw, 0) + look * .29f;
         Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
-        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 h = mul(B, V(0, 0, k ? -.03f : -.13f)); arm(o, sd, S_[k], h, S_[k] - h + pole(sd) * .3f, B.z, M_FIST, pole(sd)); }
+        for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 h = mul(B, V(0, 0, k ? -.03f : -.13f)), pl = k ? pole(sd) : rot(R, V(-1, -.55f, -.45f)); arm(o, sd, S_[k], h, S_[k] - h + pl * .3f, B.z, M_FIST, pl); }   // the left elbow out in front, clear of the chest plate
         return; }
     if (g_disc) {   // moons: a frisbee held flat by its rim in front of the belly; a throw flings the right arm out to the side. The left one swings free
         vec3 fd = R.z * -1.0f, N = norm(R.y + fd * -.22f + R.x * .10f), in = norm(fd * .60f - R.x * .80f); in = norm(in - N * dot(in, N)); bool gone = p.kickAnim > .55f;
@@ -121,10 +151,6 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     if (p.weapon == W_KNIFE) {   // a knife in the fist, blade up (gone for a moment after each throw), the other hand out in front
         float q = p.kickAnim > .55f ? 1.0f : 0.0f; Xf K = G; pitchXf(K, .95f); vec3 h = q > 0 ? H.t + look * .46f + G.x * .02f - V(0, .10f, 0) : S_[1] + look * .20f + G.x * .10f + V(0, -.06f + .01f * br, 0); K.t = h + K.z * .085f; scaleXf(K, 1.3f); if (q <= 0) o.add(M_KNIFE, K);
         arm(o, 1, S_[1], h, S_[1] - h + pole(1) * .5f, K.z, q > 0 ? M_PALM : M_FIST, pole(1)); vec3 g = H.t + look * .34f - G.x * .12f - V(0, .20f, 0); arm(o, -1, S_[0], g, S_[0] - g + pole(-1) * .3f, G.y * -1, M_PALM, pole(-1)); return; }
-    o.add(g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL, G);
-    bool two = rifle || p.weapon == W_MP5, bolt = rifle && p.boltT > .15f && p.boltT < .7f;
-    {   vec3 h = mul(G, bolt ? V(.08f, .03f, .05f) : V(0, -.050f, .025f)); arm(o, 1, S_[1], h, G.z * .9f + (S_[1] - h) * .8f + pole(1) * .3f, G.y * -1, M_FIST, pole(1)); }
-    if (two) {   // the left hand cups the barrel from below; reloading, it goes for the magazine and back
-        float m = reload * (.5f - .5f * cosf(p.reloadT * 7)); vec3 h = mul(G, mix(V(0, .005f, rifle ? -.27f : -.22f), V(0, -.16f, rifle ? -.12f : -.13f), m)); arm(o, -1, S_[0], h, G.x * -.80f - G.y * .45f + G.z * .30f, G.z, M_FIST, pole(-1)); }
-    else { vec3 h = mul(G, V(-.028f, -.080f, .025f)); arm(o, -1, S_[0], h, G.z * .9f + (S_[0] - h) * .8f + pole(-1) * .3f, G.y * -1, M_FIST, pole(-1)); }
+    GunKit k; gunKit(p, G, k, true); for (int i = 0; i < k.n; i++) o.add(k.mesh[i], k.part[i]);   // the hands are sculpted round the grip, so they sit in the gun's own space and only the arms have to find them
+    o.add(M_HANDR, k.R); armTo(o, 1, S_[1], mul(k.R, WRIST_R), pole(1)); o.add(k.support ? M_HANDP : M_HANDL, k.L); armTo(o, -1, S_[0], mul(k.L, k.support ? WRIST_P : WRIST_L), pole(-1));
 }

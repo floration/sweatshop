@@ -21,7 +21,9 @@ enum MeshId {
     M_PYLON, M_WIRE, M_ISLAND, M_RAMP, M_CRYSTAL, M_DRONE, M_ROTOR, M_SKULL, M_BONE, M_TOWER, M_LAUNCHER, M_SKI, M_WSKULL, M_SPIKE, M_CROWN, M_LAVA, M_GRATE, M_RPG, M_ROCKET,
     M_CAR_FLAT, M_CAR_BOX, M_CAR_TANK, M_CAR_GOND, M_CAR_HOP, M_CRATE, M_BAT, M_CACTUS, M_TPOLE,
     M_SEDAN, M_HATCH, M_LAMP, M_BALLOON, M_KNIFE, M_MOON, M_SMG, M_GLOVE, M_SNOWBALL,
-    M_FIST, M_PALM, M_BOOT, M_VARM2,   // more of the clay soldier: a closed hand, an open one, the foot, and in first person the hand under a barrel
+    M_FIST, M_PALM, M_BOOT,   // more of the clay soldier: a closed hand, an open one, the foot
+    M_BOLT, M_SMAG, M_PSLIDE, M_PMAG, M_REVOLVER, M_RCYL, M_RAIL, M_GREN,   // the moving parts of the guns (rifle bolt, magazines, pistol slide, revolver cylinder), and the newer weapons
+    M_GUNR, M_GUNL, M_GUNP, M_HANDR, M_HANDL, M_HANDP,   // hands sculpted round the guns' shared grip, in the gun's own space: trigger hand, the one under a fore-end, the one supporting a pistol. GUN: yours, with a sleeve. HAND: other people's
     M_BLOCK,   // blackout: a plain unit box, scaled to size; the shader makes it concrete
     M_DISC,    // moons: a frisbee
     M_TRUNK, M_LIMB, M_LEAVES, M_VINE, M_FUNGUS,   // canopy: 12 m of trunk, a branch, a spray of big leaves, a hanging vine, glowing shelf mushrooms

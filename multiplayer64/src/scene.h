@@ -6,7 +6,7 @@
 static Inst makeInst(const Xf& m, vec3 tint, float heat, float barrel, float eyes, float texel, float sway) { Inst i = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, heat }, { barrel, eyes, texel, sway } }; return i; }
 #include <algorithm>
 static float g_ropeGap = .05f;   // metres between the rope's beads (settings)
-static const vec3 HAND = { 1.25f, 1.25f, 1.25f };   // your own hands are lit a little brighter than other people's
+static const vec3 HAND = { 1.25f, 1.25f, 1.25f }, GEAR = { 1.15f, 1.15f, 1.15f };   // your own hands, and what's in them, are lit a little brighter than other people's
 // Where something is from the eye, as the picture sees it: the ski run tilted back down the hill, the potark cube's nearest copy.
 static int g_shotsOf = -1;   // panoptik: the one player whose shots are drawn (you, or whoever you're watching)
 static int g_hideWho = -1;  // the body the camera is inside (spectating through someone's eyes); -1: your own
@@ -18,8 +18,8 @@ static bool g_jungle = false;          // canopy: the dark trees over the void
 static int g_handWho = 0;             // whose hands the first-person view shows
 static vec3 playerCol_(int i);
 static float g_hot = 0;             // punchbowl's sudden death: how hot the gloves glow, 0..1
-static Inst gloveInst(const Xf& m, int who) { return makeInst(m, mix(playerCol_(who) * .8f + V(.12f, .12f, .12f), playerCol_(who) * .7f + V(.95f, .42f, .10f), g_hot), .3f, 0, g_hot > .02f ? -5.0f - g_hot : -2.0f, 30, 0); }
-static Inst discInst(const Xf& m, int who) { return makeInst(m, playerCol_(who) * .85f + V(.16f, .16f, .16f), 0, 0, -2.0f, 60, 0); }   // moons: a frisbee, shiny plastic in its thrower's colour
+static Inst gloveInst(const Xf& m, int who) { return makeInst(m, mix(playerCol_(who) * .8f + V(.12f, .12f, .12f), playerCol_(who) * .7f + V(.95f, .42f, .10f), g_hot), .3f, 0, g_hot > .02f ? -5.0f - g_hot : 0.0f, 30, 0); }   // clay in its player's colour, until sudden death heats it up
+static Inst discInst(const Xf& m, int who) { return makeInst(m, playerCol_(who) * .85f + V(.16f, .16f, .16f), 0, 0, 0, 60, 0); }   // moons: a frisbee, clay in its thrower's colour
 // punchbowl: the glove at rest, from the eye's axes (x right, y up, z back). g: 0 hovering by the shoulder, 1 up in front, blocking. Matches Game::fistHome
 // third: seen from outside, a block brings it right up in front of the face (in your own view it stays lower, or you couldn't see past it)
 static Xf gloveXf(const Xf& C, float g, float t, bool third = false) { vec3 o = mix(V(.34f, -.30f, -.85f), third ? V(0, -.09f, -.42f) : V(0, -.42f, -.75f), g); o.y += sinf(t * 2.4f) * .014f; Xf G = C; G.t = mul(C, o); float a = g * 1.3f; G.y = rotAxis(C.y, C.x, a); G.z = rotAxis(C.z, C.x, a); return G; }
@@ -87,7 +87,7 @@ struct Scene {
             for (int k = 0; k < 2; k++) { m.t = o.foot[k] - V(0, .02f, 0); f.inst[vi][M_SKI].push_back(makeInst(m, tint, heat * .2f, 0, 0, 40, 0)); }
         }
         if (!vi && who >= 0 && eyes >= 1) eyeTrail(f, who, o.eyeL, o.eyeR, o.eyeFwd);
-        for (int i = 0; i < o.n; i++) if (o.mesh[i] == M_DISC) f.inst[vi][M_DISC].push_back(discInst(o.part[i], col)); else { bool gun = o.mesh[i] == M_RIFLE || o.mesh[i] == M_PISTOL || o.mesh[i] == M_SMG || o.mesh[i] == M_LAUNCHER; f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), gun ? 0 : heat, p.heat * (fall > 0 ? heat : 1), eyesV, gun ? 40.0f : 21.0f, 0)); }
+        for (int i = 0; i < o.n; i++) if (o.mesh[i] == M_DISC) f.inst[vi][M_DISC].push_back(discInst(o.part[i], col)); else { bool gun = isGear(o.mesh[i]);f.inst[vi][o.mesh[i]].push_back(makeInst(o.part[i], V(1, 1, 1), gun ? 0 : heat, p.heat * (fall > 0 ? heat : 1), eyesV, gun ? 40.0f : 21.0f, 0)); }
         if (!vi && eyes >= 1) for (int k = 0; k < 2; k++) {   // lamps bleed into the fog, so they show just before the man does
             vec3 e = vrel(k ? o.eyeR : o.eyeL, v.cam); float L = len(e), face = clampf((-dot(o.eyeFwd, e) / tmax(L, .01f) - .05f) * 1.6f, 0, 1); if (face <= 0) continue; float px = L * v.ty / (H_ * .5f), a = fogCpu(v, L, FOG_EYES) * face; e = e * (1 - .12f / tmax(L, .2f));
             float cr = a * smooth(.5f, 5, L); disc(f.fx[0], v, e, tmax(.026f, px * .85f), 0, ec * cr, cr); /* covers rather than adds, or orange turns yellow and purple turns pink */ disc(f.fx[0], v, e, .055f + L * .0050f, 0, ec * (.55f * a * .42f), 0);
@@ -452,7 +452,7 @@ struct Scene {
                         disc(f.fx[0], v, tail, tmax(.08f, px * 1.6f), 0, V(1.6f, 1.2f, .7f) * e, 0); streak(f.fx[0], tail, tail - vd * (1.1f * fl), tmax(.05f, px * 1.2f), tmax(.01f, px * .3f), V(1.5f, .8f, .3f) * e, V(.8f, .2f, .05f) * (e * .3f)); }
                     if (!vi && g_jungle && d < 60 && f.lights[0].size() < 7) { Light l = { r, 13, V(1.1f, .60f, .24f) }; f.lights[0].push_back(l); }   // canopy: it lights up the bark it passes
                     continue; }
-                Xf m = xfLook(V(0, 0, 0), q.age * 9, q.age * 7); scaleXf(m, .11f); m.t = v.cam + r; f.inst[vi][M_ROCK0].push_back(makeInst(m, V(.35f, .33f, .3f), .9f, 0, 0, 40, 0));
+                Xf m = xfLook(V(0, 0, 0), q.age * 9, q.age * 7); m.t = v.cam + r; f.inst[vi][M_GREN].push_back(makeInst(m, V(1, 1, 1), .9f, 0, 0, 40, 0));
                 if (!vi) disc(f.fx[0], v, r, tmax(.06f, d * v.ty / (H_ * .5f) * 1.2f), 0, playerCol(q.owner) * (1.4f * fogCpu(v, d, 2.5f) * (fmodf(q.age * 10, 1) < .5f ? 1.0f : .4f)), 0); }
             for (size_t i = 0; i < g.gibs.size(); i++) { const Gib& q = g.gibs[i]; vec3 rel = vrel(q.p, v.cam); if (dot(rel, rel) > far_ * far_ || !visible(v, rel, .5f)) continue; gib(f, vi, q, q.p - V(0, smooth(34, 40, q.age) * .3f, 0)); }
 
@@ -553,7 +553,7 @@ struct Scene {
             vec3 o = sw ? (e < .5f ? mix(V(.34f, -.40f, -.56f), V(.12f, -.26f, -.46f), e * 2) : mix(V(.12f, -.26f, -.46f), V(-.22f, -.3f, -.40f), e * 2 - 1)) : V(.34f, -.40f, -.56f);
             o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f;
             Xf G; G.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); G.y = norm(cross(G.z, ref)); G.x = cross(G.y, G.z); G.t = o; Xf Wb = mul(C, G);
-            f.inst[2][M_BAT].push_back(makeInst(Wb, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0));
+            f.inst[2][M_BAT].push_back(makeInst(Wb, GEAR, 0,p.heat, 0, 70, 0));
             for (int k = 0; k < 2; k++) f.inst[2][M_VARM].push_back(makeInst(mul(C, grip(mul(G, V(0, 0, k ? -.05f : -.145f)), d + V(0, 0, .45f), V(k ? .42f : -.20f, -.60f, .30f), k ? 1.0f : -1.0f)), HAND, 1, 0, 0, 60, 0));
             return; }
         if (g_disc) {   // moons: a frisbee held level by its rim. A throw is a backhand: the arm whips out to the right, and the next one comes up from below
@@ -567,15 +567,15 @@ struct Scene {
             vec3 o; bool show = true; if (s > .55f) { float e = (1 - s) / .45f; o = mix(V(.12f, -.12f, -.62f), V(.02f, -.42f, -.48f), e); show = false; } else { float e = 1 - s / .55f; e = e * e * (3 - 2 * e); o = mix(V(.25f, -.62f, -.30f), rest, e); }
             o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f;
             vec3 d = norm(V(-.24f, 1, -.20f)); Xf G; G.z = d * -1.0f; vec3 ref = V(0, 1, 0); G.x = norm(cross(ref, G.z)); G.y = cross(G.z, G.x); G.t = o;
-            if (show) f.inst[2][M_KNIFE].push_back(makeInst(mul(C, G), V(1.6f, 1.6f, 1.6f), 0, 0, 0, 70, 0));
+            if (show) f.inst[2][M_KNIFE].push_back(makeInst(mul(C, G), GEAR, 0, 0, 0, 70, 0));
             f.inst[2][M_VARM].push_back(makeInst(mul(C, grip(mul(G, V(0, 0, -.05f)), d + V(0, 0, .50f), V(.34f, -.62f, .40f), 1)), HAND, 1, 0, 0, 60, 0));
             return; }
-        if (p.weapon == W_PISTOL && !g_rpg && !g_gl) return;   // the pistol is the 2D glock sprite, drawn over the HUD in main.cpp
         float scopeF = aimF * aimF * (3 - 2 * aimF); lagY *= 1 - .85f * scopeF; lagP *= 1 - .85f * scopeF; float kz = 1 - .6f * scopeF;
-        const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = g_rpg || g_gl || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
-        vec3 o = rifle ? mix(V(.200f, -.255f, -.46f), side ? V(.225f, -.215f, -.42f) : V(0, -.128f, -.40f), scopeF) : mix(V(.125f, -.180f, -.52f), V(0, -.0675f, -.43f), scopeF); o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f - sw * .25f - rl * .09f; o.z += p.kickAnim * p.kickAnim * (rifle ? .11f : .075f); o.y += p.kickAnim * p.kickAnim * (rifle || p.weapon == W_MP5 ? .01f : .03f);
-        Xf G = xfLook(o, .03f * (1 - scopeF) * (rifle ? -1.0f : -1.0f) + lagY * .8f + rl * .35f, (rifle ? .015f : .01f) * (1 - scopeF) + p.kickAnim * p.kickAnim * (rifle ? .12f : p.weapon == W_MP5 ? .05f : .42f) * kz - sw * .9f - rl * .25f + lagP * .5f); float roll = rl * .5f + (rifle && p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) * .14f : 0); G.x = rotAxis(G.x, G.z, roll); G.y = rotAxis(G.y, G.z, roll); Xf W = mul(C, G);
-        f.inst[2][g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL].push_back(makeInst(W, V(1.75f, 1.75f, 1.75f), 0, p.heat, 0, 70, 0)); vec3 rh = rifle ? V(.004f, -.075f, .03f) : V(.004f, -.06f, .035f), lh = g_rpg || p.weapon == W_ROCKET ? V(0, .020f, -.44f) : g_gl || p.weapon == W_RAIL ? V(0, .010f, -.46f) : rifle ? V(0, .012f, -.40f) : p.weapon == W_MP5 ? V(0, .020f, -.225f) : V(-.022f, -.075f, .03f); if (rifle && p.boltT > .12f && p.boltT < .7f) rh = mix(rh, V(.085f, .03f, .03f + .07f * sinf((p.boltT - .12f) / .58f * PI)), smooth(.12f, .25f, p.boltT) * (1 - smooth(.58f, .7f, p.boltT))); if (rl > .3f) lh = lh + V(0, -.12f, .22f) * rl;
-        for (int k = 0; k < 2; k++) { vec3 h = mul(G, k ? rh : lh); Xf A = xfLook(h, k ? -.35f : (rifle ? .62f : .55f), k ? .42f : .38f + .45f * rl); /* reloading, the elbow drops, so the end of the sleeve stays out of sight */ f.inst[2][k ? M_VARM : M_VARM2].push_back(makeInst(mul(C, A), HAND, 1, 0, 0, 60, 0)); }
+        const ViewDesc& v = f.view[0]; Xf C = { v.r, v.u, -v.f, cam }; bool rifle = g_rpg || g_gl || g_railgun || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; float sw = p.switchT > .21f ? (0.42f - p.switchT) / .21f : p.switchT / .21f, rl = p.reloadT > 0 ? sinf(PI * clampf(1 - p.reloadT / WPN[p.weapon].reload, 0, 1)) : 0; sw = p.switchT > 0 ? sw : 0; rl = powf(rl, .35f);
+        vec3 o = rifle ? mix(V(.200f, -.255f, -.46f), side ? V(.225f, -.215f, -.42f) : V(0, -.128f, -.40f), scopeF) : mix(p.weapon == W_MP5 ? V(.125f, -.165f, -.46f) : V(.110f, -.140f, -.42f), V(0, -.0675f, -.43f), scopeF); o.x += sinf(bobT) * .012f * bobA - lagY * .25f; o.y += -fabsf(cosf(bobT)) * .014f * bobA + lagP * .2f - sw * .25f - rl * (rifle ? .05f : -.015f); if (!rifle) o.z -= rl * .07f; o.z += p.kickAnim * p.kickAnim * (rifle ? .11f : .075f); o.y += p.kickAnim * p.kickAnim * (rifle || p.weapon == W_MP5 ? .01f : .03f);
+        if (p.weapon == W_RIFLE && p.boltT > .12f && p.boltT < .7f) { float b = sinf((p.boltT - .12f) / .58f * PI) * (1 - scopeF); o = o + V(-.045f, .010f, -.13f) * b; }   // pushed out in front so the hand on the bolt is in view
+        Xf G = xfLook(o, .03f * (1 - scopeF) * (rifle ? -1.0f : -1.0f) + lagY * .8f - rl * (rifle ? .22f : .50f), (rifle ? .015f : .01f) * (1 - scopeF) + p.kickAnim * p.kickAnim * (rifle ? .12f : p.weapon == W_MP5 ? .05f : .42f) * kz - sw * .9f + rl * (rifle ? .08f : .28f) + lagP * .5f); float roll = rl * (rifle ? -.35f : -.45f) + /* reloading, the gun is held up and turned to show its left side and the magazine */ (rifle && p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) * .14f : 0); G.x = rotAxis(G.x, G.z, roll); G.y = rotAxis(G.y, G.z, roll); Xf W = mul(C, G);
+        GunKit k; gunKit(p, W, k, false); for (int i = 0; i < k.n; i++) f.inst[2][k.mesh[i]].push_back(makeInst(k.part[i], GEAR, 0, p.heat, 0, 70, 0));   // the pieces of the gun, then the hands sculpted round them
+        f.inst[2][M_GUNR].push_back(makeInst(k.R, HAND, 1, 0, 0, 60, 0)); f.inst[2][k.support ? M_GUNP : M_GUNL].push_back(makeInst(k.L, HAND, 1, 0, 0, 60, 0));
     }
 };

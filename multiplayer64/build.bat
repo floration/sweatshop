@@ -21,20 +21,25 @@ if exist fonts\mania.ttf del /q fonts\mania.ttf
 for %%n in (normal bold) do if exist fonts\lcd_%%n.ttf if not exist src\font_lcd_%%n.inc powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=[IO.File]::ReadAllBytes((Resolve-Path 'fonts\lcd_%%n.ttf')); $s=New-Object Text.StringBuilder; for($i=0;$i -lt $b.Length;$i++){ [void]$s.Append($b[$i]); [void]$s.Append(','); if($i %% 40 -eq 39){ [void]$s.Append([char]10) } }; [IO.File]::WriteAllText((Join-Path (Get-Location) 'src\font_lcd_%%n.inc'), $s.ToString())"
 if not exist src\font_lcd_normal.inc (echo BUILD FAILED: src\font_lcd_normal.inc missing - put lcd_normal.ttf in fonts\ & exit /b 1)
 if not exist src\font_lcd_bold.inc (echo BUILD FAILED: src\font_lcd_bold.inc missing - put lcd_bold.ttf in fonts\ & exit /b 1)
-rem The pistol is mindfuck-sp's 2D Glock 17 (sprites baked offline from the G17 model); taken from there once and kept here
-if not exist src\glock_sprites.inc if exist ..\mindfuck-sp\src\sprites.inc copy /y ..\mindfuck-sp\src\sprites.inc src\glock_sprites.inc >nul
-if not exist src\glock_sprites.inc (echo BUILD FAILED: src\glock_sprites.inc missing & exit /b 1)
-rem The clay soldier: only resculpted (Blender, headless) when obj\clay.req exists; otherwise the committed src\clay_soldier.inc is used
-if not exist obj\clay.req goto clayok
+if exist src\glock_sprites.inc del /q src\glock_sprites.inc
+rem The clay: only resculpted (Blender, headless) when asked, otherwise the committed src\clay_*.inc are used.
+rem obj\clay.req: the soldier and the weapons. obj\guns.req: only the weapons and the hands that hold them
+if not exist obj\clay.req if not exist obj\guns.req goto clayok
 set "BL="
 for /d %%d in ("%ProgramFiles%\Blender Foundation\Blender *") do if exist "%%d\blender.exe" set "BL=%%d\blender.exe"
-if not defined BL (echo BUILD FAILED: obj\clay.req asks for a new soldier but Blender isn't installed & exit /b 1)
-echo Sculpting the soldier
-"%BL%" -b --python-exit-code 1 -P tools\clay_soldier.py > obj\clay.log 2>&1 || (findstr /c:"Error" /c:"line " /c:"CLAY" obj\clay.log & echo BUILD FAILED: tools\clay_soldier.py, see obj\clay.log & exit /b 1)
-findstr /c:"CLAY" obj\clay.log
-del /q obj\clay.req
+if not defined BL (echo BUILD FAILED: obj\*.req asks for new clay but Blender isn't installed & exit /b 1)
+if exist obj\clay.req call :sculpt clay_soldier || exit /b 1
+call :sculpt clay_weapons || exit /b 1
+del /q obj\clay.req obj\guns.req 2>nul
+goto clayok
+:sculpt
+echo Sculpting: %1
+"%BL%" -b --python-exit-code 1 -P tools\%1.py > obj\%1.log 2>&1 || (findstr /c:"Error" /c:"line " /c:"CLAY" obj\%1.log & echo BUILD FAILED: tools\%1.py, see obj\%1.log & exit /b 1)
+findstr /c:"CLAY" obj\%1.log
+exit /b 0
 :clayok
 if not exist src\clay_soldier.inc (echo BUILD FAILED: src\clay_soldier.inc missing & exit /b 1)
+if not exist src\clay_weapons.inc (echo BUILD FAILED: src\clay_weapons.inc missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -93,6 +98,7 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   ) else if /i "%%m"=="orbit" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode moons --orbitshots --size 800x450 --seconds 20 --shot t_orbit --log t_orbit.log & findstr /c:"validation" obj\t_orbit.log
   ) else if /i "%%m"=="flashes" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode blackout --flashshots --size 800x450 --seconds 60 --shot t_flashes --log t_flashes.log & findstr /c:"validation" obj\t_flashes.log
   ) else if /i "%%m"=="pose" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --posetest --lines 450 --size 800x450 --shot t_pose --log t_pose.log & findstr /c:"validation" obj\t_pose.log
+  ) else if /i "%%m"=="guns" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --posetest --guntest --lines 450 --size 800x450 --shot t_guns --log t_guns.log & findstr /c:"validation" obj\t_guns.log
   ) else if /i "%%m"=="cageend" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode hotbox --cageend --size 800x450 --seconds 26 --shot t_cageend --log t_cageend.log & findstr /c:"validation" /c:"cageend" obj\t_cageend.log
   ) else (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode %%m --size 800x450 --seconds 20 --shotevery 150 --shot t_%%m --log t_%%m.log & findstr /c:"validation" obj\t_%%m.log)
 )

@@ -269,26 +269,6 @@ static void vhsIntro(Ui& u, float e, float D) {
     for (int b = 0; b < 12; b++) { float w = W * .012f, h = H * .014f; Col c = C(0, 0, 0, .035f); u.rect(0, 0, w * (b + 1), H, c); u.rect(W - w * (b + 1), 0, w * (b + 1), H, c); u.rect(0, 0, W, h * (b + 1), c); u.rect(0, H - h * (b + 1), W, h * (b + 1), c); }   // darker toward the edges of the tube
 }
 
-// ------------------------------------------------------------------ the pistol: mindfuck-sp's 2D Glock 17, baked offline from the G17 model
-#include "glock_sprites.inc"
-static void drawGlock(Ui& u, const Player& p, float W, float H) {
-    float sinceShot = G.now - (p.nextFire - WPN[W_PISTOL].interval); bool empty = p.ammo[W_PISTOL] == 0; int an; float t;
-    if (p.switchT > .21f) return;
-    if (p.switchT > 0) { an = HA_P_RAISE; t = (.21f - p.switchT) / .21f * HS_ANIMS[an].count / HS_ANIMS[an].fps; }
-    else if (p.reloadT > 0) { an = HA_P_IDLE; t = 0; }
-    else if (sinceShot >= 0 && sinceShot < HS_ANIMS[HA_P_FIRE].count / HS_ANIMS[HA_P_FIRE].fps) { an = empty ? HA_P_FIRE_LAST : HA_P_FIRE; t = sinceShot; }
-    else { an = empty ? HA_P_EMPTY : HA_P_IDLE; t = 0; }
-    const HSAnim& a = HS_ANIMS[an]; const HSFrame& fr = HS_FRAMES[a.first + tmin(a.count - 1, tmax(0, (int)(t * a.fps)))]; if (fr.w <= 0) return;
-    float s = H / (float)HS_H, ox = W * .5f - HS_W * .5f * s, oy = 0, ai = p.aiming ? 1.0f : 0.0f;
-    ox += (sinf(g_bobT) * 4 * g_bobA - g_lagY * 90) * s - ai * 70 * s; oy += (fabsf(cosf(g_bobT)) * 3 * g_bobA + g_lagP * 70 + 1) * s - ai * 22 * s;
-    float dip = 0; if (p.reloadT > 0) { float r = clampf(1 - p.reloadT / WPN[W_PISTOL].reload, 0, 1), a0 = clampf(r / .22f, 0, 1), a1 = clampf((1 - r) / .22f, 0, 1), e = tmin(a0, a1); dip = e * e * (3 - 2 * e); }
-    oy += dip * 150 * s; ox += dip * 25 * s; float shear = dip * .9f, pivot = 240;
-    float lf = sinceShot >= 0 && sinceShot < .06f ? 1.25f : .82f; Col pc[256];
-    for (int i = 1; i < 256; i++) { u32 c = HS_PAL[i]; pc[i] = C(clampf((c >> 16 & 255) / 255.0f * lf, 0, 1), clampf((c >> 8 & 255) / 255.0f * lf, 0, 1), clampf((c & 255) / 255.0f * lf, 0, 1), 1); }
-    const u8* q = HS_RLE + fr.off;
-    for (int y = 0; y < fr.h; y++) { float y0 = floorf(oy + (fr.y + y) * s), y1 = fr.y + y + 1 >= HS_H ? H : floorf(oy + (fr.y + y + 1) * s); if (y0 >= H) break; int x = 0; float sx = ox + (pivot - (fr.y + y)) * shear * s;
-        while (x < fr.w) { int n = q[0], ci = q[1]; q += 2; if (ci && y1 > y0) { float x0 = floorf(sx + (fr.x + x) * s), x1 = fr.x + x + n >= HS_W && shear == 0 ? W : floorf(sx + (fr.x + x + n) * s); if (x1 > x0) u.rect(x0, y0, x1 - x0, y1 - y0, pc[ci]); } x += n; } }
-}
 // CTF: a green outline round each teammate, drawn over everything so it shows through hills and walls.
 // The body is posed, its parts projected to the screen as fat lines, rasterized into a small mask, and the cells just outside the mask are the outline
 static void ctfOutlines(Ui& u, int k, float W, float H) {
@@ -416,7 +396,6 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
         if (G.statusT > 0) u.textf(cx, H - 40 * k, fade(AMBER, tmin(1.0f, G.statusT)), k, 1, "%s", G.status); return;
     }
     if (p.alive && !spectating && G.rstate != RS_INTRO) {
-        if (md == MODE_MURK && p.weapon == W_PISTOL && !F.scope) drawGlock(u, p, W, H);
         if (md == MODE_POTARK) {
             float r = 9.0f * k; Col c = C(.6f, .95f, 1, .85f); for (int a = 0; a < 24; a++) { float t = a * 2 * PI / 24; u.rect(floorf(cx + cosf(t) * r), floorf(cy + sinf(t) * r), 1, 1, c); } u.rect(cx, cy, 1, 1, c);
             float rl = clampf(1 - p.railT / tmax(.02f, G.railReload()), 0, 1), bw = 50.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? C(.6f, .95f, 1, 1) : BONE);
@@ -540,6 +519,30 @@ static bool posePage(int pg, float tx, float ty) {
     g_bat = g_cage = g_fist = g_disc = false; return true;
 }
 
+// --guntest: the weapons. Each one from both sides, in your own hands (at rest, aimed, fired, being reloaded), then in somebody else's from close up
+static bool gunPage(int pg, float tx, float ty) {
+    F.map = 8; F.noTerrain = false; F.palette = cfg.palette + 10; F.death = 0; g_far = 80; g_fogD = 60; g_fogStart = 10; F.fogStart = 10; g_tilt = 0; g_poseT = 3.3f; vec3 C0 = V(256, G.world.height(256, 256), 256);
+    enum { RIFLE, SMG, PISTOL, REVOLVER, GL, RPG, RAIL, KNIFE, BAT, DISC, FIST, KITS };
+    auto man = [&](int k) { static const int W[KITS] = { W_RIFLE, W_MP5, W_PISTOL, W_REVOLVER, W_RAIL, W_ROCKET, W_RAIL, W_KNIFE, W_PISTOL, W_PISTOL, W_PISTOL }; Player p = G.pl[0]; p.used = p.alive = p.grounded = true; p.pos = C0; p.vel = p.leanV = V(0, 0, 0); p.yaw = p.pitch = 0;
+        p.stanceF = p.phase = p.kickAnim = p.reloadT = p.switchT = p.boltT = p.airF = p.landF = p.guardF = p.heat = 0; p.skiing = p.hooked = p.jet = false; p.fistS = 0; p.weapon = W[k]; for (int w = 0; w < W_COUNT; w++) p.ammo[w] = tmax(1, WPN[w].mag); g_gl = k == GL; g_bat = k == BAT; g_disc = k == DISC; g_fist = k == FIST; return p; };
+    auto look = [&](vec3 from, vec3 to, float zoom) { vec3 d = to - from; buildView(F.view[0], C0 + from, yawOf(V(d.x, 0, d.z)), atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)), 0, tx * zoom, ty * zoom, false); F.view[1] = F.view[0]; };
+    auto mine = [&](const Player& p, float aim = 0) { look(V(0, 1.6f, 0), V(0, 1.5f, -4), 1); S.hands(F, p, F.view[0].cam, 0, 0, 0, 0, aim, false); };
+    auto reload = [&](int k, float r) { Player p = man(k); p.reloadT = WPN[p.weapon].reload * (1 - r); mine(p); };
+    struct Act { int kit; float kick, bolt, rel, aim; bool empty; }; static const Act ACT[] = { { PISTOL, .8f, 0, 0, 0, false }, { PISTOL, 0, 0, 0, 0, true }, { PISTOL, 0, 0, .20f, 0, false }, { PISTOL, 0, 0, .52f, 0, true }, { PISTOL, 0, 0, .67f, 0, true }, { PISTOL, 0, 0, .90f, 0, false }, { PISTOL, 0, 0, 0, 1, false }, { REVOLVER, 0, 0, 0, 1, false },
+        { SMG, 0, 0, 0, 1, false }, { SMG, 0, 0, .20f, 0, false }, { SMG, 0, 0, .55f, 0, false }, { SMG, 0, 0, .75f, 0, false }, { REVOLVER, .5f, 0, 0, 0, false }, { REVOLVER, 0, 0, .28f, 0, false }, { REVOLVER, 0, 0, .55f, 0, false }, { REVOLVER, 0, 0, .86f, 0, false }, { RIFLE, 0, .62f, 0, 0, false }, { RIFLE, 0, .41f, 0, 0, false }, { RIFLE, 0, 0, .40f, 0, false }, { RIFLE, 1, 0, 0, 0, false } };
+    const int NA = (int)(sizeof ACT / sizeof ACT[0]); bool more = true;
+    if (pg < 8) {   // on their own: long guns, short ones, thrown things and hands; from the right, then from the left
+        static const int SET[4][6] = { { M_RIFLE, M_RPG, M_RAIL, M_LAUNCHER, M_BAT, -1 }, { M_PISTOL, M_REVOLVER, M_SMG, M_KNIFE, M_SMAG, M_PMAG }, { M_ROCKET, M_GREN, M_DISC, M_GLOVE, -1, -1 }, { M_HANDR, M_HANDL, M_HANDP, M_GUNR, M_GUNL, M_GUNP } }; int s = pg / 2; float sd = pg & 1 ? 1.0f : -1.0f; const float Z[4] = { .46f, .15f, .38f, .16f };
+        man(RIFLE); look(V(0, 1.5f, 4), V(0, 1.5f, 0), Z[s]);
+        for (int i = 0; i < 6; i++) if (SET[s][i] >= 0) { int m = SET[s][i]; float a = PI * .5f * sd + (s > 1 ? .5f * sd : .25f), c = 4 * Z[s] * tx; Xf X = xfLook(C0 + V(((i % 3) - 1) * c * .62f, 1.5f + (i / 3 ? -.5f : .42f) * 4 * Z[s] * ty, 0), a, 0); if (s == 0) X.t = C0 + V((i & 1 ? .5f : -.5f) * c, 1.5f + (.6f - (i / 2) * .6f) * 4 * Z[s] * ty, 0) + X.z * -.3f; pitchXf(X, m == M_DISC ? .7f : -.12f);
+            auto one = [&](int mm, vec3 d) { Xf Y = X; Y.t = mul(X, d); F.inst[0][mm].push_back(m == M_DISC ? discInst(Y, 1) : m == M_GLOVE ? gloveInst(Y, 0) : makeInst(Y, V(1.25f, 1.25f, 1.25f), 0, 0, 0, 60, 0)); }; one(m, V(0, 0, 0)); if (m == M_PISTOL) { one(M_PSLIDE, V(0, 0, 0)); one(M_PMAG, V(0, 0, 0)); } if (m == M_RIFLE) one(M_BOLT, V(0, .036f, .058f)); if (m == M_REVOLVER) one(M_RCYL, V(0, .030f, -.036f)); if (m == M_SMG) one(M_SMAG, V(0, 0, 0)); } }
+    else if (pg < 8 + KITS) mine(man(pg - 8));
+    else if (pg < 8 + KITS + NA) { const Act& a = ACT[pg - 8 - KITS]; if (a.rel > 0) reload(a.kit, a.rel); else { Player p = man(a.kit); p.kickAnim = a.kick; p.boltT = a.bolt; if (a.empty) p.ammo[p.weapon] = 0; mine(p, a.aim); } }
+    else if (pg < 8 + KITS + NA + KITS * 3) { int q = pg - 8 - KITS - NA; static const vec3 AT[3] = { { .95f, 1.50f, -.80f }, { -.95f, 1.45f, -.85f }, { -.55f, .85f, -1.05f } }; S.body(F, 0, G.world, man(q / 3), 0, 1, 1, -1, q / 3 % 8); look(AT[q % 3], V(0, 1.33f, -.30f), .58f); }   // from the right, the left, and below
+    else more = false;
+    g_gl = g_bat = g_disc = g_fist = false; return more;
+}
+
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); char* sl = strrchr(g_dir, '\\'); if (sl) sl[1] = 0; char lp[MAX_PATH + 32]; int argc = __argc; char** argv = __argv; auto arg = [&](const char* n) { for (int i = 1; i < argc; i++) if (!strcmp(argv[i], n)) return i; return 0; }; auto val = [&](const char* n, const char* d) { int i = arg(n); return i && i + 1 < argc ? (const char*)argv[i + 1] : d; };
     snprintf(lp, sizeof lp, "%s%s", g_dir, val("--log", "multiplayer64.log")); g_log = fopen(lp, "w"); g_quiet = arg("--quiet") != 0; WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); g_rng = (u32)GetTickCount() | 1; G.bal.build();
@@ -575,7 +578,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "multiplayer64"; RegisterClassExA(&wc); RECT r = { 0, 0, ww, wh }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_wnd = CreateWindowExA(0, "multiplayer64", "MULTIPLAYER64", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); const bool hidden = arg("--hidden") != 0;   /* self-test pictures: the window is never shown, and never touches the mouse */ if (hidden) { cfg.fullscreen = 0; g_focus = false; G.cageGod = true; } else ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true);
     if (arg("--lines")) cfg.lines = atoi(val("--lines", "0")); R.init(g_wnd, hi, arg("--validate") != 0, cfg.vsync != 0, cfg.lines); if (!arg("--mute")) A.init(cfg.volume / 100.0f); else { A.ok = false; A.volume = 0; } G.au = &A; G.menuWorld(); snprintf(G.myName, 16, "%s", cfg.name);
-    G.autoplay = arg("--auto") != 0; int maxFrames = atoi(val("--frames", "0")); float maxSecs = (float)atof(val("--seconds", "0")); int shotEvery = atoi(val("--shotevery", "0")); const char* shot = val("--shot", "shot"); const bool poses = arg("--posetest") != 0;
+    G.autoplay = arg("--auto") != 0; int maxFrames = atoi(val("--frames", "0")); float maxSecs = (float)atof(val("--seconds", "0")); int shotEvery = atoi(val("--shotevery", "0")); const char* shot = val("--shot", "shot"); const bool poses = arg("--posetest") != 0, guns = arg("--guntest") != 0;
     int cliMode = -1; { const char* mn = val("--mode", ""); for (int m = 0; m < MODE_COUNT; m++) if (mn[0] && !_stricmp(mn, MODE_NAME[m])) cliMode = m; }   // --mode poplot: only that game, like the menu's level select
     if (arg("--host")) newGame(true, cliMode); else if (arg("--solo")) newGame(false, cliMode); else if (arg("--join")) { snprintf(G.myName, 16, "%s", cfg.name); G.startJoin(val("--join", "127.0.0.1")); }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); int frame = 0; double acc = 0, run = 0; int accN = 0; bool wasActive = G.active;
@@ -643,7 +646,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         g_cubeL = cube ? G.cubeL : 0; g_tilt = md == MODE_SKI ? G.slope : 0; g_billTrees = md == MODE_SKI; g_fogStart = (float)cfg.fogStart;
         F.map = cube ? 2 : G.world.map; F.tilt = g_tilt; F.noTerrain = cube; F.jitter = (float)cfg.jitter; F.fogStart = g_fogStart; F.palette = cfg.palette; F.sky = G.envFlash;
         { float pp[8] = { (float)cfg.pDepth, (float)cfg.pGrad, (float)cfg.pDither, (float)cfg.pCell, cfg.pContrast / 100.0f, cfg.pBright / 100.0f, (float)cfg.pPoster, 0 }; memcpy(F.post, pp, sizeof pp); g_ropeGap = cfg.ropeGap / 100.0f; }
-        g_fogD = (md == MODE_MURK ? T(T_M_FOG) : md == MODE_MOON ? T(T_O_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : md == MODE_TRAIN ? T(T_R_FOG) : md == MODE_LOT ? T(T_L_FOG) : md == MODE_FIST ? T(T_B_FOG) : md == MODE_CAGE ? T(T_C_FOG) : md == MODE_DARK ? 90.0f : md == MODE_JUNGLE ? T(T_J_FOG) : T(T_S_FOG)) *cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER; g_rpg = md == MODE_SKI || md == MODE_JUNGLE; g_bat = md == MODE_TRAIN; g_disc = md == MODE_MOON;
+        g_fogD = (md == MODE_MURK ? T(T_M_FOG) : md == MODE_MOON ? T(T_O_FOG) : cube ? T(T_P_FOG) : md == MODE_TOWER ? T(T_T_FOG) : md == MODE_TRAIN ? T(T_R_FOG) : md == MODE_LOT ? T(T_L_FOG) : md == MODE_FIST ? T(T_B_FOG) : md == MODE_CAGE ? T(T_C_FOG) : md == MODE_DARK ? 90.0f : md == MODE_JUNGLE ? T(T_J_FOG) : T(T_S_FOG)) *cfg.fogPct / 100.0f; g_far = tmax(78.0f, g_fogD * 2.8f + cfg.fogStart); g_gl = md == MODE_TOWER; g_railgun = md == MODE_POTARK; g_rpg = md == MODE_SKI || md == MODE_JUNGLE; g_bat = md == MODE_TRAIN; g_disc = md == MODE_MOON;
         g_lot = G.active && md == MODE_LOT; if (g_lot) F.map = 6;   // poplot: the parking lot
         g_hell = G.active && md == MODE_TOWER; if (g_hell) { F.map = 4; g_hellC = G.towerC; g_hellR = G.towerR; }   // spires is hell
         g_desert = G.active && md == MODE_TRAIN; if (g_desert) { F.map = 5; if (G.my().alive && G.my().grounded) G.shake = tmax(G.shake, .06f); }   // freight: the desert, and the car rumbling under your feet
@@ -658,7 +661,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
         F.mosh = onAir ? 3.0f : 0.0f;                  // the TV station between games (2 + strength; 0..1 is the death datamosh)
 
         // ---- picture
-        if (poses) { if (!posePage(frame / 8, tx, ty)) g_quit = true; }
+        if (poses) { if (!(guns ? gunPage(frame / 8, tx, ty) : posePage(frame / 8, tx, ty))) g_quit = true; }
         else if (G.active && G.rstate != RS_LOBBY) {
             bool dying = !me.alive && me.inRound && me.deadT < DEATHCAM && (G.rstate == RS_PLAY || G.rstate == RS_RESULT);   // first the death cam, moshed, then spectating
             bool spectating = !me.alive && !dying; static vec3 lastCam; static ViewDesc lastV; bool haveV = false;
@@ -726,7 +729,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             A.ski = me.alive && md == MODE_SKI && me.grounded ? clampf(len(me.vel) / 25, 0, 1.2f) * .35f : me.alive && me.skiing && me.grounded ? clampf(len(me.vel) / 18, 0, 1.2f) * .35f : md == MODE_TRAIN ? .22f : 0; A.windK = md == MODE_SKI || md == MODE_TRAIN ? 1.8f : cube || md == MODE_CAGE ? .4f : md == MODE_DARK ? .2f : 1.0f;
         } else {   // title and lobby: a flat snowfield in black fog, all eight making snow angels in a ring, the camera circling slowly overhead
             float t = g_menuT; vec3 C = V(256, 0, 256), cam = C + V(cosf(t * .06f) * 6.5f, 5.2f + sinf(t * .13f) * .6f, sinf(t * .06f) * 6.5f), to = delta(C, cam);
-            F.map = 3; g_bat = g_desert = g_gl = g_rpg = g_hell = g_disc = g_lot = g_fist = g_cage = g_dark = g_jungle = false; F.palette = cfg.palette; g_fogD = 22; g_fogStart = 0; F.fogStart = 0; g_far = 80;
+            F.map = 3; g_bat = g_desert = g_gl = g_railgun = g_rpg =g_hell = g_disc = g_lot = g_fist = g_cage = g_dark = g_jungle = false; F.palette = cfg.palette; g_fogD = 22; g_fogStart = 0; F.fogStart = 0; g_far = 80;
             buildView(F.view[0], cam, yawOf(V(to.x, 0, to.z)), atan2f(to.y, sqrtf(to.x * to.x + to.z * to.z)), 0, tx * .85f, ty * .85f, false); F.view[1] = F.view[0]; S.world(F, G, false, 1); S.snowAngels(F, G.world, C, t); g_black = tmax(0.0f, g_black - dt); F.black = g_black;
             A.breath = 0; A.rain = 0; A.ski = A.statik = 0; A.windK = .6f; G.rainAmt = 0;
             if (G.active && !g_menu) hud(me, 1, true);

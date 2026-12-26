@@ -62,8 +62,8 @@ def rbox(x, y, z, h, rnd):
     q = [np.abs(v) - (h[i] - rnd) for i, v in enumerate((x, y, z))]; return np.sqrt(sum(np.maximum(v, 0) ** 2 for v in q)) + np.minimum(np.maximum(np.maximum(q[0], q[1]), q[2]), 0) - rnd
 
 class Lump:
-    def __init__(s, lo, hi, step=.0045):
-        s.lo, s.step = np.array(lo, float), step; n = np.ceil((np.array(hi, float) - s.lo) / step).astype(int) + 1
+    def __init__(s, lo, hi, step=.0045, wash=1.):      # wash: how far the shading in dents and on edges reaches, smaller for smaller things
+        s.wash = wash; s.lo, s.step = np.array(lo, float), step; n = np.ceil((np.array(hi, float) - s.lo) / step).astype(int) + 1
         s.D = np.full(n, 1, np.float32); s.C = np.zeros((*n, 6), np.float32); s.turned = []      # rims added after the sculpting, see turn()
     # op: add, cut, paint. k: how soft the seam is
     def ap(s, fn, lo, hi, col, k=.012, op='add', M=None):
@@ -124,7 +124,7 @@ class Lump:
         e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles(); v = np.array([q.co[:] for q in e.vertices]); T = np.array([t.vertices[:] for t in e.loop_triangles]); bpy.data.objects.remove(o)
         st = s.step; g = (v - s.lo) / st; N = s.grad(g, 1.8); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
         # wash: dark in every dent and seam, near and far. dry brush: light on whatever sticks out. mottle: badly mixed clay
-        near = 1 - np.clip(sample(s.D, g + N * .018 / st) / .018, 0, 1); far = 1 - np.clip(sample(s.D, g + N * .05 / st) / .05, 0, 1); out = 1 - np.clip(-sample(s.D, g - N * .022 / st) / .022, 0, 1)
+        w = s.wash; near = 1 - np.clip(sample(s.D, g + N * .018 * w / st) / (.018 * w), 0, 1); far = 1 - np.clip(sample(s.D, g + N * .05 * w / st) / (.05 * w), 0, 1); out = 1 - np.clip(-sample(s.D, g - N * .022 * w / st) / (.022 * w), 0, 1)
         shade = (1 - .50 * np.clip(near * 1.6, 0, 1)) * (1 - .45 * np.clip(far * 1.2, 0, 1)) * (1 + .75 * np.clip(out - .10, 0, 1)) * (1 + .09 * np.clip(noise(v, 5, 2), -2, 2))
         # the color of a face is the clay under its middle, so two clays meet at an edge and don't smear
         c = (v[T].mean(1) - s.lo) / st; G = s.grad(c, 1.); c = c - G / np.maximum((G ** 2).sum(1), (.3 * st) ** 2)[:, None] * np.clip(sample(s.D, c), -3 * st, 3 * st)[:, None]; C = sample(s.C, c); C[:, :3] *= (1 + .07 * np.clip(noise(v[T].mean(1), 14, 1), -2, 2))[:, None]
@@ -258,23 +258,23 @@ def sleeves():                                 # first person: the hand at the o
     b.box((.029, -.005, .016), (.0165, .042, .036), G, .012, rnd=.014); b.box((.046, -.002, .004), (.007, .030, .024), PLATE, .004, rnd=.006)
     for i in range(4): y = .029 - .0215 * i; b.tube([(.034, y, -.006), (.026, y, -.036), (-.002, y, -.050), (-.028, y, -.036), (-.031, y, -.008)], [.0140, .0142, .0135, .0130, .0112], G, .0030)
     b.tube([(.018, .030, .034), (-.014, .043, .012), (-.036, .042, -.022)], [.0170, .0150, .0120], G, .006); b.tube([(.024, -.006, .040), (.014, -.010, .075)], [.036, .034], G, .012); sleeve(b, (.014, -.010, .070)); b.bake('VARM', 620, .5)
-    b = Lump((-.12, -.13, -.10), (.11, .09, .47), .0036)       # the other hand, palm up under a barrel
-    b.box((-.002, -.030, .004), (.037, .0155, .044), G, .012, rnd=.014)
-    for i in range(4): z = -.032 + .0215 * i; b.tube([(.022, -.036, z), (.043, -.030, z), (.052, -.004, z), (.040, .020, z)], [.0140, .0140, .0132, .0112], G, .0030)
-    b.tube([(-.024, -.034, .030), (-.046, -.020, .006), (-.047, .012, -.016)], [.0170, .0150, .0118], G, .006); b.tube([(-.002, -.032, .036), (.002, -.024, .080)], [.037, .034], G, .012); sleeve(b, (.004, -.018, .075)); b.bake('VARM2', 620, .5)
-
-bpy.ops.wm.read_factory_settings(use_empty=True)
-for f in (torso, pelvis, head, arms, legs, coat, sleeves): f()
+    # the hands that hold guns are in clay_weapons.py, sculpted around the grip they hold
 
 # ---------------------------------------------------------------- out: positions in 1/10000 m, corner colors come from face color * the shade of its corners
-V_, T_, H_, at = [], [], [], [0, 0]
-for name, v, n, sh, T, C in PARTS:
-    H_.append(f'    {{ M_{name}, {at[0]}, {at[1]}, {len(T)} }},'); at[0] += len(v); at[1] += len(T)
-    V_ += [','.join(map(str, (*np.rint(p * 10000).astype(int), *np.rint(q * 127).astype(int), int(np.clip(s * 128, 8, 255))))) for p, q, s in zip(v, n, sh)]
-    T_ += [','.join(map(str, (*t, *np.clip(np.rint(c[:3] * 255), 0, 255).astype(int), int(np.clip(c[5] * 250, 0, 250)), int(np.clip(c[3] * 100, 0, 100))))) for t, c in zip(T, C)]
-def rows(a, k): return ',\n'.join(','.join(a[i:i + k]) for i in range(0, len(a), k))
-with open(os.path.join(ROOT, 'src', 'clay_soldier.inc'), 'w', newline='\n') as f:
-    f.write('// made by tools/clay_soldier.py, do not edit. Vertices: x y z (1/10000 m), normal, shade (128 = 1). Triangles: three corners, r g b, heat, shine (0..100)\n')
-    f.write('static const short CLAY_V[][7] = {\n' + rows(['{' + a + '}' for a in V_], 8) + '\n};\nstatic const unsigned short CLAY_T[][8] = {\n' + rows(['{' + a + '}' for a in T_], 8) + '\n};\n')
-    f.write('static const int CLAY_PART[][4] = {   // mesh, first vertex, first triangle, triangles\n' + '\n'.join(H_) + '\n};\n')
-print('CLAY WRITTEN', at[0], 'vertices', at[1], 'triangles', flush=True)
+def write(file, pre):                          # everything in PARTS, as src/<file>.inc with arrays called <pre>_V, _T and _PART
+    V_, T_, H_, at = [], [], [], [0, 0]
+    for name, v, n, sh, T, C in PARTS:
+        H_.append(f'    {{ M_{name}, {at[0]}, {at[1]}, {len(T)} }},'); at[0] += len(v); at[1] += len(T)
+        V_ += [','.join(map(str, (*np.rint(p * 10000).astype(int), *np.rint(q * 127).astype(int), int(np.clip(s * 128, 8, 255))))) for p, q, s in zip(v, n, sh)]
+        T_ += [','.join(map(str, (*t, *np.clip(np.rint(c[:3] * 255), 0, 255).astype(int), int(np.clip(c[5] * 250, 0, 255)), int(np.clip(c[3] * 100, 0, 100))))) for t, c in zip(T, C)]
+    def rows(a, k): return ',\n'.join(','.join(a[i:i + k]) for i in range(0, len(a), k))
+    with open(os.path.join(ROOT, 'src', file + '.inc'), 'w', newline='\n') as f:
+        f.write(f'// made by tools/{file}.py, do not edit. Vertices: x y z (1/10000 m), normal, shade (128 = 1). Triangles: three corners, r g b, heat, shine (0..100)\n')
+        f.write(f'static const short {pre}_V[][7] = {{\n' + rows(['{' + a + '}' for a in V_], 8) + f'\n}};\nstatic const unsigned short {pre}_T[][8] = {{\n' + rows(['{' + a + '}' for a in T_], 8) + '\n};\n')
+        f.write(f'static const int {pre}_PART[][4] = {{   // mesh, first vertex, first triangle, triangles\n' + '\n'.join(H_) + '\n};\n')
+    print('CLAY WRITTEN', file, at[0], 'vertices', at[1], 'triangles', flush=True)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+if __name__ == '__main__':                     # clay_weapons.py borrows everything above
+    for f in (torso, pelvis, head, arms, legs, coat, sleeves): f()
+    write('clay_soldier', 'CLAY')

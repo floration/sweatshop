@@ -39,8 +39,8 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            CANOPY     the void rises (1.6 m/s) and swallows the jungle from the bottom up
          Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
-         Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
-         mindfuck-sp's 2D sprite baked from the G17 model, with its fire, lock-back, reload and draw frames),
+         Bolt rifle with a thermal scope, a taped-up clay pistol (17 rounds, about 4-5 shots
+         a second; the slide kicks, locks back when it's empty, and the magazine is really swapped),
          skis and a grapple, as in murk.
          The map is 256 x 256 m (wrapping); slope's loop is 256 m too. The other games keep 512 m.
          Lightning winds up for 4 s; standing near where it's about to land, your screen washes
@@ -164,6 +164,8 @@ All eleven games use the same bodies, ragdolls, gibs and blood (in Infinigib the
 The body is a hazmat soldier sculpted in clay: hood, gas mask with two glowing lenses, filter can, tanks,
 gauntlets, a torn coat tail, about 8,000 triangles, 4,000 of them in the gas mask. He's animated on twos like claymation (twelve poses to a stride):
 walking, running, leaning, jumping, landing, crouching, crawling, breathing, with his hands on what he holds.
+Every weapon is sculpted in the same clay, with hands made to fit it, and what should move does: the rifle's
+bolt, the pistol's slide, the magazines and the revolver's cylinder.
 
 CONTROLS
 --------
@@ -249,7 +251,9 @@ src/fist.inl is PUNCHBOWL, src/cage.inl is HOTBOX, src/dark.inl is BLACKOUT, src
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
-Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
+The weapons and the hands on them come from tools/clay_weapons.py the same way, into src/clay_weapons.inc; obj\guns.req redoes only those.
+Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose),
+guns (every weapon alone, in your hands, being reloaded, and in other people's hands), simcage
 (hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
 simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
 you, spectating, sudden death), sky (moons: the planets and galaxy in all three sets of colours), warn (moons: the frisbee warnings), hud (the text, at full size), orbit (moons: being launched, spectating, sudden death),
