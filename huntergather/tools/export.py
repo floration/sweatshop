@@ -3,7 +3,7 @@
 import bpy, sys, os, math, random, struct
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import styles as st, wii as W, items as I, museum as Mu
+import styles as st, wii as W, items as I, museum as Mu, rooms as Ro
 from styles import C, hexc, hx, mix, sst, fbm, enc, blur, T, R, S, curve
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -362,8 +362,17 @@ def layout():
     for x, y, n, s, a in ((-60, 150, 'isle1', 38, 0), (-10, 210, 'isle2', 30, 20), (90, 170, 'isle1', 34, 40), (150, 120, 'isle2', 40, 0), (-150, 40, 'isle1', 32, 80), (30, -190, 'isle2', 44, 10), (170, -70, 'isle1', 30, 70), (-120, -120, 'isle2', 34, 50)): put(n, x, y, a, s, 0, z=-.6)
     # the museum: the hall at x = 300, then a wing every 40 meters. Never seen together, one walks through a fade
     H = 300.; q = lambda n, x, y, yaw=0: put(n, x, y, yaw, 1, 0, 'hall', z=0); block = lambda x, y, r: PTS.append(('block', x, 0, -y, r)); q('hall', H, 0); q('emblems', H, 0); q('guestbook', H + 3.3, -6.0); wa = math.radians(20); q('workbench', H - 10., -5.2, 20); PTS.append(('work', H - 10., .966, 5.2, wa)); [block(H - 10. + k * math.cos(wa), -5.2 + k * math.sin(wa), .48) for k in (-.72, 0, .72)]; PTS.append(('hall', H, 0, 0, 0)); PTS.append(('guestbook', H + 3.3, 0, 6.0, 0)); block(H + 3.3, -6.0, .45)
-    q('desk', H + 10., -5.2, -20); PTS.append(('desk', H + 10., 0, 5.2, 0)); [block(H + 10. + k * math.cos(wa), -5.2 - k * math.sin(wa), .5) for k in (-.8, 0, .8)]; PTS.append(('middle', H, 0, 2, 0)); block(H, -2, 1.75); [block(H + s * x, y, r) for s in (-1, 1) for x, y, r in ((7.9, 9.2, .4), (6.75, 9.25, .5), (15.8, 13.8, .5), (15.9, -7.6, .5))]
+    q('desk', H + 10., -5.2, -20); PTS.append(('desk', H + 10., 0, 5.2, 0)); [block(H + 10. + k * math.cos(wa), -5.2 - k * math.sin(wa), .5) for k in (-.8, 0, .8)]; PTS.append(('middle', H, 0, 2, 0)); block(H, -2, 1.75); [block(H + s * x, y, r) for s in (-1, 1) for x, y, r in ((7.9, 9.2, .4), (6.75, 9.25, .5), (15.8, 13.8, .5), (15.9, 2.0, .5))]
     for x, y, z, a in Mu.DOORS: PTS.append(('wdoor', H + x, z, -y, math.radians(a)))
+    for x, y, z, a in Mu.RDOORS: PTS.append(('rdoor', H + x, z, -y, math.radians(a)))
+    row = lambda X, x, y, a, l, r: [block(X + x + k * l * math.cos(math.radians(a)), y + k * l * math.sin(math.radians(a)), r) for k in (-1, 0, 1)]
+    for i, n in enumerate(Ro.NAMES):  # the rooms come after the wings
+        X = H + 40 * (len(Mu.NAMES) + i + 1); q('s_' + n, X, 0); q('d_' + n, X, 0)
+        if n == 'office': row(X, 0, .9, 0, .62, .60)
+        if n == 'green': block(X, .9, .72)
+        if n == 'tank': row(X, -2.3, -.2, 0, .6, .28); row(X, 2.3, -.2, 0, .6, .28)
+        if n == 'archive': row(X, 0, .9, 0, .62, .60); block(X + 1.55, .35, .36)
+        if n == 'obs': block(X, .9, .58); row(X, -3.0, 1.95, 52, .55, .42); row(X, 2.95, 1.75, -48, .58, .40); block(X - 2.35, 1.35, .22)
     for i, n in enumerate(Mu.NAMES): X = H + 40 * (i + 1); q('s_' + n, X, 0); q('d_' + n, X, 0); PTS.append(('stand', X, 0, -.9, 0)); block(X, .9, .55)
     for i, p in enumerate(FRUIT): PTS.append(('fruit', p[0], p[2], -p[1], 0))
 
@@ -394,7 +403,7 @@ def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart
         with at(R(turn, 'Y'), S(*k)): f()
     return g
 def icons():
-    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 9; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))]
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 10; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA]
     cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
     for i, (f, pose) in enumerate(cells):
         keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
@@ -415,6 +424,8 @@ def main():
     for n, f in dict(lamp=lamp, fence=fence, reeds1=reeds(1), reeds2=reeds(2), tuft1=tuft(1), tuft2=tuft(2), flowerp=flower('pink', 'gold'), flowerw=flower('white', 'gold'), flowery=flower('gold', 'bark'), flowerb=flower('petalb', 'white'), rock1=rocky(2, 'rock'), rock2=rocky(8, 'rock'), ore=ore, darkore=darkore, crack=crack, hole=hole, ruin=ruin, sign=signpost, bench=bench, stump=stump, plinth=plinth, guestbook=guestbook, workbench=workbench, board=board, sheet=sheet, desk=counterdesk).items(): model(n, f, ao=0 if n in ('tuft1', 'tuft2', 'flowerp', 'flowerw', 'flowery', 'flowerb', 'plinth', 'guestbook', 'workbench', 'board', 'sheet', 'desk', 'bench', 'fence') else 1.2)
     model('hall', Mu.hall, ground=False, ao=0); model('emblems', Mu.emblems, ground=False, ao=.2); model('doors', Mu.doors, ground=False, ao=.3); model('gate_l', Mu.gate_l, ground=False, ao=0); model('gate_r', Mu.gate_r, ground=False, ao=0); model('gatelock', Mu.gatelock, ground=False, ao=0)  # big flat boxes get no ao: their hidden corners would darken whole walls
     for n, (s, d) in zip(Mu.NAMES, Mu.ROOMS): model('s_' + n, s, ground=False, ao=0); flat0(); model('d_' + n, d, n in Mu.LEAFY, ground=False, ao=.7)
+    for n, (s, d) in zip(Ro.NAMES, Ro.ROOMS): model('s_' + n, s, ground=False, ao=0); flat0(); model('d_' + n, d, n == 'green', ground=False, ao=.7)
+    for n, f in dict(sprout=Ro.sprout, shrub=Ro.shrub, slitday=Ro.slit(False), slitnight=Ro.slit(True), scope1=Ro.scope1, scope2=Ro.scope2, skyframe=Ro.skyframe).items(): model(n, f, ground=False, ao=.3 if 'scope' in n else 0)
     model('post', post, ground=False, ao=0); model('lily', lily, ground=False, ao=.3); model('isle1', isle('isle', .16, 2), ground=False, ao=0); model('isle2', isle('isle2', .2, 5), ground=False, ao=0); model('fishshadow', shadowfish, ground=False, ao=0); model('bobber', I.bobber, ground=False, ao=0)
     for n, f in zip(I.NAMES, I.ITEMS): model('i_' + n, f, stand=True, ao=.8)
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
@@ -430,9 +441,15 @@ def main():
     # written with north at the top, the way the game's z runs
     idx = np.arange(NX * NY).reshape(NY, NX)[::-1].ravel(); g = np.zeros(NX * NY, dtype=[('h', '<f4'), ('f', 'i1', 3), ('a', 'u1')]); g['h'] = H[idx]; g['f'] = np.round(np.clip(F[idx], -1, 1) * 127); g['a'] = np.round(np.clip(A[idx], 0, 1) * 255)
     if not KEEP or not os.path.exists(os.path.join(DATA, 'icons.jpg')): textures(); sky(); icons()
-    pics = ['t_' + n for n in FULL + DET] + ['t_leafalpha', 'sky', 'icons', 'iconsa']; o = [struct.pack('<4sI', b'HGP1', len(MODELS))]; vo = io = 0; names = list(MODELS)
+    pics = ['t_' + n for n in FULL + DET] + ['t_leafalpha', 'sky', 'icons', 'iconsa']; o = [struct.pack('<4sI', b'HGP2', len(MODELS))]; vo = io = 0; names = list(MODELS)
     for n in names: m = MODELS[n]; o.append(struct.pack('<16s4I10f', n.encode(), vo, len(m['v']), io, len(m['i']), *[float(q) for q in m['b']])); vo += len(m['v']); io += len(m['i'])
-    o.append(struct.pack('<II', vo, io)); o += [MODELS[n]['v'].tobytes() for n in names] + [MODELS[n]['i'].tobytes() for n in names] + [b'\0' * (io % 2 * 2)]
+    # places and texture places as 16 bit steps inside each model's own box, a third smaller than floats
+    def small(m):
+        v = m['v']; w = np.zeros(len(v), dtype=[('p', '<u2', 3), ('uv', '<u2', 2), ('n', 'i1', 4), ('c', 'u1', 4), ('m', 'u1', 4)]); head = []
+        for k in ('p', 'uv'): a = v[k].astype(np.float64); lo = a.min(0); st = np.maximum((a.max(0) - lo) / 65535, 1e-12); w[k] = np.clip(np.round((a - lo) / st), 0, 65535); head += [*lo, *st]
+        for k in ('n', 'c', 'm'): w[k] = v[k]
+        return struct.pack('<10f', *head), w.tobytes() + b'\0' * (len(v) % 2 * 2)
+    S = [small(MODELS[n]) for n in names]; o.append(struct.pack('<II', vo, io)); o += [s[0] for s in S] + [s[1] for s in S] + [MODELS[n]['i'].tobytes() for n in names] + [b'\0' * (io % 2 * 2)]
     o.append(struct.pack('<IIfff', NX, NY, X0, -(Y0 + (NY - 1) * STEP), STEP) + g.tobytes()); o.append(struct.pack('<I', len(INST)))
     for n, px, py, pz, yaw, s, rad, k in INST: o.append(struct.pack('<I6fI', names.index(n), px, pz, -py, math.radians(yaw), s, rad, k))
     o.append(struct.pack('<I', len(RECT))); o += [struct.pack('<7f', *r) for r in RECT]; o.append(struct.pack('<I', len(PTS))); o += [struct.pack('<16s4f', p[0].encode(), *p[1:]) for p in PTS]; o.append(struct.pack('<I', len(pics)))

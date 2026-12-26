@@ -18,11 +18,16 @@ struct Pack {
     u32 u() { u32 x; memcpy(&x, p, 4); p += 4; return x; }
     float f() { float x; memcpy(&x, p, 4); p += 4; return x; }
     void open() {
-        HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(1), (LPCSTR)RT_RCDATA); if (!r) fatal("The game's data is missing from the exe"); p = (const u8*)LockResource(LoadResource(0, r)); if (memcmp(p, "HGP1", 4)) fatal("The game's data is damaged"); p += 4;
-        nModels = u(); models = (const Model*)p; p += nModels * sizeof(Model); nv = u(); ni = u(); v = (const Vtx*)p; p += nv * sizeof(Vtx); idx = (const u16*)p; p += (ni + ni % 2) * 2;
+        HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(1), (LPCSTR)RT_RCDATA); if (!r) fatal("The game's data is missing from the exe"); p = (const u8*)LockResource(LoadResource(0, r)); if (memcmp(p, "HGP2", 4)) fatal("The game's data is damaged"); p += 4;
+        nModels = u(); models = (const Model*)p; p += nModels * sizeof(Model); nv = u(); ni = u(); unfold(); idx = (const u16*)p; p += (ni + ni % 2) * 2;
         nx = u(); nz = u(); x0 = f(); z0 = f(); step = f(); g = (const GroundPt*)p; p += nx * nz * sizeof(GroundPt); nInst = u(); inst = (const InstDef*)p; p += nInst * sizeof(InstDef); nRect = u(); rect = (const Rect*)p; p += nRect * sizeof(Rect); nPts = u(); pts = (const Pt*)p; p += nPts * sizeof(Pt);
         u32 n = u(); for (u32 i = 0; i < n; i++) { const char* nm = (const char*)p; p += 16; u32 len = u(); pics.push_back({ nm, { p, len } }); p += (len + 3) & ~3u; }
         LOG("pack: %u models, %u vertices, %u things, %u pictures", nModels, nv, nInst, n);
+    }
+    // in the file a vertex is 22 bytes: its place and texture place are 16 bit steps inside the model's own box
+    std::vector<Vtx> all;
+    void unfold() {
+        all.resize(nv); const float* b = (const float*)p; p += nModels * 40; for (u32 i = 0; i < nModels; i++, b += 10) { const Model& m = models[i]; for (u32 k = 0; k < m.vn; k++, p += 22) { u16 q[5]; memcpy(q, p, 10); Vtx& o = all[m.vo + k]; o.x = b[0] + q[0] * b[3]; o.y = b[1] + q[1] * b[4]; o.z = b[2] + q[2] * b[5]; o.u = b[6] + q[3] * b[8]; o.v = b[7] + q[4] * b[9]; memcpy(o.n, p + 10, 4); memcpy(o.c, p + 14, 8); } if (m.vn % 2) p += 2; } v = all.data();
     }
     int model(const char* n) const { for (u32 i = 0; i < nModels; i++) if (!strncmp(models[i].name, n, 16)) return (int)i; fatal("No model called %s", n); return 0; }
     const Pt& pt(const char* n, int k = 0) const { for (u32 i = 0; i < nPts; i++) if (!strncmp(pts[i].name, n, 16) && k-- == 0) return pts[i]; fatal("No place called %s", n); return pts[0]; }

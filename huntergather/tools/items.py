@@ -413,9 +413,54 @@ def meteorite():
                 o = j * .072 + (a % 5) * .008; l = math.sqrt(max(0, .335 ** 2 - o * o)); d = (math.cos(math.radians(a)), math.sin(math.radians(a))); q = (-d[1] * o, d[0] * o)
                 if l > .05: tube([(q[0] - d[0] * l, q[1] - d[1] * l, .013), (q[0] + d[0] * l, q[1] + d[1] * l, .013)], .0085 if j % 2 else .013, C['steel2'] if j % 2 else C['iron'], 5)
 
+def lump():  # something in a coat of clay. The lab can tell what
+    ball((0, 0, .38), (.56, .46, .40), C['dirt2'], 22, .26, 2.4, 31, smooth=False); ball((-.30, -.16, .24), (.26, .24, .20), C['rust'], 16, .26, 3, 4, smooth=False); ball((.32, -.10, .26), (.24, .24, .22), C['dark'], 16, .26, 3, 9, smooth=False)
+    for x, y, z, r in ((.06, -.40, .46, .085), (-.12, -.40, .34, .05), (.17, -.36, .60, .05)): ball((x, y, z), (r, r * .7, r), C['quartz'], 10, .2, 4, 3, smooth=False)
+    ball((.02, -.02, .72), (.20, .18, .08), C['clay'], 14, .2, 3, 12, smooth=False)
+def cut(a, b, n, sq=1.):  # a cut stone in a small brass stand
+    def f():
+        with at(S(1, sq, 1)): lathe([(.30, 0), (.34, 0), (.34, .06), (.26, .10), (.22, .10)], C['coin'], 28)
+        for k in range(4): t = k * pi / 2 + pi / 4; tube(curve([(.28 * math.cos(t), .28 * sq * math.sin(t), .08), (.30 * math.cos(t), .30 * sq * math.sin(t), .28), (.44 * math.cos(t), .44 * sq * math.sin(t), .56), (.47 * math.cos(t), .47 * sq * math.sin(t), .68)], 4), .028, C['coin'], 8)
+        with at(T(0, 0, .10), R(-16, 'X'), S(1, sq, 1), R(180 / n)):
+            P = [(.012, 0), (.30, .30), (.50, .50), (.50, .56), (.40, .70), (.26, .77)]; V = [(r * math.cos((k + (.5 if j % 2 else 0)) * 2 * pi / n), r * math.sin((k + (.5 if j % 2 else 0)) * 2 * pi / n), z) for j, (r, z) in enumerate(P) for k in range(n)]; F = []; col = []
+            for j in range(len(P) - 1):
+                for k in range(n):
+                    k1 = (k + 1) % n; q0, q1 = j * n, j * n + n; tri = [(q0 + k, q0 + k1, q1 + k), (q0 + k1, q1 + k1, q1 + k)] if j % 2 == 0 else [(q0 + k, q0 + k1, q1 + k1), (q0 + k, q1 + k1, q1 + k)]
+                    for m, t in enumerate(tri): F.append(t); g = ((k * 5 + j * 3 + m * 2) % 7) / 6; col.append(a * (1 - g) + b * g)
+            F.append(tuple(range((len(P) - 1) * n, len(P) * n))); col.append(b); st.B.add(V, F, np.array(col), None, False)
+    return f
+def quant(k, l): return C[k] * .62 + C[l] * .38
+def cutamethyst(): cut_('gem', 'gem2', 8)
+def cutemerald(): cut_('emerald', 'emerald2', 6, .80)
+def cutamber(): cut_('amber', 'amber2', 10)
+def cut_(a, b, n, sq=1.):  # only library colors, so every facet keeps its texture
+    global GEMS; f = cut(np.zeros(3), np.ones(3), n, sq); keep = st.B.add
+    def add(V, F, col, *r):
+        if isinstance(col, np.ndarray) and col.ndim == 2 and len(col) == len(F): col = np.array([C[b] if q[0] > .5 else C[a] for q in col])
+        return keep(V, F, col, *r)
+    st.B.add = add
+    try: f()
+    finally: del st.B.add
+# pictures only, for the menus
+def i_chisel():
+    with at(R(40, 'Y')): tube([(0, 0, .05), (0, 0, .62)], [.085, .10], C['polew'], 14); lathe([(.105, .60), (.115, .64), (.09, .70), (.01, .71)], C['steel2'], 18); tube([(0, 0, .06), (0, 0, -.38)], [.05, .045], C['steel'], 10); prism([(-.05, -.36), (.05, -.36), (.12, -.66), (-.12, -.66)], .05, C['steel'])
+def i_glue():
+    lathe([(.01, 0), (.34, 0), (.44, .30), (.38, .60), (.41, .64), (.35, .62), (.01, .50)], C['redb'], 30); ball((0, 0, .56), (.34, .34, .06), C['quartz'], 20); tube([(.05, 0, .5), (.36, 0, 1.15)], .045, C['polew'], 10); box((0, -.42, .30), (.36, .03, .22), C['quartz'])
+def i_polish():
+    lathe([(.01, 0), (.52, 0), (.54, .04), (.54, .20), (.01, .20)], C['gold'], 34); lathe([(.50, .20), (.50, .26), (.01, .28)], C['cocow'], 30)
+    with at(T(.16, -.05, .34), R(20)): ball((0, 0, 0), (.42, .26, .12), C['mack'], 22, .16, 4, 2); ball((.26, .12, .10), (.20, .16, .12), C['mack'], 16, .2, 4, 8)
+def i_scope():
+    with at(T(0, 0, .75), R(35, 'Y')): lathe([(.01, -.70), (.07, -.70), (.07, -.50), (.11, -.46), (.11, -.20), (.15, -.16), (.16, .48), (.20, .50), (.20, .72), (.17, .72), (.01, .66)], C['gold'], 28); lathe([(.162, -.10), (.18, -.08), (.18, .0), (.162, .02)], C['copper'], 28)
+    for a in (0, 2.1, 4.2): tube([(0, 0, .62), (.38 * math.cos(a), .38 * math.sin(a), -.05)], .035, C['polew'], 8)
+def i_flask():
+    lathe([(.01, 0), (.48, 0), (.52, .06), (.16, .66), (.15, .98), (.21, 1.0), (.21, 1.05), (.13, 1.05)], C['glass'], 30); lathe([(.485, .05), (.525, .08), (.30, .44), (.01, .44)], C['emerald2'], 30); [ball((x, -.36, z), .04, C['cocow'], 10) for x, z in ((-.1, .2), (.12, .30), (.02, .12))]
+def i_letter():
+    with at(T(0, 0, .5), R(-12, 'Y')): box((0, 0, 0), (1.3, .08, .86), C['cocow']); tube([(-.62, -.06, .40), (0, -.06, -.06), (.62, -.06, .40)], .025, C['bone2'], 6); ball((0, -.07, -.05), (.14, .05, .14), C['redb'], 16)
+EXTRA = [i_chisel, i_glue, i_polish, i_scope, i_flask, i_letter]
+
 ITEMS = [riverstone, iron, copper, amethyst, gold, emerald, apple, pear, mushroom, pinecone, sunflower, coconut, scallop, starfish, conch, morpho, brimstone, stag, dragonfly, ladybug, scarab, perch, koi, clownfish, puffer, mackerel, ammonite, trilobite, tooth, pot, coin, mask, antler, watch, painting, microscope, potato,
-         tulip, eggshell, strawberry, firefly, pumpkin, salmon, holly, mitten, lunamoth, wintermoth, eel, bottle, amber, snail, meteorite]
-NAMES = 'riverstone iron copper amethyst gold emerald apple pear mushroom pinecone sunflower coconut scallop starfish conch morpho brimstone stag dragonfly ladybug scarab perch koi clownfish puffer mackerel ammonite trilobite tooth pot coin mask antler watch painting microscope potato tulip eggshell strawberry firefly pumpkin salmon holly mitten lunamoth wintermoth eel bottle amber snail meteorite'.split()
+         tulip, eggshell, strawberry, firefly, pumpkin, salmon, holly, mitten, lunamoth, wintermoth, eel, bottle, amber, snail, meteorite, lump, cutamethyst, cutemerald, cutamber]
+NAMES = 'riverstone iron copper amethyst gold emerald apple pear mushroom pinecone sunflower coconut scallop starfish conch morpho brimstone stag dragonfly ladybug scarab perch koi clownfish puffer mackerel ammonite trilobite tooth pot coin mask antler watch painting microscope potato tulip eggshell strawberry firefly pumpkin salmon holly mitten lunamoth wintermoth eel bottle amber snail meteorite lump cutamethyst cutemerald cutamber'.split()
 FLAT = dict(morpho=(180, 58), brimstone=(180, 58), dragonfly=(180, 52), starfish=(0, 64), stag=(28, 14), ladybug=(28, 10), scarab=(28, 10), trilobite=(0, 58), firefly=(150, 16), lunamoth=(180, 58), wintermoth=(180, 58), eggshell=(0, 18))  # how things that lie flat are shown: turn, tilt
 
 # ------------------------------------------------------------------ tools: the pole runs along -y through the fist at the origin

@@ -4,7 +4,7 @@ void starsAt(float x, float y, float s, float n, int of = 5) {
     for (int i = 0; i < of; i++) { const float k = clampf(n - i, 0, 1), sx = x + i * s; ui.icon(IC_STAR, sx, y, s, 0.9f, 1, 0xc6d6de); if (k > 0.01f) ui.quad(sx, y, sx + s * k, y + s, px + 0.0005f, py + 0.0006f, px + 0.0005f + 0.124f * k, py + 1 / IC_ROWS - 0.0006f, col(0xffffff), 0, 0, 0, 2); }
 }
 // the corner of a cell: a brush for clean, a star for restored
-void stateDot(int slot, float x, float y, float s) { const int it = bag[slot]; if (!qual[it] || have(it) != 1) return; const float k = s * 0.26f; ui.icon(qual[it] == 2 ? IC_STAR : IC_BRUSH, x + 4, y + s - k - 4, k); }
+void stateDot(int slot, float x, float y, float s) { const int it = bag[slot]; if (!qual[it] || have(it) != 1) return; const float k = s * 0.26f; ui.icon(qual[it] >= 2 ? IC_STAR : IC_BRUSH, x + 4, y + s - k - 4, k); }
 static std::string lower(const char* s) { std::string t = s; t[0] = (char)(t[0] | 32); return t; }
 void moneyAt(float right, float y) { std::string m = cash((int)(shownMoney + 0.5f)); const float mw = ui.f->width(m.c_str(), 22); ui.icon(IC_COIN, right - 46 - mw, y + 18, 40); ui.text(m.c_str(), right, y + 47, 22, col(INK), 1, 0.03f); }
 
@@ -14,7 +14,7 @@ void guestBook() {
     for (int i = 0; i < WINGS; i++) {
         const float ry = y + 98 + i * 41.5f, ty = ry + 24.5f; const int it = piece[i], sc = wingScore(i); ui.box(x + 24, ry, w - 48, 37, 12, col(i % 2 ? 0xffffff : 0xe6f1f7)); ui.box(x + 38, ry + 11, 15, 15, 7.5f, col(WING[i].color)); ui.text(WING[i].name, x + 64, ty, 17, col(INK), 0, 0.03f);
         if (it < 0) { ui.text(isOpen[i] ? "Nothing on display yet" : "Still closed", x + 212, ty, 16, col(INK2)); ui.text("0", x + w - 40, ty, 17, col(INK2), 1); continue; }
-        ui.icon(it, x + 170, ry + 2, 33); ui.text(ITEM[it].name, x + 212, ty, 16, col(INK)); ui.text(STATE[qual[it]], x + 520, ty, 16, col(qual[it] == 2 ? GREENB : qual[it] ? SKYB : INK2), 0, 0.03f); starsAt(x + 648, ry + 6, 25, (float)photo[it], 3); sunMark(x + 728, ry + 5, 27, photo[it] && light[it]); snprintf(b, sizeof b, "%d", sc); ui.text(b, x + w - 40, ty, 17, col(sc == 100 ? GREENB : INK), 1, 0.04f);
+        ui.icon(it, x + 170, ry + 2, 33); ui.text(ITEM[it].name, x + 212, ty, 16, col(INK)); ui.text(STATE[qual[it]], x + 520, ty, 16, col(qual[it] >= 2 ? GREENB : qual[it] ? SKYB : INK2), 0, 0.03f); starsAt(x + 648, ry + 6, 25, (float)photo[wild(it)], 3); sunMark(x + 728, ry + 5, 27, photo[wild(it)] && light[wild(it)]); snprintf(b, sizeof b, "%d", sc); ui.text(b, x + w - 40, ty, 17, col(sc == 100 ? GREENB : INK), 1, 0.04f);
     }
     ui.text("40 points for a piece, up to 30 for its condition. Its photo: 8 for each star, 6 more for the right light.", x + 32, y + h - 34, 16, col(INK2));
 }
@@ -23,7 +23,7 @@ void bench() {
     const float w = 870, h = 560, x = scrW / 2 - w / 2, y = 360 - h / 2, s = 82; ui.panel(x, y, w, h, 28); ui.text("Workbench", x + 32, y + 50, 28, col(INK), 0, 0.04f); if (closer(x + w - 58, y + 18)) return; ui.text("Pick something to brush the dirt off. Clean pieces count for more and sell for more.", x + 32, y + 84, 17, col(INK2));
     int k = 0, f = -1; for (int i = 0; i < ITEMS; i++) {
         if (!have(i)) continue; const float cx = x + 32 + (k % 9) * (s + 8), cy_ = y + 104 + (k / 9) * (s + 8); k++; const bool pick = ui.zone(1000 + i, cx, cy_, s, s); if (ui.on(1000 + i)) f = i; cell(1000 + i, i, cx, cy_, s, qual[i] > 0, qual[i] ? 0.55f : 1.0f); if (onShow(i)) ui.icon(IC_MUSEUM, cx + 3, cy_ + s - 26, 23);
-        if (pick && !qual[i]) { startClean(i); return; } if (pick) { toast(qual[i] == 2 ? "Restored. It does not get any better" : "Already clean. Somebody in town can restore it", i); play(S_NO); }
+        if (pick && !qual[i]) { startClean(i); return; } if (pick) { toast(qual[i] == 3 ? "Perfect. It does not get any better" : qual[i] == 2 ? "Already restored" : "Already clean. Somebody in town can restore it", i); play(S_NO); }
     }
     if (!k) ui.text("Nothing to clean. Bring something back in your bag.", x + 32, y + 150, 19, col(INK2)); if (f < 0) return;
     std::string t = std::string(STATE[qual[f]]) + ". Sells for " + cash(ITEM[f].value) + " as found, " + cash((int)(ITEM[f].value * STATE_PRICE[1] + 0.5f)) + " clean, " + cash((int)(ITEM[f].value * STATE_PRICE[2] + 0.5f)) + " restored"; ui.text(ITEM[f].name, x + 32, y + h - 56, 22, col(INK), 0, 0.04f); ui.text(t.c_str(), x + 32, y + h - 28, 17, col(INK2));

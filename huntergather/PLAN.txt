@@ -36,15 +36,16 @@ RULES THAT DO NOT CHANGE
 [ ] Rating counts how full a wing is, not only its best piece
 
 4. ROOMS WITH THEIR OWN GAME
-[ ] Observatory above the Science wing: set up a telescope, point it, and
+[x] Observatory above the Science wing: set up a telescope, point it, and
     collect pictures of planets, nebulae and comets. Needs night and clear sky
-[ ] Science lab: find out what an unknown find is, date fossils, cut stones
-[ ] Restoration office: more tools for the bench (chisel for fossils, glue for
+[x] Science lab: find out what an unknown find is, date fossils, cut stones
+[x] Restoration office: more tools for the bench (chisel for fossils, glue for
     pots, polish for metal), each one upgraded on its own
 [x] A big open entrance hall on two floors, and at the top of its stairs a big
     locked gate, opened once four wings are open. Art, Science and Oddities are
     behind it, and later rooms can go there too
-[ ] More rooms, unlocked by rating: greenhouse, aquarium, archive
+[x] More rooms, unlocked by rating: greenhouse (2 stars), aquarium (3),
+    archive (4)
 
 5. A BIGGER WORLD
 [ ] Bigger places: desert, jungle, snow, a volcano, a city with a flea market

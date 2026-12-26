@@ -187,7 +187,7 @@ struct Renderer {
     void things(VkCommandBuffer c, const FrameDesc& f, bool sh) {
         const float tx = f.ty * W / H, kx = sqrtf(1 + tx * tx), ky = sqrtf(1 + f.ty * f.ty); VkDeviceSize zero = 0; vkCmdBindVertexBuffers(c, 0, 1, &vb.b, &zero); vkCmdBindIndexBuffer(c, ib.b, 0, VK_INDEX_TYPE_UINT16); if (!sh) drawn = 0;
         for (const DrawCmd& d : f.draws) { const Model& m = pk->models[d.model]; vec3 p = mPt(d.m, V(m.c[0], m.c[1], m.c[2])); float s = tmax(len(d.m.x), tmax(len(d.m.y), len(d.m.z))), R = m.r * s;
-            if (sh) { vec3 q = p - smid; if (fabsf(dot(q, sa)) > SH_HALF + R || fabsf(dot(q, sb)) > SH_HALF + R || R > 28) continue; } else { vec3 q = p - f.cam; float w = dot(q, f.f); if (w < -R || fabsf(dot(q, f.r)) > w * tx + R * kx || fabsf(dot(q, f.u)) > w * f.ty + R * ky || (R < 0.6f && w > 55)) continue; drawn++; }
+            if (sh) { if (d.fade > 99) continue; /* shards are only cut out when they are drawn */ vec3 q = p - smid; if (fabsf(dot(q, sa)) > SH_HALF + R || fabsf(dot(q, sb)) > SH_HALF + R || R > 28) continue; } else { vec3 q = p - f.cam; float w = dot(q, f.f); if (w < -R || fabsf(dot(q, f.r)) > w * tx + R * kx || fabsf(dot(q, f.u)) > w * f.ty + R * ky || (R < 0.6f && w > 55)) continue; drawn++; }
             const float k[16] = { d.m.x.x, d.m.y.x, d.m.z.x, d.m.t.x, d.m.x.y, d.m.y.y, d.m.z.y, d.m.t.y, d.m.x.z, d.m.y.z, d.m.z.z, d.m.t.z, d.glow, d.shake, d.wing, d.fade }; vkCmdPushConstants(c, pl, VF, 0, 64, k); vkCmdDrawIndexed(c, m.in, 1, m.io, m.vo, 0); }
     }
     void draw(const FrameDesc& f) {

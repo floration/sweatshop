@@ -4,7 +4,7 @@
 
 struct Col { float r, g, b, a; };
 static inline Col col(u32 rgb, float a = 1) { return { (rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f, a }; }
-static const float IC_ROWS = 9;      // rows of 8 icons, see tools\export.py
+static const float IC_ROWS = 10;     // rows of 8 icons, see tools\export.py
 static const u32 INK = 0x2f4757, INK2 = 0x6d8796, SKYB = 0x3fa9dc, PANEL = 0xf7fbfd, SOFT = 0xdcebf3, GREENB = 0x4fb06a, GOLDB = 0xe0a42c, REDB = 0xd9564a;
 
 struct Ui {
@@ -17,6 +17,11 @@ struct Ui {
     void pill(float x, float y, float w, float h, u32 c = PANEL, float a = 0.96f) { shade(x, y, w, h, h / 2, 0.24f * a); box(x, y, w, h, h / 2, col(c, a), c == PANEL ? 0 : 4); }
     void icon(int n, float x, float y, float s, float a = 1, float flat = 0, u32 c = 0x9fb6c2) { const float px = (n % 8) / 8.0f, py = (n / 8) / IC_ROWS, e = 0.5f / 1024, g = 0.5f / (128 * IC_ROWS); Col q = col(c, a); quad(x, y, x + s, y + s, px + e, py + g, px + 0.125f - e, py + 1 / IC_ROWS - g, q, flat, 0, 0, 2); }
     void photo(int n, float x, float y, float w, float a = 1) { quad(x, y, x + w, y + w * 0.75f, 0, 0, 1, 1, col(0xffffff, a), (float)n, 0, 0, 6); }      // 4 wide, 3 high
+    void sky(int id, float x, float y, float r, float blur, float a) { quad(x - r * 1.28f, y - r * 1.28f, x + r * 1.28f, y + r * 1.28f, -1.28f, 1.28f, 1.28f, -1.28f, col(0xffffff, a), (float)id, blur, 0, 7); }      // something in the sky around x, y; it gives its own light
+    void skyPhoto(int id, float x, float y, float w, float blur, float a = 1) { quad(x, y, x + w, y + w * 0.75f, -1, 0.75f, 1, -0.75f, col(0xffffff, a), (float)id, blur, 0, 10); }
+    void glow(float x, float y, float r, Col c, float ring = 0) { quad(x - r, y - r, x + r, y + r, -1, -1, 1, 1, c, ring, 0, 0, 9); }
+    void porthole(float x, float y, float r, Col c) { quad(0, 0, W, 720, -x, -y, W - x, 720 - y, c, r, 0, 0, 8); }      // everything outside of a circle
+    void tri(float x0, float y0, float x1, float y1, float x2, float y2, Col c) { const float P[3][2] = { { x0, y0 }, { x1, y1 }, { x2, y2 } }; for (auto& p : P) v->push_back({ p[0], p[1], 0, 0, c.r, c.g, c.b, c.a, { 9999, 9999, 0, 0 } }); }
     // size: capitals are 0.7 of it. y is the baseline. align 0 left, 0.5 middle, 1 right
     float text(const char* s, float x, float y, float size, Col c, float align = 0, float bold = 0) {
         const float k = size / 10, w = f->width(s, size); x -= w * align; for (; *s; s++) { int i = *s - 32; if (i < 0 || i > 94) continue; if (i) { float px = (float)(i % Font::COLS * Font::CELL), py = (float)(i / Font::COLS * Font::CELL), x0 = x - Font::PAD * k, y0 = y - (Font::EM - Font::DESC) * k, e = Font::EM * k; quad(x0, y0, x0 + e, y0 + e, (px + 0.5f) / Font::W, (py + 0.5f) / Font::H, (px + Font::CELL - 0.5f) / Font::W, (py + Font::CELL - 0.5f) / Font::H, c, bold, 0, 0, 1); } x += f->adv[i] * k; } return w;

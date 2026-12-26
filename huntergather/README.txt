@@ -20,7 +20,7 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
 
 Each tool has one better version, which gets at things the first one can't.
 The rowboat takes you to an island with finds of its own. There are 52 things to
-find.
+find, three stones to cut and 16 things in the sky.
 
 DAYS, WEATHER AND SEASONS
 A day takes 24 real minutes, a season three days. The time stands still in the
@@ -70,6 +70,30 @@ the hall lists what is still missing.
              right. The photo stands next to the piece in its wing. Fish come up while you look through the
              camera, and nothing runs away from it.
 
+ROOMS WITH THEIR OWN GAME
+  Observatory   Up the spiral stairs in the Science wing. A telescope costs $400,
+                the big one $2400. On clear nights: pick something in the star
+                log, follow the arrow, zoom until it fills the frame, focus, and
+                hold still while the picture is taken. With the small telescope
+                the sky drifts, so keep following it. 16 things to photograph,
+                up to three stars each; the pictures hang on the wall
+  Science lab   The blue door in the Science wing, $600. Find out what an unknown
+                find is (test it, then name it), date fossils by laying a line
+                through the dots that belong together, and cut stones by
+                stopping the needle in time. All of it makes things sell for more
+  Restoration   A door in the hall, $400. Three tools, each with three levels of
+  office        its own: a chisel for fossils, glue for pots, bottles and shells,
+                and polish for metal. Without a mistake a piece becomes perfect
+                and sells for a lot more
+  Greenhouse    From 2 stars, free. Plant one, water it, get up to three back
+  Aquarium      From 3 stars, free. Keep sea life, feed it, and pairs have young
+  Archive       From 4 stars, free. One old letter a day says where something is
+                buried: so many steps from a place. A compass helps
+
+Unknown finds are lumps that turn up now and then while digging and mining.
+"Look at all 11 wings" on the title screen has all the rooms open, on a clear
+evening, to try them without playing up to them.
+
 PEOPLE WHO KNOW THINGS
 You never have to talk to anybody, but it pays off. Each of them buys things from
 their own field for 25% more than the stall, restores them, and tells you where
@@ -100,6 +124,12 @@ CONTROLS
   Zoom              mouse wheel               LB RB
   Put it away       right click, E or Esc     B
 
+  At the telescope
+  Look around       drag left mouse           left stick
+  Zoom              mouse wheel               LB RB
+  Focus             Q R, or drag the slider   right stick
+  Take the picture  Enter                     A
+
 Walk into the museum door to go in. The game saves by itself, into
 huntergather.sav next to the exe, and keeps your photos in the photos folder
 there. Delete both, or pick New game, to start over.
@@ -109,8 +139,7 @@ sharp around the curator, soft in front and behind. Pause has a button for
 strong, soft or off.
 
 NOT IN YET
-The observatory and the lab, more than one piece in a wing, living animals,
-vehicles, the metal detector and more places. PLAN.txt has all of it, in the
+More than one piece in a wing, living animals, vehicles, the metal detector and more places. PLAN.txt has all of it, in the
 order it is meant to be built.
 
 BUILDING
@@ -122,17 +151,21 @@ compiled again; otherwise the committed ones in src\spv are used.
   src\        the game. items.h has every find and price, game.h the rules,
               view.inc the camera, poses and menus, menus.inc the workbench,
               viewfinder, guest book and villagers, times.inc the clock, weather
-              and seasons, tests.h the self-test
+              and seasons, rooms.inc the six rooms, craft.inc what one does in
+              the lab and the office, sky.h and scope.inc the sky and the
+              telescope, tests.h and roomtests.h the self-test
   shaders\    GLSL
   data\       pack.bin: models, the island, textures, icons. Goes into the exe
   tools\      Python for Blender 5.3 that makes data\pack.bin (export.py,
-              items.py for the finds, museum.py for the hall and the wings)
+              items.py for the finds, museum.py for the hall and the wings,
+              rooms.py for the other rooms)
   styles\     the art style pictures the look was picked from
 
 Models or the map changed? Write "all" into export.req (or "keep" to leave the
 textures and icons as they are) and run build.bat.
 Self-test: put an empty file called autotest into obj\ and run build.bat. It
-plays through the rules and saves pictures in test_results\.
+plays through the rules and saves pictures in test_results\. With the word
+"rooms" in it, only the pictures of the six rooms are taken.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 over a hundred saves in different ways and writes how long everything took and
 what each tool earns into test_results\log.txt. Takes two to three minutes.

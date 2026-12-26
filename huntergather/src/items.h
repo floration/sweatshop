@@ -4,7 +4,8 @@
 
 enum How { H_HAND, H_NET, H_ROD, H_SHOVEL, H_PICK };
 enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ANTLER, WATCH, PAINTING, MICROSCOPE, POTATO,
-    TULIP, EGGSHELL, STRAWBERRY, FIREFLY, PUMPKIN, SALMON, HOLLY, MITTEN, LUNAMOTH, WINTERMOTH, EEL, BOTTLE, AMBER, SNAIL, METEORITE, ITEMS };      // saves count on this order: new ones go to the end
+    TULIP, EGGSHELL, STRAWBERRY, FIREFLY, PUMPKIN, SALMON, HOLLY, MITTEN, LUNAMOTH, WINTERMOTH, EEL, BOTTLE, AMBER, SNAIL, METEORITE,
+    LUMP, CUTAMETHYST, CUTEMERALD, CUTAMBER, ITEMS };      // saves count on this order: new ones go to the end
 // size: the longest side in meters when it lies in the world. turn, tilt: how it is shown on a plinth, in degrees
 struct ItemDef { const char *key, *name, *line, *where; int value; How how; float size, turn, tilt; };
 static const ItemDef ITEM[ITEMS] = {
@@ -60,7 +61,14 @@ static const ItemDef ITEM[ITEMS] = {
     { "amber", "Amber", "Tree sap with a gnat in it that had other plans, forty million years ago.", "Beaches", 90, H_HAND, 0.28f, 0, 0 },
     { "snail", "Garden Snail", "Carries its house, and is never late, because nobody expects it.", "In the grass", 24, H_HAND, 0.30f, 0, 0 },
     { "meteorite", "Meteorite", "Cut open, it shows a pattern that takes a million years of cooling.", "Meadows, seldom", 160, H_HAND, 0.40f, 0, 0 },
+    { "lump", "Unknown Find", "Something in a thick coat of clay. It could be anything, which is the best part.", "Now and then when digging or mining. The science lab can tell what it is", 25, H_HAND, 0.38f, 0, 0 },
+    { "cutamethyst", "Cut Amethyst", "The same stone as before, only now it has opinions about light.", "Cut one in the science lab", 130, H_HAND, 0.30f, 0, 0 },
+    { "cutemerald", "Cut Emerald", "Half of it ended up as dust on the table. The better half did not.", "Cut one in the science lab", 380, H_HAND, 0.30f, 0, 0 },
+    { "cutamber", "Cut Amber", "Forty million years old and never looked better.", "Cut one in the science lab", 165, H_HAND, 0.30f, 0, 0 },
 };
+// stones that were cut in the lab show the photo of the rough one
+static inline int wild(int i) { return i == CUTAMETHYST ? AMETHYST : i == CUTEMERALD ? EMERALD : i == CUTAMBER ? AMBER : i; }
+static inline int cutOf(int i) { return i == AMETHYST ? CUTAMETHYST : i == EMERALD ? CUTEMERALD : i == AMBER ? CUTAMBER : -1; }
 
 // When something is around. Things without an entry are there at any hour, all year, in any weather.
 enum { SPRING = 1, SUMMER = 2, AUTUMN = 4, WINTER = 8, WARM = 7, ALL_YEAR = 15 }; enum { ANY_SKY, IN_RAIN, CLEAR_SKY, AFTER_STORM }; enum { LOW_SUN, MOONLIGHT, RAINLIGHT };
@@ -98,14 +106,14 @@ static inline int wingOf(int i) {
     case SCALLOP: case STARFISH: case CONCH: case PERCH: case KOI: case CLOWNFISH: case PUFFER: case MACKEREL: case SALMON: case EEL: return W_SEA;
     case APPLE: case PEAR: case MUSHROOM: case PINECONE: case SUNFLOWER: case COCONUT: case TULIP: case STRAWBERRY: case PUMPKIN: case HOLLY: return W_PLANTS;
     case EGGSHELL: case SNAIL: return W_ANIMALS; case BOTTLE: return W_HISTORY; case METEORITE: return W_SCIENCE; case MITTEN: return W_ODD;
-    case AMMONITE: case TRILOBITE: case TOOTH: case AMBER: return W_FOSSILS; case RIVERSTONE: case IRON: case COPPER: case AMETHYST: case GOLD: case EMERALD: return W_ROCKS;
+    case AMMONITE: case TRILOBITE: case TOOTH: case AMBER: case CUTAMBER: return W_FOSSILS; case RIVERSTONE: case IRON: case COPPER: case AMETHYST: case GOLD: case EMERALD: case CUTAMETHYST: case CUTEMERALD: return W_ROCKS;
     case POT: case COIN: case MASK: return W_ARTIFACTS; case ANTLER: return W_ANIMALS; case WATCH: return W_HISTORY; case PAINTING: return W_ART; case MICROSCOPE: return W_SCIENCE; default: return W_ODD; }
 }
 // the piece each wing gets in the test museum
 static const int SAMPLE[WINGS] = { MORPHO, KOI, ANTLER, SUNFLOWER, AMMONITE, AMETHYST, MASK, WATCH, PAINTING, MICROSCOPE, POTATO };
 
 enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, T_CAM, TOOLS };
-enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 10, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR };      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
+enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 10, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER };      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
 struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the brushes for the workbench
 static const Ware WARE[] = {
     { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
@@ -117,8 +125,9 @@ static const int WARES = sizeof WARE / sizeof WARE[0], W_BOAT = WARES - 1;
 static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" }, { "h_cam", "h_cam2" } };
 
 // How good a piece is: as found, cleaned at the workbench, restored by somebody who knows how. Better ones sell for more and count for more.
-static const char* STATE[3] = { "As found", "Cleaned", "Restored" };
-static const float STATE_PRICE[3] = { 1.0f, 1.35f, 1.9f };
+// Perfect is only for work done by hand in the office or the lab without a mistake: it sells for more, but in the museum it counts like restored.
+static const char* STATE[4] = { "As found", "Cleaned", "Restored", "Perfect" };
+static const float STATE_PRICE[4] = { 1.0f, 1.35f, 1.9f, 2.4f };
 static inline int restorePrice(int i) { return 5 + (int)(ITEM[i].value * 0.4f); }
 // The people in town who know about one kind of thing. Nobody has to talk to them. x, z: about where they stand, yaw: where they look
 struct SpecDef { const char *name, *hello, *work; int who; u32 wings; float x, z, yaw; };
@@ -139,4 +148,22 @@ static const char* TIP[ITEMS] = {
     "Crossed spots in town, about one in five.", "Crossed spots, mostly on the island.", "Only on the island, and only with the good shovel. Every third spot or so.", "There is one lying under the pines at any time. After you take it, the next one needs a few minutes.", "Crossed spots in town. Keep digging, it is one in fourteen.", "One washes up on the town's beaches every few minutes. Walk all the way round.", "Somebody keeps losing them in the quarry. Look on the ground between the rocks.", "Crossed spots in town. You will know it when you see it.",
     "They come up all over the meadows once winter is over.", "Look under the pines, that is where it falls out of the nest.", "Low in the grass of the meadows. Look for something red.", "Look for lights over the meadows after dark.", "The meadows are full of them, you will not miss it.", "They come in from the sea. Cast from a beach or a pier.", "It grows in the woods to the west, under the pines.", "People drop one in the woods every winter. Never two.",
     "It flies over the meadows at night. Sneak up on it with a net.", "Meadows, in the cold. Nothing else flies then, so it is easy to spot.", "It only leaves the mud of the pond in the dark. Cast near a shadow.", "Go round the beaches after a storm. The sea brings one every time.", "The sea throws it up in storms. Town beaches and the island.", "They come out into the grass when it is wet.", "Watch the sky on a clear night, then look in the meadows. It is still warm.",
+    "Keep digging and mining. Now and then something comes up that nobody can name. The lab next to the science wing can.", "Take an amethyst to the wheel in the science lab.", "Take an emerald to the wheel in the science lab. Steady hands, please.", "Take a piece of amber to the wheel in the science lab.",
 };
+
+// ------------------------------------------------------------------ the rooms with something to do in them. The order is the one of NAMES in tools\rooms.py; they stand behind the wings
+enum { R_LAB, R_OFFICE, R_GREEN, R_TANK, R_ARCHIVE, R_OBS, ROOMS };
+struct RoomDef { const char *name, *line; float r, g, b, lamp; u32 color; int price, stars; };      // price: what opening it costs, stars: how many the museum needs. The observatory is always open, its telescope is what one buys
+static const RoomDef ROOM[ROOMS] = {
+    { "Science lab", "Ask it nicely, then use acid", 0.94f, 1.0f, 1.02f, 0.5f, 0x38569a, 600, 0 }, { "Restoration office", "Broken things come here to feel better", 0.98f, 0.88f, 0.76f, 1.2f, 0xb4633a, 400, 0 }, { "Greenhouse", "It is always the right season in here", 1.12f, 1.14f, 1.02f, 0.2f, 0x6bb548, 0, 2 },
+    { "Aquarium", "They are looking at you", 0.60f, 0.78f, 0.98f, 1.1f, 0x1f9fa6, 0, 3 }, { "Archive", "Everything anybody ever wrote down", 0.88f, 0.76f, 0.62f, 1.5f, 0xb3924a, 0, 4 }, { "Observatory", "Mind the step, look up", 0.42f, 0.48f, 0.78f, 1.5f, 0x2c4256, 0, 0 },
+};
+// the tools in the office: simple, good, best. Each works on its own kind of find
+enum { O_CHISEL, O_GLUE, O_POLISH, O_TOOLS };
+struct WorkDef { const char *name, *line; int price[3], icon; };
+static const WorkDef WORK[O_TOOLS] = {
+    { "Chisel", "Knocks the last stone off fossils", { 120, 350, 900 }, IC_CHISEL }, { "Glue", "Puts pots, shells and bottles back together", { 120, 350, 900 }, IC_GLUE }, { "Polish", "Brings the shine back to metal", { 120, 350, 900 }, IC_POLISH },
+};
+static inline int workOf(int i) { switch (i) { case AMMONITE: case TRILOBITE: case TOOTH: return O_CHISEL; case POT: case BOTTLE: case CONCH: return O_GLUE; case COIN: case WATCH: case MICROSCOPE: case MASK: case COPPER: case GOLD: case METEORITE: return O_POLISH; default: return -1; } }
+static inline int agesOf(int i) { return i == AMMONITE ? 180 : i == TRILOBITE ? 450 : i == TOOTH ? 67 : i == AMBER ? 40 : 0; }      // million years; 0: nothing to date
+static const float DATED_PAYS = 1.25f; static const int SCOPE_PRICE[2] = { 400, 2400 };

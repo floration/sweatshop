@@ -1,5 +1,8 @@
 #version 450
 #include "common.glsl"
+#include "heavens.glsl"
+// broken things: every shard is the whole model, showing only the part nearest to its own point. The same points are in src\craft.inc
+const vec3 SHARD[7] = vec3[7](vec3(0.02, -0.02, 0.30), vec3(-0.24, 0.26, 0.16), vec3(0.22, 0.30, 0.14), vec3(-0.34, -0.06, 0.14), vec3(0.36, -0.04, 0.12), vec3(-0.18, -0.36, 0.18), vec3(0.20, -0.34, 0.16));
 layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo; layout(location = 8) flat in vec4 vK;
 layout(location = 0) out vec4 o; layout(set = 0, binding = 9) uniform sampler2DArray photos;
 void main() {
@@ -10,7 +13,10 @@ void main() {
     if (vM.y != 2u && dot(n, v) < 0.0) n = -n;
     alb *= t * 1.72;
     if (vK.w < 0.0) {   // a photo the player took, on the board next to a piece (the model "sheet", 0.80 by 0.60)
+        if (vK.w < -100.0) { float s = 1.0 / max(vK.y, 0.01); vec3 q = skyPicture(int(-vK.w - 101.0 + 0.5), vec2(vL.x, vL.y) * s / 0.40, vK.x); o = vec4(q * 0.86 + 0.02, 1); return; }   // or one from the telescope, vK.x: how blurred, vK.y: its size
         alb = lin(texture(photos, vec3(vL.x / 0.80 + 0.5, 0.5 - vL.y / 0.60, -vK.w - 1.0)).rgb); vec3 c = lit(alb, n, vP, 1.0, 0.0, 0.05, 1.0) * 0.6 + alb * 0.7; o = vec4(tone(c), 1); return; }
+    if (vK.w > 99.0) {   // vK.y: how much of its longest side it is wide (in percent) and high (behind the point), vK.z: how high its middle is
+        vec3 q = vL / 0.34 - vec3(0, vK.z, 0); q += (vec3(vn(q.xy * 13.0), vn(q.yz * 13.0 + 5.0), vn(q.zx * 13.0 + 9.0)) - 0.5) * 0.09; q.xy /= vec2(floor(vK.y) / 100.0, fract(vK.y)); int me = int(vK.w - 100.0 + 0.5), at_ = 0; float a1 = 9.0, a2 = 9.0; for (int i = 0; i < 7; i++) { float e = length(q - SHARD[i]); if (e < a1) { a2 = a1; a1 = e; at_ = i; } else a2 = min(a2, e); } if (at_ != me) discard; bool back = dot(normalize(vN), v) < 0.0; if (back) alb = mix(alb, vec3(0.42, 0.24, 0.13), 0.55); alb = mix(alb, vec3(0.62, 0.45, 0.31), smoothstep(0.045, 0.015, a2 - a1) * vK.x); vec3 c = lit(alb, n, vP, 1.0, gloss * 0.6, 0.32, 1.0); o = vec4(tone(c), 1); return; }
     float kind = floor(vK.w * 0.5 + 0.01); bool fades = vK.w - kind * 2.0 > 0.5;
     if (fades) {   // whatever stands between the camera and the player thins out
         vec3 d = u.who.xyz + vec3(0, 1.0, 0) - u.cam.xyz, w = vP - u.cam.xyz; float L = length(d); d /= L; float k = dot(w, d), r = length(w - d * k); float f = smoothstep(0.75, 1.7, r + max(0.0, k - L + 1.4) * 2.0); vec2 q = floor(gl_FragCoord.xy); float by = fract(dot(q, vec2(0.5, 0.25)) + fract(q.y * 0.5) * 0.5); f = max(f, 0.22 * (1.0 - u.camF.w)); if (f < by + 0.02 && f < 0.99) discard; }

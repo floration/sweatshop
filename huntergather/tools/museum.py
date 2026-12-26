@@ -12,11 +12,11 @@ ball, box, tube, lathe, prism = st.ball, st.box, W.tube, W.lathe, st.prism
 
 NAMES = 'bugs sea animals plants fossils rocks artifacts history art science oddities'.split()
 C.update({k: hexc(v) for k, v in dict(chk1='f4ecda', chk2='e0b27c',
-    w0='7fae45', w1='2f8fc4', w2='b0703c', w3='3f9f62', w4='cfa766', w5='8f74c8', w6='d8743a', w7='a8344a', w8='e9bb3e', w9='38569a', w10='643f86',
+    w0='7fae45', w1='2f8fc4', w2='b0703c', w3='3f9f62', w4='cfa766', w5='8f74c8', w6='d8743a', w7='a8344a', w8='e9bb3e', w9='38569a', w10='643f86', w11='b4633a', w12='6bb548', w13='1f9fa6', w14='b3924a',
     hwall='f0e6cf', hpanel='7fa79e', bugw='7f9f62', bugp='54713f', seaw='3f86ad', seap='28597c', aniw='a87c50', anip='7c5230', plaw='cfe6e2', foss='dcc08e', fosp='b28a56', roc='77727e', rocp='5a5563', artw='e0a878', artp='b8663a', hisw='8c3445', hisp='5e3420', whitew='f4f1ea', pale='d8b88a', sciw='36507c', scip='6a4a34', oddw='564668', oddp='3c3048',
     honey='eaa52c', honey2='f6c95a', honey3='a8651c', deep='1c6f9c', deep2='58b7d0', sandy='ecd8a4', coral='f2776a', coral2='f7a84c', coral3='c86ab8', kelp='4f8f3c', sky1='7fc0e4', sky2='a8d8ec', sky3='d4eef2', hill1='8fb9a2', hill2='6c9f6c', hill3='4f8648', moss='739a42', birch='efe9dc', soil='5c3e26', tile='c9c2b2', gpane='bfe4e4', st1='c79a5e', st2='e2c48c', st3='a8764a', st4='8c6a56', st5='d8b27a',
     amber='f0902c', teal='3fb8b0', cloth1='c23a3c', book1='3f6f9c', book2='b0503c', book3='4c8a5c', book4='d8a43c', book5='6a4a86', paper='f2e4c0', ink='3a3028', board1='2f4a44', chalk='e8f0ea', copperp='c9763e', candle='f6ecd0', flame='ffd060', curtain='7a2f52', iron2='474a54', marble='f2efe8', lampy='fff0b0', slime='9fd05c', frond='4a9a34', frond2='74bb3c').items()})
-I.kind('w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10', 'cloth', 1.4, 'box', 0); I.kind('hwall', 'stone', 2.8, 'box', .05); I.kind('hpanel anip hisp scip aniw oddp', 'wood', 1.5, 'box', .15); I.kind('bugw seaw hisw sciw whitew artw curtain cloth1', 'cloth', 2.4, 'box', 0); I.kind('bugp seap', 'wood', 1.5, 'box', .2)
+I.kind('w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14','cloth', 1.4, 'box', 0); I.kind('hwall', 'stone', 2.8, 'box', .05); I.kind('hpanel anip hisp scip aniw oddp', 'wood', 1.5, 'box', .15); I.kind('bugw seaw hisw sciw whitew artw curtain cloth1', 'cloth', 2.4, 'box', 0); I.kind('bugp seap', 'wood', 1.5, 'box', .2)
 I.kind('plaw gpane', 'glass', 1.6, 'box', .5); I.kind('foss fosp st1 st2 st3 st4 st5 roc rocp', 'rock', 2.4, 'box', 0); I.kind('artp tile marble chk1 chk2', 'stone', 1.7, 'box', .1); I.kind('oddw', 'blocks', 2.2, 'box', 0); I.kind('pale', 'boards', 2.6, 'box', .3)
 I.kind('honey honey2 honey3 amber', 'soft', .5, 'box', .6); I.kind('teal', 'gem', .5, 'uv', .8); I.kind('coral coral2 coral3', 'clay', .5, 'box', .1); I.kind('moss kelp frond frond2','leaf', 1.1, 'box', 0); I.kind('soil', 'rock', .7, 'box', 0); I.kind('birch', 'bark', .9, 'uv', 0); I.kind('book1 book2 book3 book4 book5', 'leather', .4, 'box', .2); I.kind('copperp iron2', 'soft', .5, 'box', .7); I.kind('board1', 'soft', 1.4, 'box', 0)
 
@@ -68,6 +68,7 @@ OW, OH = 1.5, 2.35; XW, YS, Y0, TOP = 17., -9., 15., 9.  # the doors; half the w
 LAND, LX, LY, SX, SY = 3., 6.3, 9.5, 2.5, 3.9; HH = TOP - LAND  # the landing: height, half its width, front edge; the stairs: half their width, their foot
 GX, SP, AX, YB = 2.4, 2.6, 3.3, 18.8  # the big gate: half its width, where the arch starts, half the width of the room behind it, that room's back wall
 DOORS = [(-XW, -2, 0, 90), (-XW, 6, 0, 90), (-11.5, Y0, 0, 0), (-4.6, Y0, LAND, 0), (4.6, Y0, LAND, 0), (11.5, Y0, 0, 0), (XW, 6, 0, -90), (XW, -2, 0, -90), (-2.1, YB, LAND, 0), (0, YB, LAND, 0), (2.1, YB, LAND, 0)]  # x, y, z, turn; in the order of NAMES. The last three are behind the gate
+RDOORS = [(-XW, -6.7, 0, 90), (-XW, 10.65, 0, 90), (XW, 10.65, 0, -90), (XW, -6.7, 0, -90)]  # restoration office, greenhouse, aquarium, archive; see rooms.py
 def arch(x): return SP + math.sqrt(max(0, GX * GX - x * x))
 def plaque(z, col, r=.52, x=0., y=0.):
     with fine(), at(T(x, y - .02, z), R(90, 'X')): lathe([(.01, 0), (r, 0), (r, .06), (r * .93, .09), (r * .86, .07), (.01, .07)], c('brass'), 34); lathe([(.01, .072), (r * .85, .072), (r * .85, .078), (.01, .078)], c(col), 34)
@@ -115,9 +116,9 @@ def hall():
         for i in range(int(round((x1 - x0) / s))):
             for j in range(int(round((y1 - y0) / s))): x, y = x0 + i * s, y0 + j * s; st.B.add([(x, y, z), (x + s, y, z), (x + s, y + s, z), (x, y + s, z)], [(0, 1, 2, 3)], c('chk2' if (i + j) % 2 else 'chk1'), None, False)
     tiles(-XW, XW, YS, Y0, 0, 2.); box((0, YS - .12, -.24), (2 * XW + .6, .28, .52), c('stone2')); box((0, 3, -.3), (2 * XW, 24, .5), c('stone2'))
-    side = dict(posts=(-8.75, -4.6, .5, 3.5, 8.6, 12.7), windows=(2.0, 10.65))
-    with at(T(-XW, 0, 0), R(90)): wall(YS, Y0, 0, [(-2, 0), (6, 1)], True, **side)
-    with at(T(XW, 0, 0), R(-90)): wall(-Y0, -YS, 0, [(-6, 6), (2, 7)], True, **{k: [-x for x in v] for k, v in side.items()})
+    side = dict(posts=(-8.75, -4.6, .5, 3.5, 8.6, 12.7), windows=(2.0,))
+    with at(T(-XW, 0, 0), R(90)): wall(YS, Y0, 0, [(-2, 0), (6, 1), (-6.7, 11), (10.65, 12)], True, **side)
+    with at(T(XW, 0, 0), R(-90)): wall(-Y0, -YS, 0, [(-6, 6), (2, 7), (-10.65, 13), (6.7, 14)], True, **{k: [-x for x in v] for k, v in side.items()})
     with at(T(0, Y0, 0)):
         for s, i in ((-1, 2), (1, 5)): wall(*sorted((s * XW, s * LX)), 0, [(s * 11.5, i)], True, posts=(s * 14.4, s * 8.6))
         for s, i in ((-1, 3), (1, 4)): wall(*sorted((s * LX, s * 2.88)), LAND, [(s * 4.6, i)], False)
@@ -131,7 +132,7 @@ def hall():
         box((s * (SX + LX) / 2, LY + .12, LAND + .74), (LX - SX, .2, .12), c('stone')); box((s * (LX - .12), (LY + Y0) / 2, LAND + .74), (.2, Y0 - LY, .121), c('stone'))
         with fine(), at(T(s * 6.75, LY - .25, 0)): lathe([(.52, 0), (.52, .22), (.44, .30), (.44, .42), (.34, .52), (.36, 3.), (.30, 7.7), (.36, 7.76), (.30, 7.84), (.44, 8.06), (.44, 8.2)], c('marble'), 32); box((0, 0, 8.3), (1.0, 1.0, .22), c('stone'))
         box((s * 6.75, (LY + Y0) / 2, 8.68), (.7, Y0 - LY + .8, .6), c('hwall')); _urn(s * 7.9, 9.2, .34, .6, 'clay'); fronds(s * 7.9, 9.2, .52, 9, .85, .15, 'leaf2', 1.1, 14 + s)
-        for x, y, q in ((15.8, 13.8, 1), (15.9, -7.6, 3)): _urn(s * x, y, .42, .72, 'clay'); fronds(s * x, y, .64, 11, 1.2, .18, 'leaf2', 1.2, 4 + s + q)
+        for x, y, q in ((15.8, 13.8, 1), (15.9, 2.0, 3)): _urn(s * x, y, .42, .72, 'clay'); fronds(s * x, y, .64, 11, 1.2, .18, 'leaf2', 1.2, 4 + s + q)
     box((0, LY - .25, 8.68), (14.2, .7, .6), c('hwall')); box((0, LY - .25, 8.99), (14.5, .95, .12), c('stone')); box((0, LY - .62, 8.44), (13, .06, .1), c('brass'))
     # the stairs
     n = 18
@@ -181,6 +182,10 @@ def lathe_at(x, y, prof, col, n=20):
 def emblems():
     for e, (x, y, z, a) in zip(EMBLEM(), DOORS):
         with at(T(x, y, z), R(a), T(0, -.15, 3.32)): brassed(*e, .62)
+    for e, (x, y, z, a) in zip([(I.brush, R(0)), (I.tulip, R(0)), (I.scallop, R(0)), (envelope_, R(0))], RDOORS):
+        with at(T(x, y, z), R(a), T(0, -.15, 3.32)): brassed(*e, .60)
+def envelope_():
+    box((0, 0, 0), (1.3, .10, .86), c('paper')); tube([(-.62, -.07, .40), (0, -.07, -.08), (.62, -.07, .40)], .03, c('ink'), 6); ball((0, -.08, -.06), (.13, .05, .13), c('w7'), 14)
 def doors():  # shut and boarded up
     for s in (-1, 1): box((s * .375, .12, OH / 2), (.74, .08, OH - .02), c('board')); box((s * .375, .07, .5), (.5, .03, .6), c('wood2')); box((s * .375, .07, 1.6), (.5, .03, 1.1), c('wood2')); ball((s * .09, .03, 1.12), .045, c('brass'), 12)
     for z, a, l in ((.55, 7, 1.95), (1.15, -9, 2.0), (1.78, 5, 1.9)):
@@ -513,8 +518,12 @@ def d_science():
         RL.append((cx + .74 * math.cos(a), cy + .74 * math.sin(a), z + .8))
     tube(curve(RL, 4), .026, c('brass'), 8)
     for i in range(40):  # stars on the walls
-        s = r.choice((-1, 1)); ball((s * 4.585, r.uniform(-.3, 3.6), r.uniform(1.4, 3.4)), r.uniform(.012, .035), c('lampy'), 6)
-    for s, L in ((-1, [(.3, 2.0), (.9, 2.6), (1.5, 2.4), (2.1, 2.9), (2.6, 2.5), (2.1, 2.0), (1.5, 2.4)]), (1, [(.2, 2.7), (.8, 2.9), (1.3, 2.5), (1.9, 2.4), (2.0, 1.8), (1.4, 1.8), (1.3, 2.5)])): tube([(s * 4.585, a, b) for a, b in L], .008, c('brass'), 4); [ball((s * 4.58, a, b), .045, c('lampy'), 10) for a, b in L]
+        s = r.choice((-1, 1)); y_ = r.uniform(-.3, 3.6); (s < 0 or y_ > 1.9) and ball((s * 4.585, y_, r.uniform(1.4, 3.4)), r.uniform(.012, .035), c('lampy'), 6)
+    with at(T(4.58, .75, 0), R(-90)):  # the way into the lab
+        surround(1.3, 2.2, 'steel2'); box((0, -.02, 1.1), (1.3, .05, 2.2), c('scip')); [box((s * .33, -.055, 1.1), (.60, .05, 2.14), c('w9')) for s in (-1, 1)]
+        for s in (-1, 1): quadring(s * .33, 1.55, .34, .50, -.09, .04, 'brass', .04); box((s * .33, -.085, 1.55), (.34, .02, .50), c('gpane')); tube([(s * .09, -.13, .90), (s * .09, -.13, 1.16)], .016, c('brass'), 8)
+        with at(T(0, -.10, 2.66), S(.30)): lathe([(.30, -.7), (.62, -.7), (.66, -.6), (.17, .25), (.17, .55), (.24, .6), (.2, .62)], c('brass'), 22)
+    for s, L in ((-1, [(.3, 2.0), (.9, 2.6), (1.5, 2.4), (2.1, 2.9), (2.6, 2.5), (2.1, 2.0), (1.5, 2.4)]),): tube([(s * 4.585, a, b) for a, b in L], .008, c('brass'), 4); [ball((s * 4.58, a, b), .045, c('lampy'), 10) for a, b in L]
     with at(T(-4.05, .9, 0)): box((0, 0, .35), (.6, .9, .7), c('scip')); [box((-.0 + .305, 0, z), (.02, .7, .18), c('brass')) for z in (.2, .5)]; [book(-.1 + .0 * i, -.0, .7 + i * .07, .4, .06, 'book%d' % (i + 1)) for i in range(4)]
 def prism_flat(P, h, col):
     n = len(P); st.B.add([(x, y, z) for z in (0, h) for x, y in P], [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)], c(col), None, False)
