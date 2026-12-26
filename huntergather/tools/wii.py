@@ -43,20 +43,20 @@ def strokes(im, n, ln, wd, cols, sd, up=1., alpha=None):
 
 # ------------------------------------------------------------------ full color textures
 def t_grass():
-    b = tf(5, 5, 1); im = ramp(b, '2f6420', '3f7a28', '4d8a2c'); q = np.array([hx(c) for c in ('4a8f2c', '5ca332', '6cb23a', '80c044')])
-    im = strokes(im, 9000, 34, 2, q[:2], 3); im = strokes(im, 8000, 30, 2, q[1:3], 4); im = strokes(im, 5200, 26, 2, q[2:], 5); im = strokes(im, 700, 24, 2, np.array([hx('a6d25c'), hx('b9cf62')]), 6)
+    b = tf(5, 5, 1); im = ramp(b, '1cad6c', '34b661', '4bc050'); q = np.array([hx(c) for c in ('5ac949', '66d04b', '78d64d', '9fe551')])
+    im = strokes(im, 9000, 34, 2, q[:2], 3); im = strokes(im, 8000, 30, 2, q[1:3], 4); im = strokes(im, 5200, 26, 2, q[2:], 5); im = strokes(im, 700, 24, 2, np.array([hx('9fe551'), hx('bef790')]), 6)
     return im * (.86 + .28 * tblur(tf(4, 4, 9, 3), 6))[..., None]
 def t_path():
-    b = tf(6, 6, 11); im = ramp(b, 'a87c4c', 'c4975f', 'd8b07a', 'e2c08e'); im = im * relief(tf(40, 40, 12, 4), 2.6)[..., None]
+    b = tf(6, 6, 11); im = ramp(b, 'e8996f', 'ffab7c', 'ffbd93', 'ffcab8'); im = im * relief(tf(40, 40, 12, 4), 2.6)[..., None]
     for c, sd, pr in ((13, 14, .30), (26, 15, .20)):
         f1, f2, w = cells(c, sd, .6, (tf(30, 30, 90) - .5) * .25, (tf(30, 30, 91) - .5) * .25); r = .22 + .2 * (w * 7 % 1); s = (w < pr) * sst(r, r - .08, f1); h = np.clip(1 - (f1 / r) ** 2, 0, 1) * (w < pr); shd = np.roll(s, (5, 5), (0, 1)) * (1 - s)
-        im = im * (1 - .35 * tblur(shd, 2))[..., None]; im = mix(im, ramp(w / pr, 'a1845f', 'c2a67c', '967a5a', 'b59a74') * (relief(tblur(h, 3), 1.9, 3) * (.94 + .12 * tn(256, 256, 5)))[..., None], s)
+        im = im * (1 - .35 * tblur(shd, 2))[..., None]; im = mix(im, ramp(w / pr, 'cd8f7c', 'ffcab8', 'b9aac8', 'e6cde0') * (relief(tblur(h, 3), 1.9, 3) * (.94 + .12 * tn(256, 256, 5)))[..., None], s)
     return im
-def t_sand(): b = tf(4, 4, 21); r = .5 + .5 * np.sin((np.arange(N)[:, None] / N * 14 + (tf(3, 3, 22) - .5) * 5) * 2 * math.pi); im = ramp(b * .7 + r * .25, 'd8bd82', 'e8d29a', 'f3e3b4'); im = im * relief(tblur(r, 3), 1.6, 3)[..., None] * (.93 + .14 * np.random.default_rng(3).random((N, N)))[..., None]; return mix(im, hx('fff6dc'), (np.random.default_rng(6).random((N, N)) > .996) * .8)
-def t_soil(): h = tf(16, 16, 31, 6); f1, f2, w = cells(20, 32); return ramp(h, '3e2817', '5d3d22', '7a5433', '8c6440') * relief(h + .25 * tblur(np.clip(.5 - f1, 0, 1), 2), 5, 2)[..., None]
+def t_sand(): b = tf(4, 4, 21); r = .5 + .5 * np.sin((np.arange(N)[:, None] / N * 14 + (tf(3, 3, 22) - .5) * 5) * 2 * math.pi); im = ramp(b * .7 + r * .25, 'f6bd7c', 'ffd4a7', 'ffe0c4'); im = im * relief(tblur(r, 3), 1.6, 3)[..., None] * (.93 + .14 * np.random.default_rng(3).random((N, N)))[..., None]; return mix(im, hx('ffffff'), (np.random.default_rng(6).random((N, N)) > .996) * .8)
+def t_soil(): h = tf(16, 16, 31, 6); f1, f2, w = cells(20, 32); return ramp(h, '3c2339', '5e2d42', '7e3749', '9c5653') * relief(h + .25 * tblur(np.clip(.5 - f1, 0, 1), 2), 5, 2)[..., None]
 def t_water():
     f1, f2, w = cells(6, 41, .85, (tf(6, 6, 42) - .5) * .9, (tf(6, 6, 43) - .5) * .9); e = np.exp(-(f2 - f1) * 13); g1, g2, w = cells(13, 44, .85, (tf(8, 8, 45) - .5) * .9, 0); e2 = np.exp(-(g2 - g1) * 14)
-    im = ramp(tf(4, 4, 46), '1f86a8', '2fa0bb', '45b6c6'); return mix(im, hx('d6f6f2'), np.clip(e * .62 + e2 * .22, 0, 1))
+    im = ramp(tf(4, 4, 46), '0785a0', '0ba0a7', '13c5b5'); return mix(im, hx('c9f7dd'), np.clip(e * .62 + e2 * .22, 0, 1))
 def t_leafcard():
     rng = np.random.default_rng(51); im = g3(np.full((N, N), .5)) * hx('6a9a50'); al = np.zeros((N, N)); y, x = np.mgrid[0:N, 0:N].astype(float)
     for i in range(46):
@@ -164,11 +164,11 @@ def cards(ob):  # leaf cards standing off the crowns so the outline is leaves, l
     o = bpy.data.objects.new('cards', m); bpy.context.collection.objects.link(o); m.materials.append(material('#card')); print('STYLE cards', n); return o
 
 # ------------------------------------------------------------------ materials
-MADE = set()
+MADE = set(); TINT = lambda name, a: a      # export.py takes the brown out of the d_ ones here, see palette.py
 def image(name):
     f = os.path.join(TEX, name + '.png')
     if name not in MADE:
-        full = 't_' + name in globals(); a = globals()[('t_' if full else 'd_') + name](); a = a if full else a * np.array(.6)
+        full = 't_' + name in globals(); a = globals()[('t_' if full else 'd_') + name](); a = a if full else TINT(name, a) * np.array(.6)
         px = np.ones((N, N, 4), np.float32); px[..., :a.shape[2]] = np.clip(a, 0, 1); im = bpy.data.images.new(name, N, N, alpha=True); im.alpha_mode = 'CHANNEL_PACKED'; im.pixels.foreach_set(px[::-1].ravel()); im.filepath_raw = f; im.file_format = 'PNG'; im.save(); bpy.data.images.remove(im); MADE.add(name)
     im = bpy.data.images.load(f, check_existing=True); im.alpha_mode = 'CHANNEL_PACKED'; im.colorspace_settings.name = 'sRGB' if 't_' + name in globals() else 'Non-Color'; return im
 

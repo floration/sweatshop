@@ -22,6 +22,9 @@ I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 
 I2.add()
 import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd, island as Is
 W.KEYS = list(C)
+import palette as Pal
+Pal.ready(); W.TINT = lambda n, a: a if n in ('gem', 'glass', 'plaster') else Pal.neutral(a)
+if 'pal' in sys.argv: Pal.table(os.path.join(ROOT, 'test_results', 'palette.png')); bpy.ops.wm.quit_blender(); os._exit(0)
 if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
 W.material = lambda k: None
 FULL = ['grass', 'path', 'sand', 'soil', 'water', 'leafcard']
@@ -119,7 +122,9 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., bod
     if body: _, pi_ = np.unique(np.round(p * 4096).astype(int), axis=0, return_inverse=True); pi_ = pi_.ravel(); o = occl_clean(tree, p[fi], n[fi], ao, pi_[fi], pi_[idx.reshape(-1, 3)])[pi_]
     face = body and name.endswith('_head')      # heads take no shadow from their own hat (world.frag, by the normal's w), and hats, eyes and noses darken the skin only a little: on a face both look like dirt
     if face: sk = np.min([np.abs(c - np.array(C[k][:3])).sum(1) for k in ('skin', 'tan', 'dskin')], axis=0) < 4e-3; print('PACK   %s: %d corners of skin, the darkest %.2f' % (name, sk.sum(), o[sk].min() if sk.any() else 1)); o = np.where(sk, 1 - (1 - np.clip(o, 0, 1)) * .3, o)
-    v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['n'][:, 3] = 127 if face else 0; v['uv'] = uvv; v['c'][:, :3] = np.round(enc(c) * 255); v['c'][:, 3] = np.where(is_mask(c), 0, 255) if name.startswith('f_') else 255;v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
+    v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['n'][:, 3] = 127 if face else 0; v['uv'] = uvv; pc = c if hasattr(fn, 'paint') else c.copy(); own = ~is_mask(c) if name.startswith('f_') else np.ones(len(c), bool)
+    if not hasattr(fn, 'paint') and own.any(): pc[own] = Pal.of(c[own], name)      # the palms are painted with the palette already
+    v['c'][:, :3] = np.round(enc(pc) * 255); v['c'][:, 3] = np.where(is_mask(c), 0, 255) if name.startswith('f_') else 255;v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
     lo = g.min(0); hi = g.max(0); ctr = (lo + hi) / 2; assert len(p) < 65536, name; MODELS[name] = dict(v=v, i=idx.astype(np.uint16), b=(*ctr, float(np.linalg.norm(g - ctr, axis=1).max()), *lo, *hi)); bpy.data.objects.remove(ob); cob and bpy.data.objects.remove(cob); print('PACK model %-12s %6d vertices %6d triangles' % (name, len(p), len(idx) // 3))
 
 # ------------------------------------------------------------------ the island. x to the east, y to the north
@@ -536,7 +541,7 @@ def load(path):
 def textures():
     for n in FULL + DET:
         f = os.path.join(W.TEX, n + '.png')
-        if not os.path.exists(f): W.MADE.discard(n); W.image(n)
+        W.MADE.discard(n); W.image(n)
         a = load(f); big = n in ('grass', 'path', 'sand', 'soil', 'water', 'leafcard', 'shingle', 'blocks', 'bark', 'stone', 'plaster', 'rock', 'boards', 'planks', 'wood'); jpg('t_' + n, a, 70 if n in FULL else 72, None if big else (512, 512))
         if n == 'leafcard': jpg('t_leafalpha', np.repeat(a[..., 3:], 3, 2), 85, (512, 512))
 def sky():  # clouds all the way round: red says where, green how bright. Bottom edge is the horizon
@@ -553,11 +558,16 @@ def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart
     return g
 def icons():
     W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 16; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA] + Pl.icons()
+    spans = []; real = W.ORIG['mesh']
+    def painted(name):  # every icon gets its palette colors by itself, the textures are still found by the old ones
+        B = st.B; c0 = B.c; c = np.array(c0, float)
+        for a, b in spans: c[a:b, :3] = Pal.of(c[a:b, :3], 'icon')
+        B.c = c; ob = real(name); B.c = c0; return ob
     cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
     for i, (f, pose) in enumerate(cells):
         keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
-        c = right * (ox - k * (a.max() + a.min()) / 2) + cu * (oy - k * (b.max() + b.min()) / 2); st.B = keep; st.B.push(T(*c) @ S(k) @ M); f(); st.B.pop()
-    ob = W.mesh('icons'); st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = max(nx, ny); o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 128 * ny; sc.render.resolution_percentage = 100
+        c = right * (ox - k * (a.max() + a.min()) / 2) + cu * (oy - k * (b.max() + b.min()) / 2); st.B = keep; st.B.push(T(*c) @ S(k) @ M); n0 = len(st.B.c); f(); st.B.pop(); spans.append((n0, len(st.B.c)))
+    old = W.ORIG['mesh']; W.ORIG['mesh'] = painted; ob = W.mesh('icons'); W.ORIG['mesh'] = old; st.lights(sc, sun=4.4, amb=.95, col=(1, .93, .78), sky=(.72, .85, 1), rot=(47, 0, -40), ang=4); ob.visible_shadow = True; cd = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cd); sc.collection.objects.link(o); sc.camera = o; cd.type = 'ORTHO'; cd.ortho_scale = max(nx, ny); o.location = cam * 30; o.rotation_euler = (-cam).to_track_quat('-Z', 'Y').to_euler(); cd.clip_end = 100; sc.render.resolution_x = 1024; sc.render.resolution_y = 128 * ny; sc.render.resolution_percentage = 100
     a = st.shoot(sc, 'icons', 96, False); al = np.clip(a[..., 3:], 0, 1); c = a[..., :3] / np.maximum(al, .02) * .80; c = c * (1 + c * .22) / (1 + c * .60) * 1.2; im = np.clip(enc(c), 0, 1); g = st.lum(im)[..., None]; im = np.clip(g + (im - g) * 1.13, 0, 1)
     m = al[..., 0]; fill = blur((im * al).astype(np.float32), 3) / np.maximum(blur(al.astype(np.float32), 3), .01); jpg('icons', im * al + fill * (1 - al), 90); jpg('iconsa', np.repeat(al, 3, 2), 90); jpg('sheet', (im * al + hx('dfe9ef') * (1 - al)), 92)
 def hand():

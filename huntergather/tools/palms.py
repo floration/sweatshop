@@ -9,8 +9,8 @@ from items import kind
 pi = math.pi
 C.update({k: hexc(v) for k, v in dict(palml='57b533', palmt='b5804f').items()})
 kind('palml', 'soft', 1.5, 'box', .50); kind('palmt', 'soft', .9, 'box', .22)
-DARK, MID, LIGHT, UNDER, RIB = (hexc(q) for q in ('23802f', '55b534', 'b4e04c', '2a7a3a', 'c2e465'))
-WOOD, WOOD2, GROOVE, NUT = (hexc(q) for q in ('c8925c', '99643f', '6f4329', '8a5733'))
+DARK, MID, LIGHT, UNDER, RIB = (hexc(q) for q in ('188163', '5ac949', '9fe551', '188163', 'bef790'))      # straight from src\palette.h
+WOOD, WOOD2, GROOVE, NUT = (hexc(q) for q in ('dc936f', 'a86058', '7e3749', '8e4650'))
 PAINT = []
 mix = lambda a, b, t: a + (b - a) * min(1, max(0, t))
 def add(V, cols, F, key): st.B.add([tuple(v) for v in V], F, C[key]); PAINT.extend((tuple(v), c) for v, c in zip(V, cols))

@@ -2,6 +2,7 @@
 // rules for them are in data\kinds\FORMAT.txt. Included by items.h, which knows the first 92 finds by name; these come behind them.
 #pragma once
 #include <windows.h>
+#include "palette.h"
 
 static const int MAXK = 2304;                  // room for this many finds
 static int KN = ITEMS;                         // how many there are, once the lists are read
@@ -54,7 +55,7 @@ static void readList(int wing, const char* p, size_t bytes) {
     while (p < end) {
         const char* e = p; while (e < end && *e != '\n') e++; std::string l(p, e); p = e + 1; no++; while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back(); if (l.empty() || l[0] == '#') continue;
         std::vector<std::string> q(1); for (char c : l) if (c == '|') q.push_back(""); else q.back() += c; if (q.size() != 9) { kindWrong(wing, no, "not nine fields", l); continue; }
-        Kind k = {}; k.wing = wing; k.name = q[0]; k.line = q[8]; snprintf(k.fam, sizeof k.fam, "%s", q[1].c_str()); k.f = famOf(k.fam); unsigned a, b, c; if (sscanf(q[2].c_str(), "%x %x %x", &a, &b, &c) != 3) { kindWrong(wing, no, "no three colors", q[2]); continue; } auto turn = [](u32 h) { return (h >> 16 & 255) | (h & 0xff00) | (h & 255) << 16; }; k.col[0] = turn(a); k.col[1] = turn(b); k.col[2] = turn(c);
+        Kind k = {}; k.wing = wing; k.name = q[0]; k.line = q[8]; snprintf(k.fam, sizeof k.fam, "%s", q[1].c_str()); k.f = famOf(k.fam); unsigned a, b, c; if (sscanf(q[2].c_str(), "%x %x %x", &a, &b, &c) != 3) { kindWrong(wing, no, "no three colors", q[2]); continue; } auto turn = [](u32 h) { return (h >> 16 & 255) | (h & 0xff00) | (h & 255) << 16; }; k.col[0] = toPalette(turn(a)); k.col[1] = toPalette(turn(b), k.col, 1); k.col[2] = toPalette(turn(c), k.col, 2); /* the lists hold the colors of nature, the game shows the nearest of ours */
         u32 h = 2166136261u; for (char ch : k.name) h = (h ^ (u8)ch) * 16777619u; k.code = 1000 + (int)(h & 0x3fffffff); char w[24] = "-"; int num = 0; sscanf(q[3].c_str(), "%23s %d", w, &num); int pt = -1; for (int i = 0; i < PATTERNS; i++) if (!strcmp(w, PATNAME[i])) pt = i; if (pt < 0) { kindWrong(wing, no, "no such pattern", q[3]); pt = 0; }
         if (!pt && !strcmp(k.fam, "braincoral")) { pt = PT_VEINS; num = 5; } if (!pt && !strcmp(k.fam, "globe")) { pt = PT_BLOTCH; num = 3; } k.pat = pt | (num & 127) << 8 | (u32)k.f->along << 15 | (h >> 7 & 0xffff) << 16;
         if (sscanf(q[4].c_str(), "%f %f %f", &k.st[0], &k.st[1], &k.st[2]) != 3) { kindWrong(wing, no, "no shape", q[4]); k.st[0] = k.st[1] = k.st[2] = 1; } for (float& s : k.st) s = clampf(s, 0.6f, 1.6f);

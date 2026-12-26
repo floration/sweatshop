@@ -286,6 +286,10 @@ compiled again; otherwise the committed ones in src\spv are used.
               wings with their eight rooms (src\galleries.h says what is shown
               in which one), rooms.py for the other rooms, places.py for the places and vehicles, animals.py for
               the animals)
+              Everything in the world is made of the 72 colors in
+              src\palette.h. palette.py puts them on the models (by hand in
+              PICK, otherwise the nearest one), the game does it for the finds,
+              shaders write pal(0x5ac949u). The lists above keep natural colors
   styles\     the art style pictures the look was picked from
 
 Models or the map changed? Write "all" into export.req (or "keep" to leave the

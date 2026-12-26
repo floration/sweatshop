@@ -10,6 +10,8 @@ layout(set = 0, binding = 3) uniform sampler2D skyTex;
 const int L_GRASS = 0, L_PATH = 1, L_SAND = 2, L_SOIL = 3, L_WATER = 4, L_CARD = 5;
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 enc(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 pal(uint h) { return lin(vec3(h >> 16 & 255u, h >> 8 & 255u, h & 255u) / 255.0); }      // a color of src\palette.h
+vec3 hue(uint h) { vec3 c = pal(h); return c / dot(c, vec3(0.21, 0.72, 0.07)); }      // the same without its brightness, to tint something with
 float h21(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 15; return float(n >> 8) / 16777216.0; }   // whole numbers only: float versions round differently from cell to cell and leave steps
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fb(vec2 p) { return vn(p) * 0.55 + vn(p * 2.1 + 7.0) * 0.28 + vn(p * 4.3 + 3.0) * 0.17; }
