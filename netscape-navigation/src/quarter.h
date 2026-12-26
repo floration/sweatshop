@@ -4,14 +4,16 @@
 #pragma once
 #include "quarter_title.h"
 #include "quarter_cane.h"
+#include "quarter_view.h"
 
 struct QlArt {
-    int w, h, bar; std::vector<u32> title; QlSigns signs; QlLevel level; QlSprite hand[QH_ALL], glass; QlCane cane; float glassR = 0; HvSpr prop[QP_ALL], folk[QC_ALL][5], run[QC_ALL][2], boss; std::vector<u32> desk, space; std::atomic<int> done{ 0 }; int all; double ms = 0; std::atomic<bool> ok{ false };
+    int w, h, bar; std::vector<u32> title; QlSigns signs; QlLevel level; QlSprite hand[QH_ALL], glass; QlCane cane; float glassR = 0; HvSpr prop[QP_ALL], folk[QC_ALL][5], run[QC_ALL][2], boss; std::vector<u32> desk, space; std::atomic<int> done{ 0 }; int all; double ms = 0, msLevel = 0, msFolk = 0; std::atomic<bool> ok{ false };
     static int across(float k, int size) { return (int)(k * size); }
     QlArt(int W, int H, int B) : w(W), h(H), bar(B), all(H + 160 + 20 * QC_ALL) {}
     void make() {
         const double t0 = nowMs(); const float k = h / 198.f; level.make(signs); done += 60; for (int i = 0; i < QH_FIST; i++) hand[i] = qlHandPicture(i, across(k, 132)); glass = qlLensPicture(across(k, 166), glassR); cane.make(); done += 60;
-        for (int i = 0; i < QP_ALL; i++) { const Box b = QlGame::spot(i); prop[i] = qlPropPicture(i, across(k, std::max(b.w, b.h) / 2 + (i >= QP_YES && i <= QP_STAPLER ? 4 : 2))); } done += 40; for (int i = 0; i < QC_ALL; i++) { for (int d = 0; d < 5; d++) folk[i][d] = qlPeoplePicture(i, 0, d, across(k, 104)); for (int s = 0; s < 2; s++) run[i][s] = qlPeoplePicture(i, 1 + s, 2, across(k, 96)); done += 20; }
+        const float kp = std::min(k, 1.2f); msLevel = nowMs() - t0;   // kp: people were small pictures then, and they are softened when they come close
+        for (int i = 0; i < QP_ALL; i++) { const Box b = QlGame::spot(i); prop[i] = qlPropPicture(i, across(k, std::max(b.w, b.h) / 2 + (i >= QP_YES && i <= QP_STAPLER ? 4 : 2))); } done += 40; for (int i = 0; i < QC_ALL; i++) { for (int d = 0; d < 5; d++) folk[i][d] = qlPeoplePicture(i, 0, d, across(d ? kp : std::min(k, 2.2f), 104));   /* they look at him when they talk, so the front is finer */ for (int s = 0; s < 2; s++) run[i][s] = qlPeoplePicture(i, 1 + s, 2, across(kp, 96)); done += 20; } msFolk = nowMs() - t0;
         // where the man with the briefcase waits: nowhere, with colored clouds
         boss = qlPeoplePicture(QC_SUIT, 0, 0, across(k, 236)); space.resize((size_t)w * h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             const float u = x / k / 264, v = y / k / 198, a = pfbm(u * 3 + 9, v * 3 + 9, 4096, 4096, 585, 5), b = pfbm(u * 5 + 30, v * 5 + 30, 4096, 4096, 586, 5), s = hashf(x, y, 587); C4 c = mixc(hex(0x04040C), hex(0x502468), smooth(.44f, .72f, a)); c = mixc(c, hex(0x186868), .8f * smooth(.48f, .74f, b)); c = mixc(c, hex(0xE89858), .7f * smooth(.60f, .78f, a) * smooth(.4f, .6f, b)); if (s > .9965f) c = mixc(c, hex(0xFFFFFF), .4f + .6f * hashf(x, y, 588)); space[(size_t)y * w + x] = bDither(satc(c), x, y);
@@ -30,12 +32,14 @@ static std::shared_ptr<QlArt> qlArt(int w, int h, int bar) {   // the last one m
 }
 
 struct QuarterWin : Win {
-    // Painted on a small picture, LW x LH, and every dot of it covers DOT x DOT dots of the desktop. Only the paper and longer texts are finer
-    static const int DOT = 2; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const int LH = BagWin::viewH() / DOT, LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT; const float k = LH / 198.f; const int TOP = (int)(LH * .34f);   // TOP: on the desk, so much is left for the room
-    Dots low, old, blurA, blurB; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QuadView view; QlPainter painter; std::vector<QlPart> parts; float caneLight = 1; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
+    // Painted at 640 x 480, like most people played in 1998, and dot for dot on the desktop. Where that does not fit it is as large as possible.
+    // LW x LH: the picture. DOT: how many dots of the desktop one of its dots covers
+    static const int DOT = 1; enum Page { TITLE, CARD, GAME, REPORT, THEEND }; const int LH = std::min(480, BagWin::viewH()) / DOT,LW = LH * 4 / 3, VH = LH * DOT, VW = LW * DOT; const float k = LH / 198.f; const int TOP = (int)(LH * .34f);   // TOP: on the desk, so much is left for the room
+    static constexpr float WIDE = PI_ / 2, ATDESK = 1.25f, HANDS = 1.22f;   // how wide he sees while he walks, and at the desk. The hands have their own lens, so that they stay as large as they are
+    Dots low, old, half, blurA, blurB; std::vector<float> glasses; std::shared_ptr<QlArt> art; std::unique_ptr<QlGame> g; QlView view; QlPainter painter; std::vector<QlPart> parts; C4 caneLight = { 1, 1, 1, 1 }; Page page = TITLE; bool paused = false, front = true; int choice = 0, answer = -1;   // choice: the line of the menu on the title. answer: what he says to the offer, -1 nothing yet
     float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; Box at_ = {}; struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
 
-    QuarterWin() { title = "Quarter-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, TOP); low.assign((size_t)LW * LH, 0); blurA = blurB = low; loadWeek(); }
+    QuarterWin() { title = "Quarter-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, TOP); low.assign((size_t)LW * LH, 0); half = blurA = blurB = low; grind(); loadWeek(); }
     ~QuarterWin() { memset(HELD, 0, sizeof HELD); }
 
     // ---- what is kept: the day, how many weeks, and what was done on each day
@@ -102,40 +106,44 @@ struct QuarterWin : Win {
     // ---- pictures. u, v: in the units of 264 x 198
     int X(float u) const { return (int)roundf(u * k); } Box deskBox() const { return { at_.x, at_.y + TOP * DOT, VW, VH - TOP * DOT }; }
     void picture() const { const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const u32* from = &low[(size_t)((y - at_.y) / DOT) * LW]; u32* to = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) to[x] = from[(x - at_.x) / DOT]; } }
-    void blur(int H, int R) {                                // view.px, softened twice, into blurB
-        const int W = LW; const std::vector<u32>* from = &view.px; auto pass = [&](const std::vector<u32>& a, std::vector<u32>& b, int n, int m, int step, int row) { for (int j = 0; j < m; j++) { const u32* s = &a[(size_t)j * row]; u32* o = &b[(size_t)j * row]; int c[3] = {}; auto add = [&](u32 q, int f) { c[0] += (int)(q >> 16 & 255) * f; c[1] += (int)(q >> 8 & 255) * f; c[2] += (int)(q & 255) * f; }; for (int i = -R; i <= R; i++) add(s[clampv(i, 0, n - 1) * step], 1); const int N = 2 * R + 1; for (int i = 0; i < n; i++) { o[i * step] = (u32)(c[0] / N) << 16 | (u32)(c[1] / N) << 8 | (u32)(c[2] / N); add(s[std::min(n - 1, i + R + 1) * step], 1); add(s[std::max(0, i - R) * step], -1); } } };
+    // his glasses: for every dot how far it is from the middle of the nearer lens, less than 1 is inside. One row for each distance from the middle, up or down
+    static constexpr float LENS_X = .234f, LENS_Y = .290f, LENS_AT = .250f; void grind() { glasses.resize((size_t)LW * (LH + 1)); for (int y = 0; y <= LH; y++) for (int x = 0; x < LW; x++) { const float u = (fabsf(x + .5f - LW * .5f) - LW * LENS_AT) / (LW * LENS_X), v = y / (LW * LENS_Y), a = fabsf(u); glasses[(size_t)y * LW + x] = powf(a * a * a + v * v * v, 1 / 3.f); } }
+    u32 soft(int x, int y, int H) const {                    // the blurred picture is half as large
+        const int W = LW / 2, h2 = H / 2, i = std::min(x >> 1, W - 1), j = std::min(y >> 1, h2 - 1), i1 = clampv(i + (x & 1 ? 1 : -1), 0, W - 1), j1 = clampv(j + (y & 1 ? 1 : -1), 0, h2 - 1); return QlView::mix4(blurB[(size_t)j * W + i], blurB[(size_t)j * W + i1], blurB[(size_t)j1 * W + i], blurB[(size_t)j1 * W + i1], 64, 64);
+    }
+    void blur(int H0, int R) {                               // view.px, made half as large and softened twice, into blurB
+        const int W = LW / 2, H = H0 / 2; for (int y = 0; y < H; y++) { const u32* s = &view.px[(size_t)y * 2 * LW]; for (int x = 0; x < W; x++) half[(size_t)y * W + x] = QlView::mix4(s[x * 2], s[x * 2 + 1], s[x * 2 + LW], s[x * 2 + LW + 1], 128, 128); } const std::vector<u32>* from = &half; auto pass = [&](const std::vector<u32>& a, std::vector<u32>& b, int n, int m, int step, int row) { for (int j = 0; j < m; j++) { const u32* s = &a[(size_t)j * row]; u32* o = &b[(size_t)j * row]; int c[3] = {}; auto add = [&](u32 q, int f) { c[0] += (int)(q >> 16 & 255) * f; c[1] += (int)(q >> 8 & 255) * f; c[2] += (int)(q & 255) * f; }; for (int i = -R; i <= R; i++) add(s[clampv(i, 0, n - 1) * step], 1); const int N = 2 * R + 1; for (int i = 0; i < n; i++) { o[i * step] = (u32)(c[0] / N) << 16 | (u32)(c[1] / N) << 8 | (u32)(c[2] / N); add(s[std::min(n - 1, i + R + 1) * step], 1); add(s[std::max(0, i - R) * step], -1); } } };
         for (int i = 0; i < 2; i++) { pass(*from, blurA, W, H, 1, W); pass(blurA, blurB, H, W, W, 1); from = &blurB; }
     }
-    void somebody(int who, float x, float y, float turn, int light, int step, int dir, int H) {   // dir: which way somebody runs, 0 stands
-        const HvSpr* s; bool flip = false; if (dir) { s = &art->run[who][step & 1]; const float side_ = dir * -sinf(g->yaw); flip = side_ < 0; } else { int d = (int)roundf((atan2f(g->y - y, g->x - x) - (turn - 90) * PI_ / 180) / (PI_ / 4) + 64) & 7; flip = d > 4; if (flip) d = 8 - d; s = &art->folk[who][d]; } view.sprite(*s, { x, y, 0 }, 2.02f, 0, H, light, flip);
+    void somebody(int who, float x, float y, float turn, u32 light, int step, int dir, int H) {   // dir: which way somebody runs, 0 stands
+        const HvSpr* s; bool flip = false; if (dir) { s = &art->run[who][step & 1]; const float side_ = dir * -sinf(g->yaw); flip = side_ < 0; } else { int d = (int)roundf((atan2f(g->y - y, g->x - x) - (turn - 90) * PI_ / 180) / (PI_ / 4) + 64) & 7; flip = d > 4; if (flip) d = 8 - d; s = &art->folk[who][d]; } view.person(*s, { x, y, 0 }, 2.02f, 0, H, light, flip);
     }
     void world(int H) {                                      // what is there, and then what he sees of it
         QlGame& G = *g; QlLevel& L = *G.L; const float walk = std::min(1.f, G.pace / .5f), lean = sinf(G.bob * PI_), jolt = G.shake > 0 ? G.shake * 1.6f * k * sinf(G.shake * 57) : G.phase == QlGame::TRAM ? .5f * k * sinf((float)G.t * 11) * (G.tram < -1) : 0; const bool desk = G.phase == QlGame::DESK;
-        view.size(LW, H, 1.22f, (desk ? H * .56f : H * .5f) + 2.6f * k * walk * fabsf(lean) + jolt); view.look(L.quads, L.tex, { { G.x, G.y, G.eye + .03f * walk * lean }, G.yaw + .018f * walk * lean, false }); hvSplit(2, [&](int i) { view.surfaces(L.tex, H * i / 2, H * (i + 1) / 2); });
-        for (auto& p : G.folk) if (!p.gone && !(desk && p.s.y > 19)) { const float turn = p.said ? atan2f(G.y - p.s.y, G.x - p.s.x) * 180 / PI_ + 90 : p.s.turn; somebody(p.s.who, p.s.x, p.s.y, turn, p.light, 0, 0, H); } for (auto& r : G.runs) somebody(r.who, r.x, 21.2f, 0, 118, (int)(r.x * 2.6f), r.dir, H); if (G.visitor >= 0 && desk) somebody(G.visitor, 5.9f, 21.75f, 180, 122, 0, 0, H);
+        view.size(LW, H, desk ? ATDESK : mixf(WIDE, ATDESK, smooth(.3f, 1, G.sit)), (desk ? H * .56f : H * .5f) + 2.6f * k * walk * fabsf(lean) + jolt); view.look(L.quads, L.tex, { { G.x, G.y, G.eye + .03f * walk * lean }, G.yaw + .018f * walk * lean, false }); hvSplit(6, [&](int i) { view.paint(L, H * i / 6, H * (i + 1) / 6); });
+        for (auto& p : G.folk) if (!p.gone && !(desk && p.s.y > 19)) { const float turn = p.said ? atan2f(G.y - p.s.y, G.x - p.s.x) * 180 / PI_ + 90 : p.s.turn; somebody(p.s.who, p.s.x, p.s.y, turn, p.light, 0, 0, H); } for (auto& r : G.runs) somebody(r.who, r.x, 21.2f, 0, L.hall[clampv((int)(r.x * 2 + .5f), 0, 20)], (int)(r.x * 2.6f), r.dir, H); if (G.visitor >= 0 && desk) somebody(G.visitor, 5.9f, 21.75f, 180, L.hall[12], 0, 0, H);
         // the light, when something is wrong: red lamps that turn, or something green
         const float red = G.alarm || (G.day == 3 && !desk) ? .5f + .5f * sinf(t * 2.6f) : 0, green = G.flash > 0 ? sat(G.flash / 1.6f) * (.55f + .45f * sinf(G.flash * 31)) : 0, dim = G.day >= 3 ? .82f : 1; if (red > 0 || green > 0 || dim < 1) { const int r = (int)(256 * dim * (1 + .35f * red) + 330 * green * .3f), gg = (int)(256 * dim * (1 - .45f * red) + 500 * green), b = (int)(256 * dim * (1 - .45f * red) + 130 * green); for (auto& c : view.px) c = std::min(255u, (c >> 16 & 255) * r >> 8) << 16 | std::min(255u, (c >> 8 & 255) * gg >> 8) << 8 | std::min(255u, (c & 255) * b >> 8); }
-        blur(H, std::max(2, (int)(2.6f * k))); const float fog = G.sharp > 0 ? 0 : G.fog; const bool off = G.wipe > 0; const int mist = (int)(256 * sat(fog * 1.05f));
-        const float rx = LW * .225f, ry = LW * .205f, cy = H * .5f + jolt + 2 * k * walk * lean, c0 = LW * .262f, c1 = LW * .738f, rim = 3.2f / 100; auto put = [&](int y) { for (int x = 0; x < LW; x++) {
-            const size_t i = (size_t)y * LW + x; const u32 s = view.px[i], f = blurB[i]; if (desk) { low[i] = off ? f : mixu(s, f, mist / 256.f); continue; } if (off) { low[i] = f; continue; }
-            auto lens = [&](float cx) { const float u = fabsf(x - cx) / rx, v = fabsf(y - cy) / ry; return powf(u * u * u + v * v * v, 1 / 3.f); }; const float a = std::min(lens(c0), lens(c1));
+        blur(H, std::max(1, (int)(1.15f * k))); const float fog = G.sharp > 0 ? 0 : G.fog; const bool off = G.wipe > 0; const int mist = (int)(256 * sat(fog * 1.05f));
+        const float ry = LW * LENS_Y, rim = 2.4f / 100; const int cy = (int)(H * .5f + jolt + 2 * k * walk * lean); auto put = [&](int y) { const float* lens = &glasses[(size_t)std::min(LH, abs(y - cy)) * LW]; for (int x = 0; x < LW; x++) {
+            const size_t i = (size_t)y * LW + x; const u32 s = view.px[i]; const float a = desk || off ? 1 : lens[x]; if (a < 1 && mist < 2) { low[i] = s; continue; } const u32 f = soft(x, y, H); if (desk) { low[i] = off ? f : mixu(s, f, mist / 256.f); continue; } if (off) { low[i] = f; continue; }
             // between the glasses both eyes see past the frame, so whoever stands in front of him has a face
             if (a >= 1 && fabsf(x - LW * .5f) < LW * .08f && fabsf(y - cy) < ry * .80f) { const bool rim_ = a < 1 + rim * 1.9f || fabsf(y - cy + ry * .28f) < 2.2f * k; const u32 in_ = mixu(mixu(s, f, mist / 256.f), 0xD0D8D0, .22f * fog), out_ = mixu(f, 0, .22f); low[i] = mixu(mixu(in_, out_, smooth(.45f, .80f, fabsf(y - cy) / ry)), 0x281C14, rim_ ? mixf(.42f, 1, smooth(.40f, .80f, fabsf(y - cy) / ry)) : 0); continue; }
             if (a < 1) low[i] = mixu(mixu(s, f, mist / 256.f), 0xD0D8D0, .22f * fog); else if (a < 1 + rim * 1.9f || (fabsf(x - LW * .5f) < LW * .032f && fabsf(y - cy + ry * .28f) < 2.2f * k)) low[i] = a < 1 + rim * .6f ? 0x6C5038 : 0x281C14; else low[i] = mixu(f, 0, .22f); } };
-        hvSplit(2, [&](int i) { for (int y = H * i / 2; y < H * (i + 1) / 2; y++) put(y); });
+        hvSplit(6, [&](int i) { for (int y = H * i / 6; y < H * (i + 1) / 6; y++) put(y); });
     }
     static void stamp(const HvSpr& s, int x, int y) { RoomWin::stamp(s, x, y); }
     static void shadow(const HvSpr& s, int x, int y) { for (int j = 0; j < s.n; j++) for (int i = 0; i < s.n; i++) if (s.c[(size_t)j * s.n + i] >> 24 && SF->c.in(x + i, y + j)) { u32& c = SF->p[(size_t)(y + j) * SF->w + x + i]; c = mixu(c, 0x080404, .42f); } }
     // ---- what lies over the picture. In the small picture's dots
     void glow(int x, int y, u32 c, float f = .72f) const { if (SF->c.in(x, y)) { u32& o = SF->p[(size_t)y * SF->w + x]; o = mixu(o, c, f); } }
     void hud() const {                                       // amber, at the bottom of what he sees. The names have a dark edge, because his left hand is behind them
-        const int y = LH - X(25); Face &F = face(TF_IMPACT, X(15)), &S = face(TF_UI, 12);
-        auto one = [&](float u, const str& name, int v) { const u32 c = v < 20 ? 0xF04020 : 0xF0A020; const str n = num(v); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) text(S, X(u) + i, y - 4 + j, name, 0x201000); text(S, X(u), y - 4, name, c); text(F, X(u) + 1, y + X(5) + 1, n, 0x201000); text(F, X(u), y + X(5), n, c); };
+        const int y = LH - X(25); Face &F = face(TF_IMPACT, X(15)), &S = face(TF_UI, 24);
+        auto one = [&](float u, const str& name, int v) { const u32 c = v < 20 ? 0xF04020 : 0xF0A020; const str n = num(v); for (int j = -2; j <= 2; j += 2) for (int i = -2; i <= 2; i += 2) text(S, X(u) + i, y - 10 + j, name, 0x201000); text(S, X(u), y - 10, name, c); text(F, X(u) + 2, y + X(5) + 2, n, 0x201000); text(F, X(u), y + X(5), n, c); };
         one(8, "KNEES", (int)g->knees); one(52, "EYES", (int)(100 * (1 - g->fog))); one(94, "HURRY", 0);
     }
     void crosshair() const {                                 // where the mouse is. It opens when the knees get worse, and it is dim until he is ready for the next step
         if (g->phase != QlGame::WALK || !g->aiming || waits()) return; const int cx = (IN_.mx - at_.x) / DOT, cy = (IN_.my - at_.y) / DOT, a = X(2 + 3 * (1 - g->knees / 100)), b = a + X(4); const bool on = g->ready();
-        for (int pass = 0; pass < 2; pass++) for (int i = a; i <= b; i++) for (int s = -1; s <= 1; s += 2) for (int j = pass ? 0 : -1; j <= (pass ? 0 : 1); j++) { const u32 c = pass ? 0xFFB020 : 0x180C00; const float f = pass ? (on ? 1.f : .45f) : .5f; glow(cx + s * i, cy + j, c, f); glow(cx + j, cy + s * i, c, f); }
+        for (int pass = 0; pass < 2; pass++) for (int i = a; i <= b; i++) for (int s = -1; s <= 1; s += 2) for (int j = pass ? 0 : -1; j <= (pass ? 1 : 2); j++) { const u32 c = pass ? 0xFFB020 : 0x180C00; const float f = pass ? (on ? 1.f : .45f) : .5f; glow(cx + s * i, cy + j, c, f); glow(cx + j, cy + s * i, c, f); }
     }
     str clock() const { const int m = std::min(480, (int)g->minute), h_ = 9 + m / 60; return num((h_ + 11) % 12 + 1) + ":" + (m % 60 < 10 ? "0" : "") + num(m % 60) + (h_ < 12 ? " a.m." : " p.m."); }
     float U() const { return VW / QlGame::DW; }              // so many dots of the desktop for one unit of the desk
@@ -172,11 +180,13 @@ struct QuarterWin : Win {
     void cane(float dt) {                                    // held in front of him. The hand goes up when it swings, sinks when he leans on it, and is never quite calm
         const QlGame& G = *g; const V3 tip = G.tip(); const float up = G.swing >= 0 ? std::max(sinf(G.swing * PI_), G.high0 * (1 - smooth(0, 1, G.swing))) : smooth(0, 1, G.lift), T = (float)G.t, away = smooth(0, .45f, G.sit), lean = clampv(tip.y - .55f, -.5f, .5f); auto shake = [&](int i) { return (bNoise(T * 7, (float)i * 3, 592) - .5f) * .006f; };
         const V3 at = { .175f + .05f * clampv(tip.x, -.8f, .8f) - .03f * G.turn + shake(1), .54f + .04f * up + .07f * lean, -.215f + .045f * up - .10f * lean * lean - .014f * sinf(G.thud / .16f * PI_) + shake(2) - .6f * away };
-        caneLight += (clampv(art->level.light(G.x, G.y) / 128.f, .45f, 1.15f) - caneLight) * std::min(1.f, 5 * dt); parts.clear(); qlHoldBar(parts, art->cane, at, tip + V3{ shake(3), shake(4), 0 }, at + V3{ .17f, -.34f, -.23f });
+        // the lamps around him color his hands. They are seen through a lens of their own, so the crowbar is turned a bit: its tip has to be where the mouse is
+        { const u32 c = art->level.light(G.x, G.y); const float f = std::min(1.f, 5 * dt); auto to = [&](float& o, int s) { o += (clampv((c >> s & 255) / 128.f, .42f, 1.10f) - o) * f; }; to(caneLight.r, 16); to(caneLight.g, 8); to(caneLight.b, 0); }
+        const float own = LW * .5f / tanf(HANDS / 2), r = view.f / own; parts.clear(); qlHoldBar(parts, art->cane, at, V3{ tip.x * r, tip.y, tip.z * r } + V3{ shake(3), shake(4), 0 }, at + V3{ .17f, -.34f, -.23f });
         // the left one is empty. It sways against the step, pushes the button of a box, and wipes the glasses. In a mirror: x is to the left
         const float sway = sinf(G.bob * PI_) * std::min(1.f, G.pace / .5f), push_ = G.boxWait > 0 && G.boxNear() ? sinf(std::min(1.f, G.boxWait / .6f) * PI_) : 0, rub = G.wipe > 0 ? smooth(0, .3f, G.wipe) * smooth(1.5f, 1.2f, G.wipe) : 0;
         const V3 l = V3{ .265f + .03f * G.turn + shake(5), .56f + .05f * sway, -.205f - .02f * sway + shake(6) - .6f * away } + V3{ -.10f, .14f, .10f } * push_ + V3{ -.13f + .035f * sinf(T * 11), -.08f, .10f + .025f * cosf(T * 11) } * rub;
-        qlFist(parts, art->cane, l, norm(V3{ -.30f, .35f, 1 }), l + V3{ .12f, -.33f, -.25f }, true); painter.paint(low.data(), LW, LH, view.f, parts, caneLight * (G.day >= 3 ? .85f : 1.f));
+        qlFist(parts, art->cane, l, norm(V3{ -.30f, .35f, 1 }), l + V3{ .12f, -.33f, -.25f }, true); painter.paint(low.data(), LW, LH, own, parts, mulc(caneLight, G.day >= 3 ? .85f : 1.f));
     }
     void backdrop(float f) { for (int i = 0; i < LW * LH; i++) low[i] = mixu(0, art->title[i], f); }
     void game(float dt) {

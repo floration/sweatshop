@@ -121,7 +121,9 @@ CONTROLS
                    click on the paper to use it (hold the button to write), then click the
                    tray it belongs to. Pills help the hand, coffee the eyes. The phone can
                    be answered. Five days; the day you have reached is saved. P pauses, F2
-                   starts a new week
+                   starts a new week. The building is drawn like in 1998: 640 x 480,
+                   textures of 256 x 256 with 256 colors, light baked into the walls.
+                   Loading takes up to half a minute, everything is made on your computer
   Music            the folder has 184 songs, all of them MIDI: 37 classical ones and a demo
                    song for each of 147 genres, written for this computer. Double-click
                    plays one, right-click or the button saves it as a real .mid file

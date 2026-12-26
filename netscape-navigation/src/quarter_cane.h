@@ -23,7 +23,8 @@ static void qlHoldBar(std::vector<QlPart>& o, const QlCane& C, V3 at, V3 tip, V3
 
 struct QlPainter {                                           // first which triangle each dot belongs to, then what it looks like
     struct Dot { float iz; int part, tri; float a, b; }; std::vector<Dot> dots; struct Seen { float x, y, iz; }; std::vector<Seen> at; int w = 0, h = 0;
-    void paint(u32* px, int W, int H, float f, const std::vector<QlPart>& P, float light) {
+    void paint(u32* px, int W, int H, float f, const std::vector<QlPart>& P, float light) { paint(px, W, H, f, P, C4{ light, light, light, 1 }); }
+    void paint(u32* px, int W, int H, float f, const std::vector<QlPart>& P, C4 light) {
         w = W; h = H; dots.resize((size_t)w * h); size_t n = 0; for (auto& q : P) n += q.m->v.size(); at.resize(n); n = 0; std::vector<int> from;
         for (auto& q : P) { from.push_back((int)n); for (auto& c : q.m->v) { const V3 p = q.f.to(c.p); at[n++] = p.y < .05f ? Seen{ 0, 0, 0 } : Seen{ w * .5f + f * p.x / p.y, h * .5f - f * p.z / p.y, 1 / p.y }; } }
         const V3 sun = norm(V3{ -.5f, -.55f, .75f }); float high = (float)h; for (auto& s : at) if (s.iz > 0) high = std::min(high, s.y); const int top = std::max(0, (int)high), parts = 4; if (top >= h) return;   // nothing to do above the hands
@@ -36,7 +37,7 @@ struct QlPainter {                                           // first which tria
             }
             for (int y = r0; y < r1; y++) for (int x = 0; x < w; x++) {
                 const Dot& d = dots[(size_t)y * w + x]; if (d.part < 0) continue; const QlPart& q = P[d.part]; const auto& T = q.m->t[d.tri]; const auto &a = q.m->v[T.a], &b = q.m->v[T.b], &c = q.m->v[T.c]; const float e = 1 - d.a - d.b;
-                const V3 p = a.t * d.a + b.t * d.b + c.t * e, m = norm(a.n * d.a + b.n * d.b + c.n * e); const float open = a.open * d.a + b.open * d.b + c.open * e; px[(size_t)y * w + x] = bDither(satc(mulc(hvLit(qlSkin(T.m, p, m), norm(V3{ (x + .5f - w * .5f) / f, 1, (h * .5f - y - .5f) / f }), q.f.dir(m), sun, open), light * (.55f + .45f * open))), x, y);
+                const V3 p = a.t * d.a + b.t * d.b + c.t * e, m = norm(a.n * d.a + b.n * d.b + c.n * e); const float open = a.open * d.a + b.open * d.b + c.open * e; const C4 o = mulc(hvLit(qlSkin(T.m, p, m), norm(V3{ (x + .5f - w * .5f) / f, 1, (h * .5f - y - .5f) / f }), q.f.dir(m), sun, open), .55f + .45f * open); px[(size_t)y * w + x] = bDither(satc({ o.r * light.r, o.g * light.g, o.b * light.b, 1 }), x, y);
             }
         });
     }
