@@ -4,7 +4,7 @@
 //   spires: the ground shakes, the spires sink     freight: crosswinds, bats hit twice as hard
 //   poplot: double points, the balloons get away   moons: the moon shrinks, throws are twice as fast
 //   punchbowl: the gloves glow, knockback x3       panoptik: the shots jump up a level and then climb three times as fast (cageHeat)
-//   blackout: red emergency strobes, one lamp at a time, faster and faster (darkPulse)
+//   blackout: red emergency strobes, one lamp at a time, faster and faster (darkPulse)    canopy: the void rises (voidY)
 bool suddenOn = false; float rumbleT = 0;
 float suddenT() const { return !ctf && active && (rstate == RS_PLAY || rstate == RS_RESULT || rstate == RS_MATCHEND) ? tmax(0.0f, playT - T(T_SUDDEN)) : 0.0f; }   // seconds since it began, 0 before
 bool sudden() const { return suddenT() > 0; }
@@ -12,6 +12,7 @@ float speedCap(const Player& p) const {   // the fastest a body may fly
     if (ctf) return p.catapult ? 34.0f : p.chargeT > 0 ? 30.0f : T(T_M_SPEED);
     if (sudden() && mode == MODE_FIST) return tmax(T(T_M_SPEED), 60.0f);   /* or the tripled knockback would be clipped straight back off */
     if (sudden() && mode == MODE_TRAIN) return tmax(T(T_M_SPEED), 36.0f);
+    if (mode == MODE_JUNGLE) return tmax(T(T_M_SPEED), 27.0f);
     return T(T_M_SPEED);
 }
 float railReload() const { return T(T_P_RELOAD) / (sudden() ? tmax(1.0f, T(T_P_SUDDEN)) : 1.0f); }

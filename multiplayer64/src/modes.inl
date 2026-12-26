@@ -38,9 +38,9 @@ void hostStart() { if (role != R_CLIENT && rstate == RS_LOBBY) beginRound(); }
 void setupRound(int md, u32 seed, int no, bool spawnMine) {
     mode = md; roundSeed = seed; roundNo = no; lastMode = md; clearMatch(); rstate = RS_INTRO; rT = T(T_STATIC); playT = 0; graceDone = false; startCount = 0; roundWinner = matchWinner = -1;
     slope = md == MODE_SKI ? T(T_S_SLOPE) : 0;
-    setWorldSize(md == MODE_MURK || md == MODE_SKI || md == MODE_FIST || md == MODE_CAGE || md == MODE_DARK ? 256.0f : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
+    setWorldSize(md == MODE_MURK || md == MODE_SKI || md == MODE_FIST || md == MODE_CAGE || md == MODE_DARK ? 256.0f : md == MODE_JUNGLE ? ((seed & 15u) <= 4 ? 128.0f : 160.0f) : 512.0f);   // murk and skiibal loop every 256 m; the train and the lot need the full 512
     if (md == MODE_MURK) { mapId = MAP_HILLS; world.generate(seed, MAP_HILLS); addPools(seed); murkCentre(seed); murkClearStarts(); if (ctf) ctfSetup(); }
-    else if (md == MODE_SKI) { skiGenerate(seed); skiClearStarts(seed); } else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else if (md == MODE_MOON) moonGenerate(seed); else if (md == MODE_FIST) fistGenerate(seed); else if (md == MODE_CAGE) cageGenerate(seed); else if (md == MODE_DARK) darkGenerate(seed); else cubeGenerate(seed);
+    else if (md == MODE_SKI) { skiGenerate(seed); skiClearStarts(seed); } else if (md == MODE_TOWER) towerGenerate(seed); else if (md == MODE_TRAIN) trainGenerate(seed); else if (md == MODE_LOT) lotGenerate(seed); else if (md == MODE_MOON) moonGenerate(seed); else if (md == MODE_FIST) fistGenerate(seed); else if (md == MODE_CAGE) cageGenerate(seed); else if (md == MODE_DARK) darkGenerate(seed); else if (md == MODE_JUNGLE) jungleGenerate(seed); else cubeGenerate(seed);
     if (md != MODE_LOT) balloons.clear();
     worldDirty = true; hazards = true; boltNext = 6; droneNext = 10; killer = -1;
     for (int i = 0; i < MAXP; i++) { Player& p = pl[i]; if (!p.used) continue; p.alive = false; p.rkills = 0; p.inRound = false; p.hooked = p.flying = false; p.deadT = 0; p.snapN = 0; p.hazSent = false; p.pts = 0; }
@@ -61,7 +61,7 @@ void readRound(Msg& m) {
     rstate = rs; rT = t; roundWinner = w < MAXP ? w : -1; matchWinner = mw < MAXP ? mw : -1; playT = pt;
 }
 int aliveCount(int* last) const { int n = 0; for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive) { n++; if (last) *last = i; } return n; }
-float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : mode == MODE_TRAIN ? T(T_R_TIME) : mode == MODE_LOT ? T(T_L_TIME) : mode == MODE_MOON ? T(T_O_TIME) : mode == MODE_FIST ? T(T_B_TIME) : mode == MODE_CAGE ? T(T_C_TIME) : mode == MODE_DARK ? T(T_D_TIME) : T(T_S_TIME); }
+float timeLimit() const { return mode == MODE_MURK ? T(T_M_TIME) : mode == MODE_POTARK ? T(T_P_TIME) : mode == MODE_TOWER ? T(T_T_TIME) : mode == MODE_TRAIN ? T(T_R_TIME) : mode == MODE_LOT ? T(T_L_TIME) : mode == MODE_MOON ? T(T_O_TIME) : mode == MODE_FIST ? T(T_B_TIME) : mode == MODE_CAGE ? T(T_C_TIME) : mode == MODE_DARK ? T(T_D_TIME) : mode == MODE_JUNGLE ? T(T_J_TIME) : T(T_S_TIME); }
 int slotOf(int self) const { int k = 0; for (int i = 0; i < self && i < MAXP; i++) k += pl[i].used; return k; }   // your place in the line-up: same on every machine
 int usedCount() const { int n = 0; for (int i = 0; i < MAXP; i++) n += pl[i].used; return tmax(n, 1); }
 // n points as far apart as they can be on a map that loops (a torus): the best lattice (k/n, k*a/n, k*b/n), shifted by the round's seed.
@@ -508,7 +508,7 @@ void towerLocal(int i, const Cmd& c, float dt) {
     if (c.fire && now >= p.nextFire) fireGren(i);
 }
 void addGren(int i, vec3 a, vec3 v, int kind = -1) {
-    if (kind < 0) kind = mode == MODE_SKI ? 1 : 0; bool rk = kind == 1; Gren g = { a, v, i, 0, rk, kind }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, rk ? 1.1f : .7f }; flashes.push_back(f);
+    if (kind < 0) kind = mode == MODE_SKI || mode == MODE_JUNGLE ? 1 : 0; bool rk = kind == 1; Gren g = { a, v, i, 0, rk, kind }; if (grens.size() < 96) grens.push_back(g); Flash f = { a, 0, rk ? 1.1f : .7f }; flashes.push_back(f);
     if (i == me) { if (au) { au->ui(S_PISTOL, .75f, rk ? .4f : .5f); au->ui(rk ? S_DASH : S_THUD, .5f, rk ? .6f : .8f); } } else sound(S_PISTOL, a, 1.1f, 40, rk ? .4f : .5f);
     if (rk) for (int k = 0; k < 10; k++) { Part q = {}; q.p = a - norm(v) * .6f; q.v = norm(v) * -rnd(1, 5) + V(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)); q.life = rnd(.5f, 1.4f); q.size = .14f; q.grow = 1; q.grav = -.2f; q.col = V(.55f, .55f, .55f); q.a = .3f; q.heat = .3f; parts.push_back(q); }   // the backblast
     for (int k = 0; k < 6; k++) { Part q = {}; q.p = a; q.v = norm(v) * rnd(1, 4) + V(rnd(-.5f, .5f), rnd(0, .6f), rnd(-.5f, .5f)); q.life = rnd(.5f, 1.2f); q.size = .08f; q.grow = .6f; q.grav = -.25f; q.col = V(.46f, .46f, .44f); q.a = .2f; q.heat = .3f; parts.push_back(q); }
@@ -520,9 +520,9 @@ void fireGren(int i) {
 }
 // skiibal's rocket launcher: straight-flying rockets that carry your own speed, so you can't outrun them down the hill
 void fireRocket(int i) {
-    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + T(T_S_BOLT); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; const bool jg = mode == MODE_JUNGLE; p.nextFire = now + T(jg ? T_J_BOLT : T_S_BOLT); p.kickAnim = 1; p.heat = tmin(1.0f, p.heat + .3f);
     // straight down the crosshair: it leaves from the eye line and keeps your forward speed (so you can't outrun it), but none of your sideways drift
-    vec3 dv = dirFrom(p.yaw, p.pitch), d = untilt(dv), e = eye(p), a = e + d * .9f; float sp = T(T_S_RSPEED) + tmax(0.0f, dot(p.vel, dv)), v_ = sp; vec3 v = d * v_;
+    vec3 dv = dirFrom(p.yaw, p.pitch), d = untilt(dv), e = eye(p), a = e + d * .9f; float sp = T(jg ? T_J_RSPEED : T_S_RSPEED) + tmax(0.0f, dot(p.vel, dv)), v_ = sp; vec3 v = d * v_;
     addGren(i, a, v, 1); Msg m; m.w8(E_GREN); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) { recoil += .09f; shake = tmax(shake, .5f); statShots++; }
 }
 // skiibal: rockets blow trees, rocks and ice crystals apart. The prop stays in the list (ids are shared over the net) but stops being drawn or hit.
@@ -560,10 +560,11 @@ void explodeGren(vec3 at, int owner, int direct = -1) {
     for (int k = 0; k < 22; k++) { Part q = {}; q.p = at + V(rnd(-.4f, .4f), rnd(-.4f, .4f), rnd(-.4f, .4f)); q.v = V(rnd(-2, 2), rnd(-.3f, 2), rnd(-2, 2)); q.life = rnd(1.2f, 2.6f); q.size = .3f; q.grow = 1.3f; q.grav = -.2f; q.col = V(.13f, .12f, .11f); q.a = .55f; q.heat = .6f; parts.push_back(q); }
     float de = len(delta(at, eye(pl[me]))); if (de < 25) shake = tmax(shake, 1 - de / 25);
     if (ctf) { ctfBlast(at, owner, direct); return; }
-    bool sk = mode == MODE_SKI; int cause = sk ? C_ROCKET : C_GREN; float KR = sk ? T(T_S_RKILLR) : T(T_T_KILLR), PR = sk ? KR + 4 : tmax(T(T_T_PUSHR), KR + .1f);
+    bool sk = mode == MODE_SKI, jg = mode == MODE_JUNGLE; int cause = sk || jg ? C_ROCKET : C_GREN; float KR = sk ? T(T_S_RKILLR) : jg ? T(T_J_KILLR) : T(T_T_KILLR), PR = sk ? KR + 4 : tmax(T(jg ? T_J_PUSHR : T_T_PUSHR), KR + .1f), PU = T(jg ? T_J_PUSH : T_T_PUSH);
     for (int j = 0; j < MAXP; j++) { Player& p = pl[j]; if (!p.used || !p.alive || !mine(j)) continue; vec3 c = p.pos + V(0, .9f, 0), e = delta(c, at); float d = len(e); vec3 dir = d > 1e-3f ? e * (1 / d) : V(0, 1, 0);
+        if (jg && j == owner) { if (d < PR) { float k = tmin(1.0f, 1 - (d - KR) / (PR - KR)); p.vel = p.vel + V(dir.x, tmax(dir.y, 0.0f), dir.z) * (PU * .8f * k) + V(0, 3.0f * k, 0); p.grounded = false; if (j == me) shake = tmax(shake, .7f); } continue; }   // canopy: your own rocket never hurts, it's a way of getting about
         if (d < KR) { float dist = owner >= 0 && owner < MAXP ? len(delta(pl[owner].pos, p.pos)) : 0; if (role != R_CLIENT) hostKill(j, owner, cause, dir, dist); else if (j == me && !p.hazSent) { p.hazSent = true; Msg m; m.w8(E_GKILL); m.w8(owner < 0 ? 255 : owner); m.wv(dir); m.w16(roundNo); emitEvent(m, -1); } }
-        else if (d < PR) { float k = 1 - (d - KR) / (PR - KR); p.vel = p.vel + V(dir.x, 0, dir.z) * (T(T_T_PUSH) * k) + V(0, 3.5f * k + 1, 0); p.grounded = false; if (j == me) shake = tmax(shake, .7f); } }
+        else if (d < PR) { float k = 1 - (d - KR) / (PR - KR); p.vel = p.vel + V(dir.x, 0, dir.z) * (PU * k) + V(0, 3.5f * k + 1, 0); p.grounded = false; if (jg) jungleKnock(j, owner); if (j == me) shake = tmax(shake, .7f); } }
 }
 void stepGrens(float dt) {
     float g = T(T_T_GRAV);
@@ -575,7 +576,7 @@ void stepGrens(float dt) {
         q.p = canon(prev + st);
         if (q.rocket) { for (int s = 0; s < 2; s++) { Part w = {}; w.p = q.p - norm(q.v) * (.5f + s * .3f) + V(rnd(-.05f, .05f), rnd(-.05f, .05f), rnd(-.05f, .05f)); w.v = V(rnd(-.3f, .3f), rnd(0, .4f), rnd(-.3f, .3f)); w.life = rnd(.8f, 1.6f); w.size = .12f; w.grow = .9f; w.grav = -.15f; w.col = V(.62f, .62f, .6f); w.a = .35f; w.heat = .5f; parts.push_back(w); } }   // a smoke trail behind it
         else if (rnd() < dt * 30) { Part s = {}; s.p = q.p; s.v = V(rnd(-.2f, .2f), rnd(0, .3f), rnd(-.2f, .2f)); s.life = rnd(.4f, .9f); s.size = .06f; s.grow = .5f; s.grav = -.2f; s.col = V(.4f, .4f, .38f); s.a = .3f; s.heat = .4f; parts.push_back(s); }
-        if (q.age > (q.rocket ? 5 : 12) || q.p.y < -200) { grens[k] = grens.back(); grens.pop_back(); continue; }
+        if (q.age > (q.rocket ? 5 : 12) || q.p.y < (mode == MODE_JUNGLE ? voidY() : -200.0f)) { grens[k] = grens.back(); grens.pop_back(); continue; }
         k++;
     }
 }
@@ -636,7 +637,7 @@ vec3 trainSpawn(int self) {
     for (int k = 0; k < 16; k++) { vec3 p = canon(V(TRAIN_X, 30, trainZ0 + 2 + fmodf(z - trainZ0 - 2 + k * 1.7f, span))); p.y = world.floorAt(p); vec3 q = p + V(0, .1f, 0); world.collide(q, .4f); if (p.y > 1 && len(delta(q, p + V(0, .1f, 0))) < .01f) return p; }
     vec3 p = canon(V(TRAIN_X, 30, z)); p.y = world.floorAt(p); return p;
 }
-void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded && !p.hooked) p.vel.z += T(T_R_WIND) * dt; if (!p.hooked) p.vel.x += gustX() * dt; /* sudden death's crosswind: a drift underfoot, a real shove in the air */ }   // in the air the slipstream pushes you toward the back (not while you're on the line)
+void trainWind(int i, float dt) { Player& p = pl[i]; if (!p.grounded) p.vel.z += T(T_R_WIND) * dt; p.vel.x += gustX() * dt; /* sudden death's crosswind: a drift underfoot, a real shove in the air */ }   // in the air the slipstream pushes you toward the back
 // The bat: a short wide arc in front of you. Everyone it catches is thrown along the swing and up; the victim's own machine moves them.
 void batFx(int j) {
     vec3 at = pl[j].pos + V(0, 1.2f, 0); sound(S_THUD, at, 1.1f, 16, 1.25f); sound(S_FLESH, at, .8f, 14, .8f); if (j == me) shake = tmax(shake, .8f);
@@ -658,14 +659,16 @@ void batSwing(int i) {
     if (i == me && n) { hitMark = 1; shake = tmax(shake, .4f); }
 }
 void trainLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; Cmd cc = c; cc.scope = cc.reload = cc.ski = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt); move(i, cc, dt); p.scoped = p.aiming = false;   // the grapple works as in murk
+    Player& p = pl[i]; Cmd cc = c; cc.scope = cc.reload = cc.ski = cc.hook = cc.reel = false; cc.weapon = W_RIFLE; towerAirJump(i, cc); trainWind(i, dt); move(i, cc, dt); p.scoped = p.aiming = false;   // no grapple: off is off
     if (c.fire && now >= p.nextFire) batSwing(i);
 }
 void trainBot(int i, float dt) {
     Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.strafeT -= dt;
     static const float REACT[3] = { .9f, .6f, .35f };
     if (b.senseT <= 0) { b.senseT = .4f + .01f * i; int tg = -1; float bd = 1e9f; for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; float L = len(dlt(pl[j].pos, p.pos)) + rnd(0, 8); if (L < bd) { bd = L; tg = j; } } if (tg != b.target) { b.target = tg; b.onT = 0; } }
-    bool have = b.target >= 0 && pl[b.target].alive; vec3 goal = have ? pl[b.target].pos : p.pos + V(0, 0, -10), d = dlt(goal, p.pos); float L = sqrtf(d.x * d.x + d.z * d.z);
+    bool have = b.target >= 0 && pl[b.target].alive; vec3 goal = have ? pl[b.target].pos : p.pos + V(0, 0, -10), d = dlt(goal, p.pos);
+    b.modeT = playT < .1f ? 0.0f : b.modeT - dt; if (b.modeT > 0 && fabsf(d.z) > 4) d.z = b.cool * 8;   // that way was a dead end: go round the ring the other way (b.cool: which)
+    float L = sqrtf(d.x * d.x + d.z * d.z);
     float ax = clampf(goal.x, TRAIN_X - TRAIN_HW + .55f, TRAIN_X + TRAIN_HW - .55f) - p.pos.x; float wy = yawOf(V(ax, 0, d.z)), wp = have ? pitchOf(dlt(pl[b.target].pos + V(0, 1, 0), eye(p))) : 0;   // never chase anyone off the side
     bool overSide = fabsf(p.pos.x - TRAIN_X) > TRAIN_HW - .3f;
     if (!p.grounded && overSide) wy = yawOf(V(TRAIN_X - p.pos.x, 0, 0));   // knocked over the side: try to get back
@@ -673,22 +676,22 @@ void trainBot(int i, float dt) {
     if (b.strafeT <= 0) { b.strafeT = rnd(.5f, 1.5f); b.strafe = rnd() < .5f ? 0.0f : (rnd() < .5f ? -.5f : .5f); }
     c.fwd = L > 1.5f || !have ? 1.0f : .2f; c.side = fabsf(p.pos.x - TRAIN_X) < TRAIN_HW - .75f ? b.strafe : 0; c.sprint = L > 6;
     // climbing: look down the train the way we're heading for the next step up
-    static float cTop[MAXP], cT[MAXP]; float hd = d.z >= 0 ? 1.0f : -1.0f, stepTop = -1, edge = 99;
-    for (float s = .5f; s <= 10; s += .5f) { float fq = world.floorAt(canon(V(TRAIN_X, p.pos.y + 8, p.pos.z + hd * s))); if (fq > p.pos.y + .45f) { stepTop = fq; edge = s; break; } }
-    float need = stepTop - p.pos.y; bool wantHook = false; vec3 hookAt = p.pos;
-    if (stepTop > 0 && need > 2.0f && edge < 8) { wantHook = true; hookAt = canon(V(TRAIN_X, stepTop - .1f, p.pos.z + hd * (edge + .3f))); }   // too tall to jump (a box car off a flat): grapple its top edge
-    if (overSide && !p.grounded && p.pos.y < 2.2f) { float top = world.floorAt(canon(V(TRAIN_X, 10, p.pos.z))); wantHook = top > 1; hookAt = canon(V(TRAIN_X, top - .1f, p.pos.z - .4f)); stepTop = top; }   // knocked off the side: hook the car and haul back on
-    if (p.hooked || p.flying) {   // on the line: reel in, and let go once our feet are up level with the top so the fling carries us over
-        cT[i] += dt; c.hook = true; c.reel = true; c.jump = false; c.fire = false; c.side = 0; c.fwd = 1; c.sprint = false; { vec3 ta = dlt(p.anchor, p.pos); if (ta.x * ta.x + ta.z * ta.z > .01f) c.yaw = yawOf(V(ta.x, 0, ta.z)); }
-        if ((p.hooked && p.pos.y > cTop[i] - .9f && p.vel.y > 0) || cT[i] > 3 || (p.grounded && p.pos.y > cTop[i] - .3f)) c.hook = false;
-    } else if (wantHook && p.hookCd <= 0) {   // aim straight at it and throw
-        vec3 to = dlt(hookAt, eye(p)); c.yaw = yawOf(to); c.pitch = clampf(pitchOf(to), -1.2f, 1.2f); c.hook = true; c.fire = false; cTop[i] = stepTop; cT[i] = 0;
-    } else {
-        if (p.grounded && stepTop > 0 && need > .45f && edge < 2.2f) c.jump = true;   // a crate or a slightly taller car: jump it
-        if (!p.grounded && !p.airJumped && p.vel.y < .8f && ((stepTop > p.pos.y + .1f && edge < 3.5f) || (overSide && rnd() < dt * 4))) c.jump = true;   // second jump at the top of the first
-    }
-    if (p.airJumped && !p.grounded && c.jump && !(p.hooked || p.flying)) c.jump = false;
-    if (have && !(p.hooked || p.flying || c.hook)) { b.onT += dt; float er = fabsf(wrapAngle(wy - p.yaw)); if (L < T(T_R_REACH) * .85f && fabsf(d.y) < 1.6f && er < .6f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && now >= p.nextFire) c.fire = true; }
+    // (the crates stand up to a metre off the middle, so it looks down three lines and steers for the one with something it can jump)
+    float hd = d.z >= 0 ? 1.0f : -1.0f, stepTop = -1, edge = 99, lane = p.pos.x;
+    for (float s = .5f; s <= 10 && stepTop < 0; s += .5f) for (int q = 0; q < 3; q++) { float x = TRAIN_X + (q == 0 ? 0.0f : q == 1 ? .9f : -.9f), fq = world.floorAt(canon(V(x, p.pos.y + 8, p.pos.z + hd * s))); if (fq > p.pos.y + .45f && fq < p.pos.y + 2.1f) { stepTop = fq; edge = s; lane = x; break; } }
+    float need = stepTop - p.pos.y;
+    if (stepTop <= 0) lane = clampf(p.pos.x, TRAIN_X - .7f, TRAIN_X + .7f); const float off = lane - p.pos.x; const bool straight = !overSide && L > 1.5f && (stepTop > 0 || !p.grounded);
+    if (straight) {   // off the ground nothing slows you down but steering the other way, so: straight along the train, and keep to the lane
+        vec3 w = V(clampf(off * 1.6f, -.7f, .7f), 0, hd * (stepTop > 0 && edge < 1.5f && fabsf(off) > .4f ? .1f : 1.0f)); if (!p.grounded) { float ex = clampf(off * 1.6f, -2, 2) - p.vel.x; w = fabsf(ex) > .4f ? V(ex > 0 ? 1.0f : -1.0f, 0, 0) : V(0, 0, hd); } vec3 f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)); c.fwd = dot(w, f); c.side = dot(w, r); }
+    if (p.grounded && stepTop > 0 && need > .45f && edge < 2.2f && fabsf(off) < .4f && fabsf(p.vel.x) < 1.2f) c.jump = true;   // a crate or a slightly taller car: jump it
+    if (!p.grounded && !p.airJumped && p.vel.y < .8f && ((stepTop > p.pos.y + .1f && edge < 3.5f) || (overSide && rnd() < dt * 4))) c.jump = true;   // second jump at the top of the first
+    if (p.airJumped && !p.grounded && c.jump) c.jump = false;
+    if (!p.grounded && (c.jump || overSide)) { float s = tmax(sqrtf(p.vel.x * p.vel.x + p.vel.z * p.vel.z), T(T_M_WALK) * .8f), vx = clampf((overSide ? TRAIN_X - p.pos.x : off) / .8f, -s, s), ex = vx - p.vel.x; vec3 w = c.jump ? V(vx / s, 0, hd * sqrtf(tmax(0.0f, 1 - vx * vx / (s * s)))) : fabsf(ex) > .4f ? V(ex > 0 ? 1.0f : -1.0f, 0, 0) : V(0, 0, 0),   /* just enough sideways to come down in the middle: too much and it's off the other side */ f = dirFrom(c.yaw, 0), r = V(cosf(c.yaw), 0, sinf(c.yaw)); c.fwd = dot(w, f); c.side = dot(w, r); }   // the second jump turns all your speed the way you're pressing: up the train, not off it. Over the side, it's the way back
+    if (p.grounded && L > 1.5f) {   // the gap between two cars: over it if there's somewhere to land, otherwise stop and turn round
+        float g0 = -1, land = -1; for (float s = .3f; s <= 5; s += .3f) { float x = clampf(p.pos.x, TRAIN_X - TRAIN_HW + .4f, TRAIN_X + TRAIN_HW - .4f), fq = world.floorAt(canon(V(x, p.pos.y + 8, p.pos.z + hd * s))); if (g0 < 0) { if (fq < 1) { if (s > 1.6f) break; g0 = s; } } else if (fq > 1) { land = fq; break; } }
+        if (g0 > 0) { if (land > 0 && land < p.pos.y + 2.1f) { if (g0 < 1 && fabsf(p.vel.x) < 2) c.jump = true; else if (g0 < .7f) c.fwd = 0; } else { c.fwd = c.side = 0; c.jump = false; if (b.modeT <= 0) { b.modeT = rnd(4, 8); b.cool = -hd; } } } }
+    b.hookT = playT < .1f || !p.grounded || L < 3 || fabsf(p.vel.z) > .6f ? 0.0f : b.hookT + dt; if (b.hookT > 1) { b.hookT = 0; b.modeT = rnd(1.5f, 4); b.cool = -hd; }   // wedged against something: back off the other way for a bit
+    if (have) { b.onT += dt; float er = fabsf(wrapAngle(wy - p.yaw)); if (L < T(T_R_REACH) * .85f && fabsf(d.y) < 1.6f && er < .6f && b.onT > REACT[skill] * T(T_BOTREACT) * .5f && now >= p.nextFire) c.fire = true; }
     towerAirJump(i, c); trainWind(i, dt); move(i, c, dt); if (c.fire) { batSwing(i); b.onT = 0; }
 }
 void trainStep(float dt) {

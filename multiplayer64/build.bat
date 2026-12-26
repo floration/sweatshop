@@ -84,6 +84,9 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   if /i "%%m"=="simcage" (start "" /wait /b /low obj\multiplayer64.exe --simcage --mute --log simcage.log & findstr "SIM" obj\simcage.log
   ) else if /i "%%m"=="simdark" (start "" /wait /b /low obj\multiplayer64.exe --simdark --mute --log simdark.log & findstr "SIM" obj\simdark.log
   ) else if /i "%%m"=="simmoon" (start "" /wait /b /low obj\multiplayer64.exe --simmoon --mute --log simmoon.log & findstr "SIM" obj\simmoon.log
+  ) else if /i "%%m"=="simjungle" (start "" /wait /b /low obj\multiplayer64.exe --simjungle --mute --log simjungle.log & findstr "SIM" obj\simjungle.log
+  ) else if /i "%%m"=="simfreight" (start "" /wait /b /low obj\multiplayer64.exe --simfreight --mute --log simfreight.log & findstr "SIM" obj\simfreight.log
+  ) else if /i "%%m"=="void" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode canopy --jungleshots --size 800x450 --seconds 32 --shot t_void --log t_void.log & findstr /c:"validation" obj\t_void.log
   ) else if /i "%%m"=="orbit" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode moons --orbitshots --size 800x450 --seconds 20 --shot t_orbit --log t_orbit.log & findstr /c:"validation" obj\t_orbit.log
   ) else if /i "%%m"=="flashes" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --auto --solo --mode blackout --flashshots --size 800x450 --seconds 60 --shot t_flashes --log t_flashes.log & findstr /c:"validation" obj\t_flashes.log
   ) else if /i "%%m"=="pose" (start "" /wait /b /low obj\multiplayer64.exe --hidden --windowed --mute --validate --posetest --lines 450 --size 800x450 --shot t_pose --log t_pose.log & findstr /c:"validation" obj\t_pose.log

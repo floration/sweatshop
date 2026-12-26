@@ -188,6 +188,30 @@ struct MeshBuilder {
           mat(.21f, .18f, .18f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f + PI * .25f; box(cosf(a) * 1.0f - .08f, 0, sinf(a) * 1.0f - .08f, cosf(a) * 1.0f + .08f, .975f, sinf(a) * 1.0f + .08f); } }
         end(M_TOWER);
         begin(M_BLOCK); mat(1, 1, 1, 0); box(-1, 0, -1, 1, 1, 1); end(M_BLOCK);   // footprint -1..1, y 0..1, scaled when drawn
+        begin(M_TRUNK); r = 3131; mat(.20f, .175f, .145f, 0);   // canopy: 12 m of a trunk 1.5 m in radius, fluted, y 0..12. The top ring is the bottom one, so they stack without a seam
+        { const int NS = 18, NR = 7; float bump[NR][NS]; for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) bump[i][j] = rr(.95f, 1.05f);
+          auto Q = [&](int i, int j) { j %= NS; float a = 2 * PI * j / NS, R = 1.5f * (1 + .10f * cosf(a * 4 + .6f) + .05f * cosf(a * 7)) * bump[i % NR][j]; return V(cosf(a) * R, 12.0f * i / NR, sinf(a) * R); };
+          for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = Q(i, j), c = Q(i + 1, j + 1); quad(a, Q(i, j + 1), c, Q(i + 1, j), V(a.x + c.x, 0, a.z + c.z)); } }
+        end(M_TRUNK);
+        begin(M_LIMB); r = 3232; mat(.19f, .165f, .135f, 0);   // a branch 10 m long, z 0..10, .7 m in radius thinning to .3, level and flat along the top (y = 0) so you can run on it
+        { const int NS = 11, NR = 9; static const float Z[NR] = { 0, .5f, 1.3f, 2.8f, 4.4f, 6.0f, 7.6f, 9.0f, 10 }; vec3 q[NR][NS];
+          for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { float R = lerpf(.7f, .30f, Z[i] / 10) * (i == 0 ? 1.7f : i == 1 ? 1.2f : 1.0f), a = 2 * PI * (j + .5f) / NS + PI * .5f, w = R * rr(.93f, 1.07f), y = sinf(a) * w - R * .8f; q[i][j] = V(cosf(a) * w, y > -.03f ? 0 : y, Z[i]); }
+          for (int i = 0; i + 1 < NR; i++) for (int j = 0; j < NS; j++) { int k = (j + 1) % NS; vec3 m = (q[i][j] + q[i][k] + q[i + 1][j] + q[i + 1][k]) * .25f; quad(q[i][j], q[i][k], q[i + 1][k], q[i + 1][j], V(m.x, m.y + .30f, 0)); }
+          for (int j = 0; j < NS; j++) tri(V(0, -.24f, 10.3f), q[NR - 1][j], q[NR - 1][(j + 1) % NS], V(0, 0, 1));
+          for (int s = -1; s <= 1; s += 2) { vec3 a = V(s * .1f, -.2f, 9.8f), b = V(s * .75f, .10f, 11.0f); cyl(a, b, .16f, .10f, 6, false); cyl(b, V(s * 1.0f, .7f, 12.3f), .10f, .02f, 5, false); cyl(b, V(s * 1.9f, .0f, 11.8f), .07f, .015f, 4, false); }   // it forks at the end
+          for (int i = 0; i < 5; i++) { float s = i & 1 ? 1.0f : -1.0f, z = 2.2f + i * 1.6f, R = lerpf(.7f, .30f, z / 10); vec3 a = V(s * R * .7f, -R * .8f, z), b = a + V(s * rr(.8f, 1.2f), rr(-.1f, .25f), rr(.3f, .9f)); cyl(a, b, .11f, .06f, 5, false); cyl(b, b + V(s * rr(.5f, 1.0f), rr(.1f, .6f), rr(-.2f, .9f)), .06f, .012f, 4, false); cyl(b, b + V(s * rr(.3f, .7f), rr(-.5f, .0f), rr(.3f, .9f)), .045f, .01f, 4, false); } }   // side twigs
+        end(M_LIMB);
+        begin(M_LEAVES); r = 3333;   // a spray of long drooping leaves, about 2 m each way, folded along the rib
+        for (int k = 0; k < 20; k++) { float a = k * 2.39996f + rr(-.3f, .3f), up = rr(-.15f, .95f), L = rr(1.1f, 2.1f), W = rr(.13f, .24f), sh = rr(.65f, 1.15f); vec3 o = V(cosf(a), 0, sinf(a)), sd = V(-o.z, 0, o.x), p[5]; float w[5] = { .25f, .85f, 1, .65f, 0 }; p[0] = o * -.03f;
+          for (int i = 1; i < 5; i++) { float t = i / 4.0f; p[i] = o * (L * t * (1 - .18f * t)) + V(0, L * (up * t - (.45f + up * .75f) * t * t), 0); }
+          for (int i = 0; i < 4; i++) for (int s = -1; s <= 1; s += 2) { float g = sh * (s > 0 ? 1.0f : .8f) * (1 + .15f * i); mat(.085f * g, .135f * g, .060f * g, 0); vec3 e0 = sd * (s * W * w[i]) + V(0, W * .35f * w[i], 0), e1 = sd * (s * W * w[i + 1]) + V(0, W * .35f * w[i + 1], 0); quad(p[i], p[i + 1], p[i + 1] + e1, p[i] + e0, V(o.x * .2f, 1, o.z * .2f)); } }
+        end(M_LEAVES);
+        begin(M_VINE); r = 3434;   // 8 m of vine hanging down from the origin, a few small leaves on it
+        { vec3 p = V(0, .1f, 0); for (int i = 0; i < 12; i++) { vec3 q = V(rr(-.10f, .10f), -8.0f * (i + 1) / 12, rr(-.10f, .10f)); mat(.105f, .110f, .070f, 0); cyl(p, q, .035f, .032f, 4, false); if (i % 3) { mat(.075f, .125f, .055f, 0); float a = rr(0, 6.28f); vec3 o = V(cosf(a), 0, sinf(a)), s = V(-o.z, 0, o.x) * .07f, m = q + o * .16f - V(0, .02f, 0); tri(q, m + s, m - s, V(0, 1, 0)); tri(m + s, m - s, q + o * .34f - V(0, .16f, 0), V(0, 1, 0)); } p = q; } }
+        end(M_VINE);
+        begin(M_FUNGUS); r = 3535; glow = true;   // shelves of mushrooms growing out of bark, toward +z, lit from inside
+        for (int i = 0; i < 7; i++) { float x = rr(-.45f, .45f), y = i * .17f - .5f + rr(-.05f, .05f), R = rr(.10f, .24f), g = rr(.7f, 1.0f); mat(.30f * g, .80f * g, .62f * g, 0); cyl(V(x, y, .02f), V(x, y + .05f, .02f), R, R * .72f, 9); mat(.14f * g, .42f * g, .34f * g, 0); cyl(V(x, y - .05f, 0), V(x, y, 0), R * .35f, R * .97f, 9, false); }
+        end(M_FUNGUS);
         begin(M_LAUNCHER);   // a fat break-open grenade launcher: drum, short wide tube, folding stock. Origin at the grip, muzzle toward -z
         mat(.13f, .14f, .12f, 0); cyl(V(0, .04f, -.12f), V(0, .04f, -.62f), .045f, .045f, 8); mat(.05f, .05f, .05f, 0); cyl(V(0, .04f, -.62f), V(0, .04f, -.625f), .032f, .032f, 8);
         mat(.20f, .17f, .10f, 0); cyl(V(0, .02f, -.02f), V(0, .02f, -.14f), .075f, .075f, 8); mat(.08f, .08f, .08f, 0); for (int i = 0; i < 6; i++) { float a = i * PI / 3; box(sinf(a) * .07f - .01f, .02f + cosf(a) * .07f - .01f, -.13f, sinf(a) * .07f + .01f, .02f + cosf(a) * .07f + .01f, -.03f); }

@@ -24,6 +24,7 @@ enum MeshId {
     M_FIST, M_PALM, M_BOOT, M_VARM2,   // more of the clay soldier: a closed hand, an open one, the foot, and in first person the hand under a barrel
     M_BLOCK,   // blackout: a plain unit box, scaled to size; the shader makes it concrete
     M_DISC,    // moons: a frisbee
+    M_TRUNK, M_LIMB, M_LEAVES, M_VINE, M_FUNGUS,   // canopy: 12 m of trunk, a branch, a spray of big leaves, a hanging vine, glowing shelf mushrooms
     M_COUNT
 };
 

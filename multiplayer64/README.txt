@@ -36,6 +36,7 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            PUNCHBOWL  the gloves glow, and knockback is tripled
            HOTBOX     the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
            BLACKOUT   red emergency lamps strobe the room, one corner after another, faster and faster
+           CANOPY     the void rises (1.6 m/s) and swallows the jungle from the bottom up
          Capture the flag has no sudden death.
 MURK     The dark map of old: rainy wrapping hills with acid pools, lightning, drones and barbed wire.
          Bolt rifle with a thermal scope, a Glock 17 (17 rounds, about 4-5 shots a second; drawn as
@@ -113,6 +114,13 @@ BLACKOUT  A sealed concrete room with pillars, short walls and crates, 16 m acro
          quietly. The bots play fair: they only see what a flash lights up, and otherwise go by gunshots and footsteps.
          When it's over the lights come back on. Once you're dead you can see a little in the dark, but only when
          playing with bots: online the dead stay in the dark too, so they can't tip anyone off.
+CANOPY   A gloomy jungle with no floor. Everybody starts in the air at the top, spread out evenly, and falls. You
+         have a grapple and a rocket launcher (endless rockets, one at a time): hook one of the hundreds of
+         horizontal branches, reel in and you climb up onto it, or keep swinging. Below it all is the void: sink
+         into it and it swallows you. A rocket close by kills, one a bit further off throws you and snaps your
+         rope, and whoever blew you off gets the kill if the void takes you within 8 s. Your own rockets never
+         kill you, they only throw you, so they're good for a jump. The only light is glowing fungus,
+         fireflies, a little sky through the leaves and the rockets. The map is bigger with 5 players or more.
 
 CAPTURE THE FLAG  (menu: "capture the flag < class >", left/right picks your class. Bots only, offline)
          Murk's map, 4 v 4: green (you and three bots) against red (four bots). No instagib here:
@@ -149,7 +157,7 @@ In MURK there's no barbed wire, stakes or acid within 14 m of any start, and not
 In SLOPE each skier's lane is swept clear for 75 m down the hill, and you drop in already doing 14 m/s.
 The title screen and lobby: a flat snowfield under black fog, snow falling, and all eight players
 on their backs in a ring, heads to the middle, making snow angels at their own speeds.
-All ten games use the same bodies, ragdolls, gibs and blood (in Infinigib the dead float).
+All eleven games use the same bodies, ragdolls, gibs and blood (in Infinigib the dead float).
 The body is a hazmat soldier sculpted in clay: hood, gas mask with two glowing lenses, filter can, tanks,
 gauntlets, a torn coat tail, about 8,000 triangles, 4,000 of them in the gas mask. He's animated on twos like claymation (twelve poses to a stride):
 walking, running, leaning, jumping, landing, crouching, crawling, breathing, with his hands on what he holds.
@@ -157,7 +165,7 @@ walking, running, leaning, jumping, landing, crouching, crawling, breathing, wit
 CONTROLS
 --------
 Everywhere: esc menu, tab stars, F1 debug panel, F11 fullscreen, F12 screenshot, F4 fps.
-Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hotbox, blackout) plays only that game
+Command line: --solo --mode pop-a-lot (or murk, infinigib, slope, spires, freight, moons, punchbowl, hotbox, blackout, canopy) plays only that game
 with bots; add --auto to let a bot play you, --shotevery 600 to save a .bmp every 600 frames.
 In the lobby, the host presses ENTER to start the party.
 When you die you get a couple of seconds of datamoshed death cam (riding your ragdoll's head, through a
@@ -172,10 +180,8 @@ INFINIGIB  mouse steer, w s forward/back, a d strafe, space / ctrl up/down, q e 
          shift boost, left rail gun, right zoom.
 SLOPE    mouse aim, a d carve, w tuck, s brake, hold space to wind up a jump and let go to jump,
          left fire (hold to keep firing).
-FREIGHT  wasd move, shift run, space jump (again in the air to double jump), left swing the bat,
-         e grapple as in murk (space reels in). It only bites the train (the ground going by
-         won't take it), and the slipstream doesn't push you while you're on the line. Bots jump and
-         double-jump up onto taller cars, grapple up the ones too tall to jump, and hook back on if knocked off.
+FREIGHT  wasd move, shift run, space jump (again in the air to double jump), left swing the bat.
+         No grapple: the crates are the way up onto the tall cars, for the bots too.
 POP-A-LOT  wasd move, shift run, space jump, hold left to fire the SMG, r reload.
 SPIRES   wasd move, space jump (again in the air to double jump, hold it in the air for the jetpack, wasd steers),
          shift ski, left fire (hold to keep firing). The thin line under the crosshair is the jetpack's fuel.
@@ -188,6 +194,8 @@ HOTBOX   wasd move, shift run, space jump, c crouch. Red wedges round the middle
          coming from where you aren't looking.
 BLACKOUT  wasd move, shift run, space jump, c crouch, left fire, right aim, r reload. The ticks in the corner are
          your six rounds, amber while you reload.
+CANOPY   wasd move, shift run, space jump, e grapple, space on the rope reels in and climbs onto the branch, left
+         fire (hold to keep firing). The line under the crosshair is full when the next rocket's ready.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack
          (soldier), space leap (tank), shift ski and e grapple (scout only). N opens the loadout panel
          (a green CRT terminal with the class spinning on a turntable, a blurb, stat bars and its
@@ -205,7 +213,7 @@ with bots, round after round, for testing.
 
 DEBUG PANEL (F1)
 ----------------
-A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HOTBOX, BLACKOUT.
+A yellow box with every number in the game, in pages: PARTY, MURK, INFINIGIB, SLOPE, SPIRES, FREIGHT, POP-A-LOT, MOONS, PUNCHBOWL, HOTBOX, BLACKOUT, CANOPY.
 Bot testing (PARTY page): "bots hold fire" (1 = bots never shoot, set by the host),
 "bot markers" (1 = a diamond in each bot's colour over every live bot, with its distance,
 pinned to the screen edge when it's off screen). K kills every live bot (host or solo only).
@@ -232,13 +240,14 @@ so you don't need it), builds multiplayer64.exe and copies it to multiplayer64_p
 No libraries: Win32, winsock, waveOut and vulkan-1.dll loaded at runtime. The Vulkan headers are in vkheaders/.
 The engine is murk's (src/render.h, scene.h, game.h); src/modes.inl holds the rounds, INFINIGIB and SLOPE
 (some comments still use first names: potark is infinigib, skiibal slope, poplot pop-a-lot, panoptik hotbox),
-src/fist.inl is PUNCHBOWL, src/cage.inl is HOTBOX, src/dark.inl is BLACKOUT, src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
+src/fist.inl is PUNCHBOWL, src/cage.inl is HOTBOX, src/dark.inl is BLACKOUT, src/jungle.inl is CANOPY,src/sudden.inl is sudden death (and spires' jetpacks), src/tune.h is the
 debug panel's table and src/pose.h is how the soldier moves.
 The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/clay_soldier.inc, which is committed, so you
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
 (hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
-simmoon (moons with bots, no window), orbit (moons: being launched, spectating, sudden death),
+simmoon, simjungle, simfreight (moons, canopy, freight with bots, no window), void (canopy: the drop, the void taking
+you, spectating, sudden death), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used

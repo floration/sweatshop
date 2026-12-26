@@ -21,6 +21,8 @@ bool lot() { return v.env.x > 5.5 && v.env.x < 6.5; }      // 6: poplot - an end
 bool tox() { return v.env.x > 6.5 && v.env.x < 7.5; }      // 7: punchbowl - an island in a glowing acid pool (surface at y = 0), deep purple fog, deep blue sky
 bool room() { return v.env.x > 7.5 && v.env.x < 8.5; }     // 8: panoptik - a huge white room, white fog (v.lc[0].w: its sudden death, 0..1)
 bool dark() { return v.env.x > 8.5 && v.env.x < 9.5; }     // 9: blackout - a sealed concrete room, no light but the lamps and muzzle flashes in lp/lc (v.lc[0].w: a faint glow for the dead, 0..1)
+bool jungle() { return v.env.x > 9.5 && v.env.x < 10.5; }  // 10: canopy - giant trees over a void (v.lc[0].w: the height of its surface)
+float gloom = 1.0;   // canopy: how much of what little light there is gets down this far (mesh.frag sets it)
 vec3 roomTint() { return mix(vec3(1.0), vec3(1.0, 0.80, 0.79), v.lc[0].w * (0.45 + 0.35*sin(v.cam.w*5.0))); }   // sudden death: the light throbs red
 bool night() { return v.env.x > 2.5 && v.env.x < 3.5; }   // 3: the title screen's snowfield under black fog
 bool frost() { return (v.env.x > 0.5 && v.env.x < 1.5) || night(); }
@@ -57,6 +59,7 @@ vec3 skyCol(vec3 d) {
         return c + v.env.y * vec3(0.6);
     }
     if (night() || dark()) return vec3(0.0);
+    if (jungle()) return h > 0.0 ? mix(vec3(0.108, 0.152, 0.136), vec3(0.165, 0.222, 0.198), smoothstep(0.0, 0.9, h)) : mix(vec3(0.108, 0.152, 0.136), vec3(0.012, 0.018, 0.018), smoothstep(0.0, 0.65, -h));   // canopy: damp green-black murk, a little paler overhead
     if (tox()) return mix(vec3(0.200, 0.055, 0.340), vec3(0.150, 0.045, 0.300), smoothstep(0.0, 0.5, abs(h)));   // the fog; sky.frag puts the blue above it
     if (room()) return mix(vec3(0.925, 0.940, 0.955), vec3(0.870, 0.895, 0.925), smoothstep(0.0, 0.9, abs(h))) * roomTint();
     if (hell()) {   // smoke lit from below: orange-red at the horizon, near black overhead
@@ -105,6 +108,10 @@ float fogAmt(vec3 rel, float scale) {
     float dens = cube() ? 1.0 : mix(1.14, 0.88, smoothstep(-14.0, 14.0, v.cam.y + rel.y*0.5)) * (1.0 + 0.10*bank);
     return 1.0 - exp(-pow(d * dens / (v.fog.x * scale), 1.7));
 }
+vec3 voidCol(vec3 d) {   // canopy: the void looking along d, black with a slow swirl of mist lying on it. Under its surface there is nothing at all
+    float up = v.cam.y - v.lc[0].w; if (up < 0.0) return vec3(0.0); float t = up/max(-d.y, 1e-3), k = 32.0/WORLD, w = v.cam.w; vec2 p = (v.cam.xz + d.xz*min(t, 300.0))*k;
+    float a = vnoise(p + vec2(w*0.06, -w*0.04), 32, 51), b = vnoise(p*2.0 + a*2.2 - vec2(w*0.09, w*0.05), 64, 52), c = vnoise(p*4.0 + b*2.0 + w*0.05, 128, 53);
+    vec3 q = vec3(0.085, 0.118, 0.112)*smoothstep(0.40, 0.85, a*0.45 + b*0.40 + c*0.25); return mix(q, skyCol(d), 1.0 - exp(-pow(t/v.fog.x, 1.7))); }
 // ---- blackout's shadows. Everything standing in the room fills whole one-metre cells, and the height samples under it carry its height
 // (-0.1 mm a metre, see dark.inl), so a ray to the light only has to step through the cells between: exact, and hard-edged like a real flash
 float boxShade(vec3 a, vec3 b) {   // world space. 1: a sees b
@@ -151,4 +158,4 @@ vec3 lights(vec3 rel, vec3 n) {
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
-float daylight(vec3 n) { if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
+float daylight(vec3 n) { if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

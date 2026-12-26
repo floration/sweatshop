@@ -14,7 +14,7 @@ void craters(vec3 s, float f, int sd, float deep, inout float k, inout vec3 nn) 
         vec3 w = s*f - normalize(at)*f; float r = 0.16 + 0.55*(h - 0.45), t = length(w)/r; if (t > 1.6) continue; vec3 out_ = w/max(length(w), 1e-4);
         float wall = smoothstep(0.45, 0.80, t)*(1.0 - smoothstep(0.90, 1.0, t)), apron = smoothstep(0.98, 1.08, t)*(1.0 - smoothstep(1.1, 1.6, t));
         nn += out_*(apron*0.35 - wall*0.85)*deep; k *= 1.0 - 0.26*deep*(1.0 - smoothstep(0.70, 0.95, t)); k += 0.13*deep*smoothstep(0.86, 1.0, t)*(1.0 - smoothstep(1.0, 1.5, t)); } }
-void main() {
+void shade() {
     float d = length(rel); vec3 N = normalize(n);
     ivec3 t = ivec3(floor(lp*misc.z)) + 4096, t2 = ivec3(floor(lp*misc.z*0.31)) + 4096;
     float a = hash(t), b = hash(t2); bool glow = fl.x > 0.5;
@@ -23,6 +23,12 @@ void main() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));   // murk's own heat values
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.w < -3.5) {   // canopy's bark: long furrows running up the trunk (misc.x 0) or out along the branch (1), wet, with moss on whatever faces up
+        vec3 p = misc.x > 0.5 ? lp.xzy : vec3(lp.x, v.cam.y + rel.y, lp.z), s = p*vec3(5.5, 0.9, 5.5); float f0 = lump(s), f1 = lump(s*2.3 + 17.0), f2 = lump(p*vec3(26.0, 6.0, 26.0));
+        float fur = 1.0 - abs(f0 - 0.5)*2.0, rut = smoothstep(0.72, 0.98, fur*0.7 + (1.0 - abs(f1 - 0.5)*2.0)*0.35); vec3 e = vec3(lump(s + vec3(0.35, 0.0, 0.0)) - f0, 0.0, lump(s + vec3(0.0, 0.0, 0.35)) - f0); if (misc.x > 0.5) e = e.xzy;
+        N = normalize(N - e*1.1); float m = smoothstep(0.35, 0.75, (misc.x > 0.5 ? N.y*0.75 : 0.10 - 0.25*n.z) + (lump(p*vec3(1.3, 0.35, 1.3) + 5.0) - 0.5)*1.3 + f2*0.25); vec3 q = c.rgb*(0.55 + 0.75*f2 + 0.35*f1)*(1.0 - 0.70*rut); q = mix(q, vec3(0.085, 0.135, 0.050)*(0.55 + 0.9*f2), m);
+        vec3 V_ = -rel/d; float sp = pow(max(dot(reflect(-V_, N), normalize(vec3(-0.30, 0.90, -0.30))), 0.0), 12.0)*(1.0 - m); q = q*daylight(N) + q*lights(rel, N)*4.0 + vec3(0.05, 0.065, 0.062)*sp*gloom;
+        o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -2.5) {   // the moon: craters on craters in fine dust, the light bent by their walls. lp is on the unit ball, and the ball is never turned, so it's the normal too
         vec3 s = normalize(lp), nn = s; float k = 1.0; vec2 dust = vec2(lump(s*7.0), lump(s*31.0)); k = 0.80 + 0.26*dust.x + 0.14*dust.y;
         craters(s, 2.6, 11, 1.0, k, nn); craters(s, 7.0, 12, 0.9, k, nn); craters(s, 19.0, 13, 0.7, k, nn); nn = normalize(nn + (vec3(lump(s*90.0), lump(s.yzx*90.0 + 9.0), lump(s.zxy*90.0 + 31.0)) - 0.5)*0.22);
@@ -74,4 +80,9 @@ void main() {
     if (tox()) q = q*vec3(1.05, 0.98, 1.25) + c.rgb*vec3(0.25, 0.85, 0.12)*(0.25 + 0.75*max(0.0, -N.y));   // punchbowl: the acid's green coming up from under everything
     if (room()) q = (q*1.15 + c.rgb*0.35)*roomTint();   // panoptik: light from everywhere, off the floor too
     o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1);
+}
+void main() {
+    if (!jungle() || thermal()) { shade(); return; }
+    float y = v.cam.y + rel.y, up = y - v.lc[0].w; if (up < 0.0) { o = vec4(voidCol(normalize(rel)), 1); return; }   // canopy: whatever is under the void's surface is gone, and what's close to it is on its way
+    gloom = mix(0.50, 1.20, smoothstep(0.0, 90.0, y)); shade(); o.rgb = mix(voidCol(normalize(rel)), o.rgb, smoothstep(0.0, 11.0, up));
 }
