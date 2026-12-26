@@ -1,4 +1,4 @@
-// quarter_light.h - the light of Quarter-Life. It is worked out once: every surface gets a coarse picture of the light on it, one dot for each LUXEL
+// quarter_light.h - the light of After-Life. It is worked out once: every surface gets a coarse picture of the light on it, one dot for each LUXEL
 // meters, in color and with shadows. Light goes through the building in straight lines and bounces once. Hardly anything else is bright.
 #pragma once
 #include "quarter_tex.h"

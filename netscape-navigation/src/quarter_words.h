@@ -1,4 +1,4 @@
-// quarter_words.h - everything that is said and printed in Quarter-Life. One line each, so more can be added easily.
+// quarter_words.h - everything that is said and printed in After-Life. One line each, so more can be added easily.
 // Dr. Elwood Pruitt is 81 and has worked in the Blue Mesa Research Facility since before it had a roof.
 #pragma once
 

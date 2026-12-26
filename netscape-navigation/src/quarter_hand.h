@@ -1,4 +1,4 @@
-// quarter_hand.h - the hands of an 81 year old man, for Quarter-Life. One unit is 10 centimeters.
+// quarter_hand.h - the hands of an 81 year old man, for After-Life. One unit is 10 centimeters.
 // The right hand lies on a table at z = 0, palm down: x to the right, y toward the fingertips, z up. So the thumb is on the left, at -x.
 // The left hand is the same one in the mirror. The joints are thick and the fingers lean away from the thumb, as arthritis does it.
 #pragma once

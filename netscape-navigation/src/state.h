@@ -25,7 +25,7 @@ static struct State {
     int wlWon = 0, wlLost = 0;                               // World Leaders
     int wgBest = 0, wgRuns = 0, wgWins = 0; std::vector<WgGrave> wgGraves;   // The Wagon Queen; the last stones that were put up beside the road
     std::vector<int> simp;                                   // SimpCity 2027: the whole town, see ScTown::pack()
-    std::vector<int> quarter;                                // Quarter-Life: the day, the weeks, then six numbers for each day, see QuarterWin::keepWeek()
+    std::vector<int> quarter;                                // After-Life: the day, the weeks, then six numbers for each day, see QuarterWin::keepWeek()
     struct Bios { int cpu = 1, quick = 0, friends = 0, order = 0, toaster = 0; } bios;   // what was chosen behind F1: bios.h
     int saver = 1, svWait = 1; str svText; Recipe svRec;   // saver: 0 none, 1 a different one every time, 2 the one in svRec; svWait in minutes
 } GS;

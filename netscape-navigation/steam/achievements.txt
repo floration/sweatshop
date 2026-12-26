@@ -37,16 +37,16 @@ ACHIEVEMENTS (set by the client)
 
   API name     ACH_QL_WEEK
   Name         The Right Man
-  Description  Work until the very end in Quarter-Life.
+  Description  Work until the very end in After-Life.
 
   API name     ACH_QL_PERFECT
   Name         This Has Never Happened
-  Description  Do every form of a day in Quarter-Life without a mistake.
+  Description  Do every form of a day in After-Life without a mistake.
 
   API name     ACH_QL_NAP
   Name         Present
-  Description  Sleep through a whole day in Quarter-Life without touching a form.
+  Description  Sleep through a whole day in After-Life without touching a form.
 
   API name     ACH_QL_SUIT
   Name         He Was Thin
-  Description  See the man in the blue suit in Quarter-Life. Clean glasses help.
+  Description  See the man in the blue suit in After-Life. Clean glasses help.

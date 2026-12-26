@@ -108,7 +108,7 @@ CONTROLS
                    starts again. Servants often say which way it is, and FACING in the bar
                    at the bottom is the compass. About 90 rooms, new ones every game, and
                    no enemies
-  Quarter-Life     you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
+  After-Life       you are Dr. Pruitt, 81, and it is your last week in the laboratory. The
                    tram brings you (Enter skips it). The mouse aims the next step, the
                    crowbar he leans on points there. A click puts it down, and he takes
                    one step after it. Then aim again. The edge of the picture (or left
@@ -199,7 +199,7 @@ BUILDING
   bot looks for the exit 24 times), with leaders only World Leaders (the other leader aims
   in 150 cities), with simp only SimpCity 2027 (all newspapers, 700 days),
   with epen only Epenstein3D (150 houses, a bot finds the bottle 40 times),
-  with quarter only Quarter-Life (a bot works a whole week), with wagon only The Wagon Queen (1200 vacations), with cards only the
+  with quarter only After-Life (a bot works a whole week), with wagon only The Wagon Queen (1200 vacations), with cards only the
   card backs, with record whether the top ten of The Wagon Queen can be beaten (90 seconds;
   Gary can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
@@ -368,7 +368,7 @@ WHERE THINGS ARE
                    pictures, furniture, bottles
   src\epen_people.h     the servants, the models and Walt. src\epen_title.h: New York at
                    night. src\epen_logo.h: the lettering
-  src\quarter.h      Quarter-Life: the window, what he sees, the desk. src\test_quarter.h plays it
+  src\quarter.h      After-Life: the window, what he sees, the desk. src\test_quarter.h plays it
   src\quarter_words.h   every form, every line and what happens at which minute, as tables
   src\quarter_play.h    its rules: the tram, the walk, the hand, the paper, and the bot
   src\quarter_level.h   the building. src\quarter_people.h: the colleagues, and Kevin

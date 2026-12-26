@@ -635,7 +635,7 @@ static int runTest(HINSTANCE hi) {
         const bool leaders = strstr(b, "leaders") != nullptr, cards = strstr(b, "cards") != nullptr, wagon = strstr(b, "wagon") != nullptr, achieve_ = strstr(b, "achieve") != nullptr; ACH.quiet = true;
         const bool simp = strstr(b, "simp") != nullptr;      // "simp": SimpCity 2027
         const bool epen = strstr(b, "epen") != nullptr;      // "epen": Epenstein3D
-        const bool quarter = strstr(b, "quarter") != nullptr;   // "quarter": Quarter-Life
+        const bool quarter = strstr(b, "quarter") != nullptr;   // "quarter": After-Life
         const bool times = strstr(b, "clean") != nullptr;   // "clean": how long Hoover! takes for a low, a normal, a high and a tool assisted player
         const bool mouse = strstr(b, "mouse") != nullptr;    // "mouse": the Mouse window and the pointer trails
         const bool record_ = strstr(b, "record") != nullptr;   // "record": whether the top ten of The Wagon Queen can be beaten

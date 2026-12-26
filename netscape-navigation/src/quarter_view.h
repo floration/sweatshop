@@ -1,4 +1,4 @@
-// quarter_view.h - paints the building of Quarter-Life the way a graphics card did it in 1998: the texture is softened between its dots (bilinear),
+// quarter_view.h - paints the building of After-Life the way a graphics card did it in 1998: the texture is softened between its dots (bilinear),
 // there are four sizes of it, slanted walls get a size that is up to two times sharper (2x anisotropic), the colored picture of the light is
 // multiplied on top, and so is some grain close up. quad_view.h knows where the surfaces are.
 #pragma once

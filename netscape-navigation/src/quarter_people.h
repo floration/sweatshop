@@ -1,4 +1,4 @@
-// quarter_people.h - who works at Blue Mesa, for Quarter-Life. They stand at 0, 0 on z = 0 and look along -y. Meters.
+// quarter_people.h - who works at Blue Mesa, for After-Life. They stand at 0, 0 on z = 0 and look along -y. Meters.
 // One row in QL_CAST for each of them, except for Kevin, who is built differently.
 #pragma once
 #include "quarter_hand.h"

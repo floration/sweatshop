@@ -1,4 +1,4 @@
-// quarter_poly.h - models made of triangles for Quarter-Life. The hands are built the way it was done in 1998: every finger is a box with six flat
+// quarter_poly.h - models made of triangles for After-Life. The hands are built the way it was done in 1998: every finger is a box with six flat
 // sides and a blunt end, the palm and the bare arm have twelve and share the ring at the wrist, and creases, veins, hair and nails are only painted on.
 // They follow the joints of QlHand (quarter_hand.h), so every pose there works here too. One unit is 10 centimeters.
 #pragma once

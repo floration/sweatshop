@@ -1,4 +1,4 @@
-// quarter.h - Quarter-Life, the window: keys, sounds, what he sees and how badly, the desk, and the end of the day.
+// quarter.h - After-Life (its first name was Quarter-Life, so the files, the icon and the saved week are still called quarter), the window: keys, sounds, what he sees and how badly, the desk, and the end of the day.
 // The words are in quarter_words.h, the rules in quarter_play.h, the building in quarter_level.h, his hands and what is on the desk in
 // quarter_hand.h, the colleagues in quarter_people.h, the title in quarter_title.h. The 3D engine is quad_view.h.
 #pragma once
@@ -41,7 +41,7 @@ struct QuarterWin : Win {
     std::vector<u32> fell; float beat = 0, beatAt = 0, sirenAt = 0;   // for his heart, and for the sirens on Friday
     float t = 0, pageT = 0, fade = -1, sayT = 0, thinkAt = 0, hum = 0, alarmAt = 0, ringAt = 0, snore = 0, replyT = 0; str said, by, reply; Box at_ = {}; struct Day { int good = 0, bad = 0, left = 0, steps = 0, naps = 0, pills = 0; } days[QL_DAYS];
 
-    QuarterWin() { title = "Quarter-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, ROOM); low.assign((size_t)LW * LH, 0); half = blurA = blurB = low; grind(); loadWeek(); }
+    QuarterWin() { title = "After-Life"; icon = "quarter"; w = VW + 8; h = VH + 48; art = qlArt(LW, LH, ROOM); low.assign((size_t)LW * LH, 0); half = blurA = blurB = low; grind(); loadWeek(); }
     ~QuarterWin() { memset(HELD, 0, sizeof HELD); }
 
     // ---- what is kept: the day, how many weeks, and what was done on each day
@@ -275,7 +275,7 @@ struct QuarterWin : Win {
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar_ = c.y + 1; auto me = [] { return findW<QuarterWin>(); }; at_ = { c.x, c.y + 20, VW, VH }; front = act;
         if (barWord(c.x + 2, bar_, "Game", nx)) openMenu(c.x + 2, bar_ + 18, { { "New week (F2)", [me] { if (auto* m = me()) if (m->art->ok) m->begin(0); } }, { "Pause (P)", [me] { if (auto* m = me()) if (m->page == GAME) m->paused = !m->paused; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
-        helpWord(nx, bar_, "quarter", "Quarter-Life", HELP, nx);
+        helpWord(nx, bar_, "quarter", "After-Life", HELP, nx);
         if (!art->ok) { loading(c); return; }
         if (act) {
             const bool click_ = IN_.press && hot(at_), enter = page != GAME && (keyHit(VK_RETURN) || keyHit(VK_SPACE)), next = (enter || click_) && fade < 0; if (!(page == GAME && waits())) { t += dt; pageT += dt; }

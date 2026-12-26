@@ -1,4 +1,4 @@
-// quarter_title.h - the title of Quarter-Life: Dr. Pruitt stamps a form while the laboratory behind him is torn open. He has not noticed.
+// quarter_title.h - the title of After-Life: Dr. Pruitt stamps a form while the laboratory behind him is torn open. He has not noticed.
 // Meters. x to the right, y into the picture, z up. He sits at 0, 0 and looks at us, along -y. Ray traced, then crushed to 48 colors.
 #pragma once
 #include "quarter_play.h"
@@ -50,7 +50,7 @@ struct QlTitle {
     float lx0, ly0, lw, lh;                                  // where the lettering is, in dots
     QlTitle(int W, int H) : w(W), h(H) {
         C = hvLook({ -.50f, -1.52f, 1.52f }, { .045f, 0, 1.115f }, .085f, H * 1.16f, W * .535f, H * .56f); lx0 = W * .035f; ly0 = H * .035f; lw = W * .93f; lh = H * .25f;
-        ink.word("QU^RTER-LIFE", 9, [&](float u, float v) { const float tall = .60f + .40f * u; return PV{ lw * u + (1 - v) * lh * .10f, lh * (.02f + (1 - tall) * .30f + v * tall * .92f) }; }); ink.sample(lw + 12, lh, .5f);
+        ink.word("^FTER-LIFE", 9, [&](float u, float v) { const float tall = .60f + .40f * u; return PV{ lw * u + (1 - v) * lh * .10f, lh * (.02f + (1 - tall) * .30f + v * tall * .92f) }; }); ink.sample(lw + 12, lh, .5f);
     }
     bool isGuest(const Guest& G, V3 o, V3 d, float& t, PHit& hit) const { const V3 q = G.at + V3{ 0, 0, .9f } - o; const float b = dot(q, d), k = 1.05f * 1.05f - dot(q, q) + b * b; if (k <= 0) return false; float s = std::max(.01f, b - sqrtf(k)); const float end = std::min(t, b + sqrtf(k)); for (int i = 0; i < 90 && s < end; i++) { const PHit g = who(G, o + d * s); if (g.d < .003f) { t = s; hit = g; return true; } s += g.d * .85f; } return false; }
     static V3 inside(const Guest& G, V3 p) { return hvSpin(p - G.at, G.turn) * (1 / G.small_); } static PHit who(const Guest& G, V3 p) { PHit g = qlAnybody(G.who, G.step, inside(G, p)); g.d *= G.small_; return g; }

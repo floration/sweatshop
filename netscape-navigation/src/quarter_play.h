@@ -1,4 +1,4 @@
-// quarter_play.h - the rules of Quarter-Life: the tram, the walk, and the work. Nothing in here draws, except for the ink on the paper.
+// quarter_play.h - the rules of After-Life: the tram, the walk, and the work. Nothing in here draws, except for the ink on the paper.
 #pragma once
 #include "quarter_level.h"
 

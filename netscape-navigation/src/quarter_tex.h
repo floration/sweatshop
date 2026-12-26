@@ -1,4 +1,4 @@
-// quarter_tex.h - the textures of Quarter-Life, made the way they were in 1998: 256 x 256, 256 colors with an own palette for each, 4 sizes for the
+// quarter_tex.h - the textures of After-Life, made the way they were in 1998: 256 x 256, 256 colors with an own palette for each, 4 sizes for the
 // distance, and all dirt, bevels and shadows of a surface painted into the picture. Colors are faded, seams are dark, nothing shines.
 // Close up a second, gray picture of 128 x 128 (QlDetail) adds grain.
 #pragma once

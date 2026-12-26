@@ -596,18 +596,18 @@ There is. It is in one of the rooms.
 You press Ctrl. He makes a phone call. Nobody has been hurt so far, but the bill is $900.
 > "I found the bottle on the first try."
 Then please come by. We have a house.
-=== www.quarter-life.com
+=== www.after-life.com
 kind game
 game quarter
-title Quarter-Life
-button QUARTER / LIFE
+title After-Life
+button AFTER / LIFE
 line HE IS ON HIS WAY
 motif hourglass,warning,door,key
 trend atomic age
 topic Conspiracies
 owner Volvo Software
 colors 181410 F0E0C0 F0A020 48C858
-words quarter life quarterlife half blue mesa laboratory old man scientist crowbar lambda suit headcrab glasses arthritis paperwork forms stamp stapler tram alien kevin
+words after life afterlife half blue mesa laboratory old man scientist crowbar lambda suit headcrab glasses arthritis paperwork forms stamp stapler tram alien kevin
 --- index | RUN! THINK! SIT! | slowly
 You are <b>Dr. Elwood Pruitt</b>. You are 81. You work in the Blue Mesa Research Facility, deep under the desert, where science is about to tear a hole in the world. <b>You are in a different office.</b>
 @ quarter | The corridor. It gets longer in the afternoon
