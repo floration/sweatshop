@@ -31,7 +31,8 @@ SUDDEN DEATH  30 seconds into a round (F1 panel: "sudden death after s") every g
            SPIRES     the ground shakes and the spires sink into the lava, some a little faster than others
            FREIGHT    bats hit twice as hard, and a crosswind swings from side to side (it shoves you in the air)
            POP-A-LOT  every balloon is worth double, but they come loose and rise away
-           MOONS      the moons shrink to half size under your feet, and knives throw twice as fast
+           MOONS      the moon shrinks to 0.6 of its size under your feet, so every frisbee comes round sooner,
+                      and you throw twice as fast
            PUNCHBOWL  the gloves glow, and knockback is tripled
            HOTBOX     the room throbs red and the ramp leaps ahead: faster, thicker, and climbing three times as quickly
            BLACKOUT   red emergency lamps strobe the room, one corner after another, faster and faster
@@ -78,15 +79,13 @@ POP-A-LOT  A parking lot that repeats forever under a light grey fog: painted st
          that hits a player doesn't hurt them, it nudges them back. Nobody dies: the round ends the
          moment the last balloon pops (or the time runs out), and most points takes the star.
          Everyone starts in a tight ring.
-MOONS    Crater-pocked moons (about 6.5 m radius) floating far apart under the stars in a 170 m
-         cube that loops on every side, like infinigib's. Out of any moon's pull, space boosts you
-         forward where you look instead of up. Everyone starts standing on their own moon,
-         plus a handful of bigger and smaller stepping-stone moons between them. Get within about 10 m
-         of a moon's surface and its gravity pulls you down onto it and turns you upright on it; walk
-         and you go round it, your view turning with the ground. Hold space for the jetpack (straight
-         up off your feet, steered toward where you look with wasd) to hop to another moon. Fuel
-         refills on the ground (and slowly adrift in open space). Throwing knives only, and one kills;
-         knives curve in a moon's pull and stick in its surface.
+MOONS    One cratered moon under the stars (20 m radius for 8 players, smaller for fewer, down to 12 m
+         for 2), and everybody starts on it equally far from everybody else. You throw frisbees, one
+         every 1.6 s. They never land and never stop: each one flies round the moon for ever, always the
+         same circle at the same height (0.7 m), straight through whoever it hits, so the air only gets
+         fuller, and yours come back for you too. The one defence is to jump over them. Hit standing or
+         coming down, you drop dead. Hit on your way up, you're catapulted into orbit and go round the
+         moon for the rest of the round. You can hear them whirr, which helps with the ones behind you.
 PUNCHBOWL  A small island in a pool of glowing green acid, deep purple fog under a deep blue sky.
          It comes in seven sizes, one for each player count (bots included): 10 m radius for 2,
          then 11.2, 12.4, 13.6, 14.8, 16, and 17.2 m for 8. Everyone starts in a tight ring with their backs to each other. Your weapon is a
@@ -180,8 +179,8 @@ FREIGHT  wasd move, shift run, space jump (again in the air to double jump), lef
 POP-A-LOT  wasd move, shift run, space jump, hold left to fire the SMG, r reload.
 SPIRES   wasd move, space jump (again in the air to double jump, hold it in the air for the jetpack, wasd steers),
          shift ski, left fire (hold to keep firing). The thin line under the crosshair is the jetpack's fuel.
-MOONS    mouse look, wasd walk round your moon, shift run, hold space jetpack (wasd steers it),
-         left throw a knife (hold to keep throwing).
+MOONS    wasd move, shift run, space jump, left throw a frisbee the way you're facing (hold to keep throwing).
+         The line under the crosshair is full when the next one's ready.
 PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the ground or in the air; there's no
          jump), c crouch, left punch, hold right to block (only while the glove is home). Two lines under the
          crosshair: the glove, full when it's home, and the dash, which takes as long as a full punch to come back.
@@ -239,6 +238,7 @@ The soldier is sculpted by tools/clay_soldier.py (Blender, no window) into src/c
 only need Blender to change him: make a file obj\clay.req and run build.bat.
 Self-tests: if obj\autotest exists, build.bat runs what it lists, a word a line: pose (the soldier in every pose), simcage
 (hotbox with bots, no window), cageend (hotbox won early, for the confetti), simdark (blackout with bots, no window),
+simmoon (moons with bots, no window), orbit (moons: being launched, spectating, sudden death),
 flashes (a minute of blackout, a picture at every flash), or a game's name (20 s of it with bots, hidden). Pictures end up in obj\sheet_*.png.
 The HUD font is an LCD face in two weights (fonts/lcd_normal.ttf, fonts/lcd_bold.ttf; bold for headings), baked into
 src/font_lcd_normal.inc and src/font_lcd_bold.inc by build.bat and rasterised sharp at each size the first time it's used

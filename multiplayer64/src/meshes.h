@@ -312,12 +312,16 @@ struct MeshBuilder {
         { mat(.20f, .19f, .19f, 0); const int N = 12; for (int i = 1; i < N; i++) { float c = -.92f + 1.84f * i / N; box(c - .018f, -.06f, -.92f, c + .018f, -.005f, .92f); box(-.92f, -.05f, c - .018f, .92f, -.01f, c + .018f); }
           mat(.26f, .24f, .23f, 0); box(-.92f, -.07f, -.92f, .92f, 0, -.88f); box(-.92f, -.07f, .88f, .92f, 0, .92f); box(-.92f, -.07f, -.88f, -.88f, 0, .88f); box(.88f, -.07f, -.88f, .92f, 0, .88f); }
         end(M_GRATE);
-        begin(M_MOON);   // a little moon: a unit sphere, pocked with craters (dark floors, pale rims). Pale grey, so the tint is its colour
-        { r = 9191; const int NR = 16, NS = 28, NC = 9; vec3 cc[NC]; float cr[NC]; for (int c = 0; c < NC; c++) { cc[c] = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))); cr[c] = rr(.18f, .42f); }
+        begin(M_DISC);   // a frisbee lying flat, .15 m in radius: domed top, rolled rim, hollow underneath. Pale, so the tint is its colour; the darker patch shows it spinning
+        { const int NS = 24, NP = 9; static const float pr[NP] = { 0, .055f, .075f, .115f, .138f, .149f, .150f, .143f, .134f }, py[NP] = { .019f, .019f, .018f, .015f, .008f, -.002f, -.013f, -.019f, -.012f };
+          for (int j = 0; j < NS; j++) { float a0 = 2 * PI * j / NS, a1 = 2 * PI * (j + 1) / NS; vec3 e0 = V(cosf(a0), 0, sinf(a0)), e1 = V(cosf(a1), 0, sinf(a1)), em = norm(e0 + e1), up = V(0, 1, 0);
+              for (int i = 0; i + 1 < NP; i++) { float sh = i == 1 ? .45f : i == 2 && j < 5 ? .55f : i > 3 ? .86f : .95f; mat(sh, sh, sh, 0); vec3 a = e0 * pr[i] + up * py[i], b = e1 * pr[i] + up * py[i], c = e1 * pr[i + 1] + up * py[i + 1], d = e0 * pr[i + 1] + up * py[i + 1], o = i == 7 ? em * -1.0f - up : up * (pr[i + 1] - pr[i]) + em * (py[i] - py[i + 1]); if (!i) tri(a, c, d, up); else quad(a, b, c, d, o); }
+              mat(.60f, .60f, .60f, 0); vec3 a = e0 * .134f - up * .012f, b = e1 * .134f - up * .012f, c = e1 * .126f + up * .006f, d = e0 * .126f + up * .006f; quad(a, b, c, d, em * -1.0f); tri(V(0, .010f, 0), d, c, V(0, -1, 0)); } }
+        end(M_DISC);
+        begin(M_MOON);   // the moon: a unit sphere, fine enough to stand on. The craters are the shader's (mesh.frag, sway -3). Pale grey, so the tint is its colour
+        { const int NR = 72, NS = 132; mat(.50f, .50f, .49f, 0);
           auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)); };
-          for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j), m = norm(a + b + c + d); float sh = .50f + rr(-.03f, .03f);
-              for (int q = 0; q < NC; q++) { float g = acosf(clampf(dot(m, cc[q]), -1, 1)) / cr[q]; if (g < .75f) sh = tmin(sh, .34f + g * .08f); else if (g < 1.05f) sh = tmax(sh, .62f); }
-              mat(sh, sh, sh * .98f, 0); if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); } }
+          for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { vec3 a = P(i, j), b = P(i, j + 1), c = P(i + 1, j + 1), d = P(i + 1, j), m = norm(a + b + c + d); if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); } }
         end(M_MOON);
         begin(M_GLOVE);   // punchbowl: a fat boxing glove, about 0.6 m, knuckles toward -z, thumb on the left (it's a right hand). Pale, so the tint is its colour
         { auto ball = [&](vec3 c, float rx, float ry, float rz) { const int NR = 9, NS = 14; auto P = [&](int i, int j) { float t = PI * i / NR, a = 2 * PI * j / NS; return V(sinf(t) * cosf(a) * rx, cosf(t) * ry, sinf(t) * sinf(a) * rz); };

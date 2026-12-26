@@ -23,6 +23,7 @@ enum MeshId {
     M_SEDAN, M_HATCH, M_LAMP, M_BALLOON, M_KNIFE, M_MOON, M_SMG, M_GLOVE, M_SNOWBALL,
     M_FIST, M_PALM, M_BOOT, M_VARM2,   // more of the clay soldier: a closed hand, an open one, the foot, and in first person the hand under a barrel
     M_BLOCK,   // blackout: a plain unit box, scaled to size; the shader makes it concrete
+    M_DISC,    // moons: a frisbee
     M_COUNT
 };
 

@@ -325,31 +325,29 @@ void cubeBot(int i, float dt) {
     oriToAngles(p); cubeFly(i, fwd, side, up, boost, dt); if (fire) { fireRail(i); b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); }
 }
 
-// ---------------------------------------------------------------- moons: tiny worlds floating in a cube that loops (potark's), one each to start on.
-// Near a moon its gravity pulls you down onto it and turns you upright on it; walk round it, jetpack off it, throw knives (one kills).
+// ---------------------------------------------------------------- moons: one moon with everybody on it, and frisbees that never land.
+// A frisbee flies at a fixed height round a great circle, so it comes back round for ever; the only defence is to jump over it. Caught standing or
+// coming down it knocks you dead where you are; caught on the way up it catapults you into orbit, where you stay.
 // p.ori is the view (as in potark: x right, y up, z back), p.upV the body's up. The two share x, so looking up and down never rolls the body.
-int moonHomes = 0;
+static constexpr float DISC_REACH = .42f;   // how near a frisbee's middle has to pass to touch you
+std::vector<Disc> discs;
+static vec3 ballPoint(int n, int k, u32 seed) {   // n points as far apart as they go on a unit ball: they push each other round until they settle. The same on every machine
+    vec3 p[MAXP], f[MAXP]; n = tmin(tmax(n, 1), MAXP); k %= n; for (int i = 0; i < n; i++) { float y = 1 - (2 * i + 1) / (float)n, q = sqrtf(tmax(0.0f, 1 - y * y)), a = i * 2.39996f; p[i] = V(cosf(a) * q, y, sinf(a) * q); }
+    for (int it = 0; it < 500; it++) { for (int i = 0; i < n; i++) { f[i] = V(0, 0, 0); for (int j = 0; j < n; j++) if (j != i) { vec3 d = p[i] - p[j]; float l = tmax(len(d), .05f); f[i] = f[i] + d * (1 / (l * l * l)); } } for (int i = 0; i < n; i++) p[i] = norm(p[i] + f[i] * .06f); }
+    u32 r = seed * 747796405u + 5u; if (!r) r = 1; rnd32(r); vec3 ax = norm(V(rnd01(r) - .5f, rnd01(r) - .5f, rnd01(r) - .5f) + V(0, .01f, 0)); return norm(rotAxis(p[k], ax, rnd01(r) * 2 * PI));
+}
 void moonGenerate(u32 seed) {
-    cubeL = T(T_O_SIZE); world.seed = seed; world.map = MAP_HILLS; for (int i = 0; i < HN * HN; i++) world.h[i] = -1000; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear();
-    orbs.clear(); u32 r = seed * 2654435761u + 77u; if (!r) r = 1; float L = cubeL, R = T(T_O_RADIUS); int n = usedCount();
+    cubeL = 400; /* only so nothing wraps anywhere you could see it */ world.seed = seed; world.map = MAP_HILLS; for (int i = 0; i < HN * HN; i++) world.h[i] = -1000; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear(); for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear();
     static const vec3 TINT[6] = { {1.5f, 1.45f, 1.4f}, {1.7f, 1.05f, .8f}, {1.0f, 1.3f, 1.75f}, {1.7f, 1.45f, .95f}, {1.05f, 1.6f, 1.2f}, {1.45f, 1.1f, 1.7f} };   // chalk, rust, ice, sand, mint, lilac
-    for (int k = 0; k < n; k++) { float f[3]; spreadPoint(n, k, 3, seed, f); Orb o; o.c = V(f[0] * L, f[1] * L, f[2] * L); o.r = R; o.yaw = rnd01(r) * 2 * PI; o.mesh = M_MOON; o.tint = TINT[(k + seed) % 6]; orbs.push_back(o); }   // a home moon for each of us, spread as far apart as they go
-    moonHomes = n; int extra = (int)T(T_O_MOONS);
-    for (int k = 0; k < extra * 40 && (int)orbs.size() < n + extra; k++) {   // and stepping stones between them, big and small
-        Orb o; o.c = V(rnd01(r) * L, rnd01(r) * L, rnd01(r) * L); o.r = R * (.55f + rnd01(r) * 1.1f); o.yaw = rnd01(r) * 2 * PI; o.mesh = M_MOON; o.tint = TINT[rnd32(r) % 6]; bool ok = o.r * 2 + 4 < L;
-        for (size_t j = 0; j < orbs.size() && ok; j++) if (len(dlt(orbs[j].c, o.c)) < orbs[j].r + o.r + T(T_O_REACH) * 2 + 14) ok = false; if (ok) orbs.push_back(o); }
-    moonR0.clear(); for (size_t j = 0; j < orbs.size(); j++) moonR0.push_back(orbs[j].r);
+    orbs.clear(); u32 r = seed * 2654435761u + 77u; if (!r) r = 1; Orb o; o.c = V(cubeL * .5f, cubeL * .5f, cubeL * .5f); o.r = T(T_O_RADIUS) * clampf(sqrtf(usedCount() / 8.0f), .6f, 1);   /* the same ground each, down to a point */
+    o.yaw = rnd01(r) * 2 * PI; o.mesh = M_MOON; o.tint = TINT[(seed >> 4) % 6]; orbs.push_back(o); moonR0.assign(1, o.r);
 }
-vec3 moonSpawn(int self) {   // standing on your own moon, somewhere round it
-    int k = moonHomes > 0 ? slotOf(self) % moonHomes : 0; if (orbs.empty()) return V(cubeL * .5f, cubeL * .5f, cubeL * .5f);
-    u32 r = roundSeed * 747796405u + (u32)self * 2891336453u + 5u; if (!r) r = 1; vec3 d = norm(V(rnd01(r) - .5f, rnd01(r) - .5f, rnd01(r) - .5f) + V(0, .3f, 0));
-    const Orb& o = orbs[k]; return can(o.c + d * (o.r + .9f));
-}
+vec3 moonSpawn(int self) { if (orbs.empty()) return V(cubeL * .5f, cubeL * .5f, cubeL * .5f); return orbs[0].c + ballPoint(usedCount(), slotOf(self), roundSeed) * (orbs[0].r + .9f); }   // everybody equally far from everybody
 int moonNear(vec3 p, vec3& n, float& surf) const {   // the moon whose surface is nearest, the way out of it, and how far above it
     int best = -1; float bs = 1e9f; n = V(0, 1, 0); for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(p, orbs[k].c); float L = len(d), s = L - orbs[k].r; if (s < bs && L > 1e-4f) { bs = s; best = (int)k; n = d * (1 / L); } }
     surf = bs; return best;
 }
-vec3 moonPull(vec3 p, float extra) const { vec3 n; float s; int k = moonNear(p, n, s); if (k < 0 || s > T(T_O_REACH) + extra) return V(0, 0, 0); return n * -T(T_O_GRAV); }
+vec3 moonPull(vec3 p) const { vec3 n; float s; return moonNear(p, n, s) < 0 ? V(0, 0, 0) : n * -T(T_O_GRAV); }
 bool moonHit(vec3 p, float rad, int& k, vec3& n) const { float s; k = moonNear(p, n, s); return k >= 0 && s < rad; }
 void moonOrtho(Player& p) {   // keep the view square to the body: its right-hand axis stays level on the moon
     Xf& o = p.ori; vec3 U = norm(p.upV), f = norm(-o.z), x = cross(f, U); float xl = len(x);
@@ -372,25 +370,17 @@ void moonPlace(int i, float yaw) {   // set down on the nearest moon, upright, f
     vec3 ref = fabsf(n.y) < .9f ? V(0, 1, 0) : V(1, 0, 0), t0 = norm(cross(ref, n)), t1 = cross(n, t0), f = t0 * cosf(yaw) + t1 * sinf(yaw);
     p.upV = n; p.ori.x = norm(cross(f, n)); p.ori.z = -f; p.ori.y = n; p.home = k; p.grounded = true; p.vel = V(0, 0, 0); p.fuel = 1; p.pos = can(orbs[k].c + n * (orbs[k].r + .9f)); oriToAngles(p);
 }
-void moonMove(int i, float fwd, float side, bool jet, bool sprint, float dt) {
-    Player& p = pl[i]; vec3 n; float s; int k = moonNear(p.pos, n, s); bool inG = k >= 0 && s < T(T_O_REACH) + .9f;
-    if (inG) moonAlign(p, n, p.grounded ? 40.0f : 3.5f, dt);   // underfoot: stuck to it; in its pull: turned upright on the way down
-    vec3 U = p.upV, rt = p.ori.x, ft = cross(U, rt), camF = -p.ori.z, want = ft * fwd + rt * side; float wl = len(want); if (wl > 1) want = want * (1 / wl);
-    p.thrustV = V(0, 0, 0);
-    if (jet && p.fuel > 0) {   // the jetpack: straight up off your feet, steered toward where you look with wasd
-        vec3 d = inG ? norm(U + (camF * fwd + rt * side) * 1.25f) : norm(camF + rt * (side * .5f));   /* out of any pull the pack boosts you forward instead */
-        if (!inG) { p.vel = p.vel + d * (T(T_O_JET) * .6f * dt); if (dot(p.vel, d) < 6) p.vel = p.vel + d * (6 - dot(p.vel, d)); }
-        if (p.grounded) { p.vel = p.vel + U * 3.5f; p.grounded = false; if (i == me && au) au->ui(S_DASH, .3f, .7f); }
-        p.vel = p.vel + d * (T(T_O_JET) * dt); p.fuel = tmax(0.0f, p.fuel - dt / T(T_O_FUEL)); p.thrustV = d;
-        if (rnd() < dt * 40) { Part q = {}; q.p = p.pos - U * .1f - ft * .3f; q.v = p.vel * .5f - d * rnd(4, 8) + V(rnd(-.5f, .5f), rnd(-.5f, .5f), rnd(-.5f, .5f)); q.life = rnd(.3f, .7f); q.size = .09f; q.grow = .9f; q.col = V(.6f, .55f, .5f); q.a = .35f; q.heat = .6f; parts.push_back(q); }
-    }
+void moonMove(int i, float fwd, float side, bool jump, bool sprint, float dt) {
+    Player& p = pl[i]; vec3 n; float s; int k = moonNear(p.pos, n, s); if (k < 0) return; moonAlign(p, n, 40, dt);
+    vec3 rt = p.ori.x, ft = cross(p.upV, rt), want = ft * fwd + rt * side; float wl = len(want), sp = T(T_O_WALK) * (sprint ? 1.6f : 1.0f); if (wl > 1) want = want * (1 / wl);
+    if (jump && p.grounded) { p.grounded = false; p.vel = p.vel - n * dot(p.vel, n) + n * T(T_O_JUMP); if (i == me) { if (au) au->ui(S_DASH, .22f, 1.2f); } else sound(S_DASH, p.pos, .3f, 6, 1.2f); }
     if (p.grounded) {
-        float sp = T(T_O_WALK) * (sprint ? 1.6f : 1.0f); vec3 vt = p.vel - n * dot(p.vel, n); vt = vt + (want * sp - vt) * tmin(1.0f, dt * 10); p.vel = vt;
-        p.fuel = tmin(1.0f, p.fuel + dt / T(T_O_REFUEL)); float hs = len(vt); p.phase += (hs > 5 ? 5 + (hs - 5) * .45f : hs) * dt * 1.9f;
+        vec3 vt = p.vel - n * dot(p.vel, n); vt = vt + (want * sp - vt) * tmin(1.0f, dt * 10); p.vel = vt;
+        float hs = len(vt); p.phase += (hs > 5 ? 5 + (hs - 5) * .45f : hs) * dt * 1.9f;
         p.stepAcc += hs * dt; if (p.stepAcc > (hs > 6 ? 2.2f : 1.5f)) { p.stepAcc = 0; if (i == me) { if (au) au->ui(S_STEP0 + (rnd32(g_rng) % 3), .12f, rnd(.85f, 1.15f)); } else sound(S_STEP0 + (rnd32(g_rng) % 3), p.pos, .3f, 5, rnd(.85f, 1.15f)); }
     } else {
-        if (inG) p.vel = p.vel - n * (T(T_O_GRAV) * dt); else p.fuel = tmin(1.0f, p.fuel + dt / (T(T_O_REFUEL) * 5));   // adrift in open space the pack slowly tops itself up
-        if (!jet) p.vel = p.vel + want * (2.5f * dt); p.vel = p.vel * expf(-.08f * dt);
+        vec3 vt = p.vel - n * dot(p.vel, n); p.vel = p.vel - n * ((T(T_O_GRAV) + dot(vt, vt) / (orbs[k].r + s)) * dt);   // the second part bends your path round the moon, so a running jump is exactly as high as a standing one
+        if (wl > .05f) p.vel = p.vel + (want * sp - vt) * tmin(1.0f, dt * 2);
     }
     float vs = len(p.vel); if (vs > 40) p.vel = p.vel * (40 / vs);
     p.pos = p.pos + p.vel * dt;
@@ -398,72 +388,78 @@ void moonMove(int i, float fwd, float side, bool jet, bool sprint, float dt) {
     if (k >= 0) {
         const Orb& o = orbs[k]; float vn = dot(p.vel, n);
         if (p.grounded && k == p.home) { p.pos = o.c + n * (o.r + .9f); p.vel = p.vel - n * vn; }   // walking: held to the ground as it curves away
-        else if (s < .9f && (vn <= 0 || p.grounded)) {   // touching down (or walked into a neighbour)
-            if (vn < -7) { sound(S_THUD, p.pos, .6f, 8); if (i == me) shake = tmax(shake, .4f); }
+        else if (s < .9f && (vn <= 0 || p.grounded)) {   // touching down
+            if (vn < -2) sound(S_THUD, p.pos, .25f, 6, 1.3f);
             p.grounded = true; p.home = k; p.pos = o.c + n * (o.r + .9f); p.vel = p.vel - n * vn; moonAlign(p, n, 99, 1);
         } else if (s < .55f) { p.pos = o.c + n * (o.r + .55f); if (vn < 0) p.vel = p.vel - n * vn; }
         else if (p.grounded) p.grounded = false;
     }
-    if (!p.grounded) p.home = inG ? k : -1;
     for (int j = 0; j < MAXP; j++) if (j != i && pl[j].used && pl[j].alive) { vec3 d = dlt(p.pos, pl[j].pos); float L = len(d); if (L < .7f && L > 1e-4f) p.pos = p.pos + d * ((.7f - L) / L * .5f); }
     p.pos = can(p.pos); p.kickAnim = tmax(0.0f, p.kickAnim - dt * 3);
 }
-void moonThrow(int i) {
-    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire) return; p.nextFire = now + moonRate(); p.kickAnim = 1;
-    vec3 d = norm(-p.ori.z), a = can(eye(p) + d * .45f + p.ori.x * .14f - p.upV * .06f), v = d * T(T_O_KSPEED) + p.vel * .4f;
-    addKnife(i, a, v); Msg m; m.w8(E_KNIFE); m.w8(i); m.wv(a); m.wv(v); m.w16(roundNo); emitEvent(m, -1); if (i == me) statShots++;
+// ---- the frisbees. One is all there is to know about it when it's thrown, so every machine flies the same ones from a single message
+float discH(const Disc& q, float age) const { return lerpf(q.h0, T(T_O_HEIGHT), smooth(0, .45f, age)); }   // out of the hand it settles to the height they all fly at
+vec3 discAt(const Disc& q, float back = 0) const {   // back: where it was that many metres ago (for the trail)
+    if (orbs.empty()) return V(0, 0, 0); const Orb& o = orbs[0]; return can(o.c + rotAxis(q.d, q.n, q.a - back / o.r) * (o.r + discH(q, q.age - back / tmax(1.0f, T(T_O_KSPEED))))); }
+void addDisc(int i, vec3 n, vec3 d, float h0) {
+    Disc q = { norm(n), norm(d), 0, clampf(h0, 0, 8), 0, 0, i }; if (discs.size() >= 240) discs.erase(discs.begin()); discs.push_back(q); pl[i].kickAnim = 1;
+    if (i == me) { if (au) au->ui(S_THROW, .5f, rnd(.75f, .85f)); } else sound(S_THROW, discAt(q), .7f, 18, rnd(.75f, .85f)); }
+void moonThrow(int i) {   // only the way you're facing counts, not up or down
+    Player& p = pl[i]; if (holdFire(i) || !p.alive || phase || now < p.nextFire || orbs.empty()) return; p.nextFire = now + moonRate(); const Orb& o = orbs[0];
+    vec3 r = dlt(p.pos, o.c), u = norm(r), f = cross(u, p.ori.x), n = norm(cross(u, f)), d = rotAxis(u, n, .45f / o.r); float h0 = len(r) - .9f - o.r + 1.3f;
+    addDisc(i, n, d, h0); Msg m; m.w8(E_DISC); m.w8(i); m.wv(n); m.wv(d); m.wf(h0); m.w16(roundNo); emitEvent(m, -1); if (i == me) statShots++;
+}
+void discKill(int v, int k, bool rising, vec3 dir) {   // whoever is hit decides it on their own machine: what you saw is what got you
+    if (role != R_CLIENT) { hostKill(v, k, rising ? C_ORBIT : C_DISC, dir, 0); return; }
+    if (pl[v].hazSent) return; pl[v].hazSent = true; Msg m; m.w8(E_DISCHIT); m.w8(k); m.w8(rising ? 1 : 0); m.wv(dir); m.w16(roundNo); emitEvent(m, -1);
+}
+void moonStep(float dt) {
+    if (orbs.empty()) return; const Orb& o = orbs[0]; float sp = T(T_O_KSPEED); vec3 ear = eye(pl[me]);
+    for (size_t k = 0; k < discs.size(); k++) {
+        Disc& q = discs[k]; vec3 a = discAt(q); q.age += dt; q.a = fmodf(q.a + sp * dt / o.r, 2 * PI); vec3 b = discAt(q), st = dlt(b, a); float h = discH(q, q.age);
+        if ((q.snd -= dt) <= 0) { q.snd = .27f; float d = len(dlt(b, ear)); if (d < 10 && (q.owner != me || q.age > 1)) sound(S_THROW, b, .55f * (1 - d / 12), 5, .55f); }   // it whirrs, so you can hear the ones behind you
+        if (rstate != RS_PLAY) continue;
+        for (int i = 0; i < MAXP; i++) { const Player& p = pl[i]; if (!p.used || !p.alive || !mine(i) || (i == q.owner && q.age < .6f)) continue;
+            vec3 r = dlt(p.pos, o.c), u = norm(r); float feet = len(r) - .9f - o.r; if (feet > h - .02f || feet + 1.78f < h) continue;   // over it (or, thrown from high up, under it)
+            vec3 e = dlt(p.pos, a), s; if (dot(e, e) > 16) continue; /* near, and not straight through the moon from here either */ s = st - u * dot(st, u); e = e - u * dot(e, u); float sl = dot(s, s), t = sl > 1e-9f ? clampf(dot(e, s) / sl, 0, 1) : 0; if (len(e - s * t) > DISC_REACH) continue;
+            discKill(i, q.owner, !p.grounded && dot(p.vel, u) > .3f, norm(s)); }
+    }
+    for (size_t k = 0; k < corpses.size(); k++) { const Corpse& c = corpses[k]; if (c.rag.orbit <= 0 || c.age > 2.2f || rnd() > dt * 45) continue;   // a trail of smoke behind whoever just left
+        Part w = {}; w.p = c.rag.p[0] + V(rnd(-.1f, .1f), rnd(-.1f, .1f), rnd(-.1f, .1f)); w.v = V(rnd(-.3f, .3f), rnd(-.3f, .3f), rnd(-.3f, .3f)); w.life = rnd(.8f, 1.6f); w.size = .12f; w.grow = 1.1f; w.col = V(.80f, .78f, .76f); w.a = .4f; w.heat = .3f; parts.push_back(w); }
 }
 void moonLocal(int i, const Cmd& c, float dt) {
-    Player& p = pl[i]; moonLook(i, c.dyaw, c.dpitch); moonMove(i, c.fwd, c.side, c.up > .5f, c.sprint, dt); p.weapon = W_PISTOL; p.scoped = p.aiming = false;
-    if (c.fire && now >= p.nextFire) moonThrow(i);
+    Player& p = pl[i]; moonLook(i, c.dyaw, c.dpitch); p.charge = c.jump ? .13f : tmax(0.0f, p.charge - dt); bool jump = p.charge > 0 && p.grounded; if (jump) p.charge = 0;   // pressed just before landing still counts
+    moonMove(i, c.fwd, c.side, jump, c.sprint, dt); p.weapon = W_PISTOL; p.scoped = p.aiming = false; if (c.fire) moonThrow(i);
 }
-void moonRemote(int i, float dt) {   // someone else's: the view from their angles, the body upright on whatever moon is under them
-    Player& p = pl[i]; remoteOri(p); vec3 n; float s; int k = moonNear(p.pos, n, s); p.home = k >= 0 && s < T(T_O_REACH) + .9f ? k : -1;
-    if (k >= 0 && s < T(T_O_REACH) + .9f) { vec3 U = p.upV, ax = cross(U, n); float sn = len(ax), ang = atan2f(sn, dot(U, n)); if (ang > 1e-4f) p.upV = norm(rotAxis(U, sn > 1e-5f ? ax * (1 / sn) : p.ori.x, tmin(ang, (p.grounded ? 30.0f : 3.5f) * dt))); }
+void moonRemote(int i, float dt) {   // someone else's: the view from their angles, the body upright on the moon
+    Player& p = pl[i]; remoteOri(p); vec3 n; float s; if (moonNear(p.pos, n, s) >= 0) { p.upV = n; p.home = 0; }
     vec3 vt = p.vel - p.upV * dot(p.vel, p.upV); float hs = p.grounded ? len(vt) : 0; p.phase += (hs > 5 ? 5 + (hs - 5) * .45f : hs) * dt * 1.9f;
     p.kickAnim = tmax(0.0f, p.kickAnim - dt * 3);
 }
-void moonKnives(float dt) {
-    for (size_t k = 0; k < knives.size();) {
-        Knife& q = knives[k]; q.age += dt;
-        if (!q.live) { q.stuck += dt; if (q.stuck > 6) { knives[k] = knives.back(); knives.pop_back(); continue; } k++; continue; }
-        q.v = q.v + moonPull(q.p, 0) * dt; vec3 prev = q.p, st = q.v * dt; float sl = dot(st, st);
-        int who = -1; float bt = 1;   // a man in the way: three spheres up his body
-        for (int j = 0; j < MAXP && sl > 1e-9f; j++) { const Player& v = pl[j]; if (!v.used || !v.alive || (j == q.owner && q.age < .25f)) continue;
-            for (int b = 0; b < 3; b++) { vec3 c = dlt(v.pos + v.upV * (b * .55f - .5f), prev); float t = clampf(dot(c, st) / sl, 0, 1); vec3 e = c - st * t; if (dot(e, e) < .42f * .42f && t < bt) { bt = t; who = j; } } }
-        if (who >= 0) { vec3 at = can(prev + st * bt), dir = norm(q.v); sound(S_FLESH, at, .9f, 14, 1.3f);
-            if (mine(q.owner) && rstate == RS_PLAY) { float dist = len(dlt(pl[q.owner].pos, pl[who].pos)); if (role == R_CLIENT) { Msg h; h.w8(E_HIT); h.w8(who); h.w8(C_KNIFE); h.wv(dir); h.wf(dist); h.w16(roundNo); emitEvent(h, -1); } else hostKill(who, q.owner, C_KNIFE, dir, dist); }
-            if (q.owner == me) hitMark = 1; knives[k] = knives.back(); knives.pop_back(); continue; }
-        q.p = can(prev + st); int hm; vec3 nn;
-        if (moonHit(q.p, 0, hm, nn)) {   // it bites into the moon and stays there a while
-            q.p = can(orbs[hm].c + nn * (orbs[hm].r + .02f)); q.live = false; q.stuck = 0; sound(S_STONE, q.p, .5f, 14, rnd(1.2f, 1.5f));
-            for (int s = 0; s < 4; s++) { Part w = {}; w.p = q.p; w.v = nn * rnd(.5f, 2) + V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); w.life = rnd(.1f, .25f); w.size = .02f; w.col = V(1.4f, 1.1f, .7f); w.add = 1; w.a = 1; w.heat = .8f; parts.push_back(w); } k++; continue; }
-        if (q.age > 8) { knives[k] = knives.back(); knives.pop_back(); continue; } k++;
-    }
+float discDue(int i, bool& behind) const {   // bots: seconds until the next frisbee that will pass through here, 9 if none is near
+    const Player& p = pl[i]; const Orb& o = orbs[0]; vec3 u = norm(dlt(p.pos, o.c)); float best = 9, sp = T(T_O_KSPEED);
+    for (size_t k = 0; k < discs.size(); k++) { const Disc& q = discs[k]; if (q.owner == i && q.age < .6f) continue; float off = dot(u, q.n); if (fabsf(off) * o.r > 6) continue;
+        vec3 at = rotAxis(q.d, q.n, q.a), pr = norm(u - q.n * off), go = cross(q.n, pr); float ph = atan2f(dot(cross(at, pr), q.n), dot(at, pr)); if (ph < 0) ph += 2 * PI;
+        float t = ph * o.r / tmax(2.0f, sp - dot(p.vel, go)); if (t < best && fabsf(off * o.r + dot(p.vel, q.n) * t) < DISC_REACH + .3f) { best = t; behind = dot(go, -p.ori.z) > .2f; } }
+    return best;
 }
-bool moonClear(vec3 a, vec3 b) const { vec3 d = dlt(b, a); float L = len(d); if (L < .01f) return true; d = d * (1 / L); for (size_t k = 0; k < orbs.size(); k++) { float t = rayWrapped(a, d, L, orbs[k].c, orbs[k].r * .98f); if (t >= 0 && t < L - .5f) return false; } return true; }
 void moonBot(int i, float dt) {
-    Player& p = pl[i]; Brain& b = p.b; b.senseT -= dt; b.strafeT -= dt; b.modeT -= dt;
-    static const float E0[3] = { .09f, .06f, .04f }, REACT[3] = { 1.1f, .75f, .5f };
-    if (b.senseT <= 0) { b.senseT = .5f + .01f * i; int tg = -1; float bd = 1e9f;
-        for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; float L = len(dlt(pl[j].pos, p.pos)) + (moonClear(eye(p), pl[j].pos) ? 0 : 25) + rnd(0, 6); if (L < bd) { bd = L; tg = j; } }
-        if (tg != b.target) { b.target = tg; b.onT = 0; b.offY = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); b.offP = rnd(-1, 1) * E0[skill] * T(T_BOTAIM); } }
-    float fwd = 0, side = 0; bool jet = false, fire = false; vec3 want = -p.ori.z;
+    Player& p = pl[i]; Brain& b = p.b; if (orbs.empty()) return; b.senseT -= dt; b.strafeT -= dt; b.modeT -= dt; b.cool -= dt;
+    static const float AIM[3] = { .16f, .10f, .06f }, SLOP[3] = { .46f, .39f, .30f }, MISS[3] = { .07f, .04f, .015f }, LAZY[3] = { 1.6f, 1.2f, .9f };
+    const Orb& o = orbs[0]; vec3 u = norm(dlt(p.pos, o.c)), want = cross(u, p.ori.x); float fwd = 0, side = 0; bool jump = false;
+    if (b.senseT <= 0) { b.senseT = .5f + .01f * i; int tg = -1; float bd = 1e9f; for (int j = 0; j < MAXP; j++) { if (j == i || !pl[j].used || !pl[j].alive) continue; float L = len(dlt(pl[j].pos, p.pos)) + rnd(0, 6); if (L < bd) { bd = L; tg = j; } }
+        if (tg != b.target) { b.target = tg; b.offY = rnd(-1, 1) * AIM[skill] * T(T_BOTAIM); } }
+    if (p.grounded && !b.wantStance && b.cool <= 0) {   // something coming? jump about half a second before it's here, give or take; now and then it isn't noticed at all
+        bool behind = false; float t = discDue(i, behind); if (t < .95f) { if (rnd() < MISS[skill] * (behind ? 2.0f : 1.0f)) b.cool = t + .2f; else { b.wantStance = 1; b.hookT = tmax(0.0f, t - .5f + rnd(-1, 1) * SLOP[skill]); } } }
+    if (b.wantStance && (b.hookT -= dt) <= 0) { jump = p.grounded; b.wantStance = 0; b.cool = .05f; }
+    if (b.strafeT <= 0 && !b.wantStance) { /* no swerving once you've picked your moment */ b.strafe = rnd() < .35f ? 0.0f : (rnd() < .5f ? -1.0f : 1.0f); b.strafeT = rnd(.6f, 1.8f); }
     if (b.target >= 0 && pl[b.target].alive) {
-        const Player& q = pl[b.target]; vec3 e = eye(p), aimAt = q.pos + q.upV * .2f, d = dlt(aimAt, e); float L = len(d), tf = L / tmax(5.0f, T(T_O_KSPEED)); d = dlt(aimAt + q.vel * tf, e); want = norm(d);
-        b.onT += dt; float kk = expf(-dt / (1.2f * T(T_BOTREACT))); b.offY *= kk; b.offP *= kk; want = norm(want + p.ori.x * b.offY + p.ori.y * b.offP);
-        bool clear = moonClear(e, q.pos), sameMoon = q.home >= 0 && q.home == p.home;
-        if (p.grounded) {
-            if (!sameMoon && (q.home >= 0 || L > 14) && b.modeT <= 0) { jet = true; b.modeT = rnd(1.5f, 3.5f); }   // they're on another moon: hop over
-            else { fwd = L > 7 ? 1.0f : L < 3 ? -.5f : 0; if (b.strafeT <= 0) { b.strafe = rnd() < .4f ? 0.0f : (rnd() < .5f ? -1.0f : 1.0f); b.strafeT = rnd(.6f, 1.8f); } side = b.strafe; }
-        } else if (p.home < 0 || p.home != q.home) { jet = p.fuel > .15f && (p.home < 0 || L > 12) && b.modeT > 0; fwd = 1; }   // in the air: keep the burn going toward them until a moon has us
-        float er = acosf(clampf(dot(want, -p.ori.z), -1, 1));
-        if (clear && L < 34 && er < .07f && b.onT > REACT[skill] * T(T_BOTREACT) && now >= p.nextFire && rnd() < dt * 4) fire = true;
-    } else { fwd = 1; if (b.strafeT <= 0) { b.strafe = rnd(-1, 1); b.strafeT = rnd(1, 3); } side = b.strafe * .5f; }
-    vec3 U = p.upV, rt = p.ori.x, ft = cross(U, rt), wt = want - U * dot(want, U); float tr = 3.2f * dt;
-    float dyaw = len(wt) > 1e-3f ? clampf(atan2f(dot(wt, rt), dot(wt, ft)), -tr, tr) : 0, dp = clampf(asinf(clampf(dot(want, U), -1, 1)) - asinf(clampf(dot(-p.ori.z, U), -1, 1)), -tr, tr);
-    moonLook(i, dyaw, dp); moonMove(i, fwd, side, jet, false, dt); p.weapon = W_PISTOL;
-    if (fire) { moonThrow(i); b.onT = REACT[skill] * .3f; b.offY += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .5f; b.offP += rnd(-1, 1) * E0[skill] * T(T_BOTAIM) * .5f; }
+        const Player& q = pl[b.target]; vec3 tu = norm(dlt(q.pos, o.c)); float arc = acosf(clampf(dot(tu, u), -1, 1)) * o.r; tu = norm(dlt(q.pos, o.c) + q.vel * (arc / tmax(1.0f, T(T_O_KSPEED)))); vec3 g = tu - u * dot(tu, u); if (len(g) > 1e-3f) want = norm(g);
+        want = norm(want + p.ori.x * b.offY); fwd = arc > 11 ? 1.0f : arc < 5 ? -.6f : 0; side = b.strafe;
+    } else { fwd = 1; side = b.strafe * .5f; }
+    vec3 rt = p.ori.x, ft = cross(p.upV, rt); float er = atan2f(dot(want, rt), dot(want, ft)), tr = 3.2f * dt, dp = -.06f - asinf(clampf(dot(-p.ori.z, p.upV), -1, 1));
+    moonLook(i, clampf(er, -tr, tr), clampf(dp, -tr, tr)); moonMove(i, fwd, side, jump, false, dt); p.weapon = W_PISTOL;
+    if (b.target >= 0 && fabsf(er) < .08f && b.modeT <= 0 && playT > .5f + .35f * (i & 3) && now >= p.nextFire) { moonThrow(i); b.modeT = rnd(.2f, 1.4f) * LAZY[skill]; b.offY = rnd(-1, 1) * AIM[skill] * T(T_BOTAIM); }
 }
 
 // ---------------------------------------------------------------- murk: everybody starts on a ring around one spot, so the fight finds you fast

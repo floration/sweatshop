@@ -8,7 +8,7 @@ static float g_poseT = 0;                                   // the scene's clock
 static bool g_bat = false;                                  // freight: everybody carries a baseball bat
 static bool g_gl = false;                                   // spires: everybody carries the grenade launcher
 static bool g_rpg = false;                                  // skiibal: everybody carries a rocket launcher
-static bool g_knife = false;                                // moons: everybody throws knives
+static bool g_disc = false;                                 // moons: everybody throws frisbees
 static bool g_fist = false;                                 // punchbowl: floating boxing gloves, and the toxic pool
 static bool g_cage = false;                                 // panoptik: the white room, laser cages, empty hands
 static bool g_dark = false;                                 // blackout: no light but the muzzle flashes
@@ -65,7 +65,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     pel.y += up1 * (mid * lerpf(.014f, -.038f, run) - go * lerpf(.018f, .065f, run) * (1 - c1) - .24f * land - .005f * br - (onSkis ? .13f : 0)); pel.x += up1 * (sinf(cyc * 2 * PI) * go * .022f * (1 - run) + .010f * sinf(tq * .53f) * (1 - go)); pel.z += up1 * (.10f * land + (onSkis ? .08f : 0));
     vec3 ln = (lv * .026f + (V(dot(p.vel, R.x), 0, dot(p.vel, R.z)) - lv) * .022f) * (live * gnd * (onSkis ? .25f : 1.0f)); { float l = len(ln); if (l > .30f) ln = ln * (.30f / l); if (ln.z > 0) ln.z *= .5f; }
     vec3 up = norm(mix(mix(V(0, 1, -.07f), V(0, 1, -.30f), c1) + ln + V(0, 0, -.30f * land - .02f * br - .10f * air * smooth(-1, -7, p.vel.y) - (onSkis ? .24f : 0) + .05f * p.kickAnim), V(0, .20f, -1), prone)); if (fall > 0) up = norm(mix(up, V(0.12f, 1, 0.10f), fall * up1));
-    bool rifle = g_rpg || g_gl || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; bool empty = g_cage || g_fist;
+    bool rifle = g_rpg || g_gl || p.weapon == W_RIFLE || p.weapon == W_ROCKET || p.weapon == W_RAIL; bool empty = g_cage || g_fist || g_disc;
     float tw = -.45f * live * (empty ? .1f : g_bat ? .35f : p.weapon == W_RIFLE ? 1.0f : .15f) * (1 - prone * .7f) - sw * lerpf(.10f, .20f, run) * fwd * (empty ? 1.3f : .7f), pw = sw * lerpf(.07f, .16f, run) * fwd;   // bladed toward the target, the shoulders winding against the hips
     Xf T; T.y = up; T.x = norm(V(cosf(tw), 0, sinf(tw)) - up * dot(V(cosf(tw), 0, sinf(tw)), up)); T.z = cross(T.x, T.y); T.t = pel + up * .06f;
     Xf P; P.t = pel; P.y = norm(mix(V(0, 1, 0), up, lerpf(.55f, 1, tmax(prone, fall))) + V(sinf(cyc * 2 * PI) * go * .05f, 0, 0)); P.x = V(cosf(pw), 0, sinf(pw)); P.z = norm(cross(P.x, P.y)); P.x = cross(P.y, P.z); Xf TW = mul(R, T), PW = mul(R, P); o.add(M_PELVIS, PW); o.add(M_TORSO, TW);
@@ -96,7 +96,7 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
     if (!empty) gp = gp + R.x * (sw * .022f) + V(0, fabsf(sw) * .014f, 0);   // it rides along with the stride
     G.t = gp; if (fall > 0) { G.t = mul(R, V(.42f, .55f, -.12f)); G.x = R.y * -1; G.y = R.x; G.z = cross(G.x, G.y); } o.muzzle = mul(G, rifle ? V(0, .03f, -1.08f) : V(0, .04f, -.19f));
     auto pole = [&](float sd) { return rot(R, V(sd * .7f, -1, .25f)); };
-    if (fall > 0 || empty) {
+    if (fall > 0 || (empty && !g_disc)) {
         for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 a = S_[k];
             if (fall > 0) { vec3 h = mul(TW, V(sd * .48f, .05f + .25f * k, -.12f)); arm(o, sd, a, h, a - h, TW.z, M_PALM, pole(sd)); continue; }
             if (g_fist) {   // punchbowl: fists up in a boxer's guard (the glove floats on its own); a punch throws the right one out
@@ -112,8 +112,13 @@ static void poseSoldier(const World& w, const Player& p, float fall, Pose& o) {
         Xf B; B.z = d * -1.0f; vec3 ref = norm(V(.3f, .5f, .8f)); B.y = norm(cross(B.z, ref)); B.x = cross(B.y, B.z); B.t = gp2; o.add(M_BAT, B); o.muzzle = mul(B, V(0, 0, -.8f));
         for (int k = 0; k < 2; k++) { float sd = k ? 1.0f : -1.0f; vec3 h = mul(B, V(0, 0, k ? -.03f : -.13f)); arm(o, sd, S_[k], h, S_[k] - h + pole(sd) * .3f, B.z, M_FIST, pole(sd)); }
         return; }
-    bool knife = g_knife || p.weapon == W_KNIFE;
-    if (knife) {   // a knife in the fist, blade up (gone for a moment after each throw), the other hand out in front
+    if (g_disc) {   // moons: a frisbee held flat by its rim in front of the belly; a throw flings the right arm out to the side. The left one swings free
+        vec3 fd = R.z * -1.0f, N = norm(R.y + fd * -.22f + R.x * .10f), in = norm(fd * .60f - R.x * .80f); in = norm(in - N * dot(in, N)); bool gone = p.kickAnim > .55f;
+        vec3 h = gone ? S_[1] + fd * .40f + R.x * .22f - V(0, .10f, 0) : S_[1] + fd * (.27f + .02f * sw) + R.x * .05f - V(0, .21f - .008f * br, 0); if (!gone) { Xf D; D.y = N; D.x = in; D.z = cross(D.x, D.y); D.t = h + in * .135f; o.add(M_DISC, D); }
+        arm(o, 1, S_[1], h, S_[1] - h + pole(1) * .5f, cross(N, in), gone ? M_PALM : M_FIST, pole(1));
+        vec3 a = S_[0], g = mul(TW, V(-.285f + .05f * run, -.08f + .16f * run - .10f * run * sw * fwd, -.08f - .08f * run + sw * fwd * lerpf(.16f, .26f, run))); g = mix(g, mul(TW, V(-.52f, .30f, -.10f)), air * .9f); g = mix(g, mul(TW, V(-.40f, .06f, -.16f)), land);
+        vec3 pl = rot(R, V(-(.35f + .4f * air), -.2f, 1)), e = bend(a, g, .28f, FOREARM + .088f, pl); arm(o, -1, a, g, e - g, R.z - R.x * .25f, run > .5f ? M_FIST : M_PALM, pl); return; }
+    if (p.weapon == W_KNIFE) {   // a knife in the fist, blade up (gone for a moment after each throw), the other hand out in front
         float q = p.kickAnim > .55f ? 1.0f : 0.0f; Xf K = G; pitchXf(K, .95f); vec3 h = q > 0 ? H.t + look * .46f + G.x * .02f - V(0, .10f, 0) : S_[1] + look * .20f + G.x * .10f + V(0, -.06f + .01f * br, 0); K.t = h + K.z * .085f; scaleXf(K, 1.3f); if (q <= 0) o.add(M_KNIFE, K);
         arm(o, 1, S_[1], h, S_[1] - h + pole(1) * .5f, K.z, q > 0 ? M_PALM : M_FIST, pole(1)); vec3 g = H.t + look * .34f - G.x * .12f - V(0, .20f, 0); arm(o, -1, S_[0], g, S_[0] - g + pole(-1) * .3f, G.y * -1, M_PALM, pole(-1)); return; }
     o.add(g_rpg || p.weapon == W_ROCKET ? M_RPG : g_gl || p.weapon == W_RAIL ? M_LAUNCHER : p.weapon == W_RIFLE ? M_RIFLE : p.weapon == W_MP5 ? M_SMG : M_PISTOL, G);

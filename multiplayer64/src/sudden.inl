@@ -2,7 +2,7 @@
 // The trigger is just the round's clock, which the host already sends to everyone, so all machines switch together with no extra message.
 //   murk: a thunderstorm and a swarm of drones     potark: the rail gun reloads 4x faster    skiibal: giant snowballs
 //   spires: the ground shakes, the spires sink     freight: crosswinds, bats hit twice as hard
-//   poplot: double points, the balloons get away   moons: the moons shrink, throws are twice as fast
+//   poplot: double points, the balloons get away   moons: the moon shrinks, throws are twice as fast
 //   punchbowl: the gloves glow, knockback x3       panoptik: the shots jump up a level and then climb three times as fast (cageHeat)
 //   blackout: red emergency strobes, one lamp at a time, faster and faster (darkPulse)
 bool suddenOn = false; float rumbleT = 0;
@@ -122,12 +122,11 @@ void towerSave(int i, Cmd& c, vec3& want, float dt) {   // bots: get back on top
     if (b.cool <= 0 && p.fuel > .02f && (away ? land < ty : under && p.pos.y < ty)) c.jumpHeld = true;
 }
 
-// ---------------------------------------------------------------- moons: they shrink under your feet
-std::vector<float> moonR0;   // their sizes at the start of the round
+// ---------------------------------------------------------------- moons: it shrinks under your feet, so every frisbee comes round sooner
+std::vector<float> moonR0;   // its size at the start of the round
 void moonShrink() {
     float k = lerpf(1, T(T_O_SHRINK), smooth(0, 22, suddenT())); if (moonR0.size() != orbs.size()) return;
     for (size_t j = 0; j < orbs.size(); j++) orbs[j].r = moonR0[j] * k;
-    for (size_t j = 0; j < knives.size(); j++) if (!knives[j].live) { vec3 n; float s; int m = moonNear(knives[j].p, n, s); if (m >= 0) knives[j].p = can(orbs[m].c + n * (orbs[m].r + .02f)); }   // knives stuck in the surface go in with it
     for (size_t j = 0; j < corpses.size(); j++) corpses[j].rag.still = 0;
     for (size_t j = 0; j < gibs.size(); j++) gibs[j].rest = false;
 }

@@ -12,6 +12,7 @@ enum { BAL_WHITE, BAL_RED, BAL_TEAL, BAL_GOLD };
 static const int BAL_PTS[4] = { 1, 5, 10, 50 };
 struct Balloon { vec3 p; float ph; u8 kind; bool alive; };
 struct Knife { vec3 p, v; int owner; float age, stuck; bool live; };   // stuck > 0: in the ground or a car, fading
+struct Disc { vec3 n, d; float a, h0, age, snd; int owner; };   // moons: a frisbee on its way round the moon: out along d, turned by a about n. h0: the height it was thrown at
 // FREIGHT: a cargo train that loops the whole 512 m map, rolling through the desert. Only the ground and scenery move:
 // the cars stay put in the world, so the shader and the scenery slide the desert past at this speed (m/s, toward +z).
 static const float TRAIN_SPEED = 22, TRAIN_X = 256, TRAIN_HW = 2.0f, CAR_WIDE = TRAIN_HW / 1.55f;   // TRAIN_HW: half the width of a car's top. The car meshes are 1.55 and get stretched to it
@@ -39,8 +40,8 @@ static const int CTF_CAPS = 3; static const float CTF_RESPAWN = 4.0f;
 static bool g_ctfOn = false; static int g_teamOf[8] = { 0 };   // for the picture: team colours instead of slot colours
 static const float GRAV = 9.81f, RESPAWN = 3.0f, ROUND_PAUSE = 9.0f; static const int TABLE_N = 80; static const float TABLE_STEP = 5;
 // What killed you, when it was not a bullet. Shares the number with the weapon in kill messages.
-enum { C_LIGHTNING = 2, C_WIRE, C_ACID, C_DRONE, C_FALL, C_RAIL, C_CRASH, C_GREN, C_DEBUG, C_ROCKET, C_TRAIN, C_KNIFE, C_REVOLVER, C_MP5, C_STOMP, C_SNOWBALL, C_LAVA, C_SHOT, C_COUNT };
-static const char* CAUSE_NAME[C_COUNT] = { "rifle", "pistol", "lightning", "barbed wire", "acid", "drone", "the drop", "rail", "the mountain", "grenade", "debug (K)", "rocket", "off the train", "knife", "revolver", "mp5", "flattened", "snowball", "lava", "caught one" };
+enum { C_LIGHTNING = 2, C_WIRE, C_ACID, C_DRONE, C_FALL, C_RAIL, C_CRASH, C_GREN, C_DEBUG, C_ROCKET, C_TRAIN, C_KNIFE, C_REVOLVER, C_MP5, C_STOMP, C_SNOWBALL, C_LAVA, C_SHOT, C_DISC, C_ORBIT, C_COUNT };
+static const char* CAUSE_NAME[C_COUNT] = { "rifle", "pistol", "lightning", "barbed wire", "acid", "drone", "the drop", "rail", "the mountain", "grenade", "debug (K)", "rocket", "off the train", "knife", "revolver", "mp5", "flattened", "snowball", "lava", "caught one", "frisbee", "into orbit" };
 static inline int wcause(int w) { return w == W_REVOLVER ? C_REVOLVER : w == W_MP5 ? C_MP5 : w; }
 static const float GRAPPLE = 75, HOOK_SPEED = 260, SKI_DASH = 9.5f, MAX_SPEED = 22, BOLT_R = 6.5f, BOLT_WARN = 4.0f, DRONE_R = 5.0f;
 
@@ -92,12 +93,12 @@ struct Flash { vec3 p; float age, size; };
 // ragdoll: 15 points held together by sticks (verlet). 0 pelvis 1 neck 2 head, 3-5 left hip/knee/foot, 6-8 right, 9-11 left shoulder/elbow/hand, 12-14 right
 enum { RAG_N = 15, RAG_B = 26 };
 static const int RAG_BONE[RAG_B][2] = { {0,1},{1,2},{0,3},{0,6},{3,6},{3,4},{4,5},{6,7},{7,8},{1,9},{1,12},{9,12},{9,10},{10,11},{12,13},{13,14},{3,9},{6,12},{3,12},{6,9},{2,9},{2,12},{0,9},{0,12},{3,5},{6,8} };   // the last two only stop a knee folding flat
-struct Rag { vec3 p[RAG_N], o[RAG_N]; float rest[RAG_B]; float still; bool on; };
+struct Rag { vec3 p[RAG_N], o[RAG_N]; float rest[RAG_B]; float still, orbit; bool on; };   // orbit > 0: moons, going round for ever this high up
 struct Corpse { Player pl; float age; Rag rag; int who; };
 struct Gib { vec3 p, v, w; Xf m; int mesh, who; float age, bleed; bool rest; };   // m: orientation only, p is the centre
 struct Feed { char a[16], b[16]; int weapon; float dist, age; bool mine; };
 
-enum EvType { E_NAME = 1, E_LEAVE, E_FIRE, E_HIT, E_KILL, E_SPAWN, E_RESET, E_HAZARD, E_BOLT, E_DRONE, E_BOOM, E_DRONEHIT, E_RAIL, E_GREN, E_GKILL, E_BAT, E_KNIFE, E_POP, E_SMASH, E_PUNCH, E_PUNCHHIT };
+enum EvType { E_NAME = 1, E_LEAVE, E_FIRE, E_HIT, E_KILL, E_SPAWN, E_RESET, E_HAZARD, E_BOLT, E_DRONE, E_BOOM, E_DRONEHIT, E_RAIL, E_GREN, E_GKILL, E_BAT, E_KNIFE, E_POP, E_SMASH, E_PUNCH, E_PUNCHHIT, E_DISC, E_DISCHIT };
 struct Gren { vec3 p, v; int owner; float age; bool rocket; int kind; };   // kind: 0 grenade, 1 rocket, 2 ctf lightning grenade        // spires: a grenade in flight; skiibal: a rocket (no drop). Either goes off on whatever it touches
 struct Orb { vec3 c; float r, yaw; int mesh; vec3 tint; };          // potark: a floating rock
 struct Rail { vec3 a, d; float len, age; int owner; };              // potark: a rail shot, a straight line through the wrapped cube
@@ -134,7 +135,7 @@ struct Game {
     void menuWorld() {   // the title screen and lobby: a dead flat snowfield, nothing on it
         setWorldSize(512); mapId = MAP_FROST; world.seed = 1998; world.map = MAP_FROST; for (int i = 0; i < HN * HN; i++) world.h[i] = 0; world.props.clear(); world.isl.clear(); world.wires.clear(); world.pools.clear();
         for (int i = 0; i < World::BN * World::BN; i++) world.bucket[i].clear(); worldDirty = true; }
-    void clearMatch() { bullets.clear(); parts.clear(); flashes.clear(); corpses.clear(); gibs.clear(); feed.clear(); bolts.clear(); drones.clear(); rails.clear(); grens.clear(); knives.clear(); pops.clear(); balls.clear(); ballN = 0; for (int i = 0; i < MAXP; i++) cshots[i].clear(); suddenOn = false; phase = 0; winner = -1; phaseT = 0; killer = -1; boltNext = 6; droneNext = 10; }
+    void clearMatch() { bullets.clear(); parts.clear(); flashes.clear(); corpses.clear(); gibs.clear(); feed.clear(); bolts.clear(); drones.clear(); rails.clear(); grens.clear(); knives.clear(); discs.clear(); pops.clear(); balls.clear(); ballN = 0; for (int i = 0; i < MAXP; i++) cshots[i].clear(); suddenOn = false; phase = 0; winner = -1; phaseT = 0; killer = -1; boltNext = 6; droneNext = 10; }
     void initPlayer(int i, const char* name, bool bot, bool remote) { Player& p = pl[i]; memset((void*)&p, 0, sizeof p); p.used = true; p.bot = bot; p.remote = remote; snprintf(p.name, sizeof p.name, "%s", name); p.b.target = -1; p.respawnT = 0.1f + i * 0.05f; p.breath = 1; p.hp = 100; }
     void addBots(int n) { u32 r = world.seed * 31 + 7; int s = rnd32(r) % 15; for (int i = 0, k = 0; i < MAXP && k < n; i++) if (!pl[i].used) { initPlayer(i, BOT_NAMES[(s + k) % 15], true, false); k++; } }
     void startLocal(bool host, u32 seed) {
@@ -177,17 +178,20 @@ struct Game {
         Xf R = xfLook(p.pos, p.yaw, 0); bool prone = p.stanceF > 1.5f, blast = spin > 3; const float h = 1 / 120.0f;
         for (int i = 0; i < RAG_N; i++) { vec3 q = L[i]; if (prone) { vec3 e = q - V(0, .92f, 0); q = V(q.x, .14f + e.z * .5f, -e.y); } else if (p.stanceF > .5f) q.y = q.y * .72f + .04f;
             r.p[i] = mul(R, q); vec3 v = p.vel * .8f + push * (blast ? rnd(.75f, 1.2f) : W[i]) + V(rnd(-1, 1), rnd(-.3f, 1), rnd(-1, 1)) * (spin * .3f); r.o[i] = r.p[i] - v * h; }
-        r.still = 0; r.on = true;
+        r.still = r.orbit = 0; r.on = true;
     }
     void ragStep(Rag& r, float dt) {
         if (r.still > 1.2f || r.p[0].y < -160) return; int n = clampf(ceilf(dt * 120), 1, 4); float h = dt / n, mv = 0;
         float gz = spacey() ? 0.0f : 9.81f;   // the cube has no down: the dead drift
         for (int s = 0; s < n; s++) {
+            if (r.orbit > 0 && !orbs.empty()) {   // catapulted off the moon: up to its height, then round and round it, tumbling
+                vec3 m = V(0, 0, 0), v = V(0, 0, 0); for (int i = 0; i < RAG_N; i++) { m += r.p[i] * (1.0f / RAG_N); v += (r.p[i] - r.o[i]) * (1 / (h * RAG_N)); } vec3 d = dlt(m, orbs[0].c); float L = tmax(len(d), 1.0f); vec3 u = d * (1 / L), vt = v - u * dot(v, u); float sp = len(vt); vec3 go = sp > .3f ? vt * (1 / sp) : norm(cross(u, V(.3f, 1, .2f)));
+                vec3 a = u * ((orbs[0].r + r.orbit - L) * 1.6f - dot(v, u) * 1.5f - sp * sp / L) + go * ((10 - sp) * 1.2f); for (int i = 0; i < RAG_N; i++) r.p[i] += a * (h * h); r.still = 0; }
             for (int i = 0; i < RAG_N; i++) { bool goo = mode == MODE_FIST && r.p[i].y < -.05f; /* in the acid: thick, and slow to sink */ vec3 v = (r.p[i] - r.o[i]) * (goo ? .88f : .998f); r.o[i] = r.p[i]; r.p[i] = r.p[i] + v + V(0, (goo ? -gz * .12f : -gz) * h * h, 0); }
             for (int it = 0; it < 6; it++) for (int b = 0; b < RAG_B; b++) { int a = RAG_BONE[b][0], c = RAG_BONE[b][1]; vec3 d = r.p[c] - r.p[a]; float l = len(d), want = r.rest[b]; if (b >= 24) { want *= .6f; if (l >= want) continue; } if (l < 1e-5f) continue; vec3 k = d * ((l - want) / l * .5f); r.p[a] = r.p[a] + k; r.p[c] = r.p[c] - k; }
             for (int i = 0; i < RAG_N; i++) {
                 float rad = i == 2 ? .12f : (i == 0 || i == 1) ? .1f : .06f;
-                if (mode == MODE_MOON) { vec3 pull = V(0, 0, 0); for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(r.p[i], orbs[k].c); float L = len(d), R = orbs[k].r + rad; if (L < R + T(T_O_REACH) && L > 1e-4f) pull = pull - d * (T(T_O_GRAV) * .6f / L);   // the moons pull the dead down too, and they lie on them
+                if (mode == MODE_MOON) { vec3 pull = V(0, 0, 0); for (size_t k = 0; k < orbs.size(); k++) { vec3 d = dlt(r.p[i], orbs[k].c); float L = len(d), R = orbs[k].r + rad; if (r.orbit <= 0 && L > 1e-4f) pull = pull - d * (T(T_O_GRAV) * .8f / L);   // the moon pulls the dead down too, and they lie on it
                         if (L < R && L > 1e-4f) { vec3 nn = d * (1 / L); r.p[i] = r.p[i] + nn * (R - L); vec3 v = r.p[i] - r.o[i]; float vn = dot(v, nn); vec3 vt = v - nn * vn; r.o[i] = r.p[i] - vt * .55f - nn * (vn < 0 ? vn * -.15f : vn); } }
                     r.p[i] = r.p[i] + pull * (h * h); continue; }
                 vec3 c = canon(r.p[i]), c0 = c; world.collide(c, rad); r.p[i] = r.p[i] + (c - c0);
@@ -204,7 +208,7 @@ struct Game {
     }
     void gibStep(float dt) {
         for (size_t i = 0; i < gibs.size();) { Gib& g = gibs[i]; g.age += dt; if (g.age > 40 || g.p.y < -160) { gibs.erase(gibs.begin() + i); continue; }
-            if (!g.rest) { g.v.y -= (spacey() ? 0.0f : 9.81f) * dt; if (mode == MODE_MOON) { g.v = g.v + moonPull(g.p, 0) * dt; int hm = -1; vec3 nn; if (moonHit(g.p, .08f, hm, nn)) { float vn = dot(g.v, nn); if (vn < 0) g.v = (g.v - nn * vn * 1.3f) * .6f; g.w = g.w * .7f; } } g.p = g.p + g.v * dt; float wl = len(g.w); if (wl > 1e-3f) { vec3 ax = g.w * (1 / wl); float a = wl * dt; g.m.x = rotAxis(g.m.x, ax, a); g.m.y = rotAxis(g.m.y, ax, a); g.m.z = rotAxis(g.m.z, ax, a); }
+            if (!g.rest) { g.v.y -= (spacey() ? 0.0f : 9.81f) * dt; if (mode == MODE_MOON) { g.v = g.v + moonPull(g.p) * dt; int hm = -1; vec3 nn; if (moonHit(g.p, .08f, hm, nn)) { float vn = dot(g.v, nn); if (vn < 0) g.v = (g.v - nn * vn * 1.3f) * .6f; g.w = g.w * .7f; } } g.p = g.p + g.v * dt; float wl = len(g.w); if (wl > 1e-3f) { vec3 ax = g.w * (1 / wl); float a = wl * dt; g.m.x = rotAxis(g.m.x, ax, a); g.m.y = rotAxis(g.m.y, ax, a); g.m.z = rotAxis(g.m.z, ax, a); }
                 float fl = world.floorAt(canon(g.p) + V(0, .3f, 0)) + .06f; if (g.p.y < fl) { g.p.y = fl; if (g.v.y < -1.5f) { g.v.y = -g.v.y * .3f; g.v.x *= .6f; g.v.z *= .6f; g.w = g.w * .6f; } else { g.v.y = 0; float k = expf(-7 * dt); g.v.x *= k; g.v.z *= k; g.w = g.w * k; if (len(g.v) < .15f) g.rest = true; } }
                 if (g.bleed > 0 && (g.bleed -= dt) > 0 && rnd() < dt * 40) { Part q = {}; q.p = g.p; q.v = g.v * .2f + V(rnd(-.4f, .4f), rnd(0, .6f), rnd(-.4f, .4f)); q.life = rnd(2.5f, 5); q.size = rnd(.03f, .06f); q.grav = spacey() ? 0.0f : 9.81f; q.col = V(.38f, .025f, .02f) * rnd(.7f, 1.05f); q.a = 1; q.heat = .8f; q.chunky = true; parts.push_back(q); } }
             i++; }
@@ -223,11 +227,12 @@ struct Game {
         if (weapon == C_SNOWBALL) { push = V(rnd(-3, 3), 6, 18); spin = 7; p.deathDir = V(0, 0, 1); gib = (gh % 100) < 35; sound(S_THUD, at, 2.0f, 30, .5f); if (v == me) shake = 2; }   // bowled off down the hill
         if (weapon == C_SHOT) { push = V(rnd(-3, 3), 2.5f, rnd(-3, 3)); spin = 2.5f; sound(S_ZAP, at, .9f, 16, 1.3f); if (v == me) shake = 1.4f; Flash fl = { at, 0, .8f }; flashes.push_back(fl); }   // panoptik: one touch
         if (weapon == C_LAVA) { sound(S_SIZZLE, at, 1.5f, 30, .6f); for (int q = 0; q < 40; q++) { Part e = {}; e.p = p.pos + V(rnd(-.5f, .5f), .2f, rnd(-.5f, .5f)); e.v = V(rnd(-4, 4), rnd(3, 10), rnd(-4, 4)); e.life = rnd(.5f, 1.4f); e.size = .06f; e.grav = 9.81f; e.col = V(1.7f, .7f, .15f); e.add = 1; e.a = 1; e.heat = 1; e.kind = 3; parts.push_back(e); } }
-        if (mode == MODE_MOON) { at = eye(p); push = dir * 5.0f + p.upV * 1.5f; p.deathDir = norm(dir); gib = (gh % 100) < 15; }   // a knife: knocked off your feet and away
+        if (mode == MODE_MOON) { bool up = weapon == C_ORBIT; at = p.pos; push = up ? dir * 9.0f + p.upV * 21.0f : dir * 5.0f + p.upV * 1.5f; spin = up ? 5.0f : 1.5f; p.deathDir = norm(dir);   // a frisbee: knocked off your feet, or, on the way up, off the moon
+            sound(S_POP, at, 1.2f, 16, up ? .5f : .8f); if (up) { sound(S_BOOM, at, .8f, 24, 1.5f); sound(S_DASH, at, 1.3f, 24, .45f); if (v == me) shake = 2.2f; for (int q = 0; q < 26; q++) { Part w = {}; vec3 r = V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); r = r - p.upV * dot(r, p.upV); w.p = p.pos - p.upV * .8f; w.v = norm(r) * rnd(2, 6) + p.upV * rnd(0, 1.5f); w.life = rnd(.5f, 1.1f); w.size = .12f; w.grow = 1.2f; w.col = V(.78f, .76f, .74f); w.a = .5f; w.heat = .2f; parts.push_back(w); } } }   // a ring of dust where you left the ground
         else if (mode == MODE_POTARK) { push = dir * 4.0f; p.deathDir = norm(dir); Flash fl = { at, 0, 1.2f }; flashes.push_back(fl); gib = true; push = dir * 6.0f; }   // a rail: every kill blows the body apart, the pieces drifting off down the shot
         else if (weapon == W_RIFLE && mode == MODE_SKI) gib = (gh % 100) < 12;
         if (gib) { if (mode == MODE_POTARK) { Player q = p; q.pos = p.pos - V(0, .9f, 0); gibBurst(q, push, v); } else gibBurst(p, push, v); }   /* potark's men are stored by their middle, not their feet */
-        else { Corpse c; c.pl = p; if (mode == MODE_SKI) { c.pl.vel = untilt(p.vel); push = push + untilt(p.vel) * .3f; } if (mode == MODE_POTARK) c.pl.pos = p.pos - V(0, .9f, 0); vec3 bodyUp = p.upV; if (mode == MODE_MOON) { c.pl.pos = p.pos - bodyUp * .9f; c.pl.yaw = 0; c.pl.vel = p.vel; } c.age = 0; c.who = v; ragInit(c.rag, c.pl, push, spin);
+        else { Corpse c; c.pl = p; if (mode == MODE_SKI) { c.pl.vel = untilt(p.vel); push = push + untilt(p.vel) * .3f; } if (mode == MODE_POTARK) c.pl.pos = p.pos - V(0, .9f, 0); vec3 bodyUp = p.upV; if (mode == MODE_MOON) { c.pl.pos = p.pos - bodyUp * .9f; c.pl.yaw = 0; c.pl.vel = p.vel; } c.age = 0; c.who = v; ragInit(c.rag, c.pl, push, spin); if (weapon == C_ORBIT) c.rag.orbit = 6.0f + (gh >> 8) % 6;
             if (mode == MODE_MOON) { Xf B; B.y = norm(bodyUp); B.x = norm(p.ori.x - B.y * dot(p.ori.x, B.y)); B.z = cross(B.x, B.y); vec3 o = c.pl.pos; for (int q = 0; q < RAG_N; q++) { vec3 a = rot(B, c.rag.p[q] - o), vv = c.rag.p[q] - c.rag.o[q]; c.rag.p[q] = o + a; c.rag.o[q] = o + a - vv; } }   /* stood up off the moon, not the world */ if (corpses.size() >= 24) corpses.erase(corpses.begin()); corpses.push_back(c); }
         if (mode == MODE_FIST && weapon == C_ACID) fistSplash(p.pos, true); else   /* the acid keeps the blood */
         blood(at, blast ? push * .4f : dir * 3.5f, gib ? 160 : blast ? 50 : 34, gib ? 1.6f : .8f);
@@ -595,6 +600,8 @@ struct Game {
             pl[i].kickAnim = 1; sound(S_DASH, pl[i].pos, .5f, 14, .55f); for (int q = 0; q < n; q++) if (vs[q] < MAXP && pl[vs[q]].used) { batFx(vs[q]); if (mine(vs[q])) batHit(vs[q], im[q], i); }
             if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
         else if (t == E_KNIFE) { int i = e.r8(); vec3 a = e.rv(), v = e.rv(); int rn = e.r16(); if (e.bad || rn != (roundNo & 0xffff) || i >= MAXP || !pl[i].used || i == me || (host && i != from)) return; addKnife(i, a, v); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
+        else if (t == E_DISC) { int i = e.r8(); vec3 n = e.rv(), d = e.rv(); float h0 = e.rf(); int rn = e.r16(); if (e.bad || rn != (roundNo & 0xffff) || mode != MODE_MOON || i >= MAXP || !pl[i].used || i == me || (host && i != from) || len(n) < .5f || len(d) < .5f) return; addDisc(i, n, d, h0); if (host) { Msg m; m.raw(e.d, e.n); emitEvent(m, from); } }
+        else if (t == E_DISCHIT && host) { int k = e.r8(), up = e.r8(); vec3 d = e.rv(); int rn = e.r16(); if (!e.bad && rn == (roundNo & 0xffff) && mode == MODE_MOON && from > 0 && from < MAXP) hostKill(from, k < MAXP ? k : -1, up ? C_ORBIT : C_DISC, norm(d), 0); }
         else if (t == E_POP) {   // a client's knife went through these (host: check they're still up, score them, tell everyone); from the host: these are gone, popped by i
             int i = e.r8(), n = e.r8(); int ids[64]; if (n > 64) n = 64; for (int q = 0; q < n; q++) ids[q] = e.r16(); int rn = e.r16(); if (e.bad || rn != (roundNo & 0xffff) || mode != MODE_LOT || i >= MAXP || !pl[i].used) return;
             if (host) { if (i != from) return; int ok[64], k = 0; for (int q = 0; q < n; q++) if (ids[q] < (int)balloons.size() && balloons[ids[q]].alive) { ok[k++] = ids[q]; popBalloon(ids[q], i); } if (k) sendPops(i, ok, k); }
@@ -659,7 +666,7 @@ struct Game {
         stepRound(dt); suddenStep(dt); stepRails(dt); stepGrens(dt); if (ctf) ctfStep(dt);
         if (mode == MODE_TOWER && rstate == RS_PLAY) for (int i = 0; i < MAXP; i++) if (pl[i].used && pl[i].alive && mine(i) && pl[i].pos.y < world.height(pl[i].pos.x, pl[i].pos.z) + .3f) hurtMine(i, 1000, C_LAVA);   // in the lava: with a jetpack, falling off isn't the end until you touch it
         if (mode == MODE_LOT) lotStep(dt);       // the +points floating up (the bullets do the popping, in stepBullets)
-        if (mode == MODE_MOON) moonKnives(dt);
+        if (mode == MODE_MOON) moonStep(dt);     // the frisbees
         if (mode == MODE_FIST) fistStep(dt);     // the gloves in flight, and the acid
         if (mode == MODE_CAGE) cageStep(dt);     // the shots
         if (mode == MODE_DARK) darkStep(dt);     // the lamps
@@ -667,7 +674,7 @@ struct Game {
         stepBullets(dt); for (size_t i = 0; i < flashes.size();) { flashes[i].age += dt; if (flashes[i].age > (mode == MODE_DARK ? 1.2f : 0.35f)) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
         gibStep(dt);
         for (size_t i = 0; i < corpses.size();) { corpses[i].age += dt; if (corpses[i].rag.on) ragStep(corpses[i].rag, dt); if (corpses[i].age > 40) corpses.erase(corpses.begin() + i); else i++; }
-        if (parts.size() > 1500) parts.erase(parts.begin(), parts.begin() + (parts.size() - 1500)); for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.age += dt; if (p.age > p.life) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; if (mode == MODE_MOON && p.chunky) { p.v = p.v + moonPull(p.p, 0) * dt; int hm; vec3 nn; if (moonHit(p.p, .02f, hm, nn)) { float vn = dot(p.v, nn); if (vn < 0) p.v = (p.v - nn * vn) * .3f; } } p.v = p.v * expf((p.chunky && p.grav > 5 ? -.3f : -1.8f) * dt);   /* blood flies; smoke and dust hang */ p.p += p.v * dt; if (p.grav > 0) { float h = world.below(p.p); if (p.p.y < h) { p.p.y = h + .01f; p.v = V(0, 0, 0); if (p.kind == 5) { p.rot += p.rotV * p.age; p.rotV = 0; } } } if (mode == MODE_TRAIN && p.p.y < .3f) p.p.z += TRAIN_SPEED * dt; i++; }
+        if (parts.size() > 1500) parts.erase(parts.begin(), parts.begin() + (parts.size() - 1500)); for (size_t i = 0; i < parts.size();) { Part& p = parts[i]; p.age += dt; if (p.age > p.life) { parts[i] = parts.back(); parts.pop_back(); continue; } p.v.y -= p.grav * dt; if (mode == MODE_MOON && p.chunky) { p.v = p.v + moonPull(p.p) * dt; int hm; vec3 nn; if (moonHit(p.p, .02f, hm, nn)) { float vn = dot(p.v, nn); if (vn < 0) p.v = (p.v - nn * vn) * .3f; } } p.v = p.v * expf((p.chunky && p.grav > 5 ? -.3f : -1.8f) * dt);   /* blood flies; smoke and dust hang */ p.p += p.v * dt; if (p.grav > 0) { float h = world.below(p.p); if (p.p.y < h) { p.p.y = h + .01f; p.v = V(0, 0, 0); if (p.kind == 5) { p.rot += p.rotV * p.age; p.rotV = 0; } } } if (mode == MODE_TRAIN && p.p.y < .3f) p.p.z += TRAIN_SPEED * dt; i++; }
     }
 
 #include "modes.inl"   // the party rounds, skiibal and potark: more members of Game

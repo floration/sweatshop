@@ -7,6 +7,13 @@ float lump(vec3 p) {   // smooth noise in the clay's own space
     vec3 i = floor(p), f = p - i; f = f*f*(3.0 - 2.0*f); ivec3 k = ivec3(i) + 4096; float s = 0.0;
     for (int q = 0; q < 8; q++) { ivec3 e = ivec3(q & 1, (q >> 1) & 1, q >> 2); vec3 w = mix(1.0 - f, f, vec3(e)); s += hash(k + e)*w.x*w.y*w.z; }
     return s; }
+void craters(vec3 s, float f, int sd, float deep, inout float k, inout vec3 nn) {   // about one crater to every other cell of a grid f cells to the moon's radius
+    ivec3 i = ivec3(floor(s*f));
+    for (int q = 0; q < 27; q++) { ivec3 e = i + ivec3(q % 3, (q/3) % 3, q/9) - 1; float h = hash(ivec3(e.x + 64, e.y + 64, (e.z + 64)*32 + sd)); if (h < 0.45) continue;
+        vec3 at = vec3(e) + 0.5 + 0.35*(vec3(hash(ivec3(e.x + 64, e.y + 64, (e.z + 64)*32 + sd + 5)), hash(ivec3(e.y + 64, e.z + 64, (e.x + 64)*32 + sd)), h) - 0.5); if (abs(length(at) - f) > 0.5) continue;
+        vec3 w = s*f - normalize(at)*f; float r = 0.16 + 0.55*(h - 0.45), t = length(w)/r; if (t > 1.6) continue; vec3 out_ = w/max(length(w), 1e-4);
+        float wall = smoothstep(0.45, 0.80, t)*(1.0 - smoothstep(0.90, 1.0, t)), apron = smoothstep(0.98, 1.08, t)*(1.0 - smoothstep(1.1, 1.6, t));
+        nn += out_*(apron*0.35 - wall*0.85)*deep; k *= 1.0 - 0.26*deep*(1.0 - smoothstep(0.70, 0.95, t)); k += 0.13*deep*smoothstep(0.86, 1.0, t)*(1.0 - smoothstep(1.0, 1.5, t)); } }
 void main() {
     float d = length(rel); vec3 N = normalize(n);
     ivec3 t = ivec3(floor(lp*misc.z)) + 4096, t2 = ivec3(floor(lp*misc.z*0.31)) + 4096;
@@ -16,6 +23,10 @@ void main() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));   // murk's own heat values
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.w < -2.5) {   // the moon: craters on craters in fine dust, the light bent by their walls. lp is on the unit ball, and the ball is never turned, so it's the normal too
+        vec3 s = normalize(lp), nn = s; float k = 1.0; vec2 dust = vec2(lump(s*7.0), lump(s*31.0)); k = 0.80 + 0.26*dust.x + 0.14*dust.y;
+        craters(s, 2.6, 11, 1.0, k, nn); craters(s, 7.0, 12, 0.9, k, nn); craters(s, 19.0, 13, 0.7, k, nn); nn = normalize(nn + (vec3(lump(s*90.0), lump(s.yzx*90.0 + 9.0), lump(s.zxy*90.0 + 31.0)) - 0.5)*0.22);
+        o = vec4(mix(c.rgb*k*(0.90 + 0.16*a)*(daylight(nn) + 0.10), skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -0.5) {   // blackout's walls, pillars and ceiling (-1) and its crates (-2)
         built = true; vec3 wp = v.cam.xyz + rel, q = misc.w < -1.5 ? planks(lp, wp, N, c.rgb) : concrete(wp, N), sp, li = darkLights(rel, N, 14.0, sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + sp*0.05), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
     if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog
