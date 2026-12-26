@@ -1,7 +1,8 @@
 GGCROP
 Drop in videos, put them in order, set the start and end frame of each, export them as one.
-Export does not re-encode, unless the clips are of different kinds (it says so before you press it).
-Save for Discord does re-encode, to fit 20 MB.
+"Export without re-encoding" copies the video as it is. If the clips are of different kinds that is not
+possible, and the button then says "Export with re-encoding".
+"Export to 20 MB" encodes the result so it is never bigger than that, the size Discord takes.
 
 USE
   Drop videos on the window (or click, or Ctrl+O, or + for more). mp4, mov, m4v, mkv, webm.
@@ -20,8 +21,8 @@ USE
   Mouse wheel      zoom the timeline, middle drag moves it. Over the strip: scroll the strip
   Enter            export, Esc cancels
 
-SAVE FOR DISCORD
-  Encodes the marked parts as <name>_discord.mp4, never over 20.0 MB (20,000,000 bytes, so it is under
+EXPORT TO 20 MB
+  Encodes the marked parts as <name>_20mb.mp4, never over 20.0 MB (20,000,000 bytes, so it is under
   the limit whichever way megabytes are counted). It measures the result and encodes again if it was
   too big or left room, so expect one to three passes. It starts on the exact frame in every player.
   Long clips get a smaller picture, and 30 instead of 60 fps, when 20 MB would not look good otherwise.
@@ -29,13 +30,13 @@ SAVE FOR DISCORD
   If a single clip already fits and starts on a key frame, it is copied without quality loss.
   Only the first sound track goes in, that is the one Discord plays. H.264 and AAC, encoded by Windows.
 
-HOW EXPORT CUTS
+EXPORT WITHOUT RE-ENCODING
   The compressed picture and sound are copied byte for byte. Both marked frames are included.
   Compressed video can only begin at a key frame (the small marks along the top of the timeline).
   If a start is not on one, the few frames before it are copied too and the file tells players to
   skip them (an mp4 edit list). Browsers do that. Windows' own reader ignores it and shows them, at
-  every join, so put the starts on key frames if the file has to be exact everywhere, or use Save for
-  Discord, which never has this problem. Opening a joined file in ggcrop gives you the clips again.
+  every join, so put the starts on key frames if the file has to be exact everywhere, or use Export
+  to 20 MB, which never has this problem. Opening a joined file in ggcrop gives you the clips again.
 
 SEVERAL CLIPS
   Clips are joined without re-encoding when codec, picture size and sound format are the same, which is
@@ -54,6 +55,6 @@ BUILD
   no Vulkan: it is one picture and a few bars, so the window is drawn on the CPU.
   src\media.h   reads mp4 / mov / mkv, writes the cut and joins clips
   src\decode.h  preview frames, sound, playback
-  src\encode.h  Save for Discord, and Export for clips of different kinds
+  src\encode.h  Export to 20 MB, and Export with re-encoding for clips of different kinds
   src\main.cpp  window, strip and timeline
   src\test.h    self test, runs from build.bat when obj\autotest exists, results in test_results\

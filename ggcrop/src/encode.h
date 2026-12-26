@@ -1,4 +1,4 @@
-// "Save for Discord": re-encodes the marked part to H.264 + AAC so that the finished file is never over a size limit.
+// "Export to 20 MB" (the size Discord takes): re-encodes the marked part to H.264 + AAC so that the finished file is never over a size limit.
 // Windows' own software encoder does the work, the same one on every PC. It only roughly hits the bit rate it is asked for, so the finished file is measured, and encoded again with a corrected rate if it is too big or wastes room.
 #pragma once
 #include "decode.h"

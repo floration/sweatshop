@@ -280,7 +280,7 @@ static void stripTest(App& a, const wchar_t* clip, const wchar_t* mkv) {
     double sec = (double)(q1.QuadPart - q0.QuadPart) / qf.QuadPart, want = 117 * 1001 / 30000.; check(runs == 12 && a.act == 2 && a.cur == 107 && fabs(sec - want) < .3, "plays through all clips (%.2f s of %.2f, longest picture gap %.0f ms)", sec, want, gap * 1000);
     // exports
     auto button = [&](const RECT& r) { down((r.left + r.right) / 2, r.top + 5); waitFor([&] { return !a.saving; }, 60000); };
-    const wchar_t* cut = L"test_results\\clip_cut.mp4", * dis = L"test_results\\clip_discord.mp4"; DeleteFileW(cut); DeleteFileW(dis); a.limit = 350000; check(a.why.empty(), "will not re-encode");
+    const wchar_t* cut = L"test_results\\clip_cut.mp4", * dis = L"test_results\\clip_20mb.mp4"; DeleteFileW(cut); DeleteFileW(dis); a.limit = 350000; check(a.why.empty(), "will not re-encode");
     button(a.rExport); { Movie k; bool ok = openMovie(k, cut) && k.parts.size() == 3; std::string s; if (ok) { auto v = numbers(k, false); for (auto& p : k.parts) s += std::to_string(v[p.first]) + "-" + std::to_string(v[p.second]) + " "; } check(ok && s == "10-40 150-180 53-107 ", "Export joins them in this order (%s, %ls)", s.c_str(), a.note.c_str()); }
     button(a.rDiscord); { Movie k; bool ok = openMovie(k, dis); auto v = ok ? numbers(k, false) : std::vector<int>(); check(ok && fileSize(dis) <= a.limit && v.size() == 117 && v[0] == 10 && v[31] == 150 && v[62] == 53 && v[116] == 107, "Save for Discord too (%d frames, %ls)", (int)v.size(), a.note.c_str()); } DeleteFileW(dis);
     { a.clear(); a.open(cut); pump(a, 5000, true); check(a.clips.size() == 3, "a joined file opens as its clips again (%d)", (int)a.clips.size()); shot(a, "test_results\\strip_again.png"); } a.clear(); DeleteFileW(cut);
@@ -338,9 +338,9 @@ static int selfTest() {
         a.zoom(.1, a.xOf(130)); pump(a, 200, false); a.go(129, 2); pump(a, 2000, true); shot(a, "test_results\\zoom.png");
         DeleteFileW(L"test_results\\clip_cut.mp4"); SendMessageW(a.wnd, WM_KEYDOWN, VK_RETURN, 0); pump(a, 300, false); pump(a, 5000, true);
         { Movie k; bool ok = openMovie(k, L"test_results\\clip_cut.mp4"); check(ok && k.frames() == 83, "exports next to the source (%d frames)", k.frames()); } shot(a, "test_results\\saved.png"); DeleteFileW(L"test_results\\clip_cut.mp4");
-        DeleteFileW(L"test_results\\clip_discord.mp4"); a.limit = 230000; LPARAM on = MAKELPARAM((a.rDiscord.left + a.rDiscord.right) / 2, a.rDiscord.top + 5); SendMessageW(a.wnd, WM_LBUTTONDOWN, 0, on);
+        DeleteFileW(L"test_results\\clip_20mb.mp4"); a.limit = 230000; LPARAM on = MAKELPARAM((a.rDiscord.left + a.rDiscord.right) / 2, a.rDiscord.top + 5); SendMessageW(a.wnd, WM_LBUTTONDOWN, 0, on);
         for (int i = 0; i < 400 && a.saving && a.permille < 400; i++) pump(a, 5, false); shot(a, "test_results\\encoding.png"); pump(a, 60000, true);
-        { Movie k; bool ok = openMovie(k, L"test_results\\clip_discord.mp4"); check(ok && k.frames() == 83 && fileSize(L"test_results\\clip_discord.mp4") <= a.limit, "the Discord button (%d frames, %ls)", k.frames(), a.note.c_str()); } shot(a, "test_results\\discord.png"); DeleteFileW(L"test_results\\clip_discord.mp4");
+        { Movie k; bool ok = openMovie(k, L"test_results\\clip_20mb.mp4"); check(ok && k.frames() == 83 && fileSize(L"test_results\\clip_20mb.mp4") <= a.limit, "the Discord button (%d frames, %ls)", k.frames(), a.note.c_str()); } shot(a, "test_results\\discord.png"); DeleteFileW(L"test_results\\clip_20mb.mp4");
         SetWindowPos(a.wnd, 0, 0, 0, 700, 500, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); pump(a, 3000, true); shot(a, "test_results\\small.png");
         for (auto r : real) if (GetFileAttributesW(r) != INVALID_FILE_ATTRIBUTES) { a.clear(); a.open(r); pump(a, 15000, true); check(a.m && a.pl && !a.pl->dead && a.pl->pic(), "previews %ls (gpu %d)", r, a.pl ? a.pl->hw : 0); }
         shot(a, "test_results\\real.png");
