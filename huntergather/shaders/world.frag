@@ -7,7 +7,7 @@
 #include "peep.glsl"
 // broken things: every shard is the whole model, showing only the part nearest to its own point. The same points are in src\craft.inc
 const vec3 SHARD[7] = vec3[7](vec3(0.02, -0.02, 0.30), vec3(-0.24, 0.26, 0.16), vec3(0.22, 0.30, 0.14), vec3(-0.34, -0.06, 0.14), vec3(0.36, -0.04, 0.12), vec3(-0.18, -0.36, 0.18), vec3(0.20, -0.34, 0.16));
-layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo; layout(location = 8) flat in vec4 vK; layout(location = 9) in vec3 vQ;
+layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec2 vUv; layout(location = 3) in vec4 vC; layout(location = 4) flat in uvec4 vM; layout(location = 5) in vec3 vL; layout(location = 6) in vec3 vLn; layout(location = 7) in float vAo; layout(location = 8) flat in vec4 vK; layout(location = 9) in vec3 vQ; layout(location = 10) flat in float vFace;   // vFace 1: a head, which looks for shadows from above its own hat
 layout(location = 0) out vec4 o; layout(set = 0, binding = 9) uniform sampler2DArray photos;
 void main() {
     vec3 n = normalize(vN), alb = lin(vC.rgb), v = u.cam.xyz - vP; float a = 1.0, layer = float(vM.x), gloss = float(vM.z) / 255.0; vec3 t;
@@ -39,7 +39,7 @@ void main() {
         float wet = u.wx.z * (0.35 + 0.65 * vAo); alb *= 1.0 - 0.28 * wet * (1.0 - sn); gloss = max(gloss, wet * 0.42 * step(0.0, n.y + 0.4) * (leaves ? 0.4 : 1.0));
         if (vM.x == 24u) glow = 1.0; if (kind > 17.5 && kind < 18.5 && vL.y > 2.16 && vL.y < 2.49) glow = 1.6; if (kind > 18.5 && length(vL.xz - vec2(-0.713, 0.759)) < 0.118 && vL.y > 2.093 && vL.y < 2.352) glow = 1.6; }
     if (kind > 19.5 && vC.g > 0.5 && vC.r > 0.4 && vC.b < 0.45) { glow = 2.6; glowC = vec3(0.72, 1.0, 0.20); }
-    vec3 c = lit(alb, n, vP, vAo, gloss, 0.32, shadow(vP, n));
+    vec3 c = lit(alb, n, vP, vAo, gloss, 0.32, shadow(vP + u.sun.xyz * (0.8 * max(vFace, 0.0)), n));
     // painted reflections. Polished metal and beetles take on the color of what they are made of, gems glow from inside, scales change color, glass only shows the edge
     v /= max(away, 1e-4); float nv = max(dot(n, v), 0.0), fr = pow(1.0 - nv, 3.0), sheen = smoothstep(0.35, 0.90, gloss); if (sheen > 0.0 && kind < 19.5) {
         vec3 e = ball(n, v, (texture(fx, vec3(vL.xy * 1.3 + vL.z * 0.9, 0.0)).rg - 0.5) * 0.05); float day = mix(max(u.skyC.w, 0.15), 1.0, u.camF.w);
