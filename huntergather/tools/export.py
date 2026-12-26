@@ -3,7 +3,7 @@
 import bpy, sys, os, math, random, struct
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import styles as st, wii as W, items as I, museum as Mu, rooms as Ro
+import styles as st, wii as W, items as I, museum as Mu, rooms as Ro, items2 as I2, places as Pl
 from styles import C, hexc, hx, mix, sst, fbm, enc, blur, T, R, S, curve
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -19,7 +19,7 @@ def d_boards():  # floor boards, long ones lying along x
 W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a').items()})
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
-W.KEYS = list(C); W.material = lambda k: None
+I2.add(); W.KEYS = list(C); W.material = lambda k: None
 FULL = ['grass', 'path', 'sand', 'soil', 'water', 'leafcard']
 DET = ['soft', 'leaf', 'bark', 'wood', 'planks', 'shingle', 'stone', 'blocks', 'plaster', 'cloth', 'straw', 'leather', 'rock', 'isle', 'scales', 'wing', 'gem', 'shell', 'glass', 'clay', 'boards']
 LAYER = {n: i for i, n in enumerate(FULL + DET)}
@@ -318,7 +318,7 @@ def layout():
     n1 = 30; put('dock1', DOCK1 - 1.2, -9, 0, 1, z=0); rect(DOCK1 - 1.2 + n1 * .27 / 2, -9, n1 * .27 / 2, .85, 0, .14, 1); e1 = DOCK1 - 1.2 + n1 * .27; n2 = 26; put('dock2', DOCK2 + 1.2, -8, 180, 1, z=0); rect(DOCK2 + 1.2 - n2 * .27 / 2, -8, n2 * .27 / 2, .85, 0, .14, 1); e2 = DOCK2 + 1.2 - n2 * .27
     PTS.append(('dock1', e1 - .9, .14, 9, 0)); PTS.append(('dock2', e2 + .9, .14, 8, 0)); PTS.append(('boat1', e1 - .9, WL, 9 + 1.7, 0)); PTS.append(('boat2', e2 + .9, WL, 8 + 1.7, 0)); PTS.append(('isle', ISLE[0], 0, -ISLE[1], 15)); PTS.append(('pond', POND[0], 0, -POND[1], 6)); print('PACK docks from', round(e1, 1), 'to', round(e2, 1))
     pd = shore(-3.5, 1, 4, 11.6); put('dock3', pd - .8, -3.5, 0, 1, z=0); rect(pd - .8 + 14 * .27 / 2, -3.5, 14 * .27 / 2, .85, 0, .14, 1)
-    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4)]
+    taken = [(0, 13, 7.5), (13.5, 8, 4.5), (-15, 11, 3.8), (30, 9.5, 3.8), (17, -4, 7.6), (-25, 19, 7), (0, 5, 4), (25.4, -2.6, 2.8)]
     def free(x, y, r): return all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and fields(np.array([x]), np.array([y]))[0].max() < -.35 - r * .25 and height(x, y) > .3
     for x, y in ((-8, -4), (-12.5, -2.5), (-6.5, -13), (-12, -14)): put('tree1', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'apple'); taken.append((x, y, 1.6))
     for x, y in ((6, -10.5), (10.5, -14), (4.5, -16.5)): put('tree2', x, y, rnd.uniform(-30, 30), rnd.uniform(1.0, 1.15), .4, 'pear'); taken.append((x, y, 1.6))
@@ -375,6 +375,7 @@ def layout():
         if n == 'obs': block(X, .9, .58); row(X, -3.0, 1.95, 52, .55, .42); row(X, 2.95, 1.75, -48, .58, .40); block(X - 2.35, 1.35, .22)
     for i, n in enumerate(Mu.NAMES): X = H + 40 * (i + 1); q('s_' + n, X, 0); q('d_' + n, X, 0); PTS.append(('stand', X, 0, -.9, 0)); block(X, .9, .55)
     for i, p in enumerate(FRUIT): PTS.append(('fruit', p[0], p[2], -p[1], 0))
+    Pl.layout(sys.modules['__main__'])
 
 # ------------------------------------------------------------------ pictures
 def jpg(name, a, q, size=None):
@@ -399,11 +400,11 @@ def sky():  # clouds all the way round: red says where, green how bright. Bottom
 def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart when small
     def g():
         if n.startswith('net'): I.net(n == 'net2', -.42); return
-        k, turn = dict(rod=((3.4, 1, 3.4), 90), shovel=((1.75, 1, 1.75), 0), pick=((2.1, 1, 1.25), 90))[n.rstrip('2')]
+        k, turn = dict(rod=((3.4, 1, 3.4), 90), shovel=((1.75, 1, 1.75), 0), pick=((2.1, 1, 1.25), 90), det=((1.7, 1, 1.7), 0), dart=((1.9, 1, 1.9), 90))[n.rstrip('2')]
         with at(R(turn, 'Y'), S(*k)): f()
     return g
 def icons():
-    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 10; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA]
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 16; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA] + Pl.icons()
     cam = Vector((0, -8, 4.4)).normalized(); up = Vector((0, 0, 1)); right = Vector((1, 0, 0)); cu = right.cross(-cam).normalized() * -1; cu = cu if cu.z > 0 else -cu
     for i, (f, pose) in enumerate(cells):
         keep = st.B; st.B = W.Bag(); M = R(-38, 'Y') @ R(-90, 'X') @ R(180, 'Y') if pose == 'tool' else R(pose[1], 'X') @ R(pose[0]); st.B.push(M); f(); V = np.concatenate(st.B.v); r = np.array(right); u = np.array(cu); a = V @ r; b = V @ u; k = .80 / max(np.ptp(a), np.ptp(b)); ox = (i % nx + .5) - nx / 2; oy = ny / 2 - (i // nx + .5)
@@ -417,6 +418,12 @@ def hand():
     tube(curve([(.2, -.02, .16), (.42, -.06, .34), (.50, -.08, .56)]), .078, C['skin'], 12); ball((.50, -.08, .56), .078, C['skin'], 12); tube([(0, 0, -.2), (0, 0, .1)], [.2, .19], C['coat'], 16)
 
 # ------------------------------------------------------------------ all of it
+def squeeze(raw):
+    """Windows' own compression (LZMS), which the game undoes with cabinet.dll"""
+    import ctypes as ct
+    d = ct.WinDLL('cabinet'); h = ct.c_void_p(); n = ct.c_size_t(); buf = ct.create_string_buffer(len(raw) + 65536); d.Compress.argtypes = [ct.c_void_p, ct.c_char_p, ct.c_size_t, ct.c_void_p, ct.c_size_t, ct.POINTER(ct.c_size_t)]
+    if not d.CreateCompressor(5, None, ct.byref(h)) or not d.Compress(h, raw, len(raw), buf, len(buf), ct.byref(n)): raise SystemExit('cannot compress')
+    return buf.raw[:n.value]
 def main():
     st.LOW = False; sc = st.reset()
     marks = FRUIT; model('tree1', tree_(('leaf', 'leaf2'), 1, marks), True); model('tree2', tree_(('leaf', 'leaf'), 5, marks), True); model('tree3', tree_(('leaf', 'leaf2'), 9, []), True); model('treebare', bare, ao=0); model('pine', pine, True); model('bush1', bush(1), True); model('bush2', bush(4), True); model('palm', palm)
@@ -431,28 +438,38 @@ def main():
     for n, f in I.TOOLS.items(): model('h_' + n, f, ground=False, ao=.25)
     person('cur', 'coat', 'pants', 'boot', 'skin', 'hair', 'straw', 'curator'); person('shop', 'shirt2', 'skirt', 'boot', 'tan', 'gray', 'bun', 'apron'); person('va', 'shirt', 'pants', 'bag', 'dskin', 'seed', 'cap', 'shirt'); person('vb', 'petalb', 'white', 'band', 'skin', 'blond', 'curls', 'dress')
     person('taxi', 'linen', 'tweed', 'boot', 'skin', 'rusty', 'bowler', 'vest'); person('bota', 'linen', 'pants', 'w3', 'dskin', 'seed', 'kerchief', 'garden'); person('arch', 'khaki', 'pants', 'bag', 'tan', 'seed', 'pith', 'digger'); person('anti', 'plum', 'camb', 'camb', 'skin', 'silver', 'top', 'dealer')
+    flat0()
+    for n, (f, cards, ao) in Pl.models().items(): model(n, f, bool(cards), ground=n not in Pl.FREE and not n.startswith('a_'), ao=ao)
     layout()
     # the ground: height, what grows there, and how much sky it sees
-    x = X0 + np.arange(NX) * STEP; y = Y0 + np.arange(NY) * STEP; X, Y = np.meshgrid(x, y); H = height(X.ravel(), Y.ravel()); F = fields(X.ravel(), Y.ravel()); V = []
-    for n, px, py, pz, yaw, s, rad, k in INST:
-        if px > 200 or k in (10, 11) or n.startswith('isle') or n not in SOLID: continue
-        a = math.radians(yaw); p = SOLID[n] * s; V.append(np.stack([p[:, 0] * math.cos(a) - p[:, 1] * math.sin(a) + px, p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a) + py, p[:, 2] + pz], 1))
-    V = np.concatenate(V); tr = bvh_of(V, False); gx, gy = np.gradient(H.reshape(NY, NX), STEP)[::-1]; N = np.stack([-gx.ravel(), -gy.ravel(), np.ones(NX * NY)], 1); N /= np.linalg.norm(N, axis=1)[:, None]; P = np.stack([X.ravel(), Y.ravel(), H + .02], 1); A = np.ones(NX * NY); land = H > -.8; A[land] = occl(tr, P[land], N[land], 2.6, 24); print('PACK ground', NX, NY)
-    # written with north at the top, the way the game's z runs
-    idx = np.arange(NX * NY).reshape(NY, NX)[::-1].ravel(); g = np.zeros(NX * NY, dtype=[('h', '<f4'), ('f', 'i1', 3), ('a', 'u1')]); g['h'] = H[idx]; g['f'] = np.round(np.clip(F[idx], -1, 1) * 127); g['a'] = np.round(np.clip(A[idx], 0, 1) * 255)
-    if not KEEP or not os.path.exists(os.path.join(DATA, 'icons.jpg')): textures(); sky(); icons()
-    pics = ['t_' + n for n in FULL + DET] + ['t_leafalpha', 'sky', 'icons', 'iconsa']; o = [struct.pack('<4sI', b'HGP2', len(MODELS))]; vo = io = 0; names = list(MODELS)
+    def grid_of(x0, y0, step, nx, ny, height, fields, oy, mine):
+        x = x0 + np.arange(nx) * step; y = y0 + np.arange(ny) * step; X, Y = np.meshgrid(x, y); H = height(X.ravel(), Y.ravel()); F = fields(X.ravel(), Y.ravel()); V = []
+        for n, px, py, pz, yaw, s, rad, k in INST:
+            if not mine(px, py) or k in (10, 11) or n.startswith('isle') or n == 'ropeline' or n not in SOLID: continue
+            a = math.radians(yaw); p = SOLID[n] * s; V.append(np.stack([p[:, 0] * math.cos(a) - p[:, 1] * math.sin(a) + px, p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a) + py - oy, p[:, 2] + pz], 1))
+        V = np.concatenate(V); tr = bvh_of(V, False); gx, gy = np.gradient(H.reshape(ny, nx), step)[::-1]; N = np.stack([-gx.ravel(), -gy.ravel(), np.ones(nx * ny)], 1); N /= np.linalg.norm(N, axis=1)[:, None]; P = np.stack([X.ravel(), Y.ravel(), H + .02], 1); A = np.ones(nx * ny); land = H > -.8; A[land] = occl(tr, P[land], N[land], 2.6, 24); print('PACK ground', nx, ny, 'height', round(float(H.min()), 2), round(float(H.max()), 2))
+        # written with north at the top, the way the game's z runs
+        idx = np.arange(nx * ny).reshape(ny, nx)[::-1].ravel(); return struct.pack('<IIfff', nx, ny, x0, -(y0 + oy + (ny - 1) * step), step) + (np.round(H[idx] * 512).astype('<i2').tobytes()) + b''.join(np.round(np.clip(F[idx][:, k], -1, 1) * 127).astype('i1').tobytes() for k in range(3)) + np.round(np.clip(A[idx], 0, 1) * 255).astype('u1').tobytes()
+    GR = [grid_of(X0, Y0, STEP, NX, NY, height, fields, 0, lambda x, y: x < 200 and y > -400)]
+    for k in range(2, Pl.PLACES): h = Pl.STEP * (Pl.N - 1) / 2; GR.append(grid_of(-h, -h, Pl.STEP, Pl.N, Pl.N, lambda x, y, k=k: Pl.height(k, x, y), lambda x, y, k=k: Pl.fields(k, x, y), -1000. * k, lambda x, y, k=k: abs(y + 1000 * k) < 60 and abs(x) < 60))
+    if not KEEP: textures(); sky()
+    if not KEEP or 'icons' in sys.argv or not os.path.exists(os.path.join(DATA, 'icons.jpg')): icons()
+    pics = ['t_' + n for n in FULL + DET] + ['t_leafalpha', 'sky', 'icons', 'iconsa']; o = [struct.pack('<I', len(MODELS))]; vo = io = 0; names = list(MODELS)
     for n in names: m = MODELS[n]; o.append(struct.pack('<16s4I10f', n.encode(), vo, len(m['v']), io, len(m['i']), *[float(q) for q in m['b']])); vo += len(m['v']); io += len(m['i'])
     # places and texture places as 16 bit steps inside each model's own box, a third smaller than floats
     def small(m):
         v = m['v']; w = np.zeros(len(v), dtype=[('p', '<u2', 3), ('uv', '<u2', 2), ('n', 'i1', 4), ('c', 'u1', 4), ('m', 'u1', 4)]); head = []
         for k in ('p', 'uv'): a = v[k].astype(np.float64); lo = a.min(0); st = np.maximum((a.max(0) - lo) / 65535, 1e-12); w[k] = np.clip(np.round((a - lo) / st), 0, 65535); head += [*lo, *st]
         for k in ('n', 'c', 'm'): w[k] = v[k]
-        return struct.pack('<10f', *head), w.tobytes() + b'\0' * (len(v) % 2 * 2)
-    S = [small(MODELS[n]) for n in names]; o.append(struct.pack('<II', vo, io)); o += [s[0] for s in S] + [s[1] for s in S] + [MODELS[n]['i'].tobytes() for n in names] + [b'\0' * (io % 2 * 2)]
-    o.append(struct.pack('<IIfff', NX, NY, X0, -(Y0 + (NY - 1) * STEP), STEP) + g.tobytes()); o.append(struct.pack('<I', len(INST)))
+        return struct.pack('<10f', *head), w
+    # one kind of number after the other, each as the step from the one before it: that packs to half the size
+    def steps(a): a = a.astype('<u2'); d = np.diff(a, prepend=a.dtype.type(0)).astype('<u2'); return (d >> 8).astype('u1').tobytes() + (d & 255).astype('u1').tobytes()
+    S = [small(MODELS[n]) for n in names]; o.append(struct.pack('<II', vo, io)); o += [s[0] for s in S]; A = np.concatenate([s[1] for s in S])
+    for k, c in (('p', 3), ('uv', 2)): o += [steps(A[k][:, j]) for j in range(c)]
+    for k in ('n', 'c', 'm'): o += [A[k][:, j].tobytes() for j in range(4)]
+    o.append(steps(np.concatenate([MODELS[n]['i'] for n in names]))); q = sum(len(b) for b in o); o.append(b'\0' * (-q % 4)); o.append(struct.pack('<I', len(GR))); o += GR; o.append(struct.pack('<I', len(INST)))
     for n, px, py, pz, yaw, s, rad, k in INST: o.append(struct.pack('<I6fI', names.index(n), px, pz, -py, math.radians(yaw), s, rad, k))
-    o.append(struct.pack('<I', len(RECT))); o += [struct.pack('<7f', *r) for r in RECT]; o.append(struct.pack('<I', len(PTS))); o += [struct.pack('<16s4f', p[0].encode(), *p[1:]) for p in PTS]; o.append(struct.pack('<I', len(pics)))
+    o.append(struct.pack('<I', len(RECT))); o += [struct.pack('<7f', *r) for r in RECT]; o.append(struct.pack('<I', len(PTS))); o += [struct.pack('<16s4f', p[0].encode(), *p[1:]) for p in PTS]; raw = b''.join(o); z = squeeze(raw); print('PACK models and ground %.2f MB, squeezed %.2f MB' % (len(raw) / 1e6, len(z) / 1e6)); o = [struct.pack('<4sII', b'HGP3', len(raw), len(z)), z, b'\0' * (-len(z) % 4), struct.pack('<I', len(pics))]
     for n in pics: b = open(os.path.join(DATA, n + '.jpg'), 'rb').read(); o.append(struct.pack('<16sI', n.encode(), len(b))); o.append(b + b'\0' * (-len(b) % 4))
     b = b''.join(o); open(os.path.join(DATA, 'pack.bin'), 'wb').write(b); print('PACK vertices %d indices %d instances %d, %.2f MB' % (vo, io, len(INST), len(b) / 1e6)); print('PACK DONE')
 main()

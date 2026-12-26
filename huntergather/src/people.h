@@ -21,9 +21,9 @@ struct People {
         const float sink = sinkOf(p); const Mat T = base * mT(0, 0.56f - sink, 0) * mX(p.lean) * mY(p.twist) * mT(0, -0.56f, 0); if (chest) *chest = T; const Mat r = T * mT(-0.23f, 1.06f, 0) * mZ(-p.out) * mY(p.inR) * mX(-p.shR), l = T * mT(0.23f, 1.06f, 0) * mZ(p.out) * mY(-p.inL) * mX(-p.shL); if (upR) *upR = r; if (upL) *upL = l; return { r * mT(0, -0.21f, 0) * mX(-p.elR), l * mT(0, -0.21f, 0) * mX(-p.elL) };
     }
     static float sinkOf(const Pose& p) { if (p.down >= 0) return p.down; const float a = 0.27f * cosf(p.hipR) + 0.315f * cosf(p.hipR - p.kneeR), b = 0.27f * cosf(p.hipL) + 0.315f * cosf(p.hipL - p.kneeL); return 0.585f - tmax(a, b); }
-    Hands draw(std::vector<DrawCmd>& d, int who, const Mat& base, const Pose& p, float glow = 0) const {
+    Hands draw(std::vector<DrawCmd>& d, int who, const Mat& base, const Pose& p, float glow = 0, bool head = true) const {
         const int* q = m[who]; Mat uR, uL, T; const Hands h = arms(base, p, &uR, &uL, &T); auto put = [&](int k, const Mat& M) { d.push_back({ q[k], M, glow, 0, 0, 0 }); }; const Mat flip = { V(-1, 0, 0), V(0, 1, 0), V(0, 0, 1), V(0, 0, 0) };
-        put(TORSO, T); put(HEAD, T * mT(0, 1.22f, 0) * mY(p.look - p.twist) * mX(p.nod - p.lean * 0.6f)); put(UARM, uR); put(UARM, uL); if (p.openR) put(ARML, h.r * flip); else put(ARMR, h.r); if (p.fistL) put(ARMR, h.l * flip); else put(ARML, h.l);
+        put(TORSO, T); if (head) put(HEAD, T * mT(0, 1.22f, 0) * mY(p.look - p.twist) * mX(p.nod - p.lean * 0.6f)); put(UARM, uR); put(UARM, uL); if (p.openR) put(ARML, h.r * flip); else put(ARMR, h.r); if (p.fistL) put(ARMR, h.l * flip); else put(ARML, h.l);
         const float s = sinkOf(p); for (int k = 0; k < 2; k++) { const Mat t = base * mT(k ? 0.135f : -0.135f, 0.585f - s, 0) * mX(-(k ? p.hipL : p.hipR)); put(THIGH, t); put(SHIN, t * mT(0, -0.27f, 0) * mX(k ? p.kneeL : p.kneeR)); } return h;
     }
 };

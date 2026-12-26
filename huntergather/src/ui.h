@@ -4,7 +4,7 @@
 
 struct Col { float r, g, b, a; };
 static inline Col col(u32 rgb, float a = 1) { return { (rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f, a }; }
-static const float IC_ROWS = 10;     // rows of 8 icons, see tools\export.py
+static const float IC_ROWS = 16;    // rows of 8 icons, see tools\export.py
 static const u32 INK = 0x2f4757, INK2 = 0x6d8796, SKYB = 0x3fa9dc, PANEL = 0xf7fbfd, SOFT = 0xdcebf3, GREENB = 0x4fb06a, GOLDB = 0xe0a42c, REDB = 0xd9564a;
 
 struct Ui {

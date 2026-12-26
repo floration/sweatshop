@@ -2,10 +2,12 @@
 #pragma once
 #include "base.h"
 
-enum How { H_HAND, H_NET, H_ROD, H_SHOVEL, H_PICK };
+enum How { H_HAND, H_NET, H_ROD, H_SHOVEL, H_PICK, H_DETECT, H_TRACK, HOWS };      // the last two: found with the metal detector, measured after a dart put it to sleep
 enum Item { RIVERSTONE, IRON, COPPER, AMETHYST, GOLD, EMERALD, APPLE, PEAR, MUSHROOM, PINECONE, SUNFLOWER, COCONUT, SCALLOP, STARFISH, CONCH, MORPHO, BRIMSTONE, STAG, DRAGONFLY, LADYBUG, SCARAB, PERCH, KOI, CLOWNFISH, PUFFER, MACKEREL, AMMONITE, TRILOBITE, TOOTH, POT, COIN, MASK, ANTLER, WATCH, PAINTING, MICROSCOPE, POTATO,
     TULIP, EGGSHELL, STRAWBERRY, FIREFLY, PUMPKIN, SALMON, HOLLY, MITTEN, LUNAMOTH, WINTERMOTH, EEL, BOTTLE, AMBER, SNAIL, METEORITE,
-    LUMP, CUTAMETHYST, CUTEMERALD, CUTAMBER, ITEMS };      // saves count on this order: new ones go to the end
+    LUMP, CUTAMETHYST, CUTEMERALD, CUTAMBER,
+    DESERTROSE, SCORPION, OILLAMP, RAPTORCLAW, ORCHID, HERCULES, JADE, DARTFROG, EDELWEISS, TUSK, CHARFISH, SKATE, OBSIDIAN, SULFUR, SALAMANDER, TYPEWRITER, GRAMOPHONE, BUST, PEARL, SEAHORSE, CORAL, SHIPBELL, SEXTANT, RING, OLDKEY, TOYSOLDIER, MEDAL,
+    FOX, FENNEC, JAGUAR, POLARBEAR, GOAT, ITEMS };      // saves count on this order: new ones go to the end
 // size: the longest side in meters when it lies in the world. turn, tilt: how it is shown on a plinth, in degrees
 struct ItemDef { const char *key, *name, *line, *where; int value; How how; float size, turn, tilt; };
 static const ItemDef ITEM[ITEMS] = {
@@ -65,6 +67,38 @@ static const ItemDef ITEM[ITEMS] = {
     { "cutamethyst", "Cut Amethyst", "The same stone as before, only now it has opinions about light.", "Cut one in the science lab", 130, H_HAND, 0.30f, 0, 0 },
     { "cutemerald", "Cut Emerald", "Half of it ended up as dust on the table. The better half did not.", "Cut one in the science lab", 380, H_HAND, 0.30f, 0, 0 },
     { "cutamber", "Cut Amber", "Forty million years old and never looked better.", "Cut one in the science lab", 165, H_HAND, 0.30f, 0, 0 },
+    { "desertrose", "Desert Rose", "Sand and gypsum pretending to be a flower. It fools everybody except bees.", "On the sand in the desert", 110, H_HAND, 0.40f, 0, 0 },
+    { "scorpion", "Scorpion", "Glows green under black light. Nobody knows what that is good for.", "In the desert. Walk softly", 190, H_NET, 0.38f, 24, 8 },
+    { "oillamp", "Oil Lamp", "Rub it all you want.", "Crossed spots in the desert", 240, H_SHOVEL, 0.40f, 0, 0 },
+    { "raptorclaw", "Raptor Claw", "It was held off the ground while walking, to keep it sharp.", "Crossed spots in the desert, seldom", 320, H_SHOVEL, 0.38f, 0, 0 },
+    { "orchid", "Jungle Orchid", "Its seeds are so small that one capsule holds a million of them.", "On the ground in the jungle", 130, H_HAND, 0.60f, 0, 0 },
+    { "hercules", "Hercules Beetle", "Longer than a hand, and half of that is argument.", "In the jungle. Walk softly", 300, H_NET, 0.44f, 24, 10 },
+    { "jade", "Jade Figure", "It has been smiling in the dark for twelve hundred years.", "Crossed spots in the jungle", 420, H_SHOVEL, 0.44f, 0, 0 },
+    { "dartfrog", "Blue Dart Frog", "The color means no.", "In the jungle. Walk softly", 230, H_NET, 0.28f, 24, 0 },
+    { "edelweiss", "Edelweiss", "Wears wool, because it lives up there all year.", "On the snowy island", 190, H_HAND, 0.46f, 0, 0 },
+    { "tusk", "Mammoth Tusk", "You can count its years like the rings of a tree.", "Crossed spots in the snow", 600, H_SHOVEL, 0.62f, 0, 0 },
+    { "char", "Arctic Char", "Lives further north than any other fish of the lakes.", "The pond on the snowy island", 260, H_ROD, 0.58f, 0, 0 },
+    { "skate", "Old Ice Skate", "The left one. The right one is under the ice, still going.", "Lying around on the snowy island, seldom", 220, H_HAND, 0.44f, 0, 0 },
+    { "obsidian", "Obsidian", "Glass made by a volcano. Broken right, it is sharper than steel.", "Rocks near the volcano", 230, H_PICK, 0.42f, 0, 0 },
+    { "sulfur", "Sulfur", "Yellow, pretty, and best enjoyed from upwind.", "Rocks near the volcano", 170, H_PICK, 0.42f, 0, 0 },
+    { "salamander", "Fire Salamander", "People thought it was born in the flames. It only slept in the firewood.", "Around the volcano. Walk softly", 290, H_NET, 0.46f, 20, 0 },
+    { "typewriter", "Typewriter", "The E is worn out. It usually is.", "The flea market in the city", 260, H_HAND, 0.46f, 0, 0 },
+    { "gramophone", "Gramophone", "It plays one record, and it is a waltz, whether you like it or not.", "The flea market in the city", 340, H_HAND, 0.60f, 0, 0 },
+    { "bust", "Marble Bust", "He looks as if he had just been told the price.", "The flea market in the city", 420, H_HAND, 0.56f, 0, 0 },
+    { "pearl", "Pearl", "An oyster's way of dealing with something that annoyed it.", "On the seabed at the reef", 260, H_HAND, 0.34f, 0, 0 },
+    { "seahorse", "Seahorse", "The fathers carry the young ones, up to two thousand at a time.", "Swims around the reef", 220, H_NET, 0.36f, 0, 0 },
+    { "coral", "Red Coral", "A whole town of tiny animals. This piece had come loose by itself.", "On the seabed at the reef", 130, H_HAND, 0.42f, 0, 0 },
+    { "shipbell", "Ship's Bell", "It rang for lunch for forty years.", "Near the wreck at the reef, seldom", 360, H_HAND, 0.50f, 0, 0 },
+    { "sextant", "Sextant", "Tells you where you are, as long as you know what time it is.", "Near the wreck at the reef, seldom", 330, H_HAND, 0.46f, 0, 0 },
+    { "ring", "Lost Ring", "Someone took it off to go swimming.", "Under the sand, with a metal detector", 180, H_DETECT, 0.24f, 0, 0 },
+    { "oldkey", "Old Key", "It fits something. That is all anybody can say.", "Under the sand, with a metal detector", 90, H_DETECT, 0.32f, 0, 0 },
+    { "toysoldier", "Tin Soldier", "On guard since somebody was called in for dinner.", "Under the sand, with a metal detector", 120, H_DETECT, 0.32f, 0, 0 },
+    { "medal", "Medal", "For bravery. It does not say whose.", "Under the sand, with a metal detector", 210, H_DETECT, 0.30f, 0, 0 },
+    { "fox", "Fox", "It heard you long before you saw it, and stayed anyway.", "The woods in town. Follow the tracks", 280, H_TRACK, 0.95f, 38, 0 },
+    { "fennec", "Fennec", "The ears are for cooling down. Hearing everything is a bonus.", "The desert. Follow the tracks", 340, H_TRACK, 0.72f, 38, 0 },
+    { "jaguar", "Jaguar", "It lets you pass far more often than you will ever know.", "The jungle. Follow the tracks", 620, H_TRACK, 1.15f, 38, 0 },
+    { "polarbear", "Polar Bear", "Its fur has no color, and the skin below is black.", "The snowy island. Follow the tracks", 760, H_TRACK, 1.25f, 38, 0 },
+    { "goat", "Mountain Goat", "Goes up because it can.", "Around the volcano. Follow the tracks", 420, H_TRACK, 1.05f, 38, 0 },
 };
 // stones that were cut in the lab show the photo of the rough one
 static inline int wild(int i) { return i == CUTAMETHYST ? AMETHYST : i == CUTEMERALD ? EMERALD : i == CUTAMBER ? AMBER : i; }
@@ -80,6 +114,7 @@ static inline WhenDef whenOf(int i) {
     case FIREFLY: return { 20, 3, SUMMER, ANY_SKY, MOONLIGHT }; case LUNAMOTH: return { 20, 5, WARM, ANY_SKY, MOONLIGHT }; case WINTERMOTH: return { 17, 8, WINTER, ANY_SKY, MOONLIGHT };
     case KOI: case CLOWNFISH: return { 5, 20, ALL_YEAR, ANY_SKY, LOW_SUN }; case PUFFER: return { 16, 10, ALL_YEAR, ANY_SKY, LOW_SUN }; case EEL: return { 19, 6, ALL_YEAR, ANY_SKY, MOONLIGHT };
     case SNAIL: return { 0, 24, WARM, IN_RAIN, RAINLIGHT }; case METEORITE: return { 20, 9, ALL_YEAR, CLEAR_SKY, MOONLIGHT }; case BOTTLE: case AMBER: return { 0, 24, ALL_YEAR, AFTER_STORM, LOW_SUN };
+    case SCORPION: return { 17, 9, ALL_YEAR, ANY_SKY, MOONLIGHT }; case HERCULES: return { 16, 10, ALL_YEAR, ANY_SKY, MOONLIGHT }; case CHARFISH: return { 0, 24, ALL_YEAR, ANY_SKY, LOW_SUN };
     default: return { 0, 24, ALL_YEAR, ANY_SKY, LOW_SUN }; }
 }
 static inline std::string clockText(float h, bool minutes = false) { int m = (int)(h * 60 + 0.01f) % 1440; const int a = m / 60; char b[24]; if (minutes) snprintf(b, sizeof b, "%d:%02d %s", (a + 11) % 12 + 1, m % 60, a < 12 ? "AM" : "PM"); else snprintf(b, sizeof b, "%d %s", (a + 11) % 12 + 1, a < 12 ? "AM" : "PM"); return b; }
@@ -102,7 +137,9 @@ static const int GATE_NEEDS = 4;      // the big gate in the hall, with Art, Sci
 static const int WING_STEP = 25;      // the first wing is free, every further one costs this much more
 static inline int wingOf(int i) {
     switch (i) {
-    case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: case FIREFLY: case LUNAMOTH: case WINTERMOTH: return W_BUGS;
+    case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: case FIREFLY: case LUNAMOTH: case WINTERMOTH: case SCORPION: case HERCULES: return W_BUGS;
+    case FOX: case FENNEC: case JAGUAR: case POLARBEAR: case GOAT: case DARTFROG: case SALAMANDER: return W_ANIMALS; case CHARFISH: case PEARL: case SEAHORSE: case CORAL: return W_SEA; case ORCHID: case EDELWEISS: return W_PLANTS; case RAPTORCLAW: case TUSK: return W_FOSSILS; case DESERTROSE: case OBSIDIAN: case SULFUR: return W_ROCKS;
+    case OILLAMP: case JADE: return W_ARTIFACTS; case SKATE: case TYPEWRITER: case SHIPBELL: case RING: case MEDAL: return W_HISTORY; case BUST: return W_ART; case GRAMOPHONE: case SEXTANT: return W_SCIENCE; case OLDKEY: case TOYSOLDIER: return W_ODD;
     case SCALLOP: case STARFISH: case CONCH: case PERCH: case KOI: case CLOWNFISH: case PUFFER: case MACKEREL: case SALMON: case EEL: return W_SEA;
     case APPLE: case PEAR: case MUSHROOM: case PINECONE: case SUNFLOWER: case COCONUT: case TULIP: case STRAWBERRY: case PUMPKIN: case HOLLY: return W_PLANTS;
     case EGGSHELL: case SNAIL: return W_ANIMALS; case BOTTLE: return W_HISTORY; case METEORITE: return W_SCIENCE; case MITTEN: return W_ODD;
@@ -112,17 +149,22 @@ static inline int wingOf(int i) {
 // the piece each wing gets in the test museum
 static const int SAMPLE[WINGS] = { MORPHO, KOI, ANTLER, SUNFLOWER, AMMONITE, AMETHYST, MASK, WATCH, PAINTING, MICROSCOPE, POTATO };
 
-enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, T_CAM, TOOLS };
-enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 10, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER };      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
+enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, T_CAM, T_DET, T_DART, TOOLS };
+enum { IC_TOOL = ITEMS, IC_HAND = IC_TOOL + 12, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER, IC_TRUCK, IC_BIKE, IC_MOTOR, IC_HELMET, IC_PLANE, IC_MAP, IC_PAW, IC_WRENCH };
+static inline int toolIcon(int t, int level) { return t == 0 ? IC_HAND : t == T_DET ? IC_TOOL + 10 : t == T_DART ? IC_TOOL + 11 : IC_TOOL + (t - 1) * 2 + (level > 1); }      // the icon sheet: every find, then net, wide net, rod, strong rod, shovel..., then these
 struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the brushes for the workbench
 static const Ware WARE[] = {
     { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
     { "Wide Net", "Reaches further and forgives more.", 250, T_NET, 2, IC_TOOL + 1 }, { "Good Shovel", "Gets through the hard ground on the island.", 300, T_SHOVEL, 2, IC_TOOL + 5 }, { "Strong Rod", "Casts further, and fish hold on for longer.", 320, T_ROD, 2, IC_TOOL + 3 }, { "Steel Pickaxe", "Two hits instead of three, and dark rock too.", 380, T_PICK, 2, IC_TOOL + 7 },
     { "Camera", "A photo of a find in the wild goes next to it in the museum.", 60, T_CAM, 1, IC_TOOL + 8 }, { "Zoom Camera", "For the ones that do not let you come close.", 280, T_CAM, 2, IC_TOOL + 9 }, { "Fine Brushes", "For the workbench in the museum. Cleans twice as fast.", 140, -2, 1, IC_BRUSH },
     { "Rowboat","Tied up at the long pier. The island is not far.", 800, -1, 1, IC_BOAT },
+    { "Metal Detector", "Beeps faster the closer you get. For beaches and deserts.", 180, T_DET, 1, IC_TOOL + 10 }, { "Dart Rifle", "Puts an animal to sleep for a minute. It wakes up fine.", 450, T_DART, 1, IC_TOOL + 11 },
+    { "Bicycle", "Nearly twice as fast as running, and it goes anywhere.", 220, -3, 1, IC_BIKE }, { "Truck", "Parked east of the pond. Drives to the desert and the city.", 1500, -4, 1, IC_TRUCK },
+    { "Motorboat", "Takes you to the jungle, the volcano and the reef.", 2500, -5, 1, IC_MOTOR }, { "Diving Gear", "For the reef. Take the motorboat there and jump.", 1200, -6, 1, IC_HELMET }, { "Seaplane", "Lands on any water. The only way to the snow.", 6000, -7, 1, IC_PLANE },
 };
-static const int WARES = sizeof WARE / sizeof WARE[0], W_BOAT = WARES - 1;
-static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" }, { "h_cam", "h_cam2" } };
+enum { W_BOAT = 11, W_DETECTOR, W_DART, W_BIKE, W_TRUCK, W_MOTOR, W_DIVE, W_PLANE }; static const int WARES = sizeof WARE / sizeof WARE[0], WARE_PAGE = 12;      // the shop shows twelve at a time
+static inline int rideOf(int w) { return w >= W_BIKE ? w - W_BIKE : -1; }      // bicycle, truck, motorboat, diving gear, plane: 0 to 4, the order of enum Ride in places.inc
+static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" }, { "h_cam", "h_cam2" }, { "h_det", "h_det" }, { "h_dart", "h_dart" } };
 
 // How good a piece is: as found, cleaned at the workbench, restored by somebody who knows how. Better ones sell for more and count for more.
 // Perfect is only for work done by hand in the office or the lab without a mistake: it sells for more, but in the museum it counts like restored.
@@ -149,7 +191,17 @@ static const char* TIP[ITEMS] = {
     "They come up all over the meadows once winter is over.", "Look under the pines, that is where it falls out of the nest.", "Low in the grass of the meadows. Look for something red.", "Look for lights over the meadows after dark.", "The meadows are full of them, you will not miss it.", "They come in from the sea. Cast from a beach or a pier.", "It grows in the woods to the west, under the pines.", "People drop one in the woods every winter. Never two.",
     "It flies over the meadows at night. Sneak up on it with a net.", "Meadows, in the cold. Nothing else flies then, so it is easy to spot.", "It only leaves the mud of the pond in the dark. Cast near a shadow.", "Go round the beaches after a storm. The sea brings one every time.", "The sea throws it up in storms. Town beaches and the island.", "They come out into the grass when it is wet.", "Watch the sky on a clear night, then look in the meadows. It is still warm.",
     "Keep digging and mining. Now and then something comes up that nobody can name. The lab next to the science wing can.", "Take an amethyst to the wheel in the science lab.", "Take an emerald to the wheel in the science lab. Steady hands, please.", "Take a piece of amber to the wheel in the science lab.",
+    "They lie on the sand in the desert. You need the truck to get there.", "It comes out in the desert when the sun goes down. Sneak, and swing early.", "Dig in the desert where the ground is crossed.", "Crossed spots in the desert. Every fourth one or so.",
+    "In the jungle, between the big trees. The motorboat goes there.", "Jungle floor, from late afternoon to morning. Sneak up on it.", "Crossed spots in the jungle. The good shovel gets through the roots.", "It sits on the jungle floor and does not hide. Sneak anyway.",
+    "On the snowy island, in the open. Only the seaplane gets you there.", "Crossed spots in the snow. Take the good shovel.", "Cast into the pond on the snowy island.", "Somebody left it on the snowy island. Walk around a little.",
+    "Break the rocks around the volcano. A steel pickaxe opens the dark ones, and those have more of it.", "The rocks around the volcano, every other one.", "It walks around the foot of the volcano. Sneak.",
+    "The flea market in the city, on some days.", "The flea market in the city, on some days. It is never cheap.", "The flea market in the city. The man at the last table knows what it is worth.",
+    "In a shell on the seabed. Take the motorboat to the reef and put the diving gear on.", "It floats between the corals. The net works under water too.", "Loose pieces lie on the seabed. Leave the growing ones alone.", "Look around the wreck.", "Near the wreck. Whoever lost it got lost afterwards.",
+    "Walk along a beach with the metal detector. When it beeps without a pause, dig.", "Metal detector, any beach, and the desert.", "The metal detector finds it, on the beaches.", "Metal detector. The desert has more of them than the beach.",
+    "There are paw prints in the woods in the west. They lead away from it, or to it. Bring the dart rifle.", "Look for prints in the desert sand.", "Prints and chewed leaves in the jungle. Stay low, it hears well.", "Large prints in the snow. Hard to miss, in every way.", "Tracks around the volcano. It never goes far.",
 };
+// what the specialist does with an animal that was measured
+static const char* TRACKED = "The taxidermist made this one from your measurements. The real one is back home.";
 
 // ------------------------------------------------------------------ the rooms with something to do in them. The order is the one of NAMES in tools\rooms.py; they stand behind the wings
 enum { R_LAB, R_OFFICE, R_GREEN, R_TANK, R_ARCHIVE, R_OBS, ROOMS };
@@ -164,6 +216,6 @@ struct WorkDef { const char *name, *line; int price[3], icon; };
 static const WorkDef WORK[O_TOOLS] = {
     { "Chisel", "Knocks the last stone off fossils", { 120, 350, 900 }, IC_CHISEL }, { "Glue", "Puts pots, shells and bottles back together", { 120, 350, 900 }, IC_GLUE }, { "Polish", "Brings the shine back to metal", { 120, 350, 900 }, IC_POLISH },
 };
-static inline int workOf(int i) { switch (i) { case AMMONITE: case TRILOBITE: case TOOTH: return O_CHISEL; case POT: case BOTTLE: case CONCH: return O_GLUE; case COIN: case WATCH: case MICROSCOPE: case MASK: case COPPER: case GOLD: case METEORITE: return O_POLISH; default: return -1; } }
-static inline int agesOf(int i) { return i == AMMONITE ? 180 : i == TRILOBITE ? 450 : i == TOOTH ? 67 : i == AMBER ? 40 : 0; }      // million years; 0: nothing to date
+static inline int workOf(int i) { switch (i) { case AMMONITE: case TRILOBITE: case TOOTH: case RAPTORCLAW: case TUSK: return O_CHISEL; case POT: case BOTTLE: case CONCH: case OILLAMP: case BUST: return O_GLUE; case SHIPBELL: case SEXTANT: case RING: case OLDKEY: case MEDAL: case GRAMOPHONE: case TYPEWRITER: case SKATE: case COIN: case WATCH: case MICROSCOPE: case MASK: case COPPER: case GOLD: case METEORITE: return O_POLISH; default: return -1; } }
+static inline int agesOf(int i) { return i == AMMONITE ? 180 : i == TRILOBITE ? 450 : i == TOOTH ? 67 : i == AMBER ? 40 : i == RAPTORCLAW ? 75 : 0; }      // million years; 0: nothing to date
 static const float DATED_PAYS = 1.25f; static const int SCOPE_PRICE[2] = { 400, 2400 };

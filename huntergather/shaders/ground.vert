@@ -2,4 +2,4 @@
 #include "common.glsl"
 layout(location = 0) in vec3 aP; layout(location = 1) in vec4 aN; layout(location = 2) in vec2 aUv; layout(location = 3) in vec4 aC; layout(location = 4) in uvec4 aM;   // color: path, sand, soil around 0.5; for water red is the depth
 layout(location = 0) out vec3 vP; layout(location = 1) out vec3 vN; layout(location = 2) out vec4 vF;
-void main() { vP = aP; vN = aN.xyz; vF = vec4(aC.rgb * 2.0 - 1.0, float(aM.w) / 255.0); gl_Position = u.vp * vec4(aP, 1); }
+void main() { vP = aP; vN = aN.xyz; vF = vec4(aC.rgb * 2.0 - 1.0, float(aM.w) / 255.0); gl_Position = u.vp * vec4(aP - u.cam.xyz, 1); }

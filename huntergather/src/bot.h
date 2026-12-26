@@ -7,7 +7,7 @@ struct Plan { const char* name; bool museum; float sight, pause; int order[WARES
 struct Bot {
     Game& G; Plan plan; float t = 0; int hows = 31; bool stayIsle = false, noBuy = false;
     std::vector<int> field; std::vector<std::pair<vec3, float>> skip;
-    float earned[5] = {}, spentAt[WARES], foundAt[ITEMS], doneAt = -1, starsAt = -1, starAt[6] = {}, five = -1, extra = 0, busy = 0, wander = 0, walking = 0, menus = 0; int stuck = 0, sidesteps = 0, strayed = 0, wrong = 0, trips = 0, isleTrips = 0, tries[5] = {}, hits[5] = {}; float shownAt10[25] = {}; float moneyAt10[25] = {};
+    float earned[HOWS] = {}, spentAt[WARES], foundAt[ITEMS], doneAt = -1, starsAt = -1, starAt[6] = {}, five = -1, extra = 0, busy = 0, wander = 0, walking = 0, menus = 0; int stuck = 0, sidesteps = 0, strayed = 0, wrong = 0, trips = 0, isleTrips = 0, tries[HOWS] = {}, hits[HOWS] = {}; float shownAt10[25] = {}; float moneyAt10[25] = {};
     static constexpr float DT = 1 / 30.0f;
     Bot(Game& g, const Plan& p) : G(g), plan(p) { for (float& f : spentAt) f = -1; for (float& f : foundAt) f = -1; }
 
@@ -105,7 +105,7 @@ struct Bot {
     bool lacks(int it) const { if (!plan.museum) return !G.found[it]; if (G.onShow(it) && G.lvl[T_CAM] && Game::photoPoints(1 + G.lvl[T_CAM], G.goodLight(it)) > Game::photoPoints(G.photo[it], G.light[it])) return true; const int p = G.piece[wingOf(it)]; if (p >= 0 && late(p) && !late(it)) return true; if (p >= 0) return !G.found[it]; for (int i : G.bag) if (wingOf(i) == wingOf(it)) return false; return true; }
     float worth(std::initializer_list<int> l, float mean) const { float k = 1; for (int i : l) if (lacks(i)) k = 3; return mean * k; }
     Cand pick() {
-        Cand b; const bool isle = G.isIsle(G.pos); auto offer = [&](int kind, int i, vec3 p, float val, float secs, bool known) { const float d = dist2(p, G.pos); if (((!known || plan.pause > 2) && d > plan.sight) || G.isIsle(p) != isle || skipped(p)) return; const float s = val / (secs + plan.pause + d * 1.2f / 4.1f); if (s > b.score) { b.kind = kind; b.i = i; b.p = p; b.score = s; } };
+        Cand b; const int isle = G.isIsle(G.pos); auto offer = [&](int kind, int i, vec3 p, float val, float secs, bool known) { const float d = dist2(p, G.pos); if (((!known || plan.pause > 2) && d > plan.sight) || G.isIsle(p) != isle || skipped(p)) return; const float s = val / (secs + plan.pause + d * 1.2f / 4.1f); if (s > b.score) { b.kind = kind; b.i = i; b.p = p; b.score = s; } };
         const bool rich = G.lvl[T_PICK] && G.lvl[T_SHOVEL] && G.lvl[T_ROD];
         if (!G.full()) for (int i = 0; i < (int)G.items.size(); i++) { const auto& q = G.items[i]; const bool fresh = plan.museum && lacks(q.item); if (plan.museum && G.lvl[T_CAM] && !fresh && (ITEM[q.item].how == H_SHOVEL || ITEM[q.item].how == H_PICK || ITEM[q.item].value >= 60) && G.onShow(q.item) && !G.light[q.item]) continue; /* what was dug up stays where it is: left there until the light is right for its photo */ if (!(hows & 1) && q.wild) continue; if (!(hows & 1) && ITEM[q.item].how == H_HAND) continue; if (rich && ITEM[q.item].value < 22 && !fresh && !(hows == 1)) continue; if (q.vy == 0) offer(0, i, q.p, ITEM[q.item].value * (fresh ? 3.0f : 1.0f), 0.8f, false); }
         if (hows & 1) for (int i = 0; i < (int)G.trees.size(); i++) if (G.trees[i].left > 0) { const InstDef& q = G.P->inst[G.trees[i].inst]; const int it = q.kind == K_APPLE ? APPLE : q.kind == K_PEAR ? PEAR : q.kind == K_PINE ? PINECONE : COCONUT; if (rich && ITEM[it].value < 22 && !lacks(it) && hows != 1) continue; offer(1, i, V(q.x, 0, q.z), worth({ it }, (float)ITEM[it].value * G.trees[i].left), 1.0f + 1.6f * G.trees[i].left, true); }
@@ -149,14 +149,16 @@ struct Bot {
 
 static void botFresh(Game& G) { G.clear(); G.populate(); G.started = true; G.menu = Game::M_NONE; G.side = 0; G.fade = 0; G.fadeTo = 0; G.fi = -1; }
 static void botRuns(Game& G) {
-    const DWORD real = timeGetTime();
+    const DWORD real = timeGetTime(); G.breaks = false;
+    // The bot stays in town and on the island, so it buys the detector, the rifle and the bicycle without using them, and none of the things
+    // that go further. What the far places pay is in placetests.h.
     static const Plan PLANS[] = {
-        { "slow first timer who knows no places", true, 9, 2.5f, { 0, 8, 1, 2, 10, 3, 4, 9, 5, 6, 7, 11 } },
-        { "casual, does what the goal line says", true, 13, 0.9f, { 0, 8, 1, 2, 10, 3, 4, 9, 5, 6, 7, 11 } },
-        { "quick, does what the goal line says", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 4, 9, 5, 6, 7, 11 } },
-        { "quick, never uses the museum", false, 20, 0.35f, { 0, 1, 2, 3, 4, 5, 6, 7, 11, -1, -1, -1 } },
-        { "quick, boat first, extras last", true, 20, 0.35f, { 0, 3, 1, 2, 11, 5, 7, 8, 9, 10, 4, 6 } },
-        { "quick, never buys wide net or strong rod", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 9, 5, 7, 11, -1, -1 } },
+        { "slow first timer who knows no places", true, 9, 2.5f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
+        { "casual, does what the goal line says", true, 13, 0.9f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
+        { "quick, does what the goal line says", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
+        { "quick, never uses the museum", false, 20, 0.35f, { 0, 1, 2, 3, 4, 5, 6, 7, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 } },
+        { "quick, boat first, extras last", true, 20, 0.35f, { 0, 3, 1, 2, 11, 5, 7, 8, 9, 10, 4, 6, 12, 13, 14, -1, -1, -1, -1 } },
+        { "quick, never buys wide net or strong rod", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 9, 5, 7, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1 } },
     };
     // many short saves for the averages
     for (const Plan& p : PLANS) {

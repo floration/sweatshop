@@ -16,11 +16,15 @@ float shadow(vec3 p, vec3 n) {
     vec4 q = u.svp * vec4(p + n * 0.045, 1); vec3 c = q.xyz; vec2 uv = c.xy * 0.5 + 0.5; vec2 e = abs(c.xy); float edge = smoothstep(0.86, 0.98, max(e.x, e.y)); if (edge >= 1.0) return 1.0;
     float s = 0.0; for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) s += texture(shadowMap, vec3(uv + (vec2(x, y) - 0.5) * u.sh.x * 1.25, c.z - 0.0006)); return mix(s / 16.0, 1.0, edge);
 }
+// misc.w: which place, see pack.h
+bool isAt(int place) { return u.camF.w < 0.5 && abs(u.misc.w - float(place)) < 0.5; }
+const int DESERT = 2, JUNGLE = 3, SNOWY = 4, VOLCANO = 5, CITY = 6, REEF = 7;
+float caustic(vec2 p) { float t = u.cam.w; vec2 q = p * 0.75 + vec2(vn(p * 0.7 + t * 0.22), vn(p * 0.7 + 9.0 - t * 0.19)) * 1.5; float a = 1.0 - abs(vn(q * 1.5 + t * 0.10) * 2.0 - 1.0), b = 1.0 - abs(vn(q * 1.9 + 31.0 - t * 0.13) * 2.0 - 1.0); return pow(a, 6.0) + 0.7 * pow(b, 6.0); }
 // albedo is linear. rim: how much of the soft light at the edges of things
 vec3 lit(vec3 alb, vec3 n, vec3 p, float ao, float gloss, float rim, float sh) {
     vec3 v = normalize(u.cam.xyz - p), l = u.sun.xyz; float in_ = u.camF.w, nl = max(dot(n, l), 0.0), nv = abs(dot(n, v)); float amb = mix(0.45, 1.0, ao);
     float day = mix(u.skyC.w, 1.0, in_); vec3 sky = mix(u.skyC.rgb, vec3(1.0, 0.95, 0.86) * 0.92, in_), sun = mix(u.sunC.rgb, vec3(1.0, 0.92, 0.78) * 0.85, in_);
-    sky *= mix(vec3(1), u.mood.rgb, in_); sun *= mix(vec3(1), u.mood.rgb, in_);   // every wing has its own light, and a lamp over what it shows
+    sky *= mix(vec3(1), u.mood.rgb, in_); sun *= mix(vec3(1), u.mood.rgb, in_); if (isAt(REEF)) sun *= 0.50 + 1.5 * caustic(p.xz + p.y * 0.35);   // every wing has its own light, and a lamp over what it shows
     vec3 c = alb * (sun * nl * sh + sky * ao * (0.86 + 0.14 * n.y) + vec3(0.10, 0.12, 0.06) * day * max(-n.y, 0.0) * ao);
     if (in_ < 0.5 && u.sunC.w > 0.01) for (int i = 0; i < 16; i++) { vec4 q = u.lamp[i]; if (q.w == 0.0) break; vec3 d = q.xyz - p; float dd = dot(d, d), R = q.w < 0.0 ? 9.0 : 100.0; if (dd > R) continue; float k = 1.0 - dd / R; c += alb * (q.w < 0.0 ? vec3(0.62, 1.0, 0.22) : vec3(1.0, 0.70, 0.36)) * (abs(q.w) * u.sunC.w * k * k * (0.35 + 0.65 * max(dot(n, d / sqrt(dd + 0.001)), 0.0)) / (1.0 + dd * (q.w < 0.0 ? 5.0 : 0.16)) * (0.5 + 0.5 * ao)); }
     if (in_ > 0.5 && u.spot.w > 0.0) { vec3 d = u.spot.xyz - p; c += alb * vec3(1.0, 0.86, 0.62) * (u.spot.w * (0.25 + 0.75 * max(dot(n, normalize(d)), 0.0)) / (1.0 + dot(d, d) * 0.45) * (0.4 + 0.6 * ao)); }
@@ -33,8 +37,8 @@ vec3 halo(vec3 p) {
     if (u.camF.w > 0.5 || u.sunC.w < 0.01) return vec3(0); vec3 v = p - u.cam.xyz, s = vec3(0); float D = length(v), air = 1.0 + 2.5 * max(u.hazeC.w, u.wx.x * 0.5); v /= D;
     for (int i = 0; i < 16; i++) { vec4 q = u.lamp[i]; if (q.w == 0.0) break; if (q.w > 0.0 && (q.w < 0.9 || q.w > 1.3)) continue; /* windows and the player have none */ vec3 l = q.xyz - u.cam.xyz; float t = dot(l, v); if (t < 0.0) continue; float r = sqrt(max(dot(l, l) - t * t, 0.0)), seen = smoothstep(-0.25, 0.10, D - t); if (q.w < 0.0) s += vec3(0.60, 1.0, 0.18) * (exp(-r * 9.0) * 0.9 * smoothstep(0.35, 1.1, -q.w) * seen); else s += vec3(1.0, 0.66, 0.30) * (exp(-r * 2.6 / sqrt(air)) * 0.16 * air * seen); }
     return s * u.sunC.w; }
-vec3 haze(vec3 c, vec3 p) { c += halo(p) * (1.0 - 0.7 * u.hazeC.w * smoothstep(10.0, 40.0, length(p - u.cam.xyz))); float d = length(p - u.cam.xyz), f = max(0.62 * smoothstep(35.0, 260.0, d), u.hazeC.w * 0.97 * (1.0 - exp(-max(d - 5.0, 0.0) * 0.042 * (0.4 + 0.6 * u.hazeC.w)))); return mix(c, u.hazeC.rgb, (1.0 - u.camF.w) * f); }
-float island(vec3 p) { return smoothstep(46.0, 52.0, p.x); }   // always summer there
+vec3 haze(vec3 c, vec3 p) { c += halo(p) * (1.0 - 0.7 * u.hazeC.w * smoothstep(10.0, 40.0, length(p - u.cam.xyz))); float d = length(p - u.cam.xyz), f = max(0.62 * smoothstep(35.0, 260.0, d), u.hazeC.w * 0.97 * (1.0 - exp(-max(d - 5.0, 0.0) * 0.042 * (0.4 + 0.6 * u.hazeC.w)))); if (isAt(REEF)) { c *= mix(vec3(1), vec3(0.42, 0.88, 1.0), smoothstep(2.0, 24.0, d)); f = 0.97 * (1.0 - exp(-max(d - 6.0, 0.0) * 0.050)); } if (isAt(JUNGLE)) f = max(f, 0.75 * smoothstep(12.0, 90.0, d)); return mix(c, u.hazeC.rgb, (1.0 - u.camF.w) * f); }
+float island(vec3 p) { return smoothstep(46.0, 52.0, p.x) * step(p.z, 500.0); }   // always summer there
 // rings from falling drops, for water and wet ground
 float rings(vec2 p, float t) { float s = 0.0; for (int i = 0; i < 2; i++) { vec2 q = p * (i == 0 ? 2.3 : 3.1) + float(i) * 17.3, c = floor(q); float k = t * 1.5 + h21(c + 40.0) * 7.0, n = floor(k), f = k - n; vec2 m = c + 0.5 + (vec2(h21(c + n * 3.0), h21(c + n * 5.0 + 9.0)) - 0.5) * 0.4; float d = length(q - m); s += smoothstep(0.05, 0.0, abs(d - f * 0.30)) * (1.0 - f) * step(h21(c + n + 77.0), 0.75); } return s; }
 vec3 tone(vec3 c) { c *= 0.76; c = c * (1.0 + c * 0.22) / (1.0 + c * 0.60) * 1.2; c = enc(c); float g = dot(c, vec3(0.3, 0.59, 0.11)); return clamp(g + (c - g) * 1.13, 0.0, 1.0); }

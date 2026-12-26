@@ -117,8 +117,8 @@ def tube(P, rad, col, n=12, mid=None, colf=None, up=(0, 0, 1)):
             V.append(tuple(p + w * (a * math.cos(q)) + u * (b * math.sin(q))))
     for j in range(len(P) - 1):
         for k in range(n):
-            q = (k + 1) % n; F.append((j * n + k, j * n + q, (j + 1) * n + q, (j + 1) * n + k))
-    F.append(tuple(range(n - 1, -1, -1))); F.append(tuple((len(P) - 1) * n + k for k in range(n)))
+            q = (k + 1) % n; F.append((j * n + k, (j + 1) * n + k, (j + 1) * n + q, j * n + q))      # the points run clockwise round the way of the tube
+    F.append(tuple(range(n))); F.append(tuple((len(P) - 1) * n + k for k in range(n - 1, -1, -1)))
     V = np.array(V)
     if colf: col = np.array([colf(V[list(f)].mean(0)) for f in F])
     B.add(V, F, col, mid)

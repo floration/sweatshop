@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
-enum Snd { S_STEP, S_SAND, S_WOOD, S_PICK, S_FOUND, S_NEW, S_SWING, S_CATCH, S_DIG, S_CLINK, S_CRACK, S_PLOP, S_NIBBLE, S_BITE, S_SNAP, S_REEL, S_LEAVES, S_COIN, S_BUY, S_NO, S_MOVE, S_YES, S_DOOR, S_OAR, S_PLACE, S_TALK, S_THUNDER, S_COUNT };
+enum Snd { S_STEP, S_SAND, S_WOOD, S_PICK, S_FOUND, S_NEW, S_SWING, S_CATCH, S_DIG, S_CLINK, S_CRACK, S_PLOP, S_NIBBLE, S_BITE, S_SNAP, S_REEL, S_LEAVES, S_COIN, S_BUY, S_NO, S_MOVE, S_YES, S_DOOR, S_OAR, S_PLACE, S_TALK, S_THUNDER, S_BEEP, S_ENGINE, S_DART, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
@@ -24,6 +24,8 @@ struct Audio {
         a = b = 0; make(S_LEAVES, 0.6f, [&](float t) { a += (n() - a) * 0.6f; b += (a - b) * 0.3f; return (a - b) * (0.6f + 0.4f * sinf(t * 70)) * smooth(0, 0.05f, t) * expf(-t * 6); }); make(S_COIN, 0.5f, [&](float t) { return bell(t, 1980, 9) + bell(t - 0.07f, 2640, 7); }); make(S_BUY, 1.0f, [&](float t) { return bell(t, 1980, 9) + bell(t - 0.06f, 2640, 9) + bell(t - 0.14f, hz(84), 4) + bell(t - 0.22f, hz(91), 4) + 0.5f * n() * expf(-t * 90); }); make(S_NO, 0.25f, [&](float t) { return bell(t, hz(55), 16) + bell(t - 0.09f, hz(52), 16); });
         make(S_MOVE, 0.06f, [&](float t) { return bell(t, hz(81), 60); }); make(S_YES, 0.16f, [&](float t) { return bell(t, hz(79), 26) + bell(t - 0.04f, hz(86), 26); }); a = 0; make(S_DOOR, 0.7f, [&](float t) { a += (n() - a) * 0.1f; return 0.35f * sinf(2 * PI * (240 + 60 * sinf(t * 19)) * t) * smooth(0, 0.1f, t) * smooth(0.45f, 0.3f, t) * 0.4f + a * expf(-t * 20) + 1.4f * sinf(2 * PI * 85 * (t - 0.42f)) * (t > 0.42f ? expf(-(t - 0.42f) * 30) : 0); });
         a = b = 0; make(S_OAR, 0.8f, [&](float t) { a += (n() - a) * 0.2f; b += (a - b) * 0.03f; return (a - b) * smooth(0, 0.15f, t) * expf(-t * 5) + 0.1f * sinf(2 * PI * 160 * t) * expf(-t * 12); }); make(S_PLACE, 0.6f, [&](float t) { return 0.8f * sinf(2 * PI * 140 * t) * expf(-t * 40) + 0.3f * n() * expf(-t * 140) + bell(t - 0.08f, hz(72), 8) + bell(t - 0.16f, hz(79), 7); }); make(S_TALK, 0.07f, [&](float t) { return sinf(2 * PI * (330 + 500 * t) * t) * smooth(0, 0.01f, t) * expf(-t * 35) + 0.3f * sinf(2 * PI * 990 * t) * expf(-t * 60); });
+        make(S_BEEP, 0.09f, [&](float t) { return (sinf(2 * PI * 980 * t) + 0.35f * sinf(2 * PI * 2940 * t)) * smooth(0, 0.004f, t) * smooth(0.09f, 0.06f, t); }); a = b = 0; make(S_DART, 0.35f, [&](float t) { a += (n() - a) * 0.5f; b += (a - b) * 0.08f; return (a - b) * expf(-t * 18) + 0.8f * sinf(2 * PI * (420 - 900 * t) * t) * expf(-t * 30); });      // the detector, and air pushing a dart out
+        a = b = 0; make(S_ENGINE, 2.2f, [&](float t) { const float f = 34 + 42 * smooth(0.3f, 2.0f, t), k = fmodf(f * t, 1); a += (n() - a) * 0.12f; b += (sinf(2 * PI * f * t) + 0.6f * sinf(4 * PI * f * t + 1) + 0.8f * a * expf(-k * 5) - b) * 0.45f; return b * smooth(0, 0.12f, t) * smooth(2.2f, 1.5f, t) * (0.75f + 0.25f * sinf(2 * PI * f * 0.5f * t)); });
         { float c = 0, d = 0; a = b = 0; make(S_THUNDER, 4.2f, [&](float t) { const float x = n(); a += (x - a) * 0.030f; b += (a - b) * 0.012f; c += (x - c) * 0.18f; d += (c - d) * 0.05f; const float roll = expf(-t * 1.1f) + 0.7f * expf(-fabsf(t - 0.8f) * 4) + 0.5f * expf(-fabsf(t - 1.6f) * 3); return (b * 3.2f + a * 0.8f) * roll * smooth(0, 0.04f, t) + (c - d) * 0.9f * expf(-t * 9); }); }
         song(0, 88, false); song(1, 104, true);
     }
