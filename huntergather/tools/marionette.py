@@ -259,4 +259,4 @@ def picture(strip):
 
 st.Bag, st.ball, st.tree, st.pine, st.bush, st.curator, st.box = Bag, ball, tree, pine, bush, curator, soft_box(.02)
 st.CAM = Vector((.2, -19.2, 4.9)); st.AIM = Vector((.2, 0, 2.62))
-a = picture(False); b = picture(True); st.save('2G', a, b, hx('f0cf8a')); print('STYLES DONE')
+if 'fish' not in st.args: a = picture(False); b = picture(True); st.save('2G', a, b, hx('f0cf8a')); print('STYLES DONE')
