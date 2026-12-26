@@ -440,11 +440,11 @@ def layout(X):
             pt('collector', -5.2, 12.5, None, .5); taken.append((-5.2, 12.5, 1.2))
             for x, y in ((-5, -4), (5, -4), (-5, 15), (5, 15), (-18.5, -10), (18.5, -10), (-4.6, -15), (4.6, -15)): put('lamp', x, y, 0, 1, .15)
             for x, y, s in ((-14, 3, 1.35), (-17.5, 6, 1.15), (-10.6, 6.0, 1.1), (-17, -.6, 1.1)): put('tree3', x, y, g.uniform(0, 360), s, .4, 'plain')
-            for x, y, a in ((-3.4, 2.4, 40), (3.6, 9.4, -140), (-9, -2.8, 0), (-14.5, 9.6, 180)): put('bench', x, y, a, 1, .6)
             for x, y, a in ((18, 14, 10), (-19, 16, 70), (15.5, -14, -30), (12.6, 14.2, 30)): put('crates', x, y, a, 1.0, .8)
             for x, y in ((-7, -15.4), (19.2, 4)): put('hydrant', x, y, 0, 1, .2)
             for x, y in ((-12, 0), (-18.6, 3), (-14.5, 6.2)): put(g.choice(('bush1', 'bush2')), x, y, 0, .9, .5)
             for i in range(30): a = g.uniform(0, 6.28); r = math.sqrt(g.random()); put(g.choice(('tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb')), -14 + 6.2 * r * math.cos(a), 3 + 5.2 * r * math.sin(a), 0, g.uniform(.9, 1.4), 0, 'deco', r=0)
+            X.benches(((-7.4, 2.4), (-9.0, 7.2), (-10.5, -2.0), (-15.5, 8.6)), lambda x, y: fields(k, x, y), H, oy)      # on the edge of the little park, looking at the square
         if k == REEF:
             pt('spawn%d' % k, 0, -24, None, pi); pt('moor%d' % k, 1.2, -25.4, 10.6); put('ropeline', 1.2, -26.5, 0, 1., .3, r=2.); put('wreck', 5, 8, 40, 1.25, 0, r=5.5); q = math.radians(40); [rect(5 - math.sin(q) * t, 8 + math.cos(q) * t, 1.7, 1.2, 40) for t in (-3.6, -1.6, .4, 2.0)]
             scatter(('coral1', 'coral2'), 34, .8, 1.7, .5, gap=.35, near=31); scatter(('coralfan',), 20, .8, 1.5, .25, near=31); scatter(('brain',), 14, .8, 1.7, .62, near=31); scatter(('kelp1', 'kelp2'), 30, .9, 1.4, .25, near=31, gap=.3); scatter(('anemone',), 24, .8, 1.5, 0, near=30); scatter(('rock1', 'rock2'), 20, .8, 2.2, .6, near=32)

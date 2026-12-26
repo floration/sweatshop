@@ -312,6 +312,31 @@ INST = []; RECT = []; PTS = []
 KINDS = dict(still=0, apple=1, pear=2, palm=3, ore=4, dark=5, pine=6, hall=7, deco=10, water=11, plain=12)
 def put(name, x, y, yaw=0, s=1., rad=0, kind='still', z=None): INST.append((name, x, y, float(height(x, y)) if z is None else z, yaw, s, rad, KINDS[kind]))
 def rect(cx, cy, hx, hy, yaw=0, h=0, surf=0): RECT.append((cx, -cy, hx, hy, math.radians(yaw), h, surf))
+def benches(spots, fields, height, oy=0):
+    """The rule for every park bench: it never stands on a path, but on the grass right next to one, facing it. spots: roughly where; each one goes to the nearest place that fits.
+    fields, height: of the place, in its own coordinates; oy: where the place lies"""
+    F = lambda P: fields(np.array([p[0] for p in P], float), np.array([p[1] for p in P], float)); foot = [(a, b) for a in np.linspace(-.80, .80, 7) for b in (-.30, 0., .33)]
+    for wx, wy in spots:
+        best = None; C_ = sorted((math.hypot(i, j) * .2, wx + i * .2, wy + j * .2) for i in range(-25, 26) for j in range(-25, 26))
+        for d, x, y in C_:
+            e = F([(x + .15, y), (x - .15, y), (x, y + .15), (x, y - .15), (x, y)])[:, 0]
+            if e[4] > -.3 or e[4] < -1.1: continue
+            gx, gy = e[0] - e[1], e[2] - e[3]; l = math.hypot(gx, gy)
+            if l < .05: continue
+            gx /= l; gy /= l; spot = lambda a, b: (x - gy * a - gx * b, y + gx * a - gy * b)      # a along the bench, b toward its back
+            q = F([spot(a, b) for a, b in foot])
+            if q[:, 0].max() > -.12 or q[:, 1:].max() > -.01 or F([spot(0, -.85)])[0, 0] < 0: continue
+            if any(k not in (10, 11) and abs(px - x) < 60 and math.hypot(px - x, py - oy - y) < (2.6 if n == 'bench' else r + 1.0 if r else 0) for n, px, py, pz, w, s, r, k in INST): continue
+            if any(abs(p[1] - x) < 60 and math.hypot(p[1] - x, -p[3] - oy - y) < 1.5 for p in PTS): continue
+            def inside(R):
+                cx, cy, hx, hy, w = R[0], -R[1] - oy, R[2], R[3], R[4]; c, s = math.cos(w), math.sin(w)
+                return any(abs((a - cx) * c + (b - cy) * s) < hx + .25 and abs(-(a - cx) * s + (b - cy) * c) < hy + .25 for a, b in (spot(*f) for f in foot))
+            if any(inside(R) for R in RECT if math.hypot(R[0] - x, -R[1] - oy - y) < 40): continue
+            best = (x, y, math.degrees(math.atan2(gx, -gy)), d); break
+        if not best: raise Exception('no place next to a path for the bench at %s' % ((wx, wy),))
+        x, y, a, d = best; c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); under = lambda px, py: abs((px - x) * c + (py - y) * s) < 1.0 and abs(-(px - x) * s + (py - y) * c) < .55
+        INST[:] = [q for q in INST if q[7] != 10 or not under(q[1], q[2] - oy)]      # nothing grows through the seat
+        INST.append(('bench', x, y + oy, float(height(x, y)), a, 1., .6, KINDS['still'])); print('PACK bench at %.1f %.1f, turned %.0f, %.1f from where it was wanted' % (x, y, a, d))
 def layout():
     rnd = random.Random(8); mz = .52; k = 1.3; mx, my = 0, 14
     put('museum', mx, my, 0, k, 0, z=mz); rect(mx, my + .45 * k, 2.75 * k + .1, 1.35 * k + .1)
@@ -340,7 +365,7 @@ def layout():
     for x, y, a in ((74.2, -4.6, 20), (78.5, -.8, 200), (84.2, -9.5, 100)): put('ruin', x, y, a, 1.1, .55); taken.append((x, y, 1.3))
     for x, y in ((71, -13), (74, -15.6), (80, -15.4), (86, -12), (87, -6), (84, .2), (70.4, -3), (76.5, -11.5)): put('palm', x, y, rnd.uniform(0, 360), rnd.uniform(1., 1.25), .3, 'palm'); taken.append((x, y, 1.))
     for x, y in ((-4.3, 7.6), (4.3, 7.6), (9.5, 5.8), (24, 5.4), (-11, 7), (1.9, -7), (30.6, -7.2)): put('lamp', x, y, 0, 1, .15); taken.append((x, y, .6))
-    for x, y, a in ((-3.9, 4.4, 60), (4.0, 3.2, -70), (11.6, -9.4, 170)): put('bench', x, y, a, 1, .6); taken.append((x, y, 1.))
+    for x, y in ((-3.9, 4.4), (4.0, 3.2), (11.6, -9.4)): taken.append((x, y, 1.))      # the benches come last, see below
     put('sign', 2.2, 1.1, 0, 1, .15); taken.append((2.2, 1.1, .7)); put('stump', -4.4, -7.0, 0, 1, .5); taken.append((-4.4, -7., 1)); PTS.append(('stump', -4.4, float(height(-4.4, -7)) + .52, 7., 0)); put('stump', -29, -3, 0, 1.1, .55); PTS.append(('stump', -29, float(height(-29, -3)) + .57, 3., 0)); taken.append((-29, -3, 1))
     for i in range(7): put('fence', 21.5 + i, 7.2, 0, 1, 0);
     rect(25., 7.2, 3.6, .12)
@@ -364,6 +389,7 @@ def layout():
         x, y = rnd.uniform(-41, 41), rnd.uniform(-31, 30); d = float(coast(np.array(x), np.array(y)))
         if .5 < d < 5: put(rnd.choice(('rock1', 'rock2')), x, y, rnd.uniform(0, 360), rnd.uniform(.7, 1.4), .6);
     for x, y in ((-3.4, -1.), (9, 1.5), (-20, 13), (33, 1)): put('rock2', x, y, rnd.uniform(0, 360), .8, .5)
+    benches(((-4.4, 2.6), (4.6, 1.8), (11.6, 2.6)), fields, height)
     for x, y, n, s, a in ((-60, 150, 'isle1', 38, 0), (-10, 210, 'isle2', 30, 20), (90, 170, 'isle1', 34, 40), (150, 120, 'isle2', 40, 0), (-150, 40, 'isle1', 32, 80), (30, -190, 'isle2', 44, 10), (170, -70, 'isle1', 30, 70), (-120, -120, 'isle2', 34, 50)): put(n, x, y, a, s, 0, z=-.6)
     # the museum: the hall at x = 300, then a wing every 40 meters. Never seen together, one walks through a fade
     H = 300.; q = lambda n, x, y, yaw=0: put(n, x, y, yaw, 1, 0, 'hall', z=0); block = lambda x, y, r: PTS.append(('block', x, 0, -y, r)); q('hall', H, 0); q('emblems', H, 0); q('guestbook', H + 3.3, -6.0); wa = math.radians(20); q('workbench', H - 10., -5.2, 20); PTS.append(('work', H - 10., .966, 5.2, wa)); [block(H - 10. + k * math.cos(wa), -5.2 + k * math.sin(wa), .48) for k in (-.72, 0, .72)]; PTS.append(('hall', H, 0, 0, 0)); PTS.append(('guestbook', H + 3.3, 0, 6.0, 0)); block(H + 3.3, -6.0, .45)
