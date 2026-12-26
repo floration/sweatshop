@@ -365,6 +365,12 @@ static void lockTest(int w, int h, int res) {
     const str n = " at " + num(w) + " x " + num(h) + ", desktop " + num(SW) + ", mask " + num(g_crtMask); for (int k = 0; k < 3; k++) check(fabs(at[k] - (k + .5) / 3) < .05, "the colors sit on the dots of the desktop" + n);
     check(fabs(at[3] - .5) < .04 && deep > .03, "the lines sit on the rows of the desktop" + n); check(tint > .1, "the mask can be seen" + n);
 }
+// A picture of the desktop with a pointer on it, the way the game does it
+static Px withPointer(Px p, int kind, int x, int y) {
+    Surf s = { p.data(), SW, SH, { 0, 0, SW, SH } }, *const o = SF; const int was = g_cursor;
+    SF = &s; g_cursor = kind; curShow(x, y, false); g_cursor = was; SF = o;
+    return p;
+}
 // The pointer: can it be outside the picture after intoPic(), and does one that is inside stay where it is
 static void holdTest(int w, int h) {
     int out = 0, moved = 0, n = 0; double far_ = 0; float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh);
@@ -405,8 +411,8 @@ static void modeTests() {
         for (int m = 0; m < 3; m++) {
             g_crtMask = m; g_crtCable = false; for (auto& z : Z) lockTest(z[0], z[1], r); g_crtCable = true;
             for (auto& z : Z) { if (z[0] != 2560 && z[0] != 3840 && !(z[0] == 1676 && r == 0)) continue;
-                Px o = tv(desk, z[0], z[1]); float ox, oy, sw, sh; fitPicture(z[0], z[1], ox, oy, sw, sh); const str n = "tube_" + modeName(r) + "_" + num(m) + "_" + num(z[0]); int k; const CurImg c = curImg(CU_ARROW, 0, 0, false); const float zoom = floorf(sh / SH * 32 + .5f) / 32; const auto p = curZoom(c, zoom, k);
-                const int cx = (int)(ox + sw * .20f), cy = (int)(oy + sh * .30f); for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) { const u32 q = p[(size_t)j * k + i]; u32& d = o[(size_t)(cy + j) * z[0] + cx + i]; d = mixu(d, q & 0xFFFFFF, (q >> 24) / 255.f); }   // as Windows will put it there
+                float ox, oy, sw, sh; fitPicture(z[0], z[1], ox, oy, sw, sh); const str n = "tube_" + modeName(r) + "_" + num(m) + "_" + num(z[0]); const int cx = (int)(ox + sw * .20f), cy = (int)(oy + sh * .30f);
+                int px = cx, py = cy; toPic(z[0], z[1], px, py); const Px o = tv(withPointer(desk, CU_ARROW, px, py), z[0], z[1]);
                 savePart((n + "_zoom").c_str(), o, z[0], cx - 60, cy - 40, 200, 130, 6); if (m == 1) savePart(n.c_str(), o, z[0], 0, 0, z[0], z[1], 1); }
         }
         g_crtMask = mask; g_crtCable = cable;
@@ -423,37 +429,38 @@ static void buttonTest(int w, int h) {
     const int bx = (int)((s.x0 + s.x1) / 2), by = (int)((s.y0 + s.y1) / 2);
     check(s.x1 < w && s.y1 < h && onPower(w, h, bx, by) && !onPower(w, h, bx, by - (int)(s.y1 - s.y0) * 2), "the button can be clicked" + n);
 }
-// The pointer at every edge of the picture: nothing of it may lie on the cabinet. Pictures: edge_1707_0.png and so on
-static void edgeTest(const Px& desk, int w, int h, bool pictures) {
+// The pointer on the tube: it has to be seen where the hand put it, through the round glass, and nothing of it may lie on the cabinet.
+// Pictures: pointer_1707_0.png (the middle) to _4.png, on the real desktop
+static void tubePointerTest(const Px& desk, int w, int h, bool pictures) {
+    const Px black(desk.size(), 0); const bool cable = g_crtCable; g_crtCable = false;
     float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh);
-    const float zoom = floorf(sh / SH * 32 + .5f) / 32;
-    Px o; if (pictures) o = tv(desk, w, h, 30);
-    int over = 0, kept = 0, cuts = 0, places = 0; double ms = 0;
-    for (int kind : { CU_ARROW, CU_HAND, CU_WAIT }) for (int side = 0; side < 4; side++) for (int k = 0; k <= 20; k++) {
-        int x = side == 0 ? w : side == 1 ? 0 : (int)(ox + sw * k / 20), y = side == 2 ? h : side == 3 ? 0 : (int)(oy + sh * k / 20);
-        intoPic(w, h, x, y); places++;
-        const CurPic whole = curPic(kind, 0, 0, false, zoom); CurPic c = whole;
-        const double t = nowMs(); cuts += curCut(c, w, h, x, y); ms += nowMs() - t;
-        for (int j = 0; j < c.n; j++) for (int i = 0; i < c.n; i++) {
-            const int X = x - c.hx + i, Y = y - c.hy + j; const u32 a = c.p[(size_t)j * c.n + i] >> 24, b = whole.p[(size_t)j * c.n + i] >> 24;
-            const bool deep = inPic(w, h, X - 2, Y) && inPic(w, h, X + 2, Y) && inPic(w, h, X, Y - 2) && inPic(w, h, X, Y + 2);
-            bool touches = false;                          // the edge is one dot soft, round the corner too
-            if (a > 1) for (int q = 0; q < 9; q++) touches |= inPic(w, h, X - 1 + q % 3, Y - 1 + q / 3);
-            if (a > 1 && !touches) over++;
-            if (deep && a != b) kept++;
+    const Px none = tv(black, w, h, 40); const CurImg m = curImg(CU_ARROW, 0, 0, false);
+    double worst = 0, ms = 0; int over = 0;
+    static const float AT[][2] = { { .5f, .5f }, { 1.1f, .5f }, { -.1f, .3f }, { .4f, 1.1f }, { .93f, .06f } };   // of the picture; outside is the edge
+    for (int k = 0; k < 5; k++) {
+        int x = (int)(ox + sw * AT[k][0]), y = (int)(oy + sh * AT[k][1]); intoPic(w, h, x, y); const int hx = x, hy = y;
+        if (k == 1) x -= (int)(8 * sw / SW); if (k == 3) y -= (int)(10 * sh / SH);   // so that there is something left to see
+        toPic(w, h, x, y);
+        const double t = nowMs(); const Px p = withPointer(black, CU_ARROW, x, y); ms += nowMs() - t;
+        const Px o = tv(p, w, h, 40);
+        double sum = 0, sx = 0, sy = 0, wx = 0, wy = 0; int n = 0;   // the middle of the light, seen and wanted
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            const double d = lum(o[(size_t)j * w + i]) - lum(none[(size_t)j * w + i]); if (d < .08) continue;
+            bool touches = false; for (int q = 0; q < 9; q++) touches |= inPic(w, h, i - 2 + q % 3 * 2, j - 2 + q / 3 * 2);
+            if (!touches) { over++; continue; }
+            float a, b; onPic(w, h, i, j, a, b); sum += d; sx += d * (a * .5 + .5) * SW; sy += d * (b * .5 + .5) * SH;
         }
-        if (pictures && kind == CU_ARROW && side < 3 && k == (side == 2 ? 6 : 10)) {
-            Px q = o; CurPic near_ = whole; const int nx = x - (side == 0 ? 7 : 0), ny = y - (side == 2 ? 9 : 0); curCut(near_, w, h, nx, ny);
-            for (int j = 0; j < c.n; j++) for (int i = 0; i < c.n; i++) { const int X = nx - c.hx + i, Y = ny - c.hy + j; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const u32 s = near_.p[(size_t)j * c.n + i]; u32& d = q[(size_t)Y * w + X]; d = mixu(d, s & 0xFFFFFF, (s >> 24) / 255.f); }
-            savePart(("edge_" + num(w) + "_" + num(side)).c_str(), q, w, clampv(nx - 70, 0, w - 160), clampv(ny - 50, 0, h - 110), 160, 110, 6);
-        }
+        for (int j = 0; j < CUS; j++) for (int i = 0; i < CUS; i++) if ((m.p[j * CUS + i] & 0xFFFFFF) && x + i - m.hx < SW && y + j - m.hy < SH) { n++; wx += x + i - m.hx + .5; wy += y + j - m.hy + .5; }
+        const double off = sum > 0 && n ? hypot(sx / sum - wx / n, sy / sum - wy / n) : 99; worst = std::max(worst, off);
+        if (pictures) { g_crtCable = cable; const Px q = tv(withPointer(desk, CU_ARROW, x, y), w, h, 30); savePart(("pointer_" + num(w) + "_" + num(k)).c_str(), q, w, clampv(hx - 70, 0, w - 160), clampv(hy - 50, 0, h - 110), 160, 110, 6); g_crtCable = false; }
     }
-    LOGT("pointer at the edge of %d x %d: cut off at %d of %d places, %d dots on the cabinet, %d dots missing on the picture, %.3f ms each", w, h, cuts, places, over, kept, ms / places);
-    check(cuts > places / 3 && !over && !kept, "the pointer ends where the picture ends at " + num(w) + " x " + num(h));
+    g_crtCable = cable;
+    LOGT("pointer on the tube of %d x %d: at most %.2f dots of the desktop beside its place, %d dots of light on the cabinet, painted in %.3f ms", w, h, worst, over, ms / 5);
+    check(worst < 1 && !over, "the pointer is on the tube, where the hand put it, at " + num(w) + " x " + num(h));
 }
 static void powerTest(const Px& desk) {
-    for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 3840, 2160 }, POINT{ 500, 900 } }) edgeTest(desk, z.x, z.y, z.x == 1707);
-    { const HCURSOR a = osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 850, 480), b = osCursor(CU_ARROW, 0, 0, false, 1.2f), c = osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 1420, 480); check(a == b && c && c != a && c == osCursor(CU_ARROW, 0, 0, false, 1.2f, 1707, 960, 1420, 480), "Windows gets the cut pointer"); }
+    for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 3840, 2160 }, POINT{ 500, 900 } }) tubePointerTest(desk, z.x, z.y, z.x == 1707);
+    check(osCursor(CU_ARROW, 0, 0, false, 1.2f) == osCursor(CU_ARROW, 0, 0, false, 1.2f), "Windows gets every pointer once");
     for (auto& z : { POINT{ 1280, 720 }, POINT{ 1707, 960 }, POINT{ 1920, 1080 }, POINT{ 3840, 2160 }, POINT{ 1000, 750 }, POINT{ 500, 900 } }) buttonTest(z.x, z.y);
     const int W = 1707, H = 960;
     const Spot s = powerSpot(W, H);

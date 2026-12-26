@@ -46,7 +46,19 @@ static HCURSOR pointer() {
     if (!unseen() && !IN_.down && onPower(w, h, p.x, p.y)) return LoadCursor(0, IDC_HAND);
     if (tvOff()) return LoadCursor(0, IDC_ARROW);
     if (!unseen() && !GRAB.held && !inPic(w, h, p.x, p.y)) return LoadCursor(0, IDC_ARROW);   // over the cabinet it is the pointer of Windows
-    float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, sh / SH, w, h, p.x, p.y);
+    if (g_crt) return nullptr;                             // on the tube it is in the picture: onTube()
+    float ox, oy, sw, sh; fitPicture(w, h, ox, oy, sw, sh); return osCursor(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), VIR.kind == 1, sh / SH);
+}
+// Where the pointer is on the desktop at this very moment. False: it is not on the tube, or Windows draws it
+static bool onTube(int& x, int& y) {
+    RECT c; POINT p, s;
+    if (!g_crt || tvOff() || !mouseAt(c, p)) return false;
+    const float w = (float)c.right, h = (float)c.bottom;
+    x = p.x; y = p.y;
+    if (GRAB.held) intoPic(w, h, x, y);
+    else if (!inPic(w, h, x, y) || !GetCursorPos(&s) || WindowFromPoint(s) != g_hwnd) return false;
+    toPic(w, h, x, y);
+    return true;
 }
 static void power() {
     if (!g_crt || TV.show_cabinet < .5f) return;           // the flat monitor has no button
@@ -94,7 +106,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (tvOff()) { IN_ = Inp(); IN_.mx = hereX; IN_.my = hereY; memset(HELD, 0, sizeof HELD); }   // nobody works on a screen that is off. The computer stays on
         static HCURSOR oc = (HCURSOR)INVALID_HANDLE_VALUE; desktop(nowMs()); HCURSOR nc = pointer(); if (oc != nc) { oc = nc; POINT p; GetCursorPos(&p); if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, HTCLIENT); }
         if (!more) break; }
-        g_time = (float)((nowMs() - t0) / 1000); g_on = std::min({ 1.f, g_time / .8f, (float)((g_now - g_modeAt) / 350) }); if (show) vkrFrame(g_scr.data());
+        g_time = (float)((nowMs() - t0) / 1000); g_on = std::min({ 1.f, g_time / .8f, (float)((g_now - g_modeAt) / 350) }); 
+        // painting took a moment, so the mouse is read once more
+        if (int x, y; show && onTube(x, y)) curShow(x, y, VIR.kind == 1);
+        if (show) vkrFrame(g_scr.data());
     }
     ClipCursor(0); g_saveNow = true; saveState(); ACH.next = 0; achieveSync(nowMs()); STEAM.stop(); vkDeviceWaitIdle(V.dev); ExitProcess(0);
 }

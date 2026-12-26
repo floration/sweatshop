@@ -230,7 +230,9 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
   for each pixel: 640 x 480 has it from a picture 1152 dots high (full screen at 1440p),
   all three sizes have it in 4K. With fewer dots two or three pixels share a line and a
   group, always a whole number, so nothing drifts. crtShare() in crt_material.h decides.
-  The sizes are the list MODES in gfx.h. The pointer is scaled to the same pixels.
+  The sizes are the list MODES in gfx.h. The pointer is drawn into
+  the picture just before it is shown, so the tube treats it like the rest; with the
+  television off in Display it is a real Windows cursor.
 
 
 WHERE THINGS ARE

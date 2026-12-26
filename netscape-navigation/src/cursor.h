@@ -1,4 +1,5 @@
-// cursor.h - the mouse pointers, drawn dot by dot. They are handed to Windows as real cursors, so they never lag behind the hand.
+// cursor.h - the mouse pointers, drawn dot by dot. On the television they are part of the picture (curShow), so the beam, the mask, the
+// phosphor and the glass treat them like everything else. The flat monitor has none of that, and there Windows gets them as real cursors.
 #pragma once
 
 enum { CU_ARROW, CU_HAND, CU_TEXT, CU_WAIT, CU_SIZE, CU_BUSY, CU_BITTEN, CU_AIM, CU_CONE, CU_NONE };   // NONE: while the computer starts, and while a screen saver runs
@@ -61,67 +62,21 @@ static CurPic curPic(int kind, int look, int frame, bool turned, float z) {
     o.hy = (int)std::max(0.f, turned ? (m.hy + 1) * z - 1 : m.hy * z);
     return o;
 }
-// The pointer is part of the picture, so it ends where the picture ends and never lies on the cabinet. x, y: where it points to, in a window
-// of w x h dots. False: all of it is on the picture, and nothing was cut off
-static bool curCut(CurPic& c, float w, float h, int x, int y) {
-    if (!g_crt) return false;
-    float ox, oy, sw, sh;
-    fitPicture(w, h, ox, oy, sw, sh);
-    const int left = x - c.hx, top = y - c.hy, STEP = 8, g = c.n / STEP + 2;
-    // How many dots it is to the edge of the picture, at every 8th dot. The glass is so smooth that the rest lies between
-    std::vector<float> side((size_t)g * g), level((size_t)g * g);   // to the left or right one, and to the upper or lower one
-    float least = 1e9f;
-    for (int j = 0; j < g; j++) for (int i = 0; i < g; i++) {
-        float a, b;
-        onPic(w, h, left + i * STEP, top + j * STEP, a, b);
-        const float r = (1 - fabsf(a)) * sw * .5f, s = (1 - fabsf(b)) * sh * .5f;
-        side[(size_t)j * g + i] = r; level[(size_t)j * g + i] = s;
-        least = std::min({ least, r, s });
-    }
-    if (least > 1) return false;
-    bool any = false;
-    for (int j = 0; j < c.n; j++) for (int i = 0; i < c.n; i++) {
-        u32& d = c.p[(size_t)j * c.n + i];
-        if (!d) continue;
-        const float u = (i % STEP) / (float)STEP, v = (j % STEP) / (float)STEP;
-        const size_t cell = (size_t)(j / STEP) * g + i / STEP;
-        auto here = [&](const std::vector<float>& m) { const float* r = &m[cell]; return (r[0] * (1 - u) + r[1] * u) * (1 - v) + (r[g] * (1 - u) + r[g + 1] * u) * v; };
-        const float in = sat(std::min(here(side), here(level)) + .5f);
-        const u32 alpha = (u32)((d >> 24) * in + .5f);
-        d = alpha ? alpha << 24 | (d & 0xFFFFFF) : 0;
-        any |= alpha != 0;
-    }
-    if (!any) c.p[0] = 0x01000000;                         // Windows takes a picture without any alpha for a solid one
-    return true;
-}
 static HCURSOR curMake(const CurPic& c);
-static HCURSOR osCursor(int kind, int look, int frame, bool turned, float zoom, float w = 0, float h = 0, int x = 0, int y = 0) {
+static HCURSOR osCursor(int kind, int look, int frame, bool turned, float zoom) {
     if (kind == CU_NONE) return nullptr;
     const int z32 = clampv((int)(zoom * 32 + .5f), 16, 255);
     if (look != 3) frame %= GLASS;
     const int key = ((((frame * 2 + turned) * 256 + z32) * 8 + look) * 16) + kind;
-    static std::map<int, std::pair<CurPic, HCURSOR>> had;
+    static std::map<int, HCURSOR> had;
     auto it = had.find(key);
-    if (it == had.end()) {
-        const CurPic c = curPic(kind, look, frame, turned, z32 / 32.f);
-        const HCURSOR made = curMake(c);
-        if (!made) return LoadCursor(0, IDC_ARROW);
-        it = had.emplace(key, std::make_pair(c, made)).first;
-    }
-    if (w <= 0) return it->second.second;
-    // At the edge every place needs a picture of its own. The last few are kept, because Windows may still be showing one of them
-    static struct { int key, x, y; float w, h; u64 tube; HCURSOR c; } cut[4] = {};
-    static int turn = 0;
-    const u64 tube = tvBakeKey();
-    for (auto& q : cut) if (q.c && q.key == key && q.x == x && q.y == y && q.w == w && q.h == h && q.tube == tube) return q.c;
-    CurPic c = it->second.first;
-    if (!curCut(c, w, h, x, y)) return it->second.second;
-    const HCURSOR made = curMake(c);
-    if (!made) return it->second.second;
-    auto& q = cut[turn = (turn + 1) % 4];
-    if (q.c) DestroyCursor(q.c);
-    q = { key, x, y, w, h, tube, made };
-    return made;
+    if (it != had.end()) return it->second;
+    const HCURSOR made = curMake(curPic(kind, look, frame, turned, z32 / 32.f));
+    return made ? had[key] = made : LoadCursor(0, IDC_ARROW);
+}
+// Into the finished picture, at x, y of the desktop. The last thing before the picture goes to the graphics card, so that it is as fresh as it gets
+static void curShow(int x, int y, bool turned) {
+    if (g_cursor != CU_NONE) drawCur(curImg(g_cursor, GS.mouse, curFrame(g_cursor, GS.mouse, g_now), turned), x, y);
 }
 static HCURSOR curMake(const CurPic& c) {
     const int n = c.n;
