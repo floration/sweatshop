@@ -15,5 +15,6 @@ layout(location = 4) out vec3 vWorld;
 void main() {
     int m = int(inCol.a * 255.0 + 0.5); vCol = inCol.rgb; vUv = inUv; vNrm = inNrm.xyz; vMat = m; vWorld = inPos;
     if (pc.k.x > 0.5) { gl_Position = (m == 5 || m == 8 || m == 15 || m >= 128) ? vec4(0.0, 0.0, -1.0, 1.0) : U.svp * vec4(inPos, 1.0); return; }      // nets, wire and the dark inside of a tree throw no shadow
-    gl_Position = U.vp * vec4(inPos, 1.0);
+    if (m == 8 && inUv.z > 0.0) for (int i = 0; i < 4; i++) { vec3 d = inPos - U.knock[i].xyz; vWorld += inNrm.xyz * (U.knock[i].w * inUv.z * exp(-dot(d, d) * 0.9)); }      // the fence shakes
+    gl_Position = U.vp * vec4(vWorld, 1.0);
 }

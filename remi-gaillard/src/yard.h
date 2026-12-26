@@ -76,14 +76,26 @@ struct Yard {
     static Shape& addPost(Phys& W, vec3 a, vec3 b, float r, int surf, vec3 col) {
         Shape s; memset(&s, 0, sizeof s); s.type = SH_CAPSULE; s.c = D((a + b) * 0.5f); vec3 ax[3]; axesFor(norm(b - a), ax); for (int i = 0; i < 3; i++) s.ax[i] = D(ax[i]); s.h = D(0, len(b - a) / 2, 0); s.r = r; s.bound = s.h.y + r; s.surf = surf; s.col[0] = col.x; s.col[1] = col.y; s.col[2] = col.z; s.solid = s.shadow = true; W.shapes.push_back(s); return W.shapes.back();
     }
+    // the net of a goal and what it hangs on: crossbar, posts, a bar back from the top of each post, an upright behind it, and the ground.
+    // w: half as wide as the goal. s: which way is back. d: how deep. limZ: a fence behind it
+    static void goalNet(Phys& W, float w, float h, float z, int s, float d, float r, vec3 col, float limZ = 0) {
+        for (int k = -1; k <= 1; k += 2) { addPost(W, V(k * w, h, z), V(k * w, h, z + s * d), r, SF_METAL, col); addPost(W, V(k * w, 0, z + s * d), V(k * w, h, z + s * d), r, SF_METAL, col); Shape& b = addBox(W, V(k * w, h / 2, z + s * d / 2), V(0.02f, h / 2, d / 2), SF_NET, col, -1); b.solid = b.shadow = false; b.wall = true; }
+        { Shape& b = addBox(W, V(0, h / 2, z + s * d), V(w, h / 2, 0.02f), SF_NET, col, -1); b.solid = b.shadow = false; b.wall = true; }
+        const bool wide = w > 2; if (wide) addPost(W, V(-w, h, z + s * d), V(w, h, z + s * d), r, SF_METAL, col);      // a wide one would hang down in the middle without a bar along the back too
+        W.net.push_back(Net()); Net& N = W.net.back(); N.limZ = limZ; const int nx = (int)(w * 12 + 0.5f), nh = (int)(h * 6 + 0.5f), nd = (int)(d * 6 + 0.5f); std::vector<int> id; const int GROUND = 1, FRONT = 2, TOP = 3, BACK = 4;
+        auto P = [&](float x, float y, float dz, int pin) { return N.knot(V(x, tmax(y, 0.012f), z + s * dz), pin); };
+        auto sheet = [&](int n, int m, vec3 out, int ropeRow) { auto at = [&](int i, int j) { return id[j * (n + 1) + i]; }; for (int j = 0; j <= m; j++) for (int i = 0; i <= n; i++) { if (i < n) N.string(at(i, j), at(i + 1, j), j == ropeRow ? 1.0f : Net::SLACK); if (j < m) N.string(at(i, j), at(i, j + 1), Net::SLACK); if (i < n && j < m) N.mesh4(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), out); } };
+        for (int j = 0; j <= nd + nh; j++) for (int i = 0; i <= nx; i++) { bool side = i == 0 || i == nx, roof = j <= nd; id.push_back(P(-w + 2 * w * i / nx, roof ? h : h * (nd + nh - j) / nh, roof ? d * j / nd : d, j == 0 ? FRONT : j == nd + nh ? GROUND : side ? (roof ? TOP : BACK) : wide && j == nd ? BACK + 1 : 0)); } sheet(nx, nd + nh, V(0, 1, (float)s), nd);
+        for (int k = -1; k <= 1; k += 2) { id.clear(); for (int j = 0; j <= nh; j++) for (int i = 0; i <= nd; i++) id.push_back(P(k * w, h * j / nh, d * i / nd, j == 0 ? GROUND : i == 0 ? FRONT : j == nh ? TOP : i == nd ? BACK : 0)); sheet(nd, nh, V((float)k, 0, 0), -1); }
+        N.finishBuild();
+    }
     static void build(Phys& W) {
-        W.shapes.clear(); W.groundAt = yardSurf; const vec3 white = V(0.93f, 0.93f, 0.90f), brick = V(0.66f, 0.38f, 0.30f), grey = V(0.62f, 0.62f, 0.60f), orange = V(0.95f, 0.50f, 0.14f), blue = V(0.24f, 0.42f, 0.70f), yellow = V(0.93f, 0.76f, 0.22f);
+        W.net.clear(); W.shapes.clear(); W.groundAt = yardSurf; const vec3 white = V(0.93f, 0.93f, 0.90f), brick = V(0.66f, 0.38f, 0.30f), grey = V(0.62f, 0.62f, 0.60f), orange = V(0.95f, 0.50f, 0.14f), blue = V(0.24f, 0.42f, 0.70f), yellow = V(0.93f, 0.76f, 0.22f);
         // the wall around it all
         for (int s = -1; s <= 1; s += 2) { addBox(W, V(s * (YARD_X + 0.5f), 1.7f, 0), V(0.5f, 1.7f, YARD_Z + 1), SF_CONCRETE, V(0.72f, 0.70f, 0.64f), M_BRICK, 0.8f); addBox(W, V(0, 1.7f, s * (YARD_Z + 0.5f)), V(YARD_X, 1.7f, 0.5f), SF_CONCRETE, V(0.72f, 0.70f, 0.64f), M_BRICK, 0.8f); }
         for (int s = -1; s <= 1; s += 2) {      // goals
             float z = s * (GOAL_Z + 0.06f), back = 1.9f; addPost(W, V(-GOAL_W, 0, z), V(-GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white); addPost(W, V(GOAL_W, 0, z), V(GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white); addPost(W, V(-GOAL_W, GOAL_H, z), V(GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white);
-            addBox(W, V(0, GOAL_H / 2, z + s * back), V(GOAL_W, GOAL_H / 2, 0.02f), SF_NET, white, M_NET, 6).shadow = false; addBox(W, V(0, GOAL_H, z + s * back / 2), V(GOAL_W, 0.02f, back / 2), SF_NET, white, M_NET, 6).shadow = false;
-            for (int k = -1; k <= 1; k += 2) addBox(W, V(k * GOAL_W, GOAL_H / 2, z + s * back / 2), V(0.02f, GOAL_H / 2, back / 2), SF_NET, white, M_NET, 6).shadow = false; }
+            goalNet(W, GOAL_W, GOAL_H, z, s, back, 0.03f, white); }
         for (int i = 0; i < 9; i++) addPost(W, V(-44 + (i & 1 ? 0.35f : -0.35f), 0, -24 - i * 2.4f), V(-44 + (i & 1 ? 0.35f : -0.35f), 1.5f, -24 - i * 2.4f), 0.04f, SF_RUBBER, i & 1 ? orange : yellow);
         for (int i = 0; i < 5; i++) addPost(W, V(-56, 0, -26 - i * 4.0f), V(-56, 1.5f, -26 - i * 4.0f), 0.04f, SF_RUBBER, blue);
         // ramps: a gentle one, one up to a platform with stairs on the far side, a steep one
@@ -110,6 +122,6 @@ struct Yard {
         float best = 0; for (const Shape& s : W.shapes) { if (s.type != SH_BOX || !s.solid || s.ax[1].y < 0.6) continue; d3 o = D(p) - s.c; if (fabs(o.x) > s.bound || fabs(o.z) > s.bound) continue; double h = s.c.y + (s.h.y - o.x * s.ax[1].x - o.z * s.ax[1].z) / s.ax[1].y; d3 q = D(p.x, h, p.z) - s.c; if (fabs(dot(q, s.ax[0])) > s.h.x + 1e-6 || fabs(dot(q, s.ax[2])) > s.h.z + 1e-6) continue; if (h <= p.y + reach && h > best) best = (float)h; } return best;
     }
     static void pushOut(const Phys& W, vec3& p, vec3& v, float r) {
-        for (int it = 0; it < 3; it++) for (const Shape& s : W.shapes) { if (!s.solid || (s.type == SH_BOX && s.ax[1].y > 0.99 && s.c.y + s.h.y <= p.y + 0.42)) continue; for (float h : { 0.55f, 1.1f, 1.6f }) { d3 q = D(p.x, p.y + h, p.z), o = q - s.c; double far = s.bound + r; if (dot(o, o) > far * far) continue; d3 n; double d = Phys::distTo(s, q, n) - r; if (d >= 0) continue; vec3 m = V((float)n.x, 0, (float)n.z); float l = len(m); if (l < 0.3f) continue; m = m * (1 / l); p += m * (float)-d; float vn = dot(v, m); if (vn < 0) v = v - m * vn; } }
+        for (int it = 0; it < 3; it++) for (const Shape& s : W.shapes) { if ((!s.solid && !s.wall) || (s.type == SH_BOX && s.ax[1].y > 0.99 && s.c.y + s.h.y <= p.y + 0.42)) continue; for (float h : { 0.55f, 1.1f, 1.6f }) { d3 q = D(p.x, p.y + h, p.z), o = q - s.c; double far = s.bound + r; if (dot(o, o) > far * far) continue; d3 n; double d = Phys::distTo(s, q, n) - r; if (d >= 0) continue; vec3 m = V((float)n.x, 0, (float)n.z); float l = len(m); if (l < 0.3f) continue; m = m * (1 / l); p += m * (float)-d; float vn = dot(v, m); if (vn < 0) v = v - m * vn; } }
     }
 };

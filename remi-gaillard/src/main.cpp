@@ -55,7 +55,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; }
     bool test = strstr(cmd, "--test") != 0, only = strstr(cmd, "--physics") != 0; char lp[MAX_PATH]; if (test) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%s%s.log", g_dir, NAME); g_log = fopen(lp, "w"); g_quiet = test;
     static Renderer R; static Audio A; static Game G; SetProcessDPIAware(); timeBeginPeriod(1); loadPixFont(12);
-    if (test) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); physTests(); G.init(0); playTests(G); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (only) { fclose(g_log); return 0; } }
+    if (test) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); physTests(); netTests(); G.init(0); playTests(G); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (only) { fclose(g_log); return 0; } }
     else { loadXInput(); snprintf(G.cfg, sizeof G.cfg, "%s%s.cfg", g_dir, NAME); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);

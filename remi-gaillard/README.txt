@@ -61,6 +61,11 @@ velocity, and the impact decides what comes out.
              is squeezed, ball against ball
   surfaces   grass, concrete, ice, sand, mud, rubber, wood, metal, net,
              mesh fence, hedge
+  goal nets  one layer of knots and strings hung on the goal's frame. The ball
+             pushes into them and they take its speed. Walking into one moves
+             it too. A net that hangs still costs nothing
+  fence      the ball bounces off it as off a stiff sheet; the shaking wire is
+             only for the eye
   stepping   120 ticks a second, 4 physics steps in each, SI units, double
              precision. The same input gives the same result on the same exe
 
@@ -104,6 +109,7 @@ against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures.
 
   src\ball.h      the physics, nothing else in it
+  src\net.h       the goal nets
   src\yard.h      the training ground
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches

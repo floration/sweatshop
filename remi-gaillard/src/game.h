@@ -24,7 +24,7 @@ struct Game {
     struct Kick { int kind = NONE, foot = 0; float t = 0, pre = 0.07f, post = 0.16f, power = 0; d3 c = { 0, 0, 1 }; bool done = false; } sw; int lastFoot = 0;
     vec3 foot[2], pfoot[2]; float footPitch[2] = { 0, 0 }; std::vector<Ball> prev;
     bool view = false, slow = false, menu = false; int level = -1; bool newWorld = false; float outT[4] = { 0, 0, 0, 0 }; int sel = 0, top = 0, surfSel = 0; float held = 0, rumLo = 0, rumHi = 0, label = 0; int lastSurf = -1; Impact lastHit = {}; bool haveHit = false; std::vector<vec3> trail; float trailT = 0; int touches = 0; char toast[64] = "";
-    std::vector<Tune> tunes;
+    std::vector<Tune> tunes; struct Knock { vec3 p = { 0, 0, 0 }; float a = 0, t = 9; } knock[4]; int knockAt = 0; std::vector<Mesh> netMesh;      // where the fence is still shaking; the nets as last drawn
 
     vec3 fwd() const { return V(sinf(yaw), 0, -cosf(yaw)); }
     vec3 right() const { return V(cosf(yaw), 0, sinf(yaw)); }
@@ -52,7 +52,7 @@ struct Game {
     // ------------------------------------------------------------------ setup
     void init(Audio* a) { A = a; W.balls.clear(); for (int i = 0; i < 4; i++) W.add(D(0, 1, 0)); list(); load(); go(station); }
     static int firstOf(int lv) { for (int i = 0; i < NSTATIONS; i++) if (STATIONS[i].level == lv) return i; return 0; }
-    void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); newWorld = true; }      // newWorld: the picture has to be rebuilt too
+    void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); for (Knock& k : knock) k = Knock(); newWorld = true; }      // newWorld: the picture has to be rebuilt too
     void worldMesh(Mesh& m) { m.clear(); if (level) Park::mesh(W, m); else Yard::mesh(W, m); newWorld = false; }
     void go(int s) {
         station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = buffer = 0; footStick = false; place(0, 0.9f); cur = 0;
@@ -129,7 +129,7 @@ struct Game {
     static void stick(float& x, float& y, float dead, float curve) { float l = sqrtf(x * x + y * y); if (l <= dead) { x = y = 0; return; } float k = clampf((l - dead) / (0.96f - dead), 0, 1); k = powf(k, curve) / l; x *= k; y *= k; }
     void tick(float dt, Pad in) {
         was = pad; stick(in.lx, in.ly, (float)K.deadzone, 1.15f); stick(in.rx, in.ry, (float)K.deadzone, 1); pad = in; now += dt; label = tmax(0.0f, label - dt);
-        ppos = pos; pyaw = yaw; ppitch = pitch; pfoot[0] = foot[0]; pfoot[1] = foot[1]; prev = W.balls;
+        ppos = pos; pyaw = yaw; ppitch = pitch; pfoot[0] = foot[0]; pfoot[1] = foot[1]; prev = W.balls; for (Net& n : W.net) n.mark(); for (Knock& k : knock) k.t += dt;
         auto hitB = [&](bool Pad::* m) { return pad.*m && !(was.*m); };
         if (hitB(&Pad::left)) { go(station - 1); return; } if (hitB(&Pad::right)) { go(station + 1); return; } if (hitB(&Pad::up)) { view = !view; trail.clear(); } if (hitB(&Pad::down)) { slow = !slow; }
         if (hitB(&Pad::x)) { place(cur, 0.8f); sw = Kick(); } if (hitB(&Pad::y)) { place(cur, 1.3f); W.balls[cur].p.y += 2.0; prev[cur] = W.balls[cur]; W.balls[cur].v = D(vel); sw = Kick(); }
@@ -161,6 +161,7 @@ struct Game {
     void happen() {      // what was heard and felt
         for (const Impact& h : W.events) { if (h.ball == cur) { lastHit = h; haveHit = true; } float g = clampf((float)h.speed / 14, 0, 1.2f), d = len(F(h.p) - pos), at = 1 / (1 + d * 0.08f), pan = d > 1 ? clampf(dot(F(h.p) - pos, right()) / d, -1, 1) * 0.6f : 0, rate = 0.94f + 0.12f * fmodf((float)fabs(h.p.x * 7.3 + h.p.z * 3.1), 1.0f);
             int s = S_HARD; switch (h.surf) { case SF_BOOT: s = h.speed > 9 ? S_KICK : S_TOUCH; g = 0.16f + g; if (h.ball == cur) { rumLo = tmax(rumLo, clampf((float)h.speed / 24, 0.06f, 1)); rumHi = tmax(rumHi, 0.25f + 0.5f * clampf((float)h.speed / 20, 0, 1)); } break; case SF_GRASS: s = S_TURF; break; case SF_SAND: case SF_MUD: case SF_BODY: s = S_SOFT; break; case SF_WOOD: case SF_RUBBER: s = S_WOOD; break; case SF_METAL: s = S_POST; g *= 0.8f; break; case SF_FENCE: s = S_POST; g *= 0.45f; rate *= 0.62f; break; case SF_HEDGE: case SF_NET: s = S_NET; break; }
+            if (h.surf == SF_FENCE) { Knock& k = knock[knockAt++ & 3]; k.p = F(h.p); k.t = 0; k.a = tmin(0.13f, (float)h.speed * 0.007f) * (dot(h.n, flat(h.p)) < 0 ? -1.0f : 1.0f); }      // hit from inside it goes out first
             if (A) A->play(s, g * at * 0.8f, rate, pan); }
         W.events.clear(); Ball& b = ball(); if (A) { A->rollK = b.touch ? clampf(len(F(b.v)) / 8, 0, 1) : 0; A->rollHi = b.surf == SF_GRASS || b.surf == SF_MUD ? 0.25f : 0.8f; A->windK = clampf((len(vel) - 3) / 8, 0, 1) * 0.5f; }
     }

@@ -29,7 +29,7 @@ void main() {
     }
     float alpha = 1.0; Surf s; s.alb = lin(vCol); s.n = n; s.rough = 0.6; s.spec = 1.0; s.ao = 1.0; s.wrap = 0.0;
     if (m == 5) {                      // the goal's net: string
-        vec2 c = strings(0.5 - abs(fract(uv) - 0.5), vec2(0.055), fw); alpha = mix(max(c.x, c.y), 0.24, smoothstep(0.35, 0.8, max(fw.x, fw.y))); s.rough = 0.8; s.wrap = 0.5;
+        vec2 c = strings(0.5 - abs(fract(uv) - 0.5), vec2(0.040), fw); alpha = mix(max(c.x, c.y), 0.24, smoothstep(0.35, 0.8, max(fw.x, fw.y))); s.rough = 0.8; s.wrap = 0.5;
     } else if (m == 8) {               // the fence: welded wire, further off only a haze
         vec2 c = strings(0.5 - abs(fract(uv) - 0.5), vec2(0.020, 0.034), fw); alpha = mix(max(c.x, c.y), 0.13, smoothstep(0.35, 0.8, max(fw.x, fw.y))); s.rough = 0.35;
     } else if (m == 9) {               // foliage: cards of leaves, lit as if the whole crown were one round thing

@@ -22,12 +22,10 @@ struct Park {
         const vec3 white = V(0.93f, 0.93f, 0.90f); const float w = 1.5f, h = 2.0f, z = s * (Z + 0.05f), d = 0.95f, r = 0.045f;
         Yard::addPost(W, V(-w, 0, z), V(-w, h, z), r, SF_METAL, white); Yard::addPost(W, V(w, 0, z), V(w, h, z), r, SF_METAL, white); Yard::addPost(W, V(-w, h, z), V(w, h, z), r, SF_METAL, white);
         if (s < 0) for (int i = 0; i < 3; i++) { float x = -w + 0.25f + i * 1.0f; Shape& b = Yard::addPost(W, V(x, h, z), V(x + 0.5f, h, z), r + 0.008f, SF_METAL, i & 1 ? V(0.16f, 0.55f, 0.28f) : V(0.82f, 0.22f, 0.16f)); b.solid = b.shadow = false; }
-        for (int k = -1; k <= 1; k += 2) Yard::addPost(W, V(k * w, h, z), V(k * w, h, z + s * d), 0.025f, SF_METAL, white);
-        Yard::addBox(W, V(0, h / 2, z + s * d), V(w, h / 2, 0.02f), SF_NET, white, M_NET, 6).shadow = false; Yard::addBox(W, V(0, h, z + s * d / 2), V(w, 0.02f, d / 2), SF_NET, white, M_NET, 6).shadow = false;
-        for (int k = -1; k <= 1; k += 2) Yard::addBox(W, V(k * w, h / 2, z + s * d / 2), V(0.02f, h / 2, d / 2), SF_NET, white, M_NET, 6).shadow = false;
+        Yard::goalNet(W, w, h, z, s, d, 0.025f, white, s * (FZ - 0.05f));
     }
     static void build(Phys& W) {
-        W.shapes.clear(); W.groundAt = surfAt; const vec3 steel = V(0.72f, 0.75f, 0.76f), kerb = V(0.60f, 0.59f, 0.55f), seat = V(0.74f, 0.41f, 0.25f), leaf = V(0.24f, 0.43f, 0.16f);
+        W.net.clear(); W.shapes.clear(); W.groundAt = surfAt; const vec3 steel = V(0.72f, 0.75f, 0.76f), kerb = V(0.60f, 0.59f, 0.55f), seat = V(0.74f, 0.41f, 0.25f), leaf = V(0.24f, 0.43f, 0.16f);
         goal(W, -1); goal(W, 1); const float EX = SEAT + 3 * DEEP, mx = (FX + EX) / 2, hx = (EX - FX) / 2;
         // the fence: what the ball hits is a thin sheet, what is drawn is wire (see mesh)
         for (int s = -1; s <= 1; s += 2) { Shape& f = Yard::addBox(W, V(mx, FH / 2, s * FZ), V(hx, FH / 2, 0.02f), SF_FENCE, steel, -1); f.shadow = false; Yard::addBox(W, V(mx, 0.15f, s * (FZ + 0.02f)), V(hx, 0.15f, 0.12f), SF_CONCRETE, kerb, M_SPECK, 1);
@@ -50,13 +48,19 @@ struct Park {
         int nx = (int)ceilf((x1 - x0) / step - 0.01f), nz = (int)ceilf((z1 - z0) / step - 0.01f); for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) { float a = x0 + (x1 - x0) * i / nx, b = x0 + (x1 - x0) * (i + 1) / nx, d = z0 + (z1 - z0) * j / nz, e = z0 + (z1 - z0) * (j + 1) / nz; const float q[6][2] = { { a, d }, { b, d }, { b, e }, { a, d }, { b, e }, { a, e } }; for (auto& k : q) o.push_back(vtx(V(k[0], 0, k[1]), V(k[0], k[1], w), c, m, V(0, 1, 0))); }
     }
     static void wire(Mesh& o, vec3 a, vec3 b, float h, vec3 n, vec3 col) { const int N = tmax(1, (int)(len(b - a) / 3)); for (int i = 0; i < N; i++) { vec3 p = mix(a, b, i / (float)N), q = mix(a, b, (i + 1) / (float)N), up = V(0, h, 0); quad(o, p, q, q + up, p + up, n, col, M_FENCE, floorf(len(q - p) * 2.5f + 0.5f), h * 5); } }
+    // our own fence: the same wire in small pieces between the posts, so that a ball can shake it. uv.z: how far a spot can give (world.vert)
+    static void panels(Mesh& o, vec3 a, vec3 b, float h, vec3 n, vec3 col, int spans) {
+        const int NU = 8, NV = 12; const float cells = floorf(len(b - a) / spans * 2.5f + 0.5f); for (int s = 0; s < spans; s++) for (int j = 0; j < NV; j++) for (int i = 0; i < NU; i++) {
+            auto P = [&](int di, int dj) { float u = (i + di) / (float)NU, v = (j + dj) / (float)NV, g = tmin(1.0f, 5.2f * u * (1 - u)) * tmin(1.0f, 6.0f * v * (1 - v)); return vtx(mix(a, b, (s + u) / spans) + V(0, h * v, 0), V(u * cells, h * 5 * v, g), col, M_FENCE, n); };
+            Vtx A = P(0, 0), B = P(1, 0), C = P(1, 1), E = P(0, 1); o.push_back(A); o.push_back(B); o.push_back(C); o.push_back(A); o.push_back(C); o.push_back(E); }
+    }
     static void mesh(const Phys& W, Mesh& o) {
         const vec3 I[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }, turf = V(0.25f, 0.50f, 0.22f), red = V(0.68f, 0.31f, 0.25f), lawn = V(0.38f, 0.49f, 0.24f), steel = V(0.72f, 0.75f, 0.76f); const float A = -FX, B = FZ, C0 = -44;
         slab(o, -A, -B, SEAT, B, turf, M_PARK, 1.6f, 0); slab(o, -A, C0, A, -B, red, M_PARK, 2, 1);      // our pitch, and the red court next door
         slab(o, -60, C0, -A, 60, lawn, M_LAWN, 3); slab(o, A, C0, 60, -B, lawn, M_LAWN, 3); slab(o, SEAT, -B, 60, B, lawn, M_LAWN, 3); slab(o, -A, B, 60, 60, lawn, M_LAWN, 3); slab(o, -60, -60, 60, C0, lawn, M_LAWN, 3);
         for (int z = -400; z < 400; z += 20) for (int x = -400; x < 400; x += 20) if (x < -60 || x >= 60 || z < -60 || z >= 60) { float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), lawn, M_LAWN); }
         Yard::shapes(W, o);
-        const float EX = SEAT + 3 * DEEP; wire(o, V(FX, 0.3f, -FZ), V(EX, 0.3f, -FZ), FH - 0.3f, V(0, 0, 1), steel); wire(o, V(FX, 0.3f, FZ), V(EX, 0.3f, FZ), FH - 0.3f, V(0, 0, -1), steel); wire(o, V(FX, 0.3f, -FZ), V(FX, 0.3f, FZ), FH - 0.3f, V(1, 0, 0), steel);
+        const float EX = SEAT + 3 * DEEP; panels(o, V(FX, 0.3f, -FZ), V(EX, 0.3f, -FZ), FH - 0.3f, V(0, 0, 1), steel, 8); panels(o, V(FX, 0.3f, FZ), V(EX, 0.3f, FZ), FH - 0.3f, V(0, 0, -1), steel, 8); panels(o, V(FX, 0.3f, -FZ), V(FX, 0.3f, FZ), FH - 0.3f, V(1, 0, 0), steel, 12);
         // the red court: its own fence and a red goal
         wire(o, V(-A, 0, C0), V(A, 0, C0), FH, V(0, 0, 1), steel); for (int s = -1; s <= 1; s += 2) { wire(o, V(s * A, 0, C0), V(s * A, 0, -FZ - 0.2f), FH, V((float)-s, 0, 0), steel); for (int i = 0; i < 11; i++) { float z = C0 + i * 2.7f; tube(o, V(s * A, 0, z), V(s * A, FH, z), 0.05f, 0.05f, steel, 5); } }
         { const float z = -42.4f; const vec3 r = V(0.80f, 0.20f, 0.16f); tube(o, V(-1.5f, 0, z), V(-1.5f, 2, z), 0.05f, 0.05f, r, 6); tube(o, V(1.5f, 0, z), V(1.5f, 2, z), 0.05f, 0.05f, r, 6); tube(o, V(-1.5f, 2, z), V(1.5f, 2, z), 0.05f, 0.05f, r, 6); }

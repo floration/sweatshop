@@ -33,7 +33,7 @@ struct FrameDesc {
     float fogStart, fogEnd; vec3 skyTop, skyHor; vec3 sun; float amb; vec3 sunCol;
     float boot[2][16];      // left, right: the axes of each, w = where it is, see boot.vert
     int level; float plain = 0;      // plain: 1 = turf without its stripes, for the self-test
-    float grass; float press[8][4]; std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
+    float grass; float press[8][4]; float knock[4][4] = {}; std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -57,7 +57,7 @@ struct Renderer {
     static const int FIF = 2;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
-    struct ViewUbo { float vp[16], svp[16], cam[4], camR[4], camU[4], camF[4], fog[4], skyTop[4], skyHor[4], sun[4], sunCol[4], sh[4], grass[4], press[8][4]; };
+    struct ViewUbo { float vp[16], svp[16], cam[4], camR[4], camU[4], camF[4], fog[4], skyTop[4], skyHor[4], sun[4], sunCol[4], sh[4], grass[4], press[8][4], knock[4][4]; };
 
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone, semOld; bool vsync, dirty, curVsync; HWND hwnd;
@@ -263,7 +263,7 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; }
         u.vp[12] = -dot(f.r, f.cam) * ix; u.vp[13] = -dot(f.u, f.cam) * iy; u.vp[14] = -dot(f.f, f.cam) * A + B; u.vp[15] = -dot(f.f, f.cam);
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f0.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12);
-        u.camF[3] = (float)f0.level; u.fog[0] = f0.fogStart; u.fog[1] = f0.fogEnd; u.fog[2] = (float)f.w; u.fog[3] = (float)f.h; memcpy(u.svp, svp, sizeof svp); u.sh[0] = 1.0f / SHADOW; u.sh[1] = shTexel; u.sh[2] = f0.plain; u.grass[0] = LOD; u.grass[1] = FAR_BLADE; u.grass[2] = f0.grass; u.grass[3] = 1; memcpy(u.press, f0.press, sizeof u.press);
+        u.camF[3] = (float)f0.level; u.fog[0] = f0.fogStart; u.fog[1] = f0.fogEnd; u.fog[2] = (float)f.w; u.fog[3] = (float)f.h; memcpy(u.svp, svp, sizeof svp); u.sh[0] = 1.0f / SHADOW; u.sh[1] = shTexel; u.sh[2] = f0.plain; u.grass[0] = LOD; u.grass[1] = FAR_BLADE; u.grass[2] = f0.grass; u.grass[3] = 1; memcpy(u.press, f0.press, sizeof u.press); memcpy(u.knock, f0.knock, sizeof u.knock);
         memcpy(u.skyTop, &f0.skyTop, 12); memcpy(u.skyHor, &f0.skyHor, 12); vec3 sn = norm(f0.sun); memcpy(u.sun, &sn, 12); u.sun[3] = f0.amb; memcpy(u.sunCol, &f0.sunCol, 12);
         memcpy(dst, &u, sizeof u);
     }

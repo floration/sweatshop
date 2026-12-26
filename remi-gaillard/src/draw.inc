@@ -20,12 +20,21 @@
     }
     void disc(Ui& u, float cx, float cy, float r, Col c) { for (int y = (int)-r; y <= (int)r; y++) { float w = floorf(sqrtf(tmax(0.0f, r * r - y * y)) + 0.5f); u.rect(cx - w, cy + y, w * 2 + 1, 1, c); } }
 
+    // the nets: one layer, a square with a string along each edge for every mesh. One that hangs still is not worked out again
+    void drawNets(FrameDesc& f, float al) {
+        netMesh.resize(W.net.size()); for (size_t j = 0; j < W.net.size(); j++) { Net& N = W.net[j]; Mesh& m = netMesh[j];
+            if (!N.drawn || m.empty()) { N.drawn = !N.awake && !N.stale; const int n = (int)N.x.size(); static std::vector<vec3> p, u; p = N.x; if (N.was.size() == N.x.size()) for (int i = 0; i < n; i++) p[i] = mix(N.was[i], N.x[i], al); u.assign(n, V(0, 0, 0)); for (const Net::Face& q : N.face) { vec3 k = cross(p[q.c] - p[q.a], p[q.d] - p[q.b]); u[q.a] += k; u[q.b] += k; u[q.c] += k; u[q.d] += k; } for (vec3& k : u) k = norm(k);
+                m.clear(); const vec3 col = V(0.93f, 0.93f, 0.90f); for (const Net::Face& q : N.face) { Vtx A_ = vtx(p[q.a], V(0, 0, 0), col, M_NET, u[q.a]), B = vtx(p[q.b], V(1, 0, 0), col, M_NET, u[q.b]), C_ = vtx(p[q.c], V(1, 1, 0), col, M_NET, u[q.c]), E = vtx(p[q.d], V(0, 1, 0), col, M_NET, u[q.d]); m.push_back(A_); m.push_back(B); m.push_back(C_); m.push_back(A_); m.push_back(C_); m.push_back(E); } }
+            vec3 c = (N.lo + N.hi) * 0.5f - f.cam; if (dot(c, f.f) > -len(N.hi - N.lo) * 0.5f) f.dyn.insert(f.dyn.end(), m.begin(), m.end()); }
+        for (int i = 0; i < 4; i++) { const Knock& k = knock[i]; const float t = tmax(0.0f, k.t - (1 - al) / 120), q[4] = { k.p.x, k.p.y, k.p.z, t < 1.5f ? k.a * expf(-4 * t) * sinf(2 * PI * 5 * t) : 0 }; memcpy(f.knock[i], q, 16); }
+    }
+
     void render(FrameDesc& f, float al, int SW, int SH) {
         f.dyn.clear(); f.ui.clear(); f.cast.clear(); f.balls.clear(); memset(f.press, 0, sizeof f.press); turfOf(level, f.turf); f.time = now; f.level = level; f.grass = (float)K.grass; f.fogStart = 40; f.fogEnd = 300; const Light li = lightOf(level); f.sun = li.sun; f.sunCol = li.col; f.amb = li.sky; f.skyTop = li.top; f.skyHor = li.hor;
         vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), sp = len(vel), ph = phase * 4 * PI; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); float bk = (float)K.bob * clampf(sp / 6, 0, 1.2f);
         f.r = Rt; f.f = dirFrom(Y, T); f.u = cross(f.r, f.f); f.cam = P - Fh * 0.12f + V(0, 1.68f + sinf(ph) * 0.022f * bk, 0) + Rt * (sinf(ph * 0.5f) * 0.016f * bk); f.ty = tanf((float)K.fov * PI / 360); f.tx = f.ty * SW / SH;
         for (int i = 0; i < (int)W.balls.size(); i++) drawBall(f, W.balls[i], prev[i], al, i == 0);
-        vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft);
+        vec3 ft[2] = { mix(pfoot[0], foot[0], al), mix(pfoot[1], foot[1], al) }; drawBoots(f, P, Rt, Fh, ft); drawNets(f, al);
 
         Ui u; u.v = &f.ui; u.W = SW; u.H = SH; const Col W1 = C(0.96f, 0.96f, 0.93f), W2 = C(0.66f, 0.67f, 0.68f), ON = C(1, 0.82f, 0.30f), DK = C(0.05f, 0.06f, 0.08f, 0.72f); Ball& b = ball(); const char* KEY[2][4] = { { "RT", "LT", "LB", "RB" }, { "R2", "L2", "L1", "R1" } };
         if (view) {      // what the physics is doing, as arrows and numbers

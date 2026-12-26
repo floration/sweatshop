@@ -71,13 +71,14 @@ struct Ball {
 
 // A solid thing the ball can hit. Boxes at any angle and capsules, both convex: that is what makes the sweep below exact
 enum ShapeType { SH_BOX, SH_CAPSULE };
-struct Shape { int type; d3 c, ax[3], h; double r, bound; int surf; float col[3]; int mat; bool solid, shadow; float uv; };
+struct Shape { int type; d3 c, ax[3], h; double r, bound; int surf; float col[3]; int mat; bool solid, shadow, wall; float uv; };      // wall: stops the player only
+#include "net.h"
 
 struct Sole { bool on = false; int ball = 0; d3 vTop = { 0, 0, 0 }; double force = 30; };      // a foot resting on top of a ball, rolling it
 struct Body { bool on = false; d3 a = { 0, 0, 0 }, b = { 0, 0, 0 }, v = { 0, 0, 0 }; double r = 0.17, low = 0.55; };       // the player's legs and chest
 
 struct Phys {
-    BallParams P; Surf surf[SF_COUNT]; std::vector<Shape> shapes; std::vector<Ball> balls; std::vector<Impact> events; Sole sole; Body body; double t = 0; int maxIter = 0;
+    BallParams P; Surf surf[SF_COUNT]; std::vector<Shape> shapes; std::vector<Ball> balls; std::vector<Impact> events; Sole sole; Body body; double t = 0; int maxIter = 0; std::vector<Net> net; std::vector<d3> from; std::vector<Net::Hit> hits;
     int (*groundAt)(double x, double z) = 0; int ground = SF_GRASS; bool hasGround = true;
     Phys() { memcpy(surf, SURF0, sizeof surf); }
 
@@ -214,9 +215,25 @@ struct Phys {
     void unstick(Ball& b) {      // rounding only, or something was put on top of a ball
         d3 n; if (hasGround && b.p.y < P.radius) b.p.y = P.radius; for (const Shape& s : shapes) { if (!s.solid) continue; d3 o = b.p - s.c; double far = s.bound + P.radius; if (dot(o, o) > far * far) continue; double g = distTo(s, b.p, n) - P.radius; if (g < -1e-5) b.p += n * tmin(-g, 0.02); }
     }
+    // ---- goal nets (net.h). The net gives way and takes the ball's speed with it; what the ball gets back is a push away from the
+    // strings, limited by the net's bounce, and friction where they rub on it
+    void nets(Net& N, double h) {
+        hits.clear(); bool wake = false, busy = false, any = false; const int nb = tmin((int)balls.size(), 8);
+        for (int i = 0; i < nb; i++) { Ball& b = balls[i]; Net::Held& H = N.held[i]; if (!N.awake && b.asleep) continue; Net::Hit k; k.ball = i; k.from = F(from[i]); k.p = F(b.p); k.still = b.asleep; k.invM = b.asleep ? 0 : (float)(1 / P.mass); k.R = (float)P.radius; k.speed = (float)len(b.v);
+            bool on = N.gather(k, (float)h) && N.meets(k); if (on != H.on) wake = true; H.on = on; any |= on; if (on) { H.gone = 0; if (!b.asleep) wake = true; if (k.speed > 0.15f) busy = true; } else { H.gone = tmin(H.gone + (float)h, 1.0f); if (H.gone > 0.12f) H.peak = 0; } if (!k.tri.empty()) hits.push_back(k); }
+        const vec3 ba = F(body.a), bb = F(body.b); const float br = (float)body.r + 0.17f; if (body.on && len(body.v) > 0.1 && N.body(ba, bb, br, true)) wake = busy = true;
+        if (wake && !N.awake) { N.awake = true; N.quiet = 4; } if (busy) N.quiet = 0; if (!N.awake) return;
+        N.solve((float)h, (float)P.gravity, hits, any ? 7 : 4); if (body.on) N.body(ba, bb, br, false);
+        for (Net::Hit& k : hits) { Ball& b = balls[k.ball]; Net::Held& H = N.held[k.ball]; double l = len(k.dp); if (k.still || l < 1e-9) continue; const Surf& s = surf[SF_NET]; d3 n = D(k.dp) * (1 / l); double v0 = dot(b.v, n);
+            if (H.gone < 0.5f && H.peak == 0 && -v0 > 0.35 && events.size() < 256) { Impact m; memset(&m, 0, sizeof m); m.p = b.p - n * P.radius; m.n = n; m.speed = -v0; m.slip = len(b.v - n * v0); m.spin = len(b.w); m.e = s.bounce; m.surf = SF_NET; m.ball = k.ball; m.ms = 0; b.hit = m; events.push_back(m); }
+            H.peak = tmax(H.peak, tmax((float)-v0, 1e-3f)); double add = clampd(v0 + l / h, v0, tmax(v0, s.bounce * H.peak)) - v0; if (v0 < 0) add = tmax(add, -v0 * (1 - exp(-75 * h))); b.v += n * add; b.p += n * (add * h); if (n.y > 0.6) { b.touch = true; b.surf = SF_NET; b.tn = n; }
+            d3 r = n * -P.radius, u = b.v + cross(b.w, r); u = u - n * dot(u, n); double sl = len(u); if (sl > 1e-6 && add > 0) { d3 th = u * (1 / sl); double e = 1 / P.mass + dot(th, cross(invI(b, cross(r, th)), r)); d3 J = th * -tmin(sl / e, s.slide * P.mass * add); b.v += J * (1 / P.mass); b.L += cross(r, J); b.w = invI(b, b.L); }
+            k.p = F(b.p); }
+        N.finish((float)h, hits, 1.2f + 1.5f * N.quiet);
+    }
     void substep(double h) {
         t += h; for (Ball& b : balls) { if (b.asleep) continue; b.touch = false; kick(b, h / 2); } if (sole.on && sole.ball < (int)balls.size()) press(balls[sole.ball], h);
-        drift(h);
+        from.clear(); for (const Ball& b : balls) from.push_back(b.p); drift(h); for (Net& n : net) nets(n, h);
         for (Ball& b : balls) { b.squash *= exp(-h * 22); if (b.asleep) continue; unstick(b);
             if (b.touch) { const Surf& s = surf[b.surf]; if (b.tn.y > 0.6) { double k = exp(-s.drag * h); b.v.x *= k; b.v.z *= k; b.L += b.tn * (-dot(b.L, b.tn) * (1 - exp(-s.drill * h))); b.w = invI(b, b.L); } b.slip = len(b.v - b.tn * dot(b.v, b.tn) + cross(b.w, b.tn * -P.radius)); }
             if (b.touch && len(b.v) < 0.03 && len(b.w) * P.radius < 0.03) { b.still += h; if (b.still > 0.25) { b.asleep = true; b.v = b.w = b.L = D(0, 0, 0); b.slip = 0; b.fDrag = b.fMagnus = b.fSide = D(0, 0, 0); } } else b.still = 0;
