@@ -25,21 +25,32 @@ HOW IT GOES
    Eat      Clear all six layers and the giant wakes up. He eats everything and leaves bites,
             which buy helpers that play for you, and open six runs with a broken rule each.
    Orbit    Enough bites hang a new planet. Six planets, each with its own rule. They all run at
-            once, and each one helps the two hanging next to it, so their order matters.
-   Played by a bot that follows the rules without mistakes it takes about 34 hours, most of them
-   idle. First layer 1 minute, first firing 4 minutes, first meal 27 minutes, planet two 8.5 hours.
+            once, and each one helps the two hanging next to it. On the way to the next planet
+            there are three marks, and each one makes his bites x1.5.
+   Stars    Every planet earns up to 100 stars for its deepest dig. They stay for ever.
+   Ball     Squashing all six planets is the ending, and then you can dig into the ball: planets
+            start over and hang themselves, and every dough you got makes all clay x10. No end.
+   Played by a bot that follows the rules without mistakes the ending takes 19 to 23 hours, most of
+   them idle. First layer 1 minute, first firing 4 minutes, first meal 28 minutes, planet two 6 hours.
+
+NUMBERS
+   There is no biggest number. 1.23e45 is 1.23 with 45 zeros. e1.23e4 is ten to the 12,300. ee1.00e20
+   is ten to the ten to the 1e20. 2.02F100 is a tower of a hundred tens with 2.02 on top.
+   The More page can switch 1.23e16 to letters like 12.3aa.
 
 BUILD
    build.bat finds Visual Studio (or g++), builds gubbys-layers.exe, runs its self test and copies
    it to gubbys-layers_prebuilt.exe. C++17, Win32 and Vulkan only. No libraries.
    shots.req   (any content) also renders screenshots into shots\ without showing a window
-   bot.req     (a number of hours) only lets the bot play, timeline in obj\bot.txt
+   bot.req     only lets the bot play, result in obj\bot.txt: "80" plays 80 hours well, "foe 80" plays
+               it in 23 bad or sneaky ways, "endless 40" goes on after the ending, "plan 40" helps pricing
 
 FILES
    src\sim.h      every rule and number          src\game.h     the set, the panel, saving
    src\ui.h       clay boxes, letters, pictures  src\audio.h    sounds and music, made in code
    src\render.h   Vulkan                         src\main.cpp   window, self test, screenshots
-   src\bot.cpp    the bot that checks the pace
+   src\bot.cpp    the bot that checks the pace   src\foe.h      the players who try to break it
+   src\big.h      numbers of any size
    tools\assets.py renders every figure in Blender and packs assets\atlas.png and the letters:
       blender -b -P tools/assets.py -- [only name,name] [pack] [font]
    tools\fingerprints.py makes the fingerprints on all the clay, figures and panel alike.

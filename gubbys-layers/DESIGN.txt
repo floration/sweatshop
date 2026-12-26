@@ -38,14 +38,32 @@ ACTIVE TO IDLE
    move up to the newest thing. Offline progress counts, with a cap that upgrades raise.
 
 PACING (measured with src\bot.cpp, which plays well and never sleeps; people will be slower)
-   first gubby 1 s, first layer 1 min, first fire 4.5 min, first eat 27 min, second planet 8.5 h,
-   then 4 to 5.5 h a planet, ending 34 h. Longest time without anything new: 6 h, the last stretch.
+   first gubby 1 s, first layer 1 min, first fire 4.5 min, first eat 28 min, second planet 6.5 h,
+   then about 3.3 h a planet, ending 23 h (19 h at the short ticks of the open game).
+   Longest time without anything new: 1 h 15 min. Looking in only two minutes every hour: 39 h.
+
+WHAT THE HOSTILE PLAYERS TAUGHT (src\foe.h, run "foe 80" after every rule change)
+   Bites must count the digits of the pile, never a power of the pile. With a power, one patient
+   meal beats a thousand quick ones, or the other way round, and no price fits both.
+   Meals are at least 20 s apart, and firings by the pilot light 5 s. Without that the late game runs
+   at the speed of a tick. The gubby chain is worked out exactly for a tick of any length.
+   The dinner bell rings before the kiln empties the table, not after.
+   One Nibblet stays after every reset, so nobody is ever stuck at zero.
+   The kiln refuses to fire for less than a tenth of your pots.
+   Everything that can be bought for ever has an automatic buyer.
+   Still a trap on purpose: skipping shards, pots on the shelf, organs or helpers is very slow.
+
+THE BALL (after the ending)
+   dough = 10 ^ (1 + 0.02 * (digits of Home's best dig - 300)), and every dough is a x10 on all clay.
+   So each squash puts about one more ten on the tower: 1e5517, e8e105, ee1.6e104, 2F5, 2F6 ...
+   A string takes 60 s to dry, so a squash takes at least 6 minutes, however big the numbers get.
 
 RULES
    No reset without showing exactly what it takes and gives first.
    No waiting wall longer than 10 minutes in the first two hours.
    Everything that exists as a number also exists as a clay thing on screen.
-   Numbers past 1e308 need their own type (mantissa and exponent), from day one.
+   Amounts are kept as their logarithm, and that is a Big (src\big.h): a tower of up to 9 quintillion
+   tens with 15 digits on top. Counts (gubbies bought, levels) are Big too. Never use int or double.
 
 ART STYLES
    tools/styles.py renders the same scene in five kinds of clay to renders/:
