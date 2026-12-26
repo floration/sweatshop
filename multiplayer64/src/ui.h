@@ -104,6 +104,16 @@ struct Ui {
     static void mount(float x, float y, float w, float h, float a = 1) { Box b = { x, y, w, h, a }; g_mounts.push_back(b); }   // something that isn't text but belongs in the display next to it (rounds, bars)
     static float edge() { return tmax(3.0f, floorf(g_uiK * g_uiScale * 1.34f)) / g_uiScale; }   // how wide a frame is: a thin bezel, whole real pixels (4 at 1080p)
     void slope(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c) { tri(x0, y0, x1, y1, x2, y2, c); tri(x0, y0, x2, y2, x3, y3, c); }
+    void quadA(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col c, float a0, float a1, float a2, float a3) {   // four corners in order, an alpha each
+        UiV A = { x0, y0, c.r, c.g, c.b, a0 }, B = { x1, y1, c.r, c.g, c.b, a1 }, D = { x2, y2, c.r, c.g, c.b, a2 }, E = { x3, y3, c.r, c.g, c.b, a3 }; v->push_back(A); v->push_back(B); v->push_back(D); v->push_back(A); v->push_back(D); v->push_back(E); }
+    // One segment that isn't part of a letter (a round, a piece of a bar): it leans like the font, shows when it's off, and glows amber when it's on
+    void seg(float x, float y, float w, float h, bool on, Col c = BONE) {
+        bool was = amber; amber = false; const float L = h * .09f, k = (float)g_uiK; float lb = .40f + .46f * clampf(c.r * .3f + c.g * .59f + c.b * .11f, 0, 1); Col core = amberOf(C(lb, lb, lb, 1));   // a solid block looks brighter than a thin stroke, so it's lit less than the text
+        slope(x + L, y, x + w + L, y, x + w - L, y + h, x - L, y + h, matOf(on ? core : C(.215f, .185f, .160f, 1), MAT_SEGMENT));
+        if (on) { const float s = 3 * k, m = -.13f * tmin(1.0f, c.a); Col g = C(core.r, core.g * .78f, core.b * .45f); float X[4] = { x - s, x, x + w, x + w + s }, Y[4] = { y - s, y, y + h, y + h + s }, S[4] = { L, L, -L, -L };
+            for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) { if (i == 1 && j == 1) continue; auto a = [&](int p, int q) { return p > 0 && p < 3 && q > 0 && q < 3 ? m : 0.0f; }; quadA(X[i] + S[j], Y[j], X[i + 1] + S[j], Y[j], X[i + 1] + S[j + 1], Y[j + 1], X[i] + S[j + 1], Y[j + 1], g, a(i, j), a(i + 1, j), a(i + 1, j + 1), a(i, j + 1)); } }
+        amber = was; }
+    void bar(float x, float y, float w, float h, int n, float frac, Col c = BONE) { float p = w / n, gap = (float)g_uiK; int lit = (int)ceilf(clampf(frac, 0, 1) * n - .001f); for (int i = 0; i < n; i++) seg(x + i * p, y, p - gap, h, i < lit, c); }   // a gauge made of n segments
     void display(float x, float y, float w, float h, float a) {   // a panel meter: smoked glass at x y w h, set back in a black plastic frame that goes round the outside
         bool was = amber; amber = false; const float k = (float)g_uiK, E = edge(), r = 1.0f / g_uiScale, f = floorf(E * g_uiScale * .5f) * r, x1 = x + w, y1 = y + h; float X0 = x - E, Y0 = y - E, X1 = x1 + E, Y1 = y1 + E; auto pl = [&](float g) { return matOf(C(g, g * .98f, g * .96f, a), MAT_PLASTIC); };
         rect(X0 + f, Y0 + f, X1 - X0, Y1 - Y0, C(0, 0, 0, .38f * a));   // its shadow

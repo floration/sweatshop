@@ -201,7 +201,7 @@ PUNCHBOWL  wasd move, shift run, space dash the way you're pressing (on the grou
 HITBOX   wasd move, shift run, space jump, c crouch. Red wedges round the middle of the screen point at shots
          coming from where you aren't looking.
 BLACKOUT  wasd move, shift run, space jump, c crouch, left fire, right aim, r reload. The ticks in the corner are
-         your six rounds, amber while you reload.
+         your six rounds, blinking while you reload.
 CANOPY   wasd move, shift run, space jump, e grapple, space on the rope reels in and climbs onto the branch, left
          fire (hold to keep firing). The line under the crosshair is full when the next rocket's ready.
 CTF      as murk, plus: 1 / 2 (or q, wheel) the class's two weapons, G grenade, hold space jetpack

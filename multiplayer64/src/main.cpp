@@ -365,11 +365,11 @@ static void ctfHud(Ui& u, const Player& p, int k, float W, float H, bool alive) 
     }
     {   // health and kit, bottom left: bars and a number, no words
         float x = 14.0f * k, y = H - 40 * k, bw = 90.0f * k, hp = clampf(p.hp / tmax(1.0f, p.maxHp), 0, 1); Col hc = hp > .5f ? BONE : hp > .25f ? AMBER : LAMP; Ui::mount(x, y - k, bw, 20.0f * k);
-        u.rect(x, y, bw, 4.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * hp, 4.0f * k, hc); u.textf(x + bw + 5 * k, y - 1 * k, hc, k, 0, "%.0f", tmax(0.0f, p.hp)); y += 7 * k;
-        if (p.cls == CL_SCOUT || p.cls == CL_SOLDIER) { for (int g2 = 0; g2 < p.grens; g2++) u.rect(x + g2 * 6.0f * k, y, 4.0f * k, 4.0f * k, p.cls == CL_SCOUT ? C(.6f, .8f, 1, 1) : AMBER); y += 7 * k; }
-        if (p.cls == CL_SOLDIER) { u.rect(x, y, bw, 2.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * p.fuel, 2.0f * k, p.groundT > .45f || p.fuel >= 1 ? C(.55f, .85f, 1, 1) : AMBER); }
-        if (p.cls == CL_TANK) { u.rect(x, y, bw, 2.0f * k, fade(ASH, .3f)); u.rect(x, y, bw * clampf(1 - p.jetCd / 4, 0, 1), 2.0f * k, p.jetCd <= 0 ? BONE : fade(ASH, .7f)); float rl = clampf(1 - p.railT / WPN[W_RAIL].interval, 0, 1); if (rl < 1) { u.rect(cx - 12 * k, cy + 12 * k, 24.0f * k, 1.0f * k, fade(ASH, .3f)); u.rect(cx - 12 * k, cy + 12 * k, 24 * k * rl, 1.0f * k, BONE); } }
-        if (p.chargeT > 0) { u.rect(x, y + 4 * k, bw * clampf(p.chargeT / 10, 0, 1), 2.0f * k, fmodf(g_menuT, .3f) < .15f ? C(.6f, .8f, 1, 1) : GR); }
+        u.bar(x, y, bw, 5.0f * k, 18, hp > .25f || fmodf(g_menuT, .4f) < .25f ? hp : 0, hc); /* the last quarter blinks */ u.textf(x + bw + 5 * k, y - 1 * k, hc, k, 0, "%.0f", tmax(0.0f, p.hp)); y += 7 * k;
+        if (p.cls == CL_SCOUT || p.cls == CL_SOLDIER) { for (int g2 = 0; g2 < p.grens; g2++) u.seg(x + g2 * 6.0f * k, y, 4.0f * k, 4.0f * k, true); y += 7 * k; }
+        if (p.cls == CL_SOLDIER) u.bar(x, y, bw, 2.0f * k, 30, p.fuel, p.groundT > .45f || p.fuel >= 1 ? BONE : ASH);
+        if (p.cls == CL_TANK) { u.bar(x, y, bw, 2.0f * k, 30, 1 - p.jetCd / 4, p.jetCd <= 0 ? BONE : ASH); float rl = clampf(1 - p.railT / WPN[W_RAIL].interval, 0, 1); if (rl < 1) { u.rect(cx - 12 * k, cy + 12 * k, 24.0f * k, 1.0f * k, fade(ASH, .3f)); u.rect(cx - 12 * k, cy + 12 * k, 24 * k * rl, 1.0f * k, BONE); } }
+        if (p.chargeT > 0) { u.bar(x, y + 4 * k, bw, 2.0f * k, 30, p.chargeT / 10, fmodf(g_menuT, .3f) < .15f ? BONE : ASH); }
     }
 }
 static void hud(const Player& p, float scopeTan, bool spectating) {
@@ -419,7 +419,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                 float fb = 50.0f * k; u.rect(cx - fb / 2, cy + 20 * k, fb, (float)k, fade(ASH, .3f)); u.rect(cx - fb / 2, cy + 20 * k, fb * clampf(p.fuel, 0, 1), (float)k, p.fuel < .25f ? (fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .5f)) : C(.55f, .85f, 1, 1));   // the jetpack's fuel
                 float drop = p.pos.y - G.world.height(p.pos.x, p.pos.z); if (!p.grounded && drop < 6) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "lava");
             } else if (md == MODE_LOT) {
-                { int mg = WPN[W_MP5].mag; float ax = W - 14 * k, yy = H - 22 * k; Ui::mount(ax - mg * 3 * k, yy - 3 * k, mg * 3.0f * k, 7.0f * k); for (int i = 0; i < mg; i++) u.rect(ax - (i + 1) * 3 * k, yy - 3 * k, 2.0f * k, 7.0f * k, i < p.ammo[W_MP5] ? BONE : fade(ASH, .25f));   /* the magazine, a tick a round */
+                { int mg = WPN[W_MP5].mag; float ax = W - 14 * k, yy = H - 22 * k; Ui::mount(ax - mg * 3 * k, yy - 3 * k, mg * 3.0f * k, 7.0f * k); for (int i = 0; i < mg; i++) u.seg(ax - (i + 1) * 3 * k, yy - 3 * k, 2.0f * k, 7.0f * k, i < p.ammo[W_MP5]);   /* the magazine, a segment a round */
                   u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "SMG"); }
                 u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f fps", g_fps);
                 u.textf(14.0f * k, H - 34 * k, AMBER, 2 * k, 0, "%d", p.pts); u.textf(14.0f * k, H - 14 * k, fade(ASH, .8f), k, 0, "points");
@@ -433,9 +433,9 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
             } else if (md == MODE_JUNGLE) {
                 float rl = clampf(1 - (p.nextFire - G.now) / tmax(.05f, T(T_J_BOLT)), 0, 1), bw = 30.0f * k; u.rect(cx - bw / 2, cy + 14 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 14 * k, bw * rl, (float)k, rl >= 1 ? AMBER : BONE);
             } else if (md == MODE_CAGE) {   // nothing to read, just dodge
-            } else if (md == MODE_DARK) {   // six chambers and nothing else: amber while you're reloading
+            } else if (md == MODE_DARK) {   // six chambers and nothing else: they blink while you're reloading
                 Ui::mount(W - 14 * k - WPN[W_REVOLVER].mag * 6 * k, H - 25 * k, WPN[W_REVOLVER].mag * 6.0f * k - 3 * k, 8.0f * k);
-                for (int i = 0, mg = WPN[W_REVOLVER].mag; i < mg; i++) u.rect(W - 14 * k - (i + 1) * 6 * k, H - 25 * k, 3.0f * k, 8.0f * k, p.reloadT > 0 ? fade(AMBER, .5f) : i < p.ammo[W_REVOLVER] ? BONE : fade(ASH, .25f));
+                for (int i = 0, mg = WPN[W_REVOLVER].mag; i < mg; i++) u.seg(W - 14 * k - (i + 1) * 6 * k, H - 25 * k, 3.0f * k, 8.0f * k, p.reloadT > 0 ? fmodf(g_menuT, .3f) < .15f : i < p.ammo[W_REVOLVER]);
             } else if (md == MODE_FIST) {   // one thin line under the crosshair: full when the glove is home. Blocking puts brackets round the crosshair
                 float rl = p.fistS == 0 ? 1.0f : p.fistS == 1 ? 0.0f : clampf(1 - len(delta(p.fistP, G.eye(p))) / tmax(1.0f, T(T_B_REACH)), 0, 1), bw = 40.0f * k; u.rect(cx - bw / 2, cy + 16 * k, bw, 2.0f * k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 16 * k, bw * rl, 2.0f * k, rl >= 1 ? AMBER : BONE);
                 { float dl = clampf(1 - p.dashCd / tmax(.05f, G.fistCycle()), 0, 1); u.rect(cx - bw / 2, cy + 20 * k, bw, (float)k, fade(ASH, .3f)); u.rect(cx - bw / 2, cy + 20 * k, bw * dl, (float)k, dl >= 1 ? AMBER : BONE); }   // and a thinner one for the dash
@@ -447,7 +447,7 @@ static void hud(const Player& p, float scopeTan, bool spectating) {
                 if (!p.grounded && fabsf(p.pos.x - TRAIN_X) > TRAIN_HW + .05f) u.textf(cx, cy + 24 * k, fmodf(g_menuT, .4f) < .2f ? LAMP : fade(LAMP, .4f), k, 1, "over the side!");
             } else {
                 float x = 14.0f * k, yy = H - 22 * k; static const char* ST[3] = { "standing", "crouched", "prone" }; u.text(x, yy, p.skiing ? "skiing" : ST[p.stance], p.skiing ? BONE : ASH, k);
-                int mg = WPN[p.weapon].mag; float ax = W - 14 * k; Ui::mount(ax - mg * 5 * k, yy - 3 * k, mg * 5.0f * k, 10.0f * k); for (int i = 0; i < mg; i++) { bool full = i < p.ammo[p.weapon]; u.rect(ax - (i + 1) * 5 * k, yy - 3 * k, 3.0f * k, (p.weapon == W_RIFLE ? 10.0f : 7.0f) * k, full ? BONE : fade(ASH, .25f)); } u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "%s", WPN[p.weapon].name);
+                int mg = WPN[p.weapon].mag; float ax = W - 14 * k; Ui::mount(ax - mg * 5 * k, yy - 3 * k, mg * 5.0f * k, 10.0f * k); for (int i = 0; i < mg; i++) { bool full = i < p.ammo[p.weapon]; u.seg(ax - (i + 1) * 5 * k + k, yy - 3 * k, 3.0f * k, (p.weapon == W_RIFLE ? 10.0f : 7.0f) * k, full); } u.textf(ax, yy - 14 * k, p.reloadT > 0 ? AMBER : ASH, k, 2, p.reloadT > 0 ? "reloading" : "%s", WPN[p.weapon].name);
                 u.textf(cx, H - 22 * k, fade(ASH, .8f), k, 1, "%.0f u/s   %.0f fps", len(p.vel), g_fps);
             }
             if (md == MODE_MURK) { float tp = W * .5f; Ui::mount(tp - 88 * k, 21.0f * k, 176.0f * k, 8.0f * k); for (int d = -40; d <= 40; d++) { int b = ((int)floorf(p.yaw * 180 / PI + .5f) + d + 720) % 360; if (b % 15) continue; float xx = floorf(tp + d * 2.2f * k), fa = 1 - fabsf((float)d) / 42; static const char* N[8] = { "n","ne","e","se","s","sw","w","nw" }; if (b % 45 == 0) u.textf(xx, 22.0f * k, fade(BONE, fa * .8f), k, 1, "%s", N[b / 45]); else u.rect(xx, 24.0f * k, 1, 3.0f * k, fade(ASH, fa * .8f)); } }
