@@ -148,7 +148,9 @@ together, and he can turn around anywhere on that way. The numbers are in physic
 The camera is mounted on his back and rolls and pitches with him. The faster he goes, the wider the lens, the closer he is and
 the more exactly it lies the way he lies. In a fast track, from a little before full speed on, it hangs right behind and above him and looks 8 degrees
 farther down than he does: he sits at the bottom of the picture, cut off at the thighs, and what he is flying toward is in view over his helmet
-(tvHead, tvTilt, tvSize and tvLens in src\game.h). It swings upright again once the canopy is out.
+(tvHead, tvTilt and tvSize in src\game.h). The lens opens up with his speed across, slowly at first and more and more toward full speed: about
+76 degrees up and down when the track starts to carry, 90 flat out up high, and the last stretch to 103 only comes flat out close to the ground
+(lensFor and lensTick). It swings upright again once the canopy is out.
 It always rattles a little in freefall, more the faster the air goes by.
 The window in the corner is a camera drone (src\drone.h). It circles the exit point, hangs over the drop when you jump, dives after
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and

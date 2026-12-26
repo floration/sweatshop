@@ -677,7 +677,14 @@ struct Game {
     // the top of his helmet, the same way
     float headAt(float over, float back, float down, float lens) const { float d = sqrtf(over * over + back * back), a = atan2f(over, back) + down; return (over / back - (0.9f * sinf(tmin(a, PI * 0.5f)) + 0.22f) / d) / lens; }
     // 1 once he really tracks: a little before full speed across, or fast with the nose down. Then the camera is right behind him and he hangs low in the picture, so what is coming stays in view over his head
-    float trackView = 0, tvHead = 0.44f, tvTilt = 0.14f, tvSize = 2.15f, tvLens = 0.95f, tvOn = 1, tvLift = 0;      // helmet: 0 the middle of the picture, 1 its bottom. tilt: how much more it looks down than he does, radians. size: meters off times the lens. lift keeps him on the pictures from right behind, between two heights he would flicker
+    float trackView = 0, tvHead = 0.44f, tvTilt = 0.14f, tvSize = 1.74f, tvOn = 1, tvLift = 0;      // helmet: 0 the middle of the picture, 1 its bottom. tilt: how much more it looks down than he does, radians. size: meters behind him times the lens, so he stays as big when the lens opens up. lift keeps him on the pictures from right behind, between two heights he would flicker
+    // how wide the lens is. It starts out calm when he goes into the track and opens up slowly at first, then more and more as he gets faster (the power below), and the last and
+    // biggest part is only there for flying flat out right over the ground
+    float tvRush = 0, tvLow = 0;      // how fast he tracks and how close the ground is, both 0..1 and eased, so a bump in the ground or a trick doesn't make the lens pump
+    float lensFor(float rush, float low) const { return 0.20f * rush + 0.28f * rush * low; }
+    void lensTick(float dt) {
+        float p = clampf((len2d(vel) - 8) / 37, 0, 1), in = tmax(body.ease(), body.walk.w(K_BACK)), to = in * (0.8f * powf(p, 2.4f) + 0.2f * p * smooth(54, 68, len(vel))), near1 = jumpT > 5 ? 1 - smooth(10, 55, agl()) : 0;
+        tvRush = damp(tvRush, to, to > tvRush ? 2.5f : 1.5f, dt); tvLow = damp(tvLow, near1, near1 > tvLow ? 2.0f : 1.2f, dt); }
     float trackingFast() const { return tmax(body.ease(), body.walk.w(K_BACK)) * tmax(smooth(16, 36, len2d(vel)), smooth(58, 72, len(vel))); }
     void camera(float dt) {
         vec3 h = dirFrom(yaw, 0), up = V(0, 1, 0); vec3 want, look; float spd = len(vel); float fovT = 0.75f;
@@ -696,15 +703,15 @@ struct Game {
                 rideF = norm(Body::turned(rideF, e, ca, sa)); rideU = Body::turned(rideU, e, ca, sa); rideU = norm(rideU - rideF * dot(rideU, rideF)); }
             float down = clampf(atan2f(-vel.y, tmax(dot(vel, h), 0.0f)), 0.55f, 1.17f), nose = asinf(clampf(rideF.y, -1, 1));
             down = lerpf(down, lerpf(0.12f, 0, fast), loose1 ? 0.75f : tmax(body.ease(), body.walk.w(K_BACK) * 0.8f));      // in a track it looks along his body, a little under his nose while he is slow, right along it at full speed
-            trackView = damp(trackView, tk.on ? 0 : trackingFast() * tvOn, 3, dt); down += tvTilt * trackView;
+            tvLift = 0; trackView = damp(trackView, tk.on ? 0 : trackingFast() * tvOn, 3, dt); down += tvTilt * trackView;
             rideDown = damp(rideDown, clampf(down, 0.0f, tmax(1.53f + nose, 0.0f)), lerpf(6, 11, fast), dt);      // with his nose far down it looks along him instead of under him
             float c = cosf(rideDown), s = sinf(rideDown); vec3 f = rideF * c - rideU * s, u = rideF * s + rideU * c;
-            fovT = lerpf(0.72f, 1.02f, fast) + 0.10f * kick + 0.12f * body.swoop; float back = lerpf(3.2f, 1.6f, fast), over = 0.95f, lo = 0.2f, hi = 1.6f;
+            if (jumpT < 0.1f) tvRush = tvLow = 0; lensTick(dt); fovT = tmin(lerpf(0.72f, 0.80f, fast) + lensFor(tvRush, tvLow) + 0.10f * kick + 0.12f * body.swoop, 1.36f); float back = lerpf(3.2f, 1.6f, fast), over = 0.95f, lo = 0.2f, hi = 1.6f;
             for (int i = 0; i < 12; i++) { over = (lo + hi) * 0.5f; if (feetAt(over, back, rideDown, ty) < 0.93f) lo = over; else hi = over; }      // as high over him as puts his feet just inside the bottom of the picture
             over = lerpf(0.95f, over, fast);
             if (trackView > 0.001f) {   // how high and how far off puts his helmet where it should be, at the size he should have
-                float b1 = 1.6f, o1 = 1; for (int k = 0; k < 6; k++) { lo = 0.2f; hi = 4; for (int i = 0; i < 12; i++) { o1 = (lo + hi) * 0.5f; if (headAt(o1, b1, rideDown, ty) < tvHead) lo = o1; else hi = o1; } b1 *= tvSize / (ty * sqrtf(o1 * o1 + b1 * b1)); }
-                fovT = lerpf(fovT, tvLens + 0.07f * smooth(55, 80, spd) + 0.10f * kick + 0.12f * body.swoop, trackView); back = lerpf(back, b1, trackView); over = lerpf(over, o1, trackView); }
+                float b1 = 1.6f, o1 = 1; for (int k = 0; k < 6; k++) { lo = 0.2f; hi = 4; for (int i = 0; i < 12; i++) { o1 = (lo + hi) * 0.5f; if (headAt(o1, b1, rideDown, ty) < tvHead) lo = o1; else hi = o1; } b1 = tvSize / ty; }
+                tvLift = tmax(0.0f, atan2f(o1, b1) + rideDown - 0.60f) * trackView; back = lerpf(back, b1, trackView); over = lerpf(over, o1, trackView); }
             want = f * -back + u * over; look = want + f * 20; camUp = u; }
         else if (ph == P_CANOPY) { float ok = smooth(0, 1, open); want = mix(-h * 9 + up * 8, -h * 15 + up * 9, ok); look = mix(h * 3 - up * 15, h * 28 - up * 10, ok); }
         else { float a = phT * 0.25f + yaw + 2.4f; want = V(cosf(a) * 11, 4.5f, sinf(a) * 11); look = V(0, 1, 0); }
@@ -739,7 +746,7 @@ struct Game {
             auto card = [&](std::vector<Vtx>& out, vec3 eye, vec3 u, float px) { px /= tmax(len(eye - pos), 1.0f);
                 if (onSprite()) drawDiverSprite(out, pos + V(0, ph == P_CANOPY ? 1.1f * smooth(0.3f, 1.1f, phT) : 0.0f, 0), body.F, body.U, divePic(), eye, u, px, 0, tvLift);
                 else if (ph == P_LEDGE) { int n = (int)(exPose + 0.5f); vec3 F, U, c = sprStand(n, toes(), dirFrom(yaw, 0), F, U); drawDiverSprite(out, c, F, U, SPR_MOVE + n, eye, u, px); } };      // on the edge he stands on his feet
-            tvLift = 0.17f * trackView; card(fd.spr, camPos, cU, H / (2 * ty)); tvLift = 0;
+            if (ph != P_FREE) tvLift = 0; card(fd.spr, camPos, cU, H / (2 * ty)); tvLift = 0;
             if (ph != P_RESULTS) {   // the drone and its window. On the edge and early under the canopy it sits higher, over the lines of text
                 drone.tick(world, ph == P_LEDGE ? 0 : ph == P_FREE ? 1 : ph == P_CANOPY ? 2 : 3, pos, vel, yaw, body.pitch, jumpT, menu == MN_NONE ? dt : 0);
                 pipUp = damp(pipUp, ph == P_LEDGE || (ph == P_FREE && jumpT < 6) || (ph == P_CANOPY && phT < 6) ? 1.0f : 0.0f, 5, dt); fd.pip = set.drone; fd.pw = 116; fd.ph = 74; fd.px = 8; fd.py = (int)floorf(H - 82 - 44 * pipUp + 0.5f);
