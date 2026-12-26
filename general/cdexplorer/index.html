@@ -82,6 +82,17 @@ body.side #notekey { right: calc(var(--side) + 12px); top: 104px; }
 .note { border-left: 5px solid var(--v); background: #0e0e0e; padding: 8px 12px; margin: 0 0 12px; max-width: 640px; }
 .note b { color: var(--v); } .note span { color: var(--dim); margin-left: 6px; }
 #panel .note p { margin: 4px 0 0; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; }
+.counts button { display: flex; align-items: center; padding: 3px 8px; }
+.trail { display: flex; align-items: center; gap: 6px; margin: 0 40px 12px 0; color: var(--dim); }
+.trail button { padding: 3px 10px; color: var(--text); }
+.trail button:hover { color: #161616; }
+#panel .noted li button { display: block; padding: 6px 8px; margin-bottom: 4px; background: #0e0e0e; }
+#panel .noted li button em { float: right; margin-left: 8px; }
+#panel .noted li button span { display: block; max-width: none; margin-top: 2px; color: #c4c4c4; }
+#panel .noted li button.was { background: #3a3a3a; }
+#panel .noted li button:hover { background: var(--diesel); }
+#panel .noted li button:hover span { color: #161616; }
 .org { display: flex; height: 12px; margin: 12px 0 6px; }
 .org i:first-child { background: #8fb4e8; } .org i:last-child { background: #ffcc26; }
 #panel .orgt { max-width: none; display: flex; justify-content: space-between; margin: 0 0 2px; }
@@ -645,6 +656,32 @@ function ownersOf(f) {
   return owners.get(f);
 }
 const srcPath = (f) => (D.files[f][0].endsWith('.lua') ? 'base/' : 'source/') + D.files[f][0];
+// The boxes with one verdict: listV is the list open in the panel, trail the list a box was reached from.
+let listV = -1, trail = null;
+const countText = (c, v) => c.toLocaleString('en-US') + ' ' + VERDICT[v].toLowerCase() + (v === 3 && c !== 1 ? 's' : '');
+function noted(root, v) {
+  const res = [], visit = (i) => { if (N[i].e.t && N[i].e.t[0] === v) res.push(i); N[i].kids.forEach(visit); };
+  visit(root);
+  return res;
+}
+function notedHtml(root, v) {
+  // One heading per file. A note on a whole file or group goes under its own name.
+  let h = '', last = -1;
+  for (const i of noted(root, v)) {
+    const n = N[i], box = n.k >= FUNC ? n.p : i;
+    if (box !== last) {
+      const path = []; for (let k = box; k >= 0 && k !== root; k = N[k].p) path.unshift(N[k].n);
+      h += (last < 0 ? '' : '</ul>') + '<h2>' + esc(path.join(' / ') || N[root].n) + '</h2><ul class="noted">'; last = box;
+    }
+    h += '<li><button data-go="' + i + '" data-listed style="--c:' + VC[v] + '"><b>' + esc(n.n) + '</b><em>' + (n.k === UNIT && n.e.lib ? 'library' : n.k === UNIT && n.e.asset ? 'folder' : KINDWORD[n.k].toLowerCase()) + '</em><span>' + esc(n.e.t[1]) + '</span></button></li>';
+  }
+  return h + '</ul>';
+}
+function openList(v, at) {
+  listV = v; panel();
+  const b = at === undefined ? null : $('panel').querySelector('[data-listed][data-go="' + at + '"]');
+  if (b) { b.classList.add('was'); b.scrollIntoView({ block: 'center' }); }
+}
 function panel() {
   const el = $('panel');
   document.body.classList.toggle('side', sel >= 0);
@@ -652,12 +689,18 @@ function panel() {
   if (sel < 0) { el.hidden = true; fitSide(); return; }
   const n = N[sel], [out, inn] = relations(n);
   const kindWord = n.k === UNIT ? (n.e.lib ? 'Library' : n.e.asset ? 'Folder' : 'File') : n.k === TYPE && n.e.sub ? n.e.sub[0].toUpperCase() + n.e.sub.slice(1) : KINDWORD[n.k];
-  let h = '<button class="close" data-close aria-label="Close">X</button><div class="kind">' + kindWord + (n.p >= 0 ? ' in ' + esc(chain(sel)) : '') + '</div>';
+  let h = '<button class="close" data-close aria-label="Close">X</button>';
+  if (trail) {
+    const all = noted(trail.root, trail.v), at = all.indexOf(sel);
+    h += '<div class="trail"><button data-back>Back to the list</button>' + (at + 1 < all.length ? '<button data-go="' + all[at + 1] + '" data-listed>Next</button>' : '') + '<span>' + (at + 1) + ' of ' + countText(all.length, trail.v) + '</span></div>';
+  }
+  h += '<div class="kind">' + kindWord + (n.p >= 0 ? ' in ' + esc(chain(sel)) : '') + '</div>';
   h += '<h1' + (n.n.length > 20 ? ' class="long"' : '') + ' style="--c:' + n.c + '">' + esc(n.n) + '</h1>';
   if (n.d) h += '<p>' + esc(n.d) + '</p>';
   const note = noteOf(n);
   if (note) h += '<div class="note" style="--v:' + VC[note[0]] + '"><b>' + VERDICT[note[0]] + '</b> <span>' + (n.e.t ? 'Claude\'s note' : 'Claude\'s note on the folder') + '</span><p>' + esc(note[1]) + '</p></div>';
-  if (n.kids.length) h += '<p class="where">' + [3, 2, 1, 0].filter((k) => n.v[k]).map((k) => '<i class="dot" style="background:' + VC[k] + '"></i>' + n.v[k] + ' ' + VERDICT[k].toLowerCase()).join(' &nbsp; ') + '</p>';
+  if (n.kids.length) h += '<div class="counts">' + [3, 2, 1, 0].filter((k) => n.v[k]).map((k) => '<button data-list="' + k + '" aria-pressed="' + (k === listV) + '" title="' + (k === listV ? 'Close the list' : 'List them') + '"><i class="dot" style="background:' + VC[k] + '"></i>' + countText(n.v[k], k) + '</button>').join('') + '</div>';
+  if (listV >= 0) { fitSide(); el.innerHTML = h + notedHtml(sel, listV); el.hidden = false; el.scrollTop = 0; return; }
   if (n.f >= 0) h += '<p class="where"><a target="_blank" rel="noopener" href="' + REPO + srcPath(n.f) + '#L' + (n.a + 1) + '-L' + (n.b + 1) + '">' + esc(D.files[n.f][0]) + ', line ' + (n.a + 1) + '</a></p>';
   if (n.e.files) h += '<p class="where">' + n.e.files.map((f) => '<a target="_blank" rel="noopener" href="' + REPO + srcPath(f) + '">' + esc(D.files[f][0]) + '</a> ' + D.files[f][1].toLocaleString('en-US') + ' lines').join('<br>') + '</p>';
   if (n.k === ASSET) h += '<p class="where">' + n.e.paths.map((p) => 'base/' + esc(p)).join('<br>') + '<br>' + bytes(n.e.size) + '</p>';
@@ -691,14 +734,23 @@ grip.addEventListener('pointerdown', (e) => { if (e.isTrusted) grip.setPointerCa
 grip.addEventListener('pointermove', (e) => { if (e.buttons) { dragW = innerWidth - e.clientX; fitSide(); dirty = true; crumbKey = ''; } });
 grip.addEventListener('dblclick', () => { dragW = 0; fitSide(); dirty = true; crumbKey = ''; });
 function select(i, move, now) {
-  sel = i; hover = -1; focusKey = ''; panel(); dirty = true; crumbKey = '';
+  sel = i; hover = -1; focusKey = ''; listV = -1;
+  if (trail && !(i >= 0 && inside(i, trail.root) && N[i].e.t && N[i].e.t[0] === trail.v)) trail = null;
+  panel(); dirty = true; crumbKey = '';
   if (move && i >= 0) go(viewOf(N[i]), now);
   if (!shot) history.replaceState(null, '', i >= 0 ? '#' + encodeURI(N[i].id) : location.pathname + location.search);
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-go],[data-fly],[data-close],[data-more]');
+  const t = e.target.closest('[data-go],[data-fly],[data-close],[data-more],[data-list],[data-back]');
   if (!t) return;
-  if (t.dataset.go !== undefined) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); select(+t.dataset.go, true); }
+  if (t.dataset.go !== undefined) {
+    if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (t.dataset.listed !== undefined && listV >= 0) trail = { root: sel, v: listV };
+    select(+t.dataset.go, true);
+  }
+  else if (t.dataset.list !== undefined) { trail = null; openList(+t.dataset.list === listV ? -1 : +t.dataset.list); }
+  else if (t.dataset.back !== undefined) { const { root, v } = trail, at = sel; trail = null; select(root, false); openList(v, at); }
   else if (t.dataset.fly !== undefined) go(viewOf(N[+t.dataset.fly], true));
   else if (t.dataset.close !== undefined) select(-1);
   else { t.previousElementSibling.hidden = false; t.remove(); }
@@ -846,6 +898,8 @@ if (h0.startsWith('shot=')) {
   if (shot.get('org')) $('orgbtn').click();
   if (shot.get('notes')) $('notebtn').click();
   if (shot.get('only')) $('notekey').querySelector('[data-v="' + shot.get('only') + '"]').click();
+  if (shot.get('list')) $('panel').querySelector('[data-list="' + shot.get('list') + '"]').click();
+  if (shot.get('pick')) { $('panel').querySelectorAll('.noted [data-go]')[+shot.get('pick')].click(); go(viewOf(N[sel]), true); }
   if (shot.get('pop')) popups(shot.get('pop'));
 } else if (ids.has(h0)) select(ids.get(h0), true, true);
 
@@ -889,6 +943,21 @@ if (h0 === 'selftest') {
     for (const v of [homeView(), ...N.filter((n) => n.k <= SUB || n.i % 41 === 0).map((n) => viewOf(n))]) { go(v, true); draw(0); }
     $('notekey').querySelector('[data-v="3"]').click(); draw(0); ok(only === 3, 'only problems');
     const was = sel; $('notekey').querySelector('[data-v="next"]').click(); ok(sel !== was && N[sel].e.t[0] === 3, 'next problem'); if (fly) stepFly(fly.t0 + 1e5); draw(0);
+    // The counts in the panel open a list, the list leads to the box, and there is a way back.
+    const P = (q) => $('panel').querySelector(q);
+    for (const n of N) if (n.kids.length && (n.k <= SUB || n.i % 19 === 0)) for (let v = 0; v < 4; v++) if (n.v[v]) {
+      select(n.i, false); P('[data-list="' + v + '"]').click();
+      const L = [...$('panel').querySelectorAll('.noted [data-go]')];
+      ok(L.length === n.v[v] && L.every((b) => N[b.dataset.go].e.t[0] === v && inside(+b.dataset.go, n.i)), 'list ' + v + ' of ' + n.id);
+      ok($('panel').scrollWidth <= $('panel').clientWidth, 'list too wide: ' + n.id);
+    }
+    const gm = N.find((n) => n.k === MOD && n.e.id === 'game'); select(gm.i, false); P('[data-list="3"]').click();
+    const L3 = noted(gm.i, 3); $('panel').querySelectorAll('.noted [data-go]')[1].click(); ok(sel === L3[1] && P('[data-back]') && listV < 0, 'going to a listed box');
+    if (fly) stepFly(fly.t0 + 1e5); ok(Math.abs(cam.s - viewOf(N[sel]).s) < 1e-6, 'arriving at a listed box');
+    P('.trail [data-go]').click(); ok(sel === L3[2], 'next in the list');
+    P('[data-back]').click(); ok(sel === gm.i && listV === 3 && P('.was').dataset.go === String(L3[2]), 'back to the list');
+    P('[data-list="3"]').click(); ok(listV < 0 && !P('.noted'), 'closing the list');
+    P('[data-list="3"]').click(); P('.noted [data-go]').click(); select(srv.i, false); ok(!trail && !P('.trail'), 'leaving the list');
     $('notebtn').click(); ok(!byNote && only === -1 && $('notekey').hidden, 'notes view off');
     $('tourbtn').click(); ok(!$('tours').hidden, 'tour list'); $('tours').querySelector('[data-tour="2"]').click(); ok(tour && N[sel].n === 'KeyEvent', 'tour start');
     $('tour').querySelector('[data-t="1"]').click(); ok(tour.at === 1, 'tour next'); $('tour').querySelector('[data-t="0"]').click(); ok(!tour, 'leaving a tour');

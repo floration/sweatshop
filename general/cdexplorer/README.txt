@@ -40,6 +40,8 @@ CLAUDE'S NOTES
   is, with a verdict: good, fine, questionable or problem. It is in the side panel of each box.
   The "Claude's notes" button colors the map by verdict and writes the notes into the boxes.
   Click a verdict in the list to see only those, then "Go to the next one" to walk them.
+  The counts in the side panel ("13 problems") are buttons: click one to list those boxes with
+  their notes, click a box in the list to go there, then "Next" or "Back to the list".
   Single asset files show the note on their folder.
   The notes come from reading the code, not from running it. They are opinions, and some may be
   wrong. They live in notes\ as plain text, see notes\README.md. The build stops if one names

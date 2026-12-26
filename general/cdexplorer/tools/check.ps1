@@ -43,6 +43,9 @@ $shots = @(
   @('notes_file', '1600,1000', 'shot=gameshared/gs_pmove&sel=1&notes=1'),
   @('notes_func', '1600,1000', 'shot=game/g_combat.cpp:G_Damage&sel=1&notes=1'),
   @('notes_bad', '1600,1000', 'shot=a_loadout&notes=1&only=3'),
+  @('list', '1600,1000', 'shot=game&sel=1&list=3'),
+  @('list_pick', '1600,1000', 'shot=game&sel=1&list=3&pick=1'),
+  @('list_phone', '520,900', 'shot=game&sel=1&list=3'),
   @('notes_phone', '520,900', 'shot=client/cl_main&sel=1&notes=1')
 )
 foreach ($s in $shots) {

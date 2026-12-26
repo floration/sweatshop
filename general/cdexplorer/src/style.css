@@ -76,6 +76,17 @@ body.side #notekey { right: calc(var(--side) + 12px); top: 104px; }
 .note { border-left: 5px solid var(--v); background: #0e0e0e; padding: 8px 12px; margin: 0 0 12px; max-width: 640px; }
 .note b { color: var(--v); } .note span { color: var(--dim); margin-left: 6px; }
 #panel .note p { margin: 4px 0 0; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; }
+.counts button { display: flex; align-items: center; padding: 3px 8px; }
+.trail { display: flex; align-items: center; gap: 6px; margin: 0 40px 12px 0; color: var(--dim); }
+.trail button { padding: 3px 10px; color: var(--text); }
+.trail button:hover { color: #161616; }
+#panel .noted li button { display: block; padding: 6px 8px; margin-bottom: 4px; background: #0e0e0e; }
+#panel .noted li button em { float: right; margin-left: 8px; }
+#panel .noted li button span { display: block; max-width: none; margin-top: 2px; color: #c4c4c4; }
+#panel .noted li button.was { background: #3a3a3a; }
+#panel .noted li button:hover { background: var(--diesel); }
+#panel .noted li button:hover span { color: #161616; }
 .org { display: flex; height: 12px; margin: 12px 0 6px; }
 .org i:first-child { background: #8fb4e8; } .org i:last-child { background: #ffcc26; }
 #panel .orgt { max-width: none; display: flex; justify-content: space-between; margin: 0 0 2px; }
