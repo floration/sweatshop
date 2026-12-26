@@ -8,6 +8,12 @@ if not exist src\vp8_tables.inc powershell -NoProfile -ExecutionPolicy Bypass -F
 rem Developer self test: only when obj\autotest exists (obj\ is never committed). See tests\test.cpp
 set "PARTS="
 if exist obj\autotest set /p PARTS=<obj\autotest
+rem the word icons only draws the icon candidates into icons\
+if not defined PARTS goto start
+if "%PARTS:icons=%"=="%PARTS%" goto start
+"%ProgramFiles%\Blender Foundation\Blender 5.3\5.3\python\bin\python.exe" -I tools\icons.py
+exit /b
+:start
 rem a running copy keeps its exe locked, but Windows still lets it be renamed
 for %%f in (ggimage ggimage_prebuilt) do (
   if exist %%f.exe move /y %%f.exe obj\%%f.old.exe >nul 2>nul
