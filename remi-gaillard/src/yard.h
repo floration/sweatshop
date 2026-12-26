@@ -16,7 +16,7 @@ static void box(Mesh& o, vec3 c, const vec3* ax, vec3 h, vec3 col, int m = M_FLA
 }
 static void axesFor(vec3 up, vec3* ax) { ax[1] = up; ax[0] = norm(cross(fabsf(up.y) < 0.9f ? V(0, 1, 0) : V(0, 0, 1), up)); ax[2] = cross(ax[0], up); }
 // a cylinder or a cone between two points
-static void tube(Mesh& o, vec3 a, vec3 b, float ra, float rb, vec3 col, int seg = 8, int m = M_FLAT, bool caps = true) {
+static void tube(Mesh& o, vec3 a, vec3 b, float ra, float rb, vec3 col, int seg = 8, int m = M_FLAT, bool caps = true) { seg *= 3;
     vec3 ax[3]; axesFor(norm(b - a), ax); float L = len(b - a), slope = (ra - rb) / tmax(L, 1e-4f); vec3 p[2], q[2];
     for (int i = 0; i <= seg; i++) { float t = i * 2 * PI / seg; vec3 d = ax[0] * cosf(t) + ax[2] * sinf(t), n = norm(d + ax[1] * slope); p[1] = a + d * ra; q[1] = b + d * rb;
         if (i) { static vec3 pn; float t0 = (i - 1) * 2 * PI / seg; pn = norm(ax[0] * cosf(t0) + ax[2] * sinf(t0) + ax[1] * slope); Vtx A = vtx(p[0], V(0, 0, 0), col, m, pn), B = vtx(p[1], V(1, 0, 0), col, m, n), C = vtx(q[1], V(1, 1, 0), col, m, n), E = vtx(q[0], V(0, 1, 0), col, m, pn);
@@ -28,6 +28,29 @@ static void tube(Mesh& o, vec3 a, vec3 b, float ra, float rb, vec3 col, int seg 
 template<class AT, class NR> static void sphere(Mesh& o, AT at, NR nrm, vec3 col, int m, int seg = 14, int rows = 9) {
     auto P = [&](int i, int j) { float a = i * 2 * PI / seg, e = j * PI / rows; vec3 d = V(sinf(e) * cosf(a), cosf(e), sinf(e) * sinf(a)); return vtx(at(d), d, col, m, nrm(d)); };
     for (int j = 0; j < rows; j++) for (int i = 0; i < seg; i++) { Vtx a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); if (j) { o.push_back(a); o.push_back(b); o.push_back(c); } if (j < rows - 1) { o.push_back(a); o.push_back(c); o.push_back(d); } }
+}
+
+// one card of foliage: a square of leaves (leaf.glsl cuts them out), lit with the normal n of the whole crown
+static void leafCard(Mesh& o, vec3 p, vec3 face, vec3 n, float s, vec3 col, u32& r) {
+    vec3 ax[3]; axesFor(face, ax); float a = rnd01(r) * 2 * PI, w = rnd01(r); vec3 x = (ax[0] * cosf(a) + ax[2] * sinf(a)) * s, y = (ax[2] * cosf(a) - ax[0] * sinf(a)) * s; const float K[6][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 } }; for (auto& k : K) o.push_back(vtx(p + x * k[0] + y * k[1], V(k[0], k[1], w), col, M_LEAF, n));
+}
+static vec3 rndDir(u32& r) { float y = rnd01(r) * 2 - 1, a = rnd01(r) * 2 * PI, q = sqrtf(tmax(0.0f, 1 - y * y)); return V(q * cosf(a), y, q * sinf(a)); }
+// a round clump of foliage: dark inside, cards all over it
+static void leaves(Mesh& o, vec3 c, float r, int seed, float dark = 1, float card = 0) {
+    float k = hashf(seed, 5, 9); vec3 col = mix(V(0.27f, 0.47f, 0.16f), V(0.52f, 0.63f, 0.22f), k * k) * dark; if (card <= 0) card = clampf(r * 0.13f, 0.12f, 0.30f); sphere(o, [&](vec3 d) { return c + d * (r * 0.60f); }, [](vec3 d) { return d; }, col * 0.55f, M_SHADE, 16, 10);
+    u32 s = 977u + (u32)seed * 7919u; for (int i = 0; i < 8; i++) rnd32(s); int n = (int)(4 * PI * r * r / (4 * card * card) * 2.7f); for (int i = 0; i < n; i++) { vec3 d = rndDir(s), t = rndDir(s); float in = rnd01(s); leafCard(o, c + d * (r * (0.66f + 0.38f * in)), norm(d + t * 0.75f), norm(d + V(0, 0.15f, 0)), card, col * (0.62f + 0.42f * in), s); }      // the deeper in the darker
+}
+// a clipped hedge
+static void hedge(Mesh& o, vec3 c, const vec3* ax, vec3 h, vec3 col) {
+    box(o, c, ax, h - V(0.12f, 0.12f, 0.12f), col * 0.55f, M_SHADE); const float hh[3] = { h.x, h.y, h.z }, card = 0.13f; u32 s = 4177u + (u32)(fabsf(c.x) * 31 + fabsf(c.z) * 57);
+    for (int k = 0; k < 3; k++) for (int g = -1; g <= 1; g += 2) { if (k == 1 && g < 0) continue; int a = k == 0 ? 2 : 0, b = k == 1 ? 2 : 1; vec3 n = ax[k] * (float)g; int N = (int)(4 * hh[a] * hh[b] / (4 * card * card) * 3.2f);
+        for (int i = 0; i < N; i++) { vec3 p = c + n * (hh[k] - 0.05f + 0.06f * rnd01(s)) + ax[a] * (hh[a] * (rnd01(s) * 2 - 1)) + ax[b] * (hh[b] * (rnd01(s) * 2 - 1)), t = rndDir(s); leafCard(o, p, norm(n + t * 0.8f), norm(n + t * 0.35f + V(0, 0.3f, 0)), card, col, s); } }
+}
+// a smooth skin over rings of points, seg to a ring. uv: once round, once along
+static void skin(Mesh& o, const std::vector<vec3>& p, int seg, vec3 col, int m) {
+    int R = (int)p.size() / seg; auto at = [&](int j, int i) { return p[tmax(0, tmin(R - 1, j)) * seg + (i % seg + seg) % seg]; }; std::vector<Vtx> v;
+    for (int j = 0; j < R; j++) { vec3 mid = V(0, 0, 0); for (int k = 0; k < seg; k++) mid += at(j, k) * (1.0f / seg); for (int i = 0; i <= seg; i++) { vec3 n = norm(cross(at(j + 1, i) - at(j - 1, i), at(j, i + 1) - at(j, i - 1))); if (dot(n, at(j, i) - mid) < 0) n = -n; v.push_back(vtx(at(j, i), V(i / (float)seg, j / (float)(R - 1), 0), col, m, n)); } }
+    for (int j = 0; j + 1 < R; j++) for (int i = 0; i < seg; i++) { int a = j * (seg + 1) + i, d = a + seg + 1; o.push_back(v[a]); o.push_back(v[a + 1]); o.push_back(v[d + 1]); o.push_back(v[a]); o.push_back(v[d + 1]); o.push_back(v[d]); }
 }
 
 // ------------------------------------------------------------------ the ground
@@ -71,21 +94,16 @@ struct Yard {
         addBox(W, V(-52, 1.5f, 47), V(7, 1.5f, 0.3f), SF_CONCRETE, brick, M_BRICK, 2); addBox(W, V(-62, 1, 42), V(0.2f, 1, 3), SF_WOOD, V(0.70f, 0.50f, 0.30f), M_PLANKS, 2, 0, 0.6f);
         for (int i = 1; i < NPADS; i++) { const Patch& p = PADS[i]; addBox(W, V(66.4f, 0.75f, (p.z0 + p.z1) * 0.5f), V(0.2f, 0.75f, 4), p.surf, V(p.r, p.g, p.b) * 0.9f, i == 1 ? M_SPECK : p.surf == SF_WOOD ? M_PLANKS : M_FLAT, 2); }
     }
-    static void shapes(const Phys& W, Mesh& o) { for (const Shape& s : W.shapes) { if (s.mat < 0) continue; vec3 c = V(s.col[0], s.col[1], s.col[2]); vec3 ax[3] = { F(s.ax[0]), F(s.ax[1]), F(s.ax[2]) }; if (s.type == SH_BOX) box(o, F(s.c), ax, F(s.h), c, s.mat, s.uv); else { vec3 h = ax[1] * (float)s.h.y; tube(o, F(s.c) - h, F(s.c) + h, (float)s.r, (float)s.r, c, 8); } } }
+    static void shapes(const Phys& W, Mesh& o) { for (const Shape& s : W.shapes) { if (s.mat < 0) continue; vec3 c = V(s.col[0], s.col[1], s.col[2]); vec3 ax[3] = { F(s.ax[0]), F(s.ax[1]), F(s.ax[2]) }; if (s.mat == M_LEAF) hedge(o, F(s.c), ax, F(s.h), c); else if (s.type == SH_BOX) box(o, F(s.c), ax, F(s.h), c, s.mat, s.uv); else { vec3 h = ax[1] * (float)s.h.y; tube(o, F(s.c) - h, F(s.c) + h, (float)s.r, (float)s.r, c, 8); } } }
     static void mesh(const Phys& W, Mesh& o) {
-        for (int z = (int)-YARD_Z; z < (int)YARD_Z; z += 2) for (int x = (int)-YARD_X; x < (int)YARD_X; x += 2) { int i = padAt(x + 1, z + 1); vec3 c = i < 0 ? V(0.42f, 0.42f, 0.44f) : V(PADS[i].r, PADS[i].g, PADS[i].b); int m = i < 0 ? M_SPECK : PADS[i].surf == SF_GRASS ? M_PITCH : PADS[i].surf == SF_WOOD ? M_PLANKS : PADS[i].surf == SF_RUBBER ? M_CHECK : PADS[i].surf == SF_ICE ? M_FLAT : M_SPECK;
+        for (int z = (int)-YARD_Z; z < (int)YARD_Z; z += 2) for (int x = (int)-YARD_X; x < (int)YARD_X; x += 2) { int i = padAt(x + 1, z + 1); vec3 c = i < 0 ? V(0.42f, 0.42f, 0.44f) : V(PADS[i].r, PADS[i].g, PADS[i].b); int m = i < 0 ? M_SPECK : PADS[i].surf == SF_GRASS ? M_PITCH : PADS[i].surf == SF_WOOD ? M_PLANKS : PADS[i].surf == SF_RUBBER ? M_CHECK : PADS[i].surf == SF_ICE ? M_ICE : M_SPECK;
             float X = (float)x, Z = (float)z; Vtx q[4]; const int e[4][2] = { { 0, 0 }, { 2, 0 }, { 2, 2 }, { 0, 2 } }; for (int k = 0; k < 4; k++) q[k] = vtx(V(X + e[k][0], 0, Z + e[k][1]), V(X + e[k][0], Z + e[k][1], 0), c, m, V(0, 1, 0)); o.push_back(q[0]); o.push_back(q[1]); o.push_back(q[2]); o.push_back(q[0]); o.push_back(q[2]); o.push_back(q[3]); }
         shapes(W, o);
         // big plain things behind the wall, so there is something to steer by
-        const vec3 X[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }; for (int z = -400; z < 400; z += 20) for (int x = -410; x < 410; x += 20) { if (x >= -70 && x < 70 && z >= -60 && z < 60) continue; float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), V(0.50f, 0.55f, 0.36f), M_FLAT); }      // in tiles and never under the yard: snapping bends a huge one right up through the grass
+        const vec3 X[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }; for (int z = -400; z < 400; z += 20) for (int x = -410; x < 410; x += 20) { if (x >= -70 && x < 70 && z >= -60 && z < 60) continue; float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), V(0.50f, 0.55f, 0.36f), M_LAWN); }
         u32 r = 77; for (int i = 0; i < 46; i++) { float a = i * 2 * PI / 46 + rnd01(r) * 0.1f, d = 105 + rnd01(r) * 60; vec3 p = V(cosf(a) * d * 1.1f, 0, sinf(a) * d); float k = rnd01(r); int t = (int)(rnd01(r) * 4);
-            if (t == 0) tube(o, p, p + V(0, 14 + k * 20, 0), 6 + k * 6, 0, V(0.36f, 0.50f + k * 0.1f, 0.30f), 6); else if (t == 1) { float R = 5 + k * 6; vec3 q = p + V(0, R * 0.8f, 0); sphere(o, [&](vec3 n) { return q + n * R; }, [](vec3 n) { return n; }, V(0.44f, 0.56f, 0.32f), M_FLAT, 8, 5); }
+            if (t < 2) { float R = 5 + k * 6; vec3 q = p + V(0, R * 0.9f, 0); leaves(o, q, R, i, 0.95f, 0.8f); leaves(o, q + V(R * 0.8f, -R * 0.2f, R * 0.3f), R * 0.7f, i + 90, 0.95f, 0.8f); leaves(o, q + V(-R * 0.3f, R * 0.7f, 0), R * 0.6f, i + 180, 0.95f, 0.8f); }
             else if (t == 2) { float h = 5 + k * 13; box(o, p + V(0, h, 0), X, V(5 + k * 3, h, 6), V(0.72f, 0.66f, 0.58f), M_CHECK, 0.25f); } else tube(o, p, p + V(0, 8 + k * 16, 0), 4, 4, V(0.62f, 0.58f, 0.60f), 8); }
-    }
-    static void casters(const Phys& W, std::vector<Caster>& o) {
-        for (const Shape& s : W.shapes) { if (!s.shadow) continue; Caster k; memset(&k, 0, sizeof k); auto put = [](float* f, d3 a, double w) { f[0] = (float)a.x; f[1] = (float)a.y; f[2] = (float)a.z; f[3] = (float)w; };
-            if (s.type == SH_BOX) { put(k.a, s.c, 0); put(k.b, s.ax[0] * (1 / s.h.x), 1); put(k.c, s.ax[1] * (1 / s.h.y), 0); put(k.d, s.ax[2] * (1 / s.h.z), 0); } else { d3 h = s.ax[1] * s.h.y; put(k.a, s.c - h, s.r); k.b[3] = 2; put(k.c, s.c + h, 0); }
-            o.push_back(k); }
     }
     // ---- for the player: how high the floor is here, and being pushed out of things
     static float floorAt(const Phys& W, vec3 p, float reach) {

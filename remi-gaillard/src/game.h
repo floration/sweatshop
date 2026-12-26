@@ -11,7 +11,7 @@ struct Tune { const char* name; double* v; double lo, hi, step, def; const char*
 
 struct Feel {
     double jog = 5.2, sprint = 8.2, closeSpeed = 2.6, soleSpeed = 2.2, accel = 15, lookX = 210, lookY = 120, curve = 1.7, invert = 0, deadzone = 0.15, fov = 80, turnAssist = 0.9, camBall = 0.8, bob = 0.6;
-    double leadJog = 0.50, leadSprint = 0.90, reach = 0.95, touchLine = 0.72, closeRest = 0.16, magnet = 1, kickMax = 27, offset = 0.62, volume = 0.8, rumble = 0.6, crush = 1;
+    double leadJog = 0.50, leadSprint = 0.90, reach = 0.95, touchLine = 0.72, closeRest = 0.16, magnet = 1, kickMax = 27, offset = 0.62, volume = 0.8, rumble = 0.6, grass = 1;
 };
 
 struct Game {
@@ -23,7 +23,7 @@ struct Game {
     struct Kick { int kind = NONE, foot = 0; float t = 0, pre = 0.07f, post = 0.16f, power = 0; d3 c = { 0, 0, 1 }; bool done = false; } sw; int lastFoot = 0;
     vec3 foot[2], pfoot[2]; float footPitch[2] = { 0, 0 }; std::vector<Ball> prev;
     bool view = false, slow = false, menu = false; int level = -1; bool newWorld = false; float outT[4] = { 0, 0, 0, 0 }; int sel = 0, top = 0, surfSel = 0; float held = 0, rumLo = 0, rumHi = 0, label = 0; int lastSurf = -1; Impact lastHit = {}; bool haveHit = false; std::vector<vec3> trail; float trailT = 0; int touches = 0; char toast[64] = "";
-    std::vector<Tune> tunes; std::vector<Caster> still;
+    std::vector<Tune> tunes;
 
     vec3 fwd() const { return V(sinf(yaw), 0, -cosf(yaw)); }
     vec3 right() const { return V(cosf(yaw), 0, sinf(yaw)); }
@@ -36,7 +36,7 @@ struct Game {
 #define TP(n, m, lo, hi, st, fm) { Tune t = { n, &P.m, lo, hi, st, d.m, fm, 0 }; tunes.push_back(t); }
 #define TF(n, m, lo, hi, st, fm) { Tune t = { n, &K.m, lo, hi, st, f.m, fm, 0 }; tunes.push_back(t); }
         { Tune t = { "Level", 0, 0, 0, 0, 0, "", 4 }; tunes.push_back(t); }
-        H("CONTROLS"); TF("Look speed, sideways", lookX, 60, 420, 10, "%.0f deg/s") TF("Look speed, up and down", lookY, 40, 300, 10, "%.0f deg/s") TF("Look curve", curve, 1, 3, 0.1, "%.1f") TF("Invert up and down", invert, 0, 1, 1, "%.0f") TF("Stick dead zone", deadzone, 0.02, 0.4, 0.01, "%.2f") TF("Turn into the run", turnAssist, 0, 3, 0.1, "%.1f") TF("Camera follows the ball", camBall, 0, 2, 0.1, "%.1f") TF("Field of view", fov, 60, 100, 1, "%.0f deg") TF("Head bob", bob, 0, 2, 0.1, "%.1f") TF("Rumble", rumble, 0, 1, 0.1, "%.1f") TF("Volume", volume, 0, 1, 0.05, "%.2f") TF("15-bit color dither", crush, 0, 1, 1, "%.0f")
+        H("CONTROLS"); TF("Look speed, sideways", lookX, 60, 420, 10, "%.0f deg/s") TF("Look speed, up and down", lookY, 40, 300, 10, "%.0f deg/s") TF("Look curve", curve, 1, 3, 0.1, "%.1f") TF("Invert up and down", invert, 0, 1, 1, "%.0f") TF("Stick dead zone", deadzone, 0.02, 0.4, 0.01, "%.2f") TF("Turn into the run", turnAssist, 0, 3, 0.1, "%.1f") TF("Camera follows the ball", camBall, 0, 2, 0.1, "%.1f") TF("Field of view", fov, 60, 100, 1, "%.0f deg") TF("Head bob", bob, 0, 2, 0.1, "%.1f") TF("Rumble", rumble, 0, 1, 0.1, "%.1f") TF("Volume", volume, 0, 1, 0.05, "%.2f") TF("Grass blades", grass, 0, 1.5, 0.1, "%.1f")
         H("DRIBBLING"); TF("Jog speed", jog, 2, 8, 0.1, "%.1f m/s") TF("Sprint speed", sprint, 4, 11, 0.1, "%.1f m/s") TF("Close control speed", closeSpeed, 1, 5, 0.1, "%.1f m/s") TF("Sole speed", soleSpeed, 1, 5, 0.1, "%.1f m/s") TF("Acceleration", accel, 4, 40, 1, "%.0f m/s2") TF("Touch length, jog", leadJog, 0.25, 1.2, 0.05, "%.2f s") TF("Touch length, sprint", leadSprint, 0.3, 2, 0.05, "%.2f s") TF("Legs run to the ball", magnet, 0, 1, 0.1, "%.1f") TF("Reach of the foot", reach, 0.6, 1.4, 0.05, "%.2f m") TF("Time between close touches", closeRest, 0.06, 0.5, 0.01, "%.2f s") TF("Fastest foot", kickMax, 8, 40, 1, "%.0f m/s") TF("Off-center reach on the ball", offset, 0, 0.9, 0.02, "%.2f R")
         H("BALL"); TP("Radius", radius, 0.05, 0.4, 0.005, "%.3f m") TP("Mass", mass, 0.05, 5, 0.01, "%.2f kg") TP("Casing thickness", casing, 0.001, 0.4, 0.001, "%.3f m") TP("Valve imbalance", valve, 0, 0.5, 0.002, "%.3f") TP("Stiffness", stiffness, 5000, 200000, 1000, "%.0f N/m") TP("Bounce lost per m/s", bounceLoss, 0, 0.03, 0.001, "%.3f") TP("No bounce below", restSpeed, 0.05, 1, 0.05, "%.2f m/s") TP("Sideways bounce", tangentBounce, 0, 0.8, 0.02, "%.2f") TP("Foot mass", footMass, 0.3, 10, 0.1, "%.1f kg")
         H("AIR"); TP("Gravity", gravity, 0, 25, 0.1, "%.2f m/s2") TP("Air density", airDensity, 0, 10, 0.05, "%.2f kg/m3") TP("Drag, slow", dragSlow, 0, 1.5, 0.01, "%.2f") TP("Drag, fast", dragFast, 0, 1.5, 0.01, "%.2f") TP("Drag crisis at", crisis, 2, 40, 0.5, "%.1f m/s") TP("Drag from spin", dragSpin, 0, 1, 0.01, "%.2f") TP("Magnus lift", magnus, 0, 4, 0.05, "%.2f") TP("Spin decay", spinDecay, 0, 0.2, 0.001, "%.3f") TP("Knuckleball", knuckle, 0, 1, 0.01, "%.2f") TP("Buoyancy", buoyancy, 0, 1, 1, "%.0f") TP("Wind, east", windX, -20, 20, 0.5, "%.1f m/s") TP("Wind, south", windZ, -20, 20, 0.5, "%.1f m/s") TP("Gusts", gust, 0, 15, 0.5, "%.1f m/s") TP("Physics steps per tick", substeps, 1, 16, 1, "%.0f (x 120 Hz)")
@@ -51,7 +51,7 @@ struct Game {
     // ------------------------------------------------------------------ setup
     void init(Audio* a) { A = a; W.balls.clear(); for (int i = 0; i < 4; i++) W.add(D(0, 1, 0)); list(); load(); go(station); }
     static int firstOf(int lv) { for (int i = 0; i < NSTATIONS; i++) if (STATIONS[i].level == lv) return i; return 0; }
-    void enter(int lv) { if (lv == level) return; level = lv; still.clear(); if (lv) { Park::build(W); Park::casters(W, still); } else { Yard::build(W); Yard::casters(W, still); } newWorld = true; }      // newWorld: the picture has to be rebuilt too
+    void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); newWorld = true; }      // newWorld: the picture has to be rebuilt too
     void worldMesh(Mesh& m) { m.clear(); if (level) Park::mesh(W, m); else Yard::mesh(W, m); newWorld = false; }
     void go(int s) {
         station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = buffer = 0; footStick = false; place(0, 0.9f); cur = 0;
@@ -188,3 +188,5 @@ struct Game {
 
 #include "draw.inc"
 };
+// builds the picture of the level the game is in, with its shadows
+static void showLevel(Renderer& R, Game& G) { Mesh m; G.worldMesh(m); const Light l = lightOf(G.level); R.setWorld(m, l.sun, V(l.x, 0, l.z), l.half); LOG("%s: %d vertices, %d shapes", LEVELS[G.level], (int)m.size(), (int)G.W.shapes.size()); }

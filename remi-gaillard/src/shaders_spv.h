@@ -14,6 +14,27 @@ static const uint32_t spv_sky_vert[] =
 static const uint32_t spv_sky_frag[] =
 #include "spv/sky.frag.inc"
 ;
+static const uint32_t spv_shadow_frag[] =
+#include "spv/shadow.frag.inc"
+;
+static const uint32_t spv_grass_vert[] =
+#include "spv/grass.vert.inc"
+;
+static const uint32_t spv_grass_frag[] =
+#include "spv/grass.frag.inc"
+;
+static const uint32_t spv_ball_vert[] =
+#include "spv/ball.vert.inc"
+;
+static const uint32_t spv_ball_frag[] =
+#include "spv/ball.frag.inc"
+;
+static const uint32_t spv_bake_vert[] =
+#include "spv/bake.vert.inc"
+;
+static const uint32_t spv_bake_frag[] =
+#include "spv/bake.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;

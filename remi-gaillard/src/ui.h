@@ -1,4 +1,4 @@
-// ui.h - 2D drawing (from murk): the Determination TTF baked into the exe, a 5x7 fallback font, and rectangles, straight onto the low-res picture.
+// ui.h - 2D drawing (from murk): the Determination TTF baked into the exe, a 5x7 fallback font, and rectangles, scaled up by a whole number over the full resolution picture. Also the lettering printed on the ball.
 #pragma once
 #include "render.h"
 
@@ -15,7 +15,7 @@ static const u8 FONT_TTF[] = {
 };
 struct PixFont { bool ok; int h, base, top; int adv[95]; u32 rows[95][32]; };
 static const int TXT_LH = 13;   // line height for Determination at its 12px base size (9px caps, descenders to 12)
-static PixFont g_pf;
+static PixFont g_pf; static wchar_t g_face[64];
 static void loadPixFont(int px) {
     g_pf.ok = false; const u8* d = FONT_TTF; size_t N = sizeof FONT_TTF; if (N < 12) return;
     auto be16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto be32 = [&](size_t o) { return be16(o) << 16 | be16(o + 2); };
@@ -24,7 +24,7 @@ static void loadPixFont(int px) {
         for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * k; u32 plat = be16(e), nid = be16(e + 6), ln = be16(e + 8), of = be16(e + 10); if (nid != 1) continue; size_t s = t + so + of; if (s + ln > N) continue;
             if (plat == 3 || plat == 0) { int m = 0; for (u32 q = 0; q + 1 < ln && m < 63; q += 2) face[m++] = (wchar_t)be16(s + q); face[m] = 0; best = 2; }
             else if (plat == 1 && best < 1) { int m = 0; for (u32 q = 0; q < ln && m < 63; q++) face[m++] = d[s + q]; face[m] = 0; best = 1; } } }
-    if (!face[0]) return; DWORD nf = 0; if (!AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
+    if (!face[0]) return; memcpy(g_face, face, sizeof g_face); DWORD nf = 0; if (!AddFontMemResourceEx((void*)FONT_TTF, (DWORD)N, 0, &nf)) return;
     HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face); if (!f) return;
     HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 64; bi.bmiHeader.biHeight = -64; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); DeleteObject(f); return; }
@@ -36,6 +36,16 @@ static void loadPixFont(int px) {
         int right = 0; for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32); }   // wide glyphs (M, W) never run into the next one
     g_pf.base = bot + 1; g_pf.top = top; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
     g_pf.ok = same && top < bot; LOG("hud font: %s (h %d, cap %d-%d, adv H %d)", g_pf.ok ? "Determination" : "built-in fallback", g_pf.h, top, bot, g_pf.adv['H' - 32]);
+}
+
+// the lettering on the ball: 512 x 1024, four rows, the last one empty. bake.frag puts them on the pentagons
+static std::vector<u8> ballPrint() {
+    const wchar_t* L[3][3] = { { L"N'IMPORTE", L"QUOI", 0 }, { L"OFFICIAL", L"SWEATSHOP", L"BALL" }, { L"SIZE 5", L"0.6 - 1.1 BAR", 0 } }; const int PX[3][3] = { { 78, 132, 0 }, { 66, 78, 66 }, { 112, 52, 0 } }; std::vector<u8> o(512 * 1024, 0);
+    HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 512; bi.bmiHeader.biHeight = -1024; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!bm || !bits) { DeleteDC(dc); return o; }
+    HGDIOBJ ob = SelectObject(dc, bm); SetTextColor(dc, RGB(255, 255, 255)); SetBkMode(dc, TRANSPARENT);
+    for (int r = 0; r < 3; r++) { int h = 0; for (int i = 0; i < 3; i++) h += PX[r][i]; int y = r * 256 + (256 - h) / 2;
+        for (int i = 0; i < 3 && L[r][i]; i++) { const int n = (int)wcslen(L[r][i]); for (int px = PX[r][i]; px > 8; px -= 2) { HFONT f = CreateFontW(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, g_face); HGDIOBJ of = SelectObject(dc, f); SIZE s = {}; GetTextExtentPoint32W(dc, L[r][i], n, &s); bool fits = s.cx <= 480; if (fits) TextOutW(dc, 256 - s.cx / 2, y - px / 8, L[r][i], n); SelectObject(dc, of); DeleteObject(f); if (fits) break; } y += PX[r][i]; } }
+    GdiFlush(); for (int i = 0; i < 512 * 1024; i++) o[i] = (u8)(((u32*)bits)[i] >> 8); SelectObject(dc, ob); DeleteObject(bm); DeleteDC(dc); return o;
 }
 
 struct Col { float r, g, b, a; };

@@ -1,19 +1,32 @@
     // draw.inc - part of struct Game: the picture and the display on top of it.
     static void arrow(Mesh& o, vec3 a, vec3 d, vec3 col, float r = 0.012f) { float l = len(d); if (l < 0.04f) return; vec3 u = d * (1 / l); float h = tmin(0.12f, l * 0.4f); tube(o, a, a + u * (l - h), r, r, col, 5, M_UNLIT, false); tube(o, a + u * (l - h), a + d, r * 3, 0, col, 6, M_UNLIT); }
+    int ballView = 0;      // 1 to 5: one of the ball's maps by itself, for the self-test
     void drawBall(FrameDesc& f, const Ball& b, const Ball& o, float al, bool main) {
         vec3 p = mix(F(o.p), F(b.p), al); if (len(b.p - o.p) > 1.5) p = F(b.p); quat q = b.q; { double s = q.w * o.q.w + q.x * o.q.x + q.y * o.q.y + q.z * o.q.z < 0 ? -1 : 1, k = al; quat m = { o.q.w * s * (1 - k) + q.w * k, o.q.x * s * (1 - k) + q.x * k, o.q.y * s * (1 - k) + q.y * k, o.q.z * s * (1 - k) + q.z * k }; if (m.w * m.w + m.x * m.x + m.y * m.y + m.z * m.z > 0.01) q = qnorm(m); }
-        const float R = (float)W.P.radius, sq = clampf((float)b.squash / R, 0, 0.4f); vec3 n = F(b.sqN); auto place = [&](vec3 d) { vec3 e = F(qrot(q, D(d))); float a = dot(e, n); return (e - n * a) * (1 + sq * 0.45f) + n * (a * (1 - sq * 0.8f)); };
-        sphere(f.dyn, [&](vec3 d) { return p + place(d) * R; }, [&](vec3 d) { return F(qrot(q, D(d))); }, main ? V(0.96f, 0.96f, 0.93f) : V(0.98f, 0.86f, 0.45f), M_BALL, 18, 12);
+        const float R = (float)W.P.radius, sq = clampf((float)b.squash / R, 0, 0.4f); vec3 n = F(b.sqN);
+        int me = (int)f.balls.size(); BallDraw g = { { p.x, p.y, p.z, R }, { (float)q.x, (float)q.y, (float)q.z, (float)q.w }, { n.x, n.y, n.z, sq }, { 1, main ? 1 : 0.80f, main ? 1 : 0.24f, (float)(me + 16 * ballView) } }; f.balls.push_back(g); const float pr[4] = { p.x, p.y, p.z, R }; if (me < 4) memcpy(f.press[me], pr, 16);
         Caster k; memset(&k, 0, sizeof k); k.a[0] = p.x; k.a[1] = p.y; k.a[2] = p.z; k.a[3] = R; f.cast.push_back(k);
     }
     void drawLegs(FrameDesc& f, vec3 P, vec3 R, vec3 F_, const vec3* ft) {
-        const vec3 sock = V(0.86f, 0.20f, 0.18f), boot = V(0.13f, 0.13f, 0.15f);
+        const vec3 sock = V(0.80f, 0.13f, 0.11f), boot = V(0.09f, 0.09f, 0.11f), white = V(0.88f, 0.88f, 0.85f); static std::vector<vec3> g;
+        // the boot, from heel to toe: how far along the foot, half its width, its top, how far the middle swings to the big toe
+        static const float S[12][4] = { { -0.097f, 0.004f, 0.004f, 0 }, { -0.094f, 0.022f, 0.036f, 0 }, { -0.080f, 0.032f, 0.056f, 0 }, { -0.055f, 0.036f, 0.066f, 0 }, { -0.020f, 0.036f, 0.062f, 0 }, { 0.020f, 0.038f, 0.045f, 0.001f }, { 0.060f, 0.043f, 0.030f, 0.003f }, { 0.100f, 0.046f, 0.020f, 0.006f }, { 0.135f, 0.042f, 0.012f, 0.009f }, { 0.160f, 0.031f, 0.004f, 0.012f }, { 0.172f, 0.018f, -0.006f, 0.013f }, { 0.177f, 0.003f, -0.014f, 0.013f } }; const int NR = 34, NS = 28;
         for (int i = 0; i < 2; i++) {
             float fp = footPitch[i]; vec3 bf = norm(F_ * cosf(fp) + V(0, sinf(fp), 0)), ax[3] = { R, cross(R, bf) * -1.0f, bf }; if (ax[1].y < 0) ax[1] = -ax[1];
-            box(f.dyn, ft[i] + bf * 0.04f, ax, V(0.045f, 0.038f, 0.135f), boot); box(f.dyn, ft[i] + bf * 0.04f - ax[1] * 0.032f, ax, V(0.047f, 0.009f, 0.137f), V(0.92f, 0.92f, 0.90f));
+            for (int part = 0; part < 2; part++) {      // the upper, then the sole
+                g.clear(); for (int j = 0; j <= NR; j++) { float t = j * 11.0f / NR, s[4]; int a = tmin((int)t, 10); float u = t - a; for (int k = 0; k < 4; k++) { float p0 = S[tmax(a - 1, 0)][k], p1 = S[a][k], p2 = S[a + 1][k], p3 = S[tmin(a + 2, 11)][k]; s[k] = p1 + 0.5f * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0))); }
+                    const float waist = 1 - 0.16f * expf(-powf((s[0] - 0.01f) / 0.035f, 2)) * (part ? 1 : 0.4f);
+                    for (int k = 0; k < NS; k++) { float an = k * 2 * PI / NS, c = cosf(an), n = sinf(an), x = s[3] * (i ? -1 : 1) + tmax(s[1], 0.002f) * waist * (part ? 1.07f : 1) * (c < 0 ? -1 : 1) * powf(fabsf(c), 0.75f), y;
+                        if (part) y = -0.034f + 0.006f * (n < 0 ? -1 : 1) * powf(fabsf(n), 0.4f) + 0.010f * smooth(0.12f, 0.178f, s[0]); else y = n > 0 ? -0.016f + tmax(s[2] + 0.016f, 0.002f) * powf(n, 0.80f) : -0.016f - 0.015f * powf(-n, 0.5f);
+                        g.push_back(ft[i] + R * x + ax[1] * y + bf * s[0]); } }
+                skin(f.dyn, g, NS, part ? white : boot, part ? M_FLAT : M_BOOT); }
+            for (int k = 0; k < 2; k++) { vec3 c = ft[i] + bf * (k ? 0.10f : -0.04f) + V(0, 0.04f, 0); const float pr[4] = { c.x, c.y, c.z, 0.08f }; memcpy(f.press[4 + i * 2 + k], pr, 16); }
             vec3 an = ft[i] - bf * 0.055f + ax[1] * 0.05f, hip = P + V(0, 0.90f, 0) + R * (i ? 0.095f : -0.095f) - F_ * 0.04f, d = hip - an; float l = len(d), a = 0.45f, b = 0.45f, L = tmin(l, a + b - 0.002f), x = (a * a - b * b + L * L) / (2 * L), y = sqrtf(tmax(0.0f, a * a - x * x)); vec3 u = d * (1 / tmax(l, 1e-4f)), kn = norm(F_ - u * dot(F_, u)), knee = an + u * (x * l / L) + kn * y;
             // only the boot and a short sock are drawn: from up here a whole leg hides the ball it stands on. The shadow has all of it
-            tube(f.dyn, an - V(0, 0.02f, 0), an + (knee - an) * 0.30f, 0.040f, 0.046f, sock, 8);
+            const vec3 sd = norm(knee - an); vec3 sx[3]; axesFor(sd, sx); const float SL = len(knee - an) * 0.30f;
+            for (int part = 0; part < 3; part++) {      // the sock, the dark inside of it, its white cuff
+                g.clear(); const int N = 12; for (int j = 0; j <= N; j++) { float t = j / (float)N, h = part == 0 ? -0.03f + (SL + 0.03f) * t : part == 1 ? SL * (1 - 0.6f * t) : SL - 0.022f + 0.026f * t, r = part == 0 ? 0.034f + 0.010f * smooth(0, 1, t) : part == 1 ? (0.032f + 0.010f * smooth(0, 1, 1 - 0.6f * t)) * (j == N ? 0.02f : 1) : 0.0425f + 0.0045f * sqrtf(sinf(PI * clampf(t, 0.0f, 1.0f)) + 1e-4f); for (int k = 0; k < NS; k++) { float a_ = k * 2 * PI / NS; g.push_back(an + sd * h + (sx[0] * cosf(a_) + sx[2] * sinf(a_)) * r); } }
+                skin(f.dyn, g, NS, part == 0 ? sock : part == 1 ? sock * 0.38f : white, M_SOCK); }
             auto cap = [&](vec3 A_, vec3 B_, float r) { Caster k; memset(&k, 0, sizeof k); k.a[0] = A_.x; k.a[1] = A_.y; k.a[2] = A_.z; k.a[3] = r; k.b[3] = 2; k.c[0] = B_.x; k.c[1] = B_.y; k.c[2] = B_.z; f.cast.push_back(k); }; cap(ft[i] - bf * 0.06f, ft[i] + bf * 0.13f, 0.045f); cap(an, knee, 0.055f); cap(knee, hip, 0.09f);
         }
         Caster k; memset(&k, 0, sizeof k); vec3 A_ = P + V(0, 1.0f, 0), B_ = P + V(0, 1.35f, 0); k.a[0] = A_.x; k.a[1] = A_.y; k.a[2] = A_.z; k.a[3] = 0.19f; k.b[3] = 2; k.c[0] = B_.x; k.c[1] = B_.y; k.c[2] = B_.z; f.cast.push_back(k); k.b[3] = 0; k.a[1] = P.y + 1.68f; k.a[3] = 0.12f; f.cast.push_back(k);
@@ -21,7 +34,7 @@
     void disc(Ui& u, float cx, float cy, float r, Col c) { for (int y = (int)-r; y <= (int)r; y++) { float w = floorf(sqrtf(tmax(0.0f, r * r - y * y)) + 0.5f); u.rect(cx - w, cy + y, w * 2 + 1, 1, c); } }
 
     void render(FrameDesc& f, float al, int SW, int SH) {
-        f.dyn.clear(); f.ui.clear(); f.cast = still; f.time = now; f.snap = 1; f.dither = K.crush > 0.5; f.fogCol = V(0.74f, 0.82f, 0.88f); f.fogStart = 45; f.fogEnd = 260; f.skyTop = V(0.24f, 0.47f, 0.80f); f.skyHor = V(0.72f, 0.82f, 0.90f); f.sun = V(-0.45f, 0.78f, 0.35f); f.amb = 0.52f; f.sunCol = V(0.66f, 0.62f, 0.52f); if (level) { f.sun = V(0.50f, 0.66f, 0.42f); f.skyTop = V(0.16f, 0.42f, 0.84f); f.skyHor = V(0.62f, 0.79f, 0.94f); f.fogCol = V(0.68f, 0.80f, 0.90f); f.sunCol = V(0.78f, 0.73f, 0.58f); f.amb = 0.50f; }
+        f.dyn.clear(); f.ui.clear(); f.cast.clear(); f.balls.clear(); memset(f.press, 0, sizeof f.press); turfOf(level, f.turf); f.time = now; f.level = level; f.grass = (float)K.grass; f.fogStart = 40; f.fogEnd = 300; const Light li = lightOf(level); f.sun = li.sun; f.sunCol = li.col; f.amb = li.sky; f.skyTop = li.top; f.skyHor = li.hor;
         vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), sp = len(vel), ph = phase * 4 * PI; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); float bk = (float)K.bob * clampf(sp / 6, 0, 1.2f);
         f.r = Rt; f.f = dirFrom(Y, T); f.u = cross(f.r, f.f); f.cam = P - Fh * 0.12f + V(0, 1.68f + sinf(ph) * 0.022f * bk, 0) + Rt * (sinf(ph * 0.5f) * 0.016f * bk); f.ty = tanf((float)K.fov * PI / 360); f.tx = f.ty * SW / SH;
         for (int i = 0; i < (int)W.balls.size(); i++) drawBall(f, W.balls[i], prev[i], al, i == 0);

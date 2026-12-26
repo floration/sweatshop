@@ -36,7 +36,7 @@ struct Park {
         // three rows of seats, the path behind them, the slope
         for (int i = 0; i < 3; i++) { float h = STEP * (i + 1); Yard::addBox(W, V(SEAT + DEEP * (i + 0.5f), h / 2, 0), V(DEEP / 2, h / 2, FZ - 0.1f), SF_WOOD, seat * (1 - 0.07f * i), M_PLANKS, 0.5f); }
         const float top = STEP * 3, P0 = EX, P1 = 13.5f, A = 0.17f, L = (BACK - P1) / 2 / cosf(A); Yard::addBox(W, V((P0 + P1) / 2, top / 2, 0), V((P1 - P0) / 2, top / 2, FZ - 0.1f), SF_CONCRETE, V(0.64f, 0.57f, 0.46f), M_SPECK);
-        Yard::addBox(W, V(P1 + L * cosf(A) + 0.5f * sinf(A), top + L * sinf(A) - 0.5f * cosf(A), 0), V(FZ - 0.1f, 0.5f, L), SF_GRASS, V(0.32f, 0.46f, 0.20f), M_SPECK, 1, A, -PI / 2);
+        Yard::addBox(W, V(P1 + L * cosf(A) + 0.5f * sinf(A), top + L * sinf(A) - 0.5f * cosf(A), 0), V(FZ - 0.1f, 0.5f, L), SF_GRASS, V(0.32f, 0.46f, 0.20f), M_LAWN, 1, A, -PI / 2);
         for (int s = -1; s <= 1; s += 2) { Yard::addBox(W, V((P0 + P1) / 2, 1.4f, s * (FZ + 0.3f)), V((P1 - P0) / 2, 1.4f, 0.4f), SF_HEDGE, leaf, M_LEAF); Yard::addBox(W, V((P1 + BACK) / 2 + 0.4f, 1.9f, s * (FZ + 0.3f)), V((BACK - P1) / 2 + 0.4f, 1.9f, 0.4f), SF_HEDGE, leaf * 0.92f, M_LEAF); }
         Yard::addBox(W, V(BACK + 0.4f, 1.9f, 0), V(0.4f, 1.9f, FZ + 0.7f), SF_HEDGE, leaf, M_LEAF);
         // what people left on the seats
@@ -53,8 +53,8 @@ struct Park {
     static void mesh(const Phys& W, Mesh& o) {
         const vec3 I[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }, turf = V(0.25f, 0.50f, 0.22f), red = V(0.68f, 0.31f, 0.25f), lawn = V(0.38f, 0.49f, 0.24f), steel = V(0.72f, 0.75f, 0.76f); const float A = -FX, B = FZ, C0 = -44;
         slab(o, -A, -B, SEAT, B, turf, M_PARK, 1.6f, 0); slab(o, -A, C0, A, -B, red, M_PARK, 2, 1);      // our pitch, and the red court next door
-        slab(o, -60, C0, -A, 60, lawn, M_SPECK, 3); slab(o, A, C0, 60, -B, lawn, M_SPECK, 3); slab(o, SEAT, -B, 60, B, lawn, M_SPECK, 3); slab(o, -A, B, 60, 60, lawn, M_SPECK, 3); slab(o, -60, -60, 60, C0, lawn, M_SPECK, 3);
-        for (int z = -400; z < 400; z += 20) for (int x = -400; x < 400; x += 20) if (x < -60 || x >= 60 || z < -60 || z >= 60) { float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), lawn, M_FLAT); }
+        slab(o, -60, C0, -A, 60, lawn, M_LAWN, 3); slab(o, A, C0, 60, -B, lawn, M_LAWN, 3); slab(o, SEAT, -B, 60, B, lawn, M_LAWN, 3); slab(o, -A, B, 60, 60, lawn, M_LAWN, 3); slab(o, -60, -60, 60, C0, lawn, M_LAWN, 3);
+        for (int z = -400; z < 400; z += 20) for (int x = -400; x < 400; x += 20) if (x < -60 || x >= 60 || z < -60 || z >= 60) { float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), lawn, M_LAWN); }
         Yard::shapes(W, o);
         const float EX = SEAT + 3 * DEEP; wire(o, V(FX, 0.3f, -FZ), V(EX, 0.3f, -FZ), FH - 0.3f, V(0, 0, 1), steel); wire(o, V(FX, 0.3f, FZ), V(EX, 0.3f, FZ), FH - 0.3f, V(0, 0, -1), steel); wire(o, V(FX, 0.3f, -FZ), V(FX, 0.3f, FZ), FH - 0.3f, V(1, 0, 0), steel);
         // the red court: its own fence and a red goal
@@ -66,15 +66,17 @@ struct Park {
         for (int i = 0; i < 11; i++) { float z = -13 + i * 2.6f, r = 0.7f + 0.5f * hashf(i, 7, 1); if (i == 4 || i == 8) continue; vec3 c = V(FX - 1.5f, r * 0.7f, z); leaves(o, c, r, i); if (i % 3 == 0) leaves(o, c + V(0.1f, 1.3f, 0.2f), r * 0.8f, i + 50); }
         for (int i = 0; i < 6; i++) { float r = 0.9f + 0.5f * hashf(i, 8, 1); leaves(o, V(-7.5f + i * 3.2f, r * 0.7f, FZ + 1.9f), r, i + 20); }
         for (const Tree& t : TREES) { const vec3 bark = V(0.36f, 0.28f, 0.21f), f = V(t.x, t.y - 0.3f, t.z), k = V(t.x, t.y + t.h * 0.62f, t.z); tube(o, f, k, 0.10f + t.r * 0.050f, 0.05f + t.r * 0.030f, bark, 7); for (int i = 0; i < NBLOBS; i++) { vec3 c; float r; blob(t, i, c, r); if (i % 2 == 0) tube(o, k - V(0, 0.4f, 0), c, 0.03f + t.r * 0.020f, 0.04f, bark, 5, M_FLAT, false); leaves(o, c, r, t.seed + i, t.solid ? 0.80f : 1); } }
-        u32 r = 21; for (int i = 0; i < 58; i++) { float a = i * 2 * PI / 58, d = 50 + rnd01(r) * 22, R = 5 + rnd01(r) * 4; leaves(o, V(cosf(a) * d, R * 0.75f, sinf(a) * d - 6), R, i + 300); }      // the rest of the park
-    }
-    static void leaves(Mesh& o, vec3 c, float r, int seed, float dark = 1) { float k = hashf(seed, 5, 9); vec3 col = mix(V(0.24f, 0.44f, 0.15f), V(0.50f, 0.62f, 0.22f), k * k) * dark; sphere(o, [&](vec3 d) { return c + d * r; }, [](vec3 d) { return d; }, col, M_LEAF, 9, 6); }
-    static void casters(const Phys& W, std::vector<Caster>& o) {
-        Yard::casters(W, o); for (int t = 0; t < 7; t++) for (int i = 0; i < NBLOBS; i++) { vec3 c; float r; blob(TREES[t], i, c, r); Caster k; memset(&k, 0, sizeof k); k.a[0] = c.x; k.a[1] = c.y; k.a[2] = c.z; k.a[3] = r; k.b[3] = 3; o.push_back(k); }
+        u32 r = 21; for (int i = 0; i < 58; i++) { float a = i * 2 * PI / 58, d = 50 + rnd01(r) * 22, R = 5 + rnd01(r) * 4; leaves(o, V(cosf(a) * d, R * 0.75f, sinf(a) * d - 6), R, i + 300, 1, 0.75f); }      // the rest of the park
     }
 };
 
 // ------------------------------------------------------------------ the two levels
+struct Light { vec3 sun, col, top, hor; float sky, x, z, half; };      // the sun, the sky, and the middle and half size of what the shadow map covers
+static Light lightOf(int level) { Light y = { V(-0.45f, 0.78f, 0.35f), V(3.05f, 2.85f, 2.45f), V(0.20f, 0.44f, 0.80f), V(0.70f, 0.82f, 0.92f), 0.95f, 0, 0, 88 }, p = { V(0.50f, 0.66f, 0.42f), V(3.30f, 3.00f, 2.40f), V(0.13f, 0.38f, 0.82f), V(0.62f, 0.79f, 0.94f), 0.92f, 4, -1, 27 }; return level ? p : y; }
+static void turfOf(int level, std::vector<TurfPatch>& o) {      // where blades grow
+    o.clear(); if (!level) { o.push_back({ -34, -50, 34, 50, 0, 0, 0 }); return; } const float e = Park::SEAT, z = Park::FZ;
+    o.push_back({ Park::FX, -z, e, z, 0, 0, 1 }); o.push_back({ 13.5f, -z + 0.12f, Park::BACK, z - 0.12f, 1.14f, tanf(0.17f), 2 }); o.push_back({ -17, -16, Park::FX - 0.15f, 18, 0, 0, 2 }); o.push_back({ Park::FX - 0.15f, z + 0.15f, 19, 22, 0, 0, 2 });
+}
 static const char* LEVELS[] = { "TRAINING GROUND", "PARK FIELD" }; static const int NLEVELS = 2;
 struct Bounds { float x0, z0, x1, z1; };      // where the ball belongs
 static Bounds boundsOf(int level) { Bounds y = { -YARD_X, -YARD_Z, YARD_X, YARD_Z }, p = { Park::FX, -Park::FZ, Park::BACK, Park::FZ }; return level ? p : y; }

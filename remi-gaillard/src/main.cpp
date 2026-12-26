@@ -59,7 +59,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     else { loadXInput(); snprintf(G.cfg, sizeof G.cfg, "%s%s.cfg", g_dir, NAME); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    R.init(g_wnd, hi, !test, 360); if (!test) { G.init(&A); A.init((float)G.K.volume); } auto world = [&]() { Mesh m; G.worldMesh(m); R.setWorld(m); LOG("%s: %d vertices, %d shapes, %d shadows", LEVELS[G.level], (int)m.size(), (int)G.W.shapes.size(), (int)G.still.size()); }; world();
+    R.init(g_wnd, hi, !test, 360, ballPrint()); if (!test) { G.init(&A); A.init((float)G.K.volume); } auto world = [&]() { showLevel(R, G); }; world();
     if (test) { shots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
 
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; double acc = 0; const double TICK = 1.0 / 120; Pad last, pend; float rep = 0; int dir0 = 0;
@@ -75,7 +75,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         }
         last = p; memcpy(g_prev, g_keys, sizeof g_keys); rumble(G.menu || !g_focus ? 0 : G.rumLo * (float)G.K.rumble, G.menu || !g_focus ? 0 : G.rumHi * (float)G.K.rumble); keepPointer(g_focus && !G.menu);
         if (G.newWorld) world();
-        G.render(fd, G.menu ? 1.0f : (float)(acc / TICK), R.W, R.H); R.draw(fd);
+        G.render(fd, G.menu ? 1.0f : (float)(acc / TICK), R.uiW, R.uiH); R.draw(fd);
         { LARGE_INTEGER t2; QueryPerformanceCounter(&t2); if ((t2.QuadPart - t1.QuadPart) / (double)fq.QuadPart < 1.0 / 300) Sleep(1); }
     }
     rumble(0, 0); keepPointer(false); G.save(); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;

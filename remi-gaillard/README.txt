@@ -1,6 +1,6 @@
 REMI-GAILLARD
 First-person football for two analog sticks. First step: a football that is a
-real rigid body, and basic dribbling. Everything is drawn with plain shapes.
+real rigid body, and basic dribbling on artificial turf made of real blades.
 
 Run remi-gaillard_prebuilt.exe. Windows, a Vulkan 1.3 graphics driver and a
 controller with two sticks (Xbox style, or PlayStation).
@@ -73,6 +73,22 @@ are yellow; A (Enter) puts one back. They are kept in remi-gaillard.cfg.
 at 0 you do all of it yourself.
 
 
+THE PICTURE
+
+Drawn at the full window resolution with 4x anti-aliasing. Nothing runs over
+the picture afterwards: no bloom, no blur, no screen space effects.
+
+  turf       the blades from touch-grass, cut short like an artificial court.
+             The white lines are white blades. Ball and boots press them down
+  ball       32 stitched leather panels. Color, normal, roughness, occlusion
+             and height maps are made on the graphics card when the game starts
+  shadows    the level's shadow map is drawn once when it loads, the ball and
+             the player get soft shadows of their own
+
+"Grass blades" in the settings sets how many blades there are. Turn it down if
+the game runs slowly; at 0 the turf is flat.
+
+
 BUILDING
 
 build.bat needs the Visual Studio Build Tools (or g++). It makes
@@ -89,5 +105,8 @@ test_results\. With the word physics in that file it skips the pictures.
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
   src\draw.inc    picture and display
+  src\render.h    Vulkan: the one pass, the shadow map, the ball's maps
+  src\grass_tex.inc   blade textures from touch-grass
+  shaders\        turf.glsl and grass.* the turf, bake.* and ball.* the ball
   src\tests.h     the self-test
   src\main.cpp    window, controllers, main loop
