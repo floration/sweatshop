@@ -124,6 +124,12 @@ the picture afterwards: no bloom, no blur, no screen space effects.
              and twelve studs. Only the boots are drawn, no legs. No brands.
              A boot that is down stays put: heel first, then flat, then it
              bends at the ball of the foot as the heel lifts off
+  strikes    the back foot pushes off, the leg is drawn back, swings through low,
+             meets the ball and follows through, while the standing foot rolls up
+             on its toes. Harder goes further back and higher. Sprinting, the
+             foot is down again sooner and you run on from it. The inside of the
+             foot swings across you, the outside away from you. Low on the ball
+             ends high; high on the ball or dead center stays low
   shadows    the level's shadow map is drawn once when it loads, the ball and
              the player get soft shadows of their own
 
@@ -146,6 +152,8 @@ The word film makes a video of the man being shot at instead:
 test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
 word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
 tried many times with the normal inaccuracy, the nicest goal of each is filmed.
+The word swings films the boots in ten kinds of strikes, from your eyes and slowly
+from the side, as test_results\swings.mp4, with a sheet of 12 pictures of each.
 The word sheet draws art\strike_sheet.png, a pencil animation sheet of a strike:
 8 poses from the side, front and top, with both shoes from close by. The poses
 are the table P in tools\sheet.cpp.
@@ -157,6 +165,7 @@ are the table P in tools\sheet.cpp.
   src\game.h      the player, the modes, the touches
   src\strike.inc  the run-up, the last step, the swing, and what a miss is
   src\feet.inc    how the boots step, roll and bend (and shaders\bend.glsl)
+  src\swing.inc   what the boots do in a strike, and the follow-through
   src\boot.h      the shape of the boots (seams and leather: shaders\boot.glsl)
   src\guy.h       the man with the book: poses, moods, book, can, spilled drink
   src\sculpt.h    his shape, made from formulas at startup

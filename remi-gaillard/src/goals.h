@@ -11,14 +11,15 @@ struct Shot {
     float yaw = 0, dy = 0, vy = 0; u32 luck = 1; int struck = -1, line = -1, metal = -1; float v = 0, rpm = 0, score = -1, bow = 0; vec3 from = { 0, 0, 0 }, hitAt = { 0, 0, 0 }, in = { 0, 0, 0 };      // found by trying
 };
 struct Goals : Film {
-    std::vector<vec3> path; bool let = false; Goals(Renderer& r, Game& g, Audio& a, const char* d) : Film(r, g, a, d) {}
+    std::vector<vec3> path; bool let = false, looks = false;      // looks: the head is left to the game
+    Goals(Renderer& r, Game& g, Audio& a, const char* d) : Film(r, g, a, d) {}
     static float gz(int lv) { return lv ? -(Park::Z + 0.05f) : -(GOAL_Z + 0.06f); }
     static float gw(int lv) { return lv ? 1.5f : GOAL_W; }
     static float gh(int lv) { return lv ? 2.0f : GOAL_H; }
     void start(const Shot& T) {
         G.A = 0; G.pad = Pad(); const int was = G.level; if (have[T.lv]) { G.W = world[T.lv]; G.him = man[T.lv]; G.level = T.lv; } else { G.level = -1; G.enter(T.lv); world[T.lv] = G.W; man[T.lv] = G.him; have[T.lv] = true; } if (was != T.lv) G.newWorld = true;
         G.go(T.lv ? Game::firstOf(1) : 0); G.K = Feel(); clearBalls(G); G.lastFoot = 0; G.cool = G.power = G.pace = G.speedAmt = G.shown = 0; G.wish = V(0, 0, 0); G.charging = G.soling = G.view = G.planted = G.early = G.backward = false; G.luck = T.luck; G.phase = G.bobT = 0; G.now = 0; G.aimX = G.aimY = 0; G.haveHit = false;
-        G.pos = G.ppos = V(T.x, 0, T.z); G.vel = V(0, 0, 0); G.yaw = G.pyaw = yawOf(V(T.tx, 0, gz(T.lv)) - G.pos) + T.yaw; G.pitch = G.ppitch = -0.22f; G.standStill(); const float R_ = (float)G.W.P.radius;
+        G.pos = G.ppos = V(T.x, 0, T.z); G.vel = V(0, 0, 0); G.yaw = G.pyaw = yawOf(V(T.tx, 0, gz(T.lv)) - G.pos) + T.yaw; G.pitch = G.ppitch = looks ? -0.50f : -0.22f; G.standStill(); const float R_ = (float)G.W.P.radius;
         if (T.kind == STAND) G.put(0, G.pos + G.fwd() * 0.66f + G.right() * (T.ax < -0.5f ? 0.16f : 0.13f) + V(0, R_, 0)); else if (T.kind < VOLLEY) G.place(0, 0.8f);
         else { G.put(0, G.pos + G.fwd() * 15.0f + G.right() * 2.0f + V(0, 1.0f, 0)); const vec3 to = flat(G.pos + G.right() * 0.15f - F(G.ball().p)); G.ball().v = D(norm(to) * 11.5f + V(0, 6.0f + T.vy, 0)); G.ball().asleep = false; G.prev = G.W.balls; }
         s0 = G.strikes; path.clear(); let = false;
@@ -28,7 +29,7 @@ struct Goals : Film {
         if (T.kind == STAND) hold_ = k >= 30 && k < 30 + T.hold; else if (T.kind < VOLLEY) { if (k >= 20 && !gone) { p.ly = 1; p.rt = T.kind == SPRINT ? 1.0f : 0; } hold_ = k >= 20 + T.run && k < 20 + T.run + T.hold; }
         else { if (T.kind == RUNVOLLEY && !gone) p.ly = 0.6f; if (!let && k > 60 && G.ballDist(G.ball()) - G.closing(G.ball()) * 0.12f < 0.95f) let = true; hold_ = k >= 30 && !let; }
         if (hold_) { p.rb = true; const float x = T.ax, y = clampf(T.ay + T.dy, -1, 1), l = sqrtf(x * x + y * y), d = (float)G.K.deadzone; if (l > 0.02f) { const float s = (d + tmin(l, 1.0f) * (0.96f - d)) / l; p.rx = x * s; p.ry = y * s; } }
-        G.haveHit = false; G.tick(1 / 120.0f, p); G.pitch = damp(G.pitch, gone ? -0.08f : -0.20f, gone ? 5.0f : 20.0f, 1 / 120.0f); if (gone) { G.yaw += wrapAngle(yawOf(flat(F(G.ball().p) - G.pos)) - G.yaw) * 0.02f; } G.label = 0; if (G.strikes > s0) path.push_back(F(G.ball().p));
+        G.haveHit = false; G.tick(1 / 120.0f, p); if (looks) { G.label = 0; return; } G.pitch = damp(G.pitch, gone ? -0.08f : -0.20f, gone ? 5.0f : 20.0f, 1 / 120.0f); if (gone) { G.yaw += wrapAngle(yawOf(flat(F(G.ball().p) - G.pos)) - G.yaw) * 0.02f; } G.label = 0; if (G.strikes > s0) path.push_back(F(G.ball().p));
     }
     // plays it once. False: no goal, or not the kind that is wanted
     bool attempt(Shot& T) {
@@ -63,6 +64,28 @@ struct Goals : Film {
         strcpy(R.shotPath, "*"); R.draw(f);
     }
     template<class S> void cut(const Shot& T, int a, int b, int cam, S speed) { roll(tmax(a, 0), b, [&] { start(T); }, [&](int k) { play(T, k); }, [&](float al, float) { show(T, cam, al); }, speed); }
+    // the boots in different strikes, from the side and from the player's eyes: sheets of 12 pictures each, then a film
+    void beside(const Shot& T, float al, bool own) {
+        if (G.newWorld) showLevel(R, G); G.render(f, al, R.uiW, R.uiH); if (!own) { const vec3 P = mix(G.ppos, G.pos, al), d = norm(V(T.tx - T.x, 0, gz(T.lv) - T.z)), r = V(-d.z, 0, d.x); eye(P + d * 0.18f + V(0, 0.46f, 0), P + d * 0.02f + r * 2.3f + V(0, 0.62f, 0), 38); }
+        Ui o; o.v = &f.ui; o.W = R.uiW; o.H = R.uiH; const float w = (float)Ui::width(T.name), x = floorf((R.uiW - w) / 2); o.rect(x - 6, 9, w + 12, 19, C(0.05f, 0.06f, 0.08f, 0.72f)); o.text(x, 14, T.name, C(0.96f, 0.96f, 0.93f)); strcpy(R.shotPath, "*"); R.draw(f);
+    }
+    void sheet(const Shot& T, const char* file, bool own) {
+        const int tw = R.W / 4, th = R.H / 3; std::vector<u8> all(R.W * R.H * 4, 255), shot(R.W * R.H * 4); start(T); int k = 0; static const int AT[12] = { -26, -20, -14, -10, -5, 0, 3, 8, 15, 25, 38, 56 };
+        for (int n = 0; n < 12; n++) { for (; k <= T.struck + AT[n]; k++) play(T, k); beside(T, 1, own); memcpy(shot.data(), R.readback.p, shot.size()); for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) { int c[3] = {}; const int z = 3, x0 = R.W / 2 - tw * z / 2, y0 = 0; for (int j = 0; j < z * z; j++) for (int q = 0; q < 3; q++) c[q] += shot[((y0 + y * z + j / z) * R.W + x0 + x * z + j % z) * 4 + q]; for (int q = 0; q < 3; q++) all[((n / 4 * th + y) * R.W + n % 4 * tw + x) * 4 + q] = (u8)(x < 2 || y < 2 ? 0 : c[q] / (z * z)); } }
+        memcpy(R.readback.p, all.data(), all.size()); char p[MAX_PATH]; snprintf(p, MAX_PATH, "%stest_results\\%s.png", dir, file); R.writePng(p);
+    }
+    void swings() {
+        Shot t[] = {
+            { "STANDING, SOFT PASS", 0, -4, -14, 0, STAND, 0.35f, 0, 0, 12, CLEAN, NONE_ }, { "STANDING, FULL POWER", 0, -4, -14, 0, STAND, 0.30f, -0.1f, 0, 102, CLEAN, NONE_ },
+            { "JOGGING, FULL POWER", 0, -4, -4, 0, JOG, 0.30f, -0.1f, 60, 102, CLEAN, NONE_ }, { "SPRINTING, FULL POWER", 0, -4, 6, 0, SPRINT, 0.30f, -0.1f, 70, 102, CLEAN, NONE_ },
+            { "INSIDE OF THE FOOT, CURLED", 0, 4, -14, 0, STAND, 0.75f, -0.35f, 0, 95, CURL, NONE_ }, { "OUTSIDE OF THE BOOT", 0, 4, -14, 0, STAND, -0.80f, -0.25f, 0, 95, CURL, NONE_ },
+            { "DEAD CENTER, TIP OF THE BOOT", 0, 4, -14, 0, STAND, 0, 0.05f, 0, 102, SWERVE, NONE_ }, { "LOW ON THE BALL", 0, 0, -14, 0, STAND, 0.25f, -0.85f, 0, 85, CLEAN, NONE_ },
+            { "HIGH ON THE BALL", 0, 0, -14, 0, STAND, 0.25f, 0.80f, 0, 85, CLEAN, NONE_ }, { "VOLLEY", 0, 1, -28, -2.0f, VOLLEY, 0.2f, -0.1f, 0, 0, CLEAN, NONE_ } };
+        A.silent(0.85f); looks = true; std::vector<Shot> good; int n = 0; for (Shot& k : t) { k.luck = (n + 3) * 2654435769u; start(k); for (int i = 0; i < 480 && G.strikes == s0; i++) { play(k, i); k.struck = i; } if (G.strikes == s0) { LOG("swings: %s: not struck", k.name); g_bad++; continue; } LOG("  %s: struck at tick %d, %.0f km/h, spot %.2f %.2f, power %.2f", k.name, k.struck, len(G.ball().v) * 3.6, G.blow.x, G.blow.y, G.blow.pw); char s[64]; snprintf(s, 64, "w%d_side", n); sheet(k, s, false); snprintf(s, 64, "w%d_eyes", n++); sheet(k, s, true); good.push_back(k); }
+        std::wstring path_; { std::string q = std::string(dir) + "test_results\\swings.mp4"; wchar_t w[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, q.c_str(), -1, w, MAX_PATH); path_ = w; } if (!mp.open(path_.c_str(), R.W, R.H, 30, 3000000)) return;
+        for (const Shot& k : good) { roll(tmax(0, k.struck - 60), k.struck + 90, [&] { start(k); }, [&](int i) { play(k, i); }, [&](float al, float) { beside(k, al, true); }, [](int) { return 1.0f; }); roll(k.struck - 32, k.struck + 72, [&] { start(k); }, [&](int i) { play(k, i); }, [&](float al, float) { beside(k, al, false); }, [&](int i) { return i < k.struck - 22 ? 0.5f : i < k.struck + 40 ? 0.2f : 0.5f; }); }
+        mp.close(); mp.look(path_.c_str(), R, dir);
+    }
     void reel() {
         Shot t[] = {
             { "STANDING, CURLED WITH THE INSIDE", 0, -6, -23, 2.7f, STAND, 0.53f, -0.53f, 0, 95, CURL, BEHIND },
