@@ -13,6 +13,18 @@ Numbers run through the whole file and are never reused.
 States: open, liked, parked, dropped, built. Dropped ideas stay listed.
 Ideas for several projects sit under "Several projects", new games under "New projects".
 
+## area-69
+- **#2 Dating show** (pitched by Claude in the area-69 channel 2026-12-26, added by goochie 2026-12-27) [open]
+  The app's swipe / charges / ten nights loop is replaced by a dating show with callbacks. Only this short summary was on file; the full pitch is in the area-69 channel and still has to be pasted in here.
+  goochie's wishes it has to meet: more linear and directed with some choices; at least 1 puzzle of every character per playthrough; dating kept; different puzzles on later playthroughs, even with the same conversation picks; big branching conversation pools that stay fresh over several runs; keep the conversations and characters ("a+").
+  Pitched next to it: a road trip over the 8 venues, and a guest list for the Gala.
+  New suggestions from the memo channel, not part of the original pitch:
+  - Add-on: episodes with a small group each, so the whole cast gets a card puzzle per season; the finale is the Gala
+  - Add-on: eliminated singles come back as audience, exes, rivals or guest judges and remember what was said
+  - Add-on: confession booth between dates, where they say what they really thought; doubles as a hint for the next puzzle
+  - Add-on: a host and ad breaks for alien products, shown on the existing green screen
+  - Add-on: season 2 changes the show's format and deals each character's other puzzles
+
 ## huntergather
 - **#1 Mineralogist minigame** (goochie, 2026-12-27) [open]
   "mineralogist / gemologist minigame like the cleaning minigame but you study minerals, crystals and geological samples with polarized microscopes, optical instruments and chemical testing, sometimes to discover rare or unique shit"
