@@ -61,6 +61,7 @@ Ideas for several projects sit under "Several projects", new games under "New pr
 
 - **#9 Chip Sterling is the last date** (Claude's idea, yes from goochie 2026-12-27; belongs to #2) [liked]
   After enough runs the host himself becomes the last character one can unlock, and his card puzzle is the only one where the cards glitch too.
+  goochie, 2026-12-27: "yes add that", so all add-ons below are liked too.
   - Add-on: the glitches follow a fixed pattern that can be read off the table (for example every second round two cards swap their numbers), never luck, so the puzzle keeps exactly one winning order and the solver can still prove it
   - Add-on: his cards are named after server messages: Handshake, Timeout, Retry, Forced Update
   - Add-on: unlocked by noticing: collect his error messages over several runs, then answer one of them instead of clicking on
