@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the construction yard: a shed, a block wall, a deck, a concrete portal and a steel frame to
 practice on, with a tower crane, scaffolding and a half-built house around them.
 
-Esc > CHOOSE A SITE has thirty-five sites to wreck, nearly all of them furnished inside:
+Esc > CHOOSE A SITE has thirty-six sites to wreck, nearly all of them furnished inside:
   CONSTRUCTION YARD        the above
   TWO-STORY HOUSE          44' x 30' of stud framing with a porch, a garage, a chimney and a shed
   STEEL OFFICE BUILDING    five stories of steel frame behind brick, full of desks
@@ -51,10 +51,17 @@ Esc > CHOOSE A SITE has thirty-five sites to wreck, nearly all of them furnished
                           foot: 16,602 pieces and 135,000 tonnes of built-up steel columns, W24 girders,
                           concrete floors, limestone piers and strip windows, four setbacks, a mast and a
                           spire. It stands with a street column gone; take out half the base and it falls.
-                          The biggest thing here by far: expect slow motion while it comes down
+                          Expect slow motion while it comes down
   4,000-FOOT RADIO MAST   a guyed steel lattice mast, 4,000' to the tip and only 12' wide, held up by 36 steel
                           cables from 12 concrete anchor blocks, the outer ones 2,000' out. Blow up an anchor,
                           cut its foot, or shoot the cables. Press C to fly: it is a long way up
+  THE BRAID: 800 STORIES  our own design: 10,000' to the roof. Three glass towers wind around an empty middle
+                          like the strands of a rope, their steel columns on the outside and ten feet or more
+                          thick at the foot. Every 100 stories a small town hangs between them, with lawns,
+                          houses, trees and a square (a pond, an obelisk, a soccer field, a pool, a greenhouse,
+                          a stepped temple, one giant tree), and three gold ribs carry a lantern at the top.
+                          13,786 pieces with a city around its feet. Bring the 10,000 kg charges: cut one
+                          strand and all of it goes over, cut it halfway up and the top crushes the rest
   EMPTY LOT               nothing but dirt
 
 
@@ -65,7 +72,7 @@ nominal 8x8x16, a W12x26 is 12-1/4" deep. Mass, stiffness and strength come from
 SPF lumber, white oak, glulam, cross-laminated timber, pine logs, plywood, OSB, gypsum board, rigid foam,
 concrete block, clay brick, hollow clay tile, granite, marble, limestone, adobe, glass block, concrete
 (cast or precast hollow-core plank), structural steel (W8, W12, W14x90 columns, W24x84 girders, HSS 4
-and 6, plate, built-up tower columns), aluminum mullions, copper roofing, corrugated steel, glass, straw bales and sandbags.
+and 6, plate, built-up tower columns, honeycomb panels), aluminum mullions, copper roofing, corrugated steel, glass, straw bales and sandbags.
 
 Pieces that touch are tied by a JOINT made of whatever holds them: so many nails or screws along the
 contact, a glue line, a mortar bed, cast concrete, anchors, bolts, a weld, a moment connection (the
@@ -103,6 +110,8 @@ The radio mast's cables only pull. They are tensioned to about 150 kN, stretch, 
 overloaded, when a charge goes off right beside them, or after five bullets. The wind leans on the mast, and
 the solver counts what the lean itself adds to the load, so without enough cables it goes over. When a cable
 parts the mast swings: it survives losing a few, not a whole outer anchor.
+The mast and the Braid don't burst: they give way at one spot, the lengths on either side stay joined by the
+bent steel and fold over it, and the damage spreads out from there.
 
 Whatever loses its path to the ground falls as rigid-body debris, and a hard landing can break it up.
 Fresh concrete needs 10 seconds to cure and is weak (and held by its formwork) until then. Wood, straw
@@ -146,7 +155,7 @@ Saws     circular saw: hold LMB on a piece to cut it where you aim (sheets are c
          chainsaw: fast through wood, straw and foam, won't touch masonry or steel
          cut-off saw: an abrasive disc for concrete, block, stone and steel, slow in wood
 Fire     propane torch (LMB), flamethrower (hold LMB, 9 m), molotov (LMB throws one); RMB extinguisher
-Bombs    TNT 0.1 / 0.5 / 2 / 10 / 50 kg: LMB sticks one on, RMB fires them all in sequence, Z clears
+Bombs    TNT 0.1 / 0.5 / 2 / 10 / 50 / 1,000 / 10,000 kg: LMB sticks one on, RMB fires them all in sequence, Z clears
          dynamite: LMB throws a lit 0.25 kg stick on a 3 s fuse; it sticks where it lands
          thermite: LMB sticks it on, RMB lights it: 8 s of white heat that cuts through what it sits on
 Weapons  (the minus key) slingshot: LMB looses a 1" steel ball at 55 m/s; breaks windows, dents drywall
@@ -180,7 +189,8 @@ No other libraries. All sound is synthesized. The HUD font, "Plate", is drawn by
 src\sim.h       materials, the catalogue, joints, the frame solver, rigid bodies, fire, blasts
 src\guys.h      steel cables, wind and sway for the radio mast
 src\kit.h       the parts the sites are made of: walls, roofs, stairs, houses, furniture, cars, trees, streets
-src\sites5.h    most of the sites; the skyscraper is in sites2.h, the midrise in sites3.h, the big tower in sites4.h
+src\sites5.h    most of the sites; the skyscraper is in sites2.h, the midrise in sites3.h, the big tower in sites4.h,
+                the Braid in sites6.h
 src\main.cpp    player, tools, machines, particles, HUD, menus, save/load
 src\phystest.h  physics measurements for the developer checks
 src\render.h    the Vulkan renderer (shadows, low-res HDR scene, ink outlines, blended smoke and fire)

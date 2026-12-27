@@ -972,7 +972,7 @@ static bool solveComp(int ci, double deadline) {
         for (const Guy& g : g_guys) if (g.alive && g.both && !g.slack) for (int q = 0; q < 2; q++) { const Piece& p = g_P[g.e[q].piece]; if (p.comp != ci || !isLong(p)) continue; const int k = p.slot; const mat3& R = S.rot[k]; vec3 a = endPt(g.e[q], false), n = norm(endPt(g.e[1 - q], false) - a), r = a - p.pos;
             const float given = q ? (float)g.given : g.Tc; gF[k] += n * given; gT[k] += cross(r, n * given); SecLoad l = { mtmul(R, r), mtmul(R, n * g.T), V(0, 0, 0), V(0, 0, 0) }; secL[k].push_back(l); } }
     static std::vector<Cand> tc[17]; float tu[17] = {}; int nt = np > 250 ? tmin(g_pool.threads(), 8) : 1; for (int t = 0; t < nt; t++) tc[t].clear();
-    const bool huge = giant(); auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
+    const bool huge = giant(), crowded = (int)g_P.size() - (int)g_freeP.size() > MAX_ALIVE - 2000; auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
         bool bed = false; for (int ji : p.joints) if (g_J[ji].b < 0 && g_J[ji].e1 * g_J[ji].e2 > 0.5f * 4 * (p.h.x * p.h.y + p.h.y * p.h.z + p.h.x * p.h.z) / 3) bed = true;
         // lying along nearly all of something else (a slab on a girder, a doubled plate): continuously supported, it can't bend on its own either
         if (p.mat == MT_FLOORING && p.joints.size() >= 2) bed = true;   // strips nailed down all over: they follow the floor under them
@@ -987,7 +987,7 @@ static bool solveComp(int ci, double deadline) {
         else if (len2(Fe) > 1.0f) { vec3 r = cross(Fe, Te) / len2(Fe); vec3 c = Te - cross(r, Fe); SecLoad l = { mtmul(R, r), mtmul(R, Fe), mtmul(R, c), V(0, 0, 0) }; secL[k].push_back(l); }
         vec3 bfl = mtmul(R, bf); bool braced = p.joints.size() >= 3;
         for (int ax = 0; ax < 2; ax++) { if (ax == 1 && !(p.h.y > 0.15f && p.h.y > 6 * p.h.z)) break; float at; float u = sectionUtil(p, secL[k], bfl, ax, &at, braced) * rate; p.util = tmax(p.util, u); mu = tmax(mu, u);
-            if (u > 1 && !(huge && p.mass > 2000 && p.h[ax] < 6.5f)) { Cand c = { u * 0.98f, 1, C.pcs[k], ax, at }; tc[tid].push_back(c); } } }   // (in a megatower the joints let go before a short stub snaps again)
+            if (u > 1 && !(huge && (crowded || (p.mass > 2000 && p.h[ax] < 6.5f)))) { Cand c = { u * 0.98f, 1, C.pcs[k], ax, at }; tc[tid].push_back(c); } } }   // (in a megatower the joints let go before a short stub snaps again)
         tu[tid] = mu; };
     if (nt > 1) g_pool.run(pieces); else pieces(0);
     for (int t = 0; t < nt; t++) { maxU = tmax(maxU, tu[t]); cand.insert(cand.end(), tc[t].begin(), tc[t].end()); }
@@ -1004,7 +1004,10 @@ static bool solveComp(int ci, double deadline) {
         if (giant()) {   // a megatower: damage spreads from where it began, up to three spots at a time (one in each strand). The solve sees the whole height at once, but in truth the top only hears of it much later
             std::vector<Cand> by = cand; if (!dynamic) { if (g_failT <= 0) g_failAt = at; g_failT = 30; std::sort(by.begin(), by.end(), [&](const Cand& a, const Cand& b) { return fabsf(where(a).y - g_failAt.y) < fabsf(where(b).y - g_failAt.y); });
                 const float first = fabsf(where(by[0]).y - g_failAt.y) + 60; while (fabsf(where(by.back()).y - g_failAt.y) > first) by.pop_back(); }
-            vec3 c[4]; int nc = 0; for (const Cand& q : by) { const vec3 w = where(q); bool apart = true; for (int k = 0; k < nc; k++) if (len2(w - c[k]) < 9 * R * R) { apart = false; break; } if (apart) { c[nc++] = w; addCut(w); if (nc == (dynamic ? 1 : 3)) break; } }
+            const bool lying = dynamic && g_B[C.body].x.y < 260; if (dynamic && !lying) {   // still upright: it is crushed from its foot
+                std::sort(by.begin(), by.end(), [&](const Cand& a, const Cand& b) { return where(a).y < where(b).y; }); const float low = where(by[0]).y + 60; while (where(by.back()).y > low) by.pop_back(); }
+            const int spots = lying ? 12 : 3;   // (what is down on the ground lands along its whole length, and breaks all along it)
+            vec3 c[12]; int nc = 0; for (const Cand& q : by) { const vec3 w = where(q); bool apart = true; for (int k = 0; k < nc; k++) if (len2(w - c[k]) < 9 * R * R) { apart = false; break; } if (apart) { c[nc++] = w; addCut(w); if (nc == spots) break; } }
             size_t n = 0; for (const Cand& q : cand) { const vec3 w = where(q); for (int k = 0; k < nc; k++) if (len2(w - c[k]) < R * R) { cand[n++] = q; break; } } cand.resize(n); }
         else { if (!dynamic && g_failT > 0) { bool same = false; for (const Cand& c : cand) if (len2(where(c) - g_failAt) < R * R) { at = where(c); same = true; break; } if (!same) { C.dirty = true; return false; } }
         size_t n = 0; for (const Cand& c : cand) if (len2(where(c) - at) < R * R) cand[n++] = c; cand.resize(n); addCut(at); if (!dynamic) { g_failAt = at; g_failT = 0.7f; } } }

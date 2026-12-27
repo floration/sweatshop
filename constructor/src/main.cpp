@@ -499,6 +499,7 @@ static void buildSite(int k) {
     static void (*const BUILD[])() = { siteYard, siteHouse, siteOffices, siteKeep, siteBarn, siteDeck, siteFactory, siteShanty, siteHighRise, siteCourthouse, siteTimber, siteRows, siteWaterTower, siteBridge, siteLighthouse, siteSilos, siteChurch,
         siteGas, siteSuburb, siteCastle, siteHangar, sitePyramid, siteBlocks, siteDominoes, siteStadium, siteCell, siteTemple, siteWarehouse, siteMall, siteTrestle, siteFlats, siteSkyscraper, siteMidrise, siteTower, siteMast, siteBraid };
     static_assert(sizeof(BUILD) / sizeof(BUILD[0]) == NSITES - 1, "one builder for each site but the empty lot"); if (k < NSITES - 1) BUILD[k]();
+    if (BUILD[tmin(k, NSITES - 2)] == siteBraid && k < NSITES - 1) g_bombK = 6; else if (BOMBS[g_bombK].kg > 500) g_bombK = 1;   // the 10,000 kg charges are for this one
     { bool green = false; for (const Pave& p : g_pave) if (p.kind == GK_GRASS || p.kind == GK_YELLOW || p.kind == GK_ASPHALT) green = true;   // a finished place with lawns, a street or a car park stands on grass, not on a building lot
         if (green) { Pave p = { -g_pad, -g_pad, g_pad, g_pad, GK_GRASS }; g_pave.insert(g_pave.begin(), p); g_groundQ.clear(); } }
     g_rot = 0; g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
@@ -1094,7 +1095,7 @@ static void loadSite() {
         else if (l[0] == 'Y') { float v; if (sscanf(l, "Y %f", &v) == 1 && v > 1 && v < 1000) { g_pad = v; g_groundQ.clear(); } }
         else if (l[0] == 'G') { Pave q; if (sscanf(l, "G %f %f %f %f %d", &q.x0, &q.z0, &q.x1, &q.z1, &q.kind) == 5 && q.kind >= 0 && q.kind < GK_COUNT) { g_pave.push_back(q); g_groundQ.clear(); } }
     }
-    fclose(f); for (const Piece& q : g_P) if (q.pos.y > 200) { setGridCell(giant() ? 6.0f : 2.0f); break; }
+    fclose(f); for (const Piece& q : g_P) if (q.pos.y > 200) { setGridCell(giant() ? 12.0f : 2.0f); break; }
     recomputeTopology(); toast("SITE LOADED: %d PIECES", (int)map.size());
 }
 
@@ -1507,12 +1508,14 @@ static void towerShots() {
 static void playTest(int half);
 static void braidShots() {
     buildSite(35); resetPlayer(); g_paused = false; g_tool = T_BOMB; shotRun(60); shot("90_braid_start", 30); g_pl.fly = true;
+    g_paused = true; g_page = 3; g_sel = 35; shot("89_braid_menu", 3); g_page = 0; g_paused = false;
     lookAt(V(1500, 500, 2300), V(0, 1500, 0)); shot("91_braid", 3); lookAt(V(260, 60, 330), V(0, 260, 0)); shot("92_braid_low", 3); lookAt(V(2, 1.7f, 30), V(0, 900, 0)); shot("93_braid_up", 3);
     { const float y = BR_Y0 + 100 * BR_MOD, R = brRadius(0.5f); lookAt(V(R * 1.9f, y + 45, R * 1.5f), V(0, y, 0)); shot("94_braid_town", 3); const float y1 = BR_Y0 + 25 * BR_MOD, R1 = brRadius(0.125f); lookAt(V(-R1 * 1.6f, y1 + 60, R1 * 1.2f), V(0, y1, 0)); shot("95_braid_town1", 3); BrAt a = brAt(0, 25), b = brAt(1, 25); vec3 m = (a.c + b.c) * 0.5f, d = norm(b.c - a.c); lookAt(m - d * 40 + V(0, 1.9f, 0), m + d * 40 + V(0, 3, 0)); shot("96_braid_street", 3); }
     lookAt(V(90, 3150, 120), V(0, 3070, 0)); shot("97_braid_crown", 3); g_stress = true; lookAt(V(1500, 500, 2300), V(0, 1500, 0)); shot("98_braid_stress", 3); g_stress = false;
     { double t = qnow(); shotRun(120); LOG("standing: %.2f ms a frame, sim and drawing", (qnow() - t) / 120); }
     lookAt(V(2300, 700, 2600), V(0, 1300, 0)); { BrAt b = brAt(0, 0.3f); for (int j = 0; j < 4; j++) { Charge c; c.kg = 10000; c.lit = true; c.fuse = 0.05f + 0.2f * j; c.piece = -1; c.serial = 0; c.pos = b.c + (b.er * BR_SX[j] + b.et * BR_SZ[j]) * (b.a - 0.4f); g_charges.push_back(c); } }
-    const double t1 = qnow(); int f = 0; const int fr[10] = { 60, 180, 360, 540, 720, 960, 1200, 1500, 1900, 2500 }; for (int k = 0; k < 10 && qnow() - t1 < 200e3; k++) { double t0 = qnow(); shotRun(fr[k] - f - 1); LOG("braid film: frames to %d took %.1f ms each (sim and drawing)", fr[k], (qnow() - t0) / (fr[k] - f - 1)); char nm[48]; snprintf(nm, sizeof nm, "99_braid_%04d", fr[k]); shot(nm, 1); f = fr[k]; }
+    const double t1 = qnow(); int f = 0; const int fr[10] = { 60, 240, 540, 840, 1140, 1440, 1800, 2200, 2700, 3600 }; for (int k = 0; k < 10 && qnow() - t1 < 200e3; k++) { double t0 = qnow(); shotRun(fr[k] - f - 1); LOG("braid film: frames to %d took %.1f ms each (sim and drawing)", fr[k], (qnow() - t0) / (fr[k] - f - 1)); char nm[48]; snprintf(nm, sizeof nm, "99_braid_%04d", fr[k]); shot(nm, 1); f = fr[k]; }
+    vec3 m = V(0, 0, 0); float n = 0; for (const Piece& p : g_P) if (p.alive && p.body >= 0) { m += p.pos; n += 1; } if (n > 0) m = m / n; lookAt(m + V(500, 420, 700), m); shot("99_braid_wreck", 3);
 }
 static void mastShots() {
     buildSite(34); resetPlayer(); g_paused = false; g_tool = T_BOMB; shotRun(60); shot("80_mast_start", 30); g_pl.fly = true;

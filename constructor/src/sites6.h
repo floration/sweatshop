@@ -1,6 +1,6 @@
 // sites6.h - 35. THE BRAID: 800 stories, 10,000 feet to the roof.
 //
-// Three glass towers wind around an empty middle like the strands of a rope, one and a quarter turns from the ground to the
+// Three glass towers wind around an empty middle like the strands of a rope, a little over one turn from the ground to the
 // top, leaning in as they rise. Each strand carries its weight outside its skin, in four corner columns that are ten feet
 // thick at the bottom. Rungs tie the strands together every 20 stories, and every 100 stories a town hangs between them, with
 // lawns, houses and a square in the middle. Everything here is in meters.
@@ -90,7 +90,7 @@ static void buildBraid() {
       const int q = brBox(IT_MULLION, TN_RED, V(0, y + 0.8f, 0), V(1, 0, 0), 1.5f, V(0, 1, 0), 1.6f, V(0, 0, 1), 1.5f); brJoin(last, q, V(0, y, 0), V(0, 1, 0), V(1, 0, 0), 0.8f, 0.8f); }
 }
 static void siteBraid() {
-    g_world = 3900; setGridCell(6.0f); g_pad = 150; g_org = V(0, 0, 0); g_rot = 0; const float M = 1 / INCH, G = 115; const int NB = 8;
+    g_world = 3900; setGridCell(12.0f); g_pad = 150; g_org = V(0, 0, 0); g_rot = 0; const float M = 1 / INCH, G = 115; const int NB = 8;
     // a city to stand in: sidewalks, a grid of streets, a park around the foot of it
     pave(GK_WALK, -(NB + 0.5f) * G * M, -(NB + 0.5f) * G * M, (NB + 0.5f) * G * M, (NB + 0.5f) * G * M);
     for (int i = -NB; i <= NB + 1; i++) { const float c = (i - 0.5f) * G * M, w = 9 * M, e = (NB + 0.5f) * G * M; pave(GK_ASPHALT, c - w, -e, c + w, e); pave(GK_ASPHALT, -e, c - w, e, c + w); }
