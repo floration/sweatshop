@@ -113,7 +113,11 @@ parts the mast swings: it survives losing a few, not a whole outer anchor.
 The mast and the Braid don't burst: they give way at one spot, the lengths on either side stay joined by the
 bent steel and fold over it, and the damage spreads out from there.
 
-Whatever loses its path to the ground falls as rigid-body debris, and a hard landing can break it up.
+Whatever loses its path to the ground falls as rigid-body debris, and a hard landing breaks it up: the ground
+only stops the part that touches it, the rest keeps coming with whatever speed crushing that part didn't use
+up, and lands on the next layer. Long members struck from the side fold. A very big lump that has gone over
+is also checked slice by slice along its length, height and depth, and breaks wherever a slice carries more
+push and bending than everything fastened across it can take.
 Fresh concrete needs 10 seconds to cure and is weak (and held by its formwork) until then. Wood, straw
 and foam burn, char and lose strength; fire climbs through what it touches. Steel softens above 400 C.
 Explosives use TNT-equivalent overpressure (Kinney-Graham): close in they pulverize (brittle stuff

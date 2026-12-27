@@ -1296,6 +1296,7 @@ static void drawHud() {
 
 // ------------------------------------------------------------------ headless self-test (run by build.bat when obj\selftest exists)
 #include "phystest.h"
+#include "toppletest.h"
 static bool testFlag(const char* file, char c) {   // the flag files in obj\ may hold letters that pick which tests to run
     FILE* f = fopen((std::string(g_dir) + "obj\\" + file).c_str(), "r"); if (!f) return false; int k; bool hit = c == '*'; while ((k = fgetc(f)) != EOF && k != '\n') if (k == c) hit = true; fclose(f); return hit; }
 static bool siteWanted(int k) {   // numbers in obj\selftest limit the site tests and pictures to those sites
@@ -1303,9 +1304,12 @@ static bool siteWanted(int k) {   // numbers in obj\selftest limit the site test
     bool any = false; for (const char* p = b; *p;) { if (*p >= '0' && *p <= '9') { char* e; if ((int)strtol(p, &e, 10) == k) return true; p = e; any = true; } else p++; } return !any; }
 static void selfTest(const std::string& part) {   // part: which tests this process runs (see runTests)
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); initItemState(); g_sgrid.clear(); const bool demo = part == "demo";
+    g_crashOn = !testFlag("selftest", 'o');   // 'o': without the crash landings, to compare
     if (part == "phys") { physTest(); return; }
     if (part == "pause") { pauseTest(); return; }
     if (part == "rest") { restTest(); return; }
+    if (part.compare(0, 6, "topple") == 0) { toppleTest(atoi(part.c_str() + 6), false); return; }
+    if (part.compare(0, 4, "land") == 0) { toppleTest(atoi(part.c_str() + 4), true); return; }
     if (demo) { // what each fastener gives on a 3.5" x 3.5" patch between pairs of materials
       int pairs[5][2] = { { IT_2X4, IT_2X4 }, { IT_W8, IT_W8 }, { IT_2X4, IT_W8 }, { IT_2X4, IT_CMU }, { IT_2X4, IT_GLASS } };
       for (int pr = 0; pr < 5; pr++) { int a = addPiece(pairs[pr][0], ITEMS[pairs[pr][0]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false), b = addPiece(pairs[pr][1], ITEMS[pairs[pr][1]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false);
@@ -1450,7 +1454,9 @@ static void runTests() {
         LOG("======== %s (exit code %u, %.0f s in)", p.name.c_str(), (unsigned)code, (qnow() - t0) / 1000);
         FILE* f = fopen((obj + "test_" + p.name + ".txt").c_str(), "r"); if (f) { char b[2000]; while (fgets(b, sizeof b, f)) { size_t n = strlen(b); while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0; LOG("%s", b); } fclose(f); } } ps.clear(); };
     if (testFlag("selftest", 'p')) { launch("selftest", "phys", 8); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
+    if (testFlag("selftest", 'k') || testFlag("selftest", 'l')) { static const int ks[10] = { 6, 8, 10, 12, 14, 15, 25, 31, 32, 33 }; for (int k = 0; k < 10; k++) launch("selftest", (testFlag("selftest", 'l') ? "land" : "topple") + std::to_string(ks[k]), 1); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // tall things pushed over: do they break up
     if (testFlag("selftest", 'r')) { launch("selftest", "rest", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does rubble turn back into scenery, and come loose when it should
+    if (testFlag("selftest", 'h')) { launch("shots", "landshots", 6); collect(); return; }   // pictures of landings, before and after
     if (testFlag("selftest", 'm')) { for (int k = 0; k < 3; k++) launch("selftest", "mast" + std::to_string(k), 3); if (testFlag("takeshots", 'm')) launch("shots", "mastshots", 3); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the 4,000' mast
     if (testFlag("selftest", 'n')) { for (int k = 0; k < 4; k++) launch("selftest", "braid" + std::to_string(k), 3); if (testFlag("takeshots", 'n')) launch("shots", "braidshots", 3); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the 800-story one
     if (testFlag("selftest", 'g')) { launch("selftest", "pause", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does anything stop in mid-air, at the frame rates people play at
@@ -1517,6 +1523,11 @@ static void braidShots() {
     const double t1 = qnow(); int f = 0; const int fr[10] = { 60, 240, 540, 840, 1140, 1440, 1800, 2200, 2700, 3600 }; for (int k = 0; k < 10 && qnow() - t1 < 200e3; k++) { double t0 = qnow(); shotRun(fr[k] - f - 1); LOG("braid film: frames to %d took %.1f ms each (sim and drawing)", fr[k], (qnow() - t0) / (fr[k] - f - 1)); char nm[48]; snprintf(nm, sizeof nm, "99_braid_%04d", fr[k]); shot(nm, 1); f = fr[k]; }
     vec3 m = V(0, 0, 0); float n = 0; for (const Piece& p : g_P) if (p.alive && p.body >= 0) { m += p.pos; n += 1; } if (n > 0) m = m / n; lookAt(m + V(500, 420, 700), m); shot("99_braid_wreck", 3);
 }
+static void landShots() {   // the 102-story tower and the high-rise coming down on their side, by the old rules and the new
+    static const int site[2] = { 33, 8 }; for (int s = 0; s < 2; s++) for (int on = 0; on < 2; on++) { g_crashOn = on != 0; buildSite(site[s]); resetPlayer(); g_paused = false; g_tool = T_BOMB; g_pl.fly = true; shotRun(30); float H = 0; int j0 = 0; layDown(H, j0);
+        const float L = H * 1.05f; int f = 0; const int fr[4] = { 5, 90, 210, 420 }; for (int k = 0; k < 4; k++) { lookAt(V(L * 0.45f, L * 0.45f, L * 0.95f), V(L * 0.45f, L * 0.05f, 0)); shotRun(fr[k] - f - 1); char nm[48]; snprintf(nm, sizeof nm, "70_land%d_%s_%03d", site[s], on ? "new" : "old", fr[k]); shot(nm, 1); f = fr[k]; } }
+    g_crashOn = true;
+}
 static void mastShots() {
     buildSite(34); resetPlayer(); g_paused = false; g_tool = T_BOMB; shotRun(60); shot("80_mast_start", 30); g_pl.fly = true;
     lookAt(V(700, 160, 820), V(0, 560, -40)); shot("81_mast", 3); lookAt(V(14, 1230, -14), V(0, 1190, -40)); shot("82_mast_top", 3); lookAt(V(7, 541, -28), V(0, 536, -40)); shot("83_mast_level", 3);
@@ -1536,6 +1547,7 @@ static void runShots(const std::string& part) {
     CreateDirectoryA((std::string(g_dir) + "obj\\shots").c_str(), 0); g_r.shotK = 1;
     if (part.compare(0, 4, "play") == 0) { initItemState(); playTest(atoi(part.c_str() + 4) & 1); return; }
     if (part == "tour" || part == "cornershots" || part == "allshots") { initItemState(); g_time = 20; midriseShots(part); return; }
+    if (part == "landshots") { initItemState(); g_time = 20; landShots(); return; }
     if (part == "braidshots") { initItemState(); g_time = 20; braidShots(); return; }
     if (part == "mastshots") { initItemState(); g_time = 20; mastShots(); return; }
     if (part == "towershots") { initItemState(); g_time = 20; towerShots(); return; }

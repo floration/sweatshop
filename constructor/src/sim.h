@@ -1017,6 +1017,36 @@ static bool solveComp(int ci, double deadline) {
     g_topoDirty = true; return true;
 }
 static void topoIfDirty();
+// A loose lump of thousands of pieces is too much for the frame solver while it is landing: every chip that flies off changes
+// the lump, the solve starts over, and it would lie there whole, never judged. So such a lump is looked at as an engineer
+// would on the back of an envelope: cut it with planes along its own three axes, add up the push and the bending each cut has
+// to carry, and compare that with everything fastened across it. Where it is too much it breaks right through. What is left is
+// small enough, sooner or later, for the frame solver to take over.
+static const int HUGE_LUMP = 1000; static int g_lumpCuts; static bool g_crashOn = true;
+static float joinCap(const Joint& j) { const Piece &A = g_P[j.a], &B = g_P[j.b]; if (A.item == IT_MACHINE || B.item == IT_MACHINE) return 1e15f; const float s = tmax(0.05f, tmin(A.strength, B.strength)); return s * (j.type == J_WELD || j.type == J_FORM ? 120e6f * tmax(j.e1 * j.e2, 1e-4f) : 0.5f * (j.S + j.T)); }
+static bool judgeLump(const Comp& C) {
+    if (C.body < 0 || C.machine) return false; const Body& B = g_B[C.body]; if (B.sleeping || g_simTime - B.born < 0.08 || (giant() && B.x.y > 260)) return false;
+    { const vec3 d = B.mx - B.mn; if (d.y > 60 && d.y > 1.2f * sqrtf(d.x * d.x + d.z * d.z)) return false; }   // still on end: that is crushed from its foot up, not sliced
+    const vec3 X = B.x; vec3 Ft = V(0, 0, 0), Tt = V(0, 0, 0); int heavy = -1; for (int pi : C.pcs) { const Piece& p = g_P[pi]; Ft += p.Fh; Tt += p.Th + cross(p.pos - X, p.Fh); if (heavy < 0 || p.mass > g_P[heavy].mass) heavy = pi; }
+    if (len(Ft) < 0.3f * B.m * 9.81f) return false;   // in the air: nothing pushes on it
+    const vec3 acc = Ft * B.invM, alp = B.invIw * Tt; const mat3 R = g_P[heavy].R;   // the way its biggest slab or column lies is the way it was built
+    struct Cutt { float u; int ax, k; }; std::vector<Cutt> bad; static std::vector<float> at; float lo[3], bin[3]; int nb[3]; const size_t np = C.pcs.size(); at.resize(g_P.size() * 3);
+    struct Sl { double F[3], M[3], c, cp[3], cq; }; static std::vector<Sl> sl;
+    for (int a = 0; a < 3; a++) { const vec3 ax = mcol(R, a); float mn = 1e9f, mx = -1e9f; for (int pi : C.pcs) { const float s = dot(g_P[pi].pos - X, ax); at[pi * 3 + a] = s; mn = tmin(mn, s); mx = tmax(mx, s); }
+        nb[a] = (int)clampf((mx - mn) / 4, 1, 100); lo[a] = mn; bin[a] = tmax((mx - mn) / nb[a], 0.01f); if (nb[a] < 3) continue; sl.assign(nb[a] + 1, Sl());   // sl[k]: the cut between slice k - 1 and slice k
+        auto slice = [&](int pi) { return (int)clampf((at[pi * 3 + a] - lo[a]) / bin[a], 0, (float)nb[a] - 1); };
+        for (size_t q = 0; q < np; q++) { const Piece& p = g_P[C.pcs[q]]; const vec3 r = p.pos - X, f = p.Fh - (acc + cross(alp, r)) * p.mass, m = p.Th + cross(r, f); Sl& s = sl[slice(C.pcs[q]) + 1]; for (int d = 0; d < 3; d++) { s.F[d] += f[d]; s.M[d] += m[d]; } }
+        for (int k = 1; k <= nb[a]; k++) for (int d = 0; d < 3; d++) { sl[k].F[d] += sl[k - 1].F[d]; sl[k].M[d] += sl[k - 1].M[d]; }
+        for (int ji : C.jts) { const Joint& j = g_J[ji]; if (!j.alive || j.b < 0) continue; int s0 = slice(j.a), s1 = slice(j.b); if (s0 == s1) continue; if (s0 > s1) { int t = s0; s0 = s1; s1 = t; } const double c = joinCap(j); const vec3 p = g_P[j.a].pos + g_P[j.a].R * j.pA - X;
+            for (int k = s0 + 1; k <= s1; k++) { Sl& s = sl[k]; s.c += c; for (int d = 0; d < 3; d++) s.cp[d] += c * p[d]; s.cq += c * len2(p); } }
+        for (int k = 2; k < nb[a] - 1; k++) { const Sl& s = sl[k]; if (s.c <= 0) continue; const vec3 c = V((float)(s.cp[0] / s.c), (float)(s.cp[1] / s.c), (float)(s.cp[2] / s.c)), F = V((float)s.F[0], (float)s.F[1], (float)s.F[2]), M = V((float)s.M[0], (float)s.M[1], (float)s.M[2]) - cross(c, F);
+            const float r = sqrtf(tmax((float)(s.cq / s.c) - len2(c), 0.25f)), u = (float)(len(F) / s.c + len(M) / (s.c * r)); if (u > 0.7f) { Cutt q = { u, a, k }; bad.push_back(q); } } }   // (never all fastenings carry their full share at once)
+    if (bad.empty()) return false; std::sort(bad.begin(), bad.end(), [](const Cutt& a, const Cutt& b) { return a.u > b.u; });
+    Cutt take[3]; int nt = 0; for (const Cutt& c : bad) { bool apart = true; for (int k = 0; k < nt; k++) if (take[k].ax == c.ax && abs(take[k].k - c.k) < 4) apart = false; if (apart) { take[nt++] = c; if (nt == 3) break; } }
+    static std::vector<int> cut; cut.clear(); for (int ji : C.jts) { const Joint& j = g_J[ji]; if (!j.alive || j.b < 0 || g_P[j.a].item == IT_MACHINE || g_P[j.b].item == IT_MACHINE) continue;
+        for (int k = 0; k < nt; k++) { const int a = take[k].ax; const float w = lo[a] + bin[a] * take[k].k; if ((at[j.a * 3 + a] < w) != (at[j.b * 3 + a] < w)) { cut.push_back(ji); break; } } }
+    for (int ji : cut) breakJoint(ji, true); g_lumpCuts += nt; return !cut.empty();
+}
 static void solveStructures(float dt) {
     g_solveDt = dt; for (Guy& g : g_guys) { g.flips = tmax(0.0f, g.flips - 4 * dt); if (g.jolt > 0) { if ((g.jt += dt) > 9) g.jolt = 0; if (endHolds(g.e[0])) { const int c = g_P[g.e[0].piece].comp; if (c >= 0 && c < (int)g_C.size() && g_C[c].grounded) g_C[c].dirty = true; } } }
     static float urgentT = 0; if (g_urgent) urgentT = 1.5f; urgentT -= dt; g_urgent = false; if (g_calm > 0) g_calm -= dt; if (g_failT > 0) g_failT -= dt;
@@ -1028,6 +1058,7 @@ static void solveStructures(float dt) {
     for (int round = 0; round < 2; round++) { gl.clear(); for (size_t c = 0; c < g_C.size(); c++) if (g_C[c].grounded) gl.push_back((int)c); bool broke = false; size_t m = gl.size();
         for (size_t k = 0; k < m; k++) { if (solveComp(gl[(k + turn) % m], end)) broke = true; if (qnow() > end) break; }
         if (!broke) break; topoIfDirty(); if (qnow() > end) break; }
+    if (g_crashOn) { bool cut = false; for (const Comp& C : g_C) if (!C.grounded && (int)C.pcs.size() > HUGE_LUMP && judgeLump(C)) cut = true; if (cut) topoIfDirty(); }
     // a big block that has come down on something goes first, with time of its own: whether it breaks up decides everything after
     { double endB = qnow() + g_structMs * 1.5; for (size_t c = 0; c < g_C.size() && qnow() < endB; c++) if (!g_C[c].grounded && (int)g_C[c].pcs.size() > BIG_BLOCK) solveComp((int)c, endB); }
     { static size_t ls = 0; size_t n = g_C.size(); double end2 = qnow() + g_structMs * 0.5;
@@ -1134,6 +1165,48 @@ static float crushLoad(const Piece& p) {
     float a = 2 * p.h.x, b = 2 * p.h.y, c = 2 * p.h.z; if (a < b) { float t = a; a = b; b = t; } if (b < c) { float t = b; b = c; c = t; } if (a < b) { float t = a; a = b; b = t; }
     const float s = tmax(p.strength, 0.05f) * (p.mat == MT_CONCRETE && p.rebar ? 4.0f : 1.0f); return tmax(200.0f, s * tmin(M.comp * b * c, 16 * M.MOR * b * c * c / 6 / a)); }
 static inline bool calmBody(const Body& b) { const float R = tmax(0.1f, 0.5f * len(b.mx - b.mn)); return len2(b.dv) < sqr(0.03f) && len2(b.dw) * R * R < sqr(0.03f); }
+// CRASH LANDINGS. To the contact solver a lump of building is rigid: the moment one corner touches down, all of it stops, and
+// the energy of the fall is gone before the frame solver can ask what it did. In truth the ground only stops what it touches.
+// The rest keeps coming, crushes what is under it, and is slowed by no more than that can bear. So: where a lump strikes hard,
+// the joints around the spot are measured against the mass coming down on them; those too weak let go, and the lump keeps the
+// part of its speed that their breaking didn't use up. The next step it lands on the next layer.
+static std::vector<vec3> g_v0, g_w0; static int g_crashes;
+struct Snap { int piece; u32 serial; int axis; }; static std::vector<Snap> g_snaps;   // members that folded this step; cut once the step is done
+static void doSnaps() { for (const Snap& s : g_snaps) { if ((int)g_P.size() - (int)g_freeP.size() > g_rubbleMax - 500) break; const Piece& p = g_P[s.piece]; if (p.alive && p.serial == s.serial) snapPiece(s.piece, s.axis, p.h[s.axis] * rnd(-0.35f, 0.35f)); } g_snaps.clear(); }
+static void crashLandings(float dt) {
+    (void)dt; const float VMIN = 3.0f, STOP = 0.03f;   // m/s below which nothing much happens; seconds a stop takes
+    static std::vector<std::pair<int, int>> hits; hits.clear(); static std::vector<char> done; done.assign(g_B.size(), 0);
+    // (a mast or a megatower still on end doesn't telescope into its own foot: it folds over, which the hinges see to)
+    if (giant()) for (const Body& b : g_B) if (b.alive && b.pcs.size() > 2000 && b.x.y > 400) return;   // and while it does, what lies crushed at its foot is what it turns on
+    static std::vector<char> held2; held2.assign(g_B.size(), 0); for (const Hinge& h : g_hinges) if (h.alive) for (int s = 0; s < 2; s++) { const int q = hingeBody(h, s); if (q >= 0 && g_B[q].mx.y > 60) held2[q] = 1; }   // still folding over
+    auto upright = [&](const Body& b) { if (held2[&b - &g_B[0]]) return true; const vec3 d = b.mx - b.mn; return colossal() && d.y > 60 && d.y > 1.2f * sqrtf(d.x * d.x + d.z * d.z); };
+    auto crashes = [&](int bi) { const Body& b = g_B[bi]; return !upright(b) && b.alive && !b.machine && !b.sphere && !b.sleeping && b.pcs.size() >= 3; };
+    for (const Contact& c : g_ct) { if (c.ln <= 0 || c.vt < 0.08f * VMIN) continue; for (int s = 0; s < 2; s++) { const int bi = s ? c.bb : c.ba, pi = s ? c.pb : c.pa; if (bi < 0 || pi < 0 || !crashes(bi)) continue;
+            const Body& b = g_B[bi]; const vec3 r = c.p - b.x; if (len2(b.v + cross(b.w, r) - g_v0[bi] - cross(g_w0[bi], r)) > VMIN * VMIN) hits.push_back(std::make_pair(bi, pi)); } }
+    if (hits.empty()) return; std::sort(hits.begin(), hits.end()); hits.erase(std::unique(hits.begin(), hits.end()), hits.end());
+    static std::vector<int> front, next, brk; static std::vector<std::pair<int, float>> slowed; slowed.clear();
+    for (size_t h = 0; h < hits.size();) { const int bi = hits[h].first; size_t e = h; while (e < hits.size() && hits[e].first == bi) e++;
+        Body& b = g_B[bi]; const float share = b.m / (e - h); front.clear(); brk.clear(); const u32 st = newStamp(); float dv = 0;
+        for (size_t k = h; k < e; k++) { const int pi = hits[k].second; const vec3 r = g_P[pi].pos - b.x; dv = tmax(dv, len(b.v + cross(b.w, r) - g_v0[bi] - cross(g_w0[bi], r))); g_stamp[pi] = st; front.push_back(pi); }
+        h = e; const int depth = tmin(4, 1 + (int)(dv / 7)); float held = 0, load = share * dv / STOP;
+        for (int d = 0; d < depth && !front.empty(); d++, load *= 0.6f) { next.clear();
+            for (int pi : front) { const Piece& p = g_P[pi]; if (d < 3) {   // a long member struck from the side folds in the middle
+                    int a = 0; for (int q = 1; q < 3; q++) if (p.h[q] > p.h[a]) a = q; const float t1 = p.h[(a + 1) % 3], t2 = p.h[(a + 2) % 3], mor = MATS[p.mat].MOR * tmax(p.strength, 0.05f), S = tmin(8 * t1 * t2 * t2, 8 * t2 * t1 * t1) / 6, side = sqrtf(tmax(0.0f, 1 - sqr(dot(mcol(p.R, a), norm(g_v0[bi] + cross(g_w0[bi], p.pos - b.x))))));
+                    if (p.h[a] > 1.0f && p.h[a] > 6 * tmax(t1, t2) && p.item != IT_MACHINE && load * side * p.h[a] / 4 > mor * S * 1.5f) { Snap s = { pi, p.serial, a }; g_snaps.push_back(s); held += mor * S * 4 / p.h[a]; } }
+                const float each = load / tmax((size_t)1, p.joints.size());
+                for (int ji : p.joints) { Joint& j = g_J[ji]; if (!j.alive || j.b < 0) continue; const int o = j.a == pi ? j.b : j.a;
+                    float cap = 0.5f * (j.S + j.T); if (j.type == J_WELD) { if (g_P[j.a].item == IT_MACHINE || g_P[j.b].item == IT_MACHINE) continue; cap = 120e6f * tmax(j.e1 * j.e2, 1e-4f); }
+                    cap *= tmax(0.05f, tmin(p.strength, g_P[o].strength)); if (each > cap) { brk.push_back(ji); held += cap; }
+                    if (g_stamp[o] != st) { g_stamp[o] = st; next.push_back(o); } } }
+            front.swap(next); }
+        if (held <= 0) continue;
+        std::sort(brk.begin(), brk.end()); brk.erase(std::unique(brk.begin(), brk.end()), brk.end()); for (int ji : brk) breakJoint(ji, true); g_crashes++; done[bi] = 1;
+        slowed.push_back(std::make_pair(bi, clampf(1 - held * STOP / tmax(b.m * dv, 1.0f), 0.0f, 0.93f))); }
+    // what it struck was pushed as if by something that stops dead: it gets no more than its part of that either
+    static std::vector<float> keep; keep.assign(g_B.size(), 0); for (auto& s : slowed) keep[s.first] = s.second;
+    for (const Contact& c : g_ct) if (c.bb >= 0 && c.ln > 0) { if (done[c.ba] && !done[c.bb]) keep[c.bb] = tmax(keep[c.bb], keep[c.ba]); else if (done[c.bb] && !done[c.ba]) keep[c.ba] = tmax(keep[c.ba], keep[c.bb]); }
+    for (size_t k = 0; k < keep.size(); k++) if (keep[k] > 0 && !upright(g_B[k])) { Body& b = g_B[k]; b.v += (g_v0[k] - b.v) * keep[k]; b.w += (g_w0[k] - b.w) * keep[k]; }
+}
 static void physicsStep(float dt) {
     if (!(dt > 1e-6f)) return;
     // forces
@@ -1153,6 +1226,7 @@ static void physicsStep(float dt) {
     if (!g_hinges.empty()) hingeStep(dt);
     double tq0 = qnow(); rebuildDynGrid(dt); genContacts(dt); double tq1 = qnow(); g_tm[1] += tq1 - tq0;
     if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && c.bb < 0 && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
+    g_v0.resize(g_B.size()); g_w0.resize(g_B.size()); for (size_t k = 0; k < g_B.size(); k++) { g_v0[k] = g_B[k].v; g_w0[k] = g_B[k].w; }
     // sequential impulses. A big pile is solved by all workers at once: the contacts are split into colours where no two
     // touch the same moving body, so each colour can be done in parallel; whatever won't colour goes in a last serial batch.
     const int NC = (int)g_ct.size(), NB = (int)g_B.size();
@@ -1245,6 +1319,7 @@ static void physicsStep(float dt) {
         if (c.pb >= 0) { Piece& q = g_P[c.pb]; q.Fst += F; q.Tst += cross(c.p - q.pos, F); q.Fsq += sq; }
         if (c.pa >= 0) { Piece& q = g_P[c.pa]; q.Fst -= F; q.Tst -= cross(c.p - q.pos, F); q.Fsq += sq; }
     }
+    if (g_crashOn) crashLandings(dt);
     double tq2 = qnow(); g_tm[2] += tq2 - tq1;
     // impact sounds: the hardest contact per body this step
     { static std::vector<float> hit; hit.assign(g_B.size(), 0); static std::vector<int> hc; hc.assign(g_B.size(), -1);
@@ -1429,7 +1504,7 @@ static void simFrame(float dt, int steps, float stepDt) {
     { static bool coarse = false; int awake = 0; for (const Body& b : g_B) if (b.alive && !b.sleeping) awake++; coarse = awake > (coarse ? 1500 : 2500); const bool wasHeap = g_heap; g_heap = awake > (g_heap ? 400 : 7000);
       if (wasHeap && !g_heap) for (Body& b : g_B) if (b.alive && b.sleeping) for (RestOn& r : b.sup) if (g_B[r.body].alive && g_B[r.body].ser == r.ser && len2(g_B[r.body].x - r.x) < 4e-4f) r.x = g_B[r.body].x;   // strict again from here on, without waking everything at once: only what would be left hanging
       if (coarse && steps > 1) { stepDt *= steps; steps = 1; } }   // a frame shorter than a step has none at all: never make that a step of length zero, everything in it would lose its speed
-    for (int s = 0; s < steps; s++) { physicsStep(stepDt); topoIfDirty(); }
+    for (int s = 0; s < steps; s++) { physicsStep(stepDt); if (!g_snaps.empty()) doSnaps(); topoIfDirty(); }
     { double t = qnow(); dealDamage(); g_tm[4] += qnow() - t; } topoIfDirty();
     static float fireT = 0; fireT += dt; if (fireT > 0.1f) { double t = qnow(); fireStep(fireT); g_tm[5] += qnow() - t; fireT = 0; topoIfDirty(); }
     { double t = qnow(); solveStructures(dt); g_tm[6] += qnow() - t; } topoIfDirty();
