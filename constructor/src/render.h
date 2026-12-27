@@ -23,7 +23,7 @@ struct Light { vec3 pos; float radius; vec3 col; };
 struct FrameDesc {
     float time; vec3 cam, r, u, f; float tx, ty;
     vec3 fogCol, skyTop; float fogD, night; vec3 sun; float amb; vec3 sunCol; float shadowK; vec3 ground; float clouds;
-    vec3 shadowC; float shadowR;
+    vec3 shadowC; float shadowR; float zn = 0.04f, zf = 1500.0f;   // zn, zf: the nearest and the farthest that is drawn
     float fade, outline, vignette, sat; vec3 flashCol; float flash; int dither; float irisX, irisY, irisR;
     std::vector<Light> lights; std::vector<Vtx> dyn; std::vector<UiV> ui; std::vector<Inst> inst; size_t transStart = (size_t)-1;   // dyn[transStart..] is blended (smoke, fire, glass)
     void clear() { lights.clear(); dyn.clear(); ui.clear(); inst.clear(); transStart = (size_t)-1; }
@@ -195,9 +195,8 @@ struct Renderer {
         VkDependencyInfo d = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; d.imageMemoryBarrierCount = 1; d.pImageMemoryBarriers = &m; vkCmdPipelineBarrier2(c, &d);
     }
     int uiScale() const { return tmax(1, H / 360); }   // the HUD is laid out for about 360 rows and keeps that size however fine the picture is
-    float zn = 0.04f, zf = 1500.0f;
     void fillUbo(u8* dst, const FrameDesc& f) {
-        ViewUbo u; memset(&u, 0, sizeof u); float ix = 1 / f.tx, iy = -1 / f.ty, A = zf / (zf - zn), B = -zn * zf / (zf - zn); const float* r = &f.r.x; const float* up = &f.u.x; const float* fw = &f.f.x;
+        const float zn = f.zn, zf = f.zf; ViewUbo u; memset(&u, 0, sizeof u); float ix = 1 / f.tx, iy = -1 / f.ty, A = zf / (zf - zn), B = -zn * zf / (zf - zn); const float* r = &f.r.x; const float* up = &f.u.x; const float* fw = &f.f.x;
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         vec3 fwd = -norm(f.sun), rt = norm(cross(fwd, fabsf(fwd.y) > 0.99f ? V(1, 0, 0) : V(0, 1, 0))), u2 = cross(rt, fwd); float R = tmax(f.shadowR, 1.0f), D = R + 60;
         vec3 C = f.shadowC; float row[3][4] = { { rt.x / R, rt.y / R, rt.z / R, -dot(rt, C) / R }, { u2.x / R, u2.y / R, u2.z / R, -dot(u2, C) / R }, { fwd.x / (2 * D), fwd.y / (2 * D), fwd.z / (2 * D), 0.5f - dot(fwd, C) / (2 * D) } };

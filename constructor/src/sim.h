@@ -219,6 +219,7 @@ struct Piece {
     bool tough;                      // crushed as far as it goes while the site is full of rubble: lying under a load does nothing more to it
     float Fsq, sq;                   // how hard it is squeezed between its neighbors: this step, low-passed
     double x[6]; float util; int comp, slot; u32 seed;
+    bool sway; vec3 Tpd;             // part of a guyed structure: drawn where it leans to, and the extra turning its load does because of that
     float kickT; vec3 kick; float creakT; int look; float charr;
     std::vector<int> joints;
 };
@@ -241,8 +242,8 @@ struct Body {
     vec3 anX; quat anQ; float anT; // where it was, and for how long it has stayed within a couple of centimeters of there
 };
 struct Cand { float u; int kind, id, axis; float at; };   // something overloaded: joint id (kind 0) or piece id (kind 1) cut across axis at `at`
-struct Comp { std::vector<int> pcs, jts; bool grounded, machine, dirty, converged, solving; int body, its; unsigned long long sig; std::vector<double> lastF, cgP; float maxUtil, res; vec3 acc, alp; std::vector<float> gf; };   // acc, alp, gf: the motion or the shock that lastF was made with
-enum { EV_IMPACT, EV_JOINT, EV_SNAP, EV_CREAK, EV_SHATTER, EV_IGNITE, EV_BURNOUT, EV_CRUMBLE };
+struct Comp { std::vector<int> pcs, jts; bool grounded, machine, dirty, converged, solving, guyed; int body, its; unsigned long long sig; std::vector<double> lastF, cgP; float maxUtil, res; vec3 acc, alp; std::vector<float> gf; };   // acc, alp, gf: the motion or the shock that lastF was made with
+enum { EV_IMPACT, EV_JOINT, EV_SNAP, EV_CREAK, EV_SHATTER, EV_IGNITE, EV_BURNOUT, EV_CRUMBLE, EV_GUY, EV_COUNT };
 struct SimEvent { int type; vec3 p; float mag; int a, b; };
 
 static std::vector<Piece> g_P; static std::vector<Joint> g_J; static std::vector<Body> g_B; static std::vector<Comp> g_C;
@@ -341,6 +342,7 @@ static int jointTypeFor(int ma, int mb, int mode) {   // mb < 0: the ground
     switch (mode) { case FM_BRADS: return J_BRADS; case FM_STAPLES: return J_STAPLES; case FM_SPIKES: return J_SPIKES; case FM_SCREWS: return J_SCREWS; case FM_LAGS: return J_LAGS;
     case FM_THRUBOLT: return J_THRUBOLT; case FM_STRAPS: return J_STRAP; default: return J_NAILS; }
 }
+static bool springyWelds();   // on a mast site (guys.h)
 static void jointCaps(Joint& j) {
     const Piece& A = g_P[j.a]; int ma = A.mat, mb = j.b >= 0 ? g_P[j.b].mat : -1; bool rebar = A.rebar && (j.b < 0 || g_P[j.b].rebar);
     float e1 = tmax(j.e1, 0.005f), e2 = tmax(j.e2, 0.005f), Ar = e1 * e2, el = tmax(e1, e2);
@@ -376,6 +378,7 @@ static void jointCaps(Joint& j) {
     }
     kn = tmax(kn, 2e5f); ks = tmax(ks, 1e5f);
     if (ma == MT_BUILTUP && (mb == MT_BUILTUP || mb == MT_CONCRETE) || mb == MT_BUILTUP && ma == MT_CONCRETE) { kn = tmax(kn, 1e12f * Ar); ks = tmax(ks, 4e11f * Ar); }   // milled ends bearing on each other, as stiff as the column
+    if (springyWelds() && j.type == J_WELD && isSteel(ma) && isSteel(mb < 0 ? MT_CONCRETE : mb)) kn = ks = ma == MT_STEELW14 && mb == MT_STEELW14 ? 5.6e8f : ma == MT_HSS6 && mb == MT_HSS6 ? 1.2e8f : 1.5e8f;   // EA / L of the 20' members, which the solver itself takes as rigid
     float knRot = kn;   // turning stiffness stays the fasteners'; pushing straight in, the parts bear on each other like any contact
     bool mech = isMechJoint(j.type);
     if (mech || j.type == J_TAPE) kn = tmax(kn, 2e9f * Ar);
@@ -593,6 +596,9 @@ static void shatterPiece(int pi, vec3 vel, float spread, int depth = 0) {
     if (a >= 0) shatterPiece(a, vel, spread, depth + 1); if (b >= 0) shatterPiece(b, vel, spread, depth + 1);
 }
 
+// ------------------------------------------------------------------ cables, wind and lean
+#include "guys.h"
+
 // ------------------------------------------------------------------ topology: who is connected to what
 static void rebuildStaticGrid() {
     g_staticDirty = false; g_sgrid.clear();
@@ -602,6 +608,7 @@ static void rebuildStaticGrid() {
 static std::vector<int> g_par;
 static int findp(int i) { while (g_par[i] != i) { g_par[i] = g_par[g_par[i]]; i = g_par[i]; } return i; }
 static void recomputeTopology() {
+    for (size_t gi = 0; gi < g_guys.size(); gi++) for (int k = 0; k < 2; k++) if (g_guys[gi].alive && !rehook(g_guys[gi].e[k])) cutGuy((int)gi, (float)k);
     g_topoDirty = false; int n = (int)g_P.size(); g_par.resize(n); std::vector<char> gr(n, 0);
     for (int i = 0; i < n; i++) g_par[i] = i;
     for (size_t k = 0; k < g_J.size(); k++) { const Joint& j = g_J[k]; if (!j.alive) continue; if (!g_P[j.a].alive || (j.b >= 0 && !g_P[j.b].alive)) continue;
@@ -619,6 +626,7 @@ static void recomputeTopology() {
     for (int c = 0; c < nc; c++) {
         if (cg[c]) { for (int pi : mem[c]) if (g_P[pi].body >= 0) { g_P[pi].body = -1; g_staticDirty = true; } continue; }
         if (compBody[c] >= 0) continue;
+        for (int pi : mem[c]) if (g_P[pi].sway) bakeSway(g_P[pi]);
         float M = 0; vec3 P = V(0, 0, 0), com = V(0, 0, 0); int src = -2; bool machine = false;
         for (int pi : mem[c]) { const Piece& p = g_P[pi]; M += p.mass; com += p.pos * p.mass; int b = p.body; if (src == -2) src = b; else if (src != b) src = -3; if (p.item == IT_MACHINE) machine = true; }
         com = com / tmax(M, 1e-6f);
@@ -631,14 +639,18 @@ static void recomputeTopology() {
     for (const NewB& nb : make) { int bi = newBody(mem[nb.c], nb.v, nb.w, nb.machine); compBody[nb.c] = bi; g_staticDirty = true; for (int pi : mem[nb.c]) g_P[pi].kickT = 0; }
     // solver groups
     static std::vector<Comp> old; old.clear(); old.swap(g_C); g_C.resize(nc);
-    for (int c = 0; c < nc; c++) { Comp& C = g_C[c]; C.pcs.swap(mem[c]); C.grounded = cg[c] != 0; C.body = cg[c] ? -1 : compBody[c]; C.machine = false; C.dirty = true; C.converged = false; C.solving = false; C.its = 0; C.maxUtil = 0; C.res = 0; C.sig = 0;
+    for (int c = 0; c < nc; c++) { Comp& C = g_C[c]; C.pcs.swap(mem[c]); C.grounded = cg[c] != 0; C.body = cg[c] ? -1 : compBody[c]; C.machine = false; C.dirty = true; C.converged = false; C.solving = false; C.its = 0; C.maxUtil = 0; C.res = 0; C.sig = 0; C.guyed = false;
         for (size_t k = 0; k < C.pcs.size(); k++) { Piece& p = g_P[C.pcs[k]]; p.comp = c; p.slot = (int)k; if (p.item == IT_MACHINE) C.machine = true; } }
     for (size_t k = 0; k < g_J.size(); k++) { const Joint& j = g_J[k]; if (!j.alive || !g_P[j.a].alive) continue; int c = g_P[j.a].comp; if (c >= 0) g_C[c].jts.push_back((int)k); }
+    static std::vector<unsigned long long> gsig; gsig.assign(nc, 0ull);   // cables count toward what a group looks like: one gone, or gone slack, means solving it afresh
+    for (size_t gi = 0; gi < g_guys.size(); gi++) { Guy& g = g_guys[gi]; if (!g.alive) continue; const Piece *A = &g_P[g.e[0].piece], *B = &g_P[g.e[1].piece]; g.both = A->body < 0 && B->body < 0; if (!g.both) g.slack = false;
+        for (int k = 0; k < 2; k++) { const Piece& p = g_P[g.e[k].piece]; if (p.body >= 0 || p.comp < 0) continue; g_C[p.comp].guyed = true; if (g.both && !g.slack) gsig[p.comp] += (gi * 2 + k + 1) * 0x9e3779b97f4a7c15ull ^ (gi + 1) << 40; } }
+    if (g_mast) for (Comp& C : g_C) if (C.grounded && C.pcs.size() > 250) for (int pi : C.pcs) if (g_P[pi].pos.y > 40) { C.guyed = true; break; }   // a mast that has lost every cable leans no less for it
     // a group that came through untouched keeps its place in the solve: rubble breaking somewhere else must not restart it
     static std::unordered_map<unsigned long long, int> was; was.clear(); for (size_t c = 0; c < old.size(); c++) if (old[c].sig) was[old[c].sig] = (int)c;
     for (int c = 0; c < nc; c++) { Comp& C = g_C[c]; if (C.pcs.size() < 2) continue;
         auto mix = [](unsigned long long v) { v ^= v >> 30; v *= 0xbf58476d1ce4e5b9ull; v ^= v >> 27; v *= 0x94d049bb133111ebull; return v ^ (v >> 31); };
-        unsigned long long s = C.grounded ? 1 : 2; for (int pi : C.pcs) s += mix(((unsigned long long)g_P[pi].serial << 20) + pi + 1);
+        unsigned long long s = (C.grounded ? 1 : 2) + gsig[c]; for (int pi : C.pcs) s += mix(((unsigned long long)g_P[pi].serial << 20) + pi + 1);
         for (int ji : C.jts) { const Joint& j = g_J[ji]; u32 kb; memcpy(&kb, &j.kn, 4); s += mix(((unsigned long long)ji << 32 | kb) ^ mix((unsigned long long)(j.a + 1) << 24 ^ (unsigned long long)(j.b + 2))); }
         C.sig = s ? s : 1; auto f = was.find(C.sig); if (f == was.end()) continue; Comp& O = old[f->second];
         C.dirty = O.dirty; C.converged = O.converged; C.solving = O.solving; C.its = O.its; C.maxUtil = O.maxUtil; C.res = O.res; C.lastF.swap(O.lastF); C.cgP.swap(O.cgP); C.gf.swap(O.gf); C.acc = O.acc; C.alp = O.alp; }
@@ -852,7 +864,7 @@ static void snapPiece(int pi, int axis, float at) {
 static SolveScratch g_sBig[4], g_sSmall; static u32 g_sUse;
 // When a support goes, what it carried doesn't settle gently onto the neighbors: it drops onto them, and for a moment they
 // feel well over its dead weight (engineers use a factor up to 2 for a lost column). A shock marks where that just happened.
-struct Shock { vec3 p; float t; }; static std::vector<Shock> g_shock; static float g_calm, g_blastT;   // g_calm: a fresh site gets time to settle first. g_blastT: a blast wave is passing; it is over in milliseconds, so it must not be judged like a steady push
+struct Shock { vec3 p; float t; }; static std::vector<Shock> g_shock; static float g_blastT;   // a blast wave is passing; it is over in milliseconds, so it must not be judged like a steady push
 static void addShock(vec3 p) { if (g_calm > 0) return; for (Shock& s : g_shock) if (len2(s.p - p) < 4) { s.t = 0.35f; return; } if (g_shock.size() < 40) { Shock s = { p, 0.35f }; g_shock.push_back(s); } }
 static float shockAt(vec3 p) { for (const Shock& s : g_shock) { vec3 d = p - s.p; if (d.y > -0.5f && d.x * d.x + d.z * d.z < 36) return 1.4f; } return 1; }
 // returns true when something broke
@@ -879,7 +891,12 @@ static bool solveComp(int ci, double deadline) {
     else { vec3 acc = V(0, 0, 0), alp = V(0, 0, 0); std::vector<float> gf;
         if (dynamic) { Body& B = g_B[C.body]; vec3 Ft = V(0, 0, 0), Tt = V(0, 0, 0); for (int pi : C.pcs) { Piece& p = g_P[pi]; Ft += p.Fh; Tt += p.Th + cross(p.pos - X, p.Fh); } acc = Ft * B.invM; alp = B.invIw * Tt; }
         else if (!g_shock.empty()) { gf.resize(np); for (int k = 0; k < np; k++) gf[k] = shockAt(g_P[C.pcs[k]].pos); }
-        for (int k = 0; k < np; k++) { Piece& p = g_P[C.pcs[k]]; vec3 fu = loc(p.Fh + (dynamic ? -(acc + cross(alp, p.pos - X)) : GRAV * (gf.empty() ? 1.0f : gf[k])) * p.mass), ft = loc(p.Th);
+        static std::vector<vec3> xf, xt; const bool extra = C.guyed && !dynamic; if (extra) { xf.assign(np, V(0, 0, 0)); xt.assign(np, V(0, 0, 0)); const vec3 wd = len2(g_wind) > 0 ? norm(g_wind) : V(0, 0, 0);
+            for (int k = 0; k < np; k++) { const Piece& p = g_P[C.pcs[k]]; if (np > 250) xf[k] = wd * windPush(p); xt[k] = p.Tpd; }
+            for (const Guy& g : g_guys) if (g.jolt > 0 && endHolds(g.e[0]) && g_P[g.e[0].piece].comp == ci) xf[g_P[g.e[0].piece].slot] += g.jn * g.swing();
+            for (Guy& g : g_guys) if (g.alive && g.both && !g.slack) for (int q = 0; q < 2; q++) { const Piece& p = g_P[g.e[q].piece]; if (p.comp != ci) continue; if (q) g.given = g.T; vec3 a = endPt(g.e[q], false), F = norm(endPt(g.e[1 - q], false) - a) * (q ? g.T : g.Tc); xf[p.slot] += F; xt[p.slot] += cross(a - p.pos, F); } }
+        for (int k = 0; k < np; k++) { Piece& p = g_P[C.pcs[k]]; if (extra) { p.sway = np > 250; vec3 fe = p.Fh + GRAV * (p.mass * (gf.empty() ? 1.0f : gf[k])) + xf[k], te = p.Th + xt[k]; for (int q = 0; q < 3; q++) { S.f[6 * k + q] = fe[q]; S.f[6 * k + 3 + q] = te[q]; } continue; }
+            vec3 fu = loc(p.Fh + (dynamic ? -(acc + cross(alp, p.pos - X)) : GRAV * (gf.empty() ? 1.0f : gf[k])) * p.mass), ft = loc(p.Th);
             S.f[6 * k] = fu.x; S.f[6 * k + 1] = fu.y; S.f[6 * k + 2] = fu.z; S.f[6 * k + 3] = ft.x; S.f[6 * k + 4] = ft.y; S.f[6 * k + 5] = ft.z; }
         // skip when nothing changed since a converged solve
         if (!C.dirty && C.converged && (int)C.lastF.size() == N) { double dm = 0, fm = 1; for (int i = 0; i < N; i++) { dm = tmax(dm, fabs(S.f[i] - C.lastF[i])); fm = tmax(fm, fabs(S.f[i])); } if (dm < 1e-3 * fm + 0.5) { for (int pi : C.pcs) g_P[pi].lastStrength = g_P[pi].strength; return false; } }
@@ -889,6 +906,9 @@ static bool solveComp(int ci, double deadline) {
     for (int ji : C.jts) { const Joint& j = g_J[ji]; JW w; w.j = ji; w.ia = g_P[j.a].slot; w.ib = j.b >= 0 ? g_P[j.b].slot : -1; if (j.b >= 0 && g_P[j.b].comp != ci) continue;
         vec3 p, n, t1, t2; jointWorld(j, p, n, t1, t2); d3(loc(p - g_P[j.a].pos), w.rA); if (j.b >= 0) d3(loc(p - g_P[j.b].pos), w.rB); else w.rB[0] = w.rB[1] = w.rB[2] = 0;
         d3(loc(n), w.n); d3(loc(t1), w.t1); d3(loc(t2), w.t2); w.kn = j.kn; w.ks = j.ks; w.kb1 = j.kb1; w.kb2 = j.kb2; w.kt = j.kt; S.jw.push_back(w); }
+    if (C.guyed && !dynamic) for (size_t gi = 0; gi < g_guys.size(); gi++) { const Guy& g = g_guys[gi]; if (!g.alive || !g.both || g.slack) continue;   // cables: a spring along the cable and nothing else, at the first end; the anchor just feels the pull. j below zero says which
+        for (int q = 0; q < 1; q++) { const Piece& p = g_P[g.e[q].piece]; if (p.comp != ci) continue; JW w; memset(&w, 0, sizeof w); w.j = -1 - (int)(gi * 2 + q); w.ia = p.slot; w.ib = -1; vec3 a = endPt(g.e[q], false), n = norm(endPt(g.e[1 - q], false) - a), t1, t2; basis(n, t1, t2);
+            d3(a - p.pos, w.rA); d3(n, w.n); d3(t1, w.t1); d3(t2, w.t2); w.kn = g.EA / g.L0; S.jw.push_back(w); } }
     factorFrame(S, np); if (big) S.sig = C.sig; g_tm[7] += qnow() - tf; g_tm[8] += 1; g_tm[9] = tmax(g_tm[9], (double)S.m); }
     bool conv = false; int it0 = C.its; bool carry = resume && S.m && (int)C.cgP.size() == 6 * S.m; if (carry) S.p.swap(C.cgP); C.cgP.clear();
     double res = frameSolve(S, S.m > 150 ? tmin(g_pool.threads(), 8) : 1, dynamic ? 1e-3 : 2e-4, deadline, carry, conv, C.its); g_solveIts += C.its - it0;
@@ -902,12 +922,33 @@ static bool solveComp(int ci, double deadline) {
     if (!conv && !(dynamic ? res < 0.02 : C.its > 4000 && res < 1e-3)) { C.converged = false; C.solving = true; C.cgP = S.p; return false; }
     C.converged = true; C.dirty = false; C.solving = false; C.its = 0; g_solveRounds++;
     for (int pi : C.pcs) { g_P[pi].lastStrength = g_P[pi].strength; g_P[pi].util = 0; }
+    bool leaning = false;
+    if (C.guyed && !dynamic) {
+        // the cables: set the pretension, see which have gone slack or come tight again, part the overloaded ones
+        bool changed = false; for (const JW& w : S.jw) { if (w.j >= 0) continue; const int gi = (-1 - w.j) / 2, q = (-1 - w.j) & 1; Guy& g = g_guys[gi]; if (!g.alive || q) continue;
+            double f[3], m[3]; jwForce(w, S.x.data(), f, m); const float dT = (float)ddot(f, w.n);
+            if (g.cal > 0) { g.cal--; const double* xa = &S.x[6 * w.ia]; g.Tc = g.T0 + (float)(w.kn * xa[1] * w.n[1]); g.T = g.T0; leaning = true; continue; }
+            g.T = g.Tc + dT; if (g.T > g.brk) { cutGuy(gi, rnd(0.1f, 0.9f)); changed = true; } else if (g.T < 0 && g.flips < 6) { g.T = 0; g.slack = true; g.flips += 1; changed = true; } }
+        for (size_t gi = 0; gi < g_guys.size(); gi++) { Guy& g = g_guys[gi]; if (!g.alive || !g.both || !g.slack) continue; const Piece& p = g_P[g.e[0].piece]; if (p.comp != ci) continue; vec3 a = endPt(g.e[0], false), n = norm(endPt(g.e[1], false) - a), r = a - p.pos;
+            vec3 u = V((float)p.x[0], (float)p.x[1], (float)p.x[2]) + cross(V((float)p.x[3], (float)p.x[4], (float)p.x[5]), r); const float T = g.Tc - g.EA / g.L0 * dot(u, n); g.T = 0; if (T > 0.06f * g.T0) { g.slack = false; changed = true; } }
+        if (changed) { g_topoDirty = true; C.dirty = true; return true; }
+        // the lean: each force in the frame now acts on a piece that has turned a little, so it turns it a little more. How fast
+        // that may grow is held down to about how fast a thing this size can move
+        if (np > 250) { static std::vector<vec3> tw; tw.assign(np, V(0, 0, 0)); auto th = [&](int k) { const double* x = &S.x[6 * k]; return V((float)x[3], (float)x[4], (float)x[5]); }; auto v3 = [](const double* d) { return V((float)d[0], (float)d[1], (float)d[2]); };
+            for (const JW& w : S.jw) { if (w.j < 0) continue; double f[3], m[3]; jwForce(w, S.x.data(), f, m); vec3 F = v3(f); tw[w.ia] += cross(cross(th(w.ia), v3(w.rA)), F); if (w.ib >= 0) tw[w.ib] -= cross(cross(th(w.ib), v3(w.rB)), F); }
+            double d2 = 0, c2 = 0; for (int k = 0; k < np; k++) { d2 += len2(tw[k] - g_P[C.pcs[k]].Tpd); c2 += len2(g_P[C.pcs[k]].Tpd); }
+            static int said; if (g_breakLog && g_calm > 0 && np > 1000 && said++ % 12 == 0) { float sw = 0, at = 0, T0 = 1e30f, T1 = 0; int nc = 0, ns = 0; for (int k = 0; k < np; k++) { const float u = sqrtf((float)(S.x[6 * k] * S.x[6 * k] + S.x[6 * k + 2] * S.x[6 * k + 2])); if (u > sw) { sw = u; at = g_P[C.pcs[k]].pos.y; } }
+                for (const Guy& g : g_guys) if (g.alive) { nc++; ns += g.slack; T0 = tmin(T0, g.T); T1 = tmax(T1, g.T); } LOG("     RIG %d: calm %.2f, leans %.3f m at %.0f m, lean torque %.3g, off by %.3g, %d cables, %d slack, %.0f to %.0f kN", said, g_calm, sw, at, sqrt(c2), sqrt(d2), nc, ns, T0 / 1000, T1 / 1000); }
+            const double dn = sqrt(d2), cn = sqrt(c2), most = g_calm > 0 ? 1e30 : g_solveDt * (0.9 * cn + 3e5); const float s = (float)tmin(0.2, most / tmax(dn, 1e-9));   /* a fifth at a time: the cables hold it against twisting harder than its own steel does, and all at once overshoots */ if (dn > 2e-3 * cn + 50) { leaning = true; for (int k = 0; k < np; k++) { vec3& t = g_P[C.pcs[k]].Tpd; t += (tw[k] - t) * s; } } } }
+    if (leaning && g_calm > 0) { C.dirty = true; return false; }   // still being rigged and trued: nothing is judged until it has settled
     // ---- utilisation of every joint, and the load list for each long piece
     std::vector<Cand> cand; float maxU = 0; int creakJ = -1;
     const bool pulse = !dynamic && g_blastT > 0; const float rate = dynamic && np > BIG_BLOCK ? 1.0f : dynamic ? 0.5f : pulse ? 0.4f : 1.0f;  // a landing loads things for milliseconds, and materials take about twice as much when it is that quick
     std::vector<std::vector<SecLoad>>& secL = S.secL; if ((int)secL.size() < np) secL.resize(np); for (int k = 0; k < np; k++) secL[k].clear();
     auto isLong = [&](const Piece& p) { float mx = tmax(p.h.x, tmax(p.h.y, p.h.z)), mn = tmin(p.h.x, tmin(p.h.y, p.h.z)); return mx > 0.2f && mx > 2.5f * mn && p.item != IT_MACHINE; };
-    for (const JW& w : S.jw) { double f[3], m[3]; jwForce(w, S.x.data(), f, m); Joint& j = g_J[w.j];
+    for (const JW& w : S.jw) { double f[3], m[3]; jwForce(w, S.x.data(), f, m);
+        if (w.j < 0) continue;
+        Joint& j = g_J[w.j];
         float u = jointUtil(j, f, m, w.n, w.t1, w.t2) * rate; j.util = u; maxU = tmax(maxU, u); Piece& A = g_P[j.a]; A.util = tmax(A.util, u); if (j.b >= 0) g_P[j.b].util = tmax(g_P[j.b].util, u);
         if (u > 1 && pulse && j.type == J_FRICTION) continue;   // too short a tug to lift anything off what it rests on
         if (u > 1) { Cand c = { u, 0, w.j, 0, 0 }; cand.push_back(c); } else if (u > 0.8f && (creakJ < 0 || u > g_J[creakJ].util)) creakJ = w.j;
@@ -916,6 +957,10 @@ static bool solveComp(int ci, double deadline) {
         auto patch = [&](const Piece& P, const mat3& R) { vec3 e; for (int k = 0; k < 3; k++) { vec3 ax = mcol(R, k); e[k] = tmin(P.h[k], 0.5f * (j.e1 * fabsf(dot(jt1, ax)) + j.e2 * fabsf(dot(jt2, ax)))); } return e; };
         if (isLong(A)) { const mat3& R = S.rot[w.ia]; SecLoad l = { mtmul(R, ra), mtmul(R, F), mtmul(R, Mm), patch(A, R) }; secL[w.ia].push_back(l); }
         if (j.b >= 0 && isLong(g_P[j.b])) { const mat3& R = S.rot[w.ib]; SecLoad l = { mtmul(R, V((float)w.rB[0], (float)w.rB[1], (float)w.rB[2])), mtmul(R, -F), mtmul(R, -Mm), patch(g_P[j.b], R) }; secL[w.ib].push_back(l); } }
+    // a cable pulls at the very spot it is fastened to; what the solve was given of it is taken back out of the piece's other loads
+    const bool guyed = C.guyed && !dynamic; static std::vector<vec3> gF, gT; if (guyed) { gF.assign(np, V(0, 0, 0)); gT.assign(np, V(0, 0, 0));
+        for (const Guy& g : g_guys) if (g.alive && g.both && !g.slack) for (int q = 0; q < 2; q++) { const Piece& p = g_P[g.e[q].piece]; if (p.comp != ci || !isLong(p)) continue; const int k = p.slot; const mat3& R = S.rot[k]; vec3 a = endPt(g.e[q], false), n = norm(endPt(g.e[1 - q], false) - a), r = a - p.pos;
+            const float given = q ? (float)g.given : g.Tc; gF[k] += n * given; gT[k] += cross(r, n * given); SecLoad l = { mtmul(R, r), mtmul(R, n * g.T), V(0, 0, 0), V(0, 0, 0) }; secL[k].push_back(l); } }
     static std::vector<Cand> tc[17]; float tu[17] = {}; int nt = np > 250 ? tmin(g_pool.threads(), 8) : 1; for (int t = 0; t < nt; t++) tc[t].clear();
     auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
         bool bed = false; for (int ji : p.joints) if (g_J[ji].b < 0 && g_J[ji].e1 * g_J[ji].e2 > 0.5f * 4 * (p.h.x * p.h.y + p.h.y * p.h.z + p.h.x * p.h.z) / 3) bed = true;
@@ -928,14 +973,15 @@ static bool solveComp(int ci, double deadline) {
         // its own weight is spread along it; whatever else the solve put on it acts at a point
         const mat3& R = S.rot[k]; vec3 bf = dynamic ? -(C.acc + cross(C.alp, S.pos[k])) * p.mass : GRAV * (p.mass * (C.gf.empty() ? 1.0f : C.gf[k]));
         const double* sf = &S.f[6 * k]; vec3 Fe = V((float)sf[0], (float)sf[1], (float)sf[2]) - bf, Te = V((float)sf[3], (float)sf[4], (float)sf[5]);
-        if (len2(Fe) > 1.0f) { vec3 r = cross(Fe, Te) / len2(Fe); vec3 c = Te - cross(r, Fe); SecLoad l = { mtmul(R, r), mtmul(R, Fe), mtmul(R, c), V(0, 0, 0) }; secL[k].push_back(l); }
+        if (guyed) { Fe -= gF[k]; Te -= gT[k]; int la = 0; for (int a = 1; a < 3; a++) if (p.h[a] > p.h[la]) la = a; vec3 e = V(0, 0, 0); e[la] = p.h[la]; SecLoad l = { V(0, 0, 0), mtmul(R, Fe), mtmul(R, Te), e }; secL[k].push_back(l); }   // wind and lean work all along it
+        else if (len2(Fe) > 1.0f) { vec3 r = cross(Fe, Te) / len2(Fe); vec3 c = Te - cross(r, Fe); SecLoad l = { mtmul(R, r), mtmul(R, Fe), mtmul(R, c), V(0, 0, 0) }; secL[k].push_back(l); }
         vec3 bfl = mtmul(R, bf); bool braced = p.joints.size() >= 3;
         for (int ax = 0; ax < 2; ax++) { if (ax == 1 && !(p.h.y > 0.15f && p.h.y > 6 * p.h.z)) break; float at; float u = sectionUtil(p, secL[k], bfl, ax, &at, braced) * rate; p.util = tmax(p.util, u); mu = tmax(mu, u);
             if (u > 1) { Cand c = { u * 0.98f, 1, C.pcs[k], ax, at }; tc[tid].push_back(c); } } }
         tu[tid] = mu; };
     if (nt > 1) g_pool.run(pieces); else pieces(0);
     for (int t = 0; t < nt; t++) { maxU = tmax(maxU, tu[t]); cand.insert(cand.end(), tc[t].begin(), tc[t].end()); }
-    C.maxUtil = maxU;
+    C.maxUtil = maxU; if (leaning) C.dirty = true;
     if (creakJ >= 0 && cand.empty()) { Joint& j = g_J[creakJ]; Piece& A = g_P[j.a]; if (A.creakT <= 0) { vec3 p, n, t1, t2; jointWorld(j, p, n, t1, t2); emit(EV_CREAK, p, j.util, A.mat, 0); A.creakT = 2.5f + rnd() * 3; } }
     if (cand.empty()) { if (dynamic) g_B[C.body].judged = true; return false; }
     // the worst half lets go, and anything far past its limit; the rest is judged again once the load has moved over.
@@ -948,6 +994,7 @@ static bool solveComp(int ci, double deadline) {
 }
 static void topoIfDirty();
 static void solveStructures(float dt) {
+    g_solveDt = dt; for (Guy& g : g_guys) { g.flips = tmax(0.0f, g.flips - 4 * dt); if (g.jolt > 0) { if ((g.jt += dt) > 9) g.jolt = 0; if (endHolds(g.e[0])) { const int c = g_P[g.e[0].piece].comp; if (c >= 0 && c < (int)g_C.size() && g_C[c].grounded) g_C[c].dirty = true; } } }
     static float urgentT = 0; if (g_urgent) urgentT = 1.5f; urgentT -= dt; g_urgent = false; if (g_calm > 0) g_calm -= dt;
     if (g_blastT > 0 && (g_blastT -= dt) <= 0) for (Comp& C : g_C) if (C.grounded) { C.dirty = true; C.solving = false; }   // the wave has gone: now see what still stands
 
@@ -1018,7 +1065,7 @@ static void genContacts(float dt) {
             const int pi = b.pcs[k0]; const Piece& P = g_P[pi]; OBB A = obbOf(P); vec3 ch = collHalf(P);
             vec3 hh = aabbHalf(P), vp = b.v + cross(b.w, P.pos - b.x); const float turn = tmin(len(b.w) * dt, 0.5f) * tmin(tmax(hh.x, tmax(hh.y, hh.z)), 0.5f);
             // the ground: its four lowest corners at most
-            { const float gap = NEAR_GAP + turn + tmin(tmax(-vp.y * dt, 0.0f), 0.6f); if (P.pos.y - hh.y < gap) { vec3 cw[8]; int nc = 0;
+            { const float gap = NEAR_GAP + turn + tmin(tmax(-vp.y * dt, 0.0f), 3.0f); if (P.pos.y - hh.y < gap) { vec3 cw[8]; int nc = 0;
                 for (int c = 0; c < 8; c++) { vec3 w = P.pos + P.R * V(c & 1 ? ch.x : -ch.x, c & 2 ? ch.y : -ch.y, c & 4 ? ch.z : -ch.z); if (w.y < gap) { int k = nc++; while (k && cw[k - 1].y > w.y) { cw[k] = cw[k - 1]; k--; } cw[k] = w; } }
                 for (int c = 0; c < nc && c < 4; c++) addContact(out, (int)bi, -1, pi, -1, V(cw[c].x, cw[c].y * 0.5f, cw[c].z), V(0, -1, 0), -cw[c].y, MATS[P.mat].mu * 1.1f); } }
             u32 st = ++sn; vec3 qmn, qmx; sweptBox(b, P, dt, qmn, qmx);
@@ -1060,7 +1107,7 @@ static inline bool calmBody(const Body& b) { const float R = tmax(0.1f, 0.5f * l
 static void physicsStep(float dt) {
     if (!(dt > 1e-6f)) return;
     // forces
-    for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); }   // gravity comes in the small steps below
+    for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); if (colossal()) { b.v *= 1.0f / (1 + 0.0018f * len(b.v) * dt); if (b.v.y > 18) b.v.y = 18 + (b.v.y - 18) * 0.7f; } }   // steel that lands at 200 km/h bends, it doesn't bounce back up   // gravity comes in the small steps below
     if (g_drive.on && g_drive.body >= 0 && g_B[g_drive.body].alive) {   // the bulldozer: tracks drive along its nose and won't slide sideways
         Body& b = g_B[g_drive.body]; b.sleeping = false; b.sleepT = 0; vec3 f = mcol(g_P[g_drive.piece].R, 0); f.y = 0; f = norm(f); vec3 side = cross(V(0, 1, 0), f);
         float spd = g_drive.speed > 0 ? g_drive.speed : 2.8f, ac = g_drive.accel > 0 ? g_drive.accel : 4.0f, tr = g_drive.turn > 0 ? g_drive.turn : 0.75f;
@@ -1071,6 +1118,7 @@ static void physicsStep(float dt) {
         vec3 a = (g_grip.target - b.x) * (w0 * w0) + (g_grip.targetV - b.v) * (2 * w0) - GRAV; float am = len(a), lim = g_grip.fmax * b.invM; if (am > lim) a = a * (lim / am);
         b.v += a * dt; b.w *= 1.0f / (1 + 6 * dt);
     }
+    if (!g_guys.empty()) guyStep(dt);
     double tq0 = qnow(); rebuildDynGrid(dt); genContacts(dt); double tq1 = qnow(); g_tm[1] += tq1 - tq0;
     if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && c.bb < 0 && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
     // sequential impulses. A big pile is solved by all workers at once: the contacts are split into colours where no two
@@ -1187,10 +1235,10 @@ static void physicsStep(float dt) {
         // a bad number (a degenerate contact, a zero-length normal) must not spread: drop the motion, and drop the body if its pose is gone
         if (!finite3(b.v) || !finite3(b.w)) { b.v = b.w = V(0, 0, 0); g_nanFixes++; }
         if (!finite3(b.x) || !(b.q.w == b.q.w && b.q.x == b.q.x && b.q.y == b.q.y && b.q.z == b.q.z)) { g_nanFixes++; if (b.sphere) { b.x = V(0, 3, 0); b.q = Q(1, 0, 0, 0); b.v = b.w = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
-        float sp = len(b.v); if (sp > 60) b.v = b.v * (60 / sp); float wl = len(b.w); if (wl > 30) b.w = b.w * (30 / wl);
-        if (!finite3(b.pv) || !finite3(b.pw) || len2(b.pv) > 3600 || len2(b.pw) > 900) { b.pv = b.v; b.pw = b.w; }
+        const float vmax = colossal() ? 140.0f : 60.0f; float sp = len(b.v); if (sp > vmax) b.v = b.v * (vmax / sp); float wl = len(b.w); if (wl > 30) b.w = b.w * (30 / wl);
+        if (!finite3(b.pv) || !finite3(b.pw) || len2(b.pv) > vmax * vmax || len2(b.pw) > 900) { b.pv = b.v; b.pw = b.w; }
         b.x += b.pv * dt; b.q = qintegrate(b.q, b.pw, dt); updateBodyPieces(b);
-        if (b.x.y < -50 || fabsf(b.x.x) > 250 || fabsf(b.x.z) > 250) { if (b.sphere) { b.x = V(0, 3, 0); b.v = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
+        if (b.x.y < -50 || fabsf(b.x.x) > g_world || fabsf(b.x.z) > g_world) { if (b.sphere) { b.x = V(0, 3, 0); b.v = V(0, 0, 0); continue; } for (int pi : std::vector<int>(b.pcs)) killPiece(pi); continue; }
         bool machine = b.machine || (g_rope.on && g_rope.body == (int)bi) || (g_drive.on && g_drive.body == (int)bi) || (g_grip.on && g_grip.body == (int)bi);
         const bool calm = g_heap || calmBody(b); if (!machine && calm && len2(b.v) < 0.02f && len2(b.w) < 0.05f) b.sleepT += dt; else b.sleepT = 0;
         // inside a deep heap things buzz against each other without going anywhere: judge those by where they have got to, not by speed
@@ -1319,6 +1367,7 @@ static void blast(vec3 c, float kg) {
         int cur = carveChunk(pi, c, rb, 0.3f);
         if (cur < 0 || !g_P[cur].alive) continue; Piece& p = g_P[cur]; emit(EV_SHATTER, p.pos, p.mass, p.mat, 0); shatterPiece(cur, wkick[k], len(wkick[k]) * 0.3f + 1.5f); }
     for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || !b.sphere) continue; vec3 d = b.x - c; float r = len(d); if (r < R) { b.v += norm(d) * (overpressure(r / W3) * 0.4f * 0.0025f * W3 * b.invM); wakeBody((int)bi); } }
+    if (!g_guys.empty()) blastGuys(c, 0.9f * W3);
     wakeNear(c - V(R, R, R), c + V(R, R, R)); g_urgent = true; g_blastT = 0.2f;
 }
 
@@ -1351,6 +1400,7 @@ static void simFrame(float dt, int steps, float stepDt) {
     { double t = qnow(); dealDamage(); g_tm[4] += qnow() - t; } topoIfDirty();
     static float fireT = 0; fireT += dt; if (fireT > 0.1f) { double t = qnow(); fireStep(fireT); g_tm[5] += qnow() - t; fireT = 0; topoIfDirty(); }
     { double t = qnow(); solveStructures(dt); g_tm[6] += qnow() - t; } topoIfDirty();
+    if (!g_whips.empty()) whipStep(dt);
     // prune lost tiny debris when there is too much, but never a bit that something else lies on
     int alive = (int)g_P.size() - (int)g_freeP.size(); static float pruneT = 0; pruneT += dt; if (alive > g_rubbleMax + 500 && pruneT > 0.25f) { pruneT = 0;
         static std::vector<char> bears; bears.assign(g_B.size(), 0); for (const Body& b : g_B) if (b.alive && b.sleeping) for (const RestOn& r : b.sup) bears[r.body] = 1;
@@ -1358,4 +1408,4 @@ static void simFrame(float dt, int steps, float stepDt) {
 }
 static void setGridCell(float c) { g_sgrid.cell = g_dgrid.cell = g_rgrid.cell = c; g_sgrid.clear(); g_dgrid.clear(); g_rgrid.clear(); }   // a tower of 40' slabs wants bigger cells than a shed
 static bool hugeSite() { return g_sgrid.cell > 1.5f; }
-static void clearWorld() { g_rubbleMax = 12000; g_sgrid.cell = g_dgrid.cell = g_rgrid.cell = 1.0f; g_rgrid.clear(); g_restChurn = 0; g_P.clear(); g_J.clear(); g_B.clear(); g_C.clear(); g_freeP.clear(); g_freeJ.clear(); g_freeB.clear(); g_ct.clear(); g_old.clear(); g_ev.clear(); g_topoDirty = true; g_staticDirty = true; g_rope.on = false; g_drive.on = false; g_grip.on = false; g_shock.clear(); g_calm = 3; g_blastT = 0; for (SolveScratch& s : g_sBig) s.sig = 0; rebuildStaticGrid(); g_dgrid.clear(); }
+static void clearWorld() { clearGuys(); g_rubbleMax = 12000; g_sgrid.cell = g_dgrid.cell = g_rgrid.cell = 1.0f; g_rgrid.clear(); g_restChurn = 0; g_P.clear(); g_J.clear(); g_B.clear(); g_C.clear(); g_freeP.clear(); g_freeJ.clear(); g_freeB.clear(); g_ct.clear(); g_old.clear(); g_ev.clear(); g_topoDirty = true; g_staticDirty = true; g_rope.on = false; g_drive.on = false; g_grip.on = false; g_shock.clear(); g_calm = 3; g_blastT = 0; for (SolveScratch& s : g_sBig) s.sig = 0; rebuildStaticGrid(); g_dgrid.clear(); }

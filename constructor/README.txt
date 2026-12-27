@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the construction yard: a shed, a block wall, a deck, a concrete portal and a steel frame to
 practice on, with a tower crane, scaffolding and a half-built house around them.
 
-Esc > CHOOSE A SITE has thirty-four sites to wreck, nearly all of them furnished inside:
+Esc > CHOOSE A SITE has thirty-five sites to wreck, nearly all of them furnished inside:
   CONSTRUCTION YARD        the above
   TWO-STORY HOUSE          44' x 30' of stud framing with a porch, a garage, a chimney and a shed
   STEEL OFFICE BUILDING    five stories of steel frame behind brick, full of desks
@@ -52,6 +52,9 @@ Esc > CHOOSE A SITE has thirty-four sites to wreck, nearly all of them furnished
                           concrete floors, limestone piers and strip windows, four setbacks, a mast and a
                           spire. It stands with a street column gone; take out half the base and it falls.
                           The biggest thing here by far: expect slow motion while it comes down
+  4,000-FOOT RADIO MAST   a guyed steel lattice mast, 4,000' to the tip and only 12' wide, held up by 36 steel
+                          cables from 12 concrete anchor blocks, the outer ones 2,000' out. Blow up an anchor,
+                          cut its foot, or shoot the cables. Press C to fly: it is a long way up
   EMPTY LOT               nothing but dirt
 
 
@@ -95,6 +98,11 @@ every joint under gravity and whatever is pushing on it (debris resting on it, a
 blast). A joint pulled, sheared, bent or twisted past its capacity lets go. A piece whose own bending,
 tension, crushing, shear or buckling capacity is exceeded snaps where the moment is worst. A block that
 is only resting tips over when its load leaves the middle of its base.
+
+The radio mast's cables only pull. They are tensioned to about 150 kN, stretch, go slack, and part when
+overloaded, when a charge goes off right beside them, or after five bullets. The wind leans on the mast, and
+the solver counts what the lean itself adds to the load, so without enough cables it goes over. When a cable
+parts the mast swings: it survives losing a few, not a whole outer anchor.
 
 Whatever loses its path to the ground falls as rigid-body debris, and a hard landing can break it up.
 Fresh concrete needs 10 seconds to cure and is weak (and held by its formwork) until then. Wood, straw
@@ -170,6 +178,7 @@ Raw C++17, Win32 and Vulkan (vulkan-1.dll is loaded at runtime; the Khronos head
 No other libraries. All sound is synthesized. The HUD font, "Plate", is drawn by hand in src\font_plate.h.
 
 src\sim.h       materials, the catalogue, joints, the frame solver, rigid bodies, fire, blasts
+src\guys.h      steel cables, wind and sway for the radio mast
 src\kit.h       the parts the sites are made of: walls, roofs, stairs, houses, furniture, cars, trees, streets
 src\sites5.h    most of the sites; the skyscraper is in sites2.h, the midrise in sites3.h, the big tower in sites4.h
 src\main.cpp    player, tools, machines, particles, HUD, menus, save/load
