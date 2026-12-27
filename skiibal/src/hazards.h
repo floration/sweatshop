@@ -40,7 +40,7 @@ static void trainStep(float dt) {
     if (P.dead || P.crashT > 0) return; const Car* c = carAt(t, P.pos.x, 0.35f); const float dz = P.pos.z - t.z;
     if (c && fabsf(dz) < TRAINHW + 0.4f) {
         const float top = t.ya + c->top; if (P.pos.y > top + 0.9f) { if (!TRN.near_ && dz > -0.5f) { TRN.near_ = true; g_trainPast++; special("TRAIN JUMP", 1200, 2, C_CYAN); } }
-        else if (P.pos.y > top - 0.9f && P.vel.y < 6) { P.ground = false; P.vel.y = 6.5f; P.pos.y = top + 0.05f; if (!TRN.near_) { TRN.near_ = true; g_trainPast++; special("OFF THE ROOF", 1500, 2, C_CYAN); } sfxAt(S_CHOP, P.pos, 0.9f, 15, 0.8f); }
+        else if (P.pos.y > top - 0.9f) { P.ground = false; P.vel.y = tmax(P.vel.y, 6.5f); P.pos.y = top + 0.05f; if (!TRN.near_) { TRN.near_ = true; g_trainPast++; special("OFF THE ROOF", 1500, 2, C_CYAN); } sfxAt(S_CHOP, P.pos, 0.9f, 15, 0.8f); }
         else { TRN.near_ = true; g_trainHits++; P.pos.z = t.z + (dz < -0.8f && P.vel.z < 9 ? -TRAINHW - 0.9f : TRAINHW + 0.9f); P.grind = false; P.ground = false; P.airT = 0; P.pos.y = tmax(P.pos.y, groundH(P.pos.x, P.pos.z)) + 0.6f; const float s = P.pos.z > t.z ? 1.0f : -0.5f; crash("HIT BY A TRAIN", T_TRAINDMG * DF.dmg); P.vel = V(TRN.dir * 11, 6, 9 * s); g_shake = tmax(g_shake, 1.8f); sfxAt(S_BOOM, P.pos, 0.6f, 20, 1.3f); }
     } else if (!TRN.near_ && dz > 0.5f && dz < 6) { TRN.near_ = true; const float u = TRN.x - (P.pos.x - t.x) * TRN.dir; if (u > -26 && u < L + 7 && !g_attract) { g_trainPast++; event(u < 0 ? "BEAT THE TRAIN" : "BEHIND THE LAST CAR", u < 0 ? (u > -10 ? 900 : 500) : 250, C_CYAN, 2); } }
 }

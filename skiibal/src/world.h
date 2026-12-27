@@ -72,7 +72,11 @@ struct Kicker { float x, z, w, L, H; };
 static const float FSEG = KSEG * 2;
 static bool siteTaken(int k) { const Site& s = siteOf(k); return s.kind && !(HOLLOW && k > 1 && s.ch != CH_RIVER); }   // no room for kickers and rails (in the hollow glacier they're down there with you)
 static bool slalomSlot(int s) { if (s < 0 || T_GATES <= 0) return false; if (s == 0) return true; if (HOLLOW) return s > 1 && siteOf(s).ch == CH_PIPE; if (siteOf(s).kind) return false; return h01(s, 31, 801) < T_GATES && zoneK((s + 0.5f) * FSEG, Z_HILLY) < 0.3f; }
+// A railway has one of its own just before the track, down the middle of the run: the hill there falls faster than anybody can jump,
+// so without it there was no getting over a train. Beside it the snow stays low, for whoever would rather brake or go round
+static const float RAMPZ = 9, RAMPL = 21, RAMPH = 3.0f, RAMPW = 6.5f;
 static bool kickerOf(int k, Kicker& o) {
+    if (k >= 1) { const Site& s = siteOf(k >> 1); if (s.kind == H_RAIL) { if (k & 1) return false; o.z = s.z - RAMPZ; o.x = pathX(o.z); o.w = RAMPW; o.L = RAMPL; o.H = RAMPH; return true; } }
     if (k < 1 || siteTaken(k >> 1) || slalomSlot(k >> 1)) return false; float a = h01(k, 7, 501), b = h01(k, 9, 502), c = h01(k, 11, 503);
     if (a < 1 - T_KICKERS && !(zoneK(k * KSEG + 70, Z_HILLY) > 0.5f && a > 0.15f)) return false;   // the rollers get nearly all of theirs
     o.z = k * KSEG + 30 + b * 80; o.x = pathX(o.z) + (c - 0.5f) * 14; o.w = 5 + a * 3; o.L = (15 + b * 5) * sqrtf(T_KICKH); o.H = (2.4f + a * 2.0f) * T_KICKH; return true;
@@ -107,7 +111,7 @@ static float landHk(float x, float z, bool kick) {   // kick: with the kickers
     if (rocky > 0) zone += rocky * 2.4f * (vn2(x / 18.0f, z / 18.0f, 51) - 0.5f);                                               // broken, lumpy ground
     const float ramp = kick ? kickerAdd(x, z) : 0;
     float rest = valley + bank + roll + wild + mog + zone + ramp;
-    if (site.kind) { const float c = siteCalm(site, x, z, adx); rest = lerpf(rest, T_ROLL * 0.5f, c); if (HOLLOW) rest += c * (0.7f * bank + 0.8f * zone + ramp); }   // (down there the floor still has a life of its own)
+    if (site.kind) { const float c = siteCalm(site, x, z, adx); rest = lerpf(rest, T_ROLL * 0.5f, c); if (site.kind == H_RAIL) rest += c * ramp; if (HOLLOW) rest += c * (0.7f * bank + 0.8f * zone + ramp); }   // (down there the floor still has a life of its own)
     if (site.kind == H_CAVE) rest += caveLift(site, z, adx);
     return base + rest;
 }

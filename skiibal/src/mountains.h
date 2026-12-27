@@ -104,7 +104,7 @@ static float siteCalm(const Site& s, float x, float z, float adx) {
     const float dz = fabsf(z - s.z);
     if (s.kind == H_CAVE) return (1 - smooth(6, 38, -caveEdge(s, z))) * (HOLLOW ? 1 - smooth(44, 74, adx) : 1 - smooth(26, 58, adx));
     if (s.kind == H_LAKE) return smooth(s.z - LAKEF - 26, s.z - LAKEF, z) * (1 - smooth(s.z + LAKEF, s.z + LAKEF + 30, z)) * (1 - smooth(LAKEW, LAKEW + 17, adx));
-    if (s.kind == H_RAIL) return (1 - smooth(4, 13, dz)) * (1 - smooth(s.hw, s.hw + 5, fabsf(x - s.x)));
+    if (s.kind == H_RAIL) return tmax((1 - smooth(4, 13, dz)) * (1 - smooth(s.hw, s.hw + 5, fabsf(x - s.x))), (1 - smooth(14, 46, dz)) * (1 - smooth(12, 28, adx)));   // (the way up to the ramp and down from it is even, so every crossing throws you alike)
     if (s.kind == H_BRIDGE) return 0.85f * (1 - smooth(GORGEW + 8, GORGEW + 45, dz)) * (1 - smooth(9, 24, adx));
     return 0;
 }

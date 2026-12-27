@@ -125,7 +125,8 @@ static Input autopilot(float dt, bool shoot, Cam cam) {
         for (int i = 0; i < f.nRail; i++) { const Rail& r = f.r[i]; float d = r.z - P.pos.z; if (d > -2 && d < 75 && d < bz) { bz = d; float back = d > 14 ? 10.0f : -8.0f; tx = r.x - r.dx * back; tz = r.z - r.dz * back; } } }); }
     { const Site& s = siteAt(P.pos.z + 45); const float d = s.z - P.pos.z;   // onto the bridge, and not under a train
       if (s.kind == H_BRIDGE && d > -GORGEW && d < 100) { tz = tmax(P.pos.z + 9, s.z - GORGEW - 2); tx = deckX(s, tz); kick = d < GORGEW + 25; }
-      if (s.kind == H_RAIL && TRN.k == s.k && d > 3 && d < 75) { const float eta = d / tmax(P.vel.z, 6.0f); if (eta > -TRN.x / TRN.v - 0.5f && eta < (trainLen() - TRN.x) / TRN.v + 0.4f) in.brake = true; } }
+      if (s.kind == H_RAIL && TRN.k == s.k && d > 3 && d < 75) { const float eta = d / tmax(P.vel.z, 6.0f); if (eta > -TRN.x / TRN.v - 0.5f && eta < (trainLen() - TRN.x) / TRN.v + 0.4f) { const float lip = d - RAMPZ;   // off the ramp and over it, if there's any speed on
+          if ((lip < 10 && P.vel.z < 12) || (lip < 12 && fabsf(P.pos.x - pathX(s.z - RAMPZ)) > RAMPW)) in.brake = true; else if (P.ground && lip > 0 && lip < P.vel.z * 0.06f) in.jump = true; } } }
     float want = atan2f(tx - P.pos.x, tz - P.pos.z); float st = wrapAngle(want - (P.ground ? P.heading : atan2f(P.vel.x, P.vel.z))) * 3.0f;
     if (!kick) {   // dodge trees in the way
         vec3 vd = len(flatv(P.vel)) > 1 ? norm(flatv(P.vel)) : V(sinf(P.heading), 0, cosf(P.heading)), vr = V(vd.z, 0, -vd.x);
@@ -237,8 +238,25 @@ static void rareReport() {
     LOG("rare all on, 8 min: %d rares, %d events, most enemies at once %d, kinds %x, %d hits for %.0f, bad %d %s", rares, evs, most, kinds, hits, dmg, bad, where);
 }
 
+// can you get over a train? Real crossings on every mountain that has them, at four speeds, just skiing off the ramp and jumping off
+// it: how high you are over the track (a flat car is 1.5 m, the engine 4.1) and whether you come down on your feet
+static void trainReport() {
+    const float dt = 1.0f / 120; g_diff = 1; g_state = ST_PLAY; for (int& g : g_gear) g = 0;
+    for (g_mtn = 0; g_mtn < NMTN; g_mtn++) { if (MT.hz[H_RAIL] <= 0) continue;
+        for (int sp = 0; sp < 4; sp++) for (int jump = 0; jump < 2; jump++) { const float v0 = 14.0f + 8 * sp; int n = 0, over15 = 0, over41 = 0, crash_ = 0, missed = 0; float lo = 99, hi = -99, sum = 0, top = -99, at = 0, vsum = 0;
+            for (int sd = 0; sd < 3; sd++) { startRun(false); g_seed = 9001 + sd * 7717; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = g_rivalT = 1e9f; int done = 0;
+                for (int k = 2; k < 200 && done < 8; k++) { const Site s = siteOf(k); if (s.kind != H_RAIL) continue; done++; n++; TRN.k = -1; const float z = s.z - 45;
+                    P.pos = V(pathX(z), 0, z); P.pos.y = groundH(P.pos.x, z); P.heading = atan2f(pathX(z + 10) - pathX(z), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * v0; P.ground = true; P.dead = false; P.crashT = P.flip = P.flipV = P.roll = 0; P.grind = P.stomp = P.rocketJ = false; P.hp = MAXHP; P.jumpBuf = 0; float low = 99; bool fell = false, went = false;
+                    for (int i = 0; i < 120 * 7 && P.pos.z < s.z + 70; i++) { P.hp = MAXHP; Input in = autopilot(dt, false, Cam()); in.jump = in.brake = false; in.flipIn = 0; in.grab = false; const float lip = s.z - RAMPZ - P.pos.z; if (jump && !went && P.ground && lip > 0 && lip < P.vel.z * 0.06f) in.jump = went = true; const bool before = P.pos.z < s.z; updatePlayer(dt, in); POPS.clear();
+                        if (before && P.pos.z >= s.z) vsum += len(P.vel); if (fabsf(P.pos.z - s.z) < TRAINHW + 0.4f) low = tmin(low, P.pos.y - s.ya); if (P.pos.z > s.z - RAMPZ && P.pos.z < s.z + 60) top = tmax(top, P.pos.y - groundH(P.pos.x, P.pos.z)); if (P.crashT > 0) fell = true; }
+                    if (low > 90) { missed++; continue; } lo = tmin(lo, low); hi = tmax(hi, low); sum += low; over15 += low > 0.6f; over41 += low > 3.2f; crash_ += fell; (void)at; } }
+            const int m = tmax(1, n - missed); LOG("train %-14s from %2.0f m/s (%3.0f km/h at the track) %s: %.1f m over it (%.1f to %.1f), clears a flat car %d of %d, the engine %d, most air %.1f m, %d falls, never got there %d", MT.name, v0, vsum / m * 3.6f, jump ? "jumping" : "skiing ", sum / m, lo, hi, over15, n, over41, top, crash_, missed); } }
+    g_mtn = 0;
+}
+
 // --feel --haz: every mountain ridden by the autopilot with its bridges, lakes, trains and rivals all running; then what a shot does to you
 static void hazReport() {
+    trainReport();
     const float dt = 1.0f / 120; g_diff = 1; g_state = ST_PLAY; for (int& g : g_gear) g = 0;
     for (g_mtn = 0; g_mtn < NMTN; g_mtn++) {
         int n[H_COUNT] = {}, cv = 0, wr = 0, ih = 0, ifl = 0, cc = 0, out = 0; float ct = 0, cs = 0; float t = 0, air = 0, ice = 0, slow = 0, vmax = 0, dmg = 0, km = 0, drop = 0; int crash_ = 0, bad = 0, gf = 0, inf = 0, th = 0, gj = 0, br = 0, tp = 0, riv = 0, stuck = 0; double v = 0; g_rivTricks = g_rivBails = g_rivDeaths = 0; std::unordered_map<std::string, int> why; float worst = 0;
@@ -281,7 +299,7 @@ static void hazReport() {
             for (int i = 0; i < 120 * 150; i++) { P.hp = MAXHP; g_atWar = true; g_warT = 0; g_playT += dt; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in); animPlayer(dt, in); updateEnemies(dt); updateBalls(dt); updateRockets(dt); updateEvents(dt); updateHazards(dt); updateFx(dt); POPS.clear(); if (P.hp < MAXHP - 0.01f) { hits++; dmg += MAXHP - P.hp; }
                 const bool q = HV.kind >= 0, cr = P.crashT > 0; if (q && !wasQ) { quakes++; if (HV.kind != EV_QUAKE) where = "wrong event"; } wasQ = q; if (cr && !wasC) crashes++; wasC = cr; bool b = false; still = len(P.vel) < 3 ? still + dt : 0; if (still > 5) { stuck++; still = -20; LOG("hollow stuck: z %.0f u %.1f %s", P.pos.z, P.pos.x - pathX(P.pos.z), CH_NAMES[siteAt(P.pos.z).ch]); }
                 if (!(len(P.pos) < 1e7f)) bad++; if (caveIn(P.pos.z) && caveSolid(P.pos + V(0, 1.6f, 0))) out++;
-                for (auto& e : EN) { if (!(len(e.pos) < 1e7f)) bad++; if (e.id >= last) { last = e.id + 1; seen++; if (e.air) air++; } b |= isBoss(e.type); heli += e.type == E_HELI; if (const Site* s = caveIn(e.pos.z)) { const float u = fabsf(e.pos.x - pathX(e.pos.z)); if (u > caveW(*s, e.pos.z) + 0.5f) ice_++; if (e.pos.y > caveY(e.pos.z) + caveH(*s, e.pos.z)) high++; } }
+                for (auto& e : EN) { if (!(len(e.pos) < 1e7f)) bad++; if (e.id >= last) { last = e.id + 1; seen++; if (e.air) air++; } b |= isBoss(e.type); heli += e.type == E_HELI; if (const Site* s = caveIn(e.pos.z)) { const float u = fabsf(e.pos.x - pathX(e.pos.z)); if (u > caveW(*s, e.pos.z) + 0.5f) ice_++; if (e.pos.y > caveY(e.pos.z) + caveH(*s, e.pos.z)) { if (high++ % 200 == 0) LOG("    above the roof: type %d, %.0f m ahead, %.0f m up, state %d", e.type, e.pos.z - P.pos.z, e.pos.y - caveY(e.pos.z), e.st); } } }
                 if (b && !wasB) boss++; wasB = b; kt -= dt; if (kt <= 0 && !EN.empty()) { kt = 1.1f; Enemy& e = EN[rand() % EN.size()]; if (isBoss(e.type)) e.hp -= 12; if (killEnemy(e, V(0, 0.3f, 1), false, 0, 1)) kills++; } } km += P.pos.z / 1000; }
         LOG("hollow fight: %.1f km, %d turned up (%d through the roof), %d killed, %d bosses, %d quakes, %d helicopters | %d hits %.0f damage, %d crashes, stuck %d | in the ice: you %d, them %d, above the roof %d | bad %d %s", km, seen, air, kills, boss, quakes, heli, hits, dmg, crashes, stuck, out, ice_, high, bad, where); LOG("hollow chambers in 90 km: hall %d river %d pipe %d cathedral %d", tiers[0], tiers[1], tiers[2], tiers[3]); }
     g_mtn = 0; static const char* DN[4] = { "ahead", "behind", "right", "down" }; static const char* WN[3] = { "rifle", "minigun 1 s", "RPG" };

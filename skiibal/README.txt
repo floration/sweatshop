@@ -115,8 +115,10 @@ What's coming up shows at the top of the screen with its distance.
                   the far side.
   FROZEN LAKE     hardly any grip or brakes. The ice opens up wherever you've just been, so keep moving; the marked holes
                   are open already. Stomps, hard landings and rockets break it too.
-  RAILWAY         bells and red lights mean a train. Beat it, brake, or jump it: there's always a low flat car, and a high
-                  enough jump comes down on the roof (OFF THE ROOF). Being hit costs a lot of health.
+  RAILWAY         bells and red lights mean a train. Beat it, brake, or jump it: there's a snow ramp down the middle before every
+                  track (orange poles, blue lip), and a full jump off the end of it clears any train. Just skiing off it only
+                  does it with a lot of speed on. Beside the ramp the snow stays low. Coming down on the roof counts too
+                  (OFF THE ROOF). Being hit costs a lot of health.
   ICE CAVE        the run goes through a glacier for 164 m, on every mountain (GLASSWATER has the most). Loose icicles drop as
                   you arrive; shoot any of them down onto whoever is underneath (ICICLED), or put a rocket in the roof. The
                   sides are bare ice you can ride up (WALL RIDE), the pillars in the big hall are solid. An avalanche goes
