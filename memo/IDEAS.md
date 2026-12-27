@@ -101,11 +101,15 @@ goochie on 2026-12-27, about #3 to #7: "yes add all the after-life ideas", so al
 
 - **#8 After-Life: tiny man in the suit under the glass** (goochie, 2026-12-27, out of Claude's "tiny guy on the form" for #4) [liked]
   "the tiny guy should be the smoke bomb gman and he should run behind the coffee mug and vanish"
+  goochie, when: "only on one day, the other days he's in front of the desk or on the phone calling you with smoke coming out of it and then footsteps"
   He is already in the game full size: every time he is seen he throws a bad smoke bomb at his own feet and runs.
+  - Add-on: a different gag each day: Monday in front of the desk, Tuesday on the phone, Wednesday tiny under the glass, Thursday phone and desk at once, Friday the ending that is already there
+  - Add-on: phone call: a few words of a grand speech, the pop of the bomb, coughing, smoke out of the earpiece, footsteps running away, and nobody hangs up
+  - Add-on: Thursday the footsteps on the phone get louder instead of quieter, and he runs past the desk still holding the receiver, with the cord behind him
+  - Add-on: the smoke from the phone fogs his glasses, so they have to be wiped (G)
   - Add-on: only visible through the glass; without it one sees just a small puff of smoke beside the mug
   - Add-on: looking behind the mug finds nothing but a scorch mark and a tiny briefcase
   - Add-on: he adjusts his tie before he throws; the bomb is a dud once, so he has to walk to the mug
-  - Add-on: rare, about once a day, in a different spot each time, always ending behind the mug
   - Add-on: stamping him with DENIED is possible if one is quick; the full-size one then has the stamp on his suit on Friday
   - Add-on: if the mug has been moved, he runs to where it used to be, stops, looks around and has to run again
 
