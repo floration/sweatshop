@@ -332,7 +332,8 @@ compiled again; otherwise the committed ones in src\spv are used.
 Models or the map changed? Write "all" into export.req (or "keep" to leave the
 textures and icons as they are) and run build.bat.
 Self-test: put an empty file called autotest into obj\ and run build.bat. It
-plays through the rules and saves pictures in test_results\. With the word
+plays through the rules and saves pictures in test_results\latest\, which is
+emptied before every run (a full run is about 3 GB). With the word
 "rooms" in it, only the pictures of the six rooms are taken, with "places" only
 those of the places, vehicles and animals, with "halls" only those of the wings,
 with "fx" only those of swaying plants, water and shiny things. With "walk"

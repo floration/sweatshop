@@ -97,6 +97,9 @@ for %%f in (huntergather_prebuilt.exe) do echo PREBUILT SIZE %%~zf
 rem Developer self-test: only when obj\autotest exists (obj\ is never committed). Plays through the rules, then saves pictures in test_results\.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
+  rem A full run is about 3 GB of pictures, so only the latest run is kept.
+  if exist test_results\latest rmdir /s /q test_results\latest
+  mkdir test_results\latest
   start "" /wait /belownormal huntergather.exe --test
   type test_results\log.txt
 )
