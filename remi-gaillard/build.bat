@@ -73,6 +73,7 @@ if exist obj\autotest (
   findstr /c:"film" obj\autotest >nul && set "PART=--film"
   findstr /c:"goals" obj\autotest >nul && set "PART=--film-goals"
   findstr /c:"swings" obj\autotest >nul && set "PART=--film-swings"
+  findstr /c:"swings back" obj\autotest >nul && set "PART=--film-swings-back"
   call start "" /wait /belownormal remi-gaillard.exe --test %%PART%%
   type test_results\log.txt
   for %%s in (test_results\*.mp4) do echo %%~nxs: %%~zs bytes
