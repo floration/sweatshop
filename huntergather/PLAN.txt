@@ -5,6 +5,8 @@ What the game is meant to become, and in which order. Things marked [x] are in.
 RULES THAT DO NOT CHANGE
 - Money comes from selling finds. Nobody pays for the museum, it is run out of
   the goodwill of your heart. What the museum gives back is its rating.
+- Selling everything one sees must not buy the shop empty in minutes. Prices for
+  a wing's finds sink with every sale and recover slowly.
 - Talking to villagers is optional. They pay better for their own field, they
   tell you where missing things are, and they restore pieces. Everything can be
   finished without looking anything up outside the game.

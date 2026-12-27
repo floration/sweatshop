@@ -73,7 +73,7 @@ static int howOf(const Kind& k) { u32 all = 0; for (u16 w : k.ways) all |= w; co
 static void loadKinds() {
     if (KN > ITEMS) return; for (int i = 0; i < ITEMS; i++) ITEM[i] = BASE_ITEM[i]; SP.reserve(MAXK);
     for (int w = 0; w < WINGS; w++) { HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(2 + w), (LPCSTR)RT_RCDATA); if (!r) fatal("A list of finds is missing from the exe"); readList(w, (const char*)LockResource(LoadResource(0, r)), SizeofResource(0, r)); }
-    static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f, 3.3f, 1.5f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
+    static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f, 1.5f /* the boat there is free */, 1.5f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
     for (size_t n = 0; n < SP.size(); n++) { Kind& k = SP[n]; k.where = whereOf(k, false); k.tip = whereOf(k, true); float far_ = 9; for (int p = 0; p < PLACES; p++) if (k.ways[p]) far_ = tmin(far_, FAR_[p]); int v = (int)(RARE[k.rarity] * far_ * (0.85f + 0.3f * (k.code % 97) / 96.0f)); v = v > 100 ? (v + 5) / 10 * 10 : v;
         ITEM[ITEMS + n] = { k.fam, k.name.c_str(), k.line.c_str(), k.where.c_str(), v, (How)howOf(k), k.f->size, k.f->turn, k.f->tilt }; }
     KN = ITEMS + (int)SP.size(); LOG("kinds: %d finds in families, %d all in all, %d lines with something wrong", (int)SP.size(), KN, kindTrouble);

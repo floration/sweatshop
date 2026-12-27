@@ -13,6 +13,10 @@ red bead.
 You start with no money and no tools. Fruit, shells, mushrooms, flowers and
 stones can be gathered by hand: walk up to them, or shake the trees. Sell them
 at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
+Every find you sell lowers what people pay for that kind of thing (one kind for
+each wing: bugs, plants, rocks and so on), down to a fifth. The price
+comes back by itself within about twelve minutes. A mixed bag brings far more than
+a heap of the same.
 
   Net       bugs. They flee if you run at them, so sneak up on the shy ones
   Shovel    crossed spots in the ground: fossils, pots, coins
@@ -20,10 +24,10 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Pickaxe   the rocks in the cave: ores and crystals. Up on the surface there are
             only a few
   Camera    photos of finds before you pick them up
-  Metal detector   $180. Walk along a beach or through the desert. The faster it
+  Metal detector   $300. Walk along a beach or through the desert. The faster it
                    beeps the closer you are; then dig. Coins, rings, keys, toys
                    and medals
-  Dart rifle       $450. For the Animals wing, see below
+  Dart rifle       $800. For the Animals wing, see below
 
 The first tools have one better version each, which gets at things the first one
 can't. There are more than 2,200 things to find, about 200 for each wing of the
@@ -68,14 +72,14 @@ stall. Get in where it is parked and pick a place on the map. Only the swamp is
 free: a green boat waits at the small pier on the south beach and goes straight
 there and back.
 
-  Truck        $1,500   the desert and the city
-  Motorboat    $2,500   the island, the jungle, the volcano, the swamp and the
+  Truck        $2,200   the desert and the city
+  Motorboat    $4,000   the island, the jungle, the volcano, the swamp and the
                         reef
-  Diving gear  $1,200   the reef, together with the motorboat. You walk on the
+  Diving gear  $1,800   the reef, together with the motorboat. You walk on the
                         seabed there
-  Seaplane     $6,000   the snowy island, which nothing else gets to, and also
+  Seaplane     $9,000   the snowy island, which nothing else gets to, and also
                         the island, the jungle, the volcano and the swamp
-  Bicycle     $220     nearly twice as fast as running, comes along everywhere
+  Bicycle      $350     nearly twice as fast as running, comes along everywhere
 
 Every place has its own finds, and things take a few minutes to turn up again
 where you have picked something up. The city is streets and rows of houses around

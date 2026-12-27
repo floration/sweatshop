@@ -74,14 +74,13 @@ struct Bot {
     bool keeps(int i) const { if (!plan.museum) return false; const int it = G.bag[i], w = wingOf(it); if (G.onShow(it)) return false; for (int k = 0; k < i; k++) if (G.bag[k] == it) return false; if (G.piece[w] < 0) { for (int k = 0; k < (int)G.bag.size(); k++) if (k != i && wingOf(G.bag[k]) == w && ITEM[G.bag[k]].value > ITEM[it].value) return G.isOpen[w] && ITEM[it].value < 30; return true; } return wanted() < 0 || ITEM[it].value < 30 || G.shownIn(w) < 3; }
     bool canOpen() const { const int n = wanted(), c = G.openPrice(); return G.money >= c && (n < 0 || c < WARE[n].price); }
     bool useful(int i) const { if (!keeps(i)) return false; const int w = wingOf(G.bag[i]); return G.isOpen[w] || (!G.locked(w) && canOpen()); }
-    int sellable() const { int s = 0; for (int i = 0; i < (int)G.bag.size(); i++) if (!keeps(i)) s += ITEM[G.bag[i]].value; return s; }
+    int sellable() const { int s = 0; for (int i = 0; i < (int)G.bag.size(); i++) if (!keeps(i)) s += (int)(ITEM[G.bag[i]].value * G.paysFor(G.bag[i])); return s; }
     int newKinds() const { int n = 0; for (int i = 0; i < (int)G.bag.size(); i++) n += useful(i); return n; }
     int wanted() const { if (noBuy) return -1; for (int w : plan.order) if (w >= 0 && G.wareState(w) == 1) return w; return -1; }
-    void earn(int it) { earned[ITEM[it].how] += ITEM[it].value; }
     bool stall() {
         const Pt& s = G.P->pt("stall"); if (!walk(V(s.x, 0, s.z), 1.7f)) return false; G.yaw = angOf(V(s.x, 0, s.z) - G.pos); tick(); In a; a.act = true; tick(a); if (G.menu != Game::M_SHOP) { wrong++; if (G.act != Game::A_NONE) finish(); idle(0.5f); G.menu = Game::M_SHOP; } trips++;
         idle(3); menus += 3;
-        for (int i = (int)G.bag.size() - 1; i >= 0; i--) if (!keeps(i) || (!useful(i) && G.bag.size() > 11)) { earn(G.bag[i]); G.sell(i); }
+        for (int i = (int)G.bag.size() - 1; i >= 0; i--) if (!keeps(i) || (!useful(i) && G.bag.size() > 11)) { const int it = G.bag[i], had = G.money; G.sell(i); earned[ITEM[it].how] += G.money - had; }
         for (int w; (w = wanted()) >= 0 && G.money >= WARE[w].price;) { idle(1.5f); menus += 1.5f; G.buy(w); spentAt[w] = t; }
         G.menu = Game::M_NONE; idle(0.3f);
         // everything bought: the specialists get the rest of the money. 15 s to find each of them, 4 s a piece
@@ -160,7 +159,7 @@ struct Bot {
     int bagWorth() const { int s = 0; for (int i : G.bag) s += ITEM[i].value; return s; }
 };
 
-static void botFresh(Game& G) { G.clear(); G.populate(); G.started = true; G.menu = Game::M_NONE; G.side = 0; G.fade = 0; G.fadeTo = 0; G.fi = -1; }
+static void botFresh(Game& G) { G.clear(); G.populate(); G.leanStart(); G.started = true; G.menu = Game::M_NONE; G.side = 0; G.fade = 0; G.fadeTo = 0; G.fi = -1; }
 static void botRuns(Game& G) {
     const DWORD real = timeGetTime(); G.breaks = false;
     // The bot stays in town and on the island, so it buys the detector, the rifle and the bicycle without using them, and none of the things
@@ -169,14 +168,14 @@ static void botRuns(Game& G) {
         { "slow first timer who knows no places", true, 9, 2.5f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
         { "casual, does what the goal line says", true, 13, 0.9f, { 0, 8, 1, 2, 10, 3, 12, 14, 11, 4, 9, 5, 6, 7, 13, -1, -1, -1, -1 } },
         { "quick, does what the goal line says", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 12, 14, 11, 4, 9, 5, 6, 7, 13, -1, -1, -1, -1 } },
-        { "quick, never uses the museum", false, 20, 0.35f, { 0, 1, 2, 3, 4, 5, 6, 7, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 } },
+        { "quick, never uses the museum", false, 20, 0.35f, { 0, 1, 2, 3, 11, 14, 4, 5, 6, 7, 8, 9, 10, 12, 13, -1, -1, -1, -1 } },
         { "quick, boat first, extras last", true, 20, 0.35f, { 0, 3, 1, 2, 11, 5, 7, 8, 9, 10, 4, 6, 12, 13, 14, -1, -1, -1, -1 } },
         { "quick, never buys wide net or strong rod", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 9, 5, 7, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1 } },
     };
     // many short saves for the averages
     for (const Plan& p : PLANS) {
         const int N = 3; std::vector<float> d, all, first, half, st; float five = 0; int fives = 0, last[WINGS] = {}, strayed = 0; for (int s = 0; s < N; s++) {
-            botFresh(G); Bot b(G, p); b.play(p.museum ? 7200 : 1500); b.tick(); d.push_back(b.doneAt < 0 ? 999 : b.doneAt / 60); st.push_back(b.starsAt < 0 ? 999 : b.starsAt / 60); float x = 0; for (int w : p.order) if (w >= 0) x = tmax(x, b.spentAt[w] < 0 ? 5940 : b.spentAt[w]); all.push_back(x / 60); first.push_back(b.spentAt[W_BOAT] / 60); half.push_back(b.spentAt[3] / 60); strayed += b.strayed;
+            botFresh(G); Bot b(G, p); b.play(p.museum ? 7200.0f : 5400.0f); b.tick(); d.push_back(b.doneAt < 0 ? 999 : b.doneAt / 60); st.push_back(b.starsAt < 0 ? 999 : b.starsAt / 60); float x = 0; for (int w : p.order) if (w >= 0) x = tmax(x, b.spentAt[w] < 0 ? 5940 : b.spentAt[w]); all.push_back(x / 60); first.push_back(b.spentAt[W_BOAT] / 60); half.push_back(b.spentAt[3] / 60); strayed += b.strayed;
             if (p.museum && !G.five) { std::string m; for (int w = 0; w < WINGS; w++) if (G.wingScore(w) < 100) { char q[90]; const int i = G.piece[w]; snprintf(q, sizeof q, " %s %.0f with %d", i < 0 ? WING[w].name : ITEM[i].name, G.wingScore(w), G.shownIn(w)); m += q; if (i >= 0) { snprintf(q, sizeof q, " (state %d, photo %d, light %d)", G.qual[i], G.photo[i], G.light[i]); m += q; } } LOG("no five stars in two hours, save %d:%s; $%d", s, m.c_str(), G.money); }
             if (b.five > 0) { fives++; five += b.five / 60; } if (p.museum) for (int w = 0; w < WINGS; w++) last[w] += G.piece[w] < 0; }
         for (auto* v : { &d, &all, &first, &half, &st }) std::sort(v->begin(), v->end()); std::string s; for (int i = 0; i < WINGS; i++) if (last[i]) { char m[40]; snprintf(m, sizeof m, " %s %d", WING[i].name, last[i]); s += m; }
