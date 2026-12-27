@@ -13,6 +13,18 @@ Numbers run through the whole file and are never reused.
 States: open, liked, parked, dropped, built. Dropped ideas stay listed.
 Ideas for several projects sit under "Several projects", new games under "New projects".
 
+## huntergather
+- **#1 Mineralogist minigame** (goochie, 2026-12-27) [open]
+  "mineralogist / gemologist minigame like the cleaning minigame but you study minerals, crystals and geological samples with polarized microscopes, optical instruments and chemical testing, sometimes to discover rare or unique shit"
+  Already in the game: the science lab ($600) tests and names unknown lumps, dates fossils and cuts stones; the Archaeologist covers rocks.
+  - Add-on: grow it out of the science lab as a mineral bench; the existing "unknown lumps" are the samples
+  - Add-on: polarized microscope as the centerpiece: turn the stage and the thin section changes color and goes dark at certain angles, match it to a reference card
+  - Add-on: every test gives one clue (scratch, streak, acid fizz, flame color, UV glow, density) and rules out candidates in a field guide, so it is deduction and not a quiz
+  - Add-on: some tests use up a bit of the sample (acid, scratch), optical ones never do; careful work keeps the piece perfect and worth more
+  - Add-on: rare results: strange inclusions, fakes, a stone that fits nothing in the guide; the player names it and it gets a plaque in the museum
+  - Add-on: a mineralogist villager, met in the cave, who opens the bench and moves to town; instruments bought one by one
+  - Add-on: a dark UV cabinet in the Rocks wing where the glowing pieces go
+
 ## Several projects
 
 ## New projects
