@@ -72,6 +72,7 @@ if exist obj\autotest (
   findstr /c:"steps" obj\autotest >nul && set "PART=--steps"
   findstr /c:"film" obj\autotest >nul && set "PART=--film"
   findstr /c:"goals" obj\autotest >nul && set "PART=--film-goals"
+  findstr /c:"topbin" obj\autotest >nul && set "PART=--film-topbin"
   findstr /c:"swings" obj\autotest >nul && set "PART=--film-swings"
   findstr /c:"swings back" obj\autotest >nul && set "PART=--film-swings-back"
   call start "" /wait /belownormal remi-gaillard.exe --test %%PART%%

@@ -155,6 +155,8 @@ tried many times with the normal inaccuracy, the nicest goal of each is filmed.
 The word swings films the boots in ten kinds of strikes, from your eyes and slowly
 from the side, as test_results\swings.mp4, with a sheet of 12 pictures of each.
 "swings back" films them from behind the player: test_results\swings_back.mp4.
+The word topbin films one volley at a sprint from 40 m, curled in off the post:
+test_results\topbin.mp4.
 The word sheet draws art\strike_sheet.png, a pencil animation sheet of a strike:
 8 poses from the side, front and top, with both shoes from close by. The poses
 are the table P in tools\sheet.cpp.
