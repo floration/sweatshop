@@ -1,10 +1,10 @@
-GRIM TROOP
-==========
+BALLOON SURPLUS
+===============
 Nobody ordered this many balloons. They are floating toward the break room, and the staff has darts.
 A balloon-popping tower defense with 21 towers, 6 heroes, 18 maps, 20 missions, 20 house rules, 35 balloons,
 8 floats and 7 bosses.
 
-Run grimtroop_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
+Run balloonsurplus_prebuilt.exe (64-bit Windows, a graphics driver with Vulkan 1.3). Nothing to install.
 
 HOW TO PLAY
   Pick a tower in the sidebar and click the map. Press Start.
@@ -30,13 +30,13 @@ HEROES
     Coach Brenda     good at everything       Coupon Carol      finds money
     Grill Gary       burns crowds             Demolition Doug   breaks floats
     Lampshade Phil   makes others faster      Nana Snooze       throws balloons back in time
-  Coach Brenda joins at troop level 2, the last one at 18.
+  Coach Brenda joins at staff level 2, the last one at 18.
 
 XP, LEVELS AND TOKENS
   You start with four towers: Dart Intern, Nail Sprinkler, Bomb Toaster and Freezer Fan, with their first upgrades.
   Tower XP: every finished round pays some, won or lost. The towers on the map share it by the money in them, and each kind
   keeps its own. Six ranks open the second, third and fourth upgrades, then the legend and fifths, then the merger.
-  Troop level: the same rounds, for the whole troop. Levels bring heroes, missions, house rules and deeper perks.
+  Staff level: the same rounds, for the whole staff. Levels bring heroes, missions, house rules and deeper perks.
   Tokens: only for winning. The first win on each map and difficulty pays most, a repeat a fifth. Missions pay too, and so do
   house rules kept on a harder setting than before. Spend them at the Prize Counter, on the title and map screens:
     twelve more towers, in any order, for 10 to 80 tokens
@@ -44,7 +44,7 @@ XP, LEVELS AND TOKENS
   Progress from older versions carries over by itself.
 
 HOUSE RULES
-  Extra rules for a normal game, on top of the difficulty. "House rules" on the map screen, open from troop level 4 on.
+  Extra rules for a normal game, on top of the difficulty. "House rules" on the map screen, open from staff level 4 on.
   Sign as many of the twenty as you like, or let the game pick three. Some of them:
     Inflation: everything gets 2% more expensive every round
     Day Shift and Night Shift: only half of the towers, or only the other half
@@ -54,7 +54,7 @@ HOUSE RULES
   Every rule you win with gets a star in the color of the difficulty. In a game, point at the map's name to see your rules.
 
 MISSIONS
-  Twelve short games with one odd rule each, on two pages. The first two open at troop level 4, and every one you finish opens the next.
+  Twelve short games with one odd rule each, on two pages. The first two open at staff level 4, and every one you finish opens the next.
   A mission lends you every tower, hero and rank you don't have yet.
   Finishing one unlocks something for every game after that:
     five new towers (Wind-Up Teeth, Complaint Box, Claw Machine, Parking Barrier, Service Bell)
@@ -72,7 +72,7 @@ MISSIONS
 
 UNPAID OVERTIME
   Eight more missions on a page of their own, and these are only hard. They unlock nothing. Each pays 60 tokens the first time
-  and 5 after that, and leaves a star on its card. All eight open together at troop level 4, in any order.
+  and 5 after that, and leaves a star on its card. All eight open together at staff level 4, in any order.
     Skeleton Crew        three towers at most, the hero included
     Last Light Bulb      one life, every balloon is sneaky, towers reach 15% less
     No Training Budget   no upgrade past the second
@@ -101,8 +101,8 @@ CONTROLS
   F11 or Alt+Enter  fullscreen
 
 SAVES
-  The game saves between rounds to grimtroop.sav. Settings, medals, XP, tokens and unlocks go to grimtroop.cfg, both next to the exe.
-  This game used to be called Pop Troop, and Timmy before that. Saves and medals from both are picked up if they are in
+  The game saves between rounds to balloonsurplus.sav. Settings, medals, XP, tokens and unlocks go to balloonsurplus.cfg, both next to the exe.
+  This game used to be called Grim Troop, Pop Troop and Timmy. Saves and medals from all three are picked up if they are in
   the same folder. Close the old version first.
 
 BUILDING

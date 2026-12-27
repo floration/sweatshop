@@ -1,4 +1,4 @@
-# GRIM TROOP: design plan
+# BALLOON SURPLUS: design plan
 
 A discount balloon factory made far too many balloons, and nobody ordered them. They float toward the break room, and a
 troop of glum plastic staff with office machines pops them on the way.
@@ -29,7 +29,8 @@ Everything was renamed on December 26, 2026, to fit the plastic look. Dry, short
 - A special balloon's name says its trick: a Fog Machine fogs, a Short Fuse has one, a Free Sample is what every tower grabs first.
 - Tower names are a job or an appliance plus what it does. Terms are the same everywhere: sneaky and X-ray, floats, mergers.
 - Easy, Normal and Hard stay as they are. After that it is Crunch, Burnout and Liquidation.
-- The title stayed. The staff is a grim troop.
+- The game is Balloon Surplus: the factory made too many, and that is the whole problem. Before that it was Grim Troop, Pop
+  Troop and Timmy. The troop level is now the staff level.
 
 **This table is the key to the rest of this file, `REVIEW.md` and the code.** The rules did not change, so the sections below
 were left as they were written, with the names of their time.

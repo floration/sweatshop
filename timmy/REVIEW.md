@@ -1,4 +1,4 @@
-# GRIM TROOP: adversarial review
+# BALLOON SURPLUS: adversarial review
 
 `DESIGN.md` makes claims. This is the attempt to break them, done again from scratch after the game was re-themed.
 

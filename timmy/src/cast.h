@@ -150,7 +150,7 @@ static const TowerDef TD[T_COUNT] = {
     {"Regional Manager", 2500, 22, 'B', "Fires thirteen darts a second.", "The great one. Save up for it, then upgrade it.", {"Guns", "Muscle"},
      {{{"Red Lasers", 2200, "Lasers: pop anything, through 2."}, {"Purple Lasers", 3200, "2 damage through 3."}, {"Golden Lasers", 9500, "Two beams, 4 damage."}, {"Corner Office", 30000, "15 damage through 8."}},
       {{"Longer Barrels", 800, "+40 range."}, {"Reading Glasses", 1100, "X-ray, 20% faster."}, {"Desk Slam", 5200, "Slams every 2.5 seconds: stuns and does 30 to all in range, sneaky too."}, {"Restructuring", 19000, "400 damage slams that throw floats back, each float every 5 seconds at most."}}}},
-    {"Coach Brenda", 500, 16, 'T', "Leads the troop with a dodgeball. You only get one.", "Levels up without cash. Has two abilities: Big Whistle and Pep Talk.", {"", ""},
+    {"Coach Brenda", 500, 16, 'T', "Leads the staff with a dodgeball. You only get one.", "Levels up without cash. Has two abilities: Big Whistle and Pep Talk.", {"", ""},
      {{{"", 0, ""}, {"", 0, ""}, {"", 0, ""}, {"", 0, ""}}, {{"", 0, ""}, {"", 0, ""}, {"", 0, ""}, {"", 0, ""}}}},
     {"Wind-Up Teeth", 550, 16, 'Y', "Sends a set of teeth up the path. It bites six balloons for 2 damage.", "They run toward the balloons, so give them road in front. Put it near the end.", {"Sets", "Bite"},
      {{{"Second Set", 260, "Two sets at a time."}, {"Tighter Spring", 340, "They run 40% faster and much farther."}, {"Family Pack", 1700, "Five sets, 3 damage."}, {"Party Pack", 6500, "Eight sets, 10 damage through 12."}},
@@ -249,7 +249,7 @@ static const LegendDef LG[T_COUNT] = {
 enum { H_MARROW, H_CINDER, H_TALLOW, H_PENNY, H_AXE, H_NANA, NHERO };
 struct HeroDef { const char* name; int cost, level; const char* job; const char* desc; const char* tip; const char* ab[2]; float cd[2]; const char* lv[11]; };
 static const HeroDef HE[NHERO] = {
-    {"Coach Brenda", 500, 2, "Good at everything", "Leads the troop with a dodgeball.", "Never wrong, never the best.", {"Big Whistle", "Pep Talk"}, {60, 70},
+    {"Coach Brenda", 500, 2, "Good at everything", "Leads the staff with a dodgeball.", "Never wrong, never the best.", {"Big Whistle", "Pep Talk"}, {60, 70},
      {"", "Dodgeball.", "Throws faster.", "Big Whistle: hurts every balloon, stuns all but bosses (key 1).", "X-ray.", "2 damage, pops anything.",
       "Pep Talk: every tower 50% faster for 8 s (key 2).", "Throws two balls at once.", "5 damage.", "Three balls, and faster.", "14 damage. Abilities come back twice as fast."}},
     {"Grill Gary", 600, 6, "Burns crowds", "Throws burning coals that burst over a crowd.", "Fire does nothing to white balloons until level 5. Floats barely notice.", {"Grease Fire", "Hot Floor"}, {50, 60},
