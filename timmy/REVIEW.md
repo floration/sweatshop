@@ -35,6 +35,13 @@ difficulties, 36 with one tower, 30 on to round 150. What that turned up:
 - The first bot to win Oblivion did it too easily, so health climbs faster after round 90.
 - The Knot looked like sausages and lollipops. It is twisted cord now.
 
+**Every model and name made again since** (December 26, 2026): the troop is now the staff of a balloon factory. The findings
+below use the names of their time; `DESIGN.md` under "Names" has the whole table. The rules did not change: all 1,717 results
+in the bots' summary are the same before and after. The author looked at the screens in test pictures. What that turned
+up: a bell, a helmet and an eyelid lying on their side, signs with words wider than the sign, a toaster and a hammer that
+reflected themselves white, a candle that looked like a skull, straws that looked like a hand of bones, and mission titles
+that pushed "Done" into the text below. All are fixed. Nobody has judged the new names or models in a real game yet.
+
 **How it was done.** Two AI reviewers worked separately from the author, changed no files, and were told to find what is
 wrong. One had the code and the rules, the other the pictures and the words. Bots then played 108 full games: 72 with
 mixed builds, 36 with a single kind of tower. The author looked through the screenshots after the fixes.

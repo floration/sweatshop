@@ -28,23 +28,49 @@ static void curl(float x, float y, float r, float w, Col c, float half, float ro
         const float u0 = -1 + 2.f * i / n, u1 = -1 + 2.f * (i + 1) / n, u = (u0 + u1) / 2, k = end ? 1 - (u * end + 1) * 0.46f : tmax(0.10f, 1 - u * u), R0 = pass == 2 ? r + w * k * 0.17f : r;
         line(sinf(u0 * half) * R0, -cosf(u0 * half) * R0, sinf(u1 * half) * R0, -cosf(u1 * half) * R0, pass == 0 ? w * k + ow : pass == 1 ? w * k : w * k * 0.52f, pass == 0 ? dark(c, 0.80f) : pass == 1 ? dark(c, 0.34f) : light(c, 0.08f)); }
 }
-static void rang(float x, float y, float s, Col c, float rot, bool edge = false) {  // a sickle moon cut from one sheet, dark along the back and bright along the edge
-    Push p(at(x, y, rot)); const float r = s * 0.80f; curl(0, s * 0.34f, r, s * 0.42f, c, 1.62f, 0, 0, 0.9f); curl(0, s * 0.30f, r * 1.13f, s * (edge ? 0.17f : 0.10f), rgb(edge ? 0xFFF6D8 : 0xD8D4CC), 1.35f, 0, 0, 0);  // always a ground edge: without one it was a banana
+static void rang(float x, float y, float s, Col c, float rot, bool edge = false) {  // a boomerang: two straight arms and white tips. Bent into a curve it was a banana
+    Push p(at(x, y, rot)); const float w = s * 0.40f, ex = s * 0.80f, ey = s * 0.46f, ty = -s * 0.46f; const Col tip = rgb(edge ? 0xFFE060 : 0xFFFFFF);
+    for (int pass = 0; pass < 2; pass++) for (int i = -1; i <= 1; i += 2) line(0, ty, i * ex, ey, pass ? w : w + 2.6f, pass ? c : INK); for (int i = -1; i <= 1; i += 2) line(i * ex * 0.70f, lerpf(ty, ey, 0.70f), i * ex, ey, w, tip);
 }
-static void nut(float x, float y, float r, int c0 = 0x9A6638, int c1 = 0x6A4020) { ell(x, y, r, r, K(c0), K(c1), M_PLEAT, 1.3f); hole(x, y, r * 0.34f, r * 0.34f, 0, rgb(0xFFB040), rgb(0xE05018)); }  // a pleated paper bomb with an ember in it
+static void nut(float x, float y, float r, int c0 = 0x9A6638, int c1 = 0x6A4020) { ell(x, y, r, r, K(c0), K(c1), 0, 1.3f); }  // a ball, whatever the color
+static void ball(float x, float y, float r) { ell(x, y, r, r, K(0xF04038), K(0xA81820), M_RUBBER, 1.5f); ring(x, y, r * 0.62f, r * 0.13f, K(0xFF9888)); }  // a dodgeball
+static void alarmClock(float x, float y, float r, float t, Col c) {
+    for (int i = -1; i <= 1; i += 2) { line(x + i * r * 0.55f, y + r * 0.6f, x + i * r * 0.82f, y + r * 1.12f, r * 0.20f, dark(c, 0.4f), 0, 1.3f); ell(x + i * r * 0.62f, y - r * 0.86f, r * 0.42f, r * 0.34f, K(0xE4ECF8), K(0x8894AC), M_METAL, 1.4f, i * 0.6f); } line(x, y - r * 0.8f, x, y - r * 1.25f, r * 0.14f, dark(c, 0.4f), 0, 1.1f);
+    ell(x, y, r, r, light(c, 0.08f), dark(c, 0.25f), 0, 1.5f); ell(x, y, r * 0.76f, r * 0.76f, rgb(0xFFFFFF), rgb(0xE8ECF4), M_CUT); for (int i = 0; i < 4; i++) { const float a = i * PI / 2; line(x + cosf(a) * r * 0.54f, y + sinf(a) * r * 0.54f, x + cosf(a) * r * 0.66f, y + sinf(a) * r * 0.66f, r * 0.12f, INK); }
+    const float m = -PI / 2 + t * TAU / 12, h = -PI / 2 + 1.1f + t * TAU / 144; line(x, y, x + cosf(h) * r * 0.34f, y + sinf(h) * r * 0.34f, r * 0.15f, INK); line(x, y, x + cosf(m) * r * 0.56f, y + sinf(m) * r * 0.56f, r * 0.10f, K(0xD02020));
+}
+static void pricker(float x, float y, float s, Col c, float rot) {  // a cactus in a pot, s is half its height
+    Push p(at(x, y, rot)); if (s > 5) for (int i = -1; i <= 1; i += 2) { line(i * s * 0.2f, -s * (i > 0 ? 0.05f : 0.25f), i * s * 0.62f, -s * (i > 0 ? 0.05f : 0.25f), s * 0.24f, c, 0, 1.1f); line(i * s * 0.62f, -s * (i > 0 ? 0.05f : 0.25f), i * s * 0.62f, -s * (i > 0 ? 0.40f : 0.62f), s * 0.24f, c, 0, 1.1f); }
+    box(0, -s * 0.25f, s * 0.34f, s * 0.74f, s * 0.33f, light(c, 0.1f), dark(c, 0.25f), 0, 1.2f); for (int i = 0; i < 4; i++) { const float q = (i & 1 ? 1 : -1) * s * 0.15f, h = -s * 0.75f + i * s * 0.28f; line(q - s * 0.09f, h, q + s * 0.09f, h, tmax(0.8f, s * 0.08f), rgb(0xFFFFFF)); } trap(0, s * 0.68f, s * 0.46f, s * 0.32f, 0.72f, K(0xE07038), K(0x984020), 0, 1.2f, PI); box(0, s * 0.42f, s * 0.54f, s * 0.12f, 0.5f, K(0xF08848), K(0xB05028), 0, 1);
+}
+static void envelope(float s, int b, float al) {  // a complaint. From tier 3 on it is written in capitals
+    const Col c = b >= 3 ? rgb(0xFF6858, al) : rgb(0xFFFFFF, al), l = b >= 3 ? rgb(0x801018, al) : rgb(0x7088B0, al), d = fade(dark(c, 0.14f), al); box(0, 0, s, s * 0.68f, 0.6f, c, d, 0, 1.4f); line(-s * 0.92f, -s * 0.60f, 0, s * 0.12f, s * 0.13f, l); line(s * 0.92f, -s * 0.60f, 0, s * 0.12f, s * 0.13f, l); if (b < 3) ell(0, s * 0.10f, s * 0.22f, s * 0.22f, rgb(0xE83030, al), rgb(0xA01818, al));
+}
+static void claw(Col c, float barb, float open) {  // three prongs on a hub, hanging down from the origin
+    box(0, 0, 3.4f, 2.8f, 1, light(c, 0.1f), dark(c, 0.3f), 0, 1.2f); const float w = 4.4f + open * 3.6f; for (int i = -1; i <= 1; i++) { const float kx = i * w, ky = 7; line(i * 2.f, 2, kx, ky, 2.4f, c, 0, 1.2f); line(kx, ky, i * w * 0.45f, 12.5f, 2.4f, c, 0, 1.2f); if (barb > 0.5f) tri(i * w * 0.40f, 13.6f, 1.9f, 2.8f, rgb(0xFF5040), rgb(0xB01818), 0, 1, PI + i * 0.6f); }
+}
+static void boom(float x0, float x1, float h, Col a, Col b) {  // a striped arm along x
+    box((x0 + x1) * 0.5f, 0, (x1 - x0) * 0.5f, h, h * 0.5f, a, dark(a, 0.18f), 0, 1.5f); const int n = tmax(2, (int)((x1 - x0) / 11)); const float st = (x1 - x0) / n; for (int i = 0; i < n; i++) box(x0 + (i + 0.72f) * st, 0, st * 0.22f, h, 0.4f, b, dark(b, 0.2f));
+}
+static void stapler(float x, float y, float s, float rot) {  // as wide as 26 s, mouth to the right
+    Push p(at(x, y, rot, s)); box(0, 6, 13, 2, 1, K(0xC0C8D8), K(0x606880), M_METAL, 1.6f); { Push q(at(-10, 1, -0.16f)); box(11, -2, 13, 3.6f, 2.4f, K(0xF04838), K(0xA01820), 0, 1.6f); box(12, 2.4f, 11, 1.2f, 0.4f, K(0xE4ECF8), K(0x8894AC), M_METAL, 1); } ell(-10, 1.5f, 3, 3, K(0x404858), K(0x202430), 0, 1.4f);
+}
+static void chatter(float open, int b, float time, bool key) {  // false teeth, 15 wide, seen from the front
+    const Col g = b >= 4 ? rgb(0xFF5010) : K(0xF06080), t0 = rgb(0xFFFFFF), t1 = rgb(0xD8DCE8), fil = K(0xFFC838); const float w = b >= 3 ? 9.f : 7.6f, h = b >= 3 ? 3.8f : 3.2f, gap = 1.2f + open * 4.4f; if (b >= 4) glow(0, 0, 20, rgb(0xFF7020, 0.7f));
+    if (key) { line(w, 2, w + 4, 2, 1.6f, K(0x98A4BC), 0, 1); Push k(at(w + 5.4f, 2, 0, fabsf(cosf(time * 3)) * 0.4f + 0.6f)); for (int i = -1; i <= 1; i += 2) ring(0, i * 2.7f, 2.2f, 1.7f, K(0xFFC838), 4, 0, 1); }
+    for (int i = -1; i <= 1; i += 2) ell(i * w * 0.5f, gap + h * 2 + 2.4f + (key ? tmax(0.f, sinf(time * 9 + i * PI / 2)) * -1.4f : 0.f), 3.2f, 1.9f, K(0x3C78D8), K(0x204890), 0, 1.2f);
+    for (int j = -1; j <= 1; j += 2) { const float y = j * gap; box(0, y + j * h, w, h, h * 0.8f, light(g, 0.1f), dark(g, 0.25f), 0, 1.4f); for (int i = 0; i < 4; i++) { const float x = (i - 1.5f) * w * 0.44f; const bool f = b >= 2 && i == (j < 0 ? 1 : 3); if (b >= 1) tri(x, y - j * 0.2f, w * 0.21f, h * (b >= 3 ? 0.95f : 0.8f), f ? fil : t0, f ? dark(fil, 0.2f) : t1, 0, 0.8f, j < 0 ? PI : 0); else box(x, y, w * 0.19f, h * 0.6f, 0.8f, t0, t1, 0, 0.8f); } }
+}
 static void gear(float x, float y, float r, float rot, Col c) { for (int i = 0; i < 8; i++) { float a = rot + i * TAU / 8; box(x + cosf(a) * r, y + sinf(a) * r, r * 0.24f, r * 0.2f, 0.5f, c, dark(c, 0.15f), 0, 1, a); } ell(x, y, r * 0.88f, r * 0.88f, c, dark(c, 0.25f), 0, 1.2f); for (int i = 0; i < 4; i++) { const float a = rot + (i + 0.5f) * TAU / 4; hole(x + cosf(a) * r * 0.52f, y + sinf(a) * r * 0.52f, r * 0.17f, r * 0.17f); } pin(x, y, r * 0.20f); }  // a cardboard cog
-// A hound from above, running up the page: four strips pinned to a folded back. kind 1 burns, kind 2 is the black dog.
+// Wind-up teeth on the run, seen from the front. kind 1 is red hot, kind 2 is charged.
 static void hound(float time, int kind, int teeth = 0) {
-    const Col f0 = kind == 2 ? K(0x34324C) : kind ? K(0x9C3018) : K(0x8C6844), f1 = kind == 2 ? K(0x14121E) : kind ? K(0x4C140C) : K(0x4C3420), li = kind == 2 ? rgb(0xC8E0FF) : kind ? rgb(0xFFC040) : LAMP; const float st = sinf(time * 22) * 3.2f; if (kind) glow(0, 0, 22, kind == 2 ? K(0x90B0FF, 0.5f) : K(0xFF6020, 0.7f));
-    for (int i = -1; i <= 1; i += 2) { line(i * 3.4f, -4, i * 5.8f, -8.5f + i * st, 2.5f, f1, 0, 1); line(i * 3.4f, 7, i * 5.6f, 11.5f - i * st, 2.5f, f1, 0, 1); } blade(sinf(time * 9) * 2, 14.5f, 1.7f, 5.2f, PI + sinf(time * 9) * 0.35f, f0, 1);
-    ell(0, 2.5f, 4.8f, 9.8f, f0, f1, M_FOLD, 1.4f);    for (int i = -1; i <= 1; i += 2) blade(i * 3.7f, -8.5f, 1.9f, 3.8f, i * 2.5f, f1, 1); tri(0, -13, 4.4f, 6.4f, f0, f1, M_FOLD, 1.3f); ell(0, -18.6f, 1.2f, 1, INK, INK);
-    for (int i = -1; i <= 1; i += 2) { hole(i * 1.75f, -11.6f, 0.85f, 1.25f, i * 0.45f, li, li); for (int k = 0; k < (teeth ? 2 : 0); k++) tri(i * (2.5f - k * 0.7f), -14.2f - k * 2.2f, 0.85f, teeth >= 3 ? 2.3f : 1.6f, rgb(0xFFF6E0), rgb(0xE0C8A0), 0, 0.6f, i * 1.7f); } pin(0, -5.2f, 1.2f);
-    if (kind == 1) for (int i = 0; i < 3; i++) flame(0, 1.f + i * 4, 4.5f, time + i, PI);
+    if (kind) glow(0, 0, 22, kind == 2 ? K(0x90C0FF, 0.6f) : K(0xFF6020, 0.7f)); chatter(0.5f + 0.5f * sinf(time * 22), kind == 1 ? tmax(teeth, 4) : tmin(teeth, 3), time * 2, false);
+    if (kind == 2) for (int i = -1; i <= 1; i += 2) { const float x = i * 11.f, w = sinf(time * 31 + i) * 2; line(x, -6, x + w, -1, 1.6f, rgb(0xFFF080)); line(x + w, -1, x - w, 4, 1.6f, rgb(0xFFF080)); }
 }
-static void hookAt(int col, bool barb) { Col c = K(col), d = dark(c, 0.4f); line(0, 7, 0, -4, 2.8f, c, 0, 1.2f); ring(3.6f, -4, 3.7f, 3.0f, c, 1.6f, -PI / 2, 1.2f); blade(7.3f, -1.2f, 2.0f, 3.4f, PI + 0.1f, light(c, 0.15f), 1); ring(0, 8.4f, 1.9f, 1.4f, d, 4, 0, 1); pin(0, -3.4f, 0.9f); if (barb) { blade(5.2f, -1, 1.1f, 2.6f, -0.9f, c, 0.8f); blade(-2, -2, 1.1f, 2.6f, -1.2f, c, 0.8f); } }
-static void axe(float s, bool blood, bool lit) {  // held at the origin, blade up the page: a stick and two wide blades. The Headsman holds this one and throws this one
-    if (lit) glow(0, -s * 0.8f, s * 0.9f, rgb(0xC02018, 0.7f)); line(0, s * 0.15f, 0, -s * 1.13f, s * 0.15f, K(0xB07840), 0, OW);
-    for (int i = -1; i <= 1; i += 2) { trap(i * s * 0.30f, -s * 0.83f, s * 0.41f, s * 0.30f, 0.42f, K(0x9CA8BC), K(0x788498), 0, OW, -i * PI / 2); line(i * s * 0.57f, -s * 1.20f, i * s * 0.57f, -s * 0.46f, s * 0.10f, blood ? rgb(0xE03828) : rgb(0xF0F4FF)); }
+static void hookAt(int col, bool barb) { Push p(at(0, 6, PI)); claw(K(col), barb ? 1.f : 0.f, 0.8f); }
+static void axe(float s, bool red, bool lit) {  // the big hammer. Held at the origin, head up the page. The Hammer Lady swings this one and throws this one
+    if (lit) glow(0, -s * 0.9f, s, rgb(0xFFA020, 0.7f)); line(0, s * 0.15f, 0, -s * 0.8f, s * 0.17f, K(0xE0A050), 0, OW); box(0, -s * 0.95f, s * 0.40f, s * 0.30f, s * 0.05f, K(lit ? 0xFFD850 : 0xD8E0EC), K(lit ? 0xD88818 : 0x7C889C), 0, OW);
+    for (int i = -1; i <= 1; i += 2) box(i * s * 0.50f, -s * 0.95f, s * 0.14f, s * 0.37f, s * 0.07f, red ? K(0xF04838) : K(0x8894AC), red ? K(0x9C1820) : K(0x505C74), 0, OW);
 }
 static void clockFace(float r, float time, bool stopped) {
     rosette(0, 0, r, K(0xE0A838), K(0x8C5C18), 12); ell(0, 0, r * 0.80f, r * 0.80f, rgb(0xFFF0C8), rgb(0xF0C880), 0, 1); for (int i = 0; i < 12; i++) { float a = i * TAU / 12; line(cosf(a) * r * 0.58f, sinf(a) * r * 0.58f, cosf(a) * r * 0.72f, sinf(a) * r * 0.72f, i % 3 ? r * 0.05f : r * 0.12f, INK); }
@@ -53,5 +79,10 @@ static void clockFace(float r, float time, bool stopped) {
 static void candle(float x, float y, float h, float w, float time) {  // a rolled sheet with a torn top and a flame that never stands still
     box(x, y - h / 2, w, h / 2, w * 0.3f, K(0xF8E4C0), K(0xC89C68), M_FOLD, 1.3f); for (int i = -1; i <= 1; i++) ell(x + i * w * 0.62f, y - h * (i ? 0.92f : 0.80f), w * 0.36f, w * (i ? 0.40f : 0.62f), K(0xFFF4DC), K(0xF0D8A8)); line(x, y - h, x, y - h - 2.5f, 1.1f, INK); flame(x, y - h - 5, 5.2f, time + x);
 }
-static void boneHand(float x, float y, float s, float rot) { Push o(at(x, y, rot, s)); const Col b0 = rgb(0xC4B490), b1 = rgb(0x8C7858); line(0, 5, 0, 1, 1.5f, b1, 0, 0.7f); for (int i = -2; i <= 2; i++) { const float kx = i * 1.35f, ky = -3.6f + abs(i) * 0.6f + (i == 2) * 1.2f; line(i * 0.7f, 0, kx, ky, 0.95f, b0, 0, 0.5f); tri(kx + i * 0.22f, ky - 2.0f, 0.62f, 2.3f, b0, b1, 0, 0.5f, i * 0.12f); } trap(0, 0.2f, 1.9f, 1.8f, 0.75f, b0, b1, M_FOLD, 0.7f, PI); }  // a hand of cut strips, with the lamp in its palm
-static void tentacle(float x, float y, float an, float len, float time, Col c) { for (int i = 0; i < 9; i++) { float t = i / 8.f, w = an + sinf(time * 2 + t * 4) * 0.55f * t; const float r = 4.8f - t * 3.4f, px = x + cosf(w) * len * t, py = y + sinf(w) * len * t; ell(px, py, r, r, i & 1 ? light(c, 0.18f) : c, dark(c, 0.3f), 0, 1.1f); if (i > 0 && i < 7) hole(px, py, r * 0.30f, r * 0.30f); } }
+static void boneHand(float x, float y, float s, float rot) {  // a white work glove: four fingers, and a thumb that stands off to the side
+    Push o(at(x, y, rot, s)); const Col a = rgb(0xFFFFFF), b = rgb(0xC8D0E0); for (int pass = 0; pass < 2; pass++) { const float e = pass ? 0 : 1.1f; const Col c = pass ? a : INK; for (int i = 0; i < 4; i++) line((i - 1.5f) * 1.7f, 0, (i - 1.5f) * 2.3f, i == 1 || i == 2 ? -6.4f : i ? -4.6f : -5.4f, 1.8f + e, c); line(2.2f, 2, 5.4f, -0.8f, 1.9f + e, c); }
+    box(0, 0.8f, 3.5f, 3.1f, 1.6f, a, b); box(0, 4.6f, 3.4f, 1.3f, 0.6f, K(0xF04838), K(0xA01820), 0, 0.7f);
+}
+static void tentacle(float x, float y, float an, float len, float time, Col c) {  // a cable with a plug on it
+    float px = x, py = y, w = an; for (int i = 1; i < 9; i++) { const float t = i / 8.f; w = an + sinf(time * 2 + t * 4) * 0.55f * t; const float nx = x + cosf(w) * len * t, ny = y + sinf(w) * len * t; line(px, py, nx, ny, 3, c, 0, 1.1f); px = nx; py = ny; } Push p(at(px, py, w)); for (int i = -1; i <= 1; i += 2) line(3, i * 1.8f, 8, i * 1.8f, 1.4f, K(0xE4ECF8), M_METAL, 0.8f); box(1, 0, 3.6f, 3.6f, 1, rgb(0xFFFFFF), rgb(0xB0B8C8), 0, 1.1f);
+}

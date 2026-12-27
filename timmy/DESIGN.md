@@ -1,7 +1,7 @@
 # GRIM TROOP: design plan
 
-Something breathed into the balloons, and now they drift down the path toward the camp. A troop of monkeys, and the
-machines they built, let it out again.
+A discount balloon factory made far too many balloons, and nobody ordered them. They float toward the break room, and a
+troop of glum plastic staff with office machines pops them on the way.
 
 A tower defense in the tradition of the monkey-and-balloon games: layered balloons on a fixed path, towers with two
 upgrade paths. Every name, picture, sound and tune here is our own.
@@ -11,24 +11,47 @@ Every item below has a **job** (why it exists) and a **hole** (what it can't do)
 
 ## Pillars
 
-1. **Read it at a glance.** What stops a tower is on the balloon: rivets for iron, stripes for what's inside, a heart
-   for the undying, mold for the shrouded. Only the five plain ones differ by color alone, and nothing is immune among those.
-2. **No tower wins alone.** Immunities, shrouds and beasts, so a one-tower build has to break.
-3. **The camp is the health bar.** Every layer that gets through costs a life, and pickets and lanterns disappear as lives do.
-   One balloon costs at most 20 lives and one beast 50: a slip should hurt, not end the game. Bosses take everything.
+1. **Read it at a glance.** What stops a tower is on the balloon: riveted bands for metal, a barcode for what's inside, a
+   heart for the refillable, blotches for the sneaky. Every balloon has its own marking, so none differs by color alone.
+2. **No tower wins alone.** Immunities, sneaking and floats, so a one-tower build has to break.
+3. **The break room is the health bar.** Every layer that gets through costs a life. Traffic cones and light bulbs disappear as
+   lives do, and the coffee in the mug goes down.
+   One balloon costs at most 20 lives and one float 50: a slip should hurt, not end the game. Bosses take everything.
    Opening a balloon never costs more lives than letting it in whole, bosses aside, so popping is never the wrong thing to do.
-4. **The troop built it.** Wood, rope, powder, sap and scrap iron. Animals do the aiming, machines do the heavy work.
+4. **Everything is from around the building.** Toasters, fans, vending machines, a rubber duck. If it could not be found in an
+   office, a shop or a hotel pool, it doesn't belong. The staff is tired, and nothing here is evil.
 
 ## Names
 
-Dark, but never at the cost of knowing what a thing does.
+Everything was renamed on December 26, 2026, to fit the plastic look. Dry, short, and never at the cost of knowing what a thing does.
 
-- The seven plain-skinned balloons keep their color in the name (Blood Red, Pitch Black), because hints and tips speak in colors.
-- A special balloon's name says its trick: a Censer smokes, a Warden wards, a Scapegoat takes the blame.
-- Tower names keep the animal or the machine. Terms are the same everywhere: shrouded and true sight, undying, ironclad, beasts.
-- Easy, Normal and Hard stay as they are. After that it is Damned, Torment, Oblivion, and they mean it.
+- The eleven colors of the ladder keep their color in the name (Taxi Yellow, Toner Cyan), because hints and tips speak in colors.
+- A special balloon's name says its trick: a Fog Machine fogs, a Short Fuse has one, a Free Sample is what every tower grabs first.
+- Tower names are a job or an appliance plus what it does. Terms are the same everywhere: sneaky and X-ray, floats, mergers.
+- Easy, Normal and Hard stay as they are. After that it is Crunch, Burnout and Liquidation.
+- The title stayed. The staff is a grim troop.
 
-The code still uses the older, plainer names; they are in the tables below.
+**This table is the key to the rest of this file, `REVIEW.md` and the code.** The rules did not change, so the sections below
+were left as they were written, with the names of their time.
+
+| | Then and now |
+|---|---|
+| Words | camp: break room; bones: tokens; Bone Altar: Prize Counter; relics: perks; vows: house rules; Lost Causes: Unpaid Overtime; horror: merger; beasts: floats; true sight: X-ray |
+| Settings | Damned: Crunch; Torment: Burnout; Oblivion: Liquidation |
+| Modifiers | Shrouded: Sneaky; Undying: Refillable; Ironclad: Reinforced; Gilded: Loaded; Bloated: Overfilled; Wrathful: Grumpy; Shackled: Bundled; Cursed: Boring |
+| Ladder | Blood Red: Regular Red; Drowned Blue: Backup Blue; Rot Green: Grocery Green; Bile Yellow: Taxi Yellow; Raw Pink: Speedy Pink; Bruise Violet: Used Violet; Ember Orange: Traffic Orange; Venom Lime: Lime Flavor; Midnight Indigo: Night Shift Indigo; Clot Crimson: Overdue Crimson; Ghost Cyan: Toner Cyan |
+| Other balloons | Mold Teal: Twin Pack Teal; Pitch Black: Tire Black; Bone White: Oven-Safe White; Iron: Sheet Metal; Convict: Barcode; Grave Clay: Flower Pot; Grave Wax: Scented Candle; Old Leather: Leather Couch; Church Glass: Variety Pack; Coffin Oak: Shipping Crate |
+| Specials | Scapegoat: Free Sample; Ichor: Greased; Hellfuse: Short Fuse; Censer: Fog Machine; Stormheart: Loose Wire; Warden: Bubble Wrap; Plague Doctor: First Aid Kit; Gravestone: Paperweight; Brickwork: Dozen Bricks; Hexguard: Under Warranty; Grave Flea: Spring-Loaded; Grave Piper: Boom Box; Wisp: Bad Bulb; Brood Sac: Gumball Machine |
+| Floats | Gravefin: Rubber Fish; Medusa: Loose Mop; Dirge Whale: School Bus; Crypt Turtle: Office Safe; Night Ray: Stealth Kite; Leviathan: Cruise Ship; Grave Eel: Drain Snake; Lanternjaw: Disco Ball |
+| Bosses | Doomhorn: Car Alarm; Phantom: Missing Sock; Glutton: Vacuum; Hollow King: CEO; Gravedigger: Excavator; Last Breath: Conference Call; Knot: Extension Cord |
+| Heroes | Captain Marrow: Coach Brenda; Sister Cinder: Grill Gary; Brother Tallow: Lampshade Phil; Old Penny: Coupon Carol; the Headsman: Demolition Doug; Nana Midnight: Nana Snooze |
+| Towers | Cutthroat Chimp: Dart Intern; Torment Wheel: Nail Sprinkler; Reaper Lemur: Returns Clerk; Grave Cannon: Bomb Toaster; Rime Macaque: Freezer Fan; Blight Tamarin: Syrup Pump; Deadeye Baboon: Security Guard; Ferryman: Armed Duck; Carrion Flyer: Delivery Drone; Mandrill Warlock: Rental Wizard; Stake Mill: Cactus Machine; War Drums: Motivational Speaker; Black Market: Piggy Bank; Dread Gorilla: Regional Manager; Omen Aye-Aye: The Auditor; Marsh Maw: Pool Shark |
+| Mission towers | Kennel Howler: Wind-Up Teeth; Soul Jar: Complaint Box; Hook Colobus: Claw Machine; Lychgate: Parking Barrier; Passing Bell: Service Bell |
+| Maps | Bonewood Clearing: Front Lawn; Bleeding Canyon: Ketchup Canyon; Drowned Lagoon: Hotel Pool; Widow's Fork: Walk-In Freezer; Sunken Crypt: Flooded Basement; Hellmouth: Boiler Room; Gibbet Hill: Billboard Hill; Rotwood Mire: Decaf Swamp; Plague Quarter: The Cul-de-Sac; Crow's Cross: Tube Man Crossing; The Blind Mine: Gumball Mine; The Gullet: Garbage Chute; The Long Penance: The Waiting Line; Kingsbarrow: The Roundabout; The Black River: Cola River; The Broken Wall: Cubicle Wall; Liar's Road: The Shortcut; The Bottomless: Bottomless Ball Pit |
+| Missions | The Empty Kennel: The Missing Dentures; Six Graves: Six Chairs; The Long Silence: Budget Freeze; Blackout: Power Cut; One Breath: Zero Tolerance; No Dawn: No Breaks; Seven Funerals: Seven Meetings; The Offering: Downsizing; Rotten Boards: Temporary Staff; Low Water: Pool Day; The Envious Dead: Employee of the Month |
+| Overtime | Three Nails: Skeleton Crew; The Last Candle: Last Light Bulb; Blunt Knives: No Training Budget; Stampede: Doors Open at Six; Double Burial: Buy One, Get One; The Long Fast: Working Lunch; The Whole Court: All-Hands Meeting; The Worst Night: The Worst Monday |
+
+Flesh Only and Iron Only are now Day Shift and Night Shift. Each still allows exactly the towers it did, so each says which.
 
 ## Damage types
 
@@ -479,10 +502,27 @@ On the title and between rounds you can hear the crank. A brush across a page do
 
 ## Look
 
-### Shareware (theme 11, on trial since December 26, 2026)
+### Shareware (theme 11, since December 26, 2026)
 
 Asked for as "a nubbys number factory art style": the ray traced pictures of a late 1990s home computer. Only the general
-style is taken, nothing is copied from that game. Rules, names, sounds and shapes are the same as before.
+style is taken, nothing is copied from that game. Every model was then made again for it, because apes and coffins cut out of
+paper looked lost in plastic. Rules, numbers and sounds are the same as before.
+
+**The models**
+
+- **Staff are pegs:** a cone with a ball on it, two half-shut eyes and white gloves. The hat, the hair and the thing in the
+  hand tell them apart. Machines have no faces.
+- **An upgrade is something you can point at:** goggles, coffee, a second boomerang. A third path is one object at the foot
+  that grows, a fifth upgrade is a star behind the tower, a legend a gold one, a merger grows four gloved arms and two alarm lights.
+- **Every balloon is a product** and carries the one thing its name says: a taxi sign, a stove symbol, a barcode, a fuse. The
+  five that split have a label peeling off low on the right, and the color under it is what comes out.
+- **Modifiers have a place each:** Z's above the head, steam at the sides, lumps at the edges, string across the middle, coins
+  along the bottom.
+- **Floats and bosses are one object each,** big enough to need no explanation.
+- **Real metal reflection only on round things.** On a flat box it turns into a blank white sheet, so toasters and hammers are gray.
+- **Words on signs must fit the sign,** and are kept to four letters.
+- **What a first draft looked like by accident,** and was changed: straws in a glove were a skeleton's hand, dripping wax was a
+  skull, speed lines under a balloon were tentacles, a peeled label was a chili, bands on the metal balloon were a sword.
 
 - **Every flat shape stands for a solid.** `solidN()` in `shaders/themes3.glsl` turns a circle into a ball, a triangle into a
   cone, a long box into a pipe and everything else into a bevelled block. One hard lamp, one white highlight, plain Phong.
@@ -493,9 +533,10 @@ style is taken, nothing is copied from that game. Rules, names, sounds and shape
   what it said. Text on something light (keycaps, coins) uses `textInk()` and stays dark.
 - **The font, "Toner"**, is drawn for this look: a round marker hand with real lowercase.
 - Ordered dithering to 15 levels per channel over the finished picture (`post.frag`).
-- Small balloons still have no eyes. Beasts and apes have plain white beads with a heavy lid.
+- Small balloons still have no eyes. Staff and floats have plain white beads with a heavy lid.
 
-Back to paper: `g_theme = 10` in `src/font.h`. Everything below describes that look, and the model rules hold for both.
+Everything below describes the paper look that came before. Its shader is still here (`g_theme = 10` in `src/font.h`), but the
+paper models are only in the git history. The rules under "one look has to be enough" hold for both.
 
 ### Paper Lightbox (theme 10)
 

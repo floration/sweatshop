@@ -1,246 +1,250 @@
 #pragma once
 #include "paper.h"
-// Included by art.h: every tower, hero, legend and horror. The rules here are strict, because a tower is about 40 pixels tall in a game:
+// Included by art.h: every tower, hero, legend and merger. They are the staff and the office machines of a balloon factory, molded in plastic.
+// The rules here are strict, because a tower is about 40 pixels tall in a game:
 //   - One figure, one big thing that says what it does. The thing is at least as big as the head.
 //   - Bodies stay upright and look at you. Only what they hold turns toward the target.
-//   - Plain card in one main color per tower. No fringes, frills, rows of holes or anything thinner than 2 units.
-//   - An upgrade changes the big thing (size, metal, number) or adds one clear piece. It never adds decoration.
-// ---------------------------------------------------------------- plain card
+//   - One main color per tower. No decoration, and nothing thinner than 2 units.
+//   - An upgrade changes the big thing (size, metal, number) or adds one clear piece.
+// ---------------------------------------------------------------- plain plastic
 static void card(float x, float y, float w, float h, Col c, float rot = 0) { ell(x, y, w, h, light(c, 0.07f), dark(c, 0.26f), 0, OW, rot); }
 static void plank(float x, float y, float w, float h, Col c, float r = 1.5f, float rot = 0) { box(x, y, w, h, r, light(c, 0.07f), dark(c, 0.26f), 0, OW, rot); }
 static void rod(float ax, float ay, float bx, float by, float w, Col c) { line(ax, ay, bx, by, w, c, 0, OW); }
 static void spike(float x, float y, float w, float h, float rot, Col c) { tri(x, y, w, h, c, dark(c, 0.15f), M_FOLD, OW, rot); }
-static void crownUp(float y, float w, float h, Col c) { for (int i = -1; i <= 1; i++) spike(i * w * 0.66f, y - h * 0.8f, w * 0.38f, i ? h * 0.8f : h * 1.1f, i * 0.12f, c); plank(0, y, w, 2.2f, c, 0.6f); }
+static void chrome(float x, float y, float w, float h, float r = 3) { box(x, y, w, h, r, K(0xE4ECF8), K(0x8894AC), M_METAL, OW); }
 static void zigzag(float x, float y, float s, float w, Col c) { const float q[4][2] = {{0.4f, -1}, {-0.4f, 0.1f}, {0.4f, -0.1f}, {-0.4f, 1}}; for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) line(x + q[i][0] * s, y + q[i][1] * s, x + q[i + 1][0] * s, y + q[i + 1][1] * s, k ? w : w + 2.4f, k ? c : INK); }
 static void drop(float x, float y, float s, Col c) { tri(x, y - s * 0.75f, s * 0.62f, s * 0.75f, light(c, 0.1f), c, 0, OW); ell(x, y + s * 0.2f, s * 0.72f, s * 0.72f, c, dark(c, 0.25f), 0, OW); tri(x, y - s * 0.62f, s * 0.5f, s * 0.7f, light(c, 0.1f), c); ell(x - s * 0.2f, y + s * 0.1f, s * 0.18f, s * 0.26f, light(c, 0.6f), light(c, 0.6f)); }
-// A face that looks at you: skull, two ears, a pale mask, two slanted eyes and a shut mouth. That is all of it.
-static void scowl(float x, float y, float gap, float w, float h, Col c) { for (int i = -1; i <= 1; i += 2) ell(x + i * gap, y, w, h, c, c, 0, 0, i * -0.38f); }
-static void ape(float y, float r, int fur, int mask, float ear) {
-    const Col f = K(fur), m = K(mask), m1 = dark(m, 0.16f); if (ear > 0) for (int i = -1; i <= 1; i += 2) { card(i * r * 1.02f, y - r * 0.05f, r * ear, r * ear, f); ell(i * r * 1.04f, y - r * 0.05f, r * ear * 0.5f, r * ear * 0.5f, m1, m1); }
-    card(0, y, r, r * 0.96f, f); for (int i = -1; i <= 1; i += 2) ell(i * r * 0.32f, y - r * 0.02f, r * 0.40f, r * 0.38f, m, m); ell(0, y + r * 0.42f, r * 0.58f, r * 0.42f, m, m1);
-    if (shareware()) for (int i = -1; i <= 1; i += 2) bead(i * r * 0.34f, y + r * 0.02f, r * 0.28f, i * -0.32f, f, rgb(0xFFFFFF)); else scowl(0, y + r * 0.02f, r * 0.33f, r * 0.23f, r * 0.115f, INK); line(-r * 0.22f, y + r * 0.58f, r * 0.22f, y + r * 0.58f, r * 0.10f, dark(m, 0.65f));
-}
-static void lid(float x, float y, float r, int side, Col c) { ell(x - side * r * 0.1f, y - r * 0.72f, r * 1.05f, r * 0.62f, c, dark(c, 0.12f), 0, 0, side * -0.42f); }  // a heavy lid over a big eye: a stare, not a surprise
 static void coat(float w, Col c) { trap(0, 11, w, 8, 0.62f, light(c, 0.06f), dark(c, 0.26f), 0, OW); }
+static void necktie(float y, float s, Col c) { tri(0, y + s * 0.9f, s * 0.62f, s, c, dark(c, 0.2f), 0, 1.1f, PI); tri(0, y, s * 0.45f, s * 0.35f, c, dark(c, 0.2f), 0, 1.1f, PI); }
+static void mug(float x, float y, float s, Col c) { ring(x + s * 0.95f, y, s * 0.5f, s * 0.32f, c, 4, 0, 1.1f); plank(x, y, s * 0.82f, s, c, s * 0.25f); ell(x, y - s * 0.86f, s * 0.68f, s * 0.24f, K(0x54301C), K(0x34180C)); }
+// A face on a ball: two half shut eyes and a mouth that has given up. That is all of it.
+static void face(float x, float y, float r, Col skin, float gap = 0.37f, float er = 0.31f) {
+    card(x, y, r, r * 0.97f, skin); for (int i = -1; i <= 1; i += 2) bead(x + i * r * gap, y - r * 0.03f, r * er, i * -0.10f, skin, rgb(0xFFFFFF));
+    const Col m = dark(skin, 0.72f); line(x - r * 0.24f, y + r * 0.62f, x, y + r * 0.56f, r * 0.11f, m); line(x, y + r * 0.56f, x + r * 0.24f, y + r * 0.62f, r * 0.11f, m);
+}
+static void worker(Col shirt, Col skin, float y = -3, float r = 11) { coat(13, shirt); face(0, y, r, skin); }
+static void cap(float y, float r, Col c, bool peak = true) { trap(0, y, r, r * 0.42f, 0.78f, light(c, 0.07f), dark(c, 0.25f), 0, OW); if (peak) ell(0, y + r * 0.44f, r * 0.94f, r * 0.19f, dark(c, 0.35f), dark(c, 0.5f), 0, OW); }
+static void specs(float y, float gap, float r, Col rim, Col glass) { rod(-gap, y, gap, y, 1.6f, rim); for (int i = -1; i <= 1; i += 2) { card(i * gap, y, r, r * 0.92f, rim); ell(i * gap, y, r * 0.66f, r * 0.6f, light(glass, 0.35f), glass, M_CUT); } }
+static void glove(float x, float y, float r) { card(x, y, r, r, rgb(0xFFFFFF)); }
 // What is held turns, whoever holds it doesn't. Forward is up the page. It goes behind the body when it points away from you.
 static const float REACH = 6, SHOP_TILT = 0.62f;  // held out this far, so a head never hides it; and in menus held rather upright, so it stays off the words
 template <class W, class B> static void pose(bool shop, float ang, float shopRot, W weapon, B body) {
     const float rot = ang + PI / 2 + (shop ? shopRot * SHOP_TILT : 0); const bool behind = cosf(rot) > -0.15f; auto w = [&] { Push p(at(sinf(rot) * REACH, 2 - cosf(rot) * REACH, rot)); weapon(); }; if (behind) w(); body(); if (!behind) w();
 }
 
-// ---------------------------------------------------------------- the heroes: a slingshot, a fire, a candle, a sack of money, an axe, a clock
+// ---------------------------------------------------------------- the heroes: a dodgeball, a burning coal, a lamp, a purse, a hammer, an alarm clock
 static int g_heroArt = -1;  // which hero to draw, when it isn't the one in this game
 static void heroRing(float time, Col c) { for (int i = 0; i < 3; i++) { const float an = time * 1.6f + i * TAU / 3; star(cosf(an) * 25, sinf(an) * 25, 5, 5, 2.6f, light(c, 0.2f), c, M_FOLD, OW); } }
 static void drawHero(int hk, int lv, bool shop, float ang, float kick, float time) {
-    const Col gild = K(0xFFC838), bone = rgb(0xF0E4C8);
+    const Col gild = K(0xFFC838), white = rgb(0xFFFFFF);
     switch (hk) {
-    case H_MARROW:
-        pose(shop, ang, 0.72f, [&] { const Col w = K(0xC08848); rod(0, -6, 0, -17, 4.6f, w); for (int i = -1; i <= 1; i += 2) { rod(0, -17, i * 8.f, -24, 4.2f, w); rod(i * 8.f, -24, i * 8.f, -29, 4.2f, w); line(i * 8.f, -28, 0, -21 + kick * 9, 1.8f, K(0xD83028)); } card(0, -21 + kick * 9, 4.6f, 4.6f, K(0x8C4C24)); },
-            [&] { if (lv >= 7) trap(0, 12, 18, 9, 0.6f, K(0xD83828), K(0x8C1818), 0, OW); coat(13, K(0x2C58A8)); ape(0, 11.5f, 0x8C7C70, 0xF4DCC0, 0.40f); if (lv >= 4) { line(-11, -5, 9, 3, 1.8f, INK); ell(3.8f, 0.2f, 3.8f, 3.4f, INK, INK); }
-                const Col h = K(0x2C58A8), tr = lv >= 5 ? gild : bone; card(0, -8.5f, 17, 5.4f, tr); tri(0, -14.5f, 13, 9.5f, light(h, 0.05f), dark(h, 0.25f), 0, OW); ell(0, -8.6f, 14, 3.2f, dark(h, 0.15f), dark(h, 0.3f)); skull(0, -14, 5); });
-        break;
-    case H_CINDER: {
-        auto fire = [&](float s) { rod(0, -6, 0, -17, 3, K(0xC89040)); card(0, -20, 6.4f, 5, K(0xB07830)); }; const float s = lv >= 9 ? 12.f : 9.5f; const float rot = ang + PI / 2 + (shop ? 0.72f * SHOP_TILT : 0);
-        auto lit = [&](float r2) { flame(sinf(rot) * REACH + sinf(r2) * 24, 2 - cosf(rot) * REACH - cosf(r2) * 24 - 5 - kick * 3, s, time + r2); };
-        pose(shop, ang, 0.72f, [&] { if (lv >= 7) { { Push a(at(0, 0, -0.6f)); fire(s); } Push b(at(0, 0, 0.6f)); fire(s); } else fire(s); }, [&] { coat(14, K(0x34242E)); const Col v = K(0x34242E); card(0, -2, 13.5f, 13.5f, v); card(0, 0, 10.2f, 10.4f, bone); ape(1, 8.8f, 0xB03C28, 0xE08060, 0); if (lv >= 5) scowl(0, 1.2f, 2.9f, 2.2f, 1.2f, rgb(0xFFC040)); });
-        if (lv >= 7) { lit(rot - 0.6f); lit(rot + 0.6f); } else lit(rot); if (lv >= 10) for (int i = 0; i < 4; i++) { const float an = time * 1.5f + i * TAU / 4; flame(cosf(an) * 26, sinf(an) * 24, 6, time + i); } } break;
-    case H_TALLOW: {
-        coat(14, K(0x8C5C34)); card(0, -2, 13.5f, 13.5f, K(0x8C5C34)); ape(1, 9.8f, 0xA88C68, 0xF8E8C8, 0); for (int i = -1; i <= 1; i += 2) ell(i * 3.4f, 1, 3.4f, 3, K(0x5C4030), K(0x4C3424)); scowl(0, 1, 3.4f, 2.4f, 1.4f, rgb(0xFFC860)); line(-9, 12, 9, 12, 2.4f, bone);
-        auto cand = [&](float x, float y, float h, float w) { glow(x, y - h, 26, rgb(0xF0B048, 0.7f)); plank(x, y - h / 2, w, h / 2, bone, 1); flame(x, y - h - 6, w * 1.7f, time + x); }; if (lv >= 7) cand(-15, 17, lv >= 10 ? 26.f : 18.f, 3.6f); cand(15, 17, lv >= 5 ? 26.f : 20.f, lv >= 5 ? 5.f : 4.2f); card(12.5f, 9, 3.4f, 3.4f, K(0xA88C68)); } break;
-    case H_PENNY: {
-        const float s = lv >= 9 ? 12.f : lv >= 7 ? 11.f : lv >= 2 ? 10.f : 8.5f; coat(13, K(0x5C4888)); ape(1, 10.8f, 0x54392C, 0xF4DCB0, 0.36f); if (lv >= 4) ring(3.6f, 1.2f, 4.2f, 1.6f, gild, 4, 0, 0.8f); const Col h = K(0x382C48); plank(0, -8, 14.5f, 2.6f, h, 2); plank(0, -17, 9.4f, 8, h, 1.5f); plank(0, -11.6f, 9.6f, 2.2f, lv >= 5 ? gild : K(0xC03028), 0.5f);
-        tri(14, 10 - s, s * 0.62f, s * 0.5f, K(0xD8A860), K(0x9C6C34), 0, OW, PI); card(14, 11, s * 0.95f, s * 0.9f, K(0xD0A058)); textInk(14, 11 - s * 0.55f, "$", s * 1.05f, K(0x7C1C18), 0, 1.7f); if (kick > 0) gold(14, -4 - kick * 10, 4.6f); if (lv >= 10) for (int i = 0; i < 4; i++) { const float an = time * 1.6f + i * TAU / 4; gold(cosf(an) * 27, sinf(an) * 25, 4); } } break;
-    case H_AXE:
-        pose(shop, ang, 0.72f, [&] { const float s = lv >= 8 ? 31.f : lv >= 2 ? 29.f : 26.f; if (lv >= 7) { { Push a(at(-5, 0, -0.62f - kick * 0.7f)); axe(s * 0.8f, true, lv >= 10); } Push b(at(5, 0, 0.62f + kick * 0.7f)); axe(s * 0.8f, true, lv >= 10); } else { Push a(at(0, 0, kick * 0.9f)); axe(s, lv >= 5, false); } },
-            [&] { trap(0, 11, 17, 9, 0.62f, K(0xD86C28), K(0x8C3C14), 0, OW); const Col h = K(0x2C2630); tri(0, -12, 8, 8, light(h, 0.08f), h, 0, OW); card(0, 0, 12.5f, 12.5f, h); tri(0, -10, 6.6f, 6.6f, light(h, 0.08f), light(h, 0.04f)); scowl(0, 0.5f, 4.6f, 3.4f, 1.6f, lv >= 4 ? rgb(0xFF7030) : rgb(0xFFD080)); if (lv >= 9) skull(0, 14, 5.4f); });
-        break;
-    case H_NANA: {
-        coat(14, K(0x4058A8)); for (int i = -1; i <= 1; i += 2) card(i * 12.f, -6, 5, 4, K(0xB08C64), i * -0.5f); card(0, -4, 12.5f, 11, K(0xC09C70)); for (int i = -1; i <= 1; i += 2) { card(i * 5.6f, -4.5f, 6.2f, 6.2f, K(0x54382A)); ell(i * 5.6f, -4.f, 4.4f, lv >= 4 ? 2.3f : 1.5f, rgb(0xFFD070), rgb(0xE09030), 0, 0, i * -0.32f); }
-        if (lv >= 7) glow(0, 12, 26, rgb(0x90A8E0, 0.8f)); const float r = (lv >= 7 ? 12.f : 10.5f) * (1 + kick * 0.1f), t = G.cdCry > HE[H_NANA].cd[0] - 5 ? 0.6f : floorf(time); card(0, 12, r, r, K(0xD8A038)); ell(0, 12, r * 0.76f, r * 0.76f, rgb(0xFFF4D8), rgb(0xF0DCB0)); const float h = t * 0.17f, m = t * -0.52f; line(0, 12, sinf(h) * r * 0.38f, 12 - cosf(h) * r * 0.38f, 2.4f, INK); line(0, 12, sinf(m) * r * 0.58f, 12 - cosf(m) * r * 0.58f, 1.8f, K(0xB01C18)); } break;
+    case H_MARROW: {  // Coach Brenda: a red dodgeball, a tracksuit, a whistle
+        const int n = lv >= 9 ? 3 : lv >= 7 ? 2 : 1; const Col suit = K(0x2468D0), hair = K(0x5C3020);
+        pose(shop, ang, 0.72f, [&] { for (int i = 0; i < n; i++) { Push q(at(0, 0, (i - (n - 1) * 0.5f) * 0.72f)); rod(0, -4, 0, -13, 4.6f, suit); if (kick < 0.5f || shop) ball(0, -22, lv >= 10 ? 9.4f : lv >= 8 ? 8.8f : 8.f); glove(0, -14, 3.8f); } },
+            [&] { for (int i = -1; i <= 1; i += 2) card(i * 10.5f, 0, 4.4f, 5.6f, hair); worker(suit, K(0xC88054)); for (int i = -1; i <= 1; i += 2) line(i * 4.6f, 6, i * 8.f, 18, 2, white); cap(-11, 10.6f, lv >= 5 ? gild : K(0xE83830)); if (lv >= 4) specs(-3, 4.3f, 4.4f, K(0x202430), rgb(0x60E880)); card(0, 12, 3.4f, 3, gild); plank(3.4f, 11, 2.4f, 1.5f, gild, 0.5f); });
+        if (lv >= 10) heroRing(time, gild); } break;
+    case H_CINDER: {  // Grill Gary: an apron, and a hot coal in a pair of tongs
+        const float s = lv >= 8 ? 8.6f : 7.2f, rot = ang + PI / 2 + (shop ? 0.72f * SHOP_TILT : 0); const int n = lv >= 7 ? 2 : 1; const Col skin = K(0xF09878);
+        pose(shop, ang, 0.72f, [&] { for (int i = 0; i < n; i++) { Push q(at(0, 0, n == 2 ? (i ? 0.6f : -0.6f) : 0)); for (int k = -1; k <= 1; k += 2) rod(k * 1.5f, -4, k * 4.f, -19, 2.6f, K(0xD0D8E8)); card(0, -23, s, s * 0.9f, K(0x34282C)); ell(0, -23, s * 0.55f, s * 0.5f, rgb(0xFFD060), rgb(0xF05018), M_CUT); glove(0, -10, 3.8f); } },
+            [&] { trap(0, 10, 16, 9, 0.7f, K(0xD83828), K(0x8C1818), 0, OW); trap(0, 12, 10, 7.6f, 0.72f, white, K(0xC8C8D0), 0, OW); flame(0, 13, lv >= 5 ? 6.f : 4.4f, time); face(0, -4, 11, skin); trap(0, -14, 9, 4.6f, 1.2f, white, K(0xD0D4DC), 0, OW); plank(0, -10.6f, 9.6f, 2.4f, lv >= 5 ? gild : white, 1); if (lv >= 4) specs(-4, 4.2f, 4.2f, K(0x202430), rgb(0xFFA030)); });
+        for (int i = 0; i < n; i++) { const float r2 = rot + (n == 2 ? (i ? 0.6f : -0.6f) : 0); flame(sinf(rot) * REACH + sinf(r2) * 24, 2 - cosf(rot) * REACH - cosf(r2) * 24 - 8 - kick * 3, s * 0.95f, time + i); }
+        if (lv >= 10) for (int i = 0; i < 4; i++) { const float an = time * 1.5f + i * TAU / 4; flame(cosf(an) * 26, sinf(an) * 24, 6, time + i); } } break;
+    case H_TALLOW: {  // Lampshade Phil: he is a lamp. The shade is where a head should be
+        const float w = lv >= 7 ? 19.f : lv >= 5 ? 17.f : 15.f, on = 0.75f + 0.25f * sinf(time * 2.2f) + kick * 0.3f; glow(0, -4, 34 + lv * 1.5f, rgb(0xFFD060, tmin(1.f, on))); plank(0, 18, 11, 2.6f, K(0x8C5C34), 1.2f); trap(0, 11, 9.5f, 7, 0.6f, K(0x3C7C78), K(0x1C4844), 0, OW); necktie(7, 5, K(0xE8A030)); rod(0, 4, 0, -4, 4, gild);
+        if (lv >= 8) card(0, 4, 5, 5, rgb(0xFFF8C0)); trap(0, -7, w, 11, 0.56f, rgb(0xFFF0A8), rgb(0xFFC040), 0, OW); plank(0, 3.4f, w + 0.6f, 1.8f, K(0xD87838), 0.8f); plank(0, -17.6f, w * 0.58f, 1.6f, K(0xD87838), 0.8f); const Col sk = rgb(0xFFD868); for (int i = -1; i <= 1; i += 2) bead(i * 4.4f, -7, 3.6f, i * -0.1f, sk, white); line(-2.6f, -0.6f, 2.6f, -0.6f, 1.3f, K(0x7C4810)); rod(w * 0.6f, 3, w * 0.6f, 11, 1.4f, gild); card(w * 0.6f, 12, 2.2f, 2.2f, gild);
+        if (lv >= 10) heroRing(time, rgb(0xFFE070)); } break;
+    case H_PENNY: {  // Coupon Carol: a purse as big as she is
+        const float s = lv >= 9 ? 13.f : lv >= 7 ? 12.f : lv >= 2 ? 11.f : 9.5f; const Col hair = K(0xB060C0), bag = lv >= 9 ? gild : K(0xD83860); for (int i = -1; i <= 1; i += 2) card(-3 + i * 9.f, -5, 6, 7, hair); card(-3, -11, 9.6f, 6, hair); { Push m(at(-3, 0)); worker(K(0x48A078), K(0xF4C8A4), -3, 10); } { Push m(at(-3, 0)); specs(-3.4f, 4, 3.6f, lv >= 4 ? gild : K(0x7C3890), lv >= 4 ? rgb(0x80F0A0) : rgb(0xD0E8FF)); }
+        ring(12, 9 - s * 0.75f, s * 0.62f, s * 0.2f, gild, PI / 2, 0, OW); if (kick > 0) gold(12, -4 - kick * 12, 5); trap(12, 11, s * 0.95f, s * 0.68f, 0.76f, light(bag, 0.07f), dark(bag, 0.25f), 0, OW); plank(12, 11 - s * 0.6f, s * 0.74f, 1.8f, gild, 0.8f); card(12, 11 - s * 0.6f, 2.2f, 2.2f, gild); textInk(12, 12 - s * 0.45f, "%", s * 0.95f, white, 0, 1.6f); if (lv >= 10) for (int i = 0; i < 4; i++) { const float an = time * 1.6f + i * TAU / 4; gold(cosf(an) * 27, sinf(an) * 25, 4); } } break;
+    case H_AXE: {  // Demolition Doug: a hard hat and one very heavy hammer
+        const float s = lv >= 8 ? 31.f : lv >= 2 ? 28.f : 25.f; const Col hat = lv >= 9 ? gild : K(0xF8A020);
+        pose(shop, ang, 0.72f, [&] { if (lv >= 7) { { Push a(at(-5, 0, -0.62f - kick * 0.7f)); axe(s * 0.8f, true, lv >= 10); } Push b(at(5, 0, 0.62f + kick * 0.7f)); axe(s * 0.8f, true, lv >= 10); } else { Push a(at(0, 0, kick * 0.9f)); axe(s, lv >= 5, false); } glove(0, -10, 4); },
+            [&] { trap(0, 11, 17, 9, 0.66f, K(0xF87820), K(0xA84810), 0, OW); for (int i = -1; i <= 1; i += 2) plank(i * 6.f, 12, 1.7f, 7, rgb(0xFFF060), 0.6f); face(0, -2, 11.4f, K(0x945C3C)); pie(0, -7, 12, PI / 2, -PI / 2, light(hat, 0.1f), dark(hat, 0.2f), M_PLASTIC, OW); plank(0, -7, 13.6f, 2, hat, 1); plank(0, -14, 2, 5.4f, light(hat, 0.15f), 1); if (lv >= 4) specs(-2, 4.4f, 4.2f, K(0x202430), rgb(0xFF7040)); }); } break;
+    case H_NANA: {  // Nana Snooze: a bun, glasses, and an alarm clock in her lap
+        const Col hair = K(0xD8DCE8); card(0, -17, 5.6f, 5, hair); card(0, -8, 12.4f, 9, hair); coat(15, K(0x9068B8)); face(0, -4, 10.4f, K(0xF4D0B8)); for (int i = -1; i <= 1; i += 2) { ring(i * 4.f, -4.2f, 3.8f, 1.2f, gild, 4, 0, 0.8f); if (lv < 4) ell(i * 4.f, -3.6f, 2.8f, 2.4f, K(0xF0C8B0), K(0xE0B098)); } if (lv < 4) for (int i = -1; i <= 1; i += 2) line(i * 4.f - 2.2f, -2.6f, i * 4.f + 2.2f, -2.6f, 1.2f, K(0x5C3828));
+        if (lv >= 7) glow(0, 12, 26, rgb(0x90A8E0, 0.8f)); const float r = (lv >= 7 ? 11.6f : 10.f) * (1 + kick * 0.1f), t = G.cdCry > HE[H_NANA].cd[0] - 5 ? 0.6f : floorf(time); alarmClock(0, 12, r, t, lv >= 5 ? gild : K(0xE84840)); if (lv >= 10) heroRing(time, K(0xA0B8F0)); } break;
     }
-    if (lv >= 10 && (hk == H_MARROW || hk == H_NANA)) heroRing(time, hk == H_NANA ? K(0xA0B8F0) : gild);
 }
 
 // ---------------------------------------------------------------- the towers
-static bool g_noDisc = false;  // horrors bring their own hole to stand in
-static void hog(float x, float y, float s, bool fire, bool grey, int teeth) {  // a hound's head, seen from the front
-    Push p(at(x, y, 0, s)); const Col f = K(fire ? 0x8C2418 : grey ? 0x5C6078 : 0x8C5C38), li = fire ? rgb(0xFFD040) : rgb(0xFFC860); for (int i = -1; i <= 1; i += 2) spike(i * 6.f, -8, 3.6f, 6.5f, i * 0.30f, dark(f, 0.15f)); card(0, 0, 8.6f, 8, f); card(0, 6, 5, 5.4f, light(f, 0.10f)); ell(0, 3.2f, 2.4f, 1.6f, INK, INK); scowl(0, -1, 4, 2.4f, 1.2f, li);
-    if (teeth) for (int i = -1; i <= 1; i += 2) for (int k = 0; k < (teeth >= 2 ? 2 : 1); k++) tri(i * (3.2f - k * 0.2f), 6.2f + k * 3.f, 1.3f, teeth >= 3 ? 2.9f : 2.3f, rgb(0xFFF4DC), rgb(0xE8D8B8), 0, 0.7f, PI + i * 0.25f);  // along the lips: under the chin they were tusks
-}
+static bool g_noDisc = false;  // mergers bring their own ring to stand in
 static void drawTower(int type, int a, int b, float ang, float kick, float time, int lv = 1, float orb = 0, bool inShop = false) {
-    Vivid vv(0.72f); const float rot = ang + PI / 2, R0 = TD[type].r; const Col bone = rgb(0xF4E8CC), gild = K(0xFFC838), steel = K(0xC4D0E4), wood = K(0xB87C44), iron = K(0x5C6478);
-    shadow(2, 8, R0 * 1.2f, R0 * 0.95f); if (!inShop && !g_noDisc) { ell(0, 6, R0 * 1.18f, R0 * 1.06f, rgb(0xC8A070), rgb(0x8C6440), 0, OW); ell(0, 6, R0 * 1.06f, R0 * 0.95f, rgb(0x54385C), rgb(0x3A2844)); }  // a plain base, so nobody is lost on dark ground
+    Vivid vv(0.72f); const float rot = ang + PI / 2, R0 = TD[type].r; const Col white = rgb(0xFFFFFF), gild = K(0xFFC838), steel = K(0xD0DCEC), iron = K(0x5C6478), red = K(0xE83830), dk = K(0x2C3040);
+    shadow(2, 8, R0 * 1.2f, R0 * 0.95f); if (!inShop && !g_noDisc) { ell(0, 6, R0 * 1.18f, R0 * 1.06f, rgb(0xD0D4E0), rgb(0x8C90A8), 0, OW); ell(0, 6, R0 * 1.04f, R0 * 0.92f, rgb(0x4C5478), rgb(0x343A58)); }  // a rubber mat, so nobody is lost on dark ground
     switch (type) {
-    case T_DART: {  // a chimp and a dart as long as he is
-        const Col sh = a >= 4 ? gild : a >= 3 ? steel : wood, tp = a >= 4 ? rgb(0xFFE480) : bone, fl = K(b >= 4 ? 0x30A050 : 0xD03828); const float L = a >= 3 ? 33.f : a >= 1 ? 28.f : 24.f, W = a >= 3 ? 6.2f : 5.2f; const int n = b >= 3 ? 3 : b >= 2 ? 2 : 1;
-        pose(inShop, ang, 0.72f, [&] { if (kick < 0.5f || inShop) for (int i = 0; i < n; i++) { Push q(at(0, 0, (i - (n - 1) * 0.5f) * 0.52f)); rod(0, -5, 0, -L + 5, 3.4f, sh); for (int k = -1; k <= 1; k += 2) tri(k * 3.f, -8, 3, 5, fl, dark(fl, 0.2f), 0, OW, k * 0.3f); spike(0, -L, W, W * 1.5f, 0, tp); } card(0, -12, 4, 4, K(0xF0C898)); },
-            [&] { coat(13, fl); ape(-1, 11.8f, 0x8C5430, 0xF0C898, 0.42f); plank(0, -9, 10, 2.6f, b >= 1 ? K(0x3880D8) : fl, 1.2f); if (a >= 2) for (int i = -1; i <= 1; i += 2) { card(i * 4.4f, -0.8f, 4.6f, 4.4f, K(0x3C3438)); ell(i * 4.4f, -0.8f, 3, 2.8f, rgb(0xB8FFA0), rgb(0x40C868)); } if (b >= 4) crownUp(-11.5f, 9, 6, gild); });
+    case T_DART: {  // an intern in a shirt and tie, and a dart as long as he is
+        const Col sh = a >= 4 ? gild : a >= 3 ? steel : K(0x3C88E0), tp = a >= 4 ? rgb(0xFFE480) : K(0xE8F0FC), fl = a >= 4 ? rgb(0xFFF0A0) : a >= 3 ? K(0xF8D030) : red; const float L = a >= 3 ? 34.f : a >= 1 ? 29.f : 24.f, W = a >= 3 ? 6.4f : 4.6f; const int n = b >= 3 ? 3 : b >= 2 ? 2 : 1;
+        pose(inShop, ang, 0.72f, [&] { if (kick < 0.5f || inShop) for (int i = 0; i < n; i++) { Push q(at(0, 0, (i - (n - 1) * 0.5f) * 0.52f)); rod(0, -5, 0, -L + 5, a >= 3 ? 5.f : 4.f, sh); for (int k = -1; k <= 1; k += 2) tri(k * (a >= 3 ? 4.4f : 3.4f), -7, a >= 3 ? 4.4f : 3.4f, a >= 3 ? 7.f : 5.6f, fl, dark(fl, 0.2f), 0, OW, k * 0.3f); spike(0, -L, W, W * 1.6f, 0, tp); } glove(0, -13, 4.2f); },
+            [&] { worker(b >= 4 ? K(0x34407C) : rgb(0xF4F8FF), K(0xF8C494)); necktie(8, 6, b >= 4 ? gild : red); card(0, -12, 7, 3.4f, K(0x8C5428)); spike(4, -14, 3, 3.6f, 0.9f, K(0x8C5428)); if (a >= 2) specs(-3.2f, 4.4f, 4.6f, K(0xF87820), rgb(0xB0F0FF)); if (b >= 1) mug(-13, 10, 5.4f, white); });
     } break;
-    case T_TACK: {  // a wheel of nails
-        const bool hot = a >= 3, saw = b >= 3; const Col c = K(hot ? 0x5C2C2C : saw ? 0x4878C8 : 0xD84034); const int n = b >= 2 ? 16 : b >= 1 ? 12 : 8; const float len = saw ? 9.f : 7.5f, w = saw ? 4.4f : n > 12 ? 3.f : n > 8 ? 3.6f : 4.4f;
-        { Push s(at(0, 0, saw ? time * (b >= 4 ? 4.f : 1.2f) : 0, 1 + kick * 0.10f)); for (int i = 0; i < n; i++) { const float an = i * TAU / n; spike(cosf(an) * 18, sinf(an) * 18, w, len, an + PI / 2, saw ? steel : bone); } card(0, 0, 14, 14, c); ell(0, 0, 9.4f, 9.4f, dark(c, 0.45f), dark(c, 0.55f)); }
-        if (b >= 4 && !hot) { star(0, 0, 10, 8, 3, steel, dark(steel, 0.3f), M_FOLD, OW, time * 4); } if (hot) { flame(0, -2, 11, time); if (a >= 4) for (int i = 0; i < 8; i++) { const float an = i * TAU / 8 + time * 0.8f; flame(cosf(an) * 19, sinf(an) * 19, 7.5f, time + i, an + PI / 2); } } else { hole(0, 0, 5, 5); for (int i = 0; i < tmin(a, 2); i++) { Push k(at(0, 0, time * 2.4f + i * PI)); rod(0, 0, 0, -10, 3.4f, gild); card(0, -10, 3.4f, 3.4f, gild); } }  // a crank for every upgrade
+    case T_TACK: {  // a lawn sprinkler that was filled with nails
+        const bool hot = a >= 3, saw = b >= 3; const Col c = K(hot ? 0xE85020 : saw ? 0x4878C8 : 0x38A848); const int n = b >= 2 ? 16 : b >= 1 ? 12 : 8; const float len = saw ? 8.f : 6.4f, w = saw ? 4.6f : n > 12 ? 2.4f : 3;
+        { Push s(at(0, 0, time * (saw ? b >= 4 ? 4.f : 1.8f : 0.6f + a * 0.5f), 1 + kick * 0.10f)); for (int i = 0; i < n; i++) { const float an = i * TAU / n; if (!saw) rod(cosf(an) * 9, sinf(an) * 9, cosf(an) * 15, sinf(an) * 15, n > 12 ? 3.2f : 4.4f, light(c, 0.2f)); spike(cosf(an) * (saw ? 18.f : 20.f), sinf(an) * (saw ? 18.f : 20.f), w, len, an + PI / 2, steel); } if (b >= 4 && !hot) star(0, 0, 15, 10, 3, steel, dark(steel, 0.3f), M_METAL, OW); }
+        card(0, 0, 12, 12, c); if (hot) { flame(0, -4, 11, time); if (a >= 4) for (int i = 0; i < 8; i++) { const float an = i * TAU / 8 + time * 0.8f; flame(cosf(an) * 19, sinf(an) * 19, 7.5f, time + i, an + PI / 2); } } else { card(0, 0, 6, 6, a >= 2 ? gild : K(0xF8D030)); if (a >= 1) for (int k = 0; k < a; k++) { const float an = time * 2.4f + k * PI; card(cosf(an) * 7, sinf(an) * 7, 3.2f, 3.2f, gild); } }
     } break;
-    case T_RANG: {  // a hooded lemur with a scythe
-        const Col cl = K(0x34304C), rc = a >= 2 ? K(0xA8B4C8) : b >= 4 ? gild : b >= 3 ? K(0xDCE8F8) : K(0xA84C34); const float s = a >= 1 ? 19.f : 16.f;
-        pose(inShop, ang, 0.72f, [&] { if (a < 4 && (inShop || kick < 0.5f)) for (int i = 0; i < (b >= 2 ? 2 : 1); i++) { Push q(at(0, 0, b >= 2 ? (i ? 0.5f : -0.5f) : 0)); rod(0, -4, 0, -22, 3.4f, wood); rang(0, -24, s, rc, 0, b >= 3); } card(0, -11, 3.8f, 3.8f, K(0x9C98A8)); },
-            [&] { coat(13, cl); tri(0, -14, 8, 8, light(cl, 0.07f), cl, 0, OW); card(0, -1, 13, 13, cl); tri(0, -12, 6.6f, 6.6f, light(cl, 0.07f), light(cl, 0.04f)); ell(0, 1.5f, 8.8f, 8.2f, rgb(0xE4E0DC), rgb(0xB8B4BC)); for (int i = -1; i <= 1; i += 2) ell(i * 3.9f, 0.5f, 3.7f, 3.2f, K(0x241E30), K(0x241E30), 0, 0, i * 0.3f); scowl(0, 0.5f, 3.9f, 2.6f, 1.3f, rgb(0xFF9830)); tri(0, 7, 3.4f, 4.4f, K(0x8C8490), K(0x5C5464), 0, 0.8f, PI); ell(0, 10.6f, 1.6f, 1.1f, INK, INK); if (b >= 1) plank(0, 12.5f, 9, 2, K(0x3880D8), 1); if (b >= 4) crownUp(-9, 9, 6, gild); });
-        if (a >= 4) for (int i = 0; i < 3; i++) { const float an = time * 2 + i * TAU / 3; rang(cosf(an) * 21, sinf(an) * 21, 12, K(i == 0 ? 0xB83C2C : i == 1 ? 0x8CA4C8 : 0xE8E0C8), an, false); }
+    case T_RANG: {  // a clerk with a headset, and what somebody brought back
+        const Col rc = a >= 2 ? K(0xB8C4DC) : b >= 4 ? gild : b >= 3 ? K(0x40B0F0) : K(0xF88020); const float s = a >= 1 ? 19.f : 16.f;
+        pose(inShop, ang, 0.72f, [&] { if (a < 4 && (inShop || kick < 0.5f)) for (int i = 0; i < (b >= 2 ? 2 : 1); i++) { Push q(at(0, 0, b >= 2 ? (i ? 0.62f : -0.62f) : 0)); rang(0, -22, s, rc, 0, b >= 3); } glove(0, -12, 4.2f); },
+            [&] { worker(K(0x20A0A0), K(0xB87850)); card(0, -12.4f, 8, 3.2f, K(0x241C24)); ring(0, -4, 11.6f, 2.2f, dk, PI / 2, 0, OW); for (int i = -1; i <= 1; i += 2) card(i * 11.f, -3, 3.4f, 4.4f, b >= 4 ? gild : dk); rod(10, 0, 5, 5, 1.6f, dk); card(4.4f, 5, 1.9f, 1.6f, red); plank(-5, 13, 3.4f, 2.4f, b >= 1 ? K(0xF8D030) : white, 0.6f); });
+        if (a >= 4) for (int i = 0; i < 3; i++) { const float an = time * 2 + i * TAU / 3; rang(cosf(an) * 21, sinf(an) * 21, 12, K(i == 0 ? 0xF88020 : i == 1 ? 0x40B0F0 : 0xFFD040), an, false); }
     } break;
-    case T_CANNON: {  // a barrel, two wheels and a fuse
-        Push p(at(0, 0, rot)); const Col c = b >= 3 ? K(0x5C9444) : a >= 3 ? K(0xC84430) : iron, rim = a >= 1 ? gild : steel; const float w = a >= 3 ? 11.f : 9.f, L = b >= 1 ? 42.f : 35.f; rod(-16, 5, 16, 5, 5, wood); for (int i = -1; i <= 1; i += 2) plank(i * 18.f, 5, 3.4f, 11, K(0xD8A058), 3);
-        const int bars = b >= 4 ? 2 : 1; for (int i = 0; i < bars; i++) { const float bw = bars == 2 ? w * 0.72f : w; Push q(at(bars == 2 ? (i ? 7.4f : -7.4f) : 0, kick * 5)); if (a >= 2) for (int k = -1; k <= 1; k += 2) spike(k * (bw + 2.6f), 9 - L, 3.4f, 5.4f, k * PI / 2, bone); card(0, 10, bw + 1.4f, bw + 1, c); trap(0, 10 - L * 0.5f, bw + 0.6f, L * 0.5f, 0.76f, light(c, 0.08f), dark(c, 0.2f), 0, OW); plank(0, 2, bw + 1.6f, 2.2f, rim, 0.8f); if (b >= 2) plank(0, -9, bw + 0.4f, 2.2f, rim, 0.8f); plank(0, 10 - L, bw * 0.98f, 3.6f, rim, 1.4f); ell(0, 8 - L, bw * 0.70f, 2.6f, a >= 4 ? rgb(0xFFC050) : K(0x181420), a >= 4 ? rgb(0xF05018) : K(0x181420)); }
-        rod(0, 20, 0, 23, 2.8f, bone); flame(0, 27, 5.4f, time, PI);
+    case T_CANNON: {  // a chrome toaster with a bomb in it
+        const bool two = b >= 4; const Col c = b >= 3 ? K(0x58B050) : a >= 3 ? red : steel; const float pop = kick * 12, br = (a >= 3 ? 9.4f : 8.f) * (two ? 0.86f : 1); if (b >= 1) for (int i = 0; i < 3; i++) ring(0, 15.f + i * 2.6f, 9, 2, K(0x98A4BC), 4, 0, 1);
+        for (int i = 0; i < (two ? 2 : 1); i++) { const float x = two ? (i ? 8.4f : -8.4f) : 0, y = -10 - pop; card(x, y, br, br, dk); if (a >= 2) for (int k = -1; k <= 1; k++) spike(x + k * br * 0.8f, y - br * (k ? 0.7f : 1.05f), 2, 3.6f, k * 0.8f, steel); if (b >= 3) ring(x, y, br * 0.6f, 2.6f, K(0xF0C080)); rod(x + 3, y - br * 0.8f, x + 5, y - br - 4, 1.8f, white); flame(x + 5, y - br - 6, 4.4f, time + i); }
+        box(0, 7, 19, 12, 6, light(c, 0.2f), dark(c, 0.35f), 0, OW); line(-13, 1, 10, 1, 2.2f, light(c, 0.7f)); line(14, 1, 14.4f, 1, 2.2f, light(c, 0.7f)); box(0, -3.6f, 14, 2, 1.6f, a >= 3 ? rgb(0xFF9030) : INK, a >= 3 ? rgb(0xF05018) : INK); plank(0, 18, 15, 2, dk, 1); box(18.6f, 7, 1.6f, 8, 1, INK, INK); plank(20, 1 + kick * 10, 4, 2.6f, red, 1); ell(-9, 11, 3.4f, 3.4f, dk, dk, 0, 1); line(-9, 11, -7, 9, 1.4f, white); if (a >= 1) for (int i = 0; i < 4; i++) card(-13.f + i * 8.6f, 20.f + (i & 1) * 2, 2.4f, 1.8f, K(0xB87838)); if (b >= 2) { card(8, 8, 5, 5, gild); card(8, 8, 1.6f, 1.6f, dk); }
     } break;
-    case T_SNOW: {  // a snow monkey on one big snowflake
-        const Col ic = K(0xDCF4FF), id = K(0x70B8E8); const float R = (b >= 1 ? 27.f : 23.f) * (1 + kick * 0.08f); if (b >= 3) card(0, 4, R * 0.86f, R * 0.80f, id); if (a >= 3) star(0, 4, R + (a >= 4 ? 5 : 1), a >= 4 ? 12.f : 6.f, 3.4f, ic, id, M_FOLD, OW, 0);
-        for (int i = 0; i < 6; i++) { Push s(at(0, 4, i * TAU / 6)); rod(0, 0, 0, -R, 4, ic); for (int k = -1; k <= 1; k += 2) rod(0, -R * 0.66f, k * 5.f, -R * 0.94f, 3, ic); if (a >= 1) spike(0, -R - 1, 3.4f, 4.4f, 0, ic); if (a == 2) { Push t(at(0, 0, PI / 6)); spike(0, -19, 3.6f, 6, 0, id); } }
-        if (b >= 2) { const Col hood = K(0x2C4C84); trap(0, 11, 16, 8, 0.62f, light(hood, 0.06f), dark(hood, 0.26f), 0, OW); tri(0, -15, 8, 7, light(hood, 0.07f), hood, 0, OW); card(0, -1, 16.4f, 15.6f, hood); } else coat(12, bone);  // dressed for a longer winter
-        card(0, -1, b >= 2 ? 12.4f : 14.f, b >= 2 ? 12.f : 13.5f, K(0xF4F0EC)); ape(0, 10.4f, 0xE8E0DC, 0xF07860, 0); if (b >= 4) crownUp(-10.5f, 10, 7, K(0x80D8FF));
+    case T_SNOW: {  // a desk fan
+        const float R = (b >= 4 ? 23.f : b >= 3 ? 21.f : b >= 1 ? 19.f : 17.f) * (1 + kick * 0.05f); const Col bl = K(b >= 2 ? 0x3070E0 : 0x50B8F8), rim = a >= 4 ? K(0xB8F0FF) : steel; const int n = a >= 1 ? 5 : 3; if (b >= 3) glow(0, -3, R * 1.7f, rgb(0x90E0FF, 0.7f));
+        if (b >= 1) { rod(8, 19, 18, 21, 2, dk); rod(18, 21, 21, 15, 2, dk); plank(21, 12, 2.8f, 3, white, 0.8f); } rod(0, 8, 0, 18, 6, dk); plank(0, 20, 12, 3, dk, 2.4f);
+        ell(0, -3, R, R, K(0x344870), K(0x1C2844), 0, OW); { Push f(at(0, -3, time * (b >= 3 ? 11.f : 6.f))); for (int i = 0; i < n; i++) { Push q(at(0, 0, i * TAU / n)); ell(R * 0.12f, -R * 0.48f, R * (n > 3 ? 0.24f : 0.34f), R * 0.42f, light(bl, 0.25f), bl, 0, 1.1f, 0.4f); } }
+        ring(0, -3, R * 0.98f, 3, rim, 4, 0, OW); ring(0, -3, R * 0.62f, 1.4f, rim); for (int i = 0; i < 3; i++) { const float an = i * PI / 3; line(-cosf(an) * R, -3 - sinf(an) * R, cosf(an) * R, -3 + sinf(an) * R, 1.3f, rim); } card(0, -3, 4.6f, 4.6f, b >= 2 ? red : white);
+        if (a >= 2) for (int i = -2; i <= 2; i++) spike(i * R * 0.36f, -3 + R * (0.98f - abs(i) * 0.10f) + 3, 2.6f, (i & 1 ? 4.4f : 6.4f) + a * 0.5f, PI, K(0xD0F4FF)); if (a >= 3) for (int i = -1; i <= 1; i += 2) { const float s = a >= 4 ? 7.f : 5; box(i * 16.f, 15, s, s, 1.6f, K(0xE8FBFF), K(0x80C8F0), M_PLASTIC, OW, i * 0.2f); ell(i * 16.f - 1.6f, 12.6f, 1.8f, 1.2f, white, white); }
     } break;
-    case T_SAP: {  // a tamarin with a tank of glue and a nozzle
-        const bool bad = a >= 2; const Col s = bad ? rgb(0x90D038) : rgb(0xF8AC28); const float nz = b >= 1 ? 9.f : 7.f; const int n = b >= 4 ? 3 : 1; if (b >= 3) for (int i = -1; i <= 1; i += 2) { plank(i * 14.f, 4, 5, 10, s, 4); plank(i * 14.f, -6, 4, 2, steel, 0.6f); }
-        pose(inShop, ang, 0.78f, [&] { for (int i = 0; i < n; i++) { Push q(at(0, kick * 3, (i - (n - 1) * 0.5f) * 0.6f)); rod(0, -4, 0, -22, 5.4f, steel); trap(0, -24, nz, 4, 0.5f, gild, dark(gild, 0.25f), 0, OW, PI); } card(0, -13, a >= 1 ? 8.4f : 7.f, a >= 1 ? 8.4f : 7.f, s); ell(-2.4f, -15.4f, 1.8f, 2.4f, light(s, 0.6f), light(s, 0.6f)); if (a >= 4) skull(0, -13, 5.6f); if (b >= 2) rod(8, -13, 14 - kick * 5, -13, 4, K(0xD83028)); drop(0, -31, a >= 1 ? 5.4f : 4.4f, s); },
-            [&] { coat(11, K(0x3C8040)); star(0, -2, 17, 12, 4, K(0xFFA030), K(0xD86818), 0, OW); ape(-1, 9.4f, 0xE88830, 0xFCE4C0, 0); if (a >= 3) for (int i = -1; i <= 1; i += 2) { card(i * 3.8f, -1, 4, 3.8f, K(0x2C2A28)); ell(i * 3.8f, -1, 2.6f, 2.4f, s, s); } trap(0, 6.2f, 8.8f, 4.8f, 0.62f, K(0x5C6C50), K(0x34402C), 0, OW, PI); line(-6.6f, 4.6f, 6.6f, 4.6f, 1.2f, K(0x8C9C78)); });  // a rag over the mouth: whoever brews this doesn't breathe it
+    case T_SAP: {  // a pump bottle. The spout turns, the bottle doesn't
+        const Col s = a >= 4 ? rgb(0xE83878) : a >= 2 ? rgb(0x90D038) : rgb(0xF89C20); const int n = b >= 4 ? 3 : 1; const float nz = b >= 1 ? 6.4f : 5.f, w = a >= 1 ? 13.f : 11.f; if (b >= 3) for (int i = -1; i <= 1; i += 2) { plank(i * 17.f, 9, 5, 9, s, 4); plank(i * 17.f, -1, 3, 2, white, 0.8f); }
+        const float r2 = rot + (inShop ? 1.1f : 0), py = -13 + kick * 4; auto spout = [&] { for (int i = 0; i < n; i++) { Push q(at(0, py, r2 + (i - (n - 1) * 0.5f) * 0.6f)); rod(0, 0, 0, -16, nz, white); drop(0, -22, a >= 1 ? 5.6f : 4.6f, s); } }; const bool behind = cosf(r2) > 0.3f; if (behind) spout();
+        rod(0, -4, 0, py, 4, steel); plank(0, 8, w, 12.4f, s, 5); plank(0, -4.6f, 6, 2.6f, white, 1); plank(0, 9, w - 3, 6.6f, white, 1.6f); if (a >= 3) { plank(0, 9, 4.6f, 1.6f, red, 0.4f); plank(0, 9, 1.6f, 4.6f, red, 0.4f); box(0, 9, 4.6f, 1.6f, 0.4f, red, red); } else drop(0, 9.4f, 4.4f, s); if (a >= 2) for (int i = 0; i < 3; i++) { const float t = fmodf(time * 0.7f + i * 0.33f, 1.f); ell(-w * 0.8f + sinf(i * 3.f) * 2, 16 - t * 20, 1.5f, 1.5f, light(s, 0.6f), light(s, 0.4f)); } card(0, py, 6.6f, 5, white); if (b >= 2) card(0, py - 1, 3.4f, 2.6f, red); if (!behind) spout();
     } break;
-    case T_SNIPER: {  // a baboon in a green hood behind a very long gun
-        const Col m = a >= 4 ? gild : a >= 2 ? K(0x90B0E0) : iron, g = K(0x70AC50); const float L = a >= 3 ? 39.f : a >= 1 ? 35.f : 30.f;
-        pose(inShop, ang, 0.78f, [&] { Push q(at(0, kick * 5)); for (int i = 0; i < (b >= 4 ? 2 : 1); i++) { const float x = b >= 4 ? (i ? 3.2f : -3.2f) : 0; rod(x, -10, x, -L, a >= 3 ? 5.f : 4.f, m); if (a >= 3) plank(x, -L, 3.8f, 3.6f, m, 0.8f); } plank(0, -8, 4, 8, wood, 1.5f); plank(b >= 1 ? 6.4f : 5.2f, -15, b >= 1 ? 4.f : 2.6f, 5.4f, K(0x2C3040), 1.5f); if (b >= 1) ell(6.4f, -18, 2.6f, 2.4f, rgb(0xC0FFB0), rgb(0x30C860)); if (b >= 2) plank(-6, -11, 3, 4.4f, gild, 0.8f); card(0, -13, 3.6f, 3.6f, K(0xB07C60)); },
-            [&] { coat(13, g); card(0, -2, 13.5f, 13, g); ell(0, 0.5f, 9, 9, K(0xB8A070), K(0x8C7448)); ell(0, 5, 5.6f, 7.4f, K(0xD09880), K(0xA06C58), 0, 1); scowl(0, -0.6f, 4.6f, 2.8f, 1.4f, INK); for (int i = -1; i <= 1; i += 2) ell(i * 1.7f, 9, 1.1f, 0.9f, INK, INK); if (b >= 3) { gold(-10, 13, 5.6f); textInk(-10, 9.8f, "$", 6.4f, K(0x7C3C10), 0, 1.6f); } });
+    case T_SNIPER: {  // a guard in a peaked cap, and a gun that goes on and on
+        const Col m = a >= 4 ? gild : a >= 2 ? K(0x90B0E0) : iron, u = K(0x2C4C9C); const float L = a >= 3 ? 41.f : a >= 1 ? 37.f : 32.f;
+        pose(inShop, ang, 0.78f, [&] { Push q(at(0, kick * 5)); for (int i = 0; i < (b >= 4 ? 2 : 1); i++) { const float x = b >= 4 ? (i ? 3.4f : -3.4f) : 0; rod(x, -10, x, -L, a >= 3 ? 5.4f : 4.4f, m); if (a >= 3) plank(x, -L, 4, 3.4f, m, 0.8f); } plank(0, -7, 4.4f, 8, K(0x9C5C30), 1.5f); if (b >= 1) { plank(6.8f, -15, 3.8f, 5.6f, dk, 1.5f); ell(6.8f, -18.6f, 2.8f, 2.6f, rgb(0xC0FFB0), rgb(0x30C860), M_CUT); } if (b >= 2) plank(-6, -11, 3, 4.4f, red, 0.8f); glove(0, -14, 4); },
+            [&] { worker(u, K(0xF0B088)); cap(-11.5f, 11.6f, u); star(0, -12.4f, 4, 5, 2.6f, gild, gild, 0, 0.9f); if (b >= 3) { gold(-9, 13, 5.8f); textInk(-9, 9.8f, "$", 6.4f, K(0x7C3C10), 0, 1.6f); } });
     } break;
-    case T_BOAT: {  // a gunboat with a hooded man at the back
-        ring(0, 3, 24 + sinf(time * 2) * 1.2f, 1.8f, K(0xD8F4FF, 0.45f)); Push p(at(0, sinf(time * 2.2f + orb), rot)); const Col h = K(a >= 4 ? 0x2C5CA0 : b >= 4 ? 0x4C586C : 0xC83C2C), d = K(0xE8C890), gun = K(0x6C7890); const int side = b >= 4 ? 3 : b >= 3 ? 2 : b >= 2 ? 1 : 0;
-        for (int i = 0; i < side; i++) for (int j = -1; j <= 1; j += 2) { const float y = 12.f - i * 8; rod(j * 8.f, y, j * 17.f, y - 3, 5, gun); } if (a >= 3) for (int i = 0; i < (a >= 4 ? 2 : 1); i++) for (int j = -1; j <= 1; j += 2) { const float x = j * (15.f + i * 6), y = -4.f + i * 7; plank(x, y, 2.8f, 8, K(0x58B048), 2.8f); spike(x, y + 8, 3.4f, 3, 0, K(0xD83028)); }
-        // a long red hull with a sharp bow and a pale deck. Two guns, and somebody in a hood at the back
-        tri(0, -17, 14, 15, light(h, 0.07f), light(h, 0.03f), 0, OW); plank(0, 9, 14, 13, h, 5); tri(0, -15.4f, 12.4f, 14.4f, light(h, 0.07f), light(h, 0.03f)); tri(0, -11, 8.6f, 11, d, d); box(0, 9, 9.6f, 9.6f, 3, d, dark(d, 0.15f));
-        const float gl = a >= 1 ? 24.f : 18.f; { Push q(at(0, kick * 3)); for (int i = -1; i <= 1; i += 2) rod(i * 3.6f, -4, i * 3.6f, -4 - gl, 4.6f, gun); if (b >= 1) plank(0, -14, 7.4f, 2, gild, 0.6f); } card(0, -3, 7.4f, 6, gun);
-        Push m(at(0, 12, -rot)); const Col k = K(0x34303C); card(0, 0, 7.4f, 7.2f, k); ell(0, 1, 4.8f, 4.4f, INK, INK); scowl(0, 1, 2.4f, 2, 1, rgb(0xFFC860)); if (a >= 2) lantern(-9.5f, 0, 5, rgb(0xFFD060), time, false);
+    case T_BOAT: {  // a rubber duck. The guns turn, the duck looks at you
+        const Col y = K(b >= 4 ? 0xF8A828 : 0xFFD830), gun = K(0x6C7890), bk = K(0xF87820); const int side = b >= 4 ? 3 : b >= 3 ? 2 : b >= 2 ? 2 : 1; ring(0, 9, 25 + sinf(time * 2) * 1.2f, 2, K(0xE8FAFF, 0.6f)); Push fl(at(0, sinf(time * 2.2f + orb)));
+        const float gl = a >= 1 ? 26.f : 21.f; auto guns = [&] { Push p(at(0, 4, rot + (inShop ? 0.5f : 0))); for (int i = 0; i < side; i++) for (int j = -1; j <= 1; j += 2) { Push q(at(j * (15.f - i * 4), kick * 3, j * (i * 0.42f))); rod(0, 2, 0, -gl + i * 3, b >= 3 ? 5.4f : 4.6f, gun); if (b >= 1) plank(0, -gl + 5 + i * 3, 3.6f, 1.8f, gild, 0.6f); } }; const bool behind = cosf(rot) > -0.15f; if (behind) guns();
+        if (a >= 3) for (int i = 0; i < (a >= 4 ? 2 : 1); i++) for (int j = -1; j <= 1; j += 2) { const float x = j * (19.f + i * 6), y0 = 13.f - i * 4; plank(x, y0, 3, 7.6f, K(0x50B048), 3); spike(x, y0 - 8, 3, 3.4f, 0, red); }
+        spike(0, -1, 6, 8, 0, y); card(0, 9, 19, 12, y); for (int i = -1; i <= 1; i += 2) card(i * 14.f, 8, 5.4f, 8, light(y, 0.1f), i * 0.4f); card(0, -8, 11.6f, 11, y); for (int i = -1; i <= 1; i += 2) bead(i * 5.4f, -10, 3.7f, i * 0.12f, y, white); ell(0, -3.4f, 7, 3.4f, light(bk, 0.1f), dark(bk, 0.15f), 0, OW); line(-5.4f, -3.2f, 5.4f, -3.2f, 1.2f, dark(bk, 0.6f));
+        if (b >= 4) { pie(0, -13, 11.6f, PI / 2, -PI / 2, K(0x64785C), K(0x3C4C38), M_PLASTIC, OW); plank(0, -13, 12.6f, 1.8f, K(0x64785C), 0.9f); } if (a >= 2) { glow(0, -19, 16, rgb(0xFFF0A0)); card(0, -19, 4.4f, 4.4f, rgb(0xFFF4B0)); } if (!behind) guns();
     } break;
-    case T_PLANE: {  // a landing strip
-        plank(0, 2, 15, 18, K(0x3C3C50), 3); for (int i = 0; i < 3; i++) box(0, -9.f + i * 11, 1.8f, 3.6f, 0.6f, bone, bone); for (int i = 0; i < tmin(a, 4); i++) box(-10, 14.f - i * 8, 2, 2, 0.6f, gild, gild); for (int i = 0; i < tmin(b, 4); i++) ell(10, 14.f - i * 8, 2.2f, 2.2f, K(0xE03828), K(0xB02018));
+    case T_PLANE: {  // a landing pad: a big H in a ring
+        plank(0, 3, 19, 17, K(0x506078), 3); ring(0, 3, 13, 2.4f, K(0xFFD040)); for (int i = -1; i <= 1; i += 2) line(i * 4.f, -3, i * 4.f, 9, 3, white); line(-4, 3, 4, 3, 3, white); for (int i = 0; i < tmin(a, 4); i++) card(-16.f, 16.f - i * 8, 2.2f, 2.2f, K(0x60E070)); for (int i = 0; i < tmin(b, 4); i++) card(16.f, 16.f - i * 8, 2.2f, 2.2f, red);
     } break;
-    case T_MAGE: {  // a mandrill under a tall hat, with a glowing staff
-        const bool red = a >= 3, blue = b >= 3; const Col r = K(red ? 0xD03C24 : blue ? 0x3470D8 : 0x8044C0), o = a >= 1 ? rgb(0xFF9030) : blue ? rgb(0x80DCFF) : rgb(0xD880FF); const float s = b >= 1 ? 8.4f : 6.8f;
-        pose(inShop, ang, 1.2f, [&] { rod(0, -3, 0, -20, 3.6f, wood); glow(0, -25, 24, fade(o, 0.8f)); card(0, -25 - kick * 3, s, s, o); ell(0, -25 - kick * 3, s * 0.5f, s * 0.5f, light(o, 0.7f), light(o, 0.5f)); card(0, -11, 3.6f, 3.6f, K(0x8C7044)); if (blue) { zigzag(-10, -25, 7, 2.6f, rgb(0xE0F8FF)); if (b >= 4) zigzag(10, -25, 7, 2.6f, rgb(0xE0F8FF)); } },
-            [&] { coat(14, r); ape(2, 11, 0x74582C, 0x5C94E8, 0); box(0, 4.4f, 1.9f, 5.4f, 1.6f, K(0xF04028), K(0xD03020)); tri(0, -19, 10, 14, light(r, 0.07f), dark(r, 0.18f), 0, OW); card(0, -6, 17, 4.6f, r); tri(0, -18, 8.6f, 12, light(r, 0.07f), dark(r, 0.12f)); if (b >= 2) { ell(0, -14, 5, 3.6f, INK, INK); ell(0, -14, 4, 2.6f, rgb(0xC8FFB0), rgb(0x40D870)); ell(0, -14, 1.1f, 2.4f, INK, INK); } else { ell(0, -14, 2.6f, 5.4f, INK, INK); ell(0, -14, 1.5f, 4.2f, rgb(0xF0B8FF), rgb(0xA858E0)); } });
-        if (a >= 1) { const float q = rot + (inShop ? 1.2f * SHOP_TILT : 0); flame(sinf(q) * (25 + REACH), 2 - cosf(q) * (25 + REACH) - 7, s, time); } if (a >= 2) for (int i = -1; i <= 1; i += 2) flame(i * 15.f, 10, a >= 4 ? 13.f : a >= 3 ? 9.f : 7.f, time + i);
+    case T_MAGE: {  // somebody hired for a birthday: a paper hat, a cotton beard, a wand that works
+        const bool hot = a >= 3, blue = b >= 3; const Col r = K(hot ? 0xE04020 : blue ? 0x2868E0 : 0x8840D0), o = a >= 1 ? rgb(0xFF9030) : blue ? rgb(0x80DCFF) : rgb(0xFFE050); const float s = b >= 1 ? 11.f : 9.f;
+        pose(inShop, ang, 1.2f, [&] { rod(0, -3, 0, -21, 3.4f, dk); rod(0, -18, 0, -21, 3.4f, white); glow(0, -26, 24, fade(o, 0.8f)); star(0, -26 - kick * 3, s, 5, 2.6f, light(o, 0.5f), o, M_PLASTIC, OW, 0); glove(0, -11, 4); if (blue) { zigzag(-11, -25, 7, 2.6f, rgb(0xE0F8FF)); if (b >= 4) zigzag(11, -25, 7, 2.6f, rgb(0xE0F8FF)); } },
+            [&] { coat(15, r); face(0, -2, 10.6f, K(0xF4B898)); for (int i = -1; i <= 1; i++) card(i * 5.4f, 6.4f - abs(i) * 2, 5, i ? 5.f : 7.6f, white); tri(0, -21, 10.6f, 12.4f, light(r, 0.07f), dark(r, 0.18f), 0, OW); ell(0, -9.4f, 14.6f, 3.6f, light(r, 0.1f), dark(r, 0.2f), 0, OW); if (b >= 2) { card(0, -17, 4.6f, 4.6f, rgb(0xB0F0E0)); ell(-1.2f, -18.4f, 1.3f, 1.3f, white, white); } else star(0, -17, 4.8f, 5, 2.6f, gild, gild, 0, 0.8f); { Push t(at(13, -4, 0.3f + sinf(time * 2) * 0.12f)); line(-2, -5, 0, 0, 1, dk); plank(0, 3, 3.4f, 4.4f, white, 0.6f); line(-1.6f, 2.4f, 1.6f, 2.4f, 1, red); line(-1.6f, 4.6f, 1.6f, 4.6f, 1, red); } });  // the rental tag is still on
+        if (a >= 1) { const float q = rot + (inShop ? 1.2f * SHOP_TILT : 0); flame(sinf(q) * (26 + REACH), 2 - cosf(q) * (26 + REACH) - 7, s * 0.8f, time); } if (a >= 2) for (int i = -1; i <= 1; i += 2) flame(i * 16.f, 13, a >= 4 ? 12.f : a >= 3 ? 9.f : 7.f, time + i);
     } break;
-    case T_MILL: {  // a crate full of stakes, with a chute
-        const Col c = a >= 3 ? K(0xC83C2C) : wood, st = a >= 2 ? steel : K(0xF0CC88); const int n = a >= 1 ? 5 : 3, ch = b >= 4 ? 5 : b >= 3 ? 3 : 1; const float h = a >= 4 ? 14.f : 11.f;
-        for (int i = 0; i < n; i++) { const float t = i - (n - 1) * 0.5f; spike(t * (n > 3 ? 6.f : 8.f), -10 - (i & 1 ? 3.f : 0) - kick * 2, n > 3 ? 3.8f : 4.6f, h, t * 0.10f, st); }
-        for (int i = 0; i < ch; i++) { const float x = (i - (ch - 1) * 0.5f) * (ch > 3 ? 7.f : 10.f); trap(x, 18, ch > 3 ? 3.4f : 5.f, 4.4f, 0.7f, iron, dark(iron, 0.3f), 0, OW); }
-        plank(0, 4, 17, 11, c, 1.5f); for (int i = -1; i <= 1; i += 2) line(-16, 4 + i * 3.8f, 16, 4 + i * 3.8f, 1.6f, dark(c, 0.45f)); if (b >= 1) gear(15, 6, b >= 4 ? 9.f : 7.5f, time * (b >= 2 ? 3.f : 1.5f), b >= 4 ? gild : steel); if (b >= 2) gear(-15, 6, 7, -time * 3, b >= 4 ? gild : steel); if (a >= 3) spike(0, 4, 5, 7.4f, 0, st);
+    case T_MILL: {  // a vending machine that only has cactuses
+        const Col c = a >= 3 ? K(0x7048C8) : red, g = a >= 2 ? K(0xA8BCD0) : K(0x48B050); const int ch = b >= 4 ? 5 : b >= 3 ? 3 : 1; plank(0, 0, 17, 20, c, 2.5f); box(-2.6f, -5, 11.6f, 11.6f, 1.5f, K(0xE8F8FF), K(0xA8D0E8), 0, OW);
+        const int n = a >= 4 ? 1 : a >= 3 ? 2 : a >= 1 ? 6 : 4, cols = n >= 6 ? 3 : n >= 2 ? 2 : 1; const float s = a >= 4 ? 9.6f : a >= 3 ? 6.4f : n > 4 ? 3.5f : 4.2f; for (int i = 0; i < n; i++) { const int rows = (n + cols - 1) / cols; pricker(-2.6f + (i % cols - (cols - 1) * 0.5f) * (cols == 3 ? 7.4f : 11.f), -5 + (i / cols - (rows - 1) * 0.5f) * 11, s, g, i == 0 ? kick * 0.3f : 0); }
+        plank(12.8f, -8, 2.2f, 3, dk, 0.6f); for (int i = 0; i < 2; i++) card(12.8f, -1.f + i * 4.6f, 1.6f, 1.6f, gild); for (int i = 0; i < ch; i++) { const float x = (i - (ch - 1) * 0.5f) * (ch > 3 ? 6.8f : 10.f); box(x, 13, ch > 3 ? 2.7f : ch > 1 ? 4.f : 9.f, 3.4f, 1, INK, INK, 0, OW); } if (b >= 1) gear(17, 14, b >= 4 ? 8.f : 6.6f, time * (b >= 2 ? 3.f : 1.5f), b >= 4 ? gild : steel); if (b >= 2) gear(-17, 14, 6.6f, -time * 3, b >= 4 ? gild : steel);
     } break;
-    case T_DRUMS: {  // one big drum and two sticks
-        const float bt = powf(fabsf(sinf(time * (a >= 2 ? 6.3f : 3.9f))), 6); const Col c = K(a >= 4 ? 0xB47C20 : 0x7C2C28); if (a >= 2) for (int i = -1; i <= 1; i += 2) { plank(i * 19.f, 12, 6, 6.4f, c, 2); card(i * 19.f, 5.4f, 6.8f, 3.4f, K(0xB88C40)); ell(i * 19.f, 5, 5.2f, 2.2f, rgb(0xE0D0B0), rgb(0xC0A880)); }  // a pair of small ones joins in
-        if (b >= 4) for (int i = 0; i < 2; i++) { const float f = fmodf(time * 0.7f + i * 0.5f, 1.f); ring(0, 2, 20 + f * 18, 2.6f, K(0x90F0D0, 0.8f * (1 - f))); }
-        if (b >= 3) { rod(-15, -2, -15, -30, 3.2f, wood); tri(-5, -23, 7, 10, K(0x8C48D0), K(0x5C2C94), 0, OW, PI / 2); } const float w = a >= 1 ? 18.f : 16.f; plank(0, 7, w, 10, c, 4); for (int i = 0; i < 4; i++) { const float x = -w * 0.75f + i * w * 0.5f; line(x - w * 0.25f, 1, x, 15, 1.6f, K(0xB89868)); line(x, 15, x + w * 0.25f, 1, 1.6f, K(0xB89868)); } card(0, -3, w + 1.4f, 7.6f, K(0xB88C40)); ell(0, -3.6f, w - 1.6f, 5.6f, rgb(0xE8D8B8), rgb(0xC8AC80));
-        if (a >= 3) zigzag(0, 7, 8, 3.2f, rgb(0x70D0FF)); if (b >= 2 && a < 3) gold(0, 8, 6); for (int i = -1; i <= 1; i += 2) { const float l = (i > 0 ? bt : 1 - bt) * 7; rod(i * 20.f, -19 - l, i * 6.f, -8 - l, 2.8f, wood); card(i * 6.f, -8 - l, 4.4f, 3.8f, K(0x4C3038)); }  // heads wrapped in dark felt: white ones were lollipops
- if (b >= 1) lantern(17, 4, 6, rgb(0x80E860), time, false);
+    case T_DRUMS: {  // one big loudspeaker
+        const float bt = powf(fabsf(sinf(time * (a >= 2 ? 6.3f : 3.9f))), 4), w = a >= 1 ? 17.f : 15.f; const Col c = a >= 4 ? K(0xE8A020) : K(0x343848), cn = K(a >= 3 ? 0x40C8F0 : 0xF86030);
+        if (b >= 4) { for (int i = 0; i < 2; i++) { const float f = fmodf(time * 0.7f + i * 0.5f, 1.f); ring(0, 0, 20 + f * 18, 2.6f, K(0x90F0D0, 0.8f * (1 - f))); } rod(-10, -18, -14, -32, 2.4f, steel); card(-14, -33, 3, 3, red); } if (a >= 2) for (int i = -1; i <= 1; i += 2) { plank(i * (w + 6), 10, 6, 10, c, 2); card(i * (w + 6), 11, 4.8f, 4.8f, cn); ell(i * (w + 6), 11, 2, 2, dk, dk); }
+        if (b >= 3) { Push m(at(8, -25, 0.25f)); trap(4, 0, 9, 8, 0.36f, white, K(0xC8CCD8), 0, OW, -PI / 2); plank(-6, 0, 3.4f, 4, red, 1); } plank(0, 0, w, 20, c, 3); card(0, -11, 5, 5, cn); ell(0, -11, 2, 2, dk, dk); const float r = w * (0.76f + 0.05f * bt); card(0, 6, w * 0.84f, w * 0.84f, steel); card(0, 6, r, r, cn); ell(0, 6, r * 0.6f, r * 0.6f, dark(cn, 0.35f), dark(cn, 0.5f)); card(0, 6, r * (0.34f + 0.05f * bt), r * (0.34f + 0.05f * bt), dk);
+        if (b >= 1) { glow(-w + 4, -15, 10, rgb(0x60FF80)); card(-w + 4, -15, 2.8f, 2.8f, rgb(0x80FF90)); } if (b >= 2) { Push t(at(w - 1, 15, 0.25f)); plank(0, 0, 6.4f, 4.4f, K(0xFFE050), 1); textInk(0, -4, "%", 7.6f, K(0xA01818), 0, 1.6f); }
     } break;
-    case T_FRUIT: {  // a stall that sells one thing: money
-        const Col aw = K(a >= 4 ? 0xD89C28 : a >= 3 ? 0x2C7444 : 0x7C2C3C), aw2 = K(0x342C40); for (int i = -1; i <= 1; i += 2) rod(i * 15.f, -8, i * 15.f, 14, 3.4f, wood); plank(0, 12, 18, 7, wood, 1.5f); if (b >= 3) { plank(0, 12, 8, 6.4f, iron, 1); ring(0, 12, 3.4f, 1.8f, gild); }
-        const int n = tmin(a, 4) + 1; for (int i = 0; i < n; i++) { const float x = (i - (n - 1) * 0.5f) * (n > 3 ? 6.f : 8.f); gold(x, 5.f - (i & 1) * 2.f, n > 1 ? 6.2f : 8.f); } if (n == 1) textInk(0, 0.2f, "$", 9.6f, K(0x8C4C10), 0, 2.f);
-        for (int i = 0; i < 5; i++) { const Col c = i & 1 ? aw2 : aw; const float x = -15.6f + i * 7.8f; ell(x, -8.4f, 4, 3.6f, c, dark(c, 0.2f), 0, OW); trap(x * 0.94f, -16, 4.3f, 7.6f, 0.86f, light(c, 0.05f), dark(c, 0.1f), 0, OW, x * -0.006f); }
-        if (b >= 1) { plank(-15, 13, 5, 6, K(0x9C2424), 1); box(-15, 9.6f, 2.8f, 0.9f, 0.4f, INK, INK); } if (b >= 2) put(S_HEART, 0, 15, 10, b >= 4 ? 8.4f : 6.4f, b >= 4 ? 8.f : 6.f, K(0xF04048), K(0xB02030), OW);
+    case T_FRUIT: {  // a piggy bank
+        const Col p = a >= 4 ? gild : a >= 3 ? steel : K(0xF890A8), d = dark(p, 0.30f); const float s = a >= 2 ? 1.12f : a >= 1 ? 1.02f : 0.9f; Push z(at(0, 2, 0, s)); for (int i = -1; i <= 1; i += 2) { plank(i * 9.f, 15, 4, 4.4f, d, 1.4f); spike(i * 11.f, -11, 5.4f, 6, i * 0.5f, p); } card(0, 2, 18.5f, 15.5f, p);
+        const float cy = -17.5f - fabsf(sinf(time * 1.6f)) * 2 - kick * 6; gold(0, cy, 6.4f); textInk(0, cy - 4, "$", 7.2f, K(0x8C4C10), 0, 1.8f); ell(0, -11.6f, 6.4f, 2.2f, INK, INK); ell(0, -8.6f, 8.6f, 3, light(p, 0.07f), p);
+        for (int i = -1; i <= 1; i += 2) bead(i * 7.6f, -2, 3.8f, i * -0.1f, p, white); card(0, 5, 7.6f, 5.4f, light(p, 0.15f)); for (int i = -1; i <= 1; i += 2) ell(i * 2.7f, 5, 1.4f, 2, d, dark(d, 0.4f)); for (int i = 0; i < tmin(a, 4); i++) gold(-15.f + i * 10, 18.f + (i & 1) * 2, 4.6f);
+        if (b >= 3) { ring(15, 6, 4.4f, 2.4f, steel, PI / 2, 0, OW); plank(15, 11, 6.6f, 5.4f, b >= 4 ? gild : iron, 1.4f); ell(15, 11, 1.8f, 2, INK, INK); } else if (b >= 1) { plank(15, 11, 5, 6.4f, K(0x3878D8), 1); box(15, 8.4f, 3, 1, 0.3f, white, white); } if (b >= 2) put(S_HEART, 0, -15, 10, b >= 4 ? 8.4f : 6.4f, b >= 4 ? 8.f : 6.f, K(0xF04048), K(0xB02030), OW);
     } break;
-    case T_TITAN: {  // a gorilla with a cannon on each arm
-        const Col f = K(0x4C5474), m = a >= 3 ? gild : iron, lc = a >= 4 ? rgb(0x80F0FF) : a >= 3 ? rgb(0xFFE880) : a >= 2 ? rgb(0xE070FF) : a >= 1 ? rgb(0xFF4030) : INK; const float L = b >= 1 ? 32.f : 26.f; if (b >= 4) star(0, 5, 34, 9, 2.6f, K(0x9C6C44), K(0x5C3C28), M_FOLD, OW, 0.3f);
+    case T_TITAN: {  // the regional manager: mostly shoulders
+        const Col f = K(a >= 4 ? 0x5C2C80 : 0x44506C), m = a >= 3 ? gild : iron, lc = a >= 4 ? rgb(0x80F0FF) : a >= 3 ? rgb(0xFFE880) : a >= 2 ? rgb(0xE070FF) : a >= 1 ? rgb(0xFF4030) : INK, skin = K(0xF08C78); const float L = b >= 1 ? 32.f : 26.f; if (b >= 4) star(0, 5, 34, 9, 2.6f, K(0x9C8474), K(0x5C4840), M_FOLD, OW, 0.3f);
         pose(inShop, ang, 0, [&] { for (int i = -1; i <= 1; i += 2) { Push q(at(i * 17.f, kick * 2)); plank(0, -L * 0.5f, 6.4f, L * 0.5f, m, 2); plank(0, -L, 7.6f, 3, light(m, 0.12f), 1); if (a >= 1) glow(0, -L, 16, fade(lc, 0.8f)); card(0, -L - 1.6f, 5.4f, 3.4f, lc); if (a >= 1) ell(0, -L - 1.6f, 3, 1.8f, light(lc, 0.7f), light(lc, 0.5f)); } },
-            [&] { card(0, 8, 23, 13, f); for (int i = -1; i <= 1; i += 2) { card(i * 19.f, 11, b >= 3 ? 9.6f : 7.8f, b >= 3 ? 9.6f : 8.f, b >= 3 ? K(0xD03828) : light(f, 0.06f)); if (b >= 3) for (int k = -1; k <= 1; k += 2) spike(i * 19.f + k * 4.f, 20, 2.8f, 4, PI, bone); } card(0, -13, 7.6f, 8, dark(f, 0.1f)); ape(-3, 13.5f, 0x4C5474, 0xB4BCD4, 0.24f); if (b >= 2) { plank(0, -2.6f, 12, 3.6f, INK, 1.5f); box(0, -2.6f, 10, 2, 1, rgb(0xB0FFA8), rgb(0x30D060)); } if (a >= 4) star(0, 13, 8, 5, 2.6f, rgb(0xF0FFFF), lc, M_FOLD, OW); });
+            [&] { trap(0, 10, 25, 13, 1.0f, light(f, 0.07f), dark(f, 0.25f), 0, OW); for (int i = -1; i <= 1; i += 2) { card(i * 20.f, 3, 8, 8, f); card(i * 20.f, 14, b >= 3 ? 8.6f : 6.4f, b >= 3 ? 8.6f : 6.4f, b >= 3 ? red : skin); } tri(0, 7, 9, 10, white, K(0xD8DCE8), 0, OW, PI); necktie(7, 8, a >= 3 ? gild : red); face(0, -8, 12.6f, skin); card(0, -18, 8, 3, K(0x5C4434)); if (b >= 2) specs(-8.4f, 4.8f, 4.8f, dk, rgb(0x90FFA0)); }); if (a >= 4) for (int i = -1; i <= 1; i++) spike(i * 7.f, -23 - (i ? 0.f : 1.f), 3.6f, i ? 4.4f : 6, i * 0.12f, gild);
     } break;
     case T_HERO: drawHero(g_heroArt >= 0 ? g_heroArt : heroKind(), lv, inShop, ang, kick, time); break;
-    case T_HOUND: {  // a kennel, and who lives in it
-        const bool fire = b >= 4; const Col w = K(0xA87040), rf = K(fire ? 0x3C2028 : 0xB83428); plank(0, 7, 16, 12, w, 1); tri(0, -14, 22, 11, light(rf, 0.07f), dark(rf, 0.2f), 0, OW); card(0, 7, 12, 12, INK); box(0, 13, 12, 5.6f, 0, INK, INK); const int n = a >= 3 ? 3 : a >= 1 ? 2 : 1; if (a >= 4) glow(0, 6, 34, rgb(0x90B0FF, 0.8f));
-        if (n == 3) for (int i = -1; i <= 1; i += 2) hog(i * 11.5f, 7, 0.78f, fire, b >= 3 || a >= 4, b); if (n == 2) for (int i = -1; i <= 1; i += 2) hog(i * 7.5f, 7 - kick * i * 2, 0.86f, fire, b >= 3 || a >= 4, b); else hog(0, 7 - kick * 3, a >= 3 ? 1.05f : 1.2f, fire, b >= 3 || a >= 4, b); if (a >= 2) skull(0, -13, 5); if (fire) for (int i = -1; i <= 1; i += 2) flame(i * 13.f, -17, 9, time + i);
+    case T_HOUND: {  // false teeth with a key in them
+        const int n = a >= 4 ? 4 : a >= 3 ? 3 : a >= 1 ? 2 : 1; const float ch = fabsf(sinf(time * (a >= 2 ? 11.f : 6.f))) * 0.5f + 0.35f + kick * 0.3f; if (b >= 4) glow(0, 4, 34, rgb(0xFF6020, 0.9f)); static const float q[4][4][3] = {{{0, 2, 1.25f}}, {{7, -7, 0.88f}, {-6, 8, 0.98f}}, {{0, -11, 0.8f}, {10, 8, 0.82f}, {-10, 7, 0.82f}}, {{-10, -9, 0.74f}, {10, -10, 0.74f}, {10, 9, 0.8f}, {-10, 10, 0.8f}}};
+        for (int i = 0; i < n; i++) { const float* e = q[n - 1][i]; Push p(at(e[0], e[1], 0, e[2])); chatter(ch + 0.15f * sinf(time * 3 + i * 2), b, time * 3 + i, true); }
     } break;
-    case T_JAR: {  // a ghost in a jar
-        const Col g = b >= 3 ? rgb(0xE05038) : rgb(0x40B8A8), gh = b >= 3 ? rgb(0xF0D0C0) : rgb(0xC4ECDC); const float w = a >= 1 ? 16.f : 14.f; glow(0, 2, 38 + kick * 14, fade(g, 0.6f)); plank(0, 4, w, 14, g, 6); box(0, 4, w - 3, 11.4f, 4.5f, dark(g, 0.35f), dark(g, 0.55f)); const int n = a >= 4 ? 3 : a >= 3 ? 2 : 1;
-        for (int i = 0; i < n; i++) { const float s = n == 1 ? 1.f : n == 2 ? 0.76f : 0.62f, x = (i - (n - 1) * 0.5f) * (n == 2 ? 13.f : 9.6f); Push q(at(x, 3 + sinf(time * 2 + i * 2) * 1.6f, 0, s)); for (int k = -1; k <= 1; k++) tri(k * 4.2f, 8.f + (k == 0) * 1.6f, 3.4f, 5, gh, dark(gh, 0.3f), 0, 0, PI - k * 0.12f); tri(0, -7, 5.4f, 5, gh, gh); card(0, -1, 7.4f, 7.6f, gh); ell(0, 0.6f, 5.4f, 5, rgb(b >= 3 ? 0x3C1418 : 0x123430), rgb(b >= 3 ? 0x240C10 : 0x0A201E)); scowl(0, 0.4f, 2.6f, 1.9f, 0.9f, rgb(0xF0FFF8)); }  // a shade in a hood. It was a cartoon ghost saying boo
-        if (a >= 2) { Push l(at(13, -14, 0.6f)); plank(0, 0, w * 0.8f, 3.4f, wood); } else plank(0, -11.6f, w * 0.86f, 3.6f, wood); ell(-w * 0.62f, -1, 1.8f, 5.6f, fade(bone, 0.7f), fade(bone, 0.4f)); if (b >= 1) plank(0, 13, w + 1, 2.4f, steel, 1); if (b >= 2) { ring(0, 8.6f, 3.4f, 2.2f, steel, 4, 0, OW); plank(0, 13, 5, 4.4f, gild, 1); } if (b >= 4) { zigzag(-9, 0, 8, 2, bone); zigzag(9, 2, 8, 2, bone); }
+    case T_JAR: {  // a box with a slot, and what people put in it
+        const Col c = b >= 3 ? red : K(0x3C78D8); const float w = a >= 1 ? 17.f : 14.f; const int n = a >= 4 ? 4 : a >= 3 ? 3 : 1; if (a >= 3) glow(0, -8, 34, fade(b >= 3 ? rgb(0xFF7050) : rgb(0xFFF0A0), 0.7f));
+        for (int i = 0; i < n; i++) { const float t = i - (n - 1) * 0.5f; Push q(at(t * 8.4f, -12 - (1 - fabsf(t) * 0.4f) * 3 - kick * 6 + sinf(time * 2 + i * 2) * 1.2f, t * 0.24f)); envelope(n > 1 ? 7.4f : 9.f, b, 1); } plank(0, 7, w, 13, c, 2); box(0, -2, w - 3.4f, 2.2f, 1, INK, INK, 0, 1); plank(0, -6.4f, w + 1.4f, 2, light(c, 0.1f), 1); plank(0, 10, 9.4f, 6.4f, white, 1); textInk(0, 3.4f, "!", 13, K(0xC01818), 0, 2.2f); if (b >= 1) plank(0, 21, w + 1, 1.8f, steel, 0.8f);
+        if (b >= 2) for (int i = -1; i <= 1; i += 2) card(i * (w - 3), 16, 1.8f, 1.8f, gild); if (a >= 2) { Push k(at(w + 1, 6, 0.5f)); rod(0, 5, 0, -7, 3, K(0xF8D030)); spike(0, 7, 1.8f, 2.4f, PI, dk); } if (b >= 4) for (int i = -1; i <= 1; i += 2) { rod(i * (w + 1), -2, i * (w + 5), -12, 2.6f, steel); card(i * (w + 5), -14, 4, 4, rgb(0xFF5030)); }
     } break;
-    case T_HOOK: {  // a colobus, black face in a white mane, and one huge hook on a rope
-        const Col hc = a >= 4 ? gild : b >= 2 ? K(0xD83C30) : steel; const float L = a >= 1 ? 24.f : 20.f, s = a >= 3 ? 1.5f : 1.2f;
-        pose(inShop, ang, 0.72f, [&] { rod(0, -4, 0, -L + 4, 3, K(0xD8B070)); if (kick < 0.45f || inShop) { Push q(at(0, -L, 0, s)); spike(12, 0, 3.6f, 5.4f, PI, hc); ring(6, -5, 6, 4, hc, 1.6f, -PI / 2, OW); rod(0, 8, 0, -4, 4, hc); if (b >= 1) spike(-4.4f, -5, 2.6f, 4.4f, -1.2f, hc); } card(0, -11, 3.8f, 3.8f, K(0x3C3850)); },
-            [&] { coat(12, K(0x2C2838)); card(0, -1, 15.5f, 14.5f, bone); ape(0, 10.6f, 0x2C2838, 0x7C7488, 0); if (b >= 3) { trap(0, 14, 9, 5.4f, 0.8f, bone, dark(bone, 0.15f), 0, OW); ell(2, 14, 4, 2.8f, K(0xC82020), K(0xA01818)); } if (a >= 2) plank(0, -8.4f, 9.6f, 2.4f, a >= 4 ? gild : K(0xB87440), 1); if (b >= 4) { Push c(at(-19, 4, -0.2f)); rod(0, 11, 0, 3, 4, wood); plank(1, -5, 6.4f, 8.4f, steel, 0.8f); } });
+    case T_HOOK: {  // a claw machine: a lit window, prizes, and a claw that has let go of better things than you
+        const Col c = b >= 4 ? K(0x5C6478) : b >= 2 ? K(0xD03878) : K(0xF050A0), hc = a >= 4 ? gild : steel; plank(0, 13, 17, 8.6f, c, 2); box(0, -5, 15.6f, 14, 1.5f, rgb(0xB8F0FF), rgb(0x5890D8), 0, OW); glow(0, -4, 24, rgb(0xD0F8FF, 0.5f)); static const int pc[5] = {0xF84040, 0xFFD040, 0x50C850, 0x4080F0, 0xF88020}; for (int i = 0; i < 5; i++) card(-10.4f + i * 5.2f, 5.f - (i & 1) * 2.4f, 4, 4, K(pc[i]));
+        plank(0, -20, 18, 4, c, 2); for (int i = 0; i < 5; i++) ell(-13.f + i * 6.5f, -20, 1.7f, 1.7f, fmodf(time * 2 + i * 0.4f, 1.f) < 0.5f ? rgb(0xFFF8B0) : rgb(0xF0A030), rgb(0xF0A030), M_CUT, 0.8f); for (int i = -1; i <= 1; i += 2) plank(i * 15.8f, -5, 1.8f, 14, light(c, 0.12f), 0.8f);
+        if (kick < 0.45f || inShop) { Push q(at(sinf(time * 0.9f) * 5, -7, 0, a >= 3 ? 1.35f : 1.1f)); line(0, -9, 0, -3, 2, dk); claw(hc, b >= 1 ? 1.f : 0.f, 0.5f + 0.2f * sinf(time * 2)); } rod(-9, 11, -9, 6, 2.6f, dk); card(-9, 5.4f, 3.2f, 3.2f, red); box(6, 14, 6, 4, 1, INK, INK, 0, 1); if (a >= 1) for (int i = 0; i < tmin(a, 3); i++) ring(18.6f, 4.f + i * 5, 3, 1.6f, steel, 4, 0, 1); if (b >= 3) for (int i = -1; i <= 1; i += 2) spike(i * 12.f, -27, 3.4f, 5, 0, steel);
     } break;
-    case T_GATE: {  // two posts, a roof, iron bars
-        const Col post = K(a >= 3 ? 0x9490AC : 0xA06C3C), bar = K(a >= 4 ? 0xF08838 : a >= 1 ? 0xC4D0E4 : 0x8C6850), rf = K(0x3C4878); box(0, 5, 13, 13, 0, a >= 4 ? rgb(0xA82010) : rgb(0x18121E), a >= 4 ? rgb(0x5C0C08) : rgb(0x0C0810)); if (a >= 4) glow(0, 6, 30, rgb(0xF05020, 0.6f));
-        { Push g(at(0, kick * 7)); const float w = a >= 1 ? 4.2f : 3.2f; for (int i = -1; i <= 1; i++) { rod(i * 7.2f, -8, i * 7.2f, 8, w, bar); spike(i * 7.2f, 13, b >= 1 ? 3.6f : 2.8f, b >= 2 ? 6.f : 4.4f, PI, b >= 3 ? K(0xD83024) : b >= 1 ? bone : bar); } rod(-12, 1, 12, 1, w * 0.8f, bar); }
-        for (int i = -1; i <= 1; i += 2) { plank(i * 15.f, 4, 4.6f, 15, post, 1); if (b >= 2) for (int k = 0; k < 2; k++) spike(i * 22.f, 0.f + k * 10, 3, 4, i * PI / 2, bone); if (a >= 3) spike(i * 15.f, -24, 5, 10, 0, post); if (a >= 2) plank(i * 15.f, 5, 5.4f, 2.4f, gild, 0.6f); } trap(0, -14, 23, 7, 0.6f, light(rf, 0.10f), dark(rf, 0.2f), 0, OW); if (b >= 3) skull(0, -13, b >= 4 ? 8.6f : 6.4f);
+    case T_GATE: {  // a striped arm on a post
+        const Col post = a >= 4 ? K(0x5C6478) : K(0xF8C020); const int n = a >= 2 ? 2 : 1; const float th = a >= 3 ? 4.6f : a >= 1 ? 4.f : 3.2f; plank(-14, 8, 6, 13, post, 1.5f); plank(-14, 21, 8, 2, dk, 0.8f); if (a >= 3) plank(15, 12, 3.4f, 9, post, 1);
+        for (int i = n - 1; i >= 0; i--) { Push g(at(-14, 1.f - i * 11, -0.10f - i * 0.2f - kick * 0.9f)); boom(0, 34, th, a >= 3 ? steel : white, b >= 3 ? K(0xF87820) : red); if (b >= 1) for (int k = 0; k < 4; k++) spike(8.f + k * 7.5f, th + (b >= 2 ? 4.f : 3.f), b >= 3 ? 3.4f : 2.6f, b >= 3 ? 6.4f : b >= 2 ? 5 : 3.6f, PI, b >= 4 ? red : steel); card(0, 0, 4.6f, 4.6f, dk); }
+        const float bl = sinf(time * 5) > 0 ? 1.f : 0.3f; glow(-14, -9, 14, rgb(0xFF4020, bl)); card(-14, -9 - (n > 1 ? 5.f : 0.f), 4, 4, mixc(K(0x8C1810), rgb(0xFF6040), bl)); plank(-14, 11, 3.6f, 3.4f, K(0x3878D8), 0.8f); textInk(-14, 7.4f, "P", 7, white, 0, 1.7f); if (b >= 4) for (int i = 0; i < 2; i++) gear(4.f + i * 13, 18, 6, time * 4 * (i ? -1 : 1), steel);
     } break;
-    case T_OMEN: {  // an aye-aye: ears, eyes, and one finger that is much too long
-        const Col f = K(0x483850), nail = a >= 4 ? rgb(0xFF6028) : a >= 3 ? rgb(0xA0D838) : bone, sk = K(0xE8CCA0); const float L = a >= 1 ? 36.f : 31.f; const int n = b >= 4 ? 5 : b >= 3 ? 3 : b >= 2 ? 2 : 1;
-        pose(inShop, ang, 0.78f, [&] { for (int i = 0; i < n; i++) { Push q(at(0, -kick * 2, (i - (n - 1) * 0.5f) * (n > 3 ? 0.42f : 0.5f))); rod(0, -4, 0, -15, 4.4f, f); if (a >= 3) glow(0, -L, 16, fade(nail, 0.8f)); rod(0, -16, 0, -L + 5, 3.8f, sk); spike(0, -L, 3, 5.4f, 0, nail); if (a >= 2) plank(0, -22, 3, 1.6f, K(0xD83028), 0.5f); card(0, -16, 4.4f, 4.4f, sk); } },
-            [&] { coat(12, f); for (int i = -1; i <= 1; i += 2) { tri(i * 14.f, -10, 7.4f, 13, light(f, 0.07f), dark(f, 0.2f), 0, OW, i * 0.72f); tri(i * 13.4f, -8.6f, 4.2f, 8.6f, K(0x7C4448), K(0x4C2834), 0, 0, i * 0.72f); } card(0, -1, 11.6f, 11.4f, f); tri(0, 6.4f, 4.6f, 5, K(0x9C8878), K(0x74645C), 0, 0, PI); ell(0, 9.4f, 1.5f, 1.2f, INK, INK); for (int i = -1; i <= 1; i += 2) { ell(i * 4.8f, -1, 4.8f, 3.2f, INK, INK, 0, 0, i * -0.38f); ell(i * 4.8f, -0.8f, 3.6f, 1.5f, rgb(0xFFD850), rgb(0xE8A028), 0, 0, i * -0.38f); }  // torn ears and a thin snout: round ones made it a teddy bear
- if (b >= 1) { ell(0, -8, 4, 3, INK, INK); ell(0, -8, 3.1f, 2, rgb(0xFF7048), rgb(0xD83020)); ell(0, -8, 0.8f, 1.8f, INK, INK); } });
+    case T_OMEN: {  // one eye on a stalk, dressed for work
+        const Col ir = a >= 4 ? rgb(0xFF4020) : a >= 3 ? rgb(0xF0A020) : a >= 1 ? rgb(0x30B0E0) : rgb(0x48A848), suit = K(0x3C4458); const int n = b >= 4 ? 5 : b >= 3 ? 3 : b >= 2 ? 2 : 1; const float r2 = inShop ? rot + 0.9f : rot, ex = inShop ? 0 : sinf(r2), ey = inShop ? 0.25f : -cosf(r2);
+        static const float q[5][5][3] = {{{0, -9, 13.5f}}, {{-9.6f, -8, 9.6f}, {9.6f, -11, 9.6f}}, {{0, -18, 8.6f}, {-12, -4, 8.6f}, {12, -5, 8.6f}}, {}, {{0, -7, 9}, {-13, -15, 6.6f}, {13, -16, 6.6f}, {-16, 1, 6.2f}, {16, 0, 6.2f}}};
+        for (int i = n - 1; i >= 0; i--) { const float* e = q[n - 1][i]; rod(0, 8, e[0] * 0.8f, e[1] + e[2] * 0.6f, 4.6f, K(0xF0A8A0)); } coat(12.5f, suit); tri(0, 8, 5, 5, white, K(0xD8DCE8), 0, 1, PI); necktie(7, 6, a >= 3 ? red : K(0x3878D8));
+        for (int i = n - 1; i >= 0; i--) { const float *e = q[n - 1][i], R = e[2] * (1 + kick * 0.06f), x = e[0], y = e[1]; if (a >= 3) glow(x, y, R * 1.9f, fade(ir, 0.6f)); card(x, y, R, R, white); ell(x + ex * R * 0.34f, y + ey * R * 0.34f, R * 0.52f, R * 0.52f, light(ir, 0.2f), dark(ir, 0.2f), 0, 0.8f); ell(x + ex * R * 0.42f, y + ey * R * 0.42f, R * 0.26f, R * 0.28f, INK, INK); ell(x - R * 0.3f, y - R * 0.34f, R * 0.13f, R * 0.13f, white, white); if (b >= 1) ring(x, y, R * 1.02f, 2, a >= 4 ? red : gild, 4, 0, 1); pie(x, y - R * 0.1f, R * 1.04f, 1.05f, -PI / 2,K(0xF0A8A0), K(0xC87870), 0, 1); }
     } break;
-    case T_BELL: {  // a bell in a frame
-        const float sw = sinf(time * 7) * kick * 0.45f + sinf(time * 1.1f) * 0.03f, S = a >= 3 ? 1.22f : 1.06f; if (b >= 1) { const float f = fmodf(time * 0.45f, 1.f); ring(0, 2, 18 + f * 18, 2.4f, K(0xD8E8FF, 0.6f * (1 - f))); } for (int i = -1; i <= 1; i += 2) rod(i * 17.f, 17, i * 14.f, -17, 5, wood);
-        { Push s(at(0, -15, sw, S)); if (a >= 4) glow(0, 14, 34, rgb(0xF06020, 0.8f)); const Col m = K(a >= 4 ? 0x4C3440 : 0xE8AC38); { Push c(at(0, 0, sw * -1.7f)); card(0, a >= 1 ? 25.f : 23.f, a >= 1 ? 7.f : 4.f, a >= 1 ? 7.f : 4.f, iron); } card(0, 8, 8, 7.4f, m); trap(0, 13.5f, 11.5f, 7.4f, 0.66f, m, dark(m, 0.2f), 0, OW); box(0, 7.4f, 7, 3.6f, 0, light(m, 0.05f), m); plank(0, 20.5f, 13, 2.4f, light(m, 0.08f), 1.2f); if (a >= 2) zigzag(3, 13, 6, 1.8f, a >= 4 ? rgb(0xFF9030) : rgb(0x5C3008)); if (a >= 4) skull(-3, 12, 5.6f); }
-        plank(0, -18, 20, 3.4f, wood, 1); if (b >= 2) for (int i = -1; i <= 1; i += 2) card(i * 14.f, -18, 4, 4, steel); if (b >= 3) for (int i = -1; i <= 1; i += 2) trap(i * 17.f, -8, 4.4f, 8, 0.85f, bone, dark(bone, 0.2f), 0, OW); if (b >= 4) for (int i = -1; i <= 1; i++) flame(i * 12.f, -25, 6, time + i);
+    case T_BELL: {  // the bell on every counter
+        const float S = a >= 3 ? 1.16f : 1; const Col m = a >= 4 ? K(0xF03828) : steel; if (b >= 1) { const float f = fmodf(time * 0.45f, 1.f); ring(0, 2, 18 + f * 18, 2.4f, K(0xD8E8FF, 0.6f * (1 - f))); } Push z(at(0, 3, sinf(time * 40) * kick * 0.08f, S)); if (a >= 4) glow(0, -2, 38, rgb(0xFF5030, 0.8f));
+        plank(0, 14, 20, 3.4f, dk, 1.6f); pie(0, 11, 17.5f, PI / 2, -PI / 2, light(m, 0.25f), dark(m, 0.25f), 0, OW); plank(0, 11, 18.6f, 1.9f, light(m, 0.1f), 1); rod(0, -6, 0, -10 + kick * 3, 3.4f, steel); card(0, -11 + kick * 3, 5, 3.4f, a >= 4 ? gild : a >= 1 ? red : dk); if (a >= 2) { ell(-7, 3, 4, 3, dark(m, 0.4f), dark(m, 0.2f), 0, 0, 0.5f); zigzag(7, 3, 5, 1.6f, dark(m, 0.6f)); } ell(-7.5f, 0, 2, 3.8f, white, white, 0, 0, 0.6f);
+        if (b >= 2) { Push t(at(0, 14)); for (int i = -1; i <= 1; i += 2) tri(i * 4.6f, 0, 3.4f, 4.6f, K(0x3878D8), K(0x1C4C9C), 0, 1.1f, i * -PI / 2); card(0, 0, 2, 2, K(0x3878D8)); } if (b >= 3) { rod(16, 10, 16, -8, 2.4f, gild); plank(16, -12, 8.4f, 5.4f, white, 1); textInk(16, -16, b >= 4 ? "99" : "12", 8.4f, K(0xC01818), 0, 1.6f); }
     } break;
-    case T_MAW: {  // a mouth with teeth. orb: how full it is
-        const float full = tclamp(orb, 0.f, 1.f), chew = full > 0.95f ? 0.10f + 0.10f * sinf(time * 9) : 0, op = tmax(0.16f, 1 - full * 0.8f - kick * 0.3f + chew); const Col g = K(0x5C9440); if (a >= 4) { const float f = fmodf(time * 0.6f, 1.f); ring(0, 4, 36 - f * 16, 2.6f, K(0xA0F0DC, 0.8f * f)); }
-        if (b >= 3) for (int i = -1; i <= 1; i += 2) curl(i * 15.f, -20, 9, 6, bone, 0.95f, i * 2.36f, -i, OW); if (a >= 2) for (int i = -1; i <= (a >= 3 ? 1 : -1); i += 2) { card(i * 17.f, 14, 8, 6.4f, g); ell(i * 17.f, 14, 5, 3.6f, rgb(0x5C1018), rgb(0x3C0810)); }
-        for (int i = -1; i <= 1; i += 2) { card(i * 8.f, -13, 6.4f, 6.4f, g); ell(i * 8.f, -13, 5, 3.4f, INK, INK, 0, 0, i * -0.38f); ell(i * 8.f, -12.8f, 3.8f, 1.5f, b >= 4 ? rgb(0xFF6038) : rgb(0xFFE060), b >= 4 ? rgb(0xE02010) : rgb(0xE8A820), 0, 0, i * -0.38f); } const float w = a >= 1 ? 20.f : 18.f; card(0, 3, w, 15, g); ell(0, 4, w - 3.6f, 11 * op + 0.8f, INK, INK); ell(0, 5, w - 6, 8.6f * op, rgb(0xA82830), rgb(0x5C1018));
-        const int n = b >= 2 ? 6 : b >= 1 ? 5 : 4; const float tw = (w - 5) / n, th = (b >= 3 ? 7.4f : 5.8f) * (0.4f + 0.6f * op); for (int s = -1; s <= 1; s += 2) for (int i = 0; i < n; i++) { const float x = (i - (n - 1) * 0.5f) * tw * 2, e = sqrtf(tmax(0.f, 1 - x * x / (w * w))); tri(x, 4 + s * (11 * op * e - th * 0.55f), tw * 0.9f, th * (0.5f + e * 0.5f), b >= 4 ? rgb(0xF89070) : bone, bone, 0, 1, s > 0 ? 0 : PI); }
+    case T_MAW: {  // a shark in a swimming pool. orb: how full it is
+        const float full = tclamp(orb, 0.f, 1.f), chew = full > 0.95f ? 0.10f + 0.10f * sinf(time * 9) : 0, op = tmax(0.16f, 1 - full * 0.8f - kick * 0.3f + chew); const Col g = K(b >= 4 ? 0x5C4C8C : 0x5C88B8), be = K(0xE8F4FC); if (a >= 4) { const float f = fmodf(time * 0.6f, 1.f); ring(0, 4, 36 - f * 16, 2.6f, K(0xA0F0FC, 0.8f * f)); } ring(0, 9, 24 + sinf(time * 2) * 1.2f, 2, K(0xE8FAFF, 0.6f));
+        const float w = a >= 1 ? 20.f : 18.f; for (int i = -1; i <= 1; i += 2) spike(i * (w + 2), 10, 5.4f, 9, i * 2.0f, g); spike(0, -21, 6.4f, 10, 0.1f, g); card(0, 1, w, 17.5f, g); ell(0, 9, w - 3, 9.4f, be, dark(be, 0.12f)); for (int i = -1; i <= 1; i += 2) bead(i * 9.f, -9, b >= 4 ? 4.6f : 4.f, i * 0.26f, g, b >= 4 ? rgb(0xFFE060) : white); ell(0, 5, w - 4, 9.4f * op + 1, INK, INK, 0, 1); ell(0, 6.4f, w - 7, 7 * op, rgb(0xE84058), rgb(0x9C1830));
+        const int n = b >= 2 ? 6 : b >= 1 ? 5 : 4; const float W = w - 4, tw = (W - 1) / n, th = (b >= 3 ? 7.f : 5.4f) * (0.4f + 0.6f * op); for (int s = -1; s <= 1; s += 2) for (int i = 0; i < n; i++) { const float x = (i - (n - 1) * 0.5f) * tw * 2, e = sqrtf(tmax(0.f, 1 - x * x / (W * W))); tri(x, 5 + s * (9.4f * op * e - th * 0.55f), tw * 0.9f, th * (0.5f + e * 0.5f), white, K(0xD8E0EC), 0, 1, s > 0 ? 0 : PI); }
+        if (b >= 3) { cap(-15, 9, K(0xF83848)); } if (a >= 2) for (int i = -1; i <= (a >= 3 ? 1 : -1); i += 2) { Push m(at(i * 19.f, 17, 0, 0.42f)); card(0, 0, 16, 13, g); ell(0, 3, 12, 7, INK, INK); for (int k = -1; k <= 1; k++) tri(k * 7.f, -1, 3.4f, 4, white, white, 0, 0, PI); }
     } break;
     }
 }
 // ---------------------------------------------------------------- everything on top of a tower
-// A legend stands in front of one golden sun.
-static void legendBack(float r, float time) { glow(0, 0, r * 3.0f, rgb(0xE8B040, 0.75f)); star(0, 3, r + 15, 12, 2.4f, rgb(0xE8B848), rgb(0xD89028), M_FOLD, OW, time * 0.3f); }
+// A legend stands in front of one golden rosette.
+static void legendBack(float r, float time) { glow(0, 0, r * 3.0f, rgb(0xE8B040, 0.75f)); star(0, 3, r + 15, 12, 2.4f, rgb(0xFFD048), rgb(0xE09820), M_FOLD, OW, time * 0.3f); }
 // The third path is one sign at the tower's foot. It grows with every upgrade, glows from the third on, and the fourth puts one on each side.
 static void thirdSign(int type, float time) {
-    const Col bone = rgb(0xF4E8CC), steel = K(0xC4D0E4);
+    const Col white = rgb(0xFFFFFF), steel = K(0xD0DCEC), gild = K(0xFFC838), red = K(0xE83830), dk = K(0x2C3040);
     switch (type) {
-    case T_DART: drop(0, 0, 6.5f, rgb(0x70D030)); break;
-    case T_TACK: case T_HOOK: { Push h(at(-2, 0, 0, 1.0f)); hookAt(0xC4D0E4, false); } break;
-    case T_RANG: skull(0, 0, 7); break;
-    case T_CANNON: card(0, 2, 6.6f, 6.6f, K(0x34303C)); flame(0, -7, 5.4f, time); break;
-    case T_SNOW: spike(0, -1, 4, 9.5f, 0, K(0x90DCFF)); break;
-    case T_SAP: drop(0, 0, 6.5f, rgb(0xFFC030)); ell(0, 1.6f, 1.8f, 2.6f, INK, INK); break;  // something has been in the amber a long time
-    case T_SNIPER: for (int i = -1; i <= 1; i += 2) { plank(i * 3.4f, 2, 2.4f, 5, K(0xF0B838), 0.6f); spike(i * 3.4f, -6, 2.4f, 3.4f, 0, K(0xD87838)); } break;
-    case T_BOAT: tentacle(0, 6, -PI / 2, 19, time, K(0x40A090)); break;
-    case T_PLANE: plank(0, 2, 4, 6, K(0x5C6478), 1); rod(0, -4, 0, -10, 3, steel); break;
-    case T_MAGE: glow(0, 0, 15, rgb(0xC890FF)); ell(0, 0, 7, 7, rgb(0xC890FF), rgb(0x9050D8), 0, OW); ell(0, 0, 4.8f, 4.8f, INK, INK); break;
-    case T_MILL: case T_FRUIT: boneHand(0, 2, 1.8f, 0); if (type == T_FRUIT) gold(0, -6, 4.4f); break;
-    case T_DRUMS: case T_BELL: rod(-4, 8, -4, -10, 2.6f, K(0x8C5428)); tri(2, -5, 5, 6.4f, K(type == T_BELL ? 0x7C40A0 : 0xD82828), K(type == T_BELL ? 0x5C2C7C : 0x9C1818), 0, OW, PI / 2); break;
-    case T_TITAN: for (int i = -1; i <= 1; i++) line(i * 4.5f + 2, -7, i * 4.5f - 2, 7, 3, rgb(0xFF4028), 0, OW); break;
-    case T_HOUND: trap(0, 0, 6.4f, 7.4f, 0.35f, bone, dark(bone, 0.25f), 0, OW, 0.5f); break;
-    case T_JAR: drop(0, 0, 6.5f, rgb(0x80B8FF)); break;
-    case T_GATE: lantern(0, 0, 6.4f, rgb(0x80C0F8), time, false); break;
-    case T_OMEN: { const Col k = rgb(0x2C2636); for (int i = -1; i <= 1; i += 2) spike(i * 4.4f, -7, 2.8f, 4.4f, i * 0.2f, k); card(0, 0, 7.4f, 6.6f, k); scowl(0, -0.4f, 3.2f, 2.2f, 1.2f, rgb(0xD8FF50)); } break;  // the black cat
-    case T_MAW: tentacle(0, -5, PI / 2, 18, time, K(0xE05850)); break;
+    case T_DART: drop(0, 0, 6.5f, rgb(0x60D8F0)); break;
+    case T_TACK: rod(-5, -5, 5, -5, 3, steel); for (int i = -1; i <= 1; i += 2) rod(i * 5.f, -5, i * 5.f, 6, 3, steel); break;  // a staple
+    case T_RANG: plank(0, 0, 5, 8, white, 0.8f); for (int i = 0; i < 3; i++) line(-3, -4.f + i * 3.6f, 3, -4.f + i * 3.6f, 1.2f, i == 2 ? red : dk); break;  // a receipt
+    case T_CANNON: card(0, 3, 6.4f, 3.4f, K(0xFFE070)); flame(0, -3, 7, time); break;
+    case T_SNOW: box(0, 0, 6, 6, 1.4f, K(0xE8FBFF), K(0x80C8F0), M_PLASTIC, OW, 0.3f); break;
+    case T_SAP: ring(0, 0, 5, 4, K(0xF070A8), 4, 0, OW); for (int i = 0; i < 5; i++) { const float an = i * TAU / 5; line(cosf(an) * 5 - 1, sinf(an) * 5, cosf(an) * 5 + 1, sinf(an) * 5, 1.2f, i & 1 ? gild : white); } break;  // a doughnut
+    case T_SNIPER: ell(0, 0, 6.6f, 6.6f, rgb(0xF4F8FF), rgb(0x7888A8), M_METAL, OW); break;
+    case T_BOAT: for (int i = 0; i < 2; i++) ring(-4.f + i * 8, 1, 4.4f, 3, K(0x50C8F0), 1.6f, 0, OW); break;
+    case T_PLANE: stapler(0, 0, 0.62f, 0); break;
+    case T_MAGE: plank(0, 0, 5.4f, 7.6f, white, 1.4f, 0.2f); star(0, 0, 4, 5, 2.6f, red, red, 0, 0, 0.2f); break;
+    case T_MILL: pricker(0, 0, 6.4f, K(0x48B050), 0); break;
+    case T_DRUMS: rod(-4, 8, -4, -10, 2.6f, steel); tri(2, -5, 5, 6.4f, red, dark(red, 0.3f), 0, OW, PI / 2); break;
+    case T_FRUIT: plank(0, 0, 8, 5.4f, K(0xFFE050), 1, -0.15f); textInk(0, -4.6f, "%", 9, K(0xA01818), 0, 1.7f); break;
+    case T_TITAN: mug(-1, 0, 6.4f, red); break;
+    case T_HOUND: for (int i = -1; i <= 1; i += 2) zigzag(i * 4.f, 0, 6, 2.2f, rgb(0xFFE050)); break;
+    case T_JAR: card(0, 0, 7, 7, red); textInk(0, -5.6f, "!", 11.5f, white, 0, 2.2f); break;
+    case T_HOOK: { Push q(at(0, -1, 0, 0.95f)); claw(steel, 0, 0.5f); } break;
+    case T_GATE: plank(0, 0, 5.4f, 7.4f, K(0xFFE050), 0.8f, 0.12f); textInk(0, -5, "$", 9.6f, dk, 0, 1.8f); break;
+    case T_OMEN: rod(-4, 8, -4, -10, 2.4f, dk); plank(2, -5, 5.4f, 4, red, 0.6f); break;
+    case T_BELL: { Push q(at(0, 0, 0, 0.5f)); alarmClock(0, 0, 12, floorf(time), gild); } break;
+    case T_MAW: for (int i = 2; i >= 0; i--) ring(0, 0, 2.f + i * 3, 1.8f, i & 1 ? white : K(0x50C8F0), 2.4f, time * 4 + i, 0.8f); break;
     }
 }
 static void drawThird(int type, int c, float time) {
-    if (c <= 0) return; Vivid vv(0.72f); static const int gc[T_COUNT] = {0x80F040, 0xC0D0FF, 0xFF5030, 0xFF8030, 0x90E0FF, 0xFFC040, 0xFFC040, 0x50E0C8, 0xFF8040, 0xC080FF, 0xE09050, 0xFF3030, 0xFFD040, 0xFF3018, 0, 0xFFD090, 0x80B8FF, 0xC0D0FF, 0x80C0FF, 0xC0FF40, 0xB060E0, 0xFF6050}; const float r = TD[type].r, s = c == 1 ? 0.66f : c == 2 ? 1.f : c == 3 ? 1.08f : 1.16f;
+    if (c <= 0) return; Vivid vv(0.72f); static const int gc[T_COUNT] = {0x60E0FF, 0xC0D0FF, 0xFFF0C0, 0xFF8030, 0x90E0FF, 0xFF90C0, 0xE0E8FF, 0x50D0F8, 0xFF8040, 0xFF8080, 0x70E060, 0xFF5040, 0xFFE040, 0xFF6040, 0, 0xFFE060, 0xFF5040, 0xC0D0FF, 0xFFE060, 0xFF5040, 0xFFD050, 0x50D0F8}; const float r = TD[type].r, s = c == 1 ? 0.66f : c == 2 ? 1.f : c == 3 ? 1.08f : 1.16f;
     for (int i = -1; i <= (c >= 4 ? 1 : -1); i += 2) { Push p(at(i * (r + 3), r * 0.72f, 0, s)); if (c >= 3) glow(0, 0, 19, K(gc[type], 0.85f)); thirdSign(type, time + i); }
 }
-// A finished path number five: one wreath behind the tower. Gold for the first path, steel for the second, witch fire for the third.
+// A finished path number five: one burst behind the tower. Gold for the first path, steel for the second, green for the third.
 static void drawFifth(int p, float r, float time) {
     if (p < 0) return; Vivid vv(0.72f); static const int gc[] = {0xFFB030, 0xE0ECFF, 0x70FF90}; glow(0, 0, r * 2.4f, K(gc[p], 0.55f));
-    static const int a[] = {0xFFD850, 0xE0ECFF, 0x70E070}, b[] = {0xE08020, 0x90A0C0, 0x1C7840}; static const float n[] = {9, 16, 6}; star(0, 3, r + (p == 2 ? 18 : 14), n[p], p == 1 ? 4.f : p ? 2.4f : 2.6f, K(a[p]), K(b[p]), M_FOLD, OW, p ? time * 0.5f : 0);
+    static const int a[] = {0xFFD850, 0xE0ECFF, 0x70E070}, b[] = {0xE08020, 0x90A0C0, 0x1C9840}; static const float n[] = {9, 16, 6}; star(0, 3, r + (p == 2 ? 18 : 14), n[p], p == 1 ? 4.f : p ? 2.4f : 2.6f, K(a[p]), K(b[p]), M_FOLD, OW, p ? time * 0.5f : 0);
 }
-// A horror: a hole full of fangs with the tower standing in it, four long arms reaching out, and a pair of horns.
-static const int HCOL[T_COUNT] = {0xFF3018, 0xFF6010, 0xB8C8FF, 0xFF8020, 0xA0E8FF, 0xB8E020, 0xFFE060, 0x40E0C0, 0xFF4030, 0xC060FF, 0xE09040, 0xFF2040, 0xFFC020, 0xFF3010, 0, 0xFF7030, 0x60FFD8, 0xE8E0FF, 0xFF5020, 0xA8E040, 0xF0C070, 0x40D8A0};
+// A merger: a gear as wide as a table with the tower in the middle, and four arms made of pipe that end in white gloves. Two warning lamps on top.
+static const int HCOL[T_COUNT] = {0xFF4030, 0x50C850, 0xF89030, 0xFF8020, 0x70D0FF, 0xF8A020, 0x4078F0, 0xFFD830, 0xFF5030, 0xA050F0, 0x50B850, 0xFF6040, 0xFF90B0, 0xF04030, 0, 0xFF7090, 0x4080F0, 0xF050A0, 0xF8C020, 0x50B8A0, 0xC8D4E8, 0x5090D8};
 static void horrorBack(int type, float r, float time) {
-    Vivid vv(0.8f); const Col g = K(HCOL[type]), arm_ = rgb(0x4C1C34); glow(0, 0, r * 4.2f, fade(g, 0.55f + 0.12f * sinf(time * 2.3f)));
-    for (int i = 0; i < 4; i++) { const float an = PI / 4 + i * TAU / 4 + sinf(time * 1.3f + i * 2.1f) * 0.12f, R1 = r * 1.9f, R2 = r * 2.5f + sinf(time * 2.3f + i * 1.7f) * 3, bend = (i & 1 ? 1 : -1) * 0.3f, ex = cosf(an + bend) * R1, ey = 4 + sinf(an + bend) * R1, hx = cosf(an) * R2, hy = 4 + sinf(an) * R2; rod(cosf(an) * r, 4 + sinf(an) * r, ex, ey, 7, arm_); rod(ex, ey, hx, hy, 5.4f, light(arm_, 0.08f)); boneHand(hx, hy, 1.9f, atan2f(hy - ey, hx - ex) + PI / 2); }
-    ell(0, 5, r * 1.75f, r * 1.52f, light(g, 0.15f), dark(g, 0.35f), 0, 2); ell(0, 5, r * 1.52f, r * 1.30f, rgb(0x200A16), rgb(0x100608)); for (int i = 0; i < 12; i++) { const float an = i * TAU / 12 + 0.13f, L = r * 0.32f; spike(cosf(an) * (r * 1.60f - L * 0.6f), 5 + sinf(an) * (r * 1.38f - L * 0.6f), r * 0.20f, L, an - PI / 2, rgb(0xF8ECD0)); }
+    Vivid vv(0.8f); const Col g = K(HCOL[type]), pipe = K(0x98A4BC); glow(0, 0, r * 4.2f, fade(g, 0.55f + 0.12f * sinf(time * 2.3f)));
+    for (int i = 0; i < 4; i++) { const float an = PI / 4 + i * TAU / 4 + sinf(time * 1.3f + i * 2.1f) * 0.12f, R1 = r * 1.9f, R2 = r * 2.5f + sinf(time * 2.3f + i * 1.7f) * 3, bend = (i & 1 ? 1 : -1) * 0.3f, ex = cosf(an + bend) * R1, ey = 4 + sinf(an + bend) * R1, hx = cosf(an) * R2, hy = 4 + sinf(an) * R2; rod(cosf(an) * r, 4 + sinf(an) * r, ex, ey, 7, pipe); rod(ex, ey, hx, hy, 6, pipe); card(ex, ey, 5.4f, 5.4f, g); boneHand(hx, hy, 1.7f, atan2f(hy - ey, hx - ex) + PI / 2); }
+    { Push s(at(0, 5, time * 0.25f)); for (int i = 0; i < 12; i++) { const float an = i * TAU / 12; box(cosf(an) * r * 1.72f, sinf(an) * r * 1.6f, r * 0.20f, r * 0.20f, 1.5f, light(g, 0.1f), dark(g, 0.25f), 0, OW, an); } } ell(0, 5, r * 1.68f, r * 1.5f, light(g, 0.15f), dark(g, 0.3f), 0, 2); ell(0, 5, r * 1.44f, r * 1.26f, rgb(0x2C3040), rgb(0x1C2030));
+    for (int i = 0; i < 16; i++) if (i & 1) { const float an = i * TAU / 16; Push q(at(cosf(an) * r * 1.56f, 5 + sinf(an) * r * 1.38f, an + 0.5f)); box(0, 0, r * 0.14f, r * 0.17f, 0.5f, rgb(0x1C2030), rgb(0x1C2030)); }  // hazard stripes
 }
-static void horrorFront(float r) { for (int i = -1; i <= 1; i += 2) curl(i * r * 1.15f, -r * 1.55f, r * 0.72f, r * 0.42f, rgb(0xF4E4C0), 0.95f, i * 2.36f, -i, OW); }
+static void horrorFront(float r) { const float on = fmodf(g_faceT * 1.6f, 1.f); for (int i = -1; i <= 1; i += 2) { const bool lit = (on < 0.5f) == (i < 0); const float x = i * r * 1.0f, y = -r * 1.75f; rod(x, y + r * 0.7f, x, y, 4, K(0x98A4BC)); if (lit) glow(x, y - 3, r * 1.3f, rgb(0xFF5020)); card(x, y - 2, r * 0.30f, r * 0.34f, lit ? rgb(0xFF8050) : K(0xA02818)); plank(x, y + r * 0.26f, r * 0.34f, 2, K(0x2C3040), 0.8f); } }
 static void drawPlane(int a, int b, float ang, float time);
 // The whole tower with everything it has. Shop, sidebar, handbook and map all come through here.
 static void drawFull(int type, const int* up, float ang, float kick, float time, int lv, float orb, bool inShop, bool legend, bool horror) {
-    const float r = TD[type].r; Push size(at(0, 0, 0, inShop ? 1.f : 1.1f)); if (horror) horrorBack(type, r, time); else { if (legend) legendBack(r, time); if (type != T_HERO) for (int p = 2; p >= 0; p--) if (up[p] >= 5) { drawFifth(p, r, time); if (p < 2) break; } }
-    { Push big(at(0, 0, 0, horror ? 1.22f : 1)); g_noDisc = horror; drawTower(type, up[0], up[1], ang, kick, time, lv, orb, inShop); g_noDisc = false; if (!horror) drawThird(type, up[2], time); }  // a horror has arms and horns already: with the signs on top nobody could tell what it was made of
+    const float r = TD[type].r; g_faceT = time; Push size(at(0, 0, 0, inShop ? 1.f : 1.1f)); if (horror) horrorBack(type, r, time); else { if (legend) legendBack(r, time); if (type != T_HERO) for (int p = 2; p >= 0; p--) if (up[p] >= 5) { drawFifth(p, r, time); if (p < 2) break; } }
+    { Push big(at(0, 0, 0, horror ? 1.22f : 1)); g_noDisc = horror; drawTower(type, up[0], up[1], ang, kick, time, lv, orb, inShop); g_noDisc = false; if (!horror) drawThird(type, up[2], time); }  // a merger has arms and lamps already: with the signs on top nobody could tell what it was made of
     if (horror) horrorFront(r);
 }
-static void drawPlane(int a, int b, float ang, float time) {  // the flying part, drawn above the balloons: a vulture from above. Two wings, a tail, a bald head
-    Vivid vv(0.72f); Push p(at(0, 0, ang + PI / 2)); const Col c = K(b >= 3 ? 0xD03828 : a >= 3 ? 0x3470C8 : 0xD8942C), tip = a >= 4 ? K(0xFFDC60) : a >= 1 ? rgb(0xF4E8CC) : dark(c, 0.25f), bone = rgb(0xF4E8CC); const float fl = sinf(time * 5) * 0.10f;
-    for (int i = -1; i <= 1; i += 2) { Push w(at(i * 3.f, 0, i * fl)); for (int k = 0; k < 3; k++) spike(i * (13.f + k * 5.f), 6.f - k * 1.5f, 4.2f, 8, PI - i * (0.15f + k * 0.28f), tip); tri(i * 13.f, -1, 8, 14, light(c, 0.06f), dark(c, 0.15f), 0, OW, i * PI / 2); if (b >= 3) for (int k = 0; k < (b >= 4 ? 2 : 1); k++) { const float x = i * (9.f + k * 8); plank(x, -6, 2.8f, 7, bone, 2); spike(x, -14, 2.8f, 4, 0, K(0xE03828)); } }
-    spike(0, 16, 6, 7, PI, dark(c, 0.12f)); card(0, 2, 6, 12, c); if (b >= 1 && b < 3) for (int i = -1; i <= 1; i += 2) card(i * 7.f, 8, b >= 2 ? 5.f : 3.8f, b >= 2 ? 5.f : 3.8f, K(0x34303C)); card(0, -7, 5.6f, 4, bone); card(0, -11, 4.8f, 5, K(0xE07860)); spike(0, -17, 2.8f, 4.4f, 0, K(0xF0B838)); scowl(0, -11.4f, 2.4f, 1.5f, 0.9f, a >= 2 ? rgb(0x80FF80) : INK);
+static void drawPlane(int a, int b, float ang, float time) {  // the flying part, drawn above the balloons: four rotors and whatever it is delivering
+    Vivid vv(0.72f); Push p(at(0, 0, ang + PI / 2)); const Col c = K(b >= 3 ? 0xE83830 : a >= 3 ? 0x3478E8 : 0xF0F4FC), arm = K(0x4C5468), white = rgb(0xFFFFFF), tip = a >= 4 ? K(0xFFD040) : K(0x60C8F8);
+    if (b >= 3) for (int i = -1; i <= 1; i += 2) for (int k = 0; k < (b >= 4 ? 2 : 1); k++) { const float x = i * (8.f + k * 6); plank(x, 1, 2.8f, 8, white, 2); spike(x, -9, 2.8f, 4, 0, K(0xE83830)); }
+    for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) { const float x = i * 14.f, y = j * 12.f; rod(0, 0, x, y, 4, arm); card(x, y, 3.4f, 3.4f, arm); Push q(at(x, y, time * 26 * i * j)); ell(0, 0, 9.4f, 9.4f, fade(light(tip, 0.5f), 0.35f), fade(tip, 0.35f)); box(0, 0, 9, 1.5f, 1, tip, tip, 0, 0.9f); }
+    if (b >= 1 && b < 3) { plank(0, 6, b >= 2 ? 9.f : 7.f, b >= 2 ? 8.f : 6.4f, K(0xD09858), 1); line(0, b >= 2 ? -1.f : 0.f, 0, b >= 2 ? 13.f : 12.f, 2.4f, K(0xF0E0B0)); } plank(0, -2, 7.4f, 8.4f, c, 4); if (a >= 1) plank(0, 1, 4, 2, tip, 1); if (a >= 2) { card(0, -10, 4, 4, arm); ell(0, -10.4f, 2.2f, 2.2f, rgb(0xB0FFB0), rgb(0x30D060), M_CUT); } else card(0, -9, 2.8f, 2.2f, K(0xE83830));
 }

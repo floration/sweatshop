@@ -49,7 +49,7 @@ vec4 plast(int m, int t, float d, vec2 p, vec2 h, vec2 g, vec4 c, float s) {
   }
   if (m == 9) {  // blue as only a computer can make it
     vec3 a = nd(w * 0.030 + vec2(T * 0.20, T * 0.12)), b = nd(w * vec2(0.055, 0.10) - vec2(T * 0.16, -T * 0.22) + 5.0); vec3 N = normalize(vec3(-(a.yz * 0.55 + b.yz * 0.55), 1.0));
-    vec3 k = candy(mix(fC0.rgb, fC1.rgb, 0.6), 0.55) * 0.80; k = mix(k, vec3(0.06, 0.30, 0.80), 0.45); return vec4(shade(k, N, 60.0, 0.85) + k * smoothstep(0.55, 0.9, b.x) * 0.35, c.a);
+    vec3 k = candy(mix(fC0.rgb, fC1.rgb, 0.6), 0.55) * 0.80; k = mix(k, vec3(0.06, 0.30, 0.80), 0.45 * step(fC1.r, fC1.b));  /* ketchup, coffee and cola keep their color */ return vec4(shade(k, N, 60.0, 0.85) + k * smoothstep(0.55, 0.9, b.x) * 0.35, c.a);
   }
   if (m == 11) { vec3 a = nd(w * 0.05 + vec2(T * 0.12, T * 0.07)), b = nd(w * 0.11 - T * 0.10); float n = a.x * 0.65 + b.x * 0.35; vec3 N = normalize(vec3(-(a.yz + b.yz * 0.6), 1.0)); return vec4(shade(mix(vec3(0.85, 0.10, 0.02), vec3(1.0, 0.82, 0.10), smoothstep(0.30, 0.72, n)), N, 40.0, 0.7), c.a); }
   if (m == 19) {

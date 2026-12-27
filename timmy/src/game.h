@@ -324,7 +324,7 @@ static void addFx(int k, float x, float y, Col c, float life, float a = 0, float
     Fx f = {k, x, y, vx, vy, 0, life, a, c, {0}}; G.fx.push_back(f);
 }
 static void addText(float x, float y, const char* s, Col c) { if (g_headless) return; addFx(FX_TEXT, x, y, c, 1.1f, 0, 0, -30); if (!G.fx.empty()) snprintf(G.fx.back().txt, 16, "%s", s); }
-static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xD8D8E0, 0xC47C44, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x8C8878, 0xE83038, 0x5C4C9C, 0xB0543C, 0x3C5C44, 0x6C9494, 0x8CA0E4, 0xA08494, 0x1FA398, 0x6C38A0, 0x9A6A3A, 0xD8B048, 0xE4CC94, 0x5C3C22, 0xF08018, 0x90CC34, 0x3440B8, 0x5E0A14, 0x58C4D8, 0x28C0B0, 0xFF9C7C, 0x4468C0, 0x64A848, 0x4A5070, 0xB83440, 0xA8B890, 0x30606C, 0xD89838, 0x9C8CE0, 0xA8488C, 0xE8B830, 0x7C6448, 0xC8C4D8, 0x8C6C48};
+static const int BCOL[B_COUNT] = {0xE0282C, 0x2A8AE6, 0x4CB32E, 0xFFD21C, 0xFF6FAE, 0x3A3844, 0xF4F4F8, 0x9098A8, 0xF0F0F4, 0xD87840, 0x7C38C8, 0xF07820, 0x2C3A9C, 0x847C94, 0x50D0F0, 0x90ECB8, 0x788090, 0xE83038, 0x5C4C9C, 0xB0543C, 0x505C78, 0x58A8A0, 0xF4E098, 0xD83868, 0x1FA398, 0x6C38A0, 0x54301C, 0xF0E0F0, 0xF4E0C0, 0xC08848, 0xF08018, 0x90CC34, 0x3440B8, 0x8E1020, 0x58C4D8, 0xFF9030, 0x70C8F0, 0xFFC020, 0x4C8468, 0x44507C, 0x2848A0, 0xA8B4C8, 0xC0C8F0, 0xE83830, 0xF4F0F8, 0x9050D0, 0xF0B890, 0xFFB818, 0xE8DCC0, 0xF87020};
 
 // ---------------------------------------------------------------- balloons
 static float hpOf(int type, int mods) {
@@ -995,7 +995,7 @@ static void rotAndEnvy() {  // Rotten Boards and The Envious Dead: what happens 
 }
 static void takeToll() {
     rotAndEnvy();
-    if (tollAfter(G.round)) { int v = tollVictim(); if (v >= 0) { Tower& t = G.tw[v]; addFx(FX_PUFF, t.x, t.y, rgb(0x1C1020), 1.2f, 60); addFx(FX_RING, t.x, t.y, rgb(0x9C1414), 0.8f, 70); addText(t.x, t.y - 24, "Eaten", rgb(0xFF5040)); snd(SFX_TOLL, t.x); removeTower(v); refreshStats(); } }
+    if (tollAfter(G.round)) { int v = tollVictim(); if (v >= 0) { Tower& t = G.tw[v]; addFx(FX_PUFF, t.x, t.y, rgb(0x1C1020), 1.2f, 60); addFx(FX_RING, t.x, t.y, rgb(0x9C1414), 0.8f, 70); addText(t.x, t.y - 24, "Let go",rgb(0xFF5040)); snd(SFX_TOLL, t.x); removeTower(v); refreshStats(); } }
 }
 static void endRound() {
     G.active = false; payRound(); takeToll();
