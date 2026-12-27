@@ -1,0 +1,7 @@
+fillitup.exe
+obj/
+shots/
+shots.req
+gen.req
+*.log
+*.sav
