@@ -1,4 +1,4 @@
-// perks.h - the tree: what you keep for good. Bosses drop amber, amber buys what hangs here, and dying takes none of it back.
+// perks.h - the tree: what you keep for good. Bosses drop crowns, crowns buy what grows here, and dying takes none of it back.
 #pragma once
 
 // The order is the order in the save file, so add new ones at the end.
@@ -27,44 +27,112 @@ enum Perk {
     P_GIFT,
     P_THIEF,
     P_TOLL,
+    P_QUICK,
+    P_MAG,
+    P_FIRST,
+    P_LAST,
+    P_PIERCE,
+    P_WINCH,
+    P_LONG,
+    P_CATAPULT,
+    P_COMET,
+    P_CANNON,
+    P_BRACED,
+    P_REGROW,
+    P_LEECH,
+    P_GRUDGE,
+    P_INTEREST,
+    P_COURIER,
+    P_FUEL,
+    P_TROPHY,
+    P_TAIL,
+    P_CLING,
+    P_CHAIN,
+    P_SHOW,
+    P_SHAVE,
+    P_HOT,
+    P_HIGH,
+    P_SWIFT,
+    P_GIFT2,
+    P_BOUNTY,
+    P_ENCORE,
+    P_ZONE,
+    P_RUSH,
+    P_FEAST,
     P_COUNT
 };
+enum Branch { B_ARMS, B_ROPE, B_STYLE, B_CITY, B_BODY, BRANCHES };
+static const int RINGS_OUT = 4;
 struct PerkDef {
     const char* name;
     const char* what;
-    int parent, col, row; // parent: -1 hangs from the root. col 0 to 8, row 1 to 4: where it is drawn
+    int parent; // -1 grows from the middle
+    int branch, row;
+    float turn; // where it is drawn: which fifth of the wheel, which ring (1 to 4), and how many degrees off the fifth's middle
     int max, cost[3];
 };
 static const PerkDef PERKS[P_COUNT] = {
-    { "rifle", "a weapon. hold to fire, fast and forgiving", -1, 1, 1, 1, { 2 } },
-    { "shield", "a weapon. hits as hard as you are going", P_RIFLE, 0, 2, 1, { 2 } },
-    { "missiles", "a weapon. they chase what you look at", P_RIFLE, 1, 2, 1, { 3 } },
-    { "shotgun", "a weapon. nine pellets, and the kick makes you fly", P_MISSILE, 1, 3, 1, { 4 } },
-    { "endless", "a mode. one map, no gate, no cap on upgrades", P_SHIELD, 0, 3, 1, { 3 } },
-    { "scavenger", "kills in the air put rounds back in the gun", P_RIFLE, 2, 2, 1, { 3 } },
-    { "giant killer", "you hit bosses 20% harder", P_SHOTGUN, 1, 4, 1, { 6 } },
-    { "spring heels", "every run starts with an air jump", -1, 3, 1, 1, { 2 } },
-    { "first dash", "every run starts with the air dash", P_JUMP, 3, 2, 1, { 4 } },
-    { "soft landing", "the ground takes your flow slowly, not all at once", P_JUMP, 4, 2, 1, { 4 } },
-    { "hot rope", "every run starts with live wire", P_DASH, 3, 3, 1, { 6 } },
-    { "updraft", "the clouds cost half and throw you higher", P_LAND, 4, 3, 1, { 3 } },
-    { "old friend", "every run starts with a sidekick", P_WIRE, 3, 4, 1, { 8 } },
-    { "thick skin", "+10 health", -1, 5, 1, 3, { 1, 2, 3 } },
-    { "patched up", "every gate heals you all the way", P_SKIN, 5, 2, 1, { 4 } },
-    { "sweet tooth", "health pickups heal half as much again", P_SKIN, 6, 2, 1, { 3 } },
-    { "cornered", "under a third of your health you hit 40% harder", P_PATCH, 5, 3, 1, { 5 } },
-    { "spite", "when you get hurt, everything close by gets hurt", P_SWEET, 6, 3, 1, { 4 } },
-    { "savings", "+800 to spend at the start of a run", -1, 7, 1, 3, { 1, 2, 3 } },
-    { "haggler", "upgrades cost 8% less", P_PURSE, 7, 2, 2, { 3, 5 } },
-    { "storm chaser", "kills pay half more while the city acts up", P_PURSE, 8, 2, 1, { 3 } },
-    { "parting gift", "a free upgrade at every gate", P_HAGGLE, 7, 3, 1, { 6 } },
-    { "thief's cut", "every thief you catch drops an amber", P_STORM, 8, 3, 1, { 3 } },
-    { "toll", "each stage's boss drops one more amber", P_THIEF, 8, 4, 1, { 6 } },
+    { "rifle", "a weapon. hold to fire, fast and forgiving", -1, B_ARMS, 1, 0, 1, { 2 } },
+    { "shield", "a weapon. hits as hard as you are going", P_RIFLE, B_ARMS, 2, -24, 1, { 2 } },
+    { "missiles", "a weapon. they chase what you look at", P_RIFLE, B_ARMS, 2, 0, 1, { 3 } },
+    { "shotgun", "a weapon. nine pellets, and the kick makes you fly", P_MISSILE, B_ARMS, 3, -9, 1, { 4 } },
+    { "endless", "a mode. one map, no gate, no cap on upgrades", P_SHIELD, B_ARMS, 3, -27, 1, { 3 } },
+    { "scavenger", "kills in the air put rounds back in the gun", P_RIFLE, B_ARMS, 2, 24, 1, { 3 } },
+    { "giant killer", "you hit bosses 20% harder", P_SHOTGUN, B_ARMS, 4, -18, 1, { 6 } },
+    { "spring heels", "every run starts with an air jump", -1, B_ROPE, 1, 0, 1, { 2 } },
+    { "first dash", "every run starts with the air dash", P_JUMP, B_ROPE, 2, 0, 1, { 4 } },
+    { "soft landing", "the ground takes your multiplier slowly, not all at once", P_JUMP, B_ROPE, 2, 24, 1, { 4 } },
+    { "hot rope", "every run starts with live wire", P_DASH, B_ROPE, 3, 9, 1, { 6 } },
+    { "updraft", "the clouds cost half and throw you higher", P_LAND, B_ROPE, 3, 27, 1, { 3 } },
+    { "old friend", "every run starts with a sidekick", P_WIRE, B_ROPE, 4, 9, 1, { 8 } },
+    { "thick skin", "+10 health", -1, B_BODY, 1, 0, 3, { 1, 2, 3 } },
+    { "patched up", "every gate heals you all the way", P_SKIN, B_BODY, 2, -24, 1, { 4 } },
+    { "sweet tooth", "health pickups heal half as much again", P_SKIN, B_BODY, 2, 0, 1, { 3 } },
+    { "cornered", "under a third of your health you hit 40% harder", P_PATCH, B_BODY, 3, -27, 1, { 5 } },
+    { "spite", "when you get hurt, everything close by gets hurt", P_SWEET, B_BODY, 3, 27, 1, { 4 } },
+    { "savings", "+800 to spend at the start of a run", -1, B_CITY, 1, 0, 3, { 1, 2, 3 } },
+    { "haggler", "upgrades cost 8% less", P_PURSE, B_CITY, 2, -24, 2, { 3, 5 } },
+    { "storm chaser", "kills pay half more while the city acts up", P_PURSE, B_CITY, 2, 0, 1, { 3 } },
+    { "parting gift", "a free upgrade at every gate", P_HAGGLE, B_CITY, 3, -27, 1, { 6 } },
+    { "thief's cut", "a thief you catch pays three times as much", P_STORM, B_CITY, 3, 9, 1, { 3 } },
+    { "toll", "each stage's boss drops one more crown", P_THIEF, B_CITY, 4, 9, 1, { 6 } },
+    { "quick hands", "reload a third faster. the shield lunges sooner", P_SCAV, B_ARMS, 3, 9, 1, { 2 } },
+    { "deep pockets", "a third more rounds. the shield's guard holds longer", P_SCAV, B_ARMS, 3, 27, 1, { 3 } },
+    { "first blood", "whatever isn't hurt yet takes half as much again", P_QUICK, B_ARMS, 4, 12, 1, { 4 } },
+    { "last word", "the end of a magazine hits three times as hard", P_MAG, B_ARMS, 4, 27, 1, { 5 } },
+    { "can opener", "armored bosses take half as much again", P_SHOTGUN, B_ARMS, 4, -3, 1, { 6 } },
+    { "winch", "the rope reels you in 25% faster", P_JUMP, B_ROPE, 2, -24, 1, { 3 } },
+    { "long line", "+20 m of rope", P_WINCH, B_ROPE, 3, -27, 1, { 4 } },
+    { "catapult", "letting go of the rope throws you 15% faster", P_LONG, B_ROPE, 4, -27, 1, { 5 } },
+    { "comet", "whatever you dash through gets hurt", P_DASH, B_ROPE, 3, -9, 1, { 5 } },
+    { "cannonball", "land hard and everything around you feels it", P_DRAFT, B_ROPE, 4, 27, 1, { 5 } },
+    { "braced", "rings, beams, dives and meteors hurt 25% less", P_SKIN, B_BODY, 2, 24, 1, { 4 } },
+    { "regrowth", "in the air, health slowly comes back up to half", P_PATCH, B_BODY, 3, -9, 1, { 5 } },
+    { "bloodthirst", "every kill in the air heals 2", P_SWEET, B_BODY, 3, 9, 1, { 5 } },
+    { "grudge", "for 4 seconds after you get hurt you hit 30% harder", P_SPITE, B_BODY, 4, 27, 1, { 5 } },
+    { "interest", "points you haven't spent grow by a tenth at every gate", P_HAGGLE, B_CITY, 3, -9, 1, { 4 } },
+    { "courier", "races, chases and beacons pay half as much again", P_PURSE, B_CITY, 2, 24, 1, { 3 } },
+    { "fuel truck", "flying cars blow up wider and harder", P_COURIER, B_CITY, 3, 27, 1, { 4 } },
+    { "trophies", "bosses pay twice the points", P_FUEL, B_CITY, 4, 27, 1, { 4 } },
+    { "tailwind", "your multiplier grows 20% faster", -1, B_STYLE, 1, 0, 2, { 2, 3 } },
+    { "stubborn", "getting hurt costs half as much of your multiplier", P_TAIL, B_STYLE, 2, -24, 1, { 3 } },
+    { "long memory", "a chain of tricks waits 5 seconds for the next, not 3", P_TAIL, B_STYLE, 2, 0, 1, { 3 } },
+    { "showoff", "tricks pay points you can spend", P_CHAIN, B_STYLE, 3, 0, 1, { 5 } },
+    { "close shave", "clear a ring by a hair and time slows down", P_CLING, B_STYLE, 3, -24, 1, { 4 } },
+    { "on fire", "at x4 and up you hit 15% harder", P_TAIL, B_STYLE, 2, 24, 1, { 6 } },
+    { "no ceiling", "your multiplier goes up to x8, not x6", P_HOT, B_STYLE, 3, 24, 1, { 8 } },
+    { "slipstream", "your top speed goes up by 12%", P_SHAVE, B_STYLE, 4, -24, 1, { 4 } },
+    { "two gifts", "the gift at the gate is two upgrades", P_GIFT, B_CITY, 4, -27, 1, { 8 } },
+    { "bounties", "elite enemies pay twice as much again", P_INTEREST, B_CITY, 4, -9, 1, { 4 } },
+    { "encore", "every fifth trick in a chain heals 5 and reloads", P_SHOW, B_STYLE, 4, 0, 1, { 5 } },
+    { "untouchable", "at x6 and up you take a quarter less damage", P_HIGH, B_STYLE, 4, 24, 1, { 7 } },
+    { "adrenaline", "under a third of your health you move 20% faster", P_CORNER, B_BODY, 4, -27, 1, { 4 } },
+    { "feast", "bringing down a boss heals you all the way", P_LEECH, B_BODY, 4, 9, 1, { 5 } },
 };
 static const int PURSE_PERK = 800;
-// What a stage's boss drops: 1 in the first half, 2 in the second, twice that the first time you ever bring it down. Its companion at
-// the end of stages 7 and 8, and every boss in endless: 1. Secret bosses: 10 the first time, 3 after that.
-static inline int bossAmber(int stage) {
-    return stage < 4 ? 1 : 2;
+// What a stage's boss drops: 1, then 2 from stage three on and 3 from stage six on, twice that the first time you ever bring it down.
+// Its companion at the end of stages 7 and 8, and every boss in endless: 1. Secret bosses: 10 the first time, 3 after that.
+static inline int bossCrowns(int stage) {
+    return stage < 2 ? 1 : stage < 5 ? 2 : 3;
 }
-static const int SECRET_AMBER = 3, SECRET_FIRST = 10;
+static const int SECRET_CROWNS = 3, SECRET_FIRST = 10;

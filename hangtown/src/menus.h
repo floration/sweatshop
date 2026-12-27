@@ -4,13 +4,17 @@
 #include "icons.h"
 
 static const Col SHADE = { .03f, .05f, .08f, .62f }, PANEL = { .06f, .09f, .13f, .92f }, WARM = { .17f, .24f, .30f, .97f },
-                 AMBER = { 1.0f, .60f, .12f, 1 };
+                 GOLD = { 1.0f, .86f, .24f, 1 };
 static const int WICON[W_COUNT] = { IC_REVOLVER, IC_RIFLE, IC_SHIELD, IC_MISSILE, IC_SHOTGUN };
 static const int UICON[U_COUNT] = { IC_JUMP, IC_RATE, IC_DMG,  IC_MOVE,  IC_ROPE,   IC_WIRE,
                                     IC_HEART, IC_PET, IC_DASH, IC_SPLIT, IC_BOUNCE, IC_THROW };
 static const int PICON[P_COUNT] = { IC_RIFLE, IC_SHIELD, IC_MISSILE, IC_SHOTGUN, IC_ENDLESS, IC_SCAV, IC_SKULL, IC_JUMP,
                                     IC_DASH,  IC_LAND,   IC_WIRE,    IC_CLOUD,   IC_PET,     IC_HEART, IC_CROSS, IC_SWEET,
-                                    IC_EYE,   IC_SPITE,  IC_COINS,   IC_TAG,     IC_STORM,   IC_GIFT,  IC_MASK,  IC_TOLL };
+                                    IC_EYE,   IC_SPITE,  IC_COINS,   IC_TAG,     IC_STORM,   IC_GIFT,  IC_MASK,  IC_TOLL,
+                                    IC_HAND,  IC_MAG,    IC_ONE,     IC_LAST,    IC_PIERCE,  IC_WINCH, IC_LONG,  IC_CATAPULT,
+                                    IC_COMET, IC_CANNON, IC_BRACED,  IC_REGROW,  IC_LEECH,   IC_GRUDGE, IC_INTEREST, IC_FLAG,
+                                    IC_FUEL,  IC_TROPHY, IC_WIND,    IC_CLING,   IC_CHAIN,   IC_STAR,  IC_SHAVE, IC_HOT,
+                                    IC_HIGH,  IC_SWIFT, IC_GIFT2,   IC_BOUNTY, IC_ENCORE,  IC_ZONE,   IC_RUSH,  IC_FEAST };
 
 struct Spot {
     int id;
@@ -75,7 +79,7 @@ struct Page {
         yes = !lock && (g_hit[VK_RETURN] || g_hit[VK_SPACE]);
         g_spots.clear();
     }
-    void nav(int dx, int dy) { // to the nearest thing that way, or round to the far end
+    static void nav(int dx, int dy) { // to the nearest thing that way, or round to the far end
         const Spot* a = 0;
         for (const Spot& s : g_spots)
             if (s.id == g_at) a = &s;
@@ -93,7 +97,7 @@ struct Page {
                                : tmax(tmax(b.x - a->x - a->w, a->x - b.x - b.w), 0.0f),
                       off = fabsf(dx ? cy : cx);
                 float s = along + gap * 3 + off * .3f;
-                if (pass ? along > -k : along < 3 * k) continue;
+                if (pass ? along > -1 : along < 3) continue;
                 if (s < best) {
                     best = s;
                     to = b.id;
@@ -140,18 +144,18 @@ struct Page {
     }
     float tw() const { return floorf(tmin(W - 20.0f * k, 470.0f * k)); }
     float x0() const { return floorf((W - tw()) / 2); }
-    void amber(float right, float y, int n, int scale) { // the count, with the stone in front of it
+    void crowns(float right, float y, int n, int scale) { // the count, with the crown in front of it
         char t[16];
         snprintf(t, sizeof t, "%d", n);
         float w = (float)Ui::width(t, scale * k);
-        u.text(right - w, y + (scale == 1 ? 2 : -1) * k, t, AMBER, scale * k);
-        icon(u, IC_AMBER, right - w - 15 * k, y, AMBER, k);
+        u.text(right - w, y + (scale == 1 ? 2 : -1) * k, t, GOLD, scale * k);
+        icon(u, IC_CROWN, right - w - 15 * k, y, GOLD, k);
     }
-    void head(const char* s, bool showAmber) {
+    void head(const char* s, bool showCrowns) {
         u.rect(0, 0, W, H, SHADE);
         u.text(x0(), 9.0f * k, s, PAPER, 2 * k);
         u.rect(x0(), 27.0f * k, tw(), (float)k, LIP);
-        if (showAmber) amber(x0() + tw(), 10.0f * k, cfg.amber, 2);
+        if (showCrowns) crowns(x0() + tw(), 10.0f * k, cfg.crowns, 2);
     }
 };
 
@@ -165,14 +169,14 @@ static bool perkFull(int p) {
     return cfg.perk[p] >= PERKS[p].max;
 }
 static bool perkCan(int p) {
-    return perkOpen(p) && !perkFull(p) && cfg.amber >= perkCost(p);
+    return perkOpen(p) && !perkFull(p) && cfg.crowns >= perkCost(p);
 }
 static bool buyPerk(int p) {
     if (!perkCan(p)) {
         A.ui(S_NO, .35f);
         return false;
     }
-    cfg.amber -= perkCost(p);
+    cfg.crowns -= perkCost(p);
     cfg.perk[p]++;
     syncUnlocks();
     saveCfg();
@@ -180,7 +184,7 @@ static bool buyPerk(int p) {
     g_boughtT = g_t;
     A.ui(S_BUY, .5f);
     A.ui(S_LEVEL, .3f, 1.5f);
-    LOG("tree: %s %d, %d amber left", PERKS[p].name, cfg.perk[p], cfg.amber);
+    LOG("tree: %s %d, %d crowns left", PERKS[p].name, cfg.perk[p], cfg.crowns);
     return true;
 }
 static int nextPerk() { // the cheapest thing within reach, weapons first
@@ -230,19 +234,19 @@ static void keysPanel(Page& p, float x, float y, float w, int n) {
               PAPER, k, w - 82 * k);
     }
 }
-static float goalPanel(Page& p, float x, float y, float w) { // what the next bit of amber is for
+static float goalPanel(Page& p, float x, float y, float w) { // what the next few crowns are for
     int g = nextPerk(), k = p.k;
     if (g < 0) return 0;
     char t[64];
-    int left = perkCost(g) - cfg.amber;
+    int left = perkCost(g) - cfg.crowns;
     p.u.rect(x, y, w, 28.0f * k, PANEL);
-    p.u.rect(x, y, 2.0f * k, 28.0f * k, left <= 0 ? AMBER : C(.25f, .30f, .35f, 1));
-    icon(p.u, PICON[g], x + 9 * k, y + 8 * k, left <= 0 ? AMBER : DUSK, k);
+    p.u.rect(x, y, 2.0f * k, 28.0f * k, left <= 0 ? GOLD : C(.25f, .30f, .35f, 1));
+    icon(p.u, PICON[g], x + 9 * k, y + 8 * k, left <= 0 ? GOLD : DUSK, k);
     if (left <= 0)
         snprintf(t, sizeof t, "ready in the tree");
     else
-        snprintf(t, sizeof t, "%d more amber for", left);
-    p.put(x + 27 * k, y + 6 * k, t, left <= 0 ? AMBER : DUSK, k, w - 30 * k);
+        snprintf(t, sizeof t, "%d more crown%s for", left, left == 1 ? "" : "s");
+    p.put(x + 27 * k, y + 6 * k, t, left <= 0 ? GOLD : DUSK, k, w - 30 * k);
     p.put(x + 27 * k, y + 16 * k, PERKS[g].name, PAPER, k, w - 30 * k);
     return 34.0f * k;
 }
@@ -382,14 +386,14 @@ static void help() {
     static const char* const RULE[6] = {
         "one life. die anywhere and the climb is over",       "a stage is a few short acts and a boss, then a gate",
         "stay in the air: your multiplier grows with it",     "the ground puts the multiplier back to one",
-        "points buy upgrades that last for this run",         "bosses drop amber. it buys things you keep, in the tree",
+        "points buy upgrades that last for this run",         "bosses drop crowns. they buy things you keep",
     };
     float x = p.x0(), tw = p.tw(), y = floorf(tmax(34.0f * k, (p.H - 176 * k) / 2 + 8 * k));
     keysPanel(p, x, y, tw, 8);
     y += 103 * k;
     p.u.rect(x, y, tw, 73.0f * k, PANEL);
     for (int i = 0; i < 6; i++) {
-        p.u.rect(x + 7 * k, y + (8 + i * 11) * k, 3.0f * k, 3.0f * k, i == 5 ? AMBER : LIP);
+        p.u.rect(x + 7 * k, y + (8 + i * 11) * k, 3.0f * k, 3.0f * k, i == 5 ? GOLD : LIP);
         p.put(x + 17 * k, y + (6 + i * 11) * k, RULE[i], PAPER, k, tw - 20 * k);
     }
     Page::It b = p.button(0, x + tw - p.bw("done"), y + 77 * k, "done", true);
@@ -460,8 +464,8 @@ static void menu() {
         u.textf(x, y + 20 * k, DUSK, k, 0, "%.1f km, top speed %.0f m/s", G.dist / 1000, G.topSpeed);
         y += 34 * k;
         if (G.run != RUN_PRACTICE) {
-            icon(u, IC_AMBER, x, y - 2 * k, G.amber ? AMBER : fade(DUSK, .6f), k);
-            u.textf(x + 16 * k, y, G.amber ? AMBER : DUSK, k, 0, G.amber ? "%d amber found" : "no amber. bosses have it", G.amber);
+            icon(u, IC_CROWN, x, y - 2 * k, G.crowns ? GOLD : fade(DUSK, .6f), k);
+            u.textf(x + 16 * k, y, G.crowns ? GOLD : DUSK, k, 0, G.crowns > 1 ? "%d crowns won" : G.crowns ? "a crown won" : "no crowns. bosses have them", G.crowns);
             y += 13 * k;
         }
         for (int q = 0; q < 2; q++)
@@ -485,12 +489,12 @@ static void menu() {
         bool ask = sure && g_sure == id;
         const char* say = ask ? "this ends the run. sure?" : s;
         if (i.on) u.rect(x - 6 * k, y - 4 * k, pw - x, lh - k, ask ? HURT : LIP);
-        p.put(x, y, say, i.on ? INK : id == TREE && can ? AMBER : PAPER, k, room - (id == TREE ? 32 * k : 0), !i.on);
+        p.put(x, y, say, i.on ? INK : id == TREE && can ? GOLD : PAPER, k, room - (id == TREE ? 32 * k : 0), !i.on);
         if (id == TREE) {
-            snprintf(t, sizeof t, "%d", cfg.amber);
+            snprintf(t, sizeof t, "%d", cfg.crowns);
             float w = (float)Ui::width(t, k), xx = pw - 12 * k - w;
-            u.text(xx, y, t, i.on ? INK : AMBER, k, !i.on);
-            icon(u, IC_AMBER, xx - 14 * k, y - 2 * k, i.on ? INK : AMBER, k);
+            u.text(xx, y, t, i.on ? INK : GOLD, k, !i.on);
+            icon(u, IC_CROWN, xx - 14 * k, y - 2 * k, i.on ? INK : GOLD, k);
         }
         if (sure ? p.twice(id, i) : i.click) act = id;
         y += lh;
@@ -584,84 +588,139 @@ static void menu() {
     if (act == QUIT) g_quit = true;
 }
 
-// ------------------------------------------------------------------ the tree: it hangs from the top, like everything here
+// ------------------------------------------------------------------ the tree: a wheel. It grows outwards from the middle, a branch every fifth
+struct Wheel {
+    float cx, cy, step, half; // middle, how far apart the rings are, half the size of a thing on it
+    static float angle(const PerkDef& d) { return (d.branch * 72 + d.turn - 90) * PI / 180; }
+    void at(float ring, float a, float& x, float& y) const {
+        x = cx + cosf(a) * ring * step;
+        y = cy + sinf(a) * ring * step;
+    }
+    void at(const PerkDef& d, float& x, float& y) const {
+        at((float)d.row, angle(d), x, y);
+        x = floorf(x);
+        y = floorf(y);
+    }
+};
 static void tree() {
     enum { BACK = 900 };
     Page p(g_sc * 10, g_treeAt);
     Ui& u = p.u;
     int k = p.k;
-    p.head("the tree", true);
-    float tw = p.tw(), x0 = p.x0(), cw = tw / 9, by = p.H - 40 * k, rh = floorf(tmin(64.0f * k, (by - 29 * k) / 5)), top = 28.0f * k;
-    u.rect(x0 - 6 * k, 28.0f * k, tw + 12 * k, by - 28 * k, C(.03f, .05f, .08f, .55f));
-    auto X = [&](int c) { return floorf(x0 + cw * (c + .5f)); };
-    auto Y = [&](int r) { return floorf(top + rh * (r + .5f)); };
-    const float half = 10.0f * k;
-    // roots first, the ones you have on top of the ones you don't
+    float W = p.W, H = p.H, pw = 160.0f * k, px = floorf(tmax(10.0f * k, W * .03f)), R = tmin(H / 2 - 5 * k, (W - px - pw - 14 * k) / 2);
+    Wheel w;
+    w.half = (R > 156 * k ? 10.0f : R > 142 * k ? 9.0f : R > 124 * k ? 8.0f : 7.0f) * k;
+    w.step = (R - w.half - 2 * k) / RINGS_OUT;
+    w.cx = floorf(tmax(W / 2, px + pw + 6 * k + R));
+    w.cy = floorf(H / 2);
+    int s = g_uiCheck && g_at >= 0 && g_at < P_COUNT ? g_at : g_treeAt;
+    u.rect(0, 0, W, H, SHADE);
+    // the ground it stands on: a disc, the branch you are on a little lighter, and its rings
+    auto wedge = [&](float a0, float a1, float r0, float r1, Col c) {
+        int n = tmax(2, (int)((a1 - a0) * 12));
+        for (int i = 0; i < n; i++) {
+            float a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n;
+            u.quad(w.cx + cosf(a) * r0, w.cy + sinf(a) * r0, w.cx + cosf(a) * r1, w.cy + sinf(a) * r1, w.cx + cosf(b) * r1,
+                   w.cy + sinf(b) * r1, w.cx + cosf(b) * r0, w.cy + sinf(b) * r0, c);
+        }
+    };
+    wedge(0, 2 * PI, 0, R, C(.03f, .05f, .08f, .66f));
+    float mid = (PERKS[s].branch * 72 - 90) * PI / 180;
+    wedge(mid - .2f * PI, mid + .2f * PI, 0, R, C(.45f, .62f, .75f, .13f));
+    for (int r = 1; r <= RINGS_OUT; r++) wedge(0, 2 * PI, r * w.step - k * .5f, r * w.step + k * .5f, C(.6f, .7f, .8f, .10f));
+    for (int b = 0; b < BRANCHES; b++) {
+        float a = (b * 72 - 54) * PI / 180;
+        u.line(w.cx + cosf(a) * w.step, w.cy + sinf(a) * w.step, w.cx + cosf(a) * R, w.cy + sinf(a) * R, (float)k, C(.6f, .7f, .8f, .10f));
+    }
+    // branches first, the ones you have on top of the ones you don't
     for (int pass = 0; pass < 3; pass++)
         for (int i = 0; i < P_COUNT; i++) {
             const PerkDef& d = PERKS[i];
             int state = cfg.perk[i] ? 2 : perkOpen(i) ? 1 : 0;
             if (state != pass) continue;
-            float px = d.parent < 0 ? X(4) : X(PERKS[d.parent].col), py = (d.parent < 0 ? Y(0) : Y(PERKS[d.parent].row)) + half,
-                  cx = X(d.col), cy = Y(d.row) - half, mid = floorf(cy - 5 * k), t = 2.0f * k;
-            Col c = state == 2 ? LIP : state == 1 ? C(.48f, .44f, .40f, 1) : C(.20f, .24f, .29f, 1);
-            u.rect(px - k, py, t, mid - py + t, c);
-            u.rect(tmin(px, cx) - k, mid, fabsf(px - cx) + t, t, c);
-            u.rect(cx - k, mid, t, cy - mid, c);
+            Col c = state == 2 ? LIP : state == 1 ? C(.50f, .47f, .43f, 1) : C(.21f, .26f, .31f, 1);
+            float a0 = d.parent < 0 ? Wheel::angle(d) : Wheel::angle(PERKS[d.parent]), a1 = Wheel::angle(d), x0, y0, x1, y1;
+            w.at(d.row - 1.0f, a0, x0, y0);
+            for (int q = 1; q <= 8; q++) { // leaves its parent straight outwards and bends over to its own place
+                float t = q / 8.0f;
+                w.at(d.row - 1 + t, a0 + (a1 - a0) * smooth(.1f, .9f, t), x1, y1);
+                u.line(x0, y0, x1, y1, 2.0f * k, c);
+                x0 = x1;
+                y0 = y1;
+            }
         }
-    u.rect(X(4) - k, 28.0f * k, 2.0f * k, Y(0) - half - 28 * k, LIP);
-    u.rect(X(4) - half, Y(0) - half, half * 2, half * 2, LIP);
-    icon(u, IC_ROOT, X(4) - 5 * k, Y(0) - 5 * k, INK, k);
-    static const char* BR[4] = { "arms", "rope", "body", "city" };
-    for (int b = 0; b < 4; b++) u.textf(X(1 + b * 2), Y(0) - 3 * k, DUSK, k, 1, "%s", BR[b]);
-    int want = -1;
+    float core = 11.0f * k;
+    wedge(0, 2 * PI, 0, core, LIP);
+    icon(u, IC_ROOT, w.cx - 5 * k, w.cy - 5 * k, INK, k);
+    int want = -1, own = 0, all = 0;
     for (int i = 0; i < P_COUNT; i++) {
         const PerkDef& d = PERKS[i];
-        float x = X(d.col) - half, y = Y(d.row) - half;
+        const float half = w.half;
+        float cx, cy;
+        w.at(d, cx, cy);
+        float x = cx - half, y = cy - half;
+        own += cfg.perk[i];
+        all += d.max;
         Page::It it = p.item(i, x, y, half * 2, half * 2);
         if (it.click) want = i;
         if (it.on) g_treeAt = i;
         bool open = perkOpen(i), full = perkFull(i), can = perkCan(i);
         float glow = .5f + .5f * sinf(g_t * 4);
         if (it.on) u.rect(x - 2 * k, y - 2 * k, half * 2 + 4 * k, half * 2 + 4 * k, PAPER);
-        Col edge = full ? LIP : can ? C(1, .60f * (.7f + .3f * glow), .12f, 1) : open ? C(.48f, .44f, .40f, 1) : C(.20f, .24f, .29f, 1);
+        Col edge = full ? LIP : can ? C(1, .86f * (.75f + .25f * glow), .24f, 1) : open ? C(.50f, .47f, .43f, 1) : C(.21f, .26f, .31f, 1);
         u.rect(x, y, half * 2, half * 2, edge);
-        u.rect(x + k, y + k, half * 2 - 2 * k, half * 2 - 2 * k, full ? LIP : can ? C(.24f, .17f, .08f, 1) : C(.07f, .10f, .14f, 1));
-        icon(u, PICON[i], x + 5 * k, y + (d.max > 1 ? 3 : 5) * k, full ? INK : can ? AMBER : open ? DUSK : fade(DUSK, .35f), k);
-        if (d.max > 1)
+        u.rect(x + k, y + k, half * 2 - 2 * k, half * 2 - 2 * k, full ? LIP : can ? C(.26f, .22f, .08f, 1) : C(.07f, .10f, .14f, 1));
+        bool pips = d.max > 1;
+        icon(u, PICON[i], cx - 5 * k, cy - (pips ? 7 : 5) * k, full ? INK : can ? GOLD : open ? DUSK : fade(DUSK, .40f), k);
+        if (pips)
             for (int q = 0; q < d.max; q++)
-                u.rect(X(d.col) - (d.max * 5 - 1) * k / 2 + q * 5 * k, y + 16 * k, 4.0f * k, 2.0f * k,
-                       q < cfg.perk[i] ? (full ? INK : LIP) : C(.30f, .34f, .39f, 1));
-        if (!full) u.textf(x + half * 2 + 3 * k, y + 12 * k, can ? AMBER : fade(DUSK, open ? 1 : .5f), k, 0, "%d", perkCost(i));
+                u.rect(floorf(cx - (d.max * 5 - 1) * k / 2.0f) + q * 5 * k, cy + 5 * k, 4.0f * k, 2.0f * k,
+                       q < cfg.perk[i] ? (full ? INK : LIP) : C(.36f, .40f, .45f, 1));
         if (g_bought == i && g_t - g_boughtT < .5f) { // it lights up
-            float a = (g_t - g_boughtT) * 2, r = half + a * 14 * k;
-            Col c = fade(AMBER, 1 - a);
-            u.rect(X(d.col) - r, Y(d.row) - r, r * 2, (float)k, c);
-            u.rect(X(d.col) - r, Y(d.row) + r - k, r * 2, (float)k, c);
-            u.rect(X(d.col) - r, Y(d.row) - r, (float)k, r * 2, c);
-            u.rect(X(d.col) + r - k, Y(d.row) - r, (float)k, r * 2, c);
+            float a = (g_t - g_boughtT) * 2, r = half + a * 16 * k;
+            Col c = fade(GOLD, 1 - a);
+            for (int q = 0; q < 24; q++)
+                u.line(cx + cosf(q * PI / 12) * r, cy + sinf(q * PI / 12) * r, cx + cosf((q + 1) * PI / 12) * r, cy + sinf((q + 1) * PI / 12) * r,
+                       (float)k, c);
         }
     }
-    // what you are pointing at
-    int s = g_uiCheck && g_at >= 0 && g_at < P_COUNT ? g_at : g_treeAt;
+    // on the left: what you are pointing at
     const PerkDef& d = PERKS[s];
-    float bx = x0 + tw - p.bw("back"), pw = bx - x0 - 5 * k;
-    u.rect(x0, by, pw, 32.0f * k, PANEL);
-    u.rect(x0, by, 2.0f * k, 32.0f * k, perkFull(s) ? LIP : perkCan(s) ? AMBER : C(.25f, .30f, .35f, 1));
     char t[64];
-    p.put(x0 + 9 * k, by + 5 * k, d.name, PAPER, 2 * k, pw * .55f);
-    p.put(x0 + 9 * k, by + 22 * k, d.what, DUSK, k, pw - 12 * k);
+    float y = floorf(tmax(10.0f * k, H * .06f)), ty = floorf(tmax(y + 48 * k, H * .30f));
+    u.text(px, y, "the tree", PAPER, 2 * k);
+    icon(u, IC_CROWN, px, y + 21 * k, GOLD, k);
+    snprintf(t, sizeof t, "%d crown%s", cfg.crowns, cfg.crowns == 1 ? "" : "s");
+    p.put(px + 16 * k, y + 23 * k, t, GOLD, k, pw - 16 * k);
+    u.rect(px, y + 37 * k, pw, (float)k, LIP);
+    static const char* const BR[BRANCHES] = { "arms", "rope", "style", "city", "body" };
+    u.text(px, ty, BR[d.branch], LIP, k);
+    p.put(px, ty + 12 * k, d.name, PAPER, 2 * k, pw);
+    int ln = u.wrap(px, ty + 32 * k, d.what, 26, 10.0f * k, DUSK, k);
+    if (g_uiCheck && ln > 3) g_uiOut++;
+    ty += 68 * k;
+    int cost = perkCost(s), left = cost - cfg.crowns;
+    if (d.max > 1) {
+        u.textf(px, ty, DUSK, k, 0, "you have %d of %d", cfg.perk[s], d.max);
+        ty += 11 * k;
+    }
     if (perkFull(s))
-        snprintf(t, sizeof t, "yours");
-    else if (!perkOpen(s))
-        snprintf(t, sizeof t, "first: %s", PERKS[d.parent].name);
-    else if (perkCan(s))
-        snprintf(t, sizeof t, "click: %d amber", perkCost(s));
-    else
-        snprintf(t, sizeof t, "%d more amber", perkCost(s) - cfg.amber);
-    if (g_uiCheck && Ui::width(d.name, 2 * k) + Ui::width(t, k) + 24 * k > pw) g_uiOut++;
-    u.textf(x0 + pw - 7 * k, by + 9 * k, perkFull(s) ? LIP : perkCan(s) ? AMBER : DUSK, k, 2, "%s", t);
-    Page::It b = p.button(BACK, bx, by, "back", true);
+        u.text(px, ty, "yours for good", LIP, k);
+    else {
+        icon(u, IC_CROWN, px, ty - 2 * k, perkCan(s) ? GOLD : DUSK, k);
+        u.textf(px + 16 * k, ty, perkCan(s) ? GOLD : PAPER, k, 0, "%d", cost);
+        if (!perkOpen(s))
+            snprintf(t, sizeof t, "first: %s", PERKS[d.parent].name);
+        else if (left <= 0)
+            snprintf(t, sizeof t, "click to buy it");
+        else
+            snprintf(t, sizeof t, "%d more to go", left);
+        p.put(px, ty + 13 * k, t, perkCan(s) ? GOLD : DUSK, k, pw);
+    }
+    float by = H - floorf(tmax(10.0f * k, H * .06f)) - 15 * k;
+    if (g_uiCheck && ty + 22 * k > by - 12 * k) g_uiOut++;
+    u.textf(px, by - 12 * k, fade(DUSK, .8f), k, 0, "%d of %d bought", own, all);
+    Page::It b = p.button(BACK, px, by, "back", true);
     if (g_uiCheck) return;
     if (want >= 0) buyPerk(want);
     if (b.click || g_hit[VK_ESCAPE]) {
@@ -717,7 +776,7 @@ static void pick() {
     y += wh + 4 * k;
     bool own = cfg.weapons >> shown & 1;
     p.put(x0, y, WWHAT[shown], PAPER, k, tw - 74 * k);
-    u.textf(x0 + tw, y, !own ? AMBER : cfg.beat >> shown & 1 ? LIME : DUSK, k, 2, "%s",
+    u.textf(x0 + tw, y, !own ? GOLD : cfg.beat >> shown & 1 ? LIME : DUSK, k, 2, "%s",
             !own ? "in the tree" : cfg.beat >> shown & 1 ? "has won" : "yours");
     y += 14 * k;
     // modes
@@ -755,7 +814,7 @@ static void pick() {
             }
             char b[64];
             snprintf(b, sizeof b, "%.*s", e, s);
-            u.text(x + 6 * k, y + (23 + ln * 9) * k, b, ink ? INK : m == 1 && !ok ? AMBER : fade(DUSK, ok ? 1 : .7f), k, !ink);
+            u.text(x + 6 * k, y + (23 + ln * 9) * k, b, ink ? INK : m == 1 && !ok ? GOLD : fade(DUSK, ok ? 1 : .7f), k, !ink);
             ln++;
             s += e;
             while (*s == ' ') s++;
@@ -867,7 +926,10 @@ static void shop() {
         num(n, G.bonus);
         u.textf(x0 + tw, ry, LIP, k, 2, "+%s", n);
         if (G.gift >= 0) {
-            snprintf(t, sizeof t, "gift: %s", G.upName(G.gift));
+            if (G.gift2 >= 0)
+                snprintf(t, sizeof t, "gifts: %s, %s", G.upName(G.gift), G.upName(G.gift2));
+            else
+                snprintf(t, sizeof t, "gift: %s", G.upName(G.gift));
             u.textf(x0 + tw, ry + 10 * k, LIME, k, 2, "%s", t);
         } else if (g_note[0][0])
             u.textf(x0 + tw, ry + 10 * k, LIME, k, 2, "%s", g_note[0]);
@@ -878,7 +940,7 @@ static void shop() {
     float sx = x0 + Ui::width(n, 2 * k) + 8 * k;
     const char* say = G.uncapped() ? "to spend. no limits here" : "to spend, for this run";
     p.put(sx, hy + 6 * k, say, DUSK, k, x0 + tw - sx - 30 * k);
-    if (G.amber) p.amber(x0 + tw, hy + 2 * k, G.amber, 1);
+    if (G.crowns) p.crowns(x0 + tw, hy + 2 * k, G.crowns, 1);
     for (int c = 0; c < 3; c++) u.text(x0 + c * (cw + gp), y0 - 9 * k, COL[c], fade(DUSK, .8f), k);
     int want = -1;
     for (int q = 0; q < U_COUNT; q++) {

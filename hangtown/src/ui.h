@@ -160,6 +160,21 @@ struct Ui {
         v->push_back(d);
         v->push_back(e);
     }
+    void quad(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy, Col c) { // corners in order round it
+        float X[6] = { ax, bx, cx, ax, cx, dx }, Y[6] = { ay, by, cy, ay, cy, dy };
+        for (int i = 0; i < 6; i++) {
+            if (g_uiCheck && (X[i] < g_box[0] - .6f || Y[i] < g_box[1] - .6f || X[i] > g_box[2] + .6f || Y[i] > g_box[3] + .6f)) g_uiOut++;
+            UiV q = { X[i], Y[i], c.r, c.g, c.b, c.a };
+            v->push_back(q);
+        }
+    }
+    void line(float x0, float y0, float x1, float y1, float w, Col c) {
+        float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
+        if (l < .01f) return;
+        dx *= w * .5f / l;
+        dy *= w * .5f / l;
+        quad(x0 - dy, y0 + dx, x0 + dy, y0 - dx, x1 + dy, y1 - dx, x1 - dy, y1 + dx, c);
+    }
     static int width(const char* s, int k = 1) { return (int)strlen(s) * 6 * k - k; }
     void flipped(float x, float y, const char* s, Col c, int k) {
         for (const char* p = s; *p; p++, x += 6 * k) {

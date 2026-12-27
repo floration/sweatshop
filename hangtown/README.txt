@@ -66,19 +66,30 @@ rings only hurt near their own plane: go over or under. Their health keeps up wi
 Touch the ground and your multiplier is x1. Your score gets the multiplier; your spending money doesn't.
 
 THE TREE
-Bosses drop amber. Amber buys what hangs in the tree, and what you buy there is yours for good, even if you die a second later.
-You start with the revolver; the other four weapons and endless hang there too. A thing can be bought once what it hangs from is.
-  arms   rifle 2, shield 2, missiles 3, shotgun 4, endless 3, scavenger 3 (air kills reload), giant killer 6 (bosses +20%)
+Bosses drop crowns, and nothing else does. Crowns buy what grows in the tree, and what you buy there is yours for good, even if
+you die a second later. The tree is a wheel: it grows outwards from the middle in five branches, and a thing can be bought once
+the one before it is. You start with the revolver; the other four weapons and endless are in there too. 56 things, by price:
+  arms   rifle 2, shield 2, missiles 3, shotgun 4, endless 3, scavenger 3 (air kills reload), giant killer 6 (bosses +20%),
+         can opener 6 (armored bosses +50%), quick hands 2 (faster reload), deep pockets 3 (a third more rounds),
+         first blood 4 (unhurt enemies +50%), last word 5 (the end of a magazine hits x3)
   rope   spring heels 2 (start with an air jump), first dash 4, hot rope 6 (live wire), old friend 8 (a sidekick),
-         soft landing 4 (the ground takes your flow slowly), updraft 3 (the clouds cost half, throw you higher)
-  body   thick skin 1/2/3 (+10 health each), patched up 4 (gates heal you), cornered 5 (nearly dead, +40% damage),
-         sweet tooth 3 (better health pickups), spite 4 (hurt them back)
+         comet 5 (dash through them), winch 3 (reels faster), long line 4 (+20 m), catapult 5 (letting go throws you 15% faster),
+         soft landing 4 (the ground takes your flow slowly), updraft 3 (the clouds cost half), cannonball 5 (hard landings hurt them)
+  style  tailwind 2/3 (flow grows 20% faster each), stubborn 3 (getting hurt costs less flow), long memory 3 (longer trick chains),
+         showoff 5 (tricks pay money), encore 5 (every fifth trick heals and reloads), close shave 4 (near misses slow time),
+         slipstream 4 (+12% top speed), on fire 6 (x4 and up: +15% damage), no ceiling 8 (up to x8), untouchable 7 (x6 and up: -25% hurt)
   city   savings 1/2/3 (+800 to start with each), haggler 3/5 (upgrades 8% cheaper each), parting gift 6 (free upgrade at gates),
-         storm chaser 3 (kills pay more during events), thief's cut 3 (thieves drop amber), toll 6 (stage bosses drop one more)
-A stage's boss drops 1 amber in stages 1 to 4 and 2 in stages 5 to 8, twice that the first time you ever beat it. The second boss
-in stages 7 and 8 and every boss in endless drop 1. Secret bosses drop 10 the first time, 3 after. Everything together costs 104.
-Amber is saved the moment it drops. Practice pays none. Today's city is the same for everyone, so only your weapons count there.
-Saves from before the tree keep their weapons and endless, and get amber for the bosses already beaten.
+         two gifts 8, interest 4 (unspent points +10% a gate), bounties 4 (elites pay double), storm chaser 3 (kills pay more during
+         events), thief's cut 3 (thieves pay x3), toll 6 (stage bosses drop one more crown), courier 3 (races, chases and beacons
+         +50%), fuel truck 4 (cars blow up wider), trophies 4 (bosses pay double points)
+  body   thick skin 1/2/3 (+10 health each), patched up 4 (gates heal you), cornered 5 (nearly dead: +40% damage), adrenaline 4
+         (nearly dead: faster), regrowth 5 (heal in the air up to half), sweet tooth 3 (better pickups), bloodthirst 5 (air kills
+         heal 2), feast 5 (bosses heal you), spite 4 (hurt them back), grudge 5 (hurt: +30% damage for 4 s), braced 4 (rings, beams -25%)
+A stage's boss drops 1 crown in stages 1 and 2, 2 in stages 3 to 5 and 3 in stages 6 to 8, twice that the first time you ever beat
+it. The second boss in stages 7 and 8 and every boss in endless drop 1. Secret bosses drop 10 the first time, 3 after.
+Everything together costs 251. Crowns are saved the moment they drop. Practice pays none.
+Today's city is the same for everyone, so only your weapons count there.
+Saves from before the tree keep their weapons and endless, and get crowns for the bosses already beaten.
 
 SECRET BOSSES AND PRACTICE
 Clearing a level in a campaign lets you practice it with that weapon.
@@ -133,7 +144,7 @@ land.h world growth and collision   dress.h street furniture, balconies, roofs, 
 models.h building tools and bosses   models_world.h scenery   models_enemy.h enemies   models_gear.h weapons, arm and hook
 game.h rope, combat, upgrades   audio.h sound   jungle.h music   leads.h lead instruments
 scene.h drawing   render.h Vulkan   main.cpp window, HUD, saves, tests   menus.h every menu   icons.h their icons
-perks.h the tree: PERKS (names, prices, what hangs from what) and how much amber bosses drop
+perks.h the tree: PERKS (names, prices, what grows from what, where it sits on the wheel) and how many crowns bosses drop
 Numbers worth tweaking are at the top of game.h: UPS (upgrades), EDEF (enemies and bosses), STAGES (what each stage is made
 of, act by act), PURSE_K (how fast money comes in) and LV (levels).
 hangtown.exe --play --level 3 --act 2 starts at an act, --event 1 to 4 starts an event, --kit gives some of every upgrade.

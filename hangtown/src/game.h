@@ -169,7 +169,8 @@ struct Enemy {
     float modeT, open, aux;
     bool revived;
     float flung;
-}; // revived: called back by its twin, so it has already been paid for. flung: hurled off the end of your rope for this much longer
+    int dashed;
+}; // revived: called back by its twin, so it has already been paid for. flung: hurled off the end of your rope for this much longer. dashed: the last dash that hit it
 struct Meteor {
     vec3 from, at, n;
     float t, dur;
@@ -186,8 +187,8 @@ struct Wave {
 struct Missile {
     vec3 p, v;
     int target;
-    float age, puff;
-};
+    float age, puff, k;
+}; // k: how much harder than usual it hits
 struct Orb {
     vec3 p, v;
     float age;
@@ -305,18 +306,20 @@ struct Game {
     long long chainPts, trickPts;
     int trickBy[T_COUNT];
     int perk[P_COUNT];             // the tree as it was when this run began. all zero: a run that starts everybody level
-    int amber, amberNew, bossSeen; // amber: found this run. amberNew: not written down yet. bossSeen: who has ever paid you
+    int crowns, crownsNew, bossSeen; // crowns: found this run. crownsNew: not written down yet. bossSeen: who has ever paid you
     u32 paid;                      // what has already paid in this campaign, so that going back to a gate can't make it pay twice
-    int gift;                      // the upgrade the last gate gave you, or -1
-    float spiteAt;
+    int gift2, gift;                      // the upgrades the last gate gave you, or -1
+    float spiteAt, hurtAt;         // when you last hit back, and when you last got hurt
+    int dashN;                     // which dash this is, so that each one hits each enemy once
 
     Game() {
         au = 0;
         memset(perk, 0, sizeof perk);
-        amber = amberNew = bossSeen = 0;
+        crowns = crownsNew = bossSeen = 0;
         paid = 0;
-        gift = -1;
-        spiteAt = -9;
+        gift = gift2 = -1;
+        spiteAt = hurtAt = -9;
+        dashN = 0;
         memset((void*)&p, 0, sizeof p);
         memset(up, 0, sizeof up);
         score = purse = spent = 0;
@@ -366,16 +369,17 @@ struct Game {
         return n <= m ? (float)n : m + 1.5f * logf(1 + (n - m) / 1.5f);
     }
     float maxHp() const { return 100.0f + 25 * up[U_HP] + 10 * perk[P_SKIN]; }
+    int pockets(int n) const { return perk[P_MAG] ? n + (n + 1) / 3 : n; }
     int magSize() const {
-        return p.weapon == W_REVOLVER ? 6 + up[U_RATE] / 2 : p.weapon == W_SHOTGUN ? 5 + up[U_RATE] / 2 : 30 + 5 * up[U_RATE];
+        return pockets(p.weapon == W_REVOLVER ? 6 + up[U_RATE] / 2 : p.weapon == W_SHOTGUN ? 5 + up[U_RATE] / 2 : 30 + 5 * up[U_RATE]);
     }
     // Nobody clicks faster than about six times a second. Past that, fire rate makes each revolver round hit harder instead.
     float revRaw() const { return .26f / (1 + .18f * soft(U_RATE)); }
     float revGap() const { return tmax(1 / 6.0f, revRaw()); }
     float revDmg() const { return dmg() * 3.3f * revGap() / revRaw(); }
     // The shield has no trigger or magazine, so those upgrades do something else for it.
-    float lungeTime() const { return tmax(.30f, 1.5f * 7.5f / rateRaw()); }
-    float guardK() const { return (1 + .15f * soft(U_RATE)) * 110 * eDmg(); }
+    float lungeTime() const { return tmax(.30f, 1.5f * 7.5f / rateRaw()) * (perk[P_QUICK] ? .75f : 1); }
+    float guardK() const { return (1 + .15f * soft(U_RATE)) * 110 * eDmg() * (perk[P_MAG] ? 1.33f : 1); }
     const char* upName(int u) const {
         if (p.weapon == W_SHIELD) {
             if (u == U_RATE) return "shield arm";
@@ -394,13 +398,13 @@ struct Game {
         return UPS[u].what;
     }
     float pumpGap() const { return tmax(.18f, .78f / (1 + .15f * soft(U_RATE))); }
-    int rack() const { return 4 + up[U_RATE] / 2; }
+    int rack() const { return pockets(4 + up[U_RATE] / 2); }
     float rateRaw() const { return 7.5f * (1 + .18f * up[U_RATE]); }
     float rate() const { return tmin(rateRaw(), 30.0f); }
     float dmg() const { return 12 * (1 + .25f * up[U_DMG]) * rateRaw() / rate(); }
-    float moveK() const { return 1 + .12f * soft(U_MOVE); }
-    float reach() const { return tmin(84.0f + 16 * soft(U_ROPE), 200.0f); }
-    float reelK() const { return 1 + .30f * soft(U_ROPE); }
+    float moveK() const { return (1 + .12f * soft(U_MOVE)) * (perk[P_RUSH] && p.hp < maxHp() / 3 ? 1.2f : 1); }
+    float reach() const { return tmin(84.0f + 16 * soft(U_ROPE) + 20 * perk[P_LONG], 200.0f); }
+    float reelK() const { return 1 + .30f * soft(U_ROPE) + .25f * perk[P_WINCH]; }
     float reloadTime() const { return 1.25f / (1 + .075f * soft(U_RATE)); }
     float dashTime() const {
         return .45f + 1.75f * powf(.72f, up[U_DASH] - 1.0f);
@@ -409,6 +413,8 @@ struct Game {
     bool uncapped() const { return run == RUN_ENDLESS; }
     static bool isBoss(int t) { return EDEF[t].boss; }
     float mult() const { return 1 + floorf(flow * 4) / 4; }
+    float flowTop() const { return perk[P_HIGH] ? 7.0f : 5.0f; }
+    void addFlow(float f) { flow = tmin(flowTop(), flow + f * (1 + .2f * perk[P_TAIL])); }
     int cost(int u) const { return (int)(costAt(u, up[u]) * (1 - .08 * perk[P_HAGGLE]) / 10 + .5) * 10; }
     static int costAt(int u, int n) {
         int m = UPS[u].max;
@@ -472,10 +478,11 @@ struct Game {
         up[U_WIRE] = perk[P_WIRE];
         up[U_PET] = perk[P_PET];
         if (run != RUN_PRACTICE) purse += PURSE_PERK * perk[P_PURSE];
-        amber = amberNew = 0;
+        crowns = crownsNew = 0;
         paid = 0;
-        gift = -1;
-        spiteAt = -9;
+        gift = gift2 = -1;
+        spiteAt = hurtAt = -9;
+        dashN = 0;
         p.hp = maxHp();
         p.weapon = weapon;
         runSeed = seed;
@@ -552,15 +559,16 @@ struct Game {
     }
     void finish() {
         cleared = true;
+        if (perk[P_INTEREST]) purse += purse / 100 * 10;
         bonus = level == SECRET ? 25000LL : 1000LL * (level + 1);
         score += bonus;
         purse += bonus;
-        gift = -1;
-        if (perk[P_GIFT] && run == RUN_CAMPAIGN && level < LEVELS) { // parting gift: one level of something you haven't filled up
+        gift = gift2 = -1;
+        for (int g = 0; g < perk[P_GIFT] + perk[P_GIFT2] && run == RUN_CAMPAIGN && level < LEVELS; g++) { // one level of something you haven't filled up
             int can[U_COUNT], n = 0;
             for (int u = 0; u < U_COUNT; u++)
                 if (!maxed(u)) can[n++] = u;
-            if (n) up[gift = can[rnd32(g_rng) % n]]++;
+            if (n) up[(g ? gift2 : gift) = can[rnd32(g_rng) % n]]++;
         }
         p.hp = perk[P_PATCH] ? maxHp() : tmin(maxHp(), p.hp + maxHp() * .5f);
         ui(S_LEVEL, .5f, 1.3f);
@@ -648,13 +656,13 @@ struct Game {
         snd(S_BOOM, at, .9f * s, 26, rnd(.85f, 1.15f) / sqrtf(s));
     }
 
-    // ------------------------------------------------------------------ amber: what bosses leave behind for the tree
-    void addAmber(int n) {
-        amber += n;
-        amberNew += n;
-        pop(V(1, .60f, .12f), 1, "+%d amber", n);
+    // ------------------------------------------------------------------ crowns: what bosses leave behind for the tree. Nothing else has any
+    void addCrowns(int n) {
+        crowns += n;
+        crownsNew += n;
+        pop(V(1, .86f, .24f), 1, "+%d crown%s", n, n == 1 ? "" : "s");
         ui(S_BUY, .5f, .8f);
-        LOG("%.0fs +%d amber, %d this run", now, n, amber);
+        LOG("%.0fs +%d crowns, %d this run", now, n, crowns);
     }
     bool payOnce(int bit) { // campaigns can be carried on from a gate, so everything in them pays once a run
         if (run != RUN_CAMPAIGN) return true;
@@ -667,12 +675,12 @@ struct Game {
         bool main = level < LEVELS && t == E_MOTHER + level, secretOne = level == SECRET;
         if (!payOnce(secretOne ? 24 : main ? level : 8 + level % 8)) return;
         if (!main && !secretOne) {
-            addAmber(1);
+            addCrowns(1);
             return;
         }
         bool first = !(bossSeen >> (t - E_MOTHER) & 1);
         bossSeen |= 1 << (t - E_MOTHER);
-        addAmber(secretOne ? (first ? SECRET_FIRST : SECRET_AMBER) : bossAmber(level) * (first ? 2 : 1) + perk[P_TOLL]);
+        addCrowns(secretOne ? (first ? SECRET_FIRST : SECRET_CROWNS) : bossCrowns(level) * (first ? 2 : 1) + perk[P_TOLL]);
     }
     void scavenge() { // kills in the air reload a little; the shield gets its lunge back
         if (p.weapon == W_SHIELD)
@@ -691,6 +699,28 @@ struct Game {
             if (!en[q].dead && en[q].type != E_MINE && en[q].type != E_CAR &&
                 len(delta(center(en[q]), mid())) < 12 + EDEF[en[q].type].rad)
                 damage(q, dmg() * 4, en[q].pos, V(0, 0, 0));
+    }
+
+    void comet() { // whatever you dash through
+        for (size_t q = 0; q < en.size(); q++) {
+            Enemy& e = en[q];
+            if (e.dead || e.warp > 0 || e.dashed == dashN || e.type == E_MINE || e.type == E_CAR) continue;
+            if (len(delta(center(e), mid())) > EDEF[e.type].rad + 3.2f) continue;
+            e.dashed = dashN;
+            spark(center(e), V(0, 0, 0), 14, V(1, .7f, .3f), 12);
+            snd(S_CLANG, center(e), .6f, 30, .8f);
+            damage(q, dmg() * 7, center(e), norm(p.vel));
+        }
+    }
+    void cannonball(float v) { // landing hard
+        float R = 8 + tmin(v, 60.0f) * .1f;
+        Glow g = { p.pos, 0, .25f, R * .6f, V(1.2f, .8f, .4f) };
+        glows.push_back(g);
+        dust(p.pos, V(0, .4f, 0), 26, V(.7f, .64f, .58f), .8f);
+        snd(S_BOOM, p.pos, .7f, 26, .8f);
+        for (size_t q = 0; q < en.size(); q++)
+            if (!en[q].dead && en[q].type != E_MINE && en[q].type != E_CAR && len(delta(center(en[q]), p.pos)) < R + EDEF[en[q].type].rad)
+                damage(q, dmg() * v * .3f, en[q].pos, V(0, .5f, 0));
     }
 
     // ------------------------------------------------------------------ hurting things
@@ -716,13 +746,16 @@ struct Game {
             spark(eye() + look() * .9f, look(), 8, V(1, .85f, .5f), 8);
             if (d < 1.5f) return;
         }
+        if (heavy && perk[P_BRACED]) d *= .75f;
+        if (perk[P_ZONE] && mult() >= 6) d *= .75f;
         d *= armor();
         p.hp -= d;
         dmgIn += d;
         p.hurtT = 1;
         p.shake = tmin(1.0f, p.shake + .25f + d * .015f);
         hurtFrom = from;
-        flow = tmax(0.0f, flow - .25f);
+        flow = tmax(0.0f, flow - (perk[P_CLING] ? .125f : .25f));
+        hurtAt = now;
         endChain();
         ui(S_HURT, .5f, rnd(.9f, 1.1f));
         if (p.hp <= 0) {
@@ -739,7 +772,12 @@ struct Game {
     void damage(size_t i, float d, vec3 at, vec3 dir) {
         Enemy& e = en[i];
         if (e.dead || e.warp > .35f) return;
-        d *= weakness(e);
+        float weak = weakness(e);
+        d *= weak;
+        if (perk[P_PIERCE] && weak < 1) d *= 1.5f;
+        if (perk[P_FIRST] && e.hp >= e.maxHp) d *= 1.5f;
+        if (perk[P_HOT] && mult() >= 4) d *= 1.15f;
+        if (perk[P_GRUDGE] && now - hurtAt < 4) d *= 1.3f;
         if (perk[P_CORNER] && p.hp < maxHp() / 3) d *= 1.4f;
         if (perk[P_HUNTER] && isBoss(e.type)) d *= 1.2f;
         if (e.shield && e.type != E_MINE) {
@@ -776,8 +814,9 @@ struct Game {
         killBy[e.type]++;
         killMark = 1;
         bool air = !p.ground;
-        if (air) flow = tmin(5.0f, flow + .12f + (p.hooked ? .06f : 0));
+        if (air) addFlow(.12f + (p.hooked ? .06f : 0));
         if (air && perk[P_SCAV]) scavenge();
+        if (air && perk[P_LEECH]) p.hp = tmin(maxHp(), p.hp + 2);
         if (!e.revived && (!e.minion || isBoss(e.type))) {
             if (now - lastKillT < .6f)
                 trick(T_MULTI);
@@ -785,19 +824,20 @@ struct Game {
                 trick(p.hooked ? T_SWINGKILL : T_AIRKILL);
             lastKillT = now;
         }
-        int pts = (int)(k.score * (e.elite ? 2 : 1) * (e.minion ? .3f : 1) *
+        int pts = (int)(k.score * (e.elite ? 2 + 2 * perk[P_BOUNTY] : 1) * (e.minion ? .3f : 1) *
                             (e.revived        ? 0
-                             : isBoss(e.type) ? 1
+                             : isBoss(e.type) ? 1 + perk[P_TROPHY]
                                               : stallPay()) *
                             (ev && perk[P_STORM] ? 1.5f : 1) * mult() * ePay() / 10 +
                         .5f) *
                   10;
         score += pts;
         purse += (int)(pts / mult() * PURSE_K / 10 + .5f) * 10;
+        const float fuel = perk[P_FUEL] ? 12.0f : 7.0f, fire = perk[P_FUEL] ? 1.5f : 1.0f;
         if (e.type == E_CAR) // full of fuel: whatever flies next to it goes too
             for (size_t q = 0; q < en.size(); q++)
-                if (q != i && !en[q].dead && en[q].type != E_CAR && len(delta(center(en[q]), e.pos)) < 7 + EDEF[en[q].type].rad)
-                    damage(q, isBoss(en[q].type) ? en[q].maxHp * .03f : 70 * eHp(), en[q].pos, V(0, 0, 0));
+                if (q != i && !en[q].dead && en[q].type != E_CAR && len(delta(center(en[q]), e.pos)) < fuel + EDEF[en[q].type].rad)
+                    damage(q, isBoss(en[q].type) ? en[q].maxHp * .03f * fire : 70 * eHp() * fire, en[q].pos, V(0, 0, 0));
         if (pts)
             pop(e.elite || k.big ? V(1, .68f, .26f) : V(.99f, .95f, .86f), k.big, "+%d %s%s", pts, e.elite ? "elite " : "",
                 k.name);
@@ -807,6 +847,7 @@ struct Game {
         if (boss) {
             p.shake = 1;
             slowT = 1.6f;
+            if (perk[P_FEAST]) p.hp = maxHp();
             LOG("%.0fs %s down", now, k.name);
             bool twin = false; // the twins pay once, when neither is left
             for (size_t q = 0; q < en.size(); q++) twin = twin || (e.type == E_TWIN && !en[q].dead && en[q].type == E_TWIN);
@@ -899,7 +940,7 @@ struct Game {
         if (up[U_BOUNCE]) arcs(c, (int)i, q * .6f, up[U_BOUNCE]);
         if (en[i].dead) {
             p.vel = p.vel * 1.06f + V(0, 2, 0);
-            flow = tmin(5.0f, flow + .08f);
+            addFlow(.08f);
         } else {
             float in = dot(p.vel, d);
             if (in > 0) p.vel += d * (-in * 1.55f);
@@ -936,7 +977,7 @@ struct Game {
             amt *= .75f;
         }
     }
-    void blast(vec3 at) {
+    void blast(vec3 at, float k = 1) {
         float R = 5.2f + .7f * soft(U_SPLIT);
         boom(at, 1.5f);
         int hit = -1;
@@ -945,7 +986,7 @@ struct Game {
                 float L = tmax(0.0f, len(delta(center(en[i]), at)) - EDEF[en[i].type].rad);
                 if (L < R) {
                     hit = (int)i;
-                    damage(i, dmg() * 6.0f * (1 - .5f * L / R), at, norm(delta(center(en[i]), at)));
+                    damage(i, dmg() * 6.0f * k * (1 - .5f * L / R), at, norm(delta(center(en[i]), at)));
                 }
             }
         if (up[U_BOUNCE]) arcs(at - norm(delta(at, eye())) * .5f, hit, dmg() * 3.0f, up[U_BOUNCE]);
@@ -989,6 +1030,7 @@ struct Game {
         m.v = look() * 30 + p.vel * .6f + cross(right(), look()) * 3.0f;
         m.target = lock;
         m.age = m.puff = 0;
+        m.k = lastK();
         rockets.push_back(m);
         ui(S_ROCKET, .5f, rnd(.95f, 1.05f));
         if (p.missiles <= 0) startReload();
@@ -1043,9 +1085,10 @@ struct Game {
                     }
             if (hit) {
                 vec3 a = at - d * .2f;
+                float hard = m.k;
                 rockets[i] = rockets.back();
                 rockets.pop_back();
-                blast(a);
+                blast(a, hard);
                 continue;
             }
             m.p = canon(m.p + d * L);
@@ -1203,13 +1246,18 @@ struct Game {
             arcs(at - d * .3f, who, amt * .6f, who >= 0 ? up[U_BOUNCE] : 1);
     }
     vec3 spread(float s) { return V(rndGauss(), rndGauss(), rndGauss()) * s; }
+    // Last word: the end of a magazine hits harder. Asked after the round has left it.
+    float lastK() const {
+        int left = p.weapon == W_MISSILE ? p.missiles : p.ammo;
+        return perk[P_LAST] && left < (p.weapon == W_RIFLE ? 5 : 1) ? 3.0f : 1.0f;
+    }
     void shoot() { // rifle: fast, light, forgiving
         p.nextFire += 1 / rate();
         p.ammo--;
         shots++;
         p.kick = 1;
         p.fireFx = 1;
-        hitscan(norm(look() + spread(.0035f)), 230, dmg() * 1.35f, 1);
+        hitscan(norm(look() + spread(.0035f)), 230, dmg() * 1.35f * lastK(), 1);
         ui(S_SHOT, .42f, rnd(.95f, 1.06f));
         if (p.ammo <= 0) startReload();
     }
@@ -1219,7 +1267,7 @@ struct Game {
         shots++;
         p.kick = 1.7f;
         p.fireFx = 1;
-        hitscan(norm(look() + spread(.0012f)), 260, revDmg(), 2);
+        hitscan(norm(look() + spread(.0012f)), 260, revDmg() * lastK(), 2);
         ui(S_SHOT, .60f, rnd(.70f, .76f));
         if (p.ammo <= 0) startReload();
     }
@@ -1232,7 +1280,7 @@ struct Game {
         vec3 f = look(), u = norm(cross(f, V(0.01f, 1, 0.02f))), w = cross(u, f);
         for (int q = 0; q < 9; q++) {
             float a = 2 * PI * (q + rnd()) / 9, r = .075f * sqrtf(rnd(.15f, 1));
-            hitscan(norm(f + (u * cosf(a) + w * sinf(a)) * r), 95, dmg(), 3);
+            hitscan(norm(f + (u * cosf(a) + w * sinf(a)) * r), 95, dmg() * lastK(), 3);
         }
         p.vel += f * -(p.ground ? 3.5f : 11.5f);
         if (f.y < -.45f) {
@@ -1245,7 +1293,7 @@ struct Game {
         if (p.ammo <= 0) startReload();
     }
     float reloadNow() const {
-        return reloadTime() * (p.weapon == W_MISSILE ? 1.7f : p.weapon == W_SHOTGUN ? 1.3f : p.weapon == W_REVOLVER ? .9f : 1);
+        return reloadTime() * (perk[P_QUICK] ? .7f : 1) * (p.weapon == W_MISSILE ? 1.7f : p.weapon == W_SHOTGUN ? 1.3f : p.weapon == W_REVOLVER ? .9f : 1);
     }
     void startReload() {
         if (p.reloadT > 0 || p.weapon == W_SHIELD || (p.weapon != W_MISSILE ? p.ammo >= magSize() : p.missiles >= rack())) return;
@@ -1322,7 +1370,7 @@ struct Game {
     void letGo(bool boost) {
         if (p.hooked && boost) {
             float s = len(p.vel);
-            if (s > 4) p.vel = p.vel * 1.05f;
+            if (s > 4) p.vel = p.vel * (perk[P_CATAPULT] ? 1.15f : 1.05f);
             p.vel.y += 2.2f;
             ui(S_LETGO, .25f);
             if (s > 28) trick(T_SLING);
@@ -1350,9 +1398,15 @@ struct Game {
             chainPts = 0;
             lastTrick = -1;
         }
-        if (t != lastTrick) chain++;
+        if (t != lastTrick && ++chain % 5 == 0 && perk[P_ENCORE]) {
+            p.hp = tmin(maxHp(), p.hp + 5);
+            p.ammo = magSize();
+            p.missiles = rack();
+            p.reloadT = p.lungeCd = 0;
+            ui(S_RELOAD, .35f, 1.3f);
+        }
         chain = tmax(chain, 1);
-        chainT = 3.0f;
+        chainT = perk[P_CHAIN] ? 5.0f : 3.0f;
         lastTrick = t;
         trickShow = t;
         trickT = 1.4f;
@@ -1364,8 +1418,10 @@ struct Game {
         score += pts;
         chainPts += pts;
         trickPts += pts;
+        if (perk[P_SHOW]) purse += (long long)(pts / mult());
+        if (perk[P_SHAVE] && t == T_CLOSE) slowT = tmax(slowT, .8f);
         chainBest = tmax(chainBest, chain);
-        flow = tmin(5.0f, flow + .015f * k);
+        addFlow(.015f * k);
         if (chain >= 2) ui(S_ORB, .12f, 1 + .08f * tmin(chain, 8));
     }
     void endChain() {
@@ -1575,8 +1631,10 @@ struct Game {
             p.dashT = .2f;
             p.invuln = .22f;
             p.ground = false;
+            dashN++;
             ui(S_DASH, .45f);
         }
+        if (perk[P_COMET] && p.dashT > 0) comet();
         if (p.ground) {
             float sp = 9.5f * moveK();
             vec3 h = V(p.vel.x, 0, p.vel.z);
@@ -1598,7 +1656,7 @@ struct Game {
                 p.vel += d * add;
             }
             p.vel.y -= (p.hooked ? 19.0f : 21.0f) * dt;
-            float s = len(p.vel), top = 44 * (1 + .06f * soft(U_MOVE));
+            float s = len(p.vel), top = 44 * (1 + .06f * soft(U_MOVE)) * (perk[P_SWIFT] ? 1.12f : 1);
             if (s > top) p.vel = p.vel * (1 - (1 - top / s) * (1 - expf(-2.2f * dt)));
         }
         if (p.hooked && he < 0) wrapRope();
@@ -1692,6 +1750,7 @@ struct Game {
                     ui(S_LAND, clampf(v / 30, .1f, .6f));
                     p.landDip = tmin(1.0f, v / 26);
                 }
+                if (perk[P_CANNON] && v > 18) cannonball(v);
             }
             p.jumps = 0;
             p.groundT += dt;
@@ -1710,7 +1769,8 @@ struct Game {
             p.groundT = 0;
             p.airT += dt;
             airTotal += dt;
-            if (sp > 9) flow = tmin(5.0f, flow + dt * .055f);
+            if (perk[P_REGROW] && p.hp < maxHp() * .5f) p.hp += dt * 1.2f;
+            if (sp > 9) addFlow(dt * .055f);
         }
         bestFlow = tmax(bestFlow, flow);
         if (p.pos.y < FALL_Y) {
@@ -3217,7 +3277,7 @@ struct Game {
         openSpot(ringPos, ringDir, .75f, 40, 58, 6.5f, ringNext);
     }
     void reward(int pts, const char* what) { // finishing something pays like kills do, and heals a little
-        int v = (int)(pts * ePay() / 10 + .5f) * 10;
+        int v = (int)(pts * (perk[P_COURIER] ? 1.5f : 1) * ePay() / 10 + .5f) * 10;
         score += v;
         purse += (long long)(v * PURSE_K);
         p.hp = tmin(maxHp(), p.hp + maxHp() * .15f);
@@ -3262,7 +3322,7 @@ struct Game {
                 ringN++;
                 spark(ringPos, V(0, 0, 0), 30, V(1, .7f, .3f), 16);
                 ui(S_ORB, .5f, 1 + .07f * ringN);
-                flow = tmin(5.0f, flow + .1f);
+                addFlow(.1f);
                 if (ringN >= RINGS) {
                     reward(1200, "all the rings");
                     return true;
@@ -3276,8 +3336,7 @@ struct Game {
         if (a.kind == A_CHASE) {
             int t = find(thief);
             if (t < 0) {
-                reward(600, "got it back");
-                if (perk[P_THIEF] && run != RUN_PRACTICE && payOnce(16 + level)) addAmber(1);
+                reward(perk[P_THIEF] ? 1800 : 600, "got it back");
                 return true;
             }
             if (actT < a.secs) return false;

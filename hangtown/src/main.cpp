@@ -60,7 +60,7 @@ struct Config {
     RunSave run;
     int dailyDate;
     long long dailyBest; // dailyDate: yyyymmdd of today's city, dailyBest: your best there
-    int perk[P_COUNT], amber, bossSeen;
+    int perk[P_COUNT], crowns, bossSeen;
     u32 runPaid; // the tree, what is left to spend on it, who has ever paid, and what already paid in the saved campaign
 };
 static Config cfg = { 1.0f, 70, 80, 60, 30, 1, 1, 540, 0, {}, {}, 1, 0, 0, 0, {}, {} };
@@ -112,12 +112,12 @@ static void plantTree() {
     if (n >= 4)
         for (int p = P_ENDLESS; p >= 0; p = PERKS[p].parent) cfg.perk[p] = 1;
     for (int s = 0; s < n; s++) {
-        cfg.amber += bossAmber(s) * 2;
+        cfg.crowns += bossCrowns(s) * 2;
         cfg.bossSeen |= 1 << s;
     }
     for (int s = 0; s < SECRETS; s++)
         if (cfg.secrets >> s & 1) {
-            cfg.amber += SECRET_FIRST;
+            cfg.crowns += SECRET_FIRST;
             cfg.bossSeen |= 1 << (REGULAR + s);
         }
 }
@@ -131,9 +131,9 @@ static void loadFrom(const char* p) {
         if (sscanf(l, "%63s %511[^\r\n]", k, v) == 2) {
             if (!strcmp(k, "tree")) {
                 int n = 0, m = 0, q = 0;
-                if (sscanf(v, "%d %d%n", &cfg.amber, &cfg.bossSeen, &n) == 2) {
+                if (sscanf(v, "%d %d%n", &cfg.crowns, &cfg.bossSeen, &n) == 2) {
                     tree = true;
-                    cfg.amber = tmax(cfg.amber, 0);
+                    cfg.crowns = tmax(cfg.crowns, 0);
                     for (int p = 0; p < P_COUNT && sscanf(v + n, "%d%n", &q, &m) == 1; p++, n += m)
                         cfg.perk[p] = tmax(0, tmin(q, PERKS[p].max));
                 }
@@ -206,7 +206,7 @@ static bool saveTo(const char* p) {
     for (int i = 0; i < 8; i++)
         if (cfg.practice[i]) fprintf(f, "practice %d %d\n", i, cfg.practice[i]);
     if (cfg.dailyDate) fprintf(f, "daily %d %lld\n", cfg.dailyDate, cfg.dailyBest);
-    fprintf(f, "tree %d %d", cfg.amber, cfg.bossSeen);
+    fprintf(f, "tree %d %d", cfg.crowns, cfg.bossSeen);
     for (int p = 0; p < P_COUNT; p++) fprintf(f, " %d", cfg.perk[p]);
     fprintf(f, "\n");
     const RunSave& r = cfg.run;
@@ -577,15 +577,15 @@ static void saveRun() { // at a gate: the campaign can be carried on from here
     cfg.runPaid = G.paid;
     saveCfg();
 }
-static void bankAmber() { // written down the moment it drops: whatever happens next, it is yours
-    if (!G.amberNew) return;
+static void bankCrowns() { // written down the moment it drops: whatever happens next, it is yours
+    if (!G.crownsNew) return;
     if (!g_auto) {
-        cfg.amber += G.amberNew;
+        cfg.crowns += G.crownsNew;
         cfg.bossSeen |= G.bossSeen;
         if (savedRun()) cfg.runPaid |= G.paid;
         saveCfg();
     }
-    G.amberNew = 0;
+    G.crownsNew = 0;
 }
 static void endRun() {
     if (savedRun()) {
@@ -2377,22 +2377,59 @@ static int selfTest(int only) {
             int all = 0;
             for (int i = 0; i < P_COUNT; i++) {
                 const PerkDef& d = PERKS[i];
-                ok = ok && d.max >= 1 && d.max <= 3 && d.col >= 0 && d.col < 9 && d.row >= 1 && d.row < 5 &&
-                     d.row == (d.parent < 0 ? 1 : PERKS[d.parent].row + 1);
+                ok = ok && d.max >= 1 && d.max <= 3 && d.branch >= 0 && d.branch < BRANCHES && fabsf(d.turn) <= 30 && d.row >= 1 && d.row <= RINGS_OUT &&
+                     d.row == (d.parent < 0 ? 1 : PERKS[d.parent].row + 1) && (d.parent < 0 || PERKS[d.parent].branch == d.branch) &&
+                     strlen(d.name) <= 12;
                 for (int q = 0; q < d.max; q++) {
                     all += d.cost[q];
                     ok = ok && d.cost[q] > 0;
                 }
-                for (int j = 0; j < i; j++) ok = ok && (d.col != PERKS[j].col || d.row != PERKS[j].row);
             }
             for (int i = 0; i < IC_COUNT; i++)
                 if (strlen(ICONS[i]) != 121) {
                     ok = false;
                     LOG("  icon %d has %d dots", i, (int)strlen(ICONS[i]));
                 }
-            ck(ok, "the tree hangs together: %d things on it, %d amber for all of it", (int)P_COUNT, all);
+            ck(ok, "the tree hangs together: %d things on it, %d crowns for all of it", (int)P_COUNT, all);
+            // at the smallest and at the largest picture: nothing overlaps, and the keys alone reach everything
+            Config keep = cfg;
+            int minGap = 999, lost = 0;
+            static const int PIC[5][2] = { { 480, 270 }, { 640, 360 }, { 960, 540 }, { 420, 236 }, { 512, 384 } };
+            int rw = R.W, rh = R.H, rs = R.scale;
+            R.scale = 1;
+            for (int z = 0; z < 5; z++) {
+                R.W = PIC[z][0];
+                R.H = PIC[z][1];
+                F.clear();
+                g_uiCheck = true;
+                g_sc = SC_TREE;
+                g_at = 0;
+                tree();
+                g_uiCheck = false;
+                std::vector<Spot> all2 = g_spots;
+                for (size_t a = 0; a < all2.size(); a++)
+                    for (size_t b = 0; b < a; b++) {
+                        const Spot &s = all2[a], &q = all2[b];
+                        float gx = tmax(s.x - q.x - q.w, q.x - s.x - s.w), gy = tmax(s.y - q.y - q.h, q.y - s.y - s.h);
+                        minGap = tmin(minGap, (int)floorf(tmax(gx, gy) / UK() + .01f));
+                    }
+                std::vector<int> been(1, P_RIFLE);
+                for (size_t a = 0; a < been.size(); a++)
+                    for (int d = 0; d < 4; d++) {
+                        g_at = been[a];
+                        Page::nav(d == 0 ? -1 : d == 1 ? 1 : 0, d == 2 ? -1 : d == 3 ? 1 : 0);
+                        if (std::find(been.begin(), been.end(), g_at) == been.end()) been.push_back(g_at);
+                    }
+                lost += (int)all2.size() - (int)been.size();
+            }
+            R.W = rw;
+            R.H = rh;
+            R.scale = rs;
+            g_sc = SC_TITLE;
+            cfg = keep;
+            ck(minGap >= 1 && !lost, "the wheel: things on it stay %d dots apart or more, and the keys reach all but %d of them", minGap, lost);
         }
-        { // bosses pay amber, once a campaign, twice as much the first time ever; practice pays nothing
+        { // bosses pay crowns, once a campaign, twice as much the first time ever; practice pays nothing
             Config keep = cfg;
             g_noSave = true;
             cfg = Config();
@@ -2400,7 +2437,7 @@ static int selfTest(int only) {
             g_auto = false;
             auto fell = [&](int lv, int kind, int type) {
                 G.spawnBoss(type);
-                int had = G.amber;
+                int had = G.crowns;
                 for (size_t e = 0; e < G.en.size(); e++)
                     if (G.en[e].type == type && !G.en[e].dead) {
                         G.en[e].warp = 0;
@@ -2409,8 +2446,8 @@ static int selfTest(int only) {
                         G.damage(e, 1e9f, G.en[e].pos, V(1, 0, 0));
                     }
                 (void)lv, (void)kind;
-                bankAmber();
-                return G.amber - had;
+                bankCrowns();
+                return G.crowns - had;
             };
             G.bossSeen = 0;
             G.start(4242, 0, RUN_CAMPAIGN, W_REVOLVER);
@@ -2425,15 +2462,15 @@ static int selfTest(int only) {
             int s = fell(9, 0, E_TWIN), s2 = fell(9, 0, E_TWIN);
             G.start(4242, ENDLESS);
             int e1 = fell(8, 0, E_MOTHER), e2 = fell(8, 0, E_TWIN);
-            ck(a == 2 && !a2 && b == 1 && c == 4 && c2 == 1 && !d && s == 10 && s2 == 3 && e1 == 1 && e2 == 1 &&
-                   cfg.amber == 2 + 1 + 5 + 13 + 2,
-               "bosses drop amber: %d, again %d, next run %d, late %d and %d, practice %d, secret %d then %d, endless %d and %d", a, a2, b,
+            ck(a == 2 && !a2 && b == 1 && c == 6 && c2 == 1 && !d && s == 10 && s2 == 3 && e1 == 1 && e2 == 1 &&
+                   cfg.crowns == 2 + 1 + 7 + 13 + 2,
+               "bosses drop crowns: %d, again %d, next run %d, late %d and %d, practice %d, secret %d then %d, endless %d and %d", a, a2, b,
                c, c2, d, s, s2, e1, e2);
-            // buying: not without the amber, not before what it hangs from
-            cfg.amber = 5;
+            // buying: not without the crowns, not before what it hangs from
+            cfg.crowns = 5;
             bool buy = !buyPerk(P_SHIELD) && buyPerk(P_RIFLE) && !buyPerk(P_RIFLE) && buyPerk(P_SHIELD) && !buyPerk(P_MISSILE) &&
-                       cfg.amber == 1 && cfg.weapons == 7 && !endlessOpen();
-            cfg.amber = 200;
+                       cfg.crowns == 1 && cfg.weapons == 7 && !endlessOpen();
+            cfg.crowns = 999;
             for (int round = 0; round < 12; round++)
                 for (int p = 0; p < P_COUNT; p++)
                     if (perkCan(p)) buyPerk(p);
@@ -2444,7 +2481,7 @@ static int selfTest(int only) {
             bool file = saveTo(tp);
             cfg = Config();
             loadFrom(tp);
-            file = file && !memcmp(was.perk, cfg.perk, sizeof cfg.perk) && cfg.amber == was.amber && cfg.bossSeen == was.bossSeen;
+            file = file && !memcmp(was.perk, cfg.perk, sizeof cfg.perk) && cfg.crowns == was.crowns && cfg.bossSeen == was.bossSeen;
             remove(tp);
             ck(buy && full && file, "the tree sells what hangs from what you own, and the save file keeps it (%d %d %d)", buy, full, file);
             // a save from before the tree
@@ -2455,8 +2492,8 @@ static int selfTest(int only) {
             cfg = Config();
             loadFrom(tp);
             remove(tp);
-            ck(cfg.weapons == 15 && endlessOpen() && cfg.amber == 8 && cfg.bossSeen == 15 && cfg.run.on && cfg.run.weapon == W_MISSILE,
-               "an old save keeps its weapons, endless and its climb, and gets %d amber for the bosses it beat", cfg.amber);
+            ck(cfg.weapons == 15 && endlessOpen() && cfg.crowns == 12 && cfg.bossSeen == 15 && cfg.run.on && cfg.run.weapon == W_MISSILE,
+               "an old save keeps its weapons, endless and its climb, and gets %d crowns for the bosses it beat", cfg.crowns);
             cfg = keep;
         }
         { // what the perks do
@@ -2558,16 +2595,17 @@ static int selfTest(int only) {
             }
             ck(spite && scav && pay[1] > pay[0] * 1.4f && boss[1] > boss[0] * 1.15f,
                "spite, scavenger, storm chaser (%lld for %lld) and giant killer (%.1f for %.1f)", pay[1], pay[0], boss[1], boss[0]);
-            int cut = 0, toll = 0;
-            for (int q = 0; q < 2; q++) {
-                fresh(q ? P_TOLL : P_THIEF, W_REVOLVER, 2);
-                if (q) {
+            int toll = 0, stray = 0;
+            long long cut[2] = {};
+            for (int q = 0; q < 3; q++) {
+                fresh(q == 2 ? P_TOLL : q ? P_THIEF : -1, W_REVOLVER, 2);
+                if (q == 2) {
                     G.bossSeen = ~0;
                     G.spawnBoss(E_GARDENER);
                     G.en.back().warp = 0;
                     for (int i = 0; i < 50 && !G.en.empty() && !G.en.back().dead; i++)
                         G.damage(G.en.size() - 1, 1e9f, G.en.back().pos, V(0, 0, 0));
-                    toll = G.amber;
+                    toll = G.crowns;
                 } else {
                     for (int i = 0; i < 600 && G.thief < 0; i++) G.update(c, 1 / 60.0f);
                     int t = G.find(G.thief);
@@ -2576,10 +2614,161 @@ static int selfTest(int only) {
                         G.damage(t, 1e9f, G.en[t].pos, V(0, 0, 0));
                     }
                     for (int i = 0; i < 3; i++) G.update(c, 1 / 60.0f);
-                    cut = G.amber;
+                    cut[q] = G.purse - LV[2].purse;
+                    stray += G.crowns;
                 }
             }
-            ck(cut == 1 && toll == 2, "the thief drops an amber (%d), a taxed boss one more (%d)", cut, toll);
+            ck(cut[1] > cut[0] * 1.3f && !stray && toll == 3, "a thief pays more to those who know how (%lld for %lld) but has no crowns; a taxed boss drops one more (%d)",
+               cut[1], cut[0], toll);
+            { // the second lot
+                auto foe = [&](int type, float far_) {
+                    G.spawnAt(type, G.p.pos + V(0, 0, -far_), V(0, 0, 0), false);
+                    G.en.back().warp = 0;
+                    return G.en.size() - 1;
+                };
+                auto bite = [&](size_t i, float d) {
+                    float h = G.en[i].hp;
+                    G.damage(i, d, G.en[i].pos, V(0, 0, 0));
+                    return h - G.en[i].hp;
+                };
+                float r[2], m[2], l[2], g[2], rl[2], la[2], fi[2], pi[2], ho[2], gr[2], br[2];
+                for (int q = 0; q < 2; q++) {
+                    fresh(q ? P_WINCH : -1), r[q] = G.reelK();
+                    fresh(q ? P_LONG : -1), l[q] = G.reach();
+                    fresh(q ? P_MAG : -1), m[q] = (float)G.magSize();
+                    fresh(q ? P_MAG : -1, W_SHIELD), g[q] = G.guardK();
+                    fresh(q ? P_QUICK : -1), rl[q] = G.reloadNow();
+                    fresh(q ? P_LAST : -1);
+                    G.p.ammo = 0;
+                    la[q] = G.lastK();
+                    fresh(q ? P_FIRST : -1), fi[q] = bite(foe(E_BELL, 20), 10);
+                    fresh(q ? P_PIERCE : -1);
+                    G.spawnBoss(E_HORNET);
+                    G.en.back().warp = G.en.back().open = 0;
+                    pi[q] = bite(G.en.size() - 1, 10);
+                    fresh(q ? P_HOT : -1);
+                    G.flow = 3.5f;
+                    ho[q] = bite(foe(E_BELL, 20), 10);
+                    fresh(q ? P_GRUDGE : -1);
+                    G.hurt(5, G.p.pos, "a test");
+                    gr[q] = bite(foe(E_BELL, 20), 10);
+                    fresh(q ? P_BRACED : -1);
+                    G.hurt(20, G.p.pos, "a test", true);
+                    br[q] = 100 - G.p.hp;
+                }
+                ck(r[1] > r[0] && l[1] == l[0] + 20 && m[0] == 6 && m[1] == 8 && g[1] > g[0] && rl[1] < rl[0] * .75f && la[0] == 1 && la[1] == 3,
+                   "winch, long line, deep pockets (%.0f rounds), quick hands (%.2f s) and the last word", m[1], rl[1]);
+                ck(fi[1] > fi[0] * 1.4f && pi[1] > pi[0] * 1.4f && ho[1] > ho[0] * 1.1f && gr[1] > gr[0] * 1.2f && br[1] < br[0] * .8f,
+                   "first blood %.1f, can opener %.1f, on fire %.1f, grudge %.1f; braced takes %.0f of %.0f", fi[1], pi[1], ho[1], gr[1], br[1], br[0]);
+                float up_[2], keepF[2], ch[2], top[2], sl[2], out_[2], fast[2];
+                long long show[2], save[2], race[2], troph[2];
+                int far2[2];
+                for (int q = 0; q < 2; q++) {
+                    fresh(q ? P_TAIL : -1), G.addFlow(1), up_[q] = G.flow;
+                    fresh(q ? P_CLING : -1);
+                    G.flow = 3;
+                    G.hurt(5, G.p.pos, "a test");
+                    keepF[q] = G.flow;
+                    fresh(q ? P_CHAIN : -1), G.trick(T_WALL), ch[q] = G.chainT;
+                    fresh(q ? P_HIGH : -1), G.addFlow(50), top[q] = G.mult();
+                    fresh(q ? P_SHAVE : -1), G.trick(T_CLOSE), sl[q] = G.slowT;
+                    fresh(q ? P_SHOW : -1), G.trick(T_CLOSE), show[q] = G.purse;
+                    fresh(q ? P_INTEREST : -1);
+                    G.purse = 10000;
+                    G.finish();
+                    save[q] = G.purse - G.bonus;
+                    fresh(q ? P_COURIER : -1), G.reward(1000, "a test"), race[q] = G.purse;
+                    fresh(q ? P_TROPHY : -1);
+                    G.spawnBoss(E_MOTHER);
+                    G.en.back().warp = 0;
+                    G.damage(G.en.size() - 1, 1e9f, G.en.back().pos, V(0, 0, 0));
+                    troph[q] = G.purse;
+                    fresh(q ? P_FUEL : -1);
+                    size_t bell = foe(E_BELL, 10);
+                    size_t car = G.en.size();
+                    G.spawnAt(E_CAR, G.p.pos, V(0, 0, 0), true);
+                    G.en[car].warp = 0;
+                    G.damage(car, 1e9f, G.en[car].pos, V(0, 0, 0));
+                    far2[q] = G.en[bell].hp < G.en[bell].maxHp;
+                    fresh(q ? P_CATAPULT : -1);
+                    G.p.hooked = true;
+                    G.p.vel = V(20, 0, 0);
+                    G.letGo(true);
+                    out_[q] = G.p.vel.x;
+                    fresh(q ? P_SWIFT : -1);
+                    G.p.vel = V(0, -90, 0);
+                    for (int i = 0; i < 20; i++) G.update(c, 1 / 60.0f);
+                    fast[q] = len(G.p.vel);
+                }
+                ck(up_[1] > up_[0] * 1.3f && keepF[1] > keepF[0] && ch[1] == 5 && top[0] == 6 && top[1] == 8 && !sl[0] && sl[1] > .5f && show[1] > show[0],
+                   "tailwind, stubborn, long memory, no ceiling (x%.0f), close shave, showoff (+%lld)", top[1], show[1] - show[0]);
+                ck(save[1] == 11000 && save[0] == 10000 && race[1] > race[0] * 1.4f && troph[1] > troph[0] * 1.9f && !far2[0] && far2[1] &&
+                       out_[1] > out_[0] * 1.05f && fast[1] > fast[0],
+                   "interest, courier, trophies (%lld for %lld), fuel, catapult (%.1f for %.1f m/s), slipstream", troph[1], troph[0], out_[1], out_[0]);
+                fresh(P_LEECH);
+                G.p.hp = 50;
+                G.damage(foe(E_GNAT, 8), 1e6f, G.p.pos, V(0, 0, 0));
+                bool leech = G.p.hp == 52;
+                fresh(P_FEAST);
+                G.p.hp = 9;
+                G.spawnBoss(E_MOTHER);
+                G.en.back().warp = 0;
+                G.damage(G.en.size() - 1, 1e9f, G.en.back().pos, V(0, 0, 0));
+                bool more = G.p.hp == G.maxHp();
+                fresh(P_ENCORE);
+                G.p.hp = 50;
+                G.p.ammo = 0;
+                for (int i = 0; i < 5; i++) {
+                    more = more && G.p.hp == 50 && !G.p.ammo;
+                    G.trick(i & 1 ? T_WALL : T_SLING);
+                }
+                more = more && G.p.hp == 55 && G.p.ammo == G.magSize();
+                fresh(P_ZONE);
+                G.flow = 5;
+                G.hurt(20, G.p.pos, "a test");
+                more = more && fabsf(G.p.hp - 85) < .1f;
+                fresh(P_RUSH);
+                float calm = G.moveK();
+                G.p.hp = 20;
+                more = more && G.moveK() > calm * 1.19f;
+                fresh(P_GIFT);
+                G.perk[P_GIFT2] = 1;
+                G.finish();
+                int got2 = 0;
+                for (int u = 0; u < U_COUNT; u++) got2 += G.up[u];
+                more = more && got2 == 2 && G.gift >= 0 && G.gift2 >= 0;
+                long long el[2];
+                for (int q = 0; q < 2; q++) {
+                    fresh(q ? P_BOUNTY : -1);
+                    size_t b = foe(E_BELL, 20);
+                    G.en[b].elite = true;
+                    G.damage(b, 1e6f, G.en[b].pos, V(0, 0, 0));
+                    el[q] = G.purse;
+                }
+                ck(more && el[1] > el[0] * 1.9f, "feast, encore, untouchable, adrenaline, two gifts (%d) and bounties (%lld for %lld)", got2, el[1], el[0]);
+                fresh(P_REGROW);
+                G.p.hp = 20;
+                for (int i = 0; i < 40; i++) G.update(c, 1 / 60.0f);
+                bool grow = G.p.hp > 20.5f && G.p.hp < 21.5f;
+                fresh(P_COMET);
+                size_t e = foe(E_BELL, 3);
+                G.up[U_DASH] = 1;
+                Cmd d = {};
+                d.yaw = G.p.yaw = 0;
+                d.dash = true;
+                float h = G.en[e].hp;
+                for (int i = 0; i < 8; i++) G.update(d, 1 / 60.0f);
+                float once = (h - G.en[e].hp) / G.dmg();
+                fresh(P_CANNON);
+                G.p.pos = G.land.start + V(0, 1.5f, 0);
+                G.p.vel = V(0, -30, 0);
+                e = foe(E_BELL, 6);
+                h = G.en[e].hp;
+                for (int i = 0; i < 12; i++) G.update(c, 1 / 60.0f);
+                bool ball = G.en[e].hp < h;
+                ck(leech && grow && once > 6.5f && once < 7.5f && ball, "bloodthirst, regrowth, comet (one hit of %.1f a dash) and cannonball (%d %d %d)", once, leech,
+                   grow, ball);
+            }
             memset(G.perk, 0, sizeof G.perk);
             G.bossSeen = 0;
         }
@@ -2795,13 +2984,13 @@ static int selfTest(int only) {
                         G.deadT = 0;
                         g_page = sc < 4 ? sc & 1 : 0;
                         g_at = -1;
-                        G.gift = sc == 11 ? U_SPLIT : -1;
-                        G.amber = sc & 1 ? 88 : 0;
+                        G.gift = G.gift2 = sc == 11 ? U_SPLIT : -1;
+                        G.crowns = sc & 1 ? 88 : 0;
                         for (int q = 0; q < U_COUNT; q++) G.up[q] = sc == 7 ? UPS[q].max - 1 : sc == 8 ? UPS[q].max : 0;
                         if (sc >= 17) {
                             Config keep = cfg;
                             bool all = sc != 18;
-                            cfg.amber = all ? 188 : 1;
+                            cfg.crowns = all ? 288 : 1;
                             for (int q = 0; q < P_COUNT; q++) cfg.perk[q] = all && sc != 24 ? PERKS[q].max : 0;
                             syncUnlocks();
                             cfg.beat = all ? 31 : 0;
@@ -2822,8 +3011,8 @@ static int selfTest(int only) {
                                     F.clear();
                                     pick();
                                 }
-                            } else if (sc >= 23) { // the tree: everything, nothing but amber, nothing at all
-                                if (sc == 25) memset(cfg.perk, 0, sizeof cfg.perk), cfg.amber = 0;
+                            } else if (sc >= 23) { // the tree: everything, nothing but crowns, nothing at all
+                                if (sc == 25) memset(cfg.perk, 0, sizeof cfg.perk), cfg.crowns = 0;
                                 g_sc = SC_TREE;
                                 for (int q = 0; q < P_COUNT; q++) {
                                     g_at = q;
@@ -3331,10 +3520,10 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
     }
     if (arg("--some")) {// a save a few evenings old, for looking at the menus
         g_noSave = true;
-        static const int HAVE[8] = { P_RIFLE, P_SHIELD, P_JUMP, P_SKIN, P_PURSE, P_SCAV, P_DASH, P_ENDLESS };
+        static const int HAVE[8] = { P_RIFLE, P_SHIELD, P_JUMP, P_SKIN, P_PURSE, P_TAIL, P_DASH, P_CHAIN };
         for (int p : HAVE) cfg.perk[p] = 1;
         cfg.perk[P_SKIN] = 2;
-        cfg.amber = 4;
+        cfg.crowns = 4;
         syncUnlocks();
         cfg.beat = 1;
         cfg.found = 1;
@@ -3521,7 +3710,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR, int) {
             G.update(c, dt * G.slowK());
             G.slowT = tmax(0.0f, G.slowT - dt);
             recordGhost();
-            bankAmber();
+            bankCrowns();
             if (G.dead && !was) {
                 if (!autop) {
                     record();
