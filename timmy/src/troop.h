@@ -18,7 +18,7 @@ static void scowl(float x, float y, float gap, float w, float h, Col c) { for (i
 static void ape(float y, float r, int fur, int mask, float ear) {
     const Col f = K(fur), m = K(mask), m1 = dark(m, 0.16f); if (ear > 0) for (int i = -1; i <= 1; i += 2) { card(i * r * 1.02f, y - r * 0.05f, r * ear, r * ear, f); ell(i * r * 1.04f, y - r * 0.05f, r * ear * 0.5f, r * ear * 0.5f, m1, m1); }
     card(0, y, r, r * 0.96f, f); for (int i = -1; i <= 1; i += 2) ell(i * r * 0.32f, y - r * 0.02f, r * 0.40f, r * 0.38f, m, m); ell(0, y + r * 0.42f, r * 0.58f, r * 0.42f, m, m1);
-    scowl(0, y + r * 0.02f, r * 0.33f, r * 0.23f, r * 0.115f, INK); line(-r * 0.22f, y + r * 0.58f, r * 0.22f, y + r * 0.58f, r * 0.10f, dark(m, 0.65f));
+    if (shareware()) for (int i = -1; i <= 1; i += 2) bead(i * r * 0.34f, y + r * 0.02f, r * 0.28f, i * -0.32f, f, rgb(0xFFFFFF)); else scowl(0, y + r * 0.02f, r * 0.33f, r * 0.23f, r * 0.115f, INK); line(-r * 0.22f, y + r * 0.58f, r * 0.22f, y + r * 0.58f, r * 0.10f, dark(m, 0.65f));
 }
 static void lid(float x, float y, float r, int side, Col c) { ell(x - side * r * 0.1f, y - r * 0.72f, r * 1.05f, r * 0.62f, c, dark(c, 0.12f), 0, 0, side * -0.42f); }  // a heavy lid over a big eye: a stare, not a surprise
 static void coat(float w, Col c) { trap(0, 11, w, 8, 0.62f, light(c, 0.06f), dark(c, 0.26f), 0, OW); }
@@ -49,7 +49,7 @@ static void drawHero(int hk, int lv, bool shop, float ang, float kick, float tim
         auto cand = [&](float x, float y, float h, float w) { glow(x, y - h, 26, rgb(0xF0B048, 0.7f)); plank(x, y - h / 2, w, h / 2, bone, 1); flame(x, y - h - 6, w * 1.7f, time + x); }; if (lv >= 7) cand(-15, 17, lv >= 10 ? 26.f : 18.f, 3.6f); cand(15, 17, lv >= 5 ? 26.f : 20.f, lv >= 5 ? 5.f : 4.2f); card(12.5f, 9, 3.4f, 3.4f, K(0xA88C68)); } break;
     case H_PENNY: {
         const float s = lv >= 9 ? 12.f : lv >= 7 ? 11.f : lv >= 2 ? 10.f : 8.5f; coat(13, K(0x5C4888)); ape(1, 10.8f, 0x54392C, 0xF4DCB0, 0.36f); if (lv >= 4) ring(3.6f, 1.2f, 4.2f, 1.6f, gild, 4, 0, 0.8f); const Col h = K(0x382C48); plank(0, -8, 14.5f, 2.6f, h, 2); plank(0, -17, 9.4f, 8, h, 1.5f); plank(0, -11.6f, 9.6f, 2.2f, lv >= 5 ? gild : K(0xC03028), 0.5f);
-        tri(14, 10 - s, s * 0.62f, s * 0.5f, K(0xD8A860), K(0x9C6C34), 0, OW, PI); card(14, 11, s * 0.95f, s * 0.9f, K(0xD0A058)); text(14, 11 - s * 0.55f, "$", s * 1.05f, K(0x7C1C18), 0, 1.7f); if (kick > 0) gold(14, -4 - kick * 10, 4.6f); if (lv >= 10) for (int i = 0; i < 4; i++) { const float an = time * 1.6f + i * TAU / 4; gold(cosf(an) * 27, sinf(an) * 25, 4); } } break;
+        tri(14, 10 - s, s * 0.62f, s * 0.5f, K(0xD8A860), K(0x9C6C34), 0, OW, PI); card(14, 11, s * 0.95f, s * 0.9f, K(0xD0A058)); textInk(14, 11 - s * 0.55f, "$", s * 1.05f, K(0x7C1C18), 0, 1.7f); if (kick > 0) gold(14, -4 - kick * 10, 4.6f); if (lv >= 10) for (int i = 0; i < 4; i++) { const float an = time * 1.6f + i * TAU / 4; gold(cosf(an) * 27, sinf(an) * 25, 4); } } break;
     case H_AXE:
         pose(shop, ang, 0.72f, [&] { const float s = lv >= 8 ? 31.f : lv >= 2 ? 29.f : 26.f; if (lv >= 7) { { Push a(at(-5, 0, -0.62f - kick * 0.7f)); axe(s * 0.8f, true, lv >= 10); } Push b(at(5, 0, 0.62f + kick * 0.7f)); axe(s * 0.8f, true, lv >= 10); } else { Push a(at(0, 0, kick * 0.9f)); axe(s, lv >= 5, false); } },
             [&] { trap(0, 11, 17, 9, 0.62f, K(0xD86C28), K(0x8C3C14), 0, OW); const Col h = K(0x2C2630); tri(0, -12, 8, 8, light(h, 0.08f), h, 0, OW); card(0, 0, 12.5f, 12.5f, h); tri(0, -10, 6.6f, 6.6f, light(h, 0.08f), light(h, 0.04f)); scowl(0, 0.5f, 4.6f, 3.4f, 1.6f, lv >= 4 ? rgb(0xFF7030) : rgb(0xFFD080)); if (lv >= 9) skull(0, 14, 5.4f); });
@@ -106,7 +106,7 @@ static void drawTower(int type, int a, int b, float ang, float kick, float time,
     case T_SNIPER: {  // a baboon in a green hood behind a very long gun
         const Col m = a >= 4 ? gild : a >= 2 ? K(0x90B0E0) : iron, g = K(0x70AC50); const float L = a >= 3 ? 39.f : a >= 1 ? 35.f : 30.f;
         pose(inShop, ang, 0.78f, [&] { Push q(at(0, kick * 5)); for (int i = 0; i < (b >= 4 ? 2 : 1); i++) { const float x = b >= 4 ? (i ? 3.2f : -3.2f) : 0; rod(x, -10, x, -L, a >= 3 ? 5.f : 4.f, m); if (a >= 3) plank(x, -L, 3.8f, 3.6f, m, 0.8f); } plank(0, -8, 4, 8, wood, 1.5f); plank(b >= 1 ? 6.4f : 5.2f, -15, b >= 1 ? 4.f : 2.6f, 5.4f, K(0x2C3040), 1.5f); if (b >= 1) ell(6.4f, -18, 2.6f, 2.4f, rgb(0xC0FFB0), rgb(0x30C860)); if (b >= 2) plank(-6, -11, 3, 4.4f, gild, 0.8f); card(0, -13, 3.6f, 3.6f, K(0xB07C60)); },
-            [&] { coat(13, g); card(0, -2, 13.5f, 13, g); ell(0, 0.5f, 9, 9, K(0xB8A070), K(0x8C7448)); ell(0, 5, 5.6f, 7.4f, K(0xD09880), K(0xA06C58), 0, 1); scowl(0, -0.6f, 4.6f, 2.8f, 1.4f, INK); for (int i = -1; i <= 1; i += 2) ell(i * 1.7f, 9, 1.1f, 0.9f, INK, INK); if (b >= 3) { gold(-10, 13, 5.6f); text(-10, 9.8f, "$", 6.4f, K(0x7C3C10), 0, 1.6f); } });
+            [&] { coat(13, g); card(0, -2, 13.5f, 13, g); ell(0, 0.5f, 9, 9, K(0xB8A070), K(0x8C7448)); ell(0, 5, 5.6f, 7.4f, K(0xD09880), K(0xA06C58), 0, 1); scowl(0, -0.6f, 4.6f, 2.8f, 1.4f, INK); for (int i = -1; i <= 1; i += 2) ell(i * 1.7f, 9, 1.1f, 0.9f, INK, INK); if (b >= 3) { gold(-10, 13, 5.6f); textInk(-10, 9.8f, "$", 6.4f, K(0x7C3C10), 0, 1.6f); } });
     } break;
     case T_BOAT: {  // a gunboat with a hooded man at the back
         ring(0, 3, 24 + sinf(time * 2) * 1.2f, 1.8f, K(0xD8F4FF, 0.45f)); Push p(at(0, sinf(time * 2.2f + orb), rot)); const Col h = K(a >= 4 ? 0x2C5CA0 : b >= 4 ? 0x4C586C : 0xC83C2C), d = K(0xE8C890), gun = K(0x6C7890); const int side = b >= 4 ? 3 : b >= 3 ? 2 : b >= 2 ? 1 : 0;
@@ -140,7 +140,7 @@ static void drawTower(int type, int a, int b, float ang, float kick, float time,
     } break;
     case T_FRUIT: {  // a stall that sells one thing: money
         const Col aw = K(a >= 4 ? 0xD89C28 : a >= 3 ? 0x2C7444 : 0x7C2C3C), aw2 = K(0x342C40); for (int i = -1; i <= 1; i += 2) rod(i * 15.f, -8, i * 15.f, 14, 3.4f, wood); plank(0, 12, 18, 7, wood, 1.5f); if (b >= 3) { plank(0, 12, 8, 6.4f, iron, 1); ring(0, 12, 3.4f, 1.8f, gild); }
-        const int n = tmin(a, 4) + 1; for (int i = 0; i < n; i++) { const float x = (i - (n - 1) * 0.5f) * (n > 3 ? 6.f : 8.f); gold(x, 5.f - (i & 1) * 2.f, n > 1 ? 6.2f : 8.f); } if (n == 1) text(0, 0.2f, "$", 9.6f, K(0x8C4C10), 0, 2.f);
+        const int n = tmin(a, 4) + 1; for (int i = 0; i < n; i++) { const float x = (i - (n - 1) * 0.5f) * (n > 3 ? 6.f : 8.f); gold(x, 5.f - (i & 1) * 2.f, n > 1 ? 6.2f : 8.f); } if (n == 1) textInk(0, 0.2f, "$", 9.6f, K(0x8C4C10), 0, 2.f);
         for (int i = 0; i < 5; i++) { const Col c = i & 1 ? aw2 : aw; const float x = -15.6f + i * 7.8f; ell(x, -8.4f, 4, 3.6f, c, dark(c, 0.2f), 0, OW); trap(x * 0.94f, -16, 4.3f, 7.6f, 0.86f, light(c, 0.05f), dark(c, 0.1f), 0, OW, x * -0.006f); }
         if (b >= 1) { plank(-15, 13, 5, 6, K(0x9C2424), 1); box(-15, 9.6f, 2.8f, 0.9f, 0.4f, INK, INK); } if (b >= 2) put(S_HEART, 0, 15, 10, b >= 4 ? 8.4f : 6.4f, b >= 4 ? 8.f : 6.f, K(0xF04048), K(0xB02030), OW);
     } break;

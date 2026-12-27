@@ -13,9 +13,14 @@ static Col g_cut = rgb(0x24141C);  // the cut edge of the sheet the next hole go
 static void slit(float x, float y, float w, float h, float rot = 0, Col lamp = LAMP) { const float e = tmin(w, h) * 0.45f; ell(x, y, w + e, h + e, g_cut, g_cut, 0, 0, rot); ell(x + e * 0.35f, y + e * 0.45f, w, h, lamp, dark(lamp, 0.18f), 0, 0, rot); }
 static void pin(float x, float y, float r) { ell(x, y, r, r, rgb(0xD8B470), rgb(0x7C5424), M_METAL, r * 0.4f); }  // a brass paper fastener
 
+// The Shareware eye: a white ball with a black one stuck on it, under half a ball of skin for a lid. It looks where it was told to and thinks nothing.
+static void bead(float x, float y, float r, float rot, Col skin, Col white) {
+    ell(x, y, r, r, white, white, M_PLASTIC, r * 0.10f); ell(x + g_lookX * r * 0.25f, y + r * 0.30f, r * 0.46f, r * 0.50f, rgb(0x08080C), rgb(0x08080C), M_PLASTIC); ell(x, y - r * 0.62f, r * 1.12f, r * 0.62f, dark(skin, 0.10f), dark(skin, 0.10f), M_PLASTIC, 0, rot);
+}
 // r: size, pup: pupil, tilt: above 0 stern, below 0 weary, shut: 0 wide open, 1 nearly closed. The hole sits in a shaded hollow, so it reads from far away.
 static void cEye(float x, float y, float r, float pup, float tilt, float shut, Col skin, float time, Col lamp = LAMP, Col iris = 0) {
     // An ember deep in a dark socket. No white and no pupil: with those, every beast looked like a surprised fish.
+    if (shareware()) { bead(x, y, r * 0.86f, x > 0 ? -tilt * 0.75f : tilt * 0.75f, skin, iris ? light(iris, 0.6f) : lamp == LAMP ? rgb(0xFFFFFF) : lamp); return; }
     const float rot = x > 0 ? -tilt * 0.75f : x < 0 ? tilt * 0.75f : 0; const Col li = iris ? light(iris, 0.25f) : lamp; const float h = r * (0.27f - 0.13f * shut); ell(x, y, r * 1.02f, h * 2.5f, dark(skin, 0.80f), dark(skin, 0.86f), 0, 0, rot);
     if (fmodf(time + g_blink * 3.7f, 5.3f) < 0.12f) return; glow(x, y, r * 1.3f, fade(li, 0.35f)); ell(x, y + h * 0.3f, r * 0.70f, h, li, dark(li, 0.25f), 0, 0, rot); (void)pup;
 }

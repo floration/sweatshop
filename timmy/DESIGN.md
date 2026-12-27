@@ -479,7 +479,27 @@ On the title and between rounds you can hear the crank. A brush across a page do
 
 ## Look
 
-A paper lightbox (theme 10 of the ten below, picked in December 2026): stacked sheets of cut paper with a lamp behind them.
+### Shareware (theme 11, on trial since December 26, 2026)
+
+Asked for as "a nubbys number factory art style": the ray traced pictures of a late 1990s home computer. Only the general
+style is taken, nothing is copied from that game. Rules, names, sounds and shapes are the same as before.
+
+- **Every flat shape stands for a solid.** `solidN()` in `shaders/themes3.glsl` turns a circle into a ball, a triangle into a
+  cone, a long box into a pipe and everything else into a bevelled block. One hard lamp, one white highlight, plain Phong.
+- **Lilac pipes with yellow lamps** frame the map, the road and the menus. Text sits on dark screens inside thick bevels.
+- **The road is dark rough rock**, the opposite of the paper look, so the glossy balloons are the brightest thing on it. Black
+  balloons get a lit edge. The ground is bumpy hills; rust is held down to brown, or orange balloons and blasts drown in it.
+- **Ink turns bright by itself.** `screenInk()` in render.h maps dark ink to its bright cousin, so every screen still says
+  what it said. Text on something light (keycaps, coins) uses `textInk()` and stays dark.
+- **The font, "Toner"**, is drawn for this look: a round marker hand with real lowercase.
+- Ordered dithering to 15 levels per channel over the finished picture (`post.frag`).
+- Small balloons still have no eyes. Beasts and apes have plain white beads with a heavy lid.
+
+Back to paper: `g_theme = 10` in `src/font.h`. Everything below describes that look, and the model rules hold for both.
+
+### Paper Lightbox (theme 10)
+
+Picked from the ten below in December 2026: stacked sheets of cut paper with a lamp behind them.
 
 - Every shape is a signed distance field. The paper shader turns its light into three flat sheets, and only edges throw shadows.
   Paper doesn't shine: round things are brightest in the middle, because the lamp is inside.
@@ -532,7 +552,7 @@ told what they do was the smallest thing on them. The rules since then:
 
 ### The ten candidate looks
 
-Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in render.h, now 10). The tests
+Drawn by `shaders/themes.glsl` and `themes2.glsl`, chosen when the pipeline is made (`g_theme` in font.h). The tests
 `theme1` to `theme10` still render the same moment in each, and `theme0` the old clay and iron one. Rules never change with the look.
 
 1. Woodcut: black engraving lines on aged paper, tinted by hand.

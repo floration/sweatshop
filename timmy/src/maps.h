@@ -1,7 +1,7 @@
 #pragma once
 // Included by art.h: the eighteen stages. Each one is a stack of cut sheets, with the road glued on top and the pop-up scenery from stage.h standing on it.
 static void sheet(float x, float y, float rx, float ry, Col c, int mat, float rot = 0) {  // one more layer of card, lying on the last one
-    if (mat == M_DIRT) mat = M_ROCK;  /* loose earth would be drawn as road */ ell(x + 3, y + 7, rx, ry, rgb(0x0C0410, 0.42f), rgb(0x0C0410, 0.42f), 0, 0, rot).soft = 9; ell(x, y, rx, ry, dark(c, 0.35f), dark(c, 0.35f), 0, 0, rot); ell(x, y - 2, rx - 1, ry - 2, c, dark(c, 0.14f), mat, 0, rot);
+    if (shareware() && mat != M_GRASS) return;  /* the bumps do this job */ if (mat == M_DIRT) mat = M_ROCK;  /* loose earth would be drawn as road */ ell(x + 3, y + 7, rx, ry, rgb(0x0C0410, 0.42f), rgb(0x0C0410, 0.42f), 0, 0, rot).soft = 9; ell(x, y, rx, ry, dark(c, 0.35f), dark(c, 0.35f), 0, 0, rot); ell(x, y - 2, rx - 1, ry - 2, c, dark(c, 0.14f), mat, 0, rot);
 }
 static void sheets(int n, float rx, float ry, Col c, int mat, float sd = 0) { if (g_thumb) return; for (int i = 0; i < n; i++) sheet(60 + fmodf(i * 331.3f + sd, 880), 60 + fmodf(i * 187.7f + sd, 600), rx * (0.8f + 0.12f * (i % 4)), ry * (0.8f + 0.10f * (i % 5)), i & 1 ? c : light(c, 0.05f), mat, 0.12f * (i % 5 - 2)); }
 static void ears(float x, float y, Col stalk, Col ear, int n = 4, float s = 1) { for (int k = 0; k < n; k++) { const float o = (k - (n - 1) * 0.5f) * 5 * s; line(x + o, y + 6 * s, x + o * 1.4f, y - 7 * s, 1.5f, stalk); for (int j = 0; j < 2; j++) for (int i = -1; i <= 1; i += 2) leafCut(x + o * 1.42f + i * 1.7f * s, y - (8 + j * 4) * s, 1.5f * s, 3.2f * s, i * 0.5f, ear, 0.6f); } }
@@ -13,7 +13,7 @@ static void meadow(int i, float x, float y, Col g) { if (i % 3 == 0) tuft(x, y, 
 static void drawMapGround(float time) {
     const MapDef& m = MD[G.map]; auto full = [&](int mat, int a, int b, float ex = 0) { box(500, 360, 500, 360, 0, K(a), K(b), mat).ex = ex; }; auto& s = m.solid; g_mapT = time;
     switch (G.map) {
-    case 0: full(M_GRASS, 0x4C6C34, 0x647C40); sheets(6, 130, 70, K(0x587838), M_GRASS); scatter(46, 36, [](int i, float x, float y) { if (i % 11 == 1) { shadow(x + 2, y + 4, 9, 6); skull(x, y, 7); } else if (i % 7 == 2) bones(x, y, 7, i * 1.3f); else if (i % 3 == 1) { toadstool(x, y, 5, 0xE04838); toadstool(x + 7, y + 3, 3.6f, 0xE04838); } else meadow(i, x, y, K(0x90B050)); });
+    case 0: if (shareware()) full(M_SAND, 0x5C3218, 0x74481C); else { full(M_GRASS, 0x4C6C34, 0x647C40); sheets(6, 130, 70, K(0x587838), M_GRASS); } scatter(46, 36, [](int i, float x, float y) { if (i % 11 == 1) { shadow(x + 2, y + 4, 9, 6); skull(x, y, 7); } else if (i % 7 == 2) bones(x, y, 7, i * 1.3f); else if (i % 3 == 1) { toadstool(x, y, 5, 0xE04838); toadstool(x + 7, y + 3, 3.6f, 0xE04838); } else meadow(i, x, y, K(0x90B050)); });
         road(K(0x5C4630), K(0x9C7C54), K(0xB49468), M_DIRT); pool(m.water, K(0x8C7C5C), 7, K(0x20485C), K(0x387080)); lily(196, 214, 10, true); lily(228, 246, 7, false); lily(556, 390, 9, true); lily(580, 360, 6, false);
         if (!g_thumb) { fern(0, 0, 0.8f); fern(1000, 0, 2.4f); fern(0, 720, -0.8f); fern(1000, 720, -2.4f); }
         hut(s[0], 0x6C84A8); { Blob h = s[1]; h.x -= 6; h.a -= 6; hut(h, 0xB85C40); } logs(s[2]); tree(930, 610, 32); tree(60, 480, 25, 0x3C9438); break;

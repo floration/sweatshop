@@ -9,6 +9,7 @@ static const float OW = 1.5f;  // outline width at normal size
 static float g_vivid = 0.45f;
 struct Vivid { float old; Vivid(float v) { old = g_vivid; g_vivid = v; } ~Vivid() { g_vivid = old; } };
 static Col K(int h, float a = 1) {
+    if (shareware()) return rgb(h, a);  // plastic doesn't fade
     float r = (float)(h >> 16 & 255), g = (float)(h >> 8 & 255), b = (float)(h & 255), l = r * 0.3f + g * 0.59f + b * 0.11f, s = lerpf(0.52f, 0.92f, g_vivid), v = lerpf(0.70f, 0.94f, g_vivid);
     r = lerpf(l, r, s) * v; g = lerpf(l, g, s) * v * lerpf(0.94f, 1, g_vivid); b = lerpf(l, b, s) * v * lerpf(0.88f, 1, g_vivid); auto c = [](float x) { return (int)tclamp(x, 0.f, 255.f); }; return rgb(c(r) << 16 | c(g) << 8 | c(b), a);
 }

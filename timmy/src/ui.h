@@ -115,7 +115,7 @@ static bool heroCard(int k, float x, float y, float w, float h, bool pick) {
 }
 static void openChooser() { g_choose = true; g_place = g_sel = -1; IN.key[(int)TD[T_HERO].key] = false; IN.key[VK_ESCAPE] = false; snd(SFX_CLICK); }
 static void screenChoose() {
-    box(640, 360, 640, 360, 0, rgb(0x05040A, 0.80f), rgb(0x05040A, 0.80f)); text(640, 14, "Pick your hero", 28, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 52, "One for this whole game. Once placed, there is no changing your mind.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
+    box(640, 360, 640, 360, 0, rgb(0x05040A, 0.80f), rgb(0x05040A, 0.80f)); text(640, 9, "Pick your hero", 28, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 52, "One for this whole game. Once placed, there is no changing your mind.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
     for (int k = 0; k < NHERO; k++) if (heroCard(k, 52 + (k % 3) * 396.f, 82 + (k / 3) * 306.f, 384, 292, true)) { g_heroPick = k; saveSettings(); g_choose = false; g_place = T_HERO; g_dragging = false; IN.up = false; return; }
     if (button(1112, 16, 124, 38, "Not yet", C_RED, 13) || IN.rclick || IN.key[VK_ESCAPE] || IN.key[(int)TD[T_HERO].key]) { g_choose = false; IN.rclick = false; }
 }
@@ -155,8 +155,17 @@ static void announce(float dt) {
 }
 
 // ---------------------------------------------------------------- title, map picker, handbook
+static void plumbing() {  // Shareware: pipes with rounded elbows down both sides of the screen, a yellow lamp wherever two meet
+    static const float run[4][5][2] = {{{-20, 96}, {30, 96}, {30, 420}, {-20, 420}, {-20, 420}}, {{-20, 560}, {44, 560}, {44, 740}, {44, 740}, {44, 740}}, {{1300, 60}, {1252, 60}, {1252, 330}, {1300, 330}, {1300, 330}}, {{1300, 480}, {1238, 480}, {1238, 740}, {1238, 740}, {1238, 740}}};
+    for (int r = 0; r < 4; r++) { const float w = r & 1 ? 26.f : 15.f; const Col c = rgb(PIPE); for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 4; i++) line(run[r][i][0], run[r][i][1], run[r][i + 1][0], run[r][i + 1][1], pass ? w : w + 4, pass ? c : rgb(0x140C20), 0);
+        for (int i = 1; i < 3; i++) { const float x = run[r][i][0], y = run[r][i][1]; if (y > 730 || x < 0 || x > 1280) continue; glow(x, y, w * 2, rgb(0xFFE040, 0.6f)); ell(x, y, w * 0.72f, w * 0.72f, rgb(0xFFE020), rgb(0xFFE020), 0, 1.6f); } }
+}
 static void bgJungle() {
     // a paper theater at night: one lamp far behind, and in front of it sheet after sheet of cut-out town and forest, each darker than the last
+    if (shareware()) {  // a sky, two hills and a graveyard, rendered overnight
+        box(640, 360, 640, 360, 0, 0xFF000000, 0xFF000000, M_SLAB); ell(1000, 960, 900, 470, rgb(0x94400C), rgb(0xB8681C), M_SAND, 2); ell(260, 990, 900, 440, rgb(0x2C8424), rgb(0x58B030), M_GRASS, 2);
+        for (int i = 0; i < 9; i++) { static const float q[9][3] = {{700, 560, 17}, {770, 552, 19}, {1065, 520, 20}, {1130, 532, 18}, {1205, 545, 22}, {40, 600, 20}, {120, 585, 24}, {210, 566, 18}, {560, 588, 17}}; gravestone(q[i][0], q[i][1], q[i][2], i); }
+        plumbing(); return; }
     box(640, 360, 640, 360, 0, rgb(0x100820), rgb(0x4C1C34)); glow(640, 520, 900, rgb(0xE07038, 0.55f)); glow(640, 540, 520, rgb(0xFFB058, 0.8f));  // the lamp
     for (int i = 0; i < 34; i++) { const float x = fmodf(i * 377.7f + 60, 1280), y = 14 + fmodf(i * 91.3f, 230); holeStar(x, y, 1.8f + i % 3 * 1.1f, i & 1 ? 4.f : 5.f, 2.6f, (float)i); }
     for (int i = 0; i < 7; i++) { const float x = fmodf(i * 263.f + g_t * (5 + i % 3 * 3), 1640) - 180, y = 52.f + (i * 83 % 200), s = 0.7f + i % 3 * 0.2f; const Col c = rgb(i & 1 ? 0x54284C : 0x3C1C44), d = dark(c, 0.3f); line(x, y - 90, x, y, 1, rgb(0x100818, 0.6f)); for (int k = 0; k < 5; k++) ell(x + (k - 2) * 30 * s, y - (k & 1 ? 12.f : k == 2 ? 20.f : 0.f) * s, 27 * s, 23 * s, c, d, 0, 1.6f); box(x, y + 12 * s, 84 * s, 11 * s, 10 * s, c, d); }  // clouds, on threads
@@ -172,6 +181,7 @@ static void bgJungle() {
     for (int k = 0; k < 2; k++) for (int i = 0; i <= 26; i++) { const Col c = k ? rgb(0x8C1C30) : rgb(0x54122C); ell(i * 50.f - k * 25, k ? -6.f : 2.f, 27, 21, c, dark(c, 0.3f), M_PLEAT, 1.6f); }  // the curtain, drawn up
 }
 static void bgWall() {  // behind the map picker and the handbook
+    if (shareware()) { box(640, 360, 640, 360, 0, 0xFF000000, 0xFF000000, M_SLAB); ell(640, 1010, 1300, 420, rgb(0x94400C), rgb(0xB8681C), M_SAND, 2); plumbing(); return; }
     box(640, 360, 640, 360, 0, rgb(0x4B3B40), rgb(0x362A30), M_SLAB); for (int i = -1; i <= 1; i += 2) { glow(640 + i * 640.f, 360, 460 + sinf(g_t * 7 + i) * 8, rgb(0x986131, 0.40f)); }
     for (int k = 0; k < 2; k++) for (int i = 0; i <= 26; i++) { const Col c = k ? rgb(0x5C1830) : rgb(0x380F28); ell(i * 50.f - k * 25, k ? -8.f : -1.f, 27, 17, c, dark(c, 0.3f), M_PLEAT, 1.4f); ell(i * 50.f - k * 25, k ? 728.f : 721.f, 27, 14, c, dark(c, 0.3f), M_PLEAT, 1.4f); }
     box(640, 360, 640, 360, 0, rgb(0x05040A, 0.8f), 0, M_VIGN);
@@ -184,7 +194,7 @@ static bool buyTroop(int t) { if (!BONE_COST[t] || (g_own >> t & 1) || g_bones <
 static bool buyRelic(int r) { if (!relicOpen(r) || g_bones < RELIC_COST[g_relic[r]]) return false; g_bones -= RELIC_COST[g_relic[r]++]; snd(SFX_FIFTH); saveSettings(); return true; }
 #include "icons.h"
 static void screenAltar() {
-    bgWall(); text(640, 14, "Bone Altar", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 54, "Bones come from winning maps and missions, and from keeping vows. A first win pays best.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
+    bgWall(); text(640, 8, "Bone Altar", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 54, "Bones come from winning maps and missions, and from keeping vows. A first win pays best.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
     if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = g_back == SC_MAPS ? SC_MAPS : SC_TITLE; return; } panel(1096, 18, 160, 46); bones(1122, 41, 12, 0); text(1238, 33, money(g_bones).c_str() + 1, 17, BROWN, 1, 1.35f); const int lv = troopLevel();
     text(24, 80, "New faces", 15, rgb(0xDCD483), -1, 1.35f, 2); text(1256, 82, "They come with their first upgrades and learn the rest by being used.", 11, rgb(0xCBAD91), 1, 1.15f, 1.6f);
     static const int order[] = {T_RANG, T_SAP, T_SNIPER, T_BOAT, T_MAGE, T_MAW, T_OMEN, T_PLANE, T_MILL, T_FRUIT, T_DRUMS, T_TITAN}; int k = 0; for (int t : order) {  // by price
@@ -209,7 +219,9 @@ static void screenTitle() {
     { Push p(at(640, 500, 0, 2.4f)); drawCamp(0, 0, 1, g_t, 0); }
     static const int row[9][3] = {{T_SAP, 455, 478}, {T_SNOW, 825, 478}, {T_MAGE, 318, 482}, {T_RANG, 950, 505}, {T_DART, 435, 602}, {T_SNIPER, 845, 602}, {T_CANNON, 318, 628}, {T_TITAN, 975, 628}, {T_HERO, 640, 642}};  // back row first
     for (int i = 0; i < 9; i++) { Push p(at((float)row[i][1], (float)row[i][2], 0, row[i][0] == T_TITAN ? 1.8f : 2.15f)); drawTower(row[i][0], i % 3, (i + 1) % 3, -PI / 2 + sinf(g_t * 0.8f + i) * 0.22f, 0, g_t, 5, (float)i, true); }
-    glow(640, 130, 520, rgb(0x05040A, 0.75f)); text(643, 82, "GRIM TROOP", 100, rgb(0x0C080C), 0, 1.0f, 2.5f); text(640, 76, "GRIM TROOP", 100, rgb(0xDCD483), 0, 1.0f, 1.2f, rgb(0x986131), 0, M_METAL); text(640, 226, "Something breathed into them. Let it out.", 18, rgb(0xCBAD91), 0, 1.15f, 2.4f);
+    if (shareware()) {  // a block of letters, as deep as the program would go
+        g_rawInk = true; for (int k = 12; k >= 0; k--) text(640 + k * 0.9f, 72 + k * 1.3f, "Grim Troop", 104, k == 12 ? rgb(0x200408) : mixc(rgb(0xC83008), rgb(0x701004), k / 11.f), 0, 1.75f, k == 12 ? 4.f : 0.f); g_rawInk = false; text(640, 72, "Grim Troop", 104, rgb(0xFFD020), 0, 1.75f, 0, rgb(0xF08010), 0, M_METAL); text(640, 226, "Something breathed into them. Let it out.", 18, rgb(0xFFFFFF), 0, 1.3f, 2.4f);
+    } else { glow(640, 130, 520, rgb(0x05040A, 0.75f)); text(643, 82, "GRIM TROOP", 100, rgb(0x0C080C), 0, 1.0f, 2.5f); text(640, 76, "GRIM TROOP", 100, rgb(0xDCD483), 0, 1.0f, 1.2f, rgb(0x986131), 0, M_METAL); text(640, 226, "Something breathed into them. Let it out.", 18, rgb(0xCBAD91), 0, 1.15f, 2.4f); }
     for (int sd = -1; sd <= 1; sd += 2) skull(640 + sd * 560.f, 128, 38);
     if (g_hasSave) { if (button(500, 274, 280, 52, "Continue", C_GO, 20)) { if (loadGame()) enterGame(); else { dropSave(); say("That save could not be read"); } } }
     else if (button(500, 274, 280, 52, "Play", C_GO, 20)) g_scr = SC_MAPS;
@@ -230,7 +242,7 @@ static bool blindTroop(uint32_t vows) {  // could anyone left ever see a shroude
 static void swearVow(int v) { g_vows ^= 1u << v; if (g_vows >> v & 1) { if (VOW[v].clash >= 0) g_vows &= ~(1u << VOW[v].clash); snd(SFX_CURSE); } else snd(SFX_CLICK); g_goAsk = false; }
 static void surpriseVows() { static Rng r = {}; if (!r.s) r.s = GetTickCount() | 1; g_vows = 0; for (int guard = 0; vowCount(g_vows) < 3 && guard < 99; guard++) { int v = (int)((r.u() >> 8) % NVOW); if (VOW[v].pct < 0 || (g_vows >> v & 1) || (VOW[v].clash >= 0 && (g_vows >> VOW[v].clash & 1))) continue; g_vows |= 1u << v; if (blindTroop(g_vows)) g_vows &= ~(1u << v); } g_goAsk = false; snd(SFX_CURSE); }
 static void screenVows() {
-    bgWall(); text(640, 16, "Vows", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 56, "Swear as many as you like before a game. Hard ones earn more XP, a mercy costs some.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
+    bgWall(); text(640, 8, "Vows", 32, rgb(0xDCD483), 0, 1.4f, 3, rgb(0xC27638), 0, M_METAL); text(640, 56, "Swear as many as you like before a game. Hard ones earn more XP, a mercy costs some.", 12, rgb(0xCBAD91), 0, 1.15f, 1.6f);
     if (button(24, 22, 110, 38, "Back", C_ORANGE, 14) || IN.key[VK_ESCAPE]) { g_scr = SC_MAPS; saveSettings(); return; }
     static const char* head[] = {"Money", "Troop", "Camp", "Balloons"}; for (int c = 0; c < 4; c++) text(24 + c * 310.f + 151, 82, head[c], 15, rgb(0xDCD483), 0, 1.35f, 2);
     for (int v = 0; v < NVOW; v++) {
@@ -373,11 +385,11 @@ static void sideTower() {
     } else for (int p = 0, np = thirdOpen(t.type) || t.up[2] > 0 ? 3 : 2; p < np; p++) {  // two cards, or three smaller ones once a mission has opened the third path
         const bool slim = np == 3; const int cap = tierCap(t.type), top = fullTier(t.type); const bool shut = t.up[p] >= cap && t.up[p] < top && pathFree(t, p), sworn = vow(V_STUNT) && t.up[p] >= 3; float x = 1018, w = 244, h = slim ? 82.f : 124.f; bool okp = upAllowed(t, p), maxed = t.up[p] >= top, taken = okp && t.up[p] == 4 && fifthTaken(t.type, p); int c = okp ? upCost(t, p) : 0; bool can = okp && !taken && G.cash >= c, hv = over(x, y, w, h);
         box(x + w / 2, y + h / 2, w / 2, h / 2, 2, rgb(hv && can ? 0xCB9551 : can ? 0x7C573C : 0x5A402F), rgb(can ? 0x986131 : 0x453624), M_PLASTIC, 1.6f); Col pp = can ? rgb(t.up[p] == 4 ? (hv ? 0xE89868 : 0xD07C50) : hv ? 0xE0C088 : 0xC8A468) : rgb(0x8C7050); box(x + w / 2, y + h / 2, w / 2 - 3, h / 2 - 3, 0, pp, dark(pp, 0.1f), M_PAPER);
-        const float y1 = y + (slim ? 6 : 9), y2 = y + (slim ? 19 : 30), y3 = y + (slim ? 35 : 51), fs = slim ? 9.5f : 10.5f, ld = slim ? 1.5f : 1.65f; text(x + 10, y1, pathName(t.type, p), slim ? 9 : 10, FAINT, -1, 1.15f); static const char* kc[] = {",", ".", "/"}; box(x + w - 16, y1 + 6, 8.5f, 8, 3, rgb(0xEBBECF), rgb(0xA8996B), M_BONE, 1.3f); text(x + w - 16, y1 - (p == 2 ? 1 : 9), kc[p], p == 2 ? 12 : 16, BROWN, 0, 1.8f);  // a little keycap
+        const float y1 = y + (slim ? 6 : 9), y2 = y + (slim ? 19 : 30), y3 = y + (slim ? 35 : 51), fs = slim ? 9.5f : 10.5f, ld = slim ? 1.5f : 1.65f; text(x + 10, y1, pathName(t.type, p), slim ? 9 : 10, FAINT, -1, 1.15f); static const char* kc[] = {",", ".", "/"}; box(x + w - 16, y1 + 6, 8.5f, 8, 3, rgb(0xEBBECF), rgb(0xA8996B), M_BONE, 1.3f); textInk(x + w - 16, y1 - (p == 2 ? 1 : 9), kc[p], p == 2 ? 12 : 16, BROWN, 0, 1.8f);  // a little keycap
         for (int i = 0; i < top; i++) { const bool on = i < t.up[p]; ell(x + (top == 5 ? 140 : 150) + i * 14.f, y1 + 5, 5, 5, rgb(on ? (i == 4 ? 0xFFD040 : 0xE04040) : 0x382A21), rgb(on ? (i == 4 ? 0xB07010 : 0x8C1418) : 0x161314), on ? M_RUBBER : M_FLAT, 1.3f); }
         const Up* u = okp || shut ? &upDef(t.type, p, t.up[p]) : maxed ? &upDef(t.type, p, top - 1) : 0; text(x + 10, y2, u ? u->name : "Closed", slim ? 12 : 13, BROWN, -1, 1.25f);
         textBox(x + 10, y3, w - 20, shut && misFlag(MF_BLUNT) ? "Too blunt. Nothing goes past the second here." : shut && sworn ? "You swore to stop at the third." : shut ? fmt("Learned at rank %s: %s more XP with this kind of tower.", ROMAN[t.up[p] + 1], money(xpLeft(t.type, t.up[p] + 1)).c_str() + 1).c_str() : taken ? "There is one on the map already. Only one of each." : okp ? u->desc : maxed ? "Finished. Nothing left to add." : t.up[p] == 0 ? "Only two of the three paths can be used." : "Only one path can go past the second upgrade.", fs, BROWN, ld);
-        if (okp && !taken) text(x + w - 10, slim ? y + h - 17 : y + h - 20, money(c).c_str(), slim ? 12 : 14, rgb(can ? 0x0C3C0C : 0x7C1010), 1, 1.3f);
+        if (okp && !taken) text(x + w - 10, slim ? y + h - 20 : y + h - 25, money(c).c_str(), slim ? 12 : 14, rgb(can ? 0x0C3C0C : 0x7C1010), 1, 1.3f);
         const bool key = IN.key[p == 0 ? VK_OEM_COMMA : p == 1 ? VK_OEM_PERIOD : VK_OEM_2]; if ((hv && IN.click) || key) { IN.click = false; if (taken) say("Only one of each fifth upgrade"); else if (okp && !buyUp(g_sel, p)) say("Not enough money yet"); else if (!okp) snd(SFX_NO); } y += h + 4;
     }
     if (t.type != T_HERO && !t.horror) {  // the row under the paths: what the tower could become

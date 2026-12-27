@@ -23,6 +23,7 @@ void other() {
   else if (TH == 8) { c = at(px); c += bloom(px, 20.0 * S, 0.30) * 0.75; c += (h1(px) - 0.5) * 0.014; }
   else if (TH == 9) { c = at(px); c += bloom(px, 18.0 * S, 0.50) * 0.45; c = mix(c, c * c * (3.0 - 2.0 * c), 0.35); }
   else if (TH == 10) { c = at(px); c += bloom(px, 30.0 * S, 0.42) * vec3(0.40, 0.32, 0.24); c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.90); c += (h1(px) - 0.5) * 0.012; }
+  else if (TH == 11) { c = at(px); c += (bayer4(u) - 0.47) / 15.0; c = floor(clamp(c, 0.0, 1.0) * 15.0 + 0.5) / 15.0; }  // 4096 colors and a checkerboard for everything in between
   else { vec2 e = vec2(0.75, 0.5) * S; c = vec3(at(px - e).r, at(px).g, at(px + e * 0.6).b); c = c * vec3(1.0, 0.965, 0.87) + vec3(0.030, 0.022, 0.026); c *= 0.94 + 0.08 * vn(u * vec2(0.7, 0.5)); }
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -191,6 +191,7 @@ vec4 comic(int m, int t, float d, vec2 p, vec2 h, vec2 g, vec4 c, vec3 N, float 
 }
 
 #include "themes2.glsl"
+#include "themes3.glsl"
 
 vec4 themed(int m, int t, float d, vec2 p, vec2 h, vec2 g) {
   vec2 q = p / h; vec4 c = mix(fC0, fC1, clamp(q.y * 0.5 + 0.5, 0.0, 1.0)); float s = min(h.x, h.y), seed = fFx.z;
@@ -198,6 +199,7 @@ vec4 themed(int m, int t, float d, vec2 p, vec2 h, vec2 g) {
   if (m == 7) c = mix(fC0, fC1, smoothstep(0.42, 0.50, abs(fract(q.y * 1.15 + 0.16 * q.x * q.x + 0.1) - 0.5) * 2.0));
   if (fFx.w > 0.5 && (m == 1 || m == 5 || m == 7 || m == 8) && t < 8) { vec2 k = q * 2.1 + seed * 17.0; float n1 = noise(k + 3.0), n2 = noise(k * 1.35 + 11.0); c.rgb = mix(c.rgb, vec3(0.40, 0.42, 0.20), smoothstep(0.52, 0.55, n2)); c.rgb = mix(c.rgb, vec3(0.12, 0.17, 0.09), smoothstep(0.56, 0.59, n1)); }
   if (m == 22 && fFx.w > 0.5 && vW.y > seed + sin(vW.x * 0.45 + pc.misc.y * 2.0) * 0.6) c.rgb = vec3(0.66, 0.06, 0.06);
+  if (TH == PLAST) return plast(m, t, d, p, h, g, c, s);
   float R = m == 2 ? clamp(s * 0.55, 0.8, 5.0) : m == 3 ? clamp(s * 0.6, 0.8, 4.0) : m == 15 ? min(s * 0.7, 9.0) : max(s, 0.8); vec3 N = normalize(dome(d, R, g)); float dif = max(dot(N, LAMP), 0.0);
   if (TH == WOODCUT) return woodcut(m, t, d, p, h, g, c, N, dif, s); if (TH == GLASS) return stained(m, t, d, p, h, g, c, N, dif, s); if (TH == NIGHT) return night(m, t, d, p, h, g, c, N, dif, s);
   if (TH == MOSAIC) return mosaic(m, t, d, p, h, c, N, dif, s); if (TH == ENAMEL) return enamel(m, t, d, p, h, c, N, dif, s); if (TH == UV) return velvet(m, t, d, p, h, c, N, dif, s);

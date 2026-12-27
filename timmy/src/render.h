@@ -34,7 +34,7 @@ enum { S_BOX, S_ELL, S_TRI, S_RING, S_STAR, S_HEART, S_BALLOON, S_PIE, S_GLYPH, 
 enum { M_FLAT, M_RUBBER, M_PLASTIC, M_WOOD, M_FUR, M_METAL, M_GLOW, M_STRIPE, M_CLAY, M_WATER, M_GRASS, M_LAVA, M_LEAF, M_SAND,
        M_PAPER, M_ROCK, M_SNOW, M_FLAGS, M_DIRT, M_SLAB, M_FRAME, M_SMOKE, M_BONE, M_VIGN, M_BUTTON, M_NICHE, M_FOLD, M_PLEAT, M_CUT };  // the last three: creased once down the middle, creased like a fan, and a hole with the lamp behind it
 struct Prim { float x, y, hw, hh, c, s, shape, mat, p[4], ow, soft, seed, ex; Col c0, c1, co; };
-static int g_theme = 10;  // 10, the paper lightbox, is the game's look (shaders/themes2.glsl). 0 is the old one, 1 to 9 the others
+static const int M_PIPE = 29;  // Shareware only: a rim that is a pipe, p[1] thick
 static std::vector<Prim> g_pr;
 struct Xf { float x = 0, y = 0, c = 1, s = 0, k = 1, a = 1; };
 static Xf X;
@@ -76,7 +76,16 @@ static float textW(const char* s, float size, float weight = 1) {
     for (; *s; s++) { if (*s == ' ') { w += 3.2f * u; continue; } int c = (unsigned char)*s; if (c > 127 || g_gl[c].cell < 0) continue; w += (g_gl[c].w + 1.9f + (weight - 1) * 1.5f) * u; }
     return w;
 }
+// The Shareware look writes on dark screens, so ink turns into its bright cousin: black to white, brown to yellow, dark red to red.
+static bool g_rawInk = false;  // write in exactly the color asked for
+static Col screenInk(Col c) {
+    float r = (c & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c >> 16 & 255) / 255.f; const float l = r * 0.3f + g * 0.59f + b * 0.11f, hi = tmax(r, tmax(g, b)), lo = tmin(r, tmin(g, b)); int q;
+    if (l > 0.42f) { if (hi - lo < 0.12f) return c; if (hi - lo < 0.25f) return c | 0xFFFFFF; const float k = 1 / hi; auto f = [&](float v) { return (int)(tclamp(l + (v - l) * 1.25f, 0.f, 1.f) * k * 255 > 255 ? 255 : tclamp(l + (v - l) * 1.25f, 0.f, 1.f) * k * 255); }; q = f(r) << 16 | f(g) << 8 | f(b); }
+    else if (hi < 0.12f) q = 0xFFFFFF; else if (r > g * 2.0f && r > b * 1.5f) q = 0xFF6A50; else if (g > r && g > b) q = 0x58F048; else if (b > r) q = 0x68D8FF; else q = r > 0.25f && r < 0.33f && g > 0.18f ? 0x80D8F0 : 0xFFE838;
+    return (c & 0xFF000000) | (Col)(q >> 16 & 255) | (Col)(q >> 8 & 255) << 8 | (Col)(q & 255) << 16;
+}
 static void text(float x, float y, const char* s, float size, Col a, int align = -1, float weight = 1, float ow = 0, Col b = 0, float wob = 0, int mat = M_FLAT) {
+    if (shareware() && !g_rawInk) { a = screenInk(a); if (b) b = screenInk(b); }
     float u = size / 8, w = textW(s, size, weight); if (!b) b = a;
     if (align == 0) x -= w / 2 - 0.9f * u; else if (align > 0) x -= w - 1.6f * u;
     // outlined text goes down in two passes, or each letter's outline would bite into the letter before it
@@ -93,6 +102,8 @@ static void text(float x, float y, const char* s, float size, Col a, int align =
         x += (g.w + 1.9f + (weight - 1) * 1.5f) * u;
     } }
 }
+// the same, on something light: the ink stays as dark as it was asked for
+static void textInk(float x, float y, const char* s, float size, Col a, int align, float weight) { g_rawInk = true; text(x, y, s, size, a, align, weight); g_rawInk = false; }
 // word wrap; returns the height used
 static float textBox(float x, float y, float w, const char* s, float size, Col a, float lead = 1.75f, float weight = 1) {
     std::string ln, word; float y0 = y;

@@ -499,7 +499,7 @@ static void testTheme(int th) {
     static const struct { int t, mods; } W[] = {{B_MINNOW, 0}, {B_RED, 0}, {B_BLUE, 0}, {B_GREEN, 0}, {B_YELLOW, 0}, {B_PINK, 0}, {B_PINK, MOD_REGROW}, {B_BLACK, 0}, {B_WHITE, 0}, {B_STRIPED, 0}, {B_METAL, 0}, {B_GREEN, MOD_CAMO}, {B_ORANGE, 0}, {B_CLAY, 0}, {B_VIOLET, 0}, {B_YELLOW, MOD_REGROW}, {B_BLUE, 0}, {B_RED, 0}, {B_WHALE, 0}};
     G.b.clear(); G.q.clear(); const float len = G.path[0].len; const int n = sizeof W / sizeof *W; for (int i = 0; i < n; i++) { G.b.push_back(mkBalloon(W[i].t, W[i].mods, 0, len * (0.93f - 0.86f * i / (n - 1)))); G.b.back().hp *= 40; G.b.back().maxHp *= 40; }
     for (int i = 0; i < 42; i++) step(); G.active = true; G.won = G.over = false; frame(); snap(fmt("theme%d", th).c_str());
-    if (th) { g_scr = SC_MAPS; frame(); snap(fmt("theme%d_maps", th).c_str()); }
+    if (th) { g_scr = SC_MAPS; frame(); snap(fmt("theme%d_maps", th).c_str()); g_scr = SC_TITLE; frame(); snap(fmt("theme%d_title", th).c_str()); }
 }
 
 #include "attack.h"
@@ -513,5 +513,5 @@ static void runTests(const char* what) {
         if (!hs.empty()) WaitForMultipleObjects((DWORD)hs.size(), hs.data(), TRUE, 300000); return;
     }
     CreateDirectoryA("test_results", 0); g_log = fopen(fmt("test_results\\log_%s.txt", what).c_str(), "w"); g_dir = "";
-    double t0 = nowSec(); if (strstr(what, "attack")) { testAttack(); testAttack2(); } if (strstr(what, "probe")) testProbe(what); if (strstr(what, "shotsA")) { fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; maxAll(); testAttackShots(); } else if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(atoi(p + 5), 0, 10)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
+    double t0 = nowSec(); if (strstr(what, "attack")) { testAttack(); testAttack2(); } if (strstr(what, "probe")) testProbe(what); if (strstr(what, "shotsA")) { fontInit(); gpuInit(0, 0, 1600, 900); g_t = 3.3f; IN.mx = -400; maxAll(); testAttackShots(); } else if (const char* p = strstr(what, "shots")) testShots(p[5] == 'N' ? 10 : p[5] == 'M' ? 11 : p[5] == 'P' ? 12 : tclamp(p[5] - '0', 0, 9)); if (const char* p = strstr(what, "theme")) testTheme(tclamp(atoi(p + 5), 0, 11)); if (strstr(what, "vows")) testVows(); if (const char* p = strstr(what, "sound")) { if (p[5] == 'R') testMix(); else testSound(tclamp(p[5] - '0', 0, 6)); } if (strstr(what, "balance")) testBalance(); if (strstr(what, "causes")) testBalance(true); LOG("done in %.1f s", nowSec() - t0); if (g_log) fclose(g_log);
 }
