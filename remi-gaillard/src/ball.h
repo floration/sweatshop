@@ -226,8 +226,9 @@ struct Phys {
         if (wake && !N.awake) { N.awake = true; N.quiet = 4; } if (busy) N.quiet = 0; if (!N.awake) return;
         N.solve((float)h, (float)P.gravity, hits, any ? 7 : 4); if (body.on) N.body(ba, bb, br, false);
         for (Net::Hit& k : hits) { Ball& b = balls[k.ball]; Net::Held& H = N.held[k.ball]; double l = len(k.dp); if (k.still || l < 1e-9) continue; const Surf& s = surf[SF_NET]; d3 n = D(k.dp) * (1 / l); double v0 = dot(b.v, n);
-            if (H.gone < 0.5f && H.peak == 0 && -v0 > 0.35 && events.size() < 256) { Impact m; memset(&m, 0, sizeof m); m.p = b.p - n * P.radius; m.n = n; m.speed = -v0; m.slip = len(b.v - n * v0); m.spin = len(b.w); m.e = s.bounce; m.surf = SF_NET; m.ball = k.ball; m.ms = 0; b.hit = m; events.push_back(m); }
-            H.peak = tmax(H.peak, tmax((float)-v0, 1e-3f)); double add = clampd(v0 + l / h, v0, tmax(v0, s.bounce * H.peak)) - v0; if (v0 < 0) add = tmax(add, -v0 * (1 - exp(-75 * h))); b.v += n * add; b.p += n * (add * h); if (n.y > 0.6) { b.touch = true; b.surf = SF_NET; b.tn = n; }
+            if (H.gone < 0.5f && H.peak == 0 && -v0 > 0.35 && events.size() < 256) { Impact m; memset(&m, 0, sizeof m); m.p = b.p - n * P.radius; m.n = n; m.speed = -v0; m.slip = len(b.v - n * v0); m.spin = len(b.w); m.e = s.bounce; m.surf = SF_NET; m.ball = k.ball; m.ms = 0; b.hit = m; events.push_back(m); } if (H.peak == 0) N.struck(F(b.p), (float)-v0);
+            H.peak = tmax(H.peak, tmax((float)-v0, 1e-3f)); const double hold = 75 - (N.limZ != 0 ? 5 : 35) * smoothd(8, 34, H.peak);      // the harder the shot the further it takes the net along. With a fence right behind it there is less room for that
+            double add = clampd(v0 + l / h, v0, tmax(v0, s.bounce * H.peak)) - v0; if (v0 < 0) add = tmax(add, -v0 * (1 - exp(-hold * h))); b.v += n * add; b.p += n * (add * h); if (n.y > 0.6) { b.touch = true; b.surf = SF_NET; b.tn = n; }
             d3 r = n * -P.radius, u = b.v + cross(b.w, r); u = u - n * dot(u, n); double sl = len(u); if (sl > 1e-6 && add > 0) { d3 th = u * (1 / sl); double e = 1 / P.mass + dot(th, cross(invI(b, cross(r, th)), r)); d3 J = th * -tmin(sl / e, s.slide * P.mass * add); b.v += J * (1 / P.mass); b.L += cross(r, J); b.w = invI(b, b.L); }
             k.p = F(b.p); }
         N.finish((float)h, hits, 1.2f + 1.5f * N.quiet);

@@ -35,6 +35,6 @@ vec3 finish(vec3 c, vec3 p) {
     vec3 v = p - U.cam.xyz; float d = length(v), f = clamp((d - U.fog.x) / max(U.fog.y - U.fog.x, 1.0), 0.0, 1.0);
     return mix(c, skyBase(normalize(vec3(v.x, max(v.y, 0.0) + 0.02 * d, v.z))), f * f * 0.85);
 }
-vec3 screen(vec3 c) {      // light to picture: a film-like curve, straight in the shader that draws the thing. There is no pass after this one
+vec3 screen(vec3 c) {      // light to picture: a film-like curve, straight in the shader that draws the thing. Nothing after this changes a color
     c *= 0.47; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
 }

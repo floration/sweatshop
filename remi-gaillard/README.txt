@@ -9,39 +9,41 @@ controller with two sticks (Xbox style, or PlayStation).
 CONTROLS (Xbox names, PlayStation in brackets)
 
   left stick          run
-  RB (R1) hold        sprint: a light tap ahead with every stride
-  X (square) hold     strike. Longer is harder, let go to go for it
-  A (cross) hold      pass along the ground
-  B (circle) hold     long pass
+  right stick         look around
+  LB (L1) hold        sprint: a light tap ahead with every stride
+  RB (R1) hold        strike. Longer is harder, let go to go for it
+  RT (R2) hold        pass along the ground
   LT (L2) hold        close control: the right stick moves the ball around
                       your feet with quick touches
-  LB (L1) hold        sole: your foot is on the ball, the right stick rolls it.
+  LT + LB (L2 + L1)   sole: your foot is on the ball, the right stick rolls it.
                       RT (R2) while you do scoops it up
+  L3 (left stick in)  turn to the ball and look at it. The further round it is
+                      the longer the turn takes
   R3 (right stick in) let go of the ball, whatever you are doing. Also calls off
                       a strike or a pass, up to the moment the boot hits it
-  otherwise           the right stick looks around
 
-  While you wind up, tapped or held, also while you run up to the ball:
-  LT (L2)             curled with the inside of the foot
-  RT (R2)             outside of the boot, bends the other way
-  LB (L1)             chip
-  The last one pressed counts. None of them, or only sprint, is the plain one;
-  pressing sprint again goes back to it. The right stick still picks the exact
-  spot on the ball if you push it.
+  While you charge the right stick picks the spot on the ball, and these change
+  the strike, tapped or held, also while you run up to the ball:
+  X (square)          curled with the inside of the foot
+  B (circle)          outside of the boot, bends the other way
+  Y (triangle)        chip
+  A (cross)           strike: low and hard. Pass: a long, high one
+  LB (L1)             back to the plain one
+  The last one pressed counts.
 
   Sprinting, pull the left stick back for a moment: you ease off and the ball
   rolls on ahead, to run onto and strike. Keep pulling (over 0.3 s) and you
   sprint off that way and leave it. A ball you have let go of is yours again
-  once it has been away from you and you get to it, or when you press L2, L1
-  or one of the three strike buttons.
+  once it has been away from you and you get to it, or when you press L2, the
+  strike or the pass.
 
-  Y (triangle)        ball back to your feet. Held, it drops from 2 m
+  D-pad up            ball back to your feet. Held, it drops from 2 m
   Back (share)        ball back to where you last struck it
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
                       three balls, sideline (the man with the book), park field
-  D-pad up            physics view: forces as arrows, numbers, the ball's path
   D-pad down          slow motion
-  START (OPTIONS)     settings
+  START (OPTIONS)     settings, and "All the buttons and modes", a page that
+                      lists all of this
   F11, Alt+Enter      fullscreen
   Esc                 settings. Arrow keys and Enter work in there
 
@@ -58,8 +60,9 @@ outside of the boot. Red on the ball at the bottom right is where you aimed,
 yellow is where you hit it. You are right-footed and use that foot unless the
 ball is well over on the other side; "Left-footed" and "Strike inaccuracy" are
 in the settings.
-Volleys: hold X (square) while the ball comes at you and let go as it arrives. Your feet
-leave it alone until then, and letting go a little early or late still hits it.
+Volleys: hold RB (R1) while the ball comes at you and let go as it arrives. Your
+feet leave it alone until then, and letting go a little early or late still hits
+it.
 On the run you keep your speed while you charge. Let go and you run after the
 ball, put the other foot down beside it and swing at where it is going to be. If
 it is knocked away before your boot gets there, you hit it badly or miss it. Run
@@ -109,7 +112,8 @@ velocity, and the impact decides what comes out.
              mesh fence, hedge, the reader
   goal nets  one layer of knots and strings hung on the goal's frame. The ball
              pushes into them and they take its speed. Walking into one moves
-             it too. A net that hangs still costs nothing
+             it too. A hard shot drags more net along with it and bulges it
+             further out. A net that hangs still costs nothing
   fence      the ball bounces off it as off a stiff sheet; the shaking wire is
              only for the eye
   stepping   120 ticks a second, 4 physics steps in each, SI units, double
@@ -122,13 +126,34 @@ are stronger than in real life.
 All of it can be changed in the settings, per surface too. Values you changed
 are yellow; A (Enter) puts one back. They are kept in remi-gaillard.cfg.
 "Legs run to the ball" is the help that steers you to the ball after a turn;
-at 0 you do all of it yourself.
+at 0 you do all of it yourself. "Show the physics" draws forces as arrows,
+numbers and the ball's path.
+
+
+THE VIEW
+
+  Field of view, sideways     90 to 130 degrees across a 16:9 picture. A wider
+                              screen shows more at the sides, not less up and
+                              down (Hor+)
+  Edge compression, sides     a Panini projection. 0 is a normal flat picture,
+                              which stretches everything at the edges; higher
+                              squeezes the edges and leaves more room for the
+                              middle, so the ball gets bigger
+  Edge compression, up/down   the same for the top and bottom. This is what
+                              shows the ball and your boots at your feet
+  Sharpness                   evens out the slight softness of the bending
+  Head motion                 the head moves with steps, stops, turns and landings
+  Head motion, playing the    and with touches, windups, strikes and knocks. Both
+  ball                        only move the picture, never the ball or your aim
+
+The bending is one cheap draw over a grid; the display is drawn after it, so it
+is neither bent nor softened. With both compressions at 0 the step is skipped.
 
 
 THE PICTURE
 
-Drawn at the full window resolution with 4x anti-aliasing. Nothing runs over
-the picture afterwards: no bloom, no blur, no screen space effects.
+Drawn at the full window resolution with 4x anti-aliasing. Apart from the bent
+view nothing runs over the picture: no bloom, no blur, no screen space effects.
 
   turf       the blades from touch-grass, cut short like an artificial court.
              The white lines are white blades. Ball and boots press them down.
@@ -193,15 +218,16 @@ are the table P in tools\sheet.cpp.
   src\strike.inc  the run-up, the last step, the swing, and what a miss is
   src\feet.inc    how the boots step, roll and bend (and shaders\bend.glsl)
   src\swing.inc   what the boots do in a strike, and the follow-through
+  src\headcam.inc how the head moves, and L3: turning to the ball
   src\boot.h      the shape of the boots (seams and leather: shaders\boot.glsl)
   src\guy.h       the man with the book: poses, moods, book, can, spilled drink
   src\sculpt.h    his shape, made from formulas at startup
   src\voice.h     what he says (add lines here) and the Windows voice
   src\draw.inc    picture and display
-  src\render.h    Vulkan: the one pass, the shadow map, the ball's maps
+  src\render.h    Vulkan: the scene, the bent view, the shadow map, the ball's maps
   src\grass_tex.inc   blade textures from touch-grass
   shaders\        turf.glsl and grass.* the turf, bake.* and ball.* the ball,
-                  guy.* the man
+                  guy.* the man, lens.* the bent view
   src\tests.h     the self-test
   src\film.h      the video: scenes, cameras, mp4 writer
   src\goals.h     the video of goals: finds the shots and films them

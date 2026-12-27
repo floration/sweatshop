@@ -20,8 +20,8 @@ struct Park {
     }
     static void goal(Phys& W, int s) {
         const vec3 white = V(0.93f, 0.93f, 0.90f); const float w = 1.5f, h = 2.0f, z = s * (Z + 0.05f), d = 0.95f, r = 0.045f;
-        Yard::addPost(W, V(-w, 0, z), V(-w, h, z), r, SF_METAL, white); Yard::addPost(W, V(w, 0, z), V(w, h, z), r, SF_METAL, white); Yard::addPost(W, V(-w, h, z), V(w, h, z), r, SF_METAL, white);
-        if (s < 0) for (int i = 0; i < 3; i++) { float x = -w + 0.25f + i * 1.0f; Shape& b = Yard::addPost(W, V(x, h, z), V(x + 0.5f, h, z), r + 0.008f, SF_METAL, i & 1 ? V(0.16f, 0.55f, 0.28f) : V(0.82f, 0.22f, 0.16f)); b.solid = b.shadow = false; }
+        Yard::hide(Yard::addPost(W, V(-w, 0, z), V(-w, h, z), r, SF_METAL, white)); Yard::hide(Yard::addPost(W, V(w, 0, z), V(w, h, z), r, SF_METAL, white)); Yard::hide(Yard::addPost(W, V(-w, h, z), V(w, h, z), r, SF_METAL, white));
+        if (s < 0) for (int i = 0; i < 3; i++) { float x = -w + 0.25f + i * 1.0f; Shape& b = Yard::addPost(W, V(x, h, z), V(x + 0.5f, h, z), r + 0.0025f, SF_METAL, i & 1 ? V(0.16f, 0.55f, 0.28f) : V(0.82f, 0.22f, 0.16f)); b.solid = b.shadow = false; }
         Yard::goalNet(W, w, h, z, s, d, 0.025f, white, s * (FZ - 0.05f));
     }
     static void build(Phys& W) {
@@ -59,11 +59,11 @@ struct Park {
         slab(o, -A, -B, SEAT, B, turf, M_PARK, 1.6f, 0); slab(o, -A, C0, A, -B, red, M_PARK, 2, 1);      // our pitch, and the red court next door
         slab(o, -60, C0, -A, 60, lawn, M_LAWN, 3); slab(o, A, C0, 60, -B, lawn, M_LAWN, 3); slab(o, SEAT, -B, 60, B, lawn, M_LAWN, 3); slab(o, -A, B, 60, 60, lawn, M_LAWN, 3); slab(o, -60, -60, 60, C0, lawn, M_LAWN, 3);
         for (int z = -400; z < 400; z += 20) for (int x = -400; x < 400; x += 20) if (x < -60 || x >= 60 || z < -60 || z >= 60) { float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), lawn, M_LAWN); }
-        Yard::shapes(W, o);
+        Yard::shapes(W, o); for (int s = -1; s <= 1; s += 2) Yard::frame(o, 1.5f, 2.0f, s * (Z + 0.05f), s, 0.95f, 0.045f, 0.025f, V(0.95f, 0.95f, 0.93f));
         const float EX = SEAT + 3 * DEEP; panels(o, V(FX, 0.3f, -FZ), V(EX, 0.3f, -FZ), FH - 0.3f, V(0, 0, 1), steel, 8); panels(o, V(FX, 0.3f, FZ), V(EX, 0.3f, FZ), FH - 0.3f, V(0, 0, -1), steel, 8); panels(o, V(FX, 0.3f, -FZ), V(FX, 0.3f, FZ), FH - 0.3f, V(1, 0, 0), steel, 12);
         // the red court: its own fence and a red goal
         wire(o, V(-A, 0, C0), V(A, 0, C0), FH, V(0, 0, 1), steel); for (int s = -1; s <= 1; s += 2) { wire(o, V(s * A, 0, C0), V(s * A, 0, -FZ - 0.2f), FH, V((float)-s, 0, 0), steel); for (int i = 0; i < 11; i++) { float z = C0 + i * 2.7f; tube(o, V(s * A, 0, z), V(s * A, FH, z), 0.05f, 0.05f, steel, 5); } }
-        { const float z = -42.4f; const vec3 r = V(0.80f, 0.20f, 0.16f); tube(o, V(-1.5f, 0, z), V(-1.5f, 2, z), 0.05f, 0.05f, r, 6); tube(o, V(1.5f, 0, z), V(1.5f, 2, z), 0.05f, 0.05f, r, 6); tube(o, V(-1.5f, 2, z), V(1.5f, 2, z), 0.05f, 0.05f, r, 6); }
+        { const float z = -42.4f; const vec3 r = V(0.80f, 0.20f, 0.16f); Yard::frame(o, 1.5f, 2.0f, z, -1, 0.95f, 0.045f, 0.025f, r); }
         // wooden huts behind the fence
         const struct { float x, z, w, d; } HUT[] = { { -19, -9, 2.2f, 3.4f }, { -18, 3, 2, 2.6f }, { -20, 14, 2.4f, 3 } }; for (auto& h : HUT) { box(o, V(h.x, 1.25f, h.z), I, V(h.w, 1.25f, h.d), V(0.68f, 0.37f, 0.21f), M_PLANKS, 3); box(o, V(h.x, 2.6f, h.z), I, V(h.w + 0.35f, 0.1f, h.d + 0.35f), V(0.30f, 0.30f, 0.32f)); box(o, V(h.x + h.w, 1.0f, h.z + 0.5f), I, V(0.04f, 1.0f, 0.5f), V(0.36f, 0.20f, 0.13f)); }
         // bushes against the outside of the fence

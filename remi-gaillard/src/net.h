@@ -18,6 +18,7 @@ struct Net {
     static constexpr float KNOT = 0.004f, SLACK = 1.03f, SKIN = 0.004f, BEND = 900;      // kg of one knot; how much longer the strings are than the frame needs; stiffness against folding
 
     std::vector<vec3> x, v, was, old, sum; std::vector<float> w, cnt; std::vector<int> grp; std::vector<Str> str; std::vector<Tie> tie; std::vector<Face> face;
+    std::vector<float> loose; float give = 0;      // a hard shot pulls net towards itself out of all the folds around: how much longer the strings get for a moment, and where (0 to 1)
     vec3 lo, hi; float limZ = 0, quiet = 0; bool awake = false, stale = true, drawn = false; Held held[8];      // limZ: the net cannot go past this z, there is a fence
 
     // ---- making one
@@ -28,7 +29,7 @@ struct Net {
     void string(int a, int b, float slack) { for (const Str& s : str) if ((s.a == a && s.b == b) || (s.a == b && s.b == a)) return; Str s = { a, b, len(x[a] - x[b]) * slack }; str.push_back(s); }
     void mesh4(int a, int b, int c, int d, vec3 out) { if (dot(cross(x[b] - x[a], x[c] - x[a]), out) < 0) std::swap(b, d); Face f = { a, b, c, d }; face.push_back(f); }
     void finishBuild() {
-        const int n = (int)x.size(); v.assign(n, V(0, 0, 0)); sum = v; cnt.assign(n, 0); int groups = 0; for (int g : grp) groups = tmax(groups, g);
+        const int n = (int)x.size(); v.assign(n, V(0, 0, 0)); sum = v; cnt.assign(n, 0); loose = cnt; give = 0; int groups = 0; for (int g : grp) groups = tmax(groups, g);
         std::vector<std::vector<std::pair<int, float>>> to(n); for (const Str& s : str) { to[s.a].push_back({ s.b, s.l }); to[s.b].push_back({ s.a, s.l }); }
         for (int g = 1; g <= groups; g++) {      // the shortest way along the strings to each part of the frame
             std::vector<float> d(n, 1e9f); std::vector<int> src(n, -1); std::priority_queue<std::pair<float, int>> q; for (int i = 0; i < n; i++) if (grp[i] == g) { d[i] = 0; src[i] = i; q.push({ 0, i }); }
@@ -38,7 +39,8 @@ struct Net {
         std::vector<Hit> none; bounds(); awake = true; for (int i = 0; i < 480; i++) { solve(1 / 240.0f, 9.81f, none, 6); finish(1 / 240.0f, none, 3); } sleep();      // let it hang
     }
     void bounds() { lo = V(1e9f, 1e9f, 1e9f); hi = V(-1e9f, -1e9f, -1e9f); for (const vec3& p : x) { lo = V(tmin(lo.x, p.x), tmin(lo.y, p.y), tmin(lo.z, p.z)); hi = V(tmax(hi.x, p.x), tmax(hi.y, p.y), tmax(hi.z, p.z)); } }
-    void sleep() { awake = false; quiet = 0; for (vec3& a : v) a = V(0, 0, 0); }
+    void struck(vec3 p, float speed) { const float k = 0.30f * smooth(8, 34, speed); if (k <= give) return; give = k; for (int i = 0; i < (int)x.size(); i++) { const vec3 d = x[i] - p; loose[i] = expf(-dot(d, d) / 1.21f); } }
+    void sleep() { awake = false; quiet = give = 0; for (vec3& a : v) a = V(0, 0, 0); }
     void mark() { if (awake || stale) was = x; stale = awake; }      // where it was when the tick began, for drawing in between
 
     // ---- a ball against one triangle of the sheet
@@ -70,9 +72,10 @@ struct Net {
     void solve(float h, float g, std::vector<Hit>& hits, int rounds) {
         const int n = (int)x.size(); old = x; for (int i = 0; i < n; i++) if (w[i] > 0) { v[i].y -= g * h; x[i] += v[i] * h; }
         for (int i = 0; i < n; i++) { sum[i] = V(0, 0, 0); cnt[i] = 0; } for (const Str& s : str) { sum[s.a] += x[s.b]; sum[s.b] += x[s.a]; cnt[s.a]++; cnt[s.b]++; } const float bend = tmin(0.4f, BEND * h * h); for (int i = 0; i < n; i++) if (w[i] > 0 && cnt[i] > 0) x[i] += (sum[i] * (1 / cnt[i]) - x[i]) * bend;
+        give = give > 0.002f ? give * expf(-3.5f * h) : 0; const float g2 = give * 0.5f, g3 = give * 0.8f;
         for (int it = 0; it < rounds; it++) {
-            for (const Str& s : str) { vec3 d = x[s.b] - x[s.a]; float q = dot(d, d), W = w[s.a] + w[s.b]; if (q <= s.l * s.l || W <= 0) continue; float l = sqrtf(q); d = d * ((l - s.l) / (l * W)); x[s.a] += d * w[s.a]; x[s.b] += d * -w[s.b]; }
-            for (const Tie& t : tie) { vec3 d = x[t.i] - x[t.to]; float q = dot(d, d); if (q > t.l * t.l) x[t.i] = x[t.to] + d * (t.l / sqrtf(q)); }
+            for (const Str& s : str) { vec3 d = x[s.b] - x[s.a]; const float most = s.l * (1 + g2 * (loose[s.a] + loose[s.b])); float q = dot(d, d), W = w[s.a] + w[s.b]; if (q <= most * most || W <= 0) continue; float l = sqrtf(q); d = d * ((l - most) / (l * W)); x[s.a] += d * w[s.a]; x[s.b] += d * -w[s.b]; }
+            for (const Tie& t : tie) { vec3 d = x[t.i] - x[t.to]; const float most = t.l * (1 + g3 * loose[t.i]); float q = dot(d, d); if (q > most * most) x[t.i] = x[t.to] + d * (most / sqrtf(q)); }
             for (Hit& k : hits) push(k, k.invM);
         }
     }

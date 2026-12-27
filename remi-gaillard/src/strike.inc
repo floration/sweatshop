@@ -33,7 +33,7 @@
             const float side = dot(willBe(b, STEP + PRE) - pos - vel * (STEP + PRE), right()); const int k = footFor(side); plan = Plan(); plan.on = true; plan.T = STEP; plan.kicker = k; plan.at = willBe(b, STEP + PRE); return;
         }
         // one that is flying or coming: the swing starts so that boot and ball meet. The longest one that finds it still in front of you, a hurried one if it is nearly past
-        float pre = 0; const bool calm_ = len(F(b.v) - vel) < 3; for (float t : { 0.085f, 0.070f, 0.055f, 0.040f, 0.025f, 0.010f }) { vec3 r = later(b, t); if (meets(r) && (calm_ || dot(r, fwd()) > 0.15f)) { pre = t; break; } } if (pre == 0 && meets(later(b, 0.010f))) pre = 0.010f;
+        float pre = 0; const bool calm_ = len(F(b.v) - vel) < 3; for (float t : { 0.085f, 0.070f, 0.055f, 0.040f, 0.025f, 0.010f }) { vec3 r = later(b, t); if (meets(r) && (calm_ ? t > 0.05f || dot(r, fwd()) > -0.25f : dot(r, fwd()) > 0.15f)) { pre = t; break; } } if (pre == 0 && meets(later(b, 0.010f)) && dot(later(b, 0), fwd()) > -0.25f) pre = 0.010f;      // no leg gets round behind a ball that is behind you in no time
         if (pre > 0) swingAt(willBe(b, pre), pre, -1);
     }
     // the boot goes where the ball was expected. How far off that was moves the contact point, or leaves nothing to hit

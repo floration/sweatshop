@@ -7,7 +7,7 @@
 #include "ui.h"
 #include "audio.h"
 
-struct Pad { float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; bool a = 0, b = 0, x = 0, y = 0, lb = 0, rb = 0, r3 = 0, start = 0, back = 0, up = 0, down = 0, left = 0, right = 0; bool on = false, sony = false; };
+struct Pad { float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0; bool a = 0, b = 0, x = 0, y = 0, lb = 0, rb = 0, l3 = 0, r3 = 0, start = 0, back = 0, up = 0, down = 0, left = 0, right = 0; bool on = false, sony = false; };
 // L2 and R2 of a PlayStation pad: each is a button and also one of two axes, and drivers do not agree on which axis is whose. The first pull
 // of one alone tells. Until then, and on pads whose triggers are only buttons, a pull counts as a full one
 struct Triggers {
@@ -17,10 +17,11 @@ struct Triggers {
         auto pull = [&](bool on, float a) { return !on ? 0.0f : !order ? 1.0f : clampf(a / 0.92f, 0.15f, 1); }; lt = pull(l2, order == 2 ? v : u); rt = pull(r2, order == 2 ? u : v);
     }
 };
-struct Tune { const char* name; double* v; double lo, hi, step, def; const char* fmt; int kind; };      // kind 0 number, 1 heading, 2 which surface is being edited, 3 quit, 4 level
+struct Tune { const char* name; double* v; double lo, hi, step, def; const char* fmt; int kind; };      // kind 0 number, 1 heading, 2 which surface is being edited, 3 quit, 4 level, 5 the page with the controls
 
 struct Feel {
-    double jog = 5.2, sprint = 8.2, closeSpeed = 2.6, soleSpeed = 2.2, accel = 15, lookX = 210, lookY = 120, curve = 1.7, invert = 0, deadzone = 0.15, fov = 80, turnAssist = 0.9, camBall = 0.8, bob = 0.6;
+    double jog = 5.2, sprint = 8.2, closeSpeed = 2.6, soleSpeed = 2.2, accel = 15, lookX = 210, lookY = 120, curve = 1.7, invert = 0, deadzone = 0.15, turnAssist = 0.9, camBall = 0.8;
+    double fov = 125, bend = 0.4, rise = 0.8, sharp = 1, bob = 1, act = 1, physics = 0;      // the eye: see struct Lens and headcam.inc
     double leadJog = 0.50, leadSprint = 0.90, reach = 0.95, touchLine = 0.72, closeRest = 0.16, magnet = 1, kickMax = 27, offset = 0.88, wild = 1, lefty = 0, volume = 0.8, rumble = 0.6, grass = 1;
 };
 
@@ -29,21 +30,23 @@ struct Game {
     enum Swing { NONE, PUSH, KICK, SCOOP };
     Phys W; Feel K; Audio* A = 0; char cfg[512] = ""; bool pausedByPad = false, quit = false, fullscreenReq = false;
     vec3 pos = { 0, 0, 24 }, vel = { 0, 0, 0 }, ppos = { 0, 0, 24 }; float yaw = 0, pitch = -0.42f, pyaw = 0, ppitch = -0.42f, vy = 0, lookVx = 0, lookVy = 0, phase = 0, bobT = 0, speedAmt = 0; vec3 wish = { 0, 0, 0 };
-    int cur = 0, mode = RUN, station = 0; float cool = 0, power = 0, aimX = 0, aimY = 0, buffer = 0, bufPower = 0, now = 0, own = 0; bool charging = false, soling = false, footStick = false; Pad pad, was;
+    int cur = 0, mode = RUN, station = 0; float cool = 0, power = 0, aimX = 0, aimY = 0, buffer = 0, bufPower = 0, now = 0, own = 0; bool charging = false, soling = false, soleOn = false, passOn = false, footStick = false; Pad pad, was;
     struct Kick { int kind = NONE, foot = 0; float t = 0, pre = 0.07f, post = 0.16f, power = 0; d3 c = { 0, 0, 1 }; vec3 at = { 0, 0, 0 }; d3 v = { 0, 0, 0 }, vf = { 0, 0, 0 }; bool done = false; } sw; int lastFoot = 0; vec3 spot = { 0, 0, 0 }; int spotBall = -1; float mine = 0;      // where the last strike was taken, and with which ball; how much longer the ball counts as being dribbled
     vec3 foot[2], pfoot[2]; float footPitch[2] = { 0, 0 }; std::vector<Ball> prev;
-    bool view = false, slow = false, menu = false; int level = -1; bool newWorld = false; float outT[4] = { 0, 0, 0, 0 }; int sel = 0, top = 0, surfSel = 0; float held = 0, rumLo = 0, rumHi = 0, label = 0; int lastSurf = -1; Impact lastHit = {}; bool haveHit = false; std::vector<vec3> trail; float trailT = 0; int touches = 0; char toast[64] = "";
+    bool view = false, slow = false, menu = false; int level = -1; bool newWorld = false; float outT[4] = { 0, 0, 0, 0 }; int sel = 0, top = 0, surfSel = 0, page = 0; float held = 0, rumLo = 0, rumHi = 0, label = 0; Impact lastHit = {}; bool haveHit = false; std::vector<vec3> trail; float trailT = 0; int touches = 0; char toast[64] = "";
     std::vector<Tune> tunes; struct Knock { vec3 p = { 0, 0, 0 }; float a = 0, t = 9; } knock[4]; int knockAt = 0; std::vector<Mesh> netMesh; Guy him; Mesh body;      // where the fence is still shaking; the nets as last drawn
 
-    // Three buttons send the ball away, and a trigger or shoulder button pressed during the windup says how. Spot on the ball (x: towards the inside of the
-    // foot that hits it), least and most power, how steeply it goes up (below 0: whatever the spot gives)
-    enum Type { SHOOT, PASS, LOFT }; enum Mod { PLAIN, CURLED, OUTSIDE, CHIP }; struct Spec { float x, y, lo, hi, rise; }; int type = SHOOT, mod = PLAIN; bool aimed = false, modUsed[4] = { false, false, false, false }; float modAt[4] = { 0, 0, 0, 0 }, yT = -1;
+    // R1 strikes and R2 passes, and a face button pressed during the windup says how. Spot on the ball (x: towards the inside of the foot that hits it),
+    // least and most power, how steeply it goes up (below 0: whatever the spot gives)
+    enum Type { SHOOT, PASS, LOFT }; enum Mod { PLAIN, CURLED, OUTSIDE, CHIP, LOW }; struct Spec { float x, y, lo, hi, rise; }; int type = SHOOT, mod = PLAIN; bool aimed = false; float modAt[5] = { 0, 0, 0, 0, 0 }, yT = -1;
     Spec spec(int foot_) const {
-        static const Spec S[3][4] = { { { 0, 0, 0.04f, 1, -1 }, { 0.53f, -0.53f, 0.04f, 0.92f, -1 }, { -0.58f, -0.30f, 0.04f, 0.92f, -1 }, { 0.10f, -0.70f, 0.14f, 0.56f, 0.70f } },
-            { { 0.40f, 0.05f, 0.08f, 0.50f, 0 }, { 0.62f, -0.10f, 0.10f, 0.55f, 0 }, { -0.62f, -0.05f, 0.10f, 0.55f, 0 }, { 0.10f, -0.65f, 0.12f, 0.36f, 0.60f } },
-            { { 0.20f, -0.60f, 0.26f, 0.74f, 0.50f }, { 0.55f, -0.50f, 0.28f, 0.80f, 0.42f }, { -0.55f, -0.45f, 0.28f, 0.80f, 0.42f }, { 0.10f, -0.70f, 0.22f, 0.66f, 0.75f } } };
+        static const Spec S[3][5] = { { { 0, 0, 0.04f, 1, -1 }, { 0.53f, -0.53f, 0.04f, 0.92f, -1 }, { -0.58f, -0.30f, 0.04f, 0.92f, -1 }, { 0.10f, -0.70f, 0.14f, 0.56f, 0.70f }, { 0.28f, 0.04f, 0.06f, 1, 0.03f } },
+            { { 0.40f, 0.05f, 0.08f, 0.50f, 0 }, { 0.62f, -0.10f, 0.10f, 0.55f, 0 }, { -0.62f, -0.05f, 0.10f, 0.55f, 0 }, { 0.10f, -0.65f, 0.12f, 0.36f, 0.60f }, { 0.40f, 0.05f, 0.08f, 0.50f, 0 } },
+            { { 0.20f, -0.60f, 0.26f, 0.74f, 0.50f }, { 0.55f, -0.50f, 0.28f, 0.80f, 0.42f }, { -0.55f, -0.45f, 0.28f, 0.80f, 0.42f }, { 0.10f, -0.70f, 0.22f, 0.66f, 0.75f }, { 0.20f, -0.60f, 0.26f, 0.74f, 0.50f } } };
         Spec q = S[type][mod]; if (!foot_) q.x = -q.x; return q;
     }
+    // which one it is, by button: L1 the plain one, square, circle, triangle, cross. Cross keeps a strike low and makes a pass a long one, which can still be curled
+    void pick(int i) { if (i == 0) { mod = PLAIN; if (type == LOFT) type = PASS; } else if (i < 4) mod = i; else if (type == SHOOT) mod = LOW; else type = LOFT; }
     float force() const { const Spec q = spec(1); return q.lo + (q.hi - q.lo) * powf(power, 1.25f); }
     // Letting go of the ball. 1: for a moment, it rolls on ahead and is yours again when you catch up with it. 2: altogether
     int loose = 0, looseBall = 0; float looseT = 0, pullT = 0; bool wasFar = false; vec3 heading = { 0, 0, -1 };
@@ -59,8 +62,9 @@ struct Game {
         auto H = [&](const char* n) { Tune t = { n, 0, 0, 0, 0, 0, "", 1 }; tunes.push_back(t); };
 #define TP(n, m, lo, hi, st, fm) { Tune t = { n, &P.m, lo, hi, st, d.m, fm, 0 }; tunes.push_back(t); }
 #define TF(n, m, lo, hi, st, fm) { Tune t = { n, &K.m, lo, hi, st, f.m, fm, 0 }; tunes.push_back(t); }
-        { Tune t = { "Level", 0, 0, 0, 0, 0, "", 4 }; tunes.push_back(t); }
-        H("CONTROLS"); TF("Look speed, sideways", lookX, 60, 420, 10, "%.0f deg/s") TF("Look speed, up and down", lookY, 40, 300, 10, "%.0f deg/s") TF("Look curve", curve, 1, 3, 0.1, "%.1f") TF("Invert up and down", invert, 0, 1, 1, "%.0f") TF("Stick dead zone", deadzone, 0.02, 0.4, 0.01, "%.2f") TF("Turn into the run", turnAssist, 0, 3, 0.1, "%.1f") TF("Camera follows the ball", camBall, 0, 2, 0.1, "%.1f") TF("Field of view", fov, 60, 100, 1, "%.0f deg") TF("Head bob", bob, 0, 2, 0.1, "%.1f") TF("Rumble", rumble, 0, 1, 0.1, "%.1f") TF("Volume", volume, 0, 1, 0.05, "%.2f") TF("Grass blades", grass, 0, 1.5, 0.1, "%.1f")
+        { Tune t = { "Level", 0, 0, 0, 0, 0, "", 4 }; tunes.push_back(t); } { Tune t = { "All the buttons and modes", 0, 0, 0, 0, 0, "", 5 }; tunes.push_back(t); }
+        H("VIEW"); TF("Field of view, sideways", fov, 90, 130, 1, "%.0f deg") TF("Edge compression, sides", bend, 0, 1, 0.05, "%.2f") TF("Edge compression, up and down", rise, 0, 1, 0.05, "%.2f") TF("Sharpness", sharp, 0.5, 1.25, 0.05, "%.2f") TF("Head motion", bob, 0, 2, 0.1, "%.1f") TF("Head motion, playing the ball", act, 0, 2, 0.1, "%.1f") TF("Show the physics", physics, 0, 1, 1, "%.0f")
+        H("CONTROLS"); TF("Look speed, sideways", lookX, 60, 420, 10, "%.0f deg/s") TF("Look speed, up and down", lookY, 40, 300, 10, "%.0f deg/s") TF("Look curve", curve, 1, 3, 0.1, "%.1f") TF("Invert up and down", invert, 0, 1, 1, "%.0f") TF("Stick dead zone", deadzone, 0.02, 0.4, 0.01, "%.2f") TF("Turn into the run", turnAssist, 0, 3, 0.1, "%.1f") TF("Camera follows the ball", camBall, 0, 2, 0.1, "%.1f") TF("Rumble", rumble, 0, 1, 0.1, "%.1f") TF("Volume", volume, 0, 1, 0.05, "%.2f") TF("Grass blades", grass, 0, 1.5, 0.1, "%.1f")
         H("DRIBBLING"); TF("Jog speed", jog, 2, 8, 0.1, "%.1f m/s") TF("Sprint speed", sprint, 4, 11, 0.1, "%.1f m/s") TF("Close control speed", closeSpeed, 1, 5, 0.1, "%.1f m/s") TF("Sole speed", soleSpeed, 1, 5, 0.1, "%.1f m/s") TF("Acceleration", accel, 4, 40, 1, "%.0f m/s2") TF("Touch length, jog", leadJog, 0.25, 1.2, 0.05, "%.2f s") TF("Touch length, sprint", leadSprint, 0.3, 2, 0.05, "%.2f s") TF("Legs run to the ball", magnet, 0, 1, 0.1, "%.1f") TF("Reach of the foot", reach, 0.6, 1.4, 0.05, "%.2f m") TF("Time between close touches", closeRest, 0.06, 0.5, 0.01, "%.2f s") TF("Fastest foot", kickMax, 8, 40, 1, "%.0f m/s") TF("Stick reaches round the ball", offset, 0, 0.94, 0.02, "%.2f R") TF("Strike inaccuracy", wild, 0, 3, 0.1, "%.1f") TF("Left-footed", lefty, 0, 1, 1, "%.0f")
         H("BALL"); TP("Radius", radius, 0.05, 0.4, 0.005, "%.3f m") TP("Mass", mass, 0.05, 5, 0.01, "%.2f kg") TP("Casing thickness", casing, 0.001, 0.4, 0.001, "%.3f m") TP("Valve imbalance", valve, 0, 0.5, 0.002, "%.3f") TP("Stiffness", stiffness, 5000, 200000, 1000, "%.0f N/m") TP("Bounce lost per m/s", bounceLoss, 0, 0.03, 0.001, "%.3f") TP("No bounce below", restSpeed, 0.05, 1, 0.05, "%.2f m/s") TP("Sideways bounce", tangentBounce, 0, 0.8, 0.02, "%.2f") TP("Foot mass", footMass, 0.3, 10, 0.1, "%.1f kg")
         H("AIR"); TP("Gravity", gravity, 0, 25, 0.1, "%.2f m/s2") TP("Air density", airDensity, 0, 10, 0.05, "%.2f kg/m3") TP("Drag, slow", dragSlow, 0, 1.5, 0.01, "%.2f") TP("Drag, fast", dragFast, 0, 1.5, 0.01, "%.2f") TP("Drag crisis at", crisis, 2, 40, 0.5, "%.1f m/s") TP("Drag from spin", dragSpin, 0, 1, 0.01, "%.2f") TP("Magnus lift, curl", magnus, 0, 4, 0.05, "%.2f") TP("Spin decay", spinDecay, 0, 0.2, 0.001, "%.3f") TP("Knuckleball flutter", knuckle, 0, 1, 0.01, "%.2f") TP("Buoyancy", buoyancy, 0, 1, 1, "%.0f") TP("Wind, east", windX, -20, 20, 0.5, "%.1f m/s") TP("Wind, south", windZ, -20, 20, 0.5, "%.1f m/s") TP("Gusts", gust, 0, 15, 0.5, "%.1f m/s") TP("Physics steps per tick", substeps, 1, 16, 1, "%.0f (x 120 Hz)")
@@ -78,8 +82,8 @@ struct Game {
     void enter(int lv) { if (lv == level) return; level = lv; if (lv) Park::build(W); else Yard::build(W); him.sit(W, lv); for (Knock& k : knock) k = Knock(); newWorld = true; }      // newWorld: the picture has to be rebuilt too
     void worldMesh(Mesh& m) { m.clear(); if (level) Park::mesh(W, m); else Yard::mesh(W, m); newWorld = false; }
     void go(int s) {
-        station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = 0; loose = 0; yT = -1; dropStrike(); footStick = false; place(0, 0.9f); cur = 0; spotBall = -1; mine = 0;
-        const float T[3][2] = { { 6, 4 }, { 7.2f, 4.12f }, { 7.2f, 3.88f } }; for (int i = 0; i < 3; i++) put(1 + i, V(T[i][0], (float)W.P.radius, T[i][1])); snprintf(toast, sizeof toast, "%s", S.name); label = 2; lastSurf = W.groundSurf(W.balls[0].p.x, W.balls[0].p.z); sw = Kick(); charging = false; W.sole.on = false; standStill(); prev = W.balls; trail.clear();
+        station = (s + NSTATIONS) % NSTATIONS; const Station& S = STATIONS[station]; enter(S.level); memset(outT, 0, sizeof outT); pos = ppos = V(S.x, 0, S.z); yaw = pyaw = S.yaw; pitch = ppitch = -0.58f; vel = V(0, 0, 0); vy = lookVx = lookVy = own = 0; head = Head(); seek = Seek(); soleOn = false; loose = 0; yT = -1; dropStrike(); footStick = false; place(0, 0.9f); cur = 0; spotBall = -1; mine = 0;
+        const float T[3][2] = { { 6, 4 }, { 7.2f, 4.12f }, { 7.2f, 3.88f } }; for (int i = 0; i < 3; i++) put(1 + i, V(T[i][0], (float)W.P.radius, T[i][1])); snprintf(toast, sizeof toast, "%s", S.name); label = 2; sw = Kick(); charging = false; W.sole.on = false; standStill(); prev = W.balls; trail.clear();
     }
     void put(int i, vec3 p) { Ball& b = W.balls[i]; quat q = b.q; memset(&b, 0, sizeof b); b.q = q; b.p = D(p); b.sqN = b.tn = D(0, 1, 0); b.hit.surf = -1; if (i < (int)prev.size()) prev[i] = b; }
     void place(int i, float ahead) { vec3 p = pos + fwd() * ahead; Bounds o = boundsOf(level); p.x = clampf(p.x, o.x0 + 0.3f, o.x1 - 0.3f); p.z = clampf(p.z, o.z0 + 0.3f, o.z1 - 0.3f); p.y = Yard::floorAt(W, p, 1.0f) + (float)W.P.radius + 0.001f; put(i, p); }
@@ -166,7 +170,7 @@ struct Game {
         // a strike comes before everything else the feet might be doing
         const bool striking = charging || buffer > 0; mine = wasSole ? 1.8f : tmax(0.0f, mine - dt); if (!striking && ballDist(b) < 1.1f && b.p.y - pos.y < 0.35 && len(F(b.v) - vel) < 1) mine = tmax(mine, 0.3f);
         if (loose) {      // you have let go of it: no touches until it has been away from you and you get to it again, or until you ask for it
-            own = mine = 0; looseT += dt; const float d = ballDist(b); if (d > (loose == 1 ? 1.25f : 1.5f)) wasFar = true; const bool ask = !striking && ((pad.lt > 0.3f && was.lt <= 0.3f) || (pad.lb && !was.lb)); if (cur != looseBall || ask || (!striking && d < K.reach && (wasFar || (loose == 1 && looseT > 1)))) loose = 0; }
+            own = mine = 0; looseT += dt; const float d = ballDist(b); if (d > (loose == 1 ? 1.25f : 1.5f)) wasFar = true; const bool ask = !striking && pad.lt > 0.3f && was.lt <= 0.3f; if (cur != looseBall || ask || (!striking && d < K.reach && (wasFar || (loose == 1 && looseT > 1)))) loose = 0; }
         const bool leave = striking && !keeps(b); if (sw.kind != KICK && (buffer > 0 || (leave && !sw.done))) sw = Kick();
         if (sw.kind) { sw.t += dt; if (sw.kind == KICK && !sw.done) follow_(sw.at, willBe(b, tmax(sw.pre - sw.t, 0.0f)), 2 * dt); if (!sw.done && sw.t >= sw.pre) hit(); if (sw.t >= sw.pre + sw.post) sw = Kick(); else if (!sw.done) return; }
         if (buffer > 0) { tryStrike(dt); return; } if (loose) return;
@@ -191,18 +195,19 @@ struct Game {
 
     // ------------------------------------------------------------------ one tick of 1/120 s
     static void stick(float& x, float& y, float dead, float curve) { float l = sqrtf(x * x + y * y); if (l <= dead) { x = y = 0; return; } float k = clampf((l - dead) / (0.96f - dead), 0, 1); k = powf(k, curve) / l; x *= k; y *= k; }
-    // Square, cross and circle: hold to charge, let go to go for it. A press or a hold of L2, R2 or L1 at any time until the leg swings picks the kind of
-    // strike and stays picked. The last one counts, and a press of sprint goes back to the plain one
+    // R1 and R2: hold to charge, let go to go for it, and the right thumb is free to aim. A press or a hold of a face button at any time until the leg swings
+    // picks the kind of strike and stays picked. The last one counts, and a press of sprint goes back to the plain one
     void windUp(float dt) {
-        const bool on[4] = { pad.rb, pad.lt > 0.3f, pad.rt > 0.3f, pad.lb }, had[4] = { was.rb, was.lt > 0.3f, was.rt > 0.3f, was.lb }; const int press = pad.x && !was.x ? SHOOT : pad.a && !was.a ? PASS : pad.b && !was.b ? LOFT : -1; for (int i = 0; i < 4; i++) if (on[i] && !had[i]) modAt[i] = now;
-        if (press >= 0) { type = press; if (!charging) { charging = true; aimed = false; power = shown = 0; dropStrike(); pace = clampf(len(vel), (float)K.jog * 0.75f, (float)K.sprint); mod = PLAIN; float last = -1; for (int i = 1; i < 4; i++) if (on[i] && modAt[i] > last) { last = modAt[i]; mod = i; } } }
-        const bool busy = charging || buffer > 0; if (busy) for (int i = 0; i < 4; i++) if (on[i] && !had[i]) { mod = i; if (!charging) aimed = false; } for (int i = 0; i < 4; i++) modUsed[i] = on[i] && (busy || modUsed[i]);
-        if (charging) { pace = tmax(pace, pad.rb ? (float)K.sprint : (float)K.jog * 0.75f); power = tmin(1.0f, power + dt / 0.85f); if (!(type == SHOOT ? pad.x : type == PASS ? pad.a : pad.b)) { charging = false; letGo(); } }      // you keep the speed you had
+        const bool on[5] = { pad.lb, pad.x, pad.b, pad.y, pad.a }, had[5] = { was.lb, was.x, was.b, was.y, was.a }, r2 = pad.rt > (passOn ? 0.12f : 0.3f); const int press = pad.rb && !was.rb ? SHOOT : r2 && !passOn && was.rt <= 0.3f && mode != SOLE ? PASS : -1; passOn = r2; for (int i = 0; i < 5; i++) if (on[i] && !had[i]) modAt[i] = now;
+        const bool fresh = press >= 0 && !charging; if (press >= 0) { type = press; if (type == PASS && mod == LOW) mod = PLAIN; }
+        if (fresh) { charging = true; aimed = false; power = shown = 0; dropStrike(); pace = clampf(len(vel), (float)K.jog * 0.75f, (float)K.sprint); mod = PLAIN; bool did[5] = {}; for (;;) { int k = 0; for (int i = 1; i < 5; i++) if (on[i] && !did[i] && (!k || modAt[i] < modAt[k])) k = i; if (!k) break; did[k] = true; pick(k); } }      // those already held count too, in the order they were pressed
+        else if (charging || buffer > 0) for (int i = 0; i < 5; i++) if (on[i] && !had[i]) { pick(i); if (!charging) aimed = false; }
+        if (charging) { pace = tmax(pace, pad.lb ? (float)K.sprint : (float)K.jog * 0.75f); power = tmin(1.0f, power + dt / 0.85f); if (!(type == SHOOT ? pad.rb : passOn)) { charging = false; letGo(); } }      // you keep the speed you had
     }
     // Pulling the stick away from the ball at a sprint: you ease off and it rolls on ahead. Keep pulling and you sprint off that way without it
     void easeOff(float dt) {
         const vec3 push = right() * pad.lx + fwd() * pad.ly, rel = flat(F(ball().p) - pos); const float l = len(push), v = len(vel), d = len(rel);
-        if (!loose && mode == RUN && buffer <= 0 && sw.kind != KICK && mine > 0 && pad.rb && v > 6 && l > 0.5f && d < 2 && dot(push, vel) < -0.5f * l * v) letBall(1);
+        if (!loose && mode == RUN && buffer <= 0 && sw.kind != KICK && mine > 0 && pad.lb && v > 6 && l > 0.5f && d < 2 && dot(push, vel) < -0.5f * l * v) letBall(1);
         if (loose == 1) {      // slower than the ball, however fast that is
             const float ease = clampf(dot(F(W.rollSpeed(ball())), heading) - 2.8f, 1.5f, (float)K.jog); if (l > 0.4f && dot(push, heading) < -0.3f * l) { pullT += dt; if (pullT > 0.28f) loose = 2; else wish = heading * tmin(ease, (float)K.jog * 0.7f); } else { pullT = 0; const float w = len(wish); if (!charging && d < 2.2f && looseT < 0.8f && w > ease) wish = wish * (ease / w); } }
         if (loose && charging && d < 1.1f && dot(wish, rel) > 0) { const float w = len(wish), most = tmax(1.0f, len(flat(F(ball().v)))); if (w > most) wish = wish * (most / w); }      // charging you stay behind it
@@ -211,11 +216,13 @@ struct Game {
         was = pad; stick(in.lx, in.ly, (float)K.deadzone, 1.15f); stick(in.rx, in.ry, (float)K.deadzone, 1); pad = in; now += dt; label = tmax(0.0f, label - dt); shown = tmax(0.0f, shown - dt);
         ppos = pos; pyaw = yaw; ppitch = pitch; for (int i = 0; i < 2; i++) { pfoot[i] = foot[i]; pfootPitch[i] = footPitch[i]; ptoe[i] = toe[i]; pfootYaw[i] = footYaw[i]; proll[i] = roll[i]; } prev = W.balls; for (Net& n : W.net) n.mark(); for (Knock& k : knock) k.t += dt;
         auto hitB = [&](bool Pad::* m) { return pad.*m && !(was.*m); };
-        if (hitB(&Pad::left)) { go(station - 1); return; } if (hitB(&Pad::right)) { go(station + 1); return; } if (hitB(&Pad::up)) { view = !view; trail.clear(); } if (hitB(&Pad::down)) { slow = !slow; }
-        if (hitB(&Pad::y)) { charging = false; dropStrike(); place(cur, 0.8f); sw = Kick(); loose = 0; yT = 0; } else if (!pad.y) yT = -1; else if (yT >= 0 && (yT += dt) > 0.4f) { yT = -1; place(cur, 1.3f); W.balls[cur].p.y += 2.0; prev[cur] = W.balls[cur]; W.balls[cur].v = D(vel); sw = Kick(); }      // held down, it drops from above
+        if (hitB(&Pad::left)) { go(station - 1); return; } if (hitB(&Pad::right)) { go(station + 1); return; } if (hitB(&Pad::down)) { slow = !slow; }
+        if (hitB(&Pad::up)) { charging = false; dropStrike(); place(cur, 0.8f); sw = Kick(); loose = 0; yT = 0; } else if (!pad.up) yT = -1; else if (yT >= 0 && (yT += dt) > 0.4f) { yT = -1; place(cur, 1.3f); W.balls[cur].p.y += 2.0; prev[cur] = W.balls[cur]; W.balls[cur].v = D(vel); sw = Kick(); }      // held down, it drops from above
         if (hitB(&Pad::back)) again(); windUp(dt); if (hitB(&Pad::r3)) { charging = false; dropStrike(); letBall(2); }
-        const bool going = buffer > 0 || (sw.kind == KICK && !sw.done); mode = charging ? STRIKE : going ? RUN : pad.lb && !modUsed[CHIP] ? SOLE : pad.lt > 0.08f && !modUsed[CURLED] ? CLOSE : RUN;
-        if (charging || buffer > 0) {      // where the boot will meet the ball: the right stick, or else what the button and the trigger ask for
+        // L2 is close control, and L1 on top of it puts the sole on the ball. Pulled while you are already sprinting L2 just means close control
+        const bool lt_ = pad.lt > 0.08f; if (!lt_ || !pad.lb) soleOn = false; else if (!was.lb || (was.lt <= 0.08f && now - modAt[0] < 0.1f)) soleOn = true;
+        const bool going = buffer > 0 || (sw.kind == KICK && !sw.done); mode = charging ? STRIKE : going ? RUN : soleOn ? SOLE : lt_ ? CLOSE : RUN; if (hitB(&Pad::l3)) lookAtBall();
+        if (charging || buffer > 0) {      // where the boot will meet the ball: the right stick, or else what the buttons ask for
             if (charging) aimed = pad.rx != 0 || pad.ry != 0; const Spec q = spec(strong()); if (charging || (!aimed && (type || mod))) { aimX = damp(aimX, aimed ? pad.rx : q.x, 22, dt); aimY = damp(aimY, aimed ? pad.ry : q.y, 22, dt); } if (buffer > 0) bufPower = force(); } else if (sw.kind != KICK) aimX = aimY = 0;
 
         // looking. The right stick turns the head only while no button has given it to a foot; then the left stick turns you
@@ -225,24 +232,23 @@ struct Game {
         if (mode == RUN) { float k = m > 0 ? powf(m, (float)K.curve) / m : 0; tx = pad.rx * k * (float)K.lookX * PI / 180; ty = pad.ry * k * (float)K.lookY * PI / 180 * (K.invert > 0.5 ? -1 : 1); if (fabsf(pad.rx) < 0.05f || footStick) tx += pad.lx * (float)K.turnAssist * moving; }
         else { tx = pad.lx * (mode == STRIKE ? 1.5f : 1.9f); if (near && mode != STRIKE) { float a = wrapAngle(yawOf(rel) - yaw) - pad.rx * 0.6f; if (fabsf(a) > 0.35f) tx += (a - (a > 0 ? 0.35f : -0.35f)) * (float)K.camBall * 3; } }
         if (fabsf(pad.ry) < 0.05f || mode != RUN) { float want = mode == RUN ? lerpf(-0.58f, -0.48f, clampf(((float)len(vel) - 4) / 4, 0, 1)) : mode == CLOSE ? -0.80f : mode == SOLE ? -0.92f : -0.50f, rate = mode == RUN ? (near ? 1.0f * moving : 0) : 5; ty += (want - pitch) * rate; }
-        lookVx = damp(lookVx, tx, 30, dt); lookVy = damp(lookVy, ty, 30, dt); yaw += lookVx * dt; pyaw -= 0; if (yaw > 2 * PI) { yaw -= 2 * PI; pyaw -= 2 * PI; } if (yaw < -2 * PI) { yaw += 2 * PI; pyaw += 2 * PI; } pitch = clampf(pitch + lookVy * dt, -1.45f, 1.3f);
+        if (mode == RUN && m > 0) seek.on = false; if (seek.on) seekOn(dt); else { lookVx = damp(lookVx, tx, 30, dt); lookVy = damp(lookVy, ty, 30, dt); yaw += lookVx * dt; pitch += lookVy * dt; } if (yaw > 2 * PI) { yaw -= 2 * PI; pyaw -= 2 * PI; } if (yaw < -2 * PI) { yaw += 2 * PI; pyaw += 2 * PI; } pitch = clampf(pitch, -1.45f, 1.3f);
 
         // running
-        float top_ = mode == RUN ? (float)(pad.rb ? K.sprint : K.jog) : mode == CLOSE ? lerpf((float)K.jog * 0.75f, (float)K.closeSpeed, pad.lt) : mode == SOLE ? (float)K.soleSpeed : pace; if (buffer > 0 && mode == RUN) top_ = tmax(top_, pace); wish = (right() * pad.lx + fwd() * pad.ly) * top_; easeOff(dt);
+        float top_ = mode == RUN ? (float)(pad.lb ? K.sprint : K.jog) : mode == CLOSE ? lerpf((float)K.jog * 0.75f, (float)K.closeSpeed, pad.lt) : mode == SOLE ? (float)K.soleSpeed : pace; if (buffer > 0 && mode == RUN) top_ = tmax(top_, pace); wish = (right() * pad.lx + fwd() * pad.ly) * top_; easeOff(dt);
         vec3 to = legs(dt), dv = to - vel; float dl = len(dv), am = (float)K.accel * dt; vel = dl > am ? vel + dv * (am / dl) : to; pos += vel * dt; Yard::pushOut(W, pos, vel, 0.28f);
         float fl = Yard::floorAt(W, pos, 0.42f); if (pos.y > fl + 0.02f) { vy -= 9.81f * dt; pos.y = tmax(fl, pos.y + vy * dt); if (pos.y > fl + 0.25f) {} else pos.y = damp(pos.y, fl, 14, dt); } else { vy = 0; pos.y = damp(pos.y, fl, 18, dt); }
 
         handle(dt); W.body.on = sw.kind != KICK;      // a ball that is being volleyed does not bounce off you first
         W.body.a =D(pos + V(0, 0.3f, 0)); W.body.b = D(pos + V(0, 1.55f, 0)); W.body.v = D(vel); W.body.low = pos.y + 0.6;
-        W.step(dt); happen(); feet(dt); him.tick(dt, W, pos + V(0, 1.62f, 0), foot); hear();
+        W.step(dt); happen(); feet(dt); him.tick(dt, W, pos + V(0, 1.62f, 0), foot); hear(); moveHead(dt);
         for (int i = 0; i < (int)W.balls.size(); i++) { Ball& q = W.balls[i]; Bounds o = boundsOf(level); bool sane = len(q.p) < 300 && q.p.y > -1, in = q.p.x > o.x0 && q.p.x < o.x1 && q.p.z > o.z0 && q.p.z < o.z1; outT[i] = in ? 0 : outT[i] + dt; if (!sane || outT[i] > 1.5f) { outT[i] = 0; place(i, 1); if (i == looseBall) loose = 0; } }      // over the fence: you see it go, then somebody throws it back
-        if (view && (trailT -= dt) <= 0) { trailT = 1 / 40.0f; trail.push_back(F(b.p)); if (trail.size() > 100) trail.erase(trail.begin()); }
-        int sf = b.touch && b.tn.y > 0.6 ? b.surf : lastSurf; if (sf != lastSurf && b.touch) { lastSurf = sf; snprintf(toast, sizeof toast, "%s", W.surf[sf].name); label = 1.2f; }
+        if (!view && K.physics < 0.5) trail.clear(); else if ((trailT -= dt) <= 0) { trailT = 1 / 40.0f; trail.push_back(F(b.p)); if (trail.size() > 100) trail.erase(trail.begin()); }
         rumLo = tmax(0.0f, rumLo - dt * 5); rumHi = tmax(0.0f, rumHi - dt * 7);
     }
     void happen() {      // what was heard and felt
         for (const Impact& h : W.events) { if (h.ball == cur) { lastHit = h; haveHit = true; } float g = clampf((float)h.speed / 14, 0, 1.2f), d = len(F(h.p) - pos), at = 1 / (1 + d * 0.08f), pan = d > 1 ? clampf(dot(F(h.p) - pos, right()) / d, -1, 1) * 0.6f : 0, rate = 0.94f + 0.12f * fmodf((float)fabs(h.p.x * 7.3 + h.p.z * 3.1), 1.0f);
-            int s = S_HARD; switch (h.surf) { case SF_BOOT: s = h.speed > 9 ? S_KICK : S_TOUCH; g = 0.16f + g; if (h.ball == cur) { rumLo = tmax(rumLo, clampf((float)h.speed / 24, 0.06f, 1)); rumHi = tmax(rumHi, 0.25f + 0.5f * clampf((float)h.speed / 20, 0, 1)); } break; case SF_GRASS: s = S_TURF; break; case SF_GUY: if (h.speed > 0.6) him.hit(F(h.n), (float)h.speed); s = S_SOFT; g *= 1.3f; break; case SF_SAND: case SF_MUD: case SF_BODY: s = S_SOFT; break; case SF_WOOD: case SF_RUBBER: s = S_WOOD; break; case SF_METAL: s = S_POST; g *= 0.8f; break; case SF_FENCE: s = S_POST; g *= 0.45f; rate *= 0.62f; break; case SF_HEDGE: case SF_NET: s = S_NET; break; }
+            int s = S_HARD; switch (h.surf) { case SF_BOOT: s = h.speed > 9 ? S_KICK : S_TOUCH; g = 0.16f + g; if (h.ball == cur) { rumLo = tmax(rumLo, clampf((float)h.speed / 24, 0.06f, 1)); rumHi = tmax(rumHi, 0.25f + 0.5f * clampf((float)h.speed / 20, 0, 1)); } break; case SF_GRASS: s = S_TURF; break; case SF_GUY: if (h.speed > 0.6) him.hit(F(h.n), (float)h.speed); s = S_SOFT; g *= 1.3f; break; case SF_BODY: if (h.speed > 2 && len2d(F(h.p) - pos) < 0.6f) { head.jolt = tmax(head.jolt, (float)h.speed); joltD = F(h.n) * -1.0f; } s = S_SOFT; break; case SF_SAND: case SF_MUD: s = S_SOFT; break; case SF_WOOD: case SF_RUBBER: s = S_WOOD; break; case SF_METAL: s = S_POST; g *= 0.8f; break; case SF_FENCE: s = S_POST; g *= 0.45f; rate *= 0.62f; break; case SF_HEDGE: s = S_NET; break; case SF_NET: { const float hard = smooth(8, 32, (float)h.speed); s = S_NET; g *= 1 + 0.7f * hard; rate *= 1.05f - 0.35f * hard; } break; }      // a hard one booms
             if (h.surf == SF_FENCE) { Knock& k = knock[knockAt++ & 3]; k.p = F(h.p); k.t = 0; k.a = tmin(0.13f, (float)h.speed * 0.007f) * (dot(h.n, flat(h.p)) < 0 ? -1.0f : 1.0f); }      // hit from inside it goes out first
             if (A) A->play(s, g * at * 0.8f, rate, pan); }
         W.events.clear(); Ball& b = ball(); if (A) { A->rollK = b.touch ? clampf(len(F(b.v)) / 8, 0, 1) : 0; A->rollHi = b.surf == SF_GRASS || b.surf == SF_MUD ? 0.25f : 0.8f; A->windK = clampf((len(vel) - 3) / 8, 0, 1) * 0.5f; }
@@ -256,11 +262,12 @@ struct Game {
 #include "strike.inc"
 #include "feet.inc"
 #include "swing.inc"
+#include "headcam.inc"
 
     // ------------------------------------------------------------------ the settings panel. Works with the pad, and with the arrow keys if there is none
     void menuMove(int dy, int dx, bool reset, float dt) {
         int n = (int)tunes.size(); if (dy) { do sel = (sel + dy + n) % n; while (tunes[sel].kind == 1); if (A) A->play(S_UI, 0.3f); }
-        Tune& t = tunes[sel]; if (t.kind == 3 && reset) { quit = true; return; } if (t.kind == 2 && dx) { surfSel = (surfSel + dx + SF_COUNT) % SF_COUNT; list(); return; }
+        Tune& t = tunes[sel]; if (t.kind == 3 && reset) { quit = true; return; } if (t.kind == 5 && (reset || dx > 0)) { page = 1; return; } if (t.kind == 2 && dx) { surfSel = (surfSel + dx + SF_COUNT) % SF_COUNT; list(); return; }
         if (t.kind == 4 && (dx || reset)) { go(firstOf((level + (dx < 0 ? NLEVELS - 1 : 1)) % NLEVELS)); return; }
         if (t.kind == 0) { if (dx) { held += dt; *t.v = clampd(floor(*t.v / t.step + 0.5 + dx * (held > 1.5f ? 5 : 1)) * t.step, t.lo, t.hi); } if (reset) *t.v = t.def; for (Ball& b : W.balls) { W.setSpin(b, b.w); b.asleep = false; b.still = 0; } if (A) A->volume = (float)K.volume; }
     }

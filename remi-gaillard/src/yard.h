@@ -24,6 +24,16 @@ static void tube(Mesh& o, vec3 a, vec3 b, float ra, float rb, vec3 col, int seg 
             if (caps) { if (rb > 0.001f) { o.push_back(vtx(b, V(0, 0, 0), col, m, ax[1])); o.push_back(vtx(q[0], V(0, 0, 0), col, m, ax[1])); o.push_back(vtx(q[1], V(0, 0, 0), col, m, ax[1])); } if (ra > 0.001f) { o.push_back(vtx(a, V(0, 0, 0), col, m, -ax[1])); o.push_back(vtx(p[0], V(0, 0, 0), col, m, -ax[1])); o.push_back(vtx(p[1], V(0, 0, 0), col, m, -ax[1])); } } }
         p[0] = p[1]; q[0] = q[1]; }
 }
+// a round pipe along a line of points, in one piece: where it bends the two halves are cut to fit each other. soft: bent, not welded, so no edge to be seen
+static void pipe(Mesh& o, const std::vector<vec3>& p, float r, vec3 col, int seg = 24, bool soft = false, int m = M_METAL) {
+    const auto turned = [](vec3 a, vec3 b, vec3 v) { const vec3 c = cross(a, b); return v + cross(c, v) + cross(c, cross(c, v)) * (1 / (1 + dot(a, b))); }; const int n = (int)p.size(); vec3 ax[3], u = norm(p[1] - p[0]), was = u; axesFor(u, ax); vec3 X = ax[0], Z = ax[2];
+    for (int k = 0; k + 1 < n; k++) { u = norm(p[k + 1] - p[k]); if (k) { X = turned(was, u, X); Z = turned(was, u, Z); } const vec3 next = k + 2 < n ? norm(p[k + 2] - p[k + 1]) : u, cut[2] = { k ? norm(was + u) : u, norm(u + next) }; Vtx last[2] = {};
+        for (int i = 0; i <= seg; i++) { const float t = (i % seg) * 2 * PI / seg; const vec3 d = X * cosf(t) + Z * sinf(t); Vtx e[2]; for (int j = 0; j < 2; j++) { const vec3 nr = !soft ? d : norm(d + (j ? turned(u, next, d) : k ? turned(u, was, d) : d)); e[j] = vtx(p[k + j] + d * r - u * (r * dot(d, cut[j]) / dot(u, cut[j])), V(0, 0, 0), col, m, nr); }
+            if (i) { o.push_back(last[0]); o.push_back(e[0]); o.push_back(e[1]); o.push_back(last[0]); o.push_back(e[1]); o.push_back(last[1]);
+                for (int j = 0; j < 2; j++) if (j ? k + 2 == n : !k) { const vec3 nr = j ? u : -u; Vtx a = last[j], b = e[j], c = vtx(p[k + j], V(0, 0, 0), col, m, nr); a.nx = b.nx = c.nx; a.ny = b.ny = c.ny; a.nz = b.nz = c.nz; o.push_back(c); o.push_back(a); o.push_back(b); } }
+            last[0] = e[0]; last[1] = e[1]; }
+        was = u; }
+}
 // a sphere. at: takes a direction on the unit sphere to its place in the world, nrm: to its normal
 template<class AT, class NR> static void sphere(Mesh& o, AT at, NR nrm, vec3 col, int m, int seg = 14, int rows = 9) {
     auto P = [&](int i, int j) { float a = i * 2 * PI / seg, e = j * PI / rows; vec3 d = V(sinf(e) * cosf(a), cosf(e), sinf(e) * sinf(a)); return vtx(at(d), d, col, m, nrm(d)); };
@@ -76,12 +86,22 @@ struct Yard {
     static Shape& addPost(Phys& W, vec3 a, vec3 b, float r, int surf, vec3 col) {
         Shape s; memset(&s, 0, sizeof s); s.type = SH_CAPSULE; s.c = D((a + b) * 0.5f); vec3 ax[3]; axesFor(norm(b - a), ax); for (int i = 0; i < 3; i++) s.ax[i] = D(ax[i]); s.h = D(0, len(b - a) / 2, 0); s.r = r; s.bound = s.h.y + r; s.surf = surf; s.col[0] = col.x; s.col[1] = col.y; s.col[2] = col.z; s.solid = s.shadow = true; W.shapes.push_back(s); return W.shapes.back();
     }
+    static void hide(Shape& s) { s.mat = -1; }      // only there for the ball; the frame below is what you see
+    // the frame of a goal as it is drawn: posts and crossbar are one pipe R with mitred corners, a thinner one r goes back from each corner and down.
+    // A wide goal has a bar along the back too, and a fitting where the three meet; without it the thin pipe is simply bent
+    static void frame(Mesh& o, float w, float h, float z, int s, float d, float R, float r, vec3 col) {
+        const vec3 dark = V(0.17f, 0.18f, 0.19f); pipe(o, { V(-w, -0.02f, z), V(-w, h, z), V(w, h, z), V(w, -0.02f, z) }, R, col, 32); const bool wide = w > 2; const float B = z + s * d, c = 0.075f;
+        for (int k = -1; k <= 1; k += 2) { const float x = k * w; if (wide) { pipe(o, { V(x, h, z + s * R * 0.6f), V(x, h, B), V(x, -0.02f, B) }, r, col); const vec3 at = V(x, h, B); sphere(o, [&](vec3 q) { return at + q * (r * 1.45f); }, [](vec3 q) { return q; }, col, M_METAL, 24, 14); for (const vec3& e : { V(0, 0, (float)-s), V(0, -1, 0), V((float)-k, 0, 0) }) pipe(o, { at, at + e * (r * 2.6f) }, r * 1.22f, col); }
+            else { std::vector<vec3> p; p.push_back(V(x, h, z + s * R * 0.6f)); for (int i = 0; i <= 8; i++) { const float a = i * PI / 16; p.push_back(V(x, h - c + c * cosf(a), B - s * c + s * c * sinf(a))); } p.push_back(V(x, -0.02f, B)); pipe(o, p, r, col, 24, true); }
+            pipe(o, { V(x, h, z + s * R * 0.8f), V(x, h, z + s * (R + 0.022f)) }, r * 1.35f, col); pipe(o, { V(x, -0.02f, z), V(x, 0.045f, z) }, R + 0.009f, dark, 32); pipe(o, { V(x, -0.02f, B), V(x, 0.035f, B) }, r + 0.008f, dark); }
+        if (wide) pipe(o, { V(-w, h, B), V(w, h, B) }, r, col);
+    }
     // the net of a goal and what it hangs on: crossbar, posts, a bar back from the top of each post, an upright behind it, and the ground.
     // w: half as wide as the goal. s: which way is back. d: how deep. limZ: a fence behind it
     static void goalNet(Phys& W, float w, float h, float z, int s, float d, float r, vec3 col, float limZ = 0) {
-        for (int k = -1; k <= 1; k += 2) { addPost(W, V(k * w, h, z), V(k * w, h, z + s * d), r, SF_METAL, col); addPost(W, V(k * w, 0, z + s * d), V(k * w, h, z + s * d), r, SF_METAL, col); Shape& b = addBox(W, V(k * w, h / 2, z + s * d / 2), V(0.02f, h / 2, d / 2), SF_NET, col, -1); b.solid = b.shadow = false; b.wall = true; }
+        for (int k = -1; k <= 1; k += 2) { hide(addPost(W, V(k * w, h, z), V(k * w, h, z + s * d), r, SF_METAL, col)); hide(addPost(W, V(k * w, 0, z + s * d), V(k * w, h, z + s * d), r, SF_METAL, col)); Shape& b = addBox(W, V(k * w, h / 2, z + s * d / 2), V(0.02f, h / 2, d / 2), SF_NET, col, -1); b.solid = b.shadow = false; b.wall = true; }
         { Shape& b = addBox(W, V(0, h / 2, z + s * d), V(w, h / 2, 0.02f), SF_NET, col, -1); b.solid = b.shadow = false; b.wall = true; }
-        const bool wide = w > 2; if (wide) addPost(W, V(-w, h, z + s * d), V(w, h, z + s * d), r, SF_METAL, col);      // a wide one would hang down in the middle without a bar along the back too
+        const bool wide = w > 2; if (wide) hide(addPost(W, V(-w, h, z + s * d), V(w, h, z + s * d), r, SF_METAL, col));      // a wide one would hang down in the middle without a bar along the back too
         W.net.push_back(Net()); Net& N = W.net.back(); N.limZ = limZ; const int nx = (int)(w * 12 + 0.5f), nh = (int)(h * 6 + 0.5f), nd = (int)(d * 6 + 0.5f); std::vector<int> id; const int GROUND = 1, FRONT = 2, TOP = 3, BACK = 4;
         auto P = [&](float x, float y, float dz, int pin) { return N.knot(V(x, tmax(y, 0.012f), z + s * dz), pin); };
         auto sheet = [&](int n, int m, vec3 out, int ropeRow) { auto at = [&](int i, int j) { return id[j * (n + 1) + i]; }; for (int j = 0; j <= m; j++) for (int i = 0; i <= n; i++) { if (i < n) N.string(at(i, j), at(i + 1, j), j == ropeRow ? 1.0f : Net::SLACK); if (j < m) N.string(at(i, j), at(i, j + 1), Net::SLACK); if (i < n && j < m) N.mesh4(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), out); } };
@@ -94,7 +114,7 @@ struct Yard {
         // the wall around it all
         for (int s = -1; s <= 1; s += 2) { addBox(W, V(s * (YARD_X + 0.5f), 1.7f, 0), V(0.5f, 1.7f, YARD_Z + 1), SF_CONCRETE, V(0.72f, 0.70f, 0.64f), M_BRICK, 0.8f); addBox(W, V(0, 1.7f, s * (YARD_Z + 0.5f)), V(YARD_X, 1.7f, 0.5f), SF_CONCRETE, V(0.72f, 0.70f, 0.64f), M_BRICK, 0.8f); }
         for (int s = -1; s <= 1; s += 2) {      // goals
-            float z = s * (GOAL_Z + 0.06f), back = 1.9f; addPost(W, V(-GOAL_W, 0, z), V(-GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white); addPost(W, V(GOAL_W, 0, z), V(GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white); addPost(W, V(-GOAL_W, GOAL_H, z), V(GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white);
+            float z = s * (GOAL_Z + 0.06f), back = 1.9f; hide(addPost(W, V(-GOAL_W, 0, z), V(-GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white)); hide(addPost(W, V(GOAL_W, 0, z), V(GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white)); hide(addPost(W, V(-GOAL_W, GOAL_H, z), V(GOAL_W, GOAL_H, z), 0.06f, SF_METAL, white));
             goalNet(W, GOAL_W, GOAL_H, z, s, back, 0.03f, white); }
         for (int i = 0; i < 9; i++) addPost(W, V(-44 + (i & 1 ? 0.35f : -0.35f), 0, -24 - i * 2.4f), V(-44 + (i & 1 ? 0.35f : -0.35f), 1.5f, -24 - i * 2.4f), 0.04f, SF_RUBBER, i & 1 ? orange : yellow);
         for (int i = 0; i < 5; i++) addPost(W, V(-56, 0, -26 - i * 4.0f), V(-56, 1.5f, -26 - i * 4.0f), 0.04f, SF_RUBBER, blue);
@@ -112,7 +132,7 @@ struct Yard {
     static void mesh(const Phys& W, Mesh& o) {
         for (int z = (int)-YARD_Z; z < (int)YARD_Z; z += 2) for (int x = (int)-YARD_X; x < (int)YARD_X; x += 2) { int i = padAt(x + 1, z + 1); vec3 c = i < 0 ? V(0.42f, 0.42f, 0.44f) : V(PADS[i].r, PADS[i].g, PADS[i].b); int m = i < 0 ? M_SPECK : PADS[i].surf == SF_GRASS ? M_PITCH : PADS[i].surf == SF_WOOD ? M_PLANKS : PADS[i].surf == SF_RUBBER ? M_CHECK : PADS[i].surf == SF_ICE ? M_ICE : M_SPECK;
             float X = (float)x, Z = (float)z; Vtx q[4]; const int e[4][2] = { { 0, 0 }, { 2, 0 }, { 2, 2 }, { 0, 2 } }; for (int k = 0; k < 4; k++) q[k] = vtx(V(X + e[k][0], 0, Z + e[k][1]), V(X + e[k][0], Z + e[k][1], 0), c, m, V(0, 1, 0)); o.push_back(q[0]); o.push_back(q[1]); o.push_back(q[2]); o.push_back(q[0]); o.push_back(q[2]); o.push_back(q[3]); }
-        shapes(W, o);
+        shapes(W, o); for (int s = -1; s <= 1; s += 2) frame(o, GOAL_W, GOAL_H, s * (GOAL_Z + 0.06f), s, 1.9f, 0.06f, 0.03f, V(0.95f, 0.95f, 0.93f));
         // big plain things behind the wall, so there is something to steer by
         const vec3 X[3] = { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) }; for (int z = -400; z < 400; z += 20) for (int x = -410; x < 410; x += 20) { if (x >= -70 && x < 70 && z >= -60 && z < 60) continue; float a = (float)x, b = (float)z; quad(o, V(a, 0, b), V(a + 20, 0, b), V(a + 20, 0, b + 20), V(a, 0, b + 20), V(0, 1, 0), V(0.50f, 0.55f, 0.36f), M_LAWN); }
         u32 r = 77; for (int i = 0; i < 46; i++) { float a = i * 2 * PI / 46 + rnd01(r) * 0.1f, d = 105 + rnd01(r) * 60; vec3 p = V(cosf(a) * d * 1.1f, 0, sinf(a) * d); float k = rnd01(r); int t = (int)(rnd01(r) * 4);

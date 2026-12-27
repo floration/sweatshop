@@ -50,6 +50,8 @@ void main() {
         s.alb *= (0.80 + 0.36 * h21(b)) * (1.0 + (vnoise(uv * vec2(30.0, 15.0)) - 0.5) * 0.3 * keep(fw, 30.0)); s.alb = mix(s.alb, lin(vec3(0.70, 0.68, 0.62)), l * 0.75); s.rough = 0.8;
     } else if (m == 12) {              // spilled orange pop
         float r = length(uv) + (vnoise(uv * 1.9 + vUv.z * 41.0) - 0.5) * 0.55, w = max(length(fw), 0.03); alpha = 1.0 - smoothstep(0.76 - w, 0.76 + w, r); s.alb *= (0.96 + 0.10 * smoothstep(0.20, 0.76, r)) * (0.9 + 0.2 * vnoise(g * 90.0)); s.rough = 0.07;
+    } else if (m == 13) {              // painted pipe: smooth, with some dirt from the grass low down
+        float low = 1.0 - smoothstep(0.03, 0.45, P.y), d = vnoise(vec2(P.x + P.z, P.y) * vec2(60.0, 9.0)); s.alb = mix(s.alb, s.alb * vec3(0.72, 0.70, 0.55), low * smoothstep(0.35, 0.75, d) * 0.8); s.rough = 0.26 + 0.25 * low;
     } else if (m == 14) {              // ice
         s.rough = 0.08 + 0.18 * fbm(g * 1.3); s.alb *= 0.9 + 0.2 * fbm(g * 0.8); s.alb = mix(s.alb * 1.25, s.alb, smoothstep(0.0, 0.012 + px, abs(fbm(g * 1.1 + 9.0) - 0.5)));
     } else s.rough = 0.42;
