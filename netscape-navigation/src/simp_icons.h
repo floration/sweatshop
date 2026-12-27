@@ -1,5 +1,5 @@
-// simp_icons.h - twelve ideas for the desktop icon of SimpCity 2027, to choose from. Same rules as in icons98.h. The one that is
-// chosen moves into SET98 there. "simp" in obj\autotest paints them all into test_results\simp_icons.png.
+// simp_icons.h - 32 ideas for the desktop icon of SimpCity 2027. Number 30, the Fishy Bank, was chosen and is in icons98.h now.
+// Nothing includes this file. It is only kept in case somebody wants one of the others: then copy it into SET98.
 #pragma once
 
 // a tower as SimCity 2000 stood them there: two walls and a roof, two dots to the side for each one down. hw: half its width, even
