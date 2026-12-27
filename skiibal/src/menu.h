@@ -100,7 +100,7 @@ static void drawGear() {
 // ---------------------------------------------------------------- the ski pass: your level, the next thing it opens, three goals
 static void drawPass() {
     dim(0.60f); char b[96], q[48]; uiText(24, 14, "SKI PASS", 0xffffffff, 3); panel(24, 66, 420, 92); levelBar(38, 76, 392, g_xp); const int nx = nextLock(levelOf(g_xp));
-    if (nx >= 0) { const Unlock& u = UNLOCKS[nx]; snprintf(b, sizeof b, "next: %s", unlockName(nx)); uiText(38, 119, b, K_GOLDC); int c; uiText(38, 136, u.slot == U_MTN ? "a new mountain" : u.slot == U_PERK2 ? "wear two perks at once" : gearList(u.slot, c)[u.item].good, K_DIM); } else uiText(38, 122, "everything is open", K_DIM);
+    if (nx >= 0) { const Unlock& u = UNLOCKS[nx]; snprintf(b, sizeof b, "next: %s", unlockName(nx)); uiText(38, 119, b, K_GOLDC); int c; uiText(38, 136, u.slot == U_MTN ? "a new mountain" : u.slot == U_PERK2 ? "wear two perks at once" : u.slot == U_GUN ? GUNGOOD[u.item] : gearList(u.slot, c)[u.item].good, K_DIM); } else uiText(38, 122, "everything is open", K_DIM);
     uiText(24, 178, "GOALS", 0xffeec8ff, 2); listKeys(g_selGoal, 3);
     for (int i = 0; i < 3; i++) { const float y = 206 + i * 34.0f; if (over(24, y, 420, 32) && g_mMoved) g_selGoal = i; const bool on = g_selGoal == i; uiRect(24, y, 420, 32, on ? 0x34507ed0 : K_PANEL); if (on) uiRect(24, y, 3, 32, K_GOLDC); const GoalSlot& g = g_goal[i]; if (g.id < 0) continue;
         goalText(g.id, b, sizeof b); const long long need = goalNeed(g.id); const bool sum = GOALS[g.id].kind == G_SUM && need > 1; uiText(38, y + (sum ? 6 : 10), b, K_TXT); if (sum) { bar(38, y + 22, 300, 4, (float)((double)g.n / need), 0x5080c0ff); snprintf(q, sizeof q, "%lld/%lld", g.n, need); uiTextR(430, y + 10, q, K_DIM); }
@@ -121,7 +121,7 @@ static void drawOptions() {
     float y = Y0 + ns * H;
     if (!more) { row(5, g_selOpt, X, y, W, H, "FULLSCREEN", g_fullscreen ? "ON" : "OFF", &s); if (s) g_act = ACT_FULL; y += H;
         if (row(6, g_selOpt, X, y, W, H, "CONTROLS")) { g_screen = SC_HOW; tick(0.8f); } y += H; const bool go = row(7, g_selOpt, X, y, W, H, "MORE"); y += H; back = row(8, g_selOpt, X, y, W, H, "BACK"); if (go) { g_optMore = true; g_selOpt = 0; tick(); } }
-    else { row(3, g_selOpt, X, y, W, H, "OPEN ALL GEAR AND MOUNTAINS", g_unlockAll ? "ON" : "OFF", &s); if (s) { g_unlockAll = !g_unlockAll; save = true; tick(); } y += H; if (row(4, g_selOpt, X, y, W, H, "EVERY NUMBER IN THE GAME", "TAB", 0, K_DIM)) g_act = ACT_TUNE; y += H;
+    else { row(3, g_selOpt, X, y, W, H, "OPEN EVERYTHING ON THE PASS", g_unlockAll ? "ON" : "OFF", &s); if (s) { g_unlockAll = !g_unlockAll; save = true; tick(); } y += H; if (row(4, g_selOpt, X, y, W, H, "EVERY NUMBER IN THE GAME", "TAB", 0, K_DIM)) g_act = ACT_TUNE; y += H;
         if (row(5, g_selOpt, X, y, W, H, "PUT THE OPTIONS BACK TO NORMAL")) { for (auto& o : OPTS) *o.v = o.def; g_music = true; save = true; tick(); } y += H; back = row(6, g_selOpt, X, y, W, H, "BACK"); }
     if (save && !g_shots) { saveCfg(); saveTunes(); } if (footer("ESC  back")) back = true; if (back || key(VK_ESCAPE)) { tick(0.8f); if (more) { g_optMore = false; g_selOpt = 7; } else g_screen = SC_MAIN; }
 }
@@ -152,7 +152,7 @@ static void drawOver(float t) {
     if (ER.on) { const float k = smooth(0.7f, 2.0f, t); const long long xp = ER.xp0 + (long long)(ER.total * (double)k); panel(330, 66, 286, 222); levelBar(344, 78, 258, xp); float y = 122;
         auto line = [&](const char* s, u32 c) { uiText(344, y, s, c); y += 18; }; if (ER.medal) { snprintf(b, sizeof b, "%s medal", MEDALN[tmax(0, ER.medalN - 1)]); line(b, MEDALC[tmax(0, ER.medalN - 1)]); }
         for (int i = 0; i < 3; i++) if (ER.goalId[i] >= 0) { char t2[40]; fmtN(ER.goalNeed_[i], t2, sizeof t2); snprintf(b, sizeof b, GOALS[ER.goalId[i]].text, t2); uiTextR(602, y, "DONE", K_GOLDC); line(b, K_TXT); }
-        y += 4; int news = 0, extra = 0; if (!g_unlockAll) for (int l = ER.lvl0 + 1; l <= ER.lvl1 && l <= TOPLVL; l++) { if (g_own >> (l - 2) & 1 || levelOf(xp) < l) continue; if (y > 240) { extra++; continue; } uiRect(336, y - 2, 274, 20, 0x6a4e10c0); snprintf(b, sizeof b, "NEW: %s", unlockName(l - 2)); uiText(344, y + 2, b, K_GOLDC); y += 23; news++; }
+        y += 4; int news = 0, extra = 0; if (!g_unlockAll) for (int l = ER.lvl0 + 1; l <= ER.lvl1 && l <= TOPLVL; l++) { if (g_own >> (l - 2) & 1 || levelOf(xp) < l) continue; if (y > 240) { extra++; continue; } uiRect(336, y - 2, 274, 20, 0x6a4e10c0); snprintf(b, sizeof b, "NEW: %s", unlockName(l - 2)); uiText(344, y + 2, b, K_GOLDC); if (UNLOCKS[l - 2].slot == U_GUN) { snprintf(b, sizeof b, "press %d", UNLOCKS[l - 2].item + 1); uiTextR(602, y + 2, b, K_TXT); } y += 23; news++; }
         if (extra) { snprintf(b, sizeof b, "and %d more", extra); uiText(344, y, b, K_GOLDC); } const int nx = nextLock(ER.lvl1); if (!news && nx >= 0) { snprintf(b, sizeof b, "next: %s", unlockName(nx)); uiText(344, y, b, K_DIM); } }
     g_uiAlpha = 1; if (t < 0.9f) return;
     // one row of buttons
@@ -169,7 +169,7 @@ static const u32 HINTS_ALL = (1u << HT_N) - 1; static float g_hintT[HT_N] = {}; 
 static int hintPick() {
     auto has = [](int h) { return (g_hintDone >> h & 1) != 0; };
     if (!has(HT_AIR) && has(HT_JUMP) && !P.ground && P.airT > 0.25f) return HT_AIR; if (!has(HT_RELOAD) && P.mag[P.weapon] <= 0 && WD[P.weapon].mag > 0 && !outOf(P.weapon)) return HT_RELOAD;
-    if (g_playT < 1.0f || g_hintGap > 0) return -1; if (!has(HT_TURN)) return HT_TURN; if (!has(HT_JUMP)) return HT_JUMP; if (!has(HT_SHOOT)) return HT_SHOOT; if (g_atWar && !has(HT_SCOPE)) return HT_SCOPE; if (g_atWar && S.kills >= 2 && !has(HT_WEAPON)) return HT_WEAPON; return -1;
+    if (g_playT < 1.0f || g_hintGap > 0) return -1; if (!has(HT_TURN)) return HT_TURN; if (!has(HT_JUMP)) return HT_JUMP; if (!has(HT_SHOOT)) return HT_SHOOT; if (g_atWar && !has(HT_SCOPE)) return HT_SCOPE; if (g_atWar && S.kills >= 2 && !has(HT_WEAPON) && anyGun()) return HT_WEAPON; return -1;
 }
 static void hintStep(float dt) {
     if ((g_hintDone & HINTS_ALL) == HINTS_ALL) { g_hintUp = -1; return; } g_hintGap = tmax(0.0f, g_hintGap - dt);
@@ -177,12 +177,12 @@ static void hintStep(float dt) {
     const int h = hintPick(); g_hintUp = h; if (h < 0) return; g_hintT[h] += dt; g_hintDid[h] |= now[h]; if ((g_hintDid[h] && g_hintT[h] > 1.0f) || g_hintT[h] > (h == HT_SHOOT ? 25.0f : 12.0f)) { g_hintDone |= 1u << h; g_hintGap = 1.5f; }
 }
 static void drawHint() {
-    if (g_hintUp < 0) return; static const char* K[HT_N][2] = { { "A D", "turn" }, { "SPACE", "jump" }, { "CLICK", "shoot, when you want a fight" }, { "W S", "flip, then land straight" }, { "RIGHT CLICK", "look through the scope" }, { "1 - 5", "bigger guns" }, { "R", "reload" } };
+    if (g_hintUp < 0) return; static const char* K[HT_N][2] = { { "A D", "turn" }, { "SPACE", "jump" }, { "CLICK", "shoot, when you want a fight" }, { "W S", "flip, then land straight" }, { "RIGHT CLICK", "look through the scope" }, { "WHEEL", "your other guns" }, { "R", "reload" } };
     const char* const* h = K[g_hintUp]; const float a = textW(h[0], 2), w = a + 14 + textW(h[1], 2), x = floorf((UIW - w) / 2), y = 122; uiRect(x - 12, y - 7, w + 24, 37, 0x0a0e18b0); uiText(x, y, h[0], K_GOLDC, 2); uiText(x + a + 14, y, h[1], 0xffffffff, 2);
 }
 // the three goals, for the first few seconds of a run (not while you're still learning the keys)
 static void goalIntro() {
-    if (!g_goalsOn || g_playT > 5 || (g_hintDone & HINTS_ALL) != HINTS_ALL) return; g_uiAlpha = clampf(g_playT * 3, 0, 1) * clampf(5 - g_playT, 0, 1); for (int i = 0; i < 3; i++) if (g_goal[i].id >= 0) { char b[64]; goalText(g_goal[i].id, b, sizeof b); uiText(14, 84 + i * 16.0f, b, 0xffeec8ff); } g_uiAlpha = 1;
+    if (!g_goalsOn || g_playT > 5 || ((g_hintDone | (anyGun() ? 0 : 1u << HT_WEAPON)) & HINTS_ALL) != HINTS_ALL) return; g_uiAlpha = clampf(g_playT * 3, 0, 1) * clampf(5 - g_playT, 0, 1); for (int i = 0; i < 3; i++) if (g_goal[i].id >= 0) { char b[64]; goalText(g_goal[i].id, b, sizeof b); uiText(14, 84 + i * 16.0f, b, 0xffeec8ff); } g_uiAlpha = 1;
 }
 // whichever one is up
 static void drawMenus(float realT, float stateT) {

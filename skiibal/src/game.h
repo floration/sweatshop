@@ -403,6 +403,9 @@ static void updateFelled(float dt) {
 // ---------------------------------------------------------------- spawning
 // how far through a "full run" you are, 0..1: the cast, the numbers, the throw rate and the aim all ramp with it
 static float runProg() { return clampf(g_playT / (tmax(1.0f, T_RUNMIN) * 60), 0, 1); }
+// and once that's over it goes on getting worse, for ever: 1 until then, a bit more every minute after. Nobody skis for ever
+static float overK() { return 1 + T_OVERTIME * tmax(0.0f, g_playT / 60 - T_RUNMIN); }
+static bool g_overTold = false;
 static int g_seenKinds = 0;
 static void spawnEnemy(int force = -1) {
     Enemy e = {}; float p = runProg(); vec3 fh = norm(flatv(P.vel)); if (len(flatv(P.vel)) < 3) fh = V(sinf(P.heading), 0, cosf(P.heading));
@@ -493,7 +496,7 @@ static void hurtPlayer(float dmg, const char* why) {
     g_red = tmax(g_red, 0.75f); g_shake = tmax(g_shake, 0.7f); g_au.ui(S_HURT, 0.6f); g_au.ui(S_SNOWHIT, 0.7f);
     for (int i = 0; i < 4; i++) { Splat s = { rnd(80, 560.0f), rnd(50, 310.0f), rnd(25, 70), 0 }; SPLATS.push_back(s); }
     if (g_god || g_attract) return;
-    dmg *= DF.dmg * powf(0.8f, (float)g_perk[PK_COLD]);
+    dmg *= DF.dmg * overK() * powf(0.8f, (float)g_perk[PK_COLD]);
     if (P.hp - dmg <= 0) bank();   // going out on a combo still pays it
     else if (S.pending > 0) dropCombo(why);
     P.hp -= dmg; P.hurtT = 0;   // enemies hurt you, they never take your speed
@@ -909,17 +912,21 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
 #include "rival.h"   // the ones who are only here to ski
 static void updateEnemies(float dt) {
     vec3 pf = flatv(P.vel); if (len(pf) < 3) pf = V(sinf(P.heading), 0, cosf(P.heading)); pf = norm(pf); vec3 pr = V(pf.z, 0, -pf.x);
-    float prog = runProg(), mins = g_playT / 60.0f, rateMul = 1 + 1.6f * prog, pspeed = len(flatv(P.vel));
+    float prog = runProg(), mins = g_playT / 60.0f, rateMul = (1 + 1.6f * prog) * overK(), pspeed = len(flatv(P.vel));
     // peace and war
     bool bossUp = false; for (auto& e : EN) if (e.alive && isBoss(e.type)) bossUp = true;
     g_warT += dt;
     if (T_PEACE < 0.5f && !g_attract) g_atWar = true;
-    else if (g_atWar && T_CALMT > 0 && g_warT > T_CALMT && !bossUp) { g_atWar = false; if (!g_attract) popup("THEY'VE CALMED DOWN", V(0.6f, 0.85f, 1.0f), 1); }
+    else if (!g_atWar && !g_attract && S.kills > 0 && overK() > 1) { g_atWar = true; g_warT = 0; }   // overtime: whoever started this doesn't get to rest any more
+    else if (g_atWar && T_CALMT > 0 && g_warT > T_CALMT * (1 + 2 * prog) && !bossUp && overK() <= 1) { g_atWar = false; if (!g_attract) popup("THEY'VE CALMED DOWN", V(0.6f, 0.85f, 1.0f), 1); }
     g_war += ((g_atWar ? 1.0f : 0.0f) - g_war) * tmin(1.0f, dt * (g_atWar ? 3.0f : 0.35f));
     bool war = g_atWar && !P.dead && g_state != ST_OVER;
     if (!g_eliteTold && !g_attract && !P.dead && g_playT >= T_ELITESTART * 60) {
         g_eliteTold = true; snprintf(g_banner, sizeof g_banner, "ELITES"); g_bannerT = 0; g_bannerCol = V(1.0f, 0.8f, 0.3f); g_au.ui(S_SPECIAL, 0.7f, 0.7f);
         popup("ARMOURED ONES NOW. TWO HITS EACH", V(1.0f, 0.8f, 0.3f), 1);
+    }
+    if (!g_overTold && !g_attract && !P.dead && overK() > 1) {
+        g_overTold = true; snprintf(g_banner, sizeof g_banner, "OVERTIME"); g_bannerT = 0; g_bannerCol = C_RED; g_au.ui(S_SPECIAL, 0.8f, 0.5f); popup("IT ONLY GETS WORSE FROM HERE", C_RED, 1);
     }
     // a boss every kilometre
     // ...and never sooner than T_BOSSGAP seconds after the last one was dealt with
@@ -1118,9 +1125,17 @@ static void updateEnemies(float dt) {
     EN.erase(std::remove_if(EN.begin(), EN.end(), [](const Enemy& e) { return !e.alive; }), EN.end());
     // more of them the further down you get
     rareSpawns(dt, bossUp); rivalsUpdate(dt, bossUp);
-    int alive = 0; for (auto& e : EN) alive += !isRare(e.type) && e.type != E_RIVAL; int maxEn = tmin((int)T_ENMAX, (int)((T_ENBASE + mins * T_ENPERMIN) * DF.count));
-    g_spawnT -= dt; if (g_spawnT <= 0 && alive < maxEn && !P.dead && (deepIn(P.pos.z + 60) || !caveIn(P.pos.z + 40, 55))) {   // (nobody steps out of a wall of ice)
- spawnEnemy(); g_spawnT = tmax(0.7f * T_ENSPAWN / 4, T_ENSPAWN * (1 - 0.6f * prog)) * rnd(0.7f, 1.3f); }
+    // Only the ones close enough to matter count, and the emptier it is round you the sooner the next ones come: somebody who shoots fast
+    // meets more of them instead of clearing the mountain. While a boss is up, part of the crowd stays out of it
+    int alive = 0, all = 0; for (auto& e : EN) if (!isRare(e.type) && e.type != E_RIVAL && !isBoss(e.type)) { all++; alive += len(e.pos - P.pos) < 100; }
+    bossUp = false; for (auto& e : EN) if (isBoss(e.type)) bossUp = true;
+    const float crowd = (T_ENBASE + mins * T_ENPERMIN) * DF.count * (bossUp ? T_ENBOSS : 1.0f); const int maxEn = tmin((int)T_ENMAX, (int)(crowd + 0.5f));
+    if (g_attract) { alive = all; }
+    g_spawnT -= dt * lerpf(T_ENEMPTY, 1, clampf(alive / tmax(1.0f, maxEn * 0.7f), 0, 1)); if (g_spawnT <= 0 && alive < maxEn && all < maxEn + 6 && !P.dead && (deepIn(P.pos.z + 60) || !caveIn(P.pos.z + 40, 55))) {   // (nobody steps out of a wall of ice)
+        spawnEnemy(); g_spawnT = T_ENSPAWN * (1 - 0.5f * prog) * rnd(0.7f, 1.3f);
+        if (!g_attract && g_playT > 45 && rnd() < T_ENSQUAD) {   // and his friends, out of the same trees
+            const vec3 at = EN.back().pos; const bool roof = EN.back().air, far_ = EN.back().type == E_SNIPER || EN.back().type == E_BLOCKER; const int more = tmin(maxEn - alive - 1, prog > 0.4f && rnd() < 0.5f ? 2 : 1);
+            for (int i = 0; i < more && !roof && !far_; i++) { spawnEnemy(prog > 0.05f && rnd() < 0.4f ? E_BOARD : E_SKIER); Enemy& e = EN.back(); if (e.air) continue; const float s = e.lat < 0 ? -1.0f : 1.0f, s0 = at.x < pathX(at.z) ? -1.0f : 1.0f; e.lat *= s * s0; e.pos = V(at.x + s0 * 2.0f * (i + 1), 0, at.z - 4.0f * (i + 1)); e.pos.y = groundH(e.pos.x, e.pos.z); } } }
 }
 
 // ---------------------------------------------------------------- snowballs, gibs, particles
@@ -1466,6 +1481,7 @@ static void sawTick(vec3 eye, vec3 dir, vec3 camR, bool held, float dt) {
 }
 static void selectWeapon(int w) {
     if (w < 0 || w >= W_COUNT || w == P.weapon || P.dead) return;
+    if (!weaponOpen(w)) { char b[48]; snprintf(b, sizeof b, "%s: LEVEL %d", WD[w].name, unlockLvl(U_GUN, w)); if (POPS.empty() || strcmp(POPS[0].s, b)) { popup(b, V(0.7f, 0.78f, 0.86f), 1); g_au.ui(S_DRY, 0.4f); } return; }
     P.lastWeapon = P.weapon; P.weapon = w; P.switchT = 0.22f; P.reloadT = 0; P.boltT = 0; P.swingT = 0; P.zoom = 0; P.bloom = 0;
     g_au.ui(S_SWITCH, 0.45f, 0.9f + w * 0.05f);
 }
@@ -1502,7 +1518,8 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
 // the three on offer: never one you've maxed, never the same one twice
 static int g_perkOffer[3] = { -1, -1, -1 };
 static int rollPerks() {
-    int pool[PK_COUNT], n = 0; for (int i = 0; i < PK_COUNT; i++) if (g_perk[i] < PERKS[i].max) pool[n++] = i;
+    int pool[PK_COUNT], n = 0; for (int i = 0; i < PK_COUNT; i++) if (g_perk[i] < PERKS[i].max && (i != PK_BANG || weaponOpen(W_RPG)) && (i != PK_POCKETS || anyGun())) pool[n++] = i;   // (nothing for guns you haven't got)
+
     for (int i = 0; i < 3; i++) { if (n == 0) { g_perkOffer[i] = -1; continue; } int j = (int)(rnd() * n) % n; g_perkOffer[i] = pool[j]; pool[j] = pool[--n]; }
     return g_perkOffer[0] >= 0 ? (g_perkOffer[2] >= 0 ? 3 : g_perkOffer[1] >= 0 ? 2 : 1) : 0;
 }
@@ -1522,8 +1539,8 @@ static void resetRun(bool attract) {
     if (g_daily && !attract) g_rng = hash2(g_dailyDate, 37, 0xda11u) | 1u;   // same opening too: the same first skiers out of the same trees
     PA = PlayerAnim(); P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.lastZ = P.pos.z; P.lastX = P.pos.x; g_course = Course(); g_course.k = -1; g_trkN = g_trkAt = 0; g_terrDirty.clear(); g_gatesHit = g_gatesMiss = g_grinds = g_perfects = 0; g_grindM = 0; g_perfect = false; g_zoneT = 9;
-    P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_MINI; P.startZ = P.pos.z; P.hurtT = 10;
-    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = false; g_jumpAt = -9; g_stompAt = -99;
+    P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_RIFLE; for (int w = W_COUNT - 1; w > 0; w--) if (weaponOpen(w)) P.lastWeapon = w; P.startZ = P.pos.z; P.hurtT = 10;
+    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = g_overTold = false; g_jumpAt = -9; g_stompAt = -99;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }

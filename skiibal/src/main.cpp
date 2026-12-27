@@ -9,7 +9,7 @@ void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vs
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false; static bool g_perkOpen = false; static float g_perkT = 0;
 static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FILE* f = fopen(path, "w"); if (!f) return;
-    fprintf(f, "xp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\nhints %u\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0, g_hintDone);
+    fprintf(f, "passv 2\nxp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\nhints %u\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0, g_hintDone);
     for (int i = 0; i < 3; i++) fprintf(f, "goalid%d %d\ngoaln%d %lld\n", i, g_goal[i].id, i, g_goal[i].n);
     fprintf(f, "liferuns %lld\nlifem %lld\nlifekills %lld\nlifebosses %lld\nlifesecs %lld\n", LF.runs, LF.m, LF.kills, LF.bosses, LF.secs);
     for (int i = 0; i < NMTN * 3; i++) fprintf(f, "best%d %lld\n", i, g_bestM[i / 3][i % 3]);   // (the first three are the home mountain's)
@@ -17,7 +17,8 @@ static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FIL
     fprintf(f, "mountain %d\ndiff %d\nsens %.2f\nmusic %d\n", g_mtn, g_diff, g_sens, g_music ? 1 : 0);
     fprintf(f, "daily %d\ndailydate %d\ndailybest0 %lld\ndailybest1 %lld\ndailybest2 %lld\n", g_daily ? 1 : 0, g_dailyDate, g_dailyBests[0], g_dailyBests[1], g_dailyBests[2]); fclose(f); }
 
-static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r"); if (!f) return; char k[32]; double v; bool pass = false, hints = false; while (fscanf(f, "%31s %lf", k, &v) == 2) {
+static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r"); if (!f) return; char k[32]; double v; int passv = 1; bool pass = false, hints = false; while (fscanf(f, "%31s %lf", k, &v) == 2) {
+        if (!strcmp(k, "passv")) passv = (int)v;
         if (!strcmp(k, "hints")) { hints = true; g_hintDone = (u32)v; }
         if (!strcmp(k, "xp")) { pass = true; g_xp = tmax(0ll, (long long)v); } if (!strcmp(k, "own")) g_own = (u32)v; if (!strcmp(k, "unlockall")) g_unlockAll = v != 0; if (!strcmp(k, "seen")) g_seenNew = v != 0;
         if (!strcmp(k, "goaldone")) g_goalDone = (unsigned long long)v; if (!strcmp(k, "goallap")) g_goalLap = (int)clampf((float)v, 0, 1000);
@@ -31,7 +32,7 @@ static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r
         if (!strcmp(k, "diff")) g_diff = (int)clampf((float)v, 0, 2);
         if (!strcmp(k, "daily")) g_daily = v != 0; if (!strcmp(k, "dailydate")) g_dailyDate = (int)v;
         if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "music")) g_music = v != 0; }
-    fclose(f); if (g_daily) g_mtn = 0; if (!pass) migrateProgress(); if (!hints && g_xp > 0) g_hintDone = ~0u; }   // (the daily one is always built on the home mountain)
+    fclose(f); if (g_daily) g_mtn = 0; if (!pass) migrateProgress(); else if (passv < 2) migrateOwn(); goalsCheck(); if (!hints && g_xp > 0) g_hintDone = ~0u; }   // (the daily one is always built on the home mountain)
 static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_diff = d; saveCfg(); }
 // the run is over, whichever way (wiped out, restarted, quit to the title, window closed): if it's a record, keep it.
 // It used to be saved only when you died, so a record run that you restarted or quit out of was lost.
@@ -288,15 +289,46 @@ static void hazReport() {
     for (int s = 0; s < 6; s++) { int c; gearList(s, c); for (int i = 0; i < c; i++) { for (int& g : g_gear) g = 0; setGear(s, i); startRun(false); g_seed = 9001; clearCaches(); g_spawnT = g_rareT = g_evT = g_nextBossT = g_rivalT = 1e9f; float v = 0; int cr = 0; bool was = false; for (int k = 0; k < 120 * 60; k++) { P.hp = MAXHP; Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in); updateFelled(dt); updateFx(dt); v += len(P.vel); if (P.crashT > 0 && !was) cr++; was = P.crashT > 0; } if (s < 5) LOG("gear %-9s %-16s avg %3.0f km/h, %d crashes, mags %d %d %d", GSLOT[s], gearOf(s).name, v / (120 * 60) * 3.6f, cr, WD[0].mag, WD[1].mag, WD[2].mag); } }
 }
 
+// --feel --war: half an hour of fighting per go, no window. Three made-up players of different skill ski with a fight always on, shoot one
+// of them every so often and get out of the way of some of what's thrown. How many are round you, how much they hurt, when you'd have died
+static void warReport() {
+    const float dt = 1.0f / 60; const int MINS = 24, NB = MINS / 3; struct Who { const char* n; float every, dodge; }; static const Who WHO[3] = { { "new", 3.2f, 0.35f }, { "good", 1.6f, 0.65f }, { "great", 0.9f, 0.85f } };
+    for (g_diff = 0; g_diff < 3; g_diff++) for (int w = 0; w < 3; w++) {
+        if ((g_diff == 0 && w) || (g_diff == 2 && !w)) continue;
+        struct B { double t, near_, alone, dmg, tb, nb; } b[NB] = {}; float died[2] = { 999, 999 }; int kills = 0, most = 0, deaths = 0;
+        for (int sd = 0; sd < 2; sd++) { startRun(false); g_state = ST_PLAY; g_god = false; g_seed = 7001 + sd * 7717; g_rng = 991 + sd * 77; clearCaches(); float kt = 3;
+            for (int i = 0; i < MINS * 60 * 60; i++) {
+                g_atWar = true; g_warT = 0; g_playT += dt; const float hp0 = P.hp; B& q = b[tmin(NB - 1, (int)(g_playT / 180))];
+                Input in = autopilot(dt, false, Cam()); updatePlayer(dt, in); animPlayer(dt, in); updateEnemies(dt); updateBalls(dt); updateRockets(dt); updateEvents(dt); updateHazards(dt); updateFelled(dt); PARTS.clear(); GIBS.clear(); POPS.clear(); SPLATS.clear();
+                if (P.hp < hp0 - 0.5f) { if (rnd() < WHO[w].dodge) { P.hp = hp0; if (P.dead) { P.dead = false; P.crashT = 0; } } else q.dmg += hp0 - P.hp; }
+                if (P.dead) { died[sd] = tmin(died[sd], g_playT / 60); deaths++; P.dead = false; P.crashT = 0; P.deadT = 0; P.hp = MAXHP; }
+                int n = 0; bool boss = false; Enemy* at = 0; float bd = 90; for (auto& e : EN) { if (!e.alive || e.type == E_RIVAL) continue; const float d = len(e.pos - P.pos); boss |= isBoss(e.type); if (d < 90) { if (!isRare(e.type) && !isBoss(e.type)) n++; const float k = isBoss(e.type) && (S.kills & 1) ? 3 : d; if (k < bd && d > 3) { bd = k; at = &e; } } }
+                most = tmax(most, (int)EN.size()); if (boss) { q.tb += dt; q.nb += n * dt; } else { q.t += dt; q.near_ += n * dt; if (n <= 1) q.alone += dt; }
+                kt -= dt; if (kt <= 0 && at) { kt = WHO[w].every * rnd(0.6f, 1.4f); if (killEnemy(*at, V(0, 0.2f, 1), rnd() < 0.3f, 0, 1)) kills++; }
+                if (g_perkPending) { g_perkPending = false; if (rollPerks()) takePerk(g_perkOffer[0]); } } }
+        LOG("war %-6s %-5s: dies at %4.1f and %4.1f min, %d times in all, %d kills, most at once %d", DF.name, WHO[w].n, died[0], died[1], deaths, kills, most);
+        std::string l1 = "    near you, no boss:", l2 = "    one or none, %:   ", l3 = "    near you, boss:   ", l4 = "    damage a minute:  "; char s[24];
+        for (auto& q : b) { snprintf(s, sizeof s, "%6.1f", q.near_ / tmax(0.1, q.t)); l1 += s; snprintf(s, sizeof s, "%6.0f", 100 * q.alone / tmax(0.1, q.t)); l2 += s; snprintf(s, sizeof s, "%6.1f", q.nb / tmax(0.1, q.tb)); l3 += s; snprintf(s, sizeof s, "%6.0f", q.dmg / tmax(0.1, q.t + q.tb) * 60); l4 += s; }
+        LOG("%s", l1.c_str()); LOG("%s", l2.c_str()); LOG("%s", l3.c_str()); LOG("%s", l4.c_str()); }
+    g_diff = 1;
+}
+
 // --feel: the ski pass without a game round it. What the levels cost, the goals going round twice, an old save coming in, a save read back
 static void progressReport() {
     const int gear0[GSLOTS] = { g_gear[0], g_gear[1], g_gear[2], g_gear[3], g_gear[4], g_gear[5] }; g_unlockAll = false; int bad = 0; startRun(false); g_diff = 1;
-    for (int sc : { 5000, 30000, 100000, 400000, 1000000 }) { int n[4] = {}; const int at[4] = { 2, 5, 11, TOPLVL }; for (int i = 0; i < 4; i++) n[i] = (int)ceil((double)xpAt(at[i]) / xpForScore(sc)); LOG("pass: a run of %7d pays %5d xp. runs to level 2: %d, 5: %d, 11: %d, %d: %d (no goals or medals)", sc, xpForScore(sc), n[0], n[1], n[2], TOPLVL, n[3]); }
+    for (int sc : { 5000, 30000, 100000, 400000, 1000000 }) { int n[4] = {}; const int at[4] = { 2, 5, 10, TOPLVL }; for (int i = 0; i < 4; i++) n[i] = (int)ceil((double)xpAt(at[i]) / xpForScore(sc)); LOG("pass: a run of %7d pays %5d xp. runs to level 2: %d, 5: %d, 10: %d, %d: %d (no goals or medals)", sc, xpForScore(sc), n[0], n[1], n[2], TOPLVL, n[3]); }
     for (int i = 0; i < NUNLOCK; i++) { g_xp = xpAt(i + 2) - 1; if (isOpen(UNLOCKS[i].slot, UNLOCKS[i].item)) bad++; g_xp++; if (!isOpen(UNLOCKS[i].slot, UNLOCKS[i].item) || levelOf(g_xp) != i + 2) bad++; for (int j = 0; j < i; j++) if (UNLOCKS[j].slot == UNLOCKS[i].slot && UNLOCKS[j].item == UNLOCKS[i].item) bad++; }
     g_xp = 0; int runs = 0, seen[NGOAL] = {}, lap2 = 0; while (g_goalLap < 2 && runs < 200) { g_goalsOn = true; S.total = 20000; for (auto& g : g_goal) if (g.id >= 0) { g.done = true; seen[g.id]++; } finishProgress(0); runs++; if (g_goalLap && !lap2) lap2 = runs; for (int i = 0; i < 3; i++) for (int j = 0; j < i; j++) if (g_goal[i].id >= 0 && g_goal[i].id == g_goal[j].id) bad++; }
     int never = 0; for (int s : seen) never += !s; LOG("pass: all %d goals done in %d runs, twice in %d, %d never offered, level %d by then", NGOAL, lap2, runs, never, levelOf(g_xp)); if (never || runs >= 200) bad++;
     for (int i = 0; i < NGOAL; i++) { g_goalDone = 0; g_goalLap = 0; g_goal[0] = GoalSlot(); g_goal[0].id = i; g_goal[1].id = g_goal[2].id = -1; startRun(false); g_goalsOn = true; if (GOALS[i].kind <= G_SUM) { std::string k = GOALS[i].key; k = k.substr(0, k.find('|')); const int need = (int)goalNeed(i); for (int q = 0; q < need; q++) { if (g_goal[0].done) bad++; goalCount((k + "!").c_str()); goalStep(); } } else { S.kills = S.heads = S.bestStreak = g_gatesHit = (int)tmin(1000000ll, goalNeed(i)); S.bestCombo = S.total = goalNeed(i); g_grindM = (float)goalNeed(i); P.pos.z = P.startZ + goalNeed(i) * 1000.0f + 1; g_runSpeedMax = goalNeed(i) / 3.6f + 0.1f; goalStep(); } if (!g_goal[0].done) { bad++; LOG("pass: goal %d can't be reached", i); } }
     for (int lap = 0; lap < 4; lap++) for (int i = 0; i < NGOAL; i++) { g_goalLap = lap; char t[64], q[24], p[56]; goalText(i, t, sizeof t); const long long need = goalNeed(i); fmtN(need, q, sizeof q); snprintf(p, sizeof p, "%s/%s", q, q); if (textW(t) + (need >= 10000 ? textW("100%") : need == 1 ? 0 : textW(p)) + 6 > 268) { bad++; LOG("pass: too long for its line: %s %s", t, p); } }   // (268: the narrowest place they're shown)
+    // the guns: locked ones can't be picked up, aren't in a boss's cards or in the goals, and each opens at its own level
+    { const long long x0 = g_xp; const GoalSlot gs[3] = { g_goal[0], g_goal[1], g_goal[2] }; const unsigned long long gd = g_goalDone; g_xp = 0; g_own = 0; g_goalDone = 0; startRun(false); for (int w = 1; w < W_COUNT; w++) { selectWeapon(w); if (P.weapon != W_RIFLE) bad++; } if (anyGun() || P.lastWeapon != W_RIFLE) bad++;
+      for (int i = 0; i < 300; i++) { rollPerks(); for (int o : g_perkOffer) if (o == PK_BANG || o == PK_POCKETS) bad++; } int gun = 0; for (int i = 0; i < NGOAL; i++) gun += !goalOk(i) && GOALS[i].mtn < 0; if (gun != 4) bad++; for (int i = 0; i < 200; i++) { goalSwap(i % 3); if (!goalOk(g_goal[i % 3].id)) bad++; } g_goal[1].id = 10; g_goal[1].n = 5; goalsCheck(); if (!goalOk(g_goal[1].id)) bad++;
+      std::string at; for (int w = 1; w < W_COUNT; w++) { const int l = unlockLvl(U_GUN, w); g_xp = xpAt(l); startRun(false); selectWeapon(w); if (P.weapon != w) bad++; at += std::string(" ") + WD[w].name + " " + std::to_string(l); } LOG("pass: guns open at%s, bad %d", at.c_str(), bad);
+      // a pass from before that: level 9 by the old count keeps all it had open, at every xp there is
+      int lost = 0; static const Unlock WAS[10] = { { 0, 2 }, { U_MTN, 2 }, { 1, 1 }, { U_MTN, 3 }, { 4, 2 }, { 3, 1 }, { U_MTN, 4 }, { U_PERK2, 0 }, { 2, 3 }, { U_MTN, 5 } }; for (int l = 1; l <= 30; l++) { g_own = 1u << 9; g_xp = 900ll * (l - 1) + 100ll * l * (l - 1); const int now = levelOf(g_xp); migrateOwn(); for (int i = 0; i < 10; i++) if ((i + 2 <= l || i == 9) && !isOpen(WAS[i].slot, WAS[i].item)) lost++; if (now < l) lost++; } if (lost) bad++; LOG("pass: moving the old passes over loses %d things", lost);
+      g_xp = x0; g_own = 0; g_goalDone = gd; for (int i = 0; i < 3; i++) g_goal[i] = gs[i]; startRun(false); }
     // an old save with two records and some gear on, then the whole lot written out and read back
     long long keep[NMTN][3]; memcpy(keep, g_bestM, sizeof keep); memset(g_bestM, 0, sizeof g_bestM); g_bestM[0][1] = 1043218; g_bestM[0][2] = 859148; g_xp = 0; g_own = 0; const int old[GSLOTS] = { 3, 0, 1, 0, 6, 7 }; for (int i = 0; i < GSLOTS; i++) g_gear[i] = old[i]; migrateProgress();
     for (int i = 0; i < GSLOTS; i++) if (!wearing(i)) bad++; for (int m = 0; m < NMTN; m++) if (!mtnOpen(m)) bad++; LOG("pass: an old save with 1,043,218 and 859,148 comes in at level %d (%lld xp)", levelOf(g_xp), g_xp);
@@ -428,10 +460,11 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         if (!free_) { fuelBar(UIW - 96 - 150, UIH - 19, P.res[w] / resMax(w), "FUEL", P.res[w] > 0 ? 0x60c0ffff : 0xff3020ff); } }
     else if (w == W_SAW && !free_) fuelBar(UIW - 96, UIH - 19, P.res[w] / resMax(w), "FUEL", P.res[w] > 0 ? 0x60c0ffff : 0xff3020ff);
     if (WD[w].mag > 0) { if (P.reloadT > 0) uiTextR(ax, UIH - 20, "RELOADING", 0xffd040ff); else if (P.mag[w] == 0) uiTextR(ax, UIH - 20, outOf(w) ? "EMPTY" : "R", 0xff5040ff); }
-    if (g_ammoFlash > 0 && !free_) uiTextR(UIW - 14, UIH - 70, "+AMMO", colA(V(0.5f, 1.0f, 0.5f), g_ammoFlash));
+    if (g_ammoFlash > 0 && !free_ && anyGun()) uiTextR(UIW - 14, UIH - 70, "+AMMO", colA(V(0.5f, 1.0f, 0.5f), g_ammoFlash));
     // the arsenal, current one lit
-    if (g_atWar || w != W_RIFLE) for (int i = 0; i < W_COUNT; i++) {   // (not until there's a fight on: before that it's just in the way)
-        float y = UIH - 160 + i * 13.0f; bool cur = i == w; char t[40];
+    int guns = 0, gunAt = 0; for (int i = 0; i < W_COUNT; i++) guns += weaponOpen(i);
+    if (guns > 1 && (g_atWar || w != W_RIFLE)) for (int i = 0; i < W_COUNT; i++) {   // (not until there's a fight on: before that it's just in the way. And only the ones you've got)
+        if (!weaponOpen(i)) continue; float y = UIH - 160 + (W_COUNT - guns + gunAt++) * 13.0f; bool cur = i == w; char t[40];
         if (i == W_RIFLE || free_) snprintf(t, sizeof t, "%d %s", i + 1, WD[i].name);
         else if (outOf(i)) snprintf(t, sizeof t, "EMPTY  %d %s", i + 1, WD[i].name);
         else if (fuelW(i)) snprintf(t, sizeof t, "%d%%  %d %s", (int)(100 * P.res[i] / resMax(i) + 0.5f), i + 1, WD[i].name);
@@ -586,7 +619,7 @@ static void menuReport() {
     type("SSSSSSS"); want(g_selMain == 0, "the title goes round"); type("W"); want(g_selMain == M_QUIT, "and back"); hit(VK_RETURN); want(g_act == ACT_QUIT, "quit"); type("S");
     type("D"); want(g_mtn == 1, "D: the next mountain"); type("D"); want(g_mtn == 2 && !mtnOpen(2), "the third one is locked"); hit(VK_RETURN); want(g_act == ACT_NONE, "a locked mountain can't be skied"); type("DDDD"); want(g_daily, "the daily one is last"); hit(VK_RETURN); want(g_act == ACT_START, "the daily one is always open"); type("D"); want(!g_daily && g_mtn == 0, "round to the first");
     hit(VK_LBUTTON, 250, 138); want(g_mtn == 1, "a click on the name: next"); hit(VK_LBUTTON, 180, 138); want(g_mtn == 0, "on the left arrow: back"); g_mtn = 0; g_daily = false; g_selMain = 2; const int d0 = g_diff; type("D"); want(g_diff == (d0 + 1) % 3, "difficulty"); type("A"); want(g_diff == d0, "and back");
-    hit(VK_LBUTTON, 100, 182); want(g_screen == SC_GEAR, "a click on GEAR"); g_gearSlot = 0; g_gearItem = 0; g_gear[0] = 0; type("Z"); want(g_gearSlot == 4, "only the slot with a choice in it"); g_xp = xpAt(2); type("D"); want(g_gearSlot == 0, "skis turn up at level 2"); type("S"); hit(VK_RETURN); want(g_gear[0] == 2, "and go on"); hit(VK_LBUTTON, 100, 100); want(g_gear[0] == 0, "a click puts the first on"); type("A"); want(g_gearSlot == 4, "slots go round"); g_xp = xpAt(27); type("D"); want(g_gearSlot == 5, "all six at the end"); g_xp = xpAt(27); g_gear[4] = 1; g_gear[5] = 2; g_gearItem = 1; hit(VK_RETURN); want(g_gear[5] == 1 && g_gear[4] == 2, "a perk that's on swaps over"); hit(VK_LBUTTON, 590, 346); want(g_screen == SC_MAIN, "back from the gear with the mouse");
+    hit(VK_LBUTTON, 100, 182); want(g_screen == SC_GEAR, "a click on GEAR"); g_gearSlot = 0; g_gearItem = 0; g_gear[0] = 0; type("Z"); want(g_gearSlot == 4, "only the slot with a choice in it"); g_xp = xpAt(3); type("D"); want(g_gearSlot == 0, "skis turn up at level 3"); type("S"); hit(VK_RETURN); want(g_gear[0] == 2, "and go on"); hit(VK_LBUTTON, 100, 100); want(g_gear[0] == 0, "a click puts the first on"); type("A"); want(g_gearSlot == 4, "slots go round"); g_xp = xpAt(27); type("D"); want(g_gearSlot == 5, "all six at the end"); g_xp = xpAt(27); g_gear[4] = 1; g_gear[5] = 2; g_gearItem = 1; hit(VK_RETURN); want(g_gear[5] == 1 && g_gear[4] == 2, "a perk that's on swaps over"); hit(VK_LBUTTON, 590, 346); want(g_screen == SC_MAIN, "back from the gear with the mouse");
     g_selMain = 4; g_seenNew = false; hit(VK_RETURN); want(g_screen == SC_PASS && g_seenNew, "the ski pass"); g_selGoal = 1; const int id = g_goal[1].id; hit(VK_RETURN); want(g_goal[1].id != id && g_goal[1].id >= 0 && g_goal[1].id != g_goal[0].id && g_goal[1].id != g_goal[2].id, "a goal swaps"); hit(VK_ESCAPE);
     g_selMain = 5; hit(VK_RETURN); want(g_screen == SC_OPT, "options"); g_selOpt = 1; const float fov = T_FOV; type("D"); want(T_FOV == fov + 3, "field of view up"); type("A"); hit(VK_LBUTTON, 325, 102); want(fabsf(T_FOV - 90) < 0.5f, "dragged to the middle"); g_optDrag = -1; hit(VK_BACK); want(T_FOV == 80, "back to normal"); g_selOpt = 6; hit(VK_RETURN); want(g_screen == SC_HOW, "the controls"); hit(VK_ESCAPE); want(g_screen == SC_OPT, "and back"); g_selOpt = 7; hit(VK_RETURN); want(g_optMore, "more"); g_selOpt = 3; hit(VK_RETURN); want(g_unlockAll, "open everything"); hit(VK_RETURN); g_selOpt = 4; hit(VK_RETURN); want(g_act == ACT_TUNE, "the sliders"); hit(VK_ESCAPE); want(g_screen == SC_OPT && !g_optMore, "back a page"); hit(VK_ESCAPE); want(g_screen == SC_MAIN, "back from the options"); T_FOV = fov;
     startRun(false); g_state = ST_PAUSE; g_selPause = 0; hit(VK_ESCAPE); want(g_act == ACT_RESUME, "esc resumes"); hit(VK_LBUTTON, 100, 158); want(g_act == ACT_RESTART, "restart"); type("W"); g_selPause = 3; hit(VK_RETURN); want(g_act == ACT_TITLE, "end the run"); g_selPause = 1; hit(VK_RETURN); hit(VK_ESCAPE); want(g_screen == SC_MAIN && g_act == ACT_NONE, "options and back to the pause");
@@ -609,7 +642,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     const bool hazOnly = strstr(cmd, "--haz") != 0;     // with --feel or --sky: the mountains, their hazards, the rivals and the gear
     const bool menuOnly = strstr(cmd, "--menu") != 0;   // with --feel --haz or --sky --haz: just the ski pass and the menus
     if (g_shots) g_unlockAll = true;
-    if (strstr(cmd, "--feel")) { progressReport(); if (menuOnly) menuReport(); else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
+    if (strstr(cmd, "--feel")) { progressReport(); if (strstr(cmd, "--war")) warReport(); else if (menuOnly) menuReport(); else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
     WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -667,7 +700,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (act == ACT_FULL) toggleFullscreen(); if (act == ACT_QUIT) g_quit = true; if (act == ACT_RESUME) go(ST_PLAY);
         if (act == ACT_START) { startRun(false); go(ST_PLAY); g_au.ui(S_START, 0.6f); pendFire = false; }
         if (act == ACT_RESTART) { endRun(); const Earned e = ER; startRun(false); go(ST_PLAY); g_au.ui(S_START, 0.6f);   // no screen for this one, so what the last run earned is said on the way out of the gate
-            if (e.on) { char t[80]; if (!g_unlockAll) for (int l = e.lvl0 + 1; l <= e.lvl1 && l <= TOPLVL; l++) { snprintf(t, sizeof t, "LEVEL %d: %s", l, unlockName(l - 2)); popup(t, C_GOLD, 1); } snprintf(t, sizeof t, "LAST RUN: +%d XP", e.total); popup(t, C_GOLD, 1); } }
+            if (e.on) { char t[80]; if (!g_unlockAll) for (int l = e.lvl0 + 1; l <= e.lvl1 && l <= TOPLVL; l++) { const Unlock& u = UNLOCKS[l - 2]; if (u.slot == U_GUN) snprintf(t, sizeof t, "LEVEL %d: %s (%d)", l, unlockName(l - 2), u.item + 1); else snprintf(t, sizeof t, "LEVEL %d: %s", l, unlockName(l - 2)); popup(t, C_GOLD, 1); } snprintf(t, sizeof t, "LAST RUN: +%d XP", e.total); popup(t, C_GOLD, 1); } }
         if (act == ACT_TITLE) { if (g_state == ST_PAUSE) { bank(); endRun(); g_selOver = 0; go(ST_OVER); } else { titleRun(); go(ST_TITLE); } }
         if (!tuneFrame && !act && g_state == ST_PLAY && pressed(VK_ESCAPE) && !P.dead && !g_shots) { g_selPause = 0; go(ST_PAUSE); }
         bool playing = g_state == ST_PLAY;
@@ -708,7 +741,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (P.zoom > 0.5f && P.weapon == W_RIFLE && g_wheel) g_zoomFov = clampf(g_zoomFov - g_wheel * 3, 8, 34);
                 else if (g_wheel) {   // the wheel skips weapons that are bone dry
                     int w = P.weapon, step = g_wheel > 0 ? W_COUNT - 1 : 1;
-                    for (int i = 0; i < W_COUNT; i++) { w = (w + step) % W_COUNT; if (!(outOf(w) && P.mag[w] <= 0)) break; }
+                    for (int i = 0; i < W_COUNT; i++) { w = (w + step) % W_COUNT; if (weaponOpen(w) && !(outOf(w) && P.mag[w] <= 0)) break; }
                     selectWeapon(w);
                 }
                 for (int i = 0; i < W_COUNT; i++) if (pressed('1' + i)) selectWeapon(i);

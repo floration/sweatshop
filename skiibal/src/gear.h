@@ -28,7 +28,7 @@ static const GearItem G_BINDS[] = {
     { "QUICK RELEASE", "up from a wipeout in half the time", "landings must be squarer", [](Mods& m) { m.crashT *= 0.45f; m.landFlip *= 0.75f; } },
     { "LOOSE SCREWS", "every gun is an engine, more air control", "less grip", [](Mods& m) { m.recoilG *= 2.0f; m.recoilA *= 1.8f; m.drift *= 1.3f; m.grip *= 0.8f; } } };
 static const GearItem G_KITS[] = {
-    { "STANDARD ISSUE", "one of everything", "nothing special", [](Mods&) {} },
+    { "STANDARD ISSUE", "as they come", "nothing special", [](Mods&) {} },
     { "MARKSMAN", "rifle: 8 rounds, a quicker bolt", "half the spares for the rest", [](Mods& m) { m.rifleMag += 3; m.bolt *= 0.78f; m.spare *= 0.5f; } },
     { "GUNNER", "minigun: belt of 450, tighter, more ammo to start", "heavy: slower turns, 3 rifle rounds", [](Mods& m) { m.miniMag *= 1.5f; m.miniSpread *= 0.55f; m.start *= 2.5f; m.rifleMag -= 2; m.turn *= 0.92f; } },
     { "DEMOLITION", "RPG: 2 rockets a load, bigger blast", "slower rifle and reloads", [](Mods& m) { m.rpgMag += 1; m.rpgRad *= 1.25f; m.rpgSpare *= 1.6f; m.bolt *= 1.35f; m.reload *= 1.2f; } },

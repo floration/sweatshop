@@ -4,23 +4,25 @@
 #pragma once
 
 // ---------------------------------------------------------------- what opens when: one thing a level, from level 2
-enum { U_MTN = 6, U_PERK2 = 7 };                       // (0-3 a gear slot, 4 a perk)
+enum { U_MTN = 6, U_PERK2 = 7, U_GUN = 8 };            // (0-3 a gear slot, 4 a perk)
 struct Unlock { int slot, item; };
-static const Unlock UNLOCKS[] = {
-    { 0, 2 }, { U_MTN, 2 }, { 1, 1 }, { U_MTN, 3 }, { 4, 2 }, { 3, 1 }, { U_MTN, 4 }, { U_PERK2, 0 }, { 2, 3 }, { U_MTN, 5 },
+static const Unlock UNLOCKS[] = {                      // (g_own keeps a bit for each line, so if lines move an old save needs them put right: see migrateOwn)
+    { U_GUN, W_MINI }, { 0, 2 }, { U_MTN, 2 }, { U_GUN, W_SAW }, { 1, 1 }, { U_GUN, W_RPG }, { U_MTN, 3 }, { 4, 2 }, { U_GUN, W_FLAME }, { 3, 1 }, { U_MTN, 4 }, { U_PERK2, 0 }, { 2, 3 }, { U_MTN, 5 },
     { 0, 1 }, { 4, 4 }, { 3, 2 }, { 1, 2 }, { 4, 3 }, { 0, 4 }, { 2, 2 }, { 3, 3 }, { 4, 8 }, { 1, 3 },
     { 4, 5 }, { 0, 3 }, { 2, 1 }, { 3, 4 }, { 4, 6 }, { 4, 7 } };
 static const int NUNLOCK = sizeof UNLOCKS / sizeof UNLOCKS[0], TOPLVL = NUNLOCK + 1;
 static long long g_xp = 0; static u32 g_own = 0; static bool g_unlockAll = false;   // g_own: opened early (what an old save was already using), a bit for each line above
 
-static long long xpAt(int lvl) { return 900ll * (lvl - 1) + 100ll * lvl * (lvl - 1); }   // what it takes to be this level, all told
+static long long xpAt(int lvl) { return 520ll * (lvl - 1) + 80ll * lvl * (lvl - 1); }   // what it takes to be this level, all told
 static int levelOf(long long xp) { int l = 1; while (l < 999 && xp >= xpAt(l + 1)) l++; return l; }
 static int unlockIdx(int slot, int item) { for (int i = 0; i < NUNLOCK; i++) if (UNLOCKS[i].slot == slot && (slot == U_PERK2 || UNLOCKS[i].item == item)) return i; return -1; }
 static int unlockLvl(int slot, int item) { if (slot == 5) slot = 4; return unlockIdx(slot, item) + 2; }        // (1: from the start)
 static bool isOpen(int slot, int item) { if (g_unlockAll) return true; if (slot == 5) slot = 4; const int i = unlockIdx(slot, item); return i < 0 || (g_own >> i & 1) || levelOf(g_xp) >= i + 2; }
 static bool mtnOpen(int m) { return m < 0 || m >= NMTN || isOpen(U_MTN, m); }
-static const char* unlockName(int i) { const Unlock& u = UNLOCKS[i]; if (u.slot == U_MTN) return MTNS[u.item].name; if (u.slot == U_PERK2) return "SECOND PERK"; int n; return gearList(u.slot, n)[u.item].name; }
-static const char* unlockKind(int i) { static const char* K[8] = { "SKIS", "BOOTS", "BINDINGS", "WEAPON KIT", "PERK", "PERK", "MOUNTAIN", "SLOT" }; return K[UNLOCKS[i].slot]; }
+static bool weaponOpen(int w) { return w == W_RIFLE || g_attract || isOpen(U_GUN, w); }
+static bool anyGun() { for (int w = 1; w < W_COUNT; w++) if (weaponOpen(w)) return true; return false; }   // anything besides the rifle
+static const char* GUNGOOD[W_COUNT] = { "one shot, one skier", "2: a wall of bullets, and it pushes", "3: a rocket. mind your own feet", "4: sets them alight, and it spreads", "5: up close, straight through" };
+static const char* unlockName(int i) { const Unlock& u = UNLOCKS[i]; if (u.slot == U_GUN) return WD[u.item].name; if (u.slot == U_MTN) return MTNS[u.item].name; if (u.slot == U_PERK2) return "SECOND PERK"; int n; return gearList(u.slot, n)[u.item].name; }
 static const char* passTitle(int lvl) { static const char* T[9] = { "FIRST TIMER", "SNOWPLOWER", "DAY TRIPPER", "LOCAL", "SEASON PASS", "OFF PISTE", "BLACK RUN", "DOUBLE BLACK", "LEGEND" }; return T[tmin(8, (lvl - 1) / 3)]; }
 
 // what you're really wearing: anything that isn't open yet stays on the shelf
@@ -64,15 +66,21 @@ static long long goalNeed(int id) { const GoalDef& g = GOALS[id]; return g.n == 
 static int goalXp(int id) { return (int)(GOALS[id].xp * (1 + 0.5f * g_goalLap)); }
 static void fmtN(long long v, char* b, size_t n) { if (v < 1000) { snprintf(b, n, "%lld", v); return; } char t[32]; snprintf(t, sizeof t, "%lld", v); const int l = (int)strlen(t); size_t o = 0; for (int i = 0; i < l && o + 2 < n; i++) { if (i && (l - i) % 3 == 0) b[o++] = ','; b[o++] = t[i]; } b[o] = 0; }   // 1,234,567
 static void goalText(int id, char* b, size_t n) { char q[32]; fmtN(goalNeed(id), q, sizeof q); snprintf(b, n, GOALS[id].text, q); }
-// the next one to hand out after `from`: not behind you, not running already, and possible on the mountains you have
+// possible with the mountains and the guns you have
+static bool goalOk(int id) {
+    const GoalDef& g = GOALS[id]; if (!mtnOpen(g.mtn)) return false; if (!g.key) return true;
+    return !strcmp(g.key, "BY SAW") ? weaponOpen(W_SAW) : !strcmp(g.key, "BY RPG") ? weaponOpen(W_RPG) : !strcmp(g.key, "BY FLAMER") ? weaponOpen(W_FLAME) : !strcmp(g.key, "BY MINIGUN") ? weaponOpen(W_MINI) : true;
+}
+// the next one to hand out after `from`: not behind you, not running already, and one you can do
 static int goalNext(int from) {
     for (int pass = 0; pass < 2; pass++) {
-        for (int i = 1; i <= NGOAL; i++) { const int id = (from + i + NGOAL) % NGOAL; if (g_goalDone >> id & 1 || !mtnOpen(GOALS[id].mtn)) continue; bool used = false; for (auto& g : g_goal) used |= g.id == id; if (!used) return id; }
+        for (int i = 1; i <= NGOAL; i++) { const int id = (from + i + NGOAL) % NGOAL; if (g_goalDone >> id & 1 || !goalOk(id)) continue; bool used = false; for (auto& g : g_goal) used |= g.id == id; if (!used) return id; }
         if (pass) break; unsigned long long keep = 0; bool any = false; for (int i = 0; i < NGOAL; i++) if (!(g_goalDone >> i & 1)) { bool used = false; for (auto& g : g_goal) used |= g.id == i; if (used) any = true; }
         if (any) return -1; g_goalDone = keep; g_goalLap++; }   // been through them all: round again
     return -1;
 }
 static void goalSwap(int s) { const int id = goalNext(g_goal[s].id); if (id >= 0) { g_goal[s] = GoalSlot(); g_goal[s].id = id; } }
+static void goalsCheck() { for (int i = 0; i < 3; i++) if (g_goal[i].id >= 0 && !goalOk(g_goal[i].id)) goalSwap(i); }   // (one that was running when its gun got locked)
 static bool g_goalsOn = false;                                            // this run counts (set in resetRun)
 static void goalCount(const char* name) {
     if (!g_goalsOn) return;
@@ -107,6 +115,12 @@ static void finishProgress(int medal0) {
     for (int i = 0; i < 3; i++) if (g_goal[i].id < 0) g_goal[i].id = goalNext(-1);
     LF.runs++; LF.m += (long long)(P.pos.z - P.startZ); LF.kills += S.kills; LF.bosses += g_runBosses; LF.secs += (long long)g_playT;
     LOG("ski pass: +%d xp (%d score, %d goals, %d medal), level %d -> %d", ER.total, ER.score, ER.goals, ER.medal, ER.lvl0, ER.lvl1);
+}
+// a save from before the guns were on the pass: the list was shorter, in another order, and the levels cost more. Everything it had open
+// stays open, whatever the new list makes of its level; only the guns go by level now
+static void migrateOwn() {
+    static const Unlock OLD[26] = { { 0, 2 }, { U_MTN, 2 }, { 1, 1 }, { U_MTN, 3 }, { 4, 2 }, { 3, 1 }, { U_MTN, 4 }, { U_PERK2, 0 }, { 2, 3 }, { U_MTN, 5 }, { 0, 1 }, { 4, 4 }, { 3, 2 }, { 1, 2 }, { 4, 3 }, { 0, 4 }, { 2, 2 }, { 3, 3 }, { 4, 8 }, { 1, 3 }, { 4, 5 }, { 0, 3 }, { 2, 1 }, { 3, 4 }, { 4, 6 }, { 4, 7 } };
+    u32 own = 0; for (int i = 0; i < 26; i++) { const long long l = i + 2; if (g_own >> i & 1 || g_xp >= 900 * (l - 1) + 100 * l * (l - 1)) own |= 1u << unlockIdx(OLD[i].slot, OLD[i].item); } g_own = own;
 }
 // a save from before there was a ski pass: the records in it are worth what they'd be worth now, and nothing it was using gets taken away
 static void migrateProgress() {

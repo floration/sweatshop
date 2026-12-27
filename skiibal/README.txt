@@ -1,6 +1,6 @@
 SKIIBAL
 Endless downhill on a procedural mountain. Skiers come out of the trees to chase you down and snowball you.
-You brought a rifle, a minigun, an RPG, a flamethrower and a chainsaw. Arcade scoring: tricks, kills, headshots,
+You brought a rifle; a minigun, a chainsaw, an RPG and a flamethrower come with the ski pass. Arcade scoring: tricks, kills, headshots,
 collaterals, streaks, combos.
 Raw Win32 + Vulkan 1.3 in C++, no libraries. Every sound is synthesised; the music is procedural jungle
 (hangtown's jungle engine: a synthesised break chopped and re-cut live, sub, reese, stabs, a lead).
@@ -37,18 +37,20 @@ flip, scope, weapons, reload) and don't come back. Mountains, difficulty, gear a
 run. The weapon list only shows once there's a fight on.
 
 SKI PASS
-Every run earns xp, whichever way it ends, and every level opens one thing: a piece of gear, a mountain, the second perk
-slot. The last one comes at level 27; the levels go on after that.
+Every run earns xp, whichever way it ends, and every level opens one thing: a gun, a piece of gear, a mountain, the second
+perk slot. The last one comes at level 31; the levels go on after that.
+  GUNS    you start with the rifle. MINIGUN at level 2, CHAINSAW 5, RPG 7, FLAMER 10. Until then they aren't in the weapon list,
+          the wheel skips them, their number says when they open, and no goal or boss perk asks for one.
   SCORE   a better run pays more, but not in proportion: ten times the points is three times the xp. Easy x0.8, hard x1.3.
   GOALS   three at a time (38 in all). Some have to be done in one run, others add up over as many as it takes. They show
           for the first seconds of a run and in the pause. Swap one you don't like on the ski pass screen. When you've
           done them all they come round again, asking and paying half as much again.
   MEDALS  four on each mountain, for its best score on any difficulty: bronze 50,000, silver 250,000, gold 1,000,000,
           black diamond 2,500,000.
-Mountains open at level 3 (GLASSWATER), 5 (IRON PASS), 8 (THE WIDOWMAKER) and 11 (HOLLOW GLACIER); WHITEPINE, BROKENBACK and
+Mountains open at level 4 (GLASSWATER), 8 (IRON PASS), 12 (THE WIDOWMAKER) and 15 (HOLLOW GLACIER); WHITEPINE, BROKENBACK and
 the DAILY MOUNTAIN always are. A save from before the ski pass keeps every mountain and the gear it had on, and its
-records are paid out as xp. A TUNED RUN (see below) earns nothing.
-Don't want any of that? OPTIONS, MORE, "open all gear and mountains".
+records are paid out as xp. One from before the guns were on the pass keeps everything it had open; the guns go by its level. A TUNED RUN (see below) earns nothing.
+Don't want any of that? OPTIONS, MORE, "open everything on the pass".
 
 OPTIONS
 Mouse speed, field of view, volume, music, screen shake, fullscreen and the list of controls. MORE has sound effects, speed
@@ -215,10 +217,16 @@ snowballs that lead your line. A yellow ! marks a man winding up; arrows at the 
 the ones you can't see, and a ring/arrow warns of a snowball about to hit you. More of them, throwing more
 often and more accurately, the further down you get. They can also wrap themselves round a tree.
 They leave you alone until you attack: nobody throws anything until you fire (the HUD says PEACEFUL, and
-the markers are blue). Once it's a FIGHT, go 30 s without one and they calm down again.
-A full run is paced over ~18 minutes (ENEMIES tab): the cast, how many there are, how often and how well
-they throw all ramp up over it. Boarders turn up at ~1 min, rammers ~2, blockers ~4, snipers ~6, lobbers ~8;
+the markers are blue). Once it's a FIGHT, go 30 s without one and they calm down again
+(it takes longer the later it gets, up to 90 s).
+A full run is paced over ~14 minutes (ENEMIES tab): the cast, how many there are, how often and how well
+they throw all ramp up over it. Boarders turn up at ~40 s, rammers ~1.7 min, blockers ~3, snipers ~4.6, lobbers ~6.3;
 the first of each new kind spawns the moment it unlocks.
+HOW MANY: 6 to begin with, 1.1 more a minute, 24 at most (x0.8 on normal, x0.6 on easy). Only the ones within 100 m count, and
+the emptier it is round you the sooner the next ones come (up to x3), so shooting fast brings more of them instead of clearing
+the hill. About a third of the time they come as a group of two or three. While a boss is up only about half of them stay in it.
+OVERTIME: after those 14 minutes everything that hits you hurts 15% more for every minute that goes by, they throw that
+much more often too, and once you've killed somebody there's no calming them down. Nobody skis for ever.
 The rest of the cast:
   RAMMER   black, red helmet. Sits back, flashes !!, then charges straight at you - get hit and it hurts
            a lot and cuts your speed; make him miss close up for DODGED.
@@ -240,7 +248,7 @@ The rest of the cast:
            (ARMOUR CRACKED, sparks and plates flying), which counts as half a kill: half the ammo, the rifle
            round back with a half-quick bolt, half a body towards a collateral or multi blast. The second
            kills (ELITE DOWN, bonus points and ammo). Bowling an armoured blocker cracks him and knocks you
-           back. Their share grows from 0 at 10 min to just over a third of everything at 15 min.
+           back. Their share grows from 0 at 10 min to half of everything at 15 min.
            ELITE BOSSES (every boss after 10 min) have 1.4x health, gold spikes, and two new moves:
              the Yeti: GROUND POUND - he squats, leaps and slams down (a deep boom and JUMP!), sending a ring
                of snow rolling out across the slope. Be in the air when it reaches you, or press jump just
@@ -366,6 +374,8 @@ A file named haz.req checks the six mountains: --feel --haz (bridges, lakes, tra
 feel.log), then --sky --haz (pictures of them all).
 A file named menu.req checks the menus: --feel --menu (the ski pass's sums, an old save, every menu worked with made-up keys and
 clicks), then --sky --haz --menu (a picture of each).
+A file named war.req runs --feel --war: three made-up players of different skill fight for 24 minutes on each difficulty, and
+feel.log says how many were near them with and without a boss up, how much they got hurt and when they died (a few minutes).
 UniverseBox's headers are in universebox_src\ (copied from ..\spak once).
 
 SOURCE

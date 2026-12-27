@@ -122,6 +122,11 @@ if exist menu.req (
   start "" /wait skiibal.exe --sky --haz --menu
   if exist skiibal.log type skiibal.log
 )
+rem war.req: half an hour of fighting for made-up players of different skill, no window: how many there are, when it kills you
+if exist war.req (
+  del war.req
+  start "" /wait /low skiibal.exe --feel --war
+)
 if exist feel.log type feel.log
 for %%f in (skiibal_prebuilt.exe) do echo BUILD OK (skiibal_prebuilt.exe %%~zf bytes)
 exit /b 0
