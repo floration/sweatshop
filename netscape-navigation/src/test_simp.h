@@ -4,12 +4,14 @@
 
 #include "simp_icons.h"
 static void simpIcons() {                                   // the ideas for the icon, numbered: large, and as they would be on the desktop
-    const int CW = 256, CH = 204, W = CW * 4, H = CH * 3; std::vector<u32> px((size_t)W * H); Surf s = { px.data(), W, H, { 0, 0, W, H } }, *o = SF; SF = &s; fillB(0, 0, W, H, 0x008080);
-    for (int i = 0; i < SIMP_ICON_N; i++) {
-        Pen98 p; SIMP_ICONS[i].f(p); const int x = i % 4 * CW, y = i / 4 * CH; const str t = num(i + 1) + ".  " + SIMP_ICONS[i].name;
-        put98(p.out, 32, x + 12, y + 30, 5); put98(p.out, 32, x + 182, y + 62, 2); ut(x + 12, y + 10, t, 0xFFFFFF, true);
+    const int CW = 256, CH = 204, W = CW * 4, H = CH * 3; for (int k = 0; k * 12 < SIMP_ICON_N; k++) {   // twelve to a picture
+        std::vector<u32> px((size_t)W * H); Surf s = { px.data(), W, H, { 0, 0, W, H } }, *o = SF; SF = &s; fillB(0, 0, W, H, 0x008080);
+        for (int i = k * 12; i < std::min(SIMP_ICON_N, k * 12 + 12); i++) {
+            Pen98 p; SIMP_ICONS[i].f(p); const int x = i % 4 * CW, y = i % 12 / 4 * CH; const str t = num(i + 1) + ".  " + SIMP_ICONS[i].name;
+            put98(p.out, 32, x + 12, y + 30, 5); put98(p.out, 32, x + 182, y + 62, 2); ut(x + 12, y + 10, t, 0xFFFFFF, true);
+        }
+        SF = o; writePng((L"test_results\\simp_icons" + std::to_wstring(k + 1) + L".png").c_str(), px.data(), W, H);
     }
-    SF = o; writePng(L"test_results\\simp_icons.png", px.data(), W, H);
 }
 static void simpWords() {
     auto art = scPaintAll(ScTown()); while (!art->ok) Sleep(5); LOGT("SimpCity 2027: twelve portraits take %.0f ms, the title %.0f ms", art->ms, art->titleMs); const auto& F = ScArt::faces();

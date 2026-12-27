@@ -30,6 +30,26 @@ static void skyline98(Pen98& p, int x0, int ground, const char* high, int unit =
     for (int k = 0; high[k]; k++) for (int x = 0; x < 4; x++) for (int y = 0; y < (high[k] - '0') * unit; y++) p.px(x0 + k * 4 + x, ground - y, x == 3 ? Dye(IK) : (x & 1) && y % 3 == 1 && y > 1 && g.ch(.75f) ? Dye(IY) : Dye(C[k % 4]));
 }
 
+// ---- what the second round is made of
+static void tile98(Pen98& p, Dye ground = Dye(IG, IE), bool roads = true) {
+    p.pg({ { 0, 23 }, { 15, 16 }, { 16, 16 }, { 31, 23 }, { 16, 30 }, { 15, 30 } }, IO); p.pg({ { 0, 22 }, { 15, 15 }, { 16, 15 }, { 31, 22 }, { 16, 29 }, { 15, 29 } }, ground); p.flat(); if (roads) { p.ln(8, 18, 23, 26, ID, 2); p.ln(23, 18, 8, 26, ID, 2); p.flat(); }
+}
+static void phone98(Pen98& p, Dye screen) {                // it lies on its back
+    p.pg({ { 1, 21 }, { 17, 13 }, { 30, 19 }, { 14, 28 } }, ID); p.pg({ { 1, 20 }, { 17, 12 }, { 30, 18 }, { 14, 27 } }, ID); p.end(ID, IK); p.pg({ { 1, 19 }, { 17, 11 }, { 30, 17 }, { 14, 26 } }, IS); p.end(IW, IK); p.pg({ { 4, 19 }, { 17, 13 }, { 27, 17 }, { 14, 24 } }, screen); p.flat(); p.el(25, 20, 1, 1, IK); p.flat();
+}
+static void smallHeart98(Pen98& p, int x, int y) { rows98(p, x, y, { ".RR.RR.", "RWRRRRM", "RRRRRRM", ".RRRRM.", "..RRM..", "...M..." }); p.end(IK, IK); }
+static void smallFish98(Pen98& p, int x, int y) {          // Gillian, 13 x 12
+    rows98(p, x, y, { "....R.Y.R....", "...RYRYRYR...", "...CWCCCCC...", "R.CWCCCCCCT.R", "YRYYYCCCYYYRY", "RYYKYCCCYKYYR", "YRYKYCCCYKYRY", "R.CCCCCCCTT.R", "..CCRRRRRTT..", "...CKKKKKT...", "...CMRRRMT...", "....TTTTT...." }); p.end(IK, IK);
+}
+static void bigFish98(Pen98& p, int dy, bool inLove) {     // Gillian, as large as she fits
+    const Dye fin(IR, IY); auto poly = [&](std::vector<Pt> v) { for (auto& q : v) q.y += dy; p.pg(v, fin); p.end(IM, IK); };
+    poly({ { 11, 11 }, { 9, 5 }, { 13, 7 }, { 15, 3 }, { 16, 3 }, { 18, 7 }, { 22, 5 }, { 20, 11 } }); poly({ { 10, 14 }, { 5, 11 }, { 6, 15 }, { 4, 18 }, { 10, 20 } }); poly({ { 21, 14 }, { 26, 11 }, { 25, 15 }, { 27, 18 }, { 21, 20 } });
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { const float u = (x - 15.5f) / 7, v = (y - dy - 16.5f) / 8.4f; if (u * u + v * v <= 1) p.px(x, y, u + v < -.75f ? Dye(IC, IW) : u + v < .35f ? Dye(IC) : u + v < .8f ? Dye(IC, IT) : Dye(IT)); } p.end(IT, IK);
+    if (inLove) { for (int x : { 10, 17 }) { rows98(p, x, 12 + dy, { "RR.RR", "RWRRR", "RRRRR", ".RRR.", "..R.." }); p.end(IK, IK); } }
+    else for (int x : { 11, 17 }) { p.rc(x, 12 + dy, 4, 4, IY); p.rc(x + 1, 11 + dy, 2, 6, IY); p.end(IK, IK); p.rc(x + 1, 13 + dy, 2, 2, IK); p.px(x + 1, 13 + dy, IW); p.flat(); }
+    for (int x : { 10, 21 }) p.px(x, 10 + dy, IK); for (int x : { 9, 22 }) p.px(x, 9 + dy, IK); p.flat(); rows98(p, 12, 19 + dy, { "..RR.RR.", ".RRRRRRR", "KKKKKKKK", ".MRRRRM.", "..MMMM.." }); p.flat();
+}
+
 static const struct { const char* name; Draw98 f; } SIMP_ICONS[] = {
     { "Heart Tower", [](Pen98& p) {
         tower98(p, 15, 10, 10, 10, IB, IN9, IS, IY, IC, 4); p.rc(14, 9, 2, 6, ID); p.end(ID, IK); heart98(p, 14.5f, 7, 5.6f); p.rc(11, 4, 2, 2, IW); p.flat(); } },
@@ -82,5 +102,38 @@ static const struct { const char* name; Draw98 f; } SIMP_ICONS[] = {
     { "Ring Light Moon", [](Pen98& p) {
         p.rc(1, 1, 29, 29, IN9); p.end(IS, IK); p.rc(1, 15, 29, 6, Dye(IN9, IU)); p.rc(1, 21, 29, 9, IU); for (auto& s : { Pt{ 4, 4 }, Pt{ 27, 5 }, Pt{ 5, 13 }, Pt{ 26, 14 }, Pt{ 3, 9 } }) p.px((int)s.x, (int)s.y, IW); p.flat(); ringLight98(p, 15.5f, 10.5f, 8, 5); rows98(p, 13, 9, { ".R.R..", "RRRRR.", ".RRR..", "..R..." }); p.flat();
         skyline98(p, 1, 29, "4635264", 2); for (int i = 0; i < 1024; i++) if (i % 32 > 29 || i % 32 < 1) p.l[i] = INO; p.flat(); } },
+    // ---- the second round: goochie liked 2, 3 and 8
+    { "Gillian's Block", [](Pen98& p) {
+        tile98(p); tower98(p, 7, 17, 4, 4, IR, IM, IS, IY, IW, 2); tower98(p, 24, 16, 4, 5, IW, IS, ID, IB, IY, 6); tower98(p, 16, 15, 4, 7, IB, IN9, IS, IY, IC, 3);
+        ringLight98(p, 15, 8.5f, 8.6f, 6.4f); p.el(15, 8.5f, 6.4f, 6.4f, IN9); p.flat(); smallFish98(p, 9, 3); } },
+    { "Video Call", [](Pen98& p) { phone98(p, Dye(IN9, IB)); tower98(p, 5, 15, 2, 3, IY, IO, IR, INO, INO); tower98(p, 27, 14, 2, 3, IW, IS, IR, INO, INO); bigFish98(p, -3, false); } },
+    { "On Screen", [](Pen98& p) {
+        p.rc(6, 1, 19, 30, ID); p.rc(5, 2, 21, 28, ID); p.end(ID, IK, true); p.rc(7, 4, 17, 19, IN9); p.end(IK, IW); for (int i = 0; i < 9; i++) p.px(8 + i * 5 % 15, 5 + i * 7 % 17, IB); p.rc(8, 5, 3, 2, IR); p.flat(); smallFish98(p, 9, 8);
+        for (int x : { 8, 21 }) p.rc(x, 26, 2, 2, IS); p.flat(); smallHeart98(p, 12, 24); smallHeart98(p, 24, 11); rows98(p, 27, 4, { "R.R", "RRR", ".R." }); p.end(IK, IK); } },
+    { "She Looms", [](Pen98& p) {
+        bigFish98(p, -3, false); tower98(p, 6, 16, 4, 9, IB, IN9, IS, IY, IC, 2); tower98(p, 26, 15, 4, 10, IP, IU, IW, IY, IW, 5); tower98(p, 12, 22, 4, 4, IR, IM, IS, IY, IW, 3); tower98(p, 20, 22, 4, 4, IW, IS, ID, IB, IY, 4); } },
+    { "City in the Light", [](Pen98& p) {   // the toy city where her face was
+        p.el(15.5f, 15.5f, 12, 12, IN9); p.flat(); ringLight98(p, 15.5f, 15.5f, 14.6f, 11.6f); p.pg({ { 6, 20 }, { 15, 15 }, { 16, 15 }, { 25, 20 }, { 16, 25 }, { 15, 25 } }, Dye(IG, IE)); p.end(IK, IK);
+        tower98(p, 16, 11, 4, 7, IC, IB, IW, IN9, IW, 3); tower98(p, 10, 15, 2, 4, IR, IM, IS, INO, INO); tower98(p, 21, 15, 2, 4, IW, IS, ID, INO, INO); tower98(p, 16, 20, 2, 2, IY, IO, IR, INO, INO); smallHeart98(p, 12, 5); } },
+    { "Snow Globe", [](Pen98& p) {
+        p.pg({ { 7, 24 }, { 24, 24 }, { 27, 30 }, { 4, 30 } }, IM); p.end(IM, IK, true); p.rc(12, 26, 8, 3, IY); p.flat(); p.el(15.5f, 13, 13, 12.4f, IN9); p.end(IW, IK); p.pg({ { 5, 19 }, { 15, 14 }, { 16, 14 }, { 26, 19 }, { 18, 24 }, { 13, 24 } }, Dye(IW, IC)); p.flat();
+        tower98(p, 16, 7, 4, 9, IC, IB, IW, IN9, IW, 3); tower98(p, 9, 13, 4, 4, IR, IM, IW, IY, IW, 2); tower98(p, 22, 12, 4, 5, IW, IS, IW, IB, IY, 6); smallHeart98(p, 12, 2);
+        for (auto& s : { Pt{ 6, 9 }, Pt{ 9, 6 }, Pt{ 22, 6 }, Pt{ 25, 9 }, Pt{ 20, 9 }, Pt{ 11, 10 }, Pt{ 27, 14 }, Pt{ 12, 21 } }) p.px((int)s.x, (int)s.y, IW); p.ln(4, 11, 7, 5, IC); p.flat(); } },
+    { "Crush", [](Pen98& p) { heart98(p, 15.5f, 17, 13.4f); p.ln(3, 12, 6, 7, IW, 2); p.flat(); bigFish98(p, -1, true); } },
+    { "Heart Island", [](Pen98& p) {
+        for (int k = 3; k >= 0; k--) for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) if (inHeart((x - 15.5f) / 13.2f, (21 + k - y) / 7.4f)) p.px(x, y, k ? Dye(IR, IM) : Dye(IG, IE)); p.end(IM, IK);
+        tower98(p, 8, 4, 4, 13, IC, IB, IW, IN9, IW, 3); tower98(p, 23, 9, 4, 8, IW, IS, ID, IB, IY, 6); tower98(p, 16, 19, 4, 3, IY, IO, IR, INO, INO); } },
+    { "Downtown, Live", [](Pen98& p) {
+        tile98(p); tower98(p, 16, 7, 4, 9, IC, IB, IW, IN9, IW, 3); tower98(p, 10, 11, 4, 8, IP, IU, IW, IY, IW, 8); tower98(p, 23, 9, 4, 10, IB, IN9, IS, IY, IC, 4); tower98(p, 5, 18, 2, 4, IY, IO, IR, INO, INO); tower98(p, 15, 17, 4, 5, IR, IM, IS, IY, IW, 2); tower98(p, 22, 20, 4, 3, IW, IS, IR, INO, INO);
+        p.rc(1, 1, 22, 7, IR); p.end(IM, IK); p.rc(3, 3, 3, 3, IW); rows98(p, 8, 2, { "W..W.W.W.WWW", "W..W.W.W.W..", "W..W.W.W.WW.", "W..W.W.W.W..", "WW.W..W..WWW" }); p.flat(); } },
+    { "Phone Tower", [](Pen98& p) {   // the tallest building in town
+        tile98(p); tower98(p, 6, 17, 4, 4, IR, IM, IS, IY, IW, 2); for (int x = 0; x < 13; x++) for (int y = 0; y < 21; y++) p.px(9 + x, 1 + x / 2 + y, x < 1 || x > 11 || y < 2 || y > 18 ? Dye(IS) : Dye(IN9)); for (int x = 0; x < 3; x++) for (int y = 0; y < 21; y++) p.px(22 + x, 6 - x / 2 + y, ID); p.end(ID, IK);
+        static const char* const H[] = { ".RR.RR.", "RRRRRRR", "RRRRRRR", ".RRRRR.", "..RRR..", "...R..." }; for (int y = 0; y < 6; y++) for (int x = 0; x < 7; x++) if (H[y][x] == 'R') p.px(12 + x, 7 + (x + 3) / 2 + y, IR); p.flat(); p.rc(14, 21, 3, 1, ID); p.flat();
+        tower98(p, 26, 17, 4, 4, IW, IS, ID, IB, IY, 6); tower98(p, 9, 23, 2, 2, IY, IO, IR, INO, INO); } },
+    { "Lake Gillian", [](Pen98& p) {
+        tile98(p, Dye(IG, IE), false); p.pg({ { 4, 22 }, { 15, 17 }, { 16, 17 }, { 27, 22 }, { 16, 27 }, { 15, 27 } }, IB); p.flat(); tower98(p, 5, 14, 4, 4, IR, IM, IS, IY, IW, 2); tower98(p, 26, 13, 4, 5, IW, IS, ID, IB, IY, 6); smallFish98(p, 9, 10); p.rc(9, 21, 14, 2, IB); p.ln(9, 21, 22, 21, IC); p.ln(7, 23, 24, 23, IC); p.ln(11, 25, 20, 25, IC); p.ln(12, 22, 19, 22, IW); p.flat(); smallHeart98(p, 12, 1); } },
+    { "Her House", [](Pen98& p) {   // the architect was a fan
+        tile98(p); const Dye fin(IR, IY); p.pg({ { 8, 10 }, { 6, 3 }, { 12, 6 }, { 15, 0 }, { 16, 0 }, { 19, 6 }, { 25, 3 }, { 23, 10 } }, fin); p.end(IM, IK); tower98(p, 16, 7, 8, 12, IC, IT, fin, INO, INO);
+        for (int x : { 9, 18 }) { p.rc(x, 14, 5, 5, IY); p.end(IK, IK); p.rc(x + 2, 16, 2, 2, IK); p.px(x + 2, 16, IW); p.flat(); } rows98(p, 12, 21, { "..RR.RR.", ".RRRRRRR", "KKKKKKKK", ".MRRRRM." }); p.end(IK, IK); } },
 };
 static const int SIMP_ICON_N = (int)(sizeof SIMP_ICONS / sizeof *SIMP_ICONS);
