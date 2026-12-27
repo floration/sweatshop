@@ -4,10 +4,10 @@
 #include <windows.h>
 #include "palette.h"
 
-static const int MAXK = 2304;                  // room for this many finds
+static const int MAXK = 2560;                 // room for this many finds
 static int KN = ITEMS;                         // how many there are, once the lists are read
 static ItemDef ITEM[MAXK];
-enum Way { Y_OPEN, Y_PINES, Y_BEACH, Y_POND, Y_QUARRY, Y_STORM, Y_DIG, Y_ROCK, Y_NET, Y_SEA, Y_POOL, Y_DETECT, Y_FLEA, WAYS }; static const char WAY_LETTER[] = "hwbpqtdrnfomk", PLACE_LETTER[] = "TIDJSVCRM";
+enum Way { Y_OPEN, Y_PINES, Y_BEACH, Y_POND, Y_QUARRY, Y_STORM, Y_DIG, Y_ROCK, Y_NET, Y_SEA, Y_POOL, Y_DETECT, Y_FLEA, WAYS }; static const char WAY_LETTER[] = "hwbpqtdrnfomk", PLACE_LETTER[] = "TIDJSVCRMK";
 enum Move { MV_NONE, MV_CRAWL, MV_FLUTTER, MV_DART, MV_HOP, MV_FLOAT };
 enum Pattern { PT_NONE, PT_STRIPES, PT_LINES, PT_BANDS, PT_SPOTS, PT_SPECKLE, PT_BLOTCH, PT_VEINS, PT_CHECKS, PT_FADE, PT_BELLY, PT_EYES, PT_LAND, PT_SEA, PT_FACE, PT_STILL, PT_SHAPES, PT_NIGHT, PT_CITY, PT_FLOWER, PATTERNS };
 static const char* PATNAME[PATTERNS] = { "-", "stripes", "lines", "bands", "spots", "speckle", "blotch", "veins", "checks", "fade", "belly", "eyes", "land", "sea", "face", "still", "shapes", "night", "city", "flower" };
@@ -37,7 +37,7 @@ static std::vector<Kind> SP; static int kindTrouble = 0;      // SP[item - ITEMS
 static inline bool species(int i) { return i >= ITEMS; }
 static inline const Kind& kind(int i) { return SP[i - ITEMS]; }
 
-static const char* PLACE_THE[PLACES] = { "town", "the island", "the desert", "the jungle", "the snowy island", "the volcano", "the city", "the reef", "the swamp" };
+static const char* PLACE_THE[PLACES] = { "town", "the island", "the desert", "the jungle", "the snowy island", "the volcano", "the city", "the reef", "the swamp", "the cave" };
 // "With a net: town, the volcano. Dug up: the desert", or as advice in whole sentences
 static std::string whereOf(const Kind& k, bool advice) {
     static const char* SHORT[WAYS] = { "On the ground: ", "Under the pines in town", "On the beach: ", "Around the pond in town", "In the quarry in town", "Washed up by a storm: ", "Dug up: ", "In rocks: ", "With a net: ", "In the sea: ", "In ponds: ", "Metal detector: ", "The flea market in the city" };
@@ -61,6 +61,7 @@ static void readList(int wing, const char* p, size_t bytes) {
         if (sscanf(q[4].c_str(), "%f %f %f", &k.st[0], &k.st[1], &k.st[2]) != 3) { kindWrong(wing, no, "no shape", q[4]); k.st[0] = k.st[1] = k.st[2] = 1; } for (float& s : k.st) s = clampf(s, 0.6f, 1.6f);
         auto words = [](const std::string& s) { std::vector<std::string> o(1); for (char ch : s) if (ch == ' ') { if (!o.back().empty()) o.push_back(""); } else o.back() += ch; if (o.back().empty()) o.pop_back(); return o; };
         int any = 0; for (auto& s : words(q[5])) { const char *pl = s.size() == 2 ? strchr(PLACE_LETTER, s[0]) : 0, *wy = pl ? strchr(WAY_LETTER, s[1]) : 0; if (!wy) { kindWrong(wing, no, "no such place", s); continue; } k.ways[pl - PLACE_LETTER] |= 1 << (wy - WAY_LETTER); any++; } if (!any) { kindWrong(wing, no, "nowhere to be found", k.name); continue; }
+        if (k.ways[P_TOWN] >> Y_ROCK & 1) { k.ways[P_TOWN] &= ~(1 << Y_ROCK); k.ways[P_CAVE] |= 1 << Y_ROCK; } if (k.ways[P_TOWN] >> Y_QUARRY & 1) k.ways[P_CAVE] |= 1 << Y_OPEN;      // the rocks of the town are down in the cave, and what lies in the quarry lies there too
         k.when = { 0, 24, 0, ANY_SKY, LOW_SUN }; bool hours = false; for (auto& s : words(q[6])) {
             if (s == "-") continue; if (s == "rain") { k.when.sky = IN_RAIN; continue; } if (s == "clear") { k.when.sky = CLEAR_SKY; continue; } if (s[0] >= '0' && s[0] <= '9') { int f = 0, t = 0; if (sscanf(s.c_str(), "%d-%d", &f, &t) != 2 || hours) kindWrong(wing, no, "strange hours", s); k.when.from = f; k.when.to = t; hours = true; continue; }
             int f = -1, t = -1; for (int i = 0; i < 4; i++) { if (!strncmp(s.c_str(), SEAS[i], 3)) f = i; if (s.size() == 7 && !strcmp(s.c_str() + 4, SEAS[i])) t = i; } if (s.size() == 3) t = f; if (f < 0 || t < 0) { kindWrong(wing, no, "no such time", s); continue; } for (int i = f;; i = (i + 1) % 4) { k.when.seasons |= 1 << i; if (i == t) break; } }
@@ -72,7 +73,7 @@ static int howOf(const Kind& k) { u32 all = 0; for (u16 w : k.ways) all |= w; co
 static void loadKinds() {
     if (KN > ITEMS) return; for (int i = 0; i < ITEMS; i++) ITEM[i] = BASE_ITEM[i]; SP.reserve(MAXK);
     for (int w = 0; w < WINGS; w++) { HRSRC r = FindResourceA(0, MAKEINTRESOURCEA(2 + w), (LPCSTR)RT_RCDATA); if (!r) fatal("A list of finds is missing from the exe"); readList(w, (const char*)LockResource(LoadResource(0, r)), SizeofResource(0, r)); }
-    static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f, 3.3f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
+    static const float FAR_[PLACES] = { 1, 2, 3.5f, 3.5f, 3.5f, 3.2f, 3, 3.2f, 3.3f, 1.5f }, RARE[6] = { 0, 15, 30, 55, 100, 190 };
     for (size_t n = 0; n < SP.size(); n++) { Kind& k = SP[n]; k.where = whereOf(k, false); k.tip = whereOf(k, true); float far_ = 9; for (int p = 0; p < PLACES; p++) if (k.ways[p]) far_ = tmin(far_, FAR_[p]); int v = (int)(RARE[k.rarity] * far_ * (0.85f + 0.3f * (k.code % 97) / 96.0f)); v = v > 100 ? (v + 5) / 10 * 10 : v;
         ITEM[ITEMS + n] = { k.fam, k.name.c_str(), k.line.c_str(), k.where.c_str(), v, (How)howOf(k), k.f->size, k.f->turn, k.f->tilt }; }
     KN = ITEMS + (int)SP.size(); LOG("kinds: %d finds in families, %d all in all, %d lines with something wrong", (int)SP.size(), KN, kindTrouble);

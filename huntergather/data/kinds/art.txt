@@ -233,3 +233,9 @@ Sailor on Tangled Strings|puppet|2f5a9a e3bb88 f0ead8|stripes 8|0.9 1 1|Tt|-|2|T
 Puppet Who Lost a Cue|puppet|4f9a5a c48a50 6a3f8a|checks 7|0.95 1.05 1|Th|sum|2|He has been waiting in the wings since the fair moved on.
 Snow Maiden Marionette|puppet|bfe0f2 ecd2b0 5f7fa8|spots 9|0.85 1.15 1|Sh|-|3|Performs outdoors only, for artistic reasons.
 Witch with a Kind Face|puppet|4a2f6a c9a06a e07a2a|-|1 1.2 1|Tw|aut|4|The carver was asked to make her scary and could not go through with it.
+
+# from the cave
+Charcoal Study|painting|c89c68 3c2820 6c5038|land 61|1.1 0.85 1|Kh|-|3|Made underground by the light of one candle, which explains the colors.
+Red Ocher Signs|tile|d8b080 a03c24 8c7458|shapes 71|1.1 1 1|Kh Kd|-|2|Dots, ladders and a square. Nobody can read it, and everybody has a theory.
+Clay Bison|animalstatue|a87048 6c4430 8c7860|speckle 5|1.2 0.8 1.2|Kd|-|4|Shaped from the clay of the cave floor, and leaning on a rock ever since.
+Curtain of Stone|carving|dcc098 b08c60 7c5c40|lines 11|1 1.2 1|Kh|-|3|The artist copied the cave wall for a month. The wall took somewhat longer.

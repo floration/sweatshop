@@ -58,6 +58,14 @@ RULES THAT DO NOT CHANGE
 [x] Things that break in the museum and want repairs. A tenth of a star each
     until they are fixed
 
+6. ROOM TO WALK, AND PEOPLE WHO STAY
+[x] All places much bigger, with far less lying around in them
+[x] A large cave to walk into, with finds of its own. The ores are down there,
+    rarely on the surface. Lava tubes under the volcano
+[x] The city is a city: streets, rows of houses, a square, a town hall, a park
+[x] The village starts small. People from the other places move in once one has
+    met them and the museum grows; the four experts come one per wing
+
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos
   only, or real hunting

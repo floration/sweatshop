@@ -6,7 +6,7 @@ import styles as st, wii as W, items as I, animals as An
 from styles import C, hexc, T, R, S, curve, sst
 from mathutils import Vector
 from items import ball, box, tube, lathe, prism, at, leafy, grid, kind, crystal, lathe_ring2
-pi = math.pi; DESERT, JUNGLE, SNOW, VOLCANO, CITY, REEF, SWAMP = range(2, 9); PLACES = 9; STEP, N = .7, 128; WL = -.35
+pi = math.pi; DESERT, JUNGLE, SNOW, VOLCANO, CITY, REEF, SWAMP, CAVE = range(2, 10); PLACES = 10; STEP, N = .75, 256; WL = -.35
 C.update({k: hexc(v) for k, v in dict(cact='5f8f46', cact2='86b05c', cactf='e8508a', mesa='c97a4a', mesa2='e2a472', sandst='d9b27c', sandst2='b98a58', drybush='a98452', jtrunk='7a5a3c', vine='4f8a34', bigleaf='3f8f3a', bigleaf2='74b43e', temple='9a9c84', temple2='7c8468', bloom='e0523e', snowc='eef4fa', ice='bfe4f4', ice2='e6f8ff', logc='8a5a34', basalt='3c3a42', basalt2='56525c', lavac='ff7a1e',
     brick='b5573e', brick2='d8a05c', brick3='7f9aa8', brick4='d9c7a0', slate='4a5566', slate2='7a4a3e', trim='f3ece0', winb='6fa9c4', doorg='2f5f4a', doorr='8f2f34', awna='3f8f6a', awnb='4a78b8', awnc='e0a02e', iron_='2e3238', corp='c86ad0', corp2='f2a6e2', coro='f08a34', coro2='ffd08a', cory='d8b84a', cory2='f4e49a', kelp='4f8a3a', kelp2='8ab04a', wreckw='6a5644', wreckw2='8f7a5e',
     trk='3f8f8a', trk2='f1e8d2', tire='26262a', chrome='c9d2d8', leatherc='7a4a2c', bike='d23f35', mbw='f6f2e8', mbr='c8402f', deckw='b9783e', planey='f0b429', planew='f7f2e6', planer='c93a2e', rubber='33363c', canvasg='c9b98c').items()})
@@ -17,57 +17,100 @@ C.update({k: hexc(v) for k, v in dict(swbark='6d6252', swbark2='544a3c', moss1='
 kind('swbark swbark2', 'bark', 1.0, 'uv', 0); kind('moss1 moss2', 'leaf', .7, 'box', 0); kind('rotw', 'bark', .8, 'uv', 0); kind('rotw2', 'wood', .6, 'box', 0); kind('thatch thatch2', 'straw', .9, 'box', 0); kind('shroom shroom2', 'soft', .5, 'box', .2)
 
 # ------------------------------------------------------------------ the ground. Everything in local meters, x east, y north, the middle at 0 0
+# A far place is about 160 meters across. The cave has no sky: walls that are higher than one can climb, and one looks in from above
 def wob(x, y, s): a = np.arctan2(y, x); return .05 * np.sin(3 * a + s) + .035 * np.sin(5 * a + 2.1 * s) + .015 * np.sin(11 * a + s)
-def coast(k, x, y): a, b = {JUNGLE: (37, 35), SNOW: (36, 36), VOLCANO: (36, 35), SWAMP: (38, 36)}[k]; return (1 - np.hypot(x / a, y / b) + wob(x, y, k * 1.7)) * min(a, b)
+SIZE = {JUNGLE: (82, 78), SNOW: (80, 80), VOLCANO: (80, 78), SWAMP: (84, 80)}
+BAYS = {JUNGLE: [(74, 30, 17, 15), (-70, -34, 15, 13)], SNOW: [(-78, 6, 15, 14)], VOLCANO: [(70, -10, 13, 12), (-48, 66, 14, 12)], SWAMP: []}      # x, y, how wide, how deep they cut into the land
+def coast(k, x, y): a, b = SIZE[k]; d = (1 - np.hypot(x / a, y / b) + wob(x, y, k * 1.7)) * min(a, b); return d - sum(h * np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / r ** 2) for cx, cy, r, h in BAYS[k])
 def shorel(d): return np.interp(d, [-16, -8, -3, 0, 2.5, 5, 8, 100], [-3.4, -2.6, -1.3, -.37, .0, .26, .5, .5])
 def bump(x, y, cx, cy, rx, ry, h): return h * np.exp(-((x - cx) ** 2 / rx ** 2 + (y - cy) ** 2 / ry ** 2))
-PONDS = {DESERT: (13., 9., 5.2, 4.2), JUNGLE: (-13., 5., 6.0, 4.6), SNOW: (12., -3., 6.4, 5.0)}
-FLATS = {DESERT: [(-13, 14, 9, 8, .75)], JUNGLE: [(9, 15, 9, 8, .9)], SNOW: [(-11, 3, 5, 4.2, .9), (3, 18, 4, 4, 1.2)], VOLCANO: [(-17, -10, 4, 4, .7)]}
-CONE = (3., 9.)
+PONDS = {DESERT: (28., 20., 8.6, 7.0), JUNGLE: (-28., 11., 10.0, 7.6), SNOW: (26., -7., 11., 8.4), CAVE: (-58., 34., 12., 8.6)}
+FLATS = {DESERT: [(-29, 31, 15, 13, .75), (48, -30, 5, 4.5, .9), (-50, -24, 6, 5, .9)], JUNGLE: [(20, 38, 10, 9, .9), (-44, -22, 8, 7, .9)], SNOW: [(-24, 8, 6, 5, .9), (7, 40, 5, 5, 1.2), (44, -36, 5, 4.4, .9)], VOLCANO: [(-38, -22, 5, 5, .8), (-16, -4, 5, 5, .9)]}
+HILLS = {JUNGLE: [(-42, 46, 18, 14, 7.0), (52, -10, 14, 18, 4.0), (6, -40, 12, 9, 1.8)], SNOW: [(-44, 42, 19, 17, 8.5), (48, 36, 18, 15, 6.0), (-50, -26, 14, 14, 3.6)], VOLCANO: [(-46, 24, 14, 15, 4.0), (46, -36, 12, 12, 2.6)], SWAMP: [(-50, 50, 14, 12, 3.4), (56, -36, 12, 12, 2.4)], DESERT: [(-52, 4, 14, 20, 3.6), (10, 56, 20, 9, 3.0), (52, 12, 10, 20, 2.6)], REEF: [(-46, 36, 16, 12, 3.4), (48, 18, 14, 18, 2.8), (-10, -44, 18, 9, 1.6)]}
+CONE = (7., 20.); FOOT = 26.      # the volcano, and how far it reaches
 def pondr(k, x, y): cx, cy, rx, ry = PONDS[k]; a = np.arctan2(y - cy, x - cx); return np.hypot((x - cx) / rx, (y - cy) / ry) * (1 + .06 * np.sin(3 * a + k))
-# The swamp: big puddles one wades through, (x, y, half width, half depth). Their water stands at SW, see src\swamp.inc
-SW = .10; PUDS = [(1, -17.5, 7.5, 4.0), (-13, -11, 7.5, 5.0), (13.5, -10, 7.0, 5.2), (0, -4.5, 8.5, 5.0), (-17, 3.5, 6.5, 6.0), (16, 4, 7.0, 6.0), (-1.5, 8.5, 8.0, 5.0), (9.5, 17.5, 7.0, 4.8), (-13, 16.5, 6.5, 5.0), (-1, 22.5, 4.5, 3.0)]
+def line(q, step=.5):  # a path through these points, with a point every half meter
+    P = np.array([p[:2] for p in curve([(a, b, 0) for a, b in q], 14)], float); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))]); u = np.linspace(0, s[-1], max(2, int(s[-1] / step) + 1)); return np.stack([np.interp(u, s, P[:, k]) for k in (0, 1)], 1)
+def away(P, x, y):  # how far from the nearest of the points P
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); X = x.ravel(); Y = y.ravel(); return np.concatenate([np.sqrt(((X[i:i + 4096, None] - P[:, 0]) ** 2 + (Y[i:i + 4096, None] - P[:, 1]) ** 2).min(1)) for i in range(0, len(X), 4096)]).reshape(x.shape)
+def wide(q, s=2.2): return [(a * s, b * s) for a, b in q]
+# The swamp: big puddles one wades through, (x, y, half width, half depth). Their water stands at SW, see src\swamp.inc. The large ones by hand, small ones wherever the walk leaves room
+SW = .10; PUDS = [(2, -38.5, 13.5, 7.2), (-29, -24, 13.5, 9.0), (30, -22, 12.6, 9.4), (0, -10, 15.3, 9.0), (-37.5, 7.7, 11.7, 10.8), (35, 9, 12.6, 10.8), (-3.3, 18.7, 14.4, 9.0), (21, 38.5, 12.6, 8.6), (-28.6, 36.3, 11.7, 9.0), (-2.2, 49.5, 8.1, 5.4)]
+SWALK = [[(0, -76), (-.9, -55), (-14.5, -38.7), (-15.4, -21), (-2.2, -8.8), (12.3, 3), (16.3, 19.8), (20.7, 29)], [(-.9, -55), (16.7, -35.2), (15.4, -19.8), (12.3, 3)], [(12.3, 3), (-2.2, 5.7), (-20.2, 3), (-22, 21), (-11, 34), (2.6, 34.3), (16.3, 19.8)], [(-20.2, 3), (-44, -8), (-56, -4), (-60, 14)], [(12.3, 3), (24, -4), (44, -6), (58, 4), (60, 20)]]
+def small_puds():
+    g = random.Random(12); W_ = np.concatenate([line(q) for q in SWALK]); n = 0
+    for _ in range(4000):
+        if n >= 26: break
+        rx = g.uniform(3.6, 7.5); ry = rx * g.uniform(.6, .85); x, y = g.uniform(-72, 72), g.uniform(-60, 68)
+        if float(coast(SWAMP, x, y)) < rx + 9 or float(away(W_, x, y)) < rx * 1.05 + 1.6 or any(math.hypot((x - a) / (rx + c + 2), (y - b) / (ry + d + 2)) < 1 for a, b, c, d in PUDS) or any(math.hypot(x - a, y - b) < r + 6 for a, b, r, _, _ in HILLS[SWAMP]): continue
+        PUDS.append((x, y, rx, ry)); n += 1
+small_puds()
 def pudr(x, y):  # below 1: in one of them
     u = x + .8 * np.sin(y * .55 + 1) + .35 * np.sin(y * 1.3); v = y + .7 * np.sin(x * .5 + 2) + .3 * np.sin(x * 1.2 + 1); e = np.full(np.broadcast(x, y).shape, 9.)
     for cx, cy, rx, ry in PUDS: e = np.minimum(e, np.hypot((u - cx) / rx, (v - cy) / ry))
     return e
+# The cave: halls (x, y, half width, half depth) and the tunnels between them (points, half width). The large part in the west lies under the town,
+# the four halls in the east under the volcano; there is no way from one to the other. SPLIT: the x between them, the same number is in src\pack.h
+SPLIT = 42.
+HALLS = [(-20, -60, 14, 10), (-18, -24, 23, 17), (-63, -24, 17, 19), (-58, 34, 23, 20), (-10, 28, 18, 16), (-12, 72, 22, 12), (22, -30, 11, 10), (24, 4, 9, 9), (66, -58, 12, 9), (74, -16, 13, 15), (64, 28, 16, 13), (74, 66, 12, 13)]
+TUBES = [([(-20, -72), (-20, -60)], 3.0), ([(-20, -56), (-23, -46), (-18, -34)], 3.4), ([(-34, -26), (-44, -29), (-54, -24)], 3.2), ([(-64, -10), (-67, 4), (-60, 20)], 3.1), ([(-42, 38), (-32, 41), (-20, 32)], 3.0), ([(-16, -10), (-11, 4), (-12, 18)], 3.2), ([(-6, 40), (-2, 52), (-10, 64)], 3.1), ([(0, -26), (12, -31), (18, -30)], 3.0), ([(22, -22), (27, -10), (24, 2)], 2.8), ([(18, 8), (10, 14), (0, 22)], 2.7),
+         ([(66, -70), (66, -58)], 3.0), ([(66, -52), (62, -40), (72, -26)], 3.2), ([(74, -4), (80, 8), (70, 22)], 3.1), ([(66, 38), (62, 50), (72, 60)], 3.0)]
+TUBEL = [(line(q), w) for q, w in TUBES]
+def hollow(x, y):  # how far inside the cave, below 0 in the rock
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); d = np.full(x.shape, -99.)
+    for i, (cx, cy, rx, ry) in enumerate(HALLS): a = np.arctan2(y - cy, x - cx); d = np.maximum(d, (1 - np.hypot((x - cx) / rx, (y - cy) / ry) + .07 * np.sin(3 * a + i) + .05 * np.sin(5 * a + 2.3 * i) + .02 * np.sin(11 * a + i)) * min(rx, ry))
+    for P, w in TUBEL: d = np.maximum(d, w + .35 * np.sin(x * .7 + y * .5) - away(P, x, y))
+    return d
+# The city: everything open is one of these rectangles (x0, y0, x1, y1), and wherever one of them ends without another going on stands a house
+OPEN = [(-22, -18, 22, 22), (-6, -64, 6, -18), (-46, -44, 46, -32), (-46, -44, -34, 46), (34, -44, 46, 46), (-46, 34, 46, 46), (-34, -4, -22, 8), (22, -4, 34, 8), (-6, 22, 6, 34), (-86, -24, -58, 28), (-58, -4, -46, 8), (58, -20, 84, 24), (46, -4, 58, 8), (-6, 46, 6, 60), (-18, 60, 18, 82)]
+ROADS = [line(q) for q in ([(0, -96), (0, -38)], [(-40, -38), (0, -38), (40, -38)], [(40, -38), (40, 40)], [(-40, 40), (0, 40), (40, 40)], [(-40, -38), (-40, 40)])]
+def is_open(x, y): return any(a <= x <= c and b <= y <= d for a, b, c, d in OPEN)
+def lawn(x, y):  # above 0 on grass: the little green on the square, the park in the west with its walks, two beds on the court in the east
+    a = 1 - np.hypot((x + 14) / 7.4, (y - 3) / 6.4); b = np.minimum(np.minimum(x + 83.4, -60.6 - x), np.minimum(y + 21.4, 25.4 - y)) / 2.4; b = np.minimum(b, (away(PARK, x, y) - 1.5) / 2.4)
+    c = np.maximum(1 - np.hypot((x - 71) / 7.5, (y - 14) / 5.0), 1 - np.hypot((x - 71) / 7.5, (y + 10) / 5.0)); return np.maximum(np.maximum(a, b), c)
+PARK = np.concatenate([line(q) for q in ([(-58, 2), (-66, 1), (-72, 2), (-80, 8), (-78, 18), (-68, 20), (-64, 12), (-66, 1)], [(-72, 2), (-76, -8), (-70, -17), (-63, -10), (-66, 1)])])
 def height(k, x, y):
-    x = np.asarray(x, float); y = np.asarray(y, float); r = np.hypot(x, y)
+    x = np.asarray(x, float); y = np.asarray(y, float); r = np.hypot(x, y); hills = sum(bump(x, y, *q) for q in HILLS.get(k, []))
     if k == CITY: return np.full(np.broadcast(x, y).shape, .5)
-    if k == REEF: return .55 + .28 * np.sin(x * .21 + 1) * np.cos(y * .24) + .10 * np.sin(x * .7 + y * .5) + bump(x, y, -20, 16, 8, 6, 1.6) + bump(x, y, 22, 8, 7, 9, 1.3) + 5.0 * sst(31, 44, r) * (1 + .3 * np.sin(np.arctan2(y, x) * 5))
-    if k == DESERT: q = x * .8 + y * .5 + 3 * np.sin(y * .11); h = .75 + .55 * np.abs(np.sin(q * .13)) ** 1.6 + .10 * np.sin(x * .5 + y * .2) + 6.5 * sst(31, 44, r) * (1 + .35 * np.sin(np.arctan2(y, x) * 7 + 1)); s = sst(4, 2, np.abs(x)) * sst(-14, -20, y); h = h + (.6 - h) * s
+    if k == CAVE:
+        d = hollow(x, y); e = pondr(k, x, y); h = .5 + .16 * np.sin(x * .31 + 1) * np.cos(y * .27) + .06 * np.sin(x * .8 + y * .6); h = h + (.08 - h) * sst(2.0, 1.12, e); h = h - 1.15 * np.clip((1.14 - e) / .5, 0, 1) ** 1.1
+        return h + sst(.2, -2.3, d) * (4.7 + .5 * np.sin(x * .23) * np.sin(y * .19 + 1) - h) + .35 * np.sin(x * .9 + 2) * np.sin(y * .8) * sst(-.6, -1.6, d) * sst(-3.2, -2.2, d)
+    if k == REEF: return .55 + .32 * np.sin(x * .16 + 1) * np.cos(y * .18) + .10 * np.sin(x * .7 + y * .5) + hills + 6.0 * sst(74, 92, r) * (1 + .3 * np.sin(np.arctan2(y, x) * 7))
+    if k == DESERT: q = x * .8 + y * .5 + 3 * np.sin(y * .11); h = .75 + 1.1 * np.abs(np.sin(q * .085)) ** 1.6 + .10 * np.sin(x * .5 + y * .2) + hills + 8.5 * sst(74, 92, r) * (1 + .35 * np.sin(np.arctan2(y, x) * 9 + 1)); s = sst(4, 2, np.abs(x)) * sst(-52, -62, y); h = h + (.6 - h) * s
     else:
-        d = coast(k, x, y); h = shorel(d); inl = sst(4, 12, d); h = h + inl * (.16 * np.sin(x * .24 + k) * np.cos(y * .27) + .07 * np.sin(x * .61 + y * .4))
-        if k == JUNGLE: h = h + inl * (bump(x, y, -18, 20, 9, 7, 2.6) + bump(x, y, 24, -4, 7, 9, 1.4))
-        if k == SNOW: h = h + inl * (bump(x, y, -20, 18, 9, 8, 3.2) + bump(x, y, 22, 16, 9, 7, 2.4) + bump(x, y, -22, -10, 7, 7, 1.0))
-        if k == VOLCANO: e = np.hypot(x - CONE[0], y - CONE[1]) * (1 + .05 * np.sin(5 * np.arctan2(y - CONE[1], x - CONE[0]))); h = h + sst(4, 12, d) * np.interp(e, [0, 3.0, 3.6, 4.4, 5.4, 9, 13, 18], [6.6, 6.6, 7.4, 9.6, 9.2, 3.6, .9, 0]) + inl * bump(x, y, -20, 8, 6, 7, 1.2)
-        if k == SWAMP: h = h + inl * (bump(x, y, -23, 23, 7, 6, 1.5) + bump(x, y, 25, -16, 6, 6, 1.0)); e = pudr(x, y); h = h + (-.12 + .035 * np.sin(x * .9) * np.sin(y * .8) - h) * sst(1.20, .74, e) * sst(5, 7.5, d)
+        d = coast(k, x, y); h = shorel(d); inl = sst(4, 12, d); h = h + inl * (.22 * np.sin(x * .17 + k) * np.cos(y * .19) + .07 * np.sin(x * .61 + y * .4) + hills)
+        if k == VOLCANO: e = np.hypot(x - CONE[0], y - CONE[1]) * (1 + .05 * np.sin(5 * np.arctan2(y - CONE[1], x - CONE[0]))); h = h + sst(4, 12, d) * np.interp(e, [0, 4.6, 5.6, 7.0, 8.6, 14.5, 20, FOOT], [11.0, 11.0, 12.4, 16.0, 15.4, 6.2, 1.6, 0])
+        if k == SWAMP: e = pudr(x, y); h = h + (-.12 + .035 * np.sin(x * .9) * np.sin(y * .8) - h) * sst(1.20, .74, e) * sst(5, 7.5, d)
     for cx, cy, rx, ry, z in FLATS.get(k, []): e = np.hypot((x - cx) / rx, (y - cy) / ry); h = h + (z - h) * sst(1.5, .95, e)
     if k in PONDS: e = pondr(k, x, y); h = h + (.08 - h) * sst(2.1, 1.12, e); h = h - 1.15 * np.clip((1.14 - e) / .5, 0, 1) ** 1.1
     return h
 def beach(k):  # the y where the dry land ends in the south
-    ys = np.linspace(-44, -26 if k == SWAMP else 0, 900)      # not as far as the puddles of the swamp, they lie below the sand too
-    h = height(k, np.zeros(900), ys); return float(ys[np.where(h < -.02)[0][-1]])
+    ys = np.linspace(-94, -62 if k == SWAMP else 0, 1800)      # not as far as the puddles of the swamp, they lie below the sand too
+    h = height(k, np.zeros(1800), ys); return float(ys[np.where(h < -.02)[0][-1]])
 BEACH = {k: beach(k) for k in (JUNGLE, SNOW, VOLCANO, SWAMP)}
-TRAILS = {DESERT: [[(0, -44), (0, -26), (-2, -12), (-8, 0), (-13, 8)], [(-2, -12), (6, -4), (10, 2)]], JUNGLE: [[(0, BEACH[JUNGLE] - .3), (-1, -20), (2, -8), (0, 2), (8, 9)], [(0, 2), (-6, 1)]], SNOW: [[(0, BEACH[SNOW] - .3), (0, -20), (-4, -8), (-9, -1)], [(-4, -8), (4, -5)], [(-9, -1), (-4, 10), (2, 14)]],
-    VOLCANO: [[(0, BEACH[VOLCANO] - .3), (-1, -20), (-10, -14), (-17, -8), (-18, 4), (-14, 16)], [(-1, -20), (12, -12), (20, 0)]], CITY: [], REEF: [],
-    SWAMP: [[(0, BEACH[SWAMP] - .3), (-.4, -25), (-6.6, -17.6), (-7, -9.6), (-1, -4), (5.6, 1.4), (7.4, 9), (9.4, 13.2)], [(-.4, -25), (7.6, -16), (7, -9), (5.6, 1.4)], [(5.6, 1.4), (-1, 2.6), (-9.2, 1.4), (-10, 9.6), (-5, 15.4), (1.2, 15.6), (7.4, 9)]]}
-LAVA = [(20.5, 14., 2.3), (-6.0, -8.6, 1.8), (13., -20., 1.7)]      # pools beside the volcano, walled in by their own rim
+TRAILS = {DESERT: [wide([(0, -44), (0, -26), (-2, -12), (-8, 0), (-13, 8)]), wide([(-2, -12), (6, -4), (10, 2)]), [(-4.4, -26), (-22, -30), (-40, -27), (-48, -22)], [(-4.4, -26), (16, -34), (34, -34), (46, -31)], [(-28.6, 17.6), (-24, 46), (-6, 56), (14, 54), (26, 40), (24, 28)]],
+    JUNGLE: [[(0, BEACH[JUNGLE] - .3), (-2, -56), (4, -28), (0, 4), (12, 18), (19, 31)], [(0, 4), (-12, 3)], [(-1, -50), (-20, -40), (-36, -30), (-43, -25)], [(-12, 3), (-34, 0), (-48, 12), (-44, 28), (-42, 45)], [(3, -20), (24, -16), (44, -12), (56, -6)], [(19, 31), (30, 48), (16, 62), (-10, 56), (-26, 48), (-42, 45)]],
+    SNOW: [[(0, BEACH[SNOW] - .3), (0, -46), (-9, -18), (-20, -1)], [(-9, -18), (10, -14)], [(-20, -1), (-9, 22), (5, 32)], [(0, -46), (20, -44), (38, -39)], [(10, -14), (14, 8), (30, 20), (47, 35)], [(-20, -1), (-38, 8), (-46, 24), (-44, 41)], [(-9, -18), (-30, -26), (-50, -26)]],
+    VOLCANO: [[(0, BEACH[VOLCANO] - .3), (-2, -50), (-22, -34), (-37, -18), (-42, 4), (-46, 24), (-34, 44)], [(-2, -50), (26, -30), (44, -10), (46, 12), (38, 40), (12, 56), (-14, 54), (-34, 44)], [(-37, -18), (-26, -12), (-19, -8.6), (-16.9, -6.1)], [(26, -30), (46, -35)]], CITY: [], REEF: [],
+    CAVE: [q for q, w in TUBES] + [[(-20, -60), (-20, -56)], [(-18, -34), (-22, -26), (-34, -26)], [(-22, -26), (-16, -10)], [(-22, -26), (-8, -24), (0, -26)], [(18, -30), (22, -22)], [(24, 2), (18, 8)], [(-12, 18), (-10, 26), (0, 22)], [(-10, 26), (-20, 32)], [(-10, 26), (-6, 40)], [(-54, -24), (-62, -22), (-64, -10)], [(66, -58), (66, -52)], [(72, -26), (78, -16), (74, -4)], [(70, 22), (64, 28), (66, 38)]], SWAMP: [[(0, BEACH[SWAMP] - .3)] + SWALK[0][1:]] + SWALK[1:]}
+WAYS = {k: np.concatenate([line(q) for q in v]) if v else np.array([[999., 999.]]) for k, v in TRAILS.items()}
+LAVA = [(46., 30., 3.6), (-13.0, -20., 2.8), (30., -47., 2.6), (-58., -2., 2.6)]      # pools beside the volcano, walled in by their own rim
+MAGMA = [(80., -20., 3.0), (55., 30., 2.8), (78., 70., 2.6)]      # and the ones below it
+RUINX = (-29, 31, 11.0, 9.4)      # the paved floor of the ruins in the desert
 def fields(k, x, y):
     """path, sand, soil. What they look like in each place is up to shaders\\ground.frag"""
-    w = .12 * np.sin(x * 2.1 + y) + .1 * np.sin(y * 2.7 - x * .6); h = height(k, x, y); d = np.full(len(x), 99.)
-    for q in TRAILS[k]:
-        for p in curve([(a, b, 0) for a, b in q], 14): d = np.minimum(d, np.hypot(x - p[0], y - p[1]))
-    path = .95 - d - w * .5; sand = np.full(len(x), -1.) if k == CITY else (.17 - h) * 3.2 - w * .4; soil = np.full(len(x), -1.)
-    if k in PONDS: sand = np.maximum(sand, (1.42 - pondr(k, x, y)) * 2.2 - w * .4)
-    if k == DESERT: e = pondr(k, x, y); sand = np.minimum(1, np.maximum((e - 2.05) * 1.6 - w, (1.32 - e) * 2.2)); path = 1.5 - d - w * .5; soil = 1 - np.maximum(np.abs(x + 13) / 6.4, np.abs(y - 15) / 5.4) - w * .3
-    if k == JUNGLE: soil = (1 - np.hypot((x - 9) / 8, (y - 14) / 7)) * 2 - w
+    w = .12 * np.sin(x * 2.1 + y) + .1 * np.sin(y * 2.7 - x * .6); h = height(k, x, y); d = away(WAYS[k], x, y)
+    path = .95 - d - w * .5; sand = np.full(len(x), -1.) if k in (CITY, CAVE) else (.17 - h) * 3.2 - w * .4; soil = np.full(len(x), -1.)
+    if k in PONDS: sand = np.maximum(sand, (1.30 - pondr(k, x, y)) * 4 - w * .4)
+    if k == DESERT: e = pondr(k, x, y); sand = np.minimum(1, np.maximum((e - 2.05) * 2.4 - w, (1.32 - e) * 3.4)); path = 1.5 - d - w * .5; soil = 1 - np.maximum(np.abs(x - RUINX[0]) / RUINX[2], np.abs(y - RUINX[1]) / RUINX[3]) - w * .3
+    if k == JUNGLE: soil = np.maximum((1 - np.hypot((x - 20) / 11, (y - 37) / 9)) * 3, (1 - np.hypot((x + 44) / 8, (y + 22) / 7)) * 3) - w
     if k == VOLCANO:
-        e = np.hypot(x - CONE[0], y - CONE[1]); soil = np.maximum((3.5 - e) * 1.2, .9 - np.abs(x - CONE[0] + 1.2 * np.sin(y * .55)) * 1.5 - .25 * (y < CONE[1] - 9.4) * 9); soil = np.where((y < CONE[1]) | (e < 4), soil, -1); soil = np.where((y < CONE[1] - 9) & (e > 4), -1, soil)
-        for a, b, r in LAVA: soil = np.maximum(soil, (r - np.hypot(x - a, y - b)) * 1.1 - w)
-    if k == CITY: soil = np.maximum(3.2 - np.abs(x), 0) * np.where(y < -17, 1, -1) - .02; path = np.where(np.hypot((x + 14) / 7.4, (y - 3) / 6.4) > 1, 1., -1.) * np.minimum(1, np.abs(np.hypot((x + 14) / 7.4, (y - 3) / 6.4) - 1) * 6)
+        e = np.hypot(x - CONE[0], y - CONE[1]); soil = np.maximum((5.4 - e) * 1.2, 1.2 - np.abs(x - CONE[0] + 1.5 * np.sin(y * .45)) * 1.3); soil = np.where((y < CONE[1]) | (e < 6.4), soil, -1); soil = np.where((y < CONE[1] - 15) & (e > 6.4), -1, soil)
+    if k in (VOLCANO, CAVE):
+        for a, b, r in (LAVA if k == VOLCANO else MAGMA): soil = np.maximum(soil, (r - np.hypot(x - a, y - b)) * 1.1 - w)
+    if k == CITY: soil = np.full(len(x), -9.) if not len(x) else 3.2 - np.minimum.reduce([away(P, x, y) for P in ROADS]); path = -np.clip(lawn(x, y) * 6, -1, 1)
     if k == SWAMP: e = pudr(x, y); c = coast(k, x, y); soil = np.where(c > 5, (1.24 - e) * 3.2 - w * .5, -1.); path = np.minimum(path, (e - 1.04) * 5); sand = sand - sst(4, 6.5, c) * 3      # soil: wet mud, the water of the puddles stands only there
-    if k == REEF: path = np.full(len(x), -1.); sand = .55 - 1.5 * (np.sin(x * .33 + 2) * np.sin(y * .29 + 1)) - w
+    if k == REEF: path = np.full(len(x), -1.); sand = .55 - 1.5 * (np.sin(x * .24 + 2) * np.sin(y * .21 + 1)) - w
     return np.clip(np.stack([path, sand, soil], 1), -1, 1)
 
 # ------------------------------------------------------------------ desert
@@ -436,13 +479,84 @@ def bitten():  # leaves something has been chewing on
     [ball((.34 * math.cos(b), .34 * math.sin(b), .02), (.05, .03, .012), C['leaf'], 8) for b in (.5, 2.0, 3.8, 5.2)]
 def post_(): tube([(0, 0, 0), (0, 0, 1.0)], .05, C['wood2'], 8)
 
+
+# ------------------------------------------------------------------ the cave
+def portal(z=2.5, w=1.35):  # what holds a way into the mountain open: two posts, a beam, and wedges under it
+    for s in (-1, 1): box((s * w, 0, z / 2), (.30, .34, z), C['wood2']); box((s * w, -.02, .10), (.42, .46, .20), C['stone']); tube([(s * w, -.03, z - .62), (s * (w - .52), -.03, z - .06)], .075, C['board'], 8)
+    box((0, 0, z + .14), (2 * w + .9, .42, .30), C['board']); [ball((s * w, -.24, z + .14), .045, C['steel2'], 10) for s in (-1, 1)]
+def cavemouth():  # a hill of rock with a way in. The opening looks to -y and stands at y = -1.7
+    for i, (x, y, z, r, h) in enumerate(((0, .9, 1.5, 2.6, 2.5), (-2.4, .3, .9, 1.7, 1.7), (2.5, .4, .9, 1.8, 1.8), (-1.2, 1.6, 2.4, 1.7, 1.6), (1.4, 1.3, 2.5, 1.6, 1.5), (-3.5, .9, .4, 1.2, 1.0), (3.7, 1.1, .4, 1.3, 1.0), (0, -.35, 3.35, 1.7, .75), (-2.0, -.95, .5, .8, .95), (2.1, -.95, .5, .8, 1.0))): ball((x, y, z), (r, r * .82, h), C['isle2' if i % 3 == 1 else 'rock'], 26, .16, 2.4, i + 3)
+    with at(T(0, -1.62, 0)): portal(); box((0, .10, 1.24), (2.5, .05, 2.5), C['black']); tube([(.78, -.22, 2.45), (.78, -.22, 2.16)], .012, C['black'], 6); lathe_lamp(.78, -.22, 1.86)
+    [ball((x, y, .10), (r, r * .8, r * .6), C['rock'], 14, .2, 3, i) for i, (x, y, r) in enumerate(((-2.9, -1.7, .34), (3.0, -1.5, .42), (-1.9, -2.2, .20), (2.2, -2.3, .24)))]
+def lathe_lamp(x, y, z):
+    with at(T(x, y, z)): lathe([(.05, .0), (.085, .02), (.085, .04)], C['black'], 8); lathe([(.075, .04), (.10, .16), (.075, .27)], C['lamp'], 8, smooth=False); lathe([(.12, .27), (.03, .35)], C['black'], 8, smooth=False)
+def caveexit():  # the same seen from the inside, with the day behind it. The way out is at y = 0 and looks to -y
+    portal(); box((0, .12, 1.24), (2.5, .04, 2.5), C['white'])
+    for i, (x, y, z, r, h) in enumerate(((-2.0, .3, .9, .75, 1.3), (2.0, .3, .9, .75, 1.3), (0, .55, 3.2, 2.1, .65), (-1.9, .3, 2.5, .8, .8), (1.9, .3, 2.5, .8, .8))): ball((x, y, z), (r, r * .8, h), C['isle2' if i % 2 else 'rock'], 20, .16, 2.4, i + 13)
+def timber(): portal(2.7, 2.1)
+def stalag(sd):
+    def f():
+        g = random.Random(sd)
+        for i in range(5):
+            a = i * 2.4 + sd; r = 0 if i == 0 else g.uniform(.34, .60); h = (2.1 if i == 0 else g.uniform(.5, 1.2)); q = .30 if i == 0 else g.uniform(.13, .22); x, y = r * math.cos(a), r * math.sin(a)
+            with at(T(x, y, -.06)): lathe([(q * 1.7, 0), (q * 1.1, h * .10), (q * .84, h * .30), (q * .90, h * .34), (q * .56, h * .58), (q * .60, h * .62), (q * .30, h * .85), (.02, h)], C['rock' if i % 2 == 0 else 'isle2'], 18)
+    return f
+def bigcrystals(c1, c2, sd):
+    def f():
+        g = random.Random(sd); ball((0, 0, .06), (.95, .80, .34), C['isle2'], 22, .2, 2.4, sd)
+        for i in range(9): a = i * 2.39996 + sd; r = .20 * math.sqrt(i) * 1.25; h = g.uniform(1.0, 2.3) * (1 - .22 * r); crystal(r * math.cos(a), r * math.sin(a), h, g.uniform(.13, .25), 34 * r * math.sin(a), 34 * r * math.cos(a), C[c1], C[c2], .04, i * 40)
+    return f
+def glowcap(sd, c1, c2):  # mushrooms one could stand under when it rains, only it never does in there
+    def f():
+        g = random.Random(sd)
+        for i, (x, y, h, r) in enumerate(((0, 0, 1.55, .62), (.62, .22, .95, .40), (-.46, .40, .70, .32), (.20, -.55, .48, .24), (-.55, -.28, .34, .18))):
+            lx = g.uniform(-.14, .14) * h; tube(curve([(x, y, -.06), (x + lx * .3, y, h * .5), (x + lx, y, h)], 5), [.13 * r / .62 + .02 - .0032 * k for k in range(11)], C['bone'], 12)
+            with at(T(x + lx, y, h), R(g.uniform(-10, 10), 'X')): lathe([(.01, -.02), (r * .88, -.05), (r, -.02), (r * .97, .06), (r * .74, .24), (r * .40, .36), (.01, .40)], C[c1], 26); [ball((r * .72 * math.cos(b), r * .72 * math.sin(b), .245), (.07 * r / .5, .07 * r / .5, .03), C[c2], 10) for b in np.arange(5) * 1.257 + i]
+    return f
+def minecart():  # stands on the rails, which lie along y
+    for x in (-.42, .42): box((x, 0, .035), (.07, 2.6, .07), C['steel2'])
+    for i in range(5): box((0, -1.05 + i * .52, .0), (1.25, .16, .06), C['wood2'])
+    for x in (-.42, .42):
+        for y in (-.42, .42):
+            with at(T(x, y, .23), R(90, 'Y')): lathe([(.01, -.05), (.17, -.05), (.17, .02), (.21, .03), (.21, .06), (.01, .06)], C['iron2'], 20)
+    box((0, 0, .40), (.90, 1.35, .10), C['iron2']); V = [(x * (.44 + .14 * k), y * (.66 + .14 * k), .45 + .62 * k) for k in (0, 1) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; F = [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)]; st.B.add(V, F, C['iron2'], None, False); st.B.add([(x * .94, y * .96, z) for x, y, z in V], [f[::-1] for f in F], C['steel2'], None, False)
+    for a, b in ((4, 5), (5, 6), (6, 7), (7, 4)): tube([V[a], V[b]], .035, C['steel2'], 8)
+    g = random.Random(4); [ball((g.uniform(-.38, .38), g.uniform(-.58, .58), g.uniform(.88, 1.06)), (.22, .20, .18), C[('rock', 'isle2', 'copper')[i % 3]], 12, .22, 3, i) for i in range(16)]
+def rails():
+    for x in (-.42, .42): box((x, 0, .035), (.07, 2.6, .07), C['steel2'])
+    for i in range(5): box((0, -1.05 + i * .52, .0), (1.25, .16, .06), C['wood2'])
+def cityhall():  # the front is at y = 0 and looks to -y: steps, six columns, and a tower with a clock on every side
+    w, d, h = 20., 9., 7.4; box((0, d / 2, h / 2), (w, d, h), C['brick4']); box((0, d / 2, .4), (w + .5, d + .5, .8), C['stone2']); [box((0, -.5 - i * .42, .66 - i * .2), (9.4 + i * .5, .5 + .1, .22 + .0), C['stone']) for i in range(4)]; box((0, -.55, .36), (9.4, 1.4, .70), C['stone2'])
+    for i in range(6): x = -4.0 + i * 1.6; lathe_col(x, -.8, .72, 4.7)
+    box((0, -.45, 5.72), (9.6, 1.5, .62), C['trim']); st.B.add([(-4.9, -1.25, 6.03), (4.9, -1.25, 6.03), (0, -1.25, 7.9), (-4.9, .3, 6.03), (4.9, .3, 6.03), (0, .3, 7.9)], [(0, 1, 2), (1, 4, 5, 2), (3, 0, 2, 5)], C['trim'], None, False); box((0, -.04, 2.3), (1.9, .14, 3.1), C['trim']); box((0, -.12, 2.2), (1.5, .08, 2.9), C['doorg']); [ball((s * .18, -.18, 2.1), .06, C['brass'], 10) for s in (-1, 1)]
+    for s in (-1, 1):
+        for x in (5.9, 8.2): [window(s * x, 0, z, 1.15, 1.9) for z in (2.3, 5.3)]
+        window(s * 2.6, 0, 2.6, 1.0, 2.0)
+    box((0, d / 2, h + .14), (w + .7, d + .7, .30), C['trim']); V = [(-w / 2, 0, h + .28), (w / 2, 0, h + .28), (w / 2, d, h + .28), (-w / 2, d, h + .28), (-w / 2 + 2.4, 2.6, h + 2.3), (w / 2 - 2.4, 2.6, h + 2.3), (w / 2 - 2.4, d - 2.6, h + 2.3), (-w / 2 + 2.4, d - 2.6, h + 2.3)]; st.B.add(V, [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)] + [(4, 5, 6, 7)], C['slate'], None, False)
+    q, y0, zt = 3.6, 2.6, 16.5; box((0, y0 + .6, zt / 2 + 2), (q, q, zt - 4), C['brick4']); box((0, y0 + .6, 9.9), (q + .4, q + .4, .28), C['trim']); box((0, y0 + .6, zt - .1), (q + .7, q + .7, .36), C['trim'])
+    for a in range(4):
+        with at(T(0, y0 + .6, 0), R(90 * a)):
+            with at(T(0, -q / 2 - .02, 13.6), R(90, 'X')): lathe([(1.42, 0), (1.42, .12), (1.28, .16), (1.24, .07), (.01, .07)], C['trim'], 40); lathe([(1.24, .08), (.01, .08)], C['white'], 40); [box((1.05 * math.sin(k * pi / 6), 1.05 * math.cos(k * pi / 6), .10), (.09, .09, .03), C['black']) for k in range(12)]; tube([(0, 0, .13), (.02, .90, .13)], .035, C['black'], 6); tube([(0, 0, .13), (.58, .28, .13)], .045, C['black'], 6); ball((0, 0, .13), .07, C['brass'], 12)
+            window(0, -q / 2, 11.2, .7, 1.3)
+    c = y0 + .6; st.B.add([(-q / 2 - .2, c - q / 2 - .2, zt), (q / 2 + .2, c - q / 2 - .2, zt), (q / 2 + .2, c + q / 2 + .2, zt), (-q / 2 - .2, c + q / 2 + .2, zt), (0, c, zt + 5.2)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], C['patina'], None, False); tube([(0, c, zt + 5.0), (0, c, zt + 6.3)], .06, C['brass'], 8); ball((0, c, zt + 5.6), .16, C['brass'], 14)
+def lathe_col(x, y, z, h):
+    with at(T(x, y, z)): lathe([(.42, 0), (.42, .14), (.34, .20), (.31, .30), (.27, h - .35), (.36, h - .18), (.40, h - .16), (.40, h)], C['stone'], 24)
+def well():  # in the middle of the new quarter
+    lathe([(.98, 0), (1.0, .10), (.92, .16), (.92, .72), (1.02, .76), (1.02, .88), (.76, .88), (.74, .30), (.01, .28)], C['stone'], 32); lathe([(.75, .52), (.01, .52)], C['winb'], 28)
+    for s in (-1, 1): box((s * .86, 0, 1.45), (.14, .14, 1.5), C['wood2'])
+    tube([(-.95, 0, 1.75), (1.10, 0, 1.75)], .06, C['wood'], 10); tube([(1.10, 0, 1.75), (1.10, -.24, 1.75), (1.28, -.24, 1.75)], .025, C['steel2'], 6); tube([(0, 0, 1.75), (0, 0, 1.10)], .014, C['ropec'], 6); lathe_at3(0, 0, .86)
+    for s in (-1, 1): V = [(-1.25, s * .85, 2.05), (1.25, s * .85, 2.05), (1.25, 0, 2.75), (-1.25, 0, 2.75)]; V += [(x, y, z - .08) for x, y, z in V]; st.B.add(V, [(0, 1, 2, 3)[::-s], (7, 6, 5, 4)[::-s], (0, 4, 5, 1)[::-s], (0, 3, 7, 4)[::-s], (1, 5, 6, 2)[::-s]], C['roof'], None, False)
+def lathe_at3(x, y, z):
+    with at(T(x, y, z)): lathe([(.01, 0), (.13, 0), (.17, .24), (.15, .24), (.12, .03), (.01, .03)], C['wood'], 18); tube([(.16 * math.cos(q), 0, .24 + .13 * math.sin(q)) for q in np.linspace(0, pi, 9)], .010, C['steel2'], 6)
+
 # ------------------------------------------------------------------ all models. (function, leaf cards, sky it sees: 0 for none)
 def models():
-    b = 'brick brick2 brick3 brick4'.split(); H = {'house1': townhouse(6.2, 2, 'brick', 'slate', 'awna'), 'house2': townhouse(5.0, 3, 'brick4', 'slate2', 'awnb', 'doorr', True), 'house3': townhouse(6.6, 1, 'brick2', 'slate', 'awn', 'doorg', True), 'house4': townhouse(4.8, 3, 'brick3', 'slate2', None, 'doorr')}
+    H = {'house1': townhouse(6.2, 2, 'brick', 'slate', 'awna'), 'house2': townhouse(5.0, 3, 'brick4', 'slate2', 'awnb', 'doorr', True), 'house3': townhouse(6.6, 1, 'brick2', 'slate', 'awn', 'doorg', True), 'house4': townhouse(4.8, 3, 'brick3', 'slate2', None, 'doorr')}
     M = {n: (f, False, .8) for n, f in H.items()}
     M.update(cactus1=(cactus(1), 0, 1.2), cactus2=(cactus(2), 0, 1.2), mesa1=(mesa(1), 0, 1.2), mesa2=(mesa(7), 0, 1.2), tumble=(tumble, 0, 0), ribs=(ribs, 0, 1.2), arch=(arch, 0, 1.2), tent=(tent, 0, 1.0), jtree1=(bigtree(1), 1, 2.), jtree2=(bigtree(4), 1, 2.), fern1=(fern(1), 0, 0), fern2=(fern(2), 0, 0), broad1=(broad(1), 0, 0), broad2=(broad(3), 0, 0), pyramid=(pyramid, 0, 1.5), bigbloom=(bigbloom, 0, .6),
         igloo=(igloo, 0, 1.0), iceberg=(iceberg, 0, 0), snowman=(snowman, 0, .8), cabin=(cabin, 0, 1.0), hut=(lambda: cabin('slate2'), 0, 1.0), basalt1=(basalts(1), 0, 1.2), basalt2=(basalts(5), 0, 1.2), rim=(rim(1.), 0, .8), fountain=(fountain, 0, .9), flea1=(fleastall(1, 'awna'), 0, .9), flea2=(fleastall(2, 'awn'), 0, .9), flea3=(fleastall(3, 'awnb'), 0, .9), crates=(crates, 0, .8), hydrant=(hydrant, 0, .5),
         coral1=(coralbush('coro', 'coro2', 1), 0, .8), coral2=(coralbush('corr', 'corr2', 5), 0, .8), coralfan=(coralfan, 0, 0), brain=(brain, 0, .6), kelp1=(kelp(1), 0, 0), kelp2=(kelp(4), 0, 0), anemone=(anemone, 0, .4), swtree1=(swamptree(1), 1, 2.), swtree2=(swamptree(4), 1, 2.), knees=(knees, 0, .5), bogstump=(bogstump, 0, .8), driftlog=(driftlog, 0, .3), stilthut=(stilthut, 0, 1.2), wreck=(wreck, 0, 1.2), ropeline=(ropeline, 0, 0),
+        cavemouth=(cavemouth, 0, 1.0), caveexit=(caveexit, 0, .5), timber=(timber, 0, .5), stalag1=(stalag(1), 0, .8), stalag2=(stalag(4), 0, .8), crysb1=(bigcrystals('ice', 'ice2', 1), 0, .5), crysb2=(bigcrystals('ice', 'ice2', 5), 0, .5), crysv1=(bigcrystals('gem', 'gem2', 2), 0, .5), crysv2=(bigcrystals('gem', 'gem2', 7), 0, .5), crysr1=(bigcrystals('redb', 'pink', 3), 0, .5), glowcap1=(glowcap(1, 'glass', 'ice2'), 0, .5), glowcap2=(glowcap(4, 'fglow', 'ice2'), 0, .5), minecart=(minecart, 0, .6), rails=(rails, 0, 0), cityhall=(cityhall, 0, 1.2), well=(well, 0, .8),
         truck=(truck, 0, .9), bicycle=(bicycle, 0, 0), bikewheel=(bikewheel, 0, 0), bikecrank=(bikecrank, 0, 0), bikepedal=(bikepedal, 0, 0), motorboat=(motorboat, 0, .8), swampboat=(swampboat, 0, .5), plane=(plane, 0, .8), prop=(prop, 0, 0), helmet=(helmet, 0, .2), airtank=(airtank, 0, .2), puddle=(puddle, 0, 0), shards=(shards, 0, 0), looseboard=(looseboard, 0, .3), track=(track, 0, 0), dart=(dart, 0, 0), bitten=(bitten, 0, 0))
     for n in An.NAMES: M['a_%s_b' % n] = (lambda n=n: An.trunk(n), 0, .3); M['a_%s_f' % n] = (lambda n=n: An.leg(n, 1), 0, 0); M['a_%s_h' % n] = (lambda n=n: An.leg(n, 0), 0, 0); M['a_%s_l' % n] = (lambda n=n: An.lids(n), 0, 0)
     return M
@@ -453,6 +567,34 @@ def icons():  # pictures for the menus, behind the ones of items.py
     return [(truck, (56, 0)), (bike, (72, 0)), (motorboat, (56, 0)), (helmet, (24, 0)), (lambda: (plane(), (st.B.push(T(0, -2.82, 1.45)), prop(), st.B.pop())), (48, 0)), (J.mapicon, (0, 0)), (J.paw, (0, 0)), (J.wrench, (0, 0))]
 
 # ------------------------------------------------------------------ where everything stands
+WID = dict(house1=6.2, house2=5.0, house3=6.6, house4=4.8); DEEP = 5.
+def edges():
+    """the rim of everything open in the city: where a line of houses goes. (x, y, length, yaw), x y its middle, its fronts looking into the open; far: nothing open lies near behind it"""
+    x0, y0, q, n = -100, -100, 2, 100; O = np.zeros((n + 2, n + 2), bool); f = [(a, b, c, d) for a, b, c, d in OPEN] + [(-6, -100, 6, -64)]
+    for i in range(n):
+        for j in range(n): x, y = x0 + (i + .5) * q, y0 + (j + .5) * q; O[i + 1, j + 1] = any(a < x < c and b < y < d for a, b, c, d in f)
+    out = []
+    for dx, dy, yaw in ((0, 1, 0), (0, -1, 180), (1, 0, -90), (-1, 0, 90)):  # which way it is from the open into the houses
+        E = {(i, j) for i in range(1, n + 1) for j in range(1, n + 1) if O[i, j] and not O[i + dx, j + dy]}
+        while E:
+            i, j = min(E); m = 0; u = (1, 0) if dy else (0, 1)
+            while (i + u[0] * m, j + u[1] * m) in E: E.discard((i + u[0] * m, j + u[1] * m)); m += 1
+            a, b = 0., 0.      # where the row meets another one round the corner of a block, only the rows along x go all the way
+            if dx: a = DEEP * O[i + dx, j - 1]; b = DEEP * O[i + dx, j + m]
+            L = m * q - a - b; cx = x0 + (i - 1) * q; cy = y0 + (j - 1) * q
+            if dy: X_, Y_ = cx + L / 2, cy + (q if dy > 0 else 0)
+            else: X_, Y_ = cx + (q if dx > 0 else 0), cy + a + L / 2
+            if L >= 4: out.append((X_, Y_, L, yaw))
+    return out
+def fill(L, g):  # houses side by side that are as long as L, stretched by a little when it cannot be met
+    best = None
+    for _ in range(400):
+        s, t = [], 0.
+        while t < L - 2.4: h = g.choice([k for k in WID if not s or k != s[-1]]); s.append(h); t += WID[h]
+        k = L / t; e = abs(k - 1)
+        if best is None or e < best[0]: best = (e, s, k)
+        if e < .004: break
+    return best[1], best[2]
 def layout(X):
     """X: export.py, for its lists INST, RECT, PTS and KINDS"""
     K = X.KINDS; mz = lambda k: -1000. * k
@@ -461,73 +603,122 @@ def layout(X):
         def put(n, x, y, yaw=0, s=1., rad=0, kind='still', z=None, r=None): X.INST.append((n, x, y + oy, H(x, y) if z is None else z, yaw, s, rad, K[kind])); taken.append((x, y, r if r is not None else rad + .4))
         def rect(x, y, hx, hy, yaw=0, h=0, surf=0): X.RECT.append((x, -(y + oy), hx, hy, math.radians(yaw), h, surf))
         def pt(n, x, y, z=None, w=0.): X.PTS.append((n, x, H(x, y) if z is None else z, -(y + oy), w))
-        def free(x, y, r): f = fields(k, np.array([x]), np.array([y]))[0]; return all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and f[0] < -.35 - r * .2 and f[2] < -.2
+        def free(x, y, r):
+            if not all(abs(x - a) > r + c or abs(y - b) > r + c or math.hypot(x - a, y - b) > r + c for a, b, c in taken): return False
+            f = fields(k, np.array([x]), np.array([y]))[0]; return f[0] < -.35 - r * .2 and f[2] < -.2
         def dry(x, y): return H(x, y) > .3
-        def scatter(names, n, smin, smax, rad, kind='still', near=33., gap=.5, ok=None, sand=None):
+        def scatter(names, n, smin, smax, rad, kind='still', near=78., gap=.5, ok=None, sand=None, at=(0., 0.)):
             m = 0
             for _ in range(n * 60):
                 if m >= n: break
-                a, r = g.uniform(0, 6.283), near * math.sqrt(g.random()); x, y = r * math.cos(a), r * math.sin(a)
-                if not free(x, y, rad + gap + (1.0 if kind in ('ore', 'dark') else 0)) or not dry(x, y) or (ok and not ok(x, y)): continue
+                a, r = g.uniform(0, 6.283), near * math.sqrt(g.random()); x, y = at[0] + r * math.cos(a), at[1] + r * math.sin(a)
+                if k == CAVE and float(hollow(x, y)) < rad + .7: continue
+                if not free(x, y, rad + gap + (1.0 if kind in ('ore', 'dark') else 0)) or not (H(x, y) > .06 if sand else dry(x, y)) or (ok and not ok(x, y)): continue
                 if sand is not None and (fields(k, np.array([x]), np.array([y]))[0][1] > 0) != sand: continue
                 s = g.uniform(smin, smax); put(g.choice(names), x, y, g.uniform(0, 360), s, rad * s, kind, r=rad * s + (.8 if kind in ('ore', 'dark') else .3 if rad else .05)); m += 1
+            if m < n * .7: print('PACK place %d: only %d of %d %s fit' % (k, m, n, names[0]))
+        def lamps(*q): [put('lamp', x, y, 0, 1, .15) for x, y in q]
+        def camp(x, y, a): put('tent', x, y, a, 1.05, 0, r=2.6); rect(x, y, 1.35, 1.35, a); q = math.radians(a + 70); put('crates', x + 2.9 * math.cos(q), y + 2.9 * math.sin(q), a, .9, .75)
         if k in BEACH:  # everybody comes ashore on a small pier in the south
             by = BEACH[k]; L = 26 * .27; put('dock2', 0, by + 1.2, -90, 1, z=0, r=2.4); rect(0, by + 1.2 - L / 2, .85, L / 2, 0, .14, 1); e = by + 1.2 - L; pt('spawn%d' % k, 0, e + 1.0, .14, pi); pt('moor%d' % k, 1.95, e + 1.0, WL); pt('plane%d' % k, -5.4, e - .4, WL); taken.append((0, by + 3, 2.5))
-            for a, n, s in ((40, 'isle1', 34), (150, 'isle2', 40), (250, 'isle1', 30)): X.INST.append((n, 170 * math.cos(math.radians(a)), oy + 170 * math.sin(math.radians(a)), -.6, a, s, 0, K['still']))
-        if k in (DESERT, CITY): pt('spawn%d' % k, .3, -27.5, None, pi); pt('truck%d' % k, 3.2 if k == DESERT else 2.0, -29.0, None, pi); taken += [(3, -29, 3.4), (0, -27, 2)]
+            for a, n, s in ((40, 'isle1', 40), (150, 'isle2', 48), (250, 'isle1', 34)): X.INST.append((n, 260 * math.cos(math.radians(a)), oy + 260 * math.sin(math.radians(a)), -.6, a, s, 0, K['still']))
+        if k in (DESERT, CITY): y = -65. if k == DESERT else -57.; pt('spawn%d' % k, .3, y, None, pi); pt('truck%d' % k, 3.2 if k == DESERT else 2.0, y - 1.5, None, pi); taken += [(3, y - 1.5, 3.4), (0, y, 2)]
         if k in PONDS: q = PONDS[k]; taken.append((q[0], q[1], max(q[2:]) * 1.05)); pt('pond%d' % k, q[0], q[1], 0, max(q[2:]))
         if k == DESERT:
-            for x, y, a in ((-13, 20, 0), (-18.6, 15, 90), (-9.5, 11, 180)): put('arch', x, y, a, 1, 0, r=2.0); q = math.radians(a); [rect(x + s * 1.35 * math.cos(q), y + s * 1.35 * math.sin(q), .30, .30, a) for s in (-1, 1)]
-            put('ribs', 17, -11, 35, 1.15, 0, r=3.); [rect(17 + (-math.sin(math.radians(35))) * t, -11 + math.cos(math.radians(35)) * t, .55, .7, 35) for t in (-2.4, -1., .4, 1.6)]; put('tent', -5.8, -15, 28, 1.05, 0, r=2.6); rect(-5.8, -15, 1.35, 1.35, 28)
-            for x, y in ((18.8, 12.6), (8.0, 13.8), (19.4, 6.0), (9.4, 4.2)): put('palm', x, y, g.uniform(0, 360), g.uniform(1.05, 1.3), .3, 'palm')
-            for i in range(9): a = i * .7 + .25; r = 30.5 + 2 * math.sin(i * 2.3); (abs(math.degrees(a) % 360 - 270) > 16) and put(g.choice(('mesa1', 'mesa2')), r * math.cos(a), r * math.sin(a), g.uniform(0, 360), g.uniform(2.0, 3.1), 2.3)
-            scatter(('mesa1', 'mesa2'), 5, .7, 1.2, 1.0); scatter(('cactus1', 'cactus2'), 17, .8, 1.25, .34); scatter(('tumble',), 9, .8, 1.3, 0); scatter(('rock1', 'rock2'), 9, .7, 1.2, .6)
-            for i in range(26): a = g.uniform(0, 6.28); q = PONDS[k]; r = g.uniform(1.12, 1.8); x, y = q[0] + q[2] * r * math.cos(a), q[1] + q[3] * r * math.sin(a); put(g.choice(('reeds1', 'reeds2')) if r < 1.25 else g.choice(('tuft1', 'tuft2', 'flowerp')), x, y, g.uniform(0, 360), g.uniform(.9, 1.3), 0, 'deco', r=0)
+            cx, cy = RUINX[:2]
+            for x, y, a in ((cx, cy + 9, 0), (cx - 10.6, cy, 90), (cx + 6, cy - 7, 180), (cx - 5, cy - 7, 180), (cx + 10, cy + 5, 90), (-60, -40, 30), (56, 44, -40)): put('arch', x, y, a, 1, 0, r=2.0); q = math.radians(a); [rect(x + s * 1.35 * math.cos(q), y + s * 1.35 * math.sin(q), .30, .30, a) for s in (-1, 1)]
+            for x, y, a in ((cx - 7, cy + 6, 20), (cx + 6, cy + 6, 100), (cx - 7, cy - 4, 200), (cx + 1, cy + 3, 60)): put('ruin', x, y, a, 1.1, .55)
+            for x, y, a, s in ((38, -46, 35, 1.3), (-14, 66, -50, 1.1)): put('ribs', x, y, a, s, 0, r=3.); q = math.radians(a); [rect(x - math.sin(q) * t * s, y + math.cos(q) * t * s, .5 * s, .62 * s, a) for t in (-2.1, -.9, .35, 1.4)]
+            camp(-11, -33, 28); camp(48, -30, -50); camp(-51, -20, 80); q = PONDS[k]
+            for i in range(9): a = i * .7 + .3; put('palm', q[0] + (q[2] + 2.0) * math.cos(a), q[1] + (q[3] + 1.8) * math.sin(a), g.uniform(0, 360), g.uniform(1.05, 1.4), .3, 'palm')
+            for i in range(20): a = i * .314 + .1; r = 71 + 3 * math.sin(i * 2.3); (abs(math.degrees(a) % 360 - 270) > 9) and put(g.choice(('mesa1', 'mesa2')), r * math.cos(a), r * math.sin(a), g.uniform(0, 360), g.uniform(2.6, 4.4), 3.0)
+            scatter(('mesa1', 'mesa2'), 9, 1.8, 3.0, 1.0, near=66, gap=1.5); scatter(('mesa1', 'mesa2'), 16, .7, 1.3, 1.0, near=70); scatter(('cactus1', 'cactus2'), 64, .8, 1.35, .34, near=70); scatter(('tumble',), 26, .8, 1.3, 0, near=70); scatter(('rock1', 'rock2'), 34, .7, 1.4, .6, near=70)
+            for i in range(60): a = g.uniform(0, 6.28); r = g.uniform(1.10, 1.7); x, y = q[0] + q[2] * r * math.cos(a), q[1] + q[3] * r * math.sin(a); put(g.choice(('reeds1', 'reeds2')) if r < 1.2 else g.choice(('tuft1', 'tuft2', 'flowerp')), x, y, g.uniform(0, 360), g.uniform(.9, 1.3), 0, 'deco', r=0)
         if k == JUNGLE:
-            put('pyramid', 9, 17, 0, 1.0, 0, r=5.6); rect(9, 17, 3.6, 3.6); put('ruin', 3.2, 11.5, 30, 1.1, .55); put('ruin', 15.2, 10.8, 100, 1.2, .55); scatter(('jtree1', 'jtree2'), 26, .85, 1.25, .75, gap=1.0); scatter(('palm',), 8, 1., 1.3, .3, 'palm', sand=True); scatter(('bigbloom',), 5, .9, 1.4, .5); scatter(('broad1', 'broad2'), 34, .9, 1.5, 0); scatter(('fern1', 'fern2'), 60, .8, 1.4, 0); scatter(('rock1', 'rock2'), 7, .7, 1.2, .6); scatter(('tuft1', 'tuft2', 'flowerp', 'flowery'), 40, .9, 1.5, 0, 'deco')
-            for i in range(9): a = g.uniform(0, 6.28); q = PONDS[k]; put(g.choice(('reeds1', 'reeds2')), q[0] + q[2] * 1.05 * math.cos(a), q[1] + q[3] * 1.05 * math.sin(a), g.uniform(0, 360), 1.1, 0, 'deco', r=0); i < 5 and put('lily', q[0] + q[2] * .6 * math.cos(a), q[1] + q[3] * .6 * math.sin(a), 0, 1.2, 0, 'water', z=WL + .02, r=0)
+            put('pyramid', 20, 40, 0, 1.45, 0, r=8); rect(20, 40, 5.2, 5.2)
+            for x, y, a in ((11, 31, 30), (28, 31, 100), (-49, -25, 60), (-41, -17, 170), (-38, -25, 280), (-48, -17, 20), (52, -4, 40)): put('ruin', x, y, a, 1.2, .55)
+            camp(-9, -48, 200); scatter(('jtree1', 'jtree2'), 118, .85, 1.35, .75, gap=1.3); scatter(('palm',), 30, 1., 1.3, .3, 'palm', sand=True, near=84); scatter(('bigbloom',), 16, .9, 1.5, .5); scatter(('broad1', 'broad2'), 120, .9, 1.6, 0); scatter(('fern1', 'fern2'), 190, .8, 1.5, 0); scatter(('rock1', 'rock2'), 22, .7, 1.5, .6); scatter(('tuft1', 'tuft2', 'flowerp', 'flowery'), 130, .9, 1.5, 0, 'deco')
+            for i in range(18): a = g.uniform(0, 6.28); q = PONDS[k]; put(g.choice(('reeds1', 'reeds2')), q[0] + q[2] * 1.05 * math.cos(a), q[1] + q[3] * 1.05 * math.sin(a), g.uniform(0, 360), 1.1, 0, 'deco', r=0); i < 11 and put('lily', q[0] + q[2] * .6 * math.cos(a), q[1] + q[3] * .6 * math.sin(a), 0, 1.2, 0, 'water', z=WL + .02, r=0)
         if k == SNOW:
-            put('cabin', -11, 4.2, 12, 1.1, 0, r=3.2); rect(-11, 4.2, 2.15, 1.85, 12); put('igloo', 3, 19, 0, 1.15, 0, r=2.6); rect(3, 19.1, 1.75, 1.75); rect(2.2, 17.2, .22, .55); rect(3.8, 17.2, .22, .55); put('snowman', -6.2, .8, 24, 1.0, .5); put('lamp', -7.2, -2.0, 0, 1, .15); put('lamp', 1.6, BEACH[k] + 3.2, 0, 1, .15); scatter(('pine',), 34, .9, 1.45, .4, 'pine', gap=.9); scatter(('iceberg',), 7, .5, .9, .8); scatter(('rock1', 'rock2'), 9, .8, 1.5, .6)
-            for i in range(14): a = g.uniform(0, 6.28); r = g.uniform(39, 58); (abs(math.degrees(a) - 270) > 22) and X.INST.append(('iceberg', r * math.cos(a), oy + r * math.sin(a), -.7, math.degrees(a), g.uniform(1.2, 3.4), 0, K['still']))
+            for x, y, a in ((-24, 9.5, 12), (45, -33.5, -30)): put('cabin', x, y, a, 1.1, 0, r=3.2); rect(x, y, 2.15, 1.85, a)
+            for x, y in ((7, 41), (13, 44), (1, 45)): put('igloo', x, y, 0, 1.15, 0, r=2.6); rect(x, y + .1, 1.75, 1.75); rect(x - .8, y - 1.8, .22, .55); rect(x + .8, y - 1.8, .22, .55)
+            for x, y, a in ((-17, 2.5, 24), (3, 34, -10), (40, -42, 60)): put('snowman', x, y, a, 1.0, .5)
+            lamps((-18, -3), (1.6, BEACH[k] + 3.2), (-6.6, -20), (1.8, -44), (7.4, 34), (36, -36)); scatter(('pine',), 80, .9, 1.5, .4, 'pine', gap=.9, near=34, at=(-40, 30)); scatter(('pine',), 100, .9, 1.45, .4, 'pine', gap=1.1); scatter(('iceberg',), 26, .5, 1.1, .8); scatter(('rock1', 'rock2'), 34, .8, 1.8, .6)
+            for i in range(26): a = g.uniform(0, 6.28); r = g.uniform(94, 128); (abs(math.degrees(a) - 270) > 14) and X.INST.append(('iceberg', r * math.cos(a), oy + r * math.sin(a), -.7, math.degrees(a), g.uniform(1.4, 4.4), 0, K['still']))
         if k == VOLCANO:
-            for a in range(0, 90, 15): rect(CONE[0], CONE[1], 8.3, 8.3 * math.tan(math.radians(7.5)) + .9, a); rect(CONE[0], CONE[1], 8.3 * math.tan(math.radians(7.5)) + .9, 8.3, a)
-            taken.append((CONE[0], CONE[1], 9.6))
+            for a in range(0, 90, 15): rect(CONE[0], CONE[1], 13.6, 13.6 * math.tan(math.radians(7.5)) + 1.2, a); rect(CONE[0], CONE[1], 13.6 * math.tan(math.radians(7.5)) + 1.2, 13.6, a)
+            taken.append((CONE[0], CONE[1], 15.4))
             for x, y, r in LAVA: put('rim', x, y, 0, r + .25, 0, r=r + 1.2); [rect(x, y, r + .35, (r + .35) * .42, a) for a in (0, 45, 90, 135)]
-            put('hut', -17, -10.6, -20, .95, 0, r=3.); rect(-17, -10.6, 1.86, 1.6, -20)
-            for i in range(9): scatter(('ore',), 1, .95, 1.2, 1.0, 'ore', ok=lambda x, y: math.hypot(x - CONE[0], y - CONE[1]) < 17)
-            scatter(('darkore',), 4, 1.05, 1.25, .95, 'dark'); scatter(('basalt1', 'basalt2'), 15, .8, 1.5, .9); scatter(('treebare',), 9, .8, 1.15, .4); scatter(('rock1', 'rock2'), 14, .7, 1.5, .6); scatter(('tuft1', 'tuft2'), 26, .8, 1.2, 0, 'deco'); scatter(('palm',), 4, 1., 1.2, .3, 'palm', sand=True)
+            put('hut', -38, -23, -20, .95, 0, r=3.); rect(-38, -23, 1.86, 1.6, -20); put('cavemouth', -14.6, -3.4, -40, 1, 0, r=4.6); rect(-13.6, -2.2, 3.4, 1.7, -40); q = math.radians(-40); pt('mouth%d' % k, -14.6 + 3.3 * math.sin(q), -3.4 - 3.3 * math.cos(q), None, -q)
+            for q in ((-30, -14), (40, -29)): scatter(('ore',), 1, .95, 1.2, 1.0, 'ore', at=q, near=9)
+            scatter(('basalt1', 'basalt2'), 30, .8, 1.7, .9, near=24, at=CONE, ok=lambda x, y: math.hypot(x - CONE[0], y - CONE[1]) > 17); scatter(('basalt1', 'basalt2'), 40, .8, 1.8, .9); scatter(('treebare',), 40, .8, 1.25, .4); scatter(('rock1', 'rock2'), 56, .7, 1.9, .6); scatter(('tuft1', 'tuft2'), 90, .8, 1.2, 0, 'deco'); scatter(('palm',), 18, 1., 1.3, .3, 'palm', sand=True, near=84)
         if k == CITY:
-            seq = ['house1', 'house2', 'house3', 'house4', 'house2', 'house1', 'house4', 'house3']; wd = dict(house1=6.2, house2=5.0, house3=6.6, house4=4.8); D = 5.
-            def row(cx, cy, yaw, names):  # a line of houses whose fronts stand on a line through (cx, cy)
-                a = math.radians(yaw); u = (math.cos(a), math.sin(a)); v = (-math.sin(a), math.cos(a)); L = sum(wd[n] for n in names); t = -L / 2
-                for n in names: t += wd[n] / 2; X.INST.append((n, cx + u[0] * t, cy + u[1] * t + oy, .5, yaw, 1., 0, K['still'])); t += wd[n] / 2
-                rect(cx + v[0] * D / 2, cy + v[1] * D / 2, L / 2, D / 2, yaw)
-            row(0, 22, 0, ['house2', 'house3', 'house1', 'house4', 'house3', 'house2', 'house1']); row(-22, 2, 90, ['house1', 'house4', 'house2', 'house3', 'house4', 'house1']); row(22, 2, -90, ['house3', 'house1', 'house4', 'house2', 'house1', 'house4']); row(-14.2, -18, 180, ['house4', 'house3', 'house2', 'house4']); row(14.2, -18, 180, ['house2', 'house1', 'house4', 'house2']); [rect(s * 4.2, -30, .4, 12) for s in (-1, 1)]; rect(0, -33.5, 5, .4)
-            put('fountain', 0, 6, 0, 1.0, 2.15, r=3.4); taken.append((0, -22, 4))
+            for x, y, L, yaw in edges():
+                names, s = fill(L, g); a = math.radians(yaw); u = (math.cos(a), math.sin(a)); v = (-math.sin(a), math.cos(a)); t = -L / 2; hall = y > 80 and yaw == 0 and abs(x) < 1
+                if not hall:
+                    for n in names: b = WID[n] * s; X.INST.append((n, x + u[0] * (t + b / 2), y + u[1] * (t + b / 2) + oy, .5, yaw, s, 0, K['still'])); t += b
+                rect(x + v[0] * DEEP / 2, y + v[1] * DEEP / 2, L / 2, DEEP / 2, yaw)
+            put('cityhall', 0, 82, 0, 1.0, 0, r=1); rect(0, 81.0, 5.6, 1.2); [X.INST.append(('house2', s * 14., 82 + oy, .5, 0, 1.6, 0, K['still'])) for s in (-1, 1)]
+            m = 0      # the roofs behind the first row: higher houses, as far as the streets do not go
+            for i in range(-8, 9):
+                for j in range(-8, 10):
+                    x, y = i * 12 + g.uniform(-1.5, 1.5), j * 11 + g.uniform(-1.5, 1.5); d = min(math.hypot(max(a - x, 0, x - c), max(b - y, 0, y - d_)) for a, b, c, d_ in OPEN + [(-6, -100, 6, -64), (-10, 82, 10, 92)])
+                    if d < 11 or d > 34 or (math.hypot(x, y) > 118): continue
+                    X.INST.append((g.choice(('house2', 'house4', 'house1')), x, y + oy, .5, g.choice((0, 90, 180, -90)), g.uniform(1.5, 2.1), 0, K['still'])); m += 1
+            print('PACK city: %d houses in %d rows, %d behind them' % (sum(1 for q in X.INST if q[0].startswith('house')) - m, len(edges()), m)); rect(0, -63.6, 6, .4)
+            put('fountain', 0, 6, 0, 1.0, 2.15, r=3.4); put('fountain', 0, 69, 0, .8, 1.72, r=2.8); taken += [(0, -22, 4), (0, 70, 3)]
             for i, (x, y, a) in enumerate(((7.5, 1.5, -62), (9.5, 6.5, -90), (7.5, 11.5, -118))): put('flea%d' % (i + 1), x, y, a, 1.0, 0, r=1.8); q = math.radians(a); rect(x, y, 1.2, .55, a); b = (-math.sin(q), math.cos(q)); pt('flea', x, y, .5, q); pt('fleaman', x + b[0] * 1.05, y + b[1] * 1.05, .5, q)
             pt('collector', -5.2, 12.5, None, .5); taken.append((-5.2, 12.5, 1.2))
-            for x, y in ((-5, -4), (5, -4), (-5, 15), (5, 15), (-18.5, -10), (18.5, -10), (-4.6, -15), (4.6, -15)): put('lamp', x, y, 0, 1, .15)
+            lamps((-5, -4), (5, -4), (-5, 15), (5, 15), (-18.5, -10), (18.5, -10), (-4.8, -21), (4.8, -28), (-4.8, -36), (4.8, -50), (-28, 6.6), (28, -2.6), (4.6, 28), (-4.6, 52), (52, 6.6), (-52, -2.6), (-14, 63), (14, 63), (-14, 78), (14, 78), (-57.6, 9.4), (61, -16), (81, 18))
+            lamps(*[(s * 44.6, y) for s in (-1, 1) for y in (-26, -10, 14, 30)], *[(x, y) for x in (-27, -10, 10, 27) for y in (-42.6, 44.6)])
+            for y in (-24, -12, 20, 30): [put('tree3', s * 35.2, y, g.uniform(0, 360), 1.05, .4, 'plain') for s in (-1, 1)]
+            for x in (-30, -18, 18, 30): put('tree3', x, -33.2, g.uniform(0, 360), 1.05, .4, 'plain'); put('tree3', x, 35.2, g.uniform(0, 360), 1.05, .4, 'plain')
+            for x, y, a in ((-37.6, -20, 0), (42.4, 22, 180), (-22, 42.3, 90), (24, -35.7, -90), (-42.4, 12, 180), (12, -40.4, 90)): put('truck', x, y, a, 1., 0, r=3); rect(x, y, .95, 2.3, a)      # parked at the curb
             for x, y, s in ((-14, 3, 1.35), (-17.5, 6, 1.15), (-10.6, 6.0, 1.1), (-17, -.6, 1.1)): put('tree3', x, y, g.uniform(0, 360), s, .4, 'plain')
-            for x, y, a in ((18, 14, 10), (-19, 16, 70), (15.5, -14, -30), (12.6, 14.2, 30)): put('crates', x, y, a, 1.0, .8)
-            for x, y in ((-7, -15.4), (19.2, 4)): put('hydrant', x, y, 0, 1, .2)
-            for x, y in ((-12, 0), (-18.6, 3), (-14.5, 6.2)): put(g.choice(('bush1', 'bush2')), x, y, 0, .9, .5)
-            for i in range(30): a = g.uniform(0, 6.28); r = math.sqrt(g.random()); put(g.choice(('tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb')), -14 + 6.2 * r * math.cos(a), 3 + 5.2 * r * math.sin(a), 0, g.uniform(.9, 1.4), 0, 'deco', r=0)
-            X.benches(((-7.4, 2.4), (-9.0, 7.2), (-10.5, -2.0), (-15.5, 8.6)), lambda x, y: fields(k, x, y), H, oy)      # on the edge of the little park, looking at the square
+            for x, y, a in ((18, 14, 10), (-19, 16, 70), (15.5, -14, -30), (12.6, 14.2, 30), (60, 21, 20), (81.4, -17, 60), (-20, -8, 40), (16, 80, 15), (24, 6.4, 0), (-4.6, 33, 70)): put('crates', x, y, a, 1.0, .8)
+            for x, y in ((-7, -15.4), (19.2, 4), (5, -34.4), (-44.8, 34.8), (44.8, -30.6), (-5, 58)): put('hydrant', x, y, 0, 1, .2)
+            for x, y in ((-12, 0), (-18.6, 3), (-14.5, 6.2), (71, 14), (69, 12.6), (73, -10), (70, -8.4)): put(g.choice(('bush1', 'bush2')), x, y, 0, .9, .5)
+            put('tree3', 74, 15.5, 0, 1.2, .4, 'plain'); put('tree3', 68, -11.6, 0, 1.2, .4, 'plain'); inpark = lambda x, y: float(lawn(x, y)) > .3 and x < -50
+            scatter(('tree3',), 20, 1.0, 1.4, .4, 'plain', near=30, at=(-72, 2), ok=inpark, gap=1.4); scatter(('bush1', 'bush2'), 14, .8, 1.2, .5, near=30, at=(-72, 2), ok=inpark); scatter(('tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb'), 110, .9, 1.4, 0, 'deco', near=30, at=(-72, 2), ok=lambda x, y: float(lawn(x, y)) > .1 and x < -50)
+            for cx, cy, rx, ry, n in ((-14, 3, 6.2, 5.2, 30), (71, 14, 6, 4, 18), (71, -10, 6, 4, 18)):
+                for i in range(n): a = g.uniform(0, 6.28); r = math.sqrt(g.random()); put(g.choice(('tuft1', 'flowerp', 'flowerw', 'flowery', 'flowerb')), cx + rx * r * math.cos(a), cy + ry * r * math.sin(a), 0, g.uniform(.9, 1.4), 0, 'deco', r=0)
+            X.benches(((-7.4, 2.4), (-9.0, 7.2), (-10.5, -2.0), (-15.5, 8.6), (-66, -2), (-78, 5), (-73, 19), (-67, -14), (66, 8)), lambda x, y: fields(k, x, y), H, oy)      # on the edge of the greens, looking at the way
         if k == REEF:
-            pt('spawn%d' % k, 0, -24, None, pi); pt('moor%d' % k, 1.2, -25.4, 10.6); put('ropeline', 1.2, -26.5, 0, 1., .3, r=2.); put('wreck', 5, 8, 40, 1.25, 0, r=5.5); q = math.radians(40); [rect(5 - math.sin(q) * t, 8 + math.cos(q) * t, 1.7, 1.2, 40) for t in (-3.6, -1.6, .4, 2.0)]
-            scatter(('coral1', 'coral2'), 34, .8, 1.7, .5, gap=.35, near=31); scatter(('coralfan',), 20, .8, 1.5, .25, near=31); scatter(('brain',), 14, .8, 1.7, .62, near=31); scatter(('kelp1', 'kelp2'), 30, .9, 1.4, .25, near=31, gap=.3); scatter(('anemone',), 24, .8, 1.5, 0, near=30); scatter(('rock1', 'rock2'), 20, .8, 2.2, .6, near=32)
+            pt('spawn%d' % k, 0, -62, None, pi); pt('moor%d' % k, 1.2, -63.4, 10.6); put('ropeline', 1.2, -64.5, 0, 1., .3, r=2.); wx, wy, ws = 12, 18, 1.7; put('wreck', wx, wy, 40, ws, 0, r=7.5); q = math.radians(40); [rect(wx - math.sin(q) * t, wy + math.cos(q) * t, 1.36 * ws, .96 * ws, 40) for t in (-2.88 * ws, -1.28 * ws, .32 * ws, 1.6 * ws)]; pt('wreck%d' % k, wx, wy, None, 6.5)
+            for x, y, a in ((-40, -18, 20), (-36, -24, 130), (-46, -26, 220), (50, 44, 70)): put('ruin', x, y, a, 1.4, .7)
+            scatter(('coral1', 'coral2'), 140, .8, 1.9, .5, gap=.35, near=72); scatter(('coralfan',), 80, .8, 1.7, .25, near=72); scatter(('brain',), 50, .8, 1.9, .62, near=72); scatter(('kelp1', 'kelp2'), 120, .9, 1.6, .25, near=72, gap=.3); scatter(('anemone',), 90, .8, 1.5, 0, near=70); scatter(('rock1', 'rock2'), 70, .8, 2.8, .6, near=74)
         if k == SWAMP:
             pt('punt%d' % k, -1.62, e + 1.0, WL)      # the swamp boat, on the other side of the pier
-            put('stilthut', 9.6, 17.9, 0, 1.0, 0, r=3.2); rect(9.6, 17.6, 1.95, 1.85); rect(9.6, 15.6, .40, .30); put('lamp', 7.9, 13.0, 0, 1, .15); put('lamp', 1.7, BEACH[k] + 3.2, 0, 1, .15); put('lamp', -8.6, -8.4, 0, 1, .15); put('lamp', 4.2, 3.0, 0, 1, .15); taken.append((9.5, 13.4, 1.6))
-            walk = [(float(p[0]), float(p[1])) for q in TRAILS[k] for p in curve([(a, b, 0) for a, b in q], 14)]; wade = lambda x, y, r: all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and min(math.hypot(x - a, y - b) for a, b in walk) > 1.3 + r * .6 and float(coast(k, x, y)) > 7
+            put('stilthut', 21.1, 39.4, 0, 1.0, 0, r=3.2); rect(21.1, 39.1, 1.95, 1.85); rect(21.1, 37.1, .40, .30); lamps((19, 28.4), (1.7, BEACH[k] + 3.2), (-18.9, -18.5), (9.2, 6.6), (-1.6, -46), (-24, 24), (48, -3), (-55, 0)); taken.append((20.9, 29.5, 1.8)); camp(-58, 18.6, 160)
+            walk = WAYS[k]; wade = lambda x, y, r: all(math.hypot(x - a, y - b) > r + c for a, b, c in taken) and float(away(walk, x, y)) > 1.3 + r * .6 and float(coast(k, x, y)) > 7; area = [a * b for _, _, a, b in PUDS]
             def inwater(names, n, smin, smax, rad, lo, hi, gap=.5, kind='still'):  # lo, hi: from the middle of a puddle to its shore
                 m = 0
                 for _ in range(n * 80):
                     if m >= n: break
-                    q = g.choice(PUDS); a = g.uniform(0, 6.283); r = g.uniform(lo, hi); x, y = q[0] + q[2] * r * math.cos(a), q[1] + q[3] * r * math.sin(a); e = float(pudr(np.float64(x), np.float64(y))); s = g.uniform(smin, smax)
+                    q = g.choices(PUDS, area)[0]; a = g.uniform(0, 6.283); r = g.uniform(lo, hi); x, y = q[0] + q[2] * r * math.cos(a), q[1] + q[3] * r * math.sin(a); e = float(pudr(np.float64(x), np.float64(y))); s = g.uniform(smin, smax)
                     if not lo <= e <= hi or not wade(x, y, rad * s + gap): continue
                     put(g.choice(names), x, y, g.uniform(0, 360), s, rad * s, kind, r=rad * s + (.25 if rad else 0)); m += 1
-            inwater(('swtree1', 'swtree2'), 13, .85, 1.2, .62, .55, 1.0, 1.3); inwater(('bogstump',), 7, .7, 1.15, .5, .5, 1.0, .8); inwater(('knees',), 16, .7, 1.2, .30, .6, 1.02, .3); scatter(('swtree1', 'swtree2'), 24, .85, 1.25, .62, gap=1.0); scatter(('treebare',), 7, .8, 1.1, .4); scatter(('bogstump',), 5, .8, 1.2, .5); scatter(('rock1', 'rock2'), 8, .7, 1.2, .6)
-            inwater(('reeds1', 'reeds2'), 74, .9, 1.45, 0, .86, 1.10, .15, 'deco'); scatter(('fern1', 'fern2'), 46, .7, 1.2, 0); scatter(('broad1', 'broad2'), 10, .8, 1.2, 0); scatter(('tuft1', 'tuft2'), 90, .9, 1.6, 0, 'deco')
+            inwater(('swtree1', 'swtree2'), 44, .85, 1.25, .62, .45, 1.0, 1.3); inwater(('bogstump',), 26, .7, 1.2, .5, .4, 1.0, .8); inwater(('knees',), 56, .7, 1.2, .30, .5, 1.02, .3); scatter(('swtree1', 'swtree2'), 90, .85, 1.3, .62, gap=1.2); scatter(('treebare',), 28, .8, 1.15, .4); scatter(('bogstump',), 18, .8, 1.2, .5); scatter(('rock1', 'rock2'), 28, .7, 1.4, .6)
+            inwater(('reeds1', 'reeds2'), 220, .9, 1.45, 0, .86, 1.10, .15, 'deco'); scatter(('fern1', 'fern2'), 150, .7, 1.3, 0); scatter(('broad1', 'broad2'), 36, .8, 1.3, 0); scatter(('tuft1', 'tuft2'), 230, .9, 1.6, 0, 'deco')
+        if k == CAVE:
+            for i, (x, y) in enumerate(((-20, -73.4), (66, -71.4))): put('caveexit', x, y, 180, 1, 0, r=2.4); rect(x, y - .3, 2.6, .5); pt('exit%d' % k, x, y + 1.6, None, float(i)); i or pt('spawn%d' % k, x, y + 3.2, None, pi)
+            def across(x, y, a): put('timber', x, y, a, 1, 0, r=1.0); q = math.radians(a); [rect(x + s * 2.1 * math.cos(q), y + s * 2.1 * math.sin(q), .24, .26, a) for s in (-1, 1)]      # a frame over a tunnel
+            for x, y, a in ((-20, -69, 0), (-22.6, -47.5, 12), (-44, -29, 80), (-66.6, 2, 0), (-11.4, 4, -10), (-2.8, 51, 0), (10, -30.6, 80), (26.4, -9, 0)): across(x, y, a)
+            for i, q in enumerate(((-9, -31), (30, -26))): put('minecart' , q[0], q[1], (70, -20)[i], 1, 0, r=2.0); rect(q[0], q[1], .62, .86, (70, -20)[i])
+            [put('rails', x, y, a, 1, 0, r=.2) for x, y, a in ((-6.5, -31.9, 70), (-11.5, -30.1, 70), (-14, -29.2, 70), (29.1, -28.5, -20), (28.2, -31, -20))]
+            for x, y, a in ((18, 9, 20), (26, -37, 60), (-12, -62, 10)): put('crates', x, y, a, .95, .8)
+            lamps((-23.5, -66), (-14, -55), (-27, -36), (-8, -20), (-31, -16), (-46, -26), (19, -24), (27, -34), (-7, 10), (25.6, 7.6), (-17, 63), (-3, 77), (-41, 41), (62, -54), (68, -28), (66, 18), (68, 56)); put('ribs', -19, 72, 100, 1.2, 0, r=3.2); q = math.radians(100); [rect(-19 - math.sin(q) * t, 72 + math.cos(q) * t, .6, .74, 100) for t in (-2.5, -1., .4, 1.6)]
+            for x, y, a in ((-4, 73, 30), (-9, 78, 200), (2, 69, 100), (5, 74, 300)): put('ruin', x, y, a, 1.0, .5)
+            for x, y, r in MAGMA: put('rim', x, y, 0, r + .25, 0, r=r + 1.2); [rect(x, y, r + .35, (r + .35) * .42, a) for a in (0, 45, 90, 135)]
+            west = lambda x, y: x < SPLIT; east = lambda x, y: x > SPLIT
+            for c, n, r in (((-18, -24), 6, 22), ((22, -30), 3, 11), ((-20, -60), 1, 13), ((-10, 28), 3, 17), ((24, 4), 2, 9), ((-63, -24), 2, 18)): scatter(('ore',), n, .95, 1.3, 1.0, 'ore', at=c, near=r, ok=west)
+            for c, n, r in (((-10, 28), 2, 17), ((-12, 72), 1, 18)): scatter(('darkore',), n, 1.05, 1.25, .95, 'dark', at=c, near=r, ok=west)
+            for c, n, r in (((66, -58), 2, 11), ((74, -16), 4, 14), ((64, 28), 4, 15), ((74, 66), 2, 12)): scatter(('ore',), n, .95, 1.3, 1.0, 'ore', at=c, near=r, ok=east)
+            for c, n, r in (((74, 66), 3, 12), ((64, 28), 2, 15)): scatter(('darkore',), n, 1.05, 1.25, .95, 'dark', at=c, near=r, ok=east)
+            scatter(('crysb1', 'crysb2', 'crysv1', 'crysv2'), 26, .7, 1.5, .8, at=(-10, 28), near=19); scatter(('crysb1', 'crysv1'), 9, .5, .9, .8, at=(-58, 34), near=23); scatter(('crysr1',), 16, .6, 1.3, .8, at=(68, 10), near=70, ok=east)
+            scatter(('glowcap1', 'glowcap2'), 34, .7, 1.7, .42, at=(-63, -24), near=20); scatter(('glowcap1', 'glowcap2'), 16, .5, 1.1, .42, at=(-58, 34), near=24); scatter(('glowcap1',), 10, .5, .9, .42, near=80, at=(-20, 0), ok=west)
+            scatter(('stalag1', 'stalag2'), 70, .7, 1.7, .55, at=(-20, 0), near=84, ok=west); scatter(('stalag1', 'stalag2'), 12, .7, 1.5, .55, at=(68, 0), near=80, ok=east); scatter(('basalt1', 'basalt2'), 18, .7, 1.4, .9, at=(68, 0), near=80, ok=east); scatter(('rock1', 'rock2'), 50, .6, 1.4, .6, at=(0, 0), near=92)
+            scatter(('fern1', 'fern2'), 46, .6, 1.2, 0, at=(-61, 4), near=46, ok=west); scatter(('broad1', 'broad2'), 16, .7, 1.1, 0, at=(-63, -24), near=19)
+            for i in range(26): a = g.uniform(0, 6.28); q = PONDS[k]; i < 12 and put(g.choice(('reeds1', 'reeds2')), q[0] + q[2] * 1.04 * math.cos(a), q[1] + q[3] * 1.04 * math.sin(a), g.uniform(0, 360), 1.0, 0, 'deco', r=0); i > 16 and put('lily', q[0] + q[2] * .7 * math.cos(a), q[1] + q[3] * .7 * math.sin(a), 0, 1.2, 0, 'water', z=WL + .02, r=0)
     # the town and the island get a truck, a plane and a bigger boat
     P = {p[0]: p for p in X.PTS}; X.PTS += [('truck0', 25.4, float(X.height(25.4, -2.6)), 2.6, 0.), ('moor0', P['boat1'][1], P['boat1'][2], P['boat1'][3] + .28, 0.), ('moor1', P['boat2'][1], P['boat2'][2], P['boat2'][3] + .28, 0.), ('plane0', P['dock1'][1] + 4.4, WL, P['dock1'][3] - 5.6, 0.), ('plane1', P['dock2'][1] - 2.2, WL, P['dock2'][3] - 5.6, 0.), ('spawn0', P['dock1'][1] - 1.4, .14, P['dock1'][3], -pi / 2), ('spawn1', P['dock2'][1] + 1.4, .14, P['dock2'][3], pi / 2), ('road0', 26.6, float(X.height(27.4, -1.8)), .6, 0.)]

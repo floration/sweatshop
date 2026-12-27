@@ -237,3 +237,17 @@ Butcher's Broom|holly|1c6430 e8181c 4c7c44|-|0.7 1.3 0.7|Tw|aut win|2|What look 
 Juniper Sprig|holly|7c9c90 34406c 8c5c40|-|0.75 1.05 0.75|Sh Tw|-|1|The berries are really tiny cones and need two or three years to turn blue.
 Goji Sprig|holly|a4b888 f85428 d0c4a4|-|0.95 1.45 0.9|Dh|-|2|A cousin of the tomato that moved to the dry country and got thorns.
 Coralberry Sprig|holly|40a048 f03c6c 5c4840|-|1.3 1.05 1.3|Jh|-|2|Keeps its berries for months, often right next to the flowers of the next year.
+
+# from the cave
+Jack-o'-Lantern|toadstool|f08828 f8b858 e89040|-|1.2 1 1.2|Kh|-|2|Its gills can glow faintly at night. Enjoy the light and skip the tasting.
+Honey Fungus|toadstool|d8a050 8c5c2c e8d0a0|speckle 10|0.85 1.05 0.85|Kh|-|1|Its strands glow in rotting wood. Miners saw the light on their old timbers.
+Ghost Fungus|bolete|e4ecd8 a8e898 d0dcc4|fade 1|1.35 0.7 1.2|Kh|-|3|So bright on a dark night that people claim to have read the newspaper by it.
+Button Mushroom|bolete|f8f4ec e8c8b8 f4ece0|-|0.85 0.75 0.85|Kh|-|1|Was grown by the ton in old quarries under Paris, and never missed the sun.
+Bitter Oyster|bolete|d0a878 b8f090 b88c5c|bands 3|0.8 0.65 0.7|Kh|-|2|Some of them glow green in the dark. The European ones never saw the point.
+Bleeding Fairy Helmet|tallcap|a8483c f0c8b8 7c2c2c|lines 9|0.75 0.95 0.75|Kh|-|2|Break the stem and it weeps a dark red drop. It is quite a performance.
+Enoki|tallcap|fcf8e8 f4ecd0 f8f4e4|-|0.65 1.5 0.65|Kh|-|1|Grown in the dark it stays white and thin. Out in the open nobody recognizes it.
+Goblin Gold|rosette|a8d838 e8f468 5c8428|fade 1|0.8 0.65 0.8|Kh|-|4|A moss that glints in the dark, because its cells throw every bit of light back.
+Star-headed Liverwort|broadleaf|5cac48 a8dc78 3c7434|checks 12|0.95 0.7 1|Kh|-|1|Lies flat on wet rock and lets the raindrops carry its children off.
+Ghost Pipe|bellflower|f8f8f4 f0d8dc ecece4|-|0.75 0.95 0.75|Kh|-|4|White all over. It needs no light, it lives off a fungus that lives off a tree.
+Maidenhair Spleenwort|fern|58a448 8c5c38 3c2c24|-|0.7 0.85 0.7|Kh|-|1|Small and tidy, and content with a crack in the wall and one drop of water a day.
+Hart's Tongue|fern|48b850 c89058 6c4c30|-|1.2 1.05 0.9|Kh|-|2|The odd fern whose leaves come in one piece. It likes wells and cave mouths.

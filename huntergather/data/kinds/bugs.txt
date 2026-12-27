@@ -227,3 +227,15 @@ Deathstalker|scorpion|f0d880 e0b858 8a6a48|-|1 0.85 0.95|Dn|19-5|3|Slender, stra
 Arizona Bark Scorpion|scorpion|d8a468 ecc890 b87a48|lines 2|0.9 0.75 0.8|Dn|19-5|2|Climbs walls, hangs upside down, and glows blue-green under black light.
 Emperor Scorpion|scorpion|20242c 3a2420 8a3828|-|1.5 1.2 1.3|Jn|18-6|2|Huge and rather mild. It carries its pale young around on its back.
 Asian Forest Scorpion|scorpion|1e3a5a 14181e 3a5a7a|-|1.3 1.15 1.2|Jn In|18-6|1|Blue-black and shiny after rain. It pinches first and stings second.
+
+# from the cave
+Cave Cricket|grasshopper|c89860 8a5c38 e0c49c|bands 6|1.1 1.1 0.9|Kn|-|1|Has no wings and no song. It feels its way through the dark with very long feelers.
+Herald Moth|moth|b0603c f09848 8c5c50|bands 3|1 1 1|Kn|-|2|Sleeps through the winter on cave ceilings, often covered in dew like small jewels.
+Tissue Moth|moth|a08878 dcc8b4 6c5848|lines 6|1.1 0.95 1|Kn|-|2|Spends the cold months hanging in caves and old mines, folded up like its name.
+Slender-necked Beetle|longhorn|c87030 e8a868 f0c898|-|0.75 1.3 0.95|Kn|-|4|The first insect known to live only in caves. Its round back holds a supply of air.
+Blind Ground Beetle|scarab|a85830 d89050 7c4024|-|0.7 0.8 1.05|Kn|-|2|Lost its eyes over many generations and seems to get around just fine.
+Guano Cockroach|shieldbug|d8a868 a87444 6c4830|fade 1|1 0.75 1.2|Kn|-|1|Keeps the floor of bat caves tidy, and is never thanked for it.
+European Cave Spider|spider|8c4c30 5c2c20 d8a878|speckle 9|1.2 1 1.2|Kn|-|1|The young ones look for the light and the grown ones flee it. Somehow they still meet.
+Whip Spider|spider|3c302c 6c5040 a88868|bands 5|1.5 0.65 1.3|Kn|-|3|Neither a whip nor a spider. It waves two very long front legs and cannot sting.
+Cave Harvestman|spider|b88858 4c3828 e4d0a8|-|1.5 0.8 1.5|Kn|-|2|Eight legs around one button of a body. It has no silk, so it simply walks.
+Cave Pseudoscorpion|scorpion|e8b088 c87850 f0d0b8|-|0.7 0.65 0.65|Kn|-|4|All of the claws and none of the tail. It is smaller than a grain of rice.

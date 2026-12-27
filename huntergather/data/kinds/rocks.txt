@@ -219,3 +219,18 @@ Rose Quartz Sphere|sphere|f6c0cc fde8ec b8a4a0|veins 5|1.05 1.05 1.05|Td Ck|-|2|
 Crystal Ball|sphere|eef4f8 c4d8e4 6e5a40|-|1.25 1.25 1.25|Td Ck|win|4|Shows the room upside down and nothing of the future, but it does so very clearly.
 Ocean Jasper Sphere|sphere|5a9a80 f0dcb0 a08a74|spots 9|0.95 0.95 0.95|Ib Rh|-|4|From a shore in Madagascar where the vein could once be reached only at low tide.
 Larimar Sphere|sphere|6cc8e4 f4fcfe d4c8b4|veins 7|0.8 0.8 0.8|Ir|-|5|A blue pectolite found only in the Dominican Republic. It looks like a pool at noon.
+
+# from the cave
+Selenite Sword|crystals|e8f4f4 ffffff b8b0a0|-|0.65 1.5 0.65|Kr Kh|-|3|In one hot cave in Mexico they are longer than a bus. This one is more of a knife.
+Dogtooth Spar|crystals|f4d8a0 fcf0d0 a48c6c|fade 1|1.2 0.7 1.2|Kr|-|1|Calcite with sharp teeth. It lines whole caves that were once full of water.
+Soda Straw|columns|f8f4e8 e8d8b8 c8b898|-|0.65 1.5 0.65|Kh|-|2|A hollow tube of stone as wide as one drop. A finger's length can take a century.
+Stalagmite Stump|columns|dcb888 f0dcb8 a07c58|bands 9|1.2 0.9 1.2|Kh Kr|-|1|Grows up while its partner grows down. In some cases they do meet, eventually.
+Lava Stalactite|columns|4c3438 8c4c40 2c2428|bands 5|0.8 1.3 0.8|Kr|-|3|Dripped from the roof while the rock still glowed. It took minutes, not ages.
+Helictite|needles|fcf4e8 ffffff c8b49c|-|1 1.2 1|Kh|-|4|Grows sideways, upward and around corners, as if gravity were only a suggestion.
+Cave Popcorn|bubbles|f0dcb4 fcf4dc b89c74|-|1.2 0.85 1.1|Kr Kh|-|1|The real name of a real shape. It grows where water seeps out of the wall.
+Moonmilk|lump|fcfcf8 e4e8e8 f4f4ec|-|1.15 0.7 1.15|Kh|-|2|Soft as cream cheese while it is wet. People used to give it to their cattle.
+Cave Pearl|pebble|fcf8f0 e8dcc8 f4ece0|-|0.7 0.95 0.7|Kh|-|3|Grows around a grain of sand under a steady drip, which keeps it turning and round.
+Stalagmite Slice|agate|e8c898 b8845c f4e4c8|bands 12|1.1 1.1 0.8|Kr|-|2|Has rings like a tree. They tell how much it rained long before anybody wrote it down.
+Flowstone|layers|e8c89c f8ecd0 c89868|-|1.3 0.8 1|Kr|-|1|A waterfall that needed ten thousand years to come down the wall.
+Cave Bacon|layers|c8603c fcecd8 a84830|stripes 6|1.1 0.65 0.7|Kr|-|3|Thin curtains of stone with red and white stripes. Named by somebody before breakfast.
+Gypsum Flower|rosetta|fcfcfc e8ecf0 c8beb0|-|0.9 0.9 0.9|Kh Kr|-|3|Pushes out of the wall like toothpaste and curls up into petals.

@@ -11,15 +11,15 @@
     }
     static int groundOf(int way) { return way == Y_PINES ? 3 : way == Y_BEACH || way == Y_STORM ? 1 : way == Y_POND ? 2 : way == Y_QUARRY ? 5 : 0; }      // see spot()
     int patchItem(const Patch& a) const { return a.way < 0 ? a.item : speciesFor(a.isle, a.way); }
-    static float againWay(int way) { return way == Y_OPEN ? rnd(14, 30) : rnd(25, 55); }
+    static float againWay(int way) { return way == Y_OPEN ? rnd(90, 170) : rnd(140, 280); }
     void speciesPatches() {
-        static const struct { int pl, way, want; } M[] = { { P_TOWN, Y_OPEN, 11 }, { P_TOWN, Y_PINES, 5 }, { P_TOWN, Y_BEACH, 8 }, { P_TOWN, Y_POND, 4 }, { P_TOWN, Y_QUARRY, 4 }, { P_ISLE, Y_OPEN, 6 }, { P_ISLE, Y_BEACH, 6 }, { P_DESERT, Y_OPEN, 9 }, { P_JUNGLE, Y_OPEN, 10 }, { P_JUNGLE, Y_BEACH, 3 }, { P_SNOW, Y_OPEN, 9 }, { P_SNOW, Y_BEACH, 3 }, { P_VOLCANO, Y_OPEN, 9 }, { P_VOLCANO, Y_BEACH, 3 }, { P_REEF, Y_OPEN, 11 }, { P_SWAMP, Y_OPEN, 10 }, { P_SWAMP, Y_BEACH, 2 } };
+        static const struct { int pl, way, want; } M[] = { { P_TOWN, Y_OPEN, 5 }, { P_TOWN, Y_PINES, 2 }, { P_TOWN, Y_BEACH, 3 }, { P_TOWN, Y_POND, 2 }, { P_TOWN, Y_QUARRY, 1 }, { P_ISLE, Y_OPEN, 3 }, { P_ISLE, Y_BEACH, 3 }, { P_DESERT, Y_OPEN, 6 }, { P_JUNGLE, Y_OPEN, 7 }, { P_JUNGLE, Y_BEACH, 2 }, { P_SNOW, Y_OPEN, 6 }, { P_SNOW, Y_BEACH, 2 }, { P_VOLCANO, Y_OPEN, 6 }, { P_VOLCANO, Y_BEACH, 2 }, { P_REEF, Y_OPEN, 7 }, { P_SWAMP, Y_OPEN, 7 }, { P_SWAMP, Y_BEACH, 1 }, { P_CAVE, Y_OPEN, 9 } };      // few and far apart: one looks around for them, one does not wade through them
         for (auto& m : M) { Patch a = { -1, m.pl, m.want, 0, false }; a.way = m.way; patches.push_back(a); grow(patches.back(), 0); }
     }
     void stormFinds() { for (int pl = P_TOWN; pl <= P_ISLE; pl++) for (int k = (int)std::count_if(items.begin(), items.end(), [&](const Pickup& q) { return q.way == Y_STORM && q.isle == pl; }); k < (pl ? 3 : 5); k++) { vec3 p; const int it = speciesFor(pl, Y_STORM); if (it >= 0 && spot(1, pl, p, 6)) { addItem(it, p, 0, true, pl, p.y); items.back().way = Y_STORM; } } }
     // a part of the big skeleton: every place outside has two of them. It is far too heavy for the bag and goes straight to the museum
-    int partIn(int pl) const { if (pl > P_VOLCANO) return -1; for (int k : { pl, pl + 6 }) if (!(parts >> k & 1)) return k; return -1; }
-    static constexpr float PART_CHANCE = 0.07f;      // for every hole and every broken rock, as long as the place still has one
+    int partIn(int pl) const { if (pl == P_CAVE) pl = underVolcano(pos) ? P_VOLCANO : P_TOWN; if (pl > P_VOLCANO) return -1; for (int k : { pl, pl + 6 }) if (!(parts >> k & 1)) return k; return -1; }
+    static constexpr float PART_CHANCE = 0.11f;      // for every hole and every broken rock, as long as the place still has one
     int partCount() const { int n = 0; for (int k = 0; k < PARTS; k++) n += parts >> k & 1; return n; }
     bool findPart(int pl, float chance) { const int k = partIn(pl); if (k < 0 || rnd() >= chance) return false; addPart(k); return true; }
     void addPart(int k) { parts |= 1u << k; char b[120]; const int n = partCount(); if (n == PARTS) snprintf(b, sizeof b, "The %s! The big skeleton in the hall is complete", PART_NAME[k]); else snprintf(b, sizeof b, "Part of something huge: the %s. It is in the hall now (%d of %d)", PART_NAME[k], n, PARTS); toast(b, IC_MUSEUM); play(S_NEW, 0.8f); play(S_CRACK, 0.7f); saveWait = tmin(saveWait, 1.0f); }

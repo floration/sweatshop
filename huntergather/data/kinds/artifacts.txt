@@ -233,3 +233,14 @@ Tell Brak Eye Idol|idol|f8f0e0 5c5448 c8b48c|-|0.75 0.7 0.65|Dd|-|1|All eyes and
 Marquesan Stone Tiki|idol|5c4c48 94807c 3c5c3c|speckle 5|1.2 1 1.15|Id Jh|-|2|Huge round eyes and hands on the belly, like someone after a very good lunch.
 San Agustin Statue|idol|a4a88c c0584c 5c6448|veins 5|1 1.15 0.95|Jd Jh|-|3|From the green hills of Colombia, with fangs and a flat hat. The makers left no note.
 Lepenski Vir Fish Face|idol|e0c8a8 a8605c 8c7c70|veins 3|1.05 0.75 1.05|Td|-|4|Half human and half fish, from the Danube 8,000 years ago. Both halves look startled.
+
+# from the cave
+Cave Offering Bowl|bowl|b8643c 2c2420 e0a070|bands 3|1.1 0.8 1.1|Kd Kh|-|2|Left in the dark for the rain god, who was believed to live down there.
+Fat Lamp|lamp|8c8478 5c5048 2c2420|-|1.1 0.65 1.1|Kd|-|2|A hollow stone, some fat and a wick of moss. Whole caves were painted by its light.
+Cave Dancer Mask|mask|a85c34 f0e0c0 241c18|stripes 5|0.95 1.15 1|Kd|-|4|For somebody who meant to walk back out of the cave as someone else.
+Half a Face|idol|bcb0a0 847868 5c5448|-|0.8 1.1 0.8|Kd Kh|-|3|The stone was half a face already. Somebody noticed and only helped a little.
+Mammoth Ivory Horse|beast|ecd8ac a88850 6c5034|lines 5|1.1 0.8 0.75|Kd|-|5|Smaller than a thumb and over 30,000 years old, with the finest neck of any horse.
+Clay Bear Cub|beast|b07c50 7c5234 5c4030|-|0.95 1.05 1.05|Kd|-|3|Pinched from the cave floor. The thumb that made it left its print on the back.
+Cobble Axe|axe|8c8c84 6c4c34 c8b48c|speckle 7|1 0.85 1.2|Kd|-|1|A round stone with one good edge. It worked well enough for a very long time.
+Laurel Leaf Point|arrowhead|e0b478 f4dcb0 6c5844|-|0.8 1.5 0.65|Kd|-|3|Flaked so thin that light shines through. It was probably too good to use.
+Ocher Shell String|necklace|e8b48c a83c24 7c5c44|-|1 1 1|Kd|-|4|Little shells with holes, stained red. Somebody dressed up some 75,000 years ago.

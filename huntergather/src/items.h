@@ -136,7 +136,7 @@ static const WingDef WING[WINGS] = {
     { "Art", "Somebody meant something by this", 1.08f, 1.07f, 1.05f, 0.4f, 0xe9bb3e }, { "Science", "How it works, as far as we know", 0.62f, 0.68f, 0.90f, 1.4f, 0x38569a }, { "Oddities", "We do not know either", 0.46f, 0.38f, 0.56f, 2.0f, 0x643f86 },
 };
 static const int GATE_NEEDS = 4;      // the big gate in the hall, with Art, Science and Oddities behind it, stays locked until this many wings are open
-static const int WING_STEP = 25;      // the first wing is free, every further one costs this much more
+static const int WING_STEP = 15;      // the first wing is free, every further one costs this much more
 static inline int wingOf(int i) {
     if (i >= ITEMS) return kindWing(i); switch (i) {
     case MORPHO: case BRIMSTONE: case STAG: case DRAGONFLY: case LADYBUG: case SCARAB: case FIREFLY: case LUNAMOTH: case WINTERMOTH: case SCORPION: case HERCULES: return W_BUGS;
@@ -156,10 +156,10 @@ enum { IC0 = 4000, IC_TOOL = IC0, IC_HAND = IC_TOOL + 12, IC_COIN, IC_BOAT, IC_M
 static inline int toolIcon(int t, int level) { return t == 0 ? IC_HAND : t == T_DET ? IC_TOOL + 10 : t == T_DART ? IC_TOOL + 11 : IC_TOOL + (t - 1) * 2 + (level > 1); }      // the icon sheet: the first 92 finds, then (counted from IC0 on) net, wide net, rod, strong rod, shovel..., then these
 struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the brushes for the workbench
 static const Ware WARE[] = {
-    { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
+    { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 70, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 110, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the cave behind the quarry.", 160, T_PICK, 1, IC_TOOL + 6 },
     { "Wide Net", "Reaches further and forgives more.", 250, T_NET, 2, IC_TOOL + 1 }, { "Good Shovel", "Gets through the hard ground on the island.", 300, T_SHOVEL, 2, IC_TOOL + 5 }, { "Strong Rod", "Casts further, and fish hold on for longer.", 320, T_ROD, 2, IC_TOOL + 3 }, { "Steel Pickaxe", "Two hits instead of three, and dark rock too.", 380, T_PICK, 2, IC_TOOL + 7 },
     { "Camera", "A photo of a find in the wild goes next to it in the museum.", 60, T_CAM, 1, IC_TOOL + 8 }, { "Zoom Camera", "For the ones that do not let you come close.", 280, T_CAM, 2, IC_TOOL + 9 }, { "Fine Brushes", "For the workbench in the museum. Cleans twice as fast.", 140, -2, 1, IC_BRUSH },
-    { "Rowboat","Tied up at the long pier. The island is not far.", 800, -1, 1, IC_BOAT },
+    { "Rowboat","Tied up at the long pier. The island is not far.", 450, -1, 1, IC_BOAT },
     { "Metal Detector", "Beeps faster the closer you get. For beaches and deserts.", 180, T_DET, 1, IC_TOOL + 10 }, { "Dart Rifle", "Puts an animal to sleep for a minute. It wakes up fine.", 450, T_DART, 1, IC_TOOL + 11 },
     { "Bicycle", "Nearly twice as fast as running, and it goes anywhere.", 220, -3, 1, IC_BIKE }, { "Truck", "Parked east of the pond. Drives to the desert and the city.", 1500, -4, 1, IC_TRUCK },
     { "Motorboat", "Takes you to the jungle, the volcano and the reef.", 2500, -5, 1, IC_MOTOR }, { "Diving Gear", "For the reef. Take the motorboat there and jump.", 1200, -6, 1, IC_HELMET }, { "Seaplane", "Lands on any water. The only way to the snow.", 6000, -7, 1, IC_PLANE },

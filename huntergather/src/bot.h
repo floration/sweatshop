@@ -129,6 +129,16 @@ struct Bot {
         if (c.kind == 5) { tries[4]++; const float R = G.P->inst[G.ores[c.i].inst].rad; if (walk(c.p, R + 0.8f)) { G.tool = T_PICK; for (int k = 0; k < 4 && G.ores[c.i].wait <= 0; k++) { tick(use); finish(); } ok = G.ores[c.i].wait > 0; hits[4] += ok; idle(0.7f); } }
         if (!ok) skip.push_back({ c.p, t + 15 }); if (skip.size() > 60) skip.erase(skip.begin());
     }
+    // Down into the cave behind the quarry for the ores and what lies next to them. The way there is walked, below every step is charged as time only.
+    float caveAgain = 0; int caveTrips = 0; bool cave() {
+        const Pt& m = G.caveIn(0); if (!walk(V(m.x, 0, m.z), 1.8f)) { caveAgain = t + 60; return false; } G.enterCave(0); idle(2); if (!G.inCave()) { wrong++; caveAgain = t + 60; return false; } caveTrips++; const float t0 = t, bored = plan.pause > 2 ? 300.0f : 210.0f; vec3 at_ = G.pos;
+        while (t - t0 < bored && G.bag.size() < 15) {
+            float best = 0, cost = 0; int kd = -1, k = -1; vec3 to = at_; auto offer = [&](int kind, int i, vec3 p, float v, float sec) { const float d = dist2(p, at_); if (placeOf(p) != P_CAVE || underVolcano(p) || d > plan.sight + 6) return; const float c = sec + plan.pause + d * 1.35f / 4.1f; if (v / c > best) { best = v / c; cost = c; kd = kind; k = i; to = p; } };
+            for (int i = 0; i < (int)G.items.size(); i++) offer(0, i, G.items[i].p, (float)ITEM[G.items[i].item].value * (lacks(G.items[i].item) ? 3 : 1), 1); for (int i = 0; i < (int)G.ores.size(); i++) if (G.ores[i].wait <= 0 && !(G.ores[i].dark && G.lvl[T_PICK] < 2)) { const InstDef& q = G.P->inst[G.ores[i].inst]; offer(1, i, V(q.x, 0, q.z), G.ores[i].dark ? 220.0f : 90.0f, 5); } if (G.lvl[T_SHOVEL]) for (int i = 0; i < (int)G.cracks.size(); i++) if (G.cracks[i].hole <= 0 && !(G.cracks[i].stone && G.lvl[T_SHOVEL] < 2)) offer(2, i, G.cracks[i].p, 120, 5); if (G.lvl[T_NET]) for (int i = 0; i < (int)G.bugs.size(); i++) if (G.bugs[i].wait <= 0 && G.bugs[i].mode < 2) offer(3, i, G.bugs[i].p, ITEM[G.bugs[i].item].value * 0.75f, 6);
+            if (kd < 0) { const auto& S = G.spots[P_CAVE]; for (int n = 0; n < 60; n++) { to = S[rndi((int)S.size())]; if (!underVolcano(to) && dist2(to, at_) < 26) break; } cost = dist2(to, at_) * 1.35f / 4.1f; } int it = -1;
+            if (kd == 0) { it = G.items[k].item; G.items.erase(G.items.begin() + k); } if (kd == 1) { it = G.oreItem(G.ores[k].dark, P_CAVE); G.ores[k].wait = rnd(240, 360); tries[4]++; hits[4]++; } if (kd == 2) { it = G.digItem(P_CAVE); G.cracks[k].hole = 14; } if (kd == 3) { it = G.bugs[k].item; G.bugs[k].wait = 60; } at_ = to; G.pos = V(to.x, G.footing(to.x, to.z, 0.6f), to.z); if (it >= 0) { photo(it); G.bag.push_back(it); G.found[it]++; } idle(tmax(0.2f, cost)); G.menu = Game::M_NONE; finish(); }
+        const Pt& e = G.caveOut(0); idle(dist2(V(e.x, 0, e.z), G.pos) * 1.2f / 4.1f); G.enterCave(0); idle(2); caveAgain = t + 330; return true;
+    }
     bool isleMissing() const { if (plan.museum && G.lvl[T_CAM] > 1) for (int i : { COCONUT, CONCH, SCARAB, MASK }) if (G.onShow(i) && (G.photo[i] < 3 || (!G.light[i] && G.goodLight(i)))) return true; return !G.found[COCONUT] || !G.found[CONCH] || !G.found[SCARAB] || (!G.found[MASK] && G.lvl[T_SHOVEL] > 1); }
     void play(float until, bool stopWhenDone = true) {
         float idleSince = -1, arrived = t; int fails = 0; while (t < until && !(stopWhenDone && (plan.museum ? G.five : G.done))) {
@@ -139,6 +149,7 @@ struct Bot {
                 const bool afford = w >= 0 && G.money + sellable() >= WARE[w].price;
                 if (afford || G.bag.size() >= 15 || (noBuy && G.bag.size() >= 14)) { if (sellable() || afford) stall(); if (plan.museum && newKinds()) museum(); if (G.bag.size() > 11) stall(); if (t - t0 < 0.5f || G.full()) { if (++fails > 20) { LOG("bot: cannot empty its bag, %d in it, $%d", (int)G.bag.size(), G.money); return; } idle(1); } else fails = 0; continue; }
                 if (plan.museum && (newKinds() >= (G.shownCount() < 6 ? 2 : 9) || (newKinds() && !G.shownCount() && G.lvl[T_NET]))) { museum(); if (t == t0) idle(0.5f); continue; }
+                if ((hows & 16) && G.lvl[T_PICK] && !stayIsle && t > caveAgain && G.bag.size() < 5) { cave(); if (t == t0) idle(0.5f); continue; }
                 if (G.boat && (stayIsle || isleMissing()) && G.bag.size() < 5) { if (row()) arrived = t; if (t == t0) idle(0.5f); continue; }
             }
             if (!isle && wanted() < 0 && waitForLight()) continue; const Cand c = pick(); if (c.kind >= 0) { idleSince = -1; gather(c); if (t == t0) idle(0.2f); if (t - t0 > 150) LOG("LONG: %.0f s for one thing of kind %d at %.1f %.1f, standing at %.1f %.1f, act %d", t - t0, c.kind, c.p.x, c.p.z, G.pos.x, G.pos.z, G.act); continue; }
@@ -155,8 +166,8 @@ static void botRuns(Game& G) {
     // that go further. What the far places pay is in placetests.h.
     static const Plan PLANS[] = {
         { "slow first timer who knows no places", true, 9, 2.5f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
-        { "casual, does what the goal line says", true, 13, 0.9f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
-        { "quick, does what the goal line says", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 12, 14, 4, 9, 5, 6, 7, 13, 11, -1, -1, -1, -1 } },
+        { "casual, does what the goal line says", true, 13, 0.9f, { 0, 8, 1, 2, 10, 3, 12, 14, 11, 4, 9, 5, 6, 7, 13, -1, -1, -1, -1 } },
+        { "quick, does what the goal line says", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 12, 14, 11, 4, 9, 5, 6, 7, 13, -1, -1, -1, -1 } },
         { "quick, never uses the museum", false, 20, 0.35f, { 0, 1, 2, 3, 4, 5, 6, 7, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 } },
         { "quick, boat first, extras last", true, 20, 0.35f, { 0, 3, 1, 2, 11, 5, 7, 8, 9, 10, 4, 6, 12, 13, 14, -1, -1, -1, -1 } },
         { "quick, never buys wide net or strong rod", true, 20, 0.35f, { 0, 8, 1, 2, 10, 3, 9, 5, 7, 11, -1, -1, -1, -1, -1, -1, -1, -1, -1 } },
@@ -175,7 +186,7 @@ static void botRuns(Game& G) {
         std::string s = "   bought:"; char m[96]; for (int w = 0; w < WARES; w++) { snprintf(m, sizeof m, " %s %.1f", WARE[w].name, b.spentAt[w] / 60); s += m; } LOG("%s", s.c_str());
         s = "   found:"; for (int i = 0; i < ITEMS; i++) { snprintf(m, sizeof m, " %s %.1f", ITEM[i].key, b.foundAt[i] / 60); s += m; } LOG("%s", s.c_str());
         LOG("   income: hand %.0f, net %.0f, rod %.0f, shovel %.0f, pick %.0f; money left %d; stars 1 to 5 after %.1f %.1f %.1f %.1f %.1f; brushing, photos and restoring took %.0f%%", b.earned[0], b.earned[1], b.earned[2], b.earned[3], b.earned[4], G.money, b.starAt[1] / 60, b.starAt[2] / 60, b.starAt[3] / 60, b.starAt[4] / 60, b.starAt[5] / 60, 100 * b.extra / b.t);
-        LOG("   five wings at %.1f, walking %.0f%%, menus and museum %.0f%%, looking for something %.0f%%; stall trips %d, island trips %d; got stuck %d (%d sidesteps), wrong prompt %d; net %d/%d rod %d/%d", b.five / 60, 100 * b.walking / b.t, 100 * b.menus / b.t, 100 * b.wander / b.t, b.trips, b.isleTrips, b.stuck, b.sidesteps, b.wrong, b.hits[1], b.tries[1], b.hits[2], b.tries[2]);
+        LOG("   five wings at %.1f, walking %.0f%%, menus and museum %.0f%%, looking for something %.0f%%; stall trips %d, island trips %d, cave trips %d; got stuck %d (%d sidesteps), wrong prompt %d; net %d/%d rod %d/%d", b.five / 60, 100 * b.walking / b.t, 100 * b.menus / b.t, 100 * b.wander / b.t, b.trips, b.isleTrips, b.caveTrips, b.stuck, b.sidesteps, b.wrong, b.hits[1], b.tries[1], b.hits[2], b.tries[2]);
         s = "   earned after 10, 20.. min:"; for (int k = 0; k < 18 && k * 600 < b.t; k++) { snprintf(m, sizeof m, " %.0f(%.0f)", b.moneyAt10[k], b.shownAt10[k]); s += m; } LOG("%s", s.c_str());
     }
     // what one kind of work earns on its own, with the simple tool and the better one

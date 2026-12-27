@@ -17,7 +17,8 @@ at the striped stall to pay for a net, then a shovel, a rod and a pickaxe.
   Net       bugs. They flee if you run at them, so sneak up on the shy ones
   Shovel    crossed spots in the ground: fossils, pots, coins
   Rod       fish. Cast near a shadow, wait for the float to go under, then pull
-  Pickaxe   the rocks in the quarry: ores and crystals
+  Pickaxe   the rocks in the cave: ores and crystals. Up on the surface there are
+            only a few
   Camera    photos of finds before you pick them up
   Metal detector   $180. Walk along a beach or through the desert. The faster it
                    beeps the closer you are; then dig. Coins, rings, keys, toys
@@ -35,6 +36,21 @@ the quarry. Nobody can climb the rock on its sea side. The lighthouse stands on 
 point in the north east and sends its beams round at night. Read the note at its
 door: somewhere in the forest is a locked chest, and somebody has the key.
 
+THE CAVE
+Its mouth is in the quarry, a few steps behind the rocks; walk in whenever you
+like. Most ores of the game are down there, and so are plants, bugs, fish, bones
+and old things that live or lie nowhere else. Lamps end after the first tunnels.
+Behind them glowing mushrooms, crystals and an underground lake give the light.
+The volcano has a cave of its own, the lava tubes, which starts at its foot.
+
+THE VILLAGE GROWS
+The town starts small. Eight people live out in the other places. Talk to one of
+them once, and when enough pieces stand in your museum they pack up and move into
+one of the empty lots around the green, north of the museum: the first with 6
+pieces on display, the last with 115. They walk around there, like to chat, and
+sometimes know about a find from their old home that you do not have yet. The four
+people who know things come one by one as well, one with each wing you open.
+
 OTHER PLACES
 A rowboat takes you to the island. The rest needs something bigger, from the
 stall. Get in where it is parked and pick a place on the map. Only the swamp is
@@ -50,7 +66,9 @@ there and back.
                         the island, the jungle, the volcano and the swamp
   Bicycle     $220     nearly twice as fast as running, comes along everywhere
 
-Every place has its own finds. The city has a flea market: three tables with four
+Every place has its own finds, and things take a few minutes to turn up again
+where you have picked something up. The city is streets and rows of houses around
+a big square, with a park, a town hall and a flea market: three tables with four
 things each, new ones every day, some cheaper than what the stall at home pays
 for them. The collector there wants one certain thing a day and pays double.
 
@@ -180,7 +198,8 @@ evening, to try them without playing up to them.
 PEOPLE WHO KNOW THINGS
 You never have to talk to anybody, but it pays off. Each of them buys things from
 their own field for 25% more than the stall, restores them, and tells you where
-to find the ones you are still missing. The collection book remembers it.
+to find the ones you are still missing. The collection book remembers it. The
+first one arrives when your first wing opens, the others with the next three.
 
   Taxidermist    bugs, sea life, animals          at the foot of the forest hill
   Botanist       plants                           by the path south of the pond
@@ -267,6 +286,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               plants, fxtests.h checks both
               swamp.inc has the puddles of the swamp: rings, logs, rain drops
               and the F1 panel, swamptests.h checks them
+              neighbors.inc has the people who move into town, when they do, and
+              the way into the cave; villagetests.h checks both
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -300,7 +321,8 @@ plays through the rules and saves pictures in test_results\. With the word
 those of the places, vehicles and animals, with "halls" only those of the wings,
 with "fx" only those of swaying plants, water and shiny things. With "walk"
 only those of walking and the tools, with "skip" only those of stone skipping,
-with "town" only those of the first island, with "swamp" only those of the swamp.
+with "town" only those of the first island, with "swamp" only those of the swamp,
+with "village" only those of the cave, the city and the growing village.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and

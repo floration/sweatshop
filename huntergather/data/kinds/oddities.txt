@@ -242,3 +242,13 @@ Giant's Cough Syrup|bottle|7a2a3a f0e0b0 b08a5a|-|1.3 1.5 1.3|Ck|-|3|One barrel,
 Bottle of Dry Water|bottle|e0d0a8 a86a3a d8c090|speckle 6|0.95 0.9 0.95|Dh Dd|-|1|A powder that is mostly water really exists. This is just sand.
 Bottle of Crab Perfume|bottle|f08060 f8e8d8 6a9a98|-|0.7 0.7 0.7|Rh Jb|-|2|Very popular with crabs, and with nobody else on the tram.
 Bottled Midnight Sun|bottle|f8b848 e8f0f8 3a4a7a|spots 4|1 1.3 1|Sh|-|2|Collected at three in the morning, without a lamp.
+
+# from the cave
+Stone Potato|potato|a89c8c 5c5448 dcd4c4|speckle 9|1 0.9 1|Kd Kr|-|2|Ten thousand years too late to be mashed, and it seems relieved.
+The Caver's Sock|sock|3c5c84 e8c040 c83c34|bands 5|1 1 1|Kh|-|1|Its partner went left at the fork.
+Duck That Went Ahead|duck|d8c878 c87838 2c2824|blotch 5|0.9 0.9 0.9|Kh|-|3|Sent down a hole in the river to see where the water comes out. It took eleven years.
+Adapted Marble|marble|f8f4ec e8e4dc f0ece4|-|0.9 0.9 0.9|Kh Kd|-|2|White all the way through. It has been down here for a while.
+Dripstone Gnome|gnome|d8ccb4 b8a888 f0e8d8|bands 7|0.85 1.2 0.85|Kh|-|4|Stood under a drip for years and is now slightly taller than when he started.
+Mug With a Stone Lid|mug|c86c48 fcf0dc c8b494|-|0.95 0.95 0.95|Kh|-|2|Left under a drip for just a minute, sometime in the fifties.
+Shy Cave Thing|figure|e8d8d0 f8f0ec 2c2024|-|0.8 1.1 0.8|Kh|-|5|Seen by many, always by candle, and always a good deal larger than this.
+Echo in a Jar|jar|c8dce4 f0f4f4 6c5848|-|0.8 0.9 0.8|Kh|-|4|It was quite loud when it was caught. Open only in company.

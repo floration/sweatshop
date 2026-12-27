@@ -241,3 +241,10 @@ Leeches, Retired|jar|c8d0a0 3a3428 8a6a3a|-|0.9 1.1 0.9|Tp|spr-aut|2|Kept to for
 Slime Mold, Very Clever|jar|e8e4c8 f0c820 5a5a50|veins 9|1.1 0.8 1.1|Jh Tw|-|3|No brain, but it can find the shortest way through a maze.
 Ant Colony in Gel|jar|7ad0e8 2a2220 e8e8e4|veins 7|1.4 1 0.8|Ck Td|-|2|The tunnels are straighter on weekdays.
 Coelacanth Scale in a Jar|jar|d0c890 3a5a8a 6a4a2a|spots 8|0.8 1.25 0.8|If|-|5|The whole family was thought extinct for 66 million years. Nobody had asked the fish.
+
+# from the cave
+Caver's Compass|compass|7c8478 f4f0d8 c83c30|-|0.85 0.9 0.85|Kh Kd|-|1|Points north with great confidence. The tunnel does not care.
+Cave Water Flask|flask|b8e4ec eaf6f8 7c5c40|-|0.8 1.1 0.8|Kh|-|2|Fell as rain long before anybody bottled it, and only arrived today.
+Drip Clock|hourglass|88c8dc e8f4f4 8c7048|-|1.1 0.95 1.1|Kh|-|4|One drop every nine seconds, for as long as anybody has cared to count.
+Cave Thermometer|thermometer|c83c34 f0f4f0 8c7458|-|0.8 1.1 0.9|Kh|-|2|Always says the same. Deep inside, a cave is about as warm as the average year outside.
+Bat Detector|circuit|3c6c54 e8c84c 2c2c30|-|0.8 0.9 0.85|Kh|-|4|Turns calls too high for us into clicks. The quiet cave turns out to be noisy.

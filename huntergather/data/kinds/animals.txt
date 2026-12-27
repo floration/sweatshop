@@ -217,3 +217,17 @@ Carved Toco Toucan|bird|141820 f8f4e4 f89c1c|-|1.2 1.1 1|Ck Jh|-|2|The enormous 
 Carved Iiwi|bird|e83c20 f0502c f88c78|-|0.75 0.9 0.7|Ck Vh|-|4|The curved beak fits certain curved flowers, and it speaks like a squeaky hinge.
 Carved Bird of Paradise|bird|8c4420 f8c83c 8cb4c8|-|1.35 1.2 1|Ck Jh|-|4|Scholars once believed that it had no feet and never landed. The carver knew better.
 Carved Dodo|bird|7c8488 b4b4ac d8b868|-|1.4 1.5 1.45|Ck|-|5|A very large pigeon, as it turned out. Carved from an old sketch, with sympathy.
+
+# from the cave
+Glass Cave Snail|snail|e8f0f0 c4d8dc f4f8f8|-|0.65 0.9 0.65|Kn Kh|-|2|Its shell is clear as glass, and in a whole week it may cover the width of a hand.
+Olm|newt|f4d8d0 e87884 e8c8c0|-|1.3 0.75 0.7|Kn|-|4|Can go for years without a meal. People once took it for the child of a dragon.
+Cave Salamander|newt|f08030 2c2018 181410|spots 11|1.05 0.85 0.85|Kn|-|1|Bright orange with black dots. It likes the spot where the daylight just gives up.
+Grotto Salamander|newt|ecc8c0 d8a0a0 c8b0a8|-|0.9 0.85 0.85|Kn|-|3|Hatches with good eyes, grows up, and lets its eyelids close over them for good.
+Texas Blind Salamander|newt|f8f0ec e0505c f0e0dc|-|1 0.9 0.65|Kn|-|5|Came up with the water of a new well in 1895, to the surprise of everybody there.
+Cave Racer|snake|b8a878 5c5440 e0d4a8|bands 4|1 0.9 1|Kn|-|3|Climbs the walls in full darkness and waits for a bat to fly past.
+Horseshoe Bat Skull|skull|f0e8d4 fcfcf4 7c5c40|-|0.65 0.8 0.75|Kh Kd|-|2|Calls through its nose. The skull has a bulge up front to make room for that.
+Fruit Bat Skull|skull|e4d4b4 f8f4e4 5c4430|-|0.75 0.75 1.1|Kh Kd|-|3|Long jaws and large eyes. Its teeth are made for one thing only, which is fruit.
+Bear in the Clay|track|c89870 6c4830 8c6c50|-|1.4 1 1.4|Kd|-|3|Pressed into the soft floor long ago. The claws left their marks as well.
+Swiftlet Nest|nest|f4f0e0 e8e0c8 6c6458|-|1 0.7 1|Kh|-|4|Built from nothing but spit, high up in the dark. Some people make soup from it.
+Swiftlet Feather|feather|4c4440 2c2828 a89c90|-|0.65 0.75 0.7|Kh|-|1|Its owner clicks in the dark and listens for the walls to answer.
+Oilbird Feather|feather|a86c3c f4ead0 d8b890|spots 5|1 1.2 1|Kh|-|2|From a bird that sleeps in caves all day and finds its fruit by smell at night.

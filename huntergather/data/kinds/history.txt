@@ -239,3 +239,13 @@ Ship's Biscuit Tin|tin|a4a07c 5c3c2c 6c7c74|speckle 7|1.2 1.05 1.2|Rh It|-|2|Bak
 Gramophone Needle Tin|tin|f0a43c 5c2434 c4c8cc|stripes 9|0.7 0.7 0.7|Ck Tm|-|2|One new needle for each side of a record, said the lid. Nobody listened to it.
 Prospector's Dust Tin|tin|7c6c54 e8b830 4c443c|speckle 5|0.75 0.9 0.75|Dm Tq|-|4|It was meant for gold dust. It is empty and has been wiped extremely clean.
 Film Reel Can|tin|c8ccd4 24242c a4a8b0|-|1.5 0.65 1.5|Ck|-|3|Old film stock can keep burning under water. Please admire it from the cool side.
+
+# from the cave
+Mine Tally|badge|c8a048 2c2420 a07c34|-|1 1 1|Kd Kh|-|1|Taken along on the way down and hung back on the way up. That is how they counted.
+Miner's Lunch Tin|tin|a8b0b8 6c7480 d0d8dc|bands 3|0.9 1.4 0.9|Kd Kh|-|1|Tea at the bottom and a pie on top, so the pie stayed warm until noon.
+Shaft Bell|bell|b88c3c 6c5028 5c3c28|-|1 1 1|Kh|-|3|One ring for stop. The other signals hung on a board, and everyone knew them by heart.
+Pit Pony Shoe|horseshoe|7c6c64 b0a49c 6c4c34|-|0.7 0.7 0.8|Kd|-|2|Small, because the pony was. It knew the way home better than the men did.
+Cave Survey Book|book|5c6c4c d8c484 ecdcb8|-|0.8 0.9 0.8|Kh|-|3|Every turn of the cave in pencil. Page forty is mostly mud.
+Mine Telephone|telephone|4c5458 c8ccc8 2c3034|-|1.2 1.1 1.3|Kh|-|4|Built into a heavy iron case, because the ceiling dripped on it for forty years.
+Miner's Felt Hat|hat|7c6450 4c3c30 e8dcc0|-|0.9 0.85 0.95|Kd Kh|-|2|Stiff with resin, with a candle stuck on the front in a lump of wet clay.
+Carbide Cap Lamp|lantern|d8a83c fcf8e0 8c6c2c|-|0.65 0.65 0.75|Kd Kh|-|2|Water drips on gray lumps, and the gas they give off burns white. It sat on the cap.

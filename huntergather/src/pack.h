@@ -14,10 +14,14 @@ static const int SKIN0 = 100000;      // things to draw from this number on are 
 enum InstKind { K_STILL, K_APPLE, K_PEAR, K_PALM, K_ORE, K_DARK, K_PINE, K_HALL, K_DECO = 10, K_WATER, K_PLAIN };
 struct Pic { int w = 0, h = 0; std::vector<u8> px; };
 // The places. Town and island share one piece of ground, the others lie a kilometer apart to the south
-enum { P_TOWN, P_ISLE, P_DESERT, P_JUNGLE, P_SNOW, P_VOLCANO, P_CITY, P_REEF, P_SWAMP, PLACES };
+enum { P_TOWN, P_ISLE, P_DESERT, P_JUNGLE, P_SNOW, P_VOLCANO, P_CITY, P_REEF, P_SWAMP, P_CAVE, PLACES };
 static const float SWAMP_Y = 0.10f;      // how high the puddles of the swamp stand, SW in tools\places.py. There is water where the ground is soil and lower than this
 static inline int placeOf(vec3 p) { const int k = (int)floorf(p.z / 1000 + 0.5f); return k >= 2 ? tmin(k, PLACES - 1) : p.x > 54 && p.x < 200 ? P_ISLE : P_TOWN; }
-static inline bool hasSea(int place) { return place != P_DESERT && place != P_CITY && place != P_REEF; }
+static inline bool hasSea(int place) { return place != P_DESERT && place != P_CITY && place != P_REEF && place != P_CAVE; }
+// How far from its middle one can get in a far place, as a square, and as a circle where a rim of rock ends the land. Things to find lie within LAND_R
+static const float FAR_EDGE = 91, LAND_R = 82; static inline float farRim(int place) { return place == P_DESERT ? 78.0f : place == P_REEF ? 76.0f : 200.0f; }
+// The cave has two parts that do not meet: the one under the town in the west, and the lava tubes under the volcano. SPLIT in tools\places.py
+static const float CAVE_SPLIT = 42; static inline bool underVolcano(vec3 p) { return p.x > CAVE_SPLIT; }
 struct Grid { int nx, nz; float x0, z0, step; std::vector<GroundPt> g; };
 
 struct Pack {

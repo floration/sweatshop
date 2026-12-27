@@ -237,3 +237,15 @@ Grooved Brain Coral|braincoral|d8b898 6c4c38 a89c90|-|1.1 0.85 1.1|Rh|-|1|At nig
 Maze Coral|braincoral|98a0a8 385c50 787068|-|1.2 0.75 0.95|Rh|-|3|Has walls, valleys and dead ends, and not a single exit.
 Open Brain Coral|braincoral|e84870 38b87c c0b4a8|-|0.75 0.7 0.9|Rh|-|4|Begins attached, then lets go and lives loose on the sand, swelling at noon.
 Rose Coral|braincoral|5c8c48 c8d888 b0a088|-|0.65 0.9 0.65|It Rh|-|2|A small loose coral that can right itself after a wave has turned it over.
+
+# from the lake in the cave
+Hoosier Cavefish|perch|f0dcd4 e4b8b0 f8ece8|-|0.8 0.75 0.8|Ko|-|2|Carries its eggs in its gills until they hatch, which must make it hard to chat.
+Blind Barbel|carp|f0d0b8 e0a890 f8e8dc|fade 1|0.8 0.85 0.8|Ko|-|1|Relatives of it in Chinese caves have grown a horn. Nobody knows what it is for.
+Golden-line Barbel|carp|e8c070 c88c3c f4e4b8|lines 3|0.9 0.9 0.85|Ko|-|3|Lives half in the cave and half in the lake outside, and cannot decide on eyes.
+Cave Loach|salmon|e8c8bc c89888 f4e4dc|blotch 6|0.7 0.75 0.7|Ko|-|3|Found by a diver in Germany in 2015. It was the first cave fish known in Europe.
+Blind Cave Tetra|reeffish|f4c4c0 f8dcd8 f0b0b0|-|1 0.85 0.9|Ko|-|1|The same species has good eyes up in the river. Down here it stopped bothering.
+Blind Swamp Eel|eel|f0b8b0 e09890 f8d8d0|-|0.9 0.8 0.8|Ko|-|3|Pink, without eyes, and thin enough for cracks in the rock. It is hardly ever seen.
+Cave Crab|crab|f4ece0 e8d0c0 f8f4ec|-|0.8 0.8 0.8|Ko Kn|-|2|White as chalk, and feels its way over the rocks with the tips of its legs.
+Cave Crayfish|lobster|f0e4dc e8c4b8 f8f0ec|-|1 0.9 1|Ko|-|1|Pale, slow and patient. It has nowhere to be and lives for a very long time.
+Glass Cave Shrimp|lobster|dcecf0 b8d4dc f4fafc|fade 1|0.65 0.7 0.7|Ko|-|2|One can see straight through it, which is wasted on everybody down here.
+Jameos Squat Lobster|lobster|fcf4e4 e8d8b0 f8f0e0|-|0.75 0.75 0.65|Ko|-|5|Lives in one flooded lava tube on Lanzarote and is the emblem of the whole island.
