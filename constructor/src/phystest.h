@@ -34,6 +34,24 @@ static void pauseRun(int site, float fps, float speed, float secs) {
 static void pauseTest() {
     pauseRun(8, 60, 1, 6); pauseRun(8, 165, 1, 6); pauseRun(8, 60, .25f, 6); pauseRun(8, 25, 1, 6); pauseRun(32, 60, 1, 8); pauseRun(32, 144, 1, 8); pauseRun(2, 240, 1, 6);
 }
+// Does rubble come to rest for good, does that make it free, and does it come loose again when (and only when) it should?
+static int hanging(int& resting) {   // things at rest with nothing within 3 cm of them
+    std::vector<char> sl(g_B.size(), 0), held; for (size_t k = 0; k < g_B.size(); k++) if (g_B[k].alive && g_B[k].sleeping) { sl[k] = 1; g_B[k].sleeping = false; }
+    rebuildDynGrid(); genContacts(0); held.assign(g_B.size(), 0); for (const Contact& c : g_ct) if (c.depth > -.03f) { held[c.ba] = 1; if (c.bb >= 0) held[c.bb] = 1; }
+    int n = 0; resting = 0; for (size_t k = 0; k < sl.size(); k++) if (sl[k]) { g_B[k].sleeping = true; resting++; if (!held[k]) n++; } g_ct.clear(); return n; }
+static void restTest() {
+    auto state = [](const char* what, int frames) { memset(g_wakes, 0, sizeof g_wakes); memset(g_lost, 0, sizeof g_lost); memset(g_tm, 0, sizeof g_tm); int fake = 0; double t0 = qnow(); for (int f = 0; f < frames; f++) { simFrame(1.0f / 60, 2, 1.0f / 120); for (const SimEvent& e : g_ev) if (e.type == EV_SHATTER) fake++; g_ev.clear(); } double ms = (qnow() - t0) / frames;
+        int aw = 0, sl = 0, st = 0; for (const Body& b : g_B) if (b.alive) { if (b.settled) st++; else if (b.sleeping) sl++; else aw++; } int rest, h = hanging(rest);
+        LOG("   %-26s %5d moving %5d asleep %5d at rest; %.2f ms a frame (contacts %.2f solve %.2f rest %.2f struct %.2f topo %.2f); %d broke; woken: %d hit, %d lost support, %d nearby; %d hang; lost: %d gone %d replaced %d moved %d moving; %d hits on settled; %s, %d pieces of %d", what, aw, sl, st, ms, g_tm[1] / frames, g_tm[2] / frames, g_tm[3] / frames, g_tm[6] / frames, g_tm[0] / frames, fake, g_wakes[0], g_wakes[1], g_wakes[2], h, g_lost[1], g_lost[2], g_lost[3], g_lost[4], g_lost[5], g_heap ? "heap" : "fine", (int)g_P.size() - (int)g_freeP.size(), g_rubbleMax); };
+    for (int on = 0; on < 2; on++) { g_restOn = on != 0; LOG("%s", on ? "---- settled things become scenery" : "---- without that"); g_rng = 4242;
+        buildSite(32); physFrames(60); for (int i = 0; i <= 5; i++) for (int j = 0; j < 4; j++) { const float z[4] = { 0, 264, 360, 624 }; blast(V(-15.24f + i * 6.096f, 1.8f, -24 + z[j] * INCH), 10); }
+        state("midrise 0-4 s", 240); state("4-8 s", 240); state("8-12 s", 240); state("12-16 s", 240); state("16-24 s", 480); state("24-32 s", 480);
+        blast(V(-3, 1, -14), 2); state("2 kg in the pile, 2 s", 120); state("2-8 s after", 360); }
+    // a table of blocks: take the bottom one away and everything on it must come down; a light tap must not set it off
+    clearSite(); { std::vector<int> p; for (int k = 0; k < 6; k++) p.push_back(looseBox(IT_CMU, V(8, 4, 4) * INCH, V(0, .1016f + k * .2032f, 0), orientQ(0, 0))); recomputeTopology(); physFrames(480); int st = 0; for (int q : p) if (g_B[g_P[q].body].settled) st++;
+        const float y0 = g_P[p[5]].pos.y; int chip = looseBox(IT_2X4, V(.05f, .0445f, .019f), V(0, 1.9f, 0), orientQ(0, 0)); recomputeTopology(); physFrames(90); int st2 = 0; for (int q : p) if (g_P[q].body >= 0 && g_B[g_P[q].body].settled) st2++; (void)chip;
+        killPiece(p[0]); physFrames(180); LOG("stack of 6 blocks: %d at rest; %d still are after a chip lands on top; bottom one taken away: the top came down %.2f m (0.20 wanted)", st, st2, y0 - g_P[p[5]].pos.y); }
+}
 static void physTest() {
     // 1. a 6 m column leaning 5 degrees: how long until it lies down
     clearSite(); { const float L = 6; int pi = looseBox(IT_OAK8, V(L / 2, .15f, .15f), V(0, L / 2 * cosf(.0873f) + .15f * sinf(.0873f), 0), qmul(qaxis(V(0, 0, 1), -.0873f), orientQ(1, 0))); recomputeTopology();

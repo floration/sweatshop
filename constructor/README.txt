@@ -109,7 +109,10 @@ debris early on, 13,000 at the end) averages 21-26 ms a frame of simulation. The
 pieces) averages 22-34 ms and the skyscraper (20,000) 29-53 ms while they come down. The solver takes four
 small steps for each big one, so stacks stand still, heaps settle and nothing passes through a floor. The frame solver eliminates
 most pieces exactly and iterates only on a small core, so a failure runs through a whole building at once
-instead of creeping. A site holds at most about 24,000 pieces. Rubble stops breaking smaller at 12,000,
+instead of creeping. Loose things that come to rest turn back into scenery, from the bottom of a heap up:
+they cost next to nothing, ignore small knocks (the info box says AT REST) and come loose again when
+something really hits them, a blast goes off nearby, or what they stand on no longer holds them up. Half a
+minute after the midrise comes down, about 97% of its rubble is at rest. A site holds at most about 24,000 pieces. Rubble stops breaking smaller at 12,000,
 or at 1.6 times what was standing on bigger sites, up to the full 24,000. The 102-story tower gets there:
 standing, it costs under 1 ms a frame; coming down, it averages 42-67 ms of simulation (so it falls in slow
 motion), on a fast desktop CPU.

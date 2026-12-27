@@ -1231,7 +1231,7 @@ static void drawHud() {
     if (g_inMach < 0 || g_mach[g_inMach].kind == MK_EXCAVATOR) { u.rect(cx - 4, cy, 3, 1, ch); u.rect(cx + 2, cy, 3, 1, ch); u.rect(cx, cy - 4, 1, 3, ch); u.rect(cx, cy + 2, 1, 3, ch); }
     if (g_tool == T_SAW && g_sawP >= 0) { float f = clampf(g_sawProg / tmax(g_sawNeed, 0.01f), 0, 1); u.rect(cx - 20, cy + 10, 40, 3, C(0, 0, 0, .6f)); u.rect(cx - 20, cy + 10, 40 * f, 3, HAZARD); }
     // top left: status
-    int alive = (int)g_P.size() - (int)g_freeP.size(), nbod = 0; for (const Body& bb : g_B) if (bb.alive && !bb.sphere && !bb.machine) nbod++;
+    int alive = (int)g_P.size() - (int)g_freeP.size(), nbod = 0; for (const Body& bb : g_B) if (bb.alive && !bb.sphere && !bb.machine && !bb.settled) nbod++;
     u.panel(4, 4, 150, 30); u.text(9, 8, "CONSTRUCTOR", HAZARD); u.textf(9, 19, PAPER, 1, 0, "%d PIECES  %d LOOSE", alive, nbod);
     if (g_slowmo || g_physPaused || g_stress) u.textf(158, 8, ORANGE, 1, 0, "%s%s%s", g_physPaused ? "PHYSICS PAUSED  " : "", g_slowmo ? "SLOW MOTION  " : "", g_stress ? "STRESS VIEW" : "");
     // top right: the piece under the crosshair
@@ -1241,7 +1241,7 @@ static void drawHud() {
         else { u.textf(px + 6, py + 4, HAZARD, 1, 0, "%s", p.item < NITEMS ? ITEMS[p.item].name : "?"); u.textf(px + pw - 6, py + 4, PAPER, 1, 2, "%.1f KG", p.mass);
             float d[3] = { p.h.x * 2 / INCH, p.h.y * 2 / INCH, p.h.z * 2 / INCH }; std::sort(d, d + 3); fmtLen(d[2], b, 32); fmtFrac(d[1], c2, 32); fmtFrac(d[0], c3, 32);
             if (d[1] >= 24) fmtLen(d[1], c2, 32); u.textf(px + 6, py + 15, PAPER, 1, 0, "%s x %s x %s", b, c2, c3);
-            float ut = p.util; u.text(px + 6, py + 26, p.body >= 0 ? "LOOSE" : "LOAD", PAPER); if (p.body < 0) { u.rect(px + 40, py + 27, 90, 6, C(0, 0, 0, .6f)); vec3 uc = utilCol(ut); u.rect(px + 40, py + 27, 90 * clampf(ut, 0, 1), 6, C(uc.x, uc.y, uc.z)); u.textf(px + pw - 6, py + 26, PAPER, 1, 2, "%d%%", (int)(ut * 100 + 0.5f)); }
+            float ut = p.util; u.text(px + 6, py + 26, p.body >= 0 ? g_B[p.body].settled ? "AT REST" : "LOOSE" : "LOAD", PAPER); if (p.body < 0) { u.rect(px + 40, py + 27, 90, 6, C(0, 0, 0, .6f)); vec3 uc = utilCol(ut); u.rect(px + 40, py + 27, 90 * clampf(ut, 0, 1), 6, C(uc.x, uc.y, uc.z)); u.textf(px + pw - 6, py + 26, PAPER, 1, 2, "%d%%", (int)(ut * 100 + 0.5f)); }
             u.textf(px + 6, py + 37, PAPER, 1, 0, "CONDITION %d%%   %d C%s%s", (int)(100 * clampf(p.hp / tmax(p.hpMax, 1e-6f), 0, 1)), (int)p.temp, p.burning ? "  BURNING" : "", p.wet > 0 ? "  CURING" : "");
             int cnt[J_COUNT] = { 0 }; for (int ji : p.joints) if (g_J[ji].type >= 0 && g_J[ji].type < J_COUNT && g_J[ji].type != J_FORM) cnt[g_J[ji].type]++;
             std::string js; int shown = 0; for (int t = 0; t < J_COUNT && shown < 3; t++) if (cnt[t]) { char q[48]; snprintf(q, sizeof q, "%s%s x%d", js.empty() ? "" : ", ", JT_NAME[t], cnt[t]); js += q; shown++; }
@@ -1285,6 +1285,7 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); initItemState(); g_sgrid.clear(); const bool demo = part == "demo";
     if (part == "phys") { physTest(); return; }
     if (part == "pause") { pauseTest(); return; }
+    if (part == "rest") { restTest(); return; }
     if (demo) { // what each fastener gives on a 3.5" x 3.5" patch between pairs of materials
       int pairs[5][2] = { { IT_2X4, IT_2X4 }, { IT_W8, IT_W8 }, { IT_2X4, IT_W8 }, { IT_2X4, IT_CMU }, { IT_2X4, IT_GLASS } };
       for (int pr = 0; pr < 5; pr++) { int a = addPiece(pairs[pr][0], ITEMS[pairs[pr][0]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false), b = addPiece(pairs[pr][1], ITEMS[pairs[pr][1]].mat, V(.1f, .1f, .1f), V(0, 0, 0), orientQ(0, 0), false);
@@ -1408,6 +1409,7 @@ static void runTests() {
         LOG("======== %s (exit code %u, %.0f s in)", p.name.c_str(), (unsigned)code, (qnow() - t0) / 1000);
         FILE* f = fopen((obj + "test_" + p.name + ".txt").c_str(), "r"); if (f) { char b[2000]; while (fgets(b, sizeof b, f)) { size_t n = strlen(b); while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0; LOG("%s", b); } fclose(f); } } ps.clear(); };
     if (testFlag("selftest", 'p')) { launch("selftest", "phys", 8); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
+    if (testFlag("selftest", 'r')) { launch("selftest", "rest", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does rubble turn back into scenery, and come loose when it should
     if (testFlag("selftest", 'g')) { launch("selftest", "pause", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does anything stop in mid-air, at the frame rates people play at
     if (testFlag("selftest", 'c')) {   // just the big collapses, one at a time, with how busy the rest of the computer is
         const char* big[4] = { "all", "sky", "high", "tower" }; for (int k = 0; k < 4; k++) { FILETIME i0, k0, u0, i1, k1, u1; GetSystemTimes(&i0, &k0, &u0); Sleep(1000); GetSystemTimes(&i1, &k1, &u1);
