@@ -1,7 +1,7 @@
 #pragma once
 #include "a.h"
-enum{wNO,wLE,wYO,wSW,wMA,wEC,wHA,wPI,wGL,wPR,wBO,wME,wSE,wSP,wBA,wTE,wLO,wOR,wVO,wLS,wMO,wFR,wBE,wJA,wNE,wAN,wCY,wLC,wHM,wKN,wBT,wSA,wKA,wSR,wSY,wKU,wN};
-enum{gNO,gAX,gMR,gFL,gRO,gSH,gN};
+enum{wNO,wLE,wYO,wSW,wMA,wEC,wHA,wPI,wGL,wPR,wBO,wME,wSE,wSP,wBA,wTE,wLO,wOR,wVO,wLS,wMO,wFR,wBE,wJA,wNE,wAN,wCY,wLC,wHM,wKN,wBT,wSA,wKA,wSR,wSY,wKU,wSG,wSO,w9M,wBU,wXB,wSN,wSC,wBB,wLA,wLN,wST,wMG,wBZ,wAS,wFM,wPS,wSM,wRG,wMN,wRI,wRL,wBL,wCF,wDE,wCD,wN};const int wG0=wSG;
+enum{gNO,gAX,gMR,gFL,gRO,gSH,gMK,gFZ,gBT,gTU,gPU,gN};
 enum{pNO,pHO,pMI,pWH,pJE,pCO,pBA,pSD,pGH,pVA,pTI,pBK,pDE,pN};enum{cNO,cBR,cAS,cSN,cME,cDE,cTA,cRU,cTR,cRE,cGA,cN};
 enum{dVO=100,dCR,dTE,dSU};
 enum{b1=1,b2=2,bJ=4,bK=8,bR=16,bG=32};
@@ -14,26 +14,26 @@ inline const D wd[wN]={{""},
 {"yoyo",0,0,0,150,550,400,1,20,1,35,0,0,0,1500,0,0,0,0,0,0,1500},
 {"swapper",3,2,1800,350,700,2500,1,15,1,0,0,0,0,1900,0,0,0,165,135,10,1500},
 {"magnet",3,2,2200,350,900,1000,1,15,1,0,0,0,0,0,0,0,0,110,90,10,1500},
-{"echo",2,8,1700,350,280,5000,0,14,1,15,0,0,0,3200,0,0,0,143,117,15,1500},
+{"echo",2,8,1700,350,280,5000,0,16,1,15,0,0,0,3200,0,0,0,143,117,15,1500},
 {"haunt",2,4,2000,350,750,1900,0,36,1,30,0,0,0,1150,0,0,0,187,153,15,1500},
-{"pinball",2,4,1900,350,600,7000,1,16,.5f,60,0,0,0,1000,.35f,1,0,198,162,15,1500},
+{"pinball",2,4,1900,350,600,7000,1,20,.5f,60,0,0,0,1000,.35f,1,0,198,162,15,1500},
 {"glue",2,5,2000,350,550,5000,0,16,1,0,0,0,0,1200,1,0,0,176,144,15,1500},
 {"prism",1,6,2000,350,700,5000,0,92,1,50,0,28,0,0,0,0,0,165,135,20,1500},
 {"boomerang",3,1,2500,150,400,4000,1,30,1,40,0,0,0,1500,0,0,0,99,81,20,1500},
-{"meteor",2,2,2300,750,850,4000,1,65,.7f,130,170,10,50,0,0,0,0,132,108,10,1500},
-{"serpent",1,4,650,750,900,6000,0,48,.7f,100,125,10,50,1050,0,0,0,220,180,10,1500,1},
+{"meteor",2,2,2300,750,850,4000,1,75,.7f,130,195,10,50,0,0,0,0,132,108,10,1500},
+{"serpent",1,4,650,750,900,6000,0,56,.7f,100,140,10,50,1050,0,0,0,220,180,10,1500,1},
 {"splitter",1,10,1900,350,330,1600,0,17,1,20,0,0,0,1900,0,0,0,132,108,20,1500},
 {"balloon",3,2,2300,150,500,1500,1,8,1,0,0,0,0,1700,.15f,0,0,88,72,10,1500},
 {"tesla",1,45,2200,350,100,800,0,5,1,4,0,3,0,0,0,0,0,13.2f,10.8f,14,1500},
 {"longshot",1,3,2200,750,1000,9001,0,100,1,80,0,18,0,0,0,0,0,286,234,5,1500},
-{"orbit",1,6,1300,350,150,2000,0,22,1,30,0,12,0,2400,0,0,0,22,18,5,1500},
+{"orbit",1,6,1300,350,150,2000,0,26,1,30,0,12,0,2400,0,0,0,22,18,5,1500},
 {"voodoo",3,1,2600,150,600,2000,1,10,1,5,0,0,0,2800,0,0,0,110,90,10,1500},
 {"leash",2,2,2200,350,700,1500,1,18,1,0,0,0,0,2400,0,0,0,187,153,10,1500},
 {"mousetrap",3,3,2600,150,450,30000,1,40,1,0,0,0,0,900,1,0,0,66,54,10,1500},
 {"frog",3,2,2600,150,500,7000,1,42,.5f,110,130,10,50,700,1,0,0,77,63,10,1500},
 {"bees",2,3,2300,350,800,4500,1,6,1,6,0,0,0,650,0,.8f,.25f,121,99,15,1500},
 {"jackpot",1,12,1800,350,300,5000,0,22,.5f,25,125,8,20,2800,0,0,0,143,117,25,1500},
-{"needle",4,24,1500,350,85,2200,0,5,0,4,0,0,0,1300,0,0,.035f,40,20,30,1000},
+{"needle",4,24,1500,350,85,2200,0,4.4f,0,4,0,0,0,1300,0,0,.035f,40,20,30,1000},
 {"anvil",4,1,1500,750,300,6000,1,50,.3f,110,210,10,50,1050,1,0,0,110,90,20,500},
 {"cyclone",4,1,3200,350,400,650,1,40,.5f,130,170,10,60,850,0,0,0,80,70,10,500},
 {"lance",4,3,2000,750,350,9001,0,85,1,120,0,15,20,0,0,0,0,120,100,15,500},
@@ -44,15 +44,72 @@ inline const D wd[wN]={{""},
 {"katana",0,0,0,150,560,105,0,44,1,25,0,0,0,0,0,0,0,0,0,0,500},
 {"spear",0,0,0,200,760,190,0,52,1,70,0,0,0,0,0,.03f,0,0,0,0,500},
 {"scythe",0,0,0,250,820,110,0,38,1,50,0,0,0,0,0,0,0,0,0,0,500},
-{"knuckles",0,0,0,100,235,62,0,16,1,12,0,36,0,0,0,0,0,0,0,0,500}};
+{"knuckles",0,0,0,100,235,62,0,16,1,12,0,36,0,0,0,0,0,0,0,0,500},
+{"shotgun",2,5,2100,300,850,9001,1,10,1,17,0,0,0,0,0,0,.075f,198,162,20,1500},
+{"sawn-off",2,2,1700,200,240,9001,1,8,1,15,0,0,0,0,0,0,.14f,264,216,25,1500},
+{"9mm",2,12,1300,150,140,9001,1,14,1,8,0,0,0,0,0,0,.008f,55,45,10,1500},
+{"burst",1,8,1700,300,470,9001,1,13,1,10,0,0,0,0,0,0,.014f,132,108,15,1500},
+{"crossbow",1,1,1300,250,300,5000,1,72,1,45,0,0,0,3400,.15f,0,0,132,108,10,1500},
+{"sniper",1,4,2500,650,1250,9001,1,80,1,70,0,0,0,0,0,0,0,264,216,5,1500},
+{"scout",1,6,1800,250,620,9001,1,42,1,30,0,0,0,0,0,0,0,165,135,10,1500},
+{"bubble",2,14,1800,250,150,2600,0,12,1,6,0,0,0,850,-.03f,0,.06f,44,36,15,1500},
+{"laser",1,60,1900,300,64,9001,0,4,1,1,0,0,0,0,0,0,0,6,4,3,1500},
+{"launcher",2,4,2300,300,650,1500,1,64,.5f,100,165,10,50,1400,1,.5f,0,143,117,15,1500},
+{"sticky",1,6,2200,350,430,9000,1,60,.5f,100,155,10,50,1450,1,0,0,110,90,15,1500},
+{"minigun",1,90,3000,750,68,9001,0,7,1,5,0,0,0,0,0,0,.032f,24,16,20,1500},
+{"bazooka",4,3,2200,650,900,6000,1,72,.5f,130,165,10,60,1500,0,0,0,220,180,15,500},
+{"assault",1,24,2100,300,140,3000,0,13,.5f,18,65,5,8,2700,0,0,.012f,38,30,18,1500},
+{"flamer",1,70,2400,350,64,430,0,4,1,1,0,0,0,980,-.12f,0,.06f,8,6,6,1500},
+{"pistol",1,10,1500,150,210,3000,1,20,1,15,0,0,0,2800,0,1,0,77,63,15,1500},
+{"smg",1,32,1400,200,74,9001,0,8,1,3,0,0,0,0,0,0,.028f,26,20,18,1500},
+{"roadgun",1,7,1700,300,300,9001,1,23,1,12,0,0,0,0,0,0,.006f,110,90,15,1500},
+{"mine",3,2,2600,150,500,40000,1,64,.5f,130,150,10,60,950,1,0,0,66,54,10,1500},
+{"rifle",1,18,2000,350,190,3000,0,18,1,12,0,0,0,4200,0,0,.004f,66,54,12,1500},
+{"rail",4,2,2300,650,1200,9001,1,68,1,90,0,0,0,0,0,0,0,242,198,10,500},
+{"blaster",2,4,2000,300,750,900,1,9,1,14,0,0,0,2800,0,1,.075f,187,153,20,1500},
+{"coffin",4,1,2000,750,450,2600,1,58,1,170,0,0,0,1250,.8f,0,0,220,180,15,500},
+{"deagle",2,7,1700,250,400,9001,1,9,1,9,0,0,0,0,0,0,.01f,198,162,20,1500},
+{"cards",1,8,1600,250,520,1800,0,13,1,5,0,0,0,2500,0,0,.045f,66,54,15,1500}};
+enum{fHD=1,fPO=2,fBU=4,fPI=8,fST=32,fPX=64,fSP=128,fRO=256,fMK=512,fSL=1024,fFN=2048,fBK=4096,fDI=8192,fFO=16384};
+struct Gx{B k,n;int f;F hm,hl;B nb;V c;F tw,sc,sn;const char*pj,*tr,*hf,*hs,*h;};
+inline const Gx gx[wN-wG0]={
+{1,10,fFO,1,0,0,V(1,.75f,.35f),1.6f,1,0,"longshot_beam","","","","TEN PELLETS. SHOVES HARD UP CLOSE"},
+{1,14,fFO,1,0,0,V(1,.6f,.25f),1.6f,1,0,"longshot_beam","","","","TWO BARRELS. THROWS YOU BACKWARDS, SO USE IT TO JUMP"},
+{1,1,fHD|fPO,1.6f,0,0,V(.5f,1,.2f),1.4f,1,0,"longshot_beam","","","","POISONED BULLETS. HEADSHOTS COUNT"},
+{1,3,fHD|fBK,1.4f,0,0,V(1,.8f,.4f),1.8f,1,0,"longshot_beam","","","","THREE BULLETS AT ONCE. HALF AGAIN AS MUCH IN THE BACK"},
+{2,1,fHD,3,0,0,V(1,1,1),3,1,0,"loadout/crossbow/projectile","loadout/crossbow/trail","loadout/crossbow/impale","loadout/crossbow/impale","ONE HEAVY BOLT. A HEADSHOT KILLS"},
+{1,1,fHD,3,0,0,V(1,.75f,.3f),5,1,0,"longshot_beam","","loadout/longshot/hit","","RIGHT MOUSE ZOOMS. A HEADSHOT KILLS"},
+{1,1,fHD|fMK,1.5f,0,0,V(1,.25f,.2f),3,1,0,"longshot_beam","","","","RIGHT MOUSE ZOOMS. WHOEVER YOU HIT TAKES 30% MORE FROM EVERYONE FOR 5 SECONDS"},
+{2,1,0,1,3,0,V(.5f,.8f,1),0,.75f,0,"loadout/pinball/glow","","loadout/bubble/explosion","loadout/bubble/explode","SLOW BUBBLES. HEAL TEAMMATES THEY TOUCH AND YOU WHEN THEY HIT AN ENEMY"},
+{1,1,0,1,1.5f,0,V(.3f,1,.45f),5,1,0,"longshot_beam","","","","A STEADY BEAM THAT HEALS YOU WHILE IT HURTS THEM"},
+{2,1,fSP,1,0,99,V(1,.6f,.1f),6,1,700,"loadout/launcher/projectile","loadout/launcher/trail","loadout/_effects/explosion","loadout/rocket/explode","BOUNCES, THEN BREAKS INTO FOUR SMALLER BOMBS"},
+{2,1,fST,1,0,0,V(1,.15f,.05f),5,1,500,"loadout/sticky/projectile","loadout/sticky/trail","loadout/sticky/explosion","loadout/sticky/explode","STICKS TO WALLS AND PEOPLE, EXPLODES AFTER A SECOND"},
+{1,1,0,1,0,0,V(1,.8f,.35f),1.6f,1,0,"longshot_beam","","","","NINETY BULLETS, NO AIM"},
+{2,1,0,1,0,0,V(1,.5f,.1f),10,1,400,"loadout/bazooka/rocket","loadout/bazooka/trail","loadout/_effects/explosion","loadout/rocket/explode","A BIG ROCKET. GOOD FOR JUMPING"},
+{2,1,0,1,0,0,V(.35f,.6f,1),5,.55f,0,"loadout/pinball/glow","loadout/assault/trail","loadout/assault/explosion","loadout/assault/explode","EVERY SHOT IS A TINY EXPLOSION"},
+{2,1,fBU,1,0,0,V(1,.35f,.04f),0,1,0,"loadout/pinball/glow","","","","SHORT RANGE. SETS PEOPLE ON FIRE"},
+{2,1,fHD,1.4f,0,3,V(1,.9f,.3f),5,.35f,0,"loadout/pinball/glow","loadout/pistol/trail","loadout/pistol/bounce","loadout/_sounds/bullet_impact","BULLETS BOUNCE THREE TIMES, 10 MORE DAMAGE EACH TIME"},
+{1,1,0,1,0,0,V(1,.8f,.4f),1.4f,1,0,"longshot_beam","","","","SPRAYS FAST. RELOADS FAST"},
+{1,1,fSL,1,0,0,V(.7f,.85f,1),2.4f,1,0,"longshot_beam","","","","EVERY HIT SLOWS THEM FOR A SECOND"},
+{2,1,fPX,1,0,0,V(1,.12f,.05f),4,1,300,"loadout/mine/projectile","","loadout/_effects/explosion","loadout/rocket/explode","STICKS ANYWHERE AND WAITS FOR SOMEONE TO COME CLOSE. 3 AT A TIME"},
+{2,1,fHD,1.3f,3,0,V(.75f,1,.8f),4,1,0,"loadout/rifle/projectile","loadout/rifle/trail","loadout/needle/hit","loadout/_sounds/bullet_impact","EVERY HIT HEALS YOU 3"},
+{1,1,fPI|fHD,1.3f,0,0,V(.6f,1,.75f),12,1,0,"longshot_beam","","","","GOES THROUGH EVERYBODY IN THE LINE"},
+{2,9,0,1,0,1,V(1,.35f,.15f),4,.35f,0,"loadout/pinball/glow","loadout/blaster/trail","loadout/blaster/hit","loadout/_sounds/bullet_impact","NINE HOT PELLETS THAT BOUNCE ONCE"},
+{2,1,fPI|fRO,1,0,255,V(.6f,.3f,1),14,1,0,"loadout/coffin/projectile","","loadout/haunt/hit","loadout/anvil/slam","A COFFIN. SLIDES THROUGH EVERYBODY AND NAILS THEM TO THE FLOOR FOR A SECOND"},
+{1,1,fDI|fHD,1.3f,0,0,V(1,.8f,.2f),3,1,0,"longshot_beam","","","","ROLLS A DIE EVERY SHOT. NINE DAMAGE TIMES WHATEVER COMES UP"},
+{2,5,fFN|fHD,1.5f,0,0,V(1,1,1),3,1,0,"loadout/cards/projectile","","loadout/splitter/hit","loadout/_sounds/bullet_impact","FIVE CARDS IN A FAN. HEADSHOTS COUNT"}};
+inline V pel(H e,int j,F s){R r(e*31u+j*977u+1);return r.d2()*s;}inline bool zo(int w){return w==wLO||w==wSN||w==wSC;}
+inline F rcg(int w){switch(w){case wFM:return 380;case wSG:return 750;case wSO:return 380;case wBB:return 900;case wBL:return 800;case wCF:return 700;case wMN:return 350;case wTE:case wHM:return wd[w].rg;}return 1e9f;}
 inline bool mel(int w){return w>0&&w<wN&&(!wd[w].c||w==wHM);}
 struct GD{const char*n;int us,si,ut,ck,so;F dm,kb,nd,nk,sr;int to;F sp,ns,g,rs;};
-inline const GD gd[gN]={{""},{"axe",2,150,50,700,450,60,100,30,0,0,5000,2500,2000,1,1},{"martyr",1},{"flash",2,150,50,1200,450,10,80,0,120,300,1500,1500,1000,1,.5f},{"rocket",2,0,200,0,100,10,100,10,50,120,10000,1400,1400,.25f,0},{"shuriken",4,0,150,0,250,25,60,0,0,0,5000,4000,4000,0,0}};
+inline const GD gd[gN]={{""},{"axe",2,150,50,700,450,60,100,30,0,0,5000,2500,2000,1,1},{"martyr",1},{"flash",2,150,50,1200,450,10,80,0,120,300,1500,1500,1000,1,.5f},{"rocket",2,0,200,0,100,10,100,10,50,120,10000,1400,1400,.25f,0},{"shuriken",4,0,150,0,250,25,60,0,0,0,5000,4000,4000,0,0},{"medkit",1,100,200,0,100},{"frost",2,150,50,900,450,8,0,0,0,240,2500,1700,1100,1,.4f},{"booster",3,50,120,0,50},{"turret",1,150,150,0,200,5,4,0,0,0,20000,650,650,1,.1f},{"pulse",2,50,120,0,50}};
 struct PD{const char*n;F h;V s;F w,mx,ss,ga,aa,fr;};
 inline const PD pd[pN]={{""},{"hooligan",100,V(1),1,400,400,24,.5f,16},{"midget",70,V(.8f,.8f,.75f),.6f,420,420,18,.5f,16},{"wheel",90,V(.9f),.9f,1000,1000,1.9f,.1f,2.5f},{"jetpack",80,V(1),1,300,300,6,.5f,4.5f},{"courier",75,V(1),.8f,440,440,26,.8f,14},{"bastion",140,V(1),1.8f,320,300,15,.35f,16},{"spider",85,V(1),.9f,420,420,22,.7f,15},{"ghost",80,V(1),.8f,420,420,24,.6f,16},{"vampire",85,V(1),1,415,415,24,.6f,16},{"chrono",90,V(1),1,410,410,24,.55f,16},{"berserk",110,V(1),1.2f,370,360,22,.5f,16},{"boomer",110,V(1),1.3f,365,355,20,.5f,16}};
-struct Kc{const char*n,*h;B w[5],pk,gt;};inline const Kc kc[cN]={{"MY OWN KIT","WHATEVER YOU PICKED IN LOADOUT"},{"BRUISER","MELEE HITS 30% HARDER",{wKU,wTE,wLS,wMA,wHM},pBK,gAX},{"ASSASSIN","A KILL REFILLS STAMINA AND GIVES 30 HEALTH",{wKN,wSP,wHA,wVO,wNE},pGH,gSH},{"SNIPER","HEADSHOTS HIT 30% HARDER",{wSR,wLO,wEC,wSW,wLC},pSD,gFL},{"MEDIC","YOU AND TEAMMATES CLOSE TO YOU HEAL",{wYO,wPR,wBE,wBA,wCY},pCO,gFL},{"DEMOMAN","YOUR OWN EXPLOSIONS BARELY HURT YOU",{wBT,wSE,wME,wFR,wAN},pDE,gRO},{"TANK","40 MORE HEALTH",{wSA,wSP,wGL,wMA,wHM},pBA,gAX},{"RUNNER","RELOADS 40% FASTER",{wKA,wOR,wPI,wBO,wNE},pWH,gSH},{"TRAPPER","TRAPS, GLUE AND LEASHES LAST TWICE AS LONG",{wLE,wPR,wGL,wMO,wCY},pTI,gRO},{"REAPER","EVERY KILL ADDS 10 MAX HEALTH, UP TO 50",{wSY,wJA,wHA,wVO,wLC},pVA,gAX},{"GAMBLER","RANDOM KIT EVERY LIFE, HITS 15% HARDER",{wKN,wJA,wPI,wSW,wNE},pHO,gAX}};
+struct Kc{const char*n,*h;B m[5],w[5],g[5],pk;};inline const Kc kc[cN]={{"NOBODY",""},{"BRUISER","MELEE HITS 30% HARDER",{wKU,wBT,wHM,wSA,wKA},{wSG,wTE,wLS,wMA,wSO},{gAX,gPU,gBT,gMK,gMR},pBK},{"ASSASSIN","A KILL REFILLS STAMINA AND GIVES 30 HEALTH",{wKN,wKA,wYO,wKU,wSR},{w9M,wXB,wNE,wVO,wBU},{gSH,gFL,gBT,gAX,gFZ},pGH},{"SNIPER","HEADSHOTS HIT 30% HARDER",{wSR,wKN,wYO,wBT,wLE},{wLO,wSN,wEC,wSC,wLC},{gFL,gTU,gSH,gFZ,gBT},pSD},{"MEDIC","YOU AND TEAMMATES CLOSE TO YOU HEAL",{wYO,wLE,wSY,wSA,wKN},{wBB,wPR,wBE,wLA,wBA},{gMK,gFL,gPU,gFZ,gTU},pCO},{"DEMOMAN","YOUR OWN EXPLOSIONS BARELY HURT YOU",{wBT,wHM,wKU,wSR,wSA},{wSE,wLN,wST,wME,wFR},{gRO,gMR,gBT,gTU,gAX},pDE},{"TANK","40 MORE HEALTH",{wSA,wHM,wSR,wBT,wSY},{wMG,wBZ,wFM,wAS,wAN},{gAX,gMK,gPU,gTU,gMR},pBA},{"RUNNER","RELOADS 40% FASTER",{wKA,wKN,wYO,wBT,wKU},{wSM,wPS,wOR,wPI,wBO},{gBT,gSH,gRO,gFL,gPU},pWH},{"TRAPPER","TRAPS, GLUE AND MINES LAST TWICE AS LONG",{wLE,wSR,wSY,wYO,wHM},{wRG,wMN,wGL,wMO,wCY},{gTU,gFZ,gRO,gAX,gMK},pTI},{"REAPER","EVERY KILL ADDS 10 MAX HEALTH, UP TO 50",{wSY,wLE,wKA,wSA,wKN},{wRI,wBL,wHA,wRL,wCF},{gAX,gSH,gMR,gMK,gFZ},pVA},{"GAMBLER","A RANDOM CLASS ABILITY EVERY LIFE, HITS 15% HARDER",{wKN,wKA,wLE,wHM,wKU},{wDE,wJA,wCD,wSW,wSP},{gSH,gRO,gMR,gMK,gPU},pHO}};
+inline int ixo(const B*a,int v){fo(i,5)if(a[i]==v)return i;return -1;}inline bool okl(const B*l,int c){if(c<1||c>=cN)return false;const Kc&k=kc[c];if(ixo(k.m,l[0])<0||ixo(k.g,l[6])<0||l[4])return false;fo(i,3){if(ixo(k.w,l[1+i])<0)return false;fo(j,i)if(l[1+i]==l[1+j])return false;}return true;}inline void dfl(B*l,int c){const Kc&k=kc[c];l[0]=k.m[0];fo(i,3)l[1+i]=k.w[i];l[4]=0;l[5]=k.pk;l[6]=k.g[0];l[8]=B(c);}
+inline const char*ghl[gN]={"","TWO THROWING AXES. HOLD TO THROW HARDER","YOU EXPLODE AFTER TWO AND A HALF SECONDS","BLINDS WHOEVER LOOKS AT IT","TWO ROCKETS FROM YOUR HAND","FOUR FAST STARS","45 HEALTH FOR YOU, 25 FOR TEAMMATES NEAR YOU","FREEZES EVERYONE CLOSE TO HALF SPEED","THREE BIG JUMPS","SHOOTS PEOPLE BY ITSELF FOR 9 SECONDS","SHOVES EVERYONE AWAY AND WIPES OUT SHOTS IN THE AIR"};
 inline const char*phl[pN]={"","DASH AND WALL JUMP","SMALL. CLIMBS WALLS","ROLLS FAST AND KEEPS ITS SPEED","FLIES","AIR JUMP AND BLINK","SHIELD AND GROUND SLAM","HOLD SHIFT TO SWING ON A WEB","SHIFT TURNS YOU INVISIBLE. HOLD JUMP TO GLIDE","SHIFT POUNCES. DAMAGE YOU DO HEALS YOU","SHIFT DROPS A BEACON, SHIFT AGAIN GOES BACK TO IT WITH YOUR OLD HEALTH","FASTER AND STRONGER WHEN HURT. HOLD SHIFT TO RAM","SHIFT BLASTS YOU INTO THE AIR. EXPLODES WHEN KILLED"};
-inline const char*whl(int w){switch(w){case wLE:return"HEALS YOU A LITTLE ON EVERY HIT";case wYO:return"HOLD IT OUT AND STEER IT";case wKN:return"FAST. HUGE DAMAGE IN THE BACK. YOU RUN FASTER HOLDING IT";case wBT:return"SENDS PEOPLE FLYING";case wSA:return"HOLD TO GRIND. SLOWS WHOEVER IS IN IT";case wKA:return"EVERY SWING DASHES FORWARD";case wSR:return"LONG REACH. HEADSHOTS COUNT";case wSY:return"HITS EVERYONE AROUND YOU AND HEALS FOR EACH";case wKU:return"EVERY THIRD HIT IS AN UPPERCUT";}return"";}
+inline const char*whl(int w){switch(w){case wLE:return"HEALS YOU A LITTLE ON EVERY HIT";case wYO:return"HOLD IT OUT AND STEER IT";case wKN:return"FAST. HUGE DAMAGE IN THE BACK. YOU RUN FASTER HOLDING IT";case wBT:return"SENDS PEOPLE FLYING";case wSA:return"HOLD TO GRIND. SLOWS WHOEVER IS IN IT";case wKA:return"EVERY SWING DASHES FORWARD";case wSR:return"LONG REACH. HEADSHOTS COUNT";case wSY:return"HITS EVERYONE AROUND YOU AND HEALS FOR EACH";case wKU:return"EVERY THIRD HIT IS AN UPPERCUT";case wHM:return"HITS HARD IN FRONT AND KNOCKS SHOTS BACK";case wSW:return"SWAPS PLACES WITH WHOEVER IT HITS";case wMA:return"YANKS PEOPLE TO YOU, OR YOU TO A WALL";case wEC:return"EVERY SHOT REPEATS ITSELF TWICE";case wHA:return"A GHOST THAT CHASES THEM THROUGH WALLS";case wPI:return"EVERY BOUNCE MAKES IT FASTER AND STRONGER";case wGL:return"LEAVES A PUDDLE NOBODY CAN RUN THROUGH";case wPR:return"A BEAM THAT BOUNCES OFF WALLS";case wBO:return"COMES BACK";case wME:return"DROPS A METEOR WHERE YOU POINT";case wSE:return"A ROCKET YOU STEER";case wSP:return"ONE SHOT TURNS INTO EIGHT";case wBA:return"FLOATS THEM INTO THE SKY";case wTE:return"LIGHTNING THAT JUMPS TO THE NEXT GUY";case wLO:return"RIGHT MOUSE ZOOMS. STRONGER THE FARTHER IT FLIES, GOES THROUGH WALLS";case wOR:return"HOLD TO CIRCLE BLADES AROUND YOU, LET GO TO THROW THEM";case wVO:return"WHAT HURTS YOU HURTS THEM";case wLS:return"TIES THEM TO A WALL";case wMO:return"SNAPS SHUT ON WHOEVER STEPS IN IT";case wFR:return"HOPS AFTER PEOPLE AND EXPLODES";case wBE:return"FIVE ANGRY BEES";case wJA:return"MIGHT BE COINS, BOMBS, HEALTH OR NOTHING";case wNE:return"SEVEN NEEDLES IN ONE GUY AND HE BURSTS";case wAN:return"AN ANVIL. HIGHER IS BETTER";case wCY:return"SUCKS EVERYONE IN, THEN BLOWS UP";case wLC:return"HOLD TO CHARGE. GOES THROUGH PEOPLE";}return w>=wG0&&w<wN?gx[w-wG0].h:"";}
 struct C{U s=0,t=0;signed char f=0,r=0;H b=0,p=0;B ms=TK,w=0;F x=0,y=0;H e()const{return H(s*40503u>>4);}};
 struct P{V o,v,a;F sn,ss,jb;Z nf,ns,zt,wt;B gr,h1,h2,sm;B w[5],am[5];B wp,pw,lw,gt,ga,ug,pg,ws,pk,on;Z fz,zz;V hk;B cl,rg,z1,z2;};inline F rag(const P&p){return p.pk==pBK?p.rg/255.f:0;}
 struct Bd{V o,mn,mx;B on=0,tm=0,e=0;};
@@ -105,7 +162,7 @@ inline void cat(){if(m.v.z>180){m.p->gr=0;m.ge=-1;return;}auto gt_=[&]{return mt
 inline void pmv(P&p,const C&c,int id,int tm){m=L();m.p=&p;m.c=c;m.id=id;m.tm=tm;m.ge=-1;m.o=m.po=p.o;m.v=p.v;m.d=c.ms*.001f;m.fp=c.f/127.f;m.sp=c.r/127.f;F fv=mx(0,-m.v.z);const PD&d=pd[p.pk?p.pk:1];F kq=p.wp==wKN&&!p.ug?1.12f:1;m.ms=d.mx*kq;m.fp*=d.mx*kq;m.sp*=d.ss*kq;m.ga=d.ga;m.aa=d.aa;m.fr=d.fr;if(!p.on)return;p.a=V(cl(-90,c.x,90),c.y,0);
 p.ns=Z(ix(0,p.ns-c.ms));p.nf=Z(ix(0,p.nf-c.ms));m.l=b0*d.s;m.h=b9*d.s;av(p.a,&m.f,&m.r,&m.u);m.f=nz(fl(m.f));if(m.f==V())m.f=fw(V(0,p.a.y,0));cat();int og=m.ge;if(ldr){T q=mt_(m.o,m.o+m.f);if(q.h()&&(q.k&16))m.la=1;}ab1(c.b&bJ);ab2(c.b&bK);
 F s=l2(m.v);if(s<1)m.v.x=m.v.y=0;else{s=sqrtf(s);F dr=0;if((m.ge>=0||m.la)&&p.nf<=0)dr=mx(16,s)*m.fr*m.d;m.v*=mx(0,s-dr)/s;}
-V a=p.a;a.x=n8(a.x)/3;av(a,&m.f,&m.r,&m.u);m.f=nz(fl(m.f));V w=fl(m.f*m.fp+m.r*m.sp);if(m.la==1&&fabsf(m.v.z)<=300){w.x=cl(-25,w.x,25);w.y=cl(-25,w.y,25);w.z=c.b&bJ?300.f:m.fp>0?lp(-300,ul(15,p.a.x,-15),300):0;}F wz=w.z,ws=ln(w);w=nz(w);F zs=p.wp==wLO?.5f:1,ms=lp(m.ms,p.zt/F(ZT),m.ms*zs);ws=mn(ws,ms);
+V a=p.a;a.x=n8(a.x)/3;av(a,&m.f,&m.r,&m.u);m.f=nz(fl(m.f));V w=fl(m.f*m.fp+m.r*m.sp);if(m.la==1&&fabsf(m.v.z)<=300){w.x=cl(-25,w.x,25);w.y=cl(-25,w.y,25);w.z=c.b&bJ?300.f:m.fp>0?lp(-300,ul(15,p.a.x,-15),300):0;}F wz=w.z,ws=ln(w);w=nz(w);F zs=zo(p.wp)?.5f:1,ms=lp(m.ms,p.zt/F(ZT),m.ms*zs);ws=mn(ws,ms);
 if(m.la){ac(w,ws,m.ga);F q=wz?0:GV*m.d;m.v.z=m.v.z>0?mx(0,m.v.z-q):mn(0,m.v.z+q);ssl();}else if(m.ge>=0){if(m.v.z>0)m.v.z=0;ac(w,ws,m.ga);m.v.z=mn(0,m.v.z);if(m.v.x||m.v.y)ssl();}else{F w2=ws,A=dt(m.v,w)<0&&p.nf<=0?1:m.aa;if(m.sp!=0&&m.fp==0&&p.nf<=0){ws=mn(ws,30);A=60;}ac(w,ws,A);if(p.nf<=0&&m.sp==0&&w2!=0){F z=m.v.z;m.v.z=0;F sp=ln(m.v);m.v=nz(m.v);F q=dt(m.v,w),k=4440*q*q*m.d;if(q>0)m.v=nz(m.v*sp+w*k);m.v*=sp;m.v.z=z;}m.v.z-=GV*m.d;ssl();}
 cat();p.o=m.o;p.v=m.v;if(og<0&&m.ge>=0){F q=ul(200,fv-mx(0,-m.v.z),800);if(q>0)pe(eFA,Q(q*255));}}
 inline int si(const P&p,int w){fo(i,5)if(w&&p.w[i]==w)return i;return -1;}
@@ -117,7 +174,7 @@ inline int prs(V s,V d,int ig,Ps*q,Bd*k=bd){int n=0;while(n<5){Ps&a=q[n++];a.s=s
 inline int jpt(H e){R r(e*777u+5);int k=r.n(100);return k<48?0:k<73?1:k<86?2:k<92?3:k<97?4:5;}
 inline bool asw(P&p){if((p.pw&&p.pw!=p.wp)||(p.pg&&p.ga>0&&!p.ug)){pe(eWD,0);return true;}p.pw=0;p.pg=0;return false;}
 inline void uw(P&p,C c){if(!p.on)return;p.wt=Z(im(32000,p.wt+c.ms));if(c.w&&si(p,c.w)>=0)p.pw=c.w;if(p.ns>0)c.b&=~(b1|b2|bG);if((c.b&bG)&&(c.p&bG))p.pg=1;
-{int i=si(p,p.wp);bool a=i>=0&&(!wd[p.wp].cl||p.am[i]),z=p.wp==wLO&&!p.ug&&(p.ws==sID||(p.ws==sFI&&a));Z l=p.zt;if(z&&(c.b&b2)){p.zt=Z(im(p.zt+c.ms,ZT));if(!l)pe(eZI,p.wp);}else{p.zt=Z(ix(0,p.zt-c.ms));if(!p.zt&&l)pe(eZO,p.wp);}}
+{int i=si(p,p.wp);bool a=i>=0&&(!wd[p.wp].cl||p.am[i]),z=zo(p.wp)&&!p.ug&&(p.ws==sID||(p.ws==sFI&&a));Z l=p.zt;if(z&&(c.b&b2)){p.zt=Z(im(p.zt+c.ms,ZT));if(!l)pe(eZI,p.wp);}else{p.zt=Z(ix(0,p.zt-c.ms));if(!p.zt&&l)pe(eZO,p.wp);}}
 fo(gu,24){int o=p.ws,n=o,k=0;const D&d=wd[p.wp];const GD&g=gd[p.gt];int i=si(p,p.wp);B dm=0;B&am=i>=0?p.am[i]:dm;bool ha=!d.cl||am>0;
 if(!p.wp&&!p.ug){if(o!=sDI&&o!=sDQ)n=sDI;else if(p.pw||p.pg){if(p.pg&&p.ga>0)p.ug=1;else p.wp=p.pw;if(p.pw||p.ug){if(o!=sDQ)pe(eWA,p.ug?1|p.gt<<1:p.wp<<1);n=sIN;}p.pw=0;p.pg=0;}}
 else if(p.ug&&p.gt==gMR){if(o!=sFI)n=sFI;else{auto sg=[&](int s,int t){if(p.ga>=s||p.wt<t)return false;p.ga=B(s);return true;};if(sg(2,0))pe(eSN,1);int bi=768,b=bi;fr(q,3,23){if(sg(q,b))pe(eSN,2);bi=ix(64,int(bi/1.5f));b+=bi;}if(sg(100,2500))pe(eMX,0);}}

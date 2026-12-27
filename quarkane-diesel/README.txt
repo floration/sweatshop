@@ -6,18 +6,19 @@ Windows, C++17, Vulkan 1.3, no external libraries. One exe, everything is inside
 KEYS
 wasd                 move
 space                jump, or the perk's first ability
-shift / right mouse  dash, or the perk's second ability (right mouse zooms the longshot)
+shift / right mouse  dash, or the perk's second ability (right mouse zooms the longshot, sniper and scout)
 left mouse           fire            r        reload
-e or g               gadget          q        last weapon
-1-5, wheel           weapons         b        loadout
+e or g               ability         q        last weapon
+1-4, wheel         weapons         b        loadout
 tab                  scores          t        chat
 k                    respawn         esc      menu
 f11                  fullscreen
 
 GAME
 Up to 16 players, bots fill in. Pick the mode and the map in PLAY.
-35 weapons (9 of them melee), 5 gadgets, 12 perks. Pick them in LOADOUT.
-10 ready-made classes with a bonus each in CLASSES. A new class starts on your next life. Gladiator ignores classes.
+10 classes, 50 guns, 10 melee weapons, 10 abilities, 12 class abilities.
+Pick a class in LOADOUT, then 3 of its 5 guns, 1 of its 5 melee weapons and 1 of its 5 abilities. The class ability is fixed.
+No two classes share a gun. Every class remembers what you picked. Changes start on your next life. Gladiator gives everyone random things.
 Damage you take stays on the health bar as an orange chunk and adds up while you keep getting hit. After 0.9 seconds without a hit it drains.
 46 masks: 12 from Cocaine Diesel and 34 white paper ones. Pick one in MASKS, everyone sees it.
 
@@ -38,8 +39,34 @@ KATANA     every swing dashes forward
 SPEAR      long reach, headshots count
 SCYTHE     hits everyone around you and heals 8 for each
 KNUCKLES   every third hit is an uppercut
+HAMMER     slow and heavy, launches people
 
-PERKS (shift is the ability)
+NEWER GUNS (hover any gun in LOADOUT to read what it does)
+SHOTGUN    ten pellets                      SAWN-OFF   throws you backwards
+9MM        poisons                          BURST      three bullets, half again as much in the back
+CROSSBOW   a headshot kills                 SNIPER     zooms, a headshot kills
+SCOUT      zooms, whoever it hits takes 30% more for 5 seconds
+BUBBLE     heals teammates                  LASER      heals you while it hurts them
+LAUNCHER   bounces, breaks into four        STICKY     sticks, explodes after a second
+MINIGUN    ninety bullets                   BAZOOKA    a big rocket
+ASSAULT    tiny explosions                  FLAMER     sets people on fire
+PISTOL     bounces three times, 10 more damage each time
+SMG        sprays and reloads fast          ROADGUN    slows
+MINE       waits for someone to come close  RIFLE      every hit heals you 3
+RAIL       goes through everybody           BLASTER    nine pellets that bounce once
+COFFIN     goes through everybody and roots them
+DEAGLE     rolls a die, nine damage times whatever comes up
+CARDS      five in a fan
+Flamer, mine, coffin and cards are new. The rest are unused guns from Cocaine Diesel with new behavior.
+
+ABILITIES (e)
+AXE        two to throw                     MARTYR     you explode after two and a half seconds
+FLASH      blinds                           ROCKET     two rockets from your hand
+SHURIKEN   four stars                       MEDKIT     45 health, 25 for teammates near you
+FROST      slows everyone close by          BOOSTER    three big jumps
+TURRET     shoots by itself for 9 seconds   PULSE      shoves people away, wipes out shots in the air
+
+CLASS ABILITIES (shift)
 HOOLIGAN   dash and wall jump
 MIDGET     small, climbs walls
 WHEEL      rolls fast and keeps its speed
@@ -54,16 +81,26 @@ BERSERK    faster and up to 40% stronger when hurt. Hold to ram people
 BOOMER     blasts you into the air. Explodes when killed
 
 CLASSES
-BRUISER    knuckles, berserk    melee hits 30% harder
-ASSASSIN   knife, ghost         a kill refills stamina and gives 30 health
-SNIPER     spear, spider        headshots hit 30% harder
-MEDIC      yoyo, courier        heals itself and teammates close by
-DEMOMAN    bat, boomer          own explosions barely hurt
-TANK       sawblade, bastion    40 more health
-RUNNER     katana, wheel        reloads 40% faster
-TRAPPER    leech, chrono        traps, glue and leashes last twice as long
-REAPER     scythe, vampire      every kill adds 10 max health, up to 50
-GAMBLER    random every life    hits 15% harder
+BRUISER    berserk    melee hits 30% harder
+           shotgun, tesla, leash, magnet, sawn-off
+ASSASSIN   ghost      a kill refills stamina and gives 30 health
+           9mm, crossbow, needle, voodoo, burst
+SNIPER     spider     headshots hit 30% harder
+           longshot, sniper, echo, scout, lance
+MEDIC      courier    heals itself and teammates close by
+           bubble, prism, bees, laser, balloon
+DEMOMAN    boomer     own explosions barely hurt
+           serpent, launcher, sticky, meteor, frog
+TANK       bastion    40 more health
+           minigun, bazooka, flamer, assault, anvil
+RUNNER     wheel      reloads 40% faster
+           smg, pistol, orbit, pinball, boomerang
+TRAPPER    chrono     traps, glue and leashes last twice as long
+           roadgun, mine, glue, mousetrap, cyclone
+REAPER     vampire    every kill adds 10 max health, up to 50
+           rifle, blaster, haunt, rail, coffin
+GAMBLER    random     a different class ability every life, hits 15% harder
+           deagle, jackpot, cards, swapper, splitter
 
 Every class has its own body:
 BRUISER    huge boxer, mohawk, title belt, wrapped fists
@@ -77,8 +114,7 @@ TRAPPER    fur vest, ushanka, rope, bear trap
 REAPER     skeleton in a robe
 GAMBLER    top hat, tailcoat, monocle
 Skin and trim take the team color. Masks and the crown fit all of them, corpses keep the body.
-With your own kit the perk decides the body: WHEEL runner, COURIER medic, BASTION tank, SPIDER sniper, GHOST assassin,
-VAMPIRE reaper, CHRONO trapper, BERSERK bruiser, BOOMER demoman. HOOLIGAN, MIDGET and JETPACK keep the originals.
+In Gladiator the class ability decides the body. HOOLIGAN, MIDGET and JETPACK keep the originals.
 
 MODES
 FREE FOR ALL  first to 25 kills
@@ -99,7 +135,7 @@ PLAY hosts on UDP port 27977. JOIN lists games on the LAN or takes an address. F
 BUILD
 build.bat finds Visual Studio Build Tools, or g++, and writes quarkane-diesel.exe and quarkane-diesel_prebuilt.exe.
 The Vulkan SDK is only needed to change shaders/sky.*. Cocaine Diesel's shaders ship as SPIR-V in src/assets.pak.
-Names listed in a file called test.req (sim, net, play, team, shots, modes, masks, class, comic, gear, fp, hud, guns, guns0, m0 to m7, and for carfentanil cf, cfp, cfb, cfm) run as self-tests after the build. Pictures land in obj.
+Names listed in a file called test.req (sim, bal, kit, net, play, team, shots, modes, masks, class, comic, gear, fp, hud, guns, guns0, m0 to m7, and for carfentanil cf, cfp, cfb, cfm) run as self-tests after the build. Pictures land in obj.
 Weapons, gadgets and projectiles are smooth shaded when they load. An edge stays hard above 50 degrees, unless the model already had it smooth. guns0 draws them without that.
 src/cf.pak is the original carfentanil, packed by src/mp.cpp. A file called mp.req makes build.bat pack it again from ../leftovers.
 src/cl.pak is the class bodies, generated by src/cl.cpp around Cocaine Diesel's rig. A file called cl.req makes build.bat generate it again.

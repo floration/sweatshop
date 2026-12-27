@@ -2,7 +2,7 @@
 #include "s.h"
 #include <map>
 #include <deque>
-const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=5;
+const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=6;
 enum{kCN=1,kIN,kDC,kIQ,kAC=64,kRJ,kSN,kIR,kKK,kCH};
 struct Ad{U ip=0;H po=0;bool operator==(Ad b)const{return ip==b.ip&&po==b.po;}st s()const{char b[32];snprintf(b,32,"%u.%u.%u.%u:%u",ip>>24,ip>>16&255,ip>>8&255,ip&255,po);return b;}
 static bool ps(st s,Ad&o){int p=PT;size_t c=s.rfind(':');if(c!=st::npos){p=atoi(s.c_str()+c+1);s=s.substr(0,c);if(p<=0||p>65535)return false;}if(s.empty()||s=="localhost")s="127.0.0.1";addrinfo h{},*r=0;h.ai_family=AF_INET;h.ai_socktype=SOCK_DGRAM;if(getaddrinfo(s.c_str(),0,&h,&r)||!r)return false;o.ip=ntohl(((sockaddr_in*)r->ai_addr)->sin_addr.s_addr);o.po=H(p);freeaddrinfo(r);return true;}};
@@ -30,7 +30,7 @@ void addb(int i){static const char*n[]={"ketamine kev","diesel dan","sniff","gut
 void tx(int i,const st&x){Ev e;e.k=eTX;e.e=i;e.p=x.empty()?1:2;e.x=x.empty()?sv->q[i].nm:x;sv->out(e,0,0);}
 void drp(int i,const char*y){Cn&k=c[i];if(!k.on)return;Wr w;w.h(kKK);w.u4(k.no);w.s(y);s.tx(k.a,w.b.data(),(int)w.b.size());k.on=false;k.q.clear();sv->kill(i,0,wN+21);sv->q[i].st=0;Ev e;e.k=eTX;e.e=i;e.p=3;e.x=sv->q[i].nm;sv->out(e,0,0);if(i<17&&nb>=17-i)addb(i);}
 U cky(Ad a){U h=ck^a.ip*2654435761u;h=(h^h>>15^a.po)*2246822519u;h^=h>>13;return h?h:1;}
-void lo(int i,Rd r){Pl_&p=sv->q[i];B l[5];fo(k,5)l[k]=r.u1();int pk=r.u1(),g=r.u1(),mk=r.u1(),k_=r.u1();if(r.bad)return;if(mk<kN)p.mk=B(mk);if(k_<cN)p.cl=B(k_);fo(k,5)if(!l[k]||l[k]>=wN||wd[l[k]].c!=k)return;if(!pk||pk>=pN||!g||g>=gN)return;memcpy(p.wl,l,5);p.pk=B(pk);p.gt=B(g);}
+void lo(int i,Rd r){Pl_&p=sv->q[i];B l[5];fo(k,5)l[k]=r.u1();int pk=r.u1(),g=r.u1(),mk=r.u1(),k_=r.u1();(void)pk;if(r.bad)return;if(mk<kN)p.mk=B(mk);B z[9]={l[0],l[1],l[2],l[3],l[4],0,B(g),0,0};if(!okl(z,k_))return;memcpy(p.wl,l,5);p.cl=B(k_);p.pk=kc[k_].pk;p.gt=B(g);}
 void poll(){B b[2048];Ad a;int n;double t=nw();while((n=s.rx(a,b,sizeof b))>0){if(ls>0&&rand()/32768.f<ls)continue;Rd r{b,n};if(r.u4()!=MG)continue;int k=r.u1();
 if(k==kIQ&&n>=160){Wr w;w.h(kIR);w.s(nm);int c_=0;fr(i,1,17)if(sv->q[i].st)c_++;w.u1(c_);w.u1(16);w.u4(sv->sd);w.u1(sv->md);s.tx(a,w.b.data(),(int)w.b.size());continue;}
 if(k==kCN){U v=r.u4(),no=r.u4(),co=r.u4();st nm_=r.s();if(r.bad)continue;if(v!=PV){Wr w;w.h(kRJ);w.s("version");s.tx(a,w.b.data(),(int)w.b.size());continue;}if(co!=cky(a)){Wr w;w.h(kCH);w.u4(no);w.u4(cky(a));s.tx(a,w.b.data(),(int)w.b.size());continue;}int j=0;fr(i,1,17)if(c[i].on&&c[i].a==a){if(c[i].no==no)j=i;else drp(i,"reconnect");}
@@ -44,7 +44,7 @@ void snap(){static Ws ws;sv->pack(ws);double t=nw();fr(i,1,17)if(c[i].on){Cn&q=c
 void step(){if(!on)return;poll();double t=nw();if(t-nx>.25)nx=t-.05;while(t>=nx){nx+=FT;sv->tick();snap();}}};
 struct Sp_{U tk=0;double t=0;Fs f;};
 struct Rp{bool on=false;V o,v,a;Np n;};struct Re{bool on=false;V o,v,a,n;Ne e;int age=0;};
-struct Cl{Us s;Ad sa;int ph=0;U no=0,ck=0,sd_=0;st er,nm="player",ad;double ls=0,lr=0,cs=0;int id=0;std::deque<Sp_>q;C cm[1024];P pr[1024];U sq=1;P p,pp;V eo;double of=0;bool oi=false;F lat[512]={},jt=.009f,jg=.009f;U ln_=0;double jl=0,rt=0;U le=0;std::map<U,Ev>hd;vc<Ev>ev;std::deque<st>sc;H ss=1;B lo[9]={1,9,7,3,24,1,1,0,0};st nms[17];double ac=0,lp_=0;H lb=0;Bd bo[16];U lk=0,rk=0;int misp=0,rep=0,*xd=0;F loss=0;
+struct Cl{Us s;Ad sa;int ph=0;U no=0,ck=0,sd_=0;st er,nm="player",ad;double ls=0,lr=0,cs=0;int id=0;std::deque<Sp_>q;C cm[1024];P pr[1024];U sq=1;P p,pp;V eo;double of=0;bool oi=false;F lat[512]={},jt=.009f,jg=.009f;U ln_=0;double jl=0,rt=0;U le=0;std::map<U,Ev>hd;vc<Ev>ev;std::deque<st>sc;H ss=1;B lo[9]={wKU,wSG,wTE,wLS,0,pBK,gAX,0,cBR};st nms[17];double ac=0,lp_=0;H lb=0;Bd bo[16];U lk=0,rk=0;int misp=0,rep=0,*xd=0;F loss=0;
 struct Fg{U tk=0;int n=0;U m=0;vc<B>b[16];}fg[8];std::function<void(const Ev&)>fx;
 void st_(const st&x){if(sc.size()<16)sc.push_back(x);}
 void sl_(){st x="l";x.append((char*)lo,9);st_(x);}
