@@ -80,6 +80,21 @@ Ideas for several projects sit under "Several projects", new games under "New pr
   - Add-on: a mineralogist villager, met in the cave, who opens the bench and moves to town; instruments bought one by one
   - Add-on: a dark UV cabinet in the Rocks wing where the glowing pieces go
 
+- **#10 Lost language** (goochie, 2026-12-27) [open]
+  "u find pieces of ancient pottery or smth with glyphs on them and there's a meta progression minigame where u figure out the language and go back to certain spots to translate clues etc"
+  Already in the game: desert ruins, a jungle temple "nobody has the key to", glue for pots in the restoration office, the Archaeologist, an archive with letters that say where something is buried. Real tablets (Sumerian, Linear B) are only finds with a text.
+  - Add-on: an invented people who lived on all the islands, so the glyphs turn up everywhere and one sees them long before one can read them
+  - Add-on: word glyphs, about 40, not an alphabet; compound signs can be guessed (water + house = harbor)
+  - Add-on: the player writes own guesses into a notebook and they appear over every glyph in the world; a set of about four is confirmed only when all are right, so guessing one by one does not work
+  - Add-on: meaning comes from context: a glyph beside a painted fish, on a jar with grain in it, over a door, numbers on a tally
+  - Add-on: shards are glued together in the restoration office; the full pot shows the whole sentence
+  - Add-on: places to come back to: the temple door, ruins, the lighthouse foundation, the cave wall, a stone in the middle of town that everybody uses as a bench
+  - Add-on: translated clues lead to buried finds, by season, time of day or weather
+  - Add-on: early wrong guesses give funny but plausible readings
+  - Add-on: the last text explains what happened to them; the temple opens and its find goes on the big stand in the museum hall
+  - Add-on: Ollo the alien can read one single glyph, and is embarrassed about how he knows it
+  - Add-on: the Archaeologist gives hints, so nobody has to look anything up
+
 ## netscape-navigation (DoorWays 97)
 After-Life is one of its games (source files: src/quarter*.h). #3 to #8 are all about the desk screen.
 goochie on 2026-12-27, about #3 to #7: "yes add all the after-life ideas", so all their add-ons are liked too.
