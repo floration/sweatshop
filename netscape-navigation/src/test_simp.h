@@ -2,6 +2,15 @@
 // game with it: donating, selling, the paper, and the day on which they all leave.
 #pragma once
 
+#include "simp_icons.h"
+static void simpIcons() {                                   // the ideas for the icon, numbered: large, and as they would be on the desktop
+    const int CW = 256, CH = 204, W = CW * 4, H = CH * 3; std::vector<u32> px((size_t)W * H); Surf s = { px.data(), W, H, { 0, 0, W, H } }, *o = SF; SF = &s; fillB(0, 0, W, H, 0x008080);
+    for (int i = 0; i < SIMP_ICON_N; i++) {
+        Pen98 p; SIMP_ICONS[i].f(p); const int x = i % 4 * CW, y = i / 4 * CH; const str t = num(i + 1) + ".  " + SIMP_ICONS[i].name;
+        put98(p.out, 32, x + 12, y + 30, 5); put98(p.out, 32, x + 182, y + 62, 2); ut(x + 12, y + 10, t, 0xFFFFFF, true);
+    }
+    SF = o; writePng(L"test_results\\simp_icons.png", px.data(), W, H);
+}
 static void simpWords() {
     auto art = scPaintAll(ScTown()); while (!art->ok) Sleep(5); LOGT("SimpCity 2027: twelve portraits take %.0f ms, the title %.0f ms", art->ms, art->titleMs); const auto& F = ScArt::faces();
     { const int N = SC_FACE; std::vector<u32> b((size_t)N * 6 * N * 2); for (int i = 0; i < SC_GIRLS; i++) for (int y = 0; y < N; y++) std::copy_n(&F[i].big[(size_t)y * N], N, &b[(size_t)(i / 6 * N + y) * N * 6 + i % 6 * N]); writePng(L"test_results\\simp_faces.png", b.data(), N * 6, N * 2); for (int k = 0; k < 2; k++) { std::vector<u32> z((size_t)N * 6 * N * 4); for (int y = 0; y < N * 2; y++) for (int x = 0; x < N * 6; x++) z[(size_t)y * N * 6 + x] = b[(size_t)(k * N + y / 2) * N * 6 + x / 2]; writePng(k ? L"test_results\\simp_zoom2.png" : L"test_results\\simp_zoom1.png", z.data(), N * 6, N * 2); } bool same = true; for (auto& f : F) { int lit = 0; for (u32 c : f.big) lit += lumu(c) > .1f; same &= lit > N * N / 5; } check(same, "every streamer has a face"); }
@@ -25,7 +34,7 @@ static void simpYears() {                                    // somebody who giv
     check(launches >= 2 && first > 25 && first < 120 && reacts[SR_LEFT] == launches && !twice, "they leave one day, and come back"); check(scDate(0) == "Jan 1 2027" && scDate(59) == "Mar 1 2027" && scDate(365 + 59) == "Feb 29 2028", "the calendar");
 }
 static void simpTest() {
-    const int was = GS.res; const auto kept = GS.simp; GS.simp.clear(); GS.binny = 1; for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; simpWords(); simpYears();
+    const int was = GS.res; const auto kept = GS.simp; GS.simp.clear(); GS.binny = 1; for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; simpIcons(); simpWords(); simpYears();
     for (int r = NMODE - 1; r >= 0; r--) {
         GS.res = r; frames(4); playGame("simp"); frames(3); SimpWin* w = findW<SimpWin>(); check(w != nullptr, "SimpCity opens"); if (!w) return; while (!w->art->ok) Sleep(5); frames(20); check(w->page == SimpWin::TITLE, "the title"); check(w->x >= 0 && w->y >= 0 && w->x + w->w <= SW && w->y + w->h <= SH - BAR && SW == MODES[r].w, "it fits on the desktop"); if (r < NMODE - 1) { if (!r) shot("simp_640"); w->dead = true; frames(3); continue; }
         auto pic = [&](const char* s) { crop(s, w->at_.x, w->at_.y, SC_W, SC_H, 1); }; auto to = [&](int x, int y) { IN_.mx = w->at_.x + x; IN_.my = w->at_.y + y; }; auto click = [&](int x, int y) { to(x, y); IN_.press = IN_.down = true; frames(1); IN_.down = false; frames(2); };
