@@ -19,19 +19,29 @@ Ideas for several projects sit under "Several projects", new games under "New pr
   goochie's wishes it has to meet: more linear and directed with some choices; at least 1 puzzle of every character per playthrough; dating kept; different puzzles on later playthroughs, even with the same conversation picks; big branching conversation pools that stay fresh over several runs; keep the conversations and characters ("a+").
   Pitched next to it: a road trip over the 8 venues, and a guest list for the Gala.
   goochie, 2026-12-27, replaces the "every character per playthrough" wish: not every character is needed per run, and not all are available from the start, so the puzzle difficulty curves smoothly with some easy ones first. Doing specific things or story arcs unlocks more characters. All of them remember each other and you.
-  - Host (goochie wants one: charismatic, humorous, jolly, good showmanship, sometimes bitter and bitey, funnier if they don't fit the job at all). Claude's proposals, none picked yet:
+  - Host (goochie wants one: charismatic, humorous, jolly, good showmanship, sometimes bitter and bitey, funnier if they don't fit the job at all).
+    PICKED by goochie, 2026-12-27: "the host is an oldschool gameshow host like richard dawson or bob barker but theyre an animatronics machine like zotar the fortune teller and they bug out sometimes and throw sparks and read server messages and errors instead of the script but it's funny in the context and then they regain composure and everybody is oblivious to it"
+    - Add-on: the errors fit the moment by accident (a bad date gives "connection refused", a kiss "handshake complete"), so they are the punchline
+    - Add-on: the bitter side leaks out through the glitches; in composure he is all charm
+    - Add-on: sits in a glass booth from the waist up, so few moving parts: jaw, eyes, brows, one arm with a long thin microphone; mechanical lag and servo noise
+    - Add-on: results come out of his slot as printed fortune cards, which the player collects; some hint at the next puzzle
+    - Add-on: glitches are rare and never the same twice in a run, small ones (stuck word, eye drifts) between the big spark ones
+    - Add-on: story arc: the log lines add up to a secret over several runs; only the player ever notices
+    - Add-on: one character does notice, and nobody believes them
+    - Add-on: he remembers everyone because he keeps logs, and sometimes reads out the wrong person's file
+    Claude's earlier proposals, not picked, kept as possible guests or rivals (letters as in the chat):
     - A. Boomer, a planet-cracking warhead in a bow tie; his countdown runs the ad breaks
     - B. The Roswell alien, still open from the autopsy; bitter that his most famous footage is that one
-    - C. A slick little parasite wearing a washed-up human presenter ("the host has a host")
-    - D. A mayfly alien who lives one episode; next time it's their child, who inherits the grudges
-    - E. A devourer of worlds on a diet; only one eye and some teeth fit into the studio
-    - F. A funeral director who runs every elimination as a cheerful funeral
-    - G. A hive queen whose 40,000 children are the crew and the audience
-    - H. An invasion commander whose show was only the cover story, until the ratings came in
-    - I. A monk with a vow of silence, hosting with cue cards
-    - J. A divorced couple of a species that grows together for life
-    - K. A 900-year-old child star who is still a larva
-    - L. An unspeakable horror behind a curtain, very considerate about it
+    - C. A funeral director who runs every elimination as a cheerful funeral
+    - D. A devourer of worlds on a diet; only one eye and some teeth fit into the studio
+    - E. A monk with a vow of silence, hosting with cue cards
+    - F. An unspeakable horror behind a curtain, very considerate about it
+    - G. A parasite wearing a washed-up human presenter ("the host has a host")
+    - H. A 900-year-old child star who is still a larva
+    - I. A divorced couple of a species that grows together for life
+    - J. A mayfly alien who lives one episode; next time it's their child, who inherits the grudges
+    - K. A hive queen whose 40,000 children are the crew and the audience
+    - L. An invasion commander whose show was only the cover story, until the ratings came in
   - Add-on: unlocks come from the cast: a good date introduces a friend, a bad one sends an ex
   New suggestions from the memo channel, not part of the original pitch:
   - Add-on: episodes with a small group each, so the whole cast gets a card puzzle per season; the finale is the Gala
