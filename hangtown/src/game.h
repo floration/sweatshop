@@ -2,6 +2,7 @@
 #pragma once
 #include "audio.h"
 #include "models.h"
+#include "perks.h"
 
 // ------------------------------------------------------------------ upgrades. Cost grows by `grow` each level.
 enum Up { U_JUMP, U_RATE, U_DMG, U_MOVE, U_ROPE, U_WIRE, U_HP, U_PET, U_DASH, U_SPLIT, U_BOUNCE, U_THROW, U_COUNT };
@@ -28,11 +29,9 @@ static const UpDef UPS[U_COUNT] = {
     { "slingshot", "let go of a hooked enemy to hurl it", 1000, 2.3f, 3 },
 };
 
-// One weapon a run. The revolver is yours from the start; the others are yours for good the first time you clear a stage of the
-// campaign, with whatever weapon, and dying afterwards doesn't take them back.
+// One weapon a run. The revolver is yours from the start, the others hang in the tree (perks.h).
 enum Weapon { W_REVOLVER, W_RIFLE, W_SHIELD, W_MISSILE, W_SHOTGUN, W_COUNT };
-static const int UNLOCK_AT[W_COUNT] = { 0, 1, 2, 3, 5 }, ENDLESS_AT = 4; // how many stages you have to clear
-static const int SECRET_PURSE = 1500; // every run starts with this much for each secret boss you have beaten
+static const int WPERK[W_COUNT] = { -1, P_RIFLE, P_SHIELD, P_MISSILE, P_SHOTGUN };
 static const char* WNAME[W_COUNT] = { "revolver", "rifle", "shield", "missiles", "shotgun" };
 // Ordinary enemies come in the order the levels introduce them. Each has a boss version that ends its level; the bell's is the keeper.
 enum EType {
@@ -305,9 +304,19 @@ struct Game {
     float chainT, trickT, lastKillT, slowT;                                 // slowT: the slow moment after a boss falls
     long long chainPts, trickPts;
     int trickBy[T_COUNT];
+    int perk[P_COUNT];             // the tree as it was when this run began. all zero: a run that starts everybody level
+    int amber, amberNew, bossSeen; // amber: found this run. amberNew: not written down yet. bossSeen: who has ever paid you
+    u32 paid;                      // what has already paid in this campaign, so that going back to a gate can't make it pay twice
+    int gift;                      // the upgrade the last gate gave you, or -1
+    float spiteAt;
 
     Game() {
         au = 0;
+        memset(perk, 0, sizeof perk);
+        amber = amberNew = bossSeen = 0;
+        paid = 0;
+        gift = -1;
+        spiteAt = -9;
         memset((void*)&p, 0, sizeof p);
         memset(up, 0, sizeof up);
         score = purse = spent = 0;
@@ -356,7 +365,7 @@ struct Game {
         int n = up[u], m = UPS[u].max;
         return n <= m ? (float)n : m + 1.5f * logf(1 + (n - m) / 1.5f);
     }
-    float maxHp() const { return 100.0f + 25 * up[U_HP]; }
+    float maxHp() const { return 100.0f + 25 * up[U_HP] + 10 * perk[P_SKIN]; }
     int magSize() const {
         return p.weapon == W_REVOLVER ? 6 + up[U_RATE] / 2 : p.weapon == W_SHOTGUN ? 5 + up[U_RATE] / 2 : 30 + 5 * up[U_RATE];
     }
@@ -400,7 +409,7 @@ struct Game {
     bool uncapped() const { return run == RUN_ENDLESS; }
     static bool isBoss(int t) { return EDEF[t].boss; }
     float mult() const { return 1 + floorf(flow * 4) / 4; }
-    int cost(int u) const { return costAt(u, up[u]); }
+    int cost(int u) const { return (int)(costAt(u, up[u]) * (1 - .08 * perk[P_HAGGLE]) / 10 + .5) * 10; }
     static int costAt(int u, int n) {
         int m = UPS[u].max;
         double c = UPS[u].cost * pow((double)UPS[u].grow, tmin(n, m)) * pow(1.18, tmax(0, n - m));
@@ -458,7 +467,16 @@ struct Game {
         chainBest = tricks = wrapsMade = unwraps = 0;
         trickPts = 0;
         memset(trickBy, 0, sizeof trickBy);
-        p.hp = 100;
+        up[U_JUMP] = perk[P_JUMP];
+        up[U_DASH] = perk[P_DASH];
+        up[U_WIRE] = perk[P_WIRE];
+        up[U_PET] = perk[P_PET];
+        if (run != RUN_PRACTICE) purse += PURSE_PERK * perk[P_PURSE];
+        amber = amberNew = 0;
+        paid = 0;
+        gift = -1;
+        spiteAt = -9;
+        p.hp = maxHp();
         p.weapon = weapon;
         runSeed = seed;
         startLevel = from;
@@ -537,7 +555,14 @@ struct Game {
         bonus = level == SECRET ? 25000LL : 1000LL * (level + 1);
         score += bonus;
         purse += bonus;
-        p.hp = tmin(maxHp(), p.hp + maxHp() * .5f);
+        gift = -1;
+        if (perk[P_GIFT] && run == RUN_CAMPAIGN && level < LEVELS) { // parting gift: one level of something you haven't filled up
+            int can[U_COUNT], n = 0;
+            for (int u = 0; u < U_COUNT; u++)
+                if (!maxed(u)) can[n++] = u;
+            if (n) up[gift = can[rnd32(g_rng) % n]]++;
+        }
+        p.hp = perk[P_PATCH] ? maxHp() : tmin(maxHp(), p.hp + maxHp() * .5f);
         ui(S_LEVEL, .5f, 1.3f);
         LOG("%.0fs clears level %d in %.0fs, threat %d, hp %.0f, score %lld", now, level + 1, levelT, threat, p.hp, score);
     }
@@ -623,6 +648,51 @@ struct Game {
         snd(S_BOOM, at, .9f * s, 26, rnd(.85f, 1.15f) / sqrtf(s));
     }
 
+    // ------------------------------------------------------------------ amber: what bosses leave behind for the tree
+    void addAmber(int n) {
+        amber += n;
+        amberNew += n;
+        pop(V(1, .60f, .12f), 1, "+%d amber", n);
+        ui(S_BUY, .5f, .8f);
+        LOG("%.0fs +%d amber, %d this run", now, n, amber);
+    }
+    bool payOnce(int bit) { // campaigns can be carried on from a gate, so everything in them pays once a run
+        if (run != RUN_CAMPAIGN) return true;
+        if (paid >> bit & 1) return false;
+        paid |= 1u << bit;
+        return true;
+    }
+    void bossPays(int t) {
+        if (run == RUN_PRACTICE) return;
+        bool main = level < LEVELS && t == E_MOTHER + level, secretOne = level == SECRET;
+        if (!payOnce(secretOne ? 24 : main ? level : 8 + level % 8)) return;
+        if (!main && !secretOne) {
+            addAmber(1);
+            return;
+        }
+        bool first = !(bossSeen >> (t - E_MOTHER) & 1);
+        bossSeen |= 1 << (t - E_MOTHER);
+        addAmber(secretOne ? (first ? SECRET_FIRST : SECRET_AMBER) : bossAmber(level) * (first ? 2 : 1) + perk[P_TOLL]);
+    }
+    void scavenge() { // kills in the air reload a little; the shield gets its lunge back
+        if (p.weapon == W_SHIELD)
+            p.lungeCd = 0;
+        else if (p.weapon == W_MISSILE)
+            p.missiles = tmin(rack(), p.missiles + 1);
+        else
+            p.ammo = tmin(magSize(), p.ammo + (p.weapon == W_RIFLE ? 4 : 1));
+    }
+    void spite() {
+        if (now - spiteAt < .6f) return;
+        spiteAt = now;
+        Glow g = { mid(), 0, .22f, 7, V(1.2f, .35f, .25f) };
+        glows.push_back(g);
+        for (size_t q = 0; q < en.size(); q++)
+            if (!en[q].dead && en[q].type != E_MINE && en[q].type != E_CAR &&
+                len(delta(center(en[q]), mid())) < 12 + EDEF[en[q].type].rad)
+                damage(q, dmg() * 4, en[q].pos, V(0, 0, 0));
+    }
+
     // ------------------------------------------------------------------ hurting things
     bool covered(vec3 from) const {
         return p.weapon == W_SHIELD && p.breakT <= 0 && dot(norm(delta(from, eye())), look()) > .35f;
@@ -663,12 +733,15 @@ struct Game {
             snprintf(deathBy, sizeof deathBy, "%s", by);
             ui(S_DEAD, .8f);
             LOG("dead at %.0fs by %s: score %lld, threat %d, kills %d", now, by, score, threat, kills);
-        }
+        } else if (perk[P_SPITE] && d > 2)
+            spite();
     }
     void damage(size_t i, float d, vec3 at, vec3 dir) {
         Enemy& e = en[i];
         if (e.dead || e.warp > .35f) return;
         d *= weakness(e);
+        if (perk[P_CORNER] && p.hp < maxHp() / 3) d *= 1.4f;
+        if (perk[P_HUNTER] && isBoss(e.type)) d *= 1.2f;
         if (e.shield && e.type != E_MINE) {
             d *= e.type == E_KING ? .3f : .15f;
             spark(at, -dir, 5, V(.4f, .8f, 1), 7);
@@ -704,6 +777,7 @@ struct Game {
         killMark = 1;
         bool air = !p.ground;
         if (air) flow = tmin(5.0f, flow + .12f + (p.hooked ? .06f : 0));
+        if (air && perk[P_SCAV]) scavenge();
         if (!e.revived && (!e.minion || isBoss(e.type))) {
             if (now - lastKillT < .6f)
                 trick(T_MULTI);
@@ -715,7 +789,7 @@ struct Game {
                             (e.revived        ? 0
                              : isBoss(e.type) ? 1
                                               : stallPay()) *
-                            mult() * ePay() / 10 +
+                            (ev && perk[P_STORM] ? 1.5f : 1) * mult() * ePay() / 10 +
                         .5f) *
                   10;
         score += pts;
@@ -734,6 +808,9 @@ struct Game {
             p.shake = 1;
             slowT = 1.6f;
             LOG("%.0fs %s down", now, k.name);
+            bool twin = false; // the twins pay once, when neither is left
+            for (size_t q = 0; q < en.size(); q++) twin = twin || (e.type == E_TWIN && !en[q].dead && en[q].type == E_TWIN);
+            if (!twin) bossPays(e.type);
             int others = 0;
             for (size_t q = 0; q < en.size(); q++) others += !en[q].dead && isBoss(en[q].type);
             if (run != RUN_ENDLESS && !others)
@@ -1624,7 +1701,10 @@ struct Game {
                 p.step = 0;
                 ui(S_STEP, .16f, rnd(.85f, 1.15f));
             }
-            flow = 0;
+            if (!perk[P_LAND])
+                flow = 0;
+            else
+                flow = was ? tmax(0.0f, flow - dt * 1.5f) : flow * .8f;
             endChain();
         } else {
             p.groundT = 0;
@@ -1638,10 +1718,10 @@ struct Game {
             dust(p.pos, V(0, 1, 0), 24, V(1, .92f, .84f), 1.6f);
             p.pos.y = FALL_Y;
             letGo(false);
-            p.vel = V(p.vel.x * .35f, 58, p.vel.z * .35f);
+            p.vel = V(p.vel.x * .35f, perk[P_DRAFT] ? 66.0f : 58.0f, p.vel.z * .35f);
             p.jumps = 0;
             ui(S_FALL, .8f);
-            hurt(22, p.pos - V(0, 10, 0), "the sky");
+            hurt(perk[P_DRAFT] ? 11.0f : 22.0f, p.pos - V(0, 10, 0), "the sky");
             p.invuln = .8f;
         } // the updraft throws you back, for a price
         dist += len(p.vel) * dt;
@@ -3197,6 +3277,7 @@ struct Game {
             int t = find(thief);
             if (t < 0) {
                 reward(600, "got it back");
+                if (perk[P_THIEF] && run != RUN_PRACTICE && payOnce(16 + level)) addAmber(1);
                 return true;
             }
             if (actT < a.secs) return false;
@@ -3419,7 +3500,7 @@ struct Game {
             o.p += o.v * dt;
             bool got = L < 1.5f && !dead;
             if (got) {
-                p.hp = tmin(maxHp(), p.hp + o.hp);
+                p.hp = tmin(maxHp(), p.hp + o.hp * (perk[P_SWEET] ? 1.5f : 1));
                 ui(S_ORB, .22f);
             }
             if (got || o.age > 12) {

@@ -65,13 +65,28 @@ Bosses are armoured outside their open moments, aim at where you're going (circl
 rings only hurt near their own plane: go over or under. Their health keeps up with your damage, fire rate and burst rounds.
 Touch the ground and your multiplier is x1. Your score gets the multiplier; your spending money doesn't.
 
-WEAPONS AND WHAT THEY UNLOCK
-You start with the revolver. Clear stage 1 of a campaign, with anything, and the rifle is yours for good, even if you die
-a minute later. Stage 2 gives the shield, stage 3 the missiles, stage 5 the shotgun. Stage 4 opens endless.
-Clearing a level in a campaign lets you practise it with that weapon.
+THE TREE
+Bosses drop amber. Amber buys what hangs in the tree, and what you buy there is yours for good, even if you die a second later.
+You start with the revolver; the other four weapons and endless hang there too. A thing can be bought once what it hangs from is.
+  arms   rifle 2, shield 2, missiles 3, shotgun 4, endless 3, scavenger 3 (air kills reload), giant killer 6 (bosses +20%)
+  rope   spring heels 2 (start with an air jump), first dash 4, hot rope 6 (live wire), old friend 8 (a sidekick),
+         soft landing 4 (the ground takes your flow slowly), updraft 3 (the clouds cost half, throw you higher)
+  body   thick skin 1/2/3 (+10 health each), patched up 4 (gates heal you), cornered 5 (nearly dead, +40% damage),
+         sweet tooth 3 (better health pickups), spite 4 (hurt them back)
+  city   savings 1/2/3 (+800 to start with each), haggler 3/5 (upgrades 8% cheaper each), parting gift 6 (free upgrade at gates),
+         storm chaser 3 (kills pay more during events), thief's cut 3 (thieves drop amber), toll 6 (stage bosses drop one more)
+A stage's boss drops 1 amber in stages 1 to 4 and 2 in stages 5 to 8, twice that the first time you ever beat it. The second boss
+in stages 7 and 8 and every boss in endless drop 1. Secret bosses drop 10 the first time, 3 after. Everything together costs 104.
+Amber is saved the moment it drops. Practice pays none. Today's city is the same for everyone, so only your weapons count there.
+Saves from before the tree keep their weapons and endless, and get amber for the bosses already beaten.
+
+SECRET BOSSES AND PRACTICE
+Clearing a level in a campaign lets you practice it with that weapon.
 Beat the whole campaign with the revolver, rifle, shield or missiles and something under the root wakes up: a secret boss
-for each. Beat it and every run after that (not today's city, not practice) starts with 1500 more to spend. Once found,
-it can be fought again with "hollow" on the weapon screen.
+for each. Once found, it can be fought again with "hollow" on the weapon screen.
+
+MENUS
+Mouse, or arrows / wasd and enter, on every screen. esc goes back. Throwing away a run asks twice.
 
 ENDLESS
 One map. Pick a weapon. It starts with gnats. Every second threat level a boss comes, and once it's down the next
@@ -117,11 +132,12 @@ SOURCE
 land.h world growth and collision   dress.h street furniture, balconies, roofs, plants (how much of each: DRESS, per theme)
 models.h building tools and bosses   models_world.h scenery   models_enemy.h enemies   models_gear.h weapons, arm and hook
 game.h rope, combat, upgrades   audio.h sound   jungle.h music   leads.h lead instruments
-scene.h drawing   render.h Vulkan   main.cpp window, menus, HUD, tests
+scene.h drawing   render.h Vulkan   main.cpp window, HUD, saves, tests   menus.h every menu   icons.h their icons
+perks.h the tree: PERKS (names, prices, what hangs from what) and how much amber bosses drop
 Numbers worth tweaking are at the top of game.h: UPS (upgrades), EDEF (enemies and bosses), STAGES (what each stage is made
-of, act by act), UNLOCK_AT (which stage gives which weapon), PURSE_K (how fast money comes in) and LV (levels).
+of, act by act), PURSE_K (how fast money comes in) and LV (levels).
 hangtown.exe --play --level 3 --act 2 starts at an act, --event 1 to 4 starts an event, --kit gives some of every upgrade.
-Boss behaviour is in bossBrain() in game.h. Unlocks are cleared() in main.cpp.
+Boss behaviour is in bossBrain() in game.h. Buying from the tree is buyPerk() in menus.h.
 THEMES in land.h shapes the districts, styleOf in jungle.h the music.
 hangtown.exe --hidden --tour takes 57 pictures of places and models into test_results (the folder has to exist) without
 showing a window. --hidden works with --auto too: nothing on screen, no keys taken.
