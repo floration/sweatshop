@@ -37,7 +37,14 @@ CONTROLS
   F                   set the chopping block or the splitter down where you look
   Splitter            look at the round on it and hold the left button: the ram pushes it onto the wedge
   Hold R              sharpen (move the mouse too), or fill the chainsaw's tank, which costs money
-Left-handed swing, mouse speed, sound, the wood view and the graphics are in the settings. Graphics goes from low to
+
+EASY MODE (Esc, Settings, Easy mode)
+Hold the left button and the work goes on by itself: the axe swings, rocks loose when it sticks and picks good places for
+its cuts, the saw goes to and fro, and holding R sharpens. The mouse is free to look about. On the ground, look along the
+trunk and it goes from limb to limb. Blows are no stronger than good ones by hand, and breath and dull edges still count.
+You still choose the tree and the side, and walk round when it tells you to. Off to begin with; saved with the game.
+
+Left-handed swing, easy mode, mouse speed, sound, the wood view and the graphics are in the settings. Graphics goes from low to
 ultra and changes at once, without a restart: size of the 3D picture (words stay sharp), smooth edges, shadows, sun
 shafts, how far grass and bushes reach and how far trees keep their detail. High is the look the game was made in; on
 a PC without a graphics card of its own it starts on low. The game saves next to the exe, half-cut
