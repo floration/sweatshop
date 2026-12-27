@@ -210,6 +210,25 @@ Unknown finds are lumps that turn up now and then while digging and mining.
 "Look at all 11 wings" on the title screen has all the rooms open, on a clear
 evening, to try them without playing up to them.
 
+THE VISITOR
+Once three pictures of the sky hang in the observatory, something green shows up
+in the telescope on clear nights. It hangs still for half a minute and then jumps
+somewhere else, so be quick. Take its picture, leave the museum, and a flying
+saucer lands on the green in the north of town. Ollo gets out. He is on vacation,
+and he stays.
+He turns your best tools into better ones. For each he wants five finds of one
+kind, and then he needs four hours, one tool at a time. No money.
+  Pull Net          five plants     bugs come to it from six meters away
+  Calling Rod       five bugs       fish come from far and hold on for longer
+  Twin Shovel       five rocks      two finds from one dig on a cross
+  Humming Pickaxe   five fossils    any rock opens with one hit
+  Noon Camera       five artifacts  every photo counts as taken in the right light
+  Seeing Detector   five from       a light stands over everything that is buried
+                    the sea
+  Hover Disc        five oddities   faster than the bicycle, also through mud
+With the first of them you may also use the beam of his saucer. It takes you
+straight to any place you have been to, except the caves, and back.
+
 PEOPLE WHO KNOW THINGS
 You never have to talk to anybody, but it pays off. Each of them buys things from
 their own field for 25% more than the stall, restores them, and tells you where
@@ -304,6 +323,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               neighbors.inc has the people who move into town, when they do, and
               the way into the cave, favors.inc what is shut and who opens it;
               villagetests.h checks all of it
+              alien.inc has the saucer, Ollo, his tools and the beam
+              (tools\alien.py the models), alientests.h checks them
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,
@@ -339,7 +360,8 @@ those of the places, vehicles and animals, with "halls" only those of the wings,
 with "fx" only those of swaying plants, water and shiny things. With "walk"
 only those of walking and the tools, with "skip" only those of stone skipping,
 with "town" only those of the first island, with "swamp" only those of the swamp,
-with "village" only those of the cave, the city and the growing village.
+with "village" only those of the cave, the city and the growing village, with
+"alien" only those of the saucer, Ollo and his tools.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and

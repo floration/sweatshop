@@ -3,7 +3,7 @@
 #include "items.h"
 #include "pack.h"
 
-enum Ride { RIDE_BIKE, RIDE_TRUCK, RIDE_MOTOR, RIDE_DIVE, RIDE_PLANE, RIDES, RIDE_PUNT = RIDES /* the swamp boat: free, always there, goes only to the swamp and back */ };      // the order of the wares from W_BIKE on
+enum Ride { RIDE_BIKE, RIDE_TRUCK, RIDE_MOTOR, RIDE_DIVE, RIDE_PLANE, RIDES, RIDE_PUNT = RIDES /* the swamp boat: free, always there, goes only to the swamp and back */, RIDE_UFO /* the beam of the saucer, see alien.inc */ };     // the order of the wares from W_BIKE on
 static const int RIDE_ICON[RIDES] = { IC_BIKE, IC_TRUCK, IC_MOTOR, IC_HELMET, IC_PLANE };
 static const char* RIDE_NAME[RIDES] = { "bicycle", "truck", "motorboat", "diving gear", "seaplane" };
 enum { BY_TRUCK = 1 << RIDE_TRUCK, BY_MOTOR = 1 << RIDE_MOTOR, BY_PLANE = 1 << RIDE_PLANE };

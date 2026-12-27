@@ -152,8 +152,8 @@ static inline int wingOf(int i) {
 static const int SAMPLE[WINGS] = { MORPHO, KOI, ANTLER, SUNFLOWER, AMMONITE, AMETHYST, MASK, WATCH, PAINTING, MICROSCOPE, POTATO };
 
 enum Tool { T_HAND, T_NET, T_ROD, T_SHOVEL, T_PICK, T_CAM, T_DET, T_DART, TOOLS };
-enum { IC0 = 4000, IC_TOOL = IC0, IC_HAND = IC_TOOL + 12, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER, IC_TRUCK, IC_BIKE, IC_MOTOR, IC_HELMET, IC_PLANE, IC_MAP, IC_PAW, IC_WRENCH };
-static inline int toolIcon(int t, int level) { return t == 0 ? IC_HAND : t == T_DET ? IC_TOOL + 10 : t == T_DART ? IC_TOOL + 11 : IC_TOOL + (t - 1) * 2 + (level > 1); }      // the icon sheet: the first 92 finds, then (counted from IC0 on) net, wide net, rod, strong rod, shovel..., then these
+enum { IC0 = 4000, IC_TOOL = IC0, IC_HAND = IC_TOOL + 12, IC_COIN, IC_BOAT, IC_MUSEUM, IC_APPLE, IC_BRUSH, IC_STAR, IC_CHISEL, IC_GLUE, IC_POLISH, IC_SCOPE, IC_LAB, IC_LETTER, IC_TRUCK, IC_BIKE, IC_MOTOR, IC_HELMET, IC_PLANE, IC_MAP, IC_PAW, IC_WRENCH, IC_ANET /* what the visitor makes, see alien.inc */, IC_AROD, IC_ASHOVEL, IC_APICK, IC_ACAM, IC_ADET, IC_HOVER, IC_UFO, IC_OLLO };
+static inline int toolIcon(int t, int level) { return t == 0 ? IC_HAND : t == T_DET ? (level > 1 ? (int)IC_ADET : IC_TOOL + 10) : t != T_DART && level > 2 ? IC_ANET + t - 1 : t == T_DART ? IC_TOOL + 11 : IC_TOOL + (t - 1) * 2 + (level > 1); }      // the icon sheet: the first 92 finds, then (counted from IC0 on) net, wide net, rod, strong rod, shovel..., then these
 struct Ware { const char *name, *line; int price, tool, level, icon; };      // tool -1: the boat, -2: the brushes for the workbench
 static const Ware WARE[] = {
     { "Net", "For anything with wings.", 40, T_NET, 1, IC_TOOL }, { "Shovel", "Dig where the ground is crossed.", 60, T_SHOVEL, 1, IC_TOOL + 4 }, { "Fishing Rod", "Cast near a shadow and wait for the real bite.", 100, T_ROD, 1, IC_TOOL + 2 }, { "Pickaxe", "Breaks the rocks in the cave behind the quarry.", 150, T_PICK, 1, IC_TOOL + 6 },
@@ -166,7 +166,7 @@ static const Ware WARE[] = {
 };
 enum { W_BOAT = 11, W_DETECTOR, W_DART, W_BIKE, W_TRUCK, W_MOTOR, W_DIVE, W_PLANE }; static const int WARES = sizeof WARE / sizeof WARE[0], WARE_PAGE = 12;      // the shop shows twelve at a time
 static inline int rideOf(int w) { return w >= W_BIKE ? w - W_BIKE : -1; }      // bicycle, truck, motorboat, diving gear, plane: 0 to 4, the order of enum Ride in places.inc
-static const char* TOOL_MODEL[TOOLS][2] = { { "", "" }, { "h_net", "h_net2" }, { "h_rod", "h_rod2" }, { "h_shovel", "h_shovel2" }, { "h_pick", "h_pick2" }, { "h_cam", "h_cam2" }, { "h_det", "h_det" }, { "h_dart", "h_dart" } };
+static const char* TOOL_MODEL[TOOLS][3] = { { "", "", "" }, { "h_net", "h_net2", "h_anet" }, { "h_rod", "h_rod2", "h_arod" }, { "h_shovel", "h_shovel2", "h_ashovel" }, { "h_pick", "h_pick2", "h_apick" }, { "h_cam", "h_cam2", "h_acam" }, { "h_det", "h_adet", "h_adet" }, { "h_dart", "h_dart", "h_dart" } };
 
 // How good a piece is: as found, cleaned at the workbench, restored by somebody who knows how. Better ones sell for more and count for more.
 // Perfect is only for work done by hand in the office or the lab without a mistake: it sells for more, but in the museum it counts like restored.

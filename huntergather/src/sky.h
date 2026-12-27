@@ -4,13 +4,14 @@
 #include "base.h"
 
 // the order is the one of heaven() in shaders\heavens.glsl
-enum { Q_MOON, Q_VENUS, Q_MARS, Q_JUPITER, Q_SATURN, Q_COMET, Q_PLEIADES, Q_ORION, Q_HORSE, Q_CRAB, Q_ANDROMEDA, Q_WHIRLPOOL, Q_RING, Q_HERCULES, Q_LAGOON, Q_GREAT, THINGS };
+enum { Q_MOON, Q_VENUS, Q_MARS, Q_JUPITER, Q_SATURN, Q_COMET, Q_PLEIADES, Q_ORION, Q_HORSE, Q_CRAB, Q_ANDROMEDA, Q_WHIRLPOOL, Q_RING, Q_HERCULES, Q_LAGOON, Q_GREAT, THINGS, Q_UFO = THINGS /* not in the log: it is only there until somebody takes its picture, see alien.inc */, SKY_ALL };
 struct Thing { const char *name, *line; float ra, dec, r; bool big; };      // ra in hours, dec and radius in degrees (planets are far bigger than real ones). big: too faint for the small telescope
-static const Thing THING[THINGS] = {
+static const Thing THING[SKY_ALL] = {
     { "Moon", "Everybody has seen it. Few people have seen it twice as big as a dinner table.", 0, 0, 0.90f, false }, { "Venus", "The brightest one. It has phases like the moon, and terrible weather.", 0, 0, 0.32f, false }, { "Mars", "Rusty, with ice on both ends.", 0, 0, 0.32f, false }, { "Jupiter", "The red spot is a storm that has been going on for longer than this museum.", 0, 0, 0.42f, false },
     { "Saturn", "Yes, the ring is really there. Everybody checks the lens the first time.", 0, 0, 0.42f, false }, { "Small Comet", "A dirty snowball on its way past. It moves a little every night.", 0, 0, 0.90f, false }, { "Pleiades", "Seven sisters. Most people count six, and then start arguing.", 3.79f, 24.1f, 1.0f, false }, { "Orion Nebula", "The fuzzy star in Orion's sword is a cloud where new suns are made.", 5.59f, -5.4f, 0.80f, false },
     { "Horsehead Nebula", "Dust, standing in front of a red curtain. Right below Orion's belt.", 5.683f, -2.46f, 0.42f, true }, { "Crab Nebula", "A star blew up here in 1054. People could see it at noon.", 5.575f, 22.0f, 0.22f, true }, { "Andromeda Galaxy", "The furthest thing one can see without a telescope. It is coming closer, but there is time.", 0.712f, 41.3f, 1.30f, false }, { "Whirlpool Galaxy", "A big spiral, pulling at a small one. Under the handle of the Dipper.", 13.5f, 47.2f, 0.21f, true },
     { "Ring Nebula", "The last breath of an old star. Look between the two lower stars of Lyra.", 18.893f, 33.0f, 0.17f, true }, { "Hercules Cluster", "Three hundred thousand old suns in a ball.", 16.695f, 36.5f, 0.32f, false }, { "Lagoon Nebula", "Above the spout of the Teapot. Only in summer, and never high.", 18.06f, -24.4f, 0.70f, false }, { "Great Comet", "One night in every season. Then it is gone.", 0, 0, 5.0f, false },
+    { "Something green", "It was looking back.", 0, 0, 0.85f, false },
 };
 // a constellation: its stars (ra, dec, brightness: small is bright, 9 is a star that belongs to a neighbor), and which ones are joined by a line
 struct Constellation { const char* name; int n; float s[12][3]; const char* links; };

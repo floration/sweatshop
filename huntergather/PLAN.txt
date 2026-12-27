@@ -71,6 +71,8 @@ RULES THAT DO NOT CHANGE
     for a few finds: Bram the cave, Rocco the lava tubes, Odette the third flea
     market table, and five things with something old inside. Nobody moves into
     town before that
+[x] A flying saucer to find with the telescope. Its pilot Ollo lands, lives on
+    the green, and turns the good tools into alien ones for finds
 
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos

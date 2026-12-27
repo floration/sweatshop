@@ -20,10 +20,10 @@ W.d_clay = d_clay; W.d_boards = d_boards
 C.update({k: hexc(v) for k, v in dict(inwall='e9e2cf', inwall2='6f9a94', floor='c08a58', carpet='b23a34', shirt='5b8fc4', shirt2='d98a9c', skirt='4f6f9a', apron='f4ead2', tan='c98d64', dskin='8a5a3c', blond='d9a84a', gray='8f8c88', capg='4c9a6a', palm='6aa83a', trunk='a9825c', awn='d9483a', awnw='fbf4e6', brass='d9b04a', slot='2c2a2e', ropec='d8c49a', board='a8794c', petalb='7f8fe8', dirt2='6a4a2e', fishy='1d5570', stem='6cb83a', stem2='8bd04a', typha='7d4a26').items()}); I.kind('typha', 'soft', .5, 'box', .05)
 I.kind('star star2 clay clay2 clay3', 'clay', .7, 'box', .12); I.kind('inwall', 'plaster', 3.2, 'box', 0); I.kind('inwall2', 'wood', 1.4, 'box', .15); I.kind('stem stem2', 'soft', .5, 'box', 0); I.kind('floor', 'boards', 2.6, 'box', .25); I.kind('carpet shirt shirt2 skirt apron awn awnw capg', 'cloth', 1.1, 'box', 0); I.kind('tan dskin', 'soft', .8, 'box', .1); I.kind('blond gray hair', 'bark', .45, 'box', .1); I.kind('palm', 'leaf', 1., 'box', 0); I.kind('trunk', 'bark', .8, 'uv', 0); I.kind('brass', 'soft', .4, 'box', .85); I.kind('board ropec', 'planks', 1.05, 'uv', 0); I.kind('petalb pink', 'soft', .5, 'box', 0); I.kind('dirt2', 'rock', .8, 'box', 0)
 I2.add()
-import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd, island as Is
+import kinds as K, halls as Ha, gallery as Ga, ships as Se, palms as Pa, hands as Hd, island as Is, alien as Al
 W.KEYS = list(C)
 import palette as Pal
-Pal.ready(); W.TINT = lambda n, a: a if n in ('gem', 'glass', 'plaster') else Pal.neutral(a)
+Pal.PICK.update(Al.PICK); Pal.ready(); W.TINT = lambda n, a: a if n in ('gem', 'glass', 'plaster') else Pal.neutral(a)
 if 'pal' in sys.argv: Pal.table(os.path.join(ROOT, 'test_results', 'palette.png')); bpy.ops.wm.quit_blender(); os._exit(0)
 if 'kinds' in sys.argv: import kindshot; kindshot.main(); bpy.ops.wm.quit_blender(); os._exit(0)
 W.material = lambda k: None
@@ -121,7 +121,7 @@ def model(name, fn, cards=False, ground=True, stand=False, ao=2.0, scale=1., bod
     n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]; pn = np.round(np.concatenate([p * 512, n * 16], 1)).astype(int); _, fi, ii = np.unique(pn, axis=0, return_index=True, return_inverse=True); o = occl(tree, p[fi], n[fi], ao, 24)[ii.ravel()] if ao and not body else np.ones(len(p))
     if body: _, pi_ = np.unique(np.round(p * 4096).astype(int), axis=0, return_inverse=True); pi_ = pi_.ravel(); o = occl_clean(tree, p[fi], n[fi], ao, pi_[fi], pi_[idx.reshape(-1, 3)])[pi_]
     face = body and name.endswith('_head')      # heads take no shadow from their own hat (world.frag, by the normal's w), and hats, eyes and noses darken the skin only a little: on a face both look like dirt
-    if face: sk = np.min([np.abs(c - np.array(C[k][:3])).sum(1) for k in ('skin', 'tan', 'dskin')], axis=0) < 4e-3; print('PACK   %s: %d corners of skin, the darkest %.2f' % (name, sk.sum(), o[sk].min() if sk.any() else 1)); o = np.where(sk, 1 - (1 - np.clip(o, 0, 1)) * .3, o)
+    if face: sk = np.min([np.abs(c - np.array(C[k][:3])).sum(1) for k in ('skin', 'tan', 'dskin', 'alskin')], axis=0) < 4e-3; print('PACK   %s: %d corners of skin, the darkest %.2f' % (name, sk.sum(), o[sk].min() if sk.any() else 1)); o = np.where(sk, 1 - (1 - np.clip(o, 0, 1)) * .3, o)
     v = np.zeros(len(p), dtype=[('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<f4', 2), ('c', 'u1', 4), ('m', 'u1', 4)]); g = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); v['p'] = g; v['n'][:, :3] = np.round(np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1) * 127); v['n'][:, 3] = 127 if face else 0; v['uv'] = uvv; pc = c if hasattr(fn, 'paint') else c.copy(); own = ~is_mask(c) if name.startswith('f_') else np.ones(len(c), bool)
     if not hasattr(fn, 'paint') and own.any(): pc[own] = Pal.of(c[own], name)      # the palms are painted with the palette already
     v['c'][:, :3] = np.round(enc(pc) * 255); v['c'][:, 3] = np.where(is_mask(c), 0, 255) if name.startswith('f_') else 255;v['m'][:, :3] = m; v['m'][:, 3] = np.round(np.clip(o, 0, 1) * 255)
@@ -322,7 +322,9 @@ def counterdesk(): box((0, 0, .5), (2.2, .7, 1.0), C['wood']); box((0, 0, 1.03),
 
 # ------------------------------------------------------------------ people: every part hangs from its joint. They look to -y; their right hand is at -x
 def person(pre, coat, pants, boot, skin, hair, hat, extra):
+    alien = extra == 'tourist'      # the visitor, tools\alien.py
     def head():
+        if alien: Al.head(); return
         ball((0, .06, .25), (.275, .24, .25), C[hair], 26); ball((0, 0, .23), (.26, .25, .25), C[skin], 30); ball((0, -.258, .18), (.035, .035, .032), C[skin], 12); tube([(0, 0, -.08), (0, 0, .06)], .09, C[skin], 14)
         for s in (-1, 1): ball((s * .095, -.238, .235), (.026, .018, .04), C['black'], 12); ball((s * .25, .0, .2), (.04, .05, .06), C[skin], 12)
         if hat == 'straw':
@@ -384,6 +386,7 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
             tube(curve(P, 4), [(.016 + (.010 - .016) * min(1, u * 2), .020 + .026 * min(1, u * 1.6)) for u in np.linspace(0, 1, len(curve(P, 4)))], C[c], 16, up=(1, 0, 0))
     def torso():
         lathe([(.27, .5), (.3, .56), (.25, .8), (.23, .98), (.21, 1.12), (.1, 1.2)], C[coat], 26); ball((0, 0, .54), (.255, .21, .10), C[pants], 20)
+        if alien: Al.torso()
         if extra == 'curator':
             lathe([(.262, .76), (.268, .8), (.258, .84)], C['bag'], 26); box((0, -.262, .8), (.09, .03, .09), C['gold']); lathe([(.13, 1.13), (.175, 1.17), (.17, 1.23), (.11, 1.26)], C['scarf'], 20)
             for z in (.92, 1.02): ball((0, -.225, z), .022, C['boot'], 10)
@@ -418,8 +421,9 @@ def person(pre, coat, pants, boot, skin, hair, hat, extra):
         fore(); Hd.put('relaxed', skin)
     def shade(p):  # the hole fades into darkness, and the wrist with it
         r = np.hypot(p[:, 0], p[:, 1]); q = np.clip((p[:, 2] + .190) / .046, 0, 1); q = q * q * (3 - 2 * q); return np.where((r < .0712) & (p[:, 2] < -.1335) | (r < .055) & (p[:, 2] < -.10), 1 - .97 * q, 1.)
-    farmR.shade = farmL.shade = shade
-    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', shin), ('foot', foot), ('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5, body=True)
+    if alien: fore = Al.fore      # short sleeves: no hole to look into
+    else: farmR.shade = farmL.shade = shade
+    for n, f in (('head', head), ('torso', torso), ('thigh', thigh), ('shin', Al.shin if alien else shin), ('foot', Al.foot if alien else foot),('uarm', uarm), ('armR', farmR), ('armL', farmL)): model(pre + '_' + n, f, ground=False, ao=.5, body=True)
 def lathe_ring(p, r, c): tube([(p[0] + r * math.cos(a), p[1] + r * math.sin(a), p[2]) for a in np.linspace(0, 2 * pi, 17)], .025, c, 8)
 def grid_apron(col='apron'):
     def f(u, v): a = math.radians(-52 + 104 * u) - pi / 2; z = .44 + .66 * v; r = np.interp(z, [.40, .56, .8, .98, 1.12], [.322, .327, .275, .243, .224]) + .004; k = 1 if z < .84 else .55; a = -pi / 2 + (a + pi / 2) * k; return (r * math.cos(a), r * math.sin(a), z)
@@ -560,6 +564,14 @@ def layout():
     for i, p in enumerate(FRUIT): PTS.append(('fruit', p[0], p[2], -p[1], 0))
     Pl.layout(sys.modules['__main__'])
 
+def landing():
+    """a clearing on the green of the quarter, west of the well: where the saucer comes down. Taken out of the finished layout, so everything else stays where it was"""
+    cx, cy = -4.2, QUARTER[1]; near = lambda q, r: math.hypot(q[1] - cx, q[2] - cy) < r
+    def by(q, x, y, r): k = max(0, min(1, ((q[1] - cx) * x + (q[2] - cy) * y) / (x * x + y * y))); return math.hypot(q[1] - cx - x * k, q[2] - cy - y * k) < r      # that close to the line from the saucer to there
+    view = lambda q: q[0].startswith(('tree', 'pine')) and (by(q, 10.6, -5.6, 2.8) or by(q, 7.5, 0, 3.6))      # no crown in front of the landing, nor over the ramp and the steps
+    gone = [q for q in INST if near(q, 3.9 if q[6] or q[0].startswith(('tree', 'pine', 'bush', 'rock')) else 2.9) or view(q) or by(q, 7.2, 0, .85)]; INST[:] = [q for q in INST if q not in gone]
+    print('PACK landing place cleared of', ' '.join(q[0] for q in gone) or 'nothing', 'on ground from %.2f to %.2f' % (min(float(height(cx + a, cy + b)) for a in (-2, 0, 2) for b in (-2, 0, 2)), max(float(height(cx + a, cy + b)) for a in (-2, 0, 2) for b in (-2, 0, 2)))); PTS.append(('ufo', cx, float(height(cx, cy)), -cy, 0))
+
 # ------------------------------------------------------------------ pictures
 def jpg(name, a, q, size=None):
     """numpy picture, top row first, 0..1, saved as it is"""
@@ -587,7 +599,7 @@ def tool_icon(n, f):  # the same tools, only stubbier, so they can be told apart
         with at(R(108 if n.startswith('shovel') else 0), R(turn, 'Y'), S(*k)): f()      # the shovel stands on its blade, down on the left where the key's number doesn't cover it
     return g
 def icons():
-    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 16; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA] + Pl.icons()
+    W.material = REAL_MATERIAL; W.MADE.update(f[:-4] for f in os.listdir(W.TEX)); W.C.update(C); sc = st.reset(); W.material = REAL_MATERIAL; st.B = W.Bag(); nx, ny = 8, 17; cells = [(f, I.FLAT.get(n, (0, 0))) for n, f in zip(I.NAMES, I.ITEMS)] + [((lambda b=n == 'cam2': I.camera_(b)), (-24, 6)) if n.startswith('cam') else (tool_icon(n, f), 'tool') for n, f in I.TOOLS.items()] + [(hand, (0, 0)), (I.coin, (0, 0)), (boat, (30, 0)), (lambda: (flat0(), st.museum(0, 0)), (0, 0)), (I.apple, (0, 0)), (I.brush, (0, 0)), (I.star, (0, 0))] + [(f, (0, 0)) for f in I.EXTRA] + Pl.icons() + Al.icons()      # 17 rows: IC_ROWS in src\ui.h
     spans = []; real = W.ORIG['mesh']
     def painted(name):  # every icon gets its palette colors by itself, the textures are still found by the old ones
         B = st.B; c0 = B.c; c = np.array(c0, float)
@@ -632,10 +644,12 @@ def main():
     person('marlo', 'shirt', 'khaki', 'bag', 'tan', 'rusty', 'bucket', 'shirt'); person('bram', 'skirt', 'tweed', 'boot', 'skin', 'rusty', 'miner', 'vest'); person('zara', 'awnc', 'wine', 'bag', 'dskin', 'seed', 'kerchief', 'dress'); person('odet', 'plum', 'camb', 'camb', 'skin', 'silver', 'bun', 'dress')
     person('tomas', 'capg', 'khaki', 'boot', 'dskin', 'seed', 'pith', 'shirt'); person('inga', 'scarf', 'linen', 'boot', 'skin', 'blond', 'fur', 'dress'); person('rocco', 'linen', 'tweed', 'camb', 'tan', 'seed', 'goggles', 'garden'); person('willa', 'awna', 'pants', 'boot', 'skin', 'silver', 'straw', 'garden')
     person('citya', 'awnb', 'tweed', 'camb', 'tan', 'seed', 'bowler', 'dealer'); person('cityb', 'awn', 'camb', 'boot', 'dskin', 'seed', 'bun', 'dress'); person('cityc', 'khaki', 'pants', 'bag', 'skin', 'blond', 'curls', 'shirt')
+    person('ollo', 'alshirt', 'khaki', 'alstrap', 'alskin', 'alskin2', 'none', 'tourist')      # who comes out of the saucer (src\alien.inc)
     model('skipstone', I.skipstone, ground=False, ao=0); model('perfectstone', I.perfectstone, ground=False, ao=0)
     flat0()
     for n, (f, cards, ao) in Pl.models().items(): model(n, f, bool(cards), ground=n not in Pl.FREE and not n.startswith('a_'), ao=ao)
-    layout(); Pa.share(INST)
+    for n, (f, ao) in Al.models().items(): model(n, f, ground=n in ('ufolegs', 'ufocamp'), ao=ao)
+    layout(); landing(); Pa.share(INST)
     # the ground: height, what grows there, and how much sky it sees
     def grid_of(x0, y0, step, nx, ny, height, fields, oy, mine):
         x = x0 + np.arange(nx) * step; y = y0 + np.arange(ny) * step; X, Y = np.meshgrid(x, y); H = height(X.ravel(), Y.ravel()); F = fields(X.ravel(), Y.ravel()); V = []

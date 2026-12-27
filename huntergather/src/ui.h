@@ -8,7 +8,7 @@ static inline int sheetIcon(int n) { return n - IC0 + ITEMS; }      // where one
 
 struct Col { float r, g, b, a; u32 id = 0; /* what it was made from, for the themes */ };
 static inline Col col(u32 rgb, float a = 1) { return { (rgb >> 16 & 255) / 255.0f, (rgb >> 8 & 255) / 255.0f, (rgb & 255) / 255.0f, a, rgb }; }
-static const float IC_ROWS = 16;    // rows of 8 icons, see tools\export.py
+static const float IC_ROWS = 17;   // rows of 8 icons, see tools\export.py
 static const u32 INK = 0x2f4757, INK2 = 0x6d8796, SKYB = 0x3fa9dc, PANEL = 0xf7fbfd, SOFT = 0xdcebf3, GREENB = 0x4fb06a, GOLDB = 0xe0a42c, REDB = 0xd9564a;
 
 struct Ui {
@@ -23,7 +23,7 @@ struct Ui {
     void panel(float x, float y, float w, float h, float r = 22, float a = 1) { shade(x, y, w, h, r, 0.34f * a); box(x, y, w, h, r, col(PANEL, 0.97f * a)); box(x, y, w, h, r, col(0xbfe0ee, a), 5); }
     void pill(float x, float y, float w, float h, u32 c = PANEL, float a = 0.96f) { shade(x, y, w, h, h / 2, 0.24f * a); box(x, y, w, h, h / 2, col(c, a), c == PANEL ? 0 : 4); }
     void icon(int n, float x, float y, float s, float a = 1, float flat = 0, u32 c = 0x9fb6c2) {
-        const bool mirror = n >= IC_TOOL && n < IC_HAND && n != IC_TOOL + 4 && n != IC_TOOL + 5 && n != IC_TOOL + 8 && n != IC_TOOL + 9;      // all tools lean to the right; the shovels already do in the sheet, the cameras stand straight
+        const bool mirror = (n >= IC_TOOL && n < IC_HAND && n != IC_TOOL + 4 && n != IC_TOOL + 5 && n != IC_TOOL + 8 && n != IC_TOOL + 9) || n == IC_ANET || n == IC_AROD || n == IC_APICK || n == IC_ADET;     // all tools lean to the right; the shovels already do in the sheet, the cameras stand straight
         if (n >= IC0) n = sheetIcon(n); else if (n >= ITEMS) { n -= ITEMS; const int per = Renderer::KROW * Renderer::KROW, k = n % per; const float w = 1.0f / Renderer::KROW, e = 0.5f / Renderer::KSHEET, px = k % Renderer::KROW * w, py = k / Renderer::KROW * w; quad(x, y, x + s, y + s, px + e, py + e, px + w - e, py + w - e, col(c, a), flat, (float)(n / per), 0, 11); return; }
         const float px = (n % 8) / 8.0f, py = (n / 8) / IC_ROWS, e = 0.5f / 1024, g = 0.5f / (128 * IC_ROWS), u0 = px + e, u1 = px + 0.125f - e; Col q = fill(col(c, a)); quad(x, y, x + s, y + s, mirror ? u1 : u0, py + g, mirror ? u0 : u1, py + 1 / IC_ROWS - g, q, flat, 0, 0, 2); }
     void photo(int n, float x, float y, float w, float a = 1) { quad(x, y, x + w, y + w * 0.75f, 0, 0, 1, 1, col(0xffffff, a), (float)n, 0, 0, 6); }      // 4 wide, 3 high

@@ -44,7 +44,7 @@ void main() {
     if (kind > 19.5 && vC.g > 0.5 && vC.r > 0.4 && vC.b < 0.45) { glow = 2.6; glowC = vec3(0.72, 1.0, 0.20); }
     vec3 c = lit(alb, n, vP, vAo, gloss, 0.32, shadow(vP + u.sun.xyz * (0.8 * max(vFace, 0.0)), n));
     // painted reflections. Polished metal and beetles take on the color of what they are made of, gems glow from inside, scales change color, glass only shows the edge
-    v /= max(away, 1e-4); float nv = max(dot(n, v), 0.0), fr = pow(1.0 - nv, 3.0), sheen = smoothstep(0.35, 0.90, gloss); if (sheen > 0.0 && kind < 19.5) {
+    v /= max(away, 1e-4); float nv = max(dot(n, v), 0.0), fr = pow(1.0 - nv, 3.0), sheen = smoothstep(0.35, 0.90, gloss); if (sheen > 0.0 && (kind < 19.5 || kind > 20.5)) {
         vec3 e = ball(n, v, (texture(fx, vec3(vL.xy * 1.3 + vL.z * 0.9, 0.0)).rg - 0.5) * 0.05); float day = mix(max(u.skyC.w, 0.15), 1.0, u.camF.w);
         if (vM.x == 22u) { vec2 q = vL.xy * 2.1 + vL.z * 1.3 + v.xz * 0.35; float in_ = texture(fx, vec3(q + vec2(u.cam.w * 0.010, 0.0), 1.0), 2.5).r * texture(fx, vec3(q.yx * 1.4 - v.zy * 0.3, 1.0), 2.0).g; c += alb * (in_ * 1.7 + 0.22) * day + e * (0.10 + 0.55 * fr); }
         else if (vM.x == 24u) c += e * (0.10 + 0.75 * fr);
@@ -54,5 +54,6 @@ void main() {
     if (u.camF.w > 0.5 && n.y > 0.94 && vLn.y > 0.94 && vP.y < 2.0 && vM.x != 15u && vM.x != 16u && kind < 0.5 && pc.r0.w > 150.0 && pc.lo.w == 0.0 && vQ.y < 0.03) {      // the polished floor of the museum: high windows that are not there, painted once, bent a little by the unevenness of the floor
         vec3 r = reflect(-v, vec3(0, 1, 0)); vec2 q = (vP.xz + r.xz * (6.0 / max(r.y, 0.22)) + (texture(fx, vec3(vP.xz * 0.30, 0.0)).rg - 0.5) * 0.9) / vec2(9.0, 13.0); vec3 e = textureLod(fx, vec3(fract(q) * vec2(0.78, 0.30) + vec2(0.11, 0.18), 3.0), 1.5).rgb; c += e * e * u.mood.rgb * (0.04 + 0.52 * fr) * (0.30 + 0.70 * vAo); }
     if (pc.lo.w > 0.0) { float s = fract(dot(vP, u.camR.xyz) * 0.22 + dot(vP, u.camU.xyz) * 0.30 - u.cam.w * 0.34 + dot(vec3(pc.r0.w, pc.r1.w, pc.r2.w), vec3(0.37, 0.0, 0.53))), w = smoothstep(0.055, 0.0, abs(s - 0.5)) + 0.4 * smoothstep(0.02, 0.0, abs(s - 0.59)); c += (alb * 0.7 + 0.35) * w * pc.lo.w * mix(max(u.skyC.w, 0.5), 1.0, u.camF.w); }      // the streak of light
-    if (kind < 19.5) c += (alb + 0.1) * vK.x * mix(max(u.skyC.w, 0.45), 1.0, u.camF.w); if (glow > 0.0) c = mix(c, glowC * glow, u.sunC.w * (kind > 19.5 ? vK.x : 1.0) * (1.0 - u.camF.w) * 0.95); o = vec4(mix(tone(haze(c, vP)), vec3(1), rim), a);
+    if (kind > 20.5 && vC.g > 0.94 && vC.r > 0.44 && vC.r < 0.66 && vC.b > 0.58 && vC.b < 0.82) { float dark = u.sunC.w * (1.0 - u.camF.w), beat = 0.5 + 0.5 * sin(u.cam.w * 2.2 + dot(vL, vec3(3.0, 5.0, 4.0))); c = mix(c, pal(0x8affb1u) * vec3(0.55, 1.0, 0.75) * (1.05 + 0.25 * beat + 0.9 * dark), 0.62 + 0.30 * dark); }      // what the visitor brought along shines by itself
+    if (kind < 19.5 || kind > 20.5) c += (alb + 0.1) * vK.x * mix(max(u.skyC.w, 0.45), 1.0, u.camF.w); if (glow > 0.0) c = mix(c, glowC * glow, u.sunC.w * (kind > 19.5 ? vK.x : 1.0) * (1.0 - u.camF.w) * 0.95); o = vec4(mix(tone(haze(c, vP)), vec3(1), rim), a);
 }

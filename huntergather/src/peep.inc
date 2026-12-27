@@ -15,7 +15,7 @@ float firstHit(const DrawCmd& c, vec3 a, vec3 b) const {
     return best;
 }
 void peephole(FrameDesc& f) {
-    f.peep = 0; if (menu == M_TITLE || act == A_PHOTO || menu == M_CLEAN || menu == M_CASE || workMenu()) { peepOn = false; peepK = peepV = 0; peepAt = time; return; }
+    f.peep = 0; if (menu == M_TITLE || act == A_PHOTO || act == A_SAUCER || menu == M_CLEAN || menu == M_CASE || workMenu()) { peepOn = false; peepK = peepV = 0; peepAt = time; return; }
     // five points on the player: covered when two of them are out of sight, in the open again when none is
     static const float AT[5][2] = { { 0, 1.35f }, { 0, 0.85f }, { -0.24f, 0.95f }, { 0.24f, 0.95f }, { 0, 0.35f } }; float hit[5] = { 2, 2, 2, 2, 2 };
     for (DrawCmd& c : f.draws) {

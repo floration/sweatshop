@@ -30,7 +30,7 @@ void neighborsInit() {
     }
     mLotSign = P->model("sign"); favorsInit(); neighborsSet = true;
 }
-void housesLit() { if (lampBase < 0) return; lampAt.resize(lampBase); lampK.resize(lampBase); for (int k = 0; k < LOTS_N; k++) if (moved >> k & 1) { lampAt.push_back(mPt(houseMat(k), V(0.75f, 1.1f, 1.95f))); lampK.push_back(0.6f); } }
+void housesLit() { if (lampBase < 0) return; lampAt.resize(lampBase); lampK.resize(lampBase); for (int k = 0; k < LOTS_N; k++) if (moved >> k & 1) { lampAt.push_back(mPt(houseMat(k), V(0.75f, 1.1f, 1.95f))); lampK.push_back(0.6f); } if (alState == AL_HERE) { lampAt.push_back(ufoAt + V(0, 0.9f, 0)); lampK.push_back(-0.9f); lampAt.push_back(ufoAt + V(3, 1, 0)); lampK.push_back(-0.9f); } /* below zero: green */ }
 Mat houseMat(int k) const { const int l = clampi(lotOf[k], 0, LOTS_N - 1); return mT(lots[l]) * mY(lotYaw[l]); }
 // the ring road of the quarter, in the same twelve steps as LOOP in tools\export.py
 vec3 ringAt(int i) const { const Pt& g = P->pt("green"); const float a = i * PI / 6; return V(g.x + 20 * cosf(a), 0, g.z - 15 * sinf(a)); }
@@ -72,7 +72,7 @@ void drawNeighbors(std::vector<DrawCmd>& d, int pl, float pulse) const {
     for (int k = 0; k < LOTS_N; k++) { const int at_ = neighborPlace(k); if (at_ != pl && !(at_ == P_TOWN && pl == P_ISLE) && !(at_ == P_ISLE && pl == P_TOWN)) continue; const Folk& f = nb[k]; Pose p = strolling(f); if (f.speed < 0.3f) { p.nod = 0.02f * sinf(time * 1.5f + k); if (dist2(f.p, pos) < 7) p.look = clampf(wrapAngle(angOf(pos - f.p) - f.yaw), -0.7f, 0.7f); } int tl = 0; if (worksAt(k)) p = working(k, p, tl); else if (k == 1 && bramOut) { tl = T_PICK; p = holding(p, 0.22f, 142); } const People::Hands h = people.draw(d, f.who, mT(f.p) * mY(f.yaw), p, target.kind == G_NEIGHBOR && target.i == k ? pulse * 0.3f : 0); if (tl) d.push_back({ tModel[tl][0], h.r * mT(FIST) * mX(-p.wrist) * mT(0, 0, tl == T_SHOVEL ? 0.24f : 0.0f) /* held near its end, so the pole stays out of the beard */, 0, 0, 0, 0 }); }
     if (pl == P_CITY) for (const Folk& f : walker) people.draw(d, f.who, mT(f.p) * mY(f.yaw), strolling(f));
 }
-void bubble(vec3 at_, const char* s, float say) { float x, y; if (say <= 0 || !project(at_ + V(0, 2.05f, 0), x, y)) return; const float a = smooth(0, 0.3f, say); const int n = ui.para(s, 0, 0, 300, 17, col(INK), 0.5f, false); const float h = n * 22.5f + 24; x = clampf(x, 190, scrW - 190); y = clampf(y, h + 90, 560); ui.panel(x - 172, y - h, 344, h, 20, a); ui.para(s, x, y - h + 28, 300, 17, col(INK, a), 0.5f); }
+void bubble(vec3 at_, const char* s, float say) { float x, y; if (say <= 0 || !project(at_ + V(0, 2.05f, 0), x, y)) return; const float a = smooth(0, 0.3f, say); const int n = ui.para(s, 0, 0, 300, 17, col(INK), 0.5f, false); const float h = n * 22.5f + 24; x = clampf(x, 190, scrW - 190); y = clampf(y, h + (x < 425 ? 172 : 90) /* below the clock */, 560); ui.panel(x - 172, y - h, 344, h, 20, a); ui.para(s, x, y - h + 28, 300, 17, col(INK, a), 0.5f); }
 void neighborsUi() {
     if (inside || act == A_SHOW || act == A_PHOTO) return; const int pl = isIsle(pos); for (int k = 0; k < LOTS_N; k++) if (neighborPlace(k) == pl) { if (nb[k].say > 0) { bubble(nb[k].p, nbSays[k].c_str(), nb[k].say); continue; } const float a = menu == M_NONE ? smooth(7.5f, 5.0f, dist2(nb[k].p, pos)) : 0; float x, y; if (a > 0.02f && project(nb[k].p + V(0, 2.05f, 0), x, y)) { ui.over(met >> k & 1 ? neighbor(k).name : "?", x, y - 16, 19, 0.5f, a); ui.over(neighbor(k).work, x, y, 14, 0.5f, a); } }
 }

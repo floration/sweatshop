@@ -63,6 +63,7 @@ bool outOfTank(int k) { if (k < 0 || k >= (int)tank.size()) return false; if (fu
 int pairOf() const { for (size_t i = 0; i < tank.size(); i++) for (size_t k = 0; k < i; k++) if (tank[i] == tank[k]) return tank[i]; return -1; }
 // ------------------------------------------------------------------ what goes on while time passes
 void roomsAdvance(float minutes) {
+    alienAdvance(minutes);
     for (Bed& b : beds) if (b.item >= 0 && !ripe(b)) { const float w = tmin(b.water, minutes); b.grow += w; b.water -= minutes; if (b.water <= 0) { if (!ripe(b) && b.water < -30) b.dry = true; b.water = tmin(0.0f, tmax(b.water, -9999.0f)); } if (ripe(b)) { b.grow = GROWS; toast("Something is ripe in the greenhouse", b.item); } }
     if (pairOf() >= 0 && (int)tank.size() < TANK && fed > 0) { brood += tmin(fed, minutes); while (brood >= BREEDS && (int)tank.size() < TANK) { brood -= BREEDS; std::vector<int> v; for (size_t i = 0; i < tank.size(); i++) for (size_t k = 0; k < i; k++) if (tank[i] == tank[k]) v.push_back(tank[i]); const int it = v[rndi((int)v.size())]; tank.push_back(it); found[it]++; toast((std::string("Young ones in the aquarium: ") + ITEM[it].name).c_str(), it); } } fed = tmax(0.0f, fed - minutes);
     if (scopeLvl && !cometTold && started && !trial && greatNight(clock) && canLook(clock)) { cometTold = true; toast("The great comet is up tonight. Look through the telescope", IC_SCOPE); } if (!darkAt(clock)) cometTold = false;
@@ -107,6 +108,7 @@ void roomScene(std::vector<DrawCmd>& d) {
     if (R == R_OBS) {
         d.push_back({ mSlit[darkAt(clock) && !raining() ? 1 : 0], mT(X, 0, 0), 0, 0, 0, 0 }); if (scopeLvl) d.push_back({ mScope[scopeLvl - 1], mT(X, 0.92f, -0.9f), target.kind == G_USE && target.i == U_SCOPE ? 0.05f : 0, 0, 0, 0 });
         for (int i = 0; i < THINGS; i++) if (skyStars[i]) { static const float A[4] = { 34, 50, 66, 82 }; const float a = A[i % 8 / 2] * (i & 1 ? 1 : -1) * PI / 180, r = 4.50f; const Mat M = mT(X + r * sinf(a), i < 8 ? 1.70f : 1.18f, 0.45f - r * cosf(a)) * mY(-a) * mS(0.60f); d.push_back({ mFrame, M, 0, 0, 0, 0 }); d.push_back({ mSheet, M * mT(0, 0, 0.035f), (3 - skyStars[i]) * 0.10f, 0.60f, 0, -101.0f - i }); }
+        if (ufoStars) { const float a = 0.33f, r = 4.50f; const Mat M = mT(X + r * sinf(a), 1.44f, 0.45f - r * cosf(a)) * mY(-a) * mS(0.60f); d.push_back({ mFrame, M, 0, 0, 0, 0 }); d.push_back({ mSheet, M * mT(0, 0, 0.035f), (3 - ufoStars) * 0.10f, 0.60f, 0, -101.0f - Q_UFO }); }      // the visitor hangs there, too
     }
 }
 // where visitors go in them, and what they look at
