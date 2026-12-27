@@ -21,6 +21,15 @@ Ideas for several projects sit under "Several projects", new games under "New pr
   goochie, 2026-12-27, replaces the "every character per playthrough" wish: not every character is needed per run, and not all are available from the start, so the puzzle difficulty curves smoothly with some easy ones first. Doing specific things or story arcs unlocks more characters. All of them remember each other and you.
   - Host (goochie wants one: charismatic, humorous, jolly, good showmanship, sometimes bitter and bitey, funnier if they don't fit the job at all).
     PICKED by goochie, 2026-12-27: "the host is an oldschool gameshow host like richard dawson or bob barker but theyre an animatronics machine like zotar the fortune teller and they bug out sometimes and throw sparks and read server messages and errors instead of the script but it's funny in the context and then they regain composure and everybody is oblivious to it"
+    NAME, decided by goochie 2026-12-27: Chip Sterling.
+    Overview written by Claude at goochie's request, not judged yet:
+    - Who: a coin-operated animatronic showman in a glass booth, built to be the perfect 1970s host. Tan paint, perfect teeth, wide lapels, long thin microphone. Believes he is a real man with a long career
+    - Manner: warm, flirty, quick, loves the contestants and the applause; bitter about his hours, his ex-wives (he had none) and hosts who got the evening slot
+    - Glitches: sparks, a stuck word, then server messages in a flat voice that fit the moment; then straight back to the smile. Nobody reacts
+    - Role: opens every episode, introduces the singles, sends the player into the date puzzles, comments on the result, runs eliminations and the Gala finale
+    - Role in the game's systems: explains rules, announces unlocked characters, and brings up what the player did earlier, because he logs everything
+    - Arc: the log lines slowly show how long the show has been running and that nobody is left who could switch him off
+    - Catchphrase ideas: "Love is in the air, folks, and so is something burning!" / "Stay lovely, stay lonely, stay tuned!"
     - Add-on: the errors fit the moment by accident (a bad date gives "connection refused", a kiss "handshake complete"), so they are the punchline
     - Add-on: the bitter side leaks out through the glitches; in composure he is all charm
     - Add-on: sits in a glass booth from the waist up, so few moving parts: jaw, eyes, brows, one arm with a long thin microphone; mechanical lag and servo noise
