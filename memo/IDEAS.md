@@ -62,6 +62,38 @@ Ideas for several projects sit under "Several projects", new games under "New pr
   - Add-on: a mineralogist villager, met in the cave, who opens the bench and moves to town; instruments bought one by one
   - Add-on: a dark UV cabinet in the Rocks wing where the glowing pieces go
 
+## netscape-navigation (DoorWays 97)
+After-Life is one of its games (source files: src/quarter*.h). #3 to #7 are all about the desk screen.
+- **#3 After-Life: mark up the desk** (goochie, 2026-12-27) [open]
+  "make it so you can draw stamp and staple the table and board, not only the papers"
+  "Board" is read as the green mat the forms lie on.
+  - Add-on: the marks stay all week, so by Friday the desk shows the whole story
+  - Add-on: a form can be stapled to the mat by accident and has to be pulled loose
+  - Add-on: stamp other things too: the phone, the mug, his own hand (it stays inked for the day)
+  - Add-on: people comment on it; the man in the suit or a visitor reads what is on the desk
+- **#4 After-Life: magnifying glass enlarges everything** (goochie, 2026-12-27) [open]
+  "make the magifying glass enlarge everything"
+  Now it only enlarges the form; everything else under it stays the same size.
+  - Add-on: includes the wall, the window, the phone, his hand and the clock at the top
+  - Add-on: draw what is under the glass from sharper pictures, so it does not just show bigger blocks
+- **#5 After-Life: messages only visible under the glass** (goochie, 2026-12-27) [open]
+  "hide a few funny messages that can only be seen under the glass"
+  - Add-on: in the wood grain, on the pill label, the bottom of the mug, scratched into the wall, in the fine print of the forms
+  - Add-on: they change from day to day; a note from whoever had the desk before him
+  - Add-on: an achievement for finding all of them
+- **#6 After-Life: larger coffee mug** (goochie, 2026-12-27) [open]
+  "make the coffee mug larger it looks tiny"
+  It is about as big as the pill bottle and much smaller than his hand.
+  - Add-on: the pills, pen and stapler are small next to the hand too, so check them all together
+  - Add-on: coffee level goes down, and it leaves rings on the desk that stay (fits #3)
+- **#7 After-Life: whole desk scene in basic low-res 3D** (goochie, 2026-12-27) [open]
+  "make the whole scene in low res texture basic 3d models"
+  The hands and the lab are already 3D models; the desk and the things on it are flat pictures seen from above.
+  - Add-on: do this one first, since #3, #4 and #6 all depend on how the desk is drawn
+  - Add-on: same rules as the lab: 256 x 256 textures with 256 colors, baked light, 320 x 240 picture
+  - Add-on: a slight tilt of the view and a little head sway, so one sees that it is 3D; things can be nudged or knocked over
+  - Add-on: on the loud days everything on the desk jumps, and the coffee spills
+
 ## Several projects
 
 ## New projects
