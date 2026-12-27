@@ -9,7 +9,7 @@ controller with two sticks (Xbox style, or PlayStation).
 CONTROLS (Xbox names, PlayStation in brackets)
 
   left stick          run
-  RT (R2)             sprint: longer touches, the ball gets further away
+  RT (R2)             sprint: a light tap ahead with every stride
   LT (L2) hold        close control: the right stick moves the ball around
                       your feet with quick touches
   LB (L1) hold        sole: your foot is on the ball, the right stick rolls it
@@ -134,7 +134,10 @@ the picture afterwards: no bloom, no blur, no screen space effects.
              and it comes down as the next step
   touches    the foot that is on its way forward takes the ball, with the laces,
              the inside, the outside or the sole, and comes down behind it. A
-             boot never jumps to a new motion: it goes on at the speed it had
+             boot never jumps to a new motion: it goes on at the speed it had.
+             At a sprint you simply keep running, left, right, left, right, and
+             your better foot taps the ball ahead once every stride. The other
+             one only helps out when the ball runs off to its side
   shadows    the level's shadow map is drawn once when it loads, the ball and
              the player get soft shadows of their own
 

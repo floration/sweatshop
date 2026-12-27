@@ -174,6 +174,24 @@ static void snapTests(Game& G) {
                     o[f] = r; v[f] = w; an[f] = G.footPitch[f]; av[f] = aw; st0[f] = now_; } age++; } }
         LOG(" %s: on average the speed changes by %.2f m/s a tick, by more than 4 m/s %d times in %d s", N[m], sum / tmax(n, 1), jumps, n / 240); for (Ev& e : top) LOG("       %s", e.t); LOG("       %s", tt); check("the biggest jump", top[0].a, 0, m < 3 ? 11 : m == 5 ? 20 : 18, "m/s"); check("  above 4 m/s, share of the time", 100.0 * jumps / tmax(n, 1), 0, 6, "%"); LOG("       deepest a boot is in the ball: %.3f m. Follow-through %d, step %d, standing %d, reaching %d, touching %d, other %d", deep, who[0], who[1], who[2], who[3], who[4], who[5]); check("  a boot is more than 2 cm in the ball, share of the time", 100 * deepN / tmax(n, 1), 0, 1.5, "%"); check("  and the tipping changes by", tip, 0, 45, "rad/s"); }
 }
+// ------------------------------------------------------------------ running with the ball is still running: left, right, left, right, evenly, and one foot does the touches
+static void gaitTests(Game& G) {
+    LOG("RUNNING WITH THE BALL"); static const char* N[4] = { "sprint without a ball", "sprint", "sprint, weaving", "jog" };
+    for (int m = 0; m < 4; m++) {
+        double lastAt = -1, gap[2] = { 0, 0 }, worst = 1, sum = 0, both = 0, air = 0, dist = 0, apart = 0; int lastF = -1, n = 0, ticks = 0, twice = 0, close_ = 0, by[2] = { 0, 0 }, t0 = 0, uneven = 0; char line[600] = "", seq[1200] = "";
+        for (int k = 0; k < 4; k++) {
+            G.pad = Pad(); G.go(0); G.K = Feel(); G.pos = G.ppos = V(k * 4.0f - 6, 0, 40); G.standStill(); for (int i = 1; i < 4; i++) G.put(i, V(28, 0.111f, 30.0f + i)); if (m) G.place(0, 0.7f); else G.put(0, V(-28, 0.111f, 30)); lastAt = -1; lastF = -1; bool up[2] = { false, false }; t0 = G.touches;
+            for (int i = 0; i < 1080 && G.pos.z > -44; i++) {
+                Pad p = thumbs(m == 2 ? 0.5f * sinf(i * 0.02f) : 0, 1); p.rt = m == 3 ? 0.0f : 1.0f; const bool wasDone = G.sw.done; G.tick(1 / 120.0f, p); const double t = i / 120.0; const bool count = i > 150; const float cad = G.cadence();
+                if (G.sw.kind == Game::PUSH && G.sw.done && !wasDone && count) { by[G.sw.foot]++; float ph = G.phase + G.sw.foot * 0.5f; ph -= floorf(ph); if (k == 0 && strlen(seq) < 1100) snprintf(seq + strlen(seq), 80, " %.2f:touch%c@%.2f", t, G.sw.foot ? 'R' : 'L', ph); }
+                for (int f = 0; f < 2; f++) { if (up[f] && !G.st[f].up && G.leg.stage == 0) { if (count) { if (lastF >= 0) { const double g = (t - lastAt) * cad; if (lastF == f) twice++; else { n++; sum += g; if (g < 0.35 || g > 0.65) uneven++; if (g < 0.25) close_++; worst = tmin(worst, g); } } if (k == 0 && strlen(seq) < 1100) snprintf(seq + strlen(seq), 80, " %.2f:%c %.2f", t, f ? 'R' : 'L', dot(G.foot[f] - G.pos, G.fwd())); } lastAt = t; lastF = f; } up[f] = G.st[f].up; }
+                if (count) { ticks++; both += !up[0] && !up[1]; air += up[0] && up[1]; const double a = fabs(dot(G.foot[0] - G.foot[1], G.fwd())); apart += a < 0.15; dist = tmax(dist, (double)G.ballDist(G.ball())); }
+            }
+        }
+        LOG(" %s: %d steps, the next foot lands after %.2f of a stride, at the least %.2f; both down %.0f %%, both up %.0f %%, touches left %d right %d, ball at most %.1f m away", N[m], n, sum / tmax(n, 1), worst, 100 * both / tmax(ticks, 1), 100 * air / tmax(ticks, 1), by[0], by[1], m ? dist : 0.0); LOG("     %s", seq);
+        check("uneven steps", 100.0 * (uneven + twice) / tmax(n, 1), 0, 8, "%"); check("  feet nearly side by side, share of the time", 100 * apart / tmax(ticks, 1), 0, 25, "%"); if (m == 1 || m == 2) check("  touches with the favorite foot", 100.0 * by[G.strong()] / tmax(by[0] + by[1], 1), m == 1 ? 95 : 70, 100, "%");      // weaving, the other foot takes the ones that run out to its side
+    }
+}
 static void stepShots(Renderer& R, Game& G, const char* dir) {      // one stride from the side, and from the player's eyes looking down
     FrameDesc f; static const char* N[3] = { "jog", "sprint", "walk" }; for (int m = 0; m < 3; m++) { G.pad = Pad(); G.go(0); clearBalls(G); G.K = Feel(); if (G.newWorld) showLevel(R, G); G.pos = G.ppos = V(-14, 0, 24); G.standStill(); Pad p = thumbs(0, m == 2 ? 0.4f : 1); p.rt = m == 1; for (int i = 0; i < 150; i++) G.tick(1 / 120.0f, p); for (int i = 0; i < 200 && !(G.st[1].u >= 1 && !G.st[1].up && G.st[0].up && G.st[0].u < 0.6f); i++) G.tick(1 / 120.0f, p);
         const int gap = m == 0 ? 7 : m == 1 ? 6 : 10; for (int k = 0; k < 10; k++) { G.label = 0; G.render(f, 1, R.uiW, R.uiH); f.ui.clear(); const vec3 c = G.pos + V(0, 0.22f, 0), e = c + V(1.7f, 0.10f, -0.25f); f.cam = e; f.f = norm(c - e); f.r = norm(cross(f.f, V(0, 1, 0))); f.u = cross(f.r, f.f); f.ty = tanf(38 * PI / 360); snprintf(R.shotPath, sizeof R.shotPath, "%stest_results\\s%d_%s_%d.png", dir, m, N[m], k); R.draw(f); for (int i = 0; i < gap; i++) G.tick(1 / 120.0f, p); }

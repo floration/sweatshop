@@ -88,8 +88,8 @@ struct Game {
     d3 wantRun(const Ball& b, bool sharp) const {
         vec3 p = F(b.p); if (len(wish) < 0.3f) { vec3 e = flat(pos + fwd() * 0.52f - p); vec3 v = e * 2.0f + vel * 0.5f; float l = len(v); return D(l > 2.5f ? v * (2.5f / l) : v); }
         // legs take time to turn, so the ball is played to where they will be by then, not to where they would be if they turned at once
-        vec3 dir = norm(wish), vp = mix(vel, wish, 0.7f), dv = wish - vel; float sp = len(vp), turnT = len(dv) / (float)K.accel, T = lerpf((float)K.leadJog, (float)K.leadSprint, clampf((sp - (float)K.jog) / tmax(0.5f, (float)(K.sprint - K.jog)), 0, 1)); if (sp < 3) T = tmin(T, 0.38f); if (charging) T = tmin(T, 0.42f); if (sharp) T = tmin(T, 0.36f); T = tmax(T, turnT + 0.15f);
-        vec3 d = flat(pos + wish * T - dv * (turnT * 0.5f) + dir * (float)K.touchLine - p); float L = len(d); if (L < 0.01f) return D(vp); float v = L / T; v += 0.5f * T * (float)W.rollDecel(W.groundSurf(p.x, p.z), v); return D(d * (tmin(v, 13.0f) / L));
+        vec3 dir = norm(wish), vp = mix(vel, wish, 0.7f), dv = wish - vel; float sp = len(vp), turnT = len(dv) / (float)K.accel, T = lerpf((float)K.leadJog, (float)K.leadSprint, clampf((sp - (float)K.jog) / tmax(0.5f, (float)(K.sprint - K.jog)), 0, 1)); if (sp < 3) T = tmin(T, 0.38f); const bool taps = !sharp && fast(); if (taps) T = tapTime(T); if (charging) T = tmin(T, 0.42f); if (sharp) T = tmin(T, 0.36f); T = tmax(T, turnT + 0.15f);
+        vec3 d = flat(pos + wish * T - dv * (turnT * 0.5f) + dir * (float)K.touchLine - p); float L = len(d); if (L < 0.01f) return D(vp); float v = L / T; v += 0.5f * T * (float)W.rollDecel(W.groundSurf(p.x, p.z), v); if (taps && len(dv) < 2) v = tmax(v * 0.8f, dot(vel, dir) + ahead_(dot(flat(p - pos), dir) - (float)K.touchLine - 0.005f, slowsBy(p, v), T - 0.075f)); return D(d * (tmin(v, 13.0f) / L));
     }
     vec3 closeSpot(float side, float along) const { return right() * (pad.rx * side) + fwd() * ((soling ? 0.42f : 0.50f) + pad.ry * along); }
     d3 wantClose(const Ball& b) const { vec3 e = flat(pos + closeSpot(0.45f, 0.30f) - F(b.p)), v = mix(vel, wish, 0.4f) + e * (1 / 0.22f); float l = len(v); return D(l > 6.5f ? v * (6.5f / l) : v); }
@@ -168,7 +168,7 @@ struct Game {
         if (len(wish) < 0.3f) { vec3 e = flat(pos + fwd() * 0.52f) - flat(F(b.p)); if (len(bv) < 0.45f || (len(e) < 0.5f && len(bv) < 0.6f)) return; if (dot(bv, rel) > 0.5f && len(rel) > 0.75f) return; startSwing(PUSH, 0.05f, pushC(b, wantRun(b, false), vf)); cool = 0.25f; return; }      // standing: take the pace off it
         vec3 dir = norm(wish); float along = dot(rel, dir), side = len(rel - dir * along), gain = dot(bv - vel, dir), sp = len(bv), off = sp > 0.5f ? acosf(clampf(dot(bv, dir) / sp, -1, 1)) : 0; bool sharp = off > 0.7f;
         // it is time for a touch when the ball has let you catch up, or when it is going somewhere you are not
-        bool caught = along < K.touchLine + 0.04f && gain < 0.25f, stray = (off > 0.40f && sp > 0.8f) || (side > 0.26f && along < 0.9f && gain < 1.0f); if (!caught && !stray) return;
+        bool caught = along < K.touchLine + 0.04f && gain < 0.25f, stray = (off > 0.40f && sp > 0.8f) || (side > 0.26f && along < 0.9f && gain < 1.0f); if (stray && waits(off, side)) stray = false; if (!caught && !stray && !sooner(along, 0.06f)) return;
         startSwing(PUSH, 0.06f, pushC(b, wantRun(b, sharp), vf)); cool = sharp ? 0.20f : 0.24f;
     }
 
