@@ -348,20 +348,22 @@ static int jointTypeFor(int ma, int mb, int mode) {   // mb < 0: the ground
     case FM_THRUBOLT: return J_THRUBOLT; case FM_STRAPS: return J_STRAP; default: return J_NAILS; }
 }
 static bool springyWelds();   // on a mast site (guys.h)
-static void jointCaps(Joint& j) {
-    const Piece& A = g_P[j.a]; int ma = A.mat, mb = j.b >= 0 ? g_P[j.b].mat : -1; bool rebar = A.rebar && (j.b < 0 || g_P[j.b].rebar);
+// what a joint can take goes by the area where the two pieces really touch: so many newtons for each square inch of nailing,
+// weld, glue or mortar. Twice the contact, twice the strength; cut a piece down and what is left of its joint is weaker
+static void jointCapsFor(Joint& j, const Piece& A, const Piece* B) {
+    int ma = A.mat, mb = B ? B->mat : -1; bool rebar = A.rebar && (!B || B->rebar);
     float e1 = tmax(j.e1, 0.005f), e2 = tmax(j.e2, 0.005f), Ar = e1 * e2, el = tmax(e1, e2);
     float comp = tmin(MATS[ma].comp, mb >= 0 ? MATS[mb].comp : ma == MT_CONCRETE && A.h.z > 0.6f ? 4e6f : 4e5f) * Ar;   // the ground bears about 400 kPa; a 4' thick mat goes down to bedrock
     bool dw = ma == MT_DRYWALL || mb == MT_DRYWALL || ma == MT_FOAM || mb == MT_FOAM;
     j.mu = (MATS[ma].masonry || (mb >= 0 && MATS[mb].masonry) || ma == MT_CONCRETE) ? 0.6f : 0.5f; j.nf = 0;
     float T = 0, S = 0, kn = 0, ks = 0;
-    auto fast = [&](float sh, float wd, float kper, float spacing, int mn, int mx) { j.nf = tmin(mx, tmax(mn, (int)(el / spacing) + 1)); T = j.nf * wd; S = j.nf * sh; kn = j.nf * kper * 1.3f; ks = j.nf * kper; };
+    auto fast = [&](float sh, float wd, float kper, float sqin) { const float n = Ar / (sqin * INCH * INCH); j.nf = tmax(1, (int)(n + 0.5f)); T = n * wd; S = n * sh; kn = n * kper * 1.3f; ks = n * kper; };   // one fastener to every so many square inches
     switch (j.type) {
     case J_FRICTION: kn = 2e9f * Ar; ks = 0.5f * kn; break;
-    case J_NAILS: fast(dw ? 300.f : 900.f, dw ? 120.f : 300.f, 1.5e6f, 0.15f, 2, 48); break;
-    case J_SCREWS: fast(dw ? 350.f : 1100.f, dw ? 250.f : 1500.f, 2e6f, 0.15f, 2, 48); break;
-    case J_ANCHOR: fast(4000, 3000, 8e6f, 0.4f, 1, 24); break;
-    case J_BOLT: fast(30000, 40000, 5e7f, 0.1f, 2, 16); break;   // rows of bolts at about 4"
+    case J_NAILS: fast(dw ? 300.f : 900.f, dw ? 120.f : 300.f, 1.5e6f, 4); break;
+    case J_SCREWS: fast(dw ? 350.f : 1100.f, dw ? 250.f : 1500.f, 2e6f, 4); break;
+    case J_ANCHOR: fast(4000, 3000, 8e6f, 16); break;
+    case J_BOLT: fast(30000, 40000, 5e7f, 10); break;
     case J_GLUE: T = (dw ? 0.3e6f : 0.8e6f) * Ar; S = (dw ? 0.4e6f : 1.2e6f) * Ar; kn = 3e9f * Ar; ks = 1.2e9f * Ar; break;
     case J_MORTAR: T = (rebar ? 3e6f : 0.15e6f) * Ar; S = (rebar ? 1.5e6f : 0.3e6f) * Ar; kn = 5e9f * Ar; ks = 2e9f * Ar; break;
     case J_CONCRETE: T = (rebar ? 8e6f : 1.5e6f) * Ar; S = (rebar ? 5e6f : 2.5e6f) * Ar; kn = 1e10f * Ar; ks = 4e9f * Ar; break;
@@ -370,17 +372,17 @@ static void jointCaps(Joint& j) {
     case J_WELD: T = S = 1e15f; kn = 1e10f; ks = 1e10f; comp = 1e15f; break;
     case J_SPLICE: T = 150e6f * Ar; S = 80e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // welded clean through, nearly as strong as the plates: megatall frames only
     case J_MOMENT: T = 40e6f * Ar; S = 30e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // welded flanges and a bolted web: a high-rise frame joint
-    // per fastener: shear N, withdrawal N, stiffness N/m, spacing m, fewest, most
-    case J_BRADS: fast(dw ? 120.f : 220.f, dw ? 50.f : 80.f, 0.5e6f, 0.10f, 2, 60); break;
-    case J_STAPLES: fast(dw ? 180.f : 380.f, dw ? 90.f : 200.f, 0.8e6f, 0.08f, 2, 80); break;
-    case J_SPIKES: fast(dw ? 300.f : 1900.f, dw ? 120.f : 700.f, 3e6f, 0.20f, 2, 32); break;
-    case J_LAGS: fast(dw ? 400.f : 4500.f, dw ? 300.f : 6000.f, 1e7f, 0.30f, 1, 16); break;
-    case J_THRUBOLT: fast(dw ? 500.f : 12000.f, dw ? 400.f : 20000.f, 2e7f, 0.30f, 1, 16); break;
-    case J_STRAP: fast(dw ? 400.f : 5000.f, dw ? 300.f : 6500.f, 1e7f, 0.40f, 1, 12); break;   // hangers and ties: strong against uplift
+    // per fastener: shear N, withdrawal N, stiffness N/m, and how many square inches of contact there are to each
+    case J_BRADS: fast(dw ? 120.f : 220.f, dw ? 50.f : 80.f, 0.5e6f, 3); break;
+    case J_STAPLES: fast(dw ? 180.f : 380.f, dw ? 90.f : 200.f, 0.8e6f, 2.5f); break;
+    case J_SPIKES: fast(dw ? 300.f : 1900.f, dw ? 120.f : 700.f, 3e6f, 5); break;
+    case J_LAGS: fast(dw ? 400.f : 4500.f, dw ? 300.f : 6000.f, 1e7f, 8); break;
+    case J_THRUBOLT: fast(dw ? 500.f : 12000.f, dw ? 400.f : 20000.f, 2e7f, 8); break;
+    case J_STRAP: fast(dw ? 400.f : 5000.f, dw ? 300.f : 6500.f, 1e7f, 8); break;   // hangers and ties: strong against uplift
     case J_ADHESIVE: T = (dw ? 0.35e6f : 1.6e6f) * Ar; S = (dw ? 0.45e6f : 2.2e6f) * Ar; kn = 4e9f * Ar; ks = 1.6e9f * Ar; break;
     case J_EPOXY: T = (dw ? 0.4e6f : 5e6f) * Ar; S = (dw ? 0.5e6f : 7e6f) * Ar; kn = 6e9f * Ar; ks = 2.4e9f * Ar; break;
     case J_FILLET: T = 60e6f * Ar; S = 45e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // a fillet weld all the way round the patch
-    case J_TAPE: T = tmin(0.03e6f * Ar, 400.0f); S = tmin(0.05e6f * Ar, 600.0f); kn = 3e8f * Ar; ks = 1e8f * Ar; break;
+    case J_TAPE: T = 0.03e6f * Ar; S = 0.05e6f * Ar; kn = 3e8f * Ar; ks = 1e8f * Ar; break;
     }
     kn = tmax(kn, 2e5f); ks = tmax(ks, 1e5f);
     if (ma == MT_BUILTUP && (mb == MT_BUILTUP || mb == MT_CONCRETE) || mb == MT_BUILTUP && ma == MT_CONCRETE) { kn = tmax(kn, 1e12f * Ar); ks = tmax(ks, 4e11f * Ar); }   // milled ends bearing on each other, as stiff as the column
@@ -392,6 +394,16 @@ static void jointCaps(Joint& j) {
     j.T = T; j.S = S; j.Cc = comp; j.M1 = T * e2 / 5 + Mf * e2; j.M2 = T * e1 / 5 + Mf * e1; j.Tq = S * el / 4;
     j.kn = kn; j.ks = ks; j.kb1 = knRot * e2 * e2 / 12; j.kb2 = knRot * e1 * e1 / 12; j.kt = ks * (e1 * e1 + e2 * e2) / 12;
 }
+static void jointCaps(Joint& j) { jointCapsFor(j, g_P[j.a], j.b >= 0 ? &g_P[j.b] : 0); }
+// "16 SQ IN WELD": what the info box and the ghost call each kind of joint
+static const char* JT_NOUN[J_COUNT] = { "RESTING", "NAILED", "SCREWED", "GLUE", "MORTAR", "CAST", "ANCHORED", "BOLTED", "CAST TO GROUND", "FORMWORK", "WELD", "FRAME WELD",
+    "BRADDED", "STAPLED", "SPIKED", "LAGGED", "THROUGH-BOLTED", "STRAPPED", "ADHESIVE", "EPOXY", "WELD", "TAPE", "FULL WELD" };
+struct Hold { int n; float area, T, S; };   // all of a piece's joints of one kind together: how many spots, square inches, and newtons of pull and shear
+static void addHold(Hold* h, const Joint& j) { if (j.type < 0 || j.type >= J_COUNT || j.type == J_FORM) return; Hold& q = h[j.type]; q.n++; q.area += j.e1 * j.e2 / (INCH * INCH); q.T += j.T; q.S += j.S; }
+static std::string holdText(int t, const Hold& h) {
+    auto num = [](float v) { char s[32]; if (v < 9.95f && fabsf(v - floorf(v + 0.5f)) > 0.05f) { snprintf(s, sizeof s, "%.1f", v); return std::string(s); } double r = v; if (r >= 1000) { double m = pow(10.0, floor(log10(r)) - 2); r = floor(r / m + 0.5) * m; } snprintf(s, sizeof s, "%.0f", r); std::string q = s; for (int k = (int)q.size() - 3; k > 0; k -= 3) q.insert(k, ","); return q; };
+    std::string s = num(h.area) + " SQ IN " + JT_NOUN[t]; if (t == J_FRICTION || t == J_WELD) return s;   // (friction only holds as much as what presses on it)
+    return s + ", HOLDS " + num(tmin(h.T, h.S) / 4.448f) + " LB"; }
 // world-space point and frame given; stored in A's (and B's) local frames so they ride along with moving bodies
 static int makeJoint(int a, int b, vec3 p, vec3 n, vec3 t1, vec3 t2, float e1, float e2, int type) {
     int ji; if (!g_freeJ.empty()) { ji = g_freeJ.back(); g_freeJ.pop_back(); } else { ji = (int)g_J.size(); g_J.push_back(Joint()); }
@@ -533,6 +545,12 @@ static bool overlapsAny(vec3 pos, vec3 hh, int ignore = -1) {   // for placement
         if (ov) { if (axisAligned(q)) hit = true; else { Piece tmp; tmp.pos = pos; tmp.R = mident(); tmp.h = hh - V(0.004f, 0.004f, 0.004f); OBB a = obbOf(tmp), b = obbOf(q); a.e = tmp.h; b.e = q.h; vec3 n; CPt pt[8]; float d; if (boxBox(a, b, n, pt, d) && d > 0.004f) hit = true; } } };
     g_sgrid.query(pos - hh, pos + hh, test); g_dgrid.query(pos - hh, pos + hh, test); return hit;
 }
+// what a piece would be joined with if it were put here: the same patches connectPiece would find
+static void previewHolds(const Piece& P, int mode, Hold* out) {
+    vec3 hh = aabbHalf(P), g = V(0.01f, 0.01f, 0.01f); u32 st = newStamp(); auto look = [&](int qi) { if (g_stamp[qi] == st) return; g_stamp[qi] = st; const Piece& Q = g_P[qi]; if (!Q.alive || Q.item == IT_MACHINE) return; vec3 p, n, t1, t2; float e1, e2;
+        if (!(axisAligned(P) && axisAligned(Q) ? aabbPatch(P, Q, p, n, t1, t2, e1, e2) : obbPatch(P, Q, p, n, t1, t2, e1, e2))) return; Joint j = Joint(); j.e1 = e1; j.e2 = e2; j.type = jointTypeFor(P.mat, Q.mat, mode); jointCapsFor(j, P, &Q); addHold(out, j); };
+    g_sgrid.query(P.pos - hh - g, P.pos + hh + g, look); g_dgrid.query(P.pos - hh - g, P.pos + hh + g, look);
+    if (P.pos.y - hh.y < 0.004f) { Joint j = Joint(); j.e1 = 2 * hh.x; j.e2 = 2 * hh.z; j.type = jointTypeFor(P.mat, -1, mode); jointCapsFor(j, P, 0); addHold(out, j); } }
 static void connectPiece(int pi, int mode) {
     Piece& P = g_P[pi]; vec3 hh = aabbHalf(P); u32 st = newStamp(); std::vector<int> cand;
     auto add = [&](int qi) { if (qi == pi || g_stamp[qi] == st) return; g_stamp[qi] = st; if (g_P[qi].alive && g_P[qi].item != IT_MACHINE) cand.push_back(qi); };

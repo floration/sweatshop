@@ -1216,6 +1216,10 @@ static void frame(float rdt) {
 }
 
 // ------------------------------------------------------------------ the HUD
+static std::vector<std::string> holdLines(const Hold* h) {   // the three strongest kinds of joint, plain resting last
+    std::vector<int> k; for (int t = 0; t < J_COUNT; t++) if (h[t].n) k.push_back(t);
+    std::sort(k.begin(), k.end(), [&](int a, int b) { if ((a == J_FRICTION) != (b == J_FRICTION)) return b == J_FRICTION; return tmin(h[a].T, h[a].S) > tmin(h[b].T, h[b].S); });
+    std::vector<std::string> l; for (size_t i = 0; i < k.size() && i < 3; i++) l.push_back(holdText(k[i], h[k[i]])); return l; }
 static void drawHud() {
     Ui u; u.v = &F.ui; const int us = g_r.uiScale(); u.W = g_r.W / us; u.H = g_r.H / us; int W = u.W, H = u.H; char b[256], c2[64], c3[64];
     if (g_paused) {
@@ -1256,17 +1260,16 @@ static void drawHud() {
     if (g_slowmo || g_physPaused || g_stress) u.textf(158, 8, ORANGE, 1, 0, "%s%s%s", g_physPaused ? "PHYSICS PAUSED  " : "", g_slowmo ? "SLOW MOTION  " : "", g_stress ? "STRESS VIEW" : "");
     // top right: the piece under the crosshair
     if (g_aim >= 0 && g_aimT < 12 && g_inMach < 0) { const Piece& p = g_P[g_aim];
-        float pw = 196, px = W - pw - 4, py = 4; u.panel(px, py, pw, 70);
+        std::vector<std::string> hl; if (p.item != IT_MACHINE) { Hold h[J_COUNT] = {}; for (int ji : p.joints) if (g_J[ji].alive) addHold(h, g_J[ji]); hl = holdLines(h); if (hl.empty()) hl.push_back("NOT CONNECTED"); }
+        float pw = 196; for (const std::string& s : hl) pw = tmax(pw, Ui::width(s.c_str()) + 12.0f); const float px = W - pw - 4, py = 4; u.panel(px, py, pw, 51 + 11.0f * hl.size() + (p.rebar ? 11.0f : 0.0f) + (p.item == IT_MACHINE ? 19.0f : 0.0f));
         if (p.item == IT_MACHINE) { int mi = machOfPiece(g_aim); u.text(px + 6, py + 4, mi >= 0 ? MACH_NAME[g_mach[mi].kind] : "MACHINE", HAZARD); u.text(px + 6, py + 16, "E TO GET IN", PAPER); }
         else { u.textf(px + 6, py + 4, HAZARD, 1, 0, "%s", p.item < NITEMS ? ITEMS[p.item].name : "?"); u.textf(px + pw - 6, py + 4, PAPER, 1, 2, "%.1f KG", p.mass);
             float d[3] = { p.h.x * 2 / INCH, p.h.y * 2 / INCH, p.h.z * 2 / INCH }; std::sort(d, d + 3); fmtLen(d[2], b, 32); fmtFrac(d[1], c2, 32); fmtFrac(d[0], c3, 32);
             if (d[1] >= 24) fmtLen(d[1], c2, 32); u.textf(px + 6, py + 15, PAPER, 1, 0, "%s x %s x %s", b, c2, c3);
             float ut = p.util; u.text(px + 6, py + 26, p.body >= 0 ? g_B[p.body].settled ? "AT REST" : "LOOSE" : "LOAD", PAPER); if (p.body < 0) { u.rect(px + 40, py + 27, 90, 6, C(0, 0, 0, .6f)); vec3 uc = utilCol(ut); u.rect(px + 40, py + 27, 90 * clampf(ut, 0, 1), 6, C(uc.x, uc.y, uc.z)); u.textf(px + pw - 6, py + 26, PAPER, 1, 2, "%d%%", (int)(ut * 100 + 0.5f)); }
             u.textf(px + 6, py + 37, PAPER, 1, 0, "CONDITION %d%%   %d C%s%s", (int)(100 * clampf(p.hp / tmax(p.hpMax, 1e-6f), 0, 1)), (int)p.temp, p.burning ? "  BURNING" : "", p.wet > 0 ? "  CURING" : "");
-            int cnt[J_COUNT] = { 0 }; for (int ji : p.joints) if (g_J[ji].type >= 0 && g_J[ji].type < J_COUNT && g_J[ji].type != J_FORM) cnt[g_J[ji].type]++;
-            std::string js; int shown = 0; for (int t = 0; t < J_COUNT && shown < 3; t++) if (cnt[t]) { char q[48]; snprintf(q, sizeof q, "%s%s x%d", js.empty() ? "" : ", ", JT_NAME[t], cnt[t]); js += q; shown++; }
-            u.textf(px + 6, py + 48, GREY, 1, 0, "%s", js.empty() ? "NOT CONNECTED" : js.c_str());
-            if (p.rebar) u.text(px + 6, py + 59, "REINFORCED", BLUE); } }
+            for (size_t k = 0; k < hl.size(); k++) u.text(px + 6, py + 48 + 11 * k, hl[k].c_str(), GREY);
+            if (p.rebar) u.text(px + 6, py + 48 + 11 * hl.size(), "REINFORCED", BLUE); } }
     // bottom: the hotbar
     float bw = 52, bx = floorf(W * 0.5f - T_COUNT * bw * 0.5f), by = (float)H - 22;
     for (int i = 0; i < T_COUNT; i++) { float x = bx + i * bw; bool sel = g_tool == i; u.rect(x + 1, by, bw - 2, 18, sel ? C(1, .78f, .1f, .9f) : C(.08f, .08f, .09f, .75f)); u.frame(x + 1, by, bw - 2, 18, sel ? INK : C(.35f, .35f, .37f, .9f));
@@ -1290,6 +1293,9 @@ static void drawHud() {
     else { l1 = MACH_NAME[g_machineKind]; l2 = "WHEEL CHOOSE   LMB DELIVER WHERE YOU LOOK   RMB SEND ONE AWAY   E GET IN"; }
     u.textf(W * 0.5f, ty, PAPER, 1, 1, "%s", l1.c_str()); u.textf(W * 0.5f, ty + 11, GREY, 1, 1, "%s", l2.c_str());
     if (g_tool <= T_STEEL && g_gh.show && !g_gh.ok && g_inMach < 0) u.textf(cx, cy + 12, RED, 1, 1, "%s", g_gh.why);
+    if (g_tool <= T_STEEL && g_gh.show && g_gh.ok && g_inMach < 0) {   // how it would be held if it went here
+        const Item& I = ITEMS[g_gh.item]; Piece q = Piece(); q.alive = true; q.item = g_gh.item; q.mat = I.mat; q.h = g_gh.h; q.pos = g_gh.c; q.R = g_gh.Rm; q.body = -1; q.rebar = g_rebar && (I.mat == MT_CONCRETE || MATS[I.mat].masonry);
+        Hold h[J_COUNT] = {}; previewHolds(q, g_mode, h); std::vector<std::string> l = holdLines(h); for (size_t k = 0; k < l.size(); k++) { const float w = (float)Ui::width(l[k].c_str()), y = cy + 12 + 12 * k; u.rect(cx - w * 0.5f - 3, y - 1, w + 6, 11, C(0, 0, 0, .5f)); u.text(cx - floorf(w * 0.5f), y, l[k].c_str(), PAPER); } }
     if (g_toastT > 0) { float a = clampf(g_toastT, 0, 1); int tw = Ui::width(g_toast); u.rect(W * 0.5f - tw * 0.5f - 6, 40, tw + 12.0f, 15, C(0, 0, 0, .55f * a)); u.text(W * 0.5f - tw * 0.5f, 43, g_toast, fade(HAZARD, a)); }
     if (g_time < 12 && !g_paused) { float a = clampf(12 - g_time, 0, 1); u.textf(W * 0.5f, 60, fade(PAPER, a), 1, 1, "ESC FOR THE MENU AND THE FULL LIST OF CONTROLS"); }
 }
@@ -1456,6 +1462,7 @@ static void runTests() {
     if (testFlag("selftest", 'p')) { launch("selftest", "phys", 8); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }
     if (testFlag("selftest", 'k') || testFlag("selftest", 'l')) { static const int ks[10] = { 6, 8, 10, 12, 14, 15, 25, 31, 32, 33 }; for (int k = 0; k < 10; k++) launch("selftest", (testFlag("selftest", 'l') ? "land" : "topple") + std::to_string(ks[k]), 1); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // tall things pushed over: do they break up
     if (testFlag("selftest", 'r')) { launch("selftest", "rest", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does rubble turn back into scenery, and come loose when it should
+    if (testFlag("selftest", 'w')) { launch("shots", "holdshots", 4); collect(); return; }
     if (testFlag("selftest", 'h')) { launch("shots", "landshots", 6); collect(); return; }   // pictures of landings, before and after
     if (testFlag("selftest", 'm')) { for (int k = 0; k < 3; k++) launch("selftest", "mast" + std::to_string(k), 3); if (testFlag("takeshots", 'm')) launch("shots", "mastshots", 3); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the 4,000' mast
     if (testFlag("selftest", 'n')) { for (int k = 0; k < 4; k++) launch("selftest", "braid" + std::to_string(k), 3); if (testFlag("takeshots", 'n')) launch("shots", "braidshots", 3); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the 800-story one
@@ -1547,6 +1554,11 @@ static void runShots(const std::string& part) {
     CreateDirectoryA((std::string(g_dir) + "obj\\shots").c_str(), 0); g_r.shotK = 1;
     if (part.compare(0, 4, "play") == 0) { initItemState(); playTest(atoi(part.c_str() + 4) & 1); return; }
     if (part == "tour" || part == "cornershots" || part == "allshots") { initItemState(); g_time = 20; midriseShots(part); return; }
+    if (part == "holdshots") { initItemState(); g_time = 20; buildSite(NSITES - 1); resetPlayer(); g_paused = false;   // what the info box and the ghost say about joints: the same beam end on a wide and on a narrow post
+        for (int k = 0; k < 4; k++) { const float x = k * 1.5f, w = k & 1 ? 2.0f : 4.0f; int a = placePiece(k < 2 ? IT_HSS : IT_4X4, V(24, w, 4) * (INCH * .5f), V(x, 12 * INCH, 0), orientQ(1, 0), false, FM_WELD, true); int b = placePiece(k < 2 ? IT_HSS : IT_4X4, V(24, 4, 4) * (INCH * .5f), V(x, 26 * INCH, 0), orientQ(0, 0), false, k < 2 ? FM_WELD : FM_NAILS, true); (void)a;
+            Hold h[J_COUNT] = {}; for (int ji : g_P[b].joints) addHold(h, g_J[ji]); for (const std::string& s : holdLines(h)) LOG("post %d: %s", k, s.c_str()); }
+        g_tool = T_SLEDGE; for (int k = 0; k < 4; k++) { lookAt(V(k * 1.5f, 1.3f, 1.6f), V(k * 1.5f, 26 * INCH, 0)); char nm[32]; snprintf(nm, sizeof nm, "60_hold%d", k); shot(nm, 6); }
+        g_tool = T_STEEL; g_mode = FM_WELD; lookAt(V(0, 1.6f, 1.5f), V(0, 28 * INCH, 0)); shot("61_ghost_weld", 6); g_tool = T_LUMBER; g_mode = FM_NAILS; lookAt(V(3, 1.6f, 1.5f), V(3, 28 * INCH, 0)); shot("62_ghost_nails", 6); return; }
     if (part == "landshots") { initItemState(); g_time = 20; landShots(); return; }
     if (part == "braidshots") { initItemState(); g_time = 20; braidShots(); return; }
     if (part == "mastshots") { initItemState(); g_time = 20; mastShots(); return; }

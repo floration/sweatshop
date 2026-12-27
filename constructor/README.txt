@@ -74,26 +74,30 @@ concrete block, clay brick, hollow clay tile, granite, marble, limestone, adobe,
 (cast or precast hollow-core plank), structural steel (W8, W12, W14x90 columns, W24x84 girders, HSS 4
 and 6, plate, built-up tower columns, honeycomb panels), aluminum mullions, copper roofing, corrugated steel, glass, straw bales and sandbags.
 
-Pieces that touch are tied by a JOINT made of whatever holds them: so many nails or screws along the
-contact, a glue line, a mortar bed, cast concrete, anchors, bolts, a weld, a moment connection (the
-high-rise frame), or nothing at all (friction:
-straw bales and sandbags are always just stacked). Each joint can take so much pull, shear, bending
-and twist.
+Pieces that touch are tied by a JOINT made of whatever holds them: nails, screws, a glue line, a mortar bed,
+cast concrete, anchors, bolts, a weld, a moment connection (the high-rise frame), or nothing at all
+(friction: straw bales and sandbags are always just stacked). Each joint can take so much pull, shear,
+bending and twist, and how much goes by the AREA where the two pieces touch: twice the contact holds twice
+as much, and cutting a piece down weakens what is left of its joint. Aim at a piece and the info box lists
+its joints that way ("16 SQ IN WELD, HOLDS 104,000 LB": the lower of its pull and its shear, all spots of
+that kind together). While you are placing a piece the same line under the crosshair says how it will be held.
 
-FASTENERS (F steps forward, Shift+F back). Figures are for one 3.5" x 3.5" wood-to-wood contact:
-  BRAD NAILS              160 N pull / 440 N shear       tiny finish nails
-  STAPLES                 400 / 760                      fine for sheathing
-  8D NAILS                600 / 1,800                    the everyday choice
-  20D SPIKES              1,400 / 3,800                  big framing nails
-  WOOD SCREWS             3,000 / 2,200                  hold much better against pulling apart
-  LAG SCREWS              6,000 / 4,500                  timber, ledgers, wood to steel or block
-  THROUGH-BOLTS           20,000 / 12,000                bolts, nuts and washers
-  STEEL STRAPS AND TIES   6,500 / 5,000                  hangers and hurricane ties
-  WOOD GLUE               about 0.8 MPa over the whole face
-  CONSTRUCTION ADHESIVE   about 1.6 MPa, sticks to block and glass too
-  EPOXY                   about 5 MPa, the strongest glue, bonds anything
-  WELDED                  steel and aluminum to each other only: about 60 MPa, stronger than the parts
-  DUCT TAPE               a few hundred newtons at most. It holds. For now.
+FASTENERS (F steps forward, Shift+F back). What one square inch of contact holds, wood to wood
+(much less into drywall and foam):
+  BRAD NAILS              6 lb pull / 16 lb shear        tiny finish nails
+  STAPLES                 18 / 34                        fine for sheathing
+  8D NAILS                17 / 51                        the everyday choice
+  20D SPIKES              31 / 85                        big framing nails
+  WOOD SCREWS             84 / 62                        hold much better against pulling apart
+  LAG SCREWS              169 / 126                      timber, ledgers, wood to steel or block
+  THROUGH-BOLTS           562 / 337                      bolts, nuts and washers
+  STEEL STRAPS AND TIES   183 / 141                      hangers and hurricane ties
+  WOOD GLUE               116 / 174                      strong on a wide flat face
+  CONSTRUCTION ADHESIVE   232 / 319                      sticks to block and glass too
+  EPOXY                   725 / 1,015                    the strongest glue, bonds anything
+  BOLTED STEEL            899 / 674                      steel to steel, unless you pick WELDED
+  WELDED                  8,700 / 6,500                  steel and aluminum to each other only
+  DUCT TAPE               4 / 7                          it holds. For now.
   NO FASTENERS            resting, held only by friction and weight
 Nail-type fasteners into steel, block or concrete become anchors. Steel to steel is bolted unless you
 pick WELDED. Glass only takes the glues and tape. Masonry and concrete always bed in mortar or cast
