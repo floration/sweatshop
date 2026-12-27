@@ -129,7 +129,12 @@ the picture afterwards: no bloom, no blur, no screen space effects.
              on its toes. Harder goes further back and higher. Sprinting, the
              foot is down again sooner and you run on from it. The inside of the
              foot swings across you, the outside away from you. Low on the ball
-             ends high; high on the ball or dead center stays low
+             ends high; high on the ball or dead center stays low. After the hit
+             the boot moves like a foot on a leg: the hip swings, the knee bends,
+             and it comes down as the next step
+  touches    the foot that is on its way forward takes the ball, with the laces,
+             the inside, the outside or the sole, and comes down behind it. A
+             boot never jumps to a new motion: it goes on at the speed it had
   shadows    the level's shadow map is drawn once when it loads, the ball and
              the player get soft shadows of their own
 
@@ -155,6 +160,7 @@ tried many times with the normal inaccuracy, the nicest goal of each is filmed.
 The word swings films the boots in ten kinds of strikes, from your eyes and slowly
 from the side, as test_results\swings.mp4, with a sheet of 12 pictures of each.
 "swings back" films them from behind the player: test_results\swings_back.mp4.
+The word dribbles films the boots dribbling: test_results\dribbling.mp4.
 The word topbin films one volley at a sprint from 40 m, curled in off the post:
 test_results\topbin.mp4.
 The word sheet draws art\strike_sheet.png, a pencil animation sheet of a strike:

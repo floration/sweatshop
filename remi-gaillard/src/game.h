@@ -96,7 +96,7 @@ struct Game {
     d3 pushC(const Ball& b, d3 want, d3& vf) const { d3 dv = W.pushFor(b, want), c; if (!b.touch) dv.y = -b.v.y * 0.8; vf = W.footFor(b, dv, 0.12, c); return c; }
 
     void startSwing(int kind, float pre, d3 c) {
-        vec3 at = F(ball().p + c * W.P.radius) - pos; float side = dot(at, right()); int f = fabsf(side) < 0.07f ? 1 - lastFoot : side > 0; sw = Kick(); sw.kind = kind; sw.pre = pre; sw.c = c; sw.foot = lastFoot = f;
+        vec3 at = F(ball().p + c * W.P.radius) - pos; float side = dot(at, right()); const int f = kind == KICK ? side > 0 : touchFoot(at); sw = Kick(); sw.kind = kind; sw.pre = pre; sw.c = c; sw.foot = lastFoot = f;
     }
     // Where the right stick says the ball is hit, and the swing that sends it off the way you look. A ball hit on its right goes off to the left, so
     // the whole approach is turned, the way a player runs up from the side. One that is going to curl is started wide enough to come back in after BACK

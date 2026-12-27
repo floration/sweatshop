@@ -56,6 +56,7 @@ rem with the word guy, only the man with the book; with the word steps, only how
 rem with the word film, no checks but a video of shots at him, test_results\shooting_him.mp4;
 rem with the word goals, a video of all kinds of strikes at goal, test_results\goals.mp4.
 rem with the word swings, one of the boots in ten kinds of strikes, test_results\swings.mp4, and sheets of pictures of each.
+rem with the word dribbles, the boots dribbling, test_results\dribbling.mp4 and sheets of pictures.
 rem The word sheet draws art\strike_sheet.png instead, the animation sheet of a strike (tools\sheet.cpp, needs Visual C++).
 if exist obj\autotest findstr /c:"sheet" obj\autotest >nul && (
   cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4505 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feobj\sheet.exe tools\sheet.cpp || (echo BUILD FAILED: sheet & exit /b 1)
@@ -73,6 +74,7 @@ if exist obj\autotest (
   findstr /c:"film" obj\autotest >nul && set "PART=--film"
   findstr /c:"goals" obj\autotest >nul && set "PART=--film-goals"
   findstr /c:"topbin" obj\autotest >nul && set "PART=--film-topbin"
+  findstr /c:"dribbles" obj\autotest >nul && set "PART=--film-dribbles"
   findstr /c:"swings" obj\autotest >nul && set "PART=--film-swings"
   findstr /c:"swings back" obj\autotest >nul && set "PART=--film-swings-back"
   call start "" /wait /belownormal remi-gaillard.exe --test %%PART%%
