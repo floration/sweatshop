@@ -549,6 +549,42 @@ def well():  # in the middle of the new quarter
 def lathe_at3(x, y, z):
     with at(T(x, y, z)): lathe([(.01, 0), (.13, 0), (.17, .24), (.15, .24), (.12, .03), (.01, .03)], C['wood'], 18); tube([(.16 * math.cos(q), 0, .24 + .13 * math.sin(q)) for q in np.linspace(0, pi, 9)], .010, C['steel2'], 6)
 
+# ------------------------------------------------------------------ what is shut until somebody opens it, see src/favors.inc
+def grate():  # one half of it: hangs at x = 0, reaches to x = 1.2, 2.45 high
+    for x in (.05, 1.17): box((x, 0, 1.22), (.10, .09, 2.44), C['iron2'])
+    for z in (.14, 1.22, 2.34): box((.61, 0, z), (1.14, .07, .10), C['iron2'])
+    for i in range(5): x = .235 + i * .188; tube([(x, 0, .16), (x, 0, 2.32)], .026, C['steel2'], 10); ball((x, 0, 1.22), (.046, .062, .066), C['iron2'], 12)
+    for z in (.42, 2.02): tube([(-.03, -.03, z - .10), (-.03, -.03, z + .10)], .042, C['steel2'], 12)
+    ball((1.13, -.07, 1.24), (.15, .08, .17), C['iron2'], 18, .22, 3, 5); ball((1.10, -.10, 1.05), (.050, .042, .085), C['iron2'], 12, .1, 3, 2); ball((1.19, -.13, 1.29), (.045, .02, .05), C['lavac'], 12)      # the lock, or what the heat left of it
+def bigjar():  # stands in a small heap of sand, its mouth is 1.0 up
+    lathe([(.01, .0), (.30, .0), (.46, .18), (.53, .42), (.50, .64), (.36, .82), (.27, .90), (.27, .96), (.33, 1.0), (.33, 1.05), (.24, 1.05), (.22, .97), (.01, .96)], C['clay'], 40)
+    for z, r, k in ((.26, .505, 'clay3'), (.58, .528, 'clay2'), (.63, .512, 'clay3')): lathe_ring2((0, 0, z), r, .020, k)
+    for i in range(12): a = i * pi / 6; b = a + pi / 12; tube([(.537 * math.cos(a), .537 * math.sin(a), .36), (.533 * math.cos(b), .533 * math.sin(b), .49), (.537 * math.cos(a + pi / 6), .537 * math.sin(a + pi / 6), .36)], .017, C['clay3'], 8)
+    for s in (-1, 1): tube(curve([(s * .34, 0, .84), (s * .50, 0, .95), (s * .59, 0, .80), (s * .52, 0, .60)], 5), .042, C['clay'], 12)
+    ball((0, 0, .0), (.86, .82, .13), C['sand'], 30, .10, 2.2, 3); [ball((x, y, .05), (r, r * .8, r * .6), C['sandst2'], 12, .2, 3, i) for i, (x, y, r) in enumerate(((-.62, -.44, .11), (.66, -.26, .08), (.40, .58, .10)))]
+def jarlid():  # its bottom is at z = 0
+    lathe([(.01, .0), (.35, .0), (.37, .04), (.33, .09), (.16, .13), (.07, .15), (.09, .22), (.05, .27), (.01, .28)], C['clay2'], 32); lathe_ring2((0, 0, .015), .352, .026, 'bone')
+def cist():  # a box of stone, 1.3 wide and .86 deep, open above. A row of birds is carved around it
+    w, d, h, t = .65, .43, .62, .10
+    for s in (-1, 1): box((0, s * (d - t / 2), h / 2), (2 * w, t, h), C['temple']); box((s * (w - t / 2), 0, h / 2), (t, 2 * d - 2 * t, h), C['temple'])
+    box((0, 0, .06), (2 * w - .1, 2 * d - .1, .10), C['temple2']); box((0, 0, .14), (2 * w - .24, 2 * d - .24, .06), C['black']); box((0, 0, .03), (2 * w + .16, 2 * d + .16, .08), C['temple2'])
+    for x in (-.40, 0, .40):
+        for y, s in ((-d - .006, 1), (d + .006, -1)): ball((x, y, .33), (.085, .022, .055), C['temple2'], 14); ball((x + s * .075, y, .40), (.034, .020, .034), C['temple2'], 12); tube([(x + s * .10, y, .40), (x + s * .15, y, .39)], [.014, .004], C['temple2'], 8); tube([(x - s * .06, y, .33), (x - s * .15, y, .28)], [.024, .008], C['temple2'], 8); ball((x + s * .165, y, .372), .020, C['gem'], 10)
+    [ball((x, y, z), (.12, .09, .04), C['leaf2' if i % 2 else 'leaf'], 12, .2, 4, i) for i, (x, y, z) in enumerate(((-.62, -.40, .07), (.55, .42, .08), (.63, -.20, .07)))]
+def cistlid():  # its bottom is at z = 0, three round holes in it
+    box((0, 0, .055), (1.40, .96, .11), C['temple2']); box((0, 0, .11), (1.24, .80, .03), C['temple'])
+    for x in (-.36, 0, .36): lathe_hole(x)
+    for y in (-.31, .31): box((0, y, .128), (1.04, .035, .012), C['temple2'])
+def lathe_hole(x):
+    with at(T(x, 0, .125)): lathe([(.155, -.01), (.155, .022), (.115, .022), (.105, .004), (.01, .004)], C['temple2'], 24); lathe([(.104, .0055), (.01, .0055)], C['black'], 24)
+def fleacover():  # a cloth over the things on the table: its top is at z = 0, 2.34 wide and .97 deep
+    lump = ((-.80, .05, .30, .26), (-.28, -.10, .24, .36), (.30, .08, .32, .24), (.84, -.04, .24, .33))
+    def top(x, y): return .03 + sum(h * math.exp(-(((x - a) / r) ** 2 + ((y - b) / r) ** 2) * 1.3) for a, b, r, h in lump) + .010 * math.sin(x * 19 + y * 7)
+    def sheet(u, v):
+        x, y = -1.30 + 2.60 * u, -.62 + 1.24 * v; ex, ey = max(0, abs(x) - 1.21), max(0, abs(y) - .53); e = min(1., max(ex, ey) / .08); q = max(top(x, y), .035)
+        return (x, y, q * (1 - e) - e * (.34 + .035 * math.sin(x * 14 + y * 11)))
+    grid(sheet, 72, 48, C['linen'])
+
 # ------------------------------------------------------------------ all models. (function, leaf cards, sky it sees: 0 for none)
 def models():
     H = {'house1': townhouse(6.2, 2, 'brick', 'slate', 'awna'), 'house2': townhouse(5.0, 3, 'brick4', 'slate2', 'awnb', 'doorr', True), 'house3': townhouse(6.6, 1, 'brick2', 'slate', 'awn', 'doorg', True), 'house4': townhouse(4.8, 3, 'brick3', 'slate2', None, 'doorr')}
@@ -556,11 +592,11 @@ def models():
     M.update(cactus1=(cactus(1), 0, 1.2), cactus2=(cactus(2), 0, 1.2), mesa1=(mesa(1), 0, 1.2), mesa2=(mesa(7), 0, 1.2), tumble=(tumble, 0, 0), ribs=(ribs, 0, 1.2), arch=(arch, 0, 1.2), tent=(tent, 0, 1.0), jtree1=(bigtree(1), 1, 2.), jtree2=(bigtree(4), 1, 2.), fern1=(fern(1), 0, 0), fern2=(fern(2), 0, 0), broad1=(broad(1), 0, 0), broad2=(broad(3), 0, 0), pyramid=(pyramid, 0, 1.5), bigbloom=(bigbloom, 0, .6),
         igloo=(igloo, 0, 1.0), iceberg=(iceberg, 0, 0), snowman=(snowman, 0, .8), cabin=(cabin, 0, 1.0), hut=(lambda: cabin('slate2'), 0, 1.0), basalt1=(basalts(1), 0, 1.2), basalt2=(basalts(5), 0, 1.2), rim=(rim(1.), 0, .8), fountain=(fountain, 0, .9), flea1=(fleastall(1, 'awna'), 0, .9), flea2=(fleastall(2, 'awn'), 0, .9), flea3=(fleastall(3, 'awnb'), 0, .9), crates=(crates, 0, .8), hydrant=(hydrant, 0, .5),
         coral1=(coralbush('coro', 'coro2', 1), 0, .8), coral2=(coralbush('corr', 'corr2', 5), 0, .8), coralfan=(coralfan, 0, 0), brain=(brain, 0, .6), kelp1=(kelp(1), 0, 0), kelp2=(kelp(4), 0, 0), anemone=(anemone, 0, .4), swtree1=(swamptree(1), 1, 2.), swtree2=(swamptree(4), 1, 2.), knees=(knees, 0, .5), bogstump=(bogstump, 0, .8), driftlog=(driftlog, 0, .3), stilthut=(stilthut, 0, 1.2), wreck=(wreck, 0, 1.2), ropeline=(ropeline, 0, 0),
-        cavemouth=(cavemouth, 0, 1.0), caveexit=(caveexit, 0, .5), timber=(timber, 0, .5), stalag1=(stalag(1), 0, .8), stalag2=(stalag(4), 0, .8), crysb1=(bigcrystals('ice', 'ice2', 1), 0, .5), crysb2=(bigcrystals('ice', 'ice2', 5), 0, .5), crysv1=(bigcrystals('gem', 'gem2', 2), 0, .5), crysv2=(bigcrystals('gem', 'gem2', 7), 0, .5), crysr1=(bigcrystals('redb', 'pink', 3), 0, .5), glowcap1=(glowcap(1, 'glass', 'ice2'), 0, .5), glowcap2=(glowcap(4, 'fglow', 'ice2'), 0, .5), minecart=(minecart, 0, .6), rails=(rails, 0, 0), cityhall=(cityhall, 0, 1.2), well=(well, 0, .8),
+        cavemouth=(cavemouth, 0, 1.0), caveexit=(caveexit, 0, .5), timber=(timber, 0, .5), stalag1=(stalag(1), 0, .8), stalag2=(stalag(4), 0, .8), crysb1=(bigcrystals('ice', 'ice2', 1), 0, .5), crysb2=(bigcrystals('ice', 'ice2', 5), 0, .5), crysv1=(bigcrystals('gem', 'gem2', 2), 0, .5), crysv2=(bigcrystals('gem', 'gem2', 7), 0, .5), crysr1=(bigcrystals('redb', 'pink', 3), 0, .5), glowcap1=(glowcap(1, 'glass', 'ice2'), 0, .5), glowcap2=(glowcap(4, 'fglow', 'ice2'), 0, .5), minecart=(minecart, 0, .6), rails=(rails, 0, 0), cityhall=(cityhall, 0, 1.2), well=(well, 0, .8), grate=(grate, 0, 0), bigjar=(bigjar, 0, .5), jarlid=(jarlid, 0, 0), cist=(cist, 0, .5), cistlid=(cistlid, 0, 0), fleacover=(fleacover, 0, 0),
         truck=(truck, 0, .9), bicycle=(bicycle, 0, 0), bikewheel=(bikewheel, 0, 0), bikecrank=(bikecrank, 0, 0), bikepedal=(bikepedal, 0, 0), motorboat=(motorboat, 0, .8), swampboat=(swampboat, 0, .5), plane=(plane, 0, .8), prop=(prop, 0, 0), helmet=(helmet, 0, .2), airtank=(airtank, 0, .2), puddle=(puddle, 0, 0), shards=(shards, 0, 0), looseboard=(looseboard, 0, .3), track=(track, 0, 0), dart=(dart, 0, 0), bitten=(bitten, 0, 0))
     for n in An.NAMES: M['a_%s_b' % n] = (lambda n=n: An.trunk(n), 0, .3); M['a_%s_f' % n] = (lambda n=n: An.leg(n, 1), 0, 0); M['a_%s_h' % n] = (lambda n=n: An.leg(n, 0), 0, 0); M['a_%s_l' % n] = (lambda n=n: An.lids(n), 0, 0)
     return M
-FREE = set('bicycle bikewheel bikecrank bikepedal motorboat swampboat plane prop helmet airtank puddle shards looseboard track dart driftlog'.split())      # nothing under them that takes light away
+FREE = set('bicycle bikewheel bikecrank bikepedal motorboat swampboat plane prop helmet airtank puddle shards looseboard track dart driftlog grate jarlid cistlid fleacover'.split())      # nothing under them that takes light away
 def icons():  # pictures for the menus, behind the ones of items.py
     import items2 as J
     bike = lambda: (bicycle(), [(st.B.push(T(*h)), bikewheel(), st.B.pop()) for h in (HUBR, HUBF)], (st.B.push(T(*BB)), bikecrank(), st.B.pop()))
@@ -649,7 +685,7 @@ def layout(X):
             for a in range(0, 90, 15): rect(CONE[0], CONE[1], 13.6, 13.6 * math.tan(math.radians(7.5)) + 1.2, a); rect(CONE[0], CONE[1], 13.6 * math.tan(math.radians(7.5)) + 1.2, 13.6, a)
             taken.append((CONE[0], CONE[1], 15.4))
             for x, y, r in LAVA: put('rim', x, y, 0, r + .25, 0, r=r + 1.2); [rect(x, y, r + .35, (r + .35) * .42, a) for a in (0, 45, 90, 135)]
-            put('hut', -38, -23, -20, .95, 0, r=3.); rect(-38, -23, 1.86, 1.6, -20); put('cavemouth', -14.6, -3.4, -40, 1, 0, r=4.6); rect(-13.6, -2.2, 3.4, 1.7, -40); q = math.radians(-40); pt('mouth%d' % k, -14.6 + 3.3 * math.sin(q), -3.4 - 3.3 * math.cos(q), None, -q)
+            put('hut', -38, -23, -20, .95, 0, r=3.); rect(-38, -23, 1.86, 1.6, -20); put('cavemouth', -14.6, -3.4, -40, 1, 0, r=4.6); rect(-13.6, -2.2, 3.4, 1.7, -40); q = math.radians(-40); pt('mouth%d' % k, -14.6 + 3.3 * math.sin(q), -3.4 - 3.3 * math.cos(q), None, q)
             for q in ((-30, -14), (40, -29)): scatter(('ore',), 1, .95, 1.2, 1.0, 'ore', at=q, near=9)
             scatter(('basalt1', 'basalt2'), 30, .8, 1.7, .9, near=24, at=CONE, ok=lambda x, y: math.hypot(x - CONE[0], y - CONE[1]) > 17); scatter(('basalt1', 'basalt2'), 40, .8, 1.8, .9); scatter(('treebare',), 40, .8, 1.25, .4); scatter(('rock1', 'rock2'), 56, .7, 1.9, .6); scatter(('tuft1', 'tuft2'), 90, .8, 1.2, 0, 'deco'); scatter(('palm',), 18, 1., 1.3, .3, 'palm', sand=True, near=84)
         if k == CITY:

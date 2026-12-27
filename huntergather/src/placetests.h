@@ -26,7 +26,7 @@ static void tripPays(Game& G, int pl) {
 }
 #include "villagetests.h"
 static void placeTests(Game& G) {
-    const Pack& P = *G.P; int bad = 0; when(G, 1, 12); G.breaks = false; beAt(G, 0); G.via = -1; G.populate(); G.bag.clear();
+    const Pack& P = *G.P; int bad = 0; when(G, 1, 12); G.breaks = false; G.allFavors(); beAt(G, 0); G.via = -1; G.populate(); G.bag.clear();
     // what the stall has
     check(!G.ride[RIDE_BIKE] && G.wareState(W_DIVE) == 0, "the diving gear waits for the motorboat"); G.toggleBike(); check(!G.biking, "no bicycle without buying one"); for (int to = 1; to < PLACES; to++) check(G.wayTo(to) < 0, "no way to %s yet: %s", PKEY[to], G.needText(to).c_str()); G.money = 100000; const int m0 = G.money; int sum = 0; for (int w = W_DETECTOR; w < WARES; w++) { check(G.buy(w), "buys %s", WARE[w].name); sum += WARE[w].price; } check(G.money == m0 - sum, "everything new costs $%d", sum); check(G.boat, "the motorboat goes to the island too");
     // there and back

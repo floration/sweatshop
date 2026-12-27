@@ -37,15 +37,26 @@ point in the north east and sends its beams round at night. Read the note at its
 door: somewhere in the forest is a locked chest, and somebody has the key.
 
 THE CAVE
-Its mouth is in the quarry, a few steps behind the rocks; walk in whenever you
-like. Most ores of the game are down there, and so are plants, bugs, fish, bones
-and old things that live or lie nowhere else. Lamps end after the first tunnels.
-Behind them glowing mushrooms, crystals and an underground lake give the light.
-The volcano has a cave of its own, the lava tubes, which starts at its foot.
+Its mouth is in the quarry, and it fell shut: Bram the miner stands in front of
+the rocks and clears them away once he had something to eat. Most ores of the game
+are down there, and so are plants, bugs, fish, bones and old things that live or
+lie nowhere else. Lamps end after the first tunnels. Behind them glowing
+mushrooms, crystals and an underground lake give the light.
+The volcano has a cave of its own, the lava tubes, which starts at its foot. A
+grate shuts it, and Rocco the glassblower is the one who can open that.
+
+FAVORS
+Something is shut in every place, and only the person who lives there can open it:
+the cave, the lava tubes, a table of the flea market, a sea chest, a sealed jar, a
+stone box with three holes, a block of ice and a chest under a log. Say hello, and
+they tell you what they need for it, two or three finds, often from another place.
+Bring the finds along and give them one by one. The cheapest one goes first, and
+nothing the museum still waits for as long as you have a spare one. Then they get
+to work, and what is inside is yours. The map shows who still waits for what.
 
 THE VILLAGE GROWS
-The town starts small. Eight people live out in the other places. Talk to one of
-them once, and when enough pieces stand in your museum they pack up and move into
+The town starts small. Eight people live out in the other places. Do one of them
+the favor, and when enough pieces stand in your museum they pack up and move into
 one of the empty lots around the green, north of the museum: the first with 6
 pieces on display, the last with 115. They walk around there, like to chat, and
 sometimes know about a find from their old home that you do not have yet. The four
@@ -130,7 +141,7 @@ A big open entrance hall on two floors with a door for each of the 11 wings:
 Bugs, Sea life, Animals, Rocks, Artifacts and History downstairs, Plants and
 Fossils up the wide stairs, and Art, Science and Oddities up there behind the big
 gate. All of them are boarded up at first.
-You pick which one to open next: the first is free, each further one costs $25
+You pick which one to open next: the first is free, each further one costs $15
 more than the last. The gate is chained shut until four wings are open; then you
 have the key and unlock it yourself, for free.
 Every wing is a long gallery with eight rooms along it, and every room has a theme
@@ -287,7 +298,8 @@ compiled again; otherwise the committed ones in src\spv are used.
               swamp.inc has the puddles of the swamp: rings, logs, rain drops
               and the F1 panel, swamptests.h checks them
               neighbors.inc has the people who move into town, when they do, and
-              the way into the cave; villagetests.h checks both
+              the way into the cave, favors.inc what is shut and who opens it;
+              villagetests.h checks all of it
   shaders\    GLSL. skins.glsl paints the colors and patterns onto the families,
               fx.glsl has the scrolling ripples and the sphere map reflections,
               grass.vert the grass, glint.vert the twinkles, water.frag the water,

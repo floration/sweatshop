@@ -65,6 +65,10 @@ RULES THAT DO NOT CHANGE
 [x] The city is a city: streets, rows of houses, a square, a town hall, a park
 [x] The village starts small. People from the other places move in once one has
     met them and the museum grows; the four experts come one per wing
+[x] Something is shut in every place, and only the person living there opens it,
+    for a few finds: Bram the cave, Rocco the lava tubes, Odette the third flea
+    market table, and five things with something old inside. Nobody moves into
+    town before that
 
 STILL TO BE DECIDED
 - Whether hunting stays that way (dart rifle and measuring), or becomes photos
