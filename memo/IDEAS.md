@@ -63,7 +63,7 @@ Ideas for several projects sit under "Several projects", new games under "New pr
   - Add-on: a dark UV cabinet in the Rocks wing where the glowing pieces go
 
 ## netscape-navigation (DoorWays 97)
-After-Life is one of its games (source files: src/quarter*.h). #3 to #7 are all about the desk screen.
+After-Life is one of its games (source files: src/quarter*.h). #3 to #8 are all about the desk screen.
 goochie on 2026-12-27, about #3 to #7: "yes add all the after-life ideas", so all their add-ons are liked too.
 - **#3 After-Life: mark up the desk** (goochie, 2026-12-27) [liked]
   "make it so you can draw stamp and staple the table and board, not only the papers"
@@ -98,6 +98,16 @@ goochie on 2026-12-27, about #3 to #7: "yes add all the after-life ideas", so al
   - Add-on: same rules as the lab: 256 x 256 textures with 256 colors, baked light, 320 x 240 picture
   - Add-on: a slight tilt of the view and a little head sway, so one sees that it is 3D; things can be nudged or knocked over
   - Add-on: on the loud days everything on the desk jumps, and the coffee spills
+
+- **#8 After-Life: tiny man in the suit under the glass** (goochie, 2026-12-27, out of Claude's "tiny guy on the form" for #4) [liked]
+  "the tiny guy should be the smoke bomb gman and he should run behind the coffee mug and vanish"
+  He is already in the game full size: every time he is seen he throws a bad smoke bomb at his own feet and runs.
+  - Add-on: only visible through the glass; without it one sees just a small puff of smoke beside the mug
+  - Add-on: looking behind the mug finds nothing but a scorch mark and a tiny briefcase
+  - Add-on: he adjusts his tie before he throws; the bomb is a dud once, so he has to walk to the mug
+  - Add-on: rare, about once a day, in a different spot each time, always ending behind the mug
+  - Add-on: stamping him with DENIED is possible if one is quick; the full-size one then has the stamp on his suit on Friday
+  - Add-on: if the mug has been moved, he runs to where it used to be, stops, looks around and has to run again
 
 ## Several projects
 
