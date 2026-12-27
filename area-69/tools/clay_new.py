@@ -28,6 +28,17 @@ def marbled(cols, much=.8, size=1.):                    # two or three clays rol
         return col
     return tint
 
+def folded(cols, seed=0, much=.65, vivid=1.):           # the quiet version: only here and there a few thin streaks of another clay, plain clay in between
+    rng = np.random.default_rng(seed); off = rng.uniform(-40, 40, 3)
+    def tint(p, col, sk):
+        g = (col @ np.array([.3, .55, .15]))[:, None]; col = np.where(sk[:, None] > .02, np.clip(g + (col - g) * (1 + .16 * vivid), 0, 1) * (1 + .14 * vivid), col)
+        q = p + off; w = np.stack([noise(q, .22, i) for i in range(3)], 1); r = q * (1.5, .5, 1.5)
+        for i, h in enumerate(cols):
+            here = smooth((noise(q + 9 * i, .16, i % 3) - .55) / .5); f = noise(r + .28 * w + 5 * i, .5, (i + 1) % 3) + .25 * noise(r + .2 * w, 1.1, 2); thin = 1 - smooth((np.abs(f - .1) - .10) / .07)
+            t = (thin * here * much * sk)[:, None]; c = np.array(lin(h)); col = col * (1 - t) + (c * .72 + col * .28) * t
+        return col
+    return tint
+
 def newmat(name, rough=.5, coat=0., sss=.12, prints=1., grain=.5, ao=(.42, .32, .34), size=1.2, seed=0):
     def make():
         if name in bpy.data.materials: return bpy.data.materials[name]
@@ -74,14 +85,29 @@ def moloo(m, C, fat=1.):                                # the same jelly, rebuil
 SEA = ('#2f8290', '#6fb9b0', '#24566e', '#cdbb82', ('#a85a78', '#cdbb82', '#8a78a0'), '#d2653f', '#ead9a0', '#8a4a7c', '#b0a468', '#c98a72')
 TOY = ('#1f9fb0', '#7fdccb', '#2868a8', '#f2d58a', ('#ee7aa4', '#f2d58a', '#a78ae0'), '#f2703c', '#fff0b8', '#a03c94', '#eabf62', '#ee8a78')
 MUD = ('#2c5a5e', '#5f8a7c', '#1f3a48', '#8c8258', ('#6e3a48', '#8c8258', '#54486a'), '#9a4428', '#b8a670', '#7a3c5c', '#6f6a44', '#8c5c48')
+MID = ('#2590a0', '#74cbbd', '#2660888'[:7], '#e2c986', ('#cc6a8e', '#e2c986', '#987fc2'), '#e36a3c', '#f6e6ac', '#96407c', '#cfb465', '#dc8a74')      # between SEA and TOY
 VAR = {
+ 'F': dict(title='F', C=MID, fat=1.06, skin=pressed(.95, 100, 3, 21), mat=dict(rough=.45, sss=.14, prints=1.25), tint=folded(('#d8c890', '#b8607e'), 3, vivid=0), kw=dict(wash=.18, brush=.06, mottle=.07, dull=.02, blot=.04), amb=.46),
  'A': dict(title='A  soft, same colors', C=SEA, skin=pressed(1), mat=dict(prints=1.25), kw=dict(wash=.22, brush=.08, mottle=.10, dull=.04, blot=.05)),
  'B': dict(title='B  bright toy plasticine', C=TOY, fat=1.12, skin=pressed(.8, 90, 2), mat=dict(rough=.42, sss=.16, prints=1.2), kw=dict(wash=.15, brush=.04, mottle=.05, dull=0, blot=.03), amb=.55),
  'C': dict(title='C  colors folded in', C=SEA, skin=pressed(1, 110, 6, 8), mat=dict(rough=.48), tint=marbled(('#d8c890', '#a85a78'), .8), kw=dict(wash=.22, brush=.06, mottle=.06, dull=.04, blot=.04)),
  'D': dict(title='D  heavily thumbed', C=SEA, skin=pressed(1.6, 160, 8, 12, 1.6), mat=dict(rough=.55, prints=1.7, grain=.8, size=1.45), kw=dict(wash=.35, brush=.14, mottle=.14, dull=.08, blot=.08)),
  'E': dict(title='E  dark and oily', C=MUD, skin=pressed(1.3, 130, 9, 6), mat=dict(rough=.36, coat=.35, sss=.05, prints=1.2, ao=(.12, .09, .11)), kw=dict(wash=.5, brush=.2, mottle=.22, dull=.08, blot=.14), amb=.2),
 }
-if __name__ == '__main__':
+def restyle(name):                                      # anybody of the old cast in clay F: their own shape, fur or scales, but no cracks, cleaner colors, prints and quiet streaks
+    import cast, zlib
+    f, skin, rim, rim2, kw = cast.WHO[name]; s = zlib.crc32(name.encode()) % 9999; soft = pressed(.9, 100, 3, s); old = None if skin is lumpy else skin
+    mix = soft if old is None else lambda p, n: soft(p, n) * (.5 if old in (fur, fluff) else .8) + old(p, n) * (.8 if old in (fur, fluff, scaly) else .6)
+    return f, mix, rim, rim2, dict(knead=0, wash=.24, brush=.10, mottle=.09, dull=.02, blot=.04, tint=folded(kw.get('flecks', ('#b08a50', '#5a6a72')), s, vivid=.55), mat=newmat('new_' + name, rough=.47, sss=0 if name == 'kevin' else .10, prints=1.05, seed=s))
+
+if __name__ == '__main__' and 'cast' in WANT:           # -- cast zib orgo [idle love ...]      -> obj/raw/new_<name>_<mood>.png
+    import cast
+    W.seam = .15; W.step = .0125
+    for n in [w for w in WANT if w in cast.WHO]:
+        f, skin, rim, rim2, kw = restyle(n); studio(312, 352, 2, 48, rim, rim2, amb=.44)
+        for k in [w for w in WANT if w in MOODS] or ['idle']:
+            t0 = time.time(); m = Mood(k); o = sculpt(lambda: f(m), skin, boil=m.boil, **kw); shoot(os.path.join(RAW, f'new_{n}_{k}.png')); drop(o); print('TOOK', n, k, f'{time.time() - t0:.1f} s', flush=True)
+elif __name__ == '__main__':
     want = [w for w in WANT if w in VAR] or list(VAR); mood = ([w for w in WANT if w in MOODS] or ['idle'])[0]; ss = 2 if DRAFT else 4
     W.seam = .1
     if not DRAFT: W.step = .0098
