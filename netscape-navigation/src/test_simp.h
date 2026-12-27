@@ -5,7 +5,9 @@
 static void simpIcon() {                                    // the Fishy Bank, large, on the desktop, and in a title bar
     const int W = 660, H = 420; std::vector<u32> px((size_t)W * H); Surf s = { px.data(), W, H, { 0, 0, W, H } }, *o = SF; SF = &s; fillB(0, 0, W, H, 0x008080);
     const u32 *big = ico98("simp"), *tiny = tiny98("simp"); check(big && tiny, "SimpCity has its icons"); put98(big, 32, 15, 15, 12); put98(big, 32, 430, 40, 2); put98(tiny, 16, 430, 190, 12); put98(tiny, 16, 560, 64);
-    SF = o; writePng(L"test_results\\simp_icon.png", px.data(), W, H);
+    writePng(L"test_results\\simp_icon.png", px.data(), W, H);
+    fillB(0, 0, W, H, 0x008080); { int x = 21; for (const char* n : { "gillian", "gillianring", "simp" }) { put98(tiny98(n), 16, x, 20, 12); put98(tiny98(n), 16, x, 240, 4); put98(tiny98(n), 16, x + 90, 240, 2); put98(tiny98(n), 16, x + 150, 240); x += 213; } }   // Gillian herself, two ways, next to the bank
+    SF = o; writePng(L"test_results\\simp_gillian.png", px.data(), W, 324);
 }
 static void simpWords() {
     auto art = scPaintAll(ScTown()); while (!art->ok) Sleep(5); LOGT("SimpCity 2027: twelve portraits take %.0f ms, the title %.0f ms", art->ms, art->titleMs); const auto& F = ScArt::faces();
