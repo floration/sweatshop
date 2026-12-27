@@ -8,6 +8,7 @@ struct LabMode {
     struct Answer { int v = 0; std::string note; };   // 0 nothing yet, 1 yes, 2 no, 3 maybe
     Lab lab; bool on = false, inRoom = false, all = false, typing = false, demo = false, quiet = false; int table = 0, cr = 0, cc = 0, cur = -1; std::map<std::string, Answer> ans; std::string file, note, told; float toldT = 9, time = 0, wait = 0; size_t demoAt = 0;
     LabSim sim; std::vector<LState> undo; std::vector<LFrame> fr; LState view; float ft = 0, endT = 0; std::vector<std::pair<int, vec3>> afloat; std::vector<LBeam> beams, beamsWas; float yaw = 0.35f, yawT = 0.35f, pitch = 0.80f, pitchT = 0.80f, dist = 14.5f, distT = 14.5f; vec3 tgt = V(6, 1, 3); float stride = 0, bump = 9; int bumpDir = 0; std::vector<int> queue; bool letUp = false;
+    double clock = 0; float spare = 0;   // spare: what was left of the frame in which the last step ended, see Game::spare
     Ui* ui = 0; Input* in = 0; Audio* au = 0;
 
     // ---- answers
@@ -36,7 +37,7 @@ struct LabMode {
     void finish() { fr.clear(); beamsWas = beams; }
     void act(int k) {
         finish(); const LState was = sim.s; fr.clear(); sim.rec = &fr; sim.snap(0); const bool ok = sim.step(k); sim.rec = 0; if (!ok) { fr.clear(); if (k < 6) { bump = 0; bumpDir = k; } if (au) au->play(S_BUMP, 0.8f); return; }
-        undo.push_back(was); LFrame e; e.s = sim.s; e.at = sim.last; e.dur = 0.03f; e.how = L_CHANGE; fr.push_back(e); ft = 0; endT = e.at + e.dur; stride += 1; if (au) { bool push = false; for (int i = 1; i < was.nb; i++) push |= memcmp(was.b[i].c, sim.s.b[i].c, sizeof was.b[i].c) != 0; au->play(k == 6 ? S_PICK : push ? S_PUSH : S_STEP, 0.8f); if (was.on != sim.s.on) au->play(S_ON, 0.7f); if (sim.s.dead) au->play(S_LOST, 0.8f); }
+        undo.push_back(was); LFrame e; e.s = sim.s; e.at = sim.last; e.dur = 0.03f; e.how = L_CHANGE; fr.push_back(e); ft = spare; spare = 0; endT = e.at + e.dur; stride += 1; if (au) { bool push = false; for (int i = 1; i < was.nb; i++) push |= memcmp(was.b[i].c, sim.s.b[i].c, sizeof was.b[i].c) != 0; au->play(k == 6 ? S_PICK : push ? S_PUSH : S_STEP, 0.8f); if (was.on != sim.s.on) au->play(S_ON, 0.7f); if (sim.s.dead) au->play(S_LOST, 0.8f); }
     }
     void back() { finish(); if (undo.empty()) return; sim.s = undo.back(); undo.pop_back(); beams.clear(); { LabSim q; q.R = sim.R; q.s = sim.s; q.beams = &beams; q.power(); } beamsWas = beams; if (au) au->play(S_UNDO); }
     int next(int dir, bool open_) const { const int n = (int)lab.rooms.size(); for (int k = 1; k <= n; k++) { const int i = ((cur + dir * k) % n + n) % n; if (shown(i) && (!open_ || !v(i))) return i; } return -1; }
@@ -84,15 +85,15 @@ struct LabMode {
         const vec3 low = up * -0.03f; for (int n = 0; n < a.n; n++) { Aff C = R; C.o = P[n] + low; block(sc, k, C, 0.94f * s, dot(P[n], R.z) / 0.45f); if (n) { Aff J = R; J.o = (P[n] + P[n - 1]) * 0.5f + low; sc.part(M_RBOX, J, 0.62f * s, 0.62f * s, 0.62f * s, V(0.95f, 0.70f, 0.28f), 0.4f); } }
     }
     void scene(Scene& sc, float dt, int W, int H) {
-        const Room& r = lab.rooms[cur]; if (busy()) ft += dt; if (!fr.empty() && !busy()) finish(); const bool an = busy(); const LState& A = view, & B = view; auto part = [&](const LFrame& f) { return f.dur > 0 ? clampf((ft - f.at) / f.dur, 0, 1) : 1.0f; };
+        const Room& r = lab.rooms[cur]; if (busy()) ft += dt; spare = 0; if (!fr.empty() && !busy()) { spare = clampf(ft - endT, 0, dt); finish(); } const bool an = busy(); const LState& A = view, & B = view; auto part = [&](const LFrame& f) { return f.dur > 0 ? clampf((ft - f.at) / f.dur, 0, 1) : 1.0f; };
         // everything that has started by now, each by its own clock. Tiles change when what changes them is over
         view = an ? fr[0].s : sim.s; afloat.clear(); if (an) for (size_t n = 1; n < fr.size(); n++) { const LState& p = fr[n - 1].s, & q = fr[n].s; const LFrame& f = fr[n]; if (f.at > ft) continue; view.on = q.on; if (!LabSim::tilesDiffer(p, q)) continue; const float w = part(f);
             for (int c = 0; c < LC; c++) if (p.t[c] != q.t[c] || p.a[c] != q.a[c] || p.ex[c] != q.ex[c] || p.inf[c] != q.inf[c]) { if (w >= 1) { view.t[c] = q.t[c]; view.a[c] = q.a[c]; view.ex[c] = q.ex[c]; view.inf[c] = q.inf[c]; } else if (f.how == L_RAFT && p.t[c] == G_RAFT) afloat.push_back({ c, dirv(p.a[c]) * w }); } }
-        sc.f.inst.clear(); sc.f.cmd.clear(); sc.foreign = 0; sc.whole = 0; sc.time += dt; yaw = damp(yaw, yawT, 12, dt); pitch = damp(pitch, pitchT, 12, dt); dist = damp(dist, distT, 7, dt); const vec3 him = lpos(sim.s.b[0].c[0]); tgt = mixv(tgt, mixv(V(6, 1.3f, 3), him, 0.15f) + V(0, -1.0f, 0), 1 - expf(-dt * 6)); const float aspect = W / (float)tmax(1, H);
+        sc.f.inst.clear(); sc.f.cmd.clear(); sc.foreign = 0; sc.whole = 0; sc.pass(dt); yaw = damp(yaw, yawT, 12, dt); pitch = damp(pitch, pitchT, 12, dt); dist = damp(dist, distT, 7, dt); const vec3 him = lpos(sim.s.b[0].c[0]); tgt = mixv(tgt, mixv(V(6, 1.3f, 3), him, 0.15f) + V(0, -1.0f, 0), 1 - expf(-dt * 6)); const float aspect = W / (float)tmax(1, H);
         const vec3 U = V(0, 1, 0), F = V(0, 0, -1), Rr = V(1, 0, 0); const vec3 fy = F * cosf(yaw) + Rr * sinf(yaw); right = Rr * cosf(yaw) - F * sinf(yaw); backv = fy * -cosf(pitch) + U * sinf(pitch); upv = fy * sinf(pitch) + U * cosf(pitch); cam = tgt + backv * dist;
         const float fov = 40 * PI / 180, k = 1 / tanf(fov / 2), nr = 0.1f; auto row = [&](float* o, int n, vec3 v, float w) { o[n] = v.x; o[4 + n] = v.y; o[8 + n] = v.z; o[12 + n] = w; }; Glob& G = sc.f.g; float* m = G.vp; row(m, 0, right * (k / aspect), -dot(right, cam) * k / aspect); row(m, 1, upv * -k, dot(upv, cam) * k); row(m, 2, V(0, 0, 0), nr); row(m, 3, backv * -1, dot(backv, cam));
         const vec3 sun = norm(V(0.45f, 1.0f, 0.42f)), sx = norm(cross(U, sun)), sy = cross(sun, sx), mid = V(6, 2, 3); const float SR = 13; row(G.sh, 0, sx * (1 / SR), -dot(mid, sx) / SR); row(G.sh, 1, sy * (1 / SR), -dot(mid, sy) / SR); row(G.sh, 2, sun * (1 / 80.0f), 0.5f - dot(sun, mid) / 80); row(G.sh, 3, V(0, 0, 0), 1);
-        const Look& L = LOOKS[3]; G.cam = v4(cam, fmodf(sc.time, 1000)); G.sun = v4(sun); G.up = v4(U); G.man = v4(him, 0); G.sa = v4(L.sa, 0); G.sb = v4(L.sb); G.sc = v4(L.sc); G.rx = v4(right * (aspect / k), 0); G.ry = v4(upv * (1 / k)); G.rz = v4(backv); G.fix = v4(V(dist, 0, 0));
+        const Look& L = LOOKS[3]; G.cam = v4(cam, (float)fmod(sc.clock, 1000)); G.sun = v4(sun); G.up = v4(U); G.man = v4(him, 0); G.sa = v4(L.sa, 0); G.sb = v4(L.sb); G.sc = v4(L.sc); G.rx = v4(right * (aspect / k), 0); G.ry = v4(upv * (1 / k)); G.rz = v4(backv); G.fix = v4(V(dist, 0, 0));
         const vec3 rock = L.rock, chalk = L.chalk, brass = V(0.98f, 0.72f, 0.28f), dark = V(0.17f, 0.18f, 0.24f);
         for (int c = 0; c < LC; c++) {
             const int g = A.t[c]; const vec3 p = lpos(c); const Aff C = moveTo(p); if (g) { const int ch = A.a[c] & 3; const vec3 hot = CHAN[ch % NCH]; const bool lt = B.on >> ch & 1; const float wet = LabSim::liquid(g) ? 0.94f : 1.0f; const Aff C1 = Scene::shift(C, 0, (wet - 1) * 0.5f, 0);
@@ -160,7 +161,7 @@ struct LabMode {
     }
     // one frame. True: back to the title
     bool frame(Scene& sc, float dt, int W, int H) {
-        time += dt; toldT += dt; bool leave = false; if (in->drag && inRoom && !typing) { yawT -= in->dx * 0.0055f; yaw = yawT; pitchT = clampf(pitchT + in->dy * 0.0045f, -1.5f, 1.5f); pitch = pitchT; } if (cur < 0) { cur = 0; reset(); } if (inRoom) { play(dt); if (!inRoom) { memset(in->hit, 0, sizeof in->hit); in->lhit = false; /* the key that left the room must not leave the lab as well */ } } scene(sc, dt, W, H); if (inRoom) roomUi(); else leave = board(); if (toldT < 4 && !told.empty()) { const float w = g_font.width(told.c_str(), 15) + 50; ui->card((ui->W - w) / 2, 590, w, 38, 6, C_ORANGE); ui->text(ui->W / 2 + 3, 601, 15, told.c_str(), C_CREAM, 1); } if (leave) { on = false; save(); } return leave;
+        clock += dt; time = (float)clock; toldT += dt; bool leave = false; if (in->drag && inRoom && !typing) { yawT -= in->dx * 0.0055f; yaw = yawT; pitchT = clampf(pitchT + in->dy * 0.0045f, -1.5f, 1.5f); pitch = pitchT; } if (cur < 0) { cur = 0; reset(); } if (inRoom) { play(dt); if (!inRoom) { memset(in->hit, 0, sizeof in->hit); in->lhit = false; /* the key that left the room must not leave the lab as well */ } } scene(sc, dt, W, H); if (inRoom) roomUi(); else leave = board(); if (toldT < 4 && !told.empty()) { const float w = g_font.width(told.c_str(), 15) + 50; ui->card((ui->W - w) / 2, 590, w, 38, 6, C_ORANGE); ui->text(ui->W / 2 + 3, 601, 15, told.c_str(), C_CREAM, 1); } if (leave) { on = false; save(); } return leave;
     }
     bool gliding = false; HWND g_wndLab = 0;
 };

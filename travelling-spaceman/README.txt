@@ -175,6 +175,13 @@ the clipboard, ready to paste. INTERACTIONS.md is the whole list to read without
 writes it anew by playing all the rooms, so it says what the lab really does.
 
 
+FRAME RATE
+----------
+The game draws one picture per refresh of the monitor (vsync, always on), whatever that is. Every
+move is a row of keyframes with times, so it takes the same time and passes the same places at 30 Hz
+and at 500 Hz; the self test compares them. When you quit, travelling-spaceman.log says how many
+Hz the monitor has, how many frames a second there really were and how many came late.
+
 BUILDING
 --------
 Run build.bat. It uses Visual Studio or its Build Tools (found with vswhere), or g++ if there is

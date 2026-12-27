@@ -76,15 +76,18 @@ struct Game {
     Quat view() const { return off * qlook(dirv(vu), dirv(vf)); }
     void glideFrom(Quat was, vec3 speed) { off = qunit(was * qback(qlook(dirv(vu), dirv(vf)))); spin = speed; }
     void turnOn(float dt) {
-        if (dt > 1) { off = { 1, 0, 0, 0 }; spin = V(0, 0, 0); return; } const int n = 1 + (int)(dt / 0.004f); const float h = dt / n, K = 11;
+        if (dt > 1) { off = { 1, 0, 0, 0 }; spin = V(0, 0, 0); return; } const int n = 1 + (int)(dt / 0.002f); const float h = dt / n, K = 11;
         for (int i = 0; i < n; i++) { off = qunit(off); const vec3 v = V(off.x, off.y, off.z); const float s = len(v), a = 2 * atan2f(s, off.w), w = len(spin); if (a < 0.0015f && w < 0.02f) { off = { 1, 0, 0, 0 }; spin = V(0, 0, 0); return; } const vec3 r = s > 1e-6f ? v * (a / s) : V(0, 0, 0); spin = spin + (r * (-K * K) - spin * (2 * K)) * h; const float w2 = len(spin); if (w2 > 1e-6f) off = qAxis(spin * (1 / w2), w2 * h) * off; }
     }
-    void finishAnim() { if (!busy) return; const Quat was = view(); const vec3 sp = spin; tick(99); glideFrom(was, sp); }
+    void finishAnim() { if (!busy) return; const Quat was = view(); const vec3 sp = spin; tick(99); spare = 0; glideFrom(was, sp); }
+    // A step hardly ever ends exactly on a frame. What is left of that frame goes to the next step, so walking is just as fast and as even at any frame rate
+    float spare = 0;
+    float begun() { const float s = spare; spare = 0; return s; }
     void turnView(float at, int u, int d, bool flip) { // the ground turns under the camera: u goes to d. u, d in world directions
         Turn q; q.t = at; const int cu = turns.empty() ? vu : turns.back().nu, cf = turns.empty() ? vf : turns.back().nf; if (flip) { q.ax = dirv(face); q.ang = PI; q.nu = opp(cu); q.nf = (cf >> 1) == (face >> 1) ? cf : opp(cf); /* rolls about the way he faces, as he does */ } else { q.ax = norm(cross(dirv(u), dirv(d))); q.ang = PI / 2; q.nu = turnDir(cu, u, d); q.nf = turnDir(cf, u, d); } turns.push_back(q);
     }
     Event refuse(int d) { bump = 0; bumpDir = d; sound(S_BUMP); return E_REFUSED; }
-    Event walk(vec3 a, vec3 b, bool out) { busy = walking = true; t = 0; dur = T_WALK * 0.8f; wa = a; wb = b; me.p.clear(); cargo.p.clear(); cargo.item = -1; turns.clear(); moves++; if (out) sound(S_STEP, 0.6f); return E_MOVED; }
+    Event walk(vec3 a, vec3 b, bool out) { busy = walking = true; t = begun(); stride += 1; dur = T_WALK * 0.8f; wa = a; wb = b; me.p.clear(); cargo.p.clear(); cargo.item = -1; turns.clear(); moves++; if (out) sound(S_STEP, 0.6f); return E_MOVED; }
     vec3 cellPos(int i, int c) const { int q[3]; W.pl[i].cell(W.isl[i], c, q); return V((float)q[0], (float)q[1], (float)q[2]); }
 
     // d: a direction in the world
@@ -95,17 +98,17 @@ struct Game {
         for (int c = 1; c < NISL; c++) { const Link& k = W.link[c]; if (k.from != i || s.c != k.exit.c || s.u != k.exit.u || ld != k.exit.d || !rung[i]) continue; if (!open(c)) { tell(whyShut(c).c_str()); return refuse(d); } snap(); st[i].c = GONE; refresh(i); w.link = c; w.k = 1; return walk(k.at(0), k.at(1), true); }
         if (i > 0 && s.c == L.start.c && s.u == L.start.u && ld == L.start.d) { snap(); const Link& k = W.link[i]; st[i].c = GONE; refresh(i); w.link = i; w.k = k.len - 1; return walk(k.at((float)k.len), k.at((float)k.len - 1), true); }
         Sim q; q.L = &L; q.s = s; q.power(); before = s; const int u0 = s.u; if (!q.step(ld, &me, &cargo)) { if (!q.lost) return refuse(d);
-            lost = busy = true; animIsl = i; t = 0; turns.clear(); knocks.clear(); dur = tmax(traceLen(me) + 0.7f,cargo.item >= 0 ? traceLen(cargo) + 0.3f : 0); if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); sound(S_LOST); return E_MOVED; } snap(); moves++; st[i] = q.s; animIsl = i; busy = true; t = 0; turns.clear(); knocks.clear();
+            lost = busy = true; animIsl = i; t = begun(); turns.clear(); knocks.clear(); dur = tmax(traceLen(me) + 0.7f,cargo.item >= 0 ? traceLen(cargo) + 0.3f : 0); if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); sound(S_LOST); return E_MOVED; } snap(); moves++; st[i] = q.s; animIsl = i; busy = true; t = begun(); turns.clear(); knocks.clear();
         const float tm = me.p.empty() ? 0.12f : traceLen(me), tc = cargo.item >= 0 ? traceLen(cargo) : 0; dur = tmax(tm, tc); const Place& P = W.pl[i]; float at = 0; int up = u0, fc = d;
         for (size_t n = 1; n < me.p.size(); n++) { const Pose& p = me.p[n]; if (p.how == H_WRAP) { turnView(at + 0.04f, P.map[up], P.map[me.d], false); fc = opp(P.map[up]); up = p.u; } if (p.how == H_LAND) { const bool fl = p.u == opp(up); turnView(at, P.map[up], P.map[p.u], fl); if (!fl) fc = P.map[up]; up = p.u; } at += howLong(p.how); }
         faceAfter = jump ? face : fc; bool wrap = false, glide = false; for (const Pose& p : me.p) { wrap |= p.how == H_WRAP; glide |= p.how == H_GLIDE; } if (cargo.item >= 0) sound(S_PUSH); if (jump) sound(S_JUMP); if (glide) { sound(S_SLIDE, 0.7f, tm); knocks.push_back(tm); } else if (!me.p.empty()) sound(wrap ? S_WRAP : S_STEP); if (cargo.item >= 0 && cargo.p.size() > 3) knocks.push_back(tc); if (cargo.gone) sound(S_LOST); stride += me.p.size() > 1 ? 1.0f : 0; return E_MOVED;
     }
     void tick(float dt) {
-        bump += dt; sayT += dt; t += dt; turnOn(dt);
-        while (!turns.empty() && (t >= turns[0].t || !busy)) { const Turn q = turns[0]; turns.erase(turns.begin()); vu = q.nu; vf = q.nf; off = off * qAxis(q.ax, -q.ang); if (dt > 50) off = { 1, 0, 0, 0 }; }
+        bump += dt; sayT += dt; t += dt; spare = 0; float left = dt;   // a turn starts at its own moment, not at the next frame
+        while (!turns.empty() && (t >= turns[0].t || !busy)) { const Turn q = turns[0]; const float rem = busy ? clampf(t - q.t, 0, left) : 0; turnOn(left - rem); left = rem; turns.erase(turns.begin()); vu = q.nu; vf = q.nf; off = off * qAxis(q.ax, -q.ang); if (dt > 50) off = { 1, 0, 0, 0 }; } turnOn(left);
         for (size_t i = 0; i < knocks.size();) if (t >= knocks[i]) { sound(S_LAND, 0.7f); knocks.erase(knocks.begin() + i); } else i++; for (size_t i = 0; i < ghosts.size();) { ghosts[i].t += dt; if (ghosts[i].t > 1.6f) ghosts.erase(ghosts.begin() + i); else i++; }
         black = busy && lost ? clampf((t - dur + 0.3f) / 0.3f, 0, 1) : tmax(0.0f, black - dt * 4);
-        if (busy && t >= dur) { busy = false; face = faceAfter; if (!walking) landed(); walking = false; }
+        if (busy && t >= dur) { spare = clampf(t - dur, 0, tmin(dt, 0.05f)); busy = false; face = faceAfter; if (!walking) landed(); walking = false; }
         for (int i = 0; i < NISL; i++) { for (int k = 0; k < NCH; k++) lev[i][k] = damp(lev[i][k], (float)(pw[i] >> k & 1), 9, dt); roll[i] = i && open(i) ? tmin(1.0f, roll[i] + dt * 0.9f) : 0; } for (int e = 0; e < ND; e++) door[e] = damp(door[e], sold(e) ? 1.0f : 0.0f, 3.2f, dt);
     }
     void landed() {
