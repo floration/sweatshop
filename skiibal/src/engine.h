@@ -25,21 +25,26 @@ static float g_mdx = 0, g_mdy = 0; static int g_wheel = 0;
 static bool g_quit = false, g_resized = false, g_fullscreen = false, g_focus = true, g_capture = false;
 static HWND g_hwnd; static WINDOWPLACEMENT g_wp = { sizeof g_wp };
 
-static void applyCapture() {
-    if (!g_hwnd) return;
-    if (g_capture && g_focus) {
-        RECT rc; GetClientRect(g_hwnd, &rc); POINT a = { rc.left, rc.top }, b = { rc.right, rc.bottom }; ClientToScreen(g_hwnd, &a); ClientToScreen(g_hwnd, &b);
-        RECT r = { a.x, a.y, b.x, b.y }; ClipCursor(&r); while (ShowCursor(FALSE) >= 0) {}
-    } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} }
-}
-static void setCapture(bool on) { if (on == g_capture) return; g_capture = on; applyCapture(); }
-// Windows forgets the clip whenever another window pops up, so it's looked at every frame while the cursor is ours
+// While it's ours the cursor is hidden and nailed to the middle of the window. (Locked to the whole window it still wandered about
+// unseen in there, and a click landed on whatever lay over the edge of it: the taskbar, an overlay.) Looking around uses raw input.
+// Windows forgets the clip whenever another window pops up, so this is done again every frame
 static void holdCapture() {
     if (!g_hwnd || !g_capture || !g_focus) return;
-    RECT rc, now; GetClientRect(g_hwnd, &rc); POINT a = { rc.left, rc.top }, b = { rc.right, rc.bottom }; ClientToScreen(g_hwnd, &a); ClientToScreen(g_hwnd, &b); if (b.x <= a.x || b.y <= a.y) return;
-    // (Windows trims the clip to the desktop, so compare with the part of the window that is on it)
+    RECT rc, now, on; GetClientRect(g_hwnd, &rc); POINT a = { rc.left, rc.top }, b = { rc.right, rc.bottom }; ClientToScreen(g_hwnd, &a); ClientToScreen(g_hwnd, &b); if (b.x <= a.x || b.y <= a.y) return;
     const RECT r = { a.x, a.y, b.x, b.y }, desk = { GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
-    RECT want; if (!IntersectRect(&want, &r, &desk)) return; if (!GetClipCursor(&now) || !EqualRect(&now, &want)) ClipCursor(&want);
+    if (!IntersectRect(&on, &r, &desk)) return; const LONG x = (on.left + on.right) / 2, y = (on.top + on.bottom) / 2; const RECT want = { x, y, x + 2, y + 2 };
+    if (!GetClipCursor(&now) || !EqualRect(&now, &want)) ClipCursor(&want);
+    POINT p; if (GetCursorPos(&p) && (labs(p.x - x) > 4 || labs(p.y - y) > 4)) SetCursorPos(x, y);
+}
+static void applyCapture() {
+    if (!g_hwnd) return;
+    if (g_capture && g_focus) { while (ShowCursor(FALSE) >= 0) {} SetCursor(0); holdCapture(); } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} }
+}
+static void setCapture(bool on) { if (on == g_capture) return; g_capture = on; applyCapture(); }
+// are we really the window in front? (Windows doesn't always say: a game started from a launcher can open behind it)
+static void checkFocus() {
+    const HWND f = GetForegroundWindow(); if (!f || (f == g_hwnd) == g_focus) return;
+    g_focus = f == g_hwnd; if (!g_focus) memset(g_down, 0, sizeof g_down); applyCapture();
 }
 static void toggleFullscreen() {
     DWORD st = GetWindowLong(g_hwnd, GWL_STYLE);
@@ -60,6 +65,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE: g_quit = true; return 0;
     case WM_SIZE: case WM_MOVE: g_resized = true; if (g_capture) applyCapture(); return 0;
     case WM_ACTIVATE: g_focus = LOWORD(w) != WA_INACTIVE; if (!g_focus) memset(g_down, 0, sizeof g_down); applyCapture(); return 0;
+    case WM_SETCURSOR: if (g_capture && g_focus) { SetCursor(0); return TRUE; } break;
     case WM_INPUT: {
         RAWINPUT ri; UINT sz = sizeof ri;
         if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1 && ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {

@@ -656,6 +656,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
     g_hwnd = CreateWindowA("skiibal", "SKIIBAL", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0);
+    if (!g_shots) SetForegroundWindow(g_hwnd);
     RAWINPUTDEVICE rid = { 1, 2, 0, g_hwnd }; RegisterRawInputDevices(&rid, 1, sizeof rid);
     initVulkan(hi);
     if (!g_shots) { loadCfg(); loadTunes(); if (dailyRoll()) saveCfg(); }   // a new day: yesterday's daily best goes
@@ -727,6 +728,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (pick >= 0) { takePerk(g_perkOffer[pick]); g_perkOpen = false; fireLock = true; pendFire = false; }
         }
         if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; }   // a run just started (or restarted)
+        if (!g_shots) checkFocus();
         setCapture(playing && !g_shots && g_focus && !g_tuneOpen && !g_perkOpen); holdCapture();
         if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_selPause = 0; g_screen = SC_MAIN; g_state = ST_PAUSE; stateT = 0; }
 
