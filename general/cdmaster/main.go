@@ -1,4 +1,4 @@
-// Cocaine Diesel master server, mike's protocol over plain HTTP. Standard library only.
+// Cocaine Diesel master server, mike's protocol over plain HTTP.
 //
 //	POST /heartbeat                                 body: Heartbeat, every 5 minutes, once over IPv4 and once over IPv6
 //	GET  /servers?version=1&game=0&ipv4=1&ipv6=1    Query in the URL, body: Response
@@ -7,23 +7,16 @@
 // Little endian, no padding. str ends with a 0 byte like MSG_WriteString, bool is a u8,
 // IPAndPort is u8 4 or 6, then 4 or 16 bytes, then u16 port. Server[] runs to the end of the body.
 //
-// A server is only listed after it answers a UDP getinfo with a random
-// challenge, sent to the address the heartbeat came from. So nobody can list
-// somebody else's IP, and a server behind a closed port gets told about it.
-//
-// Don't run it behind a reverse proxy, it needs to see the real addresses.
+// Servers are listed under the IP the heartbeat came from, so don't put a reverse proxy in front.
 package main
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -33,11 +26,9 @@ import (
 )
 
 const (
-	expireAfter   = 11 * time.Minute // two missed heartbeats
-	maxServers    = 4096
-	maxPerHost    = 32 // listed servers per IPv4 address or IPv6 /64
-	maxChecks     = 128
-	maxHostChecks = 4 // heartbeats being checked at the same time per host
+	expireAfter = 11 * time.Minute // two missed heartbeats
+	maxServers  = 4096
+	maxPerHost  = 32 // per IPv4 address or IPv6 /64
 )
 
 type ServerInfo struct {
@@ -49,18 +40,21 @@ type ServerInfo struct {
 }
 
 type Heartbeat struct {
-	Version uint32
-	Game    uint8 // u6
-	Port    uint16
-	Info    ServerInfo
+	Version uint32     `json:"version"`
+	Game    uint8      `json:"game"` // u6
+	Port    uint16     `json:"-"`
+	Info    ServerInfo `json:"info"`
 }
 
 type Server struct {
 	Address netip.AddrPort `json:"address"`
-	Version uint32         `json:"version"`
-	Game    uint8          `json:"game"`
-	Info    ServerInfo     `json:"info"`
-	seen    time.Time
+	Heartbeat
+	seen time.Time
+}
+
+type Master struct {
+	mu      sync.Mutex
+	servers map[netip.AddrPort]Server
 }
 
 func parseHeartbeat(b []byte) (h Heartbeat, ok bool) {
@@ -96,84 +90,38 @@ func appendServer(b []byte, s Server) []byte {
 	return b
 }
 
-type Master struct {
-	allowPrivate bool // LAN testing
-	tries        int
-	tryTimeout   time.Duration
-
-	mu      sync.Mutex
-	servers map[netip.AddrPort]Server
-	checks  map[netip.Prefix]int
-	nchecks int
-}
-
-func newMaster() *Master {
-	return &Master{
-		tries:      3,
-		tryTimeout: time.Second,
-		servers:    map[netip.AddrPort]Server{},
-		checks:     map[netip.Prefix]int{},
+func sameHost(a, b netip.Addr) bool {
+	if a.Is6() && b.Is6() {
+		prefix, _ := a.Prefix(64)
+		return prefix.Contains(b)
 	}
-}
-
-// one IPv6 customer gets at least a /64, so count that as one host
-func hostOf(ip netip.Addr) netip.Prefix {
-	bits := 32
-	if ip.Is6() {
-		bits = 64
-	}
-	prefix, _ := ip.Prefix(bits)
-	return prefix
-}
-
-func (m *Master) beginCheck(host netip.Prefix) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.nchecks >= maxChecks || m.checks[host] >= maxHostChecks {
-		return false
-	}
-	m.nchecks++
-	m.checks[host]++
-	return true
-}
-
-func (m *Master) endCheck(host netip.Prefix) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.nchecks--
-	if m.checks[host]--; m.checks[host] == 0 {
-		delete(m.checks, host)
-	}
+	return a == b
 }
 
 func (m *Master) add(s Server) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, known := m.servers[s.Address]; !known {
-		sameHost := 0
+		n := 0
 		for addr := range m.servers {
-			if hostOf(addr.Addr()) == hostOf(s.Address.Addr()) {
-				sameHost++
+			if sameHost(addr.Addr(), s.Address.Addr()) {
+				n++
 			}
 		}
-		if len(m.servers) >= maxServers || sameHost >= maxPerHost {
+		if n >= maxPerHost || len(m.servers) >= maxServers {
 			return false
 		}
-		log.Printf("new server %s %q", s.Address, s.Info.Name)
 	}
 	m.servers[s.Address] = s
 	return true
 }
 
-func (m *Master) list(now time.Time, want func(Server) bool) []Server {
+func (m *Master) list(want func(Server) bool) []Server {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	list := []Server{}
-	for addr, s := range m.servers {
-		if now.Sub(s.seen) > expireAfter {
-			log.Printf("lost server %s %q", addr, s.Info.Name)
-			delete(m.servers, addr)
-		} else if want(s) {
+	for _, s := range m.servers {
+		if want(s) {
 			list = append(list, s)
 		}
 	}
@@ -181,68 +129,26 @@ func (m *Master) list(now time.Time, want func(Server) bool) []Server {
 	return list
 }
 
-// is there really a game server at this address?
-func (m *Master) check(addr netip.AddrPort) error {
-	// connected socket: the kernel drops packets from anybody else
-	conn, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(addr))
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	challenge := rand.Text()
-	want := []byte("\xff\xff\xff\xffinfoResponse\n\\challenge\\" + challenge + "\\")
-	buf := make([]byte, 4096)
-	for range m.tries {
-		deadline := time.Now().Add(m.tryTimeout)
-		conn.SetDeadline(deadline)
-		conn.Write([]byte("\xff\xff\xff\xffgetinfo " + challenge + "\n"))
-		for {
-			n, err := conn.Read(buf)
-			if err != nil {
-				time.Sleep(time.Until(deadline)) // "port unreachable" comes back at once
-				break
-			}
-			if bytes.HasPrefix(buf[:n], want) {
-				return nil
-			}
+func (m *Master) expire(now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for addr, s := range m.servers {
+		if now.Sub(s.seen) > expireAfter {
+			delete(m.servers, addr)
 		}
 	}
-	return fmt.Errorf("no answer from %s, is UDP port %d open?", addr, addr.Port())
 }
 
 func (m *Master) heartbeat(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256))
 	h, ok := parseHeartbeat(body)
-	if err != nil || !ok {
+	remote, err2 := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || err2 != nil || !ok {
 		http.Error(w, "bad heartbeat", http.StatusBadRequest)
 		return
 	}
-
-	// the IP is never taken from the heartbeat, only from the connection
-	remote, err := netip.ParseAddrPort(r.RemoteAddr)
-	if err != nil {
-		http.Error(w, "bad address", http.StatusInternalServerError)
-		return
-	}
-	ip := remote.Addr().Unmap().WithZone("")
-	if !m.allowPrivate && (!ip.IsGlobalUnicast() || ip.IsPrivate()) {
-		http.Error(w, "private address "+ip.String(), http.StatusForbidden)
-		return
-	}
-
-	if !m.beginCheck(hostOf(ip)) {
-		http.Error(w, "too many heartbeats, try again later", http.StatusTooManyRequests)
-		return
-	}
-	defer m.endCheck(hostOf(ip))
-
-	addr := netip.AddrPortFrom(ip, h.Port)
-	if err := m.check(addr); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	if !m.add(Server{addr, h.Version, h.Game, h.Info, time.Now()}) {
+	addr := netip.AddrPortFrom(remote.Addr().Unmap().WithZone(""), h.Port)
+	if !m.add(Server{addr, h, time.Now()}) {
 		http.Error(w, "server list is full", http.StatusServiceUnavailable)
 	}
 }
@@ -255,12 +161,13 @@ func (m *Master) query(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad query", http.StatusBadRequest)
 		return
 	}
-	ipv4, ipv6 := q.Get("ipv4") == "1", q.Get("ipv6") == "1"
-
 	response := []byte{}
-	for _, s := range m.list(time.Now(), func(s Server) bool {
-		is6 := s.Address.Addr().Is6()
-		return s.Version == uint32(version) && s.Game == uint8(game) && (is6 && ipv6 || !is6 && ipv4)
+	for _, s := range m.list(func(s Server) bool {
+		family := "ipv4"
+		if s.Address.Addr().Is6() {
+			family = "ipv6"
+		}
+		return s.Version == uint32(version) && s.Game == uint8(game) && q.Get(family) == "1"
 	}) {
 		response = appendServer(response, s)
 	}
@@ -268,34 +175,26 @@ func (m *Master) query(w http.ResponseWriter, r *http.Request) {
 	w.Write(response)
 }
 
-func (m *Master) queryJSON(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	json.NewEncoder(w).Encode(m.list(time.Now(), func(Server) bool { return true }))
-}
-
 func (m *Master) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /heartbeat", m.heartbeat)
 	mux.HandleFunc("GET /servers", m.query)
-	mux.HandleFunc("GET /servers.json", m.queryJSON)
+	mux.HandleFunc("GET /servers.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(m.list(func(Server) bool { return true }))
+	})
 	return mux
 }
 
 func main() {
-	m := newMaster()
 	listen := flag.String("listen", ":27950", "address to listen on, IPv4 and IPv6")
-	flag.BoolVar(&m.allowPrivate, "allow-private", false, "also list LAN and loopback addresses, for testing")
 	flag.Parse()
-
-	server := &http.Server{
-		Addr:           *listen,
-		Handler:        m.handler(),
-		ReadTimeout:    5 * time.Second,
-		WriteTimeout:   15 * time.Second,
-		IdleTimeout:    15 * time.Second,
-		MaxHeaderBytes: 8 << 10,
-	}
-	log.Printf("listening on %s", *listen)
+	m := &Master{servers: map[netip.AddrPort]Server{}}
+	go func() {
+		for now := range time.Tick(time.Minute) {
+			m.expire(now)
+		}
+	}()
+	server := &http.Server{Addr: *listen, Handler: m.handler(), ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second}
 	log.Fatal(server.ListenAndServe())
 }
