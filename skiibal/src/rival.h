@@ -80,7 +80,7 @@ static void rivalStep(Enemy& e, float dt) {
         e.dhdt = clampf(dhdt, -sp, tmin(4.0f, sp * 0.10f));   // (up the side of a kicker is a step, not a launch pad)
     }
     if (e.air) { e.airNow += dt; e.vy -= GRAV * dt; e.pos.y += e.vy * dt; e.flip += e.flipV * dt; e.spin += e.spinV * dt; if (e.pos.y <= h && !inGorge(e.pos.x, e.pos.y, e.pos.z)) { e.pos.y = h; e.air = false; e.dhdt = clampf(dhdt, -sp, tmin(4.0f, sp * 0.10f)); if (e.fallT <= 0) rivalLand(e, vh); } }
-    e.vel.y = e.air ? e.vy : dhdt; trackStep(e.pos, e.heading, !e.air && sp > 1.5f, 0, e.trk, e.trkS, e.trkOn); animEnemy(e, dt);
+    e.vel.y = e.air ? e.vy : clampf(dhdt, -60.0f, 30.0f); trackStep(e.pos, e.heading, !e.air && sp > 1.5f, 0, e.trk, e.trkS, e.trkOn); animEnemy(e, dt);
     if (e.air && (e.grab || e.nFlip)) e.an.cr.x = tmin(0.38f, e.an.cr.x + dt * 3.2f);   // knees up
     if (sp > 15 && !e.air && rnd() < 0.3f && len(e.pos - P.pos) < 80) part(e.pos, e.vel * 0.5f + V(rnd(-1, 1), rnd(0.5f, 2), rnd(-1, 1)), rnd(0.3f, 0.6f), rnd(0.1f, 0.2f), V(0.96f, 0.98f, 1), 1);
 }

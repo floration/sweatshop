@@ -906,7 +906,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 continue;
             }
             if (foeOnly && animOnly && g_state == ST_PLAY) {   // the big cast, standing still: once from the front, once from behind
-                static int fi = -1; static float z0 = 700; if (fi < 0) { for (int s = 2; s < 400; s++) { const Feature& f = featureOf(s); if (!f.nGate && !f.nRail && zoneAt((s + 0.5f) * FSEG) == Z_OPEN) { z0 = (s + 0.3f) * FSEG; break; } } setHour(13); }
+                static int fi = -1; static float z0 = 700; if (fi < 0) { for (int s = 2; s < 400; s++) { const Feature& f = featureOf(s); if (!f.nGate && !f.nRail && zoneAt((s + 0.5f) * FSEG) == Z_OPEN && !siteAt((s + 0.3f) * FSEG - 60).kind && !siteAt((s + 0.3f) * FSEG).kind && !siteAt((s + 0.3f) * FSEG + 60).kind) { z0 = (s + 0.3f) * FSEG; break; } } setHour(13); }
                 else { char nm[64]; snprintf(nm, sizeof nm, "%s%s", FOEPICS[fi / 2].name, fi & 1 ? "_back" : ""); poseShot(nm); } if (++fi >= NFOEPIC * 2) { LOG("shots done"); break; }
                 g_portrait = true; P.crashT = 0; g_bannerT = g_zoneT = 9; foeStage(fi / 2, fi & 1, z0, g_portraitCam); g_keys.clear(); continue;
             }

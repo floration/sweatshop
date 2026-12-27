@@ -47,7 +47,7 @@ perk slot. The last one comes at level 31; the levels go on after that.
           done them all they come round again, asking and paying half as much again.
   MEDALS  four on each mountain, for its best score on any difficulty: bronze 50,000, silver 250,000, gold 1,000,000,
           black diamond 2,500,000.
-Mountains open at level 4 (GLASSWATER), 8 (IRON PASS), 12 (THE WIDOWMAKER) and 15 (HOLLOW GLACIER); WHITEPINE, BROKENBACK and
+Mountains open at level 4 (GLASSWATER), 8 (IRON PASS), 12 (THE WIDOWMAKER) and 15 (HOLLOW GLACIER); WHITEPINE, BROKENBACK, SLEIGHBELL and
 the DAILY MOUNTAIN always are. A save from before the ski pass keeps every mountain and the gear it had on, and its
 records are paid out as xp. One from before the guns were on the pass keeps everything it had open; the guns go by its level. A TUNED RUN (see below) earns nothing.
 Don't want any of that? OPTIONS, MORE, "open everything on the pass".
@@ -93,7 +93,7 @@ Your first shot crashes it into the drop; when things calm down again, a closing
 Mix: the music ducks under the sound effects and the whole lot goes through one limiter, so a gunshot
 over the drop is loud, not distorted. MUSIC tab: duck amount, volumes, how it reacts.
 
-SIX MOUNTAINS (each keeps its own BEST for every difficulty)
+SEVEN MOUNTAINS (each keeps its own BEST for every difficulty)
   WHITEPINE       the home mountain: a bit of everything.
   BROKENBACK      red rock, tight walls, a gorge every few hundred metres.
   GLASSWATER      wide, gentle and open, with long frozen lakes. Starts at dawn.
@@ -108,6 +108,7 @@ SIX MOUNTAINS (each keeps its own BEST for every difficulty)
                     THE MAGMA CHAMBER  a rare one: basalt, lava falls and streams across the way.
                   Skiers and bosses come down through the roof. No helicopters or avalanches in here, but earthquakes
                   shake the icicles loose.
+  SLEIGHBELL      Christmas all year: villages, elves, reindeer and gingerbread men, then Santa, then Krampus. Open to everybody.
 What's coming up shows at the top of the screen with its distance.
   GORGE + BRIDGE  the planks start falling in behind you the moment you're on them: don't slow down. A bridge only works
                   once. You can also clear the whole gorge in the air (GORGE JUMP). Falling in hurts and puts you on
@@ -143,7 +144,7 @@ Every shot pushes you, on the snow as well as in the air. Fire behind you to spe
 slide across the run, and an RPG at your feet to hop. The minigun is the strongest over time. SKIING tab: snow and air recoil.
 
 DAILY MOUNTAIN
-A / D on MOUNTAIN on the title goes round all six, and after the last comes the DAILY MOUNTAIN: today's date is the seed,
+A / D on MOUNTAIN on the title goes round all seven, and after the last comes the DAILY MOUNTAIN: today's date is the seed,
 so it's the same mountain for everyone today - the same bends, trees, kickers and rails, and the same first skiers out of
 the same trees. It has its own BEST for each difficulty, which starts again at midnight.
 
@@ -267,6 +268,46 @@ The rest of the cast:
              PISTE BASHER  a big tracked groomer that comes down slower than you, knocking trees over and swinging across to
                            block you, with somebody on the roof heaving boulders. Shoot it or get past (OVERTOOK THE BASHER).
 
+THE BIG CAST
+On top of all of those, a new lot turns up every quarter of a minute or so, and nobody comes twice until everybody who can has been.
+The first time you ever meet one, a line says what to do about it. EVENTS tab: how often.
+  ON SKIS
+    SKI PATROL           puts whoever you shot last back on their skis. Shoot them before the revive.
+    TANDEM PAIR          two on one long pair of skis. Drop one and the other panics.
+    SHIELD SKIER         behind a cabin door. Shoot the feet, or wait till the door swings.
+    SKI SCHOOL           an instructor and a snake of beginners. Without the instructor they fall over.
+    BIATHLETE            skis ahead, lies down, five shots.
+    SNOWBALL MACHINE GUN on a sledge. Shoot the two towing it.
+    CLOTHESLINERS        a rope between two of them. Jump it, or shoot one.
+    SKI JUMPER           over your head and down on you.
+    CURLERS              slide stones at you. Shoot the stones back.
+    DRUMMER              everybody throws faster while the drum goes.      FLAG BEARER  plants walls of flags. Ski through them.
+    THIEF                takes a gun off you and runs. Chase it.           FAKE GATE CREW  gates in the wrong colors. Don't.
+    MIRROR SKIER         does what you did a second ago. Steer it into a tree.
+    FROZEN MOUNTAINEERS  get up out of the snow and hang on to you. Jump to shake them off.
+  STANDING ABOUT
+    LUMBERJACKS drop trees across the run.   ICE FISHERS hook you on the lake: shoot the line.   FIGURE SKATER on the lake: shoot
+    between the spins.   ANGRY CABIN OWNERS with a shotgun, sometimes, when you go past a cabin.   SNOWBALL CATAPULT: what it throws
+    keeps growing.   LIVING SNOWMEN: the head is a bomb.
+  ANIMALS
+    BEAR (asleep till somebody shoots near it), MOOSE (across the run: hold jump to duck under), MOUNTAIN GOATS (shove you off your
+    line), SNOW MOLE (move off the hump), SNOW SNAKE (grind it while it sleeps), EAGLE (drops people on you), BATS in the caves,
+    and at night OWLS that want your lamp and FROST WISPS.
+  THINGS
+    RUNAWAY SNOW CANNON, BOBSLEIGH TEAM (every head slows it down), PARAGLIDER (shoot the canopy), CHAIRLIFT GANG (shoot the cable),
+    DRONE SWARM (a wall: shoot a hole in it), ROGUE GONDOLA, ICE GOLEM (the pieces keep coming). AVALANCHE SURFERS ride an avalanche.
+  BOSSES (as well as the Yeti and the King; the first boss of a run is one of the simpler ones)
+    THE TWIN SLALOMERS   only the glowing one can be hurt, and they swap.
+    THE AVALANCHE WORM   under the snow. Keep off the cracks, shoot it when it's out.
+    THE ICE DRAGON       shoot the wings and it comes down.
+    THE SNOWPLOW KING    land on his back, or make him miss you when he charges: the hood opens, shoot the engine.
+    THE OLD CHAMPION     a ghost. Bullets go through: only out-tricking him works.
+    THE LIFT OPERATOR    a lift pylon that got up and walked. Shoot out the legs.
+    THE MOUNTAIN ITSELF  only in overtime. Go into the mouth and shoot the eyes.
+  CHRISTMAS (SLEIGHBELL all year; the other mountains now and then in December)
+    ELVES (shoot the presents), REINDEER (they charge), GINGERBREAD MEN (eat them up close), SANTA in the sleigh (shoot the sack for
+    ammo), and KRAMPUS (jump the chain).
+
 EVENTS
 The mountain does these whether or not there's a fight on, the first at about a minute and a half, then after every
 minute or two of calm. They get the others as readily as you (no ammo for those). A line top left says how it's going, and
@@ -370,7 +411,10 @@ animation as a strip of twelve frames, as shots\fov_*.png. The log says "bad" if
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 A file named rare.req checks the rare enemies and the events: --feel --rare (a report in feel.log of how hard each one is on an
 autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
-A file named haz.req checks the six mountains: --feel --haz (bridges, lakes, trains, caves, rivals, recoil and gear in numbers, in
+A file named foe.req checks the big cast: --feel --foe (each of them against an autopilot, then a long run on every mountain; this one
+takes a good while), then --anim --foe (portraits) and --sky --foe (each at work). "pics" in the file: only pictures, "report": only
+the report.
+A file named haz.req checks the mountains: --feel --haz (bridges, lakes, trains, caves, rivals, recoil and gear in numbers, in
 feel.log), then --sky --haz (pictures of them all).
 A file named menu.req checks the menus: --feel --menu (the ski pass's sums, an old save, every menu worked with made-up keys and
 clicks), then --sky --haz --menu (a picture of each).
@@ -384,8 +428,10 @@ world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift pla
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring, the perks bosses drop
 progress.h  the ski pass: xp, levels, what opens when, goals, medals;  menu.h  every screen that isn't the run
 rare.h / rareai.h / models_rare.h the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
+foes.h / foerig.h / foeai.h / foeboss.h / foespawn.h  the big cast: who they are, shapes, brains, bosses, who comes when
+models_foe.h / models_foe2.h  what they look like;  foetest.h  their self-test
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks
-mountains.h  the six mountains and where their gorges, lakes, railways, caves and the glacier's chambers go;  hazards.h / drawhaz.h  what those do, looks
+mountains.h  the seven mountains and where their gorges, lakes, railways, caves and the glacier's chambers go;  hazards.h / drawhaz.h  what those do, looks
 cave.h / drawcave.h  the ice caves: icicles, wall rides;  the shell, pillars, crystals and their light
 lava.h / drawlava.h  bombs, pits and streams of lava, in the open and in the lava caves (the volcano itself is in sky.frag)
 rival.h   the rival skiers and the contest;  gear.h  every piece of gear and what it changes

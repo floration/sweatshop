@@ -21,7 +21,7 @@ static vec3 snakeAt(const Enemy& e, int i) {
     const vec3 F = V(sinf(e.heading), 0, cosf(e.heading)), R = V(F.z, 0, -F.x); const float w = 0.75f * tmin(1.0f, i * 0.22f); vec3 p = e.pos - F * (i * 0.92f) + R * (sinf(e.wob * 6.5f - i * 0.62f) * w); p.y = groundH(p.x, p.z) + 0.32f + (i < 3 ? (0.75f - 0.25f * i) * (e.mode ? 1.3f : 1.0f) : 0.0f); return p;
 }
 // the lift operator's legs: where each foot is standing (or swinging to), and the knee above it
-static float liftopH(const Enemy& e) { return e.st == 2 ? lerpf(11.0f, 1.9f, smooth(0, 0.8f, e.ta)) : 11.0f + 0.35f * sinf(e.wob * 3); }
+static float liftopH(const Enemy& e) { return e.st == 2 ? lerpf(11.0f, 1.15f, smooth(0, 0.8f, e.ta)) : 11.0f + 0.35f * sinf(e.wob * 3); }
 static void liftopLeg(const Enemy& e, const FootRig& g, int i, vec3& hip, vec3& knee, vec3& foot) {
     const float sx = i & 1 ? 1.0f : -1.0f, sz = i & 2 ? -1.0f : 1.0f, ph = e.an.gait * 0.5f + (((i & 1) ^ (i >> 1)) ? PI : 0.0f), st = tmin(1.0f, len(flatv(e.vel)) / 9), h = liftopH(e), lift = e.st == 2 ? 0.0f : tmax(0.0f, cosf(ph)) * 1.8f * st;
     hip = g.o + V(0, h, 0) + g.R * (1.1f * sx) + g.F * (0.9f * sz); foot = g.o + g.R * ((e.st == 2 ? 6.5f : 5.4f) * sx) + g.F * (3.4f * sz + (e.st == 2 ? 0.0f : 2.2f * sinf(ph) * st)); foot.y = groundH(foot.x, foot.z) + lift; knee = mix(hip, foot, 0.48f) + g.R * (1.5f * sx) + V(0, e.st == 2 ? 2.2f : 1.4f, 0);

@@ -3,10 +3,10 @@
 // have a bag of their own. Included by game.h before updateEnemies.
 #pragma once
 
-static u64 g_foeUsed = 0, g_foeRun = 0; static u32 g_bossUsed = 0; static float g_foeT = 30; static int g_foeLake = -1, g_foeCab = -9999, g_foeBat = -1, g_foeAval = -1, g_foeN = 0; static bool g_faceDone = false;
+static u64 g_foeUsed = 0, g_foeRun = 0; static u32 g_bossUsed = 0; static float g_foeT = 30, g_ownerT = 0; static int g_foeLake = -1, g_foeCab = -9999, g_foeBat = -1, g_foeAval = -1, g_foeN = 0; static bool g_faceDone = false;
 static bool december() { static int m = 0; if (!m) { SYSTEMTIME st; GetLocalTime(&st); m = st.wMonth; } return m == 12; }
 static void resetFoes() {
-    PROPS.clear(); LATER.clear(); CALLED.clear(); g_pastN = 0; g_gunIce = g_lampOut = g_foeFog = g_drum = 0; g_stolen = -1; g_clings = 0; g_deadMan.type = -1; g_foeUsed = g_foeRun = 0; g_bossUsed = 0; g_foeT = 26; g_foeLake = g_foeBat = g_foeAval = -1; g_foeCab = -9999; g_foeN = 0; g_faceDone = false;
+    PROPS.clear(); LATER.clear(); CALLED.clear(); g_pastN = 0; g_gunIce = g_lampOut = g_foeFog = g_drum = 0; g_stolen = -1; g_clings = 0; g_deadMan.type = -1; g_foeUsed = g_foeRun = 0; g_bossUsed = 0; g_foeT = 26; g_ownerT = 12; g_foeLake = g_foeBat = g_foeAval = -1; g_foeCab = -9999; g_foeN = 0; g_faceDone = false;
 }
 // one of them, `ahead` metres down the run and `lat` to the side of it, `up` off the snow
 static Enemy& addFoe(int t, float ahead, float lat, float up = 0, float speed = 0.85f) {
@@ -82,9 +82,10 @@ static void foeSpawns(float dt, bool bossUp) {
     if (g_attract || g_state != ST_PLAY || P.dead || T_FOEGAP <= 0) return; const float prog = runProg();
     // the ones with their own way in
     if (HV.kind == EV_AVAL && !HV.caught && HV.t > 2 && g_foeAval != g_evN && prog > 0.12f) { g_foeAval = g_evN; foeCall(F_SURFER); }
+    if (g_foeT > 1e8f) return;   // (the self-test wants them one kind at a time)
     if (g_warT < 0.1f) {
-        if (const Site* c = caveIn(P.pos.z, -6)) { if (g_foeBat != c->k && !c->lava) { g_foeBat = c->k; if (rnd() < 0.7f) foeCall(F_BAT); } }
-        const int cz = (int)floorf(P.pos.z / 70); for (int k = cz - 1; k <= cz + 1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; if (k * 2 + cx <= g_foeCab || !cabinAt(cx, k, c)) continue; const float a = c.z - P.pos.z; if (a < 8 || a > 48) continue; g_foeCab = k * 2 + cx; if (rnd() < 0.55f) { const float s = c.x < pathX(c.z) ? 1.0f : -1.0f; Enemy& e = addFoe(F_OWNER, a, c.x - pathX(c.z) + s * (c.hw + 1.0f), 0, 0); e.throwT = 0.8f; foeHello(F_OWNER); popup("GET OFF MY SLOPE!", C_FOE, 1); } }
+        if (const Site* c = caveIn(P.pos.z, -6)) { if (g_foeBat != c->k && !c->lava) { g_foeBat = c->k; if (rnd() < 0.5f) foeCall(F_BAT); } }
+        const int cz = (int)floorf(P.pos.z / 70); for (int k = cz - 1; k <= cz + 1; k++) for (int cx = 0; cx < 2; cx++) { Cabin c; if (k * 2 + cx <= g_foeCab || !cabinAt(cx, k, c)) continue; const float a = c.z - P.pos.z; if (a < 8 || a > 48) continue; g_foeCab = k * 2 + cx; if (g_playT > g_ownerT && rnd() < 0.55f) { g_ownerT = g_playT + 40; const float s = c.x < pathX(c.z) ? 1.0f : -1.0f; Enemy& e = addFoe(F_OWNER, a, c.x - pathX(c.z) + s * (c.hw + 1.0f), 0, 0); e.throwT = 0.8f; foeHello(F_OWNER); popup("GET OFF MY SLOPE!", C_FOE, 1); } }
     }
     { const Site& w = siteAt(P.pos.z + 100); if (w.kind == H_LAKE && w.k != g_foeLake && w.z - LAKEF - P.pos.z < 80) { g_foeLake = w.k; if (prog > 0.03f) foeCall(rnd() < 0.5f ? F_SKATER : F_FISHER); } }
     if (bossUp || (HV.kind >= 0 && HV.kind != EV_STORM && HV.kind != EV_FIRE)) return; g_foeT -= dt; if (g_foeT > 0) return;

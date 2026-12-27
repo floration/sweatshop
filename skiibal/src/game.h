@@ -1013,7 +1013,7 @@ static void updateEnemies(float dt) {
         if (!e.air) { const Site& s = siteAt(e.pos.z); if (s.kind == H_BRIDGE && e.pos.z > s.z - GORGEW - 5 && e.pos.z < s.z - GORGEW - 2.5f && len(vh) > 17 && gorgeCut(s, e.pos.x, s.z) > 5) { float y; if (!deckAt(e.pos.x, s.z - GORGEW + 2, y) || brGone(s.k)) { e.air = true; e.vy = e.dhdt + 7.5f; e.pos.y = oldH + 0.03f; } } }   // no bridge under him: he jumps it, if he's quick enough
         e.pos.x += vh.x * dt; e.pos.z += vh.z * dt; caveKeep(e, vh); e.vel.x = vh.x; e.vel.z = vh.z;
         float h = groundH(e.pos.x, e.pos.z), dhdt = (h - oldH) / dt;
-        if (!e.air) { if (dhdt < e.dhdt - GRAV * dt * 2.5f && len(vh) > 12) { e.air = true; e.vy = e.dhdt; e.pos.y = oldH + e.vy * dt; } else { e.pos.y = h; e.vy = dhdt; } e.dhdt = tmin(dhdt, 7.0f); }   // (the side of a kicker is a step, not a launch pad)
+        if (!e.air) { if (dhdt < e.dhdt - GRAV * dt * 2.5f && len(vh) > 12) { e.air = true; e.vy = e.dhdt; e.pos.y = oldH + e.vy * dt; } else { e.pos.y = h; e.vy = clampf(dhdt, -60.0f, 30.0f); } e.dhdt = tmin(dhdt, 7.0f); }   // (the side of a kicker is a step, not a launch pad)
         if (e.air) { e.vy -= GRAV * dt; e.pos.y += e.vy * dt; if (e.pos.y <= h && !inGorge(e.pos.x, e.pos.y, e.pos.z)) { e.pos.y = h; e.air = false; e.dhdt = tmin(dhdt, 7.0f); if (len(e.pos - P.pos) < 60) snowPuff(e.pos, e.vel * 0.3f, 8, 1.5f); } }
         if (e.mode == 4 && !e.air) {   // the ground pound lands: a ring of snow rolls out from him
             Wave w; w.c = e.pos; w.r = 1.5f * sc; w.maxR = 70; w.hit = w.passed = false; WAVES.push_back(w); LOG("ground pound at %.1f", g_playT);
@@ -1022,7 +1022,7 @@ static void updateEnemies(float dt) {
             if (!g_attract) { g_au.ui(S_BOOM, 0.9f, 0.35f); popup("JUMP!", C_CYAN, 2); }   // the slam you can't miss: a deep boom and a call
             if (len(e.pos - P.pos) < 90) g_shake = tmax(g_shake, 1.2f);
         }
-        e.vel.y = e.air ? e.vy : dhdt;
+        e.vel.y = e.air ? e.vy : clampf(dhdt, -60.0f, 30.0f);
         if (len(vh) > 2) { float th = atan2f(vh.x, vh.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 6); }
         else if (dP > 0.5f) { float th = atan2f(toP.x, toP.z); e.heading += wrapAngle(th - e.heading) * tmin(1.0f, dt * 4); }   // standing: face you
         trackStep(e.pos, e.heading, !e.air && len(vh) > 1.5f, e.type == E_BOARD ? 0.15f : e.type == E_YETI ? 0.4f : e.type == E_SLED ? 0.30f : isBeast(e.type) ? 0.10f : 0.0f, e.trk, e.trkS, e.trkOn);
