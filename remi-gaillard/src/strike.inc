@@ -20,9 +20,9 @@
 
     int footFor(float side) const { const int s = strong(); return (s ? side : -side) < -0.20f ? 1 - s : s; }      // the stronger foot, unless the ball is well over on the other side
     void letGo() {      // the button came up
-        Ball& b = ball(); const float c = closing(b), d = ballDist(b); buffer = c > 2 ? clampf((d - (float)K.reach) / c + 0.2f, 0.4f, 0.8f) : 0.4f; bufPower = 0.04f + 0.96f * powf(power, 1.25f); waited = 0; plan = Plan(); chase = canChase(b); if (chase) buffer = 1.6f;
+        Ball& b = ball(); const float c = closing(b), d = ballDist(b); buffer = c > 2 ? clampf((d - (float)K.reach) / c + 0.2f, 0.4f, 0.8f) : 0.4f; bufPower = force(); waited = 0; plan = Plan(); chase = canChase(b); if (chase) buffer = 1.6f;
     }
-    void swingAt(vec3 at, float pre, int foot_) { const int k = foot_ >= 0 ? foot_ : footFor(dot(at - pos, right())); slipUp(k, at - pos); d3 vf, c = kickAim(vf, bufPower); spoil(c, vf, bufPower); startSwing(KICK, pre, c); sw.foot = lastFoot = k; sw.power = bufPower; sw.at = at; sw.v = ball().v; sw.vf = vf; dropStrike(); }      // a ball that somebody touches after this still gets the swing that was meant for the old one
+    void swingAt(vec3 at, float pre, int foot_) { const int k = foot_ >= 0 ? foot_ : footFor(dot(at - pos, right())); if (!aimed && (type || mod)) { const Spec q = spec(k); aimX = q.x; aimY = q.y; } slipUp(k, at - pos); d3 vf, c = kickAim(vf, bufPower); spoil(c, vf, bufPower); startSwing(KICK, pre, c); sw.foot = lastFoot = k; sw.power = bufPower; sw.at = at; sw.v = ball().v; sw.vf = vf; dropStrike(); }      // a ball that somebody touches after this still gets the swing that was meant for the old one
     void tryStrike(float dt) {      // between letting go and the swing
         Ball& b = ball(); buffer -= dt; if (sw.kind) return;
         if (plan.on) { plan.t += dt; const float left = tmax(plan.T - plan.t, 0.0f) + PRE; follow_(plan.at, willBe(b, left), 5 * dt); if (plan.t >= plan.T) swingAt(plan.at, PRE, plan.kicker); else buffer = tmax(buffer, 0.1f); return; }

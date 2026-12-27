@@ -9,19 +9,34 @@ controller with two sticks (Xbox style, or PlayStation).
 CONTROLS (Xbox names, PlayStation in brackets)
 
   left stick          run
-  RT (R2)             sprint: a light tap ahead with every stride
+  RB (R1) hold        sprint: a light tap ahead with every stride
+  X (square) hold     strike. Longer is harder, let go to go for it
+  A (cross) hold      pass along the ground
+  B (circle) hold     long pass
   LT (L2) hold        close control: the right stick moves the ball around
                       your feet with quick touches
-  LB (L1) hold        sole: your foot is on the ball, the right stick rolls it
-  RB (R1) hold        strike: charges, the right stick picks the spot on the
-                      ball your boot meets. Let go to go for it, B (circle)
-                      cancels, also while you are still running up
-  no button held      the right stick looks around
+  LB (L1) hold        sole: your foot is on the ball, the right stick rolls it.
+                      RT (R2) while you do scoops it up
+  R3 (right stick in) let go of the ball, whatever you are doing. Also calls off
+                      a strike or a pass, up to the moment the boot hits it
+  otherwise           the right stick looks around
 
-  A (cross)           scoop the ball up
-  X (square)          ball back to your feet
-  R3 (right stick in) ball back to where you last struck it
-  Y (triangle)        drop the ball from 2 m
+  While you wind up, tapped or held, also while you run up to the ball:
+  LT (L2)             curled with the inside of the foot
+  RT (R2)             outside of the boot, bends the other way
+  LB (L1)             chip
+  The last one pressed counts. None of them, or only sprint, is the plain one;
+  pressing sprint again goes back to it. The right stick still picks the exact
+  spot on the ball if you push it.
+
+  Sprinting, pull the left stick back for a moment: you ease off and the ball
+  rolls on ahead, to run onto and strike. Keep pulling (over 0.3 s) and you
+  sprint off that way and leave it. A ball you have let go of is yours again
+  once it has been away from you and you get to it, or when you press L2, L1
+  or one of the three strike buttons.
+
+  Y (triangle)        ball back to your feet. Held, it drops from 2 m
+  Back (share)        ball back to where you last struck it
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
                       three balls, sideline (the man with the book), park field
   D-pad up            physics view: forces as arrows, numbers, the ball's path
@@ -43,7 +58,7 @@ outside of the boot. Red on the ball at the bottom right is where you aimed,
 yellow is where you hit it. You are right-footed and use that foot unless the
 ball is well over on the other side; "Left-footed" and "Strike inaccuracy" are
 in the settings.
-Volleys: hold RB while the ball comes at you and let go as it arrives. Your feet
+Volleys: hold X (square) while the ball comes at you and let go as it arrives. Your feet
 leave it alone until then, and letting go a little early or late still hits it.
 On the run you keep your speed while you charge. Let go and you run after the
 ball, put the other foot down beside it and swing at where it is going to be. If
