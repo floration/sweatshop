@@ -11,7 +11,9 @@ CONTROLS (Xbox names, PlayStation in brackets)
   left stick          run
   right stick         look around
   LB (L1) hold        sprint: a light tap ahead with every stride
-  RB (R1) hold        strike. Longer is harder, let go to go for it
+  RB (R1) hold        strike. Longer is harder, let go to go for it. The power
+                      comes slowly at first and then faster and faster, full
+                      after about 0.6 s, a little different every time
   RT (R2) hold        pass along the ground
   LT (L2) hold        close control: the right stick moves the ball around
                       your feet with quick touches

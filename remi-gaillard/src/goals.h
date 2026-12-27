@@ -27,7 +27,7 @@ struct Goals : Film {
     }
     void play(const Shot& T, int k) {
         Pad p; p.on = true; const bool gone = G.strikes > s0; bool hold_ = false;
-        if (T.kind == STAND) hold_ = k >= 30 && k < 30 + T.hold; else if (T.kind < VOLLEY) { if (k >= 20 && !gone) { p.ly = 1; p.lb = T.kind == SPRINT; } hold_ = k >= 20 + T.run && k < 20 + T.run + T.hold; }
+        if (T.kind == STAND) hold_ = k >= 30 && k < 30 + Game::ticksFor(T.hold / 102.0f); else if (T.kind < VOLLEY) { if (k >= 20 && !gone) { p.ly = 1; p.lb = T.kind == SPRINT; } hold_ = k >= 20 + T.run && k < 20 + T.run + Game::ticksFor(T.hold / 102.0f); }
         else { if (T.kind == RUNVOLLEY && !gone) p.ly = 0.6f; if (T.kind == SPRINTVOLLEY && k >= 20) { p.ly = gone ? 0.5f : 1; p.lb = !gone; } if (!let && k > 60 && G.ballDist(G.ball()) - G.closing(G.ball()) * 0.12f < 0.95f) let = true; hold_ = k >= 30 && !let; }
         if (hold_) { p.rb = true; const float x = T.ax, y = clampf(T.ay + T.dy, -1, 1), l = sqrtf(x * x + y * y), d = (float)G.K.deadzone; if (l > 0.02f) { const float s = (d + tmin(l, 1.0f) * (0.96f - d)) / l; p.rx = x * s; p.ry = y * s; } }
         G.haveHit = false; G.tick(1 / 120.0f, p); if (looks) { G.label = 0; return; } G.pitch = damp(G.pitch, gone ? -0.08f : -0.20f, gone ? 5.0f : 20.0f, 1 / 120.0f); if (gone) { G.yaw += wrapAngle(yawOf(flat(F(G.ball().p) - G.pos)) - G.yaw) * 0.02f; } G.label = 0; if (G.strikes > s0) path.push_back(F(G.ball().p));

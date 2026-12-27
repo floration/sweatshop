@@ -52,7 +52,7 @@ struct Film {
         G.A = 0; G.pad = Pad(); const int was = G.level; if (have[T.lv]) { G.W = world[T.lv]; G.him = man[T.lv]; G.level = T.lv; } else { G.level = -1; G.enter(T.lv); world[T.lv] = G.W; man[T.lv] = G.him; have[T.lv] = true; } if (was != T.lv) G.newWorld = true; G.go(T.lv ? Game::firstOf(1) : 6); G.K = Feel(); G.K.wild = 0; clearBalls(G); G.lastFoot = 0; G.cool = G.power = G.pace = G.speedAmt = 0; G.wish = V(0, 0, 0); G.charging = G.soling = false; G.luck = 20261226; G.phase = G.bobT = 0; G.now = 0; G.aimX = G.aimY = 0; Guy& H = G.him; H.rs = T.seed; H.last[0] = H.last[1] = H.last[2] = -1; vec3 p = at(H.place, V(T.x, 0, T.z)); p.y = Yard::floorAt(G.W, V(p.x, 0.3f, p.z), 0.5f); G.pos = G.ppos = p; G.vel = V(0, 0, 0); G.yaw = G.pyaw = yawOf(flat(H.place.p - p)) + T.yaw; G.pitch = G.ppitch = -0.24f; G.standStill(); G.place(0, 0.8f); s0 = G.strikes; h0 = H.hits;
     }
     void tick(const Take& T, int k) {
-        Pad p; p.on = true; const bool gone = G.strikes > s0; if (k >= 40 && !gone) { p.ly = 1; p.lb = T.rt > 0; } const int c = 40 + T.run; if (k >= c && k < c + T.hold) { p.rb = true; p.rx = T.aimX; p.ry = T.aimY; }
+        Pad p; p.on = true; const bool gone = G.strikes > s0; if (k >= 40 && !gone) { p.ly = 1; p.lb = T.rt > 0; } const int c = 40 + T.run; if (k >= c && k < c + Game::ticksFor(T.hold / 102.0f)) { p.rb = true; p.rx = T.aimX; p.ry = T.aimY; }
         G.tick(1 / 120.0f, p); G.pitch = damp(G.pitch, -0.24f, 20, 1 / 120.0f); if (gone) { const vec3 d = flat(G.him.place.p - G.pos); G.yaw += wrapAngle(yawOf(d) - G.yaw) * 0.03f; } G.label = 0;
     }
     // tries how high and which way until the ball hits him where it should, then which mood he is in until he says the right thing
