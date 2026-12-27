@@ -104,9 +104,9 @@ def restyle(name):                                      # anybody of the old cas
 
 if __name__ == '__main__' and 'cast' in WANT:           # -- cast zib orgo [idle love ...]      -> obj/raw/new_<name>_<mood>.png
     import cast
-    W.seam = .12; W.step = .019 if DRAFT else .0115; import cast; miss = 'missing' in WANT; everybody = 'all' in WANT
+    W.seam = .12; W.step = .019 if DRAFT else .0125; import cast; miss = 'missing' in WANT; everybody = 'all' in WANT
     for n in [w for w in (cast.WHO if everybody else WANT) if w in cast.WHO]:
-        f, skin, rim, rim2, kw = restyle(n); studio(312, 352, 1 if DRAFT else 2, 20 if DRAFT else 48, rim, rim2, amb=.44)
+        f, skin, rim, rim2, kw = restyle(n); studio(312, 352, 1 if DRAFT else 2, 20 if DRAFT else 36, rim, rim2, amb=.44)
         for k in [w for w in WANT if w in MOODS] or ['idle']:
             if n == 'you' and k not in ('idle', 'blink') or miss and os.path.exists(os.path.join(RAW, f'new_{n}_{k}.png')): continue
             t0 = time.time(); m = Mood(k); o = sculpt(lambda: f(m), skin, boil=m.boil, **kw); shoot(os.path.join(RAW, f"{'d' if DRAFT else 'new'}_{n}_{k}.png")); drop(o); print('TOOK', n, k, f'{time.time() - t0:.1f} s', flush=True)

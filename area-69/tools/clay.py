@@ -214,7 +214,8 @@ def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, fle
         if it < 2: a = np.zeros_like(g); q = g[F].mean(1); [np.add.at(a, F[:, j], q) for j in range(4)]; cn = np.bincount(F.ravel(), minlength=len(g))[:, None]; g = np.where(cn > 0, a / np.maximum(cn, 1), g)
         d = sample(W.D, g); gr = np.stack([sample(W.D, g + np.eye(3)[i] * .8) - sample(W.D, g - np.eye(3)[i] * .8) for i in range(3)], 1) / 1.6; l2 = np.maximum((gr ** 2).sum(1), (st * .3) ** 2); g = g - gr * np.clip(d / l2, -1 / st, 1 / st)[:, None] * .8
     p = g * st + W.lo; grad = np.stack([sample(W.D, g + np.eye(3)[i] * e) - sample(W.D, g - np.eye(3)[i] * e) for i in range(3)], 1); nrm = grad / np.maximum(np.linalg.norm(grad, axis=1, keepdims=True), 1e-6)
-    c = sample(W.C, g); col, wet, sk = c[:, :3], np.clip(c[:, 3], 0, 4), np.clip(c[:, 4], 0, 1); hot = np.clip(wet - 1, 0, 3)
+    lost = np.abs(sample(W.D, g)) > st * .25; c = sample(W.C, g); c[lost] = sample(W.C, (g - nrm * 1.5)[lost])      # caught in a gap narrower than the grid: no color of its own there
+    col, wet, sk = c[:, :3], np.clip(c[:, 3], 0, 4), np.clip(c[:, 4], 0, 1); hot = np.clip(wet - 1, 0, 3)
     s = skin(p, nrm) * sk + noise(p, .7) * .004 * (wet < .9)
     if knead:                                          # pressed together from many bits: creases, facets, and other clays worked in
         gap, num = cells(p * (1, .8, 1) + .05 * noise(p, 2.1, 2)[:, None], 4.4); g2, n2 = cells(p, 10, 1); cr = np.exp(-(gap / (.08 + .04 * noise(p, 1.1, 0).clip(-1, 1))) ** 2) * np.clip(noise(p, .75, 1) * .9 + .3 - (1 - crack) * .7, 0, 1) * (.4 + .6 * crack); s = s + knead * sk * (((num - .5) * .012 - np.exp(-(g2 / .14) ** 2) * .006) * crack ** 1.5 - cr * .026 + (1 - crack) * noise(p, .45, 2) * .007)
@@ -227,7 +228,7 @@ def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, fle
     k = k * (1 - .5 * np.clip(e_ / .02, 0, 1)); k = k * (1 - .42 * knead * cr * sk) * (1 + (num - .5) * .22 * knead * sk * crack)
     k = k * (1 - blot * np.clip(noise(p, .95, 0) * .8, 0, 1) * sk); glow = col * hot[:, None] * 1.6
     gray = col @ np.array([.3, .55, .15]); col = col + (gray[:, None] - col) * (dull * (hot < .1))[:, None]
-    col = np.clip(col * np.where(hot > .1, 1, k)[:, None] * 1.02, 0, 1); p = p + nrm * s[:, None]
+    col = np.clip(col * np.where(hot > .1, 1, k)[:, None] * 1.02, 0, 1); room = np.clip((sample(W.D, g + nrm * .03 / st) / .03 - .35) / .3, 0, 1); p = p + nrm * np.where(lost, 0, s * room)[:, None]      # in the narrow place between two fingers nothing moves, or one side comes out of the other
     me = bpy.data.meshes.new('clay'); me.vertices.add(len(p)); me.vertices.foreach_set('co', p.astype(np.float32).ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.astype(np.int32).ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 4, dtype=np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(F), bool)); me.update(calc_edges=True); me.validate()
     me.attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.hstack([col, np.clip(wet, 0, 1)[:, None]]).astype(np.float32).ravel())
     me.attributes.new('Glow', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.hstack([glow, np.ones((len(p), 1))]).astype(np.float32).ravel()); me.materials.append(mat() if mat else claymat())

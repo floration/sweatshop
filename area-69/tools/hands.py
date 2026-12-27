@@ -34,10 +34,10 @@ def paw(p, d, face, col, s, size=1, pose='rest', n=4, fat=1., long=1., tip=None,
     for j, i in enumerate(pick):
         c = curl[i]; a = math.radians(lean[i]); l = L[j] * long; r = r0 * (.9 if i == 3 else 1); v = np.array((math.sin(a), math.cos(a), 0)); q = np.array((X[j], Y[j] - .03, .0 if not (pose == 'cross' and i == 0) else .035)); P = [q]; g = 0
         for w, k in ((.42, 82), (.32, 100), (.26, 66)): g += math.radians(k * c); q = q + (v * math.cos(g) + np.array((0, 0, math.sin(g)))) * l * w; P.append(q)
-        W.tag = (I, 'finger', I * 10 + 1 + j); H['fingers'].append((at(curve(P, 4)), r * z)); H['curl'].append(c); Zt(P, [r * 1.05, r * 1.04, r, r * .86], col, .008, 2, **o); Zb(P[1], r * 1.08, col, .008, **o)
+        W.tag = (I, 'finger', I * 10 + 1 + j); H['fingers'].append((at(curve(P, 4)), r * z)); H['curl'].append(c); Zt(P, [r * 1.05, r * 1.04, r, r * .86], col, .016, 2, **o); Zb(P[1], r * 1.08, col, .012, **o)
         if tip: Zb(P[3], r * 1.25, tip, .03, op='paint', **o)
         if claw: e = unit_(P[3] - P[2]); H['claws'].append((j, at([P[3] + e * .03, P[3] + e * .06 + (0, 0, .012), P[3] + e * .09 + (0, 0, .02), P[3] + e * .12 + (0, 0, .03)]), r * .3 * z)); Zt([P[3] - e * .01, P[3] + e * .06 + (0, 0, .012), P[3] + e * .12 + (0, 0, .03)], [r * .72, r * .5, .006], claw, .01, 2, skin=.1, wet=.45)
-    T = np.array(th, float); W.tag = (I, 'thumb', I * 10 + 6); H['thumb'] = (at(curve(T, 5)), r0 * 1.15 * z); Zt(T, [r0 * 1.35, r0 * 1.2, r0 * .98], col, .014, 3, **o)
+    T = np.array(th, float); W.tag = (I, 'thumb', I * 10 + 6); H['thumb'] = (at(curve(T, 5)), r0 * 1.15 * z); Zt(T, [r0 * 1.35, r0 * 1.2, r0 * .98], col, .018, 3, **o)
     if tip: Zb(T[2], r0 * 1.12, tip, .015, op='paint', **o)
     if claw: e = unit_(T[2] - T[1]); H['claws'].append((n, at([T[2] + e * .03, T[2] + e * .06, T[2] + e * .085 + (0, 0, .01), T[2] + e * .11 + (0, 0, .02)]), r0 * .3 * z)); Zt([T[2], T[2] + e * .06, T[2] + e * .11 + (0, 0, .02)], [r0 * .75, r0 * .5, .006], claw, .01, 2, skin=.1, wet=.45)
     W.M = old; W.tag = None

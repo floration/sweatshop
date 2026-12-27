@@ -10,11 +10,11 @@ if not passed() and 'unchecked' not in WANT:
     print('NOT PACKED: the sculptures have changed since their last clean check. Run tools/check.py, then look at tools/check.py -- look'); sys.exit(1)
 
 QUALITY = 80      # the limit is 20 MB for area69_prebuilt.exe
-NEW = {n for n in WHO if all(os.path.exists(os.path.join(RAW, f'new_{n}_{k}.png')) for k in (MOODS if n != 'you' else ('idle', 'blink')))}; print('NEW CLAY', len(NEW), 'STILL OLD', [n for n in WHO if n not in NEW], flush=True)      # tools/clay_new.py -- cast all ...; nobody gets half a set
+NEW = {n for n in WHO if os.path.exists(os.path.join(RAW, f'new_{n}_idle.png'))}; FULL = [n for n in NEW if all(os.path.exists(os.path.join(RAW, f'new_{n}_{k}.png')) for k in (MOODS if n != 'you' else ('idle', 'blink')))]; print('NEW CLAY', len(NEW), 'STILL OLD', [n for n in WHO if n not in NEW], 'ALL MOODS', len(FULL), 'RESTING FACE ONLY', [n for n in WHO if n in NEW and n not in FULL], flush=True)      # tools/clay_new.py -- cast missing ...; old and new clay are never mixed in one being
 AS = os.path.join(ROOT, 'assets'); os.makedirs(AS, exist_ok=True); OUT = []
 def half(n):      # drafts are already small; while the full renders are still running a missing mood borrows the resting one
     p = os.path.join(RAW, n + '.png')
-    if not os.path.exists(p): print('MISSING', n, flush=True); p = os.path.join(RAW, n.split('_')[0] + '_idle.png')
+    if not os.path.exists(p): print('MISSING', n, flush=True); p = os.path.join(RAW, n.rsplit('_', 1)[0] + '_idle.png')
     a = load(p)
     if a.shape[1] < 600: print('DRAFT', n, flush=True); return a
     return shrink(a, 2)

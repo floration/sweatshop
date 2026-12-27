@@ -118,6 +118,9 @@ BUILDING
     blender -b -P tools/places.py    the eight places
     blender -b -P tools/skin.py      the chassis; also writes src/layout.h
     blender -b -P tools/skin.py -- deck    only the three glass buttons, in four lights: off, on, hover, pressed
+    blender -b -P tools/clay_new.py -- cast missing idle idle2 blink talk love mad all
+                                     the beings in the current clay (obj/raw/new_*.png); finished pictures are skipped,
+                                     so it can be stopped and started again. Sculptures rebuilt in this clay: tools/redo.py
     blender -b -P tools/pack.py      packs all of it into assets/. The beings are JPEGs with a 1-bit outline, QUALITY sets the size
 
   tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
