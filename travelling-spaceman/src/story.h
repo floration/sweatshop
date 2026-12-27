@@ -8,7 +8,7 @@ struct Line { int who; const char* text; };
 // SC_ZERO to SC_FAR: the first time he sets foot in the neighborhoods 1 to 5. SC_PICKET to SC_SORT: the same for 7 to 11, which come first but were added last
 enum { SC_START, SC_CARPET, SC_ZERO, SC_BEAM, SC_LIGHT, SC_SWING, SC_FAR, SC_OFFICE, SC_END, SC_PICKET, SC_PARCEL, SC_LONG, SC_GATES, SC_SORT, SC_N };
 static const std::vector<Line> SCENES[SC_N] = {
-    { { W_HIM, "Day one. New cap, and a whole street waiting for its mail." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Mom, I'm at work. Also, I'm wearing a helmet." }, { W_MOM, "So that's a no. Did they at least give you a nice bag?" }, { W_HIM, "I found one behind the radiator. It's a bit dusty." }, { W_MOM, "How exciting! Keep your cap on." } },
+    { { W_HIM, "Day one. New cap, and a whole street waiting for its mail." }, { W_MOM, "Sweetie! It's your mother. Did you eat?" }, { W_HIM, "Mom, I'm at work. Also, I'm wearing a helmet." }, { W_MOM, "So that's a no. Did they at least give you a nice bag?" }, { W_HIM, "I found one behind the radiator. It's a bit dusty." }, { W_MOM, "How exciting! Keep your cap on." }, { W_HIM, "There's a handbook in it, too. Page one: walk to the door." } },
     { { W_HIM, "A red carpet! For me?" }, { W_MOM, "Of course it's for you. How is the weather up there?" }, { W_HIM, "There isn't any, Mom. There is no air." }, { W_MOM, "Then take a scarf." } },
     { { W_HIM, "Shiny. But metal doesn't hold on to anybody." }, { W_HIM, "If I step out there, I don't think I'll stop." }, { W_MOM, "Out where? What are you stepping on?" }, { W_HIM, "Bad signal, Mom! Kssshhh! Bye!" } },
     { { W_MOM, "What is that humming?" }, { W_HIM, "Lasers. Everybody on this street has one." }, { W_MOM, "Don't you look into them." }, { W_HIM, "I'm bringing them mirrors. By express mail." }, { W_MOM, "Oh, that will make it much better." } },
@@ -24,13 +24,14 @@ static const std::vector<Line> SCENES[SC_N] = {
     { { W_HIM, "The Sorting Yard. Ninety years of mail, and nobody sorted it." }, { W_MOM, "Just like your room." }, { W_HIM, "Mom. I moved out." }, { W_MOM, "Your room didn't." } },
 };
 
-enum { M_IDLE, M_SALE, M_LOSTB, M_UNDO, M_AGAIN, M_KINDS };
+enum { M_IDLE, M_SALE, M_LOSTB, M_UNDO, M_AGAIN, M_SLEEP, M_KINDS };
 static const std::vector<const char*> MUTTER[M_KINDS] = {
     { "Take your time. The asteroids aren't going anywhere. Well, they are.", "My nose itches. I'm in a helmet. This is a problem.", "Nobody ever mails a chair when you need one.", "They told me not to look down. They didn't say which way that is.", "If I stand still long enough, they'll think I'm a garden gnome." },
     { "Delivered! And only a little bent.", "They look happy. I think. Hard to tell with those eyes.", "Neither snow nor rain. Nobody said anything about vacuum.", "Mom is going to hear about this one.", "The bag never gets any lighter. Then again, nothing does up here." },
     { "I saw my whole life go by. It was mostly doors.", "Let's not tell Mom about that.", "Space is very big. I checked." },
     { "None of that ever happened.", "I'm walking backwards. Very professional.", "Time travel. The mail has never been this early." },
     { "Fresh start. Same cap.", "Let's all pretend I just got here.", "Take two." },
+    { "Mmh... return to sender...", "Five more parcels, Mom...", "No... this side up...", "Zzz... insufficient postage..." },
 };
 
 // t in lines no wider than w

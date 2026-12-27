@@ -11,6 +11,13 @@ one more thing those two can do. Every delivery lights a lamp by the way out, an
 the red carpet to the route rolls out. The other three doors are there for whoever wants them, now
 or later. "Skip to the route" in the pause menu leaves right away.
 
+A new trip opens the Mailman's Handbook: eight short pages that explain the rules one at a time, on
+the first four doors. Dots show where to walk, a glowing frame shows the crate to push, arrows show
+the way it has to go and bright corners where it belongs, and the key to press next is lit. You don't
+have to follow it: it works out the way again from wherever you are, and tells you when a crate is
+stuck. "Put the handbook away" in the pause menu closes it, "Open the handbook" gets it back for as
+long as the red carpet hasn't rolled out.
+
 The first 72 doors are one area on plain ground, with nothing but crates, parcels, plates, long
 crates and fences:
   Doorstep          8  crates and edges
@@ -82,8 +89,8 @@ FINDING THE NEXT DOOR
 On the way to a stop its door flashes gold for two seconds, through everything in front of it, and
 after a delivery so do all the doors that are open to you. If the door you need is out of view, an
 arrow at the edge of the screen points to it. Once a stop has its mail, up to four arrows show where to go on.
-On Doorstep the arrows point to the three closest doors, and the tip is about the closest one. Every
-side of the planet has its own color.
+On Doorstep, once the handbook is away, the arrows point to the three closest doors, and the tip is
+about the closest one. Every side of the planet has its own color.
 
 
 WHO TALKS
@@ -94,6 +101,9 @@ a click goes on, Esc skips the scene. Each one comes once per trip, "New route" 
 
 In between he talks to himself now and then: after a delivery, when he gets lost, when you take back a
 lot of moves, or when you leave him standing. That never stops the game.
+
+Leave him alone and he looks around, fixes his cap, juggles a letter, waves or taps his foot. After
+about forty seconds he gets drowsy, then he sits down and sleeps until you press a key.
 
 
 CONTROLS
@@ -176,7 +186,7 @@ Doorstep it also checks that no door can be had without the crates meant for it.
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
               what to render: title story planet i01 ... i95 islands homes hidden close walk
-              lost flash fly carpet map pause lab path
+              lost flash fly carpet map pause lab path blur duck book idle
               path draws the charts: shots\path_levels.png, which level uses what (the solver takes each
               thing away and looks whether the level can still be done), and shots\path_plan.png and
               path_plan2.png, everything that is planned. It also writes FEATURES.md
@@ -196,6 +206,7 @@ FILES
   src\game.h            moving, undo, and what a move looks like
   src\scene.h           what gets drawn, and the camera
   src\story.h           the scenes, what he mutters, speech bubbles and portraits
+  src\book.h            the Mailman's Handbook, the tutorial's pages
   src\chart.h           the planning charts, not part of the game
   src\features.h        the list of everything planned, in the order it turns up
   src\models.h          every shape, made at startup
