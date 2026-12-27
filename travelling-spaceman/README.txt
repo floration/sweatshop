@@ -127,6 +127,8 @@ CONTROLS
                    (all the way round, from straight above to straight below. How far away the
                    camera is depends on how big the island is; your zoom is kept on top of that.
                    It looks over walls and crates that hide him, unless you just turned it.
+                   It never goes into the rock: it slides up along it instead. Rock is only cut open
+                   (hatched) while it really hides his head.
                    Left looking diagonally, it eases straight when he walks, so up is up)
   Q, E             turn the view a quarter           C       straighten the view
   F                free camera. The spaceman waits while you fly about: mouse looks, WASD flies,
@@ -201,7 +203,7 @@ Doorstep it also checks that no door can be had without the crates meant for it.
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
               what to render: title story planet i01 ... i95 islands homes hidden close walk
-              lost flash fly carpet map pause lab path blur duck book idle manual
+              lost flash fly carpet map pause lab path blur duck book idle manual inside
               path draws the charts: shots\path_levels.png, which level uses what (the solver takes each
               thing away and looks whether the level can still be done), and shots\path_plan.png and
               path_plan2.png, everything that is planned. It also writes FEATURES.md
