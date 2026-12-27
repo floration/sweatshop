@@ -146,6 +146,9 @@ The word film makes a video of the man being shot at instead:
 test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
 word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
 tried many times with the normal inaccuracy, the nicest goal of each is filmed.
+The word sheet draws art\strike_sheet.png, a pencil animation sheet of a strike:
+8 poses from the side, front and top, with both shoes from close by. The poses
+are the table P in tools\sheet.cpp.
 
   src\ball.h      the physics, nothing else in it
   src\net.h       the goal nets

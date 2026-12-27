@@ -55,6 +55,14 @@ rem saves pictures in test_results\. With the word physics in that file, only th
 rem with the word guy, only the man with the book; with the word steps, only how the boots step;
 rem with the word film, no checks but a video of shots at him, test_results\shooting_him.mp4;
 rem with the word goals, a video of all kinds of strikes at goal, test_results\goals.mp4.
+rem The word sheet draws art\strike_sheet.png instead, the animation sheet of a strike (tools\sheet.cpp, needs Visual C++).
+if exist obj\autotest findstr /c:"sheet" obj\autotest >nul && (
+  cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4505 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feobj\sheet.exe tools\sheet.cpp || (echo BUILD FAILED: sheet & exit /b 1)
+  start "" /b /wait /belownormal obj\sheet.exe || (echo BUILD FAILED: sheet did not run & exit /b 1)
+  for %%s in (art\*.png) do echo %%~nxs: %%~zs bytes
+  echo BUILD OK
+  exit /b 0
+)
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   set "PART="
