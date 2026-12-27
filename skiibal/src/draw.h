@@ -487,27 +487,30 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();
     for (auto& b : BALLS) sphere(b.p, 0.17f + b.rad, b.kind == 1 ? V(0.55f, 0.85f, 1.4f) : b.kind == 2 ? V(0.9f, 0.92f, 0.96f) : V(0.98f, 0.99f, 1.0f), b.kind == 2 ? 7 : 5);
-    for (auto& r : ROCKETS) if (len(r.p - eye) > 3) { vec3 d = norm(r.v); beam(r.p - d * 0.55f, r.p, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(r.p, r.p + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); bill(r.p - d * 0.7f, 0.22f + 0.06f * sinf(time * 90), V(1.9f, 1.3f, 0.5f), cam.r, cam.u); }
+    for (auto& r : ROCKETS) if (const vec3 rp = r.p + r.off * expf(-r.age * 7); len(rp - eye) > 2) { vec3 d = norm(r.v); beam(rp - d * 0.55f, rp, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(rp, rp + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); const vec3 tl = rp - d * 0.56f; const float fl = 1 + 0.25f * sinf(time * 90), gw = tmin(1.0f, len(rp - eye) / 7);   // the motor: a hot root, a ragged tongue behind it, small till it's clear of your face
+        disc(tl - d * 0.03f, 0.085f * fl * gw, V(1.9f, 1.6f, 0.9f), cam.r, cam.u); for (int i = 0; i < 5; i++) { const float an = i * 1.2566f + time * 31; const vec3 o = (cam.r * cosf(an) + cam.u * sinf(an)) * (0.20f * gw), sd = norm(cross(d, tl - eye) + cam.r * 1e-4f) * (0.055f * gw); flatTri(tl - sd, tl + sd, tl - d * (0.55f * fl) + o, i & 1 ? V(1.8f, 1.2f, 0.4f) : V(1.7f, 0.65f, 0.15f)); } }
     for (auto& g : GIBS) { float d; if (visible(g.p.x, g.p.z, 2, d)) drawGib(g); }
     // fire, muzzle flashes, sparks and explosions light up whatever is around them: nearby flames are gathered into one light
-    { struct Fire { vec3 p, c; float w; } F[14]; int nf = 0; for (auto& p : PARTS) { if (p.kind != 3 && p.kind != 5) continue;
-          float w = p.size * p.size * (p.kind == 5 ? 5.0f : 34.0f) * tmin(1.0f, p.life / p.max * 2); int b = -1; for (int i = 0; i < nf; i++) { vec3 d = F[i].p * (1 / F[i].w) - p.p; if (dot(d, d) < 9) { b = i; break; } }
+    { struct Fire { vec3 p, c; float w; } F[14]; int nf = 0; for (auto& p : PARTS) { if (p.kind != 3 && p.kind != 5 && p.kind != 7 && p.kind != 8) continue;
+          float w = p.size * p.size * (p.kind == 5 || p.kind == 8 ? 5.0f : 34.0f) * tmin(1.0f, p.life / p.max * 2); int b = -1; for (int i = 0; i < nf; i++) { vec3 d = F[i].p * (1 / F[i].w) - p.p; if (dot(d, d) < 9) { b = i; break; } }
           if (b < 0) { if (nf == 14) continue; b = nf++; F[b].p = F[b].c = V(0, 0, 0); F[b].w = 1e-4f; } F[b].p += p.p * w; F[b].c += p.col * w; F[b].w += w; }
       for (int i = 0; i < nf; i++) { float k = tmin(1.0f, F[i].w); if (k > 0.02f) addLight(F[i].p * (1 / F[i].w) + V(0, 0.4f, 0), 7 + 9 * tmin(1.0f, F[i].w / 6), F[i].c * (1 / F[i].w) * (k * (0.35f + 0.65f * g_lamps) * T_LAMPX)); } }
     for (auto& r : ROCKETS) addLight(r.p, 14, V(1.3f, 0.75f, 0.3f) * ((0.35f + 0.65f * g_lamps) * T_LAMPX));
     for (auto& p : PARTS) {
-        Shine sh(p.kind == 3 ? 1.5f : 0.0f);
+        if (p.kind == 7) continue; Shine sh(p.kind == 3 ? 1.5f : 0.0f);
         if (p.kind != 3 && len(p.p - eye) < 1.1f) continue;   // never paint the lens with a particle
         float a = p.life / p.max, s = p.size; vec3 col = p.col;
         if (p.kind == 1 || p.kind == 2) s *= 0.5f + 0.5f * a;
         if (p.kind == 3) col = col * (0.6f + 0.4f * a);
-        if (p.kind == 5) { col = mix(V(0.35f, 0.07f, 0.03f), col, tmin(1.0f, a * 1.4f)); s *= 0.55f + 0.45f * a; }
+        if (p.kind == 8) s *= 0.25f + 0.75f * tmin(1.0f, (1 - a) * 3);   // (a thin jet that opens out)
+        if (p.kind == 5 || p.kind == 8) { col = mix(V(0.35f, 0.07f, 0.03f), col, tmin(1.0f, a * 1.4f)); s *= 0.55f + 0.45f * a; }
         if (p.kind == 6) s *= 0.35f + 0.65f * tmin(1.0f, a * 2.5f);
         const float pd = len(p.p - eye); if (p.kind != 3) s = tmin(s, pd * 0.055f);   // (however big, never a slab across the view)
-        if (p.kind == 6 && s > 0.12f) { puff(p.p, s * (1.5f - 0.5f * a), col, cam, (int)(p.max * 9973), a * 2); continue; }
-        bill(p.p, s, col, cam.r, cam.u);
+        if (p.kind == 6 && s > 0.05f &&s > pd * 0.008f) { if (pd > 1.5f) puff(p.p, s * (1.5f - 0.5f * a), col, cam, (int)(p.max * 9973), a * 2); continue; }
+        if ((p.kind == 3 || p.kind == 5 || p.kind == 8) && s > pd * 0.010f) disc(p.p, s * 1.1f, col, cam.r, cam.u); else bill(p.p, s, col, cam.r, cam.u);
     }
-    for (auto& t : TRACERS) { Shine sh(1.6f); float k = 1 - t.t / 0.22f; ribbon(t.a, t.b, 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
+    for (auto& t : TRACERS) { Shine sh(1.6f); float k = 1 - t.t / 0.22f; const vec3 d = t.b - t.a; const float L = len(d); ribbon(t.a + d * tmin(0.9f, 140 * t.t / tmax(L, 1.0f)), t.b,   // (it leaves the barrel, so a kicking gun never comes away from its own tracer)
+ 0.035f * k + 0.005f, mix(V(1.0f, 0.75f, 0.35f), V(1, 1, 0.9f), k), eye); }
     const bool nearCave = caveIn(eye.z, 25) != 0;
     // snowfall: flakes live in a box round your head, so at speed they stream past
     if (!g_flakesInit) { g_flakesInit = true; for (auto& f : g_flakes) f = eye + V(rnd(-20, 20), rnd(-10, 14), rnd(-20, 20)); }
@@ -516,7 +519,7 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         if (r.x < -20) f.x += 40; if (r.x > 20) f.x -= 40; if (r.y < -10) f.y += 24; if (r.y > 14) f.y -= 24; if (r.z < -20) f.z += 40; if (r.z > 20) f.z -= 40;
         if (g_storm > 0.25f && (i & 1)) { if (nearCave && underIce(f.x, f.y, f.z)) continue; const vec3 v = V(13 + 4 * sinf(time * 0.9f), -4, -4) - P.vel * 0.8f; ribbon(f, f + v * (0.024f * g_storm), 0.032f, V(1, 1, 1), eye, 0); continue; }   // in a whiteout it comes at you in streaks
         if (nearCave && underIce(f.x, f.y, f.z)) continue;
-        bill(f, 0.035f,g_smokeK > 0.1f && i % 3 == 0 ? V(0.30f, 0.28f, 0.28f) : V(1, 1, 1), cam.r, cam.u);   // (ash in it, near a fire)
+        bill(f, tmin(0.035f, 0.012f * tmin(1.4f, tanf(cam.fov * PI / 360)) * len(f - eye)), g_smokeK > 0.1f && i % 3 == 0 ? V(0.30f, 0.28f, 0.28f) : V(1, 1, 1), cam.r, cam.u);   // (ash in it, near a fire)
     }
     caveTint(eye);
 }

@@ -110,10 +110,10 @@ static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false;
 enum { EV_AVAL, EV_FIRE, EV_METEOR, EV_STORM, EV_QUAKE, EV_VOLC, EV_COUNT }; static const int EV_REG = EV_VOLC;   // (the volcano is a rare one: the rest take turns)
 struct Happening { int kind; float t, dur, z, z1, sp, cd, snd, hurtCd, end; bool caught, close, burned; int hops, last; };   // z: the front of an avalanche, or where a fire starts (z1: ends). end: seconds since it was over, fading out
 static Happening HV = { -1 }; static float g_evT = 95, g_rareT = 42; static int g_rareN = 0, g_rareLast = -1, g_evN = 0;
-struct Rocket { vec3 p, v; float life, age; };
+struct Rocket { vec3 p, v; float life, age; vec3 off; };   // off: from where it flies to where your tube is on the screen; fades as it goes
 struct Ball { vec3 p, v; float life; bool whiz; float dmg; float rad; int kind; };   // kind 0 snow, 1 ice (sniper), 2 boulder (boss)
 struct Gib { vec3 p, v, w; vec3 ax[3]; vec3 half; vec3 col; float life, bleed; int kind; };
-struct Part { vec3 p, v; float life, max, size; vec3 col; int kind; };    // 0 blood 1 snow 2 mist 3 spark 4 chip 5 fire 6 smoke
+struct Part { vec3 p, v; float life, max, size; vec3 col; int kind; };    // 0 blood 1 snow 2 mist 3 spark 4 chip 5 fire 6 smoke 7 just the light of a flash 8 flamer jet
 struct Decal { vec3 p, n; float size, rot; vec3 col; };
 struct Tracer { vec3 a, b; float t; };
 struct Popup { char s[64]; float t; vec3 col; int size; };
@@ -133,6 +133,12 @@ static float g_spawnT = 3, g_playT = 0, g_hitstop = 0, g_shake = 0, g_red = 0, g
 static bool g_god = false; static u32 g_enemyId = 1;
 static float g_runSpeedMax = 0, g_lastKillDist = 0;
 static float g_rush = 0, g_fovKick = 0, g_dip = 0;   // speed-feel: boost glow, FOV punch, landing camera dip
+// Your hands are seen through a lens of their own, so the gun is the same size and shape whatever the field of view is doing. Things that
+// leave the gun fly through the world, though, so they have to start where the gun LOOKS like it is: gunWorld takes a spot by the gun
+// (metres right, up and ahead of the eye) to the place in the world that lands on the same pixel. drawGun keeps g_muz and g_port up to date
+static float g_gunFov = 84; static vec3 g_muz = { 0.19f, -0.15f, 1.2f }, g_port = { 0.2f, -0.14f, 0.5f };
+static float gunSpread(const Cam& c) { return tanf(c.fov * PI / 360) / tanf(g_gunFov * PI / 360); }
+static vec3 gunWorld(const Cam& c, vec3 v) { const float k = gunSpread(c); return c.eye + c.r * (v.x * k) + c.u * (v.y * k) + c.f * v.z; }
 static float g_bullet = 0, g_bannerT = 9; static char g_banner[64] = ""; static vec3 g_bannerCol = { 1, 1, 1 };   // special kills: slow-mo and a big banner
 // difficulty: HARD is the game as tuned on the sliders; NORMAL and EASY scale the enemies down from there
 struct Diff { const char* name; float dmg, throwR, aim, count, stumble, regen, bossHp, tell, bossGap, ammo; };
@@ -1157,14 +1163,15 @@ static void updateFx(float dt) {
         case 0: p.v.y -= GRAV * dt; p.v = p.v * (1 - 0.6f * dt); p.p = p.p + p.v * dt; if (p.p.y < meshH(p.p.x, p.p.z)) { if (rnd() < 0.55f * tmax(1.0f, T_DECALS)) decal(p.p, p.size * rnd(2.0f, 4.5f), p.col); dead = true; } break;
         case 1: p.v.y -= 2.5f * dt; p.v = p.v * (1 - 2.2f * dt); p.p = p.p + p.v * dt; break;
         case 2: p.v = p.v * (1 - 2.5f * dt); p.v.y -= 0.6f * dt; p.p = p.p + p.v * dt; p.size += dt * 0.9f; break;
-        case 3: p.p = p.p + p.v * dt; break;
+        case 3: case 7: p.p = p.p + p.v * dt; break;
         case 4: p.v.y -= GRAV * dt; p.p = p.p + p.v * dt; if (p.p.y < meshH(p.p.x, p.p.z)) dead = true; break;
+        case 8: { const vec3 w = P.vel * 0.85f; p.v = w + (p.v - w) * (1 - 1.7f * dt); p.v.y += 1.6f * dt; p.p = p.p + p.v * dt; p.size += dt * 0.9f; } break;   // the flamer's jet: it slows against your own rush, so it goes where you point it at any speed
         case 5: p.v = p.v * (1 - 2.2f * dt); p.v.y += 3.5f * dt; p.p = p.p + p.v * dt; p.size += dt * 0.9f; break;
         case 6: p.v = p.v * (1 - 1.3f * dt); p.v.y += 0.9f * dt; p.p = p.p + p.v * dt; p.size += dt * 0.8f; break;
         }
         if (dead) { PARTS[i] = PARTS.back(); PARTS.pop_back(); } else i++;
     }
-    for (size_t i = 0; i < TRACERS.size();) { TRACERS[i].t += dt; if (TRACERS[i].t > 0.22f) { TRACERS[i] = TRACERS.back(); TRACERS.pop_back(); } else i++; }
+    for (size_t i = 0; i < TRACERS.size();) { TRACERS[i].t += dt; TRACERS[i].a += P.vel * dt; if (TRACERS[i].t > 0.22f) { TRACERS[i] = TRACERS.back(); TRACERS.pop_back(); } else i++; }
     for (auto& p : POPS) p.t += dt; while (!POPS.empty() && POPS.back().t > 2.6f) POPS.pop_back();
     for (size_t i = 0; i < SPLATS.size();) { SPLATS[i].t += dt; if (SPLATS[i].t > 1.6f) { SPLATS[i] = SPLATS.back(); SPLATS.pop_back(); } else i++; }
 }
@@ -1197,7 +1204,7 @@ static bool rayTrees(vec3 o, vec3 d, float maxT, float& tHit, Tree* hitTree = nu
 static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     P.mag[W_RIFLE]--; P.boltT = BOLT_T; P.recoil = 1; airKick(dir, 2.5f); g_shake = tmax(g_shake, 0.25f); S.shots++; provoke();
     g_au.ui(S_RIFLE, 0.85f, rnd(0.96f, 1.04f)); g_au.add(S_BOLT, 0.35f, 0.35f, 1, 1, 0.22f);
-    for (int i = 0; i < 6; i++) part(muzzle + dir * (0.08f + i * 0.12f), P.vel, 0.045f, 0.10f - i * 0.013f, V(1.0f, 0.92f - i * 0.05f, 0.6f - i * 0.08f), 3);
+    for (int i = 0; i < 6; i++) part(muzzle + dir * (0.08f + i * 0.12f), P.vel, 0.045f, 0.10f - i * 0.013f, V(1.0f, 0.92f - i * 0.05f, 0.6f - i * 0.08f), 7);   // (lights up the snow; the flash you see is on the gun)
     float tT = 600, tTr = 600; Tree htree; bool hT = rayTerrain(eye, dir, 600, tT); float lim = hT ? tT : 600; bool hTr = rayTrees(eye, dir, lim, tTr, &htree);
     float block = hTr ? tTr : lim;
     // what it went through
@@ -1277,14 +1284,13 @@ static void ignite(Enemy& e) { if (e.burnT > 0) return; e.burnT = T_BURN; e.wild
 
 // minigun: hold to spin the barrels up, then a wall of lead. Rounds go through people; a body shot or two drops a man,
 // a headshot always does. Mow down enough in one burst for SHREDDER.
-static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
+static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle) {
     P.mag[W_MINI]--; airKick(dir0, 0.32f); P.boltT = WD[W_MINI].cycle; P.recoil = tmax(P.recoil, 0.35f); g_shake = tmax(g_shake, 0.1f); provoke();
     float spread = T_AKADS + T_AKSPREAD * (1 - P.zoom) + P.bloom * 0.012f; P.bloom = tmin(1.0f, P.bloom + 0.05f);
     P.lookPitch = clampf(P.lookPitch + T_AKCLIMB * (1 - P.zoom * 0.5f), -1.45f, 1.45f); P.lookYaw += rnd(-0.0025f, 0.0025f);
     vec3 dir = norm(dir0 + rndSphere() * spread);
     g_au.ui(S_MINI, 0.42f, rnd(0.93f, 1.07f));
-    for (int i = 0; i < 4; i++) part(muzzle + dir * (0.05f + i * 0.09f) + rndSphere() * 0.02f, P.vel, 0.03f, 0.09f - i * 0.016f, V(1.0f, 0.85f - i * 0.06f, 0.4f), 3);
-    if (rnd() < 0.6f) part(muzzle - dir * 0.5f + camR * 0.12f, P.vel + camR * rnd(2.5f, 4.5f) + V(0, rnd(1.0f, 2.5f), 0), 0.5f, 0.02f, V(0.9f, 0.7f, 0.25f), 4);   // brass
+    for (int i = 0; i < 4; i++) part(muzzle + dir * (0.05f + i * 0.09f) + rndSphere() * 0.02f, P.vel, 0.03f, 0.09f - i * 0.016f, V(1.0f, 0.85f - i * 0.06f, 0.4f), 7);   // (the brass comes out of the gun itself: anim.h)
     float tT = 400, tTr = 400; Tree htree; bool hT = rayTerrain(eye, dir, 400, tT); float lim = hT ? tT : 400; bool hTr = rayTrees(eye, dir, lim, tTr, &htree); float block = hTr ? tTr : lim;
     struct Hit { float t; Enemy* e; bool head; }; Hit hits[16]; int nh = 0;
     for (auto& e : EN) {
@@ -1316,13 +1322,12 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle, vec3 camR) {
 }
 
 // RPG: a slow rocket that blows a hole in the run. Stand too close and it throws you (ROCKET JUMP on a clean landing).
-static void fireRPG(vec3 eye, vec3 dir, vec3 muzzle) {
+static void fireRPG(vec3 eye, vec3 dir, vec3 from, vec3 muzzle) {   // from: where it really flies from. muzzle: where the tube looks like it is
     P.mag[W_RPG]--; airKick(dir, 9.0f); P.boltT = WD[W_RPG].cycle; P.recoil = 1.4f; g_shake = tmax(g_shake, 0.45f); S.shots++; provoke();
     g_au.ui(S_RPG, 0.8f, rnd(0.95f, 1.05f));
-    vec3 from = eye + dir * 0.9f + (muzzle - eye) * 0.3f;
-    Rocket r = { from, P.vel + dir * T_RPGSPD, 4.0f * 70 / tmax(T_RPGSPD, 20.0f) + 1.0f, 0 }; ROCKETS.push_back(r);
+    const vec3 side = muzzle - from; Rocket r = { from, P.vel + dir * T_RPGSPD, 4.0f * 70 / tmax(T_RPGSPD, 20.0f) + 1.0f, 0, side - dir * dot(side, dir) }; ROCKETS.push_back(r);
     for (int i = 0; i < 14; i++) part(eye - dir * 0.8f + rndSphere() * 0.3f, P.vel - dir * rnd(4, 9) + rndSphere() * 2, rnd(0.5f, 1.0f), rnd(0.2f, 0.4f), V(0.75f, 0.75f, 0.78f), 6);   // backblast
-    for (int i = 0; i < 6; i++) part(from + dir * (i * 0.15f), P.vel, 0.05f, 0.16f - i * 0.02f, V(1.0f, 0.8f, 0.4f), 3);
+    for (int i = 0; i < 6; i++) part(muzzle + dir * (i * 0.15f), P.vel, 0.05f, 0.16f - i * 0.02f, V(1.0f, 0.8f, 0.4f), 7);
 }
 static void boomFx(vec3 at, float X) {   // the bang itself, X times the size of a rocket's
     float dl = len(at - P.pos), XS = sqrtf(tmax(X, 0.0f));
@@ -1372,7 +1377,7 @@ static void explode(vec3 at, Enemy* direct) {
 static void updateRockets(float dt) {
     for (size_t i = 0; i < ROCKETS.size();) {
         Rocket& r = ROCKETS[i]; r.life -= dt; r.age += dt; r.v.y -= 1.2f * dt; vec3 old = r.p; r.p = r.p + r.v * dt;
-        if (r.age > 0.12f) { if (rnd() < 0.9f * T_SMOKE) part(old, r.v * 0.05f + rndSphere() * 0.6f, rnd(0.6f, 1.2f), rnd(0.1f, 0.18f), V(0.85f, 0.85f, 0.87f), 6); part(old, r.v * 0.2f, 0.06f, 0.12f, V(1.7f, 1.0f, 0.4f), 5); }
+        if (r.age > 0.12f) { if (rnd() < 0.9f * T_SMOKE) part(old + r.off * expf(-r.age * 7), r.v * 0.05f + rndSphere() * 0.6f, rnd(0.6f, 1.2f), rnd(0.1f, 0.18f), V(0.85f, 0.85f, 0.87f), 6); part(old + r.off * expf(-r.age * 7), r.v * 0.2f, 0.06f, 0.12f, V(1.7f, 1.0f, 0.4f), 5); }
         const bool rock = caveSolid(r.p); if (rock) r.p = old; bool boom = rock || r.life <= 0 || r.p.y < groundH(r.p.x, r.p.z); Enemy* direct = 0;
         if (!boom) forTrees(r.p.x, r.p.z, 2, [&](const Tree& t) { float dx = r.p.x - t.x, dz = r.p.z - t.z; if (dx * dx + dz * dz < (t.r + 0.15f) * (t.r + 0.15f) && r.p.y < t.y + t.h * 0.85f) boom = true; });
         if (!boom) for (auto& e : EN) { if (!e.alive) continue; float sc = enScale(e.type); vec3 c = e.pos + V(0, 1.0f * sc, 0);
@@ -1392,7 +1397,7 @@ static void fireFlame(vec3 eye, vec3 dir, vec3 muzzle, float dt) {
     P.flameSnd -= dt; if (P.flameSnd <= 0) { P.flameSnd = 0.1f; g_au.ui(S_FLAME, 0.42f, rnd(0.9f, 1.1f)); }
     for (int i = 0, m = fxN(3, T_FIREFX); i < m; i++) {
         float s = rnd(19, 27) * T_FLRANGE / 18; vec3 v = P.vel + norm(dir + rndSphere() * 0.07f) * s;
-        part(muzzle + dir * rnd(0, 0.3f), v, rnd(0.45f, 0.7f), rnd(0.07f, 0.14f), V(1.8f, rnd(0.75f, 1.15f), 0.3f), 5);
+        part(muzzle + dir * rnd(0, 0.3f), v, rnd(0.45f, 0.7f), rnd(0.07f, 0.14f), V(1.8f, rnd(0.75f, 1.15f), 0.3f), 8);
     }
     if (rnd() < 0.15f * T_SMOKE) part(muzzle + dir * 7, P.vel + dir * 14 + V(0, 2, 0), rnd(0.6f, 1.0f), rnd(0.12f, 0.22f), V(0.55f, 0.53f, 0.52f), 6);
     float tT = T_FLRANGE; bool hT = rayTerrain(eye, dir, T_FLRANGE, tT); float reach = hT ? tT + 1.5f : T_FLRANGE;
@@ -1467,8 +1472,7 @@ static void selectWeapon(int w) {
 // called every sim step: fires whatever is in your hands
 static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
     syncWeapons(); int w = P.weapon; bool scoped = P.zoom > 0.6f;
-    vec3 muzzle = c.eye + c.r * (0.16f * (1 - P.zoom)) - c.u * (0.14f - 0.09f * P.zoom) + c.f * 1.1f;
-    if (w == W_RIFLE && scoped) muzzle = c.eye - c.u * 0.05f + c.f * 0.5f;
+    vec3 muzzle = gunWorld(c, g_muz);    if (w == W_RIFLE && scoped) muzzle = c.eye - c.u * 0.05f + c.f * 0.5f;
     bool live = !P.dead && g_state != ST_OVER && P.switchT <= 0 && P.reloadT <= 0;
     sawTick(c.eye, c.f, c.r, (held || pendFire) && live, dt);
     // the minigun's barrels spin up while the trigger is down and wind down after
@@ -1487,11 +1491,11 @@ static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
     if (!want || P.boltT > 0) return;
     if (w == W_MINI && P.mag[w] > 0 && P.mgSpin < 1) { if (!held) pendFire = false; return; }   // still spinning up
     pendFire = false;
-    if (w == W_FLAME) { if (!P.overheat) { fireFlame(c.eye, c.f, c.eye + c.r * 0.14f - c.u * 0.16f + c.f * 0.9f, dt); if (!ammoFree()) P.res[W_FLAME] = tmax(0.0f, P.res[W_FLAME] - dt); } return; }
+    if (w == W_FLAME) { if (!P.overheat) { fireFlame(c.eye, c.f, muzzle, dt); if (!ammoFree()) P.res[W_FLAME] = tmax(0.0f, P.res[W_FLAME] - dt); } return; }
     if (P.mag[w] <= 0) { g_au.ui(S_DRY, 0.5f); P.boltT = 0.25f; return; }
     if (w == W_RIFLE) fireRifle(c.eye, c.f, muzzle);
-    else if (w == W_MINI) fireMini(c.eye, c.f, muzzle, c.r);
-    else if (w == W_RPG) fireRPG(c.eye, c.f, muzzle);
+    else if (w == W_MINI) fireMini(c.eye, c.f, muzzle);
+    else if (w == W_RPG) fireRPG(c.eye, c.f, c.eye + c.f * 1.23f + c.r * (0.048f * (1 - P.zoom)) - c.u * (0.042f - 0.027f * P.zoom), muzzle);
 }
 
 // ---------------------------------------------------------------- run lifecycle

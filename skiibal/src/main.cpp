@@ -80,6 +80,7 @@ static void musicReport(int style, float inten, float thr, const char* tag, floa
 
 // ---------------------------------------------------------------- camera from the player
 static bool g_portrait = false; static Cam g_portraitCam;   // --shots only: a camera of its own, the run frozen, no gun or HUD
+static float g_fovTest = 0; static bool g_freeze = false;   // --fov: one moment held still and looked at through every lens
 static Cam makeCam(float realT) {
     if (g_portrait) return g_portraitCam;
     vec3 F, R, U; playerBasis(F, R, U);
@@ -102,8 +103,10 @@ static Cam makeCam(float realT) {
         float ox = c.eye.x - cb.x, oz = c.eye.z - cb.z, px = cb.hw + M - fabsf(ox), pz = cb.hd + M - fabsf(oz); if (px < pz) c.eye.x += ox > 0 ? px : -px; else c.eye.z += oz > 0 ? pz : -pz; } }
     forRocks(c.eye.x, c.eye.z, 7, [&](const Rock& r) { float dx = c.eye.x - r.x, dz = c.eye.z - r.z, d = sqrtf(dx * dx + dz * dz), rr = r.s * 1.05f + 0.25f;
         if (d < rr && c.eye.y < r.y + r.s * 1.05f) { float k = (rr - d) / tmax(d, 1e-3f); c.eye.x += dx * k; c.eye.z += dz * k; } });
-    float base = T_FOV + clampf((sp - 10) * T_FOVSPD, 0, T_FOVSPDMAX) + g_fovKick;
-    c.fov = clampf(lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : WD[P.weapon].adsFov, P.zoom), 5, 170); c.zn = 0.05f; c.zf = 1300;
+    // speed widens the lens by the same amount of picture whatever yours is set to: at 80 it's plain degrees, at 120 the same degrees would tear the edges off
+    const float wide = clampf((sp - 10) * T_FOVSPD, 0, T_FOVSPDMAX) + g_fovKick, base = 2 * atanf(tanf(T_FOV * PI / 360) * tanf(tmin(80 + wide, 160.0f) * PI / 360) / tanf(40 * PI / 180)) * 180 / PI;
+    c.fov = clampf(lerpf(base, P.weapon == W_RIFLE ? g_zoomFov : tmin(WD[P.weapon].adsFov, T_FOV * 0.74f), P.zoom), 5, 165); c.zn = 0.05f; c.zf = 1300; if (g_fovTest > 0) c.fov = g_fovTest;
+    g_gunFov = clampf(lerpf(T_GUNFOV + clampf(wide * 0.16f, 0, 7), 62, P.zoom), 40, 115);   // the gun's own lens only breathes a little
     return c;
 }
 
@@ -601,6 +604,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     const bool skyOnly = strstr(cmd, "--sky") != 0 || animOnly; g_shots = strstr(cmd, "--shots") != 0 || skyOnly;   // --sky: just the tour of the times of day
     g_log = fopen(strstr(cmd, "--feel") ? "feel.log" : "skiibal.log", "w");
     LOG("skiibal starting%s", g_shots ? " (--shots)" : "");
+    const bool fovOnly = animOnly && strstr(cmd, "--fov") != 0;   // with --anim: the hands, guns and legs through every field of view, and the moves frame by frame
     const bool rareOnly = strstr(cmd, "--rare") != 0;   // with --feel, --anim or --sky: just the rare enemies and the events
     const bool hazOnly = strstr(cmd, "--haz") != 0;     // with --feel or --sky: the mountains, their hazards, the rivals and the gear
     const bool menuOnly = strstr(cmd, "--menu") != 0;   // with --feel --haz or --sky --haz: just the ski pass and the menus
@@ -637,6 +641,13 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         { "rare_sled", { { E_SLED, 0, 0, 0, 0, 0, 0, 0, 25 }, { -1 }, { -1 } }, 5, 0, 1.0f }, { "rare_sled_throw", { { E_SLED, 1, 0, -0.3f, 0, 0.05f, 0, 0, 25 }, { -1 }, { -1 } }, 5, 1.5f, 1.0f }, { "rare_heli", { { E_HELI, 0, 0, 0, 2.5f, 0, 0, 0, 20 }, { -1 }, { -1 } }, 12, 0, 4.0f }, { "rare_heli_side", { { E_HELI, 0, 1, 0, 2.5f, 0, 0, 0, 20 }, { -1 }, { -1 } }, 13, 0.9f, 4.0f },
         { "rare_basher", { { E_GROOM, 0, 0, 0, 0, 0, 0, 0, 20 }, { -1 }, { -1 } }, 10, 0, 1.8f }, { "rare_basher_back", { { E_GROOM, 0, 0, 0, 0, 0.05f, 0, 0, 20 }, { -1 }, { -1 } }, 10, 2.0f, 1.8f }, { "rare_cat", { { E_CAT, 1, 0, 0, 0, 0, 0, 0, 25 }, { -1 }, { -1 } }, 3.4f, 0.5f, 0.7f }, { "rare_cat_crouch", { { E_CAT, 1, 1, 0, 0, 0, 0, 0, 5 }, { -1 }, { -1 } }, 3.2f, 0, 0.6f }, { "rare_cat_pounce", { { E_CAT, 1, 2, 0, 0.9f, 0, 0, 0, 25 }, { -1 }, { -1 } }, 3.8f, 0.4f, 1.3f }, { "rare_wolves", { { E_WOLF, 1, 0, 0, 0, 0, 0, 0, 25 }, { E_WOLF, 2, 2, 0, 0, 0, 0, 0, 18 }, { E_WOLF, 3, 1, 0, 0, 0, 0, 0, 5 } }, 4.2f, 0.4f, 0.7f } };
     const int NPOSE = sizeof POSES / sizeof POSES[0], NCAST = sizeof CAST / sizeof CAST[0], AI0 = rareOnly ? NPOSE + NCAST - 11 : -1; int ai = AI0; float aT = 0; Input animIn = {};
+    // --fov: act: what happens half a second in. 0 nothing, 1 swap to `to`, 2 fire, 3 reload, 4 scope, 5 grab, 6 flip, 7 stomp, 8 carve the other way, 9 drift, 10 brake, 11 hold the trigger, 13 charge a jump, 14 carve. step 0: one moment through six lenses, else twelve frames that far apart
+    struct Film { const char* name; int weapon, act, to; float up, vy, speed, pitch, at, step; };
+    static const Film FILMS[] = { { "rifle", W_RIFLE, 0, 0, 0, 0, 27, -0.05f, 0.6f, 0 }, { "mini", W_MINI, 11, 0, 0, 0, 27, -0.05f, 1.9f, 0 }, { "rpg", W_RPG, 0, 0, 0, 0, 27, -0.05f, 0.6f, 0 }, { "flamer", W_FLAME, 11, 0, 0, 0, 27, -0.05f, 1.0f, 0 }, { "saw", W_SAW, 11, 0, 0, 0, 27, -0.05f, 1.2f, 0 }, { "shot", W_RIFLE, 2, 0, 0, 0, 27, -0.05f, 0.53f, 0 }, { "rocket", W_RPG, 2, 0, 0, 0, 27, -0.05f, 0.57f, 0 },
+        { "bolt", W_RIFLE, 2, 0, 0, 0, 27, -0.05f, 0.66f, 0 }, { "reload", W_RIFLE, 3, 0, 0, 0, 27, -0.05f, 1.1f, 0 }, { "reload_rpg", W_RPG, 3, 0, 0, 0, 27, -0.05f, 1.2f, 0 }, { "reload_mini", W_MINI, 3, 0, 0, 0, 27, -0.05f, 1.5f, 0 }, { "ads_mini", W_MINI, 4, 0, 0, 0, 27, -0.05f, 0.9f, 0 }, { "ahead_air", W_RIFLE, 0, 0, 9, 4, 27, -0.05f, 0.6f, 0 }, { "down", W_RIFLE, 0, 0, 0, 0, 27, -1.0f, 0.6f, 0 }, { "straight_down", W_RIFLE, 0, 0, 0, 0, 27, -1.44f, 0.6f, 0 }, { "down_air", W_RIFLE, 0, 0, 9, 4, 27, -1.0f, 0.7f, 0 },
+        { "drift", W_RIFLE, 9, 0, 9, 4, 27, -0.12f, 1.1f, 0 }, { "drift_down", W_RIFLE, 9, 0, 9, 4, 27, -0.9f, 1.1f, 0 }, { "carve", W_RIFLE, 14, 0, 0, 0, 27, -0.6f, 0.9f, 0 }, { "grab", W_RIFLE, 5, 0, 9, 4, 27, -0.12f, 1.0f, 0 }, { "grab_down", W_RPG, 5, 0, 9, 4, 27, -0.9f, 1.0f, 0 }, { "flip", W_RIFLE, 6, 0, 12, 5, 27, -0.12f, 0.85f, 0 }, { "brake_down", W_RIFLE, 10, 0, 0, 0, 20, -0.9f, 0.9f, 0 }, { "stomp", W_RIFLE, 7, 0, 12, 0, 27, -0.6f, 0.65f, 0 },
+        { "film_shot", W_RIFLE, 2, 0, 0, 0, 27, -0.05f, 0.5f, 0.0334f }, { "film_swap_mini", W_RIFLE, 1, W_MINI, 0, 0, 27, -0.05f, 0.5f, 0.0334f }, { "film_swap_saw", W_RPG, 1, W_SAW, 0, 0, 27, -0.05f, 0.5f, 0.0334f }, { "film_swap_rifle", W_FLAME, 1, W_RIFLE, 0, 0, 27, -0.05f, 0.5f, 0.0334f }, { "film_swap_rpg", W_RIFLE, 1, W_RPG, 0, 0, 27, -0.05f, 0.5f, 0.0334f }, { "film_reload", W_RIFLE, 3, 0, 0, 0, 27, -0.05f, 0.52f, 0.10f }, { "film_reload_rpg", W_RPG, 3, 0, 0, 0, 27, -0.05f, 0.52f, 0.10f }, { "film_reload_mini", W_MINI, 3, 0, 0, 0, 27, -0.05f, 0.52f, 0.15f },
+        { "film_mini", W_MINI, 11, 0, 0, 0, 27, -0.05f, 0.5f, 0.10f }, { "film_rocket", W_RPG, 2, 0, 0, 0, 27, -0.05f, 0.5f, 0.05f }, { "film_scope", W_RIFLE, 4, 0, 0, 0, 27, -0.05f, 0.5f, 0.0167f }, { "film_saw", W_SAW, 11, 0, 0, 0, 27, -0.05f, 0.5f, 0.0667f }, { "film_grab", W_RIFLE, 5, 0, 9, 4, 27, -0.25f, 0.5f, 0.0334f }, { "film_land", W_RIFLE, 0, 0, 2.5f, -3, 27, -0.35f, 0.2f, 0.05f }, { "film_carve", W_RIFLE, 8, 0, 0, 0, 27, -0.35f, 0.5f, 0.05f }, { "film_skate", W_RIFLE, 0, 0, 0, 0, 4, -0.35f, 0.5f, 0.10f }, { "film_charge", W_RIFLE, 13, 0, 0, 0, 27, -0.35f, 0.5f, 0.05f } };
     auto poseShot = [&](const char* name) { char p[128]; snprintf(p, sizeof p, "shots\\anim_%s.png", name); saveScreenshot(p); LOG("shot %s", p); };
     while (!g_quit) {
         MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
@@ -705,7 +716,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             }
         } else if (g_state == ST_TITLE || (playing && g_shots)) {
             in = autopilot(rdt, !(g_shots && playing && (g_playT < 2.5f || rareOnly || hazOnly)), cam);
-            if (animOnly && playing) { in = animIn; if (ai >= 0 && ai < NPOSE) { const Pose& p = POSES[ai]; const float a = g_playT - aT; in.fire = (p.flags & 32) != 0; if ((p.flags & 16) && a > p.t - 0.20f && P.boltT <= 0) in.fire = true; if (in.fire) pendFire = true; } }
+            if (animOnly && playing) { in = animIn; if (fovOnly) { if (in.fire) pendFire = true; } else if (ai >= 0 && ai < NPOSE) { const Pose& p = POSES[ai]; const float a = g_playT - aT; in.fire = (p.flags & 32) != 0; if ((p.flags & 16) && a > p.t - 0.20f && P.boltT <= 0) in.fire = true; if (in.fire) pendFire = true; } }
             else if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 32.2f && pt < 33.4f) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
             else if (in.fire) pendFire = true;
             fireHeld = in.fire;
@@ -718,7 +729,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         if (P.dead) scale = tmin(scale, P.deadT < 1.4f ? 0.35f : 1.0f);
         if (g_bullet > 0) { g_bullet -= rdt; scale = tmin(scale, 0.3f + 0.7f * smooth(0, 0.25f, -g_bullet + 0.25f)); }   // special-kill slow-mo, easing back out
         g_bannerT += rdt;
-        bool simulate = !g_portrait && (g_state == ST_PLAY || g_state == ST_TITLE || (g_state == ST_OVER && P.dead));   // (a run you ended yourself just stops where it was)
+        bool simulate = !g_portrait && !g_freeze && (g_state == ST_PLAY || g_state == ST_TITLE || (g_state == ST_OVER && P.dead));   // (a run you ended yourself just stops where it was)
         if (simulate) {
             dayStep(rdt * scale); acc += rdt * scale; int steps = 0;
             while (acc >= STEP && steps < 12) {
@@ -779,11 +790,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         envBegin(realT); const vec3 noFog = V(0, 0, 0);   // (fog takes its colour from the sky behind it, in the shader)
         WorldPC pc = camPC(cam, noFog, FOGK); pc.extra[1] = MT.rock.x; pc.extra[3] = MT.rock.z;   // (what colour the bare rock is)
         beginSeg(pc, true); drawWorld(cam, realT, rdt); endSeg();
-        if (g_state != ST_TITLE && !g_portrait) { Cam vc = cam; vc.zn = 0.02f; vc.eye = V(0, 0, 0);   // built round the origin: 20 km down the run a float can't place a scope lens to the millimetre
+        if (g_state != ST_TITLE && !g_portrait) { Cam vc = cam; vc.zn = 0.02f; vc.eye = V(0, 0, 0); vc.fov = g_gunFov;   // built round the origin: 20 km down the run a float can't place a scope lens to the millimetre
             WorldPC gp = camPC(vc, noFog, FOGK); gp.extra[0] = cam.eye.x; gp.extra[2] = cam.eye.z;   // (where it really is, for the shadows of the clouds)
             beginSeg(gp, true); const size_t g0 = g_wv.size(); drawGun(vc); if (caveIn(cam.eye.z)) for (size_t i = g0; i < g_wv.size(); i++) g_wv[i].lk |= K_CAVE << 4; endSeg(); }
         envEnd(cam);
-        if (g_state == ST_PLAY && !g_portrait) { drawHUD(pc, cam, realT); if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || menuOnly)) { hintStep(rdt); drawHint(); goalIntro(); } }
+        if (g_state == ST_PLAY && !g_portrait && !fovOnly) { drawHUD(pc, cam, realT); if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || menuOnly)) { hintStep(rdt); drawHint(); goalIntro(); } }
         if (g_perkOpen && g_state == ST_PLAY) drawPerks(g_perkT);
         menuFrame(!g_shots && !tuneFrame && !g_tuneOpen && g_focus && stateT > 0.05f && g_state != ST_PLAY);   // (not in the frame it came up: the key that did that isn't for the menu)
         drawMenus(realT, stateT);
@@ -828,6 +839,30 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (g_state == ST_TITLE && realT > 2.5f && shotN == 0) { shot("title"); startRun(false); g_state = ST_PLAY; stateT = 0; g_evT = g_rareT = g_rivalT = 1e9f; }   // (events and rare ones have a tour of their own)
             // the tour of the day: the same mountain at eleven times, with the clock held still for each
             static int tour = -1; static float tourT = 0; static bool tourSnap = false, tourDone = false;
+            // --fov: every pose looked at through six lenses, then the moves as strips of film. Nothing may stretch, show a cut end or come loose
+            if (fovOnly && g_state == ST_PLAY) {
+                static const float LENS[6] = { 50, 70, 90, 115, 140, 165 }; static int si = -1, tile = 0, bad = 0; static float t0 = 0; static bool strip = false; static float worst = -9;
+                EN.clear(); BALLS.clear(); POPS.clear(); g_bannerT = 9; g_zoneT = 9; P.crashT = 0; const float a = g_playT - t0; bool next = si < 0; g_atWar = true;
+                if (si >= 0) {
+                    const Film& f = FILMS[si]; P.lookYaw = 0; P.lookPitch = f.pitch;
+                    if (f.act == 6) P.flip = tmax(0.0f, a - 0.5f) * 6.5f; worst = tmax(worst, g_armShow);
+                    if (f.step <= 0) { if (g_freeze) { saveScreenshot(0, tile++); if (tile == 6) next = true; else g_fovTest = LENS[tile]; } else if (a >= f.at) { g_freeze = true; g_fovTest = LENS[0]; } }
+                    else if (tile < 12 && a >= f.at + tile * f.step - 0.004f) { saveScreenshot(0, tile++); if (tile == 12) next = true; }
+                    if (next) { char p[128]; snprintf(p, sizeof p, "shots\\fov_%s.png", f.name); sheetSave(p); LOG("shot %s  sleeve end %.2f %s", p, worst, worst > 0 ? "bad: it shows" : "ok"); bad += worst > 0; }
+                }
+                if (next) {
+                    if (++si >= (int)(sizeof FILMS / sizeof FILMS[0])) { LOG("fov: %d sheets, bad %d", si, bad); LOG("shots done"); break; }
+                    const Film& f = FILMS[si]; sheetStart(3, f.step > 0 ? 4 : 2); tile = 0; g_freeze = false; g_fovTest = 0; worst = g_armShow = -9; t0 = g_playT;
+                    setHour(13); float z0 = 700; for (int s = 2; s < 400; s++) { const Feature& ft = featureOf(s); if (!ft.nGate && !ft.nRail && zoneAt((s + 0.5f) * FSEG) == Z_OPEN && !siteAt((s + 0.3f) * FSEG - 30).kind && !siteAt((s + 0.3f) * FSEG + 120).kind) { z0 = (s + 0.3f) * FSEG; break; } }
+                    const float x0 = pathX(z0), hd = atan2f(pathX(z0 + 20) - x0, 20.0f); P.pos = V(x0, groundH(x0, z0) + f.up, z0); P.heading = hd; P.vel = V(sinf(hd), 0, cosf(hd)) * f.speed; P.ground = f.up <= 0; P.grind = false; P.flip = P.flipV = P.roll = P.residYaw = P.residPitch = P.residRoll = 0; P.airT = P.grabT = 0; P.stomp = false; P.zoom = 0; if (f.up > 0) P.vel.y = f.vy;
+                    P.reloadT = P.boltT = P.recoil = P.heat = 0; P.overheat = false; P.weapon = f.weapon; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = 50; } PA = PlayerAnim(); animIn = Input();
+                }
+                const Film& f = FILMS[si]; const float b = g_playT - t0; const bool go = b >= 0.5f; animIn = Input(); g_god = true;
+                animIn.steer = f.act == 8 ? (go ? -1.0f : 1.0f) : f.act == 14 ? -1.0f : 0.0f; animIn.airIn = f.act == 9 && go ? 1.0f : 0.0f; animIn.grab = f.act == 5 && go; animIn.brake = f.act == 10 && go; animIn.scope = f.act == 4 && go; if (f.act == 7 && go && !P.ground) P.stomp = true;
+                const bool was = b - rdt >= 0.5f; if (go && !was) { if (f.act == 1) selectWeapon(f.to); if (f.act == 3) { P.mag[f.weapon] = 0; P.reloadT = f.weapon == W_RIFLE ? RELOAD_T : WD[f.weapon].reload; } if (f.act == 2) pendFire = true; }
+                if (f.act == 11 && go) animIn.fire = true; if (f.act == 13) P.charging = go;
+                continue;
+            }
             if (animOnly && g_state == ST_PLAY) {
                 EN.erase(std::remove_if(EN.begin(), EN.end(), [&](const Enemy&) { return !g_portrait; }), EN.end()); BALLS.clear(); g_bannerT = 9; g_zoneT = 9; P.crashT = 0; const bool first = ai <= AI0;
                 if (!first && ai < NPOSE) { const Pose& p = POSES[ai]; if (p.flip != 0) { P.flip = p.flip * 6.5f * (g_playT - aT); } P.lookYaw = 0; P.lookPitch = (p.flags & 8) ? -1.0f : -0.12f; if (g_playT - aT < p.t) goto animDone; poseShot(p.name); LOG("  pose: drift %.2f lift %.2f yaw %.2f crouch %.2f, ground %d", PA.drift.x, PA.lift.x, PA.yaw.x, PA.crouch.x, (int)P.ground); }

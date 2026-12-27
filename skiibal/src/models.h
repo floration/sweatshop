@@ -45,9 +45,12 @@ static void boot(const Rig& g, float x, vec3 shell, vec3 trim, bool fine) {
 static Rig footRig(const FootRig& f, float sc, int seg) { const Rig r = { f.o, f.R, f.U, f.F, sc, seg }; return r; }
 // a leg from the hip down into a boot, wherever that boot is, bending at the knee. Returns the knee
 static vec3 leg(vec3 hip, vec3 up, const Rig& ft, vec3 hint, vec3 col) {
-    const float k = ft.sc; const vec3 an = ft.P(0, 0.29f, 0.012f), kn = elbowAt(hip, an, 0.40f * k, 0.28f * k, hint), d = norm(an - kn);
-    const Knot a[] = { { hip + up * (0.06f * k), 0.085f * k, 0.10f * k }, { hip - up * (0.02f * k), 0.108f * k, 0.122f * k }, { mix(hip, kn, 0.5f), 0.102f * k, 0.108f * k }, { kn, 0.081f * k, 0.089f * k }, { mix(kn, an, 0.42f), 0.086f * k, 0.092f * k }, { an - d * (0.02f * k), 0.096f * k, 0.104f * k }, { an + d * (0.035f * k), 0.084f * k, 0.092f * k } };
-    limb(a, 7, ft.R, col, L_CLOTH, 1.8f / k, ft.seg); return kn;
+    const float k = ft.sc; const vec3 an = ft.P(0, 0.29f, 0.012f), kn = elbowAt(hip, an, 0.40f * k, 0.28f * k, hint), d = norm(an - kn), th = norm(kn - hip), in = d - th;   // (three rings round the knee, the middle one drawn in, so it bends instead of folding)
+    const vec3 hu = norm(mix(up, th * -1.0f, smooth(0.25f, 0.8f, 1 + dot(up, th))));   // (a leg swung up starts along itself, not with a corner at the hip)
+    const Knot a[] = { { hip + hu * (0.125f * k), 0.012f * k, 0.014f * k }, { hip + hu * (0.108f * k), 0.052f * k, 0.060f * k }, { hip + hu * (0.06f * k), 0.088f * k, 0.10f * k }, { hip - hu * (0.02f * k), 0.108f * k, 0.122f * k }, { mix(hip, kn, 0.5f), 0.102f * k, 0.108f * k }, { kn - th * (0.110f * k), 0.092f * k, 0.099f * k }, { kn - th * (0.062f * k) + d * (0.007f * k), 0.087f * k, 0.094f * k }, { kn + in * (0.0275f * k), 0.085f * k, 0.092f * k }, { kn + d * (0.062f * k) - th * (0.007f * k), 0.084f * k, 0.091f * k }, { kn + d * (0.105f * k), 0.084f * k, 0.091f * k }, { mix(kn, an, 0.50f), 0.086f * k, 0.092f * k }, { an - d * (0.02f * k), 0.096f * k, 0.104f * k }, { an + d * (0.035f * k), 0.084f * k, 0.092f * k } };
+    // the rings are laid out across the way the knee bends: across the boot, a leg swung out sideways would go flat as a board
+    vec3 ax = cross(d, th); const float bend = len(ax); if (bend > 1e-3f) ax = ax * ((dot(ax, ft.R) < 0 ? -1.0f : 1.0f) / bend);
+    limb(a, 13, norm(mix(ft.R, ax, smooth(0.10f, 0.45f, bend))), col, L_CLOTH, 1.8f / k, ft.seg); return kn;
 }
 static void torso(const Rig& g, float c, vec3 col, vec3 yoke, int layer, bool fine) {
     g.limb({ { 0, 0.805f - c, -0.02f, 0.02f, 0.02f }, { 0, 0.80f - c, -0.02f, 0.176f, 0.132f }, { 0, 0.83f - c, -0.02f, 0.188f, 0.142f }, { 0, 0.94f - c, 0.0f, 0.182f, 0.134f }, { 0, 1.09f - c, 0.030f, 0.206f, 0.146f }, { 0, 1.24f - c, 0.050f, 0.226f, 0.150f },
@@ -277,8 +280,15 @@ static void drawPlayerBody() {
     static const vec3 SKI[5] = { { 0.14f, 0.14f, 0.17f }, { 0.82f, 0.10f, 0.09f }, { 0.52f, 0.18f, 0.70f }, { 0.10f, 0.48f, 0.78f }, { 0.82f, 0.90f, 0.95f } }; const vec3 top = SKI[g_attract ? 0 : g_gear[0] % 5];   // (the skis you picked)
     for (int i = 0; i < 2; i++) { const Rig ft = footRig(q.ft[i], 1, 12); const float s = i ? 1.0f : -1.0f; ski(ft, 0, top, MY_TRIM, V(0.80f, 0.17f, 0.09f), true); boot(ft, 0, V(0.22f, 0.22f, 0.25f), MY_TRIM, true);
         if (P.crashT <= 0 && !P.dead) leg(q.hip + q.R * (0.095f * s), q.U, ft, q.F * 0.5f + ft.F * 0.6f + q.U * 0.35f + q.R * (0.12f * s + PA.drift.x * 0.12f + PA.edge.x * 0.15f), V(0.17f, 0.18f, 0.22f)); }
+    // and the jacket you're wearing: from the tops of your legs to just under your chin, wherever your head is, so a wide lens doesn't find a pair of legs on their own
+    if (P.crashT <= 0 && !P.dead) { const vec3 lo = q.hip - q.U * 0.04f - q.F * 0.02f, hi = g_deye - q.U * 0.17f - q.F * 0.21f, d = norm(hi - lo); auto at = [&](float t) { return mix(lo, hi, t); };
+        const Knot k[] = { { lo - d * 0.045f, 0.030f, 0.030f }, { lo - d * 0.04f, 0.168f, 0.118f }, { lo, 0.184f, 0.134f }, { at(0.10f), 0.178f, 0.128f }, { at(0.30f), 0.170f, 0.120f }, { at(0.55f), 0.186f, 0.128f }, { at(0.74f), 0.196f, 0.124f }, { at(0.84f), 0.172f, 0.108f }, { at(0.91f), 0.122f, 0.088f }, { at(0.95f), 0.082f, 0.074f } }; limb(k, 10, q.R, MY_JACKET, L_PUFF, 2.4f, 14);
+        const Knot n[] = { { at(0.92f), 0.050f, 0.046f }, { at(0.92f), 0.090f, 0.080f }, { at(0.955f), 0.088f, 0.078f }, { at(0.965f), 0.078f, 0.069f }, { at(0.95f), 0.066f, 0.058f } }, dk[] = { { at(0.95f), 0.066f, 0.058f }, { at(0.93f), 0.050f, 0.046f }, { at(0.93f), 0.004f, 0.004f } }; limb(n, 5, q.R, MY_JACKET * 0.72f, L_CLOTH, 2.4f, 14); limb(dk, 3, q.R, V(0.05f, 0.05f, 0.06f), L_CLOTH, 2.4f, 14);   // the collar, open at the top
+        for (int s = -1; s <= 1; s += 2) { const vec3 sh = at(0.74f) + q.R * (0.150f * s); const Knot a[] = { { sh - q.R * (0.06f * s) + q.U * 0.02f, 0.040f, 0.040f }, { sh, 0.082f, 0.084f }, { sh + q.R * (0.050f * s) - q.U * 0.035f, 0.080f, 0.082f }, { sh + q.R * (0.078f * s) - q.U * 0.085f, 0.066f, 0.070f }, { sh + q.R * (0.088f * s) - q.U * 0.130f, 0.042f, 0.046f }, { sh + q.R * (0.090f * s) - q.U * 0.150f, 0.006f, 0.006f } }; limb(a, 6, q.F, MY_JACKET, L_PUFF, 3.2f, 12); }   // round shoulders (the arms are the ones holding the gun)
+        const Knot b[] = { { at(0.055f), 0.150f, 0.110f }, { at(0.055f), 0.200f, 0.150f }, { at(0.105f), 0.198f, 0.148f }, { at(0.105f), 0.150f, 0.110f } }; limb(b, 4, q.R, MY_TRIM, L_CLOTH, 2.4f, 14); }
     // a grab is a real one: your left hand comes off the gun, down to the edge of the ski, and hauls on it
-    const float k = PA.grab.x; if (k > 0.12f && P.crashT <= 0 && !P.dead) { const Rig ft = footRig(q.ft[0], 1, 12); const vec3 at = mix(g.P(-0.26f, 1.02f, 0.40f), ft.P(-0.045f, 0.05f, 0.24f), smooth(0.12f, 0.9f, k)), sh = g.P(-0.25f, 1.24f, 0.00f), el = elbowAt(sh, at, 0.34f, 0.34f, q.R * -1.0f + q.U * 0.1f);
+    const float k = PA.grab.x; if (k > 0.22f && P.crashT <= 0 && !P.dead) { const Rig ft = footRig(q.ft[0], 1, 12); const vec3 at = mix(g.P(-0.26f, 1.02f, 0.40f), ft.P(-0.045f, 0.05f, 0.24f), smooth(0.12f, 0.9f, k)), sh = mix(q.hip - q.U * 0.04f - q.F * 0.02f, g_deye - q.U * 0.17f - q.F * 0.21f, 0.74f) - q.R * 0.165f;   // (the jacket's own shoulder)
+        const float al = std::max(0.34f, len(at - sh) * 0.52f); const vec3 el = elbowAt(sh, at, al, al, q.R * -1.0f + q.U * 0.1f);
         fist(at, ft.F, ft.R * -0.8f + ft.U * 0.6f, 1, 0.024f, 1.25f, MY_GLOVE); const vec3 w = at + norm(el - at) * 0.05f; sleeve(w, el, q.F, 1.25f); const vec3 bk = norm(sh - el); const Knot u[] = { { el - bk * 0.05f, 0.050f, 0.048f }, { el, 0.078f, 0.074f }, { mix(el, sh, 0.5f), 0.080f, 0.078f }, { sh, 0.082f, 0.082f }, { sh + bk * 0.05f, 0.064f, 0.064f }, { sh + bk * 0.08f, 0.030f, 0.030f }, { sh + bk * 0.088f, 0.002f, 0.002f } }; limb(u, 7, q.F, MY_JACKET, L_PUFF, 3.2f, 12); }
 }
 
@@ -292,8 +302,14 @@ static void fist(vec3 c, vec3 A, vec3 B, float dir, float r, float s, vec3 col) 
     const Knot tb[] = { { at(0.012f, -8, r + 0.014f * s), 0.015f * s, 0.013f * s }, { at(0.034f, -52, r + 0.013f * s), 0.0142f * s, 0.0132f * s }, { at(0.046f, -98, r + 0.010f * s), 0.0128f * s, 0.0118f * s }, { at(0.050f, -138, r + 0.009f * s), 0.0112f * s, 0.0100f * s }, { at(0.050f, -152, r + 0.008f * s), 0.003f * s, 0.003f * s } }; limb(tb, 5, A, col * 1.02f, L_GRIP, 9, 8);
 }
 // and the sleeve it comes out of: from the heel of the hand towards the elbow
+static const Cam* g_vc = 0; static float g_armShow = -9; static const char* g_armWho = "";   // --fov: how far onto the screen the cut end of a sleeve has got (above 0 you'd see it)
+static void armCheck(vec3 e, float r) {
+    const Cam& c = *g_vc; const float z = dot(e, c.f) + r, ty = tanf(c.fov * PI / 360), tx = ty * SW / SH; if (z < c.zn) return;
+    g_armShow = tmax(g_armShow, tmin(tx - (fabsf(dot(e, c.r)) - r) / z, ty - (fabsf(dot(e, c.u)) - r) / z));
+}
 static void sleeve(vec3 h, vec3 e, vec3 side, float s) {
-    vec3 d = norm(e - h); const float L = len(e - h); auto at = [&](float t) { return h + d * t; };
+    vec3 d = norm(e - h); if (g_vc) { e = e + d * 0.26f; armCheck(e, 0.076f * s); }   // (your own go on well past the edge of the picture)
+ const float L = len(e - h); auto at = [&](float t) { return h + d * t; };
     const Knot g[] = { { at(-0.012f * s), 0.026f * s, 0.022f * s }, { at(0.020f * s), 0.031f * s, 0.027f * s }, { at(0.045f * s), 0.033f * s, 0.030f * s }, { at(0.060f * s), 0.040f * s, 0.037f * s }, { at(0.105f * s), 0.043f * s, 0.040f * s } }; limb(g, 5, side, MY_GLOVE * 0.85f, L_GRIP, 8, 12);
     const Knot b[] = { { at(0.084f * s), 0.040f * s, 0.038f * s }, { at(0.084f * s), 0.0475f * s, 0.0445f * s }, { at(0.106f * s), 0.0475f * s, 0.0445f * s }, { at(0.106f * s), 0.040f * s, 0.038f * s } }; limb(b, 4, side, MY_TRIM, L_CLOTH, 8, 12);   // the cuff strap
     const Knot j[] = { { at(0.098f * s), 0.040f * s, 0.038f * s }, { at(0.102f * s), 0.050f * s, 0.047f * s }, { at(0.18f * s), 0.056f * s, 0.053f * s }, { at(tmax(0.25f * s, L * 0.6f)), 0.064f * s, 0.060f * s }, { at(tmax(0.35f * s, L)), 0.076f * s, 0.070f * s } }; limb(j, 5, side, MY_JACKET, L_PUFF, 4.2f, 14);
@@ -310,15 +326,15 @@ struct Gun {   // a gun's own space, scaled: x right, y up, z towards the muzzle
 static const vec3 STEEL = { 0.34f, 0.35f, 0.39f }, BLACK = { 0.17f, 0.17f, 0.19f }, BRIGHT = { 0.74f, 0.75f, 0.79f }, BORE = { 0.02f, 0.02f, 0.02f };
 
 // what your hands are up to. g_reload: 0..1 through a reload (0: not reloading); g_bolt: how far your right hand is over to the bolt; g_oneHand: the left one's busy
-static float g_reload = 0, g_bolt = 0; static bool g_oneHand = false;
+static float g_reload = 0, g_bolt = 0, g_letGo = 0; static bool g_oneHand = false;   // g_letGo: the left one on its way off the gun, down to grab a ski
 // a left hand through a reload: from its place A, down out of sight to B, back up with the new one to C, a push home, and back to A
 static vec3 reloadHand(vec3 A, vec3 B, vec3 C) { const float t = g_reload; if (t <= 0) return A; if (t < 0.45f) return mix(A, B, smooth(0.10f, 0.30f, t)); if (t < 0.76f) return mix(B, C, smooth(0.45f, 0.66f, t)); return mix(C, A, smooth(0.76f, 0.94f, t)); }
 // and the magazine: drops out under its own weight, and the next one comes up in that hand
 static vec3 reloadMag(vec3 B, vec3 C) { const float t = g_reload; if (t <= 0.10f || t >= 0.68f) return V(0, 0, 0); if (t < 0.45f) { const float q = t - 0.10f; return V(-0.1f * q, -7 * q * q - 0.1f * q, 0); } return mix(B, C, smooth(0.45f, 0.66f, t)) - C; }
 static void leftHand(const Gun& g, vec3 at, vec3 A, vec3 B, float r, float s, vec3 wrist, vec3 elbow) {   // wrist, elbow: from the middle of the hand
-    if (g_oneHand) return; fist(g.P(at.x, at.y, at.z), A, B, 1, r, s, MY_GLOVE); sleeve(g.P(at.x + wrist.x, at.y + wrist.y, at.z + wrist.z), g.P(at.x + elbow.x, at.y + elbow.y, at.z + elbow.z), g.F, s); }
+    if (g_oneHand) return; at = at + V(-0.16f, -0.50f, -0.12f) * g_letGo; fist(g.P(at.x, at.y, at.z), A, B, 1, r, s, MY_GLOVE); sleeve(g.P(at.x + wrist.x, at.y + wrist.y, at.z + wrist.z), g.P(at.x + elbow.x, at.y + elbow.y, at.z + elbow.z), g.F, s); }
 
-static void drawRifle(const Gun& g, float bolt, float rel) {
+static void drawRifle(const Gun& g, float lift, float bolt) {   // lift: the handle turned up. bolt: how far it's hauled back
     const vec3 wood = V(0.66f, 0.36f, 0.17f);
     // one piece of walnut from the butt, through the wrist, to the tip of the forend
     g.tube({ { -0.400f, -0.076f, 0.021f, 0.060f }, { -0.385f, -0.074f, 0.025f, 0.064f }, { -0.280f, -0.060f, 0.024f, 0.050f }, { -0.190f, -0.050f, 0.021f, 0.036f }, { -0.125f, -0.044f, 0.021f, 0.030f }, { -0.070f, -0.034f, 0.026f, 0.032f }, { 0.060f, -0.026f, 0.028f, 0.029f }, { 0.200f, -0.020f, 0.028f, 0.026f }, { 0.310f, -0.013f, 0.024f, 0.021f }, { 0.345f, -0.009f, 0.017f, 0.015f } }, wood, L_WOOD, 0, 0, 14, 0.80f);
@@ -334,14 +350,14 @@ static void drawRifle(const Gun& g, float bolt, float rel) {
     g.wire({ { 0, 0.082f, 0.025f, 0.0105f, 0.0105f }, { 0, 0.092f, 0.025f, 0.0105f, 0.0105f }, { 0, 0.093f, 0.025f, 0.0125f, 0.0125f }, { 0, 0.104f, 0.025f, 0.0125f, 0.0125f }, { 0, 0.104f, 0.025f, 0.001f, 0.001f } }, g.R, STEEL, L_METAL, 10); g.wire({ { 0.012f, 0.070f, 0.025f, 0.0100f, 0.0100f }, { 0.021f, 0.070f, 0.025f, 0.0100f, 0.0100f }, { 0.022f, 0.070f, 0.025f, 0.0120f, 0.0120f }, { 0.032f, 0.070f, 0.025f, 0.0120f, 0.0120f }, { 0.032f, 0.070f, 0.025f, 0.001f, 0.001f } }, g.U, STEEL, L_METAL, 10);
     for (int k = 0; k < 2; k++) { float z = k ? 0.080f : -0.030f; g.box(0, 0.044f, z, 0.007f, 0.014f, 0.009f, STEEL, L_METAL); g.tube({ { z - 0.009f, 0.070f, 0.0175f, 0.0175f }, { z + 0.009f, 0.070f, 0.0175f, 0.0175f } }, STEEL, L_METAL); g.box(0.0175f, 0.070f, z, 0.004f, 0.005f, 0.005f, BRIGHT, L_METAL); }   // rings, with their screws
     {   // the bolt: a bright handle that turns down, with a round knob
-        float bz = -0.045f - bolt * 0.075f; vec3 h0 = g.P(0.018f, 0.012f, bz), h1 = g.P(0.052f, 0.012f - (0.012f - bolt * 0.026f), bz - 0.006f); const Knot k[] = { { h0, 0.0052f, 0.0052f }, { mix(h0, h1, 0.6f), 0.0044f, 0.0044f }, { h1, 0.0060f, 0.0060f } }; limb(k, 3, g.F, BRIGHT, L_METAL, 6, 8); ball(h1, 0.0108f, BRIGHT, L_METAL, 6, 9);
+        float bz = -0.045f - bolt * 0.075f; vec3 h0 = g.P(0.018f, 0.012f, bz), h1 = g.P(0.052f + lift * 0.002f, -0.006f + lift * 0.040f, bz - 0.006f); const Knot k[] = { { h0, 0.0052f, 0.0052f }, { mix(h0, h1, 0.6f), 0.0044f, 0.0044f }, { h1, 0.0060f, 0.0060f } }; limb(k, 3, g.F, BRIGHT, L_METAL, 6, 8); ball(h1, 0.0108f, BRIGHT, L_METAL, 6, 9);
         g.tube({ { bz - 0.075f, 0.010f, 0.0115f, 0.0115f }, { bz + 0.02f, 0.010f, 0.0115f, 0.0115f } }, BRIGHT, L_METAL); }
-    const vec3 LB = V(-0.12f, -0.50f, -0.04f), LC = V(-0.004f, -0.098f, 0.055f), mg = reloadMag(LB, LC); (void)rel;
+    const vec3 LB = V(-0.12f, -0.50f, -0.04f), LC = V(-0.004f, -0.098f, 0.055f), mg = reloadMag(LB, LC);
     g.box(mg.x, -0.060f + mg.y, 0.055f + mg.z, 0.0165f, 0.022f, 0.036f, STEEL, L_METAL);   // magazine
     g.wire({ { 0, -0.060f, -0.072f, 0.006f, 0.0026f }, { 0, -0.086f, -0.066f, 0.006f, 0.0026f }, { 0, -0.098f, -0.040f, 0.006f, 0.0026f }, { 0, -0.091f, -0.012f, 0.006f, 0.0026f }, { 0, -0.060f, -0.003f, 0.006f, 0.0026f } }, g.R, STEEL, L_METAL, 6); g.wire({ { 0, -0.058f, -0.036f, 0.0035f, 0.0035f }, { 0, -0.074f, -0.034f, 0.0035f, 0.0030f }, { 0, -0.088f, -0.026f, 0.0030f, 0.0025f } }, g.R, BRIGHT, L_METAL, 6);   // trigger guard and trigger
     // one hand round the wrist of the stock, the other under the forend
     // (the right one goes over to the bolt, works it, and comes back)
-    { const vec3 h = mix(V(0, -0.046f, -0.140f), V(0.058f, 0.004f + bolt * 0.026f, -0.053f - bolt * 0.075f), g_bolt); fist(g.P(h.x, h.y, h.z), g.F, g.R * 0.95f + g.U * (0.5f * g_bolt - 0.3f), -1, lerpf(0.026f, 0.011f, g_bolt), 1, MY_GLOVE); sleeve(g.P(h.x + 0.036f, h.y - 0.024f, h.z - 0.035f), g.P(h.x * 0.5f + 0.17f, -0.31f, -0.46f), g.R, 1); }
+    { const vec3 h = mix(V(0, -0.046f, -0.140f), V(0.058f, -0.002f + lift * 0.040f, -0.053f - bolt * 0.075f), g_bolt); fist(g.P(h.x, h.y, h.z), g.F, g.R * 0.95f + g.U * (0.5f * g_bolt - 0.3f), -1, lerpf(0.026f, 0.011f, g_bolt), 1, MY_GLOVE); sleeve(g.P(h.x + 0.036f, h.y - 0.024f, h.z - 0.035f), g.P(h.x * 0.5f + 0.17f, -0.31f, -0.46f), g.R, 1); }
     leftHand(g, reloadHand(V(0, -0.019f, 0.205f), LB, LC), g.F, -g.U - g.R * 0.35f, 0.027f, 1, V(-0.022f, -0.047f, -0.025f), V(-0.10f, -0.421f, -0.225f));
 }
 static void drawMinigun(const Gun& g, const Cam& c) {
@@ -361,7 +377,6 @@ static void drawMinigun(const Gun& g, const Cam& c) {
     fist(g.P(0, -0.112f, -0.215f), g.U, g.R * 0.6f - g.F * 0.8f, -1, 0.021f * g.sc, 0.92f, MY_GLOVE); sleeve(g.P(0.050f, -0.135f, -0.285f), g.P(0.34f, -0.52f, -0.70f), g.R, 0.92f);
     leftHand(g, reloadHand(V(-0.055f, -0.118f, 0.034f), LB, LC), g.U, -g.R * 0.75f - g.F * 0.6f, 0.018f * g.sc, 0.92f, V(-0.043f, -0.032f, -0.044f), V(-0.195f, -0.582f, -0.334f));
     float heat = clampf(P.mgSpin * P.bloom, 0, 1); if (heat > 0.2f) for (int i = 0; i < 6; i++) { float a = a0 + i * PI / 3; g.tube({ { 0.47f, 0, 0.0100f, 0.0100f }, { 0.566f, 0, 0.0096f, 0.0096f } }, mix(BLACK, V(1.7f, 0.45f, 0.1f), heat), L_FLAT, cosf(a) * 0.033f, sinf(a) * 0.033f, 8); }
-    if (P.boltT > WD[W_MINI].cycle * 0.4f) bill(g.P(0, 0, 0.60f), 0.05f + rnd(0, 0.06f), V(2.0f, 1.5f, 0.6f), c.r, c.u);
 }
 static void drawLauncher(const Gun& g, float rel) {
     const vec3 olive = V(0.36f, 0.39f, 0.24f), wood = V(0.52f, 0.29f, 0.14f);
@@ -393,7 +408,6 @@ static void drawFlamer(const Gun& g, const Cam& c) {
     fist(g.P(0, -0.078f, -0.225f), g.U, g.R * 0.6f - g.F * 0.8f, -1, 0.020f, 1, MY_GLOVE); sleeve(g.P(0.030f, -0.115f, -0.275f), g.P(0.18f, -0.36f, -0.52f), g.R, 1);
     leftHand(g, V(0, -0.088f, 0.154f), g.U, -g.R * 0.75f - g.F * 0.6f, 0.017f, 1, V(-0.034f, -0.038f, -0.034f), V(-0.13f, -0.372f, -0.214f));
     vec3 tip = g.P(0, 0, 0.45f); bill(tip, 0.018f + rnd(0, 0.01f), P.overheat ? V(0.6f, 0.6f, 0.6f) : V(0.5f, 0.8f, 2.0f), c.r, c.u);
-    if (P.recoil > 0.1f && !P.overheat) for (int i = 0; i < 4; i++) bill(tip + g.F * (0.06f + i * 0.08f) + c.u * rnd(-0.01f, 0.01f), 0.04f + i * 0.025f, V(1.9f, 0.9f + i * 0.1f, 0.25f), c.r, c.u);
 }
 static void drawChainsaw(const Gun& g, const Cam& c, float cutting) {
     const vec3 orange = V(0.86f, 0.36f, 0.08f); const float rv = P.sawRev;
@@ -411,31 +425,49 @@ static void drawChainsaw(const Gun& g, const Cam& c, float cutting) {
     g.wire({ { -0.064f, -0.060f, 0.000f, 0.011f, 0.011f }, { -0.078f, 0.020f, 0.000f, 0.012f, 0.012f }, { -0.058f, 0.105f, 0.000f, 0.013f, 0.013f }, { 0.0f, 0.120f, 0.000f, 0.013f, 0.013f }, { 0.050f, 0.105f, 0.000f, 0.012f, 0.012f }, { 0.060f, 0.040f, 0.000f, 0.011f, 0.011f } }, g.F, BLACK, L_GRIP, 10);   // the handle that wraps over it
     g.wire({ { -0.052f, 0.050f, 0.062f, 0.008f, 0.005f }, { -0.040f, 0.092f, 0.072f, 0.008f, 0.005f }, { 0.030f, 0.092f, 0.072f, 0.008f, 0.005f }, { 0.042f, 0.045f, 0.058f, 0.008f, 0.005f } }, g.F, BLACK, L_PAINT, 8);   // hand guard
     g.wire({ { 0, 0.030f, -0.185f, 0.016f, 0.016f }, { 0, 0.028f, -0.240f, 0.015f, 0.018f }, { 0, -0.010f, -0.290f, 0.015f, 0.018f }, { 0, -0.065f, -0.285f, 0.015f, 0.016f }, { 0, -0.078f, -0.200f, 0.022f, 0.010f }, { 0, -0.070f, -0.150f, 0.022f, 0.010f } }, g.R, BLACK, L_GRIP, 10);   // rear handle
-    fist(g.P(0, 0.020f, -0.246f), g.F * 0.85f + g.U * 0.5f, g.R * 0.6f + g.U * 0.8f - g.F * 0.2f, -1, 0.018f * g.sc, 0.92f, MY_GLOVE); sleeve(g.P(0.058f, 0.030f, -0.300f), g.P(0.34f, -0.40f, -0.78f), g.R, 0.92f);
+    { const vec3 hc = g.P(0, 0.020f, -0.246f), hA = norm(g.F * 0.85f + g.U * 0.5f), b0 = g.R * 0.6f + g.U * 0.8f - g.F * 0.2f, hB = norm(b0 - hA * dot(b0, hA)); fist(hc, hA, hB, -1, 0.018f * g.sc, 0.92f, MY_GLOVE);
+      sleeve(hc - hA * 0.040f + hB * 0.024f + g.R * 0.010f, g.P(0.34f, -0.40f, -0.78f), g.R, 0.92f); }   // the wrist grows out of the heel of the hand, so a swing can't show a gap
     leftHand(g, V(-0.074f, -0.004f, 0.0f), g.U, -g.R * 0.85f - g.F * 0.5f, 0.014f * g.sc, 0.92f, V(-0.044f, -0.030f, -0.040f), V(-0.206f, -0.656f, -0.340f));   // (down the side of the handle, out of the way of the bar)
-    if (rv > 0.3f && rnd() < rv) bill(g.P(0.05f, 0.07f, -0.14f), 0.02f + rnd(0, 0.02f), V(0.6f, 0.6f, 0.62f), c.r, c.u);   // exhaust
+    if (rv > 0.3f) for (int i = 0; i < 4; i++) { const float q = fmodf(P.aliveT * 3.1f + i * 0.25f, 1.0f), y = 0.055f + 0.10f * q; bill(g.P(0.066f + 0.12f * q + 0.012f * sinf(i * 9.0f + P.aliveT * 5), y, -0.10f - 0.06f * q), (0.004f + 0.007f * q) * (1 - q * q), V(0.42f, 0.42f, 0.44f), c.r, c.u); }   // a thread of exhaust
     if (cutting > 0 && rnd() < 0.5f) bill(g.P(0, 0.03f, 0.25f + rnd(0, 0.35f)), 0.008f + rnd(0, 0.01f), V(2.0f, 1.6f, 0.7f), c.r, c.u);   // sparks off the chain
 }
 // what's in your hands (drawn last, over everything). c.eye is the origin here
+struct Holster { float x, y, z, pitch, yaw, roll; };   // where each gun comes up from, and which way it's pointing down there
+static const Holster HOLSTER[5] = { { 0.05f, -0.38f, -0.05f, -0.80f, 0.12f, 0.70f }, { 0.04f, -0.44f, 0.00f, -0.55f, 0.00f, -0.40f }, { 0.14f, -0.40f, -0.08f, -0.35f, -0.55f, 0.35f }, { 0.02f, -0.40f, -0.04f, -0.95f, -0.10f, -0.60f }, { 0.06f, -0.46f, -0.04f, 0.45f, 0.30f, 0.80f } };
 static void drawGun(const Cam& c) {
-    const int w = P.weapon; if ((w == W_RIFLE && P.zoom > 0.6f) || (P.dead && P.deadT > 0.1f)) return;
+    // for a moment after a swap it's still the old one, on its way down
+    const bool drop = PA.on && PA.swapT < SWAPOUT; const int w = drop ? PA.fromW : P.weapon; if ((w == W_RIFLE && P.zoom > 0.6f) || (P.dead && P.deadT > 0.1f)) return; g_vc = &c;
     static float vis = 1; vis += ((P.pos.y - meshH(P.pos.x, P.pos.z) > 6 ? 1.0f : sunAt(P.pos.x, P.pos.z)) - vis) * 0.18f; const Body body(vis);   // (in under the trees the gun goes dark with you)
-    const PlayerAnim& A = PA; const float z = P.zoom, rec = P.recoil, spd = tmin(1.0f, len(P.vel) / 30), t = P.aliveT, k = (1 - z * 0.85f) * T_GUNSWAY, still = 1 - z, up = A.raise.x;
-    const float RT = w == W_RIFLE ? RELOAD_T : WD[w].reload; g_reload = P.reloadT > 0 && RT > 0 ? clampf(1 - P.reloadT / RT, 0.001f, 1) : 0.0f; g_oneHand = A.grab.x > 0.12f && P.crashT <= 0; g_bolt = 0;
-    const float rel = g_reload > 0 ? smooth(0, 0.14f, g_reload) * (1 - smooth(0.80f, 1, g_reload)) : 0.0f, shove = g_reload > 0.60f && g_reload < 0.80f ? sinf((g_reload - 0.60f) / 0.20f * PI) : 0.0f;   // tipped over to get at it, and the jolt as the new one goes home
+    const PlayerAnim& A = PA; const float z = P.zoom, rec = P.recoil, spd = tmin(1.0f, len(P.vel) / 30), t = P.aliveT, k = (1 - z * 0.85f) * T_GUNSWAY, still = 1 - z, dq = A.swapT / SWAPOUT, up = drop ? dq * dq : A.raise.x, cm = A.calm.x * still, stride = sinf(A.skate) * A.skateK * still * T_GUNSWAY; const Holster& H = HOLSTER[w];
+    const float RT = w == W_RIFLE ? RELOAD_T : WD[w].reload; g_reload = P.reloadT > 0 && RT > 0 ? clampf(1 - P.reloadT / RT, 0.001f, 1) : 0.0f; g_oneHand = A.grab.x > 0.30f && P.crashT <= 0; g_letGo = P.crashT <= 0 ? smooth(0, 0.30f, A.grab.x) : 0.0f; g_bolt = 0;
+    const float rel = g_reload > 0 ? smooth(0, 0.14f, g_reload) * (w == W_RIFLE ? 1 - smooth(0.69f, 0.82f, g_reload) : 1 - smooth(0.80f, 1, g_reload)) + 0.22f * sinf(clampf((g_reload - 0.14f) / 0.50f, 0, 1) * PI) : 0.0f, shove = g_reload > 0.60f && g_reload < 0.80f ? sinf((g_reload - 0.60f) / 0.20f * PI) : 0.0f;   // tipped over to get at it, and the jolt as the new one goes home
     // breathing, and the chatter of the snow through your arms
     const float sway = sinf(t * 1.7f) * 0.006f * still, bobX = P.ground ? sinf(t * 9) * 0.0025f * spd : 0.0f, bobY = sinf(t * 3.4f) * 0.003f * still + (P.ground ? sinf(t * 23) * 0.0012f * spd : 0.0f);
-    const vec3 off = c.r * (A.gx.x * k + sway + bobX) + c.u * (A.gy.x * k + bobY - 0.36f * up + shove * 0.018f) + c.f * (A.gz.x * k); auto at = [&](float x, float y, float d) { return c.eye + c.r * x + c.u * y + c.f * d + off; };
-    vec3 gF, gR, gU; auto aim = [&](float pitch, float yaw, float roll) { gF = norm(c.f + c.u * (pitch + A.gp.x * k - 0.85f * up) + c.r * (yaw + A.gw.x * k)); gR = norm(cross(c.u, gF)); gU = cross(gF, gR); const float a = roll - A.gr.x * k + 0.45f * up; const vec3 r0 = gR; gR = r0 * cosf(a) + gU * sinf(a); gU = cross(gF, gR); };
+    // every stride of a skate swings it across you; bringing it up to your eye it comes round in an arc instead of sliding along a rail
+    const float zz = w == W_RIFLE ? smooth(0, 0.58f, z) : z, arc = sinf(clampf(zz, 0, 1) * PI);   // (the rifle's scope is right in front of your eye by the time you're looking through it)
+    const vec3 off = c.r * (A.gx.x * k + sway + bobX + H.x * up + stride * 0.016f - cm * 0.02f) + c.u * (A.gy.x * k + bobY + H.y * up + shove * 0.018f - fabsf(stride) * 0.010f - cm * 0.045f - arc * 0.022f) + c.f * (A.gz.x * k + H.z * up - cm * 0.03f); auto at = [&](float x, float y, float d) { return c.eye + c.r * x + c.u * y + c.f * d + off; };
+    vec3 gF, gR, gU; auto aim = [&](float pitch, float yaw, float roll) { gF = norm(c.f + c.u * (pitch + A.gp.x * k + H.pitch * up - cm * 0.17f) + c.r * (yaw + A.gw.x * k + H.yaw * up - cm * 0.10f + stride * 0.025f)); gR = norm(cross(c.u, gF)); gU = cross(gF, gR); const float a = roll - A.gr.x * k + H.roll * up + cm * 0.16f - stride * 0.07f + arc * 0.16f; const vec3 r0 = gR; gR = r0 * cosf(a) + gU * sinf(a); gU = cross(gF, gR); };
+    // where the shots and the empties leave it, as seen by your eye (game.h starts tracers, flashes, rockets and flames there)
+    auto mark = [&](const Gun& g, float tip, vec3 port) { const vec3 m = g.P(0, 0.010f, tip) - c.eye, e = g.P(port.x, port.y, port.z) - c.eye; g_muz = V(dot(m, c.r), dot(m, c.u), tmax(0.3f, dot(m, c.f))); g_port = V(dot(e, c.r), dot(e, c.u), dot(e, c.f)); };
+    // the flash on the muzzle itself: a hot middle, a tongue ahead, and jets out of the sides of the brake
+    auto petal = [&](vec3 at, vec3 d, float L, float W, vec3 col) { d = norm(d); const vec3 x = norm(cross(d, at - c.eye)) * W, p = at + d * L; col = plainC(col); wv(at - x, 0, 0, L_FLAT, col, 1); wv(at + x, 0, 0, L_FLAT, col, 1); wv(p, 0, 0, L_FLAT, col, 1); wv(at - x, 0, 0, L_FLAT, col, 1); wv(at + x, 0, 0, L_FLAT, col, 1); wv(at - d * (W * 0.8f), 0, 0, L_FLAT, col, 1); };
+    auto flash = [&](const Gun& g, float tip, float s, bool jets) { const float q = A.flash; if (drop || q < 0.12f) return; const Shine sh(1.7f); const vec3 m = g.P(0, 0.010f, tip); const int sd = S.shots * 7 + (int)(P.mgBarrel * 3); const float a0 = 6.28f * h01(sd, 3, 5);
+        for (int k = 0; k < 2; k++) { const float z = (k ? 0.58f : 1.0f) * s * (0.45f + 0.55f * q); const vec3 col = k ? V(1.0f, 0.93f, 0.66f) : V(1.0f, 0.46f, 0.08f), at = m + g.F * (0.004f + 0.004f * k);   // orange outside, white hot inside
+            for (int i = 0; i < 5; i++) { const float a = a0 + i * 1.2566f + 0.5f * h01(sd, i, 8); petal(at, c.r * cosf(a) + c.u * sinf(a) + g.F * 0.5f, z * (0.9f + 0.9f * h01(sd, i, 2)), z * 0.20f, col); }
+            petal(at, g.F, z * 3.4f, z * 0.34f, col); if (jets) for (int e = -1; e <= 1; e += 2) petal(at - g.F * 0.03f, g.R * (float)e + g.U * 0.30f - g.F * 0.25f, z * 2.3f, z * 0.22f, col); } };
     if (w == W_RIFLE) {   // hand to the bolt, up and back, forward and down, hand back to the grip
-        float u = P.boltT > 0 && A.boltMax > 0 ? clampf(1 - P.boltT / A.boltMax, 0, 1) : 0.0f; if (g_reload > 0.80f) u = (g_reload - 0.80f) / 0.20f; g_bolt = smooth(0.02f, 0.22f, u) * (1 - smooth(0.78f, 0.99f, u)); const float bolt = u > 0.2f && u < 0.8f ? sinf((u - 0.2f) / 0.6f * PI) : 0.0f;
-        aim(rec * 0.10f + bolt * 0.05f + rel * 0.10f, -rel * 0.28f, bolt * 0.30f + g_bolt * 0.08f + rel * 0.55f);
-        drawRifle({ at(0.19f - z * 0.19f, -0.17f + z * 0.10f - rel * 0.03f, 0.47f - rec * 0.05f - bolt * 0.015f), gR, gU, gF, 1 }, bolt, rel); return;
+        const float u = g_reload > 0.76f ? (g_reload - 0.76f) / 0.24f : boltU(), lift = boltLift(u), bolt = boltBack(u); g_bolt = boltHand(u);
+        aim(rec * 0.08f + bolt * 0.045f + rel * 0.10f, -rel * 0.28f + g_bolt * 0.03f, lift * 0.24f + bolt * 0.10f + g_bolt * 0.08f + rel * 0.55f);
+        const Gun g = { at(0.19f - zz * 0.19f, -0.17f + zz * 0.10f - rel * 0.03f, 0.47f - zz * 0.20f - rec * 0.05f - bolt * 0.015f), gR, gU, gF, 1 }; drawRifle(g, lift, bolt); mark(g, 0.80f, V(0.020f, 0.014f, 0.070f)); flash(g, 0.80f, 0.100f, true);
     }
-    if (w == W_MINI) { float j = P.mgSpin > 0.9f && P.boltT > 0 ? 0.004f : 0.0014f * P.mgSpin; aim(rec * 0.08f + rel * 0.12f, -rel * 0.12f, -rel * 0.35f); drawMinigun({ at(0.2f - z * 0.12f + rnd(-j, j), -0.19f + z * 0.07f + rel * 0.03f + rnd(-j, j), 0.36f - rec * 0.05f), gR, gU, gF, 0.72f }, c); }
-    else if (w == W_RPG) { aim(rec * 0.09f + rel * 0.10f, -rel * 0.42f, rel * 0.12f); drawLauncher({ at(0.2f - z * 0.14f + rel * 0.05f, -0.13f + z * 0.06f - rel * 0.06f, 0.12f - rec * 0.09f - rel * 0.16f - shove * 0.03f), gR, gU, gF, 1 }, rel); }
-    else if (w == W_FLAME) { float j = P.flameOn || P.recoil > 0.1f ? 0.004f : 0; aim(rec * 0.12f, 0, 0); drawFlamer({ at(0.2f + rnd(-j, j), -0.17f + rnd(-j, j), 0.44f - rec * 0.05f), gR, gU, gF, 1 }, c); }
+    else if (w == W_MINI) { float j = P.mgSpin > 0.9f && P.boltT > 0 ? 0.004f : 0.0014f * P.mgSpin; aim(rec * 0.08f + rel * 0.12f, -rel * 0.12f, -rel * 0.35f); const Gun g = { at(0.2f - z * 0.12f + rnd(-j, j), -0.19f + z * 0.07f + rel * 0.03f + rnd(-j, j), 0.36f - rec * 0.05f), gR, gU, gF, 0.72f }; drawMinigun(g, c); mark(g, 0.60f, V(0.070f, 0.0f, -0.08f)); flash(g, 0.585f, 0.085f, false); }
+    else if (w == W_RPG) { aim(rec * 0.09f + rel * 0.10f, -rel * 0.42f, rel * 0.12f); const Gun g = { at(0.2f - z * 0.14f + rel * 0.05f, -0.13f + z * 0.06f - rel * 0.06f, 0.12f - rec * 0.09f - rel * 0.16f - shove * 0.03f), gR, gU, gF, 1 }; drawLauncher(g, rel); mark(g, 0.70f, V(0, 0, 0)); flash(g, 0.70f, 0.13f, false); }
+    else if (w == W_FLAME) { float j = P.flameOn || P.recoil > 0.1f ? 0.004f : 0; aim(rec * 0.12f, 0, 0); const Gun g = { at(0.2f + rnd(-j, j), -0.17f + rnd(-j, j), 0.44f - rec * 0.05f), gR, gU, gF, 1 }; drawFlamer(g, c); mark(g, 0.45f, V(0, 0, 0));
+        if (P.recoil > 0.1f && !P.overheat && !drop) { const Shine sh(1.5f); const vec3 m = g.P(0, 0, 0.44f); for (int i = 0; i < 6; i++) { const float in = i / 5.0f; petal(m + g.F * (0.003f * i), g.F + c.u * (rnd(-0.05f, 0.12f) * (1 - in)) + c.r * (rnd(-0.08f, 0.08f) * (1 - in)), (0.62f - 0.44f * in) * rnd(0.75f, 1.1f), 0.050f - 0.036f * in, i < 5 ? mix(V(1.0f, 0.30f, 0.04f), V(1.0f, 0.86f, 0.40f), in) : V(0.45f, 0.65f, 1.0f)); } } }   // a tongue off the nozzle, blue at the root
     else if (w == W_SAW) {   // held across you, so you see the bar. A lunge swings it right through; held down, you work it from side to side
         const float rv = P.sawRev, j = 0.002f + 0.006f * rv, cut = clampf(A.saw.x, 0, 1.2f), p = clampf(1 - g_sawLungeT / 0.6f, 0, 1), sl = g_sawLungeT > 0 ? sinf(p * PI) : 0.0f, sweep = sl * (0.75f - 1.5f * smooth(0.10f, 0.55f, p)) + cut * (1 - sl) * 0.16f * sinf(t * 7);
         aim(0.24f - cut * 0.06f + sl * (0.30f - 0.65f * smooth(0.10f, 0.55f, p)), -0.34f + cut * 0.12f + sweep, -sweep * 0.7f); drawChainsaw({ at(0.23f - cut * 0.03f + sweep * 0.14f + rnd(-j, j), -0.25f + cut * 0.04f + rnd(-j, j), 0.42f + cut * 0.07f + sl * 0.09f), gR, gU, gF, 0.72f }, c, cut > 0.5f ? 1.0f : 0.0f); }
+    // the empties, tumbling
+    for (const Brass& b : BRASS) if (b.t > 0 && b.p.z > 0.06f) { const vec3 p = c.eye + c.r * b.p.x + c.u * b.p.y + c.f * b.p.z, d = (c.f * cosf(b.a) + c.u * sinf(b.a)) * 0.011f + c.r * (0.004f * sinf(b.a * 0.7f)); const Knot k[] = { { p - d, 0.0044f, 0.0044f }, { p + d * 0.45f, 0.0044f, 0.0044f }, { p + d * 0.65f, 0.0031f, 0.0031f }, { p + d, 0.0031f, 0.0031f }, { p + d, 0.0005f, 0.0005f } }; limb(k, 5, c.r, V(0.95f, 0.70f, 0.28f), L_METAL, 6, 7); }
+    g_vc = 0;
 }

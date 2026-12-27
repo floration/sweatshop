@@ -17,12 +17,22 @@ static float onPlane(vec3 n, vec3 d) { return -(n.x * d.x + n.z * d.z) / tmax(n.
 struct PlayerAnim {
     Spr air, drift, lift, yaw, pitch, edge, side, split, plow, crouch, grab, lean, duck;      // your legs (and how far your head leans)
     Spr gx, gy, gz, gp, gw, gr, raise, saw;                                                   // the gun: position, pitch, yaw, roll, coming up after a switch
-    float lastVy, lastYaw, lastPitch, lastRec, boltMax, skate, skateK; int lastW; bool was, on;
+    Spr calm, load, shove;                                                                    // carried low when nothing's happening, pulled in for a charged jump, pushed back by whatever's pouring out of it
+    float lastVy, lastYaw, lastPitch, lastRec, boltMax, skate, skateK, swapT, flash, idleT, lastU, lastRel, lastSpin; int lastW, fromW, brass; bool was, on;
 };
 static PlayerAnim PA = {};
+static const float SWAPOUT = 0.075f;   // how long the old gun takes to drop out of sight before the new one comes up
+// the bolt, 0..1 through its throw (0: not being worked), and what it's made of: the hand goes over, lifts the handle, hauls it back, slams it home, turns it down
+static float boltU() { return P.weapon == W_RIFLE && P.boltT > 0 && PA.boltMax > 0 ? clampf(1 - P.boltT / PA.boltMax, 0, 1) : 0.0f; }
+static float boltHand(float u) { return smooth(0.02f, 0.17f, u) * (1 - smooth(0.85f, 0.995f, u)); }
+static float boltLift(float u) { return smooth(0.16f, 0.27f, u) * (1 - smooth(0.74f, 0.84f, u)); }
+static float boltBack(float u) { const float a = clampf((u - 0.27f) / 0.15f, 0, 1), b = clampf((u - 0.55f) / 0.15f, 0, 1); return (1 - (1 - a) * (1 - a) * (1 - a)) * (1 - b * b); }
+// empties thrown clear of the gun. They live by the gun, in metres right, up and ahead of your eye, so they leave the port wherever it's drawn
+struct Brass { vec3 p, v; float t, a, w; }; static Brass BRASS[24] = {};
+static void ejectBrass(vec3 v, float w) { Brass& b = BRASS[PA.brass++ % 24]; b.p = g_port; b.v = v; b.t = 0.7f; b.a = 0; b.w = w; }
 
 static void animPlayer(float dt, const Input& in) {
-    PlayerAnim& A = PA; if (!A.on) { A.on = true; A.lastVy = P.vel.y; A.lastYaw = P.lookYaw; A.lastPitch = P.lookPitch; A.lastW = P.weapon; A.was = P.ground; A.raise.x = 1; }
+    PlayerAnim& A = PA; if (!A.on) { A.on = true; A.lastVy = P.vel.y; A.lastYaw = P.lookYaw; A.lastPitch = P.lookPitch; A.lastW = P.weapon; A.was = P.ground; A.raise.x = 1; A.swapT = 1; }
     const bool up = P.crashT <= 0 && !P.dead, air = !P.ground && up, gnd = P.ground && up; const float sp = len(P.vel), spK = tmin(1.0f, sp / 16), t = P.aliveT;
     const vec3 n = groundN(P.pos.x, P.pos.z), fh = V(sinf(P.heading), 0, cosf(P.heading)), right = V(fh.z, 0, -fh.x); const float st = gnd && !P.grind ? in.steer * spK : 0;
     // how soon the ground gets here: the legs reach out for it just before it does
@@ -44,15 +54,39 @@ static void animPlayer(float dt, const Input& in) {
     // the gun has weight: it trails behind the mouse, floats when you drop, slams down when you land and hangs back from a drift
     float dy = wrapAngle(P.lookYaw - A.lastYaw), dp = P.lookPitch - A.lastPitch; A.lastYaw = P.lookYaw; A.lastPitch = P.lookPitch; if (fabsf(dy) > 0.5f) dy = 0; if (fabsf(dp) > 0.5f) dp = 0;
     A.gw.v -= dy * 2.6f; A.gx.v -= dy * 0.35f; A.gp.v -= dp * 2.2f; A.gy.v -= dp * 0.30f; A.gr.v += dy * 1.6f;
-    A.gy.v -= clampf(dv, -12, 12) * 0.075f; A.gp.v += clampf(dv, -12, 12) * 0.12f;
-    if (P.recoil > A.lastRec + 0.15f) { const float k = tmin(1.3f, P.recoil); A.gp.v += 2.0f * k; A.gz.v -= 0.7f * k; A.gr.v += (h01((int)(t * 977), 5, 77) - 0.5f) * 3.0f * k; } A.lastRec = P.recoil;
-    if (P.weapon != A.lastW) { A.lastW = P.weapon; A.raise.x = 1; A.raise.v = 0; }
-    A.gx.to(-d * 0.035f - st * 0.018f, 11, 0.45f, dt); A.gy.to(gr ? -0.03f : fl ? -0.025f : 0.0f, 13, 0.38f, dt); A.gz.to(fl || P.stomp ? -0.05f : 0.0f, 14, 0.5f, dt);
-    A.gp.to(P.stomp ? 0.10f : gr ? 0.10f : 0.0f, 14, 0.40f, dt); A.gw.to(d * 0.05f, 13, 0.45f, dt); A.gr.to(d * 0.24f + st * 0.12f + (gr ? 0.30f : 0.0f), 10, 0.42f, dt); A.raise.to(0, 17, 0.68f, dt);
+    A.gy.v -= clampf(dv, -12, 12) * 0.075f; A.gp.v += clampf(dv, -12, 12) * 0.12f; if (gnd && !A.was) A.gr.v += (h01((int)(t * 391), 9, 31) < 0.5f ? -1.0f : 1.0f) * clampf(dv, 0, 12) * 0.16f;
+    const int w = P.weapon; const bool shot = P.recoil > A.lastRec + (w == W_MINI ? 0.02f : 0.15f); A.lastRec = P.recoil; A.flash *= expf(-dt * 34);
+    if (shot && w != W_FLAME && w != W_SAW) { const float k = tmin(1.4f, P.recoil), side = h01((int)(t * 977), 5, 77) - 0.5f; A.flash = 1;
+        if (w == W_MINI) { A.gp.v += 0.16f * k; A.gz.v -= 0.20f * k; A.gr.v += side * 0.8f * k; }
+        else { A.gp.v += 3.4f * k; A.gz.v -= 1.5f * k; A.gr.v += (side + (side > 0 ? 0.4f : -0.4f)) * 3.4f * k; A.gw.v += side * 1.1f * k; } }
+    // swapping: the old one drops away, then the new one whips up from wherever that kind of gun hangs. Heavy ones take their time and swing past
+    if (w != A.lastW) { A.fromW = A.lastW; A.swapT = A.swapT < SWAPOUT ? SWAPOUT : 0.0f; A.lastW = w; A.raise.x = 1; A.raise.v = 0; }
+    A.swapT = tmin(9.0f, A.swapT + dt); static const float RF[5] = { 25, 19, 21, 24, 21 }, RD[5] = { 0.60f, 0.66f, 0.62f, 0.56f, 0.55f };
+    if (A.swapT >= SWAPOUT) A.raise.to(0, RF[w], RD[w], dt); else A.raise.x = 1;
+    // the bolt hits its stops, and a magazine (or a rocket) goes in with a thump
+    { const float u = boltU(); auto at = [&](float a) { return u > 0 && A.lastU < a && u >= a; };
+      if (at(0.20f)) A.gr.v -= 1.1f; if (at(0.40f)) { A.gz.v -= 0.55f; A.gp.v += 0.9f; ejectBrass(V(1.15f + 0.4f * h01((int)(t * 613), 3, 9), 1.35f, -0.25f), 26); } if (at(0.69f)) { A.gz.v += 0.70f; A.gp.v -= 0.9f; } if (at(0.82f)) A.gr.v += 1.2f; A.lastU = u; }
+    { const float RT = w == W_RIFLE ? RELOAD_T : WD[w].reload, r = P.reloadT > 0 && RT > 0 ? clampf(1 - P.reloadT / RT, 0.001f, 1) : 0.0f; auto at = [&](float a) { return r > 0 && A.lastRel < a && r >= a; };
+      if (at(0.10f)) { A.gp.v -= 0.8f; A.gy.v -= 0.25f; A.gr.v += 0.9f; } if (at(w == W_RPG ? 0.75f : 0.66f)) { A.gy.v += w == W_RPG ? 0.2f : 0.60f; A.gz.v -= w == W_RPG ? 1.0f : 0.1f; A.gp.v += 1.5f; A.gr.v -= 1.2f; } if (w == W_RIFLE && at(0.92f)) { A.gz.v += 0.5f; A.gp.v -= 0.7f; } A.lastRel = r; }
+    // the minigun's motor twists it in your hands as it spins up and lets go as it winds down
+    if (w == W_MINI) { A.gr.v += clampf(P.mgSpin - A.lastSpin, -0.05f, 0.05f) * 5.5f; const int n = (int)(P.mgBarrel * 0.9549f); if (P.boltT > 0 && P.mgSpin > 0.9f && n != (int)((P.mgBarrel - P.mgSpin * dt * 45) * 0.9549f) && (n & 1)) ejectBrass(V(1.0f + 0.7f * h01(n, 4, 8), 0.7f + 0.7f * h01(n, 6, 2), -0.4f), 30); } A.lastSpin = P.mgSpin;
+    const bool pour = (w == W_FLAME && P.recoil > 0.1f && !P.overheat) || (w == W_MINI && P.boltT > 0 && P.mgSpin > 0.9f); A.shove.to(pour ? 1.0f : 0.0f, 16, 0.5f, dt);
+    for (auto& b : BRASS) if (b.t > 0) { b.t -= dt; b.v.y -= 6.5f * dt; b.p += b.v * dt; b.a += b.w * dt; }
+    // nobody about and nothing fired for a while: you carry it low. The moment anything happens it's back up
+    const bool busy = P.recoil > 0.03f || P.boltT > 0 || P.reloadT > 0 || P.switchT > 0 || P.zoom > 0.03f || P.mgSpin > 0.02f || g_atWar || w == W_SAW || !up || in.fire; A.idleT = busy ? 0.0f : A.idleT + dt;
+    A.calm.to(A.idleT > 2.2f ? 1.0f : 0.0f, A.idleT > 2.2f ? 5.0f : 24.0f, 0.85f, dt); A.load.to(ch, 17, 0.6f, dt);
+    const float hang = air && !gr && !fl && !P.stomp ? out * (1 - ready) : 0.0f;   // weightless over the top of a jump, tucked for the landing
+    A.gx.to(-d * 0.035f - st * 0.024f + hang * 0.006f * sinf(t * 2.3f), 11, 0.45f, dt); A.gy.to((gr ? -0.03f : fl ? -0.025f : 0.0f) + hang * (0.014f + 0.007f * sinf(t * 3.1f)) - 0.030f * ready - 0.028f * A.load.x - 0.012f * A.plow.x, 13, 0.38f, dt); A.gz.to((fl || P.stomp ? -0.05f : 0.0f) - 0.022f * A.shove.x - 0.03f * A.load.x, 14, 0.5f, dt);
+    A.gp.to((P.stomp ? 0.16f : gr ? 0.10f : fl ? clampf(P.flipV * 0.018f, -0.12f, 0.12f) : 0.05f * hang) + 0.05f * ready - 0.07f * A.load.x - 0.06f * A.plow.x, 14, 0.40f, dt); A.gw.to(d * 0.05f + st * 0.03f, 13, 0.45f, dt); A.gr.to(d * 0.24f + st * 0.17f + (gr ? 0.30f : 0.0f) + 0.05f * hang * sinf(t * 1.9f) - 0.05f * A.load.x, 10, 0.42f, dt);
     A.gx.x = clampf(A.gx.x, -0.12f, 0.12f); A.gy.x = clampf(A.gy.x, -0.14f, 0.10f); A.gp.x = clampf(A.gp.x, -0.35f, 0.35f); A.gw.x = clampf(A.gw.x, -0.25f, 0.25f); A.gr.x = clampf(A.gr.x, -0.7f, 0.7f);
-    A.saw.to(P.weapon == W_SAW && P.sawRev > 0.55f ? 1.0f : 0.0f, 15, 0.6f, dt);
+    A.gz.x = clampf(A.gz.x, -0.12f, 0.06f); A.saw.to(P.weapon == W_SAW && P.sawRev > 0.55f ? 1.0f : 0.0f, 15, 0.6f, dt);
     if (P.boltT <= 0) A.boltMax = 0; else if (P.boltT > A.boltMax) A.boltMax = P.boltT;
     A.was = P.ground;
+}
+// the snow you see is flatter between its corners than the snow you ride: lift the ski till all of it is on top
+static void seatSki(FootRig& f, float sc) {
+    float d = 0; for (int j = 0; j < 5; j++) { const vec3 p = f.o + f.F * ((-0.75f + 0.42f * j) * sc); d = tmax(d, meshH(p.x, p.z) + 0.030f - p.y); }
+    f.o.y += tmin(d, 0.22f * sc);
 }
 struct BodyPose { vec3 o, R, U, F, hip; float c; FootRig ft[2]; };
 static BodyPose playerPose() {
@@ -66,7 +100,8 @@ static BodyPose playerPose() {
         const float w = s * ((P.grind ? 0.10f : 0.14f) + 0.15f * A.plow.x + 0.06f * fabsf(A.edge.x) - 0.04f * A.grab.x), ahead = s * A.split.x * 0.5f, cy = cosf(A.yaw.x), sy = sinf(A.yaw.x);
         const float x = w * cy + ahead * sy + A.side.x + s * 0.12f * tmax(0.0f, step), z = 0.10f - w * sy + ahead * cy - 0.10f * step;
         vec3 g = rh * x + fh * (z + 0.10f); g.y = onPlane(n, g) + 0.02f + 0.03f * A.plow.x + 0.10f * tmax(0.0f, -step);
-        const FootRig a = footAt(P.pos + g, n, fh * cosf(y) + rh * sinf(y), 0, A.edge.x - s * 0.20f * A.plow.x);
+        FootRig a = footAt(P.pos + g, n, fh * cosf(y) + rh * sinf(y), 0, A.edge.x - s * 0.20f * A.plow.x);
+        if (!P.grind && k < 0.99f) seatSki(a, 1);
         const FootRig b = footAt(q.o + R * x + F * (z + A.lift.x * 0.75f) + U * (0.02f + A.lift.x * (1 + s * A.drift.x * 0.22f) + (i ? 0.08f * A.grab.x : 0.0f)), U, F * cosf(y) + R * sinf(y), A.pitch.x + s * A.split.x * 0.35f, A.edge.x);
         q.ft[i] = mixFoot(a, b, k);
     }
@@ -111,7 +146,7 @@ static EPose enemyPose(const Enemy& e) {
     const vec3 neck = q.o + (q.U * (1.47f - c) + q.F * 0.06f) * sc; q.hU = norm(mix(q.U, Y, 0.65f)); q.hF = facing(yaw + A.tw.x + A.hd.x, q.hU); q.hR = cross(q.hU, q.hF); q.hO = neck - (q.hU * (1.47f - c) + q.hF * 0.06f) * sc;
     q.head = q.hO + (q.hU * (1.645f - c) + q.hF * 0.07f) * sc; q.chest = q.o + (q.U * (1.22f - c) + q.F * 0.04f) * sc;
     const float vp = clampf(e.vy * 0.03f, -0.35f, 0.25f), edge = -l * 1.1f;
-    if (e.type == E_BOARD) { const vec3 hf = V(sinf(e.heading), 0, cosf(e.heading)); const FootRig a = footAt(e.pos, q.n, hf, 0, edge), b = footAt(e.pos + Y * 0.26f, Y, hf + V(hf.z, 0, -hf.x) * ((e.id & 2) ? 0.45f : -0.45f), vp + 0.12f, edge + 0.25f); q.brd = mixFoot(a, b, k);
+    if (e.type == E_BOARD) { const vec3 hf = V(sinf(e.heading), 0, cosf(e.heading)); FootRig a = footAt(e.pos, q.n, hf, 0, edge); if (k < 0.99f) seatSki(a, 1); const FootRig b =footAt(e.pos + Y * 0.26f, Y, hf + V(hf.z, 0, -hf.x) * ((e.id & 2) ? 0.45f : -0.45f), vp + 0.12f, edge + 0.25f); q.brd = mixFoot(a, b, k);
         for (int i = 0; i < 2; i++) q.ft[i] = footAt(q.brd.o - q.brd.F * (i ? 0.24f : -0.24f) + q.brd.U * 0.02f, q.brd.U, q.bF, 0, 0); return q; }
     q.brd = footAt(e.pos, q.n, q.bF, 0, 0); const int style = e.type == E_KING ? 0 : (int)(e.id & 3);
     for (int i = 0; i < 2; i++) {
@@ -121,7 +156,8 @@ static EPose enemyPose(const Enemy& e) {
         else if (style == 1) { ex = s * 0.34f; eyw = s * 0.40f; ey = 0.12f; }                                                        // spread eagle
         else if (style == 2) { ez = s * 0.40f; ep = s * 0.55f; ey = 0.20f; } else if (style == 3) { eyw = 0.60f; ey = 0.26f; }       // daffy, shifty (and 0: a tuck)
         vec3 g = (q.bR * x + q.bF * z) * sc; g.y = onPlane(q.n, g) + y * sc;
-        const FootRig a = footAt(e.pos + g, q.n, q.bF * cosf(yw) + q.bR * sinf(yw), ptc, yeti ? 0.0f : edge), b = footAt(e.pos + (q.bR * ex + q.bF * ez + Y * ey) * sc, Y, q.bF * cosf(eyw) + q.bR * sinf(eyw), ep, edge); q.ft[i] = mixFoot(a, b, k);
+        FootRig a = footAt(e.pos + g, q.n, q.bF * cosf(yw) + q.bR * sinf(yw), ptc, yeti ? 0.0f : edge); if (!yeti && k < 0.99f) seatSki(a, sc);
+        const FootRig b = footAt(e.pos + (q.bR * ex + q.bF * ez + Y * ey) * sc, Y, q.bF * cosf(eyw) + q.bR * sinf(eyw), ep, edge); q.ft[i] = mixFoot(a, b, k);
     }
     return q;
 }

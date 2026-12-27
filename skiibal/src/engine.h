@@ -348,7 +348,10 @@ static void writePng(const char* path, const u8* rgb, int w, int h) {
     u8 ih[13] = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 };
     chunk("IHDR", ih, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", 0, 0); fclose(f);
 }
-static void saveScreenshot(const char* path) {
+static std::vector<u8> SHEET; static int g_sheetC = 0, g_sheetR = 0;   // a contact sheet: many small pictures in one file
+static void sheetStart(int cols, int rows) { g_sheetC = cols; g_sheetR = rows; SHEET.assign((size_t)cols * rows * 640 * 360 * 3, 0); }
+static void sheetSave(const char* path) { writePng(path, SHEET.data(), g_sheetC * 640, g_sheetR * 360); }
+static void saveScreenshot(const char* path, int tile = -1) {   // tile: into the sheet instead of a file
     VKC(vkDeviceWaitIdle(dev));
     static u8* map = 0; static VkBuffer buf; size_t sBytes = (size_t)SW * SH * 4, uBytes = (size_t)UIW * UIH * 4;
     if (!map) buf = makeBuf(sBytes + uBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &map);
@@ -369,6 +372,7 @@ static void saveScreenshot(const char* path) {
         const u8* sp = s + ((size_t)(y * SH / H) * SW + x * SW / W) * 4; const u8* up = u + ((size_t)(y * UIH / H) * UIW + x * UIW / W) * 4;
         for (int k = 0; k < 3; k++) out[((size_t)y * W + x) * 3 + k] = (u8)tmin(255, sp[k] * (255 - up[3]) / 255 + up[k]);
     }
+    if (tile >= 0) { if (tile < g_sheetC * g_sheetR) for (int y = 0; y < 360; y++) for (int x = 0; x < 640; x++) memcpy(&SHEET[((size_t)(tile / g_sheetC * 360 + y) * g_sheetC * 640 + tile % g_sheetC * 640 + x) * 3], &out[((size_t)y * 2 * W + x * 2) * 3], 3); return; }
     writePng(path, out.data(), W, H);
 }
 
@@ -598,6 +602,10 @@ static void bill(vec3 p, float s, vec3 col, vec3 R, vec3 U, float fogA = 1) {
     col = plainC(col); vec3 a = p - R * s - U * s, b = p + R * s - U * s, c = p + R * s + U * s, d = p - R * s + U * s;
     wv(a, 0, 0, L_FLAT, col, fogA); wv(b, 0, 0, L_FLAT, col, fogA); wv(c, 0, 0, L_FLAT, col, fogA);
     wv(a, 0, 0, L_FLAT, col, fogA); wv(c, 0, 0, L_FLAT, col, fogA); wv(d, 0, 0, L_FLAT, col, fogA);
+}
+// the same but round, for anything big enough on screen to show its corners
+static void disc(vec3 p, float s, vec3 col, vec3 R, vec3 U) {
+    col = plainC(col); for (int i = 0; i < 8; i++) { const float a = i * PI / 4, b = a + PI / 4; wv(p, 0, 0, L_FLAT, col, 1); wv(p + R * (cosf(a) * s) + U * (sinf(a) * s), 0, 0, L_FLAT, col, 1); wv(p + R * (cosf(b) * s) + U * (sinf(b) * s), 0, 0, L_FLAT, col, 1); }
 }
 // ribbon from a to b facing the eye (tracers, cables)
 static void ribbon(vec3 a, vec3 b, float w, vec3 col, vec3 eye, float fogA = 1) {

@@ -89,6 +89,13 @@ if exist anim.req (
   start "" /wait skiibal.exe --anim
   if exist skiibal.log type skiibal.log
 )
+rem fov.req: guns, hands, legs and skis through six fields of view, and every move as a strip of twelve frames
+if exist fov.req (
+  del fov.req
+  if not exist shots mkdir shots
+  start "" /wait skiibal.exe --anim --fov
+  if exist skiibal.log type skiibal.log
+)
 rem rare.req: the rare enemies and the events - a report without a window, then their poses, then a tour of them in action
 if exist rare.req (
   del rare.req

@@ -57,6 +57,7 @@ blur, blood and the slider screen below. From the title and from the pause.
 EVERY NUMBER IN THE GAME
 TAB opens a slider for every number in the game, in tabs: SKIING (gravity, max speed, drag, grip, turn,
 carve, skate, jump, air drift, flips, landing tolerances, tree smashing, boost, health), CAMERA (FOV, FOV widening,
+gun size: the gun has a lens of its own, so it looks the same at any FOV,
 head lean in an air drift, gun weight, shake, rumble, hitstop, speed lines, blur, flashes, vignette), WEAPONS (rounds, fire rate, reload, damage,
 spread, climb, rocket speed, blast/fire/tree radius, fuse, self-push, flamer range/heat, burn time, axe
 reach/lunge, tree damage), ENEMIES (count, spawn rate, health, speed, aim, throw rate, snowball damage),
@@ -356,6 +357,8 @@ whether anything solid stands in a gate or on a rail, that stomp and jump still 
 turning you or adding speed.
 A file named anim.req runs skiibal.exe --anim: only the poses (you drifting, grabbing, reloading; them carving, throwing,
 in the air; the bosses), a picture of each as shots\anim_*.png.
+A file named fov.req runs skiibal.exe --anim --fov: every gun, hand and leg pose at six fields of view from 50 to 165, and every
+animation as a strip of twelve frames, as shots\fov_*.png. The log says "bad" if the cut end of a sleeve ever shows.
 A file named sky.req runs skiibal.exe --sky: only the pictures of each time of day (under a minute).
 A file named rare.req checks the rare enemies and the events: --feel --rare (a report in feel.log of how hard each one is on an
 autopilot), then --anim --rare and --sky --rare (pictures of them posed and in action).
