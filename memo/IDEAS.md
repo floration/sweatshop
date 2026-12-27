@@ -59,6 +59,14 @@ Ideas for several projects sit under "Several projects", new games under "New pr
   - Add-on: a host and ad breaks for alien products, shown on the existing green screen
   - Add-on: season 2 changes the show's format and deals each character's other puzzles
 
+- **#9 Chip Sterling is the last date** (Claude's idea, yes from goochie 2026-12-27; belongs to #2) [liked]
+  After enough runs the host himself becomes the last character one can unlock, and his card puzzle is the only one where the cards glitch too.
+  - Add-on: the glitches follow a fixed pattern that can be read off the table (for example every second round two cards swap their numbers), never luck, so the puzzle keeps exactly one winning order and the solver can still prove it
+  - Add-on: his cards are named after server messages: Handshake, Timeout, Retry, Forced Update
+  - Add-on: unlocked by noticing: collect his error messages over several runs, then answer one of them instead of clicking on
+  - Add-on: the date is in the empty studio after the show, with the lights off; nobody hosts it, so he keeps announcing himself
+  - Add-on: the ending is a choice: switch him off at last, or put in another coin
+
 ## huntergather
 - **#1 Mineralogist minigame** (goochie, 2026-12-27) [open]
   "mineralogist / gemologist minigame like the cleaning minigame but you study minerals, crystals and geological samples with polarized microscopes, optical instruments and chemical testing, sometimes to discover rare or unique shit"
