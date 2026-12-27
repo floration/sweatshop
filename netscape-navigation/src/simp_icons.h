@@ -50,6 +50,13 @@ static void bigFish98(Pen98& p, int dy, bool inLove) {     // Gillian, as large 
     for (int x : { 10, 21 }) p.px(x, 10 + dy, IK); for (int x : { 9, 22 }) p.px(x, 9 + dy, IK); p.flat(); rows98(p, 12, 19 + dy, { "..RR.RR.", ".RRRRRRR", "KKKKKKKK", ".MRRRRM.", "..MMMM.." }); p.flat();
 }
 
+static void coin98(Pen98& p, float cx, float cy, float r, int from = 0, int to = 32) {   // only the rows from..to: the rest is in the slot
+    auto in = [&](int y) { return y >= from && y < to; };
+    for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { const float d = hypotf(x - cx, y - cy); if (d <= r && in(y)) p.px(x, y, d > r - 1.3f ? Dye(IO) : x - cx + y - cy < -r * .35f ? Dye(IY, IW) : Dye(IY)); } p.end(IO, IK);
+    static const char* const S[] = { "..K..", ".KKKK", "K.K..", ".KKK.", "..K.K", "KKKK.", "..K.." }; if (r > 4.4f) for (int i = 0; i < 7; i++) if (in((int)(cy - 3) + i)) p.row((int)(cx - 2), (int)(cy - 3) + i, S[i]);
+    p.flat();
+}
+
 static const struct { const char* name; Draw98 f; } SIMP_ICONS[] = {
     { "Heart Tower", [](Pen98& p) {
         tower98(p, 15, 10, 10, 10, IB, IN9, IS, IY, IC, 4); p.rc(14, 9, 2, 6, ID); p.end(ID, IK); heart98(p, 14.5f, 7, 5.6f); p.rc(11, 4, 2, 2, IW); p.flat(); } },
@@ -135,5 +142,30 @@ static const struct { const char* name; Draw98 f; } SIMP_ICONS[] = {
     { "Her House", [](Pen98& p) {   // the architect was a fan
         tile98(p); const Dye fin(IR, IY); p.pg({ { 8, 10 }, { 6, 3 }, { 12, 6 }, { 15, 0 }, { 16, 0 }, { 19, 6 }, { 25, 3 }, { 23, 10 } }, fin); p.end(IM, IK); tower98(p, 16, 7, 8, 12, IC, IT, fin, INO, INO);
         for (int x : { 9, 18 }) { p.rc(x, 14, 5, 5, IY); p.end(IK, IK); p.rc(x + 2, 16, 2, 2, IK); p.px(x + 2, 16, IW); p.flat(); } rows98(p, 12, 21, { "..RR.RR.", ".RRRRRRR", "KKKKKKKK", ".MRRRRM." }); p.end(IK, IK); } },
+    // ---- the third round: goochie liked the coin slot of 4 too
+    { "Coin-Op City", [](Pen98& p) {
+        tile98(p); tower98(p, 16, 11, 8, 10, IC, IB, IW, IN9, IW, 3); p.rc(9, 14, 14, 3, IK); p.flat(); coin98(p, 15.5f, 8, 7, 0, 15); p.rc(9, 15, 14, 1, IK); p.flat(); tower98(p, 5, 19, 2, 4, IR, IM, IS, INO, INO); tower98(p, 27, 19, 2, 4, IY, IO, IR, INO, INO); } },
+    { "Feed Gillian", [](Pen98& p) {
+        bigFish98(p, -2, false); p.el(15.5f, 19, 5.4f, 3.4f, IR); p.end(IM, IK); p.el(15.5f, 19, 4.6f, 2.4f, IK); p.rc(13, 16, 2, 1, IW); p.flat(); coin98(p, 15.5f, 24.5f, 5.4f, 20); } },
+    { "Phone Slot", [](Pen98& p) {
+        phone98(p, Dye(IN9)); tower98(p, 5, 14, 2, 4, IR, IM, IS, INO, INO); p.rc(7, 16, 18, 4, IS); p.end(IW, IK); p.rc(8, 17, 16, 2, IK); p.flat(); coin98(p, 15.5f, 9.5f, 7.4f, 0, 18); p.rc(8, 18, 16, 1, IK); p.flat(); smallHeart98(p, 24, 3); } },
+    { "Arcade", [](Pen98& p) {
+        p.rc(5, 1, 21, 30, IU); p.end(IU, IK, true); p.rc(6, 2, 19, 4, IR); for (int x = 7; x < 25; x += 3) p.px(x, 2, IY), p.px(x + 1, 5, IY); p.rc(8, 6, 16, 13, IN9); p.flat(); smallFish98(p, 9, 7);
+        p.rc(3, 20, 25, 3, IS); p.end(ID, IK, true); p.rc(7, 18, 1, 3, IK); p.rc(6, 16, 3, 3, IR); p.rc(17, 21, 2, 1, IR); p.rc(20, 21, 2, 1, IY); p.rc(23, 21, 2, 1, IG); p.flat(); p.rc(9, 25, 13, 5, IK); for (int x : { 11, 17 }) { p.rc(x, 26, 3, 3, IR); p.rc(x + 1, 26, 1, 3, IY); } p.flat(); } },
+    { "Gumball City", [](Pen98& p) {
+        p.pg({ { 10, 20 }, { 21, 20 }, { 25, 30 }, { 6, 30 } }, IR); p.end(IM, IK, true); p.el(15.5f, 11, 11.4f, 9.8f, IN9); p.end(IW, IK); p.pg({ { 6, 15 }, { 15, 11 }, { 16, 11 }, { 25, 15 }, { 17, 20 }, { 14, 20 } }, Dye(IG, IE)); p.flat();
+        tower98(p, 16, 5, 4, 7, IC, IB, IW, IN9, IW, 3); tower98(p, 10, 10, 2, 5, IR, IM, IW, INO, INO); tower98(p, 22, 9, 2, 6, IW, IS, ID, INO, INO); p.ln(6, 9, 9, 4, IC); p.flat(); p.rc(12, 1, 8, 1, IR); p.end(IM, IK);
+        p.rc(11, 23, 9, 6, IS); p.end(IW, IK); p.rc(15, 24, 1, 4, IK); p.rc(13, 25, 5, 2, ID); p.rc(15, 25, 1, 2, IK); p.flat(); coin98(p, 26, 25, 4.3f); } },
+    { "Fishy Bank", [](Pen98& p) {   // the piggy bank of this town
+        const Dye fin(IR, IY); p.pg({ { 24, 18 }, { 30, 11 }, { 29, 18 }, { 30, 25 } }, fin); p.end(IM, IK); for (int x : { 9, 19 }) { p.rc(x, 26, 3, 4, IT); p.end(IT, IK); }
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { const float u = (x - 14.5f) / 11.6f, v = (y - 19.f) / 8.4f, t = u * .6f + v; if (u * u + v * v <= 1) p.px(x, y, t < -.65f ? Dye(IC, IW) : t < .3f ? Dye(IC) : t < .7f ? Dye(IC, IT) : Dye(IT)); } p.end(IT, IK);
+        p.pg({ { 15, 19 }, { 21, 17 }, { 21, 23 } }, fin); p.end(IM, IK); p.rc(6, 14, 4, 5, IY); p.end(IK, IK); p.rc(6, 16, 2, 2, IK); p.px(6, 16, IW); p.rc(2, 20, 4, 2, IR); p.rc(2, 22, 5, 1, IK); p.rc(2, 23, 4, 2, IR); p.flat();
+        p.rc(10, 11, 11, 2, IK); p.flat(); coin98(p, 15, 6.5f, 6, 0, 12); p.rc(10, 12, 11, 1, IK); p.flat(); } },
+    { "Gillian Dollar", [](Pen98& p) {
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { const float a = x - 15.f, b = y - 15.f, d = hypotf(a, b); if (d <= 14.4f) p.px(x, y, d > 13 ? Dye(IY) : d > 12 ? Dye(IO) : a + b < -6 ? Dye(IY, IW) : a + b > 10 ? Dye(IY, IO) : Dye(IY)); } p.end(IO, IK);
+        for (int i = 0; i < 20; i++) p.px((int)floorf(15.5f + 10.6f * cosf(i * TAU / 20)), (int)floorf(15.5f + 10.6f * sinf(i * TAU / 20)), IO); p.flat(); smallFish98(p, 9, 9); } },
+    { "Donation Heart", [](Pen98& p) {   // 4 again, with the town in front
+        heart98(p, 15.5f, 17, 12.6f); p.ln(3, 13, 6, 8, IW, 2); p.rc(8, 13, 16, 3, IK); p.flat(); coin98(p, 15.5f, 8.5f, 5.4f, 0, 14); p.rc(8, 14, 16, 2, IK); p.rc(8, 16, 16, 1, IP); p.flat();
+        tower98(p, 4, 20, 2, 8, IC, IB, IW, IN9, IW, 2); tower98(p, 9, 24, 2, 5, IY, IO, IR, INO, INO); tower98(p, 27, 19, 2, 9, IW, IS, ID, IB, IY, 6); tower98(p, 22, 24, 2, 5, IP, IU, IW, INO, INO); } },
 };
 static const int SIMP_ICON_N = (int)(sizeof SIMP_ICONS / sizeof *SIMP_ICONS);
