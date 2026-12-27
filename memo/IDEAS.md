@@ -64,29 +64,34 @@ Ideas for several projects sit under "Several projects", new games under "New pr
 
 ## netscape-navigation (DoorWays 97)
 After-Life is one of its games (source files: src/quarter*.h). #3 to #7 are all about the desk screen.
-- **#3 After-Life: mark up the desk** (goochie, 2026-12-27) [open]
+goochie on 2026-12-27, about #3 to #7: "yes add all the after-life ideas", so all their add-ons are liked too.
+- **#3 After-Life: mark up the desk** (goochie, 2026-12-27) [liked]
   "make it so you can draw stamp and staple the table and board, not only the papers"
   "Board" is read as the green mat the forms lie on.
   - Add-on: the marks stay all week, so by Friday the desk shows the whole story
   - Add-on: a form can be stapled to the mat by accident and has to be pulled loose
   - Add-on: stamp other things too: the phone, the mug, his own hand (it stays inked for the day)
   - Add-on: people comment on it; the man in the suit or a visitor reads what is on the desk
-- **#4 After-Life: magnifying glass enlarges everything** (goochie, 2026-12-27) [open]
+- **#4 After-Life: magnifying glass enlarges everything** (goochie, 2026-12-27) [liked]
   "make the magifying glass enlarge everything"
+  goochie, how it should work: "the stuff under the glass should be another prerendered scene of the table and the forms and everything that is revealed by the glass, it should still look filtered/lowres but be readable then, keep the vibe"
+  - Add-on (new, not judged yet): the second scene is the same desk rendered larger, with the same textures, palette and light, and shown in the same 320 x 240 dots; only the small print is drawn for that size
+  - Add-on (new, not judged yet): marks, staples, coffee rings and moved things (#3, #6) must show up in both scenes at the same spot
+  - Add-on (new, not judged yet): the hidden messages (#5) exist only in the second scene, and so can small differences: a bug on the form, an eye in the wood knot
   Now it only enlarges the form; everything else under it stays the same size.
   - Add-on: includes the wall, the window, the phone, his hand and the clock at the top
   - Add-on: draw what is under the glass from sharper pictures, so it does not just show bigger blocks
-- **#5 After-Life: messages only visible under the glass** (goochie, 2026-12-27) [open]
+- **#5 After-Life: messages only visible under the glass** (goochie, 2026-12-27) [liked]
   "hide a few funny messages that can only be seen under the glass"
   - Add-on: in the wood grain, on the pill label, the bottom of the mug, scratched into the wall, in the fine print of the forms
   - Add-on: they change from day to day; a note from whoever had the desk before him
   - Add-on: an achievement for finding all of them
-- **#6 After-Life: larger coffee mug** (goochie, 2026-12-27) [open]
+- **#6 After-Life: larger coffee mug** (goochie, 2026-12-27) [liked]
   "make the coffee mug larger it looks tiny"
   It is about as big as the pill bottle and much smaller than his hand.
   - Add-on: the pills, pen and stapler are small next to the hand too, so check them all together
   - Add-on: coffee level goes down, and it leaves rings on the desk that stay (fits #3)
-- **#7 After-Life: whole desk scene in basic low-res 3D** (goochie, 2026-12-27) [open]
+- **#7 After-Life: whole desk scene in basic low-res 3D** (goochie, 2026-12-27) [liked]
   "make the whole scene in low res texture basic 3d models"
   The hands and the lab are already 3D models; the desk and the things on it are flat pictures seen from above.
   - Add-on: do this one first, since #3, #4 and #6 all depend on how the desk is drawn
