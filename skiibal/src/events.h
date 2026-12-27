@@ -94,7 +94,7 @@ static void updateEvents(float dt) {
         if (HV.snd <= 0) { HV.snd = 0.5f; vec3 a = V(pathX(HV.z), 0, HV.z); a.y = groundH(a.x, a.z); sfxAt(S_RUMBLE, a, done && !HV.caught ? 0.6f : 1.1f, 45, rnd(0.9f, 1.1f)); }
         if (!done) g_shake = tmax(g_shake, 0.55f * clampf(1.1f - gap / 80, 0, 1));
         if (HV.cd <= 0) { HV.cd = 0.1f; std::vector<Tree> down; const float zf = HV.z - 5; for (int s = -1; s <= 1; s++) forTrees(pathX(zf) + s * 26.0f, zf, 13, [&](const Tree& t) { if ((t.id & 7) == 0 && t.z < HV.z) down.push_back(t); }); for (auto& t : down) fellTree(t, V(0, 0, 1), false); }
-        for (auto& e : EN) if (e.alive && e.type != E_HELI && e.pos.z < HV.z - 1) { const float dd = len(e.pos - P.pos); if (killEnemy(e, V(rnd(-.3f, .3f), 0.5f, 1), false, 9, 1.2f) && dd < 110) event("SWEPT AWAY", 90, C_CYAN); }
+        for (auto& e : EN) if (e.alive && !offGround(e.type) && e.pos.z < HV.z - 1) { const float dd = len(e.pos - P.pos); if (killEnemy(e, V(rnd(-.3f, .3f), 0.5f, 1), false, 9, 1.2f) && dd < 110) event("SWEPT AWAY", 90, C_CYAN); }
         if (gap < 60) for (int i = 0; i < 2; i++) { const float x = P.pos.x + rnd(-24, 24); part(V(x, groundH(x, HV.z) + rnd(0, 5), HV.z + rnd(-3, 2)), V(rnd(-3, 3), rnd(2, 8), HV.sp + rnd(2, 10)), rnd(0.5f, 1.1f), rnd(0.4f, 1.0f), V(0.95f, 0.97f, 1.0f), 1); }
         if (gap < 14 && gap > 0 && !HV.caught && live && !HV.close) { HV.close = true; event("BREATHING DOWN YOUR NECK", 300, C_CYAN); }
         if (gap < 0.5f && !HV.caught && !done && live && aboveSnow() < 9) { HV.caught = true; HV.end = 0; popup("THE AVALANCHE GOT YOU", C_RED, 2); hurtPlayer(T_AVALDMG, "COMBO BURIED"); stumble(1.4f, V(0, 0, 1)); g_white = 1; }
@@ -108,7 +108,7 @@ static void updateEvents(float dt) {
         const int k0 = (int)floorf((P.pos.z - HV.z - 35) / PATCHS); for (int k = k0 - 1; k <= k0 + 1; k++) { Patch q; if (!firePatch(k, q) || !live) continue; const float dx = P.pos.x - q.p.x, dz = P.pos.z - q.p.z, up = aboveSnow();
             if (dx * dx + dz * dz < q.r * q.r && up < 1.2f && HV.hurtCd <= 0) { HV.hurtCd = 0.8f; HV.burned = true; popup("BURNT", V(1.0f, 0.5f, 0.12f), 2); hurtPlayer(T_FIREDMG, "COMBO COOKED"); g_au.ui(S_IGNITE, 0.7f); }
             if (dz > 0 && k > HV.last) { HV.last = k; if (fabsf(dx) < q.r + 0.7f && up >= 1.0f) { HV.hops++; event("FIRE JUMP", 120, V(1.0f, 0.6f, 0.15f)); } } }
-        for (auto& e : EN) { if (!e.alive || e.burnT > 0 || e.type == E_HELI) continue; const int k = (int)floorf((e.pos.z - HV.z - 35) / PATCHS + 0.5f); Patch q; if (firePatch(k, q) && len(flatv(e.pos - q.p)) < q.r && e.pos.y < q.p.y + 1.5f) { ignite(e); e.wild = true; } }
+        for (auto& e : EN) { if (!e.alive || e.burnT > 0 || offGround(e.type)) continue; const int k = (int)floorf((e.pos.z - HV.z - 35) / PATCHS + 0.5f); Patch q; if (firePatch(k, q) && len(flatv(e.pos - q.p)) < q.r && e.pos.y < q.p.y + 1.5f) { ignite(e); e.wild = true; } }
         if (P.pos.z > HV.z1 + 12) endEvent(HV.burned ? "OUT OF THE FIRE" : "NOT EVEN SINGED", HV.burned ? 700 : 1500); else if (HV.t > HV.dur) endEvent(0, 0);
     } else if (HV.kind == EV_METEOR) {
         if (HV.t > HV.dur) { if (METEORS.empty()) endEvent(HV.burned ? "SHOWER OVER" : "NOT A SCRATCH", HV.burned ? 500 : 1100); }
@@ -149,10 +149,10 @@ static void updateEvents(float dt) {
         Roller& r = ROLLERS[i]; r.t += dt; r.p = r.p + r.v * dt; r.p.y = groundH(r.p.x, r.p.z) + r.r * 0.85f; r.rot += dt * len(r.v) / r.r; if (rnd() < 0.4f) part(r.p - V(0, r.r * 0.7f, 0), r.v * 0.3f + V(0, 2.5f, 0) + rndSphere(), rnd(0.4f, 0.8f), rnd(0.2f, 0.45f), V(0.95f, 0.97f, 1.0f), 1);
         const float d = len(P.pos + V(0, 0.8f, 0) - r.p); if (!r.hit && live && P.crashT <= 0 && HV.hurtCd <= 0 && d < r.r + 0.5f) { r.hit = r.past = true; HV.hurtCd = 2.0f;   /* (time to get going again before the next one can have you) */ popup("ROCKED", C_RED, 2); hurtPlayer(T_QUAKEDMG, "COMBO CRUSHED"); stumble(1.0f, r.v); sfxAt(S_CRASH, r.p, 0.9f, 15, 0.6f); }
         if (!r.past && P.pos.z > r.p.z + 1) { r.past = true; if (d < 6 && live) event("BOULDER DODGED", 80, C_CYAN); }
-        for (auto& e : EN) if (e.alive && e.type != E_HELI && e.hitT <= 0 && len(e.pos + V(0, 0.8f, 0) - r.p) < r.r + 0.6f * enScale(e.type)) { if (killEnemy(e, norm(r.v) + V(0, 0.4f, 0), false, 9, 1.2f)) event("FLATTENED BY A BOULDER", 160, V(0.8f, 0.7f, 0.5f)); else e.hitT = 1; }
+        for (auto& e : EN) if (e.alive && !offGround(e.type) && e.hitT <= 0 && len(e.pos + V(0, 0.8f, 0) - r.p) < r.r + 0.6f * enScale(e.type)) { if (killEnemy(e, norm(r.v) + V(0, 0.4f, 0), false, 9, 1.2f)) event("FLATTENED BY A BOULDER", 160, V(0.8f, 0.7f, 0.5f)); else e.hitT = 1; }
         if (r.t > 6 || fabsf(r.p.x - pathX(r.p.z)) > 34) ROLLERS.erase(ROLLERS.begin() + i); else i++; }
     while (!BURNTS.empty() && BURNTS[0].z1 < P.pos.z - 400) BURNTS.erase(BURNTS.begin());
-    g_storm += clampf(storm - g_storm, -0.5f * dt, 0.6f * dt); if (HV.kind == EV_AVAL && HV.caught && storm > 0) g_storm = tmax(g_storm, 0.85f); g_smokeK += clampf(smoke - g_smokeK, -0.25f * dt, 0.35f * dt);
+    storm = tmax(storm, 0.8f * tmin(1.0f, g_foeFog)); g_storm += clampf(storm - g_storm, -0.5f * dt, 0.6f * dt); if (HV.kind == EV_AVAL && HV.caught && storm > 0) g_storm = tmax(g_storm, 0.85f); g_smokeK += clampf(smoke - g_smokeK, -0.25f * dt, 0.35f * dt);
 }
 // one line for the HUD, and a bar (0..1, or -1 for none). True if there's one to show
 static bool eventLine(char* b, int n, float& bar, bool& alarm) {

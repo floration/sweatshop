@@ -106,6 +106,16 @@ if exist rare.req (
   start "" /wait skiibal.exe --sky --rare
   if exist skiibal.log type skiibal.log
 )
+rem foe.req: the big cast - a report without a window, then everybody's portrait from both sides, then each of them at work
+if exist foe.req (
+  if not exist shots mkdir shots
+  findstr /c:"pics" foe.req >nul || start "" /wait /low skiibal.exe --feel --foe
+  findstr /c:"report" foe.req >nul || start "" /wait skiibal.exe --anim --foe
+  if exist skiibal.log type skiibal.log
+  findstr /c:"report" foe.req >nul || start "" /wait skiibal.exe --sky --foe
+  if exist skiibal.log type skiibal.log
+  del foe.req
+)
 rem haz.req: the five mountains with their bridges, lakes, trains and rivals, recoil and gear - a report without a window, then pictures
 if exist haz.req (
   del haz.req

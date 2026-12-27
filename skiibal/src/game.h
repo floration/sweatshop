@@ -89,19 +89,12 @@ struct Enemy {
     EAnim an;
     vec3 up; float pit, rol, spin, sndT; bool wild;             // the rare ones: how they sit on the slope, a rotor or a track going round, their noise. wild: the mountain set him alight, not you
     int who, nFlip, nSpin, tricks; long long score; float popT, fallT, airLen, airNow, flip, flipV, spinV; bool grab, bail;   // a rival (rival.h): which one, and the trick they're in the middle of (spin is theirs too)
+    mutable int part; int st; u32 link, held; float ta, tb, lie, lg[4]; vec3 v2; bool told;   // the big cast (foes.h). part: what the last shot hit. st, ta, tb, v2: whatever that kind needs. link: whose partner. held: in whose claws. lie: how flat on the snow, 0..1. lg: legs, wings or eyes that have health of their own
 };
 // who's who: skiers, boarders and lobbers pace you and throw; rammers charge you down; blockers plant themselves on the run
 // ahead; snipers stand on the treeline with a laser and a fast ice ball; and every kilometre a boss
 enum { E_SKIER, E_BOARD, E_LOBBER, E_RAMMER, E_BLOCKER, E_SNIPER, E_YETI, E_KING, E_RIVAL, E_SLED, E_HELI, E_GROOM, E_CAT, E_WOLF };
-static inline bool isBoss(int t) { return t == E_YETI || t == E_KING; }
-static inline bool isRare(int t) { return t >= E_SLED; }            // rare.h: snowmobile, helicopter, piste basher, snow leopard, wolves
-static inline bool isMach(int t) { return t >= E_SLED && t <= E_GROOM; }
-static inline bool isBeast(int t) { return t >= E_CAT; }
-static inline bool tough(int t) { return isBoss(t) || isMach(t); }   // wears a health bar down instead of dying to one good hit
-static const char* rareName(int t) { return t == E_SLED ? "SNOWMOBILE" : t == E_HELI ? "HELICOPTER" : t == E_GROOM ? "PISTE BASHER" : t == E_CAT ? "SNOW LEOPARD" : "WOLF PACK"; }
-static inline float enScale(int t) { return t == E_SLED ? 1.15f : t == E_HELI || t == E_GROOM ? 2.0f : t == E_CAT ? 0.8f : t == E_WOLF ? 0.7f :t == E_LOBBER ? 1.25f : t == E_BLOCKER ? 1.3f : t == E_YETI ? 2.7f : t == E_KING ? 2.2f : 1.0f; }
-static const char* bossName(int t) { return t == E_YETI ? "THE YETI" : "THE MOUNTAIN KING"; }
-static const char* bossTitle(const Enemy& e) { if (!e.elite) return bossName(e.type); return e.type == E_YETI ? "THE ELITE YETI" : "THE ELITE MOUNTAIN KING"; }
+#include "foes.h"   // and the other fifty: who they are, and what anybody wants to know about an enemy
 // a boss's ground pound: a ring of snow rolling out across the slope. Be in the air when it reaches you
 struct Wave { vec3 c; float r, maxR; bool hit, passed; };
 static std::vector<Wave> WAVES;
@@ -318,7 +311,9 @@ static GoreProf goreProf(int cause) {
     }
 }
 static int g_goreCause = 0;
+static void foeBits(const Enemy& e, vec3 dir, float power);   // foeai.h
 static void gore(const Enemy& e, vec3 dir, bool head, float power) {
+    if (foeIs(e.type, FB_DRY)) { foeBits(e, dir, power); return; }   // (nothing in there to bleed)
     size_t g0 = GIBS.size(), p0 = PARTS.size(); power *= T_GOREPOW;
     GoreProf gp = goreProf(g_goreCause);
     float sc = enScale(e.type); vec3 base = e.pos, vel = e.vel * 0.85f; vec3 bone = V(0.93f, 0.90f, 0.80f);
@@ -345,7 +340,7 @@ static void gore(const Enemy& e, vec3 dir, bool head, float power) {
     }
     for (int i = 0; i < 3; i++) addGib(base + V(0, 1.1f, 0) * sc, kick(1.0f), V(0.16f, 0.11f, 0.03f) * sc, e.jacket, 5, 0.5f);                    // jacket
     addGib(base + V(0, 1.78f, 0) * sc, kick(1.4f) + V(0, 4, 0), V(0.13f, 0.07f, 0.13f) * sc, e.hat, 6, 0);                                         // beanie
-    for (int i = 0; i < (e.type == E_YETI || isRare(e.type) ? 0 : e.type == 1 ? 1 : 2); i++) addGib(base + V(i ? 0.15f : -0.15f, 0.05f, 0), vel * 1.05f + V(rnd(-3, 3), rnd(4, 9), rnd(-3, 3)) + dir * 4,
+    for (int i = 0; i < (runsOn(e.type) || ownBody(e.type) || e.type == F_FISHER || e.type == F_OWNER || e.type == F_LUMBER || e.type == F_SKATER ? 0 : e.type == 1 ? 1 : 2); i++) addGib(base + V(i ? 0.15f : -0.15f, 0.05f, 0), vel * 1.05f + V(rnd(-3, 3), rnd(4, 9), rnd(-3, 3)) + dir * 4,
         e.type == 1 ? V(0.2f, 0.025f, 0.7f) : V(0.05f, 0.02f, 0.85f), e.type == 1 ? V(0.15f, 0.9f, 0.4f) : V(0.95f, 0.8f, 0.15f), 7, 0);             // skis / board
     for (int i = 0, nb = fxN(140, T_BLOOD); i < nb; i++) part(base + V(rnd(-.2f, .2f), rnd(0.4f, 1.7f), rnd(-.2f, .2f)) * sc, kick(rnd(0.6f, 1.5f)), rnd(0.8f, 2.2f), rnd(0.05f, 0.13f), bloodCol(), 0);
     for (int i = 0, nb = fxN(22, T_BLOOD); i < nb; i++) part(base + V(0, rnd(0.8f, 1.6f), 0) * sc + rndSphere() * 0.4f, vel * 0.9f + cone() * rnd(2, 7) * gp.speed + rndSphere() * 1.5f, rnd(0.25f, 0.6f), rnd(0.10f, 0.26f), bloodCol() * rnd(0.8f, 1.5f), 2);
@@ -455,14 +450,15 @@ static void spawnEnemy(int force = -1) {
     case E_GROOM: e.jacket = V(0.80f, 0.13f, 0.08f); e.pants = V(0.95f, 0.62f, 0.08f); e.hat = V(0.95f, 0.75f, 0.10f); e.hp = 46 * T_RAREHP; e.lat = 0; break;
     case E_CAT: e.jacket = V(0.80f, 0.77f, 0.70f); e.pants = V(0.92f, 0.90f, 0.86f); e.hat = V(0.17f, 0.15f, 0.14f); e.lat = rnd(14, 20) * side; e.fwd = rnd(8, 24); break;
     case E_WOLF: { static const vec3 C[4] = { { 0.40f, 0.40f, 0.43f }, { 0.60f, 0.57f, 0.52f }, { 0.22f, 0.22f, 0.25f }, { 0.50f, 0.44f, 0.38f } }; e.jacket = C[e.id & 3]; e.pants = mix(e.jacket, V(0.90f, 0.88f, 0.84f), 0.6f); e.hat = e.jacket * 0.45f; e.lat = rnd(9, 15) * side; e.fwd = rnd(-8, 14); break; }
+    default: if (isFoe(e.type)) { const FoeDef& d = foeOf(e.type); e.jacket = d.jacket; e.pants = d.pants; e.hat = d.hat; e.hp = d.hp * (tough(e.type) && e.type != F_LIFTER && e.type != F_BOB ? T_RAREHP * DF.bossHp : 1.0f); e.lat = rnd(7, 16) * side; e.fwd = rnd(-6, 24); }
     }
     if (isBoss(e.type)) { e.hp = e.maxHp = T_BOSSHP * DF.bossHp * (1 + 0.25f * g_bossN); e.lat = 0; e.fwd = 30; e.throwT = 2.0f; }
     // elites, late in the run: armour that takes the first killing blow; elite bosses get double health and new moves
     float mins = g_playT / 60.0f;
     if (!g_attract && mins >= T_ELITESTART) {
         if (isBoss(e.type)) { e.elite = true; e.hp = e.maxHp = e.hp * T_ELITEBOSSHP; }
-        else if (isMach(e.type)) e.hp *= 1.4f;   // (machines just get tougher, and nobody makes armour for a wolf)
-        else if (!isRare(e.type) && rnd() < T_ELITEMAX * clampf((mins - T_ELITESTART) / tmax(0.01f, T_ELITEFULL - T_ELITESTART), 0, 1)) { e.elite = true; e.armor = 1; }
+        else if (tough(e.type)) { if (e.type != F_LIFTER && e.type != F_BOB) e.hp *= 1.4f; }   // (machines just get tougher, and nobody makes armour for a wolf)
+        else if (!isRare(e.type) && !isFoe(e.type) && rnd() < T_ELITEMAX * clampf((mins - T_ELITESTART) / tmax(0.01f, T_ELITEFULL - T_ELITESTART), 0, 1)) { e.elite = true; e.armor = 1; }
     }
     e.maxHp = tmax(e.maxHp, e.hp);
     EN.push_back(e);
@@ -560,7 +556,7 @@ static void doLanding() {
         snowPuff(P.pos, V(0, 2, 0), 70, 9, 0.5f); for (int i = 0; i < 40; i++) { float a = i * (2 * PI / 40); part(P.pos + V(sinf(a), 0.2f, cosf(a)) * 0.8f, V(sinf(a), 0.3f, cosf(a)) * rnd(10, 16) + P.vel * 0.5f, 0.45f, 0.35f, V(0.95f, 0.97f, 1), 1); }
         g_au.ui(S_BOOM, 0.7f, 0.7f); g_shake = tmax(g_shake, 0.9f); g_dip = tmax(g_dip, 0.35f);
         int n = 0;
-        for (auto& e : EN) { if (!e.alive) continue; vec3 d = e.pos - P.pos; if (len(d) < T_STOMPR * (isBoss(e.type) ? 1.5f : 1.0f) && fabsf(d.y) < 3) { if (killEnemy(e, norm(flatv(d) + V(0, 1.2f, 0)), false, 7, 1.5f)) n++; } }
+        for (auto& e : EN) { if (!e.alive) continue; vec3 d = e.pos - P.pos; if (len(d) < T_STOMPR * (isBoss(e.type) ? 1.5f : 1.0f) && fabsf(d.y) < 3 && !e.held) { e.part = 0; if (killEnemy(e, norm(flatv(d) + V(0, 1.2f, 0)), false, 7, 1.5f)) n++; } }
         if (!g_attract) { if (n >= 2) { char b[32]; snprintf(b, sizeof b, "STOMPED x%d", n); special(b, 500 * n, n - 1, C_GOLD); } else event(n ? "STOMPED" : "STOMP", n ? 300 : 60, C_GOLD); }
     }
     if (P.rocketJ && air > 0.4f) event("ROCKET JUMP", 250, C_PINK);
@@ -591,7 +587,7 @@ static float railSlope(const Rail& r, float u) { return (railY(r, u + 0.6f) - ra
 static bool tryRail(bool air) {
     if (P.grind || P.railCd > 0 || P.dead || P.crashT > 0) return false;
     bool got = false; vec3 vh = flatv(P.vel); float sp = len(vh); if (sp < 5) return false;
-    forFeatures(P.pos.z - 42, P.pos.z + 1, [&](const Feature& f) { for (int i = 0; i < f.nRail && !got; i++) {
+    auto onto = [&](const Feature& f) { for (int i = 0; i < f.nRail && !got; i++) {
         const Rail& r = f.r[i]; float u, lat; railUV(r, P.pos.x, P.pos.z, u, lat); if (u < 0 || u > r.len - 2 || fabsf(lat) > T_RAILASSIST) continue;
         float along = vh.x * r.dx + vh.z * r.dz, ry = railY(r, u), sl = railSlope(r, u);
         if (air) { if (along < sp * 0.8f || P.vel.y - along * sl > 1.0f || P.pos.y > ry + 0.12f || P.pos.y < ry - 0.7f) continue; }   // coming down onto it
@@ -602,7 +598,9 @@ static bool tryRail(bool air) {
         P.grind = true; P.ground = true; P.rail = r; P.railU = u; P.railLat = lat; P.railUp = P.pos.y - ry; P.railM = 0; P.railSnd = 0; P.railV = tmax(5.0f, dot(P.vel, T)); P.vel = T * P.railV;
         g_au.ui(S_BOLT, 0.35f, 0.8f); g_dip = tmax(g_dip, 0.1f);
         if (air) scoreTrick(flip, airT, grab);
-    } });
+    } };
+    forFeatures(P.pos.z - 42, P.pos.z + 1, onto);
+    if (!got) for (auto& e : EN) if (e.alive && e.type == F_SNAKE && e.st == 0) { Feature f = {}; f.nRail = 1; f.r[0] = snakeRail(e); onto(f); }   // that one's a snake. You don't know that yet
     return got;
 }
 static void endGrind() {
@@ -843,6 +841,7 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
     vec3 F0 = V(sinf(e.heading), 0, cosf(e.heading)), R0 = V(F0.z, 0, -F0.x); float sc = enScale(e.type);
     e.an.fol = isBoss(e.type) ? 0.5f : 0.35f;
     vec3 from = e.pos + V(0, 1.9f * sc, 0) + R0 * 0.3f * sc; if (isMach(e.type)) { const FootRig g = rareRig(e); from = e.type == E_SLED ? rigAt(g, 0.3f, 2.0f, -0.9f) : e.type == E_HELI ? rigAt(g, 0, 0.55f, 2.3f) : rigAt(g, 0, 4.6f, -0.6f); }
+    else if (isFoe(e.type) && ownBody(e.type)) { const FootRig g = rareRig(e); const float h = e.type == F_GLIDER ? 0.4f : e.type == F_LIFTER ? 0.9f : e.type == F_GUNSLED ? 1.35f : e.type == F_DRAGON ? 0.9f : e.type == F_LIFTOP ? liftopH(e) : e.type == F_GONDOLA ? 1.9f : e.type == F_SANTA ? 2.6f : e.type == F_SNAKE ? 0.9f : 1.2f; from = rigAt(g, e.type == F_GONDOLA ? (e.volley & 1 ? 1.4f : -1.4f) : 0.0f, h, e.type == F_DRAGON ? 3.6f : 0.5f); if (e.type == F_GUNSLED) { from = rigAt(g, 0, 1.35f, -0.5f); from = from + norm(P.pos + V(0, 1, 0) - from) * 1.5f; } }
     vec3 tgt = P.pos + V(0, 1.0f, 0);
     float spd = kind == 1 ? T_SNIPSPD : kind == 2 ? 24.0f : 30.0f;
     float d = len(tgt - from), t = kind == 1 ? clampf(d / spd, 0.08f, 3.0f) : clampf(d / spd, 0.35f, 2.4f);
@@ -861,6 +860,7 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
 // the mountain did it, not you: skiing into a tree (2), under a falling one (6), or caught in one of its events (9). No ammo for those
 static inline bool envKill(int cause) { return cause == 2 || cause == 6 || cause == 9; }
 #include "rareai.h"   // what the machines and animals do, and what becomes of them
+#include "foeai.h"    // and the big cast
 static int g_cracks = 0;   // elite armour broken, ever (the rifle counts how many one shot cracked)
 static char g_rivEnd[48] = "";   // how the last rival went (for the log)
 static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
@@ -869,6 +869,7 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     if (!g_attract && !envKill(cause)) provoke();
     g_goreCause = cause;
     if (isMach(e.type)) return hitMachine(e, dir, head, cause, power);
+    if (isFoe(e.type)) { const int r = hitFoe(e, dir, head, cause, power); if (r < 2) return r == 1; }
     if (isBoss(e.type)) {   // a boss soaks it up: each weapon takes a fixed bite, the minigun brings his health down itself
         if (e.hp > 0) e.hp -= cause == 0 ? (head ? 16.0f : 7.0f) : cause == 3 ? 7 + 12 * clampf((power - 1.4f) / 0.9f, 0, 1) : cause == 5 ? 4.5f : cause == 6 ? 14.0f : cause == 1 ? 5.0f : 3.0f;
         if (e.hp > 0) {
@@ -900,16 +901,18 @@ static bool killEnemy(Enemy& e, vec3 dir, bool head, int cause, float power) {
     }
     e.alive = false;
     if (!g_attract) g_au.jungle.killHits = 1;   // the kill lands on the drums
-    gore(e, dir, head, power);
+    gore(e, dir, head, power); if (isFoe(e.type)) foeGone(e, cause); else if (e.type <= E_SNIPER && !e.held) { g_deadMan.type = e.type; g_deadMan.t = g_playT; }
     if (e.elite && !g_attract) { event("ELITE DOWN", 220, C_GOLD); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
-    sfxAt(S_GIB, e.pos + V(0, 1, 0), 1.0f, 25, rnd(0.9f, 1.1f)); sfxAt(S_BONES, e.pos + V(0, 1, 0), 0.6f, 15, rnd(0.9f, 1.2f));
+    if (!foeIs(e.type, FB_DRY)) { sfxAt(S_GIB, e.pos + V(0, 1, 0), 1.0f, 25, rnd(0.9f, 1.1f)); sfxAt(S_BONES, e.pos + V(0, 1, 0), 0.6f, 15, rnd(0.9f, 1.2f)); }
     if (!g_attract) { g_hitstop = tmax(g_hitstop, 0.055f); }
     g_shake = tmax(g_shake, 0.35f);
-    for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.wild = envKill(cause); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
+    for (auto& o : EN) if (o.alive && &o != &e && o.chainT <= 0 && !(e.type == F_TANDEM && o.link == e.id) && !(e.type == F_TEACH && o.link == e.id) && !(e.type == F_DRONE && rnd() < 0.7f)) { vec3 d = o.pos - e.pos; if (len(d) < 4.8f) { o.chainT = rnd(0.10f, 0.2f); o.wild = envKill(cause); o.chainDir = norm(d + V(0, 0.5f, 0)); } }
     if (!g_attract) { S.kills++; { static const char* BY[W_COUNT] = { "BY RIFLE", "BY MINIGUN", "BY RPG", "BY FLAMER", "BY SAW" }; goalCount(envKill(cause) ? "BY NATURE" : BY[tmax(0, killWeapon(cause))]); } if (P.hp < MAXHP) P.hp = tmin(MAXHP, P.hp + 4 + 5.0f * g_perk[PK_VAMP] + (envKill(cause) ? 0.0f : GM.killHp)); if (e.type == E_RIVAL && !envKill(cause)) event("SORE LOSER", 150, V(1.0f, 0.62f, 0.90f)); if (!envKill(cause)) ammoFromKill(1, killWeapon(cause)); }
     return true;
 }
 #include "rival.h"   // the ones who are only here to ski
+#include "foeboss.h"
+#include "foespawn.h"
 static void updateEnemies(float dt) {
     vec3 pf = flatv(P.vel); if (len(pf) < 3) pf = V(sinf(P.heading), 0, cosf(P.heading)); pf = norm(pf); vec3 pr = V(pf.z, 0, -pf.x);
     float prog = runProg(), mins = g_playT / 60.0f, rateMul = (1 + 1.6f * prog) * overK(), pspeed = len(flatv(P.vel));
@@ -933,24 +936,25 @@ static void updateEnemies(float dt) {
     if (bossUp) g_bossFree = 0; else g_bossFree += dt;
     if (!g_attract && g_playT >= g_nextBossT && !P.dead && !bossUp && HV.kind < 0 && g_bossFree >= T_BOSSGAP * DF.bossGap) {
         // late in the run (the last quarter) they come together
-        bool pair = prog >= 0.75f;
-        int t = (g_bossN & 1) ? E_KING : E_YETI; spawnEnemy(t); g_bossN++;
+        int t = nextBoss(); bool pair = prog >= 0.75f && !isFoe(t);
+        if (isFoe(t)) { spawnFoe(t); foeHello(t); if (t == F_FACE) EN.back().tb = 0.5f; } else spawnEnemy(t); g_bossN++;
         if (pair) { spawnEnemy(t == E_YETI ? E_KING : E_YETI); Enemy& b2 = EN.back(); b2.fwd = 46; b2.lat = 16; EN[EN.size() - 2].lat = -10;
             for (size_t k = EN.size() - 2; k < EN.size(); k++) { EN[k].hp *= 0.7f; EN[k].maxHp *= 0.7f; }   /* two at once: each a bit less */ b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
         bool elite = EN.back().elite;
         snprintf(g_banner, sizeof g_banner, "%s", pair ? (elite ? "BOTH OF THEM. ELITE" : "BOTH OF THEM") : bossTitle(EN.back())); g_bannerT = 0; g_bannerCol = elite ? V(1.0f, 0.8f, 0.3f) : V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
         if (elite) popup("ELITE: MORE HEALTH, NEW MOVES", V(1.0f, 0.8f, 0.3f), 1);
         g_au.jungle.sting = true;   // the music turns to face him (and goes half-time while he's up)
-        popup(pair ? "THE YETI AND THE KING, TOGETHER" : g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
+        if (isFoe(t)) { if (foeOf(t).hint[0]) popup(foeOf(t).hint, C_FOE, 1); } else popup(pair ? "THE YETI AND THE KING, TOGETHER" : g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
         g_nextBossT = tmax(g_nextBossT + tmax(12.0f, T_BOSSMIN * 60), g_playT + 30);
     }
-    (void)mins;
+    (void)mins; g_foeWar = war; g_pf = pf; g_pr = pr; foeTick(dt); rateMul *= g_drum > 0 ? 1.5f : 1.0f;
     for (auto& e : EN) {
         if (!e.alive) continue;
+        if (e.held) { e.wob += dt; e.anim += dt; e.hitT -= dt; bringDown(e, dt); continue; }   // an eagle has him
         if (e.chainT > 0) { e.chainT -= dt; if (e.chainT <= 0) { if (killEnemy(e, e.chainDir, false, e.wild ? 9 : 1, 1.3f) && !g_attract) event("CHAIN REACTION", 220, C_PINK); if (!e.alive) continue; } }
         e.wob += dt; e.anim += dt; e.hitT -= dt; e.flinch = tmax(0.0f, e.flinch - dt * 4);
         if (e.burnT > 0 && tough(e.type)) {   // a boss (or a machine) just burns, and keeps coming
-            e.burnT -= dt; e.hp -= 5 * dt;
+            e.burnT -= dt; if (isFoe(e.type)) { e.part = 0; const float g = e.type == F_CHAMP ? 0.0f : foeGuard(e, V(0, -1, 0), 4); if (g > 0) foeHurt(e, (isBoss(e.type) ? 5.0f : e.type == F_LIFTER ? 0.8f : 5.0f) * g * dt, V(0, 1, 0), 4); } else e.hp -= 5 * dt;
             if (rnd() < 0.9f) part(e.pos + V(rnd(-.6f, .6f), rnd(0.5f, e.type == E_SLED ? 2.0f : isMach(e.type) ? 3.0f : 4.5f), rnd(-.6f, .6f)), e.vel * 0.85f + V(rnd(-1, 1), rnd(1.5f, 3.5f), rnd(-1, 1)), rnd(0.3f, 0.6f), rnd(0.2f, 0.45f), V(1.6f, rnd(0.5f, 0.95f), 0.15f), 5);
             if (e.hp <= 0) { g_goreBurnt = true; killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, e.wild ? 9 : 4, 1.0f); g_goreBurnt = false; if (!e.alive) continue; }
         } else if (e.burnT > 0) {   // on fire: flailing, no throwing, spreading it to anyone close, then he goes up
@@ -960,11 +964,12 @@ static void updateEnemies(float dt) {
             for (auto& o : EN) if (o.alive && &o != &e && o.burnT <= 0 && len(o.pos - e.pos) < T_BURNSPREAD) { o.burnT = T_BURN * 1.13f; o.wild = e.wild; sfxAt(S_IGNITE, o.pos, 0.6f, 15); }
             if (e.burnT <= 0) { g_goreBurnt = true; bool k = killEnemy(e, norm(flatv(e.pos - P.pos) + V(0, 1.2f, 0)), false, e.wild ? 9 : 4, 0.8f); g_goreBurnt = false; if (k && !g_attract) event("TORCHED", 160, V(1, 0.55f, 0.1f)); if (k) continue; }
         }
-        if (e.type != E_HELI && inGorge(e.pos.x, e.pos.y, e.pos.z) && e.pos.y < landH(e.pos.x, e.pos.z) - 7) {   // down a gorge
+        if (!offGround(e.type) && inGorge(e.pos.x, e.pos.y, e.pos.z) && e.pos.y < landH(e.pos.x, e.pos.z) - 7) {   // down a gorge
             if (isBoss(e.type)) { e.air = true; e.vy = 19; }   // it would take more than that
             else if (rivalFromGorge(e)) continue;
             else { e.armor = 0; e.hitT = 0; e.hp = 0; const bool near_ = len(e.pos - P.pos) < 120; if (killEnemy(e, V(0, 1, 0), false, 9, 0.7f) && near_ && !g_attract) event("INTO THE GORGE", 150, C_CYAN); continue; } }
         if (e.type == E_RIVAL) { rivalStep(e, dt); continue; }
+        if (isFoe(e.type)) { e.sndT -= dt; foeStep(e, dt); continue; }
         if (e.type == E_GROOM) { const Site& s = siteAt(e.pos.z + 30); if (s.kind == H_BRIDGE) e.lat = clampf(e.lat, -1.5f, 1.5f); }   // (it knows where the bridges are)
         const bool rare = isRare(e.type); if (rare) { rareNoise(e, dt); if (e.type == E_HELI) { heliStep(e, dt, war, pf, pr); continue; } if (e.type == E_GROOM) { groomStep(e, dt, war); continue; } }
         bool boss = isBoss(e.type), planted = e.type == E_BLOCKER || e.type == E_SNIPER; float sc = enScale(e.type);
@@ -998,7 +1003,7 @@ static void updateEnemies(float dt) {
             if (fabsf(lt) < 2.8f) want = want + vr * ((lt > 0 ? -1.0f : 1.0f) * (look + 1 - ah) * (2.0f + len(vh) * 0.08f));
         });
         if (killed) { sfxAt(S_TREE, e.pos + V(0, 1, 0), 0.9f, 15); if (killEnemy(e, vd, false, 2, 0.6f)) { if (!g_attract && len(e.pos - P.pos) < 90) event("TIMBER!", 60, C_GREEN); continue; } }
-        for (auto& o : EN) if (&o != &e && o.alive) { vec3 d = flatv(e.pos - o.pos); float l = len(d); if (l < 4 && l > 1e-3f) want = want + d * ((4 - l) * 2.5f / l); }
+        for (auto& o : EN) if (&o != &e && o.alive && !offGround(o.type)) { vec3 d = flatv(e.pos - o.pos); float l = len(d); if (l < 4 && l > 1e-3f) want = want + d * ((4 - l) * 2.5f / l); }
         { vec3 d = flatv(e.pos - P.pos); float l = len(d); if (l < 4.5f && l > 1e-3f) want = want + d * ((4.5f - l) * 3.0f / l); }
         float wl = len(want); float cap = e.mode == 2 ? pspeed + T_RAMSPD + 4 : planted ? 30.0f : tmin(maxS, pspeed + T_ENCATCH + (boss ? 10 : 0)); if (wl > cap) want = want * (cap / wl);
         vec3 dv = want - vh; float dl = len(dv), acc = T_ENACC * dt * (e.mode == 2 ? 2.6f : boss ? 1.6f : 1.0f); if (dl > acc) dv = dv * (acc / dl);
@@ -1096,6 +1101,7 @@ static void updateEnemies(float dt) {
             }
         }
     }
+    foeCalls(); updateProps(dt);
     // the king's guard: armoured rammers, called in beside him
     while (g_guardQ > 0) {
         g_guardQ--; spawnEnemy(E_RAMMER); Enemy& gd = EN.back(); gd.elite = true; gd.armor = 1;
@@ -1121,13 +1127,13 @@ static void updateEnemies(float dt) {
         if (w.r > w.maxR) { WAVES[i] = WAVES.back(); WAVES.pop_back(); } else i++;
     }
     // the ones that fell behind or wandered off go home (bosses only if you really lose them)
-    for (auto& e : EN) if (e.alive && !inContest(e)) { vec3 d = e.pos - P.pos; float lim = isBoss(e.type) ? 500.0f : 140.0f; if (dot(flatv(d), pf) < -lim || len(d) > lim + (e.type == E_HELI ? 220.0f : 100.0f)) { e.alive = false; if (isRare(e.type) && !g_attract) LOG("rare gone: %s after %.0f s, %.0f m away (%.0f %.0f %.0f), hp %.0f", rareName(e.type), e.anim, len(d), d.x, d.y, d.z, e.hp); } }
+    for (auto& e : EN) if (e.alive && !inContest(e)) { vec3 d = e.pos - P.pos; float lim = isBoss(e.type) ? 500.0f : isFoe(e.type) ? 90.0f : 140.0f; if (dot(flatv(d), pf) < -lim || len(d) > lim + (e.type == E_HELI ? 220.0f : isFoe(e.type) ? 190.0f : 100.0f)) { e.alive = false; if (isRare(e.type) && !g_attract) LOG("rare gone: %s after %.0f s, %.0f m away (%.0f %.0f %.0f), hp %.0f", rareName(e.type), e.anim, len(d), d.x, d.y, d.z, e.hp); } }
     EN.erase(std::remove_if(EN.begin(), EN.end(), [](const Enemy& e) { return !e.alive; }), EN.end());
     // more of them the further down you get
-    rareSpawns(dt, bossUp); rivalsUpdate(dt, bossUp);
+    rareSpawns(dt, bossUp); rivalsUpdate(dt, bossUp); foeSpawns(dt, bossUp);
     // Only the ones close enough to matter count, and the emptier it is round you the sooner the next ones come: somebody who shoots fast
     // meets more of them instead of clearing the mountain. While a boss is up, part of the crowd stays out of it
-    int alive = 0, all = 0; for (auto& e : EN) if (!isRare(e.type) && e.type != E_RIVAL && !isBoss(e.type)) { all++; alive += len(e.pos - P.pos) < 100; }
+    int alive = 0, all = 0; for (auto& e : EN) if (crowds(e.type)) { all++; alive += len(e.pos - P.pos) < 100; }
     bossUp = false; for (auto& e : EN) if (isBoss(e.type)) bossUp = true;
     const float crowd = (T_ENBASE + mins * T_ENPERMIN) * DF.count * (bossUp ? T_ENBOSS : 1.0f); const int maxEn = tmin((int)T_ENMAX, (int)(crowd + 0.5f));
     if (g_attract) { alive = all; }
@@ -1145,9 +1151,10 @@ static void updateBalls(float dt) {
         Ball& b = BALLS[i]; bool dead = false; b.v.y -= BALLG * dt; vec3 old = b.p; b.p = b.p + b.v * dt; b.life -= dt;
         // swept hit against the player (a capsule from knees to head)
         vec3 seg = b.p - old; float sl = dot(seg, seg); float t = sl > 1e-6f ? clampf(dot(pc - old, seg) / sl, 0, 1) : 0; vec3 cp = old + seg * t; vec3 dd = cp - pc; dd.y *= 0.6f;
-        if (!P.dead && len(dd) < 0.85f + b.rad) { snowPuff(cp, P.vel * 0.8f, 18, 3, 0.25f); hurtPlayer(b.dmg, "COMBO SPLATTED"); stumble(b.kind == 2 ? 1.0f : b.kind == 1 ? 0.5f : 0.3f, b.v - P.vel); dead = true; }
+        if (!P.dead && len(dd) < 0.85f + b.rad) { snowPuff(cp, P.vel * 0.8f, 18, 3, 0.25f); hurtPlayer(b.dmg, "COMBO SPLATTED"); stumble(b.kind == 2 ? 1.0f : b.kind == 1 ? 0.5f : 0.3f, b.v - P.vel); dead = true; if (b.kind >= 4) sfxAt(b.kind == 4 ? S_ICE : S_CHOP, cp, 0.8f, 10, 1.3f); }
         if (!dead && !b.whiz && len(b.p - pc) < 4.5f && dot(b.v - P.vel, pc - b.p) < 0) { b.whiz = true; sfxAt(S_WHIZ, b.p, 0.5f, 4); }
-        if (!dead && b.p.y < meshH(b.p.x, b.p.z) + b.rad * 0.5f) { snowPuff(b.p, V(0, 1, 0), b.kind == 2 ? 40 : 6, b.kind == 2 ? 5.0f : 2.0f); if (len(b.p - pc) < 40) sfxAt(S_SNOWHIT, b.p, 0.35f, 6, 1.3f); dead = true; }
+        if (b.kind == 5 && rnd() < 0.5f) part(b.p, b.v * 0.6f, rnd(0.2f, 0.4f), rnd(0.1f, 0.2f), V(1.6f, rnd(0.5f, 0.9f), 0.15f), 5);
+        if (!dead && b.p.y < meshH(b.p.x, b.p.z) + b.rad * 0.5f) { if (b.kind == 5) coalAt(b.p); snowPuff(b.p, V(0, 1, 0), b.kind == 2 ? 40 : 6, b.kind == 2 ? 5.0f : 2.0f); if (len(b.p - pc) < 40) sfxAt(S_SNOWHIT, b.p, 0.35f, 6, 1.3f); dead = true; }
         if (!dead && caveSolid(b.p)) { snowPuff(old, V(0, -1, 0), b.kind == 2 ? 30 : 6, 2.0f); dead = true; }
         if (!dead) forTrees(b.p.x, b.p.z, 2, [&](const Tree& tr) { if (dead) return; float dx = b.p.x - tr.x, dz = b.p.z - tr.z; if (dx * dx + dz * dz < tr.r * tr.r && b.p.y < tr.y + tr.h) { dead = true; snowPuff(b.p, V(0, 0, 0), 8, 2); } });
         if (b.life <= 0) dead = true;
@@ -1235,6 +1242,7 @@ static void fireRifle(vec3 eye, vec3 dir, vec3 muzzle) {
     { int k = (int)floorf(eye.z / SMC); for (int kk = k - 2; kk <= k + 6; kk++) { Snowman m; if (!snowmanAt(kk, m) || g_deadSnowmen.count(m.id)) continue; float t = raySphere(eye, dir, V(m.x, m.y + 0.9f, m.z), 0.75f);
         if (t >= 0 && t < block) { g_deadSnowmen.insert(m.id); snowPuff(V(m.x, m.y + 1, m.z), dir * 6, 60, 5, 0.4f); for (int i = 0; i < 3; i++) part(V(m.x, m.y + 1.4f, m.z), dir * 5 + rndSphere() * 4 + V(0, 4, 0), 3, 0.1f, V(1, 0.45f, 0.05f), 4); sfxAt(S_PUFF, V(m.x, m.y, m.z), 0.8f, 20); if (!g_attract) event("SNOWMAN", 40, C_WHITE); sniped = true; } } }
     if (caveShot(eye, dir, hits.empty() ? block : tmin(block, hits[0].t))) sniped = true;   // down comes an icicle
+    if (propShot(eye, dir, hits.empty() ? block : tmin(block, hits[0].t))) sniped = true;   // presents, stones, flags
     int n = (int)hits.size(), nBoss = 0, cr0 = g_cracks; const bool flipping = flippingNow();
     for (int i = 0; i < n; i++) {
         Enemy& e = *hits[i].e; bool head = hits[i].head; float dist = hits[i].t; bool eAir = e.air;
@@ -1315,16 +1323,17 @@ static void fireMini(vec3 eye, vec3 dir0, vec3 muzzle) {
     std::sort(hits, hits + nh, [](const Hit& a, const Hit& b) { return a.t < b.t; }); if (T_MGPIERCE < 0.5f && nh > 1) nh = 1;
     float stop = nh > 0 && T_MGPIERCE < 0.5f ? hits[0].t : block;
     for (size_t i = 0; i < BALLS.size();) { float t = raySphere(eye, dir, BALLS[i].p, 0.55f); if (t >= 0 && t < stop) { snowPuff(BALLS[i].p, V(0, 0, 0), 20, 4, 0.3f); sfxAt(S_PUFF, BALLS[i].p, 0.6f, 15); BALLS[i] = BALLS.back(); BALLS.pop_back(); if (!g_attract) event("SNOWBALL SNIPED", 90, C_WHITE); } else i++; }
-    caveShot(eye, dir, nh ? tmin(stop, hits[0].t) : stop);
+    caveShot(eye, dir, nh ? tmin(stop, hits[0].t) : stop); propShot(eye, dir, nh ? tmin(stop, hits[0].t) : stop);
     vec3 end = eye + dir * stop;
     if (rnd() < 0.55f) { Tracer tr = { muzzle, end, 0.08f }; TRACERS.push_back(tr); }
     int kills = 0;
     for (int i = 0; i < nh; i++) {
-        Enemy& e = *hits[i].e; bool head = hits[i].head; vec3 hp = eye + dir * hits[i].t; e.hp -= head ? (isMach(e.type) ? 2 * T_AKBODY : T_AKHEAD) : T_AKBODY;
+        Enemy& e = *hits[i].e; bool head = hits[i].head; vec3 hp = eye + dir * hits[i].t; const float bite = head ? (isMetal(e.type) || foeIs(e.type, FB_TOUGH | FB_BOSS) ? 2 * T_AKBODY : T_AKHEAD) : T_AKBODY;
+        if (isFoe(e.type)) { const float g = foeGuard(e, dir, 8); if (g <= 0) { foeBlock(e, dir, 8); continue; } if (tough(e.type)) foeHurt(e, bite * g, dir, 8); else e.hp -= bite; } else e.hp -= bite;
         if (e.hp <= 0) { bool air = e.air; if (!killEnemy(e, dir, head, 8, head ? 1.2f : 0.95f)) continue; kills++; killFx(1, head); killScore(head ? "HEADSHOT" : "SHREDDED", head ? 200 : 90, head, hits[i].t, head ? C_GOLD : C_RED, air); g_lastKillDist = hits[i].t;
             P.mgBurstKills++; if (P.mgBurstKills == 4) special("SHREDDER", 600, 1, C_PINK); else if (P.mgBurstKills == 8) special("MEAT GRINDER", 1500, 2, C_PINK); }
         else {
-            if (isMach(e.type)) { e.flinch = 0.6f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_CHOP, hp, 0.4f, 20, rnd(1.7f, 2.2f)); for (int k = 0; k < 4; k++) part(hp, e.vel * 0.9f - dir * rnd(2, 6) + rndSphere() * 5, rnd(0.12f, 0.3f), 0.035f, V(1.0f, 0.85f, 0.4f), 3); continue; }   // sparks, not blood
+            if (isMetal(e.type) || foeIs(e.type, FB_DRY)) { e.flinch = 0.6f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_CHOP, hp, 0.4f, 20, rnd(1.7f, 2.2f)); for (int k = 0; k < 4; k++) part(hp, e.vel * 0.9f - dir * rnd(2, 6) + rndSphere() * 5, rnd(0.12f, 0.3f), 0.035f, V(1.0f, 0.85f, 0.4f), 3); continue; }   // sparks, not blood
             e.flinch = 1; e.vel = e.vel + flatv(dir) * 2.0f; g_hitmark = tmax(g_hitmark, 0.12f); sfxAt(S_FLESH, hp, 0.6f, 20, rnd(0.9f, 1.15f));
             for (int k = 0, m = fxN(14, T_BLOOD); k < m; k++) part(hp, e.vel * 0.8f + dir * rnd(2, 6) + rndSphere() * 2.5f, rnd(0.5f, 1.2f), rnd(0.04f, 0.09f), bloodCol(), 0);
         }
@@ -1357,11 +1366,11 @@ static void boomFx(vec3 at, float X) {   // the bang itself, X times the size of
 }
 static void explode(vec3 at, Enemy* direct) {
     if (iceAt(at.x, at.z) && at.y < groundH(at.x, at.z) + 2) { Hole h = { at.x, at.z, 3.6f, 0.02f, 0 }; HOLES.push_back(h); }   // a hole in the lake
-    caveBoom(at, 15); const float bang = 1 + 0.3f * g_perk[PK_BANG]; boomFx(at, T_EXPLFX * bang); const float KR = T_RPGRAD * bang;   // the kill radius
+    caveBoom(at, 15); propBoom(at, 6); const float bang = 1 + 0.3f * g_perk[PK_BANG]; boomFx(at, T_EXPLFX * bang); const float KR = T_RPGRAD * bang;   // the kill radius
     int n = 0, cr0 = g_cracks; bool any = false;
     for (auto& e : EN) {
-        if (!e.alive) continue; vec3 d = e.pos + V(0, 1, 0) - at; float l = len(d);
-        if (l < KR * enScale(e.type) || &e == direct) { bool eAir = e.air; any = true; if (!killEnemy(e, norm(d + V(0, 2, 0)), false, 3, (&e == direct ? 2.3f : 1.4f + (KR - tmin(l, KR)) * 0.9f / KR))) { if (tough(e.type)) ignite(e); continue; } n++;
+        if (!e.alive) continue; vec3 d = e.pos + V(0, 1, 0) - at; float l = len(d); e.part = 0;
+        if (l < KR * tmin(2.6f, enScale(e.type)) || &e == direct) { bool eAir = e.air; any = true; if (!killEnemy(e, norm(d + V(0, 2, 0)), false, 3, (&e == direct ? 2.3f : 1.4f + (KR - tmin(l, KR)) * 0.9f / KR))) { if (tough(e.type)) ignite(e); continue; } n++;
             if (!g_attract) {
                 bool meAir = !P.ground && P.airT > 0.15f;
                 if (&e == direct && eAir) special(meAir ? "SKY TO SKY AIRSHOT" : "AIRSHOT", meAir ? 1600 : 1000, meAir ? 3 : 2, C_CYAN);   // a rocket into a flying man
@@ -1395,7 +1404,9 @@ static void updateRockets(float dt) {
         if (r.age > 0.12f) { if (rnd() < 0.9f * T_SMOKE) part(old + r.off * expf(-r.age * 7), r.v * 0.05f + rndSphere() * 0.6f, rnd(0.6f, 1.2f), rnd(0.1f, 0.18f), V(0.85f, 0.85f, 0.87f), 6); part(old + r.off * expf(-r.age * 7), r.v * 0.2f, 0.06f, 0.12f, V(1.7f, 1.0f, 0.4f), 5); }
         const bool rock = caveSolid(r.p); if (rock) r.p = old; bool boom = rock || r.life <= 0 || r.p.y < groundH(r.p.x, r.p.z); Enemy* direct = 0;
         if (!boom) forTrees(r.p.x, r.p.z, 2, [&](const Tree& t) { float dx = r.p.x - t.x, dz = r.p.z - t.z; if (dx * dx + dz * dz < (t.r + 0.15f) * (t.r + 0.15f) && r.p.y < t.y + t.h * 0.85f) boom = true; });
-        if (!boom) for (auto& e : EN) { if (!e.alive) continue; float sc = enScale(e.type); vec3 c = e.pos + V(0, 1.0f * sc, 0);
+        if (!boom) for (auto& e : EN) { if (!e.alive) continue;
+            if (isFoe(e.type) && ownBody(e.type)) { if (len(e.pos - r.p) > foeReach(e.type) + 8) continue; Sph s[MAXSPH]; const int n = rareShapes(e, s); const vec3 seg = r.p - old; const float sl = dot(seg, seg); for (int i = 0; i < n && !boom; i++) { const float t = sl > 1e-6f ? clampf(dot(s[i].p - old, seg) / sl, 0, 1) : 0; if (len(old + seg * t - s[i].p) < s[i].r + 0.6f) { boom = true; direct = &e; r.p = old + seg * t; } } if (boom) break; continue; }   // (their own shape: a wing, a leg, a canopy)
+            float sc = enScale(e.type); vec3 c = e.pos + V(0, 1.0f * sc, 0);
             vec3 seg = r.p - old; float sl = dot(seg, seg); float t = sl > 1e-6f ? clampf(dot(c - old, seg) / sl, 0, 1) : 0; float md = len(old + seg * t - c); if (md < T_RPGFUSE * sc) { boom = true; if (md < 1.8f * sc || e.air) direct = &e; /* the fuse goes off ~2 m out, so "direct" is whoever set it off up close (or anyone flying) */ r.p = old + seg * t; break; } }   // proximity fuse
         if (boom) { vec3 at = r.p; if (at.y < groundH(at.x, at.z)) at.y = groundH(at.x, at.z) + 0.3f; ROCKETS[i] = ROCKETS.back(); ROCKETS.pop_back(); explode(at, direct); }
         else i++;
@@ -1481,6 +1492,7 @@ static void sawTick(vec3 eye, vec3 dir, vec3 camR, bool held, float dt) {
 }
 static void selectWeapon(int w) {
     if (w < 0 || w >= W_COUNT || w == P.weapon || P.dead) return;
+    if (w == g_stolen) { if (POPS.empty() || strcmp(POPS[0].s, "THE THIEF HAS IT")) { popup("THE THIEF HAS IT", C_FOE, 1); g_au.ui(S_DRY, 0.4f); } return; }
     if (!weaponOpen(w)) { char b[48]; snprintf(b, sizeof b, "%s: LEVEL %d", WD[w].name, unlockLvl(U_GUN, w)); if (POPS.empty() || strcmp(POPS[0].s, b)) { popup(b, V(0.7f, 0.78f, 0.86f), 1); g_au.ui(S_DRY, 0.4f); } return; }
     P.lastWeapon = P.weapon; P.weapon = w; P.switchT = 0.22f; P.reloadT = 0; P.boltT = 0; P.swingT = 0; P.zoom = 0; P.bloom = 0;
     g_au.ui(S_SWITCH, 0.45f, 0.9f + w * 0.05f);
@@ -1489,14 +1501,14 @@ static void selectWeapon(int w) {
 static void weaponStep(const Cam& c, bool& pendFire, bool held, float dt) {
     syncWeapons(); int w = P.weapon; bool scoped = P.zoom > 0.6f;
     vec3 muzzle = gunWorld(c, g_muz);    if (w == W_RIFLE && scoped) muzzle = c.eye - c.u * 0.05f + c.f * 0.5f;
-    bool live = !P.dead && g_state != ST_OVER && P.switchT <= 0 && P.reloadT <= 0;
+    bool live = !P.dead && g_state != ST_OVER && P.switchT <= 0 && P.reloadT <= 0 && g_gunIce <= 0;   // (frozen solid: a frost wisp got to it)
     sawTick(c.eye, c.f, c.r, (held || pendFire) && live, dt);
     // the minigun's barrels spin up while the trigger is down and wind down after
     { bool spinUp = w == W_MINI && held && live && P.mag[W_MINI] > 0;
       if (spinUp) P.mgSpin = T_MGSPIN <= 0.001f ? 1.0f : tmin(1.0f, P.mgSpin + dt / T_MGSPIN); else P.mgSpin = tmax(0.0f, P.mgSpin - dt / 0.7f);
       P.mgBarrel += P.mgSpin * dt * 45; if (!held || w != W_MINI) P.mgBurstKills = 0;
       if (w == W_MINI && P.mgSpin > 0.03f) { P.mgSnd -= dt; if (P.mgSnd <= 0) { P.mgSnd = 0.085f; g_au.ui(S_SPIN, 0.12f + 0.16f * P.mgSpin, 0.45f + 0.75f * P.mgSpin); } } }
-    if (!live) { if (P.reloadT > 0 || P.dead) pendFire = false; return; }
+    if (!live) { if (P.reloadT > 0 || P.dead || g_gunIce > 0) pendFire = false; return; }
     bool autoW = w == W_MINI || w == W_FLAME;
     bool want = autoW ? (held || pendFire) : pendFire;
     // out of everything for this one: a dry click, a nudge, and the rifle comes back up
@@ -1532,7 +1544,7 @@ static void takePerk(int k) {
     g_au.ui(S_SPECIAL, 0.6f, 1.25f); LOG("perk %s (%d)", PERKS[k].name, g_perk[k]);
 }
 static void resetRun(bool attract) {
-    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals();
+    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals(); resetFoes();
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false; goalsBegin(!attract && !g_runTuned);
     if (g_daily && !attract) dailyRoll();
     g_seed = attract ? 7 : g_daily ? (hash2(g_dailyDate, 31, 0x5eedu) | 1u) : (u32)(GetTickCount() * 2654435761u) | 1u;

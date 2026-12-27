@@ -33,7 +33,7 @@ static void trainStep(float dt) {
     if (TRN.x > -t.hw && TRN.x < t.hw + 5 && rnd() < 0.5f) part(eng + V(TRN.dir * 1.5f, 2.6f, 0), V(TRN.dir * TRN.v * 0.3f, 4, 0) + rndSphere(), rnd(1.0f, 2.0f), rnd(0.4f, 0.8f), V(0.22f, 0.21f, 0.21f), 6);
     if (TRN.x - L > t.hw + 12 && P.pos.z < t.z - 25) { const float q = (t.z - P.pos.z) / vz; if (q > 5) { startTrain(t, q + rnd(-2.0f, 1.5f)); TRN.k = t.k; } }   // you dawdled: there's another one coming
     // whoever is in the way
-    for (auto& e : EN) { if (!e.alive || e.type == E_HELI || fabsf(e.pos.z - t.z) > TRAINHW + 0.5f * enScale(e.type)) continue; const Car* c = carAt(t, e.pos.x, 0.5f); if (!c || e.pos.y > t.ya + c->top) continue;
+    for (auto& e : EN) { if (!e.alive || offGround(e.type) || fabsf(e.pos.z - t.z) > TRAINHW + 0.5f * enScale(e.type)) continue; const Car* c = carAt(t, e.pos.x, 0.5f); if (!c || e.pos.y > t.ya + c->top) continue;
         const bool near_ = len(e.pos - P.pos) < 120; if (inContest(e)) { e.pos.z = t.z + TRAINHW + 1.2f; e.pos.y = tmax(e.pos.y, groundH(e.pos.x, e.pos.z)) + 0.3f; e.vel = V(TRN.dir * 9, 0, 9); e.air = true; e.vy = 8; e.flipV = 7; e.spinV = 5; e.fallT = 2.2f; e.bail = false; e.nFlip = e.nSpin = 0; g_rivBails++; snowPuff(e.pos, e.vel, 30, 5, 0.3f); sfxAt(S_CRASH, e.pos, 0.9f, 18); if (near_ && !g_attract) { char b[64]; snprintf(b, sizeof b, "%s MET THE TRAIN", RIVALD[e.who].name); popup(b, C_RIVAL); } continue; }
         if (isBoss(e.type)) { if (e.hitT <= 0) { e.hitT = 1; e.hp -= 25; e.flinch = 1; if (e.hp <= 0) killEnemy(e, V(TRN.dir, 0.4f, 0), false, 9, 1.6f); } } else if (killEnemy(e, V(TRN.dir, 0.4f, 0), false, 9, 1.6f) && near_) event("HIT BY THE TRAIN", 200, V(1.0f, 0.7f, 0.3f)); }
     for (size_t i = 0; i < ROCKETS.size(); i++) { Rocket& r = ROCKETS[i]; if (fabsf(r.p.z - t.z) < TRAINHW + 0.6f && carAt(t, r.p.x, 0) && r.p.y < t.ya + 4) r.life = 0; }
@@ -75,7 +75,7 @@ static void iceStep(float dt) {
     g_iceCd -= dt; g_iceT += dt; const Site& s = siteAt(P.pos.z);
     for (size_t i = 0; i < HOLES.size();) { Hole& h = HOLES[i]; const bool was = h.t >= 0; h.t -= dt; if (was && h.t < 0) { iceHoleFx(h.x, h.z, h.r); sfxAt(S_ICE, V(h.x, groundH(h.x, h.z), h.z), 0.6f, 16, rnd(0.6f, 0.8f)); } if (h.z < P.pos.z - 260) HOLES.erase(HOLES.begin() + i); else i++; }
     if (s.kind != H_LAKE) return;
-    for (auto& e : EN) if (e.alive && !e.air && !isBoss(e.type) && e.type != E_GROOM && iceAt(e.pos.x, e.pos.z) && holeAt(e.pos.x, e.pos.z)) { if (e.type == E_RIVAL) { if (e.fallT <= 0) { iceHoleFx(e.pos.x, e.pos.z, 1.5f); e.fallT = 1.6f; g_rivBails++; if (!g_attract && len(e.pos - P.pos) < 110) { char b[64]; snprintf(b, sizeof b, "%s FOUND THE THIN ICE", RIVALD[e.who].name); popup(b, C_RIVAL); } } continue; }
+    for (auto& e : EN) if (e.alive && !e.air && !isBoss(e.type) && !offGround(e.type) && e.type != E_GROOM && e.type != F_SKATER && e.type != F_FISHER && iceAt(e.pos.x, e.pos.z) && holeAt(e.pos.x, e.pos.z)) { if (e.type == E_RIVAL) { if (e.fallT <= 0) { iceHoleFx(e.pos.x, e.pos.z, 1.5f); e.fallT = 1.6f; g_rivBails++; if (!g_attract && len(e.pos - P.pos) < 110) { char b[64]; snprintf(b, sizeof b, "%s FOUND THE THIN ICE", RIVALD[e.who].name); popup(b, C_RIVAL); } } continue; }
         iceHoleFx(e.pos.x, e.pos.z, 1.5f); if (killEnemy(e, V(0, 1, 0), false, 9, 0.6f) && len(e.pos - P.pos) < 110) event("THROUGH THE ICE", 180, C_CYAN); }
     if (!iceAt(P.pos.x, P.pos.z) || !P.ground || P.dead) return;
     // it gives a moment after you've crossed it: keep moving and it's always behind you

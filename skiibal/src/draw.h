@@ -410,6 +410,8 @@ static void drawDecal(const Decal& d) {
 }
 
 #include "models_rare.h"   // snowmobile, helicopter, piste basher, leopard, wolves
+#include "models_foe.h"    // the big cast: what the ones on skis wear and carry
+#include "models_foe2.h"   // and the ones that aren't people, their bosses, and what they leave lying about
 #include "drawevents.h"    // avalanche, fire, meteors, boulders, wrecks
 #include "drawcave.h"      // ice caves
 #include "drawlava.h"      // pits and streams of it
@@ -483,10 +485,11 @@ static void drawWorld(const Cam& cam, float time, float dt) {
         }
         if (kind == 2) for (int s = -1; s <= 1; s += 2) { vec3 a = V(at.x - 0.7f, 0, at.z - 0.7f * s), b = V(at.x + 0.7f, 0, at.z + 0.7f * s); a.y = meshH(a.x, a.z) + 0.1f; b.y = meshH(b.x, b.z) + 0.1f; beam(a, b, 0.07f, col); }   // and an X
     } }
-    for (auto& e : EN) { float d; if (!visible(e.pos.x, e.pos.z, isMach(e.type) ? 8.0f : 3.0f, d)) { if (e.type != E_HELI || d > 260) continue; } if (e.type == E_RIVAL) drawRival(e); else drawEnemy(e); shadowBlob(e.pos.x, e.pos.z, e.type == E_SLED ? 1.2f : e.type == E_HELI ? 2.6f : e.type == E_GROOM ? 2.6f : isBeast(e.type) ? 0.7f : 0.55f, clampf(1 - (e.pos.y - meshH(e.pos.x, e.pos.z)) * 0.08f, 0.2f, 0.7f)); }
+    for (auto& e : EN) { float d; const bool foe = isFoe(e.type); if (!visible(e.pos.x, e.pos.z, isMach(e.type) ? 8.0f : foe && ownBody(e.type) ? foeReach(e.type) + 4 : 3.0f, d)) { if (!offGround(e.type) || d > 260 || (cull && ((e.pos.x - eye.x) * fh.x + (e.pos.z - eye.z) * fh.z) < -12)) continue; } if (e.type == E_RIVAL) drawRival(e); else drawEnemy(e); const float fs = foe ? foeShadow(e) : 1; if (fs > 0) shadowBlob(e.pos.x, e.pos.z, foe ? fs : e.type == E_SLED ? 1.2f : e.type == E_HELI ? 2.6f : e.type == E_GROOM ? 2.6f : isBeast(e.type) ? 0.7f : 0.55f, clampf(1 - (e.pos.y - meshH(e.pos.x, e.pos.z)) * 0.08f, 0.2f, 0.7f)); }
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();
-    for (auto& b : BALLS) sphere(b.p, 0.17f + b.rad, b.kind == 1 ? V(0.55f, 0.85f, 1.4f) : b.kind == 2 ? V(0.9f, 0.92f, 0.96f) : V(0.98f, 0.99f, 1.0f), b.kind == 2 ? 7 : 5);
+    for (auto& p : PROPS) { float d; if (visible(p.p.x, p.p.z, p.kind == PR_WALL || p.kind == PR_GATE ? 11.0f : 4.0f, d)) drawProp(p, time); }
+    for (size_t i = 0; i < BALLS.size(); i++) drawBall(BALLS[i], (int)i, time);
     for (auto& r : ROCKETS) if (const vec3 rp = r.p + r.off * expf(-r.age * 7); len(rp - eye) > 2) { vec3 d = norm(r.v); beam(rp - d * 0.55f, rp, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(rp, rp + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); const vec3 tl = rp - d * 0.56f; const float fl = 1 + 0.25f * sinf(time * 90), gw = tmin(1.0f, len(rp - eye) / 7);   // the motor: a hot root, a ragged tongue behind it, small till it's clear of your face
         disc(tl - d * 0.03f, 0.085f * fl * gw, V(1.9f, 1.6f, 0.9f), cam.r, cam.u); for (int i = 0; i < 5; i++) { const float an = i * 1.2566f + time * 31; const vec3 o = (cam.r * cosf(an) + cam.u * sinf(an)) * (0.20f * gw), sd = norm(cross(d, tl - eye) + cam.r * 1e-4f) * (0.055f * gw); flatTri(tl - sd, tl + sd, tl - d * (0.55f * fl) + o, i & 1 ? V(1.8f, 1.2f, 0.4f) : V(1.7f, 0.65f, 0.15f)); } }
     for (auto& g : GIBS) { float d; if (visible(g.p.x, g.p.z, 2, d)) drawGib(g); }

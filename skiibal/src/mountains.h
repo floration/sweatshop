@@ -1,4 +1,4 @@
-// mountains.h - the six mountains you can pick, and the big things built into them: gorges with a rotten bridge over, frozen
+// mountains.h - the seven mountains you can pick, and the big things built into them: gorges with a rotten bridge over, frozen
 // lakes and railway crossings. The run is cut into 300 m slots; a slot is either ordinary or has exactly one of these in the
 // middle of it. Included by world.h, which asks this file how the ground is bent to make room for them.
 #pragma once
@@ -13,17 +13,19 @@ struct Mtn {
     vec3 snow, fir, rock;
 };
 // (zones: 1 woods, 2 rockfield, 3 rollers, 4 village)
-static const int NMTN = 6;
+static const int NMTN = 7;
 static const Mtn MTNS[NMTN] = {
     { "WHITEPINE", "the home mountain. a bit of everything, all the way down.", "every kind of stretch, now and then a gorge, a lake or a railway", 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, { 1, 2, 3, 4 }, 1, { 0, 0.07f, 0.07f, 0.07f, 0.10f }, 1, 1, 0, V(1, 1, 1), V(1, 1, 1), V(1, 1, 1) },
     { "BROKENBACK", "red rock, tight walls, and gorges with rotten bridges.", "keep your speed up on the planks. they fall in behind you", 1.08f, 0.85f, 1.15f, 1.7f, 0.55f, 0.95f, 1, 1.1f, 1.15f, 0.7f, 0.8f, 2, { 2, 3, 2, 3 }, 0.25f, { 0, 0.50f, 0, 0, 0.07f }, 4, 1, 16.4f, V(1.0f, 0.965f, 0.93f), V(1.05f, 0.98f, 0.70f), V(1.75f, 0.92f, 0.62f) },
     { "GLASSWATER", "wide, open and gentle, with frozen lakes.", "the ice has no grip, and it breaks up behind you", 0.90f, 1.25f, 0.8f, 0.6f, 0.75f, 1.35f, 0.9f, 1, 0.8f, 1.2f, 1, 1, { 1, 1, 1, 1 }, 0.25f, { 0, 0, 0.45f, 0, 0.18f }, 3, 1, 7.0f, V(0.93f, 0.98f, 1.04f), V(0.80f, 0.98f, 1.12f), V(0.85f, 1.0f, 1.2f) },
     { "IRON PASS", "villages, larch woods and a working railway.", "bells mean a train. beat it, jump it or brake", 0.97f, 1, 1, 1, 0.95f, 1, 1, 1, 1, 1, 1.4f, 2, { 4, 1, 4, 1 }, 0.25f, { 0, 0, 0, 0.55f, 0.06f }, 2, 1, 10.0f, V(1.0f, 0.99f, 0.96f), V(1.75f, 1.02f, 0.42f), V(1.05f, 0.98f, 0.9f) },
     { "THE WIDOWMAKER", "steep, dark, and always about to come down on you.", "avalanches, with every other hazard in the way of them", 1.20f, 1.05f, 1.2f, 1.25f, 0.8f, 1.05f, 1.2f, 1.2f, 1.15f, 0.6f, 0.8f, 3, { 3, 2, 1, 3 }, 0.15f, { 0, 0.13f, 0.11f, 0.13f, 0.11f }, 0, 0.5f, 18.6f, V(0.95f, 0.96f, 1.0f), V(0.62f, 0.72f, 0.72f), V(0.62f, 0.62f, 0.70f) },
-    { "HOLLOW GLACIER", "one ice cave that never ends. you don't come back out.", "halls, pipes, frozen rivers. they drop from the roof", 0.95f, 0.9f, 1, 1, 0.8f, 1, 1, 0.75f, 0.7f, 1, 1.2f, 2, { 3, 2, 3, 2 }, 0.25f, { 0, 0, 0, 0, 0 }, 4, 1, 12.0f, V(0.95f, 0.98f, 1.03f), V(0.80f, 0.95f, 1.10f), V(0.75f, 0.90f, 1.10f) } };
+    { "HOLLOW GLACIER", "one ice cave that never ends. you don't come back out.", "halls, pipes, frozen rivers. they drop from the roof", 0.95f, 0.9f, 1, 1, 0.8f, 1, 1, 0.75f, 0.7f, 1, 1.2f, 2, { 3, 2, 3, 2 }, 0.25f, { 0, 0, 0, 0, 0 }, 4, 1, 12.0f, V(0.95f, 0.98f, 1.03f), V(0.80f, 0.95f, 1.10f), V(0.75f, 0.90f, 1.10f) },
+    { "SLEIGHBELL", "it's christmas here all year. nobody is happy about it.", "elves, reindeer, gingerbread. then santa. then krampus", 1.02f, 1.05f, 1.05f, 1, 1.15f, 1.05f, 1.1f, 1, 1, 1, 1.2f, 2, { 4, 1, 3, 4 }, 0.25f, { 0, 0.05f, 0.14f, 0.10f, 0.08f }, 3, 1.1f, 16.9f, V(1, 1, 1), V(0.80f, 1.12f, 0.85f), V(1, 1, 1) } };
 static int g_mtn = 0;
 #define MT MTNS[g_mtn]
 #define HOLLOW (g_mtn == 5)
+#define XMAS (g_mtn == 6)
 // in the hollow glacier every slot is a stretch of the same cave, and each stretch is one of these
 enum { CH_HALL, CH_RIVER, CH_PIPE, CH_CATH };
 static const char* CH_NAMES[4] = { "THE BLUE HALL", "THE FROZEN RIVER", "THE PIPE", "THE CATHEDRAL" };

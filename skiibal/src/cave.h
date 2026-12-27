@@ -65,7 +65,7 @@ static void caveStep(float dt) {
     for (size_t i = 0; i < ICICLES.size();) {
         Icicle& c = ICICLES[i]; if (c.shake > 0) { c.shake -= dt; if (rnd() < 0.3f) part(c.p + rndSphere() * 0.3f, V(0, -2, 0), 0.7f, rnd(0.03f, 0.06f), V(0.75f, 0.92f, 1.0f), 4); i++; continue; }
         c.v.y -= GRAV * dt; c.p = c.p + c.v * dt; const vec3 tip = c.p - V(0, c.len, 0); bool gone = false; const Icicle k = c;
-        for (auto& e : EN) { if (!e.alive || gone || e.type == E_HELI) continue; const float sc = enScale(e.type), dx = e.pos.x - tip.x, dz = e.pos.z - tip.z, rr = k.r + (isMach(e.type) ? 1.6f : 0.65f * sc); if (dx * dx + dz * dz > rr * rr || tip.y > e.pos.y + 1.8f * sc || k.p.y < e.pos.y) continue;
+        for (auto& e : EN) { if (!e.alive || gone || offGround(e.type)) continue; const float sc = enScale(e.type), dx = e.pos.x - tip.x, dz = e.pos.z - tip.z, rr = k.r + (isMach(e.type) ? 1.6f : 0.65f * sc); if (dx * dx + dz * dz > rr * rr || tip.y > e.pos.y + 1.8f * sc || k.p.y < e.pos.y) continue;
             gone = true; if (e.type == E_RIVAL && !k.mine) { if (e.fallT <= 0) e.fallT = 1.5f; break; } g_icHits++; const bool near_ = len(e.pos - P.pos) < 120, boss = isBoss(e.type); if (k.mine) e.hitT = 0;
             if (boss) { e.hp -= k.mine ? 22.0f : 10.0f; e.flinch = 1; if (e.hp > 0) { if (k.mine && !g_attract) event("ICICLE TO THE HEAD", 200, C_CYAN); break; } }
             if (killEnemy(e, V(rnd(-.3f, .3f), 0.3f, 0.4f), true, 9, 1.4f) && near_ && !g_attract) { if (k.mine) event(s.lava ? "SPIKED" : "ICICLED", 450, C_CYAN, 2); else event("THE CAVE GOT ONE", 120, C_CYAN); } break; }

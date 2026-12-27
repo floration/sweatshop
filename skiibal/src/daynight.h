@@ -33,7 +33,7 @@ static void envBegin(float t) {
     bool day = g_dayP < 0.5f; float h = day ? g_dayP * 2 : g_dayP * 2 - 1, s = powf(sinf(PI * h), 1.4f);
     g_sunEl = day ? 46 * s : -28 * s; float az = day ? -15 - 332 * smooth(0, 1, h) : 13 - 28 * smooth(0, 1, h), shown = g_sunEl > 0 ? 90 * (sqrtf(0.1764f + 2.32f * g_sunEl / 90) - 0.42f) / 1.16f : g_sunEl * 1.8f;
     g_sunDir = dirOf(az, shown); float nh = day ? (h > 0.5f ? 0.0f : 1.0f) : h; g_moonDir = dirOf(-58 + 34 * nh, 15 + 24 * sinf(PI * nh));
-    g_night = 1 - smooth(-9, 0, g_sunEl); g_lamps = 1 - smooth(-3, 3, g_sunEl);
+    g_night = g_dark = 1 - smooth(-9, 0, g_sunEl);g_lamps = 1 - smooth(-3, 3, g_sunEl);
     // sunlight reddens by as much as UniverseBox says the air takes out of it
     float L = clampf((g_sunEl - LUT_SUN0) / LUT_SUNSTEP, 0, LUT_SUN - 1.001f); int l0 = (int)L; float lf = L - l0; vec3 T; { const float* a = g_lut.sunT[l0]; const float* b = g_lut.sunT[l0 + 1]; const float* r = g_lut.sunT[LUT_SUN - 8];
         auto ch = [&](int k) { return powf(clampf(lerpf(a[k], b[k], lf) / tmax(r[k], 1e-4f), 0, 1), 0.60f); }; T = V(ch(0), ch(1), ch(2)); }
@@ -48,7 +48,7 @@ static void envBegin(float t) {
     { const float dim = 1 - tmin(0.9f, 0.85f * g_storm + 0.45f * g_smokeK); g_keyCol = g_keyCol * dim; disc = disc * dim; amb = mix(amb, V(amb.y, amb.y, amb.y) * 1.12f, g_storm * 0.7f); }   // the sun doesn't get through a whiteout, and smoke dulls it
     auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; }; Env& e = g_env;
     put(e.sun, g_sunDir, g_sunEl); put(e.sunCol, disc, au); put(e.key, g_sun, g_storm); put(e.keyCol, g_keyCol, T_CLOUDS); put(e.amb, amb, g_night); put(e.moon, g_moonDir, moonK);
-    put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * tmax(g_lamps, 0.8f * g_caveK)); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
+    put(e.night, V(0.016f, 0.027f, 0.062f) * (g_night * (0.5f + 0.5f * T_NIGHTB)), 1 - smooth(-14, -6, g_sunEl)); put(e.aur, auL, T_HEADLAMP * 0.62f * tmax(g_lamps, 0.8f * g_caveK) * (g_lampOut > 0 ? (g_lampOut < 1 && fmodf(g_lampOut, 0.2f) < 0.1f ? 0.7f : 0.0f) : 1.0f)); e.misc[0] = t; e.misc[3] = g_rangeK; e.misc[1] = -g_dayP * 2 * PI;
     { const float f = g_volcK * (0.75f + 0.25f * sinf(t * 7.3f) * sinf(t * 3.1f)) * (0.35f + 0.65f * g_night); e.aur[0] += 0.150f * f; e.aur[1] += 0.045f * f; e.aur[2] += 0.012f * f; put(e.volc, V(g_volcK, g_volcFlow, g_volcAsh), (float)(g_seed % 97)); }   // an eruption lights the whole slope red
     g_lights.clear();
 }

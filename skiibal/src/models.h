@@ -67,7 +67,7 @@ static void goggles(const Rig& g, float y, vec3 lens, float out, float hy) {
     g.limb({ { -0.094f * w, y, 0.135f + z, hy * 0.5f, 0.012f }, { -0.074f * w, y, 0.172f + z, hy, 0.014f }, { 0, y, 0.205f + z, hy, 0.014f }, { 0.074f * w, y, 0.172f + z, hy, 0.014f }, { 0.094f * w, y, 0.135f + z, hy * 0.5f, 0.012f } }, g.U, lens, L_FLAT, 1, 0.8f);
 }
 enum { HAT_BEANIE, HAT_HELMET, HAT_FULL, HAT_HOOD, HAT_NONE };
-static void head(const Rig& g, float c, int hat, vec3 hc, vec3 wrap, vec3 skin, vec3 lens, bool fine) {
+static void head(const Rig& g, float c, int hat, vec3 hc, vec3 wrap, vec3 skin, vec3 lens, bool fine, bool gog = true) {   // gog: goggles on
     const float z = 0.075f; auto Y = [&](float y) { return y - c; };
     if (hat == HAT_FULL) {   // a full-face race helmet: nothing of him shows but the visor
         g.limb({ { 0, Y(1.475f), z + 0.012f, 0.070f, 0.082f }, { 0, Y(1.500f), z + 0.014f, 0.108f, 0.128f }, { 0, Y(1.58f), z + 0.012f, 0.126f, 0.152f }, { 0, Y(1.68f), z, 0.134f, 0.154f }, { 0, Y(1.77f), z - 0.004f, 0.118f, 0.138f }, { 0, Y(1.835f), z - 0.008f, 0.070f, 0.086f }, { 0, Y(1.855f), z - 0.010f, 0.008f, 0.010f } }, g.R, hc, L_PAINT, 1.6f);
@@ -78,7 +78,7 @@ static void head(const Rig& g, float c, int hat, vec3 hc, vec3 wrap, vec3 skin, 
     g.limb({ { 0, Y(1.48f), z - 0.005f, 0.055f, 0.060f }, { 0, Y(1.535f), z, 0.080f, 0.090f }, { 0, Y(1.60f), z, 0.096f, 0.113f }, { 0, Y(1.67f), z, 0.100f, 0.116f }, { 0, Y(1.74f), z, 0.088f, 0.102f }, { 0, Y(1.78f), z, 0.030f, 0.030f } }, g.R, skin, L_GRIP, 1.2f);
     g.limb({ { 0, Y(1.47f), z - 0.008f, 0.092f, 0.098f }, { 0, Y(1.51f), z, 0.096f, 0.106f }, { 0, Y(1.555f), z + 0.002f, 0.096f, 0.116f }, { 0, Y(1.600f), z + 0.002f, 0.101f, 0.121f }, { 0, Y(1.606f), z, 0.094f, 0.110f } }, g.R, wrap, L_CLOTH, 2.6f);   // a neck warmer pulled up over his chin
     if (fine) g.limb({ { 0, Y(1.642f), z + 0.108f, 0.010f, 0.010f }, { 0, Y(1.612f), z + 0.136f, 0.017f, 0.014f }, { 0, Y(1.600f), z + 0.112f, 0.014f, 0.010f } }, g.R, cmul(skin, V(1.02f, 0.88f, 0.85f)), L_GRIP, 1.2f, 1, 6);   // cold nose
-    g.limb({ { 0, Y(1.640f), z, 0.103f, 0.119f }, { 0, Y(1.645f), z, 0.107f, 0.123f }, { 0, Y(1.685f), z, 0.108f, 0.124f } }, g.R, V(0.10f, 0.10f, 0.12f), L_CLOTH, 3);   // the strap
+    if (gog) g.limb({ { 0, Y(1.640f), z, 0.103f, 0.119f }, { 0, Y(1.645f), z, 0.107f, 0.123f }, { 0, Y(1.685f), z, 0.108f, 0.124f } }, g.R, V(0.10f, 0.10f, 0.12f), L_CLOTH, 3);   // the strap
     if (hat == HAT_BEANIE) {
         g.limb({ { 0, Y(1.690f), z, 0.104f, 0.119f }, { 0, Y(1.688f), z - 0.002f, 0.117f, 0.132f }, { 0, Y(1.715f), z - 0.004f, 0.122f, 0.137f }, { 0, Y(1.742f), z - 0.006f, 0.118f, 0.133f } }, g.R, dark(hc, 0.80f), L_CLOTH, 4);
         g.limb({ { 0, Y(1.738f), z - 0.006f, 0.112f, 0.127f }, { 0, Y(1.790f), z - 0.012f, 0.102f, 0.116f }, { 0, Y(1.835f), z - 0.020f, 0.068f, 0.078f }, { 0, Y(1.856f), z - 0.024f, 0.012f, 0.012f } }, g.R, hc, L_CLOTH, 3);
@@ -89,7 +89,7 @@ static void head(const Rig& g, float c, int hat, vec3 hc, vec3 wrap, vec3 skin, 
         if (fine) for (int s = -1; s <= 1; s++) g.limb({ { 0.045f * s, Y(1.805f) + (s ? 0 : 0.012f), z + 0.092f, 0.008f, 0.006f }, { 0.040f * s, Y(1.846f) + (s ? 0 : 0.012f), z + 0.030f, 0.008f, 0.006f } }, g.R, V(0.05f, 0.05f, 0.06f), L_GRIP, 3, 1, 4);   // vents
     } else if (hat == HAT_HOOD)   // up over everything, trimmed with fur
         g.limb({ { 0, Y(1.40f), z - 0.050f, 0.150f, 0.120f }, { 0, Y(1.50f), z - 0.055f, 0.142f, 0.122f }, { 0, Y(1.62f), z - 0.040f, 0.148f, 0.140f }, { 0, Y(1.74f), z - 0.022f, 0.138f, 0.144f }, { 0, Y(1.83f), z - 0.022f, 0.092f, 0.104f }, { 0, Y(1.862f), z - 0.030f, 0.012f, 0.014f } }, g.R, hc, L_FUR, 2.2f);
-    goggles(g, Y(1.660f), lens, hat == HAT_HOOD ? 0.022f : 0.004f, 0.032f);
+    if (gog) goggles(g, Y(1.660f), lens, hat == HAT_HOOD ? 0.022f : 0.004f, 0.032f);
 }
 // an arm from the shoulder to wherever the hand is, with a glove on the end. Returns which way the forearm points
 static vec3 arm(const Rig& g, float s, float c, vec3 hand, vec3 col, vec3 glove, int layer, float th = 1, vec3 hint = V(0, 0, 0)) {
@@ -159,35 +159,49 @@ static void cape(const Rig& g, float c, float t, float spd, vec3 col, vec3 linin
 
 // ---------------------------------------------------------------- everyone who comes after you
 static void drawRare(const Enemy& e);   // models_rare.h
+static void drawFoe(const Enemy& e);    // models_foe2.h, and the rest of these in models_foe.h
+static void foeSkis(const Rig* f, const Enemy& e, bool fine); static vec3 foeBoot(int t); static int foeCloth(const Enemy& e); static bool foeBare(int t); static int foeHat(int t); static bool foePoles(const Enemy& e); static bool foeArmless(const Enemy& e, int hand); static void bareFace(const Rig& g, float c, vec3 brow, bool cross_);
+static void foeDress(const Rig& g, const Rig& h, const EPose& q, const Rig* ftr, const vec3* knee, const Enemy& e, float c, bool fine); static void foeHands(const Rig& g, const EPose& q, const Enemy& e, float c, vec3* h); static void foeHold(const Rig& g, const EPose& q, const Enemy& e, float c, const vec3* h, int ti, bool fine);
+static void drawGinger(const Rig& g, const Rig& h, const EPose& q, const Enemy& e, float c, bool fine); static void drawKrampus(const Rig& g, const Rig& hg, const EPose& q, const Enemy& e, float c, bool fine);
+static vec3 foeGlove(const Enemy& e, vec3 skin) { switch (e.type) { case F_OWNER: case F_SKATER: return skin; case F_ELF: case F_DRUMMER: return V(0.90f, 0.90f, 0.90f); case F_MIRROR: return V(0.70f, 0.76f, 0.86f); case F_LUMBER: case F_FISHER: case F_CLIMBER: return V(0.42f, 0.30f, 0.18f); case F_CHAMP: return e.jacket * 0.8f; default: return V(0.15f, 0.15f, 0.18f); } }
 static void drawEnemy(const Enemy& e0) {
-    Enemy e = e0; if (isMach(e.type)) e.flinch = 0;   // (sheet metal doesn't blush)
+    Enemy e = e0; const bool foe = isFoe(e.type); if (isMetal(e.type)) e.flinch = 0;   // (sheet metal doesn't blush)
     if (e.burnT > 0) { float k = 0.25f + 0.75f * clampf(e.burnT / 1.15f, 0, 1); e.jacket = mix(V(0.06f, 0.05f, 0.04f), e.jacket, k); e.pants = mix(V(0.06f, 0.05f, 0.04f), e.pants, k); e.hat = mix(V(0.06f, 0.05f, 0.04f), e.hat, k); }
     if (e.flinch > 0) e.jacket = mix(e.jacket, V(0.8f, 0.05f, 0.05f), e.flinch * 0.5f);
-    if (isRare(e.type)) { const Body body(e.type == E_HELI ? 1.0f : sunAt(e.pos.x, e.pos.z)); drawRare(e); return; }
+    if (ownBody(e.type)) { const Body body(offGround(e.type) ? 1.0f : sunAt(e.pos.x, e.pos.z)); if (foe) drawFoe(e); else drawRare(e); return; }
     const EPose q = enemyPose(e); const float sc = enScale(e.type), c = q.c; const vec3 F = q.F, R = q.R, U = q.U, Y = V(0, 1, 0);   // (anim.h: the hips up, his head and his feet each go their own way)
     const float dist = len(e.pos - g_deye); const bool fine = dist < 38 * sc; const Rig g = { q.o, R, U, F, sc, dist < 22 * sc ? 10 : dist < 60 * sc ? 7 : 5 }, hg = { q.hO, q.hR, q.hU, q.hF, sc, g.seg };
     const Body body(sunAt(e.pos.x, e.pos.z));
     // on fire he lights the snow around him; after dark everybody wears a lamp (yetis just have the eyes), so you always see them coming
     if (e.burnT > 0) addLight(g.P(0, 1.2f, 0), isBoss(e.type) ? 16.0f : 11.0f, V(1.3f, 0.62f, 0.18f) * ((1 + 0.2f * sinf(e.anim * 37)) * T_LAMPX * (0.4f + 0.6f * g_lamps)));
-    if (g_lamps > 0.05f && e.alive) { bool yeti = e.type == E_YETI, bad = g_atWar; vec3 lc = yeti ? V(2.6f, 0.35f, 0.15f) : bad ? V(2.7f, 1.0f, 0.45f) : V(2.2f, 2.3f, 2.6f), at = hg.P(0, 1.755f - c, 0.225f); Shine sh(0);
+    if (e.type == F_KRAMPUS) { drawKrampus(g, hg, q, e, c, fine); return; }
+    if (e.type == F_GINGER) { if (g_lamps > 0.05f) addLight(hg.P(0, 1.6f, 1.2f), 7, V(1.2f, 0.9f, 0.6f) * (0.7f * g_lamps * T_LAMPX)); if (e.elite) ringBand(g, 0.90f - c, 0, 0.222f, 0.090f, 0.026f, V(0.98f, 0.70f, 0.24f), L_METAL); drawGinger(g, hg, q, e, c, fine); return; }
+    if (g_lamps > 0.05f && e.alive && e.type != F_CHAMP && !(e.type == F_CLIMBER && e.st == 0)) { bool yeti = e.type == E_YETI, bad = g_atWar; vec3 lc = yeti ? V(2.6f, 0.35f, 0.15f) : bad ? V(2.7f, 1.0f, 0.45f) : V(2.2f, 2.3f, 2.6f), at = hg.P(0, 1.755f - c, 0.225f); Shine sh(0);
         if (yeti) for (int s = -1; s <= 1; s += 2) hg.box(s * 0.05f, 1.634f - c, 0.290f, 0.022f, 0.015f, 0.010f, lc); else obox(at, hg.R * (0.036f * sc), hg.U * (0.030f * sc), hg.F * (0.03f * sc), lc);
         addLight(at + hg.F * (1.6f * sc) - hg.U * (0.6f * sc), 8 * sc, lc * (0.30f * g_lamps * T_LAMPX)); }
     if (e.type == E_YETI) { drawYeti(g, hg, q, e, c, fine); return; }
 
     const vec3 gold = V(0.98f, 0.70f, 0.24f), steel = V(0.52f, 0.54f, 0.58f), black = V(0.11f, 0.11f, 0.13f), white = V(0.92f, 0.93f, 0.94f), skin = e.burnT > 0 ? V(0.45f, 0.24f, 0.17f) : V(0.86f, 0.62f, 0.50f);
-    const bool puffy = (e.type == E_SKIER && (e.id & 1)) || e.type == E_LOBBER; const int jl = puffy ? L_PUFF : e.type == E_KING || e.type == E_SNIPER ? L_FUR : L_CLOTH; const vec3 yoke = e.type == E_RAMMER ? V(0.16f, 0.16f, 0.18f) : e.type == E_BLOCKER || e.type == E_KING ? e.jacket : puffy ? dark(e.jacket, 0.55f) : mix(e.hat, black, 0.25f);
+    const bool puffy = (e.type == E_SKIER && (e.id & 1)) || e.type == E_LOBBER; const int jl = foe ? foeCloth(e) : puffy ? L_PUFF : e.type == E_KING || e.type == E_SNIPER ? L_FUR : L_CLOTH; const vec3 yoke = foe ? dark(e.jacket, e.type == F_MIRROR || e.type == F_CHAMP ? 1.0f : 0.80f) : e.type == E_RAMMER ? V(0.16f, 0.16f, 0.18f) : e.type == E_BLOCKER || e.type == E_KING ? e.jacket : puffy ? dark(e.jacket, 0.55f) : mix(e.hat, black, 0.25f);
     // on his feet
     const Rig ftr[2] = { footRig(q.ft[0], sc, g.seg), footRig(q.ft[1], sc, g.seg) }; vec3 knee[2];
-    if (e.type == E_BOARD) { const Rig b = footRig(q.brd, 1, g.seg); const vec3 hr = b.R;
+    if (e.type == F_SURFER) { const Rig b = footRig(q.brd, 1, g.seg);   // a longboard, pointed at both ends, with a stringer and one fin
+        b.limb({ { 0, 0.22f, -1.24f, 0.01f, 0.008f }, { 0, 0.14f, -1.10f, 0.105f, 0.014f }, { 0, 0.055f, -0.80f, 0.200f, 0.022f }, { 0, 0.038f, -0.2f, 0.250f, 0.028f }, { 0, 0.038f, 0.35f, 0.245f, 0.028f }, { 0, 0.060f, 0.90f, 0.185f, 0.022f }, { 0, 0.17f, 1.22f, 0.085f, 0.014f }, { 0, 0.27f, 1.40f, 0.01f, 0.008f } }, b.R, V(0.96f, 0.93f, 0.82f), L_PAINT, 1.4f, 0.6f, 9);
+        b.limb({ { 0, 0.075f, -0.80f, 0.02f, 0.006f }, { 0, 0.066f, -0.2f, 0.028f, 0.006f }, { 0, 0.066f, 0.35f, 0.028f, 0.006f }, { 0, 0.080f, 0.90f, 0.02f, 0.006f } }, b.R, e.pants, L_PAINT, 2, 0.4f, 4); for (int s = -1; s <= 1; s += 2) b.limb({ { 0.12f * s, 0.066f, -0.55f, 0.015f, 0.006f }, { 0.155f * s, 0.062f, 0.1f, 0.022f, 0.006f }, { 0.11f * s, 0.068f, 0.75f, 0.015f, 0.006f } }, b.R, e.jacket, L_PAINT, 2, 0.4f, 4); }
+    else if (foe) foeSkis(ftr, e, fine);
+    else if (e.type == E_BOARD) { const Rig b = footRig(q.brd, 1, g.seg); const vec3 hr = b.R;
         b.limb({ { 0, 0.13f, -0.84f, 0.06f, 0.008f }, { 0, 0.085f, -0.78f, 0.120f, 0.012f }, { 0, 0.040f, -0.62f, 0.148f, 0.014f }, { 0, 0.036f, 0, 0.122f, 0.016f }, { 0, 0.040f, 0.62f, 0.148f, 0.014f }, { 0, 0.085f, 0.78f, 0.120f, 0.012f }, { 0, 0.13f, 0.84f, 0.06f, 0.008f } }, hr, V(0.16f, 0.70f, 0.34f), L_PAINT, 1.4f, 0.4f, 6);
         if (fine) { b.limb({ { 0, 0.050f, -0.60f, 0.05f, 0.008f }, { 0, 0.048f, 0, 0.022f, 0.010f }, { 0, 0.050f, 0.60f, 0.05f, 0.008f } }, hr, V(0.95f, 0.86f, 0.25f), L_PAINT, 2, 0.4f, 4); for (int s = -1; s <= 1; s += 2) b.box(0, 0.075f, 0.24f * s, 0.10f, 0.022f, 0.06f, black, L_GRIP); } }
     else { vec3 top = e.type == E_RAMMER ? V(0.75f, 0.10f, 0.08f) : e.type == E_SNIPER ? V(0.80f, 0.83f, 0.86f) : e.type == E_KING ? V(0.40f, 0.05f, 0.09f) : mix(e.hat, black, 0.35f); for (int i = 0; i < 2; i++) ski(ftr[i], 0, top, e.type == E_KING ? gold : white, e.type == E_SNIPER ? V(0.6f, 0.64f, 0.68f) : V(0.92f, 0.76f, 0.16f), fine); }
-    for (int i = 0; i < 2; i++) { const float s = i ? 1.0f : -1.0f; boot(ftr[i], 0, e.type == E_SNIPER ? V(0.70f, 0.72f, 0.75f) : V(0.20f, 0.20f, 0.23f), e.hat, fine);
+    for (int i = 0; i < 2; i++) { const float s = i ? 1.0f : -1.0f; boot(ftr[i], 0, foe ? foeBoot(e.type) : e.type == E_SNIPER ? V(0.70f, 0.72f, 0.75f) : V(0.20f, 0.20f, 0.23f), e.hat, fine);
         knee[i] = leg(q.hip + q.bR * (0.095f * s * sc) - U * (0.03f * sc), U, ftr[i], q.bF + Y * 0.15f + q.bR * (0.12f * s - e.an.ln.x * 0.8f), e.pants); }
-    torso(g, c, e.jacket, yoke, jl, fine && e.type != E_KING && e.type != E_SNIPER);
+    torso(g, c, e.jacket, yoke, jl, fine && e.type != E_KING && e.type != E_SNIPER && !(foe && jl != L_PUFF));
     // his head
-    { const Rig& body = g; const Rig& g = hg; const vec3 R = hg.R; (void)body; const vec3 orange = V(0.95f, 0.46f, 0.10f), lens = e.type == E_BOARD ? V(0.18f, 0.42f, 0.55f) : e.type == E_RAMMER || e.type == E_SNIPER ? V(0.10f, 0.11f, 0.14f) : orange; const bool armoured = e.elite && e.armor > 0;
-      if (e.type == E_KING) {
+    { const Rig& body = g; const Rig& g = hg; const vec3 R = hg.R; (void)body; const vec3 orange = V(0.95f, 0.46f, 0.10f), lens = e.type == E_BOARD ? V(0.18f, 0.42f, 0.55f) : e.type == E_RAMMER || e.type == E_SNIPER ? V(0.10f, 0.11f, 0.14f) : orange; const bool armoured = e.elite && e.armor > 0 && !foe;
+      if (foe) { const bool bare = foeBare(e.type); const int hk = foeHat(e.type); const vec3 brow = e.type == F_FISHER ? V(0.62f, 0.60f, 0.57f) : e.type == F_CHAMP ? V(0.8f, 0.9f, 1.0f) : V(0.24f, 0.15f, 0.09f), face = e.type == F_CHAMP ? e.jacket : e.type == F_CLIMBER ? V(0.62f, 0.70f, 0.78f) : skin;
+          const vec3 ln = e.type == F_MIRROR ? V(0.95f, 1.0f, 1.1f) : e.type == F_TWIN ? (e.st ? V(2.4f, 1.6f, 0.4f) : V(0.10f, 0.11f, 0.14f)) : e.type == F_BIATH || e.type == F_JUMPER ? V(0.18f, 0.42f, 0.55f) : e.type == F_CLIMBER ? V(0.30f, 0.36f, 0.40f) : orange;
+          head(g, c, hk, e.hat, bare && e.type != F_FISHER ? face : dark(e.jacket, 0.6f), face, ln, fine, !bare); if (bare) bareFace(g, c, brow, e.type != F_SKATER); }
+      else if (e.type == E_KING) {
           head(g, c, HAT_NONE, e.hat, e.jacket, skin, V(0.16f, 0.14f, 0.18f), fine);
           g.limb({ { 0, 1.625f - c, 0.150f, 0.070f, 0.030f }, { 0, 1.575f - c, 0.185f, 0.092f, 0.044f }, { 0, 1.50f - c, 0.200f, 0.090f, 0.044f }, { 0, 1.40f - c, 0.215f, 0.060f, 0.032f }, { 0, 1.32f - c, 0.222f, 0.012f, 0.010f } }, R, V(0.86f, 0.86f, 0.85f), L_FUR, 3);   // beard
           g.limb({ { 0, 1.69f - c, 0.072f, 0.112f, 0.128f }, { 0, 1.75f - c, 0.068f, 0.106f, 0.120f }, { 0, 1.79f - c, 0.064f, 0.060f, 0.070f }, { 0, 1.80f - c, 0.06f, 0.01f, 0.01f } }, R, V(0.78f, 0.78f, 0.78f), L_FUR, 3);   // hair
@@ -199,6 +213,7 @@ static void drawEnemy(const Enemy& e0) {
           g.limb({ { 0, 1.73f - c, 0.205f, 0.010f, 0.010f }, { 0, 1.85f - c, 0.160f, 0.014f, 0.034f }, { 0, 1.915f - c, 0.060f, 0.014f, 0.046f }, { 0, 1.86f - c, -0.060f, 0.014f, 0.040f }, { 0, 1.74f - c, -0.105f, 0.010f, 0.016f } }, R, gold, L_METAL, 3, 1, 6);
       } else head(g, c, e.type == E_BOARD ? HAT_HELMET : e.type == E_RAMMER ? HAT_FULL : e.type == E_SNIPER ? HAT_HOOD : e.type == E_BLOCKER || e.type == E_RIVAL ? HAT_HELMET : HAT_BEANIE, e.hat, e.type == E_SNIPER ? white : mix(e.jacket, black, 0.55f), skin, lens, fine); }
     // what makes each of them who he is
+    if (foe) foeDress(g, hg, q, ftr, knee, e, c, fine);
     const float signY = 0.07f * sinf(e.anim * 5) * (g_atWar ? 1.0f : 0.3f);   // the blocker shakes his sign at you
     if (e.type == E_LOBBER) {   // a rucksack full of snowballs
         g.limb({ { 0, 0.86f - c, -0.17f, 0.10f, 0.05f }, { 0, 0.90f - c, -0.20f, 0.175f, 0.110f }, { 0, 1.10f - c, -0.21f, 0.190f, 0.125f }, { 0, 1.30f - c, -0.19f, 0.180f, 0.120f }, { 0, 1.34f - c, -0.185f, 0.150f, 0.100f }, { 0, 1.32f - c, -0.185f, 0.12f, 0.08f } }, R, V(0.40f, 0.31f, 0.21f), L_CLOTH, 2, 0.7f);
@@ -232,7 +247,7 @@ static void drawEnemy(const Enemy& e0) {
         }
     }
     // his arms, and whatever is in his hands
-    const vec3 glove = e.type == E_SNIPER ? V(0.62f, 0.64f, 0.67f) : e.type == E_KING ? V(0.32f, 0.20f, 0.12f) : V(0.15f, 0.15f, 0.18f);
+    const vec3 glove = foe ? foeGlove(e, skin) : e.type == E_SNIPER ? V(0.62f, 0.64f, 0.67f) : e.type == E_KING ? V(0.32f, 0.20f, 0.12f) : V(0.15f, 0.15f, 0.18f);
     if (e.type == E_SNIPER) {   // a long wooden launcher up at his cheek; while he aims, a red laser on you
         // it comes up to his shoulder when he picks you out, kicks when it goes off, and hangs low across him in between
         const float up = e.mode == 1 ? 1.0f : e.an.fol > 0 ? 0.85f : 0.0f, kick = e.an.fol > 0 ? smooth(0, 0.35f, e.an.fol) : 0.0f; vec3 to = norm(P.pos + V(0, 1, 0) - g.P(0.13f, 1.44f - c, 0.10f)); if (dot(to, F) < 0.5f) to = F;
@@ -258,10 +273,12 @@ static void drawEnemy(const Enemy& e0) {
     if (wind) { const float k = smooth(0, 0.75f, windK(e)); h[ti] = mix(h[ti], g.P(0.50f * ts, 1.68f - c, -0.30f), k); if (e.type != E_BLOCKER) h[1 - ti] = mix(h[1 - ti], g.P(-0.22f * ts, 1.42f - c, 0.50f), k); }
     else if (e.an.fol > 0 && !burning) { const float a = 1 - e.an.fol / (isBoss(e.type) ? 0.5f : 0.35f), b = smooth(0.55f, 1, a), u = clampf(a / 0.45f, 0, 1); const vec3 p0 = g.P(0.50f * ts, 1.68f - c, -0.30f), p1 = g.P(0.34f * ts, 2.15f - c, 0.35f), p2 = g.P(-0.12f * ts, 0.95f - c, 0.46f);
         h[ti] = mix(mix(mix(p0, p1, u), mix(p1, p2, u), u), h[ti], b); if (e.type != E_BLOCKER) h[1 - ti] = mix(g.P(-0.46f * ts, 1.05f - c, -0.12f), h[1 - ti], b); }
-    for (int i = 0; i < 2; i++) { const bool th_ = wind && i == ti; vec3 f = arm(g, i ? 1.0f : -1.0f, c, h[i], e.jacket, glove, jl, th, th_ ? R * (0.9f * ts) + F * 0.35f : V(0, 0, 0)); if (th_) ball(h[i] + f * (0.13f * sc), 0.115f * sc, V(0.93f, 0.95f, 0.98f), L_POWDER, 1, 8);
-        if (e.type == E_BOARD || e.type == E_BLOCKER || burning || th_) continue;
+    if (foe) foeHands(g, q, e, c, h);
+    for (int i = 0; i < 2; i++) { const bool th_ = wind && i == ti && !(foe && foeArmless(e, i)); vec3 f = arm(g, i ? 1.0f : -1.0f, c, h[i], e.jacket, glove, jl, th, th_ ? R * (0.9f * ts) + F * 0.35f : V(0, 0, 0)); if (th_) ball(h[i] + f * (0.13f * sc), 0.115f * sc, V(0.93f, 0.95f, 0.98f), L_POWDER, 1, 8);
+        if (e.type == E_BOARD || e.type == E_BLOCKER || burning || th_ || (foe && (!foePoles(e) || (wind && i == ti)))) continue;
         const float s = i ? 1.0f : -1.0f, in = tmax(0.0f, -s * pl) * (1 - ak); vec3 d = charge ? q.bF * -1.0f + Y * 0.06f + q.bR * (0.10f * s) : mix(q.bF * (-0.35f - 0.50f * spK + 0.75f * in) - Y * 0.80f + q.bR * (0.20f * s), q.bF * -0.75f - Y * 0.20f + q.bR * (0.60f * s), ak);   // poles stream out behind, and swing forward for the plant
         vec3 tip = h[i] + norm(d) * (1.02f * sc); if (!e.air) tip.y = tmax(tip.y, e.pos.y + onPlane(q.n, tip - e.pos) + 0.02f); pole(g, h[i], tip, V(0.50f, 0.51f, 0.54f)); }
+    if (foe && !burning) foeHold(g, q, e, c, h, ti, fine);
 }
 // someone sitting on the lift, facing the way it goes (up). seat: the top of the seat
 static void drawRider(vec3 seat, vec3 jacket, vec3 hat, float sw, bool fine, vec3 F = V(0, 0, -1)) {

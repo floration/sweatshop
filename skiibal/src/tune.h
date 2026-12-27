@@ -170,6 +170,7 @@ TUNE(T_BOSSRAM, "ENEMIES", "boss charge damage", 35, 0, 100)
 TUNEI(T_PERKS, "ENEMIES", "pick a perk after each boss (0/1)", 1, 0, 1)
 // ---- the rare ones, and the mountain itself turning on you
 TUNE(T_RAREGAP, "EVENTS", "rare enemies every (s, 0 never)", 55, 0, 600)
+TUNE(T_FOEGAP, "EVENTS", "the odd ones: a new lot every (s, 0 never)", 16, 0, 300)
 TUNE(T_RAREHP, "EVENTS", "machines: health x", 1, 0.1f, 10)
 TUNE(T_WOLFDMG, "EVENTS", "wolf: bite damage", 9, 0, 100)
 TUNEI(T_WOLFN, "EVENTS", "wolves in a pack", 3, 1, 12)

@@ -9,7 +9,7 @@ void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vs
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false; static bool g_perkOpen = false; static float g_perkT = 0;
 static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FILE* f = fopen(path, "w"); if (!f) return;
-    fprintf(f, "passv 2\nxp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\nhints %u\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0, g_hintDone);
+    fprintf(f, "passv 2\nxp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\nhints %u\nfoeseen %llu\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0, g_hintDone, (unsigned long long)g_foeSeen);
     for (int i = 0; i < 3; i++) fprintf(f, "goalid%d %d\ngoaln%d %lld\n", i, g_goal[i].id, i, g_goal[i].n);
     fprintf(f, "liferuns %lld\nlifem %lld\nlifekills %lld\nlifebosses %lld\nlifesecs %lld\n", LF.runs, LF.m, LF.kills, LF.bosses, LF.secs);
     for (int i = 0; i < NMTN * 3; i++) fprintf(f, "best%d %lld\n", i, g_bestM[i / 3][i % 3]);   // (the first three are the home mountain's)
@@ -19,6 +19,7 @@ static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FIL
 
 static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r"); if (!f) return; char k[32]; double v; int passv = 1; bool pass = false, hints = false; while (fscanf(f, "%31s %lf", k, &v) == 2) {
         if (!strcmp(k, "passv")) passv = (int)v;
+        if (!strcmp(k, "foeseen")) g_foeSeen = (u64)tmax(0.0, v);
         if (!strcmp(k, "hints")) { hints = true; g_hintDone = (u32)v; }
         if (!strcmp(k, "xp")) { pass = true; g_xp = tmax(0ll, (long long)v); } if (!strcmp(k, "own")) g_own = (u32)v; if (!strcmp(k, "unlockall")) g_unlockAll = v != 0; if (!strcmp(k, "seen")) g_seenNew = v != 0;
         if (!strcmp(k, "goaldone")) g_goalDone = (unsigned long long)v; if (!strcmp(k, "goallap")) g_goalLap = (int)clampf((float)v, 0, 1000);
@@ -212,6 +213,8 @@ static void feelReport() {
     PARTS.clear(); POPS.clear();
 }
 
+#include "foetest.h"   // --foe: the same for the big cast, and their portraits
+
 // --feel --rare: every rare enemy and every event, on three mountains each, against an autopilot that never shoots: how often it
 // gets you and for how much, how it ends, and that wrecks clear up after themselves. Then five minutes with everything switched on
 static void rareReport() {
@@ -304,7 +307,7 @@ static void warReport() {
                 if (P.dead) { died[sd] = tmin(died[sd], g_playT / 60); deaths++; P.dead = false; P.crashT = 0; P.deadT = 0; P.hp = MAXHP; }
                 int n = 0; bool boss = false; Enemy* at = 0; float bd = 90; for (auto& e : EN) { if (!e.alive || e.type == E_RIVAL) continue; const float d = len(e.pos - P.pos); boss |= isBoss(e.type); if (d < 90) { if (!isRare(e.type) && !isBoss(e.type)) n++; const float k = isBoss(e.type) && (S.kills & 1) ? 3 : d; if (k < bd && d > 3) { bd = k; at = &e; } } }
                 most = tmax(most, (int)EN.size()); if (boss) { q.tb += dt; q.nb += n * dt; } else { q.t += dt; q.near_ += n * dt; if (n <= 1) q.alone += dt; }
-                kt -= dt; if (kt <= 0 && at) { kt = WHO[w].every * rnd(0.6f, 1.4f); if (killEnemy(*at, V(0, 0.2f, 1), rnd() < 0.3f, 0, 1)) kills++; }
+                kt -= dt; if (kt <= 0 && at) { kt = WHO[w].every * rnd(0.6f, 1.4f); if (isFoe(at->type)) at->part = aimPart(*at); if (killEnemy(*at, V(0, 0.2f, 1), rnd() < 0.3f, 0, 1)) kills++; }
                 if (g_perkPending) { g_perkPending = false; if (rollPerks()) takePerk(g_perkOffer[0]); } } }
         LOG("war %-6s %-5s: dies at %4.1f and %4.1f min, %d times in all, %d kills, most at once %d", DF.name, WHO[w].n, died[0], died[1], deaths, kills, most);
         std::string l1 = "    near you, no boss:", l2 = "    one or none, %:   ", l3 = "    near you, boss:   ", l4 = "    damage a minute:  "; char s[24];
@@ -368,7 +371,9 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     float cx = UIW / 2.0f, cy = UIH / 2.0f;
     // markers on the skiers; arrows for the ones you can't see
     for (auto& e : EN) {
-        if (!e.alive) continue; float sc = enScale(e.type); vec3 rel = e.pos + V(0, 2.2f * sc, 0) - cam.eye; float d = len(rel); if (d > (e.type == E_SNIPER || isBoss(e.type) ? 220 : 150)) continue;
+        if (!e.alive) continue; const bool foe = isFoe(e.type), lying = foe && ((e.st == 0 && (e.type == F_SNOWMAN || e.type == F_BEAR || e.type == F_CLIMBER || e.type == F_SNAKE || e.type == F_GOAT || e.type == F_FACE)) || e.type == F_MOOSE);
+        if (lying || foeIs(e.type, FB_SMALL) || (e.type == F_TANDEM && e.st == 1) || (e.type == F_CLIMBER && e.st == 2)) continue;   // the ones lying in wait keep it to themselves, and a swarm doesn't need nine arrows
+        float sc = enScale(e.type); if (e.type == F_LIFTOP) sc = 6; vec3 rel = e.pos + V(0, 2.2f * sc, 0) - cam.eye; float d = len(rel); if (d > (e.type == E_SNIPER || isBoss(e.type) ? 220 : 150)) continue;
         float x, y; bool on = projectUI(pc, e.pos + V(0, 2.25f * sc, 0), x, y) && x > 10 && x < UIW - 10 && y > 10 && y < UIH - 10;
         if (e.type == E_RIVAL) { if (on) { char t[48]; if (g_con.on && g_con.id == e.id) snprintf(t, sizeof t, "%s %lld", RIVALD[e.who].name, g_con.theirs); else snprintf(t, sizeof t, "%s", RIVALD[e.who].name); uiTextC(x, y - 12, t, colA(C_RIVAL, clampf((150 - d) / 40, 0, 1))); } continue; }   // a name, not a target
         bool tell = e.windT > 0 || e.mode >= 1; vec3 mc = !g_atWar ? V(0.55f, 0.8f, 1.0f) : e.mode >= 1 ? V(1, 0.15f, 0.1f) : V(1, 0.25f, 0.2f);
@@ -435,13 +440,16 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     if (g_con.on) {   // you against them
         const long long mine = g_style - g_con.mine0; const bool lead = mine > g_con.theirs; snprintf(b, sizeof b, "TRICK CONTEST %ds", (int)ceilf(tmax(0.0f, g_con.t))); uiTextR(UIW - 14, 42, b, g_con.t < 6 && fmodf(realT, 0.4f) < 0.2f ? 0xffffffff : colA(C_RIVAL, 1));
         snprintf(b, sizeof b, "%s %lld", RIVALD[g_con.who].name, g_con.theirs); uiTextR(UIW - 14, 55, b, lead ? 0xb0b8c0ff : 0xffffffff); snprintf(b, sizeof b, "YOU %lld", mine); uiTextR(UIW - 14, 68, b, lead ? colA(C_GOLD, 1) : 0xb0b8c0ff); }
-    for (auto& e : EN) if (e.alive && isMach(e.type) && e.hp < e.maxHp) {   // a dented machine wears its health over it
-        float x, y; if (len(e.pos - P.pos) > 150 || !projectUI(pc, e.pos + V(0, e.type == E_SLED ? 2.7f : 4.6f, 0), x, y)) continue; const float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1); uiRect(x - 21, y - 1, 42, 5, 0x000000a0); uiRect(x - 20, y, 40 * k, 3, e.burnT > 0 ? 0xff8020ff : 0xff5040ff); }
+    for (auto& e : EN) if (e.alive && tough(e.type) && !isBoss(e.type) && e.hp < e.maxHp) {   // a dented machine wears its health over it, and so does anything else that takes more than one
+        float x, y; if (len(e.pos - P.pos) > 150 || !projectUI(pc, e.pos + V(0, e.type == E_SLED ? 2.7f : isMach(e.type) ? 4.6f : e.type == F_LIFTER ? 3.6f : e.type == F_SNAKE || e.type == F_BOB ? 1.9f : 2.3f * enScale(e.type), 0), x, y)) continue; const float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1); uiRect(x - 21, y - 1, 42, 5, 0x000000a0); uiRect(x - 20, y, 40 * k, 3, e.burnT > 0 ? 0xff8020ff : 0xff5040ff); }
     for (auto& e : EN) if (e.alive && isBoss(e.type)) {   // boss health
         float k = clampf(e.hp / tmax(e.maxHp, 1.0f), 0, 1), bw = 240, bx = cx - bw / 2, by = 62;
         uiTextC(cx, by - 13, bossTitle(e), 0xffe0a0ff, 1); uiFrame(bx - 2, by - 2, bw + 4, 10, 0x000000a0, 0xffffffa0); uiRect(bx, by, bw * k, 6, e.burnT > 0 ? 0xff8020ff : 0xe02828ff);
         break;
     }
+    if (!P.dead) {   // what somebody has done to you, as long as it lasts
+        float y = cy + 52; auto say = [&](const char* s, vec3 col) { uiTextC(cx, y, s, colA(col, 0.95f)); y += 12; };
+        if (g_gunIce > 0) { snprintf(b, sizeof b, "GUN FROZEN %.1f", g_gunIce); say(b, V(0.5f, 0.9f, 1.0f)); } if (g_lampOut > 0 && g_dark > 0.4f) { snprintf(b, sizeof b, "LAMP OUT %d", (int)ceilf(g_lampOut)); say(b, C_FOE); } if (g_stolen >= 0) { snprintf(b, sizeof b, "CATCH THE THIEF: %s", WD[g_stolen].name); say(b, C_FOE); } if (g_clings > 0) say("JUMP TO SHAKE THEM OFF", C_FOE); }
     if (g_runTuned) uiTextR(UIW - 14, 10, "TUNED RUN: NO BEST", 0xffd04090);
     else if (curBest() > 0) { char q[32]; fmtN(tmax(curBest(), S.total), q, sizeof q); snprintf(b, sizeof b, "%sBEST %s", g_daily ? "DAILY " : "", q); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
@@ -617,7 +625,7 @@ static void menuReport() {
     LF = Life(); g_mtn = 0; g_daily = false; titleRun(); g_state = ST_TITLE; g_screen = SC_MAIN; g_selMain = 0;
     hit(VK_RETURN); want(g_act == ACT_START, "a new player drops straight in"); type("D"); want(g_mtn == 0, "with no mountains to choose from"); type("S"); want(g_selMain == M_OPT, "just the options"); type("S"); want(g_selMain == M_QUIT, "and quit"); type("S"); want(g_selMain == M_GO, "and round"); LF.runs = 1;
     type("SSSSSSS"); want(g_selMain == 0, "the title goes round"); type("W"); want(g_selMain == M_QUIT, "and back"); hit(VK_RETURN); want(g_act == ACT_QUIT, "quit"); type("S");
-    type("D"); want(g_mtn == 1, "D: the next mountain"); type("D"); want(g_mtn == 2 && !mtnOpen(2), "the third one is locked"); hit(VK_RETURN); want(g_act == ACT_NONE, "a locked mountain can't be skied"); type("DDDD"); want(g_daily, "the daily one is last"); hit(VK_RETURN); want(g_act == ACT_START, "the daily one is always open"); type("D"); want(!g_daily && g_mtn == 0, "round to the first");
+    type("D"); want(g_mtn == 1, "D: the next mountain"); type("D"); want(g_mtn == 2 && !mtnOpen(2), "the third one is locked"); hit(VK_RETURN); want(g_act == ACT_NONE, "a locked mountain can't be skied"); type("DDDD"); want(g_mtn == 6 && mtnOpen(6), "the christmas one is open to everybody"); type("D"); want(g_daily,"the daily one is last"); hit(VK_RETURN); want(g_act == ACT_START, "the daily one is always open"); type("D"); want(!g_daily && g_mtn == 0, "round to the first");
     hit(VK_LBUTTON, 250, 138); want(g_mtn == 1, "a click on the name: next"); hit(VK_LBUTTON, 180, 138); want(g_mtn == 0, "on the left arrow: back"); g_mtn = 0; g_daily = false; g_selMain = 2; const int d0 = g_diff; type("D"); want(g_diff == (d0 + 1) % 3, "difficulty"); type("A"); want(g_diff == d0, "and back");
     hit(VK_LBUTTON, 100, 182); want(g_screen == SC_GEAR, "a click on GEAR"); g_gearSlot = 0; g_gearItem = 0; g_gear[0] = 0; type("Z"); want(g_gearSlot == 4, "only the slot with a choice in it"); g_xp = xpAt(3); type("D"); want(g_gearSlot == 0, "skis turn up at level 3"); type("S"); hit(VK_RETURN); want(g_gear[0] == 2, "and go on"); hit(VK_LBUTTON, 100, 100); want(g_gear[0] == 0, "a click puts the first on"); type("A"); want(g_gearSlot == 4, "slots go round"); g_xp = xpAt(27); type("D"); want(g_gearSlot == 5, "all six at the end"); g_xp = xpAt(27); g_gear[4] = 1; g_gear[5] = 2; g_gearItem = 1; hit(VK_RETURN); want(g_gear[5] == 1 && g_gear[4] == 2, "a perk that's on swaps over"); hit(VK_LBUTTON, 590, 346); want(g_screen == SC_MAIN, "back from the gear with the mouse");
     g_selMain = 4; g_seenNew = false; hit(VK_RETURN); want(g_screen == SC_PASS && g_seenNew, "the ski pass"); g_selGoal = 1; const int id = g_goal[1].id; hit(VK_RETURN); want(g_goal[1].id != id && g_goal[1].id >= 0 && g_goal[1].id != g_goal[0].id && g_goal[1].id != g_goal[2].id, "a goal swaps"); hit(VK_ESCAPE);
@@ -641,8 +649,9 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     const bool rareOnly = strstr(cmd, "--rare") != 0;   // with --feel, --anim or --sky: just the rare enemies and the events
     const bool hazOnly = strstr(cmd, "--haz") != 0;     // with --feel or --sky: the mountains, their hazards, the rivals and the gear
     const bool menuOnly = strstr(cmd, "--menu") != 0;   // with --feel --haz or --sky --haz: just the ski pass and the menus
+    const bool foeOnly = strstr(cmd, "--foe") != 0;     // with --feel, --anim or --sky: the big cast
     if (g_shots) g_unlockAll = true;
-    if (strstr(cmd, "--feel")) { progressReport(); if (strstr(cmd, "--war")) warReport(); else if (menuOnly) menuReport(); else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
+    if (strstr(cmd, "--feel")) { progressReport(); if (strstr(cmd, "--war")) warReport(); else if (foeOnly) foeReport(); else if (menuOnly) menuReport(); else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
     WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -748,7 +757,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 if (pressed('Q')) selectWeapon(P.lastWeapon);
             }
         } else if (g_state == ST_TITLE || (playing && g_shots)) {
-            in = autopilot(rdt, !(g_shots && playing && (g_playT < 2.5f || rareOnly || hazOnly)), cam);
+            in = autopilot(rdt, !(g_shots && playing && (g_playT < 2.5f || rareOnly || hazOnly || foeOnly)), cam);
             if (animOnly && playing) { in = animIn; if (fovOnly) { if (in.fire) pendFire = true; } else if (ai >= 0 && ai < NPOSE) { const Pose& p = POSES[ai]; const float a = g_playT - aT; in.fire = (p.flags & 32) != 0; if ((p.flags & 16) && a > p.t - 0.20f && P.boltT <= 0) in.fire = true; if (in.fire) pendFire = true; } }
             else if (g_shots && playing) { float pt = g_playT; in.scope = P.weapon == W_RIFLE && ((pt > 32.2f && pt < 33.4f) || (killAt > 0 && g_playT - killAt < 0.5f && !shotScope)); if (in.fire) pendFire = true; }
             else if (in.fire) pendFire = true;
@@ -895,6 +904,17 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 const bool was = b - rdt >= 0.5f; if (go && !was) { if (f.act == 1) selectWeapon(f.to); if (f.act == 3) { P.mag[f.weapon] = 0; P.reloadT = f.weapon == W_RIFLE ? RELOAD_T : WD[f.weapon].reload; } if (f.act == 2) pendFire = true; }
                 if (f.act == 11 && go) animIn.fire = true; if (f.act == 13) P.charging = go;
                 continue;
+            }
+            if (foeOnly && animOnly && g_state == ST_PLAY) {   // the big cast, standing still: once from the front, once from behind
+                static int fi = -1; static float z0 = 700; if (fi < 0) { for (int s = 2; s < 400; s++) { const Feature& f = featureOf(s); if (!f.nGate && !f.nRail && zoneAt((s + 0.5f) * FSEG) == Z_OPEN) { z0 = (s + 0.3f) * FSEG; break; } } setHour(13); }
+                else { char nm[64]; snprintf(nm, sizeof nm, "%s%s", FOEPICS[fi / 2].name, fi & 1 ? "_back" : ""); poseShot(nm); } if (++fi >= NFOEPIC * 2) { LOG("shots done"); break; }
+                g_portrait = true; P.crashT = 0; g_bannerT = g_zoneT = 9; foeStage(fi / 2, fi & 1, z0, g_portraitCam); g_keys.clear(); continue;
+            }
+            if (foeOnly && !animOnly && g_state == ST_PLAY) {   // and at work
+                static int fi = -1; static float ft = 0; static bool out = false; ft += rdt; if (fi >= 0 && !out && ft > 0.4f) out = spawnFoe(FOEACTS[fi].t); if (!out) ft = tmin(ft, 0.5f);
+                g_atWar = true; g_warT = 0; P.zoom = 0; P.weapon = W_RIFLE; g_bannerT = g_zoneT = 9; if (fi >= 0) { vec3 F, R, U; playerBasis(F, R, U); const vec3 d = norm(foeLookAt(FOEACTS[fi].t) - makeCam(realT).eye); P.lookYaw = atan2f(dot(d, R), dot(d, F)); P.lookPitch = asinf(clampf(dot(d, U), -1, 1)); }
+                if (fi < 0 || ft > FOEACTS[fi].at + 0.4f) { if (fi >= 0) { char nm[64]; snprintf(nm, sizeof nm, "foe_%02d_%s", fi, foeOf(FOEACTS[fi].t).name); for (char* p = nm; *p; p++) if (*p == ' ' || *p == '\'') *p = '_'; poseShot(nm); LOG("  %d enemies, %d props, %d balls, %d verts, %.0f fps", (int)EN.size(), (int)PROPS.size(), (int)BALLS.size(), (int)g_wv.size(), fpsN / tmax(fpsAcc, 1e-3f)); } if (++fi >= NFOEACT) { LOG("shots done"); break; } ft = 0; out = false; foeActStart(fi); }
+                g_keys.clear(); continue;
             }
             if (animOnly && g_state == ST_PLAY) {
                 EN.erase(std::remove_if(EN.begin(), EN.end(), [&](const Enemy&) { return !g_portrait; }), EN.end()); BALLS.clear(); g_bannerT = 9; g_zoneT = 9; P.crashT = 0; const bool first = ai <= AI0;

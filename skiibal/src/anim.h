@@ -111,12 +111,12 @@ static BodyPose playerPose() {
 #include "rare.h"   // the machines and the animals, who stand on more (or less) than two feet
 
 // ---------------------------------------------------------------- them
-static float bodyYaw(const Enemy& e) { return e.heading + (e.type == E_BOARD ? 1.15f : 0.0f); }
-static float throwSide(const Enemy& e) { return e.type == E_BLOCKER ? -1.0f : 1.0f; }   // (the other hand has the sign)
+static float bodyYaw(const Enemy& e) { return e.heading + (boardsOn(e.type) ? 1.15f : e.type == F_SKATER ? e.spin : 0.0f); }
+static float throwSide(const Enemy& e) { return e.type == E_BLOCKER || e.type == F_SHIELD || e.type == F_FLAG ? -1.0f : 1.0f; }   // (the other hand has the sign)
 static float windK(const Enemy& e) { return e.windT > 0 ? clampf(1 - e.windT / (isBoss(e.type) ? 0.7f : 0.45f), 0, 1) : 0.0f; }
 static void animEnemy(Enemy& e, float dt) {
-    if (isRare(e.type)) { animRare(e, dt); return; }
-    EAnim& A = e.an; const bool boss = isBoss(e.type), yeti = e.type == E_YETI, planted = e.type == E_BLOCKER || e.type == E_SNIPER; const float sp = len(flatv(e.vel)), spK = tmin(1.0f, sp / 20);
+    if (ownBody(e.type)) { animRare(e, dt); return; }
+    EAnim& A = e.an; const bool boss = isBoss(e.type), yeti = runsOn(e.type), planted = standsBy(e.type); const float sp = len(flatv(e.vel)), spK = tmin(1.0f, sp / 20);
     // where you are from the way he's facing (straight behind him he picks a shoulder and sticks to it)
     const vec3 to = P.pos - e.pos; float rel = wrapAngle(atan2f(to.x, to.z) - bodyYaw(e)); { const float was = A.tw.x + A.hd.x; if (fabsf(rel) > 2.4f && fabsf(was) > 0.3f) rel = was > 0 ? fabsf(rel) : -fabsf(rel); }
     const bool look = len(to) < 90 && (g_atWar || planted || sinf(e.anim * 0.7f + e.id * 1.7f) > 0.1f); const float aim = clampf(rel, -1.30f, 1.30f), side = throwSide(e), wk = windK(e);
@@ -129,6 +129,8 @@ static void animEnemy(Enemy& e, float dt) {
     if (e.mode == 2) { tw = 0; pt = yeti ? 0.62f : 0.72f; cr = 0.27f; }                                                       // and going: head down
     if (e.mode == 3) { pt = 0.45f; cr = 0.36f + 0.03f * sinf(e.anim * 40); } if (e.mode == 4) { pt = -0.25f; cr = 0; } if (A.slam > 0) { pt = 0.95f; cr = 0.34f; }   // the ground pound: squat, stretch, slam
     if (yeti && e.mode == 0 && A.slam <= 0) pt += 0.14f * spK; if (e.burnT > 0) { tw = 0.8f * sinf(e.anim * 7); pt = 0.25f * sinf(e.anim * 5.3f); } { const float f = e.flinch * (boss ? 0.4f : 1.0f); pt -= 0.55f * f; tw += 0.5f * f * ((e.id & 1) ? 1.0f : -1.0f); }
+    if (e.type == F_SHIELD) tw = clampf(wrapAngle(e.ta - bodyYaw(e)), -1.5f, 1.5f);
+    if (e.type == F_JUMPER && e.air) { pt = 1.15f; tw = 0; cr = -0.02f; } if (e.type == F_SKATER) { tw = 0; if (e.st == 1) { pt = 0; cr = 0.02f; } } if (e.type == F_CURLER && e.st) { pt = 0.62f; cr = 0.24f; tw *= 0.3f; } if (e.type == F_PUPIL) { cr += 0.12f; tw *= 0.4f; } if (e.type == F_SURFER) cr += 0.16f; if (e.type == F_FISHER) { cr = 0.05f; if (e.st == 1) pt = -0.30f; } if (e.lie > 0.05f) { tw = 0; cr = 0.02f; }
     const float dv = e.vel.y - A.lastVy; A.lastVy = e.vel.y; if (A.was && !e.air) A.cr.v += clampf(dv * 0.40f, 0.6f, 4.0f); else A.cr.v += clampf(dv, -1, 1) * 0.12f; A.was = e.air;   // knees take the landing and the bumps
     const float w = boss ? 0.75f : 1.0f; A.tw.to(tw, (e.windT > 0 ? 13.0f : A.fol > 0 ? 24.0f : 8.0f) * w, 0.62f, dt); A.hd.to(look ? clampf(rel - A.tw.x, -1.05f, 1.05f) : 0.25f * sinf(e.anim * 0.9f + e.id), 9 * w, 0.8f, dt);
     A.pt.to(pt, (A.fol > 0 || A.slam > 0 ? 20.0f : 9.0f) * w, 0.6f, dt); A.cr.to(cr, 12 * w, 0.45f, dt); A.cr.x = clampf(A.cr.x, -0.02f, 0.42f); A.ln.to(e.lean, 10, 0.55f, dt); A.air.to(e.air ? 1.0f : 0.0f, e.air ? 8.0f : 18.0f, 0.7f, dt);
@@ -136,17 +138,18 @@ static void animEnemy(Enemy& e, float dt) {
 // o R U F: his upper body, the way models.h builds one (hips to shoulders). hO hR hU hF: the same for his head. bF bR: the way he's going
 struct EPose { vec3 o, R, U, F, hO, hR, hU, hF, bF, bR, n, hip, head, chest; float c, air; FootRig ft[2], brd; };
 static EPose enemyPose(const Enemy& e) {
-    if (isRare(e.type)) { EPose q = {}; const FootRig g = rareRig(e); Sph s[8]; const int n = rareShapes(e, s); q.o = q.hO = e.pos; q.R = q.hR = q.bR = g.R; q.U = q.hU = q.n = g.U; q.F = q.hF = q.bF = g.F; q.chest = q.head = q.hip = s[0].p; for (int i = 0; i < n; i++) if (s[i].head) { q.head = s[i].p; break; } return q; }   // (just enough to aim at)
-    EPose q; const EAnim& A = e.an; const float sc = enScale(e.type), yaw = bodyYaw(e), l = A.ln.x, c = A.cr.x, k = clampf(A.air.x, 0, 1); const bool yeti = e.type == E_YETI, planted = e.type == E_BLOCKER || e.type == E_SNIPER; const vec3 Y = V(0, 1, 0);
+    if (ownBody(e.type)) { EPose q = {}; const FootRig g = rareRig(e); Sph s[MAXSPH]; const int n = rareShapes(e, s); q.o = q.hO = e.pos; q.R = q.hR = q.bR = g.R; q.U = q.hU = q.n = g.U; q.F = q.hF = q.bF = g.F; q.chest = q.head = q.hip = s[0].p; for (int i = 0; i < n; i++) if (s[i].head) { q.head = s[i].p; break; } return q; }   // (just enough to aim at)
+    EPose q; const EAnim& A = e.an; const float sc = enScale(e.type), yaw = bodyYaw(e), l = A.ln.x, c = A.cr.x, k = clampf(A.air.x, 0, 1); const bool yeti = runsOn(e.type), planted = standsBy(e.type) || e.type == F_PUPIL; const vec3 Y = V(0, 1, 0);
     q.c = c; q.air = k; q.bF = V(sinf(yaw), 0, cosf(yaw)); q.bR = V(q.bF.z, 0, -q.bF.x); q.n = groundN(e.pos.x, e.pos.z); const float run = yeti ? tmin(1.0f, len(flatv(e.vel)) / 10) * (1 - k) : 0.0f;
     // hips in over the skis on the inside of the turn, shoulders staying nearer level
     q.hip = e.pos + ((Y * cosf(l) - q.bR * sinf(l)) * (0.90f - c) + Y * (0.05f * run * fabsf(sinf(A.gait)))) * sc; q.U = norm(Y + q.bF * A.pt.x - q.bR * (l * 0.40f));
+    if (e.lie > 0.01f) { q.hip = mix(q.hip, e.pos + (Y * (0.24f + onPlane(q.n, q.bF * -0.35f)) - q.bF * 0.35f) * sc, e.lie); const vec3 flat = norm(q.bF + Y * (onPlane(q.n, q.bF) + 0.22f)); q.U = norm(mix(q.U, flat, e.lie)); }   // flat on his front
     auto facing = [](float a, vec3 up) { vec3 d = V(sinf(a), 0, cosf(a)); return norm(d - up * dot(d, up)); };
     q.F = facing(yaw + A.tw.x, q.U); q.R = cross(q.U, q.F); q.o = q.hip - q.U * ((0.90f - c) * sc);
     const vec3 neck = q.o + (q.U * (1.47f - c) + q.F * 0.06f) * sc; q.hU = norm(mix(q.U, Y, 0.65f)); q.hF = facing(yaw + A.tw.x + A.hd.x, q.hU); q.hR = cross(q.hU, q.hF); q.hO = neck - (q.hU * (1.47f - c) + q.hF * 0.06f) * sc;
     q.head = q.hO + (q.hU * (1.645f - c) + q.hF * 0.07f) * sc; q.chest = q.o + (q.U * (1.22f - c) + q.F * 0.04f) * sc;
     const float vp = clampf(e.vy * 0.03f, -0.35f, 0.25f), edge = -l * 1.1f;
-    if (e.type == E_BOARD) { const vec3 hf = V(sinf(e.heading), 0, cosf(e.heading)); FootRig a = footAt(e.pos, q.n, hf, 0, edge); if (k < 0.99f) seatSki(a, 1); const FootRig b =footAt(e.pos + Y * 0.26f, Y, hf + V(hf.z, 0, -hf.x) * ((e.id & 2) ? 0.45f : -0.45f), vp + 0.12f, edge + 0.25f); q.brd = mixFoot(a, b, k);
+    if (boardsOn(e.type)) { const vec3 hf = V(sinf(e.heading), 0, cosf(e.heading)); FootRig a = footAt(e.pos, q.n, hf, 0, edge); if (k < 0.99f) seatSki(a, 1); const FootRig b =footAt(e.pos + Y * 0.26f, Y, hf + V(hf.z, 0, -hf.x) * ((e.id & 2) ? 0.45f : -0.45f), vp + 0.12f, edge + 0.25f); q.brd = mixFoot(a, b, k);
         for (int i = 0; i < 2; i++) q.ft[i] = footAt(q.brd.o - q.brd.F * (i ? 0.24f : -0.24f) + q.brd.U * 0.02f, q.brd.U, q.bF, 0, 0); return q; }
     q.brd = footAt(e.pos, q.n, q.bF, 0, 0); const int style = e.type == E_KING ? 0 : (int)(e.id & 3);
     for (int i = 0; i < 2; i++) {
@@ -155,18 +158,21 @@ static EPose enemyPose(const Enemy& e) {
         else if (planted) { yw = -s * 0.24f; x = s * 0.24f; }                                                                       // stood in a snowplough
         else if (style == 1) { ex = s * 0.34f; eyw = s * 0.40f; ey = 0.12f; }                                                        // spread eagle
         else if (style == 2) { ez = s * 0.40f; ep = s * 0.55f; ey = 0.20f; } else if (style == 3) { eyw = 0.60f; ey = 0.26f; }       // daffy, shifty (and 0: a tuck)
+        if (e.type == F_JUMPER) { ex = s * 0.16f; ez = 0.05f; ey = 0.10f; eyw = s * 0.24f; ep = 0.38f; } else if (e.type == F_PUPIL) { yw = -s * 0.34f; x = s * 0.30f; } else if (e.type == F_SKATER) { const float w = sinf(A.gait * 0.6f + (i ? PI : 0.0f)); x = s * 0.10f; z = 0.22f * w; y = 0.10f * tmax(0.0f, -w); }
         vec3 g = (q.bR * x + q.bF * z) * sc; g.y = onPlane(q.n, g) + y * sc;
         FootRig a = footAt(e.pos + g, q.n, q.bF * cosf(yw) + q.bR * sinf(yw), ptc, yeti ? 0.0f : edge); if (!yeti && k < 0.99f) seatSki(a, sc);
         const FootRig b = footAt(e.pos + (q.bR * ex + q.bF * ez + Y * ey) * sc, Y, q.bF * cosf(eyw) + q.bR * sinf(eyw), ep, edge); q.ft[i] = mixFoot(a, b, k);
+        if (e.lie > 0.01f) { vec3 o = q.bF * -1.12f + q.bR * (0.22f * s); o.y = onPlane(q.n, o) + 0.10f; q.ft[i] = mixFoot(q.ft[i], footAt(e.pos + o * sc, q.n, q.bR * s - q.bF * 0.35f, 0, 0), e.lie); }   // legs out behind, skis splayed
     }
     return q;
 }
 // a ray against the pose he's in right now. Distance or 1e9, and whether it's the head
 static float hitEnemy(const Enemy& e, vec3 eye, vec3 dir, float headR, bool& head) {
-    if (isRare(e.type)) return hitRare(e, eye, dir, head);
-    const float sc = enScale(e.type); head = false; if (raySphere(eye, dir, e.pos + V(0, 1.0f * sc, 0), 1.7f * sc) < 0) return 1e9f;   // nowhere near him
-    const EPose q = enemyPose(e); float bt = 1e9f; const float th = raySphere(eye, dir, q.head, headR * sc); if (th >= 0) { bt = th; head = true; }
+    if (ownBody(e.type)) return hitRare(e, eye, dir, head);
+    const float sc = enScale(e.type); head = false; e.part = 3; if (e.type == F_FISHER && e.st == 1) { const vec3 a = e.pos + V(0, 1.5f, 0), b = P.pos + V(0, 0.9f, 0); for (int i = 1; i < 8; i++) { const float t = raySphere(eye, dir, mix(a, b, i / 9.0f), 0.30f); if (t > 1.5f) { e.part = 5; return t; } } }   // his line
+    if (raySphere(eye, dir, e.pos + V(0, 1.0f * sc, 0), 1.7f * sc) < 0) return 1e9f;   // nowhere near him
+    const EPose q = enemyPose(e); float bt = 1e9f; const float th = raySphere(eye, dir, q.head, headR * sc); if (th >= 0) { bt = th; head = true; e.part = 0; }
     const vec3 at[3] = { mix(e.pos, q.hip, 0.62f), mix(q.hip, q.chest, 0.15f), q.chest }; static const float BR[3] = { 0.34f, 0.38f, 0.36f };
-    for (int k = 0; k < 3; k++) { float t = raySphere(eye, dir, at[k], BR[k] * sc); if (t >= 0 && t < bt - 0.15f) { bt = t; head = false; } }
+    for (int k = 0; k < 3; k++) { float t = raySphere(eye, dir, at[k], BR[k] * sc); if (t >= 0 && t < bt - 0.15f) { bt = t; head = false; e.part = k + 1; } }
     return bt;
 }
