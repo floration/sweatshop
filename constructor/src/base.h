@@ -9,6 +9,7 @@
 #include <vector>
 #include <algorithm>
 #include <string>
+#include <map>
 
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64; typedef int32_t i32; typedef int8_t i8;
 
@@ -71,11 +72,13 @@ static inline mat3 operator+(const mat3& a, const mat3& b) { mat3 r; for (int i 
 static inline mat3 mtrans(const mat3& a) { mat3 r; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r.m[i][j] = a.m[j][i]; return r; }
 static inline mat3 mscale(const mat3& a, float s) { mat3 r; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r.m[i][j] = a.m[i][j] * s; return r; }
 static inline mat3 minv(const mat3& a) {
-    const float (*m)[3] = a.m; float c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1], c01 = m[1][2] * m[2][0] - m[1][0] * m[2][2], c02 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
-    float det = m[0][0] * c00 + m[0][1] * c01 + m[0][2] * c02; if (fabsf(det) < 1e-20f) return mzero(); float id = 1 / det; mat3 r;
-    r.m[0][0] = c00 * id; r.m[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * id; r.m[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * id;
-    r.m[1][0] = c01 * id; r.m[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * id; r.m[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * id;
-    r.m[2][0] = c02 * id; r.m[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * id; r.m[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * id; return r;
+    // worked out in double, and scaled first: the inertia of a million tons of tower, or its inverse, is beyond what a float's exponent holds when cubed
+    double big = 0; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) big = fmax(big, fabs((double)a.m[i][j])); if (!(big > 1e-36)) return mzero(); double m[3][3]; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) m[i][j] = a.m[i][j] / big;
+    double c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1], c01 = m[1][2] * m[2][0] - m[1][0] * m[2][2], c02 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+    double det = m[0][0] * c00 + m[0][1] * c01 + m[0][2] * c02; if (fabs(det) < 1e-14) return mzero(); double id = 1 / det / big; mat3 r;
+    r.m[0][0] = (float)(c00 * id); r.m[0][1] = (float)((m[0][2] * m[2][1] - m[0][1] * m[2][2]) * id); r.m[0][2] = (float)((m[0][1] * m[1][2] - m[0][2] * m[1][1]) * id);
+    r.m[1][0] = (float)(c01 * id); r.m[1][1] = (float)((m[0][0] * m[2][2] - m[0][2] * m[2][0]) * id); r.m[1][2] = (float)((m[0][2] * m[1][0] - m[0][0] * m[1][2]) * id);
+    r.m[2][0] = (float)(c02 * id); r.m[2][1] = (float)((m[0][1] * m[2][0] - m[0][0] * m[2][1]) * id); r.m[2][2] = (float)((m[0][0] * m[1][1] - m[0][1] * m[1][0]) * id); return r;
 }
 static inline mat3 qmat(quat q) { return M3(qrot(q, V(1, 0, 0)), qrot(q, V(0, 1, 0)), qrot(q, V(0, 0, 1))); }
 static inline quat matq(const mat3& a) {

@@ -188,6 +188,16 @@ void main() {
                 col *= mix(1.0, 0.74 + 0.44 * hash(ivec3(int(floor(al)), int(r), sd)), k); if (f < 0.1 || f > 0.9 || fract(al) < 0.04) col *= mix(1.0, 0.6, k); }
             else { float f = fract(x / 0.3), k = 1.0 - smoothstep(0.04, 0.12, g_px); col *= mix(1.0, 0.86 + 0.2 * hash(ivec3(int(floor(x / 0.3)), sd, 104)), k); if (f < 0.13) col *= 1.0 + 0.12 * k; else if (f < 0.17 || f > 0.97) col *= mix(1.0, 0.55, k); } }
         if (ab > 0.01) { float cr = vnoise(uv * 38.0 + t * 0.6, 105); glow = vec3(1.0, 0.32, 0.06) * ab * ab * 3.0 * smoothstep(0.45, 0.8, cr); }
+    } else if (mat >= 49 && mat <= 51) {   // curtain wall: a band of windows for every story, bays five feet wide, a few rooms lit
+        int up = mat - 49; float thin = min(H.x, min(H.y, H.z));
+        if (fa != up && H[fa] < thin * 1.5 + 0.01 || H.z > 2.0) { int sx = ia == up ? ib : ia; if (fa == up) { col *= 0.4; } else {
+            float hy = (L[up] + H[up]) / 3.81, x = (L[sx] + H[sx]) / 1.524, f = fract(hy), g = fract(x); int st = int(floor(hy)), by = int(floor(x));
+            float kf = 1.0 - smoothstep(0.5, 2.4, g_px), kb = 1.0 - smoothstep(0.2, 0.9, g_px);   // from far off the lines run together
+            float band = f < 0.24 ? 1.0 : 0.0, rib = g < 0.06 || g > 0.94 ? 1.0 : 0.0; float win = mix(0.76, 1.0 - band, kf);
+            float fres = pow(1.0 - max(dot(Vd, N), 0.0), 3.0); vec3 sky = skyCol(reflect(-Vd, N)); float tone = mix(1.0, 0.82 + 0.36 * hash(ivec3(by, st, sd)), kb);
+            vec3 pane = mix(col * 0.62 * tone, sky * (0.45 + 0.55 * col), 0.42 + 0.5 * fres); float lit = hash(ivec3(by / 2, st, sd + 7)); if (lit > 0.93) pane = mix(pane, vec3(1.0, 0.86, 0.55), 0.55 * kb);
+            col = mix(mix(col * 0.42, vec3(0.75), 0.12), pane, win); col = mix(col, vec3(0.8, 0.81, 0.82) * (0.5 + 0.5 * col), rib * kb * 0.7); spec = 1.1 * win; shin = 90.0; } }
+        else col *= 0.55;
     } else if (mat == 18) {  // rubber, tracks
         col *= 0.8 + 0.3 * step(0.5, fract(L.x * 7.0)); spec = 0.1;
     } else if (mat == 19) {  // wire rope

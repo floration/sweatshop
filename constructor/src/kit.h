@@ -29,7 +29,7 @@ static void layGround() {   // cut the ground into rectangles of one kind each, 
 static int pt(int item, int look, float x0, float y0, float z0, float x1, float y1, float z1, int mode = FM_NONE, bool rb = false) { int pi = putIn(item, x0, y0, z0, x1, y1, z1, mode, rb); g_P[pi].look = look; return pi; }
 struct At { vec3 o; int r; At(float x, float y, float z, int rot = 0) { o = g_org; r = g_rot; g_org = atIn(x, y, z); g_rot = (g_rot + rot) & 3; } ~At() { g_org = o; g_rot = r; } };   // moves and turns the local frame while it lives
 struct Joined { int o; Joined(int t) { o = g_jointOverride; g_jointOverride = t; } ~Joined() { g_jointOverride = o; } };   // every joint made while it lives is of this type
-enum { CL_LAP, CL_SHINGLE, CL_BATTEN };
+enum { CL_LAP, CL_SHINGLE, CL_BATTEN, CL_GLASS };   // the last: curtain wall, a row of windows for every 12'-6" story
 static int dress(int pi, int kind, int tint, vec3 up = V(0, 1, 0)) {   // siding, shingles or battens painted on a piece; up: the way up the wall or roof
     int a = 0; float m = -1; for (int c = 0; c < 3; c++) { float d = fabsf(dot(mcol(g_P[pi].R, c), up)); if (d > m) { m = d; a = c; } } g_P[pi].look = tint | (a + 1) << 5 | kind << 7; return pi;
 }

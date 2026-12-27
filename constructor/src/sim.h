@@ -50,7 +50,7 @@ static inline double qnow() { return std::chrono::duration<double, std::milli>(s
 enum { MT_SPF, MT_PLY, MT_OSB, MT_DRYWALL, MT_CMU, MT_BRICK, MT_CONCRETE, MT_STEELW, MT_HSS, MT_GLASS, MT_MACHINE,
        MT_OAK, MT_GLULAM, MT_METAL, MT_STONE, MT_ADOBE, MT_GLASSBLOCK, MT_STRAW, MT_FOAM, MT_SANDBAG, MT_STEELW12, MT_HSS6, MT_PLATE,
        MT_ALUM, MT_CLT, MT_MARBLE, MT_LIMESTONE, MT_TERRACOTTA, MT_LOG, MT_COPPER, MT_STEELW24, MT_STEELW14,
-       MT_PARTITION, MT_FLOORING, MT_CASEWORK, MT_ENAMEL, MT_FABRIC, MT_BUILTUP, MT_COUNT };
+       MT_PARTITION, MT_FLOORING, MT_CASEWORK, MT_ENAMEL, MT_FABRIC, MT_BUILTUP, MT_SKYDECK, MT_COUNT };
 enum { SC_WOOD, SC_DRYWALL, SC_MASONRY, SC_CONCRETE, SC_METAL, SC_GLASS };
 struct MatInfo {
     const char* name; float density, MOR, comp, tens, shear, E, impact; bool flammable; float ignite, charRate; int shader; vec3 col; float mu; int snd; bool masonry;
@@ -105,6 +105,8 @@ static const MatInfo MATS[MT_COUNT] = {
     // the riveted plate-and-angle columns at the foot of a real tower, about two thirds solid steel. Floors are leveled as a
     // tower goes up, so its skin never feels most of the columns shortening: they are entered as stiffer than steel to match
     { "BUILT-UP STEEL", 5000, 240e6f, 200e6f, 200e6f, 80e6f, 900e9f, 1.5e6f, false, 0, 0, 8, { 0.4f, 0.36f, 0.35f }, 0.4f, SC_METAL, false },
+    // a honeycomb panel with an aluminum skin on both faces: the floors and the skin of something half the sky high
+    { "HONEYCOMB PANEL", 250, 90e6f, 40e6f, 60e6f, 20e6f, 20e9f, 900e3f, false, 0, 0, 29, { 0.66f, 0.68f, 0.7f }, 0.45f, SC_METAL, false },
 };
 static inline bool isWoodish(int m) { return m == MT_SPF || m == MT_PLY || m == MT_OSB || m == MT_DRYWALL || m == MT_OAK || m == MT_GLULAM || m == MT_CLT || m == MT_LOG || m == MT_PARTITION || m == MT_FLOORING || m == MT_CASEWORK || m == MT_FABRIC; }
 static inline bool isGypsum(int m) { return m == MT_DRYWALL || m == MT_PARTITION; }
@@ -179,12 +181,13 @@ static const Item ITEMS[] = {
     { "APPLIANCE",       SLOT_STEEL, MT_ENAMEL, 66, 30, 28, 1, 12, 96, 6, 1, 0 },
     { "MATTRESS",        SLOT_SHEET, MT_FABRIC, 80, 60, 10, 1, 12, 84, 6, 0, 1 },
     { "BUILT-UP COLUMN", SLOT_STEEL, MT_BUILTUP, 144, 24, 24, 1, 48, 288, 12, 1, 0 },
+    { "HONEYCOMB PANEL", SLOT_STEEL, MT_SKYDECK, 240, 96, 6, 1, 48, 480, 24, 0, 1 },
 };
 static const int NITEMS = (int)(sizeof ITEMS / sizeof ITEMS[0]);
 enum { IT_2X4, IT_2X6, IT_2X10, IT_4X4, IT_DECK, IT_OSB, IT_PLY, IT_DRYWALL, IT_GLASS, IT_CMU, IT_HCMU, IT_BRICK, IT_SLAB, IT_FOOTING, IT_CWALL, IT_COLUMN, IT_BEAM, IT_PIER, IT_W8, IT_HSS,
        IT_2X8, IT_2X12, IT_6X6, IT_1X6, IT_OAK8, IT_GLULAM, IT_PLY12, IT_TYPEX, IT_CORR, IT_FOAM, IT_STONE, IT_STONE12, IT_ADOBE, IT_GBLOCK, IT_STRAW, IT_SANDBAG, IT_SLAB6, IT_JERSEY, IT_W12, IT_HSS6, IT_PLATE,
        IT_LOG, IT_CLT, IT_COPPER, IT_MARBLE, IT_LIME, IT_TILE, IT_DRUM, IT_PLANK, IT_W24, IT_W14, IT_MULLION,
-       IT_PARTITION, IT_FLOORING, IT_DOOR, IT_CABINET, IT_TABLETOP, IT_APPLIANCE, IT_MATTRESS, IT_BUILTUP,
+       IT_PARTITION, IT_FLOORING, IT_DOOR, IT_CABINET, IT_TABLETOP, IT_APPLIANCE, IT_MATTRESS, IT_BUILTUP, IT_SKYDECK,
        IT_MACHINE = 100 };
 
 // orientation: the long axis goes along world axis `axis`; `roll` picks which of the other two the width goes along
@@ -205,9 +208,9 @@ static const char* FM_NOTE[FM_COUNT] = { "COMMON NAILS, THE EVERYDAY CHOICE", "H
 // the order F steps through them, weakest to strongest within each family
 static const int FM_ORDER[FM_COUNT] = { FM_BRADS, FM_STAPLES, FM_NAILS, FM_SPIKES, FM_SCREWS, FM_LAGS, FM_THRUBOLT, FM_STRAPS, FM_GLUE, FM_ADHESIVE, FM_EPOXY, FM_WELD, FM_TAPE, FM_NONE };
 enum { J_FRICTION, J_NAILS, J_SCREWS, J_GLUE, J_MORTAR, J_CONCRETE, J_ANCHOR, J_BOLT, J_GROUNDCAST, J_FORM, J_WELD, J_MOMENT,
-       J_BRADS, J_STAPLES, J_SPIKES, J_LAGS, J_THRUBOLT, J_STRAP, J_ADHESIVE, J_EPOXY, J_FILLET, J_TAPE, J_COUNT };
+       J_BRADS, J_STAPLES, J_SPIKES, J_LAGS, J_THRUBOLT, J_STRAP, J_ADHESIVE, J_EPOXY, J_FILLET, J_TAPE, J_SPLICE, J_COUNT };
 static const char* JT_NAME[J_COUNT] = { "RESTING", "NAILED", "SCREWED", "GLUED", "MORTARED", "CAST CONCRETE", "ANCHORED", "BOLTED", "CAST INTO GROUND", "FORMWORK", "WELDED", "MOMENT CONNECTION",
-    "BRADDED", "STAPLED", "SPIKED", "LAG-SCREWED", "THROUGH-BOLTED", "STRAPPED", "ADHESIVE", "EPOXIED", "WELDED", "TAPED" };
+    "BRADDED", "STAPLED", "SPIKED", "LAG-SCREWED", "THROUGH-BOLTED", "STRAPPED", "ADHESIVE", "EPOXIED", "WELDED", "TAPED", "FULL-STRENGTH SPLICE" };
 static inline bool isMechJoint(int t) { return t == J_NAILS || t == J_SCREWS || t == J_ANCHOR || t == J_BOLT || (t >= J_BRADS && t <= J_STRAP); }
 
 struct Piece {
@@ -219,7 +222,8 @@ struct Piece {
     bool tough;                      // crushed as far as it goes while the site is full of rubble: lying under a load does nothing more to it
     float Fsq, sq;                   // how hard it is squeezed between its neighbors: this step, low-passed
     double x[6]; float util; int comp, slot; u32 seed;
-    bool sway; vec3 Tpd;             // part of a guyed structure: drawn where it leans to, and the extra turning its load does because of that
+    float sh[5];                     // how far it is drawn moved (x, z) and turned: follows x, no faster than such a thing can move
+    bool sway; vec3 Tpd;            // part of a guyed structure: drawn where it leans to, and the extra turning its load does because of that
     float kickT; vec3 kick; float creakT; int look; float charr;
     std::vector<int> joints;
 };
@@ -239,6 +243,7 @@ struct Body {
     vec3 pv, pw;   // the velocity this step moves with: v, w plus whatever pushes overlapping things apart
     vec3 dv, dw;   // the velocity averaged over the last moments: buzzing against the neighbors cancels out, starting to tip over doesn't
     vec3 farX; float farT;          // the same, for staying within 8 cm: whatever only rattles in place for seconds is called settled
+    double born;                    // when it came loose, or last broke
     vec3 anX; quat anQ; float anT; // where it was, and for how long it has stayed within a couple of centimeters of there
 };
 struct Cand { float u; int kind, id, axis; float at; };   // something overloaded: joint id (kind 0) or piece id (kind 1) cut across axis at `at`
@@ -363,6 +368,7 @@ static void jointCaps(Joint& j) {
     case J_GROUNDCAST: T = (A.rebar ? 2e6f : 1e6f) * Ar; S = 1.5e6f * Ar; kn = 1e10f * Ar; ks = 4e9f * Ar; break;
     case J_FORM: T = S = 1e12f; kn = 1e10f * tmax(Ar, 0.01f); ks = 4e9f * tmax(Ar, 0.01f); comp = 1e12f; break;
     case J_WELD: T = S = 1e15f; kn = 1e10f; ks = 1e10f; comp = 1e15f; break;
+    case J_SPLICE: T = 150e6f * Ar; S = 80e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // welded clean through, nearly as strong as the plates: megatall frames only
     case J_MOMENT: T = 40e6f * Ar; S = 30e6f * Ar; kn = 5e10f * Ar; ks = 2e10f * Ar; break;   // welded flanges and a bolted web: a high-rise frame joint
     // per fastener: shear N, withdrawal N, stiffness N/m, spacing m, fewest, most
     case J_BRADS: fast(dw ? 120.f : 220.f, dw ? 50.f : 80.f, 0.5e6f, 0.10f, 2, 60); break;
@@ -432,7 +438,7 @@ static int newBody(const std::vector<int>& pcs, vec3 v, vec3 w, bool machine) {
         if (pcs.size() == 1) { const float lo = 0.06f * tmax(d.x, tmax(d.y, d.z)); for (int k = 0; k < 3; k++) d[k] = tmax(d[k], lo); }   // a lone board resists rolling about its length a bit more than a real one: jammed in a heap it would rattle forever
         mat3 D = M3(V(d.x, 0, 0), V(0, d.y, 0), V(0, 0, d.z)); mat3 Iw = p.R * D * mtrans(p.R); vec3 r = p.pos - com;
         Iw = Iw + mscale(mident(), p.mass * dot(r, r)) + mscale(outer(r, r), -p.mass); I = I + Iw; p.body = bi; p.lpos = r; p.lq = p.q; }
-    b.m = M; b.invM = 1 / tmax(M, 1e-6f); b.x = com; b.q = Q(1, 0, 0, 0); b.Il = I; b.invIl = minv(I); b.v = v; b.w = w; b.sleeping = false; b.sleepT = 0; b.massDirty = false;
+    b.born = g_simTime; b.m = M; b.invM = 1 / tmax(M, 1e-6f); b.x = com; b.q = Q(1, 0, 0, 0); b.Il = I; b.invIl = minv(I); b.v = v; b.w = w; b.sleeping = false; b.sleepT = 0; b.massDirty = false;
     updateBodyPieces(b); return bi;
 }
 // Only the body itself: whatever sleeps on top of it wakes by its own check, once this one has really moved. Waking all
@@ -875,7 +881,8 @@ static bool solveComp(int ci, double deadline) {
     else {   // loose debris only needs checking when something hits it hard (more than three times its weight)
         if (C.pcs.size() < 2 || C.body < 0) return false; if (g_B[C.body].sleeping) { C.converged = true; C.dirty = C.solving = false; return false; } active = C.solving;
         for (int pi : C.pcs) { Piece& p = g_P[pi]; float w = p.mass * 9.81f * 3; if (len2(p.Fh) > w * w) { active = true; break; } }
-        if (!active) { C.converged = true; C.dirty = false; g_B[C.body].judged = true; return false; } }
+        if (!active) { C.converged = true; C.dirty = false; g_B[C.body].judged = true; return false; }
+        if (giant() && np > 40 && g_simTime - g_B[C.body].born < 0.35) return false; }   // a thing this size takes a moment to break: news travels through it at the speed of sound, and the parts have to move before they pull on each other afresh
     if (!active && g_shock.empty()) return false;
     const bool dynamic = !C.grounded; const int N = np * 6; vec3 X = V(0, 0, 0); mat3 F0 = mident(); if (dynamic) { X = g_B[C.body].x; F0 = qmat(g_B[C.body].q); }
     auto loc = [&](vec3 v) { return dynamic ? mtmul(F0, v) : v; };   // a falling chunk is solved in its own frame, where its matrices never change
@@ -923,6 +930,9 @@ static bool solveComp(int ci, double deadline) {
     C.converged = true; C.dirty = false; C.solving = false; C.its = 0; g_solveRounds++;
     for (int pi : C.pcs) { g_P[pi].lastStrength = g_P[pi].strength; g_P[pi].util = 0; }
     bool leaning = false;
+    if (C.guyed && !dynamic && np > 250) {   // what is seen of the lean: a part that has nearly come off can get any answer at all, and must not jump there
+        static const int from[5] = { 0, 2, 3, 4, 5 }; double most = 0; for (int k = 0; k < np; k++) { const Piece& p = g_P[C.pcs[k]]; for (int q = 0; q < 5; q++) most = tmax(most, fabs(p.x[from[q]] - p.sh[q]) * (q < 2 ? 1 : 30)); }
+        const float lim = 25 * g_solveDt, s = most > lim ? (float)(lim / most) : 1.0f; for (int k = 0; k < np; k++) { Piece& p = g_P[C.pcs[k]]; for (int q = 0; q < 5; q++) p.sh[q] += ((float)p.x[from[q]] - p.sh[q]) * s; } if (s < 1) leaning = true; }
     if (C.guyed && !dynamic) {
         // the cables: set the pretension, see which have gone slack or come tight again, part the overloaded ones
         bool changed = false; for (const JW& w : S.jw) { if (w.j >= 0) continue; const int gi = (-1 - w.j) / 2, q = (-1 - w.j) & 1; Guy& g = g_guys[gi]; if (!g.alive || q) continue;
@@ -939,11 +949,11 @@ static bool solveComp(int ci, double deadline) {
             double d2 = 0, c2 = 0; for (int k = 0; k < np; k++) { d2 += len2(tw[k] - g_P[C.pcs[k]].Tpd); c2 += len2(g_P[C.pcs[k]].Tpd); }
             static int said; if (g_breakLog && g_calm > 0 && np > 1000 && said++ % 12 == 0) { float sw = 0, at = 0, T0 = 1e30f, T1 = 0; int nc = 0, ns = 0; for (int k = 0; k < np; k++) { const float u = sqrtf((float)(S.x[6 * k] * S.x[6 * k] + S.x[6 * k + 2] * S.x[6 * k + 2])); if (u > sw) { sw = u; at = g_P[C.pcs[k]].pos.y; } }
                 for (const Guy& g : g_guys) if (g.alive) { nc++; ns += g.slack; T0 = tmin(T0, g.T); T1 = tmax(T1, g.T); } LOG("     RIG %d: calm %.2f, leans %.3f m at %.0f m, lean torque %.3g, off by %.3g, %d cables, %d slack, %.0f to %.0f kN", said, g_calm, sw, at, sqrt(c2), sqrt(d2), nc, ns, T0 / 1000, T1 / 1000); }
-            const double dn = sqrt(d2), cn = sqrt(c2), most = g_calm > 0 ? 1e30 : g_solveDt * (0.9 * cn + 3e5); const float s = (float)tmin(0.2, most / tmax(dn, 1e-9));   /* a fifth at a time: the cables hold it against twisting harder than its own steel does, and all at once overshoots */ if (dn > 2e-3 * cn + 50) { leaning = true; for (int k = 0; k < np; k++) { vec3& t = g_P[C.pcs[k]].Tpd; t += (tw[k] - t) * s; } } } }
+            const double dn = sqrt(d2), cn = sqrt(c2), most = g_calm > 0 ? 1e30 : g_solveDt * (0.9 * cn + 3e5); double t2 = 0; for (int k = 0; k < np; k++) t2 += len2(tw[k]); const float s = (float)(t2 < c2 ? 0.2 : tmin(0.2, most / tmax(dn, 1e-9)));   /* (straightening up is quick) */   /* a fifth at a time: the cables hold it against twisting harder than its own steel does, and all at once overshoots */ if (dn > 2e-3 * cn + 50) { leaning = true; for (int k = 0; k < np; k++) { vec3& t = g_P[C.pcs[k]].Tpd; t += (tw[k] - t) * s; } } } }
     if (leaning && g_calm > 0) { C.dirty = true; return false; }   // still being rigged and trued: nothing is judged until it has settled
     // ---- utilisation of every joint, and the load list for each long piece
     std::vector<Cand> cand; float maxU = 0; int creakJ = -1;
-    const bool pulse = !dynamic && g_blastT > 0; const float rate = dynamic && np > BIG_BLOCK ? 1.0f : dynamic ? 0.5f : pulse ? 0.4f : 1.0f;  // a landing loads things for milliseconds, and materials take about twice as much when it is that quick
+    const bool pulse = !dynamic && g_blastT > 0; const float rate = dynamic && np > BIG_BLOCK && !g_mast ? 1.0f : dynamic ? 0.5f : pulse ? 0.4f : 1.0f;  // a landing loads things for milliseconds, and materials take about twice as much when it is that quick
     std::vector<std::vector<SecLoad>>& secL = S.secL; if ((int)secL.size() < np) secL.resize(np); for (int k = 0; k < np; k++) secL[k].clear();
     auto isLong = [&](const Piece& p) { float mx = tmax(p.h.x, tmax(p.h.y, p.h.z)), mn = tmin(p.h.x, tmin(p.h.y, p.h.z)); return mx > 0.2f && mx > 2.5f * mn && p.item != IT_MACHINE; };
     for (const JW& w : S.jw) { double f[3], m[3]; jwForce(w, S.x.data(), f, m);
@@ -962,7 +972,7 @@ static bool solveComp(int ci, double deadline) {
         for (const Guy& g : g_guys) if (g.alive && g.both && !g.slack) for (int q = 0; q < 2; q++) { const Piece& p = g_P[g.e[q].piece]; if (p.comp != ci || !isLong(p)) continue; const int k = p.slot; const mat3& R = S.rot[k]; vec3 a = endPt(g.e[q], false), n = norm(endPt(g.e[1 - q], false) - a), r = a - p.pos;
             const float given = q ? (float)g.given : g.Tc; gF[k] += n * given; gT[k] += cross(r, n * given); SecLoad l = { mtmul(R, r), mtmul(R, n * g.T), V(0, 0, 0), V(0, 0, 0) }; secL[k].push_back(l); } }
     static std::vector<Cand> tc[17]; float tu[17] = {}; int nt = np > 250 ? tmin(g_pool.threads(), 8) : 1; for (int t = 0; t < nt; t++) tc[t].clear();
-    auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
+    const bool huge = giant(); auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
         bool bed = false; for (int ji : p.joints) if (g_J[ji].b < 0 && g_J[ji].e1 * g_J[ji].e2 > 0.5f * 4 * (p.h.x * p.h.y + p.h.y * p.h.z + p.h.x * p.h.z) / 3) bed = true;
         // lying along nearly all of something else (a slab on a girder, a doubled plate): continuously supported, it can't bend on its own either
         if (p.mat == MT_FLOORING && p.joints.size() >= 2) bed = true;   // strips nailed down all over: they follow the floor under them
@@ -977,16 +987,27 @@ static bool solveComp(int ci, double deadline) {
         else if (len2(Fe) > 1.0f) { vec3 r = cross(Fe, Te) / len2(Fe); vec3 c = Te - cross(r, Fe); SecLoad l = { mtmul(R, r), mtmul(R, Fe), mtmul(R, c), V(0, 0, 0) }; secL[k].push_back(l); }
         vec3 bfl = mtmul(R, bf); bool braced = p.joints.size() >= 3;
         for (int ax = 0; ax < 2; ax++) { if (ax == 1 && !(p.h.y > 0.15f && p.h.y > 6 * p.h.z)) break; float at; float u = sectionUtil(p, secL[k], bfl, ax, &at, braced) * rate; p.util = tmax(p.util, u); mu = tmax(mu, u);
-            if (u > 1) { Cand c = { u * 0.98f, 1, C.pcs[k], ax, at }; tc[tid].push_back(c); } } }
+            if (u > 1 && !(huge && p.mass > 2000 && p.h[ax] < 6.5f)) { Cand c = { u * 0.98f, 1, C.pcs[k], ax, at }; tc[tid].push_back(c); } } }   // (in a megatower the joints let go before a short stub snaps again)
         tu[tid] = mu; };
     if (nt > 1) g_pool.run(pieces); else pieces(0);
     for (int t = 0; t < nt; t++) { maxU = tmax(maxU, tu[t]); cand.insert(cand.end(), tc[t].begin(), tc[t].end()); }
     C.maxUtil = maxU; if (leaning) C.dirty = true;
     if (creakJ >= 0 && cand.empty()) { Joint& j = g_J[creakJ]; Piece& A = g_P[j.a]; if (A.creakT <= 0) { vec3 p, n, t1, t2; jointWorld(j, p, n, t1, t2); emit(EV_CREAK, p, j.util, A.mat, 0); A.creakT = 2.5f + rnd() * 3; } }
-    if (cand.empty()) { if (dynamic) g_B[C.body].judged = true; return false; }
+    if (cand.empty() || (g_noBreak && !dynamic)) { if (dynamic) g_B[C.body].judged = true; return false; }
     // the worst half lets go, and anything far past its limit; the rest is judged again once the load has moved over.
     // Joints first: snapping a piece hands its joints new numbers.
     std::sort(cand.begin(), cand.end(), [](const Cand& a, const Cand& b) { return a.u > b.u; });
+    // Something thousands of feet tall doesn't come apart everywhere at once: the weakest spot gives way, and that takes the load
+    // off the rest. So one place at a time, and while a standing structure is failing at one, the others wait
+    if (colossal() && np > 100) { auto where = [&](const Cand& c) { if (c.kind == 0) { const Joint& j = g_J[c.id]; const Piece& A = g_P[j.a]; return A.pos + A.R * j.pA; } const Piece& p = g_P[c.id]; return p.pos + mcol(p.R, c.axis) * c.at; };
+        const float R = failReach(); vec3 at = where(cand[0]);
+        if (giant()) {   // a megatower: damage spreads from where it began, up to three spots at a time (one in each strand). The solve sees the whole height at once, but in truth the top only hears of it much later
+            std::vector<Cand> by = cand; if (!dynamic) { if (g_failT <= 0) g_failAt = at; g_failT = 30; std::sort(by.begin(), by.end(), [&](const Cand& a, const Cand& b) { return fabsf(where(a).y - g_failAt.y) < fabsf(where(b).y - g_failAt.y); });
+                const float first = fabsf(where(by[0]).y - g_failAt.y) + 60; while (fabsf(where(by.back()).y - g_failAt.y) > first) by.pop_back(); }
+            vec3 c[4]; int nc = 0; for (const Cand& q : by) { const vec3 w = where(q); bool apart = true; for (int k = 0; k < nc; k++) if (len2(w - c[k]) < 9 * R * R) { apart = false; break; } if (apart) { c[nc++] = w; addCut(w); if (nc == (dynamic ? 1 : 3)) break; } }
+            size_t n = 0; for (const Cand& q : cand) { const vec3 w = where(q); for (int k = 0; k < nc; k++) if (len2(w - c[k]) < R * R) { cand[n++] = q; break; } } cand.resize(n); }
+        else { if (!dynamic && g_failT > 0) { bool same = false; for (const Cand& c : cand) if (len2(where(c) - g_failAt) < R * R) { at = where(c); same = true; break; } if (!same) { C.dirty = true; return false; } }
+        size_t n = 0; for (const Cand& c : cand) if (len2(where(c) - at) < R * R) cand[n++] = c; cand.resize(n); addCut(at); if (!dynamic) { g_failAt = at; g_failT = 0.7f; } } }
     size_t nb = tmax((size_t)2, cand.size() / 2); while (nb < cand.size() && cand[nb].u >= 1.8f) nb++; nb = tmin(nb, cand.size());
     for (size_t k = 0; k < nb; k++) { const Cand& c = cand[k]; if (c.kind == 0 && g_J[c.id].alive) breakJoint(c.id, true); }
     for (size_t k = 0; k < nb; k++) { const Cand& c = cand[k]; if (c.kind == 1 && g_P[c.id].alive) { if (!dynamic && g_P[c.id].mass > 40) addShock(g_P[c.id].pos); snapPiece(c.id, c.axis, c.at); } }
@@ -995,7 +1016,7 @@ static bool solveComp(int ci, double deadline) {
 static void topoIfDirty();
 static void solveStructures(float dt) {
     g_solveDt = dt; for (Guy& g : g_guys) { g.flips = tmax(0.0f, g.flips - 4 * dt); if (g.jolt > 0) { if ((g.jt += dt) > 9) g.jolt = 0; if (endHolds(g.e[0])) { const int c = g_P[g.e[0].piece].comp; if (c >= 0 && c < (int)g_C.size() && g_C[c].grounded) g_C[c].dirty = true; } } }
-    static float urgentT = 0; if (g_urgent) urgentT = 1.5f; urgentT -= dt; g_urgent = false; if (g_calm > 0) g_calm -= dt;
+    static float urgentT = 0; if (g_urgent) urgentT = 1.5f; urgentT -= dt; g_urgent = false; if (g_calm > 0) g_calm -= dt; if (g_failT > 0) g_failT -= dt;
     if (g_blastT > 0 && (g_blastT -= dt) <= 0) for (Comp& C : g_C) if (C.grounded) { C.dirty = true; C.solving = false; }   // the wave has gone: now see what still stands
 
     double end = qnow() + g_structMs * (urgentT > 0 ? 1.6 : 1.0); static u32 turn = 0; static std::vector<int> gl; turn++;
@@ -1029,9 +1050,11 @@ static const float NEAR_GAP = 0.01f;   // things this close count as touching (w
 static inline void sweptBox(const Body& b, const Piece& p, float dt, vec3& mn, vec3& mx) {
     vec3 hh = aabbHalf(p), m = (b.v + cross(b.w, p.pos - b.x)) * dt; float g = NEAR_GAP + tmin(len(b.w) * dt, 0.5f) * tmin(tmax(hh.x, tmax(hh.y, hh.z)), 0.5f); hh += V(g, g, g);
     for (int k = 0; k < 3; k++) m[k] = clampf(m[k], -0.6f, 0.6f); mn = p.pos - hh + vmin(m, V(0, 0, 0)); mx = p.pos + hh + vmax(m, V(0, 0, 0)); }
+static float g_airY;   // on a megatower site nothing stands above this: what falls up there isn't checked against anything
 static void rebuildDynGrid(float dt = 0) {
+    const bool huge = giant(); g_airY = 150; if (huge) for (const Piece& p : g_P) if (p.alive && p.body < 0) g_airY = tmax(g_airY, p.pos.y + 25);
     g_dgrid.clear(); g_dgrid.also = &g_rgrid; if (g_restChurn > 3000) repackRest();
-    for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || b.sphere || b.settled) continue; for (int pi : b.pcs) { vec3 mn, mx; sweptBox(b, g_P[pi], b.sleeping ? 0 : dt, mn, mx); g_dgrid.insert(pi, mn, mx); } }
+    for (size_t bi = 0; bi < g_B.size(); bi++) { Body& b = g_B[bi]; if (!b.alive || b.sphere || b.settled) continue; for (int pi : b.pcs) { vec3 mn, mx; if (huge && g_P[pi].pos.y > g_airY + 20 && !b.machine) continue; sweptBox(b, g_P[pi], b.sleeping ? 0 : dt, mn, mx); g_dgrid.insert(pi, mn, mx); } }
     g_dgrid.pack();
 }
 // contact search runs on every worker: each takes runs of bodies, with its own visit stamps, and the runs are joined in order
@@ -1047,7 +1070,8 @@ static void genContacts(float dt) {
     static std::vector<CtWork> runs; if ((int)runs.size() < nRuns) runs.resize(nRuns);
     static std::vector<std::vector<u32>> stamps; static std::vector<u32> stampN; int nt = g_pool.threads(); if ((int)stamps.size() < nt) { stamps.resize(nt); stampN.resize(nt, 1); }
     for (int t = 0; t < nt; t++) if (stamps[t].size() < g_P.size()) stamps[t].resize(g_P.size() + 1024, 0);
-    std::atomic<int> nextRun(0);
+    std::atomic<int> nextRun(0); const bool tall = colossal(), huge = giant(), folding = !g_hinges.empty();
+    const float airY = g_airY;
     g_pool.run([&](int tid) { std::vector<u32>& stv = stamps[tid]; u32& sn = stampN[tid];
       for (;;) { int ri = nextRun.fetch_add(1); if (ri >= nRuns) break; CtWork& W = runs[ri]; W.ct.clear(); W.wake.clear(); std::vector<Contact>& out = W.ct; std::vector<int>& wake = W.wake;
     for (int wi = starts[ri]; wi < starts[ri + 1]; wi++) {
@@ -1068,9 +1092,12 @@ static void genContacts(float dt) {
             { const float gap = NEAR_GAP + turn + tmin(tmax(-vp.y * dt, 0.0f), 3.0f); if (P.pos.y - hh.y < gap) { vec3 cw[8]; int nc = 0;
                 for (int c = 0; c < 8; c++) { vec3 w = P.pos + P.R * V(c & 1 ? ch.x : -ch.x, c & 2 ? ch.y : -ch.y, c & 4 ? ch.z : -ch.z); if (w.y < gap) { int k = nc++; while (k && cw[k - 1].y > w.y) { cw[k] = cw[k - 1]; k--; } cw[k] = w; } }
                 for (int c = 0; c < nc && c < 4; c++) addContact(out, (int)bi, -1, pi, -1, V(cw[c].x, cw[c].y * 0.5f, cw[c].z), V(0, -1, 0), -cw[c].y, MATS[P.mat].mu * 1.1f); } }
+            if (huge && P.pos.y - hh.y > airY && P.item != IT_MACHINE) continue;   // nothing but air up there
             u32 st = ++sn; vec3 qmn, qmx; sweptBox(b, P, dt, qmn, qmx);
             auto test = [&](int qi) { if (stv[qi] == st) return; stv[qi] = st; const Piece& Q = g_P[qi]; if (!Q.alive || Q.body == (int)bi) return;
                 int ob = Q.body; bool otherAwake = ob >= 0 && !g_B[ob].sleeping; if (otherAwake && ob < (int)bi) return;   // each awake pair once
+                if (huge && ob >= 0 && P.pos.y > 130 && Q.pos.y > 130 && P.item != IT_MACHINE && Q.item != IT_MACHINE) return;   // what falls through the air together is left to fall; it meets again in the heap
+                if (tall && ((g_mast && P.pos.y > 25 && Q.pos.y > 25 && P.item != IT_MACHINE) || (folding && hinged((int)bi, ob)))) return;   // lengths of an open lattice pass each other in the air, and what folds over doesn't grind against what it folds over
                 vec3 qh = aabbHalf(Q), dd = Q.pos - P.pos, rel = vp; float gap = NEAR_GAP + turn; if (otherAwake) { const Body& o = g_B[ob]; rel -= o.v + cross(o.w, Q.pos - o.x); gap += tmin(len(o.w) * dt, 0.5f) * tmin(tmax(qh.x, tmax(qh.y, qh.z)), 0.5f); }
                 gap += tmin(len(rel) * dt, 0.6f); if (fabsf(dd.x) > hh.x + qh.x + gap || fabsf(dd.y) > hh.y + qh.y + gap || fabsf(dd.z) > hh.z + qh.z + gap) return;   // boxes apart: skip the full test
                 OBB B2 = obbOf(Q); vec3 n; CPt pts[8]; float dep; int np = boxBox(A, B2, n, pts, dep, gap); if (!np) return; if (g_reduceMan) np = reduceManifold(pts, np, n);
@@ -1119,6 +1146,8 @@ static void physicsStep(float dt) {
         b.v += a * dt; b.w *= 1.0f / (1 + 6 * dt);
     }
     if (!g_guys.empty()) guyStep(dt);
+    if (!g_cuts.empty()) hingeCuts(dt);
+    if (!g_hinges.empty()) hingeStep(dt);
     double tq0 = qnow(); rebuildDynGrid(dt); genContacts(dt); double tq1 = qnow(); g_tm[1] += tq1 - tq0;
     if (g_drive.on) for (Contact& c : g_ct) if (c.ba == g_drive.body && c.bb < 0 && fabsf(c.n.y) > 0.7f) c.mu = 0.03f;   // tracks roll: the drive does the gripping
     // sequential impulses. A big pile is solved by all workers at once: the contacts are split into colours where no two
@@ -1275,7 +1304,7 @@ static void physicsStep(float dt) {
         bool firm = true; if (b.restT < 3) for (const RestOn& r : b.sup) if (!g_B[r.body].settled) { firm = false; break; }   // (things leaning on each other would wait for one another forever: after a while they go anyway)
         if (firm) settleBody((int)bi); }
     // filter the loads: a low-pass softens impacts (contact lasts ~20 ms, not one step), a hold keeps peaks for the frame solver
-    float kl = tmin(1.0f, dt / 0.02f), kh = tmin(1.0f, dt / 0.08f);
+    float kl = tmin(1.0f, dt / 0.02f), kh = tmin(1.0f, dt / 0.08f); const bool huge = giant();   // (a 100-ton part shrugs off a knock that would smash a brick)
     const float ks = tmin(1.0f, dt / 0.1f); 
     // once the site is full it stays full until there is real room again: hovering at the limit, every bit that crumbled let another
     // one break, and that kept a heap stirring forever
@@ -1290,7 +1319,7 @@ static void physicsStep(float dt) {
         // impact damage: past the material's impact force a piece starts to break up
         // (damage is local: a big slab or footing only loses about a block's worth per hit, not its whole self)
         // only a blow does this: weight that just lies there doesn't grind a heap to powder
-        float F = p.Fhit * kl, thr = MATS[p.mat].impact * (full && p.tough ? 4.0f : 1.0f); p.Fhit = 0; if (F > thr && p.item != IT_MACHINE) { p.hp -= tmin(p.hpMax, 25.0f) * 0.3f * (F / thr - 1) * 0.7f; }
+        float F = p.Fhit * kl, thr = MATS[p.mat].impact * (full && p.tough ? 4.0f : 1.0f) * (huge ? tmax(1.0f, p.mass / 1500) : 1.0f); p.Fhit = 0; if (F > thr && p.item != IT_MACHINE) { p.hp -= tmin(p.hpMax, 25.0f) * 0.3f * (F / thr - 1) * 0.7f; }
     }
     g_tm[3] += qnow() - tq2;
     g_simTime += dt;
@@ -1344,6 +1373,7 @@ static int carveChunk(int pi, vec3 c, float rb, float minH) {
 }
 static float overpressure(float Z) { Z = tmax(Z, 0.05f); float num = 808 * (1 + (Z / 4.5f) * (Z / 4.5f)); float den = sqrtf((1 + (Z / 0.048f) * (Z / 0.048f)) * (1 + (Z / 0.32f) * (Z / 0.32f)) * (1 + (Z / 1.35f) * (Z / 1.35f))); return 101325.0f * num / den; }
 static void blast(vec3 c, float kg) {
+    if (giant() && kg > 20) { g_failAt = c; g_failT = 30; }
     float W3 = cbrtf(tmax(kg, 0.01f)); float R = 9 * W3; std::vector<int> wreck; std::vector<vec3> wkick;
     for (size_t i = 0; i < g_P.size(); i++) {
         Piece& p = g_P[i]; if (!p.alive) continue; vec3 l = mtmul(p.R, c - p.pos); vec3 cl = V(clampf(l.x, -p.h.x, p.h.x), clampf(l.y, -p.h.y, p.h.y), clampf(l.z, -p.h.z, p.h.z));
@@ -1390,7 +1420,7 @@ static int rayPieces(vec3 o, vec3 d, float maxT, float& tHit, vec3& nHit, bool m
 static void topoIfDirty() { if (!g_topoDirty) return; double t = qnow(); recomputeTopology(); g_tm[0] += qnow() - t; }
 static void simFrame(float dt, int steps, float stepDt) {
     g_breaksThisFrame = 0;
-    { int standing = 0; for (Piece& p : g_P) if (p.alive) { if (p.kickT > 0) p.kickT -= dt; if (p.body < 0) standing++; } g_rubbleMax = tmax(g_rubbleMax, tmin(MAX_ALIVE, standing * 8 / 5)); }
+    { int standing = 0; for (Piece& p : g_P) if (p.alive) { if (p.kickT > 0) p.kickT -= dt; if (p.body < 0) standing++; } g_rubbleMax = tmax(g_rubbleMax, giant() ? 17000 : tmin(MAX_ALIVE, standing * 8 / 5)); }
     topoIfDirty();
     // with thousands of things in motion one step per frame has to do (sleepers are cheap and don't count)
     { static bool coarse = false; int awake = 0; for (const Body& b : g_B) if (b.alive && !b.sleeping) awake++; coarse = awake > (coarse ? 1500 : 2500); const bool wasHeap = g_heap; g_heap = awake > (g_heap ? 400 : 7000);
