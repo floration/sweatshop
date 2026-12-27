@@ -15,8 +15,15 @@ A new trip opens the Mailman's Handbook: eight short pages that explain the rule
 the first four doors. Dots show where to walk, a glowing frame shows the crate to push, arrows show
 the way it has to go and bright corners where it belongs, and the key to press next is lit. You don't
 have to follow it: it works out the way again from wherever you are, and tells you when a crate is
-stuck. "Put the handbook away" in the pause menu closes it, "Open the handbook" gets it back for as
+stuck. "Hide the tutorial" in the pause menu closes it, "Show the tutorial" gets it back for as
 long as the red carpet hasn't rolled out.
+
+After that the handbook is there to look things up in: press B, or pick Handbook in the pause menu.
+It has a page for everything you have come across, 17 in all, and fills up as you travel. Each page
+says what the thing does and has a small island where he shows it, by the same rules as the real ones.
+New pages are marked, and a note in the corner tells you when there is one. Up and down or a click
+turn the page, dragging turns the island. The notes on what each upgrade does with each thing are
+prepared (NOTES in src\manual.h), but stay hidden: there are no upgrades in the game yet.
 
 The first 72 doors are one area on plain ground, with nothing but crates, parcels, plates, long
 crates and fences:
@@ -126,6 +133,7 @@ CONTROLS
                    Space and Shift go up and down, Q and E roll, wheel sets the speed.
                    F or Esc puts the camera back
   M, Tab           map. Go straight to any door that has its mail
+  B                the handbook: everything you have come across and what it does
   Esc, P           pause. "Show me how" solves the stop from the start
   F11, Alt+Enter   full screen                       F12     screenshot into shots\
   Gamepad          stick or d-pad walk, right stick look, A jump, B undo, X hint, Y start over,
@@ -186,7 +194,7 @@ Doorstep it also checks that no door can be had without the crates meant for it.
               where the shortest solution stays as long, no rule becomes optional, no carpet is blocked
   shots.req   also render pictures into shots\, without a window. obj\shots.txt can hold a list of
               what to render: title story planet i01 ... i95 islands homes hidden close walk
-              lost flash fly carpet map pause lab path blur duck book idle
+              lost flash fly carpet map pause lab path blur duck book idle manual
               path draws the charts: shots\path_levels.png, which level uses what (the solver takes each
               thing away and looks whether the level can still be done), and shots\path_plan.png and
               path_plan2.png, everything that is planned. It also writes FEATURES.md
@@ -207,6 +215,7 @@ FILES
   src\scene.h           what gets drawn, and the camera
   src\story.h           the scenes, what he mutters, speech bubbles and portraits
   src\book.h            the Mailman's Handbook, the tutorial's pages
+  src\manual.h          the handbook's pages to look things up in, and their little islands
   src\chart.h           the planning charts, not part of the game
   src\features.h        the list of everything planned, in the order it turns up
   src\models.h          every shape, made at startup

@@ -26,13 +26,13 @@ static void keyCap(Ui& ui, float x, float y, float w, const char* t, bool hot, b
     static const float A[4][2] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }; if (arrow >= 0) ui.arrow(x + w / 2 - A[arrow][0] * 2, y + h / 2 + d - 0.5f - A[arrow][1] * 2, A[arrow][0], A[arrow][1], 9, C_INK); else ui.text(x + w / 2, y + 9 + d, 13, t, C_INK, 1);
 }
 // next: which of up, right, down, left goes the way the dots go (-1: none). down: which of them, and then of Z, R and H, is being held
-static float keysHigh(int k) { return k == KEYS_WALK ? 88.0f : k == KEYS_HELP ? 132.0f : k ? 50.0f : 0.0f; }
+static float keysHigh(int k) { return k == KEYS_WALK ? 88.0f : k == KEYS_HELP ? 174.0f : k ? 50.0f : 0.0f; }
 static void bookKeys(Ui& ui, int keys, float x, float y, int next, const bool* down, float time) {
     auto row = [&](float Y, const char* k, const char* what, bool hot, bool d, float w = 34) { keyCap(ui, x, Y, w, k, hot, d, time); ui.text(x + w + 12, Y + 10, 13, what, C_INK); };
     if (keys == KEYS_WALK) { static const char* N[4] = { "W", "D", "S", "A" }; static const float P[4][2] = { { 38, 0 }, { 76, 40 }, { 38, 40 }, { 0, 40 } }; for (int k = 0; k < 4; k++) { keyCap(ui, x + P[k][0], y + P[k][1], 34, N[k], next == k, down[k], time); keyCap(ui, x + 160 + P[k][0], y + P[k][1], 34, "", next == k, down[k], time, k); } ui.text(x + 135, y + 50, 12, "or", C_TEAL, 1); }
     if (keys == KEYS_UNDO) row(y, "Z", "takes a move back", true, down[4]);
     if (keys == KEYS_STUCK) { row(y, "Z", "back", true, down[4]); x += 130; row(y, "R", "start over", false, down[5]); }
-    if (keys == KEYS_HELP) { row(y, "H", "plays the next right move", false, down[6]); row(y + 42, "R", "starts over", false, down[5]); keyCap(ui, x, y + 84, 62, "drag", false, false, time); ui.text(x + 74, y + 94, 13, "looks around", C_INK); }
+    if (keys == KEYS_HELP) { row(y, "H", "plays the next right move", false, down[6]); row(y + 42, "R", "starts over", false, down[5]); row(y + 84, "B", "opens this book again", false, false); keyCap(ui, x, y + 126, 62, "drag", false, false, time); ui.text(x + 74, y + 136, 13, "looks around", C_INK); }
 }
 // t: how long it has been open. out: how long it has been on its way out, done: with a stamp on it first
 static void bookPage(Ui& ui, int page, const char* text, float t, float out, bool done, int next, const bool* down, float time) {
