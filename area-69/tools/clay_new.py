@@ -94,19 +94,22 @@ VAR = {
  'D': dict(title='D  heavily thumbed', C=SEA, skin=pressed(1.6, 160, 8, 12, 1.6), mat=dict(rough=.55, prints=1.7, grain=.8, size=1.45), kw=dict(wash=.35, brush=.14, mottle=.14, dull=.08, blot=.08)),
  'E': dict(title='E  dark and oily', C=MUD, skin=pressed(1.3, 130, 9, 6), mat=dict(rough=.36, coat=.35, sss=.05, prints=1.2, ao=(.12, .09, .11)), kw=dict(wash=.5, brush=.2, mottle=.22, dull=.08, blot=.14), amb=.2),
 }
+SSS = dict(kevin=0, wick=.35, umbo=0)
 def restyle(name):                                      # anybody of the old cast in clay F: their own shape, fur or scales, but no cracks, cleaner colors, prints and quiet streaks
     import cast, zlib
+    if name == 'moloo': V = VAR['F']; return (lambda m: moloo(m, V['C'], V['fat'])), V['skin'], (1, .5, .7), (.4, 1, .9), dict(knead=0, tint=V['tint'], mat=newmat('newF', **V['mat']), **V['kw'])
     f, skin, rim, rim2, kw = cast.WHO[name]; s = zlib.crc32(name.encode()) % 9999; soft = pressed(.9, 100, 3, s); old = None if skin is lumpy else skin
     mix = soft if old is None else lambda p, n: soft(p, n) * (.5 if old in (fur, fluff) else .8) + old(p, n) * (.8 if old in (fur, fluff, scaly) else .6)
-    return f, mix, rim, rim2, dict(knead=0, wash=.24, brush=.10, mottle=.09, dull=.02, blot=.04, tint=folded(kw.get('flecks', ('#b08a50', '#5a6a72')), s, vivid=.55), mat=newmat('new_' + name, rough=.47, sss=0 if name == 'kevin' else .10, prints=1.05, seed=s))
+    return f, mix, rim, rim2, dict(knead=0, wash=.24, brush=.10, mottle=.09, dull=.02, blot=.04, tint=folded(kw.get('flecks', ('#b08a50', '#5a6a72')), s, vivid=.55), mat=newmat('new_' + name, rough=.47, sss=SSS.get(name, .10), prints=1.05, seed=s))
 
 if __name__ == '__main__' and 'cast' in WANT:           # -- cast zib orgo [idle love ...]      -> obj/raw/new_<name>_<mood>.png
     import cast
-    W.seam = .15; W.step = .0125
-    for n in [w for w in WANT if w in cast.WHO]:
-        f, skin, rim, rim2, kw = restyle(n); studio(312, 352, 2, 48, rim, rim2, amb=.44)
+    W.seam = .12; W.step = .019 if DRAFT else .0115; import cast; miss = 'missing' in WANT; everybody = 'all' in WANT
+    for n in [w for w in (cast.WHO if everybody else WANT) if w in cast.WHO]:
+        f, skin, rim, rim2, kw = restyle(n); studio(312, 352, 1 if DRAFT else 2, 20 if DRAFT else 48, rim, rim2, amb=.44)
         for k in [w for w in WANT if w in MOODS] or ['idle']:
-            t0 = time.time(); m = Mood(k); o = sculpt(lambda: f(m), skin, boil=m.boil, **kw); shoot(os.path.join(RAW, f'new_{n}_{k}.png')); drop(o); print('TOOK', n, k, f'{time.time() - t0:.1f} s', flush=True)
+            if n == 'you' and k not in ('idle', 'blink') or miss and os.path.exists(os.path.join(RAW, f'new_{n}_{k}.png')): continue
+            t0 = time.time(); m = Mood(k); o = sculpt(lambda: f(m), skin, boil=m.boil, **kw); shoot(os.path.join(RAW, f"{'d' if DRAFT else 'new'}_{n}_{k}.png")); drop(o); print('TOOK', n, k, f'{time.time() - t0:.1f} s', flush=True)
 elif __name__ == '__main__':
     want = [w for w in WANT if w in VAR] or list(VAR); mood = ([w for w in WANT if w in MOODS] or ['idle'])[0]; ss = 2 if DRAFT else 4
     W.seam = .1

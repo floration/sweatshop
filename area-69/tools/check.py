@@ -9,7 +9,7 @@ import os, sys, hashlib, linecache; sys.path.insert(0, os.path.dirname(os.path.a
 import clay
 from clay import *
 
-STAMP = os.path.join(OBJ, 'check.txt'); SOURCES = ('clay.py', 'hands.py', 'cast.py', 'guests.py', 'crowd.py', 'crowd2.py', 'aliens.py', 'check.py')
+STAMP = os.path.join(OBJ, 'check.txt'); SOURCES = ('clay.py', 'hands.py', 'cast.py', 'guests.py', 'crowd.py', 'crowd2.py', 'aliens.py', 'redo.py', 'clay_new.py', 'check.py')
 def stamp(): return hashlib.sha1(b''.join(open(os.path.join(ROOT, 'tools', f), 'rb').read() for f in SOURCES)).hexdigest()
 def passed(): return os.path.exists(STAMP) and open(STAMP).read().split() == ['OK', stamp()]
 
@@ -18,7 +18,7 @@ FINE = {('morty', 'something floats'): 'the lights in the eye sockets', ('ophan'
 
 # hands that are meant to touch their owner: (being, -1 left or 1 right in the picture) -> (which parts, why). Everybody else keeps at least AIR between a hand and the body, in every mood
 ALL = 'finger thumb palm forearm'
-TOUCH = {('orgo', -1): (ALL, 'fist on the hip'), ('ossira', 1): (ALL, 'hand on the belly'), ('orlo', -1): (ALL, 'arms crossed'), ('orlo', 1): (ALL, 'arms crossed'), ('nefer', -1): (ALL, 'arms crossed on the chest'), ('nefer', 1): (ALL, 'arms crossed on the chest'),
+TOUCH = {('aldous', -1): (ALL, 'holds his head'), ('aldous', 1): (ALL, 'holds his head'), ('orgo', -1): (ALL, 'fist on the hip'), ('ossira', 1): (ALL, 'hand on the belly'), ('orlo', -1): (ALL, 'arms crossed'), ('orlo', 1): (ALL, 'arms crossed'), ('nefer', -1): (ALL, 'arms crossed on the chest'), ('nefer', 1): (ALL, 'arms crossed on the chest'),
          ('amani', 1): ('finger', 'hand on the hip'), ('aster', -1): (ALL, 'holds the thread, in the lap'), ('aster', 1): (ALL, 'holds the ball, in the lap'), ('hulda', -1): ('forearm', 'the arm comes out of thick fur'), ('hulda', 1): (ALL, 'holds the mug'),
          ('wick', 1): ('finger', 'hand on the hip'), ('nimba', -1): ('thumb palm', 'the wrist is a puff of cloud'), ('weft', -1): (ALL, 'knits'), ('weft', 1): (ALL, 'knits'), ('tadeus', -1): ('forearm', 'the sleeve is part of the robe'), ('tadeus', 1): (ALL, 'hand on the belly'),
          ('bel', 1): (ALL, 'holds the pitchfork'), ('quill', -1): (ALL, 'holds the hat'), ('quill', 1): (ALL, 'holds the flowers'), ('lunette', -1): ('forearm', 'the sleeve is part of the robe'), ('lunette', 1): (ALL, 'hand on the belly'), ('xochi', 1): ('finger', 'hand on the heart'),
@@ -27,7 +27,7 @@ def meant(n, key, l):
     parts, why = TOUCH.get((n, -1 if key.startswith('left') else 1), ('', None)); return why if all(p.strip().split()[0] in parts.split() for _, t in l for p in t.split(' with ')[1].split(' (closest')[0].split(',')) else None
 # and other body parts that may come together when the mood changes: (being, a bit of the source line of the one, and of the other) -> why
 SKIN = 'the face is on that skin, these are its lips'
-MEET = {('chester', 'def lid', 'Zeye'): 'the eyes sit in the hollow of the lid', ('chester', 'np.sqrt((y / .52)', 'Zeye'): 'the eyes sit in the hollow of the lid', ('muslin', 'Zcloth', "'#8fd8ff'"): 'the lights in the holes of the sheet', ('muslin', 'Zcloth', 'if m.mad'): 'brows made of the sheet',
+MEET = {('moloo', 'Zt(P, R, light', 'Zr((0, .02, 0), .92'): 'the arms come out from under the bell', ('lunette', 'Zt([(-.1, .7, -.02)', 'w * .77'): 'the neck goes into the moon', ('lunette', 'Zt([(-.1, .7, -.02)', '(x * x + y * y'): 'the neck goes into the moon', ('chester', 'def lid', 'Zeye'): 'the eyes sit in the hollow of the lid', ('chester', 'np.sqrt((y / .52)', 'Zeye'): 'the eyes sit in the hollow of the lid', ('muslin', 'Zcloth', "'#8fd8ff'"): 'the lights in the holes of the sheet', ('muslin', 'Zcloth', 'if m.mad'): 'brows made of the sheet',
         ('helix', '(.34, 1.7, .2)', "u * h"): SKIN, ('helix', '(.34, 1.7, .2)', 'Zt(P, [r * .7'): SKIN, ('hulda', 'for i in range(26)', 'for i in range(60)') : 'fur on fur', ('tadeus', 'pf = .1', 'Zt([(x, y - h'): 'the chin and the sac under it are one skin', ('tadeus', 'pf = .1', "'#b0505c'"): 'the tongue, over the sac',
         ('gulch', 'np.cross(d, (0, 0, 1))', 'd * (R - l)'): 'teeth, in the hollow of the mouth', ('gulch', 'np.cross(d, (0, 0, 1))', 'Zr((0, 0, .22)'): 'the head is the end of the worm'}
 def allowed(n, k): t = [linecache.getline(os.path.join(ROOT, 'tools', f + '.py'), l) for f, l in k]; return next((w for (a, p, q), w in MEET.items() if a == n and (p in t[0] and q in t[1] or p in t[1] and q in t[0])), None)

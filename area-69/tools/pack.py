@@ -9,7 +9,8 @@ from check import passed
 if not passed() and 'unchecked' not in WANT:
     print('NOT PACKED: the sculptures have changed since their last clean check. Run tools/check.py, then look at tools/check.py -- look'); sys.exit(1)
 
-QUALITY = 66      # with 60 beings this keeps area69_prebuilt.exe just under 8 MB
+QUALITY = 80      # the limit is 20 MB for area69_prebuilt.exe
+NEW = {n for n in WHO if all(os.path.exists(os.path.join(RAW, f'new_{n}_{k}.png')) for k in (MOODS if n != 'you' else ('idle', 'blink')))}; print('NEW CLAY', len(NEW), 'STILL OLD', [n for n in WHO if n not in NEW], flush=True)      # tools/clay_new.py -- cast all ...; nobody gets half a set
 AS = os.path.join(ROOT, 'assets'); os.makedirs(AS, exist_ok=True); OUT = []
 def half(n):      # drafts are already small; while the full renders are still running a missing mood borrows the resting one
     p = os.path.join(RAW, n + '.png')
@@ -39,13 +40,13 @@ for n in PLACE:
     a = blur(half('place_' + n)[..., :3], .8); y = np.linspace(-1, 1, a.shape[0])[:, None]; x = np.linspace(-1, 1, a.shape[1])[None]; a = np.clip(a * (.86 - .34 * np.clip((x * x + y * y) / 2, 0, 1))[..., None], 0, 1); photo('bg_' + n, a)
 for n in WHO:
     for k in MOODS:
-        if n != 'you' or k in ('idle', 'blink'): photo(f'{n}_{k}', half(f'{n}_{k}'))
+        if n != 'you' or k in ('idle', 'blink'): photo(f'{n}_{k}', half(('new_' if n in NEW else '') + f'{n}_{k}'))
     print('PACKED', n, flush=True)
 head = b'A69A' + struct.pack('<I', len(OUT)); at = len(head) + 40 * len(OUT); body = b''
 for n, w, h, k, z, raw in OUT: head += n + struct.pack('<HHIII', w, h, k, at + len(body), raw); body += z
 open(os.path.join(AS, 'art.bin'), 'wb').write(head + body); print('ART', len(OUT), len(head + body))
 # the icon: Zib, a bit close
-a = load(os.path.join(RAW, 'zib_idle.png')); a = a[20:420, 90:490]; ims = []
+a = load(os.path.join(RAW, ('new_' if 'zib' in NEW else '') + 'zib_idle.png')); a = a[20:420, 90:490]; ims = []
 for s in (48, 32, 16):
     u = np.linspace(0, 400, s + 1).astype(int); pre = np.dstack([a[..., :3] * a[..., 3:], a[..., 3:]]); c = np.array([[pre[u[j]:u[j + 1], u[i]:u[i + 1]].mean((0, 1)) for i in range(s)] for j in range(s)]); bg = np.array([.1, .22, .06]); rgb = c[..., :3] + bg * (1 - c[..., 3:]); px = np.dstack([rgb[..., ::-1], np.ones((s, s))]); px = (np.clip(px, 0, 1) * 255).astype(np.uint8)[::-1]
     ims.append((s, struct.pack('<IiiHHIIiiII', 40, s, s * 2, 1, 32, 0, 0, 0, 0, 0, 0) + px.tobytes() + bytes(((s + 31) // 32 * 4) * s)))

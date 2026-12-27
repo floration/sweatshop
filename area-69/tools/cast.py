@@ -32,8 +32,9 @@ def _(m):                                              # a grey in a turtleneck
                 if m.love: Zb((s * .33, -.02, .5), (.2, .1, .13), '#b98f88', .06, (0, 0, s * 20))
                 if m.name in ('idle', 'idle2', 'talk'): Zt([(s * .14, .52, .58), (s * .36, .64, .54), (s * .56, .66, .36)], [.04, .055, .03], s1, .05)
         [Zb((s * .035, -.08, .52), (.014, .028, .05), DARK, .015, op='cut', skin=0) for s in (-1, 1)]
-        if m.open > .5: Zb((0, -.25, .42), (.085, .075, .12), DARK, .02, op='cut', skin=0, wet=.5); Zr((0, -.25, .39), .085, .022, s1, .03)
-        else: b = .05 if m.love else -.045 if m.mad else .012; Zt([(-.13, -.25 + b, .36), (0, -.25 - b * .4, .43), (.13, -.25 + b, .36)], .014, DARK, .012, op='cut', skin=0)
+        b = .055 if m.love else -.05 if m.mad else .015; o = .05 * m.open; Q = [(x, -.25 + b * (x / .15) ** 2, land((x, -.25, 0), (0, 0, 1))[2]) for x in (-.15, -.08, 0, .08, .15)]      # a small mouth, but a mouth: two thin lips
+        Zt([(x, y + .02 + o * (1 - (x / .16) ** 2), z) for x, y, z in Q], [.014, .026, .023, .026, .014], '#7e7a80', .012, 3, skin=.3); Zt([(x, y - .022 - o * (1 - (x / .16) ** 2), z) for x, y, z in Q], [.014, .028, .034, .028, .014], '#8a8488', .012, 3, skin=.3)
+        [Zt([(x * .95, y, z + dz) for x, y, z in Q], [.008, .012 + o * .8, .013 + o, .012 + o * .8, .008], DARK, .006, 3, op='cut', skin=0) for dz in (.03, -.01, -.05)]
     Zin((0, 1.58, .08), head, turn=-6 + m.turn, nod=3, tilt=-6 + m.tilt)
 
 @being('vesper', skin=fluff, knead=.35, wash=.5, brush=.7, rim=(1, .6, .2))
@@ -85,7 +86,7 @@ def _(m):                                              # a slime and what it has
     t = m.tilt * .012
     for x, y, tx, ty, r, s in ((-.42, 1.95, -.5 - t, 2.42, .235, -1), (.1, 1.95, .28 - t, 2.28, .165, 1)): Zt([(x, y - .1, .1), (x * .9 + tx * .1, (y + ty) / 2, .16), (tx, ty - .05, .2)], [.17, .1, r * .8], g0, .08, **o); Zeye((tx, ty, .26), r, '#c98a1e', g2, m, s, look=(.12 if s < 0 else -.1, 0), wet=.9, skin=.3, fat=1.2)
     h = .06 + .2 * m.open; w = .4 if not m.love else .46; b = .16 if m.love else -.1 if m.mad else .07
-    Zt([(-w - .14, 1.24 + b, .5), (-.14, 1.2, .66), (w - .14, 1.24 + b, .54)], [h * .55, h, h * .5], '#1c3010', .03, op='cut', skin=0, wet=.8)
+    Zt([(-w - .14, 1.24 + b, .5), (-.14, 1.2, .66), (w - .14, 1.24 + b, .6)], [h * .55, h, h * .6], '#1c3010', .03, op='cut', skin=0, wet=.8)
     if m.love or m.open > .4: Zb((-.1, 1.13, .56), (.16, .07, .16), '#b4c850', .03, wet=.9, skin=0)
 
 @being('morty', skin=lumpy, wash=.7, brush=.7, mottle=.35, rim=(.7, .25, 1), rim2=(.3, .9, 1))
@@ -126,7 +127,7 @@ def _(m):                                              # a lich king
 def _(m):                                              # something from the trench in a captain's coat
     s0, s1, s2, k0, k1, br = '#4d8a80', '#77aa92', '#2f5c5c', '#27344a', '#182234', '#c09440'
     Zcloth([(.92, .56, .42), (.68, 1.0, .5), (.2, 1.08, .58), (-.4, 1.12, .62)], k0, folds=5, amp=.03, k=.06, skin=.1)
-    for s in (-1, 1): Zp([(s * .05, -.3), (s * .08, .3), (s * .36, .96), (s * .62, .9), (s * .66, .55), (s * .42, .3), (s * .3, -.3)], .035, k1, (0, 0, .3), k=.02, skin=.1, bow=lambda x, y: .36 - .4 * x * x - .22 * y); Zx((s * .84, .78, .02), (.26, .06, .22), br, .02, (0, 0, -s * 14), skin=0, wet=.5); [Zt([(s * (.66 + i * .09), .76 - i * .03, .24), (s * (.67 + i * .095), .6 - i * .03, .32)], .024, br, .02, skin=0, wet=.5) for i in range(5)]
+    for s in (-1, 1): Zp([(s * .05, -.3), (s * .08, .3), (s * .36, .96), (s * .62, .9), (s * .66, .55), (s * .42, .3), (s * .3, -.3)], .035, k1, (0, 0, .3), k=.02, skin=.1, bow=lambda x, y: .36 - .4 * x * x - .22 * y); Zx((s * .84, .78, .02), (.26, .06, .22), br, .02, (0, 0, -s * 14), skin=0, wet=.5); [Zt([(s * (.66 + i * .09), .76 - i * .03, .27), (s * (.67 + i * .095), .6 - i * .03, .43 - .02 * i)], .024, br, .02, skin=0, wet=.5) for i in range(5)]
     [Zb((s * .5, y, .54), (.07, .07, .04), br, .012, skin=0, wet=.8) for s in (-1, 1) for y in (.16, -.08)]
     def head():
         Zb((0, .5, -.12), (.66, .74, .62), s0, .12); Zb((-.12, .9, -.3), (.48, .42, .48), s0, .15); Zb((0, .1, .14), (.5, .34, .38), s0, .12)
@@ -137,9 +138,9 @@ def _(m):                                              # something from the tren
             fin = [(s * .5, .28), (s * .86, .56 + .06 * m.love), (s * .8, .34), (s * .98, .26), (s * .8, .14), (s * .86, -.06), (s * .5, .02)]; Zp(fin, .035, s2, (0, 0, -.02), k=.03, skin=.4)
         wag = {'idle': 0, 'idle2': .05, 'blink': .02, 'talk': -.08, 'love': .12, 'mad': -.05}[m.name]
         for i in range(9):                              # the beard
-            u = (i - 4) / 4; z0 = .5 - .28 * u * u; q = random.Random(20 + i); l = .85 + q.uniform(-.12, .2) - .2 * abs(u); cx = (q.uniform(-.1, .1) + wag * (1 if i % 2 else -1)); hook = q.choice((-1, 1)) * (1 if i % 2 else 1)
+            u = (i - 4) / 4; z0 = .5 - .2 * u * u; dz_ = .13 * u * u; q = random.Random(20 + i); l = .85 + q.uniform(-.12, .2) - .2 * abs(u); cx = (q.uniform(-.1, .1) + wag * (1 if i % 2 else -1)); hook = q.choice((-1, 1)) * (1 if i % 2 else 1)
             P = [(u * .3, -.02, z0 - .04), (u * .42 + cx * .4, -.24, z0 + .08), (u * .56 + cx, -.24 - l * .4, z0 + .1), (u * .66 + cx + hook * .04, -.24 - l * .78, z0 + .12), (u * .66 + cx + hook * .17, -.24 - l * .82 + .02 * m.open, z0 + .17), (u * .66 + cx + hook * .17, -.24 - l * .66, z0 + .19)]
-            Zt(P, [.12, .115, .095, .07, .05, .025], s0 if i % 2 else s1, .025, 5);
+            P = [(x, y, z + dz_ * min(1, j / 2)) for j, (x, y, z) in enumerate(P)]; Zt(P, [.12, .115, .095, .07, .05, .025], s0 if i % 2 else s1, .025, 5);
             for j in range(2, 4): Zb((P[j][0], P[j][1], P[j][2] + (.1, .07)[j - 2]), (.04, .045, .03), '#b9c0a0', .02, skin=0, wet=.6)
         if m.open > .5: Zb((0, .0, .56), (.17, .07, .14), DARK, .03, op='cut', skin=0, wet=.6)
         # an old diving bell badge of a barnacle or two
@@ -174,7 +175,9 @@ def _(m):                                              # be not afraid
         for i in range(7): a = math.radians(40 + i * 16.7); h = .43 * 1.14 * (max(m.up, .1) + .1); Zt([c + (math.cos(a) * .47, math.sin(a) * .34 + .05, .5 - .1 * abs(i - 3) * .3), c + (math.cos(a) * .52, math.sin(a) * .43 + .06, .53 - .1 * abs(i - 3) * .3)], [.022, .006], '#6a4a30', .01, 2, skin=0)
     for x, y, r in ((-.95, .35, .05), (.98, .5, .04), (.9, 2.6, .045), (-1.05, 2.3, .035)): Zb((x, y, .3), r, '#ffd070', .01, skin=0, wet=1.9)
 
+def small(y, s): return lambda f: lambda m: Zin((0, y, 0), lambda: f(m), s=s)      # moves the whole sculpture into the frame
 @being('stheno', skin=scaly, knead=.3, wash=.6, brush=.45, mottle=.25, rim=(.6, 1, .3), rim2=(1, .3, .7))
+@small(-.03, .93)
 def _(m):                                              # a gorgon who is considerate enough to wear sunglasses
     s0, s1, sn, sn2, cl = '#8ba06c', '#6f8656', '#4c7a44', '#a8a04c', '#b9ae98'
     Zt([(-1.05, -.4, -.1), (-.82, .42, -.08), (-.4, .72, -.08), (0, .78, -.08), (.4, .72, -.08), (.82, .42, -.08), (1.05, -.4, -.1)], [.2, .22, .19, .2, .19, .22, .2], s0, .1, skin=.5); Zb((0, .2, -.02), (.66, .6, .36), s0, .12, skin=.4)
@@ -212,6 +215,7 @@ def _(m):                                              # a gorgon who is conside
     Zin((0, 1.5, .08), head, turn=7 + m.turn, nod=2, tilt=-4 + m.tilt, s=.94)
 
 @being('tktk', skin=lumpy, knead=.7, flecks=('#b08a40', '#4c7a68'), wash=.6, brush=.5, mottle=.35, rim=(1, .5, .2), rim2=(.4, 1, .5))
+@small(-.03, .93)
 def _(m):                                              # a mantis with pearls
     g0, g1, g2 = '#82903f', '#abab62', '#525c2e'
     for s in (-1, 1): Zp([(s * .1, .75), (s * .5, .68), (s * .74, .1), (s * .8, -.4), (s * .1, -.4)], .04, g2, (0, 0, -.35), k=.03, skin=.5, bow=lambda x, y: .2 - .5 * x * x)
@@ -265,28 +269,6 @@ def _(m):                                              # a flytrap in a pot
     Zin((0, 1.87, -.49), lambda: trap(o, 1), turn=-9 + m.turn, nod=9 - 6 * m.mad, tilt=6 + m.tilt * 1.3, s=1.05)
     if m.love: [Zt([(x, y, z), (x, y + .13, z + .02)], .02, '#6a8a40', .01, skin=0) or [Zb((x + math.cos(a) * .06, y + .16 + math.sin(a) * .06, z + .03), .042, '#e8b8c4', .01, skin=0) for a in np.arange(5) * 1.257] and Zb((x, y + .16, z + .06), .035, '#e0b040', .01, skin=0) for x, y, z in ((-.5, .4, .5), (-.33, .37, .68), (.09, .37, .76), (.47, .36, .66))]
 
-@being('obb', skin=rocky, knead=1, flecks=('#a87a50', '#5c6a5c'), wash=.7, brush=.6, mottle=.45, rim=(1, .35, .1), rim2=(.4, .5, .9))
-def _(m):                                              # four and a half billion years old
-    r0, r1, r2, lava, moss = '#8a817c', '#6e6662', '#a39a90', '#ff7a1c', '#5f7440'; q = random.Random(6); G = 1.9 if not m.love else 2.6
-    Zb((0, .55, -.25), (.75, .6, .3), lava, .04, skin=0, wet=G)      # what is inside
-    for x, y, z, a, b, c, rz, col in ((-.42, .3, .1, .42, .4, .4, 5, r0), (.4, .26, .12, .42, .42, .4, -7, r1), (-.02, .76, .06, .36, .22, .38, 3, r2), (-.98, .62, -.05, .34, .3, .36, 14, r1), (.98, .58, -.05, .33, .32, .36, -11, r0), (-.62, .84, -.1, .22, .16, .28, 24, r0), (.6, .84, -.12, .22, .17, .28, -20, r2), (-1.1, .1, .1, .26, .28, .3, 4, r2), (1.12, .06, .1, .26, .28, .3, -6, r1)): Zx((x, y, z), (a, b, c), col, .015, (q.uniform(-8, 8), q.uniform(-8, 8), rz), rnd=.09)
-    Zb((-.95, .92, .0), (.3, .08, .3), moss, .06, (0, 0, 14)); Zb((.52, 1.0, .0), (.17, .05, .2), moss, .06, (0, 0, -20)); [Zb((x, y, .28), (.05, .12, .05), moss, .05) for x, y in ((-1.02, .8), (-.88, .82), (-.8, .86))]
-    def head():
-        Zb((0, .3, -.1), (.42, .5, .3), lava, .02, skin=0, wet=G); jaw = .02 + .11 * m.open
-        Zx((-.27, .72, -.02), (.3, .27, .42), r0, .012, (4, 6, 8), rnd=.1); Zx((.29, .7, -.02), (.29, .29, .42), r1, .012, (0, -8, -6), rnd=.1)
-        sl = m.slant * .5; Zx((-.24, .475 - .03 * m.mad, .33), (.26, .075, .15), r2, .012, (0, 0, 4 - sl), rnd=.05); Zx((.25, .475 - .03 * m.mad, .33), (.26, .075, .15), r0, .012, (0, 0, -4 + sl), rnd=.05)
-        Zx((-.42, .2, .1), (.17, .21, .34), r1, .012, (0, 10, 4), rnd=.08); Zx((.43, .2, .1), (.17, .22, .34), r0, .012, (0, -10, -5), rnd=.08); Zx((0, .22, .32), (.1, .21, .2), r2, .012, (-12, 0, 3), rnd=.06)
-        for s in (-1, 1):
-            Zx((s * .24, .27, .24), (.17, .16, .1), DARK, .01, skin=0, rnd=.03)
-            if m.name != 'blink': Zb((s * .225 + m.lx * .3, .315 + m.ly * .3, .365), (.088, .058 if not m.love else .075, .04), '#ffc040', .008, skin=0, wet=2.7)
-            else: Zx((s * .235, .31, .37), (.13, .075, .05), r1, .01, rnd=.04)
-        Zx((0, -.02, .24), (.34, .075, .27), r1, .012, (0, 0, -2), rnd=.05); Zx((.01, -.2 - jaw, .22), (.36, .13, .29), r0, .012, (3, 0, 2 + m.tilt * .3), rnd=.07)
-        [Zx((x, -.095 - jaw * .3, .46), (.045, .05, .04), '#c4bca8', .008, (0, 0, x * 40), rnd=.02) for x in (-.2, -.07, .1, .22)]
-        Zb((-.2, .98, .02), (.32, .07, .32), moss, .07, (0, 0, 8)); Zb((.35, .98, -.05), (.18, .05, .22), moss, .06); [Zb((x, y, .38), (.045, .11, .05), moss, .05) for x, y in ((-.42, .9), (-.3, .86), (-.14, .92))]
-        # one daisy, recent
-        Zt([(.2, .95, .1), (.26, 1.14, .12), (.22 + .04 * m.love, 1.32, .16)], .018, '#6a8a3c', .01, skin=0); f = np.array((.22 + .04 * m.love, 1.34, .19)); [Zb(f + (math.cos(a) * .075, math.sin(a) * .075, 0), (.05, .026, .02), '#ece6d4', .008, (0, 0, math.degrees(a)), skin=0) for a in np.arange(9) * 2 * math.pi / 9]; Zb(f + (0, 0, .02), .04, '#e0a830', .008, skin=0)
-    Zin((0, 1.24, .1), head, turn=-8 + m.turn, nod=3, tilt=3 + m.tilt * .8, s=1.1)
-
 @being('dale', skin=fur, knead=.4, wash=.55, brush=.85, mottle=.35, rim=(1, .55, .25), rim2=(.4, .55, 1))
 def _(m):                                              # a werewolf in a flannel shirt
     f0, f1, f2, sh = '#665448', '#a89070', '#382c28', '#74302a'
@@ -295,7 +277,7 @@ def _(m):                                              # a werewolf in a flannel
     band = lambda per, wd, ph, ax: (lambda x, y, z: np.maximum(np.maximum(np.abs((((x + .12 * z) if ax else (y + .1 * np.abs(x))) / per + ph) % 1 - .5) * per - wd, y - 1.0), -z - .2))
     for ax in (0, 1): Zap(band(.34, .055, .1, ax), (-1.3, -.2, -.3), (1.3, 1.0, .9), '#2c1a20', .03, op='paint', skin=.08)
     for ax in (0, 1): Zap(band(.34, .012, .6, ax), (-1.3, -.2, -.3), (1.3, 1.0, .9), '#c8a868', .02, op='paint', skin=.08)
-    Zb((0, .62, .34), (.26, .36, .2), f1, .06); Zt([(0, .5, .52), (0, -.3, .62)], .02, '#200c10', .02, op='cut', skin=0); [Zb((.07, y, .62), .032, '#d8ccb0', .008, skin=0, wet=.5) for y in (.2, -.05)]
+    [Zt([(x * .8, .98 - r_ * .16, .34 + .06 * r_), (x, .84 - r_ * .16, .52), (x * .9, .66 - r_ * .16 - .05 * (i % 2), .57)], [.07, .075, .012], f1 if (i + r_) % 3 else '#b8a284', .014, 3, skin=.6) for r_ in (2, 1, 0) for i, x in enumerate((-.2 + .05 * r_, -.1 + .02 * r_, .0, .1 - .02 * r_, .2 - .05 * r_))]; Zt([(0, .5, .52), (0, -.3, .62)], .02, '#200c10', .02, op='cut', skin=0); [Zb((.07, y, .62), .032, '#d8ccb0', .008, skin=0, wet=.5) for y in (.2, -.05)]
     for s in (-1, 1): Zp([(s * .1, .36), (s * .28, .92), (s * .56, .86), (s * .5, .42)], .035, sh, (0, 0, .3), k=.02, skin=.05, bow=lambda x, y: .28 - .3 * x * x - .1 * y); Zt([(s * .1, .36, .55), (s * .5, .42, .47), (s * .56, .86, .4)], .012, '#c8a868', .015, op='paint', skin=0)
     Zt([(0, .7, -.08), (0, 1.3, -.05)], [.36, .36], f0, .1)
     def head():
@@ -306,7 +288,9 @@ def _(m):                                              # a werewolf in a flannel
         for s in (-1, 1):
             er = -.12 * m.mad + .03 * m.love; Zt([(s * .26, .46, -.1), (s * (.38 - er), .74, -.12), (s * (.44 - er * 2), 1.02 + er, -.14)], [.2, .15, .015], f0, .05, flat=.5); Zt([(s * .29, .52, .0), (s * (.385 - er), .8 + er * .5, -.05)], [.1, .035], '#a8706a', .03, skin=0)
             Zeye((s * .215, .2, .33), .125, '#e8a01c', f2, m, s, white='#c8b070', pupil=(.36, .36), ir=.8, fat=1.22, skin=.1); sl = m.slant * .004; Zt([(s * .05, .3 - sl, .36), (s * .2, .4 - sl * .4, .36), (s * .38, .4 + sl * .5, .2)], [.055, .075, .05], f2, .04, skin=.5)
-            Zt([(s * .34, -.02, .04), (s * .52, -.18, -.05), (s * .6, -.36, -.1)], [.2, .16, .03], f0, .08); Zt([(s * .3, -.16, .08), (s * .4, -.32, .02), (s * .43, -.47, -.0)], [.15, .12, .02], f1, .06); [Zb((s * (.1 + .04 * i), -.06 - .03 * i, .7 - .06 * i), .011, DARK, .006, skin=0) for i in range(3)]
+            for (x, y, z, l, r, c, n_, a0, a1) in ((.3, .06, -.04, .46, .085, f0, 7, 5, 78), (.26, -.06, .08, .34, .075, '#7a6656', 6, 14, 84), (.2, -.14, .16, .27, .065, f1, 5, 30, 96)):      # cheeks: three layers of tufts, each one rolled to a point
+                for j in range(n_): a_ = math.radians(a0 + (a1 - a0) * j / (n_ - 1)); d = np.array((s * math.cos(a_), -math.sin(a_), -.12)); p_ = np.array((s * x, y, z)); Zt([p_, p_ + d * l * .55 + (0, .02, .03), p_ + d * l * (1 + .12 * (j % 2))], [r, r * .85, .012], c if j % 2 or c == f1 else c, .016, 3, skin=.6)
+            [Zb((s * (.1 + .04 * i), -.06 - .03 * i, .7 - .06 * i), .011, DARK, .006, skin=0) for i in range(3)]
         [Zt([(x, .56, .12), (x * 1.3 + .03, .7, .16), (x * 1.6 + .1, .66 - abs(x) * .3, .28)], [.09, .07, .012], f2, .04) for x in (-.2, -.08, .04, .16)]      # a tuft
         Zt([(-.24, -.17, .3), (-.13, -.215, .6), (0, -.17, .79), (.13, -.215, .6), (.24, -.17, .3)], .02, '#1a0c0e', .015, op='cut', skin=0); Zt([(0, -.02, .86), (0, -.17, .82)], .014, '#1a0c0e', .012, op='cut', skin=0)
     Zin((0, 1.55, .12), head, turn=-10 + m.turn, nod=3, tilt=-5 + m.tilt, s=1.08)
@@ -335,8 +319,8 @@ def _(m):                                              # a mimic
     Zt(T, [.2, .2, .19, .17, .14, .06], '#b04a58', .03, 6, flat=.55, skin=0, wet=.85); Zt([(x, y, z + .1) for x, y, z in T[1:]], .018, '#7a2432', .02, 5, op='paint', skin=0, wet=.8)
     Zx((-.36, .72, .7), (.13, .17, .05), au, .015, skin=0, wet=.7, rnd=.03); Zb((-.36, .76, .75), (.035, .035, .05), DARK, .01, op='cut', skin=0); Zt([(-.36, .74, .75), (-.36, .64, .75)], .016, DARK, .01, op='cut', skin=0)
 
-import guests, crowd, aliens
-guests.enter(being); crowd.enter(being); aliens.enter(being)
+import guests, crowd, aliens, redo
+guests.enter(being); crowd.enter(being); aliens.enter(being); redo.enter(being)
 
 @being('you', knead=.3, wash=.5, brush=.4, rim=(.4, .7, 1), rim2=(1, .5, .3))
 def _(m):                                              # the human
@@ -356,6 +340,7 @@ def _(m):                                              # the human
         Zt([(-.62, .5, .42), (0, .7, .5), (.62, .5, .42)], .03, w2, .02, op='cut')
     Zin((0, 1.72, .02), head, turn=8 + m.turn, nod=2, tilt=-4 + m.tilt)
 
+WHO = {n: WHO[n] for n in 'zib vesper glorb morty yth ophan stheno tktk dionaea obb dale chester orgo dibdab spindle bubo ossira moloo muslin orlo nefer hobb lumen amani vax helix aster hulda wick nimba corbel weft brine tadeus gulch elmer nix bel quill aldous millie lunette xochi spinoza harlan tun lobe smoldra oolo praxa soll kerrax umbo fen tubb velm kevin ixi skrit nozza you'.split()}
 SIZE = (312, 352)
 if __name__ == '__main__':
     names = [w for w in WANT if w in WHO] or list(WHO); moods = [w for w in WANT if w in MOODS] or (['idle'] if DRAFT else MOODS); ss = 1 if DRAFT else 2
