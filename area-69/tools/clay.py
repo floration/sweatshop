@@ -26,7 +26,7 @@ def ZE(rx=0, ry=0, rz=0): return Rot(ry, 'Y') @ Rot(rx, 'X') @ Rot(rz, 'Z')
 def lin(h): return [(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))]
 
 class W: pass
-W = W(); W.step = .024 if DRAFT else .0145; W.lo = np.array([-1.5, -.2, -1.05]); W.hi = np.array([1.5, 3.02, 1.25]); W.D = W.C = None; W.M = Matrix.Identity(4); W.boil = 0.0; W.tag = None; W.hands = []; W.teeth = []      # tag and hands: what check.py looks at
+W = W(); W.step = .024 if DRAFT else .0145; W.lo = np.array([-1.5, -.2, -1.05]); W.hi = np.array([1.5, 3.02, 1.25]); W.D = W.C = None; W.M = Matrix.Identity(4); W.boil = 0.0; W.seam = .3; W.tag = None; W.hands = []; W.teeth = []      # tag and hands: what check.py looks at
 
 _a = np.random.default_rng(5); _f = np.fft.fftfreq(64) * 64; _q = np.sqrt(_f[:, None, None] ** 2 + _f[None, :, None] ** 2 + _f[None, None] ** 2); ZN = []
 for _i in range(3): _s = np.real(np.fft.ifftn(np.fft.fftn(_a.standard_normal((64, 64, 64))) * np.where(_q < 2, 0, 1 / np.maximum(_q, 1) ** 1.6))); ZN.append((_s / _s.std()).astype(np.float32))
@@ -53,7 +53,7 @@ def Zap(fn, lo, hi, col, k=.06, op='add', wet=0, skin=1, M=None):
     if (b <= a).any(): return
     x, y, z = [(W.lo[i] + W.step * np.arange(a[i], b[i], dtype=np.float32)).reshape([-1 if j == i else 1 for j in range(3)]) for i in range(3)]
     p = [L[i, 0] * x + L[i, 1] * y + L[i, 2] * z + L[i, 3] for i in range(3)]; p = [q.astype(np.float32) for q in np.broadcast_arrays(*p)]
-    d = (fn(*p) * s).astype(np.float32); S = tuple(slice(a[i], b[i]) for i in range(3)); D = W.D[S]; ck = max(k * .3, W.step * .9)
+    d = (fn(*p) * s).astype(np.float32); S = tuple(slice(a[i], b[i]) for i in range(3)); D = W.D[S]; ck = max(k * W.seam, W.step * (.9 if W.seam > .2 else .5))
     if op == 'add': h = np.clip(.5 + .5 * (D - d) / k, 0, 1); w = np.clip(.5 + .5 * (D - d) / ck, 0, 1); W.D[S] = D * (1 - h) + d * h - k * h * (1 - h)
     elif op == 'cut': h = np.clip(.5 - .5 * (D + d) / k, 0, 1); w = np.clip(.5 - .5 * (D + d) / ck, 0, 1); W.D[S] = D * (1 - h) - d * h + k * h * (1 - h)
     else: w = np.clip(.5 - d / k, 0, 1)
@@ -180,7 +180,7 @@ def claymat():
     L.new(g_.outputs['Color'], p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 1
     return m
 
-def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, flecks=('#b08a50', '#5a6a72'), crack=1.):       # runs f, returns a mesh object. crack: 1 = old cracked lumps, near 0 = smooth thumbed clay with a crease here and there
+def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, flecks=('#b08a50', '#5a6a72'), crack=1., dull=.2, blot=.2, tint=None, mat=None):      # runs f, returns a mesh object. crack: 1 = old cracked lumps, near 0 = smooth thumbed clay with a crease here and there
     t0 = time.time(); W.boil = 0; n = np.ceil((W.hi - W.lo) / W.step).astype(int) + 1; W.D = np.full(n, 1, np.float32); W.C = np.zeros((*n, 5), np.float32); W.M = Matrix.Identity(4)
     f(); W.boil = boil; st = W.step
     g, F = nets(); e = 1.2
@@ -194,15 +194,16 @@ def sculpt(f, skin=lumpy, wash=.6, brush=.6, mottle=.3, boil=0.0, knead=.45, fle
         gap, num = cells(p * (1, .8, 1) + .05 * noise(p, 2.1, 2)[:, None], 4.4); g2, n2 = cells(p, 10, 1); cr = np.exp(-(gap / (.08 + .04 * noise(p, 1.1, 0).clip(-1, 1))) ** 2) * np.clip(noise(p, .75, 1) * .9 + .3 - (1 - crack) * .7, 0, 1) * (.4 + .6 * crack); s = s + knead * sk * (((num - .5) * .012 - np.exp(-(g2 / .14) ** 2) * .006) * crack ** 1.5 - cr * .026 + (1 - crack) * noise(p, .45, 2) * .007)
         for h_, v in zip(flecks, (noise(p, 1.5, 1) * .7 + (num - .5) * 1.1 * crack, noise(p, 1.3, 2) * .7 + (n2 - .5) * 1.1 * crack)): t_ = (np.clip((v - .75) * 2.2, 0, 1) * (.2 + .4 * crack) * knead * sk)[:, None]; col = col * (1 - t_) + np.array(lin(h_)) * t_
     else: cr, num = 0, .5
+    if tint: col = tint(p, col, sk)                    # other clays folded in, see clay_new.py
     dig = 1 - np.clip(sample(W.D, g + nrm * .09 / st) / .09, 0, 1); out = np.clip(-sample(W.D, g - nrm * .07 / st) / .07, 0, 1)
     k = (1 + mottle * np.clip(noise(p, .55, 2), -2, 2) * .5 * (.3 + .7 * sk)) * (1 - wash * np.clip(dig * 1.5, 0, 1)) * (1 + brush * (1 - out) * (wet < .9)) * (1 + 9 * np.clip(s, -.05, .05))
     k = k * (1 - .42 * knead * cr * sk) * (1 + (num - .5) * .22 * knead * sk * crack)
-    k = k * (1 - .2 * np.clip(noise(p, .95, 0) * .8, 0, 1) * sk); glow = col * hot[:, None] * 1.6
-    gray = col @ np.array([.3, .55, .15]); col = col + (gray[:, None] - col) * (.2 * (hot < .1))[:, None]
+    k = k * (1 - blot * np.clip(noise(p, .95, 0) * .8, 0, 1) * sk); glow = col * hot[:, None] * 1.6
+    gray = col @ np.array([.3, .55, .15]); col = col + (gray[:, None] - col) * (dull * (hot < .1))[:, None]
     col = np.clip(col * np.where(hot > .1, 1, k)[:, None] * 1.02, 0, 1); p = p + nrm * s[:, None]
     me = bpy.data.meshes.new('clay'); me.vertices.add(len(p)); me.vertices.foreach_set('co', p.astype(np.float32).ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.astype(np.int32).ravel()); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 4, dtype=np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(F), bool)); me.update(calc_edges=True); me.validate()
     me.attributes.new('Col', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.hstack([col, np.clip(wet, 0, 1)[:, None]]).astype(np.float32).ravel())
-    me.attributes.new('Glow', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.hstack([glow, np.ones((len(p), 1))]).astype(np.float32).ravel()); me.materials.append(claymat())
+    me.attributes.new('Glow', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.hstack([glow, np.ones((len(p), 1))]).astype(np.float32).ravel()); me.materials.append(mat() if mat else claymat())
     W.D = W.C = None; o = bpy.data.objects.new('clay', me); bpy.context.scene.collection.objects.link(o); print('CLAY', len(p), f'{time.time() - t0:.1f} s', flush=True); return o
 
 def studio(w, h, ss, samples, rim=(1, .4, .15), rim2=(.35, .5, 1), amb=.35, transparent=True, view=2.6, cy=1.467):
