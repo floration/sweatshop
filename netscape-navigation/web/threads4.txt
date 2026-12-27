@@ -1,0 +1,298 @@
+%%% thread The rattle. A complete list of what it was not | Cars, Tools & Houses
+op: 1984 station wagon, 170,000 miles. There is a rattle. It comes at exactly 47 miles an hour, it stops at 52, and it only happens when I am alone in the car.<br><br>What it was not: the exhaust (new). The heat shield (took it off). The glove box (emptied it, found a sandwich, will not discuss it). The jack. The spare wheel. The tailgate. The ashtray. My keys. I have had it at three garages. They drive around the block with me, it is as quiet as a church, they look at me with pity, and they take 40 dollars.<br><br>On the way home, at 47: tktktktktk. I have begun to hate a NUMBER.
+a >op "it only happens when I am alone in the car": So it is something that is held still when somebody sits on it. Passenger seat. The seat belt! The buckle hangs loose against the plastic when nobody is wearing it.
+b >a: That is good. That is really good. But I would say a bearing in the
+a >b: It is the buckle, {b}.
+c >op "I have begun to hate a NUMBER": At a certain speed the engine shakes exactly as fast as some part would like to shake. Below that nothing, above that nothing. Soldiers do not march in step over a bridge for the same reason. Your car is a bridge and something in it is a soldier.
+d: Mine rattled for SIX years. It was a bolt inside the door. Somebody at the factory had hung it on a piece of string, with a note on it: "so you found it".
+e >d: That is an old story, that was a Cadillac, and my cousin knew the man.
+d >e: It was MY door
+e >d: It was a marble in a hubcap, in my cousin's version.
+f >op "found a sandwich, will not discuss it": We would like to discuss it.
+op >f: It was wrapped in a newspaper from the Carter administration
+f >op: What kind
+op >f: The sports section
+op: Ok. Buckled the empty seat. Drove at 47. NOTHING. Silence. I drove at 47 for 60 miles. I am in a different state. {a}, you are a genius.
+a: That will be 40 dollars.
+op: I will admit something. I have left it buckled. And at the lights I looked over once and I said "so".
+c: Who won in the sports section
+%%% thread Who built my house. I want his name | Cars, Tools & Houses
+op: I wanted to hang up a shelf. That is all. A SHELF. It is now day four.<br><br>There is no stud in the wall where there should be one. There is one 4 inches further, and it is not vertical. Behind the plaster there is newspaper, behind that there are bottles, and behind that there is a second WALL with wallpaper on it. There is a light switch in there. It is ON.<br><br>The electric cable goes diagonally from corner to corner, "because it is shorter", I can HEAR him say it. The hot water is on the right. The third step is a different height from the others. The house was built in 1921, and everything in it was done by one man, who had a spirit level but thought of it as a suggestion.
+a >op "There is a light switch in there. It is ON": Turn it off and see who complains.
+op >a: I did. The neighbor came over.
+b >op "Behind the plaster there is newspaper": That was insulation. It is normal for the time. What is the date? It tells you when he did it.
+op >b: March 1933. "BANKS CLOSED". And the bottles are from the prohibition, and they are empty.
+b >op: So he was out of work, and he was drunk. And he had a lot of time. I do not think that he was a bad carpenter, {op}. I think that was a bad year.
+op: Well now I feel terrible
+c >op "The third step is a different height from the others": In old houses that was sometimes done on purpose. Whoever lives there knows it. A burglar in the dark does not.
+d >c: Every bad carpenter in the world has told that story.
+c >d: I AM a carpenter
+d >c: Yes.
+e: In mine I found a door behind the closet. Behind it was a brick wall. On the brick wall somebody had written "no".
+f >e: I found a shoe. One child's shoe, in the chimney. The museum lady said that people did that against witches, all over England, for hundreds of years. She said "put it back". She did not say it like a joke.
+e >f: Did you
+f >e: I put it back and I added one of MINE
+op: Day six. I have taken a stud finder, a magnet, and my own fist. The shelf is up. It is crooked, because the wall is crooked. If I hang it straight it looks wrong. I had to hold the level and look away.
+b: And now you know how that man felt.
+op: I found his name. In pencil on the back of a board. "E. Voss, his house, April 1933. Shelf next year."
+%%% thread Tools you were told you would never need | Cars, Tools & Houses
+op: My late father had a drawer with things in it that nobody understood. When I moved, everyone said: throw it away. I kept a handful of them. In five years I have needed all of them once, and each time I stood there and said out loud: "ok, Dad".<br><br>A tiny mirror on a stick: to read the serial number behind the boiler. A left handed drill bit: a screw had broken off, you drill backward, and it comes out BY ITSELF. A stethoscope: wasps in the wall. Beeswax. A magnet on a string: my wife's ring, in the drain, on our anniversary.<br><br>There is one left. It is a brass thing, hinged, with a number 6 on it and a small hook. I have no idea. I look at it and I wait.
+a >op "A left handed drill bit": This is the most satisfying thing that you can do with your clothes on.
+b >op "A stethoscope": For engines too. You hold it to the block and you go along the cylinders. Or a long screwdriver, with the handle on your ear. My boss heard a bad bearing that way from the other side of the hall, and he was deaf on that side.
+c >b: MY boss could tell by the smell whether you had overtightened a bolt.
+b >c: Whose bolt?
+c >b: Anybody's. He once left a restaurant.
+d >op "with a number 6 on it and a small hook": Button hook? For boots? No. Is the hinge stiff or does it swing
+op >d: Stiff. It holds wherever you leave it.
+e: That is for a pipe organ. No. Wait. Clocks. No.
+f >e: Thank you, {e}
+d: Is there a small notch opposite the hook
+op >d: YES
+d: It is half of something.
+op: What
+d: It is one half of a pair. It is for hanging a window, one goes on each side. The 6 is for the sixth window. How many windows does your father's house have?
+op: Five. We always had five
+g: My mother in law walled one in, in 1971, because of the neighbors.
+op: I called my mother. She was quiet for a bit. Then she said: "He always wanted to open that one again."
+a: Ok, Dad.
+%%% thread WD-40 and duct tape do not fix everything and I can prove it | Cars, Tools & Houses
+op: You know the rule. If it does not move and it should: spray. If it moves and it should not: tape. My brother in law lives by it. I had a bad summer with him, and I kept a list.<br><br>1. Squeaking bicycle chain, sprayed. Quiet for a day, then louder than ever.<br>2. Dryer hose, taped. It came off on the third day and the whole basement had fur.<br>3. Lock on the front door, sprayed in October. In January I climbed in through the bathroom.<br>4. His dog, a wart, taped. The dog is fine. The TAPE is gone, we do not know where.<br><br>I would like an expert to tell him in writing. I am going to print it out and put it under his windshield wiper.
+a >op "Squeaking bicycle chain, sprayed": The WD stands for water displacement. It was the 40th try, 1953, to keep rockets from rusting. It is mostly a solvent. It washes the old oil OUT, is wonderful for a day, and then the metal runs on metal. First that, then real oil.
+b >op "Lock on the front door": And never oil in a lock, it collects dust and in the cold it turns into glue. Graphite. A soft pencil does it too, rub it on the key.
+c >b: I have done that with an eyebrow pencil. It works, and the lock looks surprised.
+d >op "Dryer hose, taped": Funny thing, I install heating ducts, and I have tried everything on them. Everything holds, except duct tape.
+op >d: You are JOKING
+d >op: The glue dries out in the heat. Take the metal foil tape. It is also why it was first called "duck", for the cloth, it was for ammunition boxes in the war.
+e: APOLLO 13. They built the air filter with a sock and duct tape. Three people came home alive. I just want that to be in here too.
+f >e: And nobody says what they did on the way home. They taped the food bags together. They taped a blanket to the window. I would have taped myself to a wall.
+e >f: In 1972 they fixed the FENDER of the moon car with it. With maps.
+a: Your brother in law is not wrong, {op}, he is only too early. It is for today. Not for October.
+op: I put all of it under his windshield wiper.
+c: And?
+op: He read it. He nodded. He has taped it to the fridge.
+%%% thread He returns things in better condition than I lent them and I am going insane | Love & Neighbors
+op: I lent my neighbor a ladder. He brought it back with new rubber feet. I said "you did not have to". He said "I know".<br><br>I lent him the lawn mower. It came back SHARPENED. It had been washed. I lent him a casserole dish: he had got the old burn off, the one from my first marriage. I had thought that this was a part of the dish.<br><br>My husband does not see the problem. But I can not stand it any longer. I walk through the house and think: what does he think of our THINGS. Last week I cleaned the drill for an hour before I lent it to him. How do you win against somebody like that
+a >op "How do you win": You borrow something from HIM.
+op >a: I did. A rake. I waxed the handle. I brought it back with a ribbon on it.
+a >op: AND
+op >a: He looked at the handle and said "oh, you used carnauba".
+b: That man is lonely.
+c >b: That man is an ASSASSIN
+d: I had one of those. For eleven years we sent a wheelbarrow back and forth. In the end it had chrome on it. When he moved away, he left it at my door, and there was a little plate on it: "yours, I think".
+b >d: See. Lonely.
+d >b: ...I have it in the living room.
+e: I am on the other side. I am the one who repairs things. I do not think anything about your things. I just can not look at a loose screw. It is not about you, it is like an itch. Please lend me something.
+op >e: ...what kind of something
+e >op: Do you have anything that squeaks
+op >e: My husband, a bit. In the mornings.
+f: I have 3 lamps, a clock and a boat. I will drive.
+op: Ok, new plan. I have just gone over and said: "I have a toaster that is broken, I do not need it back, I only thought that you would enjoy it." He was silent. Then he had tears in his eyes. We are going there for dinner on Friday.
+c: Check the car before you leave.
+op: IT HAS BEEN WAXED
+%%% thread We have been engaged for 14 years, is that long | Love & Neighbors
+op: We are both very busy, and then there was the thing with the hall. It had been double booked, that was in 1983. After that my mother was not well, after that his was, and then the caterer died, and out of respect we waited for a while.<br><br>We have the rings. We have the napkins, 200 of them, it says "June 4" on them. No year! So they are still good. I have the dress, it has gone out of fashion and it has come BACK.<br><br>Yesterday my niece asked him: "Uncle Ray, are you scared?" And he said: "Of what?" And everybody at the table looked at their plate. So now I am asking you.
+a: Yes
+b: My wife and I were engaged for nine days. I still do not know her middle name. We will be celebrating 40 years in the fall. There is no right number.
+c >b: ASK HER
+b >c: It is too late now. I have made it this far.
+d >op "out of respect we waited for a while": How long do you wait for a caterer
+op >d: Two years. He was a very good caterer.
+e >op "it has gone out of fashion and it has come BACK": Puffy sleeves? Tell me that it has puffy sleeves.
+op >e: You could keep a child in each of them.
+e >op: Oh, it is TIME
+f: June 4 is on a Thursday next year. I am just putting that there.
+a >f: And in 2000 it is a Sunday
+f >a: They can not do 2000, nobody knows whether there will be electricity
+c: Has anybody asked RAY? What does Ray want?
+op: I read this out to him. All of it. He listened, he put down his paper, and he said: "I thought we were."
+a: What do you mean, "we were"
+op: Married. He thought that we WERE. Since 1983. He says he remembers a hall.
+d: Oh my god, the DOUBLE BOOKING
+c: He went to the other one. He was at the other wedding. HE THINKS THAT WAS YOU.
+op: He says the food was excellent.
+mod: June 4, 1998, a Thursday. I have pinned it. I expect all of you to be there; there are napkins.
+%%% thread the woman across the street waves at me every morning. i do not know her. it has been 3 years | Love & Neighbors
+op: i leave at 7:15. she stands at the window with a cup and waves. so i wave back. what else can you do<br><br>the problem is that by now it is too late to ask who she is. after a week you can still say "sorry, have we met". after 3 years you can not. at christmas she held up a small tree. i held up my briefcase, i did not have anything else with me<br><br>last month i was sick for four days. on the fifth day there was a sign in the window: "OK?" i put up both thumbs. she put her hand on her heart. my wife asks who that is and i say "nobody" and it feels like a lie
+a >op "it feels like a lie": It is a lie. That is the best friend you have.
+b >op "i held up my briefcase": I have laughed about this for ten minutes and then I have not.
+c: She is waving at the bus. Behind you. Somebody has to say it.
+op >c: there is no bus
+d >c: What is WRONG with you
+e: I had this with a man on the train on the opposite track. Every day at 7:52, for six years. Then they changed the timetable. I moved my vacation around in order to see if he was on the 8:10.
+b >e: Was he
+e >b: He was standing there and looking for me.
+f: My record is 11 years with a crossing guard. We have never said a word. I invited him to my wedding. He came. He stopped the cars for us.
+a >f: {f} always has the longer one
+f >a: I can not help it that I have lived
+d >op: Make a sign too. "HELLO, I AM ..." and then your name. It is allowed. After three years it is just funny.
+op: ok i made one. it took me two evenings, my wife did the letters. HELLO I AM MARTIN
+op: she laughed so hard that she had to put down the cup. then she held up a sign as well. she already HAD it. it was yellow from the sun. she has had it for three years
+b: WHAT DID IT SAY
+op: "WHO ARE YOU?"
+%%% thread How do I tell my roommate that his chili is a weapon | Love & Neighbors
+op: He is a good guy. He pays on time, he waters the plants. But on Wednesdays he cooks "the red one", according to his grandfather's recipe, and there is no word for it.<br><br>The first time, I had one spoonful. My ears closed. I could hear my own hair. He stood there with the ladle, smiling, and said: "It needs another hour". My girlfriend took a bite, stood up, and walked out into the snow. We are not together any more. I do not say that it was only the chili.<br><br>I do not want to hurt his feelings. But the pot has lost its enamel, and the paint over the stove is coming down in one piece.
+a >op "I could hear my own hair": There is a number for that. Scoville. A jalapeno has about 5000. A habanero is up to 300,000. What does he put in?
+op >a: He calls them "the little ones". He takes them out of a jar with TONGS.
+a >op: Oh.
+b >op "one spoonful": Do not drink water with it! It is like oil, the water only spreads it to places that did not have any yet. Milk. The protein in it washes it off. Or bread.
+c >b: Or beer
+b >c: The alcohol in beer is not enough
+c >b: It is if you have enough of it
+d: Birds do not feel it at all. That is the trick of the plant: the birds carry the seeds away, the mice leave it alone. So it was made against mammals. Your roommate is feeding you something that has been working on this for millions of years.
+e: I eat habaneros like cherries. I have eaten a whole one on a bus.
+f >e: I ate FOUR. On a dare. I saw my grandfather. He said "why".
+e >f: ...what did you tell him
+f >e: I said that there was a guy on the internet
+op: I have done it now. I said: "Your chili is very strong for me." He was quiet, and he looked at the pot. Then he said: "For me too. I hate it. I thought that YOU liked it."
+b: NO
+op: Two years. Every Wednesday. We were both eating it out of politeness.
+a: Call the girlfriend.
+op: I called her. She can almost taste again. She is coming on Wednesday. We are having toast.
+%%% thread The time I was locked in a furniture store overnight | True Stories
+op: This is from 1986, and I have only ever told it to my dentist.<br><br>I was 24 and I had walked around all day. In the furniture store on the third floor there was a bed, set up like a real room, with a lamp and a fake window with a painted lake. I thought: two minutes. When I woke up it was dark, and the lake was still there.<br><br>First I was scared. Then I thought: well, now it is all mine. I tried eleven sofas. I sat at the head of a table for twelve and said a few words. In the kitchen department I opened a fridge, and there was a plastic chicken in it, and I was so HUNGRY that I thought about it. Around three I heard somebody sit down in a recliner. It has a particular sound, a recliner.
+a: WHO WAS IT
+op >a: I sat very still in dining rooms. Then a voice said: "Are you the new one?"
+b: I have gooseflesh in places where I did not know that I have any
+op: It was an old man in a robe. From the bathroom department. He said he comes on Tuesdays. His wife had passed away, and at home there was only one chair that he could sit in, and here there were four hundred.
+c >op "He said he comes on Tuesdays": How did he get IN
+op >c: He had been the manager.
+d >op "I sat at the head of a table for twelve and said a few words": What did you say
+op >d: I thanked everybody for coming. I said that it had not been an easy year.
+e: I was locked in a LIBRARY once. It is not as good as you would think. After an hour you only want to scream.
+f >e: Aquarium. Two nights. They look at you. All of them. They know that it is your turn now.
+e >f: You win, my god
+b: What did you two do, {op}?
+op: We played cards, at the table for twelve. He showed me which mattress is the good one. At six he folded up his robe, gave me his hand and said, "third floor closes at nine, you know. In case you ever have a bad year." I went back once, in 1991. He was not there. But somebody had left a second robe.
+a: I am going to buy a sofa and I do not know why
+%%% thread My grandmother and the parking meter, a true story with a trial | True Stories
+op: My grandmother was 81 and four foot ten, and she had never broken a law. In 1978 she got a parking ticket for two dollars. She had put a dime in. The meter had eaten it. She wrote a letter. They wrote back that she could appeal. That was their mistake.<br><br>She sat down in front of that meter on a folding chair with a thermos bottle and an alarm clock, for FIVE days, and she wrote down every coin and every minute. The meter was four minutes fast in an hour. Then she did the one next to it. Then the whole street. 61 meters. 44 of them were fast. She drew a map, with colored pencils.<br><br>She went to court in her good hat.
+a >op "44 of them were fast": And I bet that not one was slow.
+op >a: One. The one in front of the police station.
+b: Lawyer. Please tell me that she represented herself.
+op >b: She said: "Your Honor, I have only one question, and I have brought 44 witnesses, but they are bolted to the ground."
+b >op: I have been in this profession for 26 years, and I have never said anything that good.
+c >op "with a thermos bottle and an alarm clock": Mine once waited nine hours for a plumber, on the stairs, with a rolling pin. He came the next day. She was still sitting there.
+d >c: Mine outlived the company that had sold her a "lifetime guarantee". She kept the letter. She wrote "I WIN" on it.
+c >d: ok that is better than the plumber
+e: How did it end?? What did the judge do
+op: He asked to see the map. He looked at it for a long time. Then he said that he used to park on that street HIMSELF. The city had to have all the meters checked, and everybody could get their money back if they had kept the ticket.
+e: And had she kept hers
+op: She had. She got her two dollars. She framed them.
+a: And the dime?
+op: She asked about the dime. In court. The judge took one out of his own pocket.
+b: I am going to go and stand up when she enters the room. Where is she
+op: She passed away in 89. We parked in front of the cemetery, and the meter was broken. It was on zero, and it did not matter what you put in. My mother said: "Leave it. That is her."
+%%% thread I told one small lie in 1991 and now I own a canoe business | True Stories
+op: It was a party. A tall man asked what I did. I was an assistant in an office for insurance forms. I do not know why, I said: "Canoes."<br><br>He said: "REALLY?" His brother was looking for one. I said we were sold out until spring. In spring he called. I got the number of a man who builds them, I put 50 dollars on top and thought that was the end of it. The brother told his friends. I had to rent a shed. I had to learn to talk about ash wood. In 1994 I hired two people. In 1995 I was in a MAGAZINE, in a plaid shirt, looking at a lake.<br><br>I can not swim. I have never been in one. I get seasick on a dock. We are going to open a second shop next month, and my staff has organized a surprise: a trip. On a river. Three days.
+a >op "I said we were sold out until spring": This is the most professional sentence in all of business.
+b: You have to tell them, {op}
+c >b: He does NOT have to tell them. My boss can not type, and he runs a typing school.
+d >op "I had to learn to talk about ash wood": What do you say about ash wood
+op >d: I knock on it, I wait, and then I nod.
+d >op: I would buy that.
+e: I once said at a job interview that I speak Portuguese. I have now lived in Lisbon for nine years. I dream in it. I still have not told them that I had to learn it on the plane.
+f >e: I said that I was a twin, to get out of a date. I have had to be "Steve" ever since at one particular gas station.
+e >f: How is Steve
+f >e: Better than me, to be honest. They ask about him.
+b: There is still time to learn to swim. Two weeks. Go to the pool, early in the morning, with the old ladies.
+op: I went. There was a woman of about 70 with a flowered cap. She said: "First time?" I said yes. It was the first true thing I have said about water in six years.
+op: We are back from the river. I fell in on the first day. I SWAM. I came up, and everybody was cheering, and I shouted: "I HAVE NEVER DONE THIS BEFORE." They laughed so hard. They think that it was a joke.
+a: Do you like it, though? Canoes?
+op >a: I love them. That is the stupid part. I would have done it straight away, if I had known.
+%%% thread The wrong funeral | True Stories
+op: My colleague's father had died. I had never met him, but you go, for the colleague. The cemetery had two chapels. I was late, I was sweating, I slipped into the left one and sat down in the last row.<br><br>There were only six people. Nobody whom I knew. I realized it after a minute, but the pastor was already looking at me with such JOY. He said: "How nice that there are still friends coming." And everybody turned around.<br><br>I could not get up. I want to be clear about that. There was no way to get up. Then he asked whether anybody would like to say a few words, and nobody moved, and it got so quiet that I could hear the candles. And I am not proud of it, but I stood up
+a: NO
+b: YES
+c >op "And I am not proud of it, but I stood up": What did you SAY. You did not know his name!
+op >c: It was on the sheet of paper. Walter. I said: "Walter was not a man of many words." It was a risk.
+c >op: AND
+op >c: They all nodded. One of them laughed, a bit, and wiped his eyes. So I went on. I said that you did not always know where you stood with him, but that he was THERE. Then I noticed that I was talking about my own father.
+d: I am a pastor. You would not believe how often there is nobody there. I sometimes ask the gardener to come and sit down. You did something good, {op}. A bit illegal. But good.
+e: I once went to the wrong WEDDING. I stayed until the cake. I am in the group photo, right in the middle, I look as though I am the uncle.
+f >e: I gave a toast at one. To Susan. The bride was called Karen.
+e >f: What did you do
+f >e: I said that Susan would have wanted to be here.
+b >f: {f} my god
+a >op: And what about your colleague
+op: He asked on Monday why I had not been there. I said that I was held up at a friend's funeral. He took me into his arms.
+op: One more thing. As I went out, an old woman held on to my sleeve. She said: "He never told us he had a friend." I still go there in November. Somebody should. I bring him the newspaper.
+%%% thread The spoon that is also a fork. Hear me out (it is not a spork) | Great Ideas
+op: I know what you are going to say. It exists. No. A spork is a COMPROMISE. It is a bad spoon with bad teeth. My invention is a real spoon and a real fork, full size, back to back, on ONE handle. You turn your wrist. Soup. Turn. Meatball. Turn. Soup.<br><br>I have built four of them. The first one was too heavy. The second one was good, but if you eat with the spoon, the fork looks you in the eye. With the third one I needed a stitch. The fourth one has a small cap.<br><br>I have applied for a patent (340 dollars), I have a name (THE TURNER), and I have 600 of them in my mother's garage. I am looking for investors, or for somebody with a big family.
+a >op "the fork looks you in the eye": So you have built a trap.
+op >a: That is what the CAP is for
+b >a: If you have to put a cap on your cutlery, you have invented a knife.
+c: Patent clerk here. I can not say anything about yours. But in general: the back to back one comes in about twice a year. In the drawer it is between the hat with a fan and the umbrella for shoes.
+op >c: Umbrella for WHICH part of the shoe
+c >op: You see, that is how it starts.
+d: I invented the ice cube tray with a lid. In 1980. In my head. Then I saw it at a store in 1987 and I had to be led outside.
+e >d: I invented the thing where you clap and the light goes on.
+d >e: That was NOT you
+e >d: I was clapping before there was a lamp for it
+f: May I ask a serious question. Who eats meatballs OUT of soup, with a fork
+op >f: Everybody who has a Turner!
+b: Give me the number of the woman with the garage
+op: Mom says hello. She says that the first 600 can be picked up any time, and that she is asking nicely.
+op: UPDATE. I have sold 40!!! To a man with a magic shop.
+a: And what does he do with them
+op: He says that if you hold it right, the audience thinks it is two things.
+c: I should not tell you this, but that would be a different form.
+%%% thread An alarm clock that is disappointed in you | Great Ideas
+op: Normal alarm clocks shout. You get used to shouting. I have three of them, one is in a pot, and I have slept through all of them. My neighbor has not.<br><br>But what has ALWAYS got me out of bed? My father, standing in the door, at ten past eight on a Saturday, saying quietly: "No, no. Let him sleep." I was dressed in 40 seconds.<br><br>So: a clock that sighs. At 7:00 it sighs. At 7:10 it says: "I am not angry." At 7:20 you hear it talking about you in another room. I have a tape recorder, a timer from an old oven, and my father, who has agreed to it, but he said it in THAT voice.
+a >op "you hear it talking about you in another room": This is evil, and I need two of them.
+b: Psychologist. That works, unfortunately. Being shouted at is a stimulus, you get dull to it. Shame does not wear off. I see people of 70 who still get up for a man who died in 1951.
+c >b: So is it healthy
+b >c: Oh, no. No no. I said it WORKS.
+d: Other settings: mother. "Your cousin has been up for two hours."
+e >d: Grandmother. "I made pancakes, but never mind, they are cold now."
+d >e: STOP. I got up just now. I was already up.
+f: Mine would have to be a cat. It does not say anything, it only sits on your chest and looks at you.
+a >f: That exists. It is called a cat.
+g: I sleep through everything. I slept through an earthquake, 6.7. I was woken up because it had got quiet.
+f >g: I slept through my own birthday party. They sang. There is a video.
+op: First test. 7:00: sigh. I was awake at ONCE, my heart was going like a rabbit. 7:01: I was standing in the kitchen, dressed, and I had apologized to the toaster.
+b: And how did you feel?
+op >b: Nine years old. But punctual.
+op: I played it to my father. He listened to the whole tape. Then he said: "Is that what I sounded like?" It was quiet for a while. Then he said that he would like to record one more. It says: "Good morning. Take your time." I can not use it, I just lie there. But I have kept it.
+%%% thread Why do we not simply build ONE long table around the world | Great Ideas
+op: I have done the math, so please do not answer with feelings.<br><br>The earth is 24,900 miles around. If we go around at 45 degrees north, it is only about 17,600, and a good part of it is water, there we use boats (tables with sides). Everybody gets two feet. On both sides of the table that is room for 93 million people. That is one country at a time, they can take turns.<br><br>It costs about as much as four aircraft carriers, I looked it up. And I ask you: has anybody ever sat at a table with somebody, and then later, well, ok, yes. I know. My family. But in GENERAL.
+a >op "tables with sides": A boat. You have written "a boat" there.
+op >a: It is about how you LOOK at it
+b >op "room for 93 million people": Checked. 17,600 miles times 5280 feet, by two feet, times two sides: 92.9 million. That is correct. I am annoyed.
+c: Who passes the salt
+op >c: What do you mean
+c >op: If somebody in Oregon asks for the salt and it is in France. At one second per person that is about half a year until it is there.
+b >c: Then you simply put more than one salt on it.
+c >b: And who decides where the SALT goes? You see, there is your war.
+d: It is curved. The table would be curved. Every pea would roll
+b >d: Eight inches in the first mile. You would not notice that. Peas are the smallest problem here.
+e: At which end does the father sit
+op: ...
+op: It has no end. It goes all the way around. There is no head of the table.
+e: Oh
+a: Oh, that is good. Damn it. I had wanted to go to bed.
+f: I have a door on two sawhorses, 80 inches. You can have it. That is a start.
+g >f: I have a ping pong table. NINE feet. Without the net
+f >g: Always somebody with a longer table
+g >f: That is the IDEA, {f}
+op: So far we have 41 feet. We are putting it up on my street on Sunday at noon. Please bring a chair and a salt.
+%%% thread Shoes with the date on the sole, so that you can see when you were there | Great Ideas
+op: I was looking for my car keys in the snow. I followed my own footprints. At some point there were several of them, and I could not tell which ones were from TODAY. I followed myself from last Tuesday, to a bakery.<br><br>And then it came to me: a small wheel in the heel, like a rubber stamp in an office. In the morning you set the date. Every step says: 14 DEC. You could see where you have been. You could see where your KID was. The police would only have to look at the ground.<br><br>I have built one from my wife's boots. It works in snow, mud, wet cement and, unfortunately, on our new carpet.
+a >op "The police would only have to look at the ground": A burglar would just set it to yesterday.
+op >a: ...
+op: I need a lock on the wheel
+b >op "I followed myself from last Tuesday, to a bakery": And what did you do there?
+op >b: I bought the same thing again. Without thinking about it. It was as if somebody had ordered for me.
+c: They have found footprints in Tanzania that are 3.6 million years old. Two people, and maybe a third one who walked in the footprints of the first. In volcanic ash. It had rained a bit, and then it set, like cement. If they had had your shoes, we would not have to argue about it.
+d >c: What would it have said? The year was not invented yet
+c >d: "TODAY." It would have said "TODAY".
+e: I have cement in front of my garage with a dog's paw in it. From 1962. I never knew the dog. I say hello.
+f >e: Mine has a chicken, two cats and a bicycle. And a word that my father had to scratch out.
+e >f: which word
+f >e: You can still feel it with your foot.
+a: So it is not good for finding out anything, but it is nice.
+op >a: That is what they said about the camera!
+a >op: Who said that
+op >a: I do not know. But somebody must have.
+op: I have an order. It is ONE pair, from a nursing home. There is a gentleman there who goes for a walk every day and does not believe them afterward that he has been.
+b: Oh
+c: Make him the best pair you have ever made.

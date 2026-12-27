@@ -284,7 +284,10 @@ THE TELEVISION (src\crt*.h, shaders\crt_*)
 WHERE THINGS ARE
   src\words.h      the lists behind the pages, mail and search. Add a row and it shows
                    up there. A new subject also needs two arguments in web\forum.txt
-  web\threads.txt  whole forum threads, written by hand
+  web\threads*.txt whole forum threads, written by hand. A new one goes to the end of the
+                   last file. The boards "upstairs" (BOARDS in src\forum.h) have only these
+  web\stories.txt  the long part of the first post for older threads and titles, and what
+                   people say about it on the side
   web\forum.txt    forum titles, the arguments about each subject, and how they end
   web\chat.txt     what is said in the chat rooms and how people react to you
   src\talk.h       reads those three; how to write a conversation is explained at the top

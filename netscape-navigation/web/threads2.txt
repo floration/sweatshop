@@ -1,0 +1,304 @@
+%%% thread My mouse dies when I dial in. I have lost nine weekends to this | The Repair Bench
+op: Please read all of it before you answer. Every person I ask says "reinstall" after the first line.<br><br>Pentium 133, 16 MB, serial mouse on COM1, brand new internal modem. The mouse works. The modem works. But the second the modem picks up the phone, the mouse freezes, and when I hang up it comes back like nothing happened. I bought another mouse. Same. I bought another MODEM. Same. I moved the desk because my father in law said it could be the wall.<br><br>The modem says it is on COM3. The mouse is on COM1. Those are two different numbers, so I do not see how they can even know about each other. My wife now calls the computer "your friend from work".
+a: Reinstall.
+op >a: I KNEW IT
+b >op "Those are two different numbers": They are two different numbers with ONE bell. COM1 and COM3 both ring on interrupt 4. COM2 and COM4 both ring on 3. Your mouse and your modem are two people in one apartment with one doorbell, and as soon as the modem is on the phone it answers the door every time.
+b: Fix: there are little jumpers on the modem. Set it to COM2, IRQ 3, and switch off the second serial port in the BIOS so that it does not want the same one. Ten minutes. Eight of them are finding the screwdriver.
+c >b "Ten minutes": I have done this in four, on the phone, for somebody else, while driving.
+d >c: I have done it in the dark. There was a power cut.
+b >d: Then how was the computer on
+d >b: I did not say that it was on. I said I did it.
+e >op "I moved the desk because my father in law said it could be the wall": I want to talk about this man. What did he think was in the wall
+op >e: Mice, I think. I said "the mouse stops" and he went to get a trap.
+c: He is technically the only one who asked the right question. WHICH mouse.
+op: Update. I found the jumpers. They are the size of a flea. I dropped one in the carpet and now I am on my knees with my wife's magnet earring.
+b >op: Every shop has a bag of them. An old sound card has six you do not need. Do NOT use a paper clip.
+op: It was going so well until you said that.
+op: IT WORKS. I dialed in and I MOVED THE MOUSE. I moved it for twenty minutes. I called the whole family. My father in law looked at it and said "so it was the wall".
+b: Yes. Tell him it was the wall. This is also a part of the job.
+%%% thread The sound my hard disk makes (I wrote it down) | The Repair Bench
+op: tk tk tk tk ... TONK. Then it is quiet for two seconds, then it all starts again. It has done this since Sunday. In between I can get at the files, but slowly, like somebody who is looking for his glasses.<br><br>There are four years on this disk. My thesis, all my mail, 340 pictures of one cat, and a letter to my brother that I never sent. I have no backup. Please skip the part where you tell me I should have a backup. I know. I say it to other people. I work in a LIBRARY.<br><br>I have read that you can put it in the freezer. Is that real or is that something people say
+a: You should have a backup
+b >op "tk tk tk tk ... TONK": That is the arm. It looks for the track where it can find out where it is, does not find it, runs to the end stop, tries again. The TONK is the end stop. Every TONK is one less TONK that you have.
+b: So. Turn it OFF. Not in a minute. Off. Then get a second disk first, connect both, boot from a floppy, and copy the thesis before anything else. Not the cat. I know that you are going to want to start with the cat.
+op >b "Not the cat": ...I had already started with the cat
+c >op "you can put it in the freezer": It is real, but only sometimes and only once. If the bearings are stuck, the cold makes the metal a hair smaller and it lets go. You get maybe twenty minutes. But a disk is not a pizza: put it into two bags with the air pressed out, or water will settle on the platters when it warms up, and then you can use it as a coaster.
+d >c: I got forty minutes out of a 210 MB drive from 1992, next to the peas.
+c >d: I got an HOUR. I ran the cable into the freezer and left the drive in there. My ice cream had an operating system.
+d >c: which flavor
+c >d: Vanilla. Version 6.
+e: For scale, because nobody ever says it: the head flies over the platter at about two millionths of an inch. A fingerprint is a mountain. Smoke is a row of boulders. If you open the lid to have a look, you have thrown a living room at it.
+op: I opened the lid to have a look
+e >op: Close the living room.
+op: Day 2. Second disk is in. I got the thesis. I got the mail. I got 211 cats. Then it went TONK and it did not go tk any more.
+a: And the letter?
+op: That was in with the mail. So I have it. I read it, it is actually not bad. I printed it and sent it. On paper. I do not trust anything that spins.
+b: Good. Now you have a backup of your brother.
+%%% thread WHY a 56k modem is not a 56k modem (long, with numbers) | The Repair Bench
+op: I install these all day and every evening somebody calls me a liar because the little window says 44000. So I will write it down once and then I will just point at it.<br><br>1. Your phone line was built for voices. It lets through roughly 300 to 3400 hertz, and nothing else, because in the thirties somebody decided that this is enough to recognize your mother.<br><br>2. In that space a normal modem gets 33600 bits a second, and that is already close to the limit that comes out of Shannon's formula. It is not laziness. It is arithmetic.<br><br>3. 56k cheats. The phone company turns your call into 8000 numbers a second anyway. If the other end is connected digitally, it can send you those numbers directly, so there is only one bad piece of wire left, and that is yours. It only works TOWARD you. Upward you still have 33.6 at most.<br><br>4. In America the power on the line is limited by law, so you get 53 at best. On a perfect day. In the house next to the exchange. If the cable was laid by somebody who loved you.
+a: So mine is broken
+op >a: How did you get "broken" out of that
+a >op: it says 44000
+b >op "enough to recognize your mother": This is why everybody sounds like they have a cold on the phone. The S and the F live above 3400. You do not hear them, your head puts them in. Say "sail" and "fail" to somebody on the phone and watch him guess.
+c >b: I tried it with my grandmother. She is now on her way to the harbor.
+d >op "In the house next to the exchange": I LIVE in the house next to the exchange. 52000. Every night. I have a chair at the window from which I can see the cable.
+e >d: 50666 here and I am TWO MILES out. Whatever you have done to your cable, I have done more.
+d >e: What have you done
+e >d: I replaced every wire in the house. I took out the kitchen phone. We do not have a kitchen phone. If somebody calls, I go outside.
+f: Does it help if I wrap the cord around something
+op >f: No. It helps if you UNWRAP it.
+f: it has been around the table leg since we moved in. It holds the table.
+op: Then you have a decision to make about the table.
+g: And the two standards. K56flex and X2. They do not speak with each other. I bought the one and my provider has the other one, and they meet at 33.6 and look at the floor.
+op >g: There will be one standard next year and everybody can get a new chip for it. Until then it is like a marriage. You have to find out BEFORE.
+a: Ok I read all of it now. So mine is GOOD
+op >a: 44 is good, yes. 44 is very good. Please tell everybody.
+a: MINE IS 44 AND IT IS GOOD
+%%% thread I inherited a monitor and it hates me: a diary | The Repair Bench
+op: My uncle left me his 21 inch monitor. It weighs 34 kilos. He was an architect. He left my cousin the house.<br><br>Monday: carried it up to the third floor. Something in my back made the sound of a zipper.<br>Tuesday: everything on it is a bit purple in the lower left corner.<br>Wednesday: the purple is moving.<br>Thursday: I hit it on the side, like he did. It got better and then it got green.<br><br>He always said "it only wants to be talked to". I would like a second opinion, from somebody who knows monitors, not from somebody who knew my uncle.
+a >op "purple in the lower left corner": That is a magnetic stain, and it is good news. Behind the glass there is a sheet of steel with a few hundred thousand holes in it, and each beam may only hit its own color through them. If the steel gets magnetized, the beams miss a little and land next door. What is standing at the lower left?
+op >a: A speaker
+a >op: Move the speaker.
+op: How far
+a >op: Until you miss it.
+b: There is a button for it, "degauss". It goes BOOONG and the picture shakes. Do not press it more than once in half an hour, it needs to cool down. I know a man who pressed it for fun, and it now only does "boo".
+c >b: I press mine every morning. It is how I know that the day has begun.
+d >op "the purple is moving": That is the part that I do not like. Stains do not move.
+a >d: They do if the thing that makes them moves. {op}, is there anything in the room that walks around
+op: ...the cat has a new collar. It has a magnet for the cat door.
+e: HAHAHA the cat is a brush
+a: And before anybody gets a screwdriver out: do not open it. The tube is a big capacitor. It can hold 25,000 volts long after you pulled the plug. I am missing a filling because of that.
+c >a: I have worked on open ones for thirty years. You keep one hand in your pocket, then it can not go through the heart.
+a >c: And how are you
+c >a: One of my hands is very well rested.
+op: Friday: moved the speaker. Took off the collar. Pressed the button. BOOONG. It is white. The whole thing is just white, I have never seen anything so white. My cousin came by and asked whether I wanted to swap for the house.
+d: AND
+op: I said it only wants to be talked to.
+%%% thread LEARN FROM ME: static electricity and the wool sweater | The Repair Bench
+op: I am writing this so that my death was not for nothing (memory, 32 MB, two sticks).<br><br>It was minus ten outside, so the air in the room was as dry as a cracker. I wore the sweater my aunt knitted. I walked over the carpet to get the memory out of the bag. I thought: I should touch something metal first. I remember thinking it. Then the phone rang, I forgot, and I reached for the stick, and there was a small blue spark, and it went "pik".<br><br>One little pik. 190 dollars. The computer now beeps three times and that is all it does. How can something that small be that expensive
+a: Because you only feel a spark from about 3000 volts on. The chip is already dead at a few hundred, some at less. So for every pik you hear there are fifty piks where nobody said anything. That is the really mean part: mostly it does not die. It gets sick and dies in March.
+b >op "I should touch something metal first": The case. With the bare hand. Every time you have moved your feet. Leave the power cord IN and the switch OFF, then the case is grounded.
+c >b "Leave the power cord IN": NO. Pull the cord. Always. I have seen things.
+b >c: If you pull it, the case is not connected to anything and you are both charged the same and that is nice, but it is not ground.
+c >b: And if somebody wired the outlet the wrong way around?
+b >c: Then you have a different thread to open.
+d: I build them barefoot, in cotton, standing on tiles, and I hum.
+e >d: What does the humming do
+d >e: It has never NOT worked.
+f: I build them in the bathtub. No water. It is enamel on cast iron and it is connected to the pipe. I have built sixty and I have lost none.
+d >f: I take back the humming. That is better.
+op: So who do I tell my aunt it was
+a: The phone. It was the one who called.
+op: It was my aunt who called
+mod: I have put the sentence "touch the case" at the top of this board. In the bathtub, touch the tub.
+%%% thread I cleaned a coin and I would like to know what I did | Chemistry
+op: So I have this silver dollar from my godfather, black as a boot. I read somewhere: aluminum foil, hot water, baking soda, a bit of salt. You lay the coin on the foil and pour. No rubbing.<br><br>It worked in about ONE minute. The black just left. It smelled like a boiled egg, and the foil has gone all dull and speckled. I have stood in my kitchen for half an hour now. Nothing was rubbed off, I did not put any silver on, the water is clear. Where did the black GO? And why does my kitchen smell like my uncle's car?
+a: You built a battery and you did not notice. The black is silver sulfide, silver that has caught sulfur out of the air. Aluminum wants the sulfur more than silver does, as long as they touch and there is salty water around both. So the sulfur moves over and the silver atoms stay on the coin, where they were.<br><br>3 Ag2S + 2 Al makes 6 Ag and aluminum sulfide, and that falls apart in the water. What you smell is hydrogen sulfide. Very little of it. Open a window anyway.
+op >a "the silver atoms stay on the coin": So it got its own silver BACK?
+a >op: Yes. If you polish, you throw the black away, and there is silver in it. Do it every Sunday for a hundred years and the face on the coin is gone.
+b >a: My grandmother polished every Sunday. The forks had no pattern left. She called it "modern".
+c: COIN COLLECTOR HERE. You have just turned a 90 dollar coin into a 12 dollar coin. That black was called TONE. People pay EXTRA for the tone. I had to get up and walk around the table.
+op >c: It was dirty
+c >op: It was BEAUTIFUL
+a >c: It was corroded.
+c >a: So is the Statue of Liberty, and nobody goes at her with foil!!
+d: How much foil would you need for the Statue of Liberty
+a >d: It would not work, that is copper, the green is mostly a sulfate and you
+a: Why am I calculating this
+d: How much though
+a: About 11,000 square feet per layer. Two layers, because of the wind.
+op: I put the coin next to some eggs. Give me two weeks, {c}. We will get your tone back.
+c: I hate this and I would like to see a picture of it.
+%%% thread Soap: I made some and my family is afraid of it | Chemistry
+op: My grandmother made soap from fat and ashes and she lived to 94. I thought, how hard can it be. I bought lye, that is sodium hydroxide, I had two kilos of beef fat from the butcher, I had a big pot, goggles and a free Sunday.<br><br>Result: a yellow brick. It looks like cheese. My son tried to slice it. If I wash with it, my hands squeak and then they are red. It sits on the shelf and it is sweating a little. My wife has put a towel over it, "so that it does not look at me".<br><br>What went wrong? Or is that just what soap was like, and people in the old days were sad?
+a >op "and then they are red": Too much lye. Fat is three fatty acids on one glycerin. Each lye cuts off one acid and takes its place, that is the soap, and the glycerin is left over. Every fat needs a certain amount: beef about 0.14 grams of lye for each gram. With less there is some fat left and it is mild. With more there is lye left, and then it does to YOU what it did to the cow.
+op: I took "a cup"
+a >op: A cup of WHAT
+op: Yes
+b >op "it is sweating a little": That is the glycerin. It pulls water out of the air. It is the best part of it and the factories take it out and sell it to you a second time, as hand cream, for the hands that got dry from the soap.
+c >b: Is that true
+b >c: It is. I worked there. I was on the hand cream side.
+d: How soap works, for those who have only ever used it: one end of the molecule loves water, the other end can not stand water and hides in grease. So they all stick their heads into the grease with their feet out, and the water takes hold of the feet.
+e >d: that is my family on a beach
+a >op: Put it away for six weeks. The leftover lye turns into washing soda with the air, and it dries out. Then touch it with the tip of your tongue. If it bites, it stays a brick.
+c >a "touch it with the tip of your tongue": WHAT
+a >c: Everybody who makes soap does that. It is called the zap test. Real name. A short touch, then rinse.
+f: My mother washed my mouth out with soap twice. I guess I have done the test.
+op: Week 7. I licked it. It did not bite. I washed my hands with it and they are SOFT. My wife took the towel off. My son asked for a slice.
+%%% thread Things in my kitchen that are chemistry and never told me | Chemistry
+op: I failed chemistry twice, once because of an accident and once because of me. Now I am 51, I cook every evening, and slowly I notice that I have been doing chemistry the whole time, only that I am allowed to eat it.<br><br>For example: an onion does not make you cry until you cut it. Why? Red cabbage goes blue in my pan, and pink when my sister makes it. Why? Bread is brown on the outside but not on the inside, although it was all the same dough. And why does milk skin exist. Who asked for it.<br><br>Please explain them so that somebody understands it who has set fire to a teacher's briefcase.
+a >op "an onion does not make you cry until you cut it": Because it keeps two things in two rooms. One is a sulfur compound, the other is an enzyme. The knife breaks the wall, they meet, and it becomes a gas that turns into a bit of sulfuric acid on your eye. It is a grenade. A plant has built a grenade against you. Put the onion in the fridge first, cold ones are slower.
+b >a: Or a sharp knife. A dull one squashes more rooms.
+c >b: Or a candle next to it. Or bread in your mouth. Or a diving mask. I have the mask, and I have never cried since 1988. Not even at the funeral.
+b >c: Did you wear it to the funeral
+c >b: Somebody had to do the onions
+d >op "Red cabbage goes blue in my pan": Your water is hard. The color is a dye that is red in acid, purple in the middle, and blue in alkaline. Your sister puts vinegar or an apple in. You can test everything in your house with it! Lemon: pink. Baking soda: blue. Oven cleaner: green, then yellow.
+op >d: I have now tested everything in my house. My shampoo is a liar.
+e >op "Bread is brown on the outside": Maillard, 1912. Sugars and proteins, from about 285 F on. The inside never gets hotter than 212, because it is wet, so it stays white. It is the same reaction in steak, coffee, beer and pretzels. Everything that smells good to you is that Frenchman.
+f >e: I will tell my husband that. He thinks it is him.
+a >op "why does milk skin exist": The whey proteins let go of their shape in the heat, come to the top, dry out there and hold on to each other. Nobody asked for it. It is like a board meeting.
+op: Why did nobody teach it like this
+d >op: Somebody did, I think. He had a briefcase.
+op: ...Mr. Hanley?
+d: It was calfskin, {op}.
+%%% thread Which element would win. Seriously, make a case | Chemistry
+op: Slow day in the lab, the centrifuge is broken and there are four of us and one box of donuts. We are arguing about which element is the best one. Not the most useful. The BEST. As a person.<br><br>Rules: one element each, you have to give a reason, and "gold" is banned, because gold does nothing. Gold is somebody who was born rich.<br><br>I will begin: gallium. A metal that melts in your hand at 86 degrees Fahrenheit. We made a spoon out of it and gave it to the new guy for his tea. It is the only element with a sense of humor. Also it was predicted before anybody had found it. Mendeleev left a gap for it and wrote down what it would weigh.
+a: Tungsten. Melts at 6190 F. Your spoon is dead before mine has noticed that somebody is there.
+op >a: Tungsten is a gym teacher.
+b: Helium. It was found on the SUN before it was found here. They saw a yellow line in the light in 1868 that belonged to nothing. That is an entrance.
+c >b: And then it went on to do balloons
+b >c: And it LEAVES. When you let it go, it goes up and then it leaves the planet. For good. No other element has that kind of pride.
+d: Carbon. I do not know why this is still going on. You are made of it. The pencil is made of it, the diamond too. It is the only one that has a whole kind of chemistry named after what it does.
+a >d: It always has to be about carbon.
+d >a "Tungsten": Your light bulb is a tungsten wire that used to be a CARBON wire. You are the replacement.
+a >d: I am the one that WORKED
+e: Bismuth. It looks like lead's daughter who went to art school. It grows into little staircases in all colors, it is heavy and yet not poisonous, and you can take it for your stomach.
+op >e: That is the strongest one so far, damn.
+f: Francium. There is about an ounce of it in the whole crust of the earth at any moment, and never the same ounce. Half of it is gone after 22 minutes. Nobody has ever seen a piece. I am just saying who the rock star is.
+b >f: dead at 22 minutes. they always are.
+c: Nobody has said oxygen and you are all breathing it while you do that. That is all I wanted to say. It does not mind. It is used to it.
+op: We voted. It was bismuth, 2 to 1, and one vote for the donut. The new guy is still looking for his spoon.
+%%% thread What is the slowest thing you have ever waited for | Physics & Space
+op: I will tell you mine. At my university there is a glass funnel with tar pitch in it. You can break it with a hammer, it shatters like glass. But it is a LIQUID. It drips. One drop falls about every nine years.<br><br>The one in Australia was started in 1927, and seven drops have fallen since, and not one person has ever seen one fall. In 1988 the professor stood next to it, went out for a cup of tea, and when he came back it was down.<br><br>I am a guard here, at night. I check the doors, then I sit down next to ours. I have been sitting there for six years. It hangs down now like a black pear on a hair. My wife says I should take my vacation days. I can not take my vacation days.
+a >op "went out for a cup of tea": I have to lie down
+b: Physicist. It is about 100 billion times thicker than water. You can work that out from the drops. It is the most boring experiment in the world, and I say it with great respect: all of us would like to have thought of it.
+c: To answer the question in the title, I waited eleven hours for a picture of a car to load once. It was a boat.
+d >c: What kind of boat
+c >d: The top half
+e: Continents. Two inches a year. As fast as your fingernails.
+f >e: MY fingernails or yours
+e >f: I have never compared them, no
+f >e: Mine are quite fast.
+b >e: And everybody says that glass flows too, because old church windows are thicker at the bottom. That is wrong. They could not make flat panes back then, and the glazier put the thick side down because he was not stupid.
+a >b: My geography teacher said it flows. He was very sure of it.
+b >a: He was also a bit thicker at the bottom, I assume.
+g: Take a video camera, {op}. Tape over the tape every six hours.
+op >g: I thought of it. But then the camera has seen it.
+a: That is the most beautiful thing I have read in this forum, and I am in 14 threads about sandwiches.
+op: Tuesday. 3:40 in the morning. I was not at the tea. I was not anywhere. I was sitting there and I looked straight at it.
+b: AND
+op: I sneezed
+%%% thread How cold is space, and other things my kid asks at 9 pm | Physics & Space
+op: My daughter is seven, and she only asks these things when the light is already off. I drive a forklift. I say "good question" and then I sit in the kitchen with an encyclopedia from 1974.<br><br>This week: how cold is space. Do you explode if you go out without a suit. Why is it dark there if the sun is on. Would a candle burn. And, yesterday: "where does space stop, and what is there, a wall?"<br><br>I would like to say something that is true. My father told me that thunder is God moving furniture, and I believed it until I had a job.
+a >op "how cold is space": 455 below zero, Fahrenheit. Five degrees above the coldest that there is. But you would not freeze quickly, because there is nothing around you that could take the heat away. A thermos bottle works because of a thin layer of space.
+op >a: She has a thermos. It has a horse on it. THANK YOU.
+b >op "Do you explode": No. That is the movies. You swell up a bit, the water on your tongue starts to boil, after about 15 seconds you fall asleep. In 1966 it happened to a man in a test chamber. They got the air back in and he was fine. The last thing he remembered was his spit bubbling.
+c >b: do not tell a seven year old about the spit
+d >c: TELL her about the spit. I would have become an astronaut.
+b >op "Why is it dark there": Light is only visible if it hits something. Here it hits the air, and the air throws the blue around. Up there it goes past you and does not say anything.
+e >op "Would a candle burn": Not outside, no oxygen. INSIDE a space station, yes, but the flame is a little round blue ball. Hot air only rises if there is an up. They tried it on Mir.
+f: A ball?? I have been to 40 birthdays, and nobody has ever told me that the shape of a flame is GRAVITY
+d >f: I have been to 60 and I always knew.
+f >d: Nobody counts birthdays, {d}
+d >f: You started it, {f}.
+op: Ok and the wall
+a: Nobody knows. As far as anybody can see, there is no wall. Maybe it goes on. Maybe it bends around and you come back from behind. You are allowed to say "nobody knows". It is the best answer there is, because then it is still free.
+op: I told her. She was quiet for a while. Then she said "then I will look", and then she was asleep.
+c: I am a grown man in an office, you can not do that
+%%% thread Why does the shower curtain attack me | Physics & Space
+op: Every morning. I turn the water on, I stand there, and slowly the curtain comes in. Cold. Wet. It touches the leg first. It is always the same leg.<br><br>I have tried: weights at the bottom (it brings the weights). Making it wet so that it sticks to the tub (it lets go when I have shampoo in my eyes). A second curtain (now there are two). I am an adult, I have a mortgage, and I shower with my back to the wall.<br><br>I asked in the store, and the man said "yes" and nothing else.
+a: Easy. Bernoulli. Fast air has less pressure. The water pulls the air down with it, inside it gets faster, the pressure drops and the curtain is pushed in from outside.
+b >a: WRONG. It is a chimney. Hot water, hot air, it rises and goes out at the top, and cold air comes in at the bottom and brings the curtain with it.
+a >b: Then it would not happen with cold water. Take a cold shower. It happens.
+b >a: LESS
+a >b: But it happens.
+b >a: Because you are MOVING in there. Because you are screaming.
+c: I teach fluid dynamics, and I can tell you that nobody has really worked it out. It is embarrassing. We can calculate the air around a jumbo jet, but this has a wobbly wall, a million drops, and a man in it.
+d >c: So what do you do at home
+c >d: I have a glass door.
+d >c: COWARD
+e >op "It is always the same leg": Which side is your shower head on
+op >e: Left. It is the left leg.
+e >op: Then turn around.
+op: Then it is the right leg
+f: Curved rail. The hotels have it. It bends out and gives you eight more inches. I put one in, and it is like living in a palace. I have had people over just to stand in it.
+a: I did both now, a cold one and a hot one, with cigarette smoke to see the air. It is a whirl. It lies in there on its side, like a small tornado, and the middle of it is at the height of the leg. So we were both wrong, {b}.
+b >a: You smoked in the shower
+a >b: For SCIENCE
+b: I was less wrong.
+op: I have mounted the curved rail. I stood in there for ten minutes. It did not come. I will be honest: it was a bit quiet.
+%%% thread Backyard telescope, first night, I need to tell somebody | Physics & Space
+op: I bought it used from a man who was moving into a home. 6 inch mirror, a tube like a water heater. He carried it to my car himself and he would not let go of it at first.<br><br>I know nothing. I pointed it at the brightest thing that was not a street lamp. It was wobbling and I turned the knob, and then there was a small, flat, yellowish ball with two stripes. And next to it, in a row like beads, FOUR little dots. An hour later one of the dots had MOVED.<br><br>I am 63 years old. I have seen it in books. But that it is really just THERE, over the garage, the whole time, and nobody says anything
+a: That is Jupiter, and the four are its moons. Galileo saw them in January 1610, with a worse one than yours. He drew them every night, and because they went around Jupiter and not around us, he got into a great deal of trouble.
+b >a: And he wanted to name them after his boss, to get a raise.
+a >b: He did GET the raise.
+c >op "a small, flat, yellowish ball": It really is flat! It is eleven times as wide as the earth and turns once in ten hours. It bulges, from the speed. You saw that on the first night, without knowing it. Some people need years for that.
+d >op "the brightest thing that was not a street lamp": I looked at a street lamp for two weeks. I made drawings. I had already named it.
+c >d: what did you name it
+d >c: After my boss
+e: 6 inch is sweet. I have a 16 inch, homemade, I ground the mirror myself, 200 hours, walking around a barrel in the basement.
+f >e: 20 inch. You need a ladder.
+e >f: And how often do you take it out
+f >e: ...it needs two people and a trailer
+a >f: The best telescope is the one that gets carried outside. {op} wins.
+c >op: Saturn comes up later. Wait until midnight, a bit to the left. Small eyepiece. Do not read anything about it before. Just look.
+op: I waited. I looked. I said something out loud that I do not want to write here. My wife came out in her robe, and I let her look, and she said "that is a sticker". She went around to the front and checked the tube.
+b >op: EVERYBODY checks the tube.
+op: I drove to the home this morning and told the man. He asked: "Did you see the rings?" I said yes. He said: "She does that every time."
+%%% thread My frogs changed color overnight and I have questions about ME | Biology
+op: I have three tree frogs in a tank in the living room. They are green. That is the whole point of them, I bought them because they go with the sofa.<br><br>On Saturday we put a brown log in. On Sunday morning there were no frogs. I took everything out. I lifted the sofa. I called my brother in Denver, who had been over on Saturday, and I said some things. Then the log blinked.<br><br>They are BROWN now. All three. How do they know what color they are sitting on, if they are sitting on it? And do I have to call my brother
+a >op "How do they know what color they are sitting on": Mostly they do not. They have three layers of color cells on top of each other: yellow, then one that scatters blue light, then black. Yellow over blue looks green to you. There is no green in a frog! If it gets cold, dark or damp, the black spreads out and they go brown. The log was wet and cool. They dressed for the weather, not for the log.
+op >a "There is no green in a frog": I beg your pardon
+a >op: None. If one is born without the yellow, it is blue. It happens. Somebody finds one every few years and calls the newspaper.
+b: I found one. I called the newspaper. It is on my wall, page 11, under a bake sale.
+c >b: The frog is on your wall?
+b >c: The PAGE
+d: Chameleon owner here, and I am tired. No, he does not turn into the tablecloth. He changes because he is angry. Or in love. Mine is black when he sees my mother in law.
+e >d: So he does do what you feel
+d >e: He does it faster.
+f: An octopus does both, in under a second, it changes the color AND the bumps on the skin, and it is COLORBLIND. Nobody knows how. That is not a joke, that is just how it is.
+b >f: That is like my tie collection
+op: I put a warm lamp over the log, and by the evening they were green again. My wife wants to know whether there is a setting between the two, because we are looking at a new sofa.
+a: What about your brother
+op: I called him. He said it was ok. Then he asked "did you look on the log", and I hung up again.
+%%% thread I grew something in the fridge and it won second place | Biology
+op: Background: I share an apartment with two other students. Nobody has opened the lower drawer since the spring. It was understood that nobody opens it.<br><br>Last week our cell biology course had a little competition, "bring a culture". The others had theirs from the lab, in nice dishes. I had forgotten about it until that morning. So I opened the drawer.<br><br>There was a peach. I think. It had a blue part, a white part with hair on it, a pink part, and something yellow that had got to the WALL and kept going. I put it in a cake box. I got second place. The professor asked me whether I had done it "on purpose", in front of everybody. Can somebody tell me what I live with
+a >op "a blue part": Penicillium, most likely. Blue green, with a white edge, like velvet. The same family that makes the medicine and the blue cheese. Please do not use it as either.
+b >op "a white part with hair on it": Pin mold. If the hairs have small black heads, do not blow on it. Each head has thousands of spores in it.
+op >b: One of my roommates blew on it
+b >op: How is he
+op >b: He is a business major
+c >op "something yellow that had got to the WALL": THIS one. This is the good one. That may be a slime mold. It is not a mold, not a plant, not an animal, it is one single cell that you can see from across the room, it has millions of nuclei, and it WALKS. About a millimeter an hour, if it is hungry faster.
+d >c: a WHAT
+c >d: You can cut it in half, then there are two. You can put them together again, then there is one. It has no brain, and it finds the oats.
+d >c: I have worked for that
+e: Mine in 1983 was a pot of rice that had gone orange, and it had a smell that you could HEAR. My landlord kept the deposit, and the pot.
+f >e: 1979. A thermos. We never opened it. We buried it. I will say no more than that there were words spoken.
+b: The pink one worries me, to be honest. Pink is often a bacterium, it likes bathrooms too. Bleach. Gloves. Not in the same bucket with ammonia, ever, that makes a gas and then you will be the culture.
+op: Thank you all. We cleaned the drawer. It took three of us and a snow shovel. Under it there was a second peach. It was perfect. It was completely fresh. Nobody wants to talk about it.
+a: Who won first place
+op: A girl with a sourdough. It had a name, it was older than I am, and it had brought a letter of recommendation.
+%%% thread The wasp in the fig, or: I can not eat dessert anymore | Biology
+op: My sister in law is a botanist and she should not be allowed at a table.<br><br>We had figs. I said "mm, a nice fruit". She said it is not a fruit. She said it is a bag of FLOWERS that are turned to the inside, and that a tiny wasp has to crawl into it through a hole at the bottom, and the hole is so narrow that it tears her wings off, and then she lays her eggs in there and dies, and the fig EATS her.<br><br>I had one in my mouth. I had it in my mouth, and she was pointing at it with a fork. Is this true? I would like somebody to tell me that this is not true.
+a: It is true. It is one of the oldest deals in the world, something like 80 million years. Nearly every kind of fig has its own kind of wasp. Neither of them can live without the other.
+op >a: That was not what I asked for
+b >op "the fig EATS her": It has an enzyme that takes her apart, down to nothing. The crunch is not her. The crunch is seeds.
+c >b "The crunch is seeds": Mostly.
+b >c: Do not do this to him.
+d: Relax. Most of what you get in the store comes from trees that make figs WITHOUT any wasps. Brown Turkey, Black Mission. No wasp was ever in there. The Smyrna kind needs them. If it is a dried one from Turkey, well.
+op >d: It said "Smyrna" on the box. In gold.
+d >op: Well.
+e: Everybody is sorry for the woman. Has anybody told him about the HUSBANDS? They hatch inside, they have no wings and hardly any eyes, they mate, they dig a tunnel so that the women can get out, and then they die in there. They never see the sun. That is the whole life, a tunnel, for somebody else.
+f >e: My father was a miner. I will read this to him.
+c: And then you find out what is in honey
+op >c: WHAT IS IN HONEY
+c: Nothing, nothing. It is only that somebody has had it in her mouth before you. About two hundred somebodies.
+a >op: Vanilla: each flower is open for one morning, and somebody has to do it by hand with a little stick. A twelve year old boy worked that out, in 1841. A slave, on Reunion. He never saw any money from it. If you want to be sad about a dessert, take that one.
+op: I have now eaten an apple. I looked at it for a long time first.
+b >op: Do not ask about the apple
+%%% thread How do I know if my plant is asleep or dead | Biology
+op: It is a prayer plant. In the morning the leaves are flat, in the evening they fold up, like hands. I got it from my office when the office closed. It was the only thing that anybody left with.<br><br>For three days it has now been folded up during the DAY. I talk to it. I have moved it to the window and away from the window. I played it some radio. My roommate says "it is a plant, it does not have a schedule". But it does! It did! 6:40 in the evening, you could set the oven by it.<br><br>Is it sleeping, is it sick, or does it know something
+a >op "it does not have a schedule": Your roommate is wrong, and he has been wrong since 1729. A Frenchman put a plant like that into a dark cupboard. It went on opening and closing for days, on time, without having seen the sun. That is how we found out that there is a clock IN there. You have the same one. It is why you are hungry at noon on a Sunday.
+b >a: I am hungry at noon, at two, at four and at nine
+a >b: Then you have several.
+c >op "folded up during the DAY": Too dry. At the bottom of each leaf there is a little joint that fills up with water, that is what moves it. No water, no hands. Put a finger in the soil. If it comes out clean, water. Rain water if you can. It hates the tap.
+d >c: Mine gets coffee.
+c >d: Cold? Black?
+d >c: Whatever I am having. We have been together for eleven years.
+e: I had one that bloomed after nine years, on the day my divorce came through. Small white flowers. Nobody had even known it could do that.
+f >e: I had a cactus that bloomed for ONE night while I was in Cleveland.
+e >f: That is worse. I am sorry.
+b: What kind of radio though
+op >b: Talk radio. Traffic, mostly.
+b: That explains the hands. It is praying for those people.
+op: I gave it water from the rain barrel. It is 6:52 in the morning and I have been up since five, and it is opening. You can SEE it, if you sit very still. It goes in little jerks, like somebody who is stretching. I am going to be late for my new job.

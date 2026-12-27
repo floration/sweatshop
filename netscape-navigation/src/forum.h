@@ -45,15 +45,29 @@ static const Board BOARDS[] = {
     { "Animals", "No bees (see Bees)", "cat", "Frogs|Hamsters|Cats|Wolves|Dolphins|Fishing|Snails|Octopuses|Dogs|Horses|Birdwatching|Pigeons|Goats|Dinosaurs" },
     { "Bees", "Bees", "bee", "Bees" },
     { "Off Topic", "What was the topic", "dice", "" },
+    // upstairs: a - means that every thread here is written by hand, in web\threads*.txt
+    { "The Repair Bench", "Bring the part you dropped", "screwdriver", "-" },
+    { "Chemistry", "Label it BEFORE you put it in the fridge", "flask", "-" },
+    { "Biology", "Everything is wet inside", "frog", "-" },
+    { "History", "It was always somebody's brother", "certificate", "-" },
+    { "Books & Writing", "No spoilers for anything after 1850", "books", "-" },
+    { "Art & Music", "Your kid could NOT do that", "palette", "-" },
+    { "Physics & Space", "Bring a jacket", "atom", "-" },
+    { "Cars, Tools & Houses", "Measure once, post twice", "wrench", "-" },
+    { "Love & Neighbors", "Nobody here is qualified", "heart", "-" },
+    { "True Stories", "Mostly", "speechbubble", "-" },
+    { "Great Ideas", "Patent pending, money also pending", "bulb", "-" },
 };
 static const int NBOARD = (int)(sizeof BOARDS / sizeof *BOARDS);
-enum { BD_UNEXPLAINED = 3, BD_SELLING = 4, BD_ANIMALS = 5 };
-static int threadsOn(int board) { return 900 + board * 377; }
+enum { BD_UNEXPLAINED = 3, BD_SELLING = 4, BD_ANIMALS = 5, BD_UPSTAIRS = 8 };   // the first BD_UPSTAIRS ones have endless threads
+static const std::vector<int>& writtenFor(int board);
+static int threadsOn(int board) { return board < BD_UPSTAIRS ? 900 + board * 377 : (int)writtenFor(board).size(); }
 
 static int topicNamed(const str& name) { for (int t = 0; t < NTOPIC; t++) if (name == TOPICS[t].name) return t; return -1; }
 static const std::vector<int>& subjectsOf(int board) {
     static std::vector<int> v[NBOARD];
     if (v[board].empty()) {
+        if (board >= BD_UPSTAIRS) return v[board];
         if (*BOARDS[board].subjects) { for (auto& s : split(BOARDS[board].subjects, '|')) v[board].push_back(topicNamed(s)); }
         else for (int t = 0; t < NTOPIC; t++) v[board].push_back(t);
     }
@@ -61,6 +75,11 @@ static const std::vector<int>& subjectsOf(int board) {
 }
 
 // ------------------------------------------------------------------ the threads
+// web\stories.txt: the rest of the first post, and a side discussion about it, which is returned
+static Talk storyFor(const str& title, Talk& talk) {
+    const auto& s = talks("story " + title); if (s.empty() || s[0].v.empty() || talk.v.empty()) return {};
+    Talk side = s[0]; talk.v[0].t += "<br><br>" + side.v[0].t; side.v.erase(side.v.begin()); return side;
+}
 struct WholeThread { str title; int board; Talk talk; };
 static const std::vector<WholeThread>& wholeThreads() {    // web\threads.txt
     static std::vector<WholeThread> v;
@@ -68,23 +87,30 @@ static const std::vector<WholeThread>& wholeThreads() {    // web\threads.txt
         const size_t bar = s.head.rfind(" | ");
         WholeThread t{ trim(s.head.substr(7, bar - 7)), -1, talksIn(s.lines)[0] };
         for (int b = 0; b < NBOARD; b++) if (s.head.substr(bar + 3) == BOARDS[b].name) t.board = b;
+        storyFor(t.title, t.talk);
         v.push_back(std::move(t));
     }
     return v;
 }
 static int threadCount() { return (int)wholeThreads().size(); }
-struct ThreadIdea { str title, boards; std::vector<Talk> parts; };
+static const std::vector<int>& writtenFor(int board) {     // their numbers, the newest first
+    static std::vector<int> v[NBOARD]; static bool done = false;
+    if (!done) { done = true; for (int i = threadCount() - 1; i >= 0; i--) if (wholeThreads()[i].board >= 0) v[wholeThreads()[i].board].push_back(i); }
+    return v[board];
+}
+struct ThreadIdea { str title, boards; std::vector<Talk> parts; Talk side; };
 static const std::vector<ThreadIdea>& ideasFor(int board) {   // web\forum.txt
     static std::vector<ThreadIdea> v[NBOARD];
     if (v[board].empty()) for (auto& s : talkSections()) if (s.head.compare(0, 6, "title ") == 0) {
         const size_t bar = s.head.rfind(" | ");
         const str boards = s.head.substr(bar + 3);
-        if (has(boards, num(board).c_str()) || (board != BD_SELLING && has(boards, "0"))) v[board].push_back({ trim(s.head.substr(6, bar - 6)), boards, talksIn(s.lines) });
+        if (has(boards, num(board).c_str()) || (board != BD_SELLING && has(boards, "0"))) { ThreadIdea i{ trim(s.head.substr(6, bar - 6)), boards, talksIn(s.lines), {} }; i.side = storyFor(i.title, i.parts[0]); v[board].push_back(std::move(i)); }
     }
     return v[board];
 }
 
-struct Post { int u; str t; int re = -1; std::vector<str> notes, bars; };   // re: the post it answers. notes: small print of the forum. bars: across the page, under the post
+// re: the post it answers, part: the words from it that are quoted (all of it if empty). notes: small print of the forum. bars: across the page, under the post
+struct Post { int u; str t; int re = -1; str part; std::vector<str> notes, bars, quoted; };   // quoted: what others quote from this one
 struct Thread { str title; int board = 0, op = 0; bool locked = false; std::vector<Post> v; std::map<str, int> cast; str thing; int topic = -1; };
 
 static int openerOf(int id) { int u = (int)((u64)(u32)id * 13 + 5) % USERS; return u == STARLA_ID || isModerator(u) ? u + 1 : u; }
@@ -105,6 +131,13 @@ static str withNames(str s, Thread& t, Rng& g) {
     return s;
 }
 static str aboutThing(str s, const Thread& t) { return t.topic < 0 ? s : swapAll(swapAll(s, "{t}", t.thing), "{T}", lower(TOPICS[t.topic].name)); }
+// Nobody quotes a whole letter: its first sentences are enough
+static str firstWords(const str& s) {
+    if (s.size() <= 220) return "";
+    size_t best = 0; for (size_t i = 20; i < 190; i++) if ((strchr(".!?", s[i]) && s[i + 1] == ' ') || s.compare(i + 1, 4, "<br>") == 0) best = i + 1;
+    if (!best) best = s.rfind(' ', 180);
+    return s.substr(0, best);
+}
 static void playInto(Thread& t, const Talk& talk, Rng& g) {
     auto text = [&](const str& s) { return fillIn(withNames(aboutThing(s, t), t, g), g); };
     std::map<str, int> last;                               // what everybody said last, for the quotes
@@ -119,7 +152,10 @@ static void playInto(Thread& t, const Talk& talk, Rng& g) {
         Post p; p.u = castAs(t, l.who, g); p.t = text(l.t);
         if (!l.to.empty() && last.count(l.to)) p.re = last[l.to];
         // a quote of the post right above it is not needed every time
-        if (p.re == (int)t.v.size() - 1 && g.ch(.55f)) p.re = -1;
+        if (l.part.empty()) { if (p.re == (int)t.v.size() - 1 && g.ch(.55f)) p.re = -1; }
+        else { p.part = text(l.part); for (int i = (int)t.v.size() - 1; i >= 0; i--) if (t.v[i].u == t.cast[l.to] && has(t.v[i].t, p.part.c_str())) { p.re = i; break; } }
+        if (p.re >= 0 && (p.part.empty() || !has(t.v[p.re].t, p.part.c_str()))) p.part = firstWords(t.v[p.re].t);
+        if (!p.part.empty()) t.v[p.re].quoted.push_back(p.part);
         last[l.who] = (int)t.v.size();
         t.v.push_back(std::move(p));
     }
@@ -142,7 +178,7 @@ static Thread makeThread(int id) {
         playInto(t, w.talk, g);
         return t;
     }
-    t.board = clampv(id / 100000, 0, NBOARD - 1);
+    t.board = clampv(id / 100000, 0, BD_UPSTAIRS - 1);
     // the titles of a board come one after the other, so that no page has the same one twice; the subject is a surprise
     const auto& ideas = ideasFor(t.board); const auto& subjects = subjectsOf(t.board);
     const u32 n = (u32)id % 100000, m = (u32)ideas.size(), step = m % 5 ? 5 : m % 7 ? 7 : 11;
@@ -151,7 +187,7 @@ static Thread makeThread(int id) {
     const auto things = split(TOPICS[t.topic].things, ',');
     t.thing = things[t.board == BD_ANIMALS ? 0 : g.i((int)things.size())];
     t.title = aboutThing(idea.title, t);
-    playInto(t, idea.parts[0], g);
+    playInto(t, idea.parts[0], g); playInto(t, idea.side, g);
     const auto& asides = talks(str("topic ") + TOPICS[t.topic].name);
     if (const int k = (int)asides.size()) {
         const int first = g.i(k), how = g.ch(.45f) ? 2 : g.ch(.85f) ? 1 : 0;
@@ -226,7 +262,9 @@ static void boardList(Pg& p) {
     p.cell(48, FZ_HEAD).t(" "); p.cell(0, FZ_HEAD).t(headCell("Board")).cell(90, FZ_HEAD, 1).t(headCell("Threads")).cell(280, FZ_HEAD).t(headCell("Last post"));
     for (int i = 0; i < NBOARD; i++) {
         const u32 c = i & 1 ? FZ_A : FZ_B; const str url = "www.forumz.net/board/" + num(i);
-        const str last = num(i * 100000 + 100 + (int)((u64)(nowMs() / 60000 + i * 7) % 60));
+        if (i == BD_UPSTAIRS) p.row().cell(48, FZ_BAR).t(" ").cell(0, FZ_BAR).t("<b>Upstairs</b> <small>new! for people who write more than one line</small>").cell(90, FZ_BAR).t(" ").cell(280, FZ_BAR).t(" ");
+        const int turn = (int)((u64)(nowMs() / 60000 + i * 7) % 60); const auto& own = writtenFor(i);
+        const str last = num(i < BD_UPSTAIRS || own.empty() ? i * 100000 + 100 + turn : own[turn % own.size()]);
         p.row().cell(48, c, 1).pic(icon95(BOARDS[i].icon, 32, KD_I_FOLDER, i % 3 ? "closed" : "open"), url);
         p.cell(0, c).t("<b><big>{" + url + "|" + BOARDS[i].name + "}</big></b><br>" + BOARDS[i].line);
         p.cell(90, c, 1).t(num(threadsOn(i)));
@@ -235,14 +273,12 @@ static void boardList(Pg& p) {
     p.end().p();
     p.center().t("Newest member: <b>" + GS.nick + "</b>. Nobody has said hello yet.");
 }
-static std::vector<str> threadsOnPage(int board, int page) {   // 16 of them. Page 1 begins with the ones from web\threads.txt
-    const int here = std::min(16, threadsOn(board) - (page - 1) * 16);
-    std::vector<str> ids;
-    if (page == 1) {
-        if (board == BD_UNEXPLAINED) ids.push_back("starla");
-        for (int i = 0; i < threadCount(); i++) if (wholeThreads()[i].board == board && (int)ids.size() < here - 3) ids.push_back(num(i));
-    }
-    for (int i = 0; (int)ids.size() < here; i++) ids.push_back(num(board * 100000 + 100 + (page - 1) * 16 + i));
+static std::vector<str> threadsOnPage(int board, int page) {   // 16 of them. The first pages begin with the ones from web\threads*.txt
+    const int here = std::min(16, threadsOn(board) - (page - 1) * 16), most = board < BD_UPSTAIRS ? 11 : 16;
+    const auto& own = writtenFor(board); std::vector<str> ids;
+    if (page == 1 && board == BD_UNEXPLAINED) ids.push_back("starla");
+    for (int i = (page - 1) * most; i < std::min(page * most, (int)own.size()) && (int)ids.size() < here; i++) ids.push_back(num(own[i]));
+    if (board < BD_UPSTAIRS) for (int i = 0; (int)ids.size() < here; i++) ids.push_back(num(board * 100000 + 100 + (page - 1) * 16 + i));
     return ids;
 }
 static void boardPage(Pg& p, const str& url, int b) {
@@ -275,6 +311,17 @@ static Shown shownMe() {                                   // you wear the last 
     return s;
 }
 static str forumSays(int id, const str& t) { return isModerator(id) || id == STARLA_ID ? t : speakAs(nameOf(id), t); }   // moderators can spell. That is why they are moderators
+// A post as its writer types it. What others quote is cut out and typed on its own, so that the quote has the same typos as the post.
+// from, n: only that part of it, for a quote
+static str postSays(const Post& p, size_t from = 0, size_t n = str::npos) {
+    n = std::min(n, p.t.size() - from); const Voice v = isModerator(p.u) || p.u == STARLA_ID ? Voice() : voiceOf(nameOf(p.u));
+    if (!v.on()) return p.t.substr(from, n);
+    std::set<size_t> cuts = { 0, p.t.size() };
+    for (auto& q : p.quoted) if (const size_t at = p.t.find(q); at != str::npos) cuts.insert(at), cuts.insert(at + q.size());
+    str o; for (auto a = cuts.begin(), b = std::next(a); b != cuts.end(); a = b++) if (*a >= from && *b <= from + n) o += speak(v, p.t.substr(*a, *b - *a), *b < p.t.size());
+    return n < p.t.size() ? o : speakAs(nameOf(p.u), p.t, o);
+}
+static str quoteOf(const Thread& t, const Post& p) { const Post& q = t.v[p.re]; return p.part.empty() ? postSays(q) : postSays(q, q.t.find(p.part), p.part.size()); }
 static str typedSig(const str& name) {                     // a signature without a picture. Not everybody has one
     const u64 h = hashStr(name) / 11; const auto& v = rowsOf("voice sig");
     return h % 100 < 45 && name != "starla97" ? swapAll(v[h / 100 % v.size()].t, "{t}", pick("frogs|bees|soup|toasters|gravel", *std::make_unique<Rng>(h))) : str();
@@ -307,8 +354,8 @@ static void threadPage(Pg& p, const str& url, const str& idS) {
     for (int i = from; i < std::min(all, from + 10); i++) {
         Shown s;
         if (i < (int)t.v.size()) {
-            const Post& q = t.v[i]; s = shownAs(q.u); s.t = forumSays(q.u, q.t); s.p = &q;
-            if (q.re >= 0) { s.quoteOf = nameOf(t.v[q.re].u); s.quote = forumSays(t.v[q.re].u, t.v[q.re].t); }
+            const Post& q = t.v[i]; s = shownAs(q.u); s.t = postSays(q); s.p = &q;
+            if (q.re >= 0) { s.quoteOf = nameOf(t.v[q.re].u); s.quote = quoteOf(t, q); }
         } else {
             const auto q = tabs(added[i - t.v.size()]);
             if (q.size() < 2) continue;
@@ -327,7 +374,8 @@ static void threadPage(Pg& p, const str& url, const str& idS) {
     }
     p.p();
     const int id = atoi(idS.c_str());
-    if (idS != "starla") p.t("{" + str(FORUM_T) + num(id < threadCount() ? (id + 1) % threadCount() : id + 1) + "|Next thread >>}");
+    int next = id + 1; if (id < threadCount()) { const auto& own = writtenFor(t.board); next = own[(std::find(own.begin(), own.end(), id) - own.begin() + 1) % own.size()]; }   // the next one on the same board
+    if (idS != "starla") p.t("{" + str(FORUM_T) + num(next) + "|Next thread >>}");
 }
 static DocP forum(const str& url) {
     auto d = plain(url, "Forumz", 0xE4E6EE, 0x101828, TF_VERDANA, 12); d->link = 0x1C3F8C; d->vlink = 0x5A3F8C;

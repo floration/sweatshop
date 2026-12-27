@@ -5,6 +5,7 @@
 //   a: text                      somebody says something. a to h, p, q, r are people, op opened the thread, mod is a moderator.
 //                                The same letter is the same person until the conversation is over
 //   b >a: text                   the same, as an answer to the last thing a said (the forum shows it as a quote)
+//   b >a "some words": text      an answer to just these words, from anything a has said before. They have to be in there exactly like that
 //   ^ text                       a small note of the forum under the post above
 //   * text                       something the forum or the chat itself says. "* LOCKED by ..." closes a thread
 //   - a | text                   a leaves the room       + a      a comes back
@@ -13,6 +14,8 @@
 //
 //   thread title | board         a whole thread. The first one is number 0; new ones go to the end
 //   title text | 45              a thread about any subject, for boards 4 and 5. With a 0 it is for every board but the one for selling
+//   story text                   more for the thread or title with this text (web\stories.txt). The first line is the rest of what op says in the
+//                                first post; the others are a side discussion, only for titles, by people who are not in there yet: e to h
 //   topic Name                   what people who care about it argue about, for each subject of words.h
 //   endings                      how a thread stops
 //   room #name, room *           what is talked about in one room, or in all of them
@@ -44,7 +47,7 @@ static const std::vector<str>& talkList(const str& head) {
 static str talkPick(const str& head, Rng& g) { const auto& v = talkList(head); return v.empty() ? str() : v[g.i((int)v.size())]; }
 
 enum TalkKind { TK_SAY, TK_NOTE, TK_BAR, TK_LEAVE, TK_COME };
-struct TalkLine { TalkKind kind; str who, to, t; };        // to: the one who is answered, if that has to be shown
+struct TalkLine { TalkKind kind; str who, to, t, part; };  // to: the one who is answered, if that has to be shown. part: the words that are quoted
 struct Talk { str name; std::vector<TalkLine> v; };
 static TalkLine talkLine(const str& l) {
     const str rest = l.size() > 2 ? l.substr(2) : str();
@@ -52,6 +55,9 @@ static TalkLine talkLine(const str& l) {
     if (l.compare(0, 2, "* ") == 0) return { TK_BAR, "", "", rest };
     if (l.compare(0, 2, "+ ") == 0) return { TK_COME, trim(rest), "", "" };
     if (l.compare(0, 2, "- ") == 0) { const size_t b = rest.find(" | "); return { TK_LEAVE, trim(rest.substr(0, b)), "", b == str::npos ? str("has left the room") : trim(rest.substr(b + 3)) }; }
+    const size_t from = l.find(" >"), open = from < 5 ? l.find(' ', from + 2) : str::npos;
+    if (open != str::npos && l.compare(open, 2, " \"") == 0) if (const size_t end = l.find("\": ", open + 2); end != str::npos)
+        return { TK_SAY, trim(l.substr(0, from)), l.substr(from + 2, open - from - 2), trim(l.substr(end + 3)), l.substr(open + 2, end - open - 2) };
     const size_t c = l.find(": "), q = l.substr(0, c).find(" >");
     if (c == str::npos) return { TK_BAR, "", "", l };
     return { TK_SAY, trim(l.substr(0, std::min(c, q))), q == str::npos ? str() : l.substr(q + 2, c - q - 2), trim(l.substr(c + 2)) };

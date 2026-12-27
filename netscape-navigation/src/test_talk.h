@@ -10,9 +10,10 @@ static void talkTexts() {                                  // web\threads.txt, f
     std::map<str, int> heads;
     for (auto& s : talkSections()) check(!heads[s.head]++, "twice: %%% " + s.head);
     auto people = [](const Talk& t, const str& where, const char* roles) {
-        std::vector<str> spoke;
+        std::vector<str> spoke; std::map<str, str> all;
         for (auto& l : t.v) {
             if (l.kind != TK_SAY) continue;
+            check(l.part.empty() || has(all[l.to], l.part.c_str()), where + ": " + l.to + " never said: " + l.part); all[l.who] += l.t + "\n";
             check(isIn(l.who, roles), where + ": who is " + l.who + " in: " + l.t);
             check(!l.t.empty(), where + ": nothing said");
             if (!l.to.empty()) check(l.to != l.who && std::find(spoke.begin(), spoke.end(), l.to) != spoke.end(), where + ": answers " + l.to + ", who has said nothing: " + l.t);
@@ -24,12 +25,17 @@ static void talkTexts() {                                  // web\threads.txt, f
         check(w.board >= 0, "a board for " + w.title); check(w.talk.v.size() >= 9 && w.talk.v[0].who == "op", "a real discussion: " + w.title);
         people(w.talk, w.title, FORUM);
     }
-    for (int b = 0; b < NBOARD; b++) {
+    for (auto& s : talkSections()) if (s.head.compare(0, 6, "story ") == 0) {
+        bool there = false; const str k = s.head.substr(6); for (auto& o : talkSections()) there |= o.head.compare(0, 9 + k.size(), "thread " + k + " |", 0, 9 + k.size()) == 0 || o.head.compare(0, 8 + k.size(), "title " + k + " |") == 0;
+        check(there, "a story for a thread that is not there: " + k); check(talkLine(s.lines[0]).who == "op", "the first line of a story: " + k);
+    }
+    for (int b = BD_UPSTAIRS; b < NBOARD; b++) { const int n = threadsOn(b); check(n >= 4, str("enough threads for ") + BOARDS[b].name + ", not " + num(n)); for (int i : writtenFor(b)) check(wholeThreads()[i].talk.v[0].t.size() > 250, "upstairs people write more: " + wholeThreads()[i].title); }
+    for (int b = 0; b < BD_UPSTAIRS; b++) {
         check(ideasFor(b).size() >= (b == BD_SELLING ? 12u : 16u), str("enough ideas for ") + BOARDS[b].name + ", not " + num((int)ideasFor(b).size()));
         for (int t : subjectsOf(b)) check(t >= 0, str("the subjects of ") + BOARDS[b].name);
         for (auto& i : ideasFor(b)) {
             check(has(i.title, "{t}") && i.parts.size() == 2 && i.parts[0].v[0].who == "op", "the idea " + i.title);
-            Talk whole = i.parts[0]; for (auto& p : i.parts) if (&p != &i.parts[0]) whole.v.insert(whole.v.end(), p.v.begin(), p.v.end());
+            Talk whole = i.parts[0]; whole.v.insert(whole.v.end(), i.side.v.begin(), i.side.v.end()); for (auto& p : i.parts) if (&p != &i.parts[0]) whole.v.insert(whole.v.end(), p.v.begin(), p.v.end());
             people(whole, i.title, FORUM);
         }
     }
@@ -41,11 +47,13 @@ static void talkTexts() {                                  // web\threads.txt, f
 static void forumTest() {
     FILE* f = fopen("test_results\\talk_forum.txt", "wb"); int threads = 0, posts = 0, quotes = 0, locked = 0, mods = 0, notes = 0;
     std::vector<str> ids; for (int i = 0; i < threadCount(); i++) ids.push_back(num(i));
-    for (int b = 0; b < NBOARD; b++) for (int i = 0; i < 120; i++) ids.push_back(num(b * 100000 + 100 + i));
+    int longOnes = 0, parts = 0;
+    for (int b = 0; b < BD_UPSTAIRS; b++) for (int i = 0; i < 120; i++) ids.push_back(num(b * 100000 + 100 + i));
     for (auto& id : ids) {
         const Thread t = threadOf(id); threads++; locked += t.locked; bool about = atoi(id.c_str()) < threadCount();
         check(t.v.size() >= 9 && t.v[0].u == t.op, "thread " + id + " is a discussion");
-        std::map<str, int> said; std::map<int, int> who;
+        std::map<str, int> said; std::map<int, int> who; longOnes += t.v[0].t.size() > 250;
+        for (auto& p : t.v) if (p.re >= 0) { parts += !p.part.empty(); check(p.part.empty() || has(postSays(t.v[p.re]), quoteOf(t, p).c_str()), "a quote in " + id + " is not what was written: " + quoteOf(t, p)); }
         for (size_t i = 0; i < t.v.size(); i++) {
             const Post& p = t.v[i]; posts++; quotes += p.re >= 0; mods += isModerator(p.u); notes += (int)p.notes.size(); who[p.u]++;
             check(p.re < (int)i, "a quote from the future in " + id); check(p.re < 0 || t.v[p.re].u != p.u, "somebody quotes himself in " + id + ": " + p.t);
@@ -58,7 +66,7 @@ static void forumTest() {
         check(about, "nobody in " + id + " talks about " + t.thing); check(who.size() * 2 <= t.v.size() + 2, "nobody stays in thread " + id);
         if (f && (threads <= threadCount() || threads % 40 == 0)) {
             fprintf(f, "\n=== %s [%s] %s\n", id.c_str(), BOARDS[t.board].name, t.title.c_str());
-            for (auto& p : t.v) { if (p.re >= 0) fprintf(f, "      > %s wrote: %s\n", nameOf(t.v[p.re].u).c_str(), t.v[p.re].t.c_str()); fprintf(f, "  %s%s: %s\n", nameOf(p.u).c_str(), isModerator(p.u) ? " (MOD)" : "", p.t.c_str()); for (auto& n : p.notes) fprintf(f, "      ^ %s\n", n.c_str()); for (auto& n : p.bars) fprintf(f, "  *** %s\n", n.c_str()); }
+            for (auto& p : t.v) { if (p.re >= 0) fprintf(f, "      > %s wrote: %s\n", nameOf(t.v[p.re].u).c_str(), (p.part.empty() ? t.v[p.re].t : p.part).c_str()); fprintf(f, "  %s%s: %s\n", nameOf(p.u).c_str(), isModerator(p.u) ? " (MOD)" : "", p.t.c_str()); for (auto& n : p.notes) fprintf(f, "      ^ %s\n", n.c_str()); for (auto& n : p.bars) fprintf(f, "  *** %s\n", n.c_str()); }
         }
     }
     int same = 0;
@@ -73,7 +81,8 @@ static void forumTest() {
         fclose(f);
     }
     check(locked * 20 > threads && locked * 2 < threads, "some threads are locked: " + num(locked));
-    LOGT("%d threads, %d posts, %d quotes, %d posts by moderators, %d notes, %d locked", threads, posts, quotes, mods, notes, locked);
+    LOGT("%d threads (%d by hand), %d posts, %d quotes, %d posts by moderators, %d notes, %d locked", threads, threadCount(), posts, quotes, mods, notes, locked);
+    LOGT("   %d threads begin with a long post, %d quotes are a part of a post", longOnes, parts); check(longOnes * 2 > threads, "people explain what they want: " + num(longOnes));
 }
 static void hearTest() {
     static const struct { const char *say, *kind, *w; } T[] = {
@@ -122,5 +131,6 @@ static void talkShots() {                                  // a page of the foru
     GS.posts[u] = { "ME\t" + said }; for (auto& a : forumAnswers(u, said, true, g)) GS.posts[u].push_back(a);
     pageShot("thread_you", pageUrl(u, threadPages(u)), 3000); GS.posts = had;
     pageShot("thread_mods", str(FORUM_T) + "0?p=2", 3200);
+    pageShot("forum_boards", "www.forumz.net", 1800); pageShot("forum_upstairs", "www.forumz.net/board/" + num(BD_UPSTAIRS + 1), 900); pageShot("forum_long", FORUM_T + num(writtenFor(BD_UPSTAIRS + 1)[1]), 3600);
     g_online = true; ChatWin* c = showW<ChatWin>(); frames(150, .2f); chatSay(0, "hi all"); frames(40, .2f); chatSay(0, "there is a goose in my garden"); frames(50, .2f); shot("chat"); c->dead = true; frames(2);
 }

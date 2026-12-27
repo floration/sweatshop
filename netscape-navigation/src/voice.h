@@ -125,7 +125,7 @@ static str slip(str w, Rng& g) {                           // what fingers do
 }
 static bool oneOf(const str& w, const char* list) { return has(str("|") + list + "|", ("|" + w + "|").c_str()); }
 
-static str speak(const Voice& v, const str& said) {
+static str speak(const Voice& v, const str& said, bool goesOn_ = false) {   // goesOn_: this is only a part, more comes behind it
     if (!v.on() || said.empty()) return said;
     auto t = tokensOf(said); Rng g = dice(v.seed, hashStr(said));
     const WordBook &brief = bookOf("voice phrase"), &sloppy = bookOf("voice phrase lazy"), &lazy = bookOf("voice lazy"), &typo = bookOf("voice typo"), &own = bookOf(str("voice words ") + SCENES[v.scene]);
@@ -183,14 +183,14 @@ static str speak(const Voice& v, const str& said) {
         const char c = k.post[m]; str q(1, c);
         if (v.marks == MK_LOUD) { if (c == '.' && g.ch(.45f)) q = pick("!|!!|!!!", g); else if (c == '!') q = pick("!!|!!!|!!!!|!!!1", g); else if (c == '?' && g.ch(.6f)) q = pick("??|???|?!?", g); }
         if (v.marks == MK_DOTS && c == '.' && g.ch(.55f)) q = pick("...|...|..|....", g);
-        if (v.marks == MK_BARE && ((c == '.' && i == last && g.ch(.85f)) || (c == ',' && g.ch(.4f)))) q = "";
+        if (v.marks == MK_BARE && ((c == '.' && i == last && !goesOn_ && g.ch(.85f)) || (c == ',' && g.ch(.4f)))) q = "";
         k.post.replace(m, 1, q);
     }
     str o; for (auto& k : t) o += k.pre + k.core + k.post + k.gap; return o;
 }
-static str speakAs(const str& name, const str& said) {     // somebody with a handle: also what they add at the end
+static str speakAs(const str& name, const str& said, const str& spoken = "") {   // somebody with a handle: also what they add at the end. spoken: if speak() was already done
     const Voice v = voiceOf(name); if (!v.on()) return said;
-    str o = speak(v, said); Rng g = dice(v.seed + 17, hashStr(said)); if (said.size() < 8) return o;
+    str o = spoken.empty() ? speak(v, said) : spoken; Rng g = dice(v.seed + 17, hashStr(said)); if (said.size() < 8) return o;
     if (said.size() > 26 && !has(said, "?") && g.ch(v.slang * .24f)) o += (isalnum((u8)o.back()) ? pick(".. |... |. ", g) : str(" ")) + swapAll(sceneLine("tail", v.scene, g.next()), "{t}", "soup"); else if (g.ch(v.faces * .8f)) o += " " + faceOf(v, g);
     return o;
 }

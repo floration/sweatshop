@@ -1,0 +1,145 @@
+%%% thread I timed every elevator in this city. Ask me about the slow one | General
+op: I deliver flowers. There are 212 buildings with an elevator on my route, and since 1993 I have carried a stopwatch. It started because my boss said that I was slow, and I wanted to prove that it was the elevators.<br><br>The fastest: the insurance tower, 40 floors in 31 seconds, your ears pop, the tulips lie down. The slowest: the old post office, four floors, TWO MINUTES AND TEN. You can hear it thinking. There is a chair in it. Somebody has put a chair in it, and a plant.<br><br>By now my boss has given up. But I can not stop. I took my wife to the coast, and there was an elevator down to the beach, and she just looked at me and said: "go on".
+a >op "I wanted to prove that it was the elevators": And was it
+op >a: No. It was me. I am slow. I stop to look at the numbers.
+b: I service them. The "door close" button is not connected to anything in about half of them. It is there for you, not for the door.
+c >b: NO
+b >c: And a mirror next to the elevator makes it faster. In the fifties, people in an office building complained about the waiting. They wanted a new motor. Somebody hung up mirrors. Not one more complaint. People have time if they can look at themselves.
+d >c: I press it anyway. I have pressed it for 30 years. I will not stop because of ONE man.
+e >op "There is a chair in it": I know the lady with the chair. She is not waiting for a floor. She goes up and down. She says that you meet people.
+f: 34 years in a hospital elevator, as an operator. I have had two births, one proposal and a horse.
+a >f: a HORSE
+f >a: It was for a child on the sixth floor. Nobody had signed anything. I looked at the ceiling.
+b >f: What did it weigh? Because the limit there is
+f >b: I LOOKED AT THE CEILING, {b}.
+op: I brought the lady with the chair a carnation today. We went up and down four times. 2:10, 2:11, 2:10, 2:31. On the last one we talked, and somebody had put a hand in the door.
+%%% thread What is something everybody does but nobody has ever explained to you | Questions
+op: I am 37, and yesterday I found out that you are supposed to pull the tab on the side of the juice box, those two little ears, so that a child can hold it without squeezing it. My DAUGHTER showed me. She is four. She said "that is what they are for, Dad", and I had to look out of the window.<br><br>What else is there? I have the feeling that at some point there was a day at school when all of this was explained, and I had the flu.<br><br>I will begin with one that I do know: the arrow next to the pump on your gas gauge shows you on which side the tank is. If your car is new enough. You are welcome.
+a >op "the arrow next to the pump": I HAVE HAD THIS CAR FOR TWO YEARS. I GET OUT AND LOOK. EVERY TIME.
+b >a: I just drive up to the pump and hope. Fifty fifty. I am right about one time in ten.
+c: The hole in the handle of the pan is for the wooden spoon. You stick it in there and it drips into the pan.
+d >c: It is for HANGING UP THE PAN
+c >d: And for the spoon.
+d >c: For the hook, {c}!!!
+e: The tiny pocket in your jeans. For a pocket watch. Since 1873.
+f >e: And what do you put in it now
+e >f: Hope. And the ticket from the cleaner's.
+g: You can fold out the paper cup for the ketchup. You pull at the rim and it turns into a plate. I found that out at the funeral of a man who had known it for forty years and had only told his wife.
+a >g: She told you at the FUNERAL?
+g >a: He had wanted her to pass it on.
+d: The bread clip has a color for the day. Blue for Monday and so on. The baker knows it. That is how he sees what is old.
+b >d: So he KNOWS. He has always known.
+op: I have written all of it down. I will tell my daughter tonight. She will probably say that she knows it already.
+op: She knew all of it except for the ketchup. She has gone very quiet.
+%%% thread What nobody tells you about Y2K, from somebody who has to repair it | Computers & Soup
+op: I am 61. In 1971 I wrote programs for a bank. Now they have fetched me out of my garden, for a lot of money, because nobody else can read the stuff. I sit in the basement in front of my own mistakes.<br><br>People ask me "how could you be so STUPID, two digits for the year". So once and for all: a punch card has 80 columns. That is the entire world. Name, account, amount, date: 80. If you save two columns on every card and you have eleven million cards, then you have saved the salary of the whole department. We got a BONUS for it.<br><br>And I did ask at the time: "What about the year 2000?" My boss laughed and said: "You do not believe that this will still be running then?" He is dead. The program is not.
+a >op "He is dead. The program is not": I would like to have this on a pillow
+b: I still do not get what exactly HAPPENS then
+op >b: Subtract. You were born in 60, it is 97, so you are 37. In 2000 it is 00. 00 minus 60. You are minus 60 years old, and you owe us 40 years of interest, or you get a baby bonus.
+c >b: In 1992 a woman of 104 got an invitation to kindergarten. That was from the same thing. She was born in 88.
+d >c: Did she go
+c >d: I hope so.
+e: And February! 2000 IS a leap year. Every 100 years there is none, but every 400 years there is one after all. Half of the programs know the first rule and not the second.
+f >e: I knew that.
+e >f: You knew that NOW
+f >e: I have known it since 1974, I had an argument about it on a ship.
+g: I have 900 cans in the basement and a goose.
+op >g: You will not need the cans. Everybody whom I know is sitting in a basement like mine and is repairing it. It will be midnight, nothing will happen, and then everybody will say that it was all nonsense and that we only wanted the money.
+a >op: That is a bit sad
+op >a: That is the job. If you do it well, it looks as if you have not done anything.
+g: What do I do with the goose?
+op >g: Give it a name.
+h: I changed the date on my computer to see what happens. Soup came out. I had put it on top.
+%%% thread My house does one thing at 3:07 every night. I have a list | The Unexplained
+op: First of all, I am an electrician. I do not believe in anything that I can not measure. I only want to say that up front.<br><br>Every night at 3:07 there is one knock. ONE. In the hallway, about knee high. Not at 3:06. I have been keeping a list for 80 nights, with an atomic clock, a radio one. It was missing three times: on Christmas, when I had slept at my mother's (how would I know then), and on the night on which I sat right in front of it.<br><br>What I have ruled out: the pipes, the heating, the refrigerator, mice (they do not own a watch), the neighbor (moved out), my wife (asked her). I measured the wall. It is warmer there by one degree. I would like somebody to tell me something stupid and boring now
+a >op "with an atomic clock": Then it is something with a timer. Water softener! They rinse at night. Mine does it at 2. There is a valve that goes KLONK.
+op >a: I do not have a water softener.
+a >op: Does your neighbor have one
+op >a: He moved out.
+a >op: Did he take it with him?
+b >op "on the night on which I sat right in front of it": So it KNOWS
+c >b: Or he fell asleep.
+op >c: I had coffee, and a thermometer in each hand
+d: 3:07 is the freight train. The one from the quarry. It is nine miles away, you do not hear it, but the ground does. My china cabinet has known the timetable since 1981.
+e >d: On Christmas the freight train does not run!!!
+b >e: Do not be so HAPPY about it
+f: In my house it is three knocks. And they come from the inside of the bed.
+g >f: Four. And a cough.
+f >g: Whose
+op: I called the quarry. The train: it leaves at 2:51. It is 16 minutes to the bridge. 3:07. And on the night when I was sitting there, there was a strike.
+a: So it was the train. Good, that is boring enough.
+op: Yes. I am very relieved. I went to bed early.
+op: They shut down the line in October. I asked again. I had only asked when it ran. I had not asked WHETHER.
+mod: What time is it where you are, {op}?
+%%% thread For sale: one drum kit, one marriage counselor's couch, a story | Buying & Selling
+op: DRUM KIT, 5 pieces, dark red, 1979. The snare has a new head. The bass drum has a pillow in it, the pillow comes with it. I played it for 18 years, in four bands, two of which had the same name. There is one dent, from Pittsburgh.<br><br>Why I am selling: my wife did not say "the drums or me". She said: "I would just once like to hear what you are like without them." We went to a counselor. He was retiring. I bought his couch.<br><br>250 for the drums. 80 for the couch. It is very comfortable, but you start to talk when you sit on it. I can not explain it. The man who wanted to look at the stove told me about his brother.
+a: 200 for the drums
+op >a: 250. There is a pillow in it.
+b >op "you start to talk when you sit on it": How much without the talking
+c >op "two of which had the same name": What was it
+op >c: "Dry Ice". The second time it was a different ice.
+d >op "There is one dent, from Pittsburgh": I am from Pittsburgh. Was it the Electric Banana, in 1983? A guy threw a shoe.
+op >d: It was a boot. It was YOU
+d >op: I would like to have it back, if you still have it. I went home with one.
+op: ...it is in the bass drum. It is behind the pillow. I had always thought that it was good for the sound.
+e: I will take the couch. I have two teenagers. They have not said anything since August.
+a: 225 and I will take the boot too
+d >a: YOU WILL NOT
+op: Sold: the couch, to {e}. {d} is coming on Saturday for the boot. As for the drums, I have to say something. My wife read this. She came down and she said that it was very quiet for three weeks and that she knows it now, what I am like. She has put the pillow back in.
+a: So NOT 225
+e: The couch is here. They sat down on it at five o'clock. It is now nine. I can not get them to stop. I know everything. I would like to sell a couch.
+%%% thread How smart is a crow, really? I believe that one is blackmailing me | Animals
+op: I eat my lunch on the same bench. In April I gave a crow a peanut. The next day she was already sitting there. In June I had none with me, and she took my GLASSES off the bench, flew to the lamp post, and looked down at me.<br><br>I bought a bag at the kiosk. She came down, put the glasses on the bench (not dropped! PUT!), took the peanut, and left. The next day: my pen.<br><br>By now I bring peanuts every day. Last week I noticed that there are two more, and that she waits until they are looking before she takes something. I think she is TEACHING it. My boss has asked why I have peanuts in my petty cash report.
+a: I study them. Everything you describe is normal. They recognize faces. They tell the others about it. If you treat one badly, birds will scold you that had not even hatched back then.
+op >a: So what about good treatment
+a >op: Somebody I know gets presents. Beads, a screw, half a key ring.
+b >a "half a key ring": And who has the other half? You see, there is somebody else.
+c >op "She came down, put the glasses on the bench": She has understood money. My brother in law has not got that far.
+d: In Japan they put nuts on the crosswalk. The cars crack them. When the light is RED they go and get them.
+e >d: I have a parrot who orders pizza.
+d >e: No.
+e >d: He does the doorbell first. Then he does me, how I say "coming". Then he does the dog. I have been to the door eleven times today.
+f >e: Mine does the phone, and then my late husband, who answers it. I do not want him to forget it.
+e >f: ...ok. Give him a grape from me.
+a: And they have funerals. If one dies, they come together, up to a hundred, they are loud, and then all at once they are silent. We do not know whether they are sad or whether they want to find out what it was.
+c >a: It is the same thing with us
+op: I had a cold and I was at home for a week. Today there was something on the bench. It was a peanut.
+a: Oh, {op}.
+%%% thread How the bees tell each other where the good flowers are (they DANCE) | Bees
+op: My father kept bees, and I thought he was making it up, like the thing with the tooth fairy. But it is all true and I have to tell somebody, and my family has asked me to stop at meals.<br><br>A bee finds a meadow. She flies home. It is completely dark in there. She dances a figure eight on the comb, on the wall, and in the middle she runs straight ahead and waggles. How LONG she waggles is the distance: about one second for a kilometer. The ANGLE to straight up is the angle between the flowers and the sun. In the dark! On a wall! She has turned the sun into "up".<br><br>And because the sun moves on, she corrects it while she is dancing. I can not find my car at the mall.
+a >op "she corrects it while she is dancing": A man named von Frisch worked that out. He glued tiny dots of paint on them and stared at them for decades. They gave him the Nobel Prize, in 1973. His first article about it had been laughed at.
+b >a: By whom
+a >b: By people with a car
+c: Beekeeper. And if two of them have found something, they dance against each other. Nobody votes. The one with the better place simply does not stop. When they are looking for a new home, there can be thousands hanging on a branch, for days, until all of them dance the same.
+d >c: We tried that in our condo association
+c >d: And
+d >c: Mr. Petersen did not stop
+e >op "about one second for a kilometer": Mine must be at about three then. She does not come home until it is dark, and she smells of linden.
+f: I kept 4 hives. I miss the sound. If you put your ear to the box in the winter, there is a hum, very deep. They all hold on to one another in a ball and shiver, and the ones on the outside are let in, in turns. 95 degrees in the middle. In JANUARY.
+g >f: I have 60.
+f >g: Of course you do, {g}.
+c >f: You have to tell them when somebody dies. That is an old custom. You go and knock on the box, and you say it.
+b >c: What happens if you do not
+c: They leave.
+op: My father died in March. I sold the hives to the neighbor. Nobody told them anything. I went over there tonight, I knocked, and I said it. It got quiet in there for a moment, and then it went on.
+f: Thank you for telling them.
+%%% thread Things my grandfather said that turned out to be load bearing | Off Topic
+op: My grandfather had a saying for everything, and we rolled our eyes. He was a roofer. He is 91 now and he does not say much any more. Lately I notice that my entire life stands on about five of these sentences.<br><br>"Never lend a ladder that you like."<br>"If two people say you are drunk, sit down."<br>"Always buy the second cheapest."<br>"You can not hurry a potato."<br>"The one who is shouting has already lost, he only wants company."<br><br>Last week I said the one with the potato in a meeting. With clients. There was a pause, and then somebody wrote it down. What do you have from yours?
+a: "Measure the hole, not the cat."
+op >a: what does that mean
+a >op: He never said. But it has already saved me twice.
+b >op "Always buy the second cheapest": It does not work any more. Now they put a really bad one below it so that you buy the one above. I used to do that for a living. With wine.
+c >b: Then the THIRD
+b >c: We knew about you too.
+d: Mine: "A man who is never lost has never been anywhere." He was a taxi driver. He said it a lot.
+e: My grandmother: "Do not argue with somebody who is chewing."
+f >e: Mine: "Do not argue with somebody who has nothing to do tomorrow."
+e >f: That is this forum.
+f >e: That is what I am saying.
+g: Mine had been on three ships that sank, and all he ever said was "bring a sweater".
+d >g: Three? Mine was on
+g >d: DO not.
+c >op "You can not hurry a potato": Well, with a microwave
+op >c: I told him about the microwave once. He thought about it. He said: "That is not a potato any more. That is a potato that somebody shouted at."
+b: Write down everything he says. All of it. I have only got mine on an answering machine. He is asking if anybody is there.
+op: I read this thread out to him. He liked the cat. Then he said something new, it is the first one in two years. He said: "Tell them to go outside, the ladders are free."
