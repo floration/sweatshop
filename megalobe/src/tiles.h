@@ -11,7 +11,8 @@ enum TileId {
     T_CAPSULE, T_CAPSULE_B, T_LOUVER, T_BANDL, T_SKYL, T_SKYL_B, T_SHOP, T_SHOP_DOOR, T_SHOP_B, T_SHOP_SHUT, T_DINER, T_LOBBY, T_LOBBY_DOOR, T_LOBBY_UP, T_GARAGE, T_GARAGE_IN,
     T_BRUT, T_BRUT_B, T_DOCK, T_DOCK_B, T_FAB, T_FAB_PIPE, T_FAB_DUCT, T_FAB_WIN, T_FAB_FAN, T_FAB_DOOR, T_CORNICE, T_CROWN, T_ESCAPE, T_PIER, T_PIERL, T_TRUSS, T_GARDEN, T_GARDEN_B, T_SOLARW,
     T_HEX, T_HEX_B, T_STOOP, T_OFFICE, T_OFFICE_B,
-    R_BARE, R_AC, R_DUCT, R_SKYL, R_VENT, R_SOLAR, R_GREEN, R_HUT, R_FANS, R_PIPES,
+    R_BARE, R_AC, R_DUCT, R_SKYL, R_VENT, R_SOLAR, R_GREEN, R_HUT, R_FANS, R_PIPES, // box.glsl knows where the roofs begin: new walls go behind them
+    T_LOFT, T_ARCH, T_BAY, T_SHUT, T_PANEL, T_PANEL_B, T_DIAG, T_DIAG_B, T_SLAT, T_GREENW, T_SCALLOP, T_LED, T_DARKG, T_HOUSE, T_HOUSE_DOOR, T_DATA, T_MALL, T_MALL_DOOR,
     TILES
 };
 static const int TW = 16, TD = 12;
@@ -115,6 +116,21 @@ struct TileMaker {
         on(T_TRUSS); box(0, 16, 0, 16, 10, 12, DARK); box(0, 2, 0, 16, 3, 5, STEEL); box(0, 16, 0, 2, 3, 5, STEEL); for (int k = 0; k < 16; k++) box(k, k + 2, k, k + 1, 3, 5, STEEL), box(14 - k, 16 - k, k, k + 1, 4, 6, STEEL);
         for (int i = 0; i < 2; i++) { wall(i ? T_GARDEN_B : T_GARDEN); box(0, 16, 1, 15, 0, 9, AIR); box(0, 16, 1, 15, 9, 12, GLASS); box(0, 1, 1, 15, 8, 10, FRAME); box(0, 16, 0, 1, 0, 12, WALL); box(0, 16, 1, 4, 0, 1, WALL); box(0, 16, 1, 3, 1, 4, WOOD); bush(0, 16, 3, i ? 13 : 7, 1, 4, 20 + i); if (!i) for (int u = 0; u < 16; u++) if (hf(u, 3, 9) < 0.6f) { t->c[0][3][u] = PLANT; t->c[0][2][u] = PLANT; } }
         wall(T_SOLARW, FRAME); for (int v = 2; v < 15; v++) box(1, 15, v, v + 1, 1 + v / 4, 5, SOLAR); box(7, 8, 0, 16, 1, 5, STEEL); box(0, 16, 0, 1, 1, 5, STEEL);
+        // ---- what the other parts of town are made of
+        wall(T_LOFT); win(1, 15, 3, 15, 6); for (int k = 4; k < 15; k += 4) box(k, k + 1, 3, 15, 5, 6, FRAME), box(1, 15, k + 2, k + 3, 5, 6, FRAME); box(0, 16, 15, 16, 3, 5, TRIM); box(0, 16, 2, 3, 3, 5, TRIM);
+        wall(T_ARCH); for (int v = 3; v < 14; v++) { int in = v > 9 ? (v - 9) * (v - 9) / 4 : 0; win(3 + in, 13 - in, v, v + 1, 6); box(2 + in, 3 + in, v, v + 1, 3, 5, TRIM); box(13 - in, 14 - in, v, v + 1, 3, 5, TRIM); } box(8, 9, 3, 13, 5, 6, FRAME); box(3, 13, 8, 9, 5, 6, FRAME); box(2, 14, 2, 3, 2, 5, TRIM); box(6, 10, 13, 15, 3, 5, TRIM);
+        wall(T_BAY); box(2, 14, 1, 15, 1, 5, WALL); box(3, 13, 4, 13, 1, 12, GLASS); box(7, 9, 4, 13, 1, 3, WALL); box(3, 13, 8, 9, 1, 2, WHITE); box(2, 14, 14, 15, 0, 5, TRIM); box(2, 14, 1, 2, 0, 5, TRIM); box(2, 14, 0, 1, 2, 5, AIR);
+        wall(T_SHUT); win(5, 11, 4, 13, 6); box(8, 9, 4, 13, 5, 6, WHITE); box(5, 11, 9, 10, 5, 6, WHITE); for (int v = 4; v < 13; v++) box(2, 5, v, v + 1, v & 1 ? 3 : 2, 4, ACC), box(11, 14, v, v + 1, v & 1 ? 3 : 2, 4, ACC); box(4, 12, 3, 4, 2, 5, TRIM); bush(5, 11, 4, 6, 2, 4, 31);
+        for (int i = 0; i < 2; i++) { wall(i ? T_PANEL_B : T_PANEL, TRIM); int u = i ? 8 : 0; box(u, u + 7, 1, 16, 3, 5, i ? WALL : ACC); win(i ? 1 : 9, i ? 7 : 15, 3, 14, 6); box(i ? 1 : 9, i ? 7 : 15, 8, 9, 5, 6, FRAME); if (!i) box(1, 6, 9, 14, 2, 4, WALL2); }
+        for (int i = 0; i < 2; i++) { on(i ? T_DIAG_B : T_DIAG); box(0, 16, 0, 16, 7, 12, GLASS); box(0, 16, 0, 2, 5, 12, TRIM); box(8, 9, 0, 16, 6, 7, FRAME); for (int v = 0; v < 16; v++) { int u = i ? 14 - v : v - 1; box(u, u + 3, v, v + 1, 2, 6, STEEL); } }
+        on(T_SLAT); box(0, 16, 0, 16, 7, 12, GLASS); box(0, 16, 0, 1, 2, 12, TRIM); box(0, 16, 15, 16, 2, 12, TRIM); for (int u = 0; u < 16; u += 2) box(u, u + 1, 1, 15, 2 + (u / 2 & 1), 5, WOOD); box(5, 11, 4, 12, 0, 6, AIR);
+        wall(T_GREENW); win(5, 11, 4, 13, 6); box(4, 12, 3, 4, 2, 5, TRIM); for (int v = 0; v < 16; v++) for (int u = 0; u < 16; u++) if (u < 4 || u > 11 || v < 3 || v > 13) box(u, u + 1, v, v + 1, 1 + (int)(hf(u, v, 41) * 3.5f), 5, PLANT);
+        wall(T_SCALLOP); box(0, 16, 1, 15, 0, 9, AIR); box(0, 16, 1, 14, 9, 12, GLASS); box(5, 6, 1, 14, 8, 10, FRAME); box(0, 1, 1, 14, 8, 10, WHITE); for (int u = 0; u < 16; u++) { float q = (u - 7.5f) / 8; int d = (int)(6 - 6 * sqrtf(tmax(0.f, 1 - q * q))); box(u, u + 1, 0, 1, d, 12, WHITE); box(u, u + 1, 1, 4, d, d + 1, GLASS); box(u, u + 1, 4, 5, d, d + 1, WHITE); } box(10, 13, 1, 3, 4, 7, ACC);
+        wall(T_LED, DARK); win(1, 15, 2, 14, 6); box(0, 16, 0, 1, 2, 5, NEON); box(4, 5, 1, 16, 3, 6, NEON); box(11, 12, 1, 16, 3, 6, NEON); box(0, 1, 0, 16, 3, 5, STEEL);
+        on(T_DARKG); box(0, 16, 0, 16, 5, 12, GLASS); box(0, 16, 0, 3, 4, 12, DARK); box(0, 16, 9, 10, 4, 5, STEEL); box(0, 1, 0, 16, 4, 6, DARK); box(0, 16, 3, 4, 3, 5, STEEL);
+        for (int i = 0; i < 2; i++) { wall(i ? T_HOUSE_DOOR : T_HOUSE); for (int v = 0; v < 16; v += 2) box(0, 16, v, v + 1, 4, 5, WALL2); if (i) { box(4, 11, 1, 13, 3, 5, WHITE); box(5, 10, 1, 12, 3, 6, AIR); box(5, 10, 1, 12, 6, 12, ACC); box(9, 10, 6, 7, 5, 6, SAFETY); box(3, 12, 0, 1, 0, 6, CONC); box(12, 13, 9, 11, 3, 4, LIGHT); } else { box(4, 12, 4, 13, 3, 5, WHITE); win(5, 11, 5, 12, 6); box(8, 9, 5, 12, 5, 6, WHITE); box(5, 11, 8, 9, 5, 6, WHITE); } }
+        wall(T_DATA); for (int v = 2; v < 14; v += 2) box(2, 14, v, v + 1, 4, 6, DARK); box(0, 1, 0, 16, 2, 5, TRIM); box(14, 15, 3, 4, 3, 4, LIGHT); box(14, 15, 7, 8, 3, 4, NEON); box(14, 15, 11, 12, 3, 4, NEON); box(0, 16, 15, 16, 3, 5, TRIM);
+        for (int i = 0; i < 2; i++) { on(i ? T_MALL_DOOR : T_MALL); box(0, 16, 0, 16, 7, 12, GLASS); box(0, 1, 0, 16, 3, 12, STEEL); box(0, 16, 11, 16, 3, 12, WALL); box(2, 14, 12, 15, 2, 3, SIGN); box(8, 9, 0, 11, 6, 7, FRAME); box(0, 16, 0, 1, 5, 12, TRIM); if (i) box(0, 16, 10, 11, 0, 7, TRIM), box(2, 14, 9, 10, 2, 5, LIGHT), box(6, 8, 4, 7, 5, 6, STEEL), box(9, 11, 4, 7, 5, 6, STEEL); }
         // ---- roofs: here v is the other way across, and d the height
         on(R_BARE);
         on(R_AC); box(3, 13, 3, 12, 1, 2, FRAME); box(3, 13, 3, 12, 2, 7, GREY); box(5, 11, 5, 10, 7, 8, DARK); box(7, 9, 5, 10, 8, 9, STEEL); box(3, 4, 4, 11, 3, 6, FRAME);

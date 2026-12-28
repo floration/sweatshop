@@ -45,7 +45,9 @@ layout(set = 0, binding = 11) uniform sampler2D tBloom[6];
 #define FR pc.f
 #define NIGHT FR.sun.w
 const float VX = 0.25;
-const vec2 CITY = vec2(2400, 3840);
+const ivec2 GRID = ivec2(53, 68); // as in city.h: blocks, meters, the middle of the interstate, the hall below the big one
+const vec2 CITY = vec2(GRID) * 96.0;
+const float HWY = 2544.0, HALL0 = 2974.0, HALL1 = 3458.0;
 
 uint hs(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 uint hs3(uint a, uint b, uint c) { return hs(a + 0x9e3779b9u * hs(b + 0x85ebca6bu * hs(c + 1u))); }
@@ -104,7 +106,7 @@ float shadowAt(vec3 rel, vec3 n, vec2 frag) {
     }
     return 1.0;
 }
-uint cellAt(vec2 xz) { ivec2 c = clamp(ivec2(floor(xz / 96.0)) + 1, ivec2(0), ivec2(26, 41)); return pc.cells.c[c.y * 27 + c.x]; }
+uint cellAt(vec2 xz) { ivec2 c = clamp(ivec2(floor(xz / 96.0)) + 1, ivec2(0), GRID + 1); return pc.cells.c[c.y * (GRID.x + 2) + c.x]; }
 vec3 bulb(vec3 p, vec3 n, vec3 l, float k) { vec3 d = l - p; float r2 = dot(d, d) + .6; return vec3(max(dot(n, d) / sqrt(r2), 0.0) * k / r2); }
 vec3 lamps(vec3 p, vec3 n) { // the nearest street lamps. They stand where City::streets put them
     if (NIGHT < .02) return vec3(0);
@@ -124,9 +126,9 @@ vec3 lamps(vec3 p, vec3 n) { // the nearest street lamps. They stand where City:
             }
         }
     }
-    if (abs(p.x - 1200.0) < 60.0 && p.y > 7.0 && p.y < 50.0) {
-        float k = floor(p.z / 48.0 + .5);
-        for (float i = -1; i <= 1; i++) s += bulb(p, n, vec3(1200, 19, 48.0 * (k + i)), 150.0) * vec3(1, .80, .55);
+    if (abs(p.x - HWY) < 60.0 && p.y > 7.0 && p.y < 60.0) { // the interstate: tall lamps on the upper deck, strips of light under it
+        float k = floor(p.z / 48.0 + .5), low = p.y < 15.6 ? 1.0 : 0.0;
+        for (float i = -1; i <= 1; i++) s += bulb(p, n, vec3(HWY + low * sign(p.x - HWY) * 13.0, mix(28.0, 15.2, low), 48.0 * (k + i)), mix(170.0, 70.0, low)) * vec3(1, .80, .55);
     }
     return s * NIGHT;
 }
@@ -143,7 +145,7 @@ vec3 heads(vec3 rel, vec3 n) { // of what you drive
 vec3 light(vec3 rel, vec3 n, float ao, float sh, float open_) {
     vec3 a = mix(FR.bounce.rgb, FR.amb.rgb, n.y * .5 + .5) * (open_ * .94 + .06);
     vec3 p = rel + FR.cam.xyz;
-    if (abs(p.x - 1200.0) < 29.0 && p.y < 50.0 && p.z > 1630.0 && p.z < 2114.0) a += vec3(.30, .22, .14) * (.6 + .4 * n.y); // the hall under the big one is always lit
+    if (abs(p.x - HWY) < 29.0 && p.y < 50.0 && p.z > HALL0 && p.z < HALL1) a += vec3(.30, .22, .14) * (.6 + .4 * n.y); // the hall under the big one is always lit
     return a * ao + FR.sunC.rgb * max(dot(n, FR.sun.xyz), 0.0) * sh + lamps(p, n) * ao + heads(rel, n);
 }
 vec3 signCol(uint h) { float a = float(h % 7u); return a < 1 ? vec3(1, .16, .10) : a < 2 ? vec3(.12, .75, 1) : a < 3 ? vec3(1, .62, .12) : a < 4 ? vec3(.2, 1, .45) : a < 5 ? vec3(1, .85, .7) : a < 6 ? vec3(1, .2, .6) : vec3(.9, .95, 1); }

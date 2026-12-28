@@ -62,6 +62,7 @@ if exist obj\autotest (
   if not exist test_results mkdir test_results
   start "" /wait /belownormal megalobe.exe --test
   if errorlevel 1 goto testfail
+  if not errorlevel 0 goto testfail
   type test_results\log.txt
 )
 echo BUILD OK

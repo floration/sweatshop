@@ -116,12 +116,41 @@ vec3 field(vec2 p, float w) { // what lies around the city
 vec3 ground(vec2 p, vec2 gx, vec2 gy, float w) {
     vec2 c = floor(p / 96.0), l = p - c * 96.0;
     uint f = cellAt(p), lay = f & 15u;
-    if (c.x < -1 || c.y < -1 || c.x > 25 || c.y > 40) lay = 6u, f = 0u;
+    if (c.x < -1 || c.y < -1 || c.x > GRID.x || c.y > GRID.y) lay = 6u, f = 0u;
     bool st = (l.x < 10 && (f & 16u) != 0u) || (l.y < 10 && (f & 32u) != 0u) || (l.x > 86 && (f & 64u) != 0u) || (l.y > 86 && (f & 128u) != 0u);
     if (st) lay = 0u;
     if (lay == 6u) return field(p, w);
     vec3 a = textureGrad(tGround, vec3(l / 96.0, float(lay)), gx / 96.0, gy / 96.0).rgb;
     return a * (.86 + .28 * textureLod(tNoise, vec3(p / 340.0, .3), 0).r);
+}
+
+// ---- roads, runways and aprons: painted here, so that they can be of any size. a: meters from the middle, b: along it, h: half the width,
+// l: how long it is, e: from its beginning; px: how many meters a pixel covers, across and along
+float stripe(float x, float w, float p) { return clamp((w * .5 - abs(x)) / p + .5, 0.0, 1.0) * min(1.0, w / p + .15); }
+float dash(float x, float on, float all_, float p) { float m = mod(x, all_); return p > all_ * .5 ? on / all_ : clamp((on - m) / p + .5, 0.0, 1.0) * clamp(m / p + .5, 0.0, 1.0); }
+vec3 pave(int type, float a, float b, float h, float e, float l, vec2 px, vec3 base) {
+    const vec3 white = vec3(.62, .62, .58), yellow = vec3(.62, .40, .05);
+    px = max(px, vec2(.02));
+    vec3 c = base * (.86 + .28 * textureLod(tNoise, vec3(a / 90.0, b / 130.0, .3), 0).r);
+    float s = abs(a), w = 0, y = 0;
+    if (type == 0 || type == 5) {
+        bool big = type == 5;
+        float n = big ? 6.0 : 2.0, i0 = big ? 1.65 : .45, k = clamp(floor((s - i0) / 3.5 + .5), 1.0, n - 1.0);
+        c *= 1 - .12 * smoothstep(.9, .2, abs(abs(mod(s - i0, 3.5) - 1.75) - .8)) * step(i0, s) * step(s, i0 + 3.5 * n) * clamp(1.5 - px.x, 0.0, 1.0); // where the wheels go
+        w = max(stripe(s - i0 - 3.5 * n, .2, px.x), stripe(s - i0 - 3.5 * k, .15, px.x) * dash(b, 3.0, 12.0, px.y));
+        y = big ? stripe(s - i0, .2, px.x) : stripe(s - .25, .15, px.x);
+        c *= 1 - .35 * stripe(mod(b, 24.0) - .2, .3, px.y); // joints
+    } else if (type == 1) { w = stripe(s - h + 1.0, .15, px.x); y = 0; }
+    else if (type == 2) {
+        c *= 1 - .45 * smoothstep(9.0, 2.0, s) * exp(-min(e, l - e) / 320.0); // rubber where they touch down
+        float d = min(e, l - e);
+        w = max(stripe(s - h + 3.0, .9, px.x), stripe(a, .9, px.x) * dash(b, 30.0, 50.0, px.y) * step(70.0, d));
+        if (d > 8.0 && d < 40.0 && s < h - 5.0) w = max(w, dash(s - 1.2, 1.8, 3.6, px.x));
+        if (abs(d - 240.0) < 24.0) w = max(w, stripe(s - 8.0, 6.0, px.x));
+    } else if (type == 3) { vec2 j = min(mod(vec2(a, b), 7.5), 7.5 - mod(vec2(a, b), 7.5)); c *= 1 - .22 * max(stripe(j.x, .2, px.x), stripe(j.y, .2, px.y)); y = stripe(s - h + 1.5, .3, px.x); }
+    else if (type == 6) { y = max(stripe(a, .3, px.x), stripe(s - h + 1.2, .3, px.x)); }
+    else if (type == 4) { float r = abs(s - 2.6); c = mix(c * .55, base, step(1.5, r)); c = mix(c, vec3(.42), max(stripe(r - .75, .14, px.x), 0.0)); c *= 1 - .3 * dash(b, .3, .75, px.y) * step(r, 1.3) * clamp(1.4 - px.y, 0.0, 1.0); }
+    return mix(mix(c, white, w * .9), yellow, y * .9);
 }
 
 void main() {
@@ -202,9 +231,16 @@ void main() {
         vec2 gx = dFdx(vL.xz) * VX, gy = dFdy(vL.xz) * VX;
         col = ground(wp.xz, gx, gy, fp);
         if (B.kind == 5u && ax != 1) discard;
-    } else if (B.kind == 2u && ax == 1 && n.y > 0) {
-        vec2 q = vec2(wp.x - 1152.0, mod(wp.z, 96.0));
-        col = textureGrad(tGround, vec3(q / 96.0, 5), dLx.xz * VX / 96.0, dLy.xz * VX / 96.0).rgb;
+    } else if (B.kind == 6u && ax == 1) {
+        vec2 half_ = vec2(S.xz) * .125, q = p.xz * VX - half_, d = vec2(length(vec2(dLx.x, dLy.x)), length(vec2(dLx.z, dLy.z))) * VX;
+        bool az = K.k[1] == 0;
+        float h = az ? half_.x : half_.y, l = az ? half_.y : half_.x;
+        if (n.y > 0) col = pave(K.k[0], az ? q.x : q.y, az ? wp.z : wp.x, h, (az ? q.y : q.x) + l, l * 2, az ? d : d.yx, K.wall.rgb);
+        else { // from below: concrete, and lights for whoever is down there
+            float a = abs(az ? q.x : q.y), b = az ? wp.z : wp.x, px = max(max(d.x, d.y), .02);
+            col = K.wall.rgb * .8;
+            if (K.k[0] != 2 && K.k[0] != 3 && wp.y > 6.0) emit = vec3(1.0, .80, .52) * mix(.5, 2.6, NIGHT) * stripe(a - h * .45, .4, px) * dash(b, 6.0, 12.0, px);
+        }
     } else if (B.kind != 0u) {
         float g = hf(uint(int(floor(p.x - n.x * .5)) + int(floor(p.y - n.y * .5)) * 131), uint(int(floor(p.z - n.z * .5)) + 9000), B.seed);
         col = (B.kind == 3u ? vec3(.40, .39, .37) : K.wall.rgb) * mix(.93 + .14 * g, 1.0, clamp(fp, 0.0, 1.0));
@@ -280,6 +316,13 @@ void main() {
             uint h = hs3(uint((iu >> 4) + face * 977), uint(iv >> 4), B.seed + 31u);
             float far = smoothstep(5.0, 18.0, fp); // a whole window is less than a pixel
             float share = litShare(), on = mix(float(h >> 8 & 1023u) / 1024.0 < share || (B.base == 0 && iv >> 4 < K.k[GROW]) ? 1.0 : 0.0, share, far);
+            if (far > 0.0) { // from afar whole groups of windows are bright or dark, or a tower at night is one flat slab
+                float lv = max(log2(fp / 7.0), 0.0); int g0 = int(lv);
+                float a = float(hs3(uint((iu >> 4 >> g0) + face * 977), uint(iv >> 4 >> g0), B.seed + 71u + uint(g0)) & 1023u) / 1024.0;
+                float b = float(hs3(uint((iu >> 4 >> (g0 + 1)) + face * 977), uint(iv >> 4 >> (g0 + 1)), B.seed + 72u + uint(g0)) & 1023u) / 1024.0;
+                float c = mix(a, b, fract(lv));
+                on = mix(on, share * (.12 + 2.6 * c * c), far);
+            }
             glass = A.a;
             vec3 lampc = mix(lampColor(h), vec3(1, .78, .52), far);
             col = K.wall.rgb * A.r + K.trim.rgb * A.g + K.acc.rgb * A.b + Bc.rgb * (1 - Bc.a);

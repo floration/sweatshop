@@ -36,7 +36,7 @@ void main() {
         if (k <= 0) continue;
         float s = dens(p + FR.sun.xyz * 40.0, false) * 40.0 + dens(p + FR.sun.xyz * 110.0, false) * 90.0 + dens(p + FR.sun.xyz * 260.0, false) * 150.0, h = (p.y - y0) / FR.cloud.y;
         vec3 l = FR.sunC.rgb * (exp(-s * .020) * .8 + exp(-s * .004) * .25) * phase * .55 + FR.amb.rgb * (.45 + .55 * h);
-        l += NIGHT * vec3(.055, .034, .020) * (1 - h) * (abs(p.x - 1200.0) < 2200.0 && abs(p.z - 1920.0) < 2900.0 ? 1.0 : .25); // lit from below by the city
+        l += NIGHT * vec3(.055, .034, .020) * (1 - h) * (abs(p.x - CITY.x * .5) < 3400.0 && abs(p.z - CITY.y * .5) < 4200.0 ? 1.0 : .25); // lit from below by the city
         float e = exp(-k * dt * .022);
         sum += T * (1 - e) * l;
         at += T * (1 - e) * t;

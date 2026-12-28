@@ -51,7 +51,7 @@ VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
-    static const int FIF = 2, SM = 2048, NBLOOM = 6, MAXI = 60000, MAXB = 400000;
+    static const int FIF = 2, SM = 2048, NBLOOM = 6, MAXI = 60000, MAXB = 700000, MAXH = 40000;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; uint64_t at; };
     struct Img { VkImage i = 0; VkDeviceMemory m = 0; VkImageView v = 0; std::vector<VkImageView> lv; VkFormat f; int w, h, d, layers, mips; VkImageLayout lay; VkImageAspectFlags asp; };
     struct Push { uint64_t frame, boxes, looks, blds, idx, inst, cells; float m[4]; };
@@ -179,7 +179,7 @@ struct Renderer {
         for (int i = 0; i < FIF; i++) {
             VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = qf; VKC(vkCreateCommandPool(dev, &pi, 0, &pool[i])); VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ca.commandPool = pool[i]; ca.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(dev, &ca, &cb[i]));
             VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fi.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(dev, &fi, 0, &fence[i])); VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
-            uf[i] = makeBuf(sizeof(FrameU), SB); ui_[i] = makeBuf(12 << 20, VB); uinst[i] = makeBuf(MAXI * sizeof(Inst) * 4, SB); uidx[i] = makeBuf(MAXB * 4, SB); ubld[i] = makeBuf(8192 * sizeof(BldU), SB);
+            uf[i] = makeBuf(sizeof(FrameU), SB); ui_[i] = makeBuf(12 << 20, VB); uinst[i] = makeBuf(MAXI * sizeof(Inst) * 4, SB); uidx[i] = makeBuf(MAXB * 4, SB); ubld[i] = makeBuf(MAXH * sizeof(BldU), SB);
         }
         VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = FIF * 8; VKC(vkCreateQueryPool(dev, &qc, 0, &qp));
         const VkSamplerAddressMode CL = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, RP = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -271,7 +271,7 @@ struct Renderer {
             const float R = RAD[k], tex = 2 * R / SM; const vec3 c = f.cam + f.f * (k == 3 ? 1500.f : R * .72f); const double px = (double)lr.x * c.x + (double)lr.y * c.y + (double)lr.z * c.z, py = (double)lu.x * c.x + (double)lu.y * c.y + (double)lu.z * c.z; const float ax = (float)(floor(px / tex) * tex - dot(lr, f.cam)), ay = (float)(floor(py / tex) * tex - dot(lu, f.cam)), az = dot(L, f.cam);
             float* m = u.sm[k]; const float Z = 22000; for (int i = 0; i < 3; i++) { m[i * 4] = (&lr.x)[i] / R; m[i * 4 + 1] = (&lu.x)[i] / R; m[i * 4 + 2] = -(&L.x)[i] / Z; m[i * 4 + 3] = 0; } m[12] = -ax / R; m[13] = -ay / R; m[14] = .5f; m[15] = 1; u.smr[k] = R; sc_[k] = V(ax, ay, az);
         }
-        memcpy(uf[fr].p, &u, sizeof u); memcpy(ubld[fr].p, f.bld.data(), tmin(f.bld.size(), (size_t)8192) * sizeof(BldU));
+        memcpy(uf[fr].p, &u, sizeof u); memcpy(ubld[fr].p, f.bld.data(), tmin(f.bld.size(), (size_t)MAXH) * sizeof(BldU));
         // ---- which boxes, near ones first
         static std::vector<u64> key; key.clear(); static std::vector<u32> inside; inside.clear(); u32* ix = (u32*)uidx[fr].p; u32 ni = 0; const float kx = sqrtf(1 + tx * tx), ky = sqrtf(1 + ty * ty), pix = 2 * ty / RH;
         for (size_t i = 0; i < ball.size(); i++) {
