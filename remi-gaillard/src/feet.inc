@@ -134,5 +134,6 @@
 
             { const vec3 o = g - pos; const float l = len(o); if (l > 1.15f) g = pos + o * (1.15f / l); } foot[i] = g; footPitch[i] = a; toe[i] = t; footYaw[i] = s.yaw; roll[i] = 0; carry(i, 1000 + s.n, s.soft, dt); if (len(s.off) > 0) foot[i].y = tmax(foot[i].y, s.gnd - lowest(footPitch[i] - s.slope, toe[i])); if (s.up || len(s.shove) > 0) keepOff(i, dt);
         }
-        for (int i = 0; i < 2; i++) { const vec3 r = foot[i] - pos; float a[4]; poseOf(i, a); footV[i] = (r - footAt[i]) * (1 / dt); footAt[i] = r; for (int q = 0; q < 4; q++) { const float w = a[q] - footA[i][q]; footW[i][q] = (q == 2 ? wrapAngle(w) : w) / dt; footA[i][q] = a[q]; } }
+        for (int i = 0; i < 2; i++) { const float dw = (footPitch[i] - footA[i][0]) / dt - footW[i][0]; if (fabsf(dw) > 40) { footPitch[i] -= (dw - (dw > 0 ? 40 : -40)) * dt; foot[i].y = tmax(foot[i].y, st[i].gnd - lowest(footPitch[i] - st[i].slope, toe[i])); }      // whatever the feet were asked to do, a boot has weight: it does not start or stop tipping all at once
+            const vec3 r = foot[i] - pos; float a[4]; poseOf(i, a); footV[i] = (r - footAt[i]) * (1 / dt); footAt[i] = r; for (int q = 0; q < 4; q++) { const float w = a[q] - footA[i][q]; footW[i][q] = (q == 2 ? wrapAngle(w) : w) / dt; footA[i][q] = a[q]; } }
     }

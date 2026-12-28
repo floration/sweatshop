@@ -13,14 +13,14 @@ the settings changes that. What you have done stays done, also in the next run.
 When the time is up you see the list, then retry, go back to the level select or
 reset the level: that forgets everything done in it, king's mode included, and
 starts a new run. It asks once more first.
-KING'S MODE, switched on before you start, wants all six in a single run.
+KING'S MODE, switched on before you start, wants all six in a single run and
+gives you five minutes. The career menu says whether you have cleared it.
 The list is also in the pause menu. The names are all you get in the game, so
 stop reading here if you want to find out yourself:
 
   LUCKY BOUNCE      a goal off the post, struck from 15 m or further
-  ALL FALL DOWN     hit all 21 targets: in the goals, the corners of the cage,
-                    the stands and the trees, floating over the field, and one
-                    over the court next door. They stay down in later runs
+  ALL FALL DOWN     hit all 14 targets: in the goals, the corners of the cage,
+                    the stands and two trees. They stay down in later runs
   BEFORE IT LANDS   a volley from 15 m or further that goes in. Scooping the
                     ball up yourself counts, bouncing in counts too
   THIRSTY WORK      all four cans down: one on each crossbar, which falls when
@@ -29,11 +29,12 @@ stop reading here if you want to find out yourself:
   SPELLING TEST     P E L O T A, all in one run. You or the ball can touch them
   NOT COMING BACK   strike the ball out over the cage fence, any side
 
-Cans and letters start over in every run, targets do not. King's mode has its
-own set of targets, and they stay down from one try to the next too. Points:
-letter, post, crossbar, goal and over the fence 100 each, target and can 250. A goal from 15 m
-is worth 250 more, a volley as well. No multipliers. There are no other places
-and no slow motion in there.
+Cans and letters start over in every run, targets do not. Once you have had all
+the letters in one run they are gone for good. King's mode has its own letters
+and targets, and its targets stay down from one try to the next too. Points:
+letter, post, crossbar, goal and over the fence 100 each, target and can 250. A
+goal from 15 m is worth 250 more, a volley as well. No multipliers. There are no
+other places and no slow motion in there.
 
 DEV LEVEL SELECT has the two levels to play around in, without any of this.
 
@@ -103,6 +104,9 @@ it is knocked away before your boot gets there, you hit it badly or miss it. Run
 away from it with the left stick and you give the strike up.
 After a strike or a trick the right stick only looks again once it has been
 back in the middle.
+After a strike or a pass you watch the ball, up, down and round to where it goes,
+until it stops, comes back to you or you wind up again. The right stick takes
+over at any time. "Watch the ball you struck" in the settings turns this off.
 
 
 LEVELS

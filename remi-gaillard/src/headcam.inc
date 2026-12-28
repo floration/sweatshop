@@ -57,3 +57,14 @@
         s.a += (60 * s.e / (tau * tau * tau) - 36 * (s.v - vt) / (tau * tau) - 9 * s.a / tau) * dt; s.v += s.a * dt; yaw += s.v * dt; s.e -= s.v * dt;
         s.pa += (60 * (gazeAt() - pitch) / (tau * tau * tau) - 36 * s.pv / (tau * tau) - 9 * s.pa / tau) * dt; s.pv += s.pa * dt; pitch += s.pv * dt; lookVx = s.v; lookVy = s.pv; if (s.t > s.T + 0.45f) s.on = false;
     }
+
+    // ---- after a strike or a pass you watch the ball: up with a chip, down again with it, and round to where it goes. Until you look somewhere yourself, wind up
+    // again, or it comes back to you or stops. One that is thrown back or put at your feet meanwhile you look at the way L3 does
+    struct Watching { bool on = false, away = false; int ball = 0; float t = 0, still = 0, ly = 0, lp = 0; vec3 last = { 0, 0, 0 }; } eyes;
+    vec3 eyesAim(const Ball& b) const { const vec3 e = F(b.p) - pos - V(0, 1.68f, 0); const float d = len(flat(e)); return V(d > 0.8f ? yawOf(flat(e)) : eyes.ly, clampf(atan2f(e.y, tmax(d, 0.2f)), -0.58f, 1.2f), d); }
+    void watchBall() { if (K.watch < 0.5) return; eyes = Watching(); eyes.on = true; eyes.ball = cur; eyes.last = F(ball().p); eyes.ly = yaw; const vec3 a = eyesAim(ball()); eyes.ly = a.x; eyes.lp = a.y; seek.on = false; }
+    void watchOn(float dt) {
+        Watching& s = eyes; const Ball& b = W.balls[s.ball]; const vec3 p = F(b.p); if (s.ball != cur) { s.on = false; return; } if (len(p - s.last) > 1.5f) { s.on = false; lookAtBall(); return; } s.last = p; s.t += dt; const vec3 a = eyesAim(b); const float w = 7.5f * smooth(0, 0.26f, s.t), ry = clampf(wrapAngle(a.x - s.ly) / dt, -4, 4), rp = clampf((a.y - s.lp) / dt, -4, 4); s.ly = a.x; s.lp = a.y;
+        lookVx = clampf(lookVx + (w * w * wrapAngle(a.x - yaw) + 2 * w * (ry - lookVx)) * dt, -5, 5); lookVy = clampf(lookVy + (w * w * (a.y - pitch) + 2 * w * (rp - lookVy)) * dt, -5, 5); yaw += lookVx * dt; pitch += lookVy * dt;
+        s.away |= a.z > 2.5f; s.still = len(F(b.v)) < 0.8f ? s.still + dt : 0; if (s.still > 0.35f || (s.away && a.z < 1.6f && p.y < pos.y + 1.2f)) s.on = false;
+    }
