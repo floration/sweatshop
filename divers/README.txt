@@ -145,6 +145,13 @@ CONTROLS
 The mouse is locked to the window during a jump and free in every menu and when you switch away.
 SETTINGS has volume, vertex wobble, dither, fullscreen, mouse speed, which way mouse up pitches, the angle guide and KEY HINTS:
 the texts that say which key does what. They are off unless you turn them on.
+TEXT STYLE (in SETTINGS and in the F1 options) picks the font and what it wears:
+  FONT          Drop Zone, Digital Drip, Pixel Cards, Smacky Formula, Smacky Shade, Bitween
+  FILL COLOR    game colors (every text keeps its own, so warnings stay red and so on), or one of 24 for everything
+  STROKE COLOR  one of 24, or none
+  SHADOW X, Y   how far the shadow falls to the right and down, -6 to 6 pixels of the font
+  SHADOW SIZE   how much fatter than the letters it is, 0 to 4
+  SHADOW COLOR  one of 24, or none
 These and the F1 options live in divers.cfg and best scores in divers_cliff.sav, next to the exe.
 
 
@@ -226,7 +233,11 @@ sprites (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
 
-The font is DIVERS' own: "Drop Zone", a hand-drawn chunky stencil face in src/font.h.
+The first font is DIVERS' own: "Drop Zone", a hand-drawn chunky stencil face in src/font.h. The other five come from the files in src/fonts:
+DigitalDrip (MWalkerNVlasic), PixelCards (GrigoriySviridov), SmackyFormulaOut and SmackyFormulaSha (Zoo977) and bitween 10 A2 (Keisuke Asami, 2001).
+They are outlines with nothing inside, so tools/bakefonts.py reads their pixels, fills the letters in and writes src/fonts.inc, which is compiled into the exe:
+  blender -b -P tools/bakefonts.py
+Text is drawn in window pixels over the finished picture (src/type.h, src/ui.h).
 
 
 BUILDING
@@ -252,4 +263,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), audio.h.
