@@ -20,8 +20,8 @@ static void loadSprites() {
     for (size_t i = 0; i < sizeof ICON_PAL / 4; i++) g_spr[2560 + i] = ICON_PAL[i] | 0xff000000u; g_spr[0] = (u32)sol; g_spr[256] = (u32)atIcons; g_spr[512] = (u32)atMsk; g_spr[768] = (u32)atOrange; g_spr[1024] = (u32)atWhite;
     size_t n; const u8* d = resource(102, &n); if (n != icons) fatal("the items' pictures are broken"); memcpy(px + atIcons, d, n); struct Sheet { int id; size_t at; int views, px, poses; const unsigned char (*pal)[3]; const char* who; };
     const Sheet SH[4] = { { 100, 0, SOL_VIEWS, SOL_PX, SOL_POSES, SOL_PAL, "soldier" }, { 103, atMsk, MSK_VIEWS, MSK_PX, MSK_POSES, MSK_PAL, "masked man" }, { 104, atOrange, SOL_VIEWS, SOL_PX, SOL_POSES, ORANGE_PAL, "orange suit" }, { 105, atWhite, SOL_VIEWS, SOL_PX, SOL_POSES, WHITE_PAL, "white suit" } };   // the suits are laid out exactly like the soldier
-    for (auto& s : SH) { d = resource(s.id, &n); if (!sprUnpack(d, n, px + s.at, s.views, s.px, s.poses, s.pal)) fatal("the %s's pictures are broken", s.who); }
-    d = resource(101, &n); std::vector<std::thread> T;
+    std::vector<std::thread> T; bool good[4] = {}; for (int i = 0; i < 4; i++) { size_t m; const u8* from = resource(SH[i].id, &m); T.emplace_back([=, &SH, &good] { const Sheet& s = SH[i]; good[i] = sprUnpack(from, m, px + s.at, s.views, s.px, s.poses, s.pal); }); }   // everything at once
+    d = resource(101, &n);
     for (int g = 0; g < GUNS_N; g++) T.emplace_back([=] { const GunSprite& s = GUN_SPR[g]; GunClip c[3]; for (int k = 0; k < 3; k++) c[k] = { s.clip[k].frames, s.clip[k].w, s.clip[k].h }; SprReader in(d + s.at, s.size); gunCode(px + sol + g_gunAt[g], c, 3, GUN_PAL[g], [&](int p, int) { return in.bit(p); }); });
-    for (auto& t : T) t.join(); LOG("sprites: %u of each soldier, %u of the masked man, %.1f MB unpacked in %d ms", (u32)(SOL_POSES * SOL_VIEWS), (u32)(MSK_POSES * MSK_VIEWS), (atWhite + sol) / 1048576.0, (int)(GetTickCount64() - t0));
+    for (auto& t : T) t.join(); for (int i = 0; i < 4; i++) if (!good[i]) fatal("the %s's pictures are broken", SH[i].who); LOG("sprites: %u of each soldier, %u of the masked man, %.1f MB unpacked in %d ms", (u32)(SOL_POSES * SOL_VIEWS), (u32)(MSK_POSES * MSK_VIEWS), (atWhite + sol) / 1048576.0, (int)(GetTickCount64() - t0));
 }
