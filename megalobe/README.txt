@@ -15,8 +15,12 @@ a street door, a rooftop, or a terrace hundreds of floors up. It pays by distanc
 smash into things. Any car on the street can be borrowed. Money buys a car of your own ($400), a helicopter of your own ($3500),
 better shoes, engines and faster lifts (Esc, Upgrades).
 
-Up is worth it: the first time you stand on top of a tower with a lift it pays, the higher the more, but not if you flew there. And
-helicopters wait on some of those roofs, on the skyport and at the airport, free to take.
+Blue rings are the way up. The big towers have glass lifts on the outside: walk in and press E. Every other building of three floors
+or more has an elevator inside: stand in the ring at its wall and press E, and again on the roof to come down. The blue diamond on
+the screen points at the lift you need next, and the map shows where the glass lifts are.
+
+Up is worth it: the first time you stand on top of a tower it pays, the higher the more and most by glass lift, but not if you flew
+there. And helicopters wait on some of those roofs, on the skyport and at the airport, free to take.
 
 PLAY
   Run megalobe_prebuilt.exe. Windows, and a graphics card with Vulkan 1.3.
@@ -27,7 +31,8 @@ CONTROLS
   Shift         run; fly faster
   Space         jump; handbrake; climb. In the air: open the parachute (and again to let it go)
   Ctrl          descend
-  E             get in or out of anything with an engine; in a glass lift: up. Next to a lift: call it
+  E             get in or out of anything with an engine; in a glass lift: up. Next to a lift: call it.
+                In a blue ring at a wall: elevator to the roof
   Q             in a lift: one stop down
   C / H         have your car / your helicopter brought to you, once you own one
   V             change the view

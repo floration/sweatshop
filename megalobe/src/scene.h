@@ -165,6 +165,10 @@ struct Scene {
         for (int k = 0; k < 2; k++) { const float z = fmodf(t * 150 + k * 9000.f, 18000) - 7000; add(M_PLANE, V(planeX + k * 30, 2900 + k * 900.f, k ? z : 3800 - z), k ? PI : 0, V(1, 1, 1), .5f); }
         if (page == PG_TITLE || back == PG_TITLE) return;
         const float gl = .6f + .25f * sinf(t * 3); if (!G.have) for (const Job& j : G.offer) add(M_PINPOST, G.spotAt(j.a), t * .5f, V(1, .50f, .06f) * gl, 0); else add(M_PINPOST, G.spotAt(G.job.b), t * .5f, V(.08f, .8f, .62f) * gl, 0);
+        { // the ways up
+            const vec3 blue = V(.02f, .20f, .9f) * (gl + .2f), m = G.me(); for (const Lift& l : C.lift) { const vec3 p = V(l.x, l.stop[0], l.z + l.dir * 3.4f) + C.off(l.bld, l.stop[0]); if (len(p - eye) < 900) add(M_PINPOST, p, t * .5f, blue, 0); }
+            if (G.mode != FLY) for (size_t i = 1; i < C.bld.size(); i++) { const Bld& q = C.bld[i]; if (fabsf(m.x - q.cx) > q.hx + 70 || fabsf(m.z - q.cz) > q.hz + 70) continue; const Game::Hoist& h = G.hoist((int)i); if (h.state != 1) continue; if (G.ring == (int)i && G.mode == FOOT) continue; if (m.y < 30) add(M_PINPOST, h.g, t * .5f, blue, 0, 0, 0, .4f); if (fabsf(m.y - h.r.y) < 30) add(M_PINPOST, h.r + C.off((int)i, h.r.y), t * .5f, blue, 0, 0, 0, .4f); }
+        }
         if (!G.have) for (const Job& j : G.offer) add(M_PARCEL, G.spotAt(j.a) + V(0, .1f + .1f * sinf(t * 2), 0), t, V(1, 1, 1), 0, 0, 0, 1.4f);
         if (G.mode == FOOT && G.chute) add(M_CHUTE, G.pos + V(0, 6.2f, 0), G.yaw, V(1, 1, 1), 0);
         if (G.mode == FOOT && G.carry) add(M_CARRY, eye + dirFrom(ey, ep) * .66f - cross(cross(dirFrom(ey, 0), UP), dirFrom(ey, ep)) * (.52f - .012f * sinf(G.stepT * 3)), ey, V(1, 1, 1), 0, ep, 0, .32f);
@@ -174,7 +178,7 @@ struct Scene {
     vec3 cr, cu, cf; float ctx = 1, cty = 1;
     bool project(vec3 p, float& x, float& y) const { const vec3 d = p - eye; const float z = dot(d, cf); x = dot(d, cr) / (fabsf(z) * ctx + 1e-3f); y = -dot(d, cu) / (fabsf(z) * cty + 1e-3f); const bool in = z > .1f && fabsf(x) < .80f && y > -.80f && y < .56f; if (!in) { const float m = tmax(fabsf(x) / .80f, fabsf(y) / .56f); if (z <= .1f || m > 1) { const float k = 1 / tmax(m, 1e-3f); x *= k; y *= k; } } x = (x * .5f + .5f) * ui.W; y = (y * .5f + .5f) * 1080; return in; }
     static std::string dist(float m) { char b[32]; if (m >= 1000) snprintf(b, sizeof b, "%.1f KM", m / 1000); else snprintf(b, sizeof b, "%d M", (int)m); return b; }
-    void pin(vec3 p, u32 c, const std::string& name, float pay = 0) {
+    void pin(vec3 p, u32 c, const std::string& name, float pay = 0, const std::string& tag = "") {
         float x, y; const bool in = project(p + V(0, 3, 0), x, y); const vec3 d = p - G.me(); const float far_ = len(d); if (far_ < 6) return;
         for (int k = 0; k < 7; k++) { // side by side: the nearest free place, left or right
             const float X = x + 205.f * ((k + 1) / 2) * (k & 1 ? 1 : -1); bool free_ = k == 0 || (X > 120 && X < ui.W - 220);
@@ -183,12 +187,20 @@ struct Scene {
         }
         pins.push_back({ x, y });
         ui.diamond(x, y, 13, hexC(U_INK, .8f)); ui.diamond(x, y, 9, hexC(c)); ui.text(x, y + 18, (dist(far_) + (pay > 0 ? "  $" + std::to_string((int)pay) : "")).c_str(), 2, hexC(U_PAPER), 1);
-        if (fabsf(d.y) > 25) { char b[40]; snprintf(b, sizeof b, d.y > 0 ? "%d FLOORS UP" : "%d FLOORS DOWN", (int)(fabsf(d.y) / 4)); ui.text(x, y + 41, b, 2, hexC(c), 1); }
+        if (!tag.empty()) ui.text(x, y + 41, tag.c_str(), 2, hexC(c), 1); else if (fabsf(d.y) > 25) { char b[40]; snprintf(b, sizeof b, d.y > 0 ? "%d FLOORS UP" : "%d FLOORS DOWN", (int)(fabsf(d.y) / 4)); ui.text(x, y + 41, b, 2, hexC(c), 1); }
         if (in && !name.empty() && fabsf(x - ui.W / 2) < 150 && fabsf(y - 540) < 150) ui.text(x, y - 40, name.c_str(), 2, hexC(U_PAPER), 1);
+    }
+    void ways(vec3 p) { // which lift to take
+        if (G.mode == FLY || G.inLift >= 0) return; Game::Way w; bool any = false;
+        if (G.have) { any = G.way(G.job.b, p, w); if (!any && fabsf(p.y - G.spotAt(G.job.b).y) < 4) return; }
+        else for (const Job& j : G.offer) if (!any && len(flat(G.spotAt(j.a) - p)) < 200) any = G.way(j.a, p, w);
+        if (!any && p.y < 60) { float bd = G.found() ? 250.f : 1e9f; for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (l.stop[0] > 3 || G.seen[l.bld]) continue; const vec3 q = V(l.x, l.stop[0], l.z + l.dir * 3.4f); const float d = len(q - p); if (d < bd) bd = d, any = true, w = { q, (int)i, 0, (int)l.stop.size() - 1, (int)(l.stop.back() / 4) }; } }
+        if (any) pin(w.p, U_BLUE, "", 0, (w.lift < 0 ? "ELEVATOR TO FLOOR " : "LIFT TO FLOOR ") + std::to_string(w.floor));
     }
     void hud() {
         const vec3 p = G.me(); const float W = ui.W; pins.clear();
         if (!G.have) for (const Job& j : G.offer) pin(G.spotAt(j.a), U_AMBER, j.what + " TO " + j.to, j.pay); else pin(G.spotAt(G.job.b), U_TEAL, G.job.to);
+        ways(p);
         // compass
         for (int k = 0; k < 24; k++) { const float a = wrapAngle(k * PI / 12 - ey); if (fabsf(a) > .8f) continue; const float x = W / 2 + a * 420; static const char* const N[4] = { "N", "E", "S", "W" }; if (k % 6 == 0) ui.text(x, 26, N[k / 6], 3, hexC(U_PAPER), 1); else ui.rect(x - 1.5f, 34, 3, k % 3 ? 9.f : 16.f, hexC(U_PAPER, .65f)); }
         ui.tri(W / 2 - 7, 62, W / 2 + 7, 62, W / 2, 53, hexC(U_AMBER));
@@ -219,6 +231,7 @@ struct Scene {
         std::vector<const Bld*> named[2]; for (size_t i = 1; i < C.bld.size(); i++) { const Bld& b = C.bld[i]; if (b.size >= 2 && b.size <= 4) named[b.cx > HWY_X].push_back(&b); }
         for (int e = 0; e < 2; e++) { std::vector<const Bld*>& l = named[e]; std::sort(l.begin(), l.end(), [](const Bld* a, const Bld* b) { return a->cz < b->cz; }); float last = 30; const float x = e ? ox + (AIR_X + AIR_W) * s + 40 : ox - 40; const int m = (int)l.size(); for (int i = 0; i < m; i++) { const Bld& b = *l[i]; const float yy = tmin(tmax(Y(b.cz), last + 26), 1050 - 26.f * (m - 1 - i)); last = yy; ui.text(x, yy - 9, (b.name + (b.size == 4 ? "" : "  " + std::to_string(b.floors))).c_str(), 2, hexC(b.size == 3 ? U_AMBER : U_PAPER), e ? 0 : 2); ui.line(e ? x - 8 : x + 8, yy, X(b.cx), Y(b.cz), 1.5f, hexC(U_PAPER, .25f)); } }
         static const float ZN[4][2] = { { I0 * .5f, 1.2f }, { I0 + DGX + I0 * .5f, 1.2f }, { I0 + DGX * .5f, 1.2f }, { I0 + DGX * .5f, GZ - 1.2f } }; for (int k = 0; k < 4; k++) ui.text(X(ZN[k][0] * CELL), Y(ZN[k][1] * CELL) - 9, Game::zoneName(k + 1), 2, hexC(U_PAPER, .9f), 1); ui.text(X(AIR_X + AIR_W / 2), Y(AIR_Z0) - 26, "AIRPORT", 2, hexC(U_PAPER, .9f), 1);
+        for (const Lift& l : C.lift) if (l.stop[0] < 3) ui.diamond(X(l.x), Y(l.z), 7, hexC(U_INK)), ui.diamond(X(l.x), Y(l.z), 5, hexC(U_BLUE)); ui.text(X(0), 1046, "BLUE: GLASS LIFTS. OTHER BUILDINGS HAVE AN ELEVATOR AT THE BLUE RING", 2, hexC(U_BLUE));
         auto dot_ = [&](vec3 p, u32 c) { ui.diamond(X(p.x), Y(p.z), 11, hexC(U_INK)); ui.diamond(X(p.x), Y(p.z), 8, hexC(c)); }; if (!G.have) for (const Job& j : G.offer) dot_(G.spotAt(j.a), U_AMBER); else dot_(G.spotAt(G.job.b), U_TEAL);
         const vec3 p = G.me(); const float a = G.mode == FOOT ? G.yaw : G.veh[G.cur].yaw, x = X(p.x), y = Y(p.z); auto P = [&](float q, float r, float& u, float& v) { u = x + sinf(a + q) * r; v = y - cosf(a + q) * r; }; float A[6]; P(0, 16, A[0], A[1]); P(2.5f, 13, A[2], A[3]); P(-2.5f, 13, A[4], A[5]); ui.tri(A[0], A[1], A[2], A[3], A[4], A[5], hexC(0xffffff)); ui.text(W / 2, 14, G.street(p).c_str(), 3, hexC(U_AMBER), 1);
     }
@@ -246,7 +259,7 @@ struct Scene {
         const float W = ui.W; if (page != PG_TITLE) ui.rect(0, 0, W, 1080, hexC(U_INK, .62f)); else { const size_t n = ui.v->size(); ui.rect(0, 0, 1100, 1080, hexC(U_INK, .66f)); for (size_t i = n; i < ui.v->size(); i++) if ((*ui.v)[i].x > 1) (*ui.v)[i].a = 0; }
         const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "UPGRADES", "CONTROLS", "" }; ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
         if (page == PG_TITLE) ui.textf(104, 400, 3, hexC(U_AMBER), 0, G.done ? "%d DELIVERIES   $%d   HIGHEST FLOOR %d" : "3604 BLOCKS AND 1310 FLOORS", G.done, G.money, (int)(G.highest / 4) + 1); if (page == PG_SHOP) ui.textf(104, 340, 4, hexC(U_AMBER), 0, "$%d", G.money); if (page == PG_PAUSE) ui.textf(104, 370, 3, hexC(U_AMBER), 0, "$%d   %d DELIVERIES   ROOFS CLIMBED %d OF %d", G.money, G.done, G.found(), G.roofs());
-        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK, TURN THE HELICOPTER" }, { "SHIFT", "RUN, FLY FASTER" }, { "SPACE", "JUMP, HANDBRAKE, CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE" }, { "CTRL", "DESCEND" }, { "E", "GET IN OR OUT, LIFT UP" }, { "Q", "LIFT DOWN" }, { "C", "HAVE YOUR CAR BROUGHT, ONCE YOU OWN ONE" }, { "H", "HAVE YOUR HELICOPTER BROUGHT, LIKEWISE" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 230; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 47; }
+        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK, TURN THE HELICOPTER" }, { "SHIFT", "RUN, FLY FASTER" }, { "SPACE", "JUMP, HANDBRAKE, CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE" }, { "CTRL", "DESCEND" }, { "E", "GET IN OR OUT, LIFT UP, ELEVATOR AT A BLUE RING" }, { "Q", "LIFT DOWN" }, { "C", "HAVE YOUR CAR BROUGHT, ONCE YOU OWN ONE" }, { "H", "HAVE YOUR HELICOPTER BROUGHT, LIKEWISE" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 230; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 47; }
         const std::vector<Item> m = items(); for (int i = 0; i < (int)m.size(); i++) { const bool on = i == sel; const float y = rowY(i); if (on) ui.rect(100, y - 13, 6, 54, hexC(U_AMBER)); ui.text(124, y, m[i].name.c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); if (!m[i].value.empty()) ui.text(620, y, ((on && page == PG_SET ? "< " : "") + m[i].value + (on && page == PG_SET ? " >" : "")).c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); }
     }
 

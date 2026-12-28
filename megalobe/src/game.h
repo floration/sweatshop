@@ -69,14 +69,68 @@ struct Game {
     bool blocked(vec3 p, float R = .28f, float H = 1.75f) const { for (float y = .06f; y < H; y += .24f) for (int k = 0; k < 5; k++) if (solid(p + V(k == 4 ? 0 : k & 1 ? R : -R, y, k == 4 ? 0 : k & 2 ? R : -R))) return true; return false; }
     bool footing(vec3 p, int* w, float R = .26f) const { for (int k = 0; k < 5; k++) if (solid(p + V(k == 4 ? 0 : k & 1 ? R : -R, -.04f, k == 4 ? 0 : k & 2 ? R : -R), w)) return true; return false; }
 
+    // ---- ways up. The towers have glass lifts; whatever else has three floors or more has an elevator inside, from a blue ring at its wall to the roof
+    struct Hoist { int state = 0; vec3 g = { 0, 0, 0 }, r = { 0, 0, 0 }; }; // state 0: not looked at yet, 1: there is one, 2: none. r: without the sway
+    std::vector<Hoist> hoists; std::vector<u8> glass;
+    const Hoist& hoist(int b) {
+        Hoist& h = hoists[b]; if (h.state) return h;
+        h.state = 2; const Bld& q = C.bld[b]; if (!b || glass[b] || q.size == 7 || q.floors < 3) return h;
+        const vec3 o = C.off(b, q.H); bool top = false, low = false;
+        for (float d = 0; d < tmax(q.hx, q.hz) && !top; d += 2) for (int k = 0; k < 12 && !top; k++) { // as near to the middle of the roof as there is room
+            const vec3 p = V(q.cx + cosf(k * .5236f) * d, q.H + .25f, q.cz + sinf(k * .5236f) * d); if (fabsf(p.x - q.cx) > q.hx - 2 || fabsf(p.z - q.cz) > q.hz - 2) continue;
+            const float y = C.floorAt(p.x + o.x, p.z + o.z, q.H + 1.4f, 2); if (fabsf(y - p.y) > .3f || blocked(V(p.x + o.x, y + .05f, p.z + o.z), .8f, 2.6f)) continue;
+            bool shut = false; for (float R = .25f; R < .8f && !shut; R += .25f) shut = blocked(V(p.x + o.x, y + .05f, p.z + o.z), R, 2.6f);
+            if (shut) continue;
+            h.r = V(p.x, y, p.z); top = true;
+        }
+        for (int pass = 0; pass < 2 && !low; pass++) for (int s = 0; s < 5 && !low; s++) for (int k = 0; k < 4 && !low; k++) { // at the middle of a wall, on a street if it has one
+            const float a = (s & 1 ? 1 : -1) * (float)((s + 1) / 2) * 4; if (fabsf(a) > (k < 2 ? q.hz : q.hx) - 1) continue;
+            const vec3 p = k < 2 ? V(q.cx + (k ? 1 : -1) * (q.hx + 1.6f), .25f, q.cz + a) : V(q.cx + a, .25f, q.cz + (k & 1 ? 1 : -1) * (q.hz + 1.6f));
+            const float u = fmodf(k < 2 ? p.x : p.z, CELL); if (!pass && u > 10 && u < CELL - 10) continue;
+            const float y = C.floorAt(p.x, p.z, 1.4f, 2); if (fabsf(y - .25f) > .3f || blocked(V(p.x, y + .05f, p.z), .5f, 2)) continue;
+            h.g = V(p.x, y, p.z); low = true;
+        }
+        if (top && low) h.state = 1; return h;
+    }
+    bool reach(const Spot& s) { // without a helicopter
+        if (s.kind < 2) return true; if (!s.bld || glass[s.bld]) return false; const Hoist& h = hoist(s.bld); return h.state == 1 && fabsf(h.r.y - s.p.y) < 1;
+    }
+    struct Way { vec3 p; int lift, from, to, floor; }; // lift -1: an elevator
+    bool way(const Spot& s, vec3 at, Way& w) const { // where to go first to get up there
+        const vec3 q = spotAt(s); if (!s.kind || !s.bld || fabsf(at.y - q.y) < 4) return false;
+        int b = s.bld; float level = q.y; vec3 near_ = q;
+        if (!glass[b] && C.bld[b].size != 7) { const Hoist& h = hoists[b]; if (h.state != 1 || fabsf(h.r.y - s.p.y) > 1) return false; w = { h.g, -1, 0, 1, C.bld[b].floors }; return true; }
+        for (int n = 0; n < 8; n++) {
+            int best = -1, k_ = 0; float bd = 1e9f;
+            for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (glass[b] && l.bld != b) continue; for (size_t k = 1; k < l.stop.size(); k++) if (fabsf(l.stop[k] - level) < 3) { const float d = len(flat(V(l.x, 0, l.z) - near_)); if (d < bd) bd = d, best = (int)i, k_ = (int)k; } }
+            if (best < 0) return false; const Lift& l = C.lift[best]; int m = 0; for (int k = 1; k < k_; k++) if (fabsf(l.stop[k] - at.y) < 3 && len(flat(at - V(l.x, 0, l.z))) < 250) m = k;
+            w = { V(l.x, l.stop[m], l.z + (m ? 0 : l.dir * 3.4f)) + C.off(l.bld, l.stop[m]), best, m, k_, (int)(l.stop[k_] / 4) };
+            if (m || l.stop[0] < 3 || (fabsf(l.stop[0] - at.y) < 3 && len(flat(at - w.p)) < 250)) return true;
+            level = l.stop[0]; near_ = V(l.x, 0, l.z); b = l.bld;
+        }
+        return false;
+    }
+    int ring = 0; bool ringUp = false; // the elevator one stands at
+    bool elevator(const Input& in) {
+        ring = 0; if (!ground || inLift >= 0) return false;
+        if (pos.y < 2) { float nd = 2; for (size_t i = 1; i < C.bld.size(); i++) { const Bld& q = C.bld[i]; if (fabsf(pos.x - q.cx) > q.hx + 4 || fabsf(pos.z - q.cz) > q.hz + 4) continue; const Hoist& h = hoist((int)i); if (h.state == 1 && len(h.g - pos) < nd) nd = len(h.g - pos), ring = (int)i, ringUp = true; } }
+        else if (who > 0 && who < (int)hoists.size()) { const Hoist& h = hoist(who); if (h.state == 1 && len(h.r + C.off(who, h.r.y) - pos) < 2) ring = who, ringUp = false; }
+        if (!ring) return false; const vec3 at = ringUp ? hoists[ring].g : hoists[ring].r + C.off(ring, hoists[ring].r.y); for (const Veh& v : veh) if (v.mesh >= 0 && len(v.pos - pos) < tmax(3.4f, len(at - pos))) { ring = 0; return false; } // what one came with goes first
+        hint = ringUp ? "E ELEVATOR TO THE ROOF, FLOOR " + std::to_string(C.bld[ring].floors) : "E ELEVATOR DOWN"; if (!in.use) return true;
+        const Hoist& h = hoists[ring]; pos = (ringUp ? h.r + C.off(ring, h.r.y) : h.g) + V(0, .01f, 0); vel = V(0, 0, 0); ground = true; attach(pos, ringUp ? ring : 0, who, lean); blink = 1; ev.push_back(E_DING); return true;
+    }
+
     // ---- beginning
     void begin() {
+        hoists.assign(C.bld.size(), Hoist()); glass.assign(C.bld.size(), 0); for (const Lift& l : C.lift) glass[l.bld] = 1;
         C.tick(t, 1); T.start(C, 5200); veh.clear(); cur = -1; mode = FOOT; have = carry = chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, wind * swayK);
         const float z = (C.strad0 + 7) * CELL; pos = V((HC + 1) * CELL + 8.5f, .25f, z + 40); // a few blocks south of the one that stands over the road
         yaw = -.35f; pitch = .32f; who = 0; lean = V(0, 0, 0); flew = false; zone = -1;
         if (blocked(pos)) unstick();
         if (seen.size() != C.bld.size()) seen.assign(C.bld.size(), 0);
         crown.assign(C.bld.size(), 0); for (const Spot& s : C.spot) if (s.bld && s.kind == 1) crown[s.bld] = tmax(crown[s.bld], s.p.y); // as high as a lift goes
+        for (size_t i = 1; i < C.bld.size(); i++) { const int z_ = C.bld[i].size; if (!glass[i] && ((z_ >= 1 && z_ <= 3) || z_ == 5) && hoist((int)i).state == 1) crown[i] = hoists[i].r.y; }
+        if (!done && !found()) say("BLUE RINGS ARE THE WAY UP", 8);
         stand.clear(); for (const Pad& p : C.pad) for (const Spot& s : C.spot) if (s.kind == 1 && s.bld == p.bld && fabsf(s.p.y - p.p.y) < 1) { Stand h = { p.p, p.bld, -1e9 }; stand.push_back(h); break; }
         for (const City::Strip& s : C.sky2) for (float q : { s.z0 + 90, (s.z0 + s.z1) / 2 + 130, s.z1 - 70 }) { Stand h = { V(s.x + 30, C.skyY, q), 0, -1e9 }; stand.push_back(h); }
         for (int k = 0; k < 3; k++) { Stand h = { V(AIR_X + 330 + 26 * k, .25f, JX * CELL + 560), 0, -1e9 }; stand.push_back(h); }
@@ -97,6 +151,7 @@ struct Game {
             if (k == 0 && (j.a.kind || j.b.kind)) continue;
             if (k == 1 && (j.a.kind || j.b.kind != 1)) { if (n < 330) continue; }
             if (k == 2 && !j.b.kind) continue;
+            if (!owns[1] && (!reach(j.a) || !reach(j.b))) continue; // nothing one could not get to
             if (j.a.kind == 0 && blocked(j.a.p + V(0, .05f, 0))) continue;
             if (j.b.kind == 0 && blocked(j.b.p + V(0, .05f, 0))) continue;
             const float up_ = fabsf(j.b.p.y - j.a.p.y); j.pay = floorf(18 + dd * .035f + up_ * .055f + (j.a.kind ? 25 : 0)); j.par = 50 + dd / 9 + up_ / 14 + (j.a.kind ? 60 : 0) + (j.b.kind ? 40 : 0);
@@ -235,6 +290,7 @@ struct Game {
         hint.clear(); int stop = 0;
         if (mode != FOOT) { Veh& v = veh[cur]; if (in.use && (v.heli() ? v.down : len(v.vel) < 6)) { leave(); return; } if (v.heli() && v.down) hint = "E GET OUT   SPACE TAKE OFF"; return; }
         if (inLift >= 0) { const Lift& l = C.lift[inLift]; if (atStop(l) >= 0) { char b[96]; if (l.to + 1 < (int)l.stop.size()) snprintf(b, sizeof b, l.to ? "E UP TO FLOOR %d   Q DOWN" : "E UP TO FLOOR %d", (int)(l.stop[l.to + 1] / 4)); else snprintf(b, sizeof b, l.to > 1 ? "E ALL THE WAY DOWN   Q ONE STOP DOWN" : "E GO DOWN"); hint = b; } else hint = "FLOOR " + std::to_string((int)(C.lift[inLift].y / 4)); return; }
+        if (elevator(in)) return;
         float best = 4.6f; int kind = 0, at = -1, bi = 0, bj = 0; // the nearest thing with an engine
         for (size_t i = 0; i < veh.size(); i++) if (veh[i].mesh >= 0) { float d = len(veh[i].pos - pos); if (d < best) best = d, kind = 1, at = (int)i; }
         const int ci = ifloor(pos.x / CELL), cj = ifloor(pos.z / CELL); for (int b = cj; b <= cj + 1; b++) for (int a = ci; a <= ci + 1; a++) if (a >= 0 && b >= 0 && a < GX && b < GZ) for (size_t i = 0; i < T.parked[b][a].size(); i++) { auto& p = T.parked[b][a][i]; if (p.mesh < 0) continue; float d = len(p.pos - pos); if (d < best - .3f) best = d, kind = 2, at = (int)i, bi = a, bj = b; }
@@ -257,7 +313,7 @@ struct Game {
         say("NO ROOM TO GET OUT", 2);
     }
     void call(bool heli) {
-        if (!owns[heli]) { say(heli ? "YOU HAVE NO HELICOPTER. SOME WAIT ON ROOFS WITH A LIFT" : "YOU HAVE NO CAR. YET", 3); ev.push_back(E_NOPE); return; }
+        if (!owns[heli]) { say(heli ? "YOU HAVE NO HELICOPTER. SOME WAIT ON TOWERS WITH A GLASS LIFT" : "YOU HAVE NO CAR. YET", 3); ev.push_back(E_NOPE); return; }
         if (mode != FOOT || !ground || inLift >= 0) { say("STAND SOMEWHERE FIRST", 2); return; }
         for (float d = heli ? 9.f : 5.f; d < 40; d += 2) for (int k = 0; k < 12; k++) {
             const float a = yaw + (k & 1 ? 1 : -1) * (k + 1) / 2 * .5236f; vec3 p = pos + dirFrom(a, 0) * d; int w = 0; const float y = C.floorAt(p.x, p.z, pos.y + 1, 1.8f, &w); if (y < -1e8f || (!heli && w)) continue; p.y = y; Veh v; v.mesh = heli ? M_HELI : M_SPORT; v.tint = heli ? 0xe8b030 : 0xc8301c; v.pos = p; v.yaw = yaw; attach(p, w, v.who, v.lean);
@@ -281,7 +337,7 @@ struct Game {
         if (mode != FOOT || !ground) return; if (p.y < 4) flew = false; if (flew) return;
         int b = who; if (!b && z == 6) for (size_t i = 1; i < C.bld.size() && !b; i++) if (C.bld[i].size == 7 && C.bld[i].floors == 300) b = (int)i;
         if (!b || b >= (int)crown.size() || seen[b] || crown[b] <= 0 || p.y < crown[b] - 2) return;
-        seen[b] = 1; const int m = (int)(15 + crown[b] * .08f); money += m; ev.push_back(E_CASH); std::string n = C.bld[b].name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32; say("TOP OF " + n + ", FIRST TIME: $" + std::to_string(m), 6);
+        seen[b] = 1; const int m = (int)(15 + crown[b] * (glass[b] || C.bld[b].size == 7 ? .08f : .03f)); money += m; ev.push_back(E_CASH); std::string n = C.bld[b].name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32; say("TOP OF " + n + ", FIRST TIME: $" + std::to_string(m), 6);
     }
     void tick(float dt, const Input& in) {
         t += dt; weather(dt); C.tick(t, wind * swayK); lifts(dt, in); use(in); if (in.view) first = !first; if (in.callCar) call(false); if (in.callHeli) call(true); if (in.drop && have) { have = carry = false; say("JOB DROPPED", 2); offers(); }

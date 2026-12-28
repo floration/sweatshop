@@ -4,7 +4,7 @@
 
 struct Col { float r, g, b, a; };
 static inline Col hexC(u32 h, float a = 1) { Col c = { (h >> 16 & 255) / 255.f, (h >> 8 & 255) / 255.f, (h & 255) / 255.f, a }; return c; }
-static const u32 U_PAPER = 0xf4efe2, U_AMBER = 0xffb23e, U_TEAL = 0x5fe0cc, U_INK = 0x0d1116, U_RED = 0xff5a3c;
+static const u32 U_PAPER = 0xf4efe2, U_AMBER = 0xffb23e, U_TEAL = 0x5fe0cc, U_BLUE = 0x6cb8ff, U_INK = 0x0d1116, U_RED = 0xff5a3c;
 
 struct Ui {
     std::vector<UiV>* v = 0;
