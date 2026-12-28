@@ -1,0 +1,149 @@
+// and nothing remained - an open world shooter in murk's rain (../multiplayer64): looping zones, tunnels between them, guarded buildings.
+// Win32 + Vulkan + waveOut. No third-party code beyond the Khronos header that declares the Vulkan API.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <mmsystem.h>
+#include <algorithm>
+#include <string>
+#include "game.h"
+#include "ui.h"
+
+static FILE* g_log; static HWND g_wnd; static bool g_hidden;
+void logf_(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
+void fatal(const char* fmt, ...) { char b[2048]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_hidden) MessageBoxA(g_wnd, b, "and nothing remained", MB_ICONERROR | MB_OK); ExitProcess(1); }
+
+// ------------------------------------------------------------------ settings
+static struct { float sens; int volume, fullscreen, vsync; } cfg = { 1, 80, 1, 1 }; static char g_cfg[MAX_PATH];
+static void loadCfg() { FILE* f = fopen(g_cfg, "r"); if (!f) return; char k[64]; float v; while (fscanf(f, "%63s %f", k, &v) == 2) { if (!strcmp(k, "sens")) cfg.sens = clampf(v, .05f, 10); if (!strcmp(k, "volume")) cfg.volume = (int)clampf(v, 0, 100); if (!strcmp(k, "fullscreen")) cfg.fullscreen = v != 0; if (!strcmp(k, "vsync")) cfg.vsync = v != 0; } fclose(f); }
+static void saveCfg() { if (g_hidden) return; FILE* f = fopen(g_cfg, "w"); if (!f) return; fprintf(f, "sens %.2f\nvolume %d\nfullscreen %d\nvsync %d\n", cfg.sens, cfg.volume, cfg.fullscreen, cfg.vsync); fclose(f); }
+
+// ------------------------------------------------------------------ input
+static bool g_key[256], g_hit[256], g_focus = true, g_captured, g_quit, g_resized; static float g_mx, g_my; static int g_wheel; static POINT g_cursor;
+static void holdCapture() {   // hidden cursor: nailed to the middle of the window, again every frame, because Windows forgets
+    RECT rc, now, on; GetClientRect(g_wnd, &rc); POINT a = { rc.left, rc.top }, b = { rc.right, rc.bottom }; ClientToScreen(g_wnd, &a); ClientToScreen(g_wnd, &b); if (b.x <= a.x || b.y <= a.y) return;
+    const RECT r = { a.x, a.y, b.x, b.y }, desk = { GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+    if (!IntersectRect(&on, &r, &desk)) return; const LONG x = (on.left + on.right) / 2, y = (on.top + on.bottom) / 2; const RECT want = { x, y, x + 2, y + 2 }; if (!GetClipCursor(&now) || !EqualRect(&now, &want)) ClipCursor(&want); POINT p; if (GetCursorPos(&p) && (labs(p.x - x) > 4 || labs(p.y - y) > 4)) SetCursorPos(x, y); }
+static void capture(bool on) { if (on != g_captured) { g_captured = on; g_mx = g_my = 0; if (on) { while (ShowCursor(FALSE) >= 0) {} } else { ClipCursor(0); while (ShowCursor(TRUE) < 0) {} } } if (on) holdCapture(); }
+static void checkFocus() { const HWND f = GetForegroundWindow(); if (!f || (f == g_wnd) == g_focus) return; g_focus = f == g_wnd; if (!g_focus) memset(g_key, 0, sizeof g_key); }
+static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    auto down = [&](int k) { if (!g_key[k]) g_hit[k] = true; g_key[k] = true; };
+    switch (m) {
+    case WM_CLOSE: g_quit = true; return 0; case WM_SIZE: g_resized = true; return 0; case WM_KILLFOCUS: g_focus = false; memset(g_key, 0, sizeof g_key); return 0; case WM_ERASEBKGND: return 1;
+    case WM_SYSCOMMAND: if ((wp & 0xfff0) == SC_KEYMENU || (wp & 0xfff0) == SC_SCREENSAVE) return 0; break;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: if (m == WM_SYSKEYDOWN && wp == VK_F4) { g_quit = true; return 0; } if (m == WM_SYSKEYDOWN && wp == VK_RETURN) { if (!(lp & (1 << 30))) g_hit[VK_F11] = true; return 0; } down((int)wp & 255); return 0;
+    case WM_KEYUP: case WM_SYSKEYUP: g_key[wp & 255] = false; return 0;
+    case WM_LBUTTONDOWN: down(VK_LBUTTON); SetCapture(w); return 0; case WM_LBUTTONUP: g_key[VK_LBUTTON] = false; ReleaseCapture(); return 0; case WM_RBUTTONDOWN: down(VK_RBUTTON); return 0; case WM_RBUTTONUP: g_key[VK_RBUTTON] = false; return 0;
+    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA; return 0; case WM_MOUSEMOVE: g_cursor.x = (short)LOWORD(lp); g_cursor.y = (short)HIWORD(lp); return 0;
+    case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && g_captured && g_focus) {
+        if (r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) { static int lx = -1, ly; float sx = GetSystemMetrics(SM_CXSCREEN) / 65535.0f, sy = GetSystemMetrics(SM_CYSCREEN) / 65535.0f; if (lx >= 0) { g_mx += (r.data.mouse.lLastX - lx) * sx; g_my += (r.data.mouse.lLastY - ly) * sy; } lx = r.data.mouse.lLastX; ly = r.data.mouse.lLastY; } else { g_mx += r.data.mouse.lLastX; g_my += r.data.mouse.lLastY; } } break; } }
+    return DefWindowProcA(w, m, wp, lp);
+}
+static void setFullscreen(bool on) {
+    static RECT old = { 80, 80, 80 + 1296, 80 + 759 }; static bool cur = false; if (on && !cur) GetWindowRect(g_wnd, &old); cur = on;
+    if (on) { MONITORINFO mi = { sizeof mi }; GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi); RECT r = mi.rcMonitor; SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_POPUP | WS_VISIBLE); SetWindowPos(g_wnd, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED); }
+    else { SetWindowLongPtrA(g_wnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE); SetWindowPos(g_wnd, HWND_NOTOPMOST, old.left, old.top, old.right - old.left, old.bottom - old.top, SWP_FRAMECHANGED); }
+}
+
+// ------------------------------------------------------------------ drawing the world
+static Renderer R; static Game G; static Audio AU; static FrameDesc F; static bool g_menu = true, g_started; static float g_zoomF; static int g_shotGun = -1, g_shotClip, g_shotFrame;
+static float fogCpu(float d, float k) { return expf(-powf(d / (g_fogD * k), 1.7f)); }
+static Inst inst(const Xf& m, vec3 tint, float texel, float sway) { Inst i = { { m.x.x, m.y.x, m.z.x, m.t.x, m.x.y, m.y.y, m.z.y, m.t.y, m.x.z, m.y.z, m.z.z, m.t.z }, { tint.x, tint.y, tint.z, 0 }, { 0, 0, texel, sway } }; return i; }
+static void quad(std::vector<FxV>& o, vec3 a, vec3 b, vec3 c, vec3 d, float shape, vec3 col, float al) { FxV q[4] = { {a,-1,-1,shape,col.x,col.y,col.z,al},{b,1,-1,shape,col.x,col.y,col.z,al},{c,1,1,shape,col.x,col.y,col.z,al},{d,-1,1,shape,col.x,col.y,col.z,al} }; for (int i : { 0,1,2,0,2,3 }) o.push_back(q[i]); }
+static void disc(vec3 rel, float r, vec3 col, float al) { const ViewDesc& v = F.view[0]; vec3 x = v.r * r, y = v.u * r; quad(F.fx[0], rel - x - y, rel + x - y, rel + x + y, rel - x + y, 0, col, al); }
+static void streak(vec3 a, vec3 b, float wa, float wb, vec3 ca, vec3 cb) { vec3 s = norm(cross(b - a, (a + b) * .5f)); FxV q[4] = { {a - s * wa,-1,0,1,ca.x,ca.y,ca.z,0},{a + s * wa,1,0,1,ca.x,ca.y,ca.z,0},{b + s * wb,1,0,1,cb.x,cb.y,cb.z,0},{b - s * wb,-1,0,1,cb.x,cb.y,cb.z,0} }; for (int i : { 0,1,2,0,2,3 }) F.fx[0].push_back(q[i]); }
+static bool visible(vec3 rel, float rad) { const ViewDesc& v = F.view[0]; float z = dot(rel, v.f); if (z < -rad) return false; float x = fabsf(dot(rel, v.r)), y = fabsf(dot(rel, v.u)); return x - rad * sqrtf(1 + v.tx * v.tx) < z * v.tx + .01f && y - rad * sqrtf(1 + v.ty * v.ty) < z * v.ty + .01f; }
+
+static void drawFoe(const Foe& f, const vec3 cam) {   // the picture taken from the side you see him from, turned to face you
+    const ViewDesc& v = F.view[0]; int k = Game::poseOf(f, G.time); const SolPose& P = SOL_POSE[k]; vec3 feet = delta(f.pos, cam), mid = feet + turn(P.mid, f.yaw); float L = len(mid); if (L > 190 || L < .2f || !visible(mid, P.cover * .6f)) return;
+    vec3 d = mid * (-1 / L); float el = pitchOf(d) * 180 / PI, az = wrapAngle(yawOf(d) - f.yaw); int j = ((int)floorf(az / (2 * PI) * SOL_AROUND + .5f) + SOL_AROUND) % SOL_AROUND, e = el < 12.5f ? 0 : el < 37.5f ? 1 : 2; if (el < 0 || el > 62) { float y = el < 0 ? 0.0f : .88f; vec3 h = norm(V(d.x, 0, d.z)); d = h * sqrtf(1 - y * y) + V(0, y, 0); }
+    vec3 x = norm(cross(V(0, 1, 0), d)) * (P.cover * .5f), y = norm(cross(d, x)) * (P.cover * .5f); float bias = tmin(L * .4f, f.stance > 1.4f || f.dead ? 1.0f : .4f), s = 1 - bias / L; float pic = (float)(k * SOL_VIEWS + e * SOL_AROUND + j);   // pulled a little toward the eye, so the ground in front of him doesn't cut his boots off
+    FxV q[4] = { { (mid - x - y) * s, 0, 1, pic, 1, 1, 1, 0 }, { (mid + x - y) * s, 1, 1, pic, 1, 1, 1, 0 }, { (mid + x + y) * s, 1, 0, pic, 1, 1, 1, 0 }, { (mid - x + y) * s, 0, 0, pic, 1, 1, 1, 0 } }; for (int i : { 0,1,2,0,2,3 }) F.bill[0].push_back(q[i]);
+    if (P.lit && !f.dead) { vec3 ey = feet + turn(P.eye, f.yaw); float dd = len(ey), face = clampf((-dot(turn(P.look, f.yaw), ey) / dd - .1f) * 1.6f, 0, 1), px = dd * v.ty / (R.H * .5f), g = face * fogCpu(dd, FOG_EYES); if (g > .01f) { vec3 at = ey * (1 - tmin(.7f, dd * .5f) / dd); disc(at, tmax(.10f, px * 1.5f), V(1, .10f, .06f) * (g * .55f), 0); if (px > .035f) disc(at, px * .8f, V(1, .10f, .06f) * g, g); } } }   // the lamps in his mask burn through the fog a little further than he does
+
+static void drawWorld() {
+    Area& a = G.A(); const World& w = a.w; You& me = G.me; bool dark = a.dark(); g_fogD = dark ? 90.0f : 75.0f; F.map = dark ? 9 : 0; F.sky = dark ? 0 : tmin(1.0f, G.sky * G.sky * (.6f + .4f * sinf(G.time * 47))); F.time = G.time; F.palette = 0; F.jitter = 1; F.fogStart = 0; F.storm = 0; float post[8] = { 0, 0, 0, 1, 1, 0, 16, 0 }; memcpy(F.post, post, sizeof post); F.death = dark ? 0 : .5f;
+    ViewDesc& v = F.view[0]; vec3 cam = G.eye(); cam.y += -fabsf(cosf(me.bobT)) * .035f * me.bobA + .03f * me.bobA; float zoom = lerpf(1, .22f, g_zoomF); v.ty = tanf(60 * PI / 360) * zoom; v.tx = v.ty * R.W / R.H; v.cam = cam; v.f = dirFrom(me.yaw, me.pitch); v.r = V(cosf(me.yaw), 0, sinf(me.yaw)); v.u = cross(v.r, v.f); if (me.dead) { float q = tmin(1.0f, me.deadT * 1.6f) * .5f; v.r = rotAxis(v.r, v.f, q); v.u = rotAxis(v.u, v.f, q); } v.zn = .06f; v.zf = 420; v.thermal = false; F.view[1] = v;
+    float far_ = dark ? 90.0f : 190.0f;
+    for (const Prop& p : w.props) { vec3 rel = delta(p.pos, cam); if (dot(rel, rel) > (far_ + p.bound) * (far_ + p.bound) || !visible(rel + V(0, p.bound * .4f, 0), p.bound * 1.3f)) continue; Xf m = xfLook(p.pos, p.yaw, 0); if (p.tilt != 0) { m.y = rotAxis(m.y, m.x, p.tilt); m.z = rotAxis(m.z, m.x, p.tilt); }
+        if (p.mesh == M_BLOCK) { m.x = m.x * p.half.x; m.y = m.y * (p.half.y * 2); m.z = m.z * p.half.z; F.inst[0][M_BLOCK].push_back(inst(m, V(1, 1, 1), 8, -1)); continue; }
+        m.x = m.x * p.scale; m.y = m.y * p.scale; m.z = m.z * p.scale; bool reeds = p.mesh == M_REEDS0 || p.mesh == M_REEDS1; F.inst[0][p.mesh].push_back(inst(m, V(1, 1, 1), p.mesh == M_WALL || p.mesh == M_TRUCK ? 9.0f : 7.0f, reeds ? 1.0f : p.mesh == M_CRATE && dark ? -2.0f : 0)); }
+    for (const Wire& q : w.wires) { vec3 rel = delta(q.a, cam); if (dot(rel, rel) > far_ * far_ || !visible(rel, 4)) continue; vec3 d = delta(q.b, q.a); Xf m = { norm(cross(V(0, 1, 0), d)), V(0, 1, 0), -d, q.a }; F.inst[0][M_WIRE].push_back(inst(m, V(1, 1, 1), 30, 0)); }
+    for (const Deco& q : a.deco) { vec3 rel = delta(q.pos, cam); if (dot(rel, rel) > far_ * far_ || !visible(rel, 3)) continue; Xf m = { V(q.half.x, 0, 0), V(0, q.half.y * 2, 0), V(0, 0, q.half.z), q.pos }; F.inst[0][M_BLOCK].push_back(inst(m, q.tint * (dark ? 1.25f : 1.0f), 14, 0)); }
+    static const int PART[W_N][2] = { { M_KNIFE, -1 }, { M_PISTOL, M_PSLIDE }, { M_REVOLVER, M_RCYL }, { M_SMG, M_SMAG }, { M_RIFLE, M_BOLT }, { M_LAUNCHER, -1 }, { M_RPG, -1 }, { M_RAIL, -1 } };
+    for (const Item& it : a.items) { if (it.taken) continue; vec3 rel = delta(it.pos, cam); float d = len(rel); if (d > 70 || !visible(rel, 1.2f)) continue; if (d > 1) disc((rel + V(0, .12f, 0)) * (1 - .5f / d), .40f, (it.kind == IT_MEDKIT ? V(.5f, .06f, .05f) : V(.42f, .32f, .12f)) * (fogCpu(d, 1) * (.30f + .08f * sinf(G.time * 3))), 0);
+        if (it.kind == IT_MEDKIT) { Xf m = { V(.17f, 0, 0), V(0, .20f, 0), V(0, 0, .12f), it.pos }; F.inst[0][M_BLOCK].push_back(inst(m, V(.62f, .60f, .55f), 40, 0)); m.t.y += .06f; m.x = V(.05f, 0, 0); m.y = V(0, .08f, 0); m.z = V(0, 0, .124f); F.inst[0][M_BLOCK].push_back(inst(m, V(.60f, .05f, .04f), 40, 0)); m.x = V(.09f, 0, 0); m.y = V(0, .03f, 0); m.t.y += .025f; F.inst[0][M_BLOCK].push_back(inst(m, V(.60f, .05f, .04f), 40, 0)); m.t.y = it.pos.y + .19f; m.x = V(.06f, 0, 0); m.y = V(0, .035f, 0); m.z = V(0, 0, .02f); F.inst[0][M_BLOCK].push_back(inst(m, V(.10f, .10f, .10f), 40, 0)); continue; }
+        Xf m; vec3 fw = dirFrom(it.yaw, 0); m.z = -fw; m.x = V(0, 1, 0); m.y = cross(m.z, m.x); m.t = it.pos + V(0, .05f, 0); for (int k = 0; k < 2; k++) if (PART[it.kind][k] >= 0) { Xf q = m; if (PART[it.kind][k] == M_BOLT) q.t = mul(m, V(0, .036f, .058f)); if (PART[it.kind][k] == M_RCYL) q.t = mul(m, V(0, .030f, -.036f)); F.inst[0][PART[it.kind][k]].push_back(inst(q, V(1.5f, 1.5f, 1.5f), 30, 0)); } }   // guns lying on their side
+    for (const Shot& s : G.shots) { Xf m = xfLook(s.pos, yawOf(s.vel), pitchOf(s.vel)); F.inst[0][s.kind ? M_ROCKET : M_GREN].push_back(inst(m, V(1.2f, 1.2f, 1.2f), 30, 0)); vec3 rel = delta(s.pos, cam); if (s.kind) disc(rel - norm(s.vel) * .3f, .35f, V(1.3f, .7f, .25f) * fogCpu(len(rel), 1.3f), 0); }
+    // people: shadows from the lamps inside, sprites everywhere
+    int men = 0; for (const Foe& f : a.foes) { drawFoe(f, cam); if (dark && !f.dead && men < 8) { vec3 rel = delta(f.pos, cam); if (dot(rel, rel) < 22 * 22) { F.men[men][0] = rel.x; F.men[men][1] = rel.y; F.men[men][2] = rel.z; F.men[men][3] = lerpf(1.75f, .45f, clampf(f.stance * .5f, 0, 1)); men++; } } }
+    // lights: whatever just went off, then the nearest lamps
+    for (size_t i = G.flashes.size(); i-- > 0 && F.lights[0].size() < 3;) { const Flash& q = G.flashes[i]; float k = flashK(q.t) * q.size; if (k < .02f) continue; vec3 rel = delta(q.pos, cam); if (len(rel) < 80) F.lights[0].push_back({ rel, dark ? 34.0f : 13.0f + q.size * 6, q.col * (k * (dark ? 1.0f : .8f)) }); if (q.size > 0 && q.t < .05f && len(rel) > 1.2f) { disc(rel, .28f + q.size * .22f, q.col * fogCpu(len(rel), 1.5f), 0); } }
+    std::vector<std::pair<float, int>> near_; for (size_t i = 0; i < a.lamps.size(); i++) near_.push_back({ len(delta(a.lamps[i].pos, cam)), (int)i }); std::sort(near_.begin(), near_.end());
+    for (size_t i = 0; i < near_.size(); i++) { const Lamp& q = a.lamps[near_[i].second]; vec3 rel = delta(q.pos, cam); float d = near_[i].first, k = 1; if (q.flicker) { float n = sinf(G.time * 31 + i) * sinf(G.time * 7.3f) + sinf(G.time * 2.1f); k = n > .9f ? .25f : 1; } if (d < (dark ? 40.0f : 70.0f) && F.lights[0].size() < (dark ? 8u : 6u)) F.lights[0].push_back({ rel, q.radius, q.col * (k * (dark ? 1.3f : .55f)) }); float g = fogCpu(d, dark ? 1.0f : 1.75f) * k;
+        if (dark) { vec3 c = rel + V(0, .23f, 0), x = V(.42f, 0, 0), z = V(0, 0, .10f); quad(F.fx[0], c - x - z, c + x - z, c + x + z, c - x + z, 2, q.col * (1.2f * k), 1); disc(rel + V(0, .15f, 0), .8f, q.col * (.16f * g), 0); }
+        else if (g > .004f) { float px = d * v.ty / (R.H * .5f); disc(rel, tmax(.13f, px * 1.2f), q.col * (1.3f * g), g); disc(rel, tmax(.8f, px * 4), q.col * (.28f * g), 0); } }   // the lamps over the doors: how you find one in the fog
+    for (const Tracer& q : G.tracers) { vec3 r0 = delta(q.a, cam), r1 = r0 + (q.b - q.a); float k = 1 - q.t / q.life; const int N = 6; for (int i = 0; i < N; i++) { vec3 p0 = mix(r0, r1, i / (float)N), p1 = mix(r0, r1, (i + 1) / (float)N); if (dot(p0, v.f) < .1f && dot(p1, v.f) < .1f) continue; float d0 = len(p0), d1 = len(p1), h = v.ty / (R.H * .5f) * .6f; streak(p0, p1, tmax(q.w, d0 * h), tmax(q.w, d1 * h), q.col * (k * fogCpu(d0, 1.3f)), q.col * (k * fogCpu(d1, 1.3f))); } }
+    vec3 amb = V(1, 1, 1); for (const Puff& p : G.puffs) { vec3 rel = delta(p.pos, cam); float d = len(rel), t = p.t / p.life; if (d < .2f) continue; float e = (1 - t) * fogCpu(d, 1.2f), al = p.al * e; disc(rel, lerpf(p.r0, p.r1, t), p.al > 0 ? p.col * al : p.col * e, al); } (void)amb;
+    if (!dark) for (int k = 0; k < 700; k++) {   // rain. Nothing is stored; every drop is a hash of its slot and the clock
+        const float P = 40, Hh = 14; u32 h = hash2(k, 7, 99), h2 = hash2(k, 13, 5); float bx = (h & 0xffff) / 65535.0f * P, bz = (h >> 16) / 65535.0f * P, ph = (h2 & 0xffff) / 65535.0f, x = cam.x + fmodf(fmodf(bx - cam.x, P) + P, P) - P * .5f, z = cam.z + fmodf(fmodf(bz - cam.z, P) + P, P) - P * .5f, y = cam.y + fmodf(fmodf(ph * Hh - G.time * 15 - cam.y, Hh) + Hh, Hh) - Hh * .5f;
+        vec3 r = V(x, y, z) - cam; float d = len(r); if (d < .3f) continue; float px = d * v.ty / (R.H * .5f), e = fogCpu(d, 1.4f); vec3 c = V(.10f, .105f, .115f) * e + V(.4f, .4f, .5f) * (e * F.sky); streak(r, r + V(.06f, -.55f, .02f), tmax(.006f, px * .5f), tmax(.006f, px * .5f), c, c); }
+}
+static void drawGun() {   // gg3d22d baked these on a 480x270 screen; here they stand on the bottom middle of whatever the picture is, pixel for pixel
+    You& me = G.me; int g = me.w, clip = 0, fr = 0; const GunSprite& S = GUN_SPR[g];
+    if (g_shotGun >= 0) { g = g_shotGun; clip = g_shotClip; fr = g_shotFrame; } else if (me.dead || g_zoomF > .4f) return;
+    else if (me.clip == 2 && me.reload > 0) { clip = 2; fr = (int)((1 - me.reload / WPN[g].reload) * S.clip[2].frames); }
+    else if (me.clip == 1) { static const float T4[4] = { .045f, .09f, .15f, .22f }; float t = me.animT; if (g == W_KNIFE) fr = (int)(t / .055f); else { while (fr < 4 && t > T4[fr]) fr++; if (fr == 4 && g == W_RIFLE && me.mag[g]) fr = t < .34f ? 99 : 4 + (int)((t - .34f) / .07f); } if (fr == 99) { fr = 0; clip = 0; } else if (fr < S.clip[1].frames && (g != W_RIFLE || fr < 4 || me.mag[g])) clip = 1; else fr = 0; }
+    const GunSprite& Q = GUN_SPR[g]; const GunAnim& A = Q.clip[clip]; fr = (int)clampf((float)fr, 0, A.frames - 1.0f); u32 at = g_gunAt[g]; for (int k = 0; k < clip; k++) at += Q.clip[k].frames * Q.clip[k].w * Q.clip[k].h; at += fr * A.w * A.h;
+    float ox = 0, oy = 0; if (g_shotGun < 0) { ox = floorf(sinf(me.bobT) * 7 * me.bobA + .5f); oy = floorf((1 - fabsf(cosf(me.bobT))) * 5 * me.bobA + (1 - me.draw) * (1 - me.draw) * 130 + me.low * 3 + clampf(-me.vel.y, -3, 5) * (me.grounded ? 0 : 1) + .5f); }
+    float x0 = (float)(R.W / 2 - 240 + A.x) + ox, y0 = (float)(R.H - 270 + A.y) + oy, x1 = A.x + A.w >= 479 ? tmax((float)R.W, x0 + A.w) : x0 + A.w, y1 = tmax((float)R.H, y0 + A.h); auto P = [&](float x, float y) { FxV q = { V(x / R.W * 2 - 1, y / R.H * 2 - 1, 0), x - x0, y - y0, (float)at, (float)A.w, (float)A.h, clip == 1 && fr == 0 && g != W_KNIFE ? 1.0f : 0.0f, (float)(g + 1) }; return q; };
+    FxV q[4] = { P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1) }; for (int i : { 0,1,2,0,2,3 }) F.gun.push_back(q[i]); }
+
+// ------------------------------------------------------------------ on top of the picture
+static const Col WHITE = { .92f, .92f, .90f, 1 };
+static void drawHud() {
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H; You& me = G.me; float cx = floorf(W * .5f), cy = floorf(H * .5f);
+    if (g_zoomF > .4f) { float r = H * .44f; for (float y = 0; y < H; y += 1) { float d = y - cy, hw = fabsf(d) < r ? sqrtf(r * r - d * d) : 0; u.rect(0, y, floorf(cx - hw), 1, C(0, 0, 0)); u.rect(ceilf(cx + hw), y, W, 1, C(0, 0, 0)); } u.rect(cx - r, cy, r * 2, 1, C(0, 0, 0, .8f)); u.rect(cx, cy - r, 1, r * 2, C(0, 0, 0, .8f)); u.rect(cx, cy, 1, 1, LAMP); }
+    else if (!me.dead) u.rect(cx, cy, 1, 1, fade(WHITE, .8f));
+    if (me.hurt > 0) { float q = me.hurt * .5f, b = 26; for (int i = 0; i < 13; i++) { float al = q * (1 - i / 13.0f) * .5f, o = i * 2.0f; u.rect(o, o, W - o * 2, 2, C(.6f, .02f, .01f, al)); u.rect(o, H - o - 2, W - o * 2, 2, C(.6f, .02f, .01f, al)); u.rect(o, o + 2, 2, H - o * 2 - 4, C(.6f, .02f, .01f, al)); u.rect(W - o - 2, o + 2, 2, H - o * 2 - 4, C(.6f, .02f, .01f, al)); } (void)b; }
+    if (me.dead) { if (me.deadT > .8f) { u.textf(cx, cy - 16, LAMP, 2, 1, "YOU DIED"); if (me.deadT > 1.2f) u.textf(cx, cy + 14, WHITE, 1, 1, "click to go back to the last door"); } return; }
+    u.textf(10, H - 19, me.hp > 30 ? WHITE : LAMP, 1, 0, "%d", (int)ceilf(me.hp)); u.rect(36, H - 16, 60, 4, C(0, 0, 0, .55f)); u.rect(36, H - 16, floorf(60 * me.hp / 100), 4, me.hp > 30 ? WHITE : LAMP);
+    const WpnDef& d = WPN[me.w]; if (d.mag) { u.textf(W - 10, H - 19, me.mag[me.w] ? WHITE : LAMP, 1, 2, "%d / %d", me.mag[me.w], me.res[me.w]); } u.textf(W - 10, H - (d.mag ? 33 : 19), fade(WHITE, .6f), 1, 2, "%s", d.name);
+    if (G.msgT > 0) u.textf(cx, H - 44, fade(WHITE, tmin(1.0f, G.msgT)), 1, 1, "%s", G.msg); int q = G.nearDoor(); if (q >= 0 && !G.trans) u.textf(cx, cy + 40, WHITE, 1, 1, "E   %s", G.A().doors[q].what);
+}
+static void drawDoor() {   // ../mindfuck-sp's way through a door: every other line drops from the top, the ones between rise from the bottom
+    Ui u = { &F.ui, R.W, R.H }; int Hn = R.H, rows = (int)ceilf(clampf(G.fade, 0, 1) * Hn); if (rows > 0) for (int y = 0; y < Hn; y++) if ((y & 1) ? y >= Hn - rows : y < rows) u.rect(0, (float)y, (float)R.W, 1, C(0, 0, 0, 1)); }
+static void menu() {
+    Ui u = { &F.ui, R.W, R.H }; float W = (float)R.W, H = (float)R.H, x = floorf(W * .09f), y = floorf(H * .20f); static int sel = 0; u.rect(0, 0, W, H, C(0, 0, 0, .55f)); u.text(x, y, "AND NOTHING REMAINED", WHITE, 2); y += 48; float mx = (float)g_cursor.x / R.scale, my = (float)g_cursor.y / R.scale; static POINT last; bool moved = last.x != g_cursor.x || last.y != g_cursor.y; last = g_cursor;
+    enum { PLAY, NEW, SENS, VOL, FULL, SYNC, QUIT, N }; bool click = false; for (int i = 0; i < N; i++) { if (i == NEW && !g_started) continue; char b[80]; if (i == PLAY) snprintf(b, 80, "%s", g_started ? "continue" : "start"); if (i == NEW) snprintf(b, 80, "start over"); if (i == SENS) snprintf(b, 80, "mouse speed   < %.2f >", cfg.sens); if (i == VOL) snprintf(b, 80, "volume   < %d >", cfg.volume); if (i == FULL) snprintf(b, 80, "fullscreen   %s", cfg.fullscreen ? "on" : "off"); if (i == SYNC) snprintf(b, 80, "vsync   %s", cfg.vsync ? "on" : "off"); if (i == QUIT) snprintf(b, 80, "quit");
+        if (mx > x - 6 && mx < x + 190 && my > y - 4 && my < y + 12) { if (moved) sel = i; if (g_hit[VK_LBUTTON]) { sel = i; click = true; } } u.text(x, y, b, i == sel ? WHITE : fade(WHITE, .5f), 1); if (i == sel) u.rect(x - 8, y + 3, 3, 3, LAMP); y += 16; }
+    static const char* HELP[3] = { "wasd move   space jump   ctrl crouch   r reload", "1-8 or wheel weapons   right mouse rifle scope", "e doors and tunnels   esc menu   f11 window" }; for (int i = 0; i < 3; i++) u.text(x, H - 52 + i * 14, HELP[i], fade(WHITE, .45f), 1);
+    if (g_hit[VK_UP] || g_hit['W']) do sel = (sel + N - 1) % N; while (sel == NEW && !g_started); if (g_hit[VK_DOWN] || g_hit['S']) do sel = (sel + 1) % N; while (sel == NEW && !g_started); int d = (g_hit[VK_RIGHT] || g_hit['D']) - (g_hit[VK_LEFT] || g_hit['A']) + (g_wheel > 0) - (g_wheel < 0); bool ok = click || g_hit[VK_RETURN]; if (click && (sel == SENS || sel == VOL)) d = mx < x + (sel == SENS ? 100 : 72) ? -1 : 1;
+    if (sel == SENS && d) { cfg.sens = clampf(cfg.sens + d * .05f, .05f, 10); saveCfg(); } if (sel == VOL && d) { cfg.volume = (int)clampf(cfg.volume + d * 5.0f, 0, 100); AU.volume = cfg.volume / 100.0f; saveCfg(); } if (ok && sel == FULL) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); } if (ok && sel == SYNC) { cfg.vsync ^= 1; R.vsync = cfg.vsync != 0; saveCfg(); } if (ok && sel == QUIT) g_quit = true;
+    if (ok && (sel == PLAY || sel == NEW)) { if (sel == NEW) G.newGame((u32)GetTickCount() | 1); g_started = true; g_menu = false; memset(g_hit, 0, sizeof g_hit); g_key[VK_LBUTTON] = false; } }
+
+#include "selftest.h"
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    char dir[MAX_PATH]; GetModuleFileNameA(0, dir, MAX_PATH); char* s = strrchr(dir, '\\'); if (s) s[1] = 0; char word[64] = "", logn[64] = "and-nothing-remained.log"; const char* t = strstr(cmd, "--test "); if (t) { sscanf(t + 7, "%63s", word); g_hidden = true; } t = strstr(cmd, "--log "); if (t) sscanf(t + 6, "%63s", logn);
+    char p[MAX_PATH]; snprintf(p, MAX_PATH, "%s%s", dir, logn); g_log = fopen(p, "w"); snprintf(g_cfg, MAX_PATH, "%sand-nothing-remained.cfg", dir); if (!g_hidden) loadCfg();
+    typedef BOOL(WINAPI* DpiFn)(HANDLE); DpiFn dpi = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext"); if (dpi) dpi((HANDLE)-4); timeBeginPeriod(1);
+    WNDCLASSEXA wc = { sizeof wc }; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.hIcon = LoadIcon(0, IDI_APPLICATION); wc.lpszClassName = "andnothingremained"; RegisterClassExA(&wc); RECT r = { 0, 0, g_hidden ? 960 : 1280, g_hidden ? 540 : 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    g_wnd = CreateWindowExA(0, wc.lpszClassName, "and nothing remained", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; if (!g_hidden) { RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true); }
+    loadPixFont(12); loadSprites(); R.spriteData = g_spr.data(); R.spriteN = g_spr.size() * 4; R.init(g_wnd, hi, g_hidden, g_hidden ? false : cfg.vsync != 0, 270); std::vector<u32>().swap(g_spr); if (!g_hidden) AU.init(cfg.volume / 100.0f); else { AU.ok = false; AU.volume = 0; } setWorldSize(256); G.au = &AU;
+    G.newGame(g_hidden ? 1234567u : (u32)GetTickCount() | 1); if (g_hidden) { int bad = selftest(word); LOG("TEST %s: %d problems, %d validation errors", word, bad, g_validationErrors); R.shutdown(); if (g_log) fclose(g_log); return 0; }
+    LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+    while (!g_quit) {
+        memset(g_hit, 0, sizeof g_hit); g_wheel = 0; g_mx = g_my = 0; MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) g_quit = true; TranslateMessage(&m); DispatchMessageA(&m); } checkFocus();
+        if (g_resized) { g_resized = false; R.dirty = true; } QueryPerformanceCounter(&t1); float dt = clampf((float)((double)(t1.QuadPart - t0.QuadPart) / fq.QuadPart), .0001f, .05f); t0 = t1; if (g_hit[VK_F11]) { cfg.fullscreen ^= 1; setFullscreen(cfg.fullscreen != 0); saveCfg(); }
+        if (!g_menu && (g_hit[VK_ESCAPE] || !g_focus)) { g_menu = true; g_hit[VK_ESCAPE] = false; } else if (g_menu && g_started && g_hit[VK_ESCAPE]) g_menu = false; capture(!g_menu && g_focus);
+        Input in = {}; in.pick = -1; if (!g_menu && !G.trans) {
+            float k = .0011f * cfg.sens * lerpf(1, .28f, g_zoomF); if (!G.me.dead) { G.me.yaw = wrapAngle(G.me.yaw + g_mx * k); G.me.pitch = clampf(G.me.pitch - g_my * k, -1.5f, 1.5f); } in.fwd = (float)(g_key['W'] - g_key['S']); in.side = (float)(g_key['D'] - g_key['A']); in.jump = g_hit[VK_SPACE]; in.crouch = g_key[VK_CONTROL] || g_key['C']; in.fire = g_key[VK_LBUTTON]; in.fireHit = g_hit[VK_LBUTTON]; in.zoom = g_key[VK_RBUTTON]; in.reload = g_hit['R']; in.use = g_hit['E']; in.wheel = g_wheel; for (int i = 0; i < W_N; i++) if (g_hit['1' + i]) in.pick = i; }
+        if (!g_menu) G.update(dt, in); if (G.worldChanged) { G.worldChanged = false; R.setWorld(G.A().w); } if (!G.trans && !g_menu) g_zoomF = G.trans ? 0 : approach(g_zoomF, G.me.zoom ? 1.0f : 0.0f, dt * 7); if (G.trans == 2) g_zoomF = 0;
+        AU.rain = G.A().dark() ? 0.0f : 1.0f; AU.windK = G.A().dark() ? .2f : 1.0f;
+        F.clear(); drawWorld(); drawGun(); if (g_menu) menu(); else drawHud(); drawDoor(); R.draw(F);
+    }
+    capture(false); saveCfg(); AU.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
+}

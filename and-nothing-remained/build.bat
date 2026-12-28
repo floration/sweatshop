@@ -1,0 +1,102 @@
+@echo off
+rem Builds and-nothing-remained.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
+rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
+rem The sprites are only made again when asked (the finished ones are in assets\):
+rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
+rem   obj\guns.req     the guns in first person, out of ..\multiplayer64's guns, baked by ..\gg3d22d
+setlocal
+cd /d "%~dp0"
+set "N=and-nothing-remained"
+if not exist obj mkdir obj
+if not exist assets mkdir assets
+if not exist vkheaders\vulkan\vulkan_core.h if exist ..\multiplayer64\vkheaders\vulkan\vulkan_core.h xcopy /e /i /q /y ..\multiplayer64\vkheaders vkheaders >nul
+if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
+where cl >nul 2>nul && goto tools
+set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+if not exist "%VSI%\vswhere.exe" goto tools
+set "VS="
+for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if defined VS call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+:tools
+set "CLT=cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS"
+if not exist obj\sprites.req if not exist obj\guns.req goto packs
+if not exist obj\gg mkdir obj\gg
+%CLT% /I..\multiplayer64\vkheaders /Foobj\ /Feobj\posedump.exe tools\posedump.cpp /link winmm.lib ws2_32.lib user32.lib gdi32.lib advapi32.lib || (echo BUILD FAILED: posedump & exit /b 1)
+obj\posedump.exe || (echo BUILD FAILED: posedump & exit /b 1)
+if not exist obj\sprites.req goto guns
+set "BL="
+for /d %%d in ("%ProgramFiles%\Blender Foundation\Blender *") do if exist "%%d\blender.exe" set "BL=%%d\blender.exe"
+if not defined BL (echo BUILD FAILED: obj\sprites.req asks for new sprites but Blender isn't installed & exit /b 1)
+set "WHAT="
+set /p WHAT=<obj\sprites.req
+del /q obj\sprites.req
+echo Sprites: %WHAT%
+"%BL%" -b --python-exit-code 1 -P tools\sprites.py -- %WHAT% > obj\sprites.log 2>&1 || (findstr /c:"Error" /c:"line " obj\sprites.log & echo BUILD FAILED: tools\sprites.py, see obj\sprites.log & exit /b 1)
+findstr /c:"POSES" /c:"SECONDS" /c:"PACKED" obj\sprites.log
+echo Sprites are done, run build.bat again to pack them and build the game
+exit /b 0
+:guns
+if not exist obj\guns.req goto packs
+rc /nologo /i ..\gg3d22d /fo obj\ggbake.res tools\ggbake.rc || (echo BUILD FAILED: ggbake & exit /b 1)
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /I..\gg3d22d\src /Foobj\ /Feobj\ggbake.exe ..\gg3d22d\src\main.cpp obj\ggbake.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib shlwapi.lib ws2_32.lib bcrypt.lib dwmapi.lib uuid.lib || (echo BUILD FAILED: ggbake & exit /b 1)
+for %%g in (knife pistol revolver smg rifle launcher rocket rail) do (
+  start "" /wait /b /low obj\ggbake.exe --selftest=%%g || (type test_results\selftest_%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
+  type test_results\selftest_%%g.txt
+)
+%CLT% /Foobj\ /Feobj\vmpack.exe tools\vmpack.cpp /link gdiplus.lib user32.lib || (echo BUILD FAILED: vmpack & exit /b 1)
+obj\vmpack.exe || (echo BUILD FAILED: vmpack & exit /b 1)
+del /q obj\guns.req
+:packs
+if not exist obj\pack.raw goto packed
+%CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
+start "" /wait /b /low obj\sprpack.exe obj\pack.raw assets\soldier.bin 9000000 || (echo BUILD FAILED: sprpack & exit /b 1)
+del /q obj\pack.raw
+:packed
+if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
+if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
+if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
+set "GLSLC="
+if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
+if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
+if not defined GLSLC goto compiler
+echo Compiling shaders
+if not exist src\spv mkdir src\spv
+for %%f in (shaders\*.vert shaders\*.frag) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
+)
+:compiler
+where cl >nul 2>nul || goto gcc
+echo Building with Visual C++
+rc /nologo /i . /fo obj\app.res src\app.rc || (echo BUILD FAILED: resources & exit /b 1)
+%CLT% /Ivkheaders /Foobj\ /Feobj\%N%.exe src\main.cpp obj\app.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib
+goto done
+:gcc
+where g++ >nul 2>nul || goto none
+echo Building with g++
+windres -O coff -o obj\app.o src\app.rc || (echo BUILD FAILED: resources & exit /b 1)
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o obj/%N%.exe src/main.cpp obj/app.o -lwinmm -lgdi32 -luser32 -ladvapi32
+goto done
+:shaderfail
+echo BUILD FAILED: shader did not compile
+exit /b 1
+:none
+echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
+exit /b 1
+:done
+if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+rem linked in obj\ first, so a copy of the game left running doesn't block the build
+copy /y obj\%N%.exe %N%.exe >nul 2>nul || echo note: %N%.exe is in use, only the prebuilt was updated
+copy /y obj\%N%.exe %N%_prebuilt.exe >nul || (echo BUILD FAILED: could not copy %N%_prebuilt.exe & exit /b 1)
+for %%f in (%N%_prebuilt.exe) do echo PREBUILT SIZE %%~zf
+rem Self-test, only when obj\autotest exists: a word a line, each a run of the hidden, muted game. Pictures end up in obj\sheet_*.png, four to a sheet
+if not exist obj\autotest goto ok
+echo Self-test
+del /q obj\t_*.bmp obj\sheet_t*.png 2>nul
+for /f "usebackq" %%m in ("obj\autotest") do (
+  start "" /wait /b /low obj\%N%.exe --test %%m --log t_%%m.log
+  findstr /c:"validation" /c:"TEST" /c:"FATAL" obj\t_%%m.log
+)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object { $_.Name.Length }, Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1920,1080; $g=[Drawing.Graphics]::FromImage($s); $g.InterpolationMode='NearestNeighbor'; for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,960*($j %% 2),540*[int][Math]::Floor($j/2),960,540); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name,($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
+:ok
+echo BUILD OK
+exit /b 0

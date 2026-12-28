@@ -1,0 +1,6 @@
+/and-nothing-remained.exe
+obj/
+uploads/
+test_results/
+*.log
+*.cfg
