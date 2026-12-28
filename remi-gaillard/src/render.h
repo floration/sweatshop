@@ -52,7 +52,7 @@ struct FrameDesc {
     float fogStart, fogEnd; vec3 skyTop, skyHor; vec3 sun; float amb; vec3 sunCol;
     float boot[2][16];      // left, right: the axes of each, w = where it is, see boot.vert
     int level; float plain = 0;      // plain: 1 = turf without its stripes, for the self-test
-    float grass; float press[8][4]; float knock[4][4] = {}; float bone[192][4] = {}; int nGuy = 0; vec3 guyAt = { 0, 0, 0 };      // the man with the book (guy.h): his bones, how many of the shapes in cast are his (the last ones), and where he is
+    float grass; float press[8][4]; float knock[4][4] = {}; float bone[192][4] = {}; int nGuy = 0; vec3 guyAt = { 0, 0, 0 }; bool props = false;      // props: cans of his kind stand elsewhere too, so draw him even if he is out of view. The man with the book (guy.h): his bones, how many of the shapes in cast are his (the last ones), and where he is
     std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
 };
 
@@ -339,7 +339,7 @@ struct Renderer {
             drawGrass(c, f, tx, ty);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBall); for (const BallDraw& b : f.balls) { vkCmdPushConstants(c, plScene, VF, 0, 64, &b); vkCmdDraw(c, 36 * BALL_N * BALL_N, 1, 0, 0); }
             if (bootCount) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBoot); vkCmdBindVertexBuffers(c, 0, 1, &boot.b, &zero); for (int i = 0; i < 2; i++) { vkCmdPushConstants(c, plScene, VF, 0, 64, f.boot[i]); vkCmdDraw(c, bootCount, 1, 0, 0); } }
-            { const vec3 v = f.guyAt - f.cam; const float z = dot(v, f.f), S = 5.0f; manDrawn = manCount[0] && z > -S && fabsf(dot(v, f.r)) < z * tx + S * sqrtf(1 + tx * tx) && fabsf(dot(v, f.u)) < z * ty + S * sqrtf(1 + ty * ty);      // S: his things may lie some way off
+            { const vec3 v = f.guyAt - f.cam; const float z = dot(v, f.f), S = 5.0f; manDrawn = manCount[0] && (f.props || (z > -S && fabsf(dot(v, f.r)) < z * tx + S * sqrtf(1 + tx * tx) && fabsf(dot(v, f.u)) < z * ty + S * sqrtf(1 + ty * ty)));     // S: his things may lie some way off
                 if (manDrawn) { const int k = len(v) * ty > 9; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGuy); vkCmdBindVertexBuffers(c, 0, 1, &man[k].b, &zero); vkCmdDraw(c, manCount[k], 1, 0, 0); } }
             const float k0[4] = { 0, 0, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); vkCmdPushConstants(c, plScene, VF, 0, 16, k0);
             if (worldCount) { vkCmdBindVertexBuffers(c, 0, 1, &world.b, &zero); vkCmdDraw(c, worldCount, 1, 0, 0); }

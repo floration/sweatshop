@@ -6,6 +6,33 @@ Run remi-gaillard_prebuilt.exe. Windows, a Vulkan 1.3 graphics driver and a
 controller with two sticks (Xbox style, or PlayStation).
 
 
+CAREER
+
+Main menu, career, park. Two minutes to do what is on the list; "Time limit" in
+the settings changes that. What you have done stays done, also in the next run.
+When the time is up you see the list, then retry or go back to the level select.
+KING'S MODE, switched on before you start, wants all six in a single run.
+The list is also in the pause menu. The names are all you get in the game, so
+stop reading here if you want to find out yourself:
+
+  LUCKY BOUNCE      a goal off the post, struck from 15 m or further
+  FOUR CORNERS      hit all four targets in the corners of the goals
+  BEFORE IT LANDS   a volley from 15 m or further that goes in. Scooping the
+                    ball up yourself counts, bouncing in counts too
+  THIRSTY WORK      all four cans down: one on each crossbar, which falls when
+                    the frame is hit hard enough, one on the seats, and the one
+                    the man with the book is holding
+  SPELLING TEST     P E L O T A, all in one run. You or the ball can touch them
+  NOT COMING BACK   strike the ball out over the cage fence, any side
+
+Targets, cans and letters start over in every run. Points: letter, post,
+crossbar, goal and over the fence 100 each, target and can 250. A goal from 15 m
+is worth 250 more, a volley as well. No multipliers. There are no other places
+and no slow motion in there.
+
+DEV LEVEL SELECT has the two levels to play around in, without any of this.
+
+
 CONTROLS (Xbox names, PlayStation in brackets)
 
   left stick          run
@@ -44,10 +71,10 @@ CONTROLS (Xbox names, PlayStation in brackets)
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
                       three balls, sideline (the man with the book), park field
   D-pad down          slow motion
-  START (OPTIONS)     settings, and "All the buttons and modes", a page that
-                      lists all of this
+  START (OPTIONS)     pause: retry, level select, settings, and "All the buttons
+                      and modes", a page that lists all of this
   F11, Alt+Enter      fullscreen
-  Esc                 settings. Arrow keys and Enter work in there
+  Esc                 pause. Arrow keys and Enter work in all menus
 
 Strikes go roughly where you look. Right side of the ball bends it left, left
 side bends it right, low lifts it with backspin, high makes it dip.
@@ -80,8 +107,8 @@ LEVELS
                     fence and the wooden seats send the ball back. You can run
                     up the seats to the path and the slope behind them
 
-Pick one at the top of the settings, or with the D-pad. The game starts where
-you left it. A ball that goes over a fence comes back to you.
+Pick one in the dev level select, or with the D-pad once you are in one. A ball
+that goes over a fence comes back to you.
 
 
 THE MAN WITH THE BOOK
@@ -197,7 +224,8 @@ are used.
 If a file obj\autotest exists, build.bat also runs the self-test: physics
 against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
-guy it only checks the man with the book, with steps only how the boots step.
+guy it only checks the man with the book, with steps only how the boots step,
+with career only the menus and the career.
 The word film makes a video of the man being shot at instead:
 test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
 word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
@@ -217,6 +245,8 @@ are the table P in tools\sheet.cpp.
   src\yard.h      the training ground
   src\park.h      the park field, and the list of levels
   src\game.h      the player, the modes, the touches
+  src\career.inc  the main menu, the career: objectives, points, targets, cans,
+                  letters, king's mode (its self-test: career_tests.h)
   src\strike.inc  the run-up, the last step, the swing, and what a miss is
   src\feet.inc    how the boots step, roll and bend (and shaders\bend.glsl)
   src\swing.inc   what the boots do in a strike, and the follow-through
