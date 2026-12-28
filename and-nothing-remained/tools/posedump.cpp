@@ -18,6 +18,9 @@
 void logf_(const char*, ...) {}
 void fatal(const char* fmt, ...) { printf("posedump: %s\n", fmt); exit(1); }
 
+enum { M_SNIPER = 1000, M_THERMO };   // this game's own two rifles, in place of multiplayer64's
+#include "../src/rifles.inc"
+static int g_rifle = 0;
 static World W;
 static const vec3 HANDTINT = { 1.25f, 1.25f, 1.25f }, GEARTINT = { 1.15f, 1.15f, 1.15f };
 
@@ -59,7 +62,7 @@ static Shot hold(const Player& p) {
     vec3 o = rifle ? V(.200f, -.255f, -.46f) : p.weapon == W_MP5 ? V(.125f, -.165f, -.46f) : V(.110f, -.140f, -.42f); o.y -= rl * (rifle ? .05f : -.015f); if (!rifle) o.z -= rl * .07f; o.z += kk * (rifle ? .11f : .075f); o.y += kk * (rifle || p.weapon == W_MP5 ? .01f : .03f);
     float work = p.weapon == W_RIFLE && p.boltT > .12f && p.boltT < .7f ? sinf((p.boltT - .12f) / .58f * PI) : 0; o = o + V(-.045f, .010f, -.13f) * work;
     Xf G = xfLook(o, -.03f - rl * (rifle ? .22f : .50f), (rifle ? .015f : .01f) + kk * (rifle ? .12f : p.weapon == W_MP5 ? .05f : .42f) + rl * (rifle ? .08f : .28f)); float roll = rl * (rifle ? -.35f : -.45f) + work * .14f; G.x = rotAxis(G.x, G.z, roll); G.y = rotAxis(G.y, G.z, roll);
-    GunKit k; gunKit(p, G, k, false); for (int i = 0; i < k.n; i++) s.push_back({ k.mesh[i], k.part[i], GEARTINT }); s.push_back({ M_GUNR, k.R, HANDTINT }); s.push_back({ k.support ? M_GUNP : M_GUNL, k.L, HANDTINT }); return s;
+    GunKit k; gunKit(p, G, k, false); for (int i = 0; i < k.n; i++) s.push_back({ g_rifle && k.mesh[i] == M_RIFLE ? g_rifle : k.mesh[i], k.part[i], GEARTINT }); s.push_back({ M_GUNR, k.R, HANDTINT }); s.push_back({ k.support ? M_GUNP : M_GUNL, k.L, HANDTINT }); return s;
 }
 static float lin(float c) { c = clampf(c, 0, 1); return c <= .04045f ? c / 12.92f : powf((c + .055f) / 1.055f, 2.4f); }
 static void quat(const Xf& m, float* q) {
@@ -84,7 +87,7 @@ static std::vector<u8> glb(const std::vector<Clip>& clips) {
     Glb g; std::vector<int> ms; std::map<int, vec3> tint; for (auto& c : clips) for (auto& s : c.shots) for (auto& h : s) if (!tint.count(h.mesh)) { tint[h.mesh] = h.tint; ms.push_back(h.mesh); }
     std::string meshes, nodes, kids, anims; static const float ROUGH[3] = { .92f, .62f, .38f };
     for (size_t i = 0; i < ms.size(); i++) {
-        const short (*v)[7] = 0; const unsigned short (*t)[8] = 0; const int* p = 0; for (auto& q : CLAYW_PART) if (q[0] == ms[i]) { p = q; v = CLAYW_V; t = CLAYW_T; } for (auto& q : CLAY_PART) if (q[0] == ms[i]) { p = q; v = CLAY_V; t = CLAY_T; } if (!p) fatal("a gun part has no mesh");
+        const short (*v)[7] = 0; const unsigned short (*t)[8] = 0; const int* p = 0; for (auto& q : CLAYW_PART) if (q[0] == ms[i]) { p = q; v = CLAYW_V; t = CLAYW_T; } for (auto& q : CLAY_PART) if (q[0] == ms[i]) { p = q; v = CLAY_V; t = CLAY_T; } for (auto& q : CLAYR_PART) if (q[0] == ms[i]) { p = q; v = CLAYR_V; t = CLAYR_T; } if (!p) fatal("a gun part has no mesh");
         std::string prims; for (int b = 0; b < 3; b++) { std::vector<float> P, N, C; vec3 tn = tint[ms[i]];
             for (int k = 0; k < p[3]; k++) { const unsigned short* s = t[p[2] + k]; if ((s[7] < 25 ? 0 : s[7] < 50 ? 1 : 2) != b) continue; const short* q[3] = { v[p[1] + s[0]], v[p[1] + s[1]], v[p[1] + s[2]] };
                 vec3 a = V(q[0][0], q[0][1], q[0][2]), e1 = V(q[1][0], q[1][1], q[1][2]) - a, e2 = V(q[2][0], q[2][1], q[2][2]) - a, nn = V(q[0][3] + q[1][3] + q[2][3], q[0][4] + q[1][4] + q[2][4], q[0][5] + q[1][5] + q[2][5]); if (dot(cross(e1, e2), nn) < 0) { const short* w = q[1]; q[1] = q[2]; q[2] = w; }
@@ -112,9 +115,9 @@ int main() {
     f = fopen("obj/poses.txt", "w"); if (!f) return 1; soldier(f, "mp5", W_MP5); soldier(f, "rifle", W_RIFLE); fclose(f);
 
     f = fopen("obj/gg/selftest.js", "wb"); if (!f) return 1; fprintf(f, "const GLB = {\n");
-    struct G { const char* name; int weapon, flag; }; static const G GUNS[] = { { "knife", W_KNIFE, 0 }, { "pistol", W_PISTOL, 0 }, { "revolver", W_REVOLVER, 0 }, { "smg", W_MP5, 0 }, { "rifle", W_RIFLE, 0 }, { "launcher", W_RIFLE, 1 }, { "rocket", W_RIFLE, 2 }, { "rail", W_RIFLE, 3 } };
+    struct G { const char* name; int weapon, flag; }; static const G GUNS[] = { { "knife", W_KNIFE, 0 }, { "pistol", W_PISTOL, 0 }, { "revolver", W_REVOLVER, 0 }, { "smg", W_MP5, 0 }, { "rifle", W_RIFLE, 4 }, { "launcher", W_RIFLE, 1 }, { "rocket", W_RIFLE, 2 }, { "rail", W_RIFLE, 3 }, { "thermo", W_RIFLE, 5 } };
     for (const G& gn : GUNS) {
-        g_gl = gn.flag == 1; g_rpg = gn.flag == 2; g_railgun = gn.flag == 3; std::vector<Clip> cl; Player p = man(gn.weapon); cl.push_back({ "idle", { hold(p) } }); Clip fire = { "fire", {} }, rel = { "reload", {} }; bool sniper = gn.weapon == W_RIFLE && !gn.flag, knife = gn.weapon == W_KNIFE;
+        g_gl = gn.flag == 1; g_rpg = gn.flag == 2; g_railgun = gn.flag == 3; std::vector<Clip> cl; Player p = man(gn.weapon); cl.push_back({ "idle", { hold(p) } }); Clip fire = { "fire", {} }, rel = { "reload", {} }; g_rifle = gn.flag == 4 ? M_SNIPER : gn.flag == 5 ? M_THERMO : 0; if (g_rifle) { cl[0].shots[0] = hold(p); } bool sniper = g_rifle != 0, knife = gn.weapon == W_KNIFE;
         static const float KICK[4] = { 1, .72f, .42f, .18f }, STAB[5] = { .40f, .85f, 1, .6f, .25f };
         if (knife) for (float k : STAB) { p.kickAnim = k; fire.shots.push_back(hold(p)); } else for (float k : KICK) { p.kickAnim = k; fire.shots.push_back(hold(p)); } p.kickAnim = 0;
         if (sniper) { for (int i = 0; i < 8; i++) { p.boltT = .14f + .54f * i / 7; fire.shots.push_back(hold(p)); } p.boltT = 0; }

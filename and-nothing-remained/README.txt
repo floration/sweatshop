@@ -25,16 +25,44 @@ Mouse          look
 Space          jump
 Ctrl or C      crouch
 Left mouse     shoot
-Right mouse    scope (rifle)
+Right mouse    scope (sniper rifle and thermo sniper)
 R              reload
-1 to 8, wheel  weapons you have: knife, pistol, revolver, smg, rifle, grenade launcher, rocket launcher, rail gun
-E              doors and tunnels
-Esc            menu (pauses), or back to the editor if you started from there
+1 to 4, wheel  the four weapons you carry
+H              use the best medicine you have
+E              take things, search bodies, doors and tunnels
+Tab or I       inventory
+Esc            closes the inventory, or menu (pauses), or back to the editor if you started from there
 F11, Alt+Enter window or fullscreen
 
-You start with the knife and the pistol. Enemies drop the smg or the rifle they were holding. Walk over
-weapons, ammo and medkits to take them. The knife kills in one hit from behind, if they haven't noticed you.
+You start with the knife and the pistol. The knife kills in one hit from behind, if they haven't noticed you.
+The thermo sniper's sight shows everything warm, also in fog. In the first world it lies in the best room of
+the third zone's large building.
 Settings are kept in and-nothing-remained.cfg next to the exe.
+
+INVENTORY
+---------
+The game goes on while it is open.
+Left click     pick up, put down, swap
+Shift click    move between you and the body, or put on
+Right click    use medicine, put clothes on, take the rounds out of a weapon
+Click outside  drop what you're holding
+COMBINE        a button. While it is on, hold one thing over another: green goes together, red doesn't.
+               Click to do it.
+
+The weapons of enemies are biometrically locked to them. They don't shoot for you and their magazines don't
+come out. Loose ammo on a body is fine to take. Clothes and armor take off some of the damage. Jewelry and
+skulls are only nice to have.
+
+Ammo goes into weapons, piles go onto piles, and:
+  rags + antiseptic or duct tape                  bandages
+  bandage + antiseptic                            medkit
+  t-shirt, shirt or socks + knife                 rags (the knife stays)
+  sheet metal + string or leather                 scrap armor
+  gunpowder + scrap metal, nails or metal bars    9 mm, revolver or rifle rounds
+  gunpowder + tin can or pipe                     40 mm grenade or rocket
+  metal bars + copper wire or capacitors          rail slugs
+  skull + string                                  skull necklace
+  dog skull or gold tooth + string                tooth necklace
 
 WORLD EDITOR
 ------------
@@ -50,8 +78,9 @@ zone     The map of one zone. Pick something on the left and click the map to pl
          Everything can have a name and a description. The tunnel huts can be moved too.
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
-themes   Weather (clear, rain, snow), wind, thunder, hazards (barbed wire, lightning strikes), fog color, how
-         far you see into it and where it starts. Copy murk to make another one.
+themes   Weather (clear, rain or snow up to 2000%), wind, thunder, hazards (barbed wire and lightning strikes
+         up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
+         Copy murk to make another one.
 
 save layout   writes world_layout.txt next to the exe and copies it: every zone, tunnel, theme and thing with
               its name, description and place, to read. The world itself is at the end of the file.
@@ -66,7 +95,8 @@ and tools\sprites.py renders every pose in Blender from 16 sides and 3 heights: 
 going prone, shooting while standing, crouching and prone, and dying from all three, once with the smg and
 once with the rifle. 70 poses, 3,360 pictures.
 The weapons in your hands are 2D sprites of multiplayer64's weapon models, baked by gg3d22d
-(tools\bake.js drives it, tools\vmpack.cpp packs the frames).
+(tools\bake.js drives it, tools\vmpack.cpp packs the frames). The two sniper rifles are models of their own
+from tools\rifles.py. The inventory's pictures are rendered by tools\icons.py with chest-nut's tools.
 The finished pictures are in assets\ and go into the exe, so nothing of this is needed to build.
 
 BUILDING
@@ -74,7 +104,9 @@ BUILDING
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
   obj\guns.req      bake the weapons again (needs ..\gg3d22d and ..\multiplayer64)
+  obj\rifles.req    make the two sniper rifles again (needs Blender), then bake the weapons
+  obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
-                    editor worlds
+                    editor worlds bag hazards thermo
 
 Font: Determination. The Vulkan headers in vkheaders\ are Khronos' own.

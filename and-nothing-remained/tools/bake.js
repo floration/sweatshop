@@ -14,7 +14,7 @@ export async function run(gun) {
     await loadBase({ name: gun + '.glb', arrayBuffer: async () => raw.buffer }); await settled();
     await set('vmFov', '91.49'); await set('vmFwd', '-z');
     for (const id of ['vmX', 'vmY', 'vmZ', 'vmRX', 'vmRY', 'vmRZ']) await set(id, '0');   // posedump already put it where the hands belong
-    await set('mzNode', ''); await set('mzFlash', gun === 'knife' ? 'off' : 'full'); await set('mzSize', gun === 'rifle' || gun === 'rocket' || gun === 'launcher' ? '30' : '22'); await set('mzLight', '2'); if (gun === 'rail') await set('mzColor', '#60a0ff');
+    await set('mzNode', ''); await set('mzFlash', gun === 'knife' ? 'off' : 'full'); await set('mzSize', gun === 'rifle' || gun === 'thermo' || gun === 'rocket' || gun === 'launcher' ? '30' : '22'); await set('mzLight', '2'); if (gun === 'rail') await set('mzColor', '#60a0ff');
     await set('ambient', '1.5'); await set('keyI', '3.2'); await set('keyAngle', '-35'); await set('reflect', '0.25');
     await set('pixel', true); await set('ps', '1'); await set('down', 'smooth'); await set('hardAlpha', true); await set('palette', '128'); await set('vmTrim', 'anim');
     await set('wFrames', false); await set('wGifs', false); await set('wContact', true); await set('charName', gun);

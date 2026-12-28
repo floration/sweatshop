@@ -3,18 +3,21 @@
 #include "sprites.h"
 #include "audio.h"
 
-enum Weapon { W_KNIFE, W_PISTOL, W_REVOLVER, W_SMG, W_RIFLE, W_LAUNCHER, W_ROCKET, W_RAIL, W_N, IT_MEDKIT = W_N };
-struct WpnDef { const char* name; int mag, most, pick; bool autoFire; float gap, reload, dmg, spread; };   // pick: rounds in a find
+enum Weapon { W_KNIFE, W_PISTOL, W_REVOLVER, W_SMG, W_RIFLE, W_LAUNCHER, W_ROCKET, W_RAIL, W_THERMO, W_N };
+struct WpnDef { const char* name; int mag, pick; bool autoFire; float gap, reload, dmg, spread; };   // pick: rounds lying next to a found one
 static const WpnDef WPN[W_N] = {
-    { "knife",            0,   0,  0, true,  .42f, 0,      60, 0 },
-    { "pistol",          17, 119, 17, false, .16f, 1.375f, 34, .006f },
-    { "revolver",         6,  48, 12, false, .48f, 2.3f,   75, .004f },
-    { "smg",             30, 240, 30, true,  .075f,2.2f,   22, .020f },
-    { "rifle",            5,  40, 10, false, 1.15f,2.9f,  150, .0008f },
-    { "grenade launcher", 1,  16,  4, false, .60f, 1.6f,  150, 0 },
-    { "rocket launcher",  1,  12,  3, false, .80f, 2.2f,  190, 0 },
-    { "rail gun",         1,  16,  4, false, .80f, 2.4f,  300, 0 } };
+    { "knife",            0,  0, true,  .42f, 0,      60, 0 },
+    { "pistol",          17, 34, false, .16f, 1.375f, 34, .006f },
+    { "revolver",         6, 18, false, .48f, 2.3f,   75, .004f },
+    { "smg",             30, 60, true,  .075f,2.2f,   22, .020f },
+    { "sniper rifle",     5, 10, false, 1.15f,2.9f,  150, .0008f },
+    { "grenade launcher", 1,  4, false, .60f, 1.6f,  150, 0 },
+    { "rocket launcher",  1,  3, false, .80f, 2.2f,  190, 0 },
+    { "rail gun",         1,  6, false, .80f, 2.4f,  300, 0 },
+    { "thermo sniper",    5, 10, false, 1.15f,2.9f,  150, .0008f } };
+static bool sniper(int w) { return w == W_RIFLE || w == W_THERMO; }
 
+#include "items.h"
 #include "worldfile.h"
 enum { AR_HILLS, AR_TUNNEL, AR_INSIDE };   // Game::area holds all the zones first, then the tunnels, then every zone's buildings
 static const int GN = 56, G0 = 100;   // tunnels and interiors are carved out of a grid of whole meters
@@ -23,12 +26,15 @@ static const float RUN_SPEED = 8, EYE = 1.65f, EYE_LOW = 1.02f;
 struct Door { vec3 pos; float yaw; int to, toDoor; const char* what; };   // yaw: straight out of it, toward whoever stands in front
 struct Deco { vec3 pos, half; vec3 tint; };                              // a painted box you can't bump into
 struct Lamp { vec3 pos; vec3 col; float radius; bool flicker; };
-struct Item { int kind; vec3 pos; int n; bool taken; float yaw; };
+struct Item { Stack s; vec3 pos; bool taken; float yaw; };               // lying on the ground
 enum { ST_IDLE, ST_MOVE, ST_SHOOT };
 struct Foe {
     vec3 pos, post, goal; float yaw, hp; int kind;          // 0 the one with the smg, 1 the one with the rifle
     int state, want, left; float t, look, notice, lost, stance, phase, kick, shot, dieT, stepT, stuck; bool alert, sees, moving, dead; int dieAnim; vec3 last; u32 r;
+    Grid loot; vec3 gunAt; float gunYaw;                      // once he's dead: what he has on him, and where his gun fell
 };
+struct Drone { int mode; vec3 pos, vel; float t, life, buzz, spin; };    // mode 0 looking for you, 1 it has seen you, 2 on its way
+static const float DRONE_R = 5.0f;
 struct Area {
     int kind, id; World w; std::vector<Door> doors; std::vector<Deco> deco; std::vector<Lamp> lamps; std::vector<Foe> foes; std::vector<Item> items; std::vector<u8> open; std::vector<u16> flow; vec3 start; float startYaw, high; int size = 256, zone = 0;   // zone: the one it is, or the one it belongs to
     bool dark() const { return kind != AR_HILLS; }
@@ -40,14 +46,16 @@ struct Puff { vec3 pos, vel; float t, life, r0, r1; vec3 col; float al; float gr
 struct Flash { vec3 pos; float t, size; vec3 col; };
 struct Strike { vec3 pos; float t; u32 seed; };                          // lightning on its way down: t runs from -STRIKE_WARN, at 0 it hits
 static const float STRIKE_WARN = 2.5f, STRIKE_R = 5.0f;
-struct You { vec3 pos, vel; float yaw, pitch, hp; int w, next; bool own[W_N]; int mag[W_N], res[W_N]; float cool, reload, low, kick, bobT, bobA, draw, hurt, deadT, animT, recoil; int clip; bool grounded, crouch, zoom, dead; };
-struct Input { float fwd, side; bool jump, crouch, fire, fireHit, zoom, reload, use; int pick, wheel; };
+struct You { vec3 pos, vel; float yaw, pitch, hp; int w, hand, next; float cool, reload, low, kick, bobT, bobA, draw, hurt, deadT, animT, recoil; int clip; bool grounded, crouch, zoom, dead;
+    Grid bag; Stack gear[EQ_N], held; };                                 // w: the gun in your hands, -1 none. hand, next: which of the four weapon places it is in. held: what hangs on the mouse in the inventory
+struct Input { float fwd, side; bool jump, crouch, fire, fireHit, zoom, reload, use, heal; int pick, wheel; };
+enum { NEAR_NONE, NEAR_DOOR, NEAR_ITEM, NEAR_BODY };
 
 static float flashK(float age) { return expf(-16 * age) + .30f * expf(-5 * age); }
 static vec3 turn(vec3 v, float yaw) { float c = cosf(yaw), s = sinf(yaw); return V(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }   // from a man's own axes (he faces -z) into the world
 
 struct Game {
-    WorldD wd; std::vector<Area*> area; int nz = 0, nl = 0; std::vector<Strike> strikes; float nextStrike = 4; int cur = 0, viaDoor = -1;   // wd: the world as the editor left it, nz: how many zones, nl: how many tunnels
+    WorldD wd; std::vector<Area*> area; int nz = 0, nl = 0; std::vector<Strike> strikes; std::vector<Drone> drones; float nextStrike = 4, nextDrone = 12; bool bagOpen = false, combining = false; int looting = -1; int cur = 0, viaDoor = -1;   // wd: the world as the editor left it, nz: how many zones, nl: how many tunnels
     You me; Audio* au = 0; float time = 0; std::vector<Shot> shots; std::vector<Tracer> tracers; std::vector<Puff> puffs; std::vector<Flash> flashes; float sky = 0, thunder = 9; vec3 right; char msg[64] = ""; float msgT = 0; int kills = 0; float flowT = 0;
     bool worldChanged = false; float tookDmg = 0; int shotsAt = 0, hitsOn = 0;
     // the frozen door: 0 nothing, 1 the picture is closing, 2 it's opening again. Nothing else in the game moves while it runs
@@ -88,8 +96,11 @@ struct Game {
     int firstBuilding(int z) const { int n = nz + nl; for (int i = 0; i < z; i++) for (auto& o : wd.zones[i].obs) n += o.kind == OB_BUILDING; return n; }
     int doorTo(int from, int to, int toDoor) const { const Area& a = *area[from]; for (size_t i = 0; i < a.doors.size(); i++) if (a.doors[i].to == to && a.doors[i].toDoor == toDoor) return (int)i; return 0; }
 
+    static void lay(Area& a, const Stack& s, vec3 p, float yaw) { a.items.push_back({ s, canon(p), false, yaw }); }
+    static void layGun(Area& a, int gun, vec3 p, float yaw) { lay(a, thing(gun, 1, WPN[gun].mag), p, yaw); }
+    static void layAmmo(Area& a, int gun, vec3 p) { if (AMMO[gun] >= 0) lay(a, thing(AMMO[gun], WPN[gun].pick), p, 0); }
     void makeHills(Area& a, int z) {
-        const ZoneD& Z = wd.zones[z]; a.kind = AR_HILLS; a.high = 1e9f; a.size = Z.size; a.zone = z; setWorldSize((float)Z.size); World& w = a.w; w.generate(Z.seed, MAP_HILLS); if (!wd.themes[Z.theme].wire) { w.wires.clear(); w.removeProps([](const Prop& p) { return p.mesh == M_POST; }); }
+        const ZoneD& Z = wd.zones[z]; a.kind = AR_HILLS; a.high = 1e9f; a.size = Z.size; a.zone = z; setWorldSize((float)Z.size); World& w = a.w; w.wireK = wd.themes[Z.theme].wire; w.generate(Z.seed, MAP_HILLS);
         struct Stand { vec3 c; float yaw; int link, end; const ObD* o; }; std::vector<Stand> at; for (int l = 0; l < nl; l++) for (int e = 0; e < 2; e++) if (wd.links[l].z[e] == z) at.push_back({ V(floorf(wd.links[l].x[e]), 0, floorf(wd.links[l].y[e])), quarter(wd.links[l].yaw[e]), l, e, 0 }); for (auto& o : Z.obs) if (o.kind == OB_BUILDING) at.push_back({ V(floorf(o.x), 0, floorf(o.z)), quarter(o.yaw), 0, 0, &o });
         for (auto& s : at) flatten(w, s.c, s.o ? 17.0f : 7.0f); int nextIn = firstBuilding(z);
         for (auto& s : at) {
@@ -102,8 +113,9 @@ struct Game {
             vec3 dp = P(0, 0, hz); doorway(a, dp, yaw, false); a.doors.push_back({ dp, yaw, nextIn++, 0, "go in" }); a.lamps.push_back({ P(0, 2.50f, hz + .7f), V(1.0f, .62f, .26f), 10, false });
             for (int q = 0; q < 4; q++) { float yw = yaw + q * PI * .5f, half = q & 1 ? hz : hx, out = q & 1 ? hx : hz; vec3 fw = dirFrom(yw, 0); for (float x = -half + 1.6f; x < half - 1.2f; x += 2.7f) { if (q == 0 && fabsf(x) < 2.0f) continue; vec3 p = c + fw * out; decoAt(a, p, yw, x, 1.75f, .01f, .55f, .95f, .03f, V(.035f, .042f, .045f)); decoAt(a, p, yw, x, 1.62f, .03f, .68f, .12f, .10f, V(.30f, .30f, .28f)); for (int k = -1; k <= 1; k++) decoAt(a, p, yw, x + k * .27f, 1.75f, .05f, .02f, .95f, .02f, V(.14f, .10f, .08f)); } }   // barred windows
             for (int q = 0; q < 5; q++) { float an = yaw + (q == 2 ? .36f : (q - 2) * .62f + (rnd01(r) - .5f) * .2f), d = 9.5f + hz * .7f + (q == 2 ? 6 : rnd01(r) * 5); vec3 p = c + dirFrom(an, 0) * d; p.y = w.height(p.x, p.z) - (q == 2 ? .15f : .5f); Prop k = {}; k.mesh = q == 2 ? M_TRUCK : M_WALL; k.shape = 3; k.pos = p; k.yaw = an + (rnd01(r) - .5f) * .8f + (q == 2 ? PI * .5f : 0); k.scale = 1; k.half = q == 2 ? V(1.1f, 1.05f, 2.7f) : V(2.2f, 1.15f, .2f); k.bound = q == 2 ? 3.2f : 2.6f; w.addProp(k); }   // cover in front of it
-            for (int q = 0; q < s.o->guards; q++) { float an = yaw + (q * 2 * PI / s.o->guards) + rnd01(r) * .5f, d = (hx + 3.0f) + rnd01(r) * 4; vec3 p = c + dirFrom(an, 0) * d; w.collide(p, .4f); p.y = w.height(p.x, p.z); a.foes.push_back(foe(p, an, q % 4 == 3, r)); } }
-        for (auto& o : Z.obs) { vec3 p = V(o.x, 0, o.z); u32 r = o.seed * 7919u | 1; if (o.kind == OB_BUILDING || o.kind >= OB_NPC || (o.kind == OB_WEAPON && o.gun < 0)) continue; w.collide(p, .4f); p.y = w.height(p.x, p.z); if (o.kind == OB_SMG || o.kind == OB_RIFLE) a.foes.push_back(foe(p, o.yaw, o.kind == OB_RIFLE, r)); else a.items.push_back({ o.kind == OB_MEDKIT ? (int)IT_MEDKIT : o.gun, canon(p), 0, false, o.yaw }); }
+            for (int q = 0; q < s.o->guards; q++) { float an = yaw + (q * 2 * PI / s.o->guards) + rnd01(r) * .5f, d = (hx + 3.0f) + rnd01(r) * 4; vec3 p = c + dirFrom(an, 0) * d; w.collide(p, .4f); p.y = w.height(p.x, p.z); a.foes.push_back(foe(p, an, q % 4 == 3, r)); }
+            for (int q = 0; q < 3; q++) { vec3 p = c + dirFrom(rnd01(r) * 2 * PI, 0) * (hx + 3 + rnd01(r) * 9); w.collide(p, .4f); p.y = w.height(p.x, p.z); lay(a, pickOne(JUNK, r), p, rnd01(r) * 6); } }
+        for (auto& o : Z.obs) { vec3 p = V(o.x, 0, o.z); u32 r = o.seed * 7919u | 1; if (o.kind == OB_BUILDING || o.kind >= OB_NPC || (o.kind == OB_WEAPON && o.gun < 0)) continue; w.collide(p, .4f); p.y = w.height(p.x, p.z); if (o.kind == OB_SMG || o.kind == OB_RIFLE) a.foes.push_back(foe(p, o.yaw, o.kind == OB_RIFLE, r)); else if (o.kind == OB_MEDKIT) lay(a, thing(I_MEDKIT), p, o.yaw); else { layGun(a, o.gun, p, o.yaw); vec3 q = p + V(.55f, 0, 0); w.collide(q, .3f); q.y = w.height(q.x, q.z); layAmmo(a, o.gun, q); } }
         if (z == wd.startZone) { a.start = V(wd.sx, 0, wd.sz); a.startYaw = wd.syaw; } else if (!a.doors.empty()) { a.start = a.doors[0].pos + dirFrom(a.doors[0].yaw, 0) * 10; a.startYaw = a.doors[0].yaw + PI; } else { a.start = V(WORLD * .5f, 0, WORLD * .5f); a.startYaw = 0; }
         a.start.y = w.height(a.start.x, a.start.z); w.collide(a.start, .5f); a.start = canon(a.start); a.start.y = w.height(a.start.x, a.start.z); }
 
@@ -125,7 +137,8 @@ struct Game {
         while (x < GN - 4) { int nx = tmin(GN - 4, x + 11 + (int)(rnd32(r) % 5)); if (GN - 4 - nx < 8) nx = GN - 4; carve(a, x - (n ? W2 : 0), z - W2, nx + (nx < GN - 4 ? W2 : 0), z + W2); x = nx; path.push_back(V((float)x, 0, (float)z)); if (x >= GN - 4) break; int nz; do nz = 6 + (int)(rnd32(r) % (GN - 12)); while (abs(nz - z) < 10); carve(a, x - W2, tmin(z, nz) - W2, x + W2, tmax(z, nz) + W2); z = nz; path.push_back(V((float)x, 0, (float)z)); n++; }
         shell(a); float acc = 5; int k = 0; for (size_t i = 0; i + 1 < path.size(); i++) { vec3 d = path[i + 1] - path[i]; float L = len(d), s = 0; while (s + acc < L) { s += acc; acc = 11; vec3 p = path[i] + d * (s / L); a.lamps.push_back({ V(G0 + p.x, a.high - .25f, G0 + p.z), V(1.05f, .80f, .50f), 15, k % 4 == 2 }); k++; } acc -= L - s; }
         for (int i = 0; i < 14; i++) { vec3 p = path[1 + rnd32(r) % (path.size() - 1)]; int cx = G0 + (int)p.x + (int)(rnd32(r) % 9) - 4, cz = G0 + (int)p.z + (int)(rnd32(r) % 9) - 4; for (int q = 0; q < 1; q++) if (a.isOpen(cx, cz) && !a.isOpen(cx, cz - 1) && a.isOpen(cx, cz + 1) && a.isOpen(cx, cz + 2) && a.isOpen(cx + 1, cz) && a.isOpen(cx - 1, cz) && a.isOpen(cx, cz + 3)) crate(a, cx, cz, 1); }
-        vec3 p0 = V((float)G0 + 3, 0, G0 + path[0].z), p1 = V((float)G0 + GN - 4, 0, G0 + path.back().z); a.doors.push_back({ p0, PI * .5f, L_.z[0], doorTo(L_.z[0], nz + t, 0), "climb out" }); a.doors.push_back({ p1, -PI * .5f, L_.z[1], doorTo(L_.z[1], nz + t, 1), "climb out" }); doorway(a, p0, PI * .5f, false); doorway(a, p1, -PI * .5f, false); }
+        vec3 p0 = V((float)G0 + 3, 0, G0 + path[0].z), p1 = V((float)G0 + GN - 4, 0, G0 + path.back().z); a.doors.push_back({ p0, PI * .5f, L_.z[0], doorTo(L_.z[0], nz + t, 0), "climb out" }); a.doors.push_back({ p1, -PI * .5f, L_.z[1], doorTo(L_.z[1], nz + t, 1), "climb out" }); doorway(a, p0, PI * .5f, false); doorway(a, p1, -PI * .5f, false);
+        for (int k = 0, n_ = 0; k < 400 && n_ < 5; k++) { int cx = G0 + (int)(rnd32(r) % GN), cz = G0 + (int)(rnd32(r) % GN); if (a.isOpen(cx, cz)) { lay(a, pickOne(JUNK, r), V(cx + .5f, 0, cz + .5f), rnd01(r) * 6); n_++; } } }
 
     void makeInside(Area& a, int z, const ObD& o, int id) {
         const int b = o.size; a.zone = z; blank(a, AR_INSIDE, 3.5f); u32 r = o.seed * 61u | 1; int RX = b == 0 ? 3 : 4, RZ = b == 2 ? 4 : b == 1 ? 3 : 2; const int P = 13; struct Room { int x0, z0, x1, z1; } rm[16];
@@ -138,29 +151,76 @@ struct Game {
         for (int i = 0; i < RX * RZ; i++) { Room& q = rm[i]; vec3 c = V(G0 + (q.x0 + q.x1) * .5f, 0, G0 + (q.z0 + q.z1) * .5f); bool dim = i && rnd01(r) < .2f; a.lamps.push_back({ c + V(0, a.high - .25f, 0), i == far_ ? V(1.15f, .40f, .28f) : dim ? V(.55f, .62f, .60f) : V(1.02f, 1.10f, 1.0f), 19, rnd01(r) < .15f });
             int things = 2 + (int)(rnd32(r) % 3); for (int k = 0; k < 40 && things; k++) { int s = rnd01(r) < .5f ? 2 : 1, x = G0 + q.x0 + (int)(rnd32(r) % 11), y = G0 + q.z0 + (int)(rnd32(r) % 11); if (!roomFor(a, x, y, s) || len(V(x + .5f, 0, y + .5f) - dp) < 6 || len(V(x + s * .5f, 0, y + s * .5f) - c) < 2.2f) continue; things--; if (s == 1 && rnd01(r) < .55f) { concrete(a.w, V((float)x, -.5f, (float)y), V(x + 1.0f, a.high, y + 1.0f)); fill(a.w, (float)x, (float)y, x + 1.0f, y + 1.0f, a.high); a.open[(y - G0) * GN + x - G0] = 2; } else crate(a, x, y, s); } }   // crates and pillars
         findWay(a, dp + V(1, 0, 0)); auto spot = [&](int i, vec3& o) { for (int k = 0; k < 60; k++) { int x = rm[i].x0 + 1 + (int)(rnd32(r) % 10), y = rm[i].z0 + 1 + (int)(rnd32(r) % 10); if (x < rm[i].x1 && y < rm[i].z1 && a.isOpen(G0 + x, G0 + y) && a.flow[y * GN + x] != 0xffff) { o = V(G0 + x + .5f, 0, G0 + y + .5f); return true; } } return false; };
-        vec3 p; for (int i = 1; i < RX * RZ; i++) { int N = RX * RZ - 1, m = o.inside / N + ((i + N - far_) % N < o.inside % N); for (int k = 0; k < m; k++) if (spot(i, p)) a.foes.push_back(foe(p, rnd01(r) * 2 * PI, rnd01(r) < .16f, r)); if (i != far_ && rnd01(r) < .55f && spot(i, p)) a.items.push_back({ rnd01(r) < .5f ? (int)IT_MEDKIT : (int)W_PISTOL, p, 0, false, rnd01(r) * 6 }); }
-        if (o.gun >= 0 && spot(far_, p)) a.items.push_back({ o.gun, p, 0, false, 1 }); if (spot(far_, p)) a.items.push_back({ IT_MEDKIT, p, 0, false, 2 }); if (o.gun > 0 && spot(far_, p)) a.items.push_back({ o.gun, p, 0, false, 4 }); }   // what the guards were guarding
+        vec3 p; for (int i = 1; i < RX * RZ; i++) { int N = RX * RZ - 1, m = o.inside / N + ((i + N - far_) % N < o.inside % N); for (int k = 0; k < m; k++) if (spot(i, p)) a.foes.push_back(foe(p, rnd01(r) * 2 * PI, rnd01(r) < .16f, r)); if (i != far_ && rnd01(r) < .55f && spot(i, p)) { bool med = rnd01(r) < .5f; float yw = rnd01(r) * 6; lay(a, med ? ROOM_MEDS[(i + id) % 5] : thing(I_9MM, 17), p, yw); } }
+        if (o.gun >= 0 && spot(far_, p)) layGun(a, o.gun, p, 1); if (spot(far_, p)) lay(a, thing(I_MEDKIT), p, 2); if (o.gun > 0 && spot(far_, p)) layAmmo(a, o.gun, p);   // what the guards were guarding
+        for (int i = 0; i < RX * RZ; i++) for (int k = 1 + (int)(rnd32(r) % 3); k > 0; k--) if (spot(i, p)) lay(a, pickOne(JUNK, r), p, rnd01(r) * 6); }
 
     void drop() { for (auto* a : area) delete a; area.clear(); }
     void build(const WorldD& nw) {
         wd = nw; drop(); nz = (int)wd.zones.size(); nl = (int)wd.links.size(); int n = firstBuilding(nz); for (int i = 0; i < n; i++) { area.push_back(new Area()); area[i]->id = i; }
         for (int i = 0; i < nz; i++) makeHills(*area[i], i); setWorldSize(256); for (int i = 0; i < nl; i++) makeTunnel(*area[nz + i], i); for (int i = 0; i < nz; i++) { int k = firstBuilding(i); for (auto& o : wd.zones[i].obs) if (o.kind == OB_BUILDING) { makeInside(*area[k], i, o, k); k++; } } }
     void buildOne(const WorldD& nw, int z) {   // only one zone from outside, for the editor to look at
-        wd = nw; drop(); nz = (int)wd.zones.size(); nl = (int)wd.links.size(); area.push_back(new Area()); area[0]->id = 0; makeHills(*area[0], z); cur = 0; clearAir(); memset((void*)&me, 0, sizeof me); me.hp = 100; me.pos = A().start; me.yaw = A().startYaw; right = V(1, 0, 0); worldChanged = true; }
+        wd = nw; drop(); nz = (int)wd.zones.size(); nl = (int)wd.links.size(); area.push_back(new Area()); area[0]->id = 0; makeHills(*area[0], z); cur = 0; clearAir(); me = You(); me.w = -1; me.hp = 100; me.pos = A().start; me.yaw = A().startYaw; right = V(1, 0, 0); worldChanged = true; }
     void putAt(int z, float x, float y, float yaw) { cur = z; setWorldSize((float)A().size); me.pos = canon(V(x, 0, y)); me.pos.y = 1e4f; A().w.collide(me.pos, .34f); me.pos.y = A().w.floorAt(me.pos); me.yaw = yaw; worldChanged = true; }
     void newGame(const WorldD& nw) {
-        build(nw); me = You(); memset((void*)&me, 0, sizeof me); me.hp = 100; me.own[W_KNIFE] = me.own[W_PISTOL] = true; me.w = me.next = W_PISTOL; me.mag[W_PISTOL] = 17; me.res[W_PISTOL] = 68; me.grounded = true; cur = wd.startZone; setWorldSize((float)A().size); viaDoor = -1; kills = 0; time = 0; nextStrike = 4; trans = 0; fade = 0; msgT = 0; sky = 0; thunder = 9; clearAir(); me.pos = A().start; me.yaw = A().startYaw; worldChanged = true; right = V(1, 0, 0); }
-    void clearAir() { shots.clear(); tracers.clear(); puffs.clear(); flashes.clear(); strikes.clear(); }
+        build(nw); me = You(); me.hp = 100; me.bag.w = 12; me.bag.h = 6; me.gear[EQ_W3] = thing(W_PISTOL, 1, 17); me.gear[EQ_W4] = thing(W_KNIFE); me.gear[EQ_SHIRT] = thing(I_TSHIRT); me.gear[EQ_LEGS] = thing(I_PANTS); me.gear[EQ_SOCKS] = thing(I_SOCKS); me.gear[EQ_FEET] = thing(I_SNEAKERS); Stack s0 = thing(I_9MM, 68), s1 = thing(I_BANDAGE, 2); me.bag.add(s0); me.bag.add(s1);
+        me.w = W_PISTOL; me.hand = me.next = 2; bagOpen = combining = false; looting = -1; nextDrone = 12; me.grounded = true; cur = wd.startZone; setWorldSize((float)A().size); viaDoor = -1; kills = 0; time = 0; nextStrike = 4; trans = 0; fade = 0; msgT = 0; sky = 0; thunder = 9; clearAir(); me.pos = A().start; me.yaw = A().startYaw; worldChanged = true; right = V(1, 0, 0); }
+    void clearAir() { shots.clear(); tracers.clear(); puffs.clear(); flashes.clear(); strikes.clear(); drones.clear(); }
+
+    // ------------------------------------------------------------------ what you carry
+    int& mag() { return me.gear[EQ_W1 + me.hand].mag; }                  // rounds in the gun you're holding
+    int spare() const { return me.w < 0 || AMMO[me.w] < 0 ? 0 : me.bag.count(AMMO[me.w]); }   // and in your bag for it
+    float armor() const { int n = 0; for (int i = EQ_HEAD; i < EQ_N; i++) if (me.gear[i].id >= 0) n += ITEM[me.gear[i].id].armor; return tmin(.40f, n / 100.0f); }
+    void dropHere(Stack& s) { if (s.id < 0) return; vec3 p = me.pos + dirFrom(me.yaw, 0) * .7f; A().w.collide(p, .3f); p.y = A().w.floorAt(p + V(0, .5f, 0)); lay(A(), s, p, me.yaw + 1.2f); s = Stack(); }
+    void keep(Stack& s) { if (s.id >= 0 && !me.bag.add(s)) dropHere(s); }   // into the bag, or at your feet if there's no room
+    void closeBag() { keep(me.held); bagOpen = combining = false; looting = -1; }
+    void openBag(int body) { if (me.dead || trans) return; bagOpen = true; looting = body; me.zoom = false; ui(S_THROW, .25f, .7f); }
+    void locked(bool mags) { say(mags ? "biometrically locked: the magazine won't come out" : "biometrically locked: it won't work for you"); ui(S_DRY, .5f); }
+    bool heal(Stack& s) { const ItemDef& d = ITEM[s.id]; if (!d.heal) return false; if (me.hp >= 100) { say("you're not hurt"); return false; } me.hp = tmin(100.0f, me.hp + d.heal); say("%s: +%d", d.name, d.heal); ui(S_MAGIN, .5f, .7f); if (--s.n <= 0) s = Stack(); return true; }
+    void healBest() {   // the biggest that isn't mostly wasted, or else the smallest there is
+        float need = 100 - me.hp; int best = -1; for (int i = 0; i < (int)me.bag.in.size(); i++) { int h = ITEM[me.bag.in[i].s.id].heal; if (!h) continue; int b = best < 0 ? 0 : ITEM[me.bag.in[best].s.id].heal; bool fit = h <= need * 1.3f, bf = b && b <= need * 1.3f; if (best < 0 || (fit && !bf) || (fit && bf && h > b) || (!fit && !bf && h < b)) best = i; }
+        if (best < 0) { say("no medicine"); return; } if (heal(me.bag.in[best].s) && me.bag.in[best].s.id < 0) me.bag.in.erase(me.bag.in.begin() + best); }
+    bool unload(Stack& g) {   // takes the rounds out of a gun
+        if (!g.gun() || AMMO[g.id] < 0) return false; if (g.locked) { locked(true); return false; } if (!g.mag) { say("it's empty"); return false; } if (&g == &me.gear[EQ_W1 + me.hand]) me.reload = 0; Stack s = thing(AMMO[g.id], g.mag); g.mag = 0; ui(S_MAGOUT, .5f); keep(s); return true; }
+    bool wear(int eq, Stack& s) {   // s into that place, and whatever was there into s
+        if (s.id >= 0) { if (!fitsPlace(eq, s)) return false; if (s.locked) { locked(false); return false; } } std::swap(me.gear[eq], s); if (eq == EQ_W1 + me.hand) me.reload = 0; ui(S_MAGOUT, .3f, 1.3f); return true; }
+    bool putOn(Stack& s) {   // into the first free place for it, or in exchange for what's there. Long guns leave the short places alone
+        int to = -1; for (int i = EQ_N; i-- > 0;) if (fitsPlace(i, s) && (to < 0 || me.gear[i].id < 0)) if (to < 0 || me.gear[to].id >= 0 || i > EQ_W2) to = i; return to >= 0 && wear(to, s); }
+    // `h` put on `t`. false: they don't go together. What comes out takes t's place if t is used up, and otherwise goes into the bag
+    bool combine(Stack& h, Stack& t) {
+        if (h.locked || t.locked) { locked(false); return false; } if (!canCombine(h, t)) { say("those don't go together"); ui(S_DRY, .3f); return false; }
+        if (loads(t, h) || loads(h, t)) { Stack &g = loads(t, h) ? t : h, &b = &g == &t ? h : t; int k = tmin(WPN[g.id].mag - g.mag, b.n); g.mag += k; b.n -= k; if (!b.n) b = Stack(); say("loaded the %s", ITEM[g.id].name); ui(S_MAGIN, .5f); return true; }
+        if (h.id == t.id) { int k = tmin(h.n, ITEM[t.id].stack - t.n); t.n += k; h.n -= k; if (!h.n) h = Stack(); ui(S_MAGIN, .3f, 1.4f); return true; }
+        const Recipe r = *recipeOf(h.id, t.id); Stack out = thing(r.out, r.n); for (Stack* s : { &h, &t }) if (s->id != r.keep && --s->n <= 0) *s = Stack(); say("made: %s", ITEM[r.out].name); ui(S_BOLT, .5f, 1.2f);
+        if (t.id < 0) t = out; else if (h.id < 0) h = out; else keep(out); return true; }
+
+    void keepIn(Grid& g, Stack& s) { if (s.id >= 0 && !g.add(s)) keep(s); }   // back to where it came from, if it still has something in it
+    bool combineIn(Grid& g, int i) {   // the held thing on the i-th in a grid. What comes out may need more room than there was
+        Grid::Cell c = g.in[i]; const Stack was = c.s; if (!combine(me.held, c.s)) return false; if (c.s.id == was.id) { g.in[i].s = c.s; return true; } g.in.erase(g.in.begin() + i); if (c.s.id < 0) return true;
+        if (g.under(c.x, c.y, c.s.w(), c.s.h()) == -1) g.in.push_back(c); else if (!g.add(c.s)) keep(c.s); return true; }
+
+    // a dead man's pockets: his gun, locked to him, maybe loose rounds for it, and a few of his things
+    void fillPockets(Foe& f) {
+        u32& r = f.r; f.loot = Grid(); f.loot.w = 10; f.loot.h = 4; Stack g = f.kind ? thing(W_RIFLE, 1, 1 + rnd32(r) % 5, true) : thing(W_SMG, 1, 5 + rnd32(r) % 26, true); f.loot.add(g);
+        if (rnd01(r) < .7f) { Stack s = f.kind ? thing(I_RIFLE, 2 + rnd32(r) % 5) : thing(I_9MM, 6 + rnd32(r) % 17); f.loot.add(s); } for (int k = 1 + (int)(rnd32(r) % 3); k > 0; k--) { Stack s = pickOne(POCKET, r); f.loot.add(s); } }
+    // what E would do right now: the closest thing, the ones you look at first
+    int closest(int& which) {
+        Area& a = A(); int kind = NEAR_NONE; float best = 1e9f; vec3 f = dirFrom(me.yaw, 0); auto offer = [&](int k, int i, vec3 p, float reach) { vec3 d = delta(p, me.pos); if (fabsf(d.y) > 2) return; d.y = 0; float l = len(d); if (l > reach) return; float s = (l + .4f) * (1.8f - dot(f, l > .05f ? d * (1 / l) : f)); if (s < best) { best = s; kind = k; which = i; } };
+        for (size_t i = 0; i < a.doors.size(); i++) offer(NEAR_DOOR, (int)i, a.doors[i].pos, 2.3f); for (size_t i = 0; i < a.items.size(); i++) if (!a.items[i].taken) offer(NEAR_ITEM, (int)i, a.items[i].pos, 1.7f);
+        for (size_t i = 0; i < a.foes.size(); i++) if (a.foes[i].dead && a.foes[i].dieT > .6f && !a.foes[i].loot.in.empty()) offer(NEAR_BODY, (int)i, a.foes[i].pos, 1.9f); return kind; }
+    void pickUp(Item& it) {   // guns go straight into a free weapon place
+        Stack s = it.s; int id = s.id, n = s.n; if (s.gun() && !s.locked) for (int i = 0; i < HANDS_N; i++) if (me.gear[i].id < 0 && fitsPlace(i, s) && (s.w() <= 2 ? i > EQ_W2 : true)) { me.gear[i] = s; s = Stack(); if (!me.reload) me.next = i; break; }
+        if (s.id >= 0) me.bag.add(s); if (s.id == id && s.n == n) { say("no room for the %s", ITEM[id].name); ui(S_DRY, .3f); return; } ui(S_MAGIN, .5f); if (n - s.n > 1) say("%s x%d", ITEM[id].name, n - s.n); else say("%s", ITEM[id].name); if (s.id < 0) it.taken = true; else it.s = s; }
 
     // ------------------------------------------------------------------ doors
-    void leave(int to, int door) { if (trans) return; trans = 1; fade = 0; toArea = to; toDoor = door; ui(S_DOOR, .7f); }
+    void leave(int to, int door) { if (trans) return; closeBag(); trans = 1; fade = 0; toArea = to; toDoor = door; ui(S_DOOR, .7f); }
     void arrive() {   // the screen is black: everything changes at once
-        cur = toArea; viaDoor = toDoor; clearAir(); flowT = 0; Area& a = A(); setWorldSize((float)a.size); sky = 0; if (me.dead) { me.dead = false; me.hp = 100; me.res[W_PISTOL] = tmax(me.res[W_PISTOL], 51); }
+        cur = toArea; viaDoor = toDoor; clearAir(); flowT = 0; Area& a = A(); setWorldSize((float)a.size); sky = 0; if (me.dead) { me.dead = false; me.hp = 100;   // never left with nothing to shoot with
+            bool gun = false; for (int i = 0; i < HANDS_N; i++) gun |= me.gear[i].id > W_KNIFE; if (!gun) { Stack p = thing(W_PISTOL, 1, 17); if (me.gear[EQ_W3].id < 0) me.gear[EQ_W3] = p; else if (me.gear[EQ_W4].id < 0) me.gear[EQ_W4] = p; else me.gear[EQ_W1] = p; } int few = 51 - me.bag.count(I_9MM); if (few > 0) { Stack s = thing(I_9MM, few); me.bag.add(s); } }
         if (toDoor >= 0) { const Door& d = a.doors[toDoor]; me.pos = canon(d.pos + dirFrom(d.yaw, 0) * 1.2f); me.yaw = d.yaw; } else { me.pos = a.start; me.yaw = a.startYaw; } me.pos.y = a.w.floorAt(me.pos + V(0, .3f, 0)); me.vel = V(0, 0, 0); me.pitch = 0; me.grounded = true; me.low = 0; me.crouch = me.zoom = false; me.reload = 0; me.clip = 0; me.kick = me.recoil = 0; me.hurt = 0; me.cool = tmax(me.cool, .15f);
         for (auto& f : a.foes) if (!f.dead) { f.alert = false; f.sees = false; f.notice = 0; f.state = ST_IDLE; f.want = 0; f.stance = 0; f.moving = false; } worldChanged = true; }
     bool runDoor(float dt) {   // true: everything else stays frozen
         if (!trans) return false; if (trans == 1) { fade += dt * 1.25f; if (fade >= 1) { fade = 1; arrive(); trans = 2; } } else { fade -= dt * 1.25f; if (fade <= 0) { fade = 0; trans = 0; } } return true; }
-    int nearDoor() { Area& a = A(); int best = -1; float bd = 2.3f; for (size_t i = 0; i < a.doors.size(); i++) { vec3 d = delta(a.doors[i].pos, me.pos); if (fabsf(d.y) > 2) continue; d.y = 0; float l = len(d); if (l < bd) { bd = l; best = (int)i; } } return best; }
 
     // ------------------------------------------------------------------ finding the way inside: how many steps every square is from p
     static void findWay(Area& a, vec3 p) {
@@ -184,8 +244,8 @@ struct Game {
     void hurtFoe(Foe& f, float dmg, vec3 dir) {
         if (f.dead) return; f.hp -= dmg; vec3 c = f.pos + V(0, f.stance > 1.4f ? .3f : 1.1f, 0); for (int i = 0; i < 7; i++) puff(c, dir * rnd(.5f, 2.5f) + V(rnd(-1, 1), rnd(0, 1.6f), rnd(-1, 1)), .45f, .05f, .02f, V(.20f, .015f, .01f), .95f, 7); snd(S_FLESH, c, .8f, 8);
         if (!f.alert) { f.alert = true; f.last = me.pos; f.t = .3f; f.state = ST_IDLE; } if (f.hp > 0) return;
-        f.dead = true; f.dieT = 0; f.dieAnim = stanceOf(f); f.moving = false; f.kick = 0; kills++; vec3 p = f.pos + turn(V(.55f, 0, -.35f), f.yaw); A().w.collide(p, .3f); p.y = A().w.floorAt(p + V(0, .4f, 0)); A().items.push_back({ f.kind ? W_RIFLE : W_SMG, p, f.kind ? 5 : 20, false, rnd(0, 6) }); }   // he drops what he was holding
-    void hurtMe(float dmg) { if (me.dead) return; me.hp -= dmg; me.hurt = tmin(1.0f, me.hurt + .35f + dmg * .012f); tookDmg += dmg; ui(S_FLESH, .5f, .8f); if (me.hp <= 0) { me.hp = 0; me.dead = true; me.deadT = 0; me.zoom = false; ui(S_DEATH, .7f); } }
+        f.dead = true; f.dieT = 0; f.dieAnim = stanceOf(f); f.moving = false; f.kick = 0; kills++; vec3 p = f.pos + turn(V(.55f, 0, -.35f), f.yaw); A().w.collide(p, .3f); p.y = A().w.floorAt(p + V(0, .4f, 0)); f.gunAt = canon(p); f.gunYaw = rnd(0, 6); fillPockets(f); }   // he drops what he was holding, but it belongs to him
+    void hurtMe(float dmg) { if (me.dead) return; dmg *= 1 - armor(); me.hp -= dmg; me.hurt = tmin(1.0f, me.hurt + .35f + dmg * .012f); tookDmg += dmg; ui(S_FLESH, .5f, .8f); if (me.hp <= 0) { me.hp = 0; me.dead = true; closeBag(); me.deadT = 0; me.zoom = false; ui(S_DEATH, .7f); } }
 
     void foeShoot(Foe& f) {
         const SolPose& P = SOL_POSE[poseOf(f, time)]; f.kick = 1; vec3 m = f.pos + turn(P.muzzle, f.yaw), aim = eye() - V(0, .35f, 0), d = delta(aim, m); float L = len(d); float sp = (f.kind ? .016f : .068f) * (1 + .11f * len(V(me.vel.x, 0, me.vel.z))); vec3 x = norm(cross(V(0, 1, 0), d)), y = cross(norm(d), x); vec3 dir = norm(norm(d) + x * (rndGauss() * sp) + y * (rndGauss() * sp));
@@ -226,33 +286,45 @@ struct Game {
     void explode(vec3 p, float dmg, float r) {
         flashes.push_back({ p + V(0, .4f, 0), 0, 2.6f, V(1.5f, .95f, .5f) }); snd(S_BOOM, p, 1.3f, 40); noise(p, 70); for (int i = 0; i < 16; i++) puff(p, V(rnd(-5, 5), rnd(0, 6), rnd(-5, 5)), rnd(.15f, .4f), .5f, 1.3f, V(1.5f, .75f, .25f), 0, 0); for (int i = 0; i < 22; i++) puff(p + V(0, .3f, 0), V(rnd(-3, 3), rnd(.3f, 3), rnd(-3, 3)), rnd(.7f, 1.8f), .5f, 1.9f, V(.075f, .07f, .065f), .6f, -.6f);
         auto blast = [&](vec3 c) { vec3 d = delta(c, p); float l = len(d); if (l > r || A().w.trace(p + V(0, .2f, 0), delta(c, p + V(0, .2f, 0)), false, 0) < .97f) return 0.0f; return dmg * (1 - .75f * l / r); };
-        for (auto& f : A().foes) if (!f.dead) { float q = blast(f.pos + V(0, f.stance > 1.4f ? .3f : 1.0f, 0)); if (q > 0) hurtFoe(f, q, norm(delta(f.pos, p) + V(0, .5f, 0))); } float q = blast(me.pos + V(0, 1, 0)); if (q > 0) { hurtMe(q * .45f); me.vel += norm(delta(me.pos + V(0, 1, 0), p)) * 6; } }
+        for (auto& f : A().foes) if (!f.dead) { float q = blast(f.pos + V(0, f.stance > 1.4f ? .3f : 1.0f, 0)); if (q > 0) hurtFoe(f, q, norm(delta(f.pos, p) + V(0, .5f, 0))); } for (auto& d : drones) if (len(delta(d.pos, p)) < r) d.life = 1000; float q = blast(me.pos + V(0, 1, 0)); if (q > 0) { hurtMe(q * .45f); me.vel += norm(delta(me.pos + V(0, 1, 0), p)) * 6; } }
     void shootOne(vec3 dir, float dmg, bool through) {   // from the eye; the tracer starts at the gun
         vec3 e = eye(), ray = dir * 220; float t = A().w.trace(e, ray, false, 0), end = tmin(t, 1.0f); vec3 up = cross(right, dir), m = e + dir * 2 + right * .29f - up * .31f;
+        for (auto& d : drones) { vec3 o = delta(d.pos, e); float q = dot(o, dir); if (q > 0 && q < 220 * end && len(o - dir * q) < .42f) { bool man = false, h; if (!through) for (auto& f : A().foes) man |= !f.dead && hitFoe(f, e, ray, h) * 220 < q; if (man) continue; d.life = 1000; if (!through) { end = q / 220; t = 2; } } }
         for (int k = 0; k < 8; k++) { Foe* best = 0; float bt = end; bool hd = false, h; for (auto& f : A().foes) if (!f.dead) { float q = hitFoe(f, e, ray, h); if (q < bt) { bt = q; best = &f; hd = h; } } if (!best) break; hurtFoe(*best, dmg * (hd ? 3 : 1), dir); if (!through) { end = bt; t = 2; break; } }
         vec3 hit = e + ray * end; if (t <= 1) { impact(hit, dir); snd(A().dark() ? S_STONE : S_THUD, hit, .5f, 10); } tracers.push_back({ m, hit, 0, through ? .45f : .07f, through ? V(.35f, .65f, 1.3f) : V(1.0f, .75f, .40f), through ? .05f : .012f }); }
     void fire() {
         const WpnDef& d = WPN[me.w]; vec3 dir = dirFrom(me.yaw, me.pitch), up = cross(right, dir), m = eye() + dir * .9f + right * .17f - up * .15f; me.cool = d.gap; me.clip = 1; me.animT = 0; me.kick = 1;
         if (me.w == W_KNIFE) { ui(S_THROW, .4f, 1.2f); vec3 ray = dir * 2.1f; float t = tmin(1.0f, A().w.trace(eye(), ray, false, 0)); Foe* best = 0; bool h; for (auto& f : A().foes) if (!f.dead) for (int k = -1; k <= 1; k++) { float q = hitFoe(f, eye(), (dir + right * (k * .16f)) * 2.1f, h); if (q < t + .1f && q <= 1) best = &f; } if (best) hurtFoe(*best, best->alert ? d.dmg : 200, dir); else if (t < 1) { snd(S_STONE, eye() + ray * t, .4f, 5); impact(eye() + ray * t, dir); } return; }
-        me.mag[me.w]--; me.recoil += me.w == W_RIFLE || me.w >= W_LAUNCHER ? .055f : me.w == W_REVOLVER ? .045f : me.w == W_SMG ? .010f : .018f; noise(me.pos, A().dark() ? 18.0f : 65.0f); flashes.push_back({ m, 0, me.w == W_SMG || me.w == W_PISTOL ? .8f : 1.1f, me.w == W_RAIL ? V(.6f, .95f, 1.7f) : V(1.5f, 1.04f, .62f) });
+        mag()--; me.recoil += me.w >= W_RIFLE ? .055f : me.w == W_REVOLVER ? .045f : me.w == W_SMG ? .010f : .018f; noise(me.pos, A().dark() ? 18.0f : 65.0f); flashes.push_back({ m, 0, me.w == W_SMG || me.w == W_PISTOL ? .8f : 1.1f, me.w == W_RAIL ? V(.6f, .95f, 1.7f) : V(1.5f, 1.04f, .62f) });
         if (me.w == W_LAUNCHER) { ui(S_POP, .9f, .5f); shots.push_back({ m, dir * 27 + V(0, 2.5f, 0), 0, 0 }); return; } if (me.w == W_ROCKET) { ui(S_BOOM, .5f, 1.7f); shots.push_back({ m, dir * 46, 0, 1 }); return; } if (me.w == W_RAIL) { ui(S_ZAP, .9f); shootOne(dir, d.dmg, true); return; }
-        ui(me.w == W_RIFLE ? S_RIFLE : S_PISTOL, me.w == W_RIFLE ? .85f : me.w == W_SMG ? .40f : .6f, me.w == W_PISTOL ? 1.25f : me.w == W_SMG ? 1.5f : 1.0f); if (me.w == W_RIFLE && me.mag[W_RIFLE]) if (au) au->add(S_BOLT, .35f, .45f, 1, 1, .3f); float s = d.spread * (1 + .12f * len(V(me.vel.x, 0, me.vel.z))) * (me.w == W_RIFLE && !me.zoom ? 14.0f : 1.0f); shootOne(norm(dir + right * (rndGauss() * s) + up * (rndGauss() * s)), d.dmg, false); }
+        ui(sniper(me.w) ? S_RIFLE : S_PISTOL, sniper(me.w) ? .85f : me.w == W_SMG ? .40f : .6f, me.w == W_PISTOL ? 1.25f : me.w == W_SMG ? 1.5f : 1.0f); if (sniper(me.w) && mag()) if (au) au->add(S_BOLT, .35f, .45f, 1, 1, .3f); float s = d.spread * (1 + .12f * len(V(me.vel.x, 0, me.vel.z))) * (sniper(me.w) && !me.zoom ? 14.0f : 1.0f); shootOne(norm(dir + right * (rndGauss() * s) + up * (rndGauss() * s)), d.dmg, false); }
     void updateShots(float dt) {
-        for (size_t i = 0; i < shots.size();) { Shot& s = shots[i]; s.t += dt; if (s.kind == 0) s.vel.y -= 11 * dt; else if (fmodf(s.t, .03f) < dt) puff(s.pos, V(rnd(-.3f, .3f), rnd(0, .5f), rnd(-.3f, .3f)), .8f, .12f, .5f, V(.20f, .20f, .19f), .4f, 0); vec3 d = s.vel * dt; float t = A().w.trace(s.pos, d, false, 0); bool h, boom = s.t > (s.kind ? 5.0f : 2.2f); for (auto& f : A().foes) if (!f.dead && hitFoe(f, s.pos - d * .3f, d * 1.6f, h) <= 1) boom = true;
+        for (size_t i = 0; i < shots.size();) { Shot& s = shots[i]; s.t += dt; if (s.kind == 0) s.vel.y -= 11 * dt; else if (fmodf(s.t, .03f) < dt) puff(s.pos, V(rnd(-.3f, .3f), rnd(0, .5f), rnd(-.3f, .3f)), .8f, .12f, .5f, V(.20f, .20f, .19f), .4f, 0); vec3 d = s.vel * dt; float t = A().w.trace(s.pos, d, false, 0); bool h, boom = s.t > (s.kind ? 5.0f : 2.2f); for (auto& f : A().foes) if (!f.dead && hitFoe(f, s.pos - d * .3f, d * 1.6f, h) <= 1) boom = true; for (auto& q : drones) if (len(delta(q.pos, s.pos + d * .5f)) < .7f + len(d) * .5f) boom = true;
             if (t <= 1 && !boom) { if (s.kind) { s.pos = s.pos + d * (t * .95f); boom = true; } else {   // the grenade bounces
                     vec3 n = V(0, 1, 0), p = s.pos + d * t; if (p.y > A().w.floorAt(p + V(0, .3f, 0)) + .12f) { n = fabsf(d.x) > fabsf(d.z) ? V(d.x > 0 ? -1.0f : 1.0f, 0, 0) : V(0, 0, d.z > 0 ? -1.0f : 1.0f); } else n = A().dark() ? n : A().w.normal(p.x, p.z); float vn = dot(s.vel, n); if (vn < 0) s.vel = (s.vel - n * (vn * 1.45f)) * .72f; s.pos = s.pos + d * (t * .9f) + n * .03f; if (len(s.vel) > 2) snd(S_THUD, s.pos, .4f, 8, 1.5f); } } else s.pos = s.pos + d;
             s.pos = canon(s.pos); if (boom) { vec3 p = s.pos; int k = s.kind; shots.erase(shots.begin() + i); explode(p, WPN[k ? W_ROCKET : W_LAUNCHER].dmg, k ? 6.5f : 6.0f); } else i++; } }
-    void take() {
-        for (auto& it : A().items) if (!it.taken) { vec3 d = delta(it.pos, me.pos); if (fabsf(d.y) > 1.5f || d.x * d.x + d.z * d.z > 1.1f * 1.1f) continue;
-            if (it.kind == IT_MEDKIT) { if (me.hp >= 100) continue; me.hp = tmin(100.0f, me.hp + 40); it.taken = true; ui(S_MAGIN, .5f, .7f); say("medkit"); continue; }
-            const WpnDef& w = WPN[it.kind]; int n = it.n ? it.n : w.pick; if (me.own[it.kind] && me.res[it.kind] >= w.most) continue; bool fresh = !me.own[it.kind]; me.own[it.kind] = true; if (fresh) { me.mag[it.kind] = tmin(n, w.mag); n -= me.mag[it.kind]; } me.res[it.kind] = tmin(w.most, me.res[it.kind] + n); it.taken = true; ui(S_MAGIN, .5f); if (fresh) { say("%s", w.name); if (!me.reload) me.next = it.kind; } else say("%s ammo", w.name); } }
+    // ---- multiplayer64's drones: they circle over the fog, and one that sees you under it dives at you
+    void droneBeep(const Drone& d) { float hd = len(delta(d.pos, eye())); if (hd > 45 || !au) return; float g = 1 - hd / 45, v = .5f * g * g; snd(S_UI, d.pos, 1.3f * g, 8, 3.6f); au->add(S_UI, v, v, 1, 4.4f, .13f + hd / 343); }
+    void updateDrones(float dt) {
+        if (A().dark()) return; const World& w = A().w; const int most = sky_().drones; if ((int)drones.size() >= most) nextDrone = tmin(nextDrone, rnd(5, 10)); else if ((nextDrone -= dt * tmax(1.0f, most * .5f)) <= 0) {
+            nextDrone = rnd(5, 10); Drone d = {}; float an = rnd(0, 2 * PI), r = rnd(45, tmin(110.0f, WORLD * .45f)); d.pos = canon(me.pos + dirFrom(an, 0) * r); vec3 in = norm(delta(V(me.pos.x, 0, me.pos.z), V(d.pos.x, 0, d.pos.z)) + V(rnd(-15, 15), 0, rnd(-15, 15))); d.pos.y = w.height(d.pos.x, d.pos.z) + 86; d.vel = V(in.x * 9, -12, in.z * 9); drones.push_back(d); }
+        for (size_t i = 0; i < drones.size();) {
+            Drone& d = drones[i]; bool hit = d.life >= 1000, gone = false; d.t += dt; if (!hit) d.life += dt; const vec3 chest = me.pos + V(0, 1, 0);
+            if (d.mode == 2 && !me.dead) { vec3 want = norm(delta(chest + me.vel * .2f, d.pos)) * 25; d.vel += (want - d.vel) * tmin(1.0f, 3.2f * dt); } else if (d.mode == 1) d.vel = d.vel * expf(-4 * dt);
+            else if (d.mode == 0) { float h = sqrtf(d.vel.x * d.vel.x + d.vel.z * d.vel.z), k = h < 1 ? 0 : 9 / h; if (k == 0) { d.vel.x = 9; d.vel.z = 0; } else { d.vel.x *= k; d.vel.z *= k; } d.vel.y = clampf((w.height(d.pos.x, d.pos.z) + 16 - d.pos.y) * 1.5f, -14, 9); }
+            vec3 go = d.vel * dt; bool wall = d.mode == 2 && w.trace(d.pos, go, false, 0) <= 1; d.pos = canon(d.pos + go); d.spin += dt * (d.mode == 2 ? 90.0f : 60.0f);
+            if ((d.buzz -= dt) <= 0) { const float rate = d.mode == 2 ? 1.6f : d.mode == 1 ? 1.35f : 1.15f, reach = d.mode ? 70.0f : 55.0f, L = len(delta(d.pos, eye())); d.buzz = .26f / rate * .78f; if (L < reach) { float f = 1 - L / reach; snd(S_BUZZ, d.pos, (d.mode ? 1.6f : 1.1f) * f * f * .8f, 12, rate); } }
+            if (me.dead && d.mode) { d.mode = 0; d.t = 0; }
+            if (d.mode == 0) { if (d.life > 110) gone = true; else if (!me.dead && fmodf(d.t, .25f) < dt) { vec3 r = delta(eye() - V(0, .3f, 0), d.pos); if (r.y < -1.5f && sqrtf(r.x * r.x + r.z * r.z) < -r.y * .8f + 3 && len(r) < 45 && w.sees(d.pos, d.pos + r)) { d.mode = 1; d.t = 0; droneBeep(d); } } }
+            else if (d.mode == 1) { if (d.t > .75f) { d.mode = 2; d.t = 0; } } else if (wall || d.t > 7 || len(delta(chest, d.pos)) < 1.4f) hit = true;
+            if (hit) { vec3 p = d.pos; bool shot = d.life >= 1000; drones.erase(drones.begin() + i); if (shot) explode(p, 60, 3); else explode(p, 210, DRONE_R); } else if (gone) drones.erase(drones.begin() + i); else i++; } }
 
     void age(float dt) {   // smoke, sparks and flashes
         for (size_t i = 0; i < tracers.size();) { tracers[i].t += dt; if (tracers[i].t > tracers[i].life) { tracers[i] = tracers.back(); tracers.pop_back(); } else i++; } for (size_t i = 0; i < flashes.size();) { flashes[i].t += dt; if (flashes[i].t > .7f) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
         for (size_t i = 0; i < puffs.size();) { Puff& p = puffs[i]; p.t += dt; p.vel.y -= p.grav * dt; p.vel = p.vel * expf(-dt * 1.5f); p.pos = p.pos + p.vel * dt; if (p.t > p.life) { p = puffs.back(); puffs.pop_back(); } else i++; } }
     void weather(float dt) {
         sky = tmax(0.0f, sky - dt * 1.7f); if (A().dark()) return; const ThemeD& t = sky_(); if (t.thunder && (thunder -= dt) < 0) { thunder = rnd(14, 38); sky = 1; ui(S_THUNDER, .5f, rnd(.8f, 1.1f)); }
-        if (t.strikes && (nextStrike -= dt) < 0) { nextStrike = rnd(4, 10); vec3 p = V(rnd() * WORLD, 0, rnd() * WORLD); if (rnd() < .65f) p = me.pos + dirFrom(rnd(0, 2 * PI), 0) * rnd(0, 18); p = canon(p); p.y = A().w.height(p.x, p.z); strikes.push_back({ p, -STRIKE_WARN, rnd32(g_rng) | 1 }); }   // most of them come down near you
+        if (t.strikes > 0) nextStrike = tmin(nextStrike, 10 / t.strikes); if (t.strikes > 0 && (nextStrike -= dt) < 0) { nextStrike = rnd(4, 10) / t.strikes; vec3 p = V(rnd() * WORLD, 0, rnd() * WORLD); if (rnd() < .65f) p = me.pos + dirFrom(rnd(0, 2 * PI), 0) * rnd(0, 18); p = canon(p); p.y = A().w.height(p.x, p.z); strikes.push_back({ p, -STRIKE_WARN, rnd32(g_rng) | 1 }); }   // most of them come down near you
         for (size_t i = 0; i < strikes.size();) { Strike& s = strikes[i]; float was = s.t; s.t += dt;
             if (s.t < 0) { if (rnd() < dt * 14) { vec3 p = s.pos + dirFrom(rnd(0, 2 * PI), 0) * (sqrtf(rnd()) * STRIKE_R); p.y = A().w.height(p.x, p.z) + .05f; for (int k = 0; k < 3; k++) puff(p, V(rnd(-.4f, .4f), rnd(1, 3), rnd(-.4f, .4f)), rnd(.1f, .3f), .05f, .02f, V(.55f, .65f, 1.1f), 0, -1); snd(S_CRACKLE, p, .55f, 7, rnd(.8f, 1.3f)); } }   // the warning: sparks crawling over the ground
             else if (was < 0) { float L = len(delta(s.pos, eye())); sky = tmax(sky, clampf(1.3f - L / 260, .35f, 1.0f)); snd(S_ZAP, s.pos, 2, 30); snd(S_THUNDER, s.pos, 1.6f, 120, rnd(.9f, 1.1f)); for (int k = 0; k < 24; k++) puff(s.pos + V(0, .1f, 0), V(rnd(-6, 6), rnd(2, 9), rnd(-6, 6)), rnd(.3f, 1), .05f, .02f, V(.9f, .95f, 1.3f), 0, 9); noise(s.pos, 25);
@@ -262,7 +334,7 @@ struct Game {
     void update(float dt, const Input& in) {
         if (msgT > 0) msgT -= dt; if (runDoor(dt)) return;   // frozen
         time += dt; Area& a = A(); const World& w = a.w; right = V(cosf(me.yaw), 0, sinf(me.yaw)); me.hurt = tmax(0.0f, me.hurt - dt * 1.6f);
-        age(dt); weather(dt); updateShots(dt); updateFoes(dt);
+        age(dt); weather(dt); updateShots(dt); updateFoes(dt); updateDrones(dt);
         if (me.dead) { me.deadT += dt; me.low = tmin(1.55f, me.low + dt * 3.5f); if (me.deadT > 1.2f && (in.fireHit || in.use || in.jump)) leave(cur, viaDoor); return; }
         // walking
         if (in.crouch) me.crouch = true; else me.crouch = false; me.low = damp(me.low, me.crouch ? 1.0f : 0.0f, 14, dt); vec3 f = dirFrom(me.yaw, 0), wish = f * in.fwd + right * in.side; float l = len(wish); if (l > 1) wish = wish * (1 / l); float wire = a.dark() ? 0 : w.wireNear(me.pos), sp = RUN_SPEED * (me.crouch ? .45f : 1) * (me.zoom ? .5f : 1) * (1 - .75f * wire); wish = wish * sp;
@@ -271,11 +343,14 @@ struct Game {
         float hs = len(V(me.vel.x, 0, me.vel.z)); me.bobA = damp(me.bobA, me.grounded ? clampf(hs / 9, 0, 1) * .75f : 0, 9, dt); float b0 = me.bobT; me.bobT += dt * 2 * PI * lerpf(.95f, 1.35f, hs / 12) * (hs > .6f ? 1 : 0); if (me.grounded && hs > 1 && floorf(b0 / PI) != floorf(me.bobT / PI)) ui(S_STEP0 + (int)(rnd() * 2.99f), me.crouch ? .08f : .2f, rnd(.9f, 1.1f));
         // your gun
         me.cool -= dt; me.animT += dt; me.kick = tmax(0.0f, me.kick - dt * 7); float rk = me.recoil * (1 - expf(-dt * 18)); me.recoil -= rk; me.pitch = clampf(me.pitch + rk * .8f, -1.5f, 1.5f); me.draw = tmin(1.0f, me.draw + dt * 4.5f);
-        if (in.pick >= 0 && in.pick < W_N && me.own[in.pick]) me.next = in.pick; if (in.wheel) { int q = me.next; do q = (q + (in.wheel > 0 ? W_N - 1 : 1)) % W_N; while (!me.own[q]); me.next = q; } if (me.next != me.w && me.cool < .1f) { me.w = me.next; me.draw = 0; me.clip = 0; me.reload = 0; me.zoom = false; me.cool = .22f; ui(S_MAGOUT, .25f, 1.3f); }
-        const WpnDef& d = WPN[me.w]; me.zoom = in.zoom && me.w == W_RIFLE && !me.reload; if (me.reload > 0) { me.reload -= dt; if (me.reload <= 0) { me.reload = 0; me.clip = 0; int n = tmin(d.mag - me.mag[me.w], me.res[me.w]); me.mag[me.w] += n; me.res[me.w] -= n; ui(S_MAGIN, .4f); } }
-        else if (d.mag && me.cool <= 0 && me.mag[me.w] < d.mag && me.res[me.w] > 0 && (in.reload || !me.mag[me.w])) { me.reload = d.reload; me.clip = 2; me.animT = 0; ui(S_MAGOUT, .4f); }
-        else if (me.cool <= 0 && (in.fireHit || (d.autoFire && in.fire))) { if (!d.mag || me.mag[me.w] > 0) fire(); else if (in.fireHit) { ui(S_DRY, .4f); me.cool = .15f; } }
-        take(); int q = nearDoor(); if (q >= 0 && in.use) leave(a.doors[q].to, a.doors[q].toDoor); }
+        if (in.pick >= 0 && in.pick < HANDS_N && me.gear[in.pick].id >= 0) me.next = in.pick; if (in.wheel) for (int k = 1; k < HANDS_N; k++) { int q = (me.next + (in.wheel > 0 ? HANDS_N - k : k)) % HANDS_N; if (me.gear[q].id >= 0) { me.next = q; break; } }
+        if (me.cool < .1f && (me.next != me.hand || me.gear[me.hand].id != me.w)) { me.hand = me.next; me.w = me.gear[me.hand].id; me.draw = 0; me.clip = 0; me.reload = 0; me.zoom = false; me.cool = .22f; ui(S_MAGOUT, .25f, 1.3f); } else if (me.gear[me.hand].id != me.w) { me.w = -1; me.reload = 0; me.clip = 0; }   // it was taken away in the inventory
+        if (me.w < 0) me.zoom = false; else {
+            const WpnDef& d = WPN[me.w]; me.zoom = in.zoom && sniper(me.w) && !me.reload; if (me.reload > 0) { me.reload -= dt; if (me.reload <= 0) { me.reload = 0; me.clip = 0; mag() += me.bag.use(AMMO[me.w], d.mag - mag()); ui(S_MAGIN, .4f); } }
+            else if (d.mag && me.cool <= 0 && !bagOpen && mag() < d.mag && (in.reload || !mag()) && spare() > 0) { me.reload = d.reload; me.clip = 2; me.animT = 0; ui(S_MAGOUT, .4f); }
+            else if (me.cool <= 0 && (in.fireHit || (d.autoFire && in.fire))) { if (!d.mag || mag() > 0) fire(); else if (in.fireHit) { ui(S_DRY, .4f); me.cool = .15f; } } }
+        if (in.heal) healBest(); if (bagOpen) { if (looting >= 0 && len(delta(a.foes[looting].pos, me.pos)) > 2.8f) closeBag(); return; }
+        if (in.use) { int i = -1, k = closest(i); if (k == NEAR_DOOR) leave(a.doors[i].to, a.doors[i].toDoor); if (k == NEAR_ITEM) pickUp(a.items[i]); if (k == NEAR_BODY) openBag(i); } }
 };
 
 // ------------------------------------------------------------------ making worlds
@@ -289,6 +364,6 @@ static void startIn(WorldD& d, int z, u32& r) {   // somewhere flat, looking at 
     d.startZone = z; d.sx = floorf(best.x); d.sz = floorf(best.z); d.syaw = 0; float n = 1e9f; for (auto& o : at) { vec3 q = delta(o, best); if (len(q) < n) { n = len(q); d.syaw = yawOf(q); } } delete w; setWorldSize(was); }
 // what there is before anybody has touched the editor: four zones of murk in a ring, three guarded buildings in each
 static WorldD defaultWorld() {
-    WorldD d; d.themes.push_back(ThemeD()); u32 r = 1234567u; const float was = WORLD; static const int LOOT[12] = { W_REVOLVER, W_LAUNCHER, W_RIFLE, W_ROCKET, W_REVOLVER, W_RAIL, W_LAUNCHER, W_ROCKET, W_RAIL, W_RAIL, W_LAUNCHER, W_ROCKET }; static const float GX[4] = { 40, 300, 300, 40 }, GY[4] = { 60, 60, 240, 240 };
+    WorldD d; d.themes.push_back(ThemeD()); u32 r = 1234567u; const float was = WORLD; static const int LOOT[12] = { W_REVOLVER, W_LAUNCHER, W_RIFLE, W_SMG, W_REVOLVER, W_RAIL, W_SMG, W_ROCKET, W_THERMO, W_RAIL, W_LAUNCHER, W_ROCKET }; static const float GX[4] = { 40, 300, 300, 40 }, GY[4] = { 60, 60, 240, 240 };
     for (int i = 0; i < 4; i++) { ZoneD z; z.name = fmt("zone %d", i + 1); z.seed = 1234567u * 131u + i * 7919u + 17u; z.gx = GX[i]; z.gy = GY[i]; d.zones.push_back(z); } for (int i = 0; i < 4; i++) addLink(d, i, (i + 1) % 4, r);
     World* w = new World(); setWorldSize(256); for (int i = 0; i < 4; i++) { w->generate(d.zones[i].seed); for (int b = 0; b < 3; b++) { vec3 p = Game::flatSpot(*w, taken(d, i), 13, r); ObD o; o.x = p.x; o.z = p.z; o.yaw = (rnd32(r) & 3) * PI * .5f; o.size = b; o.guards = OUT_MANY[b]; o.inside = IN_MANY[b] + i; o.gun = LOOT[i * 3 + b]; o.seed = rnd32(r); d.zones[i].obs.push_back(o); } } delete w; setWorldSize(was); startIn(d, 0, r); return d; }

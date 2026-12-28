@@ -27,6 +27,7 @@ enum MeshId {
     M_BLOCK,   // blackout: a plain unit box, scaled to size; the shader makes it concrete
     M_DISC,    // moons: a frisbee
     M_TRUNK, M_LIMB, M_LEAVES, M_VINE, M_FUNGUS,   // canopy: 12 m of trunk, a branch, a spray of big leaves, a hanging vine, glowing shelf mushrooms
+    M_SNIPER, M_THERMO,   // this game's own two rifles (tools/rifles.py)
     M_COUNT
 };
 
@@ -46,7 +47,7 @@ struct Wire { vec3 a, b; };                      // a coil of barbed wire betwee
 struct Pool { vec3 pos; float r; };              // acid
 
 struct World {
-    u32 seed; int map;
+    u32 seed; int map; float wireK = 1;       // wireK: how many fence lines generate() strings, 1 is murk's
     float h[HN * HN];
     std::vector<Prop> props; std::vector<Island> isl; std::vector<Wire> wires; std::vector<Pool> pools;
     static const int BN = 32;                 // buckets per side (16 m on the big map, 8 m on the small one)
@@ -169,16 +170,18 @@ struct World {
                 q.pos = V(px, height(px, pz) - 0.1f, pz); q.r = 1.0f * q.scale; q.h = 1.7f * q.scale; q.bound = 2.2f; addProp(q);
             }
         }
-        for (int i = 0; i < cnt(26); i++) {                                   // fence lines: leaning stakes strung with barbed wire. It bites.
-            float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD, a = rnd01(r) * 2 * PI; bool prev = false; vec3 last = V(0, 0, 0);
+        const int n0 = cnt(26), n1 = (int)(26 * A * wireK + .5f); u32 after = r;   // wireK: how much of it. However much, everything placed after it stays where it was
+        for (int i = 0; i < tmax(n0, n1); i++) {                              // fence lines: leaning stakes strung with barbed wire. It bites.
+            if (i == n0) after = r; const bool put = i < n1; float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD, a = rnd01(r) * 2 * PI; bool prev = false; vec3 last = V(0, 0, 0);
             for (int k = 0; k < 9; k++) {
                 if (rnd01(r) < 0.2f) { prev = false; continue; }
                 float px = x + cosf(a) * k * 2.6f, pz = z + sinf(a) * k * 2.6f;
                 Prop q = {}; q.mesh = M_POST; q.shape = 0; q.scale = 0.85f + rnd01(r) * 0.3f; q.yaw = rnd01(r) * 2 * PI; q.tilt = (rnd01(r) - 0.5f) * 0.5f;
-                q.pos = V(px, height(px, pz) - 0.1f, pz); q.bound = 1.5f; addProp(q);
-                vec3 here = canon(V(px, height(px, pz), pz)); if (prev) { Wire w = { last, last + delta(here, last) }; wires.push_back(w); } prev = true; last = here;
+                q.pos = V(px, height(px, pz) - 0.1f, pz); q.bound = 1.5f; if (put) addProp(q);
+                vec3 here = canon(V(px, height(px, pz), pz)); if (prev && put) { Wire w = { last, last + delta(here, last) }; wires.push_back(w); } prev = true; last = here;
             }
         }
+        if (n1 > n0) r = after;
         for (int i = 0; i < cnt(46); i++) if (place(0.9f, 6, p)) {            // old telegraph poles: something to swing from
             Prop q = {}; q.mesh = M_PYLON; q.shape = 1; q.pos = p - V(0, 0.3f, 0); q.yaw = rnd01(r) * 2 * PI; q.scale = 1; q.r = 0.2f; q.h = 11.5f; q.tilt = 0; q.bound = 12; addProp(q);
         }

@@ -2,6 +2,7 @@
 #pragma once
 #include "world.h"
 #include "clay_weapons.inc"
+#include "rifles.inc"
 
 struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens, 24..60: clay.  c.a: body heat, 255 = gun barrel
 struct MeshRange { u32 first, count; };
@@ -86,6 +87,7 @@ struct MeshBuilder {
         // --- weapons: origin at the grip, muzzle toward -z ---
         // all of them, and the hands that hold them, are sculpted in clay by tools/clay_weapons.py
         for (const int* p : CLAYW_PART) { begin(p[0]); clay(CLAYW_V, CLAYW_T, p); end(p[0]); }
+        for (const int* p : CLAYR_PART) { begin(p[0]); clay(CLAYR_V, CLAYR_T, p); end(p[0]); }
 
         // --- scenery ---
         for (int i = 0; i < 3; i++) { begin(M_TREE0 + i); r = 4242 + i * 99; mat(.115f, .108f, .10f, 0); cyl(V(0, -.3f, 0), V(.02f, .5f, 0), .26f, .17f, 6, false); branch(V(.02f, .5f, 0), norm(V(rr(-.08f, .08f), 1, rr(-.08f, .08f))), 2.0f, .165f, 3); end(M_TREE0 + i); }

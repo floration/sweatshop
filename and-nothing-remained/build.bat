@@ -3,7 +3,9 @@ rem Builds and-nothing-remained.exe with whatever C++ compiler this PC has. Visu
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 rem The sprites are only made again when asked (the finished ones are in assets\):
 rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
-rem   obj\guns.req     the guns in first person, out of ..\multiplayer64's guns, baked by ..\gg3d22d
+rem   obj\guns.req     the guns in first person, out of ..\multiplayer64's guns and src\rifles.inc, baked by ..\gg3d22d
+rem   obj\rifles.req   the two sniper rifles' models (src\rifles.inc), with Blender
+rem   obj\icons.req    the inventory's pictures (assets\icons.bin, src\icons.inc), with Blender and ..\chest-nut's tools
 setlocal
 cd /d "%~dp0"
 set "N=and-nothing-remained"
@@ -19,13 +21,19 @@ for /f "usebackq delims=" %%i in (`"%VSI%\vswhere.exe" -latest -products * -requ
 if defined VS call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 :tools
 set "CLT=cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS"
+set "BL="
+for /d %%d in ("%ProgramFiles%\Blender Foundation\Blender *") do if exist "%%d\blender.exe" set "BL=%%d\blender.exe"
+for %%s in (rifles icons) do if exist obj\%%s.req (
+  if not defined BL (echo BUILD FAILED: obj\%%s.req asks for Blender, which isn't installed & exit /b 1)
+  del /q obj\%%s.req
+  "%BL%" -b --python-exit-code 1 -P tools\%%s.py > obj\%%s.log 2>&1 || (findstr /c:"Error" /c:"line " obj\%%s.log & echo BUILD FAILED: tools\%%s.py, see obj\%%s.log & exit /b 1)
+  findstr /c:"CLAY " /c:"ICONS" /c:"FIT" obj\%%s.log
+)
 if not exist obj\sprites.req if not exist obj\guns.req goto packs
 if not exist obj\gg mkdir obj\gg
 %CLT% /I..\multiplayer64\vkheaders /Foobj\ /Feobj\posedump.exe tools\posedump.cpp /link winmm.lib ws2_32.lib user32.lib gdi32.lib advapi32.lib || (echo BUILD FAILED: posedump & exit /b 1)
 obj\posedump.exe || (echo BUILD FAILED: posedump & exit /b 1)
 if not exist obj\sprites.req goto guns
-set "BL="
-for /d %%d in ("%ProgramFiles%\Blender Foundation\Blender *") do if exist "%%d\blender.exe" set "BL=%%d\blender.exe"
 if not defined BL (echo BUILD FAILED: obj\sprites.req asks for new sprites but Blender isn't installed & exit /b 1)
 set "WHAT="
 set /p WHAT=<obj\sprites.req
@@ -39,7 +47,7 @@ exit /b 0
 if not exist obj\guns.req goto packs
 rc /nologo /i ..\gg3d22d /fo obj\ggbake.res tools\ggbake.rc || (echo BUILD FAILED: ggbake & exit /b 1)
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /I..\gg3d22d\src /Foobj\ /Feobj\ggbake.exe ..\gg3d22d\src\main.cpp obj\ggbake.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib shlwapi.lib ws2_32.lib bcrypt.lib dwmapi.lib uuid.lib || (echo BUILD FAILED: ggbake & exit /b 1)
-for %%g in (knife pistol revolver smg rifle launcher rocket rail) do (
+for %%g in (knife pistol revolver smg rifle launcher rocket rail thermo) do (
   start "" /wait /b /low obj\ggbake.exe --selftest=%%g || (type test_results\selftest_%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
   type test_results\selftest_%%g.txt
 )
@@ -55,6 +63,7 @@ del /q obj\pack.raw
 if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
 if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
 if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
+if not exist assets\icons.bin (echo BUILD FAILED: assets\icons.bin missing & exit /b 1)
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

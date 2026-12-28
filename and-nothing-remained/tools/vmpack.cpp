@@ -13,11 +13,11 @@ namespace Gdiplus { using std::min; using std::max; }
 #include "../src/guncodec.h"
 typedef unsigned char u8;
 struct Writer { std::vector<u8> out; uint32_t x1 = 0, x2 = 0xffffffffu; void bit(int p1, int b) { uint32_t m = x1 + (uint32_t)(((uint64_t)(x2 - x1) * (uint32_t)p1) >> 16); if (b) x2 = m; else x1 = m + 1; while (!((x1 ^ x2) >> 24)) { out.push_back(x2 >> 24); x1 <<= 8; x2 = x2 << 8 | 255; } } void end() { for (int i = 0; i < 4; i++) { out.push_back(x1 >> 24); x1 <<= 8; } } };
-static const char* GUNS[] = { "knife", "pistol", "revolver", "smg", "rifle", "launcher", "rocket", "rail" };
+static const char* GUNS[] = { "knife", "pistol", "revolver", "smg", "rifle", "launcher", "rocket", "rail", "thermo" }; static const int N = 9;
 static const char* CLIPS[3] = { "idle", "fire", "reload" };
 int main() {
     Gdiplus::GdiplusStartupInput si; ULONG_PTR tok; Gdiplus::GdiplusStartup(&tok, &si, 0); std::vector<u8> all; std::string tab, pals, frames; int nf = 0, first = 0; char b[512];
-    for (int g = 0; g < 8; g++) {
+    for (int g = 0; g < N; g++) {
         std::string dir = std::string("obj/test_bake/output/") + GUNS[g] + "/"; FILE* f = fopen((dir + "frames.txt").c_str(), "r"); if (!f) { printf("vmpack: no %sframes.txt\n", dir.c_str()); return 1; }
         GunClip cl[3] = {}; int from[3] = {}; std::vector<uint32_t> rgb; char an[64], sh[128]; int n; struct Fr { int x, y, w, h, sx, sy, mx, my; }; std::vector<Fr> fr[3]; std::vector<uint32_t> pic[3];
         while (fscanf(f, " A %63s %127s %d", an, sh, &n) == 3) { int k = 0; while (k < 3 && strcmp(CLIPS[k], an)) k++; if (k == 3) { printf("vmpack: clip %s?\n", an); return 1; }
@@ -35,5 +35,5 @@ int main() {
         printf("vmpack: %s idle %dx%d fire %dx%dx%d reload %dx%dx%d, %u colors, %u bytes -> %u\n", GUNS[g], cl[0].w, cl[0].h, cl[1].frames, cl[1].w, cl[1].h, cl[2].frames, cl[2].w, cl[2].h, (unsigned)had, (unsigned)px.size(), (unsigned)w.out.size());
     }
     FILE* f = fopen("assets/guns.bin", "wb"); fwrite(all.data(), 1, all.size(), f); fclose(f); f = fopen("src/guns.inc", "wb");
-    fprintf(f, "// made by tools/vmpack.cpp from what gg3d22d baked, do not edit. Places are on a 480x270 screen\nstruct GunAnim { int frames, x, y, w, h; };\nstruct GunSprite { unsigned at, size, pixels; GunAnim clip[3]; int muzzleX, muzzleY; };   // clips: idle, fire, reload\nstatic const GunSprite GUN_SPR[8] = {\n%s};\nstatic const unsigned char GUN_PAL[8][256][3] = {\n%s};\n", tab.c_str(), pals.c_str()); fclose(f); (void)nf; (void)first; return 0;
+    fprintf(f, "// made by tools/vmpack.cpp from what gg3d22d baked, do not edit. Places are on a 480x270 screen\nstruct GunAnim { int frames, x, y, w, h; };\nstruct GunSprite { unsigned at, size, pixels; GunAnim clip[3]; int muzzleX, muzzleY; };   // clips: idle, fire, reload\nstatic const GunSprite GUN_SPR[9] = {\n%s};\nstatic const unsigned char GUN_PAL[9][256][3] = {\n%s};\n", tab.c_str(), pals.c_str()); fclose(f); (void)nf; (void)first; return 0;
 }
