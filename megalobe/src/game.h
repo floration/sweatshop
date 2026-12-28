@@ -2,12 +2,12 @@
 #pragma once
 #include "traffic.h"
 
-struct Input { float x = 0, z = 0, dyaw = 0, dpitch = 0; bool up = false, down = false, run = false, use = false, back = false, drop = false, callCar = false, callHeli = false, view = false, jump = false, lights = false; };
+struct Input { float x = 0, z = 0, dyaw = 0, dpitch = 0; bool up = false, down = false, run = false, use = false, back = false, drop = false, callCar = false, callHeli = false, view = false, jump = false, lights = false, web = false, webEdge = false, zip = false, enter = false; int digit = -1; float wheel = 0; };
 enum Mode { FOOT, DRIVE, FLY };
 struct Veh { int mesh = M_SEDAN; u32 tint = 0xffffff; vec3 pos = { 0, 0, 0 }, vel = { 0, 0, 0 }; float yaw = 0, pitch = 0, roll = 0, spin = 0, turn = 0, steer = 0; int who = 0; vec3 lean = { 0, 0, 0 }; bool down = true; bool heli() const { return mesh == M_HELI; } };
 struct Job { Spot a, b; float pay = 0, par = 0; std::string what, from, to; };
 // not E_FAIL: that is a macro in windows.h (0x80004005)
-enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_NOPE, E_CALL, E_UI, E_N };
+enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_NOPE, E_CALL, E_UI, E_WEB, E_SLIDE, E_N };
 
 struct Game {
     City& C;
@@ -46,7 +46,7 @@ struct Game {
         const int d = i - I0; return (d < 0 ? "WEST " + nth(-d) : d > DGX ? "EAST " + nth(d - DGX) : std::string(AV[d])) + " & " + nth(j + 1);
     }
     std::string spotName(const Spot& s) const {
-        if (!s.bld) return street(s.p);
+        if (!s.bld) return street(s.p) + (s.kind == 3 ? ", FLOOR " + std::to_string(s.floor) : "");
         const Bld& b = C.bld[s.bld]; std::string n = b.name.empty() ? "ROOF AT " + street(V(b.cx, 0, b.cz)) : b.name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32;
         return n + ", FLOOR " + std::to_string(s.floor);
     }
@@ -69,8 +69,9 @@ struct Game {
     bool blocked(vec3 p, float R = .28f, float H = 1.75f) const { for (float y = .06f; y < H; y += .24f) for (int k = 0; k < 5; k++) if (solid(p + V(k == 4 ? 0 : k & 1 ? R : -R, y, k == 4 ? 0 : k & 2 ? R : -R))) return true; return false; }
     bool footing(vec3 p, int* w, float R = .26f) const { for (int k = 0; k < 5; k++) if (solid(p + V(k == 4 ? 0 : k & 1 ? R : -R, -.04f, k == 4 ? 0 : k & 2 ? R : -R), w)) return true; return false; }
 
-    // ---- ways up. The towers have glass lifts; whatever else has three floors or more has an elevator inside, from a blue ring at its wall to the roof
-    struct Hoist { int state = 0; vec3 g = { 0, 0, 0 }, r = { 0, 0, 0 }; }; // state 0: not looked at yet, 1: there is one, 2: none. r: without the sway
+    // ---- ways up. The towers have glass lifts on the outside; everything large enough has a lobby and elevators, to every floor and to the roof.
+    // The few that have no room for a door have a blue ring at their wall instead, straight to the roof
+    struct Hoist { int state = 0; vec3 g = { 0, 0, 0 }, r = { 0, 0, 0 }; bool door = false; }; // state 0: not looked at yet, 1: there is one, 2: none. r: without the sway. door: g is an entrance
     std::vector<Hoist> hoists; std::vector<u8> glass;
     const Hoist& hoist(int b) {
         Hoist& h = hoists[b]; if (h.state) return h;
@@ -83,6 +84,7 @@ struct Game {
             if (shut) continue;
             h.r = V(p.x, y, p.z); top = true;
         }
+        for (const City::Entry& e : C.entry) if (!low && (int)C.mass[e.m].bld == b) h.g = e.p, low = h.door = true;
         for (int pass = 0; pass < 2 && !low; pass++) for (int s = 0; s < 5 && !low; s++) for (int k = 0; k < 4 && !low; k++) { // at the middle of a wall, on a street if it has one
             const float a = (s & 1 ? 1 : -1) * (float)((s + 1) / 2) * 4; if (fabsf(a) > (k < 2 ? q.hz : q.hx) - 1) continue;
             const vec3 p = k < 2 ? V(q.cx + (k ? 1 : -1) * (q.hx + 1.6f), .25f, q.cz + a) : V(q.cx + a, .25f, q.cz + (k & 1 ? 1 : -1) * (q.hz + 1.6f));
@@ -93,13 +95,21 @@ struct Game {
         if (top && low) h.state = 1; return h;
     }
     bool reach(const Spot& s) { // without a helicopter
-        if (s.kind < 2) return true; if (!s.bld || glass[s.bld]) return false; const Hoist& h = hoist(s.bld); return h.state == 1 && fabsf(h.r.y - s.p.y) < 1;
+        if (s.kind != 2) return true; if (!s.bld || glass[s.bld]) return false; const Hoist& h = hoist(s.bld); return h.state == 1 && fabsf(h.r.y - s.p.y) < 1;
     }
-    struct Way { vec3 p; int lift, from, to, floor; }; // lift -1: an elevator
+    struct Way { vec3 p; int lift, from, to, floor; }; // lift -1: an elevator, -2: an entrance
+    vec3 bankFront(int m, float y) const { const Mass& q = C.mass[m]; const int row = tmax(0, tmin(City::rowsIn(q) - 1, ifloor((y + .3f) * 4 - q.y0) >> 4)); const vec3 p = C.bankAt(m, City::bankOf(q).w * .5f, 19, row); return p + C.off(q.bld, p.y); }
+    bool wayIn(const Spot& s, vec3 at, Way& w) const { // through a door, to the elevator, to a floor
+        const vec3 q = spotAt(s); const int b = s.bld; const bool in_ = room && (b ? (int)C.mass[room].bld == b : room == s.m), level = fabsf(at.y - q.y) < 3; if (level && (in_ || s.kind != 3)) return false;
+        if (in_) { w = { bankFront(room, at.y), -1, 0, 1, s.floor }; return true; }
+        if (b && at.y > 8 && hoists[b].state == 1 && fabsf(hoists[b].r.y - at.y) < 3) { w = { hoists[b].r + C.off(b, hoists[b].r.y), -1, 0, 1, s.floor }; return true; }
+        float bd = 1e9f; for (const City::Entry& e : C.entry) if (b ? (int)C.mass[e.m].bld == b : e.m == s.m) { const float d = len(e.p - at); if (d < bd) bd = d, w = { e.p, -2, 0, 1, s.floor }; } return bd < 1e8f;
+    }
     bool way(const Spot& s, vec3 at, Way& w) const { // where to go first to get up there
+        if (s.kind == 3) return wayIn(s, at, w);
         const vec3 q = spotAt(s); if (!s.kind || !s.bld || fabsf(at.y - q.y) < 4) return false;
         int b = s.bld; float level = q.y; vec3 near_ = q;
-        if (!glass[b] && C.bld[b].size != 7) { const Hoist& h = hoists[b]; if (h.state != 1 || fabsf(h.r.y - s.p.y) > 1) return false; w = { h.g, -1, 0, 1, C.bld[b].floors }; return true; }
+        if (!glass[b] && C.bld[b].size != 7) { const Hoist& h = hoists[b]; if (h.state != 1 || fabsf(h.r.y - s.p.y) > 1) return false; if (h.door) return wayIn(s, at, w); w = { h.g, -1, 0, 1, C.bld[b].floors }; return true; }
         for (int n = 0; n < 8; n++) {
             int best = -1, k_ = 0; float bd = 1e9f;
             for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (glass[b] && l.bld != b) continue; for (size_t k = 1; k < l.stop.size(); k++) if (fabsf(l.stop[k] - level) < 3) { const float d = len(flat(V(l.x, 0, l.z) - near_)); if (d < bd) bd = d, best = (int)i, k_ = (int)k; } }
@@ -112,16 +122,114 @@ struct Game {
     }
     int ring = 0; bool ringUp = false; // the elevator one stands at
     bool elevator(const Input& in) {
-        ring = 0; if (!ground || inLift >= 0) return false;
-        if (pos.y < 2) { float nd = 2; for (size_t i = 1; i < C.bld.size(); i++) { const Bld& q = C.bld[i]; if (fabsf(pos.x - q.cx) > q.hx + 4 || fabsf(pos.z - q.cz) > q.hz + 4) continue; const Hoist& h = hoist((int)i); if (h.state == 1 && len(h.g - pos) < nd) nd = len(h.g - pos), ring = (int)i, ringUp = true; } }
+        ring = 0; if (!ground || inLift >= 0 || room) return false;
+        if (pos.y < 2) { float nd = 2; for (size_t i = 1; i < C.bld.size(); i++) { const Bld& q = C.bld[i]; if (fabsf(pos.x - q.cx) > q.hx + 4 || fabsf(pos.z - q.cz) > q.hz + 4) continue; const Hoist& h = hoist((int)i); if (h.state == 1 && !h.door && len(h.g - pos) < nd) nd = len(h.g - pos), ring = (int)i, ringUp = true; } }
         else if (who > 0 && who < (int)hoists.size()) { const Hoist& h = hoist(who); if (h.state == 1 && len(h.r + C.off(who, h.r.y) - pos) < 2) ring = who, ringUp = false; }
         if (!ring) return false; const vec3 at = ringUp ? hoists[ring].g : hoists[ring].r + C.off(ring, hoists[ring].r.y); for (const Veh& v : veh) if (v.mesh >= 0 && len(v.pos - pos) < tmax(3.4f, len(at - pos))) { ring = 0; return false; } // what one came with goes first
         hint = ringUp ? "E ELEVATOR TO THE ROOF, FLOOR " + std::to_string(C.bld[ring].floors) : "E ELEVATOR DOWN"; if (!in.use) return true;
-        const Hoist& h = hoists[ring]; pos = (ringUp ? h.r + C.off(ring, h.r.y) : h.g) + V(0, .01f, 0); vel = V(0, 0, 0); ground = true; attach(pos, ringUp ? ring : 0, who, lean); blink = 1; ev.push_back(E_DING); return true;
+        const Hoist& h = hoists[ring]; if (h.door) { int m = 0, row = 0; if (!findFloor(C.rooms[ring][0], 1 << 20, m, row)) return true; trip = Trip(); board(m, row, 0, 7, 5); panel(m, row, 0); trip.pick = 0; blink = .7f; ev.push_back(E_SLIDE); return true; } // into the cabin on the top floor
+        pos = (ringUp ? h.r + C.off(ring, h.r.y) : h.g) + V(0, .01f, 0); vel = V(0, 0, 0); ground = true; attach(pos, ringUp ? ring : 0, who, lean); blink = 1; ev.push_back(E_DING); return true;
+    }
+
+    // ---- inside. The door of whatever elevator is near opens; in the cabin one picks any floor of the building
+    struct Trip { int state = 0, m = 0, row = 0, k = 0, pick = 0, top = 0, tm = 0, tr = 0, from = 0, goal = 0; bool roof = false, typed = false; float t = 0, all = 1, rep = 0; } trip; // state 1: choosing, 2: the door closes, 3: on its way. Floors count from 0, the roof is top + 1
+    int room = 0, cabK = -1; float gateT = 0; // the mass one is inside of, the cabin one stands in, how far its door is open
+    static bool rowOk(const Mass& q, int row) { return row >= 0 && row < City::rowsIn(q) && !(q.y0 == 0 && row && row < City::tallOf(q)); }
+    vec3 before(int m, int row, int k) const { const vec3 p = C.bankAt(m, k * 14 + 7.f, 18, row); return p + C.off(C.mass[m].bld, p.y) + V(0, .02f, 0); } // on the floor in front of a door
+    bool findFloor(int from, int F, int& m, int& row) const { // the part of the building that has floor F, or the next one that exists
+        std::vector<int> one(1, from); const int b = C.mass[from].bld; const std::vector<int>& l = b ? C.rooms[b] : one; int bd = 1 << 30; m = 0;
+        for (size_t i = 0; i <= l.size(); i++) { const int j = i ? l[i - 1] : from; const Mass& q = C.mass[j]; const int f0 = q.y0 >> 4, rows = City::rowsIn(q); int r = tmax(0, tmin(rows - 1, F - f0)); if (!rowOk(q, r)) r = r * 2 < City::tallOf(q) || City::tallOf(q) >= rows ? 0 : City::tallOf(q); const int d = abs(f0 + r - F); if (d >= bd || blocked(before(j, r, 0))) continue; bd = d; m = j; row = r; }
+        return m != 0;
+    }
+    void board(int m, int row, int k, float a, float b) { const Mass& q = C.mass[m]; vec3 p = C.bankAt(m, k * 14 + a, b, row); pos = p + C.off(q.bld, p.y) + V(0, .01f, 0); vel = V(0, 0, 0); ground = true; attach(pos, q.bld, who, lean); room = m; }
+    void panel(int m, int row, int k) {
+        trip.state = 1; trip.m = m; trip.row = row; trip.k = k; trip.typed = false; trip.rep = .3f; const int here = (C.mass[m].y0 >> 4) + row, b = C.mass[m].bld; int a = 0, r = 0; trip.top = findFloor(m, 1 << 20, a, r) ? (C.mass[a].y0 >> 4) + r : here; trip.roof = b && !glass[b] && hoist(b).state == 1;
+        trip.pick = here < trip.top ? trip.top : 0; const Spot* s = have ? &job.b : 0; if (!have) for (const Job& j : offer) if (j.a.kind && (b ? j.a.bld == b : j.a.m == m)) s = &j.a;
+        if (s && s->kind && (b ? s->bld == b : s->m == m)) { const int f = s->kind == 3 ? s->floor - 1 : trip.roof ? trip.top + 1 : tmin(trip.top, (int)(s->p.y / 4)); if (f != here) trip.pick = f; }
+    }
+    int passing() const { return trip.from + (int)((trip.goal - trip.from) * smooth(0, 1, 1 - trip.t / trip.all)); }
+    void indoor(float dt, const Input& in) {
+        City::Gate& g = C.gate; const int was = room; room = mode == FOOT && inLift < 0 ? C.indoors(pos + V(0, .3f, 0)) : 0; cabK = -1; bool open_ = false, hold = false; int row = 0, k = 0; float a = 0, b = 0; if (room != was) stuck = 0;
+        if (room) {
+            const Mass& q = C.mass[room]; const City::Bank B = City::bankOf(q); C.bankFrom(room, pos, a, b); row = tmax(0, ifloor((pos.y + .3f) * 4 - q.y0) >> 4); k = tmax(0, tmin(B.n - 1, ifloor(a / 14))); if (rowOk(q, row) && a >= 0 && a < B.w && b >= 0 && b < 12) cabK = k;
+            open_ = rowOk(q, row) && a > -7 && a < B.w + 7 && b >= 0 && b < 25; hold = b > 11 && b < 14.6f;
+        }
+        if (trip.state && cabK < 0) trip.state = 0;
+        if (trip.state > 1) open_ = hold = false;
+        const bool same = g.m == room && g.row == row && g.k == k; if (open_ && !same && (gateT <= 0 || g.m != room || g.row != row)) { g.m = room; g.row = row; g.k = k; gateT = 0; }
+        const float w = gateT; gateT = clampf(gateT + (open_ && g.k == k ? 7 : hold ? 0 : -6) * dt, 0, 3); if (w <= 0 && gateT > 0) ev.push_back(E_SLIDE); g.gap = (int)(gateT + .5f); if (!g.gap && gateT <= 0 && !open_) g.m = -1;
+        if (cabK < 0) return;
+        if (!trip.state) { hint = "E PICK A FLOOR"; if (in.use) panel(room, row, k), ev.push_back(E_UI); return; }
+        if (trip.state == 1) {
+            const int most = trip.top + (trip.roof ? 1 : 0), was_ = trip.pick, d = (in.z > .1f) - (in.z < -.1f) + 10 * ((in.x > .1f) - (in.x < -.1f)); if (!d) trip.rep = 0; else if (trip.rep <= 0) { trip.pick += d; trip.typed = false; trip.rep = held++ ? .07f : .3f; } else trip.rep -= dt; if (!d) held = 0;
+            if (in.wheel) trip.pick += (int)in.wheel, trip.typed = false; if (in.digit >= 0) { const int n = (trip.typed ? (trip.pick + 1) * 10 : 0) + in.digit; trip.pick = tmax(0, n) - 1; trip.typed = true; } trip.pick = tmax(trip.typed ? -1 : 0, tmin(most, trip.pick)); if (trip.pick != was_) ev.push_back(E_UI);
+            if (in.back) { trip.state = 0; return; } if (!in.use && !in.enter) return;
+            const int here = (C.mass[room].y0 >> 4) + row; trip.pick = tmax(0, trip.pick); trip.from = here; trip.goal = trip.pick; trip.tm = 0; if (trip.pick <= trip.top) { if (!findFloor(room, trip.pick, trip.tm, trip.tr)) { ev.push_back(E_NOPE); return; } trip.goal = (C.mass[trip.tm].y0 >> 4) + trip.tr; if (trip.goal == here) { trip.state = 0; ev.push_back(E_NOPE); return; } } trip.state = 2; ev.push_back(E_SLIDE); return;
+        }
+        if (trip.state == 2) { if (gateT > 0) return; trip.state = 3; trip.t = trip.all = clampf(2 + abs(trip.goal - trip.from) / 140.f, 2, 9.5f) * (1 - .15f * up[3]); if (trip.tm) { const City::Bank A = City::bankOf(C.mass[room]), Z = City::bankOf(C.mass[trip.tm]); yaw = wrapAngle(yaw + City::faceYaw(Z.f) - City::faceYaw(A.f)); int kz = tmin(k, Z.n - 1); if (blocked(before(trip.tm, trip.tr, kz))) kz = 0; board(trip.tm, trip.tr, kz, clampf(a - k * 14, 3.4f, 10.6f), clampf(b, 3.4f, 10.6f)); } return; }
+        trip.t -= dt; if (trip.t > 0) return; trip.state = 0; ev.push_back(E_DING);
+        if (!trip.tm) { const int b_ = C.mass[room].bld; const Hoist& h = hoist(b_); pos = h.r + C.off(b_, h.r.y) + V(0, .01f, 0); vel = V(0, 0, 0); ground = true; attach(pos, b_, who, lean); room = 0; cabK = -1; blink = 1; }
+    }
+    int held = 0;
+    bool inner(Spot& s, vec3 near_, float reach_) { // somewhere on some floor of a building that is not too far away
+        for (int n = 0; n < 60 && !C.entry.empty(); n++) {
+            const City::Entry& e = C.entry[(size_t)(rnd01(r) * (C.entry.size() - .01f))]; if (n < 50 && len(flat(e.p - near_)) > reach_) continue; const int b = C.mass[e.m].bld; const std::vector<int>& l = C.rooms[b]; const int m = b ? l[(size_t)(rnd01(r) * rnd01(r) * (l.size() - .01f))] : e.m; const Mass& q = C.mass[m]; const int row = (int)(rnd01(r) * (City::rowsIn(q) - .01f)), sh = City::shellOf(q) + 3; if (!rowOk(q, row)) continue;
+            for (int k = 0; k < 10; k++) { const vec3 p = V((q.x0 + sh + rnd01(r) * (q.x1 - q.x0 - 2 * sh)) * VX, (q.y0 + row * 16 + 1) * VX, (q.z0 + sh + rnd01(r) * (q.z1 - q.z0 - 2 * sh)) * VX); const vec3 w = p + C.off(b, p.y); float a, c; C.bankFrom(m, w, a, c); if (blocked(w + V(0, .05f, 0), .5f) || (a > -2 && a < City::bankOf(q).w + 2 && c > -2 && c < 16)) continue; s.p = p; s.bld = b; s.floor = (q.y0 >> 4) + row + 1; s.kind = 3; s.m = m; return true; }
+        }
+        return false;
+    }
+
+    // ---- threads. One swings from them, is pulled along by them, and sticks to walls
+    bool web = false, zip = false, cling = false, webbed = false, webSide = false; vec3 webA = { 0, 0, 0 }, webN = { 0, 0, 0 }, clingN = { 0, 0, 1 }; int webB = 0, webUse = 0; float webL = 0, webT = 1, webLow = 0, zipT = 0, zipD = 0, zipStall = 0, webStall = 0, wallV = 0, climbed = 0;
+    vec3 webEnd() const { return webA + C.off(webB, webA.y); }
+    void hook(vec3 at, int b, vec3 n) { if (n.y < -.5f) n = facing(at - pos); webA = at - C.off(b, at.y); webB = b; webN = n; webbed = true; { const vec3 d = at - pos; const float s = dot(d, cross(dirFrom(yaw, 0), UP)); webSide = fabsf(s) < .12f * len(d) ? !webSide : s > 0; } webT = 0; webUse++; cling = chute = false; wallV = 0; ev.push_back(E_WEB); }
+    bool findHold(vec3& best, int& who_, vec3& n) const { // what one aims at, or whatever is high up and ahead
+        const vec3 e = pos + V(0, 1.5f, 0); vec3 h, sd; int w = 0; if (C.ray(e, dirFrom(yaw, pitch), 120, h, &w, &sd) && h.y > pos.y + 7 && len(h - e) > 6) { best = h; who_ = w; n = sd; return true; }
+        float top = -1e9f; static const float EL[5] = { .32f, .55f, .78f, 1.02f, 1.28f }, AZ[9] = { 0, .28f, -.28f, .56f, -.56f, .9f, -.9f, 1.3f, -1.3f };
+        for (float el : EL) for (float az : AZ) { if (!C.ray(e, dirFrom(yaw + az, el), 125, h, &w, &sd) || h.y < pos.y + 8) continue; const vec3 d = h - e; const float L = len(d), s = tmin(d.y, 45.f) + 22 * cosf(az) - fabsf(L - 46) * .55f; if (s > top) top = s, best = h, who_ = w, n = sd; }
+        return top > -1e8f;
+    }
+    void letGo(float up_) { web = false; webT = 0; vel = vel * 1.06f + UP * up_; }
+    void threads(float dt, const Input& in) {
+        webT += dt; if (room || inLift >= 0 || trip.state) { web = zip = false; return; } vec3 h, n; int b = 0;
+        if (in.zip) { const vec3 e = pos + V(0, 1.5f, 0); if (C.ray(e, dirFrom(yaw, pitch), 150, h, &b, &n) && len(h - e) > 2.5f) { hook(h, b, n); web = false; zip = true; ground = false; zipT = zipStall = 0; zipD = len(h - e); } else ev.push_back(E_NOPE); }
+        if (web && !in.web) letGo(3); if (zip || web || !in.web || webT < .2f || (!in.webEdge && (ground || cling))) return;
+        if (!findHold(h, b, n)) { const vec3 wn = facing(dirFrom(yaw, 0)); if (!cling && wallAt(pos, wn, 3) < 3 && tall(wn, 3.3f)) { pos = pos - wn * wallAt(pos, wn, 3); webT = 0; stick(wn); wallV = 14; ev.push_back(E_WEB); return; } if (in.webEdge) say("NOTHING HIGH ENOUGH TO HOLD ON TO", 2), ev.push_back(E_NOPE); webT = 0; return; }
+        if (cling) vel = clingN * 4 + UP * 2; hook(h, b, n); web = true; webL = len(h - pos - V(0, 1.3f, 0)); if (ground) vel = vel * 1.2f + UP * 8, ground = false; { const vec3 g = dirFrom(yaw, 0); const float v = dot(vel, g); if (v < 17 && in.z >= 0) vel += g * tmin(9.f, 17 - v); } low(); // it always gets going
+    }
+    void low() { const float y = C.floorAt(pos.x + vel.x * .5f, pos.z + vel.z * .5f, pos.y + .5f, 40); webLow = y < -1e8f ? tmax(0.f, pos.y - 40) : y; }
+    vec3 swing(float dt, vec3 w) { // gives how far the thread pulls one in
+        if (webT > .25f && (int)(webT * 6) != (int)((webT - dt) * 6)) low(); const vec3 d = webEnd() - pos - V(0, 1.3f, 0); const float L = tmax(.1f, len(d)); const vec3 n = d * (1 / L); vel.y -= 20 * dt; vel += w * (15 * dt); const float sp = len(vel); if (sp > 62) vel = vel * (62 / sp);
+        const float want = tmax(6.f, webEnd().y - webLow - 4.2f); webL = webL > want ? tmax(want, webL - 34 * dt) : webL; webL = tmax(6.f, webL - 1.5f * dt); vec3 pull = V(0, 0, 0); if (L > webL) { const float out = -dot(vel, n); if (out > 0) vel += n * out; pull = n * tmin(L - webL, 34 * dt); }
+        const bool past = vel.y > 0 && dot(flat(d), flat(vel)) < 0; if (d.y < 1 || (past && (n.y < .70f || (webT > .5f && vel.y < 2.5f && n.y < .97f)))) letGo(5); return pull; // at the end of the arc
+    }
+    float wallAt(vec3 p, vec3 n, float most) const { for (float s = 0; s < most; s += .08f) if (blocked(p - n * (s + .08f))) return s; return most; }
+    bool mantle(vec3 p, vec3 n) { // over the edge, onto a roof
+        for (float s = .4f; s < 1.9f; s += .25f) { const vec3 q = p - n * s; const float y = C.floorAt(q.x, q.z, p.y + 1.2f, 2.4f); if (y < -1e8f) continue; const vec3 f = V(q.x, y + .01f, q.z); if (blocked(f)) continue; bool roofed = false; for (float h = 2; h < 5 && !roofed; h += .5f) roofed = solid(f + V(0, h, 0)); if (roofed) continue; pos = f; vel = V(0, 0, 0); cling = false; ground = true; int w = 0; footing(pos, &w); attach(pos, w, who, lean); ev.push_back(E_LAND); return true; }
+        return false;
+    }
+    void stick(vec3 n) { cling = true; web = zip = chute = false; webbed = true; clingN = n; int w = 0; for (float h = .2f; h < 1.8f && !w; h += .25f) for (float s = .3f; s < 1.4f && !w; s += .2f) solid(pos - n * s + V(0, h, 0), &w); attach(pos, w, who, lean); vel = V(0, 0, 0); ground = false; }
+    bool tall(vec3 n, float most = 1.3f) const { int c = 0; for (float h : { .3f, 1.0f, 1.7f, 2.5f }) { bool s = false; for (float q = .3f; q < most && !s; q += .2f) s = C.solidAt(pos - n * q + V(0, h, 0)) != 0; c += s; } return c >= 3; }
+    static vec3 facing(vec3 f) { return fabsf(f.x) > fabsf(f.z) ? V(f.x > 0 ? -1.f : 1.f, 0, 0) : V(0, 0, f.z > 0 ? -1.f : 1.f); } // the side of a wall one looks at
+    void climb(float dt, const Input& in) {
+        if (who) ride(pos, who, lean); const vec3 n = clingN, side = cross(n * -1.f, UP); if (in.down) { cling = false; vel = V(0, 0, 0); return; }
+        if (in.jump) { const vec3 d = dirFrom(yaw, 0); cling = false; vel = n * 6 + UP * 8 + (dot(d, n) > -.2f ? d * 9 : V(0, 0, 0)); ev.push_back(E_STEP); return; }
+        const float s = (in.run ? 8.5f : 4.8f) * (1 + .22f * up[0]), sx = dot(cross(dirFrom(yaw, 0), UP), side) < 0 ? -1.f : 1.f; wallV = tmax(0.f, wallV - 22 * dt); vec3 m = (UP * (in.z * s + (in.z >= 0 ? wallV : 0)) + side * (in.x * s * .8f * sx)) * dt; const int c = tmax(1, (int)ceilf(len(m) / .12f)); m = m * (1.f / c); const vec3 p0 = pos;
+        for (int i = 0; i < c && len(m) > 1e-5f; i++) {
+            vec3 q = pos + m; if (blocked(q)) { bool ok = false; for (float o = .1f; o < 2.4f && !ok; o += .1f) if (!blocked(q + n * o)) q += n * o, ok = true; if (!ok) { wallV = 0; break; } }
+            const float w = wallAt(q, n, .9f); if (w < .9f) pos = q - n * w; else { if (m.y > 0 && mantle(q, n)) return; if (wallAt(q, n, 3.4f) >= 3.4f) break; pos = q; }
+            if (m.y < 0) { int w_ = 0; if (footing(pos, &w_)) { cling = false; ground = true; vel = V(0, 0, 0); attach(pos, w_, who, lean); return; } }
+        }
+        climbed += len(pos - p0); if (climbed > 1.1f) climbed = 0, ev.push_back(E_STEP); lean = C.off(who, pos.y); vel = V(0, 0, 0);
+    }
+    bool window(vec3& to) const { // through the one in front of one, in or out
+        const vec3 d = cling ? clingN * -1.f : facing(dirFrom(yaw, 0)) * -1.f; float g = 0; for (float s = .2f; s < (cling ? 3.4f : 2.4f) && !g; s += .1f) { const int q = C.solidAt(pos + d * s + V(0, 1.25f, 0)); if (q == GLASS) g = s; else if (q) return false; } if (!g) return false;
+        for (float s = g + .3f; s < g + 5; s += .25f) { vec3 p = pos + d * s; const int m = C.indoors(p + V(0, 1, 0)); if (cling != (m != 0)) continue; if (cling) { const Mass& q = C.mass[m]; const int row = ifloor((pos.y + 1) * 4 - q.y0) >> 4; if (!rowOk(q, row)) return false; p.y = (q.y0 + row * 16 + 1) * VX + .01f; } if (blocked(p)) continue; if (cling && !C.solidAt(p - V(0, .15f, 0))) continue; if (!cling) { const float w = wallAt(p, d, 2.5f); if (w >= 2.5f) return false; p = p - d * w; } to = p; return true; } return false;
     }
 
     // ---- beginning
     void begin() {
+        room = 0; cabK = -1; gateT = 0; trip = Trip(); C.gate = City::Gate(); web = zip = cling = webbed = false; webT = 1;
         hoists.assign(C.bld.size(), Hoist()); glass.assign(C.bld.size(), 0); for (const Lift& l : C.lift) glass[l.bld] = 1;
         C.tick(t, 1); T.start(C, 5200); veh.clear(); cur = -1; mode = FOOT; have = carry = chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, wind * swayK);
         const float z = (C.strad0 + 7) * CELL; pos = V((HC + 1) * CELL + 8.5f, .25f, z + 40); // a few blocks south of the one that stands over the road
@@ -130,7 +238,7 @@ struct Game {
         if (seen.size() != C.bld.size()) seen.assign(C.bld.size(), 0);
         crown.assign(C.bld.size(), 0); for (const Spot& s : C.spot) if (s.bld && s.kind == 1) crown[s.bld] = tmax(crown[s.bld], s.p.y); // as high as a lift goes
         for (size_t i = 1; i < C.bld.size(); i++) { const int z_ = C.bld[i].size; if (!glass[i] && ((z_ >= 1 && z_ <= 3) || z_ == 5) && hoist((int)i).state == 1) crown[i] = hoists[i].r.y; }
-        if (!done && !found()) say("BLUE RINGS ARE THE WAY UP", 8);
+        if (!done && !found()) say("EVERY LIT DOOR IS OPEN", 8);
         stand.clear(); for (const Pad& p : C.pad) for (const Spot& s : C.spot) if (s.kind == 1 && s.bld == p.bld && fabsf(s.p.y - p.p.y) < 1) { Stand h = { p.p, p.bld, -1e9 }; stand.push_back(h); break; }
         for (const City::Strip& s : C.sky2) for (float q : { s.z0 + 90, (s.z0 + s.z1) / 2 + 130, s.z1 - 70 }) { Stand h = { V(s.x + 30, C.skyY, q), 0, -1e9 }; stand.push_back(h); }
         for (int k = 0; k < 3; k++) { Stand h = { V(AIR_X + 330 + 26 * k, .25f, JX * CELL + 560), 0, -1e9 }; stand.push_back(h); }
@@ -145,11 +253,12 @@ struct Game {
             Job j; const int k = (int)offer.size();
             auto any = [&] { return C.spot[(size_t)(rnd01(r) * (C.spot.size() - .01f))]; };
             j.a = any(); j.b = any(); // one along the streets, one up a tower, one from wherever
+            if (k == 1 && n % 2) inner(j.b, j.a.p, 1500); if (k == 2) { if (n % 3 == 1) inner(j.a, pos, 600); if (n % 3) inner(j.b, j.a.p, 1500); } // someone's desk
             const float da = len(flat(j.a.p - pos)), dd = len(flat(j.a.p - j.b.p));
             if (n < 300 && (da > 700 || dd < 250 || dd > 2200)) continue;
             if (j.a.bld == j.b.bld && j.a.bld) continue;
             if (k == 0 && (j.a.kind || j.b.kind)) continue;
-            if (k == 1 && (j.a.kind || j.b.kind != 1)) { if (n < 330) continue; }
+            if (k == 1 && (j.a.kind || (j.b.kind != 1 && j.b.kind != 3))) { if (n < 330) continue; }
             if (k == 2 && !j.b.kind) continue;
             if (!owns[1] && (!reach(j.a) || !reach(j.b))) continue; // nothing one could not get to
             if (j.a.kind == 0 && blocked(j.a.p + V(0, .05f, 0))) continue;
@@ -186,18 +295,21 @@ struct Game {
 
     // ---- on foot
     void foot(float dt, const Input& in) {
-        yaw = wrapAngle(yaw + in.dyaw); pitch = clampf(pitch + in.dpitch, -1.54f, 1.54f);
+        yaw = wrapAngle(yaw + in.dyaw); pitch = clampf(pitch + in.dpitch, -1.54f, 1.54f); threads(dt, in); if (cling) { climb(dt, in); return; }
         if (who && ground) ride(pos, who, lean); else if (inLift >= 0) { vec3 b = liftLean; const vec3 o = C.off(C.lift[inLift].bld, C.lift[inLift].y); if (liftWas == inLift) pos += V(o.x - b.x, 0, o.z - b.z); liftLean = o; }
         liftWas = inLift; if (inLift >= 0) liftLean = C.off(C.lift[inLift].bld, C.lift[inLift].y);
         const vec3 f = dirFrom(yaw, 0), rt = cross(f, UP); vec3 w = f * in.z + rt * in.x; if (len(w) > 1) w = norm(w);
         const float sp = (in.run ? 9.5f : 4.8f) * (1 + .22f * up[0]);
-        if (chute) { const vec3 g = f * (11 + 5 * in.z) + rt * (in.x * 3); const float k = smooth(0, 3000, pos.y) * wind * 3; vel = mix(V(g.x + k * sinf((float)t * .3f), in.z > 0 ? -6.5f : in.z < 0 ? -3.2f : -4.6f, g.z + k * cosf((float)t * .23f)), vel, expf(-2 * dt)); if (in.jump) chute = false; }
-        else { const float k = ground ? 14 : 1.6f; vel.x = damp(vel.x, w.x * sp, k, dt); vel.z = damp(vel.z, w.z * sp, k, dt); vel.y = tmax(vel.y - 20 * dt, -62.0f); if (ground && in.jump) { vel.y = 7.4f; ground = false; ev.push_back(E_STEP); } else if (!ground && in.jump && vel.y < -4) { chute = true; ev.push_back(E_CHUTE); } }
-        vec3 m = vel * dt; const int n = tmax(1, (int)ceilf(tmax(tmax(fabsf(m.x), fabsf(m.z)), fabsf(m.y)) / .20f)); m = m * (1.0f / n); const float fall = vel.y; bool was = ground; ground = false;
+        vec3 pull = V(0, 0, 0);
+        if (web) { pull = swing(dt, w); if (in.jump && web) letGo(9), ev.push_back(E_STEP); }
+        else if (zip) { zipT += dt; const vec3 d = webEnd() + webN * .5f - V(0, webN.y > .5f ? 0.f : 1.1f, 0) - pos; const float L = len(d); if (L < 1 || zipT > zipD / 50 + .7f || zipStall > .1f || in.jump) { zip = false; webT = 0; if (in.jump) vel = vel * .7f + UP * 6; else if (webN.y > .5f) vel = V(0, 0, 0); else if (!mantle(pos, webN) && wallAt(pos, webN, 2) < 2) { const vec3 v = webN; stick(v); return; } else vel = vel * .3f; } else vel = d * (tmin(52.f, 14 + zipT * 180) / L); }
+        else if (chute) { const vec3 g = f * (11 + 5 * in.z) + rt * (in.x * 3); const float k = smooth(0, 3000, pos.y) * wind * 3; vel = mix(V(g.x + k * sinf((float)t * .3f), in.z > 0 ? -6.5f : in.z < 0 ? -3.2f : -4.6f, g.z + k * cosf((float)t * .23f)), vel, expf(-2 * dt)); if (in.jump) chute = false; }
+        else { const float k = ground ? 14 : 1.6f, hs_ = len(flat(vel)); if (!ground && webbed && hs_ > sp) { vel += w * (11 * dt); const float q = len(flat(vel)), c = tmin(q, hs_ * (1 - .04f * dt)) / tmax(q, .01f); vel.x *= c; vel.z *= c; } else { vel.x = damp(vel.x, w.x * sp, k, dt); vel.z = damp(vel.z, w.z * sp, k, dt); } vel.y = tmax(vel.y - 20 * dt, -62.0f); if (ground && in.jump) { vel.y = 7.4f; ground = false; ev.push_back(E_STEP); } else if (!ground && in.jump && vel.y < -4) { chute = true; ev.push_back(E_CHUTE); } }
+        vec3 m = vel * dt + pull; const vec3 from_ = pos, v0 = vel; const float go = len(m); const int n = tmax(1, (int)ceilf(tmax(tmax(fabsf(m.x), fabsf(m.z)), fabsf(m.y)) / .20f)); m = m * (1.0f / n); const float fall = vel.y; bool was = ground; ground = false;
         for (int i = 0; i < n; i++) {
             for (int a = 0; a < 2; a++) { // sideways, and up steps of half a meter
                 vec3 p = pos; (a ? p.z : p.x) += a ? m.z : m.x; if (!blocked(p)) { pos = p; continue; }
-                bool ok = false; if (was || chute) for (float h = .26f; h < .6f && !ok; h += .25f) { vec3 q = p; q.y += h; if (!blocked(q)) { pos = q; pos.y -= 0; ok = true; } }
+                bool ok = false; if (was || chute || web || zip) for (float h = .26f; h < .6f && !ok; h += .25f) { vec3 q = p; q.y += h; if (!blocked(q)) { pos = q; pos.y -= 0; ok = true; } }
                 if (!ok) (a ? vel.z : vel.x) = 0;
             }
             vec3 p = pos; p.y += m.y;
@@ -205,14 +317,17 @@ struct Game {
             else { int w_ = 0; if (footing(p, &w_)) { // set down on top of the voxel
                     float y = floorf((p.y - .04f) * 4) / 4 + .25f; if (cabUnder(p)) y = cabFloor; if (y > pos.y + .05f) y = pos.y; pos.y = y; ground = true; vel.y = 0; attach(pos, w_, who, lean); break; } pos = p; }
         }
-        if (was && !ground && vel.y <= 0 && !chute) { vec3 p = pos; for (float h = .05f; h < .55f; h += .05f) { p.y = pos.y - h; int w_ = 0; if (footing(p, &w_)) { pos.y = cabUnder(p) ? cabFloor : floorf((p.y - .04f) * 4) / 4 + .25f; ground = true; vel.y = 0; attach(pos, w_, who, lean); break; } } }
-        if (ground) { if (!was && fall < -3) ev.push_back(E_LAND); if (!was && !chute && fall < -21) { hurt("YOU FELL. IT IS A LONG WAY DOWN HERE"); return; } chute = false; stepT += len(flat(vel)) * dt; if (stepT > (in.run ? 2.4f : 1.7f)) stepT = 0, ev.push_back(E_STEP); }
+        if (zip) zipStall = len(pos - from_) < go * .25f ? zipStall + dt : 0;
+        if (web) { webStall = webT > .3f && len(pos - from_) < 3 * dt ? webStall + dt : 0; if (webStall > .35f) { webStall = 0; letGo(3); const vec3 b = dirFrom(yaw, 0); if (blocked(pos + b * .4f)) vel += b * -5.f; } } // hangs still
+        if (!ground && !zip && !chute && !room && in.z > 0 && !in.down && (vel.x != v0.x || vel.z != v0.z)) { const vec3 wn = facing(f); if (dot(f, wn) < -.55f && wallAt(pos, wn, .3f) < .3f && tall(wn)) { const float v = clampf(len(flat(v0)) * .6f + tmax(0.f, v0.y), 0, 26); stick(wn); wallV = v; return; } } // up the wall one ran into
+        if (was && !ground && vel.y <= 0 && !chute && !web && !zip) { vec3 p = pos; for (float h = .05f; h < .55f; h += .05f) { p.y = pos.y - h; int w_ = 0; if (footing(p, &w_)) { pos.y = cabUnder(p) ? cabFloor : floorf((p.y - .04f) * 4) / 4 + .25f; ground = true; vel.y = 0; attach(pos, w_, who, lean); break; } } }
+        if (ground) { if (!was && fall < -3) ev.push_back(E_LAND); if (!was && !chute && !webbed && fall < -21) { hurt("YOU FELL. IT IS A LONG WAY DOWN HERE"); return; } chute = false; if (!web && !zip) webbed = false; stepT += len(flat(vel)) * dt; if (stepT > (in.run ? 2.4f : 1.7f)) stepT = 0, ev.push_back(E_STEP); }
         if (blocked(pos)) { stuck += dt; if (stuck > .25f) { pos.y += .25f; stuck = 0; } } else stuck = 0;
     }
     float stuck = 0; int liftWas = -1, aboard = -1; vec3 liftLean = { 0, 0, 0 }; float cabFloor = 0;
     bool cabUnder(vec3 p) { for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (fabsf(p.x - l.x) > 24 || fabsf(p.z - l.z) > 24) continue; const vec3 c = cab((int)i); if (fabsf(p.x - c.x) < 2.5f && fabsf(p.z - c.z) < 2.25f && fabsf(p.y - l.y) < .5f) { cabFloor = l.y; return true; } } return false; }
     void hurt(const char* why) { // wake up on the nearest sidewalk
-        ev.push_back(E_CRASH); say(why, 6); money = tmax(0, money - 25); mode = FOOT; cur = -1; chute = false; vel = V(0, 0, 0); hp = 1;
+        ev.push_back(E_CRASH); say(why, 6); money = tmax(0, money - 25); mode = FOOT; cur = -1; chute = web = zip = cling = webbed = false; room = 0; trip = Trip(); vel = V(0, 0, 0); hp = 1;
         const Spot* b = 0; for (const Spot& s : C.spot) if (!s.kind && (!b || len(flat(s.p - pos)) < len(flat(b->p - pos)))) b = &s;
         if (b) pos = b->p; pos.y = .25f; who = 0; lean = V(0, 0, 0); pitch = 0; blink = 1; if (blocked(pos)) unstick(); if (carry) { have = carry = false; offers(); }
     }
@@ -286,10 +401,13 @@ struct Game {
 
     // ---- getting in and out, and the rest of the keys
     std::string hint;
-    void use(const Input& in) {
+    void use(const Input& in, float dt = 0) {
         hint.clear(); int stop = 0;
-        if (mode != FOOT) { Veh& v = veh[cur]; if (in.use && (v.heli() ? v.down : len(v.vel) < 6)) { leave(); return; } if (v.heli() && v.down) hint = "E GET OUT   SPACE TAKE OFF"; return; }
+        if (mode != FOOT) { room = 0; cabK = -1; web = zip = cling = false; Veh& v = veh[cur]; if (in.use && (v.heli() ? v.down : len(v.vel) < 6)) { leave(); return; } if (v.heli() && v.down) hint = "E GET OUT   SPACE TAKE OFF"; return; }
         if (inLift >= 0) { const Lift& l = C.lift[inLift]; if (atStop(l) >= 0) { char b[96]; if (l.to + 1 < (int)l.stop.size()) snprintf(b, sizeof b, l.to ? "E UP TO FLOOR %d   Q DOWN" : "E UP TO FLOOR %d", (int)(l.stop[l.to + 1] / 4)); else snprintf(b, sizeof b, l.to > 1 ? "E ALL THE WAY DOWN   Q ONE STOP DOWN" : "E GO DOWN"); hint = b; } else hint = "FLOOR " + std::to_string((int)(C.lift[inLift].y / 4)); return; }
+        indoor(dt, in); if (cabK >= 0 || trip.state) return;
+        if ((cling || room) && !(web || zip)) { vec3 to; if (window(to)) { hint = cling ? "E CLIMB IN" : "E CLIMB OUT OF THE WINDOW"; if (in.use) { const vec3 n = facing(to - pos); pos = to; ev.push_back(E_DOOR); if (cling) { cling = false; vel = V(0, 0, 0); ground = true; const int m = C.indoors(pos + V(0, .3f, 0)); attach(pos, m ? (int)C.mass[m].bld : 0, who, lean); webbed = false; } else room = 0, stick(n * -1.f); } return; } }
+        if (room || cling) return;
         if (elevator(in)) return;
         float best = 4.6f; int kind = 0, at = -1, bi = 0, bj = 0; // the nearest thing with an engine
         for (size_t i = 0; i < veh.size(); i++) if (veh[i].mesh >= 0) { float d = len(veh[i].pos - pos); if (d < best) best = d, kind = 1, at = (int)i; }
@@ -314,7 +432,7 @@ struct Game {
     }
     void call(bool heli) {
         if (!owns[heli]) { say(heli ? "YOU HAVE NO HELICOPTER. SOME WAIT ON TOWERS WITH A GLASS LIFT" : "YOU HAVE NO CAR. YET", 3); ev.push_back(E_NOPE); return; }
-        if (mode != FOOT || !ground || inLift >= 0) { say("STAND SOMEWHERE FIRST", 2); return; }
+        if (mode != FOOT || !ground || inLift >= 0 || room) { say("STAND SOMEWHERE FIRST", 2); return; }
         for (float d = heli ? 9.f : 5.f; d < 40; d += 2) for (int k = 0; k < 12; k++) {
             const float a = yaw + (k & 1 ? 1 : -1) * (k + 1) / 2 * .5236f; vec3 p = pos + dirFrom(a, 0) * d; int w = 0; const float y = C.floorAt(p.x, p.z, pos.y + 1, 1.8f, &w); if (y < -1e8f || (!heli && w)) continue; p.y = y; Veh v; v.mesh = heli ? M_HELI : M_SPORT; v.tint = heli ? 0xe8b030 : 0xc8301c; v.pos = p; v.yaw = yaw; attach(p, w, v.who, v.lean);
             if (heli ? hull(p, yaw, true) || !C.clearAbove(p + V(0, 5, 0), 40) || C.floorAt(p.x + 1, p.z + 1, y + .2f, .4f) < -1e8f : shell(v, p, yaw)) continue;
@@ -339,8 +457,8 @@ struct Game {
         if (!b || b >= (int)crown.size() || seen[b] || crown[b] <= 0 || p.y < crown[b] - 2) return;
         seen[b] = 1; const int m = (int)(15 + crown[b] * (glass[b] || C.bld[b].size == 7 ? .08f : .03f)); money += m; ev.push_back(E_CASH); std::string n = C.bld[b].name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32; say("TOP OF " + n + ", FIRST TIME: $" + std::to_string(m), 6);
     }
-    void tick(float dt, const Input& in) {
-        t += dt; weather(dt); C.tick(t, wind * swayK); lifts(dt, in); use(in); if (in.view) first = !first; if (in.callCar) call(false); if (in.callHeli) call(true); if (in.drop && have) { have = carry = false; say("JOB DROPPED", 2); offers(); }
+    void tick(float dt, Input in) {
+        t += dt; weather(dt); C.tick(t, wind * swayK); lifts(dt, in); use(in, dt); if (trip.state) in.x = in.z = 0, in.jump = in.drop = in.callCar = in.callHeli = false; if (in.view) first = !first; if (in.callCar) call(false); if (in.callHeli) call(true); if (in.drop && have) { have = carry = false; say("JOB DROPPED", 2); offers(); }
         if (mode == FOOT) foot(dt, in);
         for (size_t i = 0; i < veh.size(); i++) {
             Veh& v = veh[i]; if (v.mesh < 0) continue; const bool own = mode != FOOT && cur == (int)i;

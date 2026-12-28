@@ -23,7 +23,7 @@ struct Inst { float p[4], r[4], t[4]; };
 struct Draw { int mesh; Inst i; };
 struct BldU { float a[4], b[4]; };
 struct FrameU {
-    float vp[16], pvp[16], cam[4], dcam[4], R[4], U[4], F[4], sun[4], sunC[4], zen[4], hor[4], amb[4], bounce[4], glow[4], res[4], sm[4][16], smr[4], headP[2][4], headD[2][4], cloud[4], windv[4], disc[4];
+    float vp[16], pvp[16], cam[4], dcam[4], R[4], U[4], F[4], sun[4], sunC[4], zen[4], hor[4], amb[4], bounce[4], glow[4], res[4], sm[4][16], smr[4], headP[2][4], headD[2][4], cloud[4], windv[4], disc[4], gate[4], room0[4], room1[4];
 };
 struct FrameDesc {
     vec3 cam, r, u, f;

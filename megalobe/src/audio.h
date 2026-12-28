@@ -26,6 +26,8 @@ struct Audio {
         make(E_DING, 1.6f, [&](float t) { return tone(1046, t, 3) + .5f * tone(2093, t, 5) + .8f * tone(830, t - .32f, 3); });
         make(E_NOPE, .7f, [&](float t) { return tone(220, t, 5) + tone(165, t - .2f, 5); });
         make(E_CALL, .35f, [&](float t) { return tone(880, t, 16) + tone(1175, t - .12f, 14); });
+        make(E_WEB, .34f, [&](float t) { a += (n() - a) * (.12f + .6f * smooth(0, .10f, t)); return a * (expf(-t * 13) + .9f * expf(-(t - .06f) * (t - .06f) * 2600)) + tone(1500 - 2600 * t, t, 26) * .22f; });
+        make(E_SLIDE, .55f, [&](float t) { a += (n() - a) * .07f; return a * sinf(PI * clampf(t / .5f, 0, 1)) * 1.6f + tone(74, t - .44f, 40) * .5f; });
         make(E_UI, .05f, [&](float t) { return tone(720, t, 80) + .3f * n() * expf(-t * 300); }); (void)b;
     }
     float s[16] = {}, ph[12] = {}, lp[16] = {};
@@ -61,14 +63,14 @@ struct Audio {
     void play(int id, float g, float rate = 1) { if (!ok || g < .01f) return; Voice v = { &snd[id], 0, rate, g }; EnterCriticalSection(&cs); if (voices.size() < 32) voices.push_back(v); LeaveCriticalSection(&cs); }
 
     void listen(Game& G, bool on, vec3 cam, float jet_) { // what is there to hear right now
-        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f };
+        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f };
         for (int e : G.ev) play(e, LOUD[e], .94f + .12f * rnd01(r));
         G.ev.clear();
         if (!on) { city = .25f; wind = .08f; engine = rotor = groan = hall = skid = siren = jet = 0; return; }
         float near_ = 0; for (const RoadCar& c : G.T.car) if (c.siren) { const float q = 1 - len(c.pos - cam) / 420; near_ = tmax(near_, q); } siren = near_ * near_ * .16f; jet = jet_ * jet_ * .55f;
         const bool d = G.mode == DRIVE, f = G.mode == FLY; const vec3 v = G.mode == FOOT ? G.vel : G.veh[G.cur].vel; const float sp = len(v), y = cam.y;
         city = .75f * expf(-y / 450) + .03f; const float up = smooth(15, 1500, y);
-        wind = clampf(.05f + up * .55f * G.wind + (G.mode == FOOT && !G.ground ? sp * .011f : sp * .004f), 0, 1);
+        wind = clampf(.05f + up * .55f * G.wind + (G.mode == FOOT && !G.ground ? sp * .011f : sp * .004f), 0, 1); if (G.room) city *= .22f, wind *= .25f; // walls
         engine = d ? .16f + .20f * clampf(sp / 25, 0, 1) : 0; if (d) { static const float GEAR[] = { 0, 9, 17, 27, 39, 54, 80 }; int g = 0; while (g < 5 && sp > GEAR[g + 1]) g++; rpm = .15f + .85f * (sp - GEAR[g] * .55f) / (GEAR[g + 1] - GEAR[g] * .55f); }
         skid = 0; if (d) { const vec3 q = dirFrom(G.veh[G.cur].yaw, 0); const float side = fabsf(dot(v, cross(q, UP))); skid = G.veh[G.cur].down ? clampf((side - 2.5f) * .05f, 0, .3f) : 0; }
         rotor = f ? .55f * G.veh[G.cur].spin : 0; rotorV = f ? tmax(.05f, G.veh[G.cur].spin) : 0;

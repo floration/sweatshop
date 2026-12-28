@@ -6,7 +6,7 @@
 struct Vtx { float x, y, z; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 struct Range { u32 first, count; };
 enum { X_PLAIN, X_GLASS, X_HEAD, X_TAIL, X_TINT, X_BLINK, X_WARM, X_LEAF, X_GLOW, X_RED, X_BLUE };
-enum MeshId { M_SEDAN = P_KINDS, M_PICKUP, M_VAN, M_BUS, M_TRUCK, M_SPORT, M_HELI, M_ROTOR, M_TROTOR, M_MAN, M_MAN_A, M_MAN_B, M_LADY, M_LADY_A, M_LADY_B, M_CAB, M_PARCEL, M_CARRY, M_CHUTE, M_BLIMP, M_PLANE, M_BEACON, M_PINPOST, M_TAXI, M_POLICE, M_AMBULANCE, M_TRAIN, M_LINER, M_AIRTAXI, M_DRONE, M_PUFF, M_CRANE, M_GONDOLA, M_BIRD, M_BIRD_B, MESHES };
+enum MeshId { M_SEDAN = P_KINDS, M_PICKUP, M_VAN, M_BUS, M_TRUCK, M_SPORT, M_HELI, M_ROTOR, M_TROTOR, M_MAN, M_MAN_A, M_MAN_B, M_LADY, M_LADY_A, M_LADY_B, M_CAB, M_PARCEL, M_CARRY, M_CHUTE, M_BLIMP, M_PLANE, M_BEACON, M_PINPOST, M_TAXI, M_POLICE, M_AMBULANCE, M_TRAIN, M_LINER, M_AIRTAXI, M_DRONE, M_PUFF, M_CRANE, M_GONDOLA, M_BIRD, M_BIRD_B, M_WEB, M_SPLAT, M_FIST, M_FIST_L, M_PALM, M_PALM_L, MESHES };
 static const int LODS = 3;
 
 struct Grid { // of voxels, 0 is air
@@ -214,6 +214,20 @@ struct Models {
         }
         { Grid g(48, 120, 9, .125f); const u32 d = hx(0x3a3e42), o = hx(0xd8642a); g.box(0, 48, 0, 1, 0, 9, d); g.box(0, 48, 8, 9, 0, 1, o); g.box(0, 48, 8, 9, 8, 9, o); g.two(0, 1, 0, 9, 0, 9, o); g.box(0, 48, 1, 4, 0, 1, o); g.two(4, 5, 0, 120, 4, 5, d); for (int k = 0; k < 2; k++) { const int x = k ? 28 : 13; g.box(x, x + 4, 1, 7, 3, 6, hx(0x2b2d33)); g.box(x, x + 4, 7, 12, 3, 6, hx(0xffffff, X_TINT)); g.box(x + 1, x + 3, 12, 14, 3, 5, hx(0xb07a58)); g.box(x, x + 4, 14, 15, 2, 6, hx(0xe8c020)); g.box(x + 3, x + 4, 10, 12, 0, 3, hx(0xffffff, X_TINT)); g.box(x + 3, x + 6, 12, 13, 0, 1, hx(0xe8e4d8)); } g.box(20, 24, 1, 4, 3, 6, hx(0x2c5a9a)); put(M_GONDOLA, g, 3, 0, 0, 2); }
         for (int k = 0; k < 2; k++) { Grid g(10, 5, 6, .125f); const u32 p = hx(0xffffff, X_TINT); g.box(4, 6, 2, 3, 0, 6, p); g.box(4, 6, 2, 4, 1, 3, p); g.box(4, 6, 2, 3, 0, 1, hx(0xc89030)); if (k) g.two(1, 4, 3, 4, 2, 4, p), g.two(0, 1, 4, 5, 2, 4, p); else g.two(1, 4, 2, 3, 2, 4, p), g.two(0, 1, 1, 2, 2, 4, p); mid(M_BIRD + k, g, 1); }
+        { Grid g(2, 2, 64, .015f); for (int z = 0; z < 64; z++) { g.box(0, 2, 0, 2, z, z + 1, hx(z % 8 < 4 ? 0xf2f0ea : 0xd6d8dc)); if (z % 8 == 0) g.set(0, 1, z, 0); } put(M_WEB, g, .015f, .015f, .96f, 1); } // 0.96 m of thread, away from whoever holds it
+        { Grid g(17, 17, 2, .04f); for (int k = 0; k < 8; k++) { const float a = k * PI / 4 + .2f; const int L = 5 + (k * 5 % 4); for (float r = 0; r < L; r += .5f) g.set((int)(8.5f + cosf(a) * r), (int)(8.5f + sinf(a) * r), 0, white); } g.box(7, 10, 7, 10, 0, 2, white); for (int k = 0; k < 40; k++) { const float a = k * PI / 20; g.set((int)(8.5f + cosf(a) * 3.4f), (int)(8.5f + sinf(a) * 3.4f), 0, white); } put(M_SPLAT, g, .34f, .34f, .08f, 1); }
+        { // a hand around the thread, which runs up (y). Right hand: the palm on its right, four fingers around the far side, the thumb closes over them from the near left
+            Grid g(12, 58, 14, .0125f); const u32 s = hx(0xb0845a), s2 = hx(0x8f6844), s3 = hx(0xc59a6e), c = hx(0x2c4a5a), th = hx(0xece9e0); const int B_ = 44; // the lowest finger
+            g.box(6, 9, B_, B_ + 9, 2, 9, s); g.box(5, 6, B_, B_ + 9, 5, 9, s); g.box(4, 9, B_ - 3, B_ + 1, 4, 9, s2); // palm, heel
+            for (int k = 0; k < 4; k++) { const int y = B_ + k * 2 + (k > 1), tip = k == 0 ? 4 : 5; const u32 q = k & 1 ? s : s3; g.box(2, 8, y, y + 2, 0, 2, q); g.box(8, 9, y, y + 2, 1, 2, q); g.box(1, 3, y, y + 2, 1, tip, q); g.box(2, 5, y, y + 2, tip, tip + 1, q); }
+            g.box(5, 8, B_ + 7, B_ + 11, 6, 9, s2); g.box(3, 6, B_ + 8, B_ + 11, 6, 8, s2); g.box(1, 4, B_ + 9, B_ + 11, 4, 7, s3); // the thumb
+            g.box(4, 9, B_ - 6, B_ - 3, 4, 9, s2); g.box(3, 10, 0, B_ - 6, 3, 10, c); g.box(3, 10, B_ - 8, B_ - 5, 3, 10, hx(0x223a48)); for (int y = 2; y < B_ - 9; y += 9) g.box(9, 10, y, y + 1, 3, 10, hx(0x264150)); g.box(3, 5, B_ - 5, 58, 2, 4, th); // wrist, sleeve, thread
+            Grid m(12, 58, 14, .0125f); for (int y = 0; y < 58; y++) for (int z = 0; z < 14; z++) for (int x = 0; x < 12; x++) m.set(11 - x, y, z, g.at(x, y, z)); put(M_FIST, g, .05f, .62f, .0375f, 1); put(M_FIST_L, m, .10f, .62f, .0375f, 1); }
+        { // a flat hand on a wall (at z = 0), seen from behind. The right one: thumb on the left, then four fingers
+            Grid g(20, 48, 9, .0125f); const u32 s = hx(0xb0845a), s2 = hx(0x8f6844), s3 = hx(0xc59a6e), c = hx(0x2c4a5a); g.box(7, 15, 26, 34, 0, 3, s); g.box(8, 14, 27, 33, 3, 4, s2); g.box(8, 14, 23, 26, 0, 4, s2);
+            static const int L[4] = { 7, 9, 8, 6 }; for (int k = 0; k < 4; k++) { const int x = 7 + k * 2 + (k > 2 ? 0 : 0); g.box(x, x + 2, 34, 34 + L[k], 0, 2, k & 1 ? s : s3); g.box(x, x + 2, 34, 35, 2, 3, s2); if (k < 3) g.box(x + 1, x + 2, 35 + L[k] - 2, 34 + L[k], 0, 2, 0); }
+            g.box(5, 7, 27, 31, 0, 3, s2); g.box(3, 6, 30, 33, 0, 2, s3); g.box(2, 4, 32, 36, 0, 2, s3); for (int y = 0; y < 23; y++) { const int z = (23 - y) / 6; g.box(7, 15, y, y + 1, z, z + 5, y > 20 ? hx(0x223a48) : c); }
+            Grid m(20, 48, 9, .0125f); for (int y = 0; y < 48; y++) for (int z = 0; z < 9; z++) for (int x = 0; x < 20; x++) m.set(19 - x, y, z, g.at(x, y, z)); put(M_PALM, g, .1375f, .375f, 0, 1); put(M_PALM_L, m, .1125f, .375f, 0, 1); }
         { Grid g(4, 4, 4, .5f); g.box(0, 4, 0, 4, 0, 4, hx(0xff2010, X_BLINK)); mid(M_BEACON, g, 1); }
         { Grid g(16, 24, 16, .25f); for (int y = 0; y < 24; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) { float r = sqrtf((x - 7.5f) * (x - 7.5f) + (z - 7.5f) * (z - 7.5f)); if (r < 7.9f && r >= 6.8f && (y < 1 || (y % 6 == 0 && (x + z) % 3))) g.set(x, y, z, hx(0xffffff, X_GLOW)); } mid(M_PINPOST, g, 1); }
     }

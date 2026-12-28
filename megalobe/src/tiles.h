@@ -4,7 +4,7 @@
 #pragma once
 #include "base.h"
 
-enum Mat { AIR, WALL, TRIM, ACC, GLASS, FRAME, STEEL, DARK, LIGHT, SIGN, PLANT, WOOD, CLOTH, WALL2, GREY, REDL, WHITE, CONC, ROOF, CORE, PIPE, SOLAR, SAFETY, NEON, MATS };
+enum Mat { AIR, WALL, TRIM, ACC, GLASS, FRAME, STEEL, DARK, LIGHT, SIGN, PLANT, WOOD, CLOTH, WALL2, GREY, REDL, WHITE, CONC, ROOF, CORE, PIPE, SOLAR, SAFETY, NEON, CARPET, PLASTER, CEIL, SCREEN, MARBLE, LDOOR, MATS };
 
 enum TileId {
     T_PLAIN, T_CURTAIN, T_CURTAIN_B, T_FIN, T_FIN_B, T_PUNCH, T_PUNCH_B, T_SASH, T_SASH_B, T_AC, T_BALC, T_BALC_B, T_BALC_C, T_RIBBON, T_RIBBON_B, T_DECO, T_DECO_B, T_DECO_PIER,
@@ -12,9 +12,12 @@ enum TileId {
     T_BRUT, T_BRUT_B, T_DOCK, T_DOCK_B, T_FAB, T_FAB_PIPE, T_FAB_DUCT, T_FAB_WIN, T_FAB_FAN, T_FAB_DOOR, T_CORNICE, T_CROWN, T_ESCAPE, T_PIER, T_PIERL, T_TRUSS, T_GARDEN, T_GARDEN_B, T_SOLARW,
     T_HEX, T_HEX_B, T_STOOP, T_OFFICE, T_OFFICE_B,
     R_BARE, R_AC, R_DUCT, R_SKYL, R_VENT, R_SOLAR, R_GREEN, R_HUT, R_FANS, R_PIPES, // box.glsl knows where the roofs begin: new walls go behind them
-    T_LOFT, T_ARCH, T_BAY, T_SHUT, T_PANEL, T_PANEL_B, T_DIAG, T_DIAG_B, T_SLAT, T_GREENW, T_SCALLOP, T_LED, T_DARKG, T_HOUSE, T_HOUSE_DOOR, T_DATA, T_MALL, T_MALL_DOOR,
+    T_LOFT, T_ARCH, T_BAY, T_SHUT, T_PANEL, T_PANEL_B, T_DIAG, T_DIAG_B, T_SLAT, T_GREENW, T_SCALLOP, T_LED, T_DARKG, T_HOUSE, T_HOUSE_DOOR, T_DATA, T_MALL, T_MALL_DOOR, T_ENTRY,
+    I_DESK, I_DESKS, I_MEET, I_SOFA, I_BED, I_KITCHEN, I_DINE, I_SHELF, I_PLANT, I_RACK, I_MACH, I_CRATE, I_COUNTER, I_GOODS, I_TREES, I_BENCH, I_RECEP, I_PALLET, // what stands in rooms, lying down like the roofs. box.glsl knows T_ENTRY and I_DESK
     TILES
 };
+static_assert(R_BARE == 58 && T_ENTRY == 86 && I_DESK == 87 && MATS == 30, "box.glsl has these numbers too");
+static const int FAR_TILES = I_DESK; // only these have pictures for far away
 static const int TW = 16, TD = 12;
 struct Tile { u8 c[TD][TW][TW]; };
 static Tile g_tile[TILES];
@@ -131,6 +134,29 @@ struct TileMaker {
         for (int i = 0; i < 2; i++) { wall(i ? T_HOUSE_DOOR : T_HOUSE); for (int v = 0; v < 16; v += 2) box(0, 16, v, v + 1, 4, 5, WALL2); if (i) { box(4, 11, 1, 13, 3, 5, WHITE); box(5, 10, 1, 12, 3, 6, AIR); box(5, 10, 1, 12, 6, 12, ACC); box(9, 10, 6, 7, 5, 6, SAFETY); box(3, 12, 0, 1, 0, 6, CONC); box(12, 13, 9, 11, 3, 4, LIGHT); } else { box(4, 12, 4, 13, 3, 5, WHITE); win(5, 11, 5, 12, 6); box(8, 9, 5, 12, 5, 6, WHITE); box(5, 11, 8, 9, 5, 6, WHITE); } }
         wall(T_DATA); for (int v = 2; v < 14; v += 2) box(2, 14, v, v + 1, 4, 6, DARK); box(0, 1, 0, 16, 2, 5, TRIM); box(14, 15, 3, 4, 3, 4, LIGHT); box(14, 15, 7, 8, 3, 4, NEON); box(14, 15, 11, 12, 3, 4, NEON); box(0, 16, 15, 16, 3, 5, TRIM);
         for (int i = 0; i < 2; i++) { on(i ? T_MALL_DOOR : T_MALL); box(0, 16, 0, 16, 7, 12, GLASS); box(0, 1, 0, 16, 3, 12, STEEL); box(0, 16, 11, 16, 3, 12, WALL); box(2, 14, 12, 15, 2, 3, SIGN); box(8, 9, 0, 11, 6, 7, FRAME); box(0, 16, 0, 1, 5, 12, TRIM); if (i) box(0, 16, 10, 11, 0, 7, TRIM), box(2, 14, 9, 10, 2, 5, LIGHT), box(6, 8, 4, 7, 5, 6, STEEL), box(9, 11, 4, 7, 5, 6, STEEL); }
+        // ---- the way in, 2 m wide and open all the way through
+        wall(T_ENTRY); box(2, 14, 0, 13, 3, 12, TRIM); box(4, 12, 1, 11, 0, 12, AIR); box(0, 16, 0, 1, 0, 12, CONC); box(1, 15, 12, 13, 0, 5, STEEL); box(5, 11, 11, 12, 4, 9, LIGHT); box(3, 4, 1, 11, 2, 3, LIGHT); box(12, 13, 1, 11, 2, 3, LIGHT);
+        // ---- in the rooms. d is the height above the floor, and 0.75 m all around stay free to walk
+        on(I_DESK); box(3, 13, 5, 9, 2, 3, WOOD); box(3, 4, 5, 9, 0, 2, STEEL); box(12, 13, 5, 9, 0, 2, STEEL); box(6, 10, 5, 6, 3, 6, DARK); box(6, 10, 6, 7, 4, 6, SCREEN); box(7, 9, 10, 12, 1, 2, DARK); box(7, 9, 12, 13, 1, 5, DARK); box(7, 8, 11, 12, 0, 1, STEEL); box(11, 13, 6, 8, 3, 4, WHITE);
+        on(I_DESKS); box(3, 13, 5, 11, 2, 3, WHITE); box(3, 13, 7, 9, 0, 2, STEEL); box(3, 13, 8, 9, 3, 5, ACC); for (int k = 0; k < 2; k++) { const int u = 4 + k * 5; box(u, u + 3, 7, 8, 3, 5, DARK); box(u, u + 3, 6, 7, 4, 5, SCREEN); box(u, u + 3, 9, 10, 3, 5, DARK); box(u, u + 3, 10, 11, 4, 5, SCREEN); box(u, u + 2, 3, 5, 1, 2, DARK); box(u, u + 2, 3, 4, 2, 4, DARK); box(u, u + 2, 11, 13, 1, 2, DARK); box(u, u + 2, 12, 13, 2, 4, DARK); }
+        on(I_MEET); box(4, 12, 5, 11, 2, 3, WOOD); box(7, 9, 7, 9, 0, 2, STEEL); for (int k = 0; k < 3; k++) { const int u = 4 + k * 3; box(u, u + 2, 3, 5, 0, 2, ACC); box(u, u + 2, 3, 4, 2, 4, ACC); box(u, u + 2, 11, 13, 0, 2, ACC); box(u, u + 2, 12, 13, 2, 4, ACC); } box(6, 8, 7, 8, 3, 4, WHITE);
+        on(I_SOFA); box(3, 12, 10, 13, 0, 2, CLOTH); box(3, 12, 12, 13, 2, 4, CLOTH); box(3, 5, 6, 10, 0, 2, CLOTH); box(3, 4, 6, 13, 2, 4, CLOTH); box(7, 11, 6, 8, 1, 2, WOOD); box(8, 9, 6, 8, 0, 1, WOOD); box(12, 13, 12, 13, 0, 6, STEEL); box(11, 13, 11, 13, 6, 8, LIGHT);
+        on(I_BED); box(4, 11, 4, 13, 0, 2, WOOD); box(4, 11, 4, 12, 2, 3, WHITE); box(4, 11, 4, 9, 2, 3, CLOTH); box(4, 11, 12, 13, 2, 5, WOOD); box(5, 7, 10, 12, 3, 4, WHITE); box(8, 10, 10, 12, 3, 4, WHITE); box(11, 13, 11, 13, 0, 2, WOOD); box(11, 13, 11, 13, 3, 5, LIGHT); box(12, 13, 12, 13, 2, 3, STEEL);
+        on(I_KITCHEN); box(3, 13, 10, 13, 0, 3, WHITE); box(3, 13, 10, 13, 3, 4, WOOD); box(3, 6, 10, 13, 0, 8, STEEL); box(8, 10, 11, 12, 3, 4, DARK); box(7, 13, 12, 13, 6, 9, WHITE); box(5, 11, 4, 7, 3, 4, WOOD); box(6, 10, 5, 6, 0, 3, WHITE); box(5, 7, 3, 4, 0, 2, ACC); box(9, 11, 3, 4, 0, 2, ACC);
+        on(I_DINE); box(5, 11, 5, 11, 2, 3, WOOD); box(7, 9, 7, 9, 0, 2, STEEL); for (int k = 0; k < 4; k++) { const int u = k == 0 ? 3 : k == 1 ? 11 : 7, w = k == 2 ? 3 : k == 3 ? 11 : 7; box(u, u + 2, w, w + 2, 0, 2, CLOTH); } box(6, 7, 6, 7, 3, 4, WHITE); box(9, 10, 9, 10, 3, 4, WHITE);
+        on(I_SHELF); box(3, 13, 11, 13, 0, 9, WOOD); for (int v = 1; v < 9; v += 2) for (int u = 4; u < 12; u++) if (hf(u, v, 61) < .85f) box(u, u + 1, 11, 12, v, v + 1, hf(u, v, 62) < .35f ? ACC : hf(u, v, 62) < .6f ? CLOTH : hf(u, v, 62) < .8f ? WHITE : DARK); box(6, 10, 4, 8, 0, 2, CLOTH); box(6, 10, 4, 5, 2, 4, CLOTH);
+        on(I_PLANT); box(6, 10, 6, 10, 0, 2, WHITE); bush(4, 12, 4, 12, 2, 7, 71); box(7, 9, 7, 9, 2, 5, WOOD);
+        for (int d = 2; d < 8; d++) for (int v = 4; v < 12; v++) for (int u = 4; u < 12; u++) { const float r = (u - 7.5f) * (u - 7.5f) + (v - 7.5f) * (v - 7.5f); t->c[d][v][u] = (u8)(r < 14 - (d - 5) * (d - 5) * 1.6f && hf(u + v * 16, d, 72) < .8f ? PLANT : r < 2 && d < 5 ? WOOD : AIR); }
+        on(I_RACK); for (int k = 0; k < 2; k++) { const int v = 3 + k * 6; box(3, 13, v, v + 4, 0, 9, DARK); for (int u = 4; u < 12; u += 2) for (int d = 1; d < 8; d++) { if (hf(u, d, 81 + k) < .55f) box(u, u + 1, v, v + 1, d, d + 1, hf(u, d, 83 + k) < .5f ? SCREEN : NEON); if (hf(u, d, 85 + k) < .55f) box(u, u + 1, v + 3, v + 4, d, d + 1, hf(u, d, 87 + k) < .5f ? SCREEN : NEON); } }
+        on(I_MACH); box(3, 13, 4, 12, 0, 5, STEEL); box(3, 13, 4, 12, 1, 2, SAFETY); box(4, 8, 5, 11, 5, 8, ACC); box(9, 12, 6, 10, 5, 10, GREY); box(10, 11, 7, 9, 10, 12, PIPE); box(5, 7, 3, 4, 2, 4, SCREEN); box(8, 9, 3, 4, 3, 4, REDL); box(5, 7, 7, 9, 8, 12, PIPE);
+        on(I_CRATE); box(3, 8, 4, 9, 0, 5, WOOD); box(8, 13, 5, 10, 0, 4, WOOD); box(4, 8, 5, 9, 5, 9, WOOD); box(3, 8, 6, 7, 0, 5, STEEL); box(8, 13, 7, 8, 0, 4, STEEL); box(9, 12, 10, 13, 0, 3, SAFETY);
+        on(I_COUNTER); box(3, 13, 9, 11, 0, 4, WOOD); box(3, 13, 8, 11, 4, 5, MARBLE); box(3, 13, 12, 13, 0, 8, DARK); for (int u = 4; u < 12; u += 2) box(u, u + 1, 12, 13, 5, 7, u & 2 ? ACC : LIGHT), box(u, u + 1, 5, 6, 0, 3, STEEL), box(u, u + 1, 5, 6, 2, 3, CLOTH); box(4, 6, 9, 10, 5, 6, STEEL);
+        on(I_GOODS); for (int k = 0; k < 2; k++) { const int v = 4 + k * 5; box(3, 13, v, v + 3, 0, 1, GREY); box(3, 13, v + 1, v + 2, 0, 7, GREY); for (int d = 1; d < 7; d += 2) for (int u = 3; u < 13; u++) for (int s = 0; s < 2; s++) { const float q = hf(u / 2 + s * 8, d + k * 16, 91); if (q < .88f) box(u, u + 1, v + s * 2, v + 1 + s * 2, d, d + 1, q < .25f ? ACC : q < .5f ? CLOTH : q < .66f ? WHITE : q < .8f ? SAFETY : REDL); } }
+        for (int d = 1; d < 7; d++) for (int v = 0; v < 16; v++) for (int u = 0; u < 16; u++) if (t->c[d][v][u] == REDL) t->c[d][v][u] = PIPE;
+        on(I_TREES); box(4, 12, 4, 12, 0, 2, CONC); box(5, 11, 5, 11, 1, 2, PLANT); box(7, 9, 7, 9, 2, 7, WOOD); for (int d = 5; d < 12; d++) for (int v = 3; v < 13; v++) for (int u = 3; u < 13; u++) { const float r = (u - 7.5f) * (u - 7.5f) + (v - 7.5f) * (v - 7.5f); if (r < 27 - (d - 8) * (d - 8) * 2.2f && hf(u + v * 16, d, 73) < .82f) t->c[d][v][u] = PLANT; }
+        on(I_BENCH); box(3, 13, 6, 8, 1, 2, WOOD); box(4, 5, 6, 8, 0, 1, STEEL); box(11, 12, 6, 8, 0, 1, STEEL); box(3, 13, 8, 9, 2, 4, WOOD); box(3, 5, 11, 13, 0, 2, CONC); box(3, 5, 11, 13, 2, 5, PLANT);
+        on(I_RECEP); box(3, 13, 6, 8, 0, 4, WOOD); box(3, 13, 5, 8, 4, 5, MARBLE); box(3, 5, 8, 11, 0, 4, WOOD); box(8, 11, 8, 9, 4, 6, DARK); box(8, 11, 9, 10, 4, 6, SCREEN); box(5, 11, 5, 6, 2, 3, LIGHT);
+        on(I_PALLET); box(3, 11, 4, 12, 0, 1, WOOD); box(4, 10, 5, 11, 1, 4, GREY); box(4, 8, 5, 9, 4, 6, WHITE); box(12, 13, 4, 5, 0, 10, SAFETY); box(12, 13, 11, 12, 0, 10, SAFETY); box(12, 13, 4, 12, 9, 10, SAFETY);
         // ---- roofs: here v is the other way across, and d the height
         on(R_BARE);
         on(R_AC); box(3, 13, 3, 12, 1, 2, FRAME); box(3, 13, 3, 12, 2, 7, GREY); box(5, 11, 5, 10, 7, 8, DARK); box(7, 9, 5, 10, 8, 9, STEEL); box(3, 4, 4, 11, 3, 6, FRAME);
@@ -149,19 +175,19 @@ struct TileMaker {
 static const int DIRS = 9;
 static const float DIR_T[3] = { -1.6f, 0, 1.6f }; // sideways and up, per step inwards
 static vec3 matColor(int m) { // of what has the same color everywhere. Also in common.glsl
-    static const float C[MATS][3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { .085f, .09f, .10f }, { .50f, .52f, .54f }, { .03f, .03f, .035f }, { 1, .86f, .62f }, { 1, 1, 1 }, { .13f, .27f, .07f }, { .30f, .17f, .08f }, { .5f, .5f, .5f }, { 0, 0, 0 }, { .38f, .39f, .39f }, { 1, .08f, .04f }, { .74f, .73f, .70f }, { .40f, .39f, .37f }, { .27f, .26f, .25f }, { .2f, .2f, .2f }, { .46f, .19f, .08f }, { .02f, .035f, .09f }, { .80f, .52f, .04f }, { 1, 1, 1 } };
+    static const float C[MATS][3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { .085f, .09f, .10f }, { .50f, .52f, .54f }, { .03f, .03f, .035f }, { 1, .86f, .62f }, { 1, 1, 1 }, { .13f, .27f, .07f }, { .30f, .17f, .08f }, { .5f, .5f, .5f }, { 0, 0, 0 }, { .38f, .39f, .39f }, { 1, .08f, .04f }, { .74f, .73f, .70f }, { .40f, .39f, .37f }, { .27f, .26f, .25f }, { .2f, .2f, .2f }, { .46f, .19f, .08f }, { .02f, .035f, .09f }, { .80f, .52f, .04f }, { 1, 1, 1 }, { .2f, .2f, .24f }, { .62f, .6f, .56f }, { .7f, .7f, .68f }, { .3f, .6f, 1 }, { .62f, .58f, .52f }, { .5f, .44f, .34f } };
     return V(C[m][0], C[m][1], C[m][2]);
 }
 struct Baked { std::vector<u8> a, b, c; int layers; }; // a: how much is wall, trim, accent, glass. b: other colors, and how much of it shines. c: which way it faces, and how open it is
 static Baked bakeTiles() {
     TileMaker().all();
     Baked o;
-    o.layers = TILES * DIRS;
+    o.layers = FAR_TILES * DIRS;
     o.a.resize((size_t)o.layers * 256 * 4);
     o.b = o.c = o.a;
-    spread(TILES, [&](int id) {
+    spread(FAR_TILES, [&](int id) {
         const Tile& t = g_tile[id];
-        auto at = [&](int u, int v, int d) { return d < 0 ? 0 : d >= TD ? (int)CORE : (int)t.c[d][v & 15][u & 15]; };
+        auto at = [&](int u, int v, int d) { return d < 0 ? 0 : d >= TD ? (id == T_ENTRY ? (int)LIGHT : (int)CORE) : (int)t.c[d][v & 15][u & 15]; };
         for (int dir = 0; dir < DIRS; dir++)
             for (int v = 0; v < 16; v++)
                 for (int u = 0; u < 16; u++) {

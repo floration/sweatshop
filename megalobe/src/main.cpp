@@ -1,7 +1,7 @@
 // megalobe - an ordinary city with a few buildings in it that are over five kilometers tall. Raw C++17 + Vulkan + Win32, no libraries.
 #include "scene.h"
 
-static FILE* g_log; static bool g_quiet, g_focus = true, g_full, g_cap, g_keys[256], g_prev[256]; static float g_mx, g_my; static HWND g_wnd; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) }; static char g_dir[MAX_PATH];
+static FILE* g_log; static bool g_quiet, g_focus = true, g_full, g_cap, g_keys[256], g_prev[256]; static float g_mx, g_my, g_wheel; static HWND g_wnd; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) }; static char g_dir[MAX_PATH];
 void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
 void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "megalobe", MB_OK | MB_ICONERROR); ExitProcess(1); }
 static double now() { LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return t.QuadPart / (double)f.QuadPart; }
@@ -23,6 +23,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (g_cap && GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && !(r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) { g_mx += r.data.mouse.lLastX; g_my += r.data.mouse.lLastY; } break; }
     case WM_LBUTTONDOWN: g_keys[VK_LBUTTON] = true; SetCapture(h); return 0;
     case WM_LBUTTONUP: g_keys[VK_LBUTTON] = false; ReleaseCapture(); return 0;
+    case WM_RBUTTONDOWN: g_keys[VK_RBUTTON] = true; return 0;
+    case WM_RBUTTONUP: g_keys[VK_RBUTTON] = false; return 0;
+    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(wp) / 120.f; return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: if (wp == VK_RETURN && (lp & (1 << 29))) { if (!(lp & (1 << 30))) setFullscreen(!g_full); return 0; } if (wp < 256) g_keys[wp] = true; if (m == WM_SYSKEYDOWN && wp != VK_F4) return 0; break;
     case WM_KEYUP: case WM_SYSKEYUP: if (wp < 256) g_keys[wp] = false; if (m == WM_SYSKEYUP) return 0; break;
     case WM_SETFOCUS: g_focus = true; break;
@@ -50,14 +53,14 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; } const bool test = strstr(cmd, "--test") != 0; g_quiet = test; if (test) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen((std::string(g_dir) + (test ? "test_results\\log.txt" : "megalobe.log")).c_str(), "w");
     SetUnhandledExceptionFilter(crashed);
     static Renderer R; static Audio A; static City C; static Game G(C); static Scene S(G); static Models M; SetProcessDPIAware(); timeBeginPeriod(1); std::string what;
-    if (test) { char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); WIN32_FILE_ATTRIBUTE_DATA fa = {}; GetFileAttributesExA(me, GetFileExInfoStandard, &fa); LOG("exe: %d KB", (int)(fa.nFileSizeLow / 1024)); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); FILE* f = fopen((std::string(g_dir) + "obj\\autotest").c_str(), "r"); char b[256]; while (f && fgets(b, sizeof b, f)) what += b; if (f) fclose(f); if (what.find("rules") != std::string::npos) rules(G, S); g_live = what.find("live") != std::string::npos; if (g_live) DeleteFileA(savePath().c_str()); if (what.find("shots") == std::string::npos && !g_live) { fclose(g_log); return g_bad ? 1 : 0; } }
+    if (test) { char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); WIN32_FILE_ATTRIBUTE_DATA fa = {}; GetFileAttributesExA(me, GetFileExInfoStandard, &fa); LOG("exe: %d KB", (int)(fa.nFileSizeLow / 1024)); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); FILE* f = fopen((std::string(g_dir) + "obj\\autotest").c_str(), "r"); char b[256]; while (f && fgets(b, sizeof b, f)) what += b; if (f) fclose(f); g_short = what.find("inside") != std::string::npos; if (g_short || what.find("rules") != std::string::npos) rules(G, S); g_live = what.find("live") != std::string::npos; if (g_live) DeleteFileA(savePath().c_str()); if (what.find("shots") == std::string::npos && !g_live) { fclose(g_log); return g_bad ? 1 : 0; } }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "megalobe"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, "megalobe", "Megalobe", WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     double t0 = now(); R.init(g_wnd, hi); LOG("renderer: %.0f ms", (now() - t0) * 1000); M.build(); R.setModels(M);
     auto city = [&](u32 seed) { double a = now(); C.build(seed); LOG("city %u: %d buildings, %d masses, %d boxes, %d looks, %d places, %d lifts, %.0f ms", seed, (int)C.bld.size() - 1, (int)C.mass.size(), (int)C.box.size(), (int)C.looks.size(), (int)C.spot.size(), (int)C.lift.size(), (now() - a) * 1000); R.setCity(C); G.seen.clear(); G.begin(); for (int i : G.had) if (i > 0 && i < (int)G.seen.size()) G.seen[i] = 1; G.had.clear(); S.apply(); a = now(); S.newCity(); LOG("%d drones, %d lanes of air taxis, %d flocks: %.0f ms", (int)S.drones.size(), (int)S.taxis.size(), (int)S.flock.size(), (now() - a) * 1000); };
     if (test && !g_live) { city(1); pictures(G, S, R, what); LOG("pictures done"); R.shutdown(); fclose(g_log); return g_bad ? 1 : 0; }
     RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; if (!test) RegisterRawInputDevices(&rd, 1, sizeof rd); const u32 seed = load(G, S); city(seed); A.init(); LOG("sound: %s", A.ok ? "on" : "off"); if (g_live) liveSounds(A);
-    int frame = 0;
+    int frame = 0, was_ = -1;
 
     t0 = now(); const double T0 = t0; static FrameDesc fd; POINT lastM = { -1, -1 }; double saved = t0; bool quit = false;
     while (!quit && pump()) {
@@ -78,9 +81,11 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             }
         }
         const bool play = S.page == PG_PLAY; keepPointer(g_focus && play); Input in;
-        if (play) { const float s = .00045f * S.set.sens; in.x = (float)g_keys['D'] - (float)g_keys['A']; in.z = (float)g_keys['W'] - (float)g_keys['S']; in.dyaw = g_mx * s; in.dpitch = -g_my * s; in.up = g_keys[VK_SPACE]; in.down = g_keys[VK_CONTROL]; in.run = g_keys[VK_SHIFT]; in.jump = edge(VK_SPACE); in.use = edge('E'); in.back = edge('Q'); in.drop = edge('G'); in.callCar = edge('C'); in.callHeli = edge('H'); in.view = edge('V'); }
-        g_mx = g_my = 0; memcpy(g_prev, g_keys, sizeof g_keys);
-        if (S.page == PG_PLAY) { const int n = tmax(1, (int)ceilf(dt / .0175f)); for (int i = 0; i < n; i++) { G.tick(dt / n, in); in.dyaw = in.dpitch = 0; in.jump = in.use = in.back = in.drop = in.callCar = in.callHeli = in.view = false; } }
+        if (play) { const float s = .00045f * S.set.sens; in.x = (float)g_keys['D'] - (float)g_keys['A']; in.z = (float)g_keys['W'] - (float)g_keys['S']; in.dyaw = g_mx * s; in.dpitch = -g_my * s; in.up = g_keys[VK_SPACE]; in.down = g_keys[VK_CONTROL]; in.run = g_keys[VK_SHIFT]; in.jump = edge(VK_SPACE); in.use = edge('E'); in.back = edge('Q'); in.drop = edge('G'); in.callCar = edge('C'); in.callHeli = edge('H'); in.view = edge('V');
+            static bool held = true; if (!g_keys[VK_LBUTTON]) held = false; if (was_ != PG_PLAY) held = g_keys[VK_LBUTTON]; // the click that closed a menu is not a thread
+            in.web = g_keys[VK_LBUTTON] && !held; in.webEdge = edge(VK_LBUTTON) && !held; in.zip = edge(VK_RBUTTON); in.enter = edge(VK_RETURN); for (int k = 0; k < 10; k++) if (edge('0' + k) || edge(VK_NUMPAD0 + k)) in.digit = k; in.wheel = truncf(g_wheel); g_wheel -= in.wheel; } else g_wheel = 0;
+        was_ = S.page; g_mx = g_my = 0; memcpy(g_prev, g_keys, sizeof g_keys);
+        if (S.page == PG_PLAY) { const int n = tmax(1, (int)ceilf(dt / .0175f)); for (int i = 0; i < n; i++) { G.tick(dt / n, in); in.dyaw = in.dpitch = 0; in.jump = in.use = in.back = in.drop = in.callCar = in.callHeli = in.view = in.webEdge = in.zip = in.enter = false; in.digit = -1; in.wheel = 0; } }
         else if (S.back == PG_TITLE) { G.t += dt; G.T.tick(dt, V(0, 0, 0), 0, false); C.tick(G.t, G.wind * G.swayK); }
         S.frame(fd, R.W, R.H, dt, t); A.listen(G, play, S.eye, S.jetNear); R.draw(fd); if (t1 - saved > 30) saved = t1, save(G, S); if (now() - t1 < 1.0 / 400) Sleep(1);
     }

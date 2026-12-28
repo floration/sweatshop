@@ -2,7 +2,7 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_scalar_block_layout : require
 
-struct Box { int x0, y0, z0, sx, sy, sz, base, H; uint look, bld, kind, seed; };
+struct Box { int x0, y0, z0, sx, sy, sz, base, H; uint look, bld, kind, seed, inner, bank, door[2], hole; };
 struct Look { vec4 wall, trim, acc, glass; int k[24]; };
 struct Bld { vec4 a, b; };          // height, -, -, -; how far its top is off: slow x, z, quick x, z
 struct Inst { vec4 p, r, t; };      // place + yaw; pitch, roll, scale, glow; tint + kind
@@ -26,6 +26,8 @@ layout(buffer_reference, scalar) readonly buffer FrameB {
     vec4 cloud;         // base, thickness, how much, drift
     vec4 windv;         // drift of the clouds x, z; exposure; haze
     vec4 disc;          // toward the sun itself, and how much of a moon
+    vec4 gate;          // the elevator that is open: where its bank begins, in voxels, and which one * 8 + how far
+    vec4 room0, room1;  // what one is inside of, from corner to corner, counted from the camera. room0.w: whether
 };
 layout(push_constant, scalar) uniform PC { FrameB f; BoxB boxes; LookB looks; BldB blds; IdxB idx; InstB inst; CellB cells; vec4 m; } pc;
 
@@ -49,6 +51,7 @@ const ivec2 GRID = ivec2(53, 68); // as in city.h: blocks, meters, the middle of
 const vec2 CITY = vec2(GRID) * 96.0;
 const float HWY = 2544.0, HALL0 = 2974.0, HALL1 = 3458.0;
 
+vec3 indoors(vec3 n) { return vec3(1, .88, .70) * mix(.95, .40, NIGHT) * (n.y > 0 ? mix(.72, 1.0, n.y) : mix(.72, .5, -n.y)); } // for models. Buildings know better: box.glsl
 uint hs(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 uint hs3(uint a, uint b, uint c) { return hs(a + 0x9e3779b9u * hs(b + 0x85ebca6bu * hs(c + 1u))); }
 float hf(uint a, uint b, uint c) { return float(hs3(a, b, c) >> 8) * (1.0 / 16777216.0); }

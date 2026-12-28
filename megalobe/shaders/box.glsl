@@ -10,14 +10,30 @@ layout(location = 0) out vec4 oC;
 layout(depth_less) out float gl_FragDepth;
 #endif
 
-const int AIR = 0, WALL = 1, TRIM = 2, ACC = 3, GLASS = 4, FRAME = 5, STEEL = 6, DARK = 7, LIGHT = 8, SIGN = 9, PLANT = 10, WOOD = 11, CLOTH = 12, WALL2 = 13, GREY = 14, REDL = 15, WHITE = 16, CONC = 17, ROOF = 18, CORE = 19, PIPE = 20, SOLAR = 21, SAFETY = 22, NEON = 23;
-const vec3 COLOR[24] = vec3[](vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(.085, .09, .10), vec3(.50, .52, .54), vec3(.03, .03, .035), vec3(1, .86, .62), vec3(1), vec3(.13, .27, .07), vec3(.30, .17, .08), vec3(.5), vec3(0), vec3(.38, .39, .39), vec3(1, .08, .04), vec3(.74, .73, .70), vec3(.40, .39, .37), vec3(.27, .26, .25), vec3(.2), vec3(.46, .19, .08), vec3(.02, .035, .09), vec3(.80, .52, .04), vec3(1));
+const int AIR = 0, WALL = 1, TRIM = 2, ACC = 3, GLASS = 4, FRAME = 5, STEEL = 6, DARK = 7, LIGHT = 8, SIGN = 9, PLANT = 10, WOOD = 11, CLOTH = 12, WALL2 = 13, GREY = 14, REDL = 15, WHITE = 16, CONC = 17, ROOF = 18, CORE = 19, PIPE = 20, SOLAR = 21, SAFETY = 22, NEON = 23, CARPET = 24, PLASTER = 25, CEIL = 26, SCREEN = 27, MARBLE = 28, LDOOR = 29;
+const vec3 COLOR[30] = vec3[](vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(.085, .09, .10), vec3(.50, .52, .54), vec3(.03, .03, .035), vec3(1, .86, .62), vec3(1), vec3(.13, .27, .07), vec3(.30, .17, .08), vec3(.5), vec3(0), vec3(.38, .39, .39), vec3(1, .08, .04), vec3(.74, .73, .70), vec3(.40, .39, .37), vec3(.27, .26, .25), vec3(.2), vec3(.46, .19, .08), vec3(.02, .035, .09), vec3(.80, .52, .04), vec3(1), vec3(.2, .2, .24), vec3(.62, .6, .56), vec3(.7, .7, .68), vec3(.3, .6, 1), vec3(.62, .58, .52), vec3(.5, .44, .34));
 const int G0 = 0, GN = 1, GROW = 2, GUP = 3, MID = 4, PW = 5, PH = 6, ALT = 7, ALTP = 8, BAND = 9, BANDN = 10, TOP = 11, PIER = 12, PIERN = 13, MEGA = 14, MEGAP = 15, CORNER = 16, CORNERD = 17, PARAPET = 18, ROOFT = 19, ROOFN = 20, UNDER = 21;
-const int R_BARE = 58;
+const int R_BARE = 58, T_ENTRY = 86, I_DESK = 87;
+const int RK_OPEN = 0, RK_CELLS = 1, RK_FLATS = 2, RK_LOBBY = 3, RK_EMPTY = 4, RK_MACHINES = 5, RK_SERVERS = 6, RK_CANTEEN = 7, RK_GARDEN = 8, RK_SHOP = 9;
+const int FLOOR[10] = int[](CARPET, CARPET, WOOD, MARBLE, CONC, CONC, GREY, MARBLE, PLANT, WHITE);
+const int FURN[80] = int[](2, 2, 1, 2, 9, 2, 8, 3, 1, 1, 3, 8, 1, 9, 4, 1, 5, 4, 6, 7, 8, 4, 5, 9, 0, 16, 0, 9, 0, 16, 0, 17, 0, 0, 18, 0, 0, 12, 0, 0, 11, 11, 12, 0, 11, 12, 10, 11, 10, 10, 10, 10, 10, 0, 10, 10, 7, 7, 13, 7, 9, 7, 7, 16, 15, 9, 16, 15, 15, 9, 0, 15, 14, 14, 14, 13, 14, 9, 14, 14);
 
 Box B;
 Look K;
 ivec3 S; // of the whole mass
+// what is inside of it, see City::interiors
+int ROWS, SH, TALL, BX, BZ, BW, BF, kRow = -1, kKind = 0;
+ivec4 KEEP, DOOR;
+bool holed = false;
+ivec3 HA, HB;
+void setup() {
+    ROWS = int(B.inner & 2047u); SH = B.bank >> 31 != 0u ? 8 : 12; TALL = int(B.bank >> 28 & 7u);
+    BX = int(B.bank & 4095u); BZ = int(B.bank >> 12 & 4095u); BW = (int(B.bank >> 24 & 3u) + 1) * 14; BF = int(B.bank >> 26 & 3u);
+    KEEP = ivec4(BX - (BF == 0 ? 14 : 6), BZ - (BF == 2 ? 14 : 6), BX + (BF < 2 ? 14 : BW) + (BF == 1 ? 14 : 6), BZ + (BF < 2 ? BW : 14) + (BF == 3 ? 14 : 6));
+    DOOR = ivec4(B.door[0] & 65535u, B.door[0] >> 16, B.door[1] & 65535u, B.door[1] >> 16) - 1;
+    if (B.hole != 0u) { Box h = pc.boxes.b[B.hole - 1u]; holed = true; HA = ivec3(h.x0 - B.x0 + 4, h.base - B.base, h.z0 - B.z0 + 4); HB = ivec3(h.x0 - B.x0 + h.sx - 4, h.base - B.base + h.H - 12, h.z0 - B.z0 + h.sz - 4); }
+}
+bool inHole(ivec3 p) { return holed && all(greaterThanEqual(p, HA)) && all(lessThan(p, HB)); }
 
 // ---- as in City::vox
 int megaAt(int u, int y, int d) {
@@ -40,8 +56,63 @@ int pick(int col, int row, int face) {
     return K.k[MID] + col % K.k[PW] + (row % K.k[PH]) * K.k[PW];
 }
 int tileAt(int t, int u, int v, int d) { return int(texelFetch(tTiles, ivec3((t & 15) * 16 + u, (t >> 4) * 16 + v, d), 0).r); }
+int roomKind(int row) {
+    if (row == kRow) return kKind;
+    int use = int(B.inner >> 11 & 7u), h = int(hs3(uint(row), 7u, B.seed) % 16u), k;
+    if (B.base == 0 && row < TALL) k = use == 2 ? RK_MACHINES : use == 3 ? RK_SHOP : use == 5 ? RK_EMPTY : RK_LOBBY;
+    else if (use == 0) k = h < 6 ? RK_OPEN : h < 12 ? RK_CELLS : h == 12 ? RK_CANTEEN : h == 13 ? RK_SERVERS : h == 14 ? RK_EMPTY : RK_GARDEN;
+    else if (use == 1) k = h < 14 ? RK_FLATS : h == 14 ? RK_GARDEN : RK_EMPTY;
+    else if (use == 2) k = h < 12 ? RK_MACHINES : h < 14 ? RK_OPEN : RK_EMPTY;
+    else if (use == 3) k = row < 3 ? RK_SHOP : h < 5 ? RK_OPEN : h < 10 ? RK_CELLS : h < 13 ? RK_SHOP : RK_CANTEEN;
+    else k = use == 4 && h < 14 ? RK_SERVERS : RK_EMPTY;
+    kRow = row; kKind = k;
+    return k;
+}
+int cabin(int row, int a, int b, int v) {
+    int k = a / 14, l = a % 14;
+    if (v >= 12) return b == 13 ? (v == 12 && l >= 5 && l < 9 ? LIGHT : MARBLE) : v == 12 && b >= 4 && b < 10 && l >= 4 && l < 10 ? LIGHT : STEEL;
+    bool gap = l >= 4 && l < 10 && v < 11;
+    if (b == 13) return gap ? AIR : l == 11 && v == 5 ? LIGHT : MARBLE;
+    if (b == 12) {
+        if (gap) { int g = int(FR.gate.w); return (g & 7) != 0 && g >> 3 == k && abs(2 * l - 13) < 2 * (g & 7) && ivec3(FR.gate.xyz) == ivec3(B.x0 + BX, B.base + row * 16, B.z0 + BZ) ? AIR : LDOOR; }
+        return l == 11 && v >= 4 && v < 8 ? ((v & 1) != 0 ? STEEL : LIGHT) : STEEL;
+    }
+    if (a == 0 || a == BW - 1 || b == 0) return MARBLE;
+    if (l < 2 || l >= 12 || b < 2) return v == 4 ? STEEL : b < 2 ? WHITE : WOOD;
+    return AIR;
+}
+int inside(ivec3 p) {
+    int row = p.y >> 4, v = p.y & 15;
+    if (row >= ROWS) return CORE;
+    bool lobby = B.base == 0 && row < TALL;
+    int kind = roomKind(row), rx = p.x - BX, rz = p.z - BZ, a = BF < 2 ? rz : rx, b = BF == 0 ? 13 - rx : BF == 1 ? rx : BF == 2 ? 13 - rz : rz;
+    if (v == 0 && !(lobby && row != 0)) return FLOOR[kind];
+    if (a >= 0 && a < BW && b >= 0 && b < 14) return lobby && row != 0 ? MARBLE : cabin(row, a, b, v);
+    int c = p.x >> 4, e = p.z >> 4, u = p.x & 15, w = p.z & 15;
+    bool keep = p.x >= KEEP.x && p.z >= KEEP.y && p.x < KEEP.z && p.z < KEEP.w, mid = p.x >= 32 && p.x < S.x - 32, midz = p.z >= 32 && p.z < S.z - 32;
+    if (v == 15 && !(lobby && row < TALL - 1)) return kind == RK_FLATS ? (u >= 6 && u < 10 && w >= 6 && w < 10 ? LIGHT : CEIL) : kind == RK_EMPTY ? ((c + e) % 3 == 0 && u >= 7 && u < 9 && w >= 7 && w < 9 ? LIGHT : CEIL) : u >= 6 && u < 10 && w >= 3 && w < 13 ? LIGHT : CEIL;
+    if (c % 3 == 0 && e % 3 == 0 && u < 3 && w < 3 && mid && midz && !keep) return lobby ? MARBLE : PLASTER;
+    if (lobby && row != 0) return AIR;
+    bool parted = (kind == RK_CELLS || kind == RK_FLATS) && S.x >= 112;
+    int q = e % 5;
+    if (parted && mid && !keep) {
+        if (w == 0 && (q == 2 || q == 3)) return c % 3 == 1 && u >= 5 && u < 11 && v < 11 ? AIR : PLASTER;
+        if (w == 0 && q == 0 && e != 0 && (e + 2) * 16 < S.z - SH) return PLASTER;
+        if (u == 0 && c % 3 == 0 && q != 2) return PLASTER;
+    }
+    if (v > 12 || c * 16 < SH || e * 16 < SH || c * 16 + 16 > S.x - SH || e * 16 + 16 > S.z - SH) return AIR;
+    if (parted && (q == 2 || c < 2 || (c + 1) * 16 > S.x - 32 || (c % 3 == 1 && (q == 1 || q == 3)))) return AIR;
+    if (c * 16 < KEEP.z && c * 16 + 16 > KEEP.x && e * 16 < KEEP.w && e * 16 + 16 > KEEP.y) return AIR;
+    uint h = hs3(uint(c + e * 997), uint(row), B.seed + 9u);
+    int f = FURN[kind * 8 + int(h & 7u)];
+    if (f == 0) return AIR;
+    ivec2 g = (h >> 12 & 1u) != 0u ? ivec2(w, u) : ivec2(u, w);
+    if ((h >> 13 & 1u) != 0u) g.x = 15 - g.x;
+    if ((h >> 14 & 1u) != 0u) g.y = 15 - g.y;
+    return tileAt(I_DESK - 1 + f, g.x, g.y, v - 1);
+}
 int vox(ivec3 p) { // counted from the corner of the mass
-    if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, S))) return 0;
+    if (any(lessThan(p, ivec3(0))) || any(greaterThanEqual(p, S)) || inHole(p)) return 0;
     int dx = min(p.x, S.x - 1 - p.x), dz = min(p.z, S.z - 1 - p.z), d = min(dx, dz), yr = p.y - (S.y - 12);
     if (yr >= 0) {
         if (d < 4) return 0;
@@ -55,9 +126,11 @@ int vox(ivec3 p) { // counted from the corner of the mass
         int t = (h >> 8) % 3u != 0u ? K.k[ROOFT] : R_BARE + 1 + int((h >> 12) % 6u);
         return tileAt(t, p.x & 15, p.z & 15, yr);
     }
+    if (ROWS > 0 && d >= SH) return inside(p);
     if (d >= 12) return CORE;
     bool xf = dx <= dz;
     int u = xf ? p.z : p.x, len = xf ? S.z : S.x, face = xf ? (p.x < S.x / 2 ? 0 : 1) : (p.z < S.z / 2 ? 2 : 3);
+    if (p.y < 16 && DOOR[face] >= 0 && u >= DOOR[face] && u < DOOR[face] + 16) return tileAt(T_ENTRY, u - DOOR[face], p.y, d);
     if (u < K.k[CORNER] || u >= len - K.k[CORNER]) return d >= K.k[CORNERD] ? TRIM : 0;
     if (K.k[MEGA] != 0) { int q = megaAt(u, p.y, d); if (q != 0) return q; }
     return tileAt(pick(u >> 4, p.y >> 4, face), u & 15, p.y & 15, d);
@@ -101,6 +174,17 @@ vec3 mirrored(vec3 rel, vec3 d, float open_, bool trace) { // what a window show
         t *= 1.42;
     }
     return c;
+}
+
+// ---- in there it is as bright as the lamps on the ceiling make it, and near a window as the day does. d: voxels from the outside
+int edgeOf(ivec3 c) { return min(min(c.x, S.x - 1 - c.x), min(c.z, S.z - 1 - c.z)); }
+vec3 lampLight(vec3 p, vec3 n, int row, float d, vec3 day) {
+    int k = roomKind(row);
+    vec3 c = k == RK_FLATS ? vec3(1, .78, .52) : k == RK_SERVERS ? vec3(.30, .46, .80) : k == RK_MACHINES ? vec3(.92, .74, .48) : k == RK_EMPTY ? vec3(.40, .43, .48) : k == RK_SHOP ? vec3(1.08, 1.02, .94) : k == RK_LOBBY ? vec3(1.02, .86, .64) : k == RK_GARDEN ? vec3(.94, 1, .84) : vec3(1, .91, .76);
+    vec2 q = fract(p.xz / 16.0) - .5;
+    float up = fract(p.y / 16.0), pool = exp(-dot(q, q) * 7.0);
+    float f = n.y > .5 ? .62 + .55 * pool : n.y < -.5 ? .50 + .25 * pool : .56 + .34 * up + (n.x != 0 ? .06 : 0.0);
+    return c * f * mix(.95, .40, NIGHT) + day * exp(-max(d - float(SH), 0.0) / 24.0) * (n.y < -.5 ? .5 : 1.0);
 }
 
 // ---- grounds
@@ -176,8 +260,12 @@ void main() {
     vec3 p = vC + rd * t, n = vec3(0);
     bool near = true;
     ivec3 cell = ivec3(0);
+    bool been = false, thru = false, bare = false; // the ray was inside; it went through a window on its way there, and met nothing behind it
+    float gT = 0, ind = 0;
+    int gAx = 0;
 
     if (B.kind == 0u) {
+        setup();
         float lod = .75 + .5 * noise;
         bool roof = p.y + off >= float(S.y - 12) - .5;
         near = fp < (roof ? lod * 4.0 : lod);
@@ -187,15 +275,36 @@ void main() {
             cell = clamp(ivec3(floor(q0 + rd * (t + 1e-6) + vec3(st) * 1e-3)), lo, hi);
             vec3 tm = (vec3(cell) + max(vec3(st), 0.0) - q0) * inv, dt = abs(inv);
             m = 0;
-            int i = 0;
-            for (; i < 110; i++) {
+            int i = 0, lim = 110;
+            for (; i < lim; i++) {
+                if (inHole(cell)) { // nothing of this one in there: on to where it goes on
+                    vec3 far_ = max((vec3(HA) - q0) * inv, (vec3(HB) - q0) * inv);
+                    ax = far_.x <= far_.y && far_.x <= far_.z ? 0 : far_.y <= far_.z ? 1 : 2;
+                    t = max(t, far_[ax]);
+                    cell = clamp(ivec3(floor(q0 + rd * t)), HA, HB - 1);
+                    cell[ax] = st[ax] > 0 ? HB[ax] : HA[ax] - 1;
+                    tm = (vec3(cell) + max(vec3(st), 0.0) - q0) * inv;
+                    if (any(lessThan(cell, lo)) || any(greaterThan(cell, hi))) { m = 0; break; }
+                }
+                int d = edgeOf(cell);
+                if (!been && d >= SH && (cell.y >> 4) < ROWS) { been = true; lim = i + 560; }
                 m = vox(cell);
+                if (m == GLASS && ROWS > 0 && d < SH) { // one looks through it, from inside always and from outside when near enough
+                    if (been || thru) m = 0;
+                    else if (vz * t < (B.base == 0 && (cell.y >> 4) < TALL ? 55.0 : 24.0) * (.75 + .25 * noise)) { thru = true; gT = t; gAx = ax; m = 0; lim = i + 560; }
+                }
                 if (m != 0) break;
                 if (tm.x < tm.y && tm.x < tm.z) { ax = 0; t = tm.x; tm.x += dt.x; cell.x += st.x; if (cell.x < lo.x || cell.x > hi.x) break; }
                 else if (tm.y < tm.z) { ax = 1; t = tm.y; tm.y += dt.y; cell.y += st.y; if (cell.y < lo.y || cell.y > hi.y) break; }
                 else { ax = 2; t = tm.z; tm.z += dt.z; cell.z += st.z; if (cell.z < lo.z || cell.z > hi.z) break; }
             }
-            if (m == 0) { if (i < 110) discard; near = false; }
+            if (m == 0) {
+                if (i < lim) { // out again on the other side. Of the window only what it mirrors is left, on as many dots as it is strong
+                    if (!thru || fract(noise * 5.31 + .17) > mix(.10 + .30 * K.glass.a, 1.0, pow(1 - abs(normalize(rd)[gAx]), 5.0))) discard;
+                    bare = true; t = gT; ax = gAx; m = GLASS;
+                } else if (been || thru) m = PLASTER;
+                else near = false;
+            }
         }
         if (!near) { // the wall itself stands four voxels in
             vec3 a = (vec3(4, 0, 4) - q0) * inv, b = (vec3(S.x - 4, S.y - 11, S.z - 4) - q0) * inv, l = min(a, b), h = max(a, b);
@@ -213,13 +322,14 @@ void main() {
     } else p.y += off;
     n[ax] = -sign(rd[ax]);
 
-    vec3 rel = vW * t, wp = rel + FR.cam.xyz, view = normalize(vW);
+    float tz_ = thru ? gT : t; // for the depth
 #ifdef INSIDE
-    gl_FragDepth = min(gl_FragCoord.z / max(t, 1e-4), 1.0);
+    gl_FragDepth = min(gl_FragCoord.z / max(tz_, 1e-4), 1.0);
 #else
-    t = max(t, 1.0);
-    gl_FragDepth = gl_FragCoord.z / t;
+    t = max(t, 1.0); tz_ = max(tz_, 1.0);
+    gl_FragDepth = gl_FragCoord.z / tz_;
 #endif
+    vec3 rel = vW * t, wp = rel + FR.cam.xyz, view = normalize(vW);
     fp = vz * t * FR.F.w * 4.0;
     vec3 col = vec3(.5), emit = vec3(0), N = n;
     float ao = 1, glass = 0;
@@ -244,8 +354,11 @@ void main() {
     } else if (B.kind != 0u) {
         float g = hf(uint(int(floor(p.x - n.x * .5)) + int(floor(p.y - n.y * .5)) * 131), uint(int(floor(p.z - n.z * .5)) + 9000), B.seed);
         col = (B.kind == 3u ? vec3(.40, .39, .37) : K.wall.rgb) * mix(.93 + .14 * g, 1.0, clamp(fp, 0.0, 1.0));
-    } else if (near) {
+    } else if (bare) { col = vec3(0); glass = 1; }
+    else if (near) {
         ivec3 c = cell;
+        if (been || thru) ind = smoothstep(1.0, float(SH), float(edgeOf(c + ivec3(n))));
+        if (ind > .9 && (m == WALL || m == WALL2 || m == CORE)) m = PLASTER; // brick outside, not in here
         int dx = min(c.x, S.x - 1 - c.x), dz = min(c.z, S.z - 1 - c.z);
         bool xf = dx <= dz;
         int u = xf ? c.z : c.x, face = xf ? (c.x < S.x / 2 ? 0 : 1) : (c.z < S.z / 2 ? 2 : 3), row = c.y >> 4;
@@ -261,7 +374,10 @@ void main() {
             if (abs(r - 40.0) < 2.0 || (abs(abs(q.x) - 10.0) < 2.5 && abs(q.y) < 16.0) || (abs(q.y) < 2.5 && abs(q.x) < 10.0)) col = vec3(.85, .82, .72);
             if (abs(r - 46.0) < 1.0 && mod(floor(atan(q.y, q.x) * 8.0), 2.0) < 1.0) emit = vec3(.1, 1.2, .3) * NIGHT;
         }
-        if (m == LIGHT) emit = COLOR[LIGHT] * mix(.5, 2.4, NIGHT);
+        if (m == CARPET) col = mix(col, signCol(hs3(uint(row), 21u, B.seed)) * .22, .45) * ((c.x + c.z & 1) == 0 ? 1.06 : .94);
+        if (m == LDOOR) { float a = (B.bank >> 26 & 3u) < 2u ? p.z - float(BZ) : p.x - float(BX); col = vec3(.46, .27, .085) * (.96 + .08 * g) * (abs(mod(a, 14.0) - 7.0) < .22 ? .12 : 1.0); } // brass, in two halves
+        if (m == SCREEN) emit = vec3(.22, .46, .85) * mix(1.0, .5, NIGHT) * (.4 + .6 * g);
+        if (m == LIGHT) emit = ind > .5 ? (roomKind(row) == RK_EMPTY || roomKind(row) == RK_SERVERS ? vec3(.62, .74, .95) : vec3(1.45, 1.26, .98)) * mix(1.25, .8, NIGHT) : COLOR[LIGHT] * mix(.5, 2.4, NIGHT);
         if (m == REDL) emit = vec3(1, .1, .05) * mix(.4, 1.8, NIGHT);
         if (m == SIGN) { bool on = (hs3(uint(u >> 1), uint(c.y >> 1), h) & 3u) != 0u; emit = signCol(h >> 7) * (on ? 1.0 : .12) * mix(.45, 2.0, NIGHT); }
         if (m == NEON) emit = mix(K.acc.rgb / max(max(K.acc.r, K.acc.g), K.acc.b), vec3(1, .9, .75), .35) * mix(.25, 2.0, NIGHT);
@@ -284,7 +400,7 @@ void main() {
             vec2 q = vec2(dot(p, vec3(a3)), dot(p, vec3(b3)));
             q = fract(q);
             float s = 0;
-            s += (vox(f + a3) != 0 ? q.x : 0.0) + (vox(f - a3) != 0 ? 1 - q.x : 0.0) + (vox(f + b3) != 0 ? q.y : 0.0) + (vox(f - b3) != 0 ? 1 - q.y : 0.0);
+            for (int k = 0; k < 4; k++) { ivec3 o = k < 2 ? a3 : b3; float w = k < 2 ? q.x : q.y; if ((k & 1) != 0) { o = -o; w = 1 - w; } if (vox(f + o) != 0) s += w; } // in a loop, or the compiler writes out vox() four more times
             ao = mix(1 / (1 + s * .55), .86, clamp(fp * 1.6 - .2, 0.0, 1.0));
         } else ao = .86;
     } else {
@@ -304,13 +420,15 @@ void main() {
             int face = xf ? (n.x < 0 ? 0 : 1) : (n.z < 0 ? 2 : 3);
             float u = xf ? p.z : p.x, len = float(xf ? S.z : S.x), v = p.y;
             int iu = clamp(int(u), 0, int(len) - 1), iv = clamp(int(v), 0, S.y - 13), til = pick(iu >> 4, iv >> 4, face);
+            float uu = u;
+            if (iv < 16 && DOOR[face] >= 0 && iu >= DOOR[face] && iu < DOOR[face] + 16) { til = T_ENTRY; uu -= float(DOOR[face]); }
             vec2 gx = (xf ? dLx.zy : dLx.xy) / 16.0, gy = (xf ? dLy.zy : dLy.xy) / 16.0;
             vec3 dn = -n;
             float dd = max(dot(rd, dn), 1e-4);
             vec2 sl = clamp(vec2(xf ? rd.z : rd.x, rd.y) / dd / 1.6, -1.0, 1.0) + 1.0; // from which side we look
             float bx = floor(sl.x + noise), by = floor(sl.y + fract(noise * 7.13 + .37));
             float lay = float(til * 9) + min(by, 2.0) * 3.0 + min(bx, 2.0);
-            vec3 tc = vec3(fract(u / 16.0), fract(v / 16.0), lay);
+            vec3 tc = vec3(fract(uu / 16.0), fract(v / 16.0), lay);
             vec4 A = textureGrad(tFar[0], tc, gx, gy), Bc = textureGrad(tFar[1], tc, gx, gy), C = textureGrad(tFar[2], tc, gx, gy);
             Bc.rgb *= Bc.rgb;
             uint h = hs3(uint((iu >> 4) + face * 977), uint(iv >> 4), B.seed + 31u);
@@ -347,25 +465,40 @@ void main() {
         }
     }
 
-    float sh = shadowAt(rel, n, gl_FragCoord.xy);
-    if (B.kind == 0u && near && fp < .6 && sh > 0 && dot(n, FR.sun.xyz) > 0) { // the shade of balconies and ledges, voxel for voxel
+    float sh = ind > 0 ? (fp < .6 ? 1.0 : 0.0) : shadowAt(rel, n, gl_FragCoord.xy);
+    if (B.kind == 0u && near && !bare && fp < .6 && sh > 0 && dot(n, FR.sun.xyz) > 0) { // the shade of balconies and ledges, voxel for voxel, and where the sun comes in through the windows
         vec3 l = FR.sun.xyz + vec3(lessThan(abs(FR.sun.xyz), vec3(1e-4))) * 1e-4, il = 1.0 / l, q = p + n * .02;
         ivec3 st = ivec3(sign(l)), c = cell + ivec3(n);
         vec3 tm = (vec3(c) + max(vec3(st), 0.0) - q) * il, dt = abs(il);
-        for (int i = 0; i < 26; i++) {
+        int i = 0, most = ind > 0 ? 64 : 26;
+        for (; i < most; i++) {
             if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, S))) break;
-            if (vox(c) != 0) { sh = 0; break; }
+            int s = vox(c);
+            if (s != 0 && !(s == GLASS && ind > 0)) { sh = 0; break; }
             if (tm.x < tm.y && tm.x < tm.z) { tm.x += dt.x; c.x += st.x; } else if (tm.y < tm.z) { tm.y += dt.y; c.y += st.y; } else { tm.z += dt.z; c.z += st.z; }
         }
+        if (ind > 0 && sh > 0) sh = i == most ? 0.0 : shadowAt(rel + l * (min(min(tm.x, tm.y), tm.z) * VX), FR.sun.xyz, gl_FragCoord.xy) * .8;
     }
-    vec3 L = light(rel, N, ao, sh, open_), o = col * L + emit;
-    if (B.kind == 0u && abs(wp.y - 2.0) < 6.0 && NIGHT > 0) o += col * vec3(1, .75, .45) * NIGHT * .10;
+    vec3 L = light(rel, N, ao, sh, open_);
+    if (ind > 0) {
+        ivec3 c = cell + ivec3(n);
+        int dx = min(c.x, S.x - 1 - c.x), dz = min(c.z, S.z - 1 - c.z), d = min(dx, dz);
+        vec3 out_ = dx <= dz ? vec3(c.x < S.x / 2 ? -1 : 1, 0, 0) : vec3(0, 0, c.z < S.z / 2 ? -1 : 1), day = (FR.amb.rgb * openSky(wp + out_ * (float(d) * VX + 9.0)) * .8 + FR.sunC.rgb * .05);
+        L = mix(L, lampLight(p, N, c.y >> 4, float(d), day) * ao + FR.sunC.rgb * max(dot(n, FR.sun.xyz), 0.0) * sh + heads(rel, n), ind);
+    }
+    vec3 o = col * L + emit;
+    if (B.kind == 0u && ind == 0 && abs(wp.y - 2.0) < 6.0 && NIGHT > 0) o += col * vec3(1, .75, .45) * NIGHT * .10;
+    if (thru && !bare) { // and now the window it was seen through
+        n = vec3(0); n[gAx] = -sign(rd[gAx]); rel = vW * gT; glass = 1; sh = 0; open_ = openSky(rel + FR.cam.xyz + n * 11.0 + vec3(0, 2, 0));
+        o *= mix(vec3(1), K.glass.rgb * 1.6 + .25, .55);
+    }
     if (glass > .02) {
         vec3 r = reflect(view, n);
         r.y = abs(r.y) < .01 ? .01 : r.y;
         float fr = pow(1 - max(dot(-view, n), 0.0), 5.0), k = mix(.10 + .30 * K.glass.a, 1.0, fr) * glass;
         vec3 mr = mirrored(rel, normalize(r), open_, fp < 12.0);
         mr += FR.sunC.rgb * sh * pow(max(dot(r, FR.sun.xyz), 0.0), 600.0) * 12.0;
+        if (bare) k = 1;
         o = o * (1 - k * .8) + mr * mix(vec3(1), K.glass.rgb * 2.2, .5 * (1 - fr)) * k;
     }
     oC = vec4(haze(o, rel), 1);

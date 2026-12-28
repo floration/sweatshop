@@ -20,12 +20,15 @@ static const float AIR_X = CITY_X + 300, AIR_W = 1260, AIR_Z0 = JX * CELL - 1750
 enum Kind { K_WALLS, K_SOLID, K_DECK, K_SLAB, K_GLOW, K_EARTH, K_PAVE }; // K_PAVE: roads, runways and aprons. What is painted on them is in the first numbers of their look
 enum { LK_G0, LK_GN, LK_GROW, LK_GUP, LK_MID, LK_PW, LK_PH, LK_ALT, LK_ALTP, LK_BAND, LK_BANDN, LK_TOP, LK_PIER, LK_PIERN, LK_MEGA, LK_MEGAP, LK_CORNER, LK_CORNERD, LK_PARAPET, LK_ROOF, LK_ROOFN, LK_UNDER };
 
-struct Box { int x0, y0, z0, sx, sy, sz, base, H; u32 look, bld, kind, seed; };      // what the card gets: at most 64 m high, so that it can lean
+struct Box { int x0, y0, z0, sx, sy, sz, base, H; u32 look, bld, kind, seed, inner, bank, door[2], hole; };      // what the card gets: at most 64 m high, so that it can lean
 struct Look { float wall[4], trim[4], acc[4], glass[4]; int k[24]; };                // wall[3]: how many windows are lit at night. glass[3]: how much it mirrors
-struct Mass { int x0, y0, z0, x1, y1, z1; u32 look, bld, kind, seed; };              // in voxels
+// in voxels. The last five say what is inside, see City::interiors. inner: how many floors one can walk on (0: it is solid), what they are used for << 11.
+// bank: where the elevators are, x | z << 12, how many - 1 << 24, which way they open << 26, how many floors the lobby is high << 28, thin walls << 31.
+// door: for each side where its entrance begins + 1, 16 bits each. hole: the mass + 1 that this one makes room for
+struct Mass { int x0, y0, z0, x1, y1, z1; u32 look, bld, kind, seed, inner, bank, door[2], hole; };
 struct Bld { float cx, cz, H, amp, period, dirx, dirz, phase; int size; std::string name; int floors; float hx, hz; };
 struct Prop { int mesh; float x, y, z, yaw; int bld; u32 tint; };
-struct Spot { vec3 p; int bld, floor, kind; };                                       // kind 0: street door, 1: up there, with a lift, 2: a roof one can land on
+struct Spot { vec3 p; int bld, floor, kind, m; };                                    // kind 0: street door, 1: up there, with a lift, 2: a roof one can land on, 3: on a floor inside mass m
 struct Lift { int bld; float x, z; float dir; std::vector<float> stop; float y, v; int to; float vmax; };
 struct Pad { vec3 p; int bld; };
 
@@ -682,12 +685,72 @@ struct City {
         if (p >= 256 ? (int)(hs3(col + face * 977, 0, sd) & 255) < p - 256 : (int)(h & 255) < p) return k[LK_ALT];
         return k[LK_MID] + col % k[LK_PW] + (row % k[LK_PH]) * k[LK_PW];
     }
+    // ---- inside. Every floor of every building that is large enough: a lobby or whatever the floor is used for, and in the middle of it a
+    // bank of elevators, at the same place on all floors. Rooms are laid out on the same 4 m tiles as the walls. All this is in box.glsl too
+    static int rowsIn(const Mass& m) { return m.inner & 2047; }
+    static int shellOf(const Mass& m) { return m.bank >> 31 ? 8 : 12; } // how thick the outside wall is
+    static int tallOf(const Mass& m) { return m.bank >> 28 & 7; }
+    static int doorOf(const Mass& m, int face) { return (int)(m.door[face >> 1] >> (face & 1) * 16 & 65535) - 1; }
+    enum { RK_OPEN, RK_CELLS, RK_FLATS, RK_LOBBY, RK_EMPTY, RK_MACHINES, RK_SERVERS, RK_CANTEEN, RK_GARDEN, RK_SHOP };
+    static int roomKind(const Mass& m, int row) {
+        const int use = m.inner >> 11 & 7, h = (int)(hs3(row, 7, m.seed) % 16);
+        if (m.y0 == 0 && row < tallOf(m)) return use == 2 ? RK_MACHINES : use == 3 ? RK_SHOP : use == 5 ? RK_EMPTY : RK_LOBBY;
+        if (use == 0) return h < 6 ? RK_OPEN : h < 12 ? RK_CELLS : h == 12 ? RK_CANTEEN : h == 13 ? RK_SERVERS : h == 14 ? RK_EMPTY : RK_GARDEN;
+        if (use == 1) return h < 14 ? RK_FLATS : h == 14 ? RK_GARDEN : RK_EMPTY;
+        if (use == 2) return h < 12 ? RK_MACHINES : h < 14 ? RK_OPEN : RK_EMPTY;
+        if (use == 3) return row < 3 ? RK_SHOP : h < 5 ? RK_OPEN : h < 10 ? RK_CELLS : h < 13 ? RK_SHOP : RK_CANTEEN;
+        return use == 4 && h < 14 ? RK_SERVERS : RK_EMPTY;
+    }
+    static int furniture(int kind, u32 h) { // what stands on a tile, 0: nothing
+        static const u8 F[10][8] = { { 2, 2, 1, 2, 9, 2, 8, 3 }, { 1, 1, 3, 8, 1, 9, 4, 1 }, { 5, 4, 6, 7, 8, 4, 5, 9 }, { 0, 16, 0, 9, 0, 16, 0, 17 }, { 0, 0, 18, 0, 0, 12, 0, 0 }, { 11, 11, 12, 0, 11, 12, 10, 11 }, { 10, 10, 10, 10, 10, 0, 10, 10 }, { 7, 7, 13, 7, 9, 7, 7, 16 }, { 15, 9, 16, 15, 15, 9, 0, 15 }, { 14, 14, 14, 13, 14, 9, 14, 14 } };
+        return F[kind][h & 7];
+    }
+    struct Bank { int x, z, n, f, w, k[4]; }; // f: which way the doors open (0 west, 1 east, 2 north, 3 south), k: the ground around it that stays free, x0 z0 x1 z1
+    static Bank bankOf(const Mass& m) {
+        Bank b; b.x = m.bank & 4095; b.z = m.bank >> 12 & 4095; b.n = (m.bank >> 24 & 3) + 1; b.f = m.bank >> 26 & 3; b.w = b.n * 14; const bool ax = b.f < 2;
+        b.k[0] = b.x - (b.f == 0 ? 14 : 6); b.k[1] = b.z - (b.f == 2 ? 14 : 6); b.k[2] = b.x + (ax ? 14 : b.w) + (b.f == 1 ? 14 : 6); b.k[3] = b.z + (ax ? b.w : 14) + (b.f == 3 ? 14 : 6); return b;
+    }
+    struct Gate { int m = -1, row = 0, k = 0, gap = 0; } gate; // the one elevator whose door is open right now, by gap voxels to either side
+    int cabin(const Mass& m, int row, int a, int b, int v) const { // a: along the doors, b: from the back wall to the front, v: up
+        const int k = a / 14, l = a % 14;
+        if (v >= 12) return b == 13 ? (v == 12 && l >= 5 && l < 9 ? LIGHT : MARBLE) : v == 12 && b >= 4 && b < 10 && l >= 4 && l < 10 ? LIGHT : STEEL;
+        const bool gap = l >= 4 && l < 10 && v < 11;
+        if (b == 13) return gap ? AIR : l == 11 && v == 5 ? LIGHT : MARBLE;
+        if (b == 12) { if (gap) return gate.gap && &m == &mass[tmax(0, gate.m)] && gate.row == row && gate.k == k && abs(2 * l - 13) < 2 * gate.gap ? AIR : LDOOR; return l == 11 && v >= 4 && v < 8 ? (v & 1 ? STEEL : LIGHT) : STEEL; }
+        if (a == 0 || a == bankOf(m).w - 1 || b == 0) return MARBLE;
+        if (l < 2 || l >= 12 || b < 2) return v == 4 ? STEEL : b < 2 ? WHITE : WOOD;
+        return AIR;
+    }
+    int inside(const Mass& m, int x, int y, int z) const {
+        const int sx = m.x1 - m.x0, sz = m.z1 - m.z0, row = y >> 4, v = y & 15, SH = shellOf(m), tall = tallOf(m); if (row >= rowsIn(m)) return CORE;
+        const bool lobby = m.y0 == 0 && row < tall; const Bank B = bankOf(m); const int kind = roomKind(m, row), rx = x - B.x, rz = z - B.z, a = B.f < 2 ? rz : rx, b = B.f == 0 ? 13 - rx : B.f == 1 ? rx : B.f == 2 ? 13 - rz : rz;
+        static const u8 FLOOR[10] = { CARPET, CARPET, WOOD, MARBLE, CONC, CONC, GREY, MARBLE, PLANT, WHITE };
+        if (v == 0 && !(lobby && row)) return FLOOR[kind];
+        if (a >= 0 && a < B.w && b >= 0 && b < 14) return lobby && row ? (int)MARBLE : cabin(m, row, a, b, v);
+        const int c = x >> 4, e = z >> 4, u = x & 15, w = z & 15; const bool keep = x >= B.k[0] && z >= B.k[1] && x < B.k[2] && z < B.k[3], mid = x >= 32 && x < sx - 32, midz = z >= 32 && z < sz - 32;
+        if (v == 15 && !(lobby && row < tall - 1)) return kind == RK_FLATS ? (u >= 6 && u < 10 && w >= 6 && w < 10 ? LIGHT : CEIL) : kind == RK_EMPTY ? ((c + e) % 3 == 0 && u >= 7 && u < 9 && w >= 7 && w < 9 ? LIGHT : CEIL) : u >= 6 && u < 10 && w >= 3 && w < 13 ? LIGHT : CEIL;
+        if (c % 3 == 0 && e % 3 == 0 && u < 3 && w < 3 && mid && midz && !keep) return lobby ? MARBLE : PLASTER;
+        if (lobby && row) return AIR;
+        const bool parted = (kind == RK_CELLS || kind == RK_FLATS) && sx >= 112; const int q = e % 5; // rooms, two rows of them back to back, and a corridor
+        if (parted && mid && !keep) {
+            if (w == 0 && (q == 2 || q == 3)) return c % 3 == 1 && u >= 5 && u < 11 && v < 11 ? AIR : PLASTER;
+            if (w == 0 && q == 0 && e && (e + 2) * 16 < sz - SH) return PLASTER;
+            if (u == 0 && c % 3 == 0 && q != 2) return PLASTER;
+        }
+        if (v > 12 || c * 16 < SH || e * 16 < SH || c * 16 + 16 > sx - SH || e * 16 + 16 > sz - SH) return AIR;
+        if (parted && (q == 2 || c < 2 || (c + 1) * 16 > sx - 32 || (c % 3 == 1 && (q == 1 || q == 3)))) return AIR;
+        if (c * 16 < B.k[2] && c * 16 + 16 > B.k[0] && e * 16 < B.k[3] && e * 16 + 16 > B.k[1]) return AIR;
+        const u32 h = hs3(c + e * 997, row, m.seed + 9); const int f = furniture(kind, h); if (!f) return AIR;
+        int U = h >> 12 & 1 ? w : u, W = h >> 12 & 1 ? u : w; if (h >> 13 & 1) U = 15 - U; if (h >> 14 & 1) W = 15 - W;
+        return g_tile[I_DESK - 1 + f].c[v - 1][W][U];
+    }
     int vox(const Mass& m, int x, int y, int z) const { // counted from the corner of the mass
         const int sx = m.x1 - m.x0, sy = m.y1 - m.y0, sz = m.z1 - m.z0;
         if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return 0;
         if (m.kind) return WALL;
         const Look& l = looks[m.look];
         const int dx = tmin(x, sx - 1 - x), dz = tmin(z, sz - 1 - z), d = tmin(dx, dz), yr = y - (sy - 12);
+        if (m.hole) { const Mass& h = mass[m.hole - 1]; const int X = x + m.x0 - h.x0, Y = y + m.y0 - h.y0, Z = z + m.z0 - h.z0; if (X >= 4 && Z >= 4 && Y >= 0 && X < h.x1 - h.x0 - 4 && Z < h.z1 - h.z0 - 4 && Y < h.y1 - h.y0 - 12) return 0; }
         if (yr >= 0) {
             if (d < 4) return 0;
             if (yr == 0) return ROOF;
@@ -700,9 +763,11 @@ struct City {
             const int t = (h >> 8) % 3 ? l.k[LK_ROOF] : R_BARE + 1 + (int)((h >> 12) % 6);
             return g_tile[t].c[yr][z & 15][x & 15];
         }
+        if (rowsIn(m) && d >= shellOf(m)) return inside(m, x, y, z);
         if (d >= 12) return CORE;
         const bool xf = dx <= dz;
         const int u = xf ? z : x, len_ = xf ? sz : sx, face = xf ? (x < sx / 2 ? 0 : 1) : (z < sz / 2 ? 2 : 3);
+        if (y < 16) { const int e = u - doorOf(m, face); if (e >= 0 && e < 16 && doorOf(m, face) >= 0) return g_tile[T_ENTRY].c[d][y][e]; }
         if (u < l.k[LK_CORNER] || u >= len_ - l.k[LK_CORNER]) return d >= l.k[LK_CORNERD] ? TRIM : 0;
         if (l.k[LK_MEGA]) { const int q = megaAt(l, u, y, d); if (q) return q; }
         const int t = pick(l, m.seed, m.y0 == 0, u >> 4, y >> 4, face, (sy - 12) >> 4);
@@ -738,12 +803,89 @@ struct City {
     static const int HX = GX * 12, HZ = GZ * 12;
     static float levelY(int k) { float q = k / (float)(SY - 1); return 5600 * q * q; }
 
+    // ---- who gets rooms, where one walks in, and where the elevators go
+    struct Entry { vec3 p; int m, face; }; // p: on the sidewalk in front of it
+    std::vector<Entry> entry; std::vector<std::vector<int>> rooms; // rooms: for every building the masses one can walk around in, the largest first
+    int useFor(const Look& l) const {
+        static const int H[] = { T_SASH, T_BALC, T_BALC_B, T_BALC_C, T_BAY, T_SHUT, T_GARDEN, T_SCALLOP, T_HOUSE, T_CAPSULE, T_PUNCH, T_ARCH, T_GREENW, T_PANEL }, W[] = { T_FAB, T_FAB_PIPE, T_FAB_DUCT, T_FAB_WIN, T_DOCK, T_PLAIN, T_PIER, T_LOUVER, T_TRUSS };
+        const int t = l.k[LK_MID]; if (t == T_DATA) return 4; if (t == T_GARAGE) return 5; if (l.k[LK_G0] == T_MALL || t == T_SHOP) return 3; for (int q : H) if (q == t) return 1; for (int q : W) if (q == t) return 2; return 0;
+    }
+    static bool meet(const Mass& a, const Mass& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1 && a.y0 < b.y1 - 12 && b.y0 < a.y1 - 12; }
+    void doors(Mass& m, int id, std::vector<Entry>& got) const {
+        const int sx = m.x1 - m.x0, sz = m.z1 - m.z0, SH = shellOf(m), cn = looks[m.look].k[LK_CORNER];
+        for (int f = 0; f < 4; f++) {
+            const int L = f < 2 ? sz : sx, mid = ((L - 16) / 2) & ~3;
+            for (int n = 0; n < tmax(15, L / 16 + 1); n++) {
+                const int u = mid + (n & 1 ? 1 : -1) * ((n + 1) / 2) * 16; if (u + 4 < SH || u + 12 > L - SH || u < cn || u + 16 > L - cn) continue;
+                const vec3 o = f == 0 ? V(-1, 0, 0) : f == 1 ? V(1, 0, 0) : f == 2 ? V(0, 0, -1) : V(0, 0, 1), s = f < 2 ? V(0, 0, 1) : V(1, 0, 0); const float c = (u + 8) * VX; const vec3 w = f == 0 ? V(m.x0 * VX, 0, m.z0 * VX + c) : f == 1 ? V(m.x1 * VX, 0, m.z0 * VX + c) : f == 2 ? V(m.x0 * VX + c, 0, m.z0 * VX) : V(m.x0 * VX + c, 0, m.z1 * VX);
+                bool ok = true; for (float q : { .3f, 1.0f, 1.7f, 2.4f }) for (float t_ = -.9f; t_ < 1 && ok; t_ += .45f) { const vec3 p = w + o * q + s * t_; ok = solidAt(p + V(0, .1f, 0)) && !solidAt(p + V(0, .4f, 0)) && !solidAt(p + V(0, 1.1f, 0)) && !solidAt(p + V(0, 1.9f, 0)) && !solidAt(p + V(0, 2.6f, 0)); }
+                for (float q : { 1.5f, 3.0f }) { const vec3 p = w + o * q; if (ok) around(p.x, p.z, [&](const Mass& n_) { const int x = ifloor(p.x * 4), z = ifloor(p.z * 4); if (n_.kind == K_WALLS && n_.y0 < 8 && x >= n_.x0 && z >= n_.z0 && x < n_.x1 && z < n_.z1) ok = false; }); }
+                for (float t_ : { -1.f, 0.f, 1.f }) for (float q : { .4f, 2.0f, 3.4f }) { const vec3 p = w - o * q + s * t_; if (ok) around(p.x, p.z, [&](const Mass& n_) { const int x = ifloor(p.x * 4), z = ifloor(p.z * 4); if (n_.kind == K_SOLID && n_.y0 < 10 && n_.y1 > 2 && x >= n_.x0 && z >= n_.z0 && x < n_.x1 && z < n_.z1) ok = false; }); } // nor onto the back of a glass lift, or the shop window of the neighbors
+                if (!ok) continue; Entry e = { w + o * 1.4f + V(0, .25f, 0), id, f }; got.push_back(e); m.door[f >> 1] |= (u32)(u + 1) << (f & 1) * 16; break;
+            }
+        }
+    }
+    bool elevators(Mass& m, int tall, std::vector<Entry>& got) const { // no door may open onto the back of them
+        const int sx = m.x1 - m.x0, sz = m.z1 - m.z0, SH = shellOf(m), ix = sx - 2 * SH, iz = sz - 2 * SH;
+        auto set = [&](int x, int z, int n, int f) { m.bank = (m.bank & 1u << 31) | (u32)x | (u32)z << 12 | (u32)(n - 1) << 24 | (u32)f << 26 | (u32)tall << 28; };
+        if (tmin(ix, iz) >= 48) { int f = iz >= ix ? 3 : 1; for (int q : { 3, 2, 1, 0 }) if (doorOf(m, q) >= 0) f = q; const int n = tmax(1, tmin(4, (f < 2 ? iz : ix) / 34)), w = n * 14; if (f < 2) set((sx - 14) / 2, (sz - w) / 2, n, f); else set((sx - w) / 2, (sz - 14) / 2, n, f); return true; }
+        for (int pass = 0; pass < 2; pass++) for (int f = 0; f < 4; f++) { // with its back to wall f
+            const int deep = f < 2 ? ix : iz, along = f < 2 ? iz : ix; if (deep < 24 || along < 14) continue; if (!pass && doorOf(m, f ^ 1) < 0 && m.y0 == 0) continue;
+            for (int k = 0; k < 3; k++) {
+                const int a = SH + (k == 0 ? (along - 14) / 2 : k == 1 ? 0 : along - 14); bool ok = true;
+                for (int g = 0; g < 4 && ok; g++) { const int d = doorOf(m, g); if (d < 0 || g == (f ^ 1)) continue; if (g == f) ok = d + 14 <= a || d + 2 >= a + 14; else { const int lo = f & 1 ? (f < 2 ? sx : sz) - SH - 18 : SH, hi = lo + 18; const bool near_ = (g & 1) ? (f < 2 ? sz : sx) - SH - (a + 14) < 7 : a - SH < 7; ok = !near_ || d + 14 <= lo || d + 2 >= hi; } }
+                if (!ok) continue; const int b = f & 1 ? (f < 2 ? sx : sz) - SH - 14 : SH; if (f < 2) set(b, a, 1, f ^ 1); else set(a, b, 1, f ^ 1); return true;
+            }
+        }
+        for (size_t k = 0; k < got.size() && got.size() > 1; k++) { std::vector<Entry> less = got; const int f = got[k].face; less.erase(less.begin() + k); const u32 was = m.door[f >> 1]; m.door[f >> 1] &= f & 1 ? 65535u : ~65535u; if (elevators(m, tall, less)) { got = less; return true; } m.door[f >> 1] = was; }
+        return false;
+    }
+    void interiors() {
+        entry.clear(); rooms.assign(bld.size(), std::vector<int>()); gate = Gate(); now.assign(bld.size(), Sway()); std::vector<std::vector<int>> of(bld.size());
+        for (size_t i = 0; i < mass.size(); i++) if (mass[i].kind == K_WALLS && (mass[i].bld || mass[i].y0 == 0)) of[mass[i].bld].push_back((int)i);
+        auto size = [&](int i) { const Mass& m = mass[i]; return (float)(m.x1 - m.x0) * (m.y1 - m.y0) * (m.z1 - m.z0); };
+        for (size_t b = 0; b < of.size(); b++) {
+            std::vector<int>& l = of[b]; std::stable_sort(l.begin(), l.end(), [&](int p, int q) { return size(p) > size(q); }); std::vector<int>& in = rooms[b];
+            for (int i : l) {
+                Mass& m = mass[i]; const int w = tmin(m.x1 - m.x0, m.z1 - m.z0), d = tmax(m.x1 - m.x0, m.z1 - m.z0), sh = w < 64 ? 8 : 12, rows = (m.y1 - m.y0 - 12) >> 4; bool ok = w - 2 * sh >= 16 && d - 2 * sh >= 24 && rows > 0;
+                for (int h : in) if (meet(m, mass[h])) { ok = false; m.hole = h + 1; break; }
+                if (!ok) continue; const Look& k = looks[m.look]; std::vector<Entry> got; m.bank = sh == 8 ? 1u << 31 : 0; if (m.y0 == 0) doors(m, i, got);
+                if ((!b && got.empty()) || !elevators(m, m.y0 ? 1 : k.k[LK_G0] == T_LOBBY ? tmax(1, tmin(tmin(4, k.k[LK_GROW]), rows - 1)) : 1, got)) { m.door[0] = m.door[1] = m.bank = 0; continue; }
+                m.inner = tmin(rows, 2047) | (u32)useFor(k) << 11; in.push_back(i); for (const Entry& e : got) entry.push_back(e);
+            }
+        }
+    }
+    int indoors(vec3 p) const { // the mass one is inside of, 0: none
+        int r = 0; around(p.x, p.z, [&](const Mass& m) { if (r || !rowsIn(m)) return; const float y = p.y * 4 - m.y0; if (y < 0 || y >= rowsIn(m) * 16) return; const vec3 q = (p - off(m.bld, p.y)) * 4; const float s = (float)shellOf(m); if (q.x >= m.x0 + s && q.z >= m.z0 + s && q.x < m.x1 - s && q.z < m.z1 - s) r = (int)(&m - &mass[0]); }); return r;
+    }
+    vec3 bankAt(int i, float a, float b, int row) const { // a place counted from its elevators, as in cabin(), in the world. Without the sway
+        const Mass& m = mass[i]; const Bank B = bankOf(m); const float x = B.f == 0 ? 14 - b : B.f == 1 ? b : a, z = B.f == 2 ? 14 - b : B.f == 3 ? b : a; return V((m.x0 + B.x + x) * VX, (m.y0 + row * 16 + 1) * VX, (m.z0 + B.z + z) * VX);
+    }
+    void bankFrom(int i, vec3 p, float& a, float& b) const { const Mass& m = mass[i]; const Bank B = bankOf(m); p -= off(m.bld, p.y); const float x = p.x * 4 - m.x0 - B.x, z = p.z * 4 - m.z0 - B.z; a = B.f < 2 ? z : x; b = B.f == 0 ? 14 - x : B.f == 1 ? x : B.f == 2 ? 14 - z : z; }
+    static float faceYaw(int f) { return f == 0 ? -PI / 2 : f == 1 ? PI / 2 : f == 2 ? 0 : PI; }
+    // the first thing in the way, to the voxel
+    mutable std::vector<u32> mark; mutable u32 marks = 0;
+    bool ray(vec3 p, vec3 d, float most, vec3& hit_, int* who = 0, vec3* side = 0) const {
+        if (mark.size() != mass.size()) mark.assign(mass.size(), 0), marks = 0; marks++; bool any = false; float best = most;
+        if (d.y < 0 && -p.y / d.y < best) { best = tmax(0.f, -p.y / d.y); any = true; if (who) *who = 0; if (side) *side = UP; }
+        const vec3 e = p + d * most; const int a0 = tmax(0, ifloor((tmin(p.x, e.x) + BM) / BIN)), a1 = tmin(BX - 1, ifloor((tmax(p.x, e.x) + BM) / BIN)), b0 = tmax(0, ifloor((tmin(p.z, e.z) + BM) / BIN)), b1 = tmin(BZ - 1, ifloor((tmax(p.z, e.z) + BM) / BIN));
+        for (int b = b0; b <= b1; b++) for (int a = a0; a <= a1; a++) for (int i : bin[b][a]) {
+            if (mark[i] == marks) continue; mark[i] = marks; const Mass& m = mass[i]; const float lean = m.bld ? bld[m.bld].amp * 5 + .1f : .1f; float t0 = 0, t1 = best;
+            const float lo[3] = { m.x0 * VX - lean, m.y0 * VX, m.z0 * VX - lean }, hi[3] = { m.x1 * VX + lean, m.y1 * VX, m.z1 * VX + lean };
+            for (int k = 0; k < 3; k++) { const float s = (&d.x)[k], o = (&p.x)[k]; if (fabsf(s) < 1e-6f) { if (o < lo[k] || o > hi[k]) t1 = -1; continue; } float u = (lo[k] - o) / s, v = (hi[k] - o) / s; if (u > v) std::swap(u, v); t0 = tmax(t0, u); t1 = tmin(t1, v); }
+            int was[3] = { 0, 0, 0 }; bool have = false;
+            for (float t_ = t0; t_ < t1; t_ += .12f) { const vec3 s = p + d * t_, o = off(m.bld, s.y); const int c[3] = { ifloor((s.x - o.x) * 4) - m.x0, ifloor(s.y * 4) - m.y0, ifloor((s.z - o.z) * 4) - m.z0 }; if (vox(m, c[0], c[1], c[2])) { best = t_; any = true; if (who) *who = m.bld; if (side) { int ax = 0; if (have) { ax = c[0] != was[0] ? 0 : c[2] != was[2] ? 2 : 1; } else ax = fabsf(d.x) > fabsf(d.z) ? 0 : 2; *side = ax == 0 ? V(d.x > 0 ? -1.f : 1.f, 0, 0) : ax == 1 ? V(0, d.y > 0 ? -1.f : 1.f, 0) : V(0, 0, d.z > 0 ? -1.f : 1.f); } break; } was[0] = c[0]; was[1] = c[1]; was[2] = c[2]; have = true; }
+        }
+        hit_ = p + d * best; return any;
+    }
+
     void finish() {
         for (auto& r : bin) for (auto& c : r) c.clear();
         far_.clear();
+        std::vector<int> from; // which mass a box is a piece of
         for (size_t i = 0; i < mass.size(); i++) {
             const Mass& m = mass[i];
-            if (m.kind == K_EARTH) { box.push_back({ m.x0, m.y0, m.z0, m.x1 - m.x0, m.y1 - m.y0, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); continue; }
+            if (m.kind == K_EARTH) { box.push_back({ m.x0, m.y0, m.z0, m.x1 - m.x0, m.y1 - m.y0, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); from.push_back((int)i); continue; }
             const float lean = m.bld ? 6 + bld[m.bld].amp * 5 : 1.0f; // how far it may stick out of where it stands
             const int a = tmax(0, ifloor((m.x0 * VX - lean + BM) / BIN)), b = tmin(BX - 1, ifloor((m.x1 * VX + lean + BM) / BIN)), c = tmax(0, ifloor((m.z0 * VX - lean + BM) / BIN)), d = tmin(BZ - 1, ifloor((m.z1 * VX + lean + BM) / BIN));
             for (int z = c; z <= d; z++) for (int x = a; x <= b; x++) bin[z][x].push_back((int)i);
@@ -753,10 +895,12 @@ struct City {
             for (int y = m.y0; y < m.y1;) { // cut at every 64 m
                 int e = tmin(m.y1, m.bld && bld[m.bld].amp > 0 ? ((y + 256) / 256) * 256 : m.y1);
                 if (m.y1 - e < 16) e = m.y1;
-                box.push_back({ m.x0, y, m.z0, m.x1 - m.x0, e - y, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed });
+                box.push_back({ m.x0, y, m.z0, m.x1 - m.x0, e - y, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); from.push_back((int)i);
                 y = e;
             }
         }
+        interiors();
+        { std::vector<u32> first(mass.size(), 0); for (size_t k = box.size(); k-- > 0;) first[from[k]] = (u32)k + 1; for (size_t k = 0; k < box.size(); k++) { const Mass& m = mass[from[k]]; Box& b = box[k]; b.inner = m.inner; b.bank = m.bank; b.door[0] = m.door[0]; b.door[1] = m.door[1]; b.hole = m.hole ? first[m.hole - 1] : 0; } }
         // how much of the sky one sees from everywhere, against blocks of 16 m
         const int nx = GX * 6, nz = GZ * 6, ny = 360;
         std::vector<u8> full((size_t)nx * ny * nz, 0);

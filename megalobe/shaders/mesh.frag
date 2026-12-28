@@ -20,7 +20,8 @@ void main() {
     if (m == 8) e = vT.rgb * mix(.8, 2.5, NIGHT);
     float open_ = openSky(wp + vec3(0, 3, 0)), sh = shadowAt(vRel, n, gl_FragCoord.xy);
     vec3 L = light(vRel, n, 1.0, sh, open_);
-    if (m == 7) L += FR.sunC.rgb * .16 * shadowAt(vRel, FR.sun.xyz, gl_FragCoord.xy); // some comes through
+    if (FR.room0.w > 0 && all(greaterThan(vRel, FR.room0.xyz)) && all(lessThan(vRel, FR.room1.xyz))) L = indoors(n) + heads(vRel, n), open_ = .1, sh = 0;
+    else if (m == 7) L += FR.sunC.rgb * .16 * shadowAt(vRel, FR.sun.xyz, gl_FragCoord.xy); // some comes through
     vec3 o = a * L + e;
     if (m == 1 || m == 4) {
         vec3 v = normalize(vRel), r = reflect(v, n);
