@@ -27,16 +27,18 @@ float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.07 + 13.1) * 0.3 + vn
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }      // colors are picked as they look, light is added up as it is
 vec3 skyBase(vec3 d) { vec3 c = mix(lin(U.skyHor.rgb), lin(U.skyTop.rgb), pow(clamp(d.y, 0.0, 1.0), 0.55)) * 1.5; float s = max(dot(d, U.sun.xyz), 0.0); return c + U.sunCol.rgb * (pow(s, 10.0) * 0.045 + pow(s, 90.0) * 0.10); }
 // what a shiny thing sees: the sky above, green ground below
-bool under() { return U.camF.w > 3.5; }                                 // the skate park below the bridges
+bool under() { return abs(U.camF.w - 4.0) < 0.5; }                    // the skate park below the bridges. It rains there
+bool hof() { return U.camF.w > 4.5; }                                    // the courtyard
 bool favela() { return abs(U.camF.w - 2.0) < 0.5 || under(); }      // there the ground is concrete and brick, not grass
+float open_(vec3 p) { float x = abs(p.x) + (vnoise(p.xz * 1.3) - 0.5) * 0.7 + (vnoise(p.xz * 5.0) - 0.5) * 0.25; return under() && p.y < 6.4 ? 1.0 - smoothstep(1.35, 1.75, x) * smoothstep(12.45, 12.05, x) : under() ? 1.0 : 0.0; }      // does the rain get here
 // the two bridges run along z, from 1.5 to 12.2 m on either side, 6.4 m up (under.h). How much of the sky is left below them
 float decks(vec3 p, vec3 n) {
     if (!under() || p.y > 7.32) return 1.0; float h = max(6.4 - p.y, 0.4); vec4 x = vec4(-12.2, -1.5, 1.5, 12.2) - p.x, s = x / sqrt(x * x + h * h); return mix(1.0 - 0.36 * (s.y - s.x + s.w - s.z), 0.62, max(-n.y, 0.0));
 }
 float deckVis(vec3 p) { if (!under() || p.y > 6.4) return 1.0; float x = abs(p.x + U.sun.x * (6.4 - p.y) / U.sun.y); return 1.0 - smoothstep(1.45, 1.55, x) * smoothstep(12.25, 12.15, x); }      // and whether the sun gets past them, where the shadow map has ended
-vec3 around(vec3 d, float rough) { return mix((favela() ? vec3(0.075, 0.065, 0.055) : vec3(0.045, 0.085, 0.025)) *(U.sunCol.r + 0.6), skyBase(vec3(d.x, max(d.y, 0.0), d.z)), smoothstep(-0.10 - rough * 0.5, 0.10 + rough * 0.5, d.y)); }
+vec3 around(vec3 d, float rough) { if (under()) return mix(vec3(0.16, 0.155, 0.145), vec3(0.80, 0.84, 0.88), smoothstep(-0.05 - rough * 0.5, 0.12 + rough * 0.5, d.y)); return mix((favela() ? vec3(0.075, 0.065, 0.055) : vec3(0.045, 0.085, 0.025)) *(U.sunCol.r + 0.6), skyBase(vec3(d.x, max(d.y, 0.0), d.z)), smoothstep(-0.10 - rough * 0.5, 0.10 + rough * 0.5, d.y)); }
 // the light that comes from everywhere: blue-white from above, green from the grass below
-vec3 ambient(vec3 n) { return mix(favela() ? vec3(0.33, 0.28, 0.23) : vec3(0.25, 0.29, 0.17), vec3(0.62, 0.78, 1.0), n.y * 0.5 + 0.5) * U.sun.w; }
+vec3 ambient(vec3 n) { if (under() || hof()) return mix(vec3(0.27, 0.27, 0.26), under() ? vec3(0.80, 0.85, 0.90) : vec3(0.84, 0.89, 0.97), n.y * 0.5 + 0.5) * U.sun.w; return mix(favela() ? vec3(0.33, 0.28, 0.23) : vec3(0.25, 0.29, 0.17), vec3(0.62, 0.78, 1.0), n.y * 0.5 + 0.5) * U.sun.w; }
 
 vec3 finish(vec3 c, vec3 p) {
     vec3 v = p - U.cam.xyz; float d = length(v), f = clamp((d - U.fog.x) / max(U.fog.y - U.fog.x, 1.0), 0.0, 1.0);

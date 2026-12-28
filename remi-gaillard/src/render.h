@@ -20,7 +20,7 @@
 #include "grass_tex.inc"
 
 // material byte: low 7 bits pick a pattern in world.frag, bit 7 = unlit (glows, ignores the sun)
-enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_WET, M_METAL, M_ICE, M_SHADE, M_COURT, M_CHAIN, M_BLOCKS, M_PLASTER, M_ZINC, M_GLASS, M_PAINT, M_MURAL, M_CLAY, M_TILES, M_GAUZE, M_CLOTH, M_WALL, M_CAR, M_POUR, M_SLAB, M_UNLIT = 128 };      // from M_COURT on for the favela, the big pitch and the underpass
+enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_WET, M_METAL, M_ICE, M_SHADE, M_COURT, M_CHAIN, M_BLOCKS, M_PLASTER, M_ZINC, M_GLASS, M_PAINT, M_MURAL, M_CLAY, M_TILES, M_GAUZE, M_CLOTH, M_WALL, M_CAR, M_POUR, M_SLAB, M_CAST, M_BARK, M_ROAD, M_UNLIT = 128 };      // from M_COURT on for the favela, the big pitch and the underpass
 
 struct Vtx { float x, y, z, u, v, w; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 // something that moves and throws a shadow, see light.glsl. sphere: a = middle, radius. capsule: a = one end, radius, c = the other end. b.w: 0 or 2, which of the two. d.x: 1 for something hollow, which leaves some light inside
@@ -87,8 +87,8 @@ struct Renderer {
     Img color, colorMs, depth, wide; int roomW = 0, roomH = 0, wideW = 0, wideH = 0, W, H, scale, uiW, uiH, targetLines;      // scale: how many pixels one of the HUD's is
     Img shadow, blade, bladeN, print, ballC, ballN, ballH; VkSampler sShadow, sLin; float svp[16], shTexel; VkQueryPool qp; bool timed[FIF]; double gpuMs = 0; int gpuN = 0, blades = 0, tilesDrawn = 0;
     VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkPipelineLayout plScene, plUi;
-    VkPipeline pGlow, pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot, pGuy; char shotPath[512];
-    static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT; static const VkSampleCountFlagBits MS = VK_SAMPLE_COUNT_4_BIT; static const int SHADOW = 4096, BAKE = 1024, BALL_N = 48;
+    VkPipeline pGlow, pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBallFar, pBoot, pGuy; char shotPath[512];
+    static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT; static const VkSampleCountFlagBits MS = VK_SAMPLE_COUNT_4_BIT; static const int SHADOW = 4096, BAKE = 1024, BALL_N = 48, FAR_N = 14;      // squares along the edge of a ball's six sides, near and far
     static const VkDeviceSize DYN_BYTES = 12 * 1024 * 1024;
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) {
@@ -183,7 +183,7 @@ struct Renderer {
         { Pipe o; o.layout = 1; o.cover = true; pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, o); } { Pipe o; o.write = false; pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, o); } { Pipe o; o.test = o.write = false; o.dep = VK_FORMAT_UNDEFINED; o.ms = VK_SAMPLE_COUNT_1_BIT; pLens = makePipe(SPV(lens_vert), SPV(lens_frag), plScene, o); o.blend = true; o.layout = 3; pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, o); }
         { Pipe o; o.layout = 1; o.write = false; o.blend = o.glow = true; pGlow = makePipe(SPV(glow_vert), SPV(glow_frag), plScene, o); }
         { Pipe o; o.layout = 1; pBoot = makePipe(SPV(boot_vert), SPV(boot_frag), plScene, o); pGuy = makePipe(SPV(guy_vert), SPV(guy_frag), plScene, o); }
-        { Pipe o; o.layout = 1; o.nCol = 0; o.ms = VK_SAMPLE_COUNT_1_BIT; o.bias = true; pShadow = makePipe(SPV(world_vert), SPV(shadow_frag), plScene, o); } { Pipe o; o.cover = o.strip = true; pGrass = makePipe(SPV(grass_vert), SPV(grass_frag), plScene, o); } { Pipe o; o.n = BALL_N; pBall = makePipe(SPV(ball_vert), SPV(ball_frag), plScene, o); }
+        { Pipe o; o.layout = 1; o.nCol = 0; o.ms = VK_SAMPLE_COUNT_1_BIT; o.bias = true; pShadow = makePipe(SPV(world_vert), SPV(shadow_frag), plScene, o); } { Pipe o; o.cover = o.strip = true; pGrass = makePipe(SPV(grass_vert), SPV(grass_frag), plScene, o); } { Pipe o; o.n = BALL_N; pBall = makePipe(SPV(ball_vert), SPV(ball_frag), plScene, o); o.n = FAR_N; pBallFar = makePipe(SPV(ball_vert), SPV(ball_frag), plScene, o); }
         { VkSamplerCreateInfo s = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; s.magFilter = s.minFilter = VK_FILTER_LINEAR; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; s.maxLod = 16; VKC(vkCreateSampler(dev, &s, 0, &sLin)); s.compareEnable = VK_TRUE; s.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST; VKC(vkCreateSampler(dev, &s, 0, &sShadow)); }
         { VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = FIF * 2; VKC(vkCreateQueryPool(dev, &qc, 0, &qp)); }
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); cast[i] = makeBuf(48 + MAXCAST * sizeof(Caster), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); memset(cast[i].p, 0, 48); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
@@ -338,7 +338,7 @@ struct Renderer {
             VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = w; ri.renderArea.extent.height = h; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da; vkCmdBeginRendering(c, &ri);
             area(c, w, h); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &ds[fr], 0, 0); const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
             drawGrass(c, f, tx, ty);
-            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBall); for (const BallDraw& b : f.balls) { vkCmdPushConstants(c, plScene, VF, 0, 64, &b); vkCmdDraw(c, 36 * BALL_N * BALL_N, 1, 0, 0); }
+            for (int far_ = 0; far_ < 2; far_++) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, far_ ? pBallFar : pBall); const u32 N_ = far_ ? FAR_N : BALL_N; for (const BallDraw& b : f.balls) { const vec3 v = V(b.pos[0], b.pos[1], b.pos[2]) - f.cam; const float z = dot(v, f.f), S = 0.3f; if ((len(v) * ty > 9) != (far_ == 1) || z < -S || fabsf(dot(v, f.r)) > z * tx + S * sqrtf(1 + tx * tx) || fabsf(dot(v, f.u)) > z * ty + S * sqrtf(1 + ty * ty)) continue; vkCmdPushConstants(c, plScene, VF, 0, 64, &b); vkCmdDraw(c, 36 * N_ * N_, 1, 0, 0); } }
             if (bootCount) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pBoot); vkCmdBindVertexBuffers(c, 0, 1, &boot.b, &zero); for (int i = 0; i < 2; i++) { vkCmdPushConstants(c, plScene, VF, 0, 64, f.boot[i]); vkCmdDraw(c, bootCount, 1, 0, 0); } }
             { const vec3 v = f.guyAt - f.cam; const float z = dot(v, f.f), S = 5.0f; manDrawn = manCount[0] && (f.props || (z > -S && fabsf(dot(v, f.r)) < z * tx + S * sqrtf(1 + tx * tx) && fabsf(dot(v, f.u)) < z * ty + S * sqrtf(1 + ty * ty)));     // S: his things may lie some way off
                 if (manDrawn) { const int k = len(v) * ty > 9; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGuy); vkCmdBindVertexBuffers(c, 0, 1, &man[k].b, &zero); vkCmdDraw(c, manCount[k], 1, 0, 0); } }
@@ -383,7 +383,7 @@ struct Renderer {
     void shutdown() {
         vkDeviceWaitIdle(dev); for (Img* m : { &shadow, &blade, &bladeN, &print, &ballC, &ballN, &ballH, &colorMs }) freeImg(*m); vkDestroySampler(dev, sLin, 0); vkDestroySampler(dev, sShadow, 0); vkDestroyQueryPool(dev, qp, 0); freeImg(color); freeImg(depth); freeImg(wide); freeBuf(readback); freeBuf(world); freeBuf(boot); freeBuf(man[0]); freeBuf(man[1]);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(cast[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
-        for (VkPipeline p : { pGlow, pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot, pGuy }) vkDestroyPipeline(dev, p, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
+        for (VkPipeline p : { pGlow, pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBallFar, pBoot, pGuy }) vkDestroyPipeline(dev, p, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dsl, 0);
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0); for (size_t i = 0; i < semOld.size(); i++) vkDestroySemaphore(dev, semOld[i], 0); vkDestroySwapchainKHR(dev, sc, 0); vkDestroyDevice(dev, 0); vkDestroySurfaceKHR(inst, surf, 0); vkDestroyInstance(inst, 0);
     }

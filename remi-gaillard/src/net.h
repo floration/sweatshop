@@ -19,7 +19,7 @@ struct Net {
 
     std::vector<vec3> x, v, was, old, sum; std::vector<float> w, cnt; std::vector<int> grp; std::vector<Str> str; std::vector<Tie> tie; std::vector<Face> face;
     std::vector<float> loose; float give = 0;      // a hard shot pulls net towards itself out of all the folds around: how much longer the strings get for a moment, and where (0 to 1)
-    vec3 lo, hi; float limZ = 0, quiet = 0; bool awake = false, stale = true, drawn = false; Held held[8];      // limZ: the net cannot go past this z, there is a fence
+    vec3 lo, hi; float limZ = 0, quiet = 0; bool awake = false, stale = true, drawn = false; static const int MOST = 40; Held held[MOST];      // MOST: balls it knows. limZ: the net cannot go past this z, there is a fence
 
     // ---- making one
     int knot(vec3 p, int pin) {      // pin: 0 hangs free, else which part of the frame holds it

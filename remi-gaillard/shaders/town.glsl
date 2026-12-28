@@ -55,11 +55,36 @@ void poured(vec2 q, vec2 f, inout Surf s) {      // cast between boards: their e
     vec2 g = vec2(2.4, 1.92), c = (0.5 - abs(fract(q / g) - 0.5)) * g; s.alb *= 1.0 - 0.34 * max(aline(c.x, 0.007, f.x), aline(c.y, 0.007, f.y)); vec2 t = (fract(q / vec2(1.2, 0.96) + 0.5) - 0.5) * vec2(1.2, 0.96); float r = length(t - vec2(0.0)); s.alb *= 1.0 - 0.55 * smoothstep(0.020 + f.x, 0.014, r) * tkeep(f, 12.0);
     float run = vnoise(vec2(q.x * 3.6, q.y * 0.22)) * 0.6 + vnoise(vec2(q.x * 11.0, q.y * 0.5)) * 0.4; s.alb = mix(s.alb, s.alb * vec3(0.55, 0.54, 0.51), smoothstep(0.56, 0.84, run) * 0.6); s.alb *= 1.0 + (vnoise(q * 38.0) - 0.5) * 0.16 * tkeep(f, 38.0) + (vnoise(q * 110.0) - 0.5) * 0.14 * tkeep(f, 110.0); s.rough = 0.86; s.spec = 0.6;
 }
-void slab(vec2 p, float up, vec2 f, inout Surf s) {      // troweled smooth, ridden on for twenty years: saw cuts, cracks, stains, wheel and rubber marks
-    float px = max(f.x, f.y), big = fbm(p * 0.32 + 9.0), mid = fbm(p * 1.3 + 40.0); s.alb *= 0.76 + 0.44 * big; s.alb *= 0.93 + 0.14 * mid; vec2 c = (0.5 - abs(fract(p / 4.0 + 0.5) - 0.5)) * 4.0, id = floor(p / 4.0 + 0.5); s.alb *= 0.93 + 0.13 * h21(id + 5.5);
-    float cut = up > 0.98 ? max(aline(c.x, 0.006, px), aline(c.y, 0.006, px)) : 0.0; s.alb *= 1.0 - 0.60 * cut; s.alb *= 1.0 - 0.55 * cracks(p * 0.62 + 0.10 * vec2(vnoise(p * 4.0), vnoise(p * 4.0 + 40.0)), px) * smoothstep(0.52, 0.62, big);
-    float mark = 0.0; for (int i = 0; i < 2; i++) { float a = 0.5 + float(i) * 1.9; vec2 q = vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a)) + 0.5 * vec2(0.0, vnoise(p * 0.7 + float(i) * 9.0)); float y = floor(q.y / 0.55), on_ = step(0.72, h21(vec2(floor(q.x / 1.7 + h01(uint(int(y) + 90)) * 3.0), y) + 0.5)); mark = max(mark, on_ * aline(fract(q.y / 0.55) * 0.55 - 0.27, 0.014, px) * vnoise(q * vec2(3.0, 40.0))); }
-    s.alb *= 1.0 - 0.45 * mark; s.alb *= 1.0 - 0.38 * smoothstep(0.60, 0.72, fbm(p * 0.75 + 90.0)); s.alb *= 1.0 + (vnoise(p * 60.0) - 0.5) * 0.13 * tkeep(f, 60.0) + (vnoise(p * 150.0) - 0.5) * 0.13 * tkeep(f, 150.0); s.rough = mix(0.50, 0.74, mid); s.spec = 0.8;
+const mat2 TURN = mat2(0.80, 0.60, -0.60, 0.80);
+float rough5(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += vnoise(p) * a; p = TURN * p * 2.13 + 17.3; a *= 0.52; } return s / 0.985; }      // every layer turned, so that the squares it is made of never line up
+float grains(vec2 p, float cell, float f, out float tone) {      // the stones and pores in the skin of it, one in a cell or none
+    vec2 q = p / cell, id = floor(q); float r = h21(id + 0.5); vec2 o = vec2(h21(id + 31.5), h21(id + 77.5)) * 0.6 + 0.2; float w = f / cell; tone = h21(id + 9.5); return smoothstep(0.34 * r + 0.08 + w, 0.34 * r + 0.02 - w * 0.5, length((fract(q) - o) * vec2(1.0, 0.75 + 0.5 * tone))) * step(0.45, r) * clamp(1.6 - w * 2.6, 0.0, 1.0);
+}
+// a floor slab, power-troweled and then left outdoors: grey on grey, cement skin worn off where people ride, the stones showing through, hairline cracks,
+// dirt in the saw cuts. Nothing on it has a clean edge
+void slab(vec2 p, float up, vec2 f, vec3 P, inout Surf s) {
+    float px = max(f.x, f.y), wide = rough5(p * 0.21 + 9.0), mid = rough5(p * 1.1 + 40.0), small = rough5(p * 7.0 + 3.0), k7 = tkeep(f, 14.0); vec3 base = mix(vec3(dot(s.alb, vec3(0.33))), s.alb, 0.75);
+    vec2 c = (0.5 - abs(fract(p / 4.0 + 0.5) - 0.5)) * 4.0, id = floor(p / 4.0 + 0.5); float edge = min(c.x, c.y) + (small - 0.5) * 0.03, plate = h21(id + 5.5), top = step(0.98, up);
+    base *= (0.86 + 0.22 * wide) * (0.94 + 0.10 * plate * top) * (0.87 + 0.26 * mid) * (1.0 + (small - 0.5) * 0.22 * k7);
+    float worn = smoothstep(0.50, 0.66, wide * 0.55 + mid * 0.45); base = mix(base, base * vec3(1.09, 1.07, 1.03), worn);
+    float t, u, g1 = grains(p, 0.021, px, t), g2 = grains(TURN * p + 4.7, 0.0075, px, u); base = mix(base, base * mix(vec3(0.62, 0.60, 0.58), vec3(1.30, 1.27, 1.20), t), g1 * (0.25 + 0.50 * worn)); base = mix(base, base * mix(0.45, 1.25, u), g2 * 0.50);
+    base *= 1.0 + (vnoise(p * 210.0) - 0.5) * 0.24 * tkeep(f, 210.0) + (vnoise(TURN * p * 83.0) - 0.5) * 0.16 * tkeep(f, 83.0);
+    float stain = smoothstep(0.56, 0.74, rough5(p * 0.55 + 90.0)); base *= 1.0 - 0.17 * stain; base *= 1.0 - 0.16 * smoothstep(0.62, 0.70, rough5(p * 1.7 + 170.0)) * smoothstep(0.35, 0.65, small);      // where water stood
+    vec2 q = p * 0.34 + (vec2(rough5(p * 0.9), rough5(p * 0.9 + 50.0)) - 0.5) * 0.55 + (vec2(vnoise(p * 9.0), vnoise(p * 9.0 + 7.0)) - 0.5) * 0.028; float r = abs(vnoise(q) - 0.5), grad = max(length(vec2(vnoise(q + vec2(0.02, 0.0)) - vnoise(q - vec2(0.02, 0.0)), vnoise(q + vec2(0.0, 0.02)) - vnoise(q - vec2(0.0, 0.02)))) * 25.0 * 0.34, 0.12), d = r / grad, w = 0.0016 + 0.0028 * mid, cr = smoothstep(w + px, w * 0.3, d) * min(1.0, w * 2.2 / px) * smoothstep(0.47, 0.60, rough5(p * 0.27 + 130.0)); base *= 1.0 - 0.68 * cr;
+    float cut = top * max(aline(c.x, 0.0045, px), aline(c.y, 0.0045, px)); base *= 1.0 - 0.72 * cut; base *= 1.0 - 0.20 * top * smoothstep(0.16, 0.0, edge) * (0.4 + 0.6 * mid);
+    for (int i = 0; i < 3; i++) { float a = 0.4 + float(i) * 1.27; vec2 m = vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a)); m.y += 0.9 * vnoise(p * 0.45 + float(i) * 9.0); float y = floor(m.y / 1.3), x = m.x / 2.6 + h01(uint(int(y) + 90 + i * 50)) * 3.0; float on_ = step(0.74, h21(vec2(floor(x), y) + 0.5)) * smoothstep(0.0, 0.3, fract(x)) * smoothstep(1.0, 0.6, fract(x)); base *= 1.0 - 0.20 * on_ * smoothstep(0.022 + px, 0.006, abs(fract(m.y / 1.3) * 1.3 - 0.6)) * smoothstep(0.30, 0.70, vnoise(m * vec2(5.0, 90.0)) * 0.5 + small * 0.5); }      // wheels
+    s.alb = base; s.rough = 0.80 - 0.16 * worn * (1.0 - g1) + 0.10 * stain; s.spec = 0.55; float kn = tkeep(f, 40.0);
+    if (kn > 0.0) { vec2 e = vec2(0.004, 0.0); float h0 = vnoise(p * 55.0) + 0.6 * vnoise(p * 130.0), hx = vnoise((p + e.xy) * 55.0) + 0.6 * vnoise((p + e.xy) * 130.0), hy = vnoise((p + e.yx) * 55.0) + 0.6 * vnoise((p + e.yx) * 130.0); vec2 b = vec2(h0 - hx, h0 - hy) * 0.20 * kn; if (up > 0.7) s.n = normalize(s.n + vec3(b.x, 0.0, b.y)); }
+}
+// what the rain does to it: darker and shiny, and in the hollows it stands. Drops make rings
+vec2 rings(vec2 p, float t) {
+    vec2 n = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = p / 0.23 + float(i) * 7.31, id = floor(q); float ph = t * 1.15 + h21(id + float(i) * 40.0 + 0.5), k = fract(ph), turn = floor(ph); vec2 o = vec2(h21(id + turn * 3.0 + 11.5), h21(id + turn * 5.0 + 71.5)) * 0.5 + 0.25, d = fract(q) - o; float l = length(d), r = k * 0.42; n += d / max(l, 1e-3) * sin((l - r) * 60.0) * smoothstep(0.09, 0.0, abs(l - r)) * (1.0 - k) * (1.0 - k); } return n;
+}
+void wetted(vec2 p, float up, vec2 f, vec3 P, float amount, inout Surf s) {
+    float in_ = open_(P) * amount * smoothstep(0.5, 0.9, up); if (in_ <= 0.0) return; float px = max(f.x, f.y), lvl = vnoise((p + 1.3 * vec2(vnoise(p * 0.55 + 3.0), vnoise(p * 0.55 + 70.0))) * 0.42 + 200.0) * 0.62 + vnoise(TURN * p * 1.05 + 40.0) * 0.26 + vnoise(p * 3.1) * 0.08 + vnoise(TURN * p * 11.0) * 0.04 + 0.012 * tkeep(f, 40.0) * vnoise(p * 40.0), pool = smoothstep(0.585, 0.597 + px * 0.5, lvl) * step(0.985, up) * step(P.y, 0.02) * smoothstep(0.6, 0.95, in_), damp = in_ * (0.72 + 0.28 * smoothstep(0.40, 0.56, lvl));
+    s.alb *= mix(1.0, 0.50, damp); s.rough = mix(s.rough, 0.34 - 0.10 * smoothstep(0.45, 0.56, lvl), damp); s.spec = mix(s.spec, 1.0, damp); if (pool <= 0.0) return;
+    vec2 r = rings(p, U.cam.w) * tkeep(f, 9.0) * 0.10 + (vec2(vnoise(p * 3.0 + U.cam.w * 0.7), vnoise(p * 3.0 - U.cam.w * 0.6 + 9.0)) - 0.5) * 0.010; s.alb *= mix(1.0, 0.45, pool); s.rough = mix(s.rough, 0.045, pool); s.spec = mix(s.spec, 0.6, pool); s.n = normalize(mix(s.n, vec3(r.x, 1.0, r.y), pool));
+    vec3 V = normalize(U.cam.xyz - P), n = normalize(vec3(r.x, 1.0, r.y)), R = reflect(-V, n); R.y = max(R.y, 0.02); float F = 0.05 + 0.95 * pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 2.6), seen = open_(P + R * (6.0 / R.y)); s.alb = mix(s.alb, mix(vec3(0.085, 0.083, 0.078), vec3(0.62, 0.66, 0.70), seen * smoothstep(0.02, 0.16, R.y)), pool * F);      // the sky in it, or the dark underside of the road
 }
 
 // ---- roofs

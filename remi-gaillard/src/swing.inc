@@ -48,7 +48,8 @@
         stepFrom(leg.foot, 0.20f); leg.stage = REST;
     }
     bool cocked(int& f) {      // a ball comes flying at you and you mean to hit it: the leg is drawn back before it is there
-        const Ball& b = ball(); if (!(charging || buffer > 0) || chase || plan.on || sw.kind || keeps(b)) return false; const float c = closing(b); if (c < 2 || (ballDist(b) - (float)K.reach) > 0.28f * c || b.p.y - pos.y > 1.6) return false; f = leg.stage == COCK ? leg.foot : footFor(dot(later(b, 0.15f), right())); return true;
+        const Ball& b = ball(); if (!(charging || buffer > 0) || chase || plan.on || sw.kind || keeps(b) || (b.touch && dot(F(b.v), flat(F(b.p) - pos)) > -1.5f * ballDist(b))) return false;      // it has to come by itself. One that lies there while you run up to it is no reason to stop stepping
+ const float c = closing(b); if (c < 2 || (ballDist(b) - (float)K.reach) > 0.28f * c || b.p.y - pos.y > 1.6) return false; f = leg.stage == COCK ? leg.foot : footFor(dot(later(b, 0.15f), right())); return true;
     }
     void legStage() {
         int want = REST, f = leg.foot; if (plan.on) { want = WIND; f = plan.kicker; } else if (sw.kind == KICK && !sw.done) { want = WHIP; f = sw.foot; } else if (sw.kind == KICK && leg.stage == WHIP && leg.foot == sw.foot) want = AFTER; else if (leg.stage == AFTER && !(sw.kind && sw.kind != KICK && sw.foot == f) && !(soling && lastFoot == f)) want = AFTER; else if (cocked(f)) want = COCK;

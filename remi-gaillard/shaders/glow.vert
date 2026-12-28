@@ -9,9 +9,11 @@ layout(location = 0) flat out vec3 vCol;
 layout(location = 1) flat out vec3 vMid;
 layout(location = 2) flat out int vWhat;
 layout(location = 3) out vec3 vWorld;
+layout(location = 4) out vec2 vAlong;
 
 void main() {
-    vWhat = int(inCol.a * 255.0 + 0.5); vCol = inCol.rgb;
+    vWhat = int(inCol.a * 255.0 + 0.5); vCol = inCol.rgb; vAlong = inUv.xy;
+    if (vWhat == 100) { vMid = inUv; vWorld = inPos; gl_Position = U.vp * vec4(vWorld, 1.0); return; }      // a drop of rain
     if (vWhat >= 8) { vMid = inUv; vWorld = inPos; }
     else { vMid = inPos; vec3 f = normalize(U.cam.xyz - inPos), r = normalize(cross(vec3(0.0, 1.0, 0.0), f)), u = cross(f, r); vWorld = inPos + (r * inUv.x + u * inUv.y) * 0.95 + f * 0.26; }      // a little in front, so that the ground does not cut into it
     gl_Position = U.vp * vec4(vWorld, 1.0);

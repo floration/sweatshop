@@ -21,7 +21,8 @@
     // At a sprint the run goes on as it is, left, right, left, right, and the favorite foot taps the ball ahead once in every stride, as it comes forward.
     // TAP: where in its step that is. The touch is dosed so that the ball is there again a whole number of strides later (tapTime), tempo does the rest
     static constexpr float TAP = 0.80f; float tempo = 1;
-    bool fast() const { return mode == RUN && len(vel) > 6.3f && len(wish) > 6.3f && !charging && buffer <= 0 && !leg.stage; }
+    bool running() const { return mode == RUN || mode == STRIKE; }      // winding up for a strike the legs go on as they were
+    bool fast() const { return running() && len(vel) > 6.3f && len(wish) > 6.3f && buffer <= 0 && !leg.stage; }
     float tapPhase() const { float p = phase + strong() * 0.5f; return p - floorf(p); }
     bool waits(float off, float side) const { if (!fast() || off > 0.6f || side > 0.42f) return false; float p = tapPhase() + 0.06f * cadence(); p -= floorf(p); return p < 0.58f || p > 0.96f; }      // a ball that drifts off a little is left until the favorite foot comes through
     bool sooner(float along, float in_) const {      // the ball would ask for its touch just after the favorite foot has landed: that foot takes it now, while it is coming through
@@ -39,13 +40,13 @@
     // Which foot takes the ball: running, the one that is swinging forward anyway. Slowly, the one that has the shorter way and did not have the last touch
     int touchFoot(vec3 at_, float in_ = 0.06f) const {      // in_: how long until it is hit
         for (int i = 0; i < 2; i++) if (reaching == i) return i;      // one is on its way there already
-        if (len(vel) > 3.5f && mode == RUN && !leg.stage) { float p = phase + in_ * cadence(); p -= floorf(p); return p >= 0.55f || p < 0.05f ? 0 : 1; }      // the one in the air: the other one carries you
+        if (len(vel) > 3.5f && running() && !leg.stage) { float p = phase + in_ * cadence(); p -= floorf(p); return p >= 0.55f || p < 0.05f ? 0 : 1; }      // the one in the air: the other one carries you
         const float run = smooth(1.5f, 3.5f, len(vel)); float best = 99; int f = 0; for (int i = 0; i < 2; i++) { float p = phase + i * 0.5f; p -= floorf(p); const float side = i ? 1.0f : -1.0f, c = len(flat(foot[i] - pos + footV[i] * 0.04f) - flat(at_)) + (i == lastFoot ? 0.14f * (1 - run) : 0) + 0.5f * tmax(0.0f, -side * dot(at_, right()) - 0.05f) + (p < 0.5f ? 0.35f * run : 0) - (fast() && i == strong() ? 0.30f : 0) + (leg.stage && leg.foot == i ? 0.5f : 0); if (c < best) { best = c; f = i; } } return f;
     }
     // Will the ball be touched within the next moments? A player sees that coming and the foot is on its way before it is time. c: the side of the ball it will be on
     int reaching = -1; vec3 touchC = { 0, 0, 1 };
     bool soon(vec3& c) const {
-        const Ball& b = W.balls[cur]; if (sw.kind || soling || loose || charging || buffer > 0 || leg.stage || cool > (mode == CLOSE ? 0.12f : 0.075f) || !reachable(b, (float)K.reach + 0.15f) || (mode != RUN && mode != CLOSE)) return false; const vec3 rel = flat(F(b.p) - pos), bv = F(W.rollSpeed(b)); vec3 want;
+        const Ball& b = W.balls[cur]; if (sw.kind || soling || loose || (charging && !keeps(b)) || buffer > 0 || leg.stage || cool > (mode == CLOSE ? 0.12f : 0.075f) || !reachable(b, (float)K.reach + 0.15f) || (!running() && mode != CLOSE)) return false; const vec3 rel = flat(F(b.p) - pos), bv = F(W.rollSpeed(b)); vec3 want;
         if (mode == CLOSE) { const vec3 e = flat(pos + closeSpot(0.45f, 0.30f)) - flat(F(b.p)); if (len(e) < 0.12f || (len(wish) < 0.2f && len(e) < 0.18f)) return false; want = F(wantClose(b)) - bv; }
         else { if (len(wish) < 0.3f) return false; const vec3 dir = norm(wish); const float along = dot(rel, dir), side = len(rel - dir * along), gain = dot(bv - vel, dir), l = len(bv), off = l > 0.5f ? acosf(clampf(dot(bv, dir) / l, -1, 1)) : 0; const bool stray = ((off > 0.40f && l > 0.8f) || (side > 0.26f && along < 0.9f && gain < 1.0f)) && !waits(off, side); const float tt = untilTouch(); if (!stray && !(tt >= 0 && tt < 0.075f) && !sooner(along, 0.13f) && !sooner(along, 0.06f)) return false; want = F(wantRun(b, off > 0.7f)) - bv; }
         if (len(flat(want)) < 0.05f) return false; c = norm(flat(want)) * -1.0f; return true;
@@ -60,7 +61,7 @@
     float slowsBy(vec3 p, float v) const { return (float)(W.rollDecel(W.groundSurf(p.x, p.z), v) + 0.5 * W.P.airDensity * W.P.dragSlow * PI * W.P.radius * W.P.radius / W.P.mass * v * v / (1 + W.rollK())); }      // a rolling ball: the grass and the air
     // How long until the ball will want its next touch, on the run. The stride is made a little longer or shorter so that a foot is on its way forward just then
     float untilTouch() const {
-        const Ball& b = W.balls[cur]; if (mode != RUN || loose || (sw.kind && !sw.done) || len(wish) < 2 || !reachable(b, 1.8f) || len(vel) < 2) return -1; const vec3 dir = norm(wish), rel = flat(F(b.p) - pos), bv = F(W.rollSpeed(b)); float x = dot(rel, dir) - (float)K.touchLine - 0.04f, g = dot(bv - vel, dir); if (len(rel - dir * dot(rel, dir)) > 0.4f) return -1;
+        const Ball& b = W.balls[cur]; if (!running() || (charging && !keeps(b)) || loose || (sw.kind && !sw.done) || len(wish) < 2 || !reachable(b, 1.8f) || len(vel) < 2) return -1; const vec3 dir = norm(wish), rel = flat(F(b.p) - pos), bv = F(W.rollSpeed(b)); float x = dot(rel, dir) - (float)K.touchLine - 0.04f, g = dot(bv - vel, dir); if (len(rel - dir * dot(rel, dir)) > 0.4f) return -1;
         x += dot(F(b.v) - bv, dir) * 0.05f - dot(vel, dir) / 120; const float dec = slowsBy(F(b.p), len(bv)), most = fast() ? 1.2f : 0.6f; const float t = comesBack(x, g, dec, most); return t >= most ? -1 : tmax(t, cool);
     }
 

@@ -6,6 +6,7 @@ layout(location = 0) flat in vec3 vCol;
 layout(location = 1) flat in vec3 vMid;
 layout(location = 2) flat in int vWhat;
 layout(location = 3) in vec3 vWorld;
+layout(location = 4) in vec2 vAlong;
 layout(location = 0) out vec4 o;      // color already multiplied by alpha
 
 const int FIRST[7] = int[7](0, 15, 19, 21, 37, 39, 42);
@@ -21,6 +22,7 @@ const vec4 TUBE[42] = vec4[42](
 const float R = 0.021;
 
 void main() {
+    if (vWhat == 100) { float a = vCol.r * (1.0 - vAlong.x * vAlong.x) * smoothstep(0.0, 0.25, vAlong.y) * smoothstep(1.0, 0.55, vAlong.y); o = vec4(vec3(0.86, 0.90, 0.95) * a, a); return; }
     int k = vWhat & 7; float a = U.cam.w * 1.4; vec3 X = vec3(cos(a), 0.0, sin(a)), eye = U.cam.xyz, d = normalize(vWorld - eye);
     if (vWhat >= 8) {      // a tube of light seen from the ground
         float s = 0.0; for (int i = FIRST[k]; i < FIRST[k + 1]; i++) { vec4 t = TUBE[i]; vec3 v = vMid + X * (t.x + t.z) * 0.5 + vec3(0.0, (t.y + t.w) * 0.5, 0.0) - vWorld; float q = dot(v, v); s += length(t.zw - t.xy) * v.y / (q * sqrt(q)); }

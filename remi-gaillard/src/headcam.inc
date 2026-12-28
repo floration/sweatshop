@@ -64,7 +64,7 @@
     vec3 eyesAim(const Ball& b) const { const vec3 e = F(b.p) - pos - V(0, 1.68f, 0); const float d = len(flat(e)); return V(d > 0.8f ? yawOf(flat(e)) : eyes.ly, clampf(atan2f(e.y, tmax(d, 0.2f)), -0.58f, 1.2f), d); }
     void watchBall() { if (K.watch < 0.5) return; eyes = Watching(); eyes.on = true; eyes.ball = cur; eyes.last = F(ball().p); eyes.ly = yaw; const vec3 a = eyesAim(ball()); eyes.ly = a.x; eyes.lp = a.y; seek.on = false; }
     void watchOn(float dt) {
-        Watching& s = eyes; const Ball& b = W.balls[s.ball]; const vec3 p = F(b.p); if (s.ball != cur) { s.on = false; return; } if (len(p - s.last) > 1.5f) { s.on = false; lookAtBall(); return; } s.last = p; s.t += dt; const vec3 a = eyesAim(b); const float w = 7.5f * smooth(0, 0.26f, s.t), ry = clampf(wrapAngle(a.x - s.ly) / dt, -4, 4), rp = clampf((a.y - s.lp) / dt, -4, 4); s.ly = a.x; s.lp = a.y;
+        Watching& s = eyes; const Ball& b = W.balls[s.ball]; const vec3 p = F(b.p); if (len(p - s.last) > 1.5f) { s.on = false; if (s.ball == cur) lookAtBall(); return; } s.last = p; s.t += dt; const vec3 a = eyesAim(b); const float w = 7.5f * smooth(0, 0.26f, s.t), ry = clampf(wrapAngle(a.x - s.ly) / dt, -4, 4), rp = clampf((a.y - s.lp) / dt, -4, 4); s.ly = a.x; s.lp = a.y;
         lookVx = clampf(lookVx + (w * w * wrapAngle(a.x - yaw) + 2 * w * (ry - lookVx)) * dt, -5, 5); lookVy = clampf(lookVy + (w * w * (a.y - pitch) + 2 * w * (rp - lookVy)) * dt, -5, 5); yaw += lookVx * dt; pitch += lookVy * dt;
         s.away |= a.z > 2.5f; s.still = len(F(b.v)) < 0.8f ? s.still + dt : 0; if (s.still > 0.35f || (s.away && a.z < 1.6f && p.y < pos.y + 1.2f)) s.on = false;
     }

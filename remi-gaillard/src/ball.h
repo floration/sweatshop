@@ -41,14 +41,14 @@ static inline quat qturn(d3 rv) { double a = len(rv); if (a < 1e-12) { quat i = 
 // what a surface does to a ball. bounce: restitution of a slow hit. grip / slide: static and kinetic friction. roll: rolling
 // resistance (how far ahead of the middle the ground pushes back, over the radius). drag: blades, grains and mud holding the ball, 1/s.
 // drill: how fast it eats spin around the vertical, 1/s
-enum SurfId { SF_GRASS, SF_CONCRETE, SF_ICE, SF_SAND, SF_MUD, SF_RUBBER, SF_WOOD, SF_METAL, SF_NET, SF_BOOT, SF_BODY, SF_BALL, SF_FENCE, SF_HEDGE, SF_GUY, SF_BIN, SF_COUNT };
+enum SurfId { SF_GRASS, SF_CONCRETE, SF_ICE, SF_SAND, SF_MUD, SF_RUBBER, SF_WOOD, SF_METAL, SF_NET, SF_BOOT, SF_BODY, SF_BALL, SF_FENCE, SF_HEDGE, SF_GUY, SF_BIN, SF_GLASS, SF_COUNT };
 struct Surf { const char* name; double bounce, grip, slide, roll, drag, drill; };
 static const Surf SURF0[SF_COUNT] = {
     { "GRASS",    0.68, 0.70, 0.55, 0.105, 0.10, 0.80 }, { "CONCRETE", 0.90, 0.75, 0.62, 0.012, 0.00, 0.10 }, { "ICE",      0.76, 0.05, 0.03, 0.004, 0.00, 0.02 },
     { "SAND",     0.18, 0.65, 0.60, 0.420, 1.40, 4.00 }, { "MUD",      0.36, 0.42, 0.32, 0.220, 0.70, 2.50 }, { "RUBBER",   0.94, 1.10, 0.95, 0.020, 0.00, 0.20 },
     { "WOOD",     0.80, 0.55, 0.42, 0.012, 0.00, 0.10 }, { "METAL",    0.82, 0.35, 0.28, 0.010, 0.00, 0.05 }, { "NET",      0.08, 0.90, 0.80, 0.100, 0.00, 3.00 },
     { "BOOT",     0.60, 0.65, 0.55, 0.000, 0.00, 0.00 }, { "BODY",     0.25, 0.60, 0.50, 0.000, 0.00, 0.00 }, { "BALL",     0.78, 0.35, 0.30, 0.000, 0.00, 0.00 },
-    { "FENCE",    0.48, 0.50, 0.42, 0.010, 0.00, 0.10 }, { "HEDGE",    0.12, 0.90, 0.80, 0.100, 0.00, 3.00 }, { "READER",   0.32, 0.65, 0.55, 0.060, 0.00, 1.50 }, { "TRASH CAN", 0.34, 0.45, 0.38, 0.030, 0.00, 0.50 } };
+    { "FENCE",    0.48, 0.50, 0.42, 0.010, 0.00, 0.10 }, { "HEDGE",    0.12, 0.90, 0.80, 0.100, 0.00, 3.00 }, { "READER",   0.32, 0.65, 0.55, 0.060, 0.00, 1.50 }, { "TRASH CAN", 0.34, 0.45, 0.38, 0.030, 0.00, 0.50 }, { "WINDOW", 0.45, 0.40, 0.32, 0.010, 0.00, 0.10 } };
 
 struct BallParams {
     double radius = 0.11, mass = 0.43, casing = 0.008, valve = 0.012;      // a size 5 ball: a shell 8 mm thick, 1.2 % more inertia around two axes because of the valve
@@ -198,7 +198,7 @@ struct Phys {
     void advance(double h) { if (h <= 0) return; for (Ball& b : balls) { if (b.asleep) continue; b.p += b.v * h; Ball m = b; m.q = qnorm(qmul(qturn(b.w * (h / 2)), b.q)); b.q = qnorm(qmul(qturn(invI(m, b.L) * h), b.q)); b.w = invI(b, b.L); } }
     void drift(double h) {
         double rem = h; const double R = P.radius; int it = 0;
-        for (; it < 32; it++) {
+        const int most = 32 + 8 * (int)balls.size(); for (; it < most; it++) {
             double best = rem + 1; int bi = -1; Con bc = {}; d3 n;
             for (int i = 0; i < (int)balls.size(); i++) { Ball& b = balls[i];
                 if (!b.asleep) {
@@ -211,7 +211,13 @@ struct Phys {
             }
             if (bi < 0) break; advance(best); rem -= best; solve(balls[bi], bc, bi, true); if (rem <= 0) { rem = 0; break; }
         }
-        maxIter = tmax(maxIter, it); if (it < 32) advance(rem);
+        maxIter = tmax(maxIter, it); if (it < most) advance(rem);
+    }
+    // A ball at rest is not looked at any more, so somebody has to notice when what it lies on is gone: a net that swings back, another ball that was
+    // kicked away, a can that fell over. Then it wakes up and falls
+    bool held(int i) const {
+        const Ball& b = balls[i]; const double R = P.radius, NEAR_ = 0.003; if (hasGround && b.p.y < R + NEAR_) return true; d3 n; for (const Net& N : net) if (i < Net::MOST && N.held[i].on && !N.awake) return true;
+        for (const Shape& s : shapes) { if (!s.solid) continue; d3 o = b.p - s.c; const double far = s.bound + R + NEAR_; if (dot(o, o) > far * far) continue; if (distTo(s, b.p, n) < R + NEAR_ && n.y > 0.05) return true; } return false;
     }
     void unstick(Ball& b) {      // rounding only, or something was put on top of a ball
         d3 n; if (hasGround && b.p.y < P.radius) b.p.y = P.radius; for (const Shape& s : shapes) { if (!s.solid) continue; d3 o = b.p - s.c; double far = s.bound + P.radius; if (dot(o, o) > far * far) continue; double g = distTo(s, b.p, n) - P.radius; if (g < -1e-5) b.p += n * tmin(-g, 0.02); }
@@ -219,9 +225,9 @@ struct Phys {
     // ---- goal nets (net.h). The net gives way and takes the ball's speed with it; what the ball gets back is a push away from the
     // strings, limited by the net's bounce, and friction where they rub on it
     void nets(Net& N, double h) {
-        hits.clear(); bool wake = false, busy = false, any = false; const int nb = tmin((int)balls.size(), 8);
-        for (int i = 0; i < nb; i++) { Ball& b = balls[i]; Net::Held& H = N.held[i]; if (!N.awake && b.asleep) continue; Net::Hit k; k.ball = i; k.from = F(from[i]); k.p = F(b.p); k.still = b.asleep; k.invM = b.asleep ? 0 : (float)(1 / P.mass); k.R = (float)P.radius; k.speed = (float)len(b.v);
-            bool on = N.gather(k, (float)h) && N.meets(k); if (on != H.on) wake = true; H.on = on; any |= on; if (on) { H.gone = 0; if (!b.asleep) wake = true; if (k.speed > 0.15f) busy = true; } else { H.gone = tmin(H.gone + (float)h, 1.0f); if (H.gone > 0.12f) H.peak = 0; } if (!k.tri.empty()) hits.push_back(k); }
+        hits.clear(); bool wake = false, busy = false, any = false; const int nb = tmin((int)balls.size(), (int)Net::MOST);
+        for (int i = 0; i < nb; i++) { Ball& b = balls[i]; Net::Held& H = N.held[i]; if (!N.awake && b.asleep) continue; if (N.awake && b.asleep && b.surf == SF_NET && H.on) { b.asleep = false; b.still = 0; } Net::Hit k; k.ball = i; k.from = F(from[i]); k.p = F(b.p); k.still = b.asleep; k.invM = b.asleep ? 0 : (float)(1 / P.mass); k.R = (float)P.radius; k.speed = (float)len(b.v);
+            bool on = N.gather(k, (float)h) && N.meets(k); if (on != H.on) wake = true; H.on = on; any |= on; if (on) { H.gone = 0; if (!b.asleep) wake = true; if (k.speed > (b.surf == SF_NET ? 0.05f : 0.15f)) busy = true; } else { H.gone = tmin(H.gone + (float)h, 1.0f); if (H.gone > 0.12f) H.peak = 0; } if (!k.tri.empty()) hits.push_back(k); }
         const vec3 ba = F(body.a), bb = F(body.b); const float br = (float)body.r + 0.17f; if (body.on && len(body.v) > 0.1 && N.body(ba, bb, br, true)) wake = busy = true;
         if (wake && !N.awake) { N.awake = true; N.quiet = 4; } if (busy) N.quiet = 0; if (!N.awake) return;
         N.solve((float)h, (float)P.gravity, hits, any ? 7 : 4); if (body.on) N.body(ba, bb, br, false);
@@ -232,16 +238,18 @@ struct Phys {
             d3 r = n * -P.radius, u = b.v + cross(b.w, r); u = u - n * dot(u, n); double sl = len(u); if (sl > 1e-6 && add > 0) { d3 th = u * (1 / sl); double e = 1 / P.mass + dot(th, cross(invI(b, cross(r, th)), r)); d3 J = th * -tmin(sl / e, s.slide * P.mass * add); b.v += J * (1 / P.mass); b.L += cross(r, J); b.w = invI(b, b.L); }
             k.p = F(b.p); }
         N.finish((float)h, hits, 1.2f + 1.5f * N.quiet);
+        if (!N.awake) for (const Net::Hit& k : hits) { Ball& b = balls[k.ball]; if (N.held[k.ball].on && b.touch && b.surf == SF_NET && !b.asleep) rest(b); }      // the net and what lies on it come to rest together
     }
+    static void rest(Ball& b) { b.asleep = true; b.v = b.w = b.L = D(0, 0, 0); b.slip = 0; b.fDrag = b.fMagnus = b.fSide = D(0, 0, 0); }
     void substep(double h) {
         t += h; for (Ball& b : balls) { if (b.asleep) continue; b.touch = false; kick(b, h / 2); } if (sole.on && sole.ball < (int)balls.size()) press(balls[sole.ball], h);
         from.clear(); for (const Ball& b : balls) from.push_back(b.p); drift(h); for (Net& n : net) nets(n, h);
         for (Ball& b : balls) { b.squash *= exp(-h * 22); if (b.asleep) continue; unstick(b);
             if (b.touch) { const Surf& s = surf[b.surf]; if (b.tn.y > 0.6) { double k = exp(-s.drag * h); b.v.x *= k; b.v.z *= k; b.L += b.tn * (-dot(b.L, b.tn) * (1 - exp(-s.drill * h))); b.w = invI(b, b.L); } b.slip = len(b.v - b.tn * dot(b.v, b.tn) + cross(b.w, b.tn * -P.radius)); }
-            if (b.touch && len(b.v) < 0.03 && len(b.w) * P.radius < 0.03) { b.still += h; if (b.still > 0.25) { b.asleep = true; b.v = b.w = b.L = D(0, 0, 0); b.slip = 0; b.fDrag = b.fMagnus = b.fSide = D(0, 0, 0); } } else b.still = 0;
+            if (b.touch && b.surf != SF_NET && len(b.v) < 0.03 && len(b.w) * P.radius < 0.03) { b.still += h; if (b.still > 0.25) rest(b); } else b.still = 0;
             if (!b.asleep) kick(b, h / 2); }
     }
-    void step(double dt) { int n = (int)clampd(P.substeps, 1, 32); for (int i = 0; i < n; i++) substep(dt / n); }
+    void step(double dt) { for (int i = 0; i < (int)balls.size(); i++) { Ball& b = balls[i]; if (b.asleep && !held(i)) { b.asleep = false; b.still = 0; } } int n = (int)clampd(P.substeps, 1, 32); for (int i = 0; i < n; i++) substep(dt / n); }
 
     static const char* stateName(const Ball& b) { return b.asleep ? "AT REST" : !b.touch ? "IN THE AIR" : b.slip < 0.04 + 0.02 * len(b.v) ? "ROLLING" : "SLIDING"; }
     u32 hash() const { u32 h = 2166136261u; for (const Ball& b : balls) { const u8* p = (const u8*)&b.p; for (size_t i = 0; i < sizeof(d3) * 4 + sizeof(quat); i++) h = (h ^ p[i]) * 16777619u; } return h; }
