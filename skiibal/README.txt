@@ -31,6 +31,10 @@ AIR          a ring on the snow shows where you'll land: cyan clean, orange it'l
              so a jump at speed doesn't sail for ever. Every shot in the air pushes you the other way: the
              minigun is a thruster, the RPG a kick, the flamer a steady shove, the rifle a nudge. SKIING tab
              has all of it.
+MESSAGES     everything the game has to say (kills, tricks, warnings, tips, bosses) slams into one spot over the
+             crosshair, one at a time. The more there is waiting, the quicker they go by; a warning (JUMP!) cuts in
+             front, and whatever has waited too long is dropped. Your perks show for a moment after a new one, and
+             on the pause screen. The bursts go away with "white/red flashes" at 0 (CAMERA tab)
 esc          pause (R restart, Q end the run)
 [ ]          mouse speed    M  music on/off    F11 / alt+enter  fullscreen
 tab          every number in the game (anywhere; pauses the run)
@@ -394,7 +398,7 @@ the counter only ever goes up; the combo multiplier is a bonus on top that banks
 bar is frozen while you're in the air). A snowball hit or a wipeout loses only the multiplier bonus, and
 dying banks whatever combo you had running.
 Mix it up: doing the same move again within 10 s buys less combo time each time (half, then a quarter...)
-and after a couple of repeats stops raising the multiplier. The popup shows "again x2" in grey.
+and after a couple of repeats stops raising the multiplier. Its message goes greyer each time.
 Every scoring move also kicks you downhill a bit faster (RUSH: FOV punch, speed lines), so playing well
 means going faster. Jump is buffered and has a little coyote time, so a press just early or just late
 off a lip still fires.
@@ -439,6 +443,8 @@ world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift pla
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring, the perks bosses drop
 progress.h  the ski pass: xp, levels, what opens when, goals, medals;  menu.h  every screen that isn't the run
 rare.h / rareai.h / models_rare.h the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
+shout.h      the queue of messages behind that one spot. Every picture run also checks each frame for text on top of
+             text and logs it as "text: bad"
 weak.h       the weak spots: where they are, and the cards that explain them
 foes.h / foerig.h / foeai.h / foeboss.h / foespawn.h  the big cast: who they are, shapes, brains, bosses, who comes when
 models_foe.h / models_foe2.h  what they look like;  foetest.h  their self-test

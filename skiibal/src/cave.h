@@ -48,7 +48,7 @@ static void caveStep(float dt) {
         if (g_caveOn != s.k) {
             if (HOLLOW && g_caveOn == s.k - 1 && live && P.crashT <= 0) { g_caves++; if (!g_caveCrash) { char b[48]; snprintf(b, sizeof b, "CLEAN THROUGH %s", chName(siteOf(g_caveOn))); event(b, siteOf(g_caveOn).lava ? 900 : 500, C_CYAN, 1); } }
             if (s.lava && !g_attract) popup("DON'T TOUCH THE LAVA", V(1.0f, 0.55f, 0.15f), 1); else if (g_caveOn < 0 && !g_attract) popup("MIND THE ICICLES", V(0.6f, 0.9f, 1.0f), 1);
-            if (HOLLOW && !g_attract) g_zoneT = 0; g_caveOn = s.k; g_caveCrash = false; }
+            if (HOLLOW && !g_attract) { g_zoneT = 0; shout(SH_TIP, chName(s), V(0.75f, 0.92f, 1.0f)); } g_caveOn = s.k; g_caveCrash = false; }
         if (P.crashT > 0) g_caveCrash = true;
         g_dripT -= dt; if (g_dripT <= 0) { g_dripT = rnd(0.25f, 1.1f); sfxAt(S_ICE, P.pos + V(rnd(-9, 9), rnd(0, 6), rnd(-5, 25)), 0.07f, 10, rnd(2.2f, 3.2f)); }
         if (rnd() < 0.22f) part(P.pos + V(rnd(-9, 9), rnd(0.5f, 6), rnd(3, 34)), V(rnd(-.3f, .3f), rnd(-0.5f, -0.1f), 0), rnd(0.8f, 1.6f), rnd(0.015f, 0.03f), V(0.45f, 0.80f, 1.1f), 3);   // ice dust, catching the light

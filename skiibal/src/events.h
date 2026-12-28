@@ -61,8 +61,7 @@ static void startEvent(int k) {
     case EV_STORM: HV.dur = 24; tip = "THEY CAN'T SEE EITHER"; break;
     case EV_QUAKE: HV.dur = 11; tip = HOLLOW ? "THE ROOF IS COMING DOWN" : "LOOK OUT FOR TREES AND BOULDERS"; break;
     case EV_VOLC: HV.dur = 38; HV.sp = 5.5f;   /* the first stream */ tip = "JUMP THE LAVA"; g_shake = tmax(g_shake, 1.8f); g_au.ui(S_BOOM, 0.8f, 0.45f); g_au.ui(S_RUMBLE, 1.0f, 0.5f); break; }
-    snprintf(g_banner, sizeof g_banner, "%s", EV_NAME[k]); g_bannerT = 0; g_bannerCol = k == EV_FIRE || k == EV_VOLC ? V(1.0f, 0.5f, 0.12f) : k == EV_METEOR ? V(1.0f, 0.4f, 0.3f) : V(0.80f, 0.92f, 1.0f);
-    popup(tip, g_bannerCol, 1); g_au.ui(S_SPECIAL, 0.6f, 0.5f); if (g_atWar) g_au.jungle.sting = true; LOG("event: %s at %.0f s", EV_NAME[k], g_playT);
+    banner(EV_NAME[k], k == EV_FIRE || k == EV_VOLC ? V(1.0f, 0.5f, 0.12f) : k == EV_METEOR ? V(1.0f, 0.4f, 0.3f) : V(0.80f, 0.92f, 1.0f), tip); g_au.ui(S_SPECIAL, 0.6f, 0.5f); if (g_atWar) g_au.jungle.sting = true; LOG("event: %s at %.0f s", EV_NAME[k], g_playT);
 }
 static void endEvent(const char* name, int pts) {   // name 0: no prize
     if (name && !g_attract && !P.dead) goalCount("SURVIVED");

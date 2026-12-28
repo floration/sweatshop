@@ -639,8 +639,10 @@ static void uiRing(float cx, float cy, float r0, float r1, u32 rgba, int n = 48)
         uiTri(cx + c0 * r0, cy + s0 * r0, cx + c1 * r1, cy + s1 * r1, cx + c0 * r1, cy + s0 * r1, rgba);
     }
 }
+struct TextBox { float x, y, w, h; char s[40]; }; static std::vector<TextBox> g_texts; static bool g_textLog = false;   // where every line of text went this frame, for the test that nothing is written over anything else
 static void uiText(float x, float y, const char* s, u32 rgba, int scale = 1, bool shadow = true) {
     x = floorf(x); y = floorf(y);   // (letters on half a pixel lose rows)
+    if (g_textLog && shadow && s[0] && (rgba & 255) * g_uiAlpha > 24) { TextBox b = { x, y + scale, strlen(s) * (float)fontCW * scale, (fontCH - 2.0f) * scale, "" }; snprintf(b.s, sizeof b.s, "%s", s); g_texts.push_back(b); }
     if (shadow) uiText(x + scale, y + scale, s, 0x000000ffu & (0xffffff00u | (rgba & 255)), scale, false);
     float W = 16.0f * fontCW, H = 8.0f * fontCH; float cw = (float)fontCW * scale, ch = (float)fontCH * scale;
     for (; *s; s++, x += cw) {

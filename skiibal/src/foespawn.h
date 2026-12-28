@@ -62,7 +62,8 @@ static bool spawnFoe(int t) {
     return true;
 }
 static void foeHello(int t) {   // a name the first time in a run; and the very first time ever, what to do about it
-    const u64 bit = 1ull << (t - F_FIRST); if (g_attract) return; const FoeDef& d = foeOf(t); LOG("foe: %s at %.0f s", d.name, g_playT); if (g_foeRun & bit) return; g_foeRun |= bit; char b[64]; if (!(g_foeSeen & bit) && d.hint[0]) snprintf(b, sizeof b, "%s: %s", d.name, d.hint); else snprintf(b, sizeof b, "%s", d.name); g_foeSeen |= bit; popup(b, C_FOE, 1);
+    const u64 bit = 1ull << (t - F_FIRST); if (g_attract) return; const FoeDef& d = foeOf(t); LOG("foe: %s at %.0f s", d.name, g_playT); if (g_foeRun & bit) return; g_foeRun |= bit; const bool fresh = !(g_foeSeen & bit); g_foeSeen |= bit; if (isBoss(t)) return;   // (they get a banner)
+    const int l = lessonOf(EN.back()); popLog(d.name, C_FOE); shout(SH_TIP, d.name, C_FOE, fresh && (l < 0 || (g_lessons >> l & 1)) ? d.hint : "");   // (a card says it better)
 }
 static bool foeCall(int t) { const size_t n = EN.size(); if (!spawnFoe(t)) return false; if (EN.size() > n) foeHello(t); g_foeN++; return true; }
 

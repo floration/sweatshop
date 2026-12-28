@@ -66,6 +66,6 @@ static u32 g_lessons = 0;                                                       
 static int g_lesUp = -1; static float g_lesT = 0, g_lesGap = 0, g_noT = 0; static u32 g_lesRun = 0;   // the one that's up, for how long; the ones new to you this run (their markers say SHOOT)
 static void resetLessons() { g_lesUp = -1; g_lesT = g_lesGap = g_noT = 0; g_lesRun = 0; }
 static const float LESSONLEN = 8;
-static void lessonStart(int l) { g_lessons |= 1u << l; g_lesRun |= 1u << l; g_lesUp = l; g_lesT = 0; g_bullet = tmax(g_bullet, 1.3f); g_au.ui(S_SPECIAL, 0.45f, 1.5f); LOG("lesson: %s", LESSONS[l].name); }
+static void lessonStart(int l) { g_lessons |= 1u << l; g_lesRun |= 1u << l; g_lesUp = l; g_lesT = 0; shoutHush(); g_bullet = tmax(g_bullet, 1.3f); g_au.ui(S_SPECIAL, 0.45f, 1.5f); LOG("lesson: %s", LESSONS[l].name); }
 // a bullet that did nothing says why
 static void weakNo(const Enemy& e) { const int l = lessonOf(e); if (l < 0 || !LESSONS[l].no[0] || g_attract || g_playT < g_noT) return; g_noT = g_playT + 2.5f; char b[64]; snprintf(b, sizeof b, "NO DAMAGE: %s", LESSONS[l].no); popup(b, C_WEAK, 1); }

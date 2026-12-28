@@ -385,6 +385,38 @@ static void trickText(char* out, size_t n) {
     if (P.grabT > 0.25f) { strcat(b, b[0] ? " + " : ""); strcat(b, "MUTE GRAB"); }
     snprintf(out, n, "%s", b);
 }
+// who has which part of the screen, so nothing that follows somebody around is ever written over something else
+struct UiBox { float x, y, w, h; }; static UiBox g_box[64]; static int g_nbox = 0;
+static void uiKeep(float x, float y, float w, float h) { if (g_nbox < 64) { g_box[g_nbox].x = x; g_box[g_nbox].y = y; g_box[g_nbox].w = w; g_box[g_nbox++].h = h; } }
+static const UiBox* uiHit(float x, float y, float w, float h) { for (int i = 0; i < g_nbox; i++) { const UiBox& b = g_box[i]; if (x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h) return &b; } return 0; }
+// room for w x h centred on cx, at y or as near above or below it as there is any. False: there isn't, so don't
+static bool uiPlace(float cx, float& y, float w, float h) {
+    const float y0 = y; float up = y, dn = y; bool uo = false, dk = false;
+    for (int k = 0; k < 6 && !uo; k++) { const UiBox* b = uiHit(cx - w / 2, up, w, h); if (!b) uo = true; else up = b->y - h - 1; } for (int k = 0; k < 6 && !dk; k++) { const UiBox* b = uiHit(cx - w / 2, dn, w, h); if (!b) dk = true; else dn = b->y + b->h + 1; }
+    uo = uo && up > 0 && y0 - up < 60; dk = dk && dn + h < UIH && dn - y0 < 60; if (!uo && !dk) return false; y = uo && (!dk || y0 - up < dn - y0) ? up : dn; uiKeep(cx - w / 2, y, w, h); return true;
+}
+// the spot where everything is said (shout.h). It lands like a frame of a punch: a white burst with the word cut out of it in black, the same
+// turned inside out, then the word, shaking itself still
+static const float SAYY = 123; static const int SAYW = 604;
+struct Say { int sc, ssc; std::string a, b, sub; float w, h; };
+static Say sayPlan(const Shout& s) {
+    Say p; p.a = s.s; p.sc = s.kind >= SH_HIT ? 3 : 2; while (p.sc > 2 && textW(s.s, p.sc) > SAYW) p.sc--;
+    if (textW(s.s, p.sc) > SAYW) { size_t at = p.a.size() / 2; while (at < p.a.size() && p.a[at] != ' ') at++; if (at < p.a.size()) { p.b = p.a.substr(at + 1); p.a = p.a.substr(0, at); } else p.sc = 1; }   // two lines, broken in the middle
+    char t[128]; if (s.pts) { if (s.n > 1) snprintf(t, sizeof t, "+%lld  x%d", s.pts, s.n); else snprintf(t, sizeof t, "+%lld", s.pts); p.sub = t; } if (s.sub[0]) { if (!p.sub.empty()) p.sub += "  "; p.sub += s.sub; }
+    p.ssc = textW(p.sub.c_str(), 2) <= SAYW ? 2 : 1; p.w = tmax(tmax(textW(p.a.c_str(), p.sc), textW(p.b.c_str(), p.sc)), textW(p.sub.c_str(), p.ssc)); p.h = 12.0f * p.sc * (p.b.empty() ? 1 : 2) + (p.sub.empty() ? 0 : 12.0f * p.ssc + 1); return p;
+}
+static void sayBurst(float rx, float ry, u32 col, u32 seed) {
+    const int n = 26; const float cx = UIW / 2.0f; auto at = [&](float a, float k, float& x, float& y) { x = clampf(cx + cosf(a) * rx * k, 2, UIW - 2); y = clampf(SAYY + sinf(a) * ry * k, 82, 170); };
+    for (int i = 0; i < n; i++) { const float a0 = i * 2 * PI / n, a1 = (i + 1) * 2 * PI / n, k = 1.12f + 0.55f * ((hash2(i, (int)seed, 77u) & 255) / 255.0f); float x0, y0, x1, y1, x2, y2; at(a0, 0.94f, x0, y0); at(a1, 0.94f, x1, y1); at((a0 + a1) / 2, k, x2, y2); uiTri(cx, SAYY, x0, y0, x1, y1, col); uiTri(x0, y0, x2, y2, x1, y1, col); }
+}
+static void drawShout() {
+    if (!g_shOn) return; const Shout& s = g_sh; const Say p = sayPlan(s); const float t = s.age, cx = UIW / 2.0f; const bool hard = s.kind >= SH_HIT; const float t0 = hard ? 0.045f : 0.0f, t1 = hard ? 0.11f : 0.055f;
+    const bool hit = t < t1 && T_FLASH > 0.01f, white = t < t0; if (hit) sayBurst(p.w * 0.62f + 34, p.h * 0.62f + 14, white ? 0xffffffff : 0x08080cff, s.id * 2 + white);
+    const float a = clampf((shoutMax(s) - t) / 0.2f, 0, 1), sh = t < 0.22f ? (0.22f - t) * (hard ? 26 : 12) : 0, dx = rnd(-sh, sh), dy = rnd(-sh, sh) * 0.6f; const int big = hit && hard && p.b.empty() && textW(p.a.c_str(), p.sc + 1) <= SAYW + 20 ? 1 : 0, sc = p.sc + big;
+    const u32 col = hit ? (white ? 0x08080cff : 0xffffffff) : colA(s.col, a); float y = SAYY - p.h / 2 - big * 6 + dy;
+    auto line = [&](const std::string& q, int k, u32 c) { if (!q.empty()) { uiText(floorf(cx - textW(q.c_str(), k) / 2 + dx), y, q.c_str(), c, k, !hit); y += 12.0f * k; } };
+    line(p.a, sc, col); line(p.b, sc, col); if (!hit) { y += 1; line(p.sub, p.ssc, s.pts ? colA(C_GOLD, a) : colA(V(0.92f, 0.95f, 1.0f), a)); }
+}
 // brackets round a weak spot: pink on black, so they read on snow, on blood and against the sun
 static void weakBracket(float x, float y, float s, u32 col) {
     for (int p = 0; p < 2; p++) for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) { const float l = tmax(4.0f, s * 0.45f), g = p ? 0.0f : 1.0f, cx = floorf(x + i * s), cy = floorf(y + j * s); const u32 c = p ? col : 0x000000c0;
@@ -394,7 +426,7 @@ static void drawWeak(const WorldPC& pc, const Cam& cam, float realT) {
     if (P.dead) return; const u32 col = fmodf(realT, 0.22f) < 0.07f ? 0xffffffff : 0xff30a0ff; Weak w[MAXWEAK];
     float hx[24], hy[24]; int nh = 0;   // where there's a bracket already: a crowd far off gets one, not a scribble
     auto mark = [&](const Weak& k, bool say) { const float d = len(k.p - cam.eye); float x, y, x1, y1; if (d > 190 || d < 2 || !projectUI(pc, k.p, x, y) || x < 4 || x > UIW - 4 || y < 4 || y > UIH - 4 || !projectUI(pc, k.p + cam.r * k.r, x1, y1)) return;
-        const float s = clampf(hypotf(x1 - x, y1 - y) * 1.45f, 7, 74) + 1.5f * sinf(realT * 11); for (int i = 0; i < nh; i++) if (fabsf(hx[i] - x) < s * 1.3f && fabsf(hy[i] - y) < s * 1.3f) return; if (nh < 24) { hx[nh] = x; hy[nh++] = y; } weakBracket(x, y, s, col); if (say) { uiRect(x - 23, y - s - 17, 46, 14, 0x000000a0); uiTextC(x, y - s - 16, "SHOOT", col); } };
+        const float s = clampf(hypotf(x1 - x, y1 - y) * 1.45f, 7, 74) + 1.5f * sinf(realT * 11); for (int i = 0; i < nh; i++) if (fabsf(hx[i] - x) < s * 1.3f && fabsf(hy[i] - y) < s * 1.3f) return; if (nh < 24) { hx[nh] = x; hy[nh++] = y; } weakBracket(x, y, s, col); if (say && !uiHit(x - 24, y - s - 17, 48, 14)) { uiKeep(x - 24, y - s - 17, 48, 14); uiRect(x - 23, y - s - 17, 46, 14, 0x000000a0); uiTextC(x, y - s - 16, "SHOOT", col); } };
     for (auto& e : EN) { const int n = weakSpots(e, w), l = lessonOf(e); for (int i = 0; i < n; i++) mark(w[i], (i == 0 && l >= 0 && (g_lesRun >> l & 1)) || (e.type == F_TOWER && e.cur == 0 && (g_lesRun >> LS_GUNSLED & 1))); }
     for (auto& p : PROPS) if (weakSpot(p, w)) mark(w[0], (g_lesRun >> LS_SNOWMAN & 1) != 0);
 }
@@ -405,9 +437,9 @@ static void lessonStep(const WorldPC& pc, float dt) {
         if (len(e.pos - P.pos) > (isBoss(e.type) || e.type == F_LIFTER ? 130 : e.type == F_MOLE ? 45 : 95) || !projectUI(pc, at, x, y) || x < 40 || x > UIW - 40 || y < 0 || y > UIH) continue; lessonStart(l); return; }
 }
 static void drawLesson(float realT) {
-    if (g_lesUp < 0) return; const Lesson& l = LESSONS[g_lesUp]; const float a = clampf(tmin(g_lesT * 8, (LESSONLEN - g_lesT) * 2), 0, 1), W = 346, H = 78, x = 144, y = 276 + (1 - clampf(g_lesT * 8, 0, 1)) * 12; g_uiAlpha = a;   // down over the gun, between your health and your speed: everything you'd want to shoot is above it
+    if (g_lesUp < 0) return; const Lesson& l = LESSONS[g_lesUp]; const float a = clampf(tmin(g_lesT * 8, (LESSONLEN - g_lesT) * 2), 0, 1), W = 346, H = 70, x = 144, y = 266 + (1 - clampf(g_lesT * 8, 0, 1)) * 12; g_uiAlpha = a;   // down over the gun, between your health and your speed: everything you'd want to shoot is above it
     uiRect(x, y, W, H, 0x0a0e18e0); uiRect(x, y, W, 2, 0xff30a0ff); uiRect(x, y + H - 2, W * (1 - g_lesT / LESSONLEN), 2, 0xff30a0ff); const bool mark = g_lesUp != LS_CHAMP && textW(l.name, 2) + 44 <= W; if (mark) { const float s = 8 + 1.2f * sinf(realT * 11); weakBracket(x + 21, y + 20, s, fmodf(realT, 0.22f) < 0.07f ? 0xffffffff : 0xff30a0ff); uiDisc(x + 21, y + 20, 3, 0xff30a0ff, 12); }
-    uiText(x + (mark ? 38 : 10), y + 8, l.name, 0xff70c0ff, 2); if (wrapText(x + 10, y + 35, W - 18, l.how, 0xffffffff, 13) > y + H - 2) LOG("lesson: too long for its card: %s, bad", l.name); g_uiAlpha = 1;
+    uiText(x + (mark ? 38 : 10), y + 7, l.name, 0xff70c0ff, 2); if (wrapText(x + 10, y + 32, W - 18, l.how, 0xffffffff, 12) > y + H) LOG("lesson: too long for its card: %s, bad", l.name); g_uiAlpha = 1;
 }
 static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // speed lines: streaks racing out from the centre once you're really moving (and on every boost)
@@ -426,19 +458,25 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     }
     // snow on the lens
     for (auto& s : SPLATS) { float a = 1 - s.t / 1.6f; uiDisc(s.x, s.y, s.r * (1 + s.t * 0.15f), colA(V(0.97f, 0.98f, 1.0f), 0.85f * a), 14); uiDisc(s.x + s.r * 0.4f, s.y + s.r * 0.7f + s.t * 30, s.r * 0.35f, colA(V(0.93f, 0.95f, 1.0f), 0.7f * a), 10); }
-    float cx = UIW / 2.0f, cy = UIH / 2.0f;
+    float cx = UIW / 2.0f, cy = UIH / 2.0f; const bool busy = g_perkOpen || g_tuneOpen, spot = !busy && !P.dead;
+    { static float lt = 0; const float dt = clampf(realT - lt, 0, 0.1f); lt = realT; if (!busy) shoutStep(dt); }
+    // what's written in a fixed place, before the names and marks that move about with people
+    g_nbox = 0; if (busy) uiKeep(0, 0, UIW, UIH); uiKeep(0, 0, 250, 80); uiKeep(440, 0, 200, 82); uiKeep(150, 4, 340, 42); uiKeep(0, UIH - 70, UIW, 70); if (g_atWar) uiKeep(470, 196, 170, 70); if (g_lesUp >= 0) uiKeep(142, 250, 350, 90); if (P.charging) uiKeep(cx - 40, cy + 30, 80, 28);
+    if (g_playT - g_perkAt < 5) uiKeep(0, 166, 210, 124); else if (g_goalsOn && g_playT < 5) uiKeep(0, 166, 290, 48);
+    { const int st = (g_gunIce > 0) + (g_lampOut > 0 && g_dark > 0.4f) + (g_stolen >= 0) + (g_clings > 0); if (st) uiKeep(cx - 110, cy + 56, 220, st * 12.0f + 2); }
+    for (auto& e : EN) if (e.alive && isBoss(e.type)) { uiKeep(190, 46, 260, 28); break; }
+    if (!busy && g_shOn) { const Say p = sayPlan(g_sh); uiKeep(cx - p.w / 2 - 22, SAYY - p.h / 2 - 8, p.w + 44, p.h + 16); } else if (!busy && (!P.ground || P.grind || g_hintUp >= 0)) uiKeep(cx - 200, SAYY - 20, 400, 52);
     // markers on the skiers; arrows for the ones you can't see
     for (auto& e : EN) {
         if (!e.alive) continue; const bool foe = isFoe(e.type), lying = foe && ((e.st == 0 && (e.type == F_SNOWMAN || e.type == F_BEAR || e.type == F_CLIMBER || e.type == F_SNAKE || e.type == F_GOAT || e.type == F_FACE)) || e.type == F_MOOSE);
         if (lying || foeIs(e.type, FB_SMALL) || (e.type == F_TANDEM && e.st == 1) || (e.type == F_CLIMBER && e.st == 2)) continue;   // the ones lying in wait keep it to themselves, and a swarm doesn't need nine arrows
         float sc = enScale(e.type); if (e.type == F_LIFTOP) sc = 6; vec3 rel = e.pos + V(0, 2.2f * sc, 0) - cam.eye; float d = len(rel); if (d > (e.type == E_SNIPER || isBoss(e.type) ? 220 : 150)) continue;
         float x, y; bool on = projectUI(pc, e.pos + V(0, 2.25f * sc, 0), x, y) && x > 10 && x < UIW - 10 && y > 10 && y < UIH - 10;
-        if (e.type == E_RIVAL) { if (on) { char t[48]; if (g_con.on && g_con.id == e.id) snprintf(t, sizeof t, "%s %lld", RIVALD[e.who].name, g_con.theirs); else snprintf(t, sizeof t, "%s", RIVALD[e.who].name); uiTextC(x, y - 12, t, colA(C_RIVAL, clampf((150 - d) / 40, 0, 1))); } continue; }   // a name, not a target
+        if (e.type == E_RIVAL) { if (on) { char t[48]; if (g_con.on && g_con.id == e.id) snprintf(t, sizeof t, "%s %lld", RIVALD[e.who].name, g_con.theirs); else snprintf(t, sizeof t, "%s", RIVALD[e.who].name); float ty = y - 12; if (uiPlace(x, ty, textW(t), 12)) uiTextC(x, ty, t, colA(C_RIVAL, clampf((150 - d) / 40, 0, 1))); } continue; }   // a name, not a target
         bool tell = e.windT > 0 || e.mode >= 1; vec3 mc = !g_atWar ? V(0.55f, 0.8f, 1.0f) : e.mode >= 1 ? V(1, 0.15f, 0.1f) : V(1, 0.25f, 0.2f);
         if (on) {
-            if (e.mode == 1) uiTextC(x, y - 14, e.type == E_SNIPER ? "+" : "!!", fmodf(realT, 0.16f) < 0.08f ? 0xff2020ff : 0xffffffff, 2);
-            else if (e.mode == 2) uiTextC(x, y - 14, "!!", 0xff2020ff, 2);
-            else if (e.windT > 0) uiTextC(x, y - 14, "!", 0xffd040ff, 2);
+            float ty = y - 14; const char* m = e.mode == 1 ? (e.type == E_SNIPER ? "+" : "!!") : e.mode == 2 ? "!!" : e.windT > 0 ? "!" : 0;
+            if (m) { if (uiPlace(x, ty, textW(m, 2), 24)) uiTextC(x, ty, m, e.mode == 1 ? (fmodf(realT, 0.16f) < 0.08f ? 0xff2020ff : 0xffffffff) : e.mode == 2 ? 0xff2020ff : 0xffd040ff, 2); }
             else if (d > 30) drawArrow(x, y, PI / 2, isBoss(e.type) ? 7 : 4, colA(mc, 0.75f));
         }
         else if (d < (isBoss(e.type) ? 160 : 90)) {
@@ -481,21 +519,24 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     if (g_hitmark > 0) { float k = g_hitmark / 0.25f, s = 6 + (g_headmark > 0 ? 4 : 0); u32 c = g_headmark > 0 ? colA(C_GOLD, k) : colA(V(1, 0.2f, 0.15f), k);
         for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) { for (int i = 0; i < 4; i++) uiRect(cx + sx * (s + i * 1.5f), cy + sy * (s + i * 1.5f), 2, 2, c); } }
     // score and run
-    char b[96];
+    char b[96]; bool bossUpNow = false; for (auto& e : EN) bossUpNow |= e.alive && isBoss(e.type);
     {   // the score rolls up to what you've earned, so it's always climbing while you play
         static double shown = 0; static float lastT = 0; float dt = clampf(realT - lastT, 0, 0.1f); lastT = realT;
         if (S.total < shown) shown = (double)S.total; double gap = (double)S.total - shown; shown += tmax(gap * tmin(1.0, dt * 6.0), tmin(gap, (double)dt * 400));
         bool rolling = (double)S.total - shown > 0.5; snprintf(b, sizeof b, "%lld", (long long)(shown + 0.5)); uiText(14, 10, b, rolling ? colA(C_GOLD, 1) : 0xffffffff, 2);
     }
     if (g_atWar || S.kills) snprintf(b, sizeof b, "%dm   KILLS %d", (int)(P.pos.z - P.startZ), S.kills); else snprintf(b, sizeof b, "%dm", (int)(P.pos.z - P.startZ)); uiText(14, 36, b, 0xd8e4f0ff);
-    if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
-    float perkY = 62;
-    { float bar; bool alarm; if (eventLine(b, sizeof b, bar, alarm)) { perkY = 80;   // what the mountain is up to
-        const vec3 ec = HV.kind == EV_FIRE || HV.kind == EV_VOLC ? V(1.0f, 0.55f, 0.15f) : HV.kind == EV_METEOR ? V(1.0f, 0.45f, 0.3f) : V(0.80f, 0.92f, 1.0f); if (alarm) uiTextC(cx, 82, b, fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff, 2);
-        uiText(14, 62, b, colA(alarm ? C_RED : ec, 1)); if (bar >= 0) { uiRect(14, 74, 110, 4, 0x00000080); uiRect(14, 74, 110 * bar, 4, colA(alarm ? C_RED : ec, 0.95f)); } } }
-    {   // the perks you've picked up this run, under that: a new line when they'd run into the middle
+    if (g_atWar) uiText(14, 48, "FIGHT ON", colA(V(1, 0.35f, 0.25f), 0.75f + 0.25f * sinf(realT * 6))); else uiText(14, 48, bossUpNow ? "PEACEFUL" : "PEACEFUL - SHOOT TO START IT", 0x8cc8ffc0);
+    // the line at the very top: what's coming up, or the mountain if that's after you. Only one of them, and big only if there's room between the score and the best
+    char best[48] = ""; if (g_runTuned) snprintf(best, sizeof best, "TUNED RUN: NO BEST"); else if (curBest() > 0) { char q[32]; fmtN(tmax(curBest(), S.total), q, sizeof q); snprintf(best, sizeof best, "%sBEST %s", g_daily ? "DAILY " : "", q); }
+    bool topped = false; auto top = [&](const char* s, u32 c, bool big) { char q[32]; snprintf(q, sizeof q, "%lld", S.total); const float side = tmax(textW(q, 2), textW(best)) + 24; if (big && textW(s, 2) > UIW - 2 * side) big = false; uiTextC(cx, big ? 8.0f : 16.0f, s, c, big ? 2 : 1); topped = true; };
+    { bool alarm; if (!P.dead && hazardLine(b, sizeof b, alarm)) top(b, alarm ? (fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff) : 0xffd890ff, alarm); }
+    float perkY = 168;   // (down the side, clear of the spot in the middle)
+    { float bar; bool alarm; if (eventLine(b, sizeof b, bar, alarm)) {   // what the mountain is up to
+        const vec3 ec = HV.kind == EV_FIRE || HV.kind == EV_VOLC ? V(1.0f, 0.55f, 0.15f) : HV.kind == EV_METEOR ? V(1.0f, 0.45f, 0.3f) : V(0.80f, 0.92f, 1.0f); const bool other = topped; if (alarm && !topped) top(b, fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff, true);
+        const bool twice = alarm && !other;   /* it's across the top already */ if (!twice) uiText(14, 62, b, colA(alarm ? C_RED : ec, 1)); if (bar >= 0 && !twice) { uiRect(14, 74, 110, 4, 0x00000080); uiRect(14, 74, 110 * bar, 4, colA(alarm ? C_RED : ec, 0.95f)); } } }
+    if (g_playT - g_perkAt < 5) {   // the perks you've picked up this run, for a moment after each new one (the pause screen has them after that)
         float px = 14; for (int i = 0; i < PK_COUNT; i++) if (g_perk[i]) { char t[32]; snprintf(t, sizeof t, "%s%s", PERKS[i].name, g_perk[i] > 1 ? (g_perk[i] > 2 ? " III" : " II") : ""); const float w = textW(t); if (px > 14 && px + w > 190) { px = 14; perkY += 12; } uiText(px, perkY, t, 0xffe0a0c0); px += w + 10; } }
-    { bool alarm; if (!P.dead && hazardLine(b, sizeof b, alarm)) uiTextC(cx, 16, b, alarm ? (fmodf(realT, 0.24f) < 0.12f ? 0xff4030ff : 0xffffffff) : 0xffd890ff, alarm ? 2 : 1); }
     if (g_con.on) {   // you against them
         const long long mine = g_style - g_con.mine0; const bool lead = mine > g_con.theirs; snprintf(b, sizeof b, "TRICK CONTEST %ds", (int)ceilf(tmax(0.0f, g_con.t))); uiTextR(UIW - 14, 42, b, g_con.t < 6 && fmodf(realT, 0.4f) < 0.2f ? 0xffffffff : colA(C_RIVAL, 1));
         snprintf(b, sizeof b, "%s %lld", RIVALD[g_con.who].name, g_con.theirs); uiTextR(UIW - 14, 55, b, lead ? 0xb0b8c0ff : 0xffffffff); snprintf(b, sizeof b, "YOU %lld", mine); uiTextR(UIW - 14, 68, b, lead ? colA(C_GOLD, 1) : 0xb0b8c0ff); }
@@ -507,10 +548,9 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         break;
     }
     if (!P.dead) {   // what somebody has done to you, as long as it lasts
-        float y = cy + 52; auto say = [&](const char* s, vec3 col) { uiTextC(cx, y, s, colA(col, 0.95f)); y += 12; };
+        float y = cy + 57; int said = 0; auto say = [&](const char* s, vec3 col) { if (said++ && g_lesUp >= 0) return; uiTextC(cx, y, s, colA(col, 0.95f)); y += 12; };   // (just the first while there's a card under it)
         if (g_gunIce > 0) { snprintf(b, sizeof b, "GUN FROZEN %.1f", g_gunIce); say(b, V(0.5f, 0.9f, 1.0f)); } if (g_lampOut > 0 && g_dark > 0.4f) { snprintf(b, sizeof b, "LAMP OUT %d", (int)ceilf(g_lampOut)); say(b, C_FOE); } if (g_stolen >= 0) { snprintf(b, sizeof b, "CATCH THE THIEF: %s", WD[g_stolen].name); say(b, C_FOE); } if (g_clings > 0) say("JUMP TO SHAKE THEM OFF", C_FOE); }
-    if (g_runTuned) uiTextR(UIW - 14, 10, "TUNED RUN: NO BEST", 0xffd04090);
-    else if (curBest() > 0) { char q[32]; fmtN(tmax(curBest(), S.total), q, sizeof q); snprintf(b, sizeof b, "%sBEST %s", g_daily ? "DAILY " : "", q); uiTextR(UIW - 14, 10, b, 0xc0d0e0ff); }
+    if (best[0]) uiTextR(UIW - 14, 10, best, g_runTuned ? 0xffd04090 : 0xc0d0e0ff);
     snprintf(b, sizeof b, "%d KM/H", (int)(len(P.vel) * 3.6f)); uiTextR(UIW - 14, UIH - 44, b, 0xffffffff, 2);
     { float sm = speedMul(); if (sm > 1.04f) { snprintf(b, sizeof b, "POINTS x%.1f", sm); uiTextR(UIW - 14, UIH - 56, b, colA(mix(C_GOLD, V(1, 0.4f, 0.2f), clampf((sm - 1) / tmax(0.01f, T_SPDPTSX - 1), 0, 1)), 1)); } }
     if (S.streak >= 2) { snprintf(b, sizeof b, "STREAK %d", S.streak); uiTextR(UIW - 14, 24, b, colA(C_GOLD, 1)); }
@@ -530,7 +570,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     if (g_ammoFlash > 0 && !free_ && anyGun()) uiTextR(UIW - 14, UIH - 70, "+AMMO", colA(V(0.5f, 1.0f, 0.5f), g_ammoFlash));
     // the arsenal, current one lit
     int guns = 0, gunAt = 0; for (int i = 0; i < W_COUNT; i++) guns += weaponOpen(i);
-    if (guns > 1 && (g_atWar || w != W_RIFLE)) for (int i = 0; i < W_COUNT; i++) {   // (not until there's a fight on: before that it's just in the way. And only the ones you've got)
+    if (guns > 1 && !busy && (g_atWar || w != W_RIFLE)) for (int i = 0; i < W_COUNT; i++) {   // (not until there's a fight on: before that it's just in the way. And only the ones you've got)
         if (!weaponOpen(i)) continue; float y = UIH - 160 + (W_COUNT - guns + gunAt++) * 13.0f; bool cur = i == w; char t[40];
         if (i == W_RIFLE || free_) snprintf(t, sizeof t, "%d %s", i + 1, WD[i].name);
         else if (outOf(i)) snprintf(t, sizeof t, "EMPTY  %d %s", i + 1, WD[i].name);
@@ -545,14 +585,8 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // the combo
     if (S.mult > 0) {
         snprintf(b, sizeof b, "%lld x %d", S.pending, S.mult); u32 mc = S.mult >= 10 ? colA(C_PINK, 1) : S.mult >= 5 ? colA(C_GOLD, 1) : 0xffffffff;
-        uiTextC(cx, UIH - 64, b, mc, 2);
-        float k = clampf(S.comboT / COMBO_T, 0, 1); uiRect(cx - 80, UIH - 38, 160, 4, 0x00000080); uiRect(cx - 80, UIH - 38, 160 * k, 4, !P.ground || P.grind ? 0x60f0ffff : k < 0.3f ? 0xff5040ff : 0xffffffff);
-    }
-    // a special kill's banner: slams in big, shakes, fades
-    if (g_bannerT < 2.2f && g_banner[0]) {
-        float t = g_bannerT, a = clampf((2.2f - t) / 0.5f, 0, 1), sh = t < 0.25f ? (0.25f - t) * 16 : 0; int sc = t < 0.08f ? 4 : 3;
-        u32 col = fmodf(t, 0.16f) < 0.08f ? colA(g_bannerCol, a) : colA(V(1, 1, 1), a);
-        uiTextC(cx + rnd(-sh, sh), 96 + rnd(-sh, sh), g_banner, col, sc);
+        const bool card = g_lesUp >= 0; uiTextC(cx, card ? 251.0f : UIH - 64.0f, b, mc, card ? 1 : 2);   // (small, over the card, while there is one)
+        float k = clampf(S.comboT / COMBO_T, 0, 1); if (!card) uiRect(cx - 80, UIH - 38, 160, 4, 0x00000080); if (!card) uiRect(cx - 80, UIH - 38, 160 * k, 4, !P.ground || P.grind ? 0x60f0ffff : k < 0.3f ? 0xff5040ff : 0xffffffff);
     }
     // the slalom: a pip for every gate on this course, and the run of metres while you're on a rail
     { const Feature& f = featureOf((int)floorf(P.pos.z / FSEG)); if (f.nGate && g_course.k == f.k && (g_course.hit > 0) && P.pos.z < f.g[f.nGate - 1].z + 45) for (int i = 0; i < f.nGate; i++) {
@@ -560,16 +594,15 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     {   // a marker bobbing over the next gate, so you can line up early
         const Gate* ng = 0; float nd = 95; forFeatures(P.pos.z, P.pos.z + 95, [&](const Feature& f) { for (int i = 0; i < f.nGate; i++) { float d = f.g[i].z - P.pos.z; if (d > 1 && d < nd) { nd = d; ng = &f.g[i]; } } });
         float x, y; if (ng && P.crashT <= 0 && P.zoom < 0.5f && projectUI(pc, V(ng->x, groundH(ng->x, ng->z) + 3.4f, ng->z), x, y)) drawArrow(x, y + sinf(realT * 6) * 2, PI / 2, 7, colA(C_CYAN, clampf((95 - nd) / 20, 0, 1) * 0.9f)); }
-    if (g_zoneT < 2.8f && g_zone >= 0) uiTextC(cx, 48, HOLLOW ? chName(siteAt(P.pos.z)) : ZONE_NAMES[g_zone], colA(V(0.75f, 0.92f, 1.0f), clampf(g_zoneT * 5, 0, 1) * clampf((2.8f - g_zoneT) * 2, 0, 1)), 2);
-    if (P.grind) { snprintf(b, sizeof b, "GRIND %dm", (int)P.railM); uiTextC(cx, 70, b, 0xb8dcffff, 2); }
-    // what you're doing in the air
-    if (!P.ground && P.airT > 0.25f && P.crashT <= 0) { char t[64]; trickText(t, sizeof t); if (t[0]) uiTextC(cx, 70, t, colA(C_CYAN, 1), 2); }
-    // popups, newest nearest the combo
-    for (size_t i = 0; i < POPS.size(); i++) {
-        const Popup& p = POPS[i]; float a = clampf(2.6f - p.t, 0, 1), pop = p.t < 0.08f ? 1 + (0.08f - p.t) * 6 : 1; int sc = p.size;
-        float y = UIH - 92 - i * 14.0f - (sc > 1 ? 10 : 0) - p.t * 6; (void)pop;
-        uiTextC(cx, y, p.s, colA(p.col, a), sc);
-    }
+    // the spot: whatever is being said; and when nothing is, what you're up to on a rail or in the air
+    if (!busy) { if (g_shOn) drawShout(); else if (spot && g_hintUp < 0) { if (P.grind) { snprintf(b, sizeof b, "GRIND %dm", (int)P.railM); uiTextC(cx, SAYY - 12, b, 0xb8dcffff, 2); }
+        else if (!P.ground && P.airT > 0.25f && P.crashT <= 0) { char t[64]; trickText(t, sizeof t); if (t[0]) uiTextC(cx, SAYY - 12, t, colA(C_CYAN, 1), 2); } } }
+}
+// the test: is any line of text this frame on top of another? Every pair is reported once
+static int g_textBad = 0;
+static void textCheck() {
+    static std::unordered_set<std::string> seen; for (size_t i = 0; i < g_texts.size(); i++) for (size_t j = i + 1; j < g_texts.size(); j++) { const TextBox &a = g_texts[i], &b = g_texts[j]; if (a.x + 1 >= b.x + b.w || b.x + 1 >= a.x + a.w || a.y + 1 >= b.y + b.h || b.y + 1 >= a.y + a.h) continue;
+        if (!seen.insert(std::string(a.s).substr(0, 5) + "|" + std::string(b.s).substr(0, 5)).second) continue; g_textBad++; LOG("text: bad, '%s' at %.0f %.0f is on '%s' at %.0f %.0f", a.s, a.x, a.y, b.s, b.x, b.y); }
 }
 // a boss dropped a perk: three cards, pick one (1 2 3, or click)
 static const float PK_CX0 = 65, PK_CW = 160, PK_CGAP = 15, PK_CY = 120, PK_CH = 112;
@@ -899,10 +932,12 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             WorldPC gp = camPC(vc, noFog, FOGK); gp.extra[0] = cam.eye.x; gp.extra[2] = cam.eye.z;   // (where it really is, for the shadows of the clouds)
             beginSeg(gp, true); const size_t g0 = g_wv.size(); drawGun(vc); if (caveIn(cam.eye.z)) for (size_t i = g0; i < g_wv.size(); i++) g_wv[i].lk |= K_CAVE << 4; endSeg(); }
         envEnd(cam);
+        g_texts.clear(); g_textLog = g_shots;
         if (g_state == ST_PLAY && !g_portrait && !fovOnly) { drawHUD(pc, cam, realT); if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || (foeOnly && !animOnly))) { lessonStep(pc, rdt); drawLesson(realT); } if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || menuOnly)) { hintStep(rdt); drawHint(); goalIntro(); } }
         if (g_perkOpen && g_state == ST_PLAY) drawPerks(g_perkT);
         menuFrame(!g_shots && !tuneFrame && !g_tuneOpen && g_focus && stateT > 0.05f && g_state != ST_PLAY);   // (not in the frame it came up: the key that did that isn't for the menu)
         drawMenus(realT, stateT);
+        if (g_textLog) { textCheck(); g_textLog = false; }
         if (g_tuneOpen) drawTune();
         float sp = len(P.vel);
         g_post[0] = clampf((g_red + (P.hp < 30 && g_state == ST_PLAY ? 0.25f + 0.15f * sinf(realT * 6) : 0)) * T_FLASH, 0, 1); g_post[1] = clampf(g_white * T_FLASH, 0, 1); g_post[2] = (0.35f + P.zoom * 0.2f) * T_VIGNETTE;
@@ -921,7 +956,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 static const HStop HS[] = { { 0, 0, 0, 0, 0.06f, 0.3f, 0, 26, 0, "volcano_asleep" }, { 0, 0, 0, 0, 0.10f, 7.5f, 0, 24, 11, "volcano_day" }, { 0, 0, 0, 0, 0.10f, 9.0f, 22.5f, 24, 11, "volcano_night" }, { 0, 0, 0, 0, 0.06f, 6.5f, 17.4f, 14, 11, "volcano_sunset" }, { 0, 0, 0, 0, -0.22f, 0.55f, 0, 20, 12, "lava_pits" }, { 0, 0, 0, 0, -0.22f, 0.55f, 22.5f, 20, 12, "lava_pits_night" }, { 0, 0, 0, 0, -0.16f, 2.9f, 0, 0, 13, "lava_stream" }, { 0, 0, 0, 0, -0.16f, 2.9f, 22.5f, 0, 13, "lava_stream_night" }, { 0, H_CAVE, 118, 0, 0.0f, 0.2f, 0, 24, 14, "lava_cave_mouth" }, { 0, H_CAVE, 62, 0, 0.0f, 0.3f, 0, 24, 14, "lava_cave" }, { 0, H_CAVE, 20, 0, 0.05f, 0.3f, 0, 24, 14, "lava_cave_in" }, { 5, H_CAVE, 100, 0, 0.03f, 0.3f, 0, 24, 14, "lava_chamber" }, { 5, H_CAVE, 175, 0, 0.0f, 0.3f, 0, 24, 14, "lava_chamber_seam" }, { 5, H_CAVE, 455, 0, 0.0f, 0.2f, 0, 24, 0, "hollow_mouth" }, { 5, H_CAVE, 330, 0, 0.03f, 0.2f, 0, 26, 0, "hollow_hall" }, { 5, H_CAVE, 85, 0, 0.10f, 0.2f, 0, 26, 0, "hollow_cathedral" }, { 5, H_CAVE, 24, 0, 0.75f, 0.2f, 0, 20, 0, "hollow_hole" }, { 5, H_CAVE, 60, 0, 0.30f, 0.2f, 23.0f, 24, 0, "hollow_night" }, { 5, H_CAVE, -240, 0, 0.0f, 0.2f, 0, 26, 0, "hollow_pipe" }, { 5, H_CAVE, -520, 0, 0.0f, 0.2f, 0, 26, 0, "hollow_river" }, { 5, H_CAVE, -780, 0, 0.0f, 0.2f, 0, 26, 0, "hollow_deep" }, { 5, H_CAVE, 60, 0, 0.08f, 0.35f, 0, 24, 10, "hollow_drop" }, { 5, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_hollow" }, { 0, H_CAVE, 165, 0, -0.06f, 0.2f, 0, 26, 0, "cave_far" }, { 0, H_CAVE, 108, 0, 0.0f, 0.15f, 0, 22, 0, "cave_mouth" }, { 0, H_CAVE, 66, 0, -0.02f, 0.15f, 0, 24, 0, "cave_inside" }, { 0, H_CAVE, 40, 0, 0.05f, 0.15f, 0, 24, 0, "cave_hall" }, { 0, H_CAVE, -42, 0, -0.03f, 0.2f, 0, 24, 0, "cave_exit" }, { 2, H_CAVE, -96, 180, 0.12f, 0.15f, 0, 8, 0, "cave_behind" }, { 4, H_CAVE, 46, 0, 0.02f, 0.2f, 23.0f, 24, 0, "cave_night" }, { 0, H_CAVE, 60, 0, 0.12f, 1.3f, 0, 24, 8, "cave_icicle" }, { 1, H_CAVE, 40, 0, 0.0f, 0.9f, 0, 24, 9, "cave_fight" },
                     { 1, H_BRIDGE, 52, 0, -0.10f, 0.2f, 0, 26, 0, "haz_bridge" }, { 1, H_BRIDGE, 24, 180, -0.12f, 1.45f, 0, 25, 0, "haz_bridge_falling" }, { 1, H_BRIDGE, 32, 0, -0.16f, 0.1f, 0, 8, 1, "haz_bridge_gone" }, { 2, H_LAKE, 82, 0, -0.12f, 0.2f, 0, 26, 0, "haz_lake" }, { 2, H_LAKE, 40, 180, -0.25f, 2.6f, 0, 26, 0, "haz_lake_behind" },
                     { 3, H_RAIL, 34, 0, -0.04f, 0.5f, 0, 9, 2, "haz_train" }, { 3, H_RAIL, 60, 0, -0.04f, 0.4f, 21.5f, 9, 2, "haz_train_night" }, { 3, H_RAIL, 14, 50, 0.0f, 0.3f, 0, 3, 2, "haz_train_close" }, { 0, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_whitepine" }, { 1, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_brokenback" }, { 2, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_glasswater" }, { 3, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_ironpass" }, { 4, 0, 0, 0, -0.03f, 0.8f, 0, 28, 0, "mtn_widowmaker" },
-                    { 4, 0, 0, 180, 0.05f, 0.9f, 0, 28, 5, "mtn_avalanche" }, { 0, 0, 0, 0, 0, 0.1f, 13, 0, 3, "rival_poses" }, { 0, 0, 0, 0, -0.05f, 5.0f, 13, 28, 4, "rival_run" }, { 0, 0, 0, 0, -0.05f, 8.0f, 13, 28, 4, "rival_run2" }, { 2, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_glasswater" }, { 3, 0, 0, 0, 0, 5.5f, 0, 0, 6, "title_ironpass" }, { 0, 0, 0, 0, 0, 2.0f, 0, 0, 19, "menu_title" }, { 4, 0, 0, 0, 0, 2.0f, 0, 0, 20, "menu_locked" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 21, "menu_gear" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 22, "menu_pass" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 23, "menu_options" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 24, "menu_how" }, { 0, 0, 0, 0, -0.05f, 2.0f, 0, 26, 25, "menu_goals" }, { 0, 0, 0, 0, -0.05f, 0.4f, 0, 26, 26, "menu_pause" }, { 0, 0, 0, 0, -0.05f, 2.6f, 0, 26, 27, "menu_over" }, { 0, 0, 0, 0, 0, 2.0f, 0, 0, 28, "menu_new" }, { 0, 0, 0, 0, -0.05f, 1.6f, 0, 26, 29, "menu_hint" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 30, "menu_more" } };   // 19 on: the menus, staged by stageMenu
+                    { 4, 0, 0, 180, 0.05f, 0.9f, 0, 28, 5, "mtn_avalanche" }, { 0, 0, 0, 0, 0, 0.1f, 13, 0, 3, "rival_poses" }, { 0, 0, 0, 0, -0.05f, 5.0f, 13, 28, 4, "rival_run" }, { 0, 0, 0, 0, -0.05f, 8.0f, 13, 28, 4, "rival_run2" }, { 2, 0, 0, 0, 0, 3.0f, 0, 0, 6, "title_glasswater" }, { 3, 0, 0, 0, 0, 5.5f, 0, 0, 6, "title_ironpass" }, { 0, 0, 0, 0, 0, 2.0f, 0, 0, 19, "menu_title" }, { 4, 0, 0, 0, 0, 2.0f, 0, 0, 20, "menu_locked" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 21, "menu_gear" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 22, "menu_pass" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 23, "menu_options" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 24, "menu_how" }, { 0, 0, 0, 0, -0.05f, 2.0f, 0, 26, 25, "menu_goals" }, { 0, 0, 0, 0, -0.05f, 0.4f, 0, 26, 26, "menu_pause" }, { 0, 0, 0, 0, -0.05f, 2.6f, 0, 26, 27, "menu_over" }, { 0, 0, 0, 0, 0, 2.0f, 0, 0, 28, "menu_new" }, { 0, 0, 0, 0, -0.05f, 1.6f, 0, 26, 29, "menu_hint" }, { 0, 0, 0, 0, 0, 0.5f, 0, 0, 30, "menu_more" },
+                    { 0, 0, 0, 0, -0.05f, 0.02f, 13, 26, 31, "say_a" }, { 0, 0, 0, 0, -0.05f, 0.10f, 13, 26, 31, "say_b" }, { 0, 0, 0, 0, -0.05f, 0.5f, 13, 26, 31, "say_c" }, { 0, 0, 0, 0, -0.05f, 1.25f, 13, 26, 31, "say_d" }, { 0, 0, 0, 0, -0.05f, 2.4f, 13, 26, 31, "say_e" }, { 0, 0, 0, 0, -0.05f, 9.0f, 13, 26, 31, "say_f" } };   // 31: everything talking at once   // 19 on: the menus, staged by stageMenu
                 static int hi_ = -1; static float ht = 0; ht += rdt; const int NH = sizeof HS / sizeof HS[0];
                 if (hi_ >= 0 && ht > HS[hi_].at) { shot(HS[hi_].name); LOG("  %s z %.0f, %d rivals, bridge front %.0f, train %.0f, holes %d", MT.name, P.pos.z, g_rivalN, g_brFront, TRN.x, (int)HOLES.size()); ht = 1e9f; }
                 if (hi_ < 0 || ht > 1e8f) {
@@ -932,6 +968,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                     P.lookYaw = P.lookPitch = 0; if (h.what == 1) g_brGone.push_back(k); if (h.what == 2) { startTrain(siteOf(k), 0); TRN.dir = 1; TRN.x = siteOf(k).hw * 0.45f; } if (h.what == 5) { startEvent(EV_AVAL); HV.z = P.pos.z - 55; } if (h.what == 4) g_rivalT = 0;
                     if (h.what == 26) { g_perk[0] = 1; g_perk[2] = 2; g_goal[2].n = 61000; g_state = ST_PAUSE; }
                     if (h.what == 27) { P.startZ = P.pos.z - 7340; g_playT = 412; S.total = 1284300; S.kills = 96; S.heads = 31; S.shots = 210; S.hits = 122; S.bestStreak = 14; S.bestCombo = 48200; S.tricks = 27; g_gatesHit = 11; g_grindM = 186; g_runSpeedMax = 44; g_goal[1].done = g_goal[2].done = true; g_goalsOn = true; const int m0 = medalOf(mtnBest(0)); curBest() = S.total; g_newBest = true; finishProgress(m0); P.dead = true; g_state = ST_OVER; stateT = 0; }
+                    if (h.what == 31) { g_unlockAll = true; g_god = true; g_atWar = true; g_warT = 0; P.startZ = P.pos.z - 7340; S.total = 1284300; S.streak = 14; for (int i = 0; i < PK_COUNT; i++) g_perk[i] = 2; g_perkAt = 0; g_gunIce = 6; g_stolen = W_RPG; g_clings = 2; startEvent(EV_AVAL); HV.z = P.pos.z - 25; spawnRival(); spawnFoe(F_LIFTOP); banner(bossTitle(EN.back()), V(0.75f, 0.88f, 1.0f), "A BOSS HAS COME FOR YOU"); for (int i = 0; i < 5; i++) spawnEnemy();
+                        special("ROCKET IN MID-AIR", 1500, 2, C_GOLD); event("HEADSHOT", 300, C_GOLD); event("LONG SHOT", 250, C_CYAN); event("DOUBLE", 400, C_WHITE); event("SKIER DOWN", 100, C_WHITE); event("SKIER DOWN", 100, C_WHITE); popup("NO DAMAGE: SHOOT THE LEGS", C_WEAK, 1); popup("JUMP!", C_CYAN, 2); foeHello(F_SHIELD); }
                     if (h.what == 11) startEvent(EV_VOLC); if (h.what >= 12 && h.what <= 13) { g_volcK = g_volcFlow = g_volcAsh = 1; }
                     if (h.what == 12) for (int i = 0; i < 6; i++) { const float pz = z + 17 + i * 8.5f, px = pathX(pz) + (i & 1 ? 1.0f : -1.0f) * (2.5f + i * 0.9f); addPool(V(px, 0, pz), 1.5f + 0.25f * (i % 4)); POOLS.back().t = i == 4 ? POOLS.back().life * 0.8f : 3.0f; }
                     if (h.what == 13) { addFlow(z + 44, -1); addFlow(z + 82, 1); }

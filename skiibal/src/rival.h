@@ -18,7 +18,7 @@ static void spawnRival() {
     e.who = who; e.jacket = d.jacket; e.pants = d.pants; e.hat = d.hat; e.elite = false; e.armor = 0; e.hp = e.maxHp = 2.5f; e.popT = 3; e.id = e.id / 4 * 4 + 1;
     const float z = P.pos.z - 16, side = rnd() < 0.5f ? -1.0f : 1.0f; e.pos = V(pathX(z) + side * 9, 0, z); e.pos.y = groundH(e.pos.x, e.pos.z); e.vel = flatv(P.vel) * 1.25f; e.heading = atan2f(e.vel.x, tmax(e.vel.z, 0.1f)); e.lat = side * 5;
     g_con.on = true; g_con.id = e.id; g_con.t = T_RIVALTIME; g_con.mine0 = g_style; g_con.theirs = 0; g_con.who = who;
-    if (!g_attract) { snprintf(g_banner, sizeof g_banner, "RIVAL: %s", d.name); g_bannerT = 0; g_bannerCol = C_RIVAL; char b[64]; snprintf(b, sizeof b, "%s: \"%s\"", d.name, d.taunt); popup(b, C_RIVAL, 1); popup("BEAT THEM ON TRICKS, RAILS AND GATES", C_RIVAL, 1); g_au.ui(S_STREAK, 0.6f, 0.8f); LOG("rival: %s at %.0f s", d.name, g_playT); }
+    if (!g_attract) { char b[64], q[64]; snprintf(b, sizeof b, "RIVAL: %s", d.name); snprintf(q, sizeof q, "\"%s\"", d.taunt); banner(b, C_RIVAL, q); popup("BEAT THEM ON TRICKS, RAILS AND GATES", C_RIVAL, 1); g_au.ui(S_STREAK, 0.6f, 0.8f); LOG("rival: %s at %.0f s", d.name, g_playT); }
 }
 // leaving the ground: how long until it comes back, and so what there's time for
 static void rivalTakeoff(Enemy& e) {

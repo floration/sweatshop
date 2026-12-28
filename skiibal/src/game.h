@@ -23,7 +23,7 @@ static const PerkDef PERKS[PK_COUNT] = {
     { "ADRENALINE",   "+15% points on",             "everything",                     3 },
     { "COLD BLOODED", "snowballs and hits",          "hurt 20% less",                  3 },
     { "DEEP BREATH",  "health comes back sooner",   "and 50% faster",                 2 } };
-static int g_perk[PK_COUNT] = {}; static bool g_perkPending = false;
+static int g_perk[PK_COUNT] = {}; static bool g_perkPending = false; static float g_perkAt = -99;   // (when you last took one)
 
 // ---------------------------------------------------------------- tuning
 // every number here lives in tune.h now, so the settings screen can change it while you play
@@ -196,7 +196,7 @@ static bool flippingNow() { return fabsf(wrapAngle(P.flip)) > 0.7f || fabsf(P.fl
 static vec3 listenerRight() { vec3 F, R, U; playerBasis(F, R, U); return R; }
 static void sfxAt(int id, vec3 p, float gain, float ref, float rate = 1) { g_au.at(id, p - (P.pos + V(0, 1.5f, 0)), listenerRight(), gain, ref, rate); }
 
-static void popup(const char* s, vec3 col, int size = 1) { if (!g_attract) LOG("  %s", s); Popup p; snprintf(p.s, sizeof p.s, "%s", s); p.t = 0; p.col = col; p.size = size; POPS.insert(POPS.begin(), p); if (POPS.size() > 7) POPS.pop_back(); }
+#include "shout.h"      // popup() and banner(): everything that's said during a run, one at a time in one spot
 static const vec3 C_GOLD = { 1.0f, 0.82f, 0.25f }, C_RED = { 1.0f, 0.25f, 0.2f }, C_WHITE = { 1, 1, 1 }, C_CYAN = { 0.4f, 0.95f, 1.0f }, C_PINK = { 1.0f, 0.45f, 0.8f }, C_GREEN = { 0.5f, 1.0f, 0.45f };
 
 static int g_gatesHit = 0, g_gatesMiss = 0, g_grinds = 0, g_perfects = 0; static float g_grindM = 0;
@@ -215,7 +215,7 @@ static float speedMul() {
     float kmh = len(P.vel) * 3.6f; if (P.crashT > 0 || P.dead) return 1;
     return (1 + clampf((kmh - T_SPDPTS0) / tmax(1.0f, T_SPDPTS1 - T_SPDPTS0), 0, 1) * (T_SPDPTSX - 1)) * (P.hp < MAXHP * 0.3f ? GM.lowHp : 1.0f);
 }
-static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
+static void event(const char* name, int pts, vec3 col, int multAdd = 1, int kind = SH_SCORE, const char* note = "") {
     if (g_attract) return;
     goalCount(name); rush(1.0f + tmin(multAdd, 4) * 0.9f);
     pts = (int)(pts * T_PTS * speedMul() * (1 + 0.15f * g_perk[PK_ADREN]));
@@ -230,7 +230,7 @@ static void event(const char* name, int pts, vec3 col, int multAdd = 1) {
     // so a wipeout (or dying) can only ever cost you the bonus, never what you already earned
     S.total += pts; S.pending += pts; S.mult = tmin(99, S.mult + multAdd); S.comboT = tmax(S.comboT, give);
     char b[80]; if (reps > 0) { snprintf(b, sizeof b, "%s +%d  (again x%d)", name, pts, reps + 1); col = mix(col, V(0.6f, 0.6f, 0.65f), tmin(0.75f, reps * 0.3f)); } else snprintf(b, sizeof b, "%s +%d", name, pts);
-    popup(b, col);
+    popLog(b, col); shout(kind, name, col, note, pts);
     g_au.ui(S_COMBO, 0.32f, 1 + tmin(S.mult, 24) * 0.045f);
 }
 static void styleEvent(const char* name, int pts, vec3 col, int multAdd = 1) { const long long was = S.total; event(name, pts, col, multAdd); g_style += S.total - was; }   // (what counts against a rival)
@@ -257,15 +257,14 @@ static void provoke() {
 static bool g_noRefill = false;   // set while the mountain is the one getting a special (a tree on a boss): no ammo for it
 static void special(const char* name, int pts, int lvl, vec3 col) {
     if (g_attract) return;
-    if (g_noRefill) { event(name, pts, col, 1 + lvl); snprintf(g_banner, sizeof g_banner, "%s", name); g_bannerT = 0; g_bannerCol = col; g_au.ui(S_SPECIAL, 0.85f); return; }
-    event(name, pts, col, 1 + lvl);
-    snprintf(g_banner, sizeof g_banner, "%s", name); g_bannerT = 0; g_bannerCol = col;
+    event(name, pts, col, 1 + lvl, SH_BIG, g_noRefill ? "" : "REFILLED"); snprintf(g_banner, sizeof g_banner, "%s", name); g_bannerT = 0; g_bannerCol = col;
+    if (g_noRefill) { g_au.ui(S_SPECIAL, 0.85f); return; }
     g_bullet = tmax(g_bullet, T_SPECIAL * (0.7f + 0.3f * lvl)); g_white = tmax(g_white, 0.35f); g_fovKick = tmin(T_FOVKICKMAX + 6, g_fovKick + 6);
     g_au.ui(S_SPECIAL, 0.85f); g_au.jungle.sting = true;
     P.hp = tmin(MAXHP, P.hp + 8.0f * lvl + 6); int w = P.weapon; if (WD[w].mag > 0) { P.mag[w] = WD[w].mag; P.reloadT = 0; } P.heat = 0; P.overheat = false;
     if (w != W_RIFLE) P.res[w] = tmin(resMax(w), P.res[w] + resMax(w) * 0.5f);   // and half a load of spares for what's in your hands
     ammoFromKill(1.5f);
-    popup("REFILLED + HEALTH", C_GREEN);
+    popLog("REFILLED + HEALTH", C_GREEN);
 }
 
 // ---------------------------------------------------------------- ski tracks: everyone on the snow leaves them
@@ -469,7 +468,7 @@ static void spawnEnemy(int force = -1) {
 
 // ---------------------------------------------------------------- the player
 static bool spared() {   // SECOND WIND: the first thing that would have killed you doesn't
-    if (g_windLeft <= 0) return false; g_windLeft--; P.hp = 35; P.hurtT = 0; snprintf(g_banner, sizeof g_banner, "SECOND WIND"); g_bannerT = 0; g_bannerCol = C_GREEN; g_bullet = tmax(g_bullet, 0.8f); g_white = tmax(g_white, 0.5f); g_au.ui(S_SPECIAL, 0.8f, 1.2f); return true;
+    if (g_windLeft <= 0) return false; g_windLeft--; P.hp = 35; P.hurtT = 0; banner("SECOND WIND", C_GREEN); g_bullet = tmax(g_bullet, 0.8f); g_white = tmax(g_white, 0.5f); g_au.ui(S_SPECIAL, 0.8f, 1.2f); return true;
 }
 static const char* g_crashWhy = "";   // the last thing you hit (the ride test reads it)
 static void crash(const char* why, float dmg) {
@@ -846,7 +845,7 @@ hits:
         if (b.id != P.lastBush && dx * dx + dz * dz < 0.7f) { P.lastBush = b.id; snowPuff(V(b.x, b.y + 0.5f, b.z), P.vel * 0.5f, 12, 2, 0.2f); sfxAt(S_PUFF, P.pos, 0.35f, 10, 1.4f); } });
     gateStep(); g_course.t += dt;
     trackStep(P.pos, P.heading, P.ground && !P.grind && P.crashT <= 0, 0, P.trk, P.trkS, P.trkOn);
-    { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract && !HOLLOW) g_zoneT = 0; g_zone = zn; } g_zoneT += dt; }   // a new stretch of mountain
+    { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract && !HOLLOW) { g_zoneT = 0; shout(SH_TIP, ZONE_NAMES[zn], V(0.75f, 0.92f, 1.0f)); } g_zone = zn; } g_zoneT += dt; }   // a new stretch of mountain
     // combo clock: frozen in the air, as it should be
     if (S.mult > 0 && P.ground && !P.grind && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
     { const float s = len(P.vel), top = T_MAXSPD * (1 + tmax(0.0f, P.push)); if (s > top) P.vel = P.vel * (top / s); }   // hard ceiling so nothing can ever run away again
@@ -944,11 +943,10 @@ static void updateEnemies(float dt) {
     g_war += ((g_atWar ? 1.0f : 0.0f) - g_war) * tmin(1.0f, dt * (g_atWar ? 3.0f : 0.35f));
     bool war = g_atWar && !P.dead && g_state != ST_OVER;
     if (!g_eliteTold && !g_attract && !P.dead && g_playT >= T_ELITESTART * 60) {
-        g_eliteTold = true; snprintf(g_banner, sizeof g_banner, "ELITES"); g_bannerT = 0; g_bannerCol = V(1.0f, 0.8f, 0.3f); g_au.ui(S_SPECIAL, 0.7f, 0.7f);
-        popup("ARMOURED ONES NOW. TWO HITS EACH", V(1.0f, 0.8f, 0.3f), 1);
+        g_eliteTold = true; banner("ELITES", V(1.0f, 0.8f, 0.3f), "ARMOURED ONES NOW. TWO HITS EACH"); g_au.ui(S_SPECIAL, 0.7f, 0.7f);
     }
     if (!g_overTold && !g_attract && !P.dead && overK() > 1) {
-        g_overTold = true; snprintf(g_banner, sizeof g_banner, "OVERTIME"); g_bannerT = 0; g_bannerCol = C_RED; g_au.ui(S_SPECIAL, 0.8f, 0.5f); popup("IT ONLY GETS WORSE FROM HERE", C_RED, 1);
+        g_overTold = true; banner("OVERTIME", C_RED, "IT ONLY GETS WORSE FROM HERE"); g_au.ui(S_SPECIAL, 0.8f, 0.5f);
     }
     // a boss every kilometre
     // ...and never sooner than T_BOSSGAP seconds after the last one was dealt with
@@ -960,10 +958,10 @@ static void updateEnemies(float dt) {
         if (pair) { spawnEnemy(t == E_YETI ? E_KING : E_YETI); Enemy& b2 = EN.back(); b2.fwd = 46; b2.lat = 16; EN[EN.size() - 2].lat = -10;
             for (size_t k = EN.size() - 2; k < EN.size(); k++) { EN[k].hp *= 0.7f; EN[k].maxHp *= 0.7f; }   /* two at once: each a bit less */ b2.pos.x += 6; b2.pos.z += 15; b2.pos.y = groundH(b2.pos.x, b2.pos.z); }
         bool elite = EN.back().elite;
-        snprintf(g_banner, sizeof g_banner, "%s", pair ? (elite ? "BOTH OF THEM. ELITE" : "BOTH OF THEM") : bossTitle(EN.back())); g_bannerT = 0; g_bannerCol = elite ? V(1.0f, 0.8f, 0.3f) : V(0.75f, 0.88f, 1.0f); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
-        if (elite) popup("ELITE: MORE HEALTH, NEW MOVES", V(1.0f, 0.8f, 0.3f), 1);
+        // (what to do about it, unless a card is about to say so)
+        const int les = isFoe(t) ? lessonOf(EN.back()) : -1; const char* what = isFoe(t) ? (les >= 0 && !(g_lessons >> les & 1) ? "" : foeOf(t).hint) : pair ? "" : g_atWar ? "A BOSS HAS COME FOR YOU" : "LEAVE IT ALONE, OR DON'T"; if (elite && (!isFoe(t) || !what[0])) what = "ELITE: MORE HEALTH, NEW MOVES";
+        banner(pair ? (elite ? "BOTH OF THEM. ELITE" : "BOTH OF THEM") : bossTitle(EN.back()), elite ? V(1.0f, 0.8f, 0.3f) : V(0.75f, 0.88f, 1.0f), what); g_au.ui(S_SPECIAL, 0.7f, 0.55f);
         g_au.jungle.sting = true;   // the music turns to face him (and goes half-time while he's up)
-        if (isFoe(t)) { if (foeOf(t).hint[0]) popup(foeOf(t).hint, C_FOE, 1); } else popup(pair ? "THE YETI AND THE KING, TOGETHER" : g_atWar ? "A BOSS HAS COME FOR YOU" : "A BOSS IS FOLLOWING YOU. LEAVE IT ALONE, OR DON'T", V(0.75f, 0.88f, 1.0f), 1);
         g_nextBossT = tmax(g_nextBossT + tmax(12.0f, T_BOSSMIN * 60), g_playT + 30);
     }
     (void)mins; g_foeWar = war; g_pf = pf; g_pr = pr; foeTick(dt); rateMul *= g_drum > 0 ? 1.5f : 1.0f;
@@ -1556,14 +1554,14 @@ static int rollPerks() {
 }
 static void takePerk(int k) {
     if (k < 0 || k >= PK_COUNT || g_perk[k] >= PERKS[k].max) return;
-    g_perk[k]++; syncWeapons();
+    g_perk[k]++; g_perkAt = g_playT; syncWeapons();
     if (k == PK_HP) P.hp = MAXHP;
     if (k == PK_POCKETS) for (int w = 1; w < W_COUNT; w++) { P.res[w] = resMax(w); if (WD[w].mag > 0) P.mag[w] = WD[w].mag; }
     char b[64]; snprintf(b, sizeof b, "%s%s", PERKS[k].name, g_perk[k] > 1 ? (g_perk[k] > 2 ? " III" : " II") : ""); popup(b, C_GOLD, 2);
     g_au.ui(S_SPECIAL, 0.6f, 1.25f); LOG("perk %s (%d)", PERKS[k].name, g_perk[k]);
 }
 static void resetRun(bool attract) {
-    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals(); resetFoes(); resetLessons(); g_taps = 0; g_jumpAt = -9;
+    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkAt = -99; g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals(); resetFoes(); resetLessons(); g_taps = 0; g_jumpAt = -9;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false; goalsBegin(!attract && !g_runTuned);
     if (g_daily && !attract) dailyRoll();
     g_seed = attract ? 7 : g_daily ? (hash2(g_dailyDate, 31, 0x5eedu) | 1u) : (u32)(GetTickCount() * 2654435761u) | 1u;
@@ -1571,7 +1569,7 @@ static void resetRun(bool attract) {
     PA = PlayerAnim(); P = Player(); P.pos = V(pathX(0), groundH(pathX(0), 0), 0); P.heading = atan2f(pathX(20) - pathX(0), 20.0f); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 8; P.ground = true;
     P.lastZ = P.pos.z; P.lastX = P.pos.x; g_course = Course(); g_course.k = -1; g_trkN = g_trkAt = 0; g_terrDirty.clear(); g_gatesHit = g_gatesMiss = g_grinds = g_perfects = 0; g_grindM = 0; g_perfect = false; g_zoneT = 9;
     P.hp = MAXHP; for (int i = 0; i < W_COUNT; i++) { P.mag[i] = WD[i].mag; P.res[i] = resMax(i) * clampf(T_AMMOSTART * DF.ammo, 0, 1); } g_ammoFlash = 0; P.lastWeapon = W_RIFLE; for (int w = W_COUNT - 1; w > 0; w--) if (weaponOpen(w)) P.lastWeapon = w; P.startZ = P.pos.z; P.hurtT = 10;
-    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = g_overTold = false; g_jumpAt = -9; g_stompAt = -99;
+    S = Score(); EN.clear(); ROCKETS.clear(); g_felled.clear(); g_treeDmg.clear(); BALLS.clear(); GIBS.clear(); PARTS.clear(); TRACERS.clear(); POPS.clear(); resetShouts(); SPLATS.clear(); g_decalN = g_decalAt = 0; g_deadSnowmen.clear(); WAVES.clear(); g_brokenLogs.clear(); g_guardQ = 0; g_eliteTold = g_overTold = false; g_jumpAt = -9; g_stompAt = -99;
     g_spawnT = attract ? 1.5f : 2.5f; g_playT = 0; g_hitstop = 0; g_shake = 0; g_red = g_white = 0; g_slowmo = 1; g_runSpeedMax = 0;
     static const int STY[5] = { 3, 4, 5, 7, 8 }; g_au.jungle.wantStyle = STY[(g_seed >> 3) % 5]; g_au.jungle.wantSeed = g_seed ^ 0x5eed;
 }

@@ -141,6 +141,7 @@ static void drawPause() {
     if (row(2, g_selPause, X, y, W, 24, "RESTART")) g_act = ACT_RESTART; y += 24; if (row(3, g_selPause, X, y, W, 24, "END THE RUN")) g_act = ACT_TITLE;
     if (key(VK_ESCAPE)) g_act = ACT_RESUME; if (key('R')) g_act = ACT_RESTART; if (key('Q')) g_act = ACT_TITLE;
     if (g_goalsOn) { uiText(24, 230, "GOALS", 0xffeec8ff); goalLines(24, 250, 300, 18); }
+    float py = 100; for (int i = 0; i < PK_COUNT; i++) if (g_perk[i]) { if (py == 100) { uiText(400, py, "PERKS", 0xffeec8ff); py = 120; } char b[40]; snprintf(b, sizeof b, "%s%s", PERKS[i].name, g_perk[i] > 1 ? (g_perk[i] > 2 ? " III" : " II") : ""); uiText(400, py, b, K_TXT); py += 16; }
 }
 
 // ---------------------------------------------------------------- the end of a run: the score, three numbers, and what it brought you
@@ -168,6 +169,7 @@ enum { HT_TURN, HT_JUMP, HT_SHOOT, HT_AIR, HT_SCOPE, HT_WEAPON, HT_RELOAD, HT_N 
 static const u32 HINTS_ALL = (1u << HT_N) - 1; static float g_hintT[HT_N] = {}; static bool g_hintDid[HT_N] = {}; static int g_hintUp = -1; static float g_hintGap = 0;
 static int hintPick() {
     auto has = [](int h) { return (g_hintDone >> h & 1) != 0; };
+    if (g_lesUp >= 0 || g_shOn) return -1;   // (it uses the same spot as everything else that's said, so it waits)
     if (!has(HT_AIR) && has(HT_JUMP) && !P.ground && P.airT > 0.25f) return HT_AIR; if (!has(HT_RELOAD) && P.mag[P.weapon] <= 0 && WD[P.weapon].mag > 0 && !outOf(P.weapon)) return HT_RELOAD;
     if (g_playT < 1.0f || g_hintGap > 0 || g_lesUp >= 0) return -1; if (!has(HT_TURN)) return HT_TURN; if (!has(HT_JUMP)) return HT_JUMP; if (!has(HT_SHOOT)) return HT_SHOOT; if (g_atWar && !has(HT_SCOPE)) return HT_SCOPE; if (g_atWar && S.kills >= 2 && !has(HT_WEAPON) && anyGun()) return HT_WEAPON; return -1;
 }
@@ -182,7 +184,7 @@ static void drawHint() {
 }
 // the three goals, for the first few seconds of a run (not while you're still learning the keys)
 static void goalIntro() {
-    if (!g_goalsOn || g_playT > 5 || ((g_hintDone | (anyGun() ? 0 : 1u << HT_WEAPON)) & HINTS_ALL) != HINTS_ALL) return; g_uiAlpha = clampf(g_playT * 3, 0, 1) * clampf(5 - g_playT, 0, 1); for (int i = 0; i < 3; i++) if (g_goal[i].id >= 0) { char b[64]; goalText(g_goal[i].id, b, sizeof b); uiText(14, 84 + i * 16.0f, b, 0xffeec8ff); } g_uiAlpha = 1;
+    if (!g_goalsOn || g_playT > 5 || g_playT - g_perkAt < 5 || ((g_hintDone | (anyGun() ? 0 : 1u << HT_WEAPON)) & HINTS_ALL) != HINTS_ALL) return; g_uiAlpha = clampf(g_playT * 3, 0, 1) * clampf(5 - g_playT, 0, 1); for (int i = 0; i < 3; i++) if (g_goal[i].id >= 0) { char b[64]; goalText(g_goal[i].id, b, sizeof b); uiText(14, 168 + i * 16.0f, b, 0xffeec8ff); } g_uiAlpha = 1;
 }
 // whichever one is up
 static void drawMenus(float realT, float stateT) {
