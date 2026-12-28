@@ -110,20 +110,20 @@ static void drawPass() {
 
 // ---------------------------------------------------------------- options: what everybody looks for first, the rest behind MORE
 struct Opt { const char* n; float* v; float lo, hi, def; };
-static const Opt OPTS[8] = { { "MOUSE SPEED", &g_sens, 0.1f, 3, 1 }, { "FIELD OF VIEW", &T_FOV, 60, 120, 80 }, { "VOLUME", &T_MASTER, 0, 1.5f, 0.8f }, { "MUSIC", &T_MUSVOL, 0, 1.5f, 0.55f }, { "SCREEN SHAKE", &T_SHAKE, 0, 2, 1 }, { "SOUND EFFECTS", &T_SFXVOL, 0, 2, 0.8f }, { "SPEED BLUR", &T_SMEAR, 0, 2, 1 }, { "BLOOD", &T_BLOOD, 0, 4, 2 } };
+static const Opt OPTS[9] = { { "MOUSE SPEED", &g_sens, 0.1f, 3, 1 }, { "LEFT / RIGHT (A D)", &g_turnSens, 0.2f, 1.8f, 1 },{ "FIELD OF VIEW", &T_FOV, 60, 120, 80 }, { "VOLUME", &T_MASTER, 0, 1.5f, 0.8f }, { "MUSIC", &T_MUSVOL, 0, 1.5f, 0.55f }, { "SCREEN SHAKE", &T_SHAKE, 0, 2, 1 }, { "SOUND EFFECTS", &T_SFXVOL, 0, 2, 0.8f }, { "SPEED BLUR", &T_SMEAR, 0, 2, 1 }, { "BLOOD", &T_BLOOD, 0, 4, 2 } };
 static void drawOptions() {
-    const bool more = g_optMore; const int i0 = more ? 5 : 0, ns = more ? 3 : 5, n = more ? 7 : 9; const float X = 24, W = 500, H = 26, Y0 = 64; char b[32]; bool save = false, back = false; int s = 0;
+    const bool more = g_optMore; const int i0 = more ? 6 : 0, ns = more ? 3 : 6, n = more ? 7 : 10; const float X = 24, W = 500, H = 26, Y0 = 64; char b[32]; bool save = false, back = false; int s = 0;
     dim(0.60f); uiText(24, 14, more ? "MORE OPTIONS" : "OPTIONS", 0xffffffff, 3); panel(X, Y0 - 4, W, n * H + 8); listKeys(g_selOpt, n);
     for (int i = 0; i < ns; i++) { const Opt& o = OPTS[i0 + i]; const float y = Y0 + i * H, sx = 200, sw = 250; const bool mus = o.v == &T_MUSVOL; if (over(X, y, W, H) && g_mMoved && g_optDrag < 0) g_selOpt = i; const bool on = g_selOpt == i; if (on) { uiRect(X, y, W, H, 0x34507ed0); uiRect(X, y, 3, H, K_GOLDC); }
         uiText(34, y + 7, o.n, on ? 0xffffffff : 0xc8d4e0ff); float v = *o.v; if (on && key('A', VK_LEFT)) v -= (o.hi - o.lo) / 20; if (on && key('D', VK_RIGHT)) v += (o.hi - o.lo) / 20; if (clicked(sx - 8, y, sw + 16, H)) g_optDrag = i; if (g_optDrag == i) { v = o.lo + (o.hi - o.lo) * clampf((g_mx - sx) / sw, 0, 1); if (!g_down[VK_LBUTTON]) { g_optDrag = -1; save = true; } } if ((on && key(VK_BACK)) || (over(X, y, W, H) && key(VK_RBUTTON))) v = o.def;
         v = clampf(v, tmin(o.lo, *o.v), tmax(o.hi, *o.v)); if (v != *o.v) { *o.v = v; if (mus) g_music = true; if (g_optDrag != i) save = true; } const float k = clampf((*o.v - o.lo) / (o.hi - o.lo), 0, 1); uiRect(sx, y + 12, sw, 3, 0x404a5aff); uiRect(sx, y + 12, sw * k, 3, 0x6090d0ff); uiRect(floorf(sx + sw * k) - 2, y + 8, 5, 11, 0xffffffff);
         if (o.v == &g_sens) snprintf(b, sizeof b, "%.2f", *o.v); else if (o.v == &T_FOV) snprintf(b, sizeof b, "%.0f", *o.v); else snprintf(b, sizeof b, "%.0f%%", *o.v / o.def * 100); uiTextR(514, y + 7, mus && !g_music ? "OFF" : b, K_TXT); }
     float y = Y0 + ns * H;
-    if (!more) { row(5, g_selOpt, X, y, W, H, "FULLSCREEN", g_fullscreen ? "ON" : "OFF", &s); if (s) g_act = ACT_FULL; y += H;
-        if (row(6, g_selOpt, X, y, W, H, "CONTROLS")) { g_screen = SC_HOW; tick(0.8f); } y += H; const bool go = row(7, g_selOpt, X, y, W, H, "MORE"); y += H; back = row(8, g_selOpt, X, y, W, H, "BACK"); if (go) { g_optMore = true; g_selOpt = 0; tick(); } }
+    if (!more) { row(6, g_selOpt, X, y, W, H, "FULLSCREEN", g_fullscreen ? "ON" : "OFF", &s); if (s) g_act = ACT_FULL; y += H;
+        if (row(7, g_selOpt, X, y, W, H, "CONTROLS")) { g_screen = SC_HOW; tick(0.8f); } y += H; const bool go = row(8, g_selOpt, X, y, W, H, "MORE"); y += H; back = row(9,g_selOpt, X, y, W, H, "BACK"); if (go) { g_optMore = true; g_selOpt = 0; tick(); } }
     else { row(3, g_selOpt, X, y, W, H, "OPEN EVERYTHING ON THE PASS", g_unlockAll ? "ON" : "OFF", &s); if (s) { g_unlockAll = !g_unlockAll; save = true; tick(); } y += H; if (row(4, g_selOpt, X, y, W, H, "EVERY NUMBER IN THE GAME", "TAB", 0, K_DIM)) g_act = ACT_TUNE; y += H;
         if (row(5, g_selOpt, X, y, W, H, "PUT THE OPTIONS BACK TO NORMAL")) { for (auto& o : OPTS) *o.v = o.def; g_music = true; save = true; tick(); } y += H; back = row(6, g_selOpt, X, y, W, H, "BACK"); }
-    if (save && !g_shots) { saveCfg(); saveTunes(); } if (footer("ESC  back")) back = true; if (back || key(VK_ESCAPE)) { tick(0.8f); if (more) { g_optMore = false; g_selOpt = 7; } else g_screen = SC_MAIN; }
+    if (save && !g_shots) { saveCfg(); saveTunes(); } if (footer("ESC  back")) back = true; if (back || key(VK_ESCAPE)) { tick(0.8f); if (more) { g_optMore = false; g_selOpt = 8; } else g_screen = SC_MAIN; }
 }
 
 // ---------------------------------------------------------------- the controls, for looking one up. A first run teaches them itself (hints, below)
@@ -131,7 +131,7 @@ static void drawHow() {
     dim(0.60f); uiText(24, 14, "CONTROLS", 0xffffffff, 3); panel(24, 60, 330, 268);
     static const char* A[][2] = { { "MOUSE", "aim, shoot, scope" }, { "A D", "turn" }, { "W", "a bit faster" }, { "S", "brake" }, { "SPACE", "jump (hold: higher)" }, { "R", "reload" }, { "1-5  WHEEL", "weapons" }, { 0, "IN THE AIR" }, { "WHEEL", "flip" }, { "A D", "drift" }, { "W S", "a bit faster, slower" }, { "SHIFT", "grab" }, { "SPACE", "stomp down" } };
     float y = 68; for (auto& r : A) { if (r[0]) { uiText(38, y, r[0], K_GOLDC); uiText(150, y, r[1], K_TXT); y += 19; } else { y += 5; uiText(38, y, r[1], 0xffeec8ff); y += 19; } }
-    footer("ESC  back"); if (key(VK_ESCAPE, VK_RETURN) || key(VK_LBUTTON, VK_RBUTTON) || key(VK_SPACE)) { g_screen = SC_OPT; g_optMore = false; g_selOpt = 6; tick(0.8f); }
+    footer("ESC  back"); if (key(VK_ESCAPE, VK_RETURN) || key(VK_LBUTTON, VK_RBUTTON) || key(VK_SPACE)) { g_screen = SC_OPT; g_optMore = false; g_selOpt = 7; tick(0.8f); }
 }
 
 // ---------------------------------------------------------------- pause

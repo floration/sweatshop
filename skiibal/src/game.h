@@ -51,6 +51,8 @@ static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(
 
 struct Input { float steer, airIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; float push, notch; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses. push: W / S, +1 / -1. notch: clicks of the wheel in the air, + a backflip
 
+static float g_turnSens = 1;   // the player's own left / right sensitivity (options): how hard A and D turn you, and push you in the air. The autopilot doesn't use it
+
 // a spring chasing a target: w how fast, z how much it's damped (under 1 it overshoots a little, which is what makes things look alive)
 struct Spr { float x, v; void to(float target, float w, float z, float dt) { v += (w * w * (target - x) - 2 * z * w * v) * dt; x += v * dt; } };
 struct EAnim { Spr cr, ln, tw, pt, hd, air; float fol, slam, gait, lastVy; bool was; };   // crouch, lean, twist, pitch, head, in the air; following a throw through, a slam. See anim.h
@@ -716,7 +718,7 @@ static void updatePlayer(float dt, const Input& in) {
         const float ice = iceAt(P.pos.x, P.pos.z) ? 1.0f : caveIce(P.pos.x, P.pos.z) ? (caveRiver(siteAt(P.pos.z), P.pos.z) ? 0.75f : 0.35f) : 0.0f; P.iceK += (ice - P.iceK) * tmin(1.0f, dt * 8);   // (the walls of a cave are only glazed: you can hold an edge on them)
  P.slideT = tmax(0.0f, P.slideT - dt);
         const float bite = lerpf(1.0f, tmin(1.0f, 0.15f * GM.ice), P.iceK) * (P.slideT > 0 ? 0.35f : 1.0f);
-        float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f);
+        float turn = (T_TURN - tmin(T_TURN * 0.3f, speed * T_TURNLOSS)) * (in.brake ? 1.25f : 1.0f) * (in.charge ? g_turnSens : 1.0f);
         P.heading += in.steer * turn * dt * (1 - 0.65f * P.stumbleK);   // stumbling: the edges barely bite
         if (P.stumbleT > 0) P.heading += sinf(P.aliveT * 23) * 0.9f * P.stumbleK * dt;    // and the skis wobble
         vec3 f = V(sinf(P.heading), 0, cosf(P.heading)); f = norm(f - n * dot(f, n)); vec3 side = norm(cross(n, f));
@@ -759,7 +761,7 @@ static void updatePlayer(float dt, const Input& in) {
         // and you keep the drift you have, and it's only ever a change of direction, never extra speed
         if (in.airIn != 0) {
             const vec3 right = V(cosf(P.heading), 0, -sinf(P.heading)); vec3 h = flatv(P.vel); const float s = clampf(in.airIn, -1, 1), fs = len(h), lat = dot(h, right), cap = tmax(3.0f, tmin(T_AIRDRIFT, fs * 0.6f));
-            float to = lat + s * T_AIRSTEER * dt; if (s > 0) to = tmin(to, tmax(lat, cap)); else to = tmax(to, tmin(lat, -cap));
+            float to = lat + s * T_AIRSTEER * (in.charge ? g_turnSens : 1.0f) * dt; if (s > 0) to = tmin(to, tmax(lat, cap)); else to = tmax(to, tmin(lat, -cap));
             h = h + right * (to - lat); h = h * tmin(1.0f, tmax(fs, 4.0f) / tmax(len(h), 0.01f)); P.vel.x = h.x; P.vel.z = h.z;
         }
         // the wheel: every notch is a sixth of a flip still to come, two whole ones ahead at the most (past that whole turns are dropped, never part of one); the other way cancels what's left.

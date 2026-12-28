@@ -56,7 +56,8 @@ records are paid out as xp. One from before the guns were on the pass keeps ever
 Don't want any of that? OPTIONS, MORE, "open everything on the pass".
 
 OPTIONS
-Mouse speed, field of view, volume, music, screen shake, fullscreen and the list of controls. MORE has sound effects, speed
+Mouse speed, left / right sensitivity (how hard A and D turn you, and push you in the air, 20 to 180%), field of view,
+volume, music, screen shake, fullscreen and the list of controls. MORE has sound effects, speed
 blur, blood and the slider screen below. From the title and from the pause.
 
 EVERY NUMBER IN THE GAME
