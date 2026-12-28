@@ -53,6 +53,12 @@ static const uint32_t spv_lens_vert[] =
 static const uint32_t spv_lens_frag[] =
 #include "spv/lens.frag.inc"
 ;
+static const uint32_t spv_glow_vert[] =
+#include "spv/glow.vert.inc"
+;
+static const uint32_t spv_glow_frag[] =
+#include "spv/glow.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;

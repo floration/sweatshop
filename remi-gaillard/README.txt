@@ -10,13 +10,17 @@ CAREER
 
 Main menu, career, park. Two minutes to do what is on the list; "Time limit" in
 the settings changes that. What you have done stays done, also in the next run.
-When the time is up you see the list, then retry or go back to the level select.
+When the time is up you see the list, then retry, go back to the level select or
+reset the level: that forgets everything done in it, king's mode included, and
+starts a new run. It asks once more first.
 KING'S MODE, switched on before you start, wants all six in a single run.
 The list is also in the pause menu. The names are all you get in the game, so
 stop reading here if you want to find out yourself:
 
   LUCKY BOUNCE      a goal off the post, struck from 15 m or further
-  FOUR CORNERS      hit all four targets in the corners of the goals
+  ALL FALL DOWN     hit all 21 targets: in the goals, the corners of the cage,
+                    the stands and the trees, floating over the field, and one
+                    over the court next door. They stay down in later runs
   BEFORE IT LANDS   a volley from 15 m or further that goes in. Scooping the
                     ball up yourself counts, bouncing in counts too
   THIRSTY WORK      all four cans down: one on each crossbar, which falls when
@@ -25,8 +29,9 @@ stop reading here if you want to find out yourself:
   SPELLING TEST     P E L O T A, all in one run. You or the ball can touch them
   NOT COMING BACK   strike the ball out over the cage fence, any side
 
-Targets, cans and letters start over in every run. Points: letter, post,
-crossbar, goal and over the fence 100 each, target and can 250. A goal from 15 m
+Cans and letters start over in every run, targets do not. King's mode has its
+own set of targets, and they stay down from one try to the next too. Points:
+letter, post, crossbar, goal and over the fence 100 each, target and can 250. A goal from 15 m
 is worth 250 more, a volley as well. No multipliers. There are no other places
 and no slow motion in there.
 

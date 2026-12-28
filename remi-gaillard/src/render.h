@@ -53,7 +53,7 @@ struct FrameDesc {
     float boot[2][16];      // left, right: the axes of each, w = where it is, see boot.vert
     int level; float plain = 0;      // plain: 1 = turf without its stripes, for the self-test
     float grass; float press[8][4]; float knock[4][4] = {}; float bone[192][4] = {}; int nGuy = 0; vec3 guyAt = { 0, 0, 0 }; bool props = false;      // props: cans of his kind stand elsewhere too, so draw him even if he is out of view. The man with the book (guy.h): his bones, how many of the shapes in cast are his (the last ones), and where he is
-    std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn; std::vector<UiV> ui;
+    std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;      // glow: neon, see glow.vert
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -87,7 +87,7 @@ struct Renderer {
     Img color, colorMs, depth, wide; int roomW = 0, roomH = 0, wideW = 0, wideH = 0, W, H, scale, uiW, uiH, targetLines;      // scale: how many pixels one of the HUD's is
     Img shadow, blade, bladeN, print, ballC, ballN, ballH; VkSampler sShadow, sLin; float svp[16], shTexel; VkQueryPool qp; bool timed[FIF]; double gpuMs = 0; int gpuN = 0, blades = 0, tilesDrawn = 0;
     VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkPipelineLayout plScene, plUi;
-    VkPipeline pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot, pGuy; char shotPath[512];
+    VkPipeline pGlow, pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot, pGuy; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT; static const VkSampleCountFlagBits MS = VK_SAMPLE_COUNT_4_BIT; static const int SHADOW = 4096, BAKE = 1024, BALL_N = 48;
     static const VkDeviceSize DYN_BYTES = 12 * 1024 * 1024;
 
@@ -111,7 +111,7 @@ struct Renderer {
     void freeImg(Img& m) { if (m.i) { vkDestroyImageView(dev, m.v, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } memset(&m, 0, sizeof m); }
 
     // layout: 0 none, 1 Vtx, 3 UiV
-    struct Pipe { bool test = true, write = true, blend = false, cover = false, strip = false, bias = false; int layout = 0, nCol = 1; VkFormat col[3] = { CF, CF, CF }; VkFormat dep = DF; VkSampleCountFlagBits ms = MS; int n = 0; };
+    struct Pipe { bool test = true, write = true, blend = false, glow = false, cover = false, strip = false, bias = false; int layout = 0, nCol = 1; VkFormat col[3] = { CF, CF, CF }; VkFormat dep = DF; VkSampleCountFlagBits ms = MS; int n = 0; };
     VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkPipelineLayout pl, const Pipe& o) {
         const int layout = o.layout;
         VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; VkShaderModule m[2]; mi.codeSize = vn; mi.pCode = vs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[0])); mi.codeSize = fn; mi.pCode = fs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[1]));
@@ -125,7 +125,7 @@ struct Renderer {
         VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = VK_CULL_MODE_NONE; rs.lineWidth = 1; if (o.bias) { rs.depthBiasEnable = VK_TRUE; rs.depthBiasSlopeFactor = 1.6f; }
         VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = o.ms; ms.alphaToCoverageEnable = o.cover;
         VkPipelineDepthStencilStateCreateInfo dss = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO }; dss.depthTestEnable = o.test; dss.depthWriteEnable = o.write; dss.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-        VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 15; if (o.blend) { ba.blendEnable = VK_TRUE; ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; }
+        VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 15; if (o.blend) { ba.blendEnable = VK_TRUE; ba.srcColorBlendFactor = o.glow ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; }
         VkPipelineColorBlendStateCreateInfo bs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; VkPipelineColorBlendAttachmentState bas[3] = { ba, ba, ba }; bs.attachmentCount = o.nCol; bs.pAttachments = bas;
         VkDynamicState dy[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }; VkPipelineDynamicStateCreateInfo dn = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dn.dynamicStateCount = 2; dn.pDynamicStates = dy;
         VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; ri.colorAttachmentCount = o.nCol; ri.pColorAttachmentFormats = o.col; ri.depthAttachmentFormat = o.dep;
@@ -181,6 +181,7 @@ struct Renderer {
         VkPushConstantRange pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.setLayoutCount = 0; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
 #define SPV(n) spv_##n, sizeof spv_##n
         { Pipe o; o.layout = 1; o.cover = true; pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, o); } { Pipe o; o.write = false; pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, o); } { Pipe o; o.test = o.write = false; o.dep = VK_FORMAT_UNDEFINED; o.ms = VK_SAMPLE_COUNT_1_BIT; pLens = makePipe(SPV(lens_vert), SPV(lens_frag), plScene, o); o.blend = true; o.layout = 3; pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, o); }
+        { Pipe o; o.layout = 1; o.write = false; o.blend = o.glow = true; pGlow = makePipe(SPV(glow_vert), SPV(glow_frag), plScene, o); }
         { Pipe o; o.layout = 1; pBoot = makePipe(SPV(boot_vert), SPV(boot_frag), plScene, o); pGuy = makePipe(SPV(guy_vert), SPV(guy_frag), plScene, o); }
         { Pipe o; o.layout = 1; o.nCol = 0; o.ms = VK_SAMPLE_COUNT_1_BIT; o.bias = true; pShadow = makePipe(SPV(world_vert), SPV(shadow_frag), plScene, o); } { Pipe o; o.cover = o.strip = true; pGrass = makePipe(SPV(grass_vert), SPV(grass_frag), plScene, o); } { Pipe o; o.n = BALL_N; pBall = makePipe(SPV(ball_vert), SPV(ball_frag), plScene, o); }
         { VkSamplerCreateInfo s = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO }; s.magFilter = s.minFilter = VK_FILTER_LINEAR; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; s.maxLod = 16; VKC(vkCreateSampler(dev, &s, 0, &sLin)); s.compareEnable = VK_TRUE; s.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST; VKC(vkCreateSampler(dev, &s, 0, &sShadow)); }
@@ -317,14 +318,14 @@ struct Renderer {
         VKC(vkResetFences(dev, 1, &fence[fr]));
         VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
         vkCmdResetQueryPool(c, qp, fr * 2, 2); vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, qp, fr * 2); Eye e0 = { f.cam, f.r, f.u, f.f, tx, ty, w, h }; fillUbo(ubo[fr].p, f, e0);
-        VkDeviceSize dynAt = 0, uiAt = DYN_BYTES / 2; size_t nb = f.dyn.size() * sizeof(Vtx), nu = f.ui.size() * sizeof(UiV); bool haveDyn = nb && nb <= DYN_BYTES / 2, haveUi = nu && nu <= DYN_BYTES / 2;
+        VkDeviceSize dynAt = 0, uiAt = DYN_BYTES / 2; size_t nb = f.dyn.size() * sizeof(Vtx), nu = f.ui.size() * sizeof(UiV); const size_t ng = f.glow.size() * sizeof(Vtx); const VkDeviceSize glowAt = nb; bool haveDyn = nb && nb + ng <= DYN_BYTES / 2, haveGlow = ng && nb + ng <= DYN_BYTES / 2, haveUi = nu && nu <= DYN_BYTES / 2;
         {   // the balls first, then the player's own shapes, then the reading man's, with one sphere round all of each so that most of the picture can skip them
             const u32 all = (u32)tmin((int)f.cast.size(), (int)MAXCAST), balls = tmin((u32)f.balls.size(), all), n[4] = { all, balls, tmax(balls, all - tmin((u32)f.nGuy, all)), 0 }; memcpy(cast[fr].p, n, 16);
             for (int g = 0; g < 2; g++) { vec3 lo = V(1e9f, 1e9f, 1e9f), hi = V(-1e9f, -1e9f, -1e9f); float s[4] = { 0, 0, 0, 0 }; const u32 i0 = n[g ? 2 : 1], i1 = n[g ? 0 : 2];
                 for (u32 i = i0; i < i1; i++) { const Caster& k = f.cast[i]; for (int e = 0; e < (k.b[3] > 0.5f ? 2 : 1); e++) { const float* p = e ? k.c : k.a; lo = V(tmin(lo.x, p[0] - k.a[3]), tmin(lo.y, p[1] - k.a[3]), tmin(lo.z, p[2] - k.a[3])); hi = V(tmax(hi.x, p[0] + k.a[3]), tmax(hi.y, p[1] + k.a[3]), tmax(hi.z, p[2] + k.a[3])); } }
                 if (i1 > i0) { vec3 m = (lo + hi) * 0.5f; s[0] = m.x; s[1] = m.y; s[2] = m.z; s[3] = len(hi - lo) * 0.5f; } memcpy(cast[fr].p + 16 + g * 16, s, 16); }
             if (n[0]) memcpy(cast[fr].p + 48, f.cast.data(), n[0] * sizeof(Caster)); }
-        if (haveDyn) memcpy(dyn[fr].p, f.dyn.data(), nb); if (haveUi) memcpy(dyn[fr].p + uiAt, f.ui.data(), nu);
+        if (haveDyn) memcpy(dyn[fr].p, f.dyn.data(), nb); if (haveGlow) memcpy(dyn[fr].p + glowAt, f.glow.data(), ng); if (haveUi) memcpy(dyn[fr].p + uiAt, f.ui.data(), nu);
         const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL; const VkPipelineStageFlags2 DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         VkDeviceSize zero = 0;
         bar(c, color.i, VK_IMAGE_LAYOUT_UNDEFINED, CA, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
@@ -344,7 +345,8 @@ struct Renderer {
             const float k0[4] = { 0, 0, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); vkCmdPushConstants(c, plScene, VF, 0, 16, k0);
             if (worldCount) { vkCmdBindVertexBuffers(c, 0, 1, &world.b, &zero); vkCmdDraw(c, worldCount, 1, 0, 0); }
             if (haveDyn) { vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.dyn.size(), 1, 0, 0); }
-            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c);
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0);
+            if (haveGlow) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pGlow); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &glowAt); vkCmdDraw(c, (u32)f.glow.size(), 1, 0, 0); } vkCmdEndRendering(c);
         }
         {   // onto the screen: the bent picture, then the HUD, which knows nothing about any of this
             const VkPipelineStageFlags2 CO = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT; if (bent) bar(c, wide.i, CA, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, CO, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT); else bar(c, color.i, CA, CA, CO, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, CO, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
@@ -381,7 +383,7 @@ struct Renderer {
     void shutdown() {
         vkDeviceWaitIdle(dev); for (Img* m : { &shadow, &blade, &bladeN, &print, &ballC, &ballN, &ballH, &colorMs }) freeImg(*m); vkDestroySampler(dev, sLin, 0); vkDestroySampler(dev, sShadow, 0); vkDestroyQueryPool(dev, qp, 0); freeImg(color); freeImg(depth); freeImg(wide); freeBuf(readback); freeBuf(world); freeBuf(boot); freeBuf(man[0]); freeBuf(man[1]);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(cast[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
-        for (VkPipeline p : { pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot, pGuy }) vkDestroyPipeline(dev, p, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
+        for (VkPipeline p : { pGlow, pLens, pWorld, pSky, pUi, pShadow, pGrass, pBall, pBoot, pGuy }) vkDestroyPipeline(dev, p, 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dsl, 0);
         for (size_t i = 0; i < semDone.size(); i++) vkDestroySemaphore(dev, semDone[i], 0); for (size_t i = 0; i < semOld.size(); i++) vkDestroySemaphore(dev, semOld[i], 0); vkDestroySwapchainKHR(dev, sc, 0); vkDestroyDevice(dev, 0); vkDestroySurfaceKHR(inst, surf, 0); vkDestroyInstance(inst, 0);
     }
