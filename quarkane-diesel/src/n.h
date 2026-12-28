@@ -2,7 +2,7 @@
 #include "s.h"
 #include <map>
 #include <deque>
-const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=6;
+const U MG=0x31444B51;const int PT=27977,MP=1400;const U PV=7;
 enum{kCN=1,kIN,kDC,kIQ,kAC=64,kRJ,kSN,kIR,kKK,kCH};
 struct Ad{U ip=0;H po=0;bool operator==(Ad b)const{return ip==b.ip&&po==b.po;}st s()const{char b[32];snprintf(b,32,"%u.%u.%u.%u:%u",ip>>24,ip>>16&255,ip>>8&255,ip&255,po);return b;}
 static bool ps(st s,Ad&o){int p=PT;size_t c=s.rfind(':');if(c!=st::npos){p=atoi(s.c_str()+c+1);s=s.substr(0,c);if(p<=0||p>65535)return false;}if(s.empty()||s=="localhost")s="127.0.0.1";addrinfo h{},*r=0;h.ai_family=AF_INET;h.ai_socktype=SOCK_DGRAM;if(getaddrinfo(s.c_str(),0,&h,&r)||!r)return false;o.ip=ntohl(((sockaddr_in*)r->ai_addr)->sin_addr.s_addr);o.po=H(p);freeaddrinfo(r);return true;}};
@@ -50,7 +50,7 @@ void st_(const st&x){if(sc.size()<16)sc.push_back(x);}
 void sl_(){st x="l";x.append((char*)lo,9);st_(x);}
 bool go(const st&a,const st&n){bye();ad=a;nm=n;if(!Ad::ps(a,sa)){er="bad address";return false;}if(!s.op(0)){er="no socket";return false;}Us z=s;B kl[9];memcpy(kl,lo,9);auto f=fx;F l=loss;*this=Cl();s=z;loss=l;fx=f;memcpy(lo,kl,9);ad=a;nm=n;Ad::ps(a,sa);no=R(U(nw()*1e7)^GetTickCount()).u();ph=1;cs=nw();ls=-1;return true;}
 void bye(){if(ph==2){Wr w;w.h(kDC);w.u4(no);fo(i,3)s.tx(sa,w.b.data(),(int)w.b.size());}s.cs();ph=0;q.clear();}
-void in_(Rd r){U no_=r.u4();if(no_!=no)return;U tk=r.u4();int k=r.u1(),n=r.u1();if(!n||n>16||k>=n||int(tk-lk)<=0)return;Fg&g=fg[tk&7];if(g.tk!=tk){g.tk=tk;g.m=0;g.n=n;}if(k>=g.n)return;g.b[k].assign(r.b+r.p,r.b+r.n);g.m|=1u<<k;if(g.m!=(1u<<g.n)-1)return;vc<B>a;fo(i,g.n)a.insert(a.end(),g.b[i].begin(),g.b[i].end());Rd z{a.data(),(int)a.size()};
+void in_(Rd r){U no_=r.u4();if(no_!=no)return;U tk=r.u4();int k=r.u1(),n=r.u1();if(!n||n>16||k>=n||int(tk-lk)<=0)return;Fg&g=fg[tk&7];if(g.n&&int(tk-g.tk)<0)return;if(g.tk!=tk||!g.n){g.tk=tk;g.m=0;g.n=n;}if(k>=g.n)return;g.b[k].assign(r.b+r.p,r.b+r.n);g.m|=1u<<k;if(g.m!=(1u<<g.n)-1)return;vc<B>a;fo(i,g.n)a.insert(a.end(),g.b[i].begin(),g.b[i].end());Rd z{a.data(),(int)a.size()};
 Sp_ x;x.tk=z.u4();x.t=z.u4()*.001;U ak=z.u4(),bs=z.u4();H as=z.u2();static Fs zr;const Fs*b=bs?0:&zr;if(bs)fa(y,q)if(y.tk==bs)b=&y.f;if(!b)return;if(!dr(z,x.f,*b))return;lk=tk;lr=nw();while(!sc.empty()&&Z(as-ss)>=0){sc.pop_front();ss++;}
 int ne=z.u1();fo(i,ne){U d;Ev e=re(z,d);if(z.bad)break;if(int(d-le)>0)hd[d]=e;}while(!hd.empty()&&hd.begin()->first==le+1){ev.push_back(hd.begin()->second);le++;hd.erase(hd.begin());}
 q.push_back(x);while(q.size()>80)q.pop_front();double o=x.t-lr;if(!oi||fabs(o-of)>.5){of=o;oi=true;}else of=o>of?of*.9+o*.1:of*.99+o*.01;lat[ln_++&511]=F(of-o);if(!(ln_&63)){F t_[512];int n_=im(512,(int)ln_);memcpy(t_,lat,n_*4);std::sort(t_,t_+n_);jg=cl(0,t_[im(n_-1,n_*99/100)],.05f);}
@@ -64,7 +64,7 @@ void clk(){double t=nw();jt+=(jg-jt)*.02f;rt=t+of-dl();}
 void tick(C c){if(q.empty()||w.sd!=q.back().f.w.g.sd)return;{const Gs&g=q.back().f.w.g;if(g.md==mBO&&g.rs==1)frz(c);}c.s=sq;c.t=U(rt*1000);c.p=c.b&~lb;lb=c.b;c.ms=TK;cm[sq&1023]=c;bd=bo;pp=p;pe=[&](int k,Q x){if(fx){Ev e;e.k=k;e.e=id;e.p=x;e.o=k==eFI?eye(p):p.o;e.a=p.a;fx(e);}};pu=[&](int g,int k,bool){if(fx){Ev e;e.k=eGU;e.e=id;e.p=Q(g)|Q(k)<<8;e.o=eye(p);e.a=p.a;fx(e);}};stp(p,c,id,tm());pr[sq&1023]=p;sq++;eo*=expf(-FT*1000/60);snd();}
 void snd(){Wr o;o.h(kIN);o.u4(no);o.u4(lk);o.u4(le);o.u1((int)sc.size());o.u2(ss);fa(x,sc)o.s(x);int n=im(4,(int)sq-1);o.u1(n);fr(i,sq-n,sq){const C&c=cm[i&1023];o.u4(c.s);o.u4(c.t);o.u1(c.f);o.u1(c.r);o.u2(c.b);o.u1(c.w);o.f4(c.x);o.f4(c.y);}s.tx(sa,o.b.data(),(int)o.b.size());}
 V vo_(C c,F fr_){P z=p;if(z.on&&fr_>0&&!q.empty()){auto a=pe;auto b=pu;pe=[](int,Q){};pu=[](int,int,bool){};bd=bo;c.ms=B(ix(1,int(fr_*TK)));pmv(z,c,id,tm());V r=lp(p.o,mn(1,fr_*TK/c.ms),z.o);pe=a;pu=b;return r+eo;}return p.o+eo;}
-void vw(Rp*o,Re*e){fo(i,17)o[i].on=false;fo(i,160)e[i].on=false;if(q.empty())return;int k=(int)q.size()-1;while(k>0&&q[k].t>rt)k--;const Sp_&A=q[k],&B_=q[im(k+1,(int)q.size()-1)];F f=B_.t>A.t?c1(F((rt-A.t)/(B_.t-A.t))):0;auto ps=[](const int*o){return V(o[0]/16.f,o[1]/16.f,o[2]/16.f);};
+void vw(Rp*o,Re*e){fo(i,17)o[i].on=false;fo(i,160)e[i].on=false;if(q.empty())return;int k=(int)q.size()-1;while(k>0&&q[k].t>rt)k--;while(k+1<(int)q.size()&&q[k].f.w.g.sd!=q.back().f.w.g.sd)k++;const Sp_&A=q[k],&B_=q[im(k+1,(int)q.size()-1)];F f=B_.t>A.t?c1(F((rt-A.t)/(B_.t-A.t))):0;auto ps=[](const int*o){return V(o[0]/16.f,o[1]/16.f,o[2]/16.f);};
 fo(i,16){const Np&a=A.f.w.p[i],&b=B_.f.w.p[i];if(!a.st)continue;Rp&r=o[i+1];r.on=true;r.n=a;bool j=b.st!=a.st||b.tp!=a.tp;F g=j?0:f;r.o=lp(ps(a.o),g,ps(b.o));r.v=lp(V(a.v[0],a.v[1],a.v[2]),g,V(b.v[0],b.v[1],b.v[2]))/4;r.a=la(V(ua(a.x),ua(a.y),0),g,V(ua(b.x),ua(b.y),0));}
 fo(i,160){const Ne&a=A.f.w.e[i],&b=B_.f.w.e[i];if(!a.t)continue;Re&r=e[i];r.on=true;r.e=a;F g=b.t!=a.t||b.id!=a.id?0:f;r.o=lp(ps(a.o),g,ps(b.o));V x(ua(a.a[0]),ua(a.a[1]),ua(a.a[2])),y(ua(b.a[0]),ua(b.a[1]),ua(b.a[2]));r.a=la(x,g,y);r.n=V(a.n[0],a.n[1],a.n[2])/127;r.v=(ps(b.o)-ps(a.o))/mx(.001f,F(B_.t-A.t))*(g>0||f==0?1.f:0.f);if(a.t==tME){F u=lp(a.rd,g,b.rd)/255;F z=1-u*u;V L(sinf(a.id*2.4f),cosf(a.id*2.4f),0);r.n=r.n==V()?up(1):r.n;r.v=r.o;r.o+=(up(1500)+L*220)*z;}}}};
 struct Si{Ad a;st n;int p,m,md;double t;F pg;};

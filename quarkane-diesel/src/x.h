@@ -1,5 +1,10 @@
 #pragma once
 #include "n.h"
+#ifdef _MSC_VER
+inline void fma_(int a){_set_FMA3_enable(a);}
+#else
+inline void fma_(int){}
+#endif
 inline FILE*xf(const char*n){char b[64];snprintf(b,64,"obj/test_%s.log",n);return fopen(b,"w");}
 inline int xsim(){FILE*f=xf("sim");fo(m_,3){Sv*s=new Sv();int k[wN+40]={},fi_[wN]={},gu=0,ev_=0;s->r=R(m_+5);s->out=[&](const Ev&e,int,int){ev_++;if(e.k==eDI)k[im(wN+39,int(e.p>>8&255))]++;if(e.k==eFI)fi_[e.p&255]++;if(e.k==eGU)gu++;};fr(i,1,17)s->add(i,"b",true);double t0=nw();s->nm_(m_*7+2,m_==2);double tg_=nw()-t0;U tr_=0;size_t sz=0;for(auto&q:w.q)tr_+=(U)q.p.size()/3;
 double mxt=0;t0=nw();double sp=0;int sn=0,ar=0,sm_=0;U md=s->sd;fo(i,125*120){double a=nw();s->tick();double b=nw()-a;if(b>mxt)mxt=b;if(i%25==0)fr(j,1,17)if(s->al(j)){sp+=lh(s->q[j].p.v);sn++;if(!s->q[j].p.gr)ar++;if(lh(s->q[j].p.v)<20)sm_++;}}
