@@ -25,6 +25,9 @@ static float g_world = 250;                  // half the size of the world: past
 static vec3 g_wind = { 0, 0, 0 };            // blows on guyed structures only: direction times speed in m/s at 300 m up
 static bool g_mast;                          // a mast site: welds are as springy as the real sections between them
 static float g_solveDt = 1.0f / 60, g_calm;  // g_calm: a fresh site gets this long to settle before anything is judged
+static bool g_solid;                         // a tower packed solid: it goes down through itself instead of folding over
+static float g_crushT;                       // it is doing that right now, for this much longer (s)
+static bool towering(const Body& b) { const vec3 d = b.mx - b.mn; return b.pcs.size() > 700 && d.y > 80 && d.y > 1.1f * sqrtf(d.x * d.x + d.z * d.z); }
 static bool colossal() { return g_world > 500; }
 static bool giant() { return g_world > 3000; }
 static bool springyWelds() { return g_mast; }
@@ -97,7 +100,7 @@ struct Hinge { bool alive; std::vector<HingeEnd> e[2]; float t, load; vec3 at; }
 static std::vector<Hinge> g_hinges; static vec3 g_failAt; static float g_failT; static int g_folds; static bool g_noBreak;   // (g_noBreak: the self-test's design check)
 static const size_t BIG_SECTION = 14;
 static float failReach() { return g_mast ? 7.0f : 26.0f; }   // how much of it gives way at once: a lattice 12' wide, or a strand 100' wide
-static void addCut(vec3 p) { for (Cut& c : g_cuts) if (len2(c.p - p) < 9) { c.t = 0.8f; return; } if (g_cuts.size() < 24) { Cut c = { p, 0.8f }; g_cuts.push_back(c); } }
+static void addCut(vec3 p) { if (g_solid) return; for (Cut& c : g_cuts) if (len2(c.p - p) < 9) { c.t = 0.8f; return; } if (g_cuts.size() < 24) { Cut c = { p, 0.8f }; g_cuts.push_back(c); } }
 static int hingeBody(const Hinge& h, int s) { return h.e[s].empty() ? -2 : g_P[h.e[s][0].piece].body; }
 static bool hinged(int a, int b) { for (const Hinge& h : g_hinges) if (h.alive) { const int x = hingeBody(h, 0), y = hingeBody(h, 1); if ((x == a && y == b) || (x == b && y == a)) return true; } return false; }
 static void hingeCuts(float dt) {
@@ -149,4 +152,4 @@ static void blastGuys(vec3 c, float reach) {   // a charge parts any cable withi
 static float windPush(const Piece& p) {   // N, broadside on
     const float v2 = len2(g_wind); if (v2 < 0.01f) return 0; vec3 d = g_wind / sqrtf(v2); float A = 0; for (int k = 0; k < 3; k++) { int a = (k + 1) % 3, b = (k + 2) % 3; A += 4 * p.h[a] * p.h[b] * fabsf(dot(mcol(p.R, k), d)); }
     return 0.5f * 1.2f * 1.6f * v2 * powf(tmax(p.pos.y, 5.0f) / 300, 0.3f) * A; }
-static void clearGuys() { g_guys.clear(); g_whips.clear(); g_world = 250; g_wind = V(0, 0, 0); g_mast = false; g_hinges.clear(); g_cuts.clear(); g_failT = 0; g_folds = 0; }
+static void clearGuys() { g_guys.clear(); g_whips.clear(); g_world = 250; g_wind = V(0, 0, 0); g_mast = g_solid = false; g_hinges.clear(); g_cuts.clear(); g_failT = 0; g_folds = 0; g_crushT = 0; }

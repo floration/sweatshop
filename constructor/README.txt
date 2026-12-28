@@ -8,7 +8,7 @@ Run constructor_prebuilt.exe (Windows 10/11, any graphics card with Vulkan 1.3).
 It opens on the construction yard: a shed, a block wall, a deck, a concrete portal and a steel frame to
 practice on, with a tower crane, scaffolding and a half-built house around them.
 
-Esc > CHOOSE A SITE has thirty-six sites to wreck, nearly all of them furnished inside:
+Esc > CHOOSE A SITE has thirty-seven sites to wreck, nearly all of them furnished inside:
   CONSTRUCTION YARD        the above
   TWO-STORY HOUSE          44' x 30' of stud framing with a porch, a garage, a chimney and a shed
   STEEL OFFICE BUILDING    five stories of steel frame behind brick, full of desks
@@ -62,6 +62,12 @@ Esc > CHOOSE A SITE has thirty-six sites to wreck, nearly all of them furnished 
                           a stepped temple, one giant tree), and three gold ribs carry a lantern at the top.
                           13,786 pieces with a city around its feet. Bring the 10,000 kg charges: cut one
                           strand and all of it goes over, cut it halfway up and the top crushes the rest
+  BASALT: 800 STORIES     our own design too, and solid where the Braid is hollow: nineteen six-sided towers packed
+                          wall against wall like the stone columns of the Giant's Causeway, sharing their columns.
+                          Each ends 40 stories above the one before, so the roofs are a spiral stair to 10,000'
+                          with a garden on all eighteen steps and a waterfall running down the whole of it into
+                          the street. Dark glass at the foot, white and gold at the top, a crown of crystals.
+                          34,146 pieces, 6 million tons. Put 10,000 kg charges around the foot or halfway up
   EMPTY LOT               nothing but dirt
 
 
@@ -116,6 +122,8 @@ the solver counts what the lean itself adds to the load, so without enough cable
 parts the mast swings: it survives losing a few, not a whole outer anchor.
 The mast and the Braid don't burst: they give way at one spot, the lengths on either side stay joined by the
 bent steel and fold over it, and the damage spreads out from there.
+Basalt is too thick to fold. Once it moves it goes down through itself: every story it lands on is flattened,
+costs it part of its speed and bursts out sideways, most of it as dust.
 
 Whatever loses its path to the ground falls as rigid-body debris, and a hard landing breaks it up: the ground
 only stops the part that touches it, the rest keeps coming with whatever speed crushing that part didn't use
@@ -137,10 +145,11 @@ most pieces exactly and iterates only on a small core, so a failure runs through
 instead of creeping. Loose things that come to rest turn back into scenery, from the bottom of a heap up:
 they cost next to nothing, ignore small knocks (the info box says AT REST) and come loose again when
 something really hits them, a blast goes off nearby, or what they stand on no longer holds them up. Half a
-minute after the midrise comes down, about 97% of its rubble is at rest. A site holds at most about 24,000 pieces. Rubble stops breaking smaller at 12,000,
-or at 1.6 times what was standing on bigger sites, up to the full 24,000. The 102-story tower gets there:
-standing, it costs under 1 ms a frame; coming down, it averages 42-67 ms of simulation (so it falls in slow
-motion), on a fast desktop CPU.
+minute after the midrise comes down, about 97% of its rubble is at rest. A site holds up to 100,000 pieces.
+Rubble mostly stops breaking smaller at 12,000, or at about 1.6 times what was standing on bigger sites (Basalt:
+10,000 more than what still stands). Standing things are cheap, moving ones are not: the 102-story tower costs
+under 1 ms a frame standing and 44-57 ms coming down, Basalt about 5 ms standing (with drawing) and 30-60 ms
+coming down, so both fall in slow motion. All of that on a fast desktop CPU.
 
 
 CONTROLS
@@ -198,7 +207,7 @@ src\sim.h       materials, the catalogue, joints, the frame solver, rigid bodies
 src\guys.h      steel cables, wind and sway for the radio mast
 src\kit.h       the parts the sites are made of: walls, roofs, stairs, houses, furniture, cars, trees, streets
 src\sites5.h    most of the sites; the skyscraper is in sites2.h, the midrise in sites3.h, the big tower in sites4.h,
-                the Braid in sites6.h
+                the Braid in sites6.h, Basalt in sites7.h
 src\main.cpp    player, tools, machines, particles, HUD, menus, save/load
 src\phystest.h  physics measurements for the developer checks
 src\render.h    the Vulkan renderer (shadows, low-res HDR scene, ink outlines, blended smoke and fire)

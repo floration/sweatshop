@@ -478,9 +478,10 @@ static void buildLogCabin(vec3 o) {   // 20' x 14' of 10" pine logs, notched at 
 #include "kit.h"
 #include "sites5.h"
 #include "sites6.h"
+#include "sites7.h"
 static const char* SITE_NAME[] = { "CONSTRUCTION YARD", "TWO-STORY HOUSE", "STEEL OFFICE BUILDING", "GRANITE KEEP", "DAIRY BARN", "PARKING DECK", "FACTORY AND SMOKESTACK", "SHANTY TOWN", "STEEL HIGH-RISE", "LIMESTONE COURTHOUSE", "TIMBER TOWER",
     "BRICK ROW HOUSES", "WATER TOWER", "TRUSS BRIDGE", "BRICK LIGHTHOUSE", "GRAIN TERMINAL", "BRICK CHURCH", "TRUCK STOP", "SUBURBAN STREET", "CASTLE", "AIRCRAFT HANGAR",
-    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM", "BROADCAST TOWER", "MARBLE TEMPLE", "WAREHOUSE", "STRIP MALL", "TIMBER TRESTLE", "PANEL BLOCK APARTMENTS", "32-STORY SKYSCRAPER", "MIDRISE APARTMENTS", "102-STORY TOWER", "4,000-FOOT RADIO MAST", "THE BRAID: 800 STORIES", "EMPTY LOT" };
+    "STEP PYRAMID", "GIANT BLOCK TOWERS", "GRANITE DOMINOES", "STADIUM", "BROADCAST TOWER", "MARBLE TEMPLE", "WAREHOUSE", "STRIP MALL", "TIMBER TRESTLE", "PANEL BLOCK APARTMENTS", "32-STORY SKYSCRAPER", "MIDRISE APARTMENTS", "102-STORY TOWER", "4,000-FOOT RADIO MAST", "THE BRAID: 800 STORIES", "BASALT: 800 STORIES", "EMPTY LOT" };
 static const char* SITE_DESC[] = { "FIVE SMALL STRUCTURES TO PRACTICE ON, A TOWER CRANE, SCAFFOLDING, A HALF-BUILT HOUSE", "44' X 30' WITH A PORCH, A GARAGE, A CHIMNEY AND A SHED, FURNISHED", "FIVE STORIES OF STEEL FRAME BEHIND BRICK, FULL OF DESKS",
     "48' SQUARE, FOUR OAK FLOORS, TWO ROUND TOWERS", "110' LONG: OAK POSTS, A GLULAM ROOF, A LOFT OF STRAW, TWO SILOS", "FIVE LEVELS OF REINFORCED CONCRETE, MOSTLY FULL OF CARS", "A 120' TILT-UP HALL FULL OF MACHINES AND A 110' BRICK STACK",
     "ADOBE, SANDBAGS, STRAW, AND A CROWD OF TIN SHACKS", "SIXTEEN STORIES OF W14 / W24 STEEL BEHIND A GLASS CURTAIN WALL, FURNISHED",
@@ -491,15 +492,15 @@ static const char* SITE_DESC[] = { "FIVE SMALL STRUCTURES TO PRACTICE ON, A TOWE
     "120' STEEL PORTAL FRAMES OVER AN AIRLINER, AND A CONTROL TOWER", "OVER 3,000 DRY-LAID STONE BLOCKS, A TEMPLE AND OBELISKS", "EIGHT TOWERS OF GLULAM BLOCKS, THE TALLEST 108', SOME ALREADY PULLED",
     "OVER 200 GRANITE SLABS ON END. KNOCK OVER THE FIRST ONE", "TWO GRANDSTANDS, A PRESS BOX, A SCOREBOARD AND LIGHT TOWERS", "A 200' STEEL LATTICE WITH DISHES, TWO SHELTERS AND A FENCE",
     "42 MARBLE DRUM COLUMNS UNDER A TILED ROOF, A STATUE INSIDE", "FOURTEEN LOADED STEEL RACKS UNDER ONE ROOF, FORKLIFTS, TRUCKS", "SIX STOCKED SHOPS BEHIND STOREFRONT GLASS, AND THEIR PARKING LOT",
-    "OAK BENTS 40' HIGH AND 196' LONG WITH A STEAM TRAIN ON TOP", "NINE STORIES OF PRECAST PANELS, 54 FURNISHED APARTMENTS", "460' OF STEEL AND GLASS ON A CITY STREET. BRING A LOT OF TNT", "SEVEN FULL-SIZE STORIES, SIXTY-TWO FURNISHED APARTMENTS, STAIRS, AN ELEVATOR", "FULL SIZE: 1,450' OF STEEL AND LIMESTONE, A CITY BLOCK WIDE", "THREE QUARTERS OF A MILE OF STEEL LATTICE, 12' WIDE, HELD UP BY 36 CABLES", "10,000': THREE GLASS TOWERS TWISTED TOGETHER, SEVEN TOWNS HUNG BETWEEN THEM. BRING 10 TONS", "NOTHING BUT DIRT" };
-static const int NSITES = 37;
+    "OAK BENTS 40' HIGH AND 196' LONG WITH A STEAM TRAIN ON TOP", "NINE STORIES OF PRECAST PANELS, 54 FURNISHED APARTMENTS", "460' OF STEEL AND GLASS ON A CITY STREET. BRING A LOT OF TNT", "SEVEN FULL-SIZE STORIES, SIXTY-TWO FURNISHED APARTMENTS, STAIRS, AN ELEVATOR", "FULL SIZE: 1,450' OF STEEL AND LIMESTONE, A CITY BLOCK WIDE", "THREE QUARTERS OF A MILE OF STEEL LATTICE, 12' WIDE, HELD UP BY 36 CABLES", "10,000': THREE GLASS TOWERS TWISTED TOGETHER, SEVEN TOWNS HUNG BETWEEN THEM. BRING 10 TONS", "10,000': NINETEEN SIX-SIDED TOWERS PACKED SOLID, A SPIRAL STAIR OF GARDENS AND A WATERFALL", "NOTHING BUT DIRT" };
+static const int NSITES = 38;
 static_assert(sizeof(SITE_NAME) / sizeof(SITE_NAME[0]) == NSITES && sizeof(SITE_DESC) / sizeof(SITE_DESC[0]) == NSITES, "every site needs a name and a description"); static int g_site = 0;
 static void buildSite(int k) {
     clearSite(); g_site = k;
     static void (*const BUILD[])() = { siteYard, siteHouse, siteOffices, siteKeep, siteBarn, siteDeck, siteFactory, siteShanty, siteHighRise, siteCourthouse, siteTimber, siteRows, siteWaterTower, siteBridge, siteLighthouse, siteSilos, siteChurch,
-        siteGas, siteSuburb, siteCastle, siteHangar, sitePyramid, siteBlocks, siteDominoes, siteStadium, siteCell, siteTemple, siteWarehouse, siteMall, siteTrestle, siteFlats, siteSkyscraper, siteMidrise, siteTower, siteMast, siteBraid };
+        siteGas, siteSuburb, siteCastle, siteHangar, sitePyramid, siteBlocks, siteDominoes, siteStadium, siteCell, siteTemple, siteWarehouse, siteMall, siteTrestle, siteFlats, siteSkyscraper, siteMidrise, siteTower, siteMast, siteBraid, siteBasalt };
     static_assert(sizeof(BUILD) / sizeof(BUILD[0]) == NSITES - 1, "one builder for each site but the empty lot"); if (k < NSITES - 1) BUILD[k]();
-    if (BUILD[tmin(k, NSITES - 2)] == siteBraid && k < NSITES - 1) g_bombK = 6; else if (BOMBS[g_bombK].kg > 500) g_bombK = 1;   // the 10,000 kg charges are for this one
+    if (giant()) g_bombK = 6; else if (BOMBS[g_bombK].kg > 500) g_bombK = 1;   // the 10,000 kg charges are for the two 800-story ones
     { bool green = false; for (const Pave& p : g_pave) if (p.kind == GK_GRASS || p.kind == GK_YELLOW || p.kind == GK_ASPHALT) green = true;   // a finished place with lawns, a street or a car park stands on grass, not on a building lot
         if (green) { Pave p = { -g_pad, -g_pad, g_pad, g_pad, GK_GRASS }; g_pave.insert(g_pave.begin(), p); g_groundQ.clear(); } }
     g_rot = 0; g_jointOverride = -1; recomputeTopology(); LOG("site %s: %d pieces, %d joints", SITE_NAME[k], (int)g_P.size(), (int)g_J.size());
@@ -567,7 +568,7 @@ enum { PK_DUST, PK_SMOKE, PK_FIRE, PK_SPARK, PK_CHIP, PK_SPRAY, PK_FLASH };
 struct Part { vec3 p, v, col; float t, life, size, seed; int kind; };
 static std::vector<Part> g_parts;
 static void clearParts() { g_parts.clear(); }
-static void spawn(int kind, vec3 p, vec3 v, float life, float size, vec3 col) { if (g_parts.size() >= 8000 || !finite3(p) || !finite3(v)) return; Part q; q.p = p; q.v = v; q.col = col; q.t = 0; q.life = life; q.size = size; q.seed = rnd(); q.kind = kind; g_parts.push_back(q); }
+static void spawn(int kind, vec3 p, vec3 v, float life, float size, vec3 col) { if (g_parts.size() >= (size > 8 ? 11000u : 8000u) || !finite3(p) || !finite3(v)) return; Part q; q.p = p; q.v = v; q.col = col; q.t = 0; q.life = life; q.size = size; q.seed = rnd(); q.kind = kind; g_parts.push_back(q); }
 static vec3 dustCol(int m) { if (isGypsum(m)) return V(.92f, .91f, .88f); if (m == MT_ADOBE || m == MT_SANDBAG) return V(.7f, .58f, .42f); if (m == MT_STRAW) return V(.85f, .75f, .45f); if (m == MT_FOAM) return V(.7f, .82f, .95f); if (m == MT_STONE) return V(.72f, .7f, .68f); if (m == MT_BRICK) return V(.6f, .35f, .27f); if (isWoodish(m)) return V(.75f, .62f, .45f); if (m == MT_CONCRETE || m == MT_CMU) return V(.7f, .69f, .66f); return V(.6f, .6f, .6f); }
 static void dustBurst(vec3 p, int m, int n, float sp, float size) { vec3 c = dustCol(m); for (int i = 0; i < n; i++) spawn(PK_DUST, p + rndDir() * 0.1f, rndDir() * sp * rnd(0.3f, 1) + V(0, 0.3f, 0), rnd(1.5f, 3.5f), size * rnd(0.6f, 1.2f), c * rnd(0.85f, 1.05f)); }
 static void chipBurst(vec3 p, int m, int n, float sp) { vec3 c = m >= 0 && m < MT_COUNT ? MATS[m].col : V(.5f, .5f, .5f); for (int i = 0; i < n; i++) spawn(PK_CHIP, p, rndDir() * sp * rnd(0.3f, 1) + V(0, sp * 0.4f, 0), rnd(1.5f, 3.0f), rnd(0.012f, 0.035f) * (m == MT_GLASS ? 0.7f : 1.0f), c * rnd(0.8f, 1.1f)); }
@@ -575,7 +576,7 @@ static void sparkBurst(vec3 p, vec3 dir, int n, float sp) { for (int i = 0; i < 
 static void updateParts(float dt) {
     for (size_t i = 0; i < g_parts.size();) { Part& q = g_parts[i]; q.t += dt; if (q.t >= q.life) { q = g_parts.back(); g_parts.pop_back(); continue; }
         switch (q.kind) {
-        case PK_DUST: q.v *= expf(-2.2f * dt); q.v.y += 0.12f * dt; q.size += dt * 0.35f; break;
+        case PK_DUST: q.v *= expf(-2.2f * dt); q.v.y += 0.12f * dt; q.size += dt * (q.size > 8 ? 7.0f : 0.35f); break;
         case PK_SMOKE: q.v *= expf(-0.8f * dt); q.v.y += 0.9f * dt; q.v.x += 0.25f * dt; q.size += dt * 0.5f; break;
         case PK_FIRE: q.v.y += 2.5f * dt; q.v *= expf(-1.5f * dt); q.size *= expf(-0.9f * dt); break;
         case PK_SPARK: q.v += GRAV * dt; if (q.p.y < 0.01f && q.v.y < 0) { q.v.y *= -0.3f; q.v.x *= 0.6f; q.v.z *= 0.6f; } break;
@@ -604,6 +605,7 @@ static void onEvent(const SimEvent& e) {
     case EV_IGNITE: play(S_IGNITE, e.p, 0.6f); break;
     case EV_BURNOUT: play(S_RATTLE, e.p, 0.4f, 0.8f); for (int i = 0; i < 8; i++) spawn(PK_SMOKE, e.p + rndDir() * 0.2f, V(0, 0.5f, 0) + rndDir() * 0.3f, rnd(3, 6), 0.4f, V(.2f, .2f, .2f)); sparkBurst(e.p, V(0, 1, 0), 12, 2.0f); break;
     case EV_GUY: { const float g = clampf(1.4f - len(e.p - g_eye) * 0.0008f, 0.5f, 1.4f); g_au.at(S_HIT_METAL, norm(e.p - g_eye) * 6.0f, g_rt, g, 0.35f); g_au.at(S_RICO, norm(e.p - g_eye) * 6.0f, g_rt, g, 0.4f, 0.03f); sparkBurst(e.p, V(0, 1, 0), 40, 9); break; }   // a cable under fifteen tons of pull lets go: heard all over the field
+    case EV_PLUME: { play(S_HIT_BIG, e.p, 1.2f, rnd(0.45f, 0.7f)); const vec3 c = V(.62f, .6f, .57f); for (int i = 0; i < 18; i++) { const float a = rnd() * 2 * PI; const vec3 d = V(cosf(a), 0, sinf(a)); spawn(PK_DUST, e.p + d * (e.mag * rnd(0.7f, 1.0f)) + V(0, rnd(-6, 10), 0), d * rnd(40, 420) + V(0, rnd(0, 110), 0), rnd(12, 26), rnd(24, 52), c * rnd(0.8f, 1.05f)); } break; }   // a whole story flattened: dust shoots out on every side
     case EV_CRUMBLE: { int m = e.a; if (m == MT_GLASS) { chipBurst(e.p, m, 8, 1.5f); } else { dustBurst(e.p, m, 3, 0.6f, 0.12f); chipBurst(e.p, m, 4, 1.5f); } break; }
     }
 }
@@ -693,7 +695,7 @@ static void emitParts() {
     std::sort(ord.begin(), ord.end());
     for (const auto& oi : ord) { const Part& q = g_parts[oi.second]; float f = q.t / q.life;
         switch (q.kind) {
-        case PK_DUST: emitBill(q.p, q.size, q.col, 12, cb(0.55f * (1 - f) * (1 - f)), q.seed); break;
+        case PK_DUST: emitBill(q.p, q.size, q.col, 12, cb(q.size > 8 ? 0.8f * (1 - f) * smooth(0, 0.04f, f) : 0.55f * (1 - f) * (1 - f)), q.seed); break;
         case PK_SMOKE: emitBill(q.p, q.size, q.col, 12, cb(0.6f * (1 - f) * smooth(0, 0.1f, f)), q.seed); break;
         case PK_FIRE: emitBill(q.p, q.size, mix(V(1.0f, .85f, .4f), V(1.0f, .25f, .05f), f), 11, 0, q.seed); break;
         case PK_SPARK: emitBill(q.p, q.size, V(1.0f, .7f, .3f) * (1.2f - f), 11, 0, q.seed); break;
@@ -1070,7 +1072,7 @@ static const char* g_siteFile = "constructor_site.txt";   // the self-tests save
 static void sitePath(char* o) { snprintf(o, MAX_PATH, "%s%s", g_dir, g_siteFile); }
 static void saveSite() {
     char p[MAX_PATH]; sitePath(p); FILE* f = fopen(p, "w"); if (!f) { toast("COULD NOT SAVE"); return; }
-    std::vector<int> id(g_P.size(), -1); int n = 0; fprintf(f, "CONSTRUCTOR 1\n"); if (colossal()) fprintf(f, "W %g %g %g %g %d\n", g_world, g_wind.x, g_wind.y, g_wind.z, g_mast ? 1 : 0);
+    std::vector<int> id(g_P.size(), -1); int n = 0; fprintf(f, "CONSTRUCTOR 1\n"); if (colossal()) fprintf(f, "W %g %g %g %g %d\n", g_world, g_wind.x, g_wind.y, g_wind.z, (g_mast ? 1 : 0) + (g_solid ? 2 : 0));
     for (size_t i = 0; i < g_P.size(); i++) { const Piece& q = g_P[i]; if (!q.alive || q.item == IT_MACHINE) continue; id[i] = n++;
         fprintf(f, "P %d %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d %g %d\n", q.item, q.mat, q.rebar ? 1 : 0, q.h.x, q.h.y, q.h.z, q.pos.x, q.pos.y, q.pos.z, q.q.w, q.q.x, q.q.y, q.q.z, q.hp, q.hpMax, q.temp, q.wet, q.burning ? 1 : 0, q.charr, q.look); }
     for (size_t k = 0; k < g_J.size(); k++) { const Joint& j = g_J[k]; if (!j.alive || id[j.a] < 0 || (j.b >= 0 && id[j.b] < 0)) continue; vec3 jp, jn, t1, t2; jointWorld(j, jp, jn, t1, t2);
@@ -1089,7 +1091,7 @@ static void loadSite() {
         else if (l[0] == 'J') { int a, b, t; float v[14]; if (sscanf(l, "J %d %d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &a, &b, &t, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12], &v[13]) != 17) continue;
             if (a < 0 || a >= (int)map.size() || b >= (int)map.size() || map[a] < 0 || (b >= 0 && map[b] < 0) || t < 0 || t >= J_COUNT) continue;
             makeJoint(map[a], b >= 0 ? map[b] : -1, V(v[0], v[1], v[2]), V(v[3], v[4], v[5]), V(v[6], v[7], v[8]), V(v[9], v[10], v[11]), v[12], v[13], t); }
-        else if (l[0] == 'W') { float w; vec3 d; int m; if (sscanf(l, "W %f %f %f %f %d", &w, &d.x, &d.y, &d.z, &m) == 5 && w > 100 && w < 20000 && len2(d) < 1e4f) { g_world = w; g_wind = d; g_mast = m != 0; } }
+        else if (l[0] == 'W') { float w; vec3 d; int m; if (sscanf(l, "W %f %f %f %f %d", &w, &d.x, &d.y, &d.z, &m) == 5 && w > 100 && w < 20000 && len2(d) < 1e4f) { g_world = w; g_wind = d; g_mast = (m & 1) != 0; g_solid = (m & 2) != 0; } }
         else if (l[0] == 'U') { int a, b; float v[10]; if (sscanf(l, "U %d %d %f %f %f %f %f %f %f %f %f %f", &a, &b, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) != 12 || !(v[6] > 0 && v[7] > 0 && v[9] > 0.1f)) continue;
             if (a < 0 || b < 0 || a >= (int)map.size() || b >= (int)map.size() || map[a] < 0 || map[b] < 0) continue; const Piece &A = g_P[map[a]], &B = g_P[map[b]]; addGuy(map[a], A.pos + A.R * V(v[0], v[1], v[2]), map[b], B.pos + B.R * V(v[3], v[4], v[5]), v[6], v[7], v[8]); g_guys.back().L0 = v[9]; }
         else if (l[0] == 'Y') { float v; if (sscanf(l, "Y %f", &v) == 1 && v > 1 && v < 1000) { g_pad = v; g_groundQ.clear(); } }
@@ -1384,7 +1386,9 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
         if (how == 0) blast(mastAnchor(2, 1) + V(0, 1.75f, 0), 50); else for (int k = 0; k < 4; k++) blast(V(k & 1 ? 1.6f : -1.6f, 2.5f, k & 2 ? -38.4f : -41.6f), 10); g_ev.clear();
         for (int k = 0; k < 20; k++) { run(2, "mast coming down 2s"); char t[32]; snprintf(t, sizeof t, "%d s after", 2 * (k + 1)); state(t); if (k % 5 == 4) census("mast"); } g_breakLog = nullptr; return; }
     // the Braid: "braid0" does it stand, saving, "braid1" one strand cut at the bottom, "braid2" all three, "braid3" one strand halfway up
-    if (part.compare(0, 5, "braid") == 0) { const int how = part[5] - '0'; g_breakLog = namer; nbl = 0; { double t = qnow(); buildSite(35); LOG("built in %.0f ms", qnow() - t); } census("braid built");
+    // Basalt the same way: "basal1" the columns along one side at the ground, "basal2" all around the outside, "basal3" one side halfway up
+    const bool bas = part.compare(0, 5, "basal") == 0;
+    if (bas || part.compare(0, 5, "braid") == 0) { const int how = part[5] - '0'; g_breakLog = namer; nbl = 0; { double t = qnow(); buildSite(bas ? 36 : 35); LOG("built in %.0f ms", qnow() - t); } census("braid built");
         auto state = [&](const char* tag) { float hi = 0, st = 0; int up = 0; for (const Piece& p : g_P) if (p.alive) { hi = tmax(hi, p.pos.y); if (p.body < 0) { up++; st = tmax(st, p.pos.y); } } size_t big = 0; for (const Body& b : g_B) if (b.alive) big = tmax(big, b.pcs.size()); LOG("   %s: highest piece %.0f m, standing up to %.0f m (%d pieces), biggest loose section %d pieces, %d hinges, bad numbers %d", tag, hi, st, up, (int)big, (int)g_hinges.size(), g_nanFixes);
             for (const Comp& C : g_C) if (C.pcs.size() > 1000) LOG("   group of %d: grounded %d, solving %d, converged %d, its %d, residual %.5f, max util %.2f", (int)C.pcs.size(), C.grounded, C.solving, C.converged, C.its, C.res, C.maxUtil); };
         if (!how) {   // a design check: with nothing allowed to break, the worst of each kind of member and joint, by height
@@ -1393,7 +1397,7 @@ static void selfTest(const std::string& part) {   // part: which tests this proc
             for (const Piece& p : g_P) if (p.alive && len(V(p.pos.x, 0, p.pos.z)) < 130) put(std::string("piece ") + ITEMS[p.item].name, p.pos.y, p.util); for (auto& t : tab) { char s[200]; int k = 0; for (float v : t.second) k += snprintf(s + k, sizeof s - k, " %5.2f", v); LOG("   DESIGN%s  %s", s, t.first.c_str()); }
             float lean = 0; for (const Piece& p : g_P) if (p.alive) lean = tmax(lean, sqrtf((float)(p.x[0] * p.x[0] + p.x[2] * p.x[2]))); LOG("   DESIGN moves sideways at most %.2f m", lean); g_noBreak = false; }
         run(1, "settle 1s"); state("1 s"); run(5, "settle 6s"); state("6 s"); census("braid settled"); worstOf(); if (!how) { run(8, "settle 14s"); state("14 s"); g_siteFile = "obj\\test_site.txt"; saveSite(); clearWorld(); loadSite(); run(6, "saved and loaded, 6s"); state("saved and loaded"); worstOf(); g_breakLog = nullptr; return; }
-        g_snapLog = 0; const int lv = how == 3 ? 100 : 0; for (int k = 0; k < 3; k++) { if (how != 2 && k) continue; BrAt b = brAt(k, lv + 0.3f); for (int j = 0; j < 4; j++) blast(b.c + (b.er * BR_SX[j] + b.et * BR_SZ[j]) * (b.a - 0.4f), 10000); } g_ev.clear();
+        g_snapLog = 0; const int lv = how == 3 ? 100 : 0; if (bas) { int n = 0; for (const vec3& c : bsCharges(how, lv)) { blast(c, 10000); n++; } LOG("%d charges of 10,000 kg", n); } else for (int k = 0; k < 3; k++) { if (how != 2 && k) continue; BrAt b = brAt(k, lv + 0.3f); for (int j = 0; j < 4; j++) blast(b.c + (b.er * BR_SX[j] + b.et * BR_SZ[j]) * (b.a - 0.4f), 10000); } g_ev.clear();
         const double t1 = qnow(); for (int k = 0; k < 40 && qnow() - t1 < 150e3; k++) { run(2, "braid coming down 2s"); char t[32]; snprintf(t, sizeof t, "%d s after", 2 * (k + 1)); state(t); if (k % 6 == 5) census("braid"); } g_breakLog = nullptr; return; }
     if (part == "high") { buildSite(8); run(2, "settle 2s"); for (int i = 0; i <= 3; i++) for (int j = 0; j <= 3; j++) blast(V(-11 + i * 7.3152f, 1.8f, -38 + j * 7.3152f), 15);
         g_ev.clear(); run(2, "highrise collapse 0-2s"); run(4, "highrise collapse 2-6s"); census("highrise collapse"); return; }
@@ -1466,6 +1470,7 @@ static void runTests() {
     if (testFlag("selftest", 'h')) { launch("shots", "landshots", 6); collect(); return; }   // pictures of landings, before and after
     if (testFlag("selftest", 'm')) { for (int k = 0; k < 3; k++) launch("selftest", "mast" + std::to_string(k), 3); if (testFlag("takeshots", 'm')) launch("shots", "mastshots", 3); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the 4,000' mast
     if (testFlag("selftest", 'n')) { for (int k = 0; k < 4; k++) launch("selftest", "braid" + std::to_string(k), 3); if (testFlag("takeshots", 'n')) launch("shots", "braidshots", 3); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the 800-story one
+    if (testFlag("selftest", 'z')) { for (int k = 0; k < 4; k++) if (testFlag("selftest", (char)('0' + k))) launch("selftest", "basal" + std::to_string(k), 3); if (testFlag("takeshots", 'z')) launch("shots", "basaltshots", 4); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // the other 800-story one: "z0" to "z3" say which parts
     if (testFlag("selftest", 'g')) { launch("selftest", "pause", 0); collect(); LOG("tests done in %.0f s", (qnow() - t0) / 1000); return; }   // does anything stop in mid-air, at the frame rates people play at
     if (testFlag("selftest", 'c')) {   // just the big collapses, one at a time, with how busy the rest of the computer is
         const char* big[4] = { "all", "sky", "high", "tower" }; for (int k = 0; k < 4; k++) { FILETIME i0, k0, u0, i1, k1, u1; GetSystemTimes(&i0, &k0, &u0); Sleep(1000); GetSystemTimes(&i1, &k1, &u1);
@@ -1530,6 +1535,17 @@ static void braidShots() {
     const double t1 = qnow(); int f = 0; const int fr[10] = { 60, 240, 540, 840, 1140, 1440, 1800, 2200, 2700, 3600 }; for (int k = 0; k < 10 && qnow() - t1 < 200e3; k++) { double t0 = qnow(); shotRun(fr[k] - f - 1); LOG("braid film: frames to %d took %.1f ms each (sim and drawing)", fr[k], (qnow() - t0) / (fr[k] - f - 1)); char nm[48]; snprintf(nm, sizeof nm, "99_braid_%04d", fr[k]); shot(nm, 1); f = fr[k]; }
     vec3 m = V(0, 0, 0); float n = 0; for (const Piece& p : g_P) if (p.alive && p.body >= 0) { m += p.pos; n += 1; } if (n > 0) m = m / n; lookAt(m + V(500, 420, 700), m); shot("99_braid_wreck", 3);
 }
+static void basaltShots() {
+    buildSite(36); resetPlayer(); g_paused = false; g_tool = T_BOMB; shotRun(60); shot("50_basalt_start", 30); g_pl.fly = true;
+    g_paused = true; g_page = 3; g_sel = 36; shot("49_basalt_menu", 3); g_page = 0; g_paused = false;
+    lookAt(V(1100, 900, 1900), V(0, 1550, 0)); shot("51_basalt", 3); lookAt(V(-1500, 900, 1500), V(0, 1550, 0)); shot("51_basalt_back", 3); lookAt(V(-250, 330, 480), V(0, 330, 0)); shot("52_basalt_low", 3);
+    for (int q = 0; q < 3; q++) { const int k = q == 0 ? 0 : q == 1 ? 7 : 14; const vec3 c = g_bs.c[k] + V(0, bsY(bsH(k)), 0), d = bsDir(g_bs.up[k]), a = bsAlong(g_bs.up[k]); lookAt(c + norm(V(c.x, 0, c.z)) * 52 + V(0, 36, 0), c + V(0, 4, 0)); char nm[32]; snprintf(nm, sizeof nm, "53_basalt_garden%d", k); shot(nm, 3);
+        if (q == 1) { lookAt(c - d * 15 + a * 3 + V(0, 2.1f, 0), c + d * 14 + V(0, 12, 0)); shot("54_basalt_walk", 3); } }
+    { const float y = bsY(120); lookAt(V(560, y + 420, 420), V(0, y - 40, 0)); shot("55_basalt_stair", 3); } lookAt(V(150, 3150, 190), V(0, 3095, 0)); shot("56_basalt_crown", 3); g_stress = true; lookAt(V(1100, 900, 1900), V(0, 1550, 0)); shot("57_basalt_stress", 3); g_stress = false;
+    { double t = qnow(); shotRun(120); LOG("standing: %.2f ms a frame, sim and drawing", (qnow() - t) / 120); }
+    lookAt(V(1600, 700, 2700), V(0, 1300, 0)); { int j = 0; for (const vec3& p : bsCharges(1, 0)) { Charge c; c.kg = 10000; c.lit = true; c.fuse = 0.05f + 0.1f * j++; c.piece = -1; c.serial = 0; c.pos = p; g_charges.push_back(c); } }
+    const double t1 = qnow(); int f = 0; const int fr[10] = { 60, 240, 540, 840, 1140, 1440, 1800, 2200, 2700, 3600 }; for (int k = 0; k < 10 && qnow() - t1 < 240e3; k++) { double t0 = qnow(); shotRun(fr[k] - f - 1); LOG("basalt film: frames to %d took %.1f ms each (sim and drawing)", fr[k], (qnow() - t0) / (fr[k] - f - 1)); char nm[48]; snprintf(nm, sizeof nm, "58_basalt_%04d", fr[k]); shot(nm, 1); f = fr[k]; }
+}
 static void landShots() {   // the 102-story tower and the high-rise coming down on their side, by the old rules and the new
     static const int site[2] = { 33, 8 }; for (int s = 0; s < 2; s++) for (int on = 0; on < 2; on++) { g_crashOn = on != 0; buildSite(site[s]); resetPlayer(); g_paused = false; g_tool = T_BOMB; g_pl.fly = true; shotRun(30); float H = 0; int j0 = 0; layDown(H, j0);
         const float L = H * 1.05f; int f = 0; const int fr[4] = { 5, 90, 210, 420 }; for (int k = 0; k < 4; k++) { lookAt(V(L * 0.45f, L * 0.45f, L * 0.95f), V(L * 0.45f, L * 0.05f, 0)); shotRun(fr[k] - f - 1); char nm[48]; snprintf(nm, sizeof nm, "70_land%d_%s_%03d", site[s], on ? "new" : "old", fr[k]); shot(nm, 1); f = fr[k]; } }
@@ -1561,6 +1577,7 @@ static void runShots(const std::string& part) {
         g_tool = T_STEEL; g_mode = FM_WELD; lookAt(V(0, 1.6f, 1.5f), V(0, 28 * INCH, 0)); shot("61_ghost_weld", 6); g_tool = T_LUMBER; g_mode = FM_NAILS; lookAt(V(3, 1.6f, 1.5f), V(3, 28 * INCH, 0)); shot("62_ghost_nails", 6); return; }
     if (part == "landshots") { initItemState(); g_time = 20; landShots(); return; }
     if (part == "braidshots") { initItemState(); g_time = 20; braidShots(); return; }
+    if (part == "basaltshots") { initItemState(); g_time = 20; basaltShots(); return; }
     if (part == "mastshots") { initItemState(); g_time = 20; mastShots(); return; }
     if (part == "towershots") { initItemState(); g_time = 20; towerShots(); return; }
     if (part.compare(0, 4, "sets") == 0) { initItemState(); g_paused = false; g_time = 20; siteShots(atoi(part.c_str() + 4)); return; }

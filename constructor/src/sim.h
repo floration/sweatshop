@@ -225,6 +225,7 @@ struct Piece {
     float sh[5];                     // how far it is drawn moved (x, z) and turned: follows x, no faster than such a thing can move
     bool sway; vec3 Tpd;            // part of a guyed structure: drawn where it leans to, and the extra turning its load does because of that
     float kickT; vec3 kick; float creakT; int look; float charr;
+    bool thru;                       // squeezed out from under a falling tower: the tower is past it already and doesn't touch it again
     std::vector<int> joints;
 };
 struct Joint {
@@ -248,7 +249,7 @@ struct Body {
 };
 struct Cand { float u; int kind, id, axis; float at; };   // something overloaded: joint id (kind 0) or piece id (kind 1) cut across axis at `at`
 struct Comp { std::vector<int> pcs, jts; bool grounded, machine, dirty, converged, solving, guyed; int body, its; unsigned long long sig; std::vector<double> lastF, cgP; float maxUtil, res; vec3 acc, alp; std::vector<float> gf; };   // acc, alp, gf: the motion or the shock that lastF was made with
-enum { EV_IMPACT, EV_JOINT, EV_SNAP, EV_CREAK, EV_SHATTER, EV_IGNITE, EV_BURNOUT, EV_CRUMBLE, EV_GUY, EV_COUNT };
+enum { EV_IMPACT, EV_JOINT, EV_SNAP, EV_CREAK, EV_SHATTER, EV_IGNITE, EV_BURNOUT, EV_CRUMBLE, EV_GUY, EV_PLUME, EV_COUNT };
 struct SimEvent { int type; vec3 p; float mag; int a, b; };
 
 static std::vector<Piece> g_P; static std::vector<Joint> g_J; static std::vector<Body> g_B; static std::vector<Comp> g_C;
@@ -263,7 +264,7 @@ struct GripCon { bool on; int body; vec3 target, targetV; float fmax; };
 static RopeCon g_rope; static DriveCon g_drive; static GripCon g_grip;
 static float g_structMs = 6.0f; static bool g_urgent; static int g_solveIts, g_solveRounds;   // time the frame solver may take per frame; counters for the self-test
 static const int BIG_BLOCK = 250;    // a loose lump of more pieces than this may not come to rest until the frame solver has passed judgment on its landing
-static const int MAX_ALIVE = 24000;  // the most pieces a site can hold
+static const int MAX_ALIVE = 100000; // the most pieces a site can hold
 static int g_rubbleMax = 12000;      // past this nothing breaks into smaller pieces any more; only chips turn to dust. Grows with what is standing, up to MAX_ALIVE
 static void emit(int type, vec3 p, float mag, int a = 0, int b = 0) { if (!finite3(p) || !(fabsf(mag) < 1e30f)) return; if (g_ev.size() < 600) { SimEvent e = { type, p, mag, a, b }; g_ev.push_back(e); } }
 
@@ -900,6 +901,7 @@ static bool solveComp(int ci, double deadline) {
         if (C.pcs.size() < 2 || C.body < 0) return false; if (g_B[C.body].sleeping) { C.converged = true; C.dirty = C.solving = false; return false; } active = C.solving;
         for (int pi : C.pcs) { Piece& p = g_P[pi]; float w = p.mass * 9.81f * 3; if (len2(p.Fh) > w * w) { active = true; break; } }
         if (!active) { C.converged = true; C.dirty = false; g_B[C.body].judged = true; return false; }
+        if (g_solid && towering(g_B[C.body])) { C.converged = true; C.dirty = C.solving = false; g_B[C.body].judged = true; return false; }   // see crushDown
         if (giant() && np > 40 && g_simTime - g_B[C.body].born < 0.35) return false; }   // a thing this size takes a moment to break: news travels through it at the speed of sound, and the parts have to move before they pull on each other afresh
     if (!active && g_shock.empty()) return false;
     const bool dynamic = !C.grounded; const int N = np * 6; vec3 X = V(0, 0, 0); mat3 F0 = mident(); if (dynamic) { X = g_B[C.body].x; F0 = qmat(g_B[C.body].q); }
@@ -990,7 +992,7 @@ static bool solveComp(int ci, double deadline) {
         for (const Guy& g : g_guys) if (g.alive && g.both && !g.slack) for (int q = 0; q < 2; q++) { const Piece& p = g_P[g.e[q].piece]; if (p.comp != ci || !isLong(p)) continue; const int k = p.slot; const mat3& R = S.rot[k]; vec3 a = endPt(g.e[q], false), n = norm(endPt(g.e[1 - q], false) - a), r = a - p.pos;
             const float given = q ? (float)g.given : g.Tc; gF[k] += n * given; gT[k] += cross(r, n * given); SecLoad l = { mtmul(R, r), mtmul(R, n * g.T), V(0, 0, 0), V(0, 0, 0) }; secL[k].push_back(l); } }
     static std::vector<Cand> tc[17]; float tu[17] = {}; int nt = np > 250 ? tmin(g_pool.threads(), 8) : 1; for (int t = 0; t < nt; t++) tc[t].clear();
-    const bool huge = giant(), crowded = (int)g_P.size() - (int)g_freeP.size() > MAX_ALIVE - 2000; auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
+    const bool huge = giant(), crowded = (int)g_P.size() - (int)g_freeP.size() > g_rubbleMax; auto pieces = [&](int tid) { if (tid >= nt) return; float mu = 0; for (int k = np * tid / nt; k < np * (tid + 1) / nt; k++) { Piece& p = g_P[C.pcs[k]]; if (!isLong(p)) continue;
         bool bed = false; for (int ji : p.joints) if (g_J[ji].b < 0 && g_J[ji].e1 * g_J[ji].e2 > 0.5f * 4 * (p.h.x * p.h.y + p.h.y * p.h.z + p.h.x * p.h.z) / 3) bed = true;
         // lying along nearly all of something else (a slab on a girder, a doubled plate): continuously supported, it can't bend on its own either
         if (p.mat == MT_FLOORING && p.joints.size() >= 2) bed = true;   // strips nailed down all over: they follow the floor under them
@@ -1070,7 +1072,9 @@ static void solveStructures(float dt) {
     static float urgentT = 0; if (g_urgent) urgentT = 1.5f; urgentT -= dt; g_urgent = false; if (g_calm > 0) g_calm -= dt; if (g_failT > 0) g_failT -= dt;
     if (g_blastT > 0 && (g_blastT -= dt) <= 0) for (Comp& C : g_C) if (C.grounded) { C.dirty = true; C.solving = false; }   // the wave has gone: now see what still stands
 
-    double end = qnow() + g_structMs * (urgentT > 0 ? 1.6 : 1.0); static u32 turn = 0; static std::vector<int> gl; turn++;
+    double end = qnow() + g_structMs * (urgentT > 0 ? 1.6 : 1.0) * (!g_solid ? 1 : g_crushT > 0 ? 0.5 : 2);   // (nineteen towers in one: a lot to solve, until it is coming down anyway)
+    g_crushT = tmax(0.0f, g_crushT - dt);
+ static u32 turn = 0; static std::vector<int> gl; turn++;
     // standing structures: solve, let go of what is overloaded, and solve again, so a failure runs through a building in a few
     // frames instead of one step at a time. Then loose chunks that took a hard knock.
     for (int round = 0; round < 2; round++) { gl.clear(); for (size_t c = 0; c < g_C.size(); c++) if (g_C[c].grounded) gl.push_back((int)c); bool broke = false; size_t m = gl.size();
@@ -1137,6 +1141,7 @@ static void genContacts(float dt) {
                 addContact(out, (int)bi, ob, -1, qi, cp, -nw, depth, 0.5f); };
             g_sgrid.query(mn, mx, test); g_dgrid.query(mn, mx, test); continue;
         }
+        const bool tower = g_solid && towering(b);
         for (int k0 = I.a; k0 < I.b; k0++) {
             const int pi = b.pcs[k0]; const Piece& P = g_P[pi]; OBB A = obbOf(P); vec3 ch = collHalf(P);
             vec3 hh = aabbHalf(P), vp = b.v + cross(b.w, P.pos - b.x); const float turn = tmin(len(b.w) * dt, 0.5f) * tmin(tmax(hh.x, tmax(hh.y, hh.z)), 0.5f);
@@ -1148,7 +1153,8 @@ static void genContacts(float dt) {
             u32 st = ++sn; vec3 qmn, qmx; sweptBox(b, P, dt, qmn, qmx);
             auto test = [&](int qi) { if (stv[qi] == st) return; stv[qi] = st; const Piece& Q = g_P[qi]; if (!Q.alive || Q.body == (int)bi) return;
                 int ob = Q.body; bool otherAwake = ob >= 0 && !g_B[ob].sleeping; if (otherAwake && ob < (int)bi) return;   // each awake pair once
-                if (huge && ob >= 0 && P.pos.y > 130 && Q.pos.y > 130 && P.item != IT_MACHINE && Q.item != IT_MACHINE) return;   // what falls through the air together is left to fall; it meets again in the heap
+                if (g_solid && (Q.thru ? tower : P.thru && ob >= 0 && towering(g_B[ob]))) return;
+                if (huge && ob >= 0 && P.pos.y > 130&& Q.pos.y > 130 && P.item != IT_MACHINE && Q.item != IT_MACHINE) return;   // what falls through the air together is left to fall; it meets again in the heap
                 if (tall && ((g_mast && P.pos.y > 25 && Q.pos.y > 25 && P.item != IT_MACHINE) || (folding && hinged((int)bi, ob)))) return;   // lengths of an open lattice pass each other in the air, and what folds over doesn't grind against what it folds over
                 vec3 qh = aabbHalf(Q), dd = Q.pos - P.pos, rel = vp; float gap = NEAR_GAP + turn; if (otherAwake) { const Body& o = g_B[ob]; rel -= o.v + cross(o.w, Q.pos - o.x); gap += tmin(len(o.w) * dt, 0.5f) * tmin(tmax(qh.x, tmax(qh.y, qh.z)), 0.5f); }
                 gap += tmin(len(rel) * dt, 0.6f); if (fabsf(dd.x) > hh.x + qh.x + gap || fabsf(dd.y) > hh.y + qh.y + gap || fabsf(dd.z) > hh.z + qh.z + gap) return;   // boxes apart: skip the full test
@@ -1225,10 +1231,37 @@ static void crashLandings(float dt) {
     for (const Contact& c : g_ct) if (c.bb >= 0 && c.ln > 0) { if (done[c.ba] && !done[c.bb]) keep[c.bb] = tmax(keep[c.bb], keep[c.ba]); else if (done[c.bb] && !done[c.ba]) keep[c.ba] = tmax(keep[c.ba], keep[c.bb]); }
     for (size_t k = 0; k < keep.size(); k++) if (keep[k] > 0 && !upright(g_B[k])) { Body& b = g_B[k]; b.v += (g_v0[k] - b.v) * keep[k]; b.w += (g_w0[k] - b.w) * keep[k]; }
 }
+// CRUSH-DOWN. A solid tower a mile or two tall works every one of its stories as hard as any other, so once the part above is
+// on the move nothing in its way can hold it. Where it comes down, the story it lands on (or its own lowest one, on the ground)
+// is flattened and bursts out sideways, and what is above goes on with the speed that crushing left it, faster every time.
+static int g_crushed, g_crushLog; static float g_crushDt, g_crushTop;
+static void crushDown() {
+    if (!g_solid) return; static std::vector<int> vic; const int NB = (int)g_v0.size();
+    for (int bi = 0; bi < NB; bi++) { if (!g_B[bi].alive || g_B[bi].sleeping || !towering(g_B[bi])) continue; Body& b = g_B[bi]; const float lay = 13;
+        float low = 1e9f; for (int pi : b.pcs) low = tmin(low, g_P[pi].pos.y); float up = 0, on = -1, most = 0; vec3 at = V(0, 0, 0);
+        for (const Contact& c : g_ct) { if (c.ln <= 0 || (c.ba != bi && c.bb != bi)) continue; const bool a = c.ba == bi; const float f = (a ? -c.n.y : c.n.y) * c.ln; if (f <= 0) continue; up += f; at += c.p * f; const int o = a ? c.pb : c.pa; if (o >= 0 && g_P[o].body < 0 && g_P[o].comp >= 0 && g_C[g_P[o].comp].pcs.size() > 60 && f > most) { most = f; on = c.p.y; } }
+        const float g = 9.81f, vy = tmax(0.0f, -g_v0[bi].y); if (up < 0.25f * b.m * g * g_crushDt) continue; at = at / up;
+        // what the story that takes it can bear, bent and out of true as it is
+        const bool below = on > 20; vec3 mn = V(1e9f, 0, 1e9f), mx = -mn; vic.clear(); for (int pi : b.pcs) { const Piece& p = g_P[pi]; if (p.pos.y > (below ? tmax(on, low) + 45 : low + lay)) continue; mn.x = tmin(mn.x, p.pos.x); mn.z = tmin(mn.z, p.pos.z); mx.x = tmax(mx.x, p.pos.x); mx.z = tmax(mx.z, p.pos.z); if (!below) vic.push_back(pi); }
+        if (below) for (size_t i = 0; i < g_P.size(); i++) { const Piece& p = g_P[i]; if (p.alive && p.body < 0 && p.pos.y > on - lay && p.pos.y < on + 8 && p.pos.x > mn.x - 4 && p.pos.x < mx.x + 4 && p.pos.z > mn.z - 4 && p.pos.z < mx.z + 4) vic.push_back((int)i); }
+        // and whatever it rests on right now, wherever that sticks out
+        if (below) { for (const Contact& c : g_ct) { if (c.ln <= 0 || (c.ba != bi && c.bb != bi)) continue; const int o = c.ba == bi ? c.pb : c.pa; if (o >= 0 && g_P[o].alive && g_P[o].item != IT_MACHINE && (g_P[o].body < 0 || !towering(g_B[g_P[o].body]))) vic.push_back(o); } std::sort(vic.begin(), vic.end()); vic.erase(std::unique(vic.begin(), vic.end()), vic.end()); }
+        float cap = 0; for (int pi : vic) { const Piece& p = g_P[pi]; if (p.mat == MT_BUILTUP && fabsf(p.R.m[1][0]) > 0.9f) cap += 4 * p.h.y * p.h.z * 3.4e8f * 0.08f * p.strength; }
+        const bool holds = b.m * (g + vy * vy / 8) < cap || vic.empty(); if (g_breakLog && g_crushLog++ < 400) LOG("     CRUSH%s top %.0f foot %.0f lands on %.0f at %.1f m/s (%.1f after the contacts), %d pieces, bears %.2f of it", holds ? " HELD" : "", b.mx.y, low, on, vy, -b.v.y, (int)vic.size(), cap / (b.m * g));
+        if (holds) continue; g_crushT = 2;
+        const vec3 mid = (mn + mx) * 0.5f, v0 = g_v0[bi], w0 = g_w0[bi]; int n = 0; for (int pi : vic) { Piece& p = g_P[pi]; if (p.item == IT_MACHINE) continue;
+            if (rnd() > (p.mat == MT_BUILTUP ? 0.45f : 0.16f)) { killPiece(pi); continue; }   // most of it is ground to dust: that is the cloud
+            while (!p.joints.empty()) breakJoint(p.joints.back(), n++ % 24 == 0);
+            vec3 d = V(p.pos.x - mid.x, 0, p.pos.z - mid.z), r = rndDir(); r.y = 0; d = norm(norm(d + V(0.01f, 0, 0)) + r * 0.5f + V(0.001f, 0, 0)); const vec3 want = d * (7 + rnd() * 16 + tmin(vy, 60.0f) * 0.3f) + V(0, rnd() * 5 - tmin(vy, 40.0f) * 0.3f, 0);
+            p.kick = want - bodyVelAt(p.body, p.pos); p.kickT = 0.5f; p.thru = true; }
+        const float gone = tmin(lay, fabsf(g_crushTop - b.mx.y)); g_crushTop = b.mx.y;   // (each meter of the way down is paid for once)
+        const float v2 = vy * vy - 2 * g * gone * 0.45f, v = v2 > 0 ? sqrtf(v2) : tmin(vy, 1.0f); b.v = V(v0.x, -v, v0.z); b.w = w0 + (b.w - w0) * 0.3f; b.pv = b.v; b.pw = b.w; if (!below) b.massDirty = true;
+        g_topoDirty = true; g_staticDirty = true; g_urgent = true; g_crushed++; emit(EV_PLUME, V(mid.x, below ? on : tmax(low, 4.0f), mid.z), 0.5f * (mx.x - mn.x + mx.z - mn.z) * 0.5f, MT_CONCRETE, 0); (void)at; }
+}
 static void physicsStep(float dt) {
     if (!(dt > 1e-6f)) return;
     // forces
-    for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); if (colossal()) { b.v *= 1.0f / (1 + 0.0018f * len(b.v) * dt); if (b.v.y > 18) b.v.y = 18 + (b.v.y - 18) * 0.7f; } }   // steel that lands at 200 km/h bends, it doesn't bounce back up   // gravity comes in the small steps below
+    for (Body& b : g_B) { if (!b.alive || b.sleeping) continue; b.v *= 1.0f / (1 + 0.02f * dt); b.w *= 1.0f / (1 + (b.sphere ? 0.3f : 0.08f) * dt); if (colossal()) { if (!g_solid || !towering(b)) b.v *= 1.0f / (1 + 0.0018f * len(b.v) * dt); if (b.v.y > 18) b.v.y = 18 + (b.v.y - 18) * 0.7f; } }   // steel that lands at 200 km/h bends, it doesn't bounce back up   // gravity comes in the small steps below
     if (g_drive.on && g_drive.body >= 0 && g_B[g_drive.body].alive) {   // the bulldozer: tracks drive along its nose and won't slide sideways
         Body& b = g_B[g_drive.body]; b.sleeping = false; b.sleepT = 0; vec3 f = mcol(g_P[g_drive.piece].R, 0); f.y = 0; f = norm(f); vec3 side = cross(V(0, 1, 0), f);
         float spd = g_drive.speed > 0 ? g_drive.speed : 2.8f, ac = g_drive.accel > 0 ? g_drive.accel : 4.0f, tr = g_drive.turn > 0 ? g_drive.turn : 0.75f;
@@ -1338,6 +1371,7 @@ static void physicsStep(float dt) {
         if (c.pa >= 0) { Piece& q = g_P[c.pa]; q.Fst -= F; q.Tst -= cross(c.p - q.pos, F); q.Fsq += sq; }
     }
     if (g_crashOn) crashLandings(dt);
+    g_crushDt = dt; crushDown();
     double tq2 = qnow(); g_tm[2] += tq2 - tq1;
     // impact sounds: the hardest contact per body this step
     { static std::vector<float> hit; hit.assign(g_B.size(), 0); static std::vector<int> hc; hc.assign(g_B.size(), -1);
@@ -1516,7 +1550,11 @@ static int rayPieces(vec3 o, vec3 d, float maxT, float& tHit, vec3& nHit, bool m
 static void topoIfDirty() { if (!g_topoDirty) return; double t = qnow(); recomputeTopology(); g_tm[0] += qnow() - t; }
 static void simFrame(float dt, int steps, float stepDt) {
     g_breaksThisFrame = 0;
-    { int standing = 0; for (Piece& p : g_P) if (p.alive) { if (p.kickT > 0) p.kickT -= dt; if (p.body < 0) standing++; } g_rubbleMax = tmax(g_rubbleMax, giant() ? 17000 : tmin(MAX_ALIVE, standing * 8 / 5)); }
+    { int standing = 0, down = 0; for (Piece& p : g_P) if (p.alive) { if (p.kickT > 0) p.kickT -= dt; if (p.body < 0) standing++; else down++; }
+      // only while nothing is going on: what snaps in place would count as standing too, and raise the limit without end
+      static int was = 0; static float same = 0; if (standing + down != was) { was = standing + down; same = 0; } else same += dt;
+      if (down * 20 < standing && (g_calm > 0 || same > 0.5f)) g_rubbleMax = tmax(g_rubbleMax, tmin(MAX_ALIVE - 2000, standing * 8 / 5));
+      if (g_solid) { for (const Body& b : g_B) if (b.alive && towering(b)) standing += (int)b.pcs.size(); g_rubbleMax = tmax(12000, standing + 10000); } }   // what lies in the street of this one is limited by itself, or it would bury the machine as well
     topoIfDirty();
     // with thousands of things in motion one step per frame has to do (sleepers are cheap and don't count)
     { static bool coarse = false; int awake = 0; for (const Body& b : g_B) if (b.alive && !b.sleeping) awake++; coarse = awake > (coarse ? 1500 : 2500); const bool wasHeap = g_heap; g_heap = awake > (g_heap ? 400 : 7000);

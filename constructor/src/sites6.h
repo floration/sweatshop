@@ -28,6 +28,7 @@ static void brHouse(const BrSpot& s, float x, float z, float w, float d, float h
     const float t = 0.3f, y = 0.3f; for (int k = 0; k < 2; k++) { dress(brPut(s, IT_SKYDECK, wall, x - w, y, k ? z + d - t : z - d, x + w, y + h, k ? z + d : z - d + t), CL_LAP, wall); dress(brPut(s, IT_SKYDECK, wall, k ? x + w - t : x - w, y, z - d + t, k ? x + w : x - w + t, y + h, z + d - t), CL_LAP, wall); }
     const float rise = d * 0.7f, len2d = sqrtf(d * d + rise * rise) + 0.5f; for (int k = 0; k < 2; k++) { const float sg = k ? 1.0f : -1.0f; vec3 up = norm(V(0, rise, 0) - s.z * (sg * d)), n = cross(s.x, up); if (n.y < 0) n = -n;
         int pi = boxAt(IT_SKYDECK, s.o + s.x * x + s.z * (z + sg * d * 0.5f) + V(0, y + h + rise * 0.5f, 0) + n * 0.12f, s.x, (2 * w + 1) / INCH, up, len2d / INCH, n, 0.25f / INCH, FM_ADHESIVE); dress(pi, CL_SHINGLE, roof, up); } }
+static void brFeature(int n, const BrSpot& hub, float H, int leaf);
 static void brTown(int n, const BrSpot* bridge, const float* half, float wide, BrSpot hub, float hh) {
     static const int LEAF[7] = { TN_LEAF, TN_GREEN, TN_LEAF, TN_MUSTARD, TN_LEAF, TN_ORANGE, TN_GREEN }, ROOF[7] = { TN_CLAY, TN_SLATE, TN_BARN, TN_TEAL, TN_CHAR, TN_BROWN, TN_NAVY }; static const int WALL[4] = { TN_WHITE, TN_CREAM, TN_SAGE, TN_BIRCH };
     Joined strong(J_MOMENT); for (int k = 0; k < 3; k++) { const BrSpot& b = bridge[k]; const float L = half[k] - 7, W = wide * 0.5f;
@@ -35,14 +36,16 @@ static void brTown(int n, const BrSpot* bridge, const float* half, float wide, B
         for (int s = 0; s < 2; s++) brPut(b, IT_SKYDECK, TN_SKY, -L, 0, s ? W - 0.4f : -W, L, 1.5f, s ? W : -W + 0.4f);
         const int nh = tmax(1, (int)(L / 13)), nt = tmax(2, (int)(L / 6)); for (int i = 0; i < nh; i++) { const float x = -L + (i + 0.5f) * 2 * L / nh; brHouse(b, x, W * 0.5f + 0.6f, tmin(4.6f, L / nh * 0.6f), W * 0.24f, 3.4f + 2.6f * sri(2), WALL[sri(4)], ROOF[n]); }
         for (int i = 0; i < nt; i++) brTree(b, -L + (i + 0.5f) * 2 * L / nt, -W * 0.5f - 0.6f + (sr() - 0.5f) * W * 0.3f, 6 + sr() * 6, LEAF[n]); }
-    const float H = hh * 0.92f; brPut(hub, IT_SKYDECK, n == 3 ? TN_CREAM : TN_LEAF, -H, 0, -H, H, 0.3f, H);
+    const float H = hh * 0.92f; brPut(hub, IT_SKYDECK, n == 3 ? TN_CREAM : TN_LEAF, -H, 0, -H, H, 0.3f, H); brFeature(n, hub, H, LEAF[n]);
+}
+static void brFeature(int n, const BrSpot& hub, float H, int leaf) {   // what stands in the middle of a town, H meters to each side
     if (n == 0 || n == 3) { brPut(hub, IT_SKYDECK, TN_WHITE, -H * 0.62f, 0.3f, -H * 0.62f, H * 0.62f, 0.7f, H * 0.62f); brPut(hub, IT_SKYDECK, TN_SKY, -H * 0.56f, 0.7f, -H * 0.56f, H * 0.56f, 0.9f, H * 0.56f); }   // a pond, a swimming pool
     else if (n == 1) { brPut(hub, IT_LIME, 0, -2.5f, 0.3f, -2.5f, 2.5f, 2.3f, 2.5f); for (int s = 0; s < 3; s++) { const float r = 1.5f - 0.35f * s; brPut(hub, IT_LIME, 0, -r, 2.3f + s * 7, -r, r, 9.3f + s * 7, r); } }   // an obelisk
     else if (n == 2) { brPut(hub, IT_SKYDECK, TN_WHITE, -H * 0.75f, 0.3f, -0.15f, H * 0.75f, 0.36f, 0.15f); for (int s = 0; s < 2; s++) { const float x = s ? H * 0.75f : -H * 0.75f; for (int q = 0; q < 2; q++) brPut(hub, IT_SKYDECK, TN_WHITE, x - 0.12f, 0.3f, q ? 3.0f : -3.24f, x + 0.12f, 2.7f, q ? 3.24f : -3.0f); brPut(hub, IT_SKYDECK, TN_WHITE, x - 0.12f, 2.7f, -3.24f, x + 0.12f, 2.94f, 3.24f); } }   // a soccer field
     else if (n == 4) { for (int s = 0; s < 3; s++) { const float r = H * (0.6f - 0.17f * s); dress(brPut(hub, IT_SKYDECK, TN_SAGE, -r, 0.3f + s * 3.81f, -r, r, 0.3f + (s + 1) * 3.81f, r), CL_GLASS, TN_SAGE); } }   // a terraced greenhouse
     else if (n == 5) { for (int s = 0; s < 3; s++) { const float r = H * (0.5f - 0.13f * s); brPut(hub, IT_SKYDECK, s ? TN_RUST : TN_CREAM, -r, 0.3f + s * 2.6f, -r, r, 2.9f + s * 2.6f, r); } }   // a stepped temple of music
     else brTree(hub, 0, 0, 17, TN_GREEN);
-    if (n != 2 && n != 6) for (int k = 0; k < 4; k++) brTree(hub, BR_SX[k] * H * 0.84f, BR_SZ[k] * H * 0.84f, 5, LEAF[n]);
+    if (n != 2 && n != 6) for (int k = 0; k < 4; k++) brTree(hub, BR_SX[k] * H * 0.84f, BR_SZ[k] * H * 0.84f, 5, leaf);
 }
 
 // ------------------------------------------------------------------ the building
@@ -89,18 +92,20 @@ static void buildBraid() {
       for (int s = 0; s < 4; s++) { const float e = 2.0f - 0.4f * s; const int q = brBox(IT_HSS, s & 1 ? TN_WHITE : TN_RED, V(0, y + 6, 0), V(0, 1, 0), 12, V(1, 0, 0), e, V(0, 0, 1), e); brJoin(last, q, V(0, y, 0), V(0, 1, 0), V(1, 0, 0), e, e); last = q; y += 12; }
       const int q = brBox(IT_MULLION, TN_RED, V(0, y + 0.8f, 0), V(1, 0, 0), 1.5f, V(0, 1, 0), 1.6f, V(0, 0, 1), 1.5f); brJoin(last, q, V(0, y, 0), V(0, 1, 0), V(1, 0, 0), 0.8f, 0.8f); }
 }
-static void siteBraid() {
-    g_world = 3900; setGridCell(12.0f); g_pad = 150; g_org = V(0, 0, 0); g_rot = 0; const float M = 1 / INCH, G = 115; const int NB = 8;
+static const float BR_G = 115; static const int BR_NB = 8;   // a city block, and how many of them each way
+static void brGround() {
+    g_world = 3900; setGridCell(12.0f); g_pad = 150; g_org = V(0, 0, 0); g_rot = 0; const float M = 1 / INCH, G = BR_G; const int NB = BR_NB;
     // a city to stand in: sidewalks, a grid of streets, a park around the foot of it
     pave(GK_WALK, -(NB + 0.5f) * G * M, -(NB + 0.5f) * G * M, (NB + 0.5f) * G * M, (NB + 0.5f) * G * M);
     for (int i = -NB; i <= NB + 1; i++) { const float c = (i - 0.5f) * G * M, w = 9 * M, e = (NB + 0.5f) * G * M; pave(GK_ASPHALT, c - w, -e, c + w, e); pave(GK_ASPHALT, -e, c - w, e, c + w); }
     pave(GK_GRASS, -1.42f * G * M, -1.42f * G * M, 1.42f * G * M, 1.42f * G * M); pave(GK_WALK, -8 * M, -1.42f * G * M, 8 * M, 1.42f * G * M); pave(GK_WALK, -1.42f * G * M, -8 * M, 1.42f * G * M, 8 * M); pave(GK_WALK, -50 * M, -50 * M, 50 * M, 50 * M); pave(GK_WATER, -34 * M, -34 * M, 34 * M, 34 * M);
-    buildBraid();
+}
+static void brCity() { const float M = 1 / INCH, G = BR_G; const int NB = BR_NB;
     static const int TINT[6] = { TN_SLATE, TN_CREAM, TN_NAVY, TN_CLAY, TN_GRAY, TN_SAGE };
     for (int i = -NB; i <= NB; i++) for (int j = -NB; j <= NB; j++) { const float r = sqrtf((float)(i * i + j * j)); if (r < 2.1f || r > NB || sr() < 0.42f || (i == 0 && j > 0)) continue; const float w = 24 + sr() * 14, d = 24 + sr() * 14, h = BR_FH * (float)(int)(8 + sr() * sr() * 46 * (1.25f - r / NB)); const int tn = TINT[sri(6)];
         BrSpot s; s.o = V(i * G, 0, j * G); s.x = V(1, 0, 0); s.z = V(0, 0, 1); brPut(s, IT_FOOTING, 0, -w - 2, 0, -d - 2, w + 2, 1.4f, d + 2, FM_NAILS); const float t = 0.6f, y = 1.4f;
         for (int k = 0; k < 2; k++) { dress(brPut(s, IT_SKYDECK, tn, -w, y, k ? d - t : -d, w, y + h, k ? d : -d + t), CL_GLASS, tn); dress(brPut(s, IT_SKYDECK, tn, k ? w - t : -w, y, -d + t, k ? w : -w + t, y + h, d - t), CL_GLASS, tn); }
         brPut(s, IT_SKYDECK, TN_STONE, -w + t, y + h * 0.5f, -d + t, w - t, y + h * 0.5f + t, d - t); brPut(s, IT_SKYDECK, TN_CHAR, -w, y + h, -d, w, y + h + 0.8f, d); if (sr() < 0.5f) brPut(s, IT_SKYDECK, TN_GRAY, -w * 0.4f, y + h + 0.8f, -d * 0.4f, w * 0.3f, y + h + 6, d * 0.3f); }
     for (int k = 0; k < 14; k++) { At t((k & 1 ? 4.5f : -4.5f) * M + (k % 4 < 2 ? 1.5f : 2.5f) * G * M, 0, (-420 + k * 62) * M, k & 1 ? 0 : 2); kCar(k % 3 ? (k & 1 ? TN_BLUE : TN_RED) : TN_WHITE); }
-    g_spawn = V(3, 0, 430); g_spawnPitch = 0.55f;
 }
+static void siteBraid() { brGround(); buildBraid(); brCity(); g_spawn = V(3, 0, 430); g_spawnPitch = 0.55f; }
