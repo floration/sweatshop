@@ -12,7 +12,7 @@
 #include "tumble.h"
 
 enum Phase { P_TITLE, P_LEDGE, P_FREE, P_CANOPY, P_LANDED, P_RESULTS, P_TUMBLE };      // TUMBLE: bouncing down the mountain, between FREE and LANDED
-enum MenuId { MN_NONE, MN_MAIN, MN_SETTINGS, MN_PAUSE, MN_OPT, MN_TEXT };
+enum MenuId { MN_NONE, MN_MAIN, MN_SETTINGS, MN_PAUSE, MN_OPT, MN_TEXT, MN_CAREER };
 
 struct Input {
     float steer, pitch, roll; bool actHeld, track; float mx, my;     // mx, my: how far the mouse went since the last step, right and up, in radians
@@ -25,6 +25,7 @@ struct Settings { int volume = 8, mouse = 5; bool flipY = false, guide = true, w
 struct Ring { vec3 p, n; float r; bool gold, gate; int state; float flash; int stage, line; float a; };      // state 0 ahead, 1 hit, 2 missed
 struct Pop { char s[48]; float t; Col c; int sc; };
 struct Puff { vec3 p; float t, life, sz, spin; };
+#include "career.h"
 struct Tally { char label[40]; int pts; };
 
 static const float OPEN_LIMIT = 62.0f;          // m/s: faster than this and the canopy slams open
@@ -64,7 +65,8 @@ struct Game {
     vec3 rideF, rideU, camUp; float rideDown; vec3 shLight, shSpot; float shFar; Drone drone; float pipUp; bool spyOn = false, spyMan = false; float edYaw = 0, edPitch = 0, edYawS = 0, edPitchS = 0, edDist = 4, swYaw = 0, swPitch = 0, swTime = 1, swIn = 1, swPull = 1, swPullV = 0; bool swNew = false; vec3 swAt; vec3 spyC, spyAt;      // spy: a fixed camera for the test pictures
                         // the frame the freefall camera is mounted on: his own, a moment late. rideDown: how far below his nose it looks
     // menus
-    MenuId menu; int sel, setSel, pauseSel; float menuT;
+    MenuId menu; int sel, setSel, pauseSel, mainSel = 0, resSel = 0; float menuT;      // sel: the zone in the career, NLEVELS is the way back. resSel: 0 again, 1 the next zone, 2 the career
+    int goalMask[NLEVELS] = {}, goalNew = 0, opened = -1;      // goalMask: which goals are done. goalNew: the ones from this jump, opened: the zone it opened
     int best[2][NLEVELS], bestMedal[2][NLEVELS];      // the slick's and the suit's
     bool quitReq, settingsDirty, botOn; int W, H; int botLine;
     int guideLine; float bestYaw, bestPitch, guideWait, showYaw, showPitch, guideOn, softYaw, softPitch, guideKeep = 0.45f; Routes routes; std::vector<float> ringY[LINES]; Route mainR; bool freeOn = false, guideRun = false; int dbgN = 0, dbgNo = 0, dbgGap = 0; float dbgLack = 0; float strayT = 0, sideWait = 0; int sideNext = 0;
@@ -127,8 +129,9 @@ struct Game {
 
     // ------------------------------------------------------------------ persistence
     void loadSave() {
-        for (int i = 0; i < NLEVELS; i++) { foundMask[i] = 0; for (int s = 0; s < 2; s++) best[s][i] = bestMedal[s][i] = 0; }
+        for (int i = 0; i < NLEVELS; i++) { foundMask[i] = goalMask[i] = 0; for (int s = 0; s < 2; s++) best[s][i] = bestMedal[s][i] = 0; }
         { char p[600]; snprintf(p, sizeof p, "%sdivers_rings.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, m; while (fscanf(f, "%d %d", &i, &m) == 2) if (i >= 0 && i < NLEVELS) foundMask[i] = m & 255; fclose(f); } }
+        { char p[600]; snprintf(p, sizeof p, "%sdivers_career.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, m; while (fscanf(f, "%d %d", &i, &m) == 2) if (i >= 0 && i < NLEVELS) goalMask[i] = m & 7; fclose(f); } }
         char p[600]; snprintf(p, sizeof p, "%sdivers_cliff.sav", dataDir); FILE* f = fopen(p, "r"); if (f) { int i, b, m; while (fscanf(f, "%d %d %d", &i, &b, &m) == 3) { int s = i >= 100; i -= s * 100; if (i >= 0 && i < NLEVELS) { best[s][i] = b; bestMedal[s][i] = m; } } fclose(f); }      // 100 and up: in the suit
         snprintf(p, sizeof p, "%sdivers.cfg", dataDir); f = fopen(p, "r"); if (f) { char k[32]; int v; while (fscanf(f, "%31s %d", k, &v) == 2) {
             if (!strcmp(k, "volume")) set.volume = v; else if (!strcmp(k, "wobble")) set.wobble = v != 0; else if (!strcmp(k, "dither")) set.dither = v != 0; else if (!strcmp(k, "fullscreen")) set.fullscreen = v != 0; else if (!strcmp(k, "mouse")) set.mouse = (int)clampf((float)v, 1, 10); else if (!strcmp(k, "mouse_flip")) set.flipY = v != 0; else if (!strcmp(k, "guide")) set.guide = v != 0; else if (!strcmp(k, "guide_low")) set.low = v != 0; else if (!strcmp(k, "suit")) set.suit = v != 0; else if (!strcmp(k, "key_hints")) set.hints = v != 0; else if (!strcmp(k, "guide_paths")) set.paths = (int)clampf((float)v, 1, 3); else if (!strcmp(k, "drone")) set.drone = v != 0; else if (!strcmp(k, "font")) set.type.font = v; else if (!strcmp(k, "font_fill")) set.type.fill = v; else if (!strcmp(k, "font_stroke")) set.type.stroke = v; else if (!strcmp(k, "font_shadow")) set.type.shade = v; else if (!strcmp(k, "font_shadow_x")) set.type.sx = v; else if (!strcmp(k, "font_shadow_y")) set.type.sy = v; else if (!strcmp(k, "font_shadow_size")) set.type.grow = v;
@@ -173,6 +176,20 @@ struct Game {
             Ring r; memset(&r, 0, sizeof r); r.p = p; r.n = norm(flat(p - prev)); r.r = 18; r.gate = true; r.stage = i; rings.push_back(r); prev = p;
         }
     }
+    // ---- the career
+    bool failed() const { return crashed || neverPulled; }
+    int goalsDone(int z) const { int n = 0; for (int i = 0; i < GOALS; i++) n += goalMask[z] >> i & 1; return n; }
+    bool isOpen(int z) const { return z == 0 || (z < NLEVELS && goalsDone(z - 1) >= GOALS_TO_OPEN); }
+    bool canNext() const { return lv + 1 < NLEVELS && isOpen(lv + 1); }
+    bool goalMet(const Goal& g) const {
+        switch (g.kind) { case G_LAND: return !splashed; case G_RINGS: return foundCount(lv) >= g.n; case G_GATES: return gatesHit >= L().gates; case G_CLOSE: return closeT >= g.n; case G_SPOT: return !splashed && landDist < g.n;
+        case G_TRICKS: return tricks >= g.n; case G_EXIT: return exitPts >= 200; case G_FEATHER: return !splashed && landSink < 2.2f && landPts == 300; default: return medal >= g.n; } }
+    void keepIt() {      // he walked away from it: the rings are his now, and the goals of the zone
+        goalNew = 0; opened = -1; if (failed()) return; const bool was = canNext(); int m = foundMask[lv]; for (int i = 0; i < nFree; i++) if (got[i]) m |= 1 << i; if (m != foundMask[lv]) { foundMask[lv] = m; saveFound(); }
+        for (int i = 0; i < GOALS; i++) if (!(goalMask[lv] >> i & 1) && goalMet(g_goals[lv][i])) goalNew |= 1 << i; goalMask[lv] |= goalNew; if (!was && canNext()) opened = lv + 1; if (goalNew) saveCareer(); }
+    void saveCareer() { if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers_career.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int i = 0; i < NLEVELS; i++) fprintf(f, "%d %d\n", i, goalMask[i]); fclose(f); } }
+    void openCareer(int z) { sel = z; wantLv = z; menu = MN_CAREER; }
+    void goCareer(int z) { goTitle(); openCareer(z); }
     void goTitle() { splat.on = false; ph = P_TITLE; phT = 0; menu = MN_MAIN; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
 
     void physFile() { if (botOn) { phys = Phys(); if (set.suit) wearSuit(phys); return; } char p[600]; snprintf(p, sizeof p, "%sphysics.cfg", dataDir); savePhys(p); loadPhys(phys, p, set.suit); }
@@ -390,18 +407,19 @@ struct Game {
         if (wet && pos.y < g + 0.8f) { landHard(false, false); return; } if (e == Tumble::SPLAT) { landHard(tumble.tree, false); return; } if (e == Tumble::STOP || (phT > 1 && in.act && pos.y < g + 3) || phT > 60) { landHard(false, true); return; } if (e == Tumble::HIT) thump(v); }
     void landHard(bool tree, bool heap) {
         for (Ring& r : rings) if (r.state == 0) r.state = r.gate ? 2 : 3;
-        landDist = len2d(pos); ph = P_LANDED; phT = 0; crashed = neverPulled = true; landPts = -500; score += landPts; pos.y = world.ground(pos.x, pos.z); closeNow = 0; twist = open = 0; pullAlt = 0; openSpeed = 0;
+        landDist = len2d(pos); ph = P_LANDED; phT = 0; crashed = neverPulled = true; landPts = 0; score = 0; pos.y = world.ground(pos.x, pos.z); closeNow = 0; twist = open = 0; pullAlt = 0; openSpeed = 0;
         LOG("  %s %s at %.0f m/s after %d bounces, %.0f m out, %.0f m down, t %.1f", heap ? "came to rest on" : "hit", tree ? "a tree" : "the ground", len(vel), tumble.bounces, outBy(), world.topY - pos.y, jumpT);
-        crater(heap); splatText = heap && !splat.wet ? "TUMBLED TO A STOP -500" : tree ? world.lastRock ? "HIT THE ROCK -500" : "HIT A TREE -500" : splat.wet ? "HIT THE WATER -500" : "HIT THE GROUND -500"; pops.clear(); vel = V(0, 0, 0);
+        crater(heap); splatText = heap && !splat.wet ? "TUMBLED TO A STOP" : tree ? world.lastRock ? "HIT THE ROCK" : "HIT A TREE" : splat.wet ? "HIT THE WATER" : "HIT THE GROUND"; pops.clear(); vel = V(0, 0, 0);
     }
     void crater(bool heap = false) {   // as clay does when it is thrown at the floor, see splat.h
         splat.start(world, pos, vel, body.F, body.U, camPos, set.suit, heap); pos = splat.spot; if (heap && !splat.wet) { A->play(S_THUD, 0.4f); return; } A->play(splat.wet ? S_SPLASH : S_SPLAT, 1.0f, rnd(0.92f, 1.06f)); A->play(S_THUD, splat.wet ? 0.6f : 0.9f); shake = 0.7f; }
     // the hidden rings: from either side, with or without a canopy. Flying past one costs nothing
+    int foundNow() const { int n = foundCount(lv); for (int i = 0; i < nFree; i++) n += got[i] && !(foundMask[lv] >> i & 1); return n; }      // with the ones he still has to get home
     int foundCount(int l) const { int n = 0; for (int i = 0; i < 16; i++) n += foundMask[l] >> i & 1; return n; }
     void checkFinds() {
         for (int i = 0; i < nFree; i++) { if (got[i]) continue; const Find& f = world.finds[i]; float s0 = dot(prevPos - f.p, f.n), s1 = dot(pos - f.p, f.n); if ((s0 < 0) == (s1 < 0) || fabsf(s0) > 30) continue; vec3 cp = prevPos + (pos - prevPos) * (s0 / (s0 - s1)); if (len(cp - f.p) > f.r) continue;
-            got[i] = true; gotT[i] = 1; ringsHit++; streak++; bestStreak = tmax(bestStreak, streak); bool fresh = !(foundMask[lv] >> i & 1); foundMask[lv] |= 1 << i; int pts = (int)((f.worth + (int)(tmax(0.0f, len(vel) * 3.6f - 190) * 1.2f)) * streakMult()); ringPts += pts; score += pts; if (!gotNames.empty()) gotNames += ", "; gotNames += FIND_NAME[f.kind];
-            char s[48]; snprintf(s, sizeof s, "%s +%d", FIND_NAME[f.kind], pts); pop(s, C4(1, 0.85f, 0.2f), 2); if (fresh) { snprintf(s, sizeof s, foundCount(lv) == nFree ? "THAT WAS THE LAST ONE! ALL %d RINGS FOUND" : "NEW RING FOUND, %d OF %d", foundCount(lv) == nFree ? nFree : foundCount(lv), nFree); pop(s, C4(0.5f, 1, 0.6f)); saveFound(); }
+            got[i] = true; gotT[i] = 1; ringsHit++; streak++; bestStreak = tmax(bestStreak, streak); bool fresh = !(foundMask[lv] >> i & 1); int pts = (int)((f.worth + (int)(tmax(0.0f, len(vel) * 3.6f - 190) * 1.2f)) * streakMult()); ringPts += pts; score += pts; if (!gotNames.empty()) gotNames += ", "; gotNames += FIND_NAME[f.kind];
+            char s[48]; snprintf(s, sizeof s, "%s +%d", FIND_NAME[f.kind], pts); pop(s, C4(1, 0.85f, 0.2f), 2); if (fresh) { snprintf(s, sizeof s, foundNow() == nFree ? "THE LAST ONE! LAND IT TO KEEP IT" : "NEW RING, %d OF %d. LAND TO KEEP IT", foundNow(), nFree); pop(s, C4(0.5f, 1, 0.6f)); }
             A->play(fresh ? S_GOLD : S_RING, 0.6f, 1); if (botOn) LOG("    ring %s, going %.0f down %.0f across, %.0f m over the ground", FIND_NAME[f.kind], -vel.y, len2d(vel), agl()); } }
     void saveFound() { if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers_rings.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int i = 0; i < NLEVELS; i++) fprintf(f, "%d %d\n", i, foundMask[i]); fclose(f); } }
     void deploy() {
@@ -464,12 +482,13 @@ struct Game {
         landSink = -vel.y; landDist = len2d(pos); ph = P_LANDED; phT = 0; float hs = len2d(vel);
         LOG("  touchdown: sink %.2f, ground speed %.1f, flareT %.2f, brakes %.2f, front %.2f", landSink, hs, flareT, brakes, front);
         if (water) { splashed = true; landPts = -150; pop("SPLASH DOWN -150", C4(0.4f, 0.7f, 1), 1); A->play(S_SPLASH, 0.8f); }
-        else if (tree) { crashed = true; landPts = -200; pop("TREE LANDING -200", C4(1, 0.5f, 0.3f), 1); A->play(S_THUD, 0.7f); shake = 0.8f; }
-        else if (sideHit) { crashed = true; landPts = -300; pop("HIT A BUILDING -300", C4(1, 0.3f, 0.3f), 1); A->play(S_THUD, 0.9f); shake = 1.2f; }
+        else if (tree) { crashed = true; landPts = 0; pop("LANDED IN A TREE", C4(1, 0.5f, 0.3f), 1); A->play(S_THUD, 0.7f); shake = 0.8f; }
+        else if (sideHit) { crashed = true; landPts = 0; pop("HIT A BUILDING", C4(1, 0.3f, 0.3f), 1); A->play(S_THUD, 0.9f); shake = 1.2f; }
         else if (landSink < 2.2f && hs < 9) { landPts = 300; pop("FEATHER LANDING +300", C4(0.5f, 1, 0.6f), 1); A->play(S_LAND, 0.5f); }
         else if (landSink < 4.5f) { landPts = 150; pop("STAND UP LANDING +150", C4(0.6f, 1, 0.6f), 1); A->play(S_LAND, 0.6f); }
         else if (landSink < 7.5f) { landPts = 0; pop("SLIDE IN", C4(0.9f, 0.9f, 0.7f), 1); A->play(S_LAND, 0.8f); }
-        else { crashed = true; landPts = -250; pop("CRASH LANDING -250", C4(1, 0.3f, 0.3f), 1); if (landSink > 16) crater(); else { A->play(S_THUD, 0.9f); shake = 1.2f; } }      // the canopy came too late to slow him down
+        else { crashed = true; landPts = 0; pop("CRASH LANDING", C4(1, 0.3f, 0.3f), 1); if (landSink > 16) crater(); else { A->play(S_THUD, 0.9f); shake = 1.2f; } }      // the canopy came too late to slow him down
+        if (crashed) { score = 0; vel = V(0, 0, 0); return; }      // nothing of this one counts
         if (!water) {
             if (landDist < 5) { accPts = 1000; pop("BULLSEYE! +1000", C4(1, 0.9f, 0.2f), 2); A->play(S_CHEER, 0.6f); }
             else if (landDist < 15) { accPts = 600; pop("ON TARGET +600", C4(1, 0.8f, 0.4f), 1); A->play(S_CHEER, 0.4f); }
@@ -480,10 +499,10 @@ struct Game {
         timePts = (int)(tmax(0.0f, L().par - jumpT) * 12);
         score += landPts + accPts + timePts; vel = V(0, 0, 0);
     }
-    void landedTick(float dt, const Input& in) { if (in.retry) { startJump(); return; } if (phT > 3.2f || (phT > 0.8f && in.act)) toResults(); }
+    void landedTick(float dt, const Input& in) { if (in.retry || (failed() && phT > 0.8f && (in.act || in.confirm))) { startJump(); return; } if (phT > 3.2f || (phT > 0.8f && (in.act || in.confirm))) toResults(); }
     int refScore() const { const Level& l = L(); return 1100 + l.gates * 150 + 250 + 100 + 300 + 1000 + 700; }
     void toResults() {
-        ph = P_RESULTS; phT = 0; resT = 0; shown = 0; medalPlayed = false; tally.clear();
+        ph = P_RESULTS; phT = 0; resT = 0; shown = 0; resSel = 0; medalPlayed = false; tally.clear();
         auto add = [&](const char* l, int p) { Tally t; snprintf(t.label, sizeof t.label, "%s", l); t.pts = p; tally.push_back(t); };
         char b[40];
         snprintf(b, sizeof b, "%s EXIT", exitName()); add(b, exitPts);
@@ -498,8 +517,8 @@ struct Game {
         snprintf(b, sizeof b, "%d M FROM THE CENTER", (int)landDist); add(b, accPts);
         snprintf(b, sizeof b, "TIME %d:%02d  (PAR %d:%02d)", (int)jumpT / 60, (int)jumpT % 60, (int)L().par / 60, (int)L().par % 60); add(b, timePts); }
         total = 0; for (auto& t : tally) total += t.pts; total = tmax(total, 0);
-        int ref = refScore(); medal = total >= ref * 0.85f ? 4 : total >= ref * 0.65f ? 3 : total >= ref * 0.45f ? 2 : total >= ref * 0.25f ? 1 : 0;
-        { int& b = best[set.suit][lv]; int& m = bestMedal[set.suit][lv]; newBest = total > b; if (newBest) b = total; if (medal > m) m = medal; } writeSave();
+        int ref = refScore(); if (failed()) total = 0; medal = total >= ref * 0.85f ? 4 : total >= ref * 0.65f ? 3 : total >= ref * 0.45f ? 2 : total >= ref * 0.25f ? 1 : 0;
+        newBest = false; if (!failed()) { int& b = best[set.suit][lv]; int& m = bestMedal[set.suit][lv]; newBest = total > b; if (newBest) b = total; if (medal > m) m = medal; writeSave(); } keepIt();
         LOG("result %s: total %d (ref %d) medal %d  close %.1f s  rings %d/%d gates %d/%d pull %.0f open %.1f sink %.1f dist %.1f time %.1f",
             L().name, total, ref, medal, closeT, ringsHit, nFree, gatesHit, L().gates, pullAlt, openSpeed, landSink, landDist, jumpT);
     }
@@ -507,8 +526,9 @@ struct Game {
         resT += dt; int want = (int)(resT / 0.35f); if (want > shown && shown <= (int)tally.size()) { shown = tmin(want, (int)tally.size() + 1); A->play(S_TALLY, 0.4f); }
         if (shown > (int)tally.size() && !medalPlayed) { medalPlayed = true; if (medal > 0) A->play(S_MEDAL, 0.5f); }
         if (in.retry) { startJump(); return; }
-        if ((in.confirm || in.act) && resT > 0.6f) { if (shown <= (int)tally.size()) { shown = (int)tally.size() + 1; resT = 99; return; } int nx = (lv + 1) % NLEVELS; buildLevel(nx); wantLv = nx; sel = nx; startJump(); return; }
-        if (in.back) { wantLv = lv; sel = lv; goTitle(); }
+        int dx = (in.right || in.down ? 1 : 0) - (in.left || in.up ? 1 : 0); if (dx) { do resSel = (resSel + dx + 3) % 3; while (resSel == 1 && !canNext()); A->play(S_UI, 0.3f); }
+        if ((in.confirm || in.act) && resT > 0.25f) { A->play(S_UI2, 0.4f); if (resSel == 2) { goCareer(opened >= 0 ? opened : lv); return; } if (resSel == 1) { lv++; buildLevel(lv); wantLv = sel = lv; } startJump(); return; }
+        if (in.back) goCareer(opened >= 0 ? opened : lv);
     }
     void updatePuffs(float dt) {
         if (builtLv < 0) return; puffT += dt; vec3 w = L().wind;
@@ -527,15 +547,23 @@ struct Game {
     void openText() { textFrom = menu; menu = MN_TEXT; textSel = 0; A->play(S_UI2, 0.35f); }
     void updateMenu(const Input& in) {
         if (menu == MN_MAIN) {
-            int n = NLEVELS + 3;
+            const int n = 4;
+            if (in.up) { mainSel = (mainSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { mainSel = (mainSel + 1) % n; A->play(S_UI, 0.3f); }
+            if (in.confirm || in.act) { A->play(S_UI2, 0.4f);
+                if (mainSel == 0) { int z = 0; while (z + 1 < NLEVELS && isOpen(z + 1)) z++; openCareer(z); }
+                else if (mainSel == 1) { menu = MN_SETTINGS; setSel = 0; }
+                else if (mainSel == 2) openViewer();
+                else quitReq = true; }
+            else if (in.back) { if (mainSel == 3) quitReq = true; else mainSel = 3; }
+        } else if (menu == MN_CAREER) {
+            const int n = NLEVELS + 1;
             if (in.up) { sel = (sel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { sel = (sel + 1) % n; A->play(S_UI, 0.3f); }
             if (sel < NLEVELS) wantLv = sel;
-            if (in.confirm || in.act) { A->play(S_UI2, 0.4f);
-                if (sel < NLEVELS) { lv = sel; if (builtLv != lv) buildLevel(lv); startJump(); }
-                else if (sel == NLEVELS) { menu = MN_SETTINGS; setSel = 0; }
-                else if (sel == NLEVELS + 1) openViewer();
-                else quitReq = true; }
-            if (in.back) { if (sel == NLEVELS + 2) quitReq = true; else sel = NLEVELS + 2; }
+            if (in.confirm || in.act) {
+                if (sel == NLEVELS) { A->play(S_UI2, 0.4f); menu = MN_MAIN; }
+                else if (!isOpen(sel)) A->play(S_MISS, 0.3f);
+                else { A->play(S_UI2, 0.4f); lv = sel; if (builtLv != lv) buildLevel(lv); startJump(); } }
+            else if (in.back) { A->play(S_UI, 0.3f); menu = MN_MAIN; }
         } else if (menu == MN_SETTINGS) {
             int n = 10;
             if (in.up) { setSel = (setSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { setSel = (setSel + 1) % n; A->play(S_UI, 0.3f); }
@@ -569,7 +597,7 @@ struct Game {
             if (in.up) { pauseSel = (pauseSel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { pauseSel = (pauseSel + 1) % n; A->play(S_UI, 0.3f); }
             if (in.back || in.pause) { menu = MN_NONE; return; }
             if (in.confirm || in.act) { A->play(S_UI2, 0.4f);
-                if (pauseSel == 0) menu = MN_NONE; else if (pauseSel == 1) startJump(); else if (pauseSel == 2) { menu = MN_SETTINGS; setSel = 0; } else { wantLv = lv; sel = lv; goTitle(); } }
+                if (pauseSel == 0) menu = MN_NONE; else if (pauseSel == 1) startJump(); else if (pauseSel == 2) { menu = MN_SETTINGS; setSel = 0; } else goCareer(lv); }
         }
     }
 
@@ -873,19 +901,20 @@ struct Game {
         if (ph == P_TITLE) { titleHud(ui); return; }
         if (menu == MN_PAUSE || menu == MN_SETTINGS || menu == MN_OPT || menu == MN_TEXT) {   // a menu stands alone, the numbers would run into it
             ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.45f)); if (menu == MN_SETTINGS) { settingsHud(ui); return; } if (menu == MN_OPT) { optionsHud(ui); return; } if (menu == MN_TEXT) { textHud(ui); return; }
-            const char* it[4] = { "RESUME", "RESTART JUMP", "SETTINGS", "QUIT TO MENU" }; menuList(ui, "PAUSED", it, 4, pauseSel); return; }
+            const char* it[4] = { "RESUME", "RESTART JUMP", "SETTINGS", "LEVEL OVERVIEW" }; menuList(ui, "PAUSED", it, 4, pauseSel); return; }
         Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f), cyan = C4(0.4f, 0.95f, 1);
         if (ph == P_LEDGE) {
-            ui.textf(W * 0.5f, 20, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); if (exS != 0 || set.hints) ui.text(W * 0.5f, 31, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
+            const float ey = set.hints ? 30.0f : 20.0f; ui.textf(W * 0.5f, 8, 1, orange, 1, "%s   %d M", L().name, (int)world.D_FOOT); if (exS != 0 || set.hints) ui.text(W * 0.5f, 19, exS == 0 ? "CLICK TO JUMP" : "3, 2, 1, SEE YA!", 1, (int)(now * 3) & 1 ? C4(0.4f, 1, 0.5f) : white, 1);
             if (exS == 0) { const Col off = C4(0.62f, 0.66f, 0.72f), on = C4(0.4f, 1, 0.5f); const char *a = set.hints ? "1 SLICK" : "SLICK", *b = set.hints ? "2 TRACKING SUIT" : "TRACKING SUIT"; float gap = 18, wa = (float)ui.textW(a, 1), wb = (float)ui.textW(b, 1), x = floorf(W * 0.5f - (wa + gap + wb) * 0.5f);      // what he wears. The line below it says what that means
-                ui.text(x, 46, a, 1, set.suit ? off : on); ui.text(x + wa + gap, 46, b, 1, set.suit ? on : off); ui.text(W * 0.5f, 57, set.suit ? "GLIDES FARTHER, FALLS SLOWER, TURNS AND DIVES SLOWER" : "FAST, STEEP AND QUICK TO TURN", 1, white, 1); }
+                ui.text(x, ey, a, 1, set.suit ? off : on); ui.text(x + wa + gap, ey, b, 1, set.suit ? on : off); ui.text(W * 0.5f, ey + 11, set.suit ? "GLIDES FARTHER, FALLS SLOWER, TURNS AND DIVES SLOWER" : "FAST, STEEP AND QUICK TO TURN", 1, white, 1); }
+            if (exS == 0) { int gw = 0; for (int i = 0; i < GOALS; i++) { char s[48]; goalText(s, sizeof s, lv, i, foundCount(lv)); gw = tmax(gw, ui.textW(s, 1) + 12); } goalList(ui, lv, floorf((W - gw) * 0.5f), ey + 25, 10); }
             if (set.hints) { ui.text(W * 0.5f, H - 58, "HOLD W AS YOU JUMP: FRONT FLIP. HOLD S: GAINER", 1, white, 1); ui.text(W * 0.5f, H - 46, "MOUSE: LOOK AROUND   A/D: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); } exitHud(ui);
         }
         if (ph == P_FREE || ph == P_CANOPY || ph == P_LANDED || ph == P_TUMBLE) {
             if (ph == P_FREE) exitHud(ui);
             // score block
             ui.textf(12, 11, 2, orange, 0, "%d", score);
-            if (ph == P_FREE) ui.textf(12, 30, 1, ringsHit ? C4(1, 0.85f, 0.2f) : white, 0, "RINGS %d/%d", foundCount(lv), nFree), ui.textf(12, 41, 1, closeNow > 0.3f ? cyan : white, 0, "CLOSE %.1f S", closeT), streak > 1 ? ui.textf(104, 52, 1, cyan, 2, "STREAK x%.1f", streakMult()) : (void)0;
+            if (ph == P_FREE) ui.textf(12, 30, 1, ringsHit ? C4(1, 0.85f, 0.2f) : white, 0, "RINGS %d/%d", foundNow(), nFree), ui.textf(12, 41, 1, closeNow > 0.3f ? cyan : white, 0, "CLOSE %.1f S", closeT), streak > 1 ? ui.textf(104, 52, 1, cyan, 2, "STREAK x%.1f", streakMult()) : (void)0;
             else if (ph != P_FREE && !L().gates) ui.textf(12, 30, 1, white, 0, "TARGET %d M", (int)len2d(pos));
             else ui.textf(12, 30, 1, white, 0, "GATES %d/%d", gatesHit, L().gates);
             // altimeter
@@ -951,21 +980,39 @@ struct Game {
     }
     static const char* medalName(int m) { static const char* N[5] = { "NO MEDAL", "BRONZE", "SILVER", "GOLD", "ACE" }; return N[m]; }
     static Col medalCol(int m) { static const Col C[5] = { { 0.6f, 0.6f, 0.6f, 1 }, { 0.85f, 0.5f, 0.25f, 1 }, { 0.8f, 0.85f, 0.95f, 1 }, { 1, 0.82f, 0.2f, 1 }, { 0.5f, 1, 0.95f, 1 } }; return C[m]; }
+    void goalList(Ui& ui, int z, float x, float y, float row, int fresh = 0) {      // a filled square is done
+        for (int i = 0; i < GOALS; i++) { char s[48]; goalText(s, sizeof s, z, i, foundCount(z)); bool done = goalMask[z] >> i & 1, blink = (fresh >> i & 1) && (int)(now * 4) & 1; Col c = blink ? C4(1, 1, 1) : done ? C4(0.45f, 1, 0.55f) : C4(0.88f, 0.88f, 0.92f); mark(ui, x, y + i * row, done, c); ui.text(x + 12, y + i * row, s, 1, c); } }
+    void mark(Ui& ui, float x, float y, bool done, Col c) { ui.rect(x, y, 7, 7, C4(0.02f, 0.02f, 0.05f, 0.85f)); if (done) ui.rect(x + 1, y + 1, 5, 5, c); else { c.a = 0.8f; ui.frame(x + 1, y + 1, 5, 5, c); } }
+    void careerHud(Ui& ui) {      // all the zones, and what there is to do in the one he looks at
+        ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f)); const Col orange = C4(1, 0.65f, 0.15f), white = C4(0.95f, 0.95f, 0.9f); int open = 0, rg = 0; for (int i = 0; i < NLEVELS; i++) { open += isOpen(i); rg += foundCount(i); }
+        const float w = 340, x = floorf(W * 0.5f - w * 0.5f), row = 11; ui.text(x + 10, 9, "CAREER", 2, orange); ui.textf(x + w, 13, 1, white, 2, "%d/%d ZONES   %d/%d RINGS", open, NLEVELS, rg, NLEVELS * 8);
+        for (int i = 0; i <= NLEVELS; i++) { float y = 34 + i * row; const bool s = i == sel, op = i == NLEVELS || isOpen(i); const Col c = s ? C4(1, 0.8f, 0.25f) : op ? C4(0.9f, 0.92f, 0.96f) : C4(0.50f, 0.53f, 0.60f); if (s) ui.text(x + 4, y, ">", 1, c, 2);
+            if (i == NLEVELS) { ui.text(x + 10, y, "BACK", 1, c); continue; } ui.textf(x + 10, y, 1, c, 0, "%d  %s", i + 1, g_levels[i].name); if (!op) { ui.text(x + w, y, "LOCKED", 1, c, 2); continue; }
+            for (int k = 0; k < GOALS; k++) mark(ui, x + 172 + k * 9, y, goalMask[i] >> k & 1, C4(0.45f, 1, 0.55f)); ui.textf(x + 246, y, 1, C4(1, 0.8f, 0.25f), 2, "%d/%d", foundCount(i), g_levels[i].rings);
+            int top = tmax(best[0][i], best[1][i]), won = tmax(bestMedal[0][i], bestMedal[1][i]); if (top) ui.textf(x + w - 16, y, 1, C4(0.8f, 0.82f, 0.86f), 2, "%d", top); if (won) ui.disc(x + w - 5, y + 3, 4, medalCol(won), 10); }
+        if (sel >= NLEVELS) return; const Level& l = g_levels[sel]; float y = 34 + (NLEVELS + 1) * row + 7; ui.text(x + 10, y, l.blurb, 1, white); y += 12; int kts = (int)(len2d(l.wind) * 1.94f + 0.5f); ui.textf(x + 10, y, 1, C4(0.7f, 0.74f, 0.8f), 0, "CLIFF %d M   WIND %d KTS", (int)cliffHeight(l), kts); y += 14;
+        if (!isOpen(sel)) { ui.textf(x + 10, y, 1, C4(1, 0.5f, 0.4f), 0, "TO OPEN IT, DO %d OF THE %d GOALS IN", GOALS_TO_OPEN, GOALS); ui.text(x + 10, y + 11, g_levels[sel - 1].name, 1, C4(1, 0.5f, 0.4f)); return; }
+        goalList(ui, sel, x + 10, y, 11); if (sel + 1 < NLEVELS && !isOpen(sel + 1)) ui.textf(x + 10, y + 35, 1, orange, 0, "%d MORE TO OPEN %s", GOALS_TO_OPEN - goalsDone(sel), g_levels[sel + 1].name);
+    }
     void resultsHud(Ui& ui) {
         float w = 280, h = 218, x = W * 0.5f - w * 0.5f, y = H * 0.5f - h * 0.5f;
-        ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.4f)); ui.text(W * 0.5f, y + 8, L().name, 2, C4(1, 0.65f, 0.15f), 1);
+        ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.4f)); ui.text(W * 0.5f, y + 6, L().name, 2, C4(1, 0.65f, 0.15f), 1); const bool bad = failed();
+        if (bad) ui.text(W * 0.5f, y + 23, neverPulled ? "HE DIED. NOTHING COUNTS" : "CRASHED. NOTHING COUNTS", 1, C4(1, 0.4f, 0.35f), 1); else if (opened >= 0) ui.textf(W * 0.5f, y + 23, 1, (int)(now * 4) & 1 ? C4(1, 1, 1) : C4(0.45f, 1, 0.55f), 1, "NEW ZONE OPEN: %s", g_levels[opened].name);
+        else if (goalNew) { char s[48]; for (int i = 0; i < GOALS; i++) if (goalNew >> i & 1) goalText(s, sizeof s, lv, i, foundCount(lv)); ui.textf(W * 0.5f, y + 23, 1, C4(0.45f, 1, 0.55f), 1, "GOAL DONE: %s", s); }
         int run = 0; const float row = tally.size() > 9 ? 10.0f : 13.0f;
         for (int i = 0; i < (int)tally.size() && i < shown; i++) { float iy = y + 34 + i * row; run += tally[i].pts;
-            ui.text(x + 10, iy, tally[i].label, 1, C4(0.85f, 0.88f, 0.92f)); ui.textf(x + w - 10, iy, 1, tally[i].pts < 0 ? C4(1, 0.4f, 0.35f) : tally[i].pts > 0 ? C4(0.5f, 1, 0.6f) : C4(0.6f, 0.6f, 0.6f), 2, "%+d", tally[i].pts); }
+            ui.text(x + 10, iy, tally[i].label, 1, C4(0.85f, 0.88f, 0.92f)); ui.textf(x + w - 10, iy, 1, bad ? C4(0.5f, 0.5f, 0.54f) : tally[i].pts < 0 ? C4(1, 0.4f, 0.35f) : tally[i].pts > 0 ? C4(0.5f, 1, 0.6f) : C4(0.6f, 0.6f, 0.6f), 2, "%+d", tally[i].pts); }
         if (shown > (int)tally.size()) {
             float iy = y + 34 + tally.size() * row + 4; ui.rect(x + 10, iy - 3, w - 20, 1, C4(1, 0.65f, 0.15f, 0.7f));
             ui.text(x + 10, iy + 2, "TOTAL", 2, C4(1, 1, 1)); ui.textf(x + w - 10, iy + 2, 2, C4(1, 0.85f, 0.3f), 2, "%d", total);
-            Col mc = medalCol(medal); ui.disc(x + 22, iy + 32, 8, mc, 16); ui.ringO(x + 22, iy + 32, 8, 1, C4(0, 0, 0, 0.5f)); ui.text(x + 36, iy + 28, medalName(medal), 1, mc);
-            if (newBest) ui.text(x + w - 10, iy + 28, "NEW BEST!", 1, (int)(now * 4) & 1 ? C4(1, 0.9f, 0.3f) : C4(1, 1, 1), 2); else ui.textf(x + w - 10, iy + 28, 1, C4(0.7f, 0.7f, 0.75f), 2, set.suit ? "SUIT BEST %d" : "SLICK BEST %d", best[set.suit][lv]);
+            if (!bad) { Col mc = medalCol(medal); ui.disc(x + 22, iy + 32, 8, mc, 16); ui.ringO(x + 22, iy + 32, 8, 1, C4(0, 0, 0, 0.5f)); ui.text(x + 36, iy + 28, medalName(medal), 1, mc);
+            if (newBest) ui.text(x + w - 10, iy + 28, "NEW BEST!", 1, (int)(now * 4) & 1 ? C4(1, 0.9f, 0.3f) : C4(1, 1, 1), 2); else ui.textf(x + w - 10, iy + 28, 1, C4(0.7f, 0.7f, 0.75f), 2, set.suit ? "SUIT BEST %d" : "SLICK BEST %d", best[set.suit][lv]); }
         }
-        if (set.hints) ui.text(W * 0.5f, y + h - 12, "SPACE NEXT ZONE   R RETRY   ESC MENU", 1, C4(0.8f, 0.8f, 0.85f), 1);
+        const char* N[3] = { "JUMP AGAIN", "NEXT ZONE", "LEVEL OVERVIEW" }; const bool nx = canNext(); float tw = -24; for (int i = 0; i < 3; i++) if (i != 1 || nx) tw += ui.textW(N[i], 1) + 24; float px = floorf(W * 0.5f - tw * 0.5f);
+        for (int i = 0; i < 3; i++) { if (i == 1 && !nx) continue; Col c = i == resSel ? C4(1, 0.8f, 0.25f) : C4(0.72f, 0.74f, 0.80f); if (i == resSel) ui.text(px - 5, H - 14.0f, ">", 1, c, 2); ui.text(px, H - 14.0f, N[i], 1, c); px += ui.textW(N[i], 1) + 24; }
     }
     void titleHud(Ui& ui) {
+        if (menu == MN_CAREER) { careerHud(ui); return; }
         if (menu == MN_TEXT) ui.rect(0, 0, (float)W, (float)H, C4(0, 0, 0.05f, 0.35f));      // under the logo here, it shows what the colors look like
         // the logo: big chunky letters with a hot gradient and a long shadow
         const char* logo = "DIVERS"; int sc = 5; float lw = (float)ui.textW(logo, sc); float lx = W * 0.5f - lw * 0.5f, ly = 18;
@@ -973,17 +1020,8 @@ struct Game {
         ui.text(lx, ly, logo, sc, C4(1, 0.55f, 0.12f), 0, true);
         if (menu == MN_SETTINGS) { settingsHud(ui); return; } if (menu == MN_OPT) { optionsHud(ui); return; } if (menu == MN_TEXT) { textHud(ui); return; }
         ui.text(W * 0.5f, ly + 40, "STEP OFF. SKIM THE TREES. LAND ON THE DOT.", 1, C4(0.95f, 0.95f, 0.9f), 1);
-        float w = 300, x = W * 0.5f - w * 0.5f, y = 68, rowH = H < 230 ? 10.0f : 11.0f; int n = NLEVELS + 3;      // a full HD window is only 216 high
-        for (int i = 0; i < n; i++) {
-            float iy = y + 8 + i * rowH; bool s = i == sel; if (s) ui.text(x + 4, iy, ">", 1, C4(1, 0.8f, 0.25f), 2);
-            Col c = s ? C4(1, 0.8f, 0.25f) : C4(0.9f, 0.92f, 0.96f);
-            if (i < NLEVELS) { ui.textf(x + 10, iy, 1, c, 0, "%d  %s", i + 1, g_levels[i].name);
-                int top = tmax(best[0][i], best[1][i]), won = tmax(bestMedal[0][i], bestMedal[1][i]); if (top > 0) { ui.textf(x + w - 26, iy, 1, C4(0.75f, 0.75f, 0.8f), 2, "%d", top); } if (foundCount(i)) ui.textf(x + w - 72, iy, 1, C4(1, 0.8f, 0.25f), 2, "%d/%d", foundCount(i), g_levels[i].rings); if (won > 0) ui.disc(x + w - 15, iy + 3, 4, medalCol(won), 10); }
-            else ui.text(x + 10, iy, i == NLEVELS ? "SETTINGS" : i == NLEVELS + 1 ? "SPRITE VIEWER (DEV)" : "QUIT", 1, c);
-        }
-        if (sel < NLEVELS) { const Level& l = g_levels[sel]; float by = tmin(y + 14 + n * rowH, H - 29.0f); ui.text(W * 0.5f, by + 6, l.blurb, 1, C4(0.95f, 0.95f, 0.9f), 1);
-            int kts = (int)(len2d(l.wind) * 1.94f + 0.5f); if (!l.gates) ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "CLIFF %d M   %d HIDDEN RINGS   WIND %d KTS", (int)cliffHeight(l), l.rings, kts); else
-            ui.textf(W * 0.5f, by + 19, 1, C4(1, 0.65f, 0.15f), 1, "CLIFF %d M   %d HIDDEN RINGS   %d GATES   WIND %d KTS", (int)cliffHeight(l), l.rings, l.gates, kts); }
+        const char* it[4] = { "CAREER", "SETTINGS", "SPRITE VIEWER (DEV)", "QUIT" };
+        for (int i = 0; i < 4; i++) { float iy = 100 + i * 16.0f; const bool s = i == mainSel; const Col c = s ? C4(1, 0.8f, 0.25f) : C4(0.9f, 0.92f, 0.96f); ui.text(W * 0.5f, iy, it[i], 1, c, 1); if (s) ui.text(W * 0.5f - floorf(ui.textW(it[i], 1) * 0.5f) - 6, iy, ">", 1, c, 2); }
         if (set.hints) ui.text(W * 0.5f, H - 14, "UP/DOWN CHOOSE   SPACE OR ENTER JUMP   F1 OPTIONS   ESC QUIT", 1, C4(0.85f, 0.85f, 0.9f), 1);
     }
 };

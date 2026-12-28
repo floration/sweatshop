@@ -8,10 +8,12 @@
 enum Snd { S_RING, S_GOLD, S_MISS, S_GATE, S_DEPLOY, S_HARD, S_LAND, S_THUD, S_SPLASH, S_CHEER, S_BEEP, S_UI, S_UI2, S_JUMP, S_MEDAL, S_TALLY, S_GREEN, S_CRACK, S_SPLAT, S_COUNT };
 
 struct Audio {
-    static const int RATE = 44100, N = 441, BUFS = 5;
+    static const int RATE = 44100, N = 441, BUFS = 24;      // blocks of 10 ms. Not all of them are in use, see want
     struct Voice { const std::vector<float>* s; double pos, rate; float l, r; int delay; };
     std::vector<float> snd[S_COUNT]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev, th; volatile bool quit; bool ok; volatile float volume; u32 r;
     volatile float windK, windHi, engineK, flutterK;
+    volatile int want, dry, lowest;      // how many blocks to keep waiting at the sound card, how often it ran out of them, and the fewest there ever were
+    float sWind, sHi, sEng, sFlu, sVol, fl1, flPh2;      // what the mixer has got to so far on the way to the numbers above
     float w1, w2, w3, wl, enPh, en2, flPh, gust;
 
     float n() { return rnd01(r) * 2 - 1; }
@@ -46,12 +48,23 @@ struct Audio {
         make(S_GREEN, 0.5f, [&](float t) { return (sinf(2 * PI * 660 * t) + sinf(2 * PI * 990 * t) * 0.5f) * (t < 0.2f || (t > 0.28f && t < 0.48f) ? 1.0f : 0.0f) * 0.6f; });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
-    void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mixInto(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }
+    int waiting() const { int n = 0; for (int i = 0; i < BUFS; i++) n += (hdr[i].dwFlags & WHDR_INQUEUE) != 0; return n; }
+    void run() {
+        // Windows has a scheduling class for this kind of thread, so that a busy PC does not hold it up
+        HMODULE av = LoadLibraryA("avrt.dll"); if (av) { typedef HANDLE(WINAPI* Fn)(LPCSTR, LPDWORD); Fn f = (Fn)(void*)GetProcAddress(av, "AvSetMmThreadCharacteristicsA"); DWORD id = 0; if (f) f("Pro Audio", &id); }
+        bool going = false;
+        while (!quit) {
+            int q = waiting(); if (going) { if (q < lowest) lowest = q; if (q == 0) dry = dry + 1; if (q <= 1 && want < BUFS) want = want + 2 < BUFS ? want + 2 : BUFS; }      // that was close: keep more ready from now on
+            for (int i = 0; i < BUFS && q < want && !quit; i++) if (!(hdr[i].dwFlags & WHDR_INQUEUE)) { mixInto(buf[i]); if (waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)) != MMSYSERR_NOERROR) { Sleep(20); break; } q++; }
+            going = q >= want; WaitForSingleObject(ev, 20);
+        }
+    }
 
     void mixInto(short* o) {
         static float m[N * 2];
-        float wk = windK, wh = windHi, ek = engineK, fk = flutterK;
+        const float vol = volume, EASE = 0.0009f;      // the game sets its numbers in steps, and a step in loudness is a click: 25 ms to get there
         for (int i = 0; i < N; i++) {
+            sWind += (windK - sWind) * EASE; sHi += (windHi - sHi) * EASE; sEng += (engineK - sEng) * EASE; sFlu += (flutterK - sFlu) * EASE; const float wk = sWind, wh = sHi, ek = sEng, fk = sFlu;
             // wind: two band-limited noises, brighter and louder with speed, with slow gusting
             float x = n(); gust += (rnd01(r) - 0.5f) * 0.0004f; gust *= 0.9999f; float g = 1 + gust * 20;
             float cut = 0.02f + 0.25f * wh; w1 += (x - w1) * cut; w2 += (w1 - w2) * cut; w3 += (x - w3) * 0.006f;
@@ -59,8 +72,8 @@ struct Audio {
             // engine: a detuned buzzy drone with a prop beat
             enPh += 52.0f / RATE; en2 += 78.3f / RATE; float buzz = (enPh - floorf(enPh)) * 2 - 1 + 0.6f * sinf(2 * PI * en2); wl += (buzz - wl) * 0.05f;
             float eng = wl * (0.7f + 0.3f * sinf(enPh * 2 * PI / 4)) * ek * 0.5f;
-            // canopy flutter: noise chopped at a few tens of Hz
-            flPh += (18 + 10 * wh) / RATE; float flu = n() * (0.5f + 0.5f * sinf(2 * PI * flPh)) * fk * 0.12f;
+            // canopy flutter: soft noise that swells and fades with the cloth, never all the way to silence
+            flPh += (11 + 6 * wh) / RATE; flPh -= floorf(flPh); flPh2 += 6.7f / RATE; flPh2 -= floorf(flPh2); fl1 += (n() - fl1) * 0.35f; float flu = fl1 * (0.74f + 0.16f * sinf(2 * PI * flPh) + 0.10f * sinf(2 * PI * flPh2)) * fk * 0.2f;
             m[i * 2] = wind * 0.35f + eng + flu; m[i * 2 + 1] = wind * 0.33f + eng * 0.9f + flu;
         }
         EnterCriticalSection(&cs);
@@ -68,16 +81,19 @@ struct Audio {
             for (; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= s.size()) { done = true; break; } float fr = (float)(v.pos - p), xx = s[p] + (s[p + 1] - s[p]) * fr; m[i * 2] += xx * v.l; m[i * 2 + 1] += xx * v.r; v.pos += v.rate; }
             if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; }
         LeaveCriticalSection(&cs);
-        float vol = volume; for (int i = 0; i < N * 2; i++) { float x = m[i] * vol; x = x / (1 + fabsf(x) * 0.5f) * 1.2f; o[i] = (short)(clampf(x, -1, 1) * 32000); }
+        for (int i = 0; i < N * 2; i++) { if (!(i & 1)) sVol += (vol - sVol) * EASE; o[i] = (short)(tanhf(m[i] * sVol * 1.2f) * 32000); }      // loud things on top of each other get squeezed, never cut off
+    }
+    void prepare(float vol) {      // everything but the sound card
+        ok = false; want = 7; dry = 0; lowest = BUFS; sWind = sHi = sEng = sFlu = fl1 = flPh2 = 0; sVol = vol; volume = vol; quit = false; windK = windHi = engineK = flutterK = 0; w1 = w2 = w3 = wl = enPh = en2 = flPh = gust = 0;
+        InitializeCriticalSection(&cs); synth(); memset(hdr, 0, sizeof hdr);
     }
     void init(float vol) {
-        ok = false; volume = vol; quit = false; windK = windHi = engineK = flutterK = 0; w1 = w2 = w3 = wl = enPh = en2 = flPh = gust = 0;
-        InitializeCriticalSection(&cs); synth(); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
+        prepare(vol); WAVEFORMATEX f = {}; f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 2; f.nSamplesPerSec = RATE; f.wBitsPerSample = 16; f.nBlockAlign = 4; f.nAvgBytesPerSec = RATE * 4;
         ev = CreateEventA(0, FALSE, FALSE, 0); if (waveOutOpen(&dev, WAVE_MAPPER, &f, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { LOG("audio: no output device, running silent"); return; }
-        memset(hdr, 0, sizeof hdr); for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); }
+        for (int i = 0; i < BUFS; i++) { hdr[i].lpData = (LPSTR)buf[i]; hdr[i].dwBufferLength = N * 4; memset(buf[i], 0, sizeof buf[i]); waveOutPrepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); }
         ok = true; th = CreateThread(0, 0, thread, this, 0, 0); SetThreadPriority(th, THREAD_PRIORITY_TIME_CRITICAL); LOG("audio: on");
     }
-    void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; }
+    void shutdown() { if (!ok) return; quit = true; SetEvent(ev); WaitForSingleObject(th, 1000); waveOutReset(dev); for (int i = 0; i < BUFS; i++) waveOutUnprepareHeader(dev, &hdr[i], sizeof(WAVEHDR)); waveOutClose(dev); ok = false; LOG("audio: ran dry %d times, never fewer than %d blocks waiting, %d kept ready at the end", (int)dry, (int)lowest, (int)want); }
     void addLocked(int id, float l, float rr, float rate, float delay) { if (!ok) return; Voice v; v.s = &snd[id]; v.pos = 0; v.rate = rate; v.l = l; v.r = rr; v.delay = (int)(delay * RATE); if (voices.size() < 64) voices.push_back(v); }
     void add(int id, float l, float rr, float rate, float delay) { if (!ok) return; EnterCriticalSection(&cs); addLocked(id, l, rr, rate, delay); LeaveCriticalSection(&cs); }
     void play(int id, float g, float rate = 1, float delay = 0) { add(id, g, g, rate, delay); }

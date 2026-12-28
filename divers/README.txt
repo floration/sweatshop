@@ -27,6 +27,16 @@ bigger ones (three of them) of 6000 m and more. Each has eight hidden rings:
                        thicker the deeper you go, all the way down into the valley. About 110 seconds of freefall
 
 
+CAREER
+------
+  Only PATCHWORK VALLEY is open at first. Every zone has three goals (rings, gates, time close to the ground, tricks, landings,
+  medals), and any two of them open the next zone. CAREER in the main menu shows all zones, what is done and what is missing;
+  the goals also stand on the screen before you jump. They are in src\career.h and kept in divers_career.sav.
+  A jump only counts if you walk away from it. If he dies or crash lands (hits the ground, a tree or a building, or comes down
+  too hard) there is no score, no medal, no rings and no goals. A landing in the water counts, but costs points.
+  After a jump Space goes again in the same zone. Left / Right picks NEXT ZONE (once it is open) or LEVEL OVERVIEW instead.
+
+
 THE HIDDEN RINGS
 ----------------
   Every mountain has eight, each on a way down of its own, so you need several jumps to get them all. Nothing points at them.
@@ -37,8 +47,8 @@ THE HIDDEN RINGS
     THROUGH THE ARCH    under a natural bridge of rock
     THE TIGHT GAP       between two rock towers
     BETWEEN THE TREES   low in a lane through dense forest
-  They are gold until you have flown through them once, then blue. Which ones you have is kept in divers_rings.sav and shown on
-  the title screen. They pay 200 to 800 points and more the faster you go. Missing one costs nothing.
+  They are gold until you have flown through them once and landed it, then blue. Which ones you have is kept in divers_rings.sav and
+  shown in the career. They pay 200 to 800 points and more the faster you go. Missing one costs nothing.
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
@@ -131,11 +141,11 @@ CONTROLS
   F or wheel button        over onto his back, and back again. A click also takes him home, into the track
   Z / C or side buttons    dodge left / right
   1 / 2                    on the edge: slick / tracking suit
-  Space                    pull, and (hold) flare for landing. On the edge the same as a click
+  Space                    pull, and (hold) flare for landing. On the edge the same as a click. After a jump: again
   F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
                            aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume, key hints. F1 again goes back
   F3                       show the physics: speeds, forces, body angles, wind
-  Esc or P                 pause menu (resume, restart jump, settings, quit to menu)
+  Esc or P                 pause menu (resume, restart jump, settings, level overview)
   R                        retry the zone, after landing or on the results screen
   F11 or Alt+Enter         fullscreen
   Gamepad (XInput)         left stick spin / dive / slow, RT the same as a click, LT slow down, right stick pitch and heading,
@@ -263,4 +273,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), audio.h.
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).
