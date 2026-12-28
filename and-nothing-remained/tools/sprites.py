@@ -26,9 +26,10 @@ while i < len(L) and L[i]:
 POSE = []; L = open(os.path.join(OBJ, 'poses.txt')).read().split('\n'); i = 0
 while i < len(L) and L[i]:
     h = L[i].split(); n = int(h[4]); POSE.append(dict(gun=h[1], anim=h[2], idx=int(h[3]), eyes=h[5] == '1', muzzle=[float(x) for x in h[6:9]], eye=[float(x) for x in h[9:12]], fwd=[float(x) for x in h[12:15]], parts=[(int(r.split()[0]), np.array(r.split()[1:], float).reshape(4, 3)) for r in L[i + 1:i + 1 + n]])); i += 1 + n
-HEAD = 2                                          # M_HEAD
+HEAD, LENS_K = 2, 1.0                             # M_HEAD
+VAR = next((v for v in ('orange', 'white') if v in ARGS), '')      # the same man in one of the two hazmat suits (tools/hazmat.py)
 def lens(s):                                      # the lamps in the gas mask, built by the game in multiplayer64
-    a, b = np.array((s * .0415, .118, -.155)), np.array((s * .042, .118, -.178)); t = np.arange(16) * 2 * math.pi / 16; c = np.stack([np.cos(t), np.sin(t), t * 0], 1); return np.vstack([a + c * .030, b + c * .0262, b[None]])
+    a, b = np.array((s * .0415, .118, -.155)), np.array((s * .042, .118, -.178)); t = np.arange(16) * 2 * math.pi / 16; c = np.stack([np.cos(t), np.sin(t), t * 0], 1); return np.vstack([a + c * .030 * LENS_K, b + c * .0262 * LENS_K, b[None]])
 def body(P):                                      # one mesh out of all the parts. verts, normals, corner colors, shine per face, place on the part (so the dents stay put), triangles, which are lamps
     V, N, C, H, Q, T, E, at = [], [], [], [], [], [], [], 0
     for m, M in P['parts']:
@@ -39,12 +40,15 @@ def body(P):                                      # one mesh out of all the part
             for s in (-1, 1):
                 l = lens(s); t = np.array([x for k in range(16) for x in ((k, (k + 1) % 16, 16 + (k + 1) % 16), (k, 16 + (k + 1) % 16, 16 + k), (16 + k, 16 + (k + 1) % 16, 32))]); V.append(l @ R + M[3]); n = np.zeros_like(l); n[:, 2] = -1; N.append(n @ R); C.append(np.full((len(t) * 3, 3), .12)); H.append(np.full(len(t), .9)); Q.append(l); T.append(t + at); E.append(np.full(len(t), 1 if P['eyes'] else 0)); at += len(l)
     return [np.concatenate(x) for x in (V, N, C, H, Q, T, E)]
-MASKED = 'masked' in ARGS                         # the other enemy instead: his own body, poses and picture size (tools/masked.py)
+MASKED = 'masked' in ARGS                       # the other enemy instead: his own body, poses and picture size (tools/masked.py)
 if MASKED: exec(compile(open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(), 'masked.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_masked'); os.makedirs(SPR, exist_ok=True)
 for p in POSE: w = body(p)[0]; lo, hi = w.min(0), w.max(0); c = (lo + hi) / 2; p['mid'] = c; p['r'] = np.linalg.norm(w - c, axis=1).max()
 GROUP = {}
 for p in POSE: g = 'low' if p['anim'] in ('drop', 'shoot_prone') or p['anim'].startswith('die') else 'up'; p['group'] = g; GROUP[g] = max(GROUP.get(g, 0), p['r'])
 for p in POSE: p['cover'] = 2 * GROUP[p['group']] * NS / (NS - 3)
+if VAR:                                           # after the sizes are settled, so the suits can share the soldier's src/soldier.inc
+    t = open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(); exec(t[t.index('v3_ = lambda'):t.index('CLOAK, MANTLE')])      # the shapes the masked man is made of
+    exec(compile(open(os.path.join(ROOT, 'tools', 'hazmat.py'), encoding='utf-8').read(), 'hazmat.py', 'exec')); SPR = os.path.join(OBJ, 'spr_' + VAR); os.makedirs(SPR, exist_ok=True)
 
 # ---------------------------------------------------------------- the studio
 def lin(c): return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
@@ -53,7 +57,7 @@ def material():
     out = t.nodes.new('ShaderNodeOutputMaterial'); b = t.nodes.new('ShaderNodeBsdfPrincipled'); c = t.nodes.new('ShaderNodeAttribute'); c.attribute_name = 'col'; g = t.nodes.new('ShaderNodeAttribute'); g.attribute_name = 'rough'; q = t.nodes.new('ShaderNodeAttribute'); q.attribute_name = 'lp'
     t.links.new(c.outputs['Color'], b.inputs['Base Color']); t.links.new(g.outputs['Fac'], b.inputs['Roughness'])
     n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 38; n.inputs['Detail'].default_value = 3; t.links.new(q.outputs['Vector'], n.inputs['Vector']); u = t.nodes.new('ShaderNodeBump'); u.inputs['Strength'].default_value = .55; u.inputs['Distance'].default_value = .012; t.links.new(n.outputs[0], u.inputs['Height']); t.links.new(u.outputs[0], b.inputs['Normal'])
-    t.links.new(b.outputs[0], out.inputs[0]); e = bpy.data.materials.new('lamp'); e.use_nodes = True; t = e.node_tree; t.nodes.clear(); out = t.nodes.new('ShaderNodeOutputMaterial'); s = t.nodes.new('ShaderNodeEmission'); s.inputs[0].default_value = (1, 0, 0, 1); s.inputs[1].default_value = 1; t.links.new(s.outputs[0], out.inputs[0]); return m, e
+    t.links.new(b.outputs[0], out.inputs[0]); e = bpy.data.materials.new('lamp'); e.use_nodes = True; t = e.node_tree; t.nodes.clear(); out = t.nodes.new('ShaderNodeOutputMaterial'); s = t.nodes.new('ShaderNodeEmission'); s.inputs[0].default_value = (0, 1, 0, 1) if VAR else (1, 0, 0, 1); s.inputs[1].default_value = 1; t.links.new(s.outputs[0], out.inputs[0]); return m, e
 def studio():
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; p = bpy.context.preferences.addons['cycles'].preferences
     for k in ('OPTIX', 'CUDA'):
@@ -99,26 +103,28 @@ elif 'test' in ARGS:
             for a, i in part:
                 P = next(p for p in POSE if p['gun'] == g and p['anim'] == a and p['idx'] == i); dress(P, mats); r.append(over(shoot(cam, P, 0, 30 if g == 'mp5' else 285)[::2, ::2])); r.append(over(shoot(cam, P, 25, 135 if g == 'mp5' else 45)[::2, ::2])); k += 2
             rows.append(r)
-    print('SECONDS EACH', (time.time() - t0) / k, flush=True); save('test', grid(rows)); r = []
+    print('SECONDS EACH', (time.time() - t0) / k, flush=True); save('test' + VAR, grid(rows)); r = []; rr = []
     for g in ('mp5', 'rifle'):                    # his hands, close up
         P = next(p for p in POSE if p['gun'] == g and p['anim'] == 'shoot_stand'); dress(P, mats); m = np.array(P['muzzle']) * .4 + np.array(P['eye']) * .6 - np.array((0, .1, 0)); r.append([over(shoot(cam, P, e, z, .9, m)) for e, z in ((5, 20), (5, 90), (10, 270), (40, 330))])
-    save('test_hands', grid(r))
+    save('test_hands' + VAR, grid(r)); P = next(p for p in POSE if p['gun'] == 'mp5' and p['anim'] == 'die_stand' and p['idx'] == 0); dress(P, mats)      # his face, and all of him
+    for w, m, az in ((.60, np.array(P['eye']) + (0, -.03, .1), ((0, 0), (0, 40), (5, 90), (25, 325))), (2.05, (0, .92, 0), ((0, 0), (0, 45), (5, 180), (25, 225)))): rr.append([over(shoot(cam, P, e, z, w, m)) for e, z in az])
+    save('test_face' + VAR, grid(rr))
 if 'render' in ARGS:
     cam, mats = studio(); t0 = time.time(); done = 0
     for i, P in enumerate(POSE):
-        todo = [(v, a) for v, a in enumerate(views()) if 'fresh' in ARGS or not os.path.exists(fname(i, v))]
+        todo = [(v, a) for v, a in enumerate(views()) if ('fresh' in ARGS and ('rifle' not in ARGS or P['gun'] == 'rifle')) or not os.path.exists(fname(i, v))]
         if not todo: continue
         dress(P, mats)
         for v, (el, az) in todo:
             q = shoot(cam, P, el, az); n = NS; a = q[..., 3:]; al = a.reshape(n, SS, n, SS).mean((1, 3)); c = (q[..., :3] * a).reshape(n, SS, n, SS, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = np.zeros((n, n, 4), np.float32); o[..., :3] = c; o[..., 3] = al; np.save(fname(i, v), o); done += 1
         print('SPRITE', i, 'of', len(POSE), P['gun'], P['anim'], P['idx'], f'{time.time() - t0:.0f} s, {(time.time() - t0) / done:.2f} each', flush=True)
 if 'pack' in ARGS:                                # one palette of 255 colors for all, sorted so that a color's first bits already say roughly what it is (see ../divers/tools/clay_sprites.py)
-    VW = views(); nv = len(VW); N = len(POSE) * nv; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []; RED = np.array((1, .10, .06))
+    VW = views(); nv = len(VW); N = len(POSE) * nv; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []; RED = np.array({'orange': (1, .80, .08), 'white': (.72, .18, 1)}.get(VAR, (1, .10, .06)))      # RED: what his goggles shine in
     for k in range(N):
-        A = np.load(fname(k // nv, k % nv)); al = A[..., 3]; c = A[..., :3]; o = al > .5; red = o & (c[..., 0] > .55) & (c[..., 1] < c[..., 0] * .42); B = np.zeros_like(c); w = np.zeros_like(al)
+        A = np.load(fname(k // nv, k % nv)); al = A[..., 3]; c = A[..., :3]; o = al > .5; red = o & ((c[..., 1] > .55) & (c[..., 0] < c[..., 1] * .42) if VAR else (c[..., 0] > .55) & (c[..., 1] < c[..., 0] * .42)); B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1): B += np.roll(c * o[..., None], (dy, dx), (0, 1)); w += np.roll(o, (dy, dx), (0, 1))
-        c = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1); c[c[..., 0] > c[..., 1] * 2.6 + .05] *= (.6, 1, 1); c[red] = RED; img[k, ..., :3] = np.round(c * 255) * o[..., None]; img[k, ..., 3] = o * 255; q = c[o & ~red]; S.append(q[rnd.integers(0, len(q), 24)] if len(q) else q)
+        c = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1); c[(c[..., 1] > c[..., 0] * 1.4 + .05) if VAR else (c[..., 0] > c[..., 1] * 2.6 + .05)] *= (1, .6, 1) if VAR else (.6, 1, 1); c[red] = RED; img[k, ..., :3] = np.round(c * 255) * o[..., None]; img[k, ..., 3] = o * 255; q = c[o & ~red]; S.append(q[rnd.integers(0, len(q), 24)] if len(q) else q)
     S = np.concatenate(S); boxes = [S]
     while len(boxes) < 254: k = int(np.argmax([np.ptp(b, 0).max() * len(b) ** .35 if len(b) > 1 else 0 for b in boxes])); b = boxes.pop(k); b = b[np.argsort(b[:, int(np.argmax(np.ptp(b, 0)))])]; boxes += [b[:len(b) // 2], b[len(b) // 2:]]
     pal = np.array([b.mean(0) for b in boxes])
@@ -129,7 +135,11 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         if len(I) <= 1: return list(I)
         P = pal[I]; u = np.linalg.svd(P - P.mean(0), full_matrices=False)[2][0]; u = u * (1 if u.sum() >= 0 else -1); I = np.array(I)[np.argsort(P @ u)]; m = len(I) - k // 2; return order(I[:m], k // 2) + order(I[m:], k // 2)
     pal = pal[order(range(255), 256)]; p8 = np.round(np.vstack([[0, 0, 0], pal]) * 255).astype(np.uint8)
-    with open(os.path.join(OBJ, 'pack_masked.raw' if MASKED else 'pack.raw'), 'wb') as f: f.write(np.array([len(POSE), nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
+    with open(os.path.join(OBJ, 'pack_masked.raw' if MASKED else 'pack_' + VAR + '.raw' if VAR else 'pack.raw'), 'wb') as f: f.write(np.array([len(POSE), nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
+    if VAR:                                       # everything else about him is the soldier's
+        with open(os.path.join(ROOT, 'src', VAR + '.inc'), 'w', newline='\n') as f: f.write(f'// made by tools/sprites.py (pack), do not edit. The colors of assets/{VAR}.bin, whose pictures are laid out exactly like assets/soldier.bin (soldier.inc)\nstatic const unsigned char {VAR.upper()}_PAL[256][3] = {{' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
+        sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., BG).reshape(len(POSE), nv, NS, NS, 3).astype(np.float32); save('sheet_' + VAR, grid([[sheet[k, v] for v in (0, 1, 2, 4, 6, 8, 11, 14, 17, 21, 34, 40)] for k in (0, 5, 8, 13, 15, 17, 24, 40, 50, 52)]))
+        print('PACKED', N, 'pixels on an edge:', int(sum((q > 0).sum() for q in (img[:, 0, :, 3], img[:, -1, :, 3], img[:, :, 0, 3], img[:, :, -1, 3]))), flush=True); sys.exit(0)
     anims = []
     for i, p in enumerate(POSE):
         if p['idx'] == 0 and p['gun'] == POSE[0]['gun']: anims.append([p['anim'], i, 0])

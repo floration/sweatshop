@@ -37,7 +37,7 @@ static void pose(FILE* f, const char* gun, const char* anim, int idx, const Play
     Pose o; poseSoldier(W, p, fall, o); vec3 e = (o.eyeL + o.eyeR) * .5f, ef = o.eyeFwd;
     for (int i = 0; i < o.n; i++) if (o.mesh[i] == M_HEAD) { Xf& H = o.part[i]; vec3 y = H.y; H.x = rotAxis(H.x, y, -look); H.z = rotAxis(H.z, y, -look); e = mul(H, V(0, .118f, -.178f)); ef = -H.z; }
     fprintf(f, "F %s %s %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", gun, anim, idx, o.n, eyes ? 1 : 0, o.muzzle.x, o.muzzle.y, o.muzzle.z, e.x, e.y, e.z, ef.x, ef.y, ef.z);
-    for (int i = 0; i < o.n; i++) { const Xf& m = o.part[i]; fprintf(f, "%d %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n", o.mesh[i], m.x.x, m.x.y, m.x.z, m.y.x, m.y.y, m.y.z, m.z.x, m.z.y, m.z.z, m.t.x, m.t.y, m.t.z); }
+    for (int i = 0; i < o.n; i++) { const Xf& m = o.part[i]; fprintf(f, "%d %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f\n", o.mesh[i] == M_RIFLE ? (int)M_SNIPER : o.mesh[i], m.x.x, m.x.y, m.x.z, m.y.x, m.y.y, m.y.z, m.z.x, m.z.y, m.z.z, m.t.x, m.t.y, m.t.z); }
 }
 static void soldier(FILE* f, const char* gun, int weapon) {
     static const char* ST[3] = { "stand", "crouch", "prone" }; char nm[32]; Player p;
@@ -111,7 +111,7 @@ static std::string b64(const std::vector<u8>& d) { static const char* A = "ABCDE
 
 int main() {
     memset(W.h, 0, sizeof W.h); W.map = MAP_HILLS; setWorldSize(256);
-    FILE* f = fopen("obj/parts.txt", "w"); if (!f) return 1; parts(f, CLAY_V, CLAY_T, CLAY_PART, sizeof CLAY_PART / sizeof *CLAY_PART); parts(f, CLAYW_V, CLAYW_T, CLAYW_PART, sizeof CLAYW_PART / sizeof *CLAYW_PART); fclose(f);
+    FILE* f = fopen("obj/parts.txt", "w"); if (!f) return 1; parts(f, CLAY_V, CLAY_T, CLAY_PART, sizeof CLAY_PART / sizeof *CLAY_PART); parts(f, CLAYW_V, CLAYW_T, CLAYW_PART, sizeof CLAYW_PART / sizeof *CLAYW_PART); parts(f, CLAYR_V, CLAYR_T, CLAYR_PART, sizeof CLAYR_PART / sizeof *CLAYR_PART); fclose(f);
     f = fopen("obj/poses.txt", "w"); if (!f) return 1; soldier(f, "mp5", W_MP5); soldier(f, "rifle", W_RIFLE); fclose(f);
 
     f = fopen("obj/gg/selftest.js", "wb"); if (!f) return 1; fprintf(f, "const GLB = {\n");

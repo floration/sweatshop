@@ -2,3 +2,5 @@
 101 RCDATA "assets/guns.bin"
 102 RCDATA "assets/icons.bin"
 103 RCDATA "assets/masked.bin"
+104 RCDATA "assets/orange.bin"
+105 RCDATA "assets/white.bin"

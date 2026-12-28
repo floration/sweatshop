@@ -13,8 +13,8 @@ enum { WT_NONE, WT_HEAD, WT_NECK, WT_BODY, WT_SHIRT, WT_HANDS, WT_WRIST, WT_RING
 enum { EQ_W1, EQ_W2, EQ_W3, EQ_W4, EQ_HEAD, EQ_NECK, EQ_BODY, EQ_SHIRT, EQ_HANDS, EQ_WRIST, EQ_RING1, EQ_RING2, EQ_LEGS, EQ_SOCKS, EQ_FEET, EQ_N, HANDS_N = 4 };
 static const int EQ_TAKES[EQ_N] = { WT_LONG, WT_LONG, WT_SHORT, WT_SHORT, WT_HEAD, WT_NECK, WT_BODY, WT_SHIRT, WT_HANDS, WT_WRIST, WT_RING, WT_RING, WT_LEGS, WT_SOCKS, WT_FEET };
 static const char* EQ_NAME[EQ_N] = { "1", "2", "3", "4", "head", "neck", "body", "shirt", "hands", "wrist", "ring", "ring", "legs", "socks", "feet" };
-struct ItemDef { const char* name; int stack, worn, armor, heal; };   // armor: percent less damage while worn, heal: health it gives back
-static const ItemDef ITEM[I_N] = {
+struct ItemDef { const char* name; int stack, worn, armor, heal, lies, liesN, pocket, pocketN; };   // armor: percent less damage while worn, heal: health it gives back. lies, pocket: how likely it lies around or is in a dead man's pockets, compared to everything else, and up to how many at once (from the lists at the bottom)
+static const ItemDef ITEM0[I_N] = {   // the normal ones. ITEM is what's being played with, after the editor has had its say
     { "knife", 1, 0, 0, 0 }, { "pistol", 1, 0, 0, 0 }, { "revolver", 1, 0, 0, 0 }, { "smg", 1, 0, 0, 0 }, { "sniper rifle", 1, 0, 0, 0 }, { "grenade launcher", 1, 0, 0, 0 }, { "rocket launcher", 1, 0, 0, 0 }, { "rail gun", 1, 0, 0, 0 }, { "thermo sniper", 1, 0, 0, 0 },
     { "9 mm rounds", 60, 0, 0, 0 }, { "revolver rounds", 24, 0, 0, 0 }, { "rifle rounds", 20, 0, 0, 0 }, { "40 mm grenades", 4, 0, 0, 0 }, { "rocket", 1, 0, 0, 0 }, { "rail slugs", 8, 0, 0, 0 },
     { "medkit", 1, 0, 0, 60 }, { "bandage", 5, 0, 0, 20 }, { "painkillers", 3, 0, 0, 15 }, { "antiseptic", 1, 0, 0, 10 }, { "syringe", 2, 0, 0, 40 }, { "antibiotics", 3, 0, 0, 15 },
@@ -23,6 +23,7 @@ static const ItemDef ITEM[I_N] = {
     { "t-shirt", 1, WT_SHIRT, 1, 0 }, { "shirt", 1, WT_SHIRT, 2, 0 }, { "leather jacket", 1, WT_BODY, 8, 0 }, { "kevlar vest", 1, WT_BODY, 22, 0 }, { "scrap armor", 1, WT_BODY, 16, 0 }, { "pants", 1, WT_LEGS, 4, 0 }, { "socks", 1, WT_SOCKS, 1, 0 }, { "boots", 1, WT_FEET, 4, 0 }, { "sneakers", 1, WT_FEET, 2, 0 }, { "gloves", 1, WT_HANDS, 2, 0 }, { "beanie", 1, WT_HEAD, 1, 0 }, { "gas mask", 1, WT_HEAD, 5, 0 }, { "helmet", 1, WT_HEAD, 12, 0 },
     { "skull", 1, 0, 0, 0 }, { "cracked skull", 1, 0, 0, 0 }, { "dog skull", 1, 0, 0, 0 },
     { "gold ring", 1, WT_RING, 0, 0 }, { "silver ring", 1, WT_RING, 0, 0 }, { "skull ring", 1, WT_RING, 0, 0 }, { "gold chain", 1, WT_NECK, 0, 0 }, { "dog tags", 1, WT_NECK, 0, 0 }, { "watch", 1, WT_WRIST, 0, 0 }, { "tooth necklace", 1, WT_NECK, 0, 0 }, { "skull necklace", 1, WT_NECK, 0, 0 }, { "gold tooth", 5, 0, 0, 0 }, { "hail suit", 1, WT_BODY, 10, 0 } };
+static ItemDef ITEM[I_N];
 static const int AMMO[W_N] = { -1, I_9MM, I_MAG, I_9MM, I_RIFLE, I_GREN, I_ROCKET, I_SLUG, I_RIFLE };   // what goes into which gun
 
 struct Stack { int id = -1, n = 0, mag = 0; bool locked = false; bool gun() const { return id >= 0 && id < W_N; } int w() const { return ICONS[id].w; } int h() const { return ICONS[id].h; } };   // mag: rounds in the gun. locked: to a dead man's hand
@@ -44,10 +45,11 @@ struct Grid {
 
 // ------------------------------------------------------------------ one thing put on another
 struct Recipe { int a, b, out, n; int keep; };   // keep: this one of the two is only the tool and stays
-static const Recipe RECIPE[] = {
+static const Recipe RECIPE0[] = {
     { I_RAG, I_ANTISEPTIC, I_BANDAGE, 2, -1 }, { I_RAG, I_TAPE, I_BANDAGE, 1, -1 }, { I_BANDAGE, I_ANTISEPTIC, I_MEDKIT, 1, -1 }, { I_TSHIRT, W_KNIFE, I_RAG, 2, W_KNIFE }, { I_SHIRT, W_KNIFE, I_RAG, 3, W_KNIFE }, { I_SOCKS, W_KNIFE, I_RAG, 1, W_KNIFE },
     { I_SHEET, I_STRING, I_PLATES, 1, -1 }, { I_SHEET, I_LEATHER, I_PLATES, 1, -1 }, { I_SCRAP, I_POWDER, I_9MM, 15, -1 }, { I_NAILS, I_POWDER, I_MAG, 6, -1 }, { I_BAR, I_POWDER, I_RIFLE, 5, -1 }, { I_CAN, I_POWDER, I_GREN, 1, -1 }, { I_PIPE, I_POWDER, I_ROCKET, 1, -1 }, { I_BAR, I_WIRE, I_SLUG, 2, -1 }, { I_BAR, I_CAPACITOR, I_SLUG, 2, -1 },
     { I_SKULL, I_STRING, I_SKULLCHAIN, 1, -1 }, { I_SKULL2, I_STRING, I_SKULLCHAIN, 1, -1 }, { I_DOGSKULL, I_STRING, I_TEETH, 1, -1 }, { I_TOOTH, I_STRING, I_TEETH, 1, -1 } };
+static std::vector<Recipe> RECIPE;
 static const Recipe* recipeOf(int a, int b) { for (auto& r : RECIPE) if ((r.a == a && r.b == b) || (r.a == b && r.b == a)) return &r; return 0; }
 static bool loads(const Stack& gun, const Stack& ammo) { return gun.gun() && !gun.locked && gun.mag < WPN[gun.id].mag && ammo.id == AMMO[gun.id]; }
 static bool canCombine(const Stack& a, const Stack& b) {   // is there anything to be had from putting these two together
@@ -59,5 +61,7 @@ static const Chance JUNK[] = { { I_SCRAP, 3, 10 }, { I_SHEET, 1, 4 }, { I_BAR, 2
     { I_TSHIRT, 1, 3 }, { I_SHIRT, 1, 2 }, { I_JACKET, 1, 1 }, { I_PANTS, 1, 2 }, { I_SOCKS, 1, 3 }, { I_SNEAKERS, 1, 2 }, { I_BEANIE, 1, 2 }, { I_BANDAGE, 1, 3 }, { I_PAIN, 1, 3 }, { I_ANTISEPTIC, 1, 3 }, { I_ANTIBIO, 1, 2 }, { I_SKULL, 1, 3 }, { I_SKULL2, 1, 3 }, { I_DOGSKULL, 1, 3 }, { I_WATCH, 1, 1 }, { I_SILVERRING, 1, 1 } };
 static const Chance POCKET[] = { { I_BANDAGE, 2, 8 }, { I_PAIN, 1, 5 }, { I_ANTISEPTIC, 1, 3 }, { I_SYRINGE, 1, 3 }, { I_ANTIBIO, 1, 3 }, { I_DOGTAGS, 1, 7 }, { I_WATCH, 1, 3 }, { I_GOLDRING, 1, 2 }, { I_SILVERRING, 1, 2 }, { I_SKULLRING, 1, 1 }, { I_CHAIN, 1, 1 }, { I_TOOTH, 1, 2 }, { I_TEETH, 1, 1 }, { I_SKULLCHAIN, 1, 1 },
     { I_BOOTS, 1, 3 }, { I_GLOVES, 1, 3 }, { I_SOCKS, 1, 3 }, { I_PANTS, 1, 2 }, { I_JACKET, 1, 2 }, { I_KEVLAR, 1, 1 }, { I_HELMET, 1, 2 }, { I_GASMASK, 1, 2 }, { I_BEANIE, 1, 2 }, { I_STRING, 1, 2 }, { I_TAPE, 1, 3 }, { I_BATTERY, 2, 3 }, { I_POWDER, 1, 3 }, { I_CIRCUIT, 1, 2 }, { I_RADIO, 1, 1 }, { I_LEATHER, 1, 2 }, { I_SCRAP, 2, 2 }, { I_SKULL, 1, 1 } };
-template<int N> static Stack pickOne(const Chance (&t)[N], u32& r) { int all = 0; for (auto& c : t) all += c.weight; int k = (int)(rnd32(r) % (u32)all); for (auto& c : t) if ((k -= c.weight) < 0) return thing(c.id, 1 + (int)(rnd32(r) % (u32)c.most)); return thing(t[0].id); }
+static std::vector<ItemDef> defaultItems() { std::vector<ItemDef> v(ITEM0, ITEM0 + I_N); for (auto& d : v) d.liesN = d.pocketN = 1; for (auto& c : JUNK) { v[c.id].lies = c.weight; v[c.id].liesN = c.most; } for (auto& c : POCKET) { v[c.id].pocket = c.weight; v[c.id].pocketN = c.most; } return v; }
+static Stack pickOne(bool pocket, u32& r) {   // one random thing off the ground, or out of a pocket. Nothing at all if everything's chance is 0
+    int all = 0; for (auto& d : ITEM) all += pocket ? d.pocket : d.lies; if (all <= 0) return Stack(); int k = (int)(rnd32(r) % (u32)all); for (int i = 0; i < I_N; i++) if ((k -= pocket ? ITEM[i].pocket : ITEM[i].lies) < 0) return thing(i, 1 + (int)(rnd32(r) % (u32)tmax(1, pocket ? ITEM[i].pocketN : ITEM[i].liesN)), i < W_N ? WPN[i].mag : 0); return Stack(); }
 static const Stack ROOM_MEDS[5] = { thing(I_MEDKIT), thing(I_BANDAGE, 2), thing(I_SYRINGE), thing(I_PAIN, 2), thing(I_MEDKIT) };
