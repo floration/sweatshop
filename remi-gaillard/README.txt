@@ -8,12 +8,12 @@ controller with two sticks (Xbox style, or PlayStation).
 
 CAREER
 
-Main menu, career, then the park or the underpass. Two minutes to do what is on
+Main menu, career, then the park, the underpass or the Gemeindebau. Two minutes to do what is on
 the list; "Time limit" in the settings changes that. What you have done stays done, also in the next run.
 When the time is up you see the list, then retry, go back to the level select or
 reset the level: that forgets everything done in it, king's mode included, and
 starts a new run. It asks once more first.
-KING'S MODE, switched on before you start, wants all six in a single run and
+KING'S MODE, switched on before you start, wants all of it in a single run and
 gives you five minutes. Every try starts from zero, with all targets back up. The
 career menu says which levels you have cleared.
 The list is also in the pause menu. The names are all you get in the game, so
@@ -38,19 +38,27 @@ The underpass:
                     stay in there; a moment later you get it back
   GARBAGE DAY       knock over all three trash cans in one run. Two can be run
                     into, the one on top of the container only the ball gets to
+  ART CRITIC        hit 25 different graffiti or murals in one run
+  NOTHING PERSONAL  hit the same traffic cone five times in one run
   ALL FALL DOWN     all 10 targets, on the pillars, the wire and the container
   THIRSTY WORK      three cans on the ledges and pallets, and his
   SPELLING TEST     the same six letters, some of them up on the ramps
   NOT COMING BACK   out over the wire, below or beside the bridge
 
-Cans, trash cans and letters start over in every run, targets do not. Once you
+The Gemeindebau:
+
+  BREAK ALL THE WINDOWS   all 30. They stay broken in later runs. In king's mode
+                    every run starts with new glass. The top floor wants a hard
+                    chip: strike or pass with Y (triangle)
+
+Cans, trash cans, graffiti, cones and letters start over in every run, targets do not. Once you
 have had all the letters in one run they are gone for good. In king's mode all of
 it starts over every time. Points: letter, post, crossbar, goal and over the
-fence 100 each, target, can and trash can 250. A
+fence and window 100 each, target, can and trash can 250, graffiti and cone 50. A
 goal from 15 m is worth 250 more, a volley as well. No multipliers. There are no
 other places and no slow motion in there.
 
-DEV LEVEL SELECT has the five levels to play around in, without any of this.
+DEV LEVEL SELECT has the six levels to play around in, without any of this.
 
 
 CONTROLS (Xbox names, PlayStation in brackets)
@@ -134,7 +142,11 @@ LEVELS
                     up the seats to the path and the slope behind them
   UNDERPASS         a skate park under two road bridges, no pitch and no goals:
                     pillars, ramps, banks, ledges, rails, stairs, a container
-                    and three trash cans that hold a ball and fall over
+                    and three trash cans that hold a ball and fall over. It
+                    rains, but not under the bridges
+  GEMEINDEBAU       the courtyard of a Viennese council house: a playground, a
+                    ping-pong table, a big tree and windows on three sides. A
+                    ball that goes in through a window rolls back out
   FAVELA COURT      14 by 24 m of worn, painted concrete between the houses on a
                     hill in Rio. The ball is quicker here, and the walls right
                     behind the lines send it back
@@ -142,7 +154,11 @@ LEVELS
                     strips of ice, sand, mud, rubber and wood
 
 Pick one in the dev level select, or with the D-pad once you are in one. A ball
-that goes over a fence comes back to you.
+that goes over a fence comes back to you. There are balls lying around in every
+level. The one you have stays yours, however many others are at your feet. The
+sign at the bottom left lights up while you have a ball and fades when it gets
+away; without one it is faint and shows that a ball is in reach. A ball that
+stays on top of a goal or a roof is put back after a moment.
 
 
 THE MAN WITH THE BOOK
@@ -260,7 +276,8 @@ against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
 guy it only checks the man with the book, with steps only how the boots step,
 with career only the menus and the career, with levels only the favela
-court, the big pitch and the underpass, with pictures of all three.
+court, the big pitch, the underpass and the Gemeindebau, with pictures, and
+whether a simulated player can break every window in time.
 The word film makes a video of the man being shot at instead:
 test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
 word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
@@ -282,6 +299,9 @@ are the table P in tools\sheet.cpp.
   src\favela.h    the favela court
   src\ground.h    the big pitch
   src\under.h     the underpass
+  src\hof.h       the Gemeindebau
+  src\windows.inc its windows, whole and broken, and the rain in the underpass
+                  (their self-test: more_tests.h)
   src\bins.h      the trash cans: how they hold a ball, tip over and roll
   src\town.h      what these are built from: walls, windows, roofs, cars, wire
                   (bricks, paint, plaster and tiles: shaders\town.glsl), washing,
