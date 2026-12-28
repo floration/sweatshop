@@ -14,10 +14,13 @@ mouse        look / aim (your head turns on your body; carving turns your body)
 left click   fire (hold for minigun/flamer/saw)    right click  scope / aim down sights (rifle: wheel zooms)
 1-5, wheel   pick a weapon (1 rifle, 2 minigun, 3 RPG, 4 flamer, 5 saw)    Q  last weapon    R  reload
 A D          carve left / right
-S            brake / snowplough (there's no tuck: speed comes from the slope and the scoring boosts;
+W            a bit faster, 15% at the most (the rest of your speed comes from the slope and the scoring boosts;
              you skate along on your own if you nearly stop)
+S            brake / snowplough. In the air: a bit slower, 15% at the most
 space        jump: tap for a hop, hold and let go for a full jump (charges in 0.3 s)
-in the air:  A D drift left / right to pick where you land (they never turn you), W front flip, S back flip,
+in the air:  wheel up front flip, wheel down back flip: six notches is one flip, and if you stop close to
+             upright you straighten up by yourself (the wheel only changes guns on the snow; 1-5 and Q always do)
+             A D drift left / right to pick where you land (they never turn you), W S a bit further / shorter,
              shift grab
              space STOMP: drive straight down, squared up for a clean landing that never hurts, and the
              landing blast flattens anyone close (STOMPED, two or more is a special). Needs 2.5 m of

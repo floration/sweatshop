@@ -238,6 +238,18 @@ static void rareReport() {
     LOG("rare all on, 8 min: %d rares, %d events, most enemies at once %d, kinds %x, %d hits for %.0f, bad %d %s", rares, evs, most, kinds, hits, dmg, bad, where);
 }
 
+static void controlReport() {   // the wheel and W / S: do n notches make the flip they should, and does the speed control ever give more than its 15%?
+    const float dt = 1.0f / 120; g_diff = 1; g_state = ST_PLAY; g_mtn = 0; for (int& g : g_gear) g = 0;
+    auto up = [&](float h) { startRun(true); g_seed = 1001; clearCaches(); P.pos = V(pathX(12000), 0, 12000); P.pos.y = groundH(P.pos.x, P.pos.z) + h; P.heading = 0; P.vel = V(0, 0, 20); P.ground = false; P.airT = 0.2f; };
+    for (int n : { 1, -1, 3, 5, 6, -6, 7, 12, -12, 30 }) for (int gap : { 3, 12 }) { up(400); float peak = 0; int sent = 0; const int N = abs(n); for (int i = 0; i < 120 * 4; i++) { Input in = {}; in.charge = true; if (i % gap == 0 && sent < N) { in.notch = n > 0 ? 1.0f : -1.0f; sent++; } updatePlayer(dt, in); if (fabsf(P.flip) > fabsf(peak)) peak = P.flip; }
+        LOG("wheel %3d notches, one every %3.0f ms: went round %.2f, ends at %.2f turns, %.0f degrees off upright", n, gap * dt * 1000, peak / (2 * PI), P.flip / (2 * PI), wrapAngle(P.flip) * 180 / PI); }
+    // the same air with W, S or nothing held; tapping W must not add up
+    for (int m = 0; m < 4; m++) { up(400); float worst = 0; for (int i = 0; i < 120 * 3; i++) { Input in = {}; in.charge = true; in.push = m == 1 ? 1.0f : m == 2 ? -1.0f : m == 3 ? ((i / 30) & 1 ? 0.0f : 1.0f) : 0.0f; updatePlayer(dt, in); worst = tmax(worst, fabsf(P.push)); } LOG("push in the air, %s: %.1f m/s along after 3 s, factor never over %.3f", m == 0 ? "nothing" : m == 1 ? "W" : m == 2 ? "S" : "W tapped", len(flatv(P.vel)), worst); }
+    // and a whole ride with W held, W tapped with the brake, or nothing (same runs, same steering)
+    for (int m = 0; m < 3; m++) { double v = 0, t = 0; float top = 0; int cr = 0; for (int s = 0; s < 6; s++) { startRun(true); g_seed = 1001 + s * 7717; clearCaches(); P.pos = V(pathX(12000), 0, 12000); P.pos.y = groundH(P.pos.x, P.pos.z); P.heading = atan2f(pathX(12010) - pathX(12000), 10); P.vel = V(sinf(P.heading), 0, cosf(P.heading)) * 20.0f; bool was = false;
+            for (int i = 0; i < 120 * 60; i++) { Input in = autopilot(dt, false, Cam()); const int c = i % 120; if (m == 1) in.push = 1; if (m == 2) { in.push = c < 90 ? 1.0f : 0.0f; if (c >= 118) in.brake = P.ground; } updatePlayer(dt, in); P.hp = MAXHP; EN.clear(); POPS.clear(); if (P.crashT > 0 && !was) cr++; was = P.crashT > 0; if (!was) { v += len(P.vel) * dt; t += dt; } top = tmax(top, len(P.vel)); } }
+        LOG("push on a ride, %s: avg %.1f km/h, top %.0f, %d crashes in 6 min", m == 0 ? "nothing" : m == 1 ? "W held" : "W and brake taps", v / t * 3.6, top * 3.6f, cr); }
+}
 // can you get over a train? Real crossings on every mountain that has them, at four speeds, just skiing off the ramp and jumping off
 // it: how high you are over the track (a flat car is 1.5 m, the engine 4.1) and whether you come down on your feet
 static void trainReport() {
@@ -652,7 +664,7 @@ static void menuReport() {
     g_state = ST_OVER; g_selOver = 0; hit(VK_RETURN); want(g_act == ACT_START, "again"); type("D"); hit(VK_RETURN); want(g_screen == SC_GEAR, "gear after a run"); hit(VK_ESCAPE); want(g_screen == SC_MAIN && g_act == ACT_NONE, "and back"); hit(VK_ESCAPE); want(g_act == ACT_TITLE, "to the title");
     {   // the hints of a first run: each comes up when it should and goes once you've done it
         startRun(false); g_state = ST_PLAY; g_hintDone = 0; g_hintGap = 0; for (int i = 0; i < HT_N; i++) { g_hintT[i] = 0; g_hintDid[i] = false; } g_playT = 2; P.ground = true;
-        auto run = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) hintStep(1 / 60.0f); }; run(0.5f); want(g_hintUp == HT_TURN, "turn first"); g_down['A'] = true; run(0.1f); g_down['A'] = false; run(2.5f); want(g_hintUp == HT_JUMP, "then jump"); g_keys.push_back(VK_SPACE); run(1.2f); g_keys.clear(); P.ground = false; P.airT = 1; run(0.1f); want(g_hintUp == HT_AIR, "in the air, flips"); g_down['W'] = true; run(1.2f); g_down['W'] = false; P.ground = true; P.airT = 0; run(2); want(g_hintUp == HT_SHOOT, "then shooting"); g_atWar = true; run(3); want(g_hintUp == HT_SCOPE, "in a fight, the scope"); run(14); S.kills = 2; run(0.1f); want(g_hintUp == HT_WEAPON, "then the big guns"); run(14); P.mag[P.weapon] = 0; run(0.1f); want(g_hintUp == HT_RELOAD, "empty: reload"); run(13); want(g_hintUp < 0 && (g_hintDone & HINTS_ALL) == HINTS_ALL, "and that's all of them");
+        auto run = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) hintStep(1 / 60.0f); }; run(0.5f); want(g_hintUp == HT_TURN, "turn first"); g_down['A'] = true; run(0.1f); g_down['A'] = false; run(2.5f); want(g_hintUp == HT_JUMP, "then jump"); g_keys.push_back(VK_SPACE); run(1.2f); g_keys.clear(); P.ground = false; P.airT = 1; run(0.1f); want(g_hintUp == HT_AIR, "in the air, flips"); P.flipWant = 1; run(1.2f); P.flipWant = 0; P.ground = true; P.airT = 0; run(2); want(g_hintUp == HT_SHOOT, "then shooting"); g_atWar = true; run(3); want(g_hintUp == HT_SCOPE, "in a fight, the scope"); run(14); S.kills = 2; run(0.1f); want(g_hintUp == HT_WEAPON, "then the big guns"); run(14); P.mag[P.weapon] = 0; run(0.1f); want(g_hintUp == HT_RELOAD, "empty: reload"); run(13); want(g_hintUp < 0 && (g_hintDone & HINTS_ALL) == HINTS_ALL, "and that's all of them");
         g_atWar = false; g_hintDone = 0; }
     LOG("menu: %d things tried, bad %d", n, bad); g_uiLive = false; g_act = ACT_NONE; g_uv.clear(); g_down[VK_LBUTTON] = false; g_shots = sh; g_unlockAll = true; g_screen = SC_MAIN; const int G[GSLOTS] = { 0, 0, 0, 0, 1, 0 }; for (int i = 0; i < GSLOTS; i++) g_gear[i] = G[i];
 }
@@ -669,7 +681,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     const bool menuOnly = strstr(cmd, "--menu") != 0;   // with --feel --haz or --sky --haz: just the ski pass and the menus
     const bool foeOnly = strstr(cmd, "--foe") != 0;     // with --feel, --anim or --sky: the big cast
     if (g_shots) g_unlockAll = true;
-    if (strstr(cmd, "--feel")) { progressReport(); if (strstr(cmd, "--war")) warReport(); else if (foeOnly) foeReport(); else if (menuOnly) menuReport(); else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
+    if (strstr(cmd, "--feel")) { progressReport(); if (strstr(cmd, "--war")) warReport(); else if (foeOnly) foeReport(); else if (menuOnly) { menuReport(); controlReport(); } else if (rareOnly) rareReport(); else if (hazOnly) hazReport(); else feelReport(); fclose(g_log); return 0; }
     WNDCLASSA wc = {}; wc.style = CS_OWNDC; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "skiibal"; wc.hIcon = LoadIcon(0, IDI_APPLICATION);
     RegisterClassA(&wc);
     RECT r = { 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
@@ -684,7 +696,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     titleRun(); g_state = ST_TITLE;
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     float acc = 0, realT = 0, stateT = 0, simT = 0; const float STEP = 1.0f / 120;
-    Input pend = {}; bool pendFire = false, pendJump = false, pendReload = false, fireLock = false, jumpLock = false;
+    float pendFlip = 0, flipAt = -9; Input pend = {}; bool pendFire = false, pendJump = false, pendReload = false, fireLock = false, jumpLock = false;
     // --shots bookkeeping
     int shotN = 0; float shotT = 0; bool shotKill = false, shotAir = false, shotGore = false, shotScope = false, shotOver = false; int lastKills = 0; float killAt = -1;
     float fpsAcc = 0; int fpsN = 0; float logT = 0;
@@ -745,7 +757,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             }
             if (pick >= 0) { takePerk(g_perkOffer[pick]); g_perkOpen = false; fireLock = true; pendFire = false; }
         }
-        if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; }   // a run just started (or restarted)
+        if (playing && stateT == 0) { fireLock = jumpLock = true; pendFire = pendJump = false; pendFlip = 0; }   // a run just started (or restarted)
         if (!g_shots) checkFocus();
         setCapture(playing && !g_shots && g_focus && !g_tuneOpen && !g_perkOpen); holdCapture();
         if (g_state == ST_PLAY && !g_focus && !g_shots && !g_tuneOpen) { g_selPause = 0; g_screen = SC_MAIN; g_state = ST_PAUSE; stateT = 0; }
@@ -758,7 +770,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             bool air = !P.ground;
             float steer = (g_down['D'] ? 1.0f : 0.0f) - (g_down['A'] ? 1.0f : 0.0f);
             if (air) in.airIn = steer; else in.steer = steer;
-            if (air) in.flipIn = (g_down['S'] ? 1.0f : 0.0f) - (g_down['W'] ? 1.0f : 0.0f); else { in.brake = g_down['S']; }
+            in.push = (g_down['W'] ? 1.0f : 0.0f) - (g_down['S'] ? 1.0f : 0.0f); if (!air) in.brake = g_down['S'];   // a bit faster, a bit slower; on the snow S brakes
             in.grab = g_down[VK_SHIFT]; in.scope = g_down[VK_RBUTTON];
             // the click (or space) that started the run doesn't count: nothing fires or jumps until it has been let go
             if (fireLock && !g_down[VK_LBUTTON]) fireLock = false; if (jumpLock && !g_down[VK_SPACE]) jumpLock = false;
@@ -768,6 +780,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
                 float k = 0.0022f * g_sens * (cam.fov / 80.0f);
                 P.lookYaw = wrapAngle(P.lookYaw + g_mdx * k); P.lookPitch = clampf(P.lookPitch - g_mdy * k, -1.45f, 1.45f);
                 if (P.zoom > 0.5f && P.weapon == W_RIFLE && g_wheel) g_zoomFov = clampf(g_zoomFov - g_wheel * 3, 8, 34);
+                else if (g_wheel && air && P.crashT <= 0 && (P.airT > 0.12f || g_playT - g_jumpAt < 0.4f)) { pendFlip -= (float)g_wheel; flipAt = realT; }   // in the air it flips you: up is forwards, down is backwards (the little hops off bumps don't count)
+                else if (g_wheel && realT - flipAt < 0.35f) flipAt = realT;   // still spinning it as you touch down: that's not a new gun
                 else if (g_wheel) {   // the wheel skips weapons that are bone dry
                     int w = P.weapon, step = g_wheel > 0 ? W_COUNT - 1 : 1;
                     for (int i = 0; i < W_COUNT; i++) { w = (w + step) % W_COUNT; if (weaponOpen(w) && !(outOf(w) && P.mag[w] <= 0)) break; }
@@ -796,7 +810,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             dayStep(rdt * scale); acc += rdt * scale; int steps = 0;
             while (acc >= STEP && steps < 12) {
                 acc -= STEP; steps++; simT += STEP;
-                Input s = in; s.jump = pendJump; s.reload = pendReload; pendJump = pendReload = false;
+                Input s = in; s.jump = pendJump; s.reload = pendReload; s.notch = pendFlip; pendFlip = 0; pendJump = pendReload = false;
                 if (g_state == ST_OVER) { s = Input(); }
                 if (g_state == ST_TITLE) { g_god = true; } else g_god = g_shots;
                 Cam c2 = makeCam(realT);

@@ -77,7 +77,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP: g_down[VK_LBUTTON] = false; return 0;
     case WM_RBUTTONDOWN: g_down[VK_RBUTTON] = true; g_keys.push_back(VK_RBUTTON); return 0;
     case WM_RBUTTONUP: g_down[VK_RBUTTON] = false; return 0;
-    case WM_MOUSEWHEEL: g_wheel += GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA; return 0;
+    case WM_MOUSEWHEEL: { static int part = 0; const int d = GET_WHEEL_DELTA_WPARAM(w); if (d * part < 0) part = 0; part += d; g_wheel += part / WHEEL_DELTA; part %= WHEEL_DELTA; return 0; }   // (smooth wheels send fractions of a notch)
     case WM_SYSKEYDOWN:
         if (w == VK_RETURN && (l & (1 << 29))) { toggleFullscreen(); return 0; }
         if (w == VK_F10 || w == VK_MENU) { g_down[w] = true; return 0; }

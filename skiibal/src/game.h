@@ -49,7 +49,7 @@ static void syncWeapons() {
 // n things scaled by a slider, rounding the fraction at random so 0.5x of 3 still sometimes gives 2
 static int fxN(float n, float k) { float f = n * k; int i = (int)f; if ((float)(rand() % 1000) / 1000.0f < f - i) i++; return i; }
 
-struct Input { float steer, airIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses
+struct Input { float steer, airIn, flipIn; bool tuck, brake, jump, grab, fire, scope, reload; bool jumpHeld, charge; float push, notch; };   // charge: a human (hold space to charge the jump, release to go); the autopilot just presses. push: W / S, +1 / -1. notch: clicks of the wheel in the air, + a backflip
 
 // a spring chasing a target: w how fast, z how much it's damped (under 1 it overshoots a little, which is what makes things look alive)
 struct Spr { float x, v; void to(float target, float w, float z, float dt) { v += (w * w * (target - x) - 2 * z * w * v) * dt; x += v * dt; } };
@@ -70,6 +70,7 @@ struct Player {
     bool grind; Rail rail; float railU, railV, railLat, railUp, railM, railCd, railSnd;   // sliding a rail: where along it, how fast, easing onto it, metres so far
     float slideT, iceK;                                       // edges knocked loose by a gun going off sideways; on lake ice 0..1
     vec3 trk, trkS; bool trkOn; float lastZ, lastX, treeLean; u32 lastBush;                        // ski tracks; last tick's spot (for the gates)
+    float push, flipWant, flipT;                              // W / S: how much faster or slower you're going for it (-0.15..0.15). The wheel: flip still to come, and the wait before you straighten up
 };
 static Player P;
 // ---- ammo: the rifle is bottomless; everything else runs dry and kills fill it back up
@@ -472,7 +473,7 @@ static const char* g_crashWhy = "";   // the last thing you hit (the ride test r
 static void crash(const char* why, float dmg) {
     if (P.stomp) g_stompAt = g_playT; P.stomp = false; P.charging = false;
     if (P.crashT > 0) return;
-    g_crashWhy = why;
+    g_crashWhy = why; P.push = P.flipWant = P.flipT = 0;
     P.rocketJ = false; P.crashT = T_CRASHT; P.crashSpin = (rnd() < 0.5f ? -1.0f : 1.0f) * T_CRASHROLL * (PI / 180) * 3.2f; P.vel = P.vel * 0.5f; g_rush = 0; g_fovKick = 0; g_shake = tmax(g_shake, 1.2f); g_red = tmax(g_red, 0.5f);
     if (!g_god && !g_attract && P.hp - dmg <= 0) bank(); else dropCombo("COMBO LOST"); popup(why, C_RED, 2); g_au.ui(S_CRASH, 0.8f); snowPuff(P.pos + V(0, 0.5f, 0), P.vel * 0.5f, 40, 4, 0.35f);
     if (!g_god && !g_attract) { P.hp -= dmg; P.hurtT = 0; if (P.hp <= 0 && !spared()) { P.hp = 0; P.dead = true; P.deadT = 0; g_au.ui(S_OVER, 0.7f); } }
@@ -700,6 +701,14 @@ static void updatePlayer(float dt, const Input& in) {
     if (!P.ground && P.jumpBuf > 0 && P.coyote > 0) {
         P.vel.y = tmax(P.vel.y, 0.0f) + T_JUMP * P.jumpPow + 0.2f; P.jumpBuf = 0; P.coyote = 0; g_au.ui(S_JUMP, 0.45f); snowPuff(P.pos, P.vel * 0.2f, 10, 1.5f);
     }
+    // W / S: a little faster or slower than the mountain has you going, 15% at the most. Your speed is scaled by exactly what the
+    // factor changed by, so letting go gives back what it took and nothing can add up from jump to jump. On the snow S is the brake
+    if (!P.grind) {
+        float to = clampf(in.push, -1, 1) * T_PUSH; if (P.ground && in.brake) to = tmin(P.push, 0.0f);
+        const float was = P.push; P.push += clampf(to - was, -T_PUSHRATE * dt, T_PUSHRATE * dt);
+        const float k = (1 + P.push) / (1 + was); P.vel.x *= k; P.vel.z *= k; if (P.ground) P.vel.y *= k;
+    }
+    if (P.ground || P.grind || P.stomp) P.flipWant = P.flipT = 0;
     if (P.grind) grindStep(dt, in);
     else if (P.ground) {
         vec3 g = V(0, -GRAV, 0), gt = g - n * dot(g, n);
@@ -720,9 +729,10 @@ static void updatePlayer(float dt, const Input& in) {
         // carving can keep your speed through a turn, it can't add to it (the old linear version pumped speed out of thin air)
         { float k = in.brake ? 0.1f : T_CARVEKEEP, e = vf * vf + (vs * vs - nvs * nvs) * k; vf = (vf >= 0 ? 1 : -1) * sqrtf(tmax(0.0f, e)); }
         vs = nvs; P.carve = tmin(1.0f, lost * 12);
-        // no tuck: holding forward doesn't make you faster - the mountain does. (You still skate on your own when nearly stopped, so a flat never strands you.)
+        // no tuck: speed comes from the mountain (W only adds its 15%, above). (You still skate on your own when nearly stopped, so a flat never strands you.)
         const float bk = lerpf(1.0f, tmin(1.0f, 0.3f * GM.ice), P.iceK);
         float c = T_DRAG * (1 - 0.5f * P.iceK) + (in.brake ? 0.012f * T_BRAKE / 6.5f * bk : 0), fr = T_FRICT * (1 - 0.8f * P.iceK) + (in.brake ? T_BRAKE * bk : 0);
+        c /= (1 + P.push) * (1 + P.push);   // (so the speed it settles at moves by the same 15%)
         float drag = (c * speed * speed + fr) * dt; vf = vf >= 0 ? tmax(0.0f, vf - drag) : tmin(0.0f, vf + drag);
         if (!in.brake && vf < T_SKATESPD) vf += T_SKATEACC * dt;   // skate when slow
         P.vel = f * vf + side * vs;
@@ -752,8 +762,13 @@ static void updatePlayer(float dt, const Input& in) {
             float to = lat + s * T_AIRSTEER * dt; if (s > 0) to = tmin(to, tmax(lat, cap)); else to = tmax(to, tmin(lat, -cap));
             h = h + right * (to - lat); h = h * tmin(1.0f, tmax(fs, 4.0f) / tmax(len(h), 0.01f)); P.vel.x = h.x; P.vel.z = h.z;
         }
-        P.flipV = P.stomp ? 0.0f : P.flipV + (in.flipIn * T_FLIP - P.flipV) * tmin(1.0f, dt * T_AIRRESP);
-        P.flip += P.flipV * dt; P.roll *= expf(-dt * 4);
+        // the wheel: every notch is a sixth of a flip still to come, two whole ones ahead at the most (past that whole turns are dropped, never part of one); the other way cancels what's left.
+        // Stop near enough upright and you straighten up by yourself, so being a notch out isn't a wipeout
+        if (in.notch != 0 && !P.stomp) { const float a = in.notch * T_NOTCH * (PI / 180); if (a * P.flipWant < 0) P.flipWant = 0; P.flipWant += a; while (fabsf(P.flipWant) > 4 * PI + 0.1f) P.flipWant -= P.flipWant > 0 ? 2 * PI : -2 * PI; P.flipT = 0.2f; }
+        else if (P.flipT > 0 && fabsf(P.flipWant) < 0.1f) { P.flipT -= dt; const float off = wrapAngle(P.flip); if (P.flipT <= 0 && fabsf(off) < 1.3f) P.flipWant = -off; }
+        const float fv = in.flipIn != 0 ? in.flipIn * T_FLIP : clampf(P.flipWant * 12, -T_FLIP, T_FLIP);
+        P.flipV = P.stomp ? 0.0f : P.flipV + (fv - P.flipV) * tmin(1.0f, dt * T_AIRRESP);
+        P.flip += P.flipV * dt; if (in.flipIn == 0 && P.flipWant != 0) P.flipWant -= P.flipV * dt; P.roll *= expf(-dt * 4);
         if (in.grab) P.grabT += dt;
         P.pos = P.pos + P.vel * dt; P.airMaxY = tmax(P.airMaxY, P.pos.y);
         if (!tryRail(true) && P.pos.y <= groundH(P.pos.x, P.pos.z)) {
@@ -831,7 +846,7 @@ hits:
     { int zn = zoneAt(P.pos.z + 30); if (zn != g_zone) { if (g_zone >= 0 && !g_attract && !HOLLOW) g_zoneT = 0; g_zone = zn; } g_zoneT += dt; }   // a new stretch of mountain
     // combo clock: frozen in the air, as it should be
     if (S.mult > 0 && P.ground && !P.grind && P.crashT <= 0) { S.comboT -= dt; if (S.comboT <= 0) bank(); }
-    { float s = len(P.vel); if (s > T_MAXSPD) P.vel = P.vel * (T_MAXSPD / s); }   // hard ceiling so nothing can ever run away again
+    { const float s = len(P.vel), top = T_MAXSPD * (1 + tmax(0.0f, P.push)); if (s > top) P.vel = P.vel * (top / s); }   // hard ceiling so nothing can ever run away again
     g_runSpeedMax = tmax(g_runSpeedMax, len(P.vel));
 }
 
