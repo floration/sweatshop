@@ -49,6 +49,19 @@ void painted(vec2 q, vec2 f, inout Surf s) {      // the wall round the court: t
     s.alb *= 1.0 - 0.34 * step(0.55, h21(id + 40.5)) * smoothstep(r, r * 0.35, d) * smoothstep(0.35, 0.75, vnoise(q * 34.0)) * h21(id + 11.5) * tkeep(f, 12.0); s.alb *= 1.0 - 0.22 * smoothstep(0.62, 0.9, vnoise(vec2(q.x * 7.0, q.y * 0.6))); s.rough = 0.42 + 0.4 * off; s.spec = 0.8;
 }
 
+// ---- concrete
+void poured(vec2 q, vec2 f, inout Surf s) {      // cast between boards: their edges, the holes of the ties, and what the rain has washed down since
+    float big = fbm(q * 0.45 + 17.0), k = tkeep(f, 6.0), row = floor(q.y / 0.16), a = h01(uint(int(row) + 700 + 40 * int(floor(q.x / 2.4 + h01(uint(int(row) + 300)))))); s.alb *= 0.80 + 0.36 * big; s.alb *= mix(1.0, 0.92 + 0.15 * a, k); s.alb *= 1.0 - 0.22 * aline((0.5 - abs(fract(q.y / 0.16) - 0.5)) * 0.16, 0.004, f.y) * k;
+    vec2 g = vec2(2.4, 1.92), c = (0.5 - abs(fract(q / g) - 0.5)) * g; s.alb *= 1.0 - 0.34 * max(aline(c.x, 0.007, f.x), aline(c.y, 0.007, f.y)); vec2 t = (fract(q / vec2(1.2, 0.96) + 0.5) - 0.5) * vec2(1.2, 0.96); float r = length(t - vec2(0.0)); s.alb *= 1.0 - 0.55 * smoothstep(0.020 + f.x, 0.014, r) * tkeep(f, 12.0);
+    float run = vnoise(vec2(q.x * 3.6, q.y * 0.22)) * 0.6 + vnoise(vec2(q.x * 11.0, q.y * 0.5)) * 0.4; s.alb = mix(s.alb, s.alb * vec3(0.55, 0.54, 0.51), smoothstep(0.56, 0.84, run) * 0.6); s.alb *= 1.0 + (vnoise(q * 38.0) - 0.5) * 0.16 * tkeep(f, 38.0) + (vnoise(q * 110.0) - 0.5) * 0.14 * tkeep(f, 110.0); s.rough = 0.86; s.spec = 0.6;
+}
+void slab(vec2 p, float up, vec2 f, inout Surf s) {      // troweled smooth, ridden on for twenty years: saw cuts, cracks, stains, wheel and rubber marks
+    float px = max(f.x, f.y), big = fbm(p * 0.32 + 9.0), mid = fbm(p * 1.3 + 40.0); s.alb *= 0.76 + 0.44 * big; s.alb *= 0.93 + 0.14 * mid; vec2 c = (0.5 - abs(fract(p / 4.0 + 0.5) - 0.5)) * 4.0, id = floor(p / 4.0 + 0.5); s.alb *= 0.93 + 0.13 * h21(id + 5.5);
+    float cut = up > 0.98 ? max(aline(c.x, 0.006, px), aline(c.y, 0.006, px)) : 0.0; s.alb *= 1.0 - 0.60 * cut; s.alb *= 1.0 - 0.55 * cracks(p * 0.62 + 0.10 * vec2(vnoise(p * 4.0), vnoise(p * 4.0 + 40.0)), px) * smoothstep(0.52, 0.62, big);
+    float mark = 0.0; for (int i = 0; i < 2; i++) { float a = 0.5 + float(i) * 1.9; vec2 q = vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a)) + 0.5 * vec2(0.0, vnoise(p * 0.7 + float(i) * 9.0)); float y = floor(q.y / 0.55), on_ = step(0.72, h21(vec2(floor(q.x / 1.7 + h01(uint(int(y) + 90)) * 3.0), y) + 0.5)); mark = max(mark, on_ * aline(fract(q.y / 0.55) * 0.55 - 0.27, 0.014, px) * vnoise(q * vec2(3.0, 40.0))); }
+    s.alb *= 1.0 - 0.45 * mark; s.alb *= 1.0 - 0.38 * smoothstep(0.60, 0.72, fbm(p * 0.75 + 90.0)); s.alb *= 1.0 + (vnoise(p * 60.0) - 0.5) * 0.13 * tkeep(f, 60.0) + (vnoise(p * 150.0) - 0.5) * 0.13 * tkeep(f, 150.0); s.rough = mix(0.50, 0.74, mid); s.spec = 0.8;
+}
+
 // ---- roofs
 void zinc(vec2 uv, vec2 fw, vec3 T, vec3 P, inout Surf s) {
     float k = tkeep(fw, 5.0), a = uv.x * 41.9; s.n = normalize(s.n + T * cos(a) * 0.60 * k); s.alb *= 1.0 - 0.30 * k * smoothstep(0.2, -1.0, sin(a)); vec2 g = P.xz; float rust = smoothstep(0.52, 0.74, fbm(g * 0.8 + 50.0) * 0.6 + vnoise(vec2(uv.x * 6.0, uv.y * 0.5)) * 0.4) * step(0.07, s.alb.g); s.alb = mix(s.alb, vec3(0.16, 0.070, 0.030) * (0.7 + 0.6 * vnoise(g * 9.0)), rust * 0.75);

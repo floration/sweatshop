@@ -38,6 +38,6 @@
     }
     // the boot goes where the ball was expected. How far off that was moves the contact point, or leaves nothing to hit
     bool meetBall(const Ball& b, d3& c, const d3& vf) const {
-        const vec3 r = F(b.p) - pos; if (!meets(r, 0.15f)) return false; d3 off = b.p - D(sw.at); const double l = len(off), slack = 0.07; if (l <= slack) return true; off = off * ((l - slack) / l);
+        const vec3 r = F(b.p) - pos; if (!meets(r, 0.15f) || binned(b)) return false; d3 off = b.p - D(sw.at); const double l = len(off), slack = 0.07; if (l <= slack) return true; off = off * ((l - slack) / l);
         const d3 dir = norm(vf); const double along = dot(off, dir); if (along > 0.35) return false; const double R = W.P.radius; d3 q = (c - dir * dot(c, dir)) - (off - dir * along) * (1 / R); const double m = len(q); if (m > 1.35) return false; if (m > 0.95) q = q * (0.95 / m); c = q - dir * sqrt(tmax(0.0, 1 - dot(q, q))); return true;
     }

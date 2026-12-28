@@ -1,6 +1,6 @@
 // everything people have painted, sprayed and pasted on the walls round the favela court. One quad each (M_MURAL, see art() in town.h):
 // uv is 1.5 units high for paint and 1 by 1.4 for paper, vUv.z holds the style and which word.
-const int WORDS[70] = int[70](66,79,76,65,0, 71,79,76,0,0, 82,73,79,0,0, 80,65,90,0,0, 65,77,79,82,0, 86,73,68,65,0, 74,79,71,65,0, 67,82,73,65,0, 83,65,77,66,65, 66,65,73,76,69, 71,65,84,79,0, 74,79,71,79,0, 68,69,90,0,0, 84,85,67,65,0);
+const int WORDS[80] = int[80](66,79,76,65,0, 71,79,76,0,0, 82,73,79,0,0, 80,65,90,0,0, 65,77,79,82,0, 86,73,68,65,0, 74,79,71,65,0, 67,82,73,65,0, 83,65,77,66,65, 66,65,73,76,69, 71,65,84,79,0, 74,79,71,79,0, 68,69,90,0,0, 84,85,67,65,0, 83,75,65,84,69, 82,79,76,76,0);
 const float ADV = 0.62;
 vec3 spray(int i) { i = i & 7; return i == 0 ? vec3(0.88, 0.30, 0.60) : i == 1 ? vec3(0.45, 0.26, 0.72) : i == 2 ? vec3(0.98, 0.76, 0.16) : i == 3 ? vec3(0.95, 0.42, 0.13) : i == 4 ? vec3(0.16, 0.66, 0.42) : i == 5 ? vec3(0.22, 0.70, 0.86) : i == 6 ? vec3(0.86, 0.17, 0.17) : vec3(0.93, 0.92, 0.86); }
 float seg(vec2 p, vec2 a, vec2 b, float sq) { vec2 d = b - a, v = abs(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); return mix(length(v), max(v.x, v.y), sq); }
@@ -15,6 +15,7 @@ float glyph(int c, vec2 p, float sq) {      // how far to the middle of a stroke
     else if (c == 69) { SG(-0.18, -0.42, -0.18, 0.42); SG(-0.18, 0.42, 0.20, 0.42); SG(-0.18, 0.02, 0.14, 0.02); SG(-0.18, -0.42, 0.20, -0.42); }
     else if (c == 73) { SG(0.0, -0.42, 0.0, 0.42); }
     else if (c == 74) { SG(0.16, 0.42, 0.16, -0.22); SG(0.16, -0.22, 0.0, -0.42); SG(0.0, -0.42, -0.20, -0.28); }
+    else if (c == 75) { SG(-0.20, -0.42, -0.20, 0.42); SG(0.21, 0.42, -0.18, -0.04); SG(-0.06, 0.10, 0.23, -0.42); }
     else if (c == 76) { SG(-0.17, 0.42, -0.17, -0.42); SG(-0.17, -0.42, 0.22, -0.42); }
     else if (c == 77) { MR(0.27, -0.42, 0.21, 0.42); MR(0.21, 0.42, 0.0, -0.08); }
     else if (c == 79 || c == 48) { vec2 q = abs(p); d = min(min(seg(q, vec2(0.0, 0.42), vec2(0.16, 0.34), sq), seg(q, vec2(0.16, 0.34), vec2(0.25, 0.12), sq)), seg(q, vec2(0.25, 0.12), vec2(0.25, 0.0), sq)); }
@@ -28,9 +29,9 @@ float glyph(int c, vec2 p, float sq) {      // how far to the middle of a stroke
     return d;
 }
 float word(vec2 p, int w, float sq, float wob) {      // the first letter's middle is at 0
-    int i0 = int(floor(p.x / ADV + 0.5)); float d = 9.0; for (int k = -1; k <= 1; k++) { int i = i0 + k; if (i < 0 || i > 4) continue; int c = WORDS[clamp(w, 0, 13) * 5 + i]; if (c == 0) continue; float a = float(i * 7 + w * 3), t = 0.17 * sin(a * 1.9) * wob; vec2 q = p - vec2(float(i) * ADV, 0.05 * sin(a * 2.3) * wob); d = min(d, glyph(c, vec2(q.x * cos(t) + q.y * sin(t), q.y * cos(t) - q.x * sin(t)), sq)); } return d;
+    int i0 = int(floor(p.x / ADV + 0.5)); float d = 9.0; for (int k = -1; k <= 1; k++) { int i = i0 + k; if (i < 0 || i > 4) continue; int c = WORDS[clamp(w, 0, 15) * 5 + i]; if (c == 0) continue; float a = float(i * 7 + w * 3), t = 0.17 * sin(a * 1.9) * wob; vec2 q = p - vec2(float(i) * ADV, 0.05 * sin(a * 2.3) * wob); d = min(d, glyph(c, vec2(q.x * cos(t) + q.y * sin(t), q.y * cos(t) - q.x * sin(t)), sq)); } return d;
 }
-int wordLen(int w) { int n = 0; for (int i = 0; i < 5; i++) if (WORDS[clamp(w, 0, 13) * 5 + i] != 0) n++; return n; }
+int wordLen(int w) { int n = 0; for (int i = 0; i < 5; i++) if (WORDS[clamp(w, 0, 15) * 5 + i] != 0) n++; return n; }
 float on(float d, float e) { return smoothstep(e, -e, d); }
 float oval(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
 float boxd(vec2 p, vec2 h) { vec2 q = abs(p) - h; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }

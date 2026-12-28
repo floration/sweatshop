@@ -8,15 +8,18 @@ controller with two sticks (Xbox style, or PlayStation).
 
 CAREER
 
-Main menu, career, park. Two minutes to do what is on the list; "Time limit" in
-the settings changes that. What you have done stays done, also in the next run.
+Main menu, career, then the park or the underpass. Two minutes to do what is on
+the list; "Time limit" in the settings changes that. What you have done stays done, also in the next run.
 When the time is up you see the list, then retry, go back to the level select or
 reset the level: that forgets everything done in it, king's mode included, and
 starts a new run. It asks once more first.
 KING'S MODE, switched on before you start, wants all six in a single run and
-gives you five minutes. The career menu says whether you have cleared it.
+gives you five minutes. Every try starts from zero, with all targets back up. The
+career menu says which levels you have cleared.
 The list is also in the pause menu. The names are all you get in the game, so
-stop reading here if you want to find out yourself:
+stop reading here if you want to find out yourself.
+
+The park:
 
   LUCKY BOUNCE      a goal off the post, struck from 15 m or further
   ALL FALL DOWN     hit all 14 targets: in the goals, the corners of the cage,
@@ -29,14 +32,25 @@ stop reading here if you want to find out yourself:
   SPELLING TEST     P E L O T A, all in one run. You or the ball can touch them
   NOT COMING BACK   strike the ball out over the cage fence, any side
 
-Cans and letters start over in every run, targets do not. Once you have had all
-the letters in one run they are gone for good. King's mode has its own letters
-and targets, and its targets stay down from one try to the next too. Points:
-letter, post, crossbar, goal and over the fence 100 each, target and can 250. A
+The underpass:
+
+  HIT THE BALL INTO THE TRASH CAN   strike it into any of the three. It has to
+                    stay in there; a moment later you get it back
+  GARBAGE DAY       knock over all three trash cans in one run. Two can be run
+                    into, the one on top of the container only the ball gets to
+  ALL FALL DOWN     all 10 targets, on the pillars, the wire and the container
+  THIRSTY WORK      three cans on the ledges and pallets, and his
+  SPELLING TEST     the same six letters, some of them up on the ramps
+  NOT COMING BACK   out over the wire, below or beside the bridge
+
+Cans, trash cans and letters start over in every run, targets do not. Once you
+have had all the letters in one run they are gone for good. In king's mode all of
+it starts over every time. Points: letter, post, crossbar, goal and over the
+fence 100 each, target, can and trash can 250. A
 goal from 15 m is worth 250 more, a volley as well. No multipliers. There are no
 other places and no slow motion in there.
 
-DEV LEVEL SELECT has the four levels to play around in, without any of this.
+DEV LEVEL SELECT has the five levels to play around in, without any of this.
 
 
 CONTROLS (Xbox names, PlayStation in brackets)
@@ -76,7 +90,7 @@ CONTROLS (Xbox names, PlayStation in brackets)
   Back (share)        ball back to where you last struck it
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
                       three balls, sideline (the man with the book), park field,
-                      favela court, big pitch and its sideline
+                      favela court, big pitch and its sideline, underpass
   D-pad down          slow motion
   START (OPTIONS)     pause: retry, level select, settings, and "All the buttons
                       and modes", a page that lists all of this
@@ -118,6 +132,9 @@ LEVELS
   PARK FIELD       a small caged pitch, 16 by 26 m, with small goals. The mesh
                     fence and the wooden seats send the ball back. You can run
                     up the seats to the path and the slope behind them
+  UNDERPASS         a skate park under two road bridges, no pitch and no goals:
+                    pillars, ramps, banks, ledges, rails, stairs, a container
+                    and three trash cans that hold a ball and fall over
   FAVELA COURT      14 by 24 m of worn, painted concrete between the houses on a
                     hill in Rio. The ball is quicker here, and the walls right
                     behind the lines send it back
@@ -155,7 +172,7 @@ velocity, and the impact decides what comes out.
              into rolling, rolling resistance, an estimate of how far the ball
              is squeezed, ball against ball
   surfaces   grass, concrete, ice, sand, mud, rubber, wood, metal, net,
-             mesh fence, hedge, the reader
+             mesh fence, hedge, trash can, the reader
   goal nets  one layer of knots and strings hung on the goal's frame. The ball
              pushes into them and they take its speed. Walking into one moves
              it too. A hard shot drags more net along with it and bulges it
@@ -242,8 +259,8 @@ If a file obj\autotest exists, build.bat also runs the self-test: physics
 against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
 guy it only checks the man with the book, with steps only how the boots step,
-with career only the menus and the career, with levels only the favela court and
-the big pitch, with pictures of both.
+with career only the menus and the career, with levels only the favela
+court, the big pitch and the underpass, with pictures of all three.
 The word film makes a video of the man being shot at instead:
 test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
 word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
@@ -264,7 +281,9 @@ are the table P in tools\sheet.cpp.
   src\park.h      the park field
   src\favela.h    the favela court
   src\ground.h    the big pitch
-  src\town.h      what both are built from: walls, windows, roofs, cars, wire
+  src\under.h     the underpass
+  src\bins.h      the trash cans: how they hold a ball, tip over and roll
+  src\town.h      what these are built from: walls, windows, roofs, cars, wire
                   (bricks, paint, plaster and tiles: shaders\town.glsl), washing,
                   curtains, flowers (graffiti and posters: shaders\tags.glsl)
   src\levels.h    the list of levels (their self-test: level_tests.h)

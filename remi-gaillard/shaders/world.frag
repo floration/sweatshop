@@ -65,6 +65,7 @@ void main() {
         else if (m == 21) { s.rough = 0.05; s.spec = 1.5; s.alb *= 0.35 + 0.5 * vnoise(vec2(q.x * 1.1, floor(q.y * 0.4))); }      // windows
         else if (m == 27) { s.rough = 0.95; s.spec = 0.25; s.wrap = 0.35; }      // cloth, cables, rubber
         else if (m == 28) { s.alb *= 0.90 + 0.18 * fbm(q * 0.35); s.alb *= 1.0 - 0.10 * smoothstep(0.55, 0.9, vnoise(vec2(q.x * 2.5, q.y * 0.25))); s.alb *= 1.0 + (vnoise(q * 45.0) - 0.5) * 0.10 * keep(f, 45.0); s.rough = 0.85; s.spec = 0.5; }      // clean plaster
+        else if (m == 30) poured(q, f, s); else if (m == 31) slab(q, abs(n.y), f, s);      // the underpass
         else { s.rough = 0.16; s.spec = 1.2; }      // car paint
     } else s.rough = 0.42;
     if (alpha <= 0.02) discard;

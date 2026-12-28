@@ -20,10 +20,10 @@
 #include "grass_tex.inc"
 
 // material byte: low 7 bits pick a pattern in world.frag, bit 7 = unlit (glows, ignores the sun)
-enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_WET, M_METAL, M_ICE, M_SHADE, M_COURT, M_CHAIN, M_BLOCKS, M_PLASTER, M_ZINC, M_GLASS, M_PAINT, M_MURAL, M_CLAY, M_TILES, M_GAUZE, M_CLOTH, M_WALL, M_CAR, M_UNLIT = 128 };      // from M_COURT on for the favela and the big pitch
+enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_WET, M_METAL, M_ICE, M_SHADE, M_COURT, M_CHAIN, M_BLOCKS, M_PLASTER, M_ZINC, M_GLASS, M_PAINT, M_MURAL, M_CLAY, M_TILES, M_GAUZE, M_CLOTH, M_WALL, M_CAR, M_POUR, M_SLAB, M_UNLIT = 128 };      // from M_COURT on for the favela, the big pitch and the underpass
 
 struct Vtx { float x, y, z, u, v, w; u8 r, g, b, m; i8 nx, ny, nz, pad; };
-// something that moves and throws a shadow, see light.glsl. sphere: a = middle, radius. capsule: a = one end, radius, c = the other end. b.w: 0 or 2, which of the two
+// something that moves and throws a shadow, see light.glsl. sphere: a = middle, radius. capsule: a = one end, radius, c = the other end. b.w: 0 or 2, which of the two. d.x: 1 for something hollow, which leaves some light inside
 struct Caster { float a[4], b[4], c[4], d[4]; };
 struct BallDraw { float pos[4], q[4], sq[4], col[4]; };      // see ball.vert
 struct TurfPatch { float x0, z0, x1, z1, y, slope; int kind; };      // where blades grow. kind: 0 the big pitch, 1 the park pitch, 2 lawn
@@ -52,7 +52,7 @@ struct FrameDesc {
     float fogStart, fogEnd; vec3 skyTop, skyHor; vec3 sun; float amb; vec3 sunCol;
     float boot[2][16];      // left, right: the axes of each, w = where it is, see boot.vert
     int level; float plain = 0;      // plain: 1 = turf without its stripes, for the self-test
-    float grass; float press[8][4]; float knock[4][4] = {}; float bone[192][4] = {}; int nGuy = 0; vec3 guyAt = { 0, 0, 0 }; bool props = false;      // props: cans of his kind stand elsewhere too, so draw him even if he is out of view. The man with the book (guy.h): his bones, how many of the shapes in cast are his (the last ones), and where he is
+    float grass; float press[8][4]; float knock[4][4] = {}; float bone[192][4] = {}; int nGuy = 0, nBins = 0; vec3 guyAt = { 0, 0, 0 }; bool props = false;      // props: cans of his kind stand elsewhere too, so draw him even if he is out of view. The man with the book (guy.h): his bones, how many of the shapes in cast are his (the last ones), and where he is
     std::vector<TurfPatch> turf; std::vector<BallDraw> balls; std::vector<Caster> cast; std::vector<Vtx> dyn, glow; std::vector<UiV> ui;      // glow: neon, see glow.vert
 };
 
@@ -319,8 +319,8 @@ struct Renderer {
         VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
         vkCmdResetQueryPool(c, qp, fr * 2, 2); vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, qp, fr * 2); Eye e0 = { f.cam, f.r, f.u, f.f, tx, ty, w, h }; fillUbo(ubo[fr].p, f, e0);
         VkDeviceSize dynAt = 0, uiAt = DYN_BYTES / 2; size_t nb = f.dyn.size() * sizeof(Vtx), nu = f.ui.size() * sizeof(UiV); const size_t ng = f.glow.size() * sizeof(Vtx); const VkDeviceSize glowAt = nb; bool haveDyn = nb && nb + ng <= DYN_BYTES / 2, haveGlow = ng && nb + ng <= DYN_BYTES / 2, haveUi = nu && nu <= DYN_BYTES / 2;
-        {   // the balls first, then the player's own shapes, then the reading man's, with one sphere round all of each so that most of the picture can skip them
-            const u32 all = (u32)tmin((int)f.cast.size(), (int)MAXCAST), balls = tmin((u32)f.balls.size(), all), n[4] = { all, balls, tmax(balls, all - tmin((u32)f.nGuy, all)), 0 }; memcpy(cast[fr].p, n, 16);
+        {   // the balls and trash cans first, then the player's own shapes, then the reading man's, with one sphere round all of each so that most of the picture can skip them
+            const u32 all = (u32)tmin((int)f.cast.size(), (int)MAXCAST), balls = tmin((u32)f.balls.size() + (u32)f.nBins, all), n[4] = { all, balls, tmax(balls, all - tmin((u32)f.nGuy, all)), 0 }; memcpy(cast[fr].p, n, 16);
             for (int g = 0; g < 2; g++) { vec3 lo = V(1e9f, 1e9f, 1e9f), hi = V(-1e9f, -1e9f, -1e9f); float s[4] = { 0, 0, 0, 0 }; const u32 i0 = n[g ? 2 : 1], i1 = n[g ? 0 : 2];
                 for (u32 i = i0; i < i1; i++) { const Caster& k = f.cast[i]; for (int e = 0; e < (k.b[3] > 0.5f ? 2 : 1); e++) { const float* p = e ? k.c : k.a; lo = V(tmin(lo.x, p[0] - k.a[3]), tmin(lo.y, p[1] - k.a[3]), tmin(lo.z, p[2] - k.a[3])); hi = V(tmax(hi.x, p[0] + k.a[3]), tmax(hi.y, p[1] + k.a[3]), tmax(hi.z, p[2] + k.a[3])); } }
                 if (i1 > i0) { vec3 m = (lo + hi) * 0.5f; s[0] = m.x; s[1] = m.y; s[2] = m.z; s[3] = len(hi - lo) * 0.5f; } memcpy(cast[fr].p + 16 + g * 16, s, 16); }

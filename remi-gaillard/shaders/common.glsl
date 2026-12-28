@@ -27,7 +27,13 @@ float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.07 + 13.1) * 0.3 + vn
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }      // colors are picked as they look, light is added up as it is
 vec3 skyBase(vec3 d) { vec3 c = mix(lin(U.skyHor.rgb), lin(U.skyTop.rgb), pow(clamp(d.y, 0.0, 1.0), 0.55)) * 1.5; float s = max(dot(d, U.sun.xyz), 0.0); return c + U.sunCol.rgb * (pow(s, 10.0) * 0.045 + pow(s, 90.0) * 0.10); }
 // what a shiny thing sees: the sky above, green ground below
-bool favela() { return abs(U.camF.w - 2.0) < 0.5; }      // there the ground is concrete and brick, not grass
+bool under() { return U.camF.w > 3.5; }                                 // the skate park below the bridges
+bool favela() { return abs(U.camF.w - 2.0) < 0.5 || under(); }      // there the ground is concrete and brick, not grass
+// the two bridges run along z, from 1.5 to 12.2 m on either side, 6.4 m up (under.h). How much of the sky is left below them
+float decks(vec3 p, vec3 n) {
+    if (!under() || p.y > 7.32) return 1.0; float h = max(6.4 - p.y, 0.4); vec4 x = vec4(-12.2, -1.5, 1.5, 12.2) - p.x, s = x / sqrt(x * x + h * h); return mix(1.0 - 0.36 * (s.y - s.x + s.w - s.z), 0.62, max(-n.y, 0.0));
+}
+float deckVis(vec3 p) { if (!under() || p.y > 6.4) return 1.0; float x = abs(p.x + U.sun.x * (6.4 - p.y) / U.sun.y); return 1.0 - smoothstep(1.45, 1.55, x) * smoothstep(12.25, 12.15, x); }      // and whether the sun gets past them, where the shadow map has ended
 vec3 around(vec3 d, float rough) { return mix((favela() ? vec3(0.075, 0.065, 0.055) : vec3(0.045, 0.085, 0.025)) *(U.sunCol.r + 0.6), skyBase(vec3(d.x, max(d.y, 0.0), d.z)), smoothstep(-0.10 - rough * 0.5, 0.10 + rough * 0.5, d.y)); }
 // the light that comes from everywhere: blue-white from above, green from the grass below
 vec3 ambient(vec3 n) { return mix(favela() ? vec3(0.33, 0.28, 0.23) : vec3(0.25, 0.29, 0.17), vec3(0.62, 0.78, 1.0), n.y * 0.5 + 0.5) * U.sun.w; }
