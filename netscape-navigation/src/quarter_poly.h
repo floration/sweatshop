@@ -73,7 +73,7 @@ struct QlArm {                                               // one hand in one 
     QlMesh whole() const { QlMesh m = hand; const int n = (int)m.v.size(); for (auto c : sleeve.v) { c.p = c.p + wrist; m.v.push_back(c); } for (auto q : sleeve.t) { q.a += n; q.b += n; q.c += n; m.t.push_back(q); } return m; }
 };
 
-// ------------------------------------------------------------------ the hands over the desk: pictures made once. What they hold is a shape (tool), the hand is triangles
+// ------------------------------------------------------------------ a large picture of an arm, for the tests. What it holds is a shape (tool), the hand is triangles
 template <class M> static HvSpr qlArmPicture(int n, const QlMesh& A, bool left, const M& tool, const QlLooked& L, bool wire = false) {   // wire: with yellow lines around the triangles, for the tests
     const int F = 2, N = n * F; HvSpr s; s.n = n; s.c.assign((size_t)n * n, 0); const V3 d = norm(L.from) * -1, r = norm(hvCross(d, L.up)), u = hvCross(r, d), sun = norm(V3{ -.5f, -.55f, .75f }); auto turn = [&](V3 p) { return V3{ left ? -p.x : p.x, p.y, p.z }; };
     struct Dot { float t; int tri; float a, b; }; std::vector<Dot> dots((size_t)N * N, Dot{ 1e9f, -1, 0, 0 }); std::vector<V3> at; for (auto& c : A.v) { const V3 q = turn(c.p) - L.mid; at.push_back({ (dot(q, r) / L.size + .5f) * N, (.5f - dot(q, u) / L.size) * N, dot(q, d) + 5 }); }
@@ -92,10 +92,4 @@ template <class M> static HvSpr qlArmPicture(int n, const QlMesh& A, bool left, 
         }
         if (hits * 2 >= F * F) s.c[(size_t)y * n + x] = bDither(mulc(sum, 1.f / hits), x, y) | 0xFF000000u;
     } }); return s;
-}
-static QlSprite qlHandPicture(int pose, int n) {
-    const QlLooked L = { QL_ABOVE, { 0, 1, 0 }, { 0, -.42f, .2f }, 3.1f }; QlSprite o; o.s = qlArmPicture(n, QlArm(pose).whole(), false, [&](V3 p) { RmForm f; f.add(9, 0); qlTool(f, p, pose); return f.o; }, L); L.place(QL_TOUCH[pose], n, o.px, o.py); return o;
-}
-static QlSprite qlLensPicture(int n, float& radius) {        // the left hand. px, py: the middle of the glass
-    const QlLooked L = { QL_ABOVE, { 0, 1, 0 }, { 1.15f, -.42f, .2f }, 3.9f }; QlSprite o; o.s = qlArmPicture(n, QlArm(QH_FIST).whole(), true, qlLensMap, L); L.place({ -QL_LENS.x, QL_LENS.y, QL_LENS.z }, n, o.px, o.py); radius = (QL_LENS_R - .05f) / L.size * n; return o;
 }

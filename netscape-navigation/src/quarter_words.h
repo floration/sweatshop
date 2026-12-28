@@ -167,23 +167,26 @@ static const char* const QL_WIPE = "There. Now they are evenly dirty.|Better. Or
 static const char* const QL_WALLS = "That is a wall.|Not that way.|Closed. It has been closed since the opening.|I do not work in there. Or do I.";
 
 // ------------------------------------------------------------------ in the office. minute: after nine o'clock
-enum { QE_TANNOY, QE_THINK, QE_RUN, QE_SHAKE, QE_FLASH, QE_ALARM, QE_CALM, QE_RING, QE_VISIT, QE_GONE };
-struct QlEvent { int day, minute, kind, who; const char* s; };   // who: for RUN and VISIT; below zero: to the left
+// The man in the suit has a different idea every day: on Monday he stands in front of the window, on Tuesday he calls, on Wednesday he is very small (TINY),
+// on Thursday he calls and is there at once, and Friday is his. This is besides the one time that one meets him on the way to the office.
+enum { QE_TANNOY, QE_THINK, QE_RUN, QE_SHAKE, QE_FLASH, QE_ALARM, QE_CALM, QE_RING, QE_VISIT, QE_GONE, QE_TINY };
+struct QlEvent { int day, minute, kind, who; const char* s; };   // who: for RUN, VISIT and RING (only QC_SUIT counts there); below zero: to the left
 static const QlEvent QL_EVENTS[] = {
     { 0, 6, QE_THINK, 0, "First I sit. That is half of the work." },
     { 0, 50, QE_VISIT, QC_BUN, nullptr }, { 0, 62, QE_THINK, 0, "Margaret is at the window. She waved. I waved last year." }, { 0, 82, QE_GONE, 0, nullptr },
     { 0, 120, QE_TANNOY, 0, "Attention. The lost shoe on level 4 has been found. It is still warm." },
+    { 0, 150, QE_VISIT, QC_SUIT, nullptr }, { 0, 172, QE_GONE, 0, "He has thrown a small stink at himself and left. He had no appointment." },
     { 0, 200, QE_RING, 0, nullptr },
     { 0, 260, QE_THINK, 0, "Quiet today. I like it when it is quiet. It is always quiet." },
     { 0, 330, QE_TANNOY, 0, "Attention. Whoever parked on the helicopter, please move." },
     { 1, 6, QE_THINK, 0, "Somebody has moved my chair. No. I have moved." },
-    { 1, 24, QE_VISIT, QC_SUIT, nullptr }, { 1, 38, QE_GONE, 0, "He has thrown a small stink at himself and left." },
+    { 1, 24, QE_RING, QC_SUIT, nullptr },
     { 1, 60, QE_RUN, -QC_CURLY - 10, nullptr },
     { 1, 64, QE_THINK, 0, "He is carrying something that glows. They all have new telephones." },
     { 1, 150, QE_TANNOY, 0, "Attention. The sample has arrived. It asks to be called Sample." },
     { 1, 215, QE_RING, 0, nullptr }, { 1, 340, QE_SHAKE, 0, nullptr }, { 1, 346, QE_THINK, 0, "The new sample is settling in." },
     { 2, 20, QE_RUN, QC_BALD, nullptr }, { 2, 28, QE_RUN, QC_CURLY, nullptr },
-    { 2, 40, QE_VISIT, QC_SUIT, nullptr }, { 2, 54, QE_GONE, 0, "Somebody should tell him that one waits for the smoke first." },
+    { 2, 40, QE_TINY, 0, nullptr }, { 2, 46, QE_THINK, 0, "There is something next to my coffee. It is either a crumb or a man." },
     { 2, 70, QE_TANNOY, 0, "Attention. The experiment begins now. Please hold on to something you like." },
     { 2, 84, QE_SHAKE, 0, nullptr }, { 2, 86, QE_FLASH, 0, nullptr }, { 2, 96, QE_THINK, 0, "They are vacuuming upstairs." },
     { 2, 104, QE_ALARM, 0, nullptr }, { 2, 112, QE_RUN, -QC_BALD - 10, nullptr }, { 2, 116, QE_RUN, -QC_CURLY - 10, nullptr }, { 2, 122, QE_RUN, -QC_BUN - 10, nullptr },
@@ -195,7 +198,7 @@ static const QlEvent QL_EVENTS[] = {
     { 2, 330, QE_SHAKE, 0, nullptr }, { 2, 334, QE_THINK, 0, "Something fell. It was not me. Good." },
     { 2, 400, QE_RUN, QC_PLUMBER, nullptr }, { 2, 410, QE_THINK, 0, "The plumber. Finally." },
     { 3, 1, QE_ALARM, 0, nullptr }, { 3, 6, QE_THINK, 0, "They have changed the lamps to red. It is supposed to be warm." },
-    { 3, 16, QE_SHAKE, 0, nullptr }, { 3, 24, QE_VISIT, QC_SUIT, nullptr }, { 3, 38, QE_GONE, 0, "He is getting faster. The smoke is not." }, { 3, 52, QE_THINK, 0, "Somebody is hanging up a picture. With a very fast hammer." },
+    { 3, 16, QE_SHAKE, 0, nullptr }, { 3, 24, QE_RING, QC_SUIT, nullptr }, { 3, 52, QE_THINK, 0, "Somebody is hanging up a picture. With a very fast hammer." },
     { 3, 70, QE_VISIT, QC_KEVIN, nullptr }, { 3, 84, QE_THINK, 0, "There is Kevin. He is waving. With which arm is he waving." }, { 3, 130, QE_GONE, 0, nullptr },
     { 3, 150, QE_TANNOY, 0, "Attention. To the visitors: the exit is behind you. To the staff: the visitors are behind you." },
     { 3, 180, QE_VISIT, QC_HAT, nullptr }, { 3, 188, QE_THINK, 0, "Dr. Oates is at the window. He has a hat now. He is still asking about the pen." }, { 3, 206, QE_GONE, 0, nullptr },
@@ -233,6 +236,49 @@ static const char* const QL_WAKE = "I was not sleeping. I was reading with my ey
 static const char* const QL_DONE = "That one is done. The world turns.|Good. Next.|Very neat. Nobody will ever read it.|Another one. I should get a medal, or a chair.|Done. I could do this until I die.";
 static const char* const QL_IDLE = "I can hear my watch.|It is nice to sit.|I have sat in this chair longer than most people have been alive.|The lamp is buzzing in B flat.|What was I doing? This.";
 static const char* const QL_EMPTY = "The tray is empty. Now I sit here until five.";
+// ---- when the man in the suit calls. He gets a few words out, then it goes off in his booth. Nobody hangs up
+static const char* const QL_CALL[2] = { "Doctor... Pruitt. I will be brief. In a moment you will hear... nothing. I will have vanished. Watch.", "Doctor... Pruitt. Me again. This time I am calling from very... far... away. You can not possibly see me." };
+static const char* const QL_CALLOVER[2] = { "He did not hang up. I can still hear him on the stairs. My glasses are full of it.", "He took the telephone with him. All of it. There is a lot of cord." };
+static const char* const QL_HANGUP = "I have put it down for him.";
+// ---- the desk. What he says when he does something to it that the forms did not ask for
+static const char* const QL_ONTABLE[4] = {                   // approved, denied, stapled, written on
+    "That was the table. The table is approved.", "That was the table. The table has been denied. It is still here.", "I have stapled the table. It will not run away.", "I am writing on the table. My mother is dead, she can not stop me." };
+static const char* const QL_ONTHING = "That is approved as well.|It did not ask for that.|Now it is official.|Somebody will have to file that.";
+static const char* const QL_ONHAND = "That was my hand. It is staying like that until tomorrow.|My own hand. At least now there is a record of it.";
+static const char* const QL_PINNED = "The staple went through. The form is now a part of the table.|I have stapled it to the table. I will pull. It will take a while.";
+static const char* const QL_HOLDS = "It is stapled to the table. Pull it off first, with the bare hand.|It does not come. There is a staple in it. Pull.";
+static const char* const QL_LOOSE = "There. Most of it.|It has come off. The corner stays here.";
+static const char* const QL_KNOCKED = "It fell over. So did I, last week.|That was not me. It was my arm.";
+static const char* const QL_SPILLED = "The coffee is on the table. It will dry. In 1961 it also dried.|There it goes. It wanted to leave before me.";
+static const char* const QL_NOCOFFEE = "Empty. I will turn it over, so that nobody fills it.";
+// what somebody at the window says about the state of the desk, once there is enough on it: approved, denied, stapled, written on, spilled
+static const char* const QL_DESKTALK[5] = { "Elwood, you have approved the table.", "Elwood, who denied your table?", "There are staples in the table, Elwood. In the table.", "Is that your handwriting on the table? What does it say? No. Do not tell me.", "There is more coffee under your papers than in your cup." };
+static const char* const QL_DESKSPEECH[5] = {                // and the same from the man in the suit, on Friday
+    "I see that you have approved... your desk, Doctor. My employers will want to know how it did that.",
+    "I see that your desk has been... denied. It took it better than most.",
+    "You have stapled the desk, Doctor. To what... end?",
+    "I have read your desk, Doctor. All of it. It is better... than the report.",
+    "There is coffee on everything. I have always admired... a man who marks his territory." };
+static const char* const QL_TINYSEEN[4] = { "There is a very small man on my desk. He is fixing his tie.", "It did not go off. He is looking at it. He is very disappointed.", "He ran behind the coffee. I can see his feet.", "The mug is not where he left it. Now he has to run again." };
+static const char* const QL_TINYSTAMPED = "I have stamped him. He was very quick, but not quick enough.";
+
+// ---- what one can read only through the magnifying glass. Somebody has been here before. All of them together are an achievement
+enum { QZ_WOOD, QZ_NOTE, QZ_CAP, QZ_MUG, QZ_WALL, QZ_PRINT, QZ_MAT, QZ_EYE, QL_SECRETS };
+struct QlSecret { int id, day; float x, y; const char* s; };   // id -1: only for fun. day -1: every day. x, y: its middle, on the desk
+static const QlSecret QL_HIDDEN[] = {                        // written on the desk itself
+    { QZ_WOOD, 0, 463, -43, "THE TABLE\nCAN HEAR YOU" }, { QZ_WOOD, 1, 463, -43, "THE TABLE SAYS:\nSTAMP LESS" }, { QZ_WOOD, 2, 463, -43, "I WAS A TREE.\nI REMEMBER" }, { QZ_WOOD, 3, 463, -43, "THE FOREST\nIS COMING" }, { QZ_WOOD, 4, 463, -43, "TELL MY LEAVES\nI AM SORRY" },
+    { QZ_NOTE, -1, 459, 238, "DON'T TAKE THIS\nDESK. - H., 1958" },
+    { QZ_MAT, 0, 264, 100, "NOTHING TO SEE HERE.\nPLEASE GO BACK TO\nTHE SMALL PRINT." }, { QZ_MAT, 1, 264, 100, "THIS MAT IS GREEN\nSO THAT YOU THINK\nOF OUTSIDE." }, { QZ_MAT, 2, 264, 100, "IF YOU FEEL A LIGHT\nPULLING, DO NOT\nPULL BACK." }, { QZ_MAT, 3, 264, 100, "THEY ARE UNDER\nTHE MAT, ELWOOD." }, { QZ_MAT, 4, 264, 100, "LAST DAY.\nYOU MAY KEEP\nTHE MAT." },
+    { -1, -1, 33, 132, "NO" }, { -1, -1, 92, 132, "YES" }, { -1, -1, 62, 216, "PUT IT\nBACK" }, { -1, -1, 333, -40, "HERE LIVES THE STAPLER" },
+};
+static const char* const QL_CAPTEXT[QL_DAYS] = { "PUSH\nDOWN", "PUSH\nHARDER", "ASK A\nCHILD", "IT WAS\nOPEN", "WHY\nNOW" };
+static const char* const QL_MUGTEXT = "IF YOU\nCAN READ\nTHIS IT\nIS EMPTY";
+static const char* const QL_WALLTEXT[QL_DAYS] = { "PRUITT WAS HERE", "PRUITT IS STILL HERE", "SO WAS HE", "IT IS ALSO IN THIS WALL", "LAST ONE OUT, LIGHTS" };
+static const char* const QL_PRINT[] = { "nobody checks this", "page 2 is the wall", "kevin was here", "you have good eyes", "please stop reading", "this line is legal", "the box is a lie" };
+static const char* const QL_PEEK[QL_SECRETS] = {             // what he says when he finds one
+    "The table is talking to me. In very small letters.", "A note from whoever had this desk before me. He was right.", "There is something written on the cap. It does not help.", "There is writing under the mug. I had to turn it over to be insulted.",
+    "Somebody has scratched something into the wall. It looks like my handwriting.", "There is small print below the small print.", "The mat has an opinion.", "The knot in the wood blinked. I will not tell anybody." };
+static const char* const QL_ALLFOUND = "I think that was all of it. Now I know everything. None of it was useful.";
 
 // what the office says at the end of the day, from bad to good
 static const char* const QL_REMARK[4] = {

@@ -77,11 +77,6 @@ static void qlTool(RmForm& o, V3 p, int pose) {
     default: break;
     }
 }
-// the magnifying glass, without the hand. The left hand is the right one in the mirror, so the lens comes out to the right
-static PHit qlLensMap(V3 p) {
-    p.x = -p.x; RmForm o; o.add(sdCaps(p, { -.88f, QL_GRIP.y, QL_GRIP.z }, { .52f, QL_GRIP.y, QL_GRIP.z }, .095f), QM_BLACK); o.add(rmTube(p, { -.90f, .04f, .07f }, { -1.14f, .10f, .06f }, .060f, .048f), QM_BRASS);
-    const V3 q = p - QL_LENS; o.add(hypotf(hypotf(q.x, q.y) - QL_LENS_R, q.z) - .055f, QM_BRASS); return o.o;
-}
 // what he walks with is a crowbar: a bare hook with a claw at the top, and the red shaft goes down from there. quarter_cane.h makes a model of it
 static const float QL_BAR = 12;                              // how long it is
 static PHit qlBarMap(V3 p) {
@@ -92,30 +87,8 @@ static PHit qlBarMap(V3 p) {
     return o.o;
 }
 
-// ------------------------------------------------------------------ what lies and stands on the desk. Everything is about 1.6 wide, on z = 0
+// ------------------------------------------------------------------ what lies and stands on the desk. The models are in quarter_desk.h
 enum { QP_IN, QP_OUT0, QP_OUT1, QP_OUT2, QP_YES, QP_NO, QP_PEN, QP_STAPLER, QP_PILLS, QP_MUG, QP_PHONE, QP_ALL };
-static PHit qlProp(int kind, V3 p) {
-    RmForm o; const float r = hypotf(p.x, p.y);
-    auto tray = [&](int m, int sheets) {
-        const float in = rmBlock(p, { 0, 0, .30f }, { .70f, .50f, .24f }, .03f); o.add(std::max(rmBlock(p, { 0, 0, .16f }, { .76f, .56f, .15f }, .05f), -in), m);
-        for (int i = 0; i < sheets; i++) { const V3 q = hvSpin(p - V3{ .02f * (i % 3 - 1), .015f * (i % 2), .08f + i * .026f }, .05f * ((i * 7) % 5 - 2)); o.add(rmBlock(q, {}, { .60f, .42f, .010f }, .004f) * .9f, QM_PAPER); }
-    };
-    switch (kind) {
-    case QP_IN: tray(QM_BLACK, 6); break;
-    case QP_OUT0: tray(QM_RED, 1); break; case QP_OUT1: tray(QM_BLUE, 2); break; case QP_OUT2: tray(QM_GREEN, 3); break;
-    case QP_YES: case QP_NO: { const V3 q = p + QL_TOUCH[QH_YES] + V3{ 0, .10f, 0 }; qlTool(o, q, kind == QP_YES ? QH_YES : QH_NO); break; }
-    case QP_PEN: { const V3 q = hvSpin(p, .5f); o.add(rmTube(q, { -.72f, 0, .05f }, { -.56f, 0, .05f }, .006f, .042f), QM_NIB); o.add(sdCaps(q, { -.55f, 0, .05f }, { .60f, 0, .05f }, .048f), QM_PEN); o.add(sdCaps(q, { .63f, 0, .05f }, { .68f, 0, .05f }, .036f), QM_BRASS); o.add(sdCaps(q, { .30f, 0, .108f }, { .60f, 0, .108f }, .013f), QM_BRASS); break; }
-    case QP_STAPLER: { const V3 q = hvSpin(p, 1.25f); qlTool(o, { q.x - .05f, q.y * 1.35f + .30f, q.z }, QH_STAPLE); o.o.d *= .7f; break; }
-    case QP_PILLS: { o.add(slab(r - .27f, p.z - .36f, .36f, .04f), QM_ORANGE); if (r > .2f) o.add(slab(r - .277f, p.z - .34f, .22f, .003f), QM_LABEL); const float a = atan2f(p.y, p.x); o.add(slab(r - .31f - .010f * cosf(a * 26), p.z - .82f, .12f, .03f) * .8f, QM_CHINA); break; }
-    case QP_MUG: { const float out = slab(r - .34f, p.z - .38f, .38f, .03f); o.add(std::max(out, -slab(r - .29f, p.z - .48f, .42f, .03f)), QM_CHINA); o.add(slab(r - .30f, p.z - .58f, .02f, .005f), QM_COFFEE); const V3 q = p - V3{ .40f, -.06f, .38f }; o.add(hypotf(hypotf(q.x, q.z) - .20f, q.y) - .045f > -.02f && r < .30f ? 9.f : hypotf(hypotf(q.x, q.z) - .20f, q.y) - .045f, QM_CHINA); break; }
-    case QP_PHONE: {
-        float d = rmBlock({ p.x, p.y, p.z }, { 0, 0, .16f }, { .62f, .56f, .16f }, .08f); d = std::max(d, dot(p - V3{ 0, -.1f, .30f }, norm(V3{ 0, -.28f, 1 }))); o.add(d * .9f, QM_BEIGE);
-        const float u = clampv(roundf((p.x - .16f) / .15f), -1.f, 1.f), v = clampv(roundf((p.y + .16f) / .15f), -1.f, 2.f); const V3 k = { .16f + u * .15f, -.16f + v * .15f, 0 }; o.add(rmBlock(p, { k.x, k.y, .235f + k.y * .28f + .04f }, { .050f, .050f, .06f }, .02f) * .8f, QM_CHINA);
-        float h = sdCaps(p, { -.42f, -.40f, .44f }, { -.42f, .40f, .54f }, .085f); h = pSmin(h, rmBlock(p, { -.42f, -.44f, .38f }, { .13f, .15f, .10f }, .06f), .06f); h = pSmin(h, rmBlock(p, { -.42f, .44f, .48f }, { .13f, .15f, .10f }, .06f), .06f); o.add(h, QM_BEIGE);
-        for (int i = 0; i < 9; i++) { const float a = i * .75f; const V3 c = { -.62f - .10f * i + .02f * sinf(a * 3), -.42f + .05f * sinf(a * 1.4f), .07f }; o.add(hypotf(hypotf(p.y - c.y, p.z - c.z) - .05f, p.x - c.x) - .022f, QM_BEIGE); } break; }
-    }
-    return o.o;
-}
 
 // ------------------------------------------------------------------ what it is made of. p: in the coordinates of the hand
 // the skin of the hands that are made of triangles is a small painting, as in 1998: tan, washed out where the light comes from and dark brown on the
@@ -170,10 +143,4 @@ static HvSkin qlSkin(int m, V3 p, V3 n) {
 }
 
 // ------------------------------------------------------------------ the finished pictures
-struct QlSprite {                                            // px, py: the dot that touches the paper. low: the last row, the sleeve goes on from there
-    HvSpr s; float px = 0, py = 0;
-    static const int TOP = 0;
-};
-struct QlLooked { V3 from, up, mid; float size; void place(V3 p, int n, float& x, float& y) const { const V3 d = norm(from) * -1, r = norm(hvCross(d, up)), u = hvCross(r, d), q = p - mid; x = (dot(q, r) / size + .5f) * n; y = (.5f - dot(q, u) / size) * n; } };
-static const V3 QL_ABOVE = { 0, -.42f, 1 };
-static HvSpr qlPropPicture(int kind, int n) { return hvSprite(n, [kind](V3 p) { return qlProp(kind, p); }, QL_ABOVE, { 0, 1, 0 }, { kind == QP_PHONE ? -.10f : 0, 0, .25f }, 1.75f, qlSkin, 2); }
+struct QlLooked { V3 from, up, mid; float size; };

@@ -26,6 +26,7 @@ static struct State {
     int wgBest = 0, wgRuns = 0, wgWins = 0; std::vector<WgGrave> wgGraves;   // The Wagon Queen; the last stones that were put up beside the road
     std::vector<int> simp;                                   // SimpCity 2027: the whole town, see ScTown::pack()
     std::vector<int> quarter;                                // After-Life: the day, the weeks, then six numbers for each day, see QuarterWin::keepWeek()
+    std::vector<int> desk;                                   // After-Life: what was done to his desk this week, see QuarterWin::keepDesk()
     struct Bios { int cpu = 1, quick = 0, friends = 0, order = 0, toaster = 0; } bios;   // what was chosen behind F1: bios.h
     int saver = 1, svWait = 1; str svText; Recipe svRec;   // saver: 0 none, 1 a different one every time, 2 the one in svRec; svWait in minutes
 } GS;
@@ -59,6 +60,7 @@ static void saveState() {
     L("wagon", num(GS.wgBest) + "\t" + num(GS.wgRuns) + "\t" + num(GS.wgWins));
     if (!GS.simp.empty()) { str v; for (int i : GS.simp) v += (v.empty() ? "" : "\t") + num(i); L("simp", v); }
     if (!GS.quarter.empty()) { str v; for (int i : GS.quarter) v += (v.empty() ? "" : "\t") + num(i); L("quarter", v); }
+    if (!GS.desk.empty()) { str v; for (int i : GS.desk) v += (v.empty() ? "" : "\t") + num(i); L("desk", v); }
     L("bios", num(GS.bios.cpu) + "\t" + num(GS.bios.quick) + "\t" + num(GS.bios.friends) + "\t" + num(GS.bios.order) + "\t" + num(GS.bios.toaster));
     for (auto& a : GS.ach) L("achieved", enc(a.first) + "\t" + num(a.second.when) + "\t" + num(a.second.n));
     for (auto& g : GS.wgGraves) L("grave", num(g.mile) + "\t" + enc(g.name) + "\t" + enc(g.cause) + "\t" + enc(g.line));
@@ -82,6 +84,7 @@ static void loadState() {
         else if (k == "wagon") { GS.wgBest = std::max(0, N(1)); GS.wgRuns = std::max(0, N(2)); GS.wgWins = std::max(0, N(3)); }
         else if (k == "simp") { GS.simp.clear(); for (size_t i = 1; i < f.size(); i++) GS.simp.push_back(N(i)); }
         else if (k == "quarter") { GS.quarter.clear(); for (size_t i = 1; i < f.size() && i < 64; i++) GS.quarter.push_back(std::max(0, N(i))); }
+        else if (k == "desk") { GS.desk.clear(); for (size_t i = 1; i < f.size() && i < 9000; i++) GS.desk.push_back(N(i)); }
         else if (k == "grave"&& f.size() > 4 && (int)GS.wgGraves.size() < WG_GRAVES) GS.wgGraves.push_back({ clampv(N(1), 0, 2000), dec(f[2]), dec(f[3]), dec(f[4]) });
         else if (k == "achieved" && f.size() > 3) GS.ach[dec(f[1])] = { std::max(0ll, atoll(f[2].c_str())), std::max(0, N(3)) };
         else if (k == "bios") GS.bios = { clampv(N(1), 0, 5), N(2) != 0, N(3) != 0, clampv(N(4), 0, 2), N(5) != 0 };

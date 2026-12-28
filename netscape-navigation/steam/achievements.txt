@@ -51,6 +51,10 @@ ACHIEVEMENTS (set by the client)
   Name         He Was Thin
   Description  See the man in the blue suit in After-Life. Clean glasses help.
 
+  API name     ACH_QL_SMALLPRINT
+  Name         The Small Print
+  Description  Find all 8 things in After-Life that only the glass can show.
+
   API name     ACH_HATERIS_ROW
   Name         This Was Not Supposed to Happen
   Description  Clear a row in Hateris.

@@ -120,7 +120,14 @@ CONTROLS
                    Click a stamp, the pen or the stapler (or 1 to 5),
                    click on the paper to use it (hold the button to write), then click the
                    tray it belongs to. Pills help the hand, coffee the eyes. The phone can
-                   be answered. Five days, each one louder than the last; the day you have
+                   be answered. The desk is only a desk: it can be stamped, stapled and
+                   written on, and so can the mug, the pills, the phone and his own left hand
+                   (it lies on the paper when he thinks). All of it stays until Friday, and
+                   people notice. With the bare hand (1) hold the button to move the mug and
+                   the pills or to push the rest, too fast and they fall over. A form that is
+                   stapled to the desk has to be pulled off, click on it three times. The
+                   glass enlarges everything, the wall and the clock too, and eight things
+                   can only be read through it. Look next to the mug on Wednesday. Five days, each one louder than the last; the day you have
                    reached is saved. When somebody gives a long speech, a click or Space
                    shortens it. P pauses, F2 starts a new week. The whole game is drawn at
                    320 x 240 and shown twice as large, like in 1998 without a 3D card, with
@@ -382,7 +389,10 @@ WHERE THINGS ARE
   src\quarter_words.h   every form, every line and what happens at which minute, as tables
   src\quarter_play.h    its rules: the tram, the walk, the hand, the paper, and the bot
   src\quarter_level.h   the building. src\quarter_people.h: the colleagues, and Kevin
-  src\quarter_hand.h    his hands and the things on the desk. src\quarter_title.h: the title
+  src\quarter_things.h  the desk as it is: what lies where, what falls over, every mark on the
+                   wood, and the very small man in the suit
+  src\quarter_desk.h    the desk in 3D, and the second, larger picture of it that is in the glass
+  src\quarter_hand.h    his hands and what they are made of. src\quarter_title.h: the title
   src\quarter_poly.h    his hands as 3D models with few triangles, in every pose
   src\quarter_cane.h    the crowbar in his fist, the left hand, and what paints them
   src\wagon.h      The Wagon Queen: the window and its pages. src\test_wagon.h plays it
