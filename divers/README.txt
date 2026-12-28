@@ -5,24 +5,40 @@ A skydiving game in the style of the 32-bit consoles: wobbly snapped vertices, w
 dithered 15-bit colour, 240 lines blown up with big square pixels.
 
 Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
-glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest, take its rings, get
-clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each, and two
-very long ones with no rings at all:
+glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest or go looking for hidden rings, get
+clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each, and
+bigger ones (three of them) of 6000 m and more. Each has eight hidden rings:
 
   1 PATCHWORK VALLEY   pines over the farms, wide paths, light wind
   2 RED WALL           an autumn forest under red rock at golden hour
   3 GULL FJORD         land on the shore; too far and you swim
   4 WHITE WALL         snow on the pines, narrow paths, strong wind
   5 NEON DUSK          lanterns in the trees, the city below
-  6 BASE CLIFF         6000 m, no rings, no gates, a whole mountain range: snow and dwarf pines, green spruce and
+  6 BASE CLIFF         6000 m, no gates, a whole mountain range: snow and dwarf pines, green spruce and
                        golden larch, red autumn with birches, then broad trees over the valley. Rocks and peaks stick
                        into the paths, cliff bands drop away under you, and some plateaus are flatter than you can
                        glide, so save height before them (the guide does). In the open woods the trees stand far enough
                        apart to fly between them. About 100 seconds of freefall, points for staying close to the ground
-  7 LONG SHELF         6500 m, no rings, no gates, and much flatter. Over and over: a cliff drops away, then a shelf that is
+  7 LONG SHELF         6500 m, no gates, and much flatter. Over and over: a cliff drops away, then a shelf that is
                        flatter than you can glide closes in under you and you have to make it over its edge, then a long
                        run almost exactly as steep as your best track. Ravines beside the paths are the other way
                        through a shelf. About 130 seconds of freefall
+  8 WHITEOUT           6200 m in deep winter, no gates. Snow is falling and streaks past you as you get fast, and the fog gets
+                       thicker the deeper you go, all the way down into the valley. About 110 seconds of freefall
+
+
+THE HIDDEN RINGS
+----------------
+  Every mountain has eight, each on a way down of its own, so you need several jumps to get them all. Nothing points at them.
+    ON THE PATH         two: one straight ahead, one low over another path further down
+    OVER THE RIDGE      turn for it the moment you jump and glide well, or you don't clear the saddle
+    FAR OUT             far off to one side, takes nearly the best glide he has
+    IN THE CANYON       down between two walls
+    THROUGH THE ARCH    under a natural bridge of rock
+    THE TIGHT GAP       between two rock towers
+    BETWEEN THE TREES   low in a lane through dense forest
+  They are gold until you have flown through them once, then blue. Which ones you have is kept in divers_rings.sav and shown on
+  the title screen. They pay 200 to 800 points and more the faster you go. Missing one costs nothing.
 
 Run divers_prebuilt.exe. Needs Windows 10/11 and a GPU with Vulkan 1.3.
 
@@ -84,8 +100,7 @@ THE BALANCING ACT
   In the box position you fall straight down, and straight down is rock. Click right after the
   jump: he sweeps his arms back, straightens his legs and tracks. Click again and he is back in the box. Speed takes seconds to build, so start early.
   The slope is always a little steeper than what a good track glides, so you choose: fly flat and get away from it,
-  or put the nose down (mouse down) and skim it. Three paths have rings; cross paths join them. A ring on any path counts,
-  gold ones are small and worth double, the faster you go the more they pay, and rings in a row build up to x3.
+  or put the nose down (mouse down) and skim it. Three paths go all the way down; cross paths join them.
   The guide in the middle shows the best angle for the path you are over: the cross is where you point, the diamond is
   where you should. Move the mouse toward the diamond until it sits on the cross and turns green. The words say how many
   degrees are missing. It shows while you track and can be turned off in the options (F1).
@@ -95,7 +110,7 @@ THE BALANCING ACT
   PATH STYLE in the options: NORMAL keeps a margin, AGGRESSIVE takes you lower over the ground and along the cliffs.
   Under 32 m over the ground every second is worth points. Trees and ground end the jump.
   A full track glides about 1.1 at best in the slick, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
-  After the last ring fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
+  Near the end of the path fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
   (223 km/h) the canopy slams open: line twists, no steering for a few seconds, and a penalty.
   Under canopy, fly through the pink gates, then land on the target. Hold Space to flare about
   5 m off the ground: too early and you balloon and drop, too late and you hit hard. Full brakes

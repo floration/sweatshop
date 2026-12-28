@@ -19,7 +19,16 @@ layout(set = 0, binding = 0) uniform View {
     vec4 caC;     // the canopy: its middle
     vec4 caS;     // along its span, one over half of it long
     vec4 caF;     // along its chord, the same way
+    vec4 mist;    // fog that thickens on the way down: x how thick at the bottom, y where that is, z the height it takes to thin out
 } U;
+
+// how much of it lies between the eye and p
+float mistTo(vec3 p) {
+    if (U.mist.x <= 0.0) return 0.0;
+    float a = exp(-max(U.cam.y - U.mist.y, 0.0) / U.mist.z), b = exp(-max(p.y - U.mist.y, 0.0) / U.mist.z), dy = p.y - U.cam.y;
+    float k = abs(dy) < 4.0 ? (a + b) * 0.5 : clamp(U.mist.z * (a - b) / dy, 0.0, 1.0);
+    return 1.0 - exp(-U.mist.x * k * length(p - U.cam.xyz));
+}
 
 // the PS1 look: 4x4 ordered dither, then 5 bits a channel
 vec3 psx(vec3 c, vec2 frag) {

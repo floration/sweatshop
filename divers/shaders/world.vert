@@ -30,6 +30,7 @@ void main() {
     vUv = inUv;
     float dist = length(inPos - U.cam.xyz);
     vFog = clamp((dist - U.fogCol.w) / max(U.misc.x - U.fogCol.w, 1.0), 0.0, 1.0);
+    vFog = 1.0 - (1.0 - vFog) * (1.0 - mistTo(inPos));
     vMat = m;
     vWorld = inPos;
 }

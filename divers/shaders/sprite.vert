@@ -16,4 +16,5 @@ void main() {
     uvec4 c = uvec4(inCol * 255.0 + 0.5);
     vId = uvec2(c.r + c.g * 256u, c.b);
     vFog = clamp((length(inPos - U.cam.xyz) - U.fogCol.w) / max(U.misc.x - U.fogCol.w, 1.0), 0.0, 1.0);
+    vFog = 1.0 - (1.0 - vFog) * (1.0 - mistTo(inPos));
 }

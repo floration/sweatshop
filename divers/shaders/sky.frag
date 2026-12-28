@@ -23,6 +23,7 @@ void main() {
         float st = h21(sp);
         if (st > 0.996) c += vec3(0.7) * U.skyHor.w * (st - 0.996) * 250.0;
     }
+    if (U.mist.x > 0.0) c = mix(U.fogCol.rgb, mix(U.skyHor.rgb, U.skyTop.rgb, clamp(y, 0.0, 1.0)) + U.sunCol.rgb * pow(s, 9.0) * 0.16, smoothstep(0.0, 0.75, y)); else
     c = mix(U.fogCol.rgb, c, smoothstep(-0.12, 0.06, y));
     o = vec4(psx(c, gl_FragCoord.xy), 1.0);
 }

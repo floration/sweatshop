@@ -35,7 +35,7 @@ if exist obj\pack.raw (
   del obj\pack.raw
 )
 rc /nologo /fo obj\divers.res src\divers.rc || goto done
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fedivers.exe src\main.cpp obj\divers.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fedivers.exe src\main.cpp obj\divers.res /link /MAP:obj\divers.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none

@@ -18,7 +18,15 @@ struct Level {
     float par; vec3 suitA, suitB, canA, canB;
     float height;                                        // from the edge to the valley, 0 for the usual 1850 m
     bool flat;                                           // a tall one with long runs at the flattest he can fly
+    float mist, mistH; bool snow;                        // fog that gets thicker the deeper it is: how thick on the valley floor (1 / meters), and in how many meters up it thins out to a third. snow: it is falling
 };
+
+// the hidden rings, see finds.inc
+enum { FK_PATH, FK_RIDGE, FK_FAR, FK_CANYON, FK_ARCH, FK_GAP, FK_WOODS };
+static const char* const FIND_NAME[7] = { "ON THE PATH", "OVER THE RIDGE", "FAR OUT", "IN THE CANYON", "THROUGH THE ARCH", "THE TIGHT GAP", "BETWEEN THE TREES" };
+struct Find { int kind = 0, line = 0, worth = 0; float a = 0, b = 0, r = 9, spare = 0, after = 0, steep = 0; vec3 p, n, right; std::vector<float> way, low; };      // way: how far to the side he is on the way there, every 6 m out, low: how high he has to be at least
+struct Feature { int kind = 0; float a = 0, b = 0, ca = 1, cb = 0, reach = 0, floor = 0, top = 0, gap = 0, len = 0, wide = 0, deep = 0; std::vector<float> way; };
+struct Rock { vec3 p; float r; int find; bool next; };      // a lump of a rock arch. next: the one after it belongs to it
 
 static const Level g_levels[] = {
     { "PATCHWORK VALLEY", "PINES OVER THE FARMS. WIDE PATHS, LIGHT WIND.", T_FARM, 1201,
@@ -27,28 +35,32 @@ static const Level g_levels[] = {
       V(1.0f, 0.45f, 0.1f), V(0.1f, 0.2f, 0.4f), V(1.0f, 0.3f, 0.1f), V(1.0f, 0.95f, 0.85f) },
     { "RED WALL", "AN AUTUMN FOREST UNDER RED ROCK. GOLDEN HOUR.", T_MESA, 7713,
       V(0.28f, 0.40f, 0.72f), V(0.98f, 0.72f, 0.48f), V(0.92f, 0.70f, 0.50f), 1000, 4800, V(-0.65f, 0.32f, 0.25f), V(1.0f, 0.74f, 0.48f), 0.36f, 0,
-      V(-1.8f, 0, 1.0f), 9, 3, 0.3f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 100,
+      V(-1.8f, 0, 1.0f), 8, 3, 0.3f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 100,
       V(0.15f, 0.75f, 0.75f), V(0.95f, 0.95f, 0.9f), V(0.1f, 0.6f, 0.9f), V(1.0f, 0.85f, 0.2f) },
     { "GULL FJORD", "LAND ON THE SHORE. TOO FAR AND YOU SWIM.", T_ISLES, 5150,
       V(0.18f, 0.48f, 0.90f), V(0.76f, 0.88f, 0.96f), V(0.72f, 0.85f, 0.93f), 1100, 5200, V(0.3f, 0.65f, -0.5f), V(1.0f, 0.97f, 0.9f), 0.46f, 0,
-      V(0.0f, 0, -2.0f), 10, 3, 0.5f, true, 2250, 0.5f, V(1, 1, 1), true, V(0.12f, 0.42f, 0.62f), 100,
+      V(0.0f, 0, -2.0f), 8, 3, 0.5f, true, 2250, 0.5f, V(1, 1, 1), true, V(0.12f, 0.42f, 0.62f), 100,
       V(0.95f, 0.85f, 0.1f), V(0.15f, 0.15f, 0.2f), V(0.95f, 0.2f, 0.5f), V(0.2f, 0.9f, 0.8f) },
     { "WHITE WALL", "SNOW ON THE PINES. NARROW PATHS, STRONG WIND.", T_PEAKS, 3307,
       V(0.42f, 0.54f, 0.72f), V(0.82f, 0.86f, 0.92f), V(0.80f, 0.84f, 0.90f), 800, 4200, V(0.25f, 0.7f, 0.5f), V(0.92f, 0.94f, 1.0f), 0.5f, 0,
-      V(2.2f, 0, -1.4f), 11, 4, 0.7f, true, 2300, 0.6f, V(0.96f, 0.97f, 1.0f), false, V(0, 0, 0), 100,
+      V(2.2f, 0, -1.4f), 8, 4, 0.7f, true, 2300, 0.6f, V(0.96f, 0.97f, 1.0f), false, V(0, 0, 0), 100,
       V(0.85f, 0.1f, 0.15f), V(0.1f, 0.1f, 0.12f), V(0.2f, 0.25f, 0.3f), V(1.0f, 0.55f, 0.1f) },
     { "NEON DUSK", "LANTERNS IN THE TREES, THE CITY BELOW.", T_CITY, 9091,
       V(0.07f, 0.06f, 0.22f), V(0.92f, 0.38f, 0.36f), V(0.40f, 0.22f, 0.32f), 900, 4600, V(-0.75f, 0.1f, 0.3f), V(1.0f, 0.5f, 0.35f), 0.38f, 0.85f,
-      V(-1.4f, 0, 1.4f), 12, 4, 0.9f, true, 2350, 0.28f, V(1.0f, 0.7f, 0.75f), false, V(0.12f, 0.12f, 0.22f), 100,
+      V(-1.4f, 0, 1.4f), 8, 4, 0.9f, true, 2350, 0.28f, V(1.0f, 0.7f, 0.75f), false, V(0.12f, 0.12f, 0.22f), 100,
       V(0.6f, 0.2f, 0.95f), V(0.1f, 1.0f, 0.6f), V(0.1f, 1.0f, 0.75f), V(0.95f, 0.2f, 0.85f) },
-    { "BASE CLIFF", "NO RINGS. PEAKS, CLIFFS, PLATEAUS AND OPEN WOODS.", T_FARM, 6047,
+    { "BASE CLIFF", "PEAKS, CLIFFS, PLATEAUS AND OPEN WOODS.", T_FARM, 6047,
       V(0.16f, 0.36f, 0.82f), V(0.74f, 0.83f, 0.94f), V(0.70f, 0.79f, 0.90f), 1900, 9200, V(0.4f, 0.75f, 0.4f), V(1.0f, 0.95f, 0.86f), 0.43f, 0,
-      V(0.8f, 0, 0.6f), 0, 0, 0.3f, true, 6900, 0.3f, V(1, 1, 1), true, V(0.25f, 0.45f, 0.55f), 170,
+      V(0.8f, 0, 0.6f), 8, 0, 0.3f, true, 6900, 0.3f, V(1, 1, 1), true, V(0.25f, 0.45f, 0.55f), 170,
       V(1.0f, 0.45f, 0.1f), V(0.1f, 0.2f, 0.4f), V(0.95f, 0.9f, 0.8f), V(0.9f, 0.25f, 0.1f), 6000 },
     { "LONG SHELF", "LONG RUNS AT MAX GLIDE. OUTFLY EVERY EDGE OR HIT IT.", T_FARM, 8221,
       V(0.20f, 0.34f, 0.72f), V(0.94f, 0.80f, 0.68f), V(0.82f, 0.76f, 0.76f), 1900, 9200, V(-0.5f, 0.5f, 0.45f), V(1.0f, 0.88f, 0.70f), 0.42f, 0,
-      V(0.6f, 0, -0.5f), 0, 0, 0.3f, true, 7400, 0.3f, V(1, 0.95f, 0.9f), true, V(0.25f, 0.42f, 0.52f), 190,
+      V(0.6f, 0, -0.5f), 8, 0, 0.3f, true, 7400, 0.3f, V(1, 0.95f, 0.9f), true, V(0.25f, 0.42f, 0.52f), 190,
       V(0.1f, 0.6f, 0.65f), V(0.95f, 0.85f, 0.3f), V(0.15f, 0.65f, 0.7f), V(1.0f, 0.85f, 0.25f), 6500, true },
+    { "WHITEOUT", "DEEP WINTER. SNOW IN THE AIR, FOG DOWN TO THE VALLEY.", T_PEAKS, 4463,
+      V(0.50f, 0.56f, 0.65f), V(0.60f, 0.66f, 0.74f), V(0.57f, 0.63f, 0.71f), 2600, 7000, V(0.35f, 0.6f, 0.45f), V(0.55f, 0.58f, 0.64f), 0.60f, 0,
+      V(1.6f, 0, -0.9f), 8, 0, 0.35f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 175,
+      V(1.0f, 0.45f, 0.1f), V(0.1f, 0.2f, 0.4f), V(0.95f, 0.35f, 0.1f), V(0.95f, 0.9f, 0.8f), 6200, false, 0.0044f, 5200, true },
 };
 static const int NLEVELS = sizeof g_levels / sizeof g_levels[0];
 
@@ -56,7 +68,7 @@ static const int NLEVELS = sizeof g_levels / sizeof g_levels[0];
 static const float WALL = 200, WALL_OUT = 2;        // the sheer part, and how far it leans out over that height
 static float cliffHeight(const Level& l) { return l.height > 0 ? l.height : 1850.0f; }
 static const float FLOOR = 12, TARGET_OUT = 170;    // the valley floor's height, and how far the target is from the foot of the slope
-static const int PATHS = 5, LINES = 3;              // paths through the trees. The first three have rings
+static const int PATHS = 5, LINES = 3;              // paths through the trees. The first three go all the way
 
 struct Building { float x0, z0, x1, z1, top; float gable = 0, cx = 0, cz = 0, ux = 1, uz = 0, hw = 0, hd = 0; };      // with a gable it is a turned house: middle, the way its ridge runs, half its length and width, and top is the eaves
 struct Tree { float x, y, z, h, r; int kind, lod; };
@@ -160,12 +172,14 @@ struct World {
         return pathB(2, a) + 130 * smooth(0.35f, 1.05f, u);
     }
     // which season it is there: the tall cliff starts in the snow, comes down through green conifers and autumn and ends in its own theme
-    int themeAt(float a, float b, float h) const { if (!tall) return L->theme; float d = topY - h + 900 * (fbm(a / 260, b / 230, L->seed + 61, 3) - 0.5f); return d < 1500 ? T_PEAKS : d < 2750 ? T_ISLES : d < 4200 ? T_MESA : L->theme; }
+    int themeAt(float a, float b, float h) const { if (!tall || L->theme == T_PEAKS) return L->theme; float d = topY - h + 900 * (fbm(a / 260, b / 230, L->seed + 61, 3) - 0.5f); return d < 1500 ? T_PEAKS : d < 2750 ? T_ISLES : d < 4200 ? T_MESA : L->theme; }
     bool pathOn(int k, float a) const { float u = a / aLow; return k < LINES ? a > 45 : k == 3 ? u > 0.32f && u < 0.8f : u > 0.35f; }
     float pathHalf(int k) const { return (k < LINES ? 1.0f : 0.8f) * lerpf(19, 13, L->diff); }
     // how far outside the nearest path, 0 or less on one
     float offPath(float a, float b) const { float best = 1e9f; for (int k = 0; k < PATHS; k++) if (pathOn(k, a)) best = tmin(best, fabsf(b - pathB(k, a)) * 0.95f - pathHalf(k)); if (L->flat && best > 0 && !shelves.empty()) { float deep, d = ravine(a, b, stepQ(a, b, a - rim(b)), deep); if (deep > 0.15f) best = tmin(best, d - 24); } return best; }
-    float shapeAB(float a, float b) const {      // what the mountain is made from
+#include "finds.inc"
+    float shapeAB(float a, float b) const { float h = bareAB(a, b), q; if (feats.empty()) return h; q = a - rim(b); return q > 40 && q < aFoot ? carved(a, b, h) : h; }
+    float bareAB(float a, float b) const {      // what the mountain is made from
         float q = a - rim(b); u32 s = L->seed;
         if (q <= 0) { float r = -q; return topY + r * 0.04f + 150 * smooth(30, 900, r) * fbm(a / 330, b / 330, s + 3, 4); }
         if (q < WALL_OUT) return topY - drop(q);
@@ -191,7 +205,7 @@ struct World {
         for (int i = 1; i <= 10; i++) A.push_back(WALL_OUT * i / 10);
         float q = WALL_OUT; while (q < aFoot - 6) { q += q < 60 ? 4.0f : q < 200 ? 6.0f : 9.0f; A.push_back(tmin(q, aFoot)); }
         if (A.back() < aFoot) A.push_back(aFoot); q = aFoot; while (q < aFoot + 1000) A.push_back(q += 20); while (q < aFoot + 7500) A.push_back(q += 110);
-        for (float b = 0, s = 7; b < (tall ? 9500 : 5600); b += s) { if (b > (tall ? 600 : 320)) s *= tall ? 1.10f : 1.12f; B.push_back(b); if (b > 0) B.push_back(-b); } std::sort(B.begin(), B.end());
+        for (float b = 0, s = 7; b < (tall ? 9500 : 5600); b += s) { if (b > 660) s *= tall ? 1.10f : 1.12f; B.push_back(b); if (b > 0) B.push_back(-b); } std::sort(B.begin(), B.end());
         gA = A; gB = B; int nx = (int)A.size(), nz = (int)B.size(); gR.resize(nz); std::vector<float> h(nx * nz);
         for (int j = 0; j < nz; j++) { gR[j] = rim(B[j]); for (int i = 0; i < nx; i++) h[j * nx + i] = shapeAB(A[i] + gR[j] + (A[i] == 0 ? -1e-3f : 0), B[j]); }
         gH.swap(h);
@@ -221,6 +235,7 @@ struct World {
         return tmax(trunk, w * t.r * 0.86f); }      // the crowns have corners
     bool hitTree(vec3 p, float pad) const { return treeAt(p, pad) != 0; }
     const Tree* treeAt(vec3 p, float pad) const {
+        for (const Rock& r : rocks) { vec3 d = p - r.p; float l = r.r * 0.96f + pad; if (dot(d, d) < l * l) { rockT = { r.p.x, r.p.y - r.r, r.p.z, r.r * 2, r.r, 9, 0 }; lastRock = true; return &rockT; } } lastRock = false;      // the arches count as very fat trees
         float a, b; toAB(p.x, p.z, a, b); int i = (int)floorf((a + 200) / CELL), j = (int)floorf(b / CELL) + CZ / 2;
         for (int jj = tmax(j - 1, 0); jj <= tmin(j + 1, CZ - 1); jj++) for (int ii = tmax(i - 1, 0); ii <= tmin(i + 1, CX - 1); ii++) for (int t : cells[jj * CX + ii]) {
             const Tree& tr = trees[t]; float k = (p.y - tr.y) / tr.h; if (k < 0 || k > 1) continue; float dx = p.x - tr.x, dz = p.z - tr.z, r = treeWidth(tr, k); if (r <= 0) continue; r += pad; if (dx * dx + dz * dz < r * r) return &tr; }
@@ -228,12 +243,13 @@ struct World {
     }
 
     void init(const Level* lv) {
-        L = lv; blds.clear(); D_FOOT = cliffHeight(*L); D_FLAT = D_FOOT - 200; D_LOW = D_FOOT - 500; times = D_FOOT / 1850; tall = times > 1.01f; targetY = FLOOR; topY = FLOOR + D_FOOT;
+        L = lv; if (salt < 0) salt = saltOf((int)(lv - g_levels)); blds.clear(); finds.clear(); feats.clear(); rocks.clear(); D_FOOT = cliffHeight(*L); D_FLAT = D_FOOT - 200; D_LOW = D_FOOT - 500; times = D_FOOT / 1850; tall = times > 1.01f; targetY = FLOOR; topY = FLOOR + D_FOOT;
         faceYaw = yawOf(flat(L->sun)) + (hashf(1, 2, L->seed) < 0.5f ? 0.6f : -0.6f); out = dirFrom(faceYaw, 0); side = V(-out.z, 0, out.x);      // the wall is in the sun
         for (int again = 0; again < 14; again++) {   // the tall cliff gets a little steeper until every path can be flown with height to spare
         gH.clear(); crags.clear(); cragAt.clear(); makeBands(1 - 0.03f * again); dropAt.clear(); float d = 0; for (int q = 0; d < D_FOOT; q++) { d = q <= (int)WALL_OUT ? WALL * q / WALL_OUT : d + 1 / glideAt(d); dropAt.push_back(tmin(d, D_FOOT)); }
         if (tall) { std::vector<float> S = dropAt; for (int i = 200; i + 5 < (int)S.size(); i++) { float t = 0; for (int j = -4; j <= 4; j++) t += S[i + j]; dropAt[i] = t / 9; } }      // round off the edges of the steps
         aFoot = (float)dropAt.size() - 1; aLow = outAt(D_LOW); for (Shelf& f : shelves) { f.q0 = outAt(f.d0); f.q1 = outAt(f.d1); } edgeA = aFoot + TARGET_OUT; CX = (int)((aFoot + 1200) / CELL) + 1; makeCrags(); makeGrid(); if (makeFly()) break; }
+        placeFinds();
     }
 
     // ------------------------------------------------------------------ colors
@@ -248,6 +264,7 @@ struct World {
         if (q <= 0) { c = mix(LAWN[T], WOOD[T], v); m = soft; if (q > -7) { c = rockCol(); m = M_ROCK; } return; }
         if (q < aFoot) {
             float d = drop(q); if (d <= WALL + 4) { c = rockCol() * (0.88f + 0.2f * vnoise(b / 13, h / 60, s + 9)); m = M_ROCK; return; }
+            if (!feats.empty() && ny < 0.86f && rockiness(a, b) > 0.2f) { c = rockAt(T, a, b, h); m = M_ROCK; return; }
             float o = openAt(a, b); if (tall && ny < (T == T_PEAKS ? 0.40f : 0.36f) + 0.08f * v) { c = rockAt(T, a, b, h); m = M_ROCK; return; }
             float op = offPath(a, b) + 60 * o + 7 * (vnoise(a / 11, b / 11, s + 12) - 0.6f); if (op < 0) { c = (tall && T == T_ISLES ? V(0.47f, 0.53f, 0.30f) : PATH[T]) * (0.86f + 0.16f * vnoise(a / 9, b / 6, s + 13) + 0.06f * v) * (op > -5 ? 0.86f : 1.0f); m = T == T_MESA ? M_SAND : soft; return; }
             if (ny < 0.33f + 0.14f * v) { c = rockCol() * (0.8f + 0.25f * v); m = M_ROCK; return; }
@@ -318,9 +335,10 @@ struct World {
                         if (open > 0.5f && st < 20) { if (offp < -3) continue; bush = ci % 3 || cj % 3; chance = bush ? 0.10f : 0.8f * smooth(0.36f, 0.46f, ny); } else { if (offp < 5) continue; chance = hold * (0.45f + 1.1f * clump) * (1 - 0.7f * open); if (offp < 26) chance = tmax(chance, hold * 0.9f); } }
                     chance *= 1 - 0.72f * smooth(D_LOW + 40, D_FLAT, d) * smooth(-20, 60, offp + 40 * clump); if (dt < 130) continue; }
                 else { if (dt < 150 || q > aFoot + 850) continue; if (T == T_CITY && dt > 330) continue; chance = clump > 0.58f ? 0.5f : 0.03f; }
+                const int grow = q > 0 && q < aFoot && fabsf(bb) < 900 ? growth(aa, bb) : 0; if (grow == 1) continue; if (grow == 2 && st < 20 && offp > 5) { chance = 0.95f; bush = false; }      // see finds.inc
                 if ((h >> 16 & 1023) / 1023.0f > chance) continue;
                 vec3 p = at(aa, bb); if (p.y < 3) continue; int Z = themeAt(aa, bb, p.y); u32 h2 = hash2(ib, ia, s + 23); float k = (h2 & 255) / 255.0f, big = (h2 >> 8 & 255) / 255.0f;
-                bool leaf = (h2 >> 16 & 255) / 255.0f < LEAFY[Z] * (q > 0 && q < aFoot * 0.4f && Z != T_MESA ? 0.3f : 1.0f); float H = (leaf ? lerpf(12, 20, big) : lerpf(15, 28, big)) * (q < 0 ? 0.75f : 1), R = H * (leaf ? 0.36f : 0.21f); int lod = fabsf(bb) < 300 && q > 0 && q < aFoot ? 0 : fabsf(bb) < 800 ? 1 : 2; if (tall && q > 0) lod = offp < 40 ? 0 : offp < 120 ? 1 : 2;
+                bool leaf = (h2 >> 16 & 255) / 255.0f < LEAFY[Z] * (q > 0 && q < aFoot * 0.4f && Z != T_MESA ? 0.3f : 1.0f); float H = (leaf ? lerpf(12, 20, big) : lerpf(15, 28, big)) * (q < 0 ? 0.75f : 1), R = H * (leaf ? 0.36f : 0.21f); int lod = fabsf(bb) < 300 && q > 0 && q < aFoot ? 0 : fabsf(bb) < 800 ? 1 : 2; if (tall && q > 0) lod = offp < 40 ? 0 : offp < 120 ? 1 : 2; if (grow == 2) { lod = 0; H = tmax(H, lerpf(19, 27, big)); R = H * (leaf ? 0.30f : 0.21f); }
                 int shape = leaf ? 0 : 1;
                 if (tall) {   // what grows depends on the height: dwarf pines and dead wood in the snow, tall spruce with golden larches, autumn with birches, then broad trees and poplars
                     float r = (h2 >> 16 & 255) / 255.0f, deep = topY - p.y; int kind = 1; vec3 g = mix(PINE[Z][0], PINE[Z][1], k); auto round = [&](int kk, float lo1, float hi1, float wide) { kind = kk; H = lerpf(lo1, hi1, big); R = H * wide; g = LEAF[Z][(h2 >> 24) % 3] * (0.85f + 0.25f * k); };
@@ -329,8 +347,9 @@ struct World {
                     else if (Z == T_ISLES) { H *= 1.12f; if (r < 0.22f) g = mix(V(0.78f, 0.60f, 0.16f), V(0.62f, 0.58f, 0.18f), k); else if (r < 0.27f) kind = 3; else if (r < 0.36f) round(0, 9, 14, 0.36f); }
                     else if (Z == T_MESA) { if (r < 0.52f) round(0, 12, 20, 0.36f); else if (r < 0.80f) { round(4, 14, 21, 0.21f); g = mix(V(0.95f, 0.78f, 0.22f), V(0.86f, 0.62f, 0.14f), k); } else if (r < 0.83f) kind = 3; }
                     else { if (r < 0.50f) round(0, 13, 23, 0.40f); else if (r < 0.64f) round(0, 20, 29, 0.14f); else if (r < 0.72f) round(4, 13, 19, 0.22f); }
+                    if (grow == 2) { if (kind == 3) kind = 1; H = tmax(H, lerpf(20, 27, big)); R = H * 0.2f; }
                     if (kind == 3) { H *= 0.7f; R = H * 0.07f; }
-                    if (bush) { kind = 2; H = lerpf(1.2f, 2.8f, big); R = H * 0.95f; if (Z != T_MESA) g = mix(PINE[Z][1], V(0.40f, 0.50f, 0.20f), k * 0.7f); }
+                    if (bush) { kind = 2; H = lerpf(1.2f, 2.8f, big); R = H * 0.95f; if (Z != T_MESA) g = mix(PINE[Z][1], V(0.40f, 0.50f, 0.20f), k * 0.7f); if (L->snow) g = mix(V(0.74f, 0.80f, 0.88f), V(0.90f, 0.93f, 1.0f), k); }
                     tree(M, p, kind, H, R, g, h2, lod); if (bush) continue; shape = kind; }
                 else
                 tree(M, p, leaf ? 0 : 1, H, R, leaf ? LEAF[Z][(h2 >> 24) % 3] * (0.85f + 0.25f * k) : mix(PINE[Z][0], PINE[Z][1], k), h2, lod);
@@ -345,7 +364,7 @@ struct World {
             else { M.stick(p - V(0, 1, 0), p + V(0, 4, 0), 0.14f, V(0.9f, 0.9f, 0.88f), M_FLAT); M.stick(p + V(0, 2.6f, 0), p + V(0, 4.2f, 0), 0.3f, col, M_FLAT); }
         }
         if (tall) for (int i = 0; i < 2600; i++) {   // and all the way down
-            float a = lerpf(250, aFoot, hashf(i, 1, s + 33)), b = (hashf(i, 2, s + 33) - 0.5f) * 1100; if (offPath(a, b) < 4) continue; vec3 p = at(a, b); float r = 1.0f + 5 * hashf(i, 3, s + 33) * hashf(i, 4, s + 33), w = hashf(i, 5, s + 33) * 6;
+            float a = lerpf(250, aFoot, hashf(i, 1, s + 33)), b = (hashf(i, 2, s + 33) - 0.5f) * 1100; if (offPath(a, b) < 4 || growth(a, b) == 1) continue; vec3 p = at(a, b); float r = 1.0f + 5 * hashf(i, 3, s + 33) * hashf(i, 4, s + 33), w = hashf(i, 5, s + 33) * 6;
             M.box(p, V(cosf(w), 0.3f, sinf(w)) * r, V(-0.25f, 0.9f, 0.1f) * (r * 0.75f), V(-sinf(w), 0.1f, cosf(w)) * (r * 0.85f), rockAt(themeAt(a, b, p.y), a, b, p.y), M_ROCK, 0.5f); }
         for (int i = 0; i < 260; i++) {   // boulders under the wall
             float b = (hashf(i, 1, s + 31) - 0.5f) * 1500, a = 6 + 190 * hashf(i, 2, s + 31) + rim(b); if (offPath(a, b) < 6) continue; vec3 p = at(a, b); float r = 1.5f + 4 * hashf(i, 3, s + 31) * hashf(i, 4, s + 31), w = hashf(i, 5, s + 31) * 3;
@@ -371,7 +390,7 @@ struct World {
 
     void build(std::vector<Vtx>& outv) {
         outv.clear(); blds.clear(); Mesh M = { &outv }; u32 s = L->seed; int T = L->theme; vec3 up = V(0, 1, 0);
-        emitMountain(M); nGround = (int)outv.size(); forest(M); nForest = (int)outv.size() - nGround;
+        emitMountain(M); nGround = (int)outv.size(); forest(M); nForest = (int)outv.size() - nGround; drawRocks(M);
         if (L->water) { float c = 512; for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) { float x = -8192 + i * c, z = -8192 + j * c; float a, b; toAB(x + c / 2, z + c / 2, a, b); if (a < aFoot - 400) continue;
             M.quad(V(x, 0, z), V(x + c, 0, z), V(x + c, 0, z + c), V(x, 0, z + c), L->waterCol, M_WATER, x / 8, z / 8, (x + c) / 8, (z + c) / 8); } }
         M.disc(V(0, targetY + 0.12f, 0), 34, 28, V(0.62f, 0.58f, 0.5f), M_TARGET, 25);

@@ -3,7 +3,7 @@
 #include "aerotests.h"
 #include <xinput.h>
 
-static const int BASE = 5, SHELF = 6;      // the two long ones
+static const int BASE = 5, SHELF = 6;      // two of the three long ones
 static FILE* g_log; static bool g_quiet; static HWND g_wnd; static bool g_keys[256], g_prev[256]; static bool g_focus = true, g_fullscreen = false; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) };
 static char g_dir[MAX_PATH]; static bool g_drag, g_click, g_rmb, g_mmb; static int g_side; static int g_mx, g_my; static float g_mdx, g_mdy, g_wheel;
 static bool g_captured; static float g_rawx, g_rawy;   // the jump: cursor hidden and locked to the window, raw movement
@@ -231,9 +231,10 @@ static void whyShort(Game& G) {
         int j = (int)floorf(r.b[last] / ROUTE_ST + Routes::HALF + 0.5f), ii = (int)(r.a0 / ROUTE_ST) + last; float st = G.lineAt(G.guideLine, r.a0 + last * ROUTE_ST).y;
         LOG("    t %.0f out %.0f, %+.0f: short by %.0f m because of a spot %.0f m on, %.0f m beside the path, line %.0f over the ground, trees %.0f, the path's own line there is %.0f m lower, its ground %.0f lower", G.jumpT, a, o, lack, last * ROUTE_ST, r.b[last] - w.pathB(G.guideLine, r.a0 + last * ROUTE_ST), r.y[last] - G.routes.G(ii, j), G.routes.T(ii, j) - G.routes.G(ii, j), r.y[last] - st, G.routes.G(ii, j) - w.heightAB(r.a0 + last * ROUTE_ST, w.pathB(G.guideLine, r.a0 + last * ROUTE_ST))); }
 }
+static int g_onlyZone = -1;      // "guide7": only that one
 static void guideTests(Game& G) {
     LOG("guide"); G.botOn = true; const float dt = 1.0f / 60; Settings keep = G.set; G.set.guide = true; G.set.paths = 3;
-    for (int l = 0; l < NLEVELS; l++) { G.buildLevel(l); G.lv = l;
+    for (int l = 0; l < NLEVELS; l++) { if (g_onlyZone >= 0 && l != g_onlyZone) continue; G.buildLevel(l); G.lv = l;
         for (int k = 0; k < LINES; k++) { G.set.low = true; G.botLine = k; G.startJump(); int n = 0, wall = 0, c = 0; float low = 1e9f, sum = 0;
             while (n++ < 60 * 220 && (G.ph == P_LEDGE || G.ph == P_FREE)) { Input in = G.botInput(); G.update(dt, in); if (G.ph == P_FREE && G.jumpT > 12 && G.onCourse()) { float g = G.agl(), a, b; low = tmin(low, g); sum += g; c++; G.world.toAB(G.pos.x, G.pos.z, a, b); wall += G.routes.wallBy((int)(a / ROUTE_ST), (int)(b / ROUTE_ST) + Routes::HALF); } }
             LOG("  zone %d path %d aggressive: rings %d/%d, lowest %.0f m, %.0f on average, a wall beside him %d%%, close %.1f s, %s after %.1f s", l + 1, k, G.ringsHit, G.nFree, low, sum / tmax(c, 1), wall * 100 / tmax(c, 1), G.closeT, G.neverPulled ? "CRASHED" : "pulled", G.jumpT); }
@@ -335,12 +336,17 @@ static void hitTests(Game& G) {
 #include "turntests.h"
 #include "tumbletests.h"
 #include "dronetests.h"
+#include "ringtests.h"
+
+// where it fell over, as offsets into the exe: look them up in obj\\divers.map
+static LONG WINAPI fellOver(EXCEPTION_POINTERS* e) {
+    char* base = (char*)GetModuleHandleA(0); LOG("CRASH: code %08lx at +%llx", e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - base)); void* s[24]; int n = RtlCaptureStackBackTrace(0, 24, s, 0); for (int i = 0; i < n; i++) LOG("  +%llx", (unsigned long long)((char*)s[i] - base)); return EXCEPTION_EXECUTE_HANDLER; }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; }
     bool shots = strstr(cmd, "--shots") != 0;
     char lp[MAX_PATH]; if (shots) { CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); snprintf(lp, MAX_PATH, "%stest_results\\log.txt", g_dir); } else snprintf(lp, MAX_PATH, "%sdivers.log", g_dir);
-    g_log = fopen(lp, "w"); g_quiet = shots;
+    g_log = fopen(lp, "w"); g_quiet = shots; SetUnhandledExceptionFilter(fellOver);
     SetProcessDPIAware(); loadXInput(); timeBeginPeriod(1);
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "divers"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
@@ -352,7 +358,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.init(0.8f); if (shots) { A.volume = 0; }
     G.init(&A, &R); if (shots) { A.volume = 0; }
     if (!shots && G.set.fullscreen) setFullscreen(true);
-    if (shots) { { Settings s; s.viewH = G.set.viewH; s.viewV = G.set.viewV; G.set = s; } { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "tumble", 6)) { tumbleTests(G); tumbleShots(R, G); LOG("only the tumbling"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "drone", 5)) { droneTests(R, G, what[5] != 'n'); LOG("only the drone"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "back", 4)) { backTests(R, G); LOG("only his back"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "hold", 4)) { holdTests(G); LOG("only the views"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "turn", 4)) { turnShots(R, G); turnTests(G); LOG("only the turn"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "splat", 5)) { splatChecks(G); splatShots(R, G); LOG("only the splats"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "cam", 3)) { camShots(R, G); LOG("only the camera"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "suit", 4)) { if (what[4] != 'p') { physTests(); suitPhys(); if (what[4] != 'n') suitGame(G); } if (what[4] != 'n') suitShots(R, G); LOG("only the suit"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "aero", 4)) { if (what[4] != 'p') { physTests(); aeroPhys(); aeroGame(G); } aeroShots(R, G); LOG("only the aerials"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } }
+    if (shots) { { Settings s; s.viewH = G.set.viewH; s.viewV = G.set.viewV; G.set = s; } { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "tumble", 6)) { tumbleTests(G); tumbleShots(R, G); LOG("only the tumbling"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "drone", 5)) { droneTests(R, G, what[5] != 'n'); LOG("only the drone"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "guide", 5) && what[5] >= '1' && what[5] <= '9') { g_onlyZone = what[5] - '1'; guideTests(G); LOG("only the guide"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "run", 3)) { G.buildLevel(NLEVELS - 1); G.lv = G.sel = G.wantLv = NLEVELS - 1; for (int i = 0; i < NLEVELS; i++) G.foundMask[i] = i * 5 & 255; G.goTitle(); FrameDesc fd; for (int i = 0; i < 30; i++) G.render(fd, 1 / 60.0f); shot(R, G, fd, "0_title_winter"); cliffTests(G); runShots(R, G); LOG("only the runs"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "ringpick", 8)) { ringPick(G, atoi(what + 8)); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "ring", 4)) { bool n = what[4] == 'n'; char c = what[n ? 5 : 4]; ringTests(R, G, !n, c >= '1' && c <= '9' ? c - '1' : -1); LOG("only the rings"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "back", 4)) { backTests(R, G); LOG("only his back"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "hold", 4)) { holdTests(G); LOG("only the views"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "turn", 4)) { turnShots(R, G); turnTests(G); LOG("only the turn"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "splat", 5)) { splatChecks(G); splatShots(R, G); LOG("only the splats"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "cam", 3)) { camShots(R, G); LOG("only the camera"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "suit", 4)) { if (what[4] != 'p') { physTests(); suitPhys(); if (what[4] != 'n') suitGame(G); } if (what[4] != 'n') suitShots(R, G); LOG("only the suit"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } if (!strncmp(what, "aero", 4)) { if (what[4] != 'p') { physTests(); aeroPhys(); aeroGame(G); } aeroShots(R, G); LOG("only the aerials"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } }
         guideTests(G); guideShots(R, G); { char p[MAX_PATH], what[32] = ""; snprintf(p, sizeof p, "%sobj\\autotest", g_dir); FILE* f = fopen(p, "r"); if (f) { fgets(what, 32, f); fclose(f); } if (!strncmp(what, "guide", 5)) { LOG("only the guide"); R.shutdown(); A.shutdown(); fclose(g_log); return 0; } } physTests(); aeroPhys(); aeroGame(G); aeroShots(R, G); hitTests(G); exitTests(G); cliffTests(G); G.buildLevel(0); G.lv = 0; G.goTitle(); runShots(R, G); flightShots(R, G); exitShots(R, G); shadowShots(R, G); suitPhys(); suitGame(G); suitShots(R, G); splatChecks(G); splatShots(R, G); tumbleTests(G); tumbleShots(R, G); LOG("shots done"); R.shutdown(); A.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; float acc = 0; const float STEP = 1.0f / 120.0f;
     while (pump()) {
