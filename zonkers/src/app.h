@@ -522,6 +522,7 @@ struct App {
         for (const Pick& q : g.picks) {
             if (q.kind == PK_BOX) dot_(q.p, 3, fmodf(t, .4f) < .2f ? WHITE : MUSTARD, true);
             if (q.kind == PK_BURGER) dot_(q.p, 2, V(.4f, .9f, .4f), false);
+            if (q.kind == PK_MAGNET) dot_(q.p, 2, V(1, .4f, .9f), false);
             if (q.kind == PK_CASE) dot_(q.p, 4, fmodf(t, .4f) < .2f ? WHITE : SKYB, true);
         }
         u.tri(x, y - 5, x + 4, y + 4, x - 4, y + 4, WHITE, 1);

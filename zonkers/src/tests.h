@@ -301,6 +301,36 @@ static void shotToys() {
     P.s.D.pickLights(P.f);
     snap(P.f, "toy_blimp");
 }
+static void shotMarks() { // the short lines over things worth walking to, by night and by day, next to a box
+    P.place = 0;
+    P.seed = 1000;
+    P.startNight();
+    sendLand();
+    Game& g = P.g;
+    vec3 c = g.land.start, a = dirFrom(g.me.yaw, 0), r = V(-a.z, 0, a.x);
+    auto on = [&](float d, float s, float up) {
+        vec3 p = c + a * d + r * s;
+        p.y = g.land.ground(p.x, p.z) + up;
+        return p;
+    };
+    static const int K[3] = { PK_BURGER, PK_MAGNET, PK_BOX };
+    for (int k = 0; k < 3; k++) g.picks.push_back({ K[k], 1, on(12, k * 3.0f - 1, .4f), V(0, 0, 0), 1, false, false });
+    g.picks.push_back({ PK_BURGER, 0, on(45, 2, .4f), V(0, 0, 0), 1, false, false });
+    g.spots.push_back({ SP_VEND, on(12, -4, 0), g.me.yaw + PI, 0, 3, -1 });
+    g.spots.push_back({ SP_PHONE, on(12, -7, 0), g.me.yaw + PI, 0, 0, -1 });
+    g.spots.push_back({ SP_PHONE, on(9, 7, 0), g.me.yaw + PI, 0, 2, -1 }); // answered: no line
+    for (int k = 0; k < 2; k++) {
+        FrameDesc& F = P.f;
+        F.clear();
+        F.time = 10;
+        F.air = airAt(k ? 1.5f : .4f);
+        P.s.look(F, canon(on(0, 0, 1.62f)), g.me.yaw, .10f, 0, 1.2f, R.W, R.H);
+        P.s.world(F, g.land);
+        P.s.night(F, g);
+        P.s.D.pickLights(F);
+        snap(F, k ? "marks_day" : "marks_night");
+    }
+}
 static void shotGrudge() { // a wave that takes too long, and what the screen says about it
     P.place = 0;
     P.seed = 1000;
@@ -661,6 +691,7 @@ static int runTests(const char* cmd) {
     if (strstr(cmd, "acts")) shotActs();
     if (strstr(cmd, "debut")) shotDebut();
     if (strstr(cmd, "grudge")) shotGrudge();
+    if (strstr(cmd, "marks")) shotMarks();
     if (strstr(cmd, "world")) shotWorld();
     if (strstr(cmd, "guns")) shotGuns();
     if (strstr(cmd, "toys")) shotToys();

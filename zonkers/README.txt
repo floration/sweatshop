@@ -34,6 +34,8 @@ A NIGHT
   Gems are experience. Every level you choose one card.
   A weapon at level 8 turns into its best self when you open a LOST AND FOUND box while carrying the junk that belongs
   to it. Whoever wears a crown drops a box; so do bosses and phone booths.
+  A short line of light marks what is worth walking to: green a burger, pink a magnet, red a vending machine that still has
+  something in it, blue a ringing phone. The tall ones are a box (gold) and a new gun (cyan).
   Red circles are where something lands. Low red waves can be jumped. Heads can be stomped.
   Trolleys can be lured into walls, boomloons popped over their friends, hydrants kicked open and ridden up,
   crates and bins broken for coins.
@@ -94,7 +96,8 @@ BUILDING
     sound                                                                             levels of every sound
     mix                                                                               78 s of a night into shots/mix.wav, and levels
     camp <place> <0 ordinary, 1 roofs, 2 runner> <minutes>                            does running away work for ever?
-    shots grudge                                                                      what a grudge looks like
+    shots marks                                                                       the lines over burgers, phones and so on
+    shots grudge                                                                    what a grudge looks like
 
   src/rules.h   every number and name          src/game.h    one night, without any drawing
   src/land.h    the town                       src/dress.h   what stands around in it

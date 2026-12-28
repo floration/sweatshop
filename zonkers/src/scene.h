@@ -286,7 +286,18 @@ struct Scene {
         }
         }
     }
+    // A short line of light over something worth walking to. It ends twice as high as a phone booth; the tall beams are for boxes and guns.
+    // Same colors as on the map. p: the ground it stands on, from: where the thing itself ends
+    void marker(FrameDesc& f, vec3 p, float from, vec3 col) {
+        const float TOP = 4.9f;
+        const ViewDesc& v = f.view;
+        vec3 a = delta(p + V(0, from, 0), v.cam), b = delta(p + V(0, tmax(TOP, from + 1.5f), 0), v.cam);
+        float d = len(a), thin = D.px(v, d), near_ = .35f + .65f * smooth(2, 8, d); // for finding it, not for standing in it
+        D.line(f.fx, a, b, tmax(.17f, thin * 2.2f), tmax(.07f, thin * 1.5f), col * (.38f * near_), 0, 1);
+        D.line(f.fx, a, b, tmax(.06f, thin * 1.1f), tmax(.025f, thin * .7f), (col + V(.25f, .25f, .25f)) * (.75f * near_), 0, 1);
+    }
     void night(FrameDesc& f, Game& g) {
+        const vec3 GREEN = V(.30f, 1.15f, .35f), PINK = V(1.15f, .30f, 1.0f), RED = V(1.25f, .24f, .20f), BLUE = V(.25f, .55f, 1.35f); // burger, magnet, vending machine, phone
         const ViewDesc& v = f.view;
         std::vector<FxV>& o = f.fx;
         const Land& l = g.land;
@@ -434,9 +445,11 @@ struct Scene {
             else if (q.kind == PK_BURGER) {
                 D.put(f, I_BURGER, scaled(turned(p, a), W * 1.5f), W, MAT_TOY, 0, .8f);
                 D.disc(o, v, delta(p + V(0, .15f, 0), v.cam), .8f, 0, V(.30f, .18f, .06f), 0);
+                if (!q.pull) marker(f, q.p - V(0, .4f, 0), .85f, GREEN);
             } else if (q.kind == PK_MAGNET) {
                 D.put(f, P_MAGNET, scaled(turned(p + V(0, .1f, 0), a), W * 1.6f), W, MAT_TOY, 0, .8f);
                 D.disc(o, v, delta(p, v.cam), .9f, 0, V(.35f, .08f, .10f), 0);
+                if (!q.pull) marker(f, q.p - V(0, .4f, 0), .95f, PINK);
             } else {
                 box(f, q.p - V(0, .28f, 0), a * .3f, .25f + .1f * sinf(f.time * 5));
                 for (int k = 0; k < 2; k++) { // a beam you can see from two streets off
@@ -451,10 +464,12 @@ struct Scene {
             if (len(rel) > 130) continue;
             if (s.kind == SP_VEND) {
                 D.put(f, I_VENDING, turned(s.p, s.yaw), s.state ? W : W * .5f, MAT_TOY, 0, 3);
+                if (s.state) marker(f, s.p, 2.05f, RED); // empty, or already answered: nothing to see here
                 if (s.state) D.light(f, rel + V(0, 1.3f, 0) + dirFrom(s.yaw, 0) * 1.0f, 7, V(.9f, .75f, .55f));
             } else if (s.kind == SP_PHONE) {
                 float ring = s.state == 0 && fmodf(s.t, 3.0f) < 1.1f ? sinf(s.t * 60) * .012f : 0;
                 D.put(f, I_PHONE, turned(s.p + V(ring, 0, ring), s.yaw, 0, ring), s.state == 2 ? W * .5f : W, MAT_TOY, 0, 3);
+                if (s.state == 0) marker(f, s.p, 2.5f, BLUE);
                 if (s.state < 2) D.light(f, rel + V(0, 1.7f, 0), 7, V(.45f, .70f, 1.0f));
                 if (ring != 0) D.disc(o, v, rel + V(0, 2.6f, 0), .8f + 10 * fabsf(ring), 6, V(.5f, .8f, 1.2f), 0);
             } else if (s.kind == SP_TRAMP) {
