@@ -39,6 +39,7 @@
 using std::min; using std::max;
 #include <objidl.h>
 #include <gdiplus.h>
+#undef small        // Windows' rpcndr.h makes it mean char
 
 typedef std::string Str;
 typedef std::wstring WStr;

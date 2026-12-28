@@ -31,7 +31,7 @@ struct Catalog {
   std::vector<std::shared_ptr<Game>> games;
   std::map<Str, std::vector<Change>> changes;    // by folder; an empty list while it loads
   std::deque<std::function<void()>> work; std::condition_variable_any cv;
-  bool checking = false; Str status = "Looking for games"; ULONGLONG lastCheck = 0; bool online = false;
+  bool checking = false, byHand = false; Str status = "Looking for games"; ULONGLONG lastCheck = 0; bool online = false;
   std::set<Str> asked;
 } g_cat;
 typedef std::lock_guard<std::mutex> Lock;
@@ -167,22 +167,34 @@ static size_t payload(const Str& exe, Str* text) {
   if (text) *text = exe.substr(exe.size() - 12 - n, n);
   return exe.size() - 12 - n;
 }
-static void selfUpdate(const std::vector<RepoFile>& files, const Str& commit) {
-  if (g_noSelfUpdate) return;
+// 0: this one is current, 1: a new one is in place, -1: there is a new one, but it couldn't be put in place
+static int selfUpdate(const std::vector<RepoFile>& files, const Str& commit) {
+  if (g_noSelfUpdate) return 0;
   for (auto& f : files) if (f.path == SELF_PATH) {
-    Str me; WStr path = exePath(); if (!readFile(path, me) || gitSha(me.data(), payload(me, 0)) == f.sha) return;
+    Str me; WStr path = exePath(); if (!readFile(path, me)) return -1;
+    if (gitSha(me.data(), payload(me, 0)) == f.sha) return 0;
     Reply r = http("GET", rawUrl(commit, f.path));
-    if (!r.ok() || gitSha(r.body.data(), r.body.size()) != f.sha) return;
+    if (!r.ok() || gitSha(r.body.data(), r.body.size()) != f.sha) return -1;
     WStr old = path + L".old"; DeleteFileW(old.c_str());
-    if (!MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+    if (!MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) return -1;
     me.erase(0, payload(me, 0)); r.body += me;      // links stamped onto this copy move to the new one
-    if (!writeFile(path, r.body)) { MoveFileExW(old.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING); return; }
-    PostMessageW(g_main, WM_APP_RESTART, 0, 0); return;
+    if (!writeFile(path, r.body)) { MoveFileExW(old.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING); return -1; }
+    PostMessageW(g_main, WM_APP_RESTART, 0, 0); return 1;
   }
+  return 0;
 }
 
-static void check() {
-  { Lock l(g_cat.m); if (g_cat.checking) return; g_cat.checking = true; g_cat.status = "Checking for updates"; }
+static Str checkAnswer(bool good, const Str& error, int updating, int waiting, bool selfFailed) {
+  auto n = [](int c) { return std::to_string(c) + (c == 1 ? " game" : " games"); };
+  if (!good) return "Couldn't check: " + error;
+  if (selfFailed) return "There's a new launcher, but it couldn't be installed. Try again in a moment";
+  if (updating) return "Updating " + n(updating);
+  if (waiting) return n(waiting) + (waiting == 1 ? " has" : " have") + " an update";
+  return "Everything is up to date";
+}
+// byHand: somebody pressed the button, so the answer is shown even when nothing is new.
+static void check(bool byHand = false) {
+  { Lock l(g_cat.m); g_cat.byHand |= byHand; if (g_cat.checking) return; g_cat.checking = true; g_cat.status = "Checking for updates"; }
   refresh();
   push([] {
     Str say; bool good = false;
@@ -203,15 +215,18 @@ static void check() {
       }
     } else say = c.error;
     if (!good && say.empty()) say = c.status == 403 || c.status == 429 ? "GitHub is limiting checks, trying again later" : "GitHub answered " + std::to_string(c.status);
-    std::vector<std::shared_ptr<Game>> stale; std::vector<RepoFile> files; Str commit;
+    std::vector<std::shared_ptr<Game>> stale; std::vector<RepoFile> files; Str commit; int waiting = 0;
     {
-      Lock l(g_cat.m); g_cat.checking = false; g_cat.online = good; g_cat.lastCheck = GetTickCount64(); g_cat.status = say;
+      Lock l(g_cat.m); g_cat.online = good;
+      for (auto& g : g_cat.games) waiting += g->stale() && !g->job && g_set.get("hide." + g->id).empty();
       if (good && g_set.get("auto_update", "1") == "1") for (auto& g : g_cat.games) if (g->stale() && !g->job) stale.push_back(g);
       files = g_cat.files; commit = g_cat.commit;
     }
-    refresh();
     for (auto& g : stale) enqueue(g, false);
-    if (good) selfUpdate(files, commit);
+    int self = good ? selfUpdate(files, commit) : 0; bool tell;
+    { Lock l(g_cat.m); g_cat.checking = false; g_cat.lastCheck = GetTickCount64(); g_cat.status = say; tell = g_cat.byHand; g_cat.byHand = false; }
+    refresh();
+    if (tell && self != 1) toast(checkAnswer(good, say, (int)stale.size(), waiting, self < 0));      // after 1 the launcher restarts, or says why not
   });
 }
 

@@ -55,12 +55,13 @@ struct App {
     RECT f = R(pad, u.px(64), side - pad * 2, u.px(36)); u.box(f, col::card); place(eFind, inset(f, u.px(9)), u.font[F_BODY]);
     Str tabs[4] = {"All", "On this PC", stale ? "Updates (" + std::to_string(stale) + ")" : "Updates", "Hidden"}; int x = pad - u.px(8);
     for (int i = 0; i < 3 + anyHidden; i++) { int w = u.width(tabs[i], F_BOLD) + u.px(20); RECT r = R(x, u.px(108), w, u.px(30)); u.text(r, tabs[i], F_BOLD, tab == i ? col::text : u.over(r) ? col::text : col::dim, DT_SINGLELINE | DT_CENTER | DT_VCENTER); if (tab == i) u.rect(R(x + u.px(10), r.bottom, w - u.px(20), u.px(2)), col::hot); u.hit(r, H_TAB, i); x += w; }
-    int foot = u.px(96); list = {0, u.px(148), side, H - foot}; paintList();
+    int foot = u.px(140); list = {0, u.px(148), side, H - foot}; paintList();
     u.rect(R(0, H - foot, side, 1), col::line);
     Str st; bool busy = false; int jobs = 0; { Lock l(g_cat.m); st = g_cat.status; busy = g_cat.checking; for (auto& g : g_cat.games) jobs += g->job != 0; }
     if (jobs) st = "Downloading " + std::to_string(jobs) + (jobs == 1 ? " game" : " games"); else if (st.empty()) st = std::to_string(have) + " on this PC, everything " + (stale ? "else " : "") + "up to date";
     if (!jobs && !busy && stale && st.find("limiting") == Str::npos) st = std::to_string(stale) + (stale == 1 ? " update waiting" : " updates waiting");
     u.text(R(pad, H - foot + u.px(8), side - pad * 2, u.px(24)), st, F_SMALL, col::dim);
+    u.button(R(pad, H - foot + u.px(38), side - pad * 2, u.px(36)), busy ? "Checking for updates" : "Check for updates", H_CHECK, 0, 0, !busy);
     int bw = (side - pad * 2 - u.px(16)) / 3, by = H - u.px(52);
     const char* names[3] = {"Games", "Notes", "Settings"}; for (int i = 0; i < 3; i++) { RECT r = R(pad + i * (bw + u.px(8)), by, bw, u.px(36)); u.button(r, names[i], H_VIEW, i); if (view == i) u.frame(r, col::hot, 6, 1.5f); }
     RECT m = {side, 0, W, H}; bool s = view == V_SETTINGS;
@@ -128,7 +129,7 @@ struct App {
     auto label = [&](const Str& t, const Str& s) { u.text(R(x, y, w, u.px(22)), t, F_BOLD, col::text); y += u.px(22); int h = u.height(s, F_SMALL, w); u.text(R(x, y, w, h), s, F_SMALL, col::dim, DT_WORDBREAK); y += h + u.px(8); };
     label("Your name", "Shown on the notes you send."); RECT e = R(x, y, u.px(300), u.px(36)); u.box(e, col::card); place(eName, inset(e, u.px(9)), u.font[F_BODY]); y += u.px(56);
     label("Pause key", "Freezes the game you're playing and opens the note. Press it again to go back."); u.button(R(x, y, u.px(150), u.px(36)), hotkeyName(), H_HOTKEY); y += u.px(56);
-    label("Updates", "Checks every ten minutes while the launcher is open."); Str a = g_set.get("auto_update", "1") == "1" ? "Games update by themselves" : "Games wait for you to update"; u.button(R(x, y, u.buttonW(a), u.px(36)), a, H_AUTO); u.button(R(x + u.buttonW(a) + u.px(8), y, u.buttonW("Check now"), u.px(36)), "Check now", H_CHECK); y += u.px(56);
+    label("Updates", "Checks every ten minutes while the launcher is open, and when you press Check for updates."); Str a = g_set.get("auto_update", "1") == "1" ? "Games update by themselves" : "Games wait for you to update"; u.button(R(x, y, u.buttonW(a), u.px(36)), a, H_AUTO); y += u.px(56);
     label("Look inside games", "Finds the real object behind a click, by watching what the game draws and reading its memory while it is frozen. Counts from the next start of a game."); Str li = looking() ? "On" : "Off"; u.button(R(x, y, u.px(150), u.px(36)), li, H_LOOK); y += u.px(56);
     int own = 0; bool all = false; { Lock l(g_set.m); for (auto& k : g_set.v) if (startsWith(k.first, "hook.") || startsWith(k.first, "chan.")) { if (k.first == "hook.*") all = true; else own++; } }
     label("Discord", (own ? "Linked to " + std::to_string(own) + (own == 1 ? " channel. " : " channels. ") : Str()) + (all ? "Notes without their own channel go to the shared one. " : "") +
@@ -188,7 +189,7 @@ struct App {
     case H_HIDE: if (g) hide(sel); break;
     case H_VIEW: view = h.arg; if (view == V_NOTES) notes = listNotes(); if (view == V_SETTINGS) { filling = true; SetWindowTextW(eName, wide(g_set.get("name")).c_str()); filling = false; } break;
     case H_ALL: { std::vector<std::shared_ptr<Game>> t; { Lock l(g_cat.m); for (auto& x : g_cat.games) if ((!x->installed() || x->stale()) && !x->job && !hidden(x->id)) t.push_back(x); } for (auto& x : t) enqueue(x, false); break; }
-    case H_CHECK: { { Lock l(g_pics.m); std::set<Str> k; for (auto& a : g_pics.asked) if (g_pics.have.count(a)) k.insert(a); g_pics.asked = k; } check(); break; }
+    case H_CHECK: { { Lock l(g_pics.m); std::set<Str> k; for (auto& a : g_pics.asked) if (g_pics.have.count(a)) k.insert(a); g_pics.asked = k; } check(true); break; }
     case H_HOTKEY: { int i = 0; while (hotkeyName() != HOTKEYS[i]) i++; g_set.set("hotkey", HOTKEYS[(i + 1) % 4]); hotkey(); break; }
     case H_LOOK: g_set.set("look_inside", looking() ? "0" : "1"); break;
     case H_AUTO: g_set.set("auto_update", g_set.get("auto_update", "1") == "1" ? "0" : "1"); break;
@@ -233,13 +234,18 @@ struct App {
     case WM_APP_TOAST: { Str* s = (Str*)l; say(*s); delete s; return 0; }
     case WM_APP_RESTART:     // the new exe is in place; swap to it only when nothing would be lost
       if (!g_run.empty() || g_note.open()) say("The launcher updated itself. The new one starts next time you open it");
-      else { bool busy = false; { Lock k(g_cat.m); for (auto& g : g_cat.games) busy |= g->job != 0; } if (!busy) { ShellExecuteW(0, L"open", exePath0.c_str(), L"--updated", 0, SW_SHOWNORMAL); DestroyWindow(h); } } return 0;
+      else { bool busy = false; { Lock k(g_cat.m); for (auto& g : g_cat.games) busy |= g->job != 0; } if (!busy) { ShellExecuteW(0, L"open", exePath0.c_str(), L"--updated", 0, SW_SHOWNORMAL); DestroyWindow(h); } else say("The launcher updated itself. The new one starts next time you open it"); } return 0;
     case WM_CLOSE: DestroyWindow(h); return 0;
     case WM_DESTROY: { WINDOWPLACEMENT wp = {}; wp.length = sizeof wp; GetWindowPlacement(h, &wp); RECT r = wp.rcNormalPosition; g_set.set("window", std::to_string(r.left) + " " + std::to_string(r.top) + " " + std::to_string(r.right - r.left) + " " + std::to_string(r.bottom - r.top)); thawAll(); PostQuitMessage(0); return 0; }
     }
     return DefWindowProcW(h, m, w, l);
   }
   WStr exePath0;
+  // For the self-test: draws the window into a file without ever showing it, to look at the layout.
+  void snap(const Str& name) {
+    RECT c; GetClientRect(wnd, &c); HDC s = GetDC(wnd), d = CreateCompatibleDC(s); HBITMAP b = CreateCompatibleBitmap(s, c.right, c.bottom); HGDIOBJ was = SelectObject(d, b);
+    paint(d); SelectObject(d, was); { Gdiplus::Bitmap p(b, (HPALETTE)0); writeFile(homePath(name), encode(p, false)); } DeleteObject(b); DeleteDC(d); ReleaseDC(wnd, s);
+  }
 } g_app;
 LRESULT CALLBACK App::proc(HWND h, UINT m, WPARAM w, LPARAM l) { return g_app.handle(h, m, w, l); }
 
@@ -251,7 +257,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
   CoInitializeEx(0, COINIT_APARTMENTTHREADED); if ((arg.empty() || arg[0] != "--selftest") && install()) return 0;
   initHome(); g_set.load(); srand(GetTickCount());
   Gdiplus::GdiplusStartupInput gi; ULONG_PTR tok; Gdiplus::GdiplusStartup(&tok, &gi, 0);
-  if (!arg.empty() && arg[0] == "--selftest") return selfTest();
+  if (!arg.empty() && arg[0] == "--selftest") {
+    int bad = selfTest(); WNDCLASSW t = {}; t.lpfnWndProc = App::proc; t.hInstance = inst; t.lpszClassName = L"SweatshopTest"; RegisterClassW(&t);
+    CreateWindowExW(0, t.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 860, 560, 0, 0, inst, 0); g_app.sel = g_cat.games[0]->id; g_cat.status = "";
+    g_app.say(checkAnswer(true, "", 0, 0, false)); g_app.snap("idle.png"); g_cat.checking = true; g_cat.status = "Checking for updates"; g_app.view = V_SETTINGS; g_app.snap("checking.png"); return bad;
+  }
   bool updated = !arg.empty() && arg[0] == "--updated"; g_noSelfUpdate = !arg.empty() && arg[0] == "--no-update";
   HANDLE one = CreateMutexW(0, TRUE, L"sweatshop_launcher"); 
   if (GetLastError() == ERROR_ALREADY_EXISTS) {

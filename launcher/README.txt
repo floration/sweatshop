@@ -14,8 +14,8 @@ GAMES
 - The list is made from the repo itself: every <folder>/<name>_prebuilt.exe on main, plus the folders that are a
   web page (those open in your browser). New projects show up on their own. Titles and descriptions come from
   the table in the main README.
-- It checks for updates when it starts and every ten minutes. Games you have update by themselves (you can turn
-  that off in Settings). The launcher updates itself too.
+- It checks for updates when it starts, every ten minutes, and when you press Check for updates at the bottom left.
+  Games you have update by themselves (you can turn that off in Settings). The launcher updates itself too.
 - Each game has its own folder in Sweatshop\games, and that's where its saves go. Remove only deletes the exe.
 - Hide (or right-click a game in the list) takes a project out of the list. Hidden ones are under the Hidden tab, where
   Show in list brings them back. A hidden game you have still gets its updates.
