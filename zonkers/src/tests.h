@@ -632,6 +632,43 @@ static void mixdown() {
     if (fclose(f)) ok = false;
     LOG("shots/mix.wav: %.1f s %s", out.size() / 88200.0, ok ? "written" : "NOT WRITTEN, disk full?");
 }
+// The timed reload: press at some point of it, with R or with the trigger, and see what comes of it
+static void reloads() {
+    static const char* const HOW[4] = { "R", "tap fire", "hold fire", "hammer fire, then tap" };
+    static const float AT[3] = { .20f, .57f, .80f };
+    for (int gun = AR_REVOLVER; gun < AR_COUNT; gun++)
+        for (int how = 0; how < 4; how++)
+            for (float at : AT) {
+                P.m.reset();
+                P.place = 0;
+                P.startNight();
+                Game& g = P.g;
+                Hand& h = g.hand;
+                h.have = AR_COUNT, h.at = gun, h.mag[gun] = 0, h.cd = h.swap = h.load = 0;
+                float t = 0, full = 0;
+                bool pressed = false, perfect = false;
+                int hold = 0;
+                for (int i = 0; i < 60 * 5 && !(full > 0 && t > full + .4f); i++) {
+                    Input in = {};
+                    in.yaw = g.me.yaw;
+                    float u = h.load > 0 ? 1 - h.load / h.loadT : 0;
+                    if (how == 3 && u > 0 && u < .25f) in.fire = in.trigger = i % 8 == 0;
+                    if (!pressed && u >= at) {
+                        pressed = true;
+                        hold = how == 2 ? 999 : 5;
+                        if (how == 0) in.load = true;
+                        else in.trigger = true;
+                    }
+                    if (how && hold-- > 0) in.fire = true;
+                    g.me.hp = g.me.maxHp;
+                    g.update(1 / 60.0f, in);
+                    t += 1 / 60.0f;
+                    perfect |= h.good > 4.9f;
+                    if (full == 0 && h.load <= 0 && h.mag[gun] > 0) full = t;
+                }
+                LOG("reload %-13s %-22s at %.0f%%: %s, full after %.2f s, %d of %d rounds left .4 s later", ARMS[gun].name, HOW[how], at * 100, perfect ? "PERFECT" : h.tried ? "missed" : "ignored", full, h.mag[gun], ARMS[gun].mag);
+            }
+}
 static int runTests(const char* cmd) {
     char lg[256];
     snprintf(lg, sizeof lg, "obj/test_%u.log", (unsigned)GetCurrentProcessId());
@@ -649,6 +686,10 @@ static int runTests(const char* cmd) {
         float mins = 40;
         sscanf(b + 6, "%d %d %f", &st, &how, &mins);
         camp(st, how, mins);
+        return 0;
+    }
+    if (strstr(cmd, "--reload")) {
+        reloads();
         return 0;
     }
     if (strstr(cmd, "--mix")) {

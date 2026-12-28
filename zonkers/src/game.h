@@ -2010,8 +2010,13 @@ struct Game {
         if (h.load > 0) {
             h.load -= dt;
             float u = 1 - h.load / h.loadT;
-            if (in.load && !h.tried && u > .10f) {
+            // the trigger does it too, but a finger that is still hammering away after the last round does not count yet
+            const bool pulled = in.trigger && u > .30f;
+            bool byTrigger = false;
+            if (((in.load && u > .10f) || pulled) && !h.tried) {
                 h.tried = true;
+                byTrigger = pulled;
+                h.want = 0; // that was for the reload, not for a shot
                 if (u >= SWEET0 && u <= SWEET1) {
                     h.load = 0;
                     h.good = 5;
@@ -2027,7 +2032,7 @@ struct Game {
             if (h.load <= 0) {
                 h.load = 0;
                 h.mag[h.at] = a.mag;
-                h.cd = .06f;
+                h.cd = byTrigger ? .22f : .06f; // time to let go again, so a tap only loads. keep holding and it fires
                 cueHere(S_LOAD, .8f, 1.15f);
             }
             return;

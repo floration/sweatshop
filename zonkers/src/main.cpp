@@ -221,7 +221,7 @@ static void setFullscreen(bool on) {
 }
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
-    if (strstr(cmd, "--shots") || strstr(cmd, "--bots") || strstr(cmd, "--sound") || strstr(cmd, "--mix") || strstr(cmd, "--camp")) {
+    if (strstr(cmd, "--shots") || strstr(cmd, "--bots") || strstr(cmd, "--sound") || strstr(cmd, "--mix") || strstr(cmd, "--camp") || strstr(cmd, "--reload")) {
         g_testing = true;
         return runTests(cmd);
     }

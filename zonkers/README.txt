@@ -16,7 +16,7 @@ CONTROLS
   Ctrl or C          slide on the ground (downhill is fast), slam from the air
   E                  vending machines, ringing phone booths
   left mouse         your own gun (slingshot: hold, then let go)
-  R                  reload; press again in the green part of the bar and it is done at once
+  R                  reload; press R or fire in the green part of the bar and it is done at once
   F or middle mouse  zoom in
   1 2 3 4 or wheel   change guns
   with cards up      1 2 3 4 or mouse takes one, R rerolls, F skips
@@ -96,7 +96,8 @@ BUILDING
     sound                                                                             levels of every sound
     mix                                                                               78 s of a night into shots/mix.wav, and levels
     camp <place> <0 ordinary, 1 roofs, 2 runner> <minutes>                            does running away work for ever?
-    shots marks                                                                       the lines over burgers, phones and so on
+    reload                                                                            the timed reload, with R and with fire
+    shots marks                                                                     the lines over burgers, phones and so on
     shots grudge                                                                    what a grudge looks like
 
   src/rules.h   every number and name          src/game.h    one night, without any drawing

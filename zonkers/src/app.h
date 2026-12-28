@@ -946,7 +946,7 @@ struct App {
     void help() {
         const float W = u.W;
         u.text(W * .5f, 24, "HOW TO", MUSTARD, 4, 1, 1, 1, 2);
-        static const char* K[12][2] = { { "W A S D", "run" }, { "LEFT MOUSE", "your own gun. The slingshot: hold, then let go" }, { "R", "reload. Press again in the green part: done at once" }, { "F or MIDDLE MOUSE", "zoom in" }, { "SPACE","jump, and once more in the air" }, { "SHIFT", "dash straight through anything" }, { "RIGHT MOUSE", "hook onto walls, roofs, trees. Hold to reel in" }, { "CTRL or C", "slide on the ground, slam from the air" },
+        static const char* K[12][2] = { { "W A S D", "run" }, { "LEFT MOUSE", "your own gun. The slingshot: hold, then let go" }, { "R", "reload. R or fire in the green part: done at once" }, { "F or MIDDLE MOUSE", "zoom in" }, { "SPACE","jump, and once more in the air" }, { "SHIFT", "dash straight through anything" }, { "RIGHT MOUSE", "hook onto walls, roofs, trees. Hold to reel in" }, { "CTRL or C", "slide on the ground, slam from the air" },
                                        { "E", "vending machines and ringing phones" }, { "1 2 3 4, WHEEL", "change guns. When there are cards: take one" }, { "R / F", "when there are cards: reroll, skip" }, { "ESC", "stop for a second" } };
         float x = W * .5f - 310, y = 72;
         u.sheet(x, y, 620, 412, PAPER, 13);
