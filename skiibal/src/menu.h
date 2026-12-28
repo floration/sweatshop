@@ -129,7 +129,7 @@ static void drawOptions() {
 // ---------------------------------------------------------------- the controls, for looking one up. A first run teaches them itself (hints, below)
 static void drawHow() {
     dim(0.60f); uiText(24, 14, "CONTROLS", 0xffffffff, 3); panel(24, 60, 330, 268);
-    static const char* A[][2] = { { "MOUSE", "aim, shoot, scope" }, { "A D", "turn" }, { "W", "a bit faster" }, { "S", "brake" }, { "SPACE", "jump (hold: higher)" }, { "R", "reload" }, { "1-5  WHEEL", "weapons" }, { 0, "IN THE AIR" }, { "WHEEL", "flip" }, { "A D", "drift" }, { "W S", "a bit faster, slower" }, { "SHIFT", "grab" }, { "SPACE", "stomp down" } };
+    static const char* A[][2] = { { "MOUSE", "aim, shoot, scope" }, { "A D", "turn" }, { "W", "a bit faster" }, { "S", "brake" }, { "SPACE", "hold, let go to jump" }, { "R", "reload" }, { "1-5  WHEEL", "weapons" }, { 0, "IN THE AIR" }, { "WHEEL", "flip" }, { "A D", "drift" }, { "W S", "a bit faster, slower" }, { "SHIFT", "grab" }, { "SPACE", "stomp down" } };
     float y = 68; for (auto& r : A) { if (r[0]) { uiText(38, y, r[0], K_GOLDC); uiText(150, y, r[1], K_TXT); y += 19; } else { y += 5; uiText(38, y, r[1], 0xffeec8ff); y += 19; } }
     footer("ESC  back"); if (key(VK_ESCAPE, VK_RETURN) || key(VK_LBUTTON, VK_RBUTTON) || key(VK_SPACE)) { g_screen = SC_OPT; g_optMore = false; g_selOpt = 7; tick(0.8f); }
 }
@@ -169,15 +169,15 @@ static const u32 HINTS_ALL = (1u << HT_N) - 1; static float g_hintT[HT_N] = {}; 
 static int hintPick() {
     auto has = [](int h) { return (g_hintDone >> h & 1) != 0; };
     if (!has(HT_AIR) && has(HT_JUMP) && !P.ground && P.airT > 0.25f) return HT_AIR; if (!has(HT_RELOAD) && P.mag[P.weapon] <= 0 && WD[P.weapon].mag > 0 && !outOf(P.weapon)) return HT_RELOAD;
-    if (g_playT < 1.0f || g_hintGap > 0) return -1; if (!has(HT_TURN)) return HT_TURN; if (!has(HT_JUMP)) return HT_JUMP; if (!has(HT_SHOOT)) return HT_SHOOT; if (g_atWar && !has(HT_SCOPE)) return HT_SCOPE; if (g_atWar && S.kills >= 2 && !has(HT_WEAPON) && anyGun()) return HT_WEAPON; return -1;
+    if (g_playT < 1.0f || g_hintGap > 0 || g_lesUp >= 0) return -1; if (!has(HT_TURN)) return HT_TURN; if (!has(HT_JUMP)) return HT_JUMP; if (!has(HT_SHOOT)) return HT_SHOOT; if (g_atWar && !has(HT_SCOPE)) return HT_SCOPE; if (g_atWar && S.kills >= 2 && !has(HT_WEAPON) && anyGun()) return HT_WEAPON; return -1;
 }
 static void hintStep(float dt) {
     if ((g_hintDone & HINTS_ALL) == HINTS_ALL) { g_hintUp = -1; return; } g_hintGap = tmax(0.0f, g_hintGap - dt);
-    const bool now[HT_N] = { g_down['A'] || g_down['D'], pressed(VK_SPACE), g_atWar, !P.ground && (P.flipWant != 0 || g_down[VK_SHIFT]), g_down[VK_RBUTTON], P.weapon != W_RIFLE, P.reloadT > 0 };
-    const int h = hintPick(); g_hintUp = h; if (h < 0) return; g_hintT[h] += dt; g_hintDid[h] |= now[h]; if ((g_hintDid[h] && g_hintT[h] > 1.0f) || g_hintT[h] > (h == HT_SHOOT ? 25.0f : 12.0f)) { g_hintDone |= 1u << h; g_hintGap = 1.5f; }
+    const bool now[HT_N] = { g_down['A'] || g_down['D'], P.jumpPow > 0.95f && g_playT - g_jumpAt < 0.3f /* (a full one: held, then let go) */, g_atWar, !P.ground && (P.flipWant != 0 || g_down[VK_SHIFT]), g_down[VK_RBUTTON], P.weapon != W_RIFLE, P.reloadT > 0 };
+    const int h = hintPick(); g_hintUp = h; if (h < 0) return; g_hintT[h] += dt; g_hintDid[h] |= now[h]; if ((g_hintDid[h] && g_hintT[h] > 1.0f) || g_hintT[h] > (h == HT_SHOOT || h == HT_JUMP ? 25.0f : 12.0f)) { g_hintDone |= 1u << h; g_hintGap = 1.5f; }
 }
 static void drawHint() {
-    if (g_hintUp < 0) return; static const char* K[HT_N][2] = { { "A D", "turn" }, { "SPACE", "jump" }, { "CLICK", "shoot, when you want a fight" }, { "WHEEL", "flip, then land straight" }, { "RIGHT CLICK", "look through the scope" }, { "WHEEL", "your other guns" }, { "R", "reload" } };
+    if (g_hintUp < 0) return; static const char* K[HT_N][2] = { { "A D", "turn" }, { "HOLD SPACE", "then let go to jump" }, { "CLICK", "shoot, when you want a fight" }, { "WHEEL", "flip, then land straight" }, { "RIGHT CLICK", "look through the scope" }, { "WHEEL", "your other guns" }, { "R", "reload" } };
     const char* const* h = K[g_hintUp]; const float a = textW(h[0], 2), w = a + 14 + textW(h[1], 2), x = floorf((UIW - w) / 2), y = 122; uiRect(x - 12, y - 7, w + 24, 37, 0x0a0e18b0); uiText(x, y, h[0], K_GOLDC, 2); uiText(x + a + 14, y, h[1], 0xffffffff, 2);
 }
 // the three goals, for the first few seconds of a run (not while you're still learning the keys)

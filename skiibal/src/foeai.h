@@ -40,7 +40,7 @@ static float foeGuard(const Enemy& e, vec3 dir, int cause) {
     return 1;
 }
 static void foeBlock(const Enemy& e, vec3 dir, int cause) {   // it bounces off
-    if (e.type == F_CHAMP || cause == 4) return; const vec3 at = e.pos + V(0, 1.1f * enScale(e.type), 0) - dir * (0.5f * enScale(e.type)); if (e.type == F_MOLE || e.type == F_WORM) { snowPuff(e.pos + V(0, 0.3f, 0), V(0, 3, 0), 5, 2); return; }
+    if (cause == 0 || cause == 8) weakNo(e); if (e.type == F_CHAMP || cause == 4) return; const vec3 at = e.pos + V(0, 1.1f * enScale(e.type), 0) - dir * (0.5f * enScale(e.type)); if (e.type == F_MOLE || e.type == F_WORM) { snowPuff(e.pos + V(0, 0.3f, 0), V(0, 3, 0), 5, 2); return; }
     sparksAt(at, e.vel * 0.9f, cause == 8 ? 3 : 12); sfxAt(S_CHOP, at, cause == 8 ? 0.35f : 0.8f, 20, rnd(1.7f, 2.2f));
 }
 // b off its health, wherever that hit it

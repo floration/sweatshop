@@ -9,7 +9,7 @@ void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vs
 
 static float g_sens = 1.0f; static bool g_music = true; static bool g_shots = false; static bool g_tuneOpen = false; static bool g_perkOpen = false; static float g_perkT = 0;
 static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FILE* f = fopen(path, "w"); if (!f) return;
-    fprintf(f, "passv 2\nxp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\nhints %u\nfoeseen %llu\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0, g_hintDone, (unsigned long long)g_foeSeen);
+    fprintf(f, "passv 2\nxp %lld\nown %u\nunlockall %d\ngoaldone %llu\ngoallap %d\nseen %d\nhints %u\nfoeseen %llu\nlessons %u\n", g_xp, g_own, g_unlockAll ? 1 : 0, g_goalDone, g_goalLap, g_seenNew ? 1 : 0, g_hintDone, (unsigned long long)g_foeSeen, g_lessons);
     for (int i = 0; i < 3; i++) fprintf(f, "goalid%d %d\ngoaln%d %lld\n", i, g_goal[i].id, i, g_goal[i].n);
     fprintf(f, "liferuns %lld\nlifem %lld\nlifekills %lld\nlifebosses %lld\nlifesecs %lld\n", LF.runs, LF.m, LF.kills, LF.bosses, LF.secs);
     for (int i = 0; i < NMTN * 3; i++) fprintf(f, "best%d %lld\n", i, g_bestM[i / 3][i % 3]);   // (the first three are the home mountain's)
@@ -17,9 +17,10 @@ static void saveCfg(const char* path = "skiibal.cfg") { if (g_shots) return; FIL
     fprintf(f, "mountain %d\ndiff %d\nsens %.2f\nturnsens %.3f\nmusic %d\n", g_mtn, g_diff, g_sens, g_turnSens, g_music ? 1 : 0);
     fprintf(f, "daily %d\ndailydate %d\ndailybest0 %lld\ndailybest1 %lld\ndailybest2 %lld\n", g_daily ? 1 : 0, g_dailyDate, g_dailyBests[0], g_dailyBests[1], g_dailyBests[2]); fclose(f); }
 
-static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r"); if (!f) return; char k[32]; double v; int passv = 1; bool pass = false, hints = false; while (fscanf(f, "%31s %lf", k, &v) == 2) {
+static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r"); if (!f) return; char k[32]; double v; int passv = 1; bool pass = false, hints = false, less = false; while (fscanf(f, "%31s %lf", k, &v) == 2) {
         if (!strcmp(k, "passv")) passv = (int)v;
         if (!strcmp(k, "foeseen")) g_foeSeen = (u64)tmax(0.0, v);
+        if (!strcmp(k, "lessons")) { less = true; g_lessons = (u32)v; }
         if (!strcmp(k, "hints")) { hints = true; g_hintDone = (u32)v; }
         if (!strcmp(k, "xp")) { pass = true; g_xp = tmax(0ll, (long long)v); } if (!strcmp(k, "own")) g_own = (u32)v; if (!strcmp(k, "unlockall")) g_unlockAll = v != 0; if (!strcmp(k, "seen")) g_seenNew = v != 0;
         if (!strcmp(k, "goaldone")) g_goalDone = (unsigned long long)v; if (!strcmp(k, "goallap")) g_goalLap = (int)clampf((float)v, 0, 1000);
@@ -33,7 +34,7 @@ static void loadCfg(const char* path = "skiibal.cfg") { FILE* f = fopen(path, "r
         if (!strcmp(k, "diff")) g_diff = (int)clampf((float)v, 0, 2);
         if (!strcmp(k, "daily")) g_daily = v != 0; if (!strcmp(k, "dailydate")) g_dailyDate = (int)v;
         if (!strcmp(k, "sens")) g_sens = clampf((float)v, 0.1f, 5); if (!strcmp(k, "turnsens")) g_turnSens = clampf((float)v, 0.2f, 1.8f); if (!strcmp(k, "music")) g_music = v != 0; }
-    fclose(f); if (g_daily) g_mtn = 0; if (!pass) migrateProgress(); else if (passv < 2) migrateOwn(); goalsCheck(); if (!hints && g_xp > 0) g_hintDone = ~0u; }   // (the daily one is always built on the home mountain)
+    fclose(f); if (g_daily) g_mtn = 0; if (!pass) migrateProgress(); else if (passv < 2) migrateOwn(); goalsCheck(); if (!hints && g_xp > 0) g_hintDone = ~0u; if (!less) g_hintDone &= ~2u; /* (HT_JUMP: it never used to say you have to hold it, so everybody hears that once) */ }   // (the daily one is always built on the home mountain)
 static void setDiff(int d) { d = (d + 3) % 3; if (d == g_diff) return; g_diff = d; saveCfg(); }
 // the run is over, whichever way (wiped out, restarted, quit to the title, window closed): if it's a record, keep it.
 // It used to be saved only when you died, so a record run that you restarted or quit out of was lost.
@@ -384,6 +385,30 @@ static void trickText(char* out, size_t n) {
     if (P.grabT > 0.25f) { strcat(b, b[0] ? " + " : ""); strcat(b, "MUTE GRAB"); }
     snprintf(out, n, "%s", b);
 }
+// brackets round a weak spot: pink on black, so they read on snow, on blood and against the sun
+static void weakBracket(float x, float y, float s, u32 col) {
+    for (int p = 0; p < 2; p++) for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) { const float l = tmax(4.0f, s * 0.45f), g = p ? 0.0f : 1.0f, cx = floorf(x + i * s), cy = floorf(y + j * s); const u32 c = p ? col : 0x000000c0;
+        uiRect((i < 0 ? cx : cx - l) - g, cy - 1 - g, l + 2 * g, 2 + 2 * g, c); uiRect(cx - 1 - g, (j < 0 ? cy : cy - l) - g, 2 + 2 * g, l + 2 * g, c); }
+}
+static void drawWeak(const WorldPC& pc, const Cam& cam, float realT) {
+    if (P.dead) return; const u32 col = fmodf(realT, 0.22f) < 0.07f ? 0xffffffff : 0xff30a0ff; Weak w[MAXWEAK];
+    float hx[24], hy[24]; int nh = 0;   // where there's a bracket already: a crowd far off gets one, not a scribble
+    auto mark = [&](const Weak& k, bool say) { const float d = len(k.p - cam.eye); float x, y, x1, y1; if (d > 190 || d < 2 || !projectUI(pc, k.p, x, y) || x < 4 || x > UIW - 4 || y < 4 || y > UIH - 4 || !projectUI(pc, k.p + cam.r * k.r, x1, y1)) return;
+        const float s = clampf(hypotf(x1 - x, y1 - y) * 1.45f, 7, 74) + 1.5f * sinf(realT * 11); for (int i = 0; i < nh; i++) if (fabsf(hx[i] - x) < s * 1.3f && fabsf(hy[i] - y) < s * 1.3f) return; if (nh < 24) { hx[nh] = x; hy[nh++] = y; } weakBracket(x, y, s, col); if (say) { uiRect(x - 23, y - s - 17, 46, 14, 0x000000a0); uiTextC(x, y - s - 16, "SHOOT", col); } };
+    for (auto& e : EN) { const int n = weakSpots(e, w), l = lessonOf(e); for (int i = 0; i < n; i++) mark(w[i], (i == 0 && l >= 0 && (g_lesRun >> l & 1)) || (e.type == F_TOWER && e.cur == 0 && (g_lesRun >> LS_GUNSLED & 1))); }
+    for (auto& p : PROPS) if (weakSpot(p, w)) mark(w[0], (g_lesRun >> LS_SNOWMAN & 1) != 0);
+}
+// is there one in front of you that you haven't been told about?
+static void lessonStep(const WorldPC& pc, float dt) {
+    g_lesGap = tmax(0.0f, g_lesGap - dt); if (g_lesUp >= 0) { g_lesT += dt; if (g_lesT > LESSONLEN) { g_lesUp = -1; g_lesGap = 1; } if (g_lesT < 5) return; } if (g_lesGap > 0 || P.crashT > 0 || g_bannerT < 1.6f) return;
+    for (auto& e : EN) { const int l = lessonOf(e); if (!e.alive || l < 0 || (g_lessons >> l & 1) || (!g_atWar && !isBoss(e.type))) continue; const vec3 at = e.type == F_FISHER ? mix(e.pos, P.pos, 0.5f) + V(0, 1, 0) : e.pos + V(0, 1.2f, 0); float x, y;
+        if (len(e.pos - P.pos) > (isBoss(e.type) || e.type == F_LIFTER ? 130 : e.type == F_MOLE ? 45 : 95) || !projectUI(pc, at, x, y) || x < 40 || x > UIW - 40 || y < 0 || y > UIH) continue; lessonStart(l); return; }
+}
+static void drawLesson(float realT) {
+    if (g_lesUp < 0) return; const Lesson& l = LESSONS[g_lesUp]; const float a = clampf(tmin(g_lesT * 8, (LESSONLEN - g_lesT) * 2), 0, 1), W = 346, H = 78, x = 144, y = 276 + (1 - clampf(g_lesT * 8, 0, 1)) * 12; g_uiAlpha = a;   // down over the gun, between your health and your speed: everything you'd want to shoot is above it
+    uiRect(x, y, W, H, 0x0a0e18e0); uiRect(x, y, W, 2, 0xff30a0ff); uiRect(x, y + H - 2, W * (1 - g_lesT / LESSONLEN), 2, 0xff30a0ff); const bool mark = g_lesUp != LS_CHAMP && textW(l.name, 2) + 44 <= W; if (mark) { const float s = 8 + 1.2f * sinf(realT * 11); weakBracket(x + 21, y + 20, s, fmodf(realT, 0.22f) < 0.07f ? 0xffffffff : 0xff30a0ff); uiDisc(x + 21, y + 20, 3, 0xff30a0ff, 12); }
+    uiText(x + (mark ? 38 : 10), y + 8, l.name, 0xff70c0ff, 2); if (wrapText(x + 10, y + 35, W - 18, l.how, 0xffffffff, 13) > y + H - 2) LOG("lesson: too long for its card: %s, bad", l.name); g_uiAlpha = 1;
+}
 static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
     // speed lines: streaks racing out from the centre once you're really moving (and on every boost)
     {
@@ -421,6 +446,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
             drawArrow(cx + cosf(ang) * 150, cy + sinf(ang) * 120, ang, isBoss(e.type) ? 11 : 7, colA(tell ? (e.mode >= 1 ? V(1, 0.15f, 0.1f) : V(1, 0.8f, 0.2f)) : mc, pulse));
         }
     }
+    drawWeak(pc, cam, realT);
     for (auto& b : BALLS) {   // incoming
         vec3 rel = b.p - cam.eye; float d = len(rel); vec3 rv = b.v - P.vel; if (dot(rv, rel) > 0 || d > 45) continue; float tt = d / tmax(1.0f, len(rv)); if (tt > 1.3f) continue;
         float x, y; if (projectUI(pc, b.p, x, y) && x > 0 && x < UIW && y > 0 && y < UIH) { uiRing(x, y, 7, 9, 0xffffffb0, 12); continue; }
@@ -450,7 +476,7 @@ static void drawHUD(const WorldPC& pc, const Cam& cam, float realT) {
         float k = clampf(P.jumpCharge / tmax(0.01f, T_JUMPCHARGE), 0, 1), pw = T_JUMPTAP + (1 - T_JUMPTAP) * k, W = 70, H = 6, x = cx - W / 2, y = cy + 34;
         uiRect(x - 1, y - 1, W + 2, H + 2, 0x000000a0); uiRect(x, y, W * pw, H, k >= 1 ? colA(mix(C_GOLD, V(1, 1, 1), 0.5f + 0.5f * sinf(realT * 24)), 1) : colA(mix(V(0.4f, 0.85f, 1), C_GOLD, k), 0.95f));
         uiRect(x + W * T_JUMPTAP, y - 2, 1, H + 4, 0xffffffc0);
-        uiText(cx - 14, y + 9, k >= 1 ? "MAX" : "JUMP", k >= 1 ? 0xffd040ff : 0xd0e8ffd0);
+        uiTextC(cx, y + 9, k >= 1 ? "LET GO" : "HOLD", k >= 1 ? 0xffd040ff : 0xd0e8ffd0);   // (it's the letting go that jumps)
     }
     if (g_hitmark > 0) { float k = g_hitmark / 0.25f, s = 6 + (g_headmark > 0 ? 4 : 0); u32 c = g_headmark > 0 ? colA(C_GOLD, k) : colA(V(1, 0.2f, 0.15f), k);
         for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) { for (int i = 0; i < 4; i++) uiRect(cx + sx * (s + i * 1.5f), cy + sy * (s + i * 1.5f), 2, 2, c); } }
@@ -667,7 +693,7 @@ static void menuReport() {
     g_state = ST_OVER; g_selOver = 0; hit(VK_RETURN); want(g_act == ACT_START, "again"); type("D"); hit(VK_RETURN); want(g_screen == SC_GEAR, "gear after a run"); hit(VK_ESCAPE); want(g_screen == SC_MAIN && g_act == ACT_NONE, "and back"); hit(VK_ESCAPE); want(g_act == ACT_TITLE, "to the title");
     {   // the hints of a first run: each comes up when it should and goes once you've done it
         startRun(false); g_state = ST_PLAY; g_hintDone = 0; g_hintGap = 0; for (int i = 0; i < HT_N; i++) { g_hintT[i] = 0; g_hintDid[i] = false; } g_playT = 2; P.ground = true;
-        auto run = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) hintStep(1 / 60.0f); }; run(0.5f); want(g_hintUp == HT_TURN, "turn first"); g_down['A'] = true; run(0.1f); g_down['A'] = false; run(2.5f); want(g_hintUp == HT_JUMP, "then jump"); g_keys.push_back(VK_SPACE); run(1.2f); g_keys.clear(); P.ground = false; P.airT = 1; run(0.1f); want(g_hintUp == HT_AIR, "in the air, flips"); P.flipWant = 1; run(1.2f); P.flipWant = 0; P.ground = true; P.airT = 0; run(2); want(g_hintUp == HT_SHOOT, "then shooting"); g_atWar = true; run(3); want(g_hintUp == HT_SCOPE, "in a fight, the scope"); run(14); S.kills = 2; run(0.1f); want(g_hintUp == HT_WEAPON, "then the big guns"); run(14); P.mag[P.weapon] = 0; run(0.1f); want(g_hintUp == HT_RELOAD, "empty: reload"); run(13); want(g_hintUp < 0 && (g_hintDone & HINTS_ALL) == HINTS_ALL, "and that's all of them");
+        auto run = [&](float s) { for (int i = 0; i < (int)(s * 60); i++) hintStep(1 / 60.0f); }; run(0.5f); want(g_hintUp == HT_TURN, "turn first"); g_down['A'] = true; run(0.1f); g_down['A'] = false; run(2.5f); want(g_hintUp == HT_JUMP, "then jump"); g_jumpAt = g_playT; P.jumpPow = T_JUMPTAP; run(3); want(g_hintUp == HT_JUMP, "a tap isn't it"); P.jumpPow = 1; run(1.2f); g_jumpAt = -9; P.ground = false; P.airT = 1; run(0.1f); want(g_hintUp == HT_AIR, "in the air, flips"); P.flipWant = 1; run(1.2f); P.flipWant = 0; P.ground = true; P.airT = 0; run(2); want(g_hintUp == HT_SHOOT, "then shooting"); g_atWar = true; run(3); want(g_hintUp == HT_SCOPE, "in a fight, the scope"); run(14); S.kills = 2; run(0.1f); want(g_hintUp == HT_WEAPON, "then the big guns"); run(14); P.mag[P.weapon] = 0; run(0.1f); want(g_hintUp == HT_RELOAD, "empty: reload"); run(13); want(g_hintUp < 0 && (g_hintDone & HINTS_ALL) == HINTS_ALL, "and that's all of them");
         g_atWar = false; g_hintDone = 0; }
     LOG("menu: %d things tried, bad %d", n, bad); g_uiLive = false; g_act = ACT_NONE; g_uv.clear(); g_down[VK_LBUTTON] = false; g_shots = sh; g_unlockAll = true; g_screen = SC_MAIN; const int G[GSLOTS] = { 0, 0, 0, 0, 1, 0 }; for (int i = 0; i < GSLOTS; i++) g_gear[i] = G[i];
 }
@@ -873,7 +899,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             WorldPC gp = camPC(vc, noFog, FOGK); gp.extra[0] = cam.eye.x; gp.extra[2] = cam.eye.z;   // (where it really is, for the shadows of the clouds)
             beginSeg(gp, true); const size_t g0 = g_wv.size(); drawGun(vc); if (caveIn(cam.eye.z)) for (size_t i = g0; i < g_wv.size(); i++) g_wv[i].lk |= K_CAVE << 4; endSeg(); }
         envEnd(cam);
-        if (g_state == ST_PLAY && !g_portrait && !fovOnly) { drawHUD(pc, cam, realT); if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || menuOnly)) { hintStep(rdt); drawHint(); goalIntro(); } }
+        if (g_state == ST_PLAY && !g_portrait && !fovOnly) { drawHUD(pc, cam, realT); if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || (foeOnly && !animOnly))) { lessonStep(pc, rdt); drawLesson(realT); } if (!g_perkOpen && !g_tuneOpen && !P.dead && (!g_shots || menuOnly)) { hintStep(rdt); drawHint(); goalIntro(); } }
         if (g_perkOpen && g_state == ST_PLAY) drawPerks(g_perkT);
         menuFrame(!g_shots && !tuneFrame && !g_tuneOpen && g_focus && stateT > 0.05f && g_state != ST_PLAY);   // (not in the frame it came up: the key that did that isn't for the menu)
         drawMenus(realT, stateT);
@@ -950,7 +976,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             if (foeOnly && !animOnly && g_state == ST_PLAY) {   // and at work
                 static int fi = -1; static float ft = 0; static bool out = false; ft += rdt; if (fi >= 0 && !out && ft > 0.4f) out = spawnFoe(FOEACTS[fi].t); if (!out) ft = tmin(ft, 0.5f);
                 g_atWar = true; g_warT = 0; P.zoom = 0; P.weapon = W_RIFLE; g_bannerT = g_zoneT = 9; if (fi >= 0) { vec3 F, R, U; playerBasis(F, R, U); const vec3 d = norm(foeLookAt(FOEACTS[fi].t) - makeCam(realT).eye); P.lookYaw = atan2f(dot(d, R), dot(d, F)); P.lookPitch = asinf(clampf(dot(d, U), -1, 1)); }
-                if (fi < 0 || ft > FOEACTS[fi].at + 0.4f) { if (fi >= 0) { char nm[64]; snprintf(nm, sizeof nm, "foe_%02d_%s", fi, foeOf(FOEACTS[fi].t).name); for (char* p = nm; *p; p++) if (*p == ' ' || *p == '\'') *p = '_'; poseShot(nm); LOG("  %d enemies, %d props, %d balls, %d verts, %.0f fps", (int)EN.size(), (int)PROPS.size(), (int)BALLS.size(), (int)g_wv.size(), fpsN / tmax(fpsAcc, 1e-3f)); } if (++fi >= NFOEACT) { LOG("shots done"); break; } ft = 0; out = false; foeActStart(fi); }
+                if (fi < 0 || ft > FOEACTS[fi].at + 0.4f) { if (fi >= 0) { char nm[64]; snprintf(nm, sizeof nm, "foe_%02d_%s", fi, foeOf(FOEACTS[fi].t).name); for (char* p = nm; *p; p++) if (*p == ' ' || *p == '\'') *p = '_'; poseShot(nm); for (auto& e : EN) if (e.type == FOEACTS[fi].t) { LOG("  lesson check: %s %.0f m off, alive %d, st %d, told %d, up %d, gap %.1f, crash %.1f", nm, len(e.pos - P.pos), (int)e.alive, e.st, lessonOf(e) < 0 ? -1 : (int)(g_lessons >> lessonOf(e) & 1), g_lesUp, g_lesGap, P.crashT); break; } LOG("  %d enemies, %d props, %d balls, %d verts, %.0f fps", (int)EN.size(), (int)PROPS.size(), (int)BALLS.size(), (int)g_wv.size(), fpsN / tmax(fpsAcc, 1e-3f)); } if (++fi >= NFOEACT) { LOG("shots done"); break; } ft = 0; out = false; foeActStart(fi); }
                 g_keys.clear(); continue;
             }
             if (animOnly && g_state == ST_PLAY) {

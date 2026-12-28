@@ -101,7 +101,7 @@ enum { E_SKIER, E_BOARD, E_LOBBER, E_RAMMER, E_BLOCKER, E_SNIPER, E_YETI, E_KING
 // a boss's ground pound: a ring of snow rolling out across the slope. Be in the air when it reaches you
 struct Wave { vec3 c; float r, maxR; bool hit, passed; };
 static std::vector<Wave> WAVES;
-static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false; static float g_jumpAt = -9, g_stompAt = -99;   // royal guards waiting to be called in (spawned after the enemy loop)
+static int g_guardQ = 0; static vec3 g_guardAt; static bool g_eliteTold = false; static float g_jumpAt = -9, g_stompAt = -99; static int g_taps = 0;   // royal guards waiting to be called in (spawned after the enemy loop)
 // what the mountain is up to right now, if anything (events.h)
 enum { EV_AVAL, EV_FIRE, EV_METEOR, EV_STORM, EV_QUAKE, EV_VOLC, EV_COUNT }; static const int EV_REG = EV_VOLC;   // (the volcano is a rare one: the rest take turns)
 struct Happening { int kind; float t, dur, z, z1, sp, cd, snd, hurtCd, end; bool caught, close, burned; int hops, last; };   // z: the front of an avalanche, or where a fire starts (z1: ends). end: seconds since it was over, fading out
@@ -696,6 +696,7 @@ static void updatePlayer(float dt, const Input& in) {
         else if (in.jumpHeld && (P.charging || canJump)) { if (!P.charging) { P.charging = true; P.jumpCharge = 0; } P.jumpCharge += dt; }
         else if (P.charging || (in.jump && !in.jumpHeld && canJump)) {   // let go (or a tap too quick to see held): jump, as big as the charge
             float k = clampf(P.jumpCharge / tmax(0.01f, T_JUMPCHARGE), 0, 1); P.jumpPow = T_JUMPTAP + (1 - T_JUMPTAP) * k; P.charging = false; go = true;
+            if (k > 0.8f) g_taps = -99; else if (++g_taps == 3 && !g_attract) popup("HOLD SPACE, THEN LET GO: MUCH HIGHER", C_CYAN, 1);   // (three little hops in a row, and never a real one: once a run)
         }
         if (!in.jumpHeld && !go) P.charging = false;
         if (go) { P.jumpBuf = T_JUMPBUF > 0 ? T_JUMPBUF : dt * 0.5f; g_jumpAt = g_playT; } else P.jumpBuf -= dt;
@@ -877,6 +878,7 @@ static void enemyThrow(Enemy& e, float side = 0, int kind = 0) {
 // the mountain did it, not you: skiing into a tree (2), under a falling one (6), or caught in one of its events (9). No ammo for those
 static inline bool envKill(int cause) { return cause == 2 || cause == 6 || cause == 9; }
 #include "rareai.h"   // what the machines and animals do, and what becomes of them
+#include "weak.h"     // where it pays to shoot them, and the card that says so
 #include "foeai.h"    // and the big cast
 static int g_cracks = 0;   // elite armour broken, ever (the rifle counts how many one shot cracked)
 static char g_rivEnd[48] = "";   // how the last rival went (for the log)
@@ -1561,7 +1563,7 @@ static void takePerk(int k) {
     g_au.ui(S_SPECIAL, 0.6f, 1.25f); LOG("perk %s (%d)", PERKS[k].name, g_perk[k]);
 }
 static void resetRun(bool attract) {
-    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals(); resetFoes();
+    GM = attract ? Mods() : modsWorn(); g_runBosses = 0; g_windLeft = GM.second ? 1 : 0; memset(g_perk, 0, sizeof g_perk); g_perkPending = false; syncWeapons(); g_bullet = 0; g_bannerT = 9; g_sawChain = 0; resetEvents(); resetLava(); resetHazards(); resetRivals(); resetFoes(); resetLessons(); g_taps = 0; g_jumpAt = -9;
     g_atWar = false; g_warT = 999; g_war = 0; g_nextBossT = T_BOSSMIN * 60; g_bossN = 0; g_bossFree = 999; g_seenKinds = 0; g_zone = -1; memset(g_rep, 0, sizeof g_rep); g_repAt = 0; g_attract = attract; g_runTuned = !attract && tunesChanged(); g_newBest = false; goalsBegin(!attract && !g_runTuned);
     if (g_daily && !attract) dailyRoll();
     g_seed = attract ? 7 : g_daily ? (hash2(g_dailyDate, 31, 0x5eedu) | 1u) : (u32)(GetTickCount() * 2654435761u) | 1u;

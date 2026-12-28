@@ -17,7 +17,8 @@ A D          carve left / right
 W            a bit faster, 15% at the most (the rest of your speed comes from the slope and the scoring boosts;
              you skate along on your own if you nearly stop)
 S            brake / snowplough. In the air: a bit slower, 15% at the most
-space        jump: tap for a hop, hold and let go for a full jump (charges in 0.3 s)
+space        jump: HOLD it, then LET GO (full after 0.3 s, the bar under the crosshair says when). Letting go is
+             what jumps; a quick tap is only a small hop
 in the air:  wheel up front flip, wheel down back flip: six notches is one flip, and if you stop close to
              upright you straighten up by yourself (the wheel only changes guns on the snow; 1-5 and Q always do)
              A D drift left / right to pick where you land (they never turn you), W S a bit further / shorter,
@@ -277,6 +278,10 @@ The rest of the cast:
 THE BIG CAST
 On top of all of those, a new lot turns up every quarter of a minute or so, and nobody comes twice until everybody who can has been.
 The first time you ever meet one, a line says what to do about it. EVENTS tab: how often.
+WEAK SPOTS   anything with a special place to shoot (legs, wings, eyes, a cable, whoever is driving) has it marked in
+             hot pink: a pulsing light on the spot and brackets round it on the screen. No marker, no weak spot just
+             then. The first time you meet each one it goes slow for a moment and a card says how it works, and a
+             bullet that does nothing says why (NO DAMAGE: SHOOT THE LEGS). Which ones you've had is in the save.
   ON SKIS
     SKI PATROL           puts whoever you shot last back on their skis. Shoot them before the revive.
     TANDEM PAIR          two on one long pair of skis. Drop one and the other panics.
@@ -434,6 +439,7 @@ world.h   the height function, run, kickers, trees/rocks/snowmen/cabins/lift pla
 game.h    skiing and tricks, enemies, snowballs, the rifle, gore, scoring, the perks bosses drop
 progress.h  the ski pass: xp, levels, what opens when, goals, medals;  menu.h  every screen that isn't the run
 rare.h / rareai.h / models_rare.h the snowmobile, helicopter, piste basher, leopard and wolves: shape, brains, looks
+weak.h       the weak spots: where they are, and the cards that explain them
 foes.h / foerig.h / foeai.h / foeboss.h / foespawn.h  the big cast: who they are, shapes, brains, bosses, who comes when
 models_foe.h / models_foe2.h  what they look like;  foetest.h  their self-test
 events.h / drawevents.h  avalanche, wildfire, meteors, whiteout, earthquake, wrecks

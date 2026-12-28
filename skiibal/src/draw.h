@@ -417,6 +417,15 @@ static void drawDecal(const Decal& d) {
 #include "drawlava.h"      // pits and streams of it
 #include "drawhaz.h"       // bridges, holes in the ice, the railway
 
+// a weak spot (weak.h). It sits on your side of whatever it marks, so the body it's on never hides it, and it never gets thinner than you can see
+static void weakGlow(const Weak& w, const Cam& cam, float time, bool light) {
+    const vec3 to = cam.eye - w.p; const float d = len(to); if (d < 1.0f) return; const float zf = tanf(cam.fov * PI / 360), px = d * zf, beat = 0.5f + 0.5f * sinf(time * 11), r = tmax(w.r * 1.15f, px * 0.030f) * (1 + 0.10f * beat), th = tmax(r * 0.17f, px * 0.0065f); const vec3 c = w.p + to * (tmin(w.r + 0.15f, d * 0.4f) / d);
+    Shine sh(1); const vec3 hotc = mix(V(3.0f, 0.25f, 1.55f), V(3.0f, 2.1f, 2.7f), beat * beat * 0.8f), rim = V(3.0f, 0.18f, 1.35f); auto at = [&](float a, float q) { return c + (cam.r * cosf(a) + cam.u * sinf(a)) * q; };
+    for (int k = 0; k < 4; k++) { const float a0 = time * 1.7f + k * PI / 2 + 0.17f; for (int j = 0; j < 5; j++) { const float a = a0 + j * 0.246f, b = a + 0.246f; flatTri(at(a, r), at(a, r + th), at(b, r + th), rim); flatTri(at(a, r), at(b, r + th), at(b, r), rim); }
+        const float m = time * -1.1f + k * PI / 2, in = r * (1.22f + 0.22f * beat), out = in + r * 0.55f + th; flatTri(at(m, in), at(m - 0.16f, out), at(m + 0.16f, out), hotc); }   // four arcs one way round, four barbs the other
+    if (w.core) { const float q = tmin(w.r * 0.42f, r * 0.42f) * (0.85f + 0.3f * beat); disc(c, tmax(q, px * 0.010f), hotc, cam.r, cam.u); sphere(w.p, w.r * 0.50f, rim, 8); }
+    if (light && d < 130) addLight(c, 6 + 6 * w.r, V(1.9f, 0.22f, 0.95f) * ((0.8f + 0.7f * beat) * T_LAMPX));
+}
 // ---------------------------------------------------------------- the whole world
 static vec3 g_flakes[2000]; static bool g_flakesInit = false;
 static void drawWorld(const Cam& cam, float time, float dt) {
@@ -489,6 +498,8 @@ static void drawWorld(const Cam& cam, float time, float dt) {
     shadowBlob(P.pos.x, P.pos.z, 0.6f, clampf(0.7f - (P.pos.y - meshH(P.pos.x, P.pos.z)) * 0.06f, 0.15f, 0.7f));
     drawPlayerBody();
     for (auto& p : PROPS) { float d; if (visible(p.p.x, p.p.z, p.kind == PR_WALL || p.kind == PR_GATE ? 11.0f : 4.0f, d)) drawProp(p, time); }
+    if (g_state != ST_TITLE) {   // the spots worth shooting: a hot pink ring round each, barbs stabbing in at it, and a light that throws pink on everything near by
+        Weak w[MAXWEAK]; for (auto& e : EN) if (len(e.pos - eye) < 240) { const int n = weakSpots(e, w); for (int i = 0; i < n; i++) weakGlow(w[i], cam, time + i * 0.13f, i == 0 || w[i].core); } for (auto& p : PROPS) if (weakSpot(p, w)) weakGlow(w[0], cam, time, true); }
     for (size_t i = 0; i < BALLS.size(); i++) drawBall(BALLS[i], (int)i, time);
     for (auto& r : ROCKETS) if (const vec3 rp = r.p + r.off * expf(-r.age * 7); len(rp - eye) > 2) { vec3 d = norm(r.v); beam(rp - d * 0.55f, rp, 0.055f, V(0.3f, 0.34f, 0.2f)); beam(rp, rp + d * 0.22f, 0.04f, V(0.25f, 0.25f, 0.27f)); const vec3 tl = rp - d * 0.56f; const float fl = 1 + 0.25f * sinf(time * 90), gw = tmin(1.0f, len(rp - eye) / 7);   // the motor: a hot root, a ragged tongue behind it, small till it's clear of your face
         disc(tl - d * 0.03f, 0.085f * fl * gw, V(1.9f, 1.6f, 0.9f), cam.r, cam.u); for (int i = 0; i < 5; i++) { const float an = i * 1.2566f + time * 31; const vec3 o = (cam.r * cosf(an) + cam.u * sinf(an)) * (0.20f * gw), sd = norm(cross(d, tl - eye) + cam.r * 1e-4f) * (0.055f * gw); flatTri(tl - sd, tl + sd, tl - d * (0.55f * fl) + o, i & 1 ? V(1.8f, 1.2f, 0.4f) : V(1.7f, 0.65f, 0.15f)); } }
