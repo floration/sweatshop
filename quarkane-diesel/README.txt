@@ -17,7 +17,7 @@ f11                  fullscreen
 
 GAME
 Up to 16 players, bots fill in. Pick the mode and the map in PLAY.
-10 classes, 50 guns, 10 melee weapons, 10 abilities, 12 class abilities.
+11 classes, 55 guns, 10 melee weapons, 10 abilities, 13 class abilities.
 Pick a class in LOADOUT, then 3 of its 5 guns, 1 of its 5 melee weapons and 1 of its 5 abilities. The class ability is fixed.
 No two classes share a gun. Every class remembers what you picked. Changes start on your next life. Gladiator gives everyone random things.
 Damage you take stays on the health bar as an orange chunk and adds up while you keep getting hit. After 0.9 seconds without a hit it drains.
@@ -62,7 +62,12 @@ RAIL       goes through everybody           BLASTER    nine pellets that bounce 
 COFFIN     goes through everybody and roots them
 DEAGLE     rolls a die, eight damage times whatever comes up
 CARDS      five in a fan
-Flamer, mine, coffin and cards are new. The rest are unused guns from Cocaine Diesel with new behavior.
+WAND       a random spell every shot: poison, fire, roots, slow, or 30% more damage taken
+HAT        two rabbits that hop after people
+DOVES      three birds that chase whoever is close
+BOX-SAW    takes half of whatever health they have left
+RINGS      links people for 6 seconds, half the damage to one also hits the others
+Flamer, mine, coffin, cards and the magician's five are new. The rest are unused guns from Cocaine Diesel with new behavior.
 
 ABILITIES (e)
 AXE        two to throw                     MARTYR     you explode after two and a half seconds
@@ -84,6 +89,7 @@ VAMPIRE    pounce. A third of the damage you do heals you
 CHRONO     drops a beacon. Press again within 7 seconds to go back to it with your old health
 BERSERK    faster and up to 40% stronger when hurt. Hold to ram people
 BOOMER     blasts you into the air. Explodes when killed
+ILLUSION   you vanish for a second and a fake you runs on, which blinds whoever hits it. Shooting reveals you
 
 CLASSES
 BRUISER    berserk    melee hits 30% harder
@@ -106,6 +112,8 @@ REAPER     vampire    every kill adds 10 max health, up to 50
            rifle, blaster, haunt, rail, coffin
 GAMBLER    random     a different class ability every life, hits 15% harder
            deagle, jackpot, cards, swapper, splitter
+MAGICIAN   illusion   one hit in seven turns into feathers
+           wand, doves, box-saw, hat, rings
 
 Every class has its own body:
 BRUISER    huge boxer, mohawk, title belt, wrapped fists
@@ -118,6 +126,7 @@ RUNNER     racing helmet, singlet, inline skates
 TRAPPER    fur vest, ushanka, rope, bear trap
 REAPER     skeleton in a robe
 GAMBLER    top hat, tailcoat, monocle
+MAGICIAN   tailcoat, cape, curled mustache, top hat with a rabbit in it
 Skin and trim take the team color. Masks and the crown fit all of them, corpses keep the body.
 In Gladiator the class ability decides the body. HOOLIGAN, MIDGET and JETPACK keep the originals.
 
