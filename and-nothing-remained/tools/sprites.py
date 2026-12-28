@@ -39,6 +39,8 @@ def body(P):                                      # one mesh out of all the part
             for s in (-1, 1):
                 l = lens(s); t = np.array([x for k in range(16) for x in ((k, (k + 1) % 16, 16 + (k + 1) % 16), (k, 16 + (k + 1) % 16, 16 + k), (16 + k, 16 + (k + 1) % 16, 32))]); V.append(l @ R + M[3]); n = np.zeros_like(l); n[:, 2] = -1; N.append(n @ R); C.append(np.full((len(t) * 3, 3), .12)); H.append(np.full(len(t), .9)); Q.append(l); T.append(t + at); E.append(np.full(len(t), 1 if P['eyes'] else 0)); at += len(l)
     return [np.concatenate(x) for x in (V, N, C, H, Q, T, E)]
+MASKED = 'masked' in ARGS                         # the other enemy instead: his own body, poses and picture size (tools/masked.py)
+if MASKED: exec(compile(open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(), 'masked.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_masked'); os.makedirs(SPR, exist_ok=True)
 for p in POSE: w = body(p)[0]; lo, hi = w.min(0), w.max(0); c = (lo + hi) / 2; p['mid'] = c; p['r'] = np.linalg.norm(w - c, axis=1).max()
 GROUP = {}
 for p in POSE: g = 'low' if p['anim'] in ('drop', 'shoot_prone') or p['anim'].startswith('die') else 'up'; p['group'] = g; GROUP[g] = max(GROUP.get(g, 0), p['r'])
@@ -83,7 +85,13 @@ def over(q): return q[..., :3] * q[..., 3:] + BG * (1 - q[..., 3:])
 fname = lambda i, v: os.path.join(SPR, f"{POSE[i]['gun']}_{POSE[i]['anim']}{POSE[i]['idx']}_{v:02d}.npy")
 print('POSES', len(POSE), 'VIEWS', len(views()), 'COVER', GROUP, flush=True)
 
-if 'test' in ARGS:
+if 'test' in ARGS and MASKED:                     # every pose from a few sides, then his face and his hands close up
+    cam, mats = studio(); t0 = time.time(); rows = []; mid = [0, .85, 0]
+    for P in POSE: dress(P, mats); rows.append([over(shoot(cam, P, e, z, 2.7, mid)[::3, ::3]) for e, z in ((0, 0), (0, 45), (0, 90), (0, 180), (0, 270), (25, 330), (50, 20))])
+    print('SECONDS EACH', (time.time() - t0) / len(POSE) / 7, flush=True); half = (len(rows) + 1) // 2; save('test_masked0', grid(rows[:half])); save('test_masked1', grid(rows[half:])); r = []
+    for k, m, w in ((0, (0, 1.60, -.1), .62), (4, (.36, 1.62, .15), .7), (5, (.05, 1.36, -.5), .7), (6, (.33, 1.62, 0), .8), (7, (.05, 1.28, -.56), .7)): dress(POSE[k], mats); r.append([over(shoot(cam, POSE[k], e, z, w, m)[::2, ::2]) for e, z in ((0, 0), (5, 30), (5, 90), (10, 300), (45, 20))])
+    save('test_masked_close', grid(r))
+elif 'test' in ARGS:
     cam, mats = studio(); rows = []; pick = [('idle', 1), ('run', 2), ('duck', 1), ('drop', 1), ('shoot_stand', 0), ('shoot_crouch', 0), ('shoot_prone', 0), ('die_stand', 2), ('die_stand', 5), ('die_prone', 2)]; t0 = time.time(); k = 0
     for g in ('mp5', 'rifle'):
         for part in (pick[:5], pick[5:]):
@@ -121,19 +129,23 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         if len(I) <= 1: return list(I)
         P = pal[I]; u = np.linalg.svd(P - P.mean(0), full_matrices=False)[2][0]; u = u * (1 if u.sum() >= 0 else -1); I = np.array(I)[np.argsort(P @ u)]; m = len(I) - k // 2; return order(I[:m], k // 2) + order(I[m:], k // 2)
     pal = pal[order(range(255), 256)]; p8 = np.round(np.vstack([[0, 0, 0], pal]) * 255).astype(np.uint8)
-    with open(os.path.join(OBJ, 'pack.raw'), 'wb') as f: f.write(np.array([len(POSE), nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
+    with open(os.path.join(OBJ, 'pack_masked.raw' if MASKED else 'pack.raw'), 'wb') as f: f.write(np.array([len(POSE), nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
     anims = []
     for i, p in enumerate(POSE):
         if p['idx'] == 0 and p['gun'] == POSE[0]['gun']: anims.append([p['anim'], i, 0])
         if p['gun'] == POSE[0]['gun']: anims[-1][2] += 1
     v3 = lambda a: '{%.4ff,%.4ff,%.4ff}' % tuple(a)
-    with open(os.path.join(ROOT, 'src', 'soldier.inc'), 'w', newline='\n') as f:
+    INC = os.path.join(ROOT, 'src', 'masked.inc' if MASKED else 'soldier.inc')
+    with open(INC, 'w', newline='\n') as f:
         f.write(f'// made by tools/sprites.py (pack), do not edit. The pictures are in assets/soldier.bin: pose by pose, {nv} views each ({AROUND} around at each of {len(ELEV)} heights), {NS}x{NS}\n')
         f.write('enum { ' + ', '.join(f'AN_{a.upper()}' for a, _, _ in anims) + ', AN_COUNT };\nstatic const int SOL_ANIM[AN_COUNT][2] = { ' + ', '.join('{%d,%d}' % (b, c) for _, b, c in anims) + ' };   // first pose, how many\n')
         f.write(f'static const int SOL_KIND = {len(POSE) // 2}, SOL_POSES = {len(POSE)}, SOL_VIEWS = {nv}, SOL_AROUND = {AROUND}, SOL_PX = {NS};   // SOL_KIND: add this for the one with the rifle\nstatic const float SOL_ELEV[] = {{ ' + ','.join(f'{e}.0f' for e in ELEV) + ' };\n')
         f.write('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };   // meters the picture covers, its middle, the gun\'s muzzle, his eyes: all from his feet, facing -z\nstatic const SolPose SOL_POSE[SOL_POSES] = {\n' + ',\n'.join('{%.4ff,%s,%s,%s,%s,%d}' % (p['cover'], v3(p['mid']), v3(p['muzzle']), v3(p['eye']), v3(p['fwd']), p['eyes']) for p in POSE) + ' };\n')
         f.write('static const unsigned char SOL_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
     sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., BG).reshape(len(POSE), nv, NS, NS, 3).astype(np.float32); half = len(POSE) // 2
+    if MASKED:                                    # the same table under his own names
+        t = open(INC).read().replace('SOL_', 'MSK_').replace('AN_', 'MA_').replace('soldier.bin', 'masked.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t.replace('[MA_COUNT][2]', '[MA_COUNT][2]'))
+        save('sheet_masked', grid([[sheet[k, v] for v in (0, 2, 4, 8, 12, 17, 34)] for k in range(len(POSE))])); print('PACKED', N, flush=True); sys.exit(0)
     save('sheet_around', grid([[sheet[k, e * AROUND + j] for j in range(0, AROUND, 2)] for k in (0, anims[1][1] + 1, half + anims[2][1] + 1, half + anims[4][1] + 0) for e in (0, 1)]))
     for g in (0, 1): save(f'sheet_poses{g}', grid([[sheet[k, v] if k < (g + 1) * half else sheet[0, 0] * 0 for k in range(r, r + 12)] for r in range(g * half, (g + 1) * half, 12) for v in (2, 20)]))
     print('PACKED', N, flush=True)

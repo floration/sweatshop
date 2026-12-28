@@ -15,7 +15,8 @@ void main() {
     float wid = max(0.014, d*v.fog.z*0.75);
     if (k == 0) p.xz -= side*wid; else if (k == 1) p.xz += side*wid; else {
         float gust = sin(v.cam.w*1.6 + w.x*0.35 + w.y*0.22)*0.5 + sin(v.cam.w*2.7 + w.y*0.6)*0.25;
-        p.y += tall; p.xz += (vec2(r1, r0)-0.5)*tall*1.1 + vec2(0.35,0.2)*gust*tall; }
+        float wk = floor(v.air.w/8.0)/20.0, wy = v.air.w - floor(v.air.w/8.0)*8.0;   // the zone's wind: how hard, and toward where
+        p.y += tall; p.xz += (vec2(r1, r0)-0.5)*tall*1.1 + vec2(sin(wy), -cos(wy))*tall*(0.40*gust*min(wk, 2.0) + 0.26*wk); }
     float s = (k == 2) ? 1.25 : 0.55; col = mix(vec3(0.135,0.140,0.098), vec3(0.205,0.195,0.150), r2) * s * (0.75 + 0.4*r1);
     rel = shear(p - v.cam.xyz); gl_Position = tall < 0.02 ? vec4(2,2,2,1) : proj(rel);
 }

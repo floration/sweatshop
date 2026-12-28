@@ -20,7 +20,8 @@ struct FrameDesc {
     bool scope; float scopeX, scopeY; int palette; float snow;
     float tv[4] = { 0, 0, 0, 0 };   // the TV station between games (mosh > 1.5): picture (0 snow, 1 READY?, 2 FIGHT!), glitch 0..1, word lit, tape counter in seconds
     float men[8][4] = {};   // blackout: everyone who can throw a shadow, feet relative to the eye, w their height (0: nobody)
-    vec3 air = { .455f, .458f, .440f };   // the color of the fog
+    vec3 air = { .455f, .458f, .440f }; float wind = 0;   // the color of the fog. wind: how hard and which way it blows, packed (grass.vert takes it apart)
+    float hit = 0, sick = 0, tvs = 0;   // what being shot does to your eyes, being nearly dead, and the TV static that comes with it. All 0..1
     int uiK = 0;       // 0: the HUD's units are the small picture's pixels. Otherwise one unit is this many real pixels (the editor)
     float storm = 0;   // murk's sudden death, 0..1: a black, churning, flickering sky
     float death, flash, black, mosh, zap; int map; float sky;  // sky: lightning lighting up the fog
@@ -28,7 +29,7 @@ struct FrameDesc {
     float tilt, jitter, fogStart; bool noTerrain;   // tilt: the ski run's slope; jitter: PSX vertex snap in pixels; noTerrain: the potark cube has no ground
     std::vector<Inst> inst[3][M_COUNT];      // 0 world, 1 scope, 2 first-person hands
     std::vector<FxV> fx[2], bill[2], gun; std::vector<UiV> ui; std::vector<Light> lights[2];   // bill: the enemies, gun: yours, both out of the sprite buffer (bill.vert, bill.frag)
-    void clear() { memset(men, 0, sizeof men); for (int i = 0; i < 3; i++) for (int m = 0; m < M_COUNT; m++) inst[i][m].clear(); fx[0].clear(); fx[1].clear(); bill[0].clear(); bill[1].clear(); gun.clear(); ui.clear(); lights[0].clear(); lights[1].clear(); scope = false; uiK = 0; death = flash = black = snow = sky = mosh = zap = 0; tilt = jitter = fogStart = 0; noTerrain = false; }
+    void clear() { memset(men, 0, sizeof men); for (int i = 0; i < 3; i++) for (int m = 0; m < M_COUNT; m++) inst[i][m].clear(); fx[0].clear(); fx[1].clear(); bill[0].clear(); bill[1].clear(); gun.clear(); ui.clear(); lights[0].clear(); lights[1].clear(); scope = false; uiK = 0; death = flash = black = snow = sky = mosh = zap = hit = sick = tvs = wind = 0; tilt = jitter = fogStart = 0; noTerrain = false; }
 };
 
 static const float FOG_D = 27.0f, FOG_EYES = 1.28f, FOG_THERMAL = 218.0f;   // fog swallows a man at ~50 m, his eyes ~13 m later
@@ -225,7 +226,7 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &d.cam, 12); u.cam[3] = f.time; memcpy(u.right, &d.r, 12); u.right[3] = d.tx; memcpy(u.up, &d.u, 12); u.up[3] = d.ty; memcpy(u.fwd, &d.f, 12); u.fwd[3] = d.thermal ? 1.0f : 0.0f;
         u.fog[0] = d.thermal ? FOG_THERMAL * WORLD / 512 : g_fogD; u.fog[1] = FOG_EYES; u.env[0] = (float)f.map; u.env[1] = f.sky; u.env[2] = f.tilt; u.env[3] = d.thermal ? 0 : f.jitter; u.ex[0] = d.thermal ? 0 : f.fogStart; u.ex[1] = WORLD; u.ex[2] = (float)(which ? SR * 2 : W); u.ex[3] = (float)(which ? SR * 2 : H); u.fog[2] = d.ty / (H * 0.5f); u.fog[3] = GRASS_G * 0.25f - 1.0f;   // the scope's cold-air fade is murk's, scaled to the map, and no PSX snap in the glass
-        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(u.men, f.men, sizeof u.men); memcpy(u.air, &f.air, 12); memcpy(dst, &u, sizeof u);
+        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(u.men, f.men, sizeof u.men); memcpy(u.air, &f.air, 12); u.air[3] = f.wind; memcpy(dst, &u, sizeof u);
     }
 
     void scenePass(VkCommandBuffer c, const FrameDesc& f, int which, Img& col, Img& dep, int w, int h, u32& instAt, VkDeviceSize& dynAt) {
@@ -281,6 +282,7 @@ struct Renderer {
             else { float s = sqrtf(1 + M[2][2] - M[0][0] - M[1][1]) * 2; qw = (M[1][0] - M[0][1]) / s; qx = (M[0][2] + M[2][0]) / s; qy = (M[1][2] + M[2][1]) / s; qz = .25f * s; }
             vec3 d = delta(a.cam, b.cam); pcx[0] = qx; pcx[1] = qy; pcx[2] = qz; pcx[3] = qw; pcx[4] = dot(Bp[0], d); pcx[5] = dot(Bp[1], d); pcx[6] = dot(Bp[2], d); }
         if (f.mosh > 1.5f) memcpy(pcx, f.tv, sizeof f.tv);   // no datamosh now: the slot carries the TV station's state
+        if (f.mosh == 0) { pcx[0] = f.hit; pcx[1] = f.sick; pcx[2] = f.tvs; pcx[3] = 0; }   // nor then
         pcx[7] = f.zap;  // t.w: the air charging up before a lightning strike
         prevV = f.view[0]; havePrev = true;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &dsPost, 0, 0); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96, pc); vkCmdPushConstants(c, plPost, VK_SHADER_STAGE_FRAGMENT_BIT, 96, 32, pcx); vkCmdDraw(c, 3, 1, 0, 0);

@@ -6,7 +6,7 @@
 enum Item_ { I_9MM = W_N, I_MAG, I_RIFLE, I_GREN, I_ROCKET, I_SLUG, I_MEDKIT, I_BANDAGE, I_PAIN, I_ANTISEPTIC, I_SYRINGE, I_ANTIBIO,
     I_SCRAP, I_SHEET, I_BAR, I_PIPE, I_STRING, I_TAPE, I_RAG, I_NAILS, I_GEAR, I_SPRING, I_CAN, I_BOTTLE, I_LEATHER, I_POWDER, I_CIRCUIT, I_WIRE, I_BATTERY, I_MOTOR, I_LENS, I_RADIO, I_CAPACITOR,
     I_TSHIRT, I_SHIRT, I_JACKET, I_KEVLAR, I_PLATES, I_PANTS, I_SOCKS, I_BOOTS, I_SNEAKERS, I_GLOVES, I_BEANIE, I_GASMASK, I_HELMET, I_SKULL, I_SKULL2, I_DOGSKULL,
-    I_GOLDRING, I_SILVERRING, I_SKULLRING, I_CHAIN, I_DOGTAGS, I_WATCH, I_TEETH, I_SKULLCHAIN, I_TOOTH, I_N };
+    I_GOLDRING, I_SILVERRING, I_SKULLRING, I_CHAIN, I_DOGTAGS, I_WATCH, I_TEETH, I_SKULLCHAIN, I_TOOTH, I_HAILSUIT, I_N };
 static_assert(sizeof ICONS / sizeof *ICONS == I_N, "tools/icons.py and items.h don't agree on what there is");
 // where a thing is worn, and the places for it on you: a weapon place also takes the number of its key
 enum { WT_NONE, WT_HEAD, WT_NECK, WT_BODY, WT_SHIRT, WT_HANDS, WT_WRIST, WT_RING, WT_LEGS, WT_SOCKS, WT_FEET, WT_LONG, WT_SHORT };
@@ -22,7 +22,7 @@ static const ItemDef ITEM[I_N] = {
     { "circuit board", 3, 0, 0, 0 }, { "copper wire", 5, 0, 0, 0 }, { "batteries", 4, 0, 0, 0 }, { "motor", 2, 0, 0, 0 }, { "lens", 2, 0, 0, 0 }, { "radio", 1, 0, 0, 0 }, { "capacitors", 5, 0, 0, 0 },
     { "t-shirt", 1, WT_SHIRT, 1, 0 }, { "shirt", 1, WT_SHIRT, 2, 0 }, { "leather jacket", 1, WT_BODY, 8, 0 }, { "kevlar vest", 1, WT_BODY, 22, 0 }, { "scrap armor", 1, WT_BODY, 16, 0 }, { "pants", 1, WT_LEGS, 4, 0 }, { "socks", 1, WT_SOCKS, 1, 0 }, { "boots", 1, WT_FEET, 4, 0 }, { "sneakers", 1, WT_FEET, 2, 0 }, { "gloves", 1, WT_HANDS, 2, 0 }, { "beanie", 1, WT_HEAD, 1, 0 }, { "gas mask", 1, WT_HEAD, 5, 0 }, { "helmet", 1, WT_HEAD, 12, 0 },
     { "skull", 1, 0, 0, 0 }, { "cracked skull", 1, 0, 0, 0 }, { "dog skull", 1, 0, 0, 0 },
-    { "gold ring", 1, WT_RING, 0, 0 }, { "silver ring", 1, WT_RING, 0, 0 }, { "skull ring", 1, WT_RING, 0, 0 }, { "gold chain", 1, WT_NECK, 0, 0 }, { "dog tags", 1, WT_NECK, 0, 0 }, { "watch", 1, WT_WRIST, 0, 0 }, { "tooth necklace", 1, WT_NECK, 0, 0 }, { "skull necklace", 1, WT_NECK, 0, 0 }, { "gold tooth", 5, 0, 0, 0 } };
+    { "gold ring", 1, WT_RING, 0, 0 }, { "silver ring", 1, WT_RING, 0, 0 }, { "skull ring", 1, WT_RING, 0, 0 }, { "gold chain", 1, WT_NECK, 0, 0 }, { "dog tags", 1, WT_NECK, 0, 0 }, { "watch", 1, WT_WRIST, 0, 0 }, { "tooth necklace", 1, WT_NECK, 0, 0 }, { "skull necklace", 1, WT_NECK, 0, 0 }, { "gold tooth", 5, 0, 0, 0 }, { "hail suit", 1, WT_BODY, 10, 0 } };
 static const int AMMO[W_N] = { -1, I_9MM, I_MAG, I_9MM, I_RIFLE, I_GREN, I_ROCKET, I_SLUG, I_RIFLE };   // what goes into which gun
 
 struct Stack { int id = -1, n = 0, mag = 0; bool locked = false; bool gun() const { return id >= 0 && id < W_N; } int w() const { return ICONS[id].w; } int h() const { return ICONS[id].h; } };   // mag: rounds in the gun. locked: to a dead man's hand

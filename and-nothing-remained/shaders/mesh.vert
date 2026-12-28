@@ -10,7 +10,8 @@ void main() {
     vec3 d = vec3(k.r0.w, k.r1.w, k.r2.w) - v.cam.xyz; d.xz -= WORLD * floor(d.xz/WORLD + 0.5);  // nearest copy on the torus
     d = shear(d);
     rel = d + vec3(dot(k.r0.xyz,pos), dot(k.r1.xyz,pos), dot(k.r2.xyz,pos));
-    if (k.misc.w > 0.0) { float s = pos.y*pos.y*0.02*k.misc.w; rel.x += s*sin(v.cam.w*1.3 + d.x + v.cam.x); rel.z += s*sin(v.cam.w*1.7 + d.z + v.cam.z); }
+    if (k.misc.w > 0.0) { float s = pos.y*pos.y*0.02*k.misc.w; rel.x += s*sin(v.cam.w*1.3 + d.x + v.cam.x); rel.z += s*sin(v.cam.w*1.7 + d.z + v.cam.z);
+        float wk = floor(v.air.w/8.0)/20.0, wy = v.air.w - floor(v.air.w/8.0)*8.0; rel.xz += vec2(sin(wy), -cos(wy))*(s*wk*0.9); }   // leaning the way the wind blows
     n = vec3(dot(k.r0.xyz,nrm.xyz), dot(k.r1.xyz,nrm.xyz), dot(k.r2.xyz,nrm.xyz)); lp = pos - nrm.xyz*0.004;
     c = vec4(col.rgb*k.tint.rgb, col.a); misc = k.misc; fl = vec2(nrm.w, k.tint.a); gl_Position = proj(rel);
 }

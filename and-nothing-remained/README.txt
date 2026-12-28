@@ -14,8 +14,22 @@ under each leads to the next zone. The four zones make a ring.
 Every zone has three buildings, with an orange lamp over the door and guards outside. Going in loads the
 inside as a zone of its own: rooms, crates, pillars and more guards than outside. The best guarded room
 has a red lamp and a better weapon in it.
-Whatever you kill or take stays killed or taken. When you die you go back to the door you came in by,
-with everything you were carrying.
+Every door you go through is a checkpoint. When you die you're back at that door with what you had there:
+everything you found since is gone, and everybody and everything in that zone is back. Zones you left alive
+stay the way you left them.
+In the third zone it hails rocks. They hurt, unless you wear a hail suit. One lies in the best room of the
+small building there, and of the ones in the two zones next to it.
+
+ENEMIES
+-------
+Soldiers       with an smg or a rifle, all over the place.
+The masked man one of the guards of a large building, and one in the best room of medium and large ones.
+               He stands still for a moment and throws a grenade, then phases to the left or right and
+               closer. Shoot him while he stands: nothing hits him during a phase. Once he's close he
+               vanishes and is behind you, and his knife kills you if you're still there when it comes down.
+               Turn around and shoot, or run.
+Drones         come out of the sky.
+
 Doors use mindfuck-sp's transition, and the whole game stands still until it is over.
 
 CONTROLS
@@ -74,12 +88,12 @@ world    The zones as boxes, the tunnels as lines between them. Double click emp
          for its name and description. Zones also have a size (128, 256, 512 or 1024 m) and a theme.
          "different land" makes other hills.
 zone     The map of one zone. Pick something on the left and click the map to place it: buildings (size,
-         guards outside, enemies inside, weapon in the best room), enemies, weapons, medkits, the start.
+         guards outside, enemies inside, weapon in the best room), enemies, weapons, medkits, hail suits, the start.
          Everything can have a name and a description. The tunnel huts can be moved too.
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
-themes   Weather (clear, rain or snow up to 2000%), wind, thunder, hazards (barbed wire and lightning strikes
-         up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
+themes   Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
+         (barbed wire, lightning strikes and rock hail up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 
 save layout   writes world_layout.txt next to the exe and copies it: every zone, tunnel, theme and thing with
@@ -93,7 +107,8 @@ HOW THE PICTURES ARE MADE
 Enemies are billboards. tools\posedump.cpp poses multiplayer64's own soldier model with its own code,
 and tools\sprites.py renders every pose in Blender from 16 sides and 3 heights: idle, running, ducking,
 going prone, shooting while standing, crouching and prone, and dying from all three, once with the smg and
-once with the rifle. 70 poses, 3,360 pictures.
+once with the rifle. 70 poses, 3,360 pictures. The masked man is sculpted by tools\masked.py: 14 poses, 672
+pictures.
 The weapons in your hands are 2D sprites of multiplayer64's weapon models, baked by gg3d22d
 (tools\bake.js drives it, tools\vmpack.cpp packs the frames). The two sniper rifles are models of their own
 from tools\rifles.py. The inventory's pictures are rendered by tools\icons.py with chest-nut's tools.
@@ -103,10 +118,11 @@ BUILDING
 --------
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
+                    "masked render pack": only the masked man
   obj\guns.req      bake the weapons again (needs ..\gg3d22d and ..\multiplayer64)
   obj\rifles.req    make the two sniper rifles again (needs Blender), then bake the weapons
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
-                    editor worlds bag hazards thermo
+                    editor worlds bag hazards thermo masked checkpoint effects
 
 Font: Determination. The Vulkan headers in vkheaders\ are Khronos' own.

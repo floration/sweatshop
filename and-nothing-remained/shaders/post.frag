@@ -143,14 +143,32 @@ vec3 tvSet(vec2 f) {
     c = clamp(c, 0.0, 1.0); c *= 1.0 - 0.17*float(int(f.y) & 1); c *= 0.95 + 0.10*vec3(int(f.x)%3 == 0, int(f.x)%3 == 1, int(f.x)%3 == 2);   // scanlines and the phosphor stripes
     c *= 0.97 + 0.03*sin(u.y*5.0 - t*7.0); c *= 1.0 - 0.32*smoothstep(0.55, 1.45, length(cc)); return clamp(c*1.08, 0.0, 1.0)*tube;   // mains hum, darker corners
 }
+// ---- being shot, and being nearly dead. p.q: x hit, y how bad you feel, z TV static, all 0..1 (only while g.y is 0)
+float lumOf(vec3 c) { return dot(c, vec3(0.30, 0.59, 0.11)); }
+vec3 tap(vec2 q) { q = clamp(floor(q), vec2(0.0), p.b.xy - 1.0); return base(ivec2(q), q + 0.5); }
+vec3 hurt(vec2 f, out float gray) {
+    float hit = p.q.x, t = p.b.z, ft = floor(t*24.0)/24.0 + 0.003, sick = p.q.y*(0.80 + 0.20*pow(0.5 + 0.5*sin(t*6.6), 4.0)), amt = max(hit, sick*0.62);   // the sick one beats like a heart
+    vec2 u = f/p.b.xy - 0.5; float edge = smoothstep(0.26, 0.68, length(u*vec2(1.0, 1.12))*1.08); vec2 q = f;
+    q += vec2(sin(f.y*0.045 + t*6.1) + 0.6*sin(f.y*0.11 - t*4.3), cos(f.x*0.032 + t*5.3))*edge*amt*vec2(5.0, 4.0);                      // the rim of the picture swims
+    float band = floor(f.y/7.0), b2 = floor(f.y/23.0); if (h(vec2(band, 3.0), ft) < hit*0.20 + sick*0.010) q.x += (h(vec2(band, 9.0), ft) - 0.5)*(60.0*hit + 22.0*sick); if (h(vec2(b2, 5.0), ft) < hit*0.16) q.x += (h(vec2(b2, 11.0), ft) - 0.5)*34.0*hit;   // blocks of lines torn sideways
+    float wide = (hit*17.0 + sick*6.0)*(0.75 + 0.75*edge); vec2 dir = vec2(0.80, 0.0) + u*1.1; vec3 c = tap(q); float C = lumOf(c), A = 0.0, B_ = 0.0;
+    for (int i = 0; i < 6; i++) { float s = (float(i) + 0.6)/6.0; A += lumOf(tap(q - dir*wide*s)); B_ += lumOf(tap(q + dir*wide*s)); } A /= 6.0; B_ /= 6.0;
+    float g = 0.44*C + 0.28*(A + B_) + (A - B_)*1.25;                                                                                   // the aberration: a thick light fringe on one side of everything, a dark one on the other, no color in it
+    vec3 soft = c; float br = C; for (int i = 0; i < 12; i++) { float a = float(i)*2.399963, r = 1.6 + 1.05*float(i); vec3 k = tap(q + vec2(cos(a), sin(a))*r*(0.55 + 0.75*max(edge, hit*0.6))); soft += k; br = max(br, lumOf(k)*(1.0 - 0.045*float(i))); } soft /= 13.0;
+    float blur = clamp(edge*amt*1.5, 0.0, 1.0); g = mix(g, lumOf(soft) + (A - B_)*0.7, blur); c = mix(c, soft, blur);
+    float glow = smoothstep(0.42, 0.72, br); g += glow*hit*0.55 + glow*sick*0.10;                                                       // whatever is bright flares up
+    float ln = floor(f.y/2.0), x0 = h(vec2(ln, 17.0), ft)*1.3 - 0.3, on = step(h(vec2(ln, 21.0), ft), hit*0.055 + sick*0.0025)*step(x0, u.x + 0.5)*step(u.x + 0.5, x0 + 0.15 + 0.5*h(vec2(ln, 23.0), ft)); g += on*(h(vec2(ln, 25.0), ft) < 0.7 ? 0.38 : -0.30); c += on*0.25*hit;   // a streak here and there
+    gray = clamp(hit*1.7 + sick*0.78, 0.0, 1.0); c = mix(c, vec3(g), gray); c *= 1.0 - edge*clamp(amt*1.25, 0.0, 0.92);
+    if (p.q.z > 0.001) { float n = h(floor(f/vec2(2.0, 1.0)), t), l2 = h(vec2(ln, 31.0), t); c = mix(c, vec3(n*n*(0.75 + 0.4*l2)), p.q.z*(0.20 + 0.50*edge + 0.35*step(0.93, l2))); gray = max(gray, p.q.z); }
+    return c; }
 void main() {
     vec2 f = gl_FragCoord.xy; ivec2 px = ivec2(f);
     int dm = int(p.d.z + 0.5), gm = int(p.d.y + 0.5), lv = int(p.e.z + 0.5); float cell = max(1.0, floor(p.d.w + 0.5));
     if (dm > 0 && cell > 1.0) { vec2 cc = (floor(f/cell) + 0.5)*cell; cc = min(cc, p.b.xy - 1.0); px = ivec2(cc); }   // big cells: one colour per cell
-    vec3 c = base(px, vec2(px) + 0.5);
+    float gray = 0.0; vec3 c = p.g.y == 0.0 && p.q.x + p.q.y + p.q.z > 0.004 ? hurt(vec2(px) + 0.5, gray) : base(px, vec2(px) + 0.5);
     c = (c - 0.5)*p.e.x + 0.5 + p.e.y;   // contrast, brightness
     bool inScope = p.a.w > 0.5 && length(vec2(px) + 0.5 - p.a.xy) < p.a.z + 4.0;   // the thermal scope keeps its own colours: no palette pull, no gradient map over it
-    if (p.c.x > 0.001 && !inScope) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - smoothstep(0.55, 0.9, sat))); }
+    if (p.c.x > 0.001 && !inScope) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - gray)*(1.0 - smoothstep(0.55, 0.9, sat))); }
     bool quant = dm > 0 || lv >= 2; float L = float(lv >= 2 ? lv : 2) - 1.0;
     float t = dm > 0 ? thresh(dm, f, cell) : 0.5;
     if (gm > 0 && !inScope) {   // the gradient map: dither the brightness, then colour it, so only the ramp's colours show

@@ -3,6 +3,7 @@ rem Builds and-nothing-remained.exe with whatever C++ compiler this PC has. Visu
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 rem The sprites are only made again when asked (the finished ones are in assets\):
 rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
+rem                    with "masked" in front it's the masked man instead (tools\masked.py)
 rem   obj\guns.req     the guns in first person, out of ..\multiplayer64's guns and src\rifles.inc, baked by ..\gg3d22d
 rem   obj\rifles.req   the two sniper rifles' models (src\rifles.inc), with Blender
 rem   obj\icons.req    the inventory's pictures (assets\icons.bin, src\icons.inc), with Blender and ..\chest-nut's tools
@@ -60,8 +61,14 @@ if not exist obj\pack.raw goto packed
 start "" /wait /b /low obj\sprpack.exe obj\pack.raw assets\soldier.bin 9000000 || (echo BUILD FAILED: sprpack & exit /b 1)
 del /q obj\pack.raw
 :packed
+if not exist obj\pack_masked.raw goto packed2
+%CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
+start "" /wait /b /low obj\sprpack.exe obj\pack_masked.raw assets\masked.bin 3500000 || (echo BUILD FAILED: sprpack & exit /b 1)
+del /q obj\pack_masked.raw
+:packed2
 if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
 if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
+if not exist assets\masked.bin (echo BUILD FAILED: assets\masked.bin missing & exit /b 1)
 if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
 if not exist assets\icons.bin (echo BUILD FAILED: assets\icons.bin missing & exit /b 1)
 set "GLSLC="

@@ -38,8 +38,7 @@ struct Inventory {
 
     void frame(float) {
         You& me = G.me; const int k = tmax(1, (int)R.scExt.height / 540); F.uiK = k; u.v = &F.ui; W = floorf(R.scExt.width / (float)k); H = floorf(R.scExt.height / (float)k); u.W = (int)W; u.H = (int)H; mx = (float)g_cursor.x / k; my = (float)g_cursor.y / k; press = g_hit[VK_LBUTTON]; rpress = g_hit[VK_RBUTTON]; tips = 0; Stack& held = me.held;
-        bx = floorf(W - PW - 14); by = floorf((H - PH) * .5f); lx = tmax(4.0f, floorf(tmin(bx - LW - 10, W * .22f - LW * .5f + 40))); ly = floorf((H - LH) * .5f); const bool body = G.looting >= 0; u.rect(0, 0, W, H, C(0, 0, 0, .28f)); if (me.hurt > 0) u.rect(0, 0, W, H, C(.6f, .02f, .01f, me.hurt * .3f));
-        panel(bx, by, PW, PH); u.text(bx + PAD + 4, by + 9, "INVENTORY", BONE, 1);
+        bx = floorf(W - PW - 14); by = floorf((H - PH) * .5f); lx = tmax(4.0f, floorf(tmin(bx - LW - 10, W * .22f - LW * .5f + 40))); ly = floorf((H - LH) * .5f); const bool body = G.looting >= 0; u.rect(0, 0, W, H, C(0, 0, 0, .28f));        panel(bx, by, PW, PH); u.text(bx + PAD + 4, by + 9, "INVENTORY", BONE, 1);
         for (int i = 0; i < EQ_N; i++) {
             Box b = place(i); well(b.x, b.y, b.w, b.h); Stack& s = me.gear[i]; const bool over = in(b.x, b.y, b.w, b.h), comb = G.combining && held.id >= 0 && s.id >= 0; int how = !over ? 0 : held.id < 0 ? (s.id >= 0 ? 1 : 0) : comb ? (loads(s, held) ? 2 : 3) : fitsPlace(i, held) && !held.locked ? 1 : 3; lit(b.x, b.y, b.w, b.h, how); if (i == me.hand && s.id >= 0) u.frame(b.x, b.y, b.w, b.h, C(.50f, .44f, .30f, .8f));
             if (s.id < 0) { if (i < HANDS_N) u.text(b.x + 4, b.y + 4, EQ_NAME[i], C(.34f, .33f, .30f), 1, false); else u.textf(b.x + b.w * .5f, b.y + b.h * .5f - 4, C(.27f, .26f, .235f), 1, 1, "%s", EQ_NAME[i]); }
