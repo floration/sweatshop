@@ -123,6 +123,10 @@ BUILDING
                                      so it can be stopped and started again. Sculptures rebuilt in this clay: tools/redo.py
     blender -b -P tools/pack.py      packs all of it into assets/. The beings are JPEGs with a 1-bit outline, QUALITY sets the size
 
+  Concepts for the dating show screen (pictures only, nothing in the game yet):
+    blender -b -P tools/show.py -- [preview] [stage] [console] [machine] [control]     writes obj/show_<name>.png
+  The host, Chip Sterling, is a first sketch in tools/chip.py.
+
   tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
   tools/crowd.py, tools/crowd2.py and tools/aliens.py; everything they say is in tools/crowd_a.txt, crowd_b.txt, crowd_c.txt and crowd_d.txt, and
   blender -b -P tools/crowd_text.py turns that into src/crowd.h. New ones go at the end, saved games count on the order.
