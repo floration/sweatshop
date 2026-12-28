@@ -1,0 +1,5 @@
+megalobe.exe
+megalobe.sav
+obj/
+test_results/
+*.log

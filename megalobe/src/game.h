@@ -1,0 +1,268 @@
+// game.h - you, what you drive, the lifts, and the job: a courier in a city where the other end of an address can be five kilometers up.
+#pragma once
+#include "traffic.h"
+
+struct Input { float x = 0, z = 0, dyaw = 0, dpitch = 0; bool up = false, down = false, run = false, use = false, back = false, drop = false, callCar = false, callHeli = false, view = false, jump = false, lights = false; };
+enum Mode { FOOT, DRIVE, FLY };
+struct Veh { int mesh = M_SEDAN; u32 tint = 0xffffff; vec3 pos = { 0, 0, 0 }, vel = { 0, 0, 0 }; float yaw = 0, pitch = 0, roll = 0, spin = 0, turn = 0, steer = 0; int who = 0; vec3 lean = { 0, 0, 0 }; bool down = true; bool heli() const { return mesh == M_HELI; } };
+struct Job { Spot a, b; float pay = 0, par = 0; std::string what, from, to; };
+enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_FAIL, E_CALL, E_UI, E_N };
+
+struct Game {
+    City& C;
+    Traffic T;
+    Game(City& c) : C(c) {}
+    double t = 0;
+    float swayK = 1.5f; // how much the towers make of it
+    float tod = 9.2f, wind = .7f, dayLen = 1500; // hours; how hard it blows; seconds a day lasts
+    // you
+    Mode mode = FOOT; vec3 pos = { 0, 0, 0 }, vel = { 0, 0, 0 }; float yaw = 0, pitch = 0; bool ground = false, chute = false; int who = 0; vec3 lean = { 0, 0, 0 }; float stepT = 0, fallTop = 0; int inLift = -1;
+    std::vector<Veh> veh; int cur = -1; bool first = false; float camYaw = 0, camPitch = 0, camIdle = 0, hp = 1;
+    // work
+    std::vector<Job> offer; Job job; bool have = false, carry = false; float jobT = 0, fragile = 1; int money = 0, done = 0, up[4] = {}; float highest = 0; std::string msg; float msgT = 0; std::vector<int> ev; u32 r = 4711;
+    void say(const std::string& s, float secs = 4) { msg = s; msgT = secs; }
+
+    static const char* upName(int i) { static const char* const N[] = { "RUNNING SHOES", "CAR ENGINE", "ROTOR TURBINE", "EXPRESS LIFT PASS" }; return N[i]; }
+    int upCost(int i) const { return (i == 2 ? 400 : i == 3 ? 300 : 200) * (up[i] + 1) * (up[i] + 1); }
+    bool buy(int i) { if (up[i] >= 3 || money < upCost(i)) return false; money -= upCost(i); up[i]++; ev.push_back(E_CASH); return true; }
+
+    // ---- where things are, in words
+    static std::string nth(int n) { const char* e = n % 100 / 10 == 1 ? "TH" : n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH"; return std::to_string(n) + e; }
+    static std::string street(vec3 p) {
+        static const char* const AV[GX + 1] = { "WEST EDGE", "ALDER", "BIRCH", "CEDAR", "DOGWOOD", "ELM", "FIR", "GUM", "HICKORY", "IRONWOOD", "JUNIPER", "KAPOK", "LAUREL", "MAPLE", "NUTMEG", "OAK", "PECAN", "QUINCE", "REDBUD", "SPRUCE", "TUPELO", "UMBRA", "VINE", "WALNUT", "YEW", "EAST EDGE" };
+        const int i = tmax(0, tmin(GX, ifloor(p.x / CELL + .5f))), j = tmax(0, tmin(GZ, ifloor(p.z / CELL + .5f)));
+        return std::string(AV[i]) + " & " + nth(j + 1);
+    }
+    std::string spotName(const Spot& s) const {
+        if (!s.bld) return street(s.p);
+        const Bld& b = C.bld[s.bld]; std::string n = b.name.empty() ? "ROOF AT " + street(V(b.cx, 0, b.cz)) : b.name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32;
+        return n + ", FLOOR " + std::to_string(s.floor);
+    }
+    vec3 spotAt(const Spot& s) const { return s.p + C.off(s.bld, s.p.y); }
+
+    // ---- lifts: where the cabin is, and its walls
+    vec3 cab(int i) const { const Lift& l = C.lift[i]; return V(l.x, l.y, l.z) + C.off(l.bld, l.y); }
+    int atStop(const Lift& l) const { for (size_t k = 0; k < l.stop.size(); k++) if (fabsf(l.y - l.stop[k]) < .02f) return (int)k; return -1; }
+    bool cabSolid(vec3 p) const {
+        for (size_t i = 0; i < C.lift.size(); i++) {
+            const Lift& l = C.lift[i]; if (fabsf(p.x - l.x) > 24 || fabsf(p.z - l.z) > 24 || p.y < l.y - 1 || p.y > l.y + 6) continue;
+            const vec3 d = p - cab((int)i); if (fabsf(d.x) > 2.25f || fabsf(d.z) > 2 || d.y < -.25f || d.y > 4.25f) continue;
+            if (d.y < 0 || d.y > 3.75f) return true;
+            const int st = atStop(l); const float z = d.z * l.dir; // +2 is the outside
+            if (fabsf(d.x) > 2 || (z > 1.75f && st != 0) || (z < -1.75f && st <= 0)) return true;
+        }
+        return false;
+    }
+    bool solid(vec3 p, int* w = 0) const { return C.solidAt(p, w) || cabSolid(p); }
+    bool blocked(vec3 p, float R = .28f, float H = 1.75f) const { for (float y = .06f; y < H; y += .24f) for (int k = 0; k < 5; k++) if (solid(p + V(k == 4 ? 0 : k & 1 ? R : -R, y, k == 4 ? 0 : k & 2 ? R : -R))) return true; return false; }
+    bool footing(vec3 p, int* w, float R = .26f) const { for (int k = 0; k < 5; k++) if (solid(p + V(k == 4 ? 0 : k & 1 ? R : -R, -.04f, k == 4 ? 0 : k & 2 ? R : -R), w)) return true; return false; }
+
+    // ---- beginning
+    void begin() {
+        T.start(C, 2600); veh.clear(); cur = -1; mode = FOOT; have = carry = chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, wind * swayK);
+        const float z = (C.strad0 + 7) * CELL; pos = V(13 * CELL + 8.5f, .25f, z + 48); // a few blocks south of the one that stands over the road
+        yaw = -.35f; pitch = .32f; who = 0; lean = V(0, 0, 0);
+        if (blocked(pos)) unstick();
+        Veh a; a.mesh = M_SPORT; a.tint = 0xc8301c; a.pos = V(13 * CELL + 5, 0, z + 42); a.yaw = 0; veh.push_back(a);
+        for (auto& p : T.parked[C.strad0 + 7][13]) if (fabsf(p.pos.x - a.pos.x) < 2 && p.pos.z > z + 14 && p.pos.z < z + 52) p.mesh = -1;
+        for (int i = 12; i < 14; i++) for (int j = C.strad0 + 6; j < C.strad0 + 8; j++) { std::vector<Prop>& q = C.prop[j][i]; q.erase(std::remove_if(q.begin(), q.end(), [&](const Prop& p) { return (p.mesh == P_SHELTER || p.mesh == P_CART || p.mesh == P_PLANTER || (p.mesh >= P_TREE && p.mesh <= P_TREE_C)) && fabsf(p.x - pos.x) < 12 && p.z < z + 60 && p.z > z - 40; }), q.end()); } // a clear view to begin with
+        Veh h; h.mesh = M_HELI; h.tint = 0xe8b030; h.pos = V(12.5f * CELL + 34.5f, .25f, z + 48); h.yaw = 0; veh.push_back(h);
+        offers();
+    }
+    void unstick() { for (float d = 1; d < 60; d += 1) for (int k = 0; k < 12; k++) { vec3 p = pos + V(cosf(k * .5236f) * d, .3f, sinf(k * .5236f) * d); if (!blocked(p)) { pos = p; return; } } }
+    void offers() {
+        offer.clear();
+        static const char* const W[] = { "A LEGAL ENVELOPE", "NOODLES, STILL HOT", "A WEDDING CAKE", "ONE SHOE", "BLOOD SAMPLES", "A CAT IN A BOX", "ELEVATOR PARTS", "SPARE KEYS", "A TUBA", "TWELVE EGGS", "A HARD DRIVE", "WINDOW CLEANER", "A BIRTHDAY CARD", "FRESH BREAD", "A FERN", "BATTERIES" };
+        for (int n = 0; n < 400 && offer.size() < 3; n++) {
+            Job j; const int k = (int)offer.size();
+            auto any = [&] { return C.spot[(size_t)(rnd01(r) * (C.spot.size() - .01f))]; };
+            j.a = any(); j.b = any(); // one along the streets, one up a tower, one from wherever
+            const float da = len(flat(j.a.p - pos)), dd = len(flat(j.a.p - j.b.p));
+            if (n < 300 && (da > 700 || dd < 250 || dd > 2200)) continue;
+            if (j.a.bld == j.b.bld && j.a.bld) continue;
+            if (k == 0 && (j.a.kind || j.b.kind)) continue;
+            if (k == 1 && (j.a.kind || j.b.kind != 1)) { if (n < 330) continue; }
+            if (k == 2 && !j.b.kind) continue;
+            if (j.a.kind == 0 && blocked(j.a.p + V(0, .05f, 0))) continue;
+            if (j.b.kind == 0 && blocked(j.b.p + V(0, .05f, 0))) continue;
+            const float up_ = fabsf(j.b.p.y - j.a.p.y); j.pay = floorf(18 + dd * .035f + up_ * .055f + (j.a.kind ? 25 : 0)); j.par = 50 + dd / 9 + up_ / 14 + (j.a.kind ? 60 : 0) + (j.b.kind ? 40 : 0);
+            j.what = W[(int)(rnd01(r) * 15.99f)]; j.from = spotName(j.a); j.to = spotName(j.b); offer.push_back(j);
+        }
+    }
+
+    // ---- standing on something that sways: go where it goes
+    void ride(vec3& p, int w, vec3& before) { const vec3 o = C.off(w, p.y); if (w) p += o - before; before = o; }
+    void attach(vec3 p, int w, int& to, vec3& before) { to = w; before = C.off(w, p.y); }
+
+    void lifts(float dt, const Input& in) {
+        inLift = -1;
+        for (size_t i = 0; i < C.lift.size(); i++) {
+            Lift& l = C.lift[i]; const float a = l.vmax / 4.5f, d = l.stop[l.to] - l.y; const float vm = l.vmax * (1 + .35f * up[3]);
+            const vec3 c = cab((int)i); const bool in_ = mode == FOOT && fabsf(pos.x - c.x) < 2.1f && fabsf(pos.z - c.z) < 1.9f && pos.y > l.y - .3f && pos.y < l.y + 1.5f;
+            if (in_) inLift = (int)i;
+            if (fabsf(d) > .01f) {
+                const float want = tmin(vm, sqrtf(2 * a * fabsf(d)) + .05f) * (d > 0 ? 1 : -1); l.v = toward(l.v, want, a * dt * (fabsf(want) < fabsf(l.v) ? 3 : 1)); float s = l.v * dt; if (fabsf(s) >= fabsf(d)) { s = d; l.v = 0; if (in_) ev.push_back(E_DING); }
+                if (d > 0 && s < 0) s = 0; l.y += s; if (fabsf(l.stop[l.to] - l.y) < .012f) l.y = l.stop[l.to], l.v = 0;
+                if (in_) { pos.y = l.y; vel.y = 0; ground = true; }
+            }
+            if (in_ && atStop(l) >= 0) { if (in.use && l.to + 1 < (int)l.stop.size()) l.to++, ev.push_back(E_DOOR); else if ((in.back || (in.use && l.to + 1 == (int)l.stop.size())) && l.to > 0) l.to = in.back ? l.to - 1 : 0, ev.push_back(E_DOOR); }
+        }
+    }
+    int liftNear(int& stop) const { // one that could be called from here
+        for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (fabsf(pos.x - l.x) > 34 || fabsf(pos.z - l.z) > 34) continue; for (size_t k = 0; k < l.stop.size(); k++) { const vec3 p = V(l.x, l.stop[k], l.z) + C.off(l.bld, l.stop[k]); if (fabsf(p.y - pos.y) < 3 && fabsf(p.x - pos.x) < 6 && fabsf(p.z - pos.z) < 8 && l.to != (int)k) { stop = (int)k; return (int)i; } } }
+        return -1;
+    }
+
+    // ---- on foot
+    void foot(float dt, const Input& in) {
+        yaw = wrapAngle(yaw + in.dyaw); pitch = clampf(pitch + in.dpitch, -1.54f, 1.54f);
+        if (who && ground) ride(pos, who, lean); else if (inLift >= 0) { vec3 b = liftLean; const vec3 o = C.off(C.lift[inLift].bld, C.lift[inLift].y); if (liftWas == inLift) pos += V(o.x - b.x, 0, o.z - b.z); liftLean = o; }
+        liftWas = inLift; if (inLift >= 0) liftLean = C.off(C.lift[inLift].bld, C.lift[inLift].y);
+        const vec3 f = dirFrom(yaw, 0), rt = cross(f, UP); vec3 w = f * in.z + rt * in.x; if (len(w) > 1) w = norm(w);
+        const float sp = (in.run ? 9.5f : 4.8f) * (1 + .22f * up[0]);
+        if (chute) { const vec3 g = f * (11 + 5 * in.z) + rt * (in.x * 3); const float k = smooth(0, 3000, pos.y) * wind * 3; vel = mix(V(g.x + k * sinf((float)t * .3f), in.z > 0 ? -6.5f : in.z < 0 ? -3.2f : -4.6f, g.z + k * cosf((float)t * .23f)), vel, expf(-2 * dt)); if (in.jump) chute = false; }
+        else { const float k = ground ? 14 : 1.6f; vel.x = damp(vel.x, w.x * sp, k, dt); vel.z = damp(vel.z, w.z * sp, k, dt); vel.y = tmax(vel.y - 20 * dt, -62.0f); if (ground && in.jump) { vel.y = 7.4f; ground = false; ev.push_back(E_STEP); } else if (!ground && in.jump && vel.y < -4) { chute = true; ev.push_back(E_CHUTE); } }
+        vec3 m = vel * dt; const int n = tmax(1, (int)ceilf(tmax(tmax(fabsf(m.x), fabsf(m.z)), fabsf(m.y)) / .20f)); m = m * (1.0f / n); const float fall = vel.y; bool was = ground; ground = false;
+        for (int i = 0; i < n; i++) {
+            for (int a = 0; a < 2; a++) { // sideways, and up steps of half a meter
+                vec3 p = pos; (a ? p.z : p.x) += a ? m.z : m.x; if (!blocked(p)) { pos = p; continue; }
+                bool ok = false; if (was || chute) for (float h = .26f; h < .6f && !ok; h += .25f) { vec3 q = p; q.y += h; if (!blocked(q)) { pos = q; pos.y -= 0; ok = true; } }
+                if (!ok) (a ? vel.z : vel.x) = 0;
+            }
+            vec3 p = pos; p.y += m.y;
+            if (m.y > 0) { if (blocked(p)) vel.y = 0; else pos = p; }
+            else { int w_ = 0; if (footing(p, &w_)) { // set down on top of the voxel
+                    float y = floorf((p.y - .04f) * 4) / 4 + .25f; if (cabUnder(p)) y = cabFloor; if (y > pos.y + .05f) y = pos.y; pos.y = y; ground = true; vel.y = 0; attach(pos, w_, who, lean); break; } pos = p; }
+        }
+        if (was && !ground && vel.y <= 0 && !chute) { vec3 p = pos; for (float h = .05f; h < .55f; h += .05f) { p.y = pos.y - h; int w_ = 0; if (footing(p, &w_)) { pos.y = cabUnder(p) ? cabFloor : floorf((p.y - .04f) * 4) / 4 + .25f; ground = true; vel.y = 0; attach(pos, w_, who, lean); break; } } }
+        if (ground) { if (!was && fall < -3) ev.push_back(E_LAND); if (!was && !chute && fall < -21) { hurt("YOU FELL. IT IS A LONG WAY DOWN HERE"); return; } chute = false; stepT += len(flat(vel)) * dt; if (stepT > (in.run ? 2.4f : 1.7f)) stepT = 0, ev.push_back(E_STEP); }
+        if (blocked(pos)) { stuck += dt; if (stuck > .25f) { pos.y += .25f; stuck = 0; } } else stuck = 0;
+    }
+    float stuck = 0; int liftWas = -1; vec3 liftLean = { 0, 0, 0 }; float cabFloor = 0;
+    bool cabUnder(vec3 p) { for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (fabsf(p.x - l.x) > 24 || fabsf(p.z - l.z) > 24) continue; const vec3 c = cab((int)i); if (fabsf(p.x - c.x) < 2.5f && fabsf(p.z - c.z) < 2.25f && fabsf(p.y - l.y) < .5f) { cabFloor = l.y; return true; } } return false; }
+    void hurt(const char* why) { // wake up on the nearest sidewalk
+        ev.push_back(E_CRASH); say(why, 6); money = tmax(0, money - 25); mode = FOOT; cur = -1; chute = false; vel = V(0, 0, 0); hp = 1;
+        const Spot* b = 0; for (const Spot& s : C.spot) if (!s.kind && (!b || len(flat(s.p - pos)) < len(flat(b->p - pos)))) b = &s;
+        if (b) pos = b->p; pos.y = .25f; who = 0; lean = V(0, 0, 0); pitch = 0; blink = 1; if (blocked(pos)) unstick(); if (carry) { have = carry = false; offers(); }
+    }
+    float blink = 0;
+
+    // ---- driving
+    bool shell(const Veh& v, vec3 p, float yaw_, vec3* at = 0) const { // does the body touch anything?
+        const bool big = v.mesh == M_BUS || v.mesh == M_TRUCK; const float L = big ? 5.6f : 2.2f, W = big ? 1.2f : .92f;
+        for (int y = 0; y < 2; y++) for (int k = 0; k < 10; k++) { static const float U[10][2] = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, -.4f }, { 1, -.4f }, { -1, .4f }, { 1, .4f }, { -1, 1 }, { 0, 1 }, { 1, 1 } }; const vec3 q = p + rotY(V(U[k][0] * W, .72f + .5f * y, U[k][1] * L), yaw_); if (C.solidAt(q)) { if (at) *at = q; return true; } }
+        return false;
+    }
+    void drive(Veh& v, float dt, const Input& in, bool own) {
+        const vec3 f = dirFrom(v.yaw, 0), rt = cross(f, UP); if (v.who && v.down) ride(v.pos, v.who, v.lean);
+        float a = dot(v.vel, f), s = dot(v.vel, rt); const float top = (v.mesh == M_BUS ? 26 : v.mesh == M_SPORT ? 64 : v.mesh == M_TRUCK ? 30 : 46) * (1 + .15f * up[1]), pow_ = (v.mesh == M_SPORT ? 13 : 8.5f) * (1 + .2f * up[1]); const bool hand = own && in.up;
+        if (v.down) {
+            const float g = own ? in.z : 0; if (g > 0) a += (a < 0 ? 20 : pow_ * (1 - tmax(0.0f, a) / top)) * g * dt; else if (g < 0) a += (a > .5f ? -19 : -6 * (1 + a / 11)) * dt * -g; a -= a * (own ? .05f + (g == 0 ? .22f : 0) : 1.2f) * dt; if (g == 0 && fabsf(a) < .2f) a = 0; if (hand) a = toward(a, 0, 7 * dt);
+            s *= expf(-(hand ? 1.5f : 7.5f) * dt); v.steer = damp(v.steer, own ? in.x : 0, 9, dt); const float grip = tmin(fabsf(a) / 5.5f, 1.0f) * 1.0f / (1 + fabsf(a) / 30); v.yaw = wrapAngle(v.yaw + v.steer * (hand ? 2.6f : 1.9f) * grip * (a < 0 ? -1 : 1) * dt);
+            v.vel = f * a + rt * s + V(0, v.vel.y, 0);
+        }
+        vec3 m = V(v.vel.x, 0, v.vel.z) * dt; const int n = tmax(1, (int)ceilf(len(m) / .4f)); m = m * (1.0f / n); const bool stuck_ = shell(v, v.pos, v.yaw);
+        for (int i = 0; i < n; i++) {
+            vec3 p = v.pos + m; if (stuck_ || !shell(v, p, v.yaw)) { v.pos = p; continue; }
+            vec3 px = v.pos + V(m.x, 0, 0), pz = v.pos + V(0, 0, m.z); const float hit = len(flat(v.vel)); vec3 was = v.vel;
+            if (!shell(v, px, v.yaw)) v.pos = px, v.vel.z *= -.2f, m.z = 0; else if (!shell(v, pz, v.yaw)) v.pos = pz, v.vel.x *= -.2f, m.x = 0; else { v.vel = V(-v.vel.x * .3f, v.vel.y, -v.vel.z * .3f); m = V(0, 0, 0); }
+            const float d = len(was - v.vel); if (own && d > 5) { ev.push_back(E_CRASH); bump(d / 60); } (void)hit;
+        }
+        if (stuck_ && own) v.pos.y += .5f * dt;
+        // four wheels look for the ground
+        float y[4], sum = 0; int on = 0, w = 0; const float L = v.mesh == M_BUS ? 3.6f : 1.4f; for (int k = 0; k < 4; k++) { const vec3 q = v.pos + rotY(V(k & 1 ? .8f : -.8f, 0, k & 2 ? L : -L), v.yaw); int w_ = 0; y[k] = C.floorAt(q.x, q.z, v.pos.y + .75f, 1.3f, &w_); if (y[k] > -1e8f) sum += y[k], on++, w = w_; }
+        if (on >= 2) {
+            for (float& q : y) if (q < -1e8f) q = sum / on; const float h = sum / on, was = v.vel.y; if (!v.down && was < -9 && own) { ev.push_back(E_CRASH); bump(-was / 50); if (was < -30) { hurt("THE CAR DID NOT SURVIVE THAT"); return; } }
+            v.pos.y = v.pos.y > h + .3f && !v.down ? h : damp(v.pos.y, h, 16, dt); v.vel.y = 0; v.down = true; if (w != v.who) attach(v.pos, w, v.who, v.lean); v.pitch = damp(v.pitch, atanf((y[0] + y[1] - y[2] - y[3]) / (4 * L)), 10, dt); v.roll = damp(v.roll, atanf((y[1] + y[3] - y[0] - y[2]) / 3.2f) + v.steer * tmin(fabsf(a), 20.f) * .0035f, 10, dt);
+        } else { v.down = false; v.who = 0; v.vel.y -= 20 * dt; v.vel.y = tmax(v.vel.y, -70.f); float d = -v.vel.y * dt; const float g = C.floorAt(v.pos.x, v.pos.z, v.pos.y + .3f, d + .5f); if (g > -1e8f && d > 0 && v.pos.y - d < g) v.pos.y = g + .01f; else v.pos.y -= d; v.pitch = damp(v.pitch, -.25f, .6f, dt); }
+        if (own) for (auto& c : T.car) push(v, c.pos, c.yaw, 2.2f, &c.v); // others are in the way too
+        if (own && fabsf(v.pos.y - DECK) < 3) for (int l = 0; l < 8; l++) for (auto& c : T.fast[l]) if (fabsf(c.z - v.pos.z) < 14) push(v, V(T.laneX(l), DECK, c.z), 0, c.mesh == M_TRUCK ? 8 : 2.3f, &c.v);
+        if (own) { const int i = ifloor(v.pos.x / CELL), j = ifloor(v.pos.z / CELL); for (int b = j; b <= j + 1; b++) for (int q = i; q <= i + 1; q++) if (q >= 0 && b >= 0 && q < GX && b < GZ) for (auto& c : T.parked[b][q]) if (c.mesh >= 0) push(v, c.pos, c.yaw, 2.2f, 0); }
+    }
+    void push(Veh& v, vec3 p, float yaw_, float half_, float* speed) {
+        const vec3 d = v.pos - p; if (fabsf(d.x) > 12 || fabsf(d.z) > 12 || fabsf(d.y) > 2.2f) return; const vec3 q = rotY(d, -yaw_); const float ox = 1.9f - fabsf(q.x), oz = half_ + 1.8f - fabsf(q.z); if (ox <= 0 || oz <= 0) return;
+        const vec3 n = rotY(ox < oz ? V(q.x > 0 ? 1.f : -1.f, 0, 0) : V(0, 0, q.z > 0 ? 1.f : -1.f), yaw_); v.pos += n * tmin(ox, oz); const float in = -dot(v.vel, n); if (in > 0) { v.vel += n * (in * 1.25f); if (in > 5) ev.push_back(E_CRASH), bump(in / 70); } if (speed) *speed *= .5f;
+    }
+    void bump(float d) { hp = tmax(0.0f, hp - d); if (carry) fragile = tmax(.4f, fragile - d * .8f); }
+
+    // ---- flying
+    vec3 gust(vec3 p) const { const float k = wind * smooth(60, 3500, p.y); const float a = (float)t; return V(sinf(a * .7f + p.y * .002f) + sinf(a * 1.9f) * .5f, sinf(a * 1.3f) * .4f, cosf(a * .6f + p.y * .0017f) + sinf(a * 2.3f) * .4f) * (k * 4.5f); }
+    bool hull(vec3 p, float yaw_, bool rotor) const {
+        static const float B[][3] = { { 0, 1.5f, -2.6f }, { -.9f, 1.4f, -1.2f }, { .9f, 1.4f, -1.2f }, { -.9f, 1.4f, 1 }, { .9f, 1.4f, 1 }, { 0, 1.9f, 4 }, { 0, 2, 7.6f }, { -1, .5f, -1.8f }, { 1, .5f, -1.8f }, { -1, .5f, 2 }, { 1, .5f, 2 }, { 0, 3.3f, 0 } };
+        for (auto& b : B) if (C.solidAt(p + rotY(V(b[0], b[1], b[2]), yaw_))) return true;
+        if (rotor) for (int k = 0; k < 8; k++) if (C.solidAt(p + V(cosf(k * PI / 4) * 5, 3.3f, sinf(k * PI / 4) * 5))) return true;
+        return false;
+    }
+    void fly(Veh& v, float dt, const Input& in, bool own) {
+        if (v.who && v.down) ride(v.pos, v.who, v.lean);
+        v.spin = toward(v.spin, own ? 1.f : 0.f, dt * (own ? .9f : .35f)); v.turn = fmodf(v.turn + v.spin * 34 * dt, 2 * PI);
+        const vec3 f = dirFrom(v.yaw, 0), rt = cross(f, UP); const float boost = (1 + .22f * up[2]) * (own && in.run ? 1.55f : 1); float lift = own ? (in.up ? 1.f : 0) - (in.down ? 1.f : 0) : -1.f;
+        if (v.down && (lift <= 0 || v.spin < .7f)) { v.vel = V(0, 0, 0); v.pitch = damp(v.pitch, 0, 6, dt); v.roll = damp(v.roll, 0, 6, dt); return; }
+        const vec3 g = own ? gust(v.pos) : V(0, 0, 0), want = (own ? f * (in.z * (in.z > 0 ? 62 : 26)) + rt * (in.x * 28) : V(0, 0, 0)) * boost + V(0, lift > 0 ? 34 * boost : lift < 0 ? -26 : 0, 0) + g; v.vel = mix(want, v.vel, expf(-(own ? .95f : .5f) * dt)); v.vel.y = damp(v.vel.y, want.y, .9f, dt); if (!own) v.vel.y = tmax(v.vel.y - 6 * dt, -20.f);
+        v.pitch = damp(v.pitch, own ? -in.z * .30f + (dot(v.vel, f) - 62 * in.z) * .002f : 0, 2.6f, dt); v.roll = damp(v.roll, own ? -in.x * .32f - clampf(yawV * .16f, -.4f, .4f) : 0, 2.8f, dt);
+        vec3 m = v.vel * dt; const int n = tmax(1, (int)ceilf(len(m) / .35f)); m = m * (1.0f / n); const bool in_ = hull(v.pos, v.yaw, false); v.down = false;
+        for (int i = 0; i < n; i++) {
+            vec3 p = v.pos + m; int w = 0;
+            if (m.y <= 0) { const float y = tmax(C.floorAt(p.x + rt.x * 1.05f, p.z + rt.z * 1.05f, v.pos.y + .3f, .3f - m.y + .02f, &w), C.floorAt(p.x - rt.x * 1.05f, p.z - rt.z * 1.05f, v.pos.y + .3f, .3f - m.y + .02f, &w));
+                if (y > -1e8f && p.y <= y + .01f) { const float s = -v.vel.y; v.pos = V(p.x, y, p.z); if (own && s > 9) { ev.push_back(E_CRASH); bump((s - 6) / 40); } else if (own && s > .5f) ev.push_back(E_LAND); v.vel = V(0, 0, 0); v.down = true; attach(v.pos, w, v.who, v.lean); break; } }
+            if (in_ || !hull(p, v.yaw, own)) { v.pos = p; continue; }
+            const float s = len(v.vel); vec3 q = v.pos + V(0, m.y, 0); if (!hull(q, v.yaw, own)) v.pos = q; vec3 back = v.vel * -.35f; back.y = v.vel.y * .5f; v.vel = back; if (own && s > 3) { ev.push_back(E_CRASH); bump(s / 75); } break;
+        }
+        if (own && hp <= 0) { v.mesh = -1; hurt("YOU LOST THE HELICOPTER"); }
+        if (own) { v.pos.x = clampf(v.pos.x, -2500, CITY_X + 2500); v.pos.z = clampf(v.pos.z, -2500, CITY_Z + 2500); v.pos.y = tmin(v.pos.y, 6800.f); }
+    }
+    float yawV = 0;
+
+    // ---- getting in and out, and the rest of the keys
+    std::string hint;
+    void use(const Input& in) {
+        hint.clear(); int stop = 0;
+        if (mode != FOOT) { Veh& v = veh[cur]; if (in.use && (v.heli() ? v.down : len(v.vel) < 6)) { leave(); return; } if (v.heli() && v.down) hint = "E GET OUT   SPACE TAKE OFF"; return; }
+        if (inLift >= 0) { const Lift& l = C.lift[inLift]; if (atStop(l) >= 0) { char b[96]; if (l.to + 1 < (int)l.stop.size()) snprintf(b, sizeof b, l.to ? "E UP TO FLOOR %d   Q DOWN" : "E UP TO FLOOR %d", (int)(l.stop[l.to + 1] / 4)); else snprintf(b, sizeof b, l.to > 1 ? "E ALL THE WAY DOWN   Q ONE STOP DOWN" : "E GO DOWN"); hint = b; } else hint = "FLOOR " + std::to_string((int)(C.lift[inLift].y / 4)); return; }
+        float best = 4.6f; int kind = 0, at = -1, bi = 0, bj = 0; // the nearest thing with an engine
+        for (size_t i = 0; i < veh.size(); i++) if (veh[i].mesh >= 0) { float d = len(veh[i].pos - pos); if (d < best) best = d, kind = 1, at = (int)i; }
+        const int ci = ifloor(pos.x / CELL), cj = ifloor(pos.z / CELL); for (int b = cj; b <= cj + 1; b++) for (int a = ci; a <= ci + 1; a++) if (a >= 0 && b >= 0 && a < GX && b < GZ) for (size_t i = 0; i < T.parked[b][a].size(); i++) { auto& p = T.parked[b][a][i]; if (p.mesh < 0) continue; float d = len(p.pos - pos); if (d < best - .3f) best = d, kind = 2, at = (int)i, bi = a, bj = b; }
+        for (size_t i = 0; i < T.car.size(); i++) { if (T.car[i].v > 5) continue; float d = len(T.car[i].pos - pos); if (d < best - .3f) best = d, kind = 3, at = (int)i; }
+        if (kind) {
+            hint = kind == 1 && veh[at].heli() ? "E FLY" : "E DRIVE"; if (!in.use) return; ev.push_back(E_DOOR);
+            if (kind == 2) { Parked& p = T.parked[bj][bi][at]; Veh v; v.mesh = p.mesh; v.tint = p.tint; v.pos = p.pos; v.yaw = p.yaw; p.mesh = -1; at = addVeh(v); }
+            if (kind == 3) { RoadCar& c = T.car[at]; Veh v; v.mesh = c.mesh; v.tint = c.tint; v.pos = c.pos; v.yaw = c.yaw; for (int k = 0; k < 200; k++) { RoadCar& o = T.car[(size_t)(rnd01(r) * (T.car.size() - .01f))]; if (len(o.pos - pos) > 500) { c.i = o.i; c.j = o.j; c.d = o.d; c.nd = o.nd; c.s = tmax(6.f, o.s - 9); c.v = 0; T.placeCar(c); break; } } at = addVeh(v); }
+            cur = at; mode = veh[cur].heli() ? FLY : DRIVE; hp = 1; chute = false; camYaw = 0; camPitch = 0; return;
+        }
+        const int l = liftNear(stop); if (l >= 0) { hint = "E CALL THE LIFT"; if (in.use) C.lift[l].to = stop, ev.push_back(E_CALL); }
+    }
+    int addVeh(const Veh& v) { if (veh.size() < 14) { veh.push_back(v); return (int)veh.size() - 1; } int f = 0; float d = -1; for (size_t i = 0; i < veh.size(); i++) { float q = veh[i].mesh < 0 ? 1e9f : len(veh[i].pos - pos); if (q > d) d = q, f = (int)i; } veh[f] = v; return f; }
+    void leave() {
+        Veh& v = veh[cur]; for (int k = 0; k < 8; k++) { static const float S[8][2] = { { -1.9f, 0 }, { 1.9f, 0 }, { -1.9f, 2 }, { 1.9f, 2 }, { 0, -4 }, { 0, 4.5f }, { -2.6f, -2 }, { 2.6f, -2 } }; vec3 p = v.pos + rotY(V(S[k][0], .3f, S[k][1]), v.yaw); if (blocked(p)) continue; pos = p; mode = FOOT; vel = V(0, 0, 0); ground = false; who = 0; yaw = v.yaw; pitch = 0; cur = -1; ev.push_back(E_DOOR); return; }
+        say("NO ROOM TO GET OUT", 2);
+    }
+    void call(bool heli) {
+        if (mode != FOOT || !ground || inLift >= 0) { say("STAND SOMEWHERE FIRST", 2); return; }
+        for (float d = heli ? 9.f : 5.f; d < 40; d += 2) for (int k = 0; k < 12; k++) {
+            const float a = yaw + (k & 1 ? 1 : -1) * (k + 1) / 2 * .5236f; vec3 p = pos + dirFrom(a, 0) * d; int w = 0; const float y = C.floorAt(p.x, p.z, pos.y + 1, 1.8f, &w); if (y < -1e8f || (!heli && y > .3f && (who || fabsf(p.x - HWY_X) > 60))) continue; p.y = y; Veh v; v.mesh = heli ? M_HELI : M_SPORT; v.tint = heli ? 0xe8b030 : 0xc8301c; v.pos = p; v.yaw = yaw; attach(p, w, v.who, v.lean);
+            if (heli ? hull(p, yaw, true) || !C.clearAbove(p + V(0, 5, 0), 40) || C.floorAt(p.x + 1, p.z + 1, y + .2f, .4f) < -1e8f : shell(v, p, yaw)) continue;
+            bool near_ = false; for (auto& o : veh) near_ |= o.mesh >= 0 && len(o.pos - p) < 6; if (near_) continue;
+            for (auto& o : veh) if (o.mesh == v.mesh && o.tint == v.tint) o.mesh = -1; addVeh(v); ev.push_back(E_CALL); say(heli ? "HELICOPTER DELIVERED" : "CAR DELIVERED", 2); return;
+        }
+        say(heli ? "NO ROOM FOR A HELICOPTER HERE" : "NO ROOM FOR A CAR HERE", 2);
+    }
+    vec3 me() const { return mode == FOOT ? pos : veh[cur].pos; }
+    void work(float dt) {
+        const vec3 p = me(); const float sp = mode == FOOT ? 0 : len(veh[cur].vel); auto here = [&](const Spot& s) { const vec3 d = p - spotAt(s); return len(flat(d)) < (mode == FOOT ? 3.5f : mode == DRIVE ? 11 : 15) && fabsf(d.y) < 3.5f && sp < 5; };
+        if (!have) { for (Job& j : offer) if (here(j.a)) { job = j; have = carry = true; jobT = 0; fragile = 1; hp = tmax(hp, .5f); ev.push_back(E_PICK); say("PICKED UP " + j.what, 4); break; } return; }
+        jobT += dt;
+        if (carry && here(job.b)) { const float tip = clampf(1.6f - jobT / job.par, 0, 1) * job.pay * .8f; const int m = (int)(job.pay * fragile + tip); money += m; done++; have = carry = false; ev.push_back(E_CASH); char b[120]; snprintf(b, sizeof b, "DELIVERED. $%d%s", m, fragile < .95f ? ", SOME OF IT IN PIECES" : tip > job.pay * .5f ? ", AND QUICK" : ""); say(b, 5); offers(); }
+    }
+    void weather(float dt) { tod += dt * 24 / dayLen; if (tod >= 24) tod -= 24; const float a = (float)t; wind = clampf(.75f + .40f * sinf(a * .013f + 1) + .30f * sinf(a * .031f) + .22f * sinf(a * .0071f + 2), .25f, 1.6f); }
+
+    void tick(float dt, const Input& in) {
+        t += dt; weather(dt); C.tick(t, wind * swayK); lifts(dt, in); use(in); if (in.view) first = !first; if (in.callCar) call(false); if (in.callHeli) call(true); if (in.drop && have) { have = carry = false; say("JOB DROPPED", 2); offers(); }
+        if (mode == FOOT) foot(dt, in);
+        for (size_t i = 0; i < veh.size(); i++) {
+            Veh& v = veh[i]; if (v.mesh < 0) continue; const bool own = mode != FOOT && cur == (int)i;
+            if (own) { if (v.heli()) { yawV = damp(yawV, clampf(in.dyaw / tmax(dt, .001f), -3, 3), 5, dt); v.yaw = wrapAngle(v.yaw + in.dyaw); camPitch = clampf(camPitch + in.dpitch, -1.2f, 1.1f); camYaw = 0; } else { camYaw = wrapAngle(camYaw + in.dyaw); camPitch = clampf(camPitch + in.dpitch, -.4f, 1.3f); camIdle = in.dyaw || in.dpitch ? 0 : camIdle + dt; if (camIdle > 1.6f && fabsf(dot(v.vel, dirFrom(v.yaw, 0))) > 4) camYaw = damp(camYaw, 0, 2.5f, dt), camPitch = damp(camPitch, .0f, 1.5f, dt); } }
+            if (v.heli()) fly(v, dt, in, own); else drive(v, dt, in, own); if (mode == FOOT && own) break;
+        }
+        const vec3 p = me(); T.tick(dt, p, mode == FOOT ? .4f : 1.2f, p.y < 12); if (T.honk && rnd01(r) < dt * 1.5f) ev.push_back(E_HORN); work(dt); if (msgT > 0) msgT -= dt; blink = tmax(0.0f, blink - dt * .7f); highest = tmax(highest, p.y); if (pos.y < -20 && mode == FOOT) pos.y = 1;
+    }
+};

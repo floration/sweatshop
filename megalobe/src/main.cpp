@@ -1,0 +1,84 @@
+// megalobe - an ordinary city with a few buildings in it that are over five kilometers tall. Raw C++17 + Vulkan + Win32, no libraries.
+#include "scene.h"
+
+static FILE* g_log; static bool g_quiet, g_focus = true, g_full, g_cap, g_keys[256], g_prev[256]; static float g_mx, g_my; static HWND g_wnd; static WINDOWPLACEMENT g_wp = { sizeof(WINDOWPLACEMENT) }; static char g_dir[MAX_PATH];
+void logf_(const char* fmt, ...) { if (!g_log) return; va_list a; va_start(a, fmt); vfprintf(g_log, fmt, a); va_end(a); fputc('\n', g_log); fflush(g_log); }
+void fatal(const char* fmt, ...) { char b[1024]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); LOG("FATAL: %s", b); if (!g_quiet) MessageBoxA(g_wnd, b, "megalobe", MB_OK | MB_ICONERROR); ExitProcess(1); }
+static double now() { LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return t.QuadPart / (double)f.QuadPart; }
+
+static void setFullscreen(bool on) {
+    if (on == g_full) return; g_full = on; DWORD st = GetWindowLongA(g_wnd, GWL_STYLE);
+    if (on) { MONITORINFO mi = { sizeof mi }; GetWindowPlacement(g_wnd, &g_wp); GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTOPRIMARY), &mi); SetWindowLongA(g_wnd, GWL_STYLE, st & ~WS_OVERLAPPEDWINDOW); SetWindowPos(g_wnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED); }
+    else { SetWindowLongA(g_wnd, GWL_STYLE, st | WS_OVERLAPPEDWINDOW); SetWindowPlacement(g_wnd, &g_wp); SetWindowPos(g_wnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED); }
+}
+// hidden and locked to the window while playing, free in menus. Checked every frame, because Windows drops the clip now and then
+static void keepPointer(bool on) {
+    if (GetForegroundWindow() != g_wnd || IsIconic(g_wnd)) on = false; if (!on) { if (g_cap) { g_cap = false; ClipCursor(0); SetCursor(LoadCursor(0, IDC_ARROW)); } return; }
+    RECT r, c; GetClientRect(g_wnd, &r); MapWindowPoints(g_wnd, 0, (POINT*)&r, 2); if (!GetClipCursor(&c) || !EqualRect(&r, &c)) ClipCursor(&r); if (!g_cap) { g_cap = true; g_mx = g_my = 0; SetCursor(0); } SetCursorPos((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+}
+static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    switch (m) {
+    case WM_SETCURSOR: if (g_cap && LOWORD(lp) == HTCLIENT) { SetCursor(0); return TRUE; } break;
+    case WM_CLOSE: PostQuitMessage(0); return 0;
+    case WM_INPUT: { RAWINPUT r; UINT n = sizeof r; if (g_cap && GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && r.header.dwType == RIM_TYPEMOUSE && !(r.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) { g_mx += r.data.mouse.lLastX; g_my += r.data.mouse.lLastY; } break; }
+    case WM_LBUTTONDOWN: g_keys[VK_LBUTTON] = true; SetCapture(h); return 0;
+    case WM_LBUTTONUP: g_keys[VK_LBUTTON] = false; ReleaseCapture(); return 0;
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: if (wp == VK_RETURN && (lp & (1 << 29))) { if (!(lp & (1 << 30))) setFullscreen(!g_full); return 0; } if (wp < 256) g_keys[wp] = true; if (m == WM_SYSKEYDOWN && wp != VK_F4) return 0; break;
+    case WM_KEYUP: case WM_SYSKEYUP: if (wp < 256) g_keys[wp] = false; if (m == WM_SYSKEYUP) return 0; break;
+    case WM_SETFOCUS: g_focus = true; break;
+    case WM_KILLFOCUS: g_focus = false; keepPointer(false); memset(g_keys, 0, sizeof g_keys); break;
+    }
+    return DefWindowProcA(h, m, wp, lp);
+}
+static bool edge(int k) { return g_keys[k] && !g_prev[k]; }
+static bool pump() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) return false; TranslateMessage(&m); DispatchMessageA(&m); } return true; }
+
+static std::string savePath() { return std::string(g_dir) + "megalobe.sav"; }
+static void save(const Game& G, const Scene& S) { FILE* f = fopen(savePath().c_str(), "w"); if (!f) return; const Settings& s = S.set; fprintf(f, "megalobe 1\n%u %d %d %d %d %d %d %.1f %.2f\n%d %d %d %d %d %d %d\n", G.C.seed, G.money, G.done, G.up[0], G.up[1], G.up[2], G.up[3], G.highest, G.tod, s.sens, s.vol, s.scale, s.fov, s.sway, s.clock, s.shadows); fclose(f); }
+static u32 load(Game& G, Scene& S) {
+    FILE* f = fopen(savePath().c_str(), "r"); if (!f) return 1; int v = 0; u32 seed = 1; Settings s; Game* g = &G; int m, d, u[4]; float h, t;
+    if (fscanf(f, "megalobe %d", &v) == 1 && v == 1 && fscanf(f, "%u %d %d %d %d %d %d %f %f", &seed, &m, &d, u, u + 1, u + 2, u + 3, &h, &t) == 9) { g->money = tmax(0, m); g->done = tmax(0, d); for (int i = 0; i < 4; i++) g->up[i] = tmax(0, tmin(3, u[i])); g->highest = clampf(h, 0, 9000); g->tod = clampf(t, 0, 23.99f);
+        if (fscanf(f, "%d %d %d %d %d %d %d", &s.sens, &s.vol, &s.scale, &s.fov, &s.sway, &s.clock, &s.shadows) == 7) { s.sens = tmax(1, tmin(15, s.sens)); s.vol = tmax(0, tmin(10, s.vol)); s.scale = tmax(4, tmin(15, s.scale)); s.fov = tmax(45, tmin(90, s.fov)); s.sway = tmax(0, tmin(3, s.sway)); s.clock = tmax(0, tmin(5, s.clock)); s.shadows = s.shadows != 0; S.set = s; } }
+    fclose(f); return seed;
+}
+
+#include "selftest.h"
+
+int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
+    GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; } const bool test = strstr(cmd, "--test") != 0; g_quiet = test; if (test) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen((std::string(g_dir) + (test ? "test_results\\log.txt" : "megalobe.log")).c_str(), "w");
+    static Renderer R; static Audio A; static City C; static Game G(C); static Scene S(G); static Models M; SetProcessDPIAware(); timeBeginPeriod(1); std::string what;
+    if (test) { char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); WIN32_FILE_ATTRIBUTE_DATA fa = {}; GetFileAttributesExA(me, GetFileExInfoStandard, &fa); LOG("exe: %d KB", (int)(fa.nFileSizeLow / 1024)); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); FILE* f = fopen((std::string(g_dir) + "obj\\autotest").c_str(), "r"); char b[256]; while (f && fgets(b, sizeof b, f)) what += b; if (f) fclose(f); if (what.find("rules") != std::string::npos) rules(G, S); if (what.find("shots") == std::string::npos) { fclose(g_log); return 0; } }
+    WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "megalobe"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
+    RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, "megalobe", "Megalobe", WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    double t0 = now(); R.init(g_wnd, hi); LOG("renderer: %.0f ms", (now() - t0) * 1000); M.build(); R.setModels(M);
+    auto city = [&](u32 seed) { double a = now(); C.build(seed); LOG("city %u: %d buildings, %d masses, %d boxes, %d looks, %d places, %d lifts, %.0f ms", seed, (int)C.bld.size() - 1, (int)C.mass.size(), (int)C.box.size(), (int)C.looks.size(), (int)C.spot.size(), (int)C.lift.size(), (now() - a) * 1000); R.setCity(C); G.begin(); S.apply(); S.newCity(); };
+    if (test) { city(1); pictures(G, S, R, what); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
+    RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); const u32 seed = load(G, S); city(seed); A.init();
+
+    t0 = now(); const double T0 = t0; static FrameDesc fd; POINT lastM = { -1, -1 }; double saved = t0; bool quit = false;
+    while (!quit && pump()) {
+        const double t1 = now(); const float dt = clampf((float)(t1 - t0), 0, .05f), t = (float)(t1 - T0); t0 = t1; if (edge(VK_F11)) setFullscreen(!g_full); R.setScale(S.set.scale * .1f); A.volume = S.set.vol * .1f;
+        POINT m; GetCursorPos(&m); ScreenToClient(g_wnd, &m); const float k = 1080.0f / tmax(R.H, 1), mx = m.x * k, my = m.y * k; const bool moved = m.x != lastM.x || m.y != lastM.y; lastM = m;
+        if (S.page == PG_PLAY) { if (edge(VK_ESCAPE) || !g_focus) { S.go(PG_PAUSE); S.back = PG_PAUSE; } else if (edge('M')) S.go(PG_MAP); }
+        else if (S.page == PG_MAP) { if (edge('M') || edge(VK_ESCAPE)) S.go(PG_PLAY); }
+        else {
+            const std::vector<Scene::Item> it = S.items(); const int n = (int)it.size(), over = S.rowAt(mx, my, n); if (moved && over >= 0 && over != S.sel) S.sel = over, A.play(E_UI, .3f);
+            const int d = (edge(VK_DOWN) || edge('S')) - (edge(VK_UP) || edge('W')), h = (edge(VK_RIGHT) || edge('D')) - (edge(VK_LEFT) || edge('A')); if (d) S.sel = (S.sel + d + n) % n, A.play(E_UI, .3f);
+            const int id = it[S.sel].id; const bool click = edge(VK_LBUTTON) && over >= 0, yes = click || edge(VK_RETURN) || edge(VK_SPACE);
+            if (h && S.page == PG_SET) S.turn(id, h), A.play(E_UI, .3f);
+            else if (edge(VK_ESCAPE)) { if (S.page == PG_PAUSE) S.go(PG_PLAY); else if (S.page != PG_TITLE) S.go(S.back); else quit = true; }
+            else if (yes) {
+                A.play(E_UI, .5f);
+                if (id == Scene::I_START) { S.back = PG_PAUSE; S.go(PG_PLAY); S.cut = true; if (!G.done && !G.have && G.t < 5) G.say("FOLLOW A DIAMOND TO A PARCEL", 9); } else if (id == Scene::I_QUIT) quit = true; else if (id == Scene::I_SET) S.go(PG_SET); else if (id == Scene::I_KEYS) S.go(PG_KEYS); else if (id == Scene::I_SHOP) S.go(PG_SHOP); else if (id == Scene::I_BACK) S.go(S.back); else if (id == Scene::I_TITLE) S.back = PG_TITLE, S.go(PG_TITLE), save(G, S); else if (id == Scene::I_FULL) setFullscreen(!g_full);
+                else if (id == Scene::I_NEW) { S.wait(fd, R.W, R.H); R.draw(fd); city(C.seed + 1 + (u32)(t * 1000) % 9000); } else if (id >= Scene::I_UP) { if (!G.buy(id - Scene::I_UP)) A.play(E_FAIL, .4f); } else S.turn(id, 1);
+            }
+        }
+        const bool play = S.page == PG_PLAY; keepPointer(g_focus && play); Input in;
+        if (play) { const float s = .00045f * S.set.sens; in.x = (float)g_keys['D'] - (float)g_keys['A']; in.z = (float)g_keys['W'] - (float)g_keys['S']; in.dyaw = g_mx * s; in.dpitch = -g_my * s; in.up = g_keys[VK_SPACE]; in.down = g_keys[VK_CONTROL]; in.run = g_keys[VK_SHIFT]; in.jump = edge(VK_SPACE); in.use = edge('E'); in.back = edge('Q'); in.drop = edge('G'); in.callCar = edge('C'); in.callHeli = edge('H'); in.view = edge('V'); }
+        g_mx = g_my = 0; memcpy(g_prev, g_keys, sizeof g_keys);
+        if (S.page == PG_PLAY) { const int n = tmax(1, (int)ceilf(dt / .0175f)); for (int i = 0; i < n; i++) { G.tick(dt / n, in); in.dyaw = in.dpitch = 0; in.jump = in.use = in.back = in.drop = in.callCar = in.callHeli = in.view = false; } }
+        else if (S.back == PG_TITLE) { G.t += dt; G.T.tick(dt, V(0, 0, 0), 0, false); C.tick(G.t, G.wind * G.swayK); }
+        S.frame(fd, R.W, R.H, dt, t); A.listen(G, play, S.eye); R.draw(fd); if (t1 - saved > 30) saved = t1, save(G, S); if (now() - t1 < 1.0 / 400) Sleep(1);
+    }
+    save(G, S); keepPointer(false); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
+}

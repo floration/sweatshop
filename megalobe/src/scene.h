@@ -1,0 +1,192 @@
+// scene.h - what gets drawn: camera, daylight, everything that moves, the HUD, the map and the menus.
+#pragma once
+#include "audio.h"
+#include "ui.h"
+
+enum Page { PG_PLAY, PG_TITLE, PG_PAUSE, PG_SET, PG_SHOP, PG_KEYS, PG_MAP };
+struct Settings { int sens = 5, vol = 7, scale = 10, fov = 62, sway = 1, clock = 0, shadows = 1; };
+static const char* const SWAY_NAME[] = { "LIKE REAL TOWERS", "STRONG", "QUEASY", "TERRIFYING" };
+static const float SWAY_K[] = { .7f, 1.5f, 3, 5 };
+static const char* const CLOCK_NAME[] = { "RUNNING", "MORNING", "NOON", "EVENING", "DUSK", "NIGHT" };
+static const float CLOCK_AT[] = { -1, 8.4f, 12.8f, 17.4f, 18.7f, 23 };
+
+struct Scene {
+    Game& G; City& C; Ui ui; Settings set;
+    int page = PG_TITLE, back = PG_TITLE, sel = 0;
+    vec3 eye = { 0, 0, 0 }; float ey = 0, ep = 0, er = 0, follow = 0; vec3 swayWas = { 0, 0, 0 }; float swayV = 0, titleA = 0, titleR = 1100; Page lastPage = PG_TITLE; vec3 lastEye = { 0, 0, 0 };
+    std::vector<Prop> beacon; struct Orbit { vec3 c; float r, w, a; }; std::vector<Orbit> heli; float planeX = 0;
+    bool cut = true; float adapt = 1; std::vector<std::pair<float, float>> pins;
+    Scene(Game& g) : G(g), C(g.C) {}
+
+    void newCity() { // things that depend on what was built
+        beacon.clear(); heli.clear(); cut = true;
+        for (const Mass& m : C.mass) if (m.kind == K_SOLID && m.bld && m.x1 - m.x0 <= 4 && m.z1 - m.z0 <= 4 && m.y1 > 900 && m.y1 - m.y0 > 16) { Prop p = { M_BEACON, (m.x0 + m.x1) * .125f, m.y1 * VX, (m.z0 + m.z1) * .125f, 0, (int)m.bld, 0xffffff }; beacon.push_back(p); }
+        for (const Pad& q : C.pad) if (C.bld[q.bld].size) for (int k = 0; k < 2; k++) { Prop p = { M_BEACON, q.p.x + (k ? 7.f : -7.f), q.p.y, q.p.z + (k ? 7.f : -7.f), 0, q.bld, 0xffffff }; beacon.push_back(p); }
+        u32 r = C.seed * 77 + 5;
+        for (int n = 0; n < 900 && heli.size() < 9; n++) { Orbit o = { V(300 + 1800 * rnd01(r), 120 + 1500 * rnd01(r) * rnd01(r), 300 + 3200 * rnd01(r)), 120 + 300 * rnd01(r), 0, 6 * rnd01(r) }; o.w = (rnd01(r) < .5f ? -1 : 1) * 38 / o.r; bool ok = true; for (int k = 0; k < 90 && ok; k++) for (int q = 0; q < 3 && ok; q++) ok = !C.solidAt(o.c + V(cosf(k * .0698f) * (o.r + 14 * (q - 1)), 0, sinf(k * .0698f) * (o.r + 14 * (q - 1)))); if (ok) heli.push_back(o); }
+        float best = 0; for (float x = 200; x < 2300; x += 50) { float d = 1e9f; for (const Bld& b : C.bld) if (b.H > 2500) d = tmin(d, fabsf(b.cx - x) - b.hx); if (d > best && d < 350) best = d, planeX = x; }
+        titleA = 0; float far_ = -1; const vec3 mid = V(HWY_X, 700, (C.strad0 + 2.5f) * CELL); // somewhere with a view of the big one
+        for (int k = 0; k < 24; k++) for (float R = 900; R < 1700; R += 200) { const float a = k * PI / 12; const vec3 e = mid + V(sinf(a) * R, -420, cosf(a) * R); if (e.z < 0 || e.z > CITY_Z || e.x < 0 || e.x > CITY_X) continue; float t = 0; const vec3 d = norm(mid - e); while (t < R - 250 && !C.solidAt(e + d * t) && !C.solidAt(e + V(0, -30, 0))) t += 6; const float q = t - fabsf(R - 1300) * .3f + 60 * cosf(a - .5f); if (q > far_) far_ = q, titleA = a, titleR = R; }
+    }
+    void apply() { G.swayK = SWAY_K[set.sway]; if (set.clock) { G.tod = CLOCK_AT[set.clock]; G.dayLen = 1e9f; } else G.dayLen = 1500; }
+
+    void camera(float dt, float t) {
+        er = 0;
+        if (page == PG_TITLE || (back == PG_TITLE && page != PG_PLAY)) { const float a = titleA + .05f * sinf(t * .05f); const vec3 m = V(HWY_X, 0, (C.strad0 + 2.5f) * CELL); eye = m + V(sinf(a) * titleR, 280, cosf(a) * titleR); const vec3 d = V(HWY_X, 280 + titleR * .42f, m.z) - eye; ey = yawOf(d) - .12f; ep = atan2f(d.y, len(flat(d))); return; }
+        if (G.mode == FOOT) { eye = G.pos + V(0, 1.65f, 0); ey = G.yaw; ep = G.pitch; }
+        else {
+            const Veh& v = G.veh[G.cur]; const bool h = v.heli(), big = v.mesh == M_BUS || v.mesh == M_TRUCK;
+            follow = h ? v.yaw : wrapAngle(v.yaw - wrapAngle(v.yaw - follow) * expf(-7 * dt)); if (fabsf(wrapAngle(v.yaw - follow)) > 1.2f) follow = v.yaw;
+            if (G.first) { eye = v.pos + rotY(V(h ? 0 : -.35f, h ? 1.7f : big ? 2.3f : 1.15f, h ? -1.6f : big ? -4 : -.2f), v.yaw); ey = v.yaw + G.camYaw; ep = v.pitch * .7f + G.camPitch; er = v.roll * .5f; }
+            else { ey = follow + G.camYaw; ep = -.13f + (h ? .03f : 0) + G.camPitch; const vec3 a = v.pos + V(0, h ? 5.2f : big ? 3.2f : 1.7f, 0), d = -dirFrom(ey, ep); const float D = h ? 14.f : big ? 14.f : 6.6f; float q = .6f; while (q < D && !C.solidAt(a + d * (q + .5f))) q += .3f; eye = a + d * tmin(q, D); if (eye.y < .4f) eye.y = .4f; }
+        }
+        // one feels it when the floor goes away sideways
+        const int b = G.mode == FOOT ? (G.inLift >= 0 ? C.lift[G.inLift].bld : G.ground ? G.who : 0) : G.veh[G.cur].down ? G.veh[G.cur].who : 0;
+        const vec3 o = C.off(b, eye.y), sv = (o - swayWas) * (1 / tmax(dt, .001f)); swayWas = o; if (len(sv) < 30) { swayV = damp(swayV, len(sv), 3, dt); if (b) er += clampf(dot(sv, cross(dirFrom(ey, 0), UP)) * .006f, -.05f, .05f); }
+    }
+
+    // ---- light and air
+    static void put(float* o, vec3 c, float w) { o[0] = c.x; o[1] = c.y; o[2] = c.z; o[3] = w; }
+    void air(FrameU& u, float t) {
+        const float a = (G.tod - 6.2f) / 12.4f * PI; const vec3 sun = norm(V(cosf(a) * .9f, sinf(a), .38f + .1f * cosf(a)));
+        const float h = sun.y, day = smooth(-.10f, .16f, h), low = smooth(-.16f, .02f, h) * (1 - smooth(.10f, .42f, h)), night = 1 - smooth(-.08f, .12f, h);
+        const vec3 moon = norm(V(-sun.x, tmax(-sun.y, .35f), -sun.z + .3f));
+        const vec3 L = h > .015f ? sun : moon; const float up = smooth(.015f, .10f, h);
+        put(u.sun, L, night); put(u.sunC, h > .015f ? mix(V(1.0f, .42f, .16f), V(1.0f, .93f, .82f), smooth(.02f, .45f, h)) * (3.4f * up) : V(.35f, .45f, .7f) * (.07f * (1 - smooth(-.12f, .015f, h))), 0);
+        const vec3 zd = V(.115f, .245f, .56f), hd = V(.56f, .70f, .86f), zn = V(.004f, .006f, .014f), hn = V(.016f, .017f, .026f), zl = V(.10f, .15f, .32f), hl = V(.78f, .42f, .26f);
+        { // the eye gets used to the shade
+            float open_ = 1; if (eye.x > 0 && eye.z > 0 && eye.x < CITY_X && eye.z < CITY_Z) { const int i = tmin(City::SX - 1, (int)(eye.x / 24)), k = tmin(City::SZ - 1, (int)(eye.z / 24)), j = tmin(City::SY - 1, (int)(sqrtf(tmax(0.f, eye.y) / 5600) * (City::SY - 1) + .5f)); open_ = C.sky[((size_t)k * City::SY + j) * City::SX + i] / 255.f; }
+            bool lit = true; for (float q = 5; q < 2600 && lit; q *= 1.12f) { const vec3 p = eye + L * q; const int i = ifloor(p.x / 8), k = ifloor(p.z / 8); if (i >= 0 && k >= 0 && i < City::HX && k < City::HZ) lit = p.y > C.top[k * City::HX + i]; }
+            const float want = lerpf(1, (lit ? 1.f : 1.28f) + .35f * (1 - open_), day); adapt = cut ? want : damp(adapt, want, 1.6f, 1 / 60.f);
+        }
+        const vec3 zen = mix(mix(zn, zd, day), zl * (.35f + .65f * day), low * .8f), hor = mix(mix(hn, hd, day), hl * (.25f + .75f * day), low * .8f);
+        put(u.zen, zen, 0); put(u.hor, hor, 0); put(u.amb, (zen * .55f + hor * .72f + V(.10f, .07f, .03f) * day) * 1.45f + V(.010f, .009f, .011f) * night, 0); put(u.bounce, (hor + V(.25f, .18f, .08f) * day) * (.34f + .06f * day) + V(.016f, .011f, .007f) * night, 0); put(u.glow, mix(V(1, .85f, .6f) * .55f, V(1, .42f, .14f) * .9f, low) * smooth(-.14f, .02f, h), 0);
+        put(u.disc, sun, 0); u.cam[3] = (float)fmod(t, 3600.0); u.cloud[0] = 1550; u.cloud[1] = 520; u.cloud[2] = .56f; u.cloud[3] = 0;
+        u.windv[0] = (float)fmod(G.t * 7, 90000); u.windv[1] = (float)fmod(G.t * 4, 90000); u.windv[2] = lerpf(1.7f, .62f, day) * adapt; u.windv[3] = lerpf(1.0f, 1.25f, low);
+        memset(u.headP, 0, sizeof u.headP); memset(u.headD, 0, sizeof u.headD);
+        if (page != PG_TITLE && back != PG_TITLE) {
+            if (G.mode != FOOT && night > .05f) { const Veh& v = G.veh[G.cur]; for (int k = 0; k < 2; k++) { const vec3 p = v.pos + rotY(V(v.heli() ? 0 : k ? .7f : -.7f, .75f, -2.3f), v.yaw) - eye, d = dirFrom(v.yaw, v.heli() ? -.55f : -.07f); if (v.heli() && k) break; put(u.headP[k], p, (v.heli() ? 900 : 70) * night); put(u.headD[k], d, v.heli() ? .90f : .80f); } }
+            else if (G.mode == FOOT && night > .05f && G.pos.y > 30) { put(u.headP[0], V(0, -.3f, 0), 5 * night); put(u.headD[0], dirFrom(ey, ep), .78f); }
+        }
+    }
+
+    // ---- everything that is a model
+    std::vector<Draw>* out = 0;
+    void add(int mesh, vec3 p, float yaw, vec3 tint = { 1, 1, 1 }, float still = 1, float pitch = 0, float roll = 0, float scale = 1, float glow = 0) { const vec3 q = p - eye; Draw d = { mesh, { { q.x, q.y, q.z, yaw }, { pitch, roll, scale, glow }, { tint.x, tint.y, tint.z, still } } }; out->push_back(d); }
+    static vec3 rgb(u32 c) { return V(powf((c >> 16 & 255) / 255.f, 2.2f), powf((c >> 8 & 255) / 255.f, 2.2f), powf((c & 255) / 255.f, 2.2f)); }
+    void copter(vec3 p, float yaw, float pitch, float roll, u32 tint, float turn, float still) {
+        add(M_HELI, p, yaw, rgb(tint), still, pitch, roll);
+        auto at = [&](vec3 v) { float c = cosf(roll), s = sinf(roll); v = V(v.x * c - v.y * s, v.x * s + v.y * c, v.z); c = cosf(pitch); s = sinf(pitch); v = V(v.x, v.y * c - v.z * s, v.y * s + v.z * c); return p + rotY(v, yaw); };
+        add(M_ROTOR, at(V(0, 3.4f, 0)), yaw + turn, V(1, 1, 1), 0, pitch, roll); add(M_TROTOR, at(V(.3f, 1.9f, 7.6f)), yaw, V(1, 1, 1), 0, pitch + turn * 3, roll);
+    }
+    void things(float t) {
+        const float low = eye.y; const int ci = ifloor(eye.x / CELL), cj = ifloor(eye.z / CELL); const Traffic& T = G.T;
+        static const float FAR_[P_KINDS] = { 700, 420, 110, 160, 130, 260, 1300, 1300, 1300, 900, 130, 180, 1500, 900, 900, 900, 900, 220 };
+        if (low < 1300) for (int j = tmax(0, cj - 14); j <= tmin(GZ - 1, cj + 14); j++) for (int i = tmax(0, ci - 14); i <= tmin(GX - 1, ci + 14); i++) {
+            const vec3 m = V((i + .5f) * CELL, 0, (j + .5f) * CELL); const float d0 = len(m - eye) - 68;
+            for (const Prop& p : C.prop[j][i]) { if (d0 > FAR_[p.mesh]) continue; vec3 c = V(1, 1, 1); if (p.mesh == P_SIGNAL) c = rgb(T.lamp(ifloor(p.x / CELL + .5f), ifloor(p.z / CELL + .5f), fabsf(fabsf(p.yaw) - PI / 2) < .1f ? 1 : 0)); else if (p.tint != 0xffffff) c = rgb(p.tint); add(p.mesh, V(p.x, p.y, p.z), p.yaw, c); }
+            if (d0 < 650) for (const Parked& p : T.parked[j][i]) if (p.mesh >= 0) add(p.mesh, p.pos, p.yaw, rgb(p.tint));
+            if (d0 < 230) for (int k = 0; k < Traffic::CROWD; k++) { Walker w; if (T.walker(i, j, k, w)) add(w.mesh, w.pos, w.yaw, rgb(w.tint), .5f); }
+        }
+        for (const Prop& p : C.high) { const vec3 q = V(p.x, p.y, p.z); if (len(q - eye) < 1500) add(p.mesh, q + C.off(p.bld, p.y), p.yaw, rgb(p.tint), p.bld ? .6f : 1); }
+        for (const RoadCar& c : T.car) add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, 0, 0, 1, c.brake);
+        for (int l = 0; l < 8; l++) for (const FastCar& c : T.fast[l]) add(c.mesh, V(Traffic::laneX(l), DECK, c.z), l < 4 ? 0 : PI, rgb(c.tint), .5f, 0, 0, 1, c.brake);
+        for (size_t i = 0; i < G.veh.size(); i++) { const Veh& v = G.veh[i]; if (v.mesh < 0) continue; const bool own = G.mode != FOOT && G.cur == (int)i && back != PG_TITLE; if (own && G.first) continue; if (v.heli()) copter(v.pos, v.yaw, v.pitch, v.roll, v.tint, v.turn, own ? 0.f : .5f); else add(v.mesh, v.pos, v.yaw, rgb(v.tint), own ? 0.f : v.who ? .6f : 1.f, v.pitch, v.roll); }
+        for (size_t i = 0; i < C.lift.size(); i++) { const vec3 p = G.cab((int)i); if (len(p - eye) < 2500) add(M_CAB, p, C.lift[i].dir > 0 ? PI : 0, V(1, 1, 1), G.inLift == (int)i ? 0.f : .5f); }
+        for (const Prop& p : beacon) add(M_BEACON, V(p.x, p.y, p.z) + C.off(p.bld, p.y), 0, V(1, 1, 1), .5f, 0, 0, clampf(len(V(p.x, p.y, p.z) - eye) / 900, .5f, 4));
+        for (const Orbit& o : heli) { const float a = o.a + t * o.w, s = o.w > 0 ? 1.f : -1.f; const vec3 p = o.c + V(cosf(a) * o.r, 0, sinf(a) * o.r), d = V(-sinf(a) * s, 0, cosf(a) * s); copter(p, yawOf(d), -.12f, -.2f * s, 0x9c2f22, t * 34, .5f); }
+        { const float a = t * .012f; const vec3 c = V(HWY_X, 980 + 14 * sinf(t * .1f), 1900); add(M_BLIMP, c + V(cosf(a) * 1010, 0, sinf(a) * 1500), yawOf(V(-sinf(a) * 1010, 0, cosf(a) * 1500)), V(1, 1, 1), .6f); }
+        for (int k = 0; k < 2; k++) { const float z = fmodf(t * 150 + k * 9000.f, 18000) - 7000; add(M_PLANE, V(planeX + k * 30, 2900 + k * 900.f, k ? z : 3800 - z), k ? PI : 0, V(1, 1, 1), .5f); }
+        if (page == PG_TITLE || back == PG_TITLE) return;
+        const float gl = .6f + .25f * sinf(t * 3); if (!G.have) for (const Job& j : G.offer) add(M_PINPOST, G.spotAt(j.a), t * .5f, V(1, .50f, .06f) * gl, 0); else add(M_PINPOST, G.spotAt(G.job.b), t * .5f, V(.08f, .8f, .62f) * gl, 0);
+        if (!G.have) for (const Job& j : G.offer) add(M_PARCEL, G.spotAt(j.a) + V(0, .1f + .1f * sinf(t * 2), 0), t, V(1, 1, 1), 0, 0, 0, 1.4f);
+        if (G.mode == FOOT && G.chute) add(M_CHUTE, G.pos + V(0, 6.2f, 0), G.yaw, V(1, 1, 1), 0);
+        if (G.mode == FOOT && G.carry) add(M_PARCEL, eye + dirFrom(ey, ep) * 1.0f + cross(dirFrom(ey, 0), UP) * .52f - cross(cross(dirFrom(ey, 0), UP), dirFrom(ey, ep)) * (.62f - .012f * sinf(G.stepT * 3)), ey + .3f, V(1, 1, 1), 0, 0, 0, .32f);
+    }
+
+    // ---- writing on the picture
+    vec3 cr, cu, cf; float ctx = 1, cty = 1;
+    bool project(vec3 p, float& x, float& y) const { const vec3 d = p - eye; const float z = dot(d, cf); x = dot(d, cr) / (fabsf(z) * ctx + 1e-3f); y = -dot(d, cu) / (fabsf(z) * cty + 1e-3f); const bool in = z > .1f && fabsf(x) < .80f && y > -.80f && y < .56f; if (!in) { const float m = tmax(fabsf(x) / .80f, fabsf(y) / .56f); if (z <= .1f || m > 1) { const float k = 1 / tmax(m, 1e-3f); x *= k; y *= k; } } x = (x * .5f + .5f) * ui.W; y = (y * .5f + .5f) * 1080; return in; }
+    static std::string dist(float m) { char b[32]; if (m >= 1000) snprintf(b, sizeof b, "%.1f KM", m / 1000); else snprintf(b, sizeof b, "%d M", (int)m); return b; }
+    void pin(vec3 p, u32 c, const std::string& name, float pay = 0) {
+        float x, y; const bool in = project(p + V(0, 3, 0), x, y); const vec3 d = p - G.me(); const float far_ = len(d); if (far_ < 6) return;
+        for (int k = 0; k < 7; k++) { // side by side: the nearest free place, left or right
+            const float X = x + 205.f * ((k + 1) / 2) * (k & 1 ? 1 : -1); bool free_ = k == 0 || (X > 120 && X < ui.W - 220);
+            for (auto& q : pins) free_ &= fabsf(q.first - X) >= 200 || fabsf(q.second - y) >= 75;
+            if (free_) { x = X; break; }
+        }
+        pins.push_back({ x, y });
+        ui.diamond(x, y, 13, hexC(U_INK, .8f)); ui.diamond(x, y, 9, hexC(c)); ui.text(x, y + 18, (dist(far_) + (pay > 0 ? "  $" + std::to_string((int)pay) : "")).c_str(), 2, hexC(U_PAPER), 1);
+        if (fabsf(d.y) > 25) { char b[40]; snprintf(b, sizeof b, d.y > 0 ? "%d FLOORS UP" : "%d FLOORS DOWN", (int)(fabsf(d.y) / 4)); ui.text(x, y + 41, b, 2, hexC(c), 1); }
+        if (in && !name.empty() && fabsf(x - ui.W / 2) < 150 && fabsf(y - 540) < 150) ui.text(x, y - 40, name.c_str(), 2, hexC(U_PAPER), 1);
+    }
+    void hud() {
+        const vec3 p = G.me(); const float W = ui.W; pins.clear();
+        if (!G.have) for (const Job& j : G.offer) pin(G.spotAt(j.a), U_AMBER, j.what + " TO " + j.to, j.pay); else pin(G.spotAt(G.job.b), U_TEAL, G.job.to);
+        // compass
+        for (int k = 0; k < 24; k++) { const float a = wrapAngle(k * PI / 12 - ey); if (fabsf(a) > .8f) continue; const float x = W / 2 + a * 420; static const char* const N[4] = { "N", "E", "S", "W" }; if (k % 6 == 0) ui.text(x, 26, N[k / 6], 3, hexC(U_PAPER), 1); else ui.rect(x - 1.5f, 34, 3, k % 3 ? 9.f : 16.f, hexC(U_PAPER, .65f)); }
+        ui.tri(W / 2 - 7, 62, W / 2 + 7, 62, W / 2, 53, hexC(U_AMBER));
+        // money and work
+        ui.textf(44, 36, 5, hexC(U_PAPER), 0, "$%d", G.money);
+        if (G.have) { ui.text(44, 98, G.job.what.c_str(), 3, hexC(U_TEAL)); ui.textf(44, 134, 2, hexC(U_PAPER), 0, "TO %s", G.job.to.c_str()); const float left = G.job.par * 1.6f - G.jobT; ui.rect(44, 164, 300, 8, hexC(U_INK, .55f)); ui.rect(44, 164, 300 * clampf(left / (G.job.par * 1.6f), 0, 1), 8, hexC(left > G.job.par * .6f ? U_TEAL : U_AMBER)); ui.textf(44, 184, 2, hexC(U_PAPER, .85f), 0, "PAYS $%d   TIP $%d", (int)(G.job.pay * G.fragile), (int)(clampf(1.6f - G.jobT / G.job.par, 0, 1) * G.job.pay * .8f)); }
+        else ui.text(44, 98, G.offer.empty() ? "NO PARCELS" : "PARCELS ARE WAITING", 2, hexC(U_AMBER));
+        // how high: the whole of the tallest one on a line, you next to it
+        { const float x = W - 60, y0 = 960, y1 = 190, top = 5400; ui.rect(x, y1, 3, y0 - y1, hexC(U_PAPER, .55f)); for (int f = 0; f <= 1300; f += 100) { const float y = y0 - f * 4 / top * (y0 - y1); ui.rect(x - (f % 500 ? 8 : 16), y - 1, f % 500 ? 8.f : 16.f, 2, hexC(U_PAPER, .55f)); }
+          const float y = y0 - clampf(p.y / top, 0, 1) * (y0 - y1); ui.tri(x + 6, y, x + 22, y - 9, x + 22, y + 9, hexC(U_AMBER)); const int f = (int)(p.y / 4) + 1; ui.textf(x - 26, y - 24, 3, hexC(U_PAPER), 2, f < 2 ? "STREET" : "FLOOR %d", f); if (f > 1) ui.textf(x - 26, y + 9, 2, hexC(U_PAPER, .8f), 2, "%d M", (int)p.y); }
+        if (G.mode != FOOT) { const Veh& v = G.veh[G.cur]; ui.textf(44, 966, 7, hexC(U_PAPER), 0, "%d", (int)(len(v.vel) * 2.237f)); ui.text(44, 1040, "MPH", 2, hexC(U_PAPER, .8f)); if (G.hp < .98f) { ui.rect(110, 1046, 200, 8, hexC(U_INK, .55f)); ui.rect(110, 1046, 200 * G.hp, 8, hexC(G.hp < .35f ? U_RED : U_PAPER)); } }
+        // the lean of whatever one stands on or flies next to
+        const int b = C.nearBig(p, 60); if (b && p.y > 60) { const Bld& q = C.bld[b]; const vec3 o = C.off(b, tmin(p.y, q.H)); std::string n = q.name; ui.text(W / 2, 966, n.c_str(), 3, hexC(U_PAPER), 1); ui.textf(W / 2, 1002, 2, hexC(U_PAPER, .85f), 1, "LEANS %.1f M HERE, %.1f M AT THE TOP", len(o), len(C.off(b, q.H)));
+            const float s = 90, x = W / 2; ui.rect(x - s, 1038, 2 * s, 3, hexC(U_PAPER, .5f)); ui.rect(x - 1.5f, 1032, 3, 15, hexC(U_PAPER, .5f)); ui.diamond(x + clampf(dot(o, cr) / tmax(.2f, q.amp * 1.5f * G.swayK), -1, 1) * s, 1039.5f, 8, hexC(U_AMBER)); }
+        if (!G.hint.empty()) ui.text(W / 2, 906, G.hint.c_str(), 3, hexC(U_PAPER), 1);
+        if (G.msgT > 0) ui.text(W / 2, 250, G.msg.c_str(), 4, hexC(U_AMBER, clampf(G.msgT, 0, 1)), 1);
+        if (G.mode == FOOT) ui.rect(W / 2 - 2, 538, 4, 4, hexC(U_PAPER, .8f));
+        if (G.blink > 0) ui.rect(0, 0, W, 1080, hexC(0, clampf(G.blink * 1.4f, 0, 1)));
+    }
+    void map() {
+        const float W = ui.W; ui.rect(0, 0, W, 1080, hexC(U_INK, .93f)); const float s = 980 / CITY_Z, ox = W / 2 - CITY_X * s / 2, oy = 50; auto X = [&](float x) { return ox + x * s; }; auto Y = [&](float z) { return oy + z * s; };
+        ui.rect(X(0), Y(0), CITY_X * s, CITY_Z * s, hexC(0x2a3038)); for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (C.own[j][i] == -1) ui.rect(X(i * CELL + 9.f), Y(j * CELL + 9.f), 78 * s, 78 * s, hexC(C.layer[j][i] == G_PARK ? 0x4e6b3a : 0x3a414a));
+        for (size_t i = 1; i < C.bld.size(); i++) { const Bld& b = C.bld[i]; const float q = clampf(b.H / 300, 0, 1); static const u32 K[5] = { 0, 0x8fb0b8, 0xe0a050, 0xff7a3c, 0x8a6a6a }; Col c = b.size ? hexC(K[b.size]) : Col{ .27f + .30f * q, .30f + .30f * q, .33f + .30f * q, 1 }; ui.rect(X(b.cx - b.hx), Y(b.cz - b.hz), b.hx * 2 * s, b.hz * 2 * s, c); }
+        ui.rect(X(HWY_X - 19), Y(0), 38 * s, CITY_Z * s, hexC(0xc9c4b4)); int n = 0;
+        for (size_t i = 1; i < C.bld.size(); i++) { const Bld& b = C.bld[i]; if (b.size < 2) continue; std::string t = b.name + (b.size == 4 ? "" : "  " + std::to_string(b.floors)); const bool left = b.cx < HWY_X; const float y = 110 + 62.f * n++, x = left ? ox - 60 : ox + CITY_X * s + 60, yy = Y(b.cz); (void)y; ui.text(x, yy - 9, t.c_str(), 2, hexC(U_PAPER), left ? 2 : 0); ui.line(left ? x + 8 : x - 8, yy, X(b.cx), yy, 2, hexC(U_PAPER, .4f)); }
+        auto dot_ = [&](vec3 p, u32 c) { ui.diamond(X(p.x), Y(p.z), 11, hexC(U_INK)); ui.diamond(X(p.x), Y(p.z), 8, hexC(c)); }; if (!G.have) for (const Job& j : G.offer) dot_(G.spotAt(j.a), U_AMBER); else dot_(G.spotAt(G.job.b), U_TEAL);
+        const vec3 p = G.me(); const float a = G.mode == FOOT ? G.yaw : G.veh[G.cur].yaw, x = X(p.x), y = Y(p.z); auto P = [&](float q, float r, float& u, float& v) { u = x + sinf(a + q) * r; v = y - cosf(a + q) * r; }; float A[6]; P(0, 16, A[0], A[1]); P(2.5f, 13, A[2], A[3]); P(-2.5f, 13, A[4], A[5]); ui.tri(A[0], A[1], A[2], A[3], A[4], A[5], hexC(0xffffff)); ui.text(W / 2, 14, G.street(p).c_str(), 3, hexC(U_AMBER), 1);
+    }
+
+    // ---- menus
+    struct Item { std::string name, value; int id; };
+    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_FULL, I_UP };
+    std::vector<Item> items() const {
+        std::vector<Item> m; auto add_ = [&](const char* n, int id, std::string v = "") { Item i = { n, v, id }; m.push_back(i); };
+        if (page == PG_TITLE) add_("ENTER THE CITY", I_START), add_("BUILD ANOTHER CITY", I_NEW), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("QUIT", I_QUIT);
+        if (page == PG_PAUSE) add_("CARRY ON", I_START), add_("UPGRADES", I_SHOP), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("BACK TO THE TITLE", I_TITLE);
+        if (page == PG_SHOP) { for (int i = 0; i < 4; i++) add_(Game::upName(i), I_UP + i, G.up[i] >= 3 ? "BEST THERE IS" : "$" + std::to_string(G.upCost(i)) + "   " + std::to_string(G.up[i]) + "/3"); add_("BACK", I_BACK); }
+        if (page == PG_SET) add_("MOUSE SPEED", I_SENS, std::to_string(set.sens)), add_("VOLUME", I_VOL, std::to_string(set.vol)), add_("PICTURE", I_SCALE, std::to_string(set.scale * 10) + "%"), add_("FIELD OF VIEW", I_FOV, std::to_string(set.fov)), add_("SWAY", I_SWAY, SWAY_NAME[set.sway]), add_("TIME OF DAY", I_CLOCK, CLOCK_NAME[set.clock]), add_("SHADOWS", I_SHADOW, set.shadows ? "ON" : "OFF"), add_("FULL SCREEN", I_FULL, ""), add_("BACK", I_BACK);
+        if (page == PG_KEYS) add_("BACK", I_BACK);
+        return m;
+    }
+    float rowY(int i) const { return (page == PG_KEYS ? 930.f : 470.f) + i * 58.f; }
+    int rowAt(float x, float y, int n) const { for (int i = 0; i < n; i++) if (x > 90 && x < 1100 && y > rowY(i) - 15 && y < rowY(i) + 43) return i; return -1; }
+    void go(int p) { page = p; sel = 0; }
+    void turn(int id, int d) {
+        auto step = [&](int& v, int a, int b, int s = 1) { v = tmax(a, tmin(b, v + d * s)); };
+        if (id == I_SENS) step(set.sens, 1, 15); if (id == I_VOL) step(set.vol, 0, 10); if (id == I_SCALE) step(set.scale, 4, 15); if (id == I_FOV) step(set.fov, 45, 90, 3); if (id == I_SWAY) set.sway = (set.sway + d + 4) % 4; if (id == I_CLOCK) set.clock = (set.clock + d + 6) % 6; if (id == I_SHADOW) set.shadows ^= 1; apply();
+    }
+    void menu() {
+        const float W = ui.W; if (page != PG_TITLE) ui.rect(0, 0, W, 1080, hexC(U_INK, .62f)); else { const size_t n = ui.v->size(); ui.rect(0, 0, 1100, 1080, hexC(U_INK, .66f)); for (size_t i = n; i < ui.v->size(); i++) if ((*ui.v)[i].x > 1) (*ui.v)[i].a = 0; }
+        const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "UPGRADES", "CONTROLS", "" }; ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
+        if (page == PG_TITLE) ui.textf(104, 400, 3, hexC(U_AMBER), 0, G.done ? "%d DELIVERIES   $%d   HIGHEST FLOOR %d" : "25 BY 40 BLOCKS AND 1310 FLOORS", G.done, G.money, (int)(G.highest / 4) + 1); if (page == PG_SHOP) ui.textf(104, 340, 4, hexC(U_AMBER), 0, "$%d", G.money);
+        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK, TURN THE HELICOPTER" }, { "SHIFT", "RUN, FLY FASTER" }, { "SPACE", "JUMP, HANDBRAKE, CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE" }, { "CTRL", "DESCEND" }, { "E", "GET IN OR OUT, LIFT UP" }, { "Q", "LIFT DOWN" }, { "C", "HAVE YOUR CAR BROUGHT" }, { "H", "HAVE YOUR HELICOPTER BROUGHT" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 230; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 47; }
+        const std::vector<Item> m = items(); for (int i = 0; i < (int)m.size(); i++) { const bool on = i == sel; const float y = rowY(i); if (on) ui.rect(100, y - 13, 6, 54, hexC(U_AMBER)); ui.text(124, y, m[i].name.c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); if (!m[i].value.empty()) ui.text(620, y, ((on && page == PG_SET ? "< " : "") + m[i].value + (on && page == PG_SET ? " >" : "")).c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); }
+    }
+
+    void frame(FrameDesc& f, int W, int H, float dt, float t, bool noUi = false) {
+        camera(dt, t); render(f, W, H, t, noUi);
+    }
+    void render(FrameDesc& f, int W, int H, float t, bool noUi) { // from eye, ey, ep, er
+        cf = dirFrom(ey, ep); cr = norm(cross(cf, UP)); if (fabsf(ep) > 1.56f) cr = cross(dirFrom(ey, 0), UP); cu = cross(cr, cf); if (er) { const vec3 a = cr * cosf(er) + cu * sinf(er); cu = cu * cosf(er) - cr * sinf(er); cr = a; }
+        f.cam = eye; f.r = cr; f.u = cu; f.f = cf; f.fov = set.fov * PI / 180; f.shadows = set.shadows != 0; cty = tanf(f.fov / 2); ctx = cty * W / H; f.cut = cut || len(eye - lastEye) > 60; cut = false; lastEye = eye;
+        air(f.u_, t); f.draw.clear(); out = &f.draw; things(t); f.bld.resize(C.bld.size()); for (size_t i = 0; i < C.bld.size(); i++) { const City::Sway& s = C.now[i]; BldU b = { { tmax(1.f, C.bld[i].H), 0, 0, 0 }, { s.ax, s.az, s.bx, s.bz } }; f.bld[i] = b; }
+        ui.begin(f.ui, W, H); if (noUi) return; if (page == PG_PLAY) hud(); else if (page == PG_MAP) map(); else menu();
+    }
+    void wait(FrameDesc& f, int W, int H) { ui.begin(f.ui, W, H); ui.rect(0, 0, ui.W, 1080, hexC(U_INK)); ui.text(ui.W / 2, 500, "BUILDING THE CITY", 6, hexC(U_PAPER), 1); }
+};

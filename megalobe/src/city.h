@@ -1,0 +1,813 @@
+// city.h - the city: 25 x 40 blocks with an interstate down the middle. It started as the Fort Worth generator in ..\ggscapes
+// (src\gen_fortworth.h: a net of streets, a kind for every block, blocks cut into one, two or four lots, setbacks, clutter on the
+// roofs) and grew from there: many more building styles, and towers that were never in it.
+// x is east, z is south, y is up, in meters. Street i runs along x = 96 i, street j along z = 96 j; a street is 20 m wide with its
+// sidewalks, so a block is 76 m and a lot is always a whole number of 4 m tiles.
+//
+// A building is a stack of "masses": boxes whose outer 3 m are filled from the tiles in tiles.h. Nothing of that is stored. vox() says
+// what is in any voxel, here for feet and wheels, and the same sums in common.glsl for the picture. Change both.
+#pragma once
+#include "tiles.h"
+#include "font.h"
+
+static const int GX = 25, GZ = 40, CELL = 96;
+static const float CITY_X = GX * CELL, CITY_Z = GZ * CELL, HWY_X = 1200, DECK = 8;
+enum Kind { K_WALLS, K_SOLID, K_DECK, K_SLAB, K_GLOW, K_EARTH };
+enum { LK_G0, LK_GN, LK_GROW, LK_GUP, LK_MID, LK_PW, LK_PH, LK_ALT, LK_ALTP, LK_BAND, LK_BANDN, LK_TOP, LK_PIER, LK_PIERN, LK_MEGA, LK_MEGAP, LK_CORNER, LK_CORNERD, LK_PARAPET, LK_ROOF, LK_ROOFN, LK_UNDER };
+
+struct Box { int x0, y0, z0, sx, sy, sz, base, H; u32 look, bld, kind, seed; };      // what the card gets: at most 64 m high, so that it can lean
+struct Look { float wall[4], trim[4], acc[4], glass[4]; int k[24]; };                // wall[3]: how many windows are lit at night. glass[3]: how much it mirrors
+struct Mass { int x0, y0, z0, x1, y1, z1; u32 look, bld, kind, seed; };              // in voxels
+struct Bld { float cx, cz, H, amp, period, dirx, dirz, phase; int size; std::string name; int floors; float hx, hz; };
+struct Prop { int mesh; float x, y, z, yaw; int bld; u32 tint; };
+struct Spot { vec3 p; int bld, floor, kind; };                                       // kind 0: street door, 1: up there, with a lift, 2: a roof one can land on
+struct Lift { int bld; float x, z; float dir; std::vector<float> stop; float y, v; int to; float vmax; };
+struct Pad { vec3 p; int bld; };
+
+enum PropMesh { P_LAMP, P_SIGNAL, P_HYDRANT, P_BENCH, P_BIN, P_SHELTER, P_TREE, P_TREE_B, P_TREE_C, P_TANK, P_MAILBOX, P_PLANTER, P_LAMP2, P_SIGN0, P_SIGN1, P_SIGN2, P_SIGN3, P_CART, P_KINDS };
+enum Layer { G_STREET, G_PLAZA, G_PARK, G_LOT, G_UNDER, G_DECK, G_FIELD, G_YARD, G_LAYERS };
+
+static const char* const SIZE_NAME[] = { "building", "huge scraper", "megascraper", "ultrascraper", "fab" };
+
+struct City {
+    std::vector<Look> looks;
+    std::vector<Mass> mass;
+    std::vector<Box> box;
+    std::vector<Bld> bld;
+    std::vector<Prop> prop[GZ][GX];
+    std::vector<Prop> high; // props that stand on buildings
+    std::vector<Spot> spot;
+    std::vector<Lift> lift;
+    std::vector<Pad> pad;
+    int own[GZ][GX];  // which big building a block belongs to, -1: none, -2: the interstate
+    int layer[GZ][GX];
+    u32 cells[(GZ + 2) * (GX + 2)];
+    u32 seed = 1;
+    float wind = 1;
+    double t = 0;
+    int count[5] = {};
+
+    // ---- chance
+    u32 salt = 0;
+    float rn() { return hf(seed, ++salt, 77); }
+    int ri(int n) { return tmin(n - 1, (int)(rn() * n)); }
+    bool hit(float p) { return rn() < p; }
+
+    // ---- looks
+    static vec3 lin(float r, float g, float b) { return V(powf(r, 2.2f), powf(g, 2.2f), powf(b, 2.2f)); }
+    static void put4(float* o, vec3 c, float a) { o[0] = c.x; o[1] = c.y; o[2] = c.z; o[3] = a; }
+    Look mk(vec3 wall, vec3 trim, vec3 acc, vec3 glass, float lit, float mirror, int mid, int pw = 1, int ph = 1) {
+        Look l;
+        memset(&l, 0, sizeof l);
+        put4(l.wall, wall, lit); put4(l.trim, trim, 0); put4(l.acc, acc, 0); put4(l.glass, glass, mirror);
+        int* k = l.k;
+        k[LK_G0] = T_LOBBY; k[LK_GN] = 2; k[LK_GROW] = 2; k[LK_GUP] = T_LOBBY_UP; k[LK_MID] = mid; k[LK_PW] = pw; k[LK_PH] = ph; k[LK_ALT] = mid; k[LK_TOP] = mid; k[LK_CORNER] = 3; k[LK_CORNERD] = 3; k[LK_PARAPET] = 4; k[LK_ROOF] = R_BARE; k[LK_ROOFN] = 5;
+        return l;
+    }
+    u32 add(const Look& l) { looks.push_back(l); return (u32)looks.size() - 1; }
+
+    // ---- putting things down (in meters, floors are 4 m)
+    int newBld(float x0, float z0, float x1, float z1, int floors, int size, const std::string& name) {
+        Bld b;
+        b.cx = (x0 + x1) / 2; b.cz = (z0 + z1) / 2; b.hx = (x1 - x0) / 2; b.hz = (z1 - z0) / 2; b.H = floors * 4.0f; b.size = size; b.name = name; b.floors = floors;
+        b.amp = size == 4 || floors < 15 ? 0 : 14 * powf(b.H / 4500, 1.25f);
+        b.period = 4 + b.H / 90;
+        float a = rn() * 2 * PI;
+        b.dirx = cosf(a); b.dirz = sinf(a); b.phase = rn() * 100;
+        bld.push_back(b);
+        count[size]++;
+        return (int)bld.size() - 1;
+    }
+    static int vx(float m) { return (int)floorf(m * 4 + .5f); }
+    void solid(int b, float x0, float y0, float z0, float x1, float y1, float z1, u32 look, u32 kind = K_SOLID) {
+        Mass m = { vx(x0), vx(y0), vx(z0), vx(x1), vx(y1), vx(z1), look, (u32)b, kind, hs3(seed, ++salt, 5) };
+        if (m.x1 > m.x0 && m.y1 > m.y0 && m.z1 > m.z0) mass.push_back(m);
+    }
+    void walls(int b, float x0, float z0, float w, float d, int f0, int f1, u32 look) {
+        if (w < 8 || d < 8 || f1 <= f0) return;
+        Mass m = { vx(x0), f0 * 16, vx(z0), vx(x0 + w), f1 * 16 + 12, vx(z0 + d), look, (u32)b, K_WALLS, hs3(seed, ++salt, 6) };
+        mass.push_back(m);
+    }
+    void centered(int b, float cx, float cz, float w, float d, int f0, int f1, u32 look) { walls(b, floorf(cx - w / 2), floorf(cz - d / 2), w, d, f0, f1, look); }
+    void letters(int b, const char* s, float x, float y, float z, float px, bool alongX, float thick, u32 look) { // y: the lower edge
+        for (; *s; s++) {
+            const Glyph* g = glyphOf(*s);
+            if (!g) { x += alongX ? 3 * px : 0; z += alongX ? 0 : 3 * px; continue; }
+            for (int r = 0; r < 9; r++)
+                for (int u = 0; u < g->w;) {
+                    if (!(g->r[r] >> (7 - u) & 1)) { u++; continue; }
+                    int e = u;
+                    while (e < g->w && (g->r[r] >> (7 - e) & 1)) e++;
+                    float y0 = y + (8 - r) * px;
+                    if (alongX) solid(b, x + u * px, y0, z, x + e * px, y0 + px, z + thick, look, K_GLOW);
+                    else solid(b, x, y0, z + u * px, x + thick, y0 + px, z + e * px, look, K_GLOW);
+                    u = e;
+                }
+            (alongX ? x : z) += (g->w + 2) * px;
+        }
+    }
+    void place(int mesh, float x, float y, float z, float yaw, u32 tint = 0xffffff, int b = 0) {
+        Prop p = { mesh, x, y, z, yaw, b, tint };
+        int i = ifloor(x / CELL), j = ifloor(z / CELL);
+        if (b || i < 0 || j < 0 || i >= GX || j >= GZ) high.push_back(p); else prop[j][i].push_back(p);
+    }
+    void door(float x, float z) { Spot s = { V(x, .25f, z), 0, 1, 0 }; spot.push_back(s); }
+    void roofSpot(int b, float x, float z, int f, int kind) { Spot s = { V(x, f * 4 + .25f, z), b, f, kind }; spot.push_back(s); if (kind == 2) { Pad p = { s.p, b }; pad.push_back(p); } }
+
+    // A glass lift on the outside of a wall that faces dir (+1: south, -1: north). Every stop is a roof or a terrace of 1.5 m parapet
+    void addLift(int b, float x, float face, float dir, float from, const std::vector<int>& stops, u32 track) {
+        Lift l;
+        l.bld = b; l.x = x; l.z = face + dir * 2.0f; l.dir = dir; l.v = 0; l.to = 0;
+        l.stop.push_back(from);
+        float top = 0;
+        for (int f : stops) l.stop.push_back(f * 4 + 1.5f), top = tmax(top, f * 4 + 1.5f);
+        l.y = from;
+        l.vmax = clampf((top - from) / 38, 10, 105);
+        auto zs = [&](float a, float c, float y0, float y1, float w) { float p = face - dir * a, q = face - dir * c; solid(b, x - w, y0, tmin(p, q), x + w, y1, tmax(p, q), track); };
+        float low = tmax(0.0f, from - .25f);
+        for (int f : stops) zs(0, 1, low, f * 4 + 1.5f, 2.5f), low = f * 4 + 5.0f; // open where one gets out
+        for (int f : stops) { // two steps down from the parapet
+            float y = f * 4.0f;
+            zs(1.5f, 2.75f, y, y + 1.25f, 2);
+            zs(2.75f, 4, y, y + .75f, 2);
+            solid(b, x - 3, y + 4.5f, tmin(face, face - dir * 3), x + 3, y + 5, tmax(face, face - dir * 3), track); // and a little roof
+            solid(b, x - 3, y, face - dir * 1.5f - .25f, x - 2.5f, y + 4.5f, face - dir * 1.5f + .25f, track), solid(b, x + 2.5f, y, face - dir * 1.5f - .25f, x + 3, y + 4.5f, face - dir * 1.5f + .25f, track);
+        }
+        lift.push_back(l);
+    }
+
+    // ---- styles
+    vec3 brick() {
+        static const float P[][3] = { { .62f, .36f, .28f }, { .70f, .46f, .34f }, { .78f, .66f, .50f }, { .84f, .77f, .64f }, { .66f, .62f, .56f }, { .52f, .30f, .24f }, { .80f, .78f, .73f }, { .58f, .50f, .42f }, { .47f, .26f, .22f }, { .74f, .57f, .42f } };
+        const float* p = P[ri(10)];
+        return lin(p[0], p[1], p[2]) * (.88f + .24f * rn());
+    }
+    vec3 concrete() { float g = .55f + .22f * rn(); return lin(g * 1.02f, g, g * .95f); }
+    vec3 accent() {
+        static const float P[][3] = { { .72f, .22f, .16f }, { .14f, .42f, .40f }, { .88f, .58f, .14f }, { .18f, .30f, .55f }, { .34f, .42f, .22f }, { .60f, .28f, .40f }, { .86f, .78f, .60f }, { .24f, .52f, .62f } };
+        const float* p = P[ri(8)];
+        return lin(p[0], p[1], p[2]);
+    }
+    vec3 glassy() {
+        static const float P[][3] = { { .30f, .42f, .48f }, { .22f, .36f, .42f }, { .42f, .46f, .46f }, { .34f, .30f, .24f }, { .20f, .28f, .42f }, { .28f, .40f, .34f }, { .16f, .18f, .20f } };
+        const float* p = P[ri(7)];
+        return lin(p[0], p[1], p[2]);
+    }
+    enum Style { S_WALKUP, S_BRICK, S_DECO, S_CURTAIN, S_FIN, S_RIBBON, S_BALCONY, S_BRUT, S_CAPSULE, S_OFFICE, S_HEX, S_GARDEN, S_GARAGE, S_STRIP, S_SOLAR, STYLES };
+    Look style(int s, bool shops) {
+        vec3 w = brick(), t = mix(w * 1.2f, lin(.80f, .76f, .68f), .5f), a = accent(), g = glassy();
+        Look l;
+        switch (s) {
+        case S_WALKUP: l = mk(w, t, a, g, .45f, .35f, T_SASH, 1, 1); l.k[LK_ALT] = hit(.5f) ? T_AC : T_SASH_B; l.k[LK_ALTP] = 60; l.k[LK_TOP] = T_CORNICE; l.k[LK_GROW] = 1; l.k[LK_ROOF] = R_BARE; if (hit(.5f)) l.k[LK_PIER] = T_ESCAPE, l.k[LK_PIERN] = 5; break;
+        case S_BRICK: l = mk(w, t, a, g, .42f, .4f, hit(.5f) ? T_PUNCH : T_SASH); l.k[LK_ALT] = l.k[LK_MID] + 1; l.k[LK_ALTP] = 70; l.k[LK_TOP] = T_CORNICE; l.k[LK_BAND] = T_CORNICE; l.k[LK_BANDN] = 12 + ri(8); break;
+        case S_DECO: l = mk(mix(w, lin(.78f, .72f, .60f), .6f), t, mix(a, lin(.62f, .46f, .20f), .6f), g, .4f, .4f, T_DECO); l.k[LK_ALT] = T_DECO_B; l.k[LK_PH] = 1; l.k[LK_PIER] = T_DECO_PIER; l.k[LK_PIERN] = 4 + ri(3); l.k[LK_TOP] = T_CROWN; l.k[LK_CORNER] = 6; l.k[LK_CORNERD] = 2; break;
+        case S_CURTAIN: l = mk(concrete() * .6f, hit(.5f) ? lin(.20f, .22f, .24f) : lin(.60f, .62f, .62f), mix(g, a, .3f), g, .5f, .85f, hit(.5f) ? T_CURTAIN : T_CURTAIN_B); l.k[LK_BAND] = T_LOUVER; l.k[LK_BANDN] = 18 + ri(12); l.k[LK_CORNER] = 1; l.k[LK_CORNERD] = 4; break;
+        case S_FIN: l = mk(concrete(), lin(.52f, .54f, .55f), a, g, .5f, .8f, hit(.5f) ? T_FIN : T_FIN_B); l.k[LK_BAND] = hit(.4f) ? T_SKYL_B : T_LOUVER; l.k[LK_BANDN] = 14 + ri(12); l.k[LK_CORNER] = 2; l.k[LK_CORNERD] = 1; break;
+        case S_RIBBON: l = mk(concrete() * 1.15f, t, a, g, .5f, .6f, hit(.5f) ? T_RIBBON : T_RIBBON_B); l.k[LK_ALT] = l.k[LK_MID]; l.k[LK_CORNER] = 0; break;
+        case S_BALCONY: l = mk(mix(concrete(), w, .35f) * 1.15f, lin(.82f, .80f, .76f), a, g, .5f, .4f, T_BALC_B, 1, 1); l.k[LK_MID] = hit(.5f) ? T_BALC : T_BALC_B; l.k[LK_ALT] = hit(.5f) ? T_PUNCH_B : T_BALC_C; l.k[LK_ALTP] = 256 + 90; l.k[LK_CORNER] = 2; break;
+        case S_BRUT: l = mk(concrete() * .85f, concrete(), a, g, .4f, .35f, T_BRUT, 2, 1); l.k[LK_GUP] = T_PIER; l.k[LK_CORNER] = 5; l.k[LK_CORNERD] = 1; break;
+        case S_CAPSULE: l = mk(concrete(), lin(.7f, .7f, .7f), a, g, .55f, .4f, T_CAPSULE); l.k[LK_ALT] = T_CAPSULE_B; l.k[LK_ALTP] = 50; l.k[LK_CORNER] = 0; l.k[LK_BAND] = T_LOUVER; l.k[LK_BANDN] = 9; break;
+        case S_OFFICE: l = mk(mix(concrete(), w, .5f), t, a, g, .55f, .5f, T_OFFICE); l.k[LK_ALT] = T_OFFICE_B; l.k[LK_ALTP] = 80; l.k[LK_CORNER] = 4; l.k[LK_CORNERD] = 2; break;
+        case S_HEX: l = mk(concrete() * 1.3f, lin(.55f, .56f, .56f), a, g, .5f, .5f, T_HEX); l.k[LK_ALT] = T_HEX_B; l.k[LK_ALTP] = 70; l.k[LK_CORNER] = 2; break;
+        case S_GARDEN: l = mk(lin(.84f, .83f, .79f), lin(.62f, .52f, .40f), a, g, .5f, .4f, T_GARDEN); l.k[LK_ALT] = T_GARDEN_B; l.k[LK_ALTP] = 110; l.k[LK_CORNER] = 2; l.k[LK_ROOF] = R_GREEN; break;
+        case S_GARAGE: l = mk(concrete(), t, a, g, .1f, .1f, T_GARAGE); l.k[LK_G0] = T_GARAGE_IN; l.k[LK_GN] = 1; l.k[LK_GROW] = 1; l.k[LK_CORNER] = 6; break;
+        case S_STRIP: l = mk(w, t, a, g, .5f, .3f, T_SHOP); l.k[LK_TOP] = T_SHOP; l.k[LK_CORNER] = 1; break;
+        default: l = mk(concrete() * .7f, lin(.5f, .5f, .52f), a, g, .45f, .5f, T_SOLARW, 1, 2); l.k[LK_ALT] = T_OFFICE; l.k[LK_MID] = T_SOLARW; l.k[LK_ALTP] = 128; break;
+        }
+        if (s != S_GARAGE && (shops || s == S_STRIP)) { l.k[LK_G0] = T_SHOP; l.k[LK_GN] = hit(.15f) ? 5 : 4; l.k[LK_GROW] = 1; }
+        if (l.k[LK_ROOF] == R_BARE && s != S_GARAGE) { static const int R[] = { R_AC, R_VENT, R_DUCT, R_SKYL, R_SOLAR, R_FANS }; l.k[LK_ROOF] = R[ri(6)]; }
+        l.k[LK_ROOFN] = s == S_GARDEN ? 1 : 3 + ri(4);
+        return l;
+    }
+    static Look noStreet(Look l) { l.k[LK_G0] = l.k[LK_MID]; l.k[LK_GN] = 1; l.k[LK_GROW] = 1; return l; }
+    void helipad(Look& l) { l.k[LK_ROOF] = -1; }
+
+    std::string towerName() {
+        static const char* const A[] = { "Meridian", "Halcyon", "Atlas", "Corvane", "Ostrander", "Lodestar", "Kessler", "Vantage", "Bellwether", "Marrow", "Quillon", "Sable", "Tallgrass", "Umber", "Wexford", "Northgate", "Pallas", "Juniper", "Ironwood", "Calloway", "Denholm", "Everest", "Fathom", "Gantry" };
+        static const char* const B[] = { "Tower", "Spire", "Center", "Heights", "Exchange", "House", "Plaza", "Arcology", "Terrace", "Works" };
+        return std::string(A[ri(24)]) + " " + B[ri(10)];
+    }
+
+    // ---- ordinary buildings
+    void roofStuff(int b, float x, float z, float w, float d, int f, u32 look, bool pad_) {
+        float y = f * 4 + .25f;
+        if (pad_) { roofSpot(b, x + w / 2, z + d / 2, f, 2); return; }
+        if (w >= 20 && d >= 20 && hit(.65f)) { Look m = mk(concrete(), concrete(), accent(), glassy(), 0, 0, T_LOUVER); m = noStreet(m); m.k[LK_MID] = m.k[LK_G0] = m.k[LK_TOP] = hit(.5f) ? T_LOUVER : T_PLAIN; walls(b, x + 4 + 4 * ri((int)(w - 16) / 4), z + 4 + 4 * ri((int)(d - 16) / 4), 8, 8, f, f + 1 + ri(2), add(m)); }
+        if (f < 25 && w >= 12 && d >= 12 && hit(.5f)) place(P_TANK, x + w - 5, y, z + d - 5, rn() * 6, 0xffffff, b);
+        if (f > 14 && hit(.4f)) { float h = 8 + rn() * 20, cx = floorf(x + w / 2), cz = floorf(z + d / 2); solid(b, cx - .5f, y, cz - .5f, cx + .5f, y + h, cz + .5f, look); solid(b, cx - .25f, y + h, cz - .25f, cx + .25f, y + h * 1.6f, cz + .25f, look); }
+    }
+    void ordinary(float x, float z, float w, float d, int floors, bool shops) {
+        int s;
+        if (floors <= 2) s = hit(.6f) ? S_STRIP : S_BRICK;
+        else if (floors <= 7) { static const int P[] = { S_WALKUP, S_WALKUP, S_BRICK, S_BRICK, S_BALCONY, S_OFFICE, S_GARDEN, S_RIBBON, S_DECO }; s = P[ri(9)]; }
+        else if (floors <= 22) { static const int P[] = { S_BRICK, S_DECO, S_DECO, S_RIBBON, S_BALCONY, S_BALCONY, S_BRUT, S_OFFICE, S_CAPSULE, S_HEX, S_GARDEN, S_FIN }; s = P[ri(12)]; }
+        else { static const int P[] = { S_CURTAIN, S_CURTAIN, S_FIN, S_FIN, S_DECO, S_BALCONY, S_OFFICE, S_HEX, S_CAPSULE, S_BRUT, S_SOLAR, S_GARDEN }; s = P[ri(12)]; }
+        if (hit(.08f) && floors > 2 && floors < 11 && w > 28) s = S_GARAGE;
+        Look l = style(s, shops && s != S_GARAGE);
+        bool land = floors > 16 && w >= 24 && d >= 24 && hit(.30f);
+        int b = newBld(x, z, x + w, z + d, floors, 0, "");
+        Look top = noStreet(l);
+        if (land) helipad(top);
+        u32 L = add(l), T = add(top);
+        int f1 = floors;
+        const bool step = floors > 9 && tmin(w, d) >= 24 && s != S_GARAGE && s != S_CAPSULE;
+        if (!step || hit(.25f)) {
+            if (land) { Look q = l; helipad(q); L = add(q); }
+            walls(b, x, z, w, d, 0, floors, L);
+            roofStuff(b, x, z, w, d, floors, L, land);
+        } else if (s == S_DECO || s == S_BRICK || s == S_OFFICE || hit(.4f)) { // setbacks, one after the other
+            float X = x, Z = z, W = w, D = d;
+            int f0 = 0, n = 2 + ri(3);
+            for (int i = 0; i < n; i++) {
+                f1 = i == n - 1 ? floors : (int)(floors * (.45f + .5f * i / n)) + ri(3);
+                f1 = tmax(f1, f0 + 1);
+                walls(b, X, Z, W, D, f0, f1, i ? T : L);
+                f0 = f1;
+                if (i == n - 1 || W < 20 || D < 20) break;
+                X += 4; Z += 4; W -= 8; D -= 8;
+            }
+            bld[b].floors = f1; bld[b].H = f1 * 4.0f;
+            roofStuff(b, X, Z, W, D, f1, T, land && W >= 16 && D >= 16);
+        } else { // a slab on a podium
+            int p = 2 + ri(4);
+            float W = tmax(16.0f, floorf(w * (.5f + .3f * rn()) / 4) * 4), D = tmax(16.0f, floorf(d * (.5f + .4f * rn()) / 4) * 4), X = x + 4 * ri((int)(w - W) / 4 + 1), Z = z + 4 * ri((int)(d - D) / 4 + 1);
+            Look g = l;
+            g.k[LK_ROOF] = R_GREEN;
+            g.k[LK_ROOFN] = 2;
+            walls(b, x, z, w, d, 0, p, add(g));
+            walls(b, X, Z, W, D, p, floors, T);
+            roofStuff(b, X, Z, W, D, floors, T, land && W >= 20 && D >= 20);
+        }
+        if (!shops) return;
+        if (floors > 5 && hit(.35f)) { // a sign down the front
+            vec3 c = accent() * 1.5f;
+            Look q = mk(c, c, c, c, 0, 0, T_PLAIN);
+            float h = 4.0f * tmin(floors - 3, 6);
+            bool side = hit(.5f);
+            if (side) solid(b, x - 1.5f, 8, z + 4, x, 8 + h, z + 4.5f, add(q), K_GLOW); else solid(b, x + 4, 8, z - 1.5f, x + 4.5f, 8 + h, z, add(q), K_GLOW);
+        }
+    }
+    void block(int i, int j) {
+        const float X = i * CELL + 10.0f, Z = j * CELL + 10.0f;
+        float near_ = 1e9f; // how far to something that is really tall
+        for (const Bld& b : bld) if (b.size == 3 || b.size == 2) near_ = tmin(near_, sqrtf((b.cx - X) * (b.cx - X) + (b.cz - Z) * (b.cz - Z)) * (b.size == 3 ? .7f : 1));
+        const float dense = clampf(1.15f - near_ / 1100, .12f, 1) * (.55f + .75f * hf(i / 3, j / 3, seed + 9)), h = rn();
+        layer[j][i] = G_PLAZA;
+        if (h < .045f) { // a park
+            layer[j][i] = G_PARK;
+            for (int k = 0; k < 26; k++) { float x = X + 3 + 70 * rn(), z = Z + 3 + 70 * rn(); if (fabsf(x - X - 38) < 4 || fabsf(z - Z - 38) < 4) continue; place(P_TREE + ri(3), x, .25f, z, rn() * 6, 0xffffff - ri(40) * 0x010101); }
+            for (int k = 0; k < 8; k++) place(P_BENCH, X + 14 + 16 * (k % 4), .25f, Z + (k < 4 ? 33 : 43), k < 4 ? PI : 0);
+            place(P_CART, X + 38, .25f, Z + 30, 1);
+            door(X + 38, Z + 38);
+            return;
+        }
+        if (h < .09f) { layer[j][i] = G_LOT; for (int k = 0; k < 4; k++) place(P_LAMP2, X + 20 + 36 * (k & 1), .25f, Z + 20 + 36 * (k >> 1), 0); return; }
+        auto high = [&] { return tmax(1, (int)(lerpf(3, 46, dense * dense) * (.35f + 1.15f * rn()))); };
+        if (hit(.10f)) { // shops around a yard
+            const int f = 1 + ri(3);
+            ordinary(X, Z, 76, 20, f, true); ordinary(X, Z + 56, 76, 20, f + ri(2), true); ordinary(X, Z + 20, 20, 36, f, true);
+        } else {
+            static const int CUT[6][4] = { { 76, 0, 0, 0 }, { 36, 40, 0, 0 }, { 24, 28, 24, 0 }, { 20, 20, 36, 0 }, { 44, 32, 0, 0 }, { 20, 16, 20, 20 } };
+            const bool turn = hit(.5f);
+            const int rows = hit(.18f) ? 1 : 2, a = ri(76) % 3 == 0 ? 36 : 40;
+            for (int r = 0; r < rows; r++) {
+                const int rz = r ? a : 0, rd = rows == 1 ? 76 : r ? 76 - a : a;
+                const int* c = CUT[rows == 1 ? (hit(.5f) ? 0 : 1) : hit(.08f) ? 0 : 1 + ri(5)];
+                float at = 0;
+                for (int k = 0; k < 4 && c[k]; k++) {
+                    const int f = high();
+                    if (f > 1 || hit(.9f)) { if (turn) ordinary(X + rz, Z + at, (float)rd, (float)c[k], f, f < 12 || hit(.6f)); else ordinary(X + at, Z + rz, (float)c[k], (float)rd, f, f < 12 || hit(.6f)); }
+                    else for (int q = 0; q < 3; q++) place(P_TREE + ri(3), X + at + 4 + 8 * q, .25f, Z + rz + 8, q * 2.f);
+                    at += c[k];
+                }
+            }
+        }
+    }
+
+    // ---- the big ones. Every one gets the ground of its blocks, and its name
+    struct Area { float x0, z0, x1, z1; float w() const { return x1 - x0; } float d() const { return z1 - z0; } float cx() const { return (x0 + x1) / 2; } float cz() const { return (z0 + z1) / 2; } };
+    Area claim(int i, int j, int w, int d, int who) {
+        for (int b = j; b < j + d; b++) for (int a = i; a < i + w; a++) own[b][a] = own[b][a] == -2 ? -2 : who, layer[b][a] = G_PLAZA;
+        Area r = { i * CELL + 10.0f, j * CELL + 10.0f, (i + w) * CELL - 10.0f, (j + d) * CELL - 10.0f };
+        return r;
+    }
+    void terrace(int b, float x0, float z0, float x1, float z1, int f, int n) { // trees far up
+        for (int k = 0; k < n; k++) place(P_TREE + ri(3), lerpf(x0, x1, rn()), f * 4 + .25f, lerpf(z0, z1, rn()), rn() * 6, 0xffffff, b);
+    }
+    void spire(int b, float x, float z, float w, float y, float h, u32 look) { // thinner with every stretch
+        int n = 6;
+        for (int i = 0; i < n; i++) { float r = tmax(.5f, floorf(w * (1 - i / (float)n))) / 2; solid(b, x - r, y + h * i / n, z - r, x + r, y + h * (i + 1) / n, z + r, look); }
+    }
+    void crossed(int b, float cx, float cz, float w, float d, int f0, int f1, u32 look, float cut = .72f) { // two slabs through each other: a plan with notched corners
+        const float a = floorf(w * cut / 8) * 8, c = floorf(d * cut / 8) * 8;
+        centered(b, cx, cz, w, c, f0, f1, look);
+        centered(b, cx, cz, a, d, f0, f1, look);
+    }
+    void ultraStraddle(int i, int j) { // stands on two legs over the interstate
+        Area r = claim(i, j, 5, 5, 1);
+        const int F = 1310;
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 3, "Straddle Center");
+        vec3 stone = lin(.80f, .74f, .64f), bronze = lin(.55f, .38f, .20f);
+        Look l = mk(stone, lin(.88f, .84f, .76f), bronze, lin(.30f, .34f, .36f), .5f, .6f, T_DECO);
+        l.k[LK_ALT] = T_DECO_B; l.k[LK_ALTP] = 40; l.k[LK_PIER] = T_DECO_PIER; l.k[LK_PIERN] = 6; l.k[LK_BAND] = T_SKYL_B; l.k[LK_BANDN] = 30; l.k[LK_TOP] = T_CROWN; l.k[LK_CORNER] = 12; l.k[LK_CORNERD] = 0; l.k[LK_MEGA] = 2; l.k[LK_MEGAP] = 480; l.k[LK_GROW] = 5; l.k[LK_ROOF] = R_GREEN; l.k[LK_ROOFN] = 6;
+        Look t = noStreet(l);
+        Look last = t; helipad(last);
+        Look in = l; in.k[LK_MID] = in.k[LK_ALT] = T_OFFICE; in.k[LK_PIER] = T_PIERL; in.k[LK_PIERN] = 6; in.k[LK_MEGA] = 0; // along the tunnel
+        u32 L = add(l), T = add(t), U = add(last);
+        Look span = t; span.k[LK_UNDER] = 1;
+        u32 S = add(span);
+        const float w = 200, x0 = 972, x1 = 1228, z0 = r.z0 + 2, d = 456;
+        walls(b, x0, z0, w, d, 0, 60, L); walls(b, x1, z0, w, d, 0, 60, L);
+        walls(b, 1172, z0, 56, d, 12, 60, S); // over the road
+        for (int k = 0; k < 4; k++) { float o = 2.0f * (k + 1); solid(b, 1172, 48 - 10 + 2.5f * k, z0 - 2, 1172 + o * o * .5f, 48 - 7.5f + 2.5f * k, z0 + d + 2, T); solid(b, 1228 - o * o * .5f, 48 - 10 + 2.5f * k, z0 - 2, 1228, 48 - 7.5f + 2.5f * k, z0 + d + 2, T); }
+        const float cx = 1200, cz = r.cz();
+        struct { float w, d; int f; } S_[] = { { 400, 400, 290 }, { 328, 328, 560 }, { 256, 264, 830 }, { 192, 200, 1070 }, { 128, 128, 1240 }, { 80, 80, F } };
+        int f0 = 60;
+        addLift(b, x0 + 40, z0 + d, 1, .25f, { 60 }, T);
+        for (int k = 0; k < 6; k++) {
+            const float W = S_[k].w, D = S_[k].d;
+            const int f1 = S_[k].f;
+            if (k == 5) centered(b, cx, cz, W, D, f0, f1, U); else crossed(b, cx, cz, W, D, f0, f1, k & 1 ? T : add(t));
+            if (k < 4) for (int q = 0; q < 4; q++) { float o = W / 2 - 20; centered(b, cx + (q & 1 ? o : -o), cz + (q & 2 ? o : -o), 32, 32, f0, f0 + (f1 - f0) * 2 / 3, T); }
+            const float south = floorf(cz - D / 2) + D;
+            addLift(b, cx - 24, south, 1, f0 * 4 + .25f, { f1 }, T);
+            roofSpot(b, cx + 20, south + 12, f0, 1);
+            terrace(b, cx - W / 2, south + 6, cx - 50, south + 14, f0, 10);
+            terrace(b, cx + 50, south + 6, cx + W / 2, south + 14, f0, 10);
+            f0 = f1;
+        }
+        roofSpot(b, cx, cz, F, 2);
+        for (int q = 0; q < 4; q++) spire(b, cx + (q & 1 ? 34 : -34), cz + (q & 2 ? 34 : -34), 6, F * 4, 120, T);
+        letters(b, "MEGALOBE", 1200 - 63, 60 * 4 + 12, z0 + d - 3, 2, true, 1, glow(1, .72f, .35f));
+        letters(b, "MEGALOBE", 1200 - 63, 60 * 4 + 12, z0 + 2, 2, true, 1, glow(1, .72f, .35f));
+    }
+    u32 glow(float r, float g, float bl) { vec3 c = V(r, g, bl); return add(mk(c, c, c, c, 0, 0, T_PLAIN)); }
+    void ultraBundle(int i, int j) { // nine tubes that give up one after the other
+        Area r = claim(i, j, 4, 4, 2);
+        static const int F[9] = { 620, 1104, 480, 860, 1212, 990, 540, 1104, 700 };
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, 1212, 3, "Ninefold");
+        vec3 steel = lin(.17f, .17f, .18f);
+        Look l = mk(steel, lin(.13f, .13f, .14f), lin(.8f, .42f, .12f), lin(.24f, .20f, .15f), .55f, .8f, T_FIN);
+        l.k[LK_ALT] = T_FIN; l.k[LK_MEGA] = 1; l.k[LK_MEGAP] = 480; l.k[LK_BAND] = T_LOUVER; l.k[LK_BANDN] = 40; l.k[LK_CORNER] = 6; l.k[LK_CORNERD] = 0; l.k[LK_GROW] = 4; l.k[LK_TOP] = T_CROWN;
+        Look p = l; helipad(p);
+        u32 L = add(l), P = add(p);
+        const float x = r.x0 + 2, z = r.z0 + 2;
+        for (int k = 0; k < 9; k++) {
+            const float X = x + 120 * (k % 3), Z = z + 120 * (k / 3);
+            walls(b, X, Z, 120, 120, 0, F[k], k == 4 ? L : P);
+            if (k == 4) continue;
+            roofSpot(b, X + 60, Z + 60, F[k], 2);
+        }
+        const int f = 1212;
+        for (int s = 0; s < 2; s++) spire(b, x + 180 + (s ? 34 : -34), z + 180, 14, f * 4, 300, L);
+        walls(b, x + 156, z + 156, 48, 48, f, f + 14, L);
+        addLift(b, x + 180, z + 360, 1, .25f, { 1104 }, L);
+        addLift(b, x + 60, z + 360, 1, .25f, { 540 }, L);
+        addLift(b, x + 300, z, -1, .25f, { 480 }, L);
+        roofSpot(b, x + 180, z + 346, 1104, 1); roofSpot(b, x + 60, z + 346, 540, 1); roofSpot(b, x + 300, z + 14, 480, 1);
+    }
+    void ultraShelf(int i, int j) { // four towers with a park every hundred floors, and the wind goes through in between
+        Area r = claim(i, j, 3, 4, 3);
+        const int F = 1060;
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 3, "The Shelves");
+        Look l = mk(lin(.86f, .85f, .82f), lin(.78f, .78f, .76f), lin(.30f, .52f, .48f), lin(.34f, .46f, .48f), .5f, .6f, T_BALC_B);
+        l.k[LK_ALT] = T_GARDEN_B; l.k[LK_ALTP] = 60; l.k[LK_PIER] = T_PIER; l.k[LK_PIERN] = 5; l.k[LK_BAND] = T_SKYL_B; l.k[LK_BANDN] = 25; l.k[LK_CORNER] = 8; l.k[LK_CORNERD] = 0; l.k[LK_GROW] = 4; l.k[LK_ROOF] = R_GREEN; l.k[LK_ROOFN] = 3; l.k[LK_MEGA] = 3; l.k[LK_MEGAP] = 320;
+        Look s = noStreet(l); s.k[LK_MID] = T_GARDEN; s.k[LK_ALT] = T_SKYL; s.k[LK_UNDER] = 1; s.k[LK_MEGA] = 0; s.k[LK_ROOFN] = 4; s.k[LK_PIERN] = 7;
+        Look core = noStreet(l); core.k[LK_MID] = core.k[LK_ALT] = T_TRUSS; core.k[LK_PIER] = T_PIERL; core.k[LK_MEGA] = 0;
+        Look p = l; helipad(p);
+        u32 L = add(l), S = add(s), P = add(p), C_ = add(core);
+        const float W = 268, D = 364, t = 80;
+        (void)L;
+        for (int q = 0; q < 4; q++) {
+            const float X = r.x0 + (q & 1 ? W - t : 0), Z = r.z0 + (q & 2 ? D - t : 0);
+            walls(b, X, Z, t, t, 0, F - 30 * q, P);
+            roofSpot(b, X + t / 2, Z + t / 2, F - 30 * q, 2);
+        }
+        centered(b, r.cx(), r.cz(), 48, 48, 0, F - 120, C_);
+        std::vector<int> st;
+        for (int f = 100; f <= 900; f += 100) {
+            walls(b, r.x0 + 4, r.z0 + 4, W - 8, D - 8, f - 8, f, S);
+            st.push_back(f);
+            terrace(b, r.x0 + 90, r.z0 + 14, r.x1 - 90, r.z0 + 100, f, 18);
+            terrace(b, r.x0 + 90, r.z1 - 100, r.x1 - 90, r.z1 - 24, f, 14);
+            roofSpot(b, r.cx() + 14, r.z1 - 22, f, 1);
+        }
+        addLift(b, r.cx(), r.z1 - 4, 1, .25f, st, C_);
+    }
+    void mega(int kind, int i, int j, int w, int d) {
+        Area r = claim(i, j, w, d, 10 + kind);
+        const float cx = r.cx(), cz = r.cz(), W = r.w(), D = r.d();
+        std::string name = towerName();
+        if (kind == 0) { // turns on its way up
+            const int F = 440;
+            int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
+            Look l = style(S_FIN, false); l.k[LK_GROW] = 4; l.k[LK_CORNER] = 4; l.k[LK_CORNERD] = 0; l.k[LK_ROOF] = R_GREEN;
+            Look t = noStreet(l); t.k[LK_UNDER] = 1;
+            Look q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            const float s = floorf((tmin(W, D) - 56) / 4) * 4;
+            for (int f = 0, k = 0; f < F; f += 10, k++) { float a = k * .20f, o = f ? 26.0f : 0, z = s - 4 * (k / 6); centered(b, cx + floorf(cosf(a) * o), cz + floorf(sinf(a) * o), z, z, f, tmin(F, f + 10), f + 10 >= F ? P : f ? T : L); }
+            int k = (F - 1) / 10; float a = k * .20f;
+            roofSpot(b, cx + floorf(cosf(a) * 26), cz + floorf(sinf(a) * 26), F, 2);
+        } else if (kind == 1) { // a wall with a gate for the wind
+            const int F = 330;
+            int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
+            Look l = mk(concrete() * 1.2f, lin(.72f, .71f, .68f), accent(), glassy(), .55f, .5f, T_BALC); l.k[LK_ALT] = T_BALC_C; l.k[LK_ALTP] = 120; l.k[LK_PIER] = T_PIER; l.k[LK_PIERN] = 8; l.k[LK_BAND] = T_SKYL; l.k[LK_BANDN] = 22; l.k[LK_CORNER] = 8; l.k[LK_CORNERD] = 0; l.k[LK_GROW] = 3; l.k[LK_ROOF] = R_GREEN;
+            Look t = noStreet(l); t.k[LK_UNDER] = 1;
+            Look q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            const bool wide = W >= D;
+            const float A = floorf((wide ? W : D) / 4) * 4, B = floorf((wide ? D : W) / 4) * 4 - 40, h = floorf(A * .32f / 4) * 4;
+            auto slab = [&](float u, float n, int f0, int f1, u32 lk) { if (wide) walls(b, r.x0 + u, r.z0 + 20, n, B, f0, f1, lk); else walls(b, r.x0 + 20, r.z0 + u, B, n, f0, f1, lk); };
+            slab(0, A, 0, 120, L); slab(0, h, 120, 210, T); slab(A - h, h, 120, 210, T); slab(0, A, 210, F, P);
+            roofSpot(b, cx, cz, F, 2);
+            if (wide) { addLift(b, r.x0 + 30, r.z0 + 20 + B, 1, .25f, { F }, T); roofSpot(b, r.x0 + 30, r.z0 + 8 + B, F, 1); addLift(b, cx, r.z0 + 20 + B, 1, .25f, { 120 }, T); roofSpot(b, cx, r.z0 + 8 + B, 120, 1); }
+            else { addLift(b, r.x0 + 20 + 40, r.z1, 1, .25f, { F }, T); roofSpot(b, r.x0 + 60, r.z1 - 14, F, 1); }
+            terrace(b, cx - 40, cz - 20, cx + 40, cz + 20, 120, 16);
+        } else if (kind == 2) { // a mountain of terraces
+            int b = newBld(r.x0, r.z0, r.x1, r.z1, 280, 2, name);
+            Look l = style(S_GARDEN, false); l.k[LK_GROW] = 3; l.k[LK_CORNER] = 6; l.k[LK_CORNERD] = 0; l.k[LK_ROOFN] = 5;
+            Look t = noStreet(l), q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            float w_ = floorf(W / 8) * 8, d_ = floorf(D / 8) * 8;
+            int f = 0;
+            for (int k = 0; w_ >= 40 && d_ >= 40; k++) {
+                int e = f + 8 + k;
+                const bool end = w_ - 16 < 40 || d_ - 16 < 40;
+                centered(b, cx, cz, w_, d_, f, e, end ? P : f ? T : L);
+                float s = floorf(cz - d_ / 2) + d_;
+                terrace(b, cx - w_ / 2 + 4, s - 5, cx + w_ / 2 - 4, s - 4, e, 5);
+                if (k < 6 || end) addLift(b, cx + (k & 1 ? 12 : -12), s, 1, f * 4 + .25f, { e }, T);
+                f = e; w_ -= 16; d_ -= 16;
+            }
+            bld[b].floors = f; bld[b].H = f * 4.0f;
+            roofSpot(b, cx, cz, f, 2);
+        } else if (kind == 3) { // a pair that holds hands
+            const int F = 380;
+            int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
+            Look l = style(S_CURTAIN, false); l.k[LK_MEGA] = 1; l.k[LK_MEGAP] = 320; l.k[LK_GROW] = 4; l.k[LK_CORNER] = 4; l.k[LK_CORNERD] = 0;
+            Look q = l; helipad(q);
+            Look br = noStreet(l); br.k[LK_MID] = br.k[LK_ALT] = T_SKYL; br.k[LK_MEGA] = 0; br.k[LK_UNDER] = 1; br.k[LK_ROOF] = R_GREEN;
+            u32 P = add(q), B = add(br);
+            const bool wide = W >= D;
+            const float s = floorf(tmin(tmin(W, D) - 24, tmax(W, D) * .38f) / 4) * 4, o = floorf((tmax(W, D) - s) / 2) - 6;
+            for (int k = -1; k <= 1; k += 2) { float X = cx + (wide ? k * o : 0), Z = cz + (wide ? 0 : k * o); centered(b, X, Z, s, s, 0, k > 0 ? F : F - 40, P); roofSpot(b, X, Z, k > 0 ? F : F - 40, 2); }
+            for (int f = 60; f < F - 60; f += 90) centered(b, cx, cz, wide ? 2 * o : 28.f, wide ? 28.f : 2 * o, f, f + 4, B);
+            addLift(b, floorf(cx + (wide ? o : 0)), floorf(cz + (wide ? 0 : o) - s / 2) + s, 1, .25f, { F }, P);
+        } else { // round, as far as blocks go
+            const int F = 500;
+            int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
+            Look l = style(S_HEX, false); l.k[LK_MEGA] = 2; l.k[LK_MEGAP] = 256; l.k[LK_GROW] = 4; l.k[LK_CORNER] = 3; l.k[LK_CORNERD] = 0; l.k[LK_BAND] = T_BANDL; l.k[LK_BANDN] = 25;
+            Look t = noStreet(l), q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            const float R = tmin(W, D) / 2 - 6;
+            static const float C[4] = { .98f, .90f, .72f, .45f };
+            int f0 = 0;
+            for (int s = 0; s < 4; s++) {
+                const float q_ = R * (1 - .17f * s);
+                const int f1 = s == 3 ? F : 150 + 120 * s;
+                for (int k = 0; k < 4; k++) { float a = floorf(q_ * C[k] / 4) * 8, c = floorf(q_ * sqrtf(1 - C[k] * C[k] * .98f) / 4) * 8; centered(b, cx, cz, tmax(a, 16.f), tmax(c, 16.f), f0, f1, s == 3 ? P : s ? T : L); }
+                f0 = f1;
+            }
+            roofSpot(b, cx, cz, F, 2);
+        }
+    }
+    void huge(int kind, int i, int j, int w, int d) {
+        Area r = claim(i, j, w, d, 20 + kind);
+        const float W = floorf(r.w() / 4) * 4, D = floorf(r.d() / 4) * 4, cx = r.cx(), cz = r.cz();
+        const int F = 95 + ri(95);
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 1, towerName());
+        if (kind % 4 == 0) {
+            Look l = style(S_DECO, true); l.k[LK_BAND] = T_BANDL; l.k[LK_BANDN] = 30;
+            Look t = noStreet(l), q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            float w_ = W, d_ = D;
+            int f = 0;
+            for (int k = 0; k < 5; k++) { int e = k == 4 ? F : (int)(F * (.14f + .19f * k)); walls(b, floorf(cx - w_ / 2), floorf(cz - d_ / 2), w_, d_, f, e, k == 4 ? P : k ? T : L); f = e; if (k < 4) w_ -= 8, d_ -= 8; }
+            roofSpot(b, cx, cz, F, 2);
+            spire(b, floorf(cx - w_ / 2) + 6, floorf(cz - d_ / 2) + 6, 3, F * 4, 50, T);
+        } else if (kind % 4 == 1) { // boxes that did not quite line up
+            Look l = style(hit(.5f) ? S_CURTAIN : S_BALCONY, true);
+            Look t = noStreet(l); t.k[LK_UNDER] = 1; t.k[LK_ROOF] = R_GREEN; t.k[LK_ROOFN] = 2;
+            Look q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            walls(b, r.x0, r.z0, W, D, 0, 8, L);
+            int f = 8;
+            float X = 0, Z = 0;
+            const float w_ = tmin(W, 64.f) - 16, d_ = tmin(D, 64.f) - 16;
+            while (f < F) { int e = tmin(F, f + 4 + ri(9)); X = 4.0f * (ri(7) - 3); Z = 4.0f * (ri(7) - 3); centered(b, cx + X, cz + Z, w_, d_, f, e, e == F ? P : T); f = e; }
+            roofSpot(b, cx + X, cz + Z, F, 2);
+        } else if (kind % 4 == 2) {
+            Look l = style(S_OFFICE, false); l.k[LK_MEGA] = 1; l.k[LK_MEGAP] = 192; l.k[LK_CORNER] = 5; l.k[LK_CORNERD] = 0;
+            Look q = l; helipad(q);
+            const float w_ = W - 16, d_ = D - 16;
+            walls(b, r.x0 + 8, r.z0 + 8, w_, d_, 0, F, add(q));
+            roofSpot(b, cx, cz, F, 2);
+            addLift(b, floorf(cx), r.z0 + 8 + d_, 1, .25f, { F }, add(noStreet(l)));
+            roofSpot(b, floorf(cx), r.z0 - 4 + d_, F, 1);
+        } else {
+            Look l = style(S_CAPSULE, true);
+            Look t = noStreet(l), q = t; helipad(q);
+            u32 L = add(l), T = add(t), P = add(q);
+            walls(b, r.x0, r.z0, W, D, 0, 6, L);
+            centered(b, cx, cz, tmin(W, 48.f) - 16, tmin(D, 48.f) - 16, 6, F, P);
+            for (int k = 0; k < 4; k++) centered(b, cx + (k & 1 ? 18 : -18), cz + (k & 2 ? 18 : -18), 20, 20, 6, F - 10 - ri(50), T);
+            roofSpot(b, cx, cz, F, 2);
+        }
+    }
+    void fab(int i, int j, int w, int d, const char* name) { // so wide that one forgets it has corners
+        Area r = claim(i, j, w, d, 30 + i);
+        const float W = floorf(r.w() / 4) * 4, D = floorf(r.d() / 4) * 4;
+        const int F = 24;
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 4, name);
+        Look l = mk(lin(.80f, .81f, .80f), lin(.36f, .38f, .40f), lin(.70f, .16f, .10f), lin(.30f, .40f, .42f), .7f, .4f, T_FAB, 1, 1);
+        l.k[LK_G0] = T_DOCK; l.k[LK_GN] = 2; l.k[LK_GROW] = 1; l.k[LK_ALT] = T_FAB_PIPE; l.k[LK_ALTP] = 256 + 40; l.k[LK_BAND] = T_FAB_WIN; l.k[LK_BANDN] = 6; l.k[LK_PIER] = T_FAB_DUCT; l.k[LK_PIERN] = 0; l.k[LK_CORNER] = 8; l.k[LK_CORNERD] = 1; l.k[LK_ROOF] = R_FANS; l.k[LK_ROOFN] = 2;
+        Look a = l; a.k[LK_MID] = T_FAB_PIPE; a.k[LK_ALT] = T_FAB_FAN; a.k[LK_ALTP] = 90; a.k[LK_G0] = T_FAB_DOOR; a.k[LK_GN] = 1; a.k[LK_ROOF] = R_PIPES;
+        u32 L = add(l), A = add(a);
+        walls(b, r.x0, r.z0, W, D, 0, 20, L);
+        Look up = noStreet(l), sq = noStreet(a); // halls on top, with their backs to each other
+        up.k[LK_ROOF] = R_SKYL; up.k[LK_MID] = T_FAB_WIN; sq.k[LK_TOP] = T_FAB_DUCT;
+        u32 U = add(up), Q = add(sq);
+        for (float x = 24; x + 60 < W; x += 80) walls(b, r.x0 + x, r.z0 + 24, 56, D - 48, 20, 22 + ((int)(x / 80) % 3), (int)(x / 80) % 3 == 2 ? Q : U);
+        for (float z = 40; z + 40 < D; z += 96) { // plant that was bolted on later, all along the sides
+            walls(b, r.x0 - 4, r.z0 + z, 12, 24, 0, 8 + ri(12), A); walls(b, r.x0 + W - 8, r.z0 + z + 32, 12, 24, 0, 8 + ri(12), A);
+        }
+        for (int k = 0; k < (int)(W * D / 26000); k++) { // chimneys
+            float x = floorf(r.x0 + 40 + rn() * (W - 80)), z = floorf(r.z0 + 40 + rn() * (D - 80)), h = 60 + 90 * rn();
+            solid(b, x - 4, 80, z - 3, x + 4, 80 + h, z + 3, L); solid(b, x - 3, 80, z - 4, x + 3, 80 + h, z + 4, L); solid(b, x - 4.5f, 76 + h, z - 3.5f, x + 4.5f, 78 + h, z + 3.5f, A);
+        }
+        for (int k = 0; k < 6; k++) { float z = floorf(r.z0 + 30 + rn() * (D - 60)); solid(b, r.x0 + 8, 100 + k * 2.f, z, r.x0 + W - 8, 103 + k * 2.f, z + 3, A); } // pipes from end to end
+        u32 red = glow(1, .22f, .10f);
+        float px = 5, tw = textW(name) * px;
+        letters(b, name, r.x0 - 1, 28, r.cz() - tw / 2, px, false, 2, red);
+        if (W > tw) letters(b, name, r.cx() - tw / 2, 28, r.z0 + D, px, true, 2, red);
+        for (int k = 0; k < 5; k++) door(r.x0 - 3, r.z0 + 60 + k * D / 6);
+    }
+
+    // ---- the interstate, on stilts from one end of the world to the other
+    void interstate() {
+        Look c = mk(lin(.66f, .64f, .60f), lin(.6f, .6f, .58f), accent(), glassy(), 0, 0, T_PLAIN);
+        u32 L = add(c);
+        const float a = -5000, e = CITY_Z + 5000;
+        solid(0, HWY_X - 19, 6.5f, a, HWY_X + 19, DECK, e, L, K_DECK);
+        solid(0, HWY_X - .25f, DECK, a, HWY_X + .25f, DECK + 1, e, L);
+        for (float z = a; z < e; z += 24) {
+            int j = ifloor(z / CELL);
+            float l = z - j * CELL;
+            if (l < 14 || l > 82) continue;
+            for (int s = -1; s <= 1; s += 2) solid(0, HWY_X + s * 13 - 1, 0, z - 1, HWY_X + s * 13 + 1, 5.5f, z + 1, L);
+            solid(0, HWY_X - 17, 5.5f, z - 1, HWY_X + 17, 6.5f, z + 1, L);
+        }
+        // ramps: on the east side one goes up and comes down northward, on the west side southward
+        static const int UP_[] = { 8, 24, 34 }, DN[] = { 12, 14, 30 };
+        std::vector<std::pair<float, float>> gap[2];
+        for (int s = 0; s < 2; s++)
+            for (int k = 0; k < 6; k++) {
+                const bool up = k < 3;
+                const int j = up ? UP_[k] : DN[k - 3];
+                const float x0 = s ? HWY_X - 27 : HWY_X + 19, z0 = j * CELL + 10.0f, z1 = z0 + 76;
+                // where along z it is high: a road that climbs northward is high at its north end
+                const bool highNorth = (s == 0) == up;
+                for (int q = 0; q < 32; q++) { float u = q * 2.375f, h = (q + 1) * .25f; float p0 = highNorth ? z1 - u - 2.375f : z0 + u; solid(0, x0, tmax(0.0f, h - 1.5f), p0, x0 + 8, h, p0 + 2.375f, L); if (q % 8 == 6 && h > 3) solid(0, x0 + 3, 0, p0, x0 + 5, h - 1.5f, p0 + 2, L); }
+                const float f0 = highNorth ? z0 - 56 : z1, f1 = highNorth ? z0 : z1 + 56;
+                solid(0, x0, 6.5f, f0, x0 + 8, DECK, f1, L);
+                solid(0, s ? x0 : x0 + 7.5f, DECK, f0, s ? x0 + .5f : x0 + 8, DECK + 1, f1, L);
+                gap[s].push_back({ f0, f1 });
+            }
+        for (int s = 0; s < 2; s++) {
+            std::sort(gap[s].begin(), gap[s].end());
+            float z = a;
+            const float x = s ? HWY_X - 19 : HWY_X + 18.5f;
+            for (auto& g : gap[s]) { solid(0, x, DECK, z, x + .5f, DECK + 1, g.first, L); z = g.second; }
+            solid(0, x, DECK, z, x + .5f, DECK + 1, e, L);
+        }
+        for (float z = -2976; z < CITY_Z + 3000; z += 48) if (z > 0 && z < CITY_Z) place(P_LAMP2, HWY_X, DECK + .9f, z, PI / 2, 0xffffff, 0);
+        for (int k = 0; k < 14; k++) { // green signs
+            const float z = 150 + k * 268.0f;
+            if (z > 1600 && z < 2150) continue;
+            for (int s = -1; s <= 1; s += 2) { solid(0, HWY_X + s * 20 - .5f, 0, z, HWY_X + s * 20 + .5f, DECK + 9, z + .5f, L); solid(0, tmin(HWY_X, HWY_X + s * 20), DECK + 8, z, tmax(HWY_X, HWY_X + s * 20), DECK + 8.5f, z + .5f, L); place(P_SIGN0 + (k * 2 + (s > 0)) % 4, HWY_X + s * 9.f, DECK + 5.5f, z + (s > 0 ? .7f : -.3f), s > 0 ? PI : 0); }
+        }
+    }
+    bool open(bool alongZ, int i, int j) const { // is there a street on the west (alongZ) or north side of this block?
+        if (alongZ) { if (i <= 0 || i >= GX) return true; int a = own[j][i - 1], b = own[j][i]; return !((a > 0 && a == b) || (a > 0 && b == -2 && own1(j)) || (b > 0 && a == -2 && own1(j))); }
+        if (j <= 0 || j >= GZ) return true;
+        int a = own[j - 1][i], b = own[j][i];
+        return !((a > 0 && a == b) || (a == -2 && b == -2 && own1(j) && own1(j - 1)));
+    }
+    int strad0 = 17;
+    bool own1(int j) const { return j >= strad0 && j < strad0 + 5; } // rows the straddling tower stands in
+
+    void build(u32 s) {
+        seed = s; salt = 0;
+        looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear();
+        memset(count, 0, sizeof count);
+        for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) prop[j][i].clear(), own[j][i] = i == 12 ? -2 : -1, layer[j][i] = i == 12 ? G_UNDER : G_PLAZA;
+        Bld none = {}; none.period = 1; bld.push_back(none); // 0: what does not move
+        looks.push_back(mk(concrete(), concrete(), accent(), glassy(), 0, 0, T_PLAIN)); // 0: the ground
+        solid(0, -14000, -8, -14000, 16400, 0, 18000, 0, K_EARTH);
+        strad0 = 17;
+        ultraStraddle(10, strad0);
+        ultraBundle(2 + ri(3), 4 + ri(4));
+        ultraShelf(17 + ri(4), 30 + ri(4));
+        fab(18, 9 + ri(2), 6, 10, "TERAFAB");
+        fab(1 + ri(2), 30 + ri(3), 7, 5, "GIGAWELD");
+        auto fits = [&](int i, int j, int w, int d) { if (i < 0 || j < 0 || i + w > GX || j + d > GZ) return false; for (int b = j; b < j + d; b++) for (int a = i; a < i + w; a++) if (own[b][a] != -1) return false; return true; };
+        static const int MS[5][2] = { { 3, 3 }, { 4, 2 }, { 4, 4 }, { 2, 3 }, { 3, 3 } };
+        for (int k = 0; k < 5; k++) for (int n = 0; n < 4000; n++) { int i = ri(GX), j = 1 + ri(GZ - 2), w = MS[k][0], d = MS[k][1]; if (fits(i, j, w, d)) { mega(k, i, j, w, d); break; } }
+        static const int HS[8][2] = { { 2, 2 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 2 }, { 1, 1 }, { 1, 2 }, { 1, 1 } };
+        for (int k = 0; k < 8; k++) for (int n = 0; n < 4000; n++) { int i = ri(GX), j = ri(GZ), w = HS[k][0], d = HS[k][1]; if (fits(i, j, w, d)) { huge(k, i, j, w, d); break; } }
+        for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (own[j][i] == -1) block(i, j);
+        interstate();
+        streets();
+        finish();
+    }
+    void streets() {
+        for (int j = 0; j < GZ; j++)
+            for (int i = 0; i < GX; i++) {
+                const float X = (float)i * CELL, Z = (float)j * CELL;
+                const bool w = open(true, i, j), n = open(false, i, j), e = open(true, i + 1, j), s = open(false, i, j + 1);
+                solid(0, X + (w ? 6 : 0), 0, Z + (n ? 6 : 0), X + 96 - (e ? 6 : 0), .25f, Z + 96 - (s ? 6 : 0), 0, K_SLAB);
+                for (int k = 0; k < 4; k++) { // lamps stand every 24 m, now on one side and now on the other: also in common.glsl
+                    const float o = 12 + 24.0f * k, sd = k & 1 ? -7.0f : 7.0f;
+                    if (w) place(P_LAMP, X + sd, .25f, Z + o, sd > 0 ? -PI / 2 : PI / 2);
+                    if (n) place(P_LAMP, X + o, .25f, Z + sd, sd > 0 ? 0 : PI);
+                }
+                if (w && n) for (int k = 0; k < 4; k++) { float sx = k & 1 ? 7.0f : -7.0f, sz = k & 2 ? 7.0f : -7.0f; if (X + sx > 0 && Z + sz > 0) place(P_SIGNAL, X + sx, .25f, Z + sz, k == 0 ? -PI / 2 : k == 1 ? 0 : k == 2 ? PI : PI / 2); }
+                if (own[j][i] == -2) continue;
+                for (int k = 0; k < 4; k++) { // the sidewalk
+                    const bool have = k == 0 ? w : k == 1 ? n : k == 2 ? e : s;
+                    if (!have) continue;
+                    auto at = [&](int mesh, float t, float in, float yaw) { float x = k == 0 ? in : k == 2 ? 96 - in : t, z = k == 1 ? in : k == 3 ? 96 - in : t, y = k == 0 ? -PI / 2 : k == 1 ? 0 : k == 2 ? PI / 2 : PI; place(mesh, X + x, .25f, Z + z, y + yaw); };
+                    if (hit(.5f)) for (int q = 0; q < 6; q++) if (hit(.75f)) at(P_TREE_C - (hit(.2f) ? 1 : 0), 18 + 12.0f * q, 6.9f, rn() * 6);
+                    if (hit(.6f)) at(P_HYDRANT, 14, 6.5f, 0);
+                    if (hit(.7f)) at(P_BIN, 16 + 60 * rn(), 6.7f, 0);
+                    if (hit(.4f)) at(P_BENCH, 22 + 50 * rn(), 7.0f, PI);
+                    if (hit(.12f)) at(P_SHELTER, 48, 7.3f, 0);
+                    if (hit(.3f)) at(P_MAILBOX, 20 + 50 * rn(), 6.6f, 0);
+                    if (hit(.35f)) for (int q = 0; q < 3; q++) at(P_PLANTER, 34 + 14.0f * q, 9.2f, 0);
+                    if (hit(.12f)) at(P_CART, 30 + 30 * rn(), 7.4f, 0);
+                    if (hit(.5f)) door(X + (k == 0 ? 8.5f : k == 2 ? 87.5f : 48), Z + (k == 1 ? 8.5f : k == 3 ? 87.5f : 48));
+                }
+            }
+        for (int j = 0; j < GZ + 2; j++)
+            for (int i = 0; i < GX + 2; i++) {
+                const int a = i - 1, b = j - 1;
+                const bool in = a >= 0 && b >= 0 && a < GX && b < GZ;
+                u32 f = in ? layer[b][a] : (u32)G_FIELD;
+                if (in) f |= (open(true, a, b) ? 16 : 0) | (open(false, a, b) ? 32 : 0) | (open(true, a + 1, b) ? 64 : 0) | (open(false, a, b + 1) ? 128 : 0);
+                else f |= (a == GX && b >= 0 && b < GZ ? 16 : 0) | (b == GZ && a >= 0 && a < GX ? 32 : 0) | (a == -1 && b >= 0 && b < GZ ? 64 : 0) | (b == -1 && a >= 0 && a < GX ? 128 : 0);
+                cells[j * (GX + 2) + i] = f;
+            }
+    }
+
+    // ---- voxels
+    static int megaAt(const Look& l, int u, int y, int d) {
+        const int P = l.k[LK_MEGAP], t = l.k[LK_MEGA], y_ = y + 4096 * P;
+        if (t == 1) { int a = (u + y_) % P, b = (y_ - u) % P; return (a < 12 || b < 12) && d >= 1 && d < 5 ? TRIM : 0; }
+        if (t == 2) { int a = u % P, b = y_ % P; return (a < 14 || b < 14) && d < 5 ? TRIM : 0; }
+        if (t == 3) return u % P < 2 && d >= 1 && d < 4 ? NEON : 0;
+        return 0;
+    }
+    static int pick(const Look& l, u32 sd, bool street, int col, int row, int face, int rows) {
+        const int* k = l.k;
+        const u32 h = hs3(col + face * 977, row, sd);
+        if (street && row == 0) return k[LK_G0] + (int)(h % (u32)k[LK_GN]);
+        if (street && row < k[LK_GROW]) return k[LK_GUP];
+        if (row == rows - 1) return k[LK_TOP];
+        if (k[LK_BANDN] > 0 && row % k[LK_BANDN] == k[LK_BANDN] - 1) return k[LK_BAND];
+        if (k[LK_PIERN] > 0 && col % k[LK_PIERN] == 0) return k[LK_PIER];
+        const int p = k[LK_ALTP];
+        if (p >= 256 ? (int)(hs3(col + face * 977, 0, sd) & 255) < p - 256 : (int)(h & 255) < p) return k[LK_ALT];
+        return k[LK_MID] + col % k[LK_PW] + (row % k[LK_PH]) * k[LK_PW];
+    }
+    int vox(const Mass& m, int x, int y, int z) const { // counted from the corner of the mass
+        const int sx = m.x1 - m.x0, sy = m.y1 - m.y0, sz = m.z1 - m.z0;
+        if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return 0;
+        if (m.kind) return WALL;
+        const Look& l = looks[m.look];
+        const int dx = tmin(x, sx - 1 - x), dz = tmin(z, sz - 1 - z), d = tmin(dx, dz), yr = y - (sy - 12);
+        if (yr >= 0) {
+            if (d < 4) return 0;
+            if (yr == 0) return ROOF;
+            if (d < 6) return yr <= l.k[LK_PARAPET] ? TRIM : 0;
+            if (l.k[LK_ROOF] < 0 || d < 14) return 0;
+            const int c = x >> 4, e = z >> 4;
+            if (tmin(tmin(c * 16, sx - 16 - c * 16), tmin(e * 16, sz - 16 - e * 16)) < 14) return 0;
+            const u32 h = hs3(c, e, m.seed + 5);
+            if (h % (u32)l.k[LK_ROOFN]) return 0;
+            const int t = (h >> 8) % 3 ? l.k[LK_ROOF] : R_BARE + 1 + (int)((h >> 12) % 6);
+            return g_tile[t].c[yr][z & 15][x & 15];
+        }
+        if (d >= 12) return CORE;
+        const bool xf = dx <= dz;
+        const int u = xf ? z : x, len_ = xf ? sz : sx, face = xf ? (x < sx / 2 ? 0 : 1) : (z < sz / 2 ? 2 : 3);
+        if (u < l.k[LK_CORNER] || u >= len_ - l.k[LK_CORNER]) return d >= l.k[LK_CORNERD] ? TRIM : 0;
+        if (l.k[LK_MEGA]) { const int q = megaAt(l, u, y, d); if (q) return q; }
+        const int t = pick(l, m.seed, m.y0 == 0, u >> 4, y >> 4, face, (sy - 12) >> 4);
+        return g_tile[t].c[d][y & 15][u & 15];
+    }
+
+    // ---- sway. A building bends like a reed: a slow swing of the whole thing and a quicker one in the shape of an S. Every storey
+    // slides a little over the one below, so the voxels stay cubes.
+    struct Sway { float ax, az, bx, bz; };
+    Sway swayNow(const Bld& b) const {
+        if (b.amp <= 0) { Sway s = {}; return s; }
+        const float w = 2 * PI / b.period, p = (float)fmod(t * w + b.phase, 2 * PI * 1000), q = (float)fmod(t * w * 3.7 + b.phase, 2 * PI * 1000), g = .8f + .2f * sinf((float)t * .11f + b.phase);
+        const float a = b.amp * wind * g, m = a * .16f;
+        Sway s = { a * (b.dirx * sinf(p) + .4f * b.dirz * cosf(p) + .25f), a * (b.dirz * sinf(p) - .4f * b.dirx * cosf(p) + .12f), m * b.dirz * sinf(q), m * b.dirx * cosf(q) };
+        return s;
+    }
+    std::vector<Sway> now; // for this frame
+    void tick(double t_, float w) { t = t_; wind = w; now.resize(bld.size()); for (size_t i = 0; i < bld.size(); i++) now[i] = swayNow(bld[i]); }
+    vec3 off(int b, float y) const { // also in common.glsl
+        if (!b || bld[b].amp <= 0) return V(0, 0, 0);
+        const float k = clampf(y / bld[b].H, 0, 1.15f), f = k * k * (3 - k) * .5f, g = f * (1 - 1.25f * k) * 4;
+        const Sway& s = now[b];
+        return V(s.ax * f + s.bx * g, 0, s.az * f + s.bz * g);
+    }
+
+    // ---- finding things
+    static const int BIN = 32, BX = (GX * CELL + 256) / BIN, BZ = (GZ * CELL + 256) / BIN; // from -128 on
+    std::vector<int> bin[BZ][BX];
+    std::vector<int> far_; // reach beyond
+    std::vector<u8> sky;   // how open it is: SX x SY x SZ
+    static const int SX = 100, SZ = 160, SY = 48;
+    std::vector<float> top; // of the city, every 8 m
+    static const int HX = 300, HZ = 480;
+    static float levelY(int k) { float q = k / (float)(SY - 1); return 5600 * q * q; }
+
+    void finish() {
+        for (auto& r : bin) for (auto& c : r) c.clear();
+        far_.clear();
+        for (size_t i = 0; i < mass.size(); i++) {
+            const Mass& m = mass[i];
+            if (m.kind == K_EARTH) { box.push_back({ m.x0, m.y0, m.z0, m.x1 - m.x0, m.y1 - m.y0, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); continue; }
+            const int a = tmax(0, ifloor((m.x0 * VX - 16 + 128) / BIN)), b = tmin(BX - 1, ifloor((m.x1 * VX + 16 + 128) / BIN)), c = tmax(0, ifloor((m.z0 * VX - 16 + 128) / BIN)), d = tmin(BZ - 1, ifloor((m.z1 * VX + 16 + 128) / BIN));
+            for (int z = c; z <= d; z++) for (int x = a; x <= b; x++) bin[z][x].push_back((int)i);
+            if (m.z0 < -128 * 4 || m.z1 > (GZ * CELL + 128) * 4) far_.push_back((int)i);
+            for (int y = m.y0; y < m.y1;) { // cut at every 64 m
+                int e = tmin(m.y1, m.bld && bld[m.bld].amp > 0 ? ((y + 256) / 256) * 256 : m.y1);
+                if (m.y1 - e < 16) e = m.y1;
+                box.push_back({ m.x0, y, m.z0, m.x1 - m.x0, e - y, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed });
+                y = e;
+            }
+        }
+        // how much of the sky one sees from everywhere, against blocks of 16 m
+        const int nx = 150, nz = 240, ny = 360;
+        std::vector<u8> full((size_t)nx * ny * nz, 0);
+        top.assign(HX * HZ, 0);
+        for (const Mass& m : mass) {
+            if (m.kind == K_EARTH || m.kind == K_SLAB) continue;
+            const float x0 = m.x0 * VX, x1 = m.x1 * VX, z0 = m.z0 * VX, z1 = m.z1 * VX, y0 = m.y0 * VX, y1 = m.y1 * VX;
+            for (int z = tmax(0, ifloor(z0 / 8 + .5f)); z < tmin(HZ, ifloor(z1 / 8 + .5f)); z++) for (int x = tmax(0, ifloor(x0 / 8 + .5f)); x < tmin(HX, ifloor(x1 / 8 + .5f)); x++) top[z * HX + x] = tmax(top[z * HX + x], y1);
+            for (int z = tmax(0, ifloor(z0 / 16 + .5f)); z < tmin(nz, ifloor(z1 / 16 + .5f)); z++) for (int y = tmax(0, ifloor(y0 / 16 + .5f)); y < tmin(ny, ifloor(y1 / 16 + .5f)); y++) for (int x = tmax(0, ifloor(x0 / 16 + .5f)); x < tmin(nx, ifloor(x1 / 16 + .5f)); x++) full[((size_t)z * ny + y) * nx + x] = 1;
+        }
+        sky.assign((size_t)SX * SY * SZ, 255);
+        spread(SZ, [&](int k) {
+            for (int j = 0; j < SY; j++)
+                for (int i = 0; i < SX; i++) {
+                    const vec3 p = V((i + .5f) * 24, levelY(j) + 3, (k + .5f) * 24);
+                    float sum = 0, all = 0;
+                    for (int q = 0; q < 24; q++) {
+                        const float e = (q % 3 + .5f) / 3, a = (q / 3 + (q % 3) * .33f) * 2 * PI / 8, y = .12f + .86f * e, c = sqrtf(1 - y * y);
+                        const vec3 d = V(cosf(a) * c, y, sinf(a) * c);
+                        bool shut = false;
+                        for (float t_ = 6, st = 8; t_ < 3000 && !shut; t_ += st, st *= 1.06f) {
+                            const vec3 s = p + d * t_;
+                            const int x = ifloor(s.x / 16), y_ = ifloor(s.y / 16), z = ifloor(s.z / 16);
+                            if (x < 0 || z < 0 || x >= nx || z >= nz || y_ >= ny) break;
+                            if (t_ < 24 && full[((size_t)z * ny + ifloor(p.y / 16)) * nx + x] && full[((size_t)ifloor(p.z / 16) * ny + tmin(ny - 1, ifloor(p.y / 16))) * nx + ifloor(p.x / 16)]) continue; // the point itself is inside
+                            shut = full[((size_t)z * ny + y_) * nx + x] != 0;
+                        }
+                        all += y; if (!shut) sum += y;
+                    }
+                    sky[((size_t)k * SY + j) * SX + i] = (u8)(sum / all * 255);
+                }
+        });
+    }
+    template <class F> void around(float x, float z, F f) const {
+        const int a = ifloor((x + 128) / BIN), b = ifloor((z + 128) / BIN);
+        if (a >= 0 && b >= 0 && a < BX && b < BZ) { for (int i : bin[b][a]) f(mass[i]); } else for (int i : far_) f(mass[i]);
+    }
+    int solidAt(vec3 p, int* who = 0) const { // the building it belongs to in who
+        if (p.y < 0) { if (who) *who = 0; return WALL; }
+        int r = 0;
+        around(p.x, p.z, [&](const Mass& m) {
+            if (r || p.y < m.y0 * VX || p.y >= m.y1 * VX) return;
+            const vec3 o = off(m.bld, p.y);
+            const int q = vox(m, ifloor((p.x - o.x) * 4) - m.x0, ifloor(p.y * 4) - m.y0, ifloor((p.z - o.z) * 4) - m.z0);
+            if (q) { r = q; if (who) *who = m.bld; }
+        });
+        return r;
+    }
+    float floorAt(float x, float z, float from, float most, int* who = 0) const { // the highest floor below from. -1e9: none within reach
+        for (int y = ifloor(from * 4); y >= ifloor((from - most) * 4); y--) if (solidAt(V(x, (y + .5f) * VX, z), who)) return (y + 1) * VX;
+        return -1e9f;
+    }
+    bool clearAbove(vec3 p, float h) const { for (float y = p.y; y < p.y + h; y += 3) if (solidAt(V(p.x, y, p.z))) return false; return true; }
+    int nearBig(vec3 p, float reach) const { // which of the large buildings is this next to, or on
+        int best = 0; float bd = reach;
+        for (size_t i = 1; i < bld.size(); i++) { const Bld& b = bld[i]; if (!b.size || b.size == 4) continue; float dx = tmax(0.0f, fabsf(p.x - b.cx) - b.hx), dz = tmax(0.0f, fabsf(p.z - b.cz) - b.hz), dy = tmax(0.0f, p.y - b.H - 30), d = sqrtf(dx * dx + dz * dz + dy * dy); if (d < bd) bd = d, best = (int)i; }
+        return best;
+    }
+};
