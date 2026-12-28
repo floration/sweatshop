@@ -19,14 +19,15 @@ vec2 strings(vec2 f, vec2 w, vec2 fw) { return clamp((w - f) / max(fw, vec2(1e-4
 void main() {
     int m = vMat & 127; vec2 uv = vUv.xy, fw = fwidth(uv); vec3 P = vWorld, n = normalize(vNrm), V = normalize(U.cam.xyz - P); if (dot(n, V) < 0.0 && m != 9) n = -n;
     float dist = distance(P, U.cam.xyz); vec2 g = P.xz, gw = fwidth(g); float px = length(gw) * 0.7;
+    if (U.sh.w < -0.5 && P.y < 0.02) discard;      // the floor does not mirror itself
     if (vMat >= 128) { o = vec4(vCol, 1.0); return; }
     if (m == 1 || (m == 10 && vUv.z < 0.5)) {                 // the turf's backing: dark crumb between the blades close by, the pile itself where the blades have ended
-        bool park = m == 10; float pl = pile(g, park, px), ao = bodyAO(P, n, -1), vis = sunVis(P, n); vec3 c = turfFar(turfAlbedo(g, park, px), P, vis, ao, pl);
+        bool park = m == 10; float pl = pile(g, park, px), ao = bodyAO(P, n, -1) * corner(P), vis = sunVis(P, n); vec3 c = turfFar(turfAlbedo(g, park, px), P, vis, ao, pl);
         c *= 1.0 + (vnoise(g * vec2(70.0, 45.0)) - 0.5) * 0.35 * keep(gw, 60.0);
         c *= mix(1.0, mix(0.60, 1.0, smoothstep(0.0, U.grass.y * 0.72, dist)), step(0.01, U.grass.z)); o = vec4(screen(finish(c, P)), 1.0); return;
     }
     if (m == 11) {                                            // grass that nobody laid
-        vec3 c = lawnFar(lawnAlbedo(g), n, sunVis(P, n), bodyAO(P, n, -1)); c *= 1.0 + (vnoise(g * 38.0) - 0.5) * 0.5 * keep(gw, 38.0) + (vnoise(g * 9.0) - 0.5) * 0.25 * keep(gw, 9.0);
+        vec3 c = lawnFar(lawnAlbedo(g), P, n, sunVis(P, n), bodyAO(P, n, -1) * corner(P)); c *= 1.0 + (vnoise(g * 38.0) - 0.5) * 0.5 * keep(gw, 38.0) + (vnoise(g * 9.0) - 0.5) * 0.25 * keep(gw, 9.0);
         o = vec4(screen(finish(c, P)), 1.0); return;
     }
     float alpha = 1.0; Surf s; s.alb = lin(vCol); s.n = n; s.rough = 0.6; s.spec = 1.0; s.ao = 1.0; s.wrap = 0.0;
@@ -43,7 +44,7 @@ void main() {
     } else if (m == 2) {               // rubber tiles; on big things far off, windows
         vec2 f = 0.5 - abs(fract(uv) - 0.5); float l = max(aline(f.x, 0.012, fw.x), aline(f.y, 0.012, fw.y)); s.alb *= (0.93 + 0.14 * h21(uv)) * (1.0 - 0.6 * l) * (1.0 + (vnoise(uv * 60.0) - 0.5) * 0.35 * keep(fw, 60.0)); s.rough = 0.75;
     } else if (m == 3) {               // asphalt, concrete, sand, mud
-        vec2 q = abs(n.y) > 0.7 ? P.xz : abs(n.x) > 0.7 ? P.zy : P.xy, f = fwidth(q); s.alb *= 0.86 + 0.28 * fbm(q * 0.6); s.alb *= 1.0 + (vnoise(q * 26.0) - 0.5) * 0.10 * keep(f, 26.0) + (vnoise(q * 120.0) - 0.5) * 0.42 * keep(f, 120.0); s.rough = 0.85; if (under()) wetted(q, n.y, f, P, 1.0, s);
+        vec2 q = abs(n.y) > 0.7 ? P.xz : abs(n.x) > 0.7 ? P.zy : P.xy, f = fwidth(q); bool tar = dot(s.alb, vec3(0.333)) < 0.17; vec4 sk = skinAt(q, tar ? 1.0 : 0.0), broad = skinAt(q * 0.21 + 3.0, 0.0); s.alb *= (0.80 + 0.40 * rough5(q * 0.6)) * (tar ? 0.30 + 2.1 * sk.x : 0.30 + 1.4 * sk.x) * (0.76 + 0.48 * broad.x); slope(s, sk.zw * 0.8); s.rough = 0.85; if (under()) wetted(q, n.y, f, P, 1.0, s);
     } else if (m == 4) {               // boards with grain, a dark gap between them
         float h = h01(uint(int(floor(uv.x)) + 500)); s.alb *= 0.78 + 0.40 * h; vec2 q = vec2(uv.x * 9.0 + h * 40.0, uv.y * 0.9 + h * 17.0); q.x += vnoise(q * vec2(0.35, 1.2)) * 2.4;
         s.alb *= 1.0 + (vnoise(q * vec2(2.2, 1.0)) - 0.5) * 0.45 * keep(fw, 20.0); s.alb *= 1.0 - 0.85 * aline(0.5 - abs(fract(uv.x) - 0.5), 0.018, fw.x); s.rough = 0.5;
@@ -58,17 +59,18 @@ void main() {
         s.rough = 0.08 + 0.18 * fbm(g * 1.3); s.alb *= 0.9 + 0.2 * fbm(g * 0.8); s.alb = mix(s.alb * 1.25, s.alb, smoothstep(0.0, 0.012 + px, abs(fbm(g * 1.1 + 9.0) - 0.5)));
     } else if (m >= 16) {              // houses, courts and streets: town.glsl
         vec2 q = abs(vNrm.y) > 0.7 * length(vNrm) ? P.xz : vec2(dot(P, normalize(vec3(-vNrm.z, 0.0, vNrm.x))), P.y), f = fwidth(q);
-        if (m == 16) court(g, px, gw, s); else if (m == 24) clay(uv, g, px, gw, s); else if (m == 18) blocks(q, f, s); else if (m == 19) plaster(q, f, s); else if (m == 22) painted(q, f, s); else if (m == 23) alpha = mural(vUv, vCol, fw, s); else if (m == 25) tiles(uv, fw, P, s);
+        if (m == 16) court(g, px, gw, s); else if (m == 24) clay(uv, g, px, gw, s); else if (m == 18) blocks(q, f, s); else if (m == 19) plaster(q, f, s); else if (m == 22) painted(q, f, s); else if (m == 23) alpha = mural(vUv, vCol, fw, s); else if (m == 35) panes(uv, vUv.z, fw, P, s);
+        else if (m == 25) { vec3 T = dFdx(P) * dFdy(uv.y) - dFdy(P) * dFdx(uv.y); tiles(uv, fw, dot(T, T) > 1e-20 ? normalize(T) : vec3(1.0, 0.0, 0.0), P, s); }
         else if (m == 20) { vec3 T = dFdx(P) * dFdy(uv.y) - dFdy(P) * dFdx(uv.y); zinc(uv, fw, dot(T, T) > 1e-20 ? normalize(T) : vec3(1.0, 0.0, 0.0), P, s); }
         else if (m == 17) { vec2 c = vec2(uv.x + uv.y, uv.x - uv.y), w = fwidth(c); c = strings(0.5 - abs(fract(c) - 0.5), vec2(0.040), w); alpha = mix(max(c.x, c.y), 0.12, smoothstep(0.35, 0.8, max(w.x, w.y))); s.rough = 0.4; }      // chain link
         else if (m == 26) { vec2 c = strings(0.5 - abs(fract(uv) - 0.5), vec2(0.045), fw); alpha = mix(max(c.x, c.y), 0.16, smoothstep(0.35, 0.8, max(fw.x, fw.y))); s.rough = 0.8; s.wrap = 0.4; }      // a net to catch balls
         else if (m == 21) { s.rough = 0.05; s.spec = 1.5; s.alb *= 0.35 + 0.5 * vnoise(vec2(q.x * 1.1, floor(q.y * 0.4))); }      // windows
         else if (m == 27) { s.rough = 0.95; s.spec = 0.25; s.wrap = 0.35; }      // cloth, cables, rubber
-        else if (m == 28) { s.alb *= 0.90 + 0.18 * fbm(q * 0.35); s.alb *= 1.0 - 0.10 * smoothstep(0.55, 0.9, vnoise(vec2(q.x * 2.5, q.y * 0.25))); s.alb *= 1.0 + (vnoise(q * 45.0) - 0.5) * 0.10 * keep(f, 45.0); s.rough = 0.85; s.spec = 0.5; }      // clean plaster
+        else if (m == 28) { s.alb *= 0.90 + 0.18 * fbm(q * 0.35); s.alb *= 1.0 - 0.10 * smoothstep(0.55, 0.9, vnoise(vec2(q.x * 2.5, q.y * 0.25))); vec4 sk = skinAt(q, 2.0); s.alb *= mix(1.0, sk.x * 2.0, 0.40); slope(s, sk.zw * 0.4); s.rough = 0.85; s.spec = 0.5; }      // clean plaster
         else if (m == 30) poured(q, f, s); else if (m == 31) { slab(q, abs(n.y), f, P, s); wetted(q, n.y, f, P, 1.0, s); }      // the underpass
-        else if (m == 32) { s.alb *= 0.86 + 0.24 * rough5(q * 0.5); s.alb *= 1.0 - 0.10 * smoothstep(0.50, 0.85, vnoise(vec2(q.x * 2.1, q.y * 0.22)) * 0.6 + vnoise(vec2(q.x * 7.0, q.y * 0.4)) * 0.4); s.alb *= 1.0 + (vnoise(TURN * q * 47.0) - 0.5) * 0.22 * keep(f, 47.0) + (vnoise(TURN * TURN * q * 110.0) - 0.5) * 0.34 * keep(f, 110.0); s.rough = 0.9; s.spec = 0.4; }      // roughcast
+        else if (m == 32) { s.alb *= 0.86 + 0.24 * rough5(q * 0.5); s.alb *= 1.0 - 0.10 * smoothstep(0.50, 0.85, vnoise(vec2(q.x * 2.1, q.y * 0.22)) * 0.6 + vnoise(vec2(q.x * 7.0, q.y * 0.4)) * 0.4); vec4 sk = skinAt(q, 2.0), broad = skinAt(q * 0.23 + 2.0, 2.0); s.alb *= (0.30 + 1.45 * sk.x) * (0.80 + 0.42 * broad.x); slope(s, sk.zw * 1.1); s.rough = 0.9; s.spec = 0.4; }      // roughcast
         else if (m == 33) { float t, a = grains(q, 0.045, px, t), b = grains(TURN * q + 3.0, 0.028, px, t); s.alb *= (0.55 + 0.75 * rough5(q * 2.2)) * (1.0 + 0.9 * a * t - 0.45 * b) * (1.0 + (vnoise(q * vec2(24.0, 60.0)) - 0.5) * 0.8 * keep(f, 45.0)); s.rough = 0.95; s.spec = 0.25; }      // bark mulch
-        else if (m == 34) { float t, a = grains(q, 0.014, px, t); s.alb *= (0.80 + 0.34 * rough5(q * 0.4 + 7.0)) * (0.90 + 0.20 * rough5(q * 3.0)); vec2 c = floor(q / vec2(4.7, 5.9)), z = (vec2(h21(c + 0.5), h21(c + 9.5)) * 0.4 + 0.2) * vec2(2.2, 1.5) + 0.3, e = abs(q - (c + 0.5) * vec2(4.7, 5.9) - (vec2(h21(c + 3.5), h21(c + 5.5)) - 0.5) * 1.6 + 0.03 * vec2(vnoise(q * 5.0), vnoise(q * 5.0 + 9.0))) - z; float se = max(e.x, e.y), pt = step(0.62, h21(c + 21.5)); s.alb *= 1.0 - 0.17 * pt * smoothstep(0.01 + px, -0.01, se); s.alb *= 1.0 - 0.38 * pt * aline(se, 0.012, px) * (0.4 + 0.6 * vnoise(q * 3.0)); s.alb = mix(s.alb, s.alb * mix(0.55, 1.75, t), a * 0.6); s.alb *= 1.0 + (vnoise(q * 160.0) - 0.5) * 0.35 * keep(f, 160.0); s.rough = 0.88; s.spec = 0.5; }      // asphalt, patched
+        else if (m == 34) { vec4 sk = skinAt(q, 1.0), broad = skinAt(q * 0.21 + 3.0, 0.0); s.alb *= (0.74 + 0.46 * rough5(q * 0.4 + 7.0)) * (0.90 + 0.20 * rough5(q * 3.0)) * (0.76 + 0.48 * broad.x); vec2 c = floor(q / vec2(4.7, 5.9)), z = (vec2(h21(c + 0.5), h21(c + 9.5)) * 0.4 + 0.2) * vec2(2.2, 1.5) + 0.3, e = abs(q - (c + 0.5) * vec2(4.7, 5.9) - (vec2(h21(c + 3.5), h21(c + 5.5)) - 0.5) * 1.6 + 0.03 * vec2(vnoise(q * 5.0), vnoise(q * 5.0 + 9.0))) - z; float se = max(e.x, e.y), pt = step(0.62, h21(c + 21.5)); s.alb *= 1.0 - 0.20 * pt * smoothstep(0.03 + px, -0.03, se + 0.04 * (sk.y - 0.5)); s.alb *= 0.28 + 2.2 * sk.x; slope(s, sk.zw * 0.9); s.rough = 0.84; s.spec = 0.6; }      // asphalt, patched
 
         else { s.rough = 0.16; s.spec = 1.2; }      // car paint
     } else s.rough = 0.42;

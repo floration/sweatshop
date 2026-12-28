@@ -23,10 +23,10 @@ vec3 turfAlbedo(vec2 p, bool park, float f) { return mix(TURF * (0.90 + 0.20 * f
 float pileShade(vec3 v, float pl) { return 1.0 + 0.17 * pl * clamp(v.z * 3.0, -1.0, 1.0); }
 vec3 turfFar(vec3 alb, vec3 p, float vis, float ao, float pl) {
     vec3 V = normalize(U.cam.xyz - p), L = U.sun.xyz; float k = pileShade(V, pl);
-    vec3 c = alb * k * (U.sunCol.rgb * vis * (0.32 + 0.52 * L.y) + ambient(vec3(0, 1, 0)) * 0.80 * ao);
+    vec3 c = alb * k * (U.sunCol.rgb * vis * (0.32 + 0.52 * L.y) + ambientAt(openAt(p + vec3(0.0, U.volA.w, 0.0)), vec3(0, 1, 0)) * 0.80 * ao);
     float s = pow(max(dot(reflect(-V, vec3(0, 1, 0)), L), 0.0), 6.0); return c + U.sunCol.rgb * vis * s * 0.016 * k + around(vec3(-V.x, V.y, -V.z), 1.0) * 0.008 * ao;
 }
 
 // grass that grew by itself: outside the pitch
 vec3 lawnAlbedo(vec2 p) { float a = fbm(p * 0.45), b = fbm(p * 1.9 + 31.0); return mix(mix(vec3(0.060, 0.125, 0.022), vec3(0.135, 0.205, 0.040), a), vec3(0.24, 0.22, 0.085), smoothstep(0.58, 0.85, b) * 0.55); }
-vec3 lawnFar(vec3 alb, vec3 n, float vis, float ao) { return alb * (U.sunCol.rgb * vis * (0.25 + 0.6 * max(dot(n, U.sun.xyz), 0.0)) + ambient(n) * 0.8 * ao); }
+vec3 lawnFar(vec3 alb, vec3 p, vec3 n, float vis, float ao) { return alb * (U.sunCol.rgb * vis * (0.25 + 0.6 * max(dot(n, U.sun.xyz), 0.0)) + ambientAt(openAt(p + n * U.volA.w), n) * 0.8 * ao); }

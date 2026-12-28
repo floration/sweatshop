@@ -33,14 +33,14 @@
 
     // ------------------------------------------------------------------ from one screen to the next
     float wait = 0; void show(int s) { wait = s == OVER ? 0.6f : 0; screen = s; row = s == CAREER ? ct : 0; menu = sure = false; page = sel = top = 0; charging = false; rumLo = rumHi = 0; list(); }
-    void toMenu(int s) { run = Run(); go(firstOf(careerLevel(ct))); if (ct == 2 && !king) setGlass(book().glass); him.reset(); pos = ppos = ct == 2 ? V(10.8f, 0, 13) : ct ? V(-15.2f, Under::BH, 10.5f) : V(10.5f, 3 * Park::STEP, 9.5f); yaw = pyaw = ct == 2 ? -0.62f : ct ? 0.75f : -0.60f; pitch = ppitch = ct == 2 ? 0.08f : -0.12f; standStill(); put(0, V(-1.5f, (float)W.P.radius, ct == 2 ? 6.4f : ct ? 5.0f : 1.0f)); label = popT = 0; slow = false; show(s); }      // seen from the seats
+    void toMenu(int s) { run = Run(); go(firstOf(careerLevel(ct))); if (ct == 2 && !king) setGlass(book().glass); him.reset(); pos = ppos = ct == 2 ? V(13.4f, 0, 15.6f) : ct ? V(-15.2f, Under::BH, 10.5f) : V(10.5f, 3 * Park::STEP, 9.5f); yaw = pyaw = ct == 2 ? -0.62f : ct ? 0.75f : -0.60f; pitch = ppitch = ct == 2 ? 0.08f : -0.12f; standStill(); put(0, V(-1.5f, (float)W.P.radius, ct == 2 ? 8.4f : ct ? 5.0f : 1.0f)); label = popT = 0; slow = false; show(s); }      // seen from the seats
     // Targets that are down stay down for the next run. Not in king's mode: there every run starts with all of them up
     void startRun() {
         run = Run(); run.on = true; run.king = king; if (!king) run.down = book().down; go(firstOf(careerLevel(ct))); if (ct == 2 && !king) setGlass(book().glass); him.reset(); for (int i = 0; i < nTargets(ct); i++) { Target& t = run.target[i]; t.p = targetAt(i, ct); if (!(run.down >> i & 1)) continue; t.hit = t.rest = true; t.a = PI / 2; if (ct) t.p += spotOf(i, ct).n * 0.25f; else if (i < 4) t.p.z -= t.p.z > 0 ? 0.4f : -0.4f; t.p.y = Yard::floorAt(W, t.p, 0) + 0.02f; }
         if (ct == 2 && glass == allGlass()) run.done |= 1u << G_WINDOWS; if (ct != 2 && run.down == allDown(ct)) run.done |= 1u << G_TARGETS; if (!king && book().done >> G_LETTERS & 1) for (bool& l : run.letter) l = true; for (int i = 0; i < NSODAS; i++) run.soda[i].m = mTo(sodaAt(i, ct)) * rotY(i * 2.1f + 0.4f); snprintf(toast, sizeof toast, "%s%s", careerName(ct), king ? ", KING'S MODE" : ""); popT = 0; slow = false; show(PLAY); sodaBones();
     }
     void wipe() { book() = Progress(); save(); }      // the level as if nobody had ever played it
-    float limit() const { return run.king ? 300.0f : (float)K.limit; }      // seconds. King's mode always has its five minutes
+    float limit() const { return run.king || ct == 2 ? 300.0f : (float)K.limit; }      // seconds. King's mode and the windows always have their five minutes
     void leave() { toMenu(run.on ? CAREER : DEV); }
     void idle(float dt) { wait = tmax(0.0f, wait - dt); if (screen == OVER) return; now += dt; him.tick(dt, W, pos + V(0, 1.62f, 0), foot); hear(); }      // behind the menu. wait: whoever is still hammering the buttons when the time is up has not picked anything
     int rows() const { return screen == TITLE ? 4 : screen == DEV ? NLEVELS + 1 : screen == CAREER ? NCAREER + 2 : 3; }

@@ -43,7 +43,7 @@
     }
 
     void render(FrameDesc& f, float al, int SW, int SH) {
-        f.dyn.clear(); f.glow.clear(); f.ui.clear(); f.cast.clear(); f.balls.clear(); memset(f.press, 0, sizeof f.press); turfOf(level, f.turf); f.time = now; f.level = level; f.grass = (float)K.grass; f.fogStart = 40; f.fogEnd = 300; const Light li = lightOf(level); f.sun = li.sun; f.sunCol = li.col; f.amb = li.sky; f.skyTop = li.top; f.skyHor = li.hor;
+        f.dyn.clear(); f.glow.clear(); f.ui.clear(); f.cast.clear(); f.balls.clear(); memset(f.press, 0, sizeof f.press); turfOf(level, f.turf); f.time = now; f.level = level; f.wet = level == LV_UNDER; f.grass = (float)K.grass; f.fogStart = 40; f.fogEnd = 300; const Light li = lightOf(level); f.sun = li.sun; f.sunCol = li.col; f.amb = li.sky; f.skyTop = li.top; f.skyHor = li.hor;
         vec3 P = mix(ppos, pos, al); float Y = lerpf(pyaw, yaw, al), T = lerpf(ppitch, pitch, al), h[6]; vec3 Fh = V(sinf(Y), 0, -cosf(Y)), Rt = V(cosf(Y), 0, sinf(Y)); for (int i = 0; i < 6; i++) h[i] = lerpf(head.was[i], head.out[i], al);
         { const vec3 r = V(cosf(Y + h[3]), 0, sinf(Y + h[3])), d = dirFrom(Y + h[3], clampf(T + h[4], -1.5f, 1.5f)), u_ = cross(r, d); f.f = d; f.r = r * cosf(h[5]) - u_ * sinf(h[5]); f.u = u_ * cosf(h[5]) + r * sinf(h[5]); f.cam = P + Fh * (h[2] - 0.12f) + V(0, 1.68f + h[1], 0) + Rt * h[0]; }
         f.lens = Lens::make((float)K.fov, (float)K.bend, (float)K.rise, SW / (float)SH); f.sharp = (float)K.sharp; f.ty = tanf(40 * PI / 180); f.tx = f.ty * SW / SH;      // tx and ty count when somebody else's camera is put in here

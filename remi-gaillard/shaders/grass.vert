@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 #include "common.glsl"
+#define NO_CORNERS
 #include "light.glsl"
 #include "turf.glsl"
 // The blades of touch-grass: one instance is one blade, built here from nothing. The ground is cut into square tiles, blade i of a
@@ -38,12 +39,12 @@ void main() {
     vec3 n = normalize(cross(across, T)); if (dot(n, V) < 0.0) n = -n; vec3 N = normalize(n * 0.75 + vec3(0.0, 1.0, 0.0)), L = U.sun.xyz, up = normalize(vec3(-pc.k.y, 1.0, 0.0));
     float vis = mapVis(root + up * len, up, false) * bodyVis(root + up * len * 0.6, -1), ao = bodyAO(root, up, -1), tip = lawn ? 0.30 + 0.80 * s : mix(0.52, 1.12, s);      // straight, so a blade of one piece looks like one of three
     vec3 alb, far;
-    if (lawn) { vec3 g = lawnAlbedo(xz); alb = g * (0.75 + 0.6 * c) * mix(vec3(1.0), vec3(1.25, 1.05, 0.7), e); far = lawnFar(g, up, vis, ao); }
+    if (lawn) { vec3 g = lawnAlbedo(xz); alb = g * (0.75 + 0.6 * c) * mix(vec3(1.0), vec3(1.25, 1.05, 0.7), e); far = lawnFar(g, root, up, vis, ao); }
     else {
         bool white = marks(xz, park, 0.004) > 0.5; alb = white ? PAINT * (0.88 + 0.2 * b) : thatch ? THATCH * (0.6 + 0.6 * b) : (fract(c * 7.0) > 0.55 ? FIBER_B : FIBER_A) * (0.82 + 0.36 * e);
         alb *= 0.90 + 0.20 * fbm(xz * 0.35); far = turfFar(turfAlbedo(xz, park, 0.004), root, vis, ao, pl);
     }
-    float through = pow(max(dot(-V, L), 0.0), 3.0) * 0.5; vec3 lit = alb * (U.sunCol.rgb * vis * (max(dot(N, L), 0.0) * 0.95 + 0.12 + through) + ambient(N) * ao) * tip * (lawn ? 1.0 : pileShade(V, pl) * mix(1.14, 0.90, smoothstep(0.0, 10.0, d)));      // from above you see down between the blades, from the side only their tips: evened out
+    float through = pow(max(dot(-V, L), 0.0), 3.0) * 0.5; vec3 lit = alb * (U.sunCol.rgb * vis * (max(dot(N, L), 0.0) * 0.95 + 0.12 + through) + ambientAt(openAt(root + vec3(0.0, U.volA.w, 0.0)), N) * ao) * tip * (lawn ? 1.0 : pileShade(V, pl) * mix(1.14, 0.90, smoothstep(0.0, 10.0, d)));      // from above you see down between the blades, from the side only their tips: evened out
     float m = smoothstep(0.0, U.grass.y * 0.8, d); vCol = mix(lit, far, m);
     vec3 H = normalize(L + V); float th = dot(T, H), shine = pow(max(1.0 - th * th, 0.0), 28.0) * (lawn ? 0.05 : 0.13) * vis * s * smoothstep(-0.1, 0.4, dot(N, L)); vShine = (U.sunCol.rgb * shine + around(reflect(-V, N), 0.6) * 0.030 * s * ao) * (1.0 - m) * (thatch ? 0.3 : 1.0);
     vUv = vec2(side, 1.0 - s * (lawn ? 0.97 : 0.62)); vLayer = floor(c * 2.999); vPos = pos; gl_Position = U.vp * vec4(pos, 1.0);

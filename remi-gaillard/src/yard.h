@@ -75,7 +75,7 @@ static int padAt(double x, double z) { for (int i = 0; i < NPADS; i++) if (x >= 
 static int yardSurf(double x, double z) { int i = padAt(x, z); return i < 0 ? SF_CONCRETE : PADS[i].surf; }
 
 struct Station { const char* name; float x, z, yaw; int level; };
-static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "SIDELINE", 31.8f, 12.2f, 1.107f, 0 },{ "PARK FIELD", 0, 8.5f, 0, 1 }, { "FAVELA COURT", 0, 8.0f, 0, 2 }, { "BIG PITCH", 0, 24, 0, 3 }, { "BIG PITCH, SIDELINE", 28.5f, 12.2f, 1.107f, 3 }, { "UNDERPASS", 0, 15.6f, 0, 4 }, { "GEMEINDEBAU", -4, 11, 0, 5 } };
+static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "SIDELINE", 31.8f, 12.2f, 1.107f, 0 },{ "PARK FIELD", 0, 8.5f, 0, 1 }, { "FAVELA COURT", 0, 8.0f, 0, 2 }, { "BIG PITCH", 0, 24, 0, 3 }, { "BIG PITCH, SIDELINE", 28.5f, 12.2f, 1.107f, 3 }, { "UNDERPASS", 0, 15.6f, 0, 4 }, { "GEMEINDEBAU", -4, 15, 0, 5 } };
 static const int NSTATIONS = sizeof STATIONS / sizeof STATIONS[0];
 
 struct Yard {
@@ -141,9 +141,11 @@ struct Yard {
     }
     // ---- for the player: how high the floor is here, and being pushed out of things
     static float floorAt(const Phys& W, vec3 p, float reach) {
-        float best = 0; for (const Shape& s : W.shapes) { if (s.type != SH_BOX || !s.solid || s.ax[1].y < 0.6) continue; d3 o = D(p) - s.c; if (fabs(o.x) > s.bound || fabs(o.z) > s.bound) continue; double h = s.c.y + (s.h.y - o.x * s.ax[1].x - o.z * s.ax[1].z) / s.ax[1].y; d3 q = D(p.x, h, p.z) - s.c; if (fabs(dot(q, s.ax[0])) > s.h.x + 1e-6 || fabs(dot(q, s.ax[2])) > s.h.z + 1e-6) continue; if (h <= p.y + reach && h > best) best = (float)h; } return best;
+        float best = 0; for (const Shape& s : W.shapes) { if (s.type != SH_BOX || !s.solid || s.ax[1].y < 0.6 || bush(s)) continue; d3 o = D(p) - s.c; if (fabs(o.x) > s.bound || fabs(o.z) > s.bound) continue; double h = s.c.y + (s.h.y - o.x * s.ax[1].x - o.z * s.ax[1].z) / s.ax[1].y; d3 q = D(p.x, h, p.z) - s.c; if (fabs(dot(q, s.ax[0])) > s.h.x + 1e-6 || fabs(dot(q, s.ax[2])) > s.h.z + 1e-6) continue; if (h <= p.y + reach && h > best) best = (float)h; } return best;
     }
+    static bool bush(const Shape& s) { return s.surf == SF_HEDGE && s.c.y + s.h.y + s.r < 1.7; }      // you push through those, only slower. The tall hedges round the park stop you
+    static float inBush(const Phys& W, vec3 p) { float k = 0; for (const Shape& s : W.shapes) { if (!bush(s)) continue; const d3 q = D(p.x, tmin((double)p.y + 0.45, s.c.y + s.h.y * 0.5), p.z), o = q - s.c; if (dot(o, o) > (s.bound + 0.3) * (s.bound + 0.3)) continue; d3 n; k = tmax(k, 1 - smooth(0.0f, 0.22f, (float)Phys::distTo(s, q, n))); } return k; }      // how deep in one: 0 to 1
     static void pushOut(const Phys& W, vec3& p, vec3& v, float r) {
-        for (int it = 0; it < 3; it++) for (const Shape& s : W.shapes) { if ((!s.solid && !s.wall) || (s.type == SH_BOX && s.ax[1].y > 0.99 && s.c.y + s.h.y <= p.y + 0.42)) continue; for (float h : { 0.55f, 1.1f, 1.6f }) { d3 q = D(p.x, p.y + h, p.z), o = q - s.c; double far = s.bound + r; if (dot(o, o) > far * far) continue; d3 n; double d = Phys::distTo(s, q, n) - r; if (d >= 0) continue; vec3 m = V((float)n.x, 0, (float)n.z); float l = len(m); if (l < 0.3f) continue; m = m * (1 / l); p += m * (float)-d; float vn = dot(v, m); if (vn < 0) v = v - m * vn; } }
+        for (int it = 0; it < 3; it++) for (const Shape& s : W.shapes) { if ((!s.solid && !s.wall) || bush(s) || (s.type == SH_BOX && s.ax[1].y > 0.99 && s.c.y + s.h.y <= p.y + 0.42)) continue; for (float h : { 0.55f, 1.1f, 1.6f }) { d3 q = D(p.x, p.y + h, p.z), o = q - s.c; double far = s.bound + r; if (dot(o, o) > far * far) continue; d3 n; double d = Phys::distTo(s, q, n) - r; if (d >= 0) continue; vec3 m = V((float)n.x, 0, (float)n.z); float l = len(m); if (l < 0.3f) continue; m = m * (1 / l); p += m * (float)-d; float vn = dot(v, m); if (vn < 0) v = v - m * vn; } }
     }
 };

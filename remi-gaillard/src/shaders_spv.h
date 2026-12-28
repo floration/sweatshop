@@ -59,6 +59,18 @@ static const uint32_t spv_glow_vert[] =
 static const uint32_t spv_glow_frag[] =
 #include "spv/glow.frag.inc"
 ;
+static const uint32_t spv_open_comp[] =
+#include "spv/open.comp.inc"
+;
+static const uint32_t spv_ao_frag[] =
+#include "spv/ao.frag.inc"
+;
+static const uint32_t spv_smooth_frag[] =
+#include "spv/smooth.frag.inc"
+;
+static const uint32_t spv_grain_frag[] =
+#include "spv/grain.frag.inc"
+;
 static const uint32_t spv_ui_vert[] =
 #include "spv/ui.vert.inc"
 ;

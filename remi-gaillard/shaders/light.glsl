@@ -46,13 +46,26 @@ float bodyAO(vec3 p, vec3 n, int skip) {
 }
 float sunVis(vec3 p, vec3 n) { return mapVis(p, n, true) * bodyVis(p, -1); }
 
+// the shade in corners and under edges, from the picture half as big that is made before this one (ao.frag). Only from texels that lie as far away as this point does
+#ifndef NO_CORNERS
+layout(set = 0, binding = 11) uniform sampler2D corners;      // r shade, g distance
+float corner(vec3 p) {
+    if (U.sh.w < 0.5) return 1.0; vec2 q = gl_FragCoord.xy * 0.5 - 0.5, f = fract(q); ivec2 i = ivec2(floor(q)), hi = ivec2(U.fog.zw * 0.5) - 1; float z = dot(p - U.cam.xyz, U.camF.xyz), a = 0.0, w = 1e-4; a = w;
+    for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec2 t = texelFetch(corners, clamp(i + o, ivec2(0), hi), 0).rg; vec2 b = mix(1.0 - f, f, vec2(o)); float e = b.x * b.y * max(0.0, 1.0 - abs(t.g - z) / (0.04 + 0.03 * z)); a += t.r * e; w += e; } return a / w;
+}
+#endif
+vec4 MIR = vec4(0.0);      // what the wet floor mirrors, and how much of what it mirrors is known
 struct Surf { vec3 alb, n; float rough, spec, ao, wrap; };
 vec3 light(Surf s, vec3 p, float vis) {
-    float open = decks(p, s.n); vec3 amb = mix(vec3(0.40, 0.375, 0.335) * U.sun.w, ambient(s.n), open) * s.ao; s.ao *= open;      // below the bridges what is missing from the sky comes back off the sunny floor beside them
+#ifndef NO_CORNERS
+    s.ao *= corner(p);
+#endif
+    vec4 open = openAt(p + s.n * U.volA.w); vec3 amb = ambientAt(open, s.n) * mix(vec3(s.ao), vec3(1.0), s.alb * (1.0 - s.ao) * 0.6);      // light bounces on in a bright corner
     vec3 V = normalize(U.cam.xyz - p), L = U.sun.xyz, H = normalize(L + V); float nl = dot(s.n, L), nv = max(dot(s.n, V), 1e-3), nh = max(dot(s.n, H), 0.0), vh = max(dot(V, H), 0.0), a = s.rough * s.rough, a2 = a * a;
     float d = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.14159 * d * d), l = max(nl, 0.0), G = 0.5 / max(l * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(l * l * (1.0 - a2) + a2), 1e-4), F = 0.04 + 0.96 * pow(1.0 - vh, 5.0);
     vec3 c = s.alb * (U.sunCol.rgb * vis * max((nl + s.wrap) / (1.0 + s.wrap), 0.0) + amb);
     c += U.sunCol.rgb * vis * l * min(D * G * F, 12.0) * s.spec;
     vec4 r = s.rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float k = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 E = vec2(-1.04, 1.04) * k + r.zw;
-    return c + around(reflect(-V, s.n), s.rough) * (0.04 * E.x + E.y) * s.spec * s.ao * mix(0.55, 1.0, vis);
+    vec3 R = reflect(-V, s.n), env = mix(floorLight() * 0.40 * clamp(open.w * 2.0, 0.25, 1.0), around(R, s.rough), smoothstep(0.05, 0.60, open.w + 1.5 * dot(open.xyz, R)));      // no sky in a mirror that looks at a wall
+    return c + mix(env * mix(0.55, 1.0, vis), MIR.rgb, MIR.a) * (0.04 * E.x + E.y) * s.spec * mix(s.ao, 1.0, MIR.a * 0.5);
 }

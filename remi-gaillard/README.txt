@@ -9,7 +9,7 @@ controller with two sticks (Xbox style, or PlayStation).
 CAREER
 
 Main menu, career, then the park, the underpass or the Gemeindebau. Two minutes to do what is on
-the list; "Time limit" in the settings changes that. What you have done stays done, also in the next run.
+the list, five in the Gemeindebau; "Time limit" in the settings changes the two. What you have done stays done, also in the next run.
 When the time is up you see the list, then retry, go back to the level select or
 reset the level: that forgets everything done in it, king's mode included, and
 starts a new run. It asks once more first.
@@ -125,11 +125,13 @@ On the run you keep your speed while you charge. Let go and you run after the
 ball, put the other foot down beside it and swing at where it is going to be. If
 it is knocked away before your boot gets there, you hit it badly or miss it. Run
 away from it with the left stick and you give the strike up.
-After a strike or a trick the right stick only looks again once it has been
-back in the middle.
-After a strike or a pass you watch the ball, up, down and round to where it goes,
-until it stops, comes back to you or you wind up again. The right stick takes
-over at any time. "Watch the ball you struck" in the settings turns this off.
+Where the right stick is when you let go of a strike counts as its middle for a
+moment, so the view does not jump: move it from there and you look around at once,
+keep it pushed over and you look around as soon as the strike is done. If you
+are already looking around when you start to charge, you go on looking, and the
+stick aims once it has been back in the middle.
+After a strike or a pass your view is pulled gently towards the ball until it
+stops, comes back to you or you wind up again. The right stick always wins. "Watch the ball you struck" in the settings turns this off.
 
 
 LEVELS
@@ -154,7 +156,8 @@ LEVELS
                     strips of ice, sand, mud, rubber and wood
 
 Pick one in the dev level select, or with the D-pad once you are in one. A ball
-that goes over a fence comes back to you. There are balls lying around in every
+that goes over a fence comes back to you. Bushes and low hedges can be walked
+through, slowly; the tall hedge round the park cannot. There are balls lying around in every
 level. The one you have stays yours, however many others are at your feet. The
 sign at the bottom left lights up while you have a ball and fades when it gets
 away; without one it is faint and shows that a ball is in reach. A ball that
@@ -231,8 +234,16 @@ is neither bent nor softened. With both compressions at 0 the step is skipped.
 
 THE PICTURE
 
-Drawn at the full window resolution with 4x anti-aliasing. Apart from the bent
-view nothing runs over the picture: no bloom, no blur, no screen space effects.
+Drawn at the full window resolution with 4x anti-aliasing. No bloom and no blur.
+
+  light      when a level loads, how much of the sky can be seen is worked out for
+             a grid of points all over it, from 72 directions, so it gets darker
+             under bridges and balconies and in corners. This takes a moment once
+             and nearly nothing afterwards
+  corners    fine shade where things meet (ambient occlusion), at half resolution
+  concrete   the grain of concrete, asphalt and plaster is made once at the start.
+             No drawn cracks. In the underpass the wet floor mirrors what stands
+             around, streaked by the grain
 
   turf       the blades from touch-grass, cut short like an artificial court.
              The white lines are white blades. Ball and boots press them down.
@@ -322,7 +333,8 @@ are the table P in tools\sheet.cpp.
   src\render.h    Vulkan: the scene, the bent view, the shadow map, the ball's maps
   src\grass_tex.inc   blade textures from touch-grass
   shaders\        turf.glsl and grass.* the turf, bake.* and ball.* the ball,
-                  guy.* the man, lens.* the bent view
+                  guy.* the man, lens.* the bent view, open.comp the sky, ao.*
+                  and smooth.* the corners, grain.* the skin of concrete
   src\tests.h     the self-test
   src\film.h      the video: scenes, cameras, mp4 writer
   src\goals.h     the video of goals: finds the shots and films them
