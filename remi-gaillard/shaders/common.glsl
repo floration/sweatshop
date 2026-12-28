@@ -36,7 +36,8 @@ bool favela() { return abs(U.camF.w - 2.0) < 0.5 || under(); }      // there the
 float open_(vec3 p) { float x = abs(p.x) + (vnoise(p.xz * 1.3) - 0.5) * 0.7 + (vnoise(p.xz * 5.0) - 0.5) * 0.25; return under() && p.y < 6.4 ? 1.0 - smoothstep(1.35, 1.75, x) * smoothstep(12.45, 12.05, x) : under() ? 1.0 : 0.0; }      // does the rain get here
 // the open sky seen from p, and from it how much of its light falls on a surface looking along n: 1 on an open field, a half on an open wall
 vec4 openAt(vec3 p) {
-    vec3 q = (p - U.volA.xyz) * U.volB.xyz, e = abs(q - 0.5); float k = U.volB.w * smoothstep(0.5, 0.46, max(e.x, e.z)) * smoothstep(1.0, 0.92, q.y); return mix(vec4(0.0, 0.5, 0.0, 0.5), textureLod(sky3, q, 0.0), k);
+    vec3 q = (p - U.volA.xyz) * U.volB.xyz; if (under()) q.z = clamp(q.z, 0.041, 0.959);      // the bridges go on the same past the end of the box
+    vec3 e = abs(q - 0.5); float k = U.volB.w * smoothstep(0.5, 0.46, max(e.x, e.z)) * smoothstep(1.0, 0.92, q.y); return mix(vec4(0.0, 0.5, 0.0, 0.5), textureLod(sky3, q, 0.0), k);
 }
 float skyOn(vec4 v, vec3 n) { return clamp(v.w + dot(v.xyz, n), 0.0, 1.0); }
 float deckVis(vec3 p) { if (!under() || p.y > 6.4) return 1.0; float x = abs(p.x + U.sun.x * (6.4 - p.y) / U.sun.y); return 1.0 - smoothstep(1.45, 1.55, x) * smoothstep(12.25, 12.15, x); }      // and whether the sun gets past them, where the shadow map has ended
@@ -46,6 +47,12 @@ vec3 skyLight() { return (under() ? vec3(0.80, 0.85, 0.90) : hof() ? vec3(0.66, 
 vec3 floorLight() { return (under() ? vec3(0.27, 0.27, 0.26) : hof() ? vec3(0.33, 0.32, 0.26) : favela() ? vec3(0.33, 0.28, 0.23) : vec3(0.25, 0.29, 0.17)) * U.sun.w; }
 vec3 ambient(vec3 n) { return mix(floorLight(), skyLight(), n.y * 0.5 + 0.5); }
 // the same where things stand in the way: what is missing from the sky comes back off walls and floor, which are darker themselves the deeper in you are
+// under the bridges nearly all of the light comes back off the ground, most of it off the bright strips beside them: what looks down or towards the nearer
+// opening gets more of it than what looks away, and up between the girders there is less. Without this they would all be one flat grey
+float bounced(vec3 p, vec3 n) {
+    if (!under() || p.y > 7.4) return 1.0; float a = abs(p.x), side = n.x * sign(p.x) * (exp(-max(12.2 - a, 0.0) * 0.28) - exp(-max(a - 1.5, 0.0) * 0.28)); float in_ = smoothstep(0.9, 1.6, a) * smoothstep(12.8, 12.1, a);
+    return mix(1.0, max(1.0 + 0.65 * side - 0.15 * abs(n.x) - 0.10 * abs(n.z), 0.55) * (1.0 + 0.30 * max(-n.y, 0.0)) * (1.0 - 0.38 * smoothstep(6.35, 7.35, p.y)), in_ * smoothstep(1.5, 5.5, p.y) * step(n.y, 0.7));      // only up there: ramps and ledges are lit from everywhere
+}
 vec3 ambientAt(vec4 v, vec3 n) { float E = skyOn(v, n), o = clamp(v.w * 2.0, 0.0, 1.0); return skyLight() * E + (under() ? vec3(0.36, 0.34, 0.31) * U.sun.w : floorLight()) * (1.0 - E) * mix(0.42, 1.0, o); }
 
 vec3 finish(vec3 c, vec3 p) {

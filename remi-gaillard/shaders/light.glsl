@@ -60,7 +60,7 @@ vec3 light(Surf s, vec3 p, float vis) {
 #ifndef NO_CORNERS
     s.ao *= corner(p);
 #endif
-    vec4 open = openAt(p + s.n * U.volA.w); vec3 amb = ambientAt(open, s.n) * mix(vec3(s.ao), vec3(1.0), s.alb * (1.0 - s.ao) * 0.6);      // light bounces on in a bright corner
+    vec4 open = openAt(p + s.n * U.volA.w); vec3 amb = ambientAt(open, s.n) * bounced(p, s.n) * mix(vec3(s.ao), vec3(1.0), s.alb * (1.0 - s.ao) * 0.6);      // light bounces on in a bright corner
     vec3 V = normalize(U.cam.xyz - p), L = U.sun.xyz, H = normalize(L + V); float nl = dot(s.n, L), nv = max(dot(s.n, V), 1e-3), nh = max(dot(s.n, H), 0.0), vh = max(dot(V, H), 0.0), a = s.rough * s.rough, a2 = a * a;
     float d = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.14159 * d * d), l = max(nl, 0.0), G = 0.5 / max(l * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(l * l * (1.0 - a2) + a2), 1e-4), F = 0.04 + 0.96 * pow(1.0 - vh, 5.0);
     vec3 c = s.alb * (U.sunCol.rgb * vis * max((nl + s.wrap) / (1.0 + s.wrap), 0.0) + amb);

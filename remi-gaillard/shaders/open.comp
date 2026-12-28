@@ -4,12 +4,14 @@
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(set = 0, binding = 0, rgba16f) uniform image3D vol;
 layout(set = 0, binding = 1) uniform sampler2DShadow map;
-layout(push_constant) uniform P { vec4 lo, cell, dir, a, b, c; } pc;      // lo.w: 0 first, 1 one more, 2 fill in what lies inside of walls. cell.w: one over the number of directions. a, b, c: the way into the map
+layout(set = 0, binding = 2, std430) readonly buffer Solid { uint solid[]; };      // one bit for each cell: is its middle inside of something (render.h, insides)
+layout(push_constant) uniform P { vec4 lo, cell, dir, a, b, c; } pc;      // lo.w: 0 first, 1 one more, 2 mark what lies inside of walls, 3 fill that in, 4 the rest of it. cell.w: one over the number of directions. a, b, c: the way into the map
 void main() {
     ivec3 i = ivec3(gl_GlobalInvocationID), n = imageSize(vol); if (any(greaterThanEqual(i, n))) return;
-    if (pc.lo.w > 1.5) {      // the middle of a wall sees nothing. A surface must not get darker because of that, so it takes over what is next to it
-        vec4 v = imageLoad(vol, i); if (v.w > 0.004) return; vec4 s = vec4(0.0); float k = 0.0;
-        for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec3 q = i + ivec3(x, y, z); if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, n))) continue; vec4 t = imageLoad(vol, q); if (t.w > 0.004) { float g = 1.0 / ((t.w + 0.06) * (t.w + 0.06)); s += t * g; k += g; } }      // mostly from its darker side, or the light on top of a bridge would come through to below it
+    if (pc.lo.w > 1.5) {      // the middle of a wall sees nothing. A surface must not get darker because of that, so it takes over what is next to it. Air that is just dark, like between the girders of a bridge, stays dark
+        vec4 v = imageLoad(vol, i); if (pc.lo.w < 2.5) { uint k = uint(i.x + n.x * (i.y + n.y * i.z)); if (v.w <= 0.004 && (solid[k >> 5] >> (k & 31u) & 1u) != 0u) imageStore(vol, i, vec4(0.0, 0.0, 0.0, -1.0)); return; }
+        if (v.w >= 0.0) return; if (pc.lo.w > 3.5) { imageStore(vol, i, vec4(0.0)); return; } vec4 s = vec4(0.0); float k = 0.0;
+        for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec3 q = i + ivec3(x, y, z); if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, n))) continue; vec4 t = imageLoad(vol, q); if (t.w >= 0.0) { float g = 1.0 / ((t.w + 0.06) * (t.w + 0.06)); s += t * g; k += g; } }      // mostly from its darker side, or the light on top of a bridge would come through to below it
         if (k > 0.0) imageStore(vol, i, s / k); return;
     }
     vec3 p = pc.lo.xyz + (vec3(i) + 0.5) * pc.cell.xyz + pc.dir.xyz * pc.dir.w, q = vec3(dot(pc.a.xyz, p) + pc.a.w, dot(pc.b.xyz, p) + pc.b.w, dot(pc.c.xyz, p) + pc.c.w); q.xy = q.xy * 0.5 + 0.5;
