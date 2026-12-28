@@ -6,6 +6,9 @@ if errorlevel 1 (
   echo BUILD FAILED
   exit /b 1
 )
+rem Makes the Landlock patch for the game's server and checks that it compiles for Linux.
+call "%~dp0cdlandlock\check.bat" || goto bad
+if exist "%~dp0cdlandlock\obj\only" echo BUILD STOPPED EARLY, cdlandlock\obj\only is there& exit /b 0
 rem Tests the bot's embed code and draws a preview of a status embed.
 if not exist "%~dp0tools\embed\obj" mkdir "%~dp0tools\embed\obj"
 node "%~dp0tools\embed\preview.js" "%~dp0..\..\embeds.js" "%~dp0tools\embed\status.md" "%~dp0tools\embed\obj\preview.html" || goto bad
