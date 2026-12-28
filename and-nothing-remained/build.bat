@@ -3,7 +3,7 @@ rem Builds and-nothing-remained.exe with whatever C++ compiler this PC has. Visu
 rem If the Vulkan SDK's glslc is installed, the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 rem The sprites are only made again when asked (the finished ones are in assets\):
 rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
-rem                    with "masked" in front it's the masked man instead (tools\masked.py),
+rem                    with "masked" in front it's the masked man instead (tools\masked.py), with "warden" the fat one (tools\warden.py),
 rem                    with "orange" or "white" the soldier in one of the two hazmat suits (tools\hazmat.py)
 rem   obj\guns.req     the guns in first person, out of ..\multiplayer64's guns and src\rifles.inc, baked by ..\gg3d22d
 rem   obj\rifles.req   the two sniper rifles' models (src\rifles.inc), with Blender
@@ -64,7 +64,7 @@ del /q obj\pack.raw
 :packed
 for %%m in (orange white) do if exist obj\pack_%%m.raw (
   %CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
-  start "" /wait /b /low obj\sprpack.exe obj\pack_%%m.raw assets\%%m.bin 4100000 || (echo BUILD FAILED: sprpack & exit /b 1)
+  start "" /wait /b /low obj\sprpack.exe obj\pack_%%m.raw assets\%%m.bin 2850000 || (echo BUILD FAILED: sprpack & exit /b 1)
   del /q obj\pack_%%m.raw
 )
 if not exist obj\pack_masked.raw goto packed2
@@ -72,10 +72,14 @@ if not exist obj\pack_masked.raw goto packed2
 start "" /wait /b /low obj\sprpack.exe obj\pack_masked.raw assets\masked.bin 3500000 || (echo BUILD FAILED: sprpack & exit /b 1)
 del /q obj\pack_masked.raw
 :packed2
+if not exist obj\pack_warden.raw goto packed3
+%CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
+start "" /wait /b /low obj\sprpack.exe obj\pack_warden.raw assets\warden.bin 2250000 || (echo BUILD FAILED: sprpack & exit /b 1)
+del /q obj\pack_warden.raw
+:packed3
 if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
 if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
-if not exist assets\masked.bin (echo BUILD FAILED: assets\masked.bin missing & exit /b 1)
-for %%m in (orange white) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
+for %%m in (masked warden orange white) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
 if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
 if not exist assets\icons.bin (echo BUILD FAILED: assets\icons.bin missing & exit /b 1)
 set "GLSLC="

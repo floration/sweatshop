@@ -30,6 +30,12 @@ The masked man one of the guards of a large building, and one in the best room o
                closer. Shoot him while he stands: nothing hits him during a phase. Once he's close he
                vanishes and is behind you, and his knife kills you if you're still there when it comes down.
                Turn around and shoot, or run.
+Iron warden    a fat one with a caged head, one outside every large building. His rocket launcher fires fast.
+               Only his head can be hurt, anywhere else he just sparks. Sometimes he charges up and then
+               runs straight at you: that kills you, so get out of his way. The electricity he leaves on the
+               ground hurts for a few seconds. When his health is gone he kneels for 8 seconds. Finish him with
+               a sniper round in the head, an explosion, or your knife in the console on his back (E, when
+               you're behind him). Otherwise he gets up again with 30% of his health.
 Drones         come out of the sky.
 
 They see you in front of them, and they hear you all around. How far depends on what you do, like in
@@ -105,10 +111,11 @@ themes   Weather (clear, rain or snow up to 2000%), wind and the direction it bl
          (barbed wire, lightning strikes and rock hail up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
-         man) is only one of their properties, and so is the way they fight (soldier or phasing).
+         man, iron warden) is only one of their properties, and so is the way they fight (soldier or phasing).
          gear            health, clothes, up to four weapons with a chance for each, what's in their pockets
-         fighting        damage, accuracy, reactions, ducking, speeds, where they go, how long they search, phasing
+         fighting        damage, accuracy, reactions, ducking, speeds, where they go, how long they search
          senses          how far and wide they see, and how far they hear steps, shots and explosions
+         special         only the head can be hurt, kneeling before they die, charging, electricity, phasing
          They wear what they wear for armor and loot, it doesn't change how they look. In their hands you
          see an smg or a rifle, whichever is closer to the weapon they got.
 weapons  Every number of every weapon, in your hands and in an enemy's.
@@ -132,7 +139,7 @@ and tools\sprites.py renders every pose in Blender from 16 sides and 3 heights: 
 going prone, shooting while standing, crouching and prone, and dying from all three, once with the smg and
 once with the rifle. 70 poses, 3,360 pictures. The two hazmat suits are the same poses with other
 clothes, hoods and masks from tools\hazmat.py. The masked man is sculpted by tools\masked.py: 14 poses, 672
-pictures.
+pictures. The iron warden by tools\warden.py: 18 poses, 864 pictures.
 The weapons in your hands are 2D sprites of multiplayer64's weapon models, baked by gg3d22d
 (tools\bake.js drives it, tools\vmpack.cpp packs the frames). The two sniper rifles are models of their own
 from tools\rifles.py. The inventory's pictures are rendered by tools\icons.py with chest-nut's tools.
@@ -142,12 +149,12 @@ BUILDING
 --------
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
-                    "masked render pack", "orange render pack", "white render pack": the others
+                    "masked render pack", "warden render pack", "orange render pack", "white render pack": the others
   obj\guns.req      bake the weapons again (needs ..\gg3d22d and ..\multiplayer64)
   obj\rifles.req    make the two sniper rifles again (needs Blender), then bake the weapons
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
-                    editor worlds bag hazards thermo masked checkpoint effects kinds suits
+                    editor worlds bag hazards thermo masked checkpoint effects kinds suits warden
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
 

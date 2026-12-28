@@ -42,9 +42,12 @@ def body(P):                                      # one mesh out of all the part
     return [np.concatenate(x) for x in (V, N, C, H, Q, T, E)]
 MASKED = 'masked' in ARGS                       # the other enemy instead: his own body, poses and picture size (tools/masked.py)
 if MASKED: exec(compile(open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(), 'masked.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_masked'); os.makedirs(SPR, exist_ok=True)
+WARDEN = 'warden' in ARGS                       # the fat one with the caged head (tools/warden.py)
+if WARDEN: exec(compile(open(os.path.join(ROOT, 'tools', 'warden.py'), encoding='utf-8').read(), 'warden.py', 'exec')); NS = 160; SPR = os.path.join(OBJ, 'spr_warden'); os.makedirs(SPR, exist_ok=True)
+OWN = 'masked' if MASKED else 'warden' if WARDEN else ''      # who has a body and poses of his own
 for p in POSE: w = body(p)[0]; lo, hi = w.min(0), w.max(0); c = (lo + hi) / 2; p['mid'] = c; p['r'] = np.linalg.norm(w - c, axis=1).max()
 GROUP = {}
-for p in POSE: g = 'low' if p['anim'] in ('drop', 'shoot_prone') or p['anim'].startswith('die') else 'up'; p['group'] = g; GROUP[g] = max(GROUP.get(g, 0), p['r'])
+for p in POSE: g = 'low' if p['anim'] in ('drop', 'shoot_prone', 'stun') or p['anim'].startswith('die') else 'up'; p['group'] = g; GROUP[g] = max(GROUP.get(g, 0), p['r'])
 for p in POSE: p['cover'] = 2 * GROUP[p['group']] * NS / (NS - 3)
 if VAR:                                           # after the sizes are settled, so the suits can share the soldier's src/soldier.inc
     t = open(os.path.join(ROOT, 'tools', 'masked.py'), encoding='utf-8').read(); exec(t[t.index('v3_ = lambda'):t.index('CLOAK, MANTLE')])      # the shapes the masked man is made of
@@ -95,6 +98,17 @@ if 'test' in ARGS and MASKED:                     # every pose from a few sides,
     print('SECONDS EACH', (time.time() - t0) / len(POSE) / 7, flush=True); half = (len(rows) + 1) // 2; save('test_masked0', grid(rows[:half])); save('test_masked1', grid(rows[half:])); r = []
     for k, m, w in ((0, (0, 1.60, -.1), .62), (4, (.36, 1.62, .15), .7), (5, (.05, 1.36, -.5), .7), (6, (.33, 1.62, 0), .8), (7, (.05, 1.28, -.56), .7)): dress(POSE[k], mats); r.append([over(shoot(cam, POSE[k], e, z, w, m)[::2, ::2]) for e, z in ((0, 0), (5, 30), (5, 90), (10, 300), (45, 20))])
     save('test_masked_close', grid(r))
+elif 'test' in ARGS and WARDEN:                  # the same for him: all poses, then his head, his back and his hands
+    cam, mats = studio(); t0 = time.time(); rows = []; mid = [0, 1.0, -.1]
+    for P in POSE: dress(P, mats); rows.append([over(shoot(cam, P, e, z, 3.0, mid)[::3, ::3]) for e, z in ((0, 0), (0, 45), (0, 90), (0, 180), (0, 270), (25, 330), (50, 20))])
+    print('SECONDS EACH', (time.time() - t0) / len(POSE) / 7, flush=True); third = (len(rows) + 2) // 3; [save(f'test_warden{k}', grid(rows[k * third:(k + 1) * third])) for k in range(3)]; r = []; by = {(p['anim'], p['idx']): p for p in POSE}
+    for q, m, w, vs in ((('idle', 0), (0, 1.85, -.1), .8, ((0, 0), (0, 40), (5, 90), (20, 330))), (('idle', 0), (.1, 1.3, 0), 1.7, ((0, 0), (5, 180), (15, 150), (5, 290))), (('idle', 0), (.2, 1.60, -.5), .9, ((0, 20), (5, 90), (5, 290), (35, 20))), (('rush', 0), (0, 1.1, -.3), 1.5, ((0, 0), (5, 60), (5, 300), (0, 180))), (('stun', 0), (0, .9, -.1), 1.8, ((0, 0), (5, 60), (15, 160), (0, 270)))): dress(by[q], mats); r.append([over(shoot(cam, by[q], e, z, w, m)[::2, ::2]) for e, z in vs])
+    save('test_warden_close', grid(r)); P = by[('idle', 0)]; r = []
+    for q in (('idle', 0), ('walk', 0), ('rush', 1), ('stun', 0)):      # as big as he is in the game
+        dress(by[q], mats); o = []
+        for e, z in ((0, 0), (0, 45), (0, 180), (0, 270)): a = shoot(cam, by[q], e, z); a = over(a).reshape(NS, SS, NS, SS, 3).mean((1, 3)); o.append(np.repeat(np.repeat(a, 2, 0), 2, 1))
+        r.append(o)
+    save('test_warden_size', grid(r))
 elif 'test' in ARGS:
     cam, mats = studio(); rows = []; pick = [('idle', 1), ('run', 2), ('duck', 1), ('drop', 1), ('shoot_stand', 0), ('shoot_crouch', 0), ('shoot_prone', 0), ('die_stand', 2), ('die_stand', 5), ('die_prone', 2)]; t0 = time.time(); k = 0
     for g in ('mp5', 'rifle'):
@@ -119,7 +133,7 @@ if 'render' in ARGS:
             q = shoot(cam, P, el, az); n = NS; a = q[..., 3:]; al = a.reshape(n, SS, n, SS).mean((1, 3)); c = (q[..., :3] * a).reshape(n, SS, n, SS, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = np.zeros((n, n, 4), np.float32); o[..., :3] = c; o[..., 3] = al; np.save(fname(i, v), o); done += 1
         print('SPRITE', i, 'of', len(POSE), P['gun'], P['anim'], P['idx'], f'{time.time() - t0:.0f} s, {(time.time() - t0) / done:.2f} each', flush=True)
 if 'pack' in ARGS:                                # one palette of 255 colors for all, sorted so that a color's first bits already say roughly what it is (see ../divers/tools/clay_sprites.py)
-    VW = views(); nv = len(VW); N = len(POSE) * nv; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []; RED = np.array({'orange': (1, .80, .08), 'white': (.72, .18, 1)}.get(VAR, (1, .10, .06)))      # RED: what his goggles shine in
+    VW = views(); nv = len(VW); N = len(POSE) * nv; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []; RED = np.array({'orange': (1, .80, .08), 'white': (.72, .18, 1), 'warden': (1, .62, .10)}.get(VAR or OWN, (1, .10, .06)))      # RED: what his goggles shine in
     for k in range(N):
         A = np.load(fname(k // nv, k % nv)); al = A[..., 3]; c = A[..., :3]; o = al > .5; red = o & ((c[..., 1] > .55) & (c[..., 0] < c[..., 1] * .42) if VAR else (c[..., 0] > .55) & (c[..., 1] < c[..., 0] * .42)); B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
@@ -135,7 +149,7 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         if len(I) <= 1: return list(I)
         P = pal[I]; u = np.linalg.svd(P - P.mean(0), full_matrices=False)[2][0]; u = u * (1 if u.sum() >= 0 else -1); I = np.array(I)[np.argsort(P @ u)]; m = len(I) - k // 2; return order(I[:m], k // 2) + order(I[m:], k // 2)
     pal = pal[order(range(255), 256)]; p8 = np.round(np.vstack([[0, 0, 0], pal]) * 255).astype(np.uint8)
-    with open(os.path.join(OBJ, 'pack_masked.raw' if MASKED else 'pack_' + VAR + '.raw' if VAR else 'pack.raw'), 'wb') as f: f.write(np.array([len(POSE), nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
+    with open(os.path.join(OBJ, 'pack_' + OWN + '.raw' if OWN else 'pack_' + VAR + '.raw' if VAR else 'pack.raw'), 'wb') as f: f.write(np.array([len(POSE), nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
     if VAR:                                       # everything else about him is the soldier's
         with open(os.path.join(ROOT, 'src', VAR + '.inc'), 'w', newline='\n') as f: f.write(f'// made by tools/sprites.py (pack), do not edit. The colors of assets/{VAR}.bin, whose pictures are laid out exactly like assets/soldier.bin (soldier.inc)\nstatic const unsigned char {VAR.upper()}_PAL[256][3] = {{' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
         sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., BG).reshape(len(POSE), nv, NS, NS, 3).astype(np.float32); save('sheet_' + VAR, grid([[sheet[k, v] for v in (0, 1, 2, 4, 6, 8, 11, 14, 17, 21, 34, 40)] for k in (0, 5, 8, 13, 15, 17, 24, 40, 50, 52)]))
@@ -145,7 +159,7 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         if p['idx'] == 0 and p['gun'] == POSE[0]['gun']: anims.append([p['anim'], i, 0])
         if p['gun'] == POSE[0]['gun']: anims[-1][2] += 1
     v3 = lambda a: '{%.4ff,%.4ff,%.4ff}' % tuple(a)
-    INC = os.path.join(ROOT, 'src', 'masked.inc' if MASKED else 'soldier.inc')
+    INC = os.path.join(ROOT, 'src', OWN + '.inc' if OWN else 'soldier.inc')
     with open(INC, 'w', newline='\n') as f:
         f.write(f'// made by tools/sprites.py (pack), do not edit. The pictures are in assets/soldier.bin: pose by pose, {nv} views each ({AROUND} around at each of {len(ELEV)} heights), {NS}x{NS}\n')
         f.write('enum { ' + ', '.join(f'AN_{a.upper()}' for a, _, _ in anims) + ', AN_COUNT };\nstatic const int SOL_ANIM[AN_COUNT][2] = { ' + ', '.join('{%d,%d}' % (b, c) for _, b, c in anims) + ' };   // first pose, how many\n')
@@ -153,9 +167,9 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         f.write('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };   // meters the picture covers, its middle, the gun\'s muzzle, his eyes: all from his feet, facing -z\nstatic const SolPose SOL_POSE[SOL_POSES] = {\n' + ',\n'.join('{%.4ff,%s,%s,%s,%s,%d}' % (p['cover'], v3(p['mid']), v3(p['muzzle']), v3(p['eye']), v3(p['fwd']), p['eyes']) for p in POSE) + ' };\n')
         f.write('static const unsigned char SOL_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
     sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., BG).reshape(len(POSE), nv, NS, NS, 3).astype(np.float32); half = len(POSE) // 2
-    if MASKED:                                    # the same table under his own names
-        t = open(INC).read().replace('SOL_', 'MSK_').replace('AN_', 'MA_').replace('soldier.bin', 'masked.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t.replace('[MA_COUNT][2]', '[MA_COUNT][2]'))
-        save('sheet_masked', grid([[sheet[k, v] for v in (0, 2, 4, 8, 12, 17, 34)] for k in range(len(POSE))])); print('PACKED', N, flush=True); sys.exit(0)
+    if OWN:                                       # the same table under his own names
+        a_, b_ = ('MSK_', 'MA_') if MASKED else ('WAR_', 'WA_'); t = open(INC).read().replace('SOL_', a_).replace('AN_', b_).replace('soldier.bin', OWN + '.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t)
+        save('sheet_' + OWN, grid([[sheet[k, v] for v in (0, 2, 4, 8, 12, 17, 34)] for k in range(len(POSE))])); print('PACKED', N, flush=True); sys.exit(0)
     save('sheet_around', grid([[sheet[k, e * AROUND + j] for j in range(0, AROUND, 2)] for k in (0, anims[1][1] + 1, half + anims[2][1] + 1, half + anims[4][1] + 0) for e in (0, 1)]))
     for g in (0, 1): save(f'sheet_poses{g}', grid([[sheet[k, v] if k < (g + 1) * half else sheet[0, 0] * 0 for k in range(r, r + 12)] for r in range(g * half, (g + 1) * half, 12) for v in (2, 20)]))
     print('PACKED', N, flush=True)

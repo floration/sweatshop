@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     // the closest colors for every color, by 5 bits a channel
     enum { K = 14 }; std::vector<u8> close((size_t)32768 * K); for (int c = 0; c < 32768; c++) { int r = (c >> 10) * 8 + 4, g = (c >> 5 & 31) * 8 + 4, b = (c & 31) * 8 + 4; int d[256]; for (int i = 1; i < 256; i++) { int x = r - pal[i][0], y = g - pal[i][1], z = b - pal[i][2]; d[i] = 2 * x * x + 4 * y * y + z * z; } for (int k = 0; k < K; k++) { int m = 0; for (int i = 1; i < 256; i++) if (d[i] >= 0 && (!m || d[i] < d[m])) m = i; close[(size_t)c * K + k] = (u8)m; d[m] = -1; } }
     const int parts = poses < 8 ? poses : 8; std::vector<u8> px(N); float lambda = 0;
-    for (int go = 0; go < 8; go++) {
+    for (int go = 0; go < 12; go++) {
         std::vector<Writer> W(parts); std::vector<double> err(parts, 0), cnt(parts, 0); std::vector<std::thread> T; auto t0 = std::chrono::steady_clock::now();
         for (int k = 0; k < parts; k++) T.emplace_back([&, k] { SprModel* m = new SprModel(pal); Writer& w = W[k]; int a = poses * k / parts, e = poses * (k + 1) / parts; float seen[256]; int stamp[256] = {}, now = 0; double er = 0, n = 0;
             for (int p = a; p < e; p++) for (int v = 0; v < views; v++) { size_t at0 = ((size_t)p * views + v) * one; u8* c = &px[at0]; SprSpot s = { c, p > a ? c - (size_t)views * one : 0, P, 0, 0 };
@@ -32,11 +32,11 @@ int main(int argc, char** argv) {
             w.end(); err[k] = er; cnt[k] = n; delete m; });
         for (auto& t : T) t.join(); size_t size = 8 + parts * 16; double er = 0, n = 0; for (int k = 0; k < parts; k++) { size += W[k].out.size(); er += err[k]; n += cnt[k]; }
         printf("sprpack: %d poses, %.0f pixels, thrift %.0f: %u bytes, %.2f bits a pixel, colors off by %.2f, %.0f s\n", poses, n, lambda, (unsigned)size, size * 8.0 / n, sqrt(er / n), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()); fflush(stdout);
-        if (size <= most || go == 7) {
+        if (size <= most || go == 11) {
             std::vector<u8> out(8 + parts * 16); memcpy(out.data(), "SPR1", 4); uint32_t np = parts; memcpy(&out[4], &np, 4); for (int k = 0; k < parts; k++) { uint32_t a = poses * k / parts, d[4] = { a, (uint32_t)(poses * (k + 1) / parts) - a, (uint32_t)out.size(), (uint32_t)W[k].out.size() }; memcpy(&out[8 + k * 16], d, 16); out.insert(out.end(), W[k].out.begin(), W[k].out.end()); }
             std::vector<u8> back(N); t0 = std::chrono::steady_clock::now(); if (!sprUnpack(out.data(), out.size(), back.data(), views, P, poses, pal) || back != px) { printf("sprpack: IT DOES NOT UNPACK TO THE SAME PICTURES\n"); return 1; }
             printf("sprpack: unpacks to the same in %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()); f = fopen(argv[2], "wb"); if (!f || fwrite(out.data(), 1, out.size(), f) != out.size()) return 1; fclose(f); return 0; }
-        lambda = lambda < 1 ? 6 : lambda * 1.6f;
+        lambda = lambda < 1 ? 1 : lambda * 1.6f;
     }
     return 1;
 }
