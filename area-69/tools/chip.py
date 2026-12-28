@@ -21,9 +21,8 @@ def chip(m, broken=False):
     Zt([(-.17, .90, .10), (-.24, 1.04, .12), (-.16, 1.22, .10)], .016, '#a82a2a', .006, skin=0, wet=.5); Zt([(.18, .90, .08), (.22, 1.06, .10), (.15, 1.22, .10)], .016, '#2a4a8a', .006, skin=0, wet=.5)
     # one arm shows you the show, the other holds the long thin microphone
     up = .10 * m.love + .06 * m.open
-    reach(-1, [(.80, .56, .0), (1.08, .22, .22), (1.06, .70, .50)], [.2, .18, .13], suit, (.22, .95, .12), (-.30, .10, 1), tan, 'open', 1.12, up, skin=.4, cuff=shirt)
+    reach(-1, [(.80, .56, .0), (1.02, .20, .22), (.85, .66, .50)], [.2, .18, .13], suit, (.22, .95, .12), (-.30, .10, 1), tan, 'open', 1.12, up, skin=.4, cuff=shirt)
     reach(1, [(.80, .56, .0), (1.08, .14, .24), (.84, .36, .52)], [.2, .18, .13], suit, (-.1, .08, 1), (-.9, .44, 0), tan, 'grip', 1.08, skin=.4, cuff=shirt, grab=((.62, .56, .86), (0, .2, .11)))
-    Zt([(.71, .30, .87), (.52, .80, .86), (.36, 1.20, .80)], [.019, .017, .014], '#c8ccd2', .008, 2, skin=0, wet=.95); Zt([(.36, 1.20, .80), (.335, 1.27, .79)], [.040, .036], '#2a2a30', .008, 1, skin=0, wet=.5); Zr((.36, 1.20, .80), .038, .010, BRASS, .004, (70, 0, 20), skin=0, wet=.8)
 
     jaw = -.03 - .09 * m.open - (.05 if broken else 0)
     def head():
@@ -55,6 +54,7 @@ def chip(m, broken=False):
             Zx((.27, .36, .30), (.085, .06, .10), NOIR, .008, (0, 34, 0), rnd=.01, op='cut', skin=0); Zp([(-.085, -.06), (.085, -.06), (.085, .06), (-.085, .06)], .012, tan1, (.42, .43, .36), (0, 78, 6), k=.004, rnd=.006, skin=.2)
             for i, h in enumerate(('#c83232', '#e0b030', '#3a7ac0', '#4aa050')): Zt([(.23 + i * .025, .36, .24), (.27 + i * .035, .40 + .03 * (i % 2), .42), (.31 + i * .04, .28 + .04 * i, .46 + .02 * i)], .010, h, .003, 5, skin=0, wet=.5)
     Zin((0, 1.64, .06), head, turn=(-13 if broken else -6) + m.turn, nod=2, tilt=(12 if broken else -4) + m.tilt, s=1.14)
+    Zt([(.71, .30, .87), (.52, .80, .86), (.36, 1.20, .80)], [.019, .017, .014], '#c8ccd2', .008, 2, skin=0, wet=.95); Zt([(.36, 1.20, .80), (.335, 1.27, .79)], [.040, .036], '#2a2a30', .008, 1, skin=0, wet=.5); Zr((.36, 1.20, .80), .038, .010, BRASS, .004, (70, 0, 20), skin=0, wet=.8)
 
 LOOK = lambda broken=False: (pressed(.45, 70, 1, 69), dict(knead=0, wash=.20, brush=.08, mottle=.05, dull=0, blot=.02, mat=newmat('chip', rough=.36, sss=.06, prints=.75, seed=69)))
 def make(mood='idle', broken=False): skin, kw = LOOK(); m = Mood(mood); return sculpt(lambda: chip(m, broken), skin, boil=m.boil, **kw)

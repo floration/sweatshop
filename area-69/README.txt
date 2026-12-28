@@ -125,7 +125,8 @@ BUILDING
 
   Concepts for the dating show screen (pictures only, nothing in the game yet):
     blender -b -P tools/show.py -- [preview] [stage] [console] [machine] [control]     writes obj/show_<name>.png
-  The host, Chip Sterling, is a first sketch in tools/chip.py.
+  The host, Chip Sterling, is a first sketch in tools/chip.py. Eight ideas for him to pick from, normal and glitching:
+    blender -b -P tools/chips.py -- [names] [broken]     then tools/chips_sheet.py writes obj/chips.png and obj/chips_broken.png
 
   tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
   tools/crowd.py, tools/crowd2.py and tools/aliens.py; everything they say is in tools/crowd_a.txt, crowd_b.txt, crowd_c.txt and crowd_d.txt, and
