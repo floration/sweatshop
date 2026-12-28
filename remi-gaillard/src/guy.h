@@ -2,7 +2,7 @@
 // his drink when a ball hits him. His shape is in sculpt.h, his lines in voice.h.
 #pragma once
 #include "sculpt.h"
-#include "park.h"
+#include "levels.h"
 #include "audio.h"
 #include "voice.h"
 
@@ -45,7 +45,7 @@ struct Guy {
         const float B[3][2] = { { -0.10f, 0.25f }, { 0, 0.2f }, { 0, 0.2f } }, BT[3][2] = { { 0, 0.01f }, { 0, 1.3f }, { -0.1f, 0.5f } }; gBook = hold(0, 0, 0, 0, V(0.08f, -0.70f, 0.70f), V(-0.35f, -0.65f, -0.61f), 2.0f); close(gBook, [](vec3 p) { vec3 q = p - V(0, -0.050f - BOOK_H, 0.0115f + 0.0058f); return rbox(q, V(BOOK_W, BOOK_H, 0.0060f), 0.001f); }, B, BT);
         for (int i = 0; i < 1; i++) { vec3 p = V(0.029f, 1.2175f, 0.2f); for (int k = 0; k < 80; k++) { float d = face(p); if (d < 0.0002f) break; p.z -= d * 0.8f; } browAt = p + V(0, 0, 0.0005f); } ready = true;
     }
-    static M34 seat(int level) { return mTo(level ? V(Park::SEAT + Park::DEEP + 0.27f, Park::STEP, -2.4f) : V(36.2f, 0, 10)) * rotY(-PI / 2); }
+    static M34 seat(int level) { return mTo(seatOf(level)) * rotY(-PI / 2); }
     // he takes his place: what the ball and you run into
     void sit(Phys& W, int level) {
         using namespace guy; if (!ready) init(); place = seat(level); const vec3 no = V(1, 1, 1); auto P = [&](float x, float y, float z) { return at(place, V(x, y, z)); }; auto rod = [&](vec3 a, vec3 b, float r) { Yard::addPost(W, a, b, r, SF_GUY, no).mat = -1; };

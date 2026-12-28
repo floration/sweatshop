@@ -74,13 +74,3 @@ struct Park {
     }
 };
 
-// ------------------------------------------------------------------ the two levels
-struct Light { vec3 sun, col, top, hor; float sky, x, z, half; };      // the sun, the sky, and the middle and half size of what the shadow map covers
-static Light lightOf(int level) { Light y = { V(-0.45f, 0.78f, 0.35f), V(3.05f, 2.85f, 2.45f), V(0.20f, 0.44f, 0.80f), V(0.70f, 0.82f, 0.92f), 0.95f, 0, 0, 88 }, p = { V(0.50f, 0.66f, 0.42f), V(3.30f, 3.00f, 2.40f), V(0.13f, 0.38f, 0.82f), V(0.62f, 0.79f, 0.94f), 0.92f, 4, -1, 27 }; return level ? p : y; }
-static void turfOf(int level, std::vector<TurfPatch>& o) {      // where blades grow
-    o.clear(); if (!level) { o.push_back({ -34, -50, 34, 50, 0, 0, 0 }); return; } const float e = Park::SEAT, z = Park::FZ;
-    o.push_back({ Park::FX, -z, e, z, 0, 0, 1 }); o.push_back({ 13.5f, -z + 0.12f, Park::BACK, z - 0.12f, 1.14f, tanf(0.17f), 2 }); o.push_back({ -17, -16, Park::FX - 0.15f, 18, 0, 0, 2 }); o.push_back({ Park::FX - 0.15f, z + 0.15f, 19, 22, 0, 0, 2 });
-}
-static const char* LEVELS[] = { "TRAINING GROUND", "PARK FIELD" }; static const int NLEVELS = 2;
-struct Bounds { float x0, z0, x1, z1; };      // where the ball belongs
-static Bounds boundsOf(int level) { Bounds y = { -YARD_X, -YARD_Z, YARD_X, YARD_Z }, p = { Park::FX, -Park::FZ, Park::BACK, Park::FZ }; return level ? p : y; }

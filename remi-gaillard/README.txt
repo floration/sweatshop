@@ -36,7 +36,7 @@ letter, post, crossbar, goal and over the fence 100 each, target and can 250. A
 goal from 15 m is worth 250 more, a volley as well. No multipliers. There are no
 other places and no slow motion in there.
 
-DEV LEVEL SELECT has the two levels to play around in, without any of this.
+DEV LEVEL SELECT has the four levels to play around in, without any of this.
 
 
 CONTROLS (Xbox names, PlayStation in brackets)
@@ -75,7 +75,8 @@ CONTROLS (Xbox names, PlayStation in brackets)
   D-pad up            ball back to your feet. Held, it drops from 2 m
   Back (share)        ball back to where you last struck it
   D-pad left, right   other places: pitch, slalom, ramps, kick wall, surfaces,
-                      three balls, sideline (the man with the book), park field
+                      three balls, sideline (the man with the book), park field,
+                      favela court, big pitch and its sideline
   D-pad down          slow motion
   START (OPTIONS)     pause: retry, level select, settings, and "All the buttons
                       and modes", a page that lists all of this
@@ -111,10 +112,17 @@ over at any time. "Watch the ball you struck" in the settings turns this off.
 
 LEVELS
 
-  TRAINING GROUND   the big pitch and everything around it
-  PARK FIELD        a small caged pitch, 16 by 26 m, with small goals. The mesh
+  BIG PITCH         60 by 90 m of artificial turf in a quiet part of Vienna: the
+                    clubhouse with the round roof, tennis courts, a school, old
+                    apartment houses and a church. Tall nets keep the ball in
+  PARK FIELD       a small caged pitch, 16 by 26 m, with small goals. The mesh
                     fence and the wooden seats send the ball back. You can run
                     up the seats to the path and the slope behind them
+  FAVELA COURT      14 by 24 m of worn, painted concrete between the houses on a
+                    hill in Rio. The ball is quicker here, and the walls right
+                    behind the lines send it back
+  TEST YARD         the old training ground: slalom, ramps, kick wall and the
+                    strips of ice, sand, mud, rubber and wood
 
 Pick one in the dev level select, or with the D-pad once you are in one. A ball
 that goes over a fence comes back to you.
@@ -122,7 +130,7 @@ that goes over a fence comes back to you.
 
 THE MAN WITH THE BOOK
 
-He sits beside the pitch in both levels, reads, turns a page now and then and
+He sits beside the pitch in every level, reads, turns a page now and then and
 sips his drink. If the ball gets close he looks up at you. Hit him and he says
 something, the book flies out of his hand and the drink spills. After a while he
 takes a new book out of his bag and a new can out of his cool box. A ball left
@@ -234,7 +242,8 @@ If a file obj\autotest exists, build.bat also runs the self-test: physics
 against known numbers, dribbling with virtual sticks, and pictures, all in
 test_results\. With the word physics in that file it skips the pictures, with
 guy it only checks the man with the book, with steps only how the boots step,
-with career only the menus and the career.
+with career only the menus and the career, with levels only the favela court and
+the big pitch, with pictures of both.
 The word film makes a video of the man being shot at instead:
 test_results\shooting_him.mp4, with sound, using the encoder in Windows. The
 word goals makes test_results\goals.mp4 the same way: 13 kinds of strikes, each
@@ -251,8 +260,13 @@ are the table P in tools\sheet.cpp.
 
   src\ball.h      the physics, nothing else in it
   src\net.h       the goal nets
-  src\yard.h      the training ground
-  src\park.h      the park field, and the list of levels
+  src\yard.h      the test yard, and the places on the D-pad
+  src\park.h      the park field
+  src\favela.h    the favela court
+  src\ground.h    the big pitch
+  src\town.h      what both are built from: walls, windows, roofs, cars, wire
+                  (bricks, paint, plaster and tiles: shaders\town.glsl)
+  src\levels.h    the list of levels (their self-test: level_tests.h)
   src\game.h      the player, the modes, the touches
   src\career.inc  the main menu, the career: objectives, points, targets, cans,
                   letters, king's mode (its self-test: career_tests.h)

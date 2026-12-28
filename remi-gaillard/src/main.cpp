@@ -1,6 +1,7 @@
 // remi-gaillard - a first-person football game for two analog sticks. Raw C++17 + Vulkan + Win32, no libraries.
 #include "goals.h"
 #include "career_tests.h"
+#include "level_tests.h"
 #include <xinput.h>
 
 static const char* NAME = "remi-gaillard";
@@ -58,7 +59,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     static Renderer R; static Audio A; static Game G; SetProcessDPIAware(); timeBeginPeriod(1); loadPixFont(12);
     const bool film = test && strstr(cmd, "--film") != 0; if (film) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); G.init(0); }
     else if (test && strstr(cmd, "--career")) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); G.init(0); careerTests(G); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); }
-    else if (test) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); const bool man = strstr(cmd, "--guy") != 0, step = strstr(cmd, "--steps") != 0; if (!man && !step) { physTests(); netTests(); } G.init(0); if (!step) guyTests(G); if (!man && !step) playTests(G); if (!man) { stepTests(G); swingTests(G); gaitTests(G); snapTests(G); strikeTests(G); controlTests(G); viewTests(G); if (!step) careerTests(G); } LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (only) { fclose(g_log); return 0; } }
+    else if (test && strstr(cmd, "--levels")) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); G.init(0); levelTests(G); LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); }
+    else if (test) { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); const bool man = strstr(cmd, "--guy") != 0, step = strstr(cmd, "--steps") != 0; if (!man && !step) { physTests(); netTests(); } G.init(0); if (!step) guyTests(G); if (!man && !step) playTests(G); if (!man) { stepTests(G); swingTests(G); gaitTests(G); snapTests(G); strikeTests(G); controlTests(G); viewTests(G); if (!step) { careerTests(G); levelTests(G); } } LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); if (only) { fclose(g_log); return 0; } }
     else { loadXInput(); snprintf(G.cfg, sizeof G.cfg, "%s%s.cfg", g_dir, NAME); }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = NAME; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, NAME, NAME, WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -67,6 +69,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     if (!test) { G.init(&A); G.toMenu(Game::TITLE); A.init((float)G.K.volume); G.him.voice.start(); } auto world = [&]() { showLevel(R, G); }; world();
     if (film) { static Goals M(R, G, A, g_dir); if (strstr(cmd, "--film-goals")) M.reel(); else if (strstr(cmd, "--film-topbin")) M.topBin(); else if (strstr(cmd, "--film-dribbles")) M.dribbles(); else if (strstr(cmd, "--film-swings")) M.swings(strstr(cmd, "--film-swings-back") != 0); else M.run(); LOG(g_bad ? "FILM FAILED" : "film done"); R.shutdown(); fclose(g_log); return 0; }
     if (test && strstr(cmd, "--career")) { careerShots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
+    if (test && strstr(cmd, "--levels")) { levelShots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
     if (test) { const bool step =strstr(cmd, "--steps") != 0; if (!step) guyShots(R, G, g_dir); if (!strstr(cmd, "--guy")) { strikeShots(R, G, g_dir); stepShots(R, G, g_dir); } if (!step && !strstr(cmd, "--guy")) shots(R, G, g_dir); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
 
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0); FrameDesc fd; double acc = 0; const double TICK = 1.0 / 120; Pad last, pend; float rep = 0; int dir0 = 0;

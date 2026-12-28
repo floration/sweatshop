@@ -1,4 +1,4 @@
-// yard.h - the training ground: a pitch with two goals, a row of pads with other surfaces, and ramps, stairs, poles and walls.
+// yard.h - the test yard: a pitch with two goals, a row of pads with other surfaces, and ramps, stairs, poles and walls.
 // Nothing but boxes, capsules, cones and spheres. The same shapes are what the ball hits, what throws shadows and what is drawn.
 #pragma once
 #include "ball.h"
@@ -75,7 +75,7 @@ static int padAt(double x, double z) { for (int i = 0; i < NPADS; i++) if (x >= 
 static int yardSurf(double x, double z) { int i = padAt(x, z); return i < 0 ? SF_CONCRETE : PADS[i].surf; }
 
 struct Station { const char* name; float x, z, yaw; int level; };
-static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "SIDELINE", 31.8f, 12.2f, 1.107f, 0 },{ "PARK FIELD", 0, 8.5f, 0, 1 } };
+static const Station STATIONS[] = { { "PITCH", 0, 24, 0, 0 }, { "SLALOM", -44, -20, 0, 0 }, { "RAMPS", -48, 6, 0, 0 }, { "KICK WALL", -52, 36, PI, 0 }, { "SURFACES", 52, -54, PI, 0 }, { "THREE BALLS", 0, 4, PI / 2, 0 }, { "SIDELINE", 31.8f, 12.2f, 1.107f, 0 },{ "PARK FIELD", 0, 8.5f, 0, 1 }, { "FAVELA COURT", 0, 8.0f, 0, 2 }, { "BIG PITCH", 0, 24, 0, 3 }, { "BIG PITCH, SIDELINE", 28.5f, 12.2f, 1.107f, 3 } };
 static const int NSTATIONS = sizeof STATIONS / sizeof STATIONS[0];
 
 struct Yard {

@@ -31,12 +31,12 @@
     float limit() const { return run.king ? 300.0f : (float)K.limit; }      // seconds. King's mode always has its five minutes
     void leave() { toMenu(run.on ? CAREER : DEV); }
     void idle(float dt) { wait = tmax(0.0f, wait - dt); if (screen == OVER) return; now += dt; him.tick(dt, W, pos + V(0, 1.62f, 0), foot); hear(); }      // behind the menu. wait: whoever is still hammering the buttons when the time is up has not picked anything
-    int rows() const { return screen == TITLE ? 4 : 3; }
+    int rows() const { return screen == TITLE ? 4 : screen == DEV ? NLEVELS + 1 : 3; }
     void screenMove(int dy, int dx, bool ok, bool back) {
         if (wait > 0) return; if (dy) { sure = false; row = (row + dy + rows()) % rows(); if (A) A->play(S_UI, 0.3f); } if (screen == CAREER && row == 1 && (dx || ok)) { king = !king; return; } if (back && screen != TITLE) { if (screen == OVER) toMenu(CAREER); else show(TITLE); return; } if (!ok) return;
         if (screen == TITLE) { if (row == 0) show(CAREER); else if (row == 1) show(DEV); else if (row == 2) menu = true; else quit = true; }
         else if (screen == CAREER) { if (row == 0) startRun(); else show(TITLE); }
-        else if (screen == DEV) { if (row < NLEVELS) { him.reset(); go(firstOf(row)); show(PLAY); } else show(TITLE); }
+        else if (screen == DEV) { if (row < NLEVELS) { him.reset(); go(firstOf(LEVEL_ORDER[row])); show(PLAY); } else show(TITLE); }
         else if (screen == OVER) { if (row == 0) startRun(); else if (row == 1) toMenu(CAREER); else if (!sure) sure = true; else { wipe(); startRun(); } }
     }
 
@@ -110,7 +110,7 @@
         static const char* const HEAD[5] = { "", "REMI-GAILLARD", "CAREER", "DEV LEVEL SELECT", "TIME'S UP" }; u.text(x, y, HEAD[screen], W1, 2); y += 36;
         auto item = [&](int i, const char* n, const char* v = "") { if (row == i) u.rect(x - 6, y - 4, w + 12, 17, C(1, 1, 1, 0.14f)); u.text(x, y, n, row == i ? W1 : W2); u.textf(x + w, y, row == i ? W1 : W2, 1, 2, "%s", v); y += 19; }; char t[48];
         if (screen == TITLE) { item(0, "CAREER"); item(1, "DEV LEVEL SELECT"); item(2, "SETTINGS"); item(3, "QUIT"); }
-        else if (screen == DEV) { for (int i = 0; i < NLEVELS; i++) item(i, LEVELS[i]); item(NLEVELS, "BACK"); }
+        else if (screen == DEV) { for (int i = 0; i < NLEVELS; i++) item(i, LEVELS[LEVEL_ORDER[i]]); item(NLEVELS, "BACK"); }
         else if (screen == CAREER) { int n = 0; for (int i = 0; i < NGOALS; i++) n += doneAll >> i & 1; snprintf(t, sizeof t, "%d/%d", n, NGOALS); item(0, "PARK", t); item(1, "KING'S MODE", king ? "< ON >" : "< OFF >"); u.text(x + 10, y, "All six in one run, 5 minutes.", W2); u.text(x + 10, y + 14, "Targets stay down between tries.", W2); u.text(x + 10, y + 28, kinged ? "CLEARED" : "NOT CLEARED", kinged ? ON : W1); y += 50; item(2, "BACK"); y += 8; goalList(u, x, y, king ? (kinged ? ~0u : 0) : doneAll, ON, W2); }
         else { u.textf(x, y, W2, 1, 0, run.king ? "KING'S MODE" : "PARK"); u.textf(x + w, y, W1, 1, 2, "%d", run.score); y += 22; goalList(u, x, y, run.king ? run.done : doneAll, ON, W2); y += NGOALS * 15 + 10; item(0, "RETRY"); item(1, "LEVEL SELECT"); item(2, "RESET LEVEL", sure ? "SURE?" : ""); }
         if (!pad.on) u.textf(SW - 12.0f, SH - 20.0f, W1, 1, 2, "CONNECT A CONTROLLER"); else u.textf(SW - 12.0f, SH - 20.0f, W2, 1, 2, screen == TITLE ? "%s select" : pad.sony ? "%s select   CIRCLE back" : "%s select   B back", pad.sony ? "CROSS" : "A");

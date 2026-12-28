@@ -4,6 +4,7 @@
 #include "light.glsl"
 #include "turf.glsl"
 #include "leaf.glsl"
+#include "town.glsl"
 layout(location = 0) in vec3 vCol;
 layout(location = 1) in vec3 vUv;
 layout(location = 2) in vec3 vNrm;
@@ -54,6 +55,16 @@ void main() {
         float low = 1.0 - smoothstep(0.03, 0.45, P.y), d = vnoise(vec2(P.x + P.z, P.y) * vec2(60.0, 9.0)); s.alb = mix(s.alb, s.alb * vec3(0.72, 0.70, 0.55), low * smoothstep(0.35, 0.75, d) * 0.8); s.rough = 0.26 + 0.25 * low;
     } else if (m == 14) {              // ice
         s.rough = 0.08 + 0.18 * fbm(g * 1.3); s.alb *= 0.9 + 0.2 * fbm(g * 0.8); s.alb = mix(s.alb * 1.25, s.alb, smoothstep(0.0, 0.012 + px, abs(fbm(g * 1.1 + 9.0) - 0.5)));
+    } else if (m >= 16) {              // houses, courts and streets: town.glsl
+        vec2 q = abs(vNrm.y) > 0.7 * length(vNrm) ? P.xz : vec2(dot(P, normalize(vec3(-vNrm.z, 0.0, vNrm.x))), P.y), f = fwidth(q);
+        if (m == 16) court(g, px, gw, s); else if (m == 24) clay(uv, g, px, gw, s); else if (m == 18) blocks(q, f, s); else if (m == 19) plaster(q, f, s); else if (m == 22) painted(q, f, s); else if (m == 23) alpha = mural(uv, fw, s); else if (m == 25) tiles(uv, fw, P, s);
+        else if (m == 20) { vec3 T = dFdx(P) * dFdy(uv.y) - dFdy(P) * dFdx(uv.y); zinc(uv, fw, dot(T, T) > 1e-20 ? normalize(T) : vec3(1.0, 0.0, 0.0), P, s); }
+        else if (m == 17) { vec2 c = vec2(uv.x + uv.y, uv.x - uv.y), w = fwidth(c); c = strings(0.5 - abs(fract(c) - 0.5), vec2(0.040), w); alpha = mix(max(c.x, c.y), 0.12, smoothstep(0.35, 0.8, max(w.x, w.y))); s.rough = 0.4; }      // chain link
+        else if (m == 26) { vec2 c = strings(0.5 - abs(fract(uv) - 0.5), vec2(0.045), fw); alpha = mix(max(c.x, c.y), 0.16, smoothstep(0.35, 0.8, max(fw.x, fw.y))); s.rough = 0.8; s.wrap = 0.4; }      // a net to catch balls
+        else if (m == 21) { s.rough = 0.05; s.spec = 1.5; s.alb *= 0.35 + 0.5 * vnoise(vec2(q.x * 1.1, floor(q.y * 0.4))); }      // windows
+        else if (m == 27) { s.rough = 0.95; s.spec = 0.25; s.wrap = 0.35; }      // cloth, cables, rubber
+        else if (m == 28) { s.alb *= 0.90 + 0.18 * fbm(q * 0.35); s.alb *= 1.0 - 0.10 * smoothstep(0.55, 0.9, vnoise(vec2(q.x * 2.5, q.y * 0.25))); s.alb *= 1.0 + (vnoise(q * 45.0) - 0.5) * 0.10 * keep(f, 45.0); s.rough = 0.85; s.spec = 0.5; }      // clean plaster
+        else { s.rough = 0.16; s.spec = 1.2; }      // car paint
     } else s.rough = 0.42;
     if (alpha <= 0.02) discard;
     if (n.y < 0.6 && m != 9 && P.y > -0.01) s.ao *= mix(0.62, 1.0, smoothstep(0.0, 0.55, P.y));      // walls get darker where they meet the ground

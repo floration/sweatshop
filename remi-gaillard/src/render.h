@@ -20,7 +20,7 @@
 #include "grass_tex.inc"
 
 // material byte: low 7 bits pick a pattern in world.frag, bit 7 = unlit (glows, ignores the sun)
-enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_WET, M_METAL, M_ICE, M_SHADE, M_UNLIT = 128 };
+enum Mat { M_FLAT, M_PITCH, M_CHECK, M_SPECK, M_PLANKS, M_NET, M_BALL, M_BRICK, M_FENCE, M_LEAF, M_PARK, M_LAWN, M_WET, M_METAL, M_ICE, M_SHADE, M_COURT, M_CHAIN, M_BLOCKS, M_PLASTER, M_ZINC, M_GLASS, M_PAINT, M_MURAL, M_CLAY, M_TILES, M_GAUZE, M_CLOTH, M_WALL, M_CAR, M_UNLIT = 128 };      // from M_COURT on for the favela and the big pitch
 
 struct Vtx { float x, y, z, u, v, w; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 // something that moves and throws a shadow, see light.glsl. sphere: a = middle, radius. capsule: a = one end, radius, c = the other end. b.w: 0 or 2, which of the two
