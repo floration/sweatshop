@@ -85,7 +85,7 @@ void main() {
     }
     float grass = smoothstep(0.30, 0.62, big*0.65 + med*0.35 + (n.y-0.9)*0.9);
     vec3 soil = vec3(0.105, 0.098, 0.088), turf = vec3(0.150, 0.158, 0.118);
-    if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.30, 0.31, 0.33); turf = vec3(0.80, 0.84, 0.90); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep
+    if (frost()) { float rock = smoothstep(0.80, 0.70, n.y) * 0.8 + smoothstep(0.62, 0.78, med*0.7 + big*0.3)*0.25; soil = vec3(0.17, 0.17, 0.18); turf = vec3(0.40, 0.42, 0.45); grass = 1.0 - rock; }   // snow, with dark rock showing where it's steep
     vec3 c = mix(soil, turf, grass) * (0.66 + 0.40*tex + 0.20*tex2 + 0.12*med);
     c *= daylight(n); c += c*lights(rel, n)*5.0;
     o = vec4(mix(c, skyCol(rel/d), fogAmt(rel, 1.0)), 1);

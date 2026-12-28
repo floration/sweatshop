@@ -14,11 +14,11 @@ void main() {
     vec3 q = unpackUnorm4x8(S[pal*256u + ix]).rgb;
     if (gun) {   // held right in front of the eye, lit by whatever lights that spot. c.b: the frame with the muzzle flash, which is its own light
         vec3 rel = v.fwd.xyz*0.55 - v.up.xyz*0.2, n = normalize(v.up.xyz*0.6 - v.fwd.xyz*0.8), l; float fire = c.b*smoothstep(0.72, 0.90, max(q.r, max(q.g, q.b)));
-        if (dark()) { vec3 sp; l = expose(q*(darkLights(rel, n, 0.0, sp)*2.2 + 0.07)); } else l = q*0.92*(1.0 + v.env.y*0.5) + q*lights(rel, n)*1.6;
+        if (dark()) { vec3 sp; l = expose(q*(darkLights(rel, n, 0.0, sp)*2.2 + 0.07)); } else l = q*0.92*dayl()*(1.0 + v.env.y*0.5) + q*lights(rel, n)*1.6;
         o = vec4(mix(l, q, fire), 1); return; }
     float d = length(r); vec3 n = normalize(-r/d + vec3(0.0, 0.5, 0.0));
     if (q.r > 0.99 && q.g < 0.15) { o = vec4(mix(q, skyCol(r/d), fogAmt(r, v.fog.y)), 1); return; }   // the lamps in his mask
     if (dark()) { vec3 sp; o = vec4(mix(expose(q*(darkLights(r, n, 0.0, sp)*1.5 + 0.02)), vec3(0.0), fogAmt(r, 1.0)), 1); return; }
-    q = q*0.50*(1.0 + v.env.y*1.6) + q*lights(r, n)*1.5;
+    q = q*0.50*dayl()*(1.0 + v.env.y*1.6) + q*lights(r, n)*1.5;
     o = vec4(mix(q, skyCol(r/d), fogAmt(r, 1.0)), 1);
 }

@@ -15,8 +15,8 @@ static const WpnDef WPN[W_N] = {
     { "rocket launcher",  1,  12,  3, false, .80f, 2.2f,  190, 0 },
     { "rail gun",         1,  16,  4, false, .80f, 2.4f,  300, 0 } };
 
-enum { AR_HILLS, AR_TUNNEL, AR_INSIDE };
-enum { NZONE = 4, NBUILD = 3, NAREA = NZONE * 2 + NZONE * NBUILD };   // 0-3 the zones, 4-7 the tunnels (tunnel i joins zone i and the next), then every zone's buildings
+#include "worldfile.h"
+enum { AR_HILLS, AR_TUNNEL, AR_INSIDE };   // Game::area holds all the zones first, then the tunnels, then every zone's buildings
 static const int GN = 56, G0 = 100;   // tunnels and interiors are carved out of a grid of whole meters
 static const float RUN_SPEED = 8, EYE = 1.65f, EYE_LOW = 1.02f;
 
@@ -30,7 +30,7 @@ struct Foe {
     int state, want, left; float t, look, notice, lost, stance, phase, kick, shot, dieT, stepT, stuck; bool alert, sees, moving, dead; int dieAnim; vec3 last; u32 r;
 };
 struct Area {
-    int kind, id; World w; std::vector<Door> doors; std::vector<Deco> deco; std::vector<Lamp> lamps; std::vector<Foe> foes; std::vector<Item> items; std::vector<u8> open; std::vector<u16> flow; vec3 start; float startYaw, high; bool ready;
+    int kind, id; World w; std::vector<Door> doors; std::vector<Deco> deco; std::vector<Lamp> lamps; std::vector<Foe> foes; std::vector<Item> items; std::vector<u8> open; std::vector<u16> flow; vec3 start; float startYaw, high; int size = 256, zone = 0;   // zone: the one it is, or the one it belongs to
     bool dark() const { return kind != AR_HILLS; }
     bool isOpen(int x, int z) const { x -= G0; z -= G0; return x >= 0 && z >= 0 && x < GN && z < GN && open[z * GN + x] == 1; }   // 1 floor, 2 floor with something on it, 0 rock
 };
@@ -38,6 +38,8 @@ struct Shot { vec3 pos, vel; float t; int kind; };                       // 0 gr
 struct Tracer { vec3 a, b; float t, life; vec3 col; float w; };
 struct Puff { vec3 pos, vel; float t, life, r0, r1; vec3 col; float al; float grav; };
 struct Flash { vec3 pos; float t, size; vec3 col; };
+struct Strike { vec3 pos; float t; u32 seed; };                          // lightning on its way down: t runs from -STRIKE_WARN, at 0 it hits
+static const float STRIKE_WARN = 2.5f, STRIKE_R = 5.0f;
 struct You { vec3 pos, vel; float yaw, pitch, hp; int w, next; bool own[W_N]; int mag[W_N], res[W_N]; float cool, reload, low, kick, bobT, bobA, draw, hurt, deadT, animT, recoil; int clip; bool grounded, crouch, zoom, dead; };
 struct Input { float fwd, side; bool jump, crouch, fire, fireHit, zoom, reload, use; int pick, wheel; };
 
@@ -45,11 +47,14 @@ static float flashK(float age) { return expf(-16 * age) + .30f * expf(-5 * age);
 static vec3 turn(vec3 v, float yaw) { float c = cosf(yaw), s = sinf(yaw); return V(v.x * c - v.z * s, v.y, v.x * s + v.z * c); }   // from a man's own axes (he faces -z) into the world
 
 struct Game {
-    Area* area[NAREA] = {}; int cur = 0, viaDoor = -1; You me; Audio* au = 0; float time = 0; std::vector<Shot> shots; std::vector<Tracer> tracers; std::vector<Puff> puffs; std::vector<Flash> flashes; float sky = 0, thunder = 9; vec3 right; u32 seed = 1; char msg[64] = ""; float msgT = 0; int kills = 0; float flowT = 0;
+    WorldD wd; std::vector<Area*> area; int nz = 0, nl = 0; std::vector<Strike> strikes; float nextStrike = 4; int cur = 0, viaDoor = -1;   // wd: the world as the editor left it, nz: how many zones, nl: how many tunnels
+    You me; Audio* au = 0; float time = 0; std::vector<Shot> shots; std::vector<Tracer> tracers; std::vector<Puff> puffs; std::vector<Flash> flashes; float sky = 0, thunder = 9; vec3 right; char msg[64] = ""; float msgT = 0; int kills = 0; float flowT = 0;
     bool worldChanged = false; float tookDmg = 0; int shotsAt = 0, hitsOn = 0;
     // the frozen door: 0 nothing, 1 the picture is closing, 2 it's opening again. Nothing else in the game moves while it runs
     int trans = 0; float fade = 0; int toArea = -1, toDoor = -1;
     Area& A() { return *area[cur]; }
+    const ThemeD& sky_() { return wd.themes[wd.zones[A().zone].theme]; }
+    float seeFar() { return A().dark() ? 45.0f : tmin(62.0f, fogStart(sky_(), (float)A().size) + fogDist(sky_(), (float)A().size) * .83f); }   // nobody sees further than you do
 
     void snd(int id, vec3 at, float g, float ref, float rate = 1) { if (au) au->at(id, delta(at, eye()), right, g, ref, rate); }
     void ui(int id, float g, float rate = 1) { if (au) au->ui(id, g, rate); }
@@ -70,29 +75,37 @@ struct Game {
 
     static float spanAt(const World& w, vec3 c, float r) { float lo = 1e9f, hi = -1e9f; for (int i = 0; i < 24; i++) { float a = i * PI / 12, q = i % 3 == 0 ? r * .45f : r; float h = w.height(c.x + cosf(a) * q, c.z + sinf(a) * q); lo = tmin(lo, h); hi = tmax(hi, h); } return hi - lo; }
     static float flatten(World& w, vec3 c, float r) {   // a level patch, easing back into the hills
-        float s = 0; int n = 0; for (int z = -(int)r; z <= (int)r; z += 2) for (int x = -(int)r; x <= (int)r; x += 2) { s += w.height(c.x + x, c.z + z); n++; } float y = s / n; const float E = 12; const int R = (int)(r + E) + 1;
-        for (int z = -R; z <= R; z++) for (int x = -R; x <= R; x++) { int ix = (int)floorf(c.x) + x, iz = (int)floorf(c.z) + z; vec3 d = delta(V((float)ix, 0, (float)iz), c); float q = sqrtf(d.x * d.x + d.z * d.z); if (q > r + E) continue; float& h = w.h[(iz & (HN - 1)) * HN + (ix & (HN - 1))]; h = lerpf(y, h, smooth(r, r + E, q)); }
+        float s = 0; int n = 0; for (int z = -(int)r; z <= (int)r; z += 2) for (int x = -(int)r; x <= (int)r; x += 2) { s += w.height(c.x + x, c.z + z); n++; } float y = s / n; const float E = 12; r += tmax(0.0f, CELL - 1) * 1.4f; const int R = tmin(HN / 2, (int)((r + E) / CELL) + 2);   // a big zone's samples are further apart, so the flat part has to reach the ones around it
+        for (int z = -R; z < R; z++) for (int x = -R; x < R; x++) { int ix = (int)floorf(c.x / CELL) + x, iz = (int)floorf(c.z / CELL) + z; vec3 d = delta(V(ix * CELL, 0, iz * CELL), c); float q = sqrtf(d.x * d.x + d.z * d.z); if (q > r + E) continue; float& h = w.h[(iz & (HN - 1)) * HN + (ix & (HN - 1))]; h = lerpf(y, h, smooth(r, r + E, q)); }
         w.removeProps([&](const Prop& p) { vec3 d = delta(p.pos, c); return d.x * d.x + d.z * d.z < (r + E + 1) * (r + E + 1); }); std::vector<Wire> keep; for (auto& q : w.wires) { vec3 d = delta(q.a, c); if (d.x * d.x + d.z * d.z > (r + E + 4) * (r + E + 4)) keep.push_back(q); } w.wires = keep; return y; }
     Foe foe(vec3 p, float yaw, int kind, u32& r) { Foe f = {}; f.pos = f.post = f.goal = canon(p); f.yaw = yaw; f.hp = 100; f.kind = kind; f.t = 1 + rnd01(r) * 4; f.look = rnd01(r) * .3f; f.r = rnd32(r) | 1; return f; }
 
+    // a spot for something new: the flattest one of many that isn't near anything in `at`. hw: how much ground it takes
+    static vec3 flatSpot(const World& w, const std::vector<vec3>& at, float hw, u32& r) {
+        float best = 1e9f; vec3 c = V(0, 0, 0); for (float gap = tmin(88.0f, WORLD * .34f); best > 1e8f; gap -= 8) for (int k = 0; k < 500; k++) { vec3 q = V(rnd01(r) * WORLD, 0, rnd01(r) * WORLD); bool ok = true; for (auto& o : at) { vec3 d = delta(o, q); if (d.x * d.x + d.z * d.z < gap * gap) ok = false; } if (!ok) continue; float v = spanAt(w, q, hw + 8); if (v < best) { best = v; c = q; } }
+        c.x = floorf(c.x); c.z = floorf(c.z); return c; }
+    static float quarter(float yaw) { return ((int)floorf(yaw / (PI * .5f) + .5f) & 3) * PI * .5f; }   // buildings and huts stand along the grid
+    int firstBuilding(int z) const { int n = nz + nl; for (int i = 0; i < z; i++) for (auto& o : wd.zones[i].obs) n += o.kind == OB_BUILDING; return n; }
+    int doorTo(int from, int to, int toDoor) const { const Area& a = *area[from]; for (size_t i = 0; i < a.doors.size(); i++) if (a.doors[i].to == to && a.doors[i].toDoor == toDoor) return (int)i; return 0; }
+
     void makeHills(Area& a, int z) {
-        a.kind = AR_HILLS; a.high = 1e9f; World& w = a.w; w.generate(seed * 131u + z * 7919u + 17u, MAP_HILLS); u32 r = seed * 977u + z * 104729u + 5u; std::vector<vec3> at;
-        for (int s = 0; s < 2 + NBUILD; s++) {   // two ways down, three buildings, spread out over the loop, each where the ground is flattest
-            float hw = s < 2 ? 5.0f : 13.0f, best = 1e9f; vec3 c = V(0, 0, 0); for (float gap = 88; best > 1e8f; gap -= 8) for (int k = 0; k < 500; k++) { vec3 q = V(rnd01(r) * WORLD, 0, rnd01(r) * WORLD); bool ok = true; for (auto& o : at) { vec3 d = delta(o, q); if (d.x * d.x + d.z * d.z < gap * gap) ok = false; } if (!ok) continue; float v = spanAt(w, q, hw + 8); if (v < best) { best = v; c = q; } }
-            c.x = floorf(c.x); c.z = floorf(c.z); c.y = flatten(w, c, s < 2 ? 7.0f : 17.0f); at.push_back(c); }
-        for (int s = 0; s < 2 + NBUILD; s++) {
-            vec3 c = at[s]; float yaw = (rnd32(r) & 3) * PI * .5f; vec3 f = dirFrom(yaw, 0), sd = V(cosf(yaw), 0, sinf(yaw)); auto P = [&](float x, float y, float z_) { return c + sd * x + f * z_ + V(0, y, 0); }; auto con = [&](float x0, float y0, float z0, float x1, float y1, float z1) { vec3 p = P(x0, y0, z0), q = P(x1, y1, z1); concrete(w, V(tmin(p.x, q.x), p.y, tmin(p.z, q.z)), V(tmax(p.x, q.x), q.y, tmax(p.z, q.z))); };
-            if (s < 2) {   // a concrete hut over the stairs
+        const ZoneD& Z = wd.zones[z]; a.kind = AR_HILLS; a.high = 1e9f; a.size = Z.size; a.zone = z; setWorldSize((float)Z.size); World& w = a.w; w.generate(Z.seed, MAP_HILLS); if (!wd.themes[Z.theme].wire) { w.wires.clear(); w.removeProps([](const Prop& p) { return p.mesh == M_POST; }); }
+        struct Stand { vec3 c; float yaw; int link, end; const ObD* o; }; std::vector<Stand> at; for (int l = 0; l < nl; l++) for (int e = 0; e < 2; e++) if (wd.links[l].z[e] == z) at.push_back({ V(floorf(wd.links[l].x[e]), 0, floorf(wd.links[l].y[e])), quarter(wd.links[l].yaw[e]), l, e, 0 }); for (auto& o : Z.obs) if (o.kind == OB_BUILDING) at.push_back({ V(floorf(o.x), 0, floorf(o.z)), quarter(o.yaw), 0, 0, &o });
+        for (auto& s : at) flatten(w, s.c, s.o ? 17.0f : 7.0f); int nextIn = firstBuilding(z);
+        for (auto& s : at) {
+            u32 r = (s.o ? s.o->seed : wd.links[s.link].seed + s.end) * 977u | 1; vec3 c = s.c; c.y = w.height(c.x, c.z); float yaw = s.yaw; vec3 f = dirFrom(yaw, 0), sd = V(cosf(yaw), 0, sinf(yaw)); auto P = [&](float x, float y, float z_) { return c + sd * x + f * z_ + V(0, y, 0); }; auto con = [&](float x0, float y0, float z0, float x1, float y1, float z1) { vec3 p = P(x0, y0, z0), q = P(x1, y1, z1); concrete(w, V(tmin(p.x, q.x), p.y, tmin(p.z, q.z)), V(tmax(p.x, q.x), q.y, tmax(p.z, q.z))); };
+            if (!s.o) {   // a concrete hut over the stairs
                 con(-1.8f, -2, -2.4f, 1.8f, 2.75f, 1.6f); con(-2.1f, 2.75f, -2.7f, 2.1f, 3.0f, 2.1f); con(-1.8f, -1, 1.6f, -1.45f, 2.75f, 2.1f); con(1.45f, -1, 1.6f, 1.8f, 2.75f, 2.1f);
-                vec3 dp = P(0, 0, 1.6f); doorway(a, dp, yaw, true); a.doors.push_back({ dp, yaw, NZONE + (s ? z : (z + NZONE - 1) % NZONE), s ? 0 : 1, "go down into the tunnel" }); a.lamps.push_back({ P(0, 2.60f, 2.0f), V(.35f, 1.0f, .55f), 9, false }); continue; }
-            int b = s - 2; float hx = 7.0f + b * 1.5f + (rnd32(r) % 3), hz = 5.5f + (rnd32(r) % 3), H = 4.6f + b * .9f; bool tall = b > 0;
+                vec3 dp = P(0, 0, 1.6f); doorway(a, dp, yaw, true); a.doors.push_back({ dp, yaw, nz + s.link, s.end, "go down into the tunnel" }); a.lamps.push_back({ P(0, 2.60f, 2.0f), V(.35f, 1.0f, .55f), 9, false }); continue; }
+            int b = s.o->size; float hx = 7.0f + b * 1.5f + (rnd32(r) % 3), hz = 5.5f + (rnd32(r) % 3), H = 4.6f + b * .9f; bool tall = b > 0;
             con(-hx, -2, -hz, hx, H, hz); con(-hx - .25f, H, -hz - .25f, hx + .25f, H + .35f, hz + .25f); if (tall) { con(-hx + 2, H + .35f, -hz + 1.5f, hx * .3f, H + 3.4f, hz - 1.8f); con(-hx + 1.8f, H + 3.4f, -hz + 1.3f, hx * .3f + .2f, H + 3.7f, hz - 1.6f); } con(-1.3f, 2.6f, hz, 1.3f, 2.78f, hz + 1.1f);   // the roof's lip, an upper floor, a canopy
-            vec3 dp = P(0, 0, hz); doorway(a, dp, yaw, false); a.doors.push_back({ dp, yaw, NZONE * 2 + z * NBUILD + b, 0, "go in" }); a.lamps.push_back({ P(0, 2.50f, hz + .7f), V(1.0f, .62f, .26f), 10, false });
+            vec3 dp = P(0, 0, hz); doorway(a, dp, yaw, false); a.doors.push_back({ dp, yaw, nextIn++, 0, "go in" }); a.lamps.push_back({ P(0, 2.50f, hz + .7f), V(1.0f, .62f, .26f), 10, false });
             for (int q = 0; q < 4; q++) { float yw = yaw + q * PI * .5f, half = q & 1 ? hz : hx, out = q & 1 ? hx : hz; vec3 fw = dirFrom(yw, 0); for (float x = -half + 1.6f; x < half - 1.2f; x += 2.7f) { if (q == 0 && fabsf(x) < 2.0f) continue; vec3 p = c + fw * out; decoAt(a, p, yw, x, 1.75f, .01f, .55f, .95f, .03f, V(.035f, .042f, .045f)); decoAt(a, p, yw, x, 1.62f, .03f, .68f, .12f, .10f, V(.30f, .30f, .28f)); for (int k = -1; k <= 1; k++) decoAt(a, p, yw, x + k * .27f, 1.75f, .05f, .02f, .95f, .02f, V(.14f, .10f, .08f)); } }   // barred windows
             for (int q = 0; q < 5; q++) { float an = yaw + (q == 2 ? .36f : (q - 2) * .62f + (rnd01(r) - .5f) * .2f), d = 9.5f + hz * .7f + (q == 2 ? 6 : rnd01(r) * 5); vec3 p = c + dirFrom(an, 0) * d; p.y = w.height(p.x, p.z) - (q == 2 ? .15f : .5f); Prop k = {}; k.mesh = q == 2 ? M_TRUCK : M_WALL; k.shape = 3; k.pos = p; k.yaw = an + (rnd01(r) - .5f) * .8f + (q == 2 ? PI * .5f : 0); k.scale = 1; k.half = q == 2 ? V(1.1f, 1.05f, 2.7f) : V(2.2f, 1.15f, .2f); k.bound = q == 2 ? 3.2f : 2.6f; w.addProp(k); }   // cover in front of it
-            for (int q = 0; q < 4 + b; q++) { float an = yaw + (q * 2 * PI / (4 + b)) + rnd01(r) * .5f, d = (hx + 3.0f) + rnd01(r) * 4; vec3 p = c + dirFrom(an, 0) * d; w.collide(p, .4f); p.y = w.height(p.x, p.z); a.foes.push_back(foe(p, an, q % 4 == 3, r)); } }
-        float bd = -1; for (int k = 0; k < 400; k++) { vec3 q = V(rnd01(r) * WORLD, 0, rnd01(r) * WORLD); float d = 1e9f; for (int s = 0; s < 2 + NBUILD; s++) d = tmin(d, len(delta(V(at[s].x, 0, at[s].z), q)) + (s == 2 ? 0 : 20)); if (d > 62) d = 62 - (d - 62); if (w.normal(q.x, q.z).y < .93f) d -= 30; if (d > bd) { bd = d; a.start = q; } }   // you start within sight of the first building's lamp, almost
-        w.collide(a.start, .5f); a.start.y = w.height(a.start.x, a.start.z); a.startYaw = yawOf(delta(at[2], a.start)); }
+            for (int q = 0; q < s.o->guards; q++) { float an = yaw + (q * 2 * PI / s.o->guards) + rnd01(r) * .5f, d = (hx + 3.0f) + rnd01(r) * 4; vec3 p = c + dirFrom(an, 0) * d; w.collide(p, .4f); p.y = w.height(p.x, p.z); a.foes.push_back(foe(p, an, q % 4 == 3, r)); } }
+        for (auto& o : Z.obs) { vec3 p = V(o.x, 0, o.z); u32 r = o.seed * 7919u | 1; if (o.kind == OB_BUILDING || o.kind >= OB_NPC || (o.kind == OB_WEAPON && o.gun < 0)) continue; w.collide(p, .4f); p.y = w.height(p.x, p.z); if (o.kind == OB_SMG || o.kind == OB_RIFLE) a.foes.push_back(foe(p, o.yaw, o.kind == OB_RIFLE, r)); else a.items.push_back({ o.kind == OB_MEDKIT ? (int)IT_MEDKIT : o.gun, canon(p), 0, false, o.yaw }); }
+        if (z == wd.startZone) { a.start = V(wd.sx, 0, wd.sz); a.startYaw = wd.syaw; } else if (!a.doors.empty()) { a.start = a.doors[0].pos + dirFrom(a.doors[0].yaw, 0) * 10; a.startYaw = a.doors[0].yaw + PI; } else { a.start = V(WORLD * .5f, 0, WORLD * .5f); a.startYaw = 0; }
+        a.start.y = w.height(a.start.x, a.start.z); w.collide(a.start, .5f); a.start = canon(a.start); a.start.y = w.height(a.start.x, a.start.z); }
 
     // ---- the grid ones: carve rooms, then stand a wall wherever rock touches air
     static void carve(Area& a, int x0, int z0, int x1, int z1) { for (int z = tmax(1, z0); z < tmin(GN - 1, z1); z++) for (int x = tmax(1, x0); x < tmin(GN - 1, x1); x++) a.open[z * GN + x] = 1; }
@@ -108,36 +121,41 @@ struct Game {
     static void crate(Area& a, int x, int z, int s) { a.w.addProp(box(V((float)x, 0, (float)z), V((float)x + s, (float)s, (float)z + s), M_CRATE, s / 1.3f)); fill(a.w, (float)x, (float)z, (float)x + s, (float)z + s, (float)s); for (int k = 0; k < s * s; k++) a.open[(z - G0 + k / s) * GN + x - G0 + k % s] = 2; }
 
     void makeTunnel(Area& a, int t) {
-        blank(a, AR_TUNNEL, 3.0f); u32 r = seed * 31u + t * 6151u + 3u; int x = 3, z = 12 + (int)(rnd32(r) % 32), n = 0; const int W2 = 2; std::vector<vec3> path; path.push_back(V(3, 0, (float)z));
+        const LinkD& L_ = wd.links[t]; a.zone = L_.z[0]; blank(a, AR_TUNNEL, 3.0f); u32 r = L_.seed * 31u | 1; int x = 3, z = 12 + (int)(rnd32(r) % 32), n = 0; const int W2 = 2; std::vector<vec3> path; path.push_back(V(3, 0, (float)z));
         while (x < GN - 4) { int nx = tmin(GN - 4, x + 11 + (int)(rnd32(r) % 5)); if (GN - 4 - nx < 8) nx = GN - 4; carve(a, x - (n ? W2 : 0), z - W2, nx + (nx < GN - 4 ? W2 : 0), z + W2); x = nx; path.push_back(V((float)x, 0, (float)z)); if (x >= GN - 4) break; int nz; do nz = 6 + (int)(rnd32(r) % (GN - 12)); while (abs(nz - z) < 10); carve(a, x - W2, tmin(z, nz) - W2, x + W2, tmax(z, nz) + W2); z = nz; path.push_back(V((float)x, 0, (float)z)); n++; }
         shell(a); float acc = 5; int k = 0; for (size_t i = 0; i + 1 < path.size(); i++) { vec3 d = path[i + 1] - path[i]; float L = len(d), s = 0; while (s + acc < L) { s += acc; acc = 11; vec3 p = path[i] + d * (s / L); a.lamps.push_back({ V(G0 + p.x, a.high - .25f, G0 + p.z), V(1.05f, .80f, .50f), 15, k % 4 == 2 }); k++; } acc -= L - s; }
         for (int i = 0; i < 14; i++) { vec3 p = path[1 + rnd32(r) % (path.size() - 1)]; int cx = G0 + (int)p.x + (int)(rnd32(r) % 9) - 4, cz = G0 + (int)p.z + (int)(rnd32(r) % 9) - 4; for (int q = 0; q < 1; q++) if (a.isOpen(cx, cz) && !a.isOpen(cx, cz - 1) && a.isOpen(cx, cz + 1) && a.isOpen(cx, cz + 2) && a.isOpen(cx + 1, cz) && a.isOpen(cx - 1, cz) && a.isOpen(cx, cz + 3)) crate(a, cx, cz, 1); }
-        vec3 p0 = V((float)G0 + 3, 0, G0 + path[0].z), p1 = V((float)G0 + GN - 4, 0, G0 + path.back().z); a.doors.push_back({ p0, PI * .5f, t, 1, "climb out" }); a.doors.push_back({ p1, -PI * .5f, (t + 1) % NZONE, 0, "climb out" }); doorway(a, p0, PI * .5f, false); doorway(a, p1, -PI * .5f, false); }
+        vec3 p0 = V((float)G0 + 3, 0, G0 + path[0].z), p1 = V((float)G0 + GN - 4, 0, G0 + path.back().z); a.doors.push_back({ p0, PI * .5f, L_.z[0], doorTo(L_.z[0], nz + t, 0), "climb out" }); a.doors.push_back({ p1, -PI * .5f, L_.z[1], doorTo(L_.z[1], nz + t, 1), "climb out" }); doorway(a, p0, PI * .5f, false); doorway(a, p1, -PI * .5f, false); }
 
-    void makeInside(Area& a, int z, int b) {
-        blank(a, AR_INSIDE, 3.5f); int n = z * NBUILD + b; u32 r = seed * 61u + n * 24593u + 11u; int RX = b == 0 ? 3 : 4, RZ = b == 2 ? 4 : b == 1 ? 3 : 2; const int P = 13; struct Room { int x0, z0, x1, z1; } rm[16];
+    void makeInside(Area& a, int z, const ObD& o, int id) {
+        const int b = o.size; a.zone = z; blank(a, AR_INSIDE, 3.5f); u32 r = o.seed * 61u | 1; int RX = b == 0 ? 3 : 4, RZ = b == 2 ? 4 : b == 1 ? 3 : 2; const int P = 13; struct Room { int x0, z0, x1, z1; } rm[16];
         for (int j = 0; j < RZ; j++) for (int i = 0; i < RX; i++) { Room& q = rm[j * RX + i]; q.x0 = 2 + i * P + (int)(rnd32(r) % 2); q.z0 = 2 + j * P + (int)(rnd32(r) % 2); q.x1 = 1 + (i + 1) * P - (int)(rnd32(r) % 3); q.z1 = 1 + (j + 1) * P - (int)(rnd32(r) % 3); carve(a, q.x0, q.z0, q.x1, q.z1); }
         std::vector<int> in(RX * RZ, 0); in[0] = 1; int left = RX * RZ - 1; auto join = [&](int p, int q) { int i0 = tmin(p, q), i1 = tmax(p, q); Room &u = rm[i0], &v = rm[i1]; if (i1 - i0 == 1) { int c = tmax(u.z0, v.z0) + 1 + (int)(rnd32(r) % 6); carve(a, u.x1 - 1, c, v.x0 + 1, c + 2 + (int)(rnd32(r) % 2)); } else { int c = tmax(u.x0, v.x0) + 1 + (int)(rnd32(r) % 6); carve(a, c, u.z1 - 1, c + 2 + (int)(rnd32(r) % 2), v.z0 + 1); } };
         auto side = [&](int p, int d) { int i = p % RX, j = p / RX; i += d == 0 ? 1 : d == 1 ? -1 : 0; j += d == 2 ? 1 : d == 3 ? -1 : 0; return i < 0 || j < 0 || i >= RX || j >= RZ ? -1 : j * RX + i; };
         while (left) { int p = (int)(rnd32(r) % (RX * RZ)), q = side(p, (int)(rnd32(r) & 3)); if (!in[p] || q < 0 || in[q]) continue; join(p, q); in[q] = 1; left--; } for (int k = 0; k < RX * RZ / 3; k++) { int p = (int)(rnd32(r) % (RX * RZ)), q = side(p, (int)(rnd32(r) & 3)); if (q >= 0) join(p, q); }   // every room can be reached, some two ways
-        shell(a); Room& e = rm[0]; vec3 dp = V((float)G0 + e.x0, 0, G0 + floorf((e.z0 + e.z1) * .5f)); while (!a.isOpen((int)dp.x, (int)dp.z) || a.isOpen((int)dp.x - 1, (int)dp.z)) dp.z += 1; a.doors.push_back({ dp, PI * .5f, z, 2 + b, "go outside" }); doorway(a, dp, PI * .5f, false);
+        shell(a); Room& e = rm[0]; vec3 dp = V((float)G0 + e.x0, 0, G0 + floorf((e.z0 + e.z1) * .5f)); while (!a.isOpen((int)dp.x, (int)dp.z) || a.isOpen((int)dp.x - 1, (int)dp.z)) dp.z += 1; a.doors.push_back({ dp, PI * .5f, z, doorTo(z, id, 0), "go outside" }); doorway(a, dp, PI * .5f, false);
         findWay(a, dp + V(1, 0, 0)); int far_ = 1, fd = -1; for (int i = 1; i < RX * RZ; i++) { int d = a.flow[((rm[i].z0 + rm[i].z1) / 2) * GN + (rm[i].x0 + rm[i].x1) / 2]; if (d != 0xffff && d > fd) { fd = d; far_ = i; } }
         for (int i = 0; i < RX * RZ; i++) { Room& q = rm[i]; vec3 c = V(G0 + (q.x0 + q.x1) * .5f, 0, G0 + (q.z0 + q.z1) * .5f); bool dim = i && rnd01(r) < .2f; a.lamps.push_back({ c + V(0, a.high - .25f, 0), i == far_ ? V(1.15f, .40f, .28f) : dim ? V(.55f, .62f, .60f) : V(1.02f, 1.10f, 1.0f), 19, rnd01(r) < .15f });
             int things = 2 + (int)(rnd32(r) % 3); for (int k = 0; k < 40 && things; k++) { int s = rnd01(r) < .5f ? 2 : 1, x = G0 + q.x0 + (int)(rnd32(r) % 11), y = G0 + q.z0 + (int)(rnd32(r) % 11); if (!roomFor(a, x, y, s) || len(V(x + .5f, 0, y + .5f) - dp) < 6 || len(V(x + s * .5f, 0, y + s * .5f) - c) < 2.2f) continue; things--; if (s == 1 && rnd01(r) < .55f) { concrete(a.w, V((float)x, -.5f, (float)y), V(x + 1.0f, a.high, y + 1.0f)); fill(a.w, (float)x, (float)y, x + 1.0f, y + 1.0f, a.high); a.open[(y - G0) * GN + x - G0] = 2; } else crate(a, x, y, s); } }   // crates and pillars
         findWay(a, dp + V(1, 0, 0)); auto spot = [&](int i, vec3& o) { for (int k = 0; k < 60; k++) { int x = rm[i].x0 + 1 + (int)(rnd32(r) % 10), y = rm[i].z0 + 1 + (int)(rnd32(r) % 10); if (x < rm[i].x1 && y < rm[i].z1 && a.isOpen(G0 + x, G0 + y) && a.flow[y * GN + x] != 0xffff) { o = V(G0 + x + .5f, 0, G0 + y + .5f); return true; } } return false; };
-        vec3 p; for (int i = 1; i < RX * RZ; i++) { int m = 1 + (rnd01(r) < .55f + z * .1f) + (i == far_); for (int k = 0; k < m; k++) if (spot(i, p)) a.foes.push_back(foe(p, rnd01(r) * 2 * PI, rnd01(r) < .16f, r)); if (i != far_ && rnd01(r) < .55f && spot(i, p)) a.items.push_back({ rnd01(r) < .5f ? (int)IT_MEDKIT : (int)W_PISTOL, p, 0, false, rnd01(r) * 6 }); }
-        static const int LOOT[NZONE * NBUILD] = { W_REVOLVER, W_LAUNCHER, W_RIFLE, W_ROCKET, W_REVOLVER, W_RAIL, W_LAUNCHER, W_ROCKET, W_RAIL, W_RAIL, W_LAUNCHER, W_ROCKET }; if (spot(far_, p)) a.items.push_back({ LOOT[n], p, 0, false, 1 }); if (spot(far_, p)) a.items.push_back({ IT_MEDKIT, p, 0, false, 2 }); if (spot(far_, p)) a.items.push_back({ LOOT[n], p, 0, false, 4 }); }   // what the guards were guarding
+        vec3 p; for (int i = 1; i < RX * RZ; i++) { int N = RX * RZ - 1, m = o.inside / N + ((i + N - far_) % N < o.inside % N); for (int k = 0; k < m; k++) if (spot(i, p)) a.foes.push_back(foe(p, rnd01(r) * 2 * PI, rnd01(r) < .16f, r)); if (i != far_ && rnd01(r) < .55f && spot(i, p)) a.items.push_back({ rnd01(r) < .5f ? (int)IT_MEDKIT : (int)W_PISTOL, p, 0, false, rnd01(r) * 6 }); }
+        if (o.gun >= 0 && spot(far_, p)) a.items.push_back({ o.gun, p, 0, false, 1 }); if (spot(far_, p)) a.items.push_back({ IT_MEDKIT, p, 0, false, 2 }); if (o.gun > 0 && spot(far_, p)) a.items.push_back({ o.gun, p, 0, false, 4 }); }   // what the guards were guarding
 
-    void build(u32 s) {
-        seed = s; for (int i = 0; i < NAREA; i++) { delete area[i]; area[i] = new Area(); area[i]->id = i; } for (int i = 0; i < NZONE; i++) { makeHills(*area[i], i); makeTunnel(*area[NZONE + i], i); for (int b = 0; b < NBUILD; b++) makeInside(*area[NZONE * 2 + i * NBUILD + b], i, b); } }
-    void newGame(u32 s) {
-        build(s); me = You(); memset((void*)&me, 0, sizeof me); me.hp = 100; me.own[W_KNIFE] = me.own[W_PISTOL] = true; me.w = me.next = W_PISTOL; me.mag[W_PISTOL] = 17; me.res[W_PISTOL] = 68; me.grounded = true; cur = 0; viaDoor = -1; kills = 0; time = 0; trans = 0; fade = 0; msgT = 0; sky = 0; thunder = 9; clearAir(); me.pos = A().start; me.yaw = A().startYaw; worldChanged = true; right = V(1, 0, 0); }
-    void clearAir() { shots.clear(); tracers.clear(); puffs.clear(); flashes.clear(); }
+    void drop() { for (auto* a : area) delete a; area.clear(); }
+    void build(const WorldD& nw) {
+        wd = nw; drop(); nz = (int)wd.zones.size(); nl = (int)wd.links.size(); int n = firstBuilding(nz); for (int i = 0; i < n; i++) { area.push_back(new Area()); area[i]->id = i; }
+        for (int i = 0; i < nz; i++) makeHills(*area[i], i); setWorldSize(256); for (int i = 0; i < nl; i++) makeTunnel(*area[nz + i], i); for (int i = 0; i < nz; i++) { int k = firstBuilding(i); for (auto& o : wd.zones[i].obs) if (o.kind == OB_BUILDING) { makeInside(*area[k], i, o, k); k++; } } }
+    void buildOne(const WorldD& nw, int z) {   // only one zone from outside, for the editor to look at
+        wd = nw; drop(); nz = (int)wd.zones.size(); nl = (int)wd.links.size(); area.push_back(new Area()); area[0]->id = 0; makeHills(*area[0], z); cur = 0; clearAir(); memset((void*)&me, 0, sizeof me); me.hp = 100; me.pos = A().start; me.yaw = A().startYaw; right = V(1, 0, 0); worldChanged = true; }
+    void putAt(int z, float x, float y, float yaw) { cur = z; setWorldSize((float)A().size); me.pos = canon(V(x, 0, y)); me.pos.y = 1e4f; A().w.collide(me.pos, .34f); me.pos.y = A().w.floorAt(me.pos); me.yaw = yaw; worldChanged = true; }
+    void newGame(const WorldD& nw) {
+        build(nw); me = You(); memset((void*)&me, 0, sizeof me); me.hp = 100; me.own[W_KNIFE] = me.own[W_PISTOL] = true; me.w = me.next = W_PISTOL; me.mag[W_PISTOL] = 17; me.res[W_PISTOL] = 68; me.grounded = true; cur = wd.startZone; setWorldSize((float)A().size); viaDoor = -1; kills = 0; time = 0; nextStrike = 4; trans = 0; fade = 0; msgT = 0; sky = 0; thunder = 9; clearAir(); me.pos = A().start; me.yaw = A().startYaw; worldChanged = true; right = V(1, 0, 0); }
+    void clearAir() { shots.clear(); tracers.clear(); puffs.clear(); flashes.clear(); strikes.clear(); }
 
     // ------------------------------------------------------------------ doors
     void leave(int to, int door) { if (trans) return; trans = 1; fade = 0; toArea = to; toDoor = door; ui(S_DOOR, .7f); }
     void arrive() {   // the screen is black: everything changes at once
-        cur = toArea; viaDoor = toDoor; clearAir(); flowT = 0; Area& a = A(); if (me.dead) { me.dead = false; me.hp = 100; me.res[W_PISTOL] = tmax(me.res[W_PISTOL], 51); }
+        cur = toArea; viaDoor = toDoor; clearAir(); flowT = 0; Area& a = A(); setWorldSize((float)a.size); sky = 0; if (me.dead) { me.dead = false; me.hp = 100; me.res[W_PISTOL] = tmax(me.res[W_PISTOL], 51); }
         if (toDoor >= 0) { const Door& d = a.doors[toDoor]; me.pos = canon(d.pos + dirFrom(d.yaw, 0) * 1.2f); me.yaw = d.yaw; } else { me.pos = a.start; me.yaw = a.startYaw; } me.pos.y = a.w.floorAt(me.pos + V(0, .3f, 0)); me.vel = V(0, 0, 0); me.pitch = 0; me.grounded = true; me.low = 0; me.crouch = me.zoom = false; me.reload = 0; me.clip = 0; me.kick = me.recoil = 0; me.hurt = 0; me.cool = tmax(me.cool, .15f);
         for (auto& f : a.foes) if (!f.dead) { f.alert = false; f.sees = false; f.notice = 0; f.state = ST_IDLE; f.want = 0; f.stance = 0; f.moving = false; } worldChanged = true; }
     bool runDoor(float dt) {   // true: everything else stays frozen
@@ -182,7 +200,7 @@ struct Game {
         for (size_t fi = 0; fi < a.foes.size(); fi++) {
             Foe& f = a.foes[fi]; if (f.dead) { f.dieT += dt; continue; } f.kick = tmax(0.0f, f.kick - dt * 7); vec3 to = delta(me.pos, f.pos); float L = len(to); if (!f.alert && L > 110) continue;
             f.look -= dt; if (f.look <= 0) {   // does he see you?
-                f.look = .12f + rnd01(f.r) * .10f; float eh = f.stance > 1.4f ? .42f : f.stance > .5f ? 1.1f : 1.62f; vec3 e = f.pos + V(0, eh, 0), d = delta(eye(), e); float far_ = a.dark() ? 45.0f : 62.0f; bool front = dot(norm(d), dirFrom(f.yaw, 0)) > .25f; f.sees = !me.dead && L < far_ && (f.alert || front || L < 2.5f) && w.sees(e, eye() - V(0, .12f, 0));
+                f.look = .12f + rnd01(f.r) * .10f; float eh = f.stance > 1.4f ? .42f : f.stance > .5f ? 1.1f : 1.62f; vec3 e = f.pos + V(0, eh, 0), d = delta(eye(), e); float far_ = seeFar(); bool front = dot(norm(d), dirFrom(f.yaw, 0)) > .25f; f.sees = !me.dead && L < far_ && (f.alert || front || L < 2.5f) && w.sees(e, eye() - V(0, .12f, 0));
                 if (f.sees) { f.last = me.pos; f.lost = 0; if (!f.alert) { f.notice += .22f * (L < 15 ? 3.0f : L < 35 ? 1.4f : .7f) * (me.crouch ? .5f : 1.0f); if (f.notice > .55f) { f.alert = true; f.state = ST_IDLE; f.t = .35f; for (auto& o : a.foes) if (!o.dead && !o.alert && len(delta(o.pos, f.pos)) < 18) { o.alert = true; o.last = me.pos; o.state = ST_IDLE; o.t = .5f + rnd01(o.r) * .8f; } } } } else if (!f.alert) f.notice = tmax(0.0f, f.notice - .03f); }
             if (f.alert && !f.sees) { f.lost += dt; if (f.lost > (a.dark() ? 25.0f : 14.0f) || me.dead) { f.alert = false; f.notice = 0; f.state = ST_IDLE; f.want = 0; f.t = 1; } }
             f.t -= dt; f.moving = false; float wantYaw = f.yaw; vec3 go = V(0, 0, 0); float speed = 0;
@@ -229,12 +247,22 @@ struct Game {
             if (it.kind == IT_MEDKIT) { if (me.hp >= 100) continue; me.hp = tmin(100.0f, me.hp + 40); it.taken = true; ui(S_MAGIN, .5f, .7f); say("medkit"); continue; }
             const WpnDef& w = WPN[it.kind]; int n = it.n ? it.n : w.pick; if (me.own[it.kind] && me.res[it.kind] >= w.most) continue; bool fresh = !me.own[it.kind]; me.own[it.kind] = true; if (fresh) { me.mag[it.kind] = tmin(n, w.mag); n -= me.mag[it.kind]; } me.res[it.kind] = tmin(w.most, me.res[it.kind] + n); it.taken = true; ui(S_MAGIN, .5f); if (fresh) { say("%s", w.name); if (!me.reload) me.next = it.kind; } else say("%s ammo", w.name); } }
 
+    void age(float dt) {   // smoke, sparks and flashes
+        for (size_t i = 0; i < tracers.size();) { tracers[i].t += dt; if (tracers[i].t > tracers[i].life) { tracers[i] = tracers.back(); tracers.pop_back(); } else i++; } for (size_t i = 0; i < flashes.size();) { flashes[i].t += dt; if (flashes[i].t > .7f) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
+        for (size_t i = 0; i < puffs.size();) { Puff& p = puffs[i]; p.t += dt; p.vel.y -= p.grav * dt; p.vel = p.vel * expf(-dt * 1.5f); p.pos = p.pos + p.vel * dt; if (p.t > p.life) { p = puffs.back(); puffs.pop_back(); } else i++; } }
+    void weather(float dt) {
+        sky = tmax(0.0f, sky - dt * 1.7f); if (A().dark()) return; const ThemeD& t = sky_(); if (t.thunder && (thunder -= dt) < 0) { thunder = rnd(14, 38); sky = 1; ui(S_THUNDER, .5f, rnd(.8f, 1.1f)); }
+        if (t.strikes && (nextStrike -= dt) < 0) { nextStrike = rnd(4, 10); vec3 p = V(rnd() * WORLD, 0, rnd() * WORLD); if (rnd() < .65f) p = me.pos + dirFrom(rnd(0, 2 * PI), 0) * rnd(0, 18); p = canon(p); p.y = A().w.height(p.x, p.z); strikes.push_back({ p, -STRIKE_WARN, rnd32(g_rng) | 1 }); }   // most of them come down near you
+        for (size_t i = 0; i < strikes.size();) { Strike& s = strikes[i]; float was = s.t; s.t += dt;
+            if (s.t < 0) { if (rnd() < dt * 14) { vec3 p = s.pos + dirFrom(rnd(0, 2 * PI), 0) * (sqrtf(rnd()) * STRIKE_R); p.y = A().w.height(p.x, p.z) + .05f; for (int k = 0; k < 3; k++) puff(p, V(rnd(-.4f, .4f), rnd(1, 3), rnd(-.4f, .4f)), rnd(.1f, .3f), .05f, .02f, V(.55f, .65f, 1.1f), 0, -1); snd(S_CRACKLE, p, .55f, 7, rnd(.8f, 1.3f)); } }   // the warning: sparks crawling over the ground
+            else if (was < 0) { float L = len(delta(s.pos, eye())); sky = tmax(sky, clampf(1.3f - L / 260, .35f, 1.0f)); snd(S_ZAP, s.pos, 2, 30); snd(S_THUNDER, s.pos, 1.6f, 120, rnd(.9f, 1.1f)); for (int k = 0; k < 24; k++) puff(s.pos + V(0, .1f, 0), V(rnd(-6, 6), rnd(2, 9), rnd(-6, 6)), rnd(.3f, 1), .05f, .02f, V(.9f, .95f, 1.3f), 0, 9); noise(s.pos, 25);
+                for (auto& f : A().foes) { vec3 q = delta(f.pos, s.pos); if (!f.dead && q.x * q.x + q.z * q.z < STRIKE_R * STRIKE_R) hurtFoe(f, 200, V(0, 0, 1)); } vec3 q = delta(me.pos, s.pos); if (q.x * q.x + q.z * q.z < STRIKE_R * STRIKE_R) hurtMe(70); }
+            if (s.t > .5f) { strikes[i] = strikes.back(); strikes.pop_back(); } else i++; } }
+
     void update(float dt, const Input& in) {
         if (msgT > 0) msgT -= dt; if (runDoor(dt)) return;   // frozen
         time += dt; Area& a = A(); const World& w = a.w; right = V(cosf(me.yaw), 0, sinf(me.yaw)); me.hurt = tmax(0.0f, me.hurt - dt * 1.6f);
-        for (size_t i = 0; i < tracers.size();) { tracers[i].t += dt; if (tracers[i].t > tracers[i].life) { tracers[i] = tracers.back(); tracers.pop_back(); } else i++; } for (size_t i = 0; i < flashes.size();) { flashes[i].t += dt; if (flashes[i].t > .7f) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
-        for (size_t i = 0; i < puffs.size();) { Puff& p = puffs[i]; p.t += dt; p.vel.y -= p.grav * dt; p.vel = p.vel * expf(-dt * 1.5f); p.pos = p.pos + p.vel * dt; if (p.t > p.life) { p = puffs.back(); puffs.pop_back(); } else i++; }
-        if (!a.dark()) { thunder -= dt; if (thunder < 0) { thunder = rnd(14, 38); sky = 1; ui(S_THUNDER, .5f, rnd(.8f, 1.1f)); } } sky = tmax(0.0f, sky - dt * 1.7f); updateShots(dt); updateFoes(dt);
+        age(dt); weather(dt); updateShots(dt); updateFoes(dt);
         if (me.dead) { me.deadT += dt; me.low = tmin(1.55f, me.low + dt * 3.5f); if (me.deadT > 1.2f && (in.fireHit || in.use || in.jump)) leave(cur, viaDoor); return; }
         // walking
         if (in.crouch) me.crouch = true; else me.crouch = false; me.low = damp(me.low, me.crouch ? 1.0f : 0.0f, 14, dt); vec3 f = dirFrom(me.yaw, 0), wish = f * in.fwd + right * in.side; float l = len(wish); if (l > 1) wish = wish * (1 / l); float wire = a.dark() ? 0 : w.wireNear(me.pos), sp = RUN_SPEED * (me.crouch ? .45f : 1) * (me.zoom ? .5f : 1) * (1 - .75f * wire); wish = wish * sp;
@@ -249,3 +277,18 @@ struct Game {
         else if (me.cool <= 0 && (in.fireHit || (d.autoFire && in.fire))) { if (!d.mag || me.mag[me.w] > 0) fire(); else if (in.fireHit) { ui(S_DRY, .4f); me.cool = .15f; } }
         take(); int q = nearDoor(); if (q >= 0 && in.use) leave(a.doors[q].to, a.doors[q].toDoor); }
 };
+
+// ------------------------------------------------------------------ making worlds
+static const int IN_MANY[3] = { 9, 18, 25 }, OUT_MANY[3] = { 4, 5, 6 };   // how many enemies a new building of each size gets
+static std::vector<vec3> taken(const WorldD& d, int z) { std::vector<vec3> at; for (auto& l : d.links) for (int e = 0; e < 2; e++) if (l.z[e] == z) at.push_back(V(l.x[e], 0, l.y[e])); for (auto& o : d.zones[z].obs) if (o.kind == OB_BUILDING) at.push_back(V(o.x, 0, o.z)); return at; }
+// joins two zones by a tunnel: a hut in each, on flat ground away from everything else
+static void addLink(WorldD& d, int a, int b, u32& r) {
+    LinkD l; l.z[0] = a; l.z[1] = b; l.seed = rnd32(r); float was = WORLD; World* w = new World(); for (int e = 0; e < 2; e++) { const ZoneD& z = d.zones[l.z[e]]; setWorldSize((float)z.size); w->generate(z.seed); vec3 p = Game::flatSpot(*w, taken(d, l.z[e]), 5, r); l.x[e] = p.x; l.y[e] = p.z; l.yaw[e] = (rnd32(r) & 3) * PI * .5f; } delete w; setWorldSize(was); d.links.push_back(l); }
+static void startIn(WorldD& d, int z, u32& r) {   // somewhere flat, looking at the closest building or hut
+    float was = WORLD; World* w = new World(); setWorldSize((float)d.zones[z].size); w->generate(d.zones[z].seed); std::vector<vec3> at = taken(d, z); float bd = -1e9f; vec3 best = V(0, 0, 0); for (int k = 0; k < 400; k++) { vec3 q = V(rnd01(r) * WORLD, 0, rnd01(r) * WORLD); float m = 62; for (auto& o : at) m = tmin(m, len(delta(o, q))); if (w->normal(q.x, q.z).y < .93f) m -= 30; if (m > bd) { bd = m; best = q; } }
+    d.startZone = z; d.sx = floorf(best.x); d.sz = floorf(best.z); d.syaw = 0; float n = 1e9f; for (auto& o : at) { vec3 q = delta(o, best); if (len(q) < n) { n = len(q); d.syaw = yawOf(q); } } delete w; setWorldSize(was); }
+// what there is before anybody has touched the editor: four zones of murk in a ring, three guarded buildings in each
+static WorldD defaultWorld() {
+    WorldD d; d.themes.push_back(ThemeD()); u32 r = 1234567u; const float was = WORLD; static const int LOOT[12] = { W_REVOLVER, W_LAUNCHER, W_RIFLE, W_ROCKET, W_REVOLVER, W_RAIL, W_LAUNCHER, W_ROCKET, W_RAIL, W_RAIL, W_LAUNCHER, W_ROCKET }; static const float GX[4] = { 40, 300, 300, 40 }, GY[4] = { 60, 60, 240, 240 };
+    for (int i = 0; i < 4; i++) { ZoneD z; z.name = fmt("zone %d", i + 1); z.seed = 1234567u * 131u + i * 7919u + 17u; z.gx = GX[i]; z.gy = GY[i]; d.zones.push_back(z); } for (int i = 0; i < 4; i++) addLink(d, i, (i + 1) % 4, r);
+    World* w = new World(); setWorldSize(256); for (int i = 0; i < 4; i++) { w->generate(d.zones[i].seed); for (int b = 0; b < 3; b++) { vec3 p = Game::flatSpot(*w, taken(d, i), 13, r); ObD o; o.x = p.x; o.z = p.z; o.yaw = (rnd32(r) & 3) * PI * .5f; o.size = b; o.guards = OUT_MANY[b]; o.inside = IN_MANY[b] + i; o.gun = LOOT[i * 3 + b]; o.seed = rnd32(r); d.zones[i].obs.push_back(o); } } delete w; setWorldSize(was); startIn(d, 0, r); return d; }

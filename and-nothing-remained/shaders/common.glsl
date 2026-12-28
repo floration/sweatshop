@@ -9,6 +9,7 @@ layout(set=0,binding=0) uniform View {
     vec4 env;           // x: map (0 hills, 1 frost/snow, 2 the potark cube), y: lightning lighting up the fog, z: slope tilt, w: vertex jitter (pixels)
     vec4 ex;            // x: fog start (m), y: the map's size (512, or 256 for murk and skiibal), zw: target size in pixels
     vec4 men[8];        // blackout: everyone who can throw a shadow, feet relative to eye, w their height (0: nobody)
+    vec4 air;           // rgb: the color of the zone's fog, which the sky and the daylight follow
 } v;
 #define WORLD (v.ex.y)
 #define CELL (v.ex.y / 256.0)
@@ -55,6 +56,7 @@ float heightAt(vec2 w) {
     if (f.x + f.y <= 1.0) { float a = hAt(i); return a + (b-a)*f.x + (c-a)*f.y; }
     float d = hAt(i+ivec2(1,1)); return d + (c-d)*(1.0-f.x) + (b-d)*(1.0-f.y);
 }
+float dayl() { return clamp(0.12 + 0.88*dot(v.air.rgb, vec3(0.2126, 0.7152, 0.0722))/0.456, 0.12, 1.5); }   // how light the day is: under black fog the ground goes dark too. 1 in murk
 vec3 skyCol(vec3 d) {
     float h = d.y;
     if (cube()) {   // potark: a Bryce dusk, violet overhead, a hot band at the horizon
@@ -79,15 +81,14 @@ vec3 skyCol(vec3 d) {
     if (lot()) {   // a flat light-grey overcast, the fog the same grey, a little brighter at the horizon
         return mix(vec3(0.70, 0.71, 0.72), vec3(0.58, 0.60, 0.63), smoothstep(0.0, 0.7, h)) * (h < 0.0 ? 0.97 : 1.0);
     }
-    vec3 hor = vec3(0.455, 0.458, 0.440), zen = vec3(0.225, 0.232, 0.235), low = vec3(0.300, 0.302, 0.288);
-    if (frost()) { hor = vec3(0.66, 0.75, 0.87); zen = vec3(0.45, 0.58, 0.80); low = vec3(0.55, 0.66, 0.82); }
+    vec3 hor = v.air.rgb, zen = hor*vec3(0.4945, 0.5066, 0.5341), low = hor*vec3(0.6593, 0.6594, 0.6545);
     float st = v.lc[0].w;   // murk's sudden death: the storm, 0..1
     if (st > 0.0) { hor = mix(hor, vec3(0.200, 0.215, 0.225), st); zen = mix(zen, vec3(0.040, 0.045, 0.062), st); low = mix(low, vec3(0.120, 0.125, 0.130), st); }
     vec3 c = h > 0.0 ? mix(hor, zen, smoothstep(0.02, 0.75, h)) : mix(hor, low, smoothstep(0.0, 0.5, -h));
     if (h > 0.03) {
         vec2 q = d.xz / (h + 0.22) * 2.2 + vec2(v.cam.w*0.012, v.cam.w*0.007);
         float n = vnoise(q, 256, 91)*0.6 + vnoise(q*2.3, 256, 92)*0.3 + vnoise(q*5.1, 256, 93)*0.15;
-        c += (n - 0.52) * 0.15 * smoothstep(0.03, 0.4, h) * (1.0 - 0.7*st);
+        c += (n - 0.52) * 0.33 * hor * smoothstep(0.03, 0.4, h) * (1.0 - 0.7*st);
         if (st > 0.0) {   // torn black clouds racing over, boiling as they go, with sheet lightning going off inside them
             float t = v.cam.w, up = smoothstep(0.03, 0.28, h); vec2 s = d.xz / (h + 0.16) * 1.6 + t*vec2(0.34, 0.19);
             float a = vnoise(s, 256, 94), b = vnoise(s*2.1 + vec2(a, -a)*2.6 - t*vec2(0.25, -0.31), 256, 95), m = a*0.5 + b*0.35 + vnoise(s*4.9 + b*2.2, 256, 96)*0.22;
@@ -162,4 +163,4 @@ vec3 lights(vec3 rel, vec3 n) {
     for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
-float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return (0.66 + 0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }
+float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return dayl() * (0.66 +0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

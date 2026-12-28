@@ -13,7 +13,8 @@ static const u8 FONT[95][5] = {
 static const u8 FONT_TTF[] = {
 #include "font_determination.inc"
 };
-struct PixFont { bool ok; int h, base, top; int adv[95]; u32 rows[95][32]; };
+static const int GLYPHS = 224;   // Windows-1252 from the space on: umlauts and accents are in the font too, and people write descriptions with them
+struct PixFont { bool ok; int h, base, top; int adv[GLYPHS]; u32 rows[GLYPHS][32]; };
 static const int TXT_LH = 13;   // line height for Determination at its 12px base size (9px caps, descenders to 12)
 static PixFont g_pf;
 static void loadPixFont(int px) {
@@ -31,7 +32,7 @@ static void loadPixFont(int px) {
     HGDIOBJ ob = SelectObject(dc, bm), of_ = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, RGB(0, 0, 0)); SetBkMode(dc, OPAQUE);
     wchar_t got[64] = { 0 }; GetTextFaceW(dc, 64, got); TEXTMETRICW tm; GetTextMetricsW(dc, &tm); bool same = !_wcsicmp(got, face);
     g_pf.h = tmin((int)tm.tmHeight, 32); int top = 99, bot = 0;
-    for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
+    for (int c = 0; c < GLYPHS; c++) { memset(bits, 0, 64 * 64 * 4); char b8 = (char)(c + 32); wchar_t wc = L' '; MultiByteToWideChar(1252, 0, &b8, 1, &wc, 1); if (c == 95) wc = L' '; TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32);
         const u32* px_ = (const u32*)bits; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (px_[y * 64 + x] & 0xffffff) m |= 1u << x; g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } }
         int right = 0; for (int y = 0; y < 32; y++) for (int x = 31; x >= 0; x--) if (g_pf.rows[c][y] >> x & 1) { right = tmax(right, x + 1); break; } if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32); }   // wide glyphs (M, W) never run into the next one
     g_pf.base = bot + 1; g_pf.top = top; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc);
@@ -46,12 +47,15 @@ static const Col BONE = { .80f, .79f, .73f, 1 }, ASH = { .52f, .52f, .49f, 1 }, 
 struct Ui {
     std::vector<UiV>* v; int W, H;
     void rect(float x, float y, float w, float h, Col c) { UiV a = { x, y, c.r, c.g, c.b, c.a }, b = a, d = a, e = a; b.x += w; d.x += w; d.y += h; e.y += h; v->push_back(a); v->push_back(b); v->push_back(d); v->push_back(a); v->push_back(d); v->push_back(e); }
-    static int width(const char* s, int k = 1) { if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0 && ch <= 94) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
+    void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Col a, Col b, Col c, Col d) { UiV q[4] = { { x0, y0, a.r, a.g, a.b, a.a }, { x1, y1, b.r, b.g, b.b, b.a }, { x2, y2, c.r, c.g, c.b, c.a }, { x3, y3, d.r, d.g, d.b, d.a } }; for (int i : { 0, 1, 2, 0, 2, 3 }) v->push_back(q[i]); }
+    void line(float x0, float y0, float x1, float y1, float w, Col c) { float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy); if (l < .01f) return; float nx = -dy / l * w * .5f, ny = dx / l * w * .5f; quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c, c, c, c); }
+    void frame(float x, float y, float w, float h, Col c) { rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c); rect(x, y + 1, 1, h - 2, c); rect(x + w - 1, y + 1, 1, h - 2, c); }
+    static int width(const char* s, int k = 1) { if (g_pf.ok) { int w = 0; for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch >= 0) w += g_pf.adv[ch]; } return w * k; } return (int)strlen(s) * 6 * k - k; }
     void text(float x, float y, const char* s, Col c, int k = 1, bool shadow = true) {
         x = floorf(x); y = floorf(y);
         if (g_pf.ok) {
             for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : k), oy = y - g_pf.top * k + (pass ? 0 : k);   // y is the top of the capitals
-                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0 || ch > 94) continue; for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
+                for (const char* p = s; *p; p++) { int ch = (u8)*p - 32; if (ch < 0) continue; for (int r = 0; r < g_pf.h; r++) { u32 m = g_pf.rows[ch][r]; for (int i = 0; i < 32 && m >> i;) { if (!(m >> i & 1)) { i++; continue; } int e = i; while (e < 32 && (m >> e & 1)) e++; rect(ox + i * k, oy + r * k, (float)(e - i) * k, (float)k, cc); i = e; } } ox += g_pf.adv[ch] * k; } }
             return;
         }
         for (int pass = shadow ? 0 : 1; pass < 2; pass++) { Col cc = pass ? c : C(0, 0, 0, c.a * .75f); float ox = x + (pass ? 0 : k), oy = y + (pass ? 0 : k);
