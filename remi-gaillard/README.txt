@@ -265,7 +265,8 @@ are the table P in tools\sheet.cpp.
   src\favela.h    the favela court
   src\ground.h    the big pitch
   src\town.h      what both are built from: walls, windows, roofs, cars, wire
-                  (bricks, paint, plaster and tiles: shaders\town.glsl)
+                  (bricks, paint, plaster and tiles: shaders\town.glsl), washing,
+                  curtains, flowers (graffiti and posters: shaders\tags.glsl)
   src\levels.h    the list of levels (their self-test: level_tests.h)
   src\game.h      the player, the modes, the touches
   src\career.inc  the main menu, the career: objectives, points, targets, cans,

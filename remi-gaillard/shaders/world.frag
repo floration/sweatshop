@@ -5,6 +5,7 @@
 #include "turf.glsl"
 #include "leaf.glsl"
 #include "town.glsl"
+#include "tags.glsl"
 layout(location = 0) in vec3 vCol;
 layout(location = 1) in vec3 vUv;
 layout(location = 2) in vec3 vNrm;
@@ -57,7 +58,7 @@ void main() {
         s.rough = 0.08 + 0.18 * fbm(g * 1.3); s.alb *= 0.9 + 0.2 * fbm(g * 0.8); s.alb = mix(s.alb * 1.25, s.alb, smoothstep(0.0, 0.012 + px, abs(fbm(g * 1.1 + 9.0) - 0.5)));
     } else if (m >= 16) {              // houses, courts and streets: town.glsl
         vec2 q = abs(vNrm.y) > 0.7 * length(vNrm) ? P.xz : vec2(dot(P, normalize(vec3(-vNrm.z, 0.0, vNrm.x))), P.y), f = fwidth(q);
-        if (m == 16) court(g, px, gw, s); else if (m == 24) clay(uv, g, px, gw, s); else if (m == 18) blocks(q, f, s); else if (m == 19) plaster(q, f, s); else if (m == 22) painted(q, f, s); else if (m == 23) alpha = mural(uv, fw, s); else if (m == 25) tiles(uv, fw, P, s);
+        if (m == 16) court(g, px, gw, s); else if (m == 24) clay(uv, g, px, gw, s); else if (m == 18) blocks(q, f, s); else if (m == 19) plaster(q, f, s); else if (m == 22) painted(q, f, s); else if (m == 23) alpha = mural(vUv, vCol, fw, s); else if (m == 25) tiles(uv, fw, P, s);
         else if (m == 20) { vec3 T = dFdx(P) * dFdy(uv.y) - dFdy(P) * dFdx(uv.y); zinc(uv, fw, dot(T, T) > 1e-20 ? normalize(T) : vec3(1.0, 0.0, 0.0), P, s); }
         else if (m == 17) { vec2 c = vec2(uv.x + uv.y, uv.x - uv.y), w = fwidth(c); c = strings(0.5 - abs(fract(c) - 0.5), vec2(0.040), w); alpha = mix(max(c.x, c.y), 0.12, smoothstep(0.35, 0.8, max(w.x, w.y))); s.rough = 0.4; }      // chain link
         else if (m == 26) { vec2 c = strings(0.5 - abs(fract(uv) - 0.5), vec2(0.045), fw); alpha = mix(max(c.x, c.y), 0.16, smoothstep(0.35, 0.8, max(fw.x, fw.y))); s.rough = 0.8; s.wrap = 0.4; }      // a net to catch balls

@@ -48,17 +48,6 @@ void painted(vec2 q, vec2 f, inout Surf s) {      // the wall round the court: t
     s.alb *= 0.82 + 0.34 * fbm(q * 0.7); vec3 c = mix(s.alb, vec3(0.50, 0.53, 0.51), off); s.alb = mix(c, vec3(0.30, 0.29, 0.265), under * 0.85); vec2 id = floor(q / 0.55), o = (vec2(h21(id + 3.5), h21(id + 91.5)) * 0.5 + 0.25) * 0.55; float d = length(q - id * 0.55 - o), r = 0.085 + 0.025 * h21(id + 7.5);
     s.alb *= 1.0 - 0.34 * step(0.55, h21(id + 40.5)) * smoothstep(r, r * 0.35, d) * smoothstep(0.35, 0.75, vnoise(q * 34.0)) * h21(id + 11.5) * tkeep(f, 12.0); s.alb *= 1.0 - 0.22 * smoothstep(0.62, 0.9, vnoise(vec2(q.x * 7.0, q.y * 0.6))); s.rough = 0.42 + 0.4 * off; s.spec = 0.8;
 }
-float stroke(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }
-float letters(vec2 uv) {      // BOLA, fat and close together
-    uv += 0.018 * vec2(sin(uv.y * 6.0 + uv.x * 2.0), sin(uv.x * 5.0)); vec2 p = uv - vec2(0.62, 0.76); p.x += p.y * 0.10; float d = min(stroke(p, vec2(-0.21, -0.40), vec2(-0.20, 0.42)), min(abs(length((p - vec2(-0.01, 0.23)) * vec2(0.90, 1.0)) - 0.20), abs(length((p - vec2(0.02, -0.19)) * vec2(0.85, 1.0)) - 0.225))) - 0.145;
-    p = uv - vec2(1.46, 0.70); d = min(d, abs(length(p * vec2(1.0, 0.80)) - 0.275) - 0.165); p = uv - vec2(2.26, 0.77); p.x -= p.y * 0.12; d = min(d, min(stroke(p, vec2(-0.17, 0.42), vec2(-0.18, -0.38)), stroke(p, vec2(-0.18, -0.38), vec2(0.26, -0.34))) - 0.155);
-    p = uv - vec2(3.10, 0.74); return min(d, min(min(stroke(p, vec2(-0.31, -0.40), vec2(-0.03, 0.42)), stroke(p, vec2(-0.03, 0.42), vec2(0.32, -0.42))), stroke(p, vec2(-0.15, -0.16), vec2(0.18, -0.16))) - 0.145);
-}
-float mural(vec2 uv, vec2 f, inout Surf s) {      // somebody's letters on the wall. uv: 0..4 by 0..1.5. Returns how much of it is there
-    float d = letters(uv), sh = letters(uv + vec2(-0.06, 0.06));
-    float e = max(max(f.x, f.y), 0.004), in_ = smoothstep(e, -e, d), line = smoothstep(0.030 + e, 0.030 - e, abs(d)), back = smoothstep(e, -e, sh), halo = smoothstep(0.12 + e, 0.10 - e, d); vec3 fill = mix(vec3(0.86, 0.32, 0.62), vec3(0.42, 0.25, 0.70), smoothstep(0.25, 1.2, uv.y + 0.06 * sin(uv.x * 9.0))); fill = mix(fill, vec3(0.97, 0.85, 0.95), smoothstep(0.016, 0.008, abs(d + 0.075)) * step(1.0, uv.y + 0.05 * sin(uv.x * 11.0)) * 0.8);
-    vec3 c = vec3(0.90, 0.88, 0.80); c = mix(c, vec3(0.10, 0.07, 0.16), back); c = mix(c, fill, in_); c = mix(c, vec3(0.08, 0.05, 0.12), line); s.alb = lin(c) * (0.85 + 0.3 * fbm(uv * 2.0)); s.rough = 0.45; float gone = smoothstep(0.62, 0.65, fbm(uv * 1.7 + 40.0) * 0.75 + vnoise(uv * 12.0) * 0.25); return max(max(in_, line), max(back, halo)) * (1.0 - gone);
-}
 
 // ---- roofs
 void zinc(vec2 uv, vec2 fw, vec3 T, vec3 P, inout Surf s) {
