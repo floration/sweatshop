@@ -10,13 +10,14 @@ struct DustReq { vec3 p, d; int mat; float amt, spread; u32 col; };
 static std::vector<DustReq> g_dust;
 struct ChipReq { vec3 p, v; int mat; u32 col; float s; };
 static std::vector<ChipReq> g_chipReq;
-struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0, yaw = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; };   // water: pieces of it and how many neighbours hold each
+struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0, yaw = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; int fed = 0; bool touched = false; float base = 0; };   // fed: which machine brought it, 1 pitched, 2 on the belt. What breaks before you touch it (base) pays nothing   // water: pieces of it and how many neighbours hold each
 static std::vector<ItemState> IT;
 
 struct Node { vec3 lo, hi; int l, n; };   // n > 0: leaf holding n pieces from l; n == 0: children at l and l + 1
 struct Body {
     bool used = false, fixed = false, asleep = false, solidOnly = false, held = false; vec3 x, v, w, v0, w0, lc, lo, hi, llo, lhi; quat q; mat3 R, iL, iW; float m = 0, im = 0, rad = 0, still = 0, fric = .5f, rest = .1f, age = 0; int item = -1, hull = -1;
     std::vector<int> pc; std::vector<Node> bvh; std::vector<int> ord; bool stress = false; float stressT = 0; float grip = 1; bool vehicle = false, hide = false; float broke = 0; int serial = 0;
+    vec3 drive = { 0, 0, 0 }; int ghost = 0;   // drive: how fast its surface moves (a conveyor belt). ghost: the machine it is just coming out of and does not touch
     Xf xf() const { return X(R, x - R * lc); }
     vec3 velAt(vec3 p) const { return v + cross(w, p - x); }
 };
@@ -102,7 +103,7 @@ static Ray rayWorld(vec3 o, vec3 d, float maxT, int skip = -1, bool ground = tru
 
 // ---------------------------------------------------------------- narrow phase
 struct CPt { vec3 p, ra, rb; float sep, jn, j1, j2, mn, m1, m2, rvn, jt; };
-struct Con { int a, b, pa, pb, np; vec3 n, t1, t2; float fr, rest; CPt c[4]; };
+struct Con { int a, b, pa, pb, np; vec3 n, t1, t2; float fr, rest, d1, d2; CPt c[4]; };   // d1, d2: how fast the surfaces run past each other by themselves
 static const float MARGIN = .008f;
 
 static void reduce(vec3* p, float* s, int& n, vec3 nrm) {   // keep four points that span the patch
@@ -117,7 +118,7 @@ static void reduce(vec3* p, float* s, int& n, vec3 nrm) {   // keep four points 
 }
 // Convex against convex by face axes and polygon clipping, in a's frame. Returns the contact count; n points from a to b (world).
 static int convex(const Piece& A, const Xf& Ta, const Piece& B, const Xf& Tb, vec3& n, vec3* out, float* sep) {
-    int nb = tmin((int)B.v.size(), 96), na = tmin((int)A.v.size(), 96); vec3 bv[96], av[96]; mat3 R = transpose(Ta.R) * Tb.R; vec3 t = inv(Ta, Tb.t);
+    int nb = tmin((int)B.v.size(), 320), na = tmin((int)A.v.size(), 320); vec3 bv[320], av[320];   /* a melon has over a hundred corners: any left out sink into the floor */ mat3 R = transpose(Ta.R) * Tb.R; vec3 t = inv(Ta, Tb.t);
     for (int i = 0; i < nb; i++) bv[i] = R * B.v[i] + t;
     float bestA = -1e9f, bestB = -1e9f; int fa = -1, fb = -1;
     for (size_t i = 0; i < A.f.size(); i++) { const Face& f = A.f[i]; float m = 1e9f; for (int k = 0; k < nb; k++) m = tmin(m, dot(f.nrm, bv[k])); m -= f.d; if (m > MARGIN) return 0; if (m > bestA) { bestA = m; fa = (int)i; } }
@@ -147,7 +148,7 @@ struct Phys {
     void init() { tl.resize(g_pool.workers()); si.resize(MAXB); }
 
     static void addCon(std::vector<Con>& o, int a, int b, int pa, int pb, vec3 n, vec3* p, float* s, int np) {
-        Con c; c.a = a; c.b = b; c.pa = pa; c.pb = pb; c.np = np; c.n = n; c.t1 = anyPerp(n); c.t2 = cross(n, c.t1); const Body& A = BD[a]; const Body& B = BD[b];
+        Con c; c.a = a; c.b = b; c.pa = pa; c.pb = pb; c.np = np; c.n = n; c.t1 = anyPerp(n); c.t2 = cross(n, c.t1); const Body& A = BD[a]; const Body& B = BD[b]; c.d1 = dot(B.drive - A.drive, c.t1); c.d2 = dot(B.drive - A.drive, c.t2);
         c.fr = sqrtf(A.fric * B.fric) * A.grip * B.grip; c.rest = tmax(A.rest, B.rest); for (int i = 0; i < np; i++) { CPt& q = c.c[i]; q = CPt(); q.p = p[i]; q.sep = s[i]; q.jn = q.j1 = q.j2 = q.jt = 0; q.ra = p[i] - A.x; q.rb = p[i] - B.x; } o.push_back(c);
     }
     static void ground(std::vector<Con>& o, int bi) {
@@ -164,7 +165,7 @@ struct Phys {
     static void pair(std::vector<Con>& o, int a, int b) {
         if (BD[a].pc.size() > BD[b].pc.size()) std::swap(a, b);
         const Body& A = BD[a]; const Body& B = BD[b]; Xf Ta = A.xf(), Tb = B.xf(); Xf AtoB = X(transpose(B.R) * A.R, inv(Tb, Ta.t)); int cnt = 0, lim = (A.vehicle || B.vehicle) ? 90 : tmin(A.rad, B.rad) < .22f ? 3 : tmin(A.rad, B.rad) < .8f ? 6 : 16; vec3 e0 = V(MARGIN, MARGIN, MARGIN);
-        vec3 blo = B.lo - e0, bhi = B.hi + e0; int nA = A.hull >= 0 ? 1 : (int)A.pc.size(); if (nA == 1 && A.hull >= 0) lim = tmax(lim, 36);   // a pot on a burner touches every link of the coil: three of them would tip it
+        vec3 blo = B.lo - e0, bhi = B.hi + e0; int nA = A.hull >= 0 ? 1 : (int)A.pc.size(); if (nA == 1 && A.hull >= 0) lim = tmax(lim, 36); if ((A.fixed && A.item < 0) || (B.fixed && B.item < 0)) lim = tmax(lim, 40);   // lying on the belt is lying on the ground: three leaves of a pineapple must not use up all of it. A pot on a burner touches every link of the coil: three of them would tip it
         for (int i = 0; i < nA && cnt < lim; i++) {
             int pa = A.hull >= 0 ? A.hull : A.pc[i]; const Piece& p = PC[pa]; vec3 c = (p.lo + p.hi) * .5f, e = (p.hi - p.lo) * .5f;
             if (nA > 1) { vec3 wc = Ta * c, h = V(dot(vabs(A.R.r[0]), e), dot(vabs(A.R.r[1]), e), dot(vabs(A.R.r[2]), e)); if (wc.x - h.x > bhi.x || wc.x + h.x < blo.x || wc.y - h.y > bhi.y || wc.y + h.y < blo.y || wc.z - h.z > bhi.z || wc.z + h.z < blo.z) continue; }
@@ -180,7 +181,7 @@ struct Phys {
         sorted.clear(); for (int i = 1; i < MAXB; i++) if (BD[i].used) sorted.push_back(i); std::sort(sorted.begin(), sorted.end(), [](int a, int b) { return BD[a].lo.x < BD[b].lo.x; });
         pairs.clear(); std::vector<int> run; for (int i : sorted) {
             Body& b = BD[i]; bool mv = !b.fixed && !b.asleep; if (mv) pairs.push_back({ 0, i }); size_t k = 0;
-            for (size_t j = 0; j < run.size(); j++) { Body& c = BD[run[j]]; if (c.hi.x < b.lo.x) continue; run[k++] = run[j]; if ((!mv && (c.fixed || c.asleep)) || c.lo.z > b.hi.z || c.hi.z < b.lo.z || c.lo.y > b.hi.y || c.hi.y < b.lo.y) continue; if (b.solidOnly && c.solidOnly) continue; pairs.push_back({ run[j], i }); }
+            for (size_t j = 0; j < run.size(); j++) { Body& c = BD[run[j]]; if (c.hi.x < b.lo.x) continue; run[k++] = run[j]; if ((!mv && (c.fixed || c.asleep)) || c.lo.z > b.hi.z || c.hi.z < b.lo.z || c.lo.y > b.hi.y || c.hi.y < b.lo.y) continue; if (b.solidOnly && c.solidOnly) continue; if ((b.ghost && b.ghost == run[j]) || (c.ghost && c.ghost == i)) continue; pairs.push_back({ run[j], i }); }
             run.resize(k); run.push_back(i);
         }
         for (auto& v : tl) v.clear(); int chunk = 24, nc = ((int)pairs.size() + chunk - 1) / chunk;
@@ -199,7 +200,7 @@ struct Phys {
         sb.resize(act.size()); SB z; z.v = z.w = z.pv = z.pw = z.dx = z.dt = V(0, 0, 0); z.im = z.top = z.own = z.rise = 0; z.iW = z.G = ident() * 0.f; sb[0] = z;
         for (size_t i = 1; i < act.size(); i++) { Body& b = BD[act[i]]; SB& s = sb[i]; s.v = b.v; s.w = b.w; s.dx = s.dt = V(0, 0, 0); s.im = b.im; s.iW = b.iW; s.G = inverse(b.iW) * b.im; s.own = pace(s); s.top = s.rise = 0; }
         // a contact can pass speed on but never make it: nobody leaves a step faster than the fastest thing that touched them
-        for (Con& c : con) { const Body &A = BD[c.a], &B = BD[c.b]; if (!si[c.a] || !si[c.b]) continue; SB &a = sb[si[c.a]], &b = sb[si[c.b]];
+        for (Con& c : con) { const Body &A = BD[c.a], &B = BD[c.b]; if (A.fixed && len2(A.drive) > 0) sb[si[c.b]].top = tmax(sb[si[c.b]].top, len(A.drive)); if (B.fixed && len2(B.drive) > 0) sb[si[c.a]].top = tmax(sb[si[c.a]].top, len(B.drive)); if (!si[c.a] || !si[c.b]) continue; SB &a = sb[si[c.a]], &b = sb[si[c.b]];
             a.top = tmax(a.top, b.own); b.top = tmax(b.top, a.own); }
         for (Con& c : con) {
             const SB &A = sb[si[c.a]], &B = sb[si[c.b]];
@@ -228,7 +229,7 @@ struct Phys {
             SB &A = sb[si[c.a]], &B = sb[si[c.b]]; if (A.im == 0 && B.im == 0) continue; bool st = A.im == 0 || B.im == 0;
             for (int i = 0; i < c.np; i++) {
                 CPt& p = c.c[i]; vec3 dv = B.v + cross(B.w, p.rb) - A.v - cross(A.w, p.ra);
-                float mx = c.fr * p.jn, j1 = clampf(p.j1 - p.m1 * dot(dv, c.t1), -mx, mx), j2 = clampf(p.j2 - p.m2 * dot(dv, c.t2), -mx, mx); vec3 J = c.t1 * (j1 - p.j1) + c.t2 * (j2 - p.j2); p.j1 = j1; p.j2 = j2;
+                float mx = c.fr * p.jn, j1 = clampf(p.j1 - p.m1 * (dot(dv, c.t1) + c.d1), -mx, mx), j2 = clampf(p.j2 - p.m2 * (dot(dv, c.t2) + c.d2), -mx, mx); vec3 J = c.t1 * (j1 - p.j1) + c.t2 * (j2 - p.j2); p.j1 = j1; p.j2 = j2;
                 A.v -= J * A.im; A.w -= A.iW * cross(p.ra, J); B.v += J * B.im; B.w += B.iW * cross(p.rb, J);
             }
             for (int i = 0; i < c.np; i++) {
@@ -251,7 +252,7 @@ struct Phys {
                 const Body &A = BD[bc->a], &B = BD[bc->b]; float E = best * tmin(4.f, 1.f + .5f * (j - i)); int ma = bc->a ? (int)PC[bc->pa].mat : (int)M_ASPHALT, mb = bc->a ? (int)PC[bc->pb].mat : (int)PC[B.pc[0]].mat;
                 if (E > .00003f && g_sfx.size() < 200) { if (bc->a && A.item != -1) g_sfx.push_back({ 0, bp->p, E, ma, A.rad, (float)B.m }); g_sfx.push_back({ 0, bp->p, E, mb, B.rad, (float)A.m }); }
                 // pieces settling onto the ground or each other just knock; it takes a real fall to break them further
-                if (!A.vehicle && !B.vehicle && (!bc->a || A.item == B.item)) E *= clampf((-bp->rvn - 2.f) / 4.f, 0, 1) * (bc->a ? .5f : 1.f);
+                if (!A.vehicle && !B.vehicle && (!bc->a || A.item == B.item || (A.fixed && A.item < 0) || (B.fixed && B.item < 0))) E *= clampf((-bp->rvn - 2.f) / 4.f, 0, 1) * (bc->a ? .5f : 1.f);
                 if (E > .8f && bp->rvn < -.8f) { if (bc->a && A.item >= 0) hits.push_back({ bc->a, A.serial, bp->p, -bc->n, E, bc->b }); if (B.item >= 0) hits.push_back({ bc->b, B.serial, bp->p, bc->n, E, bc->a }); }
             }
             i = j;
@@ -263,7 +264,7 @@ static Phys PH;
 
 // ---------------------------------------------------------------- breaking
 static float g_lastArea;   // surface torn open by the last smash
-static float g_after[4], g_afterE; static int g_afterN[4];   // for the self-test: what broke without a tool (ground, own pieces, other things, load)
+static float g_after[4], g_afterE; static int g_afterN[4]; static bool g_byItself = false;   // g_byItself: the solver is breaking things, not you. The rest is for the self-test: what broke without a tool (ground, own pieces, other things, load)
 static float surfArea(const Piece& p) { float s = 0; for (const Face& f : p.f) { vec3 n = V(0, 0, 0); for (int i = 1; i + 1 < f.n; i++) n += cross(p.v[p.ix[f.s + i]] - p.v[p.ix[f.s]], p.v[p.ix[f.s + i + 1]] - p.v[p.ix[f.s]]); s += len(n) * .5f; } return s; }
 static float boxDist(const Piece& p, vec3 q) { vec3 d = vmax(vmax(p.lo - q, q - p.hi), V(0, 0, 0)); return len(d); }
 
@@ -299,7 +300,7 @@ static void splitBody(int bi, std::vector<int>* born) {
 static void smash(int bi, vec3 Pw, vec3 dw, float E, float J, float jitter = .35f) {
     g_lastArea = 0; Body& B = BD[bi]; if (!B.used || bi == 0) return;
     if (B.item < 0) { if (!B.fixed) { wake(B); vec3 j = dw * J; B.v += j * B.im; B.w += B.iW * cross(Pw - B.x, j); } return; }
-    int item0 = B.item; ItemState& it = IT[B.item]; it.lastHit = Pw; it.hits++; Xf T = B.xf(); vec3 p = inv(T, Pw), d = tmul(B.R, dw); float ce = cbrtf(E), reach = tmin(ce * .17f, 5.f) + .02f; bool wasFixed = B.fixed; vec3 v0 = B.v; (void)v0;
+    int item0 = B.item; ItemState& it = IT[B.item]; it.lastHit = Pw; it.hits++; if (!g_byItself) it.touched = true; Xf T = B.xf(); vec3 p = inv(T, Pw), d = tmul(B.R, dw); float ce = cbrtf(E), reach = tmin(ce * .17f, 5.f) + .02f; bool wasFixed = B.fixed; vec3 v0 = B.v; (void)v0;
     std::vector<int> near; query(B, p - V(reach, reach, reach), p + V(reach, reach, reach), [&](int id) { if (boxDist(PC[id], p) < reach) near.push_back(id); });
     std::sort(near.begin(), near.end(), [](int a, int b) { return PC[a].part != PC[b].part ? PC[a].part < PC[b].part : a < b; });
     float area = 0, crackSize = 0; int crackMat = -1; float crackE = 0; bool changed = false;
@@ -377,7 +378,7 @@ static float sliceBody(int bi, vec3 c, vec3 n, float r, const std::vector<int>* 
     if (!only) { near.clear(); for (int id : B.pc) if (boxDist(PC[id], lc) < r) near.push_back(id); } float rs = only ? 1e9f : r * 1.1f;
     // seams that lie in the cut
     std::vector<std::pair<int, int>> cut; for (int id : near) for (Bond& b : PC[id].bonds) if ((only || b.o > id) && (dot(ln, PC[id].com) - d) * (dot(ln, PC[b.o].com) - d) < 0 && len(b.p - lc) < rs && (!only || fabsf(dot(ln, b.p) - d) < .02f)) cut.push_back({ id, b.o }); for (auto& x : cut) dropBond(x.first, x.second);
-    if (ch || !cut.empty()) { bool fx = B.fixed; int item = B.item; if (fx) B.stress = true; splitBody(bi, born); IT[item].broken += area * .5f; IT[item].lastHit = c; IT[item].hits++; } (void)mat; return area;
+    if (ch || !cut.empty()) { bool fx = B.fixed; int item = B.item; if (fx) B.stress = true; splitBody(bi, born); IT[item].broken += area * .5f; IT[item].lastHit = c; IT[item].hits++; IT[item].touched = true; } (void)mat; return area;
 }
 
 // A sword stroke: the blade sweeps the plane through o with normal n, moving along `edge` in front of f. What it meets is taken in the
@@ -432,10 +433,11 @@ static void physStep(float dt) {
     PH.step(dt); int n = 0;
     for (auto& h : PH.hits) {
         if (n >= 10) break; Body& b = BD[h.body]; if (!b.used || b.serial != h.serial || b.held) continue; float by = 0; vec3 v0 = V(0, 0, 0); bool hv = h.by && BD[h.by].used && !BD[h.by].fixed; if (hv) { by = BD[h.by].m; v0 = BD[h.by].v0; }
-        if (b.item >= 0 && IT[b.item].age < .7f && (!h.by || BD[h.by].item == b.item)) continue;   // still being set down
+        if (b.item >= 0 && IT[b.item].age < .7f && (!h.by || BD[h.by].item == b.item || (BD[h.by].fixed && BD[h.by].item < 0 && !BD[h.by].vehicle))) continue;   // still being set down
         // quick test: could this hit do anything at all?
         float need = 1e9f; if (b.pc.size() > 40) need = 5; else for (int id : b.pc) need = tmin(need, MT[PC[id].mat].minE); if (h.E < need) continue;
-        int item = b.item, why = !h.by ? 0 : BD[h.by].item == item ? 1 : 2; float bm = b.m; bool fx = b.fixed; smash(h.body, h.p, h.d, h.E, 0); n++; g_after[why] += g_lastArea; g_afterN[why]++; g_afterE = tmax(g_afterE, h.E);
+        int item = b.item, why = !h.by ? 0 : BD[h.by].item == item ? 1 : 2; float bm = b.m; bool fx = b.fixed; if (item >= 0 && h.by && BD[h.by].used && (BD[h.by].vehicle || (BD[h.by].item >= 0 && BD[h.by].item != item && IT[BD[h.by].item].touched))) IT[item].touched = true;   // you sent that one
+        g_byItself = true; smash(h.body, h.p, h.d, h.E, 0); g_byItself = false; n++; g_after[why] += g_lastArea; g_afterN[why]++; g_afterE = tmax(g_afterE, h.E);
         if (hv && g_lastArea > .0005f && by > bm * (fx ? 0 : .2f) && BD[h.by].used && BD[h.by].serial) { Body& s = BD[h.by]; float k = s.vehicle ? .93f : clampf(.25f + g_lastArea, 0, .6f); s.v = mix(s.v, v0, k); if (s.vehicle) s.w = mix(s.w, s.w0, .5f); }
     }
     for (int i = 1; i < MAXB; i++) { Body& b = BD[i]; if (b.used && b.fixed && b.stress && b.item >= 0) { b.stressT -= dt; if (b.stressT <= 0) { b.stressT = .06f; solveLoads(i, false); } } }

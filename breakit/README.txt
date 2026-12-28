@@ -17,7 +17,8 @@ r                   set off the sticky charges. with a saw in hand: turn the bla
                     while placing: turn the object
 q                   another one of whatever you ordered last. left mouse puts it down, shift keeps placing
 tab                 shop              c  clear the rubble away
-e                   climb into and out of the tank
+e                   climb into and out of the tank. next to a machine: its settings
+f                   start and stop the nearest machine
 esc                 pause, settings   f11 or alt+enter  full screen
 
 IN THE TANK
@@ -67,6 +68,18 @@ It cuts in the direction your mouse is moving when you click; hold still and it 
 through things: every square centimeter costs energy by material, so it goes through straw, melon and plastic, gets stuck in
 thick wood, shatters glass, and rings off steel and stone.
 
+MACHINES
+The last entry in the list on the left of the shop. Buy one, put it down, press f. Both only use things you own, and you can
+pick which of them go in.
+
+pitching machine      $150. throws anything up to the size of a crate at you, or straight ahead if you turn aiming off. The lamp
+                      turns red and it beeps just before each throw. Set how hard and how often.
+conveyor belt         $1,200. carries things past you, up to a fridge or a piano, and takes the rubble away at the other end.
+                      Set how fast it runs and how much room there is between things.
+
+With anything you swing, you hit what is flying in if you look roughly at it and it is close enough, and a swing that comes a
+moment early waits for it. Things you let go by pay nothing and are cleared away after a while.
+
 HOW THINGS BREAK
 Nothing is pre-broken. Every object is built out of convex parts with real sizes and densities, joined by seams with a strength.
 A hit brings energy in joules. Brittle parts crack along a fresh Voronoi pattern around the spot you hit, wood splits along
@@ -88,6 +101,7 @@ src/objects.h  the objects, with prices and pay                      src/scene.h
 src/objects2.h, objects3.h, objects4.h   how the newer ones are built
 src/forge.h    rounded edges and the shapes the weapons are made of
 src/arms.h     the weapon categories and the models of all weapons
+src/machbuild.h, machines.h   the pitching machine and the belt: models, and how they work
 src/game.h     you, tools, money, shop, HUD                          src/fx.h     dust, sparks, chips, drawing the world
 src/audio.h    sound                                                 src/render.h Vulkan
 src/ui.h       interface and its own hand-drawn letters              src/main.cpp window, input, loop
@@ -95,5 +109,6 @@ src/selftest.h breakit.exe --test start obj0-14 obj14-28 calm0-12 cut0-28 arms10
                script in hidden windows, four at a time, and leaves a log and screenshots in test_results. The numbers pick
                objects, 0-61, or for arms weapons, 10-25. build.bat runs it when obj\autotest.txt holds the part names.
                models takes pictures of every weapon, feel0-25 uses each one and measures its kick, stop and slow motion.
+               machpitch and machbelt run the two machines, with and without somebody swinging at what they bring.
 shaders/       GLSL. With the Vulkan SDK installed build.bat recompiles them into src/spv, otherwise it uses what is there.
 vkheaders/     Khronos' own declaration of the Vulkan API (Apache 2.0 / MIT)
