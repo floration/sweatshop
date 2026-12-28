@@ -33,7 +33,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 static bool edge(int k) { return g_keys[k] && !g_prev[k]; }
 static bool pump() { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) return false; TranslateMessage(&m); DispatchMessageA(&m); } return true; }
 
-static std::string savePath() { return std::string(g_dir) + "megalobe.sav"; }
+static bool g_live; // self-test: the real game loop with keys from a list
+static LONG WINAPI crashed(EXCEPTION_POINTERS* e) { LOG("CRASH: code %08x at exe+%llx", (unsigned)e->ExceptionRecord->ExceptionCode, (unsigned long long)((char*)e->ExceptionRecord->ExceptionAddress - (char*)GetModuleHandleA(0))); return g_quiet ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH; }
+static std::string savePath() { return std::string(g_dir) + (g_live ? "test_results\\live.sav" : "megalobe.sav"); }
 static void save(const Game& G, const Scene& S) { FILE* f = fopen(savePath().c_str(), "w"); if (!f) return; const Settings& s = S.set; fprintf(f, "megalobe 1\n%u %d %d %d %d %d %d %.1f %.2f\n%d %d %d %d %d %d %d\n", G.C.seed, G.money, G.done, G.up[0], G.up[1], G.up[2], G.up[3], G.highest, G.tod, s.sens, s.vol, s.scale, s.fov, s.sway, s.clock, s.shadows); fclose(f); }
 static u32 load(Game& G, Scene& S) {
     FILE* f = fopen(savePath().c_str(), "r"); if (!f) return 1; int v = 0; u32 seed = 1; Settings s; Game* g = &G; int m, d, u[4]; float h, t;
@@ -46,19 +48,21 @@ static u32 load(Game& G, Scene& S) {
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     GetModuleFileNameA(0, g_dir, MAX_PATH); { char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0; } const bool test = strstr(cmd, "--test") != 0; g_quiet = test; if (test) CreateDirectoryA((std::string(g_dir) + "test_results").c_str(), 0); g_log = fopen((std::string(g_dir) + (test ? "test_results\\log.txt" : "megalobe.log")).c_str(), "w");
+    SetUnhandledExceptionFilter(crashed);
     static Renderer R; static Audio A; static City C; static Game G(C); static Scene S(G); static Models M; SetProcessDPIAware(); timeBeginPeriod(1); std::string what;
-    if (test) { char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); WIN32_FILE_ATTRIBUTE_DATA fa = {}; GetFileAttributesExA(me, GetFileExInfoStandard, &fa); LOG("exe: %d KB", (int)(fa.nFileSizeLow / 1024)); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); FILE* f = fopen((std::string(g_dir) + "obj\\autotest").c_str(), "r"); char b[256]; while (f && fgets(b, sizeof b, f)) what += b; if (f) fclose(f); if (what.find("rules") != std::string::npos) rules(G, S); if (what.find("shots") == std::string::npos) { fclose(g_log); return 0; } }
+    if (test) { char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); WIN32_FILE_ATTRIBUTE_DATA fa = {}; GetFileAttributesExA(me, GetFileExInfoStandard, &fa); LOG("exe: %d KB", (int)(fa.nFileSizeLow / 1024)); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); FILE* f = fopen((std::string(g_dir) + "obj\\autotest").c_str(), "r"); char b[256]; while (f && fgets(b, sizeof b, f)) what += b; if (f) fclose(f); if (what.find("rules") != std::string::npos) rules(G, S); g_live = what.find("live") != std::string::npos; if (g_live) DeleteFileA(savePath().c_str()); if (what.find("shots") == std::string::npos && !g_live) { fclose(g_log); return g_bad ? 1 : 0; } }
     WNDCLASSA wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = hi; wc.hCursor = LoadCursor(0, IDC_ARROW); wc.lpszClassName = "megalobe"; wc.hIcon = LoadIcon(0, IDI_APPLICATION); RegisterClassA(&wc);
     RECT rc = { 0, 0, 1280, 720 }; AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE); g_wnd = CreateWindowExA(test ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0, "megalobe", "Megalobe", WS_OVERLAPPEDWINDOW, 60, 60, rc.right - rc.left, rc.bottom - rc.top, 0, 0, hi, 0); ShowWindow(g_wnd, test ? SW_SHOWNOACTIVATE : SW_SHOW); if (test) SetWindowPos(g_wnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     double t0 = now(); R.init(g_wnd, hi); LOG("renderer: %.0f ms", (now() - t0) * 1000); M.build(); R.setModels(M);
     auto city = [&](u32 seed) { double a = now(); C.build(seed); LOG("city %u: %d buildings, %d masses, %d boxes, %d looks, %d places, %d lifts, %.0f ms", seed, (int)C.bld.size() - 1, (int)C.mass.size(), (int)C.box.size(), (int)C.looks.size(), (int)C.spot.size(), (int)C.lift.size(), (now() - a) * 1000); R.setCity(C); G.begin(); S.apply(); S.newCity(); };
-    if (test) { city(1); pictures(G, S, R, what); LOG("pictures done"); R.shutdown(); fclose(g_log); return 0; }
-    RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; RegisterRawInputDevices(&rd, 1, sizeof rd); const u32 seed = load(G, S); city(seed); A.init();
+    if (test && !g_live) { city(1); pictures(G, S, R, what); LOG("pictures done"); R.shutdown(); fclose(g_log); return g_bad ? 1 : 0; }
+    RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; if (!test) RegisterRawInputDevices(&rd, 1, sizeof rd); const u32 seed = load(G, S); city(seed); A.init(); LOG("sound: %s", A.ok ? "on" : "off"); if (g_live) liveSounds(A);
+    int frame = 0;
 
     t0 = now(); const double T0 = t0; static FrameDesc fd; POINT lastM = { -1, -1 }; double saved = t0; bool quit = false;
     while (!quit && pump()) {
-        const double t1 = now(); const float dt = clampf((float)(t1 - t0), 0, .05f), t = (float)(t1 - T0); t0 = t1; if (edge(VK_F11)) setFullscreen(!g_full); R.setScale(S.set.scale * .1f); A.volume = S.set.vol * .1f;
-        POINT m; GetCursorPos(&m); ScreenToClient(g_wnd, &m); const float k = 1080.0f / tmax(R.H, 1), mx = m.x * k, my = m.y * k; const bool moved = m.x != lastM.x || m.y != lastM.y; lastM = m;
+        const double t1 = now(); const float dt = g_live ? 1 / 60.f : clampf((float)(t1 - t0), 0, .05f), t = (float)(t1 - T0); t0 = t1; if (edge(VK_F11)) setFullscreen(!g_full); R.setScale(S.set.scale * .1f); A.volume = g_live ? 0 : S.set.vol * .1f;
+        POINT m; GetCursorPos(&m); ScreenToClient(g_wnd, &m); if (g_live) { m.x = m.y = -1; if (!liveKeys(frame++, G, S)) quit = true; } const float k = 1080.0f / tmax(R.H, 1), mx = m.x * k, my = m.y * k; const bool moved = m.x != lastM.x || m.y != lastM.y; lastM = m;
         if (S.page == PG_PLAY) { if (edge(VK_ESCAPE) || !g_focus) { S.go(PG_PAUSE); S.back = PG_PAUSE; } else if (edge('M')) S.go(PG_MAP); }
         else if (S.page == PG_MAP) { if (edge('M') || edge(VK_ESCAPE)) S.go(PG_PLAY); }
         else {
@@ -70,7 +74,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             else if (yes) {
                 A.play(E_UI, .5f);
                 if (id == Scene::I_START) { S.back = PG_PAUSE; S.go(PG_PLAY); S.cut = true; if (!G.done && !G.have && G.t < 5) G.say("FOLLOW A DIAMOND TO A PARCEL", 9); } else if (id == Scene::I_QUIT) quit = true; else if (id == Scene::I_SET) S.go(PG_SET); else if (id == Scene::I_KEYS) S.go(PG_KEYS); else if (id == Scene::I_SHOP) S.go(PG_SHOP); else if (id == Scene::I_BACK) S.go(S.back); else if (id == Scene::I_TITLE) S.back = PG_TITLE, S.go(PG_TITLE), save(G, S); else if (id == Scene::I_FULL) setFullscreen(!g_full);
-                else if (id == Scene::I_NEW) { S.wait(fd, R.W, R.H); R.draw(fd); city(C.seed + 1 + (u32)(t * 1000) % 9000); } else if (id >= Scene::I_UP) { if (!G.buy(id - Scene::I_UP)) A.play(E_FAIL, .4f); } else S.turn(id, 1);
+                else if (id == Scene::I_NEW) { S.wait(fd, R.W, R.H); R.draw(fd); city(C.seed + 1 + (u32)(t * 1000) % 9000); } else if (id >= Scene::I_UP) { if (!G.buy(id - Scene::I_UP)) A.play(E_NOPE, .4f); } else S.turn(id, 1);
             }
         }
         const bool play = S.page == PG_PLAY; keepPointer(g_focus && play); Input in;
@@ -80,5 +84,5 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         else if (S.back == PG_TITLE) { G.t += dt; G.T.tick(dt, V(0, 0, 0), 0, false); C.tick(G.t, G.wind * G.swayK); }
         S.frame(fd, R.W, R.H, dt, t); A.listen(G, play, S.eye); R.draw(fd); if (t1 - saved > 30) saved = t1, save(G, S); if (now() - t1 < 1.0 / 400) Sleep(1);
     }
-    save(G, S); keepPointer(false); A.shutdown(); R.shutdown(); if (g_log) fclose(g_log); return 0;
+    save(G, S); keepPointer(false); if (g_live) { const int m = G.money; const u32 s = C.seed; G.money = -1; const u32 l = load(G, S); check(l == s && G.money == m, "live: save file read back, city %u, $%d", l, G.money); } A.shutdown(); R.shutdown(); if (g_live) LOG(g_bad ? "%d CHECKS FAILED" : "live run done, closed cleanly", g_bad); if (g_log) fclose(g_log); return g_bad ? 1 : 0;
 }

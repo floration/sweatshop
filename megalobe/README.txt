@@ -34,7 +34,8 @@ BUILD
   build.bat finds the Visual Studio Build Tools (or g++) and makes megalobe.exe, then copies it to megalobe_prebuilt.exe.
   With the Vulkan SDK's glslc the shaders are recompiled into src\spv, otherwise the ones that are there are used.
   Raw C++17, Win32 and Vulkan. No libraries, no asset files: buildings, cars, people, letters and sounds are all made in code.
-  Self-test: put the words "rules" and/or "shots" into obj\autotest and run build.bat. Results land in test_results\.
+  Self-test: put the words "rules" and "live" (or "shots") into obj\autotest and run build.bat. Results land in test_results\.
+  "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 
 HOW IT WORKS
   src\city.h     the city. It grew out of the city generator in ..\ggscapes (src\gen_fortworth.h)

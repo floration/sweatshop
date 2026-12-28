@@ -6,7 +6,8 @@ struct Input { float x = 0, z = 0, dyaw = 0, dpitch = 0; bool up = false, down =
 enum Mode { FOOT, DRIVE, FLY };
 struct Veh { int mesh = M_SEDAN; u32 tint = 0xffffff; vec3 pos = { 0, 0, 0 }, vel = { 0, 0, 0 }; float yaw = 0, pitch = 0, roll = 0, spin = 0, turn = 0, steer = 0; int who = 0; vec3 lean = { 0, 0, 0 }; bool down = true; bool heli() const { return mesh == M_HELI; } };
 struct Job { Spot a, b; float pay = 0, par = 0; std::string what, from, to; };
-enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_FAIL, E_CALL, E_UI, E_N };
+// not E_FAIL: that is a macro in windows.h (0x80004005)
+enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_NOPE, E_CALL, E_UI, E_N };
 
 struct Game {
     City& C;

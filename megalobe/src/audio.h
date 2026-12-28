@@ -24,7 +24,7 @@ struct Audio {
         make(E_HORN, .5f, [&](float t) { float s = 0; for (float f : { 392.f, 494.f }) for (int h = 1; h < 7; h++) s += sinf(2 * PI * f * h * t) / h; return s * smooth(0, .02f, t) * (1 - smooth(.42f, .5f, t)); });
         make(E_CHUTE, .7f, [&](float t) { a += (n() - a) * (.05f + .5f * smooth(0, .16f, t)); return a * smooth(0, .15f, t) * expf(-t * 5) + tone(70, t - .16f, 14) * 1.2f; });
         make(E_DING, 1.6f, [&](float t) { return tone(1046, t, 3) + .5f * tone(2093, t, 5) + .8f * tone(830, t - .32f, 3); });
-        make(E_FAIL, .7f, [&](float t) { return tone(220, t, 5) + tone(165, t - .2f, 5); });
+        make(E_NOPE, .7f, [&](float t) { return tone(220, t, 5) + tone(165, t - .2f, 5); });
         make(E_CALL, .35f, [&](float t) { return tone(880, t, 16) + tone(1175, t - .12f, 14); });
         make(E_UI, .05f, [&](float t) { return tone(720, t, 80) + .3f * n() * expf(-t * 300); }); (void)b;
     }

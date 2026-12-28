@@ -40,6 +40,21 @@ static void rules(Game& G, Scene& S) {
     }
     for (int e : { 0, 1 }) (void)e; G.ev.clear(); (void)S; LOG(g_bad ? "%d CHECKS FAILED" : "all checks passed", g_bad); G.money = 0; G.done = 0;
 }
+static void liveSounds(Audio& A) { int bad = 0; for (int i = 0; i < E_N; i++) { bool ok = A.snd[i].size() > 1000; for (float f : A.snd[i]) ok &= f >= -1.01f && f <= 1.01f; bad += !ok; } check(!bad, "live: %d sounds made, %d of them broken", (int)E_N, bad); }
+// the real loop, from the title on: every page, on foot, car, helicopter, a second city, back to the title, quit
+static bool liveKeys(int f, Game& G, Scene& S) {
+    struct Key { int at, k, hold; }; static const Key K[] = {
+        { 60, VK_DOWN, 1 }, { 64, VK_DOWN, 1 }, { 68, VK_RETURN, 1 }, { 80, VK_RIGHT, 1 }, { 84, VK_LEFT, 1 }, { 88, VK_DOWN, 1 }, { 92, VK_DOWN, 1 }, { 96, VK_LEFT, 1 }, { 130, VK_RIGHT, 1 }, { 160, VK_ESCAPE, 1 },
+        { 200, VK_RETURN, 1 }, { 220, 'W', 500 }, { 500, VK_SHIFT, 200 }, { 600, VK_SPACE, 1 }, { 800, 'C', 1 }, { 1000, 'E', 1 }, { 1020, 'W', 700 }, { 1200, 'D', 100 }, { 1400, 'V', 1 }, { 1750, 'S', 300 }, { 2200, 'M', 1 }, { 2300, 'M', 1 },
+        { 2400, VK_ESCAPE, 1 }, { 2420, VK_DOWN, 1 }, { 2424, VK_RETURN, 1 }, { 2440, VK_RETURN, 1 }, { 2460, VK_ESCAPE, 1 }, { 2480, VK_DOWN, 1 }, { 2484, VK_DOWN, 1 }, { 2488, VK_DOWN, 1 }, { 2492, VK_RETURN, 1 }, { 2520, VK_ESCAPE, 1 }, { 2540, VK_UP, 1 }, { 2544, VK_RETURN, 1 },
+        { 2600, VK_DOWN, 1 }, { 2604, VK_RETURN, 1 }, { 2700, VK_UP, 1 }, { 2704, VK_RETURN, 1 }, { 2900, 'H', 1 }, { 3100, 'W', 60 }, { 3200, 'E', 1 }, { 3300, VK_SPACE, 1500 }, { 4000, 'W', 800 }, { 4900, VK_ESCAPE, 1 } };
+    for (const Key& k : K) { if (f == k.at) g_keys[k.k] = true; if (f == k.at + k.hold) g_keys[k.k] = false; }
+    if (f == 995 || f == 3195) for (const Veh& v : G.veh) if (v.mesh == (f == 995 ? M_SPORT : M_HELI)) { for (int k = 0; k < 8; k++) { const vec3 p = v.pos + V(cosf(k * .785f) * 2.8f, .3f, sinf(k * .785f) * 2.8f); if (!G.blocked(p)) { G.pos = p; break; } } } // walk up to it
+    static int page = -1, mode = -1; static u32 seed = 0, first = G.C.seed; static unsigned pages = 0, modes = 0; pages |= 1u << S.page; modes |= 1u << G.mode;
+    if (page != S.page || mode != G.mode || seed != G.C.seed) { page = S.page; mode = G.mode; seed = G.C.seed; static const char* const P[] = { "play", "title", "pause", "settings", "upgrades", "controls", "map" }; static const char* const M_[] = { "on foot", "driving", "flying" }; LOG("      live frame %d: %s, %s, city %u, height %.0f m", f, P[page], M_[mode], seed, G.me().y); }
+    if (f < 5000) return true;
+    check(pages == 127, "live: every page was shown (%02x)", pages); check((modes & 3) == 3, "live: walked and drove"); check((modes & 4) != 0 && G.highest > 20, "live: flew, up to %.0f m", G.highest); check(seed != first, "live: a second city was built"); return false;
+}
 static void pictures(Game& G, Scene& S, Renderer& R, const std::string& what) {
     City& C = G.C; static FrameDesc fd; int n = 0; float t = 40; const float dt = 1 / 60.f;
     auto want = [&](const char* name) { size_t p = what.find("only"); return p == std::string::npos || what.find(name, p) != std::string::npos; };

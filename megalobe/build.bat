@@ -26,7 +26,7 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock megalobe.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femegalobe.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femegalobe.exe src\main.cpp /link /MAP:obj\megalobe.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
@@ -41,6 +41,10 @@ if not exist "%~1" exit /b 0
 set /a "N=%RANDOM%"
 move /y "%~1" "obj\%~n1.running%N%.exe" >nul 2>nul
 exit /b 0
+:testfail
+type test_results\log.txt
+echo BUILD FAILED: the self-test crashed or found something wrong
+exit /b 1
 :shaderfail
 echo BUILD FAILED: shader did not compile
 exit /b 1
@@ -52,10 +56,12 @@ if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 call :unlock megalobe_prebuilt.exe
 copy /y megalobe.exe megalobe_prebuilt.exe >nul || (echo BUILD FAILED: could not copy megalobe_prebuilt.exe & exit /b 1)
 rem Developer self-test: only when obj\autotest exists (obj\ is never committed). With the word rules in it bots walk, ride, drive and fly;
-rem with the word shots pictures are saved in test_results\.
+rem with the word shots pictures are saved in test_results\; with the word live the real game runs, from title to quit, with keys from a list.
+rem A crash is logged as exe+address; obj\megalobe.map says which function that is.
 if exist obj\autotest (
   if not exist test_results mkdir test_results
   start "" /wait /belownormal megalobe.exe --test
+  if errorlevel 1 goto testfail
   type test_results\log.txt
 )
 echo BUILD OK
