@@ -11,7 +11,8 @@ CONTROLS
 --------
   W A S D            walk (Shift faster, Ctrl or C crouch). You can wade in until it gets deep
   Mouse              look, which is also the aim
-  E or F             pick up the stone you look at (a left click does it too when your hand is empty)
+  Left click, E, F   pick up the stone in the crosshair. The dot gets a ring when there is one, and the ring is struck
+                     through when your pouch is full
   Hold left mouse    throw, see below
   Right mouse        turn the stone over in your hand
   Mouse wheel        how far the front edge of the stone is up
@@ -67,7 +68,8 @@ The heavier it is, the slower you walk with it. What is in it and in your pouch 
 
 WHAT IS SIMULATED
 -----------------
-  Stones    ten kinds, 14 shapes of each. Weight, balance and spin come from the shape. Every wet triangle is
+  Stones    ten kinds, 500 different ones, and about 85000 lie on the beach. All of them can be picked up and thrown,
+            only fine gravel, boulders and logs stay where they are. Weight, balance and spin come from the shape. Every wet triangle is
             pushed by the water on its own, 7680 times a second.
   Water     the wind waves you see are the ones the stone hits. Around the stone the lake is a grid of 5 cm
             squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
@@ -91,6 +93,6 @@ The mountains, trees, plants and boulders are grown by code from ggscapes, and t
 Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
-any of these words: look bed hand throw mouse same bucket page wind walk sound, or all. The word film makes
+any of these words: pick look bed hand throw mouse same bucket page wind walk sound, or all. The word film makes
 test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw. A file obj\throwtest runs
 the stone physics alone.

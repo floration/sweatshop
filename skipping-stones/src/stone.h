@@ -68,7 +68,7 @@ static const Ball& ballOf(int level) {   // an evenly divided sphere
 struct Shape {
     std::vector<vec3> v; std::vector<int> t;   // around the center of mass, y is the thin way through
     float mass, radius, area; mat3 I, Ii;      // I: moments about the center of mass, kg m2
-    int kind, rock; float scale; vec3 half; u32 seed;
+    int kind, rock; float scale; vec3 half; u32 seed; float shade = 1;
 };
 
 // How far the surface is in the direction the point s of a sphere stands for

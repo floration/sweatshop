@@ -80,6 +80,7 @@ struct Renderer {
     }
     void freeImg(Img& m) { if (m.i) { vkDestroyImageView(dev, m.v, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } m = Img(); }
     int upload(const std::vector<Vert>& v) { if ((topV + v.size()) * sizeof(Vert) > VBYTES) fatal("Out of room for models"); int a = topV; memcpy(vb.p + a * sizeof(Vert), v.data(), v.size() * sizeof(Vert)); topV += (int)v.size(); return a; }
+    void setFixed(u32 at, const Inst& n) { for (int i = 0; i < FIF; i++) memcpy(ib[i].p + at * sizeof(Inst), &n, sizeof n); }
     u32 addFixed(const std::vector<Inst>& v) { u32 a = fixedInst; if (a + v.size() + 4000 > (size_t)MAXI) fatal("Out of room for things"); for (int i = 0; i < FIF; i++) memcpy(ib[i].p + a * sizeof(Inst), v.data(), v.size() * sizeof(Inst)); fixedInst += (u32)v.size(); return a; }
     void setLand(const std::vector<Vert>& v, const std::vector<u32>& i) { landV = makeBuf(v.size() * sizeof(Vert), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); memcpy(landV.p, v.data(), v.size() * sizeof(Vert)); landI = makeBuf(i.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true); memcpy(landI.p, i.data(), i.size() * 4); }
 
