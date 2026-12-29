@@ -19,6 +19,12 @@ everything you found since is gone, and everybody and everything in that zone is
 stay the way you left them.
 In the third zone it hails rocks. They hurt, unless you wear a hail suit. One lies in the best room of the
 small building there, and of the ones in the two zones next to it.
+The second zone has deep puddles of acid. They kill you within seconds, unless you wear an acid suit: then you can
+dive in them, but the suit slowly falls apart while it's in there. One lies in the small building of each of the
+first three zones.
+The tunnel between the second and the third zone and the third zone's medium building are completely dark. Your
+flashlight helps, but it eats a battery in 45 seconds, and the thermo scope eats one in 20. Without a light they
+only see you from close up in there.
 
 ENEMIES
 -------
@@ -29,13 +35,15 @@ The masked man one of the guards of a large building, and one in the best room o
                He stands still for a moment and throws a grenade, then phases to the left or right and
                closer. Shoot him while he stands: nothing hits him during a phase. Once he's close he
                vanishes and is behind you, and his knife kills you if you're still there when it comes down.
-               Turn around and shoot, or run.
+               Turn around and shoot, or run. When he dies he falls apart into smoke and embers.
 Iron warden    a fat one with a caged head, one outside every large building. His rocket launcher fires fast.
                Only his head can be hurt, anywhere else he just sparks. Sometimes he charges up and then
                runs straight at you: that kills you, so get out of his way. The electricity he leaves on the
                ground hurts for a few seconds. When his health is gone he kneels for 8 seconds. Finish him with
                a sniper round in the head, an explosion, or your knife in the console on his back (E, when
-               you're behind him). Otherwise he gets up again with 30% of his health.
+               you're behind him). Otherwise he gets up again with 30% of his health. He also jumps at you, and
+               landing sets off an electric explosion: get out from under him. Once he's finished he shakes,
+               zaps everything around him and explodes. All of that hurts, so get away.
 Enforcer       nearly four meters tall and with a lot of health, one of them walks around the fourth zone. He keeps
                flying about with his jetpack and sometimes stops right above you: run, he comes down as a
                stomp whose shockwave hurts and throws you, less the further away you are. He lets out drones.
@@ -58,12 +66,13 @@ CONTROLS
 --------
 W A S D        move
 Mouse          look
-Space          jump
+Space          jump, or up while you're in the acid
 Shift          walk, quieter than running
-Ctrl or C      crouch, silent
+Ctrl or C      crouch, silent, or down while you're in the acid
 Left mouse     shoot
-Right mouse    scope (sniper rifle and thermo sniper)
-R              reload
+Right mouse    scope (m24)
+R              reload. The mossberg and the m24 are loaded one by one, shooting stops it
+F              flashlight
 1 to 4, wheel  the four weapons you carry
 H              use the best medicine you have
 E              take things, search bodies, doors and tunnels
@@ -71,9 +80,12 @@ Tab or I       inventory
 Esc            closes the inventory, or menu (pauses), or back to the editor if you started from there
 F11, Alt+Enter window or fullscreen
 
-You start with the knife and the pistol. The knife kills in one hit from behind, if they haven't noticed you.
-The thermo sniper's sight shows everything warm, also in fog. In the first world it lies in the best room of
-the third zone's large building.
+You start with the knife and the glock. The knife kills in one hit from behind, if they haven't noticed you.
+Weapons: glock 19, mossberg 590, mp5, m24, colt 723. The glock and the mp5 take a suppressor (each its own), which
+makes a shot carry only 22% as far. The m24 takes a thermo scope, which shows everything warm, also in fog and in
+the dark. To put one on, hold it over the gun with COMBINE on. Right click the gun to take it off again, after its
+rounds. In the first world a glock suppressor lies in the first zone's medium building, an mp5 suppressor in the
+third zone's small one, and thermo scopes in the large ones of the second and the fourth.
 Settings are kept in and-nothing-remained.cfg next to the exe.
 
 INVENTORY
@@ -95,7 +107,9 @@ Ammo goes into weapons, piles go onto piles, and:
   bandage + antiseptic                            medkit
   t-shirt, shirt or socks + knife                 rags (the knife stays)
   sheet metal + string or leather                 scrap armor
-  gunpowder + scrap metal, nails or metal bars    9 mm, revolver or rifle rounds
+  gunpowder + scrap metal or sheet metal          9 mm or 5.56 rounds
+  gunpowder + nails or metal bars                 12 gauge shells or rifle rounds
+  capacitors + copper wire                        batteries
   gunpowder + tin can or pipe                     40 mm grenade or rocket
   metal bars + copper wire or capacitors          rail slugs
   skull + string                                  skull necklace
@@ -108,8 +122,8 @@ that world. Delete world.txt to get the first one back.
 
 world    The zones as boxes, the tunnels as lines between them. Double click empty space for a new zone, drag
          a box to move it, drag from its red square to another box to dig a tunnel. Click a zone or a tunnel
-         for its name and description. Zones also have a size (128, 256, 512 or 1024 m) and a theme.
-         "different land" makes other hills.
+         for its name and description. Zones also have a size (128 to 4096 m) and a theme.
+         "different land" makes other hills. A tunnel can be completely dark, and so can a building (zone page).
 zone     The map of one zone. Pick something on the left and click the map to place it: buildings (size, how many
          of which enemies outside and inside, who and what is in the best room), any item, any kind of
          enemy, the start. An enemy that's selected shows what they see and hear on the map.
@@ -117,7 +131,7 @@ zone     The map of one zone. Pick something on the left and click the map to pl
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
 themes   Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
-         (barbed wire, lightning strikes and rock hail up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
+         (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
          man, iron warden, enforcer) is only one of their properties, and so is the way they fight (soldier or phasing).
@@ -126,12 +140,13 @@ enemies  The kinds of enemies. Make as many as you like: the model (soldier, ora
          senses          how far and wide they see, and how far they hear steps, shots and explosions
          special         only the head can be hurt, kneeling before they die, charging, electricity, phasing
          heavy           jetpack, stomp, drones, the rail gun's two shots, exploding when they die
+         jump, death     jumping at you and what the landing does, shaking and zapping before the end, vanishing, blood
          They wear what they wear for armor and loot, it doesn't change how they look. In their hands you
          see an smg or a rifle, whichever is closer to the weapon they got.
 weapons  Every number of every weapon, in your hands and in an enemy's.
 items    How many fit in one place, armor, healing, and how likely a thing lies around or is in a pocket.
 recipes  What can be combined into what.
-game     You (health, speed, what you start with), sounds, drones, lightning, rock hail, how much lies around.
+game     You (health, speed, what you start with), sounds, drones, lightning, rock hail, acid, batteries, blood, how much lies around.
 On these pages: drag a line or use the wheel (with Shift ten steps), click a number to write one, right click
 for the normal one. Yellow means it isn't the normal one.
 
@@ -151,9 +166,9 @@ once with the rifle. 70 poses, 3,360 pictures. The two hazmat suits are the same
 clothes, hoods and masks from tools\hazmat.py. The masked man is sculpted by tools\masked.py: 14 poses, 672
 pictures. The iron warden by tools\warden.py: 18 poses, 864 pictures.
 The enforcer by tools\enforcer.py: 12 poses, 576 pictures.
-The weapons in your hands are 2D sprites of multiplayer64's weapon models, baked by gg3d22d
-(tools\bake.js drives it, tools\vmpack.cpp packs the frames). The two sniper rifles are models of their own
-from tools\rifles.py. The inventory's pictures are rendered by tools\icons.py with chest-nut's tools.
+The weapons in your hands are 2D sprites. The arms are modeled by tools\arms.py, the guns by tools\weapons.py with
+tools\gunkit.py, and gg3d22d bakes every frame (tools\bake.js drives it, tools\vmpack.cpp packs the frames).
+The weapons and arms from before are in stash\. The inventory's pictures are rendered by tools\icons.py with chest-nut's tools.
 The finished pictures are in assets\ and go into the exe, so nothing of this is needed to build.
 
 BUILDING
@@ -161,11 +176,11 @@ BUILDING
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
                     "masked render pack", "warden render pack", "enforcer render pack", "orange render pack", "white render pack": the others
-  obj\guns.req      bake the weapons again (needs ..\gg3d22d and ..\multiplayer64)
-  obj\rifles.req    make the two sniper rifles again (needs Blender), then bake the weapons
+  obj\guns.req      make and bake the weapons again (needs Blender and ..\gg3d22d)
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
+                    arms black acid deaths big
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
 
