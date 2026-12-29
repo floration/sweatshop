@@ -9,8 +9,8 @@ static u32 carColor(u32 h) {
     static const u32 C[] = { 0xe8e8e4, 0xe8e8e4, 0x20242a, 0x20242a, 0x8c9196, 0xa8adb0, 0x8a1c18, 0x1f3f78, 0x31503c, 0xc8a03a, 0x5a2f20, 0x3a6f86 };
     return C[h % 12];
 }
-static int carKind(u32 h) { h %= 100; return h < 42 ? M_SEDAN : h < 57 ? M_PICKUP : h < 70 ? M_VAN : h < 82 ? M_SPORT : h < 87 ? M_BUS : h < 97 ? M_TAXI : h < 99 ? M_POLICE : M_AMBULANCE; }
-static u32 carTint(int mesh, u32 h) { return mesh == M_TAXI ? 0xf0b020 : mesh == M_POLICE || mesh == M_AMBULANCE ? 0xf0f0ec : mesh == M_BUS && h % 3 ? 0x1f6a78 : carColor(h); }
+static int carKind(u32 h) { h %= 100; return h < 42 ? M_SEDAN : h < 57 ? M_PICKUP : h < 70 ? M_VAN : h < 80 ? M_SPORT : h < 81 ? M_BIKE : h < 82 ? M_SUPER : h < 87 ? M_BUS : h < 97 ? M_TAXI : h < 99 ? M_POLICE : M_AMBULANCE; }
+static u32 carTint(int mesh, u32 h) { static const u32 LOUD_[] = { 0xe8c818, 0xe05010, 0x18a048, 0xc81818, 0x1868d8, 0xf0f0ec }; return mesh == M_SUPER || mesh == M_BIKE ? LOUD_[h % 6] : mesh == M_TAXI ? 0xf0b020 : mesh == M_POLICE || mesh == M_AMBULANCE ? 0xf0f0ec : mesh == M_BUS && h % 3 ? 0x1f6a78 : carColor(h); }
 static float halfLen(int mesh) { return mesh == M_TRUCK ? 8.f : mesh == M_BUS ? 5.8f : 2.4f; }
 
 struct RoadCar { int mesh; u32 tint; int i, j, d, nd; float s, v; vec3 pos; float yaw; bool brake, siren; float pull, wait; };

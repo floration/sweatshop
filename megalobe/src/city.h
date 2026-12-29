@@ -879,7 +879,20 @@ struct City {
         hit_ = p + d * best; return any;
     }
 
+    void landings() { // nothing may stand on a roof where people get out of a glass lift: roll its furniture again until the way is free
+        struct Free { int m; float x0, x1, z0, z1; }; std::vector<Free> way;
+        for (const Lift& l : lift) for (size_t k = l.stop[0] > 1 ? 0 : 1; k < l.stop.size(); k++) {
+            const float a = l.z - l.dir * 11.5f, b = l.z + (k ? 0 : l.dir * 7.5f), y = l.stop[k] - (k ? 1.25f : 0.f); Free f = { 0, l.x - 1.8f, l.x + 1.8f, tmin(a, b), tmax(a, b) };
+            for (size_t i = 0; i < mass.size(); i++) { const Mass& m = mass[i]; if (m.bld != (decltype(m.bld))l.bld || m.kind != K_WALLS || fabsf(m.y1 * VX - 2.75f - y) > .8f || m.x0 * VX > f.x1 || m.x1 * VX < f.x0 || m.z0 * VX > f.z1 || m.z1 * VX < f.z0) continue; f.m = (int)i; way.push_back(f); }
+        }
+        for (const Free& w : way) { Mass& m = mass[w.m]; const int n = tmax(1, (int)looks[m.look].k[LK_ROOFN]);
+            for (int t_ = 0; t_ < 400; t_++) {
+                bool ok = true; for (const Free& f : way) if (f.m == w.m) for (int e = tmax(0, (ifloor(f.z0 * 4) - m.z0) >> 4); e <= (ifloor(f.z1 * 4) - m.z0) >> 4 && ok; e++) for (int c = tmax(0, (ifloor(f.x0 * 4) - m.x0) >> 4); c <= (ifloor(f.x1 * 4) - m.x0) >> 4 && ok; c++) ok = hs3(c, e, m.seed + 5) % n != 0;
+                if (ok) break; m.seed = hs3(m.seed, t_, 21);
+            } }
+    }
     void finish() {
+        landings();
         for (auto& r : bin) for (auto& c : r) c.clear();
         far_.clear();
         std::vector<int> from; // which mass a box is a piece of

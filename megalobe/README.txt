@@ -12,8 +12,19 @@ you can walk onto from their terraces. The airport is east of the city, with its
 
 You are a courier, on foot, with nothing. Three parcels are always waiting (amber diamonds). Touch one, take it to the teal diamond:
 a street door, a rooftop, or a terrace hundreds of floors up. It pays by distance and height, a tip for being quick, less if you
-smash into things. Any car on the street can be borrowed. Money buys a car of your own ($400), a helicopter of your own ($3500),
-better shoes, engines and faster lifts (Esc, Upgrades).
+smash into things. Any car on the street can be borrowed. Money buys machines of your own that come when you call them: a car ($400),
+a hoverbike ($1000), a super car ($1800), a helicopter ($3500), a flying car ($6000), a jet ($12000). Also better shoes, engines and
+faster lifts (Esc, Upgrades).
+
+Before you can afford any of that: a few super cars and hoverbikes are parked in the streets, flying cars and helicopters wait on some
+tower roofs, and jets stand at the airport and on the skyport, all free to take. The jet does 1160 mph with the afterburner. It takes
+off from a runway, or straight up from anywhere, and slows down until it hovers. E throws you out of it. The flying car is a car until
+you hold Space. The hoverbike leaps over traffic.
+
+Nearly everything else in the air takes passengers. Air taxis (the big drones, yellow on the map) wait at 15 stops and take you to any
+other for a few dollars. Those that just fly past can be caught: look at one, right mouse button, and you hang on to it for free. At
+the airport a sightseeing plane flies once around the tallest tower and back, about seven minutes. Skyliners stop at the skyport every
+few minutes and fly out of town. The other planes, the train and the blimp can be ridden too. Space jumps off, with a parachute.
 
 You have threads. Hold the left mouse button and one shoots to a wall ahead; swing on it, let go at the bottom of the arc to go
 far or on the way up to go high, and hold again for the next one. The right button pulls you straight to the wall you look at, and
@@ -34,18 +45,19 @@ PLAY
 
 CONTROLS
   WASD          walk, drive, fly
-  Mouse         look; turns the helicopter
-  Shift         run; fly faster
+  Mouse         look; steers whatever flies
+  W / S         in the jet: faster / slower, until it hovers
+  Shift         run; fly faster; afterburner
   Left mouse    hold: swing on a thread. Let go: fly on
-  Right mouse   pulls you to the wall you look at
+  Right mouse   pulls you to the wall you look at, or onto what flies past
   W at a wall   jump at it to stick to it, then W A S D climbs (Shift faster), Space leaps off, Ctrl lets go
-  Space         jump; handbrake; helicopter up. In the air: open the parachute (and again to let it go)
+  Space         jump; handbrake; take off and climb; the hoverbike leaps. In the air: open the parachute (and again to let it go)
   Ctrl          descend
   E             get in or out of anything with an engine; in a glass lift: up. Next to a lift: call it.
                 In an elevator: pick a floor. On a wall or in a room: through the window
   0-9           in an elevator: the floor. Also W S (one), A D (ten) and the wheel. E or Enter goes there
   Q             in a lift: one stop down
-  C / H         have your car / your helicopter brought to you, once you own one
+  C / H         have what you own on wheels / with wings brought to you. Again within ten seconds: the next one you own
   V             change the view
   M             map
   G             drop the job
@@ -63,6 +75,7 @@ BUILD
   Raw C++17, Win32 and Vulkan. No libraries, no asset files: buildings, cars, people, letters and sounds are all made in code.
   Self-test: put the words "rules" and "live" (or "shots") into obj\autotest and run build.bat. Results land in test_results\.
   "inside" is a shorter run: swinging, climbing, doors, elevators and floors of one city.
+  "wings" tries everything that flies, drives fast or takes passengers, in three cities.
   "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 
 HOW IT WORKS
@@ -70,7 +83,8 @@ HOW IT WORKS
   src\districts.inl  the districts, the raised roads, the airport and the skyport
   src\tiles.h    the pieces of wall and roof, 4 x 4 x 3 m each, that every building is put together from
   src\traffic.h  cars, the raised roads, sirens, people
-  src\game.h     you, the car, the helicopter, lifts, jobs, roofs
+  src\sky.h      what flies or runs by itself and takes passengers: air taxis, planes, skyliners, the train, the blimp
+  src\game.h     you, everything you drive or fly, lifts, jobs, roofs
   src\render.h   Vulkan
   src\scene.h    camera, daylight, HUD, menus
   A city of voxels this size would never fit into memory, so none of it is stored. A function says what is in any voxel; the same

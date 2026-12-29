@@ -6,7 +6,7 @@
 struct Vtx { float x, y, z; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 struct Range { u32 first, count; };
 enum { X_PLAIN, X_GLASS, X_HEAD, X_TAIL, X_TINT, X_BLINK, X_WARM, X_LEAF, X_GLOW, X_RED, X_BLUE };
-enum MeshId { M_SEDAN = P_KINDS, M_PICKUP, M_VAN, M_BUS, M_TRUCK, M_SPORT, M_HELI, M_ROTOR, M_TROTOR, M_MAN, M_MAN_A, M_MAN_B, M_LADY, M_LADY_A, M_LADY_B, M_CAB, M_PARCEL, M_CARRY, M_CHUTE, M_BLIMP, M_PLANE, M_BEACON, M_PINPOST, M_TAXI, M_POLICE, M_AMBULANCE, M_TRAIN, M_LINER, M_AIRTAXI, M_DRONE, M_PUFF, M_CRANE, M_GONDOLA, M_BIRD, M_BIRD_B, M_WEB, M_SPLAT, M_FIST, M_FIST_L, M_PALM, M_PALM_L, MESHES };
+enum MeshId { M_SEDAN = P_KINDS, M_PICKUP, M_VAN, M_BUS, M_TRUCK, M_SPORT, M_HELI, M_ROTOR, M_TROTOR, M_MAN, M_MAN_A, M_MAN_B, M_LADY, M_LADY_A, M_LADY_B, M_CAB, M_PARCEL, M_CARRY, M_CHUTE, M_BLIMP, M_PLANE, M_BEACON, M_PINPOST, M_TAXI, M_POLICE, M_AMBULANCE, M_TRAIN, M_LINER, M_AIRTAXI, M_DRONE, M_PUFF, M_CRANE, M_GONDOLA, M_BIRD, M_BIRD_B, M_WEB, M_SPLAT, M_FIST, M_FIST_L, M_PALM, M_PALM_L, M_SUPER, M_BIKE, M_RIDER, M_FLYCAR, M_JET, M_GEAR, M_FLAME, M_PIT, M_DASH, M_POD, M_CABIN, MESHES };
 static const int LODS = 3;
 
 struct Grid { // of voxels, 0 is air
@@ -73,7 +73,7 @@ struct Models {
             if (l < lods) { if (l) h = h.half(); h.mesh(v, ox, oy, oz); at[id][l].count = (u32)v.size() - at[id][l].first; }
             else at[id][l] = at[id][l - 1];
         }
-        reach[id] = sqrtf(g.nx * g.nx + g.ny * g.ny + g.nz * g.nz * 1.0f) * g.s * .6f;
+        const float X = tmax(fabsf(ox), fabsf(g.nx * g.s - ox)), Y = tmax(fabsf(oy), fabsf(g.ny * g.s - oy)), Z = tmax(fabsf(oz), fabsf(g.nz * g.s - oz)); reach[id] = tmax(sqrtf(X * X + Y * Y + Z * Z), sqrtf(g.nx * g.nx + g.ny * g.ny + g.nz * g.nz * 1.0f) * g.s * .6f); // its place can be far outside of it, like that of a cockpit
     }
     void mid(int id, const Grid& g, int lods = 2) { put(id, g, g.nx * g.s / 2, 0, g.nz * g.s / 2, lods); }
 
@@ -128,6 +128,67 @@ struct Models {
         return g;
     }
     static void words(Grid& g, const char* s, int x, int y, int z, u32 q) { for (; *s; s++) { const Glyph* l = glyphOf(*s); if (l) for (int r = 0; r < 9; r++) for (int u = 0; u < l->w; u++) if (l->r[r] >> (7 - u) & 1) g.set(x + u, y + 8 - r, z, q); x += (l ? l->w : 3) + 2; } }
+
+    static void onto(Grid& g, const Grid& a, int dx, int dy = 0) { for (int y = 0; y < a.ny; y++) for (int z = 0; z < a.nz; z++) for (int x = 0; x < a.nx; x++) if (const u32 q = a.at(x, y, z)) g.set(x + dx, y + dy, z, q); }
+    void fast() { // what one saves up for
+        const u32 p = hx(0xffffff, X_TINT), p2 = hx(0xd2d2d2, X_TINT), dark = hx(0x1a1c1f), iron = hx(0x3a3e42), grey = hx(0x8a8e90), gl = hx(0x22323a, X_GLASS), red = hx(0xd02018, X_TAIL), lamp = hx(0xfff4dc, X_HEAD);
+        { // the super car: a wedge with a wing
+            Grid g(18, 12, 38, .125f); onto(g, car(38, 16, 9, 11, 31, 5, 6, 9, 13), 0);
+            for (int z = 0; z < 38; z++) for (int x = 8; x < 10; x++) for (int y = 11; y >= 0; y--) if (const u32 q = g.at(x, y, z)) { if ((q >> 24) == X_TINT && y > 3) g.set(x, y, z, dark); break; } // a stripe down the middle
+            g.two(4, 7, 4, 5, 5, 8, dark); g.two(1, 2, 3, 6, 21, 26, dark); g.box(1, 17, 2, 3, 0, 1, dark); g.two(1, 5, 4, 5, 0, 1, lamp); g.box(5, 13, 3, 4, 0, 1, dark); g.box(2, 16, 4, 5, 37, 38, red); g.box(3, 15, 5, 6, 37, 38, dark); g.two(6, 8, 2, 3, 37, 38, grey);
+            for (int z = 27; z < 31; z += 2) g.box(5, 13, 6, 9, z, z + 1, dark); g.two(3, 4, 6, 9, 34, 35, dark); g.box(1, 17, 9, 10, 33, 37, dark); g.two(1, 2, 8, 11, 33, 38, p); mid(M_SUPER, g, 3);
+        }
+        { // the flying car: a fan over every wheel, two fins
+            Grid g(28, 13, 40, .125f); onto(g, car(40, 14, 11, 12, 31, 6, 7, 7, 8), 6);
+            for (float cz : { 8.f, 32.f }) for (int z = 0; z < 40; z++) for (int x = 0; x < 11; x++) { const float a = x + .5f - 5.5f, b = z + .5f - cz, r = sqrtf(a * a + b * b); if (r < 5.4f && r >= 4.2f) g.two(x, x + 1, 6, 9, z, z + 1, p); else if (r < 4.2f) { const bool blade = r < 1.3f || fabsf(a) < .6f || fabsf(b) < .6f; g.two(x, x + 1, 7, 8, z, z + 1, blade ? grey : dark); } }
+            g.two(0, 1, 7, 8, 7, 9, hx(0xff2010, X_BLINK)); g.two(6, 7, 6, 8, 14, 27, p2); g.two(8, 9, 7, 12, 34, 40, p); g.two(8, 9, 10, 12, 33, 35, 0); g.two(8, 9, 11, 12, 38, 40, red); g.box(8, 20, 5, 6, 39, 40, red); g.two(8, 11, 4, 5, 0, 1, lamp); mid(M_FLYCAR, g, 3);
+        }
+        { // the hoverbike, and whoever sits on it. It stays 45 cm above the ground
+            Grid g(16, 26, 44, .0625f); const u32 glow = hx(0xffffff, X_GLOW);
+            for (float cz : { 8.f, 36.f }) for (int z = 0; z < 44; z++) for (int x = 0; x < 16; x++) { const float a = x + .5f - 8, b = z + .5f - cz, r = sqrtf(a * a + b * b); if (r < 7.4f && r >= 5.9f) g.box(x, x + 1, 8, 11, z, z + 1, p), g.set(x, 7, z, glow); else if (r < 5.9f) { if (r < 1.6f || fabsf(a) < .7f || fabsf(b) < .7f) g.set(x, 9, z, grey); } }
+            g.box(6, 10, 10, 14, 6, 38, p2); g.box(5, 11, 9, 13, 16, 28, iron); g.box(5, 11, 13, 17, 14, 22, p); g.box(6, 10, 14, 16, 22, 34, dark); g.box(6, 10, 14, 17, 34, 39, p); g.box(6, 10, 15, 16, 39, 40, red); g.box(5, 11, 14, 18, 6, 10, p); g.box(6, 10, 15, 17, 5, 6, lamp); g.box(7, 9, 14, 20, 11, 13, iron); g.box(5, 11, 18, 21, 9, 10, gl);
+            g.box(2, 14, 20, 21, 12, 13, iron); g.two(2, 5, 20, 21, 12, 13, dark); g.two(3, 6, 9, 10, 24, 26, iron); put(M_BIKE, g, .5f, 0, 1.375f, 3);
+            Grid m(16, 40, 44, .0625f); const u32 suit = hx(0x24272c), suit2 = hx(0x33383f), glove = hx(0x15171a), boot = hx(0x101214); m.box(5, 11, 16, 20, 24, 30, suit); // sits down, leans forward
+            for (int y = 19; y < 31; y++) { const int z = 24 - (y - 19) / 2; m.box(5, 11, y, y + 1, z, z + 5, y > 23 && y < 26 ? p : suit2); } m.box(4, 12, 27, 30, 18, 23, suit2); m.box(6, 10, 30, 32, 17, 21, suit); m.box(5, 11, 31, 36, 15, 21, p); m.box(6, 10, 36, 37, 16, 20, p); m.box(6, 10, 32, 35, 14, 16, gl); // back, neck, helmet
+            for (int k = 0; k < 9; k++) { const int z = 19 - (k * 3 + 1) / 4; m.two(3, 5, 28 - k, 30 - k, z, z + 3, suit2); } m.two(3, 5, 19, 22, 11, 14, glove); m.two(3, 5, 21, 22, 11, 12, suit2); // arms down to the grips, fists closed around them
+            m.two(3, 5, 15, 19, 16, 29, suit); for (int k = 0; k < 5; k++) { const int z = 17 + k * 3 / 2; m.two(3, 5, 14 - k, 16 - k, z, z + 4, suit); } m.two(3, 5, 10, 12, 21, 28, boot); put(M_RIDER, m, .5f, 0, 1.375f, 2);
+        }
+        { // the jet. Nose at z = 0, 15 m long, on three wheels that go away in the air
+            Grid g(88, 34, 124, .125f); const u32 line = hx(0xb4b4b4, X_TINT), edge = hx(0x5a6066);
+            for (int z = 0; z < 112; z++) { const float w = z < 44 ? 1 + z * .125f : z > 96 ? 6.5f - (z - 96) * .09f : 6.5f, h = tmin(4.6f, .8f + z * .10f); for (int y = 11; y < 24; y++) for (int x = 34; x < 54; x++) { const float a = (x + .5f - 44) / w, b = (y + .5f - 17) / h; if (a * a + b * b < 1) g.set(x, y, z, z < 5 ? edge : z % 15 == 0 ? line : b < -.45f ? p2 : p); } }
+            g.two(32, 38, 13, 20, 40, 106, p2); g.two(32, 37, 13, 20, 39, 41, dark); g.two(31, 32, 14, 19, 42, 100, p); g.two(32, 38, 20, 21, 46, 100, p); // intakes
+            for (int z = 46; z < 110; z++) for (int d = 10; d < 43; d++) { const float lead = 47 + (d - 10) * 1.42f, back = 107 - (d - 10) * .16f; if (z < lead || z >= back) continue; const u32 q = z < lead + 2 ? edge : z > back - 4 && d > 14 ? line : d % 11 == 0 ? line : p; g.two(44 - d - 1, 44 - d, 16, d < 20 ? 18 : 17, z, z + 1, q); }
+            g.two(1, 2, 16, 18, 94, 102, edge); g.two(1, 2, 16, 17, 92, 94, hx(0xff2010, X_BLINK));
+            for (int k = 0; k < 13; k++) { const int d = 10 + k / 3, a = 90 + k, b = 112 - k / 4; g.two(44 - d - 1, 44 - d, 20 + k, 21 + k, a, b, k > 10 ? edge : p); } // two tails, leaning outward
+            for (int s = 0; s < 2; s++) { const float cx = s ? 49.f : 39.f; for (int z = 100; z < 118; z++) for (int y = 12; y < 23; y++) for (int x = 33; x < 55; x++) { const float a = x + .5f - cx, b = y + .5f - 17.5f, r = sqrtf(a * a + b * b); if (r < 4.6f && r >= 3.2f) g.set(x, y, z, z > 110 ? iron : grey); else if (r < 3.2f) g.set(x, y, z, z < 113 ? hx(0x2a1c14) : 0); } }
+            for (int z = 20; z < 46; z++) for (int y = 19; y < 27; y++) for (int x = 38; x < 50; x++) { const float a = (x + .5f - 44) / 3.4f, b = (y + .5f - 20) / 4.4f, c = (z + .5f - 32) / 13; if (a * a + b * b + c * c < 1) g.set(x, y, z, z == 27 || z == 39 ? edge : gl); } // the canopy
+            put(M_JET, g, 5.5f, 0, 7.75f, 3);
+            Grid w(88, 34, 124, .125f); auto wheel = [&](int x0, int x1, float cz, float R) { for (int z = 0; z < 124; z++) for (int y = 0; y < 8; y++) { const float a = z + .5f - cz, b = y + .5f - R, r = sqrtf(a * a + b * b); if (r < R) w.box(x0, x1, y, y + 1, z, z + 1, r < R * .45f ? grey : dark); } };
+            wheel(42, 43, 26, 2.5f); wheel(45, 46, 26, 2.5f); w.box(43, 45, 2, 14, 25, 27, grey); wheel(34, 36, 68, 3.5f); wheel(52, 54, 68, 3.5f); w.two(36, 37, 3, 14, 67, 69, grey); w.two(34, 37, 3, 4, 67, 69, grey); put(M_GEAR, w, 5.5f, 0, 7.75f, 2);
+            Grid f(8, 8, 40, .125f); for (int z = 0; z < 40; z++) { const float R = 3.4f * powf(1 - z / 40.f, .6f) * (z % 9 < 6 ? 1.f : .72f); for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) if ((x - 3.5f) * (x - 3.5f) + (y - 3.5f) * (y - 3.5f) < R * R) f.set(x, y, z, hx(0xffffff, X_GLOW)); } put(M_FLAME, f, .5f, .5f, 0, 1);
+        }
+    }
+    void seats() { // what one sees around oneself from the inside
+        const u32 dark = hx(0x1c1f23), dark2 = hx(0x2a2e33), iron = hx(0x4a4f55), warm = hx(0xffb040, X_WARM);
+        { // the cockpit of the jet. The eye is at 13, 16, 30
+            Grid g(26, 26, 40, .0625f); g.box(2, 24, 2, 10, 6, 12, dark); g.box(4, 22, 10, 11, 5, 11, dark2); g.box(9, 17, 11, 12, 6, 10, dark2); for (int x : { 4, 11, 18 }) g.box(x, x + 4, 4, 8, 12, 13, dark2), g.box(x + 1, x + 3, 5, 7, 12, 13, warm); g.two(1, 4, 0, 7, 12, 40, dark); g.two(1, 3, 7, 8, 14, 22, iron); g.box(12, 14, 0, 6, 19, 21, dark2); g.box(12, 14, 5, 8, 18, 20, dark);
+            for (int z = 4; z < 40; z++) g.two(0, 1, 8, 9, z, z + 1, iron); for (int k = 0; k <= 60; k++) { const float a = k * PI / 60; const int x = (int)(13 + cosf(a) * 12.4f), y = (int)(9 + sinf(a) * 15.4f); g.box(x, x + 1, y, y + 1, 3, 5, iron); g.box(x, x + 1, y, y + 1, 34, 36, iron); }
+            put(M_PIT, g, .8125f, 1.f - 2.75f, 1.875f + 3.4f, 1); }
+        { // behind a wheel. The eye is at 8, 12, 17
+            Grid g(28, 22, 24, .0625f); g.box(0, 28, 3, 8, 2, 8, dark); g.box(1, 27, 8, 9, 2, 6, dark2); g.box(5, 12, 9, 10, 4, 7, dark); g.box(6, 11, 6, 8, 8, 9, warm); g.box(15, 21, 4, 7, 8, 9, dark2); g.box(16, 20, 5, 6, 8, 9, warm); g.two(0, 2, 0, 8, 6, 24, dark2);
+            for (int k = 0; k < 14; k++) g.two(0, 1, 8 + k, 9 + k, 1 + k * 2 / 3, 3 + k * 2 / 3, iron); g.box(0, 28, 20, 21, 10, 24, dark2); g.box(12, 18, 17, 19, 9, 10, dark); for (int y = 0; y < 16; y++) for (int x = 2; x < 15; x++) { const float a = x + .5f - 8.5f, b = y + .5f - 6.5f, r = sqrtf(a * a + b * b); if ((r < 4.7f && r > 3.6f) || r < 1.3f || (r < 4 && fabsf(b) < .6f)) g.set(x, y, 11, dark2); }
+            put(M_DASH, g, .875f, -.4f, 1.265f, 1); }
+        { // the bubble of an air taxi: ribs, and nothing else between one and the street. The eye is at 20, 20, 36
+            Grid g(40, 40, 64, .0625f); for (int z : { 6, 22, 44, 60 }) for (int k = 0; k < 160; k++) { const float a = k * PI / 80, q = z == 6 ? .72f : 1; const int x = (int)(20 + cosf(a) * 18.6f * q), y = (int)(19 + sinf(a) * 18.4f * q); g.box(x, x + 1, y, y + 1, z, z + 2, iron); }
+            for (int z = 0; z < 64; z++) { const float q = z < 7 ? .62f + z * .016f : z < 22 ? .72f + (z - 7) * .0187f : 1; for (int s = 0; s < 2; s++) { const int x = (int)(20 + (s ? 1 : -1) * 18.6f * q * .80f), y = (int)(19 - 18.4f * q * .60f); g.box(x, x + 1, y, y + 1, z, z + 1, iron); } g.box(19, 21, 37 - (int)((1 - q) * 18), 38 - (int)((1 - q) * 18), z, z + 1, iron); } for (int z = 12; z < 60; z += 4) g.box(8, 32, 3, 4, z, z + 1, iron); for (int x = 8; x < 33; x += 6) g.box(x, x + 1, 3, 4, 12, 60, iron); // the floor is a grating
+            g.box(15, 25, 4, 11, 10, 13, dark); g.box(16, 24, 7, 10, 13, 14, warm); g.two(8, 17, 8, 11, 34, 44, hx(0x7a4a2a)); g.two(8, 17, 11, 22, 43, 45, hx(0x7a4a2a)); g.two(12, 13, 4, 8, 38, 40, dark); put(M_POD, g, 1.25f, -.25f, 2.85f, 1); }
+        { // inside a plane, a liner, the train: two and two, by the window. The eye is at 7, 11, 46
+            Grid g(36, 24, 96, .125f); const u32 wall = hx(0xd8d4ca), low = hx(0xa8a49a), cloth[2] = { hx(0x2c4a6a), hx(0x35557a) }, rug = hx(0x3a3f4a);
+            for (int z = 0; z < 96; z++) for (int y = 0; y < 23; y++) for (int x = 0; x < 36; x++) { const float a = x + .5f - 18, b = y + .5f - 6, r = sqrtf(a * a + b * b); if (r >= 16.8f) continue; const bool win = z % 10 >= 2 && z % 10 < 8 && y >= 8 && y < 13; if (y == 0) g.set(x, y, z, rug); else if (r > 15.6f) { if (!win) g.set(x, y, z, y < 7 ? low : wall); } else if (z == 0 || z == 95) g.set(x, y, z, abs(x - 18) < 4 && y < 16 ? hx(0x8a8478) : wall); else if (y == 20) g.set(x, y, z, wall); }
+            g.box(17, 19, 19, 20, 2, 94, hx(0xfff0d0, X_WARM)); g.two(5, 11, 15, 19, 2, 94, wall); g.two(10, 11, 16, 17, 2, 94, low);
+            for (int r = 0; r < 9; r++) for (int k = 0; k < 2; k++) { const int x = 4 + k * 5, z = r * 10 + 4; g.two(x, x + 4, 3, 5, z, z + 5, cloth[k]); g.two(x, x + 4, 5, 12, z + 5, z + 6, cloth[k]); g.two(x + 1, x + 3, 11, 13, z + 5, z + 6, hx(0xe4e0d6)); g.two(x + 1, x + 2, 1, 3, z + 2, z + 4, dark2); if (k) g.two(x - 1, x, 5, 7, z + 1, z + 5, dark2); }
+            put(M_CABIN, g, 2.25f, .75f - 4.5f, 46 * .125f + 4, 1); }
+    }
 
     void build() {
         const u32 iron = hx(0x3a3e42), grey = hx(0x8a8e90), white = hx(0xe4e2da);
@@ -228,6 +289,7 @@ struct Models {
             static const int L[4] = { 7, 9, 8, 6 }; for (int k = 0; k < 4; k++) { const int x = 7 + k * 2 + (k > 2 ? 0 : 0); g.box(x, x + 2, 34, 34 + L[k], 0, 2, k & 1 ? s : s3); g.box(x, x + 2, 34, 35, 2, 3, s2); if (k < 3) g.box(x + 1, x + 2, 35 + L[k] - 2, 34 + L[k], 0, 2, 0); }
             g.box(5, 7, 27, 31, 0, 3, s2); g.box(3, 6, 30, 33, 0, 2, s3); g.box(2, 4, 32, 36, 0, 2, s3); for (int y = 0; y < 23; y++) { const int z = (23 - y) / 6; g.box(7, 15, y, y + 1, z, z + 5, y > 20 ? hx(0x223a48) : c); }
             Grid m(20, 48, 9, .0125f); for (int y = 0; y < 48; y++) for (int z = 0; z < 9; z++) for (int x = 0; x < 20; x++) m.set(19 - x, y, z, g.at(x, y, z)); put(M_PALM, g, .1375f, .375f, 0, 1); put(M_PALM_L, m, .1125f, .375f, 0, 1); }
+        fast(); seats();
         { Grid g(4, 4, 4, .5f); g.box(0, 4, 0, 4, 0, 4, hx(0xff2010, X_BLINK)); mid(M_BEACON, g, 1); }
         { Grid g(16, 24, 16, .25f); for (int y = 0; y < 24; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) { float r = sqrtf((x - 7.5f) * (x - 7.5f) + (z - 7.5f) * (z - 7.5f)); if (r < 7.9f && r >= 6.8f && (y < 1 || (y % 6 == 0 && (x + z) % 3))) g.set(x, y, z, hx(0xffffff, X_GLOW)); } mid(M_PINPOST, g, 1); }
     }

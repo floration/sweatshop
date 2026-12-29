@@ -17,8 +17,7 @@ struct Scene {
     int page = PG_TITLE, back = PG_TITLE, sel = 0;
     vec3 eye = { 0, 0, 0 }; float ey = 0, ep = 0, er = 0, follow = 0; vec3 swayWas = { 0, 0, 0 }; float swayV = 0, titleA = 0, titleR = 1100; Page lastPage = PG_TITLE; vec3 lastEye = { 0, 0, 0 };
     std::vector<Prop> beacon; struct Orbit { vec3 c; float r, w, a; }; std::vector<Orbit> heli, flock; float planeX = 0, blimpR = 1;
-    struct Line { vec3 a, b; float v; }; std::vector<Line> drones, taxis; // back and forth, or one after the other
-    struct Pose { vec3 p; float yaw, pitch; }; std::vector<Pose> fly[4]; float jetLag = 0, jetNear = 0; // what jets (0 lands, 1 takes off) and liners (2, 3: one for each runway of the skyport) do, two times a second
+    std::vector<Line> drones; float jetNear = 0; // small ones, back and forth. The rest of what flies is in sky.h
     float lensDeg = 0, lensHaze = 1, rushV = 0, tilt = 0, off_ = 0; vec3 offN = { 0, 0, 0 }, asideV = { 0, 0, 0 }; // see lens(); swinging; and off_: arms stretched, away from the wall
     bool cut = true; float adapt = 1; std::vector<std::pair<float, float>> pins;
     Scene(Game& g) : G(g), C(g.C) {}
@@ -34,33 +33,12 @@ struct Scene {
         titleA = 0; float far_ = -1; const vec3 mid = V(HWY_X, 700, (C.strad0 + 2.5f) * CELL); // somewhere with a view of the big one
         for (int k = 0; k < 24; k++) for (float R = 900; R < 1700; R += 200) { const float a = k * PI / 12; const vec3 e = mid + V(sinf(a) * R, -420, cosf(a) * R); if (e.z < 0 || e.z > CITY_Z || e.x < 0 || e.x > CITY_X) continue; float t = 0; const vec3 d = norm(mid - e); while (t < R - 250 && !C.solidAt(e + d * t) && !C.solidAt(e + V(0, -30, 0))) t += 6; const vec3 si = cross(d, UP); const float q = t - fabsf(R - 1300) * .3f + 60 * cosf(a - .5f) + (clear(e, e + d * (R - 330), 60, 12) ? 700 : 0) + (clear(e + si * 60, e + si * 160 + d * 200, 30, 12) ? 150 : 0) + (clear(e - si * 60, e - si * 160 + d * 200, 30, 12) ? 150 : 0); if (q > far_) far_ = q, titleA = a, titleR = R; }
     }
-    bool clear(vec3 a, vec3 b, float R, float step) const { // room for something R wide all the way?
-        const vec3 d = b - a; const float L = len(d); const vec3 f = d * (1 / tmax(L, .01f)), s = fabsf(f.y) > .9f ? V(1, 0, 0) : norm(cross(f, UP));
-        for (float q = 0; q <= L; q += step) for (int k = -1; k <= 1; k++) if (C.solidAt(a + f * q + s * (k * R)) || C.solidAt(a + f * q + s * (k * R) + V(0, R * .4f, 0))) return false;
-        return true;
-    }
-    static void trip(std::vector<Pose>& o, const std::vector<vec3>& p, const std::vector<float>& v) { // through the points p, with speed v[i] at p[i]. A place for every half second
-        o.clear(); Path w; w.set(p, false); float s = 0; size_t k = 0;
-        for (int n = 0; n < 1600 && s < w.L; n++) { while (k + 2 < p.size() && s > w.at[k + 1]) k++; const float u = clampf((s - w.at[k]) / tmax(.1f, w.at[k + 1] - w.at[k]), 0, 1); Pose q; w.place(s, 0, q.p, q.yaw, q.pitch); o.push_back(q); s += tmax(2.0f, sqrtf(lerpf(v[k] * v[k], v[k + 1] * v[k + 1], u))) * .5f; }
-    }
-    static Pose at(const std::vector<Pose>& f, float t) { const float q = t * 2; const size_t i = tmin(f.size() - 2, (size_t)tmax(0.f, q)); const float u = clampf(q - i, 0, 1); Pose a = f[i], b = f[i + 1]; a.p = mix(a.p, b.p, u); a.yaw += wrapAngle(b.yaw - a.yaw) * u; a.pitch = lerpf(a.pitch, b.pitch, u); return a; }
+    bool clear(vec3 a, vec3 b, float R, float step) const { return G.sky.clear(a, b, R, step); }
     void routes(u32& r) { // where everything that flies can go without hitting anything
-        flock.clear(); drones.clear(); taxis.clear();
+        flock.clear(); drones.clear();
         for (int n = 0; n < 1500 && flock.size() < 150; n++) { Orbit o = { V(CITY_X * rnd01(r), 14 + 90 * rnd01(r), CITY_Z * rnd01(r)), 18 + 26 * rnd01(r), 0, 6 * rnd01(r) }; o.w = (rnd01(r) < .5f ? -1 : 1) * 9 / o.r; bool ok = true; for (int k = 0; k < 20 && ok; k++) ok = !C.solidAt(o.c + V(cosf(k * .314f) * o.r, 0, sinf(k * .314f) * o.r)); if (ok) flock.push_back(o); }
         for (int n = 0; n < 6000 && drones.size() < 900; n++) { const bool az = rnd01(r) < .5f; const float c = floorf(rnd01(r) * (az ? GX : GZ)) * CELL + (rnd01(r) < .5f ? -3 : 3), s = floorf(rnd01(r) * ((az ? GZ : GX) - 4)) * CELL + 20, L = 120 + 230 * rnd01(r), y = 9.5f + 26 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, s) : V(s, y, c), az ? V(c, y, s + L) : V(s + L, y, c), 7 + 6 * rnd01(r) }; if (clear(l.a, l.b, 1, 3)) drones.push_back(l); }
-        for (int n = 0; n < 900 && taxis.size() < 18; n++) { const bool az = rnd01(r) < .6f; const float c = (3 + floorf(rnd01(r) * ((az ? GX : GZ) - 6))) * CELL, y = 105 + 620 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, -400) : V(-400, y, c), az ? V(c, y, CITY_Z + 400) : V(CITY_X + 200, y, c), 34 + 12 * rnd01(r) }; bool ok = clear(l.a, l.b, 26, 9); for (const Line& o : taxis) ok &= fabsf(o.a.y - y) > 14; if (ok) { if (rnd01(r) < .5f) std::swap(l.a, l.b); taxis.push_back(l); } }
-        blimpR = 1; for (float k : { 1.f, .9f, 1.1f, .8f, 1.2f, 1.35f }) { bool ok = true; for (int q = 0; q < 180 && ok; q++) ok = !C.solidAt(V(HWY_X + cosf(q * .0349f) * 1010 * k, 980, J0 * CELL + 1900 + sinf(q * .0349f) * 1500 * k)); if (ok) { blimpR = k; break; } }
-        const float X = AIR_X, r0 = X + 760, r1 = X + 1180, g = .25f, tx = X + 555, h0 = AIR_Z0 + 235, h1 = AIR_Z0 + 535, c1 = AIR_Z0 + 900; // a landing on the far runway, and a start from the near one
-        trip(fly[0], { V(r1, 520, AIR_Z1 + 9000), V(r1, g + 12, AIR_Z1 - 50), V(r1, g, AIR_Z1 - 450), V(r1, g, c1 + 300), V(r1, g, c1), V(tx, g, c1), V(tx, g, h1), V(X + 440, g, h1) }, { 110, 78, 70, 16, 10, 11, 9, 5 });
-        trip(fly[1], { V(X + 440, g, h0), V(tx, g, h0), V(tx, g, AIR_Z1 - 30), V(r0, g, AIR_Z1 - 30), V(r0, g, AIR_Z1 - 160), V(r0, g, AIR_Z0 + 1500), V(r0, 60, AIR_Z0 + 1050), V(r0, 1500, AIR_Z0 - 8000) }, { 4, 8, 13, 9, 6, 84, 92, 150 });
-        float far_ = -1; for (float lag = 0; lag < 150; lag += 5) { float near_ = 1e9f; for (float u = 0; u < 150; u += 1) for (float a = u; a * 2 < fly[0].size() - 1; a += 150) for (float b = u + lag; b * 2 < fly[1].size() - 1; b += 150) near_ = tmin(near_, len(at(fly[0], a).p - at(fly[1], b).p)); if (near_ > far_) far_ = near_, jetLag = lag; } LOG("airport: jets stay %.0f m apart", far_);
-        for (int k = 0; k < 2; k++) { // in from one side, down, and out again on whichever side is free
-            fly[2 + k].clear(); if (k >= (int)C.sky2.size()) continue; const City::Strip& q = C.sky2[k]; const vec3 pad = V(q.x - 18, C.skyY, floorf((q.z0 + q.z1) / 2) - 40), up_ = pad + V(0, 46, 0); std::vector<vec3> way;
-            for (int n = 0; n < 48 && way.size() < 2; n++) { const float a = (n & 1 ? PI : 0) + ((n >> 1) & 1 ? -1 : 1) * (n >> 2) * .11f; const vec3 e = up_ + V(sinf(a) * 4200, 420, cosf(a) * 4200); if (clear(up_, e, 30, 11)) way.push_back(e); }
-            if (way.empty()) { LOG("skyport: no way in to runway %d", k); continue; } const vec3 in_ = way[0], out_ = way.back(); const float y0 = yawOf(flat(up_ - in_)), y1 = yawOf(flat(out_ - up_)); std::vector<Pose>& f = fly[2 + k];
-            auto put = [&](vec3 p, float yaw, float pitch) { Pose o = { p, yaw, pitch }; f.push_back(o); };
-            for (int n = 0; n < 100; n++) { const float u = 1 - n / 100.f; put(up_ + (in_ - up_) * (u * u), y0, .10f * (1 - u)); } for (int n = 0; n < 24; n++) put(mix(up_, pad, smooth(0, 1, n / 24.f)), y0, 0); for (int n = 0; n < 70; n++) put(pad, y0, 0); for (int n = 0; n < 24; n++) put(mix(pad, up_, smooth(0, 1, n / 24.f)), y0 + wrapAngle(y1 - y0) * smooth(.3f, 1, n / 24.f), 0); for (int n = 0; n <= 100; n++) { const float u = n / 100.f; put(up_ + (out_ - up_) * (u * u), y1, -.08f * (1 - u)); }
-        }
+        G.sky.plan(r); G.sweep();
     }
     void apply() { G.swayK = SWAY_K[set.sway]; if (set.clock) { G.tod = CLOCK_AT[set.clock]; G.dayLen = 1e9f; } else G.dayLen = 1500; }
 
@@ -70,8 +48,8 @@ struct Scene {
     void lens(float dt) {
         const float k = LENS_K[set.lens]; float over = 0, away = 1e9f;
         for (const Bld& b : C.bld) { if (b.size < 1 || b.size > 3) continue; const float dx = tmax(0.f, fabsf(eye.x - b.cx) - b.hx), dz = tmax(0.f, fabsf(eye.z - b.cz) - b.hz), d = sqrtf(dx * dx + dz * dz); if (b.size == 3) away = tmin(away, d); const vec3 to = norm(V(b.cx - eye.x, 0, b.cz - eye.z)); over = tmax(over, smooth(.75f, 1.45f, atan2f(b.H - eye.y, d + 25)) * smooth(-.3f, .5f, dot(to, dirFrom(ey, 0)) + ep)); }
-        const float wide = over * smooth(-.05f, .75f, ep) * 13, narrow = G.mode == FLY ? smooth(700, 3200, away) * 9 : 0, want = page == PG_TITLE || back == PG_TITLE ? 0 : k * (wide - narrow);
-        const float rush = G.mode == FOOT && !G.ground && G.webbed && page != PG_TITLE ? smooth(16, 58, len(G.vel)) * 13 : 0; rushV = cut ? rush : damp(rushV, rush, 3, dt);
+        const float wide = over * smooth(-.05f, .75f, ep) * 13, narrow = G.mode >= FLY ? smooth(700, 3200, away) * 9 : 0, want = page == PG_TITLE || back == PG_TITLE ? 0 : k * (wide - narrow);
+        const float rush = G.mode == FOOT && !G.ground && G.webbed && page != PG_TITLE ? smooth(16, 58, len(G.vel)) * 13 : page != PG_TITLE && G.mode != FOOT && G.mode != RIDE ? smooth(45, 480, len(G.veh[G.cur].vel)) * 26 : 0; rushV = cut ? rush : damp(rushV, rush, 3, dt);
         lensDeg = cut ? want : damp(lensDeg, want, 1.5f, dt); lensHaze = 1 + .22f * k;
     }
     void camera(float dt, float t) { place(dt, t); lens(dt); }
@@ -86,12 +64,26 @@ struct Scene {
         if (page == PG_TITLE || (back == PG_TITLE && page != PG_PLAY)) { const float a = titleA + .05f * sinf(t * .05f); const vec3 m = V(HWY_X, 0, (C.strad0 + 2.5f) * CELL); eye = m + V(sinf(a) * titleR, 280, cosf(a) * titleR); const vec3 d = V(HWY_X, 280 + titleR * .42f, m.z) - eye; ey = yawOf(d) - .12f; ep = atan2f(d.y, len(flat(d))); return; }
         if (G.mode == FOOT) { const vec3 lean = aside(); asideV = cut ? lean : asideV + (lean - asideV) * (1 - expf(-12 * dt)); eye = G.pos + V(0, 1.65f, 0); if (G.cling || !C.solidAt(eye + asideV)) eye += asideV; { float free_ = 0; if (G.cling) { offN = G.clingN; while (free_ < .5f && !C.solidAt(eye + offN * (free_ + .3f))) free_ += .05f; } off_ = cut ? free_ : damp(off_, free_, 9, dt); if (!G.cling && off_ > 0 && C.solidAt(eye + offN * (off_ + .15f))) off_ = 0; eye += offN * off_; } ey = G.yaw; ep = G.pitch; const float lean_ = G.web ? clampf(dot(norm(G.webEnd() - eye), cross(dirFrom(ey, 0), UP)) * .22f, -.16f, .16f) : 0; tilt = cut ? lean_ : damp(tilt, lean_, 4, dt); er = tilt; if (G.trip.state == 3) eye.y += .004f * sinf(t * 31) * sinf(t * 3); }
         else {
-            const Veh& v = G.veh[G.cur]; const bool h = v.heli(), big = v.mesh == M_BUS || v.mesh == M_TRUCK;
+            const Veh& v = G.veh[G.cur]; if (v.guest || v.jet()) { seat(v, t); sway(dt); return; } const bool h = v.heli() || G.mode == FLY, big = v.mesh == M_BUS || v.mesh == M_TRUCK;
             follow = h ? v.yaw : wrapAngle(v.yaw - wrapAngle(v.yaw - follow) * expf(-7 * dt)); if (fabsf(wrapAngle(v.yaw - follow)) > 1.2f) follow = v.yaw;
-            if (G.first) { eye = v.pos + rotY(V(h ? 0 : -.35f, h ? 1.7f : big ? 2.3f : 1.15f, h ? -1.6f : big ? -4 : -.2f), v.yaw); ey = v.yaw + G.camYaw; ep = v.pitch * .7f + G.camPitch; er = v.roll * .5f; }
+            if (G.first && !v.heli() && !big) { eye = v.pos + turned(v.mesh == M_BIKE ? V(0, 1.78f, .12f) : V(-.35f, 1.15f, -.2f), v.yaw, v.pitch, v.roll); ey = v.yaw + G.camYaw; ep = v.pitch * cosf(G.camYaw) + G.camPitch - (v.mesh == M_BIKE ? .14f : .02f); er = v.roll * cosf(G.camYaw); }
+            else if (G.first) { eye = v.pos + rotY(V(h ? 0 : -.35f, h ? 1.7f : 2.3f, h ? -1.6f : -4), v.yaw); ey = v.yaw + G.camYaw; ep = v.pitch * .7f + G.camPitch; er = v.roll * .5f; }
             else { ey = follow + G.camYaw; ep = -.13f + (h ? .03f : 0) + G.camPitch; const vec3 a = v.pos + V(0, h ? 5.2f : big ? 3.2f : 1.7f, 0), d = -dirFrom(ey, ep); const float D = h ? 14.f : big ? 14.f : 6.6f; float q = .6f; while (q < D && !C.solidAt(a + d * (q + .5f))) q += .3f; eye = a + d * tmin(q, D); if (eye.y < .4f) eye.y = .4f; }
         }
-        // one feels it when the floor goes away sideways
+        sway(dt);
+    }
+    // In the jet the eye goes ahead of the nose: one looks at where it will be. A passenger looks around freely
+    static float girth(const RideId& r) { return r.kind == R_TRAIN ? -3.25f : r.kind == R_BLIMP ? -2.75f : r.kind == R_LINER ? -.5f : 0; } // where the cabin sits in what one rides in, up from where it does in a plane
+    static bool pod(const RideId& r) { return r.kind == R_TAXI || (r.kind == R_OWN && !r.i); }
+    void seat(const Veh& v, float t) {
+        if (G.first) {
+            const bool j = v.jet(); vec3 q = j ? V(0, 2.75f, -3.4f) : v.mesh == M_FLYCAR ? V(.35f, 1.15f, -.2f) : pod(G.rid) ? V(0, 1.5f, -.6f) : V(-1.5f, 5.125f + girth(G.rid), -4); const vec3 c = V(0, j ? 2.1f : 0.f, 0); eye = v.pos + c + turned(q - c, v.yaw, v.pitch, v.roll);
+            const float a = j ? wrapAngle(v.aimY - v.yaw) * .5f : G.camYaw; ey = v.yaw + a; ep = clampf((v.pitch + (j ? (v.aimP - v.pitch) * .5f : 0)) * cosf(a) + (j ? 0 : G.camPitch), -1.5f, 1.5f); er = v.roll * cosf(a); if (v.burn) eye.y += .006f * sinf(t * 97); return;
+        }
+        ey = v.jet() ? v.aimY : v.yaw + G.camYaw; ep = v.jet() ? clampf(v.aimP * .9f - .10f, -1.45f, 1.4f) : clampf(G.camPitch - .12f, -1.45f, 1.4f); er = v.jet() ? v.roll * .12f : 0; static const float D_[] = { 11, 46, 42, 24, 62, 11 }; const float D = v.jet() ? 19.f : G.rid.kind == R_OWN && G.rid.i ? 46.f : D_[tmax(0, G.rid.kind)];
+        const vec3 a = v.pos + V(0, v.jet() ? 3.6f : D * .12f, 0), d = -dirFrom(ey, ep); float q = .6f; while (q < D && !C.solidAt(a + d * (q + .5f))) q += .4f; eye = a + d * tmin(q, D); if (eye.y < .4f) eye.y = .4f; if (v.burn) eye += V(sinf(t * 71), sinf(t * 83), 0) * .03f;
+    }
+    void sway(float dt) { // one feels it when the floor goes away sideways
         const int b = G.mode == FOOT ? (G.inLift >= 0 ? C.lift[G.inLift].bld : G.ground ? G.who : 0) : G.veh[G.cur].down ? G.veh[G.cur].who : 0;
         const vec3 o = C.off(b, eye.y), sv = (o - swayWas) * (1 / tmax(dt, .001f)); swayWas = o; if (len(sv) < 30) { swayV = damp(swayV, len(sv), 3, dt); if (b) er += clampf(dot(sv, cross(dirFrom(ey, 0), UP)) * .006f, -.05f, .05f); }
     }
@@ -118,7 +110,7 @@ struct Scene {
         u.windv[0] = (float)fmod(G.t * 7, 90000); u.windv[1] = (float)fmod(G.t * 4, 90000); u.windv[2] = lerpf(1.7f, .62f, day) * adapt; u.windv[3] = lerpf(1.0f, 1.25f, low) * lensHaze;
         memset(u.headP, 0, sizeof u.headP); memset(u.headD, 0, sizeof u.headD);
         if (page != PG_TITLE && back != PG_TITLE) {
-            if (G.mode != FOOT && night > .05f) { const Veh& v = G.veh[G.cur]; for (int k = 0; k < 2; k++) { const vec3 p = v.pos + rotY(V(v.heli() ? 0 : k ? .7f : -.7f, .75f, -2.3f), v.yaw) - eye, d = dirFrom(v.yaw, v.heli() ? -.55f : -.07f); if (v.heli() && k) break; put(u.headP[k], p, (v.heli() ? 900 : 70) * night); put(u.headD[k], d, v.heli() ? .90f : .80f); } }
+            if (G.mode != FOOT && night > .05f) { const Veh& v = G.veh[G.cur]; const bool h = v.wings() && !v.guest && G.mode == FLY; for (int k = 0; k < 2 && !v.guest; k++) { const vec3 p = v.pos + rotY(V(h ? 0 : k ? .7f : -.7f, .75f, v.jet() ? -8.f : -2.3f), v.yaw) - eye, d = dirFrom(v.yaw, h ? -.55f : -.07f); if (h && k) break; put(u.headP[k], p, (h ? 900 : 70) * night); put(u.headD[k], d, h ? .90f : .80f); } }
             else if (G.mode == FOOT && night > .05f && G.pos.y > 30) { put(u.headP[0], V(0, -.3f, 0), 5 * night); put(u.headD[0], dirFrom(ey, ep), .78f); }
         }
     }
@@ -132,6 +124,17 @@ struct Scene {
         auto at = [&](vec3 v) { float c = cosf(roll), s = sinf(roll); v = V(v.x * c - v.y * s, v.x * s + v.y * c, v.z); c = cosf(pitch); s = sinf(pitch); v = V(v.x, v.y * c - v.z * s, v.y * s + v.z * c); return p + rotY(v, yaw); };
         add(M_ROTOR, at(V(0, 3.4f, 0)), yaw + turn, V(1, 1, 1), 0, pitch, roll); add(M_TROTOR, at(V(.3f, 1.9f, 7.6f)), yaw, V(1, 1, 1), 0, pitch + turn * 3, roll);
     }
+    void vehicle(int mesh, vec3 p, float yaw, float pitch, float roll, u32 tint, float still, float turn = 0, const Veh* v = 0, bool manned = false) {
+        if (mesh == M_HELI) { copter(p, yaw, pitch, roll, tint, turn, still); return; }
+        if (mesh != M_JET) { add(mesh, p, yaw, rgb(tint), still, pitch, roll); if (mesh == M_BIKE && manned) add(M_RIDER, p, yaw, rgb(tint), still, pitch, roll); return; }
+        const vec3 c = V(0, 2.1f, 0), o = p + c - turned(c, yaw, pitch, roll); add(M_JET, o, yaw, rgb(tint), still, pitch, roll); if (!v || v->down || v->air < 50) add(M_GEAR, o, yaw, V(1, 1, 1), still, pitch, roll);
+        if (v && manned && v->spin > .5f) for (int k = 0; k < 2; k++) { const float s = (v->burn ? 1.5f : .55f + .25f * smooth(20, 250, v->air)) * (1 + .10f * sinf(turn * 40 + k * 2)); add(M_FLAME, o + turned(V(k ? .625f : -.625f, 2.19f, 6.6f), yaw, pitch, roll), yaw, v->burn ? V(1.f, .42f, .16f) * 2.4f : V(.35f, .50f, 1.f) * .9f, 0, pitch, roll, s * (v->burn ? .95f : .85f)); }
+    }
+    void inside_(const Veh& v) { // of what one sits in
+        const vec3 one = V(1, 1, 1); if (v.jet()) { const vec3 c = V(0, 2.1f, 0); add(M_PIT, v.pos + c - turned(c, v.yaw, v.pitch, v.roll), v.yaw, one, 0, v.pitch, v.roll); return; }
+        if (v.guest && v.mesh != M_FLYCAR) { const bool p = pod(G.rid); add(p ? M_POD : M_CABIN, v.pos + (p ? V(0, 0, 0) : turned(V(0, girth(G.rid), 0), v.yaw, v.pitch, v.roll)), v.yaw, one, 0, v.pitch, v.roll); return; }
+        if (v.mesh == M_BIKE) add(M_BIKE, v.pos, v.yaw, rgb(v.tint), 0, v.pitch, v.roll); else if (!v.heli() && v.mesh != M_BUS && v.mesh != M_TRUCK) add(M_DASH, v.pos, v.yaw, one, 0, v.pitch, v.roll);
+    }
     void alive(float t) { // what goes on whether one is there or not. t repeats itself for nobody, so all of this is only sums
         for (const Prop& p : C.smoke) { // smoke, steam
             const vec3 q = V(p.x, p.y, p.z); const float S = p.yaw, d = len(q - eye); if (d > 1800 + 900 * S) continue; const int n = d > 2500 ? 7 : 12; const float life = 14 + 5 * S;
@@ -139,16 +142,11 @@ struct Scene {
         }
         for (const Prop& p : C.crane) if (len(V(p.x, p.y, p.z) - eye) < 4000) add(M_CRANE, V(p.x, p.y, p.z), p.yaw + 1.3f * sinf(t * .045f + p.x), V(1, 1, 1), .6f);
         for (size_t i = 0; i < C.gondola.size(); i++) { const City::Gondola& g = C.gondola[i]; const float lo = g.y0 + 4, hi = g.y1 - 16, y = lerpf(lo, hi, .5f + .5f * sinf(t * .8f / tmax(30.f, hi - lo) + i * 1.7f)); const vec3 q = V(g.x, y, g.z); if (len(q - eye) > 1100) continue; const vec3 o = V(g.face == 0 ? -1.f : g.face == 1 ? 1.f : 0, 0, g.face == 2 ? -1.f : g.face == 3 ? 1.f : 0); add(M_GONDOLA, q + o * .15f + C.off(g.bld, y), yawOf(o * -1), V(.9f, .45f, .10f), .5f); }
-        for (int s = 0; s < 2; s++) for (int k = 0; k < 5; k++) { // trains. They stop at every platform
-            const float u = fmodf(t / 38 + k * 2 + s * .5f, 10), n = floorf(u), x = 440 - 576 + 576 * (n + smooth(0, .70f, u - n)); const float d = s ? -1.f : 1.f, X = s ? 4912 - x : x;
-            for (int c = 0; c < 8; c++) { const vec3 p = V(X + (c - 3.5f) * 17.9f, 62, JX * CELL + d * 2.6f); if (p.x > 197 && p.x < (GX - 2) * CELL - 5 && len(p - eye) < 5000) add(M_TRAIN, p, yawOf(V(d, 0, 0)), V(1, 1, 1), .5f); }
-        }
+        jetNear = 0; static const float SEEN[] = { 2600, 11000, 11000, 5000, 1e9f }; G.sky.each(G.t, [&](const RideId& d, const Pose& p) { // taxis, planes, trains, the blimp
+            if (G.mode == RIDE && d == G.rid) return; const float q = len(p.p - eye); if (d.kind == R_PLANE || d.kind == R_LINER) jetNear = tmax(jetNear, 1 - smooth(30, 1300, q)); if (q > SEEN[d.kind]) return; const Look3 l = Sky::look(d); add(l.mesh, p.p, p.yaw, rgb(l.tint), .5f, p.pitch); });
+        for (size_t i = 0; i < G.sky.stops.size(); i++) if (G.cabHere((int)i) && len(G.sky.stops[i].p - eye) < 2600) add(M_AIRTAXI, G.sky.stops[i].p, G.sky.stops[i].yaw, rgb(0xf0b020)); if (G.tourHere()) add(P_JET, G.sky.fly[4][0].p, G.sky.fly[4][0].yaw, rgb(0xd07a20));
         for (size_t i = 0; i < drones.size(); i++) { const Line& l = drones[i]; if (len(l.a - eye) > 620) continue; const float L = len(l.b - l.a), u = fmodf(t * l.v + i * 37.f, 2 * L), q = u < L ? u : 2 * L - u; const vec3 p = mix(l.a, l.b, q / L); if (len(p - eye) < 260) add(M_DRONE, p + V(0, .25f * sinf(t * 2 + i), 0), yawOf((l.b - l.a) * (u < L ? 1 : -1)), V(1, 1, 1), .5f, -.12f); }
-        for (size_t i = 0; i < taxis.size(); i++) { const Line& l = taxis[i]; const float L = len(l.b - l.a); const int n = (int)(L / 260); for (int k = 0; k < n; k++) { const float q = fmodf(t * l.v + 260.f * k + 90 * hf(k, (u32)i, 3), n * 260.f); if (q > L) continue; const vec3 p = mix(l.a, l.b, q / L); if (len(p - eye) < 2600) add(M_AIRTAXI, p, yawOf(l.b - l.a), rgb(k % 3 ? 0xf0b020 : k % 2 ? 0xe4e2da : 0x2a5a8a), .5f, -.06f); } }
         for (size_t i = 0; i < flock.size(); i++) { const Orbit& o = flock[i]; if (len(o.c - eye) > 520) continue; for (int k = 0; k < 9; k++) { const float a = o.a + t * o.w + .16f * k * (o.w > 0 ? -1 : 1), s = o.w > 0 ? 1.f : -1.f, R = o.r + 3 * sinf(k * 2.1f + t * .4f); add(((int)(t * 6 + k * 1.7f) & 1) ? M_BIRD_B : M_BIRD, o.c + V(cosf(a) * R, sinf(k * 5.f + t * .7f) * 1.6f, sinf(a) * R), yawOf(V(-sinf(a) * s, 0, cosf(a) * s)), i % 3 ? V(.55f, .56f, .60f) : V(.12f, .12f, .13f), .5f, 0, -.35f * s); } }
-        jetNear = 0; auto jet = [&](int mesh, const Pose& p, u32 c) { const float d = len(p.p - eye); if (d < 11000) add(mesh, p.p, p.yaw, rgb(c), .5f, p.pitch); jetNear = tmax(jetNear, 1 - smooth(30, 1300, d)); };
-        for (int k = 0; k < 2; k++) for (float a = fmodf(t + (k ? jetLag : 0), 150); a * 2 < (float)fly[k].size() - 1; a += 150) { static const u32 K[3] = { 0xb03a24, 0x2a5a8a, 0x1f6a78 }; jet(P_JET, at(fly[k], a), K[(int)(a / 150 + k) % 3]); }
-        for (int k = 2; k < 4; k++) if (fly[k].size() > 2) { const float all = fly[k].size() * .5f; jet(M_LINER, at(fly[k], fmodf(t + k * 70, all)), k & 1 ? 0xd07a20 : 0x2a5a8a); }
         if (eye.y > 1000 && eye.y < 1500) for (const City::Strip& s : C.sky2) for (int k = 0; k < 40; k++) { // passengers
             const float v = 1.1f + .5f * hf(k, 1, 1), L = 90, b = s.z0 + 12 + (s.z1 - s.z0 - 120) * hf(k, 2, 2), u = fmodf(t * v + 200 * hf(k, 3, 3), 2 * L); const vec3 p = V(s.x + 8 + 11 * hf(k, 4, 4), C.skyY, b + (u < L ? u : 2 * L - u)); if (len(p - eye) < 260) add((k & 1 ? M_LADY : M_MAN) + ifloor(fmodf(t * v * 1.7f + k * .3f, 2)) + 1, p, u < L ? PI : 0, rgb(carColor(hs(k))), .5f); }
     }
@@ -162,22 +160,22 @@ struct Scene {
             if (d0 < 230) for (int k = 0; k < Traffic::CROWD; k++) { Walker w; if (T.walker(i, j, k, w)) add(w.mesh, w.pos, w.yaw, rgb(w.tint), .5f); }
         }
         for (const Prop& p : C.high) { const vec3 q = V(p.x, p.y, p.z); if (len(q - eye) < FAR_[p.mesh]) add(p.mesh, q + C.off(p.bld, p.y), p.yaw, rgb(p.tint), p.bld ? .6f : 1); }
-        for (const RoadCar& c : T.car) if (len(c.pos - eye) < 2200) add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, 0, 0, 1, c.siren || c.brake);
-        for (const Stream& f : T.flow) for (const RouteCar& c : f.q) if (len(c.pos - eye) < 3600) add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, c.pitch, 0, 1, c.brake);
-        for (size_t i = 0; i < G.stand.size(); i++) { const Game::Stand& s = G.stand[i]; if (G.t - s.gone < 300) continue; const vec3 p = s.p + C.off(s.bld, s.p.y); if (len(p - eye) < 2500) copter(p, Game::standYaw((int)i), 0, 0, Game::standTint((int)i), .6f, s.bld ? .6f : 1); }
+        for (const RoadCar& c : T.car) if (len(c.pos - eye) < 2200) { add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, 0, 0, 1, c.siren || c.brake); if (c.mesh == M_BIKE) add(M_RIDER, c.pos, c.yaw, rgb(c.tint), .5f); }
+        for (const Stream& f : T.flow) for (const RouteCar& c : f.q) if (len(c.pos - eye) < 3600) { add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, c.pitch, 0, 1, c.brake); if (c.mesh == M_BIKE) add(M_RIDER, c.pos, c.yaw, rgb(c.tint), .5f, c.pitch); }
+        for (size_t i = 0; i < G.stand.size(); i++) { const Game::Stand& s = G.stand[i]; if (G.t - s.gone < 300) continue; const vec3 p = s.p + C.off(s.bld, s.p.y); if (len(p - eye) < 2500) vehicle(s.mesh, p, s.yaw, 0, 0, s.tint, s.bld ? .6f : 1, .6f); }
         alive(t);
-        for (size_t i = 0; i < G.veh.size(); i++) { const Veh& v = G.veh[i]; if (v.mesh < 0) continue; const bool own = G.mode != FOOT && G.cur == (int)i && back != PG_TITLE; if (own && G.first) continue; if (v.heli()) copter(v.pos, v.yaw, v.pitch, v.roll, v.tint, v.turn, own ? 0.f : .5f); else add(v.mesh, v.pos, v.yaw, rgb(v.tint), own ? 0.f : v.who ? .6f : 1.f, v.pitch, v.roll); }
+        for (size_t i = 0; i < G.veh.size(); i++) { const Veh& v = G.veh[i]; if (v.mesh < 0) continue; const bool own = G.mode != FOOT && G.cur == (int)i && back != PG_TITLE; if (own && G.first) { inside_(v); continue; } if (v.guest) add(v.mesh, v.pos, v.yaw, rgb(v.tint), 0, v.pitch, v.roll); else vehicle(v.mesh, v.pos, v.yaw, v.pitch, v.roll, v.tint, own ? 0.f : v.wings() ? .5f : v.who ? .6f : 1.f, v.heli() ? v.turn : t, &v, own); }
         for (size_t i = 0; i < C.lift.size(); i++) { const vec3 p = G.cab((int)i); if (len(p - eye) < 2500) add(M_CAB, p, C.lift[i].dir > 0 ? PI : 0, V(1, 1, 1), G.inLift == (int)i ? 0.f : .5f); }
         for (const Prop& p : beacon) add(M_BEACON, V(p.x, p.y, p.z) + C.off(p.bld, p.y), 0, V(1, 1, 1), .5f, 0, 0, clampf(len(V(p.x, p.y, p.z) - eye) / 900, .5f, 4));
         for (const Orbit& o : heli) { const float a = o.a + t * o.w, s = o.w > 0 ? 1.f : -1.f; const vec3 p = o.c + V(cosf(a) * o.r, 0, sinf(a) * o.r), d = V(-sinf(a) * s, 0, cosf(a) * s); copter(p, yawOf(d), -.12f, -.2f * s, 0x9c2f22, t * 34, .5f); }
-        { const float a = t * .012f; const vec3 c = V(HWY_X, 980 + 14 * sinf(t * .1f), J0 * CELL + 1900); add(M_BLIMP, c + V(cosf(a) * 1010, 0, sinf(a) * 1500) * blimpR, yawOf(V(-sinf(a) * 1010, 0, cosf(a) * 1500)), V(1, 1, 1), .6f); }
         for (int k = 0; k < 2; k++) { const float z = fmodf(t * 150 + k * 9000.f, 18000) - 7000; add(M_PLANE, V(planeX + k * 30, 2900 + k * 900.f, k ? z : 3800 - z), k ? PI : 0, V(1, 1, 1), .5f); }
         if (page == PG_TITLE || back == PG_TITLE) return;
         const float gl = .6f + .25f * sinf(t * 3); if (!G.have) for (const Job& j : G.offer) add(M_PINPOST, G.spotAt(j.a), t * .5f, V(1, .50f, .06f) * gl, 0); else add(M_PINPOST, G.spotAt(G.job.b), t * .5f, V(.08f, .8f, .62f) * gl, 0);
         { // the ways up
             const vec3 blue = V(.02f, .20f, .9f) * (gl + .2f), m = G.me(); for (const Lift& l : C.lift) { const vec3 p = V(l.x, l.stop[0], l.z + l.dir * 3.4f) + C.off(l.bld, l.stop[0]); if (len(p - eye) < 900) add(M_PINPOST, p, t * .5f, blue, 0); }
-            if (G.mode != FLY) for (size_t i = 1; i < C.bld.size(); i++) { const Bld& q = C.bld[i]; if (fabsf(m.x - q.cx) > q.hx + 70 || fabsf(m.z - q.cz) > q.hz + 70) continue; const Game::Hoist& h = G.hoist((int)i); if (h.state != 1) continue; if (G.ring == (int)i && G.mode == FOOT) continue; if (m.y < 30 && !h.door) add(M_PINPOST, h.g, t * .5f, blue, 0, 0, 0, .4f); if (fabsf(m.y - h.r.y) < 30) add(M_PINPOST, h.r + C.off((int)i, h.r.y), t * .5f, blue, 0, 0, 0, .4f); }
-            if (G.mode != FLY && m.y < 30 && !G.room) for (const City::Entry& e : C.entry) if (C.mass[e.m].bld && fabsf(e.p.x - m.x) < 60 && fabsf(e.p.z - m.z) < 60 && len(flat(e.p - eye)) > 3.2f) add(M_PINPOST, e.p, t * .5f, blue, 0, 0, 0, .34f);
+            for (size_t i = 0; i < G.sky.stops.size(); i++) if (G.cabHere((int)i) && G.mode < FLY && len(G.sky.stops[i].p - eye) < 900 && len(G.sky.stops[i].p - eye) > 45) add(M_PINPOST, G.sky.stops[i].p, t * .5f, V(1.f, .50f, .03f) * (gl * lerpf(.10f, .8f, smooth(20, 160, len(G.sky.stops[i].p - eye)))), 0, 0, 0, 2.3f);
+            if (G.mode < FLY) for (size_t i = 1; i < C.bld.size(); i++) { const Bld& q = C.bld[i]; if (fabsf(m.x - q.cx) > q.hx + 70 || fabsf(m.z - q.cz) > q.hz + 70) continue; const Game::Hoist& h = G.hoist((int)i); if (h.state != 1) continue; if (G.ring == (int)i && G.mode == FOOT) continue; if (m.y < 30 && !h.door) add(M_PINPOST, h.g, t * .5f, blue, 0, 0, 0, .4f); if (fabsf(m.y - h.r.y) < 30) add(M_PINPOST, h.r + C.off((int)i, h.r.y), t * .5f, blue, 0, 0, 0, .4f); }
+            if (G.mode < FLY && m.y < 30 && !G.room) for (const City::Entry& e : C.entry) if (C.mass[e.m].bld && fabsf(e.p.x - m.x) < 60 && fabsf(e.p.z - m.z) < 60 && len(flat(e.p - eye)) > 3.2f) add(M_PINPOST, e.p, t * .5f, blue, 0, 0, 0, .34f);
         }
         if (G.mode == FOOT) hands();
         if (!G.have) for (const Job& j : G.offer) add(M_PARCEL, G.spotAt(j.a) + V(0, .1f + .1f * sinf(t * 2), 0), t, V(1, 1, 1), 0, 0, 0, 1.4f);
@@ -218,16 +216,33 @@ struct Scene {
         if (in && !name.empty() && fabsf(x - ui.W / 2) < 150 && fabsf(y - 540) < 150) ui.text(x, y - 40, name.c_str(), 2, hexC(U_PAPER), 1);
     }
     void ways(vec3 p) { // which lift to take
-        if (G.mode == FLY || G.inLift >= 0) return; Game::Way w; bool any = false;
+        if (G.mode >= FLY || G.inLift >= 0) return; Game::Way w; bool any = false;
         if (G.have) { any = G.way(G.job.b, p, w); if (!any && fabsf(p.y - G.spotAt(G.job.b).y) < 4) return; }
         else for (const Job& j : G.offer) if (!any && len(flat(G.spotAt(j.a) - p)) < 200) any = G.way(j.a, p, w);
         if (!any && G.room) { if (p.y < 3) pin(G.bankFront(G.room, p.y), U_BLUE, "", 0, "ELEVATORS"); return; }
         if (!any && p.y < 60) { float bd = G.found() ? 250.f : 1e9f; for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (l.stop[0] > 3 || G.seen[l.bld]) continue; const vec3 q = V(l.x, l.stop[0], l.z + l.dir * 3.4f); const float d = len(q - p); if (d < bd) bd = d, any = true, w = { q, (int)i, 0, (int)l.stop.size() - 1, (int)(l.stop.back() / 4) }; } }
         if (any) pin(w.p, U_BLUE, "", 0, (w.lift == -2 ? "WAY IN, FLOOR " : w.lift < 0 ? "ELEVATOR TO FLOOR " : "LIFT TO FLOOR ") + std::to_string(w.floor));
     }
+    void mark(vec3 p, u32 c, const std::string& name) { // smaller than a pin, and only when it is in the picture
+        float x, y; if (!project(p, x, y)) return; for (auto& q : pins) if (fabsf(q.first - x) < 190 && fabsf(q.second - y) < 70) return; pins.push_back({ x, y }); ui.diamond(x, y, 8, hexC(U_INK, .8f)); ui.diamond(x, y, 5.5f, hexC(c)); ui.text(x, y - 32, name.c_str(), 2, hexC(c), 1); ui.text(x, y + 13, dist(len(p - G.me())).c_str(), 2, hexC(U_PAPER, .85f), 1);
+    }
+    void wheels(vec3 p) { // what is there to drive, fly or ride, the nearest of each kind
+        if (G.room || G.inLift >= 0 || G.mode >= FLY) return; struct Near { float d; vec3 p; }; Near n[7]; for (Near& q : n) q.d = 1e9f; auto see = [&](int k, vec3 q, float most) { const float d = len(q - p); if (d > 7 && d < most && d < n[k].d) n[k] = { d, q }; };
+        for (const Game::Stand& s : G.stand) if (G.t - s.gone >= 300) see(s.mesh == M_HELI ? 0 : s.mesh == M_FLYCAR ? 1 : s.mesh == M_JET ? 2 : 4, s.p + C.off(s.bld, s.p.y) + V(0, 5, 0), s.bld ? 260.f : 700.f);
+        const int ci = ifloor(p.x / CELL), cj = ifloor(p.z / CELL); for (int j = tmax(0, cj - 2); j <= tmin(GZ - 1, cj + 2); j++) for (int i = tmax(0, ci - 2); i <= tmin(GX - 1, ci + 2); i++) for (const Parked& o : G.T.parked[j][i]) if (o.mesh == M_SUPER || o.mesh == M_BIKE) see(o.mesh == M_SUPER ? 3 : 4, o.pos + V(0, 3, 0), 170);
+        for (size_t i = 0; i < G.sky.stops.size(); i++) if (G.cabHere((int)i)) see(5, G.sky.stops[i].p + V(0, 6, 0), 800); if (G.tourHere()) see(6, G.sky.fly[4][0].p + V(0, 14, 0), 1500);
+        static const char* const N[] = { "HELICOPTER", "FLYING CAR", "JET", "SUPER CAR", "HOVERBIKE", "AIR TAXI", "SIGHTSEEING FLIGHT" }; for (int k : { 6, 5, 2, 1, 3, 4, 0 }) if (n[k].d < 1e8f) mark(n[k].p, k > 4 ? U_AMBER : U_PAPER, N[k]);
+        for (int k = 0; k < 2 && G.zone == 6; k++) { bool here = false; const float w = G.sky.linerWait(k, G.t, here); if (w >= 0) { const City::Strip& s = C.sky2[k]; char b[64]; snprintf(b, sizeof b, here ? "SKYLINER, LEAVES IN %d S" : "SKYLINER IN %d S", (int)w); mark(V(s.x - 18, C.skyY + 12, floorf((s.z0 + s.z1) / 2) - 40), U_AMBER, b); } }
+    }
+    void halt() { // where shall it go?
+        const Sky& K = G.sky; const int n = (int)K.stops.size(); const float x = ui.W / 2, w = 900, y0 = 190, h = 44; ui.rect(x - w / 2, y0, w, 130 + n * h + 60, hexC(U_INK, .88f)); ui.rect(x - w / 2, y0, w, 5, hexC(U_AMBER)); ui.text(x, y0 + 30, "AIR TAXI. WHERE TO?", 4, hexC(U_AMBER), 1);
+        const vec3 to = G.have ? G.spotAt(G.job.b) : G.offer.empty() ? V(0, 0, 0) : G.spotAt(G.offer[0].a); int best = -1; float bd = 1e9f; for (int i = 0; i < n; i++) { const float d = len(K.stops[i].p - to); if (d < bd) bd = d, best = i; }
+        for (int i = 0; i < n; i++) { const float y = y0 + 100 + i * h; const bool on = i == G.hailPick, here = i == G.hail; const Col c = hexC(on ? U_AMBER : U_PAPER, here ? .4f : 1); if (on) ui.rect(x - w / 2 + 24, y - 8, 6, 36, hexC(U_AMBER)); ui.text(x - w / 2 + 46, y, K.stops[i].name.c_str(), 3, c); if (here) ui.text(x + w / 2 - 30, y, "YOU ARE HERE", 2, c, 2); else ui.textf(x + w / 2 - 30, y, 3, c, 2, "%s   $%d", dist(len(K.stops[i].p - K.stops[G.hail].p)).c_str(), G.fare(G.hail, i)); if (i == best && !here && (G.have || !G.offer.empty())) ui.diamond(x + w / 2 - 330, y + 9, 8, hexC(G.have ? U_TEAL : U_AMBER)); }
+        ui.text(x, y0 + 130 + n * h, "W S CHOOSE   E GO   Q STAY", 3, hexC(U_PAPER), 1);
+    }
     void hud() {
         const vec3 p = G.me(); const float W = ui.W; pins.clear();
-        if (!G.trip.state) { if (!G.have) for (const Job& j : G.offer) pin(G.spotAt(j.a), U_AMBER, j.what + " TO " + j.to, j.pay); else pin(G.spotAt(G.job.b), U_TEAL, G.job.to); ways(p); }
+        if (!G.trip.state && G.hail < 0) { if (!G.have) for (const Job& j : G.offer) pin(G.spotAt(j.a), U_AMBER, j.what + " TO " + j.to, j.pay); else pin(G.spotAt(G.job.b), U_TEAL, G.job.to); ways(p); wheels(p); }
         // compass
         for (int k = 0; k < 24; k++) { const float a = wrapAngle(k * PI / 12 - ey); if (fabsf(a) > .8f) continue; const float x = W / 2 + a * 420; static const char* const N[4] = { "N", "E", "S", "W" }; if (k % 6 == 0) ui.text(x, 26, N[k / 6], 3, hexC(U_PAPER), 1); else ui.rect(x - 1.5f, 34, 3, k % 3 ? 9.f : 16.f, hexC(U_PAPER, .65f)); }
         ui.tri(W / 2 - 7, 62, W / 2 + 7, 62, W / 2, 53, hexC(U_AMBER));
@@ -238,14 +253,14 @@ struct Scene {
         // how high: the whole of the tallest one on a line, you next to it
         { const float x = W - 60, y0 = 960, y1 = 190, top = 5400; ui.rect(x, y1, 3, y0 - y1, hexC(U_PAPER, .55f)); for (int f = 0; f <= 1300; f += 100) { const float y = y0 - f * 4 / top * (y0 - y1); ui.rect(x - (f % 500 ? 8 : 16), y - 1, f % 500 ? 8.f : 16.f, 2, hexC(U_PAPER, .55f)); }
           const float y = y0 - clampf(p.y / top, 0, 1) * (y0 - y1); ui.tri(x + 6, y, x + 22, y - 9, x + 22, y + 9, hexC(U_AMBER)); const int f = (int)(p.y / 4) + 1; ui.textf(x - 26, y - 24, 3, hexC(U_PAPER), 2, f < 2 ? "STREET" : "FLOOR %d", f); if (f > 1) ui.textf(x - 26, y + 9, 2, hexC(U_PAPER, .8f), 2, "%d M", (int)p.y); }
-        if (G.mode != FOOT) { const Veh& v = G.veh[G.cur]; ui.textf(44, 966, 7, hexC(U_PAPER), 0, "%d", (int)(len(v.vel) * 2.237f)); ui.text(44, 1040, "MPH", 2, hexC(U_PAPER, .8f)); if (G.hp < .98f) { ui.rect(110, 1046, 200, 8, hexC(U_INK, .55f)); ui.rect(110, 1046, 200 * G.hp, 8, hexC(G.hp < .35f ? U_RED : U_PAPER)); } }
+        if (G.mode != FOOT) { const Veh& v = G.veh[G.cur]; ui.textf(44, 966, 7, hexC(U_PAPER), 0, "%d", (int)(len(v.vel) * 2.237f)); ui.text(44, 1040, "MPH", 2, hexC(U_PAPER, .8f)); if (v.jet() && v.air > 240) ui.textf(44, 934, 3, hexC(v.air > 343 ? U_AMBER : U_PAPER), 0, "MACH %.1f", v.air / 343); if (v.guest && G.rid.kind == R_OWN && !G.rid.i) ui.text(44, 934, G.leg.c_str(), 2, hexC(U_AMBER)); if (G.hp < .98f) { ui.rect(110, 1046, 200, 8, hexC(U_INK, .55f)); ui.rect(110, 1046, 200 * G.hp, 8, hexC(G.hp < .35f ? U_RED : U_PAPER)); } }
         // the lean of whatever one stands on or flies next to
         const int b = C.nearBig(p, 60); if (b && p.y > 60) { const Bld& q = C.bld[b]; const vec3 o = C.off(b, tmin(p.y, q.H)); std::string n = q.name; ui.text(W / 2, 966, n.c_str(), 3, hexC(U_PAPER), 1); ui.textf(W / 2, 1002, 2, hexC(U_PAPER, .85f), 1, "LEANS %.1f M HERE, %.1f M AT THE TOP", len(o), len(C.off(b, q.H)));
             const float s = 90, x = W / 2; ui.rect(x - s, 1038, 2 * s, 3, hexC(U_PAPER, .5f)); ui.rect(x - 1.5f, 1032, 3, 15, hexC(U_PAPER, .5f)); ui.diamond(x + clampf(dot(o, cr) / tmax(.2f, q.amp * 1.5f * G.swayK), -1, 1) * s, 1039.5f, 8, hexC(U_AMBER)); }
-        const bool roam = G.mode == FOOT && !G.room && G.inLift < 0; if (G.trip.state) cabin();
+        const bool roam = G.mode == FOOT && !G.room && G.inLift < 0; if (G.trip.state) cabin(); else if (G.hail >= 0) halt();
         else if (!G.hint.empty()) ui.text(W / 2, 906, G.hint.c_str(), 3, hexC(U_PAPER), 1); else if (G.cling && G.webUse < 12) ui.text(W / 2, 906, "W CLIMB   SPACE LEAP OFF   CTRL LET GO", 3, hexC(U_PAPER), 1); else if (roam && G.webUse < 4) ui.text(W / 2, 906, "HOLD LEFT MOUSE TO SWING   RIGHT MOUSE PULLS YOU THERE", 3, hexC(U_PAPER), 1);
-        if (G.msgT > 0) ui.text(W / 2, 250, G.msg.c_str(), 4, hexC(U_AMBER, clampf(G.msgT, 0, 1)), 1);
-        if (roam) { vec3 h; const bool can = C.ray(eye, dirFrom(ey, ep), 150, h) && len(h - eye) > 2.5f; ui.diamond(W / 2, 540, can ? 6.f : 4.f, hexC(U_INK, .7f)); ui.diamond(W / 2, 540, can ? 4.5f : 2.5f, hexC(can ? U_BLUE : U_PAPER)); } // blue: a thread would reach
+        if (G.msgT > 0 && G.hail < 0) ui.text(W / 2, 250, G.msg.c_str(), 4, hexC(U_AMBER, clampf(G.msgT, 0, 1)), 1);
+        if (roam && G.hail < 0) { vec3 h; RideId id; const bool catch_ = G.aimRide(G.pos + V(0, 1.5f, 0), dirFrom(ey, ep), id, h), can = catch_ || (C.ray(eye, dirFrom(ey, ep), 150, h) && len(h - eye) > 2.5f); if (catch_) ui.text(W / 2, 562, (std::string("RIGHT MOUSE: CATCH THE ") + Sky::name(id)).c_str(), 2, hexC(U_BLUE), 1); ui.diamond(W / 2, 540, can ? 6.f : 4.f, hexC(U_INK, .7f)); ui.diamond(W / 2, 540, can ? 4.5f : 2.5f, hexC(can ? U_BLUE : U_PAPER)); } // blue: a thread would reach
         else if (G.mode == FOOT && !G.trip.state) ui.rect(W / 2 - 2, 538, 4, 4, hexC(U_PAPER, .8f));
         if (G.blink > 0) ui.rect(0, 0, W, 1080, hexC(0, clampf(G.blink * 1.4f, 0, 1)));
     }
@@ -270,24 +285,25 @@ struct Scene {
         for (int e = 0; e < 2; e++) { std::vector<const Bld*>& l = named[e]; std::sort(l.begin(), l.end(), [](const Bld* a, const Bld* b) { return a->cz < b->cz; }); float last = 30; const float x = e ? ox + (AIR_X + AIR_W) * s + 40 : ox - 40; const int m = (int)l.size(); for (int i = 0; i < m; i++) { const Bld& b = *l[i]; const float yy = tmin(tmax(Y(b.cz), last + 26), 1050 - 26.f * (m - 1 - i)); last = yy; ui.text(x, yy - 9, (b.name + (b.size == 4 ? "" : "  " + std::to_string(b.floors))).c_str(), 2, hexC(b.size == 3 ? U_AMBER : U_PAPER), e ? 0 : 2); ui.line(e ? x - 8 : x + 8, yy, X(b.cx), Y(b.cz), 1.5f, hexC(U_PAPER, .25f)); } }
         static const float ZN[4][2] = { { I0 * .5f, 1.2f }, { I0 + DGX + I0 * .5f, 1.2f }, { I0 + DGX * .5f, 1.2f }, { I0 + DGX * .5f, GZ - 1.2f } }; for (int k = 0; k < 4; k++) ui.text(X(ZN[k][0] * CELL), Y(ZN[k][1] * CELL) - 9, Game::zoneName(k + 1), 2, hexC(U_PAPER, .9f), 1); ui.text(X(AIR_X + AIR_W / 2), Y(AIR_Z0) - 26, "AIRPORT", 2, hexC(U_PAPER, .9f), 1);
         for (const Lift& l : C.lift) if (l.stop[0] < 3) ui.diamond(X(l.x), Y(l.z), 7, hexC(U_INK)), ui.diamond(X(l.x), Y(l.z), 5, hexC(U_BLUE)); ui.text(X(0), 1046, "BLUE: GLASS LIFTS. EVERY BUILDING WITH A LIT DOOR HAS ELEVATORS INSIDE", 2, hexC(U_BLUE));
+        for (const Sky::Stop& s : G.sky.stops) ui.rect(X(s.p.x) - 6, Y(s.p.z) - 6, 12, 12, hexC(U_INK)), ui.rect(X(s.p.x) - 4, Y(s.p.z) - 4, 8, 8, hexC(0xf0b020)); for (const Game::Stand& s : G.stand) if (s.mesh == M_JET) ui.tri(X(s.p.x) - 7, Y(s.p.z) + 6, X(s.p.x) + 7, Y(s.p.z) + 6, X(s.p.x), Y(s.p.z) - 8, hexC(0xffffff)); ui.text(X(AIR_X), 1020, "YELLOW: AIR TAXIS", 2, hexC(0xf0b020)); ui.text(X(AIR_X), 1046, "WHITE: JETS", 2, hexC(U_PAPER));
         auto dot_ = [&](vec3 p, u32 c) { ui.diamond(X(p.x), Y(p.z), 11, hexC(U_INK)); ui.diamond(X(p.x), Y(p.z), 8, hexC(c)); }; if (!G.have) for (const Job& j : G.offer) dot_(G.spotAt(j.a), U_AMBER); else dot_(G.spotAt(G.job.b), U_TEAL);
         const vec3 p = G.me(); const float a = G.mode == FOOT ? G.yaw : G.veh[G.cur].yaw, x = X(p.x), y = Y(p.z); auto P = [&](float q, float r, float& u, float& v) { u = x + sinf(a + q) * r; v = y - cosf(a + q) * r; }; float A[6]; P(0, 16, A[0], A[1]); P(2.5f, 13, A[2], A[3]); P(-2.5f, 13, A[4], A[5]); ui.tri(A[0], A[1], A[2], A[3], A[4], A[5], hexC(0xffffff)); ui.text(W / 2, 14, G.street(p).c_str(), 3, hexC(U_AMBER), 1);
     }
 
     // ---- menus
     struct Item { std::string name, value; int id; };
-    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_LENS, I_FULL, I_OWN, I_OWN2, I_UP };
+    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_LENS, I_FULL, I_OWN, I_UP = I_OWN + Game::OWN };
     std::vector<Item> items() const {
         std::vector<Item> m; auto add_ = [&](const char* n, int id, std::string v = "") { Item i = { n, v, id }; m.push_back(i); };
         if (page == PG_TITLE) add_("ENTER THE CITY", I_START), add_("BUILD ANOTHER CITY", I_NEW), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("QUIT", I_QUIT);
         if (page == PG_PAUSE) add_("CARRY ON", I_START), add_("UPGRADES", I_SHOP), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("BACK TO THE TITLE", I_TITLE);
-        if (page == PG_SHOP) { for (int i = 0; i < 2; i++) add_(i ? "YOUR OWN HELICOPTER" : "YOUR OWN CAR", I_OWN + i, G.owns[i] ? (i ? "H BRINGS IT" : "C BRINGS IT") : "$" + std::to_string(Game::price(i))); for (int i = 0; i < 4; i++) add_(Game::upName(i), I_UP + i, G.up[i] >= 3 ? "BEST THERE IS" : "$" + std::to_string(G.upCost(i)) + "   " + std::to_string(G.up[i]) + "/3"); add_("BACK", I_BACK); }
+        if (page == PG_SHOP) { for (int i : { 0, 3, 2, 1, 4, 5 }) add_((std::string("YOUR OWN ") + Game::ownName(i)).c_str(), I_OWN + i, G.owns[i] ? (Game::ownFlies(i) ? "H BRINGS IT" : "C BRINGS IT") : "$" + std::to_string(Game::price(i))); for (int i = 0; i < 4; i++) add_(Game::upName(i), I_UP + i, G.up[i] >= 3 ? "BEST THERE IS" : "$" + std::to_string(G.upCost(i)) + "   " + std::to_string(G.up[i]) + "/3"); add_("BACK", I_BACK); }
         if (page == PG_SET) add_("MOUSE SPEED", I_SENS, std::to_string(set.sens)), add_("VOLUME", I_VOL, std::to_string(set.vol)), add_("PICTURE", I_SCALE, std::to_string(set.scale * 10) + "%"), add_("FIELD OF VIEW", I_FOV, std::to_string(set.fov)), add_("LENS", I_LENS, LENS_NAME[set.lens]), add_("SWAY", I_SWAY, SWAY_NAME[set.sway]), add_("TIME OF DAY", I_CLOCK, CLOCK_NAME[set.clock]), add_("SHADOWS", I_SHADOW, set.shadows ? "ON" : "OFF"), add_("FULL SCREEN", I_FULL, ""), add_("BACK", I_BACK);
         if (page == PG_KEYS) add_("BACK", I_BACK);
         return m;
     }
-    float rowY(int i) const { return (page == PG_KEYS ? 930.f : page == PG_SET ? 400.f : 470.f) + i * 58.f; }
-    int rowAt(float x, float y, int n) const { for (int i = 0; i < n; i++) if (x > 90 && x < 1100 && y > rowY(i) - 15 && y < rowY(i) + 43) return i; return -1; }
+    float rowY(int i) const { return (page == PG_KEYS ? 1000.f : page == PG_SET || page == PG_SHOP ? 400.f : 470.f) + i * (page == PG_SHOP ? 54.f : 58.f); }
+    int rowAt(float x, float y, int n) const { for (int i = 0; i < n; i++) if (x > 90 && x < 1100 && y > rowY(i) - 14 && y < rowY(i) + 40) return i; return -1; }
     void go(int p) { page = p; sel = 0; }
     void turn(int id, int d) {
         auto step = [&](int& v, int a, int b, int s = 1) { v = tmax(a, tmin(b, v + d * s)); };
@@ -297,7 +313,7 @@ struct Scene {
         const float W = ui.W; if (page != PG_TITLE) ui.rect(0, 0, W, 1080, hexC(U_INK, .62f)); else { const size_t n = ui.v->size(); ui.rect(0, 0, 1100, 1080, hexC(U_INK, .66f)); for (size_t i = n; i < ui.v->size(); i++) if ((*ui.v)[i].x > 1) (*ui.v)[i].a = 0; }
         const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "UPGRADES", "CONTROLS", "" }; ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
         if (page == PG_TITLE) ui.textf(104, 400, 3, hexC(U_AMBER), 0, G.done ? "%d DELIVERIES   $%d   HIGHEST FLOOR %d" : "3604 BLOCKS AND 1310 FLOORS", G.done, G.money, (int)(G.highest / 4) + 1); if (page == PG_SHOP) ui.textf(104, 340, 4, hexC(U_AMBER), 0, "$%d", G.money); if (page == PG_PAUSE) ui.textf(104, 370, 3, hexC(U_AMBER), 0, "$%d   %d DELIVERIES   ROOFS CLIMBED %d OF %d", G.money, G.done, G.found(), G.roofs());
-        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK, TURN THE HELICOPTER" }, { "SHIFT", "RUN, FLY FASTER" }, { "SPACE", "JUMP, HANDBRAKE, CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE, LEAP OFF A THREAD OR A WALL" }, { "LEFT MOUSE", "HOLD TO SWING, LET GO TO FLY ON" }, { "RIGHT MOUSE", "PULLS YOU TO WHERE YOU LOOK" }, { "W INTO A WALL", "JUMP AT IT AND CLIMB. CTRL LETS GO" }, { "CTRL", "DESCEND" }, { "E", "GET IN OR OUT, LIFTS, ELEVATORS, WINDOWS" }, { "0-9 IN AN ELEVATOR", "THE FLOOR. ALSO W S, A D AND THE WHEEL" }, { "Q", "LIFT DOWN" }, { "C", "HAVE YOUR CAR BROUGHT, ONCE YOU OWN ONE" }, { "H", "HAVE YOUR HELICOPTER BROUGHT, LIKEWISE" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 215; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 38; }
+        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK. STEERS WHATEVER FLIES" }, { "SHIFT", "RUN, FLY FASTER, AFTERBURNER" }, { "SPACE", "JUMP, HANDBRAKE, TAKE OFF AND CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE, LEAP OFF A THREAD OR A WALL" }, { "LEFT MOUSE", "HOLD TO SWING, LET GO TO FLY ON" }, { "RIGHT MOUSE", "PULLS YOU TO WHERE YOU LOOK. CATCHES AIR TAXIS TOO" }, { "W AND S IN A JET", "FASTER, AND SLOWER UNTIL IT HOVERS" }, { "W INTO A WALL", "JUMP AT IT AND CLIMB. CTRL LETS GO" }, { "CTRL", "DESCEND" }, { "E", "GET IN, ON OR OUT. LIFTS, ELEVATORS, WINDOWS" }, { "0-9 IN AN ELEVATOR", "THE FLOOR. ALSO W S, A D AND THE WHEEL" }, { "Q", "LIFT DOWN" }, { "C", "BRINGS WHAT YOU OWN ON WHEELS. AGAIN: THE NEXT" }, { "H", "BRINGS WHAT YOU OWN WITH WINGS. AGAIN: THE NEXT" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 215; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 38; }
         const std::vector<Item> m = items(); for (int i = 0; i < (int)m.size(); i++) { const bool on = i == sel; const float y = rowY(i); if (on) ui.rect(100, y - 13, 6, 54, hexC(U_AMBER)); ui.text(124, y, m[i].name.c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); if (!m[i].value.empty()) ui.text(620, y, ((on && page == PG_SET ? "< " : "") + m[i].value + (on && page == PG_SET ? " >" : "")).c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); }
     }
 

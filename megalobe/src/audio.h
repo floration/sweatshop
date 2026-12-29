@@ -9,7 +9,7 @@ struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
     struct Voice { const std::vector<float>* s; double pos, rate; float g; };
     std::vector<float> snd[E_N]; std::vector<Voice> voices; CRITICAL_SECTION cs; HWAVEOUT dev = 0; WAVEHDR hdr[BUFS]; short buf[BUFS][N * 2]; HANDLE ev = 0, th = 0; volatile bool quit = false; bool ok = false; u32 r = 991;
-    volatile float volume = .7f, city = 0, wind = 0, engine = 0, rpm = 0, rotor = 0, rotorV = 0, groan = 0, hall = 0, skid = 0, siren = 0, jet = 0; // set every frame
+    volatile float volume = .7f, city = 0, wind = 0, engine = 0, rpm = 0, rotor = 0, rotorV = 0, groan = 0, hall = 0, skid = 0, siren = 0, jet = 0, fan = 0, fanV = 0; // set every frame
     float n() { return rnd01(r) * 2 - 1; }
     template <class T> void make(int id, float secs, T f) { std::vector<float>& s = snd[id]; s.resize((size_t)(secs * RATE)); float pk = 1e-6f; for (size_t i = 0; i < s.size(); i++) s[i] = f(i / (float)RATE), pk = tmax(pk, fabsf(s[i])); for (size_t i = 0; i < s.size(); i++) s[i] *= tmin(1.0f, (s.size() - i) / 300.0f) / pk; }
     static float tone(float f, float t, float d) { return t < 0 ? 0 : sinf(2 * PI * f * t) * expf(-t * d); }
@@ -28,13 +28,14 @@ struct Audio {
         make(E_CALL, .35f, [&](float t) { return tone(880, t, 16) + tone(1175, t - .12f, 14); });
         make(E_WEB, .34f, [&](float t) { a += (n() - a) * (.12f + .6f * smooth(0, .10f, t)); return a * (expf(-t * 13) + .9f * expf(-(t - .06f) * (t - .06f) * 2600)) + tone(1500 - 2600 * t, t, 26) * .22f; });
         make(E_SLIDE, .55f, [&](float t) { a += (n() - a) * .07f; return a * sinf(PI * clampf(t / .5f, 0, 1)) * 1.6f + tone(74, t - .44f, 40) * .5f; });
+        make(E_BOOM, 1.8f, [&](float t) { a += (n() - a) * .06f; auto thud = [&](float u) { return u < 0 ? 0 : a * expf(-u * 7) * 3 + sinf(2 * PI * (46 - 14 * u) * u) * expf(-u * 5); }; return thud(t) + .9f * thud(t - .13f); });
         make(E_UI, .05f, [&](float t) { return tone(720, t, 80) + .3f * n() * expf(-t * 300); }); (void)b;
     }
-    float s[16] = {}, ph[12] = {}, lp[16] = {};
+    float s[16] = {}, ph[16] = {}, lp[16] = {};
     void mixInto(short* o) {
-        static float L[N], R[N]; const float want[11] = { city, wind, engine, rpm, rotor, rotorV, groan, hall, skid, siren, jet };
+        static float L[N], R[N]; const float want[13] = { city, wind, engine, rpm, rotor, rotorV, groan, hall, skid, siren, jet, fan, fanV };
         for (int i = 0; i < N; i++) {
-            for (int k = 0; k < 11; k++) s[k] += (want[k] - s[k]) * .0008f;
+            for (int k = 0; k < 13; k++) s[k] += (want[k] - s[k]) * .0008f;
             auto phase = [&](int k, float f) { ph[k] += f / RATE; ph[k] -= floorf(ph[k]); return ph[k]; };
             const float x = n(), y = n();
             lp[0] += (x - lp[0]) * .012f; lp[1] += (lp[0] - lp[1]) * .012f; // far traffic
@@ -47,7 +48,8 @@ struct Audio {
             lp[10] += (y - lp[10]) * .25f; const float sk = (lp[10] - lp[2]) * s[8];
             const float up = .5f - .5f * cosf(2 * PI * phase(8, .24f)), wa = sinf(2 * PI * phase(9, 620 + 720 * up)); lp[11] += (wa + .35f * wa * wa * wa - lp[11]) * .12f; // a siren, up and down
             lp[12] += (y - lp[12]) * .05f; lp[13] += (lp[12] - lp[13]) * .05f; const float je = (lp[13] * 5 + (lp[12] - lp[13]) * 1.2f + sinf(2 * PI * phase(10, 1900)) * .015f) * s[10];
-            const float m = hum * s[0] + lp[6] * s[2] + he + g + sk + lp[1] * 14 * s[7] + lp[11] * s[9] + je;
+            const float f1 = phase(11, 110 + 190 * s[12]), f2 = phase(12, 167 + 283 * s[12]); lp[14] += (x - lp[14]) * (.05f + .10f * s[12]); const float fa = (sinf(2 * PI * f1) * .30f + sinf(2 * PI * f2) * .20f + sinf(4 * PI * f1) * .10f + lp[14] * 1.1f) * s[11]; // ducted fans
+            const float m = fa + hum * s[0] + lp[6] * s[2] + he + g + sk + lp[1] * 14 * s[7] + lp[11] * s[9] + je;
             L[i] = m + wl; R[i] = m + wr;
         }
         EnterCriticalSection(&cs); for (size_t k = 0; k < voices.size();) { Voice& v = voices[k]; bool done = false; for (int i = 0; i < N; i++) { size_t p = (size_t)v.pos; if (p + 1 >= v.s->size()) { done = true; break; } const float f = (float)(v.pos - p), x = ((*v.s)[p] * (1 - f) + (*v.s)[p + 1] * f) * v.g; L[i] += x; R[i] += x; v.pos += v.rate; } if (done) { voices[k] = voices.back(); voices.pop_back(); } else k++; } LeaveCriticalSection(&cs);
@@ -63,17 +65,19 @@ struct Audio {
     void play(int id, float g, float rate = 1) { if (!ok || g < .01f) return; Voice v = { &snd[id], 0, rate, g }; EnterCriticalSection(&cs); if (voices.size() < 32) voices.push_back(v); LeaveCriticalSection(&cs); }
 
     void listen(Game& G, bool on, vec3 cam, float jet_) { // what is there to hear right now
-        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f };
+        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f, .9f };
         for (int e : G.ev) play(e, LOUD[e], .94f + .12f * rnd01(r));
         G.ev.clear();
-        if (!on) { city = .25f; wind = .08f; engine = rotor = groan = hall = skid = siren = jet = 0; return; }
+        if (!on) { city = .25f; wind = .08f; engine = rotor = groan = hall = skid = siren = jet = fan = 0; return; }
         float near_ = 0; for (const RoadCar& c : G.T.car) if (c.siren) { const float q = 1 - len(c.pos - cam) / 420; near_ = tmax(near_, q); } siren = near_ * near_ * .16f; jet = jet_ * jet_ * .55f;
         const bool d = G.mode == DRIVE, f = G.mode == FLY; const vec3 v = G.mode == FOOT ? G.vel : G.veh[G.cur].vel; const float sp = len(v), y = cam.y;
         city = .75f * expf(-y / 450) + .03f; const float up = smooth(15, 1500, y);
         wind = clampf(.05f + up * .55f * G.wind + (G.mode == FOOT && !G.ground ? sp * .011f : sp * .004f), 0, 1); if (G.room) city *= .22f, wind *= .25f; // walls
-        engine = d ? .16f + .20f * clampf(sp / 25, 0, 1) : 0; if (d) { static const float GEAR[] = { 0, 9, 17, 27, 39, 54, 80 }; int g = 0; while (g < 5 && sp > GEAR[g + 1]) g++; rpm = .15f + .85f * (sp - GEAR[g] * .55f) / (GEAR[g + 1] - GEAR[g] * .55f); }
-        skid = 0; if (d) { const vec3 q = dirFrom(G.veh[G.cur].yaw, 0); const float side = fabsf(dot(v, cross(q, UP))); skid = G.veh[G.cur].down ? clampf((side - 2.5f) * .05f, 0, .3f) : 0; }
-        rotor = f ? .55f * G.veh[G.cur].spin : 0; rotorV = f ? tmax(.05f, G.veh[G.cur].spin) : 0;
+        const Veh* ve = G.mode == FOOT ? 0 : &G.veh[G.cur]; const bool hum_ = ve && (ve->mesh == M_BIKE || ve->mesh == M_FLYCAR || ve->mesh == M_AIRTAXI), own_ = ve && ve->jet(); fan = hum_ ? .16f + .12f * clampf(sp / 60, 0, 1) : 0; fanV = clampf(sp / 90, 0, 1);
+        if (own_) jet = tmax((float)jet, ve->spin * (.12f + .22f * smooth(0, 250, ve->air) + (ve->burn ? .34f : 0))); else if (ve && ve->guest) jet = ve->mesh == P_JET || ve->mesh == M_LINER ? .10f + .14f * smooth(4, 90, sp) : jet * .3f; if (ve && ve->guest && G.first) city *= .3f, wind *= .4f;
+        engine = d && !hum_ ? .16f + .20f * clampf(sp / 25, 0, 1) : 0; if (d) { static const float GEAR[] = { 0, 9, 17, 27, 39, 54, 120 }; int g = 0; while (g < 5 && sp > GEAR[g + 1]) g++; rpm = .15f + .85f * (sp - GEAR[g] * .55f) / (GEAR[g + 1] - GEAR[g] * .55f); }
+        skid = 0; if (d && !hum_) { const vec3 q = dirFrom(G.veh[G.cur].yaw, 0); const float side = fabsf(dot(v, cross(q, UP))); skid = G.veh[G.cur].down ? clampf((side - 2.5f) * .05f, 0, .3f) : 0; }
+        const bool chop_ = f && G.veh[G.cur].heli(); rotor = chop_ ? .55f * G.veh[G.cur].spin : 0; rotorV = chop_ ? tmax(.05f, G.veh[G.cur].spin) : 0;
         const int b = G.C.nearBig(cam, 40); groan = 0; if (b) { const City::Sway& s_ = G.C.now[b]; const Bld& q = G.C.bld[b]; const float a = sqrtf(s_.ax * s_.ax + s_.az * s_.az) / tmax(.1f, q.amp); groan = clampf(a * .22f * smooth(40, 1200, y) + .03f, 0, .3f); }
         hall = fabsf(cam.x - HWY_X) < 29 && cam.y < 50 && cam.z > HALL_Z0 && cam.z < HALL_Z1 ? .5f : 0;
     }
