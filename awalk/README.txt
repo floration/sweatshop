@@ -46,6 +46,16 @@ HOW TO DRIVE
               three near misses, a long drift, getting past them. Take it or
               ignore it. Win for the cash and a lot of heat. Run out of time
               or crash and you pay.
+  Disasters   About half way through most events the county joins in for 25
+              seconds. Every region has its own: a twister throwing cars
+              around the desert, a wildfire dropping trees, an avalanche,
+              waves and boats over the seawall, a canyon coming down, an
+              earthquake, an eruption, a supercell. A ring on the road marks
+              where something is about to land, stripes mean those lanes are
+              about to go, and there is always a way past. It hits rivals and
+              police as hard as you, and ends with one enormous thing. A close
+              call builds heat and nitro. Get through without a crash and both
+              are full. Level 1 events are calm.
   Drift       Tap the brake while turning, or pull the handbrake. Hold the
               brake to just slow down. Drifts fill the nitro.
   Nitro       Also fills from near misses and from driving in the oncoming
@@ -150,8 +160,9 @@ the build. These draw offscreen and write to test_results/. Useful names: ui,
 tall, audio, action, roads, career (how fast cars unlock, and that old saves
 still load), cars0-2, hood0-3, spots0-7, world0-8, bot0-7, ace00-27 (a clean
 driver; first digit is the difficulty, second is which eighth of the events),
-old00-27 (the same with nobody igniting, to compare), heat0-1 (heat lines and
-dares by day and by night), chase0-1 (police effects), cops0-2 (the cruisers),
+old00-27 (the same with no igniting and no disasters, to compare), heat0-1 (heat
+lines and dares by day and by night), epic0-7 and nite0-7 (each region's
+disaster from start to finish, by day and after dark), chase0-1 (police effects), cops0-2 (the cruisers),
 cuts0-7 (what the shortcuts are worth), detail0-7 (each region's landmarks,
 signs, crowds and clutter up close), crash0-1 (eight kinds of accident as strips
 of pictures), crashes (600 wrecks, checked for landing and stopping), sky0-7
@@ -162,6 +173,8 @@ of pictures), crashes (600 wrecks, checked for landing and stopping), sky0-7
   src/scene.h     drawing the race, particles, cameras
   src/sim.h       driving, AI, police, weapons, rules
   src/heat.h      heat lines, ignition and dares
+  src/wrath.h     the disasters; src/wrathfx.h draws them, src/titan.h builds
+                  the trees, towers and boulders that come down
   src/wreck.h     what a car does in a crash: tumbling, dents, lost wheels
   src/track.h     roads, land and scenery
   src/details.h   landmarks, crowds, fences, street furniture, roadworks

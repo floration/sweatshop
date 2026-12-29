@@ -58,6 +58,9 @@ vec3 skyBase(vec3 d) {
 }
 
 // the color far things fade to. With the sun down only the lowest strip of sky burns, and a mile of air doesn't: it takes the color from higher up
+#define FIND_BAD 0
+// one broken pixel gets smeared across the picture by the speed blur, so none may leave a shader. FIND_BAD paints them instead
+vec3 safe(vec3 c, vec3 mark) { bool bad = any(isnan(c)) || any(isinf(c)) || any(lessThan(c, vec3(-0.001))); return bad ? (FIND_BAD == 1 ? mark : vec3(0.0)) : min(c, vec3(900.0)); }
 vec3 hazeAt(vec3 d) {
     float dusk = u.sky.w > -0.5 && u.glow.w < 0.5 ? 1.0 : 0.0; vec3 f = skyBase(vec3(d.x, max(d.y, 0.0) * 0.5 + mix(0.01, 0.11, dusk), d.z));
     return dusk > 0.5 ? mix(f, u.horizon.rgb, 0.45) : f;

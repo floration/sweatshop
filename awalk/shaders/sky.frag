@@ -46,8 +46,13 @@ void main() {
             c += vec3(2.6, 0.60, 0.07) * run * m * smoothstep(0.02, 0.10, el) * mix(0.55, 1.2, night);
             float up = max(el - 0.225, 0.0), wide = 0.10 + up * 0.75; float body = smoothstep(wide, wide * 0.25, abs(da - up * 0.55 + (texture(noiseTex, vec2(el * 0.9 - u.cam.w * 0.004, 0.7)).r - 0.5) * 0.22)) * smoothstep(0.0, 0.03, up) * smoothstep(1.5, 0.5, up); float puff = texture(noiseTex, vec2(da * 0.55, el * 0.7 - u.cam.w * 0.006)).r * 0.7 + texture(noiseTex, vec2(da * 1.9, el * 2.1 - u.cam.w * 0.010)).a * 0.3;
             c = mix(c, u.horizon.rgb * 0.42 * (0.55 + puff * 0.8) + vec3(1.3, 0.28, 0.04) * exp(-up * 16.0) * mix(0.35, 0.8, night), body * smoothstep(0.30, 0.55, puff) * 0.92);
+            float er = u.misc2.w; if (er > 0.01) {     // and when it goes off: a column of ash lit from inside, a fountain of lava, streams down every side
+                float wd = (0.045 + up * 0.62 + 0.42 * up * up) * mix(0.3, 1.0, er), q1 = texture(noiseTex, vec2(da * 1.1, el * 1.15 - u.cam.w * 0.045)).r, q2 = texture(noiseTex, vec2(da * 3.4 + 0.3, el * 3.6 - u.cam.w * 0.10)).a, dn = q1 * 0.62 + q2 * 0.42; float col = smoothstep(1.0, 0.62, abs(da - up * 0.12) / wd + (dn - 0.5) * 1.1) * smoothstep(0.0, 0.015, up) * smoothstep(1.25 * er + 0.01, 0.55 * er, up);
+                vec3 ash = vec3(0.045, 0.038, 0.036) * (0.4 + dn * 1.7) + u.sunCol.rgb * 0.018 * smoothstep(0.45, 0.70, dn); ash += vec3(3.4, 0.62, 0.05) * exp(-up * 7.0) * smoothstep(0.62, 0.36, dn) + vec3(1.0, 0.13, 0.015) * exp(-up * 3.2) * smoothstep(0.56, 0.40, q2) * 0.8; c = mix(c, ash, col * er);
+                float jet = texture(noiseTex, vec2(da * 9.0, el * 1.3 - u.cam.w * 0.42)).r, fw = 0.018 + up * 0.42; c += vec3(5.5, 1.35, 0.14) * smoothstep(fw, fw * 0.2, abs(da)) * smoothstep(0.36, 0.70, jet + 0.16 * exp(-up * 9.0)) * smoothstep(0.27, 0.02, up) * step(0.0002, up) * er * 1.5;
+                float rv = texture(noiseTex, vec2(da * 5.0 + el * 0.8, el * 0.55 + u.cam.w * 0.012)).b; c += vec3(3.4, 0.62, 0.05) * smoothstep(0.050, 0.012, abs(rv - 0.5)) * m * smoothstep(0.42, 0.05, abs(da)) * smoothstep(0.03, 0.12, el) * er; }
         }
     }
     if (d.y < 0.0 && region == 3) c = mix(c, vec3(0.015, 0.09, 0.11) + skyBase(vec3(d.x, 0.05, d.z)) * 0.55, smoothstep(0.0, -0.01, d.y) * 0.6);
-    o = vec4(c, 1.0);
+    o = vec4(safe(c, vec3(60.0, 60.0, 0.0)), 1.0);
 }

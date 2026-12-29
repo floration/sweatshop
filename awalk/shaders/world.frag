@@ -120,5 +120,5 @@ void main() {
         c = mix(c, e * (mat == 14 ? 1.0 : smoothstep(0.0, 0.5, occ)), k);
     }
     if (mat == 14) c = mix(vec3(0.016, 0.018, 0.025) + vec3(0.069, 0.074, 0.095) * exp(-abs(v.y) * 5.0), c, smoothstep(15.0, 4.5, length(wp.xz)));
-    o = vec4(fogged(c, rel), alpha);
+    o = vec4(safe(fogged(c, rel), vec3(0.0, 0.0, 60.0)), alpha);
 }

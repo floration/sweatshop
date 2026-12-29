@@ -38,6 +38,7 @@ struct FrameDesc {
     vec3 sun, sunCol, skyTop, horizon, ground; float amb, shadowK, night, fogD, tunnel; float region, clouds, wet, studio, snow, rain;
     vec3 skyTint, glow; float skyLayer, stars, disc;      // which of UniverseBox's skies (-1: a painted one, for storms), town or lava light on the horizon, 0 nothing 1 sun 2 moon
     vec3 hlPos, hlDir, hlCol; float hlOn; vec3 shadowC;
+    float wrath;      // how far into a disaster we are, 0..1 (the volcano in the sky goes off with it)
     float fade, exposure, bloom, vignette, sat, blur, glitch, shafts, contrast, dim; vec3 flashCol; float flash; vec3 tint;
     std::vector<Light> lights; std::vector<MeshDraw> world, shadow[2]; std::vector<CarDraw> cars; std::vector<FxV> fx; std::vector<UiV> ui;
     void clear() { lights.clear(); world.clear(); shadow[0].clear(); shadow[1].clear(); cars.clear(); fx.clear(); ui.clear(); }
@@ -301,7 +302,7 @@ struct Renderer {
         set4(u.cam, f.cam, f.time); set4(u.camR, f.r, f.tx); set4(u.camU, f.u, f.ty); set4(u.camF, f.f, 0); set4(u.sun, sd, f.amb); set4(u.sunCol, f.sunCol, f.shadowK); set4(u.skyTop, f.skyTop, f.night); set4(u.horizon, f.horizon, f.fogD); set4(u.ground, f.ground, f.tunnel);
         std::vector<std::pair<float, int>> ord; for (size_t i = 0; i < f.lights.size(); i++) { float dd = len(f.lights[i].pos - f.cam) - f.lights[i].radius; if (dd < 400) ord.push_back(std::make_pair(dd, (int)i)); } std::sort(ord.begin(), ord.end()); int nl = (int)tmin((size_t)24, ord.size());
         for (int k = 0; k < nl; k++) { const Light& L = f.lights[ord[k].second]; set4(u.lp[k], L.pos - f.cam, L.radius); set4(u.lc[k], L.col, 0); }
-        u.misc[0] = f.region; u.misc[1] = f.clouds; u.misc[2] = f.wet; u.misc[3] = (float)nl; u.misc2[0] = f.studio; u.misc2[1] = f.snow; u.misc2[2] = f.rain; set4(u.hlp, f.hlPos - f.cam, f.hlOn); set4(u.hld, norm(f.hlDir), 0); set4(u.hlc, f.hlCol, 0); set4(u.sky, f.skyTint, gLut.ready ? f.skyLayer : -1); set4(u.glow, f.glow, f.disc); u.sky2[0] = starUp ? f.stars : 0; memcpy(dst, &u, sizeof u);
+        u.misc[0] = f.region; u.misc[1] = f.clouds; u.misc[2] = f.wet; u.misc[3] = (float)nl; u.misc2[0] = f.studio; u.misc2[1] = f.snow; u.misc2[2] = f.rain; u.misc2[3] = f.wrath;set4(u.hlp, f.hlPos - f.cam, f.hlOn); set4(u.hld, norm(f.hlDir), 0); set4(u.hlc, f.hlCol, 0); set4(u.sky, f.skyTint, gLut.ready ? f.skyLayer : -1); set4(u.glow, f.glow, f.disc); u.sky2[0] = starUp ? f.stars : 0; memcpy(dst, &u, sizeof u);
     }
     void view(VkCommandBuffer c, int x, int y, int w, int h) { VkViewport vp = { (float)x, (float)y, (float)w, (float)h, 0, 1 }; VkRect2D sr = { { x, y }, { (u32)w, (u32)h } }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); }
     void begin(VkCommandBuffer c, VkImageView col, VkImageView res, VkImageView dep, int w, int h, bool clear) {

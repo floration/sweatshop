@@ -251,7 +251,7 @@ struct Track {
 
 // ------------------------------------------------------------------ light and weather
 static void setEnv(FrameDesc& f, int region, int tod, bool snowing, bool painted = false) {
-    f.skyLayer = -1; f.skyTint = V(1, 1, 1); f.glow = V(0, 0, 0); f.stars = 0; f.disc = 1; bool ub = tod < T_STORM && gLut.ready && !painted;     // ub: UniverseBox's sky, and the light that goes with it
+    f.wrath = 0; f.skyLayer = -1; f.skyTint = V(1, 1, 1); f.glow = V(0, 0, 0); f.stars = 0; f.disc = 1; bool ub = tod < T_STORM && gLut.ready && !painted;     // ub: UniverseBox's sky, and the light that goes with it
     f.region = (float)region; f.studio = 0; f.wet = 0; f.rain = 0; f.snow = snowing ? 1.0f : 0.0f; f.night = 0; f.tunnel = 0; f.shadowK = 0.92f; f.vignette = 0.42f; f.sat = 1.10f; f.contrast = 1.06f; f.bloom = 0.55f; f.shafts = 0.55f; f.tint = V(1, 1, 1);
     static const vec3 GR[NREGION] = { { .34f, .23f, .14f }, { .085f, .085f, .040f }, { .15f, .15f, .13f }, { .20f, .17f, .10f }, { .33f, .165f, .09f }, { .17f, .165f, .16f }, { .10f, .065f, .050f }, { .085f, .095f, .045f } }; f.ground = GR[region]; float az = region == R_COAST ? 0.9f : 0.75f;
     switch (tod) {
