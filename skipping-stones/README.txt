@@ -91,5 +91,6 @@ The mountains, trees, plants and boulders are grown by code from ggscapes, and t
 Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
-any of these words: look bed hand throw mouse same bucket page wind walk sound, or all. A file obj\throwtest runs the
-stone physics alone.
+any of these words: look bed hand throw mouse same bucket page wind walk sound, or all. The word film makes
+test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw. A file obj\throwtest runs
+the stone physics alone.

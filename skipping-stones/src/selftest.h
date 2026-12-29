@@ -8,6 +8,8 @@ static void give(int kind, int n) { G.pouch.assign(1, kind * World::EACH + n); G
 static void throwIt(float pace, float sloppy, u32 seed) { G.arm.lay(WD.shape[G.handShape].mass); G.trace = fakeSwing(G.arm, pace, sloppy, seed); double let = G.trace.back().t; G.lastBody = fakeBody(let, sloppy, seed); G.letGo = let; G.bHold = 1.1f; G.bodyShow = 2.8f; G.lastA = 1; Swing w = G.arm.judge(G.trace, WD.shape[G.handShape].mass, G.grip, G.lastBody); if (!w.ok) { LOG("PROBLEM: the swing was not a throw"); return; } G.lastTrace = G.trace; G.toss(w); }
 static bool has(const std::string& s, const char* w) { return s.find("all") != std::string::npos || s.find(w) != std::string::npos; }
 
+#include "film.h"
+
 static void selfTest(const std::string& part) {
     G.mode = MODE_PLAY; G.started = true; for (int i = 0; i < 4; i++) { run(1 / 60.f); picture(0); }
     if (has(part, "look")) {
@@ -48,5 +50,6 @@ static void selfTest(const std::string& part) {
     if (has(part, "sound")) {
         A.reset(); A.peak = 0; short b[Audio::N * 2]; double e = 0; auto hear = [&](float s) { e = 0; int n = (int)(s * 100); for (int i = 0; i < n; i++) { A.mix(b); for (short q : b) e += (q / 32768.) * (q / 32768.); } return sqrt(e / (n * Audio::N * 2)); }; double quiet = hear(3); LOG("sound: the lake alone %.4f, peak %.2f", quiet, A.peak); A.peak = 0; for (int i = 0; i < 12; i++) { A.skip(V(0, 0, -5.f - i * 4), 1, .042f, 20 - i, 60, .1f); hear(.2f); } LOG("sound: skips peak %.2f", A.peak); A.peak = 0; A.plunk(V(0, 0, -20), .04f, 4, .15f); double pl = hear(.6f); LOG("sound: plunk %.4f, peak %.2f, echo after a second %.4f, thrown out %d", pl, A.peak, hear(1), A.blown);
     }
+    if (part.find("film") != std::string::npos) { static Film f; f.run(); }
     if (tN) LOG("game %.3f ms a tick of 1/60 s, putting a frame together %.3f ms", tUpd * 1000 / tN, tFrame * 1000 / tN);
 }

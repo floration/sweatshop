@@ -46,13 +46,13 @@ call :unlock skipping-stones.exe
 rem ggscapes and UniverseBox do not change, so they are compiled once
 if not exist obj\ubxsky.obj cl %CLF% /Iggs /Iuniversebox_src\include /c /Foobj\ ggs\ubxsky.cpp || goto fail
 if not exist obj\garden.obj cl %CLF% /Iggs /Iuniversebox_src\include /c /Foobj\ src\garden.cpp || goto fail
-cl %CLF% /fp:fast /Foobj\ /Feskipping-stones.exe src\main.cpp obj\ubxsky.obj obj\garden.obj /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib || goto fail
+cl %CLF% /fp:fast /Foobj\ /Feskipping-stones.exe src\main.cpp obj\ubxsky.obj obj\garden.obj /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib ole32.lib mfuuid.lib || goto fail
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock skipping-stones.exe
-g++ -std=c++17 -O2 -static -mwindows -pthread -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iggs -Iuniversebox_src/include -o skipping-stones.exe src/main.cpp src/garden.cpp ggs/ubxsky.cpp -lwinmm -lgdi32 -luser32 -ladvapi32 || goto fail
+g++ -std=c++17 -O2 -msse4.1 -static -mwindows -pthread -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iggs -Iuniversebox_src/include -o skipping-stones.exe src/main.cpp src/garden.cpp ggs/ubxsky.cpp -lwinmm -lgdi32 -luser32 -ladvapi32 -lole32 -lmfuuid || goto fail
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it aside so the build can write a new one.
