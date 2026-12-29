@@ -37,10 +37,22 @@ ACTIVE TO IDLE
    Starts by hand. Every reset automates the job from the reset below it, so your hands always
    move up to the newest thing. Offline progress counts, with a cap that upgrades raise.
 
+A WALL PER PAGE (usbTypeF: "pretty shallow, the sections are not timewalled, you never need the layers page")
+   Every page holds back the next step with time, and the way through is a choice on that page.
+   Layers  crusts take hand-seconds, not clay. Share the hands: crust now, or layer upgrades for later.
+   Kiln    batches bake 90, 40 or 15 s, one at a time. Pots or shards, and which pots stand together.
+   Giant   an order per meal, x3 bites. Four kinds, and each kind is filled on another page.
+   Sky     the next planet takes bites AND served orders. One sun: speed and orders for one planet.
+   Helpers automate the clicking, never these choices.
+
 PACING (measured with src\bot.cpp, which plays well and never sleeps; people will be slower)
-   first gubby 1 s, first layer 1 min, first fire 4.5 min, first eat 28 min, second planet 6.5 h,
-   then about 3.3 h a planet, ending 23 h (19 h at the short ticks of the open game).
-   Longest time without anything new: 1 h 15 min. Looking in only two minutes every hour: 39 h.
+   first layer 21 s, first fire 1m39s, first eat 14m45s, planets at 2h09m, 3h15m, 4h50m, 7h47m and
+   11h29m, ending 14h41m with 140 meals and 112 orders. Longest time without anything new: 31 min.
+   What each choice is worth, as time to the ending when it is ignored ("foe 100"):
+      hands shared out evenly 23 h, set once and forgotten 86 h, all on crusts over 100 h
+      Layers page never opened: stuck after the first meal. Orders ignored: never a second planet
+      sun never moved 21 h, only gentle 34 h, only roaring 30 h, empty shelf 48 h, no organs 34 h
+      looking in once an hour 77 h
 
 WHAT THE HOSTILE PLAYERS TAUGHT (src\foe.h, run "foe 80" after every rule change)
    Bites must count the digits of the pile, never a power of the pile. With a power, one patient
@@ -51,6 +63,9 @@ WHAT THE HOSTILE PLAYERS TAUGHT (src\foe.h, run "foe 80" after every rule change
    One Nibblet stays after every reset, so nobody is ever stuck at zero.
    The kiln refuses to fire for less than a tenth of your pots.
    Everything that can be bought for ever has an automatic buyer.
+   Neighbor bonuses that grow straight with depth run away from planet three on, so they go by the
+   square root past 100 digits. Layer prices have to be cubic, squares ran away too.
+   Someone who rarely looks in must still get somewhere: orders gain a plate per hour waited, up to six.
    Still a trap on purpose: skipping shards, pots on the shelf, organs or helpers is very slow.
 
 THE BALL (after the ending)

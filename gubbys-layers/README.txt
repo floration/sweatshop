@@ -11,27 +11,36 @@ CONTROLS
    Move the mouse over the block   scrape up clay, no clicking needed
    Click                           everything in the panel on the right; hold to keep buying
    1 to 8                          make a gubby of that size
-   M                               buy every gubby and layer upgrade you can
+   M                               buy every gubby you can
    Tab                             next page of the panel
    F11 or Alt+Enter                fullscreen, Esc leaves it
    Hover over things to read what they do. Volume is on the More page.
 
 HOW IT GOES
-   Dig      Scraping and gubbies make clay. Dig deep enough and the layer is cleared. Cleared
-            layers keep paying their own clay, which buys that layer's upgrade.
-   Gubbies  Eight sizes. Each one makes the size below it, the smallest digs.
-   Fire     Trades clay, gubbies and layers for pots and shards. Pots multiply all clay, shards
-            buy upgrades. Glazed pots on the shelf help too, and some glazes pair up.
-   Eat      Clear all six layers and the giant wakes up. He eats everything and leaves bites,
-            which buy helpers that play for you, and open six runs with a broken rule each.
-   Orbit    Enough bites hang a new planet. Six planets, each with its own rule. They all run at
-            once, and each one helps the two hanging next to it. On the way to the next planet
-            there are three marks, and each one makes his bites x1.5.
+   Dig      Scraping and gubbies make clay. Under every layer is a hard crust, and clay does not
+            break it: only hands do.
+   Gubbies  Eight sizes. Each one makes the size below it, the smallest digs. Every full ten of a
+            size is one more pair of hands.
+   Layers   The dots share your hands out between the crust and the layers you have cleared. Hands on
+            a layer dig its own clay, and each layer's upgrade does something different. More hands
+            on the crust is faster now, more hands on the layers is stronger later.
+   Kiln     A batch takes your clay and gubbies and bakes for a while: gentle is slow and gives pots,
+            roaring is quick and gives shards. Pots multiply all clay, shards buy upgrades. Glazed
+            pots on the shelf can be moved, and some glazes pair up side by side. Broken crusts
+            and layer clay stay when you fire.
+   Giant    Clear all six layers and he wakes up. He eats everything and leaves bites, which buy
+            helpers and open six runs with a broken rule each. After the first meal he orders
+            something each time: clay from certain layers, batches of a certain heat, two glazes
+            side by side, or hands on certain layers. Served, a meal is worth three.
+   Sky      The next planet takes bites and served orders, 8 for the second planet and 24 for the
+            ending. Six planets, each with its own rule, all running at once, each helping its two
+            neighbors. One of them is in the sun: it goes twice as fast and cooks his orders.
    Stars    Every planet earns up to 100 stars for its deepest dig. They stay for ever.
    Ball     Squashing all six planets is the ending, and then you can dig into the ball: planets
             start over and hang themselves, and every dough you got makes all clay x10. No end.
-   Played by a bot that follows the rules without mistakes the ending takes 19 to 23 hours, most of
-   them idle. First layer 1 minute, first firing 4 minutes, first meal 28 minutes, planet two 6 hours.
+   A bot that plays well and never sleeps needs about 15 hours to the ending. First layer 21 seconds,
+   first firing 2 minutes, first meal 15 minutes, planet two 2 hours. People will be slower.
+   Saves from older versions load. Layer upgrades start over in them, and orders start at none.
 
 NUMBERS
    There is no biggest number. 1.23e45 is 1.23 with 45 zeros. e1.23e4 is ten to the 12,300. ee1.00e20
@@ -43,7 +52,8 @@ BUILD
    it to gubbys-layers_prebuilt.exe. C++17, Win32 and Vulkan only. No libraries.
    shots.req   (any content) also renders screenshots into shots\ without showing a window
    bot.req     only lets the bot play, result in obj\bot.txt: "80" plays 80 hours well, "foe 80" plays
-               it in 23 bad or sneaky ways, "endless 40" goes on after the ending, "plan 40" helps pricing
+               it in 32 bad or sneaky ways ("foe 80 word" only those with that word in the name),
+               "endless 40" goes on after the ending, "plan 40" helps pricing
 
 FILES
    src\sim.h      every rule and number          src\game.h     the set, the panel, saving
