@@ -1,0 +1,7 @@
+skipping-stones.exe
+obj/
+test_results/
+*.cache
+*.log
+*.sav
+*.pdb

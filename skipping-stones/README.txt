@@ -1,0 +1,70 @@
+SKIPPING STONES
+===============
+A quiet lake, a beach full of stones, and the throw. There is no hidden skip number: a stone skips when the
+water it is pushing on throws it back up.
+
+Run skipping-stones_prebuilt.exe, or build it yourself with build.bat. Windows, needs a graphics card with
+Vulkan 1.3. The very first start takes a few seconds longer, while the graphics driver prepares the shaders.
+
+
+CONTROLS
+--------
+  W A S D            walk (Shift faster, Ctrl or C crouch). You can wade in until it gets deep
+  Mouse              look, which is also the aim
+  E or F             pick up the stone you look at (a left click does it too when your hand is empty)
+  Hold left mouse    throw, see below
+  Right mouse        turn the stone over in your hand
+  Mouse wheel        how far the front edge of the stone is up
+  Q, 1 to 6          choose a stone from the pouch, which holds six
+  X                  put the stone down
+  Tab                notebook, with your best throws
+  Esc                menu: wind, light, mouse, sound, picture
+  F11, Alt+Enter     full screen
+
+
+THE THROW
+---------
+Stand at the edge of the water with a stone in your hand. Hold the left mouse button, follow the curved line
+from right to left, and let go at its end.
+
+  Speed along the line       the speed of the stone. Heavy stones have a longer line
+  The flick at the end       the spin, which keeps the stone level
+  Staying on the line        leave it and the stone wobbles and leans
+  How high you let go        too high and it comes down steep
+  When you let go            early goes off to the right, late to the left
+
+Every movement of the mouse is used with its own time, so the frame rate makes no difference to a throw.
+The line fades away as you get better. In the menu it can also be always there, or never. If the movement feels
+too long or too short for your mouse, change "Mouse, throwing". "Size of the line" changes how big it is drawn.
+
+There is no arrow for the wind. Look at the grass, the trees and the dark patches on the water.
+
+
+WHAT IS SIMULATED
+-----------------
+  Stones    ten kinds, 14 shapes of each. Weight, balance and spin come from the shape. Every wet triangle is
+            pushed by the water on its own, 7680 times a second.
+  Water     the wind waves you see are the ones the stone hits. Around the stone the lake is a grid of 5 cm
+            squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
+  A skip    counts when the stone has been off the water for at least 0.045 seconds.
+  Sound     all calculated, nothing recorded. Each kind of rock has its own note, and the mountains answer.
+Thrown stones stay on the bottom of the lake. In the shallows you can wade out and get them back.
+
+
+NOT IN YET
+----------
+Breaking rocks and shaping stones, fish, the rest of the shore, multiplayer, contests and replays. There is also
+no hand: the stone floats where your hand would be.
+
+
+BUILDING
+--------
+build.bat finds the Visual Studio Build Tools (or uses g++), compiles the shaders into the source, builds
+skipping-stones.exe and copies it to skipping-stones_prebuilt.exe. No external libraries.
+The mountains, trees, plants and boulders are grown by code from ggscapes, and the sky comes from UniverseBox.
+
+Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
+
+A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
+any of these words: look bed hand throw mouse same page wind walk sound, or all. A file obj\throwtest runs the
+stone physics alone.
