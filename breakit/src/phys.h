@@ -10,14 +10,14 @@ struct DustReq { vec3 p, d; int mat; float amt, spread; u32 col; };
 static std::vector<DustReq> g_dust;
 struct ChipReq { vec3 p, v; int mat; u32 col; float s; };
 static std::vector<ChipReq> g_chipReq;
-struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0, yaw = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; int fed = 0; bool touched = false; float base = 0; };   // fed: which machine brought it, 1 pitched, 2 on the belt. What breaks before you touch it (base) pays nothing   // water: pieces of it and how many neighbours hold each
+struct ItemState { int type = -1; bool live = false; float area = 0, broken = 0, paid = 0, mass = 0, yaw = 0; vec3 at; vec3 lastHit; int hits = 0; float age = 0; bool wrecked = false; int spill = 0; float jet = -1, jetT = 0; std::vector<std::pair<int, int>> water; int fed = 0; bool touched = false; float base = 0; bool iced = false, chewed = false; float share = 1, chainT = 0, chainPay = 0; int chain = 0; };   // iced: some of it was frozen. chewed: it went into the shredder. share: how much of its worth it pays. chain: dominoes fallen one after another   // fed: which machine brought it, 1 pitched, 2 on the belt. What breaks before you touch it (base) pays nothing   // water: pieces of it and how many neighbours hold each
 static std::vector<ItemState> IT;
 
 struct Node { vec3 lo, hi; int l, n; };   // n > 0: leaf holding n pieces from l; n == 0: children at l and l + 1
 struct Body {
     bool used = false, fixed = false, asleep = false, solidOnly = false, held = false; vec3 x, v, w, v0, w0, lc, lo, hi, llo, lhi; quat q; mat3 R, iL, iW; float m = 0, im = 0, rad = 0, still = 0, fric = .5f, rest = .1f, age = 0; int item = -1, hull = -1;
     std::vector<int> pc; std::vector<Node> bvh; std::vector<int> ord; bool stress = false; float stressT = 0; float grip = 1; bool vehicle = false, hide = false; float broke = 0; int serial = 0;
-    vec3 drive = { 0, 0, 0 }; int ghost = 0;   // drive: how fast its surface moves (a conveyor belt). ghost: the machine it is just coming out of and does not touch
+    vec3 drive = { 0, 0, 0 }; int ghost = 0; bool tipped = false, chewed = false, nimble = false; float chewT = 0;   // nimble: a domino, whose slow start must not be mistaken for standing still. tipped: a domino that has fallen. chewed: came out of the shredder. chewT: how long the rollers have been at it. ghost -1: riding the lift, touches nothing that is bolted down. drive: how fast its surface moves (a conveyor belt). ghost: the machine it is just coming out of and does not touch
     Xf xf() const { return X(R, x - R * lc); }
     vec3 velAt(vec3 p) const { return v + cross(w, p - x); }
 };
@@ -70,7 +70,7 @@ static void rebuild(int bi) {
     else { b.im = 1 / m; float e = len2(b.lhi - b.llo) * m * .035f + 1e-8f; for (int i = 0; i < 3; i++) I.r[i][i] += e; b.iL = inverse(I); }
     updRot(b); updAabb(b); b.rad = len(b.lhi - b.llo) * .5f; b.ord = b.pc; b.bvh.clear(); if (!b.pc.empty()) buildNode(b, 0, (int)b.ord.size());
     b.solidOnly = !anch && m < .03f && maxc(b.lhi - b.llo) < .12f; b.asleep = false; b.still = 0; if (b.hull >= 0) { freePiece(b.hull); b.hull = -1; }
-    if (!anch && b.pc.size() > 1 && maxc(b.lhi - b.llo) < .30f) { int h = allocPiece(); if (h >= 0) { Piece q = makeBox(b.llo, b.lhi); q.live = true; q.body = bi; q.mat = PC[b.pc[0]].mat; PC[h] = q; b.hull = h; } }
+    if (!anch && b.pc.size() > 1 && maxc(b.lhi - b.llo) < .30f) { int h = allocPiece(); if (h >= 0) { Piece q = makeBox(b.llo, b.lhi); if (b.nimble) { int big = b.pc[0]; float all = 0; for (int id : b.pc) { all += PC[id].vol; if (PC[id].vol > PC[big].vol) big = id; } if (PC[big].vol > all * .8f) { q = PC[big]; q.bonds.clear(); q.vb = -1; q.vn = 0; q.anchored = false; q.item = -1; } } /* a domino stands turned, so a box along the axes would reach its neighbors */ q.live = true; q.body = bi; q.mat = PC[b.pc[0]].mat; PC[h] = q; b.hull = h; } }
 }
 static void wake(Body& b) { b.asleep = false; b.still = 0; }
 static void wakeBox(vec3 lo, vec3 hi) { for (Body& b : BD) if (b.used && b.asleep && b.lo.x < hi.x && b.hi.x > lo.x && b.lo.y < hi.y && b.hi.y > lo.y && b.lo.z < hi.z && b.hi.z > lo.z) wake(b); }
@@ -181,7 +181,7 @@ struct Phys {
         sorted.clear(); for (int i = 1; i < MAXB; i++) if (BD[i].used) sorted.push_back(i); std::sort(sorted.begin(), sorted.end(), [](int a, int b) { return BD[a].lo.x < BD[b].lo.x; });
         pairs.clear(); std::vector<int> run; for (int i : sorted) {
             Body& b = BD[i]; bool mv = !b.fixed && !b.asleep; if (mv) pairs.push_back({ 0, i }); size_t k = 0;
-            for (size_t j = 0; j < run.size(); j++) { Body& c = BD[run[j]]; if (c.hi.x < b.lo.x) continue; run[k++] = run[j]; if ((!mv && (c.fixed || c.asleep)) || c.lo.z > b.hi.z || c.hi.z < b.lo.z || c.lo.y > b.hi.y || c.hi.y < b.lo.y) continue; if (b.solidOnly && c.solidOnly) continue; if ((b.ghost && b.ghost == run[j]) || (c.ghost && c.ghost == i)) continue; pairs.push_back({ run[j], i }); }
+            for (size_t j = 0; j < run.size(); j++) { Body& c = BD[run[j]]; if (c.hi.x < b.lo.x) continue; run[k++] = run[j]; if ((!mv && (c.fixed || c.asleep)) || c.lo.z > b.hi.z || c.hi.z < b.lo.z || c.lo.y > b.hi.y || c.hi.y < b.lo.y) continue; if (b.solidOnly && c.solidOnly) continue; if ((b.ghost && b.ghost == run[j]) || (c.ghost && c.ghost == i) || (b.ghost < 0 && c.fixed && c.item < 0) || (c.ghost < 0 && b.fixed && b.item < 0)) continue; pairs.push_back({ run[j], i }); }
             run.resize(k); run.push_back(i);
         }
         for (auto& v : tl) v.clear(); int chunk = 24, nc = ((int)pairs.size() + chunk - 1) / chunk;
@@ -191,7 +191,7 @@ struct Phys {
         for (Con& c : con) {   // carry impulses over from the last frame, wake sleepers that get pushed
             u64 k = key(c); auto it = std::lower_bound(warm.begin(), warm.end(), k, [](const Warm& a, u64 q) { return a.key < q; });
             for (; it != warm.end() && it->key == k; ++it) { const Con& o = old[it->i]; if (dot(o.n, c.n) < .9f) continue; int used = 0; for (int i = 0; i < c.np; i++) { int j = -1; float bd = 4e-4f; for (int q = 0; q < o.np; q++) { float d = len2(o.c[q].p - c.c[i].p); if (!(used >> q & 1) && d < bd) { bd = d; j = q; } } if (j < 0) continue; used |= 1 << j; c.c[i].jn = o.c[j].jn; vec3 t = o.t1 * o.c[j].j1 + o.t2 * o.c[j].j2; c.c[i].j1 = dot(t, c.t1); c.c[i].j2 = dot(t, c.t2); } }
-            Body &A = BD[c.a], &B = BD[c.b]; if (A.asleep != B.asleep) { Body& s = A.asleep ? A : B; Body& m = A.asleep ? B : A; if (!m.fixed && len(m.velAt(c.c[0].p)) * tmin(1.f, m.m * 4 / tmax(s.m, 1e-4f)) > .34f) wake(s); }
+            Body &A = BD[c.a], &B = BD[c.b]; if (A.asleep != B.asleep) { Body& s = A.asleep ? A : B; Body& m = A.asleep ? B : A; if (!m.fixed && len(m.velAt(c.c[0].p)) * tmin(1.f, m.m * 4 / tmax(s.m, 1e-4f)) > (s.nimble && m.nimble ? .03f : .34f)) wake(s); }
         }
     }
     void step(float dt) {
@@ -220,7 +220,7 @@ struct Phys {
         for (size_t i = 1; i < act.size(); i++) {
             Body& b = BD[act[i]]; SB& s = sb[i]; cap(s); float sp = len(s.v); if (sp > 60) s.v *= 60 / sp; if (!(len2(s.dx) < 9) || !(len2(s.dt) < 9)) s.dx = s.dt = V(0, 0, 0);
             b.v = s.v; b.w = s.w; b.x += s.dx; float a = len(s.dt); if (a > 1e-9f) b.q = qaxis(s.dt * (1 / a), a) * b.q; updRot(b); updAabb(b); b.age += dt; if (b.lo.y < -.25f) { b.x.y -= b.lo.y; b.v.y = tmax(b.v.y, 0.f); updAabb(b); }
-            float e = len2(b.v) + len2(b.w) * b.rad * b.rad; float calm = b.vehicle || b.held ? .006f : .006f + clampf(b.age - 1.f, 0, 3) * .035f; if (e < calm) { b.still += dt; b.v *= .94f; b.w *= .90f; if (b.still > .35f &&!b.vehicle && !b.held) { b.asleep = true; b.v = b.w = V(0, 0, 0); } } else b.still = 0;
+            float e = len2(b.v) + len2(b.w) * b.rad * b.rad; float calm = b.vehicle || b.held ? .006f : b.nimble ? .0006f : .006f + clampf(b.age - 1.f, 0, 3) * .035f; if (e < calm) { b.still += dt; b.v *= .94f; b.w *= .90f; if (b.still > .35f &&!b.vehicle && !b.held) { b.asleep = true; b.v = b.w = V(0, 0, 0); } } else b.still = 0;
         }
         nContacts = (int)con.size(); QueryPerformanceCounter(&q2); LARGE_INTEGER qf; QueryPerformanceFrequency(&qf); msC += (q1.QuadPart - q0.QuadPart) * 1000.f / qf.QuadPart; msS += (q2.QuadPart - q1.QuadPart) * 1000.f / qf.QuadPart; nStep++; harvest();
     }
@@ -249,7 +249,7 @@ struct Phys {
         size_t i = 0; while (i < con.size()) {
             size_t j = i; float best = 0; const CPt* bp = 0; const Con* bc = 0; for (; j < con.size() && con[j].a == con[i].a && con[j].b == con[i].b; j++) for (int k = 0; k < con[j].np; k++) { const CPt& p = con[j].c[k]; if (p.jt <= 0 || p.rvn > -.3f) continue; float e = .5f * p.mn * p.rvn * p.rvn; if (e > best) { best = e; bp = &p; bc = &con[j]; } }
             if (bp) {
-                const Body &A = BD[bc->a], &B = BD[bc->b]; float E = best * tmin(4.f, 1.f + .5f * (j - i)); int ma = bc->a ? (int)PC[bc->pa].mat : (int)M_ASPHALT, mb = bc->a ? (int)PC[bc->pb].mat : (int)PC[B.pc[0]].mat;
+                const Body &A = BD[bc->a], &B = BD[bc->b]; float E = best * tmin(4.f, 1.f + .5f * (j - i)); int ma = bc->a ? ringOf(PC[bc->pa]) : (int)M_ASPHALT, mb = ringOf(bc->a ? PC[bc->pb] : PC[B.pc[0]]);
                 if (E > .00003f && g_sfx.size() < 200) { if (bc->a && A.item != -1) g_sfx.push_back({ 0, bp->p, E, ma, A.rad, (float)B.m }); g_sfx.push_back({ 0, bp->p, E, mb, B.rad, (float)A.m }); }
                 // pieces settling onto the ground or each other just knock; it takes a real fall to break them further
                 if (!A.vehicle && !B.vehicle && (!bc->a || A.item == B.item || (A.fixed && A.item < 0) || (B.fixed && B.item < 0))) E *= clampf((-bp->rvn - 2.f) / 4.f, 0, 1) * (bc->a ? .5f : 1.f);
@@ -264,6 +264,7 @@ static Phys PH;
 
 // ---------------------------------------------------------------- breaking
 static float g_lastArea;   // surface torn open by the last smash
+static int g_afterBy = 0, g_afterItem = -1; static float g_afterM = 0, g_afterV = 0, g_afterAge = 0; static vec3 g_afterAt = { 0, 0, 0 };   // for the self-test: the hardest thing that ran into something
 static float g_after[4], g_afterE; static int g_afterN[4]; static bool g_byItself = false;   // g_byItself: the solver is breaking things, not you. The rest is for the self-test: what broke without a tool (ground, own pieces, other things, load)
 static float surfArea(const Piece& p) { float s = 0; for (const Face& f : p.f) { vec3 n = V(0, 0, 0); for (int i = 1; i + 1 < f.n; i++) n += cross(p.v[p.ix[f.s + i]] - p.v[p.ix[f.s]], p.v[p.ix[f.s + i + 1]] - p.v[p.ix[f.s]]); s += len(n) * .5f; } return s; }
 static float boxDist(const Piece& p, vec3 q) { vec3 d = vmax(vmax(p.lo - q, q - p.hi), V(0, 0, 0)); return len(d); }
@@ -286,13 +287,13 @@ static void splitBody(int bi, std::vector<int>* born) {
     }
     if (comp.empty()) { freeBody(bi); return; }
     size_t keep = 0; float bv = -1; for (size_t i = 0; i < comp.size(); i++) { float v = 0; for (int id : comp[i]) v += PC[id].vol * MT[PC[id].mat].rho + (PC[id].anchored ? 1e5f : 0); if (v > bv) { bv = v; keep = i; } }
-    Body src = Body(); { Body& B = BD[bi]; src.x = B.x; src.v = B.v; src.w = B.w; src.q = B.q; src.R = B.R; src.lc = B.lc; src.item = B.item; }
+    Body src = Body(); { Body& B = BD[bi]; src.x = B.x; src.v = B.v; src.w = B.w; src.q = B.q; src.R = B.R; src.lc = B.lc; src.item = B.item; src.tipped = B.tipped; src.chewed = B.chewed; src.ghost = B.ghost; }
     BD[bi].pc = comp[keep]; rebuild(bi); if (born) born->push_back(bi);
     for (size_t i = 0; i < comp.size(); i++) {
         if (i == keep) continue; float v = 0; vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo; bool anch = false; for (int id : comp[i]) { v += PC[id].vol; lo = vmin(lo, PC[id].lo); hi = vmax(hi, PC[id].hi); anch |= PC[id].anchored; }
         Xf T = src.xf(); int nb = -1; bool small = v < 1.6e-7f || (!anch && ((g_live > 700 && v < 2e-6f) || (g_live > 1100 && v < 2.5e-5f) || (g_live > 1600 && v < 2e-4f) || (g_live > 2200 && v < 8e-4f))); if (!small) nb = allocBody();
         if (nb < 0) { for (int id : comp[i]) { Piece& p = PC[id]; if (g_chipReq.size() < 700) g_chipReq.push_back({ T * p.com, src.velAt(T * p.com), p.mat, p.col, clampf(cbrtf(p.vol), .003f, .03f) }); freePiece(id); } continue; }
-        Body& N = BD[nb]; N.item = src.item; N.x = src.x; N.q = src.q; N.R = src.R; N.lc = src.lc; N.v = src.v; N.w = src.w; N.pc = comp[i]; rebuild(nb); if (born) born->push_back(nb);
+        Body& N = BD[nb]; N.item = src.item; N.tipped = src.tipped; N.chewed = src.chewed; N.ghost = src.ghost; N.x = src.x; N.q = src.q; N.R = src.R; N.lc = src.lc; N.v = src.v; N.w = src.w; N.pc = comp[i]; rebuild(nb); if (born) born->push_back(nb);
     }
 }
 
@@ -305,17 +306,17 @@ static void smash(int bi, vec3 Pw, vec3 dw, float E, float J, float jitter = .35
     std::sort(near.begin(), near.end(), [](int a, int b) { return PC[a].part != PC[b].part ? PC[a].part < PC[b].part : a < b; });
     float area = 0, crackSize = 0; int crackMat = -1; float crackE = 0; bool changed = false;
     // 1. cracks. Pieces of one part share crack planes, so a crack runs on through the whole bottle.
-    struct Grp { size_t a, b; float R, D; int mat; }; std::vector<Grp> gr;
+    struct Grp { size_t a, b; float R, D; int mat; bool ice; }; std::vector<Grp> gr;
     for (size_t a = 0; a < near.size();) {
-        size_t b = a; float kf = 0, D = 1e9f; int m = 0; while (b < near.size() && PC[near[b]].part == PC[near[a]].part) { const Piece& q = PC[near[b]]; if (MT[q.mat].crack > kf) { kf = MT[q.mat].crack; m = q.mat; } D = tmin(D, boxDist(q, p)); b++; }
-        if (kf > 0 && E > MT[m].minE) { float R = kf * ce - D * .8f; if (R > .006f) gr.push_back({ a, b, R, D, m }); } a = b;
+        size_t b = a; float kf = 0, D = 1e9f, me = 0; int m = 0; bool ice = false; while (b < near.size() && PC[near[b]].part == PC[near[a]].part) { const Piece& q = PC[near[b]]; const Mat& mq = ruleOf(q); if (mq.crack > kf) { kf = mq.crack; m = ringOf(q); me = mq.minE; ice = iceRules(q); } D = tmin(D, boxDist(q, p)); b++; }
+        if (kf > 0 && E > me) { float R = kf * ce - D * .8f; if (R > .006f) gr.push_back({ a, b, R, D, m, ice }); } a = b;
     }
     if (gr.size() > 36) { std::sort(gr.begin(), gr.end(), [](const Grp& a, const Grp& b) { return a.D / a.R < b.D / b.R; }); gr.resize(36); }
     float few = clampf(14.f / tmax((size_t)1, gr.size()), .3f, 1.f); if (g_live > 2600) few *= .5f;
     std::vector<int> pcs = B.pc; std::vector<char> dead; std::vector<Cell> cells; std::vector<vec3> sites; std::vector<int> src; bool full = g_freeP.size() < 3000;
     for (Grp& g : gr) {
-        if (full) break; src.clear(); vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo; for (size_t i = g.a; i < g.b; i++) { const Piece& q = PC[near[i]]; if (boxDist(q, p) < g.R) { src.push_back(near[i]); lo = vmin(lo, q.lo); hi = vmax(hi, q.hi); } }
-        if (src.empty()) continue; const Mat& mt = MT[g.mat]; vec3 S = V(1, 1, 1), sz = hi - lo; if (PC[src[0]].grain < 3) S[PC[src[0]].grain] = mt.aniso; float ext = maxc(sz * S), mid = sz.x + sz.y + sz.z - maxc(sz) - tmin(sz.x, tmin(sz.y, sz.z));
+        if (full) break; src.clear(); vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo; for (size_t i = g.a; i < g.b; i++) { const Piece& q = PC[near[i]]; if (boxDist(q, p) < g.R && (!g.ice || iceRules(q))) { src.push_back(near[i]); lo = vmin(lo, q.lo); hi = vmax(hi, q.hi); } }
+        if (src.empty()) continue; const Mat& mt = g.ice ? ICE : MT[g.mat]; vec3 S = V(1, 1, 1), sz = hi - lo; if (PC[src[0]].grain < 3) S[PC[src[0]].grain] = mt.aniso; float ext = maxc(sz * S), mid = sz.x + sz.y + sz.z - maxc(sz) - tmin(sz.x, tmin(sz.y, sz.z));
         float span = tmin(ext, 2 * g.R), can = tmax(1.f, span / mt.frag) * tmax(1.f, tmin(mid, 2 * g.R) / mt.frag); int N = (int)tmin(mt.sites * few, can * 1.1f + rnd()); if (N < 2) { if (ext > mt.frag * .6f && rnd() < .6f) N = 2; else continue; }
         sites.clear(); std::vector<float> cum; float tot = 0; for (int id : src) { tot += PC[id].vol; cum.push_back(tot); } float r0 = g.R * .3f;
         for (int tries = 0; tries < N * 14 && (int)sites.size() < N; tries++) {
@@ -341,10 +342,10 @@ static void smash(int bi, vec3 Pw, vec3 dw, float E, float J, float jitter = .35
         float dm = 0; for (Sub& s : sub) dm += PC[s.id].vol * MT[PC[s.id].mat].rho; if (g_dust.size() < 60) g_dust.push_back({ Pw, dw, g.mat, tmin(1.f, area * 3 + g.R * .5f), g.R, PC[sub[0].id].col });
     }
     // 2. dents in anything ductile
-    float dentE = 0; int dentMat = -1; for (int id : near) { if (id < 0) continue; Piece& q = PC[id]; if (q.body == -2 || !q.live) continue; const Mat& mt = MT[q.mat]; if (mt.dent <= 0 || E < mt.minE) continue; float depth = tmin(mt.dent * .36f * ce, .30f), R = tmin(depth * 3.2f + .05f, 1.3f); if (boxDist(q, p) > R) continue; float w0 = q.wear; dentPiece(q, p, d, R, depth); area += (q.wear - w0) * tmin(R * R, surfArea(q) * .5f) * .6f; dentE = E; if (metal(q.mat)) dentMat = q.mat; changed = true; }
+    float dentE = 0; int dentMat = -1; for (int id : near) { if (id < 0) continue; Piece& q = PC[id]; if (q.body == -2 || !q.live || icy(q)) continue; const Mat& mt = MT[q.mat]; if (mt.dent <= 0 || E < mt.minE) continue; float depth = tmin(mt.dent * .36f * ce, .30f), R = tmin(depth * 3.2f + .05f, 1.3f); if (boxDist(q, p) > R) continue; float w0 = q.wear; dentPiece(q, p, d, R, depth); area += (q.wear - w0) * tmin(R * R, surfArea(q) * .5f) * .6f; dentE = E; if (metal(q.mat)) dentMat = q.mat; changed = true; }
     // 3. seams
     float seam = 0; int seamMat = -1; float rho = .10f + .030f * ce; std::vector<std::pair<int, int>> cut; std::vector<int> probe; float rb = tmin(rho * 4, 7.f); { std::vector<char> seen; }
-    for (int id : pcs) { Piece& q = PC[id]; if (boxDist(q, p) > rb) continue; for (Bond& b : q.bonds) { if (b.o < id) continue; float r = len(b.p - p), Eb = E * .32f * expf(-r / rho); if (Eb > b.str * (.8f + .4f * rnd())) { cut.push_back({ id, b.o }); seam += b.area * (q.mat == M_PAPER ? .04f : 1.f); seamMat = q.mat; } } }
+    for (int id : pcs) { Piece& q = PC[id]; if (boxDist(q, p) > rb) continue; for (Bond& b : q.bonds) { if (b.o < id) continue; float r = len(b.p - p), Eb = E * .32f * expf(-r / rho); if (Eb > b.str * (.8f + .4f * rnd()) * (icy(q) || icy(PC[b.o]) ? .25f : 1.f)) { cut.push_back({ id, b.o }); seam += b.area * (q.mat == M_PAPER ? .04f : 1.f); seamMat = q.mat; } } }
     for (auto& c : cut) dropBond(c.first, c.second); area += seam * .8f; if (!cut.empty()) changed = true;
     // 4. new bodies, and the push
     if (changed) {
@@ -397,7 +398,7 @@ static Slash slashWorld(vec3 o, vec3 f, vec3 n, vec3 edge, float reach, float E)
             { float ck = dot(ln, tmp.com) - d; if (ck > 0 || ck < a0) slashNote("center outside", p, a0, a1, ck, tmp.vol * 1e6f); }
             vec3 m = V(0, 0, 0), s = m; vec3 v0 = tmp.v[tmp.ix[cf->s]]; float near_ = 1e9f; vec3 np = v0; for (int k = 0; k < cf->n; k++) { vec3 v = tmp.v[tmp.ix[cf->s + k]]; m += v; if (k > 1) s += cross(tmp.v[tmp.ix[cf->s + k - 1]] - v0, v - v0); } m = m * (1.f / cf->n);
             for (int k = 0; k <= cf->n; k++) { vec3 v = k < cf->n ? mix(tmp.v[tmp.ix[cf->s + k]], m, .25f) : m; vec3 z = v - lo; float fw = dot(z, lf), sd = fabsf(dot(z, le)), l = len(z); if (fw < .05f || sd > fw * W || l > reach) continue; if (l < near_) { near_ = l; np = v; } }
-            if (near_ > 1e8f) { slashNote("out of the arc", p, a0, a1, dot(m - lo, lf), dot(m - lo, le)); return; } float ar = len(s) * .5f * 1e4f, k = cutCost(p.mat); vec3 z = np - lo; c.push_back({ dot(z, le) / len(z) + len(z) * .15f, i, id, p.mat, k >= 1e8f ? k : k < 0 ? 14.f : ar * k, T * np });
+            if (near_ > 1e8f) { slashNote("out of the arc", p, a0, a1, dot(m - lo, lf), dot(m - lo, le)); return; } float ar = len(s) * .5f * 1e4f, k = cutCost(ringOf(p)); vec3 z = np - lo; c.push_back({ dot(z, le) / len(z) + len(z) * .15f, i, id, ringOf(p), k >= 1e8f ? k : k < 0 ? 14.f : ar * k, T * np });
         });
     }
     std::sort(c.begin(), c.end(), [](const C& a, const C& b) { return a.s < b.s; }); std::vector<std::pair<int, std::vector<int>>> by;
@@ -435,8 +436,9 @@ static void physStep(float dt) {
         if (n >= 10) break; Body& b = BD[h.body]; if (!b.used || b.serial != h.serial || b.held) continue; float by = 0; vec3 v0 = V(0, 0, 0); bool hv = h.by && BD[h.by].used && !BD[h.by].fixed; if (hv) { by = BD[h.by].m; v0 = BD[h.by].v0; }
         if (b.item >= 0 && IT[b.item].age < .7f && (!h.by || BD[h.by].item == b.item || (BD[h.by].fixed && BD[h.by].item < 0 && !BD[h.by].vehicle))) continue;   // still being set down
         // quick test: could this hit do anything at all?
-        float need = 1e9f; if (b.pc.size() > 40) need = 5; else for (int id : b.pc) need = tmin(need, MT[PC[id].mat].minE); if (h.E < need) continue;
-        int item = b.item, why = !h.by ? 0 : BD[h.by].item == item ? 1 : 2; float bm = b.m; bool fx = b.fixed; if (item >= 0 && h.by && BD[h.by].used && (BD[h.by].vehicle || (BD[h.by].item >= 0 && BD[h.by].item != item && IT[BD[h.by].item].touched))) IT[item].touched = true;   // you sent that one
+        float need = 1e9f; if (b.pc.size() > 40) need = 5; else for (int id : b.pc) need = tmin(need, ruleOf(PC[id]).minE); if (h.E < need) continue;
+        int item = b.item, why = !h.by ? 0 : BD[h.by].item == item ? 1 : 2; float bm = b.m; bool fx = b.fixed; if (item >= 0 && h.by && BD[h.by].used && (BD[h.by].vehicle || (BD[h.by].item >= 0 && BD[h.by].item != item && IT[BD[h.by].item].touched && !IT[BD[h.by].item].chewed))) IT[item].touched = true;   // you sent that one
+        if (why == 2 && h.E > g_afterE) { const Body& o = BD[h.by]; g_afterBy = h.by; g_afterM = o.m; g_afterV = len(o.v0); g_afterItem = o.item; g_afterAt = o.x; g_afterAge = o.age; }
         g_byItself = true; smash(h.body, h.p, h.d, h.E, 0); g_byItself = false; n++; g_after[why] += g_lastArea; g_afterN[why]++; g_afterE = tmax(g_afterE, h.E);
         if (hv && g_lastArea > .0005f && by > bm * (fx ? 0 : .2f) && BD[h.by].used && BD[h.by].serial) { Body& s = BD[h.by]; float k = s.vehicle ? .93f : clampf(.25f + g_lastArea, 0, .6f); s.v = mix(s.v, v0, k); if (s.vehicle) s.w = mix(s.w, s.w0, .5f); }
     }

@@ -16,6 +16,7 @@ struct Audio {
     vec3 ear, right, fwd; float wallD = 20;
     // continuous things, set by the game every frame
     volatile float sawTone = 2900;   // what the blade sings at: a disc screams, a chain growls
+    volatile float grindRpm = 0, grindVol = 0, grindLoad = 0; float s_gr = 0, s_gv = 0, s_gl = 0, gp[4] = {}, gz[4] = {};   // the shredder
     volatile float sawRpm = 0, sawLoad = 0, tankRpm = 0, tankSpeed = 0, turret = 0, wind = .5f, indoor = 0, horn = 0; float hph[3] = {}, hz_ = 0, hg = 0; float s_saw = 0, s_load = 0, s_tank = 0, s_trk = 0, s_tur = 0, ph[12] = {}, fz[24] = {}; int bird = 48000, birdN = 0; float birdF = 0, birdT = 0, birdP = 0;
     std::vector<float> echo, dl[4]; int ep = 0, dp[4] = {}; float dz[4] = {}, ez = 0, hpz[2] = {}, hpx[2] = {}, lim = 1;
 
@@ -109,6 +110,12 @@ struct Audio {
             if (s_saw > .01f) { float hz = 42 + 110 * s_saw - 26 * s_load; ph[0] += hz / RATE; if (ph[0] >= 1) { ph[0] -= 1; ph[5] = u(.8f, 1.2f); } float p = ph[0], fire = expf(-p * 9) * sinf(TAU * p * 3.1f) * ph[5]; float n = w(); fz[0] += (n - fz[0]) * .22f; float ex = fire * (1.f + .5f * fz[0]); fz[1] += (ex - fz[1]) * .30f; fz[2] += (fz[1] - fz[2]) * .03f; a += (fz[1] - fz[2]) * .55f * tmin(1.f, s_saw * 1.6f); if (s_load > .02f) { ph[1] += sawTone * (1 - .17f * s_load) / RATE; ph[2] += sawTone * 1.63f / RATE; fz[3] += (n - fz[3]) * .75f; float gr = (n - fz[3]) * 1.1f + .22f * sinf(TAU * ph[1]) + .12f * sinf(TAU * ph[2] + 2 * fz[0]); a += gr * s_load * .32f * (.7f + .5f * fz[0]); } }
             if (s_tank > .01f) { float hz = 20 + 34 * s_tank; ph[3] += hz / RATE; if (ph[3] >= 1) { ph[3] -= 1; ph[6] = u(.7f, 1.3f); } float p = ph[3], pl = 0; for (int k = 0; k < 3; k++) { float q = fmodf(p * 3 + k * .333f, 1.f); pl += expf(-q * 6) * sinf(TAU * q * 1.5f) * (k == 1 ? ph[6] : 1); } float n = w(); fz[4] += (pl + n * .3f - fz[4]) * .06f; fz[5] += (fz[4] - fz[5]) * .004f; ph[4] += (1700 + 900 * s_tank) / RATE; float tur = sinf(TAU * ph[4]) * .010f * s_tank; fz[6] += (n - fz[6]) * .15f; a += ((fz[4] - fz[5]) * .75f + tur + fz[6] * .02f) * tmin(1.f, s_tank * 2);
                 float ts = fabsf(s_trk); if (ts > .02f) { ph[7] += ts * 7.2f / RATE; if (ph[7] >= 1) { ph[7] -= 1; fz[7] = u(.6f, 1.f); fz[8] = u(1500, 2300); } float c = expf(-ph[7] * 24) * fz[7]; ph[8] += fz[8] / RATE; ph[9] += (310 + 90 * ts) / RATE; fz[9] += (n - fz[9]) * .4f; a += (c * (sinf(TAU * ph[9]) * .28f + fz[9] * .30f) + sinf(TAU * ph[8]) * .020f * fz[7] * ph[7]) * tmin(1.f, ts * .5f); } }
+            s_gr += (grindRpm - s_gr) * .0005f; s_gv += (grindVol - s_gv) * .0008f; s_gl += (grindLoad - s_gl) * .0012f;
+            if (s_gr > .01f && s_gv > .003f) {   // a motor hum that sags under load, gear whine, and the teeth: a crunch every time one bites
+                float r = s_gr * (1 - .16f * s_gl), n = w(); gp[0] += (38 + 22 * r) / RATE; gp[1] += (210 + 190 * r) / RATE; gp[2] += (3.f + 5.5f * r) / RATE; for (int q = 0; q < 2; q++) if (gp[q] >= 1) gp[q] -= 1; if (gp[2] >= 1) { gp[2] -= 1; gz[3] = u(.45f, 1.25f); }
+                float hum = sinf(TAU * gp[0]) + .55f * sinf(TAU * gp[0] * 2 + .6f) + .3f * sinf(TAU * gp[0] * 3); gz[0] += (n - gz[0]) * .20f; gz[1] += (gz[0] - gz[1]) * .035f; float bite = expf(-gp[2] * 7) * gz[3];
+                a += s_gv * tmin(1.f, s_gr * 1.5f) * (hum * (.045f + .05f * s_gl) + sinf(TAU * gp[1]) * .012f * (1 + s_gl) + (gz[0] - gz[1]) * (.025f + s_gl * bite * .85f) + sinf(TAU * gp[0] * 3) * s_gl * bite * .10f);
+            }
             if (s_tur > .01f) { ph[10] += (420 + 160 * s_tur) / RATE; a += (sinf(TAU * ph[10]) * .025f + sinf(TAU * ph[10] * 2.02f) * .018f) * s_tur; }
             if (horn > .01f) { hph[0] += 415.f / RATE; hph[1] += 522.f / RATE; hph[2] += 1.35f / RATE; for (float& q : hph) if (q >= 1) q -= 1; float h = (hph[0] < .5f ? 1.f : -1.f) + (hph[1] < .5f ? 1.f : -1.f); hz_ += (h - hz_) * .22f; float gate = hph[2] < .5f ? 1.f : 0.f; hg += (gate - hg) * .003f; a += hz_ * hg * horn * .10f; }
             // wind, far traffic, a bird now and then

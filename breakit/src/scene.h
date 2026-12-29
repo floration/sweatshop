@@ -41,7 +41,7 @@ static void buildHands() {
 
 // ---------------------------------------------------------------- tools. Handles run along y through the origin where the right hand holds.
 enum { T_HANDS, T_HAMMER, T_BAT, T_SLEDGE, T_KATANA, T_SAW, T_SHOTGUN, T_DYNAMITE, T_LAUNCHER, T_TANK,
-    T_PAN, T_CROWBAR, T_MACHETE, T_AXE, T_BRICK, T_BOWL, T_GRENADE, T_NAILER, T_CHAINSAW, T_JACK, T_REVOLVER, T_MINIGUN, T_CHARGE, T_ANVIL, T_STRIKE, NTOOL };   // saves know tools by these numbers: only ever add at the end
+    T_PAN, T_CROWBAR, T_MACHETE, T_AXE, T_BRICK, T_BOWL, T_GRENADE, T_NAILER, T_CHAINSAW, T_JACK, T_REVOLVER, T_MINIGUN, T_CHARGE, T_ANVIL, T_STRIKE, T_FREEZE, NTOOL };   // saves know tools by these numbers: only ever add at the end
 struct ToolDef { const char* name; int price; float E, J, reach, wind, cycle; const char* note; };
 static const ToolDef TOOL[NTOOL] = {
     { "Hands",           0,     14,   5,   1.7f, .10f, .36f, "They came with you." }, { "Claw hammer", 15, 46, 10, 1.7f, .15f, .46f, "Sixteen ounces of steel." }, { "Baseball bat", 60, 135, 28, 2.1f, .20f, .62f, "White ash, 34 inches." }, { "Sledgehammer", 260, 420, 60, 2.2f, .34f, .95f, "Let the weight do the work." }, { "Katana", 550, 650, 14, 2.3f, .12f, .44f, "Cuts the way your mouse moves. Not for steel or stone." },
@@ -51,6 +51,7 @@ static const ToolDef TOOL[NTOOL] = {
     { "Nail gun", 340, 30, 3, 40, 0, .12f, "Safety tip removed. It was in the way." }, { "Chainsaw", 700, 0, 0, 1.6f, 0, 0, "Loves wood. Hates metal." }, { "Jackhammer", 1400, 230, 24, 1.8f, 0, .075f, "Thirteen arguments a second." },
     { "Revolver", 1200, 1100, 9, 80, 0, .48f, "Six shots, and then six more." }, { "Minigun", 12000, 380, 3.2f, 90, 0, .05f, "Give it a second to get going." },
     { "Sticky charges", 9000, 9e5f, 0, 3.2f, 0, .35f, "Stick up to eight anywhere, step back, set them off." }, { "Anvil drop", 4000, 4.5e4f, 900, 60, 0, 1.3f, "Point at something. Look up." }, { "Air strike", 35000, 1.2e6f, 0, 90, 0, 6, "Six bombs in a row, where you point. Stand back." },
+    { "Freeze sprayer", 850, 0, 0, 4.2f, 0, 0, "Breaks nothing. Spray it white, then hit it. Even steel goes like glass." },
 };
 static GMesh g_tool[NTOOL], g_disc, g_rocket, g_stick, g_tankHull, g_tankTur, g_tankGun, g_link, g_wheelM, g_shell, g_forend, g_unit, g_chip[8], g_ground, g_tree[3], g_fence;
 

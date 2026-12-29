@@ -1,17 +1,19 @@
-// machbuild.h - what the two machines are made of: the pitching machine and the conveyor belt.
-// Both face +z. The pitching machine's head turns around PM_H, the belt runs from -x to +x.
+// machbuild.h - what the machines are made of: the pitching machine, the conveyor belt and the shredder.
+// All face +z. The pitching machine's head turns around PM_H, the belt runs from -x to +x, the shredder spits out in front.
 #pragma once
 
-enum { MC_PITCH, MC_BELT, NMACH };
+enum { MC_PITCH, MC_BELT, MC_SHRED, NMACH };
 struct MachDef { const char* name; int price; vec3 half; const char* note; const char* what; };
 static const MachDef MACH[NMACH] = {
     { "Pitching machine", 150, { .80f, 2.32f, .80f }, "Throws whatever you own at you. Bring a bat.", "Throws anything up to the size of a crate. Stand in front of it and swing." },
     { "Conveyor belt", 1200, { 4.86f, 2.80f, 1.06f }, "Everything you own, delivered to your fists.", "Brings things past you, even a piano, and takes the rubble away at the other end." },
+    { "Shredder", 3000, { 1.04f, 1.75f, 1.32f }, "Toss anything in the top. Keep your hands.", "Two toothed rollers drag down whatever lands in the hopper and chew it to scraps." },
 };
+static const float DOCK_X = 5.9f, SH_NIP = .62f, SH_Z = .21f, LIFT_Y = 1.02f;         // where the shredder stands next to the belt, height and half distance of its rollers, how far the lift raises things
 static const vec3 PM_H = { 0, 1.30f, 0 };                                            // the pivot of the head, and the middle of the barrel
 static const float BT_Y = .50f, BT_W = .80f, BT_IN = 3.0f, BT_END = 4.80f, BT_TOP = 2.58f;   // belt height, half width, where the curtains hang, the far ends, top of the openings
 static const float CU_L = 2.05f, SLAT = .30f; static const int NSTRIP = 13;
-static GMesh g_pmBase, g_pmYoke, g_pmHead, g_pmTire, g_btFrame, g_btSlat, g_btStrip, g_bulb;
+static GMesh g_pmBase, g_pmYoke, g_pmHead, g_pmTire, g_btFrame, g_btSlat, g_btStrip, g_bulb, g_shFrame, g_shRoll, g_btLift;
 
 static void buildPitcher() {
     const u32 gr = rgb(.20f, .36f, .27f), cr = rgb(.88f, .85f, .74f), bk = rgb(.085f, .085f, .09f), st = rgb(.62f, .63f, .64f), dk = rgb(.30f, .31f, .33f);
@@ -84,11 +86,55 @@ static void buildBelt() {
     { Forge q; q.mat_(M_RUBBER, rgb(.17f, .17f, .175f)); q.box(V(0, BT_Y + .001f, 0), V(.014f, .004f, BT_W - .03f)); g_btSlat = q.bake(.002f); }
     { Forge q; q.mat_(M_RUBBER, rgb(.27f, .275f, .28f)); for (int k = 0; k < 4; k++) q.box(V(0, -CU_L * (k + .5f) / 4, 0), V(.0035f, CU_L / 8, .070f)); g_btStrip = q.bake(.002f); }
 }
-static void buildMachines() { buildPitcher(); buildBelt(); }
+// The hopper's four walls, thickness t, as slanted boxes. Used for the model and for what things bump into.
+template<class B> static void hopper(B& b, float t) {
+    const float x0 = .78f, x1 = .95f, z0 = .50f, z1 = .85f, y0 = .80f, y1 = 1.45f; for (int s = 0; s < 4; s++) { bool side = s & 1; float g = s & 2 ? -1.f : 1.f; vec3 q[8]; for (int i = 0; i < 8; i++) { bool up = i & 2; float o = i & 4 ? t : 0, e = i & 1 ? 1.f : -1.f, x = up ? x1 : x0, z = up ? z1 : z0; e *= g; q[i] = side ? V(g * (x + o), up ? y1 : y0, -e * (z + t)) : V(e * (x + t), up ? y1 : y0, g * (z + o)); } b.next(); b.hexa(q); }
+}
+static void buildShredder() {
+    const u32 bo = rgb(.80f, .33f, .06f), dk = rgb(.17f, .18f, .19f), st = rgb(.52f, .54f, .56f), ye = rgb(.88f, .68f, .12f), bk = rgb(.07f, .07f, .073f); const mat3 F = rotX(PI / 2);
+    Forge b; b.mat_(M_PAINT, bo, 0, .16f); hopper(b, .026f); for (int s = -1; s <= 1; s += 2) for (int k = -1; k <= 1; k++) { vec3 lo = V(s * .81f, .82f, k * .33f), hi = V(s * .985f, 1.42f, k * .56f); b.next(); b.tube({ lo, hi }, .016f, .016f, 8, 1); }   // ribs down the sides
+    b.mat_(M_STEEL, st, 0, .25f); { const float X1 = .975f, Z1 = .875f, y = 1.452f; for (int s = -1; s <= 1; s += 2) { b.cyl(V(-X1, y, s * Z1), V(X1, y, s * Z1), .024f, .024f, 16); b.cyl(V(s * X1, y, -Z1), V(s * X1, y, Z1), .024f, .024f, 16); for (int e = -1; e <= 1; e += 2) b.ball(V(s * X1, y, e * Z1), .026f, 16, 10); } }
+    // the box around the rollers
+    b.mat_(M_PAINT, dk, 0, .14f); for (int s = -1; s <= 1; s += 2) { b.box(V(s * .845f, .50f, 0), V(.028f, .36f, .56f)); b.next(); b.box(V(s * .815f, .815f, 0), V(.055f, .022f, .56f)); b.next(); } b.box(V(0, .50f, -.545f), V(.82f, .36f, .018f)); b.next(); b.box(V(0, .690f, .545f), V(.82f, .165f, .018f)); b.next(); b.box(V(0, .845f, .555f), V(.90f, .014f, .035f)); b.next(); b.box(V(0, .845f, -.555f), V(.90f, .014f, .035f));
+    for (int k = 0; k < 9; k++) { b.screw(V(-.76f + k * .19f, .80f, .563f), V(0, 0, 1), .015f); b.screw(V(-.76f + k * .19f, .80f, -.563f), V(0, 0, -1), .015f); }
+    for (int k = 0; k < 20; k++) { b.mat_(M_PAINT, k & 1 ? ye : bk, 0, .10f); float w = 1.60f / 20; b.box(V(-.80f + (k + .5f) * w, .555f, .566f), V(w / 2, .026f, .004f)); }
+    b.mat_(M_RUBBER, rgb(.10f, .10f, .105f)); for (int k = 0; k < 11; k++) { b.next(); b.box(V(-.75f + k * .15f, .485f, .552f), V(.068f, .062f, .004f)); }   // rubber flaps over the mouth
+    // bearings, gears under a cover on one side, a cover plate on the other
+    for (int s = -1; s <= 1; s += 2) for (int e = -1; e <= 1; e += 2) { mat3 S = rotZ(-s * PI / 2); vec3 c = V(s * .873f, SH_NIP, e * SH_Z); b.mat_(M_IRON, rgb(.30f, .31f, .32f), 0, .1f); b.turn(c, { { 0, 0 }, { .135f, 0 }, { .135f, .022f }, { .095f, .036f }, { .085f, .075f }, { 0, .075f } }, S, 32, .006f); b.mat_(M_STEEL, st, 0, .2f); b.turn(c, { { 0, .074f }, { .046f, .074f }, { .046f, .125f }, { 0, .125f } }, S, 24, .004f); for (int k = 0; k < 4; k++) { float a = PI / 4 + k * PI / 2; b.screw(c + V(s * .022f, cosf(a) * .115f, sinf(a) * .115f), V((float)s, 0, 0), .014f); } }
+    b.mat_(M_PAINT, bo, 0, .14f); b.loft({ { V(.905f, .62f, 0), .40f, .175f, .16f }, { V(1.020f, .62f, 0), .40f, .175f, .16f } }, V(0, 0, 1), V(0, 1, 0), .018f, 8); for (int k = 0; k < 8; k++) { float a = (k + .5f) * TAU / 8; b.screw(V(1.020f, .62f + sinf(a) * .145f, (k < 2 || k > 5 ? 1.f : -1.f) * (.23f + fabsf(cosf(a)) * .12f)), V(1, 0, 0), .012f); }
+    // the motor behind, on its shelf, with the belt guard over to the gears
+    b.mat_(M_PAINT, rgb(.16f, .30f, .47f), 0, .10f); b.cyl(V(-.42f, .50f, -.86f), V(.48f, .50f, -.86f), .185f, .185f, 40, .014f); for (int k = 0; k < 26; k++) { float a = k * TAU / 26; b.next(); b.box(V(.03f, .50f + sinf(a) * .195f, -.86f + cosf(a) * .195f), V(.36f, .016f, .0035f), rotX(-a)); } b.mat_(M_PAINT, dk, 0, .10f); b.turn(V(-.42f, .50f, -.86f), { { 0, 0 }, { .190f, 0 }, { .190f, .05f }, { .150f, .10f }, { 0, .10f } }, rotZ(PI / 2), 36, .012f); for (int k = 0; k < 4; k++) b.torus(V(-.521f, .50f, -.86f), V(1, 0, 0), .03f + k * .032f, .004f, 28, 6);
+    b.next(); b.box(V(.02f, .765f, -.86f), V(.13f, .055f, .10f)); for (float x : { -.30f, .36f }) { b.next(); b.box(V(x, .27f, -.86f), V(.045f, .055f, .16f)); } b.next(); b.box(V(.03f, .205f, -.86f), V(.62f, .012f, .24f)); for (float x : { -.50f, .56f }) { b.next(); b.box(V(x, .10f, -1.03f), V(.028f, .10f, .028f)); b.next(); b.box(V(x, .007f, -1.03f), V(.055f, .007f, .055f)); b.next(); b.box(V(x, .175f, -.70f), V(.022f, .022f, .20f)); }
+    b.mat_(M_PAINT, bo, 0, .14f); b.loft({ { V(.60f, .50f, -.805f), .235f, .215f, .20f }, { V(.74f, .50f, -.805f), .235f, .215f, .20f } }, V(0, 0, 1), V(0, 1, 0), .016f, 8); b.mat_(M_STEEL, st, 0, .2f); b.cyl(V(.47f, .50f, -.86f), V(.61f, .50f, -.86f), .035f, .035f, 18);
+    b.mat_(M_PAINT, dk, 0, .14f); for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) { b.next(); b.box(V(sx * .845f, .10f, sz * .50f), V(.05f, .10f, .05f)); b.next(); b.box(V(sx * .845f, .009f, sz * .50f), V(.085f, .009f, .085f)); b.screw(V(sx * .845f + sx * .063f, .018f, sz * .50f), V(0, 1, 0), .012f); }
+    // the switch box: green, black, and the big red one
+    b.mat_(M_PAINT, dk, 0, .10f); b.rbox(V(-.68f, .715f, .600f), V(.115f, .085f, .040f), .012f); b.mat_(M_PLASTIC, ye); b.turn(V(-.735f, .715f, .640f), { { 0, 0 }, { .046f, 0 }, { .046f, .006f }, { 0, .006f } }, F, 28, .002f); b.mat_(M_PLASTIC, rgb(.72f, .07f, .05f)); b.turn(V(-.735f, .715f, .644f), { { 0, 0 }, { .018f, 0 }, { .018f, .014f }, { .036f, .018f }, { .036f, .030f }, { .020f, .040f }, { 0, .042f } }, F, 28, .003f); b.mat_(M_PLASTIC, rgb(.10f, .52f, .18f)); b.turn(V(-.635f, .745f, .640f), { { 0, 0 }, { .019f, 0 }, { .016f, .016f }, { 0, .016f } }, F, 20, .002f); b.mat_(M_PLASTIC, bk); b.turn(V(-.635f, .690f, .640f), { { 0, 0 }, { .019f, 0 }, { .016f, .016f }, { 0, .016f } }, F, 20, .002f);
+    b.mat_(M_STEEL, st); b.cyl(V(-.90f, 1.46f, -.80f), V(-.90f, 1.62f, -.80f), .014f, .014f, 14); b.turn(V(-.90f, 1.615f, -.80f), { { 0, 0 }, { .075f, 0 }, { .075f, .02f }, { 0, .02f } }, ident(), 26, .003f);   // post of the warning light
+    { vec3 up = norm(V(0, .65f, .35f)), n = norm(V(0, -.35f, .65f)), c = V(0, 1.125f, .675f) + n * .0262f; b.mat_(M_PLASTIC, ye); b.box(c + n * .001f, V(.50f, .125f, .003f), transpose(M3(V(1, 0, 0), up, n))); b.mat_(M_PLASTIC, bk); sign(b, "NO HANDS", c + n * .004f, V(1, 0, 0), up, .0205f, .004f); }
+    // the belt that brings the scraps out in front
+    b.mat_(M_RUBBER, rgb(.055f, .055f, .057f)); b.box(V(0, .168f, .375f), V(.72f, .012f, .875f)); b.next(); b.box(V(0, .070f, .375f), V(.70f, .006f, .86f)); b.mat_(M_STEEL, st, 0, .15f); b.cyl(V(-.74f, .118f, 1.225f), V(.74f, .118f, 1.225f), .050f, .050f, 24); for (int k = 0; k < 4; k++) b.cyl(V(-.74f, .125f, -.2f + k * .36f), V(.74f, .125f, -.2f + k * .36f), .030f, .030f, 16);
+    for (int s = -1; s <= 1; s += 2) { b.mat_(M_PAINT, ye, 0, .14f); b.box(V(s * .755f, .155f, .92f), V(.014f, .075f, .35f)); b.next(); b.box(V(s * .770f, .232f, .92f), V(.030f, .008f, .35f)); b.mat_(M_PAINT, dk, 0, .12f); b.box(V(s * .755f, .040f, 1.16f), V(.026f, .040f, .030f)); for (int k = 0; k < 3; k++) b.screw(V(s * .769f, .155f, .68f + k * .24f), V((float)s, 0, 0), .013f); }
+    g_shFrame = b.bake(.004f);
+    {   // one roller, turning around x: the teeth lean the way it turns
+        Forge q; q.mat_(M_STEEL, rgb(.40f, .41f, .43f), 0, .10f); q.cyl(V(-.815f, 0, 0), V(.815f, 0, 0), .150f, .150f, 40, .004f); std::vector<Pt> p; const int N = 7; for (int k = 0; k < N; k++) { static const float A2[5] = { .05f, .30f, .62f, .80f, .815f }, R2[5] = { .206f, .214f, .250f, .264f, .212f }; for (int i = 0; i < 5; i++) { float a = k * TAU / N + A2[i]; p.push_back({ sinf(a) * R2[i], cosf(a) * R2[i], true }); } }
+        for (int i = 0; i < 12; i++) { std::vector<Pt> z = p; float t = i * .31f; for (Pt& e : z) { float x = e.x * cosf(t) + e.y * sinf(t), y = e.y * cosf(t) - e.x * sinf(t); e.x = x; e.y = y; } q.mat_(M_STEEL, i % 3 ? rgb(.46f, .47f, .49f) : rgb(.40f, .41f, .43f), 0, .22f); q.plate(z, .022f, .004f, -.7475f + .13f * i); } g_shRoll = q.bake(.003f);
+    }
+    {   // what the belt gets when the two stand together: a lift on top of the far booth, and a door towards the hopper
+        Forge q; const u32 pa = rgb(.40f, .46f, .50f); q.mat_(M_PAINT, pa, 0, .10f); q.box(V(3.90f, 3.245f, 0), V(.90f, .465f, .97f)); q.next(); q.box(V(3.90f, 3.722f, 0), V(.94f, .014f, 1.01f)); q.mat_(M_PAINT, dk, 0, .12f); for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) { q.next(); q.box(V(3.90f + sx * .885f, 3.245f, sz * .955f), V(.022f, .465f, .022f)); }
+        q.mat_(M_PAINT, tint(pa, .62f)); for (int e = -1; e <= 1; e += 2) for (int k = 0; k < 6; k++) { q.next(); q.box(V(3.45f, 3.05f + k * .07f, e * .980f), V(.26f, .020f, .008f), rotX(-e * .55f)); } q.mat_(M_PLASTIC, rgb(.90f, .88f, .80f)); for (int e = -1; e <= 1; e += 2) sign(q, "GOODS LIFT", V(4.17f, 3.24f, e * .972f), V((float)e, 0, 0), V(0, 1, 0), .0165f, .0035f);
+        q.mat_(M_RUBBER, rgb(.02f, .02f, .02f)); q.box(V(4.822f, 2.51f, 0), V(.006f, 1.06f, .90f)); for (int e = -1; e <= 1; e += 2) for (int k = 0; k < 14; k++) { q.mat_(M_PAINT, k & 1 ? ye : bk, 0, .08f); float h = 2.10f / 14; q.box(V(4.845f, 1.46f + (k + .5f) * h, e * .925f), V(.024f, h / 2, .035f)); } for (int k = 0; k < 13; k++) { q.mat_(M_PAINT, k & 1 ? ye : bk, 0, .08f); float w = 1.92f / 13; for (float y : { 1.435f, 3.585f }) { q.next(); q.box(V(4.845f, y, -.96f + (k + .5f) * w), V(.024f, .030f, w / 2)); } }
+        q.mat_(M_STEEL, st, 0, .2f); q.cyl(V(4.850f, 3.545f, -.90f), V(4.850f, 3.545f, .90f), .010f, .010f, 10); g_btLift = q.bake(.004f);
+    }
+}
+static void buildMachines() { buildPitcher(); buildBelt(); buildShredder(); }
 
 // What bodies bump into: kept simple, and hollow where things pass through.
 static void machineSolid(Build& b, int m, bool belt) {
     b.anchor = true; b.next(); b.use(M_STEEL, 0xffffffff); if (m == MC_PITCH) { b.prism(V(0, .33f, 0), .22f, .16f, .33f, 10); b.box(V(0, .025f, 0), V(.62f, .025f, .62f), rotY(PI / 4)); b.prism(V(0, 1.24f, 0), .60f, .60f, .55f, 14); b.prism(V(0, 2.03f, -.05f), .42f, .56f, .24f, 12); return; }
+    if (m == MC_SHRED && belt) { b.use(M_RUBBER, 0xffffffff); b.box(V(0, .11f, .375f), V(.74f, .07f, .875f)); return; }
+    if (m == MC_SHRED) {
+        hopper(b, .05f); for (int s = -1; s <= 1; s += 2) { b.box(V(s * .88f, .43f, 0), V(.065f, .43f, .57f)); b.box(V(s * .765f, .13f, .92f), V(.022f, .11f, .35f)); } b.box(V(0, .43f, -.56f), V(.86f, .43f, .035f)); b.box(V(0, .69f, .555f), V(.86f, .165f, .035f)); b.box(V(.08f, .36f, -.86f), V(.70f, .36f, .25f)); return;
+    }
     if (belt) { b.use(M_RUBBER, 0xffffffff); b.box(V(0, BT_Y - .07f, 0), V(4.74f, .07f, BT_W)); return; }
     for (int s = -1; s <= 1; s += 2) { b.box(V(0, .44f, s * .855f), V(4.74f, .13f, .045f)); for (int k = 0; k < 9; k++) b.box(V(-4.60f + k * 1.15f, .16f, s * .80f), V(.04f, .16f, .04f));
         for (int e = -1; e <= 1; e += 2) { b.box(V(s * 3.9f, 1.42f, e * .985f), V(.90f, 1.32f, .03f)); b.box(V(s * (BT_IN + .02f), 1.34f, e * .925f), V(.02f, 1.24f, .05f)); } b.box(V(s * 4.785f, 1.42f, 0), V(.02f, 1.32f, .96f)); b.box(V(s * 3.9f, 2.75f, 0), V(.93f, .02f, 1.03f)); b.box(V(s * (BT_IN + .02f), 2.66f, 0), V(.02f, .08f, .96f)); }

@@ -17,7 +17,12 @@ void main() {
     if (a.a < .12) discard; float w = max(fwidth(a.a), .02); oC.a = fence ? a.a : clamp((a.a - .42) / w + .5, 0., 1.); if (oC.a < .02) discard;
     vec3 alb = fence ? vec3(.42) : toLin(vec3(.5)) * a.rgb * mix(vec3(1.), vec3(1.3, 1.1, .7), vC.b) * 2.3; if (dot(N, V) < 0. && fence) N = -N; float nl = dot(N, U.sun.xyz); float sh = shadowAt(vW, vec3(0., 1., 0.), gl_FragCoord.xy, true); vec3 L = U.sun.w * vec3(1., .86, .66);
     vec3 dif = fence ? vec3(max(nl, 0.)) : vec3(max(nl, 0.) * .65 + .30) + vec3(.55, .75, .15) * max(-nl, 0.) * .5; vec3 amb = U.mode.x > .5 ? vec3(.35, .45, .60) : envDiff(N); oC.rgb = alb * (dif * L * sh / PI * 1.3 + amb * (fence ? 1. : (.22 + .78 * vC.a))); if (!fence) oC.rgb *= .45 + .55 * vC.a; return; }
-  vec3 on; Surf s = surface(m, vO, ON, vW, vD, vC.rgb, vWear, on); N = normalize(M * on); if (dot(N, V) < 0.) N = normalize(N - V * dot(N, V) * 1.02);
+  vec3 on; Surf s = surface(m, vO, ON, vW, vD, vC.rgb, vWear, on);
+  if ((fl & 8) != 0) {   // frost creeps over it in feathers, thickest at the end, with a glint here and there
+    float f = clamp(t.x.w, 0., 1.), n1 = vnoise(vO * 9. + 3.) * .5 + vnoise(vO * 31.) * .3 + vnoise(vO * 97. + 11.) * .2, fe = clamp((vnoise(vO * 23. + 2. * vnoise(vO * 51.)) * .4 + vnoise(vO * 74.) * .35 + vnoise(vO * 210.) * .25 - .22) * 1.8, 0., 1.); float k = smoothstep(0., .30, f * 1.25 - n1 * .85) * (.66 + .34 * smoothstep(.0, .5, fe));
+    float gr = vnoise(vO * 420.), gl2 = smoothstep(.80, .95, gr); s.alb = mix(s.alb, mix(vec3(.50, .68, .84), vec3(.86, .93, .98), fe * .6 + gr * .4), k * .88); s.rough = mix(s.rough, mix(.42, .16, gl2), k); s.metal *= 1. - k; s.coat = mix(s.coat, .55 * (1. - fe * .5), k);
+    on = normalize(on + (vec3(gr, vnoise(vO.yzx * 420.), vnoise(vO.zxy * 420.)) - .5) * (.45 * k)); s.emit += vec3(.02, .05, .08) * k; }
+  N = normalize(M * on); if (dot(N, V) < 0.) N = normalize(N - V * dot(N, V) * 1.02);
   float nv = max(dot(N, V), 1e-3); vec3 R = reflect(-V, N); vec3 f0 = mix(vec3(.04), s.alb, s.metal), dif = s.alb * (1. - s.metal);
   vec3 dx = dFdx(N), dy = dFdy(N); float kv = min(.5 * (dot(dx, dx) + dot(dy, dy)), .18); s.rough = sqrt(clamp(s.rough * s.rough + kv, .0009, 1.)); float a = s.rough * s.rough;
   float ao = s.ao; if (U.mode.x < .5 && (fl & 1) == 0) ao *= texture(tAO, gl_FragCoord.xy * U.res.zw).r;

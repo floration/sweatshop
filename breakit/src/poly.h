@@ -62,10 +62,18 @@ struct Piece {
     std::vector<vec3> v, cn; std::vector<u8> ix; std::vector<Face> f; std::vector<Bond> bonds;
     vec3 lo, hi, com; float vol = 0; mat3 I; int body = -1, item = -1, part = 0, group = 0;
     u8 mat = 0, grain = 0, rnd = 0; bool live = false, anchored = false; float wear = 0; u32 col = 0xffffffff;
-    int vb = -1, vn = 0; float u = 0, bev = 0;   // bev: how far its outer edges are rounded when drawn
-    void clear() { v.clear(); cn.clear(); ix.clear(); f.clear(); bonds.clear(); vb = -1; vn = 0; wear = 0; anchored = false; body = item = -1; u = 0; }
+    int vb = -1, vn = 0; float u = 0, bev = 0, cold = 0;   // bev: how far its outer edges are rounded when drawn. cold: 0 to 1, how much frost the freeze sprayer has left on it
+    void clear() { cold = 0; v.clear(); cn.clear(); ix.clear(); f.clear(); bonds.clear(); vb = -1; vn = 0; wear = 0; anchored = false; body = item = -1; u = 0; }
     float ext() const { return maxc(hi - lo); }
 };
+
+// Frozen through, anything cracks the way glass does. What is more brittle than that already keeps its own ways.
+static const Mat ICE = { "frozen", 1000, .155f, 2.f, .05f, 1, 0, .2f, .05f, .5f, 5200, .0015f, 30 };
+static const float FROZEN = .7f;
+static inline bool icy(const Piece& p) { return p.cold >= FROZEN; }
+static inline bool iceRules(const Piece& p) { return p.cold >= FROZEN && p.mat != M_WATER && MT[p.mat].crack < ICE.crack; }
+static inline const Mat& ruleOf(const Piece& p) { return iceRules(p) ? ICE : MT[p.mat]; }
+static inline int ringOf(const Piece& p) { return iceRules(p) ? (int)M_GLASS : (int)p.mat; }   // what it sounds like and how it takes a blade
 
 static void refresh(Piece& p) {   // planes, bounds, volume, centre of mass and inertia (unit density)
     p.lo = V(1e9f, 1e9f, 1e9f); p.hi = -p.lo; for (vec3 a : p.v) { p.lo = vmin(p.lo, a); p.hi = vmax(p.hi, a); }
@@ -122,7 +130,7 @@ static int clipPiece(const Piece& in, vec3 n, float d, Piece& out) {
         if (g.n >= 3) out.f.push_back(g); else { out.ix.resize(g.s); out.cn.resize(g.s); }
     }
     if (out.f.size() < 4 || out.v.size() < 4) return 0;
-    out.mat = in.mat; out.grain = in.grain; out.rnd = in.rnd; out.col = in.col; out.item = in.item; out.part = in.part; out.group = in.group; out.wear = in.wear; out.bev = in.bev;
+    out.mat = in.mat; out.grain = in.grain; out.rnd = in.rnd; out.col = in.col; out.item = in.item; out.part = in.part; out.group = in.group; out.wear = in.wear; out.bev = in.bev; out.cold = in.cold;
     refresh(out); return out.vol < 1e-10f ? 0 : 1;
 }
 

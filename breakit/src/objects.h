@@ -266,7 +266,7 @@ static void buildHouse(Build& b) {
 
 enum { O_BOTTLE, O_MELON, O_PLATES, O_GNOME, O_POT, O_TOWER, O_CRATE, O_GUITAR, O_DOOR, O_FISH, O_TV, O_MATS, O_COOLER, O_TOILET, O_PC, O_COPIER, O_DUMMY, O_WASHER, O_PIANO, O_ARCADE, O_VENDING, O_HYDRANT, O_BOOTH, O_WALL, O_GREEN, O_CAR, O_CAMPER, O_HOUSE,
     O_APPLES, O_BANANAS, O_COCO, O_PINE, O_PUMPKIN, O_STAND, O_MIRROR, O_CHINA, O_TOASTER, O_BLENDER, O_MICRO, O_STOVE, O_FRIDGE, O_BOOM, O_XYLO, O_DRUMS, O_CHAIR, O_SHELF, O_CLOCK, O_CANS, O_PINATA, O_MAILBOX,
-    O_DOG, O_TENT, O_DOLL, O_OUTHOUSE, O_CABIN, O_CART, O_BIKE, O_MOPED, O_PICKUP, O_ICE, O_BUS, NOBJ };   // saves know objects by these numbers: only ever add at the end
+    O_DOG, O_TENT, O_DOLL, O_OUTHOUSE, O_CABIN, O_CART, O_BIKE, O_MOPED, O_PICKUP, O_ICE, O_BUS, O_DOMINO, NOBJ };   // saves know objects by these numbers: only ever add at the end
 static const u8 OLD_OBJ[13] = { O_BOTTLE, O_PLATES, O_POT, O_CRATE, O_DOOR, O_TV, O_TOILET, O_COPIER, O_PIANO, O_VENDING, O_WALL, O_CAR, O_HOUSE };   // the first release's numbering, for its save files
 // goal: share of all surface that has to be torn open for a wreck. mat: what it lands with. ph, pr: height and radius of the shop photo.
 struct ObjDef { const char* name; int unlock, pay; void (*build)(Build&); vec3 half; float goal; int mat; float ph, pr; const char* note; };
@@ -332,6 +332,7 @@ static const ObjDef OBJ[NOBJ] = {
     { "Pickup",           14000, 3700,  buildPickup,  { 2.56f, 1.73f, 1.12f }, .085f, M_PAINT,  .860f, 2.05f, "Hauled everything else here." },
     { "Ice cream truck",  17000, 4600,  buildIce,     { 2.54f, 3.55f, 1.48f }, .09f, M_PAINT,  1.72f, 2.35f, "You know the tune. Make it stop." },
     { "School bus",       32000, 9500,  buildBus,     { 4.10f, 2.92f, 1.28f }, .065f, M_PAINT,  1.45f, 3.25f, "No more pencils, no more books." },
+    { "Domino run",       600,   70,    buildDomino,  { DOM_R, DOM_H, DOM_R }, .16f, M_PLASTIC, .100f, 1.62f, "Two hundred of them. The longer the chain, the more each one pays." },
 };
 static_assert(NOBJ <= 64, "owned objects are bits of one number");
 
@@ -345,7 +346,7 @@ static const CollDef COLL[NCOLL] = {
     { "Electronics",   "Have you tried turning it off?",             { O_TV, O_PC, O_COPIER, O_ARCADE, O_VENDING } },
     { "Music",         "One last song.",                             { O_GUITAR, O_BOOM, O_XYLO, O_DRUMS, O_PIANO } },
     { "Furniture",     "No tools required for disassembly.",         { O_CHAIR, O_TOILET, O_SHELF, O_CLOCK } },
-    { "Targets",       "They were built for this.",                  { O_CANS, O_PINATA, O_MATS, O_DUMMY, O_WALL } },
+    { "Targets",       "They were built for this.",                  { O_CANS, O_PINATA, O_MATS, O_DOMINO, O_DUMMY, O_WALL } },
     { "Yard & street", "The neighbors will talk.",                   { O_GNOME, O_POT, O_MAILBOX, O_HYDRANT, O_BOOTH, O_GREEN } },
     { "Vehicles",      "They're parked legally. That won't help.",   { O_CART, O_BIKE, O_MOPED, O_CAR, O_PICKUP, O_ICE, O_BUS } },
     { "Homes",         "From four paws to four bedrooms.",           { O_DOG, O_TENT, O_DOLL, O_OUTHOUSE, O_CAMPER, O_CABIN, O_HOUSE } },
@@ -365,7 +366,7 @@ static int spawnItem(int type, vec3 at, float yaw) {
         for (int c : ord) { float bd = .16f; int ba = -1, bb = -1; for (int a : comp[c]) for (int q : o) { if (cp[q] == c || PC[q].group != PC[a].group || root(cp[q]) == root(c)) continue; vec3 g = vmax(vmax(PC[a].lo - PC[q].hi, PC[q].lo - PC[a].hi), V(0, 0, 0)); float d = len(g); if (d < bd) { bd = d; ba = a; bb = q; } } if (ba < 0) continue; const Piece &A = PC[ba], &B = PC[bb]; vec3 lo = vmax(A.lo, B.lo), hi = vmin(A.hi, B.hi), n1 = norm(B.com - A.com); float area = clampf(tmin(surfArea(A), surfArea(B)) * .2f, 1e-4f, 6e-3f); addBond(ba, bb, tmax(2.f, bondStrength(A, B, area) * 1.5f), area, (lo + hi) * .5f, n1); par[root(c)] = root(cp[bb]); }
     }
     int maxg = 0; for (int id : b.ids) { PC[id].item = it; IT[it].area += surfArea(PC[id]) * .5f; IT[it].mass += PC[id].vol * MT[PC[id].mat].rho; maxg = tmax(maxg, PC[id].group); }
-    for (int g = 0; g <= maxg; g++) { std::vector<int> v; for (int id : b.ids) if (PC[id].group == g) v.push_back(id); if (v.empty()) continue; int bi = allocBody(); if (bi < 0) { for (int id : v) freePiece(id); continue; } Body& B = BD[bi]; B.item = it; B.pc = v; B.q = qaxis(V(0, 1, 0), yaw); B.R = qmat(B.q); B.x = at; B.lc = V(0, 0, 0); rebuild(bi); std::vector<int> born; splitBody(bi, &born); for (int k : born) if (BD[k].fixed) solveLoads(k, true); }
+    for (int g = 0; g <= maxg; g++) { std::vector<int> v; for (int id : b.ids) if (PC[id].group == g) v.push_back(id); if (v.empty()) continue; int bi = allocBody(); if (bi < 0) { for (int id : v) freePiece(id); continue; } Body& B = BD[bi]; B.item = it; B.nimble = type == O_DOMINO; B.pc = v; B.q = qaxis(V(0, 1, 0), yaw); B.R = qmat(B.q); B.x = at; B.lc = V(0, 0, 0); rebuild(bi); std::vector<int> born; splitBody(bi, &born); for (int k : born) if (BD[k].fixed) solveLoads(k, true); }
     for (int id : b.ids) if (PC[id].live && PC[id].mat == M_WATER) IT[it].water.push_back({ id, (int)PC[id].bonds.size() });
     return it;
 }

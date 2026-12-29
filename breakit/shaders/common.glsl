@@ -24,6 +24,7 @@ const int M_GLASS = 0, M_PAPER = 1, M_CERAMIC = 2, M_TERRA = 3, M_SOIL = 4, M_LE
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float vnoise(vec3 p) { float z = floor(p.z), f = p.z - z; f = f * f * (3. - 2. * f); return mix(vnoise(p.xy + z * vec2(37.17, 17.31)), vnoise(p.xy + (z + 1.) * vec2(37.17, 17.31)), f); }
 float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= .5; } return s; }
 vec3 toLin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
 

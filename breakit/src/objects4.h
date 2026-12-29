@@ -1,6 +1,23 @@
 // objects4.h - the third delivery, part two: the mailbox, places to live, and everything with wheels.
 #pragma once
 
+// ---------------------------------------------------------------- two hundred dominoes in a spiral, each a thing of its own
+static const int DOM_N = 200; static const float DOM_H = .29f, DOM_W = .0725f, DOM_T = .019f, DOM_GAP = .132f, DOM_R = 1.80f;
+static vec3 dominoAt(int k, float& yaw) {   // from the outside in; the first one stands at the front, in reach
+    static std::vector<vec3> at; if (at.empty()) { const float P = .305f / TAU, R0 = 1.71f; float a = 0; for (int i = 0; i < DOM_N; i++) { float r = R0 - P * a; at.push_back(V(r, 0, a)); a += DOM_GAP / r; } }
+    float r = at[k].x, a = at[k].z; const float A0 = 1.15f; yaw = -(A0 + a) + PI; return V(cosf(A0 + a) * r, 0, sinf(A0 + a) * r);
+}
+static void buildDomino(Build& b) {
+    static const vec3 C[7] = { { .78f, .08f, .07f }, { .92f, .36f, .05f }, { .95f, .72f, .08f }, { .20f, .62f, .22f }, { .06f, .55f, .62f }, { .12f, .26f, .72f }, { .48f, .16f, .62f } };
+    static const u8 PIP[7] = { 0, 1, 2, 3, 4, 5, 6 }; const u32 wh = rgb(.95f, .94f, .90f); const mat3 Z = rotX(PI / 2);
+    for (int k = 0; k < DOM_N; k++) {
+        float yw = 0, t = k / (DOM_N - 1.f) * 5.999f; int i = (int)t; vec3 c = mix(C[i], C[i + 1], t - i), at = dominoAt(k, yw); b.group = k; b.T = X(rotY(yw), at);
+        b.next(); b.use(M_PLASTIC, rgb(c.x, c.y, c.z)); b.box(V(0, DOM_H / 2, 0), V(DOM_W, DOM_H / 2, DOM_T)); b.next(); b.use(M_PLASTIC, wh); b.box(V(0, DOM_H / 2, DOM_T + .0006f), V(DOM_W * .80f, .0028f, .0008f));
+        for (int h = 0; h < 2; h++) { int n = PIP[(k * (h ? 3 : 1) + h * 2) % 7]; float y = DOM_H * (h ? .75f : .25f), d = .034f; auto pip = [&](float x, float yy) { b.next(); b.use(M_PLASTIC, wh); b.prism(V(x, y + yy, DOM_T + .0006f), .0118f, .0112f, .0008f, 9, Z); }; if (n & 1) pip(0, 0); if (n > 1) { pip(-d, d); pip(d, -d); } if (n > 3) { pip(d, d); pip(-d, -d); } if (n > 5) { pip(-d, 0); pip(d, 0); } }
+    }
+    b.T = X(V(0, 0, 0)); b.group = 0;
+}
+
 static void buildMailbox(Build& b) {
     u32 c = rgb(.55f, .58f, .60f), wd = rgb(.52f, .38f, .25f); b.next(); b.use(M_CONCRETE, rgb(.62f, .61f, .58f)); b.prism(V(0, .055f, 0), .19f, .17f, .055f, 12); b.next(); b.use(M_WOOD, wd, 1); b.grid(V(0, .60f, 0), V(.045f, .49f, .045f), 1, 2, 1); b.next(); b.use(M_WOOD, wd, 2); b.box(V(0, 1.105f, .02f), V(.085f, .014f, .25f)); b.next(); b.use(M_WOOD, wd, 2); { vec3 q[8]; for (int i = 0; i < 8; i++) q[i] = V(i & 1 ? .022f : -.022f, i & 2 ? 1.090f : .84f, i & 4 ? (i & 2 ? .22f : .050f) : .0455f); b.hexa(q); }
     const float Y = 1.120f, W = .085f, H = .095f, L = .25f; b.next(); b.use(M_PAINT, c); b.grid(V(0, Y + .001f, .02f), V(W, .001f, L), 1, 1, 3); b.next(); b.sheet([&](float u, float v) { float s = u * 3.2f, x, y; if (s < .8f) { x = W; y = Y + .002f + H * s / .8f; } else if (s > 2.4f) { x = -W; y = Y + .002f + H * (3.2f - s) / .8f; } else { float a = (s - .8f) / 1.6f * PI; x = W * cosf(a); y = Y + .002f + H + W * sinf(a); } return V(x, y, .02f + L - v * 2 * L); }, 12, 3, .0014f);
