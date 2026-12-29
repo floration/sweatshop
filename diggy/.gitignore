@@ -1,0 +1,5 @@
+diggy.exe
+obj/
+uploads/
+*.log
+*.sav
