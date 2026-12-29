@@ -150,7 +150,11 @@ def hailsuit():      # a thick quilted coverall top with a plate over every shou
     z = torso(1.62, -1.25, .10, .34, 0, wrinkle(.035, 3)); skin(z, 'yellow paint', rough=.05); [skin(z, 'soot', lambda X, Y, k=k: np.abs(Y - k) < .022, .012) for k in (.55, .22, -.11, -.44, -.77, -1.08)]; [skin(z, 'soot', lambda X, Y, s=s: np.abs(X - s * .36) < .020, .012) for s in (-1, 1)]
     skin(z, 'rubber', lambda X, Y: np.abs(X) < .075, .05); studs(z, [(0, y) for y in (.6, .25, -.1, -.45, -.8, -1.1)], .045, 'dirty steel', .07); [box(s * .74, .74, .56, .40, 'dirty steel', .12, .46, .06, s * -26) for s in (-1, 1)]; [box(s * .80, .42, .46, .26, RU if s > 0 else 'dirty steel', .10, .42, .05, s * -30) for s in (-1, 1)]
     [ball(s * (.60 + .26 * k), .84 - .12 * k, .045, 'soot', .56) for s in (-1, 1) for k in (0, 1)]; ring(0, 1.10, .36, .13, 'rubber', .10, 74); [skin(z, 'cinnabar', lambda X, Y: (np.abs(X - .52) < .14) & (np.abs(Y + .60) < .10), .03)]
-item('hailsuit', 2, 3, hailsuit, soft=True)      # new things go at the end: the order is the one in src/items.h
+def railshield():      # a dark plate carrier wound with copper, a round coil glowing in the middle of the chest
+    z = torso(0, -1.06, .02, .36); skin(z, 'rubber', rough=.03); skin(z, 'gunmetal2', lambda X, Y: (np.abs(X) < .56) & (Y < .66) & (Y > -.98), .07); [box(s * .42, .88, .22, .46, 'soot', .09, .34, .03, s * 6) for s in (-1, 1)]
+    [box(0, k, 1.06, .055, 'copper', .08, .50, .02) for k in (.46, -.42, -.58, -.74)]; [box(s * .47, -.02, .10, .62, 'dirty steel', .08, .48, .02) for s in (-1, 1)]; [ball(s * .47, k, .035, 'soot', .60) for s in (-1, 1) for k in (.22, -.26)]
+    disc(.36, 'soot', .12, 0, .04, .52); ring(0, .04, .32, .065, 'copper', .66); ring(0, .04, .21, .035, 'dirty steel', .68); ball(0, .04, .15, 'aqua#0', .66, (1, 1, .45)); ball(-.05, .10, .035, 'white', .76, (1.4, .8, .3))
+item('hailsuit', 2, 3, hailsuit, soft=True); item('railshield', 2, 3, railshield, soft=True)     # new things go at the end: the order is the one in src/items.h
 
 THINGS = {k: (w * 32, h * 32, f) for k, w, h, f, u in ITEMS2}; UNIT = {k: u for k, w, h, f, u in ITEMS2}
 _save = save; GOT = {}

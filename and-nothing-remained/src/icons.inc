@@ -70,4 +70,5 @@ static const struct { const char* key; short x, y, w, h; } ICONS[] = {
     { "neck_skull", 192, 416, 1, 1 },
     { "tooth_gold", 224, 416, 1, 1 },
     { "hailsuit", 384, 0, 2, 3 },
+    { "railshield", 448, 0, 2, 3 },
 };
