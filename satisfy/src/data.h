@@ -20,9 +20,23 @@ enum Block : u8 {
     BELT, DRILL1, DRILL2, DRILL3, SMELTER, GENERATOR, SOLAR, GEOTHERM, PYLON, TURRET, ASSEMBLER, FARMER, SCAFFOLD, CONDENSER, CLIMATE, CAMPFIRE, FROSTLAMP, OFFERING, SAPLING, STORECORE, TERMINAL, IMPORTER, EXPORTER,   // saves store these numbers: only ever add at the end
     // running water by depth (1 is a film, 7 is nearly full), falling water, then the same for lava. WATER and LAVA are the sources they run from.
     WF1, WF7 = WF1 + 6, WFALL, LF1, LF3 = LF1 + 2, LFALL,
-    DOOR, DOOROPEN, HATCH, HATCHOPEN, FENCE, TILE, SPONGE, COLLECTOR, MBLOCK, MBLOCK_END = MBLOCK + 7,
-    B_COUNT
+    DOOR, DOOROPEN, HATCH, HATCHOPEN, FENCE, TILE, SPONGE, COLLECTOR, MBLOCK, MBLOCK_END = MBLOCK + 7, FORESTER,
+    B_COUNT,
+    // From 128 up: more building blocks, then a bottom and a top half slab of everything in SLABP. Items from 128 up are other things, so
+    // these blocks have item numbers of their own at the end of the item list (itemOf, blockOf).
+    XB = 128, BRICKS = XB, BRICKS_END = BRICKS + 6, POLISH, POLISH_END = POLISH + 7, PILLAR, PILLAR_END = PILLAR + 7, CLAYBRICK, SANDSTONE, PANEL, THATCH, GLOWBRICK, BONEBLOCK, PANES,
+    SLAB, NSLAB = 31, TSLAB = SLAB + NSLAB, XB_END = TSLAB + NSLAB
 };
+static const u8 SLABP[NSLAB] = { PLANK, STONE, LIME, FROST, BONEBED, GEODE, BASALT, RUIN, VOIDROCK, BRICK, BRICKS, BRICKS + 1, BRICKS + 2, BRICKS + 3, BRICKS + 4, BRICKS + 5, BRICKS + 6,
+    POLISH, POLISH + 1, POLISH + 2, POLISH + 3, POLISH + 4, POLISH + 5, POLISH + 6, POLISH + 7, TILE, CLAYBRICK, SANDSTONE, PANEL, THATCH, BONEBLOCK };
+static inline bool isBlk(int b) { return b < B_COUNT || (b >= XB && b < XB_END); }
+static inline bool isSlab(int b) { return b >= SLAB && b < TSLAB; }
+static inline bool isTopSlab(int b) { return b >= TSLAB && b < XB_END; }
+static inline bool isHalf(int b) { return b >= SLAB && b < XB_END; }
+static inline int fullOf(int b) { return isSlab(b) ? SLABP[b - SLAB] : isTopSlab(b) ? SLABP[b - TSLAB] : b; }
+// The part of its block a solid block fills, from bottom to top.
+static inline float loOf(int b) { return isTopSlab(b) ? 0.5f : 0.0f; }
+static inline float hiOf(int b) { return isSlab(b) ? 0.5f : 1.0f; }
 static inline bool isWater(int b) { return b == WATER || (b >= WF1 && b <= WFALL); }
 static inline bool isLava(int b) { return b == LAVA || (b >= LF1 && b <= LFALL); }
 static inline bool isDoor(int b) { return b == DOOR || b == DOOROPEN; }
@@ -45,9 +59,12 @@ enum Item : u16 {
     I_FLASK, I_WATER, I_TEA, I_ICEWATER, I_APPLE, I_COAT, I_VEST,
     I_CANTEEN, I_CANTEEN_FULL = I_CANTEEN + 5, I_PACK, I_MASK, I_LUNCHBOX, I_THERMOS, I_SUIT, I_JUICE, I_BROTH, I_FROZEN, I_SALAD, I_RATION,
     I_REMOTE, I_BUCKET, I_WATERBUCKET, I_LAVABUCKET,
+    I_XB, I_XB_END = I_XB + (TSLAB - XB) - 1,   // the blocks from 128 up. A top slab is the same item as the bottom one
     I_COUNT
 };
-static_assert(B_COUNT <= 128 && I_COUNT <= 320, "block and item pictures share one texture array (art.h)");
+static_assert(B_COUNT <= 128 && XB_END <= 255 && I_XB <= 320, "block and item pictures share one texture array (art.h)");
+static inline int itemOf(int b) { return b < XB ? b : I_XB + (isTopSlab(b) ? b - NSLAB : b) - XB; }
+static inline int blockOf(int id) { return id < 128 ? id : id >= I_XB && id <= I_XB_END ? XB + id - I_XB : 0; }
 
 struct BlockDef { const char* name; float hard; u8 tier; u16 fl; u16 drop; u32 col, col2, emit; };
 static BlockDef BD[256];
@@ -205,7 +222,15 @@ static void initData() {
     bd(TILE, "Stone Tile", 1.3f, 1, FULL, -1, 0xa8a49c, 0x6e6a66); bd(SPONGE, "Sponge", 0.2f, 0, FULL, -1, 0xe8cc58, 0xa8862c); bd(COLLECTOR, "Collector", 0.6f, 0, M, -1, 0x5a6478, 0xc890ff);
     for (int i = 0; i < 8; i++) { static std::string mn[8]; mn[i] = std::string(METAL[i + 1]) + " Block"; bd(MBLOCK + i, mn[i].c_str(), 1.6f, 1, FULL, -1, METALC[i + 1], shade(METALC[i + 1], 0.6f) & 0xffffff, i == 5 || i == 7 ? shade(METALC[i + 1], 0.35f) & 0xffffff : 0); }
 
+    bd(FORESTER, "Auto-Forester", 0.6f, 0, M, -1, 0x7a5a34, 0x8fd860);
+    static std::string xn[256]; auto xb = [&](int b, const std::string& n, float hard, int tier, int fl, u32 c, u32 c2, u32 emit = 0) { xn[b] = n; bd(b, xn[b].c_str(), hard, tier, fl, itemOf(b), c, c2, emit); };
+    for (int i = 0; i < 8; i++) { if (i) xb(BRICKS + i - 1, std::string(sn[i]) + " Brick", 1.4f, 1, FULL, shade(sc[i], 1.12f) & 0xffffff, shade(sc2[i], 0.85f) & 0xffffff); xb(POLISH + i, "Polished " + std::string(sn[i]), 1.3f, 1, FULL, shade(sc[i], 1.14f) & 0xffffff, sc2[i]); xb(PILLAR + i, std::string(sn[i]) + " Pillar", 1.3f, 1, FULL, shade(sc[i], 1.12f) & 0xffffff, shade(sc2[i], 0.85f) & 0xffffff); }
+    xb(CLAYBRICK, "Red Brick", 1.2f, 1, FULL, 0xa8553c, 0xc8b8a0); xb(SANDSTONE, "Sandstone", 0.9f, 1, FULL, 0xdcc48a, 0xb0905a); xb(PANEL, "Wood Panel", 0.5f, 0, FULL, 0x94683a, 0x5e4022); xb(THATCH, "Thatch", 0.2f, 0, FULL, 0xd8b85c, 0x927428); xb(GLOWBRICK, "Glow Brick", 1.3f, 1, FULL, 0x4c5a58, 0x74ffc8, 0x3cb088); xb(BONEBLOCK, "Bone Block", 0.8f, 0, FULL, 0xe8dec4, 0xa89878); xb(PANES, "Window Panes", 0.25f, 0, F_SOLID | F_RAY | F_CUT, 0x8a6236, 0xd8f2f6);
+    for (int i = 0; i < NSLAB; i++) { const BlockDef p = BD[SLABP[i]]; for (int b : { SLAB + i, TSLAB + i }) xb(b, std::string(SLABP[i] == PLANK ? "Plank" : SLABP[i] == BONEBLOCK ? "Bone" : p.name) + " Slab", tmin(p.hard, 1.4f), tmin((int)p.tier, 1), FULL, p.col, p.col2); }
+
     for (int i = 2; i < B_COUNT; i++) it(i, BD[i].name, 999, K_BLOCK, i, BD[i].col, "");
+    for (int b = XB; b < TSLAB; b++) it(itemOf(b), BD[b].name, 999, K_BLOCK, b, BD[b].col, isSlab(b) ? "Half a block. Aim at the upper half of a wall or at a ceiling to hang it high. Two make a whole block again. You walk up them without jumping." : "");
+    ID[FORESTER].desc = "Plants saplings and fells grown trees within 5 blocks, on dirt that touches a water source. Keeps 16 saplings and hands the rest to belts and chests. 3 power."; ID[itemOf(GLOWBRICK)].desc = "Gives off a soft green light."; ID[itemOf(PANES)].desc = "Glass in a wooden frame. Lets light through.";
     ID[TORCH].desc = "Light. Monsters won't spawn near it."; ID[LADDER].desc = "Climb with W or Space. Placing one on a ladder extends it downward."; ID[CHEST].desc = "30 slots. Belts leading away from it take items out."; ID[BENCH].desc = "Stand near it to craft tools and furniture."; ID[FURNACE].desc = "Stand near it to smelt bars and cook."; ID[ANVIL].desc = "Stand near it to work metal and build machines."; ID[BED].desc = "Use it to set your respawn point. Skips the night on the surface.";
     ID[BELT].desc = "Moves items the way you face when placing it. Look steeply up or down to place a vertical lift."; ID[DRILL1].desc = "Bores a 3x3 shaft straight down and sifts ore out of the rock. Digs down through the Bone Beds. 4 power."; ID[DRILL2].desc = "Bores a 5x5 shaft. Digs down through the Furnace. 8 power."; ID[DRILL3].desc = "Bores a 7x7 shaft through anything but a seal. 16 power.";
     ID[SMELTER].desc = "1 ore becomes 1 bar, no coal. 3 power."; ID[GENERATOR].desc = "Burns coal for 12 power. Feed it by hand or belt."; ID[SOLAR].desc = "4 power in daylight. Needs open sky."; ID[GEOTHERM].desc = "30 power, forever. Only works deeper than 4000."; ID[PYLON].desc = "Powers machines within 8 blocks. Links to pylons within 40."; ID[TURRET].desc = "Shoots monsters within 18 blocks. 2 power."; ID[ASSEMBLER].desc = "Crafts one recipe over and over from what you feed it. 3 power."; ID[FARMER].desc = "Harvests and replants crops within 4 blocks. Water under it reaches the whole field. 2 power."; ID[SCAFFOLD].desc = "Cheap, light, breaks instantly.";
@@ -261,6 +286,10 @@ static void initData() {
     rc(STORECORE, 1, ANVIL, I_BAR + 2, 10, I_CIRCUIT, 8, I_GEAR, 4, I_CRYSTAL, 4); rc(TERMINAL, 1, ANVIL, I_BAR + 2, 4, I_CIRCUIT, 4, GLASS, 2); rc(IMPORTER, 2, ANVIL, I_BAR + 1, 4, I_GEAR, 2, I_CIRCUIT, 1); rc(EXPORTER, 2, ANVIL, I_BAR + 1, 4, I_GEAR, 2, I_CIRCUIT, 2); rc(I_REMOTE, 1, ANVIL, TERMINAL, 1, I_BAR + 4, 6, I_CIRCUIT, 10, I_CRYSTAL, 8); rc(I_BUCKET, 1, ANVIL, I_BAR + 1, 3);
     rc(DOOR, 1, BENCH, PLANK, 6); rc(HATCH, 1, BENCH, PLANK, 4); rc(FENCE, 4, BENCH, PLANK, 3); rc(TILE, 4, BENCH, BRICK, 4); rc(SPONGE, 1, BENCH, I_GEL, 6, LEAVES, 6); rc(COLLECTOR, 1, ANVIL, CHEST, 1, I_BAR + 1, 5, I_GEAR, 2, I_CIRCUIT, 2);
     for (int i = 0; i < 8; i++) { rc(MBLOCK + i, 1, 0, I_BAR + i, 9); rc(I_BAR + i, 9, 0, MBLOCK + i, 1); }
+    rc(FORESTER, 1, ANVIL, I_BAR + 1, 6, I_GEAR, 3, I_CIRCUIT, 2, PLANK, 8);
+    for (int i = 0; i < 8; i++) { if (i) rc(itemOf(BRICKS + i - 1), 8, BENCH, STONE + i, 8); rc(itemOf(POLISH + i), 4, BENCH, STONE + i, 4); rc(itemOf(PILLAR + i), 2, BENCH, itemOf(POLISH + i), 2); }
+    rc(itemOf(CLAYBRICK), 4, FURNACE, DIRT, 4); rc(itemOf(SANDSTONE), 4, BENCH, SAND, 4); rc(itemOf(PANEL), 4, BENCH, PLANK, 4); rc(itemOf(THATCH), 4, BENCH, I_WHEAT, 2, LEAVES, 2); rc(itemOf(GLOWBRICK), 4, BENCH, BRICK, 4, I_MUSHROOM, 1); rc(itemOf(BONEBLOCK), 2, BENCH, I_BONE, 4); rc(itemOf(PANES), 4, BENCH, GLASS, 4, PLANK, 1);
+    for (int i = 0; i < NSLAB; i++) rc(itemOf(SLAB + i), 2, BENCH, itemOf(SLABP[i]), 1);
 }
 // What a food does for you: protein, grain, greens, and water.
 struct Meal { float n[3], water; };

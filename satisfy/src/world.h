@@ -129,7 +129,7 @@ static void genChunk(int cx, int ly, int cz, u8* o) {
 }
 
 static void packRle(const u8* b, std::vector<u8>& o) { o.clear(); for (int i = 0; i < CV;) { int n = 1; while (i + n < CV && n < 255 && b[i + n] == b[i]) n++; o.push_back((u8)n); o.push_back(b[i]); i += n; } }
-static void unpackRle(const std::vector<u8>& p, u8* b) { int o = 0; for (size_t i = 0; i + 1 < p.size(); i += 2) for (int n = p[i]; n && o < CV; n--) b[o++] = p[i + 1] < B_COUNT ? p[i + 1] : (u8)AIR; while (o < CV) b[o++] = 0; }
+static void unpackRle(const std::vector<u8>& p, u8* b) { int o = 0; for (size_t i = 0; i + 1 < p.size(); i += 2) for (int n = p[i]; n && o < CV; n--) b[o++] = isBlk(p[i + 1]) ? p[i + 1] : (u8)AIR; while (o < CV) b[o++] = 0; }
 
 struct World {
     Chunk* grid[LAYERS * 64]; std::vector<u8> packed[LAYERS * 64]; u8 pending[LAYERS * 64]; i16 top[256 * 256]; double now = 0;
@@ -154,6 +154,8 @@ struct World {
     u8 get(iv3 p) { return get(p.x, p.y, p.z); }
     int fl(int x, int y, int z) { return BD[get(x, y, z)].fl; }
     bool solid(int x, int y, int z) { return (fl(x, y, z) & F_SOLID) != 0; }
+    // The same for a point, which may be in the open half of a slab's block.
+    bool solidAt(vec3 p) { int y = ifloor(p.y); u8 b = get(ifloor(p.x), y, ifloor(p.z)); return (BD[b].fl & F_SOLID) && (!isHalf(b) || (p.y - y >= loOf(b) && p.y - y <= hiOf(b))); }
     void wake(int x, int y, int z) { static const int d[7][3] = { {0,0,0},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1} }; for (auto& k : d) { int X = x + k[0], Y = y + k[1], Z = z + k[2]; if ((unsigned)X > 255 || (unsigned)Z > 255 || Y < 0 || Y >= WTOP) continue; Chunk* c = grid[gi(X >> 5, Y >> 5, Z >> 5)]; if (c && (BD[c->b[ci(X & 31, Y & 31, Z & 31)]].fl & F_LIQ) && liq.size() < 20000) { iv3 p = { X, Y, Z }; liq.push_back(p); } } }
     void set(int x, int y, int z, u8 b) {
         if ((unsigned)x > 255 || (unsigned)z > 255 || y < 0 || y >= WTOP) return; int i = gi(x >> 5, y >> 5, z >> 5); Chunk* c = ensure(i); u8& r = c->b[ci(x & 31, y & 31, z & 31)]; if (r == b) return; r = b; c->modified = true; c->modelsOk = false; mark(i);
@@ -212,9 +214,13 @@ struct World {
     // Straight-line block picking.
     bool ray(vec3 o, vec3 d, float maxT, iv3& hit, iv3& prev, float& t, bool soft) {
         iv3 c = ::fl(o); prev = c; t = 0; float inv[3] = { 1 / (fabsf(d.x) < 1e-6f ? 1e-6f : d.x), 1 / (fabsf(d.y) < 1e-6f ? 1e-6f : d.y), 1 / (fabsf(d.z) < 1e-6f ? 1e-6f : d.z) };
-        for (int i = 0; i < 400 && t <= maxT; i++) { int f = fl(c.x, c.y, c.z); if ((f & F_SOLID) || (soft && i && (f & (F_MODEL | F_CROSS)))) { hit = c; return true; }   // i: a ladder or plant your head is inside doesn't block your reach
+        for (int i = 0; i < 400 && t <= maxT; i++) { u8 b = get(c); int f = BD[b].fl; bool half = isHalf(b); if ((!half && (f & F_SOLID)) || (soft && i && (f & (F_MODEL | F_CROSS)))) { hit = c; return true; }   // i: a ladder or plant your head is inside doesn't block your reach
 
-            float tx = (c.x + (inv[0] > 0) - o.x) * inv[0], ty = (c.y + (inv[1] > 0) - o.y) * inv[1], tz = (c.z + (inv[2] > 0) - o.z) * inv[2]; prev = c;
+            float tx = (c.x + (inv[0] > 0) - o.x) * inv[0], ty = (c.y + (inv[1] > 0) - o.y) * inv[1], tz = (c.z + (inv[2] > 0) - o.z) * inv[2];
+            if (half) { // a slab: met from the side, or on its flat face in the middle of the block, which counts as coming from the block above or below
+                float lo = c.y + loOf(b), hi = c.y + hiOf(b), y = o.y + d.y * t; if (y > lo - 0.002f && y < hi + 0.002f) { hit = c; return true; }
+                float tf = y > hi ? (d.y < 0 ? (hi - o.y) * inv[1] : 1e9f) : d.y > 0 ? (lo - o.y) * inv[1] : 1e9f; if (tf <= tx && tf <= tz && tf <= maxT) { hit = c; prev = c; prev.y += y > hi ? 1 : -1; t = tf; return true; } }
+            prev = c;
             if (tx < ty && tx < tz) { t = tx; c.x += inv[0] > 0 ? 1 : -1; } else if (ty < tz) { t = ty; c.y += inv[1] > 0 ? 1 : -1; } else { t = tz; c.z += inv[2] > 0 ? 1 : -1; } }
         return false;
     }

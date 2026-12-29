@@ -50,13 +50,13 @@ void Game::exportTick(Mach& m, float dt) {
     int net = storeNet(m); if (net < 0 || !m.recipe || m.recipe >= I_COUNT) return; m.t += dt * 4; if (m.t < 1) return; m.t = 0;
     for (int d = 0; d < 6; d++) { int x, y, z; dirv(d, x, y, z); Mach* t = machAt(m.x + x, m.y + y, m.z + z); if (!t) continue;
         if (t->type == BELT) { int bx, by, bz; dirv(t->dir, bx, by, bz); if (bx == -x && by == -y && bz == -z) continue; }
-        else if (t->type != SMELTER && t->type != GENERATOR && t->type != ASSEMBLER && t->type != CONDENSER && t->type != FARMER) continue; else { if (t->type == SMELTER && !isOre(m.recipe)) continue; int has = 0; for (auto& s : t->s) if (s.id == m.recipe) has += s.n; if (has >= 20) continue; }
+        else if (t->type != SMELTER && t->type != GENERATOR && t->type != ASSEMBLER && t->type != CONDENSER && t->type != FARMER && t->type != FORESTER) continue; else { if (t->type == SMELTER && !isOre(m.recipe)) continue; int has = 0; for (auto& s : t->s) if (s.id == m.recipe) has += s.n; if (has >= 20) continue; }
         if (!netCount(net, m.recipe)) return; if (accept(*t, m.recipe, -1)) netTake(net, m.recipe, 1); }
 }
 
 // ---------------------------------------------------------------- buckets
 // The first liquid you are looking at, or with source set, the first still block of it.
-bool Game::liquidAhead(iv3& o, bool source) { vec3 e = eye(), f = look(); for (float t = 0; t < 5.4f; t += 0.05f) { iv3 c = ::fl(e + f * t); int k = w.fl(c.x, c.y, c.z); if ((k & F_LIQ) && (!source || w.get(c) == liqOf(w.get(c)))) { o = c; return true; } if (k & F_SOLID) return false; } return false; }
+bool Game::liquidAhead(iv3& o, bool source) { vec3 e = eye(), f = look(); for (float t = 0; t < 5.4f; t += 0.05f) { iv3 c = ::fl(e + f * t); int k = w.fl(c.x, c.y, c.z); if ((k & F_LIQ) && (!source || w.get(c) == liqOf(w.get(c)))) { o = c; return true; } if (w.solidAt(e + f * t)) return false; } return false; }
 void Game::useBucket() {
     if (!in->rmbHit) return; Stack& s = inv[sel]; iv3 p; bool liq = liquidAhead(p); auto become = [&](int id) { if (s.n <= 1) { s.id = (u16)id; s.n = 1; ever[id] = true; } else { useHeld(); giveOrSpill(id, 1); } swingT = 1; };
     if (s.id == I_BUCKET) { if (!liquidAhead(p, true)) { toast(liq ? "That's running. Scoop it up where it starts." : "Look at water or lava to scoop it up."); return; } bool hot = w.get(p) == LAVA; w.set(p, AIR); become(hot ? I_LAVABUCKET : I_WATERBUCKET); sfx(hot ? S_FIRE : S_SPLASH, ctr(p), 0.5f, hot ? 0.6f : 1.3f); return; }

@@ -3,8 +3,12 @@
 #pragma once
 #include "data.h"
 
-static const int TX = 16, NLAYER = 576;
-enum { L_WHITE = 0, L_NOISE, L_FUR, L_SCALE, L_METAL, L_GLOW, L_SOFTDOT, L_BONE, L_EYE, L_BELT, L_RING, L_HEARTI, L_FOODI, L_SHIELD, L_DIAMOND, L_TOOTH, L_FONT = 16, L_THERMO = 112, L_BLOCK = 128, L_TOP = 256, L_ITEM = 384 };
+static const int TX = 16, NLAYER = 640;
+enum { L_WHITE = 0, L_NOISE, L_FUR, L_SCALE, L_METAL, L_GLOW, L_SOFTDOT, L_BONE, L_EYE, L_BELT, L_RING, L_HEARTI, L_FOODI, L_SHIELD, L_DIAMOND, L_TOOTH, L_FONT = 16, L_THERMO = 112, L_BLOCK = 128, L_TOP = 256, L_ITEM = 384, L_XB = 576 };
+static_assert(L_XB + 2 * (SLAB - XB) <= NLAYER, "the blocks from 128 up have a side and a top picture each");
+// The pictures on a block's sides and top. A slab wears those of the block it was cut from.
+static inline int sideL(int b) { b = fullOf(b); return b < XB ? L_BLOCK + b : L_XB + (b - XB) * 2; }
+static inline int topL(int b) { b = fullOf(b); return b < XB ? L_TOP + b : L_XB + (b - XB) * 2 + 1; }
 static u32 g_tex[NLAYER][256]; static int g_glyphW[128];
 
 struct Cv { u32* p; void px(int x, int y, u32 c) { if (x >= 0 && y >= 0 && x < 16 && y < 16) p[y * 16 + x] = c; }
@@ -41,7 +45,7 @@ static void buildFont() {
 }
 
 static void paintBlock(int b) {
-    const BlockDef& d = BD[b]; u32 a = hexc(d.col), z = hexc(d.col2); Cv s = { g_tex[L_BLOCK + b] }, t = { g_tex[L_TOP + b] }; u32 K = rgba(20, 18, 22), W = rgba(255, 255, 255); bool top = false; u32 seed = b * 31 + 5;
+    const BlockDef& d = BD[b]; u32 a = hexc(d.col), z = hexc(d.col2); Cv s = { g_tex[sideL(b)] }, t = { g_tex[topL(b)] }; u32 K = rgba(20, 18, 22), W = rgba(255, 255, 255); bool top = false; u32 seed = b * 31 + 5;
     auto stoneOf = [&](int st) { return std::pair<u32, u32>(hexc(BD[st].col), hexc(BD[st].col2)); };
     if (b == GRASS) { s.grain(hexc(0x7a5537), hexc(0x5e3f28), 9); for (int x = 0; x < 16; x++) { int h = 3 + hash3(x, 0, 0, 5) % 3; for (int y = 0; y < h; y++) s.px(x, y, mixc(z, a, hashf(x, y, 0, 6))); } t.grain(a, z, 3); top = true; }
     else if (b == TILLED) { s.grain(hexc(0x7a5537), hexc(0x5e3f28), 9); t.grain(a, z, 12); for (int i = 0; i < 16; i++) for (int k = 0; k < 4; k++) t.px(i, k * 4 + 3, shade(z, 0.7f)); top = true; }
@@ -52,6 +56,15 @@ static void paintBlock(int b) {
     else if (b == BRICK || b == RUIN || b == RUINLAMP || b == SEAL) { s.grain(a, z, seed); if (b == BRICK) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { bool m = y % 8 == 7 || (x + (y / 8) * 8) % 16 == 15; if (m) s.px(x, y, shade(z, 0.7f)); else if (y % 8 == 0) s.px(x, y, mixc(s.p[y * 16 + x], rgba(255, 255, 255), 0.18f)); } }
         else if (b == SEAL) { s.grain(a, shade(a, 0.7f), seed); s.frame(shade(a, 1.5f), shade(a, 0.4f)); for (int i = 0; i < 16; i++) for (int j = 0; j < 16; j++) { int r = abs(i * 2 - 15) + abs(j * 2 - 15); if (r == 14 || r == 4) s.px(i, j, z); } }
         else { s.frame(shade(a, 1.3f), shade(z, 0.7f)); int c[4][2] = { {2,2},{13,2},{2,13},{13,13} }; for (auto& k : c) { s.px(k[0], k[1], shade(a, 1.6f)); s.px(k[0], k[1] + 1 > 15 ? 15 : k[1] + 1, shade(z, 0.5f)); } s.rect(1, 8, 14, 1, shade(z, 0.75f)); if (b == RUINLAMP) { s.rect(4, 5, 8, 6, K); s.rect(5, 6, 6, 4, hexc(0xffe6a0)); s.rect(5, 6, 6, 1, rgba(255, 255, 240)); } } }
+    else if (b >= BRICKS && b <= BRICKS_END) { s.grain(a, mixc(z, a, 0.35f), seed); for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { u32& p = s.p[y * 16 + x]; if (y % 8 == 7 || (x + (y / 8) * 8) % 16 == 15) p = shade(z, 0.62f); else if (y % 8 == 0) p = mixc(p, W, 0.2f); else if (y % 8 == 6) p = shade(p, 0.86f); } }
+    else if (b == CLAYBRICK || b == GLOWBRICK) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { int r = y / 4, u = x + (r & 1) * 4; bool m = y % 4 == 3 || u % 8 == 7; u32 q = shade(a, 0.86f + 0.26f * hashf(u / 8, r, b, 51) + 0.08f * hashf(x, y, b, 52)); s.px(x, y, m ? (b == GLOWBRICK ? mixc(a, z, 0.55f + 0.45f * hashf(x / 2, y / 2, 4, 53)) : z) : y % 4 == 0 ? shade(q, 1.14f) : q); } }
+    else if (b >= POLISH && b <= POLISH_END) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) s.px(x, y, mixc(a, z, 0.10f + 0.22f * hashf((x + y) / 3, (x - y + 32) / 5, b, 54) + 0.06f * hashf(x, y, b, 55))); s.frame(shade(a, 1.22f), shade(z, 0.9f)); }
+    else if (b >= PILLAR && b <= PILLAR_END) { static const float fl[4] = { 1.14f, 1.0f, 0.86f, 0.62f }; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { s.px(x, y, shade(mixc(a, z, 0.25f * hashf(x, y, b, 56)), fl[x & 3])); float r = tmax(fabsf(x - 7.5f), fabsf(y - 7.5f)); t.px(x, y, r > 6.6f ? shade(z, 0.8f) : r > 5.6f ? shade(a, 1.15f) : r > 4.6f ? z : mixc(a, z, 0.25f * hashf(x, y, b, 57))); } top = true; }
+    else if (b == SANDSTONE) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { float n = hashf(0, y / 2, 0, 58); s.px(x, y, mixc(a, z, y % 8 == 7 ? 0.85f : 0.45f * n + 0.18f * hashf(x / 2, y, 1, 59))); t.px(x, y, mixc(a, z, 0.22f * hashf(x, y, 2, 60))); } t.frame(shade(a, 1.08f), mixc(a, z, 0.6f)); top = true; }
+    else if (b == PANEL) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) s.px(x, y, mixc(a, z, 0.4f * hashf(x, y / 5, b, 61))); s.frame(shade(a, 1.2f), z); for (int i = 3; i < 13; i++) { s.px(i, 3, z); s.px(3, i, z); s.px(i, 12, shade(a, 1.25f)); s.px(12, i, shade(a, 1.25f)); } }
+    else if (b == THATCH) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) s.px(x, y, mixc(z, a, clampf(0.15f + hashf(x, (y + (int)(hash3(x, 1, 0, 62) % 7)) / 7, 0, 63) * 1.0f, 0, 1.1f))); for (int x = 0; x < 16; x++) s.px(x, 11 + (int)(hash3(x, 2, 0, 64) & 1), shade(z, 0.75f)); }
+    else if (b == BONEBLOCK) { for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { s.px(x, y, shade(mixc(a, z, x % 5 == 4 ? 0.8f : 0.3f * hashf(x, y / 4, 0, 65)), x % 5 == 0 ? 1.06f : 1)); t.px(x, y, mixc(a, z, 0.2f * hashf(x, y, 0, 66))); } t.frame(shade(a, 1.05f), z); t.disc(8, 8, 4.6f, z); t.disc(8, 8, 3.2f, shade(z, 0.62f)); top = true; }
+    else if (b == PANES) { s.line(2, 5, 5, 2, z); s.line(10, 13, 13, 10, z); s.frame(shade(a, 1.15f), shade(a, 0.75f)); s.rect(7, 1, 2, 14, a); s.rect(1, 7, 14, 2, a); s.rect(8, 1, 1, 14, shade(a, 0.75f)); s.rect(1, 8, 14, 1, shade(a, 0.75f)); }
     else if (b == GLASS) { s.frame(hexc(0xeafcff), hexc(0xa8c8d0)); s.line(3, 6, 6, 3, a); s.line(3, 7, 7, 3, a); s.line(9, 12, 12, 9, a); }
     else if (isWater(b)) s.grain(a, z, WATER * 31 + 5);
     else if (b >= MBLOCK && b <= MBLOCK_END) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), z); for (int i = 2; i < 14; i++) for (int j = 2; j < 14; j++) if ((i + j) % 11 < 2) s.px(i, j, shade(a, 1.18f)); s.rect(2, 7, 12, 1, shade(a, 0.8f)); s.rect(2, 8, 12, 1, shade(a, 1.2f)); for (int k = 0; k < 4; k++) s.px(k & 1 ? 13 : 2, k & 2 ? 13 : 2, z); }
@@ -79,6 +92,7 @@ static void paintBlock(int b) {
     else if (b >= DRILL1 && b <= DRILL3) { s.rect(0, 0, 16, 16, z); s.frame(shade(z, 1.4f), shade(z, 0.6f)); for (int x = 1; x < 15; x++) for (int y = 1; y < 4; y++) s.px(x, y, ((x + y) / 3 & 1) ? a : K); for (int y = 6; y < 15; y++) { int w = (15 - y) / 2 + 1; s.rect(8 - w, y, w * 2, 1, (y & 1) ? a : shade(a, 0.65f)); } t.rect(0, 0, 16, 16, z); t.frame(a, shade(a, 0.6f)); t.disc(8, 8, 5, K); t.disc(8, 8, 3.4f, a); t.disc(8, 8, 1.2f, K); top = true; }
     else if (b == SMELTER || b == GENERATOR || b == GEOTHERM || b == ASSEMBLER || b == FARMER) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), shade(a, 0.55f)); s.rect(2, 2, 12, 1, shade(a, 0.7f)); memcpy(t.p, s.p, 1024); t.rect(4, 4, 8, 8, K);
         if (b == SMELTER) { s.rect(4, 6, 8, 7, K); s.rect(5, 8, 6, 5, z); s.rect(6, 10, 4, 3, hexc(0xffe890)); t.disc(8, 8, 3, z); } else if (b == GENERATOR) { for (int i = 0; i < 4; i++) s.rect(3 + i * 3, 5, 1, 6, K); s.line(9, 5, 6, 9, z); s.line(6, 9, 10, 9, z); s.line(10, 9, 7, 13, z); t.disc(8, 8, 3, hexc(0x303030)); } else if (b == GEOTHERM) { s.disc(8, 9, 4.6f, K); s.disc(8, 9, 3.2f, z); s.disc(8, 9, 1.4f, rgba(255, 255, 220)); t.disc(8, 8, 3.5f, z); } else if (b == ASSEMBLER) { s.rect(3, 5, 10, 8, K); s.disc(6, 9, 2.4f, z); s.disc(11, 8, 1.6f, hexc(0xf0b030)); t.disc(8, 8, 3, z); } else { s.rect(3, 5, 10, 8, hexc(0x2a4422)); s.line(8, 12, 8, 6, z); s.line(8, 9, 5, 7, z); s.line(8, 9, 11, 7, z); t.disc(8, 8, 3, z); } top = true; }
+    else if (b == FORESTER) { s.rect(0, 0, 16, 16, a); s.frame(shade(a, 1.35f), shade(a, 0.55f)); memcpy(t.p, s.p, 1024); s.rect(3, 3, 10, 10, hexc(0x24301c)); s.rect(7, 9, 2, 4, hexc(0x9a6b3c)); for (int i = 0; i < 6; i++) s.rect(7 - i / 2 - (i > 3), 4 + i, 2 + (i / 2 + (i > 3)) * 2, 1, i & 1 ? shade(z, 0.75f) : z); t.disc(8, 8, 5.8f, hexc(0x3a3c40)); t.disc(8, 8, 4.6f, hexc(0xc4c8cc)); for (int k = 0; k < 8; k++) t.px(8 + (int)roundf(cosf(k * PI / 4) * 5.4f - 0.5f), 8 + (int)roundf(sinf(k * PI / 4) * 5.4f - 0.5f), hexc(0xe8ecf0)); t.disc(8, 8, 1.6f, hexc(0x3a3c40)); top = true; }
     else if (b == BELT) { s.rect(0, 0, 16, 16, a); for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) if ((y + abs(x * 2 - 15) / 2) % 8 < 2 && x > 2 && x < 13) s.px(x, y, z); s.rect(0, 0, 2, 16, hexc(0x7a8086)); s.rect(14, 0, 2, 16, hexc(0x7a8086)); }
     else if (b == CAMPFIRE) { for (int y = 0; y < 11; y++) { int w = y < 3 ? 1 : y < 6 ? 2 : y < 9 ? 4 : 3; s.rect(8 - w + (y < 4 ? 1 : 0), 2 + y, w * 2, 1, a); } s.px(4, 6, a); s.px(12, 5, a); s.rect(6, 7, 4, 5, hexc(0xffc040)); s.rect(7, 9, 2, 3, hexc(0xfff4b0)); s.line(1, 14, 13, 11, z); s.line(1, 15, 13, 12, shade(z, 0.7f)); s.line(2, 11, 14, 14, shade(z, 1.25f)); s.line(2, 12, 14, 15, z); s.disc(2, 15, 1.5f, hexc(0x80807e)); s.disc(14, 15, 1.5f, hexc(0x80807e)); }
     else if (b == OFFERING) { s.grain(a, shade(a, 0.75f), seed, 10); s.frame(shade(a, 1.25f), shade(a, 0.5f)); s.rect(2, 5, 12, 7, K); s.rect(5, 8, 6, 2, z); for (int i = 0; i < 4; i++) { s.rect(3 + i * 3, 5, 1, 2, W); s.rect(4 + i * 3, 10, 1, 2, W); } t.grain(a, shade(a, 0.75f), 6); t.disc(8, 8, 6, K); t.disc(8, 8, 4, z); t.disc(8, 8, 2, K); top = true; }
@@ -148,8 +162,8 @@ static void paintItem(int id) {
     c.light(); c.outline(K);
 }
 
-static int layerOf(int id) { return id < 128 ? L_BLOCK + id : L_ITEM + id - 128; }
-static bool isCubeItem(int id) { return id > 1 && id < 128 && (BD[id].fl & F_RAY) && !(BD[id].fl & F_CROSS); }
+static int layerOf(int id) { int b = blockOf(id); return b || !id ? sideL(b) : L_ITEM + id - 128; }
+static bool isCubeItem(int id) { int b = blockOf(id); return b > 1 && (BD[b].fl & F_RAY) && !(BD[b].fl & F_CROSS); }
 static void buildArt() {
     memset(g_tex, 0, sizeof g_tex); u32 W = rgba(255, 255, 255); for (int i = 0; i < 256; i++) g_tex[L_WHITE][i] = W;
     Cv c = { g_tex[L_NOISE] }; c.grain(W, rgba(190, 190, 190), 3); c.p = g_tex[L_FUR]; for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) { float n = hashf(x, (y + (int)(hash3(x, 0, 0, 3) % 5)) / 5, 0, 4); u8 v = (u8)(170 + n * 85); c.px(x, y, rgba(v, v, v)); }
@@ -166,5 +180,5 @@ static void buildArt() {
     c.p = g_tex[L_SHIELD]; for (int y = 2; y < 14; y++) { int w = y < 8 ? 5 : 5 - (y - 8); if (w > 0) c.rect(8 - w, y, w * 2, 1, hexc(0x9aa8b8)); } c.light(); c.outline(K);
     c.p = g_tex[L_DIAMOND]; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { int r = abs(x * 2 - 15) + abs(y * 2 - 15); if (r <= 14 && r > 6) c.px(x, y, W); }
     c.p = g_tex[L_TOOTH]; for (int y = 0; y < 16; y++) c.rect(y / 2, y, 16 - y, 1, W);
-    buildFont(); for (int b = 2; b < B_COUNT; b++) paintBlock(b); for (int i = 128; i < I_COUNT; i++) paintItem(i);
+    buildFont(); for (int b = 2; b < B_COUNT; b++) paintBlock(b); for (int b = XB; b < SLAB; b++) paintBlock(b); for (int i = 128; i < I_XB; i++) paintItem(i);
 }

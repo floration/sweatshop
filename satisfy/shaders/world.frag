@@ -39,6 +39,13 @@ bool trace(vec3 ro, vec3 rd, float t, int maxSteps, bool shadow, out Hit h) {
                 }
             }
             else if ((f & F_LIQ) != 0u && u.info[b].z == 0u) { if (!inW) { inW = true; if (h.wt < 0.0) { h.wt = t; h.wax = ax; } h.wlen -= t; } }
+            else if (u.info[b].w != 0u) { // a slab, in the bottom half (256) or the top half (512) of its block
+                if (inW) { h.wlen += t; inW = false; }
+                float a0 = float(c.y) + (u.info[b].w == 512u ? 0.5 : 0.0), a1 = a0 + 0.5, y = ro.y + rd.y * t;
+                if (y > a0 - 0.001 && y < a1 + 0.001) { h.t = t; h.c = c; h.axis = ax; h.b = b; return true; }
+                vec3 te = (vec3(c) + sp - ro) * inv; float tf = y > a1 ? (rd.y < 0.0 ? (a1 - ro.y) * inv.y : 1e9) : (rd.y > 0.0 ? (a0 - ro.y) * inv.y : 1e9);
+                if (tf <= te.x && tf <= te.z && tf < 1e8) { h.t = tf; h.c = c; h.axis = 1; h.b = b; return true; }
+            }
             else {
                 if (inW) { h.wlen += t; inW = false; }
                 bool ok = true;
@@ -74,7 +81,7 @@ void main() {
         if (e != 0u) { if ((f & F_LIQ) != 0u) col = alb * 1.7; else col += alb * em * 1.5 * (0.35 + 1.1 * dot(alb, vec3(0.33))) * (0.85 + 0.15 * sin(time * 1.7 + v * 20.0)); }
         if ((f & F_ORE) != 0u) { vec2 g = floor(uv * 16.0); float tw = h31(vec3(g, v * 91.0)); float a = pow(max(0.0, sin(time * 1.3 + tw * 40.0 + v * 9.0)), 40.0); col += step(0.93, tw) * a * vec3(0.9, 0.85, 0.7) * exp(-h.t * 0.06); }
         if (u.target.w >= 0.0 && cell == ivec3(u.target.xyz)) {
-            vec2 e2 = min(uv, 1.0 - uv); float edge = 1.0 - step(0.035, min(e2.x, e2.y)); col = mix(col, vec3(1.0, 0.96, 0.85) * (0.35 + dot(col, vec3(0.3))), edge * 0.75);
+            vec2 ou = uv; if (u.info[h.b].w >= 256u && h.axis != 1) ou.y = fract(uv.y * 2.0); vec2 e2 = min(ou, 1.0 - ou); if (ou.y != uv.y) e2.y *= 0.5; float edge = 1.0 - step(0.035, min(e2.x, e2.y)); col = mix(col, vec3(1.0, 0.96, 0.85) * (0.35 + dot(col, vec3(0.3))), edge * 0.75);
             if (u.target.w > 0.0) { vec2 g = floor(uv * 16.0) - 7.5; float an = atan(g.y, g.x) * 2.55 + h31(vec3(floor(length(g) * 0.7), h.axis, 1.0)) * 2.4; float cr = step(0.80, abs(sin(an))) * step(length(g) + h31(vec3(g, 2.0)) * 2.0, u.target.w * 11.0); col *= 1.0 - 0.72 * cr; }
         }
         col = applyFog(col, h.t); z = h.t * dot(rd, u.fwd.xyz);

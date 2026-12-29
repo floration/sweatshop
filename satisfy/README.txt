@@ -36,6 +36,8 @@ CONTROLS
   F11             Full screen
   F12             Save a screenshot
 
+The game pauses when you switch to another window. Settings can turn that off.
+
 In the bag, chests, machines and storage:
   Shift-click     Move a stack, or put on armor and gear
   Shift and drag  Move every stack you cross
@@ -183,6 +185,8 @@ MACHINES
   Auto-Smelter    1 ore makes 1 bar with no coal (a furnace needs 2 or 3).
   Assembler       Crafts one recipe over and over.
   Auto-Farmer     Harvests and replants crops around it.
+  Auto-Forester   Plants saplings and fells grown trees within 5 blocks. 3 power.
+                  6 iron bars, 3 gears, 2 circuits and 8 planks at an anvil.
   Turret          Shoots monsters.
   Power           Coal generators, solar panels, and geothermal taps below
                   4000. Pylons power machines within 8 blocks and link to
@@ -214,6 +218,15 @@ BUILDING BLOCKS
   Door, Hatch     E or right click opens and closes them. A ladder can run through a hatch.
   Fence, Tile     For looks, and the fence keeps you from falling in.
   Metal blocks    9 bars make a block, and a block makes 9 bars.
+  Stone           Every layer's stone makes its own bricks, polished stone and
+                  pillars at a workbench.
+  Others          Red brick from dirt in a furnace. Sandstone, wood panel,
+                  thatch, glow brick, bone block and window panes at a
+                  workbench.
+  Slabs           One block makes 2. They go in the half you aim at, low or
+                  hanging high, and two of a kind make a whole block again. You
+                  walk up them without jumping.
+Building blocks have their own Blocks tab in crafting.
 
 
 SHARED STORAGE
@@ -244,7 +257,14 @@ a plant to see what it is missing.
 Saplings fall out of leaves and grow into trees at any depth, in about three
 minutes. Plant one on dirt, grass or glowmoss, with a water source (not
 running water) touching that block, 5 open blocks above it and a lamp or torch
-within 5 blocks, then step back: it won't grow while you stand right next to it. Bring some dirt down with you.
+within 5 blocks, then step back: it won't grow while you stand right next to it.
+Bring some dirt down with you.
+
+An Auto-Forester does this for you. Lay out the dirt, water and light within 5
+blocks of it, leave a gap between the spots, and put in a few saplings. It keeps
+up to 16 to replant and hands logs, leaves, apples and spare saplings to a belt,
+chest or Import Port touching it. It only fells trunks with leaves that stand on
+soil, so log cabins are safe.
 
 
 NIGHT
