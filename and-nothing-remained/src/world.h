@@ -44,7 +44,7 @@ struct Prop {
 };
 struct Island { vec3 pos; float r, h, yaw; };   // pos is the middle of the flat top; underneath it narrows to a point h below
 struct Wire { vec3 a, b; };                      // a coil of barbed wire between two stakes
-struct Pool { vec3 pos; float r; };              // acid
+struct Pool { vec3 pos; float r, deep; };        // acid: the middle of its surface, how far it reaches, how deep it is there
 
 struct World {
     u32 seed; int map; float wireK = 1;       // wireK: how many fence lines generate() strings, 1 is murk's
@@ -125,10 +125,7 @@ struct World {
                 float x = rnd01(r) * WORLD, z = rnd01(r) * WORLD;
                 if (normal(x, z).y < maxSlope) continue;
                 vec3 p = V(x, height(x, z), z); bool ok = true;
-                for (size_t i = 0; i < props.size() && ok; i++) if (props[i].shape) {
-                    vec3 d = delta(props[i].pos, p); float m = clear + props[i].bound * 0.6f;
-                    if (d.x * d.x + d.z * d.z < m * m) ok = false;
-                }
+                nearby(p, 14, [&](const Prop& q) { vec3 d = delta(q.pos, p); float m = clear + q.bound * 0.6f; if (d.x * d.x + d.z * d.z < m * m) ok = false; });   // the widest is 13.2 m
                 if (ok) { out = p; return true; }
             }
             return false;
@@ -323,7 +320,7 @@ struct World {
         for (size_t i = 0; i < wires.size(); i++) { vec3 a = wires[i].a, ab = delta(wires[i].b, a), ap = delta(p, a); float t = clampf(dot(V(ap.x, 0, ap.z), V(ab.x, 0, ab.z)) / tmax(1e-4f, ab.x * ab.x + ab.z * ab.z), 0, 1); vec3 c = ap - ab * t; float hd = sqrtf(c.x * c.x + c.z * c.z); if (c.y > 0.95f || c.y < -0.6f) continue; bd = tmin(bd, hd); best = tmax(best, clampf((0.75f - hd) / 0.3f, 0, 1)); }
         if (dist) *dist = bd; return best;
     }
-    int poolAt(vec3 p) const { for (size_t i = 0; i < pools.size(); i++) { vec3 d = delta(p, pools[i].pos); if (d.x * d.x + d.z * d.z < pools[i].r * pools[i].r * .85f && d.y < 0.5f && d.y > -1.0f) return (int)i; } return -1; }
+    int poolAt(vec3 p) const { for (size_t i = 0; i < pools.size(); i++) { vec3 d = delta(p, pools[i].pos); if (d.x * d.x + d.z * d.z < pools[i].r * pools[i].r && d.y < 0 && d.y > -pools[i].deep - 1) return (int)i; } return -1; }   // whose acid p is in
 
     // Standing height: ground, or the top of a box / rock we are above.
     float floorAt(vec3 p) const {

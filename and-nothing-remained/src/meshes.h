@@ -1,8 +1,6 @@
 // meshes.h - every model in the game, built from code at startup.
 #pragma once
 #include "world.h"
-#include "clay_weapons.inc"
-#include "rifles.inc"
 
 struct Vtx { float p[3]; int8_t n[4]; u8 c[4]; };   // n.w = 127: glowing lens, 24..60: clay.  c.a: body heat, 255 = gun barrel
 struct MeshRange { u32 first, count; };
@@ -84,10 +82,9 @@ struct MeshBuilder {
             mat(gore.x, gore.y, gore.z, .9f); box(-.025f, .03f, -.025f, .025f, .09f, .025f); end(M_BONE);
         }
 
-        // --- weapons: origin at the grip, muzzle toward -z ---
-        // all of them, and the hands that hold them, are sculpted in clay by tools/clay_weapons.py
-        for (const int* p : CLAYW_PART) { begin(p[0]); clay(CLAYW_V, CLAYW_T, p); end(p[0]); }
-        for (const int* p : CLAYR_PART) { begin(p[0]); clay(CLAYR_V, CLAYR_T, p); end(p[0]); }
+        // --- what flies out of weapons, nose toward -z. The weapons themselves are pictures (guns.inc, icons.inc); rifles.inc is only for tools/posedump.cpp ---
+        begin(M_GREN); mat(.13f, .15f, .09f, .3f); cyl(V(0, 0, .045f), V(0, 0, -.02f), .030f, .030f, 9); mat(.42f, .33f, .12f, .3f); cyl(V(0, 0, -.02f), V(0, 0, -.052f), .029f, .012f, 9); end(M_GREN);
+        begin(M_ROCKET); mat(.14f, .155f, .10f, .6f); cyl(V(0, 0, .26f), V(0, 0, -.12f), .032f, .036f, 9); cyl(V(0, 0, -.12f), V(0, 0, -.20f), .055f, .055f, 9); mat(.36f, .10f, .06f, .6f); cyl(V(0, 0, -.20f), V(0, 0, -.36f), .055f, .008f, 9); mat(.10f, .10f, .10f, .8f); box(-.11f, -.004f, .16f, .11f, .004f, .26f); box(-.004f, -.11f, .16f, .004f, .11f, .26f); end(M_ROCKET);
 
         // --- scenery ---
         for (int i = 0; i < 3; i++) { begin(M_TREE0 + i); r = 4242 + i * 99; mat(.115f, .108f, .10f, 0); cyl(V(0, -.3f, 0), V(.02f, .5f, 0), .26f, .17f, 6, false); branch(V(.02f, .5f, 0), norm(V(rr(-.08f, .08f), 1, rr(-.08f, .08f))), 2.0f, .165f, 3); end(M_TREE0 + i); }

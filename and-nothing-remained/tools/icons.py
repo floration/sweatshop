@@ -42,26 +42,41 @@ def model(parts, w, h, tip_=10, turn=0):               # parts: (name, (x, y, z)
     for name, off in parts:
         V, T, v0, t0, nt = MESH[name]; t = T[t0:t0 + nt]; nv = int(t[:, :3].max()) + 1; v = V[v0:v0 + nv]; p = v[:, :3] / 10000 + np.array(off); P.append(p); F.append(t[:, :3].astype(int) + n); n += nv
         sh = v[:, 6][t[:, :3].astype(int)] / 128; C.append((t[:, 3:6] / 255)[:, None, :] * np.clip(sh, .25, 1.7)[..., None])
-    p = np.vstack(P); F = np.vstack(F); C = np.vstack(C); q = np.stack([-p[:, 2], p[:, 1], p[:, 0]], 1)
+    solid(np.vstack(P), np.vstack(F), np.vstack(C), w, h, tip_, turn)
+def solid(p, F, C, w, h, tip_=10, turn=0, bright=1.55):      # points in the gun's own space, triangles, a color for each of their corners
+    q = np.stack([-p[:, 2], p[:, 1], p[:, 0]], 1)
     r = np.array(Rot(turn, 'Z') @ Rot(tip_, 'X'))[:3, :3]; q = q @ r.T; lo, hi = q.min(0), q.max(0); s = min((w - .14) / (hi[0] - lo[0]), (h - .14) / (hi[1] - lo[1])); q = (q - (lo + hi) / 2) * s
     me = bpy.data.meshes.new('gun'); me.from_pydata(q.tolist(), [], F.tolist()); me.update(); at = me.color_attributes.new('col', 'FLOAT_COLOR', 'CORNER')
-    c = np.clip(C * 1.55 + .035, 0, 1); c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); at.data.foreach_set('color', np.concatenate([c, np.ones((*c.shape[:2], 1))], -1).ravel())
+    c = np.clip(C * bright + .035, 0, 1); c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); at.data.foreach_set('color', np.concatenate([c, np.ones((*c.shape[:2], 1))], -1).ravel())
     key = 'gunclay'; m = bpy.data.materials.get(key)
     if not m:
         m = bpy.data.materials.new(key); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links; b = next(x for x in N if x.type == 'BSDF_PRINCIPLED'); a = N.new('ShaderNodeVertexColor'); a.layer_name = 'col'; L.new(a.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .48; b.inputs['Metallic'].default_value = .15
     o = bpy.data.objects.new('gun', me); bpy.context.scene.collection.objects.link(o); o.parent = G; me.materials.append(m); me.polygons.foreach_set('use_smooth', [True] * len(F))
 O = (0, 0, 0); BOLT = ('BOLT', (0, .036, .058))
+def held(gun, w, h, tip_=10, turn=0, only=None, keep=None, bright=2.3):      # one of tools/weapons.py's, out of the file it made for gg3d22d, without the hands and the loose cartridges
+    import json, struct
+    b = open(os.path.join(HERE, 'obj', 'bk', 'experiments', 'uploads', gun + '.glb'), 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; js = json.loads(b[20:20 + n]); bin_ = b[28 + n:]
+    def arr(i): a = js['accessors'][i]; v = js['bufferViews'][a['bufferView']]; return np.frombuffer(bin_, '<f4' if a['componentType'] == 5126 else '<u4', a['count'] * {'VEC3': 3, 'SCALAR': 1}[a['type']], v['byteOffset']).reshape(a['count'], -1)
+    P, F, C = [], [], []; k = 0
+    for nd in js['nodes']:
+        if 'mesh' not in nd or nd['name'][0] in 'RL' or nd['name'] in ('case', 'shell', 'round') or (only and nd['name'] not in only): continue
+        for pr in js['meshes'][nd['mesh']]['primitives']:
+            p = arr(pr['attributes']['POSITION']).astype(float); c = arr(pr['attributes']['COLOR_0']).astype(float); t = arr(pr['indices']).reshape(-1, 3).astype(int); c = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
+            if keep: t = t[keep(p[t].reshape(-1, 3)).reshape(-1, 3).all(1)]
+            P.append(p); F.append(t + k); C.append(c[t]); k += len(p)
+    solid(np.vstack(P), np.vstack(F), np.vstack(C), w, h, tip_, turn, bright)
 ITEMS2 = []
 def item(key, w, h, f, u=None, soft=False): ITEMS2.append((('l_gear_' if soft else 'l_x_') + key, w, h, f, u or (.5 if w == 1 else 1)))
-item('knife', 2, 1, lambda: model([('KNIFE', O)], 2, 1, 8, 16)); item('pistol', 2, 1, lambda: model([('PISTOL', O), ('PSLIDE', O), ('PMAG', O)], 2, 1)); item('revolver', 2, 1, lambda: model([('REVOLVER', O), ('RCYL', (0, .030, -.036))], 2, 1))
-item('smg', 3, 2, lambda: model([('SMG', O), ('SMAG', O)], 3, 2)); item('sniper', 5, 2, lambda: model([('SNIPER', O), BOLT], 5, 2)); item('launcher', 4, 2, lambda: model([('LAUNCHER', O)], 4, 2)); item('rocketgun', 5, 2, lambda: model([('RPG', O)], 5, 2)); item('rail', 5, 2, lambda: model([('RAIL', O)], 5, 2)); item('thermo', 5, 2, lambda: model([('THERMO', O), BOLT], 5, 2))
+item('knife', 2, 1, lambda: held('knife', 2, 1, 8, 16)); item('glock', 2, 1, lambda: held('glock', 2, 1)); item('mossberg', 5, 2, lambda: held('mossberg', 5, 2)); item('mp5', 3, 2, lambda: held('mp', 3, 2)); item('m24', 5, 2, lambda: held('sniper', 5, 2)); item('colt', 4, 2, lambda: held('colt', 4, 2))
+item('launcher', 4, 2, lambda: model([('LAUNCHER', O)], 4, 2)); item('rocketgun', 5, 2, lambda: model([('RPG', O)], 5, 2)); item('rail', 5, 2, lambda: model([('RAIL', O)], 5, 2))
 
 # ------------------------------------------------------------------ ammunition
 def cart(r, case, tip_, bullet='red copper', shell='brass', neck=None, blunt=False):      # one cartridge standing up, its middle at 0
     y0 = -(case + tip_) / 2; n = neck or r; lathe([(r * .98, y0), (r * 1.08, y0 + .03), (r * 1.08, y0 + .09), (r * .82, y0 + .13), (r * .98, y0 + .18), (r, y0 + case * (.72 if neck else .98)), (n, y0 + case * (.84 if neck else .99)), (n, y0 + case)], shell, 22)
     b = y0 + case - .02; lathe([(n * .94, b), (n * .92, b + tip_ * .35), (n * (.78 if blunt else .62), b + tip_ * .75), (n * (.45 if blunt else .16), b + tip_)], bullet, 22)
 item('ammo_9mm', 1, 1, lambda: [do(lambda: cart(.2, .72, .4), x, y, 1, a, z) for x, y, a, z in ((-.55, .12, 10, 0), (.0, .22, -4, .0), (.55, .1, -14, 0), (-.28, -.32, 4, .4), (.3, -.36, -8, .4))])
-item('ammo_mag', 1, 1, lambda: [do(lambda: cart(.25, 1.0, .44, 'lead tip', blunt=True), x, y, 1, a, z) for x, y, a, z in ((-.5, .06, 12, 0), (.1, .14, -3, .1), (.58, -.1, -20, .3))])
+def shotshell(): lathe([(.27, -.72), (.29, -.69), (.29, -.62), (.265, -.58), (.265, -.30)], 'brass', 24); lathe([(.255, -.30), (.255, .62), (.20, .70), (.06, .66)], 'cinnabar', 24)
+item('ammo_12', 1, 1, lambda: [do(shotshell, x, y, 1, a, z) for x, y, a, z in ((-.5, .06, 12, 0), (.1, .14, -3, .1), (.58, -.1, -20, .3))])
 item('ammo_rifle', 1, 1, lambda: do(lambda: ([do(lambda: cart(.2, 1.15, .6, neck=.12), -.5 + i * .5, 0, 1, 0, 0) for i in range(3)], box(0, -.72, 1.5, .16, 'gunmetal2', .5, 0, .03)), 0, 0, 1, -24))
 item('ammo_gren', 1, 1, lambda: do(lambda: (lathe([(.5, -.86), (.52, -.8), (.5, -.72), (.5, .02)], 'brass', 30), lathe([(.47, .02), (.49, .1), (.49, .26), (.4, .56), (.22, .8), (.06, .86)], 'olive', 30), ring(0, .14, .485, .035, 'yellow paint', tilt=88)), 0, 0, 1, -18))
 item('ammo_rocket', 3, 1, lambda: model([('ROCKET', O)], 3, 1, 20))
@@ -155,6 +170,12 @@ def railshield():      # a dark plate carrier wound with copper, a round coil gl
     [box(0, k, 1.06, .055, 'copper', .08, .50, .02) for k in (.46, -.42, -.58, -.74)]; [box(s * .47, -.02, .10, .62, 'dirty steel', .08, .48, .02) for s in (-1, 1)]; [ball(s * .47, k, .035, 'soot', .60) for s in (-1, 1) for k in (.22, -.26)]
     disc(.36, 'soot', .12, 0, .04, .52); ring(0, .04, .32, .065, 'copper', .66); ring(0, .04, .21, .035, 'dirty steel', .68); ball(0, .04, .15, 'aqua#0', .66, (1, 1, .45)); ball(-.05, .10, .035, 'white', .76, (1.4, .8, .3))
 item('hailsuit', 2, 3, hailsuit, soft=True); item('railshield', 2, 3, railshield, soft=True)     # new things go at the end: the order is the one in src/items.h
+def acidsuit():      # a sealed rubber suit in a sick green with a hood, glued seams, a hose and a glass front
+    z = torso(1.62, -1.25, .08, .34, 0, wrinkle(.05, 5)); skin(z, 'beer glass', rough=.03); [skin(z, 'chip', lambda X, Y, k=k: np.abs(Y - k) < .03, .02) for k in (.46, -.62)]; skin(z, 'chip', lambda X, Y: np.abs(X) < .055, .04); studs(z, [(0, y) for y in (.3, 0, -.3)], .045, 'dirty steel', .07)
+    ball(0, .98, .50, 'beer glass', .18, (1, .98, .8)); ring(0, .98, .33, .07, 'rubber', .52); ball(0, .98, .30, 'glass', .42, (1, 1, .5)); ball(-.10, 1.08, .05, 'white', .66, (1.6, .8, .3)); path(bend([(.30, .78, .5), (.58, .40, .62), (.42, -.10, .62), (.30, -.30, .55)]), .07, 'rubber'); disc(.17, 'gunmetal2', .16, .28, -.36, .50); [skin(z, 'yellow paint', lambda X, Y: (np.abs(X + .34) < .17) & (np.abs(Y - .10) < .13), .03)]; box(-.34, .10, .06, .16, 'chip', .04, .60, 0)
+item('ammo_556', 1, 1, lambda: do(lambda: [do(lambda: cart(.15, .82, .42, neck=.10), -.62 + i * .31, .02 + .06 * (i % 2), 1, 0, .1 * (i % 2)) for i in range(5)], 0, 0, 1, -14)); item('supp_pistol', 1, 1, lambda: held('glocks', 1, 1, 30, 0, ('can',), bright=2.8)); item('supp_smg', 2, 1, lambda: held('mps', 2, 1, 12, 0, ('can',), bright=2.8)); item('thermo_scope', 2, 1, lambda: held('thermal', 2, 1, 12, 0, ('frame',), lambda p: (p[:, 1] > .0225) & (p[:, 2] > -.245) & (p[:, 2] < .125), 2.4)); item('acidsuit', 2, 3, acidsuit, soft=True)
+# after the last item: how three of the guns look with something on them (PIC_ in src/items.h). As big as the gun without it
+item('pic_glock_s', 2, 1, lambda: held('glocks', 2, 1)); item('pic_mp5_s', 3, 2, lambda: held('mps', 3, 2)); item('pic_m24_t', 5, 2, lambda: held('thermal', 5, 2))
 
 THINGS = {k: (w * 32, h * 32, f) for k, w, h, f, u in ITEMS2}; UNIT = {k: u for k, w, h, f, u in ITEMS2}
 _save = save; GOT = {}

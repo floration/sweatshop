@@ -12,7 +12,7 @@
 struct Inst { float r[12]; float tint[4]; float misc[4]; };
 struct FxV { vec3 p; float u, v, shape; float r, g, b, a; };     // premultiplied, a=0 is additive
 struct UiV { float x, y; float r, g, b, a; };
-struct Light { vec3 rel; float radius; vec3 col; };
+struct Light { vec3 rel; float radius; vec3 col; float spot = 0; };   // spot 1: only a cone, along the way you're looking (never the first of the list: its slot is taken)
 struct ViewDesc { vec3 cam, r, u, f; float tx, ty, zn, zf; bool thermal; };
 
 struct FrameDesc {
@@ -226,7 +226,7 @@ struct Renderer {
         for (int c = 0; c < 3; c++) { u.vp[c * 4 + 0] = r[c] * ix; u.vp[c * 4 + 1] = up[c] * iy; u.vp[c * 4 + 2] = fw[c] * A; u.vp[c * 4 + 3] = fw[c]; } u.vp[14] = B;
         memcpy(u.cam, &d.cam, 12); u.cam[3] = f.time; memcpy(u.right, &d.r, 12); u.right[3] = d.tx; memcpy(u.up, &d.u, 12); u.up[3] = d.ty; memcpy(u.fwd, &d.f, 12); u.fwd[3] = d.thermal ? 1.0f : 0.0f;
         u.fog[0] = d.thermal ? FOG_THERMAL * WORLD / 512 : g_fogD; u.fog[1] = FOG_EYES; u.env[0] = (float)f.map; u.env[1] = f.sky; u.env[2] = f.tilt; u.env[3] = d.thermal ? 0 : f.jitter; u.ex[0] = d.thermal ? 0 : f.fogStart; u.ex[1] = WORLD; u.ex[2] = (float)(which ? SR * 2 : W); u.ex[3] = (float)(which ? SR * 2 : H); u.fog[2] = d.ty / (H * 0.5f); u.fog[3] = GRASS_G * 0.25f - 1.0f;   // the scope's cold-air fade is murk's, scaled to the map, and no PSX snap in the glass
-        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(u.men, f.men, sizeof u.men); memcpy(u.air, &f.air, 12); u.air[3] = f.wind; memcpy(dst, &u, sizeof u);
+        const std::vector<Light>& L = f.lights[which]; for (size_t i = 0; i < L.size() && i < 8; i++) { memcpy(u.lp[i], &L[i].rel, 12); u.lp[i][3] = L[i].radius; memcpy(u.lc[i], &L[i].col, 12); u.lc[i][3] = L[i].spot; } u.lc[0][3] = d.thermal ? 0 : f.storm; /* a spare slot */ memcpy(u.men, f.men, sizeof u.men); memcpy(u.air, &f.air, 12); u.air[3] = f.wind; memcpy(dst, &u, sizeof u);
     }
 
     void scenePass(VkCommandBuffer c, const FrameDesc& f, int which, Img& col, Img& dep, int w, int h, u32& instAt, VkDeviceSize& dynAt) {

@@ -136,10 +136,11 @@ float menShade(vec3 rel, vec3 L) {   // people: a head on shoulders on legs, sof
     return s; }
 bool built = false;   // set for the room itself, whose surfaces lie right on the shadow cells; anything else that close to the eye is in your hands, and never sits inside a pillar
 vec3 expose(vec3 c) { float m = max(c.r, max(c.g, c.b)); if (m < 1e-4) return c; float k = 1.25*(1.0 - exp(-m*0.95)); return mix(c*(k/m), vec3(k), 0.35*smoothstep(1.2, 5.0, m)); }   // a flash up close burns out like film, without going neon
+float cone(int i, vec3 rel) { if (i == 0 || v.lc[i].w <= 0.0) return 1.0; float c = dot(normalize(rel - v.lp[i].xyz), v.fwd.xyz); return 0.03 + 0.72*smoothstep(0.80, 0.93, c) + 0.55*smoothstep(0.95, 0.99, c); }   // your flashlight: a wide ring and a bright middle
 vec3 darkLights(vec3 rel, vec3 n, float gl, out vec3 sp) {   // every light with its shadows, a breath of bounce off the walls, and the shine (gl: how tight)
     vec3 s = vec3(0.0), V_ = -normalize(rel), a = v.cam.xyz + rel*(built ? 1.0 : mix(0.15, 1.0, smoothstep(0.6, 1.2, length(rel)))) + n*(built ? 0.08 : 0.04); sp = vec3(0.0);
     for (int i = 0; i < 8; i++) {
-        if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d), k = max(0.0, 1.0 - l/v.lp[i].w); k *= k; if (k*max(v.lc[i].r, v.lc[i].g) < 0.003) continue; d /= max(l, 1e-3);
+        if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d), k = max(0.0, 1.0 - l/v.lp[i].w); k *= k*cone(i, rel); if (k*max(v.lc[i].r, v.lc[i].g) < 0.003) continue; d /= max(l, 1e-3);
         float vis = boxShade(a, v.cam.xyz + v.lp[i].xyz); if (vis > 0.0) vis *= menShade(rel, v.lp[i].xyz);
         s += v.lc[i].rgb*k*(vis*(0.10 + 0.90*max(0.0, dot(n, d))) + 0.055); if (gl > 0.0) sp += v.lc[i].rgb*k*vis*pow(max(dot(reflect(-V_, n), d), 0.0), gl); }
     return s; }
@@ -160,7 +161,7 @@ vec3 planks(vec3 p, vec3 wp, vec3 n, vec3 c) {   // blackout's crates: rough boa
 vec3 lights(vec3 rel, vec3 n) {
     if (dark()) { vec3 sp; return darkLights(rel, n, 0.0, sp); }
     vec3 s = vec3(0);
-    for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
+    for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d); float a = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb * a*a * cone(i, rel) * (0.35 + 0.65*max(0.0, dot(n, d/max(l,1e-3)))); }
     return s;
 }
 float daylight(vec3 n) { if (space()) return 0.56 + 0.80*max(dot(n, v.men[5].xyz), 0.0) + 0.22*max(dot(n, v.men[0].xyz), 0.0); if (dark()) return v.lc[0].w*(0.26 + 0.10*n.y + 0.07*n.x); if (jungle()) return max(0.08, 0.50 + 0.42*n.y + 0.30*dot(n, vec3(-0.52, 0.45, -0.72)))*gloom; return dayl() * (0.66 +0.34*n.y + 0.34*dot(n, vec3(-0.52, 0.45, -0.72))) * (1.0 - 0.30*v.lc[0].w) * (1.0 +v.env.y*(0.8 + 0.8*max(n.y, 0.0))); }

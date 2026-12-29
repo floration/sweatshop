@@ -5,8 +5,9 @@ rem The sprites are only made again when asked (the finished ones are in assets\
 rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
 rem                    with "masked" in front it's the masked man instead (tools\masked.py), with "warden" the fat one (tools\warden.py), "enforcer" the huge one (tools\enforcer.py),
 rem                    with "orange" or "white" the soldier in one of the two hazmat suits (tools\hazmat.py)
-rem   obj\guns.req     the guns in first person, out of ..\multiplayer64's guns and src\rifles.inc, baked by ..\gg3d22d
-rem   obj\rifles.req   the two sniper rifles' models (src\rifles.inc), with Blender
+rem   obj\guns.req     the guns in first person: modeled by tools\weapons.py (Blender), baked flat by ..\gg3d22d. What it says: "all", or names of guns and then "pack";
+rem                    "test" and names only bakes them to look at (obj\bk\gg\obj\test_bake\output)
+rem   obj\rifles.req   the enemies' sniper rifle (src\rifles.inc), with Blender
 rem   obj\icons.req    the inventory's pictures (assets\icons.bin, src\icons.inc), with Blender and ..\chest-nut's tools
 setlocal
 cd /d "%~dp0"
@@ -31,11 +32,9 @@ for %%s in (rifles icons) do if exist obj\%%s.req (
   "%BL%" -b --python-exit-code 1 -P tools\%%s.py > obj\%%s.log 2>&1 || (findstr /c:"Error" /c:"line " obj\%%s.log & echo BUILD FAILED: tools\%%s.py, see obj\%%s.log & exit /b 1)
   findstr /c:"CLAY " /c:"ICONS" /c:"FIT" obj\%%s.log
 )
-if not exist obj\sprites.req if not exist obj\guns.req goto packs
-if not exist obj\gg mkdir obj\gg
+if not exist obj\sprites.req goto guns
 %CLT% /I..\multiplayer64\vkheaders /Foobj\ /Feobj\posedump.exe tools\posedump.cpp /link winmm.lib ws2_32.lib user32.lib gdi32.lib advapi32.lib || (echo BUILD FAILED: posedump & exit /b 1)
 obj\posedump.exe || (echo BUILD FAILED: posedump & exit /b 1)
-if not exist obj\sprites.req goto guns
 if not defined BL (echo BUILD FAILED: obj\sprites.req asks for new sprites but Blender isn't installed & exit /b 1)
 set "WHAT="
 set /p WHAT=<obj\sprites.req
@@ -47,15 +46,30 @@ echo Sprites are done, run build.bat again to pack them and build the game
 exit /b 0
 :guns
 if not exist obj\guns.req goto packs
+set "WHAT="
+set /p WHAT=<obj\guns.req
+del /q obj\guns.req
+set "GUNTEST="
+for /f "tokens=1,*" %%a in ("%WHAT%") do (if "%%a"=="test" set "GUNTEST=1"& set "WHAT=%%b")
+if "%WHAT%"=="all" set "WHAT=knife glock glocks mossberg colt sniper thermal mp mps"
+if "%WHAT%"=="pack" goto gunpack
+if not defined BL (echo BUILD FAILED: obj\guns.req asks for Blender, which isn't installed & exit /b 1)
+echo Guns: %WHAT%
+"%BL%" -b --python-exit-code 1 -P tools\weapons.py -- %WHAT% > obj\weapons.log 2>&1 || (findstr /c:"Error" /c:"line " obj\weapons.log & echo BUILD FAILED: tools\weapons.py, see obj\weapons.log & exit /b 1)
+findstr /b /c:"GUN" obj\weapons.log
+if not exist obj\bk\gg\test_results mkdir obj\bk\gg\test_results
+if not exist obj\bk\gg\obj mkdir obj\bk\gg\obj
 rc /nologo /i ..\gg3d22d /fo obj\ggbake.res tools\ggbake.rc || (echo BUILD FAILED: ggbake & exit /b 1)
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /I..\gg3d22d\src /Foobj\ /Feobj\ggbake.exe ..\gg3d22d\src\main.cpp obj\ggbake.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib shlwapi.lib ws2_32.lib bcrypt.lib dwmapi.lib uuid.lib || (echo BUILD FAILED: ggbake & exit /b 1)
-for %%g in (knife pistol revolver smg rifle launcher rocket rail thermo) do (
-  start "" /wait /b /low obj\ggbake.exe --selftest=%%g || (type test_results\selftest_%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
-  type test_results\selftest_%%g.txt
+for %%g in (%WHAT%) do (
+  if defined GUNTEST start "" /d obj\bk\gg /wait /b /low "%~dp0obj\ggbake.exe" --selftest=big%%g || (type obj\bk\gg\test_results\selftest_big%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
+  start "" /d obj\bk\gg /wait /b /low "%~dp0obj\ggbake.exe" --selftest=%%g || (type obj\bk\gg\test_results\selftest_%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
+  type obj\bk\gg\test_results\selftest_%%g.txt
 )
+if defined GUNTEST (echo Guns are done, only to look at & exit /b 0)
+:gunpack
 %CLT% /Foobj\ /Feobj\vmpack.exe tools\vmpack.cpp /link gdiplus.lib user32.lib || (echo BUILD FAILED: vmpack & exit /b 1)
 obj\vmpack.exe || (echo BUILD FAILED: vmpack & exit /b 1)
-del /q obj\guns.req
 :packs
 if not exist obj\pack.raw goto packed
 %CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)

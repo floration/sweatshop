@@ -19,7 +19,7 @@
 115 RCDATA "web/sample.js"
 116 RCDATA "web/encode.js"
 117 RCDATA "web/bake.js"
-118 RCDATA "obj/gg/selftest.js"
+118 RCDATA "tools/bake.js"
 130 RCDATA "web/vendor/three.module.min.js"
 131 RCDATA "web/vendor/loaders/FBXLoader.js"
 132 RCDATA "web/vendor/loaders/GLTFLoader.js"
