@@ -1,0 +1,8 @@
+tall-order.exe
+obj/
+shots/
+shots.req
+uploads/
+*.log
+*.sav
+*.pdb
