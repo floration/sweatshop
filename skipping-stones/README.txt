@@ -17,6 +17,8 @@ CONTROLS
   Mouse wheel        how far the front edge of the stone is up
   Q, 1 to 6          choose a stone from the pouch, which holds six
   X                  put the stone down
+  G                  take the bucket along, or set it down (not in the water)
+  R                  drop the stone in your hand into the bucket, when you carry it or stand next to it
   Tab                notebook, with your best throws
   Esc                menu: wind, light, mouse, sound, picture
   F11, Alt+Enter     full screen
@@ -32,12 +34,35 @@ from right to left, and let go at its end.
   Staying on the line        leave it and the stone wobbles and leans
   How high you let go        too high and it comes down steep
   When you let go            early goes off to the right, late to the left
+  Smoothness                 one long pull that speeds up is best. Hitches and trembling cost speed and spin and make
+                             the stone wobble
+
+The arm alone gets a stone to skip, but a real throw needs the body. While you hold the mouse button:
+
+  Hold S     lean back, weight on the back foot. It takes 0.4 seconds to get all of it
+  W          step forward, best 0.30 seconds before you let go
+  A          turn the hips, best 0.15 seconds before you let go
+
+So it goes back... step, hips, hand, in even beats. With a fast arm you step before the hand starts moving. A late step
+throws the stone down into the water, hips too early pull it to the left, hips too late leave it to the right. S
+again starts the body over, the right mouse button calls the throw off.
+
+After a throw a line shows the last 0.7 seconds, with the moment you let go at its right end. The tick above it is your
+step, the one below your hips, and the short bars are where they belong. The thick piece is the time you leaned
+back. It fades away together with the guide line as you get better.
 
 Every movement of the mouse is used with its own time, so the frame rate makes no difference to a throw.
 The line fades away as you get better. In the menu it can also be always there, or never. If the movement feels
 too long or too short for your mouse, change "Mouse, throwing". "Size of the line" changes how big it is drawn.
 
 There is no arrow for the wind. Look at the grass, the trees and the dark patches on the water.
+
+
+THE BUCKET
+----------
+A white five gallon bucket for the stones you like. It stands to the left of where you start. Look into it to see what
+you have, and pick a stone out of it the same way as from the beach. Stones really lie in it and it can get full.
+The heavier it is, the slower you walk with it. What is in it and in your pouch is there again the next time you play.
 
 
 WHAT IS SIMULATED
@@ -54,7 +79,7 @@ Thrown stones stay on the bottom of the lake. In the shallows you can wade out a
 NOT IN YET
 ----------
 Breaking rocks and shaping stones, fish, the rest of the shore, multiplayer, contests and replays. There is also
-no hand: the stone floats where your hand would be.
+no hand: the stone and the bucket float where your hands would be.
 
 
 BUILDING
@@ -66,5 +91,5 @@ The mountains, trees, plants and boulders are grown by code from ggscapes, and t
 Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
-any of these words: look bed hand throw mouse same page wind walk sound, or all. A file obj\throwtest runs the
+any of these words: look bed hand throw mouse same bucket page wind walk sound, or all. A file obj\throwtest runs the
 stone physics alone.

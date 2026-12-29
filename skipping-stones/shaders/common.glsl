@@ -23,7 +23,7 @@ layout(set = 0, binding = 7) uniform sampler2D tScene;
 layout(set = 0, binding = 8) uniform sampler2D tDepth;
 layout(set = 0, binding = 10) uniform sampler2D tSky;
 
-const int M_GROUND = 0, M_BARK = 1, M_NEEDLE = 2, M_ROCK = 3, M_PLANT = 4, M_STONE = 5, M_TREE = 6, M_PEBBLE = 7, M_WOOD = 8;
+const int M_GROUND = 0, M_BARK = 1, M_NEEDLE = 2, M_ROCK = 3, M_PLANT = 4, M_STONE = 5, M_TREE = 6, M_PEBBLE = 7, M_WOOD = 8, M_BUCKET = 9;
 const float L_PEBBLE = 0., L_GRAVEL = 1., L_ROCK = 2., L_FOREST = 3., L_MOSS = 4., L_BARK = 5., L_NEEDLE = 6., L_TREE = 7., L_FINE = 8., L_SILT = 9.;
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

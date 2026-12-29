@@ -13,7 +13,7 @@
 #include "water.h"
 #include "shaders_spv.h"
 
-enum { M_GROUND, M_BARK, M_NEEDLE, M_ROCK, M_PLANT, M_STONE, M_TREE, M_PEBBLE, M_WOOD };
+enum { M_GROUND, M_BARK, M_NEEDLE, M_ROCK, M_PLANT, M_STONE, M_TREE, M_PEBBLE, M_WOOD, M_BUCKET };
 struct Vert { float x, y, z; int16_t n[4]; u8 d[4]; u32 c; float u, v; };   // d: material, any number, how much the wind moves it, -
 struct Inst { float r0[4], r1[4], r2[4], x[4]; };
 struct PartG { float p[4], ax[4], c[4]; };

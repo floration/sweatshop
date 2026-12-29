@@ -33,6 +33,9 @@ struct Audio {
         if (wood) { puff(p, 3, .07f * k, .008f, .05f, 1500, 500, .6f, .10f * k, 95, 60, .04f); puff(p, 3, .04f * k, .01f, .04f, 5200, 2500, .7f, 0, 0, 0, .1f, .05f); return; }
         puff(p, 3, .11f * k, .004f, .05f, 2800, 1100, .6f, .10f * k, 130, 80, .025f); int n = 7 + (int)u(0, 5); for (int i = 0; i < n; i++) ring(p, 3, u(1900, 5200), .004f, .07f * k * u(.3f, 1), .8f, u(0, .10f)); puff(p, 3, .05f * k, .01f, .05f, 5200, 2600, .8f, 0, 0, 0, .1f, .06f);
     }
+    void hollow(vec3 p, float k, float fill) { float f = lerpf(150, 105, fill); puff(p, 3, .10f * k, .001f, .03f, 1500, 500, .8f, .34f * k * (1.15f - fill), f, f * 1.5f, .06f); ring(p, 3, f * 3.7f, .018f, .16f * k * (1.2f - fill), .3f); }   // a plastic bucket is hit
+    void wire(vec3 p, float k) { ring(p, 2, u(2300, 2700), .03f, .05f * k, .8f); ring(p, 2, u(1500, 1800), .02f, .05f * k, .6f, .05f); }
+    void cloth(float k) { puff(ear, 1, .07f * k, .05f, .05f, 2400, 900, .9f); }
     void pick(float pitch, float radius) { ring(ear, 1, tone(pitch, radius), .010f, .10f, .6f); ring(ear, 1, u(1500, 2500), .005f, .08f, .6f, .02f); puff(ear, 1, .03f, .01f, .03f, 3000, 1500, .7f); }
     void whoosh(float speed) { puff(ear, 1, .12f * clampf(speed / 22, .2f, 1.2f), .06f, .06f, 700 + 40 * speed, 300, 1.4f); }
     void pencil() { puff(ear, 1, .05f, .015f, .03f, 5200, 3600, 1.2f); }
