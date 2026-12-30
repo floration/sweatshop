@@ -7,8 +7,11 @@ layout(location = 0) out vec4 o;
 
 vec3 follow(vec3 ro, vec3 rd) {
     vec3 thr = vec3(1), add = vec3(0); int skip = -1;
-    for (int b = 0; b < 4; b++) {
-        int i; float t; vec3 lp, g; float tt = rd.y < -1e-4 ? max(ro.y, 0.0) / -rd.y : 1e9; bool hit = hitDice(ro, rd, skip, i, t, lp, g);
+    int panes = 0; for (int b = 0; b < 4; b++) {
+        int i; float t; vec3 lp, g, oc; float tt = rd.y < -1e-4 ? max(ro.y, 0.0) / -rd.y : 1e9; bool hit = hitDice(ro, rd, skip, i, t, lp, g); float far = hit ? min(t, tt) : tt; PHit h; bool pr = cnt.w > 0 && hitProps(ro, rd, far, false, h); if (pr) far = h.t;
+        if (cnt.z > 0 && hitOrb(ro, rd, far, false, oc)) return add + thr * oc;
+        if (pr) { int m; float gl; vec3 a = propAlbedo(h, m, gl); if (m == M_CLEAR) { thr *= mix(vec3(1), a, 0.22) * 0.93; ro += rd * (h.t + 2e-3); if (++panes < 8) b--; continue; } g_vis = 0.45; g_pos = ro + rd * h.t; return add + thr * a * irr(h.n); }
+        g_vis = hit ? dice[i].c[0].w : 1.0; g_pos = hit ? dice[i].pos.xyz : ro;
         if (!hit || t > tt) { if (tt > 1e8) return add + thr * env(rd); vec2 p = ro.xz + rd.xz * tt; return add + thr * tableCol(p); }
         vec3 wp = ro + rd * t, n = toW(i, g), gg = g; float ink = engraving(i, lp, gg); if (ink > 0.5) return add + thr * dice[i].c[C_INK].rgb * (irr(n) * 0.6 + sv(i, S_INKGLOW) * 3.0);
         if (sv(i, S_METAL) > 0.5) { thr *= dice[i].c[C_A].rgb; rd = reflect(rd, n); ro = wp; skip = i; continue; }
@@ -27,13 +30,17 @@ vec3 follow(vec3 ro, vec3 rd) {
     return add;
 }
 void main() {
-    seedRnd(uvec2(gl_FragCoord.xy), uint(pc.fr.x) ^ 0x51ed27u); vec3 sum = vec3(0); int nl = cnt.y; const float pc0 = 0.35;
+    seedRnd(uvec2(gl_FragCoord.xy), uint(pc.fr.x) ^ 0x51ed27u); vec3 sum = vec3(0); int nb = cnt.y, nl = nb + cnt.z; const float pc0 = 0.35;
     for (int s = 0; s < pc.fr.y; s++) {
         vec2 q = ((gl_FragCoord.xy + vec2(rnd(), rnd()) - 0.5) / pc.res.xy * 2.0 - 1.0) * LMH; vec3 d;
         if (nl == 0 || rnd() < pc0) { float a = rnd() * 2.0 * PI, r2 = rnd(), r = sqrt(r2); d = vec3(r * cos(a), sqrt(1.0 - r2), r * sin(a)); }
-        else { int k = min(int(rnd() * float(nl)), nl - 1); vec3 L, R, U; boxBasis(k, L, R, U); d = normalize(L + R * (rnd() * 2.0 - 1.0) * lit[k * 2].w + U * (rnd() * 2.0 - 1.0) * lit[k * 2 + 1].w); }
+        else {
+            int k = min(int(rnd() * float(nl)), nl - 1); if (k < nb) d = normalize(lit[k * 4].xyz + lit[k * 4 + 2].xyz * (rnd() * 2.0 - 1.0) * lit[k * 4].w + lit[k * 4 + 3].xyz * (rnd() * 2.0 - 1.0) * lit[k * 4 + 1].w);
+            else { vec3 v = orb[k - nb].p.xyz - vec3(q.x, 0, q.y); float l = length(v), cm = sqrt(max(0.0, 1.0 - pow(min(orb[k - nb].p.w / l, 0.999), 2.0))), z = 1.0 - rnd() * (1.0 - cm), r = sqrt(max(0.0, 1.0 - z * z)), a = rnd() * 2.0 * PI; v /= l; vec3 X = normalize(cross(v, abs(v.y) > 0.9 ? vec3(1, 0, 0) : vec3(0, 1, 0))); d = v * z + (X * cos(a) + cross(v, X) * sin(a)) * r; }
+        }
         if (d.y <= 1e-3) continue; float pl = 0.0;
-        for (int k = 0; k < nl; k++) { vec3 L, R, U; boxBasis(k, L, R, U); float z = dot(d, L); if (z <= 0.0) continue; vec2 e = abs(vec2(dot(d, R), dot(d, U))) / z; if (e.x < lit[k * 2].w && e.y < lit[k * 2 + 1].w) pl += 1.0 / (z * z * z * 4.0 * lit[k * 2].w * lit[k * 2 + 1].w); }
+        for (int k = 0; k < nb; k++) { float z = dot(d, lit[k * 4].xyz); if (z <= 0.0) continue; vec2 e = abs(vec2(dot(d, lit[k * 4 + 2].xyz), dot(d, lit[k * 4 + 3].xyz))) / z; if (e.x < lit[k * 4].w && e.y < lit[k * 4 + 1].w) pl += 1.0 / (z * z * z * 4.0 * lit[k * 4].w * lit[k * 4 + 1].w); }
+        for (int k = 0; k < cnt.z; k++) { vec3 v = orb[k].p.xyz - vec3(q.x, 0, q.y); float l = length(v), cm = sqrt(max(0.0, 1.0 - pow(min(orb[k].p.w / l, 0.999), 2.0))); if (dot(d, v) / l >= cm - 1e-6) pl += 1.0 / (2.0 * PI * max(1.0 - cm, 1e-6)); }
         float pdf = nl == 0 ? d.y / PI : pc0 * d.y / PI + (1.0 - pc0) * pl / float(nl); vec3 v = follow(vec3(q.x, 0, q.y), d) * d.y / PI / max(pdf, 1e-5); if (any(isnan(v)) || any(isinf(v))) v = vec3(0); sum += min(v, vec3(30.0));
     }
     o = vec4(sum / float(pc.fr.y), pc.res.z);

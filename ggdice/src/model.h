@@ -69,7 +69,42 @@ static const char* FACE_KIND[FKS] = { "Number", "Pips", "Text", "Symbol", "Drawn
 static const int DRAW = 96;   // hand-drawn faces are DRAW x DRAW
 struct FaceArt { int kind = FK_NUMBER, sym = 0; std::string text; std::vector<u8> px; };
 struct DieDef { int shape = D20; float size = 1; Look look; std::string font = "Georgia"; bool bold = true; std::vector<FaceArt> face; };
-struct SceneDef { int light = 0, table = 1; float turn = 0, bright = 1, lens = .25f, glare = .5f, gloss = .5f; u32 col = 0x5A3A24; };
+static const float MM = 16;   // a die of size 1 is 16 mm
+
+// ---- lamps ----
+enum { LK_BOX, LK_ROUND, LK_RING, LK_WINDOW, LK_BALL, LK_CANDLE, LKS };
+static const char* LAMP_KIND[LKS] = { "Soft box", "Round lamp", "Ring light", "Window", "Glow ball", "Candle" };
+struct LampDef { int kind = LK_BOX; bool on = true; float az = 0, el = 45, w = .4f, h = .4f, roll = 0, soft = .12f, power = 8, x = 0, z = 0; u32 col = 0xFFFFFF; bool local() const { return kind >= LK_BALL; } };   // distant: degrees and size seen from one unit away. On the table: w is the size of the glow, h how high it stands
+struct Box { float az, el, hw, hh; u32 col; float k; };
+struct Lighting { const char* name; u32 top, hor, bot; float amb, expo; std::vector<Box> b; };
+static const Lighting LIGHTS[6] = {
+    { "Soft boxes", 0xA8B0C8, 0x8890A8, 0x40404C, .5f, 1.0f, { {-48,50,.42f,.42f,0xFFF6EC,10}, {62,38,.22f,.6f,0xE4EEFF,7}, {168,33,.8f,.05f,0xFFFFFF,9}, {20,80,.3f,.3f,0xFFFFFF,4} } },
+    { "Golden hour", 0x6888C0, 0xF0A868, 0x60402C, .55f, 1.0f, { {-68,24,.24f,.24f,0xFFB050,30}, {110,55,.5f,.4f,0xA0C0FF,2.2f}, {172,30,.6f,.05f,0xFFC890,9} } },
+    { "Neon", 0x141028, 0x2A1850, 0x100818, .8f, 1.15f, { {-70,34,.1f,.8f,0xFF20A0,26}, {70,34,.1f,.8f,0x20B0FF,26}, {176,30,.8f,.035f,0x9040FF,26}, {0,78,.22f,.22f,0xFFFFFF,5} } },
+    { "Moonlight", 0x1C2C50, 0x283C60, 0x080C14, .7f, 1.3f, { {40,55,.16f,.16f,0xC8DCFF,40}, {-120,30,.6f,.3f,0x4870C0,2.5f} } },
+    { "Gallery", 0xF4F2F0, 0xE8E4E0, 0xA8A098, .62f, .85f, { {-30,62,.5f,.2f,0xFFFFFF,9}, {30,62,.5f,.2f,0xFFFFFF,9}, {180,40,.6f,.07f,0xFFFFFF,7} } },
+    { "Candle glow", 0x281408, 0x3C1C0C, 0x140804, .8f, 1.25f, { {-55,26,.09f,.17f,0xFFB060,80}, {48,20,.07f,.14f,0xFFA850,60}, {170,24,.08f,.15f,0xFFC070,50} } } };
+static const int MAXLAMP = 8;
+
+// ---- props ----
+enum { MT_FELT, MT_WOOD, MT_MARBLE, MT_LACQUER, MT_LEATHER, MT_METAL, MT_STONE, MT_CLEAR, MTS, MT_WAX = MTS };
+static const char* MATERIAL[MTS] = { "Felt", "Wood", "Marble", "Lacquer", "Leather", "Metal", "Brick", "Clear plastic" };
+static const u32 MAT_COL[MTS + 1] = { 0x7A1828, 0x7A4A2A, 0xE8E4E0, 0x140C1A, 0x5A2C1A, 0xD8A850, 0x8A8480, 0xBFE4FF, 0xF6E8D0 };
+static const float MAT_GLOSS[MTS + 1] = { 0, .6f, .92f, .97f, .45f, .86f, .1f, 1, .3f }, MAT_DARK[MTS + 1] = { .55f, .32f, .3f, 1, .5f, .8f, .5f, 1, 1 };
+enum { PR_TOWER, PR_CUP, PR_TRAY, PRS };
+static const char* PROP_KIND[PRS] = { "Dice tower", "Dice cup", "Dice tray" };
+static const char* PROP_STYLE[PRS][3] = { { "Plain", "Castle", "Deco" }, { "Classic", "Banded", "Goblet" }, { "Square", "Round", "Hexagon" } };
+struct PropDef { int kind = PR_TOWER, style = 0; bool on = true, front = false, tray = false, moved = false; int matA = MT_WOOD, matB = MT_METAL, floor = MT_FELT; u32 colA = 0x7A4A2A, colB = 0xD8A850, colF = 0x7A1828; float size = 1, x = 0, z = 0, yaw = 0; };   // moved: put somewhere by hand instead of finding its own spot
+static const int MAXPROP = 6;
+static PropDef newProp(int kind) {
+    PropDef p; p.kind = kind; if (kind == PR_TOWER) { p.style = 1; p.matA = MT_STONE; p.matB = MT_WOOD; } if (kind == PR_CUP) { p.matA = MT_LEATHER; p.matB = MT_METAL; } p.colA = MAT_COL[p.matA]; p.colB = MAT_COL[p.matB]; return p;
+}
+static LampDef newLamp(int kind) { LampDef l; l.kind = kind; if (kind == LK_ROUND) l.w = l.h = .3f; if (kind == LK_RING) { l.w = l.h = .45f; l.power = 14; } if (kind == LK_WINDOW) { l.w = .5f; l.h = .6f; l.az = -60; l.el = 38; l.soft = .04f; } if (kind == LK_BALL) { l.w = .7f; l.h = 1.4f; l.power = 12; l.col = 0x60C8FF; } if (kind == LK_CANDLE) { l.w = .24f; l.h = 2.2f; l.power = 70; l.col = 0xFFB060; } return l; }
+
+struct SceneDef {
+    int light = 0, table = 1; float turn = 0, bright = 1, lens = .25f, glare = .5f, gloss = .5f; u32 col = 0x5A3A24; u32 sky[3]; float amb, expo; std::vector<LampDef> lamp; std::vector<PropDef> prop; SceneDef() { lighting(0); }
+    void lighting(int k) { const Lighting& L = LIGHTS[k]; light = k; sky[0] = L.top; sky[1] = L.hor; sky[2] = L.bot; amb = L.amb; expo = L.expo; std::vector<LampDef> keep; for (auto& l : lamp) if (l.local()) keep.push_back(l); lamp.clear(); for (auto& b : L.b) { LampDef l; l.az = b.az; l.el = b.el; l.w = b.hw; l.h = b.hh; l.col = b.col; l.power = b.k; lamp.push_back(l); } for (auto& l : keep) if ((int)lamp.size() < MAXLAMP) lamp.push_back(l); }
+};
 struct SetDef { std::vector<DieDef> d; SceneDef s; };
 static DieDef newDie(int shape, const DieDef* like = nullptr) { DieDef d; if (like) { d.look = like->look; d.font = like->font; d.bold = like->bold; } d.shape = shape; d.face.assign(g_shape[shape].n.size(), FaceArt()); if (shape == D6 && !like) for (auto& f : d.face) f.kind = FK_PIPS; return d; }
 static int faceTotal(const SetDef& s) { int n = 0; for (auto& d : s.d) n += (int)d.face.size(); return n; }
@@ -117,7 +152,10 @@ static Look randomLook(Rng& r) {
 
 // ---- files: plain text ----
 static std::string saveText(const SetDef& s) {
-    std::string o = "ggdice 1\n"; char b[256]; snprintf(b, sizeof b, "scene %d %d %g %g %g %g %g %06X\n", s.s.light, s.s.table, s.s.turn, s.s.bright, s.s.lens, s.s.glare, s.s.gloss, s.s.col); o += b;
+    std::string o = "ggdice 2\n"; char b[256]; snprintf(b, sizeof b, "scene %d %d %g %g %g %g %g %06X\n", s.s.light, s.s.table, s.s.turn, s.s.bright, s.s.lens, s.s.glare, s.s.gloss, s.s.col); o += b;
+    snprintf(b, sizeof b, "room %06X %06X %06X %g %g\n", s.s.sky[0], s.s.sky[1], s.s.sky[2], s.s.amb, s.s.expo); o += b;
+    for (auto& l : s.s.lamp) { snprintf(b, sizeof b, "lamp %d %d %g %g %g %g %g %g %g %g %g %06X\n", l.kind, l.on, l.az, l.el, l.w, l.h, l.roll, l.soft, l.power, l.x, l.z, l.col); o += b; }
+    for (auto& p : s.s.prop) { snprintf(b, sizeof b, "prop %d %d %d %d %d %d %d %d %d %06X %06X %06X %g %g %g %g\n", p.kind, p.style, p.on, p.front, p.tray, p.moved, p.matA, p.matB, p.floor, p.colA, p.colB, p.colF, p.size, p.x, p.z, p.yaw); o += b; }
     for (auto& d : s.d) {
         snprintf(b, sizeof b, "die %d %g %d ", d.shape, d.size, d.bold); o += b + d.font + "\nlook"; for (float f : d.look.f) { snprintf(b, sizeof b, " %g", f); o += b; } for (u32 c : d.look.c) { snprintf(b, sizeof b, " %06X", c); o += b; } o += "\n";
         for (size_t i = 0; i < d.face.size(); i++) { const FaceArt& a = d.face[i]; if (a.kind == FK_NUMBER && a.text.empty() && a.px.empty()) continue; snprintf(b, sizeof b, "face %d %d %d ", (int)i, a.kind, a.sym); o += b + a.text + "\n"; if (!a.px.empty()) { o += "draw "; for (size_t k = 0; k + 3 < a.px.size(); k += 4) o += "0123456789ABCDEF"[a.px[k] * 8 + a.px[k + 1] * 4 + a.px[k + 2] * 2 + a.px[k + 3]]; o += "\n"; } }
@@ -126,11 +164,14 @@ static std::string saveText(const SetDef& s) {
 }
 static float okf(float v, float a, float b, float def) { return v >= a && v <= b ? v : def; }   // also refuses NaN
 static bool loadText(const std::string& t, SetDef& out) {
-    if (t.compare(0, 8, "ggdice 1")) return false; SetDef s; size_t p = 0; FaceArt* last = nullptr;
+    if (t.compare(0, 8, "ggdice 1") && t.compare(0, 8, "ggdice 2")) return false; SetDef s; const bool v1 = t[7] == '1'; auto in = [](int v, int n) { return v >= 0 && v < n; }; size_t p = 0; FaceArt* last = nullptr;
     while (p < t.size()) {
         size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); std::string l = t.substr(p, e - p); p = e + 1; if (!l.empty() && l.back() == '\r') l.pop_back(); int n = 0;
-        if (!l.compare(0, 6, "scene ")) { SceneDef q; unsigned c = 0; if (sscanf(l.c_str(), "scene %d %d %f %f %f %f %f %x", &q.light, &q.table, &q.turn, &q.bright, &q.lens, &q.glare, &q.gloss, &c) != 8) return false; q.light = std::max(0, std::min(5, q.light)); q.table = std::max(0, std::min(4, q.table)); q.turn = okf(q.turn, -1, 1, 0); q.bright = okf(q.bright, .2f, 3, 1); q.lens = okf(q.lens, 0, 1, 0); q.glare = okf(q.glare, 0, 1, .5f); q.gloss = okf(q.gloss, 0, 1, .5f); q.col = c & 0xFFFFFF; s.s = q; }
-        else if (!l.compare(0, 4, "die ")) { int sh = 0, bo = 0; float sz = 1; if (sscanf(l.c_str(), "die %d %f %d %n", &sh, &sz, &bo, &n) < 3 || sh < 0 || sh >= SHAPES || s.d.size() >= 12) return false; DieDef d = newDie(sh); for (auto& f : d.face) f = FaceArt(); d.size = okf(sz, .6f, 1.5f, 1); d.bold = bo != 0; d.font = n > 0 && n < (int)l.size() ? l.substr(n, 60) : "Georgia"; s.d.push_back(d); last = nullptr; }
+        if (!l.compare(0, 6, "scene ")) { SceneDef q; unsigned c = 0; if (sscanf(l.c_str(), "scene %d %d %f %f %f %f %f %x", &q.light, &q.table, &q.turn, &q.bright, &q.lens, &q.glare, &q.gloss, &c) != 8) return false; q.light = std::max(0, std::min(5, q.light)); q.table = std::max(0, std::min(6, q.table)); q.turn = okf(q.turn, -1, 1, 0); q.bright = okf(q.bright, .2f, 3, 1); q.lens = okf(q.lens, 0, 1, 0); q.glare = okf(q.glare, 0, 1, .5f); q.gloss = okf(q.gloss, 0, 1, .5f); q.col = c & 0xFFFFFF; q.lighting(q.light); if (!v1) q.lamp.clear(); s.s = q; }
+        else if (!l.compare(0, 5, "room ")) { unsigned a, b, c; float m, x; if (sscanf(l.c_str(), "room %x %x %x %f %f", &a, &b, &c, &m, &x) != 5) return false; s.s.sky[0] = a & 0xFFFFFF; s.s.sky[1] = b & 0xFFFFFF; s.s.sky[2] = c & 0xFFFFFF; s.s.amb = okf(m, 0, 2, .5f); s.s.expo = okf(x, .2f, 4, 1); }
+        else if (!l.compare(0, 5, "lamp ")) { LampDef q; int on; unsigned c; if ((int)s.s.lamp.size() >= MAXLAMP || sscanf(l.c_str(), "lamp %d %d %f %f %f %f %f %f %f %f %f %x", &q.kind, &on, &q.az, &q.el, &q.w, &q.h, &q.roll, &q.soft, &q.power, &q.x, &q.z, &c) != 12 || !in(q.kind, LKS)) return false; q.on = on != 0; q.az = okf(q.az, -180, 180, 0); q.el = okf(q.el, 0, 90, 45); q.w = okf(q.w, .02f, 2, .4f); q.h = okf(q.h, .02f, 8, .4f); q.roll = okf(q.roll, -90, 90, 0); q.soft = okf(q.soft, 0, 1, .12f); q.power = okf(q.power, 0, 100, 8); q.x = okf(q.x, -40, 40, 0); q.z = okf(q.z, -40, 40, 0); q.col = c & 0xFFFFFF; s.s.lamp.push_back(q); }
+        else if (!l.compare(0, 5, "prop ")) { PropDef q; int o, f, y, m; unsigned a, b, c; if ((int)s.s.prop.size() >= MAXPROP || sscanf(l.c_str(), "prop %d %d %d %d %d %d %d %d %d %x %x %x %f %f %f %f", &q.kind, &q.style, &o, &f, &y, &m, &q.matA, &q.matB, &q.floor, &a, &b, &c, &q.size, &q.x, &q.z, &q.yaw) != 16 || !in(q.kind, PRS) || !in(q.style, 3) || !in(q.matA, MTS) || !in(q.matB, MTS) || !in(q.floor, MTS)) return false; q.on = o != 0; q.front = f != 0; q.tray = y != 0; q.moved = m != 0; q.colA = a & 0xFFFFFF; q.colB = b & 0xFFFFFF; q.colF = c & 0xFFFFFF; q.size = okf(q.size, 1, 2, 1); q.x = okf(q.x, -60, 60, 0); q.z = okf(q.z, -60, 60, 0); q.yaw = okf(q.yaw, -7, 7, 0); s.s.prop.push_back(q); }
+        else if (!l.compare(0, 4, "die ")) { int sh = 0, bo = 0; float sz = 1; if (sscanf(l.c_str(), "die %d %f %d %n", &sh, &sz, &bo, &n) < 3 || sh < 0 || sh >= SHAPES || s.d.size() >= 12) return false; DieDef d = newDie(sh); for (auto& f : d.face) f = FaceArt(); d.size = okf(sz, .5f, 3, 1); d.bold = bo != 0; d.font = n > 0 && n < (int)l.size() ? l.substr(n, 60) : "Georgia"; s.d.push_back(d); last = nullptr; }
         else if (!l.compare(0, 4, "look") && !s.d.empty()) { const char* q = l.c_str() + 4; char* z; Look k; for (int i = 0; i < NF; i++) { float v = strtof(q, &z); if (z == q) return false; q = z; k.f[i] = okf(v, LO[i], HI[i], k.f[i]); } for (int i = 0; i < NK; i++) { u32 v = strtoul(q, &z, 16); if (z == q) return false; q = z; k.c[i] = v & 0xFFFFFF; } s.d.back().look = k; }
         else if (!l.compare(0, 5, "face ") && !s.d.empty()) { int i, k, y; if (sscanf(l.c_str(), "face %d %d %d%n", &i, &k, &y, &n) < 3 || i < 0 || i >= (int)s.d.back().face.size() || k < 0 || k >= FKS || y < 0) return false; last = &s.d.back().face[i]; last->kind = k; last->sym = y % 24; last->text = n + 1 < (int)l.size() ? l.substr(n + 1, 12) : ""; }
         else if (!l.compare(0, 5, "draw ") && last) { if (l.size() != 5 + DRAW * DRAW / 4) return false; last->px.assign(DRAW * DRAW, 0); for (int i = 0; i < DRAW * DRAW / 4; i++) { char c = l[5 + i]; int v = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; for (int b = 0; b < 4; b++) last->px[i * 4 + b] = v >> (3 - b) & 1; } }
@@ -139,4 +180,11 @@ static bool loadText(const std::string& t, SetDef& out) {
 }
 static SetDef starterSet(int preset) {
     SetDef s; static const int order[7] = { D4, D6, D8, D10, D100, D12, D20 }; for (int k : order) { DieDef d = newDie(k); d.look = g_presets[preset].k; d.font = g_presets[preset].font; for (auto& f : d.face) f.kind = FK_NUMBER; s.d.push_back(d); } return s;
+}
+// File > New
+static const char* TEMPLATES[10] = { "Roleplaying set of 7", "Two D6 for board games", "Six D6", "Twelve small D6 (12 mm)", "Ten D10 pool", "Percentile pair", "D20 ladder, 10 to 40 mm", "One giant D20", "Tavern table: tower, cup, tray, candle", "Empty table with one D6" };
+static SetDef makeTemplate(int k) {
+    if (k == 0) return starterSet(0); SetDef s; auto add = [&](int shape, int preset, float size = 1) { DieDef d = newDie(shape); d.look = g_presets[preset].k; d.font = g_presets[preset].font; d.size = size; s.d.push_back(d); };
+    if (k == 1) { add(D6, 16); add(D6, 13); } if (k == 2) for (int i = 0; i < 6; i++) add(D6, i & 1 ? 4 : 16); if (k == 3) for (int i = 0; i < 12; i++) add(D6, 2, .75f); if (k == 4) for (int i = 0; i < 10; i++) add(D10, i < 7 ? 12 : 1); if (k == 5) { add(D100, 6); add(D10, 6); } if (k == 6) { static const float Z[5] = { 10, 14, 20, 28, 40 }; for (int i = 0; i < 5; i++) add(D20, 2, Z[i] / MM); } if (k == 7) add(D20, 1, 40 / MM);
+    if (k == 8) { s = starterSet(1); s.s.table = 1; s.s.lighting(1); s.s.prop.push_back(newProp(PR_TOWER)); s.s.prop.push_back(newProp(PR_CUP)); PropDef t = newProp(PR_TRAY); t.style = 2; s.s.prop.push_back(t); s.s.lamp.push_back(newLamp(LK_CANDLE)); } if (k == 9) add(D6, 13); return s;
 }

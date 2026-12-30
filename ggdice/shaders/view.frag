@@ -4,14 +4,42 @@
 // view.frag - what the camera sees, a few samples per pixel, blended into everything gathered so far
 layout(location = 0) out vec4 o;
 
+// how much light gets through from p toward d
+float open_(vec3 p, vec3 d, float far) {
+    PHit h; if (hitProps(p, d, far, true, h)) return 0.0; float s = 1.0;
+    for (int i = 0; i < cnt.x; i++) {
+        vec3 q = p - dice[i].pos.xyz; float b = dot(q, d), r = dice[i].pos.w, c = dot(q, q) - r * r, tn, tf; if (b * b < c || (c > 0.0 && b > 0.0) || (c > 0.0 && -b - r > far)) continue;
+        if (sharpHit(i, toL(i, q), toL(i, d), tn, tf) && tn > 0.0 && tn < far) s *= sv(i, S_METAL) > 0.5 || max(sv(i, S_OPA_A), sv(i, S_OPA_B)) > 0.6 ? 0.0 : 0.4;
+    }
+    return s;
+}
+vec3 propLight(vec3 p, vec3 n) {   // one shadow ray to every lamp, one more for everything around
+    vec3 c = vec3(0); int nb = cnt.y, no = cnt.z; p += n * 2e-3;
+    for (int k = 0; k <= nb + no; k++) {
+        vec3 d, e; float far = 1e9, base = 0.0;
+        if (k < nb) { float A = lampArea(k); d = normalize(lit[k * 4].xyz + lit[k * 4 + 2].xyz * (rnd() * 1.6 - 0.8) * lit[k * 4].w + lit[k * 4 + 3].xyz * (rnd() * 1.6 - 0.8) * lit[k * 4 + 1].w); e = lit[k * 4 + 1].rgb * (A / (1.0 + 0.6 * A)) * 0.8 / PI * max(0.0, dot(n, d)); }
+        else if (k < nb + no) { int j = k - nb; float r = orb[j].p.w; vec3 v = orb[j].p.xyz + rndBall() * r * 0.8 - p; float l = length(v); d = v / l; far = max(0.0, l - r * 1.1); e = orb[j].c.rgb * r * r / max(l * l, r * r) * max(0.0, dot(n, d)); }
+        else { d = normalize(n + normalize(rndBall()) * 0.999); e = d.y < -0.01 ? tableCol(p.xz + d.xz * (p.y / -d.y)) : skyBase(d); base = 0.1; }
+        if (e.r + e.g + e.b < 1e-4) continue; c += e * max(base, open_(p, d, far));
+    }
+    return c;
+}
 vec3 look(vec3 ro, vec3 rd, int ch) {
-    vec3 col = vec3(0), thr = vec3(1);
-    for (int k = 0; k < 2; k++) {
-        int id; float t, tt = rd.y < -1e-4 ? -ro.y / rd.y : 1e9; vec3 lp, g; bool hit = hitDice(ro, rd, -1, id, t, lp, g);
-        if (hit && t < tt) return col + thr * shadeDie(id, ro + rd * t, lp, g, rd, ch);
-        if (tt > 1e8) return col + thr * (k == 0 ? sky[3].rgb : skyBase(rd) * 0.12 + env(rd) * 0.05);
-        vec3 p = ro + rd * tt; col += thr * tableCol(p.xz); float gl = tab[0].y, far = smoothstep(9.0, 26.0, length(p.xz)); if (gl < 0.01 || k == 1 || far > 0.99) return col;
-        float F = schlick(-rd.y, 0.045) * smoothstep(0.0, 0.25, gl) * (1.0 - far); thr *= F; rd = reflect(rd, vec3(0, 1, 0)); rd = normalize(rd + rndBall() * (1.0 - gl) * 0.35); if (rd.y < 0.001) rd.y = 0.001; ro = vec3(p.x, 1e-3, p.z);
+    vec3 col = vec3(0), thr = vec3(1); int from = 0, mir = 0;   // from: 0 the eye, 1 off the table, 2 off a prop
+    for (int k = 0; k < 14; k++) {
+        int id; float t, tt = rd.y < -1e-4 ? -ro.y / rd.y : 1e9; vec3 lp, g, oc; bool hit = hitDice(ro, rd, -1, id, t, lp, g) && t < tt; float far = hit ? t : tt; PHit h; bool pr = cnt.w > 0 && hitProps(ro, rd, far, false, h); if (pr) far = h.t;
+        if (cnt.z > 0 && hitOrb(ro, rd, far, true, oc)) return col + thr * (from == 2 ? min(oc, vec3(12.0)) : oc);   // capped, or rough props sparkle while things move
+        if (pr) {
+            int m; float gl; vec3 a = propAlbedo(h, m, gl), p = ro + rd * h.t; float c = max(0.0, -dot(rd, h.n)), F;
+            if (m == M_CLEAR) { F = schlick(c, 0.045); col += thr * F * env(reflect(rd, h.n)); thr *= mix(vec3(1), a, 0.22) * (1.0 - F); ro = p + rd * 2e-3; continue; }
+            vec3 L = propLight(p, h.n); if (m == M_WAX) { float top = part[h.part].y.w - h.lp.y; col += thr * a * vec3(1.0, 0.5, 0.2) * exp(-top * 1.5) * gl; gl = 0.3; }
+            vec3 f0 = m == M_METAL ? a : vec3(0.045); vec3 S = (f0 + (1.0 - f0) * pow(1.0 - c, 5.0)) * (m == M_METAL ? 1.0 : smoothstep(0.02, 0.4, gl)); col += thr * (m == M_METAL ? a * 0.18 : a) * L; thr *= S;
+            if (++mir > 2 || max(thr.r, max(thr.g, thr.b)) < 0.02) return col; rd = normalize(reflect(rd, h.n) + rndBall() * (1.0 - gl) * 0.4); if (dot(rd, h.n) < 0.01) rd = normalize(rd + h.n * 0.1); ro = p + h.n * 2e-3; from = 2; continue;
+        }
+        if (hit) return col + thr * shadeDie(id, ro + rd * t, lp, g, rd, ch);
+        if (tt > 1e8) return col + thr * (from == 0 ? sky[3].rgb : from == 2 ? min(env(rd), vec3(12.0)) : skyBase(rd) * 0.12 + env(rd) * 0.05);
+        vec3 p = ro + rd * tt, alb; col += thr * tableCol(p.xz); float gl = floorAt(p.xz, alb), away = smoothstep(9.0, 26.0, length(p.xz) / FAR_); if (gl < 0.01 || ++mir > 1 || away > 0.99) return col;
+        float F = schlick(-rd.y, 0.045) * smoothstep(0.0, 0.25, gl) * (1.0 - away); thr *= F; rd = reflect(rd, vec3(0, 1, 0)); rd = normalize(rd + rndBall() * (1.0 - gl) * 0.35); if (rd.y < 0.001) rd.y = 0.001; ro = vec3(p.x, 1e-3, p.z); from = 1;
     }
     return col;
 }

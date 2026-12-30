@@ -28,16 +28,32 @@
 #define C_FOIL 3
 #define C_CORE 4
 #define C_INK 5
-const float PI = 3.14159265, LMH = 9.0;   // the light map covers -LMH..LMH on the table
+#define LMH tab[0].w   // the light map covers -LMH..LMH on the table
+#define FAR_ tab[0].z  // how big the scene is: 1 for a plain set of dice
+#define M_FELT 0
+#define M_METAL 5
+#define M_STONE 6
+#define M_CLEAR 7
+#define M_WAX 8
+const float PI = 3.14159265;
 
-struct Die { vec4 ax, ay, az, pos, info; vec4 s[6]; vec4 c[6]; };   // axes in world space; info: first face, faces, rounding, first cell
+struct Die { vec4 ax, ay, az, pos, info; vec4 s[6]; vec4 c[6]; };   // axes in world space; info: first face, faces, rounding, first cell. c[0].w: how much open sky the die sees
 struct Face { vec4 n, c, u, v; };                                   // plane, label center + half size, label right, label up
+struct Orb { vec4 p, c; };                                          // glowing ball: center + radius, color + 1 for a flame
+struct Zone { vec4 p, s, c, d; };                                   // a floor on the table: x z cos sin, shape hx hz material, color + gloss, second color
+struct Group { vec4 s, i, ca, cb, da, db; };                        // a prop: bounding ball, first part + parts + two materials, two colors + gloss, their darker partners
+struct Part { vec4 a, x, y, z, m; };                                // center + type (0 box, 1 tube), three axes + half sizes (tube: radius, half height, wall), m: slot slope rounding -
 layout(std430, binding = 0) readonly buffer Scene {
     vec4 cam[4];      // position, right (w: aspect), up (w: tan half fov), forward (w: focus distance)
     vec4 sky[4];      // top, horizon, bottom, backdrop
-    vec4 lit[10];     // five soft boxes: direction + half width, color + half height
-    vec4 tab[4];      // kind gloss scale -, color a, color b, lens radius exposure bloom -
-    ivec4 cnt;        // dice, light boxes, -, -
+    vec4 lit[32];     // eight distant lamps: direction + half width, color + half height, right + shape, up + softness
+    vec4 tab[4];      // kind gloss scene-size light-map-half-size, color a, color b, lens radius - - -
+    ivec4 cnt;        // dice, distant lamps, glowing balls, props
+    ivec4 cnt2;       // zones, -, -, -
+    Orb orb[8];
+    Zone zone[8];
+    Group grp[16];
+    Part part[160];
     Die dice[12];
     Face faces[];
 };
@@ -59,21 +75,65 @@ vec3 noise(vec3 p) { return texture(noiseT, p).rgb; }
 vec3 rainbow(float t) { return 0.5 + 0.5 * cos(6.2831853 * (t + vec3(0.0, 0.33, 0.67))); }
 
 // ---- lights ----
-void boxBasis(int k, out vec3 L, out vec3 R, out vec3 U) { L = lit[k * 2].xyz; R = normalize(cross(abs(L.y) > 0.98 ? vec3(0, 0, 1) : vec3(0, 1, 0), L)); U = cross(L, R); }
+float g_vis = 1.0; vec3 g_pos = vec3(0);   // where irr() is asked for, and how open that place is
+float lampShape(int k, vec2 q) {   // q: -1..1 across the lamp
+    int s = int(lit[k * 4 + 2].w); float e = 0.01 + lit[k * 4 + 3].w; vec2 a = abs(q); float r = length(q);
+    if (s == 1) return smoothstep(0.0, e, 1.0 - r) * (0.8 + 0.2 * (1.0 - r));
+    if (s == 2) return smoothstep(0.0, e * 0.4, 1.0 - r) * smoothstep(0.0, e * 0.4, r - 0.66);
+    float m = min(1.0 - a.x, 1.0 - a.y); if (m <= 0.0) return 0.0; float v = smoothstep(0.0, e, m) * (0.75 + 0.25 * m); if (s == 3) v *= smoothstep(0.05, 0.05 + e * 0.5, a.x) * smoothstep(0.05, 0.05 + e * 0.5, a.y); return v;
+}
+float lampArea(int k) { int s = int(lit[k * 4 + 2].w); return 4.0 * lit[k * 4].w * lit[k * 4 + 1].w * (s == 1 ? 0.78 : s == 2 ? 0.44 : s == 3 ? 0.88 : 1.0); }
 vec3 skyBase(vec3 d) { return d.y > 0.0 ? mix(sky[1].rgb, sky[0].rgb, sqrt(d.y)) : mix(sky[1].rgb, sky[2].rgb, sqrt(-d.y)); }
 vec3 env(vec3 d) {
     vec3 c = skyBase(d);
     for (int k = 0; k < cnt.y; k++) {
-        vec3 L, R, U; boxBasis(k, L, R, U); float z = dot(d, L); if (z <= 0.0) continue;
-        vec2 q = abs(vec2(dot(d, R), dot(d, U))) / z, s = vec2(lit[k * 2].w, lit[k * 2 + 1].w), e = (s - q) / s;
-        if (min(e.x, e.y) <= 0.0) continue; c += lit[k * 2 + 1].rgb * smoothstep(0.0, 0.12, min(e.x, e.y)) * (0.75 + 0.25 * min(e.x, e.y));
+        float z = dot(d, lit[k * 4].xyz); if (z <= 0.0) continue; vec2 q = vec2(dot(d, lit[k * 4 + 2].xyz), dot(d, lit[k * 4 + 3].xyz)) / z / vec2(lit[k * 4].w, lit[k * 4 + 1].w);
+        if (max(abs(q.x), abs(q.y)) < 1.0) c += lit[k * 4 + 1].rgb * lampShape(k, q);
     }
     return c;
 }
+bool hitOrb(vec3 o, vec3 d, inout float t, bool flame, out vec3 c) {   // the nearest glowing ball before t
+    bool h = false; c = vec3(0);
+    for (int k = 0; k < cnt.z; k++) {
+        vec3 s = flame && orb[k].c.w > 0.5 ? vec3(1, 0.42, 1) : vec3(1), q = (o - orb[k].p.xyz) * s, e = d * s; float r = orb[k].p.w, a = dot(e, e), b = dot(q, e), x = b * b - a * (dot(q, q) - r * r); if (x <= 0.0) continue;
+        float u = (-b - sqrt(x)) / a; if (u > 1e-4 && u < t) { t = u; h = true; vec3 n = (q + e * u) / r; c = orb[k].c.rgb; if (flame && orb[k].c.w > 0.5) c *= mix(vec3(0.25, 0.35, 0.9), vec3(1.0), smoothstep(-0.95, -0.2, n.y)) * mix(1.5, 0.7, smoothstep(0.2, 1.0, n.y)); }
+    }
+    return h;
+}
 vec3 irr(vec3 n) {   // light arriving on a matte surface, divided by pi
     vec3 c = mix(sky[2].rgb, sky[0].rgb, n.y * 0.5 + 0.5) * 0.6 + sky[1].rgb * 0.4;
-    for (int k = 0; k < cnt.y; k++) { float A = 4.0 * lit[k * 2].w * lit[k * 2 + 1].w; c += lit[k * 2 + 1].rgb * (A / (1.0 + 0.6 * A)) * 0.8 / PI * max(0.0, dot(n, lit[k * 2].xyz) * 0.85 + 0.15); }
-    return c;
+    for (int k = 0; k < cnt.y; k++) { float A = lampArea(k); c += lit[k * 4 + 1].rgb * (A / (1.0 + 0.6 * A)) * 0.8 / PI * max(0.0, dot(n, lit[k * 4].xyz) * 0.85 + 0.15); }
+    for (int k = 0; k < cnt.z; k++) { vec3 v = orb[k].p.xyz - g_pos; float r2 = orb[k].p.w * orb[k].p.w, d2 = max(dot(v, v), r2); c += orb[k].c.rgb * r2 / d2 * max(0.0, dot(n, v) / sqrt(d2) * 0.85 + 0.15); }
+    return c * g_vis;
+}
+
+// ---- props: boxes and tubes. Only the way in counts, so a ray that starts on or inside a part leaves it freely ----
+struct PHit { float t; vec3 n, lp; int part, g; };
+bool hitProps(vec3 o, vec3 d, float far, bool solid, out PHit H) {   // solid: clear plastic does not count
+    H.t = far; H.n = H.lp = vec3(0); H.part = H.g = -1;
+    for (int g = 0; g < cnt.w; g++) {
+        vec3 q = o - grp[g].s.xyz; float b = dot(q, d), c = dot(q, q) - grp[g].s.w * grp[g].s.w, x = b * b - c; if (x < 0.0 || (c > 0.0 && (b > 0.0 || -b - sqrt(x) > H.t))) continue;
+        int a = int(grp[g].i.x), e = a + int(grp[g].i.y);
+        for (int k = a; k < e; k++) {
+            if (solid && (part[k].m.w > 0.5 || int(part[k].m.x > 0.5 ? grp[g].i.w : grp[g].i.z) == M_CLEAR)) continue;
+            vec3 v = o - part[k].a.xyz, lo = vec3(dot(v, part[k].x.xyz), dot(v, part[k].y.xyz), dot(v, part[k].z.xyz)), ld = vec3(dot(d, part[k].x.xyz), dot(d, part[k].y.xyz), dot(d, part[k].z.xyz)), h = vec3(part[k].x.w, part[k].y.w, part[k].z.w);
+            ld = mix(ld, vec3(1e-7), lessThan(abs(ld), vec3(1e-7))); vec3 sg = sign(ld);
+            if (part[k].a.w < 0.5) {
+                vec3 inv = 1.0 / ld, n = (-sg * h - lo) * inv, f = (sg * h - lo) * inv; float tn = max(n.x, max(n.y, n.z)), tf = min(f.x, min(f.y, f.z));
+                if (tn < tf && tn > 1e-4 && tn < H.t) { H.t = tn; H.part = k; H.g = g; H.lp = lo + ld * tn; H.n = n.x == tn ? vec3(-sg.x, 0, 0) : n.y == tn ? vec3(0, -sg.y, 0) : vec3(0, 0, -sg.z); }
+            } else {
+                float m = part[k].m.y, A = ld.x * ld.x + ld.z * ld.z - m * m * ld.y * ld.y; bool hollow = h.z < h.x - 0.001;
+                for (int s = 0; s < (hollow ? 2 : 1); s++) {
+                    float r0 = h.x - (s == 1 ? h.z : 0.0) + m * lo.y, B = lo.x * ld.x + lo.z * ld.z - m * ld.y * r0, C = lo.x * lo.x + lo.z * lo.z - r0 * r0, D = B * B - A * C; if (D <= 0.0 || abs(A) < 1e-7) continue;
+                    float t = (-B + (s == 0 ? -sqrt(D) : sqrt(D))) / A; vec3 p = lo + ld * t; if (t > 1e-4 && t < H.t && abs(p.y) <= h.y) { H.t = t; H.part = k; H.g = g; H.lp = p; H.n = normalize(vec3(p.x, -m * length(p.xz), p.z)) * (s == 0 ? 1.0 : -1.0); }
+                }
+                float t = (-sg.y * h.y - lo.y) / ld.y; vec3 p = lo + ld * t; float r = length(p.xz), ro = h.x + m * p.y; if (t > 1e-4 && t < H.t && r <= ro && (!hollow || r >= ro - h.z)) { H.t = t; H.part = k; H.g = g; H.lp = p; H.n = vec3(0, -sg.y, 0); }
+            }
+        }
+    }
+    if (H.part < 0) return false; int k = H.part; vec3 n = H.n;
+    if (part[k].a.w < 0.5) { vec3 h = vec3(part[k].x.w, part[k].y.w, part[k].z.w), e = clamp(1.0 - (h - abs(H.lp)) / part[k].m.z, 0.0, 1.0); n = normalize(n + sign(H.lp) * e * e * (1.0 - abs(n)) * 0.8); }   // edges are rounded over
+    H.n = part[k].x.xyz * n.x + part[k].y.xyz * n.y + part[k].z.xyz * n.z; if (dot(H.n, d) > 0.0) H.n = normalize(H.n - d * (dot(H.n, d) + 0.02)); return true;
 }
 
 // ---- the solid ----
@@ -120,17 +180,33 @@ float engraving(int i, vec3 p, inout vec3 g) {
 }
 
 // ---- the table ----
-vec3 tableAlbedo(vec2 p) {
-    int k = int(tab[0].x); vec3 a = tab[1].rgb, b = tab[2].rgb; float s = tab[0].z;
+vec3 matAlbedo(int k, vec2 p, vec3 a, vec3 b) {
     if (k == 0) { float f = noise(vec3(p * 1.7, 0.3)).x * 0.5 + noise(vec3(p * 4.3, 0.7)).y * 0.5, w = noise(vec3(p * 0.06, 0.1)).z; return mix(a, b, clamp(f * 1.5 - 0.35, 0.0, 1.0)) * (0.8 + 0.4 * w); }                                  // felt
     if (k == 1) { float pl = floor(p.y / 2.6), e = abs(fract(p.y / 2.6) - 0.5); vec2 q = p + vec2(pl * 7.3, 0); vec3 w = noise(vec3(q.x * 0.03, q.y * 0.16, pl * 0.37)); float r = fract((q.y + w.x * 5.0 + w.y * 2.0) * 0.9), g = noise(vec3(q.x * 0.12, q.y * 3.1, 0.5)).x; r = smoothstep(0.0, 0.75, r) * (1.0 - smoothstep(0.75, 1.0, r)); return mix(a, b, clamp(r * 0.75 + g * 0.6 - 0.2, 0.0, 1.0)) * (0.85 + 0.3 * w.z) * (1.0 - 0.75 * smoothstep(0.494, 0.499, e)); }   // planks
     if (k == 2) { p = mat2(0.82, 0.57, -0.57, 0.82) * p; vec3 w = noise(vec3(p * 0.021, 0.2)) - 0.5, w2 = noise(vec3(p.yx * 0.13 + w.xy, 0.45)) - 0.5; vec3 v = noise(vec3(p * vec2(0.03, 0.05) + w.xy * 0.4 + w2.xy * 0.07, 0.6 + w.z * 0.2 + p.x * 0.011)); float r = 1.0 - abs(v.x * 2.0 - 1.0), q = 1.0 - abs(v.y * 2.0 - 1.0); return mix(a, b, clamp(pow(r, 22.0) * (0.4 + w2.z) + pow(q, 60.0) * 0.45 + (v.z - 0.4) * 0.4, 0.0, 1.0)); }   // marble
-    if (k == 3) return a;                                                                                                                        // lacquer
+    if (k == 3 || k == M_CLEAR || k == M_WAX) return a;                                                                                          // lacquer
+    if (k == M_METAL) return a * (0.88 + 0.24 * noise(vec3(p.x * 0.05, p.y * 2.3, 0.4)).x);                                                       // brushed metal
+    if (k == M_STONE) { p *= 1.25; float row = floor(p.y); vec2 q = vec2(p.x * 0.55 + fract(row * 0.5), p.y), c = floor(q), f = abs(fract(q) - 0.5); vec3 h = hash3(ivec3(c, 7), 3u); float e = min((0.5 - f.x) / 0.55, 0.5 - f.y) + (noise(vec3(p * 0.5, 0.2)).x - 0.5) * 0.05, g = noise(vec3(p * 0.9, h.x)).y; return mix(b * 0.55, mix(a, b, clamp(g * 0.7 + h.y * 0.6 - 0.35, 0.0, 1.0)) * (0.75 + 0.45 * h.z), smoothstep(0.03, 0.075, e)); }   // bricks
     vec3 w = noise(vec3(p * 0.4, 0.4)); float l = noise(vec3(p * 1.3 + w.xy * 0.2, 0.8)).x; return mix(a, b, smoothstep(0.42, 0.62, l) * 0.6 + w.z * 0.3);   // leather
 }
-vec3 fadeOut(vec3 c, vec2 p) { return mix(c, sky[3].rgb, smoothstep(11.0, 34.0, length(p))); }
+// the floor of a tray, or the bare table; returns the polish
+float floorAt(vec2 p, out vec3 alb) {
+    for (int k = 0; k < cnt2.x; k++) {
+        vec2 r = p - zone[k].p.xy, q = vec2(r.x * zone[k].p.z - r.y * zone[k].p.w, r.x * zone[k].p.w + r.y * zone[k].p.z); vec2 a = abs(q); int s = int(zone[k].s.x); float h = zone[k].s.y;
+        if (s == 0 ? (a.x < h && a.y < zone[k].s.z) : s == 1 ? dot(q, q) < h * h : max(a.y, a.x * 0.8660254 + a.y * 0.5) < h) { alb = matAlbedo(int(zone[k].s.w), q, zone[k].c.rgb, zone[k].d.rgb); return zone[k].c.w; }
+    }
+    alb = matAlbedo(int(tab[0].x), p, tab[1].rgb, tab[2].rgb); return tab[0].y;
+}
+vec3 tableAlbedo(vec2 p) { vec3 a; floorAt(p, a); return a; }
+vec3 propAlbedo(PHit h, out int mat, out float gloss) {
+    int k = h.part; if (part[k].m.w > 0.5) { mat = M_CLEAR; gloss = 1.0; return vec3(0.75, 0.9, 1.0); } bool B = part[k].m.x > 0.5; mat = int(B ? grp[h.g].i.w : grp[h.g].i.z); vec4 a = B ? grp[h.g].cb : grp[h.g].ca; vec3 b = B ? grp[h.g].db.rgb : grp[h.g].da.rgb; gloss = a.w; vec2 q; vec3 s = vec3(part[k].x.w, part[k].y.w, part[k].z.w), p = h.lp;
+    if (part[k].a.w > 0.5) { q = abs(p.y) > s.y - 0.002 ? p.xz : vec2(atan(p.z, p.x) * s.x, p.y); if (mat == 1) q = q.yx; }
+    else { vec3 e = abs(abs(p) - s); vec2 z; if (e.x < e.y && e.x < e.z) { q = p.zy; z = s.zy; } else if (e.y < e.z) { q = p.xz; z = s.xz; } else { q = p.xy; z = s.xy; } if (mat != M_STONE && z.y > z.x) q = q.yx; }
+    if (mat == 1) q = q * 1.9 + 1.3; if (mat != M_STONE) q += float(k & 15) * 3.71; return matAlbedo(mat, q, a.rgb, b);
+}
+vec3 fadeOut(vec3 c, vec2 p) { return mix(c, sky[3].rgb, smoothstep(11.0, 34.0, length(p) / FAR_)); }
 vec3 tableCol(vec2 p) {
-    vec3 L = irr(vec3(0, 1, 0)); vec2 q = p / (2.0 * LMH) + 0.5; float e = max(abs(p.x), abs(p.y)) / LMH; if (e < 1.0) L = mix(textureLod(lightT, q, 0.0).rgb, L, smoothstep(0.8, 1.0, e)); return fadeOut(tableAlbedo(p) * L, p);
+    g_vis = 1.0; g_pos = vec3(p.x, 0, p.y); vec3 L = irr(vec3(0, 1, 0)); vec2 q = p / (2.0 * LMH) + 0.5; float e = max(abs(p.x), abs(p.y)) / LMH; if (e < 1.0) L = mix(textureLod(lightT, q, 0.0).rgb, L, smoothstep(0.8, 1.0, e)); return fadeOut(tableAlbedo(p) * L, p);
 }
 float schlick(float c, float f0) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0); }
 float fresnel(float c, float eta) { float s2 = (1.0 - c * c) / (eta * eta); if (s2 >= 1.0) return 1.0; float t = sqrt(1.0 - s2), a = (c - eta * t) / (c + eta * t), b = (eta * c - t) / (eta * c + t); return 0.5 * (a * a + b * b); }   // eta: far side / near side
@@ -189,12 +265,14 @@ vec3 bodyGuess(int i) { return mix(dice[i].c[C_A].rgb, dice[i].c[C_B].rgb, sv(i,
 
 // a cheap look at another die, as seen in a reflection or through this one
 vec3 glanceDie(int i, vec3 lp, vec3 g, vec3 d) {
-    float ink = engraving(i, lp, g); vec3 n = toW(i, g), c = bodyGuess(i); if (ink > 0.5) return inkCol(i, n, d); float F = schlick(-dot(n, d), 0.05); vec3 r = env(reflect(d, n)); if (sv(i, S_METAL) > 0.5) return r * c;
+    g_vis = dice[i].c[0].w; g_pos = dice[i].pos.xyz; float ink = engraving(i, lp, g); vec3 n = toW(i, g), c = bodyGuess(i); if (ink > 0.5) return inkCol(i, n, d); float F = schlick(-dot(n, d), 0.05); vec3 r = env(reflect(d, n)); if (sv(i, S_METAL) > 0.5) return r * c;
     float o = max(sv(i, S_OPA_A), sv(i, S_OPA_B)); vec3 thru = env(normalize(refract(d, n, 0.66) + vec3(0, 0.4, 0))); return r * F + (1.0 - F) * mix(thru * c * 0.5 + c * irr(n) * 0.4, c * irr(n), o);
 }
 vec3 outside(vec3 p, vec3 d, int skip) {
-    int id; float t; vec3 lp, g; float tt = d.y < -1e-4 ? max(p.y, 0.0) / -d.y : 1e9; if (hitDice(p, d, skip, id, t, lp, g) && t < tt) return glanceDie(id, lp, g, d);
-    if (tt < 1e8) return tableCol(p.xz + d.xz * tt); return env(d);
+    int id; float t, v0 = g_vis; vec3 lp, g, c, p0 = g_pos; float tt = d.y < -1e-4 ? max(p.y, 0.0) / -d.y : 1e9; bool hit = hitDice(p, d, skip, id, t, lp, g) && t < tt; float far = hit ? t : tt; PHit h; vec3 oc;
+    bool pr = cnt.w > 0 && hitProps(p, d, far, true, h); if (pr) far = h.t; bool ob = cnt.z > 0 && hitOrb(p, d, far, true, oc);
+    if (ob) c = oc; else if (pr) { int m; float gl; g_vis = 0.5; g_pos = p + d * h.t; vec3 a = propAlbedo(h, m, gl), r = reflect(d, h.n); c = m == M_METAL ? a * (skyBase(r) * 0.8 + irr(h.n) * 0.4) : a * irr(h.n) + env(r) * 0.04 * gl; }
+    else if (hit) c = glanceDie(id, lp, g, d); else if (tt < 1e8) c = tableCol(p.xz + d.xz * tt); else c = env(d); g_vis = v0; g_pos = p0; return c;
 }
 
 // follows the light through the die from a point just inside it. ch: weight per color, ior: for that color
@@ -216,7 +294,7 @@ vec3 insideDie(int i, vec3 p, vec3 d, float ior) {
     return col + thr * bodyGuess(i) * irr(vec3(0, 1, 0)) * 0.5;
 }
 vec3 shadeDie(int i, vec3 wp, vec3 lp, vec3 g, vec3 d, int ch) {
-    vec3 gg = g; float ink = engraving(i, lp, gg), rough = sv(i, S_ROUGH); if (ink > 0.5) return inkCol(i, toW(i, gg), d);
+    g_vis = dice[i].c[0].w; g_pos = wp; vec3 gg = g; float ink = engraving(i, lp, gg), rough = sv(i, S_ROUGH); if (ink > 0.5) return inkCol(i, toW(i, gg), d);
     if (rough > 0.01) { g = normalize(g + rndBall() * rough * 0.45); if (dot(toW(i, g), d) > -0.01) g = gg; }
     vec3 n = toW(i, g), r = reflect(d, n); float c = clamp(-dot(n, d), 0.0, 1.0), ir = sv(i, S_IRID); vec3 film = mix(vec3(1), rainbow(c * 1.25 + noise(lp * 0.22).x * 0.8), min(ir * 1.2, 1.0));
     vec3 R = outside(wp + n * 1e-3, r.y < 0.0 && wp.y < 1e-3 ? vec3(r.x, -r.y, r.z) : r, i);

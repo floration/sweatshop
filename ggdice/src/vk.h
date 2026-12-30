@@ -26,22 +26,27 @@ static const u32 SPV_POST[] =
     X(vkAllocateMemory) X(vkFreeMemory) X(vkBindImageMemory) X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateCommandPool) \
     X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdBlitImage) X(vkCmdClearColorImage) \
     X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdDraw) X(vkCmdPushConstants) X(vkCreateSemaphore) \
-    X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle)
+    X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle)
 #define VKW(X) X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) X(vkCreateWin32SurfaceKHR)
 #define X(n) static PFN_##n n;
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr; static PFN_vkCreateInstance vkCreateInstance;
 VKF(X) VKW(X)
 #undef X
 
-static const int ATL = 4096, CELL = 256, CELLS = 256, LMN = 1024, NOI = 64;
+static const int ATL = 4096, CELL = 256, CELLS = 256, LMN = 1024, NOI = 64, MAXPART = 160, MAXGRP = 16, MAXORB = 8, MAXBOX = 8, MAXZONE = 8;
 struct GDie { float ax[4], ay[4], az[4], pos[4], info[4], s[24], c[6][4]; };
 struct GFace { float n[4], c[4], u[4], v[4]; };
-struct GScene { float cam[4][4], sky[4][4], lit[10][4], tab[4][4]; int cnt[4]; GDie dice[12]; GFace faces[CELLS + 32]; };
+struct GOrb { float p[4], c[4]; };
+struct GZone { float p[4], s[4], c[4], d[4]; };
+struct GGroup { float s[4], i[4], ca[4], cb[4], da[4], db[4]; };
+struct GPart { float a[4], x[4], y[4], z[4], m[4]; };
+struct GScene { float cam[4][4], sky[4][4], lit[MAXBOX * 4][4], tab[4][4]; int cnt[4], cnt2[4]; GOrb orb[MAXORB]; GZone zone[MAXZONE]; GGroup grp[MAXGRP]; GPart part[MAXPART]; GDie dice[12]; GFace faces[CELLS + 32]; };
 struct PushC { float res[4]; int fr[4]; };
 struct GImg { VkImage img = 0; VkDeviceMemory mem = 0; VkImageView view = 0; VkFramebuffer fb = 0; int w = 0, h = 0, mips = 1; bool fresh = true; };
 struct GBuf { VkBuffer buf = 0; VkDeviceMemory mem = 0; void* map = 0; size_t size = 0; };
 struct Vk {
     VkInstance inst = 0; VkPhysicalDevice pd = 0; VkDevice dev = 0; VkQueue q = 0; u32 qf = 0; VkSurfaceKHR surf = 0; VkSwapchainKHR sc = 0; VkFormat fmt = VK_FORMAT_B8G8R8A8_UNORM; VkExtent2D ext = {}; std::vector<VkImage> imgs; std::vector<VkSemaphore> done; VkSemaphore acq = 0;
+    VkPipelineCache cache = 0; std::string cacheFile;   // compiled shaders from last time, so only the first start is slow
     VkRenderPass rpAcc = 0, rpOut = 0; VkPipelineLayout pl = 0; VkPipeline pView = 0, pLight = 0, pPost = 0; VkDescriptorSetLayout dsl = 0; VkDescriptorSet ds = 0; VkSampler lin = 0, rep = 0; VkCommandPool cp = 0; VkCommandBuffer cb = 0;
     GImg acc, lm, lmS, hdr, out, ui, atlas, noise; GBuf scene, stg, atl, back; bool ok = false, descDirty = true; std::vector<int> dirtyCells; u32 seed = 1; float gpuMs = 0;
 } V;
@@ -87,7 +92,7 @@ static VkPipeline pipeMake(VkShaderModule vs, VkShaderModule fs, VkRenderPass rp
     VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO }; ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vp.viewportCount = vp.scissorCount = 1; VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.lineWidth = 1; VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 15; ba.blendEnable = blend; ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; VkPipelineColorBlendStateCreateInfo bs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; bs.attachmentCount = 1; bs.pAttachments = &ba;
     VkDynamicState dy[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }; VkPipelineDynamicStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; ds.dynamicStateCount = 2; ds.pDynamicStates = dy; VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; gp.stageCount = 2; gp.pStages = st; gp.pVertexInputState = &vi; gp.pInputAssemblyState = &ia; gp.pViewportState = &vp; gp.pRasterizationState = &rs; gp.pMultisampleState = &ms; gp.pColorBlendState = &bs; gp.pDynamicState = &ds; gp.layout = V.pl; gp.renderPass = rp;
-    VkPipeline p = 0; return vkCreateGraphicsPipelines(V.dev, 0, 1, &gp, 0, &p) == VK_SUCCESS ? p : 0;
+    VkPipeline p = 0; return vkCreateGraphicsPipelines(V.dev, V.cache, 1, &gp, 0, &p) == VK_SUCCESS ? p : 0;
 }
 static void copyIn(VkBuffer b, size_t off, GImg& g, int x, int y, int w, int h, int d, int rowLen) { VkBufferImageCopy c = {}; c.bufferOffset = off; c.bufferRowLength = rowLen; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.imageOffset = { x, y, 0 }; c.imageExtent = { (u32)w, (u32)h, (u32)d }; vkCmdCopyBufferToImage(V.cb, b, g.img, L_GEN, 1, &c); }
 
@@ -107,7 +112,8 @@ static bool vkInit(HWND hwnd) {   // hwnd null: offscreen only
     VkDescriptorSetLayoutBinding lb[6] = {}; for (int i = 0; i < 6; i++) lb[i] = { (u32)i, i ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dl.bindingCount = 6; dl.pBindings = lb; vkCreateDescriptorSetLayout(V.dev, &dl, 0, &V.dsl);
     VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 } }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = 1; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VkDescriptorPool pool; vkCreateDescriptorPool(V.dev, &dp, 0, &pool); VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = pool; da.descriptorSetCount = 1; da.pSetLayouts = &V.dsl; if (vkAllocateDescriptorSets(V.dev, &da, &V.ds) != VK_SUCCESS) return vkFail("descriptor set failed");
     VkPushConstantRange pc = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushC) }; VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &V.dsl; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pc; vkCreatePipelineLayout(V.dev, &li, 0, &V.pl);
-    VkShaderModule vs = shader(SPV_VERT, sizeof SPV_VERT); V.pView = pipeMake(vs, shader(SPV_VIEW, sizeof SPV_VIEW), V.rpAcc, true); V.pLight = pipeMake(vs, shader(SPV_LIGHT, sizeof SPV_LIGHT), V.rpAcc, true); V.pPost = pipeMake(vs, shader(SPV_POST, sizeof SPV_POST), V.rpOut, false); if (!V.pView || !V.pLight || !V.pPost) return vkFail("pipeline failed");
+    double tp = nowMs(); VkShaderModule vs = shader(SPV_VERT, sizeof SPV_VERT); std::vector<u8> was; if (!V.cacheFile.empty()) readFile(V.cacheFile, was); VkPipelineCacheCreateInfo pi = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; pi.initialDataSize = was.size(); pi.pInitialData = was.data(); if (vkCreatePipelineCache(V.dev, &pi, 0, &V.cache) != VK_SUCCESS) V.cache = 0;
+    std::thread lt([&] { V.pLight = pipeMake(vs, shader(SPV_LIGHT, sizeof SPV_LIGHT), V.rpAcc, true); }); V.pView = pipeMake(vs, shader(SPV_VIEW, sizeof SPV_VIEW), V.rpAcc, true); lt.join(); if (V.cache && !V.cacheFile.empty()) { size_t n = 0; vkGetPipelineCacheData(V.dev, V.cache, &n, 0); std::vector<u8> d(n); if (n && vkGetPipelineCacheData(V.dev, V.cache, &n, d.data()) == VK_SUCCESS && d != was) writeFile(V.cacheFile, d.data(), n); } V.pPost = pipeMake(vs, shader(SPV_POST, sizeof SPV_POST), V.rpOut, false); if (!V.pView || !V.pLight || !V.pPost) return vkFail("pipeline failed"); LOG("pipelines: %.0f ms, shaders %d KB", nowMs() - tp, (int)(sizeof SPV_VIEW + sizeof SPV_LIGHT) / 1024);
     VkCommandPoolCreateInfo cp = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; cp.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; cp.queueFamilyIndex = V.qf; vkCreateCommandPool(V.dev, &cp, 0, &V.cp); VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ca.commandPool = V.cp; ca.commandBufferCount = 1; vkAllocateCommandBuffers(V.dev, &ca, &V.cb); VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; vkCreateSemaphore(V.dev, &si, 0, &V.acq);
     const VkFormat F16 = VK_FORMAT_R16G16B16A16_SFLOAT; if (!imgMake(V.lm, LMN, LMN, 1, VK_FORMAT_R32G32B32A32_SFLOAT, V.rpAcc) || !imgMake(V.lmS, LMN, LMN, 1, F16) || !imgMake(V.atlas, ATL, ATL, 1, VK_FORMAT_R8_UNORM) || !imgMake(V.noise, NOI, NOI, 1, VK_FORMAT_R8G8B8A8_UNORM, 0, NOI)) return false;
     if (!bufNeed(V.scene, sizeof(GScene), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) || !bufNeed(V.atl, ATL * ATL, VK_BUFFER_USAGE_TRANSFER_SRC_BIT) || !bufNeed(V.stg, NOI * NOI * NOI * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)) return false; memset(V.scene.map, 0, sizeof(GScene)); memset(V.atl.map, 0, ATL * ATL);
