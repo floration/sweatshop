@@ -1,0 +1,9 @@
+zero-incidents.exe
+obj/
+shots/
+*.req
+uploads/
+__pycache__/
+*.log
+*.sav
+*.pdb
