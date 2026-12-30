@@ -11,7 +11,7 @@ static const char* const BB_LOST = "Five boobies, and there is still fish.|The f
 struct BoobyWin : Win {
     enum Page { TITLE, PLAY, WON, LOST };
     const int DOT = SH >= 768 ? 3 : 2, VW = bb::W * DOT, VH = bb::H * DOT; Box at_ = {};
-    Dots px; bb::Sea sea; bb::Game g; Page page = TITLE; float t = 0, pageT = 0, restT = 0, sayT = 0, musicAt = 0; int beat = 0; bool paused = false; str said;
+    Dots px, layer; bb::Sea sea; bb::Game g; Page page = TITLE; float t = 0, pageT = 0, restT = 0, sayT = 0, musicAt = 0; int beat = 0; bool paused = false; str said;
     int score = 0, before = 0;                              // before: what it was when this ocean began
     bool pulling = false; Pt from = {}; bb::Dive aim = { .8f, .7f }; bool keysAim = false;
     std::vector<Pt> trail, lastTrail;
@@ -75,12 +75,12 @@ struct BoobyWin : Win {
         bits.erase(std::remove_if(bits.begin(), bits.end(), [](const Bit& q) { return q.life <= 0; }), bits.end()); for (auto& q : words) q.t += dt; words.erase(std::remove_if(words.begin(), words.end(), [](const Word& q) { return q.t > 1.2f; }), words.end());
     }
     void world() {
-        using namespace bb; using bb::W; using bb::SLING; sea.paint(g.level); px = sea.c; lightBelow(t); surface(t);
-        for (size_t i = 0; i < lastTrail.size(); i++) if (i % 2 == 0) dot1((int)lastTrail[i].x, (int)lastTrail[i].y, lastTrail[i].y < SEA ? 0xE8F0FF : 0x5868D0);
+        using namespace bb; using bb::W; using bb::SLING;
+        for (size_t i = 0; i < lastTrail.size(); i++) if (i % 2 == 0) dot1((int)lastTrail[i].x, (int)lastTrail[i].y, lastTrail[i].y < SEA ? md(0x777) : md(0x157));
         for (size_t i = 0; i < trail.size(); i++) { dot1((int)trail[i].x, (int)trail[i].y, 0xFFFFFF); }
         for (size_t i = 0; i < g.jelly.size(); i++) { const Pt p = g.jellyAt((int)i); jellyfish(p.x, p.y, t + i); }
         for (size_t i = 0; i < g.fish.size(); i++) if (!g.fish[i].eaten) { const Pt p = g.at((int)i); swim(g.fish[i].kind, p.x, p.y, g.looksRight((int)i), t); }
-        for (auto& q : bits) if (q.kind) { const int x = (int)q.x, y = (int)q.y; dot1(x, y - 1, 0xA0C8FF); dot1(x - 1, y, 0xA0C8FF); dot1(x + 1, y, 0x5878D8); dot1(x, y + 1, 0x5878D8); } else { dot1((int)q.x, (int)q.y, 0xFFFFFF); dot1((int)q.x, (int)q.y + 1, 0xA8C0F8); }
+        for (auto& q : bits) if (q.kind) { const int x = (int)q.x, y = (int)q.y; dot1(x, y - 1, md(0x777)); dot1(x - 1, y, md(0x157)); dot1(x + 1, y, md(0x157)); dot1(x, y + 1, md(0x036)); } else { dot1((int)q.x, (int)q.y, 0xFFFFFF); dot1((int)q.x, (int)q.y + 1, 0xA8C0F8); }
         for (auto& r : g.resting) sitting(r.x, SEA + 3 + sinf(t * 2 + r.x) * .8f, .78f, r.ate, r.ate > 2, 0, false, SEA + 1);
         // those who wait: two on the grass, two on the ledge above
         static const Pt SEAT[4] = { { 13, 51 }, { 0, 51 }, { 9, 34 }, { -4, 34 } }; const int wait = g.birds - (g.b.st == WAIT ? 1 : 0); for (int i = std::min(4, wait) - 1; i >= 0; i--) sitting(SEAT[i].x, SEAT[i].y, .74f, 0, fmodf(t + i * 1.7f, 4.1f) < .12f, g.busy() && ((int)(t * 6 + i) & 1) ? 1.f : 0.f);
@@ -88,10 +88,10 @@ struct BoobyWin : Win {
         auto wood = [](int x0, int y0, int x1, int y1) { const int n = std::max(abs(x1 - x0), abs(y1 - y0)); for (int i = 0; i <= n; i++) { const int x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; dot1(x - 1, y, 0x281008); dot1(x, y, 0xC08048); dot1(x + 1, y, 0x804820); dot1(x + 2, y, 0x281008); } }; auto band = [](float x0, float y0, float x1, float y1) { for (int i = 0; i <= 30; i++) { const int x = (int)(x0 + (x1 - x0) * i / 30), y = (int)(y0 + (y1 - y0) * i / 30); dot1(x, y, 0xA02828); dot1(x, y + 1, 0x501010); } };
         Pt seat = SLING; const bool drawn = pulling || keysAim; if (drawn && g.ready()) { seat.x -= cosf(aim.angle) * aim.power * PULL * .5f; seat.y += sinf(aim.angle) * aim.power * PULL * .4f; }
         wood(44, 50, 44, 43); wood(44, 43, 49, 35); if (g.ready()) band(49, 36, seat.x - 3, seat.y + 1); wood(44, 43, 39, 35);
-        if (g.ready()) { if (drawn) diving(seat.x, seat.y, -aim.angle, .78f, 0, 0, 0); else sitting(SLING.x + 1, 43, .74f, 0, fmodf(t, 3.7f) < .12f); band(39, 36, seat.x - 3, seat.y + 1); }
+        if (g.ready()) { if (drawn) diving(seat.x, seat.y, -aim.angle, .78f, 0, 0); else sitting(SLING.x + 1, 43, .74f, 0, fmodf(t, 3.7f) < .12f); band(39, 36, seat.x - 3, seat.y + 1); }
         if (drawn && g.ready() && aim.power >= .15f) { Bird q = shoot(aim.angle, aim.power); for (int i = 0; i < 60 && q.st == AIR; i++) { move(q, 1 / 90.f); if (i % 7 == 6) { fillB((int)q.x, (int)q.y, 2, 2, 0xFFFFFF); } } }
-        const Bird& b = g.b; if (b.st == AIR) { if (b.y < -8) { const int x = (int)b.x; for (int i = 0; i < 5; i++) fillB(x - i, 14 + i, i * 2 + 1, 1, 0xFFFFFF); label(x - 6, 20, num((int)-b.y / 4) + "m", 0xFFFFFF); } else diving(b.x, b.y, atan2f(b.vy, b.vx), .85f, 0, b.vy < 20 ? .45f + .45f * sinf(t * 26) : 0, 0); }
-        if (b.st == WATER) diving(b.x, b.y, b.stung ? -.3f + .3f * sinf(t * 5) : atan2f(b.vy, b.vx), .85f, b.ate, 0, .22f, b.stung);
+        const Bird& b = g.b; if (b.st == AIR) { if (b.y < -8) { const int x = (int)b.x; for (int i = 0; i < 5; i++) fillB(x - i, 14 + i, i * 2 + 1, 1, 0xFFFFFF); label(x - 6, 20, num((int)-b.y / 4) + "m", 0xFFFFFF); } else diving(b.x, b.y, atan2f(b.vy, b.vx), .85f, 0, b.vy < 20 ? .45f + .45f * sinf(t * 26) : 0); }
+        if (b.st == WATER) diving(b.x, b.y, b.stung ? -.3f + .3f * sinf(t * 5) : atan2f(b.vy, b.vx), .85f, b.ate, 0, b.stung);
         if (b.st == AFLOAT) sitting(b.x, SEA + 3 + sinf(t * 2 + b.x) * .8f, .78f, b.ate, b.stung, 0, false, SEA + 1);
         for (auto& q : words) label((int)q.x - textW(UI(), q.s) / 2, (int)(q.y - q.t * 14) - 6, q.s, q.c);
         // the numbers. The birds that are left can be counted on the cliff
@@ -100,16 +100,23 @@ struct BoobyWin : Win {
     void front() {                                          // the title
         if (!art->ok) { fillB(0, 0, bb::W, bb::H, 0); return; } if (artAt < 0) artAt = t; bbt::paint(*art, t, t - artAt);
     }
-    void paint() { Surf s = { px.data(), bb::W, bb::H, { 0, 0, bb::W, bb::H } }, *was = SF; SF = &s; if (page == TITLE) front(); else world(); SF = was; const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const u32* a = &px[(size_t)((y - at_.y) / DOT) * bb::W]; u32* d = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) d[x] = a[(x - at_.x) / DOT] & 0xFFFFFF; } }
-    void big(int y, const str& s, u32 c, int size = 24) const { Face& F = face(TF_UI, size); const int x = at_.x + (VW - textW(F, s)) / 2; for (int j = -2; j <= 2; j += 2) for (int i = -2; i <= 2; i += 2) if (i || j) text(F, x + i, at_.y + y + j, s, 0x080830); text(F, x, at_.y + y, s, c); }
+    // sprites and words go into a layer of their own, which has 15 colors, and from there over the planes
+    template <class F> void sprites(F draw) { layer.assign((size_t)bb::W * bb::H, bb::NONE_); Surf s = { layer.data(), bb::W, bb::H, { 0, 0, bb::W, bb::H } }, *was = SF; SF = &s; draw(); SF = was; for (size_t i = 0; i < layer.size(); i++) if (layer[i] != bb::NONE_) px[i] = bb::spriteDye(layer[i] & 0xFFFFFF); }
+    void paint(bool act) {
+        Surf s = { px.data(), bb::W, bb::H, { 0, 0, bb::W, bb::H } }, *was = SF; SF = &s; if (page == TITLE) { front(); texts(); } else { sea.paint(g.level); sea.frame(px, t); s.p = px.data(); sprites([&] { world(); }); if (!act && page == PLAY) ditherB(0, 0, bb::W, bb::H, bb::md(0x001)); if (page != PLAY) ditherB(0, bb::H / 2 - 27, bb::W, 52, bb::md(0x001)); sprites([&] { texts(); }); } SF = was; blit();
+    }
+    void blit() const { const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const u32* a = &px[(size_t)((y - at_.y) / DOT) * bb::W]; u32* d = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) d[x] = a[(x - at_.x) / DOT] & 0xFFFFFF; } }
+    static void big(int y, const str& s, u32 c) {           // in the middle; what is too long gets a second row
+        if (textW(UI(), s) > bb::W - 8) { size_t k = s.size() / 2; while (k < s.size() && s[k] != ' ') k++; if (k < s.size()) { big(y - 5, s.substr(0, k), c); big(y + 6, s.substr(k + 1), c); return; } }
+        label((bb::W - textW(UI(), s)) / 2, y, s, c);
+    }
     void texts() const {
         const bool on = fmodf(t, 1.2f) < .85f;
-        if (page == TITLE) { if (artAt < 0 || t - artAt < 1.8f) return; if (on) big(VH - 24 - 7 * DOT, "Press Enter", 0xD8F4FF); big(VH - 5 * DOT, "Sula nebouxii  1997 GGsoft", 0x90C8E8, 12); return; }
-        if (paused) big(VH / 2 - 12, "PAUSED", 0xFFE040);
-        if (page == PLAY && sayT > 0) big(VH - 30, said, 0xFFFFFF);
-        if (page != PLAY) ditherB(at_.x, at_.y + VH / 2 - 54, VW, 104, 0x080838);
-        if (page == WON) { big(VH / 2 - 44, "There is no fish left in ocean " + num(g.level), 0xFFE040); if (g.birds) big(VH / 2 - 14, num(g.birds) + (g.birds == 1 ? " booby" : " boobies") + " stayed dry: " + num(1000 * g.birds), 0xFFFFFF); if (on && pageT > .6f) big(VH / 2 + 18, "Enter: the next ocean", 0xC8E8FF); }
-        if (page == LOST) { big(VH / 2 - 44, num(g.left) + (g.left == 1 ? " fish is" : " fish are") + " still in there", 0xFF9090); big(VH / 2 - 14, said, 0xFFFFFF, textW(face(TF_UI, 24), said) < VW - 12 ? 24 : 12); if (on && pageT > .6f) big(VH / 2 + 18, "Enter: the same ocean again", 0xC8E8FF); }
+        if (page == TITLE) { if (artAt < 0 || t - artAt < 1.8f) return; if (on) big(173, "Press Enter", 0xD8F4FF); big(186, "Sula nebouxii  1997 GGsoft", 0x90C8E8); return; }
+        const int M = bb::H / 2; if (paused) big(M - 6, "PAUSED", 0xFFE040);
+        if (page == PLAY && sayT > 0) big(bb::H - 15, said, 0xFFFFFF);
+        if (page == WON) { big(M - 22, "There is no fish left in ocean " + num(g.level), 0xFFE040); if (g.birds) big(M - 7,num(g.birds) + (g.birds == 1 ? " booby" : " boobies") + " stayed dry: " + num(1000 * g.birds), 0xFFFFFF); if (on && pageT > .6f) big(M + 9, "Enter: the next ocean", 0xFFFFFF); }
+        if (page == LOST) { big(M - 22,num(g.left) + (g.left == 1 ? " fish is" : " fish are") + " still in there", bb::md(0x735)); big(M - 7, said, 0xFFFFFF); if (on && pageT > .6f) big(M + 10, "Enter: the same ocean again", 0xFFFFFF); }
     }
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar = c.y + 1; auto me = [] { return findW<BoobyWin>(); }; at_ = { c.x, c.y + 20, VW, VH };
@@ -122,6 +129,6 @@ struct BoobyWin : Win {
             else if (page == LOST) { if (go && pageT > .6f) { begin(g.level); IN_.press = false; } }
             if (!paused) { t += dt; pageT += dt; sayT -= dt; if (page == PLAY) { hands(act); rules(dt); } else g.t += dt; living(dt); music(dt); } IN_.ch.clear();
         } else pulling = false;
-        paint(); if (!act && page == PLAY) ditherB(at_.x, at_.y, VW, VH, 0x101040); texts();
+        paint(act);
     }
 };

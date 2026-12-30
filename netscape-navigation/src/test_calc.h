@@ -45,9 +45,20 @@ static void calcTest() {
 }
 
 // ------------------------------------------------------------------ the game
+static void boobySea();
 static void boobyTitle() {                                   // the word beak: only this
-    GS.binny = 0; closeAll(); const double t0 = nowMs(); auto* w = (BoobyWin*)openGame("booby"); while (!w->art->ok) Sleep(5); LOGT("the title of Boobies is painted in %.0f ms", nowMs() - t0); frames(80); shot("booby_title"); crop("booby_title_big", w->at_.x, w->at_.y, w->VW, w->VH, 2);
+    boobySea(); GS.binny = 0; closeAll(); const double t0 = nowMs(); auto* w = (BoobyWin*)openGame("booby"); while (!w->art->ok) Sleep(5); LOGT("the title of Boobies is painted in %.0f ms", nowMs() - t0); frames(80); shot("booby_title"); crop("booby_title_big", w->at_.x, w->at_.y, w->VW, w->VH, 2);
     const double t1 = nowMs(); frames(60); LOGT("   and moves with %.2f ms for a whole frame", (nowMs() - t1) / 60); for (int i = 0; i < 400 && fmodf(w->t + 2, 5.3f) > .1f; i++) frames(1, 1 / 60.f); crop("booby_title_blink", w->at_.x, w->at_.y, w->VW, w->VH, 1); check(w->page == BoobyWin::TITLE, "the title stays"); closeAll();
+}
+static void boobySea() {                                     // the background alone, 12 oceans; and every tile must be one that a Mega Drive can show
+    const int N = 12, S = 2, CW = bb::W * S + 6, CH = bb::H * S + 6; std::vector<u32> all((size_t)CW * 3 * CH * 4); double ms = 0, slow = 0; auto save = [](const wchar_t* f, const Dots& d, int x0, int y0, int w, int h, int z) { std::vector<u32> o((size_t)w * z * h * z); for (int y = 0; y < h * z; y++) for (int x = 0; x < w * z; x++) o[(size_t)y * w * z + x] = d[(size_t)(y0 + y / z) * bb::W + x0 + x / z]; writePng(f, o.data(), w * z, h * z); };
+    for (int i = 0; i < N; i++) {
+        bb::Sea s; Dots d; double t0 = nowMs(); s.paint(i + 1); slow = std::max(slow, nowMs() - t0); t0 = nowMs(); s.frame(d, i * 1.7f); ms += nowMs() - t0; const str bad = bb::seaFaults(s, i * 1.7f); check(bad.empty(), "ocean " + num(i + 1) + ", tiles with two palettes:" + bad.substr(0, 300));
+        std::set<u32> up, down; for (int y = 0; y < bb::H; y++) for (int x = 0; x < bb::W; x++) (y < bb::SEA ? up : down).insert(d[(size_t)y * bb::W + x]); check(up.size() <= 46 && down.size() <= 46, "ocean " + num(i + 1) + " has " + num((int)up.size()) + " colors above and " + num((int)down.size()) + " below");
+        for (int y = 0; y < bb::H * S; y++) for (int x = 0; x < bb::W * S; x++) all[(size_t)(i / 3 * CH + y) * CW * 3 + i % 3 * CW + x] = d[(size_t)(y / S) * bb::W + x / S];
+        if (i < 3) { const std::wstring n = L"test_results\\reef" + std::to_wstring(i + 1); save((n + L"_right.png").c_str(), d, 222, 120, 90, 80, 10); save((n + L"_left.png").c_str(), d, 66, 130, 80, 70, 10); if (!i) { save((n + L"_whole.png").c_str(), d, 0, 0, bb::W, bb::H, 4); save((n + L"_sky.png").c_str(), d, 50, 0, 200, 90, 6); save((n + L"_cliff.png").c_str(), d, 0, 28, 90, 172, 5); } }
+    }
+    writePng(L"test_results\\reef_all.png", all.data(), CW * 3, CH * 4); LOGT("the ocean of Boobies: painted in %.0f ms, then %.2f ms for a picture", slow, ms / N);
 }
 static void boobyTest() {
     GS.binny = 0; closeAll(); int solved = 0, all = 0; str s; for (int n = 1; n <= 30; n++) { bb::Game g; g.make(n); all++; for (int i = 0; i < (int)g.answer.size(); i++) { bb::Game c = g; float best = 0; int least = 99; for (int k = 0; k < 900 && least; k++) { bb::Game q = c; q.launch(g.answer[i]); while (q.busy()) q.tick(1 / 120.f); int own = 0; for (auto& f : q.fish) own += f.school == i && !f.eaten; if (own < least) { least = own; best = c.t; } c.t += .02f; } g.t = best; g.launch(g.answer[i]); while (g.busy()) g.tick(1 / 120.f); g.next(); } solved += g.left == 0; if (g.left) s += " " + num(n); }
