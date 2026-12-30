@@ -248,12 +248,17 @@ ANSI
 
 TELETEXT
   40 columns, 25 rows, eight colors and 2 x 3 blocks.
-  29 kinds      index, news, weather, horoscopes, flights, results, league table, TV
+  51 kinds      index, news, weather, horoscopes, flights, results, league table, TV
                 guide, lottery, quiz, recipe, traffic, stocks, lonely hearts,
                 adverts, a kids' page, closedown, test page, jokes, music charts,
                 travel offers, lost and found, subtitles, cinema, the sky tonight,
-                auction, radio, huge numbers, a text adventure
-  Knobs         24 color schemes, 11 headers, bad reception, pages that are still
+                auction, radio, huge numbers, a text adventure, soap operas, TV
+                scenes with subtitles, games against a goose, trains, ski
+                report, election night, chat, ringtones, the doctor, agony
+                aunt, on this day, phrasebook, pet corner, gardening,
+                crossword, space, help, block art, live sport, product tests,
+                farming, and page 799
+  Knobs         24 color schemes, 15 headers, bad reception, pages that are still
                 being looked for, quiz answers that get revealed
   Background    black or transparent, nothing else. Subtitles and newsflashes are
                 always transparent with black boxes behind the words, so the gif
