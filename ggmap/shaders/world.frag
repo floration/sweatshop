@@ -35,6 +35,7 @@ void main() {
         o = vec4(col, v * fade * pc.p.w); if (o.a < 0.004) discard; return;
     }
     vec4 t = texture(tex, vUv); if (t.a < 0.5) discard; vec3 c = t.rgb;
+    if (pc.p.z > 1.5) { o = vec4(c * vTint.rgb * 2.0, pc.p.w); return; }   // the light of the map, worked out before
     if (pc.p.z > 0.5) { vec3 v = normalize(-vRel); float l = 0.60 + 0.30 * dot(n, normalize(vec3(0.35, 0.55, 0.85))) + 0.16 * max(dot(n, v), 0.0); c *= l; }
     c = mix(c, c * 0.35 + vTint.rgb * 0.65, vTint.a);
     if (pc.p.y > 0.5) { vec3 q = textureLod(tex, vec2(0.5), 16.0).rgb; float k = dot(mix(q, q * 0.35 + vTint.rgb * 0.65, vTint.a), vec3(0.3, 0.6, 0.1)); /* black or white lines by the average color of the texture, or they break up on patterns */ c = mix(c, k > 0.45 ? vec3(0.0) : vec3(1.0), max(small * 0.45, big * 0.8) * 0.7); }
