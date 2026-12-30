@@ -177,6 +177,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
                     "masked render pack", "warden render pack", "enforcer render pack", "orange render pack", "white render pack": the others
   obj\guns.req      make and bake the weapons again (needs Blender and ..\gg3d22d)
+                    "look glock mossberg": quick pictures of the hands from all sides, obj\look_<gun>.png, no bake
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer

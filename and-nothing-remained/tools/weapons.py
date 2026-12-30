@@ -36,13 +36,35 @@ class Gun:
                     if d < best[0]: best = (d, (lean, (a, b, b * .5)))
         print('TRIGGER', s.name, best, flush=True); return best[1] or (4, (10, 50, 30))
     def write(s, held):                         # held: the hands that throw shade on the gun
-        paint(s.parts, [s.hands[h] for h in held]); m = {p.name: p.mesh for p in s.parts}; m.update(s.hands); m['muzzle'] = None
+        if LOOK: return look(s)
+        paint(s.parts, [s.hands[h] for h in held]); m ={p.name: p.mesh for p in s.parts}; m.update(s.hands); m['muzzle'] = None
         for c in s.clips.values():
             for f in c: f['muzzle'] = f['gun'] @ At(*s.muzzle)
         n = {k for c in s.clips.values() for f in c for k in f}; m = {k: v for k, v in m.items() if k in n}
         for c in s.clips.values():
             for f in c: f.pop('gun', None)
         glb(os.path.join(OUT, s.name + '.glb'), m, s.clips); print('GUN', s.name, sum(len(v['t']) for v in m.values() if v), 'triangles', {k: len(v) for k, v in s.clips.items()}, f'{time.time() - s.t0:.0f} s', flush=True)
+
+def look(g, W=640, H=360):                      # a quick look at the hands: obj\look_<gun>.png, no bake. The game's own view, then from the left, from the front left, from above and from the right. Then frames of the reload
+    sc = bpy.context.scene; sc.render.engine = 'BLENDER_WORKBENCH'; sc.render.resolution_x, sc.render.resolution_y = W, H; sc.render.film_transparent = False; sh = sc.display.shading; sh.light = 'STUDIO'; sh.color_type = 'VERTEX'; sh.show_cavity = True; sc.view_settings.view_transform = 'Standard'
+    obs = {}
+    for n, m in [(p.name, dict(v=p.P.reshape(-1, 3), c=np.repeat(p.C, 3, 0) * 1.7 + .06, t=np.arange(len(p.P) * 3).reshape(-1, 3))) for p in g.parts] + list(g.hands.items()):
+        me = bpy.data.meshes.new(n); me.from_pydata(np.asarray(m['v']).tolist(), [], np.asarray(m['t']).tolist()); a = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.concatenate([np.clip(lin(np.clip(m['c'] * 1.25, 0, 1)), 0, 1), np.ones((len(m['v']), 1))], 1).astype(np.float32).ravel()); me.update(); o = bpy.data.objects.new('L_' + n, me); sc.collection.objects.link(o); obs[n] = o
+    cd = bpy.data.cameras.new('c'); cam = bpy.data.objects.new('c', cd); sc.collection.objects.link(cam); sc.camera = cam; cd.sensor_fit = 'HORIZONTAL'; cd.clip_start = .01; rows = []
+    if sc.world is None: sc.world = bpy.data.worlds.new('w')
+    sh.background_type = 'VIEWPORT'; sh.background_color = (.16, .17, .18)
+    def snap(fr, view):
+        W, H = (1280, 720) if view == 'game' else (640, 360); sc.render.resolution_x, sc.render.resolution_y = W, H
+        for n, o in obs.items(): o.hide_render = n not in fr; o.matrix_world = fr.get(n, I4)
+        if view == 'game': cd.type = 'PERSP'; cd.angle = math.radians(91.49); cam.matrix_world = I4
+        else: d, up, at, size = view; cd.type = 'ORTHO'; cd.ortho_scale = size; q = fr['gun'] @ Vector(at); z = (fr['gun'].to_3x3() @ Vector(d)).normalized(); x = Vector(up).cross(z).normalized(); y = z.cross(x); cam.matrix_world = Matrix(((x[0], y[0], z[0], q[0] + z[0] * 2), (x[1], y[1], z[1], q[1] + z[1] * 2), (x[2], y[2], z[2], q[2] + z[2] * 2), (0, 0, 0, 1)))
+        p = os.path.join(ROOT, 'obj', 'look_tmp.png'); sc.render.filepath = p; bpy.ops.render.render(write_still=True); im = bpy.data.images.load(p); a = np.array(im.pixels[:], np.float32).reshape(H, W, 4); bpy.data.images.remove(im); return a if view != 'game' else a[:360, 440:1080] if fr is f else a[::2, ::2]      # the still one: the lower part from a little left of the crosshair on
+    f = g.clips['idle'][0]; T = (0, -.05, .03); S = .34; pics = [snap(f, 'game')] + [snap(f, v) for v in (((-1, .15, .1), (0, 1, 0), T, S), ((-1, .3, -.9), (0, 1, 0), T, S), ((-.25, 1, .35), (0, 0, -1), T, S), ((1, .2, .2), (0, 1, 0), T, S), ((-.7, .5, .8), (0, 1, 0), T, S))]
+    R = g.clips.get('reload_empty') or g.clips['fire']; pics += [snap(R[i], 'game') for i in np.unique(np.linspace(1, len(R) - 2, 12).astype(int))]; F1 = g.clips['fire']; pics += [snap(F1[i], 'game') for i in (0, min(6, len(F1) - 1), len(F1) - 1)]
+    while len(pics) % 3: pics.append(np.zeros_like(pics[0]))
+    big = np.concatenate([np.concatenate(pics[i:i + 3], 1) for i in range(0, len(pics), 3)][::-1], 0)
+    for k, part_ in enumerate((big[-2 * H:], big[:-2 * H])): im = bpy.data.images.new('s', part_.shape[1], part_.shape[0]); im.pixels.foreach_set(part_.ravel()); im.filepath_raw = os.path.join(ROOT, 'obj', f'look_{g.name}{"_moves" if k else ""}.png'); im.file_format = 'PNG'; im.save()
+    print('LOOK', g.name, f'{time.time() - g.t0:.0f} s', flush=True); [bpy.data.objects.remove(o) for o in list(obs.values()) + [cam]]
 
 def clip(n, f): return [f(float(i)) for i in range(n)]
 def between(t, a, b): return a <= t < b
@@ -70,13 +92,12 @@ def glock(supp):
     c = g.part('case', True); c.add(zcyl(-.0095, .0095, .0049, seg=14), BRASS, BRASSY, .0006)
     if supp:
         u = g.part('can', True); u.add(zcyl(-.290, -.113, .0172), BLACK, STEEL, .0022, cuts=[zcyl(-.30, -.275, .0060)]); u.add(zcyl(-.128, -.110, .0178), ncol(BLACK, 1.2), STEEL, .0012, cuts=[box((.0178 * math.cos(a), .0178 * math.sin(a), -.119), (.0016, .0016, .02), (0, 0, math.degrees(a))) for a in np.arange(12) * math.pi / 6]); u.add(zcyl(-.262, -.257, .0174), ncol(BLACK, .7), STEEL, .0005); u.add(zcyl(-.289, -.27, .0058, seg=16), DARK, MATTE, 0)
-    g.close(); r = math.radians(RAKE); gx, gy = (0, math.cos(r), -math.sin(r)), (.07, -math.sin(r), -math.cos(r))
-    R = Frame(1, gy, gx, (.0150, -.0450, .0400), (.030, .087, .0118)); g.hand('R', R, [g.trigger(R), (1, 'grasp'), (0, 'grasp'), (-2, 'grasp')], [(.046, .058, .031), (.049, .086, .050), (.043, .110, .053)], (.13, -.22, .34), {'frame', 'mag'})
-    L = Frame(-1, (.36, -.40, -.86), (0, .9, -.4), (-.0290, -.0640, .0480), (.004, .070, .0135)); g.hand('Ls', L, [(5, 'grasp'), (1, 'grasp'), (-2, 'grasp'), (-5, 'grasp')], [(.050, .058, .018), (.052, .090, .030), (.046, .117, .034)], (-.30, -.26, .30), {'frame'}, ('R',), seed=2)
+    g.close(); R = Frame(1, *grip(18, 20), (.0040, -.0320, .0670), (.030, .060, .0100)); g.hand('R', R, [g.trigger(R), (1, 'wrap'), (0, 'wrap'), (-2, 'wrap')], ('press', (-.0125, -.0230, .0080), (-1, .15, 0), (0, .10, -1)), (.05, -.17, .40), {'frame', 'mag', 'slide'})
+    L = Frame(-1, (.30, -.38, -.87), (0, .88, -.4), (-.0300, -.0680, .0480), (.004, .070, .0135)); g.hand('Ls', L, [(3, 'wrap'), (1, 'wrap'), (-1, 'wrap'), (-3, 'wrap')], ('press', (-.0125, -.0260, -.0270), (-1, 0, 0), (0, .06, -1)), (-.42, -.26, .42), {'frame', 'slide'}, ('R',), seed=2)
     Lm = Frame(-1, (.65, .10, -.75), (0, .75, -.55), (-.0125, -.1230, .0700), (.010, .078, .0135)); g.hand('Lm', Lm, [(4, 'grasp', (30, 5, 3)), (1, 'grasp', (30, 5, 3)), (-2, 'grasp', (30, 5, 3)), (-5, 'grasp', (30, 5, 3))], [(.050, .056, .022), (.050, .084, .036), (.036, .104, .040)], (-.36, -.34, .16), {'mag'}, seed=3)
-    Lr = Frame(-1, (.92, -.10, -.36), (.36, .05, .92), (0, .0190, .0500), (.004, .088, .0140)); g.hand('Lr', Lr, [(5, 'grasp', (25, 10, 5)), (1, 'grasp', (25, 10, 5)), (-2, 'grasp', (25, 10, 5)), (-5, 'grasp', (25, 10, 5))], [(.052, .052, .026), (.056, .076, .044), (.052, .096, .056)], (-.34, -.42, .12), {'slide', 'frame'}, seed=4)
+    Lr = Frame(-1, (.92, -.10, -.36), (.36, .05, .92), (0, .0190, .0500), (.004, .088, .0140)); g.hand('Lr', Lr, [(5, 'grasp', (25, 10, 5)), (1, 'grasp', (25, 10, 5)), (-2, 'grasp', (25, 10, 5)), (-5, 'grasp', (25, 10, 5))], [(.052, .052, .026), (.056, .076, .044), (.052, .096, .056)], (-.40, -.34, .06), {'slide', 'frame'}, seed=4)
     # ---- movement
-    BASE = At(.112, -.112, -.43) @ Ro(2, 6, 0); g.muzzle = (0, 0, -.292 if supp else -.103)
+    BASE = At(.158, -.112, -.37) @ Ro(1.5, 3, 0); g.muzzle = (0, 0, -.292 if supp else -.103)
     def shot(t, G, back=0., hands=('R', 'Ls'), mag=I4, case=None, gun=None):
         G = BASE @ G; q = dict(gun=G, frame=G, barrel=G @ move((0, -.001 if back > .004 else 0, 0), (1.5 if back > .004 else 0, 0, 0)), slide=G @ At(0, 0, back)); q.update({'can': q['barrel']} if supp else {})
         if mag is not None: q['mag'] = G @ mag
@@ -121,12 +142,11 @@ def mossberg():
     p = g.part('pump'); p.add(turned((0, -.0285, -.460), (0, 0, 1), rings(-.460, -.275, 11, .0258, .0022), 40), POLYM, POLY, .0006); p.add(box((0, -.0200, -.367), (.0215, .0130, .090)), POLYM, POLY, .0060, seg=3)
     for q in (-1, 1): p.add(box((q * .0152, -.0225, -.205), (.0014, .0050, .075)), GRAY, STEEL, .0005)
     def shell(name): s = g.part(name, True); s.add(zcyl(-.0310, .0220, .0101), REDSHELL, PLASTIC, .0012); s.add(turned((0, 0, .0220), (0, 0, 1), [(-.0100, .0103), (.0080, .0103), (.0082, .0112), (.0098, .0112)]), BRASS, BRASSY, .0003)
-    shell('shell'); shell('case'); g.close(); r = math.radians(46); gx, gy = (0, math.cos(r), -math.sin(r)), (.06, -math.sin(r), -math.cos(r))
-    R = Frame(1, gy, gx, (.0175, -.0420, .0720), (.014, .086, .0118)); g.hand('R', R, [g.trigger(R), (1, 'grasp'), (0, 'grasp'), (6, (58, 66, 40))], [(.050, .054, .030), (.053, .078, .052), (.040, .098, .062)], (.12, -.24, .36), {'frame'})
+    shell('shell'); shell('case'); g.close(); R = Frame(1, *grip(30, 4), (.0185, -.0360, .0900), (.012, .075, .0118)); g.hand('R', R, [g.trigger(R), (1, 'wrap'), (0, 'wrap'), (0, 'wrap')], ('press', (-.0150, -.0010, .0520), (-.75, .65, .1), (-.35, -.25, -1)), (.12, -.16, .36), {'frame'})
     L = Frame(-1, (.80, .05, -.55), (-.5, .15, -.8), (0, -.0560, -.365), (.004, .070, .0128)); g.hand('Ls', L, [(5, 'grasp'), (1, 'grasp'), (-2, 'grasp'), (-5, 'grasp')], UNDER, (-.26, -.33, .50), {'pump', 'frame'}, seed=2)
-    H = Frame(-1, (.45, .30, -.80), (-.75, .1, -.5), (0, -.0400, -.070), (.012, .142, .0300)); g.hand('Lm', H, [(3, (30, 34, 20)), (0, (32, 38, 22)), (-2, (40, 48, 26)), (-6, (50, 56, 30))], [(.050, .056, .022), (.045, .092, .036), (.022, .122, .046)], (-.32, -.32, .26), {'shell'}, seed=3)
+    H = Frame(-1, (.45, .30, -.80), (-.75, .1, -.5), (0, -.0400, -.070), (.012, .142, .0300)); g.hand('Lm', H, [(3, (10, 16, 10)), (0, (8, 11, 8)), (-2, (15, 21, 13)), (-5, (22, 28, 17))], [(.050, .056, .022), (.045, .092, .036), (.022, .122, .046)], (-.32, -.32, .26), {'shell'}, seed=3)
     sh = At(0, -.0400, -.070) @ Ro(6, 0, 0); hold = I4
-    BASE = At(.128, -.128, -.36) @ Ro(1.5, 4.5, 0); HEEL = (0, -.08, .30)
+    BASE = At(.180, -.150, -.40) @ Ro(1.5, 3, 0); HEEL = (0, -.08, .30)
     def shot(G, pump=0., left=I4, load=None, case=None):
         G = BASE @ G; P = G @ At(0, 0, pump); q = dict(gun=G, frame=G, pump=P, R=G)
         if left is not None: q['Ls'] = P @ left
@@ -140,7 +160,7 @@ def mossberg():
         k, c = rack(t, 4.); w = key(t, [(4, (0,)), (6, (1,)), (8, (1,)), (11, (0,))])[0]; return shot(move((-.006 * w, .010 * w, .012 * w), (2.5 * w, 1.5 * w, 5 * w), HEEL), k, case=c)
     TILT = (-.030, .058, -.020, 16, 10, -46); away = lambda t, a, b, back=False: move(key(t, [(a, (0, 0, 0)), (b, (-.14, -.24, .10))] if not back else [(a, (-.14, -.24, .10)), (b, (0, 0, 0))]))
     def load(t):                                 # one shell, over six frames
-        o = key(t, [(0, (-.13, -.16, .08)), (2, (-.012, -.030, .010)), (3, (0, 0, 0)), (4, (0, .016, -.026)), (6, (-.13, -.16, .08))]); return move(o), t < 4
+        o = key(t, [(0, (-.13, -.16, .08)), (2, (-.012, -.036, .010)), (3, (0, -.012, 0)), (4, (0, -.004, -.026)), (6, (-.13, -.16, .08))]); return move(o), t < 4
     def reload(t, empty):                        # 4 frames in, 6 a shell, 5 out (11 with the pump worked at the end)
         if t < 4: g_ = key(t, [(0, (0,) * 6), (4, TILT)]); return shot(move(g_[:3], g_[3:], HEEL), left=away(t, .5, 4))
         if t < 10: b = .006 * math.exp(-(t - 8) ** 2); return shot(move((TILT[0], TILT[1] + b, TILT[2]), TILT[3:], HEEL), left=None, load=load(t - 4))

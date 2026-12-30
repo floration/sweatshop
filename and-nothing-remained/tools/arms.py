@@ -10,7 +10,7 @@ from clay_soldier import Lump, curve, noise, sample, polydist, ell, rgb
 from mathutils import Vector
 
 SKIN = ('#a26d47', .3, 0, 0); RED = ('#9a5638', .3, 0, 0); NAIL = ('#c79a7a', .3, 0, 0); LEA = ('#1d1e20', .8, 0, 0); LEA2 = ('#101112', .8, 0, 0); HAIR = '#24160d'
-STEP = .0017
+LOOK = 'look' in sys.argv; STEP = .0024 if LOOK else .0017
 KNUCKLE = np.array([(.0300, .096, .000), (.0085, .1005, -.002), (-.0135, .096, -.001), (-.0335, .086, .003)])       # index, middle, ring, little finger
 BONE = np.array([(.046, .028, .023), (.051, .032, .024), (.047, .030, .024), (.037, .023, .021)])
 THICK = np.array([(.0114, .0104, .0094), (.0116, .0106, .0095), (.0110, .0100, .0090), (.0098, .0088, .0080)])
@@ -49,15 +49,67 @@ def grasp(F, tree, i, lean=0, start=(0, 5, 3), limit=None, gap=.0002, twist=0): 
         c = n
     return c
 
+THUMB3 = np.array((.047, .034, .026)); REST = unit((.55, .68, .48)); TR = (.0145, .0122, .0112)
+def grip(rake, yaw, roll=0):                   # a right hand around something upright: rake: how far the fingers point down, yaw: how far they point to the right, so that the web between thumb and finger sits behind it and not beside it
+    r, y, o = [math.radians(a) for a in (rake, yaw, roll)]; Y = np.array((0, -math.sin(r), -math.cos(r))); X = np.array((0, math.cos(r), -math.sin(r))); Y = Y * math.cos(y) + np.array((1., 0, 0)) * math.sin(y); return Y, rot(X, Y, o)
+def press(name, F, tree, at, out, along, slack=.004, seed=5):      # a thumb whose pad lies on the gun at a place (out: away from the gun there) and points along something. Its bones keep their length, its joints bend only the way thumbs do
+    rng = np.random.default_rng(seed); at, n, along = np.array(at, float), unit(out), unit(along); along = unit(along - n * (along @ n)); s = np.cross(n, along); c0 = F.to(CMC); rest = F.A @ REST; best = (1e9, None, None)
+    def cost(q):
+        d3 = rot(along, n, q[2]); d3 = unit(d3 - n * math.tan(q[3])); p3 = at + along * q[0] + s * q[1] + n * (TR[2] * .93); p2 = p3 - d3 * THUMB3[2]; w = p2 - c0; D = np.linalg.norm(w); u = w / max(D, 1e-9); a, b = THUMB3[0], THUMB3[1]; far = max(0, D - (a + b) * .997) + max(0, abs(a - b) * 1.02 - D); D_ = min(max(D, abs(a - b) * 1.02), (a + b) * .997)
+        x = (D_ * D_ + a * a - b * b) / (2 * D_); h = math.sqrt(max(a * a - x * x, 0)); e = unit(np.cross(u, (.31, .77, .55))); f = np.cross(u, e); p1 = c0 + u * x + (e * math.cos(q[4]) + f * math.sin(q[4])) * h
+        d1, d2 = unit(p1 - c0), unit(p2 - p1); A = lambda v, w_: math.degrees(math.acos(max(-1, min(1, v @ w_)))); m, i, r = A(d1, d2), A(d2, d3), A(d1, rest); c = far * 4000
+        c += max(0, m - 38) * .5 + max(0, i - 38) * .5 + m * .02 + abs(i - 14) * .03 + max(0, r - 26) * .35 + r * .02
+        c += max(0, (d3 - d2) @ n) * 30 + max(0, (d2 - d1) @ n - .25) * 14          # joints don't bend backwards
+        for P, Q, r0, r1, ts in ((c0, p1, .0150, TR[0], (.6, .8, 1.)), (p1, p2, TR[0], TR[1], (.25, .5, .75, 1.)), (p2, p3, TR[1], TR[2], (.35, .7))):
+            for t in ts:
+                z = P + (Q - P) * t; rr = r0 + (r1 - r0) * t; h_ = tree.find_nearest(Vector(z), .05)
+                if h_[0] is None: continue
+                g = h_[3] if (z - np.array(h_[0])) @ np.array(h_[1]) > 0 else -h_[3]; c += max(0, rr * .94 - g) * 900
+        return c + (abs(q[0]) + abs(q[1])) * 60 + abs(q[2]) * 1.2 + abs(q[3]) * 2, (p1, p2, p3), (m, i, r, far)
+    S = np.array((slack, slack, .35, .22, math.pi))
+    for k in range(6):
+        q = None; c = 1e9
+        for j in range(500):
+            sp = S * (1 if j < 220 else .30 if j < 360 else .06); z = (rng.uniform(-1, 1, 5) * S) if j < 220 else np.clip(q + rng.normal(0, 1, 5) * sp * .6, [-3 * v for v in S], [3 * v for v in S]); v = cost(z)
+            if v[0] < c: c, q, got = v[0], z, v
+        if c < best[0]: best = (c, got[1], got[2])
+    print('THUMB', name, 'cost %.2f, bends %.0f and %.0f, %.0f from rest, %.4f too far' % (best[0], *best[2]), flush=True); return [tuple((p - F.O) @ F.A) for p in best[1]]
+
+def wrap(F, tree, i, lean=0, limit=None):      # like grasp, but looks for the bends that lay the whole finger on what is held, also when it starts out touching it
+    L = LIMIT if limit is None else np.array(limit, float); best = (1e9, None)
+    def cost(c):
+        P = F.to(chain(i, lean, c)); t_ = 0
+        for k in range(3):
+            for t in (.25, .5, .75, 1.):
+                if k == 0 and t < .5: continue
+                z = P[k] + (P[k + 1] - P[k]) * t; r = THICK[i][k] * .95; h = tree.find_nearest(Vector(z), .12)
+                g = .12 if h[0] is None else (h[3] if (z - np.array(h[0])) @ np.array(h[1]) > 0 else -h[3]) - r; t_ += g * (.6, 1., 1.3)[k] if g > 0 else -g * 14
+        return t_ + abs(c[2] - c[1] * .6) * .0001 + max(0, 25 - c[1]) * .0006
+    G = [(a, b, c) for a in range(0, int(L[0]) + 1, 7) for b in range(4, int(L[1]) + 1, 8) for c in range(4, int(L[2]) + 1, 14)]
+    for c in G:
+        v = cost(c)
+        if v < best[0]: best = (v, np.array(c, float))
+    for s in (3., 1.):
+        for _ in range(12):
+            was = best[0]
+            for d in np.vstack([np.eye(3), -np.eye(3), (1, -1, 0), (-1, 1, 0), (0, 1, -1), (0, -1, 1)]) * s:
+                c = np.clip(best[1] + d, 0, L); v = cost(c)
+                if v < best[0]: best = (v, c)
+            if best[0] == was: break
+    print('FINGER', i, 'bends', np.round(best[1]), 'off %.3f' % best[0], flush=True); return best[1]
+
 def build(name, F, fingers, thumb, elbow, tree=None, length=.33, fat=1., seed=1, hair=1700):
     """fingers: four of (lean, (bends)) or (lean, 'grasp'[, limits]). thumb: its knuckle, joint and tip in the hand's space. elbow: a direction in the gun's space.
     Gives back vertices, normals, colors (0..1, as the screen shows them), triangles and a material for each triangle (0 skin, 1 leather, 2 hair)."""
     rng = np.random.default_rng(seed); C = []
     for i, f in enumerate(fingers):
         if f[1] == 'grasp': c = grasp(F, tree, i, f[0], *( [f[2]] if len(f) > 2 else [] ), **({'limit': f[3]} if len(f) > 3 else {}))
+        elif f[1] == 'wrap': c = wrap(F, tree, i, f[0], *f[2:])
         else: c = np.array(f[1], float)
         C.append(chain(i, f[0], c))
-    kept = os.path.join(ROOT, 'obj', 'arms'); os.makedirs(kept, exist_ok=True); sign = hashlib.md5(repr((F.side, np.round(np.concatenate(C), 5).tolist(), np.round(np.array(thumb, float), 5).tolist(), np.round(F.back(elbow), 5).tolist(), length, fat, seed, hair, open(__file__, encoding='utf8').read())).encode()).hexdigest(); kept = os.path.join(kept, sign + '.npz')
+    if thumb[0] == 'press': thumb = press(name, F, tree, *thumb[1:])
+    h_, y_ = unit(np.array((0, 1., 0))), unit(-F.back(elbow)); print('WRIST', name, 'bent %.0f degrees' % math.degrees(math.acos(max(-1, min(1, h_ @ y_)))), flush=True)
+    kept = os.path.join(ROOT, 'obj', 'arms'); os.makedirs(kept, exist_ok=True); sign = hashlib.md5(repr((F.side, np.round(np.concatenate(C), 5).tolist(), np.round(np.array(thumb, float), 5).tolist(), np.round(F.back(elbow), 5).tolist(), length, fat, seed, hair, STEP, open(__file__, encoding='utf8').read())).encode()).hexdigest(); kept = os.path.join(kept, sign + '.npz')
     if os.path.exists(kept): z = np.load(kept); print('ARM', name, 'as before', flush=True); return dict(v=F.to(z['v']), n=z['n'] @ F.A.T, c=z['c'], t=z['t'], m=z['m'])
     T = np.vstack([CMC, np.array(thumb, float)]); e = unit(F.back(elbow)); wrist = np.array((0, -.004, 0)); far = wrist + e * length
     U = unit(np.array((1., 0, 0)) - e * e[0]); V = np.cross(e, U) * -1       # U: the thumb's side of the arm, V: the palm's

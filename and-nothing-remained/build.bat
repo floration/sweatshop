@@ -7,6 +7,7 @@ rem                    with "masked" in front it's the masked man instead (tools
 rem                    with "orange" or "white" the soldier in one of the two hazmat suits (tools\hazmat.py)
 rem   obj\guns.req     the guns in first person: modeled by tools\weapons.py (Blender), baked flat by ..\gg3d22d. What it says: "all", or names of guns and then "pack";
 rem                    "test" and names only bakes them to look at (obj\bk\gg\obj\test_bake\output)
+rem                    "look" and names only draws the hands quickly from all sides into obj\look_<gun>.png, no bake
 rem   obj\rifles.req   the enemies' sniper rifle (src\rifles.inc), with Blender
 rem   obj\icons.req    the inventory's pictures (assets\icons.bin, src\icons.inc), with Blender and ..\chest-nut's tools
 setlocal
@@ -55,16 +56,27 @@ if "%WHAT%"=="all" set "WHAT=knife glock glocks mossberg colt sniper thermal mp 
 if "%WHAT%"=="pack" goto gunpack
 if not defined BL (echo BUILD FAILED: obj\guns.req asks for Blender, which isn't installed & exit /b 1)
 echo Guns: %WHAT%
+if not "%WHAT:look=%"=="%WHAT%" (
+  start "" /wait /b /low "%BL%" -b --python-exit-code 1 -P tools\weapons.py -- %WHAT% > obj\weapons.log 2>&1 || (findstr /c:"Error" /c:"line " obj\weapons.log & echo BUILD FAILED: tools\weapons.py, see obj\weapons.log & exit /b 1)
+  findstr /b /c:"LOOK" /c:"THUMB" /c:"WRIST" /c:"TRIGGER" obj\weapons.log
+  exit /b 0
+)
 "%BL%" -b --python-exit-code 1 -P tools\weapons.py -- %WHAT% > obj\weapons.log 2>&1 || (findstr /c:"Error" /c:"line " obj\weapons.log & echo BUILD FAILED: tools\weapons.py, see obj\weapons.log & exit /b 1)
 findstr /b /c:"GUN" obj\weapons.log
 if not exist obj\bk\gg\test_results mkdir obj\bk\gg\test_results
 if not exist obj\bk\gg\obj mkdir obj\bk\gg\obj
-rc /nologo /i ..\gg3d22d /fo obj\ggbake.res tools\ggbake.rc || (echo BUILD FAILED: ggbake & exit /b 1)
+rem gg3d22d's own list of resources, with the gun baker (tools\bake.js) where its self test sits
+findstr /v /c:"web/selftest.js" ..\gg3d22d\src\app.rc > obj\ggbake.rc
+echo 118 RCDATA "tools/bake.js">> obj\ggbake.rc
+set "WHAT=%WHAT:pack=%"
+rc /nologo /i ..\gg3d22d /fo obj\ggbake.res obj\ggbake.rc || (echo BUILD FAILED: ggbake & exit /b 1)
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /I..\gg3d22d\src /Foobj\ /Feobj\ggbake.exe ..\gg3d22d\src\main.cpp obj\ggbake.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib advapi32.lib shlwapi.lib ws2_32.lib bcrypt.lib dwmapi.lib uuid.lib || (echo BUILD FAILED: ggbake & exit /b 1)
 for %%g in (%WHAT%) do (
   if defined GUNTEST start "" /d obj\bk\gg /wait /b /low "%~dp0obj\ggbake.exe" --selftest=big%%g || (type obj\bk\gg\test_results\selftest_big%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
+  if exist obj\bk\gg\obj\test_bake\output\%%g\frames.txt del /q obj\bk\gg\obj\test_bake\output\%%g\frames.txt
   start "" /d obj\bk\gg /wait /b /low "%~dp0obj\ggbake.exe" --selftest=%%g || (type obj\bk\gg\test_results\selftest_%%g.txt & echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
   type obj\bk\gg\test_results\selftest_%%g.txt
+  if not exist obj\bk\gg\obj\test_bake\output\%%g\frames.txt (echo BUILD FAILED: gg3d22d did not bake %%g & exit /b 1)
 )
 if defined GUNTEST (echo Guns are done, only to look at & exit /b 0)
 :gunpack
