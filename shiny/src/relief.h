@@ -3,7 +3,7 @@
 // Every texel says how deep the metal is cut there, and how much of it is one of two fillings: an inlay, or color in the cuts.
 #pragma once
 
-enum { K_CARBON = 11, K_DAMASC, K_BANDED, K_SPECKLE, K_OPAL, K_PEARL, K_ENAMEL, K_LUME, K_SUNRAY, K_CLOTH, K_RESIN, K_SHELL, K_PLASMA, K_FLORA, K_OCEAN, K_GALAXY };   // more kinds of surface for world.frag, after those in mesh.h
+enum { K_CARBON = 11, K_DAMASC, K_BANDED, K_SPECKLE, K_OPAL, K_PEARL, K_ENAMEL, K_LUME, K_SUNRAY, K_CLOTH, K_RESIN, K_SHELL, K_PLASMA, K_FLORA, K_OCEAN, K_GALAXY, K_ACRYL, K_GLITTER, K_HOLO, K_LENS, K_CONCRETE, K_TORT };   // more kinds of surface for world.frag, after those in mesh.h
 struct Filling { const char* name; vec3 c; float rough, metal; int kind; };
 static const Filling FILLS[] = { { "Bare metal", { 1, 1, 1 }, .1f, 1, K_METAL }, { "Blackened", { .012f, .011f, .012f }, .55f, .2f, K_PLAIN }, { "Yellow gold", { 1.0f, .73f, .30f }, .08f, 1, K_METAL }, { "Rose gold", { .97f, .60f, .45f }, .08f, 1, K_METAL }, { "Silver", { .93f, .92f, .89f }, .08f, 1, K_METAL }, { "Black gold", { .085f, .082f, .092f }, .10f, 1, K_METAL },
     { "Blue titanium", { .13f, .30f, .82f }, .10f, 1, K_METAL }, { "Meteorite", { .56f, .55f, .53f }, .22f, 1, K_METEOR }, { "Damascus steel", { .50f, .50f, .52f }, .22f, 1, K_DAMASC }, { "Carbon fiber", { .035f, .036f, .040f }, .16f, .35f, K_CARBON }, { "Oak", { .42f, .22f, .09f }, .34f, 0, K_WOOD }, { "Ebony", { .075f, .045f, .030f }, .28f, 0, K_WOOD },

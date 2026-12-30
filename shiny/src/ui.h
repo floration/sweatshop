@@ -22,8 +22,16 @@ struct Col { float r, g, b, a; };
 static inline Col C(float r, float g, float b, float a = 1) { Col c = { r, g, b, a }; return c; }
 static inline Col fade(Col c, float a) { c.a *= a; return c; }
 static inline Col lerpc(Col a, Col b, float t) { return C(lerpf(a.r, b.r, t), lerpf(a.g, b.g, t), lerpf(a.b, b.b, t), lerpf(a.a, b.a, t)); }
-static const Col CREAM = { .96f, .92f, .82f, 1 }, BRASS = { .88f, .69f, .36f, 1 }, FELT = { .055f, .085f, .08f, .93f }, FELT2 = { .10f, .15f, .14f, .95f }, INK = { .13f, .10f, .09f, 1 }, PAPER = { .93f, .89f, .79f, .98f },
-                 GOOD = { .47f, .84f, .60f, 1 }, BAD = { .95f, .42f, .34f, 1 }, WARN = { .97f, .76f, .34f, 1 }, DIM = { .62f, .62f, .57f, 1 }, RUST = { .62f, .23f, .15f, 1 };
+// What the panels look like. Each mode of the jewelry bench (Classic, Ethnic, Future) has a look of its own, and wearLook() puts it on. To give a mode
+// its own style change its row here: everything on the screen that says CREAM, BRASS, FELT, FELT2 or DIM follows, and so do the corners of the panels.
+struct UiLook { Col text, accent, body, body2, dim; float corner, inner; };   // corner: how round a panel is. inner: the same for the thin line inside it, below 0 for no line
+static const UiLook LOOKS[3] = { { { .96f, .92f, .82f, 1 }, { .88f, .69f, .36f, 1 }, { .055f, .085f, .08f, .93f }, { .10f, .15f, .14f, .95f }, { .62f, .62f, .57f, 1 }, 10, 7 },   // Classic, and everything outside of the bench
+                               { { .96f, .92f, .82f, 1 }, { .88f, .69f, .36f, 1 }, { .055f, .085f, .08f, .93f }, { .10f, .15f, .14f, .95f }, { .62f, .62f, .57f, 1 }, 10, 7 },   // Ethnic
+                               { { .96f, .92f, .82f, 1 }, { .88f, .69f, .36f, 1 }, { .055f, .085f, .08f, .93f }, { .10f, .15f, .14f, .95f }, { .62f, .62f, .57f, 1 }, 10, 7 } };  // Future
+static UiLook g_look = { { .96f, .92f, .82f, 1 }, { .88f, .69f, .36f, 1 }, { .055f, .085f, .08f, .93f }, { .10f, .15f, .14f, .95f }, { .62f, .62f, .57f, 1 }, 10, 7 }; static Col &CREAM = g_look.text, &BRASS = g_look.accent, &FELT = g_look.body, &FELT2 = g_look.body2, &DIM = g_look.dim;
+static inline void wearLook(int mode) { g_look = LOOKS[mode < 0 || mode > 2 ? 0 : mode]; }
+static const Col INK = { .13f, .10f, .09f, 1 }, PAPER = { .93f, .89f, .79f, .98f },
+                 GOOD = { .47f, .84f, .60f, 1 }, BAD = { .95f, .42f, .34f, 1 }, WARN = { .97f, .76f, .34f, 1 }, RUST = { .62f, .23f, .15f, 1 };
 static inline Col scoreCol(float s) { return s >= 80 ? GOOD : s >= 55 ? WARN : BAD; }
 
 struct Ui {
@@ -42,7 +50,7 @@ struct Ui {
     void ring(float cx, float cy, float r, float t, Col c) { frame(cx - r, cy - r, r * 2, r * 2, r, t, c); }
     void tri(vec2 p, vec2 q, vec2 r, Col c) { float a[4] = { 0 }; put(p.x * s, p.y * s, a, 0, 0, 0, c); put(q.x * s, q.y * s, a, 0, 0, 0, c); put(r.x * s, r.y * s, a, 0, 0, 0, c); }
     void arc(float cx, float cy, float r, float a0, float a1, float w, Col c) { int n = tmax(1, (int)(fabsf(a1 - a0) / .12f)); for (int i = 0; i < n; i++) { float p = lerpf(a0, a1, i / (float)n), q = lerpf(a0, a1, (i + 1) / (float)n); line(cx + cosf(p) * r, cy + sinf(p) * r, cx + cosf(q) * r, cy + sinf(q) * r, w, c); } }
-    void panel(float x, float y, float w, float h, Col body = FELT) { box(x + 3, y + 5, w, h, 10, C(0, 0, 0, .35f)); box(x, y, w, h, 10, body); frame(x + 4, y + 4, w - 8, h - 8, 7, 1, fade(BRASS, .5f)); }
+    void panel(float x, float y, float w, float h, Col body = FELT) { const float r = g_look.corner; box(x + 3, y + 5, w, h, r, C(0, 0, 0, .35f)); box(x, y, w, h, r, body); if (g_look.inner >= 0) frame(x + 4, y + 4, w - 8, h - 8, g_look.inner, 1, fade(BRASS, .5f)); }
     void paper(float x, float y, float w, float h) { box(x + 4, y + 7, w, h, 4, C(0, 0, 0, .4f)); box2(x, y, w, h, 4, PAPER, C(.88f, .83f, .72f, .98f)); }
 
     static float width(const char* t, float sz) { float w = 0; for (; *t; t++) { const Glyph* G; float k = glyphOf(*t, G); w += (G->w * k + 2.5f) * sz * .1f; } return tmax(0.f, w - .25f * sz); }

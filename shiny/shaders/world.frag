@@ -15,7 +15,7 @@ vec3 sheetAt(int l, vec2 cm) {   // depth and the two fillings, smoothly between
 }
 vec3 sheetIn(float l, vec2 cm) { int a = int(l); return mix(sheetAt(a, cm), sheetAt(min(a + 1, sLv - 1), cm), l - float(a)); }
 vec3 unpack(uint c) { vec3 v = vec3(float(c & 255u), float((c >> 8) & 255u), float((c >> 16) & 255u)) / 255.; return v * v; }
-// kinds: 0 plain, 1 wood, 2 worked metal, 3 leather, 4 spinning lap, 5 skin, 6 charcoal, 7 glowing, 8 velvet, 9 rainbow titanium, 10 meteorite, and those of relief.h: 11 carbon fiber, 12 damascus, 13 banded stone, 14 speckled stone, 15 opal, 16 mother of pearl, 17 enamel, 18 glows in the dark, 19 brushed from the middle out, 20 cloth, 21 epoxy resin with glitter, 22 beetle shell, 23 plasma, 24 to 26 resin with pressed flowers, a beach or a galaxy in it
+// kinds: 0 plain, 1 wood, 2 worked metal, 3 leather, 4 spinning lap, 5 skin, 6 charcoal, 7 glowing, 8 velvet, 9 rainbow titanium, 10 meteorite, and those of relief.h: 11 carbon fiber, 12 damascus, 13 banded stone, 14 speckled stone, 15 opal, 16 mother of pearl, 17 enamel, 18 glows in the dark, 19 brushed from the middle out, 20 cloth, 21 epoxy resin with glitter, 22 beetle shell, 23 plasma, 24 to 26 resin with pressed flowers, a beach or a galaxy in it, 27 clear acrylic or glass, 28 glitter, 29 hologram foil, 30 the lens of sunglasses, 31 concrete, 32 tortoiseshell acetate
 vec2 flower(vec2 p, vec3 h) {   // how much of a pressed flower or leaf is here, and how far from its middle. h: three numbers of its own
     p = mat2(cos(h.x * 6.28), sin(h.x * 6.28), -sin(h.x * 6.28), cos(h.x * 6.28)) * p; float r = length(p), a = atan(p.y, p.x); if (h.z > .74) { float w = .075 * sin(clamp((p.x + .24) / .48, 0., 1.) * 3.1416); return vec2(1. - smoothstep(-.008, .010, abs(p.y) - w), 1. + abs(p.y) / .075); }
     float n = h.z > .45 ? 5. : h.z > .2 ? 8. : 13., R = (.17 + .09 * h.y) * (.42 + .58 * pow(abs(cos(a * n * .5)), .55)); return vec2(1. - smoothstep(-.010, .010, r - R), r / (.17 + .09 * h.y));
@@ -32,6 +32,7 @@ vec3 envLab(vec3 d, float r, int m) {   // the room as metal sees it in the cut 
     vec3 c = mix(vec3(.040, .021, .012), vec3(.30, .175, .10), smoothstep(-.4, .9, d.y)), q = d * 6., i = floor(q); float h = hash1(i + 11.), t = length(fract(q) - .5 - (hash3(i + 5.) - .5) * .5); if (r > .6) return c * 1.3; return c + step(.52, h) * smoothstep(.20 + r * .5, .06 * (1. - min(r * 2., 1.)), t) * smoothstep(-.15, .15, d.y) * vec3(17., 9.5, 3.8) * (.6 + .8 * fract(h * 91.)) * k * .7;
 }
 void main() {
+    gl_SampleMask[0] = 15;
     const int lm = int(u.misc.w + .5); const vec3 ambM = lm == 1 ? vec3(1.5, 1.6, 1.8) : lm == 2 ? vec3(.80, .46, .24) : lm == 4 ? vec3(.16, .05, .42) : vec3(1), keyM = lm == 1 ? vec3(1.5, 1.5, 1.5) : lm == 2 ? vec3(.42, .24, .11) : lm == 4 ? vec3(.06, .02, .20) : vec3(1);
     vec3 V = normalize(u.cam.xyz - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N;
     vec3 alb = vC.rgb; float rough = vM.x, metal = vM.y, em = vM.z, cave = 1.; int vK = vK; vec2 vUV = vUV;
@@ -73,7 +74,8 @@ void main() {
     if (vK == 16) { float t = vnoise(vec3(vUV * 5., 2.)) * 1.6 + vnoise(vec3(vUV * 15., 5.)) * .4 + dot(N, V) * .9; alb *= .72 + .42 * cos(6.2831853 * (t + vec3(0., .28, .55))) * .55 + .12; }
     if (vK == 19) { vec2 d = vUV / max(length(vUV), 1e-4); float a = atan(d.y, d.x), s = vnoise(vec3(a * 90., 1., 0.)) - .5 + (vnoise(vec3(a * 260., 4., 0.)) - .5) * .6; vec3 side = normalize(-d.y * T + d.x * B); N = normalize(N + side * s * .22); rough = max(rough, .16); }   // a sunburst dial: every scratch runs from the middle out, so the light gathers in fans
     if (vK == 20) { vec2 q = vUV * 34.; float w = sin(q.x * 6.2831853) * sin(q.y * 6.2831853); alb *= .8 + .35 * w; rough = .85; N = normalize(N + (normalize(T) * cos(q.x * 6.28) + normalize(B) * cos(q.y * 6.28)) * .18); }
-    vec3 inside = vec3(0);
+    vec3 inside = vec3(0); float cov = 1.;   // cov: how much of what is behind it is hidden. Below 1 only some of the samples of a pixel are drawn, so nothing has to be sorted
+    if (vK == 32) { float a = vnoise(vec3(vUV * 3.4, 2.)) * .65 + vnoise(vec3(vUV * 8.5, 7.)) * .35; alb = mix(alb, vec3(.022, .008, .004), smoothstep(.40, .60, a)); inside = alb * .35; }   // tortoiseshell acetate: dark clouds in amber
     if (vK == 21 && vM.y > .3) { metal = 0.; float f = max(dot(N, V), 0.); inside = alb * (.30 + .75 * pow(1. - f, 1.5) + .35 * smoothstep(.2, -.8, dot(N, normalize(u.sun.xyz)))) * ambM; alb *= .75; }   // gummy: no glitter, the light soaks through and comes out at the thin edges and on the far side
     else if (vK == 21) {   // clear epoxy: clouds of pigment and flakes of glitter hang at different depths, so they slide past each other when the piece turns
         float det = ux.x * uy.y - ux.y * uy.x; if (abs(det) > 1e-14) { T = normalize((px * uy.y - py * ux.y) / det); B = normalize((py * ux.x - px * uy.x) / det); }
@@ -90,13 +92,35 @@ void main() {
     }
     if (vK == 22) { float f = max(dot(N, V), 0.), t = f * 1.25 + vnoise(vec3(vUV * 1.1, 3.)) * .7; vec3 c = .5 + .5 * cos(6.2831853 * (t + vec3(0., .33, .67))); alb = mix(alb, alb * .25 + c * c * .95, .30 + .60 * smoothstep(.0, .85, 1. - f * .75)); }   // a skin like a beetle's: its color depends on where one looks from
     if (vK == 23) { float f = max(dot(N, V), 0.); vec3 c = alb * (.85 + 1.5 * f * f) + vec3(.55) * pow(f, 5.); o = vec4(c * (lm == 4 ? 1.5 : 1.15), 1); return; }   // plasma behind thin glass
+    if (vK == 27) {   // clear plastic or glass: what comes through is the room behind it, bent and tinted, brighter where the edge gathers the light. metal: how strongly it is tinted
+        float f = max(dot(N, V), 0.), e = 1. - f; cov = mix(mix(.22, .66, smoothstep(.15, .6, metal)), .95, pow(e, 1.7)); vec3 Ls = normalize(u.sun.xyz), a = refract(-V, N, 1. / 1.5), b = refract(-V, normalize(N + (V - N * f) * .6), 1. / 1.42); vec3 path = pow(max(alb, vec3(.002)), vec3(mix(.35, 1.5, metal) * (.55 + 1.3 * f))); vec3 back = mix(vec3(.10, .11, .12), vec3(.42, .43, .46), smoothstep(-.7, .6, a.y + .5 * N.y)) * ambM;
+        vec3 thru = envLab(a, .30, lm) * .30 + envLab(b, .10, lm) * .28 + back; float edge = smoothstep(.35, 1., e); inside = path * thru * (.62 + .9 * edge) + path * 3.2 * pow(max(dot(-N, Ls), 0.) * .6 + max(dot(b, Ls), 0.) * .5, 5.) * ambM; alb *= .10; metal = 0.; rough = min(rough, .06);
+    }
+    if (vK == 28) {   // glitter: a crowd of tiny flakes, each a mirror that looks its own way
+        vec3 sum = vec3(0); vec3 Ls = normalize(u.sun.xyz), pig = alb; float far2 = clamp((max(length(ux), length(uy)) * 30. - .35) * 2., 0., 1.); for (int l = 0; l < 3; l++) { float z = 22. + float(l) * 15.; vec2 g = vUV * z + float(l) * 3.7, i = floor(g); vec3 h = hash3(vec3(i, float(l) + 3.)); vec3 fn = normalize(N + (hash3(vec3(i, float(l) + 23.)) - .5) * 1.9), fr = reflect(-V, fn); vec3 tone = mix(pig * 1.3 + .08, vec3(1), step(.80, h.x) * .7); tone *= .75 + .5 * cos(6.283 * (h.y + vec3(0., .33, .67))); sum += tone * (envLab(fr, .22, lm) * .30 + 7. * pow(max(dot(fr, Ls), 0.), 34.) * keyM); }
+        inside = mix(sum * .55, pig * 1.1 * ambM, far2 * .6); alb = pig * .55; metal = 0.; rough = .35;
+    }
+    if (vK == 29) {   // hologram foil: a grating in little tiles. The color runs across it as the piece turns
+        vec3 Ls = normalize(u.sun.xyz), hv = normalize(Ls + V); vec2 c = floor(vUV * 5.5), q = fract(vUV * 5.5) - .5; float tile = hash1(vec3(c, 2.)) * .22 + .10 * (abs(q.x) + abs(q.y)); float t = dot(vP, vec3(.33, .52, .21)) + dot(V, T) * 1.3 + dot(N, V) * 1.9 + dot(hv, N) * 1.2 + tile; vec3 c3 = .5 + .5 * cos(6.2831853 * (t + vec3(0., .33, .67))); alb = mix(alb, c3 * c3 * .95 + .10, .74); inside = c3 * c3 * .16 * ambM; metal = .82; rough = max(rough, .13);
+    }
+    if (vK == 30) {   // the lens of sunglasses, darker toward the top. metal: how much of a mirror it is
+        float g = smoothstep(-1.4, 1.4, vUV.y), f = max(dot(N, V), 0.); vec3 deep = alb * mix(.70, .16, g); inside = deep * (envLab(refract(-V, N, .8), .4, lm) * .25 + .35 * ambM); vec3 c = mix(alb, .5 + .5 * cos(6.2831853 * (vUV.y * .16 + .9 * (1. - f) + vec3(.0, .2, .45))), .35); alb = mix(deep * .4, c, metal); rough = .035; cov = mix(.70 + .22 * g, 1., smoothstep(.2, .7, metal));
+    }
+    if (vK == 31) {   // cast concrete: sand, pores and the marks of the mold
+        float n = vnoise(vec3(vUV * 3.1, 2.)), s = vnoise(vec3(vUV * 58., 5.)), p = smoothstep(.76, .86, vnoise(vec3(vUV * 13., 9.))); alb *= (.72 + .40 * n) * (.80 + .36 * s) * (1. - .62 * p); N = normalize(N + (vec3(s, vnoise(vec3(vUV * 58., 15.)), n) - .5) * .30); rough = .92;
+    }
     vec3 L = normalize(u.sun.xyz), R = reflect(-V, N), H = normalize(L + V); float nv = max(dot(N, V), .001), nl = max(dot(N, L), 0.), nh = max(dot(N, H), 0.);
     float S = shadowAt(vP, N); vec3 F0 = mix(vec3(.04), alb, metal), F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.);
     vec3 amb = mix(vec3(.16, .115, .085), vec3(.33, .34, .38), N.y * .5 + .5);
     float occ = mix(.45, 1., S);
     vec3 dif = alb * (1. - metal) * (amb * ambM * occ + vec3(1.75, 1.62, 1.42) * keyM * nl * S);
     float a2 = max(rough * rough, .002); a2 *= a2; float D = a2 / (3.14159 * pow(nh * nh * (a2 - 1.) + 1., 2.)); vec3 room = envLab(R, rough, lm); if (u.tab.w > .5 && metal > .5) room = lm == 1 ? min(room, vec3(5)) * .72 : room + ambM * vec3(.48, .465, .45) * smoothstep(-.55, .95, R.y + .35 * dot(R, V)) * (1. - .5 * smoothstep(.55, .8, abs(R.x)));   // jewelry gets a soft white screen held over it, as photographers do: in a dark room platinum looks like iron
+    if (metal > .9 && rough < .03) {   // liquid chrome: a studio with a hard horizon, dark just below it and white just above, which is what makes a mirror look like one
+        float h = R.y + .11 * sin(R.x * 3.1 + 1.) + .05 * sin(R.x * 7. + R.z * 3.); vec3 up = mix(mix(vec3(1.22, 1.26, 1.32), vec3(.13, .16, .22), smoothstep(.03, .55, h)), vec3(.85, .88, .94), smoothstep(.60, .97, h)), dn = mix(vec3(.025, .028, .036), vec3(.46, .46, .48), smoothstep(.05, .85, -h));
+        vec3 ch = mix(dn, up, smoothstep(-.012, .028, h)) + vec3(1.1) * smoothstep(.07, .05, abs(R.x - .58 + .12 * R.y)) * smoothstep(-.35, .1, h) + vec3(.7) * smoothstep(.05, .035, abs(R.x + .66 + .15 * R.y)) * smoothstep(-.2, .2, h); room = ch * mix(vec3(1), ambM, .8) + max(envLab(R, rough, lm) - 1., 0.) * .5;
+    }
     vec3 spec = F * (room * mix(.6, 1., S) + min(D, 40.) * .22 * nl * S * vec3(1.7, 1.5, 1.25) * keyM);
+    if (cov < .99) { spec *= min(1. / cov, 2.6); float d = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); gl_SampleMask[0] = (1 << int(clamp(cov * 4. + d, 1., 4.))) - 1; } else gl_SampleMask[0] = 15;
     vec3 c = (dif + spec) * cave + inside * occ; if (vK == 18) c += alb * (lm == 4 ? 1.5 : lm == 2 ? .22 : 0.);   // lume
     if (vK == 5) c += alb * vec3(.35, .10, .05) * pow(1. - nv, 2.);
     if (vK == 8) c += alb * pow(1. - nv, 2.5) * 1.6 * ambM;

@@ -180,9 +180,10 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 sides together, "Every other out" thins the row, "Undo all changes" brings everything back
   Big, Small, 2nd and 3rd at the top right say which stones the materials shelf changes. The panel weighs the metal and the
   stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
-  Three switches beside the panel, Ethnic, Playful and Alien, swap in other pieces of the same kinds. One can be on at a time.
+  Three modes beside the panel: Classic, Ethnic and Future. Each remembers what was on the bench when you leave it.
+  Classic       your own designs, with everything described above
   Ethnic        traditional pieces from around the world, 115 in
-                all, with where it comes from and a line about it. Grills and watches have none and go gray.
+                all, with where it comes from and a line about it.
                   India and around       kundan, polki, jhumka, chandbali, maang tikka, matha patti, passa, nath, bajuband,
                                          payal, kamarbandh, haathphool, bichiya, mangalsutra, Balochi earrings, kuchi
                                          chokers and coin necklaces
@@ -200,15 +201,35 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                                          jade, tupu, Inca sun, trapelakucha, chaway, trarilonko, squash blossom
                   Europe                 torcs, penannular brooches, spiral earrings, fibula, Viking rings and brooches, Thor's
                                          hammer, Balkan coins, nazar, Viana filigree, claddagh, zgarda, risku
-  Playful       21 pieces. Friendship bracelets (chevron, diamonds, braid, macrame, an anklet), pony beads with letters that spell
-                YOUR MESSAGE, a loom band, a stack of rubber bands and three sets of silly bands (zoo, sky, ocean), and epoxy: pressed
-                flowers, a beach, a geode slice, wood and resin, a galaxy, glitter drops, bangle, hair clip, big beads, gummy bears
-  Alien         18 pieces from the future or somewhere else: gyroscope and tentacle rings, plasma core, xeno egg, pocket wormhole,
-                crystal growth, abduction and triple helix earrings, nano-lattice, power cells, circuit and symbiote cuffs,
-                a hatchling brooch, visor, antennae, exo-spine, hive collar and a neural port
+  Future        141 pieces in 16 styles. STYLE shows one of them alone. Besides the usual kinds there are Eyewear, Hair, Gloves,
+                Belts and Key charms, and ear cuffs among the earrings
+                  Liquid chrome          melting and mercury rings, drip collar, blob earrings, mirror bangle, molten cuff, hair claw
+                  Cyber Y2K              acrylic rings, tube and hologram chokers, capsule, plastic hoops, pacifier, bangles,
+                                         star and snap clips, disc belt, holographic gloves
+                  Cybersigilism          thorn collar, sigil pendant, needle earrings, thorn ring, cyber tribal cuff, circlet
+                  Industrial techno      padlock, carabiners, shackle chain, bolts, hex nut, safety pins, hose clamp, chain belt,
+                                         fishnet gloves
+                  Glitchcore, webcore    pixel hearts, floppy disk, desktop icons, emoji, smileys, keycaps, Esc ring, pop-ups,
+                                         acrylic shapes, compact disc, pocket console and pocket pet
+                  Dark cyber             spiked collar and ear cuff, barbed wire, four chains, a movement, armor ring
+                  McBling                rhinestone choker, butterflies, glitter heart, bubblegum beads, name hoops, belt,
+                                         rhinestone gloves, bow, butterfly clips
+                  Sunglasses             aviators, black squares, shield, cyber visor, 1960s round wires and cat eyes, 1970s
+                                         squares, 1980s shutters, pixels, hearts
+                  Techwear               goggles, magnet buckle choker, buckle strap, key holder
+                  Seapunk                dolphins, shell choker, wave ring, fish scale gloves
+                  Fairy grunge           fairy wings, moth, twig ring, mushrooms, wing ear cuff
+                  Brutalist              concrete ring, tower pendant, city block cuff, stairwell earrings
+                  Liquid glass           ring, drop, earrings and bangle one can see through
+                  Biomorphic             cradle ring, coral cuff, seed pods, rib collar
+                  Playful                friendship bracelets, letter beads that spell YOUR MESSAGE, loom and silly bands, epoxy
+                  Alien                  gyroscope and tentacle rings, plasma core, wormhole, visor, antennae, exo-spine and more
+                The floppy disk, keycaps, Esc ring, name hoops and glitter belt spell YOUR MESSAGE too
                 What can be changed depends on the piece: metal, colors of the enamel, beads and silk, stones, size, length,
                 links and clasp. Some carry the stone from the lab. They are drawn from what is typical of each kind, not
-                copied from one real piece. Your own design is remembered and comes back when you turn the switch off
+                copied from one real piece
+  Each mode can get a look of its own: change its row in LOOKS at the top of src\ui.h (text, accent, panels, corners). For now all
+  three are the same.
 "Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
   pushes out the oldest. It is saved in shiny.lab, next to the save.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
@@ -285,7 +306,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-two hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-four hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts and the ones that always run, "just 5 11"
 leaves those out too: for a quick look while working, or to split the work when the PC is too busy for the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
@@ -303,10 +324,10 @@ Every piece has to be structurally sound, as if it were really soldered together
 - It has to hold with every choice: any number and size of shapes, every opening, tip, gallery and kind of headwear.
 - Parts 26 to 29 check this (src\heldtest.h) and run in every self-test, whatever "only" says: about 1,700 mixed pieces, looking
   for parts not joined to the rest and for wire ends that stop in the air. Only curls and spikes may end freely. The number wrong has to be 0 before anything goes out.
-- Parts 38 to 41 always run as well. They go through every ethnic, playful and alien piece (src\folklist.h, folk.h, folkworn.h,
-  folkmore.h) up to three times with other choices, the newest first.
+- Parts 38 to 43 always run as well. They go through every ethnic and future piece (src\folklist.h, folk.h, folkworn.h,
+  folkmore.h, future1.h to future3.h) up to three times with other choices, the newest first.
 - Look at a close-up of whatever was added or changed as well. Parts 31 to 34 take two pictures of each of those pieces, parts 36
-  and 37 only of the later ones in folkmore.h.
+  and 37 only of the latest ones in future1.h to future3.h.
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

@@ -253,6 +253,9 @@ static void fk_balkanhead() {
 
 }
 #include "folkmore.h"
+#include "future1.h"
+#include "future2.h"
+#include "future3.h"
 namespace folk {
 // ================================================================ putting it together
 #define X(id, ...) fk_##id,
@@ -275,14 +278,14 @@ static void folkPiece() {
     if (F.stand == SD_RING) { RIN = ringID(JW.rsize) * .5f; make(); JB.look = V(0, 3 + RIN + .3f, 0); } else if (F.stand == SD_SLAB && F.type == JT_EARRINGS) {
         for (int k = -1; k <= 1; k += 2) { SIDE = (float)k; EU = .1f; EZ = .12f; const float x = k * F.w * .5f; { const At a(scaled(xmul(S, xat(V(x, F.top, 0))), q)); make(); } B.at(xid()); earBack(S, x, F.top, EZ * q, EU * q); B.at(xid()); } JB.look = S.pt(V(F.w * .5f, F.top - 1.5f * q, .1f)); }
     else if (F.stand == SD_SLAB && F.type == JT_PENDANT) { const float y = F.top; if (id != "norigae") { B.torus(S.pt(V(0, y - .07f, .13f)), norm(S.x + S.z * .15f), .105f, .036f, 28); B.torus(S.pt(V(0, y - .22f, .13f)), S.z, .065f, .022f, 22); neckChain(F, S, y, id == "bi" || id == "magatama" || id == "heimatau" ? 1 : id == "netsuke" ? 2 : id == "mayamask" ? 9 : -1); } else B.torus(S.pt(V(0, y - .10f, .13f)), S.z, .20f, .045f, 30); X3 f = xmul(S, xat(V(0, y - (id == "norigae" ? .30f : .26f), .13f * (1 - q)))); { const At a(scaled(f, q)); make(); } JB.look = S.pt(V(0, y - 1.7f * q, .2f)); }
-    else if (F.stand == SD_SLAB) { const At a(scaled(xmul(S, xat(V(0, F.top, 0))), q)); make(); const vec2 e = id == "tizerzai" ? V2(3.0f, -1.2f) : id == "tupu" ? V2(2.4f, -.4f) : id == "tortoise" ? V2(2.9f, -.6f) : id == "nath" ? V2(-1.0f, -.9f) : id == "binyeo" ? V2(-4.8f, .1f) : id == "haathphool" ? V2(0, -4.7f) : id == "bichiya" ? V2(1.42f, .6f) : F.flags & FF_PLAY && F.type == JT_BRACELET ? V2(-1.4f, -1.4f) : V2(0, -.3f); JB.look = S.pt(V(e.x * q, F.top + e.y * q, .15f)); }
+    else if (F.stand == SD_SLAB) { const At a(scaled(xmul(S, xat(V(0, F.top, 0))), q)); make(); const vec2 e = id == "tizerzai" ? V2(3.0f, -1.2f) : id == "tupu" ? V2(2.4f, -.4f) : id == "tortoise" ? V2(2.9f, -.6f) : id == "nath" ? V2(-1.0f, -.9f) : id == "binyeo" ? V2(-4.8f, .1f) : id == "haathphool" ? V2(0, -4.7f) : id == "bichiya" ? V2(1.42f, .6f) : F.flags & FF_PLAY && F.type == JT_BRACELET ? V2(-1.4f, -1.4f) : folkCat(JW.folk - 1) == CT_CHARM ? V2(0, -3.9f) : folkCat(JW.folk - 1) == JT_EARRINGS ? V2(0, -1.4f) : V2(0, -.3f); JB.look = S.pt(V(e.x * q, F.top + e.y * q, .15f)); }
     else { g_arm = F.stand == SD_CUFF ? Form{ 0, 0, 2.95f, 2.35f } : F.stand == SD_ARM ? Form{ 0, 0, 3.60f, 3.60f } : Form{ 0, 0, 2.72f, 2.72f }; WY = F.h; JB.look = F.stand == SD_BUST ? V(0, F.h, 7) : F.stand == SD_HEAD ? ONHEAD.at(0, 17.6f) : V(0, F.h, g_arm.az); make(); }
     FR = xid(); B.at(FR); g_fewer = false;
 }
 static void folkStand() {   // rings get theirs from ringStand
-    using namespace folk; const Folk F = folkSized(JW); MB& B = JB.B; B.at(xid()); switch (F.stand) { case SD_SLAB: slab(F.w, F.h); break; case SD_BUST: bustStand(); break; case SD_HEAD: { velvetForm(HEADF, NHEADF); B.use(mat(V(.10f, .055f, .035f), .35f, 0, K_WOOD)); B.at(xid()); B.cyl(6.6f, 0, .95f, 80, .2f); break; } case SD_WRIST: case SD_CUFF: case SD_ARM: { float lo = 1e9f, hi = 0; for (const Vtx& v : JB.v) { lo = tmin(lo, v.y); hi = tmax(hi, v.y); } const Form& A = g_arm; const float at = clampf(lo, .8f, F.h - .6f); column(A.ax - .015f, A.az - .015f, at, tmax(hi + .5f, F.h + 1.5f)); break; } default: break; }
+    using namespace folk; const Folk F = folkSized(JW); MB& B = JB.B; B.at(xid()); switch (F.stand) { case SD_SLAB: slab(F.w, F.h); break; case SD_BUST: bustStand(); break; case SD_HAND: velvetHand(); break; case SD_HEAD: { velvetForm(HEADF, NHEADF); B.use(mat(V(.10f, .055f, .035f), .35f, 0, K_WOOD)); B.at(xid()); B.cyl(6.6f, 0, .95f, 80, .2f); break; } case SD_WRIST: case SD_CUFF: case SD_ARM: { float lo = 1e9f, hi = 0; for (const Vtx& v : JB.v) { lo = tmin(lo, v.y); hi = tmax(hi, v.y); } const Form& A = g_arm; const float at = clampf(lo, .8f, F.h - .6f); column(A.ax - .015f, A.az - .015f, at, tmax(hi + .5f, F.h + 1.5f)); break; } default: break; }
 }
 static JView folkView(const Jewel& j) {
-    const Folk F = folkSized(j); const float q = 4.05f; switch (F.stand) { case SD_RING: return { 1.15f, 1.75f, .62f, 0 }; case SD_SLAB: { const float v = tmax(F.h + .9f, F.w * 1.75f); return { q / v, F.h * .46f, .20f, .55f }; } case SD_HEAD: return { q / F.w, F.h, .10f, .7f };
+    const Folk F = folkSized(j); const float q = 4.05f; switch (F.stand) { case SD_RING: if (F.w > 0) return { F.w, F.h, .55f, 0 }; return { 1.15f, 1.75f, .62f, 0 }; case SD_SLAB: { const float v = tmax(F.h + .9f, F.w * 1.75f); return { q / v, F.h * .46f, .20f, .55f }; } case SD_HEAD: return { q / (folkCat(j.folk - 1) == CT_EYES ? 20.5f : F.w), F.h, .10f, .7f }; case SD_HAND: return { q / F.w, F.h, .08f, .7f };
         case SD_BUST: if (F.flags & FF_LEN) { const float k = smooth(40, 85, j.length); return { lerpf(.175f, .095f, k), lerpf(37.0f, 24, k), .12f, .6f }; } return { q / F.w, F.h, .12f, .6f }; default: return { q / F.w, F.h * .98f, .30f, 0 }; }
 }
