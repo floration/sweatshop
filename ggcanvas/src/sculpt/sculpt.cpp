@@ -102,6 +102,8 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM l) {
     return DefWindowProcA(w, m, a, l);
 }
 static bool begin(HWND parent, HINSTANCE hi, float user, bool test) {
+    // asked before anything is made, so that it can be tried again once other programs have given their memory back
+    { MEMORYSTATUSEX ms = { sizeof ms }; const double need = 1000; if (GlobalMemoryStatusEx(&ms) && ms.ullAvailPageFile / 1048576.0 < need) { char b[200]; snprintf(b, 200, "it needs %.0f MB of memory, and %.0f are left. Close other programs and try again", need, ms.ullAvailPageFile / 1048576.0); g_why = b; return false; } }
     WNDCLASSA wc = {}; wc.style = CS_HREDRAW | CS_VREDRAW; wc.lpfnWndProc = proc; wc.hInstance = hi; wc.lpszClassName = "ggcanvas_sculpt"; wc.hCursor = LoadCursorA(0, (LPCSTR)IDC_ARROW); RegisterClassA(&wc); RECT c; GetClientRect(parent, &c); g_top = parent; g_w = CreateWindowA("ggcanvas_sculpt", "", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, tmax(1L, c.right), tmax(1L, c.bottom), parent, 0, hi, 0);
     g_starting = true; try { if (!g_w) fatal("Could not make a window"); App* a = new App; a->g.check = test; a->g.init(g_w, hi); UI* u = new UI(*a); a->W = u->W = tmax(1L, c.right); a->H = u->H = tmax(1L, c.bottom); u->user = user; u->fonts(); u->thumbs(); a->newPiece(a->fresh); A = a; U = u; } catch (Fail& f) { g_why = f.why; g_failed = true; } g_starting = false; if (g_failed) return false;
     DragAcceptFiles(g_w, TRUE); U->say("F1 lists the controls. Examples shows what can be done here"); return true;

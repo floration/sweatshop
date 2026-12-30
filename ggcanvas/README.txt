@@ -445,7 +445,8 @@ BUILDING
   "sculpt tools near ui sand probe", "sculpt shots 1 2 3 4 5 6 7" for the examples (add fine or round), "sculpt thumbs" makes
   their small pictures again.
 
-  "only 53" tests the AI connector: every tool in both modes, the server, the pipe, and the chat with a made-up model.
+  "only 53 254" tests the AI connector: 53 the painting tools, the server, the pipe, and the chat with a made-up model;
+  54 the sculpting tools (254 on a coarse canvas, which leaves them more memory).
 
   src\ai.h          the tools for AI programs, those for sculpting are in src\sculpt\ai.h     src\aitool.h  what they are made of
   src\drive.h       the pointer, clock and keys of the AI, and the list of controls           src\aitest.h  the tests (group 53)

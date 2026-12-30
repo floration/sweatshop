@@ -13,7 +13,7 @@ static const AiProv AIPROV[] = {   // ggcanvas_ai.cfg stores these numbers: only
     { "OpenRouter", "https://openrouter.ai/api/v1", "", false, true, "Many models with one key from openrouter.ai" },
     { "Ollama (this PC)", "http://localhost:11434/v1", "", false, false, "Local and free. Take a model that can use tools" },
     { "LM Studio (this PC)", "http://localhost:1234/v1", "", false, false, "Local and free. Start its server and load a model that can use tools" },
-    { "Other, OpenAI style", "http://localhost:8080/v1", "", false, true, "llama.cpp, vLLM, KoboldCpp, Mistral, Groq... Everything with a chat/completions address" } };
+    { "Other, OpenAI style", "http://localhost:8080/v1", "", false, true, "llama.cpp, vLLM, Mistral, Groq and others" } };
 static const int AIPROVN = (int)(sizeof AIPROV / sizeof AIPROV[0]);
 struct AiAcc { std::string url, model, key; }; static AiAcc g_acc[AIPROVN];   // the user's own values, empty: as above
 static std::string accUrl(int i) { std::string u = trimS(g_acc[i].url.empty() ? AIPROV[i].url : g_acc[i].url); while (!u.empty() && u.back() == '/') u.pop_back(); return u; }
