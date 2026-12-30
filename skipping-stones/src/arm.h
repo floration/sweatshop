@@ -42,30 +42,49 @@ struct ArmSim {
     // it is drawn along a path at the edge of what you see. How far along it is comes from the muscles, and the stone starts from there
     // The body begins, and every part follows the one it hangs on: chest, upper arm, forearm, hand
     struct Seen { vec3 at, shoulder, elbow, wrist, fw, up; float look, roll; };   // all right, up, forward from the eye. at: the stone. fw, up: fingers and thumb. look: how far the head goes along, to the right
-    struct Limb { vec3 S, u, v, h; float turn, cock; };   // the shoulder, which way upper arm and forearm go, where the thumb is, the chest turned to the right, the hand bent back
-    static Limb mixL(const Limb& a, const Limb& b, float t) { return { mix(a.S, b.S, t), norm(mix(a.u, b.u, t)), norm(mix(a.v, b.v, t)), norm(mix(a.h, b.h, t)), lerpf(a.turn, b.turn, t), lerpf(a.cock, b.cock, t) }; }
-    static Limb along(int i, float slot) {   // 0 wound up, 1 where a straight throw leaves, 2 swung out
-        static const Limb SIDE[3] = { { V(.16f, -.27f, -.14f), V(.90f, -.10f, .42f), V(.25f, .45f, .85f), V(-.10f, .95f, -.25f), .60f, .50f }, { V(.20f, -.30f, .05f), V(.62f, -.42f, .66f), V(-.08f, .16f, .98f), V(0, 1, 0), -.10f, 0 }, { V(.12f, -.30f, .11f), V(-.35f, -.30f, .88f), V(-.90f, .25f, .35f), V(-.25f, .95f, -.10f), -.50f, -.40f } };
-        static const Limb OVER[3] = { { V(.16f, -.25f, -.13f), V(.55f, .15f, .82f), V(.10f, .80f, .59f), V(-.15f, .55f, -.82f), .50f, .30f }, { V(.20f, -.22f, .06f), V(.35f, .35f, .87f), V(-.10f, .30f, .95f), V(0, 1, 0), -.08f, 0 }, { V(.13f, -.31f, .13f), V(-.10f, -.45f, .88f), V(-.55f, -.75f, .36f), V(-.30f, .45f, .84f), -.42f, -.25f } };
-        static const Limb UNDER[3] = { { V(.17f, -.27f, -.12f), V(.65f, -.62f, .45f), V(.12f, -.05f, .99f), V(-.05f, .98f, .10f), .36f, .30f }, { V(.20f, -.30f, .05f), V(.25f, -.72f, .65f), V(-.05f, .12f, .99f), V(0, 1, 0), 0, 0 }, { V(.17f, -.26f, .10f), V(.05f, -.05f, 1), V(-.25f, .88f, .42f), V(-.25f, .40f, -.88f), -.22f, -.20f } };
+    struct Limb { vec3 S, u, v, h; float turn, cock, look, lean; };   // the shoulder, which way upper arm and forearm go, where the thumb is, the chest turned to the right, the hand bent back, the head turned and tilted to the right
+    static Limb mixL(const Limb& a, const Limb& b, float t) { return { mix(a.S, b.S, t), norm(mix(a.u, b.u, t)), norm(mix(a.v, b.v, t)), norm(mix(a.h, b.h, t)), lerpf(a.turn, b.turn, t), lerpf(a.cock, b.cock, t), lerpf(a.look, b.look, t), lerpf(a.lean, b.lean, t) }; }
+    // After photos of real throws. 0 wound up. 1 the elbow is ahead and the forearm lies back behind it. 2 a straight throw leaves: sidearm out to
+    // the side with the body leaning over it, overhand high with the body leaning away, underhand beside the hip. 3 the arm is long. 4 swung out:
+    // sidearm around the body, overhand down to the other hip, underhand with the forearm folded up
+    static Limb along(int i, float slot) {
+        static const Limb SIDE[5] = {
+            { V(.18f, -.30f, -.14f), V(.91f, -.30f, .28f), V(.25f, .45f, .86f), V(-.15f, .95f, -.25f), .80f, .75f, .50f, .03f },
+            { V(.21f, -.33f, -.01f), V(.74f, -.52f, .43f), V(.52f, .28f, .81f), V(-.05f, .98f, -.15f), .20f, .80f, .28f, .09f },
+            { V(.21f, -.31f, .06f), V(.70f, -.38f, .60f), V(.02f, .27f, .96f), V(0, 1, 0), -.08f, 0, .03f, .08f },
+            { V(.14f, -.31f, .14f), V(.05f, -.32f, .95f), V(-.72f, .14f, .68f), V(-.30f, .95f, .05f), -.42f, -.40f, -.07f, .02f },
+            { V(.08f, -.30f, .16f), V(-.62f, -.22f, .75f), V(-.94f, .33f, .08f), V(-.30f, .92f, -.25f), -.65f, -.50f, -.13f, -.03f } };
+        static const Limb OVER[5] = {
+            { V(.17f, -.24f, -.13f), V(.68f, .06f, .73f), V(-.02f, .80f, .60f), V(-.20f, .55f, -.80f), .62f, .40f, .44f, .03f },
+            { V(.20f, -.20f, .00f), V(.60f, .28f, .75f), V(.06f, .95f, .30f), V(-.10f, .20f, -.97f), .15f, .50f, .18f, -.05f },
+            { V(.19f, -.20f, .08f), V(.38f, .42f, .82f), V(-.03f, .40f, .92f), V(0, 1, 0), -.08f, 0, .02f, -.07f },
+            { V(.14f, -.28f, .15f), V(.12f, -.28f, .95f), V(-.25f, -.25f, .93f), V(-.35f, .88f, .30f), -.35f, -.15f, -.06f, -.03f },
+            { V(.10f, -.34f, .16f), V(-.25f, -.72f, .64f), V(-.70f, -.62f, .35f), V(-.45f, .55f, .70f), -.55f, -.25f, -.10f, 0 } };
+        static const Limb UNDER[5] = {
+            { V(.18f, -.28f, -.13f), V(.62f, -.68f, .39f), V(.33f, .04f, .94f), V(-.05f, .98f, .10f), .48f, .40f, .36f, .02f },
+            { V(.20f, -.32f, -.01f), V(.44f, -.80f, .40f), V(.16f, -.28f, .94f), V(0, .97f, .24f), .16f, .35f, .16f, .04f },
+            { V(.20f, -.30f, .05f), V(.25f, -.72f, .65f), V(-.05f, .12f, .99f), V(0, 1, 0), 0, 0, .02f, .03f },
+            { V(.18f, -.28f, .11f), V(.10f, -.26f, .96f), V(-.15f, .52f, .84f), V(-.12f, .82f, -.56f), -.14f, -.10f, -.03f, 0 },
+            { V(.17f, -.27f, .11f), V(-.02f, -.20f, .98f), V(-.50f, .80f, .33f), V(-.30f, .25f, -.92f), -.26f, -.20f, -.06f, 0 } };
         float t = clampf(slot / (PI / 2), -1, 1); return mixL(SIDE[i], t > 0 ? OVER[i] : UNDER[i], fabsf(t));
     }
-    // through three keys without a stop in the middle one
-    static vec3 through(float k, vec3 a, vec3 b, vec3 c) { vec3 m = (c - a) * .5f; bool hi = k > 1; vec3 p0 = hi ? b : a, p1 = hi ? c : b, m0 = hi ? m : b - a, m1 = hi ? c - b : m; float t = clampf(hi ? k - 1 : k, 0, 1), t2 = t * t, t3 = t2 * t; return p0 * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + p1 * (3 * t2 - 2 * t3) + m1 * (t3 - t2); }
-    static float phase(float q, float a, float b, float c) { return q < b ? clampf((q - a) / (b - a), 0, 1) : 1 + clampf((q - b) / (c - b), 0, 1); }
+    // the way through all five without a stop. K: how far, in keys
+    static Limb swingAt(float q, float slot, float& K) {
+        static const float T[5] = { 0, .20f, .43f, .72f, 1.06f }; q = clampf(q, 0, T[4]); int i = 0; while (i < 3 && q > T[i + 1]) i++; const float h = T[i + 1] - T[i], t = (q - T[i]) / h, t2 = t * t, t3 = t2 * t; K = i + t; Limb k[5]; for (int j = 0; j < 5; j++) k[j] = along(j, slot);
+        float w[5] = {}; auto slope = [&](int j, float f) { if (j == 0 || j == 4) return; float d = f * h / (T[j + 1] - T[j - 1]); w[j + 1] += d; w[j - 1] -= d; }; w[i] += 2 * t3 - 3 * t2 + 1; w[i + 1] += 3 * t2 - 2 * t3; slope(i, t3 - 2 * t2 + t); slope(i + 1, t3 - t2);
+        Limb o = { V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), 0, 0, 0, 0 }; for (int j = 0; j < 5; j++) { o.S += k[j].S * w[j]; o.u += k[j].u * w[j]; o.v += k[j].v * w[j]; o.h += k[j].h * w[j]; o.turn += k[j].turn * w[j]; o.cock += k[j].cock * w[j]; o.look += k[j].look * w[j]; o.lean += k[j].lean * w[j]; } o.u = norm(o.u); o.v = norm(o.v); o.h = norm(o.h); return o;
+    }
     float edge() const { return slot - clampf(slot, -AT.flatUnder, AT.flatOver); }
     Seen seen() const {
-        static const Limb START = { V(.215f, -.27f, -.05f), V(.50f, -.25f, .83f), V(-.38f, .505f, .77f), V(0, 1, 0), 0, 0 }; const float q = around(), C = cosf(slot), N = sinf(slot), pl = smooth(0, 1, pull); const Limb k0 = along(0, slot), k1 = along(1, slot), k2 = along(2, slot);
+        static const Limb START = { V(.215f, -.27f, -.05f), V(.50f, -.25f, .83f), V(-.38f, .505f, .77f), V(0, 1, 0), 0, 0, 0, 0 }; const float q = around(), C = cosf(slot), N = sinf(slot), pl = smooth(0, 1, pull); const Limb k0 = along(0, slot);
         // winding up: the chest turns first and takes the arm along
-        const float back_ = clampf((S0 - q) / S0, 0, 1), wa = smooth(.05f, 1, back_), wt = smooth(0, .8f, back_); Limb a = mixL(START, k0, wa); a.turn = k0.turn * wt; a.S = mix(START.S, k0.S, wt);
-        // coming forward: chest, upper arm, forearm, hand, one after the other
-        const float pt = phase(q, -.02f, .34f, .90f), pu = phase(q, .02f, .42f, .98f), pv = phase(q, .13f, .49f, 1.02f), ph = phase(q, .26f, .50f, .85f);
-        Limb b; b.S = through(pt, k0.S, k1.S, k2.S); b.u = norm(through(pu, k0.u, k1.u, k2.u)); b.v = norm(through(pv, k0.v, k1.v, k2.v)); b.h = norm(through(pv, k0.h, k1.h, k2.h)); vec3 tc = through(pt, V(k0.turn, 0, 0), V(k1.turn, 0, 0), V(k2.turn, 0, 0)), cc = through(ph, V(k0.cock, 0, 0), V(k1.cock, 0, 0), V(k2.cock, 0, 0)); b.turn = tc.x; b.cock = cc.x;
-        Limb e = mixL(a, b, pl); e.turn += .25f * clampf(-(th[0] + PI / 2) - .35f, -.8f, .8f) * smooth(0, .3f, tmax(back_, pull)); const float off = clampf(y, -.4f, .4f) * .25f, roll = (clampf((phi - PHI0) * .55f * C, -.44f, .44f) + edge() * smooth(.6f, 1, pv)) * pl * (1 - smooth(1.1f, 1.6f, pv));
+        const float back_ = clampf((S0 - q) / S0, 0, 1), wa = smooth(.05f, 1, back_), wt = smooth(0, .8f, back_); Limb a = mixL(START, k0, wa); a.turn = k0.turn * wt; a.S = mix(START.S, k0.S, wt); a.look = k0.look * wt;
+        float K; const Limb b = swingAt(q, slot, K);
+        Limb e = mixL(a, b, pl); e.turn += .25f * clampf(-(th[0] + PI / 2) - .35f, -.8f, .8f) * smooth(0, .3f, tmax(back_, pull)); const float off = clampf(y, -.4f, .4f) * .25f, roll = (clampf((phi - PHI0) * .55f * C, -.44f, .44f) + edge() * smooth(1.2f, 2, K)) * pl * (1 - smooth(2.1f, 2.8f, K));
         Seen o; const float t = e.turn * .5f, ct = cosf(t), st = sinf(t); o.shoulder = V(e.S.x * ct + (e.S.z + .06f) * st, e.S.y, -e.S.x * st + (e.S.z + .06f) * ct - .06f) * 1.f; if (t > 0) o.shoulder = mix(e.S, o.shoulder, .35f); o.shoulder += V(-N * off, C * off, 0) * .4f; o.elbow = o.shoulder + e.u * .30f; o.wrist = o.elbow + e.v * .27f + V(-N * off, C * off, 0) * .6f;
         // the hand: along the forearm, bent back or forward, and level when the stone leaves
-        vec3 up = norm(e.h - V(1, 0, 0) * tanf(clampf(roll, -1.2f, 1.2f))), side = norm(cross(up, e.v)); vec3 fw = e.v * cosf(e.cock) + side * sinf(e.cock); const float level = lerpf(.85f * (1 - wa), smooth(.45f, 1, ph) * (1 - smooth(1, 1.45f, ph)), pl); fw.y *= 1 - level; fw = norm(fw); up = norm(up - fw * dot(up, fw)); o.fw = fw; o.up = up; vec3 left = cross(fw, up); o.at = o.wrist + left * .045f + up * .032f + fw * .112f;
-        o.look = e.turn > 0 ? .78f * e.turn : .18f * e.turn; o.roll = .09f * e.turn; return o;
+        vec3 up = norm(e.h - V(1, 0, 0) * tanf(clampf(roll, -1.2f, 1.2f))), side = norm(cross(up, e.v)); vec3 fw = e.v * cosf(e.cock) + side * sinf(e.cock); const float level = lerpf(.85f * (1 - wa), smooth(1.3f, 2, K) * (1 - smooth(2, 2.6f, K)), pl); fw.y *= 1 - level; fw = norm(fw); up = norm(up - fw * dot(up, fw)); o.fw = fw; o.up = up; vec3 left = cross(fw, up); o.at = o.wrist + left * .045f + up * .032f + fw * .112f;
+        o.look = e.look; o.roll = e.lean; return o;
     }
     // The mouse is the hand. A throw begins by going back, and the way it goes back is the plane of the swing: right is sidearm, up overhand,
     // down underhand. Whatever then goes against it is the pull

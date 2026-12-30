@@ -101,8 +101,8 @@ WHAT IS SIMULATED
             squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
   The arm   four parts with their real weights and lengths, moved 2000 times a second by muscles that pull less the faster they go. A
             real wind-up goes behind your back, so it is drawn a little farther forward, where you can see it. Your chest turns away
-            and your head goes along; then chest, upper arm, forearm and hand come around one after the other. The stone starts
-            where you see it. The hand is made anew for every stone, so that the fingers lie on it.
+            and your head goes along; then chest, upper arm, forearm and hand come around one after the other. The
+            poses follow photos of real sidearm, overhand and underhand throws. The stone starts where you see it. The hand is made anew for every stone, so that the fingers lie on it.
   The end   below about 4 meters a second, or when it lies on the water instead of leaving it, a stone stops gliding: the
             water closes over it and it goes under. Only pumice floats, because pumice does.
   A skip    counts when the stone has been off the water for at least 0.07 seconds.
@@ -129,4 +129,4 @@ A file obj\autotest makes build.bat run self-tests in a hidden window, with pict
 any of these words: arm sleeves easy stone pick look bed hand throw mouse bucket page wind walk sound loss wade zoo lively, or all. The word film makes
 test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw, and the word swings test_results\swings.mp4 with the
 four ways to throw. A file obj\throwtest runs the stone physics alone, with the words "arm path when" in it the arm,
-with "end" how fast stones go under at the end.
+with "end" how fast stones go under at the end. The word arm also makes behind_*.png, the same throws seen from behind.

@@ -77,6 +77,6 @@ struct Film {
         for (int i = 0; i < (swings ? 4 : 3); i++) { int near_ = 999; std::string l; Take b = T[i]; for (u32 s = 1; s <= 14; s++) { Take q = T[i]; q.kind = P.kind; q.n = P.n; q.seed = s; q.skips = play(q, false); l += " " + std::to_string(q.skips); int d = q.skips < 0 ? 900 : abs(q.skips - T[i].aim); if (d < near_) { near_ = d; b = q; } } T[i] = b; LOG("film: %s, 14 tries:%s", b.name, l.c_str()); }
         for (Take& q : T) LOG("film: %s: %s, seed %u, %d skips", q.name, KIND[q.kind].name, q.seed, q.skips); LOG("film: looked for throws for %.0f s", now() - t0);
         std::string s = g_dir + (swings ? "test_results\\swings.mp4" : "test_results\\throws.mp4"); wchar_t w[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, w, MAX_PATH); A.reset(); A.volume = .9f; A.peak = 0; if (!mp.open(w, W, H, 60, 3000000)) return;
-        for (Take& q : T) { G.set.sleeve = swings ? (int)(&q - T) : 0; LONGLONG f0 = mp.frames; int n = play(q, true); LOG("film: %s in the film: %d skips, %.1f s%s", q.name, n, (mp.frames - f0) / 60., n == q.skips ? "" : " PROBLEM: not the throw that was chosen"); } mp.close(); mp.look(w); LOG("film: sound peak %.2f, made in %.0f s", A.peak, now() - t0);
+        for (Take& q : T) { G.set.sleeve = 0; LONGLONG f0 = mp.frames; int n = play(q, true); LOG("film: %s in the film: %d skips, %.1f s%s", q.name, n, (mp.frames - f0) / 60., n == q.skips ? "" : " PROBLEM: not the throw that was chosen"); } mp.close(); mp.look(w); LOG("film: sound peak %.2f, made in %.0f s", A.peak, now() - t0);
     }
 };
