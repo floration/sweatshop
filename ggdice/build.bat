@@ -9,6 +9,12 @@ if not exist src\base.h if exist ..\ggtexture\src\base.h copy /y ..\ggtexture\sr
 if not exist assets mkdir assets
 if not exist assets\alkhemikal.ttf if exist ..\ascii\assets\Alkhemikal.ttf copy /y ..\ascii\assets\Alkhemikal.ttf assets\alkhemikal.ttf >nul
 if not exist src\font_alkhemikal.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_alkhemikal.inc', ([IO.File]::ReadAllBytes('assets\alkhemikal.ttf') -join ','))"
+rem Sci-fi lettering: our own typefaces from the fonts project next door
+for %%f in (Megacorp QuasarGrid NebulaSoft Voidrunner Synthskin BlackICE Telemetry) do (
+  if not exist assets\%%f.ttf for /r ..\fonts\ttf %%p in (%%f-Bold.ttf) do if exist "%%p" copy /y "%%p" assets\%%f.ttf >nul
+  if not exist assets\%%f.ttf (echo BUILD FAILED: font %%f missing & exit /b 1)
+  if not exist src\font_%%f.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_%%f.inc', ([IO.File]::ReadAllBytes('assets\%%f.ttf') -join ','))"
+)
 if exist assets\determination.ttf del /q assets\determination.ttf
 if exist src\font_determination.inc del /q src\font_determination.inc
 set "GLSLC="

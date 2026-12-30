@@ -26,7 +26,7 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM a, LPARAM l) {
 }
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
     bool test = strstr(cmd, "--test") != nullptr, win = strstr(cmd, "--wintest") != nullptr; if (test || win) { SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); CreateDirectoryW(L"test_results", 0); g_log = fopen(win ? "test_results\\window.log" : "test_results\\test.log", "w"); A.noShell = true; }
-    if (!loadPixFont()) LOG("the UI font did not load"); if (test) return runTest();
+    if (!loadFonts()) LOG("a UI font did not load"); if (test) return runTest();
     typedef BOOL(WINAPI * DpiFn)(HANDLE); if (DpiFn f = (DpiFn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext")) f((HANDLE)-4);
     WNDCLASSW wc = {}; wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hCursor = LoadCursorW(0, (LPCWSTR)IDC_ARROW); wc.hIcon = LoadIconW(0, (LPCWSTR)IDI_APPLICATION); wc.lpszClassName = L"ggdice"; RegisterClassW(&wc);
     RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0); int w = std::min(1680, (int)(wa.right - wa.left)), h = std::min(980, (int)(wa.bottom - wa.top)); HWND hw = CreateWindowW(L"ggdice", L"ggdice", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h, 0, 0, inst, 0); A.hwnd = hw;

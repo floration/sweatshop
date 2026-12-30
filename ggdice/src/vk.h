@@ -34,7 +34,7 @@ VKF(X) VKW(X)
 #undef X
 
 static const int ATL = 4096, CELL = 256, CELLS = 256, LMN = 1024, NOI = 64, MAXPART = 160, MAXGRP = 16, MAXORB = 8, MAXBOX = 8, MAXZONE = 8;
-struct GDie { float ax[4], ay[4], az[4], pos[4], info[4], s[24], c[6][4]; };
+struct GDie { float ax[4], ay[4], az[4], pos[4], info[4], s[28], c[7][4]; };
 struct GFace { float n[4], c[4], u[4], v[4]; };
 struct GOrb { float p[4], c[4]; };
 struct GZone { float p[4], s[4], c[4], d[4]; };

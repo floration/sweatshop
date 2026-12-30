@@ -22,6 +22,11 @@
 #define S_INKMETAL 20
 #define S_INKGLOW 21
 #define S_TRIM 22
+#define S_LIQUID 24
+#define S_PGLOW 25
+#define S_EDGE 26
+#define S_HOLLOW 27
+#define C_NEON 6
 #define C_A 0
 #define C_B 1
 #define C_GLIT 2
@@ -37,7 +42,7 @@
 #define M_WAX 8
 const float PI = 3.14159265;
 
-struct Die { vec4 ax, ay, az, pos, info; vec4 s[6]; vec4 c[6]; };   // axes in world space; info: first face, faces, rounding, first cell. c[0].w: how much open sky the die sees
+struct Die { vec4 ax, ay, az, pos, info; vec4 s[7]; vec4 c[7]; };   // axes in world space; info: first face, faces, rounding, first cell. c[0].w: how much open sky the die sees
 struct Face { vec4 n, c, u, v; };                                   // plane, label center + half size, label right, label up
 struct Orb { vec4 p, c; };                                          // glowing ball: center + radius, color + 1 for a flame
 struct Zone { vec4 p, s, c, d; };                                   // a floor on the table: x z cos sin, shape hx hz material, color + gloss, second color
@@ -166,16 +171,20 @@ bool hitDice(vec3 o, vec3 d, int skip, out int id, out float t, out vec3 lp, out
     }
     return id >= 0;
 }
-// how much of this spot is engraved, and the normal inside the groove
+// how much of this spot is engraved, and the normal inside the groove. Leaves behind what glows here: neon edges, light around the numbers
+vec3 g_neon = vec3(0);
 float engraving(int i, vec3 p, inout vec3 g) {
+    g_neon = vec3(0);
     int a = int(dice[i].info.x), n = int(dice[i].info.y), b = 0; float h1 = -1e9, h2 = -1e9;
     for (int f = 0; f < n; f++) { vec4 q = faces[a + f].n; float h = dot(p, q.xyz) - q.w; if (h > h1) { h2 = h1; h1 = h; b = f; } else h2 = max(h2, h); }
     Face F = faces[a + b]; float ink = 0.0, trim = sv(i, S_TRIM), size = dice[i].pos.w;
     if (trim > 0.01) { float e = (h1 - h2) / size, c = 0.075 + trim * 0.03, w = 0.006 + trim * 0.022; ink = 1.0 - smoothstep(w - 0.004, w + 0.004, abs(e - c)); }
+    float tube = sv(i, S_EDGE); if (tube > 0.01) { float e = (h1 - h2) / size, w = 0.012 + tube * 0.035; vec3 c = dice[i].c[C_NEON].rgb; g_neon = mix(c, vec3(1), 0.35 * smoothstep(w * 0.6, 0.0, e)) * smoothstep(w, w * 0.7, e) * (2.0 + 3.0 * tube) + c * exp(-max(e - w, 0.0) * 14.0) * 0.5 * tube; }
     vec2 uv = vec2(dot(p - F.c.xyz, F.u.xyz), -dot(p - F.c.xyz, F.v.xyz)) / F.c.w; if (max(abs(uv.x), abs(uv.y)) >= 0.985) return ink;
     int cell = int(dice[i].info.w) + b; vec2 o = vec2(cell & 15, cell >> 4), q = (o + uv * 0.5 + 0.5) / 16.0; float e = 1.5 / 4096.0;
     float s = textureLod(atlas, q, 0.0).r; vec2 gr = vec2(textureLod(atlas, q + vec2(e, 0), 0.0).r - s, textureLod(atlas, q + vec2(0, e), 0.0).r - s);
     float in_ = smoothstep(0.485, 0.515, s), wall = in_ * (1.0 - smoothstep(0.5, 0.66, s)); if (wall > 0.0 && dot(gr, gr) > 1e-9) { gr = normalize(gr); g = normalize(g + (F.u.xyz * gr.x - F.v.xyz * gr.y) * wall * 0.9); }
+    if (sv(i, S_HOLLOW) > 0.5) { in_ *= 1.0 - smoothstep(0.60, 0.63, s); g_neon += dice[i].c[C_INK].rgb * sv(i, S_INKGLOW) * 0.8 * smoothstep(0.1, 0.5, s) * (1.0 - in_); }   // only the outline, like a bent glass tube
     return max(ink, in_);
 }
 
@@ -212,6 +221,12 @@ float schlick(float c, float f0) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0
 float fresnel(float c, float eta) { float s2 = (1.0 - c * c) / (eta * eta); if (s2 >= 1.0) return 1.0; float t = sqrt(1.0 - s2), a = (c - eta * t) / (c + eta * t), b = (eta * c - t) / (eta * c + t); return 0.5 * (a * a + b * b); }   // eta: far side / near side
 
 // ---- what is inside ----
+vec2 boxUv(vec3 q) { vec3 a = abs(q); return a.x > a.y && a.x > a.z ? q.zy : a.y > a.z ? q.xz : q.xy; }
+float circuit(vec2 p) {   // traces between pads; positive on the copper
+    vec2 c = floor(p), f = fract(p) - 0.5; ivec2 i = ivec2(c); float d = 1e9; int n = 0;
+    for (int k = 0; k < 4; k++) { ivec2 s = k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1); vec3 h = hash3(ivec3(i + min(s, ivec2(0)), k >> 1), 51u); if (h.x > 0.56) continue; n++; vec2 u = vec2(s); float along = clamp(dot(f, u), 0.0, 0.5); d = min(d, length(f - u * along)); }
+    float r = length(f); if (n == 1 || n == 4) return max(0.075 - d, 0.0) > 0.0 && r > 0.24 ? 0.075 - d : 0.07 - abs(r - 0.17); return n == 0 ? 0.05 - r : 0.075 - d;
+}
 float pattern(int i, vec3 p) {
     int k = int(sv(i, S_PATTERN) + 0.5); if (k == 0) return 0.0; float R = dice[i].pos.w; vec3 q = p / R + 0.013 * dice[i].info.w; float f = sv(i, S_PSCALE), sw = sv(i, S_SWIRL), c = sv(i, S_CONTRAST), m = 0.0;
     vec3 w = noise(q * f * 0.11 + 0.21) - 0.5; vec3 qq = q * f * 0.16 + w * sw * 0.55;
@@ -221,14 +236,19 @@ float pattern(int i, vec3 p) {
     else if (k == 4) m = 0.5 + 0.5 * sin((q.y + q.x * 0.3 + w.y * sw * 1.1) * f * 3.2);                                                             // layers
     else if (k == 5) { vec3 v = noise(qq * 0.8); m = v.x * 0.55 + noise(qq * 1.9 + v * 0.1).y * 0.3 + noise(qq * 4.1).z * 0.15; m = m * 1.25 - 0.17; }  // smoke
     else if (k == 6) { m = noise(q * f * 0.75 + w * sw * 0.1).x * 1.35 - 0.3; }                                                                      // speckle
+    else if (k == 8) m = 0.5 + 6.0 * circuit(boxUv(q) * f * 1.6);                                                                     // circuit board
+    else if (k == 9) m = 0.5 + 0.5 * sin(length(p / R + w * sw * 0.3) * f * 9.0) - 0.25;                                                             // rings around the middle
+    else if (k == 10) { vec2 u = boxUv(q) * f * 1.5, s = vec2(1.0, 1.7320508), a = mod(u, s) - s * 0.5, b = mod(u - s * 0.5, s) - s * 0.5, h = abs(dot(a, a) < dot(b, b) ? a : b); m = 0.5 + 9.0 * (max(dot(h, s * 0.5), h.x) - 0.45); }   // honeycomb
+    else if (k == 11) { vec2 u = boxUv(q) * f * vec2(2.4, 1.1); float row = floor(u.x), hh = hash3(ivec3(int(row), 5, 9), 3u).x; float v = u.y * (0.7 + hh) + hh * 17.0; vec3 h = hash3(ivec3(int(row), int(floor(v)), 2), 7u); m = 0.5 + 6.0 * min(0.3 - abs(fract(u.x) - 0.5), (0.18 + 0.3 * h.y - abs(fract(v) - 0.5))) * (h.x > 0.42 ? 1.0 : -1.0); if (h.x <= 0.42) m = 0.0; }   // rows of dashes
     else { float a = atan(q.z, q.x) + q.y * sw * 5.0 + w.x * sw * 3.0; m = 0.5 + 0.5 * sin(a * floor(1.0 + f)); }                                   // ribbons
     float e = mix(0.42, 0.02, c); return smoothstep(0.5 - e, 0.5 + e, m);
 }
 void medium(int i, vec3 p, vec3 d, float len, int steps, inout vec3 thr, inout vec3 col) {
     if (len <= 0.0) return; float N = float(steps), j = rnd(), R = dice[i].pos.w; vec3 A = dice[i].c[C_A].rgb, B = dice[i].c[C_B].rgb; float oa = sv(i, S_OPA_A), ob = sv(i, S_OPA_B), tint = sv(i, S_TINT) * 2.6 / R;
-    bool flat_ = sv(i, S_PATTERN) < 0.5; vec3 amb = irr(vec3(0, 1, 0)) * 0.35;
+    float lit_ = sv(i, S_PGLOW); bool flat_ = sv(i, S_PATTERN) < 0.5; vec3 amb = irr(vec3(0, 1, 0)) * 0.35;
     for (int k = 0; k < steps; k++) {
         float u = (float(k) + j) / N, dt = len * (2.0 * float(k) + 1.0) / (N * N); vec3 q = p + d * (len * u * u); float m = flat_ ? 0.0 : pattern(i, q); vec3 c = mix(A, B, m); float o = mix(oa, ob, m), sig = (o * o * 9.0 + o * o * o * o * o * 40.0) / R;
+        if (lit_ > 0.0 && !flat_) col += thr * B * m * lit_ * 4.0 * (1.0 - exp(-(sig + 0.8 / R) * dt));   // the second color shines by itself
         vec3 ab = -log(clamp(c, 0.004, 0.996)) * tint * (1.0 - 0.7 * o);
         if (sig > 0.002) { float a = 1.0 - exp(-sig * dt); float l = length(q); vec3 L = irr(toW(i, q / max(l, 1e-4))) * mix(0.45, 1.0, smoothstep(0.1, 0.85, l / R)) + amb; col += thr * a * c * L; thr *= 1.0 - a; }
         thr *= exp(-ab * dt); if (max(thr.r, max(thr.g, thr.b)) < 0.004) { thr = vec3(0); return; }
@@ -257,7 +277,14 @@ vec3 coreCol(int i, vec3 n, vec3 d) {   // n: unit point on the ball, local
         vec3 X = normalize(cross(f, vec3(0.2, 0.9, 0.3))); float th = atan(dot(n, cross(f, X)), dot(n, X)), fib = noise(vec3(cos(th), sin(th), a * 0.4) * 1.7).y; vec3 iris = mix(c * 0.35, c * 1.5, fib) * mix(1.0, 0.25, smoothstep(0.42, 0.56, a)); vec3 e = mix(iris, white, smoothstep(0.55, 0.59, a)); return mix(vec3(0.005), e, smoothstep(0.2, 0.24, a)) * L + spec * 2.0; }   // an eye that follows you
     if (k == 3) { vec3 w = noise(n * 0.35) - 0.5; float b = noise(vec3(w.x * 0.25, n.y * 0.9 + w.y * 0.35, 0.3)).x; return mix(c * 0.45, mix(c, vec3(1), 0.55), smoothstep(0.3, 0.7, b)) * L * 1.1 + spec * 0.5; }   // planet
     if (k == 4) { float v = noise(n * 0.55 + noise(n * 0.3) * 0.3).x; float r = pow(1.0 - abs(v * 2.0 - 1.0), 3.0); return c * (0.12 + r * 7.0) + spec * 0.6; }                                         // ember
+    if (k == 6) { float lat = abs(fract(n.y * 3.5) - 0.5), lon = abs(fract(atan(n.z, n.x) / PI * 4.0 + floor(n.y * 3.5) * 0.37) - 0.5), pole = smoothstep(0.80, 0.84, abs(n.y)); float g = max(smoothstep(0.42, 0.47, lat), smoothstep(0.445, 0.48, lon) * step(0.3, fract(n.y * 1.75 + 0.2))); return mix(c, vec3(1), 0.3) * max(g * (1.0 - pole), smoothstep(0.93, 0.95, abs(n.y))) * 5.0 + c * 0.10 + spec * 1.2; }   // reactor: a dark ball, its seams alight
     float s = noise(n * 0.5 + noise(n * 0.4 + 0.3) * 0.5).x; return mix(c * 0.2, c, smoothstep(0.3, 0.7, s)) * 0.3 + env(reflect(wd, normalize(wn + (noise(n * 0.8) - 0.5) * 0.35))) * mix(c, vec3(1), 0.2) * 0.85;   // liquid metal
+}
+// slow waves over the surface, as if it had not quite set
+float wave(vec3 q) { q += 0.60 * sin(q.yzx * 1.7 + vec3(0.0, 1.7, 4.1)); q += 0.35 * sin(q.zxy * 2.9 + vec3(2.3, 0.4, 1.1)); return dot(sin(q * 1.9), vec3(0.33)); }
+vec3 ripple(int i, vec3 p, vec3 g) {
+    float a = sv(i, S_LIQUID); if (a < 0.01) return g; vec3 q = p / dice[i].pos.w * 2.1 + dice[i].info.w * 0.37; const vec2 e = vec2(0.04, -0.04);
+    vec3 n = (e.xyy * wave(q + e.xyy) + e.yyx * wave(q + e.yyx) + e.yxy * wave(q + e.yxy) + e.xxx * wave(q + e.xxx)) / (4.0 * 0.04 * 0.04); n -= g * dot(n, g); return normalize(g - n * a * 0.30);
 }
 vec3 metalEnv(vec3 d, float r) { return env(normalize(d + rndBall() * r)); }
 vec3 inkCol(int i, vec3 n, vec3 d) { vec3 c = dice[i].c[C_INK].rgb, m = metalEnv(reflect(d, n), 0.22) * c * 1.15 + c * irr(n) * 0.35, p = c * irr(n) + env(reflect(d, n)) * 0.03; return mix(p, m, sv(i, S_INKMETAL)) + c * sv(i, S_INKGLOW) * 3.0; }
@@ -265,8 +292,8 @@ vec3 bodyGuess(int i) { return mix(dice[i].c[C_A].rgb, dice[i].c[C_B].rgb, sv(i,
 
 // a cheap look at another die, as seen in a reflection or through this one
 vec3 glanceDie(int i, vec3 lp, vec3 g, vec3 d) {
-    g_vis = dice[i].c[0].w; g_pos = dice[i].pos.xyz; float ink = engraving(i, lp, g); vec3 n = toW(i, g), c = bodyGuess(i); if (ink > 0.5) return inkCol(i, n, d); float F = schlick(-dot(n, d), 0.05); vec3 r = env(reflect(d, n)); if (sv(i, S_METAL) > 0.5) return r * c;
-    float o = max(sv(i, S_OPA_A), sv(i, S_OPA_B)); vec3 thru = env(normalize(refract(d, n, 0.66) + vec3(0, 0.4, 0))); return r * F + (1.0 - F) * mix(thru * c * 0.5 + c * irr(n) * 0.4, c * irr(n), o);
+    g_vis = dice[i].c[0].w; g_pos = dice[i].pos.xyz; float ink = engraving(i, lp, g); vec3 glow = g_neon, n = toW(i, ripple(i, lp, g)), c = bodyGuess(i); if (ink > 0.5) return inkCol(i, n, d); float F = schlick(-dot(n, d), 0.05), pl = sv(i, S_PGLOW); if (pl > 0.0) glow += dice[i].c[C_B].rgb * pattern(i, lp) * pl * 3.0; vec3 r = env(reflect(d, n)); if (sv(i, S_METAL) > 0.5) return r * c + glow;
+    float o = max(sv(i, S_OPA_A), sv(i, S_OPA_B)); vec3 thru = env(normalize(refract(d, n, 0.66) + vec3(0, 0.4, 0))); return glow + r * F + (1.0 - F) * mix(thru * c * 0.5 + c * irr(n) * 0.4, c * irr(n), o);
 }
 vec3 outside(vec3 p, vec3 d, int skip) {
     int id; float t, v0 = g_vis; vec3 lp, g, c, p0 = g_pos; float tt = d.y < -1e-4 ? max(p.y, 0.0) / -d.y : 1e9; bool hit = hitDice(p, d, skip, id, t, lp, g) && t < tt; float far = hit ? t : tt; PHit h; vec3 oc;
@@ -286,7 +313,7 @@ vec3 insideDie(int i, vec3 p, vec3 d, float ior) {
         medium(i, p, d, t, s == 0 ? 18 : s == 1 ? 9 : 5, thr, col); if (max(thr.r, max(thr.g, thr.b)) < 0.012) break;
         if (ev == 1) { col += thr * coreCol(i, normalize(p + d * t), d); return col; }
         if (ev >= 2) { vec3 wn = toW(i, n), wd = toW(i, d), c = dice[i].c[ev == 2 ? C_GLIT : C_FOIL].rgb; if (ev == 2) c = mix(c, rainbow(h + dot(wn, wd) * 0.6) * 1.2, sv(i, S_HOLO)); vec3 r = reflect(wd, wn); col += thr * c * (metalEnv(r, ev == 2 ? 0.05 : 0.12) * 1.1 + irr(wn) * 0.45); return col; }
-        p += d * te; vec3 ng = g; float ink = engraving(i, p, ng); if (ink > 0.5) { vec3 c = dice[i].c[C_INK].rgb; col += thr * (c * irr(toW(i, g)) * mix(0.8, 0.6, sv(i, S_INKMETAL)) + c * sv(i, S_INKGLOW) * 3.0); return col; }
+        p += d * te; vec3 ng = g; float ink = engraving(i, p, ng); if (ink > 0.5) { vec3 c = dice[i].c[C_INK].rgb; col += thr * (c * irr(toW(i, g)) * mix(0.8, 0.6, sv(i, S_INKMETAL)) + c * sv(i, S_INKGLOW) * 3.0); return col; } col += thr * g_neon;
         if (rough > 0.01) g = normalize(g + rndBall() * rough * 0.45); float c = clamp(dot(d, g), 0.0, 1.0), F = fresnel(c, 1.0 / ior); vec3 o = refract(d, -g, ior);
         if (F < 0.999) col += thr * (1.0 - F) * outside(dice[i].pos.xyz + toW(i, p), toW(i, o), i);
         thr *= F; d = reflect(d, g); p -= g * 1e-4 * R; if (max(thr.r, max(thr.g, thr.b)) < 0.025) return col;
@@ -295,11 +322,12 @@ vec3 insideDie(int i, vec3 p, vec3 d, float ior) {
 }
 vec3 shadeDie(int i, vec3 wp, vec3 lp, vec3 g, vec3 d, int ch) {
     g_vis = dice[i].c[0].w; g_pos = wp; vec3 gg = g; float ink = engraving(i, lp, gg), rough = sv(i, S_ROUGH); if (ink > 0.5) return inkCol(i, toW(i, gg), d);
+    vec3 glow = g_neon; g = ripple(i, lp, g); if (dot(toW(i, g), d) > -0.03) g = gg; gg = g;
     if (rough > 0.01) { g = normalize(g + rndBall() * rough * 0.45); if (dot(toW(i, g), d) > -0.01) g = gg; }
     vec3 n = toW(i, g), r = reflect(d, n); float c = clamp(-dot(n, d), 0.0, 1.0), ir = sv(i, S_IRID); vec3 film = mix(vec3(1), rainbow(c * 1.25 + noise(lp * 0.22).x * 0.8), min(ir * 1.2, 1.0));
     vec3 R = outside(wp + n * 1e-3, r.y < 0.0 && wp.y < 1e-3 ? vec3(r.x, -r.y, r.z) : r, i);
-    if (sv(i, S_METAL) > 0.5) { vec3 m = mix(dice[i].c[C_A].rgb, dice[i].c[C_B].rgb, pattern(i, lp)); return R * mix(m, vec3(1), pow(1.0 - c, 5.0)) * mix(vec3(1), film * 1.3, ir) + m * irr(n) * 0.12; }
+    if (sv(i, S_METAL) > 0.5) { float pt = pattern(i, lp); vec3 m = mix(dice[i].c[C_A].rgb, dice[i].c[C_B].rgb, pt); return glow + dice[i].c[C_B].rgb * pt * sv(i, S_PGLOW) * 3.0 + R * mix(m, vec3(1), pow(1.0 - c, 5.0)) * mix(vec3(1), film * 1.3, ir) + m * irr(n) * 0.12; }
     float ior = sv(i, S_IOR), ds = sv(i, S_DISP); vec3 w = vec3(1); if (ds > 0.01) { w = vec3(ch == 0, ch == 1, ch == 2) * 3.0; ior += float(ch - 1) * ds * 0.09; }
     float F = fresnel(c, ior); vec3 spec = R * mix(vec3(F), film * (F + 0.28 * (1.0 - c * 0.6)), ir); vec3 ld = refract(toL(i, d), g, 1.0 / ior);
-    return spec + (1.0 - F) * mix(vec3(1), 1.0 - film * 0.25, ir) * insideDie(i, lp - g * 2e-4, ld, ior) * w;
+    return glow + spec + (1.0 - F) * mix(vec3(1), 1.0 - film * 0.25, ir) * insideDie(i, lp - g * 2e-4, ld, ior) * w;
 }

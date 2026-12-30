@@ -55,14 +55,16 @@ static void makeShapes() {
 }
 
 // ---- the look of a die ----
-enum { F_OPA_A, F_OPA_B, F_PATTERN, F_PSCALE, F_SWIRL, F_CONTRAST, F_TINT, F_IOR, F_GLIT, F_GLITSZ, F_HOLO, F_FOIL, F_FOILSZ, F_ROUGH, F_IRID, F_DISP, F_METAL, F_ROUND, F_CORE, F_CORESZ, F_INKMETAL, F_INKGLOW, F_TRIM, F_NUMSZ, NF };
-enum { K_A, K_B, K_GLIT, K_FOIL, K_CORE, K_INK, NK };
-static const char* PATTERNS[8] = { "Solid", "Swirl", "Marble", "Fade", "Layers", "Smoke", "Speckle", "Ribbons" };
-static const char* CORES[6] = { "Nothing", "Pearl", "Eyeball", "Planet", "Ember", "Liquid metal" };
+enum { F_OPA_A, F_OPA_B, F_PATTERN, F_PSCALE, F_SWIRL, F_CONTRAST, F_TINT, F_IOR, F_GLIT, F_GLITSZ, F_HOLO, F_FOIL, F_FOILSZ, F_ROUGH, F_IRID, F_DISP, F_METAL, F_ROUND, F_CORE, F_CORESZ, F_INKMETAL, F_INKGLOW, F_TRIM, F_NUMSZ, F_LIQUID, F_PGLOW, F_EDGE, F_HOLLOW, NF };
+enum { K_A, K_B, K_GLIT, K_FOIL, K_CORE, K_INK, K_NEON, NK };
+static const int NF2 = 24, NK2 = 6;   // how many of each the files of version 1 and 2 have
+static const int PATS = 12, CORS = 7;
+static const char* PATTERNS[PATS] = { "Solid", "Swirl", "Marble", "Fade", "Layers", "Smoke", "Speckle", "Ribbons", "Circuit", "Rings", "Hex mesh", "Data" };
+static const char* CORES[CORS] = { "Nothing", "Pearl", "Eyeball", "Planet", "Ember", "Liquid metal", "Reactor" };
 struct Look {
-    float f[NF] = { .05f, .5f, 0, 3, .5f, .5f, .5f, 1.56f, 0, .4f, 0, 0, .5f, 0, 0, 0, 0, .25f, 0, .5f, 1, 0, 0, .8f }; u32 c[NK] = { 0x8A2BE2, 0xF4F0FF, 0xFFE9B0, 0xFFC24A, 0xF6EEE6, 0xFFD27A };
+    float f[NF] = { .05f, .5f, 0, 3, .5f, .5f, .5f, 1.56f, 0, .4f, 0, 0, .5f, 0, 0, 0, 0, .25f, 0, .5f, 1, 0, 0, .8f, 0, 0, 0, 0 }; u32 c[NK] = { 0x8A2BE2, 0xF4F0FF, 0xFFE9B0, 0xFFC24A, 0xF6EEE6, 0xFFD27A, 0x20E0FF };
 };
-static const float LO[NF] = { 0, 0, 0, 1, 0, 0, 0, 1.3f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .15f, 0, 0, 0, .4f }, HI[NF] = { 1, 1, 7, 9, 1, 1, 1, 2.4f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 1.1f };
+static const float LO[NF] = { 0, 0, 0, 1, 0, 0, 0, 1.3f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .15f, 0, 0, 0, .4f, 0, 0, 0, 0 }, HI[NF] = { 1, 1, PATS - 1, 9, 1, 1, 1, 2.4f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, CORS - 1, 1, 1, 1, 1, 1.1f, 1, 1, 1, 1 };
 
 enum { FK_NUMBER, FK_PIPS, FK_TEXT, FK_SYMBOL, FK_DRAWN, FK_BLANK, FKS };
 static const char* FACE_KIND[FKS] = { "Number", "Pips", "Text", "Symbol", "Drawn", "Blank" };
@@ -77,13 +79,15 @@ static const char* LAMP_KIND[LKS] = { "Soft box", "Round lamp", "Ring light", "W
 struct LampDef { int kind = LK_BOX; bool on = true; float az = 0, el = 45, w = .4f, h = .4f, roll = 0, soft = .12f, power = 8, x = 0, z = 0; u32 col = 0xFFFFFF; bool local() const { return kind >= LK_BALL; } };   // distant: degrees and size seen from one unit away. On the table: w is the size of the glow, h how high it stands
 struct Box { float az, el, hw, hh; u32 col; float k; };
 struct Lighting { const char* name; u32 top, hor, bot; float amb, expo; std::vector<Box> b; };
-static const Lighting LIGHTS[6] = {
+static const int LIGHTINGS = 7;
+static const Lighting LIGHTS[LIGHTINGS] = {
     { "Soft boxes", 0xA8B0C8, 0x8890A8, 0x40404C, .5f, 1.0f, { {-48,50,.42f,.42f,0xFFF6EC,10}, {62,38,.22f,.6f,0xE4EEFF,7}, {168,33,.8f,.05f,0xFFFFFF,9}, {20,80,.3f,.3f,0xFFFFFF,4} } },
     { "Golden hour", 0x6888C0, 0xF0A868, 0x60402C, .55f, 1.0f, { {-68,24,.24f,.24f,0xFFB050,30}, {110,55,.5f,.4f,0xA0C0FF,2.2f}, {172,30,.6f,.05f,0xFFC890,9} } },
     { "Neon", 0x141028, 0x2A1850, 0x100818, .8f, 1.15f, { {-70,34,.1f,.8f,0xFF20A0,26}, {70,34,.1f,.8f,0x20B0FF,26}, {176,30,.8f,.035f,0x9040FF,26}, {0,78,.22f,.22f,0xFFFFFF,5} } },
     { "Moonlight", 0x1C2C50, 0x283C60, 0x080C14, .7f, 1.3f, { {40,55,.16f,.16f,0xC8DCFF,40}, {-120,30,.6f,.3f,0x4870C0,2.5f} } },
     { "Gallery", 0xF4F2F0, 0xE8E4E0, 0xA8A098, .62f, .85f, { {-30,62,.5f,.2f,0xFFFFFF,9}, {30,62,.5f,.2f,0xFFFFFF,9}, {180,40,.6f,.07f,0xFFFFFF,7} } },
-    { "Candle glow", 0x281408, 0x3C1C0C, 0x140804, .8f, 1.25f, { {-55,26,.09f,.17f,0xFFB060,80}, {48,20,.07f,.14f,0xFFA850,60}, {170,24,.08f,.15f,0xFFC070,50} } } };
+    { "Candle glow", 0x281408, 0x3C1C0C, 0x140804, .8f, 1.25f, { {-55,26,.09f,.17f,0xFFB060,80}, {48,20,.07f,.14f,0xFFA850,60}, {170,24,.08f,.15f,0xFFC070,50} } },
+    { "Chrome lab", 0x5A6484, 0x10101C, 0x181422, .9f, 1.05f, { {-32,58,.75f,.13f,0xF4F8FF,12}, {-82,24,.12f,.9f,0xFF2E9A,17}, {82,24,.12f,.9f,0x27E0FF,17}, {170,34,.9f,.06f,0xC8D4FF,11}, {40,74,.10f,.5f,0xFFFFFF,10} } } };
 static const int MAXLAMP = 8;
 
 // ---- props ----
@@ -114,7 +118,7 @@ static bool faceCounts(const DieDef& d, int f) { return d.face[f].kind <= FK_PIP
 
 // ---- ready-made looks ----
 struct Preset { const char* name; Look k; std::string font; };
-static std::vector<Preset> g_presets;
+static std::vector<Preset> g_presets; static int Y2K0 = 0;   // where the chrome and neon looks begin
 static void makePresets() {
     auto add = [](const char* n, const char* font, u32 a, u32 b, u32 ink, std::initializer_list<std::pair<int, float>> fs, std::initializer_list<std::pair<int, u32>> cs = {}) { Preset p; p.name = n; p.font = font; p.k.c[K_A] = a; p.k.c[K_B] = b; p.k.c[K_INK] = ink; for (auto& f : fs) p.k.f[f.first] = f.second; for (auto& c : cs) p.k.c[c.first] = c.second; g_presets.push_back(p); };
     add("Amethyst", "Georgia", 0x9A3CF0, 0xE9C8FF, 0xFFD27A, { {F_PATTERN,5},{F_OPA_A,.04f},{F_OPA_B,.42f},{F_PSCALE,3},{F_TINT,.55f} });
@@ -141,19 +145,33 @@ static void makePresets() {
     add("Mercury drop", "Times New Roman", 0xEAF2FF, 0xFFFFFF, 0x9AB0D0, { {F_OPA_A,0},{F_TINT,.12f},{F_CORE,5},{F_CORESZ,.7f},{F_DISP,.4f},{F_IOR,1.6f} }, { {K_CORE,0xD8E0F0} });
     add("Bone", "Palatino Linotype", 0xE8D8B8, 0x8A6A48, 0x2A1A10, { {F_PATTERN,6},{F_OPA_A,1},{F_OPA_B,1},{F_PSCALE,6},{F_ROUGH,.35f},{F_ROUND,.65f},{F_INKMETAL,0},{F_CONTRAST,.1f} });
     add("Night glitter", "Georgia", 0x06060C, 0x202040, 0xE0E8FF, { {F_OPA_A,.3f},{F_GLIT,1},{F_GLITSZ,.5f},{F_HOLO,.8f},{F_TINT,.35f} }, { {K_GLIT,0xD0E0FF} });
+    Y2K0 = (int)g_presets.size();   // chrome, neon and gel. Only ever add behind the last one: scenes and games count from the front
+    add("Liquid chrome", "Megacorp", 0xE6ECF6, 0xFFFFFF, 0x0A0A10, { {F_METAL,1},{F_LIQUID,.75f},{F_ROUND,.5f},{F_INKMETAL,0} });
+    add("Hot pink chrome", "Nebula Soft", 0xDDE4F0, 0xFFFFFF, 0xFF1E8C, { {F_METAL,1},{F_LIQUID,.3f},{F_ROUND,.3f},{F_INKMETAL,0},{F_INKGLOW,.75f},{F_EDGE,.35f} }, { {K_NEON,0xFF1E8C} });
+    add("Black chrome", "Quasar Grid", 0x3C424E, 0x9AA4B4, 0x20E8FF, { {F_METAL,1},{F_LIQUID,.6f},{F_ROUND,.25f},{F_INKMETAL,0},{F_INKGLOW,.8f} });
+    add("Petrol spill", "Megacorp", 0x8088A8, 0x505060, 0xFFFFFF, { {F_METAL,1},{F_LIQUID,.9f},{F_IRID,1},{F_ROUND,.6f},{F_INKMETAL,0},{F_INKGLOW,.15f} });
+    add("Neon tube", "Synthskin", 0x181030, 0x402080, 0xFF2EA8, { {F_OPA_A,.1f},{F_TINT,.35f},{F_ROUND,.12f},{F_EDGE,.7f},{F_INKMETAL,0},{F_INKGLOW,.8f} }, { {K_NEON,0x20E0FF} });
+    add("Motherboard", "Quasar Grid", 0x07100E, 0x20FF9A, 0xE8FFF4, { {F_PATTERN,8},{F_OPA_A,1},{F_OPA_B,1},{F_PSCALE,3.6f},{F_CONTRAST,1},{F_PGLOW,.55f},{F_ROUND,.15f},{F_INKMETAL,1} });
+    add("Hologram", "Voidrunner", 0xE8F4FF, 0x70E0FF, 0xFFFFFF, { {F_PATTERN,9},{F_OPA_A,.02f},{F_OPA_B,.12f},{F_PSCALE,3.2f},{F_CONTRAST,.7f},{F_PGLOW,.3f},{F_IRID,1},{F_DISP,.5f},{F_TINT,.15f},{F_ROUND,.1f},{F_INKMETAL,0},{F_INKGLOW,.3f} });
+    add("Acid drop", "Black ICE", 0xB8FF10, 0xF0FFB0, 0x0C1004, { {F_OPA_A,.06f},{F_TINT,.55f},{F_CORE,5},{F_CORESZ,.72f},{F_ROUND,.55f},{F_INKMETAL,0} }, { {K_CORE,0xE4F0E0} });
+    add("Force field", "Voidrunner", 0x081838, 0x40A0FF, 0xD0F0FF, { {F_PATTERN,10},{F_OPA_A,.12f},{F_OPA_B,.35f},{F_PSCALE,3.4f},{F_CONTRAST,.95f},{F_PGLOW,.6f},{F_TINT,.5f},{F_EDGE,.25f},{F_ROUND,.12f},{F_INKMETAL,0},{F_INKGLOW,.7f} }, { {K_NEON,0x40A0FF} });
+    add("Data leak", "Megacorp", 0x0C0A0A, 0xFF7A18, 0xFFE0B8, { {F_PATTERN,11},{F_OPA_A,1},{F_OPA_B,1},{F_PSCALE,4},{F_CONTRAST,1},{F_PGLOW,.6f},{F_ROUND,.2f},{F_INKMETAL,1} });
+    add("Reactor", "Synthskin", 0xD8E8FF, 0xFFFFFF, 0xB060FF, { {F_OPA_A,0},{F_TINT,.15f},{F_CORE,6},{F_CORESZ,.78f},{F_ROUND,.1f},{F_IOR,1.6f},{F_EDGE,.3f},{F_INKMETAL,0},{F_INKGLOW,.7f} }, { {K_CORE,0x9040FF},{K_NEON,0x9040FF} });
+    add("Bondi gel", "Nebula Soft", 0x10B0D8, 0xC0F4FF, 0xF6FCFF, { {F_PATTERN,3},{F_OPA_A,.12f},{F_OPA_B,.3f},{F_TINT,.6f},{F_ROUND,.85f},{F_SWIRL,.2f},{F_INKMETAL,1},{F_TRIM,.3f} });
 }
 static Look randomLook(Rng& r) {
     Look k; auto hsv = [](float h, float s, float v) { h = fractf(h) * 6; auto q = [&](float n) { float t = fmodf(n + h, 6.f); return v - v * s * std::max(0.f, std::min(std::min(t, 4 - t), 1.f)); }; return (u32)(q(5) * 255) << 16 | (u32)(q(3) * 255) << 8 | (u32)(q(1) * 255); };
     float h = r.f(), h2 = h + (r.chance(.5f) ? r.range(.05f, .2f) : r.range(.35f, .65f)); k.c[K_A] = hsv(h, r.range(.55f, 1), r.range(.35f, 1)); k.c[K_B] = hsv(h2, r.range(.1f, .95f), r.range(.6f, 1)); k.c[K_GLIT] = r.chance(.5f) ? 0xFFFFFF : hsv(h2, .35f, 1); k.c[K_FOIL] = r.chance(.6f) ? 0xFFC24A : r.chance(.5f) ? 0xE8ECF4 : 0xF0A088; k.c[K_CORE] = hsv(h2 + .1f, .7f, 1);
-    static const u32 inks[6] = { 0xFFD27A, 0xF2F4FA, 0xFFFFFF, 0xF0A890, 0x101014, 0xE8F8FF }; k.c[K_INK] = inks[r.i(6)]; k.f[F_INKMETAL] = r.chance(.65f) ? 1.f : 0.f; k.f[F_PATTERN] = (float)r.i(8);
+    static const u32 inks[6] = { 0xFFD27A, 0xF2F4FA, 0xFFFFFF, 0xF0A890, 0x101014, 0xE8F8FF }; k.c[K_INK] = inks[r.i(6)]; k.f[F_INKMETAL] = r.chance(.65f) ? 1.f : 0.f; k.f[F_PATTERN] = (float)r.i(r.chance(.35f) ? PATS : 8);
     k.f[F_OPA_A] = r.chance(.7f) ? r.range(0, .15f) : r.range(.6f, 1); k.f[F_OPA_B] = r.range(.1f, r.chance(.5f) ? .4f : 1); k.f[F_PSCALE] = r.range(1.8f, 5); k.f[F_SWIRL] = r.f(); k.f[F_CONTRAST] = r.range(.2f, .9f); k.f[F_TINT] = r.range(.2f, .7f);
     if (r.chance(.4f)) { k.f[F_GLIT] = r.range(.35f, .95f); k.f[F_GLITSZ] = r.f() * .7f; k.f[F_HOLO] = r.chance(.5f) ? r.f() : 0; } if (r.chance(.25f)) { k.f[F_FOIL] = r.range(.25f, .75f); k.f[F_FOILSZ] = r.f(); } if (r.chance(.3f)) k.f[F_IRID] = r.f(); if (r.chance(.25f)) { k.f[F_DISP] = r.range(.3f, 1); k.f[F_IOR] = r.range(1.5f, 2.2f); }
-    if (r.chance(.08f)) k.f[F_METAL] = 1; if (r.chance(.2f)) { k.f[F_CORE] = 1.f + r.i(5); k.f[F_CORESZ] = r.range(.5f, .95f); k.f[F_OPA_A] *= .3f; k.f[F_OPA_B] = std::min(k.f[F_OPA_B], .25f); } if (r.chance(.12f)) k.f[F_ROUGH] = r.range(.2f, .7f); if (r.chance(.2f)) k.f[F_TRIM] = r.range(.2f, .8f); if (r.chance(.12f)) k.f[F_INKGLOW] = r.f(); k.f[F_ROUND] = r.chance(.5f) ? .1f : r.range(.2f, .7f); return k;
+    if (r.chance(.08f)) k.f[F_METAL] = 1; if (r.chance(.2f)) { k.f[F_CORE] = 1.f + r.i(5); k.f[F_CORESZ] = r.range(.5f, .95f); k.f[F_OPA_A] *= .3f; k.f[F_OPA_B] = std::min(k.f[F_OPA_B], .25f); } if (r.chance(.12f)) k.f[F_ROUGH] = r.range(.2f, .7f); if (r.chance(.2f)) k.f[F_TRIM] = r.range(.2f, .8f); if (r.chance(.12f)) k.f[F_INKGLOW] = r.f(); k.f[F_ROUND] = r.chance(.5f) ? .1f : r.range(.2f, .7f);
+    if (r.chance(.15f)) k.f[F_METAL] = 1; if (k.f[F_METAL] > .5f && r.chance(.6f)) k.f[F_LIQUID] = r.range(.2f, 1); if (k.f[F_PATTERN] > 7.5f) { k.f[F_PGLOW] = r.range(.3f, .8f); k.f[F_CONTRAST] = r.range(.8f, 1); } if (r.chance(.2f)) { k.f[F_EDGE] = r.range(.2f, .8f); k.c[K_NEON] = hsv(h2, .85f, 1); } return k;
 }
 
 // ---- files: plain text ----
 static std::string saveText(const SetDef& s) {
-    std::string o = "ggdice 2\n"; char b[256]; snprintf(b, sizeof b, "scene %d %d %g %g %g %g %g %06X\n", s.s.light, s.s.table, s.s.turn, s.s.bright, s.s.lens, s.s.glare, s.s.gloss, s.s.col); o += b;
+    std::string o = "ggdice 3\n"; char b[256]; snprintf(b, sizeof b, "scene %d %d %g %g %g %g %g %06X\n", s.s.light, s.s.table, s.s.turn, s.s.bright, s.s.lens, s.s.glare, s.s.gloss, s.s.col); o += b;
     snprintf(b, sizeof b, "room %06X %06X %06X %g %g\n", s.s.sky[0], s.s.sky[1], s.s.sky[2], s.s.amb, s.s.expo); o += b;
     if (s.game >= 0) o += std::string("game ") + gameKey(s.game) + "\n";
     for (auto& l : s.s.lamp) { snprintf(b, sizeof b, "lamp %d %d %g %g %g %g %g %g %g %g %g %06X\n", l.kind, l.on, l.az, l.el, l.w, l.h, l.roll, l.soft, l.power, l.x, l.z, l.col); o += b; }
@@ -166,16 +184,16 @@ static std::string saveText(const SetDef& s) {
 }
 static float okf(float v, float a, float b, float def) { return v >= a && v <= b ? v : def; }   // also refuses NaN
 static bool loadText(const std::string& t, SetDef& out) {
-    if (t.compare(0, 8, "ggdice 1") && t.compare(0, 8, "ggdice 2")) return false; SetDef s; const bool v1 = t[7] == '1'; auto in = [](int v, int n) { return v >= 0 && v < n; }; size_t p = 0; FaceArt* last = nullptr;
+    if (t.compare(0, 7, "ggdice ") || t.size() < 8 || t[7] < '1' || t[7] > '3') return false; SetDef s; const bool v1 = t[7] == '1'; const int nf = t[7] == '3' ? NF : NF2, nk = t[7] == '3' ? NK : NK2; auto in = [](int v, int n) { return v >= 0 && v < n; }; size_t p = 0; FaceArt* last = nullptr;
     while (p < t.size()) {
         size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); std::string l = t.substr(p, e - p); p = e + 1; if (!l.empty() && l.back() == '\r') l.pop_back(); int n = 0;
-        if (!l.compare(0, 6, "scene ")) { SceneDef q; unsigned c = 0; if (sscanf(l.c_str(), "scene %d %d %f %f %f %f %f %x", &q.light, &q.table, &q.turn, &q.bright, &q.lens, &q.glare, &q.gloss, &c) != 8) return false; q.light = std::max(0, std::min(5, q.light)); q.table = std::max(0, std::min(6, q.table)); q.turn = okf(q.turn, -1, 1, 0); q.bright = okf(q.bright, .2f, 3, 1); q.lens = okf(q.lens, 0, 1, 0); q.glare = okf(q.glare, 0, 1, .5f); q.gloss = okf(q.gloss, 0, 1, .5f); q.col = c & 0xFFFFFF; q.lighting(q.light); if (!v1) q.lamp.clear(); s.s = q; }
+        if (!l.compare(0, 6, "scene ")) { SceneDef q; unsigned c = 0; if (sscanf(l.c_str(), "scene %d %d %f %f %f %f %f %x", &q.light, &q.table, &q.turn, &q.bright, &q.lens, &q.glare, &q.gloss, &c) != 8) return false; q.light = std::max(0, std::min(LIGHTINGS - 1, q.light)); q.table = std::max(0, std::min(6, q.table)); q.turn = okf(q.turn, -1, 1, 0); q.bright = okf(q.bright, .2f, 3, 1); q.lens = okf(q.lens, 0, 1, 0); q.glare = okf(q.glare, 0, 1, .5f); q.gloss = okf(q.gloss, 0, 1, .5f); q.col = c & 0xFFFFFF; q.lighting(q.light); if (!v1) q.lamp.clear(); s.s = q; }
         else if (!l.compare(0, 5, "room ")) { unsigned a, b, c; float m, x; if (sscanf(l.c_str(), "room %x %x %x %f %f", &a, &b, &c, &m, &x) != 5) return false; s.s.sky[0] = a & 0xFFFFFF; s.s.sky[1] = b & 0xFFFFFF; s.s.sky[2] = c & 0xFFFFFF; s.s.amb = okf(m, 0, 2, .5f); s.s.expo = okf(x, .2f, 4, 1); }
         else if (!l.compare(0, 5, "game ")) s.game = gameIndex(l.substr(5));
         else if (!l.compare(0, 5, "lamp ")) { LampDef q; int on; unsigned c; if ((int)s.s.lamp.size() >= MAXLAMP || sscanf(l.c_str(), "lamp %d %d %f %f %f %f %f %f %f %f %f %x", &q.kind, &on, &q.az, &q.el, &q.w, &q.h, &q.roll, &q.soft, &q.power, &q.x, &q.z, &c) != 12 || !in(q.kind, LKS)) return false; q.on = on != 0; q.az = okf(q.az, -180, 180, 0); q.el = okf(q.el, 0, 90, 45); q.w = okf(q.w, .02f, 2, .4f); q.h = okf(q.h, .02f, 8, .4f); q.roll = okf(q.roll, -90, 90, 0); q.soft = okf(q.soft, 0, 1, .12f); q.power = okf(q.power, 0, 100, 8); q.x = okf(q.x, -40, 40, 0); q.z = okf(q.z, -40, 40, 0); q.col = c & 0xFFFFFF; s.s.lamp.push_back(q); }
         else if (!l.compare(0, 5, "prop ")) { PropDef q; int o, f, y, m; unsigned a, b, c; if ((int)s.s.prop.size() >= MAXPROP || sscanf(l.c_str(), "prop %d %d %d %d %d %d %d %d %d %x %x %x %f %f %f %f", &q.kind, &q.style, &o, &f, &y, &m, &q.matA, &q.matB, &q.floor, &a, &b, &c, &q.size, &q.x, &q.z, &q.yaw) != 16 || !in(q.kind, PRS) || !in(q.style, 3) || !in(q.matA, MTS) || !in(q.matB, MTS) || !in(q.floor, MTS)) return false; q.on = o != 0; q.front = f != 0; q.tray = y != 0; q.moved = m != 0; q.colA = a & 0xFFFFFF; q.colB = b & 0xFFFFFF; q.colF = c & 0xFFFFFF; q.size = okf(q.size, 1, 2, 1); q.x = okf(q.x, -60, 60, 0); q.z = okf(q.z, -60, 60, 0); q.yaw = okf(q.yaw, -7, 7, 0); s.s.prop.push_back(q); }
         else if (!l.compare(0, 4, "die ")) { int sh = 0, bo = 0; float sz = 1; if (sscanf(l.c_str(), "die %d %f %d %n", &sh, &sz, &bo, &n) < 3 || sh < 0 || sh >= SHAPES || s.d.size() >= 12) return false; DieDef d = newDie(sh); for (auto& f : d.face) f = FaceArt(); d.size = okf(sz, .5f, 3, 1); d.bold = bo != 0; d.font = n > 0 && n < (int)l.size() ? l.substr(n, 60) : "Georgia"; s.d.push_back(d); last = nullptr; }
-        else if (!l.compare(0, 4, "look") && !s.d.empty()) { const char* q = l.c_str() + 4; char* z; Look k; for (int i = 0; i < NF; i++) { float v = strtof(q, &z); if (z == q) return false; q = z; k.f[i] = okf(v, LO[i], HI[i], k.f[i]); } for (int i = 0; i < NK; i++) { u32 v = strtoul(q, &z, 16); if (z == q) return false; q = z; k.c[i] = v & 0xFFFFFF; } s.d.back().look = k; }
+        else if (!l.compare(0, 4, "look") && !s.d.empty()) { const char* q = l.c_str() + 4; char* z; Look k; for (int i = 0; i < nf; i++) { float v = strtof(q, &z); if (z == q) return false; q = z; k.f[i] = okf(v, LO[i], HI[i], k.f[i]); } for (int i = 0; i < nk; i++) { u32 v = strtoul(q, &z, 16); if (z == q) return false; q = z; k.c[i] = v & 0xFFFFFF; } s.d.back().look = k; }
         else if (!l.compare(0, 5, "face ") && !s.d.empty()) { int i, k, y; if (sscanf(l.c_str(), "face %d %d %d%n", &i, &k, &y, &n) < 3 || i < 0 || i >= (int)s.d.back().face.size() || k < 0 || k >= FKS || y < 0) return false; last = &s.d.back().face[i]; last->kind = k; last->sym = y % 24; last->text = n + 1 < (int)l.size() ? l.substr(n + 1, 12) : ""; }
         else if (!l.compare(0, 5, "draw ") && last) { if (l.size() != 5 + DRAW * DRAW / 4) return false; last->px.assign(DRAW * DRAW, 0); for (int i = 0; i < DRAW * DRAW / 4; i++) { char c = l[5 + i]; int v = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; for (int b = 0; b < 4; b++) last->px[i * 4 + b] = v >> (3 - b) & 1; } }
     }
@@ -185,9 +203,11 @@ static SetDef starterSet(int preset) {
     SetDef s; static const int order[7] = { D4, D6, D8, D10, D100, D12, D20 }; for (int k : order) { DieDef d = newDie(k); d.look = g_presets[preset].k; d.font = g_presets[preset].font; for (auto& f : d.face) f.kind = FK_NUMBER; s.d.push_back(d); } return s;
 }
 // File > New
-static const char* TEMPLATES[10] = { "Roleplaying set of 7", "Two D6 for board games", "Six D6", "Twelve small D6 (12 mm)", "Ten D10 pool", "Percentile pair", "D20 ladder, 10 to 40 mm", "One giant D20", "Tavern table: tower, cup, tray, candle", "Empty table with one D6" };
+static const int TEMPS = 11;
+static const char* TEMPLATES[TEMPS] = { "Roleplaying set of 7", "Two D6 for board games", "Six D6", "Twelve small D6 (12 mm)", "Ten D10 pool", "Percentile pair", "D20 ladder, 10 to 40 mm", "One giant D20", "Tavern table: tower, cup, tray, candle", "Empty table with one D6", "Y2K set: chrome, neon and gel" };
 static SetDef makeTemplate(int k) {
     if (k == 0) return starterSet(0); SetDef s; auto add = [&](int shape, int preset, float size = 1) { DieDef d = newDie(shape); d.look = g_presets[preset].k; d.font = g_presets[preset].font; d.size = size; s.d.push_back(d); };
     if (k == 1) { add(D6, 16); add(D6, 13); } if (k == 2) for (int i = 0; i < 6; i++) add(D6, i & 1 ? 4 : 16); if (k == 3) for (int i = 0; i < 12; i++) add(D6, 2, .75f); if (k == 4) for (int i = 0; i < 10; i++) add(D10, i < 7 ? 12 : 1); if (k == 5) { add(D100, 6); add(D10, 6); } if (k == 6) { static const float Z[5] = { 10, 14, 20, 28, 40 }; for (int i = 0; i < 5; i++) add(D20, 2, Z[i] / MM); } if (k == 7) add(D20, 1, 40 / MM);
-    if (k == 8) { s = starterSet(1); s.s.table = 1; s.s.lighting(1); s.s.prop.push_back(newProp(PR_TOWER)); s.s.prop.push_back(newProp(PR_CUP)); PropDef t = newProp(PR_TRAY); t.style = 2; s.s.prop.push_back(t); s.s.lamp.push_back(newLamp(LK_CANDLE)); } if (k == 9) add(D6, 13); return s;
+    if (k == 8) { s = starterSet(1); s.s.table = 1; s.s.lighting(1); s.s.prop.push_back(newProp(PR_TOWER)); s.s.prop.push_back(newProp(PR_CUP)); PropDef t = newProp(PR_TRAY); t.style = 2; s.s.prop.push_back(t); s.s.lamp.push_back(newLamp(LK_CANDLE)); } if (k == 9) add(D6, 13);
+    if (k == 10) { static const int L[7] = { 4, 1, 11, 5, 8, 10, 0 }, SH[7] = { D4, D6, D8, D10, D100, D12, D20 }; for (int i = 0; i < 7; i++) { add(SH[i], Y2K0 + L[i]); for (auto& f : s.d.back().face) f.kind = FK_NUMBER; } s.s.lighting(6); s.s.table = 3; s.s.col = 0x07070C; s.s.gloss = .8f; s.s.glare = .75f; } return s;
 }

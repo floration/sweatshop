@@ -2,33 +2,14 @@
 // How things look and where they stand is up to the theme (alchemy.h is the first one).
 #pragma once
 #include "art.h"
+#include "fonts.h"
 
-static const u8 FONT_TTF[] = {
-#include "font_alkhemikal.inc"
-};
 static constexpr u32 rgb(u32 h, u32 a = 255) { return (h >> 16 & 255) | (h & 0xFF00) | (h & 255) << 16 | a << 24; }   // 0xRRGGBB to memory order
 static u32 mixc(u32 a, u32 b, float t) { u32 o = 0; for (int s = 0; s < 24; s += 8) o |= (u32)(lerpf((float)(a >> s & 255), (float)(b >> s & 255), sat(t)) + .5f) << s; return o; }
 static float luma(u32 c) { return ((c >> 16 & 255) * .3f + (c >> 8 & 255) * .59f + (c & 255) * .11f) / 255; }
 static u32 hsvc(float h, float s, float v) { h = fractf(h) * 6; auto q = [&](float n) { float t = fmodf(n + h, 6.f); return v - v * s * std::max(0.f, std::min(std::min(t, 4 - t), 1.f)); }; return (u32)(q(5) * 255 + .5f) << 16 | (u32)(q(3) * 255 + .5f) << 8 | (u32)(q(1) * 255 + .5f); }
 static void toHsv(u32 c, float& h, float& s, float& v) { float r = (c >> 16 & 255) / 255.f, g = (c >> 8 & 255) / 255.f, b = (c & 255) / 255.f, mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b)), d = mx - mn; v = mx; s = mx > 0 ? d / mx : 0; if (d > 1e-5f) h = fractf((mx == r ? (g - b) / d : mx == g ? 2 + (b - r) / d : 4 + (r - g) / d) / 6); }
 
-static std::string ttfFace(const u8* d, size_t N) {   // family name out of a font file
-    auto b16 = [&](size_t o) { return o + 2 <= N ? (u32)(d[o] << 8 | d[o + 1]) : 0u; }; auto b32 = [&](size_t o) { return b16(o) << 16 | b16(o + 2); }; std::wstring face; u32 nt = b16(4);
-    for (u32 i = 0; i < nt; i++) { size_t r = 12 + 16 * (size_t)i; if (r + 16 > N || memcmp(d + r, "name", 4)) continue; size_t t = b32(r + 8); u32 cnt = b16(t + 2), so = b16(t + 4); for (u32 k = 0; k < cnt; k++) { size_t e = t + 6 + 12 * (size_t)k; u32 plat = b16(e), nid = b16(e + 6), ln = b16(e + 8); size_t s = t + so + b16(e + 10); if (nid != 1 || s + ln > N || (plat != 3 && !face.empty())) continue; face.clear(); if (plat == 1) for (u32 q = 0; q < ln; q++) face.push_back(d[s + q]); else for (u32 q = 0; q + 1 < ln; q += 2) face.push_back((wchar_t)b16(s + q)); } }
-    return narrow(face);
-}
-struct PixFont { bool ok = false; int top = 3, cap = 9, adv[95] = {}; u32 rows[95][28] = {}; } g_pf;   // Alkhemikal, 16 pixels, no smoothing
-static bool loadPixFont() {
-    std::string face = ttfFace(FONT_TTF, sizeof FONT_TTF); DWORD nf = 0; if (face.empty() || !AddFontMemResourceEx((void*)FONT_TTF, sizeof FONT_TTF, 0, &nf)) return false;
-    HFONT f = CreateFontW(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, widen(face).c_str()); HDC dc = CreateCompatibleDC(0); BITMAPINFO bi = {}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = 32; bi.bmiHeader.biHeight = -32; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; void* bits = 0; HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, 0, 0); if (!f || !bm) return false;
-    HGDIOBJ ob = SelectObject(dc, bm), of = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetBkMode(dc, TRANSPARENT); const u32* p = (const u32*)bits; int top = 99, low = 0;
-    for (int c = 0; c < 95; c++) { memset(bits, 0, 32 * 32 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); int right = 0; for (int y = 0; y < 28; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (p[y * 32 + x] & 0xFF00) { m |= 1u << x; right = std::max(right, x + 1); } g_pf.rows[c][y] = m; if (c == 'E' - 32 && m) { top = std::min(top, y); low = y; } } g_pf.adv[c] = std::max((int)sz.cx, right ? right + 1 : 0); }
-    g_pf.top = top < 28 ? top : 3; g_pf.cap = std::max(5, low - g_pf.top + 1); g_pf.ok = top < 28;
-    // three signs that are easy to misread this small (T as C, 7 as T, 8 as S), drawn again in the same hand
-    static const struct { char c; const char* r[10]; } FIX[3] = { { 'T', { "########", "#..##..#", "...##", "...##", "...##", "...##", "...##", "...##", "...##", "..####" } }, { '7', { "######", "#...##", "....##", "...##", "...##", "..##", "..##", ".##", ".##", ".##" } }, { '8', { "..###", ".#..##", "##..##", ".##.#", "..###", ".#.###", "##..##", "##..##", "##..#", ".###" } } };
-    for (auto& f1 : FIX) { int c = f1.c - 32, wide = 0; memset(g_pf.rows[c], 0, sizeof g_pf.rows[c]); for (int y = 0; y < 10; y++) for (int x = 0; f1.r[y][x]; x++) if (f1.r[y][x] == '#') { g_pf.rows[c][std::min(27, g_pf.top + y)] |= 1u << x; wide = std::max(wide, x + 1); } g_pf.adv[c] = wide + 1; }
-    SelectObject(dc, ob); SelectObject(dc, of); DeleteObject(bm); DeleteObject(f); DeleteDC(dc); return g_pf.ok;
-}
 struct Input { int mx = 0, my = 0, wheel = 0; bool down = false, press = false, release = false, rdown = false, rpress = false, shift = false, ctrl = false; std::vector<int> keys; std::string chars; bool key(int k) const { return std::find(keys.begin(), keys.end(), k) != keys.end(); } };
 
 static float g_grain[64 * 64];   // smooth noise, -1 to 1: how a stroke of ink swells and thins
@@ -72,8 +53,14 @@ struct UI {
     void blit(const UI& s, int x, int y, float a = 1) { for (int j = 0; j < s.h; j++) for (int i = 0; i < s.w; i++) if (u32 q = s.px[(size_t)j * s.w + i]) if (q >> 24) dot(x + i, y + j, (q & 255) << 16 | (q & 0xFF00) | (q >> 16 & 255), (q >> 24) / 255.f * a); }
 
     // ---- letters ----
-    static int textW(const char* s, int k = 1) { int n = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) n += g_pf.adv[c]; } return n > 0 ? (n - 1) * k : 0; }
-    int text(int x, int y, const char* s, u32 c, int maxW = 9999, int k = 1) { int x0 = x; for (; *s; s++) { int g = (u8)*s - 32; if (g < 0 || g >= 95) continue; if (x + g_pf.adv[g] * k - x0 > maxW + k) break; for (int j = 0; j < 28; j++) if (u32 m = g_pf.rows[g][j]) for (int i = 0; i < 32; i++) if (m >> i & 1) for (int q = 0; q < k * k; q++) dot(x + i * k + q % k, y + (j - g_pf.top) * k + q / k, c, 1); x += g_pf.adv[g] * k; } return x; }   // y: top of the capitals
+    std::vector<std::string> cuts;   // while testing: texts that did not fit
+    static int textW(const char* s, int k = 1) { bool big = g_pf.smooth && k == 2; int n = 0; for (; *s; s++) { int c = (u8)*s - 32; if (c >= 0 && c < 95) n += big ? g_pf.adv2[c] : g_pf.adv[c]; } return n > 0 ? (n - 1) * (big ? 1 : k) : 0; }
+    int textS(int x, int y, const char* s, u32 c, int maxW, bool big) {   // smooth letters
+        const int N = Raster::N, x0 = x, top = big ? g_pf.top2 : g_pf.top; const int* adv = big ? g_pf.adv2 : g_pf.adv; const u8* a = big ? g_pf.a2.data() : g_pf.a1.data();
+        int over = std::max(0, textW(s, big ? 2 : 1) - maxW), len = (int)strlen(s), done = 0;   // a little too long: letters move closer, evenly
+        for (const char* p = s; *p; p++) { int g = (u8)*p - 32; if (g < 0 || g >= 95) continue; if (over && p > s) { int want = std::min(over, len - 1) * (int)(p - s) / (len - 1); x -= want - done; done = want; } if (x + adv[g] - x0 > maxW + 2) { if (note) cuts.push_back(s); break; } const u8* q = a + (size_t)g * N * N; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) if (int v = q[j * N + i]) dot(x + i - 4, y + j - top, c, powf(v / 255.f, .8f)); x += adv[g]; } return x;
+    }
+    int text(int x, int y, const char* s, u32 c, int maxW = 9999, int k = 1) { if (g_pf.smooth) return textS(x, y, s, c, maxW, k == 2); int x0 = x; for (; *s; s++) { int g = (u8)*s - 32; if (g < 0 || g >= 95) continue; if (x + g_pf.adv[g] * k - x0 > maxW + k) break; for (int j = 0; j < 28; j++) if (u32 m = g_pf.rows[g][j]) for (int i = 0; i < 32; i++) if (m >> i & 1) for (int q = 0; q < k * k; q++) dot(x + i * k + q % k, y + (j - g_pf.top) * k + q / k, c, 1); x += g_pf.adv[g] * k; } return x; }   // y: top of the capitals
     void textC(int cx, int y, const char* s, u32 c, int k = 1, int maxW = 9999) { int t = std::min(maxW, textW(s, k)); text(cx - t / 2, y, s, c, maxW, k); }
     void ringText(float cx, float cy, float r, const char* s, u32 c, float a0, float span) {   // letters standing on a circle, clockwise from a0, spread over span
         int total = 0; for (const char* p = s; *p; p++) total += g_pf.adv[(u8)*p - 32]; float at = 0; for (; *s; s++) {
