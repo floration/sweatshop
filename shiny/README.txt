@@ -236,6 +236,25 @@ The known cuts are recut to suit each material; your own keep their angles, so y
 Stones are convex solids of at most 96 facets, so there are no hearts, and very busy designs are thinned to fit.
 
 
+THE NAIL BAR (from the title or the shop)
+A real hand on the table and ten nails, each with a design of its own. Drag with the right button to turn the hand, wheel to
+come closer, Ctrl+Z undoes, Esc leaves. "Changes go to" decides if you work on this nail, this hand or both hands.
+  Sets      56 finished sets to start from, or Surprise me
+  Shape     18 shapes, bitten to 8 cm long, curl, curve, thickness and width
+  Polish    60 colors or any you mix, 26 kinds of polish (chrome, cat eye, holographic, velvet, glow, thermal, crackle, concrete...)
+            and 10 top coats
+  Art       up to 6 layers, each one of 126 patterns in one of 27 places (French, V tip, half moon, drips, aura...), in any polish,
+            flat or raised. One pattern spells a word over the fingers: just type it
+  Charms    30 to glue on, up to 26 a nail: rhinestones, pearls, bows, bears, spikes, chains, hoops, danglers...
+  Paint     freehand with 7 tools, flat or as raised gel. Lay stripes and drag the needle through them for marbling
+  Hand      15 skins, 5 poses, right or left
+  Clients   three people with wishes. The list on the right shows what you have met so far
+"Do the manicure" is the hands-on part, up to fourteen steps, depending on the design: old polish off, cuticles, tips, filing, buffing,
+base coat, color, lamp, magnet, art, charms, top coat, lamp and oil. You do the hand you see and the apprentice copies it. They
+can also finish a step for you, but never better than 75. Clients pay by the work and by how much of the wish came true, into the
+same till as the shop. Eight sets of your own can be kept. Everything is saved in shiny.nails, next to the save.
+
+
 UPGRADES
 Thirteen lines: better saw frames, torches, faceting machine, mallet, files, polishing motor, laser, cleaning and setting
 tools, plus metal suppliers (golds, platinum), gem dealers (up to diamond), cutting diagrams (step, trilliant, round
@@ -306,7 +325,7 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-four hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-eight hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts and the ones that always run, "just 5 11"
 leaves those out too: for a quick look while working, or to split the work when the PC is too busy for the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
@@ -328,6 +347,7 @@ Every piece has to be structurally sound, as if it were really soldered together
   folkmore.h, future1.h to future3.h) up to three times with other choices, the newest first.
 - Look at a close-up of whatever was added or changed as well. Parts 31 to 34 take two pictures of each of those pieces, parts 36
   and 37 only of the latest ones in future1.h to future3.h.
+- Parts 44 to 47 are the nail bar (src\nailtest.h): every set view, pattern, shape, polish and charm, and two whole manicures by a bot.
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

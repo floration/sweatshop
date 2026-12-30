@@ -46,7 +46,7 @@ static float fingerD(int i, vec3 p, float* fold = 0) {
     const float floor_ = plateY(f, x, z) - .035f, hole = tmax(foot, floor_ - y); return -smn(-d, hole, .060f);   // the skin makes room for the nail, and stands up a little around it
 }
 static float palmD(vec3 p) { float d = 9; for (int i = 0; i < g_npalm; i++) { const float e = coneD(p, g_palm[i].a, g_palm[i].b, g_palm[i].ra, g_palm[i].rb); d = i ? smn(d, e, .62f) : e; } return d; }
-static float handD(vec3 p, int* who = 0) { const float m = palmD(p); float d = 9; for (int i = 0; i < 5; i++) { const float e = smn(fingerD(i, p), m, i ? .50f : .8f); if (e < d) { d = e; if (who) *who = i; } } return d; }
+static float handD(vec3 p, int* who = 0) { const float m = palmD(p); float d = 9; for (int i = 0; i < 5; i++) { const float e = smn(fingerD(i, p), m, i ? .50f : .8f); if (e < d && who) *who = i; d = smn(d, e, .10f); } return d; }
 
 // a surface from a field: one point in every little cube the surface passes through, and a face across every edge it cuts
 template<class Fn> static void split(int n, Fn f) { std::thread t[6]; for (int k = 0; k < 6; k++) t[k] = std::thread([=]() { f((int)((long long)n * k / 6), (int)((long long)n * (k + 1) / 6)); }); for (auto& x : t) x.join(); }
