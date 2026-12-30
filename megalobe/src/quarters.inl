@@ -162,6 +162,6 @@ void gateways() {
     const Quarter& u = quarterAt(2); for (int j = u.j0; j < u.j1; j++) if (own[j][HC] == -2 && open(false, HC, j)) market(HC, j);
 }
 void settle() { // nobody sits in a wall
-    for (auto& r : act) for (auto& a : r) a.erase(std::remove_if(a.begin(), a.end(), [&](const Act& q) { if (q.kind == A_SWIM) return false; const float y = q.kind == A_SIT ? 1.1f : .7f; return solidAt(q.p + V(0, y, 0)) || solidAt(q.p + V(0, 1.6f, 0)) || !solidAt(q.p - V(0, .12f, 0)); }), a.end());
+    for (auto& a : act) a.erase(std::remove_if(a.begin(), a.end(), [&](const Act& q) { if (q.kind == A_SWIM) return false; const float y = q.kind == A_SIT ? 1.1f : .7f; return solidAt(q.p + V(0, y, 0)) || solidAt(q.p + V(0, 1.6f, 0)) || !solidAt(q.p - V(0, .12f, 0)); }), a.end());
     drive.erase(std::remove_if(drive.begin(), drive.end(), [&](const Drive& d) { const vec3 f = dirFrom(d.yaw, 0); for (float s : { -2.2f, 0.f, 2.2f }) for (float w : { -.8f, .8f }) if (solidAt(d.p + V(0, .8f, 0) + f * s + cross(f, UP) * w)) return true; return false; }), drive.end());
 }

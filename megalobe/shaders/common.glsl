@@ -28,8 +28,8 @@ layout(buffer_reference, scalar) readonly buffer FrameB {
     vec4 disc;          // toward the sun itself, and how much of a moon
     vec4 gate;          // the elevator that is open: where its bank begins, in voxels, and which one * 8 + how far
     vec4 room0, room1;  // what one is inside of, from corner to corner, counted from the camera. room0.w: whether
-    vec4 grid;          // blocks from west to east and north to south, the middle of the interstate
-    vec4 hall;          // from where to where the interstate runs below the big one
+    vec4 grid;          // blocks from west to east and north to south, the middle of the interstate, how far up tSky goes
+    vec4 hall;          // from where to where the interstate runs below the big one, and how much a texel of a shadow map may be off
 };
 layout(push_constant, scalar) uniform PC { FrameB f; BoxB boxes; LookB looks; BldB blds; IdxB idx; InstB inst; CellB cells; vec4 m; } pc;
 
@@ -93,7 +93,7 @@ vec3 haze(vec3 col, vec3 rel) {
 
 // ---- how much light gets to a place
 float openSky(vec3 wp) {
-    vec3 q = vec3(wp.x / CITY.x, sqrt(max(wp.y - 3.0, 0.0) / 5600.0) * (47.0 / 48.0) + .5 / 48.0, wp.z / CITY.y);
+    vec3 q = vec3(wp.x / CITY.x, sqrt(max(wp.y - 3.0, 0.0) / FR.grid.w) * (47.0 / 48.0) + .5 / 48.0, wp.z / CITY.y);
     vec2 o = max(abs(q.xz - .5) - .5, 0.0) * CITY;
     return mix(textureLod(tSky, q, 0).r, 1.0, clamp((o.x + o.y) / 60.0, 0.0, 1.0));
 }
@@ -108,7 +108,7 @@ float shadowAt(vec3 rel, vec3 n, vec2 frag) {
         vec3 p = (FR.sm[c] * vec4(rel + n * tex * (1.6 + 1.5 * (1 - nl)), 1)).xyz;
         if (max(abs(p.x), abs(p.y)) > .985) continue;
         float s = 0, w = (c == 0 ? 2.2 : 1.8) / 2048.0;
-        for (int i = 0; i < 6; i++) s += texture(tShadow, vec4(p.xy * .5 + .5 + r * DISK[i] * w, c, p.z - tex * 2.0e-5));
+        for (int i = 0; i < 6; i++) s += texture(tShadow, vec4(p.xy * .5 + .5 + r * DISK[i] * w, c, p.z - tex * FR.hall.z));
         return s / 6.0;
     }
     return 1.0;

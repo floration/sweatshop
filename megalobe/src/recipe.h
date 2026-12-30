@@ -18,7 +18,7 @@ struct Recipe {
 enum RecipeKey { RK_W, RK_L, RK_DEEP, RK_KIND = RK_DEEP + 4, RK_ULTRA = RK_KIND + 4, RK_MEGA, RK_HUGE = RK_MEGA + 5, RK_WIDE = RK_HUGE + 5, RK_LARGE = RK_WIDE + 5, RK_FULTRA = RK_LARGE + 5, RK_FMEGA, RK_FHUGE, RK_FLARGE, RK_TALL, RK_POOR = RK_TALL + 5, RK_RICH, RK_PARKS, RK_CARS, RK_PEOPLE, RK_SKYPORT, RECIPE_KEYS };
 static_assert(sizeof(Recipe) == RECIPE_KEYS * sizeof(int), "the recipe and its keys must match");
 struct RecipeRange { int lo, hi, step; };
-static RecipeRange rangeOf(int k) {
+static RecipeRange usual(int k) { // what SURPRISE ME stays within
     if (k == RK_W) return { 9, 41, 1 };
     if (k == RK_L) return { 12, 64, 1 };
     if (k < RK_KIND) return { 0, 20, 1 };
@@ -38,22 +38,51 @@ static RecipeRange rangeOf(int k) {
     if (k < RK_SKYPORT) return { 0, 200, 10 };
     return { 0, 1, 1 };
 }
+static RecipeRange rangeOf(int k) { // what the creator takes: nothing in the engine has a fixed size any more, this is only where a computer gives in
+    RecipeRange q = usual(k);
+    if (k == RK_W || k == RK_L) q.hi = 160;
+    else if (k < RK_KIND) q.hi = 48;
+    else if (k < RK_ULTRA) return q;
+    else if (k == RK_ULTRA) q.hi = 64;
+    else if (k < RK_HUGE) q.hi = 200;
+    else if (k < RK_WIDE) q.hi = 800;
+    else if (k < RK_LARGE) q.hi = 100;
+    else if (k < RK_FULTRA) q.hi = 1000;
+    else if (k == RK_FULTRA) q.hi = 10000;
+    else if (k == RK_FMEGA) q.hi = 5000;
+    else if (k == RK_FHUGE) q.hi = 3000;
+    else if (k == RK_FLARGE) q.hi = 1000;
+    else if (k < RK_POOR) q.hi = 1000;
+    else if (k < RK_PARKS) return q;
+    else if (k == RK_PARKS) q.hi = 2000;
+    else if (k < RK_SKYPORT) q.hi = 500;
+    return q;
+}
 static int& dial(Recipe& r, int k) { return ((int*)&r)[k]; }
 static bool alike(const Recipe& a, const Recipe& b) { return !memcmp(&a, &b, sizeof a); }
 static void tidy(Recipe& r) { for (int k = 0; k < RECIPE_KEYS; k++) { const RecipeRange q = rangeOf(k); dial(r, k) = tmax(q.lo, tmin(q.hi, dial(r, k))); } for (int& d : r.deep) if (d && d < 4) d = d < 2 ? 0 : 4; }
 
 static Recipe anything(u32 s) { // some city nobody asked for. Numbers near the standard come up more often than the very ends
     Recipe r; auto rn = [&] { s = s * 1664525u + 1013904223u; const u32 x = (s ^ s >> 15) * 2246822519u; return (float)((x ^ x >> 13) >> 8) / 16777216.f; };
-    for (int k = 0; k < RECIPE_KEYS; k++) { const RecipeRange q = rangeOf(k); int& v = dial(r, k); if (q.hi - q.lo < 5) { v = q.lo + (int)(rn() * (q.hi - q.lo + .999f)); continue; } const float a = rn(), b = rn(), to = a < .5f ? (float)q.lo : (float)q.hi; v = (int)(v + (to - v) * b * b); v = q.lo + (v - q.lo) / q.step * q.step; }
+    for (int k = 0; k < RECIPE_KEYS; k++) { const RecipeRange q = usual(k); int& v = dial(r, k); if (q.hi - q.lo < 5) { v = q.lo + (int)(rn() * (q.hi - q.lo + .999f)); continue; } const float a = rn(), b = rn(), to = a < .5f ? (float)q.lo : (float)q.hi; v = (int)(v + (to - v) * b * b); v = q.lo + (v - q.lo) / q.step * q.step; }
     if (rn() < .7f) r.skyport = 1; r.ultra = tmax(1, r.ultra); for (int& d : r.deep) if (rn() < .15f) d = 0; tidy(r); return r;
 }
 
-static const int CELL = 96, GXM = 81, GZM = 104, NONE = -1000;                      // the most blocks there can be; a street that is not there
+template <class T> struct Field { // one of something for every block, however many blocks there are. [j][i], and all of them in a row for a loop
+    std::vector<T> a; int w = 1;
+    void make(int gx, int gz, const T& v = T()) { w = gx; a.clear(); a.resize((size_t)gx * gz, v); }
+    T* operator[](int j) { return a.data() + (size_t)j * w; } const T* operator[](int j) const { return a.data() + (size_t)j * w; }
+    typename std::vector<T>::iterator begin() { return a.begin(); } typename std::vector<T>::iterator end() { return a.end(); }
+    typename std::vector<T>::const_iterator begin() const { return a.begin(); } typename std::vector<T>::const_iterator end() const { return a.end(); }
+};
+
+static const int CELL = 96, NONE = -1000;                                            // a street that is not there
 static int GX = 53, GZ = 68, I0 = 14, J0 = 14, DGX = 25, DGZ = 40;                  // all of it; where downtown begins; how large it is
 static int HC = 26, IW = 22, IE = 30, JX = 38, JN = 7, JS = 61, RT = 33, RAILS = 8; // the column of the interstate, the streets with roads above them, how many stations there are
 static float CITY_X = 5088, CITY_Z = 6528, HWY_X = 2544, HALL_Z0 = 2974, HALL_Z1 = 3458, AIR_X = 5388, AIR_Z0 = 1898, AIR_Z1 = 5398;
 static const float HWY_W = 27, DECK = 8, DECK2 = 17, AIR_W = 1260;
 static bool TRIO = true;                                                             // room for all three of the famous ones where they belong, and for what hangs between them
+static float SKY_H = 5600, TOP_H = 5300;                                             // how far up the shade under the open sky is known (see City::levelY); how high the tallest thing is, at least 5300
 
 static bool trioFits(const Recipe& r) { return r.w >= 21 && r.l >= 34 && r.ultra >= 3; }
 static void layout(const Recipe& r) {

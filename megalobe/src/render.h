@@ -44,14 +44,14 @@ struct FrameDesc {
  X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkGetBufferDeviceAddress) X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateSampler) X(vkDestroySampler) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
  X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkGetQueryPoolResults) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2) \
- X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBufferToImage)
+ X(vkCmdBindPipeline) X(vkCmdBindVertexBuffers) X(vkCmdDraw) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBufferToImage) X(vkCmdCopyBuffer)
 #define X(n) static PFN_##n n;
 VK_GLOBAL(X) VK_INST(X) VK_DEV(X)
 #undef X
 #define VKC(e) do { VkResult r_ = (e); if (r_ < 0) fatal("Vulkan call failed (%d)\n%s\n%s:%d", (int)r_, #e, __FILE__, __LINE__); } while (0)
 
 struct Renderer {
-    static const int FIF = 2, SM = 2048, NBLOOM = 6, MAXI = 60000, MAXB = 700000, MAXH = 40000;
+    static const int FIF = 2, SM = 2048, NBLOOM = 6, MAXI = 60000;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; uint64_t at; };
     struct Img { VkImage i = 0; VkDeviceMemory m = 0; VkImageView v = 0; std::vector<VkImageView> lv; VkFormat f; int w, h, d, layers, mips; VkImageLayout lay; VkImageAspectFlags asp; };
     struct Push { uint64_t frame, boxes, looks, blds, idx, inst, cells; float m[4]; };
@@ -67,7 +67,8 @@ struct Renderer {
     VkPipeline pBox, pBoxIn, pMesh, pSky, pShBox, pShMesh, pCloud, pTaa, pDown, pUp, pPost, pUi;
     int W = 0, H = 0, RW = 0, RH = 0; float scale = 1; std::string shotPath; bool fresh = true; float pvp[16]; vec3 pcam; float gpu[6] = {}; int drawn = 0; std::string card;
     struct Ball { vec3 c; float r, lean, amp; vec3 h; }; // lean: how far it can be from where it was built, in the wind there is now
-    std::vector<Ball> ball; const City* city = 0; const Models* models = 0;
+    struct Bunch { vec3 c; float r, amp, big; u32 a, b; }; // boxes a to b, which stand together. big: the radius of the largest
+    std::vector<Ball> ball; std::vector<Bunch> bunch; float fine = .35f; const City* city = 0; const Models* models = 0; // fine: how many pixels across a box must be. More where a giant city would choke the card
 
     // ---- memory
     int memFind(u32 bits, VkMemoryPropertyFlags f) { for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return (int)i; return -1; }
@@ -86,6 +87,13 @@ struct Renderer {
         VKC(vkBindBufferMemory(dev, b.b, b.m, 0)); VKC(vkMapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, (void**)&b.p));
         VkBufferDeviceAddressInfo a = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; a.buffer = b.b; b.at = vkGetBufferDeviceAddress(dev, &a);
         return b;
+    }
+    Buf makeStill(const void* data, VkDeviceSize size, VkBufferUsageFlags use) { // written once and only read by the card: always in its own memory, unless there is none left
+        VkBufferCreateInfo ci = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; ci.size = size; ci.usage = use | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT; Buf b = {}; b.size = size; VKC(vkCreateBuffer(dev, &ci, 0, &b.b)); VkMemoryRequirements r; vkGetBufferMemoryRequirements(dev, b.b, &r);
+        VkMemoryAllocateFlagsInfo fl = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO }; fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT; VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.pNext = &fl; ai.allocationSize = r.size; const int t = memFind(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); if (t >= 0) ai.memoryTypeIndex = t;
+        if (t < 0 || vkAllocateMemory(dev, &ai, 0, &b.m) < 0) { vkDestroyBuffer(dev, b.b, 0); b = makeBuf(size, use); memcpy(b.p, data, size); return b; }
+        VKC(vkBindBufferMemory(dev, b.b, b.m, 0)); VkBufferDeviceAddressInfo a = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; a.buffer = b.b; b.at = vkGetBufferDeviceAddress(dev, &a);
+        const VkDeviceSize part = tmin(size, (VkDeviceSize)32 << 20); Buf s = makeBuf(part, VK_BUFFER_USAGE_TRANSFER_SRC_BIT); for (VkDeviceSize o = 0; o < size; o += part) { VkBufferCopy bc = { 0, o, tmin(part, size - o) }; memcpy(s.p, (const u8*)data + o, bc.size); once([&](VkCommandBuffer c) { vkCmdCopyBuffer(c, s.b, b.b, 1, &bc); }); } freeBuf(s); return b;
     }
     void freeBuf(Buf& b) { if (b.b) { vkDestroyBuffer(dev, b.b, 0); vkFreeMemory(dev, b.m, 0); } b = Buf(); }
     Img makeImg(VkFormat f, int w, int h, VkImageUsageFlags use, int d = 1, int layers = 1, int mips = 1, bool array = false, bool each = false) {
@@ -179,7 +187,7 @@ struct Renderer {
         for (int i = 0; i < FIF; i++) {
             VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = qf; VKC(vkCreateCommandPool(dev, &pi, 0, &pool[i])); VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ca.commandPool = pool[i]; ca.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(dev, &ca, &cb[i]));
             VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fi.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(dev, &fi, 0, &fence[i])); VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
-            uf[i] = makeBuf(sizeof(FrameU), SB); ui_[i] = makeBuf(12 << 20, VB); uinst[i] = makeBuf(MAXI * sizeof(Inst) * 4, SB); uidx[i] = makeBuf(MAXB * 4, SB); ubld[i] = makeBuf(MAXH * sizeof(BldU), SB);
+            uf[i] = makeBuf(sizeof(FrameU), SB); ui_[i] = makeBuf(12 << 20, VB); uinst[i] = makeBuf(MAXI * sizeof(Inst) * 4, SB); uidx[i] = ubld[i] = Buf(); // those two in setCity
         }
         VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = FIF * 8; VKC(vkCreateQueryPool(dev, &qc, 0, &qp));
         const VkSamplerAddressMode CL = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, RP = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -219,11 +227,17 @@ struct Renderer {
     void setModels(const Models& m) { models = &m; verts = makeBuf(m.v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); memcpy(verts.p, m.v.data(), m.v.size() * sizeof(Vtx)); LOG("models: %d triangles", (int)m.v.size() / 3); }
     void setCity(const City& c) {
         VKC(vkDeviceWaitIdle(dev)); city = &c; freeBuf(boxes); freeBuf(looks); freeBuf(cells); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-        boxes = makeBuf(c.box.size() * sizeof(Box), SB); memcpy(boxes.p, c.box.data(), c.box.size() * sizeof(Box)); looks = makeBuf(c.looks.size() * sizeof(Look), SB); memcpy(looks.p, c.looks.data(), c.looks.size() * sizeof(Look)); cells = makeBuf(sizeof c.cells, SB); memcpy(cells.p, c.cells, sizeof c.cells);
+        boxes = makeStill(c.box.data(), c.box.size() * sizeof(Box), SB); looks = makeStill(c.looks.data(), c.looks.size() * sizeof(Look), SB); cells = makeStill(c.cells.data(), c.cells.size() * 4, SB);
+        for (int i = 0; i < FIF; i++) { freeBuf(uidx[i]); freeBuf(ubld[i]); uidx[i] = makeBuf(tmin(c.box.size() * 5 + 64, (size_t)8000000) * 4, SB); ubld[i] = makeBuf((c.bld.size() + 16) * sizeof(BldU), SB); } fine = .35f;
         if (sky.w != City::SX || sky.d != City::SZ) { const VkImageUsageFlags TD_ = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT; freeImg(sky); freeImg(top); sky = makeImg(VK_FORMAT_R8_UNORM, City::SX, City::SY, TD_, City::SZ); top = makeImg(VK_FORMAT_R16_SFLOAT, City::HX, City::HZ, TD_); } // a city of another size
         fill(sky, c.sky.data(), c.sky.size()); std::vector<u16> t(c.top.size()); for (size_t i = 0; i < t.size(); i++) t[i] = half(c.top[i]); fill(top, t.data(), t.size() * 2);
         ball.resize(c.box.size()); for (size_t i = 0; i < ball.size(); i++) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; }
-        fresh = true; writeSet();
+        bunch.clear(); for (size_t i = 0; i < ball.size();) { // up to 64 that follow each other, as long as they are close: whatever was built together is
+            Bunch g; g.a = (u32)i; vec3 lo = ball[i].c - ball[i].h, hi = ball[i].c + ball[i].h; g.amp = ball[i].amp; g.big = ball[i].r; size_t k = i + 1;
+            for (; k < ball.size() && k < i + 64 && g.big < 2000; k++) { const Ball& o = ball[k]; if (o.r > 2000) break; const vec3 a = o.c - o.h, b = o.c + o.h, l = V(tmin(lo.x, a.x), tmin(lo.y, a.y), tmin(lo.z, a.z)), h = V(tmax(hi.x, b.x), tmax(hi.y, b.y), tmax(hi.z, b.z)); if (len(h - l) > 600 && len(h - l) > 3 * g.big) break; lo = l; hi = h; g.amp = tmax(g.amp, o.amp); g.big = tmax(g.big, o.r); }
+            g.b = (u32)k; g.c = (lo + hi) * .5f; g.r = len(hi - lo) * .5f; bunch.push_back(g); i = k;
+        }
+        LOG("      card: %d boxes in %d bunches, %.0f MB", (int)ball.size(), (int)bunch.size(), (boxes.size + looks.size + 2 * (uidx[0].size + ubld[0].size)) / 1048576.0);        fresh = true; writeSet();
     }
     void writeSet() {
         if (!scene.i || !boxes.b) return;
@@ -270,28 +284,39 @@ struct Renderer {
         const vec3 L = V(u.sun[0], u.sun[1], u.sun[2]), lr = norm(cross(fabsf(L.y) > .99f ? V(1, 0, 0) : UP, L)), lu = cross(L, lr); static const float RAD[4] = { 45, 240, 1200, 6500 }; vec3 sc_[4];
         for (int k = 0; k < 4; k++) { // shadow maps, moving in steps of whole dots
             const float R = RAD[k], tex = 2 * R / SM; const vec3 c = f.cam + f.f * (k == 3 ? 1500.f : R * .72f); const double px = (double)lr.x * c.x + (double)lr.y * c.y + (double)lr.z * c.z, py = (double)lu.x * c.x + (double)lu.y * c.y + (double)lu.z * c.z; const float ax = (float)(floor(px / tex) * tex - dot(lr, f.cam)), ay = (float)(floor(py / tex) * tex - dot(lu, f.cam)), az = dot(L, f.cam);
-            float* m = u.sm[k]; const float Z = 22000; for (int i = 0; i < 3; i++) { m[i * 4] = (&lr.x)[i] / R; m[i * 4 + 1] = (&lu.x)[i] / R; m[i * 4 + 2] = -(&L.x)[i] / Z; m[i * 4 + 3] = 0; } m[12] = -ax / R; m[13] = -ay / R; m[14] = .5f; m[15] = 1; u.smr[k] = R; sc_[k] = V(ax, ay, az);
+            float* m = u.sm[k]; const float Z = tmax(tmax(22000.f, 2.2f * TOP_H), 3.3f * tmax(CITY_X, CITY_Z)); u.hall[2] = 2.0e-5f * 22000 / Z; for (int i = 0; i < 3; i++) { m[i * 4] = (&lr.x)[i] / R; m[i * 4 + 1] = (&lu.x)[i] / R; m[i * 4 + 2] = -(&L.x)[i] / Z; m[i * 4 + 3] = 0; } m[12] = -ax / R; m[13] = -ay / R; m[14] = .5f; m[15] = 1; u.smr[k] = R; sc_[k] = V(ax, ay, az);
         }
-        memcpy(uf[fr].p, &u, sizeof u); memcpy(ubld[fr].p, f.bld.data(), tmin(f.bld.size(), (size_t)MAXH) * sizeof(BldU));
+        memcpy(uf[fr].p, &u, sizeof u); memcpy(ubld[fr].p, f.bld.data(), tmin(f.bld.size() * sizeof(BldU), (size_t)ubld[fr].size));
         // ---- which boxes, near ones first
         static std::vector<u64> key; key.clear(); static std::vector<u32> inside; inside.clear(); u32* ix = (u32*)uidx[fr].p; u32 ni = 0; const float kx = sqrtf(1 + tx * tx), ky = sqrtf(1 + ty * ty), pix = 2 * ty / RH;
-        for (size_t i = 0; i < ball.size(); i++) {
-            ball[i].lean = ball[i].amp * city->wind; const Ball& b = ball[i]; const vec3 d = b.c - f.cam; const float R = b.r + b.lean, z = dot(d, f.f); if (z < -R) continue; if (fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; if (b.r < z * pix * .35f) continue;
+        const u32 most = (u32)(uidx[fr].size / 4); const float wd = city->wind;
+        for (const Bunch& g : bunch) {
+          { const vec3 d = g.c - f.cam; const float R = g.r + g.amp * wd, z = dot(d, f.f); if (z < -R || fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky || g.big < (z - g.r) * pix * fine) continue; }
+          for (u32 i = g.a; i < g.b; i++) {
+            Ball& b = ball[i]; b.lean = b.amp * wd; const vec3 d = b.c - f.cam; const float R = b.r + b.lean, z = dot(d, f.f); if (z < -R) continue; if (fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; if (b.r < z * pix * fine) continue;
             vec3 e = V(tmax(0.f, fabsf(d.x) - b.h.x), tmax(0.f, fabsf(d.y) - b.h.y), tmax(0.f, fabsf(d.z) - b.h.z)); float dist = len(e);
             if (dist < 1 + b.lean) { const vec3 o = city->off(city->box[i].bld, f.cam.y); e = V(fabsf(d.x + o.x) - b.h.x, fabsf(d.y) - b.h.y, fabsf(d.z + o.z) - b.h.z); if (e.x < .5f && e.y < .5f && e.z < .5f) { if (city->box[i].kind != K_EARTH || f.cam.y < .3f) { inside.push_back((u32)i); continue; } } }
             if (city->box[i].kind == K_EARTH) dist = 1e6f; u32 q32; memcpy(&q32, &dist, 4); key.push_back((u64)q32 << 32 | i);
+          }
         }
-        std::sort(key.begin(), key.end()); for (u64 k : key) ix[ni++] = (u32)k; const u32 nMain = ni; for (u32 k : inside) ix[ni++] = k; const u32 nIn = ni - nMain; u32 shFirst[4], shCount[4]; drawn = (int)nMain;
-        for (int k = 0; k < 4; k++) { shFirst[k] = ni; const float R = RAD[k], tex = 2 * R / SM; if (f.shadows && L.y > .01f) for (size_t i = 0; i < ball.size() && ni < MAXB; i++) { const Ball& b = ball[i]; if (b.r < tex * .8f) continue; const u32 kd = city->box[i].kind; if (kd == K_EARTH || kd == K_SLAB) continue; const vec3 d = b.c - f.cam; if (fabsf(dot(d, lr) - sc_[k].x) > R + b.r + b.lean || fabsf(dot(d, lu) - sc_[k].y) > R + b.r + b.lean) continue; ix[ni++] = (u32)i; } shCount[k] = ni - shFirst[k]; }
+        if (key.size() > most - 16) key.resize(most - 16);
+        if (key.size() < 60000) { std::sort(key.begin(), key.end()); for (u64 k : key) ix[ni++] = (u32)k; }
+        else { // near enough in order: by the first bits of how far it is
+            static std::vector<u32> cnt; cnt.assign(1 << 17, 0); auto slot = [](u64 k) { return tmin((u32)(k >> 46), (1u << 17) - 2) + 1; }; for (u64 k : key) cnt[slot(k)]++; for (size_t i = 1; i < cnt.size(); i++) cnt[i] += cnt[i - 1]; for (u64 k : key) ix[cnt[slot(k) - 1]++] = (u32)k; ni = (u32)key.size();
+        }
+        if (key.size() > 700000) fine = tmin(2.f, fine * 1.06f); else if (key.size() < 450000) fine = tmax(.35f, fine / 1.03f);
+        const u32 nMain = ni; for (u32 k : inside) ix[ni++] = k; const u32 nIn = ni - nMain; u32 shFirst[4], shCount[4]; drawn = (int)nMain;
+        for (int k = 0; k < 4; k++) { shFirst[k] = ni; const float R = RAD[k], tex = 2 * R / SM; if (f.shadows && L.y > .01f) for (const Bunch& g : bunch) { if (g.big < tex * .8f) continue; { const vec3 d = g.c - f.cam; const float q_ = R + g.r + g.amp * wd; if (fabsf(dot(d, lr) - sc_[k].x) > q_ || fabsf(dot(d, lu) - sc_[k].y) > q_) continue; } for (u32 i = g.a; i < g.b && ni < most; i++) { Ball& b = ball[i]; if (b.r < tex * .8f) continue; b.lean = b.amp * wd; const u32 kd = city->box[i].kind; if (kd == K_EARTH || kd == K_SLAB) continue; const vec3 d = b.c - f.cam; if (fabsf(dot(d, lr) - sc_[k].x) > R + b.r + b.lean || fabsf(dot(d, lu) - sc_[k].y) > R + b.r + b.lean) continue; ix[ni++] = i; } } shCount[k] = ni - shFirst[k]; }
         // ---- which models, sorted by kind and size. Five lists: the picture and the shadows
         struct Grp { u32 first, n; }; static Grp grp[5][MESHES][LODS]; memset(grp, 0, sizeof grp); static std::vector<u32> where[5]; Inst* io = (Inst*)uinst[fr].p; u32 no = 0;
-        for (int p = 0; p < 4; p++) { // the furthest shadow map does without
+        int held = 0; for (int p = 0; p < 4; p++) { // the furthest shadow map does without
             where[p].assign(f.draw.size(), ~0u); if (p && !(f.shadows && L.y > .01f)) continue;
             for (size_t i = 0; i < f.draw.size(); i++) {
                 const Draw& d = f.draw[i]; const vec3 c = V(d.i.p[0], d.i.p[1], d.i.p[2]); const float R = models->reach[d.mesh] * d.i.r[2] + 1, dist = len(c); int lod;
                 if (!p) { const float z = dot(c, f.f); if (z < -R || fabsf(dot(c, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(c, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; const float s = R / tmax(dist, .1f) / pix; if (s < .6f) continue; lod = s > 110 ? 0 : s > 38 ? 1 : 2; }
                 else { const float Q = RAD[p - 1]; if (d.mesh == M_PINPOST || d.mesh == M_RING ||d.i.r[2] <= 0 || fabsf(dot(c, lr) - sc_[p - 1].x) > Q + R || fabsf(dot(c, lu) - sc_[p - 1].y) > Q + R || (p == 3 && R < 2)) continue; lod = p == 1 ? 1 : 2; }
-                where[p][i] = d.mesh * LODS + lod; grp[p][d.mesh][lod].n++;
+                if (held >= MAXI * 4) break; // a giant city has more than fit: shadows go first
+                held++; where[p][i] = d.mesh * LODS + lod; grp[p][d.mesh][lod].n++;
             }
             for (int m = 0; m < MESHES; m++) for (int l = 0; l < LODS; l++) grp[p][m][l].first = no, no += grp[p][m][l].n;
             if (no > MAXI * 4) fatal("too many models: %u", no); static u32 at[MESHES * LODS]; for (int m = 0; m < MESHES * LODS; m++) at[m] = grp[p][m / LODS][m % LODS].first; for (size_t i = 0; i < f.draw.size(); i++) if (where[p][i] != ~0u) io[at[where[p][i]]++] = f.draw[i].i;

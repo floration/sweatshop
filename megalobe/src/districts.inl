@@ -363,7 +363,7 @@ void megaOf(int kind, int i, int j, int w, int d) {
         const float s = floorf(tmin(W, D) / 3 / 4) * 4;
         for (int k = 0; k < 9; k++) {
             const float x = cx + (k % 3 - 1) * s, z = cz + (k / 3 - 1) * s; const int H = k == 4 ? F : FM(110) + ri(F - FM(130)); centered(b, x, z, s, s, 0, 6, G0[k % 3]);
-            for (int f = 6; f < H;) { const int e = tmin(H, f + 5 + ri(14)); centered(b, x + 4 * (ri(5) - 2), z + 4 * (ri(5) - 2), s - 8 + 4 * ri(5), s - 8 + 4 * ri(5), f, e, L[ri(7)]); f = e; }
+            for (int f = 6; f < H;) { const int e = tmin(H, f + (5 + ri(14)) * tmax(1, rc.fMega / 1000)); centered(b, x + 4 * (ri(5) - 2), z + 4 * (ri(5) - 2), s - 8 + 4 * ri(5), s - 8 + 4 * ri(5), f, e, L[ri(7)]); f = e; }
             if (k == 4) centered(b, x, z, s - 12, s - 12, 6, F - 1, L[0]);
         }
     } else { // two legs that lean until they meet
@@ -385,7 +385,7 @@ void hugeOf(int kind, int i, int j, int w, int d) {
     } else if (kind == 5) { // two walls of flats and bridges in between
         Look l = style(hit(.5f) ? S_PANEL : S_SCALLOP, false), t = noStreet(l), q = l; t.k[LK_UNDER] = 1; t.k[LK_MID] = t.k[LK_ALT] = T_SKYL; helipad(q); const u32 T = add(t), P = add(q); const float s = 28, D0 = D - 8;
         for (int k = 0; k < 2; k++) walls(b, k ? r.x0 + W - s : r.x0, r.z0, s, D0, 0, k ? F : F - 14, P);
-        for (int f = 20; f < F - 24; f += 22) walls(b, r.x0 + s, cz - 10 + 8 * (f % 3), W - 2 * s, 12, f, f + 2, T);
+        for (int f = 20; f < F - 24; f += 22 * tmax(1, rc.fHuge / 570)) walls(b, r.x0 + s, cz - 10 + 8 * (f % 3), W - 2 * s, 12, f, f + 2, T);
         addLift(b, r.x0 + W - s / 2, r.z0 + D0, 1, .25f, { F }, T); roofSpot(b, r.x0 + W - s / 2, r.z0 + D0 - 12, F, 1); roofSpot(b, r.x0 + W - s / 2, r.z0 + D0 / 2, F, 2);
     } else if (kind == 6) { // drawers pulled out
         Look l = style(hit(.5f) ? S_DIAG : S_DARKG, false); l.k[LK_GROW] = 3; Look t = noStreet(l); t.k[LK_UNDER] = 1; t.k[LK_ROOF] = R_GREEN; Look q = t; helipad(q); const u32 L = add(l), T = add(t), P = add(q); const float w_ = tmax(36.0f, W - 24), d_ = tmax(36.0f, D - 24);
@@ -409,7 +409,7 @@ void large(int zone, int k, int i, int j, int w, int d) { // what would be the p
         addLift(b, r.x0 + 20, r.z0 + D, 1, .25f, { 4 }, T); roofSpot(b, r.x0 + 20, r.z0 + D - 12, 4, 1); addLift(b, cx, r.z0 + 12 + d_, 1, 16.25f, { F }, T); roofSpot(b, cx - 12, r.z0 + d_, F, 1);
     } else if (k % 4 == 1) { float w_ = floorf(W / 8) * 8, d_ = floorf(D / 8) * 8; int f = 0; for (int s = 0; s < 4; s++) { const int e = s == 3 ? F : F * (4 + 3 * s) / 13; centered(b, cx, cz, w_, d_, f, e, s == 3 ? H : s ? T : L); f = e; if (s < 3) w_ -= 12, d_ -= 12; } roofSpot(b, cx, cz, F, 2); }
     else if (k % 4 == 2) { walls(b, r.x0, r.z0, floorf(W * .55f / 4) * 4, D, 0, F, H); walls(b, r.x0 + 20, r.z0 + 16, W - 20, D - 32, 0, F * 2 / 3, L); roofSpot(b, r.x0 + W * .27f, cz, F, 2); }
-    else { Look g = t; g.k[LK_UNDER] = 1; g.k[LK_ROOF] = R_GREEN; g.k[LK_ROOFN] = 2; const u32 G = add(g); walls(b, r.x0, r.z0, W, D, 0, 3, L); int y = 3; for (int f = 5; f < F - 4; f += 12) { centered(b, cx, cz, 24, 24, y, f, T); y = tmin(F, f + 9); centered(b, cx, cz, W - 12, D - 12, f, y, f + 12 >= F - 4 ? H : G); } if (y < F) centered(b, cx, cz, 24, 24, y, F, T); }
+    else { Look g = t; g.k[LK_UNDER] = 1; g.k[LK_ROOF] = R_GREEN; g.k[LK_ROOFN] = 2; const u32 G = add(g); walls(b, r.x0, r.z0, W, D, 0, 3, L); int y = 3; const int q_ = tmax(1, rc.fLarge / 222); for (int f = 5; f < F - 4; f += 12 * q_) { centered(b, cx, cz, 24, 24, y, f, T); y = tmin(F, f + 9 * q_); centered(b, cx, cz, W - 12, D - 12, f, y, f + 12 * q_ >= F - 4 ? H : G); } if (y < F) centered(b, cx, cz, 24, 24, y, F, T); }
 }
 void wide(int zone, int k, int i, int j, int w, int d) { // not tall at all. One walks along it for a quarter of an hour
     static const char* const N[4][5] = { { "Long Acre", "The Commons", "Garden Walls", "Homefront", "Evergreen Court" }, { "VOLTHAUS", "STEELWORKS", "COLDSTORE", "BOXWORKS", "PRESSHALL" }, { "MEGAMALL", "HYPERMART", "BIG SAVE", "FUNLAND", "MARKETPLACE" }, { "OMNICORP", "DATAHOLM", "PARAGON", "UNICOM", "ALLSURE" } };
@@ -452,16 +452,16 @@ struct Foot { float x0, z0, x1, z1; int f; };
 std::vector<Foot> foot;
 void bridges() { // from house to house across the street, a few floors up
     Look l = mk(concrete(), lin(.6f, .6f, .6f), accent(), glassy(), .8f, .5f, T_RIBBON); l.k[LK_ALT] = T_CURTAIN; l.k[LK_ALTP] = 0; l.k[LK_UNDER] = 1; l.k[LK_CORNER] = 1; l.k[LK_ROOFN] = 9; l = noStreet(l); Look m = l; m.k[LK_MID] = m.k[LK_G0] = m.k[LK_TOP] = T_SKYL; const u32 L[2] = { add(l), add(m) };
-    std::vector<int> at[GXM + 1]; for (size_t k = 0; k < foot.size(); k++) { const Foot& a = foot[k]; const int i = ifloor(a.x0 / CELL); if (fabsf(a.x0 - i * CELL - 10) < .1f) at[i].push_back((int)k); }
+    std::vector<std::vector<int>> at(GX + 1); const int most = tmax(260, 260 * (GX * GZ / 100) / 36); for (size_t k = 0; k < foot.size(); k++) { const Foot& a = foot[k]; const int i = ifloor(a.x0 / CELL); if (fabsf(a.x0 - i * CELL - 10) < .1f && i >= 0 && i <= GX) at[i].push_back((int)k); }
     int n = 0;
     for (const Foot& a : foot) { // a is on the west side
-        const int i = ifloor(a.x1 / CELL) + 1; if (fabsf(a.x1 - i * CELL + 10) > .1f || i > GX || i == IW || i == IE || n > 260) continue;
+        const int i = ifloor(a.x1 / CELL) + 1; if (fabsf(a.x1 - i * CELL + 10) > .1f || i > GX || i == IW || i == IE || n > most) continue;
         for (int k : at[i]) { const Foot& b = foot[k]; const float z0 = tmax(a.z0, b.z0) + 2, z1 = tmin(a.z1, b.z1) - 2; if (z1 - z0 < 8 || rn() > .16f) continue; const int f = 2 + ri(tmin(9, tmin(a.f, b.f) - 3)); walls(0, a.x1 - .5f, floorf(z0 + rn() * (z1 - z0 - 8)), 21, 8, f, f + 1, L[ri(2)]); n++; break; }
     }
 }
 void outskirts() { // it thins out
     auto free_ = [&](float x, float z) { return !(x > AIR_X - 60 && z > AIR_Z0 - 60 && z < AIR_Z1 + 60) && fabsf(x - HWY_X) > 60 && fabsf(x - IW * CELL) > 30 && fabsf(x - IE * CELL) > 30 && fabsf(z - JX * CELL) > 30 && fabsf(z - JN * CELL) > 30 && fabsf(z - JS * CELL) > 30; };
-    for (int k = 0; k < 620; k++) {
+    for (int k = 0; k < tmax(620, 620 * (GX + GZ) / 121); k++) {
         const float o = 26 + 680 * rn() * rn(), u = rn(); const int s = ri(4); const float x = s < 2 ? CITY_X * u : s == 2 ? -o - 14 : CITY_X + o, z = s == 0 ? -o - 14 : s == 1 ? CITY_Z + o : CITY_Z * u;
         if (!free_(x, z)) continue;
         if (s == 3 && hit(.5f)) walls(0, floorf(x), floorf(z), 24.0f + 4 * ri(6), 16, 0, 1 + ri(3), add(shed())); else if (hit(.45f)) house(floorf(x), floorf(z), 12, 12, hit(.5f)); else for (int q = 0; q < 3; q++) place(P_TREE + ri(3), x + 14 * rn(), 0, z + 14 * rn(), q);

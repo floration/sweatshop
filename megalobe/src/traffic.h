@@ -40,7 +40,14 @@ struct Traffic {
     const City* C = 0;
     std::vector<RoadCar> car;
     std::vector<Stream> flow;
-    std::vector<Parked> parked[GZM][GXM];
+    Field<std::vector<Parked>> parked;
+    static const int WIN = 52; // in a city wider than 105 blocks cars drive only so far around whoever looks; those left behind go on in front
+    static bool vast() { return GX > 2 * WIN + 1 || GZ > 2 * WIN + 1; }
+    bool beyond(const RoadCar& c) const { return abs(c.i - ifloor(C->focus.x / CELL)) > WIN || abs(c.j - ifloor(C->focus.z / CELL)) > WIN; }
+    void renew(RoadCar& c) { // somewhere else, not right in front of anybody
+        const int fi = ifloor(C->focus.x / CELL), fj = ifloor(C->focus.z / CELL), a0 = tmax(0, fi - WIN), a1 = tmin(GX, fi + WIN), b0 = tmax(0, fj - WIN), b1 = tmin(GZ, fj + WIN); if (a1 <= a0 || b1 <= b0) return;
+        for (int n = 0; n < 30; n++) { const int i = a0 + (int)(rnd01(r) * (a1 - a0 + .999f)), j = b0 + (int)(rnd01(r) * (b1 - b0 + .999f)), d = (int)(rnd01(r) * 3.999f); if ((n < 20 && abs(i - fi) < 12 && abs(j - fj) < 12) || !open(i, j, d)) continue; c.i = i; c.j = j; c.d = d; c.s = 8 + 78 * rnd01(r); c.pull = c.wait = 0; c.nd = turnAt(i + DX[d], j + DZ[d], d); return; }
+    }
     std::vector<int> head, next;
     double t = 0;
     u32 r = 77;
@@ -75,7 +82,7 @@ struct Traffic {
     u32 lamp(int i, int j, int d) const { float p = (float)fmod(t + (i * 7 + j * 5) % 36, 36); if (d & 1) p = fmodf(p + 18, 36); return p < 14 ? 0x20ff60 : p < 17 ? 0xffb020 : 0xff2818; }
     void start(const City& c, int n) {
         C = &c; r = 77 + c.seed * 31; car.clear(); flow.clear(); t = 0; changes = 0;
-        const float busy = c.rc.cars / 100.f, longer = CITY_Z / 6528; n = (int)(n * (GX * GZ / 3604.f) * busy); CROWD = 34 * tmax(100, c.rc.people) / 100; for (auto& a : parked) for (auto& b : a) b.clear();
+        const float busy = c.rc.cars / 100.f, longer = CITY_Z / 6528; n = tmin(30000, (int)(n * (tmin(GX, 2 * WIN + 1) * tmin(GZ, 2 * WIN + 1) / 3604.f) * busy)); CROWD = 34 * tmax(100, c.rc.people) / 100; parked.make(GX, GZ);
         head.assign((GX + 1) * (GZ + 1) * 4, -1);
         while ((int)car.size() < n) {
             RoadCar k; k.i = (int)(rnd01(r) * (GX + .999f)); k.j = (int)(rnd01(r) * (GZ + .999f)); k.d = (int)(rnd01(r) * 3.999f);
@@ -85,7 +92,7 @@ struct Traffic {
         }
         for (size_t i = 0; i < c.route.size(); i++) for (int k = 0; k < c.route[i].lanes * 2; k++) {
             const City::Route& w = c.route[i]; Stream f; f.route = (int)i; f.lane = k / 2; f.off = w.first + 3.5f * f.lane; f.top = w.v * (1.1f - .09f * f.lane); f.path.set(w.p, k & 1);
-            const int m = tmax(1, (int)(w.cars * busy * longer) / (2 * w.lanes)); const float gap = f.path.L / m;
+            const int m = tmax(1, (int)(w.cars * tmin(4.f, busy * longer)) / (2 * w.lanes)); const float gap = f.path.L / m;
             for (int q = 0; q < m; q++) { const u32 h = hs3((u32)i * 64 + k, q, c.seed + 4); RouteCar o; o.mesh = (h >> 4) % 100 < (f.lane > 1 ? 24u : w.lanes > 2 ? 2u : 7u) ? M_TRUCK : carKind(h); if (o.mesh == M_POLICE && h % 7) o.mesh = M_SEDAN; o.tint = carTint(o.mesh, h >> 8); o.s = gap * (q + .55f * rnd01(r)); o.v = f.top * .8f; o.off = 0; o.pref = .88f + .26f * hf(h, 1, 2); o.brake = false; f.path.place(o.s, f.off, o.pos, o.yaw, o.pitch); f.q.push_back(o); }
             flow.push_back(f);
         }
@@ -107,7 +114,7 @@ struct Traffic {
     }
     // the player is in the way at p (reach: how big), or not at all
     void tick(float dt, vec3 p, float reach, bool there) {
-        t += dt; honk = 0;
+        t += dt; honk = 0; if (vast()) for (RoadCar& c : car) if (beyond(c)) renew(c);
         std::fill(head.begin(), head.end(), -1); next.assign(car.size(), -1);
         for (size_t i = 0; i < car.size(); i++) { int e = edge(car[i].i, car[i].j, car[i].d); next[i] = head[e]; head[e] = (int)i; }
         for (size_t i = 0; i < car.size(); i++) {

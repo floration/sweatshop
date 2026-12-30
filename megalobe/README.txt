@@ -23,14 +23,17 @@ its own rules: be there in time, stay above 70 mph, do not scratch the car, keep
 sight, hold still. The teal diamond is where to go next. While you are on a job you use what it gives you and nothing else. When it goes
 wrong, E starts again from the part you were at, and G leaves the job; it will wait. Some jobs open side by side, in any order.
 
-There is no money. A job well done leaves you with something: a car, a super car, a hoverbike, a helicopter, a flying car and a jet of
-your own that come when you call them, better shoes and engines, faster lifts. Esc, Jobs (or J) lists all of them, takes you to whoever
+There is no money. A job well done leaves you with something: a car, a super car, a hoverbike, a helicopter, a flying car, a jet and
+in the end the super jet, all your own, that come when you call them, better shoes and engines, faster lifts. Esc, Jobs (or J) lists all of them, takes you to whoever
 gives one, and lets you do the done ones again for a better time. The story can be started over there too.
 
 In between the city is yours. Any car on the street can be borrowed, a few super cars and hoverbikes are parked, flying cars and
 helicopters wait on some tower roofs, and jets stand at the airport and on the skyport. The jet does 1160 mph with the afterburner. It takes
 off from a runway, or straight up from anywhere, and slows down until it hovers. E throws you out of it. The flying car is a car until
 you hold Space. The hoverbike leaps over traffic.
+
+The super jet is the long dark blue one with ivory edges that stands next to the jets, at the airport and on the skyport. It does 2100 mph, and 4250 mph with the
+afterburner: across the whole standard city in about four seconds. It booms at Mach 1 and again at Mach 3. Turn it early.
 
 Nearly everything else in the air takes passengers. Air taxis (the big drones, yellow on the map) wait at 15 stops and take you to any
 other. Those that just fly past can be caught: look at one, right mouse button, and you hang on to it. At
@@ -51,11 +54,11 @@ points at the lift or door you need next, and the map shows where the glass lift
 The game counts the tower roofs you got to without flying there. Helicopters wait on some of them, on the skyport and at the airport.
 
 CITY CREATOR
-  On the title page. Everything the standard city is made from can be set there: how many blocks downtown has (9 x 12 to 41 x 64); for each
+  On the title page. Everything the standard city is made from can be set there: how many blocks downtown has (9 x 12 to 160 x 160); for each
   side of it whether there is a zone, how deep it is and what it is made of (homes, works, shops, offices); how many ultrascrapers,
   megascrapers, huge and large towers, terafabs and super wide buildings each part gets; how many floors the tallest of each kind have (up to
-  2000); how tall everything else grows; poor and rich quarters, parks, traffic, people, the skyport. Left and right change a number and
-  go faster when held, the mouse drags the sliders, the wheel works too. The plan on the right is a sketch of how full it gets and
+  10000); how tall everything else grows; poor and rich quarters, parks, traffic, people, the skyport. Type a number, or change it with
+  left and right (faster and faster when held), the mouse on the slider, or the wheel. The plan on the right is a sketch of how full it gets and
   how tall that is next to the tallest building of today. Surprise me rolls a city. The same numbers and the same city number
   (type one) always build the same city. What finds no room is left out, and the title page says so. A skyport needs three ultrascrapers
   and a downtown of 21 x 34 or more.
@@ -104,6 +107,7 @@ BUILD
   "tale" plays the whole story in four cities, and drives and flies the harder jobs for real.
   "same" prints a fingerprint of the standard cities 1 to 3 (they must not change by accident: f05e10b1, e711255b, ce4b2a6c).
   "custom 0 10" builds cities 0 to 10 of a list of odd ones (smallest, largest, tallest..., random from 11 on) and tries them out.
+  "custom 100 104" does that with the giant ones: 256 x 256 blocks, 10000 floors, everything at its end.
   "rules city2 as 4" is the long test on odd city 4, "odd 1 shots" takes pictures of odd city 1.
   "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 

@@ -23,7 +23,7 @@ struct Sky {
     }
     static void trip(std::vector<Pose>& o, const std::vector<vec3>& p, const std::vector<float>& v) { // through the points p, with speed v[i] at p[i]. A place for every half second
         o.clear(); Path w; w.set(p, false); float s = 0; size_t k = 0;
-        for (int n = 0; n < 1600 && s < w.L; n++) { while (k + 2 < p.size() && s > w.at[k + 1]) k++; const float u = clampf((s - w.at[k]) / tmax(.1f, w.at[k + 1] - w.at[k]), 0, 1); Pose q; w.place(s, 0, q.p, q.yaw, q.pitch); o.push_back(q); s += tmax(2.0f, sqrtf(lerpf(v[k] * v[k], v[k + 1] * v[k + 1], u))) * .5f; }
+        for (int n = 0; n < 4000 && s < w.L; n++) { while (k + 2 < p.size() && s > w.at[k + 1]) k++; const float u = clampf((s - w.at[k]) / tmax(.1f, w.at[k + 1] - w.at[k]), 0, 1); Pose q; w.place(s, 0, q.p, q.yaw, q.pitch); o.push_back(q); s += tmax(2.0f, sqrtf(lerpf(v[k] * v[k], v[k + 1] * v[k + 1], u))) * .5f; }
     }
     static Pose at(const std::vector<Pose>& f, float t) { const float q = t * 2; const size_t i = tmin(f.size() - 2, (size_t)tmax(0.f, q)); const float u = clampf(q - i, 0, 1); Pose a = f[i], b = f[i + 1]; a.p = mix(a.p, b.p, u); a.yaw += wrapAngle(b.yaw - a.yaw) * u; a.pitch = lerpf(a.pitch, b.pitch, u); return a; }
 
@@ -83,7 +83,7 @@ struct Sky {
     void tour() {
         mid = V(HWY_X, 0, (C.strad0 + 2.5f) * CELL);
         for (float y : { 1700.f, 2100.f, 2500.f, 1400.f, 3000.f, 3500.f, 4000.f }) for (float R = 420; R < 1500; R += 60) { bool ok = true; for (int k = 0; k < 160 && ok; k++) { const float a = k * PI / 80; for (int e = -1; e <= 1 && ok; e++) ok = !C.solidAt(mid + V(sinf(a) * (R + e * 45), y, cosf(a) * (R + e * 45))) && !C.solidAt(mid + V(sinf(a) * (R + e * 45), y - 60, cosf(a) * (R + e * 45))); } if (ok) { ringR = R; ringY = y; if (lay()) return; } }
-        ringR = 700; ringY = 5700; for (const Bld& b : C.bld) ringY = tmax(ringY, b.H + 460); lay(); // above all of it
+        ringR = 700; ringY = 5700; for (const Bld& b : C.bld) ringY = tmax(ringY, b.H + 460); if (ringY > 9000) { fly[4].clear(); LOG("sightseeing: none, the towers are too high for that plane"); return; } lay(); // above all of it
     }
     bool lay() {
         const float X = AIR_X, r0 = X + 760, r1 = X + 1180, g = .25f, Z = JX * CELL; std::vector<vec3> k; k.push_back(V(r0, 60, AIR_Z0 + 60)); k.push_back(V(r0, 420, AIR_Z0 - 1500)); k.push_back(V(r0 - 700, ringY * .45f, AIR_Z0 - 3000)); k.push_back(V(r0 - 2200, ringY * .75f, AIR_Z0 - 3500)); // out over the country, up, and in from the north

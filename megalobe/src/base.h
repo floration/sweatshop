@@ -70,10 +70,12 @@ static inline float hf(u32 a, u32 b, u32 c) { return (hs3(a, b, c) >> 8) * (1.0f
 template <class F> static void spread(int n, F f) {
     int k = tmin(10, tmax(1, (int)std::thread::hardware_concurrency() / 2));
     std::atomic<int> at(0);
+    std::atomic<bool> full(false); // out of memory: said once everyone is back, a thread may not throw it itself
     std::vector<std::thread> t;
     for (int i = 0; i < k; i++)
-        t.emplace_back([&] { for (int j; (j = at++) < n;) f(j); });
+        t.emplace_back([&] { try { for (int j; !full && (j = at++) < n;) f(j); } catch (const std::bad_alloc&) { full = true; } });
     for (auto& x : t) x.join();
+    if (full) throw std::bad_alloc();
 }
 
 void logf_(const char* fmt, ...);

@@ -22,7 +22,8 @@ void main() {
     }
     if (d.y < 0) { // the land goes on
         c = vec3(.20, .19, .09) * (FR.sunC.rgb * max(FR.sun.y, 0.0) + FR.amb.rgb);
-        c = haze(c, d * min(FR.cam.y / -d.y, 400000.0));
+        float L = FR.cam.y / max(-d.y, 1e-6);
+        c = mix(haze(c, d * min(L, 400000.0)), haze(skyCol(d), d * 60000.0), smoothstep(90000.0, 330000.0, L)); // from very high up it fades into the sky
     } else c = haze(c, d * 60000.0);
     oC = vec4(c, 1);
 }

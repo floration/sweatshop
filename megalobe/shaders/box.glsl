@@ -27,7 +27,7 @@ ivec4 KEEP, DOOR;
 bool holed = false;
 ivec3 HA, HB;
 void setup() {
-    ROWS = int(B.inner & 2047u); SH = B.bank >> 31 != 0u ? 8 : 12; TALL = int(B.bank >> 28 & 7u);
+    ROWS = int(B.inner & 65535u); SH = B.bank >> 31 != 0u ? 8 : 12; TALL = int(B.bank >> 28 & 7u);
     BX = int(B.bank & 4095u); BZ = int(B.bank >> 12 & 4095u); BW = (int(B.bank >> 24 & 3u) + 1) * 14; BF = int(B.bank >> 26 & 3u);
     KEEP = ivec4(BX - (BF == 0 ? 14 : 6), BZ - (BF == 2 ? 14 : 6), BX + (BF < 2 ? 14 : BW) + (BF == 1 ? 14 : 6), BZ + (BF < 2 ? BW : 14) + (BF == 3 ? 14 : 6));
     DOOR = ivec4(B.door[0] & 65535u, B.door[0] >> 16, B.door[1] & 65535u, B.door[1] >> 16) - 1;
@@ -58,7 +58,7 @@ int pick(int col, int row, int face) {
 int tileAt(int t, int u, int v, int d) { return int(texelFetch(tTiles, ivec3((t & 15) * 16 + u, (t >> 4) * 16 + v, d), 0).r); }
 int roomKind(int row) {
     if (row == kRow) return kKind;
-    int use = int(B.inner >> 11 & 7u), h = int(hs3(uint(row), 7u, B.seed) % 16u), k;
+    int use = int(B.inner >> 16 & 7u), h = int(hs3(uint(row), 7u, B.seed) % 16u), k;
     if (B.base == 0 && row < TALL) k = use == 2 ? RK_MACHINES : use == 3 ? RK_SHOP : use == 5 ? RK_EMPTY : RK_LOBBY;
     else if (use == 0) k = h < 6 ? RK_OPEN : h < 12 ? RK_CELLS : h == 12 ? RK_CANTEEN : h == 13 ? RK_SERVERS : h == 14 ? RK_EMPTY : RK_GARDEN;
     else if (use == 1) k = h < 14 ? RK_FLATS : h == 14 ? RK_GARDEN : RK_EMPTY;
