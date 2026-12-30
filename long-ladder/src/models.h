@@ -1,23 +1,146 @@
-// models.h - which models there are. All that can be seen up close is made in Blender by tools\models.py and arrives through pack.h;
-// only flat things (grass, water, marks on the ground) are built here. One tile is 1 unit, y is up. White parts take their color from the instance.
+// models.h - every model, built in code when the game starts, in the manner of OPERAND: matte chamfered machines, bone and gray hulls, azure roofs,
+// hazard yellow, dark buttresses with small lit windows. The worker is OPERAND's soldier at .56 of his size, the hauler and the ore are its own too.
+// One tile is 1 unit, y is up, fronts look toward +z. own() parts take their color from the instance.
 #pragma once
-#include "pack.h"
+#include "mold.h"
 
-enum { M_LADDER, M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_LEG, M_TILE, M_WALL, M_HOUSE, M_ROOF, M_WINDOW, M_DOOR, M_HEDGE, M_FPOST, M_FARM, M_CRATES, M_GOAL, M_LAMP, M_CAT, M_BANNER, M_TREE, M_BUSH, M_PACKED, M_GRASS = M_PACKED, M_WATER, M_MARK, M_BULB, M_CHIP, M_N };
-static const char* const MNAME[M_PACKED] = { "LADDER", "BODY", "HEAD", "ARM_U", "ARM_F", "HAND", "LEG", "TILE", "WALL", "HOUSE", "ROOF", "WINDOW", "DOOR", "HEDGE", "FPOST", "FARM", "CRATES", "GOAL", "LAMP", "CAT", "BANNER", "TREE", "BUSH" };
-enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KGRASS = 60, KWATER };
+enum {
+    M_LADDER, M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT,
+    M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES, M_GOAL,
+    M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
+    M_GRASS, M_WATER, M_SKY, M_MARK, M_N
+};
+enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KTILE = 41, KLAND = 60, KWATER, KSKY = 75 };
+
+namespace make {
+static const vec3 BONE = { .66f, .64f, .59f }, GRAY = { .40f, .41f, .42f }, DARK = { .13f, .135f, .15f }, STEEL = { .52f, .54f, .57f }, HAZARD = { .92f, .62f, .08f }, RUBBER = { .07f, .07f, .075f }, GLASS = { .06f, .10f, .13f };
+static const vec3 WARM = { 1, .72f, .38f }, CYAN = { .35f, .95f, 1 }, AZURE = { .10f, .42f, .95f }, VERMILION = { .92f, .20f, .10f }, FUR = { .93f, .40f, .06f };
+static M34 man(float yoff = 0) { return mS(.644f, .56f, .59f) * mT(0, yoff, 0); }
+
+// ---- the ladder: five tiles, two rungs a tile, so a head fits between them. The blue end is at 0, the red one at 4
+static void ladder(Forge& f) {
+    const float HX = 2.46f; f.both([&](float s) {
+        const float z = s * .24f; f.paint(HAZARD); f.box(V(2, 0, z), V(2 * (HX - .33f), .066f, .040f), .008f);
+        for (int e = 0; e < 2; e++) { const float d = e ? 1.f : -1.f; const vec3 c = e ? VERMILION : AZURE; f.paint(c); f.box(V(2 + d * (HX - .17f), 0, z), V(.34f, .068f, .044f), .008f); f.paint(e ? V(1, .22f, .10f) : V(.20f, .70f, 1), 127); f.box(V(2 + d * (HX - .17f), .035f, z), V(.24f, .006f, .016f), 0); f.paint(DARK); f.box(V(2 + d * (HX - .34f), 0, z), V(.035f, .069f, .045f), .005f); f.box(V(2 + d * HX, 0, z), V(.036f, .078f, .054f), .008f); }
+        f.paint(DARK); for (int k = 1; k < 9; k++) f.box(V(k * .5f - .25f, 0, z), V(.050f, .068f, .044f), .005f);
+    });
+    for (int k = 0; k < 10; k++) { const float x = k * .5f - .25f; if (k == 0) f.paint(AZURE); else if (k == 9) f.paint(VERMILION); else f.paint(STEEL, 40); f.pipe(V(x, 0, -.225f), V(x, 0, .225f), .018f, 10); }
+}
+
+// ---- the worker. His body begins at the hip
+static void body(Forge& f) {
+    f.m = man(); f.paint(DARK); f.taper(V(0, .02f, 0), V(.34f, .20f, .26f), .92f, .92f, 0, .04f); f.cyl(V(0, .08f, 0), V(0, .30f, 0), .145f, .17f, 10, 0);
+    f.paint(RUBBER); for (int i = 0; i < 3; i++) f.ring(V(0, .14f + i * .06f, 0), V(0, 1, 0), .15f + i * .008f, .018f, 14, 5); f.paint(HAZARD); f.box(V(0, .055f, .13f), V(.10f, .07f, .05f), .012f);
+    f.paint(GRAY); f.both([&](float s) { f.box(V(s * .16f, .05f, .02f), V(.09f, .13f, .14f), .02f); });
+    f.paint(BONE); f.side({ { -.17f, .30f }, { .13f, .28f }, { .21f, .40f }, { .20f, .56f }, { .08f, .66f }, { -.14f, .66f }, { -.20f, .50f } }, -.235f, .235f, .05f);
+    f.own(); f.side({ { .17f, .40f }, { .235f, .43f }, { .225f, .55f }, { .14f, .60f } }, -.15f, .15f, .02f); f.paint(DARK); f.cyl(V(0, .64f, -.01f), V(0, .74f, .005f), .09f, .08f, 10, 0); f.ring(V(0, .665f, -.01f), V(0, 1, 0), .115f, .035f, 16, 6);
+    f.own(); f.both([&](float s) { f.ball(V(s * .30f, .575f, -.01f), V(.125f, .125f, .145f), 12, 5, -.35f, PI / 2); }); f.paint(DARK); f.both([&](float s) { f.ring(V(s * .30f, .535f, -.01f), V(0, 1, 0), .112f, .018f, 14, 5); });
+    f.paint(GRAY); f.box(V(0, .48f, -.24f), V(.30f, .30f, .13f), .035f); f.paint(BONE); f.both([&](float s) { f.cyl(V(s * .09f, .34f, -.33f), V(s * .09f, .58f, -.33f), .045f, .045f, 10, .015f); });
+}
+static void head(Forge& f) {   // the neck at the origin; the helmet is half as big again as a soldier's, to be seen from above
+    f.m = mS(.86f) * mT(0, -.71f, 0); f.own(); f.ball(V(0, .875f, -.005f), V(.135f, .14f, .155f), 18, 8, -.25f, PI / 2); f.paint(BONE); f.side({ { -.13f, .76f }, { .09f, .745f }, { .165f, .80f }, { .16f, .84f }, { -.15f, .87f } }, -.125f, .125f, .03f);
+    f.box(V(0, 1.000f, -.01f), V(.036f, .042f, .10f), .010f); f.paint(GLASS, 80); f.side({ { .06f, .82f }, { .165f, .83f }, { .17f, .885f }, { .12f, .925f }, { .04f, .92f } }, -.112f, .112f, .02f); f.paint(CYAN, 127); f.box(V(0, .872f, .172f), V(.15f, .016f, .012f), 0);
+    f.paint(DARK); f.both([&](float s) { f.cyl(V(s * .125f, .845f, -.03f), V(s * .155f, .845f, -.03f), .045f, .035f, 10, .01f); });
+}
+static void armU(Forge& f) { f.paint(DARK); f.capsule(V(0, 0, 0), V(0, .17f, 0), .035f, .030f, 8); f.own(); f.cyl(V(0, .045f, 0), V(0, .135f, 0), .046f, .040f, 8, .008f); }
+static void armF(Forge& f) { f.paint(GRAY); f.capsule(V(0, 0, 0), V(0, .15f, 0), .033f, .027f, 8); f.paint(BONE); f.cyl(V(0, .030f, 0), V(0, .125f, 0), .043f, .037f, 8, .008f); }
+// the right glove round a rail: wrist at the origin, the rail runs along z through (0, .065, 0). Palm outside, four fingers over the top and down inside, thumb underneath
+static void hand(Forge& f) {
+    f.paint(RUBBER); f.cyl(V(0, -.018f, 0), V(.024f, .026f, 0), .030f, .030f, 8, .004f); f.box(V(.037f, .062f, 0), V(.026f, .082f, .084f), .008f); f.own(); f.box(V(.053f, .066f, 0), V(.010f, .050f, .062f), .004f); f.paint(RUBBER);
+    for (int i = 0; i < 4; i++) { const float z = -.0315f + i * .021f, l = i == 0 || i == 3 ? .038f : .046f; f.box(V(.004f, .1125f, z), V(.076f, .017f, .0185f), .005f); f.box(V(-.0325f, .108f - l * .5f, z), V(.016f, l, .0185f), .005f); }
+    f.box(V(.004f, .0195f, -.030f), V(.060f, .018f, .024f), .005f); f.box(V(-.0325f, .0320f, -.030f), V(.016f, .036f, .024f), .005f);
+}
+static void thigh(Forge& f) { f.m = mS(.62f, .56f, .62f); f.paint(DARK); f.capsule(V(0, 0, 0), V(0, -.44f, 0), .088f, .068f, 10); f.own(); f.taper(V(0, -.17f, .035f), V(.15f, .26f, .13f), 1.12f, 1.1f, 0, .03f); }
+static void shin(Forge& f) { f.m = mS(.62f, .56f, .62f); f.paint(BONE); f.ball(V(0, 0, .045f), V(.075f, .085f, .055f), 10, 6); f.paint(DARK); f.capsule(V(0, 0, 0), V(0, -.36f, 0), .066f, .058f, 10); f.paint(GRAY); f.taper(V(0, -.20f, .012f), V(.135f, .25f, .155f), 1, .95f, 0, .03f); }
+static void foot(Forge& f) { f.m = mS(.66f, .56f, .62f); f.paint(DARK); f.side({ { -.11f, -.11f }, { .17f, -.11f }, { .185f, -.06f }, { .08f, .02f }, { -.09f, .02f } }, -.068f, .068f, .02f); f.paint(RUBBER); f.box(V(0, -.102f, .03f), V(.15f, .03f, .30f), .01f); }
+
+// ---- buildings
+static void windows(Forge& f, vec3 a, vec3 b, int n, float w, float h, vec3 out, vec3 glow, float rim = .025f) {
+    vec3 s = norm(b - a), u = V(0, 1, 0); for (int i = 0; i < n; i++) { vec3 c = mixv(a, b, (i + .5f) / n); f.paint(DARK); f.box(c + out * .006f, V(fabsf(s.x) * (w + rim * 2) + fabsf(s.z) * .024f, h + rim * 2, fabsf(s.z) * (w + rim * 2) + fabsf(s.x) * .024f), .005f); vec3 p = c + out * .020f; f.paint(glow, 127); f.quad(p - s * (w * .5f) - u * (h * .5f), p + s * (w * .5f) - u * (h * .5f), p + s * (w * .5f) + u * (h * .5f), p - s * (w * .5f) + u * (h * .5f), out); }
+}
+static void tile(Forge& f) { f.own(); f.quad(V(-.5f, 0, -.5f), V(.5f, 0, -.5f), V(.5f, 0, .5f), V(-.5f, 0, .5f), V(0, 1, 0)); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, -.6f, .5f), V(-.5f, -.6f, .5f), V(0, 0, 1)); }); }
+static void wall(Forge& f) {   // a block of the inner buildings, exactly 1 high
+    f.paint(BONE); f.box(V(0, .46f, 0), V(1, .92f, 1), .010f); f.paint(DARK); f.box(V(0, .05f, 0), V(1.018f, .10f, 1.018f), .010f); f.own(); f.box(V(0, .945f, 0), V(1.02f, .09f, 1.02f), .016f); for (int i = 0; i < 4; i++) f.box(V(-.375f + i * .25f, .99f, 0), V(.028f, .026f, .97f), .006f);
+}
+static void roofBox(Forge& f) { f.paint(DARK); f.box(V(0, 1.035f, 0), V(.46f, .09f, .46f), .016f); f.paint(GRAY); f.ring(V(0, 1.082f, 0), V(0, 1, 0), .15f, .018f, 20, 6); for (int i = 0; i < 3; i++) f.at(V(0, 1.082f, 0), i * PI / 3, [&] { f.box(V(0, 0, 0), V(.028f, .010f, .29f), .003f); }); }
+static void house(Forge& f) { f.paint(BONE); f.box(V(0, 1, 0), V(1, 2, 1), .010f); f.paint(DARK); f.box(V(0, .09f, 0), V(1.018f, .18f, 1.018f), .012f); f.paint(GRAY); f.box(V(0, 1.02f, 0), V(1.014f, .06f, 1.014f), .010f); }
+static void houseRib(Forge& f) { f.own(); f.box(V(-.5f, 1.0f, 0), V(.13f, 2.0f, 1.03f), .020f); f.paint(HAZARD); f.box(V(-.5f, .22f, 0), V(.135f, .05f, 1.034f), .008f); }
+static void roof(Forge& f) {   // one saw tooth, its lit window toward -x
+    f.m = mRY(PI / 2); f.own(); f.side({ { -.50f, 2.0f }, { .50f, 2.0f }, { .50f, 2.12f }, { -.36f, 2.66f }, { -.50f, 2.66f } }, -.60f, .60f, .022f); f.m = mI(); windows(f, V(-.5f, 2.42f, -.55f), V(-.5f, 2.42f, .55f), 3, .27f, .28f, V(-1, 0, 0), WARM);
+}
+static void window(Forge& f) { windows(f, V(-.33f, 0, 0), V(.33f, 0, 0), 2, .19f, .16f, V(0, 0, 1), WARM); }
+static void gate(Forge& f) {   // a roller door with a striped frame
+    f.paint(DARK); f.box(V(0, .355f, .004f), V(.70f, .71f, .034f), .010f); f.paint(GRAY); for (int i = 0; i < 6; i++) f.box(V(0, .055f + i * .098f, .020f), V(.50f, .084f, .020f), .006f); f.both([&](float s) { for (int k = 0; k < 6; k++) { f.paint(k & 1 ? DARK : HAZARD); f.box(V(s * .295f, .055f + k * .098f, .022f), V(.056f, .097f, .020f), .003f); } }); f.paint(WARM, 127); f.box(V(0, .665f, .024f), V(.32f, .032f, .014f), 0);
+}
+static void pipes(Forge& f) { f.paint(DARK); f.both([&](float s) { f.path({ V(s * .10f - .02f, .12f, .030f), V(s * .10f - .02f, .60f, .030f), V(s * .30f, .70f, .030f), V(s * .30f, .82f, .030f), V(s * .30f, .82f, -.02f) }, .022f, 8); f.box(V(s * .30f, .82f, .006f), V(.075f, .075f, .016f), .004f); }); f.paint(HAZARD); f.both([&](float s) { f.ring(V(s * .10f - .02f, .40f, .030f), V(0, 1, 0), .024f, .007f, 12, 5); }); }
+// ---- the hull round the yard
+static void hull(Forge& f) {   // runs along x
+    f.own(); f.side({ { -.46f, .08f }, { .46f, .08f }, { .46f, .84f }, { .36f, 1.0f }, { -.36f, 1.0f }, { -.46f, .84f } }, -.5f, .5f, .010f); f.paint(DARK); f.box(V(0, .06f, 0), V(1, .12f, .99f), .010f); f.paint(V(.30f, .31f, .33f)); f.both([&](float s) { f.box(V(0, .52f, s * .463f), V(1, .035f, .012f), .003f); });
+}
+static void rib(Forge& f) { f.paint(V(.17f, .175f, .195f)); f.both([&](float s) { f.taper(V(0, .52f, s * .455f), V(.30f, 1.04f, .12f), .80f, 1, 0, .016f); }); f.taper(V(0, 1.02f, 0), V(.26f, .09f, 1.03f), .9f, 1, 0, .016f); f.both([&](float s) { f.paint(V(1, .85f, .60f), 127); f.box(V(0, .66f, s * .513f), V(.085f, .20f, .012f), 0); }); }
+static void corner(Forge& f) { f.paint(V(.17f, .175f, .195f)); f.taper(V(0, .54f, 0), V(1.02f, 1.08f, 1.02f), .92f, .92f, 0, .035f); f.paint(GRAY); f.box(V(0, 1.085f, 0), V(.62f, .05f, .62f), .016f); f.paint(CYAN, 127); f.cyl(V(0, 1.10f, 0), V(0, 1.14f, 0), .085f, .070f, 14, .008f); f.paint(DARK); f.ring(V(0, 1.115f, 0), V(0, 1, 0), .105f, .018f, 18, 6); }
+static void rim(Forge& f) { f.own(); f.side({ { -.30f, -.10f }, { .30f, -.10f }, { .30f, .26f }, { .20f, .36f }, { -.20f, .36f }, { -.30f, .26f } }, -.5f, .5f, .010f); f.box(V(0, -1.35f, 0), V(1, 2.5f, .50f), .010f); f.paint(DARK); f.box(V(0, -.20f, 0), V(1, .10f, .64f), .010f); }
+static void rimRib(Forge& f) { f.paint(V(.17f, .175f, .195f)); f.box(V(0, .15f, 0), V(.34f, .52f, .76f), .030f); f.box(V(0, -1.3f, 0), V(.30f, 2.6f, .62f), .030f); f.both([&](float s) { f.paint(s > 0 ? V(1, .85f, .60f) : V(.55f, .85f, 1), 127); f.box(V(0, .20f, s * .383f), V(.10f, .20f, .012f), 0); }); f.paint(V(1, .85f, .60f), 127); f.box(V(0, .413f, 0), V(.07f, .012f, .24f), 0); }
+
+// ---- low things, crates, the place it has to go
+static void fencePost(Forge& f) { f.paint(DARK); f.cyl(V(0, 0, 0), V(0, .50f, 0), .045f, .040f, 10, .008f); f.box(V(0, .025f, 0), V(.17f, .05f, .17f), .012f); f.own(); f.cyl(V(0, .47f, 0), V(0, .54f, 0), .056f, .046f, 10, .012f); }
+static void fenceArm(Forge& f) { f.paint(BONE); for (float y : { .19f, .39f }) f.box(V(.26f, y, 0), V(.50f, .062f, .030f), .008f); f.paint(DARK); f.box(V(.5f, .24f, 0), V(.050f, .48f, .056f), .010f); }
+static void crystal(Forge& f, u32& r, vec3 b, vec3 up, float h, float w) { f.paint(mixv(V(.72f, .17f, .03f), V(.95f, .36f, .07f), rnd01(r)), 40); M34 old = f.m; f.m = f.m * Forge::along(b, b + up); vec3 tip = V((rnd01(r) - .5f) * w, h, (rnd01(r) - .5f) * w); for (int k = 0; k < 6; k++) { float p = k * PI / 3, q = (k + 1) * PI / 3; vec3 A = V(cosf(p) * w * .8f, 0, sinf(p) * w * .8f), B = V(cosf(q) * w * .8f, 0, sinf(q) * w * .8f), C = V(cosf(p) * w, h * .72f, sinf(p) * w), D = V(cosf(q) * w, h * .72f, sinf(q) * w); f.quad(A, B, D, C, A + B); f.tri(C, D, tip, C + D); } f.m = old; }
+static void crates(Forge& f) {   // a bin of ore on a skid
+    f.paint(DARK); f.both([&](float s) { f.box(V(s * .28f, .035f, 0), V(.16f, .07f, .86f), .012f); }); f.box(V(0, .10f, 0), V(.88f, .07f, .88f), .014f); f.paint(BONE); f.box(V(0, .47f, 0), V(.82f, .70f, .82f), .020f);
+    for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.paint(GRAY); for (int i = -1; i <= 1; i++) f.box(V(i * .20f, .46f, .412f), V(.05f, .60f, .030f), .008f); f.paint(HAZARD); f.box(V(.395f, .47f, .395f), V(.115f, .80f, .115f), .016f); f.box(V(0, .845f, .400f), V(.80f, .075f, .085f), .014f); f.paint(DARK); f.box(V(.395f, .20f, .395f), V(.120f, .08f, .120f), .012f); f.box(V(.395f, .72f, .395f), V(.120f, .05f, .120f), .012f); });
+    f.paint(V(.12f, .09f, .08f)); f.box(V(0, .80f, 0), V(.74f, .06f, .74f), 0); u32 r = 91; for (int i = 0; i < 15; i++) { float a = i * 2.4f, d = i ? .10f + .22f * rnd01(r) : 0, h = i ? .17f + .14f * rnd01(r) : .33f; crystal(f, r, V(cosf(a) * d, .78f, sinf(a) * d), norm(V(cosf(a) * d * 1.8f, 1, sinf(a) * d * 1.8f)), h, .040f + .045f * rnd01(r) + (i ? 0 : .02f)); }
+}
+static void goal(Forge& f) {   // the ladder's own outline, projected on the ground
+    f.own(127); f.both([&](float s) { f.box(V(2, .006f, s * .24f), V(4.92f, .008f, .050f), 0); f.box(V(2, .006f, s * .43f), V(4.94f, .008f, .026f), 0); f.box(V(2 + s * 2.47f, .006f, 0), V(.026f, .008f, .886f), 0); }); for (int k = 0; k < 10; k++) f.box(V(k * .5f - .25f, .006f, 0), V(.036f, .008f, .44f), 0);
+}
+
+// ---- what waits at the end of a job
+static void lamp(Forge& f) { f.paint(DARK); f.lathe({ { .13f, 0 }, { .13f, .03f }, { .10f, .06f }, { .05f, .09f }, { 0, .09f } }, 16); f.pipe(V(0, .05f, 0), V(0, .74f, 0), .030f, 10); f.paint(HAZARD); f.ring(V(0, .30f, 0), V(0, 1, 0), .032f, .012f, 16, 6); f.ring(V(0, .38f, 0), V(0, 1, 0), .032f, .012f, 16, 6); f.paint(BONE); f.cyl(V(0, .72f, 0), V(0, .79f, 0), .070f, .105f, 14, .012f); f.lathe({ { 0, .955f }, { .125f, .955f }, { .135f, .975f }, { .125f, .995f }, { .06f, 1.045f }, { 0, 1.045f } }, 16); f.paint(DARK); for (int k = 0; k < 4; k++) { float a = k * PI / 2 + PI / 4; f.pipe(V(cosf(a) * .092f, .78f, sinf(a) * .092f), V(cosf(a) * .092f, .965f, sinf(a) * .092f), .010f, 6); } f.pipe(V(0, 1.04f, 0), V(0, 1.12f, 0), .010f, 6); }
+static void bulb(Forge& f) { f.own(80); f.ball(V(0, .87f, 0), V(.066f, .084f, .066f), 16, 10); }
+static void cat(Forge& f) {   // somebody built it. It sits, looking toward +z
+    f.paint(BONE); f.taper(V(0, .135f, .005f), V(.150f, .215f, .175f), .66f, .60f, .012f, .022f); f.paint(FUR); f.taper(V(0, .150f, -.032f), V(.162f, .200f, .125f), .66f, .62f, .020f, .022f); f.both([&](float s) { f.ball(V(s * .072f, .062f, -.020f), V(.040f, .062f, .078f), 12, 8); });
+    f.both([&](float s) { f.paint(BONE); f.box(V(s * .036f, .078f, .088f), V(.034f, .135f, .036f), .008f); f.paint(DARK); f.box(V(s * .036f, .013f, .098f), V(.046f, .026f, .064f), .008f); f.box(V(s * .082f, .013f, .045f), V(.044f, .026f, .080f), .008f); });
+    f.paint(DARK); f.cyl(V(0, .235f, .012f), V(0, .275f, .018f), .040f, .038f, 10, 0); f.paint(HAZARD); f.ring(V(0, .243f, .013f), V(0, 1, 0), .046f, .010f, 16, 6);
+    // a wide low head, a flat face, ears out at the corners, whiskers
+    f.paint(FUR); f.ball(V(0, .325f, .018f), V(.108f, .074f, .080f), 14, 8); f.paint(BONE); f.both([&](float s) { f.ball(V(s * .022f, .300f, .080f), V(.030f, .023f, .024f), 10, 6); }); f.paint(DARK); f.box(V(0, .315f, .101f), V(.020f, .013f, .012f), .004f); f.both([&](float s) { for (int k = 0; k < 2; k++) f.pipe(V(s * .040f, .302f - k * .010f, .088f), V(s * .135f, .310f - k * .026f, .066f), .0026f, 4); });
+    f.both([&](float s) { f.paint(GLASS, 80); f.ball(V(s * .045f, .341f, .078f), V(.027f, .024f, .016f), 14, 8); f.paint(CYAN, 127); f.ball(V(s * .045f, .341f, .088f), V(.018f, .017f, .010f), 12, 6); f.paint(DARK); f.box(V(s * .045f, .341f, .097f), V(.006f, .026f, .006f), .001f); });
+    f.both([&](float s) { M34 old = f.m; f.m = f.m * mT(s * .066f, .378f, .008f) * mRZ(-s * .24f); f.paint(FUR); f.taper(V(0, .022f, 0), V(.070f, .066f, .034f), .12f, .45f, 0, .004f); f.paint(DARK); f.taper(V(0, .018f, .016f), V(.040f, .044f, .008f), .14f, 1, -.007f, 0); f.m = old; });
+    f.paint(DARK); f.path({ V(.02f, .032f, -.085f), V(.105f, .030f, -.105f), V(.150f, .028f, -.045f), V(.150f, .028f, .040f), V(.120f, .028f, .090f) }, .017f, 8); f.paint(FUR); f.capsule(V(.150f, .028f, .030f), V(.118f, .028f, .096f), .023f, .017f, 8);
+}
+static void banner(Forge& f) {   // hangs from y = 0 down, on the face at z = 0
+    f.paint(DARK); f.pipe(V(-.49f, 0, .055f), V(.49f, 0, .055f), .018f, 8); f.both([&](float s) { f.box(V(s * .42f, 0, .025f), V(.03f, .03f, .06f), .004f); }); f.own(); f.box(V(0, -.27f, .055f), V(.80f, .54f, .014f), .004f); f.paint(BONE); f.m = mRY(PI / 2);
+    for (int i = 0; i < 2; i++) { const float y = -.41f + i * .16f; f.side({ { -.24f, y }, { 0, y + .15f }, { 0, y + .235f }, { -.24f, y + .085f } }, -.070f, -.060f, .001f); f.side({ { .24f, y }, { 0, y + .15f }, { 0, y + .235f }, { .24f, y + .085f } }, -.070f, -.060f, .001f); } f.m = mI(); f.box(V(0, -.525f, .055f), V(.80f, .03f, .018f), .004f);
+}
+
+// ---- round about
+static void agave(Forge& f) { u32 r = 4; for (int i = 0; i < 15; i++) { float a = i * 2.4f, t = i / 14.0f, l = .34f - .10f * t, up = .30f + 1.05f * t, w = .050f; vec3 d = V(cosf(a), 0, sinf(a)), s = V(-sinf(a), 0, cosf(a)), m = d * (l * .5f * cosf(up)) + V(0, l * .5f * sinf(up) + .03f, 0), e = d * (l * cosf(up * .8f)) + V(0, l * sinf(up) * .86f, 0), n = norm(V(0, 1, 0) - d * .3f); f.paint(mixv(V(.13f, .25f, .24f), V(.27f, .42f, .39f), rnd01(r))); f.quad(d * .02f - s * w * .5f, d * .02f + s * w * .5f, m + s * w, m, n - s * .6f); f.quad(d * .02f + s * w * .5f, d * .02f - s * w * .5f, m - s * w, m, n + s * .6f); f.tri(m, m + s * w, e, n - s * .6f); f.tri(m, m - s * w, e, n + s * .6f); } }
+static void ore(Forge& f) { u32 r = 7932; f.paint(V(.23f, .19f, .17f)); for (int i = 0; i < 9; i++) { float a = rnd01(r) * 6.28f, d = .5f + rnd01(r) * .8f, s = .35f + rnd01(r) * .35f; f.at(V(cosf(a) * d, .02f, sinf(a) * d), rnd01(r) * 6, [&] { f.taper(V(0, 0, 0), V(s * 1.5f, s, s * 1.2f), .6f, .6f, .05f, s * .2f); }, rnd01(r) * .5f); } for (int i = 0; i < 8; i++) { float a = i * 2.4f + rnd01(r), d = i ? .25f + rnd01(r) * .55f : 0, h = i ? .7f + rnd01(r) * .9f : 2.0f; crystal(f, r, V(cosf(a) * d, -.1f, sinf(a) * d), norm(V(cosf(a) * d * .8f, 1, sinf(a) * d * .8f)), h, h * .16f + .07f); } }
+static void rock(Forge& f) { u32 r = 5; for (int i = 0; i < 4; i++) { f.paint(mixv(V(.36f, .27f, .19f), V(.52f, .40f, .28f), rnd01(r))); float s = i ? .18f + rnd01(r) * .16f : .46f; f.at(V(i ? cosf(i * 2.2f) * .36f : 0, s * .30f, i ? sinf(i * 2.2f) * .34f : 0), rnd01(r) * 6, [&] { f.taper(V(0, 0, 0), V(s * 1.4f, s, s), .62f, .55f, s * .08f, s * .16f); }, rnd01(r) * .3f); } }
+static void stack(Forge& f) { f.paint(GRAY); f.lathe({ { .30f, 0 }, { .26f, .35f }, { .175f, 2.35f }, { .215f, 2.42f }, { .215f, 2.55f }, { .15f, 2.55f }, { .14f, 2.3f }, { 0, 2.3f } }, 18); f.paint(HAZARD); f.ring(V(0, 2.12f, 0), V(0, 1, 0), .188f, .028f, 22, 6); f.paint(DARK); f.lathe({ { .42f, 0 }, { .42f, .07f }, { .38f, .11f }, { 0, .11f } }, 8); }
+static void hauler(Forge& f) {   // with a full bin and its cutter down
+    f.m = mS(.62f); f.both([&](float s) { f.track(s * .52f, .26f, -.52f, .50f, .0f, .20f); }); f.paint(DARK); f.box(V(0, .34f, 0), V(.80f, .20f, 1.36f), .04f); f.own(); f.side({ { -.02f, .42f }, { .62f, .42f }, { .72f, .56f }, { .60f, .78f }, { .42f, 1.16f }, { .02f, 1.18f }, { -.06f, .80f } }, -.36f, .36f, .05f);
+    f.paint(GLASS, 80); f.side({ { .50f, .80f }, { .655f, .80f }, { .47f, 1.12f }, { .36f, 1.10f } }, -.30f, .30f, .02f); f.both([&](float s) { f.side({ { .10f, .80f }, { .50f, .80f }, { .36f, 1.09f }, { .10f, 1.09f } }, s * .33f, s * .375f, .012f); }); f.paint(BONE); f.side({ { -.80f, .46f }, { -.12f, .46f }, { -.10f, .86f }, { -.90f, .86f } }, -.42f, .42f, .03f); f.paint(DARK); f.box(V(0, .855f, -.49f), V(.68f, .03f, .62f), .01f);
+    f.paint(HAZARD); f.both([&](float s) { f.box(V(s * .43f, .84f, -.50f), V(.05f, .07f, .82f), .015f); }); f.box(V(0, .84f, -.91f), V(.90f, .07f, .05f), .015f); f.paint(DARK); f.cyl(V(.27f, 1.12f, -.02f), V(.27f, 1.36f, -.04f), .04f, .04f, 8, .01f); f.paint(WARM, 127); f.both([&](float s) { f.box(V(s * .25f, .61f, .715f), V(.11f, .06f, .03f), .01f); }); f.paint(HAZARD, 127); f.cyl(V(-.2f, 1.18f, .15f), V(-.2f, 1.25f, .15f), .05f, .04f, 10, .01f);
+    M34 old = f.m; f.m = old * mT(0, .84f, -.49f); u32 r = 77; for (int i = 0; i < 11; i++) { vec3 c = V((rnd01(r) - .5f) * .5f, .06f + rnd01(r) * .09f, (rnd01(r) - .5f) * .46f); f.paint(mixv(V(.72f, .17f, .03f), V(.95f, .36f, .07f), rnd01(r)), 40); float k = .8f + rnd01(r) * .6f; f.at(c, rnd01(r) * 6, [&] { f.taper(V(0, 0, 0), V(.17f, .16f, .17f) * k, .6f, .7f, .02f, .03f); }, rnd01(r)); }
+    f.m = old * mT(0, .44f, .60f) * mRX(.10f); f.paint(HAZARD); f.both([&](float s) { f.side({ { -.05f, -.05f }, { .30f, .10f }, { .50f, .0f }, { .46f, -.07f }, { .29f, .02f }, { .02f, -.09f } }, s * .20f, s * .26f, .015f); }); f.paint(DARK); f.pipe(V(-.27f, 0, 0), V(.27f, 0, 0), .045f, 8); f.paint(STEEL, 40); f.cyl(V(-.32f, -.04f, .52f), V(.32f, -.04f, .52f), .13f, .13f, 14, .02f); for (int i = 0; i < 24; i++) { float a = i * 2.4f, x = -.28f + .56f * (i / 23.0f); vec3 d = V(0, cosf(a), sinf(a)), c = V(x, -.04f, .52f); f.cyl(c + d * .11f, c + d * .20f, .035f, .006f, 5, 0); }
+}
+}
 
 struct Models {
     std::vector<MV> v; std::vector<u32> ix; struct Rng2 { u32 o0, on, g0, gn, l0, ln; } m[M_N] = {}; std::string wrong;
     void put(int id, const std::vector<MV>& pv, const std::vector<u32>& o, const std::vector<u32>& g) { u32 base = (u32)v.size(); v.insert(v.end(), pv.begin(), pv.end()); Rng2 r = {}; r.o0 = (u32)ix.size(); r.on = (u32)o.size(); for (u32 i : o) ix.push_back(i + base); r.g0 = (u32)ix.size(); r.gn = (u32)g.size(); for (u32 i : g) ix.push_back(i + base); r.l0 = r.o0; r.ln = r.on; m[id] = r; }
     template<class F> void add(int id, F f) { MB b; f(b); put(id, b.v, b.ix, b.gx); }
+    void forge(int id, void (*fn)(Forge&)) { Forge f; fn(f); std::vector<u32> o(f.v.size()); for (u32 i = 0; i < o.size(); i++) o[i] = i; for (const MV& q : f.v) if (!(fabsf(q.p.x) < 50 && fabsf(q.p.y) < 50 && fabsf(q.p.z) < 50)) wrong = fmt("model %d has a point nowhere", id); put(id, f.v, o, std::vector<u32>()); }
     void build() {
-        v.clear(); ix.clear(); Pack P; if (!P.load()) { wrong = "the models inside the exe could not be read"; return; }
-        for (int i = 0; i < M_PACKED; i++) { auto it = P.m.find(MNAME[i]); if (it == P.m.end()) { wrong = std::string("model ") + MNAME[i] + " is missing"; return; } Pack::Mesh& k = it->second; std::vector<u32> o(k.ix.begin(), k.ix.begin() + k.solid), g(k.ix.begin() + k.solid, k.ix.end()); put(i, k.v, o, g); }
-        add(M_GRASS, [](MB& b) { b.mat(1, 0, KGRASS); b.quad(V(-60, 0, 60), V(60, 0, 60), V(60, 0, -60), V(-60, 0, -60)); });
+        v.clear(); ix.clear(); wrong.clear(); static const struct { int id; void (*f)(Forge&); } L[] = {
+            { M_LADDER, make::ladder }, { M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
+            { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates }, { M_GOAL, make::goal }, { M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib } };
+        for (auto& l : L) forge(l.id, l.f);
+        add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
         add(M_WATER, [](MB& b) { b.mat(.06f, 0, KWATER); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
+        add(M_SKY, [](MB& b) { b.mat(1, 0, KSKY); b.ball(V(0, 0, 0), 90, 24); });
         add(M_MARK, [](MB& b) { b.mat(1, 0, K_GLASS); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
-        add(M_BULB, [](MB& b) { b.mat(.2f); b.ball(V(0, .87f, 0), V(.052f, .072f, .052f), 16); });
-        add(M_CHIP, [](MB& b) { b.mat(.8f); b.box(V(0, 0, 0), V(.5f, .5f, .5f), .08f); });
+        for (int i = 0; i < M_N; i++) if (!m[i].on && !m[i].gn) wrong = fmt("model %d is empty", i);
     }
 };

@@ -23,7 +23,7 @@ struct Game {
     int goalTile() const { return L->gy * b.w + L->gx; }
     void load(int i) {
         lv = i; L = &LV[i]; if (!parseMap(L->map, b, start)) fatal("Job %d can't be read", i + 1); cur = prev = start; hist.clear(); hsteps.clear(); queue.clear(); steps = 0; won = wonFx = false; wonT = 0; animT = dur; badT = 9; refused = false; puff.clear(); wob = wobV = 0; par = PAR[i]; fade = 1; yaw = faceOf(cur);
-        propHouse = L->py == 0; propAt = V((float)L->px, propHouse ? 2.62f : 1.02f, (float)L->py); look();
+        propHouse = L->py == 0; propAt = V((float)L->px, propHouse ? 2.62f : 1.005f, (float)L->py); look();
     }
     static float angOf(const St& s) { return (s.ax ? PI / 2 : 0) + (s.red ? 0 : PI); }
     static float faceOf(const St& s) { return PI / 2 - angOf(s); }

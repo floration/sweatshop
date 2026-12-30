@@ -6,9 +6,9 @@ Run long-ladder_prebuilt.exe. Windows 10/11 with a Vulkan 1.3 graphics driver.
 HOW IT WORKS
   One key is one step, and nothing moves unless you do.
   You take up one tile, the ladder five in a line, and you always hold it at one of them.
-  Get yourself and the ladder onto the yellow outline. Which way round doesn't matter.
+  Get yourself and the ladder onto the glowing blue outline. Which way round doesn't matter.
 
-  High things (houses, hedges, crates) stop you and the ladder.
+  High things (walls, buildings, ore crates) stop you and the ladder.
   Low things (fences, water) only stop you. The ladder passes over them.
   The ladder pushes a crate one tile if there is plain ground behind it. Your bare hands don't.
   A turn is stopped by anything the ladder would sweep over. It never pushes.
@@ -34,12 +34,13 @@ BUILDING
 
   Small files that make build.bat do more (each is deleted after use):
     gen.req      "60 4": search 60 seconds for new boards of kind 4 (the list is in src\gen.cpp), result in obj\gen.txt
-    models.req   "pack": make data\pack.bin again with Blender 5.3; "look man": only pictures, in obj\
     shots.req    also render a tour of the game into shots\
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
   src\levels.h   the twelve jobs as text; add one here and it is checked at the next build
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
-  src\font_stepladder.h    Stepladder, the typeface, drawn for this game
-  tools\models.py    every model, made by script in Blender
+  src\models.h   every model, built in code at start-up with the shapes in src\mold.h
+  assets\        the typefaces, Warroom and Tactician
+
+  The look (models, materials, light, sand, sky, panels) is taken from OPERAND, in ..\operand.

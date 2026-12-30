@@ -1,50 +1,66 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
-layout(location = 0) in vec3 wp; layout(location = 1) in vec3 wn; layout(location = 2) in vec4 col; layout(location = 3) in vec3 lp; layout(location = 4) flat in uvec4 mat; layout(location = 5) in vec2 uv;
+layout(location = 0) in vec3 wp; layout(location = 1) in vec3 wn; layout(location = 2) in vec4 col; layout(location = 3) in vec3 lp; layout(location = 4) flat in uvec4 mat; layout(location = 5) in vec2 uv; layout(location = 6) flat in float ix;
 layout(location = 0) out vec4 o;
-// a sunny morning: warm sun, blue sky, light bouncing off pale stone
-float h1(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-float h2(vec2 p) { return h1(vec3(p, 7.7)); }
-float ns(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-    return mix(mix(mix(h1(i), h1(i + vec3(1, 0, 0)), f.x), mix(h1(i + vec3(0, 1, 0)), h1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h1(i + vec3(0, 0, 1)), h1(i + vec3(1, 0, 1)), f.x), mix(h1(i + vec3(0, 1, 1)), h1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+// OPERAND's light and surfaces (../operand/shaders: mesh, land, water, common), with the colors of Selvage, its desert halo.
+// Grain is finer here because one tile is about 1.8 of its meters
+const float SC = 1.8;
+const vec3 AIR = vec3(.90, .75, .55), LOW = vec3(.60, .47, .29), MID = vec3(.72, .58, .37), TOP = vec3(.80, .68, .48), CLIFF = vec3(.48, .34, .23); const float AIRY = .55;
+float hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float noise(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fbm(vec3 p) { return noise(p) * .5 + noise(p * 2.03 + 7.1) * .27 + noise(p * 4.1 + 3.7) * .15 + noise(p * 8.3) * .08; }
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
-vec3 sky(vec3 r, float ro) { float w = .08 + ro * .7; vec3 c = mix(vec3(.42, .38, .26), vec3(.92, .95, 1.), smoothstep(-w, w, r.y)); return mix(c, vec3(.40, .62, 1.), smoothstep(.1, 1., r.y)); }
 float shadowAt(vec3 p, vec3 n) { vec4 q = views[view].svp * vec4(p + n * .02, 1); vec2 t2 = q.xy * .5 + .5; if (any(lessThan(t2, vec2(0))) || any(greaterThan(t2, vec2(1)))) return 1.; float s = 0., t = 1. / 4096.;
-    float a = h2(gl_FragCoord.xy) * 6.28; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); const vec2 k[8] = vec2[8](vec2(-.3, .2), vec2(.5, -.4), vec2(-.6, -.6), vec2(.8, .5), vec2(.1, .95), vec2(-.95, .3), vec2(.2, -.9), vec2(.95, -.1));
+    float a = hash(vec3(gl_FragCoord.xy, 7.7)) * 6.28; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); const vec2 k[8] = vec2[8](vec2(-.3, .2), vec2(.5, -.4), vec2(-.6, -.6), vec2(.8, .5), vec2(.1, .95), vec2(-.95, .3), vec2(.2, -.9), vec2(.95, -.1));
     for (int i = 0; i < 8; i++) s += texture(shadowTex, vec3(t2 + m * k[i] * t * 3.5, q.z - .0012)); return s / 8.; }
+vec3 airGlow(vec3 d, vec3 S, vec3 sc) { float rim = pow(1. - clamp(abs(d.y), 0., 1.), 3.), s = max(dot(d, S), 0.); return (AIR * (.16 + .55 * rim) + sc * (pow(s, 12.) * .30 + pow(s, 90.) * .5)) * AIRY; }
+vec3 lightAt(vec3 p, vec3 n, vec3 gn, vec3 S, vec3 sc, float occ, out float sk) {
+    sk = dot(gn, S) > 0. ? shadowAt(p, gn) : 0.; vec3 c = sc * (max(dot(n, S), 0.) * sk * 1.62); return c + mix(MID * .5 + .08, AIR * .34 + .17, .5 + .5 * n.y) * occ;
+}
+vec3 stars(vec3 d, float n, float keep, float r) {   // one star in some cells, small and still
+    vec3 p = d * n, i = floor(p), c = vec3(0); float h = hash(i + 3.1); if (h < keep) return c; vec3 at = i + .3 + .4 * vec3(hash(i + 11.), hash(i + 23.), hash(i + 37.)); float l = length(p - normalize(at) * length(p)), k = (h - keep) / (1. - keep), w = max(r * (.4 + .8 * k * k), length(fwidth(p)) * .55);
+    return mix(vec3(.62, .75, 1.), vec3(1., .74, .48), hash(i + 51.)) * smoothstep(w, w * .35, l) * (.25 + 1.6 * k * k * k);
+}
+vec3 space(vec3 d, float T) {
+    float a = T * .0012, s = sin(a), c = cos(a); d = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c); float f = fbm(d * 2.3 + 4.), g = fbm(d * 5.5 + f * 2.);
+    vec3 r = mix(vec3(.0045, .0048, .0065), vec3(.058, .034, .022), smoothstep(.42, .78, f) * (.4 + .9 * g)); r += vec3(.030, .020, .034) * smoothstep(.55, .85, g) * .5; r *= 1. - .5 * smoothstep(.52, .70, noise(d * 7. + 2.)) * smoothstep(.4, .7, f);
+    return r * 1.5 + stars(d, 46., .88, .085) * 1.6 + stars(d, 95., .84, .13) * .9 + stars(d, 17., .965, .045) * 2.4;
+}
 void main() {
-    View v = views[view]; vec3 E = normalize(v.eye.xyz - wp), n = normalize(wn); if (dot(n, E) < 0.) n = -n; vec3 gn = n; float T = v.misc.x;
-    vec3 c = lin(col.rgb); float rough = float(mat.x) / 255., metal = float(mat.y) / 255., em = float(mat.w) / 255.; uint k = mat.z; float ao = col.a, wrap = 0., sheen = 0., px = length(fwidth(wp)) * .7;
+    View v = views[view]; vec3 E = normalize(v.eye.xyz - wp), n = normalize(wn), S = v.sun.xyz, sc = v.sunC.rgb; if (dot(n, E) < 0.) n = -n; vec3 gn = n; float T = v.misc.x, sk; vec3 c = lin(col.rgb); uint k = mat.z;
+    if (k == 75u) { o = vec4(space(-E, T), 1); return; }
+    if (k <= 54u && k != 41u) c *= 1.5;
     if (k == 6u || k == 50u) { o = vec4(c, col.a); return; }   // marks on the ground
     if (k == 30u) { o = vec4(c * 1.8, 1); return; }
+    if (k == 73u) { o = vec4(c * 2.8, 1); return; }
     if (k == 51u) {   // a dot in the middle of a tile
         float d = length(lp.xz), w = fwidth(d); o = vec4(c, col.a * smoothstep(w, -w, d - .085)); return; }
     if (k == 52u) {   // a cross: something is in the way
         vec2 q = abs(lp.xz); float d = max(abs(q.x - q.y) * .707 - .05, max(q.x, q.y) - .27), w = fwidth(d); o = vec4(c, col.a * smoothstep(w, -w, d)); return; }
-    if (k == 53u) {   // a soft square
-        vec2 q = abs(lp.xz) - .33; float d = length(max(q, 0.)) - .13, w = fwidth(d); o = vec4(c, col.a * (smoothstep(w, -w, d) * .55 + .45 * smoothstep(w, -w, abs(d + .02) - .018))); return; }
+    if (k == 53u) {   // a square with its corners cut, like the panels
+        vec2 q = abs(lp.xz); float d = max(max(q.x, q.y) - .46, (q.x + q.y - .80) * .707), w = fwidth(d); o = vec4(c, col.a * (smoothstep(w, -w, d) * .50 + .50 * smoothstep(w, -w, abs(d + .025) - .016))); return; }
     if (k == 54u) { float d = length(lp.xz); o = vec4(c, col.a * smoothstep(.5, .05, d)); return; }
-    if (k == 4u) { vec3 q = abs(wn.y) > .6 ? lp.xzy : lp.xyz; float t = ns(q * vec3(4, 50, 50)) * .5 + ns(q * vec3(2.2, 15, 15)) * .5; c *= .80 + .36 * t; }
-    else if (k == 41u) { float h = h2(floor(wp.xz + .5)); c *= .93 + .10 * h; c *= .92 + .13 * ns(wp * vec3(9., 9., 9.)) ; c *= .97 + .06 * ns(wp * 60.); }
-    else if (k == 40u) { c *= .95 + .08 * ns(wp * 5.) ; c *= .98 + .04 * ns(wp * 46.); }
-    else if (k == 44u && lp.y > 1.17 && lp.y < 1.30) {   // the low roofs: rows of clay tiles, each a little different, each row lying over the next
-        vec2 q = vec2(wp.x * 4., (wp.z + .5) * 5.); float row = floor(q.y); q.x += mod(row, 2.) * .5; vec2 f = fract(q); float h = h2(floor(q) + 3.), w = fwidth(q.x) + .01, w2 = fwidth(q.y) + .01; c *= .80 + .42 * h; c = mix(c, c * vec3(1.05, 1.25, 1.2), step(.8, h2(floor(q) + 17.)) * .6);
-        float round_ = 1. - pow(abs(f.x - .5) * 2., 4.) * .30, lip = smoothstep(0., .16, f.y) * .5 + .5; c *= round_ * mix(lip, 1., .25) * (.92 + .16 * f.y); c *= 1. - .55 * smoothstep(.05 + w, .02, min(f.x, 1. - f.x)); c *= 1. - .35 * smoothstep(.06 + w2, .02, f.y); c *= .92 + .14 * ns(wp * 9.); }
-    else if (k == 44u) { c *= .88 + .2 * ns(wp * vec3(7., 7., 7.)); }
-    else if (k == 42u) { c *= .70 + .55 * ns(wp * 13.); wrap = .35; }
-    else if (k == 45u) { float f = fract(lp.y / .074 + .2), w = fwidth(lp.y) / .074; c = mix(c, lin(vec3(.86, .30, .22)), smoothstep(-w, w, f - .52) * smoothstep(w, -w, f - 1.)); wrap = .2; sheen = .1; }
-    else if (k == 27u || k == 35u) { c *= .95 + .1 * ns(lp * 30.); wrap = .2; sheen = .12; }
-    else if (k == 28u) wrap = .35;
-    else if (k == 29u) { c *= .85 + .3 * ns(vec3(lp.x * 60., lp.y * 9., lp.z * 60.)); }
-    else if (k == 60u) {   // grass
-        float t = ns(vec3(wp.xz * 1.3, 1.)) * .6 + ns(vec3(wp.xz * 7., 3.)) * .4; c *= .80 + .40 * t; c *= .92 + .16 * ns(vec3(wp.x * 40., wp.z * 14., 1.)); }
-    else if (k == 61u) {   // water in the canal
-        vec2 q = wp.xz; float a = ns(vec3(q * 3.2 + vec2(T * .25, T * .1), T * .35)), b = ns(vec3(q * 5.1 - vec2(T * .15, T * .22), T * .4 + 9.)); vec2 g = vec2(a - .5, b - .5) * .30; n = normalize(vec3(g.x, 1, g.y)); float ca = 1. - abs(a + b - 1.) * 5.; c = mix(lin(vec3(.13, .50, .62)), lin(vec3(.30, .72, .78)), a * .7); c += vec3(.35, .45, .42) * smoothstep(.72, 1., ca) * .5; rough = .06; }
-    vec3 S = v.sun.xyz; float ndl = dot(n, S), sh = ndl > -wrap ? shadowAt(wp, gn) : 0., up = n.y * .5 + .5, aod = mix(1., ao, .9);
-    vec3 amb = mix(vec3(.40, .36, .28), vec3(.50, .60, .78), up) * v.amb.x * aod, dif = v.sunC.rgb * max((ndl + wrap) / (1. + wrap), 0.) * sh * mix(.6, 1., ao) + amb;
-    vec3 H = normalize(E + S), R = reflect(-E, n); float gl = 4. + 900. * pow(1. - rough, 3.), ne = clamp(dot(n, E), 0., 1.), fr = pow(1. - ne, 5.); vec3 F0 = mix(vec3(.04), c, metal), sp = v.sunC.rgb * pow(max(dot(n, H), 0.), gl) * (gl + 8.) / 25. * max(ndl, 0.) * sh;
-    vec3 spec = (F0 + (1. - F0) * fr * (1. - rough) * .8) * sky(R, rough) * (1. - rough * .85) * ao + F0 * sp;
-    vec3 r = c * (1. - metal * .9) * dif + spec + c * em * 1.5 + mix(c, vec3(1), .3) * sheen * pow(1. - ne, 3.) * dif;
-    float far = smoothstep(14., 34., length(wp.xz - v.misc.yz)); r = mix(r, vec3(.62, .78, .92), far * .85); o = vec4(max(r, vec3(0)), 1);
+    vec3 P = wp * SC;
+    if (k == 41u || k == 60u) {   // sand: soft drifts, small bumps, grit
+        if (n.y < .5) { float d = noise(P * 4.3); c = CLIFF * (.82 + .28 * noise(vec3(wp.y * 9., P.x * .7 + P.z * .7, 3.))) * (.75 + .5 * d); o = vec4(c * lightAt(wp, n, gn, S, sc, .55, sk), 1); return; }
+        float a = fbm(P * .16), b = fbm(P * .55 + 9.), d = noise(P * 4.3) * .6 + noise(P * 9.7) * .4, wide = max(length(dFdx(P)), length(dFdy(P))), f1 = 1. - smoothstep(.05, .16, wide), f2 = 1. - smoothstep(.025, .08, wide); const float e = .12, e2 = .3;
+        float h0 = noise(P * 2.6); n = normalize(n - (vec3(noise((P + vec3(e, 0, 0)) * 2.6), h0, noise((P + vec3(0, 0, e)) * 2.6)) - h0) * .8); vec3 q = P * 7.3; float g0 = noise(q), g1 = noise(P * 15.7 + 5.); n = normalize(n - (vec3(noise(q + vec3(e2, 0, 0)), g0, noise(q + vec3(0, 0, e2))) - g0) * .55 * f1);
+        float t = .15 + (a - .5) * 1.3; vec3 s = mix(LOW, MID, smoothstep(-1.1, .1, t)); s = mix(s, TOP, smoothstep(.35, 1.5, t)); s *= .72 + .36 * b + .20 * d; s = mix(s, mix(CLIFF, MID, .45) * (.8 + .3 * d), smoothstep(.56, .70, b) * .5); s *= 1. + (g0 - .5) * .55 * f1 + (g1 - .5) * .75 * f2;
+        if (k == 41u) { vec2 g = abs(fract(wp.xz) - .5), w = fwidth(wp.xz) + 1e-5; vec2 l = 1. - smoothstep(w * .6, w * 1.7 + .004, g); s *= 1.03 * c; s = mix(s, s * .52, max(l.x, l.y) * .75); }   // the building grid
+        else s *= .90;
+        o = vec4(s * lightAt(wp, n, gn, S, sc, .75 + .25 * d, sk), 1); return;
+    }
+    if (k == 61u) {   // the canal. ix: which of its sides are land
+        vec3 w1 = P * 1.1 + vec3(T * .5, T * .3, -T * .4), w2 = P * 2.7 - vec3(T * .4, -T * .5, T * .3); const float e = .15; float h0 = noise(w1) + noise(w2) * .5; vec3 gr = vec3(noise(w1 + vec3(e, 0, 0)) + noise(w2 + vec3(e, 0, 0)) * .5, h0, noise(w1 + vec3(0, 0, e)) + noise(w2 + vec3(0, 0, e)) * .5) - h0; n = normalize(vec3(0, 1, 0) - gr * .75);
+        uint m = uint(ix + .5); float shore = 1.; if ((m & 1u) > 0u) shore = min(shore, .5 - lp.x); if ((m & 2u) > 0u) shore = min(shore, .5 - lp.z); if ((m & 4u) > 0u) shore = min(shore, .5 + lp.x); if ((m & 8u) > 0u) shore = min(shore, .5 + lp.z); for (int i = 0; i < 4; i++) if ((m & (16u << i)) > 0u) shore = min(shore, length(vec2((i & 1) > 0 ? .5 - lp.x : .5 + lp.x, (i & 2) > 0 ? .5 - lp.z : .5 + lp.z)));
+        float fr = .03 + .97 * pow(1. - max(dot(n, E), 0.), 5.); vec3 l = lightAt(wp, n, gn, S, sc, 1., sk), R = reflect(-E, n); R.y = abs(R.y); vec3 deep = vec3(.05, .24, .31), shallow = vec3(.24, .40, .36); vec3 r = mix(shallow, deep, smoothstep(.0, .42, shore + (noise(P * 1.3) - .5) * .2)) * l * .8; r = mix(r, airGlow(R, S, sc) * 1.1 + .05, fr + .04) + sc * pow(max(dot(R, S), 0.), 260.) * 5. * sk;
+        float foam = smoothstep(.13, .0, shore + (noise(P * 3.4 + T * .25) - .5) * .16); o = vec4(mix(r, vec3(.9) * l, foam * .55), 1); return;
+    }
+    // everything that was built: 70 paint, 71 bare metal, 72 glass
+    float grain = noise(P * 3.1) * .6 + noise(P * 11.) * .4; if (k != 72u) c *= .88 + .22 * grain; float occ = .55 + .45 * smoothstep(-.4, 1.2, wp.y * SC); vec3 l = lightAt(wp, n, gn, S, sc, occ, sk), R = reflect(-E, n), r; float fr = pow(1. - max(dot(n, E), 0.), 4.), sp = max(dot(n, normalize(S + E)), 0.); if (dot(gn, S) <= 0.) sp = 0.;
+    vec3 env = airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y);
+    if (k == 72u) r = c * l * .5 + env * (.35 + .9 * fr) + sc * pow(sp, 220.) * 5. * sk; else if (k == 71u) r = c * l * .62 + c * env * (.9 + fr) + sc * c * pow(sp, 48.) * 1.8 * sk; else r = c * l + env * fr * .10 + sc * pow(sp, 30.) * .10 * sk;
+    o = vec4(max(r, vec3(0)), 1);
 }
