@@ -93,7 +93,8 @@ static float jobQuality() { float s = 0, w = 0; for (int i = 0; i < O.n; i++) { 
 
 // ---------------------------------------------------------------- shared drawing helpers
 static vec3 g_eye = { 0, 3, 7 }, g_tgt = { 0, .5f, 0 }, g_eyeT = { 0, 3, 7 }, g_tgtT = { 0, .5f, 0 }; static float g_fov = 32, g_fovT = 32; static bool g_camSnap = true;
-static void setCam(vec3 e, vec3 t, float fov) { g_eyeT = e; g_tgtT = t; g_fovT = fov; }
+static vec3 g_up = { 0, 1, 0 }, g_upT = { 0, 1, 0 };   // which way is up in the picture
+static void setCam(vec3 e, vec3 t, float fov) { g_eyeT = e; g_tgtT = t; g_fovT = fov; g_upT = V(0, 1, 0); }
 static vec2 proj(vec3 p) { vec3 d = p - F.cam; float z = tmax(dot(d, F.f), .01f); return V2((dot(d, F.r) / (z * F.tx) + 1) * .5f * U.W, (1 - dot(d, F.u) / (z * F.ty)) * .5f * U.H); }
 static vec3 mouseRay() { float x = I.x / U.W * 2 - 1, y = 1 - I.y / U.H * 2; return norm(F.f + F.r * (x * F.tx) + F.u * (y * F.ty)); }
 static vec3 mouseOn(vec3 p, vec3 n) { vec3 d = mouseRay(); float k = dot(d, n); if (fabsf(k) < 1e-4f) return p; float t = clampf(dot(p - F.cam, n) / k, 0, 40); return F.cam + d * t; }

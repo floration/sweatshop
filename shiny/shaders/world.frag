@@ -16,6 +16,15 @@ vec3 sheetAt(int l, vec2 cm) {   // depth and the two fillings, smoothly between
 vec3 sheetIn(float l, vec2 cm) { int a = int(l); return mix(sheetAt(a, cm), sheetAt(min(a + 1, sLv - 1), cm), l - float(a)); }
 vec3 unpack(uint c) { vec3 v = vec3(float(c & 255u), float((c >> 8) & 255u), float((c >> 16) & 255u)) / 255.; return v * v; }
 // kinds: 0 plain, 1 wood, 2 worked metal, 3 leather, 4 spinning lap, 5 skin, 6 charcoal, 7 glowing, 8 velvet, 9 rainbow titanium, 10 meteorite, and those of relief.h: 11 carbon fiber, 12 damascus, 13 banded stone, 14 speckled stone, 15 opal, 16 mother of pearl, 17 enamel, 18 glows in the dark, 19 brushed from the middle out, 20 cloth, 21 epoxy resin with glitter, 22 beetle shell, 23 plasma, 24 to 26 resin with pressed flowers, a beach or a galaxy in it, 27 clear acrylic or glass, 28 glitter, 29 hologram foil, 30 the lens of sunglasses, 31 concrete, 32 tortoiseshell acetate
+// a painted nail, see nails.h: twelve numbers a spot, mixed between spots and between the sizes the sheet is kept in
+struct Nail { vec4 a, b, c; }; int nH; uint nAt; ivec2 nN;
+vec4 bytes(uint v) { return vec4(uvec4(v, v >> 8, v >> 16, v >> 24) & 255u) / 255.; }
+Nail nailAt(int l, vec2 uv) {
+    uint at = nAt; ivec2 n = nN; for (int i = 0; i < l; i++) { at += uint(n.x * n.y) * 3u; n >>= 1; } vec2 q = uv * vec2(n) - .5, f = fract(q); ivec2 p = ivec2(floor(q)); Nail r = Nail(vec4(0), vec4(0), vec4(0));
+    for (int k = 0; k < 4; k++) { ivec2 t = clamp(p + ivec2(k & 1, k >> 1), ivec2(0), n - 1); uint i = at + uint(t.y * n.x + t.x) * 3u; float w = ((k & 1) == 0 ? 1. - f.x : f.x) * (k < 2 ? 1. - f.y : f.y); r.a += w * bytes(rl[i]); r.b += w * bytes(rl[i + 1u]); r.c += w * bytes(rl[i + 2u]); } return r;
+}
+float nailH(int l, vec2 uv) { uint at = nAt; ivec2 n = nN; for (int i = 0; i < l; i++) { at += uint(n.x * n.y) * 3u; n >>= 1; } vec2 q = uv * vec2(n) - .5, f = fract(q); ivec2 p = ivec2(floor(q)); float s = 0.; for (int k = 0; k < 4; k++) { ivec2 t = clamp(p + ivec2(k & 1, k >> 1), ivec2(0), n - 1); s += ((k & 1) == 0 ? 1. - f.x : f.x) * (k < 2 ? 1. - f.y : f.y) * float((rl[at + uint(t.y * n.x + t.x) * 3u + 1u] >> 8) & 255u) / 255.; } return s; }
+vec3 bumped(vec3 N, vec3 px, vec3 py, float h) { vec3 a = cross(py, N), b = cross(N, px); float d = dot(px, a); vec3 g = sign(d) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(d) * N - g); }
 vec2 flower(vec2 p, vec3 h) {   // how much of a pressed flower or leaf is here, and how far from its middle. h: three numbers of its own
     p = mat2(cos(h.x * 6.28), sin(h.x * 6.28), -sin(h.x * 6.28), cos(h.x * 6.28)) * p; float r = length(p), a = atan(p.y, p.x); if (h.z > .74) { float w = .075 * sin(clamp((p.x + .24) / .48, 0., 1.) * 3.1416); return vec2(1. - smoothstep(-.008, .010, abs(p.y) - w), 1. + abs(p.y) / .075); }
     float n = h.z > .45 ? 5. : h.z > .2 ? 8. : 13., R = (.17 + .09 * h.y) * (.42 + .58 * pow(abs(cos(a * n * .5)), .55)); return vec2(1. - smoothstep(-.010, .010, r - R), r / (.17 + .09 * h.y));
@@ -37,7 +46,7 @@ void main() {
     vec3 V = normalize(u.cam.xyz - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N;
     vec3 alb = vC.rgb; float rough = vM.x, metal = vM.y, em = vM.z, cave = 1.; int vK = vK; vec2 vUV = vUV;
     vec3 px = dFdx(vP), py = dFdy(vP); vec2 ux = dFdx(vUV), uy = dFdy(vUV); vec3 T = vec3(1, 0, 0), B = vec3(0, 1, 0);
-    if (vS > 0) {   // follow the look down into the cuts, then take the slope and the filling found there
+    if (vS > 0 && vK != 33) {   // follow the look down into the cuts, then take the slope and the filling found there
         openSheet(vS); float det = ux.x * uy.y - ux.y * uy.x; if (sN.x > 0 && abs(det) > 1e-14) {
             T = (px * uy.y - py * ux.y) / det; B = (py * ux.x - px * uy.x) / det; float k = 1. / max(length(T), 1e-5); vec2 step1 = vec2(sN) / sCm; float lod = clamp(log2(max(length(ux * step1), length(uy * step1))) + .1, 0., float(sLv - 1)); int l0 = int(lod);
             vec2 go = -vec2(dot(V, T), dot(V, B)) * k * k / max(dot(V, N), .22) / k; float dep = 0.; vec2 uv = vUV; if (sD > .003 && lod < 3.5) { const int M = 12; float was = 0., h0 = sheetAt(l0, uv).x * sD; for (int i = 1; i <= M; i++) { float s = sD * float(i) / float(M); vec2 q = vUV + go * s; float h = sheetAt(l0, q).x * sD; if (s >= h) { float a = max(h0 - was, 0.), b = s - h, t = a / max(a + b, 1e-6); dep = mix(was, s, t); break; } was = s; h0 = h; dep = s; } uv = vUV + go * dep; }
@@ -109,6 +118,24 @@ void main() {
     if (vK == 31) {   // cast concrete: sand, pores and the marks of the mold
         float n = vnoise(vec3(vUV * 3.1, 2.)), s = vnoise(vec3(vUV * 58., 5.)), p = smoothstep(.76, .86, vnoise(vec3(vUV * 13., 9.))); alb *= (.72 + .40 * n) * (.80 + .36 * s) * (1. - .62 * p); N = normalize(N + (vec3(s, vnoise(vec3(vUV * 58., 15.)), n) - .5) * .30); rough = .92;
     }
+    float coatR = -1., glowK = 0., gel = 0.; vec3 N0 = N;
+    if (vK == 33) {   // nail polish
+        nH = (vS - 1) * 16; nAt = rl[nH]; nN = ivec2(rl[nH + 1] & 0xffffu, rl[nH + 1] >> 16); int lv = int(rl[nH + 2]); vec2 cm = vec2(uintBitsToFloat(rl[nH + 3]), uintBitsToFloat(rl[nH + 4])); float hdr[8]; for (int i = 0; i < 8; i++) hdr[i] = uintBitsToFloat(rl[nH + 5 + i]);
+        float lod = clamp(log2(max(length(ux * vec2(nN)), length(uy * vec2(nN))) + 1e-6) - .15, 0., float(lv - 1)); int l0 = int(lod); Nail n0 = nailAt(l0, vUV), n1 = nailAt(min(l0 + 1, lv - 1), vUV); float lf = lod - float(l0); vec4 a = mix(n0.a, n1.a, lf), b = mix(n0.b, n1.b, lf), c = mix(n0.c, n1.c, lf);
+        float det = ux.x * uy.y - ux.y * uy.x; if (abs(det) > 1e-14) { T = (px * uy.y - py * ux.y) / det; B = (py * ux.x - px * uy.x) / det; }
+        vec2 e = exp2(float(l0)) / vec2(nN); float hs = .030 * .42, gx = (nailH(l0, vUV + vec2(e.x, 0)) - nailH(l0, vUV - vec2(e.x, 0))) * hs / (2. * e.x), gy = (nailH(l0, vUV + vec2(0, e.y)) - nailH(l0, vUV - vec2(0, e.y))) * hs / (2. * e.y); vec3 Tn = normalize(T), Bn = normalize(B); N = normalize(N - Tn * gx / max(length(T), 1e-4) - Bn * gy / max(length(B), 1e-4)); if (dot(N, V) < .02) N = normalize(N + V * (.03 - dot(N, V)));
+        alb = a.rgb * a.rgb; metal = a.a; rough = b.x; coatR = hdr[2]; gel = hdr[7]; glowK = max(c.z, hdr[6]); float glit = max(b.z, hdr[4]), irid = max(b.w, hdr[5]), holo = max(c.x, hdr[3]), cat = c.y; vec2 q = vUV * cm; vec3 Ls = normalize(u.sun.xyz), hv = normalize(Ls + V); float f = max(dot(N, V), 0.);
+        if (coatR > .3) rough = max(rough, coatR); if (coatR > .3) metal *= .55; N0 = normalize(mix(N, N0, gel));
+        if (cat > .01) { vec2 p = (vUV - .5) * cm; float ca = cos(hdr[0]), sa = sin(hdr[0]); float d = p.x * ca + p.y * sa - hdr[1] + .55 * (dot(V, Tn) * ca + dot(V, Bn) * sa) + .10 * (vnoise(vec3(q * 2.2, 4.)) - .5); float w = mix(.75, .13, smoothstep(.55, .95, cat)), band = exp(-d * d / (w * w)); band += .22 * exp(-d * d / (w * w * 9.)); float dust = .55 + .9 * vnoise(vec3(q * 95., 2.)); alb = mix(alb, alb * .10 + (alb * 1.7 + .16) * band * dust, clamp(cat * 1.4, 0., 1.)); metal = mix(metal, .55 * clamp(band, 0., 1.), clamp(cat * 1.4, 0., 1.)); inside += (alb * .9 + .06) * band * band * cat * ambM * .55; glit *= .25 + band; }
+        if (irid > .01) { float t = f * 1.05 + vUV.y * .30 + .22 * vnoise(vec3(q * 1.3, 3.)) + .15 * dot(hv, Tn); vec3 k = .5 + .5 * cos(6.2831853 * (t + vec3(0., .33, .67))); float lum = dot(alb, vec3(.3, .6, .1)); alb = mix(alb, alb * .45 + k * k * mix(.55, .75, lum) + lum * .12, irid * mix(.55, .85, 1. - f)); }
+        if (holo > .01) { float s = dot(hv, Tn) + .25 * dot(hv, Bn), z = abs(s) * 4.2 + vUV.y * .12; vec3 k = clamp(vec3(1.5) - abs(4. * fract(z + .04) - vec3(3., 2., 1.)), 0., 1.) + clamp(vec3(1.5) - abs(4. * fract(z + .04) - vec3(3., 2., 1.) + 4.), 0., 1.); float g = .55 + .9 * hash1(floor(vec3(q * 130., 3.))); inside += k * holo * g * (.10 + .75 * exp(-s * s * 2.2) * pow(max(dot(N, hv), 0.), 3.)) * mix(vec3(1), alb * 2., .35) * ambM; alb *= 1. - .35 * holo; }
+        if (glit > .01) { vec3 sum = vec3(0), pig = alb; float far2 = clamp((max(length(ux * cm), length(uy * cm)) * 26. - .30) * 1.6, 0., 1.); for (int l = 0; l < 3; l++) { float z = 27. + float(l) * 17.; vec2 g = q * z + float(l) * 3.7, i = floor(g); vec3 h = hash3(vec3(i, float(l) + 3.)); if (h.y > .25 + glit * .8) continue; vec3 fn = normalize(N + (hash3(vec3(i, float(l) + 23.)) - .5) * 1.7), fr = reflect(-V, fn); vec3 tone = mix(pig * 1.35 + .05, vec3(1), step(.84, h.x) * .6); tone *= .8 + .4 * cos(6.283 * (h.z + vec3(0., .33, .67))); sum += tone * (envLab(fr, .2, lm) * .26 + 7. * pow(max(dot(fr, Ls), 0.), 30.) * keyM); } inside += mix(sum * .5, pig * 1.1 * ambM, far2 * .6) * glit; alb = pig * (1. - .4 * glit); }
+        if (c.w < .97) { float ed = 1. - f; cov = mix(c.w, 1., .85 * pow(ed, 2.2)); vec3 back = refract(-V, N, 1. / 1.45); inside += alb * (envLab(back, .25, lm) * .30 + .30 * ambM) * (1. - c.w); alb *= mix(.35, 1., c.w); }
+    }
+    if (vK == 34) {   // skin: pores, the creases over the joints, and veins of a slightly different tone
+        float a = vnoise(vP * 5.), b = vnoise(vP * 17. + 3.); alb *= vec3(.93, .90, .89) + vec3(.14, .18, .20) * (a * .6 + b * .4); vec3 q = vP * 62.; float por = vnoise(q) * .6 + vnoise(q * 2.3 + 7.) * .4, s = vUV.x * 8.5 + (vnoise(vP * 9.) - .5) * 2.6, line = 1. - smoothstep(0., .34, abs(fract(s) - .5)); line *= smoothstep(.25, .6, vnoise(vec3(floor(s) * 3.1, vP.xz * 7.)));
+        float h = por * .0016 - line * vUV.y * .0085; N = bumped(N, px, py, h); alb *= 1. - vec3(.16, .26, .28) * line * vUV.y; rough = .44 + .12 * b;
+    }
     vec3 L = normalize(u.sun.xyz), R = reflect(-V, N), H = normalize(L + V); float nv = max(dot(N, V), .001), nl = max(dot(N, L), 0.), nh = max(dot(N, H), 0.);
     float S = shadowAt(vP, N); vec3 F0 = mix(vec3(.04), alb, metal), F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.);
     vec3 amb = mix(vec3(.16, .115, .085), vec3(.33, .34, .38), N.y * .5 + .5);
@@ -122,6 +149,11 @@ void main() {
     vec3 spec = F * (room * mix(.6, 1., S) + min(D, 40.) * .22 * nl * S * vec3(1.7, 1.5, 1.25) * keyM);
     if (cov < .99) { spec *= min(1. / cov, 2.6); float d = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))); gl_SampleMask[0] = (1 << int(clamp(cov * 4. + d, 1., 4.))) - 1; } else gl_SampleMask[0] = 15;
     vec3 c = (dif + spec) * cave + inside * occ; if (vK == 18) c += alb * (lm == 4 ? 1.5 : lm == 2 ? .22 : 0.);   // lume
+    if (vK == 34) { float w = dot(N, L); c += alb * vec3(1., .34, .20) * (smoothstep(-.45, .20, w) * (1. - smoothstep(.10, .75, w))) * .42 * mix(.35, 1., S) * keyM; c += alb * vec3(.30, .10, .06) * pow(1. - nv, 2.) * ambM; }   // light that went in and came out red a little further on
+    if (vK == 33) {
+        c += alb * glowK * (lm == 4 ? 2.6 : lm == 2 ? .25 : .10); if (lm == 4) c += alb * vec3(.10, .06, .20);
+        if (coatR >= 0. && coatR < .45) { float n0 = max(dot(N0, V), .001), fr = .045 + .955 * pow(1. - n0, 5.); vec3 r0 = reflect(-V, N0); float ch = max(dot(N0, H), 0.), a3 = max(coatR * coatR, .0012); a3 *= a3; float d3 = a3 / (3.14159 * pow(ch * ch * (a3 - 1.) + 1., 2.)); vec3 rm = envLab(r0, coatR, lm); c = c * (1. - fr) + fr * (rm * mix(.65, 1., S) * (1. + .5 * gel) + min(d3, 60.) * .22 * nl * S * vec3(1.7, 1.5, 1.25) * keyM); }   // the clear coat on top
+    }
     if (vK == 5) c += alb * vec3(.35, .10, .05) * pow(1. - nv, 2.);
     if (vK == 8) c += alb * pow(1. - nv, 2.5) * 1.6 * ambM;
     c += heatGlow(em);
