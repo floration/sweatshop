@@ -5,7 +5,6 @@
 struct Body { vec3 p, v, w; quat q; int shape = 0; float size = 1; bool still = true, held = false, in = true; float t0 = 0, dur = 1, lift = 0; vec3 from, to; quat qf, qt; };   // held: carried along an arc until t0 + dur. in: has been inside the round wall, so it may not leave
 struct Hit { float x, power, size; };
 enum { ROLL_HAND, ROLL_CUP, ROLL_TOWER, ROLLS };
-static int g_dbg = 0;
 struct Freed { vec3 p; float how, late; bool out; };
 struct World {
     std::vector<Freed> freed; std::vector<vec3> post;   // post: x and z of what stands around, y how wide it is
@@ -88,7 +87,6 @@ struct World {
         if (!running) return true; int n = std::max(1, (int)ceilf(dt * 240)); for (int i = 0; i < n; i++) step(dt / n); if (t < end) return false; float late = t - end; if (calm < 30 && late < 9) return false; bool again = false; int k = 0; const bool enough = saved > 6 + 3 * (int)b.size() || t > 90;
         for (auto& a : b) {
             float how; upFace(a, &how); bool out = (!a.in && !seen(a.p)) || (mode == ROLL_CUP && len2(a.p.x - cupAt.x, a.p.z - cupAt.z) < cupR), flat = how > .995f && a.p.y < g_shape[a.shape].d * a.size + .12f * a.size; if (flat && !out) continue; if (enough) { a.in = true; continue; } again = true;
-            if (late > 5 && saved == 0 && g_dbg > 0) { g_dbg--; for (auto& q : b) LOG("        shape %d size %.2f R %.2f at %.2f %.2f %.2f v %.2f %.2f %.2f w %.2f q %.3f %.3f %.3f %.3f", q.shape, q.size, radius(q), q.p.x, q.p.y, q.p.z, q.v.x, q.v.y, q.v.z, len(q.w), q.q.x, q.q.y, q.q.z, q.q.w); }
             if (late > 5 || out) { saved++; freed.push_back({ a.p, how, late, out }); carry(a, mid + vec3(r.range(-.3f, .3f) * area, 3.5f * big + k * 2.4f * big, r.range(-.3f, .3f) * area), t, .7f, 2 + a.p.y * .3f, r); k++; }   // stuck somewhere: picked up and dropped in the middle
             else {   // a nudge, off the dice it leans on, and inward when it is far out
                 vec3 in(mid.x - a.p.x, 0, mid.z - a.p.z), go; float l = len(in); if (l > area) go = in * (1 / l); for (auto& q : b) if (&q != &a) { vec3 e(a.p.x - q.p.x, 0, a.p.z - q.p.z); float m = len(e), R = radius(a) + radius(q); if (m < R && m > 1e-3f) { go = go + e * ((1.2f - m / R) / m); if (!q.held && a.p.y > q.p.y) q.v = q.v - e * (9 * sqrtf(std::max(1.f, big)) / m); } }

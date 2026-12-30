@@ -1,41 +1,54 @@
 ggdice - a studio for making shiny board game dice
 
 Run ggdice_prebuilt.exe (Windows, any graphics card with Vulkan). Nothing to install.
+A .dice file can also be dropped on the window or on the exe.
 
 WHAT IT DOES
-  D4, D6, D8, D10, D%, D12, D20 and D30, up to 12 dice in a set. Every die is ray traced: light bends through the resin,
-  bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture gets cleaner the longer
-  you leave it alone, then the graphics card goes idle.
+  D4, D6, D8, D10, D%, D12, D20 and D30, up to 12 dice in a set, each from 8 to 48 mm. Everything is ray traced: light
+  bends through the resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture
+  gets cleaner the longer you leave it alone, then the graphics card goes idle.
 
-  Body      clear, cloudy or solid resin, or solid metal; eight patterns; soft or razor edges; frosting; shimmer;
+  Dice      Body: clear, cloudy or solid resin, or solid metal; eight patterns; soft or razor edges; frosting; shimmer;
             brilliance up to diamond; rainbow fire
-  Inside    glitter (also holographic), metal leaf, and a core: pearl, eyeball that watches you, planet, ember, liquid metal
-  Numbers   any font on your PC, paint color, metallic or glowing paint, inlaid edge trim. Every side can be a number, pips,
+            Inside: glitter (also holographic), metal leaf, and a core: pearl, eyeball that watches you, planet, ember,
+            liquid metal
+            Numbers: any font on your PC, metallic or glowing paint, inlaid edge trim. Every side can be a number, pips,
             text, one of 24 symbols, your own drawing, or blank
-  Table     six kinds of light, five surfaces, camera blur, glare, sound, and a fairness test that throws the die 2000 times
+  Towers    plain, castle or deco, with a see-through front and a built-in tray if you like. The dice really tumble down it
+  Cups      classic, banded or goblet. Shakes the dice and pours them out
+  Trays     square, round or hexagon, with their own floor
+            All three come in many materials, grow to fit the dice, can be dragged around, and export for 3D printing
+  Lights    up to eight: soft box, round lamp, ring light, window, glow ball, candle. Color, power, size, softness and
+            place are all yours, or start from a ready-made room
+  Rolls     by hand, from the cup or down the tower; add up, keep highest or lowest, drop the lowest, bonus, list of rolls,
+            and a fairness test that throws the die 2000 times
 
-  "Whole set" sends changes to every die, "This die only" to the picked one. 24 ready-made looks, or press Surprise me.
+  "Edit whole set" sends changes to every die, "Only this die" to the picked one. 24 ready-made looks, plus your own.
+  The History tab goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
 
 CONTROLS
-  Left drag on the table    look around            Wheel        zoom
+  Left drag on the table    look around            Wheel        zoom, or nudge the slider under the mouse
   Left drag on a die        pick it up, fling it   Click a die  work on that die (and that side of it)
-  Right drag on a die       turn it                Space        roll everything
-  L  line up    C  close-up    P  picture    Ctrl Z / Ctrl Y  undo / redo    Ctrl S / Ctrl O  save / open    Delete  remove die
-  Wheel over a slider nudges it.
+  Left drag on a prop, lamp move it                Right drag   turn a die or a prop
+  Click a number            type a value           Space        roll
+  L line up   M place dice exactly   F see everything   C close-up   Tab hide panels   P picture   Delete remove
+  Ctrl Z / Y undo, redo     Ctrl D duplicate       Ctrl C / V copy, paste a look       Ctrl S / O save, open
 
 FILES
-  Save       a .dice text file with the whole set
-  Picture    a clean 2560 x 1440 PNG without the interface
-  3D print   the picked die as a watertight STL in millimeters with the engraving cut in (a standard D6 is 16 mm)
+  Save       a .dice text file with the whole scene (files from the first version still open)
+  Picture    PNG without the interface, up to 3840 x 2160, also square, portrait and banner
+  Turntable  a looping GIF, once around the table
+  3D print   dice, towers, cups and trays as watertight STL in millimeters (a standard D6 is 16 mm)
 
 BUILDING
   build.bat uses Visual Studio Build Tools (found with vswhere) or g++. Raw C++17 and Vulkan, no external libraries;
   vulkan-1.dll is loaded at runtime. Shaders are recompiled if the Vulkan SDK is installed, otherwise src\spv is used.
   If obj\autotest exists the build also runs the self test (pictures and logs in test_results\).
 
-  src\model.h  shapes, numbering, looks, save format     src\phys.h  rolling
-  src\art.h    letters, symbols, engraving               src\stl.h   3D print mesh
-  src\vk.h     Vulkan                                    src\ui.h, src\app.h  interface
-  shaders\common.glsl  the inside of a die
+  src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
+  src\art.h    letters, symbols, engraving               src\phys.h   rolling
+  src\vk.h     Vulkan                                    src\stl.h, src\gif.h  3D print mesh, animation
+  src\app.h    the studio's state, history, files        src\ui.h, src\panels.h  interface
+  shaders\common.glsl  dice, props and lights
 
   Interface font: Determination.

@@ -82,8 +82,8 @@ static std::string changeName(const std::string& a, const std::string& b) {
     }
     return got.empty() ? "Edit" : got;
 }
-static void remember(bool save = true) {
-    std::string t = saveText(A.set); if (!A.hist.empty() && t == A.hist[A.at].text) return; std::string n = A.hist.empty() ? "Start" : changeName(A.hist[A.at].text, t); if (!A.hist.empty()) A.hist.resize(A.at + 1); A.hist.push_back({ t, n }); if (A.hist.size() > 160) A.hist.erase(A.hist.begin()); A.at = (int)A.hist.size() - 1; if (save && !A.home.empty()) writeFile(A.home + "autosave.dice", t.data(), t.size());
+static void remember(bool save = true, const char* name = nullptr) {
+    std::string t = saveText(A.set); if (!A.hist.empty() && t == A.hist[A.at].text) return; std::string n = A.hist.empty() ? "Start" : name ? name : changeName(A.hist[A.at].text, t); if (!A.hist.empty()) A.hist.resize(A.at + 1); A.hist.push_back({ t, n }); if (A.hist.size() > 160) A.hist.erase(A.hist.begin()); A.at = (int)A.hist.size() - 1; if (save && !A.home.empty()) writeFile(A.home + "autosave.dice", t.data(), t.size());
 }
 static void goTo(int k) { SetDef s; ui.pop = 0; if (k < 0 || k >= (int)A.hist.size() || !loadText(A.hist[k].text, s)) return; A.at = k; adopt(s); }
 static void undo() { goTo(A.at - 1); }
@@ -120,9 +120,9 @@ static bool askFile(bool save, const wchar_t* filter, const wchar_t* ext, std::s
 static std::string baseName(const std::string& p) { size_t a = p.find_last_of("\\/"); return a == std::string::npos ? p : p.substr(a + 1); }
 static void setPath(const std::string& p) { A.path = p; auto& r = A.recent; r.erase(std::remove(r.begin(), r.end(), p), r.end()); r.insert(r.begin(), p); if (r.size() > 6) r.resize(6); if (!A.home.empty()) { std::string t; for (auto& s : r) t += s + "\n"; writeFile(A.home + "recent.txt", t.data(), t.size()); } if (A.hwnd) SetWindowTextW(A.hwnd, widen("ggdice - " + baseName(p)).c_str()); }
 static void fileSave(bool as = false) { std::string p = A.path.empty() ? "my set.dice" : A.path; if ((as || A.path.empty()) && !askFile(true, L"Dice set\0*.dice\0", L"dice", p)) return; std::string t = saveText(A.set); if (writeFile(p, t.data(), t.size())) { setPath(p); say("Saved " + baseName(p)); } else say("Could not save there"); }
-static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.set = s; pickFix(); lineUp(); setAim(); setPath(p); remember(); say("Opened " + baseName(p)); return true; }
+static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.set = s; pickFix(); lineUp(); setAim(); setPath(p); remember(true, "Open file"); say("Opened " + baseName(p)); return true; }
 static void fileOpen() { std::string p; if (askFile(false, L"Dice set\0*.dice\0", L"dice", p)) openPath(p); }
-static void fileNew(int k) { A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); lineUp(); setAim(); remember(); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
+static void fileNew(int k) { A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); lineUp(); setAim(); remember(true, "New scene"); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
 static int cellOf(int die) { int c = 0; for (int i = 0; i < die; i++) c += (int)A.set.d[i].face.size(); return c; }
 static std::string dieFile(int i) { const DieDef& d = A.set.d[i]; char b[48]; snprintf(b, sizeof b, "%s %d mm", d.shape == D100 ? "D100" : SHAPE_NAME[d.shape], (int)(d.size * MM + .5f)); return b; }
 static void fileStl(int what) {   // 0 the picked die, 1 every die, 2 the picked prop
