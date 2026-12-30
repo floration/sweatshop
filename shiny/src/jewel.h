@@ -550,7 +550,7 @@ static void headKind(int old) {   // another kind of headwear was picked. The st
 #include "shapes.h"
 static bool picking(int p) { return p == JP_SHAPES || p == JP_PARTS || p == JP_PLACE; }   // pages where one clicks on the piece itself
 static void messageBox(float x, float y, float w, char* m = JW.msg, size_t room = sizeof JW.msg, const char* label = 0) {   // click it and type
-    row(m, y); U.textf(x, y + 3, 10, 0, DIM, "%s", label ? label : JW.type == JT_WATCH ? "NAME ON THE DIAL" : "YOUR MESSAGE"); const float by = y + 19; const bool in = I.x >= x && I.x < x + w && I.y >= by && I.y < by + 30; if (in) g_uiHot = true; if (I.lh) g_typing = in; U.field(x, by, w, 30, in, g_typing);
+    if (!label) label = JW.type == JT_WATCH ? "NAME ON THE DIAL" : "YOUR MESSAGE"; mark(MK_FIELD, label, x, y + 19, w, 30, true, g_typing, m); row(m, y); U.textf(x, y + 3, 10, 0, DIM, "%s", label); const float by = y + 19; const bool in = I.x >= x && I.x < x + w && I.y >= by && I.y < by + 30; if (in) g_uiHot = true; if (I.lh) g_typing = in; U.field(x, by, w, 30, in, g_typing);
     if (g_typing) { for (char c : g_typed) { size_t n = strlen(m); if (c == 8) { if (n) m[n - 1] = 0; } else if (c >= 32 && c < 127 && n + 1 < room) { m[n] = c; m[n + 1] = 0; } } if (g_hit[VK_RETURN] || g_hit[VK_ESCAPE]) { g_typing = false; g_hit[VK_ESCAPE] = g_hit[VK_RETURN] = false; } }
     float sz = 14; while (Ui::width(m, sz) > w - 28 && sz > 7) sz -= .5f; if (m[0]) U.textf(x + 10, by + 15 - sz / 2, sz, 0, CREAM, "%s", m); else if (!g_typing) U.textf(x + 10, by + 9, 12, 0, DIM, "Click here and type"); if (g_typing && fmodf(GT, 1.f) < .55f) { const float cx = x + 12 + Ui::width(m, sz); U.line(cx, by + 7, cx, by + 23, 1.6f, CREAM); }
 }

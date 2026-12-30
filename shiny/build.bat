@@ -42,14 +42,14 @@ if exist obj\fonts (
 )
 echo Building with Visual C++
 call :unlock shiny.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feshiny.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feshiny.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib ws2_32.lib ole32.lib winhttp.lib crypt32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
 call :unlock shiny.exe
-g++ -std=c++17 -O2 -static -mwindows -pthread -Ivkheaders -o shiny.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32
+g++ -std=c++17 -O2 -static -mwindows -pthread -Ivkheaders -o shiny.exe src/main.cpp -lwinmm -lgdi32 -luser32 -ladvapi32 -lws2_32 -lole32 -lwinhttp -lcrypt32
 goto done
 :unlock
 rem A running game keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.

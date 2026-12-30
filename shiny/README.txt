@@ -289,6 +289,32 @@ Adding one: a row in src\themes.h, how it draws things in src\ui.h, its wall in 
 own theme is decided in dress() in src\main.cpp.
 
 
+AI CONNECTOR (Settings, AI connector)
+Lets an AI use the whole program with a pointer of its own: every button, list, slider and text box, dragging, scrolling, keys,
+and the tools on the bench. Nothing is changed behind the screen's back. You see its pointer travel and click, with the step written
+beside it, and a panel lists every step while it happens: what it does, whether it worked, how long it took, and why, if the AI says so.
+"Stop it" on the panel or Esc stops it at once, and it cannot go on until you press Continue. Drag the panel by its top, or fold it up.
+It is off until you switch it on, or until an AI app you have set up asks for it. How fast its pointer goes is set on the same page.
+Three ways in:
+  An app with MCP servers (Claude, Cursor, LM Studio, Codex and so on)
+                "Copy the settings" and paste them into the app's MCP settings. What is copied points to this exe with --mcp.
+                The app starts that by itself, and it opens Shiny when it is needed. If you move the exe, copy again.
+  A program or script
+                "Copy the MCP address" for anything that takes an MCP address (Streamable HTTP), or plain JSON without MCP:
+                  GET  ADDRESS/tools                  the tools (/tools?format=openai for chat completions)
+                  POST ADDRESS/call                   {"tool":"click","arguments":{"target":"cut-lab"}}
+  A model without an app
+                Fill in the address, the model's name, a key if it needs one, and what it should do. Ollama, LM Studio and any
+                other address that speaks chat completions with tools will do. The model has to be one that can use tools. What is on the
+                screen is sent to that address and nowhere else. A key is only sent over https, or inside your own network.
+The tools: look (all controls with their ids and values, the words on the screen, and a picture if asked), click, set, options, drag,
+scroll, key, type, work (does the current step of a commission or a manicure stroke by stroke), steps (several in one call), wait, say.
+It answers on this PC only (127.0.0.1), wants its key, and turns away web pages. The key is in %LOCALAPPDATA%\Shiny\connector.txt; "Make a
+new key" shuts out everything that used the old one. What you fill in for a model is in agent.txt beside it, with the model's key
+encrypted for your Windows account. An AI cannot use the connector's own page. AI services that only accept a public web address
+cannot reach it. Code: src\marks.h (what is on the screen), ai.h (the hands), mcp.h (the ways in), aiagent.h, aiui.h, json.h.
+
+
 UPGRADES
 Thirteen lines: better saw frames, torches, faceting machine, mallet, files, polishing motor, laser, cleaning and setting
 tools, plus metal suppliers (golds, platinum), gem dealers (up to diamond), cutting diagrams (step, trilliant, round
@@ -388,6 +414,9 @@ Every piece has to be structurally sound, as if it were really soldered together
 - Parts 50 to 53 always run as well: the pieces put together from carriers and motifs (src\kit.h, kitlist.h).
 - Parts 56 and 57 (src\partstest.h): flat sheets of every pattern, emblem and plate shape (y_*.png), to see whether they are
   drawn well, then undo, the Parts page and engraving by hand, worked by mouse, and things put on at random places of every piece.
+- Part 58 is the AI connector (src\aitest.h): a second thread plays an AI that comes in through HTTP, through the --mcp program and as a
+  made-up model, sets every value on about 180 screens, and does a commission and two manicures. ai_look.txt is what it gets to read.
+  A control that is drawn by hand instead of with button(), stepper(), chooser() and so on needs a mark() to be seen by an AI.
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

@@ -3,6 +3,7 @@
 #pragma once
 #include "themes.h"
 #include "font_baguette.h"
+#include "marks.h"
 
 // The stroke font. The interface is not written with it, but whatever gets engraved is
 struct Stroke { std::vector<vec2> p; };
@@ -23,7 +24,7 @@ static inline Col scoreCol(float s) { return s >= 80 ? GOOD : s >= 55 ? WARN : B
 
 enum { KEY_ACT = -1, KEY_OFF, KEY_ON, KEY_MAIN };   // a button that does something, one of several choices (not taken, taken), and the one button that matters most
 struct Ui {
-    std::vector<UiV>* v; float s, W, H; float ex = 0, ghost = 1; bool loose = false;   // loose: buttons stand in front of the work instead of on a panel, and need something under them. s: real pixels per virtual unit; H is always 900. ex: the extra number some shapes want. ghost: how much of everything drawn is there
+    std::vector<UiV>* v; float s, W, H; float ex = 0, ghost = 1; bool loose = false, paraIn = false;   // loose: buttons stand in front of the work instead of on a panel, and need something under them. s: real pixels per virtual unit; H is always 900. ex: the extra number some shapes want. ghost: how much of everything drawn is there
     void put(float x, float y, const float* a, float r, float th, float kind, Col c) { UiV q; q.x = x; q.y = y; memcpy(q.a, a, 16); q.b[0] = r; q.b[1] = th; q.b[2] = kind; q.b[3] = ex; q.c[0] = (u8)(clampf(c.r, 0, 1) * 255 + .5f); q.c[1] = (u8)(clampf(c.g, 0, 1) * 255 + .5f); q.c[2] = (u8)(clampf(c.b, 0, 1) * 255 + .5f); q.c[3] = (u8)(clampf(c.a * ghost, 0, 1) * 255 + .5f); v->push_back(q); }
     void quad(float x0, float y0, float x1, float y1, const float* a, float r, float th, float kind, Col c, Col c2) { put(x0, y0, a, r, th, kind, c); put(x1, y0, a, r, th, kind, c); put(x1, y1, a, r, th, kind, c2); put(x0, y0, a, r, th, kind, c); put(x1, y1, a, r, th, kind, c2); put(x0, y1, a, r, th, kind, c2); }
     void line(float x0, float y0, float x1, float y1, float w, Col c) {   // a round-ended line, in virtual units; drawn as an oriented quad
@@ -61,7 +62,7 @@ struct Ui {
     static float width(const char* t, float sz, const Script& w) { const bool calm = !w.caps && sz < 11.6f && shouts(t); float a = 0; for (int i = 0; t[i]; i++) { const int c = letter(w, t, i, calm), f = FACE_AT[w.face * 96 + c - 32] < 0 ? FC_LIB : w.face; a += FACE_ADV[f * 96 + c - 32] / (float)FACE_CAP[f] + w.track * 1000 / FACE_CAP[w.face]; } return tmax(0.f, a - (*t ? w.track * 1000 / FACE_CAP[w.face] : 0)) * sz * w.k; }
     static float width(const char* t, float sz) { return width(t, sz, g_th->body); }
     void text(float x, float y, const char* t, float sz, Col c, const Script& w, const u32* each = 0) {
-        const bool calm = !w.caps && sz < 11.6f && shouts(t); const float cap = sz * w.k, base = floorf((y + sz * .5f + cap * .5f) * s + .5f), air = w.track * cap * 1000 / FACE_CAP[w.face] * s; float X = x * s; if (c.a * ghost <= .002f) return;
+        const bool calm = !w.caps && sz < 11.6f && shouts(t); const float cap = sz * w.k, base = floorf((y + sz * .5f + cap * .5f) * s + .5f), air = w.track * cap * 1000 / FACE_CAP[w.face] * s; float X = x * s; if (c.a * ghost <= .002f) return; if (!paraIn) saidText(x, y, t);
         for (int i = 0; t[i]; i++) { const int ch = letter(w, t, i, calm), f = FACE_AT[w.face * 96 + ch - 32] < 0 ? FC_LIB : w.face; const float em = cap * 1000 / FACE_CAP[f] * s; if (ch != ' ') { const int q = (int)floorf(X * 4 + .5f), px = q >> 2; const Letter& L = letterOf(f, ch, em, q & 3); if (L.w) { const float a[4] = { (float)(px + L.left), base + L.top, (float)L.at, (float)L.w }; const Col k = each ? HX(each[i % 5], c.a) : c; quad(a[0], a[1], a[0] + L.w, a[1] + L.h, a, (float)L.h, f == FC_CHOPIN ? clampf(.45f + em * .012f, .58f, 1) : 1.f, 5, k, k);   /* hairline letters are helped along when they are small */ } } X += FACE_ADV[f * 96 + ch - 32] * em / 1000 + air; }
     }
     void text(float x, float y, const char* t, float sz, Col c) { text(x, y, t, sz, c, g_th->body); }
@@ -72,7 +73,7 @@ struct Ui {
     void title(float cx, float y, const char* t, float sz) { title(cx, y, t, sz, g_look.title); }
     void title(float cx, float y, const char* t, float sz, Col c) { const Script& k = g_th->disp; text(cx - width(t, sz, k) / 2, y, t, sz, c, k, g_st == ST_CAMP && sz >= 40 ? PLAY : 0); }
     float para(float x, float y, float w, const char* t, float sz, float lh, Col c, int align = 0) {
-        std::string ln, wd; auto flush = [&]() { float ww = align ? width(ln.c_str(), sz) : 0; text(align == 1 ? x + (w - ww) / 2 : x, y, ln.c_str(), sz, c); y += lh; ln.clear(); };
+        saidText(x, y, t); paraIn = true; struct Out { bool& b; ~Out() { b = false; } } out{ paraIn }; std::string ln, wd; auto flush = [&]() { float ww = align ? width(ln.c_str(), sz) : 0; text(align == 1 ? x + (w - ww) / 2 : x, y, ln.c_str(), sz, c); y += lh; ln.clear(); };
         for (const char* p = t;; p++) { if (*p == ' ' || *p == '\n' || !*p) { std::string q = ln.empty() ? wd : ln + " " + wd; if (!wd.empty()) { if (!ln.empty() && width(q.c_str(), sz) > w) { flush(); ln = wd; } else ln = q; } wd.clear(); if (*p == '\n') flush(); if (!*p) break; } else wd += *p; }
         if (!ln.empty()) flush(); return y;
     }
