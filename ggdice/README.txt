@@ -4,7 +4,8 @@ Run ggdice_prebuilt.exe (Windows, any graphics card with Vulkan). Nothing to ins
 A .dice file can also be dropped on the window or on the exe.
 
 WHAT IT DOES
-  D4, D6, D8, D10, D%, D12, D20 and D30, up to 12 dice in a set, each from 8 to 48 mm. Everything is ray traced: light
+  23 shapes: D4 to D30, a D2 coin, D3, D5, D7, D14, D16, D18, D24, D48, D60, D120, rhombic D12, crystal D6 and D8, and the
+  hundred-sided zocchihedron. Up to 12 dice in a set, each from 5 to 80 mm. Everything is ray traced: light
   bends through the resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture
   gets cleaner the longer you leave it alone, then the graphics card goes idle.
 
@@ -12,8 +13,12 @@ WHAT IT DOES
             data; soft or razor edges; a liquid surface (with metal: liquid chrome); frosting; shimmer; brilliance up to
             diamond; rainbow fire; neon tubes along the edges, and patterns that shine by themselves
             Inside: glitter (also holographic), metal leaf, and a core: pearl, eyeball that watches you, planet, ember,
-            liquid metal, reactor
-            Numbers: six sci-fi typefaces or any font on your PC, metallic or glowing paint, hollow like a bent neon
+            liquid metal, reactor, liquid core, potion, hourglass, black hole, LEDs, another die, creatures and fossils;
+            petals, needles, bubbles
+            Effects: glows at night, lights up under UV light, changes color with the angle or with time, dichroic
+            glass, hologram, crackle, rubber that bounces
+            Build: hollow cage, magnets that pull dice together, or hovering over a magnetic stand
+            Numbers: engraved or raised, runes, balanced or spindown (every number next to the one before); six sci-fi typefaces or any font on your PC, metallic or glowing paint, hollow like a bent neon
             tube, inlaid edge trim. Every side can be a number, pips, text, one of 24 symbols, your own drawing, or blank
   Towers    plain, castle or deco, with a see-through front and a built-in tray if you like. The dice really tumble down it
   Cups      classic, banded or goblet. Shakes the dice and pours them out
@@ -33,8 +38,11 @@ WHAT IT DOES
             "My dice" plays them with the look of the picked die on your own table. Dark numbers did not count.
             A game is saved with the scene. Put dice on the table that do not belong and rolls are simply added up again
 
-  "The whole set" sends changes to every die, "Only this die" to the picked one. 36 ready-made looks, 12 of
-  them chrome and neon, plus your own. The Book has a whole Y2K set under "Begin a new one".
+  "The whole set" sends changes to every die, "Only this die" to the picked one. Looks has 94
+  ready-made ones on shelves (classics, chrome and neon, special effects, something inside, materials), plus 118 gems and
+  42 workshop materials that keep your numbers and what is inside, plus your own. The Book has whole sets under "Begin a
+  new one": Y2K, mini, chonk, spindown, zocchihedron, odd shapes, special effects, creatures and relics, runic.
+  The very first start takes longer: the graphics driver prepares the special effects in the background, then keeps them.
   The Past page goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
 
 THEMES
@@ -68,8 +76,8 @@ FILES
 BUILDING
   build.bat uses Visual Studio Build Tools (found with vswhere) or g++. Raw C++17 and Vulkan, no external libraries;
   vulkan-1.dll is loaded at runtime. Shaders are recompiled if the Vulkan SDK is installed, otherwise src\spv is used.
-  If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only the themes if the
-  file says "theme".
+  If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only one part if the
+  file says "theme", "looks" or "shapes", all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling
@@ -79,6 +87,7 @@ BUILDING
   src\grim.h   the Dark fantasy theme                    src\options.h  options menu, colors of the themes
   src\chrome.h the Liquid chrome theme                   src\fonts.h  the typefaces inside the exe
   src\relief.h snake, skull, chalice: modeled as solids, printed as engraving or dots
+  src\shapes.h the solids and where the numbers go       src\materials.h  gems and workshop materials
   src\games.h  ready-made games and their rules           shaders\common.glsl  dice, props and lights
 
   Interface font: Alkhemikal, with T, 7 and 8 redrawn to be easier to read at this size.
