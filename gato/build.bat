@@ -1,7 +1,7 @@
 @echo off
 rem Builds gato.exe with whatever C++ compiler this PC has: Visual Studio or its Build Tools first, then g++.
 rem With the Vulkan SDK installed the shaders are recompiled into src\spv first; otherwise the committed ones are used.
-rem Developer extras: a file cat.req rebuilds data\cat.bin with Blender, a file shots.req (words: town cat coats gait acts poses curl jump tree ui all) renders pictures into shots\.
+rem Developer extras: a file cat.req rebuilds data\cat.bin with Blender, a file shots.req (words: town cat coats gait acts poses curl jump tree behind trans ui all) renders pictures into shots\.
 setlocal
 cd /d "%~dp0"
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
@@ -27,6 +27,17 @@ ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames,durati
 start "" /b /wait /low ffmpeg -y -v error -i "uploads\cat_run_behind_view.mp4" -vf "fps=2,scale=320:-2,tile=6x5" -frames:v 1 obj\ref_all.png
 start "" /b /wait /low ffmpeg -y -v error -i "uploads\cat_run_behind_view.mp4" -vf "scale=400:-2,tile=6x4" -frames:v 6 obj\ref_%%02d.png
 :noref
+rem vid.req: lines "name fps url", real cat clips to look at. They land in obj\vid_<name>\ with contact sheets next to them.
+if not exist vid.req goto novid
+for /f "usebackq tokens=1,2,3" %%a in ("vid.req") do (
+  if not exist "obj\vid_%%a" mkdir "obj\vid_%%a"
+  if not exist "obj\vid_%%a\clip.mp4" curl -sS -f -L --max-time 180 -A "Mozilla/5.0" -o "obj\vid_%%a\clip.mp4" "%%c"
+  if exist "obj\vid_%%a\clip.mp4" ffprobe -v error -show_entries format=duration,size -of csv "obj\vid_%%a\clip.mp4"
+  if exist "obj\vid_%%a\clip.mp4" start "" /b /wait /low ffmpeg -y -v error -threads 6 -i "obj\vid_%%a\clip.mp4" -vf "fps=%%b,scale=320:-2,tile=5x5" -frames:v 6 "obj\vid_%%a\s%%02d.jpg"
+)
+del vid.req
+if exist vidonly.req (del vidonly.req & echo clips only, nothing was built & exit /b 1)
+:novid
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

@@ -52,6 +52,8 @@ BUILDING
   Visual Studio (or its Build Tools) or g++. With the Vulkan SDK installed the shaders in shaders\ are compiled again,
   otherwise the ones in src\spv are used. No libraries. Every build tests the cat first; a failed test fails the build.
   cat.req        an empty file with this name: build the cat model again with Blender 5.3
-  shots.req      words in this file: pictures into shots\. town cat coats gait acts two poses hips curl jump tree behind mouth curb strip ui all
+  shots.req      words in this file: pictures into shots\. town cat coats gait acts two poses hips curl jump tree behind mouth curb strip trans ui all
+                 (trans = every change of pose frame by frame: lie down, roll, get up, turn around)
+  vid.req        lines "name fps url": fetch a clip of a real cat and cut it into contact sheets in obj\vid_name (needs ffmpeg)
   probe.req, ref.req   for development: details of the FBX head, frames of the reference video
   gato.log, gato.sav lie next to the exe
