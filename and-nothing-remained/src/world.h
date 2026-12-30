@@ -28,15 +28,17 @@ enum MeshId {
     M_DISC,    // moons: a frisbee
     M_TRUNK, M_LIMB, M_LEAVES, M_VINE, M_FUNGUS,   // canopy: 12 m of trunk, a branch, a spray of big leaves, a hanging vine, glowing shelf mushrooms
     M_SNIPER, M_THERMO,   // this game's own two rifles (tools/rifles.py)
+    M_PIPE, M_DARK, M_DISH,   // the sky structure (skyzone.h): a unit cylinder, a unit box of dark glass, a satellite dish, all scaled when drawn
     M_COUNT
 };
+static const int M_NONE = 255;   // there, but nothing to see: the slope under some stairs, what keeps you behind a railing
 
 // Two maps. The hills are the old murk: rain, lightning, barbed wire and acid. Frost is ice islands over nothing.
-enum MapId { MAP_HILLS, MAP_FROST, MAP_COUNT };
-static const char* MAP_NAME[MAP_COUNT] = { "hills", "frost" };
+enum MapId { MAP_HILLS, MAP_FROST, MAP_SKY, MAP_COUNT };   // MAP_SKY: no ground at all, only what's built (skyzone.h)
+static const char* MAP_NAME[MAP_COUNT] = { "hills", "frost", "sky" };
 
 struct Prop {
-    u8 mesh; u8 shape;      // shape: 0 none, 1 upright cylinder, 2 sphere, 3 oriented box, 4 soft (blocks sight, not bullets), 6 ramp (a box you can ski up)
+    u8 mesh; u8 shape;      // shape: 0 none, 1 upright cylinder, 2 sphere, 3 oriented box, 4 soft (blocks sight, not bullets), 6 ramp (a box you can ski up), 7 a railing (stops bodies, not looks or bullets)
     vec3 pos; float yaw, scale, tilt;
     float r, h;             // cylinder / sphere / soft; ramp: rise
     vec3 half;              // box half extents, centre at pos + (0,half.y,0)
@@ -289,7 +291,7 @@ struct World {
             if (q.shape == 1 || q.shape == 2) {
                 if (q.shape == 2 && (d.y > q.r * 0.9f || d.y < -2)) return;
                 float r = q.r + rad, l2 = d.x * d.x + d.z * d.z; if (l2 < r * r && l2 > 1e-6f) { float l = sqrtf(l2), k = (r - l) / l; p.x += d.x * k; p.z += d.z * k; }
-            } else if (q.shape == 3 || q.shape == 6) {
+            } else if (q.shape == 3 || q.shape == 6 || q.shape == 7) {
                 if (d.y > q.half.y * 2 - 0.05f || d.y < -2) return;
                 float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c, hx = q.half.x, hz = q.half.z;
                 if (q.shape == 6 && d.y > q.h * (hz - clampf(lz, -hz, hz)) / (2 * hz) - .45f) return;   // on the slope, not against it
@@ -322,6 +324,7 @@ struct World {
     }
     int poolAt(vec3 p) const { for (size_t i = 0; i < pools.size(); i++) { vec3 d = delta(p, pools[i].pos); if (d.x * d.x + d.z * d.z < pools[i].r * pools[i].r && d.y < 0 && d.y > -pools[i].deep - 1) return (int)i; } return -1; }   // whose acid p is in
 
+    float land(float x, float z, float near_) const { return map == MAP_SKY ? floorAt(V(x, near_ + .9f, z)) : height(x, z); }   // the ground there, or in the sky the floor closest under that height. Below -100: there is none
     // Standing height: ground, or the top of a box / rock we are above.
     float floorAt(vec3 p) const {
         float f = height(p.x, p.z);

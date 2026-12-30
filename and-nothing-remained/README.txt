@@ -8,9 +8,10 @@ Run and-nothing-remained_prebuilt.exe (Windows 10/11, any GPU with Vulkan 1.3).
 THE WORLD
 ---------
 This is the world it comes with. The world editor (below) can change all of it.
-Four zones. Each is a 256 x 256 m map that loops forever in every direction, so you can't walk out of one.
+Four zones on the ground and one in the sky. Each one on the ground is a 256 x 256 m map that loops forever in every direction, so you can't walk out of one.
 The way out is underground: every zone has two huts with a green lamp over a dark doorway, and the tunnel
-under each leads to the next zone. The four zones make a ring.
+under each leads to the next zone. The four zones make a ring, and a third tunnel leads from the first one to a fifth
+zone in the sky.
 Every zone has three buildings, with an orange lamp over the door and guards outside. Going in loads the
 inside as a zone of its own: rooms, crates, pillars and more guards than outside. The best guarded room
 has a red lamp and a better weapon in it.
@@ -24,7 +25,12 @@ dive in them, but the suit slowly falls apart while it's in there. One lies in t
 first three zones.
 The tunnel between the second and the third zone and the third zone's medium building are completely dark. Your
 flashlight helps, but it eats a battery in 45 seconds, and the thermo scope eats one in 20. Without a light they
-only see you from close up in there.
+only see you from close up in there. Night vision goggles (worn on the head, N) make everything visible in green and
+don't give you away, and a battery lasts 90 seconds in them. There is a pair in the best room of the first building
+of every zone that has a dark place in or next to it.
+The fifth zone, 512 x 512 m, has no ground: it is a concrete structure hanging in the sky, platforms, stairs and
+walkways that all hang together. It is reached from the first zone. Falling off kills you. In the editor "sky" is
+one of the two lands a theme can have, so any zone can be like that; every seed builds another one.
 
 ENEMIES
 -------
@@ -41,7 +47,7 @@ Iron warden    a fat one with a caged head, one outside every large building. Hi
                runs straight at you: that kills you, so get out of his way. The electricity he leaves on the
                ground hurts for a few seconds. When his health is gone he kneels for 8 seconds. Finish him with
                a sniper round in the head, an explosion, or your knife in the console on his back (E, when
-               you're behind him). Otherwise he gets up again with 30% of his health. He also jumps at you, and
+               you stand right behind him: you ram it in and it stays in him, so that costs you the knife). Otherwise he gets up again with 30% of his health. He also jumps at you, and
                landing sets off an electric explosion: get out from under him. Once he's finished he shakes,
                zaps everything around him and explodes. All of that hurts, so get away.
 Enforcer       nearly four meters tall and with a lot of health, one of them walks around the fourth zone. He keeps
@@ -50,6 +56,16 @@ Enforcer       nearly four meters tall and with a lot of health, one of them wal
                His rail gun kills. The quick shot charges for a second and then holds still on where you are,
                so keep moving. The long one charges for four seconds, follows you and is aimed ahead of you:
                keep running until its line stands still, then stop. When he dies he explodes, so get away.
+Flying torso   a torso without arms or legs on a jetpack, floating in the fourth and the fifth zone. It spits a stream of
+               green plasma balls. Where they land they leave acid on the ground for a few seconds. Three looks: bare
+               (8 balls), skullcap (fast, floats higher, 5 quick ones) and steel helmet (slow, tough, 16 of them).
+Bone centipede a giant centipede wearing a human skeleton, in the second zone and one in the fifth. It slithers toward
+               you and bites. From further away it spits yellow green acid in an arch that leaves a puddle for some
+               seconds. Three looks: red, black (tougher, 5 big spits) and amber (fast).
+Infant spider  an infant's head on eight thin legs, in the third zone, its dark building, and the fifth. They crawl and hop
+               toward you, crouch, and then jump at your face. Three looks: pale, veiny (hits harder, jumps
+               further) and stitched (fastest). Move aside when one crouches.
+               An acid suit keeps the acid of all of these off you.
 Drones         come out of the sky.
 
 A rail shield (worn on the body) stops one rail gun hit and then needs 30 seconds to charge. One lies in the best
@@ -73,6 +89,7 @@ Left mouse     shoot
 Right mouse    scope (m24)
 R              reload. The mossberg and the m24 are loaded one by one, shooting stops it
 F              flashlight
+N              night vision goggles, when you wear them
 1 to 4, wheel  the four weapons you carry
 H              use the best medicine you have
 E              take things, search bodies, doors and tunnels
@@ -130,17 +147,18 @@ zone     The map of one zone. Pick something on the left and click the map to pl
          Everything can have a name and a description. The tunnel huts can be moved too.
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
-themes   Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
+themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
          (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
-         man, iron warden, enforcer) is only one of their properties, and so is the way they fight (soldier or phasing).
+         man, iron warden, enforcer, flying torso, bone centipede, infant spider) is only one of their properties, and so is the way they fight (soldier or phasing).
          gear            health, clothes, up to four weapons with a chance for each, what's in their pockets
          fighting        damage, accuracy, reactions, ducking, speeds, where they go, how long they search
          senses          how far and wide they see, and how far they hear steps, shots and explosions
          special         only the head can be hurt, kneeling before they die, charging, electricity, phasing
          heavy           jetpack, stomp, drones, the rail gun's two shots, exploding when they die
          jump, death     jumping at you and what the landing does, shaking and zapping before the end, vanishing, blood
+         creature        which of its three looks, floating, spitting plasma or acid, the puddles, hopping, pouncing
          They wear what they wear for armor and loot, it doesn't change how they look. In their hands you
          see an smg or a rifle, whichever is closer to the weapon they got.
 weapons  Every number of every weapon, in your hands and in an enemy's.
@@ -166,6 +184,8 @@ once with the rifle. 70 poses, 3,360 pictures. The two hazmat suits are the same
 clothes, hoods and masks from tools\hazmat.py. The masked man is sculpted by tools\masked.py: 14 poses, 672
 pictures. The iron warden by tools\warden.py: 18 poses, 864 pictures.
 The enforcer by tools\enforcer.py: 12 poses, 576 pictures.
+The flying torso, the centipede and the spider by tools\creatures.py, each in three variants.
+The structure in the sky is made by src\skyzone.h out of the zone's seed.
 The weapons in your hands are 2D sprites. The arms are modeled by tools\arms.py, the guns by tools\weapons.py with
 tools\gunkit.py, and gg3d22d bakes every frame (tools\bake.js drives it, tools\vmpack.cpp packs the frames).
 The weapons and arms from before are in stash\. The inventory's pictures are rendered by tools\icons.py with chest-nut's tools.
@@ -175,13 +195,14 @@ BUILDING
 --------
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
-                    "masked render pack", "warden render pack", "enforcer render pack", "orange render pack", "white render pack": the others
+                    "masked render pack", "warden render pack", "enforcer render pack", "orange render pack", "white render pack",
+                    "torso render pack", "centipede render pack", "spider render pack": the others
   obj\guns.req      make and bake the weapons again (needs Blender and ..\gg3d22d)
                     "look glock mossberg": quick pictures of the hands from all sides, obj\look_<gun>.png, no bake
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
-                    arms black acid deaths big
+                    arms black acid deaths big sky beasts goggles
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
 

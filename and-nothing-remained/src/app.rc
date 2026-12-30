@@ -6,3 +6,6 @@
 105 RCDATA "assets/white.bin"
 106 RCDATA "assets/warden.bin"
 107 RCDATA "assets/enforcer.bin"
+108 RCDATA "assets/torso.bin"
+109 RCDATA "assets/centipede.bin"
+110 RCDATA "assets/spider.bin"

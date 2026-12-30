@@ -54,4 +54,11 @@ void main() { vec3 d = normalize(dir);
         if (d.y <= 0.0) { o = vec4(voidCol(d), 1); return; }
         vec3 c = skyCol(d); float t = max(118.0 - v.cam.y, 20.0)/max(d.y, 0.02), k = 32.0/WORLD; vec2 p = (v.cam.xz + d.xz*t)*k; float n = vnoise(p, 32, 54)*0.45 + vnoise(p*2.0, 64, 55)*0.30 + vnoise(p*8.0, 256, 56)*0.30, hole = smoothstep(0.60, 0.74, n), near = exp(-t/75.0);
         o = vec4(mix(c, mix(c*0.35, vec3(0.30, 0.39, 0.35), hole), near), 1); return; }
+    if (heaven() && !thermal()) {   // two layers of torn clouds overhead, a pale break low in one direction, and the tops of the clouds underneath
+        vec3 c = skyCol(d), A = v.air.rgb; float t = v.cam.w, up = abs(d.y); bool over = d.y > 0.0; float far_ = over ? 1.0 : clamp((v.cam.y + 95.0)/95.0, 0.35, 2.5); vec2 q = d.xz/(up + 0.10)*0.85*far_ + v.cam.xz*(over ? 0.0 : 0.0042) + t*vec2(0.010, 0.006) + 300.0;
+        float a = vnoise(q, 256, 101), b = vnoise(q*2.1 + a*1.4, 256, 102), e = vnoise(q*4.7 + b*1.1, 256, 103), f = vnoise(q*10.3 + e, 256, 104), n = a*0.42 + b*0.30 + e*0.18 + f*0.10;
+        float n2 = vnoise(q + vec2(-0.16, 0.12), 256, 101)*0.42 + vnoise((q + vec2(-0.16, 0.12))*2.1 + a*1.4, 256, 102)*0.30 + e*0.18 + f*0.10, lit = clamp((n - n2)*5.0 + 0.5, 0.0, 1.0);   // brighter on the side the light comes from
+        vec3 dk = A*vec3(0.34, 0.38, 0.46), md = A*vec3(0.80, 0.85, 0.94), hi = A*vec3(1.75, 1.72, 1.66); vec3 k = over ? mix(hi*0.92, mix(md, dk, smoothstep(0.42, 0.70, n + (lit - 0.5)*-0.10)), smoothstep(0.30, 0.50, n)) : mix(dk*1.15, mix(md, hi*0.80, lit), smoothstep(0.32, 0.66, n));
+        k += A*0.55*pow(max(dot(normalize(vec3(d.x, d.y*1.6, d.z)), normalize(vec3(-0.52, 0.20, -0.72))), 0.0), 7.0)*(over ? 1.0 : 0.5);
+        o = vec4(mix(c, k, smoothstep(0.015, 0.26, up)) + v.env.y*vec3(0.25, 0.28, 0.38)*n + (hash(ivec3(gl_FragCoord.xy, 5)) - 0.5)*0.008, 1); return; }
     if (thermal()) { float n = vnoise(d.xz/(abs(d.y)+0.3)*3.0, 256, 7); o = vec4(vec3(0.05 + 0.03*n + 0.05*exp(-abs(d.y)*6.0)), 1); } else o = vec4(skyCol(d), 1); }

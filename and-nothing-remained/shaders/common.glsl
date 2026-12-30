@@ -24,6 +24,7 @@ bool room() { return v.env.x > 7.5 && v.env.x < 8.5; }     // 8: panoptik - a hu
 bool dark() { return v.env.x > 8.5 && v.env.x < 9.5; }     // 9: blackout - a sealed concrete room, no light but the lamps and muzzle flashes in lp/lc (v.lc[0].w: a faint glow for the dead, 0..1)
 bool jungle() { return v.env.x > 9.5 && v.env.x < 10.5; }  // 10: canopy - giant trees over a void (v.lc[0].w: the height of its surface)
 bool space() { return v.env.x > 10.5 && v.env.x < 11.5; }  // 11: moons - deep space. v.men: 0 the ringed giant (xyz where, w its size), 1 the small planet, 2 the ring's axis (w: which colours, 0-2), 3 the galaxy's plane, 4 its core, 5 the sun
+bool heaven() { return v.env.x > 11.5 && v.env.x < 12.5; } // 12: concrete hanging in the sky - heavy clouds above it and a sea of cloud far below. Everything takes its color from the zone's fog
 vec3 spaceCol(vec3 a, vec3 b, vec3 c) { return v.men[2].w < 0.5 ? a : v.men[2].w < 1.5 ? b : c; }   // the three sets of colours: pink and turquoise, gold and aqua, emerald and pink
 vec3 spaceBase() { return spaceCol(vec3(0.010, 0.026, 0.034), vec3(0.034, 0.014, 0.022), vec3(0.012, 0.022, 0.030)); }
 float gloom = 1.0;  // canopy: how much of what little light there is gets down this far (mesh.frag sets it)
@@ -81,7 +82,8 @@ vec3 skyCol(vec3 d) {
     if (lot()) {   // a flat light-grey overcast, the fog the same grey, a little brighter at the horizon
         return mix(vec3(0.70, 0.71, 0.72), vec3(0.58, 0.60, 0.63), smoothstep(0.0, 0.7, h)) * (h < 0.0 ? 0.97 : 1.0);
     }
-    vec3 hor = v.air.rgb, zen = hor*vec3(0.4945, 0.5066, 0.5341), low = hor*vec3(0.6593, 0.6594, 0.6545);
+    if (heaven()) return v.air.rgb*(h > 0.0 ? mix(vec3(1.0), vec3(0.66, 0.70, 0.78), smoothstep(0.0, 0.8, h)) : mix(vec3(1.0), vec3(0.72, 0.75, 0.80), smoothstep(0.0, 0.7, -h))) + v.env.y*vec3(0.35, 0.38, 0.50);   // only the haze: sky.frag puts the clouds in it
+    vec3 hor = v.air.rgb, zen =hor*vec3(0.4945, 0.5066, 0.5341), low = hor*vec3(0.6593, 0.6594, 0.6545);
     float st = v.lc[0].w;   // murk's sudden death: the storm, 0..1
     if (st > 0.0) { hor = mix(hor, vec3(0.200, 0.215, 0.225), st); zen = mix(zen, vec3(0.040, 0.045, 0.062), st); low = mix(low, vec3(0.120, 0.125, 0.130), st); }
     vec3 c = h > 0.0 ? mix(hor, zen, smoothstep(0.02, 0.75, h)) : mix(hor, low, smoothstep(0.0, 0.5, -h));

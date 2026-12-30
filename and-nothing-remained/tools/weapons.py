@@ -60,7 +60,7 @@ def look(g, W=640, H=360):                      # a quick look at the hands: obj
         else: d, up, at, size = view; cd.type = 'ORTHO'; cd.ortho_scale = size; q = fr['gun'] @ Vector(at); z = (fr['gun'].to_3x3() @ Vector(d)).normalized(); x = Vector(up).cross(z).normalized(); y = z.cross(x); cam.matrix_world = Matrix(((x[0], y[0], z[0], q[0] + z[0] * 2), (x[1], y[1], z[1], q[1] + z[1] * 2), (x[2], y[2], z[2], q[2] + z[2] * 2), (0, 0, 0, 1)))
         p = os.path.join(ROOT, 'obj', 'look_tmp.png'); sc.render.filepath = p; bpy.ops.render.render(write_still=True); im = bpy.data.images.load(p); a = np.array(im.pixels[:], np.float32).reshape(H, W, 4); bpy.data.images.remove(im); return a if view != 'game' else a[:360, 440:1080] if fr is f else a[::2, ::2]      # the still one: the lower part from a little left of the crosshair on
     f = g.clips['idle'][0]; T = (0, -.05, .03); S = .34; pics = [snap(f, 'game')] + [snap(f, v) for v in (((-1, .15, .1), (0, 1, 0), T, S), ((-1, .3, -.9), (0, 1, 0), T, S), ((-.25, 1, .35), (0, 0, -1), T, S), ((1, .2, .2), (0, 1, 0), T, S), ((-.7, .5, .8), (0, 1, 0), T, S))]
-    R = g.clips.get('reload_empty') or g.clips['fire']; pics += [snap(R[i], 'game') for i in np.unique(np.linspace(1, len(R) - 2, 12).astype(int))]; F1 = g.clips['fire']; pics += [snap(F1[i], 'game') for i in (0, min(6, len(F1) - 1), len(F1) - 1)]
+    R = g.clips.get('reload_empty') or g.clips['reload']; pics += [snap(R[i], 'game') for i in np.unique(np.linspace(1, len(R) - (1 if len(R) == 12 else 2), 12).astype(int))]; F1 = g.clips['fire']; pics += [snap(F1[i], 'game') for i in (range(len(F1)) if g.name == 'knife' else (0, min(6, len(F1) - 1), len(F1) - 1))]
     while len(pics) % 3: pics.append(np.zeros_like(pics[0]))
     big = np.concatenate([np.concatenate(pics[i:i + 3], 1) for i in range(0, len(pics), 3)][::-1], 0)
     for k, part_ in enumerate((big[-2 * H:], big[:-2 * H])): im = bpy.data.images.new('s', part_.shape[1], part_.shape[0]); im.pixels.foreach_set(part_.ravel()); im.filepath_raw = os.path.join(ROOT, 'obj', f'look_{g.name}{"_moves" if k else ""}.png'); im.file_format = 'PNG'; im.save()
@@ -200,11 +200,11 @@ def colt():
     for o in (-.014, .004, .018): m.add(extr([(q[0] + n[0] * (o + .0030), q[1] + n[1] * (o + .0030)) for q, n in list(zip(Q, N))[5:-3]] + [(q[0] + n[0] * (o - .0030), q[1] + n[1] * (o - .0030)) for q, n in list(zip(Q, N))[5:-3][::-1]], -.0119, .0119), GRAY, STEEL, .0011)
     n, q = N[-1], Q[-1]; m.add(box((0, q[1] - .001, q[0]), (.0130, .0032, .0330), (math.degrees(math.atan2(-n[1], -n[0])) + 180, 0, 0)), POLYM, POLY, .0014); m.add(cyl((0, -.0420, -.075), (0, -.0420, -.112), .0046, .0020, 14), BRASS, BRASSY, .0003); m.add(box((0, -.0445, -.094), (.0050, .0020, .026)), POLYM, POLY, .0005)
     c = g.part('case', True); c.add(zcyl(-.018, .022, .0047, seg=14), BRASS, BRASSY, .0005); g.close()
-    r = math.radians(24); gx, gy = (0, math.cos(r), -math.sin(r)), (.07, -math.sin(r), -math.cos(r)); R = Frame(1, gy, gx, (.0128, -.0530, .0380), (.030, .087, .0118)); g.hand('R', R, [g.trigger(R), (1, 'grasp'), (0, 'grasp'), (-2, 'grasp')], THUMB, (.12, -.24, .36), {'frame'})
+    R = Frame(1, *grip(18, 20), (.0035, -.0450, .0610), (.030, .060, .0100)); g.hand('R', R, [g.trigger(R), (1, 'wrap'), (0, 'wrap'), (-2, 'wrap')], ('press', (-.0128, -.0440, .0200), (-1, .10, 0), (0, -.20, -1)), (.07, -.18, .40), {'frame'})
     L = Frame(-1, (.80, .05, -.55), (-.5, .15, -.8), (0, -.0250, -.275), (.004, .070, .0128)); g.hand('Ls', L, [(5, 'grasp'), (1, 'grasp'), (-2, 'grasp'), (-5, 'grasp')], UNDER, (-.26, -.33, .50), {'frame'}, seed=2)
     Lm = Frame(-1, (.62, .10, -.78), (0, .95, .10), (-.0125, -.1450, -.0900), (.008, .080, .0128)); g.hand('Lm', Lm, [(5, 'grasp', (20, 5, 3)), (1, 'grasp', (20, 5, 3)), (-2, 'grasp', (20, 5, 3)), (-5, 'grasp', (20, 5, 3))], [(.050, .050, .020), (.056, .076, .036), (.048, .100, .046)], (-.34, -.32, .30), {'mag'}, seed=3)
     Lb = Frame(-1, (.10, .42, -.88), (-.1, .9, .4), (-.0150, -.0080, -.0460), (.006, .066, .0150)); g.hand('Lr', Lb, [(5, (10, 16, 10)), (1, (12, 18, 10)), (-2, (14, 22, 12)), (-6, (18, 26, 14))], [(.048, .054, .014), (.058, .080, .018), (.060, .106, .020)], (-.36, -.36, .22), {'frame'}, seed=4)
-    rifle(g, At(.118, -.122, -.375) @ Ro(1.5, 5, 0), (0, -.08, .22), dict(tilt=(-.030, .055, -.015, 15, 8, -30), slap=True, port=(.016, .008, -.093)))
+    rifle(g, At(.165, -.136, -.390) @ Ro(1.5, 3, 0), (0, -.08, .22), dict(tilt=(-.030, .055, -.015, 15, 8, -30), slap=True, port=(.016, .008, -.093)))
 
 def rifle(g, BASE, HEEL, o):                     # the movements of the two that shoot by themselves
     def shot(G, left='Ls', L=I4, mag=I4, cock=0., case=None, shake=None):
@@ -256,9 +256,9 @@ def mp(supp):
     f.add(extr([(-.088, -.0150), (-.088, -.0350), (-.070, -.0400), (.040, -.0420), (.070, -.0300), (.074, -.0150)], -.0160, .0160), POLYM, POLY, .0030, seg=3); f.add(extr(rrect(-.0620, -.0760, .0220, -.0340, .010), -.0060, .0060), POLYM, POLY, .0016, cuts=[extr(rrect(-.0550, -.0700, .0140, -.0400, .008), -.02, .02)])
     f.add(pipe([(0, -.036, .006), (0, -.048, .0010), (0, -.061, -.0050)], [.0036, .0034, .0028]), GRAY, STEEL, 0); f.add(box((-.0166, -.0270, .022), (.0010, .0026, .0100), (20, 0, 0)), GRAY, STEEL, .0004); f.add(cyl((-.0170, -.0270, .026), (.0170, -.0270, .026), .0048, seg=18), GRAY, STEEL, .0005)
     f.add(extr(smooth([(.014, -.0380), (.0190, -.0560), (.0270, -.0760), (.0350, -.0980), (.0430, -.1200), (.0480, -.1340), (.0880, -.1260), (.0800, -.1020), (.0690, -.0760), (.0610, -.0560), (.0570, -.0380)], 3), -.0140, .0140), POLYM, POLY, .0064, seg=4); f.add(box((0, -.0420, -.094), (.0075, .0030, .0055)), GRAY, STEEL, .0010)
-    f.add(box((0, .0080, .080), (.0170, .0300, .0080)), BLACK, STEEL, .0040, seg=3)       # the retracting stock, pushed in
-    for q in (-1, 1): f.add(box((q * .0190, .0180, .030), (.0022, .0040, .080)), BLACK, STEEL, .0010)
-    f.add(extr([(.104, .0360), (.100, -.0700), (.110, -.0760), (.117, -.0700), (.119, .0360)], -.0170, .0170), RUBBER, POLY, .0034, seg=3)
+    f.add(box((0, .0080, .080), (.0170, .0300, .0080)), BLACK, STEEL, .0040, seg=3)       # the retracting stock, pulled out: a hand has no room in front of a pushed in one
+    for q in (-1, 1): f.add(box((q * .0190, .0180, .145), (.0022, .0040, .125)), BLACK, STEEL, .0010)
+    f.add(extr([(.264, .0360), (.260, -.0700), (.270, -.0760), (.277, -.0700), (.279, .0360)], -.0170, .0170), RUBBER, POLY, .0034, seg=3)
     c = g.part('charge'); c.add(cyl((-.0080, .0310, -.250), (-.0250, .0350, -.254), .0034, seg=12), GRAY, STEEL, .0003); c.add(cyl((-.0210, .0340, -.252), (-.0360, .0375, -.256), .0056, .0066, 16), BLACK, POLY, .0012)
     m = g.part('mag', True); Q = curve([(-.1280, -.0300, 0), (-.1290, -.0800, 0), (-.1340, -.1300, 0), (-.1440, -.1800, 0), (-.1560, -.2160, 0)], 5); T = np.gradient(Q, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); N = np.stack([-T[:, 1], T[:, 0]], 1)
     if N[0, 0] < 0: N = -N
@@ -266,11 +266,11 @@ def mp(supp):
     n, q = N[-1], Q[-1]; m.add(box((0, q[1] - .001, q[0]), (.0122, .0034, .0215), (math.degrees(math.atan2(-n[1], -n[0])) + 180, 0, 0)), GRAY, STEEL, .0012); m.add(cyl((0, -.0275, -.118), (0, -.0275, -.142), .0048, .0024, 14), BRASS, BRASSY, .0003)
     if supp: u = g.part('can'); u.add(zcyl(-.520, -.318, .0200), BLACK, STEEL, .0026, cuts=[zcyl(-.53, -.500, .0060)]); u.add(zcyl(-.519, -.49, .0058, seg=16), DARK, MATTE, 0); u.add(zcyl(-.345, -.312, .0208), ncol(BLACK, 1.2), STEEL, .0012, cuts=[box((.0208 * math.cos(a), .0208 * math.sin(a), -.329), (.0014, .0018, .03), (0, 0, math.degrees(a))) for a in np.arange(12) * math.pi / 6])
     c = g.part('case', True); c.add(zcyl(-.0095, .0095, .0049, seg=14), BRASS, BRASSY, .0006); g.close()
-    r = math.radians(22); gx, gy = (0, math.cos(r), -math.sin(r)), (.07, -math.sin(r), -math.cos(r)); R = Frame(1, gy, gx, (.0140, -.0600, .0400), (.030, .087, .0118)); g.hand('R', R, [g.trigger(R, (0, -.048, -.0105)), (1, 'grasp'), (0, 'grasp'), (-2, 'grasp')], THUMB, (.12, -.24, .36), {'frame'})
+    R = Frame(1, *grip(18, 20), (.0040, -.0540, .0630), (.030, .060, .0100)); g.hand('R', R, [g.trigger(R, (0, -.048, -.0105)), (1, 'wrap'), (0, 'wrap'), (-2, 'wrap')], ('press', (-.0140, -.0530, .0220), (-1, .10, 0), (0, -.20, -1)), (.07, -.18, .40), {'frame'})
     L = Frame(-1, (.80, .05, -.55), (-.5, .15, -.8), (0, -.0315, -.225), (.004, .070, .0128)); g.hand('Ls', L, [(5, 'grasp'), (1, 'grasp'), (-2, 'grasp'), (-5, 'grasp')], UNDER, (-.26, -.33, .50), {'frame'}, seed=2)
     Lm = Frame(-1, (.62, .10, -.78), (0, .95, .10), (-.0118, -.1400, -.1280), (.008, .080, .0128)); g.hand('Lm', Lm, [(5, 'grasp', (20, 5, 3)), (1, 'grasp', (20, 5, 3)), (-2, 'grasp', (20, 5, 3)), (-5, 'grasp', (20, 5, 3))], [(.050, .050, .018), (.054, .076, .034), (.044, .096, .042)], (-.34, -.32, .30), {'mag'}, seed=3)
     Lr = Frame(-1, (.52, .40, -.76), (-.6, .7, .1), (-.0300, .0370, -.2560), (.004, .112, .0230)); g.hand('Lr', Lr, [(4, (42, 58, 30)), (1, (44, 60, 32)), (-2, (48, 64, 34)), (-5, (54, 68, 36))], [(.050, .054, .022), (.056, .080, .034), (.050, .106, .042)], (-.32, -.40, .30), {'charge'}, seed=4)
-    rifle(g, At(.118, -.128, -.385) @ Ro(1.5, 5, 0), (0, -.08, .20), dict(tilt=(-.030, .062, -.015, 15, 8, -30), cocktilt=(-.020, .040, -.010, 8, 4, 14), cock=.090, port=(.018, .011, -.082)))
+    rifle(g, At(.165, -.140, -.395) @ Ro(1.5, 3, 0), (0, -.08, .20), dict(tilt=(-.030, .062, -.015, 15, 8, -30), cocktilt=(-.020, .040, -.010, 8, 4, 14), cock=.090, port=(.018, .011, -.082)))
 
 # ---------------------------------------------------------------- M24, with its day scope or the thermal one
 def sniper(thermal):
@@ -296,11 +296,11 @@ def sniper(thermal):
         c = g.part(name, True); c.add(turned((0, 0, .026), (0, 0, -1), [(0, .0060), (.0012, .0060), (.0016, .0050), (.0028, .0058), (.038, .0056), (.0425, .0041), (.050, .0041)], 18), BRASS, BRASSY, .0002)
         if tip: c.add(turned((0, 0, -.022), (0, 0, -1), [(0, .0038), (.008, .0037), (.016, .0024), (.0215, .0006)], 16), COPPER, BRASSY, 0)
     round_('round', True); round_('case', False); g.close()
-    r = math.radians(38); gx, gy = (0, math.cos(r), -math.sin(r)), (.06, -math.sin(r), -math.cos(r)); R = Frame(1, gy, gx, (.0200, -.0600, .0720), (.018, .088, .0118)); g.hand('R', R, [g.trigger(R, (0, -.050, -.0105)), (1, 'grasp'), (0, 'grasp'), (-2, 'grasp')], [(.050, .054, .030), (.053, .078, .054), (.040, .098, .064)], (.12, -.24, .36), {'frame'})
+    R = Frame(1, *grip(30, 4), (.0200, -.0560, .0960), (.012, .075, .0118)); g.hand('R', R, [g.trigger(R, (0, -.050, -.0105)), (1, 'wrap'), (0, 'wrap'), (0, 'wrap')], ('press', (-.0165, -.0240, .0580), (-.75, .65, .1), (-.35, -.25, -1)), (.12, -.16, .36), {'frame'})
     L = Frame(-1, (.80, .05, -.55), (-.5, .15, -.8), (0, -.0500, -.290), (.004, .070, .0128)); g.hand('Ls', L, [(5, 'grasp'), (1, 'grasp'), (-2, 'grasp'), (-5, 'grasp')], [(.047, .046, .020), (.056, .058, .046), (.052, .076, .066)], (-.26, -.33, .50), {'frame'}, seed=2)
     KN = np.array((.066, -.032, .042)); Rb = Frame(1, (-.50, .22, -.84), (.1, .9, .2), KN, (.010, .108, .0260)); g.hand('Rb', Rb, [(4, 'grasp', (38, 30, 15)), (1, 'grasp', (42, 34, 18)), (-1, (58, 66, 36)), (-3, (62, 70, 38))], [(.050, .058, .024), (.050, .086, .034), (.030, .108, .038)], (.26, -.32, .34), {'bolt'}, seed=5)
     Rr = Frame(1, (-.88, .05, -.42), (-.35, .15, .88), (.004, .0170, -.080), (.018, .150, .0260)); g.hand('Rr', Rr, [(2, (30, 30, 16)), (0, (32, 34, 18)), (-2, (44, 50, 28)), (-5, (52, 58, 32))], [(.052, .058, .018), (.046, .096, .026), (.026, .132, .036)], (.34, -.26, .26), {'round'}, seed=6)
-    BASE = At(.125, -.135, -.375) @ Ro(1.5, 4.5, 0); HEEL = (0, -.08, .30); BACK = .078
+    BASE = At(.172, -.150, -.395) @ Ro(1.5, 3, 0); HEEL = (0, -.08, .30); BACK = .078
     def bolt(up, back): return At(0, 0, back) @ Ro(0, 0, 58 * up)
     def grab(up, back): q = bolt(up, back) @ Vector(KN); return At(*(np.array(q[:]) - KN))
     def shot(G, up=0., back=0., right='R', M=I4, load=None, case=None):
@@ -337,14 +337,22 @@ def sniper(thermal):
 
 # ---------------------------------------------------------------- the knife
 def knife():
-    g = Gun('knife'); f = g.part('frame'); g.muzzle = (0, 0, -.18)
-    B = [(-.182, .0040), (-.150, .0125), (-.120, .0150), (-.006, .0150), (-.006, -.0150), (-.120, -.0150), (-.152, -.0110)]; f.add(extr(B, -.0024, .0024), '#4a4c4e', STEEL, .0008, cuts=[box((q * .0030, .0060, -.075), (.0014, .0022, .050)) for q in (-1, 1)])
-    for q in (-1, 1): v, F = extr([(-.180, .0030), (-.152, -.0112), (-.120, -.0152), (-.010, -.0152), (-.010, -.0060), (-.120, -.0055), (-.150, -.0010)], 0, .0024); f.add(([(q * (x if y > -.0090 and z > -.165 else x * .10), y, z) for x, y, z in v], F if q > 0 else [p[::-1] for p in F]), SILVER, BRIGHT, 0)      # the ground edge
+    g = Gun('knife'); f = g.part('frame'); g.muzzle = (0, 0, -.18); bl = g.part('blade')
+    B = [(-.182, .0040), (-.150, .0125), (-.120, .0150), (-.006, .0150), (-.006, -.0150), (-.120, -.0150), (-.152, -.0110)]; bl.add(extr(B, -.0024, .0024), '#4a4c4e', STEEL, .0008, cuts=[box((q * .0030, .0060, -.075), (.0014, .0022, .050)) for q in (-1, 1)])
+    for q in (-1, 1): v, F = extr([(-.180, .0030), (-.152, -.0112), (-.120, -.0152), (-.010, -.0152), (-.010, -.0060), (-.120, -.0055), (-.150, -.0010)], 0, .0024); bl.add(([(q * (x if y > -.0090 and z > -.165 else x * .10), y, z) for x, y, z in v], F if q > 0 else [p[::-1] for p in F]), SILVER, BRIGHT, 0)      # the ground edge
     f.add(box((0, 0, -.003), (.0050, .0250, .0032)), PARK, STEEL, .0012); f.add(turned((0, 0, 0), (0, 0, 1), rings(0, .118, 9, .0142, .0011, .75), 28), '#33241a', LEATHER, .0004); f.add(turned((0, 0, .118), (0, 0, 1), [(0, .0140), (.010, .0150), (.014, .0135)], 28), PARK, STEEL, .0010); g.close()
-    R = Frame(1, (.10, -.75, -.66), (0, .66, -.75), (.0142, 0, .050), (.000, .086, .0125)); g.hand('R', R, [(3, 'grasp'), (1, 'grasp'), (0, 'grasp'), (-2, 'grasp')], [(.050, .056, .026), (.056, .082, .042), (.046, .104, .046)], (.16, -.26, .26), {'frame'}, length=.52)
-    BASE = At(.170, -.165, -.360); A = [((0, 0, 0), (36, 28, -8)), ((.030, .050, .030), (58, 12, -20)), ((-.040, .050, -.060), (34, 40, 24)), ((-.170, .000, -.080), (20, 62, 34)), ((-.200, -.020, -.060), (14, 68, 36)), ((-.110, -.090, .010), (20, 54, 18)), ((-.020, -.030, .005), (32, 34, 0))]
-    def at(i): p, r = A[i]; G = BASE @ move(p, r, (0, 0, .05)); return dict(gun=G, frame=G, R=G)
-    g.clips = dict(idle=[at(0)], fire=[at(i) for i in range(1, 7)]); g.write(('R',))
+    R = Frame(1, *grip(34, -10), (.0142, -.0040, .0640), (.004, .080, .0120)); g.hand('R', R, [(-2, 'wrap'), (0, 'wrap'), (1, 'wrap'), (2, 'wrap')], ('press', (-.0075, .0120, .0340), (-.5, .85, 0), (-.45, 0, -1)), (.12, -.17, .36), {'frame'}, length=.52)
+    BASE = At(.170, -.150, -.360)
+    # the stab: back to the hip, straight ahead as far as the arm goes, a twist in there, out again
+    A = [((.012, .022, .070), (14, 24, -12)), ((-.060, .050, -.150), (11, 24, 0)), ((-.108, .062, -.310), (11, 25, 8)), ((-.110, .058, -.300), (9, 25, 34)), ((-.060, .035, -.110), (13, 24, 14)), ((-.010, .008, .015), (19, 22, 0))]
+    # into the iron warden's back ("reload", a knife has no other use for it): back and held there, in with everything there is, shoved and turned to the hilt, and the hand comes back without it. 0: the blade is inside him, None: so is the rest
+    K = [((.005, .060, .045), (26, 30, -6), 1), ((-.005, .095, .060), (30, 34, -4), 1), ((.000, .105, .072), (32, 36, 0), 1), ((-.060, .070, -.130), (10, 24, 0), 1), ((-.112, .055, -.300), (6, 22, 4), 0), ((-.112, .040, -.330), (8, 22, 34), 0), ((-.106, .058, -.285), (4, 20, -26), 0), ((-.116, .032, -.345), (9, 22, 18), 0), ((-.116, .028, -.350), (10, 22, 24), 0), ((-.090, .050, -.230), (14, 20, 10), None), ((-.040, .000, -.080), (18, 22, 0), None), ((.010, -.160, .050), (20, 20, 0), None)]
+    def at(p, r, knife=1):
+        G = BASE @ move(p, r, (0, 0, .05)); q = dict(gun=G, R=G)
+        if knife is not None: q['frame'] = G
+        if knife: q['blade'] = G
+        return q
+    g.clips = dict(idle=[at((0, 0, 0), (20, 22, -6))], fire=[at(*a) for a in A], reload=[at(*k) for k in K]); g.write(('R',))
 
 GUNS = dict(knife=knife, glock=lambda: glock(False), glocks=lambda: glock(True), mossberg=mossberg, colt=colt, sniper=lambda: sniper(False), thermal=lambda: sniper(True), mp=lambda: mp(False), mps=lambda: mp(True))
 if __name__ == '__main__':

@@ -154,6 +154,11 @@ struct MeshBuilder {
           mat(.21f, .18f, .18f, 0); for (int k = 0; k < 4; k++) { float a = k * PI * .5f + PI * .25f; box(cosf(a) * 1.0f - .08f, 0, sinf(a) * 1.0f - .08f, cosf(a) * 1.0f + .08f, .975f, sinf(a) * 1.0f + .08f); } }
         end(M_TOWER);
         begin(M_BLOCK); mat(1, 1, 1, 0); box(-1, 0, -1, 1, 1, 1); end(M_BLOCK);   // footprint -1..1, y 0..1, scaled when drawn
+        begin(M_PIPE); mat(.30f, .30f, .29f, 0); cyl(V(0, 0, 0), V(0, 1, 0), 1, 1, 10); end(M_PIPE); begin(M_DARK); mat(.045f, .052f, .060f, 0); box(-1, 0, -1, 1, 1, 1); end(M_DARK);   // the sky structure's
+        begin(M_DISH); mat(.46f, .46f, .44f, 0);   // a bowl open upward, 1 in radius and as deep as it's drawn, with an arm in the middle
+        { const int NS = 18, NR = 4; auto Q = [&](int i, int j) { const float R = i / (float)NR, a = 2 * PI * j / NS; return V(cosf(a) * R, R * R * .7f, sinf(a) * R); }; for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) { const vec3 a = Q(i, j), b = Q(i + 1, j), c = Q(i + 1, j + 1), d = Q(i, j + 1); mat(.46f, .46f, .44f, 0); quad(a, b, c, d, V(-a.x, 1, -a.z)); mat(.30f, .30f, .29f, 0); const vec3 k = V(0, -.03f, 0); quad(a + k, b + k, c + k, d + k, V(a.x, -1, a.z)); }
+          mat(.22f, .22f, .21f, 0); for (int k = 0; k < 3; k++) { const float a = k * 2 * PI / 3; cyl(V(cosf(a) * .7f, .36f, sinf(a) * .7f), V(0, 1.5f, 0), .018f, .018f, 4, false); } cyl(V(0, 1.35f, 0), V(0, 1.6f, 0), .07f, .05f, 7); }
+        end(M_DISH);
         begin(M_TRUNK); r = 3131; mat(.20f, .175f, .145f, 0);   // canopy: 12 m of a trunk 1.5 m in radius, fluted, y 0..12. The top ring is the bottom one, so they stack without a seam
         { const int NS = 18, NR = 7; float bump[NR][NS]; for (int i = 0; i < NR; i++) for (int j = 0; j < NS; j++) bump[i][j] = rr(.95f, 1.05f);
           auto Q = [&](int i, int j) { j %= NS; float a = 2 * PI * j / NS, R = 1.5f * (1 + .10f * cosf(a * 4 + .6f) + .05f * cosf(a * 7)) * bump[i % NR][j]; return V(cosf(a) * R, 12.0f * i / NR, sinf(a) * R); };

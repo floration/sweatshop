@@ -20,6 +20,8 @@ void blood() {
     float drops = step(0.80, vnoise(uv.xy*8.0 + seed*3.0, 256, 43))*(1.0 - smoothstep(0.78, 0.98, d)), k = max(in_, drops)*c.a; if (k < 0.02) discard;
     vec3 n = normalize(cross(dFdx(rel), dFdy(rel))); if (dot(n, rel) > 0.0) n = -n; vec3 q = c.rgb*(0.55 + 0.75*vnoise(uv.xy*4.5 + seed, 256, 44)), l, sp = vec3(0.0); built = true;
     if (dark()) l = expose(q*(darkLights(rel, n, 26.0, sp)*2.4 + 0.02) + sp*0.10); else l = q*daylight(n)*1.1 + q*lights(rel, n)*1.6 + skyCol(reflect(normalize(rel), n))*0.035;
+    if (c.g > c.r) {   // not blood but acid: it bubbles, and it shines a little by itself
+        vec2 g = uv.xy*5.0 + seed; ivec2 ci = ivec2(floor(g)); float ph = hash(ivec3(ci & 255, 34)), q = fract(v.cam.w*0.9 + ph*9.0), b = length(fract(g) - 0.5); l += c.rgb*(0.16 + 0.10*vnoise(uv.xy*3.0 + v.cam.w*0.35 + seed, 256, 45)); if (ph > 0.45) l += c.rgb*0.55*(1.0 - smoothstep(0.0, 0.10, abs(b - 0.10 - 0.30*q)))*(1.0 - q); }
     vec3 f = dark() ? vec3(0.0) : skyCol(normalize(rel)); o = vec4(mix(l, f, fogAmt(rel, 1.0))*k, k);
 }
 void main() {

@@ -23,7 +23,8 @@ vec3 gradient(int i, float t) {
     if (i == 5) { t = clamp(t,0.0,1.0); return t < 0.25 ? vec3(0.06,0.22,0.06) : t < 0.5 ? vec3(0.19,0.38,0.19) : t < 0.75 ? vec3(0.55,0.67,0.06) : vec3(0.61,0.74,0.06); }   // four greens
     if (i == 6) return g4(vec3(0.05,0.02,0.12), vec3(0.38,0.08,0.38), vec3(0.95,0.38,0.32), vec3(1.00,0.88,0.55), t);   // dusk
     if (i == 7) return g4(vec3(0.0), vec3(0.15,0.0,0.0), vec3(0.85,0.10,0.05), vec3(1.0,0.95,0.90), t);                 // blood
-    return vec3(clamp(t,0.0,1.0));                                                                                   // mono
+    if (i == 8) return g4(vec3(0.005,0.030,0.012), vec3(0.03,0.24,0.07), vec3(0.22,0.78,0.24), vec3(0.86,1.00,0.80), t);   // the night vision goggles
+    return vec3(clamp(t,0.0,1.0));                                                                                  // mono
 }
 // AFR-32: the house palette. Every colour is pulled part of the way toward its nearest entry (settings: palette pull),
 // so the whole game shares one look but keeps some of its texture. Very saturated things (player eyes) are left alone.
@@ -169,6 +170,7 @@ void main() {
     c = (c - 0.5)*p.e.x + 0.5 + p.e.y;   // contrast, brightness
     bool inScope = p.a.w > 0.5 && length(vec2(px) + 0.5 - p.a.xy) < p.a.z + 4.0;   // the thermal scope keeps its own colours: no palette pull, no gradient map over it
     if (p.c.x > 0.001 && !inScope) { vec3 cc = clamp(c, 0.0, 1.0); float sat = max(cc.r, max(cc.g, cc.b)) - min(cc.r, min(cc.g, cc.b)); c = mix(c, afr(cc), p.c.x*(1.0 - gray)*(1.0 - smoothstep(0.55, 0.9, sat))); }
+    if (gm == 8 && !inScope) { vec2 w = f/p.b.xy - 0.5; w.x *= p.b.x/p.b.y; float rim = min(length(w - vec2(0.30, 0.0)), length(w + vec2(0.30, 0.0))), n = h(floor(f), p.b.z); c = c*1.5 + (n - 0.5)*0.11 + step(0.9985, h(floor(f/2.0), p.b.z))*0.4; c *= 1.0 - 0.94*smoothstep(0.50, 0.66, rim); }   // goggles: grain, stray sparkles and the edges of two round pictures
     bool quant = dm > 0 || lv >= 2; float L = float(lv >= 2 ? lv : 2) - 1.0;
     float t = dm > 0 ? thresh(dm, f, cell) : 0.5;
     if (gm > 0 && !inScope) {   // the gradient map: dither the brightness, then colour it, so only the ramp's colours show

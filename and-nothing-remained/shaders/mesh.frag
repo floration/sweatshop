@@ -36,7 +36,7 @@ void shade() {
         o = vec4(mix(c.rgb*k*(0.90 + 0.16*a)*(daylight(nn) + shine),skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -0.5) {   // blackout's walls, pillars and ceiling (-1) and its crates (-2)
         if (!dark()) {   // out in the open: the same concrete by daylight, without the green paint
-            vec3 wq = v.cam.xyz + rel; wq.y += 14.0; vec3 cq = concrete(wq, N)*1.15; cq = cq*daylight(N) + cq*lights(rel, N)*4.0; o = vec4(mix(cq, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
+            vec3 wq = v.cam.xyz + rel; wq.y += 14.0; vec3 cq = concrete(wq, N)*1.15; if (heaven()) { cq = mix(cq, vec3(dot(cq, vec3(0.33))), 0.6)*vec3(1.02, 1.08, 1.16); if (abs(N.y) < 0.5) cq *= 0.72 + 0.30*vnoise(vec2((abs(N.x) > 0.5 ? wq.z : wq.x)*1.7, wq.y*0.09), 256, 67) + 0.10*N.x; else if (N.y < 0.0) cq *= 0.62; }   /* up in the clouds: blue gray, streaked by the rain, dark from below */ cq =cq*daylight(N) + cq*lights(rel, N)*4.0; o = vec4(mix(cq, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
         built = true; vec3 wp = v.cam.xyz + rel, q = misc.w < -1.5 ? planks(lp, wp, N, c.rgb) : concrete(wp, N), sp, li = darkLights(rel, N, 14.0, sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + sp*0.05), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
     if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog
         o = vec4(mix(c.rgb*(misc.y - 9.0), skyCol(rel/d), fogAmt(rel, 1.6)), 1); return; }

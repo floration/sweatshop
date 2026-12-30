@@ -5,6 +5,7 @@ rem The sprites are only made again when asked (the finished ones are in assets\
 rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blender. What it says goes to tools\sprites.py: test, render, pack
 rem                    with "masked" in front it's the masked man instead (tools\masked.py), with "warden" the fat one (tools\warden.py), "enforcer" the huge one (tools\enforcer.py),
 rem                    with "orange" or "white" the soldier in one of the two hazmat suits (tools\hazmat.py)
+rem                    with "torso", "centipede" or "spider" one of the creatures in its three variants (tools\creatures.py)
 rem   obj\guns.req     the guns in first person: modeled by tools\weapons.py (Blender), baked flat by ..\gg3d22d. What it says: "all", or names of guns and then "pack";
 rem                    "test" and names only bakes them to look at (obj\bk\gg\obj\test_bake\output)
 rem                    "look" and names only draws the hands quickly from all sides into obj\look_<gun>.png, no bake
@@ -108,9 +109,14 @@ if not exist obj\pack_enforcer.raw goto packed4
 start "" /wait /b /low obj\sprpack.exe obj\pack_enforcer.raw assets\enforcer.bin 1900000 || (echo BUILD FAILED: sprpack & exit /b 1)
 del /q obj\pack_enforcer.raw
 :packed4
+for %%m in (torso centipede spider) do if exist obj\pack_%%m.raw (
+  %CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
+  start "" /wait /b /low obj\sprpack.exe obj\pack_%%m.raw assets\%%m.bin 1700000 || (echo BUILD FAILED: sprpack & exit /b 1)
+  del /q obj\pack_%%m.raw
+)
 if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
 if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
-for %%m in (masked warden enforcer orange white) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
+for %%m in (masked warden enforcer orange white torso centipede spider) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
 if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
 if not exist assets\icons.bin (echo BUILD FAILED: assets\icons.bin missing & exit /b 1)
 set "GLSLC="
