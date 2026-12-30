@@ -196,7 +196,8 @@ BUILDING
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
                     "masked render pack", "warden render pack", "enforcer render pack", "orange render pack", "white render pack",
-                    "torso render pack", "centipede render pack", "spider render pack": the others
+                    "torso render pack", "centipede render pack", "spider render pack": the others. With "fresh" in it
+                    too, pictures that are already in obj\ are made again, which a changed model needs
   obj\guns.req      make and bake the weapons again (needs Blender and ..\gg3d22d)
                     "look glock mossberg": quick pictures of the hands from all sides, obj\look_<gun>.png, no bake
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)

@@ -292,7 +292,7 @@ struct World {
                 if (q.shape == 2 && (d.y > q.r * 0.9f || d.y < -2)) return;
                 float r = q.r + rad, l2 = d.x * d.x + d.z * d.z; if (l2 < r * r && l2 > 1e-6f) { float l = sqrtf(l2), k = (r - l) / l; p.x += d.x * k; p.z += d.z * k; }
             } else if (q.shape == 3 || q.shape == 6 || q.shape == 7) {
-                if (d.y > q.half.y * 2 - 0.05f || d.y < -2) return;
+                if (d.y > q.half.y * 2 - (map == MAP_SKY && q.shape == 3 ? .34f : .05f) || d.y < -2) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
                 float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c, hx = q.half.x, hz = q.half.z;
                 if (q.shape == 6 && d.y > q.h * (hz - clampf(lz, -hz, hz)) / (2 * hz) - .45f) return;   // on the slope, not against it
                 float cx = clampf(lx, -hx, hx), cz = clampf(lz, -hz, hz), ex = lx - cx, ez = lz - cz, l2 = ex * ex + ez * ez, mx = 0, mz = 0;

@@ -171,6 +171,7 @@ if WHO == 'centipede':
             k = i / (N - 1); c, t, d, x = frame((at[i] + at[i + 1]) * .5); w = wd(k); ln = (at[i + 1] - at[i]) * .5; A = np.stack([x, d, t], 1); T = rotx(.10)
             n = 13; u, a = np.meshgrid(np.linspace(0, math.pi, n), np.arange(n * 2) * math.pi / n, indexing='ij'); pw = lambda q, e: np.sign(q) * np.abs(q) ** e; Q0 = np.stack([pw(np.sin(u), .55) * pw(np.cos(a), .8) * w, pw(np.sin(u), .55) * pw(np.sin(a), .75) * w * .50, pw(np.cos(u), .55) * ln * 1.28], -1); edge = np.abs(Q0[..., 2]) / (ln * 1.28); up_ = Q0[..., 1] / (w * .5); Q0[..., 1] += .10 * w * (Q0[..., 2] / ln) * -.5
             col = cl * (1.08 - .62 * edge ** 5 + .22 * up_ - .32 * (up_ < -.25))[..., None]; col = col + v3_(.20, .12, .08) * (G1(Q0[..., 0] / w, .30) * np.clip(up_, 0, 1) * (1 - edge) * .55)[..., None]; col = col * (1 + .14 * rough3((Q0 + c) * 1.3, i))[..., None]
+            bel = ramp(-.12, -.42, up_); col = col * (1 - bel)[..., None] + (LEG[v] * .75 + cl * .55 + .03) * ((1.12 - .92 * edge ** 3) * (.62 + .62 * G1(Q0[..., 0] / w, .38)) * (1 + .10 * rough3((Q0 + c) * 1.3, i)) * bel)[..., None]      # the plates of its belly are paler: that's the side you see when it comes for you
             if v == 1: col = col + v3_(.42, .16, .02) * (ramp(.80, .97, edge) * (up_ > -.2) * .55)[..., None]
             if v == 2: col = col * (1 - .70 * G1(Q0[..., 0] / w, .16) * (up_ > 0))[..., None]
             L.grid(Q0 @ A.T + c + d * w * .06, col, .82, True)
