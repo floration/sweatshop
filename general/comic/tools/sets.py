@@ -36,10 +36,11 @@ def tables(skip=()):
         for j in range(4):
             a = j * math.pi / 2 + i * .5; thing(T, 'CHAIR', at(x + math.sin(a) * .78, 0, z + math.cos(a) * .78, a + math.pi), tint=CHAIRC[(i * 3 + j) % 4])
 def seat(i, j, r=.78): x, z = TABLES[i]; a = j * math.pi / 2 + i * .5; return dict(x=x + math.sin(a) * r, z=z + math.cos(a) * r, yaw=a + math.pi)
-def inside(hole=True, skip=(), k=.75, cut=False):
+def inside(hole=True, skip=(), k=.75, cut=False, dim=1.):
     kept('diner', diner); world((.035, .045, .16), (.58, .50, .46), k); ceiling(hole); tables(range(6) if skip == 'all' else skip)
     for o in SETS['diner']:
         if o.name.startswith('FRONT'): o.hide_render = cut
+        if o.type == 'LIGHT': o['e'] = o.get('e', o.data.energy); o.data.energy = o['e'] * dim
 
 def stars(n=500, r=150, seed=1, low=-.1, size=.35):
     R = np.random.RandomState(seed); P = []; T_ = [];
@@ -48,14 +49,14 @@ def stars(n=500, r=150, seed=1, low=-.1, size=.35):
         if d[1] < low: continue
         c = d * r; a = nrm(np.cross(d, (0.3, 1, .2))); b = np.cross(d, a); s = size * (.4 + R.rand() ** 3 * 1.6); k = len(P); P += [c + a * s, c + b * s, c - a * s, c - b * s]; T_ += [(k, k + 1, k + 2, k + 3)]
     m = bpy.data.meshes.new('stars'); m.from_pydata([tuple(p) for p in P], [], T_); m.materials.append(flat(0xfff4d8, 1, 3)); put(bpy.data.objects.new('stars', m))
-def moon(p, r, col=0xf6ecc8): add(ball((0, 0, 0), r, col, 40, ro=1), at(*p));
+def moon(p, r, col=0xaea68c): add(ball((0, 0, 0), r, col, 40, ro=1, kind=K_GLOW), at(*p));
 def outside(sign=True, lit=True):       # the diner from the street and from above
     kept('street', lambda: None); world((.045, .055, .20), (.30, .34, .62), 1.0); stars(); add(quad([(-90, 0, -90), (90, 0, -90), (90, 0, 90), (-90, 0, 90)], (0, 1, 0), 0, 0x2c3446)); add(quad([(-90, .02, 9.5), (90, .02, 9.5), (90, .02, 16), (-90, .02, 16)], (0, 1, 0), 0, 0x1b1d28))
     for i in range(-9, 10): add(box((i * 4., .03, 12.7), (.9, .01, .08), 0xe8d9a0, .004))
     add(box((0, 2.05, 0), (7.8, 2.05, 5.8), 0xa8452a, .04)); add(box((0, .55, 5.86), (7.84, .55, .05), 0x5a2a1c, .01)); add(box((0, 4.2, 0), (8.0, .16, 6.0), 0xe8d9b0, .04)); add(box((0, 4.40, 0), (7.7, .06, 5.7), 0x4a4048, .02))
     for x in (-5.6, -2.9, 2.9, 5.6): add(box((x, 2.0, 5.84), (1.15, .90, .04), 0xffc060 if lit else 0x151a28, .01, kind=K_GLOW if lit else 0)); [add(box((x + d, 2.0, 5.90), (.05, .95, .04), 0xe8d9b0, .01)) for d in (-1.15, 0, 1.15)]
     add(box((0, 1.25, 5.84), (.85, 1.25, .05), 0x5a2a1c, .02)); add(box((0, 1.55, 5.90), (.60, .75, .02), 0xffc060 if lit else 0x151a28, .01, kind=K_GLOW if lit else 0)); add(slab([(-8.1, 0), (8.1, 0), (8.1, .1), (-8.1, .1)], 1.4, 0xd8582a, .02, R=rotx(.35), c=(0, 3.25, 6.4)))
-    if sign: add(box((0, 5.75, 4.9), (4.6, .95, .14), 0x2a1420, .05)); [add(box((x, 4.7, 4.8), (.07, .5, .07), 0x4a4048, .01)) for x in (-3.5, 3.5)]; words('TALL ORDER', at(0, 5.75, 5.08), 1.55, 0xffd070 if lit else 0x6a5a48, glow=2.2 if lit else 0, depth=.05)
+    if sign: add(box((0, 5.75, 4.9), (4.6, .95, .14), 0x2a1420, .05)); [add(box((x, 4.7, 4.8), (.07, .5, .07), 0x4a4048, .01)) for x in (-3.5, 3.5)]; words('TALL ORDER', at(0, 5.70, 5.08), 1.28, 0xffd070 if lit else 0x6a5a48, glow=2.2 if lit else 0, depth=.05)
     lamp((0, 3.2, 9), 500 if lit else 0, 6, (1, .7, .35), (0, 1, 7)); lamp((-30, 40, 40), 2.6, .1, (.62, .72, 1), (0, 0, 0), kind='SUN')
 
 def factory():

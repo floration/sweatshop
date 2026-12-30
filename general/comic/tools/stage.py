@@ -321,7 +321,7 @@ def world(cam=(.03, .03, .10), amb=(.45, .36, .30), k=.7):       # what the came
     s = bpy.context.scene; w = s.world or bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; t = w.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputWorld'); a, b = t.nodes.new('ShaderNodeBackground'), t.nodes.new('ShaderNodeBackground'); a.inputs[0].default_value = (*amb, 1); a.inputs[1].default_value = k; b.inputs[0].default_value = (*cam, 1); m = t.nodes.new('ShaderNodeMixShader'); l = t.nodes.new('ShaderNodeLightPath'); t.links.new(l.outputs['Is Camera Ray'], m.inputs[0]); t.links.new(a.outputs[0], m.inputs[1]); t.links.new(b.outputs[0], m.inputs[2]); t.links.new(m.outputs[0], o.inputs[0])
 DRAFT = 'draft' in MYARGS
 def setup():
-    clean(); s = bpy.context.scene; s.render.engine = 'CYCLES'; gpu(); c = s.cycles; c.samples = 16 if DRAFT else 56; c.use_adaptive_sampling = True; c.adaptive_threshold = .03; c.use_denoising = True; c.max_bounces = 5; c.transparent_max_bounces = 12; s.view_settings.view_transform = 'Standard'; s.render.use_persistent_data = True; v = s.view_layers[0]; v.use_pass_z = True; v.use_pass_normal = True; v.use_pass_object_index = True
+    clean(); s = bpy.context.scene; s.render.engine = 'CYCLES'; gpu(); c = s.cycles; c.samples = 16 if DRAFT else 28; c.use_adaptive_sampling = True; c.adaptive_threshold = .05; c.use_denoising = True; c.max_bounces = 5; c.transparent_max_bounces = 12; s.view_settings.view_transform = 'Standard'; s.render.use_persistent_data = True; v = s.view_layers[0]; v.use_pass_z = True; v.use_pass_normal = True; v.use_pass_object_index = True
     k = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); s.collection.objects.link(k); s.camera = k; world()
 def view(eye, to, fov=.7, roll=0.):
     c = bpy.context.scene.camera; e, a = Vector((eye[0], -eye[2], eye[1])), Vector((to[0], -to[2], to[1])); c.location = e; c.rotation_mode = 'QUATERNION'; c.rotation_quaternion = (a - e).to_track_quat('-Z', 'Y') @ Quaternion((0, 0, 1), roll); c.data.sensor_fit = 'VERTICAL'; c.data.angle_y = fov; c.data.clip_start = .02; c.data.clip_end = 400
@@ -343,14 +343,14 @@ def ink(path, out, line=1., dots=1., gain=.88, sc=1.):
     for ax in (0, 1):
         idx = (d(I, 1, ax) > .5); jump = np.abs(np.roll(z, 1, ax) + np.roll(z, -1, ax) - 2 * z); nn = np.abs(np.roll(N, 1, ax) - N).sum(2); e = np.maximum(e, (np.minimum(Z, np.roll(Z, 1, ax)) < 110) * np.maximum.reduce([idx * (d(z, 1, ax) > .004) * 1., sstep(.020, .05, jump) * (Z < 900), sstep(.75, 1.25, nn) * .75]))
     e[:2] = e[-2:] = 0; e[:, :2] = e[:, -2:] = 0; k = 1.15 * line; e = np.clip(blur(e, k) * 2.5 * max(1, k), 0, 1); busy = blur(e, 9 * line); e = e * (1 - .72 * sstep(.30, .62, busy)); y, x = np.mgrid[:h, :w]; c = 9. * sc; u, v = (x + y) / c / 1.4142, (x - y) / c / 1.4142; r = np.hypot(u - np.round(u), v - np.round(v)); dark = np.clip((.40 - blur(L, 3)) / .40, 0, 1) ** .8 * .62; dot = np.clip((dark - r) * c / 1.2 + .5, 0, 1) * (dark > .06) * .55 * dots; dot = dot * (1 - .6 * sstep(.25, .5, busy)); C = C * (1 - dot[..., None]) + np.array((.05, .03, .09)) * dot[..., None]; C = C * (1 - e[..., None]) + np.array((.045, .03, .07)) * e[..., None]
-    o = oiio.ImageOutput.create(out); s = oiio.ImageSpec(w, h, 3, oiio.UINT8); o.open(out, s); o.write_image((np.clip(C, 0, 1) * 255 + .5).astype(np.uint8)); o.close()
+    o = oiio.ImageOutput.create(out); s = oiio.ImageSpec(w, h, 3, oiio.UINT8); s.attribute('Compression', 'jpeg:80') if out.endswith('.jpg') else None; o.open(out, s); o.write_image((np.clip(C, 0, 1) * 255 + .5).astype(np.uint8)); o.close()
 def shoot(name, w, h, marks=None, **k):
     t0 = time.time()
     s = bpy.context.scene; r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 50 if DRAFT else 100; im = r.image_settings
     if hasattr(im, 'media_type'): im.media_type = 'MULTI_LAYER_IMAGE'
     im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '32'; p = os.path.join(OUT, name + '.exr'); r.filepath = p; bpy.ops.render.render(write_still=True)
     t1 = time.time(); json.dump({a: screen(b) for a, b in (marks or {}).items()}, open(os.path.join(OUT, name + '.json'), 'w'))
-    ink(p, os.path.join(OUT, name + '.png'), sc=.5 if DRAFT else 1., **k); os.remove(p); print('PANEL %s render %.0f s, ink %.0f s' % (name, t1 - t0, time.time() - t1), flush=True)
+    os.makedirs(os.path.join(HERE, 'img'), exist_ok=True); ink(p, os.path.join(OUT, name + '.png') if DRAFT else os.path.join(HERE, 'img', name + '.jpg'), sc=.5 if DRAFT else 1., **k); os.remove(p); print('PANEL %s render %.0f s, ink %.0f s' % (name, t1 - t0, time.time() - t1), flush=True)
 def clear():
     for o in LIVE:
         try: bpy.data.objects.remove(o)

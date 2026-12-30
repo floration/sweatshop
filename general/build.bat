@@ -6,6 +6,10 @@ if errorlevel 1 (
   echo BUILD FAILED
   exit /b 1
 )
+rem Puts the comic together (the pictures come from Blender, see comic\README.txt).
+node "%~dp0comic\tools\pages.js" || goto bad
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0comic\tools\print.ps1" || goto bad
+if exist "%~dp0comic\obj\only" echo BUILD STOPPED EARLY, comic\obj\only is there& exit /b 0
 rem Makes the Landlock patch for the game's server and checks that it compiles for Linux.
 call "%~dp0cdlandlock\check.bat" || goto bad
 if exist "%~dp0cdlandlock\obj\only" echo BUILD STOPPED EARLY, cdlandlock\obj\only is there& exit /b 0

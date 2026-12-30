@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>The Pie in the Sky - a Sweatshop Mystery</title>
 <style>
 @font-face{font-family:Say;src:url(FONT_SAY)}
+@font-face{font-family:Comma;src:url(FONT_COMMA);unicode-range:U+2C}
 @font-face{font-family:Loud;src:url(FONT_LOUD)}
 @font-face{font-family:Head;src:url(FONT_HEAD)}
 @page{size:1650px 2550px;margin:0}
@@ -28,12 +29,12 @@ function blob(x, y, w, h, seed, spiky) {
 }
 function tail(x, y, w, h, tx, ty) { const dx = tx - x, dy = ty - y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, b = 24, k = .30, sx = x + ux * Math.min(w, h) * .22, sy = y + uy * Math.min(w, h) * .22, mx = x + dx * .62 - uy * L * .05, my = y + dy * .62 + ux * L * .05; return `M${sx - uy * b} ${sy + ux * b}Q${mx - uy * b * .5} ${my + ux * b * .5} ${tx} ${ty}Q${mx + uy * b * .5} ${my - ux * b * .5} ${sx + uy * b} ${sy - ux * b}Z`; }
 function say(g, R, o, id, i) {
-  const loud = o.k === 'yell', size = o.size || (loud ? 46 : 35), fam = loud ? 'Loud' : 'Say', font = `${size}px ${fam}`, ls = wrap(o.t, o.w || 380, font), lh = size * 1.16, tw = wide(ls, font), th = ls.length * lh;
+  const loud = o.k === 'yell', size = o.size || (loud ? 46 : 35), fam = loud ? 'Comma, Loud' : 'Comma, Say', font = `${size}px ${fam}`, ls = wrap(o.t, o.w || 380, font), lh = size * 1.16, tw = wide(ls, font), th = ls.length * lh;
   let x = R[0] + o.x * R[2], y = R[1] + o.y * R[3];
-  if (o.k === 'cap') { const w = tw + 44, h = th + 26, b = el(g, 'g', {}); el(b, 'rect', { x: x + 7, y: y + 7, width: w, height: h, fill: '#120c16' }); el(b, 'rect', { x, y, width: w, height: h, fill: o.fill || '#ffe08a', stroke: '#120c16', 'stroke-width': 5 }); ls.forEach((l, j) => el(b, 'text', { x: x + 22, y: y + 13 + (j + .80) * lh, 'font-family': 'Say', 'font-size': size, fill: '#1a1220' }, l)); return; }
+  if (o.k === 'cap') { const w = tw + 44, h = th + 26, b = el(g, 'g', {}); el(b, 'rect', { x: x + 7, y: y + 7, width: w, height: h, fill: '#120c16' }); el(b, 'rect', { x, y, width: w, height: h, fill: o.fill || '#ffe08a', stroke: '#120c16', 'stroke-width': 5 }); ls.forEach((l, j) => el(b, 'text', { x: x + 22, y: y + 13 + (j + .80) * lh, 'font-family': 'Comma, Say', 'font-size': size, fill: '#1a1220' }, l)); return; }
   const round = ls.length === 1 ? 1.0 : .9, w = tw / round + (loud ? 110 : 74), h = th / round + (loud ? 74 : 46), d = blob(x, y, w, h, i * 7 + id.length + R[1], loud); let shapes = [d];
   const at = o.to && (Array.isArray(o.to) ? o.to : (BOOK.marks[id] || {})[o.to]); if (o.to && !at) console.log('MISSING', id, o.to);
-  if (at) { const px = R[0] + at[0] * R[2], py = R[1] + at[1] * R[3], q = o.reach || .82; shapes.push(tail(x, y, w, h, x + (px - x) * q, y + (py - y) * q)); }
+  if (at) { const px = R[0] + at[0] * R[2], py = R[1] + at[1] * R[3], q = o.reach || .76; shapes.push(tail(x, y, w, h, x + (px - x) * q, y + (py - y) * q)); }
   if (o.k === 'think') { shapes = [d]; if (at) for (const [f, r] of [[.62, 15], [.76, 10], [.88, 6]]) { const px = R[0] + at[0] * R[2], py = R[1] + at[1] * R[3]; el(g, 'circle', { cx: x + (px - x) * f, cy: y + (py - y) * f, r, fill: '#fffdf6', stroke: '#120c16', 'stroke-width': 5 }); } }
   for (const s of shapes) el(g, 'path', { d: s, fill: 'none', stroke: '#120c16', 'stroke-width': loud ? 14 : 10, 'stroke-linejoin': 'round' }); for (const s of shapes) el(g, 'path', { d: s, fill: loud ? '#fff6c8' : '#fffdf6' });
   ls.forEach((l, j) => el(g, 'text', { x, y: y - th / 2 + (j + .80) * lh, 'text-anchor': 'middle', 'font-family': fam, 'font-size': size, fill: '#1a1220' }, l));
@@ -53,9 +54,9 @@ function page(n) {
 }
 function cover(s) {
   const T = (t, x, y, size, fill, rot = 0, fam = 'Head', o = 34, anchor = 'middle') => { const g = el(s, 'g', { transform: `translate(${x} ${y}) rotate(${rot})` }), a = { 'text-anchor': anchor, 'font-family': fam, 'font-size': size, 'stroke-linejoin': 'round' }; el(g, 'text', { ...a, x: o * .3, y: o * .4, fill: '#120c16', stroke: '#120c16', 'stroke-width': o }, t); el(g, 'text', { ...a, fill, stroke: '#120c16', 'stroke-width': o * .55 }, t); el(g, 'text', { ...a, fill }, t); };
-  T('THE PIE', 985, 470, 300, '#ffd23a', -4); T('IN THE SKY', 985, 730, 236, '#ff5a30', -4);
-  el(s, 'rect', { x: 0, y: 0, width: 1650, height: 112, fill: '#120c16' }); el(s, 'text', { x: 60, y: 76, 'font-family': 'Say', 'font-size': 50, fill: '#ffe08a' }, 'A SWEATSHOP MYSTERY'); el(s, 'text', { x: 1590, y: 76, 'text-anchor': 'end', 'font-family': 'Say', 'font-size': 38, fill: '#fffdf6' }, 'No. 1     25 cents     Refunds: no');
-  el(s, 'rect', { x: 0, y: 2392, width: 1650, height: 158, fill: '#120c16' }); el(s, 'text', { x: 825, y: 2458, 'text-anchor': 'middle', 'font-family': 'Say', 'font-size': 46, fill: '#ffe08a' }, 'NINE SUSPECTS.  ONE PIE.  ONE TRASH CAN.'); el(s, 'text', { x: 825, y: 2516, 'text-anchor': 'middle', 'font-family': 'Say', 'font-size': 29, fill: '#fffdf6' }, 'With the casts of TALL ORDER, ZERO INCIDENTS, GATO, DIVERS, DOORWAYS 97 and more');
+  T('THE PIE', 985, 420, 222, '#ffd23a', -4, 'Head', 30); T('IN THE SKY', 975, 612, 152, '#ff5a30', -4, 'Head', 26);
+  el(s, 'rect', { x: 0, y: 0, width: 1650, height: 112, fill: '#120c16' }); el(s, 'text', { x: 60, y: 76, 'font-family': 'Say', 'font-size': 50, fill: '#ffe08a' }, 'A SWEATSHOP MYSTERY'); el(s, 'text', { x: 1590, y: 76, 'text-anchor': 'end', 'font-family': 'Say', 'font-size': 38, fill: '#fffdf6' }, '25 cents.  Refunds: no.');
+  el(s, 'rect', { x: 0, y: 2392, width: 1650, height: 158, fill: '#120c16' }); el(s, 'text', { x: 825, y: 2458, 'text-anchor': 'middle', 'font-family': 'Say', 'font-size': 46, fill: '#ffe08a' }, 'NINE SUSPECTS.  ONE PIE.  ONE TRASH CAN.'); el(s, 'text', { x: 825, y: 2516, 'text-anchor': 'middle', 'font-family': 'Comma, Say', 'font-size': 29, fill: '#fffdf6' }, 'With the casts of TALL ORDER, ZERO INCIDENTS, GATO, DIVERS, DOORWAYS 97 and more');
 }
-Promise.all(['Say', 'Loud', 'Head'].map(f => document.fonts.load(`40px ${f}`, 'A'))).then(() => { const q = new URLSearchParams(location.search).get('page'); document.body.className = q ? 'one' : 'read'; if (q) page(+q); else BOOK.pages.forEach((_, i) => page(i + 1)); });
+Promise.all(['Say', 'Loud', 'Head'].map(f => document.fonts.load(`40px ${f}`, 'A')).concat(document.fonts.load('40px Comma', ','))).then(() => { const q = new URLSearchParams(location.search).get('page'); document.body.className = q ? 'one' : 'read'; if (q) page(+q); else BOOK.pages.forEach((_, i) => page(i + 1)); });
 </script></body></html>
