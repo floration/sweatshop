@@ -283,8 +283,16 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
         for (int i = 0; i < PLAYERS; i++) {
             const Player& q = sm.pl[i];
             if (!q.in) continue;
-            u.panel(x, y, w, 34 * S);
+            u.panel(x, y, w, (q.tuned ? 82 : 34) * S);
             u.quad(x + 12 * S, y + 9 * S, 16 * S, 16 * S, rgba(TEAMCOL[i]));
+            if (q.tuned) { // its hands at the moment, its head, and what it is up to
+                const Bot& bt = m->bot[i];
+                u.textf(x + 38 * S, y + 32 * S, T_SMALL, AMB, 0, "%d APM", liveApm[i]);
+                u.quad(x + 122 * S, y + 39 * S, 120 * S, 5 * S, SLOT), u.quad(x + 122 * S, y + 39 * S, 120 * S * clampf(liveApm[i] / (float)tmax(1, q.apm), 0, 1), 5 * S, AMB);
+                u.textf(x + 254 * S, y + 32 * S, T_SMALL, DIM, 0, "of %d", q.apm);
+                u.textf(x + w - 14 * S, y + 32 * S, T_SMALL, DIM, 2, "Intellect %d   Creativity %d", q.wit, q.craft);
+                u.textf(x + 38 * S, y + 55 * S, T_SMALL, q.alive ? INK : DIM, 0, q.alive ? "%s, %s" : "Out of the match", PLAN[bt.plan].name, bt.doing());
+            }
             u.text(x + 38 * S, y + 6 * S, T_TEXT, q.alive ? INK : DIM, nameOf(i));
             char b[32];
             auto one = [&](float at, int sym, Rgba c, int n, int m2) {
@@ -293,9 +301,9 @@ inline void App::hud(Seat& s, View& v, int k, const Keys& key) {
                 u.text(x + (at + 23) * S, y + 7 * S, T_SMALL, INK, b);
             };
             one(170, IC_ORE, C_ORE, q.ore, 0), one(260, IC_GRAIN, C_GRAIN, q.grain, 0), one(345, IC_FLUX, C_FLUX, q.flux, 0), one(425, IC_MEN, DIM, q.used, q.cap);
-            y += 38 * S;
+            y += (q.tuned ? 86 : 38) * S;
         }
-        u.textf(X + WW * .5f, Y + 54 * S, T_SMALL, DIM, 1, "Looking on   speed x%d  ( - / + )", speed);
+        u.textf(X + WW * .5f, Y + 54 * S, T_SMALL, DIM, 1, lab ? "Speed x%d  ( - / + )   F follows the action: %s" : "Looking on   speed x%d  ( - / + )", speed, follow ? "on" : "off");
         if (s.cursor) {
             if (u.button(X + WW * .5f - 80 * S, Y + 76 * S, 74 * S, 28 * S, "Slower", false, speed > 1, T_SMALL)) speed = tmax(1, speed / 2);
             if (u.button(X + WW * .5f + 6 * S, Y + 76 * S, 74 * S, 28 * S, "Faster", false, speed < 16, T_SMALL)) speed = tmin(16, speed * 2);

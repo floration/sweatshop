@@ -10,7 +10,9 @@ struct Cfg {
     int volume = 70, music = 45, sens = 100, padSens = 100, fov = 60, invert = 0, fullscreen = 1, vsync = 1, hints = 1, edge = 1;
     char name[24] = "Commander", ip[64] = "";
     int theme = 0, kind[PLAYERS] = { -1, -1, -1, -1 }, team[PLAYERS] = {}, skill[PLAYERS] = {}; // the last match that was set up
+    int form = 0, labTheme = 0, apm[PLAYERS] = { 120, 120, 120, 120 }, wit[PLAYERS] = { 70, 70, 70, 70 }, craft[PLAYERS] = { 30, 30, 30, 30 }; // the lab: bots against bots, a set for every team
 };
+static const int APM_MIN = 10, APM_MAX = 300;
 struct Pad {
     bool on;
     u32 down, hit;
@@ -114,7 +116,7 @@ struct Cue {
     vec3 p;
     float gain, rate;
 };
-enum { PG_TITLE, PG_SETUP, PG_JOIN, PG_OPTIONS, PG_HELP, PG_LOAD, PG_PLAY, PG_RESULT };
+enum { PG_TITLE, PG_SETUP, PG_JOIN, PG_OPTIONS, PG_HELP, PG_LAB, PG_LOAD, PG_PLAY, PG_RESULT };
 
 struct App {
     Cfg cfg;
@@ -143,6 +145,111 @@ struct App {
     std::vector<int> mapCell;
     u32 seedAt = 1;
     float lastClick = -9;
+    // ---- the lab: bots against bots with their heads and hands set by you, and you looking on
+    bool lab = false, follow = true;
+    int tally[PLAYERS] = {}, draws = 0; // wins of every team since something was changed
+    Cfg tallied;
+    int cmdsAt[PLAYERS][16] = {}, liveApm[PLAYERS] = {}, liveTick = -99, liveN = 0;
+    size_t newsAt[PLAYERS] = {};
+    struct Bang {
+        vec3 p;
+        float t;
+    };
+    std::vector<Bang> bangs; // where was shot lately
+    vec3 watchAt = { 0, 0, 0 };
+    float watchSince = -99, watchLook = -99;
+    int watchTurn = 0;
+    static int teamsOf(int form) { return form < 2 ? 2 : form + 1; } // 0 one against one, 1 two against two, 2 three teams, 3 four
+    void playLab() {
+        lob.clear();
+        if (!labSeed) labSeed = roll();
+        lob.theme = cfg.labTheme, lob.seed = labSeed;
+        for (int i = 0; i < PLAYERS; i++) {
+            const bool in = i < (cfg.form == 1 ? 4 : teamsOf(cfg.form));
+            lob.kind[i] = in ? SL_BOT : SL_CLOSED, lob.team[i] = cfg.form == 1 ? i / 2 : i, lob.skill[i] = 3;
+        }
+        bool same = tallied.form == cfg.form;
+        for (int t = 0; t < teamsOf(cfg.form); t++) same &= tallied.apm[t] == cfg.apm[t] && tallied.wit[t] == cfg.wit[t] && tallied.craft[t] == cfg.craft[t];
+        if (!same) memset(tally, 0, sizeof tally), draws = 0;
+        tallied = cfg, save = true;
+        lab = true, follow = true;
+        play(lob);
+    }
+    u32 labSeed = 0;
+    void watching() { // once a frame while looking on: what the bots say, how fast they are, where something happens
+        const Sim& s = m->s;
+        if (s.tick < liveTick) liveTick = -99;
+        if (s.tick - liveTick >= TPS) {
+            if (liveTick < 0) liveN = 0;
+            liveTick = s.tick;
+            for (int i = 0; i < PLAYERS; i++) {
+                const int back = tmin(liveN, 15);
+                cmdsAt[i][liveN & 15] = s.pl[i].cmds;
+                liveApm[i] = back ? (s.pl[i].cmds - cmdsAt[i][(liveN - back) & 15]) * 60 / back : 0;
+                if (s.pl[i].tuned) liveApm[i] = tmin(liveApm[i], s.pl[i].apm); // a moment saved up can fall into the last 15 seconds
+            }
+            liveN++;
+        }
+        for (int i = 0; i < PLAYERS; i++)
+            for (const std::vector<Bot::News>& n = m->bot[i].news; newsAt[i] < n.size(); newsAt[i]++) alert(seat[0], 100 + i, rgba(TEAMCOL[i] * .7f + V(.3f, .3f, .3f)), 0, "%s: %s", COLNAME[i], n[newsAt[i]].text);
+        for (size_t i = 0; i < bangs.size();)
+            if (now - bangs[i].t > 1.5f) bangs[i] = bangs.back(), bangs.pop_back();
+            else i++;
+        if (now - watchLook < .4f) return;
+        watchLook = now;
+        vec3 best = V(0, 0, 0);
+        int bn = 0, here = 0;
+        for (size_t i = 0; i < bangs.size(); i += 1 + bangs.size() / 60) {
+            int n = 0;
+            for (const Bang& b : bangs) n += len(b.p - bangs[i].p) < 18;
+            if (n > bn) bn = n, best = bangs[i].p;
+            if (len(bangs[i].p - watchAt) < 30) here = tmax(here, n);
+        }
+        const float held = now - watchSince;
+        if (here) { // stay with it, unless something much bigger goes on elsewhere
+            if (bn > here * 3 && held > 5) watchAt = best, watchSince = now;
+            else {
+                vec3 mid = V(0, 0, 0);
+                int n = 0;
+                for (const Bang& b : bangs)
+                    if (len(b.p - watchAt) < 30) mid += b.p, n++;
+                watchAt = s.w.ground(mid * (1.0f / n));
+            }
+        } else if (bn && held > 2.5f)
+            watchAt = best, watchSince = now;
+        else if (!bn && held > 9) { // all quiet: an army on its way, or one base after the other
+            watchSince = now;
+            for (int k = 0; k < PLAYERS * 2; k++) {
+                const int p = watchTurn++ % PLAYERS;
+                if (!s.pl[p].in || !s.pl[p].alive) continue;
+                const Bot& b = m->bot[p];
+                if (!b.squads.empty() && !b.squads[0].ids.empty() && m->s.get(b.squads[0].ids[0])) watchAt = m->s.get(b.squads[0].ids[0])->p;
+                else if (b.out && dot(b.mood.mid, b.mood.mid) > 1) watchAt = s.w.ground(b.mood.mid);
+                else {
+                    const Ent* h = 0;
+                    for (const Ent& e : s.e)
+                        if (e.kind == B_HALL && e.owner == p && (!h || (watchTurn / PLAYERS & 1))) h = &e;
+                    if (!h) continue;
+                    watchAt = h->p;
+                }
+                break;
+            }
+        }
+    }
+    struct Act;
+    void director(Seat& s, Act& a) { // flies there, or cuts to it when it is far
+        const vec3 up = m->s.w.upAt(s.pos);
+        if (!s.hasAt || len(watchAt - s.at) > 40) {
+            jump(s, watchAt, true);
+            return;
+        }
+        const vec3 d = World::flat(watchAt - s.at, up);
+        const float l = len(d);
+        a.lookX += .0006f;
+        if (l < 2) return;
+        const vec3 go = d * (tmin(.45f, (l - 2) * .035f) / l);
+        a.goX = dot(go, cross(s.f, up)), a.goZ = dot(go, s.f);
+    }
 
     // ================================================================ loading
     struct Job {
@@ -273,7 +380,7 @@ struct App {
         net.stop();
     }
     void title() { // a match between bots goes on behind the menu
-        page = PG_TITLE, attract = true, paused = false, online = false;
+        page = PG_TITLE, attract = true, paused = false, online = false, lab = false;
         net.stop();
         backdrop();
     }
@@ -289,8 +396,13 @@ struct App {
         page = PG_LOAD;
         fade = 1;
         lob = l;
-        if (!online) remember();
-        load(l.setup(), 0);
+        if (!online && !lab) remember();
+        Setup s = l.setup();
+        for (int i = 0; lab && i < PLAYERS; i++) {
+            const int t = l.team[i];
+            s.tuned[i] = s.in[i], s.apm[i] = cfg.apm[t], s.wit[i] = cfg.wit[t], s.craft[i] = cfg.craft[t];
+        }
+        load(s, 0);
     }
     void begin() { // the match in m is new
         const World& w = m->s.w;
@@ -343,7 +455,10 @@ struct App {
             s.fog.assign(w.nv, 0);
             s.map.assign(mapCol.size(), 0xff000000u);
             if (attract) s.high = s.highWant = 24, s.pitch = -.42f;
+            if (!k) watchAt = w.ground(home);
         }
+        watchSince = now, watchLook = -99, watchTurn = 1, liveTick = -99, bangs.clear();
+        memset(newsAt, 0, sizeof newsAt), memset(liveApm, 0, sizeof liveApm);
         fade = 1;
     }
     void toLocal() { // the others are gone, bots take their places
@@ -815,6 +930,10 @@ struct App {
         a.wheel = k.wheel / 120.0f;
         a.selDown = k.mb[0];
         a.goX = (float)(k.down['D'] || k.down[VK_RIGHT]) - (k.down['A'] || k.down[VK_LEFT]), a.goZ = (float)(k.down['W'] || k.down[VK_UP]) - (k.down['S'] || k.down[VK_DOWN]);
+        if (s.player < 0 && lab) {
+            if (a.goX != 0 || a.goZ != 0) follow = false; // whoever flies by hand wants to look for themselves
+            if (follow) director(s, a);
+        }
         return a;
     }
     Act fromPad(Seat& s, const Pad& p, float dt) {
@@ -1154,7 +1273,7 @@ struct App {
             if (s.mode == MD_TARGET && a.selHit) {
                 order(s, s.what, p, 0, a.shift), s.mode = MD_NONE;
             } else if (a.selHit) {
-                jump(s, p);
+                jump(s, p), follow = false;
                 if (s.bigMap) s.bigMap = s.cursor = false;
             }
             if (a.smart && alive) smart(s, p, 0, a.ctrl, a.shift);
@@ -1230,6 +1349,7 @@ struct App {
         Sim& s = m->s;
         sc.hear(s);
         for (const Event& e : s.events) {
+            if (lab && ((e.type == E_SHOT && e.kind != U_MENDER) || (e.type == E_DIE && isBuilding(e.kind))) && bangs.size() < 3000) bangs.push_back({ e.p, now });
             bool heard = false;
             for (int k = 0; k < seats; k++) {
                 int ms = maskOf(seat[k]);
@@ -1369,6 +1489,8 @@ struct App {
         alpha = clampf(acc / DT, 0, 1);
         if (s.over && overAt < 0 && !attract) {
             overAt = now;
+            if (lab && s.winner >= 0 && s.winner < PLAYERS) tally[s.winner]++;
+            else if (lab) draws++;
             bool won = seat[0].player >= 0 && s.winner == s.pl[seat[0].player].team;
             if (seats > 1) won |= s.winner == s.pl[seat[1].player].team;
             cue(won || seat[0].player < 0 ? SN_WIN : SN_LOSE, .8f);
@@ -1529,7 +1651,9 @@ struct App {
         if (page == PG_PLAY && seat[0].player < 0 && live && !online) { // looking on: how fast
             if (k.hit[VK_OEM_PLUS] || k.hit[VK_ADD]) speed = tmin(speed * 2, 16);
             if (k.hit[VK_OEM_MINUS] || k.hit[VK_SUBTRACT]) speed = tmax(speed / 2, 1);
+            if (lab && k.hit['F']) follow = !follow, watchSince = -99;
         }
+        if (lab && m && page == PG_PLAY && live && job.state == 0) watching();
         const bool showWorld = m && page != PG_LOAD;
         if (showWorld) {
             World& w = m->s.w;

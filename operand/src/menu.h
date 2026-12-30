@@ -101,12 +101,7 @@ inline void App::menus(const Keys& key) {
             else tell(net.why);
         }
         if (b("Join a game")) page = PG_JOIN, net.why[0] = 0;
-        if (b("Watch bots fight")) {
-            preset(3), lob.skill[0] = lob.skill[1] = 3, lob.theme = (int)(roll() % NTHEME), lob.seed = roll();
-            const Cfg was = cfg;
-            play(lob);
-            memcpy(cfg.kind, was.kind, sizeof cfg.kind), memcpy(cfg.team, was.team, sizeof cfg.team), memcpy(cfg.skill, was.skill, sizeof cfg.skill), cfg.theme = was.theme; // not a match of one's own
-        }
+        if (b("Bot v bot")) page = PG_LAB, labSeed = roll();
         if (b("Options")) page = PG_OPTIONS, optFrom = PG_TITLE;
         if (b("How to play")) page = PG_HELP, optFrom = PG_TITLE;
         if (b("Quit")) quit = true;
@@ -239,6 +234,77 @@ inline void App::menus(const Keys& key) {
                 play(l);
             } else if (ch && host) net.lobbyChanged();
         }
+        break;
+    }
+    case PG_LAB: { // bots only, every team with hands and a head of its own
+        const int teams = teamsOf(cfg.form);
+        const float w = 1180 * S, tall = 900, x = cx - w * .5f, y = H * .5f - tall * .5f * S;
+        u.panel(x, y, w, tall * S);
+        u.text(x + 36 * S, y + 18 * S, T_TITLE, INK, "BOT V BOT");
+        static const char* FORM[4] = { "1 v 1", "2 v 2", "Three teams", "Four teams" };
+        for (int i = 0; i < 4; i++)
+            if (u.button(x + w - (36 + (4 - i) * 152) * S, y + 34 * S, 144 * S, 42 * S, FORM[i], cfg.form == i, true, T_TEXT)) cfg.form = i, save = true;
+        const float rh = 112;
+        for (int t = 0; t < teams; t++) {
+            const float yy = y + (98 + t * rh) * S;
+            u.quad(x + 36 * S, yy, w - 72 * S, (rh - 8) * S, SLOT * .6f);
+            const int a = cfg.form == 1 ? t * 2 : t, b = cfg.form == 1 ? a + 1 : a;
+            u.quad(x + 36 * S, yy, 10 * S, (rh - 8) * (a == b ? 1 : .5f) * S, rgba(TEAMCOL[a]));
+            if (a != b) u.quad(x + 36 * S, yy + (rh - 8) * .5f * S, 10 * S, (rh - 8) * .5f * S, rgba(TEAMCOL[b]));
+            u.text(x + 62 * S, yy + (a == b ? 34 : 18) * S, T_BIG, INK, COLNAME[a]);
+            if (a != b) u.text(x + 62 * S, yy + 50 * S, T_BIG, INK, COLNAME[b]);
+            auto dial = [&](int k, const char* n, int& v, int lo, int hi, const char* say_) {
+                const float xx = x + (218 + k * 312) * S, ww = 280 * S;
+                u.text(xx, yy + 9 * S, T_TEXT, INK, n);
+                u.textf(xx + ww, yy + 5 * S, T_BIG, AMB, 2, "%d", v);
+                float q = (v - lo) / (float)(hi - lo);
+                if (u.slider(xx, yy + 36 * S, ww, 34 * S, q)) v = lo + (int)(q * (hi - lo) / 5 + .5f) * 5, save = !u.down;
+                u.text(xx, yy + 74 * S, T_SMALL, DIM, say_);
+            };
+            const int p = cfg.apm[t], q = cfg.wit[t], r = cfg.craft[t];
+            dial(0, "APM", cfg.apm[t], APM_MIN, APM_MAX, p < 30 ? "one finger" : p < 70 ? "slow hands" : p < 130 ? "steady hands" : p < 210 ? "quick, helps in the fight" : "everywhere at once");
+            dial(1, "Intellect", cfg.wit[t], 0, 100, q < 15 ? "hopeless" : q < 40 ? "learns slowly" : q < 65 ? "knows what it is doing" : q < 90 ? "answers what it sees" : "brilliant");
+            dial(2, "Creativity", cfg.craft[t], 0, 100, r < 8 ? "only what the book says" : r < 35 ? "a surprise now and then" : r < 70 ? "raids, side attacks, odd plans" : "never does the usual");
+        }
+        // quick picks
+        const float yq = y + 554 * S;
+        static const char* QUICK[5] = { "All the same", "Hands v brains", "Artist v textbook", "Genius v the rest", "Surprise me" };
+        for (int i = 0; i < 5; i++)
+            if (u.button(x + 36 * S + i * 223 * S, yq, 215 * S, 40 * S, QUICK[i], false, true, T_TEXT)) {
+                for (int t = 0; t < PLAYERS; t++) {
+                    int &a = cfg.apm[t], &b = cfg.wit[t], &c = cfg.craft[t];
+                    const bool one = !(t & 1);
+                    if (i == 0) a = cfg.apm[0], b = cfg.wit[0], c = cfg.craft[0];
+                    if (i == 1) a = one ? 300 : 40, b = one ? 20 : 100, c = 20;
+                    if (i == 2) a = 120, b = 75, c = one ? 100 : 0;
+                    if (i == 3) a = t ? 120 : 60, b = t ? 45 : 100, c = t ? 20 : 60;
+                    if (i == 4) a = 10 + (int)(roll() % 59) * 5, b = (int)(roll() % 21) * 5, c = (int)(roll() % 21) * 5;
+                }
+                save = true;
+            }
+        // where
+        for (int i = 0; i < NTHEME; i++) {
+            const float ww = (w - 72 * S - 16 * S) / 3, xx = x + 36 * S + (i % 3) * (ww + 8 * S), yy = y + (610 + i / 3 * 50) * S, hh = 44 * S;
+            const int k = u.hot(xx, yy, ww, hh);
+            const bool on = cfg.labTheme == i;
+            u.quad(xx, yy, ww, hh, on ? Rgba{ .24f, .20f, .10f, .95f } : k ? Rgba{ .19f, .21f, .225f, .95f } : SLOT);
+            if (on) u.frame(xx, yy, ww, hh, 2 * S, AMB);
+            else if (k) u.frame(xx, yy, ww, hh, tmax(1.0f, S), INK * .45f);
+            u.world(i, xx + 28 * S, yy + hh * .5f, 18 * S);
+            u.text(xx + 58 * S, yy + 8 * S, T_BIG, on ? AMB : INK, THEMES[i].name);
+            u.text(xx + ww - 12 * S, yy + 13 * S, T_SMALL, DIM, SHAPE[THEMES[i].shape], 2);
+            if (k == 2) cfg.labTheme = i, save = true;
+        }
+        const float yb = y + (tall - 74) * S;
+        u.textf(x + 36 * S, y + 772 * S, T_TEXT, DIM, 0, "Land number %u", labSeed);
+        if (u.button(x + 230 * S, y + 764 * S, 170 * S, 38 * S, "Another land", false, true, T_TEXT)) labSeed = roll();
+        if (u.button(x + 410 * S, y + 764 * S, 170 * S, 38 * S, "Any world", false, true, T_TEXT)) cfg.labTheme = (int)(roll() % NTHEME), labSeed = roll(), save = true;
+        if (u.button(x + 36 * S, yb, 180 * S, 52 * S, "Back") || escape) {
+            page = PG_TITLE, lab = false, save = true;
+            if (!m) title();
+            break;
+        }
+        if (u.button(x + w - 356 * S, yb, 320 * S, 52 * S, "Watch", true)) playLab();
         break;
     }
     case PG_JOIN: {
@@ -402,15 +468,22 @@ inline void App::menus(const Keys& key) {
             } else
                 snprintf(t, sizeof t, "%s", won ? "Victory" : "Defeat");
         }
-        u.text(x + 36 * S, y + 18 * S, T_TITLE, won || look ? AMB : seats > 1 ? INK : BAD, t);
+        const bool wide = L.width(T_TITLE, t) > 660 * S; // two names
+        u.text(x + 36 * S, y + (wide ? 36 : 18) * S, wide ? T_HEAD : T_TITLE, won || look ? AMB : seats > 1 ? INK : BAD, t);
         u.textf(x + w - 36 * S, y + 40 * S, T_HEAD, DIM, 2, "%s   %d:%02d", THEMES[s.w.theme].name, (int)s.now() / 60, (int)s.now() % 60);
+        if (lab) { // how often who has won with these settings
+            char b[200] = "";
+            for (int i = 0; i < teamsOf(cfg.form); i++) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s %d", i ? ",  " : "", cfg.form == 1 ? (i ? "Amber and Violet" : "Azure and Vermilion") : COLNAME[i], tally[i]);
+            if (draws) snprintf(b + strlen(b), sizeof b - strlen(b), ",  nobody %d", draws);
+            u.textf(x + w - 36 * S, y + 80 * S, T_SMALL, DIM, 2, "Matches won with these settings:  %s", b);
+        }
         // how much everybody had, minute by minute
         const float gx = x + 36 * S, gy = y + 110 * S, gw = w - 72 * S, gh = 300 * S;
         u.quad(gx, gy, gw, gh, SLOT * .6f);
         int most = 1, n = 2;
         for (const Player& q : s.pl)
             for (int i = 0; i < q.ncurve; i++) most = tmax(most, q.curve[i]), n = tmax(n, q.ncurve);
-        for (int i = 0; i < n; i += 5) u.quad(gx + gw * i / (n - 1), gy, 1, gh, LINE * .6f), u.textf(gx + gw * i / (n - 1) + 5 * S, gy + gh - 24 * S, T_SMALL, DIM, 0, "%d min", i);
+        for (int i = 0; i < n; i += 5) u.quad(gx + gw * i / (n - 1), gy, 1, gh, LINE * .6f), i < n - 1 && u.textf(gx + gw * i / (n - 1) + 5 * S, gy + gh - 24 * S, T_SMALL, DIM, 0, "%d min", i);
         u.text(gx + 10 * S, gy + 6 * S, T_SMALL, DIM, "Worth of army and base");
         for (int p2 = 0; p2 < PLAYERS; p2++) {
             const Player& q = s.pl[p2];
@@ -426,11 +499,18 @@ inline void App::menus(const Keys& key) {
             if (!q.in) continue;
             u.quad(gx, yy + 6 * S, 16 * S, 16 * S, rgba(TEAMCOL[i]));
             char b[60];
-            snprintf(b, sizeof b, q.bot ? "%s (%s bot)" : "%s", nameOf(i), SKILL[tmin(q.skill, SKILLS - 1)]);
+            snprintf(b, sizeof b, q.bot && !q.tuned ? "%s (%s bot)" : "%s", nameOf(i), SKILL[tmin(q.skill, SKILLS - 1)]);
+            if (q.tuned) {
+                char l[260];
+                snprintf(l, sizeof l, "APM %d, intellect %d, creativity %d.  ", q.apm, q.wit, q.craft);
+                const std::vector<int>& pl_ = m->bot[i].played;
+                for (size_t j = 0; j < pl_.size() && j < 6; j++) snprintf(l + strlen(l), sizeof l - strlen(l), "%s%s", j ? ", " : "", j == 5 ? "..." : PLAN[pl_[j]].name);
+                u.text(gx + 28 * S, yy + 31 * S, T_SMALL, DIM, l);
+            }
             u.text(gx + 28 * S, yy, T_BIG, s.winner == q.team ? AMB : INK, b);
             const int v[5] = { q.mined, q.made, q.kills, q.lost, (int)(q.cmds / tmax(.2f, s.now() / 60)) };
             for (int j = 0; j < 5; j++) u.textf(gx + col[j + 1] * S, yy, T_BIG, INK, 0, "%d", v[j]);
-            yy += 38 * S;
+            yy += (q.tuned ? 61 : 38) * S;
         }
         const float yb = y + 724 * S;
         if (u.button(x + 36 * S, yb, 240 * S, 52 * S, "To the title") || escape) {
@@ -446,9 +526,12 @@ inline void App::menus(const Keys& key) {
             }
         } else {
             if (u.button(x + 296 * S, yb, 240 * S, 52 * S, "Change things")) {
-                attract = true, seats = 1, seat[0].player = -1, page = PG_SETUP;
+                attract = true, seats = 1, seat[0].player = -1, page = lab ? PG_LAB : PG_SETUP;
             }
-            if (u.button(x + w - 336 * S, yb, 300 * S, 52 * S, "Again", true)) lob.seed = roll(), play(lob);
+            if (u.button(x + w - 336 * S, yb, 300 * S, 52 * S, "Again", true)) {
+                if (lab) labSeed = roll(), playLab();
+                else lob.seed = roll(), play(lob);
+            }
         }
         break;
     }

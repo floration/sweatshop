@@ -45,7 +45,11 @@ template <class F> static void fields(F f) {
         snprintf(n, sizeof n, "seat%d", i), f(n, c.kind[i], -1, SL_BOT);
         snprintf(n, sizeof n, "team%d", i), f(n, c.team[i], 0, PLAYERS - 1);
         snprintf(n, sizeof n, "skill%d", i), f(n, c.skill[i], 0, SKILLS - 1);
+        snprintf(n, sizeof n, "apm%d", i), f(n, c.apm[i], APM_MIN, APM_MAX);
+        snprintf(n, sizeof n, "wit%d", i), f(n, c.wit[i], 0, 100);
+        snprintf(n, sizeof n, "craft%d", i), f(n, c.craft[i], 0, 100);
     }
+    f("labform", c.form, 0, 3), f("labworld", c.labTheme, 0, NTHEME - 1);
 }
 static void save() {
     char p[MAX_PATH + 32], q[MAX_PATH + 40];

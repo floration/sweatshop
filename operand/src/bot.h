@@ -1,7 +1,7 @@
 // bot.h - a computer player. It has no more information than a person, and gives the same commands. Better ones look more often,
 // do more at a time, cut their grain by hand, use their charge and know when to turn back. Every PC in an online match runs all bots itself.
 #pragma once
-#include "sim.h"
+#include "plans.h"
 
 static const int SKILLS = 5;
 static const char* const SKILL[SKILLS] = { "Easy", "Normal", "Hard", "Brutal", "Unfair" }; // the last one also gets more for every load
@@ -26,6 +26,43 @@ struct Bot {
         vec3 foe, mid, front, alarm;
     } mood = {};
 
+    // ---- bots from the lab (Player::tuned) only
+    struct Squad { // some of the army on business of their own
+        int kind, phase, born, told; // kind 0: a raid, 1: round the side while the others come from the front. phase 0: to the way point, 1: to the goal
+        std::vector<u32> ids;
+        vec3 way, goal;
+    };
+    struct News { // for whoever is looking on
+        int tick;
+        char text[90];
+    };
+    std::vector<Squad> squads;
+    std::vector<News> news;
+    std::vector<int> played;   // the plans so far
+    int plan = PL_BOOK, planAt = 0, failed = 0, tries = 0, dodged = 0;
+    float known[K_COUNT] = {}; // what the enemy was seen to have lately
+    int off = 0;               // for tests.h: habits to do without. 1 all at one, 4 answers to what the enemy has, 8 Mend, 16 patience, 32 turning back when outnumbered
+    int launched = 0;         // when the last attack began, and how strong it was
+    float strongest = 0;
+    bool dark = false;         // place() may take ground nobody has seen
+    void tell(const char* fmt, ...) {
+        News q;
+        q.tick = s->tick;
+        va_list a;
+        va_start(a, fmt);
+        vsnprintf(q.text, sizeof q.text, fmt, a);
+        va_end(a);
+        news.push_back(q);
+    }
+    const char* doing() const {
+        if (mood.trouble) return "defending";
+        for (const Squad& q : squads)
+            if (q.kind == 0 && !out) return "raiding";
+        for (const Squad& q : squads)
+            if (q.kind == 1) return "attacking from two sides";
+        return out ? "attacking" : "building up";
+    }
+
     void init(int player, u32 seed) {
         me = player;
         r = (seed * 7919u + player * 104729u) * 2654435761u | 1;
@@ -34,6 +71,9 @@ struct Bot {
         wave = 0, lastSite = -9999, out = false, regroup = 0, held = 0, owed = 0, hunt = -1;
         lookedAt.clear(), mood = Mood();
         home = front = goal = V(0, 0, 0);
+        squads.clear(), news.clear(), played.clear();
+        plan = PL_BOOK, planAt = failed = tries = dodged = 0, dark = false, purse = 0;
+        memset(known, 0, sizeof known);
     }
     float R(float a, float b) { return a + (b - a) * rnd01(r); }
     Cmd& cmd(int type) {
@@ -57,7 +97,8 @@ struct Bot {
             vec3 dir = a * cosf(an) + b * sinf(an);
             if (sp && dot(dir, sp->ore) > .15f && d < 24) continue; // keep the way to the ore free
             vec3 p = s->snap(kind, w.ground(round + dir * d));
-            if (s->canPlace(kind, p, me)) continue;
+            const int no = s->canPlace(kind, p, me);
+            if (no && !(dark && no == Sim::PLACE_DARK)) continue;
             float sc = -d * .05f + R(0, .3f);
             if (kind == B_FARM) sc += w.fert[w.cellAt(p)] * 1.6f;
             if (kind == B_TURRET) sc += dot(dir, norm(World::flat(front - round, up))) * 1.5f;
@@ -68,7 +109,270 @@ struct Bot {
     // for the checks in tests.h only: the same head with slower hands. Whatever there is no time for is lost, and wanted again later
     float cpm = 0, purse = 0; // commands a minute, 0: as many as it likes
     u32 dice = 1;
+    // ---- the lab: plans, hands and small fights
+    static int paceOf(const Player& P) { return P.apm < 40 ? 12 : P.apm < 120 ? 8 : 4; } // ticks between two looks
+    float fits(int k, float t) const { // how good an idea this is at the moment, as far as anybody can know
+        float all = 0, flak = 0, tanks = 0;
+        for (int i = U_RIFLE; i <= U_PELICAN; i++) {
+            const float v = known[i] * DEF[i].supply;
+            all += v;
+            if (DEF[i].hits & HIT_AIR) flak += v;
+            if (DEF[i].cls & A_ARMORED) tanks += v;
+        }
+        flak += known[B_TURRET] * 2;
+        const float q = 1 / tmax(1.0f, all);
+        switch (k) {
+        case PL_RUSH: return t < 60 ? .55f : -.8f;
+        case PL_FORWARD: return t < 60 ? .5f : -.8f;
+        case PL_GREED: return t < 60 ? .5f : t < 300 ? .2f : -.5f;
+        case PL_AIR: return all < 6 ? .25f : clampf(1.1f - 1.6f * flak * q, -.6f, 1.1f);
+        case PL_SIEGE: return .1f + tmin(.8f, known[B_TURRET] * .16f);
+        case PL_RAID: return known[B_HALL] > 1 ? .55f : .2f;
+        case PL_SWARM: return all < 6 ? .15f : .5f - tanks * q;
+        case PL_GIANTS: return t > 360 ? .5f : -.1f;
+        }
+        return .35f;
+    }
+    void choosePlan(float wit, float craft, float t) {
+        const bool first = played.empty();
+        int best = plan;
+        float bs = -1e9f;
+        if (R(0, 1) < craft) // time for an idea. A clear head takes the one that fits, the others the one they like
+            for (int k = 0; k < PLANS; k++) {
+                if ((first && k == PL_BOOK) || (failed && k == plan)) continue;
+                const float sc = wit * fits(k, t) + (1.3f - .6f * wit) * R(0, 1) + (k == plan ? .15f : 0);
+                if (sc > bs) bs = sc, best = k;
+            }
+        planAt = s->tick, failed = 0;
+        if (!first && best == plan) return;
+        plan = best, tries = 0;
+        played.push_back(best);
+        tell(first ? "%s: %s" : "New plan. %s: %s", PLAN[best].name, PLAN[best].how);
+    }
+    int pick(int from, float wit, float craft, bool lab) { // what a building should train: the plan, corrected by what the enemy has
+        float w[U_PELICAN + 1] = {}, all = 0, sum = 0;
+        for (int i = U_RIFLE; i <= U_PELICAN; i++) all += known[i] * DEF[i].supply;
+        for (int k = U_RIFLE; k <= U_PELICAN; k++) {
+            if (DEF[k].from != from || (DEF[k].needs == B_LAB && !lab)) continue;
+            float m = 0;
+            for (int i = U_RIFLE; i <= U_PELICAN && all > 4; i++) m += known[i] * DEF[i].supply / all * matchup(k, i);
+            if ((k == U_LONGBOW || k == U_PELICAN) && known[B_TURRET] > 3) m += .5f;
+            if (k == U_MENDER || (off & 4)) m = 0;
+            w[k] = (PLAN[plan].w[k] + .04f * (wit + craft)) * expf(1.1f * wit * m) * (1 + craft * R(-.5f, 1.0f));
+            sum += w[k];
+        }
+        float x = R(0, 1) * sum;
+        int last = 0;
+        for (int k = U_RIFLE; k <= U_PELICAN; k++)
+            if (w[k] > 0) {
+                last = k;
+                if ((x -= w[k]) <= 0) break;
+            }
+        return last;
+    }
+    static float worthOf(const Cmd& c) { // which orders a clear head gives first
+        switch (c.type) {
+        case C_BUILD: return 6;
+        case C_TRAIN: return 5;
+        case C_GATHER: return 4.4f;
+        case C_POWER: return 4;
+        case C_MOVE:
+        case C_AMOVE: return 3 + tmin(2.6f, c.ids.size() * .25f);
+        case C_REPAIR: return 3;
+        case C_HARVEST: return 2.6f;
+        }
+        return 2;
+    }
+    void lab(Sim& sim, std::vector<Cmd>& out_) {
+        const Player& P = sim.pl[me];
+        const float rate = P.apm / 60.0f, wit = P.wit * .01f;
+        purse = tmin(purse + rate * DT, tmax(1.0f, rate * 1.5f));
+        if ((sim.tick + me * 3) % paceOf(P) || purse < 1) return;
+        std::vector<Cmd> l;
+        mind(sim, l);
+        const size_t can = (size_t)purse;
+        if (l.size() > can) { // more than two hands can do: the clever drop what matters least, the others whatever comes
+            std::vector<std::pair<float, int>> by;
+            for (size_t i = 0; i < l.size(); i++) by.push_back({ l[i].type == C_LEAVE ? -99.0f : -(wit * worthOf(l[i]) + (1.2f - wit) * R(0, 6)), (int)i });
+            std::sort(by.begin(), by.end());
+            std::vector<u8> keep(l.size(), 0);
+            for (size_t i = 0; i < can; i++) keep[by[i].second] = 1;
+            std::vector<Cmd> k;
+            for (size_t i = 0; i < l.size(); i++)
+                if (keep[i]) k.push_back(l[i]);
+                else if (l[i].type == C_AMOVE || l[i].type == C_MOVE) regroup = -9999; // not forgotten: said again as soon as there is time
+            l.swap(k);
+        }
+        if (l.size() < can && P.alive && !sim.over) fightWell(sim, l, can, wit);
+        purse -= (float)l.size();
+        out_.insert(out_.end(), l.begin(), l.end());
+    }
+    void fightWell(Sim& sim, std::vector<Cmd>& l, size_t can, float wit) { // what is left of the hands goes into the fight
+        World& w = sim.w;
+        std::vector<Ent*> us, foes;
+        for (Ent& u : sim.e) {
+            if (!isUnit(u.kind) || u.owner >= PLAYERS) continue;
+            if (u.owner == me && u.kind != U_HAULER) us.push_back(&u);
+            else if (sim.foe(me, u.owner) && sim.sees(me, u)) foes.push_back(&u);
+        }
+        if (us.empty()) return;
+        if (wit > .3f) // shells on their way: out of there
+            for (const Area& a : sim.areas) {
+                if (a.kind != P_BARRAGE || !sim.foe(me, a.player) || a.until == dodged || l.size() >= can) continue;
+                std::vector<u32> ids;
+                vec3 mid = V(0, 0, 0);
+                for (Ent* u : us)
+                    if (!sim.air(*u) && len(u->p - a.p) < POW[P_BARRAGE].radius + 2) ids.push_back(u->id), mid += u->p;
+                if (ids.empty()) continue;
+                const vec3 up = w.upAt(a.p);
+                vec3 d = World::flat(mid * (1.0f / ids.size()) - a.p, up);
+                d = dot(d, d) > .5f ? norm(d) : norm(World::flat(front - a.p, up));
+                l.push_back(mkCmd(me, C_MOVE));
+                l.back().p = w.ground(a.p + d * (POW[P_BARRAGE].radius + 6)), l.back().ids = ids;
+                dodged = a.until;
+            }
+        if (foes.empty()) return;
+        // (the badly hurt stepping back was tried: a gun that walks away does not shoot, and it lost two matches out of three)
+        if (off & 1) return;
+        // everybody at one: whoever is dead does not shoot back. First those that hurt most for the shots they take
+        std::vector<std::pair<float, Ent*>> by;
+        for (Ent* f : foes) {
+            const Def& d = DEF[f->kind];
+            const float v = (f->kind == U_MENDER ? 12 : f->kind == U_HAULER ? 1 : d.dmg / tmax(.2f, d.cd)) / tmax(8.0f, f->hp);
+            by.push_back({ -(wit * v * 10 + (1 - wit) * R(0, 4)), f });
+        }
+        std::sort(by.begin(), by.end(), [](const std::pair<float, Ent*>& a, const std::pair<float, Ent*>& b) { return a.first != b.first ? a.first < b.first : a.second->id < b.second->id; });
+        std::vector<u8> used(us.size(), 0);
+        for (auto& b : by) {
+            if (l.size() >= can) return;
+            Ent* f = b.second;
+            float need = f->hp * 1.15f;
+            std::vector<u32> ids;
+            for (size_t i = 0; i < us.size() && need > 0; i++) {
+                Ent* u = us[i];
+                if (used[i] || !sim.canHit(*u, *f) || DEF[u->kind].dmg <= 0 || len(u->p - f->p) > sim.reach(*u, *f)) continue;
+                const Def& d = DEF[u->kind];
+                const bool busy = u->nq && u->q[0].type == O_ATTACK && sim.get(u->q[0].t);
+                if (busy && u->q[0].t != f->id) continue;
+                if (u->nq && u->q[0].type == O_MOVE) continue;
+                need -= tmax(.5f, d.dmg + (DEF[f->kind].cls & d.bonusCls ? d.bonus : 0) - DEF[f->kind].armor) * (d.cd < 1 ? 2 : 1);
+                used[i] = 1;
+                if (!busy) ids.push_back(u->id);
+            }
+            if (ids.size() < 2) continue;
+            l.push_back(mkCmd(me, C_ATTACK));
+            l.back().p = f->p, l.back().t = f->id, l.back().ids = ids;
+        }
+    }
+    // those who are away on their own are taken out of the army; raids are thought up here
+    void parties(std::vector<Ent*>& army, vec3 foe, float t, float wit, float craft, bool trouble, int every) {
+        Sim& sim = *s;
+        World& w = sim.w;
+        const int tm = sim.teamMask(me);
+        for (size_t i = 0; i < squads.size();) {
+            Squad& q = squads[i];
+            q.ids.erase(std::remove_if(q.ids.begin(), q.ids.end(), [&](u32 id) { return !sim.get(id); }), q.ids.end());
+            vec3 mid = V(0, 0, 0);
+            float mine = 0, his = 0;
+            for (u32 id : q.ids) mid += sim.get(id)->p, mine += DEF[sim.get(id)->kind].supply;
+            if (!q.ids.empty()) mid = mid * (1.0f / q.ids.size());
+            for (Ent& u : sim.e)
+                if (u.kind && u.owner < PLAYERS && sim.foe(me, u.owner) && sim.sees(me, u) && len(u.p - mid) < 30) his += u.kind == B_TURRET ? 3 : isUnit(u.kind) && u.kind != U_HAULER ? DEF[u.kind].supply : 0;
+            const float age = (float)(sim.tick - q.born) / TPS;
+            bool done_ = q.ids.empty() || age > (q.kind ? 150 : 110) || (q.kind == 1 && !out && age > 8);
+            if (q.kind == 0 && his > mine * 1.4f && R(0, 1) < wit) done_ = true;
+            if (q.phase == 0 && !done_ && (len(mid - q.way) < 15 || age > 60)) q.phase = 1, q.told = -9999;
+            if (q.kind == 0 && q.phase == 1 && len(mid - q.goal) < 12 && his == 0) { // here is nothing left
+                bool more = false;
+                for (Ent& u : sim.e) more |= u.kind && u.owner < PLAYERS && sim.foe(me, u.owner) && sim.sees(me, u) && len(u.p - mid) < 26;
+                done_ |= !more;
+            }
+            if (done_) {
+                if (!q.ids.empty()) {
+                    Cmd& c = cmd(C_MOVE);
+                    c.p = front, c.ids = q.ids;
+                }
+                squads.erase(squads.begin() + i);
+                continue;
+            }
+            if (sim.tick - q.told > 3 * TPS) {
+                q.told = sim.tick;
+                const vec3 to = q.phase ? q.goal : q.way;
+                std::vector<u32> go;
+                for (u32 id : q.ids) {
+                    const Ent* u = sim.get(id);
+                    if (!(u->nq && (u->q[0].type == O_ATTACK || (u->q[0].type == O_AMOVE && len(u->q[0].p - to) < 12)))) go.push_back(id);
+                }
+                if (!go.empty()) {
+                    Cmd& c = cmd(C_AMOVE);
+                    c.p = to, c.ids = go;
+                }
+            }
+            army.erase(std::remove_if(army.begin(), army.end(), [&](const Ent* u) { return std::find(q.ids.begin(), q.ids.end(), u->id) != q.ids.end(); }), army.end());
+            i++;
+        }
+        const float often = craft * .8f + PLAN[plan].raid * (.4f + .6f * craft); // a minute
+        if (trouble || t < 200 || squads.size() > 1 || R(0, 1) > often * every / (60 * TPS)) return;
+        std::vector<Ent*> fast;
+        for (Ent* u : army)
+            if (DEF[u->kind].speed > 6.5f && DEF[u->kind].dmg > 0) fast.push_back(u);
+        if (fast.size() < 3 || army.size() < 7) return;
+        std::sort(fast.begin(), fast.end(), [](const Ent* a, const Ent* b) { return DEF[a->kind].speed != DEF[b->kind].speed ? DEF[a->kind].speed > DEF[b->kind].speed : a->id < b->id; });
+        const Ent* goal_ = 0;
+        float bs = -1e9f;
+        for (Ent& u : sim.e) {
+            if ((u.kind != B_HALL && u.kind != B_REFINERY && u.kind != B_FARM) || u.owner >= PLAYERS || !sim.foe(me, u.owner) || !(u.seenBy & tm)) continue;
+            float guns = 0;
+            for (Ent& g : sim.e)
+                if (g.kind == B_TURRET && sim.foe(me, g.owner) && (g.seenBy & tm) && len(g.p - u.p) < 24) guns++;
+            const float sc = (u.kind == B_HALL ? 14 : u.kind == B_REFINERY ? 8 : 0) - guns * 14 * wit + tmin(60.0f, len(u.p - foe)) * .3f + R(0, 24) * craft;
+            if (sc > bs) bs = sc, goal_ = &u;
+        }
+        if (!goal_) return;
+        Squad q;
+        q.kind = 0, q.phase = 0, q.born = sim.tick, q.told = -9999, q.goal = goal_->p;
+        const size_t n = tmin(fast.size(), (size_t)(3 + army.size() / 8));
+        for (size_t i = 0; i < n && i < 7; i++) q.ids.push_back(fast[i]->id);
+        q.way = beside(goal_->p, home, 34);
+        tell("%d of them set out to raid %s's %s", (int)q.ids.size(), COLNAME[goal_->owner], DEF[goal_->kind].name);
+        squads.push_back(q);
+    }
+    vec3 beside(vec3 at, vec3 from, float far_) { // a place to one side of it, seen from there
+        World& w = s->w;
+        const vec3 up = w.upAt(at);
+        vec3 d = World::flat(from - at, up);
+        d = dot(d, d) > .01f ? norm(d) : w.east(at);
+        const int c = w.nearestOpen(w.ground(at + cross(up, d) * (R(0, 1) < .5f ? far_ : -far_) + d * (far_ * .2f)), 20);
+        return c >= 0 ? w.cpos[c] : at;
+    }
+    const char* nearName(vec3 p) const { // whose place that is
+        const char* n = "the enemy";
+        float bd = 1e9f;
+        for (Ent& u : s->e)
+            if (u.kind == B_HALL && u.owner < PLAYERS && s->foe(me, u.owner) && len(u.p - p) < bd) bd = len(u.p - p), n = COLNAME[u.owner];
+        return n;
+    }
+    bool doorstep(vec3 foe, vec3& at) { // on the way to the enemy, short of what they can see
+        World& w = s->w;
+        const int g = w.nearestOpen(foe, 20), from = w.nearestOpen(home, 20);
+        if (g < 0 || from < 0) return false;
+        Field* f = w.field(g, false, (u32)s->tick);
+        if (!f) return false;
+        int c = from;
+        for (int i = 0; i < 2000 && f->dir[c] < 8; i++) {
+            const int n = w.nb[c * 8 + f->dir[c]];
+            if (n < 0) return false;
+            c = n;
+            if (len(w.cpos[c] - foe) < 48) {
+                at = w.cpos[c];
+                return len(at - home) > 40;
+            }
+        }
+        return false;
+    }
+
     void think(Sim& sim, std::vector<Cmd>& out_) {
+        if (sim.pl[me].tuned) return lab(sim, out_);
         const size_t from = out_.size();
         mind(sim, out_);
         if (cpm <= 0) return;
@@ -84,11 +388,25 @@ struct Bot {
         s = &sim, o = &out_;
         Player& P = sim.pl[me];
         if (!P.alive || sim.over) return;
-        const int skill = tmin(P.skill, 3);
+        // a bot from the lab has a brain anywhere between Easy and Brutal: in between it has its better and its worse moments
+        const bool T = P.tuned;
+        const float wit = P.wit * .01f, craft = P.craft * .01f, brain = T ? wit * 3 : (float)tmin(P.skill, 3);
+        int skill = (int)brain;
+        if (T && skill < 3) {
+            u32 h = (u32)(sim.tick / (15 * TPS) * 7919 + me * 104729 + 13) * 2654435761u;
+            if ((h >> 16) * (1 / 65536.0f) < brain - skill) skill++;
+        }
+        auto by = [&](const auto* v) { // a number for this brain, out of the four
+            const int i = tmin((int)brain, 2);
+            return T ? v[i] + (v[i + 1] - v[i]) * (brain - i) : (float)v[skill];
+        };
         static const int EVERY[4] = { 28, 14, 6, 4 }, ACTS[4] = { 1, 2, 5, 7 }, CREW[4] = { 14, 26, 46, 64 };
-        if ((sim.tick + me * 3) % EVERY[skill]) return;
+        const int every = T ? paceOf(P) : EVERY[skill];
+        const float slow = T ? (float)every / EVERY[skill] : 1; // chances are meant for every look
+        if ((sim.tick + me * 3) % every) return;
         World& w = sim.w;
-        int acts = ACTS[skill];
+        int acts = T ? tmin(8, (int)purse + 1) : ACTS[skill];
+        const Plan& G = PLAN[plan];
 
         // ---- what there is
         int n[K_COUNT] = {}, coming[K_COUNT] = {};
@@ -159,6 +477,21 @@ struct Bot {
             int c = w.nearestOpen(w.ground(h->p + d * 15), 20);
             front = c >= 0 ? w.cpos[c] : h->p;
         }
+        if (T) {
+            float cnt[K_COUNT] = {};
+            for (Ent& u : sim.e)
+                if (u.kind && u.owner < PLAYERS && sim.foe(me, u.owner) && (isUnit(u.kind) ? sim.sees(me, u) : (u.seenBy & tm) != 0)) cnt[u.kind]++;
+            for (int k = 1; k < K_COUNT; k++) known[k] = isUnit(k) ? tmax(cnt[k], known[k] * (1 - .0006f * every)) : cnt[k];
+            const float since = (float)(sim.tick - planAt) / TPS;
+            if (played.empty() || (failed && since > 60) || since > 260 - 140 * craft) choosePlan(wit, craft, sim.now());
+            if (plan == PL_FORWARD)
+                for (Ent* m : makers)
+                    if (len(m->p - home) > 40 && len(m->p - foe) < 75) { // everybody gathers out there
+                        const int c = w.nearestOpen(w.ground(m->p + norm(World::flat(home - m->p, w.upAt(m->p))) * 9.0f), 20);
+                        if (c >= 0) front = w.cpos[c];
+                        break;
+                    }
+        }
 
         // ---- work
         for (Ent* u : idle) {
@@ -171,7 +504,7 @@ struct Bot {
             c.t = t, c.ids.push_back(u->id);
             acts--;
         }
-        if ((sim.tick / EVERY[skill]) % 5 == 0) {
+        if ((sim.tick / every) % 5 == 0) {
             for (Ent* f : refs) { // three at every refinery
                 int at = 0;
                 for (Ent* u : crew)
@@ -220,7 +553,7 @@ struct Bot {
         }
         if (skill >= 1)
             for (Ent* f : farms)
-                if (f->grow >= 1 && acts > 0 && R(0, 1) < .25f * skill) {
+                if (f->grow >= 1 && acts > 0 && R(0, 1) < .25f * skill * slow) {
                     cmd(C_HARVEST).ids.push_back(f->id);
                     acts--;
                 }
@@ -284,11 +617,22 @@ struct Bot {
         int rate = 2 + n[B_BARRACKS] * 2 + n[B_FACTORY] * 3 + n[B_AIRFIELD] * 3 + n[B_HALL];
         if (halls.empty() && coming[B_HALL] == 0) want(B_HALL, w.ground(home), 0, 0);
         if (P.cap < SUPPLY_MAX && P.cap + coming[B_FARM] * FARM_FEEDS - P.used < rate + (t > 240 ? 4 : 0) && coming[B_FARM] < (t > 300 ? (skill >= 2 ? 5 : 3) : skill >= 2 && t > 150 ? 2 : 1)) want(B_FARM, base, 12, P.ore > 300 ? 50 : 30); // money but no room: look further away
-        if (nCrew >= 13 && total(B_BARRACKS) < 1) want(B_BARRACKS, base, 14, 26);
+        if (T && plan == PL_FORWARD && total(B_BARRACKS) < 1 && nCrew >= 12 && tries < 3 && P.ore - owed >= 150) {
+            vec3 at;
+            if (doorstep(foe, at)) {
+                const int was = acts;
+                dark = true;
+                want(B_BARRACKS, at, 0, 16);
+                dark = false;
+                if (acts < was) tries++, tell("A hauler sneaks off to build a Barracks near %s", nearName(foe));
+            }
+        }
+        if (nCrew >= (T && plan == PL_RUSH ? 11 : 13) && total(B_BARRACKS) < 1 && !(T && plan == PL_FORWARD && tries < 3 && t < 150)) want(B_BARRACKS, base, 14, 26);
         if (nCrew >= 14 && total(B_BARRACKS) >= 1 && total(B_REFINERY) < 1) want(B_REFINERY, home, 0, 0);
         if (n[B_BARRACKS] && total(B_FACTORY) < 1 && nCrew >= (skill ? 15 : 14) && t > (skill ? 110 : 300)) want(B_FACTORY, base, 15, 28);
         // another hall
-        int halls_ = total(B_HALL), wantHalls = skill == 0 ? (t < 540 ? 1 : 2) : skill == 1 ? (t < 270 ? 1 : t < 720 ? 2 : 3) : t < 165 ? 1 : t < 420 ? 2 : t < 720 ? 3 : 4;
+        const float th = T ? t * G.hall : t;
+        int halls_ = total(B_HALL), wantHalls = skill == 0 ? (th < 540 ? 1 : 2) : skill == 1 ? (th < 270 ? 1 : th < 720 ? 2 : 3) : th < 165 ? 1 : th < 420 ? 2 : th < 720 ? 3 : 4;
         bool dry = !halls.empty();
         for (Ent* h : halls)
             if (sim.nearestOre(h->p, 0, 20)) {
@@ -330,14 +674,16 @@ struct Bot {
         static const int BAR[4] = { 3, 1, 1, 2 }, FAC[4] = { 1, 3, 1, 2 }, AIRF[4] = { 0, 0, 2, 1 };
         int extra = P.ore > 700 ? 2 : P.ore > 420 ? 1 : 0;
         if (skill == 0) extra = 0;
-        if (total(B_BARRACKS) < tmin(BAR[style] * hs, skill ? 6 : 2) + extra && nCrew >= (skill ? 18 : 14) && t > (skill ? 150 : 230)) want(B_BARRACKS, base, 14, 30);
-        if (skill && total(B_FACTORY) < tmin(FAC[style] * hs, 5) + (extra > 1) && nCrew >= 22 && t > 230) want(B_FACTORY, base, 15, 30);
-        if (total(B_AIRFIELD) < tmin(AIRF[style] * hs, skill ? 4 : 1) && nCrew >= (skill ? 24 : 14) && t > (skill ? 280 : 480)) want(B_AIRFIELD, base, 15, 30);
-        if (total(B_TURRET) < (int)halls.size() * (skill == 1 ? 2 : 3) - 1 + (skill == 0 && P.ore > 700 ? 2 : 0) && t > (skill ? 200 : 170)) want(B_TURRET, base, 11, 20);
+        const int bar = T ? G.bar : BAR[style], fac = T ? G.fac : FAC[style], airf = T ? G.air : AIRF[style];
+        if (total(B_BARRACKS) < tmin(bar * hs, skill ? 6 : 2) + extra && nCrew >= (skill ? 18 : 14) && t > (skill ? 150 : 230)) want(B_BARRACKS, base, 14, 30);
+        if (skill && total(B_FACTORY) < tmin(fac * hs, 5) + (extra > 1) && nCrew >= 22 && t > 230) want(B_FACTORY, base, 15, 30);
+        if (total(B_AIRFIELD) < tmin(airf * hs, skill ? 4 : 1) && nCrew >= (skill ? 24 : 14) && t > (skill ? 280 : 480)) want(B_AIRFIELD, base, 15, 30);
+        if (total(B_TURRET) < (int)halls.size() * (skill == 1 ? 2 : 3) - 1 + (skill == 0 && P.ore > 700 ? 2 : 0) + (T ? G.turrets : 0) && t > (skill ? 200 : 170)) want(B_TURRET, base, 11, 20);
         if (P.grain < 60 && total(B_FARM) < (skill ? 4 + hs * 3 : 4) && t > 240 && P.ore > 250) want(B_FARM, base, 12, 32);
 
         // ---- train
-        int wantCrew = tmin(CREW[skill], tmax(14, hs * 17 + (int)refs.size() * 3));
+        int wantCrew = tmin((int)by(CREW), tmax(14, hs * 17 + (int)refs.size() * 3));
+        if (T) wantCrew = tmax(12, (int)(wantCrew * G.crew));
         for (Ent* h : halls)
             if (nCrew + coming[U_HAULER] < wantCrew && h->nqueue < 1 + (skill >= 2) && acts > 0 && P.ore - owed >= 50) {
                 Cmd& c = cmd(C_TRAIN);
@@ -357,12 +703,14 @@ struct Bot {
             if ((u.kind == U_SHRIKE || u.kind == U_PELICAN) && u.owner < PLAYERS && sim.foe(me, u.owner) && (u.seenBy & tm)) airFoe = true;
         for (Ent* m : makers) {
             if (acts <= 0 || m->nqueue >= 1 + (skill >= 2 && P.ore > 500)) continue;
-            if (skill < 2 && R(0, 1) > (skill ? .10f : .26f)) continue; // slow hands leave a barracks standing idle for a while
+            if (skill < 2 && R(0, 1) > (skill ? .10f : .26f) * slow) continue; // slow hands leave a barracks standing idle for a while
             int k = 0;
             float x = R(0, 1);
             if (m->kind == B_BARRACKS) k = x < (airFoe ? .3f : .5f) ? U_RIFLE : x < .85f || n[U_MENDER] > (int)army.size() / 6 ? U_LANCER : U_MENDER;
             if (m->kind == B_FACTORY) k = n[B_LAB] && x < .16f ? U_STILT : n[B_LAB] && x < .34f ? U_LONGBOW : x < .5f && t < 420 ? U_WHIPPET : U_ANVIL;
             if (m->kind == B_AIRFIELD) k = n[B_LAB] && x < .3f && !airFoe ? U_PELICAN : U_SHRIKE;
+            if (T) k = pick(m->kind, wit, craft, n[B_LAB] > 0);
+            if (!k) continue;
             if (!afford(k, spare)) {
                 if (k == U_LANCER || k == U_MENDER) k = U_RIFLE;
                 else if (m->kind == B_FACTORY && P.flux < 75) k = U_WHIPPET;
@@ -425,7 +773,24 @@ struct Bot {
                 }
         }
 
+        if (T && !(off & 8) && wit > .45f && P.charge > POW[P_MEND].cost && !(P.charge > 60 && wit > .8f)) { // the clever save up for a Barrage once they are close to it
+            vec3 mp = V(0, 0, 0);
+            float most = 420;
+            for (Ent* u : army) {
+                if (sim.tick - u->hurtAt > 2 * TPS) continue;
+                float sum = 0;
+                for (Ent* v : army)
+                    if (len(v->p - u->p) < POW[P_MEND].radius) sum += tmin(140.0f, tmin(DEF[v->kind].hp * .45f, DEF[v->kind].hp - v->hp));
+                if (sum > most) most = sum, mp = u->p;
+            }
+            if (most > 420) {
+                Cmd& c = cmd(C_POWER);
+                c.k = P_MEND, c.p = mp;
+            }
+        }
+
         // ---- the army
+        if (T) parties(army, foe, t, wit, craft, trouble, every);
         float strong = 0;
         for (Ent* u : army) strong += DEF[u->kind].supply;
         if (trouble && threat * 4 < strong && strong > 16) { // a few stragglers: some go and see to it, the others carry on
@@ -465,7 +830,8 @@ struct Bot {
         for (Ent& u : sim.e)
             if (u.kind && u.owner < PLAYERS && sim.foe(me, u.owner) && sim.sees(me, u) && len(u.p - mid) < 45) his += u.kind == B_TURRET ? 3 : isUnit(u.kind) && u.kind != U_HAULER ? DEF[u.kind].supply : 0;
         static const float FIRST[4] = { 9, 22, 40, 48 }, GROW[4] = { 3, 8, 12, 16 }, MOST[4] = { 30, 48, 70, 82 }; // never wait for more than the food allows
-        float need = tmin(FIRST[skill] + wave * GROW[skill], MOST[skill]);
+        float need = tmin(by(FIRST) + wave * by(GROW), by(MOST)) * (T ? G.need : 1);
+        if (off & 16) need *= .65f;
         bool late = t > 16 * 60;
         mood = { mine, field, his, need, threat, trouble, out, (int)gone.size(), (int)stay.size(), foe, mid, front, alarm }; // for the checks in tests.h
         std::vector<u32> fly, foot;
@@ -490,13 +856,26 @@ struct Bot {
             return;
         }
         static const int EARLY[4] = { 420, 360, 270, 210 }; // nobody is run over before their first tank is out
-        if (!out && t > EARLY[skill] && (mine >= need || P.used > SUPPLY_MAX - 12 || (late && mine > 24))) {
+        if (!out && t > by(EARLY) * (T ? G.early : 1) && (mine >= need || P.used > SUPPLY_MAX - 12 || (late && mine > 24))) {
             out = true, wave++;
             regroup = 0;
+            launched = sim.tick, strongest = mine;
+            if (T) {
+                if (army.size() > 11 && R(0, 1) < craft * .75f) { // a third of them goes round the side
+                    Squad q;
+                    q.kind = 1, q.phase = 0, q.born = sim.tick, q.told = -9999, q.goal = foe, q.way = beside(foe, front, 44);
+                    for (size_t i = 0; i < army.size(); i += 3) q.ids.push_back(army[i]->id);
+                    squads.push_back(q);
+                    tell("Attack on %s, from two sides", nearName(foe));
+                    return;
+                }
+                tell("Attack on %s, %d strong", nearName(foe), (int)army.size());
+            }
         }
         if (out) {
-            if (skill >= 1 && his > field * (skill >= 2 ? 1.5f : 2.0f) && his * 1.6f > mine && !late) { // this is not going to work
+            if (skill >= 1 && !(off & 32) && his > field * (skill >= 2 ? 1.5f : 2.0f) && his * 1.6f > mine && !late) { // this is not going to work
                 out = false;
+                if (T) failed++, tell("Outnumbered: everybody back");
                 Cmd& c = cmd(C_MOVE);
                 c.p = front, c.ids = foot;
                 return;
@@ -532,7 +911,11 @@ struct Bot {
                     c.p = goal, c.ids = go;
                 }
             }
-            if (field < need * .3f && !late) out = false;
+            // the lab counts everybody it has: right after setting out only a handful is far from home, and that is not a defeat
+            if (T ? mine < strongest * .4f && sim.tick - launched > 12 * TPS && !late : field < need * .3f && !late) {
+                out = false;
+                if (T) failed++, tell("The attack on %s has failed", nearName(foe));
+            }
         } else if (sim.tick - regroup > 5 * TPS) {
             regroup = sim.tick;
             std::vector<u32> go;

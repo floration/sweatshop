@@ -80,6 +80,8 @@ struct Event {
 struct Player {
     bool in, bot, alive;
     int team, skill; // of the bot
+    bool tuned;      // a bot from the lab: these three instead of the skill
+    int apm, wit, craft; // orders a minute at most; how good its decisions are and how far from the textbook it strays, 0 to 100
     int ore, grain, flux, used, cap;
     float charge;
     int up[UP_COUNT];
@@ -94,6 +96,8 @@ struct Setup {
     u32 seed;
     bool in[PLAYERS], bot[PLAYERS];
     int team[PLAYERS], skill[PLAYERS], place[PLAYERS];
+    bool tuned[PLAYERS];
+    int apm[PLAYERS], wit[PLAYERS], craft[PLAYERS];
 };
 
 struct Sim {
@@ -202,6 +206,7 @@ struct Sim {
             Player& P = pl[i];
             P.in = P.alive = s.in[i];
             P.bot = s.bot[i], P.team = s.team[i], P.skill = s.skill[i];
+            P.tuned = s.tuned[i], P.apm = s.apm[i], P.wit = s.wit[i], P.craft = s.craft[i];
             P.alarmAt = -9999;
             if (!P.in) continue;
             const Spot& sp = w.spots[starts[s.place[i] & 3]];

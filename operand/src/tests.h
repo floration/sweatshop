@@ -134,6 +134,143 @@ static void runApm(const char* cmd) {
     const double g = tmax(1, games);
     LOG("APM %s limit %d v %d: won %d of %d (%d draws) = %.0f%%, really %.0f v %.0f a minute, mined %.0f v %.0f, killed %.0f v %.0f a minute, %.1f min on average", SKILL[sk], ca, cb, won, games, draws, (won + draws * .5) * 100 / g, did[0] / g, did[1] / g, mined[0] / g, mined[1] / g, killed[0] / g, killed[1] / g, mins / g);
 }
+// bots from the lab: "lab <apm> <intellect> <creativity> <the other's three> <pairs> <first seed>", each land played from both sides, "news" for what they say
+static void runLab(const char* cmd) {
+    int a[2][3] = { { 120, 70, 30 }, { 120, 70, 30 } }, n = 3, sd = 1;
+    sscanf(strstr(cmd, "lab") + 3, "%d %d %d %d %d %d %d %d", &a[0][0], &a[0][1], &a[0][2], &a[1][0], &a[1][1], &a[1][2], &n, &sd);
+    static Match m;
+    const DWORD t0 = GetTickCount();
+    int games = 0, won = 0, draws = 0, late = 0;
+    double did[2] = {}, mins = 0;
+    for (int k = 0; k < n * 2 && GetTickCount() - t0 < 330000; k++) {
+        const int first = k & 1, th = (sd + k / 2) * 4 % NTHEME; // first: where the first set sits
+        Setup u = botSetup(th, sd + k / 2, 3, 3);
+        for (int i = 0; i < 2; i++) {
+            const int* q = a[i == first ? 0 : 1];
+            u.tuned[i] = true, u.apm[i] = q[0], u.wit[i] = q[1], u.craft[i] = q[2];
+        }
+        m.init(u);
+        m.bot[0].off = m.bot[1].off = 0;
+        m.bot[first].off = argOf(cmd, "off ", 0); // the first set does without some habit
+        Sim& s = m.s;
+        while (!s.over && s.now() < MATCH_END + 60 && GetTickCount() - t0 < 400000) m.run({});
+        if (!s.over) break;
+        const float t = s.now() / 60;
+        games++, mins += t, late += s.now() >= MATCH_END;
+        if (s.winner < 0) draws++;
+        else won += s.winner == first;
+        char l[400] = "";
+        for (int i = 0; i < 2; i++) {
+            const int p = i ? 1 - first : first;
+            did[i] += s.pl[p].cmds / t;
+            snprintf(l + strlen(l), sizeof l - strlen(l), " |");
+            for (int q : m.bot[p].played)
+                if (strlen(l) < 340) snprintf(l + strlen(l), sizeof l - strlen(l), " %s,", PLAN[q].name);
+            snprintf(l + strlen(l), sizeof l - strlen(l), " %.0f a min", s.pl[p].cmds / t);
+        }
+        LOG("   %s seed %d: %.1f min %s%s", THEMES[th].name, sd + k / 2, t, s.winner < 0 ? "draw" : s.winner == first ? "WON" : "lost", l);
+        if (has(cmd, "news"))
+            for (int p = 0; p < 2; p++)
+                for (const Bot::News& q : m.bot[p].news) LOG("      %d:%02d %s: %s", q.tick / TPS / 60, q.tick / TPS % 60, COLNAME[p], q.text);
+    }
+    const double g = tmax(1, games);
+    if (has(cmd, "off ")) LOG("without %d:", argOf(cmd, "off ", 0));
+    LOG("LAB %d/%d/%d v %d/%d/%d: won %d of %d (%d draws), really %.0f v %.0f a minute, %.1f min on average, %d ran out of time", a[0][0], a[0][1], a[0][2], a[1][0], a[1][1], a[1][2], won, games, draws, did[0] / g, did[1] / g, mins / g, late);
+}
+// the page, a match looked on at, and the result, by hand as a person would get there
+static void openApp(App& a, Renderer& r, int w, int h, u32 seed);
+// "party 1" and "party 3": two against two and four teams at 1280 x 720, to the end
+template <class Rob> static void shotsParty(const char* cmd) {
+    static App a;
+    static Renderer r;
+    openApp(a, r, 1280, 720, 79);
+    Rob b(a, r);
+    const int form = argOf(cmd, "party ", 1);
+    a.cfg.form = form, a.cfg.labTheme = form * 2, a.labSeed = 11;
+    static const int D[4][3] = { { 200, 90, 60 }, { 60, 40, 100 }, { 120, 70, 0 }, { 20, 100, 50 } };
+    for (int t = 0; t < 4; t++) a.cfg.apm[t] = D[t][0], a.cfg.wit[t] = D[t][1], a.cfg.craft[t] = D[t][2];
+    a.playLab();
+    b.ready();
+    a.speed = 16;
+    char n[32];
+    bool shot = false;
+    const DWORD t0 = GetTickCount();
+    while (!a.m->s.over && GetTickCount() - t0 < 420000) {
+        b.step(1, 1 / 30.0f);
+        if (!shot && a.m->s.now() > 420 && a.bangs.size() > 30) shot = true, b.step(20), snprintf(n, sizeof n, "party_%d_fight", form), b.shot(n);
+    }
+    const Sim& s = a.m->s;
+    LOG("party %d: over %d after %.1f min, winner %d", form, s.over, s.now() / 60, s.winner);
+    for (int i = 0; i < PLAYERS; i++) {
+        char l[300] = "";
+        for (int q : a.m->bot[i].played)
+            if (strlen(l) < 250) snprintf(l + strlen(l), sizeof l - strlen(l), " %s,", PLAN[q].name);
+        if (s.pl[i].in) LOG("   %s team %d, %d/%d/%d, %.0f a minute:%s", COLNAME[i], s.pl[i].team, s.pl[i].apm, s.pl[i].wit, s.pl[i].craft, s.pl[i].cmds / (s.now() / 60), l);
+    }
+    b.step(200);
+    snprintf(n, sizeof n, "party_%d_result", form), b.shot(n);
+    LOG("party: validation errors %d", g_validationErrors);
+    a.end();
+}
+template <class Rob> static void shotsWatch() { // Rob: the Robot further down
+    static App a;
+    static Renderer r;
+    openApp(a, r, 1920, 1080, 78);
+    Rob b(a, r);
+    a.title();
+    b.ready();
+    b.step(20);
+    b.shot("watch_0_title");
+    a.page = PG_LAB, a.labSeed = 3, a.cfg.labTheme = 3, a.cfg.form = 3;
+    b.step(3);
+    b.shot("watch_1_four");
+    a.cfg.form = 1;
+    b.step(3);
+    b.shot("watch_2_two");
+    // pull the first slider of the first team to the right end, then the quick picks
+    const float px = (1920 - 1180) * .5f, py = (1080 - 900) * .5f;
+    b.K.cx = px + 218 + 279, b.K.cy = py + 98 + 53, b.K.btnDown(0);
+    b.step(2);
+    b.K.btnUp(0);
+    b.step(2);
+    LOG("slider pulled: APM %d", a.cfg.apm[0]);
+    b.press("Artist v textbook", px + 36 + 2 * 223 + 100, py + 574);
+    LOG("creativity %d v %d", a.cfg.craft[0], a.cfg.craft[1]);
+    a.cfg.form = 0;
+    b.press("Watch", px + 1180 - 200, py + 900 - 48);
+    b.ready();
+    b.step(30);
+    LOG("watching: player %d, lab %d, tuned %d %d", a.seat[0].player, a.lab, a.m->s.pl[0].tuned, a.m->s.pl[1].tuned);
+    a.speed = 16;
+    int cuts = 0, shots_ = 0;
+    vec3 was = a.seat[0].pos;
+    for (int i = 0; i < 60000 && !a.m->s.over; i++) {
+        b.step(1, 1 / 30.0f);
+        if (len(a.seat[0].pos - was) > 20) cuts++;
+        was = a.seat[0].pos;
+        const float t = a.m->s.now();
+        if (shots_ < 3 && t > 240 + shots_ * 180 && a.bangs.size() > 30) {
+            b.step(40, 1 / 30.0f);
+            char n[32];
+            snprintf(n, sizeof n, "watch_3_fight%d", shots_++);
+            b.shot(n);
+        }
+    }
+    LOG("over after %.1f min, %d cuts, tally %d %d", a.m->s.now() / 60, cuts, a.tally[0], a.tally[1]);
+    b.step(200);
+    b.shot("watch_4_result");
+    b.press("Again", 1920 * .5f + 550 - 186, 1080 * .5f - 400 + 750);
+    b.ready();
+    b.step(20);
+    b.K.down['W'] = true;
+    b.step(3);
+    b.K.down['W'] = false;
+    LOG("again: page %d, tally kept %d %d, flying by hand turns following off: %d", a.page, a.tally[0], a.tally[1], !a.follow);
+    b.key('F');
+    LOG("F: following %d", a.follow);
+    LOG("watch: validation errors %d", g_validationErrors);
+    a.end();
+}
 static void runLands() { // does every land let everybody through
     static World w;
     for (int t = 0; t < NTHEME; t++) {
@@ -1032,6 +1169,9 @@ static int runTests(const char* cmd) {
     if (has(cmd, "apm")) runApm(cmd);
     if (has(cmd, "hands")) handsTest();
     if (has(cmd, "feel")) feelTest();
+    if (has(cmd, "lab ")) runLab(cmd);
+    if (has(cmd, "party")) shotsParty<Robot>(cmd);
+    if (has(cmd, "watch")) shotsWatch<Robot>();
     if (has(cmd, "lands")) runLands();
     if (has(cmd, "models")) shotsModels(cmd);
     if (has(cmd, "world")) shotsWorld(cmd);

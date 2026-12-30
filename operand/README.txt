@@ -14,8 +14,27 @@ WAYS TO PLAY
   Alone against 1 to 3 bots, 1 v 1, 2 v 2, any teams, free for all.
   Two people on one PC: split screen, the second one with a gamepad.
   Online or on a local network, up to 4 people, bots in the empty places.
-  Bots against bots, with you looking on (- and + change the speed).
+  Bots against bots, with you looking on (see BOT V BOT).
   Bots: Easy, Normal, Hard, Brutal, Unfair (Brutal that digs more per load).
+
+BOT V BOT
+  "Bot v bot" on the title: 1 v 1, 2 v 2, three or four teams, and three sliders
+  for every team.
+    APM         10 to 300. The most orders a minute its hands can give. In quiet
+                moments nobody needs them all. What is left over in a fight goes
+                into shooting at one enemy at a time.
+    Intellect   0 to 100. When to expand and attack, how many haulers, what to
+                train against what it has seen, which orders to drop when the
+                hands are too slow, where a plan fits.
+    Creativity  0 to 100. How often it leaves the book: early rush, big economy,
+                air force, siege, hit and run, human wave, giants, a Barracks on
+                the enemy's doorstep, raids, attacks from two sides. New ideas
+                are not always good ones.
+  The buttons below set up a few contests at once.
+  While you watch: F lets the camera follow the action (flying by hand turns it
+  off), - and + change the speed up to 16 times. The upper right shows the APM of
+  the last 15 seconds, the plan and what each bot is doing; what they decide comes
+  up on the left. "Again" keeps the settings, takes a new land and counts the wins.
 
 ONLINE
   One person picks "Host for others". On the same network the others see the
@@ -94,6 +113,7 @@ BUILD
 SOURCE
   src\rules.h    every number in the game     src\world.h   the lands
   src\sim.h      the match itself             src\bot.h     the bots
+  src\plans.h    what the bots of BOT V BOT can set out to do
   src\net.h      online play (lockstep)       src\app.h     control and camera
   src\hud.h, menu.h, ui.h                     what lies on top
   src\mold.h, models.h, scene.h, render.h     models and drawing
