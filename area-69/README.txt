@@ -125,7 +125,9 @@ BUILDING
 
   Concepts for the dating show screen (pictures only, nothing in the game yet):
     blender -b -P tools/show.py -- [preview] [stage] [console] [machine] [control]     writes obj/show_<name>.png
-  The host, Chip Sterling, is a first sketch in tools/chip.py. Eight ideas for him to pick from, normal and glitching:
+  The host, Chip Sterling, is tools/sterling.py (six moods and four glitches, not in the game yet):
+    blender -b -P tools/sterling.py -- [moods] [sparks cheek reset error] [big] [check]     then tools/sterling_sheet.py writes obj/sterling.png
+  He is a mix of number 1 (tools/chip.py) and number 2 of eight ideas:
     blender -b -P tools/chips.py -- [names] [broken]     then tools/chips_sheet.py writes obj/chips.png and obj/chips_broken.png
 
   tools/guests.py and src/guests.h hold the second batch of six singles. The third batch of thirty is sculpted in
