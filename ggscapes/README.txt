@@ -3,8 +3,8 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          105 worlds made of nodes, six caves, five seas, six in outer space, 52 wonders of nature
-                                and great works, four for skiing, sculptures and graffiti and one beyond nature (see below)
+  Lands     start here          106 worlds made of nodes, six caves, five seas, six in outer space, 52 wonders of nature
+                                and great works, four for skiing, sculptures and graffiti, one beyond nature and one to walk in (see below)
                                 among them, from a blank sheet to a village,
                                 a refinery, a valley full of power stations, a factory floor, a suburb,
                                 a garden of geometry,
@@ -21,8 +21,8 @@ WHAT IS IN IT
                                 "Bryce, its first world" in a Game ground node: east and south go
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
-            and moons, twelve with weather, four for caves and water, seven of outer space, one beyond every evening, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   982 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+            and moons, twelve with weather, four for caves and water, seven of outer space, one beyond every evening, one late in the day, thirteen worked out by UniverseBox, and any .hdr of yours
+  Objects   991 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
@@ -70,6 +70,8 @@ LOOKING AROUND
   right drag + WASD  look and fly (Q/E down and up, Shift faster)
   middle drag        pan
   wheel              closer / further
+  G                  on foot: eyes 1.65 m over the ground, W A S D walks, Shift runs, any drag looks around. Bridges
+                     carry you, in deep water you swim. G again, Q, E or the wheel and you fly
   F  frame it    R  new seed    H  hide the panels    N  nodes    V  voxels
   F12  picture into exports\
   sliders            double click to type a number, right click for the default
@@ -231,7 +233,7 @@ WONDERS OF NATURE AND GREAT WORKS (Lands, under "start here", at the end)
              for a railway), and no posts, lamps or trees grow in it. Put portals and tunnels at the same height. Under 0.5,
              "rough" makes them concrete; a width under 0.9 makes them for a railway.
 
-BEYOND NATURE (Lands, under "start here", the last one: "the last flower"; Objects under "beyond nature")
+BEYOND NATURE (Lands, under "start here", the last but one: "the last flower"; Objects under "beyond nature")
   Mountains that open like a flower in three rings, up to 170 m high, with water running down every petal; in the middle a
   lake and a tree of light, 150 m high; two rivers that run up round it through the air; gardens that float and lose their
   water; lotuses as large as houses; meadows in bands of color. Its sky is "beyond every evening".
@@ -240,7 +242,16 @@ BEYOND NATURE (Lands, under "start here", the last one: "the last flower"; Objec
   Any sky can make bright things glow now: "bright things glow", among the sky's sliders for outer space.
   Best seen from above the outer petals, from the lake, and from between two rings of petals.
 
-SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the last but one to four; Objects under the same names)
+THE WAY HOME (Lands, under "start here", the very last one)
+  A valley to walk in, not to look at from above: it opens at the height of your eyes, on foot, under an oak beside a bench.
+  A footpath goes down through the meadow, over a brook, past a cottage with its lights on, round the lake and over a second
+  bridge to a tree nearly 200 m high. That tree is the only thing in it that could not be. Its sky is "late in the day".
+  New among the objects under "beyond nature": the oldest tree, spreading oak, young oak, old cherry in bloom, meadow grass,
+  grass at the wayside, waterfall, footpath, rowing boat.
+  A meadow needs patches about as wide as they stand apart: Scatter thins itself out over 24000 places, so closer than 3.3 m
+  gives less grass, not more.
+
+SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the four before the last two; Objects under the same names)
   Skiing     "ski slopes" and "the ski jump". Chairlifts and gondola lifts are laid like power lines, with the Road tool or an
              Exact road node, and climb any slope. "lift station" fits the chairlift, "gondola station" the gondola lift: put the
              first pole 8.5 m (gondolas 10.6 m) in front of its middle. Also a lodge, snow cannons, slalom gates, skiers, a
