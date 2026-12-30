@@ -28,6 +28,8 @@ layout(buffer_reference, scalar) readonly buffer FrameB {
     vec4 disc;          // toward the sun itself, and how much of a moon
     vec4 gate;          // the elevator that is open: where its bank begins, in voxels, and which one * 8 + how far
     vec4 room0, room1;  // what one is inside of, from corner to corner, counted from the camera. room0.w: whether
+    vec4 grid;          // blocks from west to east and north to south, the middle of the interstate
+    vec4 hall;          // from where to where the interstate runs below the big one
 };
 layout(push_constant, scalar) uniform PC { FrameB f; BoxB boxes; LookB looks; BldB blds; IdxB idx; InstB inst; CellB cells; vec4 m; } pc;
 
@@ -47,9 +49,11 @@ layout(set = 0, binding = 11) uniform sampler2D tBloom[6];
 #define FR pc.f
 #define NIGHT FR.sun.w
 const float VX = 0.25;
-const ivec2 GRID = ivec2(53, 68); // as in city.h: blocks, meters, the middle of the interstate, the hall below the big one
-const vec2 CITY = vec2(GRID) * 96.0;
-const float HWY = 2544.0, HALL0 = 2974.0, HALL1 = 3458.0;
+#define GRID ivec2(FR.grid.xy) // as in recipe.h: blocks, meters, the middle of the interstate, the hall below the big one
+#define CITY (FR.grid.xy * 96.0)
+#define HWY FR.grid.z
+#define HALL0 FR.hall.x
+#define HALL1 FR.hall.y
 
 vec3 indoors(vec3 n) { return vec3(1, .88, .70) * mix(.95, .40, NIGHT) * (n.y > 0 ? mix(.72, 1.0, n.y) : mix(.72, .5, -n.y)); } // for models. Buildings know better: box.glsl
 uint hs(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }

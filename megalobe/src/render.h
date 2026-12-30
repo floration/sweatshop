@@ -23,7 +23,7 @@ struct Inst { float p[4], r[4], t[4]; };
 struct Draw { int mesh; Inst i; };
 struct BldU { float a[4], b[4]; };
 struct FrameU {
-    float vp[16], pvp[16], cam[4], dcam[4], R[4], U[4], F[4], sun[4], sunC[4], zen[4], hor[4], amb[4], bounce[4], glow[4], res[4], sm[4][16], smr[4], headP[2][4], headD[2][4], cloud[4], windv[4], disc[4], gate[4], room0[4], room1[4];
+    float vp[16], pvp[16], cam[4], dcam[4], R[4], U[4], F[4], sun[4], sunC[4], zen[4], hor[4], amb[4], bounce[4], glow[4], res[4], sm[4][16], smr[4], headP[2][4], headD[2][4], cloud[4], windv[4], disc[4], gate[4], room0[4], room1[4], grid[4], hall[4];
 };
 struct FrameDesc {
     vec3 cam, r, u, f;
@@ -220,6 +220,7 @@ struct Renderer {
     void setCity(const City& c) {
         VKC(vkDeviceWaitIdle(dev)); city = &c; freeBuf(boxes); freeBuf(looks); freeBuf(cells); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         boxes = makeBuf(c.box.size() * sizeof(Box), SB); memcpy(boxes.p, c.box.data(), c.box.size() * sizeof(Box)); looks = makeBuf(c.looks.size() * sizeof(Look), SB); memcpy(looks.p, c.looks.data(), c.looks.size() * sizeof(Look)); cells = makeBuf(sizeof c.cells, SB); memcpy(cells.p, c.cells, sizeof c.cells);
+        if (sky.w != City::SX || sky.d != City::SZ) { const VkImageUsageFlags TD_ = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT; freeImg(sky); freeImg(top); sky = makeImg(VK_FORMAT_R8_UNORM, City::SX, City::SY, TD_, City::SZ); top = makeImg(VK_FORMAT_R16_SFLOAT, City::HX, City::HZ, TD_); } // a city of another size
         fill(sky, c.sky.data(), c.sky.size()); std::vector<u16> t(c.top.size()); for (size_t i = 0; i < t.size(); i++) t[i] = half(c.top[i]); fill(top, t.data(), t.size() * 2);
         ball.resize(c.box.size()); for (size_t i = 0; i < ball.size(); i++) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; }
         fresh = true; writeSet();

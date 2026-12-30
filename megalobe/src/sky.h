@@ -33,8 +33,8 @@ struct Sky {
         if (d.kind == R_TAXI) { const Line& l = taxis[d.i]; const int n = lane(l); if (n < 1) return false; const float q = (float)fmod(T * l.v + 260. * d.k + 90 * hf(d.k, d.i, 3), n * 260.); o.p = mix(l.a, l.b, q / len(l.b - l.a)); o.yaw = yawOf(l.b - l.a); o.pitch = -.06f; return true; }
         if (d.kind == R_PLANE || d.kind == R_OWN) { const std::vector<Pose>& f = d.kind == R_OWN ? (d.i ? fly[4] : own) : fly[d.i]; const double a = T - d.start; if (f.size() < 2 || a * 2 >= (double)f.size() - 1) return false; o = at(f, (float)a); return true; }
         if (d.kind == R_LINER) { const std::vector<Pose>& f = fly[2 + d.k]; if (f.size() < 3) return false; o = at(f, (float)fmod(T + (2 + d.k) * 70, f.size() * .5)); return true; }
-        if (d.kind == R_TRAIN) { const float u = (float)fmod(T / 38 + d.k * 2 + d.i * .5, 10.), n = floorf(u), x = 440 - 576 + 576 * (n + smooth(0, .70f, u - n)), s = d.i ? -1.f : 1.f, X = d.i ? 4912 - x : x; o.p = V(X + (d.c - 3.5f) * 17.9f, 62, JX * CELL + s * 2.6f); o.yaw = yawOf(V(s, 0, 0)); o.pitch = 0; return o.p.x > 197 && o.p.x < (GX - 2) * CELL - 5; }
-        if (d.kind == R_BLIMP) { const float a = (float)fmod(T * .012, 2. * PI); o.p = V(HWY_X + cosf(a) * 1010 * blimpR, 980 + 14 * sinf((float)fmod(T * .1, 2. * PI)), J0 * CELL + 1900 + sinf(a) * 1500 * blimpR); o.yaw = yawOf(V(-sinf(a) * 1010, 0, cosf(a) * 1500)); o.pitch = 0; return true; }
+        if (d.kind == R_TRAIN) { const float u = (float)fmod(T / 38 + d.k * 2 + d.i * .5, RAILS + 2.), n = floorf(u), x = 440 - 576 + 576 * (n + smooth(0, .70f, u - n)), s = d.i ? -1.f : 1.f, X = d.i ? 880 + 576 * (RAILS - 1) - x : x; if (!RAILS) return false; o.p = V(X + (d.c - 3.5f) * 17.9f, 62, JX * CELL + s * 2.6f); o.yaw = yawOf(V(s, 0, 0)); o.pitch = 0; return o.p.x > 197 && o.p.x < (GX - 2) * CELL - 5; }
+        if (d.kind == R_BLIMP) { const float a = (float)fmod(T * .012, 2. * PI); o.p = V(HWY_X + cosf(a) * 1010 * blimpR, 980 + 14 * sinf((float)fmod(T * .1, 2. * PI)), JX * CELL - 404 + sinf(a) * 1500 * blimpR); o.yaw = yawOf(V(-sinf(a) * 1010, 0, cosf(a) * 1500)); o.pitch = 0; return true; }
         return false;
     }
     static Look3 look(const RideId& d) {
@@ -51,7 +51,7 @@ struct Sky {
         Pose q; RideId d; for (d.kind = R_TAXI, d.i = 0; d.i < (int)taxis.size(); d.i++) { const int n = lane(taxis[d.i]); for (d.k = 0; d.k < n; d.k++) if (pose(d, T, q)) f(d, q); }
         d = RideId(); d.kind = R_PLANE; for (d.i = 0; d.i < 2; d.i++) { const double lag = d.i ? jetLag : 0, w = floor((T + lag) / 150); for (int n = 0; n < 6; n++) { d.start = (w - n) * 150 - lag; if (pose(d, T, q)) f(d, q); } }
         d = RideId(); d.kind = R_LINER; for (d.k = 0; d.k < 2; d.k++) if (pose(d, T, q)) f(d, q);
-        d = RideId(); d.kind = R_TRAIN; for (d.i = 0; d.i < 2; d.i++) for (d.k = 0; d.k < 5; d.k++) for (d.c = 0; d.c < 8; d.c++) if (pose(d, T, q)) f(d, q);
+        d = RideId(); d.kind = R_TRAIN; for (d.i = 0; d.i < 2; d.i++) for (d.k = 0; d.k < (RAILS + 2) / 2; d.k++) for (d.c = 0; d.c < 8; d.c++) if (pose(d, T, q)) f(d, q);
         d = RideId(); d.kind = R_BLIMP; if (pose(d, T, q)) f(d, q);
     }
     float linerWait(int k, double T, bool& here) const { // seconds until it leaves (here), or until it comes
@@ -62,7 +62,8 @@ struct Sky {
     void plan(u32& r) {
         taxis.clear();
         for (int n = 0; n < 900 && taxis.size() < 18; n++) { const bool az = rnd01(r) < .6f; const float c = (3 + floorf(rnd01(r) * ((az ? GX : GZ) - 6))) * CELL, y = 105 + 620 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, -400) : V(-400, y, c), az ? V(c, y, CITY_Z + 400) : V(CITY_X + 200, y, c), 34 + 12 * rnd01(r) }; bool ok = clear(l.a, l.b, 26, 9); for (const Line& o : taxis) ok &= fabsf(o.a.y - y) > 14; if (ok) { if (rnd01(r) < .5f) std::swap(l.a, l.b); taxis.push_back(l); } }
-        blimpR = 1; for (float k : { 1.f, .9f, 1.1f, .8f, 1.2f, 1.35f }) { bool ok = true; for (int q = 0; q < 180 && ok; q++) ok = !C.solidAt(V(HWY_X + cosf(q * .0349f) * 1010 * k, 980, J0 * CELL + 1900 + sinf(q * .0349f) * 1500 * k)); if (ok) { blimpR = k; break; } }
+        for (int n = 0; n < 400 && taxis.size() < 8; n++) { const bool az = n & 1; const float c = (3 + floorf(rnd01(r) * ((az ? GX : GZ) - 6))) * CELL, y = 700 + 12.f * n; Line l = { az ? V(c, y, -400) : V(-400, y, c), az ? V(c, y, CITY_Z + 400) : V(CITY_X + 200, y, c), 40 }; bool ok = clear(l.a, l.b, 26, 9); for (const Line& o : taxis) ok &= fabsf(o.a.y - y) > 14; if (ok) taxis.push_back(l); } // a city this full of towers: over most of them
+        blimpR = 1; for (float k : { 1.f, .9f, 1.1f, .8f, 1.2f, 1.35f, .7f, 1.5f, 1.7f, 2.f, 2.4f, 2.8f, 3.3f }) { bool ok = true; for (int q = 0; q < 180 && ok; q++) ok = !C.solidAt(V(HWY_X + cosf(q * .0349f) * 1010 * k, 980, JX * CELL - 404 + sinf(q * .0349f) * 1500 * k)); if (ok) { blimpR = k; break; } }
         const float X = AIR_X, r0 = X + 760, r1 = X + 1180, g = .25f, tx = X + 555, h0 = AIR_Z0 + 235, h1 = AIR_Z0 + 535, c1 = AIR_Z0 + 900; // a landing on the far runway, and a start from the near one
         trip(fly[0], { V(r1, 520, AIR_Z1 + 9000), V(r1, g + 12, AIR_Z1 - 50), V(r1, g, AIR_Z1 - 450), V(r1, g, c1 + 300), V(r1, g, c1), V(tx, g, c1), V(tx, g, h1), V(X + 440, g, h1) }, { 110, 78, 70, 16, 10, 11, 9, 5 });
         trip(fly[1], { V(X + 440, g, h0), V(tx, g, h0), V(tx, g, AIR_Z1 - 30), V(r0, g, AIR_Z1 - 30), V(r0, g, AIR_Z1 - 160), V(r0, g, AIR_Z0 + 1500), V(r0, 60, AIR_Z0 + 1050), V(r0, 1500, AIR_Z0 - 8000) }, { 4, 8, 13, 9, 6, 84, 92, 150 });
@@ -82,7 +83,7 @@ struct Sky {
     void tour() {
         mid = V(HWY_X, 0, (C.strad0 + 2.5f) * CELL);
         for (float y : { 1700.f, 2100.f, 2500.f, 1400.f, 3000.f, 3500.f, 4000.f }) for (float R = 420; R < 1500; R += 60) { bool ok = true; for (int k = 0; k < 160 && ok; k++) { const float a = k * PI / 80; for (int e = -1; e <= 1 && ok; e++) ok = !C.solidAt(mid + V(sinf(a) * (R + e * 45), y, cosf(a) * (R + e * 45))) && !C.solidAt(mid + V(sinf(a) * (R + e * 45), y - 60, cosf(a) * (R + e * 45))); } if (ok) { ringR = R; ringY = y; if (lay()) return; } }
-        ringR = 700; ringY = 5700; lay(); // above all of it
+        ringR = 700; ringY = 5700; for (const Bld& b : C.bld) ringY = tmax(ringY, b.H + 460); lay(); // above all of it
     }
     bool lay() {
         const float X = AIR_X, r0 = X + 760, r1 = X + 1180, g = .25f, Z = JX * CELL; std::vector<vec3> k; k.push_back(V(r0, 60, AIR_Z0 + 60)); k.push_back(V(r0, 420, AIR_Z0 - 1500)); k.push_back(V(r0 - 700, ringY * .45f, AIR_Z0 - 3000)); k.push_back(V(r0 - 2200, ringY * .75f, AIR_Z0 - 3500)); // out over the country, up, and in from the north
@@ -101,11 +102,11 @@ struct Sky {
     }
 
     // ---- air taxis for hire: a dozen stops, and a way through the towers from any to any other
-    static const int U = 48, NX = (GX * CELL + 1560) / 48 + 1, NZ = GZ * CELL / 48 + 1;
+    static const int U = 48; int NX = 0, NZ = 0;
     std::vector<float> high; // how high things are near every 48 m
     static std::string upper(std::string s) { for (char& c : s) if (c >= 'a' && c <= 'z') c -= 32; return s; }
     void halts() {
-        high.assign((size_t)NX * NZ, 0); for (int z = 0; z < NZ; z++) for (int x = 0; x < NX; x++) { float m = 0; for (int b = tmax(0, z * 6 - 5); b < tmin((int)City::HZ, z * 6 + 6); b++) for (int a = tmax(0, x * 6 - 5); a < tmin((int)City::HX, x * 6 + 6); a++) m = tmax(m, C.top[b * City::HX + a]); high[z * NX + x] = m; } // a point of this grid is at x * 48
+        NX = (GX * CELL + 1560) / 48 + 1; NZ = GZ * CELL / 48 + 1; high.assign((size_t)NX * NZ, 0); for (int z = 0; z < NZ; z++) for (int x = 0; x < NX; x++) { float m = 0; for (int b = tmax(0, z * 6 - 5); b < tmin((int)City::HZ, z * 6 + 6); b++) for (int a = tmax(0, x * 6 - 5); a < tmin((int)City::HX, x * 6 + 6); a++) m = tmax(m, C.top[b * City::HX + a]); high[z * NX + x] = m; } // a point of this grid is at x * 48
         stops.clear(); auto add = [&](vec3 p, float yaw, const std::string& n) { Stop s = { p, yaw, n }; stops.push_back(s); };
         for (int gz = 0; gz < 4; gz++) for (int gx = 0; gx < 3; gx++) { // near the middles of twelve fields, wherever there is an open lot, park or square under a free sky
             const vec3 m = V((gx + .5f) * CITY_X / 3, 0, (gz + .5f) * CITY_Z / 4); float bd = 1e9f; vec3 best = V(0, 0, 0);
@@ -122,7 +123,7 @@ struct Sky {
     bool wall(int x, int z, float y, vec3 a, vec3 b) const { if (x < 0 || z < 0 || x >= NX || z >= NZ) return true; const float X = (float)x * U, Z = (float)z * U; if ((fabsf(X - a.x) < 40 && fabsf(Z - a.z) < 40) || (fabsf(X - b.x) < 40 && fabsf(Z - b.z) < 40)) return false; return high[z * NX + x] > y - 28; }
     bool line(vec3 a, vec3 b, float y, vec3 A, vec3 B) const { const float L = len(b - a); for (float s = 0; s <= L; s += 16) { const vec3 p = mix(a, b, L > 0 ? s / L : 0); if (wall(ifloor(p.x / U + .5f), ifloor(p.z / U + .5f), y, A, B)) return false; } return true; }
     bool route(vec3 a, vec3 b) { // fills own. Straight up, between the towers, straight down
-        const float low = tmax(a.y, b.y) > 1000 ? 1290.f : 330.f;
+        const float low = !C.sky2.empty() && tmax(a.y, b.y) > C.skyY - 202 ? C.skyY + 88 : 330.f;
         for (float y = low; y < low + 1300; y += 160) {
             const int ax = ifloor(a.x / U + .5f), az = ifloor(a.z / U + .5f), bx = ifloor(b.x / U + .5f), bz = ifloor(b.z / U + .5f), N = NX * NZ; std::vector<float> g(N, 1e9f); std::vector<int> from(N, -1); std::vector<std::pair<float, int>> q; const int s = az * NX + ax, e = bz * NX + bx; if (s == e) return false; g[s] = 0; q.push_back({ 0, s });
             while (!q.empty()) { std::pop_heap(q.begin(), q.end()); const std::pair<float, int> c = q.back(); q.pop_back(); const int i = c.second, x = i % NX, z = i / NX; if (i == e) break; for (int k = 0; k < 9; k++) { const int X = x + k % 3 - 1, Z = z + k / 3 - 1; if (k == 4 || wall(X, Z, y, a, b)) continue; if (wall(X, z, y, a, b) || wall(x, Z, y, a, b)) continue; const int o = Z * NX + X; const float d = g[i] + (X != x && Z != z ? 1.414f : 1.f); if (d >= g[o] - 1e-4f) continue; g[o] = d; from[o] = i; q.push_back({ -d - sqrtf((float)((X - bx) * (X - bx) + (Z - bz) * (Z - bz))), o }); std::push_heap(q.begin(), q.end()); } }

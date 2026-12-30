@@ -40,7 +40,7 @@ struct Traffic {
     const City* C = 0;
     std::vector<RoadCar> car;
     std::vector<Stream> flow;
-    std::vector<Parked> parked[GZ][GX];
+    std::vector<Parked> parked[GZM][GXM];
     std::vector<int> head, next;
     double t = 0;
     u32 r = 77;
@@ -75,6 +75,7 @@ struct Traffic {
     u32 lamp(int i, int j, int d) const { float p = (float)fmod(t + (i * 7 + j * 5) % 36, 36); if (d & 1) p = fmodf(p + 18, 36); return p < 14 ? 0x20ff60 : p < 17 ? 0xffb020 : 0xff2818; }
     void start(const City& c, int n) {
         C = &c; r = 77 + c.seed * 31; car.clear(); flow.clear(); t = 0; changes = 0;
+        const float busy = c.rc.cars / 100.f, longer = CITY_Z / 6528; n = (int)(n * (GX * GZ / 3604.f) * busy); CROWD = 34 * tmax(100, c.rc.people) / 100; for (auto& a : parked) for (auto& b : a) b.clear();
         head.assign((GX + 1) * (GZ + 1) * 4, -1);
         while ((int)car.size() < n) {
             RoadCar k; k.i = (int)(rnd01(r) * (GX + .999f)); k.j = (int)(rnd01(r) * (GZ + .999f)); k.d = (int)(rnd01(r) * 3.999f);
@@ -84,12 +85,12 @@ struct Traffic {
         }
         for (size_t i = 0; i < c.route.size(); i++) for (int k = 0; k < c.route[i].lanes * 2; k++) {
             const City::Route& w = c.route[i]; Stream f; f.route = (int)i; f.lane = k / 2; f.off = w.first + 3.5f * f.lane; f.top = w.v * (1.1f - .09f * f.lane); f.path.set(w.p, k & 1);
-            const int m = tmax(1, w.cars / (2 * w.lanes)); const float gap = f.path.L / m;
+            const int m = tmax(1, (int)(w.cars * busy * longer) / (2 * w.lanes)); const float gap = f.path.L / m;
             for (int q = 0; q < m; q++) { const u32 h = hs3((u32)i * 64 + k, q, c.seed + 4); RouteCar o; o.mesh = (h >> 4) % 100 < (f.lane > 1 ? 24u : w.lanes > 2 ? 2u : 7u) ? M_TRUCK : carKind(h); if (o.mesh == M_POLICE && h % 7) o.mesh = M_SEDAN; o.tint = carTint(o.mesh, h >> 8); o.s = gap * (q + .55f * rnd01(r)); o.v = f.top * .8f; o.off = 0; o.pref = .88f + .26f * hf(h, 1, 2); o.brake = false; f.path.place(o.s, f.off, o.pos, o.yaw, o.pitch); f.q.push_back(o); }
             flow.push_back(f);
         }
         for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) {
-            auto& p = parked[j][i]; p.clear(); const int home = City::quarterOf(i, j); const u32 full = home >= 0 ? (home < 3 ? 48 : 30) : c.zoneOf(i, j) == 0 ? 42 : c.zoneOf(i, j) == 1 ? 30 : 36;
+            auto& p = parked[j][i]; p.clear(); const int home = City::quarterOf(i, j); const u32 full = (home >= 0 ? (home < 3 ? 48 : 30) : c.zoneOf(i, j) == 0 ? 42 : c.zoneOf(i, j) == 1 ? 30 : 36) * (u32)c.rc.cars / 100;
             for (int k = 0; k < 2; k++) { // along the west and the north side of the block
                 if (!c.open(k == 0, i, j)) continue;
                 for (int s = 0; s < 2; s++) for (int q = 0; q < 10; q++) {
@@ -100,7 +101,7 @@ struct Traffic {
                     p.push_back(o);
                 }
             }
-            if (c.layer[j][i] == G_LOT && c.own[j][i] != -2) for (int row = 0; row < 8; row++) for (int q = 0; q < 24; q++) { u32 h = hs3(i * 91 + j * 7919, 500 + row * 30 + q, c.seed); if (h % 100 > 55) continue; Parked o = { h % 5 ? M_SEDAN : M_PICKUP, carColor(h >> 15), V(i * CELL + 14.4f + 2.75f * q, .25f, j * CELL + 10 + 19.0f * (row / 2) + (row & 1 ? 16.2f : 2.9f)), row & 1 ? 0 : PI }; if (!c.solidAt(o.pos + V(0, 1, 0)) && !c.solidAt(o.pos + V(0, 1, 2)) && !c.solidAt(o.pos + V(0, 1, -2))) p.push_back(o); }
+            if (c.layer[j][i] == G_LOT && c.own[j][i] != -2) for (int row = 0; row < 8; row++) for (int q = 0; q < 24; q++) { u32 h = hs3(i * 91 + j * 7919, 500 + row * 30 + q, c.seed); if (h % 100 > 55 * (u32)c.rc.cars / 100) continue; Parked o = { h % 5 ? M_SEDAN : M_PICKUP, carColor(h >> 15), V(i * CELL + 14.4f + 2.75f * q, .25f, j * CELL + 10 + 19.0f * (row / 2) + (row & 1 ? 16.2f : 2.9f)), row & 1 ? 0 : PI }; if (!c.solidAt(o.pos + V(0, 1, 0)) && !c.solidAt(o.pos + V(0, 1, 2)) && !c.solidAt(o.pos + V(0, 1, -2))) p.push_back(o); }
         }
         for (const City::Drive& d : c.drive) { const int i = ifloor(d.p.x / CELL), j = ifloor(d.p.z / CELL); if (i < 0 || j < 0 || i >= GX || j >= GZ) continue; const u32 h = hs3((u32)(d.p.x * 4), (u32)(d.p.z * 4), c.seed); Parked o; o.pos = d.p; o.yaw = d.yaw; o.mesh = d.kind == 1 ? M_LIMO : d.kind == 2 ? M_BEATER : h % 9 == 0 ? M_SUPER : M_SPORT; o.tint = d.kind == 1 ? (h & 1 ? 0x15171b : 0xe8e6e0) : d.kind == 2 ? faded(h) : carTint(M_SUPER, h >> 8); parked[j][i].push_back(o); }
     }
@@ -154,9 +155,9 @@ struct Traffic {
         }
     }
     // person k of a block, right now. Nothing is remembered: they go up and down their side for ever
-    static const int CROWD = 34;
+    int CROWD = 34; // the most there can be on one block
     bool walker(int i, int j, int k, Walker& w) const {
-        static const int MANY[5] = { 34, 9, 6, 26, 20 }, MORE[6] = { 16, 14, 22, 5, 24, 11 }; const int home = City::quarterOf(i, j); if (k >= (home >= 0 ? MORE[home] : MANY[C->zoneOf(i, j)])) return false;
+        static const int MANY[5] = { 34, 9, 6, 26, 20 }, MORE[6] = { 16, 14, 22, 5, 24, 11 }; const int home = City::quarterOf(i, j); if (k >= (home >= 0 ? MORE[home] : MANY[C->zoneOf(i, j)]) * C->rc.people / 100) return false;
         const u32 h = hs3(i + j * 64, k, 21); int s = h & 3;
         for (int q = 0; q < 4; q++, s = (s + 1) & 3) if (s == 0 ? C->open(true, i, j) : s == 1 ? C->open(false, i, j) : s == 2 ? C->open(true, i + 1, j) : C->open(false, i, j + 1)) break; else if (q == 3) return false;
         const float v = 1.05f + .6f * hf(h, 1, 1), L = 72, ph = (float)fmod(t * v + hf(h, 2, 2) * 2 * L, 2 * L), a = 12 + (ph < L ? ph : 2 * L - ph), in = 8.0f + 1.6f * hf(h, 3, 3); const bool back = ph >= L;

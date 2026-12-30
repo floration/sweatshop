@@ -50,6 +50,18 @@ points at the lift or door you need next, and the map shows where the glass lift
 
 The game counts the tower roofs you got to without flying there. Helicopters wait on some of them, on the skyport and at the airport.
 
+CITY CREATOR
+  On the title page. Everything the standard city is made from can be set there: how many blocks downtown has (9 x 12 to 41 x 64); for each
+  side of it whether there is a zone, how deep it is and what it is made of (homes, works, shops, offices); how many ultrascrapers,
+  megascrapers, huge and large towers, terafabs and super wide buildings each part gets; how many floors the tallest of each kind have (up to
+  2000); how tall everything else grows; poor and rich quarters, parks, traffic, people, the skyport. Left and right change a number and
+  go faster when held, the mouse drags the sliders, the wheel works too. The plan on the right is a sketch of how full it gets and
+  how tall that is next to the tallest building of today. Surprise me rolls a city. The same numbers and the same city number
+  (type one) always build the same city. What finds no room is left out, and the title page says so. A skyport needs three ultrascrapers
+  and a downtown of 21 x 34 or more.
+  Your city is kept in the save file, and Build another city makes a new one from the same numbers. Jobs that need something your city
+  does not have are skipped.
+
 PLAY
   Run megalobe_prebuilt.exe. Windows, and a graphics card with Vulkan 1.3.
 
@@ -90,10 +102,15 @@ BUILD
   "inside" is a shorter run: swinging, climbing, doors, elevators and floors of one city.
   "wings" tries everything that flies, drives fast or takes passengers, in three cities.
   "tale" plays the whole story in four cities, and drives and flies the harder jobs for real.
+  "same" prints a fingerprint of the standard cities 1 to 3 (they must not change by accident: f05e10b1, e711255b, ce4b2a6c).
+  "custom 0 10" builds cities 0 to 10 of a list of odd ones (smallest, largest, tallest..., random from 11 on) and tries them out.
+  "rules city2 as 4" is the long test on odd city 4, "odd 1 shots" takes pictures of odd city 1.
   "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 
 HOW IT WORKS
   src\city.h     the city. It grew out of the city generator in ..\ggscapes (src\gen_fortworth.h)
+  src\recipe.h   the numbers a city is made from, and the measures that follow from them
+  src\creator.inl    the pages of the city creator
   src\districts.inl  the districts, the raised roads, the airport and the skyport
   src\quarters.inl   the poor and the rich neighborhoods
   src\art.h      graffiti: every piece, tag and mural is painted when the game starts

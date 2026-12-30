@@ -40,17 +40,20 @@ struct Game {
     std::vector<u8> seen; std::vector<int> had; std::vector<float> crown; bool flew = false; int zone = -1; float zoneT = 0; // had: from the save file
     int roofs() const { int n = 0; for (float y : crown) n += y > 0; return n; }
     int found() const { int n = 0; for (u8 s : seen) n += s; return n; }
-    static int zoneAt(const City& C, vec3 p) { if (p.x > AIR_X - 40 && p.x < AIR_X + AIR_W && p.z > AIR_Z0 && p.z < AIR_Z1) return 5; if (p.y > 1190) for (const City::Strip& s : C.sky2) if (fabsf(p.x - s.x) < 42 && p.z > s.z0 && p.z < s.z1 && p.y < 1260) return 6; if (p.x < 0 || p.z < 0 || p.x > CITY_X || p.z > CITY_Z) return 7; if (p.y < 200) { const int q = City::quarterOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); if (q >= 0) return 8 + q; } return C.zoneOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); }
-    static const char* zoneName(int z) { static const char* const N[] = { "DOWNTOWN", "WESTSIDE HOMES", "THE WORKS", "NORTH MARKET", "SOUTH OFFICES", "AIRPORT", "SKYPORT", "OUT OF TOWN" }; return z >= 8 ? City::quarterAt(z - 8).name : N[z]; }
+    static int zoneAt(const City& C, vec3 p) { if (p.x > AIR_X - 40 && p.x < AIR_X + AIR_W && p.z > AIR_Z0 && p.z < AIR_Z1) return 5; if (p.y > C.skyY - 12) for (const City::Strip& s : C.sky2) if (fabsf(p.x - s.x) < 42 && p.z > s.z0 && p.z < s.z1 && p.y < C.skyY + 58) return 6; if (p.x < 0 || p.z < 0 || p.x > CITY_X || p.z > CITY_Z) return 7; if (p.y < 200) { const int q = City::quarterOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); if (q >= 0) return 8 + q; } return City::sideOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); }
+    static const char* zoneName(const Recipe& r, int z) { // z: 0 downtown, 1 to 4 the zones west, east, north, south
+        static const char* const N[] = { "DOWNTOWN", "", "", "", "", "AIRPORT", "SKYPORT", "OUT OF TOWN" }, * const S[4][4] = { { "WESTSIDE HOMES", "WESTSIDE WORKS", "WEST MARKET", "WEST OFFICES" }, { "EASTSIDE HOMES", "THE WORKS", "EAST MARKET", "EAST OFFICES" }, { "NORTHSIDE HOMES", "NORTHSIDE WORKS", "NORTH MARKET", "NORTH OFFICES" }, { "SOUTHSIDE HOMES", "SOUTHSIDE WORKS", "SOUTH MARKET", "SOUTH OFFICES" } };
+        return z >= 8 ? City::quarterAt(z - 8).name : z > 0 && z < 5 ? S[z - 1][r.kind[z - 1] - 1] : N[z];
+    }
 
     static const char* upName(int i) { static const char* const N[] = { "RUNNING SHOES", "ENGINES ON WHEELS", "ENGINES IN THE AIR", "EXPRESS LIFT PASS" }; return N[i]; }
     // ---- where things are, in words
     static std::string nth(int n) { const char* e = n % 100 / 10 == 1 ? "TH" : n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH"; return std::to_string(n) + e; }
     static std::string street(vec3 p) {
-        static const char* const AV[DGX + 1] = { "WEST EDGE", "ALDER", "BIRCH", "CEDAR", "DOGWOOD", "ELM", "FIR", "GUM", "HICKORY", "IRONWOOD", "JUNIPER", "KAPOK", "LAUREL", "MAPLE", "NUTMEG", "OAK", "PECAN", "QUINCE", "REDBUD", "SPRUCE", "TUPELO", "UMBRA", "VINE", "WALNUT", "YEW", "EAST EDGE" };
+        static const char* const AV[41] = { "WEST EDGE", "ALDER", "BIRCH", "CEDAR", "DOGWOOD", "ELM", "FIR", "GUM", "HICKORY", "IRONWOOD", "JUNIPER", "KAPOK", "LAUREL", "MAPLE", "NUTMEG", "OAK", "PECAN", "QUINCE", "REDBUD", "SPRUCE", "TUPELO", "UMBRA", "VINE", "WALNUT", "YEW", "ASPEN", "BEECH", "CYPRESS", "DAHLIA", "EBONY", "FERN", "GINKGO", "HAZEL", "IVY", "JASMINE", "KOWHAI", "LINDEN", "MYRTLE", "NETTLE", "OLEANDER", "POPLAR" };
         const int i = tmax(0, tmin(GX, ifloor(p.x / CELL + .5f))), j = tmax(0, tmin(GZ, ifloor(p.z / CELL + .5f)));
         if (p.x > AIR_X - 40 && p.z > AIR_Z0 && p.z < AIR_Z1) return "AIRPORT TERMINAL";
-        const int d = i - I0; return (d < 0 ? "WEST " + nth(-d) : d > DGX ? "EAST " + nth(d - DGX) : std::string(AV[d])) + " & " + nth(j + 1);
+        const int d = i - I0; return (d < 0 ? "WEST " + nth(-d) : d > DGX ? "EAST " + nth(d - DGX) : std::string(d == DGX ? "EAST EDGE" : AV[d])) + " & " + nth(j + 1);
     }
     std::string spotName(const Spot& s) const {
         if (!s.bld) return street(s.p) + (s.kind == 3 ? ", FLOOR " + std::to_string(s.floor) : "");
@@ -62,9 +65,10 @@ struct Game {
     // ---- lifts: where the cabin is, and its walls
     vec3 cab(int i) const { const Lift& l = C.lift[i]; return V(l.x, l.y, l.z) + C.off(l.bld, l.y); }
     int atStop(const Lift& l) const { for (size_t k = 0; k < l.stop.size(); k++) if (fabsf(l.y - l.stop[k]) < .02f) return (int)k; return -1; }
+    bool nearLift(const Lift& l, vec3 p) const { const float R = 5 + C.bld[l.bld].amp * 2 * C.wind; return fabsf(p.x - l.x) < R && fabsf(p.z - l.z) < R; } // however far its tower leans
     bool cabSolid(vec3 p) const {
         for (size_t i = 0; i < C.lift.size(); i++) {
-            const Lift& l = C.lift[i]; if (fabsf(p.x - l.x) > 24 || fabsf(p.z - l.z) > 24 || p.y < l.y - 1 || p.y > l.y + 6) continue;
+            const Lift& l = C.lift[i]; if (p.y < l.y - 1 || p.y > l.y + 6 || !nearLift(l, p)) continue;
             const vec3 d = p - cab((int)i); if (fabsf(d.x) > 2.25f || fabsf(d.z) > 2 || d.y < -.25f || d.y > 4.25f) continue;
             if (d.y < 0 || d.y > 3.75f) return true;
             const int st = atStop(l); const float z = d.z * l.dir; // +2 is the outside
@@ -268,7 +272,7 @@ struct Game {
     void begin() {
         rid = snag = RideId(); hail = -1; room = 0; cabK = -1; gateT = 0; trip = Trip(); C.gate = City::Gate(); web = zip = cling = webbed = false; webT = 1;
         hoists.assign(C.bld.size(), Hoist()); glass.assign(C.bld.size(), 0); for (const Lift& l : C.lift) glass[l.bld] = 1;
-        quitJob(); again = won = -1; storm = 0; if (planOf != C.seed) plan.clear();
+        quitJob(); again = won = -1; storm = 0; if (planOf != C.made) plan.clear();
         C.tick(t, 1); T.start(C, 5200); sweep(); veh.clear(); cur = -1; mode = FOOT; chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, blow());
         const float z = (C.strad0 + 7) * CELL; pos = V((HC + 1) * CELL + 8.5f, .25f, z + 40); // a few blocks south of the one that stands over the road
         yaw = -.35f; pitch = .32f; who = 0; lean = V(0, 0, 0); flew = false; zone = -1;
@@ -342,7 +346,7 @@ struct Game {
         if (blocked(pos)) { stuck += dt; if (stuck > .25f) { pos.y += .25f; stuck = 0; } } else stuck = 0;
     }
     float stuck = 0; int liftWas = -1, aboard = -1; vec3 liftLean = { 0, 0, 0 }; float cabFloor = 0;
-    bool cabUnder(vec3 p) { for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (fabsf(p.x - l.x) > 24 || fabsf(p.z - l.z) > 24) continue; const vec3 c = cab((int)i); if (fabsf(p.x - c.x) < 2.5f && fabsf(p.z - c.z) < 2.25f && fabsf(p.y - l.y) < .5f) { cabFloor = l.y; return true; } } return false; }
+    bool cabUnder(vec3 p) { for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (!nearLift(l, p)) continue; const vec3 c = cab((int)i); if (fabsf(p.x - c.x) < 2.5f && fabsf(p.z - c.z) < 2.25f && fabsf(p.y - l.y) < .5f) { cabFloor = l.y; return true; } } return false; }
     void hurt(const char* why) { // wake up on the nearest sidewalk
         ev.push_back(E_CRASH); say(why, 6); lose(why); mode = FOOT; cur = -1; chute = web = zip = cling = webbed = false; room = 0; hail = -1; rid = snag = RideId(); trip = Trip(); vel = V(0, 0, 0); hp = 1;
         const Spot* b = 0; for (const Spot& s : C.spot) if (!s.kind && (!b || len(flat(s.p - pos)) < len(flat(b->p - pos)))) b = &s;
@@ -517,7 +521,7 @@ struct Game {
     void weather(float dt) { tod += dt * 24 / dayLen; if (tod >= 24) tod -= 24; const float a = (float)t; wind = clampf(.75f + .40f * sinf(a * .013f + 1) + .30f * sinf(a * .031f) + .22f * sinf(a * .0071f + 2), .25f, 1.6f); wind = lerpf(wind, 1.5f, storm); }
 
     void places(float dt, vec3 p) { // which part of town this is, and whether anyone has been up here before
-        const int z = zoneAt(C, p); if (z == zone) zoneT = 0; else if ((zoneT += dt) > 1.2f) { if (zone >= 0 && msgT <= 0) say(zoneName(z), 3); zone = z; zoneT = 0; }
+        const int z = zoneAt(C, p); if (z == zone) zoneT = 0; else if ((zoneT += dt) > 1.2f) { if (zone >= 0 && msgT <= 0) say(zoneName(C.rc, z), 3); zone = z; zoneT = 0; }
         if (mode != FOOT || !ground) return; if (p.y < 4) flew = false; if (flew) return;
         int b = who; if (!b && z == 6) for (size_t i = 1; i < C.bld.size() && !b; i++) if (C.bld[i].size == 7 && C.bld[i].floors == 300) b = (int)i;
         if (!b || b >= (int)crown.size() || seen[b] || crown[b] <= 0 || p.y < crown[b] - 2) return;

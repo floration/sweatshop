@@ -1,5 +1,5 @@
 // city.h - the city: 53 x 68 blocks with an interstate down the middle. The 25 x 40 in the center are downtown, around it lie homes
-// (west), works (east), shops (north) and offices (south): those, the roads up in the air, the skyport and the airport are in
+// (west), works (east), shops (north) and offices (south), unless the recipe (recipe.h) says otherwise: those, the roads up in the air, the skyport and the airport are in
 // districts.inl. It all started as the Fort Worth generator in ..\ggscapes
 // (src\gen_fortworth.h: a net of streets, a kind for every block, blocks cut into one, two or four lots, setbacks, clutter on the
 // roofs) and grew from there: many more building styles, and towers that were never in it.
@@ -11,12 +11,8 @@
 #pragma once
 #include "tiles.h"
 #include "font.h"
+#include "recipe.h" // how large all of it is
 
-// also in common.glsl: GRID, CITY, HWY and the hall below the big one
-static const int GX = 53, GZ = 68, CELL = 96, I0 = 14, J0 = 14, DGX = 25, DGZ = 40; // all of it; where downtown begins; how large it is
-static const int HC = I0 + 12, IW = I0 + 8, IE = I0 + 16, JX = J0 + 24, JN = J0 - 7, JS = J0 + 47, RT = J0 + 19; // the column of the interstate, and the streets with roads above them
-static const float CITY_X = GX * CELL, CITY_Z = GZ * CELL, HWY_X = (HC + .5f) * CELL, HWY_W = 27, DECK = 8, DECK2 = 17, HALL_Z0 = J0 * CELL + 1630, HALL_Z1 = J0 * CELL + 2114;
-static const float AIR_X = CITY_X + 300, AIR_W = 1260, AIR_Z0 = JX * CELL - 1750, AIR_Z1 = JX * CELL + 1750;
 enum Kind { K_WALLS, K_SOLID, K_DECK, K_SLAB, K_GLOW, K_EARTH, K_PAVE }; // K_PAVE: roads, runways and aprons. What is painted on them is in the first numbers of their look
 enum { LK_G0, LK_GN, LK_GROW, LK_GUP, LK_MID, LK_PW, LK_PH, LK_ALT, LK_ALTP, LK_BAND, LK_BANDN, LK_TOP, LK_PIER, LK_PIERN, LK_MEGA, LK_MEGAP, LK_CORNER, LK_CORNERD, LK_PARAPET, LK_ROOF, LK_ROOFN, LK_UNDER, LK_TAG, LK_WORN };
 
@@ -45,19 +41,20 @@ struct City {
     std::vector<Mass> mass;
     std::vector<Box> box;
     std::vector<Bld> bld;
-    std::vector<Prop> prop[GZ][GX];
+    std::vector<Prop> prop[GZM][GXM];
     std::vector<Prop> high; // props that stand on buildings
     std::vector<Spot> spot;
     std::vector<Lift> lift;
     std::vector<Pad> pad;
-    int own[GZ][GX];  // which big building a block belongs to, -1: none, -2: the interstate
-    int layer[GZ][GX];
-    u32 cells[(GZ + 2) * (GX + 2)];
+    int own[GZM][GXM];  // which big building a block belongs to, -1: none, -2: the interstate
+    int layer[GZM][GXM];
+    u32 cells[(GZM + 2) * (GXM + 2)];
+    Recipe rc; // what it was made from
     u32 seed = 1;
     float wind = 1;
     double t = 0;
     int count[8] = {};
-    std::vector<Act> act[GZ][GX];
+    std::vector<Act> act[GZM][GXM];
     struct Drive { vec3 p; float yaw; int kind; }; std::vector<Drive> drive; // cars in front of a house. kind: 0 loud, 1 long, 2 rusty
     std::vector<Prop> smoke, crane;                       // chimneys (yaw: how large), and masts (yaw: which way the arm looks at first)
     struct Gondola { int bld; float x, z, y0, y1; int face; }; // window cleaners. face: 0 west, 1 east, 2 north, 3 south
@@ -68,6 +65,13 @@ struct City {
     float rn() { return hf(seed, ++salt, 77); }
     int ri(int n) { return tmin(n - 1, (int)(rn() * n)); }
     bool hit(float p) { return rn() < p; }
+
+    // ---- how tall, by the recipe. With the standard one these give back what they get
+    int FU(int f) const { return f * rc.fUltra / 1310; }
+    int FM(int f) const { return tmax(1, f * rc.fMega / 500); }
+    int FH(int f) const { return f * rc.fHuge / 190; }
+    int FL(int f) const { return f * rc.fLarge / 74; }
+    float green() const { return rc.parks / 100.f; }
 
     // ---- looks
     static vec3 lin(float r, float g, float b) { return V(powf(r, 2.2f), powf(g, 2.2f), powf(b, 2.2f)); }
@@ -215,6 +219,7 @@ struct City {
     static Look noStreet(Look l) { l.k[LK_G0] = l.k[LK_MID]; l.k[LK_GN] = 1; l.k[LK_GROW] = 1; return l; }
     void helipad(Look& l) { l.k[LK_ROOF] = -1; }
 
+    std::string numbered(const std::string& n) const { int k = 1; for (const Bld& b : bld) k += b.name.compare(0, n.size(), n) == 0; return k > 1 ? n + " " + std::to_string(k) : n; } // the second of a name says so
     std::string towerName() {
         static const char* const A[] = { "Meridian", "Halcyon", "Atlas", "Corvane", "Ostrander", "Lodestar", "Kessler", "Vantage", "Bellwether", "Marrow", "Quillon", "Sable", "Tallgrass", "Umber", "Wexford", "Northgate", "Pallas", "Juniper", "Ironwood", "Calloway", "Denholm", "Everest", "Fathom", "Gantry" };
         static const char* const B[] = { "Tower", "Spire", "Center", "Heights", "Exchange", "House", "Plaza", "Arcology", "Terrace", "Works" };
@@ -230,7 +235,8 @@ struct City {
         if (f > 14 && hit(.4f)) { float h = 8 + rn() * 20, cx = floorf(x + w / 2), cz = floorf(z + d / 2); solid(b, cx - .5f, y, cz - .5f, cx + .5f, y + h, cz + .5f, look); solid(b, cx - .25f, y + h, cz - .25f, cx + .25f, y + h * 1.6f, cz + .25f, look); }
     }
     void ordinary(float x, float z, float w, float d, int floors, bool shops, int want = -1) {
-        int s;
+        int s; const int ci = ifloor(x / CELL), cj = ifloor(z / CELL), pct = rc.tall[sideOf(ci, cj)]; if (pct != 100) floors = tmax(1, (floors * pct + 50) / 100);
+        if (skyY < 1100 && beneath(ci, cj, 1, 1)) floors = tmin(floors, tmax(1, (int)(skyY / 4) - 30));
         if (floors <= 2) s = hit(.6f) ? S_STRIP : hit(.6f) ? S_BRICK : S_ARCH;
         else if (floors <= 7) { static const int P[] = { S_WALKUP, S_WALKUP, S_BRICK, S_BRICK, S_BALCONY, S_OFFICE, S_GARDEN, S_RIBBON, S_DECO, S_LOFT, S_ARCH, S_BAY, S_SHUT, S_SLAT }; s = P[ri(14)]; }
         else if (floors <= 22) { static const int P[] = { S_BRICK, S_DECO, S_DECO, S_RIBBON, S_BALCONY, S_BALCONY, S_BRUT, S_OFFICE, S_CAPSULE, S_HEX, S_GARDEN, S_FIN, S_LOFT, S_ARCH, S_SCALLOP, S_GREENW, S_LED, S_SLAT, S_PANEL }; s = P[ri(19)]; }
@@ -287,10 +293,11 @@ struct City {
         const float X = i * CELL + 10.0f, Z = j * CELL + 10.0f;
         float near_ = 1e9f; // how far to something that is really tall
         for (const Bld& b : bld) if (b.size == 3 || b.size == 2) near_ = tmin(near_, sqrtf((b.cx - X) * (b.cx - X) + (b.cz - Z) * (b.cz - Z)) * (b.size == 3 ? .7f : 1));
+        if (near_ > 1e8f) near_ = hypotf(HWY_X - X, JX * CELL - Z); // no towers: it is densest in the middle
         const float dense = clampf(1.15f - near_ / 1100, .12f, 1) * (.55f + .75f * hf((i - I0) / 3, (j - J0) / 3, seed + 9)), h = rn();
         layer[j][i] = G_PLAZA;
         if (rn() < .018f) { site(X, Z); return; }
-        if (h < .045f) { // a park
+        if (h < .045f * green()) { // a park
             layer[j][i] = G_PARK;
             for (int k = 0; k < 26; k++) { float x = X + 3 + 70 * rn(), z = Z + 3 + 70 * rn(); if (fabsf(x - X - 38) < 4 || fabsf(z - Z - 38) < 4) continue; place(P_TREE + ri(3), x, .25f, z, rn() * 6, 0xffffff - ri(40) * 0x010101); }
             for (int k = 0; k < 8; k++) place(P_BENCH, X + 14 + 16 * (k % 4), .25f, Z + (k < 4 ? 33 : 43), k < 4 ? PI : 0);
@@ -342,7 +349,7 @@ struct City {
     }
     void ultraStraddle(int i, int j) { // stands on two legs over the interstate
         Area r = claim(i, j, 5, 5, 1);
-        const int F = 1310;
+        const int F = rc.fUltra;
         int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 3, "Straddle Center");
         vec3 stone = lin(.80f, .74f, .64f), bronze = lin(.55f, .38f, .20f);
         Look l = mk(stone, lin(.88f, .84f, .76f), bronze, lin(.30f, .34f, .36f), .5f, .6f, T_DECO);
@@ -359,7 +366,7 @@ struct City {
         for (float x : { x0, hl, x1 }) { const float W = x == hl ? 56.0f : w; walls(b, x, z0, W, 168, 18, 25, T); walls(b, x, z0 + 192, W, d - 192, 18, 25, T); walls(b, x, z0, W, d, 25, 60, S); } // and a second road goes through it 80 m up, from side to side
         for (int k = 0; k < 4; k++) { float o = 2.0f * (k + 1); solid(b, hl, 48 - 10 + 2.5f * k, z0 - 2, hl + o * o * .5f, 48 - 7.5f + 2.5f * k, z0 + d + 2, T); solid(b, hr - o * o * .5f, 48 - 10 + 2.5f * k, z0 - 2, hr, 48 - 7.5f + 2.5f * k, z0 + d + 2, T); }
         const float cx = HWY_X, cz = r.cz();
-        struct { float w, d; int f; } S_[] = { { 400, 400, 300 }, { 328, 328, 560 }, { 256, 264, 830 }, { 192, 200, 1070 }, { 128, 128, 1240 }, { 80, 80, F } };
+        struct { float w, d; int f; } S_[] = { { 400, 400, FU(300) }, { 328, 328, FU(560) }, { 256, 264, FU(830) }, { 192, 200, FU(1070) }, { 128, 128, FU(1240) }, { 80, 80, F } };
         int f0 = 60;
         addLift(b, x0 + 40, z0 + d, 1, .25f, { 60 }, T);
         for (int k = 0; k < 6; k++) {
@@ -380,11 +387,13 @@ struct City {
         letters(b, "MEGALOBE", HWY_X - 63, 60 * 4 + 12, z0 + 2, 2, true, 1, glow(1, .72f, .35f), true);
     }
     u32 glow(float r, float g, float bl) { vec3 c = V(r, g, bl); return add(mk(c, c, c, c, 0, 0, T_PLAIN)); }
-    void ultraBundle(int i, int j) { // nine tubes that give up one after the other
-        Area r = claim(i, j, 4, 4, 2);
-        static const int F[9] = { 620, 1104, 480, 860, 1212, 990, 540, 1104, 700 };
-        int b = newBld(r.x0, r.z0, r.x1, r.z1, 1212, 3, "Ninefold");
-        vec3 steel = lin(.17f, .17f, .18f);
+    void ultraBundle(int i, int j, int n = 0, const char* name = "Ninefold") { // nine tubes that give up one after the other. n: which copy of it. Every one is a little lower, of another color and turned round
+        Area r = claim(i, j, 4, 4, n ? (int)++ids : 2);
+        int F[9] = { 620, 1104, 480, 860, 1212, 990, 540, 1104, 700 }; if (n & 1) std::swap(F[0], F[8]), std::swap(F[3], F[5]); for (int& f : F) f = FU(f * (100 - 6 * n) / 100);
+        const int f = F[4], fN = F[1], fW = F[6], fE = F[2];
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, f, 3, name);
+        static const float K[5][3] = { { .17f, .17f, .18f }, { .42f, .26f, .18f }, { .20f, .32f, .34f }, { .66f, .63f, .56f }, { .30f, .22f, .30f } }; const float* c = K[n % 5];
+        vec3 steel = lin(c[0], c[1], c[2]);
         Look l = mk(steel, lin(.13f, .13f, .14f), lin(.8f, .42f, .12f), lin(.24f, .20f, .15f), .55f, .8f, T_FIN);
         l.k[LK_ALT] = T_FIN; l.k[LK_MEGA] = 1; l.k[LK_MEGAP] = 480; l.k[LK_BAND] = T_LOUVER; l.k[LK_BANDN] = 40; l.k[LK_CORNER] = 6; l.k[LK_CORNERD] = 0; l.k[LK_GROW] = 4; l.k[LK_TOP] = T_CROWN;
         Look p = l; helipad(p);
@@ -396,19 +405,19 @@ struct City {
             if (k == 4) continue;
             roofSpot(b, X + 60, Z + 60, F[k], 2);
         }
-        const int f = 1212;
         for (int s = 0; s < 2; s++) spire(b, x + 180 + (s ? 34 : -34), z + 180, 14, f * 4, 300, L);
         walls(b, x + 156, z + 156, 48, 48, f, f + 14, L);
-        addLift(b, x + 180, z + 360, 1, .25f, { 1104 }, L);
-        addLift(b, x + 60, z + 360, 1, .25f, { 540 }, L);
-        addLift(b, x + 300, z, -1, .25f, { 480 }, L);
-        roofSpot(b, x + 180, z + 346, 1104, 1); roofSpot(b, x + 60, z + 346, 540, 1); roofSpot(b, x + 300, z + 14, 480, 1);
+        addLift(b, x + 180, z + 360, 1, .25f, { fN }, L);
+        addLift(b, x + 60, z + 360, 1, .25f, { fW }, L);
+        addLift(b, x + 300, z, -1, .25f, { fE }, L);
+        roofSpot(b, x + 180, z + 346, fN, 1); roofSpot(b, x + 60, z + 346, fW, 1); roofSpot(b, x + 300, z + 14, fE, 1);
     }
-    void ultraShelf(int i, int j) { // four towers with a park every hundred floors, and the wind goes through in between
-        Area r = claim(i, j, 3, 4, 3);
-        const int F = 1060;
-        int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 3, "The Shelves");
-        Look l = mk(lin(.86f, .85f, .82f), lin(.78f, .78f, .76f), lin(.30f, .52f, .48f), lin(.34f, .46f, .48f), .5f, .6f, T_BALC_B);
+    void ultraShelf(int i, int j, int n = 0, const char* name = "The Shelves") { // four towers with a park every hundred floors, and the wind goes through in between
+        Area r = claim(i, j, 3, 4, n ? (int)++ids : 3);
+        const int k_ = 100 - 6 * n, F = FU(1060 * k_ / 100), low = FU(30);
+        int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 3, name);
+        static const float K[4][3] = { { .86f, .85f, .82f }, { .78f, .60f, .46f }, { .52f, .58f, .62f }, { .74f, .72f, .52f } }; const float* c = K[n % 4];
+        Look l = mk(lin(c[0], c[1], c[2]), lin(.78f, .78f, .76f), lin(.30f, .52f, .48f), lin(.34f, .46f, .48f), .5f, .6f, T_BALC_B);
         l.k[LK_ALT] = T_GARDEN_B; l.k[LK_ALTP] = 60; l.k[LK_PIER] = T_PIER; l.k[LK_PIERN] = 5; l.k[LK_BAND] = T_SKYL_B; l.k[LK_BANDN] = 25; l.k[LK_CORNER] = 8; l.k[LK_CORNERD] = 0; l.k[LK_GROW] = 4; l.k[LK_ROOF] = R_GREEN; l.k[LK_ROOFN] = 3; l.k[LK_MEGA] = 3; l.k[LK_MEGAP] = 320;
         Look s = noStreet(l); s.k[LK_MID] = T_GARDEN; s.k[LK_ALT] = T_SKYL; s.k[LK_UNDER] = 1; s.k[LK_MEGA] = 0; s.k[LK_ROOFN] = 4; s.k[LK_PIERN] = 7;
         Look core = noStreet(l); core.k[LK_MID] = core.k[LK_ALT] = T_TRUSS; core.k[LK_PIER] = T_PIERL; core.k[LK_MEGA] = 0;
@@ -418,12 +427,13 @@ struct City {
         (void)L;
         for (int q = 0; q < 4; q++) {
             const float X = r.x0 + (q & 1 ? W - t : 0), Z = r.z0 + (q & 2 ? D - t : 0);
-            walls(b, X, Z, t, t, 0, F - 30 * q, P);
-            roofSpot(b, X + t / 2, Z + t / 2, F - 30 * q, 2);
+            walls(b, X, Z, t, t, 0, F - low * q, P);
+            roofSpot(b, X + t / 2, Z + t / 2, F - low * q, 2);
         }
-        centered(b, r.cx(), r.cz(), 48, 48, 0, F - 120, C_);
+        centered(b, r.cx(), r.cz(), 48, 48, 0, F - 4 * low, C_);
         std::vector<int> st;
-        for (int f = 100; f <= 900; f += 100) {
+        for (int e = 1; e < 10; e++) {
+            const int f = FU(100 * e * k_ / 100);
             walls(b, r.x0 + 4, r.z0 + 4, W - 8, D - 8, f - 8, f, S);
             st.push_back(f);
             terrace(b, r.x0 + 90, r.z0 + 14, r.x1 - 90, r.z0 + 100, f, 18);
@@ -437,18 +447,18 @@ struct City {
         const float cx = r.cx(), cz = r.cz(), W = r.w(), D = r.d();
         std::string name = towerName();
         if (kind == 0) { // turns on its way up
-            const int F = 440;
+            const int F = FM(440), n = FM(10);
             int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
             Look l = style(S_FIN, false); l.k[LK_GROW] = 4; l.k[LK_CORNER] = 4; l.k[LK_CORNERD] = 0; l.k[LK_ROOF] = R_GREEN;
             Look t = noStreet(l); t.k[LK_UNDER] = 1;
             Look q = t; helipad(q);
             u32 L = add(l), T = add(t), P = add(q);
             const float s = floorf((tmin(W, D) - 56) / 4) * 4;
-            for (int f = 0, k = 0; f < F; f += 10, k++) { float a = k * .20f, o = f ? 26.0f : 0, z = s - 4 * (k / 6); centered(b, cx + floorf(cosf(a) * o), cz + floorf(sinf(a) * o), z, z, f, tmin(F, f + 10), f + 10 >= F ? P : f ? T : L); }
-            int k = (F - 1) / 10; float a = k * .20f;
+            for (int f = 0, k = 0; f < F; f += n, k++) { float a = k * .20f, o = f ? 26.0f : 0, z = s - 4 * (k / 6); centered(b, cx + floorf(cosf(a) * o), cz + floorf(sinf(a) * o), z, z, f, tmin(F, f + n), f + n >= F ? P : f ? T : L); }
+            int k = (F - 1) / n; float a = k * .20f;
             roofSpot(b, cx + floorf(cosf(a) * 26), cz + floorf(sinf(a) * 26), F, 2);
         } else if (kind == 1) { // a wall with a gate for the wind
-            const int F = 330;
+            const int F = FM(330), f1 = FM(120), f2 = FM(210);
             int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
             Look l = mk(concrete() * 1.2f, lin(.72f, .71f, .68f), accent(), glassy(), .55f, .5f, T_BALC); l.k[LK_ALT] = T_BALC_C; l.k[LK_ALTP] = 120; l.k[LK_PIER] = T_PIER; l.k[LK_PIERN] = 8; l.k[LK_BAND] = T_SKYL; l.k[LK_BANDN] = 22; l.k[LK_CORNER] = 8; l.k[LK_CORNERD] = 0; l.k[LK_GROW] = 3; l.k[LK_ROOF] = R_GREEN;
             Look t = noStreet(l); t.k[LK_UNDER] = 1;
@@ -457,20 +467,20 @@ struct City {
             const bool wide = W >= D;
             const float A = floorf((wide ? W : D) / 4) * 4, B = floorf((wide ? D : W) / 4) * 4 - 40, h = floorf(A * .32f / 4) * 4;
             auto slab = [&](float u, float n, int f0, int f1, u32 lk) { if (wide) walls(b, r.x0 + u, r.z0 + 20, n, B, f0, f1, lk); else walls(b, r.x0 + 20, r.z0 + u, B, n, f0, f1, lk); };
-            slab(0, A, 0, 120, L); slab(0, h, 120, 210, T); slab(A - h, h, 120, 210, T); slab(0, A, 210, F, P);
+            slab(0, A, 0, f1, L); slab(0, h, f1, f2, T); slab(A - h, h, f1, f2, T); slab(0, A, f2, F, P);
             roofSpot(b, cx, cz, F, 2);
-            if (wide) { addLift(b, r.x0 + 30, r.z0 + 20 + B, 1, .25f, { F }, T); roofSpot(b, r.x0 + 30, r.z0 + 8 + B, F, 1); addLift(b, cx, r.z0 + 20 + B, 1, .25f, { 120 }, T); roofSpot(b, cx, r.z0 + 8 + B, 120, 1); }
+            if (wide) { addLift(b, r.x0 + 30, r.z0 + 20 + B, 1, .25f, { F }, T); roofSpot(b, r.x0 + 30, r.z0 + 8 + B, F, 1); addLift(b, cx, r.z0 + 20 + B, 1, .25f, { f1 }, T); roofSpot(b, cx, r.z0 + 8 + B, f1, 1); }
             else { addLift(b, r.x0 + 20 + 40, r.z1, 1, .25f, { F }, T); roofSpot(b, r.x0 + 60, r.z1 - 14, F, 1); }
-            terrace(b, cx - 40, cz - 20, cx + 40, cz + 20, 120, 16);
+            terrace(b, cx - 40, cz - 20, cx + 40, cz + 20, f1, 16);
         } else if (kind == 2) { // a mountain of terraces
-            int b = newBld(r.x0, r.z0, r.x1, r.z1, 280, 2, name);
+            int b = newBld(r.x0, r.z0, r.x1, r.z1, FM(280), 2, name);
             Look l = style(S_GARDEN, false); l.k[LK_GROW] = 3; l.k[LK_CORNER] = 6; l.k[LK_CORNERD] = 0; l.k[LK_ROOFN] = 5;
             Look t = noStreet(l), q = t; helipad(q);
             u32 L = add(l), T = add(t), P = add(q);
             float w_ = floorf(W / 8) * 8, d_ = floorf(D / 8) * 8;
             int f = 0;
             for (int k = 0; w_ >= 40 && d_ >= 40; k++) {
-                int e = f + 8 + k;
+                int e = f + FM(8 + k);
                 const bool end = w_ - 16 < 40 || d_ - 16 < 40;
                 centered(b, cx, cz, w_, d_, f, e, end ? P : f ? T : L);
                 float s = floorf(cz - d_ / 2) + d_;
@@ -481,7 +491,7 @@ struct City {
             bld[b].floors = f; bld[b].H = f * 4.0f;
             roofSpot(b, cx, cz, f, 2);
         } else if (kind == 3) { // a pair that holds hands
-            const int F = 380;
+            const int F = FM(380), low = F - FM(40);
             int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
             Look l = style(S_CURTAIN, false); l.k[LK_MEGA] = 1; l.k[LK_MEGAP] = 320; l.k[LK_GROW] = 4; l.k[LK_CORNER] = 4; l.k[LK_CORNERD] = 0;
             Look q = l; helipad(q);
@@ -489,11 +499,11 @@ struct City {
             u32 P = add(q), B = add(br);
             const bool wide = W >= D;
             const float s = floorf(tmin(tmin(W, D) - 24, tmax(W, D) * .38f) / 4) * 4, o = floorf((tmax(W, D) - s) / 2) - 6;
-            for (int k = -1; k <= 1; k += 2) { float X = cx + (wide ? k * o : 0), Z = cz + (wide ? 0 : k * o); centered(b, X, Z, s, s, 0, k > 0 ? F : F - 40, P); roofSpot(b, X, Z, k > 0 ? F : F - 40, 2); }
-            for (int f = 60; f < F - 60; f += 90) centered(b, cx, cz, wide ? 2 * o : 28.f, wide ? 28.f : 2 * o, f, f + 4, B);
+            for (int k = -1; k <= 1; k += 2) { float X = cx + (wide ? k * o : 0), Z = cz + (wide ? 0 : k * o); centered(b, X, Z, s, s, 0, k > 0 ? F : low, P); roofSpot(b, X, Z, k > 0 ? F : low, 2); }
+            for (int f = FM(60); f < F - FM(60); f += FM(90)) centered(b, cx, cz, wide ? 2 * o : 28.f, wide ? 28.f : 2 * o, f, f + 4, B);
             addLift(b, floorf(cx + (wide ? o : 0)), floorf(cz + (wide ? 0 : o) - s / 2) + s, 1, .25f, { F }, P);
         } else { // round, as far as blocks go
-            const int F = 500;
+            const int F = FM(500);
             int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 2, name);
             Look l = style(S_HEX, false); l.k[LK_MEGA] = 2; l.k[LK_MEGAP] = 256; l.k[LK_GROW] = 4; l.k[LK_CORNER] = 3; l.k[LK_CORNERD] = 0; l.k[LK_BAND] = T_BANDL; l.k[LK_BANDN] = 25;
             Look t = noStreet(l), q = t; helipad(q);
@@ -503,7 +513,7 @@ struct City {
             int f0 = 0;
             for (int s = 0; s < 4; s++) {
                 const float q_ = R * (1 - .17f * s);
-                const int f1 = s == 3 ? F : 150 + 120 * s;
+                const int f1 = s == 3 ? F : FM(150 + 120 * s);
                 for (int k = 0; k < 4; k++) { float a = floorf(q_ * C[k] / 4) * 8, c = floorf(q_ * sqrtf(1 - C[k] * C[k] * .98f) / 4) * 8; centered(b, cx, cz, tmax(a, 16.f), tmax(c, 16.f), f0, f1, s == 3 ? P : s ? T : L); }
                 f0 = f1;
             }
@@ -513,7 +523,7 @@ struct City {
     void huge(int kind, int i, int j, int w, int d) {
         Area r = claim(i, j, w, d, (int)++ids);
         const float W = floorf(r.w() / 4) * 4, D = floorf(r.d() / 4) * 4, cx = r.cx(), cz = r.cz();
-        const int F = 95 + ri(95);
+        const int F = FH(95 + ri(95));
         int b = newBld(r.x0, r.z0, r.x1, r.z1, F, 1, towerName());
         if (kind % 4 == 0) {
             Look l = style(S_DECO, true); l.k[LK_BAND] = T_BANDL; l.k[LK_BANDN] = 30;
@@ -549,7 +559,7 @@ struct City {
             u32 L = add(l), T = add(t), P = add(q);
             walls(b, r.x0, r.z0, W, D, 0, 6, L);
             centered(b, cx, cz, tmin(W, 48.f) - 16, tmin(D, 48.f) - 16, 6, F, P);
-            for (int k = 0; k < 4; k++) centered(b, cx + (k & 1 ? 18 : -18), cz + (k & 2 ? 18 : -18), 20, 20, 6, F - 10 - ri(50), T);
+            for (int k = 0; k < 4; k++) centered(b, cx + (k & 1 ? 18 : -18), cz + (k & 2 ? 18 : -18), 20, 20, 6, tmax(F / 3, F - 10 - ri(50)), T);
             roofSpot(b, cx, cz, F, 2);
         }
     }
@@ -593,37 +603,53 @@ struct City {
         int a = own[j - 1][i], b = own[j][i];
         return !((a > 0 && a == b) || (a == -2 && b == -2 && own1(j) && own1(j - 1)));
     }
-    int strad0 = J0 + 17;
-    bool own1(int j) const { return j >= strad0 && j < strad0 + 5; } // rows the straddling tower stands in
+    int strad0 = 31;
+    bool own1(int j) const { return rc.ultra && j >= strad0 && j < strad0 + 5; } // rows the straddling tower stands in
+    bool beneath(int i, int j, int w, int d) const { for (const Strip& q : sky2) if (i * CELL < q.x + 60 && (i + w) * CELL > q.x - 60 && j * CELL < q.z1 + 60 && (j + d) * CELL > q.z0 - 60) return true; return false; } // the skyport
+    u32 made = 0; // how many cities there have been so far
+    int asked[8] = {}; // how many of each size there should be. count: how many there was room for
 
-    void build(u32 s) {
-        seed = s; salt = 0;
+    void build(u32 s) { const Recipe r = rc; build(s, r); }
+    void build(u32 s, const Recipe& r) {
+        made++; rc = r; tidy(rc); layout(rc); SX = GX * 4; SZ = GZ * 4; HX = GX * 12; HZ = GZ * 12; quarters();
+        memset(asked, 0, sizeof asked); asked[3] = rc.ultra; for (int z = 0; z < 5; z++) if (!z || rc.deep[z - 1]) { asked[2] += rc.mega[z]; asked[1] += rc.huge[z]; asked[!z || rc.kind[z - 1] == 2 ? 4 : 6] += rc.wide[z]; asked[5] += rc.large[z]; }
+        seed = s; salt = 0; sky2.clear(); skyS = FU(300); skyY = skyS * 4 + 2.f; rampUp.clear();
         looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear(); smoke.clear(); crane.clear(); gondola.clear(); route.clear(); foot.clear(); drive.clear(); for (auto& r : act) for (auto& a : r) a.clear();
         memset(count, 0, sizeof count); memset(paved, 0, sizeof paved); ids = 100;
         for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) prop[j][i].clear(), own[j][i] = i == HC ? -2 : -1, layer[j][i] = i == HC ? G_UNDER : G_PLAZA;
         Bld none = {}; none.period = 1; bld.push_back(none); // 0: what does not move
         looks.push_back(mk(concrete(), concrete(), accent(), glassy(), 0, 0, T_PLAIN)); // 0: the ground
-        solid(0, -14000, -8, -14000, 19100, 0, 20600, 0, K_EARTH);
+        solid(0, -14000, -8, -14000, tmax(19100.f, CITY_X + 14012), 0, tmax(20600.f, CITY_Z + 14072), 0, K_EARTH);
         { Look c = mk(lin(.66f, .64f, .60f), lin(.6f, .6f, .58f), accent(), glassy(), 0, 0, T_PLAIN); c.k[LK_TAG] = 100; c.k[LK_WORN] = 1; conc = add(c); }
         // downtown: the three, then five, then eight
-        strad0 = J0 + 17;
-        ultraStraddle(I0 + 10, strad0);
-        ninI = I0 + 2 + ri(3); ninJ = J0 + 4 + ri(4); shI = I0 + 17 + ri(4); shJ = J0 + 30 + ri(4);
-        ultraBundle(ninI, ninJ);
-        ultraShelf(shI, shJ);
-        auto ground = [&](int i, int j, int w, int d) { Area r = { i * CELL + 10.0f, j * CELL + 10.0f, (i + w) * CELL - 10.0f, (j + d) * CELL - 10.0f }; return r; };
-        skyport(ground(ninI, ninJ, 4, 4), ground(I0 + 10, strad0, 5, 5), ground(shI, shJ, 3, 4));
+        const int I1 = I0 + DGX, J1 = J0 + DGZ; auto within = [&](int i, int j, int w, int d) { return i >= I0 && j >= J0 && i + w <= I1 && j + d <= J1 && fits(i, j, w, d); };
+        strad0 = JX - 7;
+        if (rc.ultra) ultraStraddle(HC - 2, strad0);
+        ninI = IW - 6 + ri(3); ninJ = JX - 20 + ri(4); shI = IE + 1 + ri(4); shJ = JX + 6 + ri(4);
+        if (TRIO) {
+            ultraBundle(ninI, ninJ);
+            ultraShelf(shI, shJ);
+            auto ground = [&](int i, int j, int w, int d) { Area r = { i * CELL + 10.0f, j * CELL + 10.0f, (i + w) * CELL - 10.0f, (j + d) * CELL - 10.0f }; return r; };
+            if (rc.skyport) skyport(ground(ninI, ninJ, 4, 4), ground(HC - 2, strad0, 5, 5), ground(shI, shJ, 3, 4));
+        }
         reserve();
-        fab(I0 + 18, J0 + 9 + ri(2), 6, 10, "TERAFAB");
-        fab(I0 + 1, J0 + 30 + ri(3), 7, 5, "GIGAWELD");
-        auto under = [&](int i, int j, int w, int d) { for (const Strip& q : sky2) if (i * CELL < q.x + 60 && (i + w) * CELL > q.x - 60 && j * CELL < q.z1 + 60 && (j + d) * CELL > q.z0 - 60) return true; return false; }; // nothing may grow into the skyport
+        auto clears = [&](int floors, int i, int j, int w, int d) { return floors * 4 + 90 < skyY || !beneath(i, j, w, d); }; // nothing may grow into the skyport
+        for (int k = TRIO ? 3 : 1; k < rc.ultra; k++) { // more of the tallest, wherever there is room
+            static const char* const N[9] = { "", "Ninefold", "The Shelves", "Highwater", "Hanging Gardens", "Long Tall", "Seven Orchards", "Cloudbreak", "The Ladders" }; const int copy = TRIO || k > 2 ? (k - 1) / 2 : 0, w = k & 1 ? 4 : 3; int i, j; bool ok = false;
+            for (int n = 0; n < 9000 && !ok; n++) { i = I0 + ri(DGX); j = J0 + ri(DGZ); ok = within(i, j, w, 4) && !beneath(i, j, w, 4); } if (!ok) continue; if (k & 1) ultraBundle(i, j, copy, N[k]); else ultraShelf(i, j, copy, N[k]);
+        }
+        for (int k = 0; k < rc.wide[0]; k++) { // the first two have their place
+            static const char* const N[6] = { "TERAFAB", "GIGAWELD", "EXAPRESS", "PETACAST", "MEGALOOM", "OMNIMILL" }; static const int WS[6][2] = { { 6, 10 }, { 7, 5 }, { 5, 6 }, { 4, 6 }, { 6, 4 }, { 4, 4 } }; const int w = WS[k % 6][0], d = WS[k % 6][1];
+            int i = k ? I0 + 1 : IE + 2, j = k > 1 ? 0 : k ? JX + 6 + ri(3) : JX - 15 + ri(2); bool ok = k < 2 && within(i, j, w, d); for (int n = 0; n < 9000 && !ok; n++) i = I0 + ri(DGX), j = J0 + ri(DGZ), ok = within(i, j, w, d); if (ok) fab(i, j, w, d, numbered(N[k % 6]).c_str());
+        }
         static const int MS[5][2] = { { 3, 3 }, { 4, 2 }, { 4, 4 }, { 2, 3 }, { 3, 3 } };
-        for (int k = 0; k < 5; k++) for (int n = 0; n < 9000; n++) { int i = I0 + ri(DGX), j = J0 + 1 + ri(DGZ - 2), w = MS[k][0], d = MS[k][1]; if (i + w <= I0 + DGX && j + d <= J0 + DGZ && fits(i, j, w, d) && !under(i, j, w, d)) { mega(k, i, j, w, d); break; } }
+        for (int k = 0; k < rc.mega[0]; k++) for (int n = 0; n < 9000; n++) { int i = I0 + ri(DGX), j = J0 + 1 + ri(DGZ - 2), w = MS[k % 5][0], d = MS[k % 5][1]; if (within(i, j, w, d) && !beneath(i, j, w, d)) { mega(k % 5, i, j, w, d); break; } }
         static const int HS[8][2] = { { 2, 2 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 2 }, { 1, 1 }, { 1, 2 }, { 1, 1 } };
-        for (int k = 0; k < 8; k++) for (int n = 0; n < 9000; n++) { int i = I0 + ri(DGX), j = J0 + ri(DGZ), w = HS[k][0], d = HS[k][1]; if (i + w <= I0 + DGX && j + d <= J0 + DGZ && fits(i, j, w, d)) { huge(k, i, j, w, d); break; } }
+        for (int k = 0; k < rc.huge[0]; k++) for (int n = 0; n < 9000; n++) { int i = I0 + ri(DGX), j = J0 + ri(DGZ), w = HS[k % 8][0], d = HS[k % 8][1]; if (within(i, j, w, d) && clears(rc.fHuge, i, j, w, d)) { huge(k, i, j, w, d); break; } }
+        for (int k = 0; k < rc.large[0]; k++) for (int n = 0; n < 9000; n++) { const int w = k % 5 == 4 ? 2 : 1, i = I0 + ri(DGX), j = J0 + ri(DGZ); if (within(i, j, w, 1) && clears(rc.fLarge, i, j, w, 1)) { large(4, k, i, j, w, 1); break; } }
         for (int j = J0; j < J0 + DGZ; j++) for (int i = I0; i < I0 + DGX; i++) if (own[j][i] == -1) block(i, j);
         // and what grew around it
-        for (int z = 1; z < 5; z++) district(z);
+        for (int z = 1; z < 5; z++) if (rc.deep[z - 1]) district(z);
         for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (own[j][i] == -1 && quarterOf(i, j) >= 0) quarter(i, j, quarterOf(i, j)); else if (own[j][i] == -1) switch (zoneOf(i, j)) { case 1: homes(i, j); break; case 2: works(i, j); break; case 3: shops(i, j); break; case 4: offices(i, j); break; }
         interstate();
         skyways();
@@ -810,13 +836,13 @@ struct City {
     }
 
     // ---- finding things
-    static const int BIN = 32, BM = 768, BX = (GX * CELL + BM + 2432) / BIN, BZ = (GZ * CELL + 2 * BM) / BIN; // from -BM on, to beyond the airport
+    static const int BIN = 32, BM = 768, BX = (GXM * CELL + BM + 2432) / BIN, BZ = (GZM * CELL + 2 * BM) / BIN; // from -BM on, to beyond the airport
     std::vector<int> bin[BZ][BX];
     std::vector<int> far_; // reach beyond
     std::vector<u8> sky;   // how open it is: SX x SY x SZ
-    static const int SX = GX * 4, SZ = GZ * 4, SY = 48; // every 24 m
+    static const int SY = 48; static inline int SX = 212, SZ = 272; // every 24 m
     std::vector<float> top; // of the city, every 8 m
-    static const int HX = GX * 12, HZ = GZ * 12;
+    static inline int HX = 636, HZ = 816;
     static float levelY(int k) { float q = k / (float)(SY - 1); return 5600 * q * q; }
 
     // ---- who gets rooms, where one walks in, and where the elevators go
@@ -886,7 +912,7 @@ struct City {
         if (d.y < 0 && -p.y / d.y < best) { best = tmax(0.f, -p.y / d.y); any = true; if (who) *who = 0; if (side) *side = UP; }
         const vec3 e = p + d * most; const int a0 = tmax(0, ifloor((tmin(p.x, e.x) + BM) / BIN)), a1 = tmin(BX - 1, ifloor((tmax(p.x, e.x) + BM) / BIN)), b0 = tmax(0, ifloor((tmin(p.z, e.z) + BM) / BIN)), b1 = tmin(BZ - 1, ifloor((tmax(p.z, e.z) + BM) / BIN));
         for (int b = b0; b <= b1; b++) for (int a = a0; a <= a1; a++) for (int i : bin[b][a]) {
-            if (mark[i] == marks) continue; mark[i] = marks; const Mass& m = mass[i]; const float lean = m.bld ? bld[m.bld].amp * 5 + .1f : .1f; float t0 = 0, t1 = best;
+            if (mark[i] == marks) continue; mark[i] = marks; const Mass& m = mass[i]; const float lean = m.bld ? bld[m.bld].amp * wind * 1.8f + .1f : .1f; float t0 = 0, t1 = best;
             const float lo[3] = { m.x0 * VX - lean, m.y0 * VX, m.z0 * VX - lean }, hi[3] = { m.x1 * VX + lean, m.y1 * VX, m.z1 * VX + lean };
             for (int k = 0; k < 3; k++) { const float s = (&d.x)[k], o = (&p.x)[k]; if (fabsf(s) < 1e-6f) { if (o < lo[k] || o > hi[k]) t1 = -1; continue; } float u = (lo[k] - o) / s, v = (hi[k] - o) / s; if (u > v) std::swap(u, v); t0 = tmax(t0, u); t1 = tmin(t1, v); }
             int was[3] = { 0, 0, 0 }; bool have = false;
@@ -915,7 +941,7 @@ struct City {
         for (size_t i = 0; i < mass.size(); i++) {
             const Mass& m = mass[i];
             if (m.kind == K_EARTH) { box.push_back({ m.x0, m.y0, m.z0, m.x1 - m.x0, m.y1 - m.y0, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); from.push_back((int)i); continue; }
-            const float lean = m.bld ? 6 + bld[m.bld].amp * 5 : 1.0f; // how far it may stick out of where it stands
+            const float top_ = m.bld ? tmin(1.15f, m.y1 * VX / bld[m.bld].H) : 0, lean = m.bld ? 6 + bld[m.bld].amp * 14 * tmin(1.f, top_ * top_ * (3 - top_) * .5f + .15f) : 1.0f; // how far it may stick out of where it stands, in the worst wind there is (9.6)
             const int a = tmax(0, ifloor((m.x0 * VX - lean + BM) / BIN)), b = tmin(BX - 1, ifloor((m.x1 * VX + lean + BM) / BIN)), c = tmax(0, ifloor((m.z0 * VX - lean + BM) / BIN)), d = tmin(BZ - 1, ifloor((m.z1 * VX + lean + BM) / BIN));
             for (int z = c; z <= d; z++) for (int x = a; x <= b; x++) bin[z][x].push_back((int)i);
             if (m.x0 < -BM * 4 || m.z0 < -BM * 4 || m.x1 > (BX * BIN - BM) * 4 || m.z1 > (BZ * BIN - BM) * 4) far_.push_back((int)i);
@@ -933,7 +959,7 @@ struct City {
         // how much of the sky one sees from everywhere, against blocks of 16 m
         const int nx = GX * 6, nz = GZ * 6, ny = 360;
         std::vector<u8> full((size_t)nx * ny * nz, 0);
-        top.assign(HX * HZ, 0);
+        top.assign((size_t)HX * HZ, 0);
         for (const Mass& m : mass) {
             if (m.kind == K_EARTH || m.kind == K_SLAB) continue;
             const bool hangs = !m.bld && m.y0 > 20 * 4; // roads up in the air are no reason to think everything below them is wall

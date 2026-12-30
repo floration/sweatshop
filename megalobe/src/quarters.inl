@@ -2,10 +2,19 @@
 // they have. Each has its own houses, ground, streets, cars and people, and its name on a gate across the street.
 struct Quarter { const char *a, *b, *name; int i0, j0, i1, j1; bool rich; };
 static const int QUARTERS = 6;
-static const Quarter& quarterAt(int q) {
-    static const Quarter Q[QUARTERS] = { { "THE", "BOTTOMS", "THE BOTTOMS", 3, 41, 13, 53, false }, { "TIN", "ROW", "TIN ROW", 40, 11, 48, 23, false }, { "THE", "UNDERPASS", "THE UNDERPASS", HC - 4, 56, HC + 5, 67, false },
-        { "CREST", "PARK", "CREST PARK", 1, 9, 11, 22, true }, { "GILT", "MILE", "GILT MILE", 31, 1, 39, 13, true }, { "LINDEN", "SQUARE", "LINDEN SQUARE", 5, 25, 14, 36, true } };
-    return Q[q];
+static inline Quarter where[QUARTERS];
+static const Quarter& quarterAt(int q) { return where[q]; }
+static bool there(int q) { return where[q].i1 > where[q].i0; }
+void quarters() { // where they lie, as far as their zone is deep enough for them
+    static const Quarter Q[QUARTERS] = { { "THE", "BOTTOMS", "THE BOTTOMS", 3, 41, 13, 53, false }, { "TIN", "ROW", "TIN ROW", 1, 11, 9, 23, false }, { "THE", "UNDERPASS", "THE UNDERPASS", -4, 2, 5, 13, false }, // in the standard city, from the west edge of their zone and the north edge of all; the underpass from the interstate and downtown
+        { "CREST", "PARK", "CREST PARK", 1, 9, 11, 22, true }, { "GILT", "MILE", "GILT MILE", 17, 1, 25, 13, true }, { "LINDEN", "SQUARE", "LINDEN SQUARE", 5, 25, 14, 36, true } };
+    for (int q = 0; q < QUARTERS; q++) {
+        Quarter& a = where[q] = Q[q]; const int side = q == 1 ? 1 : q == 2 ? 3 : q == 4 ? 2 : 0, deep = rc.deep[side]; const bool on = q < 3 ? q < rc.poor : q - 3 < rc.rich;
+        if (side < 2) { a.i0 = a.i0 * deep / 14 + (side ? I0 + DGX : 0); a.i1 = a.i1 * deep / 14 + (side ? I0 + DGX : 0); a.j0 = a.j0 * GZ / 68; a.j1 = a.j1 * GZ / 68; }
+        else if (side == 2) { a.i0 = I0 + a.i0 * DGX / 25; a.i1 = I0 + a.i1 * DGX / 25; a.j0 = a.j0 * deep / 14; a.j1 = a.j1 * deep / 14; }
+        else { a.i0 += HC; a.i1 += HC; a.j0 = J0 + DGZ + a.j0 * deep / 14; a.j1 = J0 + DGZ + a.j1 * deep / 14; }
+        if (!on || deep < 6 || a.i1 - a.i0 < 3 || a.j1 - a.j0 < 3) a.i0 = a.i1 = a.j0 = a.j1 = 0;
+    }
 }
 static int quarterOf(int i, int j) { // -1: none. The edges are ragged
     for (int q = 0; q < QUARTERS; q++) { const Quarter& a = quarterAt(q); if (i < a.i0 || j < a.j0 || i >= a.i1 || j >= a.j1) continue; const bool rim = i == a.i0 || j == a.j0 || i == a.i1 - 1 || j == a.j1 - 1; return rim && hs3(i, j, 91) % 4 == 0 ? -1 : q; }
