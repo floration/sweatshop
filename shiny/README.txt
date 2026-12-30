@@ -104,7 +104,17 @@ The Mix tab invents a material: how hard it bends light, its fire, whether it sp
   glows under black light, and what is inside. It becomes the last one on the Lab grown shelf.
 Every setting with arrows opens a list of all its options when you click its name. The list stays open so you can try them one
 after another; click elsewhere or press Esc to close it. The bench's design sheet works the same way.
-"In jewelry" sets the stone you are looking at, with its cut, hollow and skin, into a finished piece:
+"In jewelry" sets the stone you are looking at, with its cut, hollow and skin, into a finished piece.
+UNDO: the Undo and Redo buttons at the bottom of the panel, or Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z works too). 200 steps, over
+everything: the piece, the stone, its cut, single parts, what you put on, words you typed, even a surprise.
+The panel has six tabs:
+  Piece         what it is made of and how it is shaped, designs to start from, "In the style of"
+  Fit           sizes: ring size, length, width, thickness, big and small stones
+  Stones        "Big stone" and "Small stones" behind one switch
+  Details       clasp, surface, dangles, coins; for a watch its dial; for headwear "Metalwork" and "Chains"
+  Engrave       "Whole piece" (all round) or "Placed by hand" (where you click)
+  Parts         "Any part": click a part of the piece to change it. Headwear also has "Shapes" for its peaks
+In more detail:
   Piece page    ring, pendant, earrings, bracelet, brooch, headwear, necklace, cuff, chain bracelet, body jewelry, grill or watch.
                 "Designs to start from" steps through finished ideas for each (signets, sigil rings, message bands, men's
                 rings, Cuban links, a diver's watch and so on) that you can change from there. Then the metal, the shape of
@@ -132,7 +142,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                                           tube, captive ball, hook and loop. Hoops can also hang from a wire or a post
                     half hoops            a post with any of its backs, omega backs, clip-ons, screw-ons, magnets
                   brooches    rolling catch, safety pin, open C catch, sliding tube, two pins, magnet
-                  watches     five for metal bracelets and five for straps, on the Watch page
+                  watches     five for metal bracelets and five for straps
                 Rings, cuffs, crowns, grills and piercings need none. Body jewelry: navel, nose, septum, ear cuff, industrial, tunnels, waist chain, anklet
                 Grills sit on a stone cast of both jaws and can be worn on the upper teeth, the lower teeth or both: six,
                 eight or ten caps, open faces, fangs with a wire behind the teeth, or a bridge bar. "Covered in stones"
@@ -150,10 +160,19 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 go all the way round: royal with arches and an orb, fleur-de-lis, castle, pointed, gothic, cathedral, spiked
                 with chains, Persian. Each takes five ways to share out the heights, any number
                 of shapes from 3 up, and sliders for height and wire
-  Engrave page  19 surfaces (brushed, bark, dragon scales, basket weave, molten, moon craters, damascus...), your own message
-                outside or hidden inside, 28 patterns, 27 emblems (one is a sigil drawn from the letters of your message),
-                cut into the metal or left standing, blackened or filled with enamel, gold, stone or glow, seven layouts of
-                inlay, and how deep the texture and the engraving go. It is real depth: it hides and shades itself
+  Engrave page  Whole piece: your own message outside or hidden inside, with sliders for where it sits and how big it is,
+                28 patterns, 27 emblems (one is a sigil drawn from the letters of your message), cut into the metal or left
+                standing, blackened or filled with enamel, gold, stone or glow, seven layouts of inlay, and how deep it all
+                goes. It is real depth: it hides and shades itself. The 19 surfaces (brushed, bark, dragon scales, basket
+                weave, molten, moon craters, damascus...) are on the Details page
+                Placed by hand: pick Words, Emblem or Pattern, then click where it should go. Drag it to move it. Then its
+                size, turn, depth, filling, raised or cut in, and the same on the other side
+  Parts page    works on every piece in all three modes. Click a stone to change its material, cut or size, a bit of metal to
+                make it of something else or thicker, or a motif of the newer Ethnic and Future pieces to swap it for
+                any other, resize, turn or recolor it, take it out, put a stone in the middle or small ones round it.
+                One, or every one like it. "Stone" and "Motif" put new ones wherever you click; they are soldered on
+                with a post, and move by dragging. Right click or Delete takes something off. Up to 16 things can be
+                put on one piece
   Stones page   what the piece carries (your stone, an engraved plate in 11 shapes, a coin, or nothing), claws or bezels, halos, what
                 goes along with it, and for the small stones nine arrangements, ten color patterns out of up to three
                 materials, nine cuts, five ways to set them, how many and how big
@@ -165,7 +184,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                   be the chain        "Coins" in the lists of links, for necklaces, bracelets, anklets and headwear
                   dangle              "What dangles": stones, stones ending in a coin, or only coins
                   hang side by side   on a necklace or waist chain with stones along it, "On the chain" makes them coins
-  Watch page    dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet, its color and its
+  For a watch   under Details: dial, dial color, hands, hour marks, bezel, small dials or date or moon, strap or bracelet, its color and its
                 clasp. The case shape is on the Piece page. It keeps your computer's time
   Details page  for headwear: a row under the shapes (round stones, ovals, lattice, baguettes, curls, pearls), what
                 fills the openings (drops, jewels with a halo, 25 inlays, stones packed edge to edge, flowers), what runs
@@ -174,7 +193,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 or three rows of swags under the band, a fringe, long strands at the temples, or over the head to a jewel
                 on top (on a headband, to one on the forehead). 19 kinds of links, how long and how heavy they are, and
                 what hangs from them: small stones, pears, pearls, metal balls, stars or coins
-  Shapes page   for headwear: change single shapes. Click one on the piece, or on the little plan, to pick
+  Shapes        under Parts, for headwear: change single shapes. Click one on the piece, or on the little plan, to pick
                 it; click it again to take it out or put it back (Delete and right click do the same). A shape can also be
                 taller or shorter than the rest, or swapped for one of the other 21. "Left and right alike" changes both
                 sides together, "Every other out" thins the row, "Undo all changes" brings everything back
@@ -182,8 +201,10 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
   stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
   Three modes beside the panel: Classic, Ethnic and Future. Each remembers what was on the bench when you leave it.
   Classic       your own designs, with everything described above
-  Ethnic        traditional pieces from around the world, 115 in
-                all, with where it comes from and a line about it.
+  Ethnic        traditional pieces from around the world, each with where it comes from and a line
+                about it: 115 made one by one, and 390 more that put 15 motifs (lotus, blue eye, triple spiral, sun face,
+                pomegranate and so on) on 26 kinds of rings, earrings, pendants, bracelets, brooches, headwear and
+                necklaces. 505 in all.
                   India and around       kundan, polki, jhumka, chandbali, maang tikka, matha patti, passa, nath, bajuband,
                                          payal, kamarbandh, haathphool, bichiya, mangalsutra, Balochi earrings, kuchi
                                          chokers and coin necklaces
@@ -201,7 +222,8 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                                          jade, tupu, Inca sun, trapelakucha, chaway, trarilonko, squash blossom
                   Europe                 torcs, penannular brooches, spiral earrings, fibula, Viking rings and brooches, Thor's
                                          hammer, Balkan coins, nazar, Viana filigree, claddagh, zgarda, risku
-  Future        141 pieces in 16 styles. STYLE shows one of them alone. Besides the usual kinds there are Eyewear, Hair, Gloves,
+  Future        2361 pieces in 16 styles: 141 made one by one, and 60 motifs, four to a style (sunglasses have none), on 37
+                kinds of jewelry. STYLE shows one of them alone. Besides the usual kinds there are Eyewear, Hair, Gloves,
                 Belts and Key charms, and ear cuffs among the earrings
                   Liquid chrome          melting and mercury rings, drip collar, blob earrings, mirror bangle, molten cuff, hair claw
                   Cyber Y2K              acrylic rings, tube and hologram chokers, capsule, plastic hoops, pacifier, bangles,
@@ -363,6 +385,9 @@ Every piece has to be structurally sound, as if it were really soldered together
   and 37 only of the latest ones in future1.h to future3.h.
 - Parts 44 to 47 are the nail bar (src\nailtest.h): every set view, pattern, shape, polish and charm, and two whole manicures by a bot.
 - Parts 48 and 49 are the themes, dark and light (src\themetest.h): twelve screens in each, six to a sheet (test_results\xs_*.png).
+- Parts 50 to 53 always run as well: the pieces put together from carriers and motifs (src\kit.h, kitlist.h).
+- Parts 56 and 57 (src\partstest.h): flat sheets of every pattern, emblem and plate shape (y_*.png), to see whether they are
+  drawn well, then undo, the Parts page and engraving by hand, worked by mouse, and things put on at random places of every piece.
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

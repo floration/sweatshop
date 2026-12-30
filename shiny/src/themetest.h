@@ -12,7 +12,7 @@ static void themeTests(bool light) {
         SV = sv; SV.money = 640; to(SC_SHOP); idle(8); snap(0); g_ov = OV_SET; idle(4); snap(0); g_ov = OV_UP; idle(4); snap(0);
         to(SC_SHOP); labOpen(SC_SHOP); g_sc = SC_LAB; LB.mode = LM_JEWEL; JW.folk = 0; idle(4); jewelType(JT_RING); useReady(0); idle(10); snap(0); nailOpen(SC_SHOP); to(SC_NAILS); nbIdle(6); snap(0); beginJob(work); to(SC_WORK); O.cur = t % O.n; for (int i = 0; i < O.cur; i++) O.score[i] = 50.f + 14 * (i % 4); idle(12); snap(0);
         k = 0; to(SC_TITLE); idle(6); snap(1); beginJob(work); for (int i = 0; i < O.n; i++) O.score[i] = 50.f + 14 * (i % 4); O.cur = O.n; jobDone(); to(SC_PAY); g_payT = 9; idle(4); snap(1);
-        labOpen(SC_SHOP); to(SC_LAB); LB.mode = LM_ONE; idle(10); snap(1); LB.mode = LM_CUTS; idle(6); snap(1); LB.mode = LM_JEWEL; idle(6); clickAt(34 + 132, 722 + 34); idle(1); snap(1); LIST.open = false; takeFolk(friends); g_camSnap = true; idle(10); if (g_st != ST_CAMP) LOG("  FAILED: a friendship bracelet does not put on Summer Camp"); snap(1); JW.folk = 0; idle(1); if (g_st != t) LOG("  FAILED: %s does not come back after a friendship bracelet", THEMES[t].name);
+        labOpen(SC_SHOP); to(SC_LAB); LB.mode = LM_ONE; idle(10); snap(1); LB.mode = LM_CUTS; idle(6); snap(1); LB.mode = LM_JEWEL; idle(6); clickAt(34 + 132, rowAt(&g_theme) + 34); idle(1); snap(1); LIST.open = false; takeFolk(friends); g_camSnap = true; idle(10); if (g_st != ST_CAMP) LOG("  FAILED: a friendship bracelet does not put on Summer Camp"); snap(1); JW.folk = 0; idle(1); if (g_st != t) LOG("  FAILED: %s does not come back after a friendship bracelet", THEMES[t].name);
     }
 }
 static void themeSheet(const std::string& name) {   // x_d_03_0_4: the fifth of six screens

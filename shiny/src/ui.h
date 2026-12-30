@@ -56,7 +56,7 @@ struct Ui {
     }
 
     // ---- writing. sz is the height of the capitals, y their top
-    static bool shouts(const char* t) { int n = 0; for (; *t; t++) { if (*t >= 'a' && *t <= 'z') return false; n += *t >= 'A' && *t <= 'Z'; } return n >= 4; }
+    static bool shouts(const char* t) { if (!strcmp(t, "CUT")) return true; int n = 0; for (; *t; t++) { if (*t >= 'a' && *t <= 'z') return false; n += *t >= 'A' && *t <= 'Z'; } return n >= 4; }
     static int letter(const Script& w, const char* t, int i, bool calm) { int c = (u8)t[i]; if (c < 32 || c > 127) c = '?'; if (w.caps) { if (c >= 'a' && c <= 'z') c -= 32; } else if (calm && i && c >= 'A' && c <= 'Z') c += 32; return c; }   // calm: a label that shouts, in a theme that does not
     static float width(const char* t, float sz, const Script& w) { const bool calm = !w.caps && sz < 11.6f && shouts(t); float a = 0; for (int i = 0; t[i]; i++) { const int c = letter(w, t, i, calm), f = FACE_AT[w.face * 96 + c - 32] < 0 ? FC_LIB : w.face; a += FACE_ADV[f * 96 + c - 32] / (float)FACE_CAP[f] + w.track * 1000 / FACE_CAP[w.face]; } return tmax(0.f, a - (*t ? w.track * 1000 / FACE_CAP[w.face] : 0)) * sz * w.k; }
     static float width(const char* t, float sz) { return width(t, sz, g_th->body); }
@@ -68,6 +68,7 @@ struct Ui {
     void textf(float x, float y, float sz, int align, Col c, const char* f, ...) {
         char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); const bool head = sz >= 13 && c.r == BRASS.r && c.g == BRASS.g && c.b == BRASS.b; const Script& k = head ? g_th->head : g_th->body; const float w = align ? width(b, sz, k) : 0; text(x - (align == 1 ? w / 2 : align == 2 ? w : 0), y, b, sz, c, k);
     }
+    void heading(float x, float y, float w, float sz, const char* t) { const Script& k = g_th->head; float q = sz; while (q > 7 && width(t, q, k) > w) q -= .25f; text(x, y + (sz - q) / 2, t, q, BRASS, k); }   // made smaller until it fits into w
     void title(float cx, float y, const char* t, float sz) { title(cx, y, t, sz, g_look.title); }
     void title(float cx, float y, const char* t, float sz, Col c) { const Script& k = g_th->disp; text(cx - width(t, sz, k) / 2, y, t, sz, c, k, g_st == ST_CAMP && sz >= 40 ? PLAY : 0); }
     float para(float x, float y, float w, const char* t, float sz, float lh, Col c, int align = 0) {

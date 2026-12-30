@@ -8,7 +8,7 @@ static struct { std::deque<Moment> was, next; Moment now, seen; bool ok = false;
 static Moment momentNow() { Moment m; memset(&m, 0, sizeof m); memcpy(&m.j, &JW, sizeof JW); memcpy(&m.c, &LB.c, sizeof m.c); memcpy(&m.mix, &g_mix, sizeof m.mix); m.pre = LB.pre; m.mat = LB.mat; return m; }
 static bool sameMoment(const Moment& a, const Moment& b) { return !memcmp(&a, &b, sizeof a); }
 static void toMoment(const Moment& m) {
-    const int type = JW.type, folk = JW.folk; if (memcmp(&m.mix, &g_mix, sizeof m.mix)) { memcpy(&g_mix, &m.mix, sizeof m.mix); applyMix(); LB.dirty = true; } if (memcmp(&m.c, &LB.c, sizeof m.c) || m.mat != LB.mat) LB.dirty = true; memcpy(&LB.c, &m.c, sizeof m.c); LB.pre = m.pre; LB.mat = m.mat; LB.seek = -1; memcpy(&JW, &m.j, sizeof JW); g_shelf = shelfOf(LB.mat); g_ready = -1; g_typing = false; LIST.open = false;
+    const int type = JW.type, folk = JW.folk; g_partsJump = true; if (memcmp(&m.mix, &g_mix, sizeof m.mix)) { memcpy(&g_mix, &m.mix, sizeof m.mix); applyMix(); LB.dirty = true; } if (memcmp(&m.c, &LB.c, sizeof m.c) || m.mat != LB.mat) LB.dirty = true; memcpy(&LB.c, &m.c, sizeof m.c); LB.pre = m.pre; LB.mat = m.mat; LB.seek = -1; memcpy(&JW, &m.j, sizeof JW); g_shelf = shelfOf(LB.mat); g_ready = -1; g_typing = false; LIST.open = false;
     if (JW.type != type || JW.folk != folk) { if (g_style && (!JW.folk || folkStyle(JW.folk - 1) != g_style)) g_style = 0; showFront(); } HIST.now = HIST.seen = momentNow(); A.play(S_CLICK, .3f);
 }
 static bool canUndo() { return HIST.ok && (!HIST.was.empty() || !sameMoment(HIST.now, momentNow())); } static bool canRedo() { return HIST.ok && !HIST.next.empty(); }
