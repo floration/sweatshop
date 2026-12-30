@@ -293,7 +293,7 @@ struct Folk { const char* id; int type; const char *name, *from, *fact; int stan
 static const Folk FOLKS[] = { FOLKLIST(X) };
 #undef X
 static const int NFOLK = sizeof FOLKS / sizeof FOLKS[0];
-// The bench has three modes: Classic is jewelry of one's own, the other two are the groups of this list. How each of them looks is LOOKS in ui.h
+// The bench has three modes: Classic is jewelry of one's own, the other two are the groups of this list. To give one a theme of its own: dress() in main.cpp
 enum { MD_CLASSIC, MD_ETHNIC, MD_FUTURE, NMODE }; static const char* const MODE_NAME[NMODE] = { "Classic", "Ethnic", "Future" };
 enum { FG_ETHNIC, FG_FUTURE, NFG }; static const char* const FG_LABEL[NFG] = { "TRADITIONAL PIECE", "PIECE" };
 static int folkStyle(int i) { const int f = FOLKS[i].flags; return f & FF_PLAY ? ST_PLAY : f & FF_ALIEN ? ST_ALIEN : f >> 16 & 63; }

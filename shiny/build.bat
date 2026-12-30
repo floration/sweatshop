@@ -34,6 +34,12 @@ if exist obj\themes (
   echo THEMES OK
   exit /b 0
 )
+rem Developer only: writes the lettering of the UI themes into src\fonts.inc again, when obj\fonts exists. Goes on to build the game.
+if exist obj\fonts (
+  cl /nologo /std:c++17 /O2 /EHsc /W3 /wd4244 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feobj\fonts_tool.exe tools\bakefonts.cpp /link user32.lib gdi32.lib || (echo FONTS FAILED & exit /b 1)
+  obj\fonts_tool.exe || (echo FONTS FAILED & exit /b 1)
+  del obj\fonts
+)
 echo Building with Visual C++
 call :unlock shiny.exe
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feshiny.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib

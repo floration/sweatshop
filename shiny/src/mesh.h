@@ -2,7 +2,7 @@
 #pragma once
 #include "render.h"
 
-enum { K_PLAIN, K_WOOD, K_METAL, K_LEATHER, K_LAP, K_SKIN, K_COAL, K_GLOW, K_VELVET, K_RAINBOW, K_METEOR };
+enum { K_PLAIN, K_WOOD, K_METAL, K_LEATHER, K_LAP, K_SKIN, K_COAL, K_GLOW, K_VELVET, K_RAINBOW, K_METEOR, K_THEME = 35 };
 struct Mat { vec3 c; float rough, metal, heat; int kind; };
 static inline Mat mat(vec3 c, float rough = .6f, float metal = 0, int kind = K_PLAIN, float heat = 0) { Mat m = { c, rough, metal, heat, kind }; return m; }
 static const Mat STEEL = { { .56f, .57f, .58f }, .24f, 1, 0, K_METAL }, DARKSTEEL = { { .20f, .20f, .22f }, .36f, 1, 0, K_METAL }, BRASSM = { { .86f, .62f, .28f }, .26f, 1, 0, K_METAL }, WOODM = { { .34f, .17f, .085f }, .5f, 0, 0, K_WOOD }, GRIP = { { .50f, .25f, .10f }, .42f, 0, 0, K_WOOD }, RUBBER = { { .035f, .035f, .04f }, .6f, 0, 0, K_PLAIN };

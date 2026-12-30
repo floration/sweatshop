@@ -228,8 +228,7 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 What can be changed depends on the piece: metal, colors of the enamel, beads and silk, stones, size, length,
                 links and clasp. Some carry the stone from the lab. They are drawn from what is typical of each kind, not
                 copied from one real piece
-  Each mode can get a look of its own: change its row in LOOKS at the top of src\ui.h (text, accent, panels, corners). For now all
-  three are the same.
+  A mode or a single piece can wear a theme of its own (see THEMES): friendship bracelets put on Summer Camp.
 "Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
   pushes out the oldest. It is saved in shiny.lab, next to the save.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
@@ -253,6 +252,19 @@ come closer, Ctrl+Z undoes, Esc leaves. "Changes go to" decides if you work on t
 base coat, color, lamp, magnet, art, charms, top coat, lamp and oil. You do the hand you see and the apprentice copies it. They
 can also finish a step for you, but never better than 75. Clients pay by the work and by how much of the wish came true, into the
 same till as the shop. Eight sets of your own can be kept. Everything is saved in shiny.nails, next to the save.
+
+
+THEMES (Settings, from the title, the shop or the pause menu)
+Eleven looks, each dark and light. A theme changes the lettering, panels, buttons, sliders, the wall and the bench mat:
+  Vernissage   a gallery catalog, hairlines and pill buttons (the one you start with, in the dark)
+  Onyx         veined marble and brushed brass          Nocturne     candlelight, gold frames, emerald and plum
+  Nacre        silk, olive, pearls and stars            Atelier      a goldsmith's drawing; a blueprint in the dark
+  Vitrine      ribbed and frosted glass                 Ecrin        a velvet ring box with satin ribbons
+  Ziegfeld     art deco theater                         Porcelain    white glaze and cobalt
+  Travertine   carved stone; basalt in the dark         Summer Camp  confetti, beads and fat buttons
+Friendship bracelets put on Summer Camp by themselves while they are on the bench. The button under the themes turns that off.
+Adding one: a row in src\themes.h, how it draws things in src\ui.h, its wall in shaders\wall.glsl. Which piece or mode brings its
+own theme is decided in dress() in src\main.cpp.
 
 
 UPGRADES
@@ -322,10 +334,12 @@ and the metals are approximations.
 BUILD
 build.bat finds Visual Studio (or its Build Tools) through vswhere, or falls back to g++. It writes shiny.exe and copies it
 to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulkan SDK is installed they are recompiled first.
-No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
-Baguette, a stroke font drawn for this game (src\font_baguette.h).
+No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. Engravings
+are written in Baguette, a stroke font drawn for this game (src\font_baguette.h). The interface uses the outlines of Glamorous, Park
+Lane and Chopin Light, and of Linux Libertine, Linux Biolinum, Amiri, Gentium Basic and Rubik, which are under the SIL Open Font
+License. They are embedded in src\fonts.inc, made by tools\bakefonts.cpp.
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-eight hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Fifty hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts and the ones that always run, "just 5 11"
 leaves those out too: for a quick look while working, or to split the work when the PC is too busy for the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
@@ -348,6 +362,7 @@ Every piece has to be structurally sound, as if it were really soldered together
 - Look at a close-up of whatever was added or changed as well. Parts 31 to 34 take two pictures of each of those pieces, parts 36
   and 37 only of the latest ones in future1.h to future3.h.
 - Parts 44 to 47 are the nail bar (src\nailtest.h): every set view, pattern, shape, polish and charm, and two whole manicures by a bot.
+- Parts 48 and 49 are the themes, dark and light (src\themetest.h): twelve screens in each, six to a sheet (test_results\xs_*.png).
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.

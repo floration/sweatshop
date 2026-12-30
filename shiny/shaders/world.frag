@@ -1,6 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "wall.glsl"
 layout(set = 0, binding = 1) uniform sampler2DShadow sh;
 layout(location = 0) in vec3 vP; layout(location = 1) in vec3 vN; layout(location = 2) in vec4 vC; layout(location = 3) in vec3 vM; layout(location = 4) in vec2 vUV; layout(location = 5) flat in int vK; layout(location = 6) flat in int vS;
 layout(location = 0) out vec4 o;
@@ -56,6 +57,10 @@ void main() {
             int hd = (vS - 1) * 12; for (int f = 0; f < 2; f++) { float m = f == 0 ? c.y : c.z; if (m < .02) continue; uint a = rl[hd + 6 + f * 2], b = rl[hd + 7 + f * 2]; alb = mix(alb, unpack(a), m); rough = mix(rough, float(b & 255u) / 255., m); metal = mix(metal, float((b >> 8) & 255u) / 255., m); if (m > .5) vK = int(a >> 24); }
             vUV = uv;
         }
+    }
+    if (vK == 35) {   // the bench top and the mat of a UI theme: in full light they show exactly the color the theme asks for, and far off the top runs into the wall. metal: 1 takes the color of the shape, 0 that of the floor
+        vec2 at = gl_FragCoord.xy / u.misc.yz; float S = shadowAt(vP, N), f = 1. - max(dot(N, V), 0.); bool own = metal > .5; vec3 c = own ? alb : u.fl.rgb; c *= mix(vec3(.50, .47, .46), vec3(1), S) * (.5 + .5 * min(max(dot(N, normalize(u.sun.xyz)), 0.) / .82, 1.12)) * (own ? 1. : .985 + .03 * vnoise(vP * 3.));
+        c = c * wallLight(lm) + min(envLab(reflect(-V, N), .22, lm), vec3(1.5)) * u.vn.w * (.05 + .5 * f * f * f * f); if (!own) c = mix(c, wallHere(at) * wallLight(lm), smoothstep(1.5, 13., -vP.z + abs(vP.x) * .25)); o = vec4(untone(c, at), 0); return;
     }
     if (vK == 7) { o = vec4(alb * (1. + em * 8.), 1); return; }
     if (vK == 1) {
@@ -157,6 +162,6 @@ void main() {
     if (vK == 5) c += alb * vec3(.35, .10, .05) * pow(1. - nv, 2.);
     if (vK == 8) c += alb * pow(1. - nv, 2.5) * 1.6 * ambM;
     c += heatGlow(em);
-    float dist = length(vP.xz) ; c *= mix(1., .22, smoothstep(4.5, 13., dist));
+    float dist = length(vP.xz); if (u.wt.w < .5) c *= mix(1., .22, smoothstep(4.5, 13., dist)); else if (dist > 5.) { vec2 at = gl_FragCoord.xy / u.misc.yz; c = mix(c, untone(wallHere(at) * wallLight(lm), at), .6 * smoothstep(5., 15., dist)); }
     o = vec4(c, 1);
 }

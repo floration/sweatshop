@@ -6,7 +6,7 @@
 
 static Renderer R; static Audio A; static FrameDesc F; static Ui U; static MB M; static FX fx;
 struct Input { float x, y, dx, dy; bool l, lh, lu, r, rh, ru; int wh; bool any; };   // virtual pixels; h = just pressed, u = just released
-static Input I; static float DT, GT; static bool g_quiet; static bool g_uiHot, g_uiPress;   // g_uiHot: the pointer is on a button. g_uiPress: the button now held went down on one, so tools ignore it
+static Input I; static float DT, GT; static bool g_uiHot, g_uiPress;   // g_uiHot: the pointer is on a button. g_uiPress: the button now held went down on one, so tools ignore it
 
 // ---------------------------------------------------------------- upgrades
 enum { U_SAW, U_TORCH, U_LAP, U_MALLET, U_FILES, U_BUFF, U_LASER, U_STEAM, U_SETTER, U_METAL, U_GEM, U_CUTS, U_SHOW, NUP };
@@ -110,10 +110,16 @@ static void updateSparks() {
         i++; }
 }
 static void bench() {   // the bench top, leather mat, and the clutter round the edges. None of it moves, so it is built once and copied
-    static std::vector<Vtx> kept; size_t from = F.world.size(); if (!kept.empty()) { F.world.insert(F.world.end(), kept.begin(), kept.end()); M.at(xid()); return; }
+    static std::vector<Vtx> kept; static int worn = -2; const int wear = g_themed ? g_st * 2 + (g_dark ? 1 : 0) : -1; if (wear != worn) { worn = wear; kept.clear(); } size_t from = F.world.size(); if (!kept.empty()) { F.world.insert(F.world.end(), kept.begin(), kept.end()); M.at(xid()); return; }
+    if (g_themed) {   // a plain top in the theme's color that runs into its wall, and a mat in the color of its stands
+        M.at(xid()); M.use(mat(V(1, 1, 1), .5f, 0, K_THEME)); auto G = [&](float x, float z) { return M.mk(V(x, 0, z), V(0, 1, 0), x, z); }; for (int i = 0; i < 8; i++) for (int j = 0; j < 6; j++) { const float x = -24 + i * 6.f, z = -20 + j * 6.f; M.quad(G(x, z), G(x + 6, z), G(x + 6, z + 6), G(x, z + 6)); }
+        M.use(mat(linOf(skinNow().stand), .6f, 1, K_THEME)); M.box(V(0, .03f, 0), V(3.6f, .03f, 2.3f), .02f); { const float X = 3.58f, Z = 2.28f; auto Q = [&](float x, float z) { return M.mk(V(x, .061f, z), V(0, 1, 0), x, z); }; M.quad(Q(-X, -Z), Q(X, -Z), Q(X, Z), Q(-X, Z)); }
+        M.use(mat(linOf(skinNow().line), .5f, 1, K_THEME)); for (int s = -1; s <= 1; s += 2) { M.box(V(0, .063f, s * 2.2f), V(3.5f, .002f, .008f), .001f); M.box(V(s * 3.5f, .063f, 0), V(.008f, .002f, 2.2f), .001f); }
+    } else {
     M.at(xid()); M.use(WOODM); for (int i = -5; i < 5; i++) { float z = i * 1.5f, u = i * 7.3f; auto Q = [&](float x, float zz) { return M.mk(V(x, 0, zz), V(0, 1, 0), x + u, zz + u); }; M.quad(Q(-15, z), Q(15, z), Q(15, z + 1.47f), Q(-15, z + 1.47f)); M.t.c = M.t.c * .25f; auto G = [&](float x, float zz) { return M.mk(V(x, -.02f, zz), V(0, 1, 0), 0, 0); }; M.quad(G(-15, z + 1.46f), G(15, z + 1.46f), G(15, z + 1.51f), G(-15, z + 1.51f)); M.t = WOODM; }
     M.use(mat(V(.045f, .10f, .085f), .6f, 0, K_LEATHER)); { float X = 3.6f, Z = 2.3f; M.box(V(0, .03f, 0), V(X, .03f, Z), .02f); auto Q = [&](float x, float z) { return M.mk(V(x, .061f, z), V(0, 1, 0), x, z); }; M.quad(Q(-X + .02f, -Z + .02f), Q(X - .02f, -Z + .02f), Q(X - .02f, Z - .02f), Q(-X + .02f, Z - .02f)); }
     M.use(mat(V(.55f, .40f, .20f), .5f)); for (int s = -1; s <= 1; s += 2) M.box(V(0, .063f, s * 2.2f), V(3.45f, .002f, .008f), .001f);
+    }
     // back row: jars, a tool roll, a loupe, spools of wire
     static const vec3 JC[4] = { { .30f, .12f, .06f }, { .08f, .20f, .22f }, { .32f, .26f, .12f }, { .16f, .10f, .20f } };
     for (int i = 0; i < 4; i++) { M.at(xat(V(-4.6f + i * .95f, 0, -3.3f - (i & 1) * .3f))); M.use(mat(JC[i], .08f)); float h = .8f + .25f * (i % 3); vec2 p[6] = { V2(0, 0), V2(.34f, 0), V2(.36f, .05f), V2(.36f, h), V2(.28f, h + .08f), V2(.28f, h + .16f) }; M.lathe(p, 6, 28); M.use(BRASSM); X3 k = M.m; M.m.p.y += h + .14f; M.cyl(.31f, 0, .13f); M.m = k; }
@@ -129,11 +135,11 @@ static void loadTorch(vec3 tip, vec3 dir, float power, float size) {   // the to
 }
 
 // ---------------------------------------------------------------- widgets
-static bool button(float x, float y, float w, float h, const char* t, bool on = true, bool primary = false) {
-    bool in = I.x >= x && I.x < x + w && I.y >= y && I.y < y + h; if (in) g_uiHot = true; bool hit = in && on && I.lh; float k = in && on ? 1.f : 0.f; U.box(x + 2, y + 4, w, h, 8, C(0, 0, 0, .4f)); Col b = primary ? lerpc(C(.55f, .40f, .16f), C(.72f, .53f, .22f), k) : lerpc(C(.10f, .15f, .14f), C(.17f, .25f, .23f), k); U.box2(x, y, w, h, 8, lerpc(b, C(1, 1, 1), .07f), b); U.frame(x, y, w, h, 8, 1.2f, fade(BRASS, on ? .55f + .45f * k : .25f));
-    float sz = tmin(h * .36f, 16.f); while (Ui::width(t, sz) > w - 12 && sz > 7) sz -= .5f; U.textf(x + w / 2, y + (h - sz) / 2, sz, 1, on ? CREAM : fade(DIM, .6f), "%s", t); if (hit) A.play(S_CLICK, .3f); return hit;
+static bool button(float x, float y, float w, float h, const char* t, bool on = true, int kind = KEY_ACT) {   // kind: left out for a plain one that does something; true or false for one of several choices, taken or not. A tall one with true is the main one of its screen
+    bool in = I.x >= x && I.x < x + w && I.y >= y && I.y < y + h; if (in) g_uiHot = true; bool hit = in && on && I.lh;
+    if ((t[0] == '<' || t[0] == '>') && !t[1]) U.chevron(x, y, w, h, t[0] == '<' ? -1 : 1, in && on); else U.key(x, y, w, h, t, kind == KEY_ON && h >= 40 ? KEY_MAIN : kind, on, in && on); if (hit) A.play(S_CLICK, .3f); return hit;
 }
-static int stepper(float x, float y, float w, const char* label, const char* val, Col vc = CREAM) { U.textf(x, y + 3, 10, 0, DIM, "%s", label); int r = 0; if (button(x, y + 19, 30, 30, "<")) r = -1; if (button(x + w - 30, y + 19, 30, 30, ">")) r = 1; U.box(x + 34, y + 19, w - 68, 30, 6, C(0, 0, 0, .3f)); float sz = 14; while (Ui::width(val, sz) > w - 76) sz -= .5f; U.textf(x + w / 2, y + 34 - sz / 2, sz, 1, vc, "%s", val); return r; }
+static int stepper(float x, float y, float w, const char* label, const char* val, Col vc = CREAM) { U.textf(x, y + 3, 10, 0, DIM, "%s", label); int r = 0; if (button(x, y + 19, 30, 30, "<")) r = -1; if (button(x + w - 30, y + 19, 30, 30, ">")) r = 1; U.field(x + 34, y + 19, w - 68, 30, false); float sz = 12.5f; while (Ui::width(val, sz) > w - 76) sz -= .5f; U.textf(x + w / 2, y + 34 - sz / 2, sz, 1, vc, "%s", val); return r; }
 // A chooser is a stepper whose middle can be clicked: every option then stands in a list beside it. The list stays open so options can
 // be tried one after another, until a click elsewhere, Esc, or its row disappearing closes it. It gets the pointer before anything under it.
 struct Opt { const char* n; Col c; Opt(const char* s) : n(s), c(C(0, 0, 0, 0)) {} Opt(const char* s, vec3 v) : n(s), c(C(v.x, v.y, v.z)) {} };   // a name, null for one that is not on offer, and perhaps a color to show with it
@@ -147,17 +153,17 @@ static void listInput() {
     const int none = -9999; I = Input(); I.x = I.y = (float)none;
 }
 static void listDraw() {
-    if (!LIST.open) return; if (!LIST.seen) { LIST.open = false; return; } if (LIST.over) g_uiHot = true; U.panel(LIST.x, LIST.y, LIST.w, LIST.h, C(.045f, .07f, .066f, .985f));
-    for (int k = 0; k < (int)LIST.name.size(); k++) { const float x = LIST.x + 10 + (k / LIST.rows) * LIST.cw, y = LIST.y + 10 + (k % LIST.rows) * LISTROW; const bool on = LIST.ix[k] == LIST.cur, dot = LIST.c[k].a > 0; if (on || k == LIST.hot) U.box(x + 1, y + 1, LIST.cw - 2, LISTROW - 2, 5, on ? C(.55f, .40f, .16f) : C(.17f, .25f, .23f)); if (dot) { U.disc(x + 14, y + LISTROW / 2, 6.5f, C(1, 1, 1, .25f)); U.disc(x + 14, y + LISTROW / 2, 5.5f, LIST.c[k]); } U.textf(x + (dot ? 28 : 10), y + (LISTROW - 13) / 2, 13, 0, CREAM, "%s", LIST.name[k].c_str()); }
+    if (!LIST.open) return; if (!LIST.seen) { LIST.open = false; return; } if (LIST.over) g_uiHot = true; U.panel(LIST.x, LIST.y, LIST.w, LIST.h, 1);
+    for (int k = 0; k < (int)LIST.name.size(); k++) { const float x = LIST.x + 10 + (k / LIST.rows) * LIST.cw, y = LIST.y + 10 + (k % LIST.rows) * LISTROW; const bool on = LIST.ix[k] == LIST.cur, dot = LIST.c[k].a > 0; if (on || k == LIST.hot) U.pick(x + 1, y + 1, LIST.cw - 2, LISTROW - 2, on); if (dot) U.swatch(x + 14, y + LISTROW / 2, 5.5f, LIST.c[k]); U.textf(x + (dot ? 28 : 10), y + (LISTROW - 12) / 2, 12, 0, on ? g_look.selText : CREAM, "%s", LIST.name[k].c_str()); }
 }
 template<class N> static int chooser(float x, float y, float w, const char* label, const char* val, int cur, int n, const N& name, Col vc = CREAM) {   // like stepper, but may answer with a jump of any size: from cur to the option picked
     const float bx = x + 34, by = y + 19, bw = w - 68; const bool in = I.x >= bx && I.x < bx + bw && I.y >= by && I.y < by + 30, was = LIST.open && LIST.id == label; if (in) g_uiHot = true; int r = 0; g_picked = false;
-    U.textf(x, y + 3, 10, 0, DIM, "%s", label); if (button(x, by, 30, 30, "<")) r = -1; if (button(x + w - 30, by, 30, 30, ">")) r = 1; U.box(bx, by, bw, 30, 6, in || was ? C(.17f, .25f, .23f, .8f) : C(0, 0, 0, .3f)); if (in || was) U.frame(bx, by, bw, 30, 6, 1.2f, fade(BRASS, was ? 1.f : .7f)); float sz = 14; while (Ui::width(val, sz) > w - 104 && sz > 7) sz -= .5f; U.textf(x + w / 2, y + 34 - sz / 2, sz, 1, vc, "%s", val);
+    U.textf(x, y + 3, 10, 0, DIM, "%s", label); if (button(x, by, 30, 30, "<")) r = -1; if (button(x + w - 30, by, 30, 30, ">")) r = 1; U.field(bx, by, bw, 30, in, was); float sz = 12.5f; while (Ui::width(val, sz) > w - 104 && sz > 7) sz -= .5f; U.textf(x + w / 2, y + 34 - sz / 2, sz, 1, vc, "%s", val);
     const float cx = bx + bw - 10, cy = by + 15; const Col cc = fade(BRASS, in || was ? 1.f : .6f); U.line(cx - 3.5f, cy - 2, cx, cy + 2, 1.5f, cc); U.line(cx, cy + 2, cx + 3.5f, cy - 2, 1.5f, cc);
     if (in && I.lh && LIST.shut != label) { LIST.open = true; LIST.id = label; LIST.pick = LIST.hot = -1; A.play(S_CLICK, .3f); } if (!LIST.open || LIST.id != label) return r;
-    LIST.seen = true; LIST.cur = cur; if (LIST.pick >= 0) { r = LIST.pick - cur; LIST.cur = LIST.pick; LIST.pick = -1; g_picked = true; } LIST.name.clear(); LIST.c.clear(); LIST.ix.clear(); float tw = 60; bool dots = false; for (int i = 0; i < n; i++) { const Opt o = optName(name, i); if (!o.n || !o.n[0]) continue; LIST.name.push_back(o.n); LIST.c.push_back(o.c); LIST.ix.push_back(i); dots |= o.c.a > 0; tw = tmax(tw, Ui::width(o.n, 13)); }
+    LIST.seen = true; LIST.cur = cur; if (LIST.pick >= 0) { r = LIST.pick - cur; LIST.cur = LIST.pick; LIST.pick = -1; g_picked = true; } LIST.name.clear(); LIST.c.clear(); LIST.ix.clear(); float tw = 60; bool dots = false; for (int i = 0; i < n; i++) { const Opt o = optName(name, i); if (!o.n || !o.n[0]) continue; LIST.name.push_back(o.n); LIST.c.push_back(o.c); LIST.ix.push_back(i); dots |= o.c.a > 0; tw = tmax(tw, Ui::width(o.n, 12)); }
     const int k = (int)LIST.name.size(), cols = tmax(1, (k + 26) / 27); LIST.rows = tmax(1, (k + cols - 1) / cols); LIST.cw = tw + (dots ? 40 : 22); LIST.w = cols * LIST.cw + 20; LIST.h = LIST.rows * LISTROW + 20; LIST.x = x + w + 22; if (LIST.x + LIST.w > U.W - 8) LIST.x = tmax(8.f, U.W - 8 - LIST.w); LIST.y = clampf(by + 15 - LIST.h / 2, 16, tmax(16.f, 730 - LIST.h)); return r;
 }
 static void meter(float x, float y, float w, float h, float v, float lo, float hi, const char* label, Col c = BRASS) {   // lo..hi is the sweet spot, all 0..1
-    U.box(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, C(0, 0, 0, .55f)); if (hi > lo) U.box(x + w * lo, y, w * (hi - lo), h, 3, C(.30f, .62f, .42f, .75f)); float q = clampf(v, 0, 1); U.box(x, y + h * .28f, tmax(w * q, h * .44f), h * .44f, h * .22f, c); U.box(x + w * q - 2, y - 4, 4, h + 8, 2, CREAM); if (label) U.textf(x, y - 20, 11, 0, CREAM, "%s", label);
+    U.box(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, fade(Ui::solid(), .85f)); U.frame(x - 3, y - 3, w + 6, h + 6, (h + 6) / 2, 1, fade(LINE, .45f)); if (hi > lo) U.box(x + w * lo, y, w * (hi - lo), h, 3, fade(GOOD, .55f)); float q = clampf(v, 0, 1); U.box(x, y + h * .28f, tmax(w * q, h * .44f), h * .44f, h * .22f, c); U.box(x + w * q - 2, y - 4, 4, h + 8, 2, CREAM); if (label) { if (g_themed) U.tag(x - 8, y - 26, Ui::width(label, 11) + 16, 21); U.textf(x, y - 21, 11, 0, CREAM, "%s", label); }
 }
