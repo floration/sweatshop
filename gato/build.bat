@@ -29,11 +29,13 @@ start "" /b /wait /low ffmpeg -y -v error -i "uploads\cat_run_behind_view.mp4" -
 :noref
 rem vid.req: lines "name fps url", real cat clips to look at. They land in obj\vid_<name>\ with contact sheets next to them.
 if not exist vid.req goto novid
-for /f "usebackq tokens=1,2,3" %%a in ("vid.req") do (
+rem More words after the url: from which second on, and which part of the picture (width:height:x:y), to look closer at a clip that is already there: sheets z01.jpg...
+for /f "usebackq tokens=1,2,3,4,5" %%a in ("vid.req") do (
   if not exist "obj\vid_%%a" mkdir "obj\vid_%%a"
-  if not exist "obj\vid_%%a\clip.mp4" curl -sS -f -L --max-time 180 -A "Mozilla/5.0" -o "obj\vid_%%a\clip.mp4" "%%c"
+  if not exist "obj\vid_%%a\clip.mp4" curl -sS -f -L --retry 4 --retry-delay 25 --max-time 300 -A "Mozilla/5.0" -o "obj\vid_%%a\clip.mp4" "%%c"
   if exist "obj\vid_%%a\clip.mp4" ffprobe -v error -show_entries format=duration,size -of csv "obj\vid_%%a\clip.mp4"
-  if exist "obj\vid_%%a\clip.mp4" start "" /b /wait /low ffmpeg -y -v error -threads 6 -i "obj\vid_%%a\clip.mp4" -vf "fps=%%b,scale=320:-2,tile=5x5" -frames:v 6 "obj\vid_%%a\s%%02d.jpg"
+  if "%%e"=="" if exist "obj\vid_%%a\clip.mp4" start "" /b /wait /low ffmpeg -y -v error -threads 6 -i "obj\vid_%%a\clip.mp4" -vf "fps=%%b,scale=320:-2,tile=5x5" -frames:v 6 "obj\vid_%%a\s%%02d.jpg"
+  if not "%%e"=="" start "" /b /wait /low ffmpeg -y -v error -threads 6 -ss %%d -i "obj\vid_%%a\clip.mp4" -vf "fps=%%b,crop=%%e,scale=400:-2,tile=4x6" -frames:v 2 "obj\vid_%%a\z%%02d.jpg"
 )
 del vid.req
 if exist vidonly.req (del vidonly.req & echo clips only, nothing was built & exit /b 1)

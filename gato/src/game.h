@@ -59,7 +59,7 @@ struct Game {
     void update(float dt, float W, float H) {
         time += dt; if (in.hit[VK_ESCAPE] || pad.hit(PB_START)) { paused = !paused; sel = 0; drag = 0; in.lh = false; save(); } if (!paused && in.hit['H']) { hints = !hints; save(); }
         Ctl c = control(); int n = tmax(1, (int)ceilf(dt / (1 / 100.0f))); for (int i = 0; i < n; i++) { cat.update(c, dt / n); c.jump = c.swipe = c.meow = false; memset(c.hit, 0, sizeof c.hit); } sounds(); if (!freeCam) camera(dt);
-        fi.time = time; fi.bones = cat.bones; wear(fi.coat, COATS[coat], model, cat.shown); fi.focus = cat.P + V(fi.f.x, 0, fi.f.z) * 2.2f; fi.W = W; fi.H = H; fi.ui.clear(); ui.v = &fi.ui; ui.W = W; ui.H = H; ui.k = tmax(1, (int)(H / 360)); ui.mx = in.mx; ui.my = in.my; hintA = ease(hintA, hints && !paused ? 1.f : 0.f, 9, dt); if (!noUi) { card(); if (paused) menu(); }
+        fi.time = time; cat.dress(); fi.skin = cat.flesh.out; wear(fi.coat, COATS[coat], model, cat.shown); fi.focus = cat.P + V(fi.f.x, 0, fi.f.z) * 2.2f; fi.W = W; fi.H = H; fi.ui.clear(); ui.v = &fi.ui; ui.W = W; ui.H = H; ui.k = tmax(1, (int)(H / 360)); ui.mx = in.mx; ui.my = in.my; hintA = ease(hintA, hints && !paused ? 1.f : 0.f, 9, dt); if (!noUi) { card(); if (paused) menu(); }
         memset(in.hit, 0, sizeof in.hit); in.lh = in.rh = false; in.rx = in.ry = 0; in.wheel = 0; pad.was = pad.b;
     }
 };

@@ -54,6 +54,7 @@ BUILDING
   cat.req        an empty file with this name: build the cat model again with Blender 5.3
   shots.req      words in this file: pictures into shots\. town cat coats gait acts two poses hips curl jump tree behind mouth curb strip trans ui all
                  (trans = every change of pose frame by frame: lie down, roll, get up, turn around)
+                 also: swat (swipes from four sides) stalk (sneaking) haunch (folded hind legs, left without and right with src\flesh.h)
   vid.req        lines "name fps url": fetch a clip of a real cat and cut it into contact sheets in obj\vid_name (needs ffmpeg)
   probe.req, ref.req   for development: details of the FBX head, frames of the reference video
   gato.log, gato.sav lie next to the exe

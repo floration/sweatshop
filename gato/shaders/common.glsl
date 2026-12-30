@@ -1,6 +1,6 @@
 // The look of huntergather's style 2C, TOY BOX, in real time: painted wood with the grain showing through, a clear varnish on top, one warm sun, blue sky light.
 layout(std430, set = 0, binding = 0) readonly buffer VB { mat4 vp, svNear, svFar, topM; vec4 eye, sun, misc, cr, cu, cf; } V;   // misc: time, near shadow half size, far shadow half size, depth of both
-layout(std430, set = 0, binding = 1) readonly buffer BB { vec4 bone[]; };   // three rows a joint, the coat from COAT on
+layout(std430, set = 0, binding = 1) readonly buffer BB { vec4 bone[]; };   // the coat from COAT on, then the cat's skin from SKIN on: place and normal of every vertex
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowCmp;
 layout(set = 0, binding = 3) uniform sampler2D shadowRaw;
 layout(set = 0, binding = 4) uniform sampler2D topTex;
@@ -8,7 +8,7 @@ layout(set = 0, binding = 5) uniform sampler2D sceneTex;
 layout(set = 0, binding = 6) uniform sampler2D aoTex;
 layout(set = 0, binding = 7) uniform sampler2D depthTex;
 layout(push_constant) uniform PC { vec4 p; vec4 q; };
-const int COAT = 400;
+const int COAT = 0, SKIN = 12;
 const vec3 SUNC = vec3(1., .95, .95) * 1.12, SKYC = vec3(.86, .82, 1.) * .78;
 
 uint hh(ivec3 p) { uint h = uint(p.x) * 0x27d4eb2du ^ uint(p.y) * 0x165667b1u ^ uint(p.z) * 0x9E3779B1u; h ^= h >> 15; h *= 0x85ebca6bu; h ^= h >> 13; h *= 0xc2b2ae35u; return h ^ (h >> 16); }
