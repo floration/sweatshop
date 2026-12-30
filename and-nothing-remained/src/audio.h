@@ -6,7 +6,7 @@
 #include <mmsystem.h>
 
 enum Snd { S_RIFLE, S_PISTOL, S_CRACK, S_WHIZ, S_THUD, S_STONE, S_FLESH, S_STEP0, S_STEP1, S_STEP2, S_BOLT, S_MAGOUT, S_MAGIN, S_DRY, S_KILL, S_DEATH, S_UI, S_SCOPE, S_SPAWN,
-    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_COUNT };
+    S_THUNDER, S_ZAP, S_CRACKLE, S_BUZZ, S_BOOM, S_HOOK, S_SIZZLE, S_WIRE, S_DASH, S_POP, S_THROW, S_CHING, S_PIP, S_TONE, S_SNOW, S_DOOR, S_SQUEAK, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5;
@@ -51,6 +51,8 @@ struct Audio {
         auto line = [&](float t) { return (sinf(2 * PI * 1000 * t) + .10f * sinf(2 * PI * 3000 * t) + .03f * sinf(2 * PI * 60 * t)) * tmin(1.0f, t * 500) * (1 + .02f * sinf(2 * PI * 6 * t)) + n() * .012f; };
         make(S_PIP, 0.11f, line); make(S_TONE, 0.60f, line); a = b = 0; make(S_SNOW, 0.34f, [&](float t) { float x = n(); a += (x - a) * 0.55f; b += (a - b) * 0.04f; return (a - b) * tmin(1.0f, t * 300); });
         a = b = c = 0; make(S_DOOR, 1.6f, [&](float t) { float creak = 0; if (t > .12f && t < 1.0f) { float f = 300 + 180 * sinf(t * 9); c += f / RATE; creak = ((c - floorf(c)) < .12f ? 1.0f : -.1f) * .35f * sinf(PI * (t - .12f) / .88f); } return click(t, 0, 1400, 60) + creak + click(t, 1.15f, 160, 10) * 1.6f; });   // ../mindfuck-sp's door
+        a = b = c = 0; make(S_SQUEAK, 0.26f, [&](float t) {   // a rat: two short chirps, the second one higher, with a rasp in them
+            const float q = t < .11f ? t / .11f : (t - .14f) / .12f; if (q < 0 || q > 1) return 0.0f; const float f = (t < .11f ? 2100 : 2500) + 1500 * sinf(PI * q) + 260 * sinf(t * 2 * PI * 95); c += f / RATE; float x = n(); a += (x - a) * .5f; const float s = sinf(2 * PI * c); return (s / (.35f + fabsf(s)) + .35f * sinf(4 * PI * c) + (x - a) * .5f) * powf(sinf(PI * q), .7f); });
         a = b = 0; make(S_WIRE, 0.32f, [&](float t) { float x = n(); a += (x - a) * 0.5f; float f = 2900 + 600 * sinf(t * 40); return (x - a) * 0.6f * sinf(PI * t / 0.32f) + sinf(2 * PI * f * t) * 0.25f * expf(-t * 9) + click(t, 0, 3400, 90) * 0.5f; });
     }
     void quietBeds() { rain = ski = statik = 0; windK = 1; rn1 = rn2 = sk1 = sk2 = crk = skPh = 0; }

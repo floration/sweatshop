@@ -34,10 +34,10 @@ void flame() {   // a tongue of fire, its root at the bottom of the quad. c.rg: 
     float k = n + 0.72*(1.0 - abs(x)/w) - 0.28*y - 0.42; if (k < 0.0 || y > 0.97) discard;
     float e = (1.0 - fogAmt(rel, 1.5))*c.a; o = vec4(hot(k*1.25)*e, 0.90*e);
 }
-void curtain() {   // a wall of fire. uv.x: meters along it, uv.y: 0 at the ground, 1 at the top, c.r: how high it is there in meters, c.g: how high it may burn here (0..1), c.b: which one
-    const float TX = 0.095; vec2 q = (floor(vec2(uv.x, uv.y*c.r)/TX) + 0.5)*TX; float t = floor(v.cam.w*14.0)/14.0, y = q.y/max(c.r*c.g, 0.05), s = c.b*17.0;
+void curtain() {   // a wall of fire. uv.x: meters along it, uv.y: 0 at the ground, 1 at the top, c.r: how high the picture is there in meters, c.g: how high it may burn here (0..1), c.b: which one. The picture is 1.4 times as high as the fire, so even its longest tips end inside it
+    const float TX = 0.095; vec2 q = (floor(vec2(uv.x, uv.y*c.r)/TX) + 0.5)*TX; float t = floor(v.cam.w*14.0)/14.0, y = q.y/max(c.r*c.g/1.4, 0.05), s = c.b*17.0;
     float n = vnoise(vec2(q.x*0.75 + s, q.y*0.55 - t*2.1), 256, 54)*0.42 + vnoise(vec2(q.x*1.9 + s, q.y*1.3 - t*3.9), 256, 55)*0.34 + vnoise(vec2(q.x*4.6, q.y*2.9 - t*6.5), 256, 56)*0.24;
-    float k = 0.98 - 1.18*y + (n - 0.5)*1.75; if (k < 0.0) discard; float e = 1.0 - fogAmt(rel, 1.5); o = vec4(hot(k*0.92)*e, 0.93*e);
+    float k = 0.98 - 1.36*y + (n - 0.5)*1.75; if (k < 0.0) discard; float e = 1.0 - fogAmt(rel, 1.5); o = vec4(hot(k*0.92)*e, 0.93*e);
 }
 void blast() {   // an explosion: a ball of fire that tears open and turns into smoke. c.r: how far it is, 0..1, c.g: which one, c.b: its size in meters
     float N = clamp(floor(c.b*2.0/0.085), 18.0, 44.0), T = floor(c.r*13.0)/13.0, s = c.g*53.0; vec2 q = snap(uv.xy, vec2(N)); float d = length(q), a = atan(q.y, q.x);

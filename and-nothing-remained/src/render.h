@@ -195,7 +195,7 @@ struct Renderer {
     }
     std::vector<World::CaveBit> caveBits; Buf caveV = {};   // the walls of what's dug out under the ground (caves.h)
     void setWorld(const World& w) {   // behind the heights: how many holes the ground has, and where (mouth() in common.glsl)
-        VKC(vkDeviceWaitIdle(dev)); freeBuf(heights); std::vector<float> h(w.h, w.h + HN * HN); const size_t n = tmin((size_t)64, w.mouths.size()); h.push_back((float)n); for (int i = 0; i < 3; i++) h.push_back(0); for (size_t i = 0; i < n; i++) { h.push_back(w.mouths[i].x); h.push_back(w.mouths[i].z); h.push_back(w.mouths[i].r); h.push_back(w.mouths[i].y); } upload(heights, h.data(), h.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets();
+        VKC(vkDeviceWaitIdle(dev)); freeBuf(heights); std::vector<float> h(w.h, w.h + HN * HN); const size_t n = tmin((size_t)64, w.mouths.size()); h.push_back((float)n); h.push_back((float)w.solid.size()); for (int i = 0; i < 2; i++) h.push_back(0); for (size_t i = 0; i < n; i++) { h.push_back(w.mouths[i].x); h.push_back(w.mouths[i].z); h.push_back(w.mouths[i].r); h.push_back(w.mouths[i].y); } h.insert(h.end(), w.solid.begin(), w.solid.end()); upload(heights, h.data(), h.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets();
         if (caveV.b) { freeBuf(caveV); caveV = {}; } caveBits = w.caveBits; static_assert(sizeof(World::CaveV) == sizeof(Vtx), "the same corners"); if (!caveBits.empty()) upload(caveV, w.caveV.data(), w.caveV.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); }
 
     bool makeSwap() {   // false while minimised

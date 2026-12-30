@@ -39,6 +39,7 @@ enum MeshId {
     M_XBUCKET, M_XCANS, M_XPOTS, M_XTOOLBOX, M_XTOOLS, M_XJERRY, M_XGAS, M_XTRASH, M_XBAGS, M_XRUBBLE, M_XPLANKS, M_XTIRES, M_XPAPERS, M_XSCRAP,
     M_XSKULL, M_XSKULLS, M_XBONES, M_XSKELETON, M_XBODYBAG, M_XHUNG, M_XFIREBARREL, M_XFIREPILE, M_XCANDLES,
     M_XLAMP, M_XTUBE, M_XCAGE, M_XWORK, M_XALARM, M_XWINDOW, M_XHOLE,
+    M_XBARS, M_XCONVEYOR, M_XVAT, M_XHOIST, M_XOUTFALL, M_XDRAIN, M_XNEST, M_XSTUB, M_XDRIP,
     M_COUNT
 };
 static_assert(M_COUNT < 255, "Prop::mesh is a byte");
@@ -64,7 +65,7 @@ struct Pool { vec3 pos; float r, deep; };        // acid: the middle of its surf
 struct World {
     float ledge = .05f;                       // how high a floor's edge may be before it's a wall instead of a step
     u32 seed; int map; float wireK = 1;      // wireK: how many fence lines generate() strings, 1 is murk's
-    float h[HN * HN];
+    float h[HN * HN]; std::vector<float> solid;   // solid: inside, what stops the light over every square meter (inside.h)
     std::vector<Prop> props; std::vector<Island> isl; std::vector<Wire> wires; std::vector<Pool> pools;
     static const int BN = 32;                 // buckets per side (16 m on the big map, 8 m on the small one)
     static float BS() { return WORLD / BN; }
@@ -309,7 +310,7 @@ struct World {
                 if (q.shape == 2 ? d.y > q.r * 0.9f || d.y < -2 : d.y < -3) return;   // way under it
                 float r = q.r + rad, l2 = d.x * d.x + d.z * d.z; if (l2 < r * r && l2 > 1e-6f) { float l = sqrtf(l2), k = (r - l) / l; p.x += d.x * k; p.z += d.z * k; }
             } else if (q.shape == 3 || q.shape == 6 || q.shape == 7) {
-                if (d.y > q.half.y * 2 - (q.shape != 3 ? .05f : map == MAP_SKY ? .34f : ledge) || d.y < -2) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
+                if (d.y > q.half.y * 2 - (q.shape != 3 ? .05f : map == MAP_SKY ? .34f : ledge) || d.y < -1.8f) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
                 float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c, hx = q.half.x, hz = q.half.z;
                 if (q.shape == 6 && d.y > q.h * (hz - clampf(lz, -hz, hz)) / (2 * hz) - .45f) return;   // on the slope, not against it
                 float cx = clampf(lx, -hx, hx), cz = clampf(lz, -hz, hz), ex = lx - cx, ez = lz - cz, l2 = ex * ex + ez * ez, mx = 0, mz = 0;

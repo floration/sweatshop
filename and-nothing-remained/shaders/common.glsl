@@ -124,12 +124,18 @@ vec3 voidCol(vec3 d) {   // canopy: the void looking along d, black with a slow 
     vec3 q = vec3(0.085, 0.118, 0.112)*smoothstep(0.40, 0.85, a*0.45 + b*0.40 + c*0.25); return mix(q, skyCol(d), 1.0 - exp(-pow(t/v.fog.x, 1.7))); }
 // ---- blackout's shadows. Everything standing in the room fills whole one-metre cells, and the height samples under it carry its height
 // (-0.1 mm a metre, see dark.inl), so a ray to the light only has to step through the cells between: exact, and hard-edged like a real flash
+// Rooms with several floors also have a number for every cell (World::solid): bits 0-3 which floors of it are solid, 4-6 which have a closed floor under them, 7-10 a thin wall on its north side, 11-14 on its west
+int solidAt(int so, ivec2 c) { c -= 100; return so == 0 || any(lessThan(c, ivec2(0))) || any(greaterThan(c, ivec2(55))) ? 0 : int(H[so + c.y*56 + c.x]); }
 float boxShade(vec3 a, vec3 b) {   // world space. 1: a sees b
+    int so = H[HN*HN + 1] > 0.0 ? HN*HN + 4 + int(H[HN*HN])*4 : 0;
     vec2 d = b.xz - a.xz; d = mix(d, vec2(1e-5), lessThan(abs(d), vec2(1e-5))); ivec2 c = ivec2(floor(a.xz)), st = ivec2(sign(d)); vec2 inv = 1.0/d, tD = abs(inv), tM = (vec2(c) + max(vec2(st), 0.0) - a.xz)*inv; float t = 0.0;
     for (int i = 0; i < 72; i++) {
         float t1 = min(min(tM.x, tM.y), 1.0), top = -1e4*max(max(hAt(c), hAt(c + ivec2(1,0))), max(hAt(c + ivec2(0,1)), hAt(c + ivec2(1,1))));   // a cell is filled only if all four of its corners are
         if (top > 0.2 && min(mix(a.y, b.y, t), mix(a.y, b.y, t1)) < top) return 0.0;
-        if (t1 >= 1.0) return 1.0; t = t1; if (tM.x < tM.y) { c.x += st.x; tM.x += tD.x; } else { c.y += st.y; tM.y += tD.y; }
+        float y0 = mix(a.y, b.y, t), y1 = mix(a.y, b.y, t1), lo = min(y0, y1), hi = max(y0, y1); int q = solidAt(so, c);
+        if (q != 0) for (int l = 0; l < 4; l++) { float f = float(l)*3.0; if ((q >> l & 1) != 0 && hi > f + 0.02 && lo < f + 2.98) return 0.0; if (l > 0 && (q >> (3 + l) & 1) != 0 && lo < f - 0.15 && hi > f - 0.15) return 0.0; }
+        if (t1 >= 1.0) return 1.0; t = t1; bool ex = tM.x < tM.y; ivec2 e = c; if (ex) { c.x += st.x; tM.x += tD.x; } else { c.y += st.y; tM.y += tD.y; }
+        if (so != 0) { if ((ex ? st.x : st.y) > 0) e = c; int l = clamp(int(floor(y1/3.0)), 0, 3); if ((solidAt(so, e) >> ((ex ? 11 : 7) + l) & 1) != 0) return 0.0; }
     }
     return 1.0; }
 float menShade(vec3 rel, vec3 L) {   // people: a head on shoulders on legs, softer the further the shadow falls
