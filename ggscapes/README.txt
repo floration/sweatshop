@@ -36,7 +36,7 @@ LETTING AN AI WORK IT (the AI button at the bottom of the tools)
   nodes, look at the picture, save and export. It works through the window itself, so you see its pointer move and click, and
   the Live page lists every step while it happens, with the time it took. Slow, Normal and Fast set how quickly it moves.
   Pause waits, Stop ends it (so does Esc while it works), and Undo takes its steps back like yours.
-  Connecting is off until you switch it on, and only programs on this PC can reach it; web pages are turned away.
+  Connecting is off until you switch it on, and only programs on this PC can reach it; web pages from the internet are turned away.
 
   Claude Desktop, LM Studio, Cursor    AI, Connect, Copy the setup, and paste that into the program's MCP settings file:
       { "mcpServers": { "ggscapes": { "command": "C:\\where it is\\ggscapes_prebuilt.exe", "args": ["--mcp"] } } }
@@ -45,6 +45,8 @@ LETTING AN AI WORK IT (the AI button at the bottom of the tools)
       claude mcp add --transport http ggscapes http://127.0.0.1:47800/mcp
     Any other program that speaks MCP over HTTP takes the same address. If 47800 is taken it is the next free one, up to
     47809: the Connect page says which.
+  llama-server's own web page          switch connecting on, then add http://127.0.0.1:47800/mcp to its MCP servers, without its
+    proxy. This goes for every web page this PC serves itself, opened by 127.0.0.1 or localhost; pages from anywhere else stay out.
   A model of your own, no other program needed    AI, Model: Ollama, LM Studio, OpenAI, Claude, or any address that speaks
     OpenAI's way (llama.cpp, vLLM, OpenRouter ...). Then type what you want at the bottom of the Live page. The model has to
     be able to use tools. If it cannot look at pictures, switch that off and it works by names and numbers. A key is kept in

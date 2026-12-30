@@ -31,9 +31,9 @@ void Conn::reply(int code, const char* type, const std::string& body, const std:
     const char* word = code == 200 ? "OK" : code == 202 ? "Accepted" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 405 ? "Method Not Allowed" : code == 413 ? "Payload Too Large" : code == 503 ? "Service Unavailable" : "Error";
     std::string h = "HTTP/1.1 " + std::to_string(code) + " " + word + "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
     if (type && *type) h += std::string("Content-Type: ") + type + "\r\n";
-    send(h + more + "\r\n" + body);
+    send(h + cors + more + "\r\n" + body);
 }
-bool Conn::stream() { return send("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/event-stream\r\n\r\n"); }
+bool Conn::stream() { return send("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/event-stream\r\n" + cors + "\r\n"); }
 bool Conn::gone() {
     fd_set r;
     FD_ZERO(&r);
@@ -164,7 +164,13 @@ int serve(int port, int tries, Handler h) {
                 Request q;
                 Conn o = { (unsigned long long)c };
                 int bad = 0;
-                if (readOne(c, q, bad)) h(q, o);
+                const bool read = readOne(c, q, bad), page = read && !q.get("origin").empty() && !strange(q);
+                if (page) // a web page served by this PC, like the one llama-server has
+                    o.cors = "Access-Control-Allow-Origin: " + q.get("origin") + "\r\nVary: Origin\r\nAccess-Control-Expose-Headers: Mcp-Session-Id\r\n";
+                if (page && q.method == "OPTIONS") { // its browser asks first
+                    const std::string wants = q.get("access-control-request-headers");
+                    o.reply(200, "", "", "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\nAccess-Control-Allow-Headers: " + (wants.empty() ? std::string("content-type") : wants) + "\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n");
+                } else if (read) h(q, o);
                 else if (bad) o.reply(bad, "text/plain", "that request could not be read\n");
                 shutdown(c, SD_SEND);
                 char b[512];
@@ -217,6 +223,11 @@ int fetch(const char* method, const std::string& url, const std::string& headers
         if (!call.stop && WinHttpSendRequest(r, hd.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hd.c_str(), (DWORD)-1, body.empty() ? 0 : (void*)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0) && WinHttpReceiveResponse(r, 0) &&
             WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, 0, &code, &sz, 0)) {
             status = (int)code;
+            wchar_t hw[4096] = {};
+            DWORD hs = sizeof hw - 2;
+            call.head.clear();
+            if (WinHttpQueryHeaders(r, WINHTTP_QUERY_RAW_HEADERS_CRLF, 0, hw, &hs, 0))
+                for (const wchar_t* p = hw; *p; p++) call.head += *p < 128 ? (char)*p : '?';
             char b[8192];
             for (;;) {
                 DWORD k = 0;

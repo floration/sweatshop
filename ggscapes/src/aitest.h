@@ -174,6 +174,24 @@ static void aiTest(bool readsOnly) {
         CHECK(st == 400, "broken JSON gets %d", st);
         p.post("/mcp", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", st, "Origin: https://evil.example\r\n");
         CHECK(st == 403, "a web page gets %d", st);
+        { // the web page of a llama-server on this PC, the way its browser does it
+            const std::string o = "Origin: http://127.0.0.1:8080\r\n", yes = "Access-Control-Allow-Origin: http://127.0.0.1:8080\r\n";
+            std::string why, got;
+            auto take = [&](const char* d, size_t n) { got.append(d, n); };
+            wire::Call a, b, c, d;
+            st = wire::fetch("OPTIONS", p.base + "/mcp", o + "Access-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: content-type,mcp-protocol-version,mcp-session-id\r\n", "", take, a, why, 10000);
+            CHECK(st == 200 && a.head.find(yes) != std::string::npos && a.head.find("Allow-Headers: content-type,mcp-protocol-version,mcp-session-id") != std::string::npos && a.head.find("Allow-Methods: GET, POST") != std::string::npos, "a browser that asks first is let in: %d", st);
+            got.clear();
+            st = wire::fetch("POST", p.base + "/mcp", o + "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"clientInfo\":{\"name\":\"llama page\"}}}", take, b, why, 10000);
+            const size_t s0 = b.head.find("Mcp-Session-Id: ");
+            CHECK(st == 200 && got.find("serverInfo") != std::string::npos && b.head.find(yes) != std::string::npos && b.head.find("Expose-Headers: Mcp-Session-Id") != std::string::npos && s0 != std::string::npos, "and connects");
+            const std::string ses = s0 == std::string::npos ? "" : b.head.substr(s0, b.head.find("\r\n", s0) - s0 + 2);
+            got.clear();
+            st = wire::fetch("POST", p.base + "/mcp", o + ses + "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n", "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"state\",\"arguments\":{},\"_meta\":{\"progressToken\":1}}}", take, c, why, 60000);
+            CHECK(st == 200 && c.head.find(yes) != std::string::npos && got.find("camera") != std::string::npos && g_ai.lastWho == "llama page", "and uses a tool, live, as %s", g_ai.lastWho.c_str());
+            st = wire::fetch("OPTIONS", p.base + "/mcp", "Origin: https://evil.example\r\nAccess-Control-Request-Method: POST\r\n", "", take, d, why, 10000);
+            CHECK(st == 403 && d.head.find("Access-Control") == std::string::npos, "a page from elsewhere is not: %d", st);
+        }
         const std::string r = p.post("/api/state", "", st);
         CHECK(st == 200 && r.find("\"ok\":true") != std::string::npos, "plain HTTP: %.300s", r.c_str());
         ok("wait", "{}", "grown");

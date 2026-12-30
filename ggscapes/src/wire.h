@@ -18,6 +18,7 @@ struct Request {
 };
 struct Conn { // who asked
     unsigned long long sock;
+    std::string cors; // header lines for a web page of this PC: without them its browser keeps the answer to itself
     bool send(const std::string& d);
     void reply(int code, const char* type, const std::string& body, const std::string& more = ""); // more: header lines, each with \r\n
     bool stream();                                                                                 // starts a text/event-stream
@@ -31,6 +32,7 @@ bool strange(const Request& q); // it comes from a web page, or by a name that i
 struct Call { // so that another thread can cut it short
     std::atomic<bool> stop{ false };
     std::atomic<void*> open{ nullptr };
+    std::string head; // the header lines of the answer
     void cut();
 };
 // 0 and why, or the status. got: the answer, as it comes in
