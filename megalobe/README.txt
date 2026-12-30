@@ -108,11 +108,14 @@ BUILD
   "same" prints a fingerprint of the standard cities 1 to 3 (they must not change by accident: f05e10b1, e711255b, ce4b2a6c).
   "custom 0 10" builds cities 0 to 10 of a list of odd ones (smallest, largest, tallest..., random from 11 on) and tries them out.
   "custom 100 104" does that with the giant ones: 256 x 256 blocks, 10000 floors, everything at its end.
+  "speed" times how long nine cities take, small to giant, with a fingerprint of everything that comes out: whoever makes it quicker still
+  compares those. src\finish.inl and Laps in src\base.h say what takes how long.
   "rules city2 as 4" is the long test on odd city 4, "odd 1 shots" takes pictures of odd city 1.
   "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 
 HOW IT WORKS
   src\city.h     the city. It grew out of the city generator in ..\ggscapes (src\gen_fortworth.h)
+  src\finish.inl     what is worked out once it stands: rooms and doors, the pieces for the card, how much sky one sees. On several threads
   src\recipe.h   the numbers a city is made from, and the measures that follow from them
   src\creator.inl    the pages of the city creator
   src\districts.inl  the districts, the raised roads, the airport and the skyport

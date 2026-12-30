@@ -11,6 +11,10 @@
 #include <algorithm>
 #include <thread>
 #include <atomic>
+#include <chrono>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -66,6 +70,14 @@ static inline u32 hs(u32 x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *=
 static inline u32 hs3(u32 a, u32 b, u32 c) { return hs(a + 0x9e3779b9u * hs(b + 0x85ebca6bu * hs(c + 1u))); }
 static inline float hf(u32 a, u32 b, u32 c) { return (hs3(a, b, c) >> 8) * (1.0f / 16777216.0f); }
 
+static inline int ctz64(u64 v) { // the lowest bit that is set. v is not 0
+#ifdef _MSC_VER
+    unsigned long i; _BitScanForward64(&i, v); return (int)i;
+#else
+    return __builtin_ctzll(v);
+#endif
+}
+
 // Runs f(i) for i in 0..n-1 on a few threads. Never more than half the PC.
 template <class F> static void spread(int n, F f) {
     int k = tmin(10, tmax(1, (int)std::thread::hardware_concurrency() / 2));
@@ -77,6 +89,23 @@ template <class F> static void spread(int n, F f) {
     for (auto& x : t) x.join();
     if (full) throw std::bad_alloc();
 }
+
+// Throws dice for one thing after the other until there are enough that fit, at most so many times. Whether they fit is looked up on several threads,
+// but what comes out, and where the dice are afterwards, is the same as one by one. make must always throw as many dice
+template <class T, class M, class O> static void choose(u32& r, int tries, size_t want, std::vector<T>& out, M make, O fits) {
+    const int B = 1024; std::vector<T> c; std::vector<u32> after; std::vector<u8> good;
+    for (int n = 0; n < tries && out.size() < want; n += B) {
+        const int k = tmin(B, tries - n); c.clear(); after.clear(); good.assign(k, 0); u32 q = r; for (int i = 0; i < k; i++) c.push_back(make(q)), after.push_back(q);
+        spread((k + 15) / 16, [&](int s) { for (int i = s * 16; i < tmin(k, s * 16 + 16); i++) good[i] = fits(c[i]); });
+        for (int i = 0; i < k && out.size() < want; i++) { r = after[i]; if (good[i]) out.push_back(c[i]); }
+    }
+}
+
+struct Laps { // how long each part of something took, all in one line
+    std::chrono::steady_clock::time_point t = std::chrono::steady_clock::now(); std::string s;
+    float ms() const { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t).count(); }
+    void operator()(const char* name) { char b[64]; snprintf(b, sizeof b, "%s%s %.0f", s.empty() ? "" : ", ", name, ms()); s += b; t = std::chrono::steady_clock::now(); }
+};
 
 void logf_(const char* fmt, ...);
 #define LOG(...) logf_(__VA_ARGS__)

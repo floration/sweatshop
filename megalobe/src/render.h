@@ -226,18 +226,18 @@ struct Renderer {
     static u16 half(float f) { u32 x; memcpy(&x, &f, 4); int e = (int)(x >> 23 & 255) - 112; return e <= 0 ? 0 : (u16)(e << 10 | (x >> 13 & 1023)); }
     void setModels(const Models& m) { models = &m; verts = makeBuf(m.v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); memcpy(verts.p, m.v.data(), m.v.size() * sizeof(Vtx)); LOG("models: %d triangles", (int)m.v.size() / 3); }
     void setCity(const City& c) {
-        VKC(vkDeviceWaitIdle(dev)); city = &c; freeBuf(boxes); freeBuf(looks); freeBuf(cells); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        c.lap = Laps(); VKC(vkDeviceWaitIdle(dev)); city = &c; freeBuf(boxes); freeBuf(looks); freeBuf(cells); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         boxes = makeStill(c.box.data(), c.box.size() * sizeof(Box), SB); looks = makeStill(c.looks.data(), c.looks.size() * sizeof(Look), SB); cells = makeStill(c.cells.data(), c.cells.size() * 4, SB);
         for (int i = 0; i < FIF; i++) { freeBuf(uidx[i]); freeBuf(ubld[i]); uidx[i] = makeBuf(tmin(c.box.size() * 5 + 64, (size_t)8000000) * 4, SB); ubld[i] = makeBuf((c.bld.size() + 16) * sizeof(BldU), SB); } fine = .35f;
         if (sky.w != City::SX || sky.d != City::SZ) { const VkImageUsageFlags TD_ = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT; freeImg(sky); freeImg(top); sky = makeImg(VK_FORMAT_R8_UNORM, City::SX, City::SY, TD_, City::SZ); top = makeImg(VK_FORMAT_R16_SFLOAT, City::HX, City::HZ, TD_); } // a city of another size
         fill(sky, c.sky.data(), c.sky.size()); std::vector<u16> t(c.top.size()); for (size_t i = 0; i < t.size(); i++) t[i] = half(c.top[i]); fill(top, t.data(), t.size() * 2);
-        ball.resize(c.box.size()); for (size_t i = 0; i < ball.size(); i++) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; }
+        c.lap("card"); ball.resize(c.box.size()); City::chunks(ball.size(), [&](size_t i) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; });
         bunch.clear(); for (size_t i = 0; i < ball.size();) { // up to 64 that follow each other, as long as they are close: whatever was built together is
             Bunch g; g.a = (u32)i; vec3 lo = ball[i].c - ball[i].h, hi = ball[i].c + ball[i].h; g.amp = ball[i].amp; g.big = ball[i].r; size_t k = i + 1;
             for (; k < ball.size() && k < i + 64 && g.big < 2000; k++) { const Ball& o = ball[k]; if (o.r > 2000) break; const vec3 a = o.c - o.h, b = o.c + o.h, l = V(tmin(lo.x, a.x), tmin(lo.y, a.y), tmin(lo.z, a.z)), h = V(tmax(hi.x, b.x), tmax(hi.y, b.y), tmax(hi.z, b.z)); if (len(h - l) > 600 && len(h - l) > 3 * g.big) break; lo = l; hi = h; g.amp = tmax(g.amp, o.amp); g.big = tmax(g.big, o.r); }
             g.b = (u32)k; g.c = (lo + hi) * .5f; g.r = len(hi - lo) * .5f; bunch.push_back(g); i = k;
         }
-        LOG("      card: %d boxes in %d bunches, %.0f MB", (int)ball.size(), (int)bunch.size(), (boxes.size + looks.size + 2 * (uidx[0].size + ubld[0].size)) / 1048576.0);        fresh = true; writeSet();
+        c.lap("bunches"); LOG("      ms: %s", c.lap.s.c_str()); LOG("      card: %d boxes in %d bunches, %.0f MB", (int)ball.size(), (int)bunch.size(), (boxes.size + looks.size + 2 * (uidx[0].size + ubld[0].size)) / 1048576.0);        fresh = true; writeSet();
     }
     void writeSet() {
         if (!scene.i || !boxes.b) return;

@@ -275,20 +275,23 @@ struct Game {
 
     // ---- beginning
     void begin() {
-        rid = snag = RideId(); hail = -1; room = 0; cabK = -1; gateT = 0; trip = Trip(); C.gate = City::Gate(); web = zip = cling = webbed = false; webT = 1;
+        C.lap = Laps(); rid = snag = RideId(); hail = -1; room = 0; cabK = -1; gateT = 0; trip = Trip(); C.gate = City::Gate(); web = zip = cling = webbed = false; webT = 1;
         hoists.assign(C.bld.size(), Hoist()); glass.assign(C.bld.size(), 0); for (const Lift& l : C.lift) glass[l.bld] = 1;
         quitJob(); again = won = -1; storm = 0; if (planOf != C.made) plan.clear();
         every.clear(); cabsAt.y = -1e9f; C.focus = V((HC + 1) * CELL, 0, (C.strad0 + 7.f) * CELL); C.tick(t, 1); T.start(C, 5200); sweep(); veh.clear(); cur = -1; mode = FOOT; chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, blow());
-        const float z = (C.strad0 + 7) * CELL; pos = V((HC + 1) * CELL + 8.5f, .25f, z + 40); // a few blocks south of the one that stands over the road
+        C.lap("traffic"); const float z = (C.strad0 + 7) * CELL; pos = V((HC + 1) * CELL + 8.5f, .25f, z + 40); // a few blocks south of the one that stands over the road
         yaw = -.35f; pitch = .32f; who = 0; lean = V(0, 0, 0); flew = false; zone = -1;
         if (blocked(pos)) unstick(); startP = pos;
         if (seen.size() != C.bld.size()) seen.assign(C.bld.size(), 0);
         crown.assign(C.bld.size(), 0); for (const Spot& s : C.spot) if (s.bld && s.kind == 1) crown[s.bld] = tmax(crown[s.bld], s.p.y); // as high as a lift goes
-        for (size_t i = 1; i < C.bld.size(); i++) { const int z_ = C.bld[i].size; if (!glass[i] && ((z_ >= 1 && z_ <= 3) || z_ == 5) && hoist((int)i).state == 1) crown[i] = hoists[i].r.y; }
-        stand.clear(); for (const Pad& p : C.pad) for (const Spot& s : C.spot) if (s.kind == 1 && s.bld == p.bld && fabsf(s.p.y - p.p.y) < 1) { wait(p.p, p.bld, stand.size() % 4 == 2 ? M_FLYCAR : M_HELI, (stand.size() * 7 % 4) * PI / 2); break; }
+        { std::vector<int> l; for (size_t i = 1; i < C.bld.size(); i++) { const int z_ = C.bld[i].size; if (!glass[i] && ((z_ >= 1 && z_ <= 3) || z_ == 5)) l.push_back((int)i); }
+          spread((int)l.size(), [&](int k) { if (hoist(l[k]).state == 1) crown[l[k]] = hoists[l[k]].r.y; }); } // each of them only touches its own
+        C.lap("roofs"); std::vector<std::pair<int, float>> up_; for (const Spot& s : C.spot) if (s.kind == 1) up_.push_back({ s.bld, s.p.y }); std::sort(up_.begin(), up_.end());
+        stand.clear(); for (const Pad& p : C.pad) for (auto s = std::lower_bound(up_.begin(), up_.end(), std::make_pair(p.bld, -1e9f)); s != up_.end() && s->first == p.bld; ++s) if (fabsf(s->second - p.p.y) < 1) { wait(p.p, p.bld, stand.size() % 4 == 2 ? M_FLYCAR : M_HELI, (stand.size() * 7 % 4) * PI / 2); break; }
         for (const City::Strip& s : C.sky2) { for (float q : { s.z0 + 90, (s.z0 + s.z1) / 2 + 130, s.z1 - 70 }) wait(V(s.x + 30, C.skyY, q), 0, M_HELI, PI / 2); wait(V(s.x + 27, C.skyY, s.z0 + 118), 0, M_JET, -PI / 2); wait(V(s.x + 27, C.skyY, s.z0 + 146), 0, M_SJET, -PI / 2); wait(V(s.x + 30, C.skyY, s.z1 - 92), 0, M_FLYCAR, -PI / 2); }
         for (int k = 0; k < 3; k++) wait(V(AIR_X + 330 + 26 * k, .25f, JX * CELL + 560), 0, M_HELI, 0); for (int k = 0; k < 2; k++) wait(V(AIR_X + 480, .25f, JX * CELL - 560 + 30 * k), 0, M_JET, PI / 2), wait(V(AIR_X + 420 + 9 * k, .25f, JX * CELL + 560), 0, k ? M_BIKE : M_FLYCAR, 0); wait(V(AIR_X + 480, .25f, JX * CELL - 495), 0, M_SJET, PI / 2);
         for (int i = HC; i < HC + 2; i++) for (int j = C.strad0 + 6; j < C.strad0 + 8; j++) { std::vector<Prop>& q = C.prop[j][i]; q.erase(std::remove_if(q.begin(), q.end(), [&](const Prop& p) { return (p.mesh == P_SHELTER || p.mesh == P_CART || p.mesh == P_PLANTER || (p.mesh >= P_TREE && p.mesh <= P_TREE_C)) && fabsf(p.x - pos.x) < 12 && p.z < z + 60 && p.z > z - 40; }), q.end()); } // a clear view to begin with
+        C.lap("machines");
     }
     void wait(vec3 p, int b, int mesh, float yaw_) { static const u32 K[] = { 0x2a5a8a, 0xd8d6cc, 0x9c2f22, 0x31503c, 0x20242a }, J[] = { 0xc8ccd0, 0x4a5560, 0x7a8088 }; const u32 n = (u32)stand.size(); Stand h = { p, b, -1e9, mesh, yaw_, mesh == M_HELI ? K[n % 5] : mesh == M_JET ? J[n % 3] : mesh == M_SJET ? (b || p.y > 100 ? 0xd8d2c4u : ownTint(6)) : carTint(M_SUPER, hs(n)) }; stand.push_back(h); }
     void unstick() { for (float d = 1; d < 60; d += 1) for (int k = 0; k < 12; k++) { vec3 p = pos + V(cosf(k * .5236f) * d, .3f, sinf(k * .5236f) * d); if (!blocked(p)) { pos = p; return; } } }

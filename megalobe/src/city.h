@@ -610,9 +610,10 @@ struct City {
     u32 made = 0; // how many cities there have been so far
     int asked[8] = {}; // how many of each size there should be. count: how many there was room for
 
+    mutable Laps lap;
     void build(u32 s) { const Recipe r = rc; build(s, r); }
     void build(u32 s, const Recipe& r) {
-        made++; rc = r; tidy(rc); layout(rc); SK = GX * GZ > 10000 ? 2 : 1; SX = GX * 4 / SK; SZ = GZ * 4 / SK; HX = GX * 12; HZ = GZ * 12; quarters();
+        lap = Laps(); made++; rc = r; tidy(rc); layout(rc); SK = GX * GZ > 10000 ? 2 : 1; SX = GX * 4 / SK; SZ = GZ * 4 / SK; HX = GX * 12; HZ = GZ * 12; quarters();
         memset(asked, 0, sizeof asked); asked[3] = rc.ultra; for (int z = 0; z < 5; z++) if (!z || rc.deep[z - 1]) { asked[2] += rc.mega[z]; asked[1] += rc.huge[z]; asked[!z || rc.kind[z - 1] == 2 ? 4 : 6] += rc.wide[z]; asked[5] += rc.large[z]; }
         seed = s; salt = 0; sky2.clear(); skyS = FU(300); skyY = skyS * 4 + 2.f; rampUp.clear();
         looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear(); smoke.clear(); crane.clear(); gondola.clear(); route.clear(); foot.clear(); drive.clear(); giants.clear(); act.make(GX, GZ); prop.make(GX, GZ); own.make(GX, GZ, -1); layer.make(GX, GZ, G_PLAZA); cells.assign((size_t)(GX + 2) * (GZ + 2), 0);
@@ -648,19 +649,26 @@ struct City {
         static const int HS[8][2] = { { 2, 2 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 2 }, { 1, 1 }, { 1, 2 }, { 1, 1 } };
         for (int k = 0; k < rc.huge[0]; k++) for (int n = 0; n < 9000; n++) { int i = I0 + ri(DGX), j = J0 + ri(DGZ), w = HS[k % 8][0], d = HS[k % 8][1]; if (within(i, j, w, d) && clears(rc.fHuge, i, j, w, d)) { huge(k, i, j, w, d); break; } }
         for (int k = 0; k < rc.large[0]; k++) for (int n = 0; n < 9000; n++) { const int w = k % 5 == 4 ? 2 : 1, i = I0 + ri(DGX), j = J0 + ri(DGZ); if (within(i, j, w, 1) && clears(rc.fLarge, i, j, w, 1)) { large(4, k, i, j, w, 1); break; } }
+        lap("giants");
         for (int j = J0; j < J0 + DGZ; j++) for (int i = I0; i < I0 + DGX; i++) if (own[j][i] == -1) block(i, j);
+        lap("downtown");
         // and what grew around it
         for (int z = 1; z < 5; z++) if (rc.deep[z - 1]) district(z);
+        lap("districts");
         for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (own[j][i] == -1 && quarterOf(i, j) >= 0) quarter(i, j, quarterOf(i, j)); else if (own[j][i] == -1) switch (zoneOf(i, j)) { case 1: homes(i, j); break; case 2: works(i, j); break; case 3: shops(i, j); break; case 4: offices(i, j); break; }
+        lap("zones");
         interstate();
         skyways();
         bridges();
         airport();
         outskirts();
+        lap("roads");
         streets();
         gateways();
+        lap("streets");
         finish();
         settle();
+        lap("people"); LOG("      ms: %s", lap.s.c_str());
     }
     void streets() {
         for (int j = 0; j < GZ; j++)
@@ -842,7 +850,6 @@ struct City {
 
     // ---- finding things
     static const int BIN = 32, BM = 768; int BX = 1, BZ = 1; // from -BM on, to beyond the airport
-    Field<std::vector<int>> bin; // masses. A tower that swings far is in there as a whole, as minus its number in tower - 1
     std::vector<int> far_; // reach beyond
     struct Tower { int bld; float x0, z0, x1, z1; std::vector<int> all; std::vector<std::vector<int>> lv; }; // lv: what of it there is in every SLAB voxels of height, if it is worth sorting
     static const int SLAB = 512; std::vector<Tower> tower;
@@ -853,65 +860,7 @@ struct City {
     static float levelY(int k) { float q = k / (float)(SY - 1); return SKY_H * q * q; }
     float leanAt(const Bld& b, float y) const { const float t_ = clampf(y / b.H, 0, 1.15f); return 6 + b.amp * 14 * tmin(1.f, t_ * t_ * (3 - t_) * .5f + .15f); } // how far it may stick out of where it stands, in the worst wind there is (9.6)
 
-    // ---- who gets rooms, where one walks in, and where the elevators go
-    struct Entry { vec3 p; int m, face; }; // p: on the sidewalk in front of it
-    std::vector<int> door0; // the entrances of building b are entry[door0[b]] up to door0[b + 1]
-    std::vector<Entry> entry; std::vector<std::vector<int>> rooms; // rooms: for every building the masses one can walk around in, the largest first
-    int useFor(const Look& l) const {
-        static const int H[] = { T_SASH, T_BALC, T_BALC_B, T_BALC_C, T_BAY, T_SHUT, T_GARDEN, T_SCALLOP, T_HOUSE, T_CAPSULE, T_PUNCH, T_ARCH, T_GREENW, T_PANEL, T_TIN, T_PILA }, W[] = { T_FAB, T_FAB_PIPE, T_FAB_DUCT, T_FAB_WIN, T_DOCK, T_PLAIN, T_PIER, T_LOUVER, T_TRUSS };
-        const int t = l.k[LK_MID]; if (t == T_DATA) return 4; if (t == T_GARAGE) return 5; if (l.k[LK_G0] == T_MALL || t == T_SHOP) return 3; for (int q : H) if (q == t) return 1; for (int q : W) if (q == t) return 2; return 0;
-    }
-    static bool meet(const Mass& a, const Mass& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1 && a.y0 < b.y1 - 12 && b.y0 < a.y1 - 12; }
-    void doors(Mass& m, int id, std::vector<Entry>& got) const {
-        const int sx = m.x1 - m.x0, sz = m.z1 - m.z0, SH = shellOf(m), cn = looks[m.look].k[LK_CORNER];
-        for (int f = 0; f < 4; f++) {
-            const int L = f < 2 ? sz : sx, mid = ((L - 16) / 2) & ~3;
-            for (int n = 0; n < tmax(15, L / 16 + 1); n++) {
-                const int u = mid + (n & 1 ? 1 : -1) * ((n + 1) / 2) * 16; if (u + 4 < SH || u + 12 > L - SH || u < cn || u + 16 > L - cn) continue;
-                const vec3 o = f == 0 ? V(-1, 0, 0) : f == 1 ? V(1, 0, 0) : f == 2 ? V(0, 0, -1) : V(0, 0, 1), s = f < 2 ? V(0, 0, 1) : V(1, 0, 0); const float c = (u + 8) * VX; const vec3 w = f == 0 ? V(m.x0 * VX, 0, m.z0 * VX + c) : f == 1 ? V(m.x1 * VX, 0, m.z0 * VX + c) : f == 2 ? V(m.x0 * VX + c, 0, m.z0 * VX) : V(m.x0 * VX + c, 0, m.z1 * VX);
-                bool ok = true; for (float q : { .3f, 1.0f, 1.7f, 2.4f }) for (float t_ = -.9f; t_ < 1 && ok; t_ += .45f) { const vec3 p = w + o * q + s * t_; ok = solidAt(p + V(0, .1f, 0)) != 0 && !solidAt(p + V(0, .4f, 0)) && !solidAt(p + V(0, 1.1f, 0)) && !solidAt(p + V(0, 1.9f, 0)) && !solidAt(p + V(0, 2.6f, 0)); }
-                for (float q : { 1.5f, 3.0f }) { const vec3 p = w + o * q; if (ok) around(p.x, 1, p.z, [&](const Mass& n_) { const int x = ifloor(p.x * 4), z = ifloor(p.z * 4); if (n_.kind == K_WALLS && n_.y0 < 8 && x >= n_.x0 && z >= n_.z0 && x < n_.x1 && z < n_.z1) ok = false; }); }
-                for (float t_ : { -1.f, 0.f, 1.f }) for (float q : { .4f, 2.0f, 3.4f }) { const vec3 p = w - o * q + s * t_; if (ok) around(p.x, 1, p.z, [&](const Mass& n_) { const int x = ifloor(p.x * 4), z = ifloor(p.z * 4); if (n_.kind == K_SOLID && n_.y0 < 10 && n_.y1 > 2 && x >= n_.x0 && z >= n_.z0 && x < n_.x1 && z < n_.z1) ok = false; }); } // nor onto the back of a glass lift, or the shop window of the neighbors
-                if (!ok) continue; Entry e = { w + o * 1.4f + V(0, .25f, 0), id, f }; got.push_back(e); m.door[f >> 1] |= (u32)(u + 1) << (f & 1) * 16; break;
-            }
-        }
-    }
-    bool elevators(Mass& m, int tall, std::vector<Entry>& got) const { // no door may open onto the back of them
-        const int sx = m.x1 - m.x0, sz = m.z1 - m.z0, SH = shellOf(m), ix = sx - 2 * SH, iz = sz - 2 * SH;
-        auto set = [&](int x, int z, int n, int f) { m.bank = (m.bank & 1u << 31) | (u32)x | (u32)z << 12 | (u32)(n - 1) << 24 | (u32)f << 26 | (u32)tall << 28; };
-        if (tmin(ix, iz) >= 48) { int f = iz >= ix ? 3 : 1; for (int q : { 3, 2, 1, 0 }) if (doorOf(m, q) >= 0) f = q; const int n = tmax(1, tmin(4, (f < 2 ? iz : ix) / 34)), w = n * 14; if (f < 2) set((sx - 14) / 2, (sz - w) / 2, n, f); else set((sx - w) / 2, (sz - 14) / 2, n, f); return true; }
-        for (int pass = 0; pass < 2; pass++) for (int f = 0; f < 4; f++) { // with its back to wall f
-            const int deep = f < 2 ? ix : iz, along = f < 2 ? iz : ix; if (deep < 24 || along < 14) continue; if (!pass && doorOf(m, f ^ 1) < 0 && m.y0 == 0) continue;
-            for (int k = 0; k < 3; k++) {
-                const int a = SH + (k == 0 ? (along - 14) / 2 : k == 1 ? 0 : along - 14); bool ok = true;
-                for (int g = 0; g < 4 && ok; g++) { const int d = doorOf(m, g); if (d < 0 || g == (f ^ 1)) continue; if (g == f) ok = d + 14 <= a || d + 2 >= a + 14; else { const int lo = f & 1 ? (f < 2 ? sx : sz) - SH - 18 : SH, hi = lo + 18; const bool near_ = (g & 1) ? (f < 2 ? sz : sx) - SH - (a + 14) < 7 : a - SH < 7; ok = !near_ || d + 14 <= lo || d + 2 >= hi; } }
-                if (!ok) continue; const int b = f & 1 ? (f < 2 ? sx : sz) - SH - 14 : SH; if (f < 2) set(b, a, 1, f ^ 1); else set(a, b, 1, f ^ 1); return true;
-            }
-        }
-        for (size_t k = 0; k < got.size() && got.size() > 1; k++) { std::vector<Entry> less = got; const int f = got[k].face; less.erase(less.begin() + k); const u32 was = m.door[f >> 1]; m.door[f >> 1] &= f & 1 ? 65535u : ~65535u; if (elevators(m, tall, less)) { got = less; return true; } m.door[f >> 1] = was; }
-        return false;
-    }
-    void interiors() {
-        entry.clear(); rooms.assign(bld.size(), std::vector<int>()); gate = Gate(); now.assign(bld.size(), Sway()); std::vector<std::vector<int>> of(bld.size());
-        for (size_t i = 0; i < mass.size(); i++) if (mass[i].kind == K_WALLS && (mass[i].bld || mass[i].y0 == 0)) of[mass[i].bld].push_back((int)i);
-        auto size = [&](int i) { const Mass& m = mass[i]; return (float)(m.x1 - m.x0) * (m.y1 - m.y0) * (m.z1 - m.z0); };
-        Field<std::vector<int>> lot; lot.make(GX + 40, GZ + 40); // the low houses, of which there are thousands, by the block they stand on
-        auto cover = [&](const Mass& m, auto f) { auto at = [](int v, int n) { return tmax(0, tmin(n + 39, ifloor(v / (float)(CELL * 4)) + 20)); }; for (int j = at(m.z0, GZ); j <= at(m.z1, GZ); j++) for (int i = at(m.x0, GX); i <= at(m.x1, GX); i++) f(lot[j][i]); };
-        auto note = [&](const Mass& m, int k) { cover(m, [&](std::vector<int>& c) { c.push_back(k); }); };
-        door0.assign(bld.size() + 1, 0);
-        for (size_t b = 0; b < of.size(); b++) {
-            door0[b] = (int)entry.size(); std::vector<int>& l = of[b]; std::stable_sort(l.begin(), l.end(), [&](int p, int q) { return size(p) > size(q); }); std::vector<int>& in = rooms[b];
-            for (int i : l) {
-                Mass& m = mass[i]; const int w = tmin(m.x1 - m.x0, m.z1 - m.z0), d = tmax(m.x1 - m.x0, m.z1 - m.z0), sh = w < 64 ? 8 : 12, rows = (m.y1 - m.y0 - 12) >> 4; bool ok = w - 2 * sh >= 16 && d - 2 * sh >= 24 && rows > 0;
-                if (b) { for (int h : in) if (meet(m, mass[h])) { ok = false; m.hole = h + 1; break; } }
-                else { int first = 1 << 30; cover(m, [&](std::vector<int>& c) { for (int q : c) if (q < first && meet(m, mass[in[q]])) first = q; }); if (first < 1 << 30) ok = false, m.hole = in[first] + 1; }
-                if (!ok) continue; const Look& k = looks[m.look]; std::vector<Entry> got; m.bank = sh == 8 ? 1u << 31 : 0; if (m.y0 == 0) doors(m, i, got);
-                if ((!b && got.empty()) || !elevators(m, m.y0 ? 1 : k.k[LK_G0] == T_LOBBY ? tmax(1, tmin(tmin(4, k.k[LK_GROW]), rows - 1)) : 1, got)) { m.door[0] = m.door[1] = m.bank = 0; continue; }
-                m.inner = tmin(rows, 65535) | (u32)useFor(k) << 16; in.push_back(i); if (!b) note(m, (int)in.size() - 1); for (const Entry& e : got) entry.push_back(e);
-            }
-        }
-        door0[bld.size()] = (int)entry.size();
-    }
+    #include "finish.inl"
     // which buildings are near a place
     Field<std::vector<int>> here; std::vector<int> bigs; // by the block; and all the large ones that sway
     static int blockOf(float v, int n) { return tmax(0, tmin(n - 1, ifloor(v / CELL))); }
@@ -951,88 +900,6 @@ struct City {
         hit_ = p + d * best; return any;
     }
 
-    void landings(const std::vector<std::vector<int>>& own_) { // nothing may stand on a roof where people get out of a glass lift: roll its furniture again until the way is free
-        struct Free { int m; float x0, x1, z0, z1; }; std::vector<Free> way;
-        for (const Lift& l : lift) for (size_t k = l.stop[0] > 1 ? 0 : 1; k < l.stop.size(); k++) {
-            const float a = l.z - l.dir * 11.5f, b = l.z + (k ? 0 : l.dir * 7.5f), y = l.stop[k] - (k ? 1.25f : 0.f); Free f = { 0, l.x - 1.8f, l.x + 1.8f, tmin(a, b), tmax(a, b) };
-            for (int i : own_[l.bld]) { const Mass& m = mass[i]; if (m.kind != K_WALLS || fabsf(m.y1 * VX - 2.75f - y) > .8f || m.x0 * VX > f.x1 || m.x1 * VX < f.x0 || m.z0 * VX > f.z1 || m.z1 * VX < f.z0) continue; f.m = i; way.push_back(f); }
-        }
-        std::vector<std::vector<int>> on(way.size()); { std::vector<int> ord(way.size()); for (size_t k = 0; k < ord.size(); k++) ord[k] = (int)k; std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) { return way[a].m < way[b].m; }); for (size_t a = 0, b; a < ord.size(); a = b) { for (b = a; b < ord.size() && way[ord[b]].m == way[ord[a]].m;) b++; for (size_t k = a; k < b; k++) on[ord[k]].assign(ord.begin() + a, ord.begin() + b); } } // the others on the same roof
-        for (size_t w_ = 0; w_ < way.size(); w_++) { const Free& w = way[w_]; Mass& m = mass[w.m]; const int n = tmax(1, (int)looks[m.look].k[LK_ROOFN]);
-            for (int t_ = 0; t_ < 400; t_++) {
-                bool ok = true; for (int f_ : on[w_]) { const Free& f = way[f_]; for (int e = tmax(0, (ifloor(f.z0 * 4) - m.z0) >> 4); e <= (ifloor(f.z1 * 4) - m.z0) >> 4 && ok; e++) for (int c = tmax(0, (ifloor(f.x0 * 4) - m.x0) >> 4); c <= (ifloor(f.x1 * 4) - m.x0) >> 4 && ok; c++) ok = hs3(c, e, m.seed + 5) % n != 0; }
-                if (ok) break; m.seed = hs3(m.seed, t_, 21);
-            } }
-    }
-    void finish() {
-        { std::vector<std::vector<int>> of(bld.size()); for (size_t i = 0; i < mass.size(); i++) if (mass[i].bld) of[mass[i].bld].push_back((int)i); landings(of); }
-        BX = (GX * CELL + BM + 2432) / BIN; BZ = (GZ * CELL + BM + 2432) / BIN; bin.make(BX, BZ); far_.clear(); tower.clear(); std::vector<int> isTower(bld.size(), -1);
-        for (size_t i = 1; i < bld.size(); i++) if (bld[i].amp > 2) { isTower[i] = (int)tower.size(); Tower w; w.bld = (int)i; w.x0 = w.z0 = 1e9f; w.x1 = w.z1 = -1e9f; tower.push_back(w); }
-        float high_ = 0; for (const Mass& m : mass) high_ = tmax(high_, m.y1 * VX); SKY_H = tmax(5600.f, high_ * 1.03f + 100); TOP_H = tmax(5300.f, high_);
-        const float cutAt = 8000; size_t want_ = 0; int thick = 1; // cut at every 64 m, or less often where that would be too many
-        auto slabOf = [&](const Mass& m) { return m.bld && bld[m.bld].amp > 0 ? 256 * thick * tmax(1, (int)ceilf(bld[m.bld].H / cutAt)) : 0; };
-        for (;; thick *= 2) { want_ = 0; for (const Mass& m : mass) { const int s = slabOf(m); want_ += s ? (m.y1 - m.y0) / s + 1 : 1; } if (want_ < 3600000 || thick >= 16) break; }
-        box.reserve(want_ + 1000);
-        std::vector<int> from; // which mass a box is a piece of
-        for (size_t i = 0; i < mass.size(); i++) {
-            const Mass& m = mass[i];
-            if (m.kind == K_EARTH) { box.push_back({ m.x0, m.y0, m.z0, m.x1 - m.x0, m.y1 - m.y0, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); from.push_back((int)i); continue; }
-            if (isTower[m.bld] >= 0) { Tower& w = tower[isTower[m.bld]]; w.x0 = tmin(w.x0, m.x0 * VX); w.z0 = tmin(w.z0, m.z0 * VX); w.x1 = tmax(w.x1, m.x1 * VX); w.z1 = tmax(w.z1, m.z1 * VX); w.all.push_back((int)i); }
-            const float lean = m.bld ? leanAt(bld[m.bld], m.y1 * VX) : 1.0f;
-            if (isTower[m.bld] < 0) { const int a = tmax(0, ifloor((m.x0 * VX - lean + BM) / BIN)), b = tmin(BX - 1, ifloor((m.x1 * VX + lean + BM) / BIN)), c = tmax(0, ifloor((m.z0 * VX - lean + BM) / BIN)), d = tmin(BZ - 1, ifloor((m.z1 * VX + lean + BM) / BIN));
-            for (int z = c; z <= d; z++) for (int x = a; x <= b; x++) bin[z][x].push_back((int)i); }
-            if (m.x0 < -BM * 4 || m.z0 < -BM * 4 || m.x1 > (BX * BIN - BM) * 4 || m.z1 > (BZ * BIN - BM) * 4) far_.push_back((int)i);
-            const Bld& own_ = bld[m.bld]; const int w_ = m.x1 - m.x0, d_ = m.z1 - m.z0; // window cleaners hang on the flat sides of large ones
-            if (m.kind == K_WALLS && (own_.size == 5 || (own_.size && own_.size < 4)) && tmin(w_, d_) >= 96 && m.y1 - m.y0 > 400 && hs3((u32)i, 3, seed) % 5 < 2) { const int f = hs3((u32)i, 4, seed) & 3; const float k = .2f + .6f * hf((u32)i, 5, seed); Gondola g = { (int)m.bld, f == 0 ? m.x0 * VX : f == 1 ? m.x1 * VX : lerpf(m.x0 * VX, m.x1 * VX, k), f == 2 ? m.z0 * VX : f == 3 ? m.z1 * VX : lerpf(m.z0 * VX, m.z1 * VX, k), m.y0 * VX, m.y1 * VX - 3, f }; gondola.push_back(g); }
-            const int cut_ = slabOf(m);
-            for (int y = m.y0; y < m.y1;) {
-                int e = tmin(m.y1, cut_ ? ((y + cut_) / cut_) * cut_ : m.y1);
-                if (m.y1 - e < 16) e = m.y1;
-                box.push_back({ m.x0, y, m.z0, m.x1 - m.x0, e - y, m.z1 - m.z0, m.y0, m.y1 - m.y0, m.look, m.bld, m.kind, m.seed }); from.push_back((int)i);
-                y = e;
-            }
-        }
-        for (size_t k = 0; k < tower.size(); k++) {
-            Tower& w = tower[k]; const float r = leanAt(bld[w.bld], 1e9f); const int a = tmax(0, ifloor((w.x0 - r + BM) / BIN)), b = tmin(BX - 1, ifloor((w.x1 + r + BM) / BIN)), c = tmax(0, ifloor((w.z0 - r + BM) / BIN)), d = tmin(BZ - 1, ifloor((w.z1 + r + BM) / BIN));
-            for (int z = c; z <= d; z++) for (int x = a; x <= b; x++) bin[z][x].push_back(-(int)k - 1);
-            if (w.all.size() > 6) for (int i : w.all) { const Mass& m = mass[i]; const int s0 = tmax(0, m.y0 / SLAB), s1 = tmax(0, (m.y1 - 1) / SLAB); if ((int)w.lv.size() <= s1) w.lv.resize(s1 + 1); for (int s = s0; s <= s1; s++) w.lv[s].push_back(i); }
-        }
-        interiors(); census();
-        { std::vector<u32> first(mass.size(), 0); for (size_t k = box.size(); k-- > 0;) first[from[k]] = (u32)k + 1; for (size_t k = 0; k < box.size(); k++) { const Mass& m = mass[from[k]]; Box& b = box[k]; b.inner = m.inner; b.bank = m.bank; b.door[0] = m.door[0]; b.door[1] = m.door[1]; b.hole = m.hole ? first[m.hole - 1] : 0; } }
-        // how much of the sky one sees from everywhere, against blocks of 16 m
-        const int ny = 360, nx = GX * 6 / SK, nz = GZ * 6 / SK; const float U = 16.f * SK, VY = tmax(16.f, ceilf(high_ / 350)); // giant cities: of larger ones, and high ones: of higher ones
-        std::vector<u8> full((size_t)nx * ny * nz, 0);
-        top.assign((size_t)HX * HZ, 0);
-        for (const Mass& m : mass) {
-            if (m.kind == K_EARTH || m.kind == K_SLAB) continue;
-            const bool hangs = !m.bld && m.y0 > 20 * 4; // roads up in the air are no reason to think everything below them is wall
-            const float x0 = m.x0 * VX, x1 = m.x1 * VX, z0 = m.z0 * VX, z1 = m.z1 * VX, y0 = m.y0 * VX, y1 = m.y1 * VX;
-            if (!hangs) for (int z = tmax(0, ifloor(z0 / 8 + .5f)); z < tmin(HZ, ifloor(z1 / 8 + .5f)); z++) for (int x = tmax(0, ifloor(x0 / 8 + .5f)); x < tmin(HX, ifloor(x1 / 8 + .5f)); x++) top[z * HX + x] = tmax(top[z * HX + x], y1);
-            for (int z = tmax(0, ifloor(z0 / U + .5f)); z < tmin(nz, ifloor(z1 / U + .5f)); z++) for (int y = tmax(0, ifloor(y0 / VY + .5f)); y < tmin(ny, ifloor(y1 / VY + .5f)); y++) for (int x = tmax(0, ifloor(x0 / U + .5f)); x < tmin(nx, ifloor(x1 / U + .5f)); x++) full[((size_t)z * ny + y) * nx + x] = 1;
-        }
-        sky.assign((size_t)SX * SY * SZ, 255);
-        spread(SZ, [&](int k) {
-            for (int j = 0; j < SY; j++)
-                for (int i = 0; i < SX; i++) {
-                    const vec3 p = V((i + .5f) * 24 * SK, levelY(j) + 3, (k + .5f) * 24 * SK);
-                    float sum = 0, all = 0;
-                    for (int q = 0; q < 24; q++) {
-                        const float e = (q % 3 + .5f) / 3, a = (q / 3 + (q % 3) * .33f) * 2 * PI / 8, y = .12f + .86f * e, c = sqrtf(1 - y * y);
-                        const vec3 d = V(cosf(a) * c, y, sinf(a) * c);
-                        bool shut = false;
-                        for (float t_ = 6, st = 8; t_ < 3000 && !shut; t_ += st, st *= 1.06f) {
-                            const vec3 s = p + d * t_;
-                            const int x = ifloor(s.x / U), y_ = ifloor(s.y / VY), z = ifloor(s.z / U);
-                            if (x < 0 || z < 0 || x >= nx || z >= nz || y_ >= ny) break;
-                            if (t_ < 24 * SK && full[((size_t)z * ny + tmin(ny - 1, ifloor(p.y / VY))) * nx + x] && full[((size_t)ifloor(p.z / U) * ny + tmin(ny - 1, ifloor(p.y / VY))) * nx + ifloor(p.x / U)]) continue; // the point itself is inside
-                            shut = full[((size_t)z * ny + y_) * nx + x] != 0;
-                        }
-                        all += y; if (!shut) sum += y;
-                    }
-                    sky[((size_t)k * SY + j) * SX + i] = (u8)(sum / all * 255);
-                }
-        });
-    }
     template <class F> void around(float x, float y, float z, F f) const { // every mass that may be there. Of the big towers only what is at that height
         const int a = ifloor((x + BM) / BIN), b = ifloor((z + BM) / BIN);
         if (a < 0 || b < 0 || a >= BX || b >= BZ) { for (int i : far_) f(mass[i]); return; }
@@ -1043,6 +910,7 @@ struct City {
     }
     int solidAt(vec3 p, int* who = 0) const { // the building it belongs to in who
         if (p.y < 0) { if (who) *who = 0; return WALL; }
+        { const int a = ifloor((p.x + BM) / BIN), b = ifloor((p.z + BM) / BIN); if (a >= 0 && b >= 0 && a < BX && b < BZ && p.y >= lid[(size_t)b * BX + a]) return 0; } // most of what flies asks high above the roofs
         int r = 0;
         around(p.x, p.y, p.z, [&](const Mass& m) {
             if (r || p.y < m.y0 * VX || p.y >= m.y1 * VX) return;

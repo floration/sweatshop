@@ -28,18 +28,19 @@ struct Scene {
         for (const Pad& q : C.pad) if (C.bld[q.bld].size) for (int k = 0; k < 2; k++) { Prop p = { M_BEACON, q.p.x + (k ? 7.f : -7.f), q.p.y, q.p.z + (k ? 7.f : -7.f), 0, q.bld, 0xffffff }; beacon.push_back(p); }
         u32 r = C.seed * 77 + 5;
         for (int n = 0; n < 900 && heli.size() < 16; n++) { Orbit o = { V(300 + (CITY_X - 600) * rnd01(r), 120 + 1500 * rnd01(r) * rnd01(r), 300 + (CITY_Z - 600) * rnd01(r)), 120 + 300 * rnd01(r), 0, 6 * rnd01(r) }; o.w = (rnd01(r) < .5f ? -1 : 1) * 38 / o.r; bool ok = true; for (int k = 0; k < 90 && ok; k++) for (int q = 0; q < 3 && ok; q++) ok = !C.solidAt(o.c + V(cosf(k * .0698f) * (o.r + 14 * (q - 1)), 0, sinf(k * .0698f) * (o.r + 14 * (q - 1)))); if (ok) heli.push_back(o); }
-        routes(r);
+        C.lap("helicopters"); routes(r);
         std::vector<const Bld*> high_; for (const Bld& b : C.bld) if (b.H > 2500) high_.push_back(&b);
         float best = 0; for (float x = I0 * CELL + 200; x < (I0 + DGX) * CELL - 100; x += 50) { float d = 1e9f; for (const Bld* b : high_) d = tmin(d, fabsf(b->cx - x) - b->hx); if (d > best && d < 350) best = d, planeX = x; }
         titleA = 0; float far_ = -1; const vec3 mid = V(HWY_X, 700, (C.strad0 + 2.5f) * CELL); // somewhere with a view of the big one
         for (int k = 0; k < 24; k++) for (float R = 900; R < 1700; R += 200) { const float a = k * PI / 12; const vec3 e = mid + V(sinf(a) * R, -420, cosf(a) * R); const float out_ = GX < 40 || GZ < 40 ? 900.f : 0; if (e.z < -out_ || e.z > CITY_Z + out_ || e.x < -out_ || e.x > CITY_X + out_) continue; float t = 0; const vec3 d = norm(mid - e); while (t < R - 250 && !C.solidAt(e + d * t) && !C.solidAt(e + V(0, -30, 0))) t += 6; const vec3 si = cross(d, UP); const float q = t - fabsf(R - 1300) * .3f + 60 * cosf(a - .5f) + (clear(e, e + d * (R - 330), 60, 12) ? 700 : 0) + (clear(e + si * 60, e + si * 160 + d * 200, 30, 12) ? 150 : 0) + (clear(e - si * 60, e - si * 160 + d * 200, 30, 12) ? 150 : 0); if (q > far_) far_ = q, titleA = a, titleR = R; }
+        C.lap("title"); LOG("      ms: %s", C.lap.s.c_str());
     }
     bool clear(vec3 a, vec3 b, float R, float step) const { return G.sky.clear(a, b, R, step); }
     void routes(u32& r) { // where everything that flies can go without hitting anything
         flock.clear(); drones.clear(); const int more = tmax(1, tmin(8, GX * GZ / 6000));
-        for (int n = 0; n < 1500 * more && flock.size() < (size_t)150 * more; n++) { Orbit o = { V(CITY_X * rnd01(r), 14 + 90 * rnd01(r), CITY_Z * rnd01(r)), 18 + 26 * rnd01(r), 0, 6 * rnd01(r) }; o.w = (rnd01(r) < .5f ? -1 : 1) * 9 / o.r; bool ok = true; for (int k = 0; k < 20 && ok; k++) ok = !C.solidAt(o.c + V(cosf(k * .314f) * o.r, 0, sinf(k * .314f) * o.r)); if (ok) flock.push_back(o); }
-        for (int n = 0; n < 6000 * more && drones.size() < (size_t)900 * more; n++) { const bool az = rnd01(r) < .5f; const float c = floorf(rnd01(r) * (az ? GX : GZ)) * CELL + (rnd01(r) < .5f ? -3 : 3), s = floorf(rnd01(r) * ((az ? GZ : GX) - 4)) * CELL + 20, L = 120 + 230 * rnd01(r), y = 9.5f + 26 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, s) : V(s, y, c), az ? V(c, y, s + L) : V(s + L, y, c), 7 + 6 * rnd01(r) }; if (clear(l.a, l.b, 1, 3)) drones.push_back(l); }
-        G.sky.plan(r); G.sweep(); G.lay();
+        for (int n = 0; n < 1500 * more && flock.size() < (size_t)150 * more; n++) { Orbit o = { V(CITY_X * rnd01(r), 14 + 90 * rnd01(r), CITY_Z * rnd01(r)), 18 + 26 * rnd01(r), 0, 6 * rnd01(r) }; o.w = (rnd01(r) < .5f ? -1 : 1) * 9 / o.r; bool ok = true; for (int k = 0; k < 20 && ok; k++) ok = !C.solidAt(o.c + V(cosf(k * .314f) * o.r, 0, sinf(k * .314f) * o.r)); if (ok) flock.push_back(o); } C.lap("birds");
+        choose(r, 6000 * more, (size_t)900 * more, drones, [&](u32& r) { const bool az = rnd01(r) < .5f; const float c = floorf(rnd01(r) * (az ? GX : GZ)) * CELL + (rnd01(r) < .5f ? -3 : 3), s = floorf(rnd01(r) * ((az ? GZ : GX) - 4)) * CELL + 20, L = 120 + 230 * rnd01(r), y = 9.5f + 26 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, s) : V(s, y, c), az ? V(c, y, s + L) : V(s + L, y, c), 7 + 6 * rnd01(r) }; return l; }, [&](const Line& l) { return clear(l.a, l.b, 1, 3); });
+        C.lap("drones"); G.sky.plan(r); G.sweep(); G.lay(); C.lap("jobs");
     }
     void apply() { G.swayK = SWAY_K[set.sway]; if (set.clock) { G.tod = CLOCK_AT[set.clock]; G.dayLen = 1e9f; } else G.dayLen = 1500; }
 

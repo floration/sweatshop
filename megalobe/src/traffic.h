@@ -96,7 +96,7 @@ struct Traffic {
             for (int q = 0; q < m; q++) { const u32 h = hs3((u32)i * 64 + k, q, c.seed + 4); RouteCar o; o.mesh = (h >> 4) % 100 < (f.lane > 1 ? 24u : w.lanes > 2 ? 2u : 7u) ? M_TRUCK : carKind(h); if (o.mesh == M_POLICE && h % 7) o.mesh = M_SEDAN; o.tint = carTint(o.mesh, h >> 8); o.s = gap * (q + .55f * rnd01(r)); o.v = f.top * .8f; o.off = 0; o.pref = .88f + .26f * hf(h, 1, 2); o.brake = false; f.path.place(o.s, f.off, o.pos, o.yaw, o.pitch); f.q.push_back(o); }
             flow.push_back(f);
         }
-        for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) {
+        spread(GZ, [&](int j) { for (int i = 0; i < GX; i++) {
             auto& p = parked[j][i]; p.clear(); const int home = City::quarterOf(i, j); const u32 full = (home >= 0 ? (home < 3 ? 48 : 30) : c.zoneOf(i, j) == 0 ? 42 : c.zoneOf(i, j) == 1 ? 30 : 36) * (u32)c.rc.cars / 100;
             for (int k = 0; k < 2; k++) { // along the west and the north side of the block
                 if (!c.open(k == 0, i, j)) continue;
@@ -109,7 +109,7 @@ struct Traffic {
                 }
             }
             if (c.layer[j][i] == G_LOT && c.own[j][i] != -2) for (int row = 0; row < 8; row++) for (int q = 0; q < 24; q++) { u32 h = hs3(i * 91 + j * 7919, 500 + row * 30 + q, c.seed); if (h % 100 > 55 * (u32)c.rc.cars / 100) continue; Parked o = { h % 5 ? M_SEDAN : M_PICKUP, carColor(h >> 15), V(i * CELL + 14.4f + 2.75f * q, .25f, j * CELL + 10 + 19.0f * (row / 2) + (row & 1 ? 16.2f : 2.9f)), row & 1 ? 0 : PI }; if (!c.solidAt(o.pos + V(0, 1, 0)) && !c.solidAt(o.pos + V(0, 1, 2)) && !c.solidAt(o.pos + V(0, 1, -2))) p.push_back(o); }
-        }
+        } });
         for (const City::Drive& d : c.drive) { const int i = ifloor(d.p.x / CELL), j = ifloor(d.p.z / CELL); if (i < 0 || j < 0 || i >= GX || j >= GZ) continue; const u32 h = hs3((u32)(d.p.x * 4), (u32)(d.p.z * 4), c.seed); Parked o; o.pos = d.p; o.yaw = d.yaw; o.mesh = d.kind == 1 ? M_LIMO : d.kind == 2 ? M_BEATER : h % 9 == 0 ? M_SUPER : M_SPORT; o.tint = d.kind == 1 ? (h & 1 ? 0x15171b : 0xe8e6e0) : d.kind == 2 ? faded(h) : carTint(M_SUPER, h >> 8); parked[j][i].push_back(o); }
     }
     // the player is in the way at p (reach: how big), or not at all

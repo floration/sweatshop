@@ -63,11 +63,11 @@ struct Sky {
         taxis.clear();
         for (int n = 0; n < 900 && taxis.size() < 18; n++) { const bool az = rnd01(r) < .6f; const float c = (3 + floorf(rnd01(r) * ((az ? GX : GZ) - 6))) * CELL, y = 105 + 620 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, -400) : V(-400, y, c), az ? V(c, y, CITY_Z + 400) : V(CITY_X + 200, y, c), 34 + 12 * rnd01(r) }; bool ok = clear(l.a, l.b, 26, 9); for (const Line& o : taxis) ok &= fabsf(o.a.y - y) > 14; if (ok) { if (rnd01(r) < .5f) std::swap(l.a, l.b); taxis.push_back(l); } }
         for (int n = 0; n < 400 && taxis.size() < 8; n++) { const bool az = n & 1; const float c = (3 + floorf(rnd01(r) * ((az ? GX : GZ) - 6))) * CELL, y = 700 + 12.f * n; Line l = { az ? V(c, y, -400) : V(-400, y, c), az ? V(c, y, CITY_Z + 400) : V(CITY_X + 200, y, c), 40 }; bool ok = clear(l.a, l.b, 26, 9); for (const Line& o : taxis) ok &= fabsf(o.a.y - y) > 14; if (ok) taxis.push_back(l); } // a city this full of towers: over most of them
-        blimpR = 1; for (float k : { 1.f, .9f, 1.1f, .8f, 1.2f, 1.35f, .7f, 1.5f, 1.7f, 2.f, 2.4f, 2.8f, 3.3f }) { bool ok = true; for (int q = 0; q < 180 && ok; q++) ok = !C.solidAt(V(HWY_X + cosf(q * .0349f) * 1010 * k, 980, JX * CELL - 404 + sinf(q * .0349f) * 1500 * k)); if (ok) { blimpR = k; break; } }
+        C.lap("taxis"); blimpR = 1; for (float k : { 1.f, .9f, 1.1f, .8f, 1.2f, 1.35f, .7f, 1.5f, 1.7f, 2.f, 2.4f, 2.8f, 3.3f }) { bool ok = true; for (int q = 0; q < 180 && ok; q++) ok = !C.solidAt(V(HWY_X + cosf(q * .0349f) * 1010 * k, 980, JX * CELL - 404 + sinf(q * .0349f) * 1500 * k)); if (ok) { blimpR = k; break; } }
         const float X = AIR_X, r0 = X + 760, r1 = X + 1180, g = .25f, tx = X + 555, h0 = AIR_Z0 + 235, h1 = AIR_Z0 + 535, c1 = AIR_Z0 + 900; // a landing on the far runway, and a start from the near one
         trip(fly[0], { V(r1, 520, AIR_Z1 + 9000), V(r1, g + 12, AIR_Z1 - 50), V(r1, g, AIR_Z1 - 450), V(r1, g, c1 + 300), V(r1, g, c1), V(tx, g, c1), V(tx, g, h1), V(X + 440, g, h1) }, { 110, 78, 70, 16, 10, 11, 9, 5 });
         trip(fly[1], { V(X + 440, g, h0), V(tx, g, h0), V(tx, g, AIR_Z1 - 30), V(r0, g, AIR_Z1 - 30), V(r0, g, AIR_Z1 - 160), V(r0, g, AIR_Z0 + 1500), V(r0, 60, AIR_Z0 + 1050), V(r0, 1500, AIR_Z0 - 8000) }, { 4, 8, 13, 9, 6, 84, 92, 150 });
-        float far_ = -1; for (float lag = 0; lag < 150; lag += 5) { float near_ = 1e9f; for (float u = 0; u < 150; u += 1) for (float a = u; a * 2 < fly[0].size() - 1; a += 150) for (float b = u + lag; b * 2 < fly[1].size() - 1; b += 150) near_ = tmin(near_, len(at(fly[0], a).p - at(fly[1], b).p)); if (near_ > far_) far_ = near_, jetLag = lag; } LOG("airport: jets stay %.0f m apart", far_);
+        float far_ = -1; for (float lag = 0; lag < 150; lag += 5) { float near_ = 1e9f; for (float u = 0; u < 150; u += 1) for (float a = u; a * 2 < fly[0].size() - 1; a += 150) for (float b = u + lag; b * 2 < fly[1].size() - 1; b += 150) near_ = tmin(near_, len(at(fly[0], a).p - at(fly[1], b).p)); if (near_ > far_) far_ = near_, jetLag = lag; } LOG("airport: jets stay %.0f m apart", far_); C.lap("airport");
         for (int k = 0; k < 2; k++) { // in from one side, down, and out again on whichever side is free
             fly[2 + k].clear(); if (k >= (int)C.sky2.size()) continue; const City::Strip& q = C.sky2[k]; const vec3 pad = V(q.x - 18, C.skyY, floorf((q.z0 + q.z1) / 2) - 40), up_ = pad + V(0, 46, 0); std::vector<vec3> way;
             for (int n = 0; n < 48 && way.size() < 2; n++) { const float a = (n & 1 ? PI : 0) + ((n >> 1) & 1 ? -1 : 1) * (n >> 2) * .11f; const vec3 e = up_ + V(sinf(a) * 4200, 420, cosf(a) * 4200); if (clear(up_, e, 30, 11)) way.push_back(e); }
@@ -75,7 +75,7 @@ struct Sky {
             auto put = [&](vec3 p, float yaw, float pitch) { Pose o = { p, yaw, pitch }; f.push_back(o); };
             for (int n = 0; n < 100; n++) { const float u = 1 - n / 100.f; put(up_ + (in_ - up_) * (u * u), y0, .10f * (1 - u)); } for (int n = 0; n < 24; n++) put(mix(up_, pad, smooth(0, 1, n / 24.f)), y0, 0); for (int n = 0; n < 70; n++) put(pad, y0, 0); for (int n = 0; n < 24; n++) put(mix(pad, up_, smooth(0, 1, n / 24.f)), y0 + wrapAngle(y1 - y0) * smooth(.3f, 1, n / 24.f), 0); for (int n = 0; n <= 100; n++) { const float u = n / 100.f; put(up_ + (out_ - up_) * (u * u), y1, -.08f * (1 - u)); }
         }
-        tour(); halts();
+        C.lap("liners"); tour(); C.lap("tour"); halts(); C.lap("stops");
     }
 
     // ---- once around the tallest one and back
@@ -106,13 +106,14 @@ struct Sky {
     std::vector<float> high; // how high things are near every 48 m
     static std::string upper(std::string s) { for (char& c : s) if (c >= 'a' && c <= 'z') c -= 32; return s; }
     void halts() {
-        NX = (GX * CELL + 1560) / 48 + 1; NZ = GZ * CELL / 48 + 1; high.assign((size_t)NX * NZ, 0); for (int z = 0; z < NZ; z++) for (int x = 0; x < NX; x++) { float m = 0; for (int b = tmax(0, z * 6 - 5); b < tmin((int)City::HZ, z * 6 + 6); b++) for (int a = tmax(0, x * 6 - 5); a < tmin((int)City::HX, x * 6 + 6); a++) m = tmax(m, C.top[b * City::HX + a]); high[z * NX + x] = m; } // a point of this grid is at x * 48
+        NX = (GX * CELL + 1560) / 48 + 1; NZ = GZ * CELL / 48 + 1; high.assign((size_t)NX * NZ, 0); spread(NZ, [&](int z) { for (int x = 0; x < NX; x++) { float m = 0; for (int b = tmax(0, z * 6 - 5); b < tmin((int)City::HZ, z * 6 + 6); b++) for (int a = tmax(0, x * 6 - 5); a < tmin((int)City::HX, x * 6 + 6); a++) m = tmax(m, C.top[b * City::HX + a]); high[z * NX + x] = m; } }); // a point of this grid is at x * 48
         stops.clear(); auto add = [&](vec3 p, float yaw, const std::string& n) { Stop s = { p, yaw, n }; stops.push_back(s); };
-        for (int gz = 0; gz < 4; gz++) for (int gx = 0; gx < 3; gx++) { // near the middles of twelve fields, wherever there is an open lot, park or square under a free sky
+        vec3 found[12]; float how[12]; spread(12, [&](int g) { const int gz = g / 3, gx = g % 3; // near the middles of twelve fields, wherever there is an open lot, park or square under a free sky
             const vec3 m = V((gx + .5f) * CITY_X / 3, 0, (gz + .5f) * CITY_Z / 4); float bd = 1e9f; vec3 best = V(0, 0, 0);
             for (int j = 1; j < GZ - 1; j++) for (int i = 1; i < GX - 1; i++) { const int l = C.layer[j][i]; if (l != G_PARK && l != G_PLAZA && l != G_LOT && l != G_LAWN) continue; const float d = len(V((i + .5f) * CELL, 0, (j + .5f) * CELL) - m); if (d > bd || d > 900) continue;
                 for (float u : { 22.f, 74.f, 48.f }) for (float w : { 14.f, 82.f, 48.f }) { const vec3 p = V(i * CELL + u, .25f, j * CELL + w); if (d >= bd || !room(p, i, j)) continue; bd = d; best = p; } }
-            if (bd < 1e8f) add(best, 0, street_(best)); }
+            found[g] = best; how[g] = bd; });
+        for (int g = 0; g < 12; g++) if (how[g] < 1e8f) add(found[g], 0, street_(found[g]));
         for (size_t k = 0; k < C.sky2.size(); k++) { const City::Strip& s = C.sky2[k]; add(V(s.x + 30, C.skyY, floorf((s.z0 + s.z1) / 2) - 130), PI, k ? "SKYPORT, EAST RUNWAY" : "SKYPORT, WEST RUNWAY"); } add(V(AIR_X + 270, .25f, JX * CELL + 560), PI / 2, "AIRPORT");
     }
     bool room(vec3 p, int i, int j) const {

@@ -8,6 +8,13 @@ static u32 printOf(const City& C) { // one number for everything that stands in 
     for (Mass m : C.mass) m.inner = (m.inner & 65535) | (m.inner >> 16) << 11, eat(&m, sizeof m); // as it was packed when the numbers to compare with were taken
     for (const auto& s : C.spot) eat(&s, sizeof s); for (const auto& l : C.lift) eat(&l.x, 12); auto props = [&](const std::vector<Prop>& v) { for (const Prop& p : v) eat(&p, sizeof p); }; for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) props(C.prop[j][i]), eat(&C.own[j][i], 4), eat(&C.layer[j][i], 4); props(C.high); for (const auto& r : C.route) eat(r.p.data(), r.p.size() * 12), eat(&r.lanes, 16); return h;
 }
+static std::string printAll(const City& C) { // and one for each thing that is worked out from that, to tell whether a quicker way comes to the same
+    std::string s; u32 h = 7; auto eat = [&](const void* p, size_t n) { const u8* b = (const u8*)p; for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u; }; auto num = [&](u32 v) { h = (h ^ v) * 16777619u; h ^= h >> 13; }; auto say = [&](const char* n) { char b[40]; snprintf(b, sizeof b, " %s %08x", n, h); s += b; h = 7; };
+    for (const Mass& m : C.mass) eat(&m, 40); say("mass"); for (const Mass& m : C.mass) eat(&m.inner, sizeof(Mass) - 40); say("rooms"); eat(C.box.data(), C.box.size() * sizeof(Box)); say("box"); eat(C.looks.data(), C.looks.size() * sizeof(Look)); say("looks");
+    for (const Bld& b : C.bld) eat(&b, 36), eat(b.name.c_str(), b.name.size()), eat(&b.floors, 12); say("bld"); for (const City::Entry& e : C.entry) eat(&e, sizeof e); eat(C.door0.data(), C.door0.size() * 4); for (size_t b = 0; b < C.bld.size(); b++) for (int i : C.rooms[b]) num(i); say("doors"); eat(C.sky.data(), C.sky.size()); say("sky"); eat(C.top.data(), C.top.size() * 4); say("top");
+    for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) { for (int k : C.here[j][i]) num(k); num(~0u); } for (int i : C.bigs) num(i); say("here"); for (int b = 0; b < C.BZ; b++) for (int a = 0; a < C.BX; a++) { for (float y : { .5f, 90.f, 1100.f }) C.around((a + .4f) * City::BIN - City::BM, y, (b + .6f) * City::BIN - City::BM, [&](const Mass& m) { num((u32)(&m - &C.mass[0])); }); num(~0u); } say("bins");
+    for (const City::Gondola& g : C.gondola) eat(&g, sizeof g); for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) for (const Act& a : C.act[j][i]) eat(&a, sizeof a); for (const City::Drive& d : C.drive) eat(&d, sizeof d); say("acts"); return s;
+}
 static Veh& mine(Game& G) { static Veh none; if (G.cur < 0) { none = Veh(); return none; } return G.veh[G.cur]; }
 static bool zoneIs(const Game& G, int z) { return Game::zoneAt(G.C, G.pos) == z; }
 static void step(Game& G, float dt, const Input& in) { G.t += dt; G.C.tick(G.t, G.blow()); G.lifts(dt, in); G.foot(dt, in); }
@@ -228,6 +235,15 @@ static Recipe oddCity(int n, const char*& name) { // the ends of what the creato
     if (n == 103) { name = "every number at its end"; for (int k = 0; k < RECIPE_KEYS; k++) dial(r, k) = k >= RK_KIND && k < RK_ULTRA ? dial(r, k) : rangeOf(k).hi; r.parks = 100; }
     if (n == 104) { name = "256 x 256 blocks, full of giants"; r.ultra = 24; all(r.mega, 60); all(r.huge, 200); all(r.large, 250); all(r.wide, 20); }
     tidy(r); return r;
+}
+static std::string printStart(const Game& G, const Scene& S) { // the same for what begin() and newCity() come up with
+    std::string s; u32 h = 7; auto eat = [&](const void* p, size_t n) { const u8* b = (const u8*)p; for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u; }; auto num = [&](float v) { eat(&v, 4); }; auto at = [&](vec3 p) { eat(&p, 12); }; auto say = [&](const char* n) { char b[40]; snprintf(b, sizeof b, " %s %08x", n, h); s += b; h = 7; }; auto path = [&](const std::vector<Pose>& f) { for (const Pose& p : f) eat(&p, sizeof p); };
+    for (const RoadCar& c : G.T.car) at(c.pos), num((float)c.mesh); for (const Stream& f : G.T.flow) for (const RouteCar& c : f.q) at(c.pos); for (const auto& l : G.T.parked) for (const Parked& p : l) at(p.pos), num((float)p.mesh), num(p.yaw); say("cars"); for (int i : G.C.bigs) { const Game::Hoist& q = G.hoists[i]; at(q.g); at(q.r); num((float)q.state + q.door * .5f); } for (float c : G.crown) num(c); say("hoists"); for (const Game::Stand& q : G.stand) at(q.p), num((float)q.mesh); at(G.pos); say("stand");
+    for (const auto* l : { &S.heli, &S.flock }) for (const Scene::Orbit& o : *l) eat(&o, sizeof o); say("birds"); for (const Line& l : S.drones) eat(&l, sizeof l); say("drones"); for (const Line& l : G.sky.taxis) eat(&l, sizeof l); say("taxis"); for (const auto& f : G.sky.fly) path(f); num(G.sky.jetLag); num(G.sky.blimpR); say("fly"); for (const Sky::Stop& q : G.sky.stops) at(q.p), eat(q.name.data(), q.name.size()); say("stops");
+    for (const Game::Plan& p : G.plan) { num(p.ok); at(p.p); at(p.v.pos); num(p.v.yaw); path(p.lead); for (const Game::Step& q : p.step) { at(q.at.p); num((float)q.at.m); num(q.secs); for (vec3 r : q.ring) at(r); eat(q.what.data(), q.what.size()); } } say("jobs"); num(S.titleA); num(S.titleR); num(S.planeX); for (const Prop& p : S.beacon) eat(&p, sizeof p); say("title"); return s;
+}
+static void speeds(Game& G, Scene& S) { // how long it takes until one can walk about, and what came out
+    City& C = G.C; TileMaker().all(); for (int n : { -1, -2, 1, 4, 100, 101, 102, 103, 104 }) { const char* name = "standard"; const Recipe r = n < 0 ? Recipe() : oddCity(n, name); Laps all; double q = now(); C.build(n < 0 ? -n : 1 + n % 3, r); const double a = now() - q; LOG("speed %d, %s: built in %.0f ms, print %08x%s", n, name, a * 1000, printOf(C), printAll(C).c_str()); all = Laps(); G.seen.clear(); q = now(); G.begin(); all("begin"); S.newCity(); all("newCity"); LOG("      together %.0f ms: %s;%s", (a + now() - q) * 1000, all.s.c_str(), printStart(G, S).c_str()); }
 }
 static void customs(Game& G, Scene& S, int from, int to) {
     City& C = G.C; const float dt = 1 / 60.f; TileMaker().all();
