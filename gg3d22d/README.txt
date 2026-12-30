@@ -21,14 +21,15 @@ THE WINDOW
 Left    Source and View: what goes in, and where the camera sees it from.
 Middle  Live preview, playback, animation table, log.
 Right   Look and Output: canvas, light, pixel art, files, and the Bake buttons.
-Click a group title to fold it. Files can be dropped anywhere in the window. Settings are
+Click a group title to fold it; folded groups stay folded. Files can be dropped anywhere in the window. Settings are
 remembered between runs; models are not.
 
 
 SETTINGS (top right)
 --------------------
-Theme   Charcoal, Midnight, Jungle, Black, Light or Gray 95, or pick your own background,
-        panel, text and accent colors.
+Theme color   12 swatches or any color. "Tint panels" washes it over the whole window.
+Theme   Slate, Paper, Charcoal, Midnight, Jungle, Black, Light or Gray 95, or pick your own
+        background, panel and text colors.
 Font    Determination, Minecraftia, W95font, MS Sans Serif, any font installed on the PC,
         or a font file. Text size 8 to 24; the layout scales with it.
 Changes show right away and are remembered. They never affect baked files.

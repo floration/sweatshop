@@ -3,6 +3,8 @@ import { $, api, clamp, log } from './state.js';
 
 // A theme is four colors; everything else is mixed from them.
 export const THEMES = {
+  slate: { label: 'Slate', bg: '#20242a', panel: '#282c36', fg: '#d9dade', acc: '#e8a045' },
+  paper: { label: 'Paper', bg: '#e3dbd0', panel: '#ece5de', fg: '#2c2b30', acc: '#c8702c' },
   charcoal: { label: 'Charcoal', bg: '#141417', panel: '#1d1e22', fg: '#e6e4dc', acc: '#e0a040' },
   midnight: { label: 'Midnight', bg: '#0d1220', panel: '#151c2f', fg: '#dbe4f5', acc: '#6fb3ff' },
   jungle: { label: 'Jungle', bg: '#10160f', panel: '#1a2318', fg: '#e2e8d3', acc: '#a9c64a' },
@@ -11,9 +13,12 @@ export const THEMES = {
   win95: { label: 'Gray 95', bg: '#b4b4b4', panel: '#c0c0c0', fg: '#000000', acc: '#000080' },
 };
 const FONTS = [['Determination', 'Determination', 'Sharpest at 12 or 24.'], ['Minecraftia', 'Minecraftia', 'Sharpest at 8, 16 or 24.'], ['W95font', 'W95font', 'Sharpest at 12 or 24.'], ['MS Sans Serif Pixel', 'MS Sans Serif', '']];
-const DEFAULT = { theme: 'charcoal', font: 'Determination', size: 12, userFont: '' };
-export const look = { ...DEFAULT, colors: { ...THEMES.charcoal } };
-export const drawn = { field: '#121316', dim: '#9b9a94', font: 'Determination, sans-serif' }; // for the preview canvas
+const SWATCHES = ['#e8a045', '#e6c84f', '#a9c64a', '#5fbf77', '#3fb8a8', '#4cb8e0', '#5b8def', '#7d78e8', '#b07be8', '#e673b4', '#e5645a', '#b8bcc6'];
+const KEYS = ['bg', 'panel', 'fg', 'acc'], colorsOf = o => Object.fromEntries(KEYS.map(k => [k, o[k]]));
+const DEFAULT = { theme: 'slate', font: 'Determination', size: 12, userFont: '' };
+// base: the picked colors. colors: what is shown, which is base with the theme color (acc) washed over it by tint %. folds: which groups are open.
+export const look = { ...DEFAULT, v: 2, tint: 0, base: colorsOf(THEMES.slate), colors: colorsOf(THEMES.slate), folds: {} };
+export const drawn = { field: '#1f232a', dim: '#9a9ca3', font: 'Determination, sans-serif' }; // for the preview canvas
 
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const hex = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
@@ -23,12 +28,17 @@ export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.m
 // push a color toward white or black until it can be read on the given background
 function readable(c, on, want = 4.5) { const to = contrast('#ffffff', on) > contrast('#000000', on) ? '#ffffff' : '#000000'; let o = c; for (let k = 0; k <= 1 && contrast(o, on) < want; k += 0.05) o = mix(c, to, k); return o; }
 
+// moves a gray toward the hue of the theme color without making it lighter or darker
+export function tinted(base, tint) {
+  const a = rgb(base.acc), gray = a[0] * 0.213 + a[1] * 0.715 + a[2] * 0.072, wash = (h, k) => hex(rgb(h).map((v, i) => v + (a[i] - gray) * k * tint / 100));
+  return { ...base, bg: wash(base.bg, 0.2), panel: wash(base.panel, 0.24) };
+}
 export function palette({ bg, panel, fg, acc }) {
-  const dark = lum(panel) < 0.2, box = mix(panel, fg, 0.045);
+  const dark = lum(panel) < 0.2, box = mix(panel, fg, 0.045), text = (c, want) => readable(readable(c, box, want), bg, want);
   return {
-    dark, bg, panel, box, fg, acc,
+    dark, bg, panel, box, fg, acc, sh: lum(bg) < 0.001 ? mix(panel, fg, 0.2) : dark ? '#000000' : mix(bg, '#000000', 0.32),
     field: dark ? mix(bg, '#000000', 0.12) : mix(panel, '#ffffff', 0.75), line: mix(panel, fg, dark ? 0.13 : 0.28), btn: mix(panel, fg, dark ? 0.12 : 0.1),
-    dim: readable(mix(fg, panel, 0.36), box), acct: readable(acc, box), onacc: contrast('#ffffff', acc) > contrast('#17130a', acc) ? '#ffffff' : '#17130a',
+    dim: text(mix(fg, panel, 0.36)), acct: text(acc), onacc: contrast('#ffffff', acc) > contrast('#17130a', acc) ? '#ffffff' : '#17130a',
     ok: readable('#6fcf7f', box), warn: readable('#e8c24a', box), err: readable('#ef6a6a', box),
   };
 }
@@ -36,7 +46,7 @@ export function palette({ bg, panel, fg, acc }) {
 let changed = () => {};
 const quote = n => '"' + n.replace(/["\\]/g, '') + '"';
 export function applyLook() {
-  const p = palette(look.colors), st = document.documentElement.style;
+  look.colors = tinted(look.base, look.tint); const p = palette(look.colors), st = document.documentElement.style;
   for (const [k, v] of Object.entries(p)) if (k !== 'dark') st.setProperty('--' + k, v);
   const family = `${quote(look.font === 'user' ? 'UserFont' : look.font)}, "Segoe UI", sans-serif`;
   st.setProperty('--font', family); st.setProperty('--fs', look.size + 'px'); st.colorScheme = p.dark ? 'dark' : 'light';
@@ -46,7 +56,8 @@ export function applyLook() {
   syncDialog(); changed();
 }
 function syncDialog() {
-  for (const k of ['bg', 'panel', 'fg', 'acc']) $('lk_' + k).value = look.colors[k];
+  for (const k of KEYS) $('lk_' + k).value = look.colors[k]; $('lkTint').value = look.tint;
+  for (const b of $('lkSwatches').children) { b.classList.toggle('on', b.dataset.c === look.base.acc.toLowerCase()); b.setAttribute('aria-pressed', b.dataset.c === look.base.acc.toLowerCase()); }
   document.querySelectorAll('#themes button').forEach(b => { b.classList.toggle('on', b.dataset.t === look.theme); b.setAttribute('aria-pressed', b.dataset.t === look.theme); });
   $('lkFont').value = look.font; $('lkSize').value = $('lkSizeR').value = look.size;
   const f = FONTS.find(x => x[0] === look.font); $('lkHint').textContent = f ? f[2] : '';
@@ -58,7 +69,8 @@ function fillFonts(installed) {
   if (installed.length) $('lkFont').append(group('Installed on this PC', installed.map(n => [n, n])));
 }
 let installed = [], save = () => {};
-export function setTheme(id) { look.theme = id; look.colors = { ...THEMES[id] }; applyLook(); save(); }
+export function setTheme(id) { look.theme = id; look.base = colorsOf(THEMES[id]); look.tint = 0; applyLook(); save(); }
+export function setThemeColor(c, tint = look.tint) { look.theme = 'custom'; look.base = { ...look.base, acc: c.toLowerCase() }; look.tint = clamp(+tint || 0, 0, 100); applyLook(); save(); }
 export function setFont(name) { look.font = name; applyLook(); save(); }
 export function setSize(n) { look.size = clamp(Math.round(+n) || 12, 8, 24); applyLook(); save(); }
 // How far the middle of the capitals sits from the middle of the line, in em (+ = too high).
@@ -86,8 +98,10 @@ export async function loadFontFile(file) {
 export async function initLook(saved, onChange, onSave) {
   changed = onChange; save = onSave;
   const s = saved || {}, okHex = v => /^#[0-9a-f]{6}$/i.test(v);
-  if (THEMES[s.theme]) { look.theme = s.theme; look.colors = { ...THEMES[s.theme] }; }
-  else if (s.theme === 'custom' && s.colors && ['bg', 'panel', 'fg', 'acc'].every(k => okHex(s.colors[k]))) { look.theme = 'custom'; look.colors = { ...s.colors }; }
+  const good = o => o && KEYS.every(k => okHex(o[k])); if (s.folds && typeof s.folds === 'object') look.folds = { ...s.folds };
+  if (s.theme === 'charcoal' && s.v !== 2) s.theme = DEFAULT.theme; // charcoal used to be the default and was saved without anyone picking it
+  if (THEMES[s.theme]) { look.theme = s.theme; look.base = colorsOf(THEMES[s.theme]); look.tint = 0; }
+  else if (s.theme === 'custom' && (good(s.base) || good(s.colors))) { look.theme = 'custom'; look.base = colorsOf(good(s.base) ? s.base : s.colors); look.tint = good(s.base) ? clamp(+s.tint || 0, 0, 100) : 0; }
   await addFont('Minecraftia', await (await fetch('/minecraftia.ttf')).arrayBuffer());
   if (s.size) look.size = clamp(+s.size || 12, 8, 24);
   if (s.userFont) try { await addUserFont(await (await api('font', null, 'GET')).arrayBuffer()); look.userFont = String(s.userFont); } catch { log('The font loaded from a file is gone; using Determination.', 'warn'); }
@@ -100,11 +114,17 @@ export async function initLook(saved, onChange, onSave) {
     const b = document.createElement('button'), s1 = document.createElement('i'); b.dataset.t = id; b.append(s1, t.label);
     s1.style.background = `linear-gradient(90deg, ${t.bg} 0 34%, ${t.panel} 34% 67%, ${t.acc} 67%)`; b.onclick = () => setTheme(id); return b;
   }));
-  for (const k of ['bg', 'panel', 'fg', 'acc']) $('lk_' + k).oninput = () => { look.theme = 'custom'; look.colors = { ...look.colors, [k]: $('lk_' + k).value }; applyLook(); save(); };
+  $('lkSwatches').replaceChildren(...SWATCHES.map(c => { const b = document.createElement('button'); b.dataset.c = b.title = c; b.style.background = c; b.onclick = () => setThemeColor(c); return b; }));
+  $('lk_acc').oninput = () => setThemeColor($('lk_acc').value); $('lkTint').oninput = () => setThemeColor(look.base.acc, $('lkTint').value);
+  for (const k of ['bg', 'panel', 'fg']) $('lk_' + k).oninput = () => { look.theme = 'custom'; look.base = { ...look.colors, [k]: $('lk_' + k).value }; look.tint = 0; applyLook(); save(); }; // the exact color picked, so the tint is folded in first
   $('lkFont').onchange = () => setFont($('lkFont').value);
   $('lkSizeR').oninput = () => setSize($('lkSizeR').value); $('lkSize').onchange = () => setSize($('lkSize').value);
   $('lkFile').onchange = async e => { const f = e.target.files[0]; if (f) try { await loadFontFile(f); } catch (err) { log('Font could not be saved: ' + err.message, 'err'); } e.target.value = ''; };
   $('lkReset').onclick = () => { look.font = DEFAULT.font; look.size = DEFAULT.size; setTheme(DEFAULT.theme); };
+  document.querySelectorAll('details').forEach(e => { // folded groups stay folded
+    const key = e.id || e.querySelector('summary').textContent.trim(); if (typeof look.folds[key] === 'boolean') e.open = look.folds[key];
+    e.querySelector('summary').onclick = () => { look.folds[key] = !e.open; save(); };
+  });
   const d = $('look');
   $('openLook').onclick = () => d.showModal(); $('lkClose').onclick = () => d.close();
   d.addEventListener('mousedown', e => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });

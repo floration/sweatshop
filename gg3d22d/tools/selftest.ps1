@@ -25,7 +25,7 @@ if ($rows.Count) {
     $px = @(for ($x = [int]$f[3]; $x -le [int]$f[4]; $x++) { $c = $bmp.GetPixel($x, $y); '{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B })
     # runs of equal color, left to right: fill, the line, empty field
     $runs = @(); $len = @(); foreach ($p in $px) { if ($runs.Count -and $runs[-1] -eq $p) { $len[-1]++ } else { $runs += $p; $len += 1 } }
-    if ($runs.Count -ne 3 -or $runs[1] -ne 'e0a040' -or $len[1] -ne 1 -or $runs[0] -eq $runs[2]) { $wrong++; "FAIL  slider $($f[2]): $($runs -join ' ') / $($len -join ' ')" }
+    if ($runs.Count -ne 3 -or $runs[1] -ne 'e8a045' -or $len[1] -ne 1 -or $runs[0] -eq $runs[2]) { $wrong++; "FAIL  slider $($f[2]): $($runs -join ' ') / $($len -join ' ')" }
   }
   $bmp.Dispose()
 }

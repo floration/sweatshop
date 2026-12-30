@@ -102,12 +102,11 @@ function showTab() {
   if (S.id === 'por' && !S.exprs.length) S.exprs = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'hurt'].map(newExpr);
   $('touchOn').classList.toggle('on', false); touch.on = false; $('touchBar').hidden = true; document.body.classList.remove('touching'); $('pvMap').value = '';
   document.querySelectorAll('.tab').forEach(b => { b.classList.toggle('on', b.dataset.ws === S.id); });
-  $('tagline').textContent = TAGLINE[S.id];
   $('modelInfo').textContent = S.info; $('pvLabel').textContent = ''; $('pvFrame').max = $('pvFrame').value = 0; $('play').textContent = 'Play';
   fillNodes(); fillPoses(); writeAll(S.values); S.resKey = resKey(); refreshParts(); refreshAnimUI(); refreshItems(); refreshExprs(); refreshLights(); showEmpty(); paintView(); requestPreview();
 }
 const showEmpty = () => { $('viewMsg').textContent = S.id === 'inv' ? (S.items.some(i => i.include) ? '' : S.items.length ? 'No item is ticked for export.' : 'Add your item models, all at once if you like, or drop them here.\nOr press "Load sample items" to look around.') : S.model ? '' : S.id === 'por' ? 'Load a character or a head.\nOr press "Load sample robot" to look around.' : S.id === 'dst' ? 'Load something to break.\nOr press "Load sample crate" to look around.' : S.id === 'vm' ? 'Load first-person arms, a gun, or a whole character.\nOr press "Load sample rifle" to look around.' : 'Load a base model to begin.\nYou can also drop files anywhere in this window.'; };
-document.querySelectorAll('.tab').forEach(b => { b.onclick = () => switchTab(b.dataset.ws); });
+document.querySelectorAll('.tab').forEach(b => { b.title = TAGLINE[b.dataset.ws]; b.onclick = () => switchTab(b.dataset.ws); });
 
 // ---------------------------------------------------------------- loading
 async function idle() { while (pvBusy) await yieldUI(); }

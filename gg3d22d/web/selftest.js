@@ -26,7 +26,9 @@ const opaque = () => { const d = pixels(); let n = 0, lum = 0; for (let i = 0; i
 const hash = () => { const d = pixels(); let h = 7; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; };
 const inBounds = m => m.animations.every(a => a.frames.length === a.frameCount * a.directionCount && a.frames.every(f => f.x + f.w <= a.sheetWidth && f.y + f.h <= a.sheetHeight));
 const refused = async p => { try { await api('write?path=' + encodeURIComponent(p), 'x'); return false; } catch { return true; } };
-const uiFits = () => { for (const id of ['left', 'right']) ok($(id).scrollWidth <= $(id).clientWidth, `ui: ${S.id} tab, ${id} panel has no sideways overflow`); };
+const uiFits = () => { const shut = [...document.querySelectorAll('details:not([open])')]; shut.forEach(e => { e.open = true; }); fits2(); shut.forEach(e => { e.open = false; }); }; // folded groups count too
+const fits2 = () => { for (const id of ['left', 'right']) ok($(id).scrollWidth <= $(id).clientWidth, `ui: ${S.id} tab, ${id} panel has no sideways overflow`);
+  const flat = [...document.querySelectorAll('aside input,aside select,aside button')].filter(e => !e.closest('[hidden]') && getComputedStyle(e).display !== 'none' && e.parentElement.offsetWidth && (e.offsetHeight < 10 || e.offsetWidth < 10)).map(e => e.id); ok(!flat.length, `ui: ${S.id} tab, every control can be seen ${flat}`); };
 
 // visible box of preview picture i, as [left, top, right, bottom] margins in pixels
 const margins = i => {
@@ -173,7 +175,7 @@ const PARTS = {
       await slide('ppMax', 5); let c = stats().cols; ok(c.size > 1 && c.size <= 5 && only(), `post: ${tab}, max colors limits a ready-made palette`); await set('palette', '32'); c = stats().cols; ok(c.size > 1 && c.size <= 5, `post: ${tab}, max colors limits an automatic palette`); await reset(); await set('palette', '0');
       await slide('ppContrast', 35); await slide('ppSat', 40); await slide('ppWarm', 30); const h2 = hash(); await set('ppOn', false); ok(hash() === h0, `post: ${tab}, unticking Enabled shows the original`); await set('ppOn', true); ok(hash() === h2, `post: ${tab}, ticking it brings the settings back`);
       if (tab !== 'main') { await set('palette', 'db32'); await slide('ppDither', 50); }
-      $('gPost').scrollIntoView(); uiFits(); await shot('ui_post_' + tab);
+      $('gPost').open = true; uiFits(); $('gPost').scrollIntoView(); await shot('ui_post_' + tab);
       if (tab === 'vm') for (const x of S.anims) x.include = x.name === 'fire'; if (tab === 'main') { addProc('still'); S.anims.forEach(x => { x.include = !!x.proc; }); await settled(); }
       const r = await runBake(false); ok(r && r.meta.settings.postProcess.Contrast === 35 && r.meta.settings.postProcess.Sat === 40, `post: ${tab}, bake uses and records it`);
       if (tab === 'inv' && r) { // the saved icon is exactly the preview
@@ -221,6 +223,8 @@ const PARTS = {
   },
   async items() { // the inventory tab
     ok([...document.querySelectorAll('body *')].every(e => getComputedStyle(e).borderRadius === '0px'), 'ui: no rounded corners');
+    const edged = [...document.querySelectorAll('body *')].filter(e => getComputedStyle(e).borderWidth !== '0px' && e.tagName !== 'OPTGROUP' && e.tagName !== 'OPTION').map(e => e.id || e.tagName); ok(!edged.length, 'ui: no borders on anything ' + edged.slice(0, 5));
+    ok([...document.querySelectorAll('input:not([type=file]),select,button:not(.tab)')].every(e => getComputedStyle(e).boxShadow.includes('1px 1px 0px 0px')), 'ui: every control has the hard 1px shadow');
     ok([...document.querySelectorAll('details')].every(e => { const s = getComputedStyle(e); return s.borderWidth === '0px' && s.boxShadow === 'rgb(0, 0, 0) 1px 1px 0px 0px' && (!e.offsetWidth || e.getBoundingClientRect().right + 1 <= e.parentElement.getBoundingClientRect().left + e.parentElement.clientLeft + e.parentElement.clientWidth); }), 'ui: groups have a hard 1px shadow, not cut off, and no border');
     await switchTab('inv'); await shot('ui_items_empty'); await loadSampleItems(); await settled(); const n = S.items.length;
     ok(n === 6 && S.P.finals.length === n, 'items: every sample item gets a picture'); uiFits();
@@ -281,10 +285,14 @@ const PARTS = {
       ok(low >= 4.5, `look: ${id} text is readable (lowest contrast ${low.toFixed(1)})`);
     }
     await switchTab('vm'); await loadSample();
-    $('openLook').onclick(); ok($('look').open, 'look: Settings opens'); await shot('ui_look');
+    ok($('animPanel').scrollWidth <= $('animPanel').clientWidth, 'ui: the animation table fits'); $('openLook').onclick(); ok($('lkFile').offsetHeight > 15 && $('look').open, 'look: Settings opens'); await shot('ui_look');
     ok($('lkFont').options.length > 10 && [...$('lkFont').options].some(o => o.value === 'Arial'), `look: lists installed fonts (${$('lkFont').options.length})`);
     document.querySelector('#themes [data-t=light]').click(); ok(css('--panel') === THEMES.light.panel && css('color-scheme') === 'light', 'look: light theme applies'); await shot('ui_look_light');
     $('lk_acc').value = '#c03080'; $('lk_acc').oninput(); ok(look.theme === 'custom' && css('--acc') === '#c03080', 'look: changing a color makes a custom theme');
+    // theme color: a swatch and the tint recolor everything and stay readable
+    { const p0 = css('--panel'); $('lkSwatches').children[6].click(); ok(css('--acc') === '#5b8def' && css('--panel') === p0, 'look: a theme color changes the accent'); $('lkTint').value = 100; $('lkTint').oninput(); ok(css('--panel') !== p0, 'look: tint colors the panels'); await shot('ui_look_tint_light');
+      const low = []; for (const id of Object.keys(THEMES)) for (const b of $('lkSwatches').children) { setTheme(id); b.click(); $('lkTint').value = 100; $('lkTint').oninput(); const p = palette(look.colors), m = Math.min(contrast(p.fg, p.panel), contrast(p.fg, p.btn), contrast(p.dim, p.panel), contrast(p.dim, p.bg), contrast(p.acct, p.panel), contrast(p.acct, p.bg), contrast(p.onacc, p.acc)); if (m < 4.5) low.push(`${id} ${b.dataset.c} ${m.toFixed(1)}`); } ok(!low.length, 'look: every theme color stays readable in every theme ' + low.join(', '));
+      setTheme('slate'); $('lkSwatches').children[4].click(); $('lkTint').value = 100; $('lkTint').oninput(); await shot('ui_look_tint'); setTheme('paper'); await shot('ui_look_paper'); setTheme('light'); $('lk_acc').value = '#c03080'; $('lk_acc').oninput(); }
     await wait(700); const s = (await (await api('settings', null, 'GET')).json()).look; ok(s.theme === 'custom' && s.colors.acc === '#c03080', 'look: choices are saved');
     ok(!await loadFontFile(new File(['nope'], 'bad.ttf')) && look.font === 'Determination', 'look: a broken font file is refused');
     ok(await loadFontFile(new File([await (await fetch('/minecraftia.ttf')).arrayBuffer()], 'My Font.ttf')) && look.font === 'user' && $('lkFont').selectedOptions[0].text === 'My Font' && (await (await api('font', null, 'GET')).arrayBuffer()).byteLength > 1000, 'look: a font file loads and is kept');
@@ -296,13 +304,14 @@ const PARTS = {
     }
     await switchTab('main'); await settled(); uiFits(); ok(!$('pvLabel').textContent, 'tabs: an empty tab shows no frame info'); await shot('ui_look_main_big');
     // what a restart does: start from the default look, then hand it the saved one
-    $('lk_acc').value = '#c03080'; $('lk_acc').oninput(); setFont('user'); setSize(14); await wait(700);
+    $('lk_acc').value = '#c03080'; $('lk_acc').oninput(); $('lkTint').value = 40; $('lkTint').oninput(); $('gPost').open = false; $('gPost').querySelector('summary').click(); const tone = css('--panel'); setFont('user'); setSize(14); await wait(700);
     const kept = (await (await api('settings', null, 'GET')).json()).look; $('lkReset').onclick(); look.userFont = '';
     for (const o of [...document.fonts]) if (o.family.replace(/"/g, '') === 'UserFont') document.fonts.delete(o);
-    await initLook(kept, () => {}, () => {});
+    $('gPost').open = false; look.folds = {}; await initLook(kept, () => {}, () => {});
+    ok(look.tint === 40 && css('--panel') === tone && $('gPost').open, 'look: tint and unfolded groups come back after a restart');
     ok(look.theme === 'custom' && css('--acc') === '#c03080' && look.size === 14 && look.font === 'user' && look.userFont === 'My Font' && $('lkFont').value === 'user' && [...document.fonts].some(o => o.family.replace(/"/g, '') === 'UserFont'), 'look: colors, size and font file come back after a restart');
     await initLook({ theme: 'nope', font: 'No Such Font', size: 'x', colors: 5 }, () => {}, () => {}); ok(look.font === 'Determination' && look.size === 12, 'look: a missing font or damaged settings fall back safely');
-    $('lkReset').onclick(); ok(look.theme === 'charcoal' && look.font === 'Determination' && look.size === 12, 'look: reset goes back to the default');
+    $('lkReset').onclick(); ok(look.theme === 'slate' && look.font === 'Determination' && look.size === 12, 'look: reset goes back to the default');
   },
   async main() { // the original baker, with the paladin from experiments\uploads
     await shot('ui_main_empty');
