@@ -1,0 +1,8 @@
+images.exe
+obj/
+shots/
+uploads/
+*.req
+*.log
+*.sav
+*.pdb
