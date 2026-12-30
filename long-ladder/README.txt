@@ -5,7 +5,7 @@ Run long-ladder_prebuilt.exe. Windows 10/11 with a Vulkan 1.3 graphics driver.
 
 HOW IT WORKS
   One key is one step, and nothing moves unless you do.
-  You take up one tile, the ladder three to five in a line, and you always hold it at one of them.
+  You take up one tile, the ladder one to seven in a line (five to begin with), and you always hold it at one of them.
   Get yourself and a ladder onto the glowing blue outline. Which way round doesn't matter.
 
   High things (walls, buildings, blocks) stop you and the ladder.
@@ -22,6 +22,12 @@ HOW IT WORKS
             A ladder lying on ice is safe to walk on.
   Ladders   With more than one, lay one down and carry another across it. They can't lie on top of each other.
             The one Space would pick up is lit.
+  Saw       Yellow and black stripes. Put a ladder down across it and it is cut in two right there.
+            Carrying it over, or laying it alongside, does nothing.
+  Welder    The gray bar with a light in it. When two ladders lie in line with their ends meeting on it, they become one.
+  Two men   Sometimes there is a second worker in orange. Tab swaps between the two and is not a step.
+            Stand at the ladder he holds, or right next to it, and Space takes it out of his hands.
+            With empty hands he ducks when a ladder passes over him. Two ladders in hand don't get past each other.
 
 KEYS
   W A S D or arrows    walk; the ladder keeps its direction
@@ -29,6 +35,7 @@ KEYS
   Mouse wheel, or
   Shift + W A S D      stand still and slide the ladder through your hands
   Space                put the ladder down / pick it up from where you are or right next to it
+  Tab                  be the other worker, when there are two
   Z or Backspace       undo, as far back as you like (also undoes a restart)
   R                    start the job again
   T                    turn marks on / off: dots where a turn would sweep, red crosses for what is in the way
@@ -38,7 +45,7 @@ KEYS
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
-  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 42 jobs, proves that
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 62 jobs, proves that
   each one can't be done without the trick it is about, and plays every solution through the real keys.
 
   Small files that make build.bat do more (each is deleted after use):
@@ -47,7 +54,7 @@ BUILDING
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
-  src\levels.h   the 42 jobs as text; add one here and it is checked at the next build
+  src\levels.h   the 62 jobs as text; add one here and it is checked at the next build
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician

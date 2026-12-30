@@ -94,10 +94,54 @@ static const Level LV[] = {   // name, the line under it, what waits there (0 la
       "##########|#.,,,,...#|#....,...#|#....,...#|#...,,,..#|#,,#..A..#|#.a#.....#|##########", "H5 1 4 0 0, o1 4 2", 4, 6, 0, 5, 20, R_NOBLOCKPRESS | R_NOGLIDE, "slide a crate onto the plate" },
     { "Spare parts", "Two ladders, one long crate, one lamp.", 0, 2, 4,
       "##########|#.....#..#|#.....#..#|#.....#..#|###..~...#|#~.......#|#........#|##########", "V5 5 2 3 0, h4 2 1 0, d2 4 5", 2, 5, 0, 5, 21, R_NOCARRY | R_NOSPAN, "two ladders and a long crate" },
-    { "The whole yard", "Last one. The cat is waiting.", 1, 7, 6,
+    { "The whole yard", "Crates, a gate, a pond, and a cat waiting.", 1, 7, 6,
       "##########|#..#.~...#|#..#.~...#|#...~~...#|#...~~.###|#.A..a..##|#......###|##########", "H5 1 4 1 0, v3 1 1 0, d2 4 5", 2, 6, 0, 5, 24, R_NOPUSH | R_NOCARRY | R_NOWEDGE, "nearly everything" },
+    // The saw
+    { "Shortening", "Put it down across the saw. It cuts.", 2, 7, 0,
+      "#########|#.....#.#|#....##.#|#....#..#|#....#..#|#....#..#|#########", "V5 7 1 3 0, s2 7 4", 7, 1, 1, 3, 11, R_NOCUT, "the saw makes two ladders of one" },
+    { "Around the bend", "Too long for this corner. For now.", 0, 0, 4,
+      "#########|#.#.....#|#.####..#|#..#.#..#|#..#....#|#.#.....#|#.#.....#|#########", "V5 1 1 0 0, s2 1 4", 1, 4, 0, 2, 9, R_NOCUT | R_NOTURN, "a short one turns where a long one can't" },
+    { "Paperweight", "One piece for the plate, one for the lamp.", 0, 8, 3,
+      "#########|#...#...#|#...#...#|#...A...#|#.a.#...#|#...#...#|#########", "V5 1 1 2 0, s2 2 3", 7, 2, 1, 3, 11, R_NOCUT | R_NOLAYPRESS, "one half holds the gate" },
+    { "Half a bridge", "One half to walk on, one half to deliver.", 2, 2, 0,
+      "##########|#........#|#~.......#|#.~......#|#.~~.....#|#..~~....#|##########", "H5 1 3 2 1, s2 1 3", 2, 1, 0, 2, 15, R_NOCUT | R_NOBRIDGE, "one half is the bridge" },
+    { "Offcut", "The banner only needs the small piece.", 2, 5, 0,
+      "#########|#.#.....#|#.##...##|#..####.#|#..#....#|#..##...#|#.......#|#########", "H5 3 1 4 0, s1 6 1", 5, 1, 1, 2, 20, R_NOCUT | R_NOTURN, "carry one piece out over the other" },
+    // The welder
+    { "End to end", "Put two ladders down end to end on the welder.", 2, 5, 0,
+      "#########|#.......#|#.......#|#.......#|#.......#|#..#....#|#########", "V3 4 1 2 0, h2 6 2 0, w1 5 3", 5, 1, 1, 5, 10, R_NOFUSE, "the welder makes one ladder of two" },
+    { "Longer than it looks", "The welder is around the corner.", 1, 4, 7,
+      "#########|#....##.#|#....#..#|#....##.#|#.......#|#.......#|#.......#|#########", "V3 4 3 0 1, h2 6 6 0, w1 5 4", 4, 2, 1, 5, 14, R_NOFUSE | R_NOTURN, "line them up, then weld" },
+    { "Too short", "Neither one gets there alone.", 2, 6, 0,
+      "##########|#........#|#........#|#........#|#........#|#....~...#|#....~...#|##########", "H3 3 3 2 1, v3 2 3 0, w1 3 6", 6, 1, 1, 6, 18, R_NOFUSE | R_NOBRIDGE, "two short ones make a bridge" },
+    { "Six tiles", "The cat measured it.", 1, 8, 6,
+      "#########|#..#....#|#..#....#|#..##..##|#...##..#|#.......#|#.......#|#########", "H4 2 5 3 0, h2 5 3 0, o1 4 6, w1 3 5", 2, 6, 0, 6, 18, R_NOFUSE | R_NOPUSH, "a crate where the ladder goes" },
+    { "In two trips", "Saw up here, welder down there.", 0, 0, 5,
+      "#########|#.....###|#.......#|###...###|#.......#|#.....###|#########", "H5 1 1 2 0, s1 3 2, w1 4 4", 1, 5, 0, 5, 19, R_NOCUT | R_NOFUSE, "cut it up, carry it through, join it again" },
+    // Pass it over
+    { "Over the fence", "Tab swaps. Space takes it out of the other one's hands.", 0, 8, 3,
+      "#########|#...=...#|#...=...#|#...=...#|#...=...#|#...=...#|#########", "H5 1 3 1 0, m1 6 4", 7, 1, 1, 5, 6, R_ONEMAN | R_NOHAND, "hand it over" },
+    { "The narrow end", "Take what sticks out.", 2, 6, 0,
+      "##########|#...#....#|#...#....#|#...#....#|#...=....#|#...=....#|#...=....#|##########", "V5 1 1 4 1, m1 8 2", 6, 1, 1, 5, 15, R_ONEMAN | R_NOTURN | R_NOREGRIP, "reach through, then let the other one take it" },
+    { "Two banks", "Water between the two of you.", 1, 0, 5,
+      "##########|#..~#....#|#.~~.....#|#.~......#|#~~......#|#........#|##########", "V5 1 1 2 0, m1 6 5", 1, 5, 0, 5, 15, R_ONEMAN | R_NOHAND | R_NOTURN, "hand it back and forth" },
+    { "Hold the door", "One stands on the plate, one gets the ladder.", 2, 2, 0,
+      "##########|#........#|#........#|#......###|#....###A#|#.....#..#|#.a...=..#|##########", "H5 4 6 3 0, m1 5 2", 2, 1, 0, 5, 16, R_ONEMAN | R_NOHAND, "one opens the gate for the other" },
+    { "Meet me there", "The ladder is on the wrong side of the fence.", 2, 3, 0,
+      "##########|#........#|#........#|#....=####|#....=...#|#....=...#|#....=...#|##########", "H5 3 5 3 0, o1 4 4, m1 1 1", 3, 1, 0, 5, 18, R_ONEMAN | R_NOTURN | R_NOPUSH, "a crate and two pairs of hands" },
+    { "There and back", "The cat would like both crates gone.", 1, 9, 1,
+      "##########|#........#|#........#|#........#|###......#|#..=.....#|#..=.....#|##########", "H5 2 5 0 0, o1 4 1, o1 6 1, m1 8 6", 4, 1, 0, 5, 21, R_ONEMAN | R_NOHAND | R_NOPUSH, "one clears the way, one carries" },
+    // All hands
+    { "Spare man", "He is standing on nothing useful. Change that.", 1, 5, 7,
+      "##########|#........#|#........#|#........#|#==......#|#.=###.###|#.=.....=#|##########", "H5 1 6 0 0, s1 4 6, m1 4 3", 5, 6, 0, 2, 13, R_ONEMAN | R_NOCUT, "one cuts, the other takes his piece" },
+    { "Ferry", "He is stuck until somebody brings a bridge.", 0, 9, 2,
+      "##########|#....~~..#|#....~...#|#...~~...#|#.....#..#|#.....#~~#|#.....#..#|##########", "V5 8 2 4 0, v3 3 2 0, m1 1 6", 8, 2, 1, 3, 18, R_ONEMAN | R_NOBRIDGE, "one ladder is the bridge for the other" },
+    { "Both halves", "Each of you has a piece of it.", 1, 7, 7,
+      "##########|#...=....#|#...=....#|#...=....#|#..=.....#|###=.....#|#..=.....#|##########", "H3 2 6 0 0, h2 6 2 0, w2 7 4, m1 8 3", 7, 2, 1, 5, 19, R_ONEMAN | R_NOFUSE, "hand it over, then weld" },
+    { "The window", "Last one. It has to go through there.", 0, 8, 3,
+      "#########|#...#...#|#...#...#|#...=...#|#...#...#|#####...#|#####..##|#########", "V4 1 1 2 0, v3 6 4 0, s2 2 3, w2 6 3, m1 5 6", 6, 1, 1, 6, 17, R_ONEMAN | R_NOCUT | R_NOFUSE, "cut it, pass it through, weld it" },
 };
 static const int NLV = sizeof LV / sizeof LV[0];
 struct Chapter { const char* name; int first; };
-static const Chapter CH[] = { { "Carrying", 0 }, { "Letting go", 6 }, { "Fill the gap", 12 }, { "Long crates", 17 }, { "Switches", 22 }, { "Ice", 27 }, { "Two ladders", 32 }, { "Everything", 37 } };
+static const Chapter CH[] = { { "Carrying", 0 }, { "Letting go", 6 }, { "Fill the gap", 12 }, { "Long crates", 17 }, { "Switches", 22 }, { "Ice", 27 }, { "Two ladders", 32 }, { "Everything", 37 }, { "The saw", 42 }, { "The welder", 47 }, { "Pass it over", 52 }, { "All hands", 58 } };
 static const int NCH = sizeof CH / sizeof CH[0];

@@ -3,7 +3,7 @@
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
-enum { S_CLICK, S_STEP, S_STEP2, S_CLONK, S_CRATE, S_SLIDE, S_SWING, S_DOWN, S_UP, S_WIN, S_MEOW, S_LAMP, S_CLOTH, S_NO, S_BIRD, S_BIRD2, S_SPLASH, S_GATE, S_PLATE, S_ICE, S_COUNT };
+enum { S_CLICK, S_STEP, S_STEP2, S_CLONK, S_CRATE, S_SLIDE, S_SWING, S_DOWN, S_UP, S_WIN, S_MEOW, S_LAMP, S_CLOTH, S_NO, S_BIRD, S_BIRD2, S_SPLASH, S_GATE, S_PLATE, S_ICE, S_SAW, S_WELD, S_HAND, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
@@ -29,6 +29,10 @@ struct Audio {
         zero(); make(S_SPLASH, .85f, [&](float t) { float k = .10f + .35f * expf(-t * 7); return band(k, .03f) * expf(-t * 5) * tmin(1.0f, t * 60) * 1.7f + .8f * thud(t, 74, 13) + .22f * sinf(T * (320 + 260 * sinf(t * 31)) * t) * expf(-t * 9) * tmin(1.0f, t * 9); });
         zero(); make(S_GATE, .36f, [&](float t) { float e = sinf(PI * clampf(t / .30f, 0, 1)); return band(.18f, .04f) * e * 1.3f + .28f * e * sinf(T * (92 + 40 * t) * t) + .7f * thud(t - .25f, 84, 24) + .2f * wood(t - .25f, 240, 30); });
         make(S_PLATE, .22f, [&](float t) { return thud(t, 140, 30) + .5f * wood(t - .02f, 520, 38) + .25f * sinf(T * 1040 * t) * expf(-t * 26) * tmin(1.0f, t * 200); }); zero(); make(S_ICE, .46f, [&](float t) { float u = t / .46f; return band(.70f, .30f) * powf(1 - u, 1.3f) * tmin(1.0f, t * 40) * (1 + .4f * sinf(t * 140)) + .10f * sinf(T * (1900 - 700 * u) * t) * (1 - u); });
+        // a saw bites into metal and lets go, a welder crackles, a ladder slaps into another pair of gloves
+        zero(); make(S_SAW, .62f, [&](float t) { const float e = tmin(1.0f, t * 22) * smooth(.62f, .34f, t), f = 1150 - 420 * smooth(.04f, .20f, t) + 260 * smooth(.30f, .60f, t); return e * (band(.75f, .25f) * 1.1f + .34f * sinf(T * f * t + 2.2f * sinf(T * 61 * t)) + .20f * sinf(T * f * 2.03f * t)) + .5f * wood(t - .30f, 340, 20); });
+        zero(); { float g = 0; make(S_WELD, .58f, [&](float t) { if (r.f() < .0035f) g = 1; g *= .9984f; const float e = smooth(.58f, .30f, t) * tmin(1.0f, t * 90); return e * (band(.85f, .30f) * (.25f + 1.6f * g) + .30f * sinf(T * 100 * t) * (sinf(T * 50 * t) > 0 ? 1.f : .3f)) + .35f * wood(t - .02f, 640, 24); }); }
+        zero(); make(S_HAND, .26f, [&](float t) { return band(.32f, .07f) * expf(-t * 40) * 1.4f + .8f * wood(t - .015f, 430, 24) + .6f * wood(t - .075f, 520, 30) + .4f * thud(t, 150, 34); });
         auto chirp =[&](int id, int k, float f0, float len) { make(id, len * k + .1f, [&](float t) { int i = (int)(t / len); float u = t / len - i; if (i >= k) return 0.0f; float f = f0 * (1 + .10f * i) * (1 + .22f * sinf(PI * u)); return sinf(T * f * t + 6 * sinf(PI * u)) * powf(sinf(PI * u), 2); }); }; chirp(S_BIRD, 4, 2900, .11f); chirp(S_BIRD2, 6, 3700, .07f);
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }

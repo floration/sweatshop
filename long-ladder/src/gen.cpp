@@ -11,7 +11,7 @@
 #include "levels.h"
 #include <windows.h>
 
-struct Spec { const char* name; int w, h; const char* blocks; int water, ice, fences, walls, gates; const char* ladders; int need, lo, hi, want; };   // blocks and ladders: their lengths. water: how many strips. gates: how many colors. want: steps
+struct Spec { const char* name; int w, h; const char* blocks; int water, ice, fences, walls, gates; const char* ladders; int need, lo, hi, want; int saws = 0, welds = 0, mate = 0; };   // blocks and ladders: their lengths. water: how many strips. gates: how many colors. want: steps. mate: 1 behind a fence, 2 behind water, 3 anywhere
 static const Spec SPECS[] = {
     { "0 fill", 9, 7, "1", 1, 0, 0, 3, 0, "5", R_NOFILL, 5, 13, 8 },
     { "1 fill by sliding", 9, 7, "1", 1, 0, 0, 5, 0, "5", R_NOFILL | R_NOSHIFTPUSH, 7, 18, 12 },
@@ -44,17 +44,41 @@ static const Spec SPECS[] = {
     { "28 mix: ice, gate", 10, 8, "1", 0, 2, 0, 4, 1, "5", R_NOGLIDE | R_NOBLOCKPRESS, 11, 30, 19 },
     { "29 mix: all", 10, 8, "2", 1, 1, 0, 3, 1, "53", R_NOCARRY | R_NOPUSH | R_NOWEDGE, 15, 32, 24 },
     { "30 a bridge and a block in its way", 10, 8, "1", 1, 0, 0, 5, 0, "5", R_NOBRIDGE | R_NOPUSH | R_NOTURN, 13, 28, 19 },
+    { "31 saw", 9, 7, "", 0, 0, 0, 5, 0, "5", R_NOCUT, 4, 13, 8, 1 },
+    { "32 saw and turn", 9, 8, "", 0, 0, 0, 8, 0, "5", R_NOCUT | R_NOTURN, 8, 20, 13, 1 },
+    { "33 saw, then bridge with one half", 10, 7, "", 1, 0, 0, 4, 0, "5", R_NOCUT | R_NOBRIDGE | R_NOCARRY, 9, 22, 15, 1 },
+    { "34 saw, half of it on the plate", 9, 8, "", 0, 0, 0, 5, 1, "5", R_NOCUT | R_NOLAYPRESS, 9, 24, 16, 1 },
+    { "35 saw and a block", 9, 8, "1", 0, 0, 0, 5, 0, "5", R_NOCUT | R_NOPUSH | R_NOTURN, 10, 24, 17, 1 },
+    { "36 weld", 9, 7, "", 0, 0, 0, 3, 0, "32", R_NOFUSE, 5, 15, 10, 0, 1 },
+    { "37 weld and turn", 9, 8, "", 0, 0, 0, 6, 0, "32", R_NOFUSE | R_NOTURN, 9, 22, 14, 0, 1 },
+    { "38 weld, then bridge", 10, 8, "", 3, 0, 0, 2, 0, "33", R_NOFUSE | R_NOBRIDGE, 11, 26, 18, 0, 1 },
+    { "39 cut it up and join it again", 10, 8, "", 0, 0, 0, 7, 0, "5", R_NOCUT | R_NOFUSE, 12, 28, 20, 1, 1 },
+    { "40 weld and a block", 9, 8, "1", 0, 0, 0, 4, 0, "42", R_NOFUSE | R_NOPUSH, 10, 26, 18, 0, 1 },
+    { "41 over the fence", 9, 7, "", 0, 0, 0, 3, 0, "5", R_ONEMAN, 5, 13, 8, 0, 0, 1 },
+    { "42 over the fence, turned", 10, 8, "", 0, 0, 0, 6, 0, "5", R_ONEMAN | R_NOTURN | R_NOREGRIP, 9, 22, 15, 0, 0, 1 },
+    { "43 over the water", 10, 7, "", 0, 0, 0, 4, 0, "5", R_ONEMAN | R_NOHAND | R_NOTURN, 9, 22, 15, 0, 0, 2 },
+    { "44 he holds the gate", 10, 8, "", 0, 0, 0, 4, 1, "5", R_ONEMAN | R_NOHAND, 10, 24, 16, 0, 0, 1 },
+    { "45 a block and two men", 10, 8, "1", 0, 0, 0, 4, 0, "5", R_ONEMAN | R_NOPUSH | R_NOTURN, 11, 26, 18, 0, 0, 1 },
+    { "46 there and back", 10, 8, "11", 0, 0, 0, 3, 0, "5", R_ONEMAN | R_NOPUSH | R_NOHAND, 14, 30, 21, 0, 0, 1 },
+    { "47 two men, two ladders", 10, 8, "", 0, 0, 0, 4, 0, "53", R_ONEMAN | R_NOBRIDGE, 11, 26, 18, 0, 0, 2 },
+    { "48 two men and a saw", 10, 8, "", 0, 0, 0, 5, 0, "5", R_ONEMAN | R_NOCUT, 11, 26, 18, 1, 0, 1 },
+    { "49 two men and a welder", 10, 8, "", 0, 0, 0, 4, 0, "32", R_ONEMAN | R_NOFUSE, 12, 28, 19, 0, 1, 1 },
+    { "50 a piece for each", 10, 8, "", 0, 0, 0, 3, 1, "5", R_ONEMAN | R_NOCUT | R_NOLAYPRESS, 12, 30, 20, 1, 0, 1 },
+    { "51 two men, cut and join", 10, 8, "", 0, 0, 0, 4, 0, "5", R_ONEMAN | R_NOCUT | R_NOFUSE, 14, 32, 23, 1, 1, 1 },
+    { "52 two men on ice", 10, 8, "", 0, 2, 0, 4, 0, "5", R_ONEMAN | R_NOBRAKE, 9, 24, 15, 0, 0, 1 },
 };
 static const int NSPEC = sizeof SPECS / sizeof *SPECS;
 struct R { uint32_t s; uint32_t u() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; } int i(int n) { return n <= 0 ? 0 : (int)(u() % (uint32_t)n); } float f() { return (u() >> 8) / 16777216.f; } };
 struct Cand { Board b; St s; Goal g; int prop = -1; float score = -1e9f; std::vector<int> p; };
 
-static int kindOf(int m) { return m < 4 ? 0 : m < 6 ? 1 : m < 8 ? 2 : 3; }
+static int kindOf(int m) { return m < 4 ? 0 : m < 6 ? 1 : m < 8 ? 2 : m == MV_LADDER ? 3 : 4; }
 static bool rim(const Board& b, int i) { return !b.x(i) || !b.y(i) || b.x(i) == b.w - 1 || b.y(i) == b.h - 1; }
 // nothing overlaps, everything fits, and no gate starts out held open by accident
 static bool sane(Board& b, const St& s) {
     if (!b.index()) return false; int own[MAXT] = {}; if (b.t[s.p] != T_FLOOR) return false;
-    for (int k = 0; k < s.nl; k++) { int x = b.x(s.l[k]), y = b.y(s.l[k]); if ((s.ax[k] ? y : x) + b.len[k] > (s.ax[k] ? b.h : b.w)) return false; for (int j = 0; j < b.len[k]; j++) { int i = s.tile(b, k, j), t = b.t[i]; if (t == T_WALL || t == T_GATE || own[i]) return false; own[i] = 1; if (k + 1 != s.held && (t == T_FENCE || t == T_WATER)) return false; } }
+    for (int i = 0; i < b.w * b.h; i++) for (int k = 0; k < 2; k++) { const int m = b.mk[i] & (k ? SAW_Y | WELD_Y : SAW_X | WELD_X), j = i + (k ? b.w : 1); if (!m) continue; if (rim(b, i) || rim(b, j) || b.t[i] != T_FLOOR || b.t[j] != T_FLOOR || b.ch[i] || b.ch[j] || (m & (m - 1))) return false; }
+    if (s.p2 != NOBODY && (b.t[s.p2] != T_FLOOR || b.ch[s.p2] || s.p2 == s.p || s.block(b, s.p2) >= 0 || s.lying(b, s.p2) >= 0 || s.on(b, 0, s.p2) >= 0)) return false; { int x, y; if (weldPair(b, s, x, y)) return false; }
+    for (int k = 0; k < s.nl; k++) { int x = b.x(s.l[k]), y = b.y(s.l[k]); if ((s.ax[k] ? y : x) + s.len[k] > (s.ax[k] ? b.h : b.w)) return false; for (int j = 0; j < s.len[k]; j++) { int i = s.tile(b, k, j), t = b.t[i]; if (t == T_WALL || t == T_GATE || own[i]) return false; own[i] = 1; if (k + 1 != s.held && (t == T_FENCE || t == T_WATER)) return false; } }
     for (int k = 0; k < s.n; k++) { int x = b.x(s.c[k]), y = b.y(s.c[k]); if ((b.bax[k] ? y : x) + b.bl[k] > (b.bax[k] ? b.h : b.w)) return false; for (int j = 0; j < b.bl[k]; j++) { int i = s.c[k] + j * (b.bax[k] ? b.w : 1); if (b.t[i] != T_FLOOR || own[i] || b.ch[i]) return false; own[i] = 1; } }
     for (int c = 1; c < 3; c++) { int g = 0, p = 0; for (int i = 0; i < b.w * b.h; i++) if (b.ch[i] == c) (b.t[i] == T_GATE ? g : p)++; if (!g != !p || p > 2 || g > 2) return false; } return true;
 }
@@ -63,20 +87,25 @@ static int prizeAt(const Board& b, const Goal& g) {   // a wall to put the prize
     for (int k = 0; k < 2; k++) { int i = nextTile(b, e[k], g.ax ? 0 : k ? 1 : -1, g.ax ? (k ? 1 : -1) : 0); if (good(i)) return i; } for (int k = 0; k < 2; k++) for (int d = 0; d < 4; d++) { int i = nextTile(b, e[k], DX[d], DY[d]); if (good(i)) return i; } return -1;
 }
 static void eval(Cand& c, const Spec& q, Solver& S) {
-    c.score = -1e9f; c.g.l = -1; if (!sane(c.b, c.s)) return; const size_t cap = 90000; S.run(c.b, c.s, 0, Goal(), cap); if (S.full) return; static thread_local Solver T; bool ok[6][2][MAXT] = {}; int any = 0, most = 0; float best = -1e9f; const Board& b = c.b; const int NT = b.w * b.h;
-    for (int L = 3; L < 6; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) { int k = S.best[L][a][i]; if (k < 0) continue; most = std::max(most, S.dist[k]); bool o = S.dist[k] >= q.lo && S.dist[k] <= q.hi; for (int j = 0; j < L && o; j++) { int t = i + j * (a ? b.w : 1); if (b.t[t] != T_FLOOR || b.ch[t]) o = false; } ok[L][a][i] = o; any += o; } if (!any) { c.score = -300.f + most; return; }
-    int flags = 0, had = 0; for (int f = 1; f <= R_LAST; f <<= 1) if (q.need & f) { flags++; T.run(b, c.s, f, Goal(), cap); if (T.full) return; bool k2[6][2][MAXT] = {}; bool left = false; for (int L = 3; L < 6; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) { k2[L][a][i] = ok[L][a][i] && T.best[L][a][i] < 0; left |= k2[L][a][i]; } if (left) { memcpy(ok, k2, sizeof ok); had++; } } if (had < flags) { c.score = -200.f + had * 20 + most * .2f; return; }
+    c.score = -1e9f; c.g.l = -1; if (!sane(c.b, c.s)) return; bool mine[MAXT] = {}; if (q.mate) {   // each man has his own side, and the ladder has to end up on the other one's
+        std::vector<int> z(1, c.s.p); mine[c.s.p] = true; while (!z.empty()) { const int i = z.back(); z.pop_back(); for (int d = 0; d < 4; d++) { const int j = nextTile(c.b, i, DX[d], DY[d]), t = j < 0 ? T_WALL : c.b.t[j]; if (j < 0 || mine[j] || t == T_WALL || t == T_WATER || t == T_FENCE) continue; mine[j] = true; z.push_back(j); } } if (mine[c.s.p2]) return; }
+    const size_t cap = 90000; S.run(c.b, c.s, 0, Goal(), cap); if (S.full) return; static thread_local Solver T; bool ok[MAXLEN + 1][2][MAXT] = {}; int any = 0, most = 0; float best = -1e9f; const Board& b = c.b; const int NT = b.w * b.h;
+    for (int L = 2; L <= MAXLEN; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) { int k = S.best[L][a][i]; if (k < 0) continue; most = std::max(most, S.dist[k]); bool o = S.dist[k] >= q.lo && S.dist[k] <= q.hi; for (int j = 0; j < L && o; j++) { int t = i + j * (a ? b.w : 1); if (b.t[t] != T_FLOOR || b.ch[t] || mine[t]) o = false; } ok[L][a][i] = o; any += o; } if (!any) { c.score = -300.f + most; return; }
+    int flags = 0, had = 0; for (int f = 1; f <= R_LAST; f <<= 1) if (q.need & f) { flags++; T.run(b, c.s, f, Goal(), cap); if (T.full) return; bool k2[MAXLEN + 1][2][MAXT] = {}; bool left = false; for (int L = 2; L <= MAXLEN; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) { k2[L][a][i] = ok[L][a][i] && T.best[L][a][i] < 0; left |= k2[L][a][i]; } if (left) { memcpy(ok, k2, sizeof ok); had++; } } if (had < flags) { c.score = -200.f + had * 20 + most * .2f; return; }
     // how messy the board looks: every separate piece costs, pieces that shape the edge of the room cost little
-    float mess = c.s.n * 2.0f + c.s.nl * 1.f; { bool seen[MAXT] = {}; std::vector<int> z; for (int i = 0; i < NT; i++) { if (b.ch[i]) mess += 1.2f; if (b.t[i] == T_GATE) { auto w = [&](int j) { return b.t[j] == T_WALL || b.t[j] == T_GATE; }; if (!(w(i - 1) && w(i + 1)) && !(w(i - b.w) && w(i + b.w))) mess += 7; }   /* a gate belongs in a wall */ if (rim(b, i) || seen[i] || b.t[i] == T_FLOOR || b.t[i] == T_GATE) continue; bool touch = false; int n = 0; z.assign(1, i); seen[i] = true; while (!z.empty()) { int k = z.back(); z.pop_back(); n++; for (int d = 0; d < 4; d++) { int j = nextTile(b, k, DX[d], DY[d]); if (rim(b, j)) { touch = true; continue; } if (!seen[j] && b.t[j] == b.t[i]) { seen[j] = true; z.push_back(j); } } } mess += (touch ? 1.6f : 2.8f) + n * (b.t[i] == T_ICE ? .10f : .20f); } }
-    for (int L = 3; L < 6; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) if (ok[L][a][i]) {
+    float mess = c.s.n * 2.0f + c.s.nl * 1.f + b.nm * 1.5f; { bool seen[MAXT] = {}; std::vector<int> z; for (int i = 0; i < NT; i++) { if (b.ch[i]) mess += 1.2f; if (b.t[i] == T_GATE) { auto w = [&](int j) { return b.t[j] == T_WALL || b.t[j] == T_GATE; }; if (!(w(i - 1) && w(i + 1)) && !(w(i - b.w) && w(i + b.w))) mess += 7; }   /* a gate belongs in a wall */ if (rim(b, i) || seen[i] || b.t[i] == T_FLOOR || b.t[i] == T_GATE) continue; bool touch = false; int n = 0; z.assign(1, i); seen[i] = true; while (!z.empty()) { int k = z.back(); z.pop_back(); n++; for (int d = 0; d < 4; d++) { int j = nextTile(b, k, DX[d], DY[d]); if (rim(b, j)) { touch = true; continue; } if (!seen[j] && b.t[j] == b.t[i]) { seen[j] = true; z.push_back(j); } } } mess += (touch ? 1.6f : 2.8f) + n * (b.t[i] == T_ICE ? .10f : .20f); } }
+    for (int L = 2; L <= MAXLEN; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) if (ok[L][a][i]) {
         Goal g; g.l = i; g.ax = a; g.len = L; int pr = prizeAt(b, g); if (pr < 0) continue; std::vector<int> p = S.path(S.best[L][a][i]); int sw = 0, push = 0, run = 0; float bore = 0; St s = c.s; for (size_t k = 0; k < p.size(); k++) { St o; Info I; stepSim(b, s, p[k], o, &I); push += (int)I.seg.size(); if (k && kindOf(p[k]) != kindOf(p[k - 1])) sw++; run = k && p[k] == p[k - 1] ? run + 1 : 0; if (run >= 2) bore += .7f; s = o; }
-        int turns = 0, x = 0; for (int m : p) { turns += kindOf(m) == 2; x += kindOf(m) == 3; } const int xs = q.ladders[1] ? 7 : 4; float v = 100 + std::min(sw, 9) * 2.2f + std::min(push, 5) * 1.0f - bore - fabsf((float)p.size() - q.want) * 1.1f - mess - (x > xs ? (x - xs) * 2.f : 0) - (turns > 3 ? (turns - 3) * 1.5f : 0); if (v > best) { best = v; c.g = g; c.p = p; c.prop = pr; }
+        int turns = 0, x = 0, men = 0; for (int m : p) { turns += kindOf(m) == 2; x += kindOf(m) == 3; men += m == MV_SWAP; } const int xs = q.ladders[1] || q.saws ? 7 : q.mate ? 5 : 4; float v = 100 + std::min(sw, 9) * 2.2f + std::min(push, 5) * 1.0f - bore - fabsf((float)stepsIn(p) - q.want) * 1.1f - mess - (x > xs ? (x - xs) * 2.f : 0) - (turns > 3 ? (turns - 3) * 1.5f : 0) - (men > 5 ? (men - 5) * 2.f : 0); if (v > best) { best = v; c.g = g; c.p = p; c.prop = pr; }
     }
     if (best > -1e8f) c.score = best; else c.score = -150;
 }
 static bool place(Cand& c, R& r, bool ladder, int k) {   // somewhere it may be
-    Board& b = c.b; St& s = c.s; if (ladder) { int L = b.len[k], a = r.i(2); s.ax[k] = (uint8_t)a; s.l[k] = (uint8_t)((1 + r.i(b.h - 2 - (a ? L - 1 : 0))) * b.w + 1 + r.i(b.w - 2 - (a ? 0 : L - 1))); if (s.held == k + 1) s.p = (uint8_t)s.tile(b, k, r.i(L)); }
+    Board& b = c.b; St& s = c.s; if (ladder) { int L = s.len[k], a = r.i(2); s.ax[k] = (uint8_t)a; s.l[k] = (uint8_t)((1 + r.i(b.h - 2 - (a ? L - 1 : 0))) * b.w + 1 + r.i(b.w - 2 - (a ? 0 : L - 1))); if (s.held == k + 1) s.p = (uint8_t)s.tile(b, k, r.i(L)); }
     else { int L = b.bl[k], a = L > 1 ? r.i(2) : 0; b.bax[k] = (uint8_t)a; s.c[k] = (uint8_t)((1 + r.i(b.h - 2 - (a ? L - 1 : 0))) * b.w + 1 + r.i(b.w - 2 - (a ? 0 : L - 1))); } return true;
+}
+static void machine(Board& b, R& r, bool weld) {   // onto a line somewhere on open ground
+    for (int t = 0; t < 60; t++) { const int i = (1 + r.i(b.h - 2)) * b.w + 1 + r.i(b.w - 2), k = r.i(2), j = i + (k ? b.w : 1); if (rim(b, j) || b.t[i] != T_FLOOR || b.t[j] != T_FLOOR || b.ch[i] || b.ch[j] || (b.mk[i] & (k ? SAW_Y | WELD_Y : SAW_X | WELD_X))) continue; b.mk[i] |= (weld ? WELD_X : SAW_X) << k; return; }
 }
 static void random(Cand& c, const Spec& q, R& r) {
     Board& b = c.b; St& s = c.s; b = Board(); s = St(); b.w = q.w; b.h = q.h; for (int i = 0; i < b.w * b.h; i++) b.t[i] = rim(b, i) ? T_WALL : T_FLOOR; auto put = [&](int x, int y, int t) { if (x > 0 && y > 0 && x < b.w - 1 && y < b.h - 1) b.t[y * b.w + x] = (uint8_t)t; };
@@ -85,13 +114,18 @@ static void random(Cand& c, const Spec& q, R& r) {
     int col = 2 + r.i(b.w - 5); for (int k = 0; k < q.water; k++) { int n = 1 + (r.i(3) == 0); if (r.i(3)) { for (int y = 1; y < b.h - 1; y++) for (int i = 0; i < n; i++) if (r.i(14)) put(col + i, y, T_WATER); col += n + (r.i(2) ? 0 : 2); } else { int y = 2 + r.i(b.h - 4); for (int x = 1; x < b.w - 1; x++) if (r.i(14)) put(x, y, T_WATER); } }
     for (int k = 0; k < q.fences; k++) { int x = 1 + r.i(b.w - 2), y = 1 + r.i(b.h - 2), d = r.i(2); for (int i = 0; i < 2 + r.i(3); i++) put(x + d * i, y + !d * i, T_FENCE); }
     for (int k = 0; k < q.gates; k++) { bool v = r.i(3) > 0; int at = v ? 3 + r.i(b.w - 6) : 3 + r.i(b.h - 6), n = v ? b.h : b.w, g = 1 + r.i(n - 2); for (int j = 1; j < n - 1; j++) put(v ? at : j, v ? j : at, T_WALL); int i = v ? g * b.w + at : at * b.w + g; b.t[i] = T_GATE; b.ch[i] = (uint8_t)(k + 1); for (int t = 0; t < 40; t++) { int e = (1 + r.i(b.h - 2)) * b.w + 1 + r.i(b.w - 2); if (b.t[e] == T_FLOOR && !b.ch[e]) { b.ch[e] = (uint8_t)(k + 1); break; } } }
-    s.nl = (uint8_t)strlen(q.ladders); s.n = (uint8_t)strlen(q.blocks); s.held = 1; for (int k = 0; k < s.nl; k++) b.len[k] = (uint8_t)(q.ladders[k] - '0'); for (int k = 0; k < s.n; k++) b.bl[k] = (uint8_t)(q.blocks[k] - '0');
-    for (int t = 0; t < 600; t++) { for (int k = 0; k < s.nl; k++) place(c, r, true, k); for (int k = 0; k < s.n; k++) place(c, r, false, k); if (sane(b, s)) return; }
+    s.nl = (uint8_t)strlen(q.ladders); s.n = (uint8_t)strlen(q.blocks); s.held = 1; for (int k = 0; k < s.nl; k++) { s.len[k] = (uint8_t)(q.ladders[k] - '0'); s.col[k] = (uint8_t)k; } for (int k = 0; k < s.n; k++) b.bl[k] = (uint8_t)(q.blocks[k] - '0');
+    if (q.mate == 1 || q.mate == 2) { const bool v = r.i(4) > 0; const int at = v ? 3 + r.i(b.w - 6) : 3 + r.i(b.h - 6), n = 1 + (r.i(3) == 0); for (int j = 1; j < (v ? b.h : b.w) - 1; j++) for (int k = 0; k < n; k++) if (k == 0 || r.i(3)) put(v ? at + k : j, v ? j : at + k, r.i(7) == 0 ? T_WALL : q.mate == 1 ? T_FENCE : T_WATER); }
+    for (int k = 0; k < q.saws; k++) machine(b, r, false); for (int k = 0; k < q.welds; k++) machine(b, r, true);
+    for (int t = 0; t < 600; t++) { if (q.mate) s.p2 = (uint8_t)((1 + r.i(b.h - 2)) * b.w + 1 + r.i(b.w - 2)); for (int k = 0; k < s.nl; k++) place(c, r, true, k); for (int k = 0; k < s.n; k++) place(c, r, false, k); if (sane(b, s)) return; }
 }
 static void mutate(Cand& c, const Spec& q, R& r) {
     Board& b = c.b; St& s = c.s; for (int n = 1 + r.i(3); n > 0; n--) { int i = (1 + r.i(b.h - 2)) * b.w + 1 + r.i(b.w - 2), k = r.i(16);
-        if (k < 6) { if (b.ch[i]) continue; int o = r.i(12); b.t[i] = o < 5 ? T_FLOOR : o < 8 ? T_WALL : o < 10 && q.water ? T_WATER : o < 11 && q.ice ? T_ICE : q.fences ? T_FENCE : q.ice ? T_ICE : T_FLOOR; }
-        else if (k < 8 && s.n) place(c, r, false, r.i(s.n)); else if (k == 8 && s.held) s.p = (uint8_t)s.tile(b, s.held - 1, r.i(b.len[s.held - 1])); else if (k == 9 && s.nl > 1) place(c, r, true, 1 + r.i(s.nl - 1)); else if (k == 10) place(c, r, true, 0);
+        if (q.mate && r.i(9) == 0) { if (r.i(2)) s.p2 = (uint8_t)i; else { const int j = nextTile(b, s.p2, DX[k & 3], DY[k & 3]); if (j > 0) s.p2 = (uint8_t)j; } continue; }
+        if (b.nm && r.i(6) == 0) { int e = -1, m = 0; for (int j = 0; j < b.w * b.h; j++) if (b.mk[j] && r.i(++m) == 0) e = j; if (e < 0) continue; int bit = 0; m = 0; for (int f = 1; f < 16; f <<= 1) if ((b.mk[e] & f) && r.i(++m) == 0) bit = f; const bool weld = bit >= WELD_X; b.mk[e] &= ~bit; if (r.i(2)) machine(b, r, weld); else { const int j = nextTile(b, e, DX[k & 3], DY[k & 3]); if (j > 0) b.mk[j] |= bit; } continue; }
+        if (q.mate && q.mate < 3 && r.i(8) == 0) { const int d = r.i(4), j = nextTile(b, i, DX[d], DY[d]), T = q.mate == 1 ? T_FENCE : T_WATER; if (j > 0 && !rim(b, j) && !b.ch[i] && !b.ch[j]) { if (b.t[i] == T) b.t[j] = (uint8_t)T; else if (b.t[j] == T) b.t[i] = (uint8_t)T; } continue; }
+        if (k < 6) { if (b.ch[i]) continue; int o = r.i(12); if (q.mate == 1 && o == 9) { b.t[i] = T_FENCE; continue; } if (q.mate == 2 && o == 9) { b.t[i] = T_WATER; continue; } b.t[i] = o < 5 ? T_FLOOR : o < 8 ? T_WALL : o < 10 && q.water ? T_WATER : o < 11 && q.ice ? T_ICE : q.fences ? T_FENCE : q.ice ? T_ICE : T_FLOOR; }
+        else if (k < 8 && s.n) place(c, r, false, r.i(s.n)); else if (k == 8 && s.held) s.p = (uint8_t)s.tile(b, s.held - 1, r.i(s.len[s.held - 1])); else if (k == 9 && s.nl > 1) place(c, r, true, 1 + r.i(s.nl - 1)); else if (k == 10) place(c, r, true, 0);
         else if (k == 11) { int a = s.held - 1, d = r.i(4), l = nextTile(b, s.l[a], DX[d], DY[d]), p = nextTile(b, s.p, DX[d], DY[d]); if (l >= 0 && p >= 0) { s.l[a] = (uint8_t)l; s.p = (uint8_t)p; } }
         else if (k == 12 && q.gates) { int e = -1, m = 0; for (int j = 0; j < b.w * b.h; j++) if (b.ch[j] && r.i(++m) == 0) e = j; if (e >= 0 && !b.ch[i]) { int t = b.t[e]; b.ch[i] = b.ch[e]; b.ch[e] = 0; b.t[e] = t == T_GATE ? b.t[i] == T_WALL ? T_WALL : T_FLOOR : T_FLOOR; b.t[i] = (uint8_t)t; } }
         else if (k == 13) { int d = r.i(2), j = nextTile(b, i, DX[d], DY[d]); if (j > 0 && !rim(b, j)) { std::swap(b.t[i], b.t[j]); std::swap(b.ch[i], b.ch[j]); } }
@@ -99,13 +133,14 @@ static void mutate(Cand& c, const Spec& q, R& r) {
 }
 static std::string mapText(const Board& b) { std::string m; for (int i = 0; i < b.w * b.h; i++) { if (i && !b.x(i)) m += '|'; m += b.t[i] == T_GATE ? "?AB"[b.ch[i]] : b.t[i] == T_FLOOR ? ".ab"[b.ch[i]] : ".#~=,?"[b.t[i]]; } return m; }
 static std::string thingText(const Board& b, const St& s) {
-    std::string o; char t[80]; for (int k = 0; k < s.nl; k++) { const bool h = s.held == k + 1; if (h) snprintf(t, sizeof t, "%c%d %d %d %d %d", s.ax[k] ? 'V' : 'H', b.len[k], b.x(s.l[k]), b.y(s.l[k]), s.on(b, k, s.p), s.red[k]); else snprintf(t, sizeof t, "%c%d %d %d %d", s.ax[k] ? 'v' : 'h', b.len[k], b.x(s.l[k]), b.y(s.l[k]), s.red[k]); o += (o.empty() ? "" : ", ") + std::string(t); }
-    for (int k = 0; k < s.n; k++) { snprintf(t, sizeof t, ", %c%d %d %d", b.bax[k] ? 'd' : 'o', b.bl[k], b.x(s.c[k]), b.y(s.c[k])); o += t; } return o;
+    std::string o; char t[80]; for (int k = 0; k < s.nl; k++) { const bool h = s.held == k + 1; if (h) snprintf(t, sizeof t, "%c%d %d %d %d %d", s.ax[k] ? 'V' : 'H', s.len[k], b.x(s.l[k]), b.y(s.l[k]), s.on(b, k, s.p), s.red[k]); else snprintf(t, sizeof t, "%c%d %d %d %d", s.ax[k] ? 'v' : 'h', s.len[k], b.x(s.l[k]), b.y(s.l[k]), s.red[k]); o += (o.empty() ? "" : ", ") + std::string(t); }
+    for (int k = 0; k < s.n; k++) { snprintf(t, sizeof t, ", %c%d %d %d", b.bax[k] ? 'd' : 'o', b.bl[k], b.x(s.c[k]), b.y(s.c[k])); o += t; }
+    for (int i = 0; i < b.w * b.h; i++) for (int f = 0; f < 4; f++) if (b.mk[i] >> f & 1) { snprintf(t, sizeof t, ", %c%d %d %d", f > 1 ? 'w' : 's', 1 + (f & 1), b.x(i), b.y(i)); o += t; } if (s.p2 != NOBODY) { snprintf(t, sizeof t, ", m1 %d %d", b.x(s.p2), b.y(s.p2)); o += t; } return o;
 }
 static std::string show(const Cand& c) {
-    const Board& b = c.b; std::string o; for (int y = 0; y < b.h; y++) { std::string a, g; for (int x = 0; x < b.w; x++) { int i = y * b.w + x; char f = b.t[i] == T_GATE ? "?AB"[b.ch[i]] : b.t[i] == T_FLOOR ? ".ab"[b.ch[i]] : ".#~=,?"[b.t[i]], h = f; int k = c.s.block(b, i); if (k >= 0) h = "o23"[b.bl[k] - 1]; for (int q = 0; q < c.s.nl; q++) if (c.s.on(b, q, i) >= 0) h = i == c.s.p ? '@' : q + 1 == c.s.held ? 'H' : 'l'; a += h; bool G = false; for (int j = 0; j < c.g.len; j++) G |= i == c.g.l + j * (c.g.ax ? b.w : 1); g += i == c.prop ? 'P' : G ? 'G' : f; } o += "  " + a + "    " + g + "\n"; } return o;
+    const Board& b = c.b; std::string o; for (int y = 0; y < b.h; y++) { std::string a, g; for (int x = 0; x < b.w; x++) { int i = y * b.w + x; char f = b.t[i] == T_GATE ? "?AB"[b.ch[i]] : b.t[i] == T_FLOOR ? ".ab"[b.ch[i]] : ".#~=,?"[b.t[i]], h = f; int k = c.s.block(b, i); if (k >= 0) h = "o23"[b.bl[k] - 1]; for (int q = 0; q < c.s.nl; q++) if (c.s.on(b, q, i) >= 0) h = i == c.s.p ? '@' : q + 1 == c.s.held ? 'H' : 'l'; if (i == c.s.p2) h = 'M'; a += h; bool G = false; for (int j = 0; j < c.g.len; j++) G |= i == c.g.l + j * (c.g.ax ? b.w : 1); g += i == c.prop ? 'P' : G ? 'G' : f; } o += "  " + a + "    " + g + "\n"; } return o;
 }
-static std::string report(const Cand& c, int need) { char h[300]; snprintf(h, sizeof h, "score %.1f  %d steps  ", c.score, (int)c.p.size()); std::string r = h + pathText(c.p) + "\n" + show(c); snprintf(h, sizeof h, "%d, %d,\n      \"%s\", \"%s\", %d, %d, %d, %d, %d, %d\n", c.b.x(c.prop), c.b.y(c.prop), mapText(c.b).c_str(), thingText(c.b, c.s).c_str(), c.b.x(c.g.l), c.b.y(c.g.l), c.g.ax, c.g.len, (int)c.p.size(), need); return r + "  " + h; }
+static std::string report(const Cand& c, int need) { char h[300]; snprintf(h, sizeof h, "score %.1f  %d steps  ", c.score, stepsIn(c.p)); std::string r = h + pathText(c.p) + "\n" + show(c); snprintf(h, sizeof h, "%d, %d,\n      \"%s\", \"%s\", %d, %d, %d, %d, %d, %d\n", c.b.x(c.prop), c.b.y(c.prop), mapText(c.b).c_str(), thingText(c.b, c.s).c_str(), c.b.x(c.g.l), c.b.y(c.g.l), c.g.ax, c.g.len, stepsIn(c.p), need); return r + "  " + h; }
 
 int main(int argc, char** argv) {
     SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); FILE* out = fopen("obj/gen.txt", "w"); if (!out) return 1; float secs = argc > 1 ? (float)atof(argv[1]) : 20; std::vector<int> todo; for (int i = 2; i < argc; i++) todo.push_back(atoi(argv[i])); if (todo.empty()) for (int i = 0; i < NSPEC; i++) todo.push_back(i);
@@ -118,7 +153,7 @@ int main(int argc, char** argv) {
                 Cand c; random(c, q, r); eval(c, q, S); int stuck = 0; Cand best = c;
                 for (int i = 0; i < 1800 && stuck < 420 && !over(); i++) { Cand n = c; mutate(n, q, r); eval(n, q, S); n0++; float T = 4.f * (1 - i / 1800.f) + .05f; if (n.score >= c.score || r.f() < expf((n.score - c.score) / T)) c = n; if (c.score > best.score + .01f) { best = c; stuck = 0; } else stuck++; if (i == 260 && best.score < -170) break; }
                 if (best.score < 0) continue;
-                for (int pass = 0; pass < 2; pass++) for (int i = 0; i < best.b.w * best.b.h; i++) { if (rim(best.b, i) || (best.b.t[i] == T_FLOOR && !best.b.ch[i])) continue; Cand n = best; n.b.t[i] = T_FLOOR; n.b.ch[i] = 0; eval(n, q, S); if (n.score >= best.score) best = n; }   // take out what isn't needed
+                for (int pass = 0; pass < 2; pass++) for (int i = 0; i < best.b.w * best.b.h; i++) { for (int f = 1; f < 16; f <<= 1) if (best.b.mk[i] & f) { Cand n = best; n.b.mk[i] &= ~f; eval(n, q, S); if (n.score >= best.score) best = n; } if (rim(best.b, i) || (best.b.t[i] == T_FLOOR && !best.b.ch[i])) continue; Cand n = best; n.b.t[i] = T_FLOOR; n.b.ch[i] = 0; eval(n, q, S); if (n.score >= best.score) best = n; }   // take out what isn't needed
                 std::lock_guard<std::mutex> g(mx); tries++; bool dup = false; for (Cand& k : top) if (k.p == best.p && k.g.l == best.g.l) dup = true; if (!dup) { top.push_back(best); std::sort(top.begin(), top.end(), [](const Cand& a, const Cand& b2) { return a.score > b2.score; }); if (top.size() > 4) top.pop_back(); }
             } std::lock_guard<std::mutex> g(mx); evals += n0; });
         for (auto& x : th) x.join(); fprintf(out, "==== %s (%d climbs, %lld boards)\n", q.name, tries, evals); for (Cand& c : top) fprintf(out, "%s\n", report(c, q.need).c_str()); fflush(out);
