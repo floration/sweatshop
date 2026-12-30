@@ -1,18 +1,22 @@
 // game.h - the plates on screen: camera, keys, drawing with the pen, menus.
 #pragma once
 #include "levels.h"
-#include "pen.h"
+#include "desert.h"
+#include "table.h"
 #include "audio.h"
 
-struct Input { bool key[256] = {}, hit[256] = {}; bool click = false; float mx = 0, my = 0, dx = 0, dy = 0; };
+struct Input { bool key[256] = {}, hit[256] = {}; bool click = false, hold = false; float mx = 0, my = 0, dx = 0, dy = 0; };
 enum { ST_TITLE, ST_PLAY, ST_PAUSE, ST_DEAD, ST_WON, ST_END };
 
+static const char* const PICT[3] = { "BLIND SIDE", "THE COVER", "THE TABLE" };
+
 struct Game {
+#include "pictures.inl"
     Sim s; Input in; FrameIn fi; Audio* a = 0; Pen pen; int st = ST_TITLE, lv = 0, done = 0, pick = 0; float best[16] = {}; bool quit = false, wantFull = false; char savePath[512] = "";
     float W = 1280, H = 720, k = 1, yaw = 0.6f, pitch = 0.42f, stT = 0, clock = 0, sens = 1, wink = 0; vec3 eye, R, U, F; float foc = 1, cx = 0, cy = 0, fx0, fy0, fx1, fy1; static constexpr float DIST = 14, NEARZ = 2, FARZ = 40;
     vec3 mUp = { 0, 1, 0 }, mFw = { 0, 0, 1 }; bool latched = false; float latchT = 0; int keysWas = 0; float stepAt = 0, slipT = 9, nodeT = 9; bool newBest = false; vec3 headAt; float zoom = 0;
 
-    bool captured() const { return st == ST_PLAY; }
+    bool captured() const { return st == ST_PLAY && world != 2; }
     void sound(int id, float g = 0.5f, float r = 1) { if (a) a->play(id, g, r); }
     void go(int n) { st = n; stT = 0; if (n == ST_TITLE) { camera(); s.hd[0].d = s.hd[0].gaze[0] = -F; s.hd[0].up = U; } }
     void load(int i) { lv = i; s.start(LV[i]); yaw = LV[i].yaw; pitch = LV[i].pitch; latched = false; mUp = s.up(s.me); mFw = s.heading(); stepAt = 0; slipT = nodeT = 9; newBest = false; }
@@ -30,7 +34,7 @@ struct Game {
     vec2 steer(vec2 key) const { const Sheet& sh = s.sh[s.me.s]; float ax = dot(sh.u, R), ay = dot(sh.u, U), bx = dot(sh.v, R), by = dot(sh.v, U); float g0 = ax * key.x + ay * key.y, g1 = bx * key.x + by * key.y, m00 = ax * ax + ay * ay + 0.03f, m11 = bx * bx + by * by + 0.03f, m01 = ax * bx + ay * by, det = m00 * m11 - m01 * m01; vec2 d = V2((g0 * m11 - g1 * m01) / det, (g1 * m00 - g0 * m01) / det); float l = sqrtf(d.x * d.x + d.y * d.y); return l < 0.05f ? V2(0, 0) : V2(d.x / l, d.y / l); }
 
     void update(float dt, float w, float h) {
-        W = w; H = h; clock += dt; stT += dt; const bool ok = in.hit[VK_RETURN] || in.hit[VK_SPACE] || in.click; vec2 d = V2(0, 0); bool slip = false; int keys = 0;
+        W = w; H = h; clock += dt; stT += dt; travel(dt); if (world) { other(dt); return; } const bool ok = in.hit[VK_RETURN] || in.hit[VK_SPACE] || in.click; vec2 d = V2(0, 0); bool slip = false; int keys = 0;
         if (in.hit['M'] && a) a->vol = a->vol > 0 ? 0.0f : 0.8f;
         if (st == ST_TITLE) {
             yaw += dt * 0.10f; pitch = 0.34f + 0.10f * sinf(clock * 0.21f); int o = pick, top = NLV - 1; if (in.hit[VK_RIGHT] || in.hit['D']) pick++; if (in.hit[VK_LEFT] || in.hit['A']) pick--; pick = tmax(0, tmin(pick, top)); int m = plateAt(in.mx, in.my); if (m >= 0 && m <= top) pick = m; if (o != pick) sound(SN_TICK, 0.3f);
@@ -48,7 +52,7 @@ struct Game {
         else if (st == ST_DEAD) { if (stT > 2.1f || (stT > 0.6f && ok)) { load(lv); go(ST_PLAY); } }
         else if (st == ST_WON) { yaw += dt * 0.25f; if (stT > 0.8f && ok) { if (lv + 1 < NLV) { load(lv + 1); go(ST_PLAY); } else go(ST_END); } else if (stT > 0.8f && in.hit['R']) { load(lv); go(ST_PLAY); } }
         else if (st == ST_END) { yaw += dt * 0.12f; if (stT > 1 && (ok || in.hit[VK_ESCAPE])) { load(2); go(ST_TITLE); } }
-        if (a) { a->hum = st == ST_PAUSE ? 0.3f : 1.0f; a->expo = st == ST_PLAY ? s.expo : 0; a->trace = st == ST_PLAY && s.tracing >= 0 ? s.node[s.tracing] : 0; }
+        if (a) { a->world = 0; a->hum = st == ST_PAUSE ? 0.3f : 1.0f; a->expo = st == ST_PLAY ? s.expo : 0; a->trace = st == ST_PLAY && s.tracing >= 0 ? s.node[s.tracing] : 0; }
         // the little person tumbles over corners rather than snapping
         pose(dt); slipT += dt; nodeT += dt;
         in.click = false; in.dx = in.dy = 0; memset(in.hit, 0, sizeof in.hit); draw();
@@ -89,9 +93,9 @@ s.step(dt, d, slip); if (s.evTurn) { latched = true; latchT = 0; sound(SN_TURN, 
     static std::string clockText(float t) { int c = (int)(t * 100); return fmt("%d:%02d.%02d", c / 6000, c / 100 % 60, c % 100); }
 
     void draw() {
-        camera(); fi.world.clear(); fi.over.clear(); fi.heads.clear(); Globals& g = fi.g; memset(&g, 0, sizeof g); auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; };
+        if (world) { drawOther(); return; } fi.world3 = 0; camera(); fi.world.clear(); fi.over.clear(); fi.heads.clear(); Globals& g = fi.g; memset(&g, 0, sizeof g); auto put = [](float* d, vec3 v, float w) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = w; };
         const bool dead = st == ST_DEAD, close = dead && stT > 0.12f; bool flip = dead && stT < 2.0f && (stT > 0.16f); vec3 green = V(0, 1, 0.055f), dark = V(0.102f, 0.102f, 0.102f); put(g.fg, flip ? dark : green, 1); put(g.bg, flip ? green : dark, 1);
-        { float a = 2 * foc / W, b = 2 * foc / H, ox = 2 * cx / W - 1, oy = 2 * cy / H - 1, zz = FARZ / (FARZ - NEARZ); vec3 rx = R * a + F * ox, ry = U * -b + F * oy, rz = F * zz; const vec3 row[4] = { rx, ry, rz, F }; for (int i = 0; i < 4; i++) { g.vp[i] = row[i].x; g.vp[4 + i] = row[i].y; g.vp[8 + i] = row[i].z; g.vp[12 + i] = -dot(row[i], eye); } g.vp[14] -= zz * NEARZ; }
+        matrix(g, NEARZ, FARZ);
         put(g.cam, eye, 1); put(g.right, R, 0); put(g.up, U, 0); g.misc[0] = clock; g.misc[1] = st == ST_PLAY || st == ST_PAUSE ? s.expo : 0; g.misc[2] = W; g.misc[3] = H; g.frame[0] = fx0; g.frame[1] = fy0; g.frame[2] = fx1; g.frame[3] = fy1; fi.creep = g.misc[1] > 0.01f; fi.pen = 3.4f * k;
         for (int i = 0; i < s.ns && !close; i++) { const Sheet& q = s.sh[i]; put(g.shC[i], q.c, 0); put(g.shU[i], q.u, q.hu); put(g.shV[i], q.v, q.hv); } g.cnt[0] = close ? 0 : s.ns;
         const bool asleep = st == ST_WON || st == ST_END; wink = fmodf(clock, 4.3f);
@@ -117,7 +121,7 @@ s.step(dt, d, slip); if (s.evTurn) { latched = true; latchT = 0; sound(SN_TURN, 
             if (st == ST_PLAY || st == ST_PAUSE || dead) { for (int i = 0; i < s.nh; i++) for (int f = 0; f < s.hd[i].faces; f++) if (s.hd[i].sees[f]) line3(s.eye(i, f).p, s.body(s.me) + mUp * 0.35f, (0.9f + 1.6f * s.expo) * k, 400 + (int)(clock * 14), -2, -2, 0.16f); }
             person();
         }
-        pen.o = &fi.over; ui(dead);
+        pen.o = &fi.over; ui(dead); corners(); blades();
     }
     void ui(bool dead) {
         const float m = W / 2, L0 = tmax(18 * k, fx0 - 268 * k), R0 = fx1 + 34 * k; pen.box(fx0, fy0, fx1 - fx0, fy1 - fy0, tmax(1.0f, floorf(1.6f * k)));

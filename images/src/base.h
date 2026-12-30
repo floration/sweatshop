@@ -22,6 +22,7 @@ static inline float approach(float c, float t, float r) { return c < t ? tmin(c 
 
 struct vec2 { float x, y; };
 static inline vec2 V2(float x, float y) { vec2 v = { x, y }; return v; }
+struct vec4f { float x, y, z, w; };
 struct vec3 { float x, y, z; };
 static inline vec3 V(float x, float y, float z) { vec3 v = { x, y, z }; return v; }
 static inline vec3 operator+(vec3 a, vec3 b) { return V(a.x + b.x, a.y + b.y, a.z + b.z); }

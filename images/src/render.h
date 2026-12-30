@@ -11,9 +11,10 @@
 #include "shaders_spv.h"
 
 struct InkV { float x, y, z, ink; };
-struct Globals { float vp[16], cam[4], right[4], up[4], fg[4], bg[4], misc[4], eyeP[4][4], eyeD[4][4], shC[8][4], shU[8][4], shV[8][4], head[2][16], gaze[4][4]; int cnt[4]; float frame[4]; };
+struct Globals { float vp[16], cam[4], right[4], up[4], fg[4], bg[4], misc[4], eyeP[4][4], eyeD[4][4], shC[8][4], shU[8][4], shV[8][4], head[2][16], gaze[4][4]; int cnt[4]; float frame[4], fwd[4], tab[4], paw[4], card[4][4], cardX[4][4]; };
+struct PulpDraw { int i[4]; float f[4], h[4]; int n; bool write; };
 struct HeadDraw { int slot, back; bool shut; float gx, gy; };
-struct FrameIn { Globals g; std::vector<HeadDraw> heads; std::vector<InkV> world, over; bool creep = false; float pen = 3; };
+struct FrameIn { Globals g; std::vector<HeadDraw> heads; std::vector<InkV> world, over; bool creep = false; float pen = 3; int world3 = 0; std::vector<PulpDraw> pulp; };   // world3: 0 the diagram, 1 the cover, 2 the table
 
 static u32 crc32b(const u8* d, size_t n, u32 c) { static u32 t[256]; if (!t[1]) for (u32 i = 0; i < 256; i++) { u32 x = i; for (int k = 0; k < 8; k++) x = x & 1 ? 0xedb88320u ^ (x >> 1) : x >> 1; t[i] = x; } c = ~c; for (size_t i = 0; i < n; i++) c = t[(c ^ d[i]) & 255] ^ (c >> 8); return ~c; }
 static void writePng(const char* path, const u8* rgb, int w, int h) {
@@ -32,7 +33,7 @@ static void writePng(const char* path, const u8* rgb, int w, int h) {
  X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkResetCommandPool) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) \
  X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkAllocateMemory) X(vkFreeMemory) X(vkMapMemory) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) \
  X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkCreateGraphicsPipelines) X(vkCreateDescriptorSetLayout) X(vkCreateDescriptorPool) \
- X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) X(vkCmdDraw) X(vkCmdDrawIndexed) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) \
+ X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) X(vkCmdDraw) X(vkCmdDrawIndexed) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdSetDepthWriteEnable) \
  X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdCopyBuffer) X(vkCmdCopyImageToBuffer)
 #define X(n) static PFN_##n n;
 X(vkCreateInstance) X(vkEnumerateInstanceVersion) VK_INST(X) VK_DEV(X)
@@ -41,11 +42,11 @@ X(vkCreateInstance) X(vkEnumerateInstanceVersion) VK_INST(X) VK_DEV(X)
 
 struct Renderer {
     static const int FIF = 2; static const VkDeviceSize VB = 12 * 1024 * 1024;
-    struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; }; struct Push { int i[4]; float f[4]; };
+    struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; }; struct Img { VkImage i; VkDeviceMemory m; VkImageView v; }; struct Push { int i[4]; float f[4], h[4]; };
     HMODULE dll = 0; VkInstance inst = 0; VkPhysicalDevice pd = 0; VkDevice dev = 0; VkQueue q = 0; u32 qf = 0; VkSurfaceKHR surf = 0; VkPhysicalDeviceMemoryProperties mp; HWND hwnd = 0;
     VkSwapchainKHR sc = 0; VkFormat scFmt; VkExtent2D ext; std::vector<VkImage> scImg; std::vector<VkImageView> scView; std::vector<VkSemaphore> semDone; bool dirty = false, headless = false; int headW = 1600, headH = 900;
     VkCommandPool pool[FIF]; VkCommandBuffer cb[FIF]; VkFence fence[FIF]; VkSemaphore semAcq[FIF]; int fr = 0; char shotPath[512] = "";
-    Buf vb, ib, inkB[FIF], gB[FIF], readback = {}; Img color = {}, depth = {}, own = {}; VkPipelineLayout pl; VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkPipeline pMesh, pSheet, pInk, pOver; Mesh mesh[2]; u32 first[2], count[2]; int base[2];
+    Buf vb, ib, inkB[FIF], gB[FIF], readback = {}; Img color = {}, depth = {}, own = {}; VkPipelineLayout pl; VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF]; VkPipeline pMesh, pSheet, pInk, pOver, pPulp, pTable; Mesh mesh[2]; u32 first[2], count[2]; int base[2];
 
     u32 memType(u32 bits, VkMemoryPropertyFlags f) { for (u32 i = 0; i < mp.memoryTypeCount; i++) if ((bits >> i & 1) && (mp.memoryTypes[i].propertyFlags & f) == f) return i; fatal("No suitable GPU memory type"); return 0; }
     Buf makeBuf(VkDeviceSize size, VkBufferUsageFlags use, bool gpu = false) {
@@ -60,17 +61,17 @@ struct Renderer {
     VkImageView view(VkImage i, VkFormat f, VkImageAspectFlags asp) { VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; vi.image = i; vi.viewType = VK_IMAGE_VIEW_TYPE_2D; vi.format = f; vi.subresourceRange.aspectMask = asp; vi.subresourceRange.levelCount = vi.subresourceRange.layerCount = 1; VkImageView v; VKC(vkCreateImageView(dev, &vi, 0, &v)); return v; }
     void freeImg(Img& m) { if (m.i) { vkDestroyImageView(dev, m.v, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } m = Img(); }
 
-    enum { PS_MESH, PS_SHEET, PS_INK, PS_OVER };
+    enum { PS_MESH, PS_SHEET, PS_INK, PS_OVER, PS_PULP, PS_TABLE };
     VkPipeline makePipe(int kind, const u32* vs, size_t vn, const u32* fs, size_t fn) {
         VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO }; VkShaderModule m[2]; mi.codeSize = vn; mi.pCode = vs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[0])); mi.codeSize = fn; mi.pCode = fs; VKC(vkCreateShaderModule(dev, &mi, 0, &m[1]));
         VkPipelineShaderStageCreateInfo st[2] = {}; for (int i = 0; i < 2; i++) { st[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; st[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT; st[i].module = m[i]; st[i].pName = "main"; }
         VkVertexInputBindingDescription bd = { 0, kind == PS_MESH ? (u32)sizeof(MV) : (u32)sizeof(InkV), VK_VERTEX_INPUT_RATE_VERTEX }; const VkVertexInputAttributeDescription A[3] = { { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0 }, { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12 }, { 2, 0, VK_FORMAT_R32G32_SFLOAT, 24 } }, I = { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 };
-        VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; if (kind != PS_SHEET) { vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bd; vi.vertexAttributeDescriptionCount = kind == PS_MESH ? 3 : 1; vi.pVertexAttributeDescriptions = kind == PS_MESH ? A : &I; }
+        VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO }; if (kind != PS_SHEET && kind < PS_PULP) { vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &bd; vi.vertexAttributeDescriptionCount = kind == PS_MESH ? 3 : 1; vi.pVertexAttributeDescriptions = kind == PS_MESH ? A : &I; }
         VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO }; ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; VkPipelineViewportStateCreateInfo vp = { VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO }; vp.viewportCount = vp.scissorCount = 1;
         VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO }; rs.polygonMode = VK_POLYGON_MODE_FILL; rs.cullMode = VK_CULL_MODE_NONE; rs.lineWidth = 1; VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO }; ms.rasterizationSamples = VK_SAMPLE_COUNT_4_BIT;
-        VkPipelineDepthStencilStateCreateInfo dz = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO }; dz.depthTestEnable = kind != PS_OVER; dz.depthWriteEnable = kind == PS_MESH; dz.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-        VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 15; if (kind == PS_SHEET) { ba.blendEnable = VK_TRUE; ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; }
-        VkPipelineColorBlendStateCreateInfo bs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; bs.attachmentCount = 1; bs.pAttachments = &ba; VkDynamicState dy[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }; VkPipelineDynamicStateCreateInfo dn = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dn.dynamicStateCount = 2; dn.pDynamicStates = dy;
+        VkPipelineDepthStencilStateCreateInfo dz = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO }; dz.depthTestEnable = kind != PS_OVER && kind != PS_TABLE; dz.depthWriteEnable = kind == PS_MESH || kind == PS_PULP; dz.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        VkPipelineColorBlendAttachmentState ba = {}; ba.colorWriteMask = 15; if (kind == PS_SHEET || kind == PS_PULP) { ba.blendEnable = VK_TRUE; ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; }
+        VkPipelineColorBlendStateCreateInfo bs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO }; bs.attachmentCount = 1; bs.pAttachments = &ba; VkDynamicState dy[3] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE }; VkPipelineDynamicStateCreateInfo dn = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dn.dynamicStateCount = kind == PS_PULP ? 3 : 2; dn.pDynamicStates = dy;
         VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO }; ri.colorAttachmentCount = 1; ri.pColorAttachmentFormats = &scFmt; ri.depthAttachmentFormat = VK_FORMAT_D32_SFLOAT;
         VkGraphicsPipelineCreateInfo ci = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; ci.pNext = &ri; ci.stageCount = 2; ci.pStages = st; ci.pVertexInputState = &vi; ci.pInputAssemblyState = &ia; ci.pViewportState = &vp; ci.pRasterizationState = &rs; ci.pMultisampleState = &ms; ci.pDepthStencilState = &dz; ci.pColorBlendState = &bs; ci.pDynamicState = &dn; ci.layout = pl;
         VkPipeline p; VKC(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &ci, 0, &p)); vkDestroyShaderModule(dev, m[0], 0); vkDestroyShaderModule(dev, m[1], 0); return p;
@@ -113,6 +114,7 @@ struct Renderer {
         VkPushConstantRange pc = { VF, 0, sizeof(Push) }; VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pc; li.setLayoutCount = 1; li.pSetLayouts = &dsl; VKC(vkCreatePipelineLayout(dev, &li, 0, &pl));
 #define SPV(n) spv_##n, sizeof spv_##n
         pMesh = makePipe(PS_MESH, SPV(mesh_vert), SPV(mesh_frag)); pSheet = makePipe(PS_SHEET, SPV(sheet_vert), SPV(sheet_frag)); pInk = makePipe(PS_INK, SPV(ink_vert), SPV(ink_frag)); pOver = makePipe(PS_OVER, SPV(ink_vert), SPV(ink_frag));
+        { DWORD a = GetTickCount(); pPulp = makePipe(PS_PULP, SPV(pulp_vert), SPV(pulp_frag)); DWORD b = GetTickCount(); pTable = makePipe(PS_TABLE, SPV(table_vert), SPV(table_frag)); LOG("shaders: cover %d ms, table %d ms", (int)(b - a), (int)(GetTickCount() - b)); }
         DWORD t0 = GetTickCount(); sculpt(); LOG("sculpted in %d ms", (int)(GetTickCount() - t0)); VkDeviceSize vs = 0, is = 0; for (int k = 0; k < 2; k++) { base[k] = (int)(vs / sizeof(MV)); first[k] = (u32)(is / 4); count[k] = (u32)mesh[k].ix.size(); vs += mesh[k].v.size() * sizeof(MV); is += mesh[k].ix.size() * 4; }
         vb = makeBuf(vs, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); ib = makeBuf(is, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); Buf st = makeBuf(vs + is, VK_BUFFER_USAGE_TRANSFER_SRC_BIT); for (int k = 0; k < 2; k++) { memcpy(st.p + base[k] * sizeof(MV), mesh[k].v.data(), mesh[k].v.size() * sizeof(MV)); memcpy(st.p + vs + first[k] * 4, mesh[k].ix.data(), mesh[k].ix.size() * 4); }
         VkCommandBuffer c = cb[0]; begin(c); VkBufferCopy r1 = { 0, 0, vs }, r2 = { vs, 0, is }; vkCmdCopyBuffer(c, st.b, vb.b, 1, &r1); vkCmdCopyBuffer(c, st.b, ib.b, 1, &r2); VKC(vkEndCommandBuffer(c)); VkCommandBufferSubmitInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; cbi.commandBuffer = c; VkSubmitInfo2 su = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; su.commandBufferInfoCount = 1; su.pCommandBufferInfos = &cbi; VKC(vkQueueSubmit2(q, 1, &su, VK_NULL_HANDLE)); VKC(vkDeviceWaitIdle(dev)); freeBuf(st); makeSwap();
@@ -136,7 +138,10 @@ struct Renderer {
         VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; ca.imageView = color.v; ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT; ca.resolveImageView = scView[img]; ca.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; for (int i = 0; i < 3; i++) ca.clearValue.color.float32[i] = in.g.bg[i]; ca.clearValue.color.float32[3] = 1;
         VkRenderingAttachmentInfo da = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }; da.imageView = depth.v; da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL; da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; da.clearValue.depthStencil.depth = 1;
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent = ext; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da; vkCmdBeginRendering(c, &ri); VkViewport vp = { 0, 0, (float)ext.width, (float)ext.height, 0, 1 }; vkCmdSetViewport(c, 0, 1, &vp); VkRect2D sr = { { 0, 0 }, ext }; vkCmdSetScissor(c, 0, 1, &sr); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &ds[fr], 0, 0);
-        auto push = [&](int a, int b, int d, float x = 0, float y = 0, float z = 0) { Push p = { { a, b, d, 0 }, { x, y, z, 0 } }; vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p); }; VkDeviceSize zero = 0;
+        auto push = [&](int a, int b, int d, float x = 0, float y = 0, float z = 0) { Push p = { { a, b, d, 0 }, { x, y, z, 0 }, {} }; vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p); }; VkDeviceSize zero = 0;
+        if (in.world3 == 2) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTable); push(0, 0, 0); vkCmdDraw(c, 6, 1, 0, 0); }
+        if (in.world3 == 1) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPulp);
+        if (in.world3 == 1) for (const PulpDraw& d : in.pulp) { vkCmdSetDepthWriteEnable(c, d.write); Push p; memcpy(p.i, d.i, 16); memcpy(p.f, d.f, 16); memcpy(p.h, d.h, 16); vkCmdPushConstants(c, pl, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p); vkCmdDraw(c, d.n, 1, 0, 0); }
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh); vkCmdBindVertexBuffers(c, 0, 1, &vb.b, &zero); vkCmdBindIndexBuffer(c, ib.b, 0, VK_INDEX_TYPE_UINT32);
         for (int pass = 1; pass >= 0; pass--) for (const HeadDraw& h : in.heads) { push(pass, h.slot, h.back, in.pen, h.gx, h.gy); int k = h.shut; vkCmdDrawIndexed(c, count[k], 1, first[k], base[k], 0); }
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSheet); for (int i = 0; i < in.g.cnt[0]; i++) { push(i, 0, 0); vkCmdDraw(c, 6, 1, 0, 0); }

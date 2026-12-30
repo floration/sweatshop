@@ -3,9 +3,14 @@ layout(std430, set = 0, binding = 0) readonly buffer B {
     vec4 eyeP[4], eyeD[4];                           // eyeP.w: cosine of the cone, eyeD.w: how strong
     vec4 shC[8], shU[8], shV[8];                     // w of U and V: half sizes
     mat4 head[2]; vec4 gaze[4]; ivec4 cnt;           // cnt: sheets, eyes
-    vec4 frame;                                      // the drawn frame on screen, in pixels
+    vec4 frame;                                      // the drawn frame on screen, in pixels; in the desert: middle of the view and its focal length
+    vec4 fwd, tab, paw, card[4], cardX[4];           // the desert's view; the table (see table.frag)
 } g;
+#ifdef WIDE
+layout(push_constant) uniform P { ivec4 i; vec4 f; vec4 h; } pc;
+#else
 layout(push_constant) uniform P { ivec4 i; vec4 f; } pc;
+#endif
 
 float h1(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 vec2 h2(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }

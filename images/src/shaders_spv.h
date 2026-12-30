@@ -13,6 +13,18 @@ static const uint32_t spv_sheet_vert[] =
 static const uint32_t spv_sheet_frag[] =
 #include "spv/sheet.frag.inc"
 ;
+static const uint32_t spv_table_vert[] =
+#include "spv/table.vert.inc"
+;
+static const uint32_t spv_table_frag[] =
+#include "spv/table.frag.inc"
+;
+static const uint32_t spv_pulp_vert[] =
+#include "spv/pulp.vert.inc"
+;
+static const uint32_t spv_pulp_frag[] =
+#include "spv/pulp.frag.inc"
+;
 static const uint32_t spv_ink_vert[] =
 #include "spv/ink.vert.inc"
 ;

@@ -1,6 +1,7 @@
 // BLIND SIDE - it cannot see through a sheet. Raw C++17, Win32 and Vulkan; no libraries.
 #include "game.h"
 #include "bot.h"
+#include "tour.h"
 
 static FILE* g_log = 0; static HWND g_wnd = 0; static bool g_quiet = false;
 void logf_(const char* f, ...) { char b[4096]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
@@ -25,10 +26,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_SIZE: g_r.dirty = true; return 0;
     case WM_GETMINMAXINFO: ((MINMAXINFO*)lp)->ptMinTrackSize.x = 1000; ((MINMAXINFO*)lp)->ptMinTrackSize.y = 580; return 0;
     case WM_SETFOCUS: g_focus = true; return 0;
-    case WM_KILLFOCUS: g_focus = false; memset(in.key, 0, sizeof in.key); if (G->st == ST_PLAY) G->go(ST_PAUSE); grab(false); return 0;
+    case WM_KILLFOCUS: g_focus = in.hold = false; memset(in.key, 0, sizeof in.key); if (G->st == ST_PLAY) G->go(ST_PAUSE); grab(false); return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: { int k = (int)wp & 255; bool rep = (lp & (1 << 30)) != 0, alt = k == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000); if (!rep && !alt) in.hit[k] = true; in.key[k] = true; if ((alt || k == VK_F11) && !rep) setFull(!g_full); if (m == WM_SYSKEYDOWN && k != VK_F4) return 0; break; }
     case WM_KEYUP: case WM_SYSKEYUP: in.key[(int)wp & 255] = false; return 0;
-    case WM_LBUTTONDOWN: in.click = true; return 0;
+    case WM_LBUTTONDOWN: in.click = in.hold = true; SetCapture(h); return 0;
+    case WM_LBUTTONUP: in.hold = false; ReleaseCapture(); return 0;
     case WM_MOUSEMOVE: in.mx = (float)(short)LOWORD(lp); in.my = (float)(short)HIWORD(lp); return 0;
     case WM_INPUT: if (g_grab) { RAWINPUT ri; UINT n = sizeof ri; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &ri, &n, sizeof(RAWINPUTHEADER)) != (UINT)-1 && ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) { in.dx += ri.data.mouse.lLastX; in.dy += ri.data.mouse.lLastY; } } break;
     }
@@ -47,13 +49,13 @@ static int runTest() {
         // standing still, or only slipping on one ring, must not work
         { Sim q; q.start(L); while (!q.dead && q.t < 40) q.step(1 / 60.0f, V2(0, 0), false); LOG("  standing still: caught after %.1f s", q.t); want("  it finds you when you do nothing", q.dead); } { Sim q; q.start(L); while (!q.dead && q.t < 60) q.step(1 / 60.0f, V2(0, 0), q.cd <= 0 && q.seen); LOG("  only slipping: caught after %.1f s", q.t); }
     }
-    LOG("%s", bad ? "SOMETHING IS WRONG" : "all plates are fine"); return bad ? 5 : 0;
+    testPictures(want); LOG("%s", bad ? "SOMETHING IS WRONG" : "all pictures are fine"); return bad ? 5 : 0;
 }
 
 // ---- --shots: a tour rendered into shots\ without showing a window
 static void runShots() {
     Game& g = *G; char d[MAX_PATH]; snprintf(d, sizeof d, "%sshots", g_dir); CreateDirectoryA(d, 0); const float W = (float)g_r.headW, H = (float)g_r.headH; auto run = [&](float s) { for (int i = 0; i < tmax(1, (int)(s * 60 + 0.5f)); i++) { g.in.mx = 900; g.in.my = 520; g.update(1 / 60.0f, W, H); } }; auto shot = [&](const std::string& n) { snprintf(g_r.shotPath, sizeof g_r.shotPath, "%sshots\\%s.png", g_dir, n.c_str()); g_r.frame(g.fi); };
-    run(1.5f); shot("00_title");
+    run(1.5f); shot("00_title"); tourPictures(g, W, H, shot);
     for (int i = 0; i < NLV; i++) for (int a = 0; a < 6; a++) { g.load(i); g.go(ST_PLAY); Bot b; b.begin(g.s, 5 + i + a * 9, 0.18f); int n = 0; for (int f = 0; f < 60 * 90 && g.st == ST_PLAY; f++) { vec2 v; bool sl; b.think(g.s, 1 / 60.0f, v, sl); g.camera(); g.tick(1 / 60.0f, v, sl); g.clock += 1 / 60.0f; g.pose(1 / 60.0f); g.yaw += 0.0012f; if (g.st == ST_PLAY && (f == 50 || f == 330 || (n < 4 && g.s.expo > 0.55f))) { g.draw(); shot(fmt("p%d_%d%s", i + 1, n++, g.s.expo > 0.55f ? "_seen" : "")); } } if (g.st != ST_WON) continue; run(0.9f); if (i == 2) shot("won"); break; }
     g.load(2); g.go(ST_PLAY); run(3.0f); while (g.st == ST_PLAY) run(0.05f); run(0.10f); shot("dead0"); run(0.12f); shot("dead1"); run(0.6f); shot("dead2"); g.load(1); g.go(ST_PLAY); run(0.4f); g.go(ST_PAUSE); run(0.05f); shot("pause"); g.go(ST_END); run(1); shot("end");
     // a close look at the head, straight and from the side
