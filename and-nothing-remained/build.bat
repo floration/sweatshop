@@ -6,6 +6,7 @@ rem   obj\sprites.req  the enemies, out of ..\multiplayer64's soldier, with Blen
 rem                    with "masked" in front it's the masked man instead (tools\masked.py), with "warden" the fat one (tools\warden.py), "enforcer" the huge one (tools\enforcer.py),
 rem                    with "orange" or "white" the soldier in one of the two hazmat suits (tools\hazmat.py)
 rem                    with "torso", "centipede" or "spider" one of the creatures in its three variants (tools\creatures.py)
+rem                    with "burner" the one who floats and burns (tools\burner.py)
 rem   obj\guns.req     the guns in first person: modeled by tools\weapons.py (Blender), baked flat by ..\gg3d22d. What it says: "all", or names of guns and then "pack";
 rem                    "test" and names only bakes them to look at (obj\bk\gg\obj\test_bake\output)
 rem                    "look" and names only draws the hands quickly from all sides into obj\look_<gun>.png, no bake
@@ -114,9 +115,14 @@ for %%m in (torso centipede spider) do if exist obj\pack_%%m.raw (
   start "" /wait /b /low obj\sprpack.exe obj\pack_%%m.raw assets\%%m.bin 1700000 || (echo BUILD FAILED: sprpack & exit /b 1)
   del /q obj\pack_%%m.raw
 )
+if not exist obj\pack_burner.raw goto packed5
+%CLT% /Foobj\ /Feobj\sprpack.exe tools\sprpack.cpp || (echo BUILD FAILED: sprpack & exit /b 1)
+start "" /wait /b /low obj\sprpack.exe obj\pack_burner.raw assets\burner.bin 1500000 || (echo BUILD FAILED: sprpack & exit /b 1)
+del /q obj\pack_burner.raw
+:packed5
 if not exist src\main.cpp (echo no src\main.cpp yet & exit /b 1)
 if not exist assets\soldier.bin (echo BUILD FAILED: assets\soldier.bin missing & exit /b 1)
-for %%m in (masked warden enforcer orange white torso centipede spider) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
+for %%m in (masked warden enforcer orange white torso centipede spider burner) do if not exist assets\%%m.bin (echo BUILD FAILED: assets\%%m.bin missing & exit /b 1)
 if not exist assets\guns.bin (echo BUILD FAILED: assets\guns.bin missing & exit /b 1)
 if not exist assets\icons.bin (echo BUILD FAILED: assets\icons.bin missing & exit /b 1)
 set "GLSLC="
@@ -147,7 +153,7 @@ exit /b 1
 echo No C++ compiler found. Install "Desktop development with C++" from the Visual Studio Build Tools.
 exit /b 1
 :done
-if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+if not "%errorlevel%"=="0" (echo BUILD FAILED & exit /b 1)
 rem linked in obj\ first, so a copy of the game left running doesn't block the build
 copy /y obj\%N%.exe %N%.exe >nul 2>nul || echo note: %N%.exe is in use, only the prebuilt was updated
 copy /y obj\%N%.exe %N%_prebuilt.exe >nul || (echo BUILD FAILED: could not copy %N%_prebuilt.exe & exit /b 1)

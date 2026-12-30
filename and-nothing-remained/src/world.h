@@ -29,6 +29,7 @@ enum MeshId {
     M_TRUNK, M_LIMB, M_LEAVES, M_VINE, M_FUNGUS,   // canopy: 12 m of trunk, a branch, a spray of big leaves, a hanging vine, glowing shelf mushrooms
     M_SNIPER, M_THERMO,   // this game's own two rifles (tools/rifles.py)
     M_PIPE, M_DARK, M_DISH,   // the sky structure (skyzone.h): a unit cylinder, a unit box of dark glass, a satellite dish, all scaled when drawn
+    M_SPIKED,   // the iron warden's metal ball, 1 m to the middle of its shell
     M_COUNT
 };
 static const int M_NONE = 255;   // there, but nothing to see: the slope under some stairs, what keeps you behind a railing

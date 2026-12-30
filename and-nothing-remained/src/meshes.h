@@ -86,6 +86,12 @@ struct MeshBuilder {
         begin(M_GREN); mat(.13f, .15f, .09f, .3f); cyl(V(0, 0, .045f), V(0, 0, -.02f), .030f, .030f, 9); mat(.42f, .33f, .12f, .3f); cyl(V(0, 0, -.02f), V(0, 0, -.052f), .029f, .012f, 9); end(M_GREN);
         begin(M_ROCKET); mat(.14f, .155f, .10f, .6f); cyl(V(0, 0, .26f), V(0, 0, -.12f), .032f, .036f, 9); cyl(V(0, 0, -.12f), V(0, 0, -.20f), .055f, .055f, 9); mat(.36f, .10f, .06f, .6f); cyl(V(0, 0, -.20f), V(0, 0, -.36f), .055f, .008f, 9); mat(.10f, .10f, .10f, .8f); box(-.11f, -.004f, .16f, .11f, .004f, .26f); box(-.004f, -.11f, .16f, .004f, .11f, .26f); end(M_ROCKET);
 
+        begin(M_SPIKED); {   // a dented iron ball with a band around it, and spikes all over
+            const int NI = 7, NJ = 12; r = 616; auto P = [&](int i, int j) { const float t = PI * i / NI, a = 2 * PI * j / NJ; return V(sinf(t) * cosf(a), cosf(t), sinf(t) * sinf(a)) * .80f; };
+            for (int i = 0; i < NI; i++) for (int j = 0; j < NJ; j++) { const float s = rr(.8f, 1.15f); mat(.20f * s, .19f * s, .185f * s, .3f); const vec3 m = P(i, j) + P(i + 1, j + 1); if (i == 0) tri(P(0, 0), P(1, j), P(1, j + 1), m); else if (i == NI - 1) tri(P(NI, 0), P(i, j), P(i, j + 1), m); else quad(P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), m); }
+            mat(.12f, .10f, .09f, .3f); cyl(V(0, -.10f, 0), V(0, .10f, 0), .86f, .86f, 12); const int NS_ = 20; for (int k = 0; k < NS_; k++) { const float y = 1 - 2 * (k + .5f) / NS_, q = sqrtf(1 - y * y), a = k * 2.39996f; const vec3 d = V(q * cosf(a), y, q * sinf(a)); mat(.34f, .32f, .30f, .4f); cyl(d * .70f, d * 1.40f, .15f, .012f, 5, false); } }
+        end(M_SPIKED);
+
         // --- scenery ---
         for (int i = 0; i < 3; i++) { begin(M_TREE0 + i); r = 4242 + i * 99; mat(.115f, .108f, .10f, 0); cyl(V(0, -.3f, 0), V(.02f, .5f, 0), .26f, .17f, 6, false); branch(V(.02f, .5f, 0), norm(V(rr(-.08f, .08f), 1, rr(-.08f, .08f))), 2.0f, .165f, 3); end(M_TREE0 + i); }
         for (int i = 0; i < 2; i++) { begin(M_ROCK0 + i); mat(.20f, .20f, .195f, 0); rock(i); end(M_ROCK0 + i); }

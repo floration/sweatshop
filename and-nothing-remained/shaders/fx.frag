@@ -3,7 +3,7 @@
 #include "common.glsl"
 layout(location=0) in vec3 uv; layout(location=1) in vec4 c; layout(location=2) in vec3 rel; layout(location=0) out vec4 o;
 // premultiplied output: alpha 0 = purely additive. uv.z picks the shape: 0 soft disc, 1 streak, 2 solid, 3 lit sphere (a billboard bead), 4 chunky opaque blob (a 6x6 pixel disc),
-// 5 to 6 a stain of blood (what's behind the point makes every one different), 7 the surface of an acid puddle
+// 5 to 6 a stain of blood (what's behind the point makes every one different), 7 the surface of an acid puddle, 8 to 9 fire (again every one is different)
 void acid() {
     vec2 w = v.cam.xz + rel.xz; float t = v.cam.w, d = length(rel); vec3 dir = rel/d;
     float a = vnoise(w*0.9 + vec2(t*0.10, -t*0.07), 256, 31), b = vnoise(w*2.3 + a*1.8 - vec2(t*0.16, t*0.05), 256, 32), e = vnoise(w*7.0 + b*2.0, 256, 33);
@@ -24,8 +24,16 @@ void blood() {
         vec2 g = uv.xy*5.0 + seed; ivec2 ci = ivec2(floor(g)); float ph = hash(ivec3(ci & 255, 34)), q = fract(v.cam.w*0.9 + ph*9.0), b = length(fract(g) - 0.5); l += c.rgb*(0.16 + 0.10*vnoise(uv.xy*3.0 + v.cam.w*0.35 + seed, 256, 45)); if (ph > 0.45) l += c.rgb*0.55*(1.0 - smoothstep(0.0, 0.10, abs(b - 0.10 - 0.30*q)))*(1.0 - q); }
     vec3 f = dark() ? vec3(0.0) : skyCol(normalize(rel)); o = vec4(mix(l, f, fogAmt(rel, 1.0))*k, k);
 }
+void flame() {   // a tongue of fire, its root at the bottom of the quad. c.a: how strong
+    float seed = fract(uv.z)*61.0, t = v.cam.w, y = uv.y*0.5 + 0.5, x = uv.x + (vnoise(vec2(y*1.5 - t*2.3, seed), 256, 51) - 0.5)*0.95*y;
+    float n = vnoise(vec2(x*1.6 + seed, y*2.0 - t*3.0 + seed), 256, 52)*0.6 + vnoise(vec2(x*3.6 + seed*2.0, y*4.2 - t*5.2), 256, 53)*0.4, w = 0.60*pow(1.0 - y, 0.85)*sqrt(smoothstep(0.0, 0.24, y)) + 0.01;   // like a drop: round at the root, thin at the tip, and nowhere near the quad's edges
+    float k = smoothstep(0.34, 0.84, n + 0.66*(1.0 - abs(x)/w) - 0.20*y)*smoothstep(0.0, 0.10, y)*(1.0 - smoothstep(0.86, 1.0, y)); if (k < 0.02) discard;
+    vec3 col = mix(mix(vec3(0.75, 0.09, 0.01), vec3(1.25, 0.42, 0.05), smoothstep(0.05, 0.50, k)), vec3(1.5, 1.05, 0.42), smoothstep(0.72, 1.04, k)*(1.0 - 0.7*y)); float e = (1.0 - fogAmt(rel, 1.5))*c.a;
+    o = vec4(col*c.rgb*k*e, k*e*0.62);
+}
 void main() {
     float a = 1.0;
+    if (uv.z > 7.9) { flame(); return; }
     if (uv.z > 6.5) { acid(); return; } if (uv.z > 4.9) { blood(); return; }
     if (uv.z > 3.5) { vec2 g = (floor((uv.xy * 0.5 + 0.5) * 6.0) + 0.5) / 6.0 * 2.0 - 1.0; if (dot(g, g) > 0.95) discard;
         float sh = g.y > 0.3 ? 1.12 : (g.y < -0.4 ? 0.82 : 1.0); o = vec4(c.rgb * sh, c.a); return; }
