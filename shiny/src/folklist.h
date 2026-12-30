@@ -290,14 +290,15 @@ struct Folk { const char* id; int type; const char *name, *from, *fact; int stan
     X(podears, JT_EARRINGS, "Seed pods", "Biomorphic", "Four peas. Listen closely.", SD_SLAB, 2.2f, 4.9f, 4.3f, st(ST_BIO) | FF_ER, 1, TI_PEARL, 0, 0, 0, 12, 12, 12, 0, 0, 0, 0) \
     X(ribneck, JT_NECKLACE, "Rib collar", "Biomorphic", "Another set, worn on the outside.", SD_BUST, 25, 37.6f, 0, st(ST_BIO), 9, TI_PEARL, 0, 0, 0, 12, 12, 12, 0, 0, 0, 0)
 #define X(id, ty, name, from, fact, sd, w, h, top, fl, me, a, b, c, d, s0, s1, s2, cut, mm, style, len) { #id, ty, name, from, fact, sd, w, h, top, fl, me, { a, b, c, d }, { s0, s1, s2 }, cut, mm, style, len },
-static const Folk FOLKS[] = { FOLKLIST(X) };
+static const Folk FOLKS_MADE[] = { FOLKLIST(X) };
 #undef X
-static const int NFOLK = sizeof FOLKS / sizeof FOLKS[0];
+static const int NMADE = sizeof FOLKS_MADE / sizeof FOLKS_MADE[0];
+#include "kitlist.h"
 // The bench has three modes: Classic is jewelry of one's own, the other two are the groups of this list. To give one a theme of its own: dress() in main.cpp
 enum { MD_CLASSIC, MD_ETHNIC, MD_FUTURE, NMODE }; static const char* const MODE_NAME[NMODE] = { "Classic", "Ethnic", "Future" };
 enum { FG_ETHNIC, FG_FUTURE, NFG }; static const char* const FG_LABEL[NFG] = { "TRADITIONAL PIECE", "PIECE" };
 static int folkStyle(int i) { const int f = FOLKS[i].flags; return f & FF_PLAY ? ST_PLAY : f & FF_ALIEN ? ST_ALIEN : f >> 16 & 63; }
-static int folkGroup(int i) { return folkStyle(i) ? FG_FUTURE : FG_ETHNIC; }
-static int folkCat(int i) { const int c = FOLKS[i].flags >> 22 & 31; return c ? c - 1 : FOLKS[i].type; }   // what it is listed under
+static int folkGroup(int i) { return !FOLKS[i].name ? 99 : folkStyle(i) ? FG_FUTURE : FG_ETHNIC; }
+static int folkCat(int i) { if (!FOLKS[i].name) return 99; const int c = FOLKS[i].flags >> 22 & 31; return c ? c - 1 : FOLKS[i].type; }   // what it is listed under
 static int folkFirst(int cat, int g, int style = 0) { for (int i = 0; i < NFOLK; i++) if ((cat < 0 || folkCat(i) == cat) && folkGroup(i) == g && (!style || folkStyle(i) == style)) return i + 1; return 0; }   // counted from 1. cat below 0: any
 static int folkCats(int g, int* out) { int n = 0; for (int c = 0; c < NCAT; c++) if (folkFirst(c, g)) out[n++] = c; return n; }   // the buttons of a mode, in order

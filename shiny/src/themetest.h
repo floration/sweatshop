@@ -6,7 +6,7 @@ static void themeTests(bool light) {
         g_ov = OV_SET; idle(2); const float x = U.W / 2 - 505 + 404, y = 128 + 88 + 23, tw = (566 - 24) / 3.f; int bad = 0; for (int i = NTHEME - 1; i >= 0; i--) { clickAt(x + (i % 3) * (tw + 12) + tw / 2, y + (i / 3) * 100 + 44); idle(2); if (cfg.theme != i || g_st != i) { bad++; LOG("  FAILED: the theme %s cannot be picked", THEMES[i].name); } }
         clickAt(x + 2 * (tw + 12) + tw / 2, y + 300 + 66); idle(2); if (!cfg.light || g_dark) { bad++; LOG("  FAILED: the light button"); } clickAt(x + 2 * (tw + 12) + tw / 2, y + 300 + 22); idle(2); if (cfg.light || !g_dark) { bad++; LOG("  FAILED: the dark button"); } const int was = cfg.camp; clickAt(x + 200, y + 402 + 45); idle(2); if (cfg.camp == was) { bad++; LOG("  FAILED: the Summer Camp button"); } cfg.camp = 1; g_ov = OV_NONE; idle(2); LOG("theme selector: %d broken", bad);
     }
-    cfg.light = light; int friends = 0; for (int i = 0; i < NFOLK; i++) if (!strcmp(FOLKS[i].id, "fbchevron")) friends = i + 1; SV.jobs = 3; const Order work = makeOrder(T_NEW); static const Shop sv = SV;
+    cfg.light = light; int friends = 0; for (int i = 0; i < NMADE; i++) if (!strcmp(FOLKS[i].id, "fbchevron")) friends = i + 1; SV.jobs = 3; const Order work = makeOrder(T_NEW); static const Shop sv = SV;
     for (int t = 0; t < NTHEME; t++) {
         cfg.theme = t; char b[64]; int k = 0; auto snap = [&](int set) { snprintf(b, sizeof b, "x_%c_%02d_%d_%d", light ? 'l' : 'd', t, set, k++); shot(b); }; auto to = [&](int sc) { g_ov = OV_NONE; g_next = -1; g_fade = 0; g_sc = sc; g_camSnap = true; g_prevStep = -1; };
         SV = sv; SV.money = 640; to(SC_SHOP); idle(8); snap(0); g_ov = OV_SET; idle(4); snap(0); g_ov = OV_UP; idle(4); snap(0);
