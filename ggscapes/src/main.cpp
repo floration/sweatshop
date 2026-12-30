@@ -764,10 +764,25 @@ struct App {
         else if (airy) cam.p.y = up - low > 1.2f ? clampf(cam.p.y, low + .6f, up - .5f) : (up + low) * .5f;
         airP = cam.p, airX = cam.tx, airZ = cam.tz;
     }
+    // ---- on foot
+    bool walk = false;
+    float walkDt = 1; // since the last picture. 1: at once
+    bool canWalk() { return !s.kind && (s.lay.mode == LAY_LOOP || s.lay.mode == LAY_ENDLESS) && !s.hang() && !ball().on; }
+    float bridgeAt(const TileData& d, vec3 p, float g) const; // what one can stand on over the ground there
+    void setWalk(bool on) {
+        if (on && !canWalk()) return say("There is no ground to walk on here");
+        walk = on, walkDt = 1;
+        if (on) cam.dist = 6, cam.pitch = clampf(cam.pitch, -.35f, .5f);
+        say(on ? "On foot: W A S D to walk, Shift runs, drag to look around. G lifts you off" : "Flying again");
+    }
     void frameOn(const TileData* d) {
         int tx = cam.tx, tz = cam.tz;
         airy = false;
         cam = camFor(s, d);
+        const bool eyes = d && !d->h.empty() && eyesOf(s);
+        if (eyes && !walk) say("You are on foot: W A S D to walk, drag to look around. G lifts you off");
+        walk = eyes;
+        walkDt = 1;
         if (!s.kind && isCity(s.land.gen)) return; // each part of it is where it is
         cam.tx = tx;
         cam.tz = tz;
@@ -1077,6 +1092,12 @@ struct App {
                 if (!airy || cube) cam.p.y = l->d->hang ? tmin(cam.p.y, g - .6f) : tmax(cam.p.y, g + .6f); // in a cave keepOut() has seen to it
                 else if (g + 1.2f < l->see->roofAt(cam.p.x, cam.p.z)) cam.p.y = tmax(cam.p.y, g + .6f); // but not to its lava
                 if (l->see->see > 0 && fabsf(cam.p.y - l->see->water) < .12f) cam.p.y = l->see->water + (cam.p.y < l->see->water ? -.12f : .12f); // half in and half out does not work
+                if (walk && !cube && l->d->hang) walk = false;
+                if (walk && !cube) { // in deep water one swims
+                    const float to = tmax(bridgeAt(*l->see, cam.p, g), l->see->water - .9f) + STANDING, top_ = airy ? l->see->roofAt(cam.p.x, cam.p.z) - .3f : 1e6f;
+                    cam.p.y = walkDt >= 1 ? tmin(to, top_) : tmin(lerpf(cam.p.y, to, 1 - expf(-walkDt * 14)), top_);
+                    walkDt = 0;
+                }
                 airP.y = cam.p.y;
             }
         }
@@ -1162,6 +1183,19 @@ struct App {
     void move(const Input& in, bool lmb, bool rmb, bool mmb, float dx, float dy, float dt, bool typing) {
         bool land = !s.kind, wide_ = land && (s.lay.mode == LAY_LOOP || s.lay.mode == LAY_ENDLESS);
         if (const planet::Ball b = ball(); b.on) return fly(b, in, lmb, rmb, mmb, dx, dy, dt, typing);
+        if (walk && land && wide_) {
+            if (lmb || rmb) cam.yaw += dx * .0035f, cam.pitch = clampf(cam.pitch - dy * .0035f, -1.45f, 1.45f);
+            walkDt = tmin(walkDt + dt, 1.0f);
+            auto key = [&](int c) { return !typing && (GetAsyncKeyState(c) & 0x8000) != 0; };
+            if (in.wheel == 0 && !mmb && !key('E') && !key('Q')) {
+                const vec3 f = dirFrom(cam.yaw, 0), r_ = V(-f.z, 0, f.x);
+                const vec3 g = f * ((float)key('W') - (float)key('S')) + r_ * ((float)key('D') - (float)key('A'));
+                if (dot(g, g) > 0 && !key(VK_CONTROL)) cam.p += norm(g) * ((key(VK_SHIFT) ? 9.0f : 3.2f) * dt);
+                return;
+            }
+            setWalk(false);
+            lmb = rmb = false;
+        }
         if (lmb) {
             vec3 a = cam.aim();
             cam.yaw += dx * .0055f;
@@ -2845,6 +2879,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("wonder")) wonderTest(has("models"), has("scenes"), has("rules"), has("lowhalf") ? 0 : has("highhalf") ? 1 : has("newest") ? 2 : -1);
     if (has("bores")) boreTest();
     if (has("marvel")) marvelTest();
+    if (has("home")) homeTest();
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));

@@ -568,11 +568,14 @@ static void layRoads(TileData& o, const std::vector<RoadP>& roads, bool byHand, 
                 const std::string& nm = lib().m[p.mesh].name;
                 if (!nm.compare(0, 9, "grow:mach") || !nm.compare(0, 9, "grow:vehi")) r = tmin(p.ar * .6f, 4.5f); // a crane may reach over a road, but not stand on it
                 out = false;
+                grow::Made made;
+                const bool turf = grow::parse(nm, made) && made.kind == grow::K_MARVEL && (int)made.v[grow::MV_WHAT] == grow::MV_TURF; // a meadow grows up to the edge and a little over it
                 for (size_t k = old; k < o.flows.size() && !out; k++) {
                     const Flow& f = *o.flows[k];
-                    if (!flowNear(f, lx, lz, f.all + r, wrap)) continue;
+                    const float to = turf ? f.q.v[grow::RD_WIDE] * .5f + p.ar * .55f : f.all + r;
+                    if (!flowNear(f, lx, lz, to, wrap)) continue;
                     float s = 0, of = 0;
-                    out = f.nearest(lx, lz, wrap, f.all + r, s, of) < f.all + r;
+                    out = f.nearest(lx, lz, wrap, to, s, of) < to;
                 }
                 for (const Stand& q : stands) {
                     float k = q.r + r;

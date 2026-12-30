@@ -63,6 +63,8 @@ static const SkySet SKY_WEATHER[SKY_COUNT - SKY_FIRST_WEATHER] = {
     { { SK_AZ, -120 }, { SK_EL, 34 }, { SK_SIZE, 4 }, { SK_POWER, .5f }, { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_METEORS, .9f }, { SK_GALAXY, .4f } },
     { { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_NEBULA, .22f }, { SK_NEBHUE, .04f }, { SK_GALAXY, .15f } },
     { { SK_AZ, 3 }, { SK_EL, 13 }, { SK_SIZE, 4 }, { SK_POWER, .5f }, { SK_CLOUD, 0 }, { SK_KIND, CLOUD_WISPS }, { SK_NEBULA, .22f }, { SK_NEBHUE, .90f }, { SK_GALAXY, .14f }, { SK_METEORS, .4f }, { SK_AURORA, .35f }, { SK_FOG, .18f }, { SK_FOGH, 12 }, { SK_WIND, .7f }, { SK_HAZE, 900 }, { SK_SHINE, .4f } },
+    // back on the ground, an hour before supper
+    { { SK_AZ, -138 }, { SK_EL, 43 }, { SK_SIZE, 5 }, { SK_CLOUD, .38f }, { SK_KIND, CLOUD_PUFFS }, { SK_LEVEL, 330 }, { SK_THICK, 110 }, { SK_FALL, FALL_PETALS }, { SK_MUCH, .10f }, { SK_FOG, .10f }, { SK_FOGH, 14 }, { SK_WIND, .5f }, { SK_BIRDS, 4 }, { SK_FLYH, 40 }, { SK_HAZE, 900 }, { SK_SHINE, .15f } },
 };
 static bool isWeatherKnob(int i) { return (i >= SK_KIND && i <= SK_AURORA) || i >= SK_NEBULA; }
 static bool isAirKnob(int i) { return i >= SK_PLANES && i <= SK_FLYH; }

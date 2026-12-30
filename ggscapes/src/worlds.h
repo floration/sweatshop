@@ -7,7 +7,7 @@
 #pragma optimize("gs", on)
 #endif
 
-enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_FIRST_SPACE = 47, SKY_COUNT = 55, SKY_DRIFT = 9, SKY_PIC = 100 };
+enum { SKY_FIRST_OWN = 10, SKY_FIRST_ORBS = 24, SKY_FIRST_WEATHER = 31, SKY_FIRST_SPACE = 47, SKY_COUNT = 56, SKY_DRIFT = 9, SKY_PIC = 100 };
 namespace worlds {
 static vec3 rgb(u32 c) { return V((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f); }
 
@@ -45,8 +45,9 @@ static const SkyMade SKIES[SKY_COUNT - SKY_FIRST_OWN] = {
     { "heart of the galaxy", "ggscapes", 0x04040a, 0x0c0b12, 0xfff0dc, 1 }, { "shooting stars", "ggscapes", 0x060c20, 0x1c2c4c, 0xb8ccec, 1 },
     { "black hole", "ggscapes", 0x030205, 0x100806, 0xffc890, 1 },
     { "beyond every evening", "ggscapes", 0x10123c, 0xb4687c, 0xffc890, .7f },
+    { "late in the day", "ggscapes", 0x4a80c0, 0xf2dcc0, 0xffdca4, 0 },
 };
-enum { SKY_REEF = 43, SKY_SHAFT, SKY_MOON, SKY_NONE, SKY_NEBULA, SKY_MARS, SKY_MARS_EVENING, SKY_RINGS, SKY_GALAXY, SKY_METEORS, SKY_HOLE, SKY_BEYOND };
+enum { SKY_REEF = 43, SKY_SHAFT, SKY_MOON, SKY_NONE, SKY_NEBULA, SKY_MARS, SKY_MARS_EVENING, SKY_RINGS, SKY_GALAXY, SKY_METEORS, SKY_HOLE, SKY_BEYOND, SKY_LATE };
 static bool airless(const char* sky) {
     for (const char* n : { "deep space", "earthrise", "nebula", "over the rings", "heart of the galaxy", "black hole" })
         if (!strcmp(sky, n)) return true;

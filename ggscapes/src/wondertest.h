@@ -224,6 +224,57 @@ static void marvelTest() { // "marvel": the world that could not be, from many p
         shot((std::string("marvel_") + q.name).c_str(), false);
     }
 }
+static void homeTest() { // "home": the world one walks in, each time from where somebody stands
+    A.show(deepScene("the way home"));
+    A.time = 30;
+    settle();
+    struct Stand {
+        const char* name;
+        float x, z, yaw, pitch;
+    };
+    static const Stand AT[] = { { "start", 0, 0, 0, 0 }, { "meadow", 266, 404, -8, 9 }, { "bridge", 256, 386, -4, 7 }, { "house", 220, 326, -28, 4 }, { "gate", 206, 316, 0, 4 }, { "shore", 168, 285, 42, 14 }, { "west", 146, 236, 48, 16 }, { "falls", 164, 176, -8, 14 },
+        { "crossing", 163, 209, 58, 14 }, { "under", 226, 172, 36, 38 }, { "back", 232, 158, 176, 0 }, { "boat", 228, 291, 24, 14 }, { "pond", 130, 408, 28, 6 } };
+    for (const Stand& q : AT) {
+        CHECK(A.walk, "%s: on foot", q.name);
+        if (q.x) A.cam = Cam{ V(q.x, 20, q.z), q.yaw * PI / 180, q.pitch * PI / 180, 6, 0, 0 };
+        A.airy = A.reframe = false, A.walkDt = 1;
+        A.noteT = 0;
+        settle();
+        A.reframe = false, A.walkDt = 1;
+        shot((std::string("home_") + q.name).c_str(), false);
+    }
+    Live* l = A.at(0, 0);
+    LOG("the way home: %d parts, %.0f to %.0f m high", (int)l->see->parts.size(), l->see->lo, l->see->hi);
+    float low = 1e9f, jump = 0, was = 0; // the whole way, dry-footed, without falling off anything
+    static const float WAY[][2] = { { 252, 440 }, { 266, 404 }, { 256, 372 }, { 236, 340 }, { 196, 316 }, { 158, 290 }, { 144, 250 }, { 160, 212 }, { 198, 180 }, { 236, 160 } };
+    A.cam = Cam{ V(252, 20, 440), 0, 0, 6, 0, 0 }, A.walkDt = 1;
+    bool first = true;
+    for (int i = 0; i + 1 < 10; i++)
+        for (int k = 0; k < 40; k++) {
+            const float t = k / 40.0f;
+            A.cam.p.x = lerpf(WAY[i][0], WAY[i + 1][0], t), A.cam.p.z = lerpf(WAY[i][1], WAY[i + 1][1], t);
+            A.walkDt = 1;
+            A.build(1.6f, 900);
+            const float y = A.cam.p.y - STANDING;
+            low = tmin(low, y);
+            if (!first && fabsf(y - was) > .6f) LOG("  a step of %.1f m at %.0f, %.0f", y - was, A.cam.p.x, A.cam.p.z);
+            if (!first) jump = tmax(jump, fabsf(y - was));
+            was = y, first = false;
+        }
+    LOG("  lowest %.2f, biggest step %.2f", low, jump);
+    // letting go of the ground, and coming back to it
+    A.setWalk(false);
+    CHECK(!A.walk, "G lifts off");
+    A.cam.p.y += 40;
+    A.build(1.6f, 900);
+    CHECK(A.cam.p.y > 30, "and up there one stays");
+    A.setWalk(true);
+    A.build(1.6f, 900);
+    CHECK(A.walk && A.cam.p.y < 30, "G puts one down again");
+    A.show(deepScene("the last flower"));
+    settle();
+    CHECK(!A.walk, "other worlds are seen from above");
+}
 static void wonderTest(bool models, bool scenes, bool rules, int half) {
     const bool all = !models && !scenes && !rules;
     if (all || rules) wonderRules();

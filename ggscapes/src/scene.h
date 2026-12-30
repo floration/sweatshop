@@ -1307,7 +1307,24 @@ static Cam camInside(const TileData& d) {
     return best;
 }
 // A good first look at a scene.
+// Worlds one does not look at from above: they begin where somebody stands, at the height of their eyes
+struct Eyes {
+    const char* world;
+    float x, z, yaw, pitch; // degrees
+};
+static const Eyes EYES[] = { { "the way home", 256.5f, 455, 0, 9 } };
+static const float STANDING = 1.65f;
+static const Eyes* eyesOf(const Scene& s) {
+    if (s.kind || !worlds::isStart(s.land.gen) || s.lay.mode == LAY_PIECE || s.lay.mode == LAY_SURFACE) return 0;
+    for (const Eyes& e : EYES)
+        if (!strcmp(worlds::startOf(s.land.preset).name, e.world)) return &e;
+    return 0;
+}
 static Cam camFor(const Scene& s, const TileData* d) {
+    if (const Eyes* e = d && !d->h.empty() ? eyesOf(s) : 0) {
+        const Cam c = { V(e->x, tmax(d->ground(e->x, e->z), d->water) + STANDING, e->z), e->yaw * PI / 180, e->pitch * PI / 180, 6, 0, 0 };
+        return c;
+    }
     bool hang = s.hang();
     float base = hang ? hangtown::CEIL : 0;
     if (s.kind) {

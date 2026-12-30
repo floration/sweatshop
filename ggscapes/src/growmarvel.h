@@ -6,9 +6,9 @@
 #pragma once
 
 enum { K_MARVEL = 51 }; // its place among the kinds
-enum { FLOWS = 20, OPAL = 40, SHINES = 127 };
-static const char* const MARVELS[] = { "ring of stone petals", "tree of light", "river in the air", "floating garden", "giant lotus", "seed of light" };
-enum { MV_PETALS, MV_TREE, MV_RIVER, MV_ISLE, MV_LOTUS, MV_SEED, MV_N };
+enum { FLOWS = 20, FALLS = 24, OPAL = 40, LEAFY = 50, SHINES = 127 };
+static const char* const MARVELS[] = { "ring of stone petals", "tree of light", "river in the air", "floating garden", "giant lotus", "seed of light", "waterfall", "meadow" };
+enum { MV_PETALS, MV_TREE, MV_RIVER, MV_ISLE, MV_LOTUS, MV_SEED, MV_FALL, MV_TURF, MV_N };
 enum { MV_WHAT, MV_SIZE, MV_MANY, MV_TALL, MV_OPEN, MV_WIDE, MV_ROUGH, MV_WATER };
 static const Knob MARVEL[] = {
     { "what", 0, MV_N - 1, 1, 0, MARVELS },
@@ -128,7 +128,8 @@ static void lightTree(Mold& m, bool fine, int strands, float open, float wide, v
         const float a1 = a0 + 3.4f, out = (24 + 14 * r()) * wide, up = 30 + 14 * r();
         const vec3 s = l.back(), d = round_(a1 + .5f), e = round_(a1 + .95f);
         const vec3 mid = s + d * (out * .42f) + UP * (up * .55f), end = e * (out + 3) + UP * (s.y + up * (.72f + .3f * (i & 1)));
-        limb({ s, s + round_(a1 + .2f) * (out * .12f) + UP * (up * .30f), mid, end }, 1.8f, .55f, steps / 2, sides);
+        if (open > 0) limb({ s, s + round_(a1 + .2f) * (out * .12f) + UP * (up * .30f), mid, end }, 1.8f, .55f, steps / 2, sides);
+        else limb({ l[6], s, s + round_(a1 + .2f) * (out * .12f) + UP * (up * .30f), mid, end }, 1.13f, .45f, steps / 2 + 4, sides); // it grows out of the one below
         heads.push_back(end), big.push_back(9.5f);
         heads.push_back(mid + UP * 7), big.push_back(8.5f);
         for (int k = 0; k < 4; k++) {
@@ -139,25 +140,37 @@ static void lightTree(Mold& m, bool fine, int strands, float open, float wide, v
         }
     }
     dress(m, 0, OPAL, [&](float, float, vec3 p, vec3) { return mix(mix(bark, light, .14f + .14f * sinf(p.y * .32f + 3 * atan2f(p.z, p.x))), bloom_, smooth(40, 90, p.y) * .4f) * (.72f + .28f * noise(V(p.x, p.y * .25f, p.z) * 1.1f, sd)); });
+    if (open <= 0)
+        for (float& b : big) b *= strands < 6 ? 1.5f : 1.22f;
     { // under the blossom there is more of it, darker
         const size_t from = m.v.size();
         for (size_t i = 0; i < heads.size(); i++) {
             const vec3 c = heads[i], b = V(big[i] * .90f, big[i] * .54f, big[i] * .90f);
-            net(m, fine ? 14 : 6, fine ? 8 : 4, true, V(0, 0, 0), [&](float u, float v) { const float a = 2 * PI * u, h = PI * v; const vec3 d = V(cosf(a) * sinf(h), cosf(h), sinf(a) * sinf(h)); return c + V(d.x * b.x, d.y * b.y, d.z * b.z) * (.8f + .4f * noise(d * 2.2f + c * .1f, sd + 2)); },
-                [&](float, float v, vec3 p, vec3) { return mix(bloom_, bark, .1f + .3f * v) * (.50f + .4f * noise(p * .9f, sd + 4)); });
+            net(m, fine ? 14 : 6, fine ? 8 : 4, true, V(0, 0, 0), [&](float u, float v) { const float a = 2 * PI * u, h = PI * v; const vec3 d = V(cosf(a) * sinf(h), cosf(h), sinf(a) * sinf(h)); return c + V(d.x * b.x, d.y * b.y, d.z * b.z) * (open > 0 ? .8f + .4f * noise(d * 2.2f + c * .1f, sd + 2) : .55f + .9f * noise(d * 2.4f + c * .3f, sd + 2)); },
+                [&](float, float v, vec3 p, vec3) { return mix(bloom_, bark, (open > 0 ? .1f : 0) + .3f * v) * ((open > 0 ? .50f : .62f) + .4f * noise(p * .9f, sd + 4)); });
         }
         for (size_t j = from; j < m.v.size(); j++) m.v[j].n[3] = OPAL, m.v[j].c[3] = 185;
     }
     heads.push_back(V(0, 94, 0)), big.push_back(12);
-    const int all = fine ? 30000 : 2150;
+    if (open <= 0) // a real crown closes: smaller clouds between the big ones
+        for (size_t i = 0, n = heads.size(); i + 1 < n; i++) {
+            size_t near_ = n - 1;
+            for (size_t j = 0; j < n; j++)
+                if (j != i && len(heads[j] - heads[i]) > 5 && len(heads[j] - heads[i]) < len(heads[near_] - heads[i])) near_ = j;
+            const vec3 d = r.dir();
+            heads.push_back(mix(heads[i], heads[near_], r(.35f, .65f)) + V(d.x, fabsf(d.y) * .5f, d.z) * 3), big.push_back(r(6, 10));
+        }
+    const int all = (int)((fine ? 30000 : 2150) * (open > 0 ? 1 : .55f + .05f * strands));
     float sum = 0;
     for (float b : big) sum += b * b;
-    for (size_t i = 0; i < heads.size(); i++) flakes(m, heads[i], V(big[i] * 1.22f, big[i] * .74f, big[i] * 1.22f), (int)(all * big[i] * big[i] / sum), fine ? .84f : 3.1f, bloom_ * .92f, mix(bloom_, V(1, 1, 1), .55f), light, .05f + .04f * open, r);
-    for (size_t i = 0; i < heads.size(); i++)
+    for (size_t i = 0; i < heads.size(); i++) flakes(m, heads[i], V(big[i] * 1.22f, big[i] * .74f, big[i] * 1.22f), (int)(all * big[i] * big[i] / sum), fine ? (open > 0 ? .84f : 1.15f) : 3.1f, bloom_ * (open > 0 ? .92f : .84f), open > 0 ? mix(bloom_, V(1, 1, 1), .55f) : mix(bloom_, V(1, .96f, .8f), .10f) * 1.06f, light, open > 0 ? .05f + .04f * open : 0, r);
+    for (size_t i = 0; i < heads.size() && open > 0; i++) // not opened at all, it is only a very old tree
         for (int k = 0; k < (fine ? 6 : 2); k++) {
             const vec3 p = heads[i] + round_(r(0, 6.28f)) * (big[i] * r(.3f, 1.15f)) - UP * (big[i] * .3f);
             strandOf(m, p, tmin(p.y - 22, r(9, 30)), fine ? 13 : 5, fine ? .42f : .8f, light, mix(light, bloom_, .6f), r(0, 6));
         }
+    if (open <= 0)
+        for (Vtx& t : m.v) t.c[3] = t.c[3] == 255 ? 255 : (u8)(255 - 90 * smooth(.62f, .85f, tmin(bloom_.x, bloom_.z))), t.n[3] = LEAFY; // pale blossom is bright even in its own shade
 }
 static void garden(Mold& m, bool fine, bool water, float rough, vec3 rock, vec3 turf, vec3 bloom_, u32 sd) { // two across. Its meadow lies at 0
     Rng r(sd, 172);
@@ -264,6 +277,43 @@ static void marvel(const Made& q, Mold& out, bool fine) {
         dress(m, from, SHINES, [&](float, float, vec3 p, vec3) { return mix(V(1, .70f, .30f), V(1, .96f, .74f), smooth(.12f, .36f, p.y)); });
         for (Vtx& t : m.v) t.p[1] -= .045f; // it lies in the water, not on it
         k = S / 1.3f;
+    } else if (what == MV_FALL) { // an ordinary one. It leaves its edge at z = 0 and comes down toward -z, in strands that part and meet
+        const float W0 = S * .16f * wide, H = S * tall;
+        const int n = 2 + many;
+        for (int i = 0; i < n; i++) {
+            const bool sheet = i < 2; // the whole width of it, and the strands before that
+            const float x0 = sheet ? 0 : W0 * r(-.42f, .42f), w0 = W0 * (sheet ? 1 - .2f * i : r(.14f, .34f)), out_ = S * (sheet ? .07f + .015f * i : r(.09f, .13f)), ph = r(0, 6.28f), from = sheet ? 0 : r(0, .25f), to = 1;
+            auto W = [&](float t) { return w0 * (1 + .45f * t + rough * .25f * sinf(t * 9 + ph)); };
+            stream(m, fine ? (sheet ? 14 : 5) : 3, fine ? 6 : 3, H * 1.1f, [&](float u, float s) {
+                const float t = lerpf(from, to, s), x = u * 2 - 1, tear = rough * (noise(V(u * 7, t * 5, ph), sd) - .5f);
+                const float lip = smooth(0, .05f, t);
+                return V(x0 + x * W(t) * .5f * (1 + .25f * tear), H * (1 - t * lerpf(.25f, 1, lip)) - S * .012f, S * .03f * (1 - lip) - out_ * sqrtf(t) - S * .012f * tear * lip - S * .012f * (1 - x * x) * lip); }, W,
+                [&](float u, float s) { return clampf(.62f + .45f * lerpf(from, to, s) + .3f * powf(fabsf(u * 2 - 1), 3) + .3f * (noise(V(u * 9, s * 4, ph), sd + 2) - .5f), 0, .86f); });
+        }
+        for (Vtx& t : m.v) t.n[3] = FALLS;
+        const size_t at_ = m.v.size(); // where it lands, it jumps up again
+        for (int i = 0; i < (fine ? 700 : 90); i++) {
+            const float a = r(0, 6.28f), q = sqrtf(r()), g = S * (fine ? .004f : .011f) * r(.6f, 1.6f);
+            const vec3 p = V(cosf(a) * q * W0 * .95f, S * .10f * r() * r() * (1 - .6f * q), -S * .09f + sinf(a) * q * W0 * .5f), x = r.dir() * g, y = r.dir() * g;
+            m.tri(p + x, p + y, p - x * .8f, V(1, 1, 1), UP);
+        }
+        dress(m, at_, OPAL, [&](float, float, vec3, vec3) { return V(.93f, .97f, 1); });
+        k = 1;
+    } else if (what == MV_TURF) { // grass as thick as it grows: what is under it does not show. size: across, tall: the longest of it
+        const int n = tmax(20, (int)((fine ? 210 : 6) * S * S * many)); // so many to a square meter
+        const size_t from = m.v.size();
+        for (int i = 0; i < n; i++) {
+            const float a = r(0, 6.28f), q = sqrtf(r()) * S * .5f, w = (fine ? .015f : .055f) * wide * r(.7f, 1.4f), h = tall * r(.35f, 1) * (1 - .35f * q * q / (S * S * .25f));
+            const vec3 p = V(cosf(a) * q, -.06f, sinf(a) * q), s = round_(r(0, 6.28f)) * w, lean = round_(r(0, 6.28f)) * (h * rough * r(.2f, 1)), mid = p + UP * (h * .55f + .06f) + lean * .3f, tip = p + UP * (h + .06f) + lean;
+            const float dry = r(), t0 = noise(p * .8f, sd);
+            const vec3 b = mix(mix(B, C, dry > .86f ? .8f : .25f * dry), B * .8f, t0 * .6f), n0 = norm(UP + lean * (.4f / h)), nn[3] = { n0, n0, n0 };
+            const vec3 x[3] = { p - s, p + s, mid + s * .75f }, c1[3] = { A, A, mix(A, b, .7f) }, y[3] = { p - s, mid + s * .75f, mid - s * .75f }, c2[3] = { A, mix(A, b, .7f), mix(A, b, .7f) }, z[3] = { mid - s * .75f, mid + s * .75f, tip }, c3[3] = { mix(A, b, .7f), mix(A, b, .7f), b };
+            soft(m, x, nn, c1);
+            if (fine) soft(m, y, nn, c2);
+            soft(m, z, nn, c3);
+        }
+        for (size_t i = from; i < m.v.size(); i++) m.v[i].n[3] = LEAFY, m.v[i].c[3] = 255;
+        k = 1;
     } else { // a seed that has got a parachute of light
         const int n = fine ? 22 : 8;
         for (int i = 0; i < n; i++) {

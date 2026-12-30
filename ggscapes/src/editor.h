@@ -150,6 +150,32 @@ static int hitPart(const TileData& d, vec3 o, vec3 dir, float& best, const Cut& 
     return found;
 }
 
+// On foot: the highest thing under one's eyes that is made to be walked on. Bridges, roads and walls are, flowers are not
+float App::bridgeAt(const TileData& d, vec3 p, float g) const {
+    float best = g;
+    const float from = tmax(p.y - STANDING, g) + .75f; // no step is higher than that
+    for (const Part& t : d.parts) {
+        const float x = t.p.x - p.x, z = t.p.z - p.z, R = t.bound * 1.05f;
+        if (x * x + z * z > R * R || t.p.y - R > from) continue;
+        const std::string& n = lib().m[t.mesh].name;
+        grow::Made q;
+        if (grow::isGrown(n) ? grow::parse(n, q) && q.kind != 10 && q.kind != 11 : t.bound < 6) continue;
+        const Xf m = partXf(t);
+        const grow::Verts k = grow::vertsOf(t.mesh);
+        for (u32 i = 0; i + 2 < k.n; i += 3) {
+            const Vtx* v = k.p + i;
+            const vec3 a = mul(m, V(v[0].p[0], v[0].p[1], v[0].p[2])), b = mul(m, V(v[1].p[0], v[1].p[1], v[1].p[2])), c = mul(m, V(v[2].p[0], v[2].p[1], v[2].p[2]));
+            const float D = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+            if (fabsf(D) < 1e-6f) continue;
+            const float u = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.z - a.z)) / D, w = ((b.x - a.x) * (p.z - a.z) - (p.x - a.x) * (b.z - a.z)) / D;
+            if (u < 0 || w < 0 || u + w > 1) continue;
+            const float y = a.y + (b.y - a.y) * u + (c.y - a.y) * w;
+            if (y > best && y < from) best = y;
+        }
+    }
+    return best;
+}
+
 // ---- changing what was done by hand. Everything between the first touch and endTouch is one step to undo
 TileEdit& App::touch(int tx, int tz) {
     if (!we) {
@@ -2755,6 +2781,7 @@ void App::keys(const Input& in) {
     if (in.key('F') && boardHot) fitBoard(true);
     else if (in.key('F')) frameIt();
     if (in.key('V')) setBlocks(s.lay.block > 0 ? 0 : lastBlock);
+    if (in.key('G')) setWalk(!walk);
     if (in.key('H')) panels = !panels;
     if (in.key('N') && !s.kind) nodes = !nodes, fitNext = nodes;
     grow::Made g;

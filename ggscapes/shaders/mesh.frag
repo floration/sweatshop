@@ -30,6 +30,7 @@ vec3 flowing(vec3 V, vec3 N, vec3 T, float px) { // water that runs, in the air 
     vec3 side = normalize(cross(N, vec3(0.31,0.9,0.27))), n2 = normalize(N + side*(b - 0.5)*0.55 + cross(N, side)*(a - 0.5)*0.5 + side*(e - 0.5)*0.4*near_), S = v.sun.xyz, R = reflect(V, n2);
     float fr = 0.05 + 0.75*pow(1.0 - abs(dot(V, n2)), 3.5), to = max(dot(V, S), 0.0);
     vec3 L = daylight(n2, T, wp.y), body = mix(vec3(0.05,0.36,0.52), vec3(0.34,0.86,0.92), 0.25 + 0.75*a);
+    if (fl.x > 0.17) body = mix(vec3(0.30,0.40,0.42), vec3(0.62,0.72,0.74), 0.25 + 0.75*a); // plain water, on its way down a rock
     vec3 o_ = body*(L*0.60 + 0.34) + body*v.pal[4].rgb*(pow(to, 5.0)*0.5 + 0.06);
     o_ = mix(o_, air(R), fr);
     float white = smoothstep(0.80 - 0.50*foam, 1.02 - 0.42*foam, s + 0.30*(1.0 - smoothstep(0.0, 0.35, rim)));
@@ -49,6 +50,12 @@ vec3 opal(vec3 V, vec3 N, vec3 T, float px) { // stone and petals that let light
     o_ = mix(o_, o_*(0.60 + 0.8*hue), 0.16);
     o_ += hue*edge*(0.05 + 0.14*v.pal[1].rgb) + air(R)*(0.02 + 0.10*edge) + v.pal[4].rgb*pow(max(dot(R, S), 0.0), 40.0)*0.20*g_sun + c.rgb*clamp(1.0 - c.a, 0.0, 0.5)*1.15;
     return rolled(o_);
+}
+vec3 leafy(vec3 V, vec3 N, vec3 T, float px) { // real leaves, blossom and grass: the sun comes through them, and that is all
+    vec3 S = v.sun.xyz;
+    float back = max(-dot(N, S), 0.0), to = max(dot(V, S), 0.0), g = noise3(wp*0.9 + 5.0), k = 1.0 - smoothstep(0.05, 0.6, px);
+    vec3 q = c.rgb*(1.0 + (g - 0.5)*0.24*k), L = daylight(N, T, wp.y);
+    return rolled(q*(L*1.02 + 0.09) + q*sqrt(q)*v.pal[4].rgb*(back*0.34 + pow(to, 4.0)*0.35)*(0.35 + 0.65*g_sun) + c.rgb*clamp(1.0 - c.a, 0.0, 0.5)*(0.35 + 0.65*g_sun));
 }
 void main() {
     float d = length(rel), px = d*v.misc.y;
@@ -89,8 +96,8 @@ void main() {
         return;
     }
     if (mat == 0 && fl.x > 0.08 && fl.x < 0.5) {
-        vec3 a = fl.x < 0.24 ? flowing(V, N, T, px) : opal(V, N, T, px);
-        o = vec4(throughAir(finish(a, N, T, V), V, d, haze(d)), away(d));
+        vec3 a = fl.x < 0.24 ? flowing(V, N, T, px) : fl.x > 0.35 ? leafy(V, N, T, px) : opal(V, N, T, px);
+        o =vec4(throughAir(finish(a, N, T, V), V, d, haze(d)), away(d));
         return;
     }
     vec3 hs = fl.yzw, L = daylight(N, T, wp.y), q = own, glow = veins;
