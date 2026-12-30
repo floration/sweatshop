@@ -52,9 +52,41 @@ struct Ui {
     std::string next, nextText;
     bool seen = false; // the line being typed in was on show
 
+    // ---- for whoever cannot see the window (ai.h): every control that was drawn, also those that are scrolled out of sight, and every word
+    struct Ctl {
+        std::string id, kind, label, value, section;
+        float x, y, w, h, x0, y0, x1, y1; // where it is, and the part of the window it can show in
+        float lo, hi, step;
+        const char* const* names;
+        int layer, region; // region: which panel to scroll to get to it
+        bool on;
+    };
+    struct Word {
+        float x, y;
+        int layer;
+        std::string t;
+    };
+    bool record = false;
+    int layer = 0, region = 0;
+    std::string section;
+    std::vector<Ctl> ctl;
+    std::vector<Word> words;
+    void mark(const std::string& id, const char* kind, const std::string& label, const std::string& value, float x, float y, float w, float h, bool on = false) {
+        if (record) ctl.push_back({ id, kind, label, value, section, x, y, w, h, cx0, cy0, cx1, cy1, 0, 0, 0, 0, layer, region, on });
+    }
+    void name(const char* kind, const std::string& label, const std::string& value = "", bool on = false) { // the last one is this
+        if (!record || ctl.empty()) return;
+        Ctl& c = ctl.back();
+        c.kind = kind, c.label = label, c.value = value, c.on = on;
+    }
+
     void begin(const Input& i) {
         in = i;
         v.clear();
+        ctl.clear();
+        words.clear();
+        section.clear();
+        layer = region = 0;
         captured = false;
         noClip();
         if (!in.down && !in.released) active.clear();
@@ -138,6 +170,7 @@ struct Ui {
     // y is the line the letters stand on. align: 0 left, 1 middle, 2 right
     float write(float x, float y, const std::string& t, int size, Col c, int align = 0, float maxW = 0) {
         const Datum::Size& z = font.s[size];
+        if (record && !t.empty()) words.push_back({ x - (align == 2), y, layer, t });
         std::string s = t;
         float w = font.width(s.c_str(), size);
         if (maxW > 0 && w > maxW) {
@@ -177,11 +210,13 @@ struct Ui {
     }
     bool hit(const std::string& id, float x, float y, float w, float h) { // pressed and let go in the same place
         bool o = over(x, y, w, h);
+        mark(id, "button", "", "", x, y, w, h);
         if (o && in.pressed) active = id;
         return active == id && in.released && o;
     }
     bool button(const std::string& id, float x, float y, float w, float h, const std::string& label, bool on = false, bool strong = false) {
         bool o = over(x, y, w, h), held = active == id && in.down && o, r = hit(id, x, y, w, h);
+        name("button", label, "", on);
         Col face = on ? INK : strong ? MARK : held ? WATER : o ? WHITE : PANEL2;
         rect(x, y, w, h, face);
         if (!on && !strong) frame(x, y, w, h, k, o ? SOFT : RULE);
@@ -208,6 +243,7 @@ struct Ui {
         frame(x + w - s, y + (h - s) * .5f, s, s, k, o ? MARK : SOFT);
         if (on) rect(x + w - s + 4 * k, y + (h - s) * .5f + 4 * k, s - 8 * k, s - 8 * k, LAND);
         if (r) on = !on;
+        name("switch", label, on ? "on" : "off", on);
         y += h;
         return r;
     }
@@ -266,6 +302,11 @@ struct Ui {
         rect(x, ty, w * t, 2 * k, live || o ? MARK : INK);
         rect(x + w * d, ty - 2 * k, k, 6 * k, SOFT);
         rect(x + w * t - 2 * k, ty - 3 * k, 4 * k, 8 * k, live || o ? MARK : INK);
+        if (record) {
+            mark(id, "slider", label, names ? names[(int)(val + .5f)] : num(val, step), x, y, w, h);
+            Ctl& c = ctl.back();
+            c.lo = lo, c.hi = hi, c.step = step, c.names = names;
+        }
         y += h;
         return val != old;
     }
@@ -294,6 +335,7 @@ struct Ui {
         }
         ed = editing == id;
         seen = seen || ed;
+        mark(id, "text", empty, val, x, y, w, h);
         rect(x, y, w, h, WHITE);
         frame(x, y, w, h, k, ed ? MARK : o ? SOFT : RULE);
         std::string t = ed ? text + "_" : val;
@@ -319,6 +361,11 @@ struct Ui {
                 toHsv(was, ph, ps, pv);
             }
         }
+        if (record) {
+            char b[16];
+            snprintf(b, sizeof b, "#%06x", (unsigned)((u32)(clampf(c[0], 0, 1) * 255 + .5f) << 16 | (u32)(clampf(c[1], 0, 1) * 255 + .5f) << 8 | (u32)(clampf(c[2], 0, 1) * 255 + .5f)));
+            name("color", label, b, open);
+        }
         write(x, mid(y, h, BODY), label, BODY, INK, 0, w - sw - 8 * k);
         rect(x + w - sw, y + 4 * k, sw, h - 8 * k, col(V(c[0], c[1], c[2])));
         frame(x + w - sw, y + 4 * k, sw, h - 8 * k, k, open || o ? MARK : SOFT);
@@ -327,6 +374,8 @@ struct Ui {
             vec3 now = hsv(ph, ps, pv);
             if (len(now - V(c[0], c[1], c[2])) > .004f) toHsv(V(c[0], c[1], c[2]), ph, ps, pv);
             float sh = 96 * k;
+            mark(id + "sv", "area", label + ": shades, gray to full from left to right, dark at the bottom", "", x, y, w, sh);
+            mark(id + "h", "area", label + ": hues", "", x, y + sh + 4 * k, w, 18 * k);
             const int N = 24;
             for (int i = 0; i < N; i++) {
                 Col a = col(hsv(ph, i / (float)N, 1)), b = col(hsv(ph, (i + 1) / (float)N, 1)), z = { 0, 0, 0 };
@@ -370,6 +419,7 @@ struct Ui {
         return len(V(c[0], c[1], c[2]) - was) > 0;
     }
     void heading(float x, float& y, float w, const std::string& t) {
+        if (record) section = t;
         y += 12 * k;
         write(x, y + 13 * k, t, HEAD, INK);
         y += 20 * k;

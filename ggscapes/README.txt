@@ -31,8 +31,36 @@ WHAT IS IN IT
   Styles    32 looks to turn any land into, after it has grown (see below)
   Saved     what you kept
 
+LETTING AN AI WORK IT (the AI button at the bottom of the tools)
+  An AI can do whatever you can: press every button, move every slider, fly, brush, place, build roads and whole graphs of
+  nodes, look at the picture, save and export. It works through the window itself, so you see its pointer move and click, and
+  the Live page lists every step while it happens, with the time it took. Slow, Normal and Fast set how quickly it moves.
+  Pause waits, Stop ends it (so does Esc while it works), and Undo takes its steps back like yours.
+  Connecting is off until you switch it on, and only programs on this PC can reach it; web pages are turned away.
+
+  Claude Desktop, LM Studio, Cursor    AI, Connect, Copy the setup, and paste that into the program's MCP settings file:
+      { "mcpServers": { "ggscapes": { "command": "C:\\where it is\\ggscapes_prebuilt.exe", "args": ["--mcp"] } } }
+    ggscapes opens by itself when it is needed. If it is open already with connecting switched off, it asks you first.
+  Claude Code                          switch connecting on, then
+      claude mcp add --transport http ggscapes http://127.0.0.1:47800/mcp
+    Any other program that speaks MCP over HTTP takes the same address. If 47800 is taken it is the next free one, up to
+    47809: the Connect page says which.
+  A model of your own, no other program needed    AI, Model: Ollama, LM Studio, OpenAI, Claude, or any address that speaks
+    OpenAI's way (llama.cpp, vLLM, OpenRouter ...). Then type what you want at the bottom of the Live page. The model has to
+    be able to use tools. If it cannot look at pictures, switch that off and it works by names and numbers. A key is kept in
+    ggscapes.cfg, locked so that only your Windows user can open it. With a model on the internet, what you type, the state
+    of the land and the pictures it asks for go to that company, and it costs what they charge.
+  Scripts                              plain HTTP, JSON in and out:
+      GET  /api/tools      all 29 tools with their parameters, the way OpenAI wants functions
+      POST /api/<tool>     does one:  curl http://127.0.0.1:47800/api/show -d "{\"what\":\"skies\",\"name\":\"dawn\"}"
+      GET  /events         every step as it happens (server-sent events)
+  Started with --ai, connecting is on for that time only.
+  Tools   state screenshot controls click set drag scroll key type catalog show camera ground nodes node_types node_add
+          node_set node_connect node_remove graph_write place brush road undo save export drop wait say
+  Only the frame of the window (moving, sizing, closing it) is out of its reach.
+
 WAYS TO LAY A LAND OUT
-  Loop       one 512 m tile that meets itself on every side
+  Loop      one 512 m tile that meets itself on every side
   Endless    no two tiles the same, and the edges always meet
   Surface    wrapped onto a cylinder, a sphere or a torus, outside or inside, 1 to 4 tiles around
              (on a torus a standing land is outside and a hanging one is inside the tube)
@@ -520,10 +548,13 @@ BUILDING
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
   roads wires machines orbs air links editor worlds voxels universe waves deep flora space works wonder cowtown earth style circles nodes, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  "robot" connects to the program over MCP and HTTP, works all of it, and puts a made-up model behind the Model page.
   "lookat curves parts moving" is the picture before and after, every curve, and what each effect costs.
   "earth models" is the Earth at 1 to 1,000. "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
+  src\ai.h             the AI: what it asked for, done one small step per frame, its page, the models, the --mcp bridge;
+                       src\aitools.h the list of tools and MCP; src\wire.cpp the network; src\json.h; src\aitest.h
   src\graph.h          the nodes: what each one does, and how a tile grows out of them
   src\things.h         things out of things, formulas, dots and lines, and tiles of the cities for the nodes; src\layers.h the
                        layers above; src\worldnodes.h the worlds that show them; src\nodetest.h their self-tests

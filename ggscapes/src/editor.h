@@ -21,7 +21,7 @@ static float wrapF(float a) { return a - TILE * floorf(a / TILE); }
 
 // ---- undo
 void App::commit() {
-    if (we || ui.in.down || !ui.editing.empty()) return;
+    if (we || oneStep || ui.in.down || !ui.editing.empty()) return;
     for (int id : drafts) { // models that were only on the way while a knob was dragged
         bool used = false;
         if (s.asset)
@@ -789,6 +789,7 @@ void App::drawPop() {
             if (fam >= 0) ui.rect(px, py + 3 * K, 3 * K, rh - 6 * K, FAM[fam]);
             ui.write(px + 7 * K, ui.mid(py, rh, BODY), cols[c].items[i].first, BODY, o ? WHITE : INK, 0, cw - 11 * K);
             if (ui.hit("pop" + std::to_string(c) + "_" + std::to_string(i), px, py, cw, rh)) got = cols[c].items[i].second;
+            ui.name("item", cols[c].items[i].first);
         }
     }
     const bool there = pop.atCol < (int)cols.size() && pop.at >= 0 && pop.at < (int)cols[pop.atCol].items.size();
@@ -914,6 +915,13 @@ void App::saveCfg() {
     if (FILE* f1 = open_(g_dir + "ggscapes.cfg", "w")) {
         fprintf(f1, "wires=%s\n", tracks::NAMES[wires]);
         fprintf(f1, "look=%d\ntaa=%d\ncurve=%s\n", lk.on, lk.taa, CURVES[lk.curve]);
+        fprintf(f1, "ai_serve=%d\nai_sees=%d\nai_pace=%d\nai_who=%d\n", aic.serve, aic.sees, aic.pace, aic.who);
+        for (int i = 0; i < AI_WHO; i++) {
+            const std::string* const v[3] = { &aic.url[i], &aic.model[i], &aic.key[i] };
+            static const char* const N[3] = { "url", "model", "key" };
+            for (int q = 0; q < 3; q++)
+                if (!v[q]->empty()) fprintf(f1, "ai_%s%d=%s\n", N[q], i, q == 2 ? wire::lock(*v[q]).c_str() : v[q]->c_str());
+        }
         for (int k = 0; k < LK_N; k++) fprintf(f1, "%s=%g\n", LOOK_KNOBS[k].key, lk.v[k]);
         fclose(f1);
     }
@@ -921,11 +929,21 @@ void App::saveCfg() {
 void App::loadWires() {
     FILE* f1 = open_(g_dir + "ggscapes.cfg", "r");
     if (!f1) return;
-    char ln[80];
+    char ln[8192];
     while (fgets(ln, sizeof ln, f1)) {
         ln[strcspn(ln, "\r\n")] = 0;
         char* to = strchr(ln, '=');
         const std::string key(ln, to ? to - ln : 0);
+        if (key == "ai_serve") aic.serve = atoi(to + 1) != 0;
+        if (key == "ai_sees") aic.sees = atoi(to + 1) != 0;
+        if (key == "ai_pace") aic.pace = tmax(0, tmin(2, atoi(to + 1)));
+        if (key == "ai_who") aic.who = tmax(0, tmin(AI_WHO - 1, atoi(to + 1)));
+        for (int i = 0; i < AI_WHO; i++) {
+            const std::string n = std::to_string(i);
+            if (key == "ai_url" + n) aic.url[i] = to + 1;
+            if (key == "ai_model" + n) aic.model[i] = to + 1;
+            if (key == "ai_key" + n) aic.key[i] = wire::unlock(to + 1);
+        }
         if (key == "look") lk.on = atoi(to + 1) != 0;
         if (key == "taa") lk.taa = atoi(to + 1) != 0;
         for (int i = 0; i < CURVE_N; i++)
@@ -1407,6 +1425,7 @@ bool App::dotMap(int i, Node& q, float x, float& y, float w1) {
     for (int a = 0; a < n; a++) {
         const std::string id = "dot" + std::to_string(i) + "_" + std::to_string(a);
         const float px = X(v[a * 2]), pz = Z(v[a * 2 + 1]);
+        ui.mark(id, "handle", "dot " + std::to_string(a + 1) + " on the map of the tile", Ui::num(v[a * 2], 1) + ", " + Ui::num(v[a * 2 + 1], 1), px - 8 * K, pz - 8 * K, 16 * K, 16 * K);
         if (ui.in.pressed && ui.over(px - 8 * K, pz - 8 * K, 16 * K, 16 * K)) ui.active = id;
         if (ui.active == id && ui.in.down) {
             const float nx = bx + floorf(clampf((ui.in.x - x) / sc, 0, TILE - 1)), nz = bz + floorf(clampf((ui.in.y - y) / sc, 0, TILE - 1));
@@ -1529,6 +1548,8 @@ void App::board(float x, float y, float w1, float h1) {
     ui.noClip();
     ui.rect(x, y, w1, h1, PANEL2);
     ui.rect(x, y, w1, K, INK);
+    ui.section = "board of nodes";
+    ui.mark("boardedge", "handle", "upper edge of the board, drag it up or down", "", x, y - 3 * K, w1, 7 * K);
     const bool edge = ui.over(x, y - 3 * K, w1, 7 * K); // pull its upper edge up or down
     if (edge && ui.in.pressed) ui.active = "boardedge";
     if (edge && ui.in.dbl) boardPart = .52f;
@@ -1571,6 +1592,19 @@ void App::board(float x, float y, float w1, float h1) {
     for (float a = floorf(GY(y) / grid) * grid; SY(a) < y + h1; a += grid) ui.rect(x, SY(a), w1, K, RULE, .45f);
     auto inY = [&](const Node& q, int i) { return SY(q.y) + dotY(q.type, i) * z; };
     auto outY = [&](const Node& q) { return SY(q.y) + OUT_Y * z; };
+    if (ui.record) { // by hand: drag from out:3 to in:5.0, or node:3 to wherever it is to be
+        ui.region = 3;
+        for (int i = 0; i < count; i++) {
+            const Node& q = g.n[i];
+            const NodeDef& d = NODES[q.type];
+            const std::string n = std::to_string(i), r1 = std::string(" of node ") + n + ", " + q.title();
+            const float e = 4 * K;
+            ui.mark("node:" + n, "node", q.title(), q.off ? "off" : "on", SX(q.x) + 12 * z, SY(q.y), (NW - 24) * z, NH * z, inGroup(i));
+            for (int a = 0; a < d.nIn; a++) ui.mark("in:" + n + "." + std::to_string(a), "handle", std::string("input ") + d.in[a] + r1, q.in[a] >= 0 ? "from node " + std::to_string(q.in[a]) : "free", SX(q.x) - e, inY(q, a) - e, 2 * e, 2 * e);
+            if (feeds(q.type)) ui.mark("out:" + n, "handle", "output" + r1, "", SX(q.x + NW) - e, outY(q) - e, 2 * e, 2 * e);
+        }
+        ui.region = 0;
+    }
     layWires(g);
     auto along = [&](float x0, float y0, float x1, float y1, auto f1) { // piece by piece down a wire
         float px = x0, py = y0, d = tmax(30 * z, fabsf(x1 - x0) * .5f);
@@ -1936,6 +1970,7 @@ void App::nodeRows(int i, float x, float& y, float w1) {
         for (int a = 0; a < 5; a++) {
             float px = x + w1 * a / 4, qy = y + h1 * (1 - q.v[2 + a]);
             std::string ci = id + "c" + std::to_string(a);
+            ui.mark(ci, "handle", "point " + std::to_string(a + 1) + " of the curve, drag it up or down", Ui::num(q.v[2 + a], .01f), px - 4 * K, qy - 4 * K, 8 * K, 8 * K);
             if (ui.in.pressed && ui.over(px - w1 / 8, y, w1 / 4, h1)) ui.active = ci;
             if (ui.active == ci && ui.in.down) {
                 q.v[2 + a] = floorf(clampf(1 - (ui.in.y - y) / h1, 0, 1) * 100 + .5f) / 100;
@@ -2691,6 +2726,7 @@ bool App::overlay() { // true: the mouse is on one of the buttons
         }
         row.push_back(-3);
     }
+    row.push_back(-4);
     int fit = tmax(1, (int)((vpH - 16 * K) / (25 * K)));
     float bw = 70 * K, bh = 23 * K;
     for (size_t i = 0; i < row.size(); i++) {
@@ -2707,6 +2743,8 @@ bool App::overlay() { // true: the mouse is on one of the buttons
                 nodes = !nodes;
                 fitNext = nodes;
             }
+        } else if (t == -4) {
+            if (ui.button("aipage", x, y, bw, bh, "AI", aiOpen)) aiOpen = !aiOpen;
         } else {
             bool can = t == -1 ? histAt > 0 : histAt + 1 < (int)hist.size();
             if (ui.button(t == -1 ? "undo" : "redo", x, y, bw, bh, t == -1 ? "Undo" : "Redo") && can) step(t == -1 ? -1 : 1);

@@ -54,8 +54,8 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock ggscapes.exe
-set "CLF=/nologo /std:c++17 /O2 /Gw /GR- /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc /Iuniversebox_src\include"
-set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib"
+set "CLF=/nologo /std:c++17 /O2 /bigobj /cgthreads2 /Gw /GR- /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Isrc /Iuniversebox_src\include"
+set "LIBS=/link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib ws2_32.lib winhttp.lib crypt32.lib"
 rem tools\pack.cpp squeezes the shaders together. With obj\repack it also makes src\earthdata.inc again, out of the maps in obj\earthsrc
 if not exist obj\pack mkdir obj\pack
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4267 /wd4996 /DNOMINMAX /D_WIN32_WINNT=0x0A00 /Foobj\pack\ /Feobj\pack.exe tools\pack.cpp /link ole32.lib oleaut32.lib windowscodecs.lib
@@ -66,12 +66,15 @@ rem The tester is a build of its own; one left over from a stopped turn still ho
 taskkill /f /im ggscapes_test.exe >nul 2>nul
 set "TOBJ=obj\test"
 if exist obj\test\main.obj 2>nul (>>obj\test\main.obj call ) || set "TOBJ=obj\test2"
+rem Other builds may be using up the memory at the same time: wait for up to 4 minutes until there are 5 GB to be had
+powershell -NoProfile -Command "for ($i = 0; $i -lt 24; $i++) { $m = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1); if ($m -ge 5) { break }; if ($i -eq 0) { Get-Process | Sort-Object PagedMemorySize64 -Descending | Select-Object -First 6 | ForEach-Object { $_.ProcessName + ' ' + [math]::Round($_.PagedMemorySize64 / 1GB, 1) + ' GB' } }; Start-Sleep 10 }; 'Memory to be had: ' + $m + ' GB'"
 if not exist %TOBJ% mkdir %TOBJ%
 echo Test objects go to %TOBJ%
-cl %CLF% %ORIG% /Fo%TOBJ%\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS% /MAP:obj\test.map
+cl %CLF% %ORIG% /Fo%TOBJ%\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp src\wire.cpp %LIBS% /MAP:obj\test.map
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
+call :test
 :ship1
-cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%
+cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp src\earth.cpp src\wire.cpp %LIBS%
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
@@ -79,7 +82,7 @@ echo Building with g++
 call :unlock ggscapes.exe
 g++ -std=c++17 -O2 -static -DNOMINMAX -D_WIN32_WINNT=0x0A00 -o obj/pack.exe tools/pack.cpp -lole32 -loleaut32 -lwindowscodecs -luuid || (echo BUILD FAILED: tools\pack.cpp & exit /b 1)
 call :pack || exit /b 1
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iuniversebox_src/include -o ggscapes.exe src/main.cpp src/ubxsky.cpp src/earth.cpp -lgdi32 -luser32 -lshell32 -lole32 -lwindowscodecs -luuid
+g++ -std=c++17 -O2 -static -mwindows -Wa,-mbig-obj -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -Isrc -Iuniversebox_src/include -o ggscapes.exe src/main.cpp src/ubxsky.cpp src/earth.cpp src/wire.cpp -lgdi32 -luser32 -lshell32 -lole32 -lwindowscodecs -lws2_32 -lwinhttp -lcrypt32 -luuid
 goto done
 :pack
 if exist obj\repack (
@@ -90,6 +93,16 @@ if exist obj\refine del /q src\earthfine.inc obj\refine
 if not exist src\earthfine.inc if exist obj\earthsrc obj\pack.exe fine obj\earthsrc src\earthfine.inc
 if not exist src\earthfine.inc (echo BUILD FAILED: src\earthfine.inc is missing & exit /b 1)
 obj\pack.exe shaders src\spv\packed.inc || (echo BUILD FAILED: the shaders were not packed & exit /b 1)
+exit /b 0
+:test
+rem Developer self-test: only when obj\autotest exists (obj\ is never committed). It runs without showing a window. The words in
+rem that file say what to do: check lands street layouts objects skies ui files, and "all" for more of each.
+set "WHAT="
+set /p WHAT=<obj\autotest
+if not exist obj\test_results mkdir obj\test_results
+start "" /wait obj\ggscapes_test.exe --test %WHAT%
+if not "%ERRORLEVEL%"=="0" echo THE SELF-TEST REPORTED A FAILURE: %ERRORLEVEL%
+type obj\test_results\ggscapes.log
 exit /b 0
 :unlock
 rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
@@ -103,17 +116,7 @@ echo No C++ compiler found. Install "Desktop development with C++" from the Visu
 exit /b 1
 :done
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
-rem Developer self-test: only when obj\autotest exists (obj\ is never committed). It runs without showing a window. The words in
-rem that file say what to do: check lands street layouts objects skies ui files, and "all" for more of each.
-if not exist obj\autotest goto ship
-set "WHAT="
-set /p WHAT=<obj\autotest
-if not defined ORIG copy /y ggscapes.exe obj\ggscapes_test.exe >nul
-if not exist obj\test_results mkdir obj\test_results
-start "" /wait obj\ggscapes_test.exe --test %WHAT%
-if not "%ERRORLEVEL%"=="0" echo THE SELF-TEST REPORTED A FAILURE: %ERRORLEVEL%
-type obj\test_results\ggscapes.log
-:ship
+if exist obj\autotest if not defined ORIG copy /y ggscapes.exe obj\ggscapes_test.exe >nul && call :test
 call :unlock ggscapes_prebuilt.exe
 copy /y ggscapes.exe ggscapes_prebuilt.exe >nul || (echo BUILD FAILED: could not copy ggscapes_prebuilt.exe & exit /b 1)
 for %%s in (ggscapes_prebuilt.exe) do echo PREBUILT SIZE %%~zs bytes

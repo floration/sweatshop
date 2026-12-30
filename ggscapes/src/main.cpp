@@ -10,6 +10,8 @@
 #include "links.h"
 #include "tracks.h"
 #include "ui.h"
+#include "json.h"
+#include "wire.h"
 #include <future>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -85,6 +87,23 @@ static std::string freeName(const std::string& dir, const std::string& base, con
     return n;
 }
 
+// The hands of an AI: while they are on, the program feels these instead of the mouse and the keyboard. See ai.h
+struct Hands {
+    bool on = false, mid = false;
+    bool held[256] = {};
+    Input in = {};
+    float dx = 0, dy = 0;
+};
+static Hands g_hands;
+static bool g_focus = true;
+static bool keyDown(int c) { return g_hands.on ? g_hands.held[c & 255] : !g_test && g_focus && (GetAsyncKeyState(c) & 0x8000) != 0; }
+static const int AI_WHO = 5; // where a model can come from
+struct AiCfg {
+    bool serve = false, sees = true;
+    int pace = 1, who = 0;
+    std::string url[AI_WHO], model[AI_WHO], key[AI_WHO];
+};
+
 static std::string cleanName(const std::string& n);
 static AssetP loadAssetFile(const std::string& path);
 static std::string whatName(const std::string& w);
@@ -154,6 +173,10 @@ struct App {
     SkyR skyBefore = {};  // the one from before that
     int cubeSide = -1, cubeSize = 2, cubeAs = CUBE_SIDES; // the side being drawn right now; 256 << cubeSize points wide; what kind of file
     bool cubeLand = true, cubeFlipped = false;
+
+    bool aiOpen = false;  // the page that shows what an AI is doing: ai.h
+    bool oneStep = false; // what goes on now is one step to undo, however many frames it takes
+    AiCfg aic;
 
     // ---- editing: all of this is in editor.h
     int tool = T_LOOK, histAt = 0, axis = -1, placeN = 0;
@@ -688,6 +711,15 @@ struct App {
         } else
             w.add(j);
     }
+    bool grown() { // what is on show is what was asked for. The pictures for the cards do not count
+        const int far_ = s.lay.mode == LAY_ENDLESS && !s.kind ? 1 : 0;
+        for (int z = -far_; z <= far_; z++)
+            for (int x = -far_; x <= far_; x++) {
+                Live* l = far_ ? at(cam.tx + x, cam.tz + z) : at(0, 0);
+                if (!l || l->version != version || l->stale || l->recast) return false;
+            }
+        return roadDirty.empty() && ubxDone() && !dim && !reframe;
+    }
     bool settled() {
         for (auto& l : live)
             if (l->stale || l->recast) return false;
@@ -1205,7 +1237,7 @@ struct App {
         if (walk && land && wide_) {
             if (lmb || rmb) cam.yaw += dx * .0035f, cam.pitch = clampf(cam.pitch - dy * .0035f, -1.45f, 1.45f);
             walkDt = tmin(walkDt + dt, 1.0f);
-            auto key = [&](int c) { return !typing && (GetAsyncKeyState(c) & 0x8000) != 0; };
+            auto key = [&](int c) { return !typing && keyDown(c); };
             if (in.wheel == 0 && !mmb && !key('E') && !key('Q')) {
                 const vec3 f = dirFrom(cam.yaw, 0), r_ = V(-f.z, 0, f.x);
                 const vec3 g = f * ((float)key('W') - (float)key('S')) + r_ * ((float)key('D') - (float)key('A'));
@@ -1233,7 +1265,7 @@ struct App {
             cam.p = a - dirFrom(cam.yaw, cam.pitch) * cam.dist;
         }
         if (typing) return;
-        auto key = [](int c) { return (GetAsyncKeyState(c) & 0x8000) != 0; };
+        auto key = [](int c) { return keyDown(c); };
         vec3 g = V(0, 0, 0);
         if (key('W')) g += v.f;
         if (key('S')) g += -v.f;
@@ -1548,7 +1580,10 @@ struct App {
             ui.write(x + w1 * .5f, ui.mid(y, 28 * K, BODY), note, BODY, WHITE, 1);
         }
         bool in = ui.in.x >= vpX && ui.in.y >= vpY && ui.in.x < vpX + vpW && ui.in.y < vpY + vpH;
+        ui.layer = 1;
+        ui.section.clear();
         if (pop.on) drawPop();
+        ui.layer = 0;
         shineTick();
         ui.captured = !in || !ui.active.empty() || onTool || wasPop || pop.on;
     }
@@ -1576,10 +1611,13 @@ struct App {
                 ui.line(qx + 5 * K, qy + 5 * K, qx + cs - 5 * K, qy + cs - 5 * K, 1.3f * K, c);
                 ui.line(qx + cs - 5 * K, qy + 5 * K, qx + 5 * K, qy + cs - 5 * K, 1.3f * K, c);
             }
-            if (ui.hit(id + "x", qx, qy, cs, cs)) return 2;
+            const bool gone = ui.hit(id + "x", qx, qy, cs, cs);
+            ui.name("button", "delete " + name);
+            if (gone) return 2;
             if (oc) return 0;
         }
         if (ui.hit(id, x, y, w1, h)) res = 1;
+        ui.name("card", name, "", on);
         return res;
     }
     void scrollBar(float x, float y, float h, float& sc, float content) {
@@ -1589,6 +1627,7 @@ struct App {
         float bh = tmax(24 * k, h * h / content), by = y + (h - bh) * sc / lim;
         ui.rect(x, y, 5 * k, h, PANEL2);
         bool o = ui.over(x - 4 * k, y, 12 * k, h);
+        ui.mark("bar" + std::to_string((int)x), "area", "scroll bar", "", x - 4 * k, y, 12 * k, h);
         if (o && ui.in.pressed) ui.active = "bar" + std::to_string((int)x);
         bool held = ui.active == "bar" + std::to_string((int)x);
         if (held) sc = clampf((ui.in.y - y - bh * .5f) / (h - bh), 0, 1) * lim;
@@ -1609,6 +1648,7 @@ struct App {
         if (ui.over(0, y0, LW, h)) scroll[tab] -= ui.in.wheel * 60 * K;
         ui.rect(0, y0 - K, LW, K, RULE);
         ui.clip(0, y0, LW, h);
+        ui.region = 1;
         int col = 0;
         auto pos = [&](float& x) {
             x = M + col * (cw + 6 * K);
@@ -1827,6 +1867,8 @@ struct App {
         }
         contentL = y - top0 + 12 * K;
         ui.noClip();
+        ui.region = 0;
+        ui.section.clear();
         scrollBar(LW - 9 * K, y0, h, scroll[tab], contentL);
         ui.rect(LW - K, 0, K, (float)H, INK);
     }
@@ -1924,6 +1966,7 @@ struct App {
         float x = x0 + M, foot = (own ? 105 : 136) * K, h = H - foot, y = -floorf(scrollR), top0 = y;
         if (ui.over(x0, 0, RW, h)) scrollR -= ui.in.wheel * 60 * K;
         ui.clip(x0, 0, RW, h);
+        ui.region = 2;
         bool re = false;
         if (s.kind) {
             y += 10 * K;
@@ -2060,6 +2103,8 @@ struct App {
         y += 6 * K;
         contentR = y - top0 + 10 * K;
         ui.noClip();
+        ui.region = 0;
+        ui.section.clear();
         scrollBar(x0 + RW - 9 * K, 0, h, scrollR, contentR);
         // what to do with it
         ui.rect(x0, h, RW, foot, PANEL);
@@ -2163,6 +2208,7 @@ struct App {
         }
         ed = ui.editing == "seed";
         ui.seen = ui.seen || ed;
+        ui.mark("seed", "text", "seed", std::to_string(seed), x, y, w1 * .56f, 26 * K);
         ui.rect(x, y, w1 * .56f, 26 * K, WHITE);
         ui.frame(x, y, w1 * .56f, 26 * K, K, ed ? MARK : o ? SOFT : RULE);
         ui.write(x + 8 * K, ui.mid(y, 26 * K, BODY), "seed " + (ed ? ui.text + "_" : std::to_string(seed)), BODY, INK);
@@ -2305,6 +2351,7 @@ struct App {
                     }
             }
             float hs = l.size * .5f * sc;
+            ui.mark("map", "area", "map of the tile: drag to where the piece is cut from", "", x, y, ms, ms);
             if (ui.over(x, y, ms, ms) && ui.in.pressed) ui.active = "map";
             if (ui.active == "map" && ui.in.down) {
                 l.cx = floorf(clampf((ui.in.x - x) / sc, l.size * .5f, TILE - l.size * .5f));
@@ -2361,6 +2408,68 @@ struct App {
 #include "roadtool.h"
 #include "flight.h"
 static App A;
+#include "ai.h"
+
+static void screenshot() {
+    folder("exports");
+    std::string n = freeName("exports", "picture", ".png");
+    const u8* b = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
+    std::vector<u8> rgb((size_t)A.W * A.H * 3);
+    for (size_t i = 0; i < (size_t)A.W * A.H; i++)
+        for (int c = 0; c < 3; c++) rgb[i * 3 + c] = b[i * 4 + c];
+    A.say(savePng(g_dir + "exports\\" + n + ".png", A.W, A.H, 3, 8, rgb.data(), A.W * 3) ? "wrote exports\\" + n + ".png" : "could not write to the exports folder");
+}
+// One frame of everything, with the hands of the person or those of an AI. Gives the interface, ready to be drawn
+static int g_hold; // 0 nothing, 1 left, 2 right, 3 middle
+static const std::vector<UiV>& frame(const Input& real, float dx, float dy, float dt, bool mid, bool onWindow, bool cards) {
+    static std::vector<UiV> all;
+    A.time += dt;
+    A.noteT -= dt;
+    if (A.outState == 2) {
+        A.outState = 0;
+        A.say(A.outNote);
+    }
+    const bool mine = g_ai.page(real);
+    g_ai.tick(real, dt);
+    const bool pic = A.note == "shot";
+    if (pic) A.note.clear();
+    Input in = real;
+    if (g_hands.on) {
+        in = g_hands.in;
+        dx = g_hands.dx, dy = g_hands.dy;
+        mid = g_hands.mid;
+        onWindow = true;
+    } else {
+        if (mine) { // what the page took is not for what lies under it
+            in.x = in.y = -1e5f, in.wheel = 0, dx = dy = 0;
+            in.down = in.pressed = in.released = in.dbl = in.rdown = in.rpressed = mid = false;
+        }
+        if (g_ai.typing()) in.chars.clear(), in.keys.clear();
+    }
+    A.keys(in);
+    A.ui.begin(in);
+    A.draw();
+    const bool inside = !A.ui.captured && onWindow && !(mine && !g_hands.on);
+    const bool tooled = A.useTool(in, inside, dt);
+    if (in.pressed && inside) {
+        if (!tooled) g_hold = 1;
+        A.ui.editing.clear();
+    }
+    if (in.rpressed && inside) g_hold = 2;
+    if (mid && inside && !g_hold) g_hold = 3;
+    if ((g_hold == 1 && !in.down) || (g_hold == 2 && !in.rdown) || (g_hold == 3 && !mid)) g_hold = 0;
+    if (!inside) in.wheel = 0;
+    if (g_focus || g_hands.on) A.move(in, g_hold == 1, g_hold == 2, g_hold == 3, dx, dy, dt, !A.ui.editing.empty() || A.pop.on || (g_ai.typing() && !g_hands.on));
+    if (cards) A.thumbs();
+    A.target();
+    A.build(A.vpW / (float)A.vpH, A.r.view.h ? A.r.view.h : 900);
+    A.commit();
+    if (pic) screenshot();
+    g_ai.pointer();
+    all = A.ui.v;
+    all.insert(all.end(), g_ai.P.v.begin(), g_ai.P.v.end());
+    return all;
+}
 
 // ---- the self-test: no window, nothing on the desktop. What it finds goes to test_results\.
 static int g_bad;
@@ -2620,6 +2729,7 @@ static void checks() {
 #include "earthtest.h"
 #include "styletest.h"
 #include "nodetest.h"
+#include "aitest.h"
 // Do the six sides close, and does looking up a direction give what lies there?
 static void cubeTest() {
     A.look = LOOK_SMOOTH;
@@ -2952,6 +3062,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("tracks")) trackTest();
     if (has("editor")) editorTest();
     if (has("worlds")) worldSheets();
+    if (has("robot")) aiTest(has("reads"));
     CHECK(!g_vkErrors, "validation errors: %d", g_vkErrors);
     A.w.stop();
     LOG("%s", g_bad ? "THERE ARE FAILURES" : "ALL GOOD");
@@ -2961,9 +3072,8 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
 // ---- the window
 static HWND g_wnd;
 static Input g_in;
-static bool g_sized = true, g_focus = true;
+static bool g_sized = true;
 static float g_dx, g_dy;
-static int g_hold; // 0 nothing, 1 left, 2 right, 3 middle
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_DESTROY: PostQuitMessage(0); return 0;
@@ -3014,7 +3124,14 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if ((HWND)lp != h) g_hold = 0;
         return 0;
     case WM_MOUSEWHEEL: g_in.wheel += GET_WHEEL_DELTA_WPARAM(wp) / 120.0f; return 0;
-    case WM_CHAR: g_in.chars.push_back((int)wp); return 0;
+    case WM_CHAR:
+        if (wp == 22 && (g_ai.typing() || !A.ui.editing.empty())) // Ctrl+V
+            for (char c : fromClipboard(h)) g_in.chars.push_back((u8)c);
+        else g_in.chars.push_back((int)wp);
+        return 0;
+    case AI_KNOCK:
+        if (!g_ai.port) g_ai.asking = true, g_ai.greeted = false;
+        return 0;
     case WM_DROPFILES: {
         HDROP d = (HDROP)wp;
         wchar_t p[2048];
@@ -3032,17 +3149,6 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     }
     return DefWindowProcW(h, m, wp, lp);
 }
-static void screenshot() {
-    folder("exports");
-    bool p = A.panels;
-    std::string n = freeName("exports", "picture", ".png");
-    const u8* b = A.r.grab(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
-    std::vector<u8> rgb((size_t)A.W * A.H * 3);
-    for (size_t i = 0; i < (size_t)A.W * A.H; i++)
-        for (int c = 0; c < 3; c++) rgb[i * 3 + c] = b[i * 4 + c];
-    (void)p;
-    A.say(savePng(g_dir + "exports\\" + n + ".png", A.W, A.H, 3, 8, rgb.data(), A.W * 3) ? "wrote exports\\" + n + ".png" : "could not write to the exports folder");
-}
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     wchar_t me[MAX_PATH];
@@ -3050,6 +3156,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_dir = utf8(me);
     g_dir.resize(g_dir.find_last_of('\\') + 1);
     std::string args = cmd ? cmd : "";
+    if (args.find("--mcp") != std::string::npos) ExitProcess(aiBridge(GetStdHandle(STD_INPUT_HANDLE), GetStdHandle(STD_OUTPUT_HANDLE)));
     hangtown::addMeshes();
     plants::addMeshes();
     grow::open();
@@ -3088,6 +3195,8 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.scan();
     A.lk = A.lkWas = Looks::def();
     A.loadWires();
+    g_ai.wnd = g_wnd;
+    if (A.aic.serve || args.find("--ai") != std::string::npos) g_ai.serve(true);
     A.w.start(tmax(1, tmin(3, (int)std::thread::hardware_concurrency() / 4)));
     double last = now_(), fpsT = last;
     int frames = 0;
@@ -3107,6 +3216,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
             RECT rc;
             GetClientRect(g_wnd, &rc);
             if (rc.right < 16 || rc.bottom < 16 || !A.r.makeSwap()) {
+                if (IsIconic(g_wnd) && g_ai.wanted()) ShowWindow(g_wnd, SW_SHOWNOACTIVATE); // what an AI does is done in sight
                 Sleep(60);
                 continue;
             }
@@ -3117,47 +3227,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         double t = now_();
         float dt = tmin((float)(t - last), .1f);
         last = t;
-        A.time += dt;
-        A.noteT -= dt;
         if (++frames && t - fpsT > .5) {
             A.fps = (float)(frames / (t - fpsT));
             frames = 0;
             fpsT = t;
         }
-        if (A.outState == 2) {
-            A.outState = 0;
-            A.say(A.outNote);
-        }
-        bool pic = A.note == "shot";
-        if (pic) A.note.clear();
         g_in.ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
         g_in.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-        A.keys(g_in);
-        A.ui.begin(g_in);
-        A.draw();
         POINT cp;
-        bool inside = !A.ui.captured && GetCursorPos(&cp) && WindowFromPoint(cp) == g_wnd;
-        bool tooled = A.useTool(g_in, inside, dt);
-        if (g_in.pressed && inside) {
-            if (!tooled) g_hold = 1;
-            A.ui.editing.clear();
-        }
-        if (g_in.rpressed && inside) g_hold = 2;
-        bool mid = g_focus && (GetAsyncKeyState(VK_MBUTTON) & 0x8000);
-        if (mid && inside && !g_hold) g_hold = 3;
-        if ((g_hold == 1 && !g_in.down) || (g_hold == 2 && !g_in.rdown) || (g_hold == 3 && !mid)) g_hold = 0;
-        Input mv = g_in;
-        if (!inside) mv.wheel = 0;
-        if (g_focus) A.move(mv, g_hold == 1, g_hold == 2, g_hold == 3, g_dx, g_dy, dt, !A.ui.editing.empty() || A.pop.on);
-        A.thumbs();
-        A.target();
-        A.build(A.vpW / (float)A.vpH, A.r.view.h);
-        A.commit();
-        if (pic) screenshot();
-        A.r.draw(&A.f, A.ui.v, A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
-        if (!g_focus) Sleep(60);
+        const bool onWindow = GetCursorPos(&cp) && WindowFromPoint(cp) == g_wnd;
+        A.r.draw(&A.f, frame(g_in, g_dx, g_dy, dt, g_focus && (GetAsyncKeyState(VK_MBUTTON) & 0x8000), onWindow, true), A.vpX, A.vpY, A.vpW, A.vpH, A.look == LOOK_PIXELS);
+        if (!g_focus && !g_ai.wanted()) Sleep(60);
     }
 quit:
+    g_ai.quit();
     A.w.stop();
     if (A.out.joinable()) A.out.join();
     vkDeviceWaitIdle(A.r.dev);

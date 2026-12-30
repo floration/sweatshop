@@ -72,7 +72,7 @@ void App::fly(const planet::Ball& b, const Input& in, bool lmb, bool rmb, bool m
     }
     bool lift = false;
     if (!typing) {
-        auto key = [](int c) { return !g_test && (GetAsyncKeyState(c) & 0x8000) != 0; };
+        auto key = [](int c) { return keyDown(c); };
         const vec3 f = dirFrom(yaw, pitch);
         vec3 g = V(0, 0, 0);
         if (key('W')) g += f;
