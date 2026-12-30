@@ -288,7 +288,7 @@ Baguette, a stroke font drawn for this game (src\font_baguette.h).
 Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-two hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
 at most ten threads at idle priority. "only 5 11" in that file runs just those parts and the ones that always run, "just 5 11"
-leaves those out too, for a quick look while working. Forty minutes are allowed, on a busy PC it takes long. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
+leaves those out too: for a quick look while working, or to split the work when the PC is too busy for the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
 the search that found Wildfire (src\design.h, about three and a half minutes) and writes what it finds to test_results\design.txt.
 obj\hollow does the same for the search through hollow stones (about two and a half minutes, test_results\hollow.txt).
 Parts 21 to 23 check that the metal holds the stones (src\heldtest.h): about 3,400 pieces with every setting, cut, band, crown
