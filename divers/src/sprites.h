@@ -7,14 +7,17 @@
 #include "sprcodec.h"
 #include <atomic>
 #include <thread>
+#ifndef SPR_SPUN
+static const int SPR_SHEETS = SPR_FRAMES;
+#endif
 #define SPR_RES 200      // sprites.bin inside the exe, see divers.rc
 
 // everything the sprite shader reads: 256 colors, then every view at 128, 64 and 32 pixels, one byte a pixel, 0 = see through
 static std::vector<u32> buildSpriteData() {
-    const int P = SPR_PX, N = SPR_N * SPR_FRAMES; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
+    const int P = SPR_PX, N = SPR_N * SPR_SHEETS; std::vector<u32> out(256 + (N * P * P + N * P * P / 4 + N * P * P / 16) / 4, 0); u8* px = (u8*)(out.data() + 256);
     out[0] = N;   // color 0 is never drawn, so its place tells the shader how many views there are
     for (int i = 1; i < 256; i++) out[i] = SPR_PAL[i][0] | SPR_PAL[i][1] << 8 | (u32)SPR_PAL[i][2] << 16;
-    HRSRC h = FindResourceA(0, MAKEINTRESOURCEA(SPR_RES), MAKEINTRESOURCEA(10)); HGLOBAL g = h ? LoadResource(0, h) : 0; const u8* bin = g ? (const u8*)LockResource(g) : 0; if (!bin || !sprUnpack(bin, SizeofResource(0, h), px, SPR_N, P, SPR_FRAMES, SPR_PAL)) out[0] = 0;
+    HRSRC h = FindResourceA(0, MAKEINTRESOURCEA(SPR_RES), MAKEINTRESOURCEA(10)); HGLOBAL g = h ? LoadResource(0, h) : 0; const u8* bin = g ? (const u8*)LockResource(g) : 0; if (!bin || !sprUnpack(bin, SizeofResource(0, h), px, SPR_N, P, SPR_SHEETS, SPR_PAL)) out[0] = 0;
     // smaller copies for when he is far away: average four pixels, then the closest color of the palette
     std::vector<u8> lut(32768); for (int c = 0; c < 32768; c++) { int r = (c >> 10) * 8 + 4, g = (c >> 5 & 31) * 8 + 4, b = (c & 31) * 8 + 4, bd = 1 << 30; for (int i = 1; i < 256; i++) { int dr = r - SPR_PAL[i][0], dg = g - SPR_PAL[i][1], db = b - SPR_PAL[i][2], d = dr * dr + dg * dg + db * db; if (d < bd) { bd = d; lut[c] = (u8)i; } } }
     u8* src = px; int S = P;
@@ -77,7 +80,7 @@ static vec3 sprStand(int n, vec3 toe, vec3 h, vec3& F, vec3& U) { float l = SPR_
 
 // which view a camera is showing. It stays with it until another one is closer by HOLD degrees, so on the border between two it doesn't flicker
 // Going right back to the one it just left takes more, for a moment
-struct SprHold { int view = -1, raw = -1, left = -1; float now = 0, since = -9; };      // raw: the closest one, for the self test. left: the view before this one, since: when it changed
+struct SprHold { int view = -1, raw = -1, left = -1, row = -1; float now = 0, since = -9; };      // raw: the closest one, for the self test. left: the view before this one, since: when it changed
 static const float SPR_HOLD = 10, SPR_BACK = 20, SPR_BACK_T = 0.5f;
 static int sprHeld(int best, vec3 d, SprHold& h) {
     h.raw = best; auto off = [&](int i) { return acosf(clampf(dot(d, sprDir(i)), -1, 1)) * 180 / PI; };
@@ -88,11 +91,17 @@ static int sprHeld(int best, vec3 d, SprHold& h) {
 // adds the diver's card to the frame. c: his belly, F: where his head points, Up: where his back faces, frame: which pose. pxPerM: screen pixels a meter covers there.
 static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0, float lift = 0, SprHold* hold = 0) {
     vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); float wy = dot(w, Up), wz = dot(w, F), cl = cosf(lift), sl = sinf(lift); const vec3 seen = V(dot(w, Lf), wy * cl + wz * sl, wz * cl - wy * sl); int i = sprPick(seen, use); if (hold) i = sprHeld(i, seen, *hold);      // lift: take the picture as if the camera hung that much lower behind him
-    vec3 a = sprDir(i), b = sprUp(i); vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
+    vec3 a = sprDir(i), b = sprUp(i); int pic = frame * SPR_N + i;
+#ifdef SPR_SPUN
+    // the standing twist has pictures of its own, many small steps around his length. From right over his head or under his feet the usual one turns by itself
+    if (!use && frame == sprKey(K_TWIST)) { const float th = acosf(clampf(seen.z / tmax(len(seen), 1e-3f), -1, 1)) * 180 / PI; if (th > 15 && th < 165) { int row = (int)clampf(floorf(th / 30 - 0.5f), 0, SPR_SPIN_ROWS - 1.0f); if (hold) { if (hold->row >= 0 && fabsf(th - 30 * (hold->row + 1)) < 20) row = hold->row; hold->row = row; }
+        const int k = ((int)floorf(atan2f(seen.x, seen.y) / (2 * PI) * SPR_SPIN_STEPS + 0.5f) + SPR_SPIN_STEPS) % SPR_SPIN_STEPS; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); pic = SPR_SPIN * SPR_N + row * SPR_SPIN_STEPS + k; } }
+    else if (hold) hold->row = -1;
+#endif
+    vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
     u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up
     vec3 r = cross(u, w); float h = SPR_COVER[frame] * 0.5f; float k = pxPerM * SPR_COVER[frame] / SPR_PX; int lod = k > 0.7f ? 0 : k > 0.35f ? 1 : 2;
     const vec3 p[4] = { c - r * h + u * h, c + r * h + u * h, c + r * h - u * h, c - r * h - u * h }; const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }; const int id[6] = { 0, 1, 2, 0, 2, 3 };
-    const int pic = frame * SPR_N + i;
     for (int q : id) { Vtx v; memset(&v, 0, sizeof v); v.x = p[q].x; v.y = p[q].y; v.z = p[q].z; v.u = uv[q][0]; v.v = uv[q][1]; v.r = (u8)(pic & 255); v.g = (u8)(pic >> 8); v.b = (u8)lod; out.push_back(v); }
     return i;
 }

@@ -28,7 +28,8 @@ static const Shape SHAPES[K_N] = {
 // the ways there are pictures for. Everything else goes through one of these
 static bool keyLink(int a, int b) {
     if (a == b) return false; if (a > b) { int t = a; a = b; b = t; }
-    if (b >= K_LAY) return a != K_START && a != K_LAY; if (b == K_PUSH) return a == K_START; if (a == K_DODGEL && b == K_DODGER) return false; if (a == K_START && b == K_CATCH) return false;
+    if (b == K_TWIST && a == K_TRACK) return false; if (b >= K_LAY) return a != K_START && a != K_LAY;      // out of the standing twist he catches himself in the box first
+    if (b == K_PUSH) return a == K_START; if (a == K_DODGEL && b == K_DODGER) return false; if (a == K_START && b == K_CATCH) return false;
     if (a == K_START || a == K_CATCH) return b == K_PULL; if (b == K_START) return true; if (b == K_CATCH) return true; return true;
 }
 static float keyTime(int a, int b) {   // seconds from one to the other. Box to track has its own, by how much air there is
@@ -38,7 +39,7 @@ static float keyTime(int a, int b) {   // seconds from one to the other. Box to 
     if (b == K_CATCH) return a == K_TUCK ? 0.14f : 0.18f; if (b == K_START) return a == K_TUCK ? 0.15f : 0.12f; if (b == K_BACK) return a == K_TUCK ? 0.26f : a == K_TRACK ? 0.42f : 0.36f;
     return a == K_TRACK ? 0.32f : 0.26f;
 }
-static int keyHop(int a, int g) { if (keyLink(a, g)) return g; if (a == K_PUSH || g == K_PUSH) return K_START; if (a >= K_DODGEL && g >= K_DODGEL) return K_BOX; return K_TUCK; }
+static int keyHop(int a, int g) { if (keyLink(a, g)) return g; if ((a == K_TWIST && g == K_TRACK) || (a == K_TRACK && g == K_TWIST)) return K_BOX; if (a == K_PUSH || g == K_PUSH) return K_START; if (a >= K_DODGEL && g >= K_DODGEL) return K_BOX; return K_TUCK; }
 static float keyDist(int a, int g) { float s = 0; for (int n = 0; a != g && n < 4; n++) { int h = keyHop(a, g); s += keyTime(a, h); a = h; } return s; }
 
 struct Walk {

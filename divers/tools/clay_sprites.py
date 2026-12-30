@@ -6,6 +6,13 @@ AROUND, ROWS = 12, 7                               # both 30 degrees apart, so f
 def views():                                       # directions to look from (height, around). Straight up and straight down need one view each: the rest would be the same picture turned
     return [(-90 + 180 * i / (ROWS - 1), 360 * j / AROUND) for i in range(ROWS) for j in range(1 if i in (0, ROWS - 1) else AROUND)]
 NS, SPR = 128, os.path.join(OBJ, 'move')
+# the standing twist turns around his own length a full time a second, too fast for a picture every 30 degrees. It has a set of its own: around his length in small steps, from five heights along it
+SPIN_STEPS, SPIN_AT = 48, (30, 60, 90, 120, 150)   # the angle between where he is seen from and where his head points
+def spinviews():                                   # where from, and what is up in the picture: always his head
+    V = []
+    for t in SPIN_AT:
+        for k in range(SPIN_STEPS): t1, p = math.radians(t), k / SPIN_STEPS * math.tau; V.append((np.array((math.sin(t1) * math.sin(p), math.sin(t1) * math.cos(p), math.cos(t1))), np.array((-math.cos(t1) * math.sin(p), -math.cos(t1) * math.cos(p), math.sin(t1)))))
+    return V
 def framing():                                     # box to track at one scale, an exit pose at the same unless he reaches out of it. Each centered on itself. The belly (0, 1.1, 0 when sculpted) is what the game moves around
     C = []
     for i in range(ALL): setpose(i); C.append(ball())
@@ -30,6 +37,17 @@ def sprites():                                     # the sun stays put, only the
             r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.filepath = os.path.join(OBJ, 'sprite.png'); bpy.ops.render.render(write_still=True)
             im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
             np.save(out, a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPRITE', f, i, f'{time.time() - t0:.0f} s', flush=True)
+def spin():
+    size, C = framing(); f = FIRST + AERO.index('twist'); V = spinviews(); todo = [i for i in range(len(V)) if not os.path.exists(os.path.join(SPR, f'spin_{i:03d}.npy'))]; t0 = time.time()
+    if not todo: return
+    setpose(f); dress(); r = bpy.context.scene.render; r.use_persistent_data = True; bpy.context.scene.cycles.samples = 16; bpy.context.scene.cycles.use_denoising = False; r.image_settings.compression = 0; LIGHTS.matrix_world = Matrix.Identity(4)
+    bg = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = .75
+    for i in todo:
+        d, u = V[i]; x = np.cross(u, d); R = Matrix([list(v) for v in np.stack([x, u, d], 1)]).to_4x4(); CAM.matrix_world = At(*C[f]) @ R @ At(0, 0, 30); CAM.data.ortho_scale = size[f]; CAM.data.sensor_fit = 'VERTICAL'; r.resolution_x = r.resolution_y = NS * 4; r.resolution_percentage = 100
+        if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
+        r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.filepath = os.path.join(OBJ, 'sprite.png'); bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
+        np.save(os.path.join(SPR, f'spin_{i:03d}.npy'), a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPIN', i, f'{time.time() - t0:.0f} s', flush=True)
 def pack():                                        # shrink, one palette of 255 colors for all, sorted so that a color's first bits already say roughly what it is
     V = views(); nv = len(V); ALL = FIRST + len(AERO); there = lambda n: os.path.exists(os.path.join(SPR, f'{n}_{nv - 1:03d}.npy')); USE = [framename(i) for i in range(ALL)]; LIKE = {}
     # a pose that isn't rendered yet: a change shows the end it is closer to, a splat its older pictures (their size and middle are in obj/sprites_box_old.inc)
@@ -48,9 +66,10 @@ def pack():                                        # shrink, one palette of 255 
         else: raise SystemExit('NOT RENDERED ' + n)
         if not there(USE[i]): raise SystemExit('NOT RENDERED ' + USE[i])
     print('BORROWED', len([i for i in range(ALL) if USE[i] != framename(i)]), [framename(i) for i in range(ALL) if USE[i] != framename(i)], flush=True)
-    EDGE = [e for e in EDGES if FIRST + AERO.index(f'{e[0]}-{e[1]}_{e[2]}') < ALL]; print('POSES', ALL, 'of', FIRST + len(AERO), flush=True); N = nv * ALL; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []
+    EDGE = [e for e in EDGES if FIRST + AERO.index(f'{e[0]}-{e[1]}_{e[2]}') < ALL]; print('POSES', ALL, 'of', FIRST + len(AERO), flush=True); SP = len(spinviews()); SHEETS = ALL + math.ceil(SP / nv); FILES = [f'{USE[i // nv]}_{i % nv:03d}' for i in range(nv * ALL)] + [f'spin_{i:03d}' for i in range(SP)]; N = len(FILES);      # the twist's own set comes last, as if it were a few poses more
+    img = np.zeros((nv * SHEETS, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []
     for i in range(N):
-        A = np.load(os.path.join(SPR, f'{USE[i // nv]}_{i % nv:03d}.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
+        A = np.load(os.path.join(SPR, FILES[i] + '.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1): B += np.roll(c * o[..., None], (dy, dx), (0, 1)); w += np.roll(o, (dy, dx), (0, 1))
         c = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1); img[i, ..., :3] = np.round(c * 255) * o[..., None]; img[i, ..., 3] = o * 255; q = c[o]; S.append(q[rnd.integers(0, len(q), 14)] if len(q) else q)
@@ -67,13 +86,18 @@ def pack():                                        # shrink, one palette of 255 
     Z = np.load(os.path.join(SPR, 'frame.npz')); size = [float(v) for v in Z['size']]; off = Z['mid'] - np.array((0, 0, 1.10))
     AERO.append('box'); setpose(FIRST + len(AERO) - 1); ref = np.array(LAY @ Vector(J['com'])); AERO.pop()       # in the aerials he turns about his weight, and that is somewhere else in every pose. At the box, the track and the edge it fades to where it always was
     for i in range(FIRST, ALL): setpose(i); off[i] -= (np.array(LAY @ Vector(J['com'])) - ref) * J['free']
+    # in the twist he turns around his own length, so the middle of his body has to be on that line and not his weight, which the folded arms pull forward. On the way in and out it shifts over
+    k = FIRST + AERO.index('twist'); setpose(k); line = np.mean([np.array(LAY @ Vector(p)) for p in (np.array(arched(BOXHEAD).translation), np.array((0, 1.1, 0)), (np.array(J[1]['a']) + np.array(J[-1]['a'])) / 2)], 0); fix = Z['mid'][k][:2] - line[:2]; print('TWIST was off its line by', off[k][:2] - fix, flush=True); move = fix - off[k][:2]
+    for a, b, n in [('twist', 'twist', 0)] + [e for e in LINKED if 'twist' in e[:2]]:
+        if n == 0: off[k][:2] += move
+        for q in range(1, n + 1): off[FIRST + AERO.index(f'{a}-{b}_{q}')][:2] += move * (q / (n + 1) if b == 'twist' else 1 - q / (n + 1))
     for i in range(FIRST, ALL):
         if i in LIKE: size[i] = size[LIKE[i]]; off[i] = off[LIKE[i]]
         elif USE[i] != framename(i): size[i], off[i] = old[i - SPL0]
     EN = dict(box=0, track=1, tuck=2, back=3, start=4, catch=5, dodge=6, dodger=7, pull=8, push=9, lay=10, twist=11); at = {'box': 0, 'track': FRAMES - 1, 'push': FRAMES + 4}; num = lambda n: at[n] if n in at else FIRST + AERO.index(n)
     with open(os.path.join(ROOT, 'src', 'sprites_box.inc'), 'w') as f:
-        f.write(f'// made by tools/clay_diver.py (pack): {FRAMES} poses from the box position to the track, {EXITS} from standing on the edge to the box, then {min(ALL, SPL0) - FIRST} for the aerials and {max(ALL - SPL0, 0)} for hitting the ground, {nv} views each, {NS}x{NS}. The pictures are in sprites.bin. Do not edit.\nstatic const int SPR_MOVE = {FRAMES}, SPR_EXIT = {EXITS}, SPR_FRAMES = {ALL}, SPR_N = {nv}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}; static const float SPR_SIZE = {size[0]:.4f}f;   // meters a frame covers\n')
-        f.write('#define SPR_AERIALS\nstatic const int SPR_KEYS[] = {' + ','.join(str(num(n)) for n in sorted(EN, key=EN.get)) + '};   // the picture of every position, in the order of enum Key\n')
+        f.write(f'// made by tools/clay_diver.py (pack): {FRAMES} poses from the box position to the track, {EXITS} from standing on the edge to the box, then {min(ALL, SPL0) - FIRST} for the aerials and {max(ALL - SPL0, 0)} for hitting the ground, {nv} views each, {NS}x{NS}. The pictures are in sprites.bin. Do not edit.\nstatic const int SPR_MOVE = {FRAMES}, SPR_EXIT = {EXITS}, SPR_FRAMES = {ALL}, SPR_N = {nv}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}, SPR_SHEETS = {SHEETS}, SPR_SPIN = {ALL}, SPR_SPIN_STEPS = {SPIN_STEPS}, SPR_SPIN_ROWS = {len(SPIN_AT)}; static const float SPR_SIZE = {size[0]:.4f}f;   // meters a frame covers\n')
+        f.write('#define SPR_SPUN\n#define SPR_AERIALS\nstatic const int SPR_KEYS[] = {' + ','.join(str(num(n)) for n in sorted(EN, key=EN.get)) + '};   // the picture of every position, in the order of enum Key\n')
         f.write('static const int SPR_LINKS[][4] = {' + ','.join('{%d,%d,%d,%d}' % (EN[a], EN[b], num(f'{a}-{b}_1'), n) for a, b, n in EDGE) + '};   // from, to, the first picture in between, how many\n')
         f.write('#define SPR_HURL\nstatic const int SPR_HIT[] = {' + ','.join(str(num(n)) for n in HITS) + '}, SPR_FLY[] = {' + ','.join(str(num(n)) for n in FLYS) + '}, SPR_HEAP = %d;   // thrown down the mountain: hit on his chest, back, left, right, head, then flung through the air three ways, then lying there\n' % num('heap')) if SPL0 <= ALL else None
         f.write('static const int SPR_HIT_FLY[][3] = {' + ','.join('{%d,%d,%d}' % (FLYS.index(LANDS[h]), num(f'{h}-{LANDS[h]}_1'), 2) for h in HITS) + '}, SPR_FLY_FLY[][2] = {' + ','.join('{%d,2}' % num(f'{a}-{b}_1') for a, b, _ in HURLE[len(HITS):]) + '};   // which way he flies after each hit, the first picture on the way there and how many. The same from each way of flying to the next\n') if SPL0 <= ALL else None
@@ -82,8 +106,9 @@ def pack():                                        # shrink, one palette of 255 
         f.write('static const float SPR_OFF[][3] = {' + ','.join('{%.4ff,%.4ff,%.4ff}' % tuple(o) for o in off[:ALL]) + '};   // from his belly to the middle of the picture, per pose\n')
         X = [(setpose(FRAMES + i), (LEAN, *TOE))[1] for i in range(EXITS)]; f.write('static const float SPR_STEP[][3] = {' + ','.join('{%.1ff,%.4ff,%.4ff}' % x for x in X) + '};   // the exit poses: how far he leans forward in degrees, and what he stands on, from his belly: along his back, toward his head\n')
         f.write('static const float SPR_VIEW[][2] = {' + ','.join(f'{{{e:.4f}f,{z:.4f}f}}' for e, z in V) + '};   // elevation, azimuth\n'); f.write('static const unsigned char SPR_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
-    with open(os.path.join(OBJ, '..', 'pack.raw'), 'wb') as f: f.write(np.array([ALL, nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)      # last: a build that finds it must also find the .inc that goes with it
-    bg = np.array((.27, .33, .42)); sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., bg).reshape(ALL, nv, NS, NS, 3).astype(np.float32); blank = np.full((NS, NS, 3), bg); E = sorted({v[0] for v in V}, reverse=True); print('PACKED', N, 'pictures', flush=True)
+    with open(os.path.join(OBJ, '..', 'pack.raw'), 'wb') as f: f.write(np.array([SHEETS, nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)      # last: a build that finds it must also find the .inc that goes with it
+    bg = np.array((.27, .33, .42)); PI = nv * ALL; sheet = np.where(img[:PI, ..., 3:] > 0, img[:PI, ..., :3] / 255., bg).reshape(ALL, nv, NS, NS, 3).astype(np.float32); blank = np.full((NS, NS, 3), bg); E = sorted({v[0] for v in V}, reverse=True); print('PACKED', N, 'pictures', flush=True)
+    save('twist_spin', grid([[np.where(img[PI + r * SPIN_STEPS + k][..., 3:] > 0, img[PI + r * SPIN_STEPS + k][..., :3] / 255., bg).astype(np.float32) for k in range(0, SPIN_STEPS, 3)] for r in range(len(SPIN_AT))]))
     for name, k in [('box_sprites', 0), ('track_sprites', FRAMES - 1), ('stand_sprites', FRAMES), ('push_sprites', FRAMES + 4)] + [(n + '_sprites', num(n)) for n in KEYNAMES]: rows = [[sheet[k, i] for i, v in enumerate(V) if v[0] == e] for e in E]; save(name, grid([r + [blank] * (AROUND - len(r)) for r in rows]))      # a row for each height, from straight above down, front view first
     PICK = [V.index(v) for v in ((0, 90), (30, 150), (90, 0), (0, 0), (-30, 30))]; save('move_sprites', grid([[sheet[k, i] for k in range(FRAMES)] for i in PICK]))      # the change, left to right
     side = V.index((0, 90)); save('exit_sprites', grid([[np.rot90(sheet[k, i], j) for k in (*range(FRAMES, FIRST), 0)] for i, j in ((side, 3), (V.index((90, 0)), 2), (V.index((-90, 0)), 0))]))      # the exit, left to right: his side, back and front, all with the head up
@@ -122,4 +147,5 @@ def boxjobs():
             F = LAY @ Vector(arch(np.array([[0, BOXFOOT[1] - .06, BOXFOOT[2]]]))[0]); H = (LAY @ arched(BOXHEAD)).translation; T = LAY @ Vector(arch(np.array([[0, 1.25, 0]]))[0])
             P = [shot('close', v, c, h, 800, 800) for v, c, h in (((-20, 150, 0), F, .62), ('side', F, .5), ('back', F, .62), ((-5, 25, 0), H, .5), ('side', H, .5), ((-50, 150, 0), T, .8), ((50, 20, 0), T, .9), ('top', T, .9))]; save('box_close' + TAG, grid([P[:4], P[4:]]))
     if 'sprites' in ARGS: sprites()
+    if 'spin' in ARGS: spin()
     if 'pack' in ARGS: pack()

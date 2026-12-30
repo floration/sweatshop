@@ -29,9 +29,11 @@ short one of 1850 m, the other seven are 4300 to 6500 m high. Each has eight hid
 
 CAREER
 ------
-  Only PATCHWORK VALLEY is open at first. Every zone has three goals (rings, gates, time close to the ground, tricks, landings,
+  Only PATCHWORK VALLEY is open at first. Every zone has three goals or four (rings, gates, time close to the ground, tricks, landings,
   medals), and any two of them open the next zone. CAREER in the main menu shows all zones, what is done and what is missing;
   the goals also stand on the screen before you jump. The mountain behind the list is made in the background while you go through it. They are in src\career.h and kept in divers_career.sav.
+  The goals with a purple star are trick goals, and harder: a quintuple front flip in PATCHWORK VALLEY, and in RED WALL a quadruple gainer
+  and the ring KING OF THE HILL in one jump. All the turns have to be in one go, and a sloppy stop doesn't count.
   A jump only counts if you walk away from it. If he dies or crash lands (hits the ground, a tree or a building, or comes down
   too hard) there is no score, no medal, no rings and no goals. A landing in the water counts, but costs points.
   After a jump Space goes again in the same zone. Left / Right picks NEXT ZONE (once it is open) or LEVEL OVERVIEW instead.
@@ -43,7 +45,7 @@ THE HIDDEN RINGS
     ON THE PATH         two: one straight ahead, one low over another path further down
     OVER THE RIDGE      turn for it the moment you jump and glide well, or you don't clear the saddle
     FAR OUT             far off to one side, takes nearly the best glide he has
-    IN THE CANYON       down between two walls
+    IN THE CANYON       down between two walls (in RED WALL it is called KING OF THE HILL)
     THROUGH THE ARCH    under a natural bridge of rock
     THE TIGHT GAP       between two rock towers
     BETWEEN THE TREES   low in a lane through dense forest
@@ -102,13 +104,17 @@ AERIALS
     W                  front flip, rolled up
     S                  backflip, rolled up
     Shift + S          gainer: over backward laid out long with his arms wide, while he flies forward
-    Shift + W          standing twist: upright and narrow, around his own length
+    Shift + A / D      standing twist to the left / right: upright and narrow, around his own length (Shift + W: the way he pushed off)
   In the gainer and the twist he always finishes the turn he is in and stops by himself, belly down (the gainer) or upright and then
   over onto his belly (the twist). Hold on for a second or third turn. Let go too late to stop in time and he goes around once more.
-  The exit game still decides: from an ugly exit there is no clean trick, and a perfect one pays double.
+  After a standing twist he catches himself in the box for a moment before he goes into the track.
+  The exit game still decides: from an ugly exit there is no clean trick, and a perfect one pays double. It also bends the trick itself:
+  head low, a standing twist tips over until he spins head down, a front flip goes around too fast and a gainer or backflip hardly gets around;
+  leaning back it is the other way around; off to one side he twists tilted, and flips and gainers go over his shoulder.
   SWOOP: dive steeply for a second or two, then pull the nose up. For about a second the speed carries him almost flat.
   NEAR MISS: a tree or rock within 4 m of him pays, closer pays more.
-  DODGE: Z / C throws him about 5 m to the left or right in a second. Then he needs a second before the next one.
+  DODGE: Z / C throws him about 5 m to the left or right in a second. Then he needs a second before the next one. It spills air:
+  he ends up about 7 m lower than without it in the slick, 11 m in the suit, and loses some speed.
 
 
 THE BALANCING ACT
@@ -126,8 +132,12 @@ THE BALANCING ACT
   PATH STYLE in the options: NORMAL keeps a margin, AGGRESSIVE takes you lower over the ground and along the cliffs.
   Under 32 m over the ground every second is worth points. Trees and ground end the jump.
   A full track glides about 1.1 at best in the slick, less than the 1.5 the slope ends on: you can't stay ahead of it forever.
-  Near the end of the path fly flat to get clear, then pull (Space), ideally 55 to 140 m over the ground. Above 62 m/s
+  Near the end of the path fly flat to get clear, then pull (Space), so that it opens ideally 55 to 140 m over the ground. Above 62 m/s
   (223 km/h) the canopy slams open: line twists, no steering for a few seconds, and a penalty.
+  GETTING THE HANDLE: Space doesn't open the canopy right away, he has to reach back and find the handle. Three lines cross the circle one after
+  the other, from any side and at any angle. Stop each one while it touches the green target (Space or a click). Miss one and he lets go and
+  reaches again with three new lines. Out of a full track the lines are faster and the target is smaller. Every miss and every second makes him
+  shakier, until he tumbles, and a canopy that opens then has line twists. A good one takes a good second and 40 to 75 m, so start early.
   Under canopy, fly through the pink gates, then land on the target. Hold Space to flare about
   5 m off the ground: too early and you balloon and drop, too late and you hit hard. Full brakes
   (S) is a safe but slower landing.
@@ -147,7 +157,7 @@ CONTROLS
   F or wheel button        over onto his back, and back again. A click also takes him home, into the track
   Z / C or side buttons    dodge left / right
   1 / 2                    on the edge: slick / tracking suit
-  Space                    pull, and (hold) flare for landing. On the edge the same as a click. After a jump: again
+  Space                    reach for the handle, stop each line, and (hold) flare for landing. On the edge the same as a click. After a jump: again
   F1                       options, also in the middle of a jump (it pauses): flight path indicator on / off, path style normal /
                            aggressive, 1 to 3 paths shown, drone cam, physics display, mouse speed, volume, key hints. F1 again goes back
   F3                       show the physics: speeds, forces, body angles, wind
@@ -202,7 +212,7 @@ you and then changes places every few seconds: behind, ahead of you looking back
 then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly. While he turns over it goes by his
 heading, not his head, and after a crash it stays ahead of him or beside him, never between him and your own view.
 When he gets close to the ground, or a second or two before a tight gap, the window switches to the camera on his helmet, with a burst of
-TV noise: a fisheye lens, about 145 degrees across, and the number is his height over the ground (fpvTick in src\game.h, shaders\lens.frag).
+TV noise. It sits on an arm in front of his face and looks back at him and up the mountain: a fisheye lens, about 145 degrees across, and the number is his height over the ground (fpvTick in src\game.h, shaders\lens.frag).
 Hitting the mountain at an angle throws him off it again: he folds up on the side that took the hit (chest, back, left, right or head), is flung
 through the air limbs first and bounces on down the slope, off trees too, until he hits something square or runs out of speed and stays lying
 there (src\tumble.h; DIRECT is how square a hit has to be for a splat, 0.62 is 38 degrees to the slope;
@@ -248,7 +258,8 @@ and the game turns it itself), which makes 62 sprites for a pose. There are 190 
 the edge through the push to the box, 8 from the box to the track, and 128 for the aerials: tuck, back, flip start, flip catch,
 dodge to either side, the reach for the handle, the laid out gainer, the standing twist, and two or three in between for every change from one to another, 25 for being thrown down the mountain, and 22 for hitting the ground
 (those have nothing to see from below). That is 11780
-sprites (the exit poses are shown lying down here).
+sprites, and the standing twist has 240 more of its own, because he spins too fast for 30 degree steps: 48 around his length from five heights
+ (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
 
@@ -277,9 +288,10 @@ diver with Blender (not needed to build).
   blender -b -P tools/clay_diver.py -- sculpt:boxbody,boxshoes,boxhead,boxhand     the clay of all 15 poses (frames:0,7 for some)
   blender -b -P tools/clay_diver.py -- draft strip                                 a quick look at them
   blender -b -P tools/clay_diver.py -- sprites fresh pack                          the views into obj\pack.raw, sheets into renders\
+  blender -b -P tools/clay_diver.py -- spin pack                                   the fine steps around the standing twist
   blender -b -P tools/clay_diver.py -- sculpt:aero aerocheck aerostrips draft      the aerials: clay, what runs into what, every change
   blender -b -P tools/clay_diver.py -- splat draft                                 hitting the ground (clay_splat.py), splatclose: up close
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), world.h (the eight mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), pull.inc (getting the handle), stunttests.h (trick goals, bad exits, dodge, handle: stunt, stuntk picks a RED WALL where both trick goal parts can be done), world.h (the eight mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).

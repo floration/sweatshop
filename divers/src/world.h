@@ -63,6 +63,7 @@ static const Level g_levels[] = {
       V(1.0f, 0.45f, 0.1f), V(0.1f, 0.2f, 0.4f), V(0.95f, 0.35f, 0.1f), V(0.95f, 0.9f, 0.8f), 6200, false, 0.0044f, 5200, true },
 };
 static const int NLEVELS = sizeof g_levels / sizeof g_levels[0];
+static const char* findName(int zone, int kind) { return zone == 1 && kind == FK_CANYON ? "KING OF THE HILL" : FIND_NAME[kind]; }      // some have a name of their own
 
 // how far down things are, in meters below the edge
 static const float WALL = 200, WALL_OUT = 2;        // the sheer part, and how far it leans out over that height

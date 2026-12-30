@@ -2,12 +2,12 @@
 #pragma once
 #include "world.h"
 
-enum GoalKind { G_LAND, G_RINGS, G_GATES, G_CLOSE, G_SPOT, G_TRICKS, G_EXIT, G_FEATHER, G_MEDAL };
-struct Goal { int kind; int n; };
-static const int GOALS = 3, GOALS_TO_OPEN = 2;
+enum GoalKind { G_NONE, G_LAND, G_RINGS, G_GATES, G_CLOSE, G_SPOT, G_TRICKS, G_EXIT, G_FEATHER, G_MEDAL, G_STUNT };      // STUNT: n turns of a trick in one go, and with a ring that one too, in the same jump. They are marked with a star
+struct Goal { int kind; int n; int trick = -1, ring = -1; };
+static const int GOALS = 4, GOALS_TO_OPEN = 2;
 static const Goal g_goals[][GOALS] = {
-    { { G_LAND, 0 }, { G_RINGS, 2 }, { G_GATES, 0 } },            // PATCHWORK VALLEY
-    { { G_RINGS, 2 }, { G_CLOSE, 6 }, { G_EXIT, 0 } },            // RED WALL
+    { { G_LAND, 0 }, { G_RINGS, 2 }, { G_GATES, 0 }, { G_STUNT, 5, 0 } },            // PATCHWORK VALLEY
+    { { G_RINGS, 2 }, { G_CLOSE, 6 }, { G_EXIT, 0 }, { G_STUNT, 4, 4, FK_CANYON } },            // RED WALL
     { { G_RINGS, 3 }, { G_SPOT, 15 }, { G_TRICKS, 2 } },          // GULL FJORD
     { { G_RINGS, 4 }, { G_GATES, 0 }, { G_CLOSE, 10 } },          // WHITE WALL
     { { G_RINGS, 4 }, { G_FEATHER, 0 }, { G_MEDAL, 3 } },         // NEON DUSK
@@ -17,6 +17,9 @@ static const Goal g_goals[][GOALS] = {
 };
 static_assert(sizeof g_goals / sizeof g_goals[0] == NLEVELS, "every zone needs its goals");
 
+static int goalCount(int zone) { int n = 0; while (n < GOALS && g_goals[zone][n].kind) n++; return n; }
+static const char* const TRICK_NAME[6] = { "FRONT FLIP", "BACKFLIP", "BARREL ROLL", "HALF TWIST", "GAINER", "STANDING TWIST" };
+static void timesName(char* s, size_t n, int k) { static const char* const N[6] = { "", "", "DOUBLE ", "TRIPLE ", "QUADRUPLE ", "QUINTUPLE " }; if (k < 6) snprintf(s, n, "%s", N[k < 0 ? 0 : k]); else snprintf(s, n, "%dX ", k); }
 static void goalText(char* s, size_t n, int zone, int i, int found) {
     const Goal& g = g_goals[zone][i]; static const char* const M[5] = { "", "BRONZE", "SILVER", "GOLD", "ACE" };
     switch (g.kind) {
@@ -28,6 +31,7 @@ static void goalText(char* s, size_t n, int zone, int i, int found) {
     case G_TRICKS: snprintf(s, n, "%d TRICKS IN ONE JUMP", g.n); break;
     case G_EXIT: snprintf(s, n, "A PERFECT EXIT"); break;
     case G_FEATHER: snprintf(s, n, "A FEATHER LANDING"); break;
+    case G_STUNT: { char x[20]; timesName(x, sizeof x, g.n); snprintf(s, n, "%s%s%s%s", x, TRICK_NAME[g.trick], g.ring >= 0 ? " + " : "", g.ring >= 0 ? findName(zone, g.ring) : ""); break; }
     default: snprintf(s, n, "EARN %s", M[g.n]); break;
     }
 }

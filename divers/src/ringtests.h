@@ -24,7 +24,7 @@ static void ringTests(Renderer& R, Game& G, bool pics, int only) {
                     if (pics && s == 0) { if (!shotIn && G.jumpT > 3 && d < tmax(130.0f, len(G.vel) * 2.2f)) { shotIn = true; snprintf(nm, sizeof nm, "r%d%c_1in", l + 1, 'a' + i); shot(R, G, fd, nm); } if (shotIn && k == 0 && d < len(G.vel) * 0.45f) { k = 1; snprintf(nm, sizeof nm, "r%d%c_2at", l + 1, 'a' + i); shot(R, G, fd, nm); } } if (n % 60 == 0) pump(); }
                 dead = G.neverPulled; for (int j = 0; j < G.nFree; j++) others += j != i && G.got[j]; if (s == 0) { all++; hit += G.got[i]; }
                 char b[160]; snprintf(b, sizeof b, "   %s %s (%.1f m off, %+.1f up, %.0f over the ground, %.0f s in, lowest %.0f)%s%s", s ? "SUIT" : "SLICK", G.got[i] ? "through it" : "MISSED", near1, up, over, at, low, dead ? G.got[i] ? ", crashed after it" : ", CRASHED" : "", others ? ", took others on the way" : ""); say += b; }
-            LOG("  %d %-18s%s", i + 1, FIND_NAME[f.kind], say.c_str());
+            LOG("  %d %-18s%s", i + 1, findName(l, f.kind), say.c_str());
             if (pics) { G.set.suit = false; G.startJump(); G.spyOn = true; vec3 h = norm(flat(f.n)); G.spyAt = f.p; G.spyC = f.p - h * 95 + f.right * 45 + V(0, 48, 0); float g = w.ground(G.spyC.x, G.spyC.z) + 34; if (G.spyC.y < g) G.spyC.y = g; G.render(fd, dt); snprintf(nm, sizeof nm, "r%d%c_3side", l + 1, 'a' + i); shot(R, G, fd, nm); G.spyOn = false; } }
         G.botFind = -1; }
     LOG("rings: %d of %d reached in the slick", hit, all); G.set.suit = false;

@@ -68,7 +68,7 @@ void drawRocks(Mesh& M) const {
 
 // which of the many ways to spread them each mountain uses. Picked by the self test (ringpick), which flies to all of them
 int salt = 0;
-static int saltOf(int l) { static const int S[NLEVELS] = { 3, 0, 0, 0, 0, 0, 1, 0 }; return S[l]; }
+static int saltOf(int l) { static const int S[NLEVELS] = { 3, 8, 0, 0, 0, 0, 1, 0 }; return S[l]; }
 void placeFinds() {
     finds.clear(); feats.clear(); rocks.clear(); u32 rs = L->seed * 31 + 17 + salt * 7919; const float R0 = lerpf(9.6f, 8.0f, L->diff); int sg = (hashf(3, 9, L->seed) < 0.5f) != (salt & 1) ? 1 : -1;
     // two on the paths: one straight ahead that nobody misses, one low over another path, far down
