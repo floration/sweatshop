@@ -139,7 +139,8 @@ float menShade(vec3 rel, vec3 L) {   // people: a head on shoulders on legs, sof
         float t = clamp(-dot(p, d.xz)/dd, 0.0, 1.0), y = (rel.y + d.y*t - m.y)/h, soft = 0.012 + 0.10*t; if (y < -0.02 || y > 1.02) continue;
         float hd = (y - 0.90)/0.10, r = max(0.13*sqrt(max(0.0, 1.0 - hd*hd)), y > 0.84 ? 0.0 : y > 0.48 ? 0.26*sqrt(clamp((0.84 - y)/0.07, 0.0, 1.0)) : 0.17); if (r < 0.01) continue; s *= smoothstep(r - soft, r + soft, length(p + d.xz*t)); }
     return s; }
-bool built = false;   // set for the room itself, whose surfaces lie right on the shadow cells; anything else that close to the eye is in your hands, and never sits inside a pillar
+const vec3 DIM = vec3(0.72, 0.90, 1.16);   // the color of the little light there is in the dark corners inside (GameP::amb)
+bool built = false;  // set for the room itself, whose surfaces lie right on the shadow cells; anything else that close to the eye is in your hands, and never sits inside a pillar
 vec3 expose(vec3 c) { float m = max(c.r, max(c.g, c.b)); if (m < 1e-4) return c; float k = 1.25*(1.0 - exp(-m*0.95)); return mix(c*(k/m), vec3(k), 0.35*smoothstep(1.2, 5.0, m)); }   // a flash up close burns out like film, without going neon
 float cone(int i, vec3 rel) { if (i == 0 || v.lc[i].w <= 0.0) return 1.0; float c = dot(normalize(rel - v.lp[i].xyz), v.fwd.xyz); return 0.03 + 0.72*smoothstep(0.80, 0.93, c) + 0.55*smoothstep(0.95, 0.99, c); }   // your flashlight: a wide ring and a bright middle
 vec3 darkLights(vec3 rel, vec3 n, float gl, out vec3 sp) {   // every light with its shadows, a breath of bounce off the walls, and the shine (gl: how tight)
@@ -155,7 +156,7 @@ vec3 concrete(vec3 wp, vec3 n) {   // cast in panels, bolt holes and all, with i
     vec3 c = vec3(0.40, 0.39, 0.37)*(0.62 + 0.36*big + 0.20*med + 0.10*gr); c *= 1.0 - 0.28*smoothstep(0.55, 0.80, run*0.6 + big*0.4);
     vec2 e = 0.5 - abs(fract(q/pn) - 0.5); e *= pn; float seam = 1.0 - smoothstep(0.012, 0.030, min(e.x, e.y)); c *= 1.0 - 0.55*seam;
     vec2 hole = abs(e - vec2(0.36, 0.34)); if (!up) c *= 1.0 - 0.75*(1.0 - smoothstep(0.028, 0.040, length(hole)));
-    if (!up && wp.y < 1.24) { float chip = step(0.70, vnoise(q*3.7, 256, 65)*0.6 + vnoise(q*11.0, 256, 66)*0.4 + (wp.y < 0.12 ? 0.18 : 0.0)); vec3 p = wp.y > 1.16 ? vec3(0.09, 0.10, 0.09) : vec3(0.16, 0.27, 0.21)*(0.80 + 0.30*big + 0.08*gr); c = mix(p, c, chip); }
+    if (!up && wp.y < 1.24) { float chip = step(0.575, vnoise(q*2.9, 256, 65)*0.32 + vnoise(q*8.0, 256, 66)*0.26 + vnoise(q*19.0, 256, 67)*0.23 + vnoise(q*43.0, 256, 68)*0.19 + 0.16*(big - 0.5) + 0.22*exp(-max(wp.y, 0.0)*7.0)); vec3 p = wp.y > 1.16 ? vec3(0.09, 0.10, 0.09) : vec3(0.16, 0.27, 0.21)*(0.80 + 0.30*big + 0.08*gr); c = mix(p, c, chip); }
     return c; }
 vec3 planks(vec3 p, vec3 wp, vec3 n, vec3 c) {   // blackout's crates: rough boards, a different one every hand's width. p: in the crate's own space, 1.3 m a side
     bool up = abs(n.y) > 0.5, lip = c.r < 0.36; vec2 q = up ? p.xz : vec2(abs(n.x) > 0.5 ? p.z : p.x, p.y); float w = lip ? 9.0 : 0.186, id = floor(q.y/w), f = fract(q.y/w)*w; int k = (int(id) + 40)*7 + (up ? 3 : abs(n.x) > 0.5 ? 1 : 2) + int(floor(wp.x*0.25) + floor(wp.z*0.25)*13.0)*31;

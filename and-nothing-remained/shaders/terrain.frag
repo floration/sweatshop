@@ -14,10 +14,10 @@ void main() {
     if (thermal()) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,n).r*0.15), 1); return; }
     if (dark()) {   // blackout: a poured floor, damp in patches, so a flash skids across it
         if (v.air.w < -0.5) {   // the ground floor of a room made of something else (there's no wind in there: the number says which)
-            built = true; vec3 N = vec3(0.0, 1.0, 0.0), s_, q; float we; q = roomSet(int(0.5 - v.air.w), vec3(wxz.x, 0.0, wxz.y), N, we); vec3 li = darkLights(rel, N, mix(10.0, 46.0, we), s_); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + s_*(0.03 + 0.42*we*we)), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
-        built = true; n = vec3(0.0, 1.0, 0.0); vec3 wp = v.cam.xyz + rel, c = concrete(wp, n)*0.72, sp; float w = vnoise(wxz*0.55, 128, 67)*0.65 + vnoise(wxz*1.9, 256, 68)*0.35, wet = smoothstep(0.52, 0.66, w);
+            built = true; vec3 N = vec3(0.0, 1.0, 0.0), s_, q; float we; q = roomSet(int(0.5 - v.air.w), vec3(wxz.x, 0.0, wxz.y), N, we); vec3 li = darkLights(rel, N, mix(10.0, 46.0, we), s_); o = vec4(mix(expose(q*(li*3.0 + daylight(N)*DIM) + s_*(0.03 + 0.55*we*we)), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
+        built = true; n = vec3(0.0, 1.0, 0.0); vec3 wp = v.cam.xyz + rel, c, sp; float dry = 0.0, w = vnoise(wxz*0.55, 128, 67)*0.60 + rough(wxz*1.9, 170)*0.40, wet = smoothstep(0.54, 0.58, w); c = aged(wp, n, concrete(wp, n)*0.80, dry);
         vec3 nn = normalize(n + vec3(tex2 - 0.5, 0.0, tex - 0.5)*0.05*(1.0 - wet)), li = darkLights(rel, nn, mix(10.0, 90.0, wet), sp); c *= 1.0 - 0.45*wet;
-        o = vec4(mix(expose(c*li*3.0 + c*daylight(n) + sp*(0.05 + 0.75*wet)), vec3(0.0), fogAmt(rel, 1.0)), 1); return;
+        o = vec4(mix(expose(c*li*3.0 + c*daylight(n)*DIM + sp*(0.05 + 0.75*wet)), vec3(0.0), fogAmt(rel, 1.0)), 1); return;
     }
     if (hell()) {   // a lava sea: slow rivers of melt between cooling black crust
         float tt = v.cam.w; float h = vnoise(wxz/8.0 + vec2(tt*0.030, tt*0.018), 64, 11)*0.6 + vnoise(wxz/2.0 - vec2(tt*0.07, -tt*0.05), 256, 12)*0.4;

@@ -28,6 +28,8 @@ flashlight helps, but it eats a battery in 45 seconds, and the thermo scope eats
 only see you from close up in there. Night vision goggles (worn on the head, N) make everything visible in green and
 don't give you away, and a battery lasts 90 seconds in them. There is a pair in the best room of the first building
 of every zone that has a dark place in or next to it.
+Every light can be shot out: lamps inside and outside, candles, fires, even dirty windows and holes in the ceiling.
+Explosions, the knife and enemies' bullets do it too.
 The fifth zone, 512 x 512 m, has no ground: it is a concrete structure hanging in the sky, platforms, stairs and
 walkways that all hang together. It is reached from the first zone. Falling off kills you. In the editor "sky" is
 one of the two lands a theme can have, so any zone can be like that; every seed builds another one.
@@ -184,8 +186,10 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
                     valves, windows and the like stick to the closest wall, others hang from the ceiling, and small
                     things put on a table lie on it. Every one that's placed has a color, a size, a height, and lights
                     and fires how strong they are. Burning trash hurts when you stand in it.
+         light      what a placed lamp does: as it comes, steady, flickers, failing, slow pulse or broken.
          Buildings and tunnels nobody has changed get a mix of the texture sets and props on their own. What they're
-         made of, how much stands around in them and how bright their lamps are is on the game page.
+         made of, how much stands around in them, how bright their lamps are, how far they reach, how dark the
+         corners are, and how many lamps are colored, flicker or are broken is on the game page.
 themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
          (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
@@ -246,7 +250,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
                     arms black acid deaths big sky beasts goggles burner rooms diver caves
-                    sets props (every texture set, every prop close up)
+                    sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.

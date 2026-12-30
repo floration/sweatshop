@@ -346,7 +346,7 @@ static int selftest(const char* w) {
         Area& a = *G.area[0]; const Door& d = a.doors[2]; vec3 f = dirFrom(d.yaw, 0), r = V(cosf(d.yaw), 0, sinf(d.yaw)), c = d.pos + f * 3.5f; std::vector<Foe> keep = a.foes; int n = 0;
         for (int s = 0; s < 6; s++) { if (s == 3) { f = dirFrom(a.startYaw, 0) * -1.0f; r = V(-cosf(a.startYaw), 0, -sinf(a.startYaw)); c = a.start; } a.foes.clear(); for (int i = 0; i < 5; i++) { u32 q = 77 + i; Foe o = G.foe(c + r * ((i - 2) * 1.7f), 0, s & 1, q); o.yaw = d.yaw + (s < 2 ? 0 : s < 4 ? i * 2 * PI / 5 : PI * .6f); o.alert = true; if (i == 1) { o.moving = true; o.phase = s * .16f; } if (i == 2) { o.stance = 1; o.kick = s & 1 ? 1.0f : 0.0f; } if (i == 3) { o.stance = 2; o.kick = s & 2 ? 1.0f : 0.0f; } if (i == 4) { o.dead = true; o.dieT = s < 3 ? s * .25f + .15f : 2; o.dieAnim = s % 3; } o.pos.y = a.w.floorAt(o.pos + V(0, .3f, 0)); a.foes.push_back(o); } look(0, c + f * (s == 5 ? 26.0f : 5.5f) + V(0, 0, 0), c + V(0, .8f, 0)); picture("men", n++, false); } a.foes = keep; }
     else if (!strcmp(w, "trailer")) bad += testTrailer();
-    else if (!strcmp(w, "rooms")) bad += testRooms(); else if (!strcmp(w, "props")) bad += testProps(); else if (!strcmp(w, "sets")) bad += testSets();
+    else if (!strcmp(w, "rooms")) bad += testRooms(); else if (!strcmp(w, "props")) bad += testProps(); else if (!strcmp(w, "sets")) bad += testSets(); else if (!strcmp(w, "lights")) bad += testLights();
     else if (!strcmp(w, "diver")) bad += testDiver();
     else if (!strcmp(w, "caves")) bad += testCaves();
     else if (!strcmp(w, "sky")) bad += testSky();

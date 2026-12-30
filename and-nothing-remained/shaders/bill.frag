@@ -30,7 +30,7 @@ void main() {
     q *= 1.0 - 0.92*char_; if (ember > 0.01) { o = vec4(mix(mix(q, mix(vec3(1.0, 0.20, 0.02), vec3(1.0, 0.75, 0.25), ember*ember), ember), dark() ? vec3(0.0) : skyCol(r/d), fogAmt(r, 1.6)), 1); return; }
     if (!item && who == 9u && c.b > 1.01) { float g = clamp((c.b - 1.0)*2.2, 0.0, 1.0), k = lum*1.6 + g*0.75; if (g > 0.12) { q = mix(q, k > 0.9 ? vec3(1.0, 0.82, 0.38) : k > 0.6 ? vec3(1.0, 0.42, 0.06) : vec3(0.62, 0.10, 0.012), floor(g*5.0 + 0.5)/5.0); o = vec4(mix(q, dark() ? vec3(0.0) : skyCol(r/d), fogAmt(r, 1.3)), 1); return; } }   // about to burst: he glows from the inside
     if (full.a < 0.999) { if (rage) q = vec3(1.0, 0.42, 0.34); o = vec4(mix(q, skyCol(r/d), fogAmt(r, v.fog.y)), 1); return; }   // the lamps in his mask
-    if (dark()) { vec3 sp; o = vec4(mix(expose(q*(darkLights(r, n, 0.0, sp)*1.5 + 0.02)), vec3(0.0), fogAmt(r, 1.0)), 1); return; }
+    if (dark()) { vec3 sp; o = vec4(mix(expose(q*(darkLights(r, n, 0.0, sp)*2.1 + 0.02 + daylight(n)*DIM)), vec3(0.0), fogAmt(r, 1.0)), 1); return; }
     q = q*(item ? 0.80 : mask ? 0.66 : who >= 6u ? 0.72 : who == 5u ? 0.80 : who == 4u ? 0.64 : 0.50)*dayl()*(1.0 + v.env.y*1.6) + q*lights(r, n)*1.5;
     o = vec4(mix(q, skyCol(r/d), fogAmt(r, 1.0)), 1);
 }
