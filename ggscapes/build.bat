@@ -66,8 +66,8 @@ rem The tester is a build of its own; one left over from a stopped turn still ho
 taskkill /f /im ggscapes_test.exe >nul 2>nul
 set "TOBJ=obj\test"
 if exist obj\test\main.obj 2>nul (>>obj\test\main.obj call ) || set "TOBJ=obj\test2"
-rem Other builds may be using up the memory at the same time: wait for up to 4 minutes until there are 5 GB to be had
-powershell -NoProfile -Command "for ($i = 0; $i -lt 24; $i++) { $m = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1); if ($m -ge 5) { break }; if ($i -eq 0) { Get-Process | Sort-Object PagedMemorySize64 -Descending | Select-Object -First 6 | ForEach-Object { $_.ProcessName + ' ' + [math]::Round($_.PagedMemorySize64 / 1GB, 1) + ' GB' } }; Start-Sleep 10 }; 'Memory to be had: ' + $m + ' GB'"
+rem Other builds may be using up the memory at the same time: wait half a minute for 5 GB
+powershell -NoProfile -Command "for ($i = 0; $i -lt 3; $i++) { $m = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1); if ($m -ge 5) { break }; if ($i -eq 0) { Get-Process | Sort-Object PagedMemorySize64 -Descending | Select-Object -First 6 | ForEach-Object { $_.ProcessName + ' ' + [math]::Round($_.PagedMemorySize64 / 1GB, 1) + ' GB' } }; Start-Sleep 10 }; 'Memory to be had: ' + $m + ' GB'"
 if not exist %TOBJ% mkdir %TOBJ%
 echo Test objects go to %TOBJ%
 cl %CLF% %ORIG% /Fo%TOBJ%\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp src\wire.cpp %LIBS% /MAP:obj\test.map

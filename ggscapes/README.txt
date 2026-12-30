@@ -52,7 +52,7 @@ LETTING AN AI WORK IT (the AI button at the bottom of the tools)
     of the land and the pictures it asks for go to that company, and it costs what they charge.
   Scripts                              plain HTTP, JSON in and out:
       GET  /api/tools      all 29 tools with their parameters, the way OpenAI wants functions
-      POST /api/<tool>     does one:  curl http://127.0.0.1:47800/api/show -d "{\"what\":\"skies\",\"name\":\"dawn\"}"
+      POST /api/<tool>     does one:  curl http://127.0.0.1:47800/api/show -d "{\"what\":\"skies\",\"name\":\"before dawn\"}"
       GET  /events         every step as it happens (server-sent events)
   Started with --ai, connecting is on for that time only.
   Tools   state screenshot controls click set drag scroll key type catalog show camera ground nodes node_types node_add
