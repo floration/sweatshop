@@ -59,7 +59,7 @@ struct Stage {
 };
 static vec3 rotY(float yaw, vec3 v) { return vec3(v.x * cosf(yaw) + v.z * sinf(yaw), v.y, -v.x * sinf(yaw) + v.z * cosf(yaw)); }
 static void dieRows(const SetDef& s, bool square, std::vector<vec3>& out) {
-    int n = (int)s.d.size(), R; std::vector<int> row; if (square) { R = std::max(1, (int)(sqrtf((float)n) + .35f)); for (int r = 0; r < R; r++) row.push_back((r + 1) * n / R - r * n / R); } else if (n <= 4) row = { n }; else if (n <= 7) row = { n / 2, n - n / 2 }; else row = { n / 3, (n - n / 3) / 2, n - n / 3 - (n - n / 3) / 2 };
+    int n = (int)s.d.size(), R; std::vector<int> row; if (square) { R = std::max(1, (int)(sqrtf((float)n) + .35f)); for (int r = 0; r < R; r++) row.push_back((r + 1) * n / R - r * n / R); } else if (n <= 4 || (n == 5 && s.d[0].size * 1.5f < s.d[4].size)) row = { n };   /* a row of growing sizes: in two rows the big ones would hide the small ones */ else if (n <= 7) row = { n / 2, n - n / 2 }; else row = { n / 3, (n - n / 3) / 2, n - n / 3 - (n - n / 3) / 2 };
     std::vector<float> dep; float total = 0; int i = 0; for (int k : row) { float m = 0; for (int j = 0; j < k; j++, i++) m = std::max(m, g_shape[s.d[i].shape].R * s.d[i].size * 2.1f); dep.push_back(m); total += m; } out.resize(n); i = 0; float z = -total / 2;
     for (size_t r = 0; r < row.size(); r++) { float w = 0; for (int j = 0; j < row[r]; j++) w += g_shape[s.d[i + j].shape].R * s.d[i + j].size * 2.16f; float x = -w / 2; for (int j = 0; j < row[r]; j++, i++) { float q = g_shape[s.d[i].shape].R * s.d[i].size * 2.16f; out[i] = vec3(x + q / 2, 0, z + dep[r] / 2 + (hashf(i, 3, 5) - .5f) * .2f * q * .5f); x += q; } z += dep[r]; }
 }

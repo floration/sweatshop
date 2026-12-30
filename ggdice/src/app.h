@@ -26,6 +26,7 @@ struct App {
     float yaw = .12f, pitch = .62f, dist = 12.5f; vec3 aim; float yawT = .12f, pitchT = .62f, distT = 12.5f; vec3 aimT; int grab = -1, drag = 0, dragX = 0, dragY = 0, lastX = 0, lastY = 0; vec3 grabV, grabO; bool moved = false;
     std::vector<Step> hist; int at = 0, swaps = 0; GScene gs, prev; int lightN = 0, viewN = 0, level = 0; double lastT = 0; float ms = 0; bool showRoll = false; std::vector<int> rolled; std::vector<std::vector<u32>> thumbs, ownThumbs; std::vector<Preset> own; int brush = 2; std::vector<int> fair; int fairShape = -1; std::string path; std::vector<std::string> recent; int uw = 0, uh = 0, side = 280;   // side: how wide the theme's columns are
     int keep = 0; float bonus = 0; std::vector<std::string> log; std::vector<int> totals; int shot = 1, quality = 1; Look clip; std::string clipFont; bool hasClip = false, mine = false; Reading read; int gstate = 0;
+    int framed = 0;   // who chose the camera: 0 the hand on the wheel, 1 the lined up table, 2 the result, 3 a throw
     bool motion = true, live = false; float clock = 0; int fairSpin = 0;   // motion: colors, lights and liquids may move by themselves; live: something on the table does right now; clock: their time in seconds. read: what the last roll came to. gstate: what the game remembers. mine: games keep my dice and table
     DieDef& D() { return set.d[sel]; } SceneDef& S() { return set.s; }
 } A;
@@ -84,13 +85,27 @@ static void liven(float dt) {
 }
 static int groupOf(int prop) { for (int i = 0; i < (int)A.g.grp.size(); i++) if (A.g.grp[i].def == prop) return i; return -1; }
 // far enough back that the whole box is between the panels
-static void frameBox(vec3 lo, vec3 hi, float least) {
-    vec3 c = (lo + hi) * .5f; c.y = lo.y + (hi.y - lo.y) * .42f; float asp = A.uh > 0 ? clampf(A.uw / (float)A.uh, 1.2f, 2.4f) : 1.75f, room = A.hidden ? .92f : 1 - 2.f * A.side / std::max(1240, A.uw); vec3 b(sinf(A.yawT) * cosf(A.pitchT), sinf(A.pitchT), cosf(A.yawT) * cosf(A.pitchT)), r = norm(cross(b * -1, vec3(0, 1, 0))), u = cross(r, b * -1); float D = least * 1.75f;
-    for (int k = 0; k < 8; k++) { vec3 q = vec3(k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z) - c; D = std::max(D, dot(q, b) + std::max(fabsf(dot(q, r)) / (.26f * asp * room), fabsf(dot(q, u)) / (.26f * (A.hidden ? .84f : .72f)))); } if (!A.hidden) c = c - u * (D * .26f * .08f); A.aimT = c; A.distT = std::min(D / 1.75f, 110.f);
+struct Ball { vec3 p; float r; };
+// moves and turns nothing: finds the place from which all of these fill the opening between the panels, and sit in its middle. fill: how much of it. top: pixels kept free above
+static void frameBalls(const std::vector<Ball>& v, float fill, float top = 48) {
+    const float W = (float)std::max(1, A.uw), H = (float)std::max(1, A.uh), asp = W / H, T = .26f, X = A.hidden ? .94f : 1 - 2 * (A.side + 16) / W, Yt = A.hidden ? .90f : 1 - 2 * top / H, Yb = A.hidden ? -.86f : -(1 - 2 * 200 / H);   /* the thing that rolls stands in the foot of the arch */
+    vec3 b(sinf(A.yawT) * cosf(A.pitchT), sinf(A.pitchT), cosf(A.yawT) * cosf(A.pitchT)), r = norm(cross(b * -1, vec3(0, 1, 0))), u = cross(r, b * -1), c; for (auto& q : v) c = c + q.p * (1.f / v.size()); float E = 1; for (auto& q : v) E = std::max(E, (len(q.p - c) + q.r) * 4);
+    for (int it = 0; it < 30; it++) {
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; for (auto& q : v) { vec3 e = q.p - c; float z = std::max(E * .1f, E - dot(e, b)) * T, x = dot(e, r) / z / asp, y = dot(e, u) / z, h = q.r / z; x0 = std::min(x0, x - h / asp); x1 = std::max(x1, x + h / asp); y0 = std::min(y0, y - h); y1 = std::max(y1, y + h); }
+        c = c + r * ((x0 + x1) * .5f * E * T * asp) + u * (((y0 + y1) - (Yt + Yb)) * .5f * E * T); E *= clampf(std::max((x1 - x0) / (2 * X * fill), (y1 - y0) / ((Yt - Yb) * fill)), .5f, 2.f);
+    }
+    A.aimT = c; A.distT = clampf(E / 1.75f, 1.f, 110.f);
 }
+static void frameBox(vec3 lo, vec3 hi) { std::vector<Ball> v; for (int k = 0; k < 8; k++) v.push_back({ vec3(k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z), 0 }); frameBalls(v, .9f); A.framed = 0; }
+static void ballsOfDice(std::vector<Ball>& v, float over) { for (int i = 0; i < (int)A.w.b.size(); i++) { const Body& b = A.w.b[i]; float R = World::radius(b); v.push_back({ b.p, R }); if (hovers(A.set.d[i])) v.push_back({ vec3(b.p.x, R * 1.7f, b.p.z), R }); if (over > 0) v.push_back({ b.p + vec3(0, R * over, 0), .1f * R }); } }   // over: room for the numbers above them
+static void ballsOfStage(std::vector<Ball>& v) { for (auto& q : A.g.grp) { for (int i = q.first; i < q.first + q.n; i++) { const Part& p = A.g.part[i]; vec3 h = p.h; if (p.tube) { h.x += fabsf(p.slope) * h.y; h.z = h.x; } for (int k = 0; k < 8; k++) v.push_back({ p.c + partW(p, vec3(k & 1 ? h.x : -h.x, k & 2 ? h.y : -h.y, k & 4 ? h.z : -h.z)), 0 }); } if (q.lamp >= 0) v.push_back({ A.g.lamp[q.lamp].p, A.g.lamp[q.lamp].r }); } }
+static float fillOf() { size_t n = A.set.d.size(); return n == 1 ? .56f : n == 2 ? .70f : .86f; }   // one die alone does not need to fill the whole window
 static void setAim() {
-    if (A.close) { A.aimT = posed(A.w.b[A.sel]).p; A.distT = 6.2f * g_shape[A.D().shape].R * A.D().size / 1.2f; return; }
-    vec3 lo = A.g.lo, hi = A.g.hi; for (auto& d : A.set.d) if (hovers(d)) hi.y = std::max(hi.y, g_shape[d.shape].R * d.size * 2.5f); if (A.g.grp.empty()) { float e = A.g.area; lo = vec3(-e, 0, -e * .7f); hi = vec3(e, A.g.big, e * .7f); } frameBox(lo, hi, (A.set.d.size() == 1 ? 4.7f : 3.8f) * A.g.big);
+    A.framed = 1; if (A.close) { A.aimT = posed(A.w.b[A.sel]).p; A.distT = 6.2f * g_shape[A.D().shape].R * A.D().size / 1.2f; return; }
+    std::vector<Ball> v; ballsOfDice(v, 0); ballsOfStage(v); frameBalls(v, A.g.grp.empty() ? fillOf() : .97f);
+}
+static void aimAtThrow() {   // all the room the dice may roll in
+    A.framed = 3; std::vector<Ball> v; for (int k = 0; k < 16; k++) { float a = k * PI / 8, e = A.g.wall; v.push_back({ A.w.mid + vec3(cosf(a) * e, A.g.big, sinf(a) * e), 0 }); } ballsOfStage(v); frameBalls(v, 1);
 }
 static bool faceTotalOk(int more) { return (int)A.set.d.size() < 12 && faceTotal(A.set) + more <= 256; }
 static void pickFix() { A.sel = std::max(0, std::min(A.sel, (int)A.set.d.size() - 1)); A.face = std::max(0, std::min(A.face, (int)A.D().face.size() - 1)); A.selP = std::max(0, std::min(A.selP, (int)A.S().prop.size() - 1)); A.selL = std::max(0, std::min(A.selL, (int)A.S().lamp.size() - 1)); if ((A.on == ON_PROP && A.S().prop.empty()) || (A.on == ON_LAMP && A.S().lamp.empty())) A.on = ON_DIE; }
@@ -118,7 +133,16 @@ static void redo() { goTo(A.at + 1); }
 
 static void applyPreset(const Look& k, const std::string& font) { for (int i = 0; i < (int)A.set.d.size(); i++) if (A.all || i == A.sel) { float nz = A.set.d[i].look.f[F_NUMSZ]; A.set.d[i].look = k; A.set.d[i].look.f[F_NUMSZ] = nz; if (!font.empty()) A.set.d[i].font = font; } }
 static void applyStuff(int k) { for (int i = 0; i < (int)A.set.d.size(); i++) if (A.all || i == A.sel) A.set.d[i].look = libLook(k, A.set.d[i].look); }   // a gem or a workshop material: only the matter changes, the engraving and the build stay
-static void addDie(int shape) { if (!faceTotalOk(g_shape[shape].sides)) { say((int)A.set.d.size() < 12 ? "Too many sides: 256 on one table at most" : "The table is full: 12 dice at most"); return; } DieDef d = newDie(shape, &A.D()); d.size = A.D().size; A.set.d.push_back(d); A.sel = (int)A.set.d.size() - 1; A.face = 0; A.on = ON_DIE; lineUp(); setAim(); }
+static void addDie(int shape) { needShape(shape); if (!faceTotalOk(g_shape[shape].sides)) { say((int)A.set.d.size() < 12 ? "Too many sides: 256 on one table at most" : "The table is full: 12 dice at most"); return; } DieDef d = newDie(shape, &A.D()); d.size = A.D().size; A.set.d.push_back(d); A.sel = (int)A.set.d.size() - 1; A.face = 0; A.on = ON_DIE; lineUp(); setAim(); }
+static const char* NOT_ANY = "From D1 to D125, then the even ones up to D250";
+static void setSides(int n) {   // the picked die gets another number of sides and keeps its look
+    if (!anyN(n)) { say(NOT_ANY); return; } int k = dieFor(n); DieDef& d = A.D(); if (k == d.shape) return; needShape(k); if (faceTotal(A.set) - (int)d.face.size() + g_shape[k].sides > 256) { say("Too many sides: 256 on one table at most"); return; }
+    bool rune = d.face[0].kind == FK_RUNE; DieDef q = newDie(k, &d); q.size = d.size; if (rune) for (auto& f : q.face) f.kind = FK_RUNE; d = q; A.face = 0; A.swaps++; lineUp(); setAim();
+}
+static bool addAny(const std::string& t) {   // "17", "d17" or "3d17"
+    int a = 0, b = 0; size_t i = 0; bool d = false; for (; i < t.size(); i++) { char c = t[i]; if (c == ' ') continue; if (c == 'd' || c == 'D') { if (d) return false; d = true; continue; } if (c < '0' || c > '9') return false; int& v = d ? b : a; v = std::min(9999, v * 10 + c - '0'); } int n = d ? b : a, many = d && a ? a : 1;
+    if (!anyN(n)) { say(NOT_ANY); return false; } size_t had = A.set.d.size(); for (int k = 0; k < std::min(many, 12); k++) { size_t m = A.set.d.size(); addDie(dieFor(n)); if (A.set.d.size() == m) break; } return A.set.d.size() > had;
+}
 static bool addProp(int kind) { if ((int)A.S().prop.size() >= MAXPROP) { say("Six props at most"); return false; } A.S().prop.push_back(newProp(kind)); A.selP = (int)A.S().prop.size() - 1; A.on = ON_PROP; A.close = false; lineUp(); setAim(); return true; }
 static void addLamp(int kind) { if ((int)A.S().lamp.size() >= MAXLAMP) { say("Eight lights at most"); return; } LampDef l = newLamp(kind); if (!l.local()) { l.az = A.rng.range(-80, 80); l.power = A.S().amb > .6f && kind != LK_RING ? 14.f : l.power; } A.S().lamp.push_back(l); A.selL = (int)A.S().lamp.size() - 1; A.on = ON_LAMP; restage(); if (l.local() && !A.close) setAim(); }
 static void removePicked() {
@@ -133,12 +157,10 @@ static void duplicatePicked() {
 // ---- rolling ----
 static void roll() {
     A.close = false; int kind = A.hand == ROLL_CUP ? PR_CUP : PR_TOWER; restage(); if (A.hand != ROLL_HAND && (A.hand == ROLL_CUP ? A.g.cup : A.g.tower) < 0) { bool back = false; for (auto& p : A.S().prop) if (p.kind == kind && !back) { p.on = back = true; } if (!back && !addProp(kind)) return; lineUp(); say(kind == PR_CUP ? "Brought a cup to the table" : "Brought a tower to the table"); }
-    setAim(); A.showRoll = false; A.grab = -1; A.w.start(A.g, A.hand, A.rng);
+    aimAtThrow(); A.showRoll = false; A.grab = -1; A.w.eye = PI / 2 - A.yawT; A.w.start(A.g, A.hand, A.rng);
 }
-static void lookAtRoll() {   // the dice went somewhere: bring all of them, and the numbers over them, into view. A game looks at the dice only
-    vec3 lo(1e9f), hi(-1e9f); for (auto& b : A.w.b) { float r = World::radius(b); lo = vec3(std::min(lo.x, b.p.x - r), 0, std::min(lo.z, b.p.z - r)); hi = vec3(std::max(hi.x, b.p.x + r), std::max(hi.y, b.p.y + r * 2.4f), std::max(hi.z, b.p.z + r)); }
-    if (!gameFits(A.set)) { if (A.g.grp.empty()) { float e = A.g.area; lo = vec3(std::min(lo.x, -e), 0, std::min(lo.z, -e * .7f)); hi = vec3(std::max(hi.x, e), hi.y, std::max(hi.z, e * .7f)); } else { lo = vec3(std::min(lo.x, A.g.lo.x), 0, std::min(lo.z, A.g.lo.z)); hi = vec3(std::max(hi.x, A.g.hi.x), std::max(hi.y, A.g.hi.y), std::max(hi.z, A.g.hi.z)); } } frameBox(lo, hi, 4.6f * A.g.big);
-}
+static void lookAtRoll() { std::vector<Ball> v; ballsOfDice(v, 2.4f); frameBalls(v, std::min(.8f, fillOf()), 124); A.framed = 2; }   // the dice went somewhere: bring all of them, and the numbers over them, into view, below the ribbon with the result
+static void reframe() { int f = A.framed; if (A.close || !f) return; if (f == 2) lookAtRoll(); else if (f == 3) aimAtThrow(); else setAim(); }   // the window changed its size
 static void rollDone() {
     lookAtRoll();
     A.showRoll = true; A.rolled.clear(); for (auto& b : A.w.b) A.rolled.push_back(World::upFace(b)); std::string t; std::vector<int> v; for (size_t i = 0; i < A.rolled.size(); i++) { const DieDef& d = A.set.d[i]; int f = A.rolled[i]; if (faceCounts(d, f)) v.push_back(numOf(d, f) * (d.shape == D100 ? 10 : 1)); else t += (t.empty() ? "" : ", ") + faceName(d, f); }
@@ -159,15 +181,15 @@ static bool askFile(bool save, const wchar_t* filter, const wchar_t* ext, std::s
 static std::string baseName(const std::string& p) { size_t a = p.find_last_of("\\/"); return a == std::string::npos ? p : p.substr(a + 1); }
 static void setPath(const std::string& p) { A.path = p; auto& r = A.recent; r.erase(std::remove(r.begin(), r.end(), p), r.end()); r.insert(r.begin(), p); if (r.size() > 6) r.resize(6); if (!A.home.empty()) { std::string t; for (auto& s : r) t += s + "\n"; writeFile(A.home + "recent.txt", t.data(), t.size()); } if (A.hwnd) SetWindowTextW(A.hwnd, widen("ggdice - " + baseName(p)).c_str()); }
 static void fileSave(bool as = false) { std::string p = A.path.empty() ? "my set.dice" : A.path; if ((as || A.path.empty()) && !askFile(true, L"Dice set\0*.dice\0", L"dice", p)) return; std::string t = saveText(A.set); if (writeFile(p, t.data(), t.size())) { setPath(p); say("Saved " + baseName(p)); } else say("Could not save there"); }
-static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.swaps++; A.set = s; pickFix(); lineUp(); setAim(); setPath(p); remember(true, "Open file"); say("Opened " + baseName(p)); return true; }
+static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.swaps++; A.set = s; A.yawT = .12f; A.pitchT = .62f; pickFix(); lineUp(); setAim(); setPath(p); remember(true, "Open file"); say("Opened " + baseName(p)); return true; }
 static void fileOpen() { std::string p; if (askFile(false, L"Dice set\0*.dice\0", L"dice", p)) openPath(p); }
-static void fileNew(int k) { A.swaps++; A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); lineUp(); setAim(); remember(true, "New scene"); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
+static void fileNew(int k) { A.swaps++; A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); A.yawT = .12f; A.pitchT = .62f; lineUp(); setAim(); remember(true, "New scene"); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
 static void gameNew(int id) {
     DieDef d = A.D(); SceneDef r = A.S(); A.swaps++; A.set = makeGame(id, A.mine ? &d : nullptr, A.mine ? &r : nullptr); A.gstate = 0; A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); if (!A.mine) { A.hand = ROLL_HAND; for (auto& p : A.S().prop) if (p.kind != PR_TRAY) A.hand = p.kind == PR_CUP ? ROLL_CUP : ROLL_TOWER; }
     A.yawT = .12f; A.pitchT = .62f; lineUp(); setAim(); remember(true, g_game[id].name); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(g_game[id].name);
 }
 static int cellOf(int die) { int c = 0; for (int i = 0; i < die; i++) c += (int)A.set.d[i].face.size(); return c; }
-static std::string dieFile(int i) { const DieDef& d = A.set.d[i]; char b[48]; snprintf(b, sizeof b, "%s %d mm", d.shape == D100 ? "D100 tens" : SHAPE_NAME[d.shape], (int)(d.size * MM + .5f)); return b; }
+static std::string dieFile(int i) { const DieDef& d = A.set.d[i]; char b[48]; snprintf(b, sizeof b, "%s %d mm", d.shape == D100 ? "D100 tens" : shapeName(d.shape), (int)(d.size * MM + .5f)); return b; }
 static void fileStl(int what) {   // 0 the picked die, 1 every die, 2 the picked prop
     if (what == 2) { if (A.S().prop.empty() || groupOf(A.selP) < 0) { say("Pick a tower, cup or tray first"); return; } const PropDef& d = A.S().prop[A.selP]; std::string p = std::string(PROP_KIND[d.kind]) + ".stl"; if (!askFile(true, L"3D print mesh\0*.stl\0", L"stl", p)) return; SetCursor(LoadCursorW(0, (LPCWSTR)IDC_WAIT)); Mesh m = propMesh(d, A.g, A.g.grp[groupOf(A.selP)], 300); char b[160]; snprintf(b, sizeof b, "Saved %s: %d triangles, one solid piece", baseName(p).c_str(), (int)m.t.size() / 3); say(saveStl(p, m, 10.8f) ? b : "Could not save there"); return; }
     std::string p = dieFile(A.sel) + ".stl"; if (!askFile(true, L"3D print mesh\0*.stl\0", L"stl", p)) return; SetCursor(LoadCursorW(0, (LPCWSTR)IDC_WAIT)); updateAtlas(A.set); int n = 0; for (int i = 0; i < (int)A.set.d.size(); i++) { if (what == 0 && i != A.sel) continue; std::string q = p; if (what == 1) { size_t s = p.find_last_of("\\/"); q = (s == std::string::npos ? "" : p.substr(0, s + 1)) + std::to_string(i + 1) + " " + dieFile(i) + ".stl"; } if (saveStl(q, dieMesh(A.set.d[i], cellOf(i), 200), 10.8f * A.set.d[i].size)) n++; }

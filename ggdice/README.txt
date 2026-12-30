@@ -5,7 +5,9 @@ A .dice file can also be dropped on the window or on the exe.
 
 WHAT IT DOES
   23 shapes: D4 to D30, a D2 coin, D3, D5, D7, D14, D16, D18, D24, D48, D60, D120, rhombic D12, crystal D6 and D8, and the
-  hundred-sided zocchihedron. Up to 12 dice in a set, each from 5 to 80 mm. Everything is ray traced: light
+  hundred-sided zocchihedron. And any other number: type D17 or 4d33 at "Any die at all" on the Table page, or turn the
+  Sides dial of a die. D1 to D125, and even ones up to D250. An odd die (D9, D17...) has every number twice, on opposite
+  sides, so that one always lies on top. Up to 12 dice and 256 sides in a set, each from 5 to 80 mm. Everything is ray traced: light
   bends through the resin, bounces off flakes of glitter and gold leaf, and throws colored light on the table. The picture
   gets cleaner the longer you leave it alone, then the graphics card goes idle.
 
@@ -77,7 +79,7 @@ BUILDING
   build.bat uses Visual Studio Build Tools (found with vswhere) or g++. Raw C++17 and Vulkan, no external libraries;
   vulkan-1.dll is loaded at runtime. Shaders are recompiled if the Vulkan SDK is installed, otherwise src\spv is used.
   If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only one part if the
-  file says "theme", "looks" or "shapes", all but the pictures if it says "short".
+  file says "theme", "looks", "shapes", "cam" (camera, throws, any-number dice) or "even" (fairness), all but the pictures if it says "short".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling
