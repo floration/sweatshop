@@ -15,6 +15,15 @@ void grad(int k, vec2 x, out vec4 gx, out vec4 gy) { x = clamp(x, vec2(0.0), vec
 void weights(vec2 fx, out vec2 w[3]) { w[0] = 0.5 * (1.5 - fx) * (1.5 - fx); w[1] = 0.75 - (fx - 1.0) * (fx - 1.0); w[2] = 0.5 * (fx - 0.5) * (fx - 0.5); }
 
 float sq2(float x) { return x * x; }
+// Big grains also touch each other one by one. They sort themselves into cells 2 wide (BI), the grid pass hands the list on (BO).
+const int NCX = 192, NCY = 108, NC = NCX * NCY, BI = NN * 4, BO = BI + NC * 5; const float RMAX = 2.6, PUSH = 144.0;
+uint packB(vec2 x, float r) { return uint(x.x * 42.0) | uint(x.y * 37.0) << 14 | uint(r * 11.9 + 0.5) << 27; }
+vec3 unpackB(uint w) { return vec3((float(w & 16383u) + 0.5) / 42.0, (float(w >> 14 & 8191u) + 0.5) / 37.0, float(w >> 27) / 11.9); }
+vec3 touching(vec2 x, float r) { // sum of overlaps as a vector, and their total
+  vec3 s = vec3(0.0); uint me = packB(x, r); float reach = r + RMAX; ivec2 a = max(ivec2((x - reach) * 0.5), ivec2(0)), b = min(ivec2((x + reach) * 0.5), ivec2(NCX - 1, NCY - 1));
+  for (int j = a.y; j <= b.y; j++) for (int i = a.x; i <= b.x; i++) { int o = BO + (j * NCX + i) * 5, n = min(gi[o], 4); for (int k = 1; k <= n; k++) { uint w = uint(gi[o + k]); if (w == me) continue; vec3 q = unpackB(w); vec2 d = x - q.xy; float l = length(d), ov = r + q.z - l; if (ov > 0.0 && l > 1e-3) s += vec3(d / l, 1.0) * ov; } }
+  return s;
+}
 // ---- new particles from the CPU
 void emitK(uint i) {
   if (i >= uint(pc.i.x)) return; E e = em[i]; P p; p.x = e.x; p.v = e.v; p.C = vec4(0.0); p.b = vec4(1.0, 0.0, 1.0, 1.0); p.K = e.K; p.r = 1.0; p.z = e.z; p.seed = e.seed; p.ang = e.seed * 40.0; p.mat = e.mat | 256u; p.wet = 0.0; p.age = 0.0; p.pad = 0.0;
@@ -24,7 +33,7 @@ void emitK(uint i) {
 // ---- grid to particle, everything that happens to a particle, then particle to grid
 void partK(uint i) {
   if (i >= uint(U.cnt.x)) return; P p = ps[i]; if (p.mat >= 512u) return;
-  uint m = p.mat & 255u; bool fresh = (p.mat & 256u) != 0u; float dt = U.grav.z; vec4 A = MA(m), B = MB(m), C = MC(m), D = MD(m); vec2 w[3];
+  uint m = p.mat & 255u; bool fresh = (p.mat & 256u) != 0u; float dt = U.grav.z; vec4 A = MA(m), B = MB(m), C = MC(m), D = MD(m), Gm = MG(m); vec2 w[3]; bool big = Gm.x > 0.0; float rad = big ? brad(m, p.seed) : 0.0;
   if (fresh) p.mat = m;
   else {
     vec2 base = floor(p.x - 0.5), fx = p.x - base; weights(fx, w); vec2 v = vec2(0.0); vec4 c = vec4(0.0); float r = 0.0;
@@ -39,14 +48,28 @@ void partK(uint i) {
     // once a frame: mix with the neighbors
     if (pc.i.x == 1) {
       vec4 k = bil(0, p.x), e = bil(1, p.x); if (e.z > 0.01) { p.K.rgb = mix(p.K.rgb, k.rgb, D.y); p.K.w = mix(p.K.w, k.w, 0.12); p.z = mix(p.z, e.y, D.y * 0.12); } p.wet = e.x;
-      if (m == 0u) p.K.w *= exp(-2.0 * U.toolv.w); p.K.w = max(0.0, p.K.w - D.w * U.toolv.w); p.age += U.toolv.w;
-      int cls = m == 9u || m == 10u || m == 11u ? 3 : (A.z < 1000.0 ? 1 : 2); atomicAdd(st[0], 1); atomicAdd(st[cls], int(min(length(v), 400.0))); atomicAdd(st[cls + 3], 1);
+      float T = U.toolv.w, rn = fract(sin(p.seed * 913.7 + U.grav.w * 71.3) * 43758.5453); if (m == 0u) p.K.w *= exp(-2.0 * T); else p.K.w = max(0.0, p.K.w - D.w * T); p.age += T;
+      // ---- what turns into what
+      if (m == 0u) { if (p.K.w < -0.12 && rn < T * 8.0) { p.mat = SNOW; p.K.rgb *= 0.12; } }                                                      // chilled water is snow
+      else if (m == SNOW) { if ((p.K.w > 0.08 && rn < T * 6.0) || (p.wet > 0.5 && rn < T * 0.25)) { p.mat = 0u; p.K.rgb = max(p.K.rgb, vec3(1.5, 0.38, 0.08)); } }
+      else if (m == FLOUR) { if (p.wet > 0.05) p.pad = min(1.0, p.pad + T * 3.0); if (p.K.w > 0.4) p.K.rgb = mix(p.K.rgb, vec3(0.42, 1.15, 2.6), T * 0.7 * p.pad); } // dough, then bread
+      else if (m == FIZZ) { if (p.wet > 0.02 && rn < T * 2.2) { p.mat = FROTH; p.age = 0.0; p.v.y += 40.0; atomicAdd(st[9], 1); } }
+      else if (m == BOOM) { float near4 = max(max(bil(0, p.x + vec2(1.6, 0.0)).w, bil(0, p.x - vec2(1.6, 0.0)).w), max(bil(0, p.x + vec2(0.0, 1.6)).w, bil(0, p.x - vec2(0.0, 1.6)).w)); if (max(near4, max(k.w, p.K.w)) > 0.16 && p.wet < 0.25) { p.mat = FIRE; p.K.w = 1.0; p.age = 0.0; atomicAdd(st[8], 1); } }
+      else if (m == SUGAR) { if (max(k.w, p.K.w) > 0.2) { p.mat = CARAMEL; p.K.w = 0.7; p.K.rgb = max(p.K.rgb, vec3(0.5, 1.8, 3.9)); } else if (p.wet > 0.25 && rn < T * 0.7) p.mat = 0u; }
+      else if (m == CORN) { if (max(k.w, p.K.w) > 0.25 + 0.5 * fract(p.seed * 7.0)) { p.mat = POPPED; p.K.rgb = vec3(0.02, 0.08, 0.35); p.v += vec2((rn - 0.5) * 160.0, 130.0 + 120.0 * p.seed); atomicAdd(st[7], 1); } }
+      else if (m == COAL) { if (p.wet > 0.15) p.K.w = max(0.0, p.K.w - 3.0 * T); else if (p.K.w > 0.3) { p.K.w = min(0.9, p.K.w + T * 0.6); p.z += T / 30.0; if (p.z > 1.6) { p.mat = FIRE; p.age = 0.3; } } }
+      else if (m == FIRE) { if (p.wet > 0.3) p.age += 5.0 * T; p.K.w = max(0.1, 1.0 - 0.8 * p.age); if (p.age > 0.7 + 0.8 * p.seed) { p.mat = 512u; ps[i] = p; return; } }
+      else if (m == FROTH) { if (p.age > 5.0 + 7.0 * p.seed) { p.mat = 512u; ps[i] = p; return; } }
+      int cls = MM(m).x > 0.0 ? 3 : (A.z < 1000.0 ? 1 : 2); atomicAdd(st[0], 1); atomicAdd(st[cls], int(min(length(v), 400.0))); atomicAdd(st[cls + 3], 1);
     }
     // what kind of stuff is it right now
     float G = A.z, tau = A.w, ymax = B.x; float thin = m == 0u ? 0.0 : smoothstep(0.12, 0.55, p.wet);
     if (D.z == 2.0) { float hot = smoothstep(0.22, 0.6, p.K.w); tau = hot < 0.02 ? 0.0 : tau / (hot * hot); ymax = mix(0.16, 9.0, hot); }
-    if (B.y > 0.0) ymax += 0.03 * smoothstep(0.03, 0.12, p.wet) * (1.0 - smoothstep(0.3, 0.6, p.wet)); else if (D.z != 1.0) { tau *= 1.0 - 0.85 * thin; }
+    float dough = m == FLOUR ? p.pad : 0.0; B.y *= 1.0 - 0.97 * dough; B.z += 0.06 * dough; ymax += 0.13 * dough; C.y += 80.0 * dough; C.z += 5000.0 * dough;
+    if (big) ; else if (B.y > 0.0) ymax += 0.03 * smoothstep(0.03, 0.12, p.wet) * (1.0 - smoothstep(0.3, 0.6, p.wet)); else if (D.z != 1.0) { tau *= 1.0 - 0.85 * thin; }
     float P0 = A.y * (pow(p.r, 4.0) - 1.0) * 0.25 / max(p.r, 0.3);
+    // big grains: push overlapping neighbors apart; how hard they press decides how much they rub
+    if (big) { vec3 t = touching(p.x, rad); float tl = length(t.xy); vec2 c = t.xy * min(1.0, 0.8 / max(tl, 1e-4)); p.x += c * 0.22; p.v += c * PUSH; p.pad = mix(p.pad, 0.25 * t.z * PUSH / dt * 2.0 * rad, 0.1); P0 = p.pad; if (t.z > 0.0 && length(p.v) < 4.0) p.v *= 0.97; }
     if (G > 0.0) { // plastic flow: b = cosh(h) I + sinh(h) N, so only h has to change
       float ch = max((b.x + b.z) * 0.5, 1.0), sh = sqrt(max(ch * ch - 1.0, 0.0)); if (B.y > 0.0) ymax += B.y * (1.0 - 0.9 * smoothstep(0.35, 0.7, p.wet)) * max(P0, 0.0) / G;
       float s2 = min(min(sh, ymax), 6.0); if (tau > 0.0) { float h = log(s2 + sqrt(s2 * s2 + 1.0)) * exp(-dt / tau); s2 = 0.5 * (exp(h) - exp(-h)); }
@@ -62,6 +85,9 @@ void partK(uint i) {
       // to grow them from the field solve alone, so the blurred outline stands in for the missing detail.
       if (D.x == 1.0 && H > 0.02) { float ol = length(own), rb = bil(3, xs).z, ed = smoothstep(0.02, 0.10, ol) * smoothstep(0.12, 0.34, rb) * sq2(H / (0.35 + H)); vec2 hd = hh.xy / H, out_ = -own / max(ol, 1e-4); float al2 = dot(hd, out_); a += hd * al2 * abs(al2) * ed * clamp((0.54 - rb) * 120000.0, -7000.0, 7000.0); }
       vec2 f = D.x * 26000.0 * H / (1.0 + H) * vec2(gx.z, gy.z); if (U.tool.w == 6.0) f *= -1.0; float l = length(f); a += f * min(1.0, 9000.0 / max(l, 1.0)); }
+    // air: light stuff drifts down, paper flutters, fire rises
+    if (Gm.z > 0.0 && p.wet < 0.3 && (big ? p.pad < 400.0 : p.r < 0.4 || m == FIRE)) { p.v *= exp(-Gm.z * dt); if (m == CONFETTI) { a.x += 700.0 * sin(p.age * 6.0 + p.seed * 50.0); p.ang += dt * 6.0 * (p.seed - 0.5); } }
+    if (m == FIRE) a.y += 950.0 * U.grav.y / -350.0;
     float al = length(a); a *= min(1.0, 11000.0 / max(al, 1.0)); p.v += dt * a;
     vec2 td = p.x - U.tool.xy; float tl = length(td), tw = smoothstep(1.0, 0.25, tl / U.tool.z); int tk = int(U.tool.w);
     if (tk == 1) { vec2 want = U.toolv.xy - td * 3.0; p.v = mix(p.v, want, 1.0 - exp(-tw * 60.0 * dt)); }
@@ -69,14 +95,14 @@ void partK(uint i) {
     else if (tk == 3) { if (tl < U.tool.z) { p.mat = 512u; ps[i] = p; return; } }
     else if (tk == 4) p.K.w = min(1.0, p.K.w + dt * tw * 1.3);
     else if (tk == 7) p.K.w = max(-0.3, p.K.w - dt * tw * 2.0);
-    float sp = length(p.v); if (sp > 850.0) p.v *= 850.0 / sp;
+    float sp = length(p.v), top = big ? 550.0 : 850.0; if (sp > top) p.v *= top / sp; float near = big ? rad * 0.96 : 0.25;
 
     // solids
     vec2 nx = clamp(p.x + dt * p.v, vec2(1.0), vec2(GW - 2.01, GH - 2.01)); ivec2 cc = ivec2(nx); vec2 f = nx - vec2(cc); int n = nid(cc); vec4 s0 = sol[n], s1 = sol[n + 1], s2 = sol[n + GW], s3 = sol[n + GW + 1], s = mix(mix(s0, s1, f.x), mix(s2, s3, f.x), f.y);
-    if (s.x < 1.8) {
+    if (s.x < max(1.8, near + 0.4)) {
       vec2 nn = vec2(mix(s1.x - s0.x, s3.x - s2.x, f.y), mix(s2.x - s0.x, s3.x - s1.x, f.x)); float nl = length(nn); nn = nl > 1e-4 ? nn / nl : vec2(0.0, 1.0);
       float grip = C.x; if (D.z == 2.0) grip *= 1.0; vec2 rel = p.v - s.yz; rel *= exp(-grip * dt); rel -= nn * C.y * dt; float vn = dot(rel, nn);
-      if (s.x < 0.6 && vn < 0.0) rel -= nn * vn; p.v = rel + s.yz; nx = p.x + dt * p.v; if (s.x < 0.25) nx += nn * min(0.25 - s.x, 1.5);
+      if (s.x < near + 0.35 && vn < 0.0) rel -= nn * vn; p.v = rel + s.yz; nx = p.x + dt * p.v; if (s.x < near) nx += nn * min(near - s.x, 1.5);
       if (s.x < -7.0) { p.mat = 512u; ps[i] = p; return; }
     }
     p.x = clamp(nx, vec2(2.6, 1.6), vec2(GW - 3.6, GH - 3.6)); p.ang += dt * (c.z - c.y) * 0.5;
@@ -87,19 +113,22 @@ void partK(uint i) {
   ps[i] = p;
 
   // stress, all per unit mass
-  float mass = A.x * PV; if (D.z == 2.0) mass *= 1.0 - 0.12 * clamp(p.K.w, 0.0, 1.0); float r4 = p.r * p.r; r4 *= r4;
-  float pr = p.r > 1.0 ? A.y * (r4 - 1.0) * 0.25 / p.r : A.y * B.z * (p.r - 1.0) * smoothstep(0.2, 0.5, p.r); if (D.z == 1.0) pr = A.y * 0.5 * (1.0 / p.b.w - p.b.w);
+  float fv = big ? min(10.0, 12.5 * rad * rad) : m == FIRE ? mix(4.0, 0.8, smoothstep(0.0, 0.6, p.age)) : Gm.w; // room it takes up, in particles
+  float mass = A.x * PV * (big ? fv : 1.0); if (D.z == 2.0) mass *= 1.0 - 0.12 * clamp(p.K.w, 0.0, 1.0); float r4 = p.r * p.r; r4 *= r4;
+  float pr = p.r > 1.0 ? A.y * (r4 - 1.0) * 0.25 / p.r : A.y * B.z * (p.r - 1.0) * smoothstep(0.2, 0.5, p.r); if (D.z == 1.0) pr = A.y * 0.5 * (1.0 / p.b.w - p.b.w); if (big) pr = 0.0;
   float dvx = (p.b.x - p.b.z) * 0.5; vec4 sg = vec4(A.z * dvx - pr, A.z * p.b.y, A.z * p.b.y, -A.z * dvx - pr) + B.w * vec4(2.0 * p.C.x, p.C.y + p.C.z, p.C.y + p.C.z, 2.0 * p.C.w);
   vec4 af = mass * (p.C - dt * 4.0 * sg); vec2 base = floor(p.x - 0.5), fx = p.x - base; weights(fx, w);
   for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
     float ww = w[x].x * w[y].y; vec2 d = vec2(x, y) - fx, mo = ww * (mass * p.v + vec2(dot(af.xy, d), dot(af.zw, d))); int n = nid(ivec2(base) + ivec2(x, y)) * 4;
-    atomicAdd(gi[n], int(ww * mass * MS)); atomicAdd(gi[n + 1], int(mo.x * VS)); atomicAdd(gi[n + 2], int(mo.y * VS)); atomicAdd(gi[n + 3], int(ww * PV * MS));
+    atomicAdd(gi[n], int(ww * mass * MS)); atomicAdd(gi[n + 1], int(mo.x * VS)); atomicAdd(gi[n + 2], int(mo.y * VS)); atomicAdd(gi[n + 3], int(ww * PV * fv * MS));
   }
+  if (big) { ivec2 c = clamp(ivec2(p.x * 0.5), ivec2(0), ivec2(NCX - 1, NCY - 1)); int o = BI + (c.y * NCX + c.x) * 5, s = atomicAdd(gi[o], 1); if (s < 4) gi[o + 1 + s] = int(packB(p.x, rad)); }
 }
 
 // ---- grid: gravity, and every solid
 void gridK(uint i) {
-  if (i >= uint(NN)) return; int n = int(i) * 4; ivec2 c = ivec2(int(i) % GW, int(i) / GW); vec2 x = vec2(c); float ma = float(gi[n]) / MS, vo = float(gi[n + 3]) / MS; vec2 v = ma > 1e-6 ? vec2(gi[n + 1], gi[n + 2]) / VS / ma + U.grav.xy * U.grav.z : vec2(0.0);
+  if (i >= uint(NN)) return; if (i < uint(NC)) { int o = int(i) * 5; for (int k = 0; k < 5; k++) gi[BO + o + k] = gi[BI + o + k]; gi[BI + o] = 0; }
+  int n = int(i) * 4; ivec2 c = ivec2(int(i) % GW, int(i) / GW); vec2 x = vec2(c); float ma = float(gi[n]) / MS, vo = float(gi[n + 3]) / MS; vec2 v = ma > 1e-6 ? vec2(gi[n + 1], gi[n + 2]) / VS / ma + U.grav.xy * U.grav.z : vec2(0.0);
   gi[n] = 0; gi[n + 1] = 0; gi[n + 2] = 0; gi[n + 3] = 0;
   float d = min(boxd(x), wal[i]); vec2 sv = vec2(0.0);
   for (int k = 0; k < U.cnt.y; k++) { vec4 a = U.things[k * 3], b = U.things[k * 3 + 1]; vec2 q = x - (a.xy - b.xy * pc.f.x); if (dot(q, q) > 2600.0 * b.w * b.w) continue; float t = thing(k, x, pc.f.x); if (t < d) { d = t; sv = b.xy + b.z * vec2(-q.y, q.x); } }
@@ -113,11 +142,11 @@ void gridK(uint i) {
 
 // ---- once a frame: what is where, for mixing, heat, cohesion and magnetism
 void mixK(uint i) {
-  if (i >= uint(U.cnt.x)) return; P p = ps[i]; if (p.mat >= 512u) return; uint m = p.mat & 255u; vec2 w[3], base = floor(p.x - 0.5), fx = p.x - base; weights(fx, w); float mc = MD(m).y > 0.0 ? 1.0 : 0.0; int g = int(MC(m).w);
+  if (i >= uint(U.cnt.x)) return; P p = ps[i]; if (p.mat >= 512u) return; uint m = p.mat & 255u; vec2 w[3], base = floor(p.x - 0.5), fx = p.x - base; weights(fx, w); float mc = MD(m).y > 0.0 ? 1.0 : 0.0; int g = int(MC(m).w); float rb = brad(m, p.seed), fv = rb > 0.0 ? min(10.0, 12.5 * rb * rb) : 1.0;
   for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) {
-    float ww = w[x].x * w[y].y * PV * XS * 4.0; int n = nid(ivec2(base) + ivec2(x, y)) * 12; float wc = ww * mc;
+    float ww = w[x].x * w[y].y * PV * XS * 4.0 * fv; int n = nid(ivec2(base) + ivec2(x, y)) * 12; float wc = ww * mc;
     if (mc > 0.0) { atomicAdd(mi[n], int(wc)); atomicAdd(mi[n + 1], int(wc * p.K.x)); atomicAdd(mi[n + 2], int(wc * p.K.y)); atomicAdd(mi[n + 3], int(wc * p.K.z)); atomicAdd(mi[n + 4], int(wc * p.z)); }
-    atomicAdd(mi[n + 5], int(ww)); atomicAdd(mi[n + 6], int(ww * p.K.w)); if (m == 0u) atomicAdd(mi[n + 7], int(ww)); atomicAdd(mi[n + 8 + g], int(ww));  }
+    atomicAdd(mi[n + 5], int(ww)); atomicAdd(mi[n + 6], int(ww * p.K.w)); if (m == 0u) atomicAdd(mi[n + 7], int(ww)); else if (m == FROTH) atomicAdd(mi[n + 7], int(ww * 0.4)); /* froth is damp, so fizz keeps going */ atomicAdd(mi[n + 8 + g], int(ww));  }
 }
 void normK(uint i) {
   if (i >= uint(NN)) return; int n = int(i) * 12; float s = 1.0 / (XS * 4.0), vc = float(mi[n]), va = float(mi[n + 5]); vec4 gr = vec4(mi[n + 8], mi[n + 9], mi[n + 10], mi[n + 11]) * s;

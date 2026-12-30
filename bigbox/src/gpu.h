@@ -36,7 +36,7 @@ static const u32 spv_sim[] =
 static const int GW = 384, GH = 216, NN = GW * GH, MAXP = 240000, MAXE = 65536, MAXQ = 4096, FW = GW * 4, FH = GH * 4;
 struct Emit { vec2 x, v; vec4 K; u32 mat; float z, seed, pad; };
 struct Quad { vec4 rect, a, col, b; };
-struct UBO { vec4 grav, tool, toolv, view, res; i32 cnt[4]; vec4 mats[96], things[96]; };
+struct UBO { vec4 grav, tool, toolv, view, res; i32 cnt[4]; vec4 mats[252], things[96]; };
 struct Push { i32 i[4]; float f[4]; };
 
 static void writePng(const char* path, const u8* px, int w, int h) {
@@ -113,7 +113,7 @@ struct Gpu {
 #define X(n) n = (PFN_##n)vkGetDeviceProcAddr(dev, #n); if (!n) fatal("Missing Vulkan function " #n);
         VK_DEV(X)
 #undef X
-        vkGetDeviceQueue(dev, qf, 0, &q); part = makeBuf((VkDeviceSize)MAXP * 96, false); gi = makeBuf(NN * 16, false); gv = makeBuf(NN * 16, false); sol = makeBuf(NN * 16, false); wal = makeBuf(NN * 4, false); mi = makeBuf(NN * 48, false); mf = makeBuf(NN * 16 * 7, false); st = makeBuf(64, false);
+        vkGetDeviceQueue(dev, qf, 0, &q); part = makeBuf((VkDeviceSize)MAXP * 96, false); gi = makeBuf(NN * 16 + NN / 4 * 5 * 4 * 2, false); /* the grid, then two lists of big grains by cell */ gv = makeBuf(NN * 16, false); sol = makeBuf(NN * 16, false); wal = makeBuf(NN * 4, false); mi = makeBuf(NN * 48, false); mf = makeBuf(NN * 16 * 7, false); st = makeBuf(64, false);
         for (int i = 0; i < FIF; i++) { VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = qf; VKC(vkCreateCommandPool(dev, &pi, 0, &pool[i])); VkCommandBufferAllocateInfo ca = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ca.commandPool = pool[i]; ca.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(dev, &ca, &cb[i])); VkFenceCreateInfo fi = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; fi.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(dev, &fi, 0, &fence[i])); VkSemaphoreCreateInfo s = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
             ubo[i] = makeBuf(sizeof(UBO), true); emB[i] = makeBuf(MAXE * sizeof(Emit), true); uiB[i] = makeBuf(MAXQ * sizeof(Quad), true); walUp[i] = makeBuf(NN * 4, true); stRd[i] = makeBuf(64, true); memset(stRd[i].p, 0, 64); }
         { u32 k = 0; vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, 0); std::vector<VkSurfaceFormatKHR> f(k + 1); vkGetPhysicalDeviceSurfaceFormatsKHR(pd, surf, &k, f.data()); scFmt = f[0].format; for (u32 i = 0; i < k; i++) if (f[i].format == VK_FORMAT_B8G8R8A8_UNORM || f[i].format == VK_FORMAT_R8G8B8A8_UNORM) { scFmt = f[i].format; break; } }
@@ -162,7 +162,7 @@ struct Gpu {
         const auto GP = VK_PIPELINE_BIND_POINT_GRAPHICS; VkImageView fv[3] = { F[0].v, F[1].v, F[2].v }; pass(c, fv, 3, FW, FH, GE, true); if (emitted) { vkCmdBindPipeline(c, GP, pSplat); vkCmdDraw(c, emitted * 6, 1, 0, 0); } vkCmdEndRendering(c); mem(c);
         vkCmdBindPipeline(c, GP, pDown); for (int k = 0; k < BM; k++) { Push p = { { k - 1, 0, 0, 0 }, {} }; push(c, p); pass(c, &blur.mv[k], 1, FW / 2 >> k, FH / 2 >> k, GE, false); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); mem(c); }
         pass(c, &ht.v, 1, FW, FH, GE, false); vkCmdBindPipeline(c, GP, pHeight); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); mem(c);
-        pass(c, &scene.mv[0], 1, ext.width, ext.height, GE, false); vkCmdBindPipeline(c, GP, pScene); vkCmdDraw(c, 3, 1, 0, 0); if (emitted) { vkCmdBindPipeline(c, GP, pGrain); vkCmdDraw(c, emitted * 6, 1, 0, 0); } vkCmdEndRendering(c); mem(c);
+        pass(c, &scene.mv[0], 1, ext.width, ext.height, GE, false); vkCmdBindPipeline(c, GP, pScene); vkCmdDraw(c, 3, 1, 0, 0); if (emitted) { vkCmdBindPipeline(c, GP, pGrain); vkCmdDraw(c, emitted * 6, 2, 0, 0); } vkCmdEndRendering(c); mem(c);
         int w = ext.width, h = ext.height; for (int k = 1; k < scene.mips; k++) { VkImageBlit bl = {}; bl.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (u32)k - 1, 0, 1 }; bl.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, (u32)k, 0, 1 }; bl.srcOffsets[1] = { w, h, 1 }; w = tmax(1, w / 2); h = tmax(1, h / 2); bl.dstOffsets[1] = { w, h, 1 }; vkCmdBlitImage(c, scene.i, GE, scene.i, GE, 1, &bl, VK_FILTER_LINEAR); mem(c); }
         const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; bar(c, scImg[im], UN, CA); pass(c, &scView[im], 1, ext.width, ext.height, CA, true); vkCmdBindPipeline(c, GP, pPost); vkCmdDraw(c, 3, 1, 0, 0); if (nq) { vkCmdBindPipeline(c, GP, pUi); vkCmdDraw(c, nq * 6, 1, 0, 0); } vkCmdEndRendering(c);
         bool grab = shot[0] && canGrab; if (grab) { VkDeviceSize need = (VkDeviceSize)ext.width * ext.height * 4; if (readback.n < need) { if (readback.b) { vkDestroyBuffer(dev, readback.b, 0); vkFreeMemory(dev, readback.m, 0); } readback = makeBuf(need, true); } bar(c, scImg[im], CA, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL); VkBufferImageCopy r = {}; r.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; r.imageExtent = { ext.width, ext.height, 1 }; vkCmdCopyImageToBuffer(c, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &r); bar(c, scImg[im], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR); } else bar(c, scImg[im], CA, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);

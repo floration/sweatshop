@@ -4,8 +4,14 @@ Everything shares one physics simulation on the graphics card, so everything pus
 
 Run bigbox_prebuilt.exe. Needs Windows and a graphics card with Vulkan 1.3.
 
-STUFF (bottom row)
+STUFF (bottom rows)
   water, honey, slime, paint, chrome, ferro (magnetic liquid), jelly, putty, foam, sand, glitter, iron filings, choco, lava, gum, pearl
+  powders: snow, flour, moon sand, fizz, boom, sugar, glow
+  big grains: beads, bearings (magnetic), gems, sprinkles, confetti, styro, pebbles, corn, coal
+  - Snow melts when warm. Chilled water turns into snow.
+  - Flour and water make dough. Heat bakes it.
+  - Fizz foams up when it gets wet. Boom burns and explodes: draw a line of it for a fuse. Keep it dry.
+  - Sugar dissolves in water and melts to caramel. Corn pops when hot. Coal keeps burning until you wet it.
   - Colors blend like pigment: yellow and blue make green.
   - Water thins out honey, slime and gum, makes sand clump, and quenches lava into rock.
   - Chocolate and lava set when they cool. Heat melts them again.
@@ -42,6 +48,7 @@ BUILDING
   recompiled; otherwise the compiled ones in src\spv are used. No external libraries: vulkan-1.dll is opened at run time.
 
   shaders\sim.comp    the simulation: material point method, 384 x 216 grid, 1200 steps a second
+  shaders\grain.glsl  what the big grains look like
   shaders\*.frag      splat, blur, height, light, bloom, interface
   src\app.h           the table of substances, tools, things, ready-made boxes, interface
   src\gpu.h           Vulkan      src\audio.h  synthesized sound      src\font.h  "Sag", the font, made for this

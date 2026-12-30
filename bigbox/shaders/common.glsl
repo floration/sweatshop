@@ -14,7 +14,7 @@ layout(std140, binding = 0) uniform UB {
   vec4 view;                 // where the box sits in the window, pixels
   vec4 res;                  // window w, h, ui scale, backdrop
   ivec4 cnt;                 // particles, things, floor open, flags
-  vec4 mats[96];             // 16 materials x 6
+  vec4 mats[252];            // 36 materials x 7
   vec4 things[96];           // 32 things x 3
 } U;
 #ifndef ACC
@@ -32,12 +32,29 @@ layout(std430, binding = 9) readonly buffer B9 { E em[]; };
 layout(std430, binding = 10) readonly buffer B10 { Q uq[]; };
 layout(push_constant) uniform PC { ivec4 i; vec4 f; } pc;
 
-#define MA(m) U.mats[(m) * 6u]
-#define MB(m) U.mats[(m) * 6u + 1u]
-#define MC(m) U.mats[(m) * 6u + 2u]
-#define MD(m) U.mats[(m) * 6u + 3u]
-#define ML(m) U.mats[(m) * 6u + 4u]
-#define MM(m) U.mats[(m) * 6u + 5u]
+#define MA(m) U.mats[(m) * 7u]
+#define MB(m) U.mats[(m) * 7u + 1u]
+#define MC(m) U.mats[(m) * 7u + 2u]
+#define MD(m) U.mats[(m) * 7u + 3u]
+#define ML(m) U.mats[(m) * 7u + 4u]
+#define MM(m) U.mats[(m) * 7u + 5u]
+#define MG(m) U.mats[(m) * 7u + 6u]
+// the substances that turn into something else; same order as in app.h
+#define SNOW 16u
+#define FLOUR 17u
+#define FIZZ 19u
+#define BOOM 20u
+#define SUGAR 21u
+#define GLOW 22u
+#define CONFETTI 27u
+#define CORN 30u
+#define COAL 31u
+#define POPPED 32u
+#define FIRE 33u
+#define FROTH 34u
+#define CARAMEL 35u
+// Beads, pebbles and other big grains are one particle each, with a real radius.
+float brad(uint m, float seed) { vec4 g = MG(m); return g.x * (1.0 + g.y * (seed * 2.0 - 1.0)); }
 
 float seg(vec2 p, vec2 a, vec2 b, float r) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)) - r; }
 float rbox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
