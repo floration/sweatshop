@@ -8,7 +8,7 @@ struct Vtx { float x, y, z; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 struct Range { u32 first, count; };
 enum { X_PLAIN, X_GLASS, X_HEAD, X_TAIL, X_TINT, X_BLINK, X_WARM, X_LEAF, X_GLOW, X_RED, X_BLUE };
 enum MeshId { M_SEDAN = P_KINDS, M_PICKUP, M_VAN, M_BUS, M_TRUCK, M_SPORT, M_HELI, M_ROTOR, M_TROTOR, M_MAN, M_MAN_A, M_MAN_B, M_LADY, M_LADY_A, M_LADY_B, M_CAB, M_PARCEL, M_CARRY, M_CHUTE, M_BLIMP, M_PLANE, M_BEACON, M_PINPOST, M_TAXI, M_POLICE, M_AMBULANCE, M_TRAIN, M_LINER, M_AIRTAXI, M_DRONE, M_PUFF, M_CRANE, M_GONDOLA, M_BIRD, M_BIRD_B, M_WEB, M_SPLAT, M_FIST, M_FIST_L, M_PALM, M_PALM_L, M_SUPER, M_BIKE, M_RIDER, M_FLYCAR, M_JET, M_GEAR, M_FLAME, M_PIT, M_DASH, M_POD, M_CABIN,
-    M_BEATER, M_LIMO, M_CREW, M_KID = M_CREW + 32, M_KID_A, M_KID_B, M_DOG, M_DOG_B, M_BALL, M_DECK, M_BOOMBOX, M_FIRE, M_FIRE_B, M_PIGEON, M_PIGEON_B, M_SWIMMER, M_SWIMMER_B, M_SUNNED, M_CYCLIST, M_CYCLIST_B, MESHES }; // M_CREW: four people x eight poses
+    M_BEATER, M_LIMO, M_CREW, M_KID = M_CREW + 32, M_KID_A, M_KID_B, M_DOG, M_DOG_B, M_BALL, M_DECK, M_BOOMBOX, M_FIRE, M_FIRE_B, M_PIGEON, M_PIGEON_B, M_SWIMMER, M_SWIMMER_B, M_SUNNED, M_CYCLIST, M_CYCLIST_B, M_RING, M_VALVE, MESHES }; // M_CREW: four people x eight poses
 static const int LODS = 3;
 
 struct Grid { // of voxels, 0 is air
@@ -349,6 +349,9 @@ struct Models {
             Grid m(20, 48, 9, .0125f); for (int y = 0; y < 48; y++) for (int z = 0; z < 9; z++) for (int x = 0; x < 20; x++) m.set(19 - x, y, z, g.at(x, y, z)); put(M_PALM, g, .1375f, .375f, 0, 1); put(M_PALM_L, m, .1125f, .375f, 0, 1); }
         fast(); seats(); street();
         { Grid g(4, 4, 4, .5f); g.box(0, 4, 0, 4, 0, 4, hx(0xff2010, X_BLINK)); mid(M_BEACON, g, 1); }
+        { Grid g(40, 40, 2, .05f); for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) { const float r = hypotf(x - 19.5f, y - 19.5f); if (r < 20 && r >= 18.9f) g.box(x, x + 1, y, y + 1, 0, 2, hx(0xffffff, X_GLOW)); } put(M_RING, g, 1, 1, .05f, 1); } // to fly through, a meter wide until it is scaled
+        { Grid g(20, 22, 20, .0625f); const u32 iron = hx(0x3c4146), red = hx(0xb8281c), brass = hx(0xb08a3c); g.box(3, 17, 0, 2, 3, 17, iron); g.box(6, 14, 2, 8, 6, 14, iron); g.box(5, 15, 7, 9, 5, 15, hx(0x565c62)); g.box(9, 11, 9, 20, 9, 11, brass); for (int k = 0; k < 4; k++) g.box(k & 1 ? 14 : 4, k & 1 ? 16 : 6, 2, 3, k & 2 ? 14 : 4, k & 2 ? 16 : 6, brass);
+          for (int z = 0; z < 20; z++) for (int x = 0; x < 20; x++) { const float r = hypotf(x - 9.5f, z - 9.5f); if ((r < 10 && r > 7.9f) || (r <= 8 && (abs(2 * x - 19) < 3 || abs(2 * z - 19) < 3))) g.box(x, x + 1, 17, 19, z, z + 1, red); } mid(M_VALVE, g, 1); } // a hand wheel, at the height of a hand
         { Grid g(16, 24, 16, .25f); for (int y = 0; y < 24; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) { float r = sqrtf((x - 7.5f) * (x - 7.5f) + (z - 7.5f) * (z - 7.5f)); if (r < 7.9f && r >= 6.8f && (y < 1 || (y % 6 == 0 && (x + z) % 3))) g.set(x, y, z, hx(0xffffff, X_GLOW)); } mid(M_PINPOST, g, 1); }
     }
 };

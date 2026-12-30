@@ -16,19 +16,24 @@ Six neighborhoods stand apart, each with its name on a gate across the street an
 Gilt Mile (boutiques, grand hotels) and Linden Square (town houses, private gardens) people have too much of it. Everywhere somebody
 is at something: basketball, buskers, dancers, skaters, dogs, joggers, bicycle couriers, a fire in a barrel, pigeons that fly up.
 
-You are a courier, on foot, with nothing. Three parcels are always waiting (amber diamonds). Touch one, take it to the teal diamond:
-a street door, a rooftop, or a terrace hundreds of floors up. It pays by distance and height, a tip for being quick, less if you
-smash into things. Any car on the street can be borrowed. Money buys machines of your own that come when you call them: a car ($400),
-a hoverbike ($1000), a super car ($1800), a helicopter ($3500), a flying car ($6000), a jet ($12000). Also better shoes, engines and
-faster lifts (Esc, Upgrades).
+You are the new courier at Plumb Couriers, on foot, with nothing. The game is a story in thirteen jobs. Whoever has one for you stands
+below an amber diamond and waves: walk up, E, read what it is, and take it or leave it. Every job lends you what it is to be done with
+(a tired hatchback, a super car, a limousine, a helicopter, a truck, a jet, a weight on a string, or nothing but your threads) and has
+its own rules: be there in time, stay above 70 mph, do not scratch the car, keep two blocks behind, do not touch the ground, get out of
+sight, hold still. The teal diamond is where to go next. While you are on a job you use what it gives you and nothing else. When it goes
+wrong, E starts again from the part you were at, and G leaves the job; it will wait. Some jobs open side by side, in any order.
 
-Before you can afford any of that: a few super cars and hoverbikes are parked in the streets, flying cars and helicopters wait on some
-tower roofs, and jets stand at the airport and on the skyport, all free to take. The jet does 1160 mph with the afterburner. It takes
+There is no money. A job well done leaves you with something: a car, a super car, a hoverbike, a helicopter, a flying car and a jet of
+your own that come when you call them, better shoes and engines, faster lifts. Esc, Jobs (or J) lists all of them, takes you to whoever
+gives one, and lets you do the done ones again for a better time. The story can be started over there too.
+
+In between the city is yours. Any car on the street can be borrowed, a few super cars and hoverbikes are parked, flying cars and
+helicopters wait on some tower roofs, and jets stand at the airport and on the skyport. The jet does 1160 mph with the afterburner. It takes
 off from a runway, or straight up from anywhere, and slows down until it hovers. E throws you out of it. The flying car is a car until
 you hold Space. The hoverbike leaps over traffic.
 
 Nearly everything else in the air takes passengers. Air taxis (the big drones, yellow on the map) wait at 15 stops and take you to any
-other for a few dollars. Those that just fly past can be caught: look at one, right mouse button, and you hang on to it for free. At
+other. Those that just fly past can be caught: look at one, right mouse button, and you hang on to it. At
 the airport a sightseeing plane flies once around the tallest tower and back, about seven minutes. Skyliners stop at the skyport every
 few minutes and fly out of town. The other planes, the train and the blimp can be ridden too. Space jumps off, with a parachute.
 
@@ -43,8 +48,7 @@ gardens. That works in small houses with an elevator as in the ultrascrapers, al
 Blue rings are the way up. The big towers also have glass lifts on the outside: walk in and press E. The blue diamond on the screen
 points at the lift or door you need next, and the map shows where the glass lifts are.
 
-Up is worth it: the first time you stand on top of a tower it pays, the higher the more and most by glass lift, but not if you flew
-there. And helicopters wait on some of those roofs, on the skyport and at the airport, free to take.
+The game counts the tower roofs you got to without flying there. Helicopters wait on some of them, on the skyport and at the airport.
 
 PLAY
   Run megalobe_prebuilt.exe. Windows, and a graphics card with Vulkan 1.3.
@@ -59,23 +63,24 @@ CONTROLS
   W at a wall   jump at it to stick to it, then W A S D climbs (Shift faster), Space leaps off, Ctrl lets go
   Space         jump; handbrake; take off and climb; the hoverbike leaps. In the air: open the parachute (and again to let it go)
   Ctrl          descend
-  E             get in or out of anything with an engine; in a glass lift: up. Next to a lift: call it.
+  E             talk to whoever has a job; get in or out of anything with an engine; in a glass lift: up. Next to a lift: call it.
                 In an elevator: pick a floor. On a wall or in a room: through the window
   0-9           in an elevator: the floor. Also W S (one), A D (ten) and the wheel. E or Enter goes there
   Q             in a lift: one stop down
   C / H         have what you own on wheels / with wings brought to you. Again within ten seconds: the next one you own
   V             change the view
   M             map
-  G             drop the job
-  Esc           pause, upgrades, settings
+  J             all jobs
+  G             leave the job
+  Esc           pause, jobs, settings
   F11           full screen
 
   Settings has how far the towers sway (from like real ones to terrifying), the time of day, and the size of the picture.
   Lens is the opposite of a tilt shift. Looming: the view widens when you stand below a giant, so its walls race together, and
   narrows when you see the towers from afar, so they stack up behind the haze. Towering does more of it, plain none.
-  Dev mode (Esc, Dev mode) has two switches: every vehicle, and everything upgraded. Nothing is bought: switched off again, you have
-  what you earned.
-  Falling without a parachute costs you a $25 hospital bill.
+  Dev mode (Esc, Dev mode) has two switches: every vehicle, and everything upgraded. Switched off again, you have what you
+  earned.
+  Falling without a parachute puts you back on the sidewalk, and ends the part of the job you were at.
 
 BUILD
   build.bat finds the Visual Studio Build Tools (or g++) and makes megalobe.exe, then copies it to megalobe_prebuilt.exe.
@@ -84,6 +89,7 @@ BUILD
   Self-test: put the words "rules" and "live" (or "shots") into obj\autotest and run build.bat. Results land in test_results\.
   "inside" is a shorter run: swinging, climbing, doors, elevators and floors of one city.
   "wings" tries everything that flies, drives fast or takes passengers, in three cities.
+  "tale" plays the whole story in four cities, and drives and flies the harder jobs for real.
   "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 
 HOW IT WORKS
@@ -95,7 +101,8 @@ HOW IT WORKS
   src\tiles.h    the pieces of wall and roof, 4 x 4 x 3 m each, that every building is put together from
   src\traffic.h  cars, the raised roads, sirens, people
   src\sky.h      what flies or runs by itself and takes passengers: air taxis, planes, skyliners, the train, the blimp
-  src\game.h     you, everything you drive or fly, lifts, jobs, roofs
+  src\game.h     you, everything you drive or fly, lifts, roofs
+  src\story.inl  the thirteen jobs: who says what, what one is lent, the rules, and where in this city it all takes place
   src\render.h   Vulkan
   src\scene.h    camera, daylight, HUD, menus
   A city of voxels this size would never fit into memory, so none of it is stored. A function says what is in any voxel; the same

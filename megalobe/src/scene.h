@@ -38,7 +38,7 @@ struct Scene {
         flock.clear(); drones.clear();
         for (int n = 0; n < 1500 && flock.size() < 150; n++) { Orbit o = { V(CITY_X * rnd01(r), 14 + 90 * rnd01(r), CITY_Z * rnd01(r)), 18 + 26 * rnd01(r), 0, 6 * rnd01(r) }; o.w = (rnd01(r) < .5f ? -1 : 1) * 9 / o.r; bool ok = true; for (int k = 0; k < 20 && ok; k++) ok = !C.solidAt(o.c + V(cosf(k * .314f) * o.r, 0, sinf(k * .314f) * o.r)); if (ok) flock.push_back(o); }
         for (int n = 0; n < 6000 && drones.size() < 900; n++) { const bool az = rnd01(r) < .5f; const float c = floorf(rnd01(r) * (az ? GX : GZ)) * CELL + (rnd01(r) < .5f ? -3 : 3), s = floorf(rnd01(r) * ((az ? GZ : GX) - 4)) * CELL + 20, L = 120 + 230 * rnd01(r), y = 9.5f + 26 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, s) : V(s, y, c), az ? V(c, y, s + L) : V(s + L, y, c), 7 + 6 * rnd01(r) }; if (clear(l.a, l.b, 1, 3)) drones.push_back(l); }
-        G.sky.plan(r); G.sweep();
+        G.sky.plan(r); G.sweep(); G.lay();
     }
     void apply() { G.swayK = SWAY_K[set.sway]; if (set.clock) { G.tod = CLOCK_AT[set.clock]; G.dayLen = 1e9f; } else G.dayLen = 1500; }
 
@@ -108,6 +108,9 @@ struct Scene {
         put(u.zen, zen, 0); put(u.hor, hor, 0); put(u.amb, (zen * .55f + hor * .72f + V(.10f, .07f, .03f) * day) * 1.45f + V(.010f, .009f, .011f) * night, 0); put(u.bounce, (hor + V(.25f, .18f, .08f) * day) * (.34f + .06f * day) + V(.016f, .011f, .007f) * night, 0); put(u.glow, mix(V(1, .85f, .6f) * .55f, V(1, .42f, .14f) * .9f, low) * smooth(-.14f, .02f, h), 0);
         put(u.disc, sun, 0); u.cam[3] = (float)fmod(t, 3600.0); u.cloud[0] = 1550; u.cloud[1] = 520; u.cloud[2] = .56f; u.cloud[3] = 0;
         u.windv[0] = (float)fmod(G.t * 7, 90000); u.windv[1] = (float)fmod(G.t * 4, 90000); u.windv[2] = lerpf(1.7f, .62f, day) * adapt; u.windv[3] = lerpf(1.0f, 1.25f, low) * lensHaze;
+        if (G.storm > 0 && page != PG_TITLE && back != PG_TITLE) { // the last job
+            const float s = G.storm; auto gray = [&](float* c, float k) { const float g = (c[0] + c[1] + c[2]) / 3; for (int i = 0; i < 3; i++) c[i] = lerpf(c[i], (i == 2 ? 1.12f : .96f) * g * k, .85f * s); }; for (int i = 0; i < 3; i++) u.sunC[i] *= 1 - .8f * s, u.glow[i] *= 1 - .8f * s; gray(u.zen, .8f); gray(u.hor, .7f); gray(u.amb, .85f); u.cloud[2] = lerpf(.56f, .86f, s); u.windv[3] *= 1 + 1.1f * s;
+        }
         memset(u.headP, 0, sizeof u.headP); memset(u.headD, 0, sizeof u.headD);
         if (page != PG_TITLE && back != PG_TITLE) {
             if (G.mode != FOOT && night > .05f) { const Veh& v = G.veh[G.cur]; const bool h = v.wings() && !v.guest && G.mode == FLY; for (int k = 0; k < 2 && !v.guest; k++) { const vec3 p = v.pos + rotY(V(h ? 0 : k ? .7f : -.7f, .75f, v.jet() ? -8.f : -2.3f), v.yaw) - eye, d = dirFrom(v.yaw, h ? -.55f : -.07f); if (h && k) break; put(u.headP[k], p, (h ? 900 : 70) * night); put(u.headD[k], d, h ? .90f : .80f); } }
@@ -172,7 +175,7 @@ struct Scene {
         for (const Orbit& o : heli) { const float a = o.a + t * o.w, s = o.w > 0 ? 1.f : -1.f; const vec3 p = o.c + V(cosf(a) * o.r, 0, sinf(a) * o.r), d = V(-sinf(a) * s, 0, cosf(a) * s); copter(p, yawOf(d), -.12f, -.2f * s, 0x9c2f22, t * 34, .5f); }
         for (int k = 0; k < 2; k++) { const float z = fmodf(t * 150 + k * 9000.f, 18000) - 7000; add(M_PLANE, V(planeX + k * 30, 2900 + k * 900.f, k ? z : 3800 - z), k ? PI : 0, V(1, 1, 1), .5f); }
         if (page == PG_TITLE || back == PG_TITLE) return;
-        const float gl = .6f + .25f * sinf(t * 3); if (!G.have) for (const Job& j : G.offer) add(M_PINPOST, G.spotAt(j.a), t * .5f, V(1, .50f, .06f) * gl, 0); else add(M_PINPOST, G.spotAt(G.job.b), t * .5f, V(.08f, .8f, .62f) * gl, 0);
+        const float gl = .6f + .25f * sinf(t * 3); jobs(t, gl);
         { // the ways up
             const vec3 blue = V(.02f, .20f, .9f) * (gl + .2f), m = G.me(); for (const Lift& l : C.lift) { const vec3 p = V(l.x, l.stop[0], l.z + l.dir * 3.4f) + C.off(l.bld, l.stop[0]); if (len(p - eye) < 900) add(M_PINPOST, p, t * .5f, blue, 0); }
             for (size_t i = 0; i < G.sky.stops.size(); i++) if (G.cabHere((int)i) && G.mode < FLY && len(G.sky.stops[i].p - eye) < 900 && len(G.sky.stops[i].p - eye) > 45) add(M_PINPOST, G.sky.stops[i].p, t * .5f, V(1.f, .50f, .03f) * (gl * lerpf(.10f, .8f, smooth(20, 160, len(G.sky.stops[i].p - eye)))), 0, 0, 0, 2.3f);
@@ -180,9 +183,35 @@ struct Scene {
             if (G.mode < FLY && m.y < 30 && !G.room) for (const City::Entry& e : C.entry) if (C.mass[e.m].bld && fabsf(e.p.x - m.x) < 60 && fabsf(e.p.z - m.z) < 60 && len(flat(e.p - eye)) > 3.2f) add(M_PINPOST, e.p, t * .5f, blue, 0, 0, 0, .34f);
         }
         if (G.mode == FOOT) hands();
-        if (!G.have) for (const Job& j : G.offer) add(M_PARCEL, G.spotAt(j.a) + V(0, .1f + .1f * sinf(t * 2), 0), t, V(1, 1, 1), 0, 0, 0, 1.4f);
         if (G.mode == FOOT && G.chute) add(M_CHUTE, G.pos + V(0, 6.2f, 0), G.yaw, V(1, 1, 1), 0);
-        if (G.mode == FOOT && G.carry) add(M_CARRY, eye + dirFrom(ey, ep) * .66f - cross(cross(dirFrom(ey, 0), UP), dirFrom(ey, ep)) * (.52f - .012f * sinf(G.stepT * 3)), ey, V(1, 1, 1), 0, ep, 0, .32f);
+        if (G.mode == FOOT && G.on == Game::J_FIRST && !G.web && !G.zip && !G.cling && !G.chute) add(M_CARRY, eye + dirFrom(ey, ep) * .66f - cross(cross(dirFrom(ey, 0), UP), dirFrom(ey, ep)) * (.52f - .012f * sinf(G.stepT * 3)), ey, V(1, 1, 1), 0, ep, 0, .32f);
+    }
+
+    // ---- the story: who waits, what they lend, where to go
+    int faceKey = -1, faceWho = -1, faceBld = 0; vec3 faceP = { 0, 0, 0 }; double faceTill = -1;
+    void person(int who, vec3 p, float t, bool calls) { const vec3 d = G.me() - p; const float L = len(d); if (len(p - eye) > 500) return; add(crew(Game::whoLook(who), calls && L > 7 && L < 60 && fmodf(t, 3.2f) < 1.5f ? Q_CHEER_ : Q_STAND_), p, yawOf(L > .5f ? flat(d) : V(0, 0, 1)), rgb(Game::whoTint(who)), .5f); }
+    void place_(vec3 p, float t, vec3 c, float R) { if (len(p - G.me()) > 24) add(M_PINPOST, p, t * .5f, c, 0); else add(M_RING, p + V(0, .06f, 0), 0, c, 0, PI / 2, 0, R); } // from close by only a ring on the ground: nobody's face is behind it
+    void jobs(float t, float gl) {
+        const vec3 amber = V(1, .50f, .06f) * gl, teal = V(.08f, .8f, .62f) * gl, one = V(1, 1, 1);
+        for (int m = 0; m < (int)G.plan.size(); m++) if (G.waits(m)) { const Game::Plan& P = G.plan[m]; const Game::Mission& M = Game::mission(m); place_(P.p, t, amber, 1.1f); person(M.who, P.p, t, true); if (M.mesh >= 0 && len(P.v.pos - eye) < 1500) vehicle(M.mesh, P.v.pos, P.v.yaw, 0, 0, M.tint, 1, .6f); }
+        if (G.t > faceTill) faceWho = -1;
+        if (G.on >= 0) {
+            const Game::Step& s = G.now_(); const Game::Plan& P = G.plan[G.on]; const bool last_ = G.at + 1 == (int)P.step.size(); vec3 to;
+            if (s.face >= 0) { const int key = G.on * 100 + G.at + (int)(C.seed & 1023) * 10000; if (key != faceKey) { faceKey = key; faceP = s.at.p; faceBld = s.at.bld; if (s.at.kind == 2) { vec3 q; const vec3 o = C.off(s.at.bld, s.at.p.y); if (G.beside(s.at.p + o, 4.5f, q)) faceP = q - o; } } faceWho = s.face; faceTill = !s.car || last_ ? G.t + 14 : G.t + .05; }
+            if (G.jv >= 0 && s.car && !G.inJob()) place_(G.veh[G.jv].pos, t, amber, 3.4f);
+            if (s.kind == Game::ST_GO || s.kind == Game::ST_HOLD) { to = G.spotAt(s.at); place_(to, t, teal, s.kind == Game::ST_HOLD ? tmin(s.R, 3.f) : s.car ? 4.f : 1.8f); }
+            if (s.kind == Game::ST_RINGS) for (int k = tmin((int)s.ring.size() - 1, G.ringAt + 2); k >= G.ringAt; k--) { const vec3 a = s.ring[tmax(0, k - 1)], b = s.ring[tmin((int)s.ring.size() - 1, k + 1)], d = norm(G.on == Game::J_GROUND ? flat(b - a) : b - a); for (int up_ = 0; up_ < (G.on == Game::J_GROUND ? 3 : 1); up_++) add(M_RING, s.ring[k] + V(0, up_ * Game::STACK, 0),yawOf(d), k == G.ringAt ? teal * 1.6f : V(.9f, .5f, .1f) * (k == G.ringAt + 1 ? .35f : .15f), 0, asinf(clampf(d.y, -1, 1)), 0, s.R); }
+            if (s.kind == Game::ST_FOLLOW) { const Pose q = G.leadPose(); add(M_FLYCAR, q.p, q.yaw, rgb(0x101216), .3f, q.pitch); }
+            for (const Game::Chaser& c : G.chaser) { const vec3 f = dirFrom(c.yaw, 0); add(M_FLYCAR, c.p, c.yaw, rgb(0x101216), .3f, -clampf(dot(c.v, f) * .003f, 0, .3f)); if (fmodf(t, .5f) < .25f) add(M_BEACON, c.p + V(0, 1.7f, 0), 0, one, .3f, 0, 0, .6f); }
+            if (G.on == Game::J_STORM) { const Game::Step& h = P.step[1]; add(M_VALVE, G.spotAt(h.at), G.at == 1 ? G.prog * .9f : G.at > 1 ? 36.f : 0.f, one, .6f); }
+            if (G.on == Game::J_PLUMB && G.at == 1 && G.mode == FOOT && !G.web && !G.zip) { // a weight on a string: it hangs straight while the floor does not
+                const vec3 H = eye + cf * .62f + cr * .10f - cu * .02f, arm = norm(cf * .75f + cu * .55f - cr * .25f); const vec3 o = C.off(G.who, G.pos.y); const vec3 d = norm(V(-o.x * .004f + .02f * sinf(t * 1.7f), -1, -o.z * .004f + .02f * cosf(t * 1.3f)));
+                add(M_FIST, H, yawOf(arm), one, 0, asinf(clampf(arm.y, -1, 1)) - PI / 2); add(M_WEB, H, yawOf(d), one, 0, asinf(clampf(d.y, -1, 1)), 0, .5f); add(M_BALL, H + d * .56f, 0, rgb(0xb08a3c), 0, 0, 0, .4f); }
+        }
+        if (faceWho >= 0) person(faceWho, faceP + C.off(faceBld, faceP.y), t, true);
+        if (G.storm > .08f && !G.room && C.clearAbove(eye, 40)) { // rain
+            const vec3 fall = norm(V(.34f, -1, .18f)); const int n = (int)(220 * G.storm); for (int k = 0; k < n; k++) { auto wrap = [](float a, float s) { return a - floorf(a / s) * s; }; const float S = 15, f = t * 26 * (1 + .3f * hf(k, 4, 4)); const vec3 p = V(wrap(S * hf(k, 1, 1) + fall.x * f - eye.x, S) - S / 2, wrap(S * hf(k, 2, 2) + fall.y * f - eye.y, S) - S / 2, wrap(S * hf(k, 3, 3) + fall.z * f - eye.z, S) - S / 2); if (len(p) < 1.2f) continue; add(M_WEB, eye + p, yawOf(fall), V(.45f, .50f, .56f), 0, asinf(fall.y), 0, .55f); }
+        }
     }
 
     bool closeUp = false; // for a picture of the fist
@@ -205,7 +234,8 @@ struct Scene {
     vec3 cr, cu, cf; float ctx = 1, cty = 1;
     bool project(vec3 p, float& x, float& y) const { const vec3 d = p - eye; const float z = dot(d, cf); x = dot(d, cr) / (fabsf(z) * ctx + 1e-3f); y = -dot(d, cu) / (fabsf(z) * cty + 1e-3f); const bool in = z > .1f && fabsf(x) < .80f && y > -.80f && y < .56f; if (!in) { const float m = tmax(fabsf(x) / .80f, fabsf(y) / .56f); if (z <= .1f || m > 1) { const float k = 1 / tmax(m, 1e-3f); x *= k; y *= k; } } x = (x * .5f + .5f) * ui.W; y = (y * .5f + .5f) * 1080; return in; }
     static std::string dist(float m) { char b[32]; if (m >= 1000) snprintf(b, sizeof b, "%.1f KM", m / 1000); else snprintf(b, sizeof b, "%d M", (int)m); return b; }
-    void pin(vec3 p, u32 c, const std::string& name, float pay = 0, const std::string& tag = "") {
+    static std::string clockOf(float s) { char b[24]; snprintf(b, sizeof b, "%d:%02d", (int)s / 60, (int)s % 60); return b; }
+    void pin(vec3 p, u32 c, const std::string& name, const std::string& tag = "") {
         float x, y; const bool in = project(p + V(0, 3, 0), x, y); const vec3 d = p - G.me(); const float far_ = len(d); if (far_ < 6) return;
         for (int k = 0; k < 7; k++) { // side by side: the nearest free place, left or right
             const float X = x + 205.f * ((k + 1) / 2) * (k & 1 ? 1 : -1); bool free_ = k == 0 || (X > 120 && X < ui.W - 220);
@@ -213,23 +243,22 @@ struct Scene {
             if (free_) { x = X; break; }
         }
         pins.push_back({ x, y });
-        ui.diamond(x, y, 13, hexC(U_INK, .8f)); ui.diamond(x, y, 9, hexC(c)); ui.text(x, y + 18, (dist(far_) + (pay > 0 ? "  $" + std::to_string((int)pay) : "")).c_str(), 2, hexC(U_PAPER), 1);
+        ui.diamond(x, y, 13, hexC(U_INK, .8f)); ui.diamond(x, y, 9, hexC(c)); ui.text(x, y + 18, dist(far_).c_str(), 2, hexC(U_PAPER), 1);
         if (!tag.empty()) ui.text(x, y + 41, tag.c_str(), 2, hexC(c), 1); else if (fabsf(d.y) > 25) { char b[40]; snprintf(b, sizeof b, d.y > 0 ? "%d FLOORS UP" : "%d FLOORS DOWN", (int)(fabsf(d.y) / 4)); ui.text(x, y + 41, b, 2, hexC(c), 1); }
         if (in && !name.empty() && fabsf(x - ui.W / 2) < 150 && fabsf(y - 540) < 150) ui.text(x, y - 40, name.c_str(), 2, hexC(U_PAPER), 1);
     }
     void ways(vec3 p) { // which lift to take
         if (G.mode >= FLY || G.inLift >= 0) return; Game::Way w; bool any = false;
-        if (G.have) { any = G.way(G.job.b, p, w); if (!any && fabsf(p.y - G.spotAt(G.job.b).y) < 4) return; }
-        else for (const Job& j : G.offer) if (!any && len(flat(G.spotAt(j.a) - p)) < 200) any = G.way(j.a, p, w);
-        if (!any && G.room) { if (p.y < 3) pin(G.bankFront(G.room, p.y), U_BLUE, "", 0, "ELEVATORS"); return; }
-        if (!any && p.y < 60) { float bd = G.found() ? 250.f : 1e9f; for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (l.stop[0] > 3 || G.seen[l.bld]) continue; const vec3 q = V(l.x, l.stop[0], l.z + l.dir * 3.4f); const float d = len(q - p); if (d < bd) bd = d, any = true, w = { q, (int)i, 0, (int)l.stop.size() - 1, (int)(l.stop.back() / 4) }; } }
-        if (any) pin(w.p, U_BLUE, "", 0, (w.lift == -2 ? "WAY IN, FLOOR " : w.lift < 0 ? "ELEVATOR TO FLOOR " : "LIFT TO FLOOR ") + std::to_string(w.floor));
+        if (G.on >= 0) { if (!G.aiming || G.now_().car) return; any = G.way(G.aim, p, w); if (!any && fabsf(p.y - G.spotAt(G.aim).y) < 4) return; }
+        if (!any && G.room) { if (p.y < 3) pin(G.bankFront(G.room, p.y), U_BLUE, "", "ELEVATORS"); return; }
+        if (!any && p.y < 60) { float bd = 250; for (size_t i = 0; i < C.lift.size(); i++) { const Lift& l = C.lift[i]; if (l.stop[0] > 3 || G.seen[l.bld]) continue; const vec3 q = V(l.x, l.stop[0], l.z + l.dir * 3.4f); const float d = len(q - p); if (d < bd) bd = d, any = true, w = { q, (int)i, 0, (int)l.stop.size() - 1, (int)(l.stop.back() / 4) }; } }
+        if (any) pin(w.p, U_BLUE, "", (w.lift == -2 ? "WAY IN, FLOOR " : w.lift < 0 ? "ELEVATOR TO FLOOR " : "LIFT TO FLOOR ") + std::to_string(w.floor));
     }
     void mark(vec3 p, u32 c, const std::string& name) { // smaller than a pin, and only when it is in the picture
         float x, y; if (!project(p, x, y)) return; for (auto& q : pins) if (fabsf(q.first - x) < 190 && fabsf(q.second - y) < 70) return; pins.push_back({ x, y }); ui.diamond(x, y, 8, hexC(U_INK, .8f)); ui.diamond(x, y, 5.5f, hexC(c)); ui.text(x, y - 32, name.c_str(), 2, hexC(c), 1); ui.text(x, y + 13, dist(len(p - G.me())).c_str(), 2, hexC(U_PAPER, .85f), 1);
     }
     void wheels(vec3 p) { // what is there to drive, fly or ride, the nearest of each kind
-        if (G.room || G.inLift >= 0 || G.mode >= FLY) return; struct Near { float d; vec3 p; }; Near n[7]; for (Near& q : n) q.d = 1e9f; auto see = [&](int k, vec3 q, float most) { const float d = len(q - p); if (d > 7 && d < most && d < n[k].d) n[k] = { d, q }; };
+        if (G.barred() || G.room || G.inLift >= 0 || G.mode >= FLY) return; struct Near { float d; vec3 p; }; Near n[7]; for (Near& q : n) q.d = 1e9f; auto see = [&](int k, vec3 q, float most) { const float d = len(q - p); if (d > 7 && d < most && d < n[k].d) n[k] = { d, q }; };
         for (const Game::Stand& s : G.stand) if (G.t - s.gone >= 300) see(s.mesh == M_HELI ? 0 : s.mesh == M_FLYCAR ? 1 : s.mesh == M_JET ? 2 : 4, s.p + C.off(s.bld, s.p.y) + V(0, 5, 0), s.bld ? 260.f : 700.f);
         const int ci = ifloor(p.x / CELL), cj = ifloor(p.z / CELL); for (int j = tmax(0, cj - 2); j <= tmin(GZ - 1, cj + 2); j++) for (int i = tmax(0, ci - 2); i <= tmin(GX - 1, ci + 2); i++) for (const Parked& o : G.T.parked[j][i]) if (o.mesh == M_SUPER || o.mesh == M_BIKE) see(o.mesh == M_SUPER ? 3 : 4, o.pos + V(0, 3, 0), 170);
         for (size_t i = 0; i < G.sky.stops.size(); i++) if (G.cabHere((int)i)) see(5, G.sky.stops[i].p + V(0, 6, 0), 800); if (G.tourHere()) see(6, G.sky.fly[4][0].p + V(0, 14, 0), 1500);
@@ -238,20 +267,53 @@ struct Scene {
     }
     void halt() { // where shall it go?
         const Sky& K = G.sky; const int n = (int)K.stops.size(); const float x = ui.W / 2, w = 900, y0 = 190, h = 44; ui.rect(x - w / 2, y0, w, 130 + n * h + 60, hexC(U_INK, .88f)); ui.rect(x - w / 2, y0, w, 5, hexC(U_AMBER)); ui.text(x, y0 + 30, "AIR TAXI. WHERE TO?", 4, hexC(U_AMBER), 1);
-        const vec3 to = G.have ? G.spotAt(G.job.b) : G.offer.empty() ? V(0, 0, 0) : G.spotAt(G.offer[0].a); int best = -1; float bd = 1e9f; for (int i = 0; i < n; i++) { const float d = len(K.stops[i].p - to); if (d < bd) bd = d, best = i; }
-        for (int i = 0; i < n; i++) { const float y = y0 + 100 + i * h; const bool on = i == G.hailPick, here = i == G.hail; const Col c = hexC(on ? U_AMBER : U_PAPER, here ? .4f : 1); if (on) ui.rect(x - w / 2 + 24, y - 8, 6, 36, hexC(U_AMBER)); ui.text(x - w / 2 + 46, y, K.stops[i].name.c_str(), 3, c); if (here) ui.text(x + w / 2 - 30, y, "YOU ARE HERE", 2, c, 2); else ui.textf(x + w / 2 - 30, y, 3, c, 2, "%s   $%d", dist(len(K.stops[i].p - K.stops[G.hail].p)).c_str(), G.fare(G.hail, i)); if (i == best && !here && (G.have || !G.offer.empty())) ui.diamond(x + w / 2 - 330, y + 9, 8, hexC(G.have ? U_TEAL : U_AMBER)); }
+        const vec3 to = G.aiming ? G.spotAt(G.aim) : V(0, 0, 0); int best = -1; float bd = 1e9f; for (int i = 0; i < n; i++) { const float d = len(K.stops[i].p - to); if (d < bd) bd = d, best = i; }
+        for (int i = 0; i < n; i++) { const float y = y0 + 100 + i * h; const bool on = i == G.hailPick, here = i == G.hail; const Col c = hexC(on ? U_AMBER : U_PAPER, here ? .4f : 1); if (on) ui.rect(x - w / 2 + 24, y - 8, 6, 36, hexC(U_AMBER)); ui.text(x - w / 2 + 46, y, K.stops[i].name.c_str(), 3, c); if (here) ui.text(x + w / 2 - 30, y, "YOU ARE HERE", 2, c, 2); else ui.text(x + w / 2 - 30, y, dist(len(K.stops[i].p - K.stops[G.hail].p)).c_str(), 3, c, 2); if (i == best && !here && G.aiming) ui.diamond(x + w / 2 - 230, y + 9, 8, hexC(U_AMBER)); }
         ui.text(x, y0 + 130 + n * h, "W S CHOOSE   E GO   Q STAY", 3, hexC(U_PAPER), 1);
+    }
+    // ---- the job on the screen
+    struct Bar { std::string s; float f; bool bad; }; // f < 0: only the words
+    std::vector<Bar> bars() const {
+        std::vector<Bar> l; const Game::Step& s = G.now_(); const Game::Mission& M = Game::mission(G.on); const float sp = G.mode == FOOT ? 0 : len(G.veh[G.cur].vel); auto put_ = [&](const std::string& a, float f, bool bad) { Bar b = { a, f < 0 ? f : clampf(f, 0, 1), bad }; l.push_back(b); };
+        if (s.kind == Game::ST_RINGS) put_("RING " + std::to_string(G.ringAt + 1) + " OF " + std::to_string(s.ring.size()), -1, false);
+        if (s.kind == Game::ST_HOLD) put_("HOLDING STILL", G.prog / s.secs, false); else if (s.kind == Game::ST_STAY) put_("SEARCHING", G.prog / s.secs, false); else if (s.secs > 0) put_("TIME " + clockOf(tmax(0.f, G.left)), G.left / s.secs, G.left < s.secs * .2f);
+        if (G.on == Game::J_SEVENTY && G.ringAt > 0) put_(sp < 31.3f ? "TOO SLOW. THE CELLS ARE COOKING" : "THE CELLS ARE COOL", 1 - G.slack, sp < 31.3f); if (G.on == Game::J_GROUND && G.ringAt > 0) { char b[48]; snprintf(b, sizeof b, "%.1f S ON THE GROUND LEFT", tmax(0.f, 8 - G.slack * 8)); put_(b, 1 - G.slack, G.slack > .6f); }
+        if (s.kind == Game::ST_FOLLOW) { const float d = len(G.me() - G.leadPose().p); if (G.leadT <= 0) put_("IT WAITS UNTIL YOU ARE IN THE AIR", -1, false); else put_(dist(d) + (d > 450 ? " BEHIND. TOO FAR" : d < 60 ? " BEHIND. TOO CLOSE" : " BEHIND"), 1 - G.slack, d > 450 || d < 60); }
+        if (s.kind == Game::ST_LOSE) { put_("OUT OF SIGHT", G.quietT / 8, false); put_("THEY HAVE YOU", G.slack, true); } if (s.kind == Game::ST_SPEED) put_("SPEED OF SOUND", G.inJob() ? G.veh[G.jv].air / 343 : 0.f, false);
+        if (G.jv >= 0 && M.hurt < 1) { const float left = 1 - (1 - G.hp) / M.hurt; put_("CONDITION", left, left < .35f); } return l;
+    }
+    static std::string gift(int m) { const Game::Mission& M = Game::mission(m); return M.own >= 0 ? std::string("YOUR OWN ") + Game::ownName(M.own) : M.upg >= 0 ? Game::upName(M.upg) : ""; }
+    void job() {
+        if (G.on < 0) { const int n = G.doneJobs(); ui.textf(44, 36, 3, hexC(U_PAPER), 0, "JOBS %d OF %d", n, Game::MISSIONS); int c = 0; for (int m = 0; m < Game::MISSIONS; m++) c += G.waits(m); ui.text(44, 72, c > 1 ? (std::to_string(c) + " PEOPLE WANT TO SEE YOU").c_str() : c ? "SOMEBODY WANTS TO SEE YOU" : n ? "THE CITY IS QUIET. IT IS YOURS" : "", 2, hexC(U_AMBER)); return; }
+        const Game::Step& s = G.now_(); ui.text(44, 36, Game::mission(G.on).name, 4, hexC(U_TEAL)); ui.text(44, 86, s.car && !G.inJob() ? "GET INTO YOUR VEHICLE" : s.what.c_str(), 2, hexC(s.car && !G.inJob() ? U_AMBER : U_PAPER)); float y = 118; for (const Bar& b : bars()) { ui.text(44, y, b.s.c_str(), 2, hexC(b.bad ? U_RED : U_PAPER, .95f)); y += 24; if (b.f >= 0) ui.rect(44, y, 300, 8, hexC(U_INK, .55f)), ui.rect(44, y, 300 * b.f, 8, hexC(b.bad ? U_RED : U_TEAL)), y += 20; }
+    }
+    void jobPins(vec3 p) {
+        if (G.on < 0) { for (int m = 0; m < Game::MISSIONS; m++) if (G.waits(m)) pin(G.plan[m].p, U_AMBER, Game::mission(m).name, Game::whoName(Game::mission(m).who)); return; }
+        const Game::Step& s = G.now_(); vec3 q; if (s.car && G.jv >= 0 && !G.inJob()) { pin(G.veh[G.jv].pos, U_AMBER, "", "YOUR VEHICLE"); if (s.kind != Game::ST_FOLLOW) return; }
+        if (G.target(q)) { const bool near_ = s.kind == Game::ST_CATCH && len(q - p) < 170; pin(q, near_ ? U_BLUE : U_TEAL, "", s.kind == Game::ST_CATCH || s.kind == Game::ST_STAY ? "THE TRAIN" : ""); } for (const Game::Chaser& c : G.chaser) mark(c.p + V(0, 2, 0), U_RED, c.sees ? "SEES YOU" : "");
+    }
+    void caption() { // who is talking
+        if (G.radio.empty() || !G.lost.empty()) return; const Game::Talk& a = G.radio[0]; std::string one = a.s, two;
+        if (textW(one.c_str()) * 3.f > ui.W - 700) { size_t cut_ = std::string::npos; const size_t mid = one.size() / 2; for (size_t i = 0; i < one.size(); i++) if (one[i] == ' ' && (cut_ == std::string::npos || (i > mid ? i - mid : mid - i) < (cut_ > mid ? cut_ - mid : mid - cut_))) cut_ = i; if (cut_ != std::string::npos) two = one.substr(cut_ + 1), one.resize(cut_); }
+        const float w = tmax(tmax(textW(one.c_str()), textW(two.c_str())) * 3.f, textW(Game::whoName(a.who)) * 2.f) + 60, x = ui.W / 2, h = two.empty() ? 84.f : 120.f, y = 870 - h; ui.rect(x - w / 2, y, w, h, hexC(U_INK, .72f)); ui.rect(x - w / 2, y, 5, h, hexC(Game::whoTint(a.who))); ui.text(x, y + 12, Game::whoName(a.who), 2, hexC(U_AMBER), 1); ui.text(x, y + 42, one.c_str(), 3, hexC(U_PAPER), 1); if (!two.empty()) ui.text(x, y + 78, two.c_str(), 3, hexC(U_PAPER), 1);
+    }
+    void sheet(int m) { // what the job is, before one takes it
+        const Game::Mission& M = Game::mission(m); const Game::Plan& P = G.plan[m]; const float w = 1200, x = ui.W / 2 - w / 2, y0 = 170; ui.rect(0, 0, ui.W, 1080, hexC(U_INK, .35f)); ui.rect(x, y0, w, 700, hexC(U_INK, .93f)); ui.rect(x, y0, w, 6, hexC(U_AMBER)); ui.text(x + 50, y0 + 40, M.name, 6, hexC(U_PAPER)); ui.text(x + w - 50, y0 + 58, Game::whoName(M.who), 3, hexC(U_AMBER), 2);
+        float y = y0 + 130; for (const char* s : M.brief) if (s) ui.text(x + 50, y, s, 2, hexC(U_PAPER)), y += 32; y = y0 + 290; auto row = [&](const char* a, const std::string& b, u32 c) { ui.text(x + 50, y, a, 2, hexC(U_AMBER)); ui.text(x + 270, y, b.c_str(), 2, hexC(c)); y += 38; };
+        row("YOU GET", M.gear, U_PAPER); for (int k = 0; k < 2; k++) if (M.rule[k]) row(k ? "" : "RULES", M.rule[k], U_PAPER); float secs = 0; for (const Game::Step& s : P.step) if (s.kind != Game::ST_HOLD && s.kind != Game::ST_STAY) secs = tmax(secs, s.secs); if (secs > 0) row("TIME", P.step.size() > 1 ? "AGAINST THE CLOCK, " + clockOf(secs) + " AT MOST FOR ONE PART" : clockOf(secs), U_PAPER); if (M.mesh >= 0) row("DAMAGE", "FAILS AT " + std::to_string((int)(M.hurt * 100 + .5f)) + "%", U_PAPER);
+        const bool did = G.cleared >> m & 1; const std::string g = gift(m); if (did) row("BEST", clockOf(G.best[m]), U_TEAL); else if (!g.empty()) row("REWARD", g, U_TEAL); ui.text(x + w / 2, y0 + 640, "E TAKE THE JOB   Q NOT NOW", 3, hexC(U_AMBER), 1);
+    }
+    void verdict() {
+        const float x = ui.W / 2; if (!G.lost.empty()) { ui.rect(0, 0, ui.W, 1080, hexC(U_INK, .55f)); ui.rect(0, 380, ui.W, 300, hexC(U_INK, .85f)); ui.text(x, 420, "THAT WENT WRONG", 7, hexC(U_RED), 1); ui.text(x, 520, G.lost.c_str(), 3, hexC(U_PAPER), 1); ui.text(x, 610, "E TRY AGAIN   G LEAVE THE JOB", 3, hexC(U_AMBER), 1); return; }
+        if (G.wonT <= 0 || G.won < 0) return; const float a = clampf(G.wonT, 0, 1); const Game::Mission& M = Game::mission(G.won); const std::string g = gift(G.won); ui.rect(0, 300, ui.W, 210, hexC(U_INK, .72f * a)); ui.text(x, 326, M.name, 6, hexC(U_PAPER, a), 1); ui.textf(x, 402, 3, hexC(U_TEAL, a), 1, "JOB DONE IN %s", clockOf(G.last_).c_str()); if (!g.empty()) ui.textf(x, 452, 3, hexC(U_AMBER, a), 1, "%s%s", g.c_str(), M.own < 0 ? "" : Game::ownFlies(M.own) ? ". H BRINGS IT" : ". C BRINGS IT");
     }
     void hud() {
         const vec3 p = G.me(); const float W = ui.W; pins.clear();
-        if (!G.trip.state && G.hail < 0) { if (!G.have) for (const Job& j : G.offer) pin(G.spotAt(j.a), U_AMBER, j.what + " TO " + j.to, j.pay); else pin(G.spotAt(G.job.b), U_TEAL, G.job.to); ways(p); wheels(p); }
+        if (!G.trip.state && G.hail < 0) { jobPins(p); ways(p); wheels(p); }
         // compass
         for (int k = 0; k < 24; k++) { const float a = wrapAngle(k * PI / 12 - ey); if (fabsf(a) > .8f) continue; const float x = W / 2 + a * 420; static const char* const N[4] = { "N", "E", "S", "W" }; if (k % 6 == 0) ui.text(x, 26, N[k / 6], 3, hexC(U_PAPER), 1); else ui.rect(x - 1.5f, 34, 3, k % 3 ? 9.f : 16.f, hexC(U_PAPER, .65f)); }
         ui.tri(W / 2 - 7, 62, W / 2 + 7, 62, W / 2, 53, hexC(U_AMBER));
-        // money and work
-        ui.textf(44, 36, 5, hexC(U_PAPER), 0, "$%d", G.money);
-        if (G.have) { ui.text(44, 98, G.job.what.c_str(), 3, hexC(U_TEAL)); ui.textf(44, 134, 2, hexC(U_PAPER), 0, "TO %s", G.job.to.c_str()); const float left = G.job.par * 1.6f - G.jobT; ui.rect(44, 164, 300, 8, hexC(U_INK, .55f)); ui.rect(44, 164, 300 * clampf(left / (G.job.par * 1.6f), 0, 1), 8, hexC(left > G.job.par * .6f ? U_TEAL : U_AMBER)); ui.textf(44, 184, 2, hexC(U_PAPER, .85f), 0, "PAYS $%d   TIP $%d", (int)(G.job.pay * G.fragile), (int)(clampf(1.6f - G.jobT / G.job.par, 0, 1) * G.job.pay * .8f)); }
-        else ui.text(44, 98, G.offer.empty() ? "NO PARCELS" : "PARCELS ARE WAITING", 2, hexC(U_AMBER));
+        job();
         // how high: the whole of the tallest one on a line, you next to it
         { const float x = W - 60, y0 = 960, y1 = 190, top = 5400; ui.rect(x, y1, 3, y0 - y1, hexC(U_PAPER, .55f)); for (int f = 0; f <= 1300; f += 100) { const float y = y0 - f * 4 / top * (y0 - y1); ui.rect(x - (f % 500 ? 8 : 16), y - 1, f % 500 ? 8.f : 16.f, 2, hexC(U_PAPER, .55f)); }
           const float y = y0 - clampf(p.y / top, 0, 1) * (y0 - y1); ui.tri(x + 6, y, x + 22, y - 9, x + 22, y + 9, hexC(U_AMBER)); const int f = (int)(p.y / 4) + 1; ui.textf(x - 26, y - 24, 3, hexC(U_PAPER), 2, f < 2 ? "STREET" : "FLOOR %d", f); if (f > 1) ui.textf(x - 26, y + 9, 2, hexC(U_PAPER, .8f), 2, "%d M", (int)p.y); }
@@ -260,11 +322,12 @@ struct Scene {
         const int b = C.nearBig(p, 60); if (b && p.y > 60) { const Bld& q = C.bld[b]; const vec3 o = C.off(b, tmin(p.y, q.H)); std::string n = q.name; ui.text(W / 2, 966, n.c_str(), 3, hexC(U_PAPER), 1); ui.textf(W / 2, 1002, 2, hexC(U_PAPER, .85f), 1, "LEANS %.1f M HERE, %.1f M AT THE TOP", len(o), len(C.off(b, q.H)));
             const float s = 90, x = W / 2; ui.rect(x - s, 1038, 2 * s, 3, hexC(U_PAPER, .5f)); ui.rect(x - 1.5f, 1032, 3, 15, hexC(U_PAPER, .5f)); ui.diamond(x + clampf(dot(o, cr) / tmax(.2f, q.amp * 1.5f * G.swayK), -1, 1) * s, 1039.5f, 8, hexC(U_AMBER)); }
         const bool roam = G.mode == FOOT && !G.room && G.inLift < 0; if (G.trip.state) cabin(); else if (G.hail >= 0) halt();
-        else if (!G.hint.empty()) ui.text(W / 2, 906, G.hint.c_str(), 3, hexC(U_PAPER), 1); else if (G.cling && G.webUse < 12) ui.text(W / 2, 906, "W CLIMB   SPACE LEAP OFF   CTRL LET GO", 3, hexC(U_PAPER), 1); else if (roam && G.webUse < 4) ui.text(W / 2, 906, "HOLD LEFT MOUSE TO SWING   RIGHT MOUSE PULLS YOU THERE", 3, hexC(U_PAPER), 1);
-        if (G.msgT > 0 && G.hail < 0) ui.text(W / 2, 250, G.msg.c_str(), 4, hexC(U_AMBER, clampf(G.msgT, 0, 1)), 1);
-        if (roam && G.hail < 0) { vec3 h; RideId id; const bool catch_ = G.aimRide(G.pos + V(0, 1.5f, 0), dirFrom(ey, ep), id, h), can = catch_ || (C.ray(eye, dirFrom(ey, ep), 150, h) && len(h - eye) > 2.5f); if (catch_) ui.text(W / 2, 562, (std::string("RIGHT MOUSE: CATCH THE ") + Sky::name(id)).c_str(), 2, hexC(U_BLUE), 1); ui.diamond(W / 2, 540, can ? 6.f : 4.f, hexC(U_INK, .7f)); ui.diamond(W / 2, 540, can ? 4.5f : 2.5f, hexC(can ? U_BLUE : U_PAPER)); } // blue: a thread would reach
+        else if (G.card >= 0 || !G.lost.empty()) {} // one thing at a time
+        else if (!G.hint.empty()) ui.text(W / 2, 906, G.hint.c_str(), 3, hexC(U_PAPER), 1); else if (G.cling && G.webUse < 12) ui.text(W / 2, 906, "W CLIMB   SPACE LEAP OFF   CTRL LET GO", 3, hexC(U_PAPER), 1); else if (roam && G.webUse < 4 && !(G.on >= 0 && G.now_().kind == Game::ST_HOLD)) ui.text(W / 2, 906, "HOLD LEFT MOUSE TO SWING   RIGHT MOUSE PULLS YOU THERE", 3, hexC(U_PAPER), 1);
+        if (G.msgT > 0 && G.hail < 0 && G.lost.empty()) ui.text(W / 2, 250, G.msg.c_str(), 4, hexC(U_AMBER, clampf(G.msgT, 0, 1)), 1);
+        if (roam && G.hail < 0) { vec3 h; RideId id; const bool catch_ = G.catching() && G.aimRide(G.pos + V(0, 1.5f, 0), dirFrom(ey, ep), id, h), can = catch_ || (C.ray(eye, dirFrom(ey, ep), 150, h) && len(h - eye) > 2.5f); if (catch_) ui.text(W / 2, 562, (std::string("RIGHT MOUSE: CATCH THE ") + Sky::name(id)).c_str(), 2, hexC(U_BLUE), 1); ui.diamond(W / 2, 540, can ? 6.f : 4.f, hexC(U_INK, .7f)); ui.diamond(W / 2, 540, can ? 4.5f : 2.5f, hexC(can ? U_BLUE : U_PAPER)); } // blue: a thread would reach
         else if (G.mode == FOOT && !G.trip.state) ui.rect(W / 2 - 2, 538, 4, 4, hexC(U_PAPER, .8f));
-        if (G.blink > 0) ui.rect(0, 0, W, 1080, hexC(0, clampf(G.blink * 1.4f, 0, 1)));
+        if (G.card < 0) caption(); if (G.blink > 0) ui.rect(0, 0, W, 1080, hexC(0, clampf(G.blink * 1.4f, 0, 1))); if (G.card >= 0) sheet(G.card); else verdict();
     }
     void cabin() { // picking a floor, and watching them go by
         const Game::Trip& q = G.trip; const float x = ui.W / 2, w = 740; ui.rect(x - w / 2, 300, w, q.state == 1 ? 420.f : 250.f, hexC(U_INK, .86f)); ui.rect(x - w / 2, 300, w, 5, hexC(U_BLUE)); char b[48];
@@ -289,35 +352,35 @@ struct Scene {
         for (const Lift& l : C.lift) if (l.stop[0] < 3) ui.diamond(X(l.x), Y(l.z), 7, hexC(U_INK)), ui.diamond(X(l.x), Y(l.z), 5, hexC(U_BLUE)); ui.text(X(0), 1046, "BLUE: GLASS LIFTS. EVERY BUILDING WITH A LIT DOOR HAS ELEVATORS INSIDE", 2, hexC(U_BLUE));
         for (const Sky::Stop& s : G.sky.stops) ui.rect(X(s.p.x) - 6, Y(s.p.z) - 6, 12, 12, hexC(U_INK)), ui.rect(X(s.p.x) - 4, Y(s.p.z) - 4, 8, 8, hexC(0xf0b020)); for (const Game::Stand& s : G.stand) if (s.mesh == M_JET) ui.tri(X(s.p.x) - 7, Y(s.p.z) + 6, X(s.p.x) + 7, Y(s.p.z) + 6, X(s.p.x), Y(s.p.z) - 8, hexC(0xffffff)); ui.text(X(AIR_X), 1020, "YELLOW: AIR TAXIS", 2, hexC(0xf0b020)); ui.text(X(AIR_X), 1046, "WHITE: JETS", 2, hexC(U_PAPER));
         for (int q = 0; q < City::QUARTERS; q++) { const City::Quarter& a = City::quarterAt(q); const float x = X((a.i0 + a.i1) * .5f * CELL), y = Y((a.j0 + a.j1) * .5f * CELL), w = textW(a.name) * 2.f + 12; ui.rect(x - w / 2, y - 12, w, 24, hexC(U_INK, .80f)); ui.text(x, y - 9, a.name, 2, hexC(a.rich ? 0xf0cc70 : 0xff9068), 1); }
-        auto dot_ = [&](vec3 p, u32 c) { ui.diamond(X(p.x), Y(p.z), 11, hexC(U_INK)); ui.diamond(X(p.x), Y(p.z), 8, hexC(c)); }; if (!G.have) for (const Job& j : G.offer) dot_(G.spotAt(j.a), U_AMBER); else dot_(G.spotAt(G.job.b), U_TEAL);
+        auto dot_ = [&](vec3 p, u32 c) { ui.diamond(X(p.x), Y(p.z), 11, hexC(U_INK)); ui.diamond(X(p.x), Y(p.z), 8, hexC(c)); }; for (int m = 0; m < Game::MISSIONS; m++) if (G.waits(m)) dot_(G.plan[m].p, U_AMBER), ui.text(X(G.plan[m].p.x), Y(G.plan[m].p.z) + 13, Game::whoName(Game::mission(m).who), 2, hexC(U_AMBER), 1); if (G.on >= 0 && G.jv >= 0 && !G.inJob()) dot_(G.veh[G.jv].pos, U_AMBER); { vec3 q; if (G.target(q)) dot_(q, U_TEAL); }
         const vec3 p = G.me(); const float a = G.mode == FOOT ? G.yaw : G.veh[G.cur].yaw, x = X(p.x), y = Y(p.z); auto P = [&](float q, float r, float& u, float& v) { u = x + sinf(a + q) * r; v = y - cosf(a + q) * r; }; float A[6]; P(0, 16, A[0], A[1]); P(2.5f, 13, A[2], A[3]); P(-2.5f, 13, A[4], A[5]); ui.tri(A[0], A[1], A[2], A[3], A[4], A[5], hexC(0xffffff)); ui.text(W / 2, 14, G.street(p).c_str(), 3, hexC(U_AMBER), 1);
     }
 
     // ---- menus
     struct Item { std::string name, value; int id; };
-    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_LENS, I_FULL, I_DEV, I_DEV0, I_DEV1, I_OWN, I_UP = I_OWN + Game::OWN };
+    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_LENS, I_FULL, I_DEV, I_DEV0, I_DEV1, I_OVER, I_JOB }; bool sure = false; // sure: asked once whether to start over
     std::vector<Item> items() const {
         std::vector<Item> m; auto add_ = [&](const char* n, int id, std::string v = "") { Item i = { n, v, id }; m.push_back(i); };
         if (page == PG_TITLE) add_("ENTER THE CITY", I_START), add_("BUILD ANOTHER CITY", I_NEW), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("QUIT", I_QUIT);
-        if (page == PG_PAUSE) add_("CARRY ON", I_START), add_("UPGRADES", I_SHOP), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("DEV MODE", I_DEV, G.dev[0] || G.dev[1] ? "ON" : ""), add_("BACK TO THE TITLE", I_TITLE);
+        if (page == PG_PAUSE) add_("CARRY ON", I_START), add_("JOBS", I_SHOP, std::to_string(G.doneJobs()) + " OF " + std::to_string(Game::MISSIONS)),add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("DEV MODE", I_DEV, G.dev[0] || G.dev[1] ? "ON" : ""), add_("BACK TO THE TITLE", I_TITLE);
         if (page == PG_DEV) add_("EVERY VEHICLE", I_DEV0, G.dev[0] ? "ON" : "OFF"), add_("EVERYTHING UPGRADED", I_DEV1, G.dev[1] ? "ON" : "OFF"), add_("BACK", I_BACK);
-        if (page == PG_SHOP) { for (int i : { 0, 3, 2, 1, 4, 5 }) add_((std::string("YOUR OWN ") + Game::ownName(i)).c_str(), I_OWN + i, G.has(i) ? (Game::ownFlies(i) ? "H BRINGS IT" : "C BRINGS IT") : "$" + std::to_string(Game::price(i))); for (int i = 0; i < 4; i++) add_(Game::upName(i), I_UP + i, G.lv(i) >= 3 ? "BEST THERE IS" : "$" + std::to_string(G.upCost(i)) + "   " + std::to_string(G.up[i]) + "/3"); add_("BACK", I_BACK); }
+        if (page == PG_SHOP) { for (int i = 0; i < Game::MISSIONS; i++) { const bool did = G.cleared >> i & 1, open_ = G.unlocked(i); const std::string g = gift(i); add_(did || open_ ? Game::mission(i).name : "...", I_JOB + i, G.on == i ? "YOU ARE ON IT" : did ? "DONE IN " + clockOf(G.best[i]) + (g.empty() ? "" : "   " + g) : open_ ? std::string(Game::whoName(Game::mission(i).who)) + " IS WAITING" : i < (int)G.plan.size() && !G.plan[i].ok ? "NOT IN THIS CITY" : "NOT YET"); } add_("START THE STORY OVER", I_OVER, sure ? "SURE? ONCE MORE" : ""); add_("BACK", I_BACK); }
         if (page == PG_SET) add_("MOUSE SPEED", I_SENS, std::to_string(set.sens)), add_("VOLUME", I_VOL, std::to_string(set.vol)), add_("PICTURE", I_SCALE, std::to_string(set.scale * 10) + "%"), add_("FIELD OF VIEW", I_FOV, std::to_string(set.fov)), add_("LENS", I_LENS, LENS_NAME[set.lens]), add_("SWAY", I_SWAY, SWAY_NAME[set.sway]), add_("TIME OF DAY", I_CLOCK, CLOCK_NAME[set.clock]), add_("SHADOWS", I_SHADOW, set.shadows ? "ON" : "OFF"), add_("FULL SCREEN", I_FULL, ""), add_("BACK", I_BACK);
         if (page == PG_KEYS) add_("BACK", I_BACK);
         return m;
     }
-    float rowY(int i) const { return (page == PG_KEYS ? 1000.f : page == PG_SET || page == PG_SHOP ? 400.f : 470.f) + i * (page == PG_SHOP ? 54.f : 58.f); }
-    int rowAt(float x, float y, int n) const { for (int i = 0; i < n; i++) if (x > 90 && x < 1100 && y > rowY(i) - 14 && y < rowY(i) + 40) return i; return -1; }
-    void go(int p) { page = p; sel = 0; }
+    float rowY(int i) const { return (page == PG_KEYS ? 1000.f : page == PG_SET ? 400.f : page == PG_SHOP ? 372.f : 470.f) + i * (page == PG_SHOP ? 44.f : 58.f); }
+    int rowAt(float x, float y, int n) const { const float a = page == PG_SHOP ? 9.f : 14.f, b = page == PG_SHOP ? 34.f : 40.f; for (int i = 0; i < n; i++) if (x > 90 && x < 1100 && y > rowY(i) - a && y < rowY(i) + b) return i; return -1; }
+    void go(int p) { page = p; sel = 0; sure = false; }
     void turn(int id, int d) {
         auto step = [&](int& v, int a, int b, int s = 1) { v = tmax(a, tmin(b, v + d * s)); };
         if (id == I_SENS) step(set.sens, 1, 15); if (id == I_VOL) step(set.vol, 0, 10); if (id == I_SCALE) step(set.scale, 4, 15); if (id == I_FOV) step(set.fov, 45, 90, 3); if (id == I_SWAY) set.sway = (set.sway + d + 4) % 4; if (id == I_CLOCK) set.clock = (set.clock + d + 6) % 6; if (id == I_LENS) set.lens = (set.lens + d + 3) % 3; if (id == I_SHADOW) set.shadows ^= 1; if (id == I_DEV0 || id == I_DEV1) G.dev[id - I_DEV0] ^= true; apply();
     }
     void menu() {
         const float W = ui.W; if (page != PG_TITLE) ui.rect(0, 0, W, 1080, hexC(U_INK, .62f)); else { const size_t n = ui.v->size(); ui.rect(0, 0, 1100, 1080, hexC(U_INK, .66f)); for (size_t i = n; i < ui.v->size(); i++) if ((*ui.v)[i].x > 1) (*ui.v)[i].a = 0; }
-        const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "UPGRADES", "CONTROLS", "", "DEV MODE" }; if (page == PG_DEV) ui.text(104, 370, "C AND H BRING VEHICLES, AGAIN FOR THE NEXT. YOUR OWN PROGRESS STAYS AS IT IS", 3, hexC(U_AMBER)); ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
-        if (page == PG_TITLE) ui.textf(104, 400, 3, hexC(U_AMBER), 0, G.done ? "%d DELIVERIES   $%d   HIGHEST FLOOR %d" : "3604 BLOCKS AND 1310 FLOORS", G.done, G.money, (int)(G.highest / 4) + 1); if (page == PG_SHOP) ui.textf(104, 340, 4, hexC(U_AMBER), 0, "$%d", G.money); if (page == PG_PAUSE) ui.textf(104, 370, 3, hexC(U_AMBER), 0, "$%d   %d DELIVERIES   ROOFS CLIMBED %d OF %d", G.money, G.done, G.found(), G.roofs());
-        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK. STEERS WHATEVER FLIES" }, { "SHIFT", "RUN, FLY FASTER, AFTERBURNER" }, { "SPACE", "JUMP, HANDBRAKE, TAKE OFF AND CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE, LEAP OFF A THREAD OR A WALL" }, { "LEFT MOUSE", "HOLD TO SWING, LET GO TO FLY ON" }, { "RIGHT MOUSE", "PULLS YOU TO WHERE YOU LOOK. CATCHES AIR TAXIS TOO" }, { "W AND S IN A JET", "FASTER, AND SLOWER UNTIL IT HOVERS" }, { "W INTO A WALL", "JUMP AT IT AND CLIMB. CTRL LETS GO" }, { "CTRL", "DESCEND" }, { "E", "GET IN, ON OR OUT. LIFTS, ELEVATORS, WINDOWS" }, { "0-9 IN AN ELEVATOR", "THE FLOOR. ALSO W S, A D AND THE WHEEL" }, { "Q", "LIFT DOWN" }, { "C", "BRINGS WHAT YOU OWN ON WHEELS. AGAIN: THE NEXT" }, { "H", "BRINGS WHAT YOU OWN WITH WINGS. AGAIN: THE NEXT" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 215; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 38; }
+        const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "JOBS", "CONTROLS", "", "DEV MODE" }; if (page == PG_DEV) ui.text(104, 370, "C AND H BRING VEHICLES, AGAIN FOR THE NEXT. YOUR OWN PROGRESS STAYS AS IT IS", 3, hexC(U_AMBER)); ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
+        if (page == PG_TITLE) ui.textf(104, 400, 3, hexC(U_AMBER), 0, G.cleared ? "%d OF %d JOBS DONE   HIGHEST FLOOR %d" : "3604 BLOCKS AND 1310 FLOORS", G.doneJobs(), (int)Game::MISSIONS, (int)(G.highest / 4) + 1); if (page == PG_SHOP) ui.text(104, 326, "ENTER TAKES YOU TO WHOEVER GIVES IT. DONE ONES CAN BE DONE AGAIN", 2, hexC(U_AMBER)); if (page == PG_PAUSE) { if (G.on >= 0) ui.textf(104, 370, 3, hexC(U_AMBER), 0, "ON A JOB: %s", Game::mission(G.on).name); else ui.textf(104, 370, 3, hexC(U_AMBER), 0, "ROOFS CLIMBED %d OF %d", G.found(), G.roofs()); }
+        if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK. STEERS WHATEVER FLIES" }, { "SHIFT", "RUN, FLY FASTER, AFTERBURNER" }, { "SPACE", "JUMP, HANDBRAKE, TAKE OFF AND CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE, LEAP OFF A THREAD OR A WALL" }, { "LEFT MOUSE", "HOLD TO SWING, LET GO TO FLY ON" }, { "RIGHT MOUSE", "PULLS YOU TO WHERE YOU LOOK. CATCHES AIR TAXIS TOO" }, { "W AND S IN A JET", "FASTER, AND SLOWER UNTIL IT HOVERS" }, { "W INTO A WALL", "JUMP AT IT AND CLIMB. CTRL LETS GO" }, { "CTRL", "DESCEND" }, { "E", "GET IN, ON OR OUT. LIFTS, ELEVATORS, WINDOWS" }, { "0-9 IN AN ELEVATOR", "THE FLOOR. ALSO W S, A D AND THE WHEEL" }, { "Q", "LIFT DOWN" }, { "C", "BRINGS WHAT YOU OWN ON WHEELS. AGAIN: THE NEXT" }, { "H", "BRINGS WHAT YOU OWN WITH WINGS. AGAIN: THE NEXT" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "J", "ALL JOBS" }, { "G", "LEAVE THE JOB" },{ "F11", "FULL SCREEN" } }; float y = 215; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 37; }
         const std::vector<Item> m = items(); for (int i = 0; i < (int)m.size(); i++) { const bool on = i == sel; const float y = rowY(i); if (on) ui.rect(100, y - 13, 6, 54, hexC(U_AMBER)); ui.text(124, y, m[i].name.c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); if (!m[i].value.empty()) ui.text(620, y, ((on && page == PG_SET ? "< " : "") + m[i].value + (on && page == PG_SET ? " >" : "")).c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); }
     }
 

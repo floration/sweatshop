@@ -19,7 +19,10 @@ struct Audio {
         make(E_LAND, .22f, [&](float t) { a += (n() - a) * .15f; return a * expf(-t * 28) * 1.5f + tone(62, t, 24); });
         make(E_CRASH, .75f, [&](float t) { a += (n() - a) * .5f; float s = a * expf(-t * 9) + tone(58, t, 11) * 1.3f; for (int i = 0; i < 7; i++) s += .13f * tone(410 + 233 * i, t - .015f * i * i, 14); return s; });
         make(E_DOOR, .22f, [&](float t) { a += (n() - a) * .3f; return a * expf(-t * 60) + tone(130, t, 30) * .7f + (t > .09f ? tone(210, t - .09f, 50) + n() * expf(-(t - .09f) * 200) : 0); });
-        make(E_CASH, 1.0f, [&](float t) { return tone(1320, t, 9) + tone(1980, t - .09f, 6) + .5f * tone(2640, t - .18f, 5) + n() * .3f * expf(-t * 90); });
+        make(E_ROOF, 1.0f, [&](float t) { return tone(1320, t, 9) + tone(1980, t - .09f, 6) + .5f * tone(2640, t - .18f, 5); });
+        make(E_RADIO, .16f, [&](float t) { a += (n() - a) * .4f; return a * .5f * expf(-t * 18) + tone(1480, t - .03f, 45) * .5f + tone(990, t - .07f, 45) * .5f; }); // somebody presses the button
+        make(E_WON, 2.4f, [&](float t) { static const float F[] = { 392, 494, 587, 784, 988 }; float s = 0; for (int k = 0; k < 5; k++) { const float u = t - (k < 4 ? .13f * k : .62f); s += tone(F[k], u, k < 3 ? 4.f : 2.2f) + .35f * tone(F[k] * 2, u, 6) + .12f * tone(F[k] * 3, u, 9); } return s; });
+        make(E_LOST, 1.5f, [&](float t) { return tone(294, t, 4) + .4f * tone(588, t, 7) + tone(277, t - .22f, 4) + tone(196, t - .46f, 2.6f) + .4f * tone(392, t - .46f, 5); });
         make(E_PICK, .45f, [&](float t) { return tone(520, t, 14) + tone(780, t - .1f, 9); });
         make(E_HORN, .5f, [&](float t) { float s = 0; for (float f : { 392.f, 494.f }) for (int h = 1; h < 7; h++) s += sinf(2 * PI * f * h * t) / h; return s * smooth(0, .02f, t) * (1 - smooth(.42f, .5f, t)); });
         make(E_CHUTE, .7f, [&](float t) { a += (n() - a) * (.05f + .5f * smooth(0, .16f, t)); return a * smooth(0, .15f, t) * expf(-t * 5) + tone(70, t - .16f, 14) * 1.2f; });
@@ -72,7 +75,7 @@ struct Audio {
     void play(int id, float g, float rate = 1) { if (!ok || g < .01f) return; Voice v = { &snd[id], 0, rate, g }; EnterCriticalSection(&cs); if (voices.size() < 32) voices.push_back(v); LeaveCriticalSection(&cs); }
 
     void listen(Game& G, bool on, vec3 cam, float jet_) { // what is there to hear right now
-        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f, .9f, .3f, .4f, .2f, .4f, .4f, .5f, .3f };
+        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f, .9f, .3f, .4f, .2f, .4f, .4f, .5f, .3f, .16f, .42f, .4f };
         for (int e : G.ev) play(e, LOUD[e], .94f + .12f * rnd01(r));
         G.ev.clear();
         if (!on) { city = .25f; wind = .08f; engine = rotor = groan = hall = skid = siren = jet = fan = 0; return; }

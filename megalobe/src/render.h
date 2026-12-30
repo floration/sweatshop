@@ -66,7 +66,7 @@ struct Renderer {
     VkDescriptorSetLayout dl = 0; VkDescriptorPool dp = 0; VkDescriptorSet ds = 0; VkPipelineLayout pl = 0;
     VkPipeline pBox, pBoxIn, pMesh, pSky, pShBox, pShMesh, pCloud, pTaa, pDown, pUp, pPost, pUi;
     int W = 0, H = 0, RW = 0, RH = 0; float scale = 1; std::string shotPath; bool fresh = true; float pvp[16]; vec3 pcam; float gpu[6] = {}; int drawn = 0; std::string card;
-    struct Ball { vec3 c; float r, lean; vec3 h; };
+    struct Ball { vec3 c; float r, lean, amp; vec3 h; }; // lean: how far it can be from where it was built, in the wind there is now
     std::vector<Ball> ball; const City* city = 0; const Models* models = 0;
 
     // ---- memory
@@ -221,7 +221,7 @@ struct Renderer {
         VKC(vkDeviceWaitIdle(dev)); city = &c; freeBuf(boxes); freeBuf(looks); freeBuf(cells); const VkBufferUsageFlags SB = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         boxes = makeBuf(c.box.size() * sizeof(Box), SB); memcpy(boxes.p, c.box.data(), c.box.size() * sizeof(Box)); looks = makeBuf(c.looks.size() * sizeof(Look), SB); memcpy(looks.p, c.looks.data(), c.looks.size() * sizeof(Look)); cells = makeBuf(sizeof c.cells, SB); memcpy(cells.p, c.cells, sizeof c.cells);
         fill(sky, c.sky.data(), c.sky.size()); std::vector<u16> t(c.top.size()); for (size_t i = 0; i < t.size(); i++) t[i] = half(c.top[i]); fill(top, t.data(), t.size() * 2);
-        ball.resize(c.box.size()); for (size_t i = 0; i < ball.size(); i++) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.lean = c.bld[b.bld].amp * 2; }
+        ball.resize(c.box.size()); for (size_t i = 0; i < ball.size(); i++) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; }
         fresh = true; writeSet();
     }
     void writeSet() {
@@ -275,7 +275,7 @@ struct Renderer {
         // ---- which boxes, near ones first
         static std::vector<u64> key; key.clear(); static std::vector<u32> inside; inside.clear(); u32* ix = (u32*)uidx[fr].p; u32 ni = 0; const float kx = sqrtf(1 + tx * tx), ky = sqrtf(1 + ty * ty), pix = 2 * ty / RH;
         for (size_t i = 0; i < ball.size(); i++) {
-            const Ball& b = ball[i]; const vec3 d = b.c - f.cam; const float R = b.r + b.lean, z = dot(d, f.f); if (z < -R) continue; if (fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; if (b.r < z * pix * .35f) continue;
+            ball[i].lean = ball[i].amp * city->wind; const Ball& b = ball[i]; const vec3 d = b.c - f.cam; const float R = b.r + b.lean, z = dot(d, f.f); if (z < -R) continue; if (fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; if (b.r < z * pix * .35f) continue;
             vec3 e = V(tmax(0.f, fabsf(d.x) - b.h.x), tmax(0.f, fabsf(d.y) - b.h.y), tmax(0.f, fabsf(d.z) - b.h.z)); float dist = len(e);
             if (dist < 1 + b.lean) { const vec3 o = city->off(city->box[i].bld, f.cam.y); e = V(fabsf(d.x + o.x) - b.h.x, fabsf(d.y) - b.h.y, fabsf(d.z + o.z) - b.h.z); if (e.x < .5f && e.y < .5f && e.z < .5f) { if (city->box[i].kind != K_EARTH || f.cam.y < .3f) { inside.push_back((u32)i); continue; } } }
             if (city->box[i].kind == K_EARTH) dist = 1e6f; u32 q32; memcpy(&q32, &dist, 4); key.push_back((u64)q32 << 32 | i);
@@ -289,7 +289,7 @@ struct Renderer {
             for (size_t i = 0; i < f.draw.size(); i++) {
                 const Draw& d = f.draw[i]; const vec3 c = V(d.i.p[0], d.i.p[1], d.i.p[2]); const float R = models->reach[d.mesh] * d.i.r[2] + 1, dist = len(c); int lod;
                 if (!p) { const float z = dot(c, f.f); if (z < -R || fabsf(dot(c, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(c, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; const float s = R / tmax(dist, .1f) / pix; if (s < .6f) continue; lod = s > 110 ? 0 : s > 38 ? 1 : 2; }
-                else { const float Q = RAD[p - 1]; if (d.mesh == M_PINPOST || d.i.r[2] <= 0 || fabsf(dot(c, lr) - sc_[p - 1].x) > Q + R || fabsf(dot(c, lu) - sc_[p - 1].y) > Q + R || (p == 3 && R < 2)) continue; lod = p == 1 ? 1 : 2; }
+                else { const float Q = RAD[p - 1]; if (d.mesh == M_PINPOST || d.mesh == M_RING ||d.i.r[2] <= 0 || fabsf(dot(c, lr) - sc_[p - 1].x) > Q + R || fabsf(dot(c, lu) - sc_[p - 1].y) > Q + R || (p == 3 && R < 2)) continue; lod = p == 1 ? 1 : 2; }
                 where[p][i] = d.mesh * LODS + lod; grp[p][d.mesh][lod].n++;
             }
             for (int m = 0; m < MESHES; m++) for (int l = 0; l < LODS; l++) grp[p][m][l].first = no, no += grp[p][m][l].n;
