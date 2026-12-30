@@ -134,19 +134,21 @@ static bool liveKeys(int f, Game& G, Scene& S) {
     struct Key { int at, k, hold; }; static const Key K[] = {
         { 60, VK_DOWN, 1 }, { 64, VK_DOWN, 1 }, { 68, VK_RETURN, 1 }, { 80, VK_RIGHT, 1 }, { 84, VK_LEFT, 1 }, { 88, VK_DOWN, 1 }, { 92, VK_DOWN, 1 }, { 96, VK_LEFT, 1 }, { 130, VK_RIGHT, 1 }, { 160, VK_ESCAPE, 1 },
         { 200, VK_RETURN, 1 }, { 220, 'W', 500 }, { 500, VK_SHIFT, 200 }, { 600, VK_SPACE, 1 }, { 800, 'C', 1 }, { 1000, 'E', 1 }, { 1020, 'W', 700 }, { 1200, 'D', 100 }, { 1400, 'V', 1 }, { 1750, 'S', 300 }, { 2200, 'M', 1 }, { 2300, 'M', 1 },
-        { 2400, VK_ESCAPE, 1 }, { 2420, VK_DOWN, 1 }, { 2424, VK_RETURN, 1 }, { 2440, VK_RETURN, 1 }, { 2460, VK_ESCAPE, 1 }, { 2480, VK_DOWN, 1 }, { 2484, VK_DOWN, 1 }, { 2488, VK_DOWN, 1 }, { 2492, VK_RETURN, 1 }, { 2520, VK_ESCAPE, 1 }, { 2540, VK_UP, 1 }, { 2544, VK_RETURN, 1 },
+        { 2400, VK_ESCAPE, 1 }, { 2420, VK_DOWN, 1 }, { 2424, VK_RETURN, 1 }, { 2440, VK_RETURN, 1 }, { 2460, VK_ESCAPE, 1 }, { 2480, VK_DOWN, 1 }, { 2484, VK_DOWN, 1 }, { 2488, VK_DOWN, 1 }, { 2492, VK_RETURN, 1 }, { 2520, VK_ESCAPE, 1 }, { 2523, VK_DOWN, 1 }, { 2525, VK_DOWN, 1 }, { 2527, VK_DOWN, 1 }, { 2529, VK_DOWN, 1 }, { 2531, VK_RETURN, 1 }, { 2533, VK_RETURN, 1 }, { 2535, VK_DOWN, 1 }, { 2536, VK_RETURN, 1 }, { 2538, VK_ESCAPE, 1 }, { 2540, VK_UP, 1 }, { 2544, VK_RETURN, 1 },
         { 2600, VK_DOWN, 1 }, { 2604, VK_RETURN, 1 }, { 2700, VK_UP, 1 }, { 2704, VK_RETURN, 1 }, { 2900, 'H', 1 }, { 3100, 'W', 60 }, { 3200, 'E', 1 }, { 3300, VK_SPACE, 1500 }, { 4000, 'W', 800 }, { 640, VK_LBUTTON, 90 },
         { 4950, 'E', 1 }, { 4970, '2', 1 }, { 4980, '5', 1 }, { 4990, '0', 1 }, { 5000, VK_RETURN, 1 }, { 6000, VK_ESCAPE, 1 } };
     for (const Key& k : K) { if (f == k.at) g_keys[k.k] = true; if (f == k.at + k.hold) g_keys[k.k] = false; }
     if (f == 790) G.owns[0] = G.owns[1] = true;
+    if (f == 2539) { bool all = true; for (int i = 0; i < Game::OWN; i++) all &= G.has(i); for (int i = 0; i < 4; i++) all &= G.lv(i) == 3 && !G.up[i]; check(G.dev[0] && G.dev[1] && all && !G.owns[5], "live: dev mode gives every vehicle and upgrade, and buys nothing"); G.dev[0] = G.dev[1] = false; }
+    if (f == 6050) G.dev[1] = true;
     if (f == 995 || f == 3195) for (const Veh& v : G.veh) if (v.mesh == (f == 995 ? M_SPORT : M_HELI)) { for (int k = 0; k < 8; k++) { const vec3 p = v.pos + V(cosf(k * .785f) * 2.8f, .3f, sinf(k * .785f) * 2.8f); if (!G.blocked(p)) { G.pos = p; break; } } } // walk up to it
     static int page = -1, mode = -1; static u32 seed = 0, first = G.C.seed; static unsigned pages = 0, modes = 0; pages |= 1u << S.page; modes |= 1u << G.mode;
-    if (page != S.page || mode != G.mode || seed != G.C.seed) { page = S.page; mode = G.mode; seed = G.C.seed; static const char* const P[] = { "play", "title", "pause", "settings", "upgrades", "controls", "map" }; static const char* const M_[] = { "on foot", "driving", "flying", "riding" }; LOG("      live frame %d: %s, %s, city %u, height %.0f m", f, P[page], M_[mode], seed, G.me().y); }
+    if (page != S.page || mode != G.mode || seed != G.C.seed) { page = S.page; mode = G.mode; seed = G.C.seed; static const char* const P[] = { "play", "title", "pause", "settings", "upgrades", "controls", "map", "dev mode" }; static const char* const M_[] = { "on foot", "driving", "flying", "riding" }; LOG("      live frame %d: %s, %s, city %u, height %.0f m", f, P[page], M_[mode], seed, G.me().y); }
     static bool swung = false; swung |= G.web; if (f == 4910) for (const City::Entry& e : G.C.entry) { const int b = G.C.mass[e.m].bld; if (b && G.C.bld[b].size == 3) { G.mode = FOOT; G.pos = G.C.bankAt(e.m, 7, 5, 0) + V(0, .02f, 0); G.vel = V(0, 0, 0); G.who = 0; break; } } // into an elevator
     if (f == 5990) check(!G.trip.state && G.room && fabsf(G.pos.y - 249 * 4) < 8, "live: typed 250 in an elevator, came out at floor %d", (int)(G.pos.y / 4 + .1f) + 1);
     if (f < 6060) return true;
     check(swung, "live: swung from a thread");
-    check(pages == 127, "live: every page was shown (%02x)", pages); check((modes & 3) == 3, "live: walked and drove"); check((modes & 4) != 0 && G.highest > 20, "live: flew, up to %.0f m", G.highest); check(seed != first, "live: a second city was built"); return false;
+    check(pages == 255, "live: every page was shown (%02x)", pages); check((modes & 3) == 3, "live: walked and drove"); check((modes & 4) != 0 && G.highest > 20, "live: flew, up to %.0f m", G.highest); check(seed != first, "live: a second city was built"); return false;
 }
 static void pictures(Game& G, Scene& S, Renderer& R, const std::string& what) {
     City& C = G.C; static FrameDesc fd; int n = 0; float t = 40; const float dt = 1 / 60.f;
@@ -213,5 +215,6 @@ static void pictures(Game& G, Scene& S, Renderer& R, const std::string& what) {
     if (want("cabpanel")) { G.begin(); G.pos = G.sky.stops[5].p + V(2.6f, .05f, 3.4f); G.yaw = -.7f; Input in; G.tick(dt, in); in.use = true; G.tick(dt, in); in.use = false; play("cabpanel", 10, 3, in); G.hail = -1; } if (want("cabstop")) { G.begin(); G.pos = G.sky.stops[5].p + V(9, .05f, 11); if (G.blocked(G.pos)) G.unstick(); G.yaw = yawOf(G.sky.stops[5].p - G.pos); G.pitch = .02f; play("cabstop", 10, 3, Input()); }
     if (want("tourgate")) { G.begin(); G.pos = V(AIR_X + 462, .3f, zX + 60); G.yaw = .6f; play("tourgate", 10, 3, Input()); } if (want("jetstand")) { G.begin(); G.pos = V(AIR_X + 452, .3f, zX - 520); G.yaw = .85f; play("jetstand", 10, 3, Input()); } if (want("skystand") && !C.sky2.empty()) { G.begin(); G.pos = V(C.sky2[0].x + 14, C.skyY + .05f, C.sky2[0].z0 + 150); G.yaw = .35f; play("skystand", 10, 90, Input()); }
     G.begin(); G.have = G.carry = true; G.job = G.offer.back(); play("job", 14, 10, Input());
+    if (want("dev")) { G.dev[0] = true; S.go(PG_DEV); shoot("dev", true, true); G.dev[0] = false; }
     S.go(PG_MAP); if (want("map")) shoot("map", true, true); S.go(PG_PAUSE); if (want("pause")) shoot("pause", true, true); S.go(PG_SET); if (want("settings")) shoot("settings", true, true); S.go(PG_SHOP); if (want("shop")) shoot("shop", true, true); S.go(PG_KEYS); if (want("keys")) shoot("keys", true, true);
 }

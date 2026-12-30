@@ -67,6 +67,8 @@ CONTROLS
   Settings has how far the towers sway (from like real ones to terrifying), the time of day, and the size of the picture.
   Lens is the opposite of a tilt shift. Looming: the view widens when you stand below a giant, so its walls race together, and
   narrows when you see the towers from afar, so they stack up behind the haze. Towering does more of it, plain none.
+  Dev mode (Esc, Dev mode) has two switches: every vehicle, and everything upgraded. Nothing is bought: switched off again, you have
+  what you earned.
   Falling without a parachute costs you a $25 hospital bill.
 
 BUILD

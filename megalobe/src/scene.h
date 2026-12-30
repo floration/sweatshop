@@ -3,7 +3,7 @@
 #include "audio.h"
 #include "ui.h"
 
-enum Page { PG_PLAY, PG_TITLE, PG_PAUSE, PG_SET, PG_SHOP, PG_KEYS, PG_MAP };
+enum Page { PG_PLAY, PG_TITLE, PG_PAUSE, PG_SET, PG_SHOP, PG_KEYS, PG_MAP, PG_DEV };
 struct Settings { int sens = 5, vol = 7, scale = 10, fov = 62, sway = 1, clock = 0, shadows = 1, lens = 1; };
 static const char* const LENS_NAME[] = { "PLAIN", "LOOMING", "TOWERING" };
 static const float LENS_K[] = { 0, 1, 1.8f };
@@ -292,12 +292,13 @@ struct Scene {
 
     // ---- menus
     struct Item { std::string name, value; int id; };
-    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_LENS, I_FULL, I_OWN, I_UP = I_OWN + Game::OWN };
+    enum { I_START, I_NEW, I_SHOP, I_SET, I_KEYS, I_QUIT, I_TITLE, I_BACK, I_SENS, I_VOL, I_SCALE, I_FOV, I_SWAY, I_CLOCK, I_SHADOW, I_LENS, I_FULL, I_DEV, I_DEV0, I_DEV1, I_OWN, I_UP = I_OWN + Game::OWN };
     std::vector<Item> items() const {
         std::vector<Item> m; auto add_ = [&](const char* n, int id, std::string v = "") { Item i = { n, v, id }; m.push_back(i); };
         if (page == PG_TITLE) add_("ENTER THE CITY", I_START), add_("BUILD ANOTHER CITY", I_NEW), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("QUIT", I_QUIT);
-        if (page == PG_PAUSE) add_("CARRY ON", I_START), add_("UPGRADES", I_SHOP), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("BACK TO THE TITLE", I_TITLE);
-        if (page == PG_SHOP) { for (int i : { 0, 3, 2, 1, 4, 5 }) add_((std::string("YOUR OWN ") + Game::ownName(i)).c_str(), I_OWN + i, G.owns[i] ? (Game::ownFlies(i) ? "H BRINGS IT" : "C BRINGS IT") : "$" + std::to_string(Game::price(i))); for (int i = 0; i < 4; i++) add_(Game::upName(i), I_UP + i, G.up[i] >= 3 ? "BEST THERE IS" : "$" + std::to_string(G.upCost(i)) + "   " + std::to_string(G.up[i]) + "/3"); add_("BACK", I_BACK); }
+        if (page == PG_PAUSE) add_("CARRY ON", I_START), add_("UPGRADES", I_SHOP), add_("SETTINGS", I_SET), add_("CONTROLS", I_KEYS), add_("DEV MODE", I_DEV, G.dev[0] || G.dev[1] ? "ON" : ""), add_("BACK TO THE TITLE", I_TITLE);
+        if (page == PG_DEV) add_("EVERY VEHICLE", I_DEV0, G.dev[0] ? "ON" : "OFF"), add_("EVERYTHING UPGRADED", I_DEV1, G.dev[1] ? "ON" : "OFF"), add_("BACK", I_BACK);
+        if (page == PG_SHOP) { for (int i : { 0, 3, 2, 1, 4, 5 }) add_((std::string("YOUR OWN ") + Game::ownName(i)).c_str(), I_OWN + i, G.has(i) ? (Game::ownFlies(i) ? "H BRINGS IT" : "C BRINGS IT") : "$" + std::to_string(Game::price(i))); for (int i = 0; i < 4; i++) add_(Game::upName(i), I_UP + i, G.lv(i) >= 3 ? "BEST THERE IS" : "$" + std::to_string(G.upCost(i)) + "   " + std::to_string(G.up[i]) + "/3"); add_("BACK", I_BACK); }
         if (page == PG_SET) add_("MOUSE SPEED", I_SENS, std::to_string(set.sens)), add_("VOLUME", I_VOL, std::to_string(set.vol)), add_("PICTURE", I_SCALE, std::to_string(set.scale * 10) + "%"), add_("FIELD OF VIEW", I_FOV, std::to_string(set.fov)), add_("LENS", I_LENS, LENS_NAME[set.lens]), add_("SWAY", I_SWAY, SWAY_NAME[set.sway]), add_("TIME OF DAY", I_CLOCK, CLOCK_NAME[set.clock]), add_("SHADOWS", I_SHADOW, set.shadows ? "ON" : "OFF"), add_("FULL SCREEN", I_FULL, ""), add_("BACK", I_BACK);
         if (page == PG_KEYS) add_("BACK", I_BACK);
         return m;
@@ -307,11 +308,11 @@ struct Scene {
     void go(int p) { page = p; sel = 0; }
     void turn(int id, int d) {
         auto step = [&](int& v, int a, int b, int s = 1) { v = tmax(a, tmin(b, v + d * s)); };
-        if (id == I_SENS) step(set.sens, 1, 15); if (id == I_VOL) step(set.vol, 0, 10); if (id == I_SCALE) step(set.scale, 4, 15); if (id == I_FOV) step(set.fov, 45, 90, 3); if (id == I_SWAY) set.sway = (set.sway + d + 4) % 4; if (id == I_CLOCK) set.clock = (set.clock + d + 6) % 6; if (id == I_LENS) set.lens = (set.lens + d + 3) % 3; if (id == I_SHADOW) set.shadows ^= 1; apply();
+        if (id == I_SENS) step(set.sens, 1, 15); if (id == I_VOL) step(set.vol, 0, 10); if (id == I_SCALE) step(set.scale, 4, 15); if (id == I_FOV) step(set.fov, 45, 90, 3); if (id == I_SWAY) set.sway = (set.sway + d + 4) % 4; if (id == I_CLOCK) set.clock = (set.clock + d + 6) % 6; if (id == I_LENS) set.lens = (set.lens + d + 3) % 3; if (id == I_SHADOW) set.shadows ^= 1; if (id == I_DEV0 || id == I_DEV1) G.dev[id - I_DEV0] ^= true; apply();
     }
     void menu() {
         const float W = ui.W; if (page != PG_TITLE) ui.rect(0, 0, W, 1080, hexC(U_INK, .62f)); else { const size_t n = ui.v->size(); ui.rect(0, 0, 1100, 1080, hexC(U_INK, .66f)); for (size_t i = n; i < ui.v->size(); i++) if ((*ui.v)[i].x > 1) (*ui.v)[i].a = 0; }
-        const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "UPGRADES", "CONTROLS", "" }; ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
+        const char* const T_[] = { "", "MEGALOBE", "PAUSED", "SETTINGS", "UPGRADES", "CONTROLS", "", "DEV MODE" }; if (page == PG_DEV) ui.text(104, 370, "C AND H BRING VEHICLES, AGAIN FOR THE NEXT. YOUR OWN PROGRESS STAYS AS IT IS", 3, hexC(U_AMBER)); ui.text(100, page == PG_KEYS ? 70.f : 190.f, T_[page], page == PG_TITLE ? 16.f : 12.f, hexC(U_PAPER));
         if (page == PG_TITLE) ui.textf(104, 400, 3, hexC(U_AMBER), 0, G.done ? "%d DELIVERIES   $%d   HIGHEST FLOOR %d" : "3604 BLOCKS AND 1310 FLOORS", G.done, G.money, (int)(G.highest / 4) + 1); if (page == PG_SHOP) ui.textf(104, 340, 4, hexC(U_AMBER), 0, "$%d", G.money); if (page == PG_PAUSE) ui.textf(104, 370, 3, hexC(U_AMBER), 0, "$%d   %d DELIVERIES   ROOFS CLIMBED %d OF %d", G.money, G.done, G.found(), G.roofs());
         if (page == PG_KEYS) { static const char* const K[][2] = { { "WASD", "WALK, DRIVE, FLY" }, { "MOUSE", "LOOK. STEERS WHATEVER FLIES" }, { "SHIFT", "RUN, FLY FASTER, AFTERBURNER" }, { "SPACE", "JUMP, HANDBRAKE, TAKE OFF AND CLIMB" }, { "SPACE IN THE AIR", "PARACHUTE, LEAP OFF A THREAD OR A WALL" }, { "LEFT MOUSE", "HOLD TO SWING, LET GO TO FLY ON" }, { "RIGHT MOUSE", "PULLS YOU TO WHERE YOU LOOK. CATCHES AIR TAXIS TOO" }, { "W AND S IN A JET", "FASTER, AND SLOWER UNTIL IT HOVERS" }, { "W INTO A WALL", "JUMP AT IT AND CLIMB. CTRL LETS GO" }, { "CTRL", "DESCEND" }, { "E", "GET IN, ON OR OUT. LIFTS, ELEVATORS, WINDOWS" }, { "0-9 IN AN ELEVATOR", "THE FLOOR. ALSO W S, A D AND THE WHEEL" }, { "Q", "LIFT DOWN" }, { "C", "BRINGS WHAT YOU OWN ON WHEELS. AGAIN: THE NEXT" }, { "H", "BRINGS WHAT YOU OWN WITH WINGS. AGAIN: THE NEXT" }, { "V", "CHANGE THE VIEW" }, { "M", "MAP" }, { "G", "DROP THE JOB" }, { "F11", "FULL SCREEN" } }; float y = 215; for (auto& k : K) ui.text(104, y, k[0], 3, hexC(U_AMBER)), ui.text(520, y, k[1], 3, hexC(U_PAPER)), y += 38; }
         const std::vector<Item> m = items(); for (int i = 0; i < (int)m.size(); i++) { const bool on = i == sel; const float y = rowY(i); if (on) ui.rect(100, y - 13, 6, 54, hexC(U_AMBER)); ui.text(124, y, m[i].name.c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); if (!m[i].value.empty()) ui.text(620, y, ((on && page == PG_SET ? "< " : "") + m[i].value + (on && page == PG_SET ? " >" : "")).c_str(), 3, hexC(on ? U_AMBER : U_PAPER)); }

@@ -35,7 +35,10 @@ struct Game {
     static int ownMesh(int i) { static const int M[OWN] = { M_SPORT, M_HELI, M_SUPER, M_BIKE, M_FLYCAR, M_JET }; return M[i]; }
     static u32 ownTint(int i) { static const u32 K[OWN] = { 0xc8301c, 0xe8b030, 0xe8c818, 0x18a048, 0x1868d8, 0xd8dce0 }; return K[i]; }
     static bool ownFlies(int i) { return i == 1 || i > 3; }
-    bool purchase(int i) { if (owns[i] || money < price(i)) return false; money -= price(i); owns[i] = true; last[ownFlies(i)] = i; ev.push_back(E_CASH); return true; }
+    bool dev[2] = {}; // dev mode: every vehicle, everything upgraded. What was really bought stays as it is underneath
+    bool has(int i) const { return owns[i] || dev[0]; }
+    int lv(int i) const { return dev[1] ? 3 : up[i]; }
+    bool purchase(int i) { if (has(i) || money < price(i)) return false; money -= price(i); owns[i] = true; last[ownFlies(i)] = i; ev.push_back(E_CASH); return true; }
     int last[2] = { -1, -1 }; double calledT[2] = { -1e9, -1e9 }; // what C and H brought last
     struct Stand { vec3 p; int bld; double gone; int mesh; float yaw; u32 tint; }; std::vector<Stand> stand; // where something to fly waits. gone: when it was taken
     // roofs one got to without flying there
@@ -47,7 +50,7 @@ struct Game {
 
     static const char* upName(int i) { static const char* const N[] = { "RUNNING SHOES", "ENGINES ON WHEELS", "ENGINES IN THE AIR", "EXPRESS LIFT PASS" }; return N[i]; }
     int upCost(int i) const { return (i == 2 ? 400 : i == 3 ? 300 : 200) * (up[i] + 1) * (up[i] + 1); }
-    bool buy(int i) { if (up[i] >= 3 || money < upCost(i)) return false; money -= upCost(i); up[i]++; ev.push_back(E_CASH); return true; }
+    bool buy(int i) { if (lv(i) >= 3 || money < upCost(i)) return false; money -= upCost(i); up[i]++; ev.push_back(E_CASH); return true; }
 
     // ---- where things are, in words
     static std::string nth(int n) { const char* e = n % 100 / 10 == 1 ? "TH" : n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH"; return std::to_string(n) + e; }
@@ -178,7 +181,7 @@ struct Game {
             if (in.back) { trip.state = 0; return; } if (!in.use && !in.enter) return;
             const int here = (C.mass[room].y0 >> 4) + row; trip.pick = tmax(0, trip.pick); trip.from = here; trip.goal = trip.pick; trip.tm = 0; if (trip.pick <= trip.top) { if (!findFloor(room, trip.pick, trip.tm, trip.tr)) { ev.push_back(E_NOPE); return; } trip.goal = (C.mass[trip.tm].y0 >> 4) + trip.tr; if (trip.goal == here) { trip.state = 0; ev.push_back(E_NOPE); return; } } trip.state = 2; ev.push_back(E_SLIDE); return;
         }
-        if (trip.state == 2) { if (gateT > 0) return; trip.state = 3; trip.t = trip.all = clampf(2 + abs(trip.goal - trip.from) / 140.f, 2, 9.5f) * (1 - .15f * up[3]); if (trip.tm) { const City::Bank A = City::bankOf(C.mass[room]), Z = City::bankOf(C.mass[trip.tm]); yaw = wrapAngle(yaw + City::faceYaw(Z.f) - City::faceYaw(A.f)); int kz = tmin(k, Z.n - 1); if (blocked(before(trip.tm, trip.tr, kz))) kz = 0; board(trip.tm, trip.tr, kz, clampf(a - k * 14, 3.4f, 10.6f), clampf(b, 3.4f, 10.6f)); } return; }
+        if (trip.state == 2) { if (gateT > 0) return; trip.state = 3; trip.t = trip.all = clampf(2 + abs(trip.goal - trip.from) / 140.f, 2, 9.5f) * (1 - .15f * lv(3)); if (trip.tm) { const City::Bank A = City::bankOf(C.mass[room]), Z = City::bankOf(C.mass[trip.tm]); yaw = wrapAngle(yaw + City::faceYaw(Z.f) - City::faceYaw(A.f)); int kz = tmin(k, Z.n - 1); if (blocked(before(trip.tm, trip.tr, kz))) kz = 0; board(trip.tm, trip.tr, kz, clampf(a - k * 14, 3.4f, 10.6f), clampf(b, 3.4f, 10.6f)); } return; }
         trip.t -= dt; if (trip.t > 0) return; trip.state = 0; ev.push_back(E_DING);
         if (!trip.tm) { const int b_ = C.mass[room].bld; const Hoist& h = hoist(b_); pos = h.r + C.off(b_, h.r.y) + V(0, .01f, 0); vel = V(0, 0, 0); ground = true; attach(pos, b_, who, lean); room = 0; cabK = -1; blink = 1; }
     }
@@ -226,7 +229,7 @@ struct Game {
     void climb(float dt, const Input& in) {
         if (who) ride(pos, who, lean); const vec3 n = clingN, side = cross(n * -1.f, UP); if (in.down) { cling = false; vel = V(0, 0, 0); return; }
         if (in.jump) { const vec3 d = dirFrom(yaw, 0); cling = false; vel = n * 6 + UP * 8 + (dot(d, n) > -.2f ? d * 9 : V(0, 0, 0)); ev.push_back(E_STEP); return; }
-        const float s = (in.run ? 8.5f : 4.8f) * (1 + .22f * up[0]), sx = dot(cross(dirFrom(yaw, 0), UP), side) < 0 ? -1.f : 1.f; wallV = tmax(0.f, wallV - 22 * dt); vec3 m = (UP * (in.z * s + (in.z >= 0 ? wallV : 0)) + side * (in.x * s * .8f * sx)) * dt; const int c = tmax(1, (int)ceilf(len(m) / .12f)); m = m * (1.f / c); const vec3 p0 = pos;
+        const float s = (in.run ? 8.5f : 4.8f) * (1 + .22f * lv(0)), sx = dot(cross(dirFrom(yaw, 0), UP), side) < 0 ? -1.f : 1.f; wallV = tmax(0.f, wallV - 22 * dt); vec3 m = (UP * (in.z * s + (in.z >= 0 ? wallV : 0)) + side * (in.x * s * .8f * sx)) * dt; const int c = tmax(1, (int)ceilf(len(m) / .12f)); m = m * (1.f / c); const vec3 p0 = pos;
         for (int i = 0; i < c && len(m) > 1e-5f; i++) {
             vec3 q = pos + m; if (blocked(q)) { bool ok = false; for (float o = .1f; o < 2.4f && !ok; o += .1f) if (!blocked(q + n * o)) q += n * o, ok = true; if (!ok) { wallV = 0; break; } }
             const float w = wallAt(q, n, .9f); if (w < .9f) pos = q - n * w; else { if (m.y > 0 && mantle(q, n)) return; if (wallAt(q, n, 3.4f) >= 3.4f) break; pos = q; }
@@ -313,7 +316,7 @@ struct Game {
             if (k == 0 && (j.a.kind || j.b.kind)) continue;
             if (k == 1 && (j.a.kind || (j.b.kind != 1 && j.b.kind != 3))) { if (n < 330) continue; }
             if (k == 2 && !j.b.kind) continue;
-            if (!owns[1] && (!reach(j.a) || !reach(j.b))) continue; // nothing one could not get to
+            if (!has(1) && (!reach(j.a) || !reach(j.b))) continue; // nothing one could not get to
             if (j.a.kind == 0 && blocked(j.a.p + V(0, .05f, 0))) continue;
             if (j.b.kind == 0 && blocked(j.b.p + V(0, .05f, 0))) continue;
             const float up_ = fabsf(j.b.p.y - j.a.p.y); j.pay = floorf(18 + dd * .035f + up_ * .055f + (j.a.kind ? 25 : 0)); j.par = 50 + dd / 9 + up_ / 14 + (j.a.kind ? 60 : 0) + (j.b.kind ? 40 : 0);
@@ -328,7 +331,7 @@ struct Game {
     void lifts(float dt, const Input& in) {
         inLift = -1;
         for (size_t i = 0; i < C.lift.size(); i++) {
-            Lift& l = C.lift[i]; const float a = l.vmax / 4.5f, d = l.stop[l.to] - l.y; const float vm = l.vmax * (1 + .35f * up[3]);
+            Lift& l = C.lift[i]; const float a = l.vmax / 4.5f, d = l.stop[l.to] - l.y; const float vm = l.vmax * (1 + .35f * lv(3));
             const vec3 c = cab((int)i); bool in_ = mode == FOOT && fabsf(pos.x - c.x) < 2.1f && fabsf(pos.z - c.z) < 1.9f && pos.y > l.y - .3f && pos.y < l.y + 1.5f;
             if (aboard == (int)i) { if (mode != FOOT || len(pos - c) > 8 || fabsf(d) <= .01f) aboard = -1; else in_ = true; } // nobody falls out of one that moves, however much the tower leans
             if (in_ && fabsf(d) > .01f) { aboard = (int)i; pos.x = clampf(pos.x, c.x - 1.6f, c.x + 1.6f); pos.z = clampf(pos.z, c.z - 1.35f, c.z + 1.35f); }
@@ -352,7 +355,7 @@ struct Game {
         if (who && ground) ride(pos, who, lean); else if (inLift >= 0) { vec3 b = liftLean; const vec3 o = C.off(C.lift[inLift].bld, C.lift[inLift].y); if (liftWas == inLift) pos += V(o.x - b.x, 0, o.z - b.z); liftLean = o; }
         liftWas = inLift; if (inLift >= 0) liftLean = C.off(C.lift[inLift].bld, C.lift[inLift].y);
         const vec3 f = dirFrom(yaw, 0), rt = cross(f, UP); vec3 w = f * in.z + rt * in.x; if (len(w) > 1) w = norm(w);
-        const float sp = (in.run ? 9.5f : 4.8f) * (1 + .22f * up[0]);
+        const float sp = (in.run ? 9.5f : 4.8f) * (1 + .22f * lv(0));
         vec3 pull = V(0, 0, 0);
         if (web) { pull = swing(dt, w); if (in.jump && web) letGo(9), ev.push_back(E_STEP); }
         else if (zip) { zipT += dt; const vec3 d = webEnd() + webN * .5f - V(0, webN.y > .5f ? 0.f : 1.1f, 0) - pos; const float L = len(d); if (L < 1 || zipT > zipD / 50 + .7f || zipStall > .1f || in.jump) { zip = false; webT = 0; if (in.jump) vel = vel * .7f + UP * 6; else if (webN.y > .5f) vel = V(0, 0, 0); else if (!mantle(pos, webN) && wallAt(pos, webN, 2) < 2) { const vec3 v = webN; stick(v); return; } else vel = vel * .3f; } else vel = d * (tmin(52.f, 14 + zipT * 180) / L); }
@@ -394,7 +397,7 @@ struct Game {
     }
     void drive(Veh& v, float dt, const Input& in, bool own) {
         const vec3 f = dirFrom(v.yaw, 0), rt = cross(f, UP); if (v.who && v.down) ride(v.pos, v.who, v.lean);
-        float a = dot(v.vel, f), s = dot(v.vel, rt); const bool bike = v.mesh == M_BIKE, fast = v.mesh == M_SUPER; const float top = (v.mesh == M_BUS ? 26 : fast ? 108 : bike ? 74 : v.mesh == M_SPORT || v.mesh == M_FLYCAR ? 64 : v.mesh == M_TRUCK ? 30 : 46) * (1 + .15f * up[1]), pow_ = (fast ? 29 : bike ? 21 : v.mesh == M_SPORT || v.mesh == M_FLYCAR ? 13 : 8.5f) * (1 + .2f * up[1]); const bool hand = own && in.up && !bike && v.mesh != M_FLYCAR;
+        float a = dot(v.vel, f), s = dot(v.vel, rt); const bool bike = v.mesh == M_BIKE, fast = v.mesh == M_SUPER; const float top = (v.mesh == M_BUS ? 26 : fast ? 108 : bike ? 74 : v.mesh == M_SPORT || v.mesh == M_FLYCAR ? 64 : v.mesh == M_TRUCK ? 30 : 46) * (1 + .15f * lv(1)), pow_ = (fast ? 29 : bike ? 21 : v.mesh == M_SPORT || v.mesh == M_FLYCAR ? 13 : 8.5f) * (1 + .2f * lv(1)); const bool hand = own && in.up && !bike && v.mesh != M_FLYCAR;
         if (bike && own && in.jump && v.down) v.vel.y = 13, v.down = false, ev.push_back(E_WEB); // it leaps
         if (v.down) {
             const float g = own ? in.z : 0; if (g > 0) a += (a < 0 ? 20 : pow_ * (1 - tmax(0.0f, a) / top)) * g * dt; else if (g < 0) a += (a > .5f ? -19 : -6 * (1 + a / 11)) * dt * -g; a -= a * (own ? .05f + (g == 0 ? .22f : 0) : 1.2f) * dt; if (g == 0 && fabsf(a) < .2f) a = 0; if (hand) a = toward(a, 0, 7 * dt);
@@ -446,7 +449,7 @@ struct Game {
     void soar(Veh& v, float dt, const Input& in, bool own) {
         if (v.who && v.down) carry_(v); v.spin = toward(v.spin, own ? 1.f : 0.f, dt * (own ? .8f : .3f)); v.burn = own && in.run && in.z > 0 && v.spin > .6f;
         if (!own) { v.air = 0; if (v.down) { v.vel = V(0, 0, 0); v.pitch = damp(v.pitch, 0, 6, dt); v.roll = damp(v.roll, 0, 6, dt); return; } v.vel.y -= 14 * dt; v.pitch = damp(v.pitch, -.7f, .5f, dt); v.pos += v.vel * dt; if (hits(v, v.pos, false) || v.pos.y < 0) { v.mesh = -1; ev.push_back(E_CRASH); } return; }
-        const float top = (in.run ? 520 : 300) * (1 + .1f * up[2]), was = v.air; float& a = v.air; const bool ready = v.spin > .6f;
+        const float top = (in.run ? 520 : 300) * (1 + .1f * lv(2)), was = v.air; float& a = v.air; const bool ready = v.spin > .6f;
         if (in.z > 0 && ready) a += a < top ? (in.run ? 95 : 48) * (1 - .8f * a / top) * dt : -30 * dt; else if (in.z < 0) a = toward(a, v.down ? -4.f : -9.f, (a > 0 ? 60 : 6) * dt); else a -= a * (v.down ? .16f : .012f) * dt;
         if (was < 343 && a >= 343) ev.push_back(E_BOOM); const float lifted = smooth(28, 72, a); v.aimY = wrapAngle(v.aimY + in.dyaw + (lifted > .3f || v.down ? in.x * .9f * dt : 0)); v.aimP = clampf(v.aimP + in.dpitch, -1.35f, 1.35f);
         const float turn = v.down ? .15f + .8f * tmin(1.f, fabsf(a) / 5) : 1.35f; v.rate = damp(v.rate, clampf(wrapAngle(v.aimY - v.yaw) * 3.2f, -turn, turn), 6, dt); v.yaw = wrapAngle(v.yaw + v.rate * dt); if (!v.down) a -= fabsf(v.rate) * a * .10f * dt;
@@ -474,7 +477,7 @@ struct Game {
     void fly(Veh& v, float dt, const Input& in, bool own) {
         const bool fc = v.mesh == M_FLYCAR; if (v.who && v.down) carry_(v);
         v.spin = toward(v.spin, own ? 1.f : 0.f, dt * (own ? .9f : .35f)); v.turn = fmodf(v.turn + v.spin * 34 * dt, 2 * PI);
-        const vec3 f = dirFrom(v.yaw, 0), rt = cross(f, UP); const float boost = (1 + .22f * up[2]) * (own && in.run ? 1.55f : 1); float lift = own ? (in.up ? 1.f : 0) - (in.down ? 1.f : 0) : -1.f;
+        const vec3 f = dirFrom(v.yaw, 0), rt = cross(f, UP); const float boost = (1 + .22f * lv(2)) * (own && in.run ? 1.55f : 1); float lift = own ? (in.up ? 1.f : 0) - (in.down ? 1.f : 0) : -1.f;
         if (v.down && (lift <= 0 || v.spin < .7f)) { v.vel = V(0, 0, 0); v.pitch = damp(v.pitch, 0, 6, dt); v.roll = damp(v.roll, 0, 6, dt); return; }
         const float F = fc ? 100.f : 62.f; const vec3 g = own ? gust(v.pos) : V(0, 0, 0), want = (own ? f * (in.z * (in.z > 0 ? F : 26)) + rt * (in.x * 28) : V(0, 0, 0)) * boost + V(0, lift > 0 ? 34 * boost : lift < 0 ? (fc && own ? -sink(v, 40) : -26.f) : 0, 0) + g; v.vel = mix(want, v.vel, expf(-(own ? .95f : .5f) * dt)); v.vel.y = damp(v.vel.y, want.y, .9f, dt); if (!own) v.vel.y = tmax(v.vel.y - 6 * dt, -20.f);
         v.pitch = damp(v.pitch, own ? -in.z * (fc ? .12f : .30f) + (dot(v.vel, f) - F * in.z) * (fc ? -.0015f : .002f) : 0, 2.6f, dt); v.roll = damp(v.roll, own ? -in.x * .32f - clampf(yawV * .16f, -.4f, .4f) : 0, 2.8f, dt);
@@ -533,7 +536,7 @@ struct Game {
         say("NO ROOM TO GET OUT", 2);
     }
     void call(bool heli) {
-        std::vector<int> l; for (int i : { 0, 3, 2, 1, 4, 5 }) if (owns[i] && ownFlies(i) == heli) l.push_back(i);
+        std::vector<int> l; for (int i : { 0, 3, 2, 1, 4, 5 }) if (has(i) && ownFlies(i) == heli) l.push_back(i);
         if (l.empty()) { say(heli ? "YOU OWN NOTHING THAT FLIES. SOME WAITS ON TOWERS WITH A GLASS LIFT" : "YOU HAVE NO CAR. YET", 3); ev.push_back(E_NOPE); return; }
         if (mode != FOOT || !ground || inLift >= 0 || room) { say("STAND SOMEWHERE FIRST", 2); return; }
         size_t at = l.size() - 1; for (size_t i = 0; i < l.size(); i++) if (l[i] == last[heli]) at = i; const bool again = t - calledT[heli] < 10; if (again) at = (at + 1) % l.size(); // once more: the next one
