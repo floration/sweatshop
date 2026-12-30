@@ -13,5 +13,6 @@ void main() {
     if (k.misc.w > 0.0) { float s = pos.y*pos.y*0.02*k.misc.w; rel.x += s*sin(v.cam.w*1.3 + d.x + v.cam.x); rel.z += s*sin(v.cam.w*1.7 + d.z + v.cam.z);
         float wk = floor(v.air.w/8.0)/20.0, wy = v.air.w - floor(v.air.w/8.0)*8.0; rel.xz += vec2(sin(wy), -cos(wy))*(s*wk*0.9); }   // leaning the way the wind blows
     n = vec3(dot(k.r0.xyz,nrm.xyz), dot(k.r1.xyz,nrm.xyz), dot(k.r2.xyz,nrm.xyz)); lp = pos - nrm.xyz*0.004;
-    c = vec4(col.rgb*k.tint.rgb, col.a); misc = k.misc; fl = vec2(nrm.w, k.tint.a); gl_Position = proj(rel);
+    bool own = k.misc.w < -21.5 && !(nrm.w > 0.05 && nrm.w < 0.12) && !(nrm.w > 0.5 && k.misc.x > 0.5);   // what stands around inside: only its painted parts take the color, and the lit parts of a lamp
+    c = vec4(col.rgb*(own ? vec3(1.0) : k.tint.rgb), col.a); misc = k.misc; fl = vec2(nrm.w, k.tint.a); gl_Position = proj(rel);
 }

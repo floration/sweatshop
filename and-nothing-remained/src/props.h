@@ -147,6 +147,8 @@ static const Tune RECIPE_T[] = { T_(K_ITEM, a, "1recipe", "this", "this", 0, 0, 
 #undef TT
 
 // ------------------------------------------------------------------ you and the world's dangers
+enum { SET_OLD, SET_FACTORY, SET_BOILER, SET_TILES, SET_SEWER, SET_DRAIN, SET_STEEL, SET_N }; static const char* SET_NAME[] = { "old concrete", "factory", "boiler house", "filthy tiles", "sewer", "storm drain", "rusty tunnel", 0 };   // what a room is made of: walls, floor and ceiling (shaders/rooms.glsl). In every one but the old concrete, platforms are gratings with a railing and stairs are open steel
+static const char* SET_PICK[] = { "mixed", "old concrete", "factory", "boiler house", "filthy tiles", "sewer", "storm drain", "rusty tunnel", 0 };
 struct GameP {
     float hp = 100, run = 8, walk = 3.8f, crouch = .45f, zoom = .5f, jump = 5.2f, armor = .40f, head = 3, back = 200, self = .45f;
     int gear[EQ_N] = { -1, -1, W_PISTOL, W_KNIFE, -1, -1, -1, I_TSHIRT, -1, -1, -1, -1, I_PANTS, I_SOCKS, I_SNEAKERS }, bag[5] = { I_9MM, I_BANDAGE, I_BATTERY, -1, -1 }, bagN[5] = { 60, 2, 2, 1, 1 };
@@ -156,6 +158,7 @@ struct GameP {
     int junk = 3, junkT = 5, junkR = 3; float meds = .55f; int suits = 1; float shield = 30; int vests = 1;
     float lightT = 45, lightFar = 24, lightK = 1, thermoT = 20, darkSee = 5; float nvgT = 90, nvgFar = 38, nvgK = 1; int nvgs = 1; float blood = 1, gibAt = 70; float acidDmg = 30, acidT = 40, swim = 3; int acidSuits = 1;
     float doorT = .8f, roomT = .28f, ladderT = .6f, liftT = 1.2f;
+    int setH = 0, setT = 0; float clutter = 1, lampK = 1, burnDmg = 9;
 };
 typedef GameP TT_g;
 #define TT TT_g
@@ -175,6 +178,7 @@ static const Tune GAME_T[] = {
     T_(K_NUM, nvgT, "2night vision goggles", "goggles_time", "a battery lasts", 1, 1800, 1, " s"), T_(K_NUM, nvgFar, "2night vision goggles", "goggles_reach", "they reach", 3, 120, 1, " m"), T_(K_PCT, nvgK, "2night vision goggles", "goggles_strength", "   how bright", .1f, 4, .05f, "%"), T_(K_YES, nvgs, "2night vision goggles", "goggles_lie", "a pair near every dark place", 0, 1, 1, ""),
     T_(K_PCT, blood, "2gore", "blood", "how much blood", 0, 4, .1f, "%"), T_(K_NUM, gibAt, "2gore", "gibs_from", "tears them apart from, too much", 0, 2000, 5, ""),
     T_(K_NUM, acidDmg, "2deep acid", "acid_damage", "damage a second", 0, 500, 1, ""), T_(K_NUM, acidT, "2deep acid", "acid_suit_time", "a suit lasts in it for", 1, 1800, 1, " s"), T_(K_NUM, swim, "2deep acid", "swim_speed", "swimming", .2f, 15, .1f, " m/s"), T_(K_YES, acidSuits, "2deep acid", "acid_suits", "a suit near every acid zone", 0, 1, 1, ""),
+    TL(setH, "2usual buildings and tunnels", "building_texture", "buildings are made of", SET_PICK), TL(setT, "2usual buildings and tunnels", "tunnel_texture", "tunnels are made of", SET_PICK), T_(K_PCT, clutter, "2usual buildings and tunnels", "clutter", "machines, pipes, trash in them", 0, 3, .1f, "%"), T_(K_PCT, lampK, "2usual buildings and tunnels", "lamps_strength", "lamps inside: how bright", .1f, 4, .05f, "%"), T_(K_NUM, burnDmg, "2usual buildings and tunnels", "burning_trash_damage", "standing in burning trash hurts", 0, 200, 1, ""),
     T_(K_NUM, doorT, "2doors, from picture to black", "door_time", "between outside and inside", .05f, 5, .05f, " s"), T_(K_NUM, roomT, "2doors, from picture to black", "room_time", "between two rooms", .05f, 5, .01f, " s"), T_(K_NUM, ladderT, "2doors, from picture to black", "ladder_time", "a ladder", .05f, 5, .05f, " s"), T_(K_NUM, liftT, "2doors, from picture to black", "elevator_time", "an elevator", .05f, 10, .05f, " s") };
 #undef TT
 static GameP GP;   // the ones being played with. WPN, ITEM and RECIPE (game.h, items.h) are the same for the others

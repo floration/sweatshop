@@ -13,7 +13,7 @@ The way out is underground: every zone has two huts with a green lamp over a dar
 under each leads to the next zone. The four zones make a ring, and a third tunnel leads from the first one to a fifth
 zone in the sky.
 Every zone has three buildings, with an orange lamp over the door and guards outside. Going in loads the
-inside as a zone of its own: rooms, crates, pillars and more guards than outside. The best guarded room
+inside as a zone of its own: run down factories, boiler houses and offices full of rust and trash, with more guards than outside. The best guarded room
 has a red lamp and a better weapon in it.
 Every door you go through is a checkpoint. When you die you're back at that door with what you had there:
 everything you found since is gone, and everybody and everything in that zone is back. Zones you left alive
@@ -172,11 +172,20 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
          built by itself out of its seed. Top left are its rooms as boxes and the ways between them as lines. Click a box to work on that room.
          The big plan is the selected room, 18 x 18 tiles of 3 m. On the right is what you can put there: room 1, 2, 3
          or 4 tiles high, wall, raised floor, platforms, stairs that climb one tile over one, two or three tiles,
-         enemies, items, crates, pillars, low walls, lamps. "floor you work on" is how many tiles up you put things.
+         enemies, items, props. "floor you work on" is how many tiles up you put things.
          Doors, ladders and elevators to other rooms: pick one, click a wall, then pick the room it leads to top left
          (or "to a new room") and click a wall in there. Ways out: as many as you like. A building's come out of any
          of its four walls, a tunnel's of huts in any zone. "look inside" shows the room in 3D.
          "forget the changes in here" goes back to the one that is built by itself.
+         made of    what a room looks like: old concrete, factory, boiler house, filthy tiles, sewer, storm drain, rusty
+                    tunnel. All but the old concrete get steel gratings, railings and open stairs for platforms.
+         props      81 of them in eleven groups, "<" and ">" goes through the groups: crates and cover, electrical,
+                    machinery, pipes, cables, furniture, utensils and tools, trash, the dead, burning, lights. Pipes,
+                    valves, windows and the like stick to the closest wall, others hang from the ceiling, and small
+                    things put on a table lie on it. Every one that's placed has a color, a size, a height, and lights
+                    and fires how strong they are. Burning trash hurts when you stand in it.
+         Buildings and tunnels nobody has changed get a mix of the texture sets and props on their own. What they're
+         made of, how much stands around in them and how bright their lamps are is on the game page.
 themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
          (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
@@ -237,6 +246,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
                     arms black acid deaths big sky beasts goggles burner rooms diver caves
+                    sets props (every texture set, every prop close up)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.

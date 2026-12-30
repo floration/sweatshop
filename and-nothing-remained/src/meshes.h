@@ -7,7 +7,7 @@ struct MeshRange { u32 first, count; };
 
 struct MeshBuilder {
     std::vector<Vtx> v; MeshRange range[M_COUNT];
-    vec3 col; float heat; bool glow; u32 r;
+    vec3 col; float heat; bool glow, paint = false; u32 r;   // paint (propmesh.h): takes the instance's tint, the rest of that model doesn't
     MeshBuilder() { col = V(.2f, .2f, .2f); heat = 0; glow = false; r = 1234567; memset(range, 0, sizeof range); }
     void mat(float R, float G, float B, float h = 0) { col = V(R, G, B); heat = h; }
     float rr(float a, float b) { return a + (b - a) * rnd01(r); }
@@ -16,7 +16,7 @@ struct MeshBuilder {
         vec3 n = norm(cross(b - a, c - a)); if (dot(n, out) < 0) n = -n; vec3 q[3] = { a, b, c };
         for (int i = 0; i < 3; i++) {
             Vtx t; t.p[0] = q[i].x; t.p[1] = q[i].y; t.p[2] = q[i].z;
-            t.n[0] = (int8_t)(n.x * 127); t.n[1] = (int8_t)(n.y * 127); t.n[2] = (int8_t)(n.z * 127); t.n[3] = glow ? 127 : 0;
+            t.n[0] = (int8_t)(n.x * 127); t.n[1] = (int8_t)(n.y * 127); t.n[2] = (int8_t)(n.z * 127); t.n[3] = glow ? 127 : paint ? 10 : 0;
             t.c[0] = (u8)(clampf(col.x, 0, 1) * 255); t.c[1] = (u8)(clampf(col.y, 0, 1) * 255); t.c[2] = (u8)(clampf(col.z, 0, 1) * 255); t.c[3] = (u8)(clampf(heat, 0, 1) * 255); v.push_back(t);
         }
     }
@@ -40,7 +40,7 @@ struct MeshBuilder {
             if (caps) { tri(a, a + o0 * ra, a + o1 * ra, -d); tri(b, b + o0 * rb, b + o1 * rb, d); }
         }
     }
-    void begin(int m) { range[m].first = (u32)v.size(); glow = false; heat = 0; }
+    void begin(int m) { range[m].first = (u32)v.size(); glow = paint = false; heat = 0; }
     void end(int m) { range[m].count = (u32)v.size() - range[m].first; }
 
     void branch(vec3 a, vec3 dir, float L, float rad, int depth) {
@@ -299,6 +299,7 @@ struct MeshBuilder {
               if (k < .05f) mat(.30f, .24f, .18f, 0); else if (k < .20f) mat(sh * .72f, sh * .80f, sh * .95f, 0); else mat(sh * .96f, sh * .98f, sh, 0);   // dirt, blue ice, snow
               if (i == 0) tri(a, c, d, m); else if (i == NR - 1) tri(a, b, c, m); else quad(a, b, c, d, m); }
           for (int k = 0; k < 9; k++) { vec3 n = norm(V(rr(-1, 1), rr(-1, 1), rr(-1, 1))), s = norm(cross(n, V(.3f, 1, .2f))); mat(.22f, .15f, .09f, 0); cyl(n * .9f, n * 1.13f + s * rr(-.18f, .18f), .03f, .012f, 5); } }   // broken branches sticking out
-        end(M_SNOWBALL);
+        end(M_SNOWBALL); roomProps();
     }
+#include "propmesh.h"
 };

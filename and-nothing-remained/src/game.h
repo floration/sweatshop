@@ -30,7 +30,8 @@ static const float EYE = 1.65f, EYE_LOW = 1.02f;
 
 struct Door { vec3 pos = { 0, 0, 0 }; float yaw = 0; int to = -1, toDoor = -1; const char* what = ""; int key = -1, kind = 0; };   // yaw: straight out of it, toward whoever stands in front. key: the other side has the same one. kind: 0 between outside and inside, 1 a door between two rooms, 2 a ladder, 3 an elevator
 struct Deco { vec3 pos, half; vec3 tint; };                              // a painted box you can't bump into
-struct Lamp { vec3 pos; vec3 col; float radius; bool flicker; };
+struct Lamp { vec3 pos; vec3 col; float radius; bool flicker; int prop = -1, kind = 0; float power = 1; };   // prop: which of the props is this lamp, it's drawn together with its light. kind: 0 the old panel (or one over a door outside), 1 a lamp, 2 an alarm light going round, 3 candles
+struct Burn { vec3 pos; float r, h; bool hot; u32 seed; vec3 col; float far_; };   // something that burns all the time: how wide, how high the flames are. hot: you can stand in it, and shouldn't
 struct Item { Stack s; vec3 pos; bool taken; float yaw; };               // lying on the ground
 enum { ST_IDLE, ST_MOVE, ST_SHOOT };
 struct Foe {
@@ -61,6 +62,7 @@ struct Gib { vec3 pos, vel; float t, life, a, spin; bool down; float uv[4][2], u
 struct Area {
     int kind, id; World w; std::vector<Door> doors; std::vector<Deco> deco; std::vector<Lamp> lamps; std::vector<Foe> foes; std::vector<Item> items; std::vector<u8> open; std::vector<u16> flow; SkyNav nav; vec3 start; float startYaw, high; int size = 256, zone = 0; bool black = false; bool sky() const { return w.map == MAP_SKY; }   // zone: the one it is, or the one it belongs to. black: no lamps in there
     bool dark() const { return kind != AR_HILLS; }
+    std::vector<Foe> bodies; std::vector<Stain> blood; std::vector<Burn> burns;   // inside: who was dead long before you came, what they lie in, and what burns
     RoomD made; std::vector<float> ny; std::vector<u8> axis;                 // inside: the plan it was built from. open, flow, ny and axis: for every square meter on each of the four levels, 1 floor, 2 floor with something on it, 0 none, how far from you, how high, and which way the stairs there run (1 north, 2 east)
     int at(vec3 p) const {   // the square somebody stands on, or the one next to it. -1: none
         const int x = (int)floorf(p.x) - G0, z = (int)floorf(p.z) - G0; int best = -1; float bd = 1.7f; for (int k = 0; k < 9 && best < 0; k++) { static const int O[9][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 } }; const int i = x + O[k][0], j = z + O[k][1]; if (i < 0 || j < 0 || i >= GN || j >= GN) continue; for (int l = 0; l < NL; l++) { const int c = (l * GN + j) * GN + i; const float d = fabsf(p.y - ny[c]); if (open[c] == 1 && d < bd) { bd = d; best = c; } } } if (best >= 0 || p.y < 1) return best;
@@ -690,7 +692,10 @@ struct Game {
         while (!fires.empty() && (int)fires.size() >= tmax(1, en.wlMost)) fires.erase(fires.begin()); fires.push_back(q); snd(S_BOOM, q.pos, .8f, 26, 1.3f); snd(S_SIZZLE, q.pos, 1.6f, 22, .45f); for (int i = 0; i < 40; i++) embers(q.pos + side * rnd(-q.l, q.r) + V(0, rnd(0, 1), 0), 1, .1f, 3); }
     static float wallK(const Fire& q) { return clampf(q.t / .5f, 0, 1) * clampf((q.life - q.t) / 1.2f, 0, 1); }   // how tall it is right now, 0..1
     void updateFires(float dt) {
-        burnT -= dt; for (size_t i = 0; i < fires.size();) { Fire& q = fires[i]; q.t += dt; if (q.t >= q.life) { fires.erase(fires.begin() + i); continue; }
+        burnT -= dt; for (const Burn& b : A().burns) { const vec3 d = delta(me.pos, b.pos); const float L = len(d); if (L > 26) continue;
+            if (rnd() < dt * 5) snd(S_CRACKLE, b.pos, .35f, 5, rnd(.35f, .7f)); if (fmodf(time + (b.seed & 63) * .01f, .2f) < dt) snd(S_SNOW, b.pos, .22f, 5, .3f); if (rnd() < dt * 5 * b.h) embers(b.pos + V(0, b.h * rnd(.2f, .9f), 0), 1, b.r * .6f, .7f); if (rnd() < dt * 3) puff(b.pos + V(0, b.h, 0), V(rnd(-.15f, .15f), 1.0f, rnd(-.15f, .15f)), rnd(1, 1.8f), .16f, .7f, V(.05f, .046f, .044f), .24f, -.3f);
+            if (b.hot && !me.dead && burnT <= 0 && d.x * d.x + d.z * d.z < (b.r + .25f) * (b.r + .25f) && d.y > -1.5f && d.y < b.h) { burnT = .4f; hurtMe(GP.burnDmg, false); ui(S_SIZZLE, .8f, rnd(.8f, 1.1f)); embers(me.pos + V(0, .6f, 0), 6, .3f, 2); } }
+        for (size_t i = 0; i < fires.size();) { Fire& q = fires[i]; q.t += dt; if (q.t >= q.life) { fires.erase(fires.begin() + i); continue; }
             const vec3 d = delta(me.pos, q.pos); const float u = fireU(q, d), k = wallK(q); const vec3 near_ = fireAt(q, u); vec3 away = delta(me.pos, near_); away.y = 0;
             if (rnd() < dt * 7) snd(S_CRACKLE, near_, .5f, 6, rnd(.35f, .7f)); if (fmodf(time + i * .07f, .2f) < dt) snd(S_SNOW, near_, .5f * k, 6, .3f); for (float n = dt * (q.l + q.r) * 2.2f + rnd(); n >= 1; n -= 1) { vec3 p = fireAt(q, rnd(-q.l, q.r)); p.y = groundAt(p) + rnd(.1f, 1) * q.high * k; if (p.y < -100) continue; if (rnd() < .85f) embers(p, 1, .2f, 1.6f); else puff(p + V(0, q.high * k * .5f, 0), V(rnd(-.3f, .3f), 1.4f, rnd(-.3f, .3f)), rnd(1, 2), .3f, 1.3f, V(.05f, .046f, .044f), .28f, -.4f); }
             if (!me.dead && k > .4f && burnT <= 0 && len(away) < .65f) { const float g = groundAt(near_); if (me.pos.y < g + q.high * k && me.pos.y > g - 2) { burnT = tmax(.05f, q.gap); hurtMe(q.dmg, false); ui(S_SIZZLE, .8f, rnd(.8f, 1.1f)); embers(me.pos + V(0, 1, 0), 10, .4f, 2); } } i++; } }

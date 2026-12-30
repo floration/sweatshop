@@ -3,10 +3,7 @@
 #include "common.glsl"
 layout(location=0) in vec3 rel; layout(location=1) in vec3 n; layout(location=2) in vec3 lp; layout(location=3) in vec4 c; layout(location=4) flat in vec4 misc; layout(location=5) flat in vec2 fl;
 layout(location=0) out vec4 o;
-float lump(vec3 p) {   // smooth noise in the clay's own space
-    vec3 i = floor(p), f = p - i; f = f*f*(3.0 - 2.0*f); ivec3 k = ivec3(i) + 4096; float s = 0.0;
-    for (int q = 0; q < 8; q++) { ivec3 e = ivec3(q & 1, (q >> 1) & 1, q >> 2); vec3 w = mix(1.0 - f, f, vec3(e)); s += hash(k + e)*w.x*w.y*w.z; }
-    return s; }
+#include "rooms.glsl"
 void craters(vec3 s, float f, int sd, float deep, inout float k, inout vec3 nn) {   // about one crater to every other cell of a grid f cells to the moon's radius
     ivec3 i = ivec3(floor(s*f));
     for (int q = 0; q < 27; q++) { ivec3 e = i + ivec3(q % 3, (q/3) % 3, q/9) - 1; float h = hash(ivec3(e.x + 64, e.y + 64, (e.z + 64)*32 + sd)); if (h < 0.45) continue;
@@ -23,6 +20,13 @@ void shade() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));   // murk's own heat values
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.w < -5.5) {   // inside buildings and tunnels (rooms.glsl). -6 to -11 the texture sets, -20 painted steel, -21 a grating, -22 whatever stands around, and its lit parts as bright as misc.y
+        vec3 wp = v.cam.xyz + rel, sp, q; float wet = 0.0; int m = int(0.5 - misc.w);
+        if (m == 22 && glow) { o = vec4(mix(c.rgb*misc.y, vec3(0.0), fogAmt(rel, 1.3)), 1); return; }
+        if (m < 20) { built = true; q = roomSet(m - 5, wp, N, wet); }
+        else if (m == 21) { vec2 g = abs(fract(wp.xz/vec2(0.034, 0.10)) - 0.5); float k = near_(wp.xz, 0.034); if (abs(n.y) > 0.5 && k > 0.35 && g.x < 0.33 && g.y < 0.42) discard; q = steel(wp, N, c.rgb, wet)*mix(0.62, 1.0, k); }
+        else q = m == 20 ? steel(wp, N, c.rgb, wet) : grimy(wp, N, c.rgb, c.a, wet);
+        vec3 li = darkLights(rel, N, mix(10.0, 46.0, wet), sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + sp*(0.03 + 0.42*wet*wet)), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -4.5) {   // what's dug out under the ground: dirt with stones in it, eaten smooth and shiny by the acid. c.a: how much daylight gets there
         vec3 w = v.cam.xyz + rel, p = vec3(w.x, w.y, w.z); float l0 = lump(p*0.55), l1 = lump(p*1.9 + 7.0), l2 = lump(p*6.5 + 21.0), g = hash(ivec3(floor(p*9.0)) + 4096), st = smoothstep(0.58, 0.66, l1*0.6 + l2*0.4), lay = 0.5 + 0.5*sin(w.y*5.0 + l0*7.0);
         vec3 q = mix(vec3(0.100, 0.082, 0.062), vec3(0.165, 0.140, 0.108), l0*0.6 + lay*0.4)*(0.62 + 0.34*g + 0.36*l2); q = mix(q, vec3(0.21, 0.21, 0.20)*(0.55 + 0.6*l2), st*0.75);

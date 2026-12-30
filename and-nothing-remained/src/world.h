@@ -31,9 +31,19 @@ enum MeshId {
     M_SNIPER, M_THERMO,   // this game's own two rifles (tools/rifles.py)
     M_PIPE, M_DARK, M_DISH,   // the sky structure (skyzone.h): a unit cylinder, a unit box of dark glass, a satellite dish, all scaled when drawn
     M_SPIKED,   // the iron warden's metal ball, 1 m to the middle of its shell
+    // what stands around inside buildings and tunnels (propmesh.h), listed with their sizes in rooms.h
+    M_DECKRAIL, M_STEPS1, M_STEPS2, M_STEPS3, M_XCRATE, M_XBROKEN, M_XPALLET, M_XBARREL, M_XBARRELS, M_XGIRDER,
+    M_XFUSE, M_XCABINET, M_XTRANSFORMER, M_XGENERATOR, M_XDESK, M_XTV, M_XREEL, M_XPUMP, M_XBOILER, M_XTANK, M_XLATHE, M_XPRESS, M_XVALVE, M_XGAUGES, M_XFAN,
+    M_XPIPE, M_XPIPES, M_XBIGPIPE, M_XBEND, M_XBROKENPIPE, M_XDUCT, M_XCABLES, M_XCOIL, M_XTRAY, M_XCHAIN,
+    M_XTABLE, M_XTABLEOVER, M_XBENCH, M_XCHAIR, M_XCHAIRDOWN, M_XSHELF, M_XLOCKER, M_XMATTRESS, M_XSINK,
+    M_XBUCKET, M_XCANS, M_XPOTS, M_XTOOLBOX, M_XTOOLS, M_XJERRY, M_XGAS, M_XTRASH, M_XBAGS, M_XRUBBLE, M_XPLANKS, M_XTIRES, M_XPAPERS, M_XSCRAP,
+    M_XSKULL, M_XSKULLS, M_XBONES, M_XSKELETON, M_XBODYBAG, M_XHUNG, M_XFIREBARREL, M_XFIREPILE, M_XCANDLES,
+    M_XLAMP, M_XTUBE, M_XCAGE, M_XWORK, M_XALARM, M_XWINDOW, M_XHOLE,
     M_COUNT
 };
-static const int M_NONE = 255;   // there, but nothing to see: the slope under some stairs, what keeps you behind a railing
+static_assert(M_COUNT < 255, "Prop::mesh is a byte");
+enum { MT_NONE, MT_SETS = 1, MT_STEEL = 15, MT_DECK, MT_GRIME, MT_LAMP };   // Prop::look, what it's made of. from MT_SETS on: one of the texture sets for rooms (SET_ in rooms.h). STEEL: painted once, rusty now, in its tint. DECK: a grating you see through. GRIME: a model out of propmesh.h. LAMP: that too, but it's drawn together with its light
+static const int M_NONE = 255;  // there, but nothing to see: the slope under some stairs, what keeps you behind a railing
 
 // Two maps. The hills are the old murk: rain, lightning, barbed wire and acid. Frost is ice islands over nothing.
 enum MapId { MAP_HILLS, MAP_FROST, MAP_SKY, MAP_COUNT };   // MAP_SKY: no ground at all, only what's built (skyzone.h)
@@ -45,6 +55,7 @@ struct Prop {
     float r, h;             // cylinder / sphere / soft; ramp: rise
     vec3 half;              // box half extents, centre at pos + (0,half.y,0)
     float bound;            // radius for culling
+    u8 look; vec3 tint; float under;   // inside: MT_, the color of its paint (black: as it is), and how dark the ground under it is
 };
 struct Island { vec3 pos; float r, h, yaw; };   // pos is the middle of the flat top; underneath it narrows to a point h below
 struct Wire { vec3 a, b; };                      // a coil of barbed wire between two stakes

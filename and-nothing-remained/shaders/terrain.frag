@@ -3,6 +3,7 @@
 #include "common.glsl"
 layout(location=0) in vec3 rel; layout(location=1) in vec2 wxz; layout(location=2) in vec3 nrm;
 layout(location=0) out vec4 o;
+#include "rooms.glsl"
 void main() {
     if (mouth(vec3(wxz.x, v.cam.y + rel.y, wxz.y))) discard;
     vec3 n = normalize(nrm); float d = length(rel);
@@ -12,6 +13,8 @@ void main() {
     ivec2 t2 = ivec2(floor(wxz*2.0)) & (W*2 - 1); float tex2 = mix(hash(ivec3(t2, 5)), 0.5, smoothstep(15.0, 60.0, d));
     if (thermal()) { float T = 0.12 + 0.06*big + 0.05*med + 0.04*tex2 + 0.10*dot(n, vec3(-0.6,0.35,-0.72)); o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,n).r*0.15), 1); return; }
     if (dark()) {   // blackout: a poured floor, damp in patches, so a flash skids across it
+        if (v.air.w < -0.5) {   // the ground floor of a room made of something else (there's no wind in there: the number says which)
+            built = true; vec3 N = vec3(0.0, 1.0, 0.0), s_, q; float we; q = roomSet(int(0.5 - v.air.w), vec3(wxz.x, 0.0, wxz.y), N, we); vec3 li = darkLights(rel, N, mix(10.0, 46.0, we), s_); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + s_*(0.03 + 0.42*we*we)), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
         built = true; n = vec3(0.0, 1.0, 0.0); vec3 wp = v.cam.xyz + rel, c = concrete(wp, n)*0.72, sp; float w = vnoise(wxz*0.55, 128, 67)*0.65 + vnoise(wxz*1.9, 256, 68)*0.35, wet = smoothstep(0.52, 0.66, w);
         vec3 nn = normalize(n + vec3(tex2 - 0.5, 0.0, tex - 0.5)*0.05*(1.0 - wet)), li = darkLights(rel, nn, mix(10.0, 90.0, wet), sp); c *= 1.0 - 0.45*wet;
         o = vec4(mix(expose(c*li*3.0 + c*daylight(n) + sp*(0.05 + 0.75*wet)), vec3(0.0), fogAmt(rel, 1.0)), 1); return;
