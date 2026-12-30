@@ -51,7 +51,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmdl, int) {
     if (g_test) { selfTest(part); LOG("done %.1f s", now() - t0); R.shutdown(); g_pool.stop(); fclose(g_log); g_log = 0; return 0; }
     g_rng = (u32)GetTickCount() | 1; WD.newStones(0); SetWindowTextA(g_hwnd, "Skipping Stones"); A.init(); g_mouse.start(); FrameDesc F; double last = now(); timeBeginPeriod(1);
     while (!G.wantQuit) {
-        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } double t = now(); float dt = clampf((float)(t - last), .0005f, .1f); last = t; mouseLock(); g_mouse.take(G.in.ev);
+        MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); } double t = now(); float dt = clampf((float)(t - last), .0005f, .1f); last = t; mouseLock(); G.in.now = now() - .001; g_mouse.take(G.in.ev);
         A.volume = G.set.volume * G.set.volume; G.update(dt); if (G.wantFull) { G.wantFull = false; setFull(!G.set.full); } R.vsync = G.set.vsync != 0; R.scale = G.set.scale;
         RECT r; GetClientRect(g_hwnd, &r); if (r.right < 8 || r.bottom < 8) { Sleep(30); G.in.next(); continue; } G.frame(F, (float)r.right, (float)r.bottom); G.in.next(); R.draw(F, &G.rings); if (!g_focus) Sleep(15);
     }
