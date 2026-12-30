@@ -11,6 +11,18 @@ static void audioTests(Renderer& R, Game& G, Audio& A) {
     LOG("sound card: %s, ran dry %d times while building and flying all zones, never fewer than %d blocks waiting, keeps %d ready", A.ok ? "on" : "NONE", A.dry - d0, (int)A.lowest, (int)A.want);
 }
 
+// going through the zones as a player does, with the mountains made in the background: how long does a frame take at worst
+static void loadTests(Renderer& R, Game& G) {
+    FrameDesc fd; const float dt = 1.0f / 60; Input no; memset(&no, 0, sizeof no); LARGE_INTEGER fq; QueryPerformanceFrequency(&fq); for (int i = 0; i < NLEVELS; i++) G.goalMask[i] = 7; float worst = 0, sum = 0, wu = 0, wr = 0, wd = 0; int n = 0, slow = 0, wrong = 0;
+    auto frame = [&](const Input& in) { LARGE_INTEGER a, b, c, d; QueryPerformanceCounter(&a); G.update(dt, in); QueryPerformanceCounter(&b); G.render(fd, dt); QueryPerformanceCounter(&c); R.draw(fd); QueryPerformanceCounter(&d); auto ms = [&](LARGE_INTEGER x, LARGE_INTEGER y) { return (float)((y.QuadPart - x.QuadPart) * 1000.0 / fq.QuadPart); }; float t = ms(a, d); worst = tmax(worst, t); wu = tmax(wu, ms(a, b)); wr = tmax(wr, ms(b, c)); wd = tmax(wd, ms(c, d)); sum += t; n++; slow += t > 25; pump(); float left = 16.0f - t; if (left > 1) Sleep((DWORD)left); };
+    auto say = [&](const char* w) { LOG("  %s: %d frames, %.1f ms on average, %.1f at worst (game %.1f, picture %.1f, card %.1f), %d over 25 ms", w, n, sum / tmax(n, 1), worst, wu, wr, wd, slow); worst = sum = wu = wr = wd = 0; n = slow = 0; };
+    LOG("browsing through the zones"); G.buildLevel(0); G.lv = G.sel = G.wantLv = 0; G.goTitle(); G.openCareer(0); for (int i = 0; i < 90; i++) frame(no); say("nothing going on"); G.syncLoad = false;
+    Input dn = no; dn.down = true; Input up = no; up.up = true; Input go = no; go.act = true;
+    for (int k = 0; k < 7; k++) { frame(dn); for (int i = 0; i < 9; i++) frame(no); } say("down through all of them, six a second"); int w = 0; while (G.builtLv != G.sel && w++ < 1500) frame(no); LOG("  zone %d there after %.2f s", G.sel + 1, w * 0.016f); wrong += G.builtLv != G.sel; say("until the last one is there");
+    for (int k = 0; k < 7; k++) { frame(up); w = 0; while (G.builtLv != G.sel && w++ < 1500) frame(no); LOG("  zone %d there after %.2f s", G.sel + 1, w * 0.016f); wrong += G.builtLv != G.sel; } for (int i = 0; i < 30; i++) frame(no); say("up again, waiting for each");
+    shot(R, G, fd, "l_first"); frame(dn); frame(no); shot(R, G, fd, "l_loading"); frame(go); w = 0; while (G.ph != P_LEDGE && w++ < 1500) frame(no); LOG("  started zone 2 while it was loading: on the edge after %.2f s, zone %d, built %d", w * 0.016f, G.lv + 1, G.builtLv + 1); wrong += G.ph != P_LEDGE || G.lv != 1 || G.builtLv != 1; for (int i = 0; i < 60; i++) frame(no); shot(R, G, fd, "l_edge"); say("and into the jump");
+    G.goCareer(1); for (int k = 0; k < 30; k++) { frame(k % 3 ? dn : up); if (k % 7 == 0) frame(go); if (G.ph == P_LEDGE) G.goCareer(k % 8); } w = 0; while ((G.builtLv != G.sel || G.goWhen) && G.ph != P_LEDGE && w++ < 2000) frame(no); LOG("  hammering the keys: phase %d, shown %d, built %d", (int)G.ph, G.sel + 1, G.builtLv + 1); wrong += G.ph != P_LEDGE && G.builtLv != G.sel; say("hammering"); LOG("loading: %d wrong", wrong); G.stopLoad(); G.syncLoad = true;
+}
 static void careerTests(Renderer& R, Game& G, Audio& A) {
     FrameDesc fd; const float dt = 1.0f / 60; int wrong = 0; Input no; memset(&no, 0, sizeof no); G.botOn = true; G.set.suit = false; for (int i = 0; i < NLEVELS; i++) { G.foundMask[i] = G.goalMask[i] = 0; for (int s = 0; s < 2; s++) G.best[s][i] = G.bestMedal[s][i] = 0; }
     auto must = [&](bool ok, const char* what) { if (!ok) wrong++; LOG("  %s %s", ok ? "ok   " : "WRONG", what); };

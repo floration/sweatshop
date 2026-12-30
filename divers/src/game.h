@@ -33,13 +33,15 @@ static const float CLOSE = 32.0f;               // m over the ground: under this
 
 struct Game {
     Audio* A; Renderer* R; Settings set;
+    // the next zone is made on a thread of its own while the menu goes on. Nothing of it is touched from here until it is done
+    struct Loader { enum { IDLE, WORK, DONE, COPY }; std::thread th; std::atomic<int> state{ 0 }; std::atomic<bool> stop{ false }; int lv = -1; World world; Routes routes; std::vector<float> ringY[LINES]; Renderer::Load gpu = {}; } ld; bool syncLoad = false, goWhen = false;      // syncLoad: the tests want it at once. goWhen: he has picked it, jump as soon as it is there
     World world; int lv, builtLv; float rebuildT; int wantLv;
     Phase ph; float phT, jumpT, now;
     // the diver
     Splat splat; const char* splatText = 0; Phys phys; Body body; bool physShow;             // freefall lives in body; pos, vel and yaw are copies of it for everything else
     vec3 pos, vel, prevPos; float yaw; bool tracking; float bank, brakes, front, open, twist, flareT, flareEff, steerS; bool flareDone, crashed, splashed, neverPulled;
     // aerials: what he is in the middle of, counted by how far the body really turned
-    struct Trick { bool on, wasBack, exit; float flip, roll, low, yaw0, openT, calm, worst; } tk; bool backOn; int exFlip; int tricks, trickPts, nearCount, nearPts, stale[4]; float bestTrick, nearCool, kick, swoopLow, backT; int nearLv, kickSide; bool swooping;
+    struct Trick { bool on, wasBack, exit; float flip, roll, low, yaw0, openT, calm, worst; int air; } tk; bool backOn; int exFlip, exAir; bool exTuck; int tricks, trickPts, nearCount, nearPts, stale[6]; float bestTrick, nearCool, kick, swoopLow, backT; int nearLv, kickSide; bool swooping;
     float lastQ; const char* lastTrick;               // the last one, for the tests: 2 clean, 1 fine, 0 sloppy, -1 tumbled
     float closeF, closeT, closeNow; int closePts;              // time spent low over the ground, and how low he is right now, 0..1
     std::vector<Ring> rings; int nFree;      // rings: the canopy's gates. The ones to find are in world.finds, nFree of them
@@ -149,30 +151,45 @@ struct Game {
 
     // ------------------------------------------------------------------ setup
     void init(Audio* a, Renderer* r) {
-        A = a; R = r; builtLv = -1; lv = 0; wantLv = 0; rebuildT = 0; now = 0; menu = MN_MAIN; sel = 0; setSel = 0; pauseSel = 0; menuT = 0; quitReq = false; settingsDirty = false; botOn = false; viewOn = false; physShow = false; phys = Phys(); body.reset(V(0, 0, 0), V(0, 0, 0), 0); botLine = guideLine = 0; bestYaw = bestPitch = guideWait = showYaw = showPitch = guideOn = softYaw = softPitch = 0; neverPulled = false; closeNow = closeT = closeF = 0; memset(&tk, 0, sizeof tk); backOn = swooping = false; exFlip = nearLv = 0; kick = 0; kickSide = 1; lastTrick = "";
+        A = a; R = r; builtLv = -1; lv = 0; wantLv = 0; rebuildT = 0; now = 0; menu = MN_MAIN; sel = 0; setSel = 0; pauseSel = 0; menuT = 0; quitReq = false; settingsDirty = false; botOn = false; viewOn = false; physShow = false; phys = Phys(); body.reset(V(0, 0, 0), V(0, 0, 0), 0); botLine = guideLine = 0; bestYaw = bestPitch = guideWait = showYaw = showPitch = guideOn = softYaw = softPitch = 0; neverPulled = false; closeNow = closeT = closeF = 0; memset(&tk, 0, sizeof tk); backOn = swooping = exTuck = false; exAir = exFlip = nearLv = 0; kick = 0; kickSide = 1; lastTrick = "";
         camOff = V(0, 6, 10); lookOff = V(0, -10, 0); shake = 0; ph = P_TITLE; phT = 0; pops.clear(); puffs.clear(); puffT = 0;
         loadSave(); applyAudio(); buildLevel(0); goTitle();
     }
     void buildLevel(int i) {
-        lv = i; const Level& L = g_levels[lv]; world.salt = trySalt; world.init(&L); std::vector<Vtx> v; world.build(v); R->setWorld(v); builtLv = lv; makeCourse(); puffs.clear(); makeRoutes();
+        stopLoad(); goWhen = false; lv = i; const Level& L = g_levels[lv]; world.salt = trySalt; world.init(&L); std::vector<Vtx> v; world.build(v); R->setWorld(v); builtLv = lv; makeCourse(); puffs.clear(); makeRoutes();
     }
     void makeRoutes() {
-        std::vector<Routes::Pin> pins[LINES]; for (int k = 0; k < LINES; k++) { ringY[k].clear(); if (world.tall) continue; for (float a = 0; a < world.aLow + 200; a += ROUTE_ST) ringY[k].push_back(lineAt(k, a).y); for (const Ring& r : rings) if (!r.gate && r.line == k) pins[k].push_back({ r.a, r.p.y - r.r * 0.5f }); }
-        routes.suit = set.suit; routes.make(world, pins); freeOn = false;
+        routesFor(world, set.suit, routes, ringY); freeOn = false;
     }
+    static void routesFor(const World& w, bool suit, Routes& r, std::vector<float>* ringY) {
+        std::vector<Routes::Pin> pins[LINES]; for (int k = 0; k < LINES; k++) { ringY[k].clear(); if (w.tall) continue; for (float a = 0; a < w.aLow + 200; a += ROUTE_ST) ringY[k].push_back(lineOn(w, k, a).y); }
+        r.suit = suit; r.make(w, pins); }
+    // ---- another zone in the background
+    void startLoad(int z) {
+        ld.lv = z; ld.stop = false; ld.state = Loader::WORK; const bool suit = set.suit; Renderer* r = R;
+        ld.th = std::thread([this, z, suit, r] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); World& w = ld.world; w.stop = &ld.stop; w.salt = -1; w.init(&g_levels[z]); std::vector<Vtx> v; if (!ld.stop) w.build(v); if (!ld.stop) routesFor(w, suit, ld.routes, ld.ringY); if (!ld.stop) r->stage(v, ld.gpu); ld.state = Loader::DONE; }); }
+    void stopLoad() { if (ld.state == Loader::COPY) { ld.state = Loader::IDLE; return; } if (!ld.th.joinable()) return; ld.stop = true; ld.th.join(); R->drop(ld.gpu); ld.state = Loader::IDLE; }      // a copy that is under way is thrown out by setWorld
+    void loadTick(float dt) {
+        const int st = ld.state; if (st == Loader::WORK) { if (ld.lv != wantLv) ld.stop = true; }
+        else if (st == Loader::DONE) { ld.th.join(); if (ld.stop) { R->drop(ld.gpu); ld.state = Loader::IDLE; } else { R->begin(ld.gpu); ld.state = Loader::COPY; } }
+        else if (st == Loader::COPY) { if (!R->nextReady()) return; R->takeNext(); std::swap(world, ld.world); std::swap(routes, ld.routes); for (int k = 0; k < LINES; k++) ringY[k].swap(ld.ringY[k]); world.stop = 0; routes.w = &world; lv = builtLv = ld.lv; makeCourse(); puffs.clear(); freeOn = false; ld.state = Loader::IDLE; }
+        else if (wantLv != builtLv) { rebuildT += dt; if (rebuildT > 0.18f || goWhen) { rebuildT = 0; if (syncLoad) buildLevel(wantLv); else startLoad(wantLv); } } else rebuildT = 0;
+        if (goWhen && builtLv == wantLv && ld.state == Loader::IDLE) { goWhen = false; lv = wantLv; startJump(); } }
+    void jumpInto(int z) { wantLv = sel = z; if (builtLv == z && ld.state == Loader::IDLE) { lv = z; startJump(); } else if (syncLoad) { buildLevel(z); startJump(); } else { if (ph != P_TITLE) goCareer(z); goWhen = true; } }
     const Level& L() const { return g_levels[lv]; }
     float ty0() const { return world.targetY; }
 
     // how high over the ground the rings hang: high at first, he is still coming down to the slope, then low between the trees, then up again to get clear for the pull
-    float ringHeight(float a) const { float d = world.drop(a), end = world.D_LOW - 20; return lerpf(31, 25, L().diff) - 3 + 38 * (1 - smooth(430, 700, d)) + 52 * smooth(end - 252, end, d); }
+    static float ringHeight(const World& world, float a) { float d = world.drop(a), end = world.D_LOW - 20; return lerpf(31, 25, world.L->diff) - 3 + 38 * (1 - smooth(430, 700, d)) + 52 * smooth(end - 252, end, d); }
     bool onCourse() const { return outBy() < world.outAt(world.D_LOW - 20); }      // still some of the path left to fly down
-    vec3 lineAt(int k, float a) const { vec3 p = world.at(a, world.pathB(k, a)); if (world.tall) p.y = world.flyAt(k, a); else p.y += ringHeight(a); return p; }
+    static vec3 lineOn(const World& w, int k, float a) { vec3 p = w.at(a, w.pathB(k, a)); if (w.tall) p.y = w.flyAt(k, a); else p.y += ringHeight(w, a); return p; }
+    vec3 lineAt(int k, float a) const { return lineOn(world, k, a); }
     void makeCourse() {
         const Level& lvl = L(); rings.clear(); nFree = (int)world.finds.size();
         // canopy gates: down the open slope to the target
-        int ng = lvl.gates; float a0 = world.outAt(world.D_LOW + 130) + 60, b0 = (hashf(3, 4, lvl.seed) - 0.5f) * 60; vec3 from = world.at(a0, b0) + V(0, 62, 0), prev = from;
+        int ng = lvl.gates; float a0 = world.outAt(world.D_LOW + 130) + 60, b0 = (hashf(3, 4, lvl.seed) - 0.5f) * 60; vec3 from = world.at(a0, b0) + V(0, 62, 0), prev = from; const float gl = 1.72f * clampf(1 + dot(lvl.wind, world.out) / 14, 0.75f, 1.05f), aEnd = lerpf(a0, world.edgeA, 0.88f);      // what the canopy glides in this wind
         for (int i = 0; i < ng; i++) {
-            float t = lerpf(0.42f, 0.88f, i / (float)(ng - 1)), a = lerpf(a0, world.edgeA, t), b = b0 * (1 - t) + 34 * sinf(i * 2.1f + hashf(7, 7, lvl.seed) * 6) * (1 - t); vec3 p = world.at(a, b); p.y = tmax(p.y + 34, lerpf(from.y, ty0() + 26, t));
+            float t = lerpf(0.42f, 0.88f, i / (float)(ng - 1)), a = lerpf(a0, world.edgeA, t), b = b0 * (1 - t) + 34 * sinf(i * 2.1f + hashf(7, 7, lvl.seed) * 6) * (1 - t); vec3 p = world.at(a, b); p.y = tmax(tmax(p.y + 34, lerpf(from.y, ty0() + 26, t)), ty0() + 62 + (aEnd - a) / gl);
             Ring r; memset(&r, 0, sizeof r); r.p = p; r.n = norm(flat(p - prev)); r.r = 18; r.gate = true; r.stage = i; rings.push_back(r); prev = p;
         }
     }
@@ -190,7 +207,7 @@ struct Game {
     void saveCareer() { if (botOn) return; char p[600]; snprintf(p, sizeof p, "%sdivers_career.sav", dataDir); FILE* f = fopen(p, "w"); if (f) { for (int i = 0; i < NLEVELS; i++) fprintf(f, "%d %d\n", i, goalMask[i]); fclose(f); } }
     void openCareer(int z) { sel = z; wantLv = z; menu = MN_CAREER; }
     void goCareer(int z) { goTitle(); openCareer(z); }
-    void goTitle() { splat.on = false; ph = P_TITLE; phT = 0; menu = MN_MAIN; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
+    void goTitle() { goWhen = false; splat.on = false; ph = P_TITLE; phT = 0; menu = MN_MAIN; A->engineK = 0; A->windK = 0; A->flutterK = 0; }
 
     void physFile() { if (botOn) { phys = Phys(); if (set.suit) wearSuit(phys); return; } char p[600]; snprintf(p, sizeof p, "%sphysics.cfg", dataDir); savePhys(p); loadPhys(phys, p, set.suit); }
     void wear(bool suit) {      // on the edge, before the click
@@ -201,7 +218,7 @@ struct Game {
         for (Ring& r : rings) { r.state = 0; r.flash = 0; } memset(got, 0, sizeof got); memset(gotT, 0, sizeof gotT); gotNames = "";
         splat.on = false; splatText = 0; ph = P_LEDGE; phT = 0; jumpT = 0; menu = MN_NONE; vec3 d = world.out;
         score = streak = bestStreak = ringsHit = gatesHit = ringPts = gatePts = pullPts = openPts = landPts = accPts = timePts = 0; pullAlt = openSpeed = landSink = landDist = 0;
-        bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = closeF = 0; closePts = 0; freeOn = false; memset(&tk, 0, sizeof tk); backOn = swooping = false; exFlip = tricks = trickPts = nearCount = nearPts = nearLv = 0; memset(stale, 0, sizeof stale); bestTrick = nearCool = kick = swoopLow = backT = 0; kickSide = 1; lastQ = -2; lastTrick = ""; strayT = sideWait = 0; for (Side& d : sides) { d.on = false; d.show = d.held = d.wait = 0; d.kind = -9; } guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = set.suit ? phys.track_pitch : -17; softPitch = bestPitch * PI / 180;
+        bank = 0; brakes = front = 0; open = 0; twist = 0; flareT = 0; flareEff = 1; steerS = 0; flareDone = crashed = splashed = neverPulled = false; beeps = 0; beepT = 0; closeT = closeNow = closeF = 0; closePts = 0; freeOn = false; memset(&tk, 0, sizeof tk); backOn = swooping = exTuck = false; fpv = Fpv(); exAir = exFlip = tricks = trickPts = nearCount = nearPts = nearLv = 0; memset(stale, 0, sizeof stale); bestTrick = nearCool = kick = swoopLow = backT = 0; kickSide = 1; lastQ = -2; lastTrick = ""; strayT = sideWait = 0; for (Side& d : sides) { d.on = false; d.show = d.held = d.wait = 0; d.kind = -9; } guideWait = 0; guideOn = 0; showYaw = showPitch = 0; bestYaw = softYaw = world.faceYaw; bestPitch = set.suit ? phys.track_pitch : -17; softPitch = bestPitch * PI / 180;
         yaw = world.faceYaw; vel = V(0, 0, 0); pos = world.exitSpot(); prevPos = pos; pops.clear(); streaks.clear(); tally.clear();
         tracking = false; exS = 0; exSet = false; exT = exX = exY = exPose = exMiss = exHold = 0; exLine = -EX_REACH; exitPts = 0; { float a = rnd(0, 2 * PI), r = rnd(0.10f, 0.34f); tgBX = cosf(a) * r; tgBY = sinf(a) * r; tgT = rnd(0, 60); tgWild = 0; moveTarget(0); }
         edYaw = edYawS = yaw; edPitch = edPitchS = world.tall ? -1.0f : -0.85f; edDist = ED_FAR; shLight = sunShadow(); camOff = V(0, 0, 0); lookOff = V(0, 0, 0); rideF = d; rideU = camUp = V(0, 1, 0); rideDown = 0.55f; drone.reset(pos, world.faceYaw); pipUp = 1;
@@ -242,7 +259,7 @@ struct Game {
         else { A->engineK = 0; A->windK = 0.06f; A->windHi = 0.1f; A->flutterK = 0; }
     }
     void titleTick(float dt) {
-        if (wantLv != builtLv) { rebuildT += dt; if (rebuildT > 0.25f) { buildLevel(wantLv); rebuildT = 0; } } else rebuildT = 0;
+        loadTick(dt);
     }
     vec3 toes() const { return world.exitSpot() + world.out * 0.88f + V(0, 0.02f, 0); }      // where the balls of his feet are: the end of the plank, or the lip of the tall cliff
     // the camera on the edge: a sphere around him, looked along yaw and pitch, from anywhere the rock and the plank leave open
@@ -261,17 +278,19 @@ struct Game {
         exT += dt; exLine = exAt(exT);      // down into the crouch, then up and out
         if (!exSet && (in.click || in.act) && exT > 0.08f) { exX = exLine - tgX; exSet = true; A->play(S_UI2, 0.5f, 1.12f); }
         exPose = exT < 0.28f ? exT / 0.28f * 2 : exT < 0.36f ? 2 : tmin(2 + (exT - 0.36f) / 0.16f * 2, 4.0f);
-        if (exT >= EX_HALF) { if (!exSet) exX = EX_REACH - tgX; leap(exX, in.pitch > 0.5f ? 1 : in.pitch < -0.5f ? -1 : 0); }
+        if (exT >= EX_HALF) { if (!exSet) exX = EX_REACH - tgX; const int way = in.pitch > 0.5f ? 1 : in.pitch < -0.5f ? -1 : 0; leap(exX, in.tuck ? 0 : way, in.tuck && way ? way < 0 ? 1 : 2 : 0); }
     }
     // off the edge. mx: how far right of the target the first line stopped. He turns and rolls that way, and the worse it is the weaker the push
     // flip: he goes over forward (1) or backward (-1) right off the edge, for as long as the key is held
-    void leap(float mx, int flip = 0) {
+    // air: 1 the gainer, laid out and over backward while he flies forward, 2 the standing twist. One turn, or more for as long as the keys are held
+    void leap(float mx, int flip = 0, int air = 0) {
         vec3 h = dirFrom(yaw, 0), F, U, p = sprStand(4, toes(), h, F, U); float q = smooth(EX_PERFECT * 0.7f, 1.0f, fabsf(mx)), x = mx > 0 ? q : -q;
         { vec3 r = edgeEye(edYawS, edPitchS, edDist) - p, f = dirFrom(edYawS, edPitchS), x = dirFrom(edYawS + PI * 0.5f, 0); swAt = V(dot(r, x), dot(r, cross(x, f)), dot(r, f)); swNew = true; swIn = 0; }      // from here the camera swings around behind him, see swing()
         camOff = camOff - (p - pos); lookOff = lookOff - (p - pos); ph = P_FREE; phT = 0; jumpT = 0; exS = 2; exT = 0; exLine = EX_REACH; pos = p; vel = dirFrom(yaw + x * 0.45f, 0) * lerpf(3.6f, 2.0f, q) + V(0, lerpf(1.3f, 0.6f, q), 0); prevPos = pos;
         body.reset(pos, vel, yaw); body.F = F; body.U = U; body.R = cross(F, U); body.angles(); body.course = yaw; body.daze = 1.7f * sqrtf(q);
         body.w = body.R * -0.9f + V(0, -2.3f * x, 0) + F * (1.5f * x);
         exFlip = flip; if (flip) { body.walk.set(K_PUSH); body.w = body.R * (-flip * lerpf(2.2f, 1.6f, q)) + V(0, -1.3f * x, 0) + F * (0.8f * x); vel = vel + V(0, 0.9f, 0); tk.on = tk.exit = true; tk.flip = tk.roll = tk.openT = tk.calm = 0; tk.low = 1e9f; tk.yaw0 = yaw; tk.wasBack = false; }
+        exAir = air; exTuck = air != 0; if (air) { body.walk.set(K_PUSH); const float d = x < 0 ? -1.0f : 1.0f; body.begin(air, d); body.w = (air == 1 ? body.R * lerpf(2.4f, 1.7f, q) : F * (d * 3.2f)) + V(0, -1.0f * x, 0) + F * (air == 1 ? 0.8f * x : 0); vel = vel + V(0, 1.1f, 0) + h * 0.4f; memset(&tk, 0, sizeof tk); tk.on = tk.exit = true; tk.air = air; tk.low = 1e9f; tk.yaw0 = yaw; }
         float off = 1e9f; for (int k = 0; k < LINES; k++) { float o = fabsf(wrapAngle(yawOf(flat(lineAt(k, 110) - pos)) - yaw)); if (o < off) { off = o; guideLine = k; } } rideF = h; rideU = camUp = V(0, 1, 0); A->play(S_JUMP, 0.7f);
     }
     // the second line, already in the air. my: above the target he tips over backwards, below it he goes over his head. Both together make the verdict
@@ -281,19 +300,20 @@ struct Game {
         else { exitPts = m < EX_OFF ? 0 : -100; Col c = m < EX_OFF ? C4(1, 0.8f, 0.3f) : C4(1, 0.4f, 0.3f); if (exitPts) pop("UGLY EXIT -100", c, 2); if (fabsf(mx) > fabsf(my) * 0.5f) pop(mx > 0 ? "OFF HEADING TO THE RIGHT" : "OFF HEADING TO THE LEFT", c); if (fabsf(my) > fabsf(mx) * 0.5f) pop(my > 0 ? "LEANING BACK" : "HEAD LOW", c); A->play(S_MISS, 0.4f); shake = 0.6f * q; }
         score += exitPts;
     }
-    void launch(float mx, float my, int flip = 0) { leap(mx, flip); settle(mx, my); }      // the tests, both at once
+    void launch(float mx, float my, int flip = 0, int air = 0) { leap(mx, flip, air); settle(mx, my); }      // the tests, both at once
     const char* exitName() const { return exMiss < EX_PERFECT ? "PERFECT" : exMiss < EX_CLEAN ? "CLEAN" : exMiss < EX_OFF ? "OFF" : "UGLY"; }
     void freeTick(float dt, const Input& in) {
         jumpT += dt; prevPos = pos; const Level& lvl = L(); bool click = in.click;
         if (exS == 2) {   // the second line, until he is in the box. A click a moment too late is not one for the track
             moveTarget(dt); exT += dt; exLine = exAt(exT); bool hit = (in.click || in.act) && exT > 0.08f; click = false;
             if (hit || exT >= EX_HALF) { exY = (hit ? exLine : -EX_REACH) - tgY; exHold = hit ? 0 : jumpT + 0.3f; settle(exX, exY); } }
-        if (exFlip && (in.pitch * exFlip < 0.3f)) exFlip = 0; const bool ready = jumpT > 0.56f && exS == 3;
-        if (in.flyBack && ready) { backOn = !backOn; A->play(S_UI, 0.3f, backOn ? 0.8f : 1.1f); }
+        if (exFlip && (in.pitch * exFlip < 0.3f)) exFlip = 0; if (exAir && (!in.tuck || in.pitch * (exAir == 1 ? -1 : 1) < 0.3f)) exAir = 0; if (!in.tuck) exTuck = false; const bool ready = jumpT > 0.56f && exS == 3;
+        if (in.flyBack && ready && !body.stunt) { backOn = !backOn; A->play(S_UI, 0.3f, backOn ? 0.8f : 1.1f); }
         if (click && jumpT > exHold && backOn) { backOn = false; tracking = true; click = false; A->play(S_UI, 0.3f, 1.3f); }
         if (click && jumpT > exHold) { tracking = !tracking; A->play(S_UI, 0.3f, tracking ? 1.3f : 0.9f); } const bool track = (tracking || in.track) && jumpT > 0.5f;      // not before his feet are off the edge
         Fly fly; fly.spin = in.steer; fly.roll = in.roll; fly.dive = tmax(in.pitch, 0.0f); fly.brake = tmax(-in.pitch, 0.0f); fly.track = track; fly.mx = in.mx; fly.my = in.my; fly.back = backOn; fly.dodge = ready ? in.dodge : 0; fly.pull = false; fly.flip = 0;
-        fly.tuck = exFlip || (in.tuck && ready); if (fly.tuck) { fly.flip = exFlip ? (float)exFlip : in.pitch; fly.roll = clampf(in.roll + (exFlip ? 0 : in.steer), -1, 1); fly.dive = fly.brake = fly.spin = 0; if (fabsf(fly.flip) < 0.3f) fly.flip = 0; if (fabsf(fly.roll) < 0.3f) fly.roll = 0; }
+        fly.air = exAir; fly.tuck = exFlip || (in.tuck && ready && !exTuck && !body.stunt);      // the shift of a gainer doesn't roll him up afterwards, not before he lets go of it once
+        if (fly.tuck) { fly.flip = exFlip ? (float)exFlip : in.pitch; fly.roll = clampf(in.roll + (exFlip ? 0 : in.steer), -1, 1); fly.dive = fly.brake = fly.spin = 0; if (fabsf(fly.flip) < 0.3f) fly.flip = 0; if (fabsf(fly.roll) < 0.3f) fly.roll = 0; }
         if (fly.dodge && body.dodgeCool <= 0 && !fly.tuck) { A->play(S_JUMP, 0.5f, 2.0f); kickSide = fly.dodge; kick = tmax(kick, 0.5f); }
         body.pos = pos; body.vel = vel; body.step(phys, fly, lvl.wind * phys.wind_scale + V(phys.wind_x, phys.wind_y, phys.wind_z), dt); pos = body.pos; vel = body.vel; yaw = body.yaw;
         trickTick(dt, fly); nearTick(dt); swoopTick(dt); backT += backOn ? dt : 0;
@@ -367,17 +387,17 @@ struct Game {
     // ------------------------------------------------------------------ aerials
     float streakMult() const { return 1 + 0.5f * tmin(tmax(streak, 1) - 1, 4); }
     void trickTick(float dt, const Fly& fly) {   // counts what the body did, from the moment he starts to turn until he lies still again
-        const Body& b = body; const bool busy = fly.tuck || b.catching || b.turning || fly.roll != 0;
-        if (!tk.on) { if (!busy) return; tk.on = true; tk.exit = false; tk.wasBack = b.U.y < 0; tk.flip = tk.roll = tk.openT = tk.calm = 0; tk.low = 1e9f; tk.yaw0 = b.course; }
+        const Body& b = body; const bool busy = fly.tuck || b.catching || b.turning || b.stunt || fly.roll != 0;
+        if (!tk.on) { if (!busy) return; tk.on = true; tk.exit = false; tk.air = 0; tk.wasBack = b.U.y < 0; tk.flip = tk.roll = tk.openT = tk.calm = 0; tk.low = 1e9f; tk.yaw0 = b.course; }
         tk.flip -= dot(b.w, b.R) * dt; tk.roll += dot(b.w, b.F) * dt; tk.low = tmin(tk.low, agl()); tk.openT = busy ? 0 : tk.openT + dt; const float down = backOn ? -b.U.y : b.U.y; tk.worst = busy ? 1.0f : tmin(tk.worst, down);
         tk.calm = !busy && down > (b.pitch < -0.9f ? 0.25f : 0.72f) && len(b.w) < 1.1f ? tk.calm + dt : 0; if (tk.calm > 0.12f) trickDone(true); else if (tk.openT > (tk.exit ? 3.4f : 2.4f) || (tk.openT > (tk.exit ? 2.4f : 1.4f) && b.wild > 0.6f)) trickDone(false);
     }
     void trickDone(bool stood) {
-        const float full = 2 * PI; tk.on = false; int nf = (int)((fabsf(tk.flip) + 0.75f) / full), nr = (int)((fabsf(tk.roll) + 0.75f) / full); bool over = backOn != tk.wasBack, half = !nf && !nr && over && fabsf(tk.roll) > 2.2f; if (!nf && !nr && !half) return;
-        int kind = nf ? (tk.flip > 0 ? 0 : 1) : nr ? 2 : 3, n = tmax(nf + nr, 1); static const char* NAMES[4] = { "FRONT FLIP", "BACK FLIP", "BARREL ROLL", "HALF TWIST" }; const char* name = tk.exit && kind == 1 ? "GAINER" : tk.exit && kind == 0 ? "FRONT FLIP EXIT" : NAMES[kind]; lastTrick = name; Col bad = C4(1, 0.4f, 0.3f);
+        const float full = 2 * PI; tk.on = false; int nf = (int)((fabsf(tk.flip) + 0.75f) / full), nr = (int)((fabsf(tk.roll) + 0.75f) / full); bool over = backOn != tk.wasBack, half = !nf && !nr && over && fabsf(tk.roll) > 2.2f; if (tk.air == 1) { nf = tmax((int)((fabsf(tk.flip) + 1.9f) / full), 1); nr = 0; } if (tk.air == 2) { nr = tmax(nr, 1); nf = 0; } if (!nf && !nr && !half) return;
+        int kind = tk.air ? 3 + tk.air : nf ? (tk.flip > 0 ? 0 : 1) : nr ? 2 : 3, n = tmax(nf + nr, 1); static const char* NAMES[6] = { "FRONT FLIP", "BACKFLIP", "BARREL ROLL", "HALF TWIST", "GAINER", "STANDING TWIST" }; const char* name = tk.exit && kind == 1 ? "BACKFLIP EXIT" : tk.exit && kind == 0 ? "FRONT FLIP EXIT" : NAMES[kind]; lastTrick = name; Col bad = C4(1, 0.4f, 0.3f);
         if (!stood) { lastQ = -1; pop("TUMBLED! NOTHING FOR THAT", bad, 1); if (streak > 1) pop("STREAK LOST", bad); streak = 0; A->play(S_MISS, 0.35f); return; }
         // how he stopped: soon after opening, and still going where he was going
-        float off = fabsf(wrapAngle(yaw - tk.yaw0)), late = tk.openT - 0.12f; const float slow = tk.exit || kind == 3 ? 1.7f : 1.0f; int q = off < 0.35f && late < 0.62f * slow && (slow > 1 || tk.worst > 0.55f) ? 2 : off < 0.9f && late < 0.9f * slow && (slow > 1 || tk.worst > -0.2f) ? 1 : 0; if (tk.exit) q = tmin(q, exMiss < EX_CLEAN ? 2 : exMiss < EX_OFF ? 1 : 0); lastQ = (float)q; static const float BASE_[4] = { 100, 110, 80, 45 }, HOW[3] = { 0.25f, 1, 1.5f };
+        float off = fabsf(wrapAngle(yaw - tk.yaw0)), late = tk.openT - 0.12f; const float slow = tk.air ? 2.3f : tk.exit || kind == 3 ? 1.7f : 1.0f; int q = off < 0.35f && late < 0.62f * slow && (slow > 1 || tk.worst > 0.55f) ? 2 : off < 0.9f && late < 0.9f * slow && (slow > 1 || tk.worst > -0.2f) ? 1 : 0; if (tk.exit) q = tmin(q, exMiss < EX_CLEAN ? 2 : exMiss < EX_OFF ? 1 : 0); lastQ = (float)q; static const float BASE_[6] = { 100, 110, 80, 45, 150, 120 }, HOW[3] = { 0.25f, 1, 1.5f };
         if (kind == 3 && !backOn) n = 1; float risk = tmin(1 + 4 * (1 - smooth(12, 220, tk.low)), tk.exit ? 2.0f : 9.0f), again = powf(0.65f, (float)tmin(stale[kind], 6)); if (q > 0) { streak++; bestStreak = tmax(bestStreak, streak); } if (tk.exit) again *= exMiss < EX_PERFECT ? 2.0f : exMiss < EX_CLEAN ? 1.5f : exMiss < EX_OFF ? 1.0f : 0.5f;
         for (int& s : stale) s = tmax(s - 1, 0); stale[kind] += 2; float mult = q ? streakMult() : 1.0f; int pts = (int)(BASE_[kind] * (n + 0.3f * (n - 1) * n) * (kind == 3 && !backOn ? 0.5f : 1.0f) * risk * HOW[q] * mult * again); tricks++; trickPts += pts; score += pts; bestTrick = tmax(bestTrick, (float)pts);
         char s[48]; snprintf(s, sizeof s, "%s%s +%d", n > 1 ? (n == 2 ? "DOUBLE " : n == 3 ? "TRIPLE " : "MULTI ") : "", name, pts); pop(s, q == 2 ? C4(0.4f, 1, 0.5f) : q ? C4(1, 0.85f, 0.3f) : C4(0.8f, 0.75f, 0.7f), q == 2 && risk > 2.5f ? 2 : 1);
@@ -527,7 +547,7 @@ struct Game {
         if (shown > (int)tally.size() && !medalPlayed) { medalPlayed = true; if (medal > 0) A->play(S_MEDAL, 0.5f); }
         if (in.retry) { startJump(); return; }
         int dx = (in.right || in.down ? 1 : 0) - (in.left || in.up ? 1 : 0); if (dx) { do resSel = (resSel + dx + 3) % 3; while (resSel == 1 && !canNext()); A->play(S_UI, 0.3f); }
-        if ((in.confirm || in.act) && resT > 0.25f) { A->play(S_UI2, 0.4f); if (resSel == 2) { goCareer(opened >= 0 ? opened : lv); return; } if (resSel == 1) { lv++; buildLevel(lv); wantLv = sel = lv; } startJump(); return; }
+        if ((in.confirm || in.act) && resT > 0.25f) { A->play(S_UI2, 0.4f); if (resSel == 2) { goCareer(opened >= 0 ? opened : lv); return; } if (resSel == 1) { jumpInto(lv + 1); return; } startJump(); return; }
         if (in.back) goCareer(opened >= 0 ? opened : lv);
     }
     void updatePuffs(float dt) {
@@ -557,12 +577,12 @@ struct Game {
             else if (in.back) { if (mainSel == 3) quitReq = true; else mainSel = 3; }
         } else if (menu == MN_CAREER) {
             const int n = NLEVELS + 1;
-            if (in.up) { sel = (sel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { sel = (sel + 1) % n; A->play(S_UI, 0.3f); }
+            if (in.up) { sel = (sel + n - 1) % n; A->play(S_UI, 0.3f); } if (in.down) { sel = (sel + 1) % n; A->play(S_UI, 0.3f); } if (in.up || in.down || in.back) goWhen = false;
             if (sel < NLEVELS) wantLv = sel;
             if (in.confirm || in.act) {
                 if (sel == NLEVELS) { A->play(S_UI2, 0.4f); menu = MN_MAIN; }
                 else if (!isOpen(sel)) A->play(S_MISS, 0.3f);
-                else { A->play(S_UI2, 0.4f); lv = sel; if (builtLv != lv) buildLevel(lv); startJump(); } }
+                else { A->play(S_UI2, 0.4f); jumpInto(sel); } }
             else if (in.back) { A->play(S_UI, 0.3f); menu = MN_MAIN; }
         } else if (menu == MN_SETTINGS) {
             int n = 10;
@@ -676,7 +696,7 @@ struct Game {
         if (ph == P_LEDGE || (ph == P_FREE && jumpT < 1.5f)) return sunShadow();
         float run = 40, drop = world.ground(pos.x, pos.z) - world.ground(pos.x + world.out.x * run, pos.z + world.out.z * run), e = clampf(atan2f(drop, run) + 0.32f, 0.85f, 1.3f), az = dot(L().sun, world.side) > 0 ? 0.75f : -0.75f; return V(0, sinf(e), 0) + (world.side * sinf(az) - world.out * cosf(az)) * cosf(e); }
     void castShadow(FrameDesc& fd, float dt) {
-        fd.shDark = 0; fd.caOn = false; if (ph == P_TITLE || (neverPulled && ph != P_TUMBLE) || splashed) return; const Level& lvl = L(); vec3 up = V(0, 1, 0), h = dirFrom(yaw, 0);
+        fd.shDark = 0; fd.caOn = false; if (ph == P_TITLE || (neverPulled && ph != P_TUMBLE) || splashed || splat.on) return; const Level& lvl = L(); vec3 up = V(0, 1, 0), h = dirFrom(yaw, 0);
         shLight = norm(shLight + (lightFor() - shLight) * (1 - expf(-(ph == P_FREE ? 1.6f : 1.2f) * dt))); vec3 F = body.F, U = body.U, c = pos; int f = divePic();
         if (ph == P_LEDGE) { int n = (int)(exPose + 0.5f); c = sprStand(n, toes(), h, F, U); f = SPR_MOVE + n; }
         else if (!onSprite()) { bool down = crashed && ph != P_CANOPY; F = down ? h : up; U = down ? up : -h; c = pos + up * (down ? 0.15f : 1.1f); f = down ? 0 : ph == P_CANOPY ? SPR_MOVE + 4 : SPR_MOVE; }
@@ -813,6 +833,16 @@ struct Game {
     }
     void setBasis(vec3 f, vec3 u = V(0, 1, 0)) { cF = f; vec3 r = cross(f, u); if (len(r) < 0.05f) r = cR - f * dot(cR, f); cR = norm(r); cU = cross(cR, f); }
 
+    // the little window changes to the camera on his helmet when it gets close: right over the ground, and shortly before he goes through something tight. A burst of snow covers the change
+    struct Fpv { bool on = false, show = false; float t = 9, keep = 0, tv = 0; vec3 F = { 0, 0, 0 }, U = { 0, 0, 0 }; } fpv; static constexpr float FISH = 1.22f, FISH_TX = 3.135f, FISH_TY = 2.0f;
+    bool tightAhead() const {
+        const float s = len(vel); if (s < 22) return false; const vec3 d = vel * (1 / s), r = V(cosf(yaw), 0, sinf(yaw)); for (const Find& f : world.finds) { if (f.kind < FK_CANYON) continue; vec3 to = f.p - pos; float z = dot(to, d); if (z > -0.4f * s && z < 2.0f * s && len(to - d * z) < 40) return true; }
+        for (float t = 0.2f; t < 1.7f; t += 0.3f) { vec3 q = pos + vel * t; int shut = 0; for (int k = -1; k <= 1; k += 2) { vec3 e = q + r * (k * 15.0f); shut += world.ground(e.x, e.z) > q.y + 1 || world.hitTree(q + r * (k * 8.0f), 4.5f); } if (shut == 2) return true; } return false; }
+    void fpvTick(float dt) {
+        fpv.t += dt; const bool can = ph == P_FREE && jumpT > 4; bool want = false; if (can && (fpv.on || !droneWild())) { vec3 q = pos + vel * 0.8f; want = tmin(agl(), q.y - world.ground(q.x, q.z)) < (fpv.on ? 46.0f : 28.0f) || tightAhead(); } fpv.keep = want ? 1.0f : fpv.keep - dt;
+        const bool go = can && (want || fpv.keep > 0); if (go != fpv.on && (!can || fpv.t > (fpv.on ? 2.2f : 1.4f))) { fpv.on = go; fpv.t = 0; } fpv.show = fpv.t > 0.10f ? fpv.on : !fpv.on; fpv.tv = 1 - smooth(0.16f, 0.36f, fpv.t);
+        vec3 u = body.onBack() > 0.5f ? -body.U : body.U, f = norm(body.F * 0.55f + norm(vel) * 0.45f); if (len(fpv.F) < 0.5f || !fpv.show) { fpv.F = f; fpv.U = u; } float k = 1 - expf(-16 * dt); fpv.F = norm(fpv.F + (f - fpv.F) * k); fpv.U = fpv.U + (u - fpv.U) * k; }
+    void fpvEye(FrameDesc& fd) const { vec3 f = fpv.F, r = cross(f, fpv.U); if (len(r) < 0.05f) r = body.R; r = norm(r - f * dot(r, f)); fd.pcam = pos + body.F * 0.70f - f * 0.05f; fd.pf = f; fd.pr = r; fd.pu = cross(r, f); fd.fish = FISH; fd.ptx = FISH_TX; fd.pty = FISH_TY; fd.spr2.clear(); }
     SprHold holdCam, holdDrone;      // the view of him each of the two cameras is showing
     void render(FrameDesc& fd, float dt) {
         W = R->W; H = R->H; if (viewOn) viewerCamera(); else camera(dt);
@@ -820,7 +850,7 @@ struct Game {
         fd.fogCol = lvl.fog; fd.fogStart = lvl.fogStart; fd.fogEnd = lvl.fogEnd; fd.skyTop = lvl.skyTop; fd.skyHor = lvl.skyHor; fd.sun = lvl.sun; fd.sunCol = lvl.sunCol; fd.amb = lvl.amb; fd.night = lvl.night; fd.mist = lvl.mist; fd.mistY = world.targetY; fd.mistH = lvl.mistH > 0 ? lvl.mistH : 1;
         fd.cloudAlt = lvl.cloudAlt; fd.cloudCover = lvl.cloudCover; fd.suit = set.suit && !viewOn ? 1.0f : 0.0f; fd.snap = set.wobble; fd.dither = set.dither;
         if (lvl.clouds) { float dd = fabsf(camPos.y - (lvl.cloudAlt + 14)); float in = 1 - smooth(14, 60, dd); if (in > 0) { fd.fogCol = mix(fd.fogCol, lvl.cloudCol * 0.92f, in); fd.fogStart = lerpf(fd.fogStart, 0, in); fd.fogEnd = lerpf(fd.fogEnd, 160, in); } }
-        fd.dyn.clear(); fd.spr.clear(); fd.spr2.clear(); fd.pip = false; fd.ui.clear(); fd.txt.clear(); Mesh M = { &fd.dyn }; fd.shDark = 0;
+        fd.dyn.clear(); fd.spr.clear(); fd.spr2.clear(); fd.pip = false; fd.fish = fd.tv = 0; fd.ui.clear(); fd.txt.clear(); Mesh M = { &fd.dyn }; fd.shDark = 0;
         if (viewOn) { drawSmokeAndSock(M); vIdx = drawDiverSprite(fd.spr, viewerSpot(), V(0, 0, 1), V(0, 1, 0), sprInOrder(vSlot()), camPos, cU, SPR_PX / SPR_SIZE * vZoom, vUse); Ui vu = { &fd.ui, W, H, &fd.txt, R->scale, set.type }; viewerHud(vu); return; }
         drawRings(M); drawSmokeAndSock(M); if (lvl.snow) drawSnow(M, dt); if (spyOn && !spyMan) return; holdCam.now = holdDrone.now = now;
         castShadow(fd, dt);
@@ -834,7 +864,7 @@ struct Game {
             if (ph != P_RESULTS) {   // the drone and its window. On the edge and early under the canopy it sits higher, over the lines of text
                 drone.tick(world, ph == P_LEDGE ? 0 : ph == P_FREE || ph == P_TUMBLE ? 1 : ph == P_CANOPY ? 2 : 3, pos, vel, ph == P_FREE && droneWild() ? body.course : yaw, body.pitch, jumpT, menu == MN_NONE ? dt : 0, ph == P_FREE && droneWild(), ph == P_TUMBLE || (ph == P_LANDED && splat.on), camPos);
                 pipUp = damp(pipUp, ph == P_LEDGE || (ph == P_FREE && jumpT < 6) || (ph == P_CANOPY && phT < 6) ? 1.0f : 0.0f, 5, dt); fd.pip = set.drone; fd.pw = 116; fd.ph = 74; fd.px = 8; fd.py = (int)floorf(H - 82 - 44 * pipUp + 0.5f);
-                fd.pcam = drone.eye; fd.pr = drone.R; fd.pu = drone.U; fd.pf = drone.F; fd.pty = drone.fov; fd.ptx = drone.fov * fd.pw / fd.ph; card(fd.spr2, drone.eye, drone.U, fd.ph / (2 * drone.fov), holdDrone); }
+                fd.pcam = drone.eye; fd.pr = drone.R; fd.pu = drone.U; fd.pf = drone.F; fd.pty = drone.fov; fd.ptx = drone.fov * fd.pw / fd.ph; card(fd.spr2, drone.eye, drone.U, fd.ph / (2 * drone.fov), holdDrone); fpvTick(menu == MN_NONE ? dt : 0); fd.tv = fpv.tv; if (fpv.show) fpvEye(fd); }
             if (ph == P_TUMBLE) tumble.draw(M); else if (ph != P_FREE && ph != P_LEDGE) { if (splat.on && landed) splat.draw(M, world); else if (!onSprite()) drawDiver(M, landed && crashed); if (ph == P_CANOPY) drawCanopy(M, false); else if (landed && !splashed && !neverPulled) drawCanopy(M, true); }
             fd.pipDyn = fd.dyn.size(); if (fd.pip && len(drone.eye - camPos) > 1.2f && ((ph != P_TUMBLE && ph != P_LANDED) || len(drone.eye - pos) > 2.2f)) drone.model(M, now);
             if (ph == P_FREE) { float sp = -vel.y; if (sp > 30) for (const vec3& s : streaks) { vec3 e = s + vel * 0.045f; vec3 sd = norm(cross(e - s, cF)) * 0.04f; M.quad(s - sd, s + sd, e + sd, e - sd, V(0.95f, 0.97f, 1), M_FLAT | M_UNLIT); } }
@@ -846,7 +876,7 @@ struct Game {
     void droneFrame(Ui& ui, const FrameDesc& fd) {   // the drone's window: a viewfinder around the second picture
         float x = (float)fd.px, y = (float)fd.py, w = (float)fd.pw, h = (float)fd.ph; Col o = C4(0.95f, 0.62f, 0.15f, 0.95f), ink = C4(0.02f, 0.03f, 0.07f, 0.8f), white = C4(0.95f, 0.95f, 0.9f, 0.8f); ui.frame(x - 2, y - 2, w + 4, h + 4, o); ui.frame(x - 1, y - 1, w + 2, h + 2, ink);
         for (int sx = 0; sx < 2; sx++) for (int sy = 0; sy < 2; sy++) { float cx = sx ? x + w - 4 : x + 3, cy = sy ? y + h - 4 : y + 3; ui.rect(sx ? cx - 5 : cx, cy, 6, 1, white); ui.rect(cx, sy ? cy - 5 : cy, 1, 6, white); }
-        if (fmodf(now, 1.0f) < 0.6f) ui.disc(x + 10, y + 10, 2.5f, C4(1, 0.2f, 0.15f), 10); ui.text(x + 16, y + 7, "DRONE", 1, white); ui.textf(x + w - 7, y + h - 14, 1, white, 2, "%d M", (int)(drone.close + 0.5f));
+        if (fmodf(now, 1.0f) < 0.6f) ui.disc(x + 10, y + 10, 2.5f, C4(1, 0.2f, 0.15f), 10); ui.text(x + 16, y + 7, fd.fish > 0 ? "HELMET" : "DRONE", 1, white); ui.textf(x + w - 7, y + h - 14, 1, white, 2, "%d M", fd.fish > 0 ? (int)tmax(agl(), 0.0f) : (int)(drone.close + 0.5f));
     }
     bool offScreen(vec3 p) const { float x, y; return !project(p, x, y) || x < 4 || x > W - 4 || y < 4 || y > H - 4; }
     void edgeMark(Ui& ui, vec3 p, Col c, const char* label) {   // under the canopy, something he has to turn around for: an arrow at the side it is on
@@ -908,7 +938,7 @@ struct Game {
             if (exS == 0) { const Col off = C4(0.62f, 0.66f, 0.72f), on = C4(0.4f, 1, 0.5f); const char *a = set.hints ? "1 SLICK" : "SLICK", *b = set.hints ? "2 TRACKING SUIT" : "TRACKING SUIT"; float gap = 18, wa = (float)ui.textW(a, 1), wb = (float)ui.textW(b, 1), x = floorf(W * 0.5f - (wa + gap + wb) * 0.5f);      // what he wears. The line below it says what that means
                 ui.text(x, ey, a, 1, set.suit ? off : on); ui.text(x + wa + gap, ey, b, 1, set.suit ? on : off); ui.text(W * 0.5f, ey + 11, set.suit ? "GLIDES FARTHER, FALLS SLOWER, TURNS AND DIVES SLOWER" : "FAST, STEEP AND QUICK TO TURN", 1, white, 1); }
             if (exS == 0) { int gw = 0; for (int i = 0; i < GOALS; i++) { char s[48]; goalText(s, sizeof s, lv, i, foundCount(lv)); gw = tmax(gw, ui.textW(s, 1) + 12); } goalList(ui, lv, floorf((W - gw) * 0.5f), ey + 25, 10); }
-            if (set.hints) { ui.text(W * 0.5f, H - 58, "HOLD W AS YOU JUMP: FRONT FLIP. HOLD S: GAINER", 1, white, 1); ui.text(W * 0.5f, H - 46, "MOUSE: LOOK AROUND   A/D: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); } exitHud(ui);
+            if (set.hints) { ui.text(W * 0.5f, H - 58, "W OR S AS YOU JUMP: FLIP. WITH SHIFT: TWIST OR GAINER", 1, white, 1); ui.text(W * 0.5f, H - 46, "MOUSE: LOOK AROUND   A/D: TURN TO THE PATH YOU WANT", 1, white, 1); ui.text(W * 0.5f, H - 34, "AS HE JUMPS TWO LINES SHOOT PAST. CLICK EACH ONE ON THE GREEN", 1, orange, 1); ui.text(W * 0.5f, H - 22, "AFTER THAT A CLICK STARTS AND STOPS THE TRACK", 1, white, 1); } exitHud(ui);
         }
         if (ph == P_FREE || ph == P_CANOPY || ph == P_LANDED || ph == P_TUMBLE) {
             if (ph == P_FREE) exitHud(ui);
@@ -990,7 +1020,7 @@ struct Game {
             if (i == NLEVELS) { ui.text(x + 10, y, "BACK", 1, c); continue; } ui.textf(x + 10, y, 1, c, 0, "%d  %s", i + 1, g_levels[i].name); if (!op) { ui.text(x + w, y, "LOCKED", 1, c, 2); continue; }
             for (int k = 0; k < GOALS; k++) mark(ui, x + 172 + k * 9, y, goalMask[i] >> k & 1, C4(0.45f, 1, 0.55f)); ui.textf(x + 246, y, 1, C4(1, 0.8f, 0.25f), 2, "%d/%d", foundCount(i), g_levels[i].rings);
             int top = tmax(best[0][i], best[1][i]), won = tmax(bestMedal[0][i], bestMedal[1][i]); if (top) ui.textf(x + w - 16, y, 1, C4(0.8f, 0.82f, 0.86f), 2, "%d", top); if (won) ui.disc(x + w - 5, y + 3, 4, medalCol(won), 10); }
-        if (sel >= NLEVELS) return; const Level& l = g_levels[sel]; float y = 34 + (NLEVELS + 1) * row + 7; ui.text(x + 10, y, l.blurb, 1, white); y += 12; int kts = (int)(len2d(l.wind) * 1.94f + 0.5f); ui.textf(x + 10, y, 1, C4(0.7f, 0.74f, 0.8f), 0, "CLIFF %d M   WIND %d KTS", (int)cliffHeight(l), kts); y += 14;
+        if (sel >= NLEVELS) return; const Level& l = g_levels[sel]; float y = 34 + (NLEVELS + 1) * row + 7; ui.text(x + 10, y, l.blurb, 1, white); y += 12; int kts = (int)(len2d(l.wind) * 1.94f + 0.5f); ui.textf(x + 10, y, 1, C4(0.7f, 0.74f, 0.8f), 0, "CLIFF %d M   WIND %d KTS", (int)cliffHeight(l), kts); if (builtLv != sel) ui.text(x + w, y, (int)(now * 3) % 3 == 0 ? "LOADING.  " : (int)(now * 3) % 3 == 1 ? "LOADING.. " : "LOADING...", 1, goWhen ? orange : C4(0.5f, 0.53f, 0.6f), 2); y += 14;
         if (!isOpen(sel)) { ui.textf(x + 10, y, 1, C4(1, 0.5f, 0.4f), 0, "TO OPEN IT, DO %d OF THE %d GOALS IN", GOALS_TO_OPEN, GOALS); ui.text(x + 10, y + 11, g_levels[sel - 1].name, 1, C4(1, 0.5f, 0.4f)); return; }
         goalList(ui, sel, x + 10, y, 11); if (sel + 1 < NLEVELS && !isOpen(sel + 1)) ui.textf(x + 10, y + 35, 1, orange, 0, "%d MORE TO OPEN %s", GOALS_TO_OPEN - goalsDone(sel), g_levels[sel + 1].name);
     }

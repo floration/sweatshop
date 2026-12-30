@@ -6,14 +6,14 @@ dithered 15-bit colour, 240 lines blown up with big square pixels.
 
 Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
 glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest or go looking for hidden rings, get
-clear of the trees, pull, fly your canopy through the gates and flare onto the target. Five mountains, 1850 m each, and
-bigger ones (three of them) of 6000 m and more. Each has eight hidden rings:
+clear of the trees, pull, fly your canopy through the gates and flare onto the target. The first mountain is a
+short one of 1850 m, the other seven are 4300 to 6500 m high. Each has eight hidden rings:
 
-  1 PATCHWORK VALLEY   pines over the farms, wide paths, light wind
-  2 RED WALL           an autumn forest under red rock at golden hour
-  3 GULL FJORD         land on the shore; too far and you swim
-  4 WHITE WALL         snow on the pines, narrow paths, strong wind
-  5 NEON DUSK          lanterns in the trees, the city below
+  1 PATCHWORK VALLEY   1850 m, pines over the farms, wide paths, light wind
+  2 RED WALL           4300 m, an autumn forest under red rock at golden hour
+  3 GULL FJORD         4700 m, land on the shore; too far and you swim
+  4 WHITE WALL         5100 m, snow on the pines, narrow paths, strong wind
+  5 NEON DUSK          5600 m, lanterns in the trees, the city below
   6 BASE CLIFF         6000 m, no gates, a whole mountain range: snow and dwarf pines, green spruce and
                        golden larch, red autumn with birches, then broad trees over the valley. Rocks and peaks stick
                        into the paths, cliff bands drop away under you, and some plateaus are flatter than you can
@@ -31,7 +31,7 @@ CAREER
 ------
   Only PATCHWORK VALLEY is open at first. Every zone has three goals (rings, gates, time close to the ground, tricks, landings,
   medals), and any two of them open the next zone. CAREER in the main menu shows all zones, what is done and what is missing;
-  the goals also stand on the screen before you jump. They are in src\career.h and kept in divers_career.sav.
+  the goals also stand on the screen before you jump. The mountain behind the list is made in the background while you go through it. They are in src\career.h and kept in divers_career.sav.
   A jump only counts if you walk away from it. If he dies or crash lands (hits the ground, a tree or a building, or comes down
   too hard) there is no score, no medal, no rings and no goals. A landing in the water counts, but costs points.
   After a jump Space goes again in the same zone. Left / Right picks NEXT ZONE (once it is open) or LEVEL OVERVIEW instead.
@@ -98,8 +98,14 @@ AERIALS
   pay more, the same trick over and over pays less.
   The lower you are when you do it the more it pays, up to 5 times, and every trick that is not sloppy counts toward the same
   streak as the rings.
-  TRICK EXIT: hold W (front flip) or S (gainer) when the first line stops and he goes over right off the edge, for as long as you
-  hold it. The exit game still decides: from an ugly exit there is no clean flip, and a perfect one pays double.
+  TRICK EXITS: hold the keys when the first line stops and he does it right off the edge, for as long as you hold them:
+    W                  front flip, rolled up
+    S                  backflip, rolled up
+    Shift + S          gainer: over backward laid out long with his arms wide, while he flies forward
+    Shift + W          standing twist: upright and narrow, around his own length
+  In the gainer and the twist he always finishes the turn he is in and stops by himself, belly down (the gainer) or upright and then
+  over onto his belly (the twist). Hold on for a second or third turn. Let go too late to stop in time and he goes around once more.
+  The exit game still decides: from an ugly exit there is no clean trick, and a perfect one pays double.
   SWOOP: dive steeply for a second or two, then pull the nose up. For about a second the speed carries him almost flat.
   NEAR MISS: a tree or rock within 4 m of him pays, closer pays more.
   DODGE: Z / C throws him about 5 m to the left or right in a second. Then he needs a second before the next one.
@@ -195,12 +201,15 @@ The window in the corner is a camera drone (src\drone.h). It circles the exit po
 you and then changes places every few seconds: behind, ahead of you looking back, beside, below, above, around. Now and
 then it backs about 15 m away for a wide shot and flies back in to a closeup. You can see it fly. While he turns over it goes by his
 heading, not his head, and after a crash it stays ahead of him or beside him, never between him and your own view.
+When he gets close to the ground, or a second or two before a tight gap, the window switches to the camera on his helmet, with a burst of
+TV noise: a fisheye lens, about 145 degrees across, and the number is his height over the ground (fpvTick in src\game.h, shaders\lens.frag).
 Hitting the mountain at an angle throws him off it again: he folds up on the side that took the hit (chest, back, left, right or head), is flung
 through the air limbs first and bounces on down the slope, off trees too, until he hits something square or runs out of speed and stays lying
 there (src\tumble.h; DIRECT is how square a hit has to be for a splat, 0.62 is 38 degrees to the slope;
-once he is tumbling it takes AGAIN, 55 degrees). R tries again at any time.
+once he is tumbling it takes AGAIN, 55 degrees). Falling nearly straight down and faster than 36 m/s he splats too, on anything up to 53 degrees
+steep; steeper than that and he bounces off it. R tries again at any time.
 Hitting it straight on without a canopy (or with one that opened too late to slow him down) squashes him like the clay he is made of. There are
-three ways, by how he hits: flat on his belly, head first (he folds up and his legs fall over), or on his back. He stays on the slope the way it
+three ways, by how he hits: flat on his belly, head first or on his back, each one lump of clay that bursts outward and settles, without a shadow of him left on the ground. He stays on the slope the way it
 leans, skids a little along it, and leaves a crater in the color of the ground with bits of clay and dirt flying (src\splat.h). All of it moves in
 steps of a twelfth of a second like stop motion, only the camera is smooth. In water there is just a splash. The words come up after a second.
 His shadow falls on the mountain, the trees and the ground he stands on: the ground shader looks up along the light and checks whether his
@@ -235,10 +244,10 @@ zone and the camera swings around him; the game shows whichever of the prerender
 
 There are 12 views around and 7 heights, all 30 degrees apart, so front, back, both sides, eye level, straight above and
 straight below are exact. Straight above and below need one view each (the other 11 would be the same picture turned,
-and the game turns it itself), which makes 62 sprites for a pose. There are 118 poses: 7 from standing on
-the edge through the push to the box, 8 from the box to the track, and 81 for the aerials: tuck, back, flip start, flip catch,
-dodge to either side, the reach for the handle, and two or three in between for every change from one to another, and 22 for hitting the ground
-(those have nothing to see from below). That is 7316
+and the game turns it itself), which makes 62 sprites for a pose. There are 165 poses: 7 from standing on
+the edge through the push to the box, 8 from the box to the track, and 128 for the aerials: tuck, back, flip start, flip catch,
+dodge to either side, the reach for the handle, the laid out gainer, the standing twist, and two or three in between for every change from one to another, and 22 for hitting the ground
+(those have nothing to see from below). That is 10230
 sprites (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
@@ -273,4 +282,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), world.h (the seven mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), world.h (the eight mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).

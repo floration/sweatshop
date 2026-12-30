@@ -19,12 +19,19 @@ KEYS = {
     'dodge': dict(arm={1: ARM((.97, .20, .06), (.93, .34, .05), (0, -1, -.2), (.10, -.30, .95), (0, .05, 0), 0), -1: ARM((.42, -.86, .10), (.30, -.92, .22), (.5, 0, -1), (-.55, 0, .85), (0, 0, 0), .10)},
                   leg={1: LEG((44, .52), (-58, -.12), 46), -1: LEG((-4, .40), (-12, .34), 56)}, arch=16, head=(1.690, -.024, -44, 24)),
     'pull':  dict(arm={1: ARM((.52, .78, .30), (-.16, .92, .36), (.9, .1, 0), (0, -.30, .95), (0, .1, 0), 0), -1: dict(grip='handle', el=(.9, .5, -.35))}, leg=both(**LEG((-10, .20), (-46, .08), 46)), arch=30, head=(1.690, -.026, -46, -14)),
+    # the two exits that are not curled up. lay: the gainer, chest open to the sky, arms thrown wide, head back, legs trailing together with soft knees. twist: upright and narrow, arms wrapped in front of the chest
+    'lay':   dict(arm={1: ARM((.95, .20, -.10), (.93, .30, .06), (0, -1, -.25), (.05, -.20, .97), (0, .06, -.12), .05), -1: ARM((.96, .12, -.12), (.95, .20, .06), (0, -1, -.25), (.05, -.15, .98), (0, .04, -.12), .10)},
+                  leg={1: LEG((14, .05), (-34, .04), 44), -1: LEG((8, .07), (-42, .05), 48)}, arch=34, head=(1.690, -.028, -48, 0)),
+    'twist': dict(arm={1: ARM((.42, -.80, .42), (-.62, .66, .42), (.7, -.6, -.3), (-.25, -.10, -.96), (0, .08, .0), .55), -1: ARM((.44, -.84, .30), (-.60, .22, .77), (.7, -.6, -.3), (-.55, -.10, -.83), (-.20, .05, -.20), .55)},
+                  leg={1: LEG((6, .04), (-6, .02), 52), -1: LEG((-4, .05), (-14, .03), 56)}, arch=6, head=(1.688, -.012, -8, -14)),
 }
 EDGES = [('box', 'tuck', 3), ('track', 'tuck', 3), ('back', 'tuck', 3), ('dodge', 'tuck', 3), ('box', 'back', 3), ('track', 'back', 3), ('box', 'dodge', 2), ('track', 'dodge', 3), ('back', 'dodge', 3),
          ('box', 'start', 2), ('track', 'start', 2), ('back', 'start', 2), ('start', 'tuck', 2), ('push', 'start', 2), ('tuck', 'catch', 2), ('catch', 'box', 2), ('catch', 'track', 2), ('catch', 'back', 2),
          ('box', 'pull', 2), ('track', 'pull', 3), ('tuck', 'pull', 3), ('back', 'pull', 3), ('dodge', 'pull', 2), ('start', 'pull', 2), ('catch', 'pull', 2)]
+EDGES += [('push', 'lay', 2), ('lay', 'box', 3), ('lay', 'track', 3), ('lay', 'back', 2), ('lay', 'tuck', 3), ('lay', 'pull', 3), ('lay', 'dodge', 2), ('lay', 'catch', 2),
+          ('push', 'twist', 2), ('twist', 'box', 3), ('twist', 'track', 3), ('twist', 'back', 3), ('twist', 'tuck', 3), ('twist', 'pull', 3), ('twist', 'dodge', 2), ('twist', 'catch', 2)]
 LINKED = EDGES
-KEYNAMES = ['tuck', 'back', 'start', 'catch', 'dodge', 'pull']
+KEYNAMES = ['tuck', 'back', 'start', 'catch', 'dodge', 'pull', 'lay', 'twist']
 RIGHT = True                                       # the dodge to his right as poses of their own: mirrored sprites would carry the light on the wrong side
 if RIGHT:
     KEYS['dodger'] = dict(KEYS['dodge'], arm={s: KEYS['dodge']['arm'][-s] for s in (1, -1)}, leg={s: KEYS['dodge']['leg'][-s] for s in (1, -1)}, head=(*KEYS['dodge']['head'][:3], -24)); KEYNAMES.append('dodger')
@@ -66,7 +73,7 @@ def between(A, B, t, bow=None):                    # bow: how far each arm swing
     P = _between(A, B, t)
     for s, b in (bow or {}).items(): a = P['arm'][s]; b *= math.sin(math.pi * t); a['U'], a['W'] = bowed(a['U'], b), bowed(a['W'], b)
     return P
-BOW = {('track', 'tuck'): {1: .30, -1: .30}, ('dodge', 'tuck'): {-1: .55}, ('dodger', 'tuck'): {1: .55}}
+BOW = {('track', 'tuck'): {1: .30, -1: .30}, ('dodge', 'tuck'): {-1: .55}, ('dodger', 'tuck'): {1: .55}, ('twist', 'pull'): {-1: .75}, ('twist', 'tuck'): {1: .25, -1: .25}}
 def _between(A, B, t):
     return dict(arch=A['arch'] * (1 - t) + B['arch'] * t, head=lerp(A['head'], B['head'], t), free=A['free'] * (1 - t) + B['free'] * t,
         arm={s: dict(U=swing(A['arm'][s]['U'], B['arm'][s]['U'], t), W=swing(A['arm'][s]['W'], B['arm'][s]['W'], t), el=lerp(A['arm'][s]['el'], B['arm'][s]['el'], t), palm=turn(A['arm'][s]['palm'], B['arm'][s]['palm'], t), wrist=lerp(A['arm'][s]['wrist'], B['arm'][s]['wrist'], t), curl=A['arm'][s]['curl'] * (1 - t) + B['arm'][s]['curl'] * t) for s in (1, -1)},

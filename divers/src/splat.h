@@ -70,8 +70,8 @@ struct Splat {
     }
     void draw(Mesh& M, const World& w) const {
         vec3 e1 = F, e2 = cross(N, F); float open = tmin(steps / 3.0f, 1.0f);
-        if (kind == HEAP && !wet) {} else if (!wet) {   // the hole: dark in the middle, and what was in it in a ring around it, longer the way he slid
-            vec3 back = from - at; float bl = len(back); vec3 bd = bl > 0.05f ? back * (1 / bl) : -F; const int NS = 18, NR = 4; static const float RR[NR + 1] = { 0, 0.42f, 0.72f, 0.92f, 1.10f }, DK[NR + 1] = { 0.42f, 0.50f, 0.62f, 0.80f, 0.97f };
+        if (kind == HEAP && !wet) {} else if (!wet) {   // the hole: churned up ground, no darker than the rest so it doesn't look like a shadow under him, and what was in it in a ring around it, longer the way he slid
+            vec3 back = from - at; float bl = len(back); vec3 bd = bl > 0.05f ? back * (1 / bl) : -F; const int NS = 18, NR = 4; static const float RR[NR + 1] = { 0, 0.42f, 0.72f, 0.92f, 1.10f }, DK[NR + 1] = { 0.90f, 0.90f, 0.92f, 0.95f, 0.99f };
             auto spotAt = [&](float an, float r) { vec3 d = e1 * cosf(an) + e2 * sinf(an); float b = tmax(dot(d, bd), 0.0f); vec3 p = at + d * (HOLE * r * (0.9f + 0.2f * hashf((int)(an * 7), 1, seed)) * open) + bd * (bl * r * smooth(0.1f, 0.9f, b)); float g = w.ground(p.x, p.z); p = p + N * 0.035f; if (N.y > 0.45f && p.y < g + 0.035f) p.y = tmin(g + 0.035f, p.y + 0.5f); return p; };
             for (int i = 0; i < NS; i++) { float a0 = i * 2 * PI / NS, a1 = (i + 1) % NS * 2 * PI / NS; for (int j = 0; j < NR; j++) { vec3 p[4] = { spotAt(a0, RR[j]), spotAt(a1, RR[j]), spotAt(a1, RR[j + 1]), spotAt(a0, RR[j + 1]) }; float dk[4] = { DK[j], DK[j], DK[j + 1], DK[j + 1] }; static const int Q[6] = { 0, 1, 2, 0, 2, 3 };
                 for (int q : Q) { M.vert(p[q], (p[q].x + p[q].y * 0.5f) * 2, (p[q].z + p[q].y * 0.5f) * 2, dirt(0.5f) * dk[q], mat, N); } } }

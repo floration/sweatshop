@@ -23,7 +23,7 @@ struct FrameDesc {
     float cloudAlt, cloudCover, night, suit = 0, mist = 0, mistY = 0, mistH = 1; int snap, dither;
     vec3 shO, shR, shD, shL, caC, caS, caF; float shDark = 0, shPic = 0, shMax = 0; bool caOn = false;      // the shadow, see common.glsl
     std::vector<Vtx> dyn, spr; std::vector<UiV> ui, txt;   // txt: the words, in window pixels. spr: cards made by drawDiverSprite
-    bool pip = false; int px, py, pw, ph; vec3 pcam, pr, pu, pf; float ptx, pty; size_t pipDyn; std::vector<Vtx> spr2;   // the second camera: its rectangle in pixels, where it is, how much of dyn it sees, its own card
+    bool pip = false; int px, py, pw, ph; vec3 pcam, pr, pu, pf; float ptx, pty; size_t pipDyn; float fish = 0, tv = 0; std::vector<Vtx> spr2;   // the second camera: its rectangle in pixels, where it is, how much of dyn it sees, its own card. fish: half the angle across for a fisheye, 0 for none, ptx and pty are then how wide its flat picture has to be. tv: how much snow is on it
 };
 #include "sprites.h"
 
@@ -55,6 +55,9 @@ struct Renderer {
     Buf ubo[FIF], ubo2[FIF], dyn[FIF], words[FIF], world, readback, sprites; u32 worldCount;
     Img color, depth, full; int W, H, scale, targetLines;
     VkDescriptorSetLayout dsl; VkDescriptorPool dpool; VkDescriptorSet ds[FIF], ds2[FIF]; VkPipelineLayout plScene, plUi;
+    static const int LW = 348, LH = 222; Img lens, lensZ; VkDescriptorSetLayout dslLens; VkDescriptorSet dsLens; VkPipelineLayout plLens; VkPipeline pLens;      // the helmet camera's flat picture, three times as fine as the window it is bent into
+    // a world that is made while the old one is still on the screen: stage() may run on any thread, then the copy to the card is spread over some frames
+    struct Load { Buf from, to; u32 count; VkDeviceSize size, done; }; Load next = {}; bool nextOn = false; struct Old { Buf b; int left; }; std::vector<Old> olds;
     VkPipeline pWorld, pSprite, pSky, pUi, pText; char shotPath[512];
     static const VkFormat CF = VK_FORMAT_R8G8B8A8_UNORM, DF = VK_FORMAT_D32_SFLOAT;
     static const VkDeviceSize DYN_BYTES = 12 * 1024 * 1024, TXT_BYTES = 8 * 1024 * 1024;
@@ -140,7 +143,7 @@ struct Renderer {
         }
         VkDescriptorSetLayoutBinding b[2] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0 }, { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; dl.bindingCount = 2; dl.pBindings = b; VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dsl));
-        VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF * 2 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 2 } }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF * 2; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
+        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FIF * 2 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, FIF * 2 }, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1 } }; VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = FIF * 2 + 1; dp.poolSizeCount = 3; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
         VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = dpool; da.descriptorSetCount = 1; da.pSetLayouts = &dsl; for (int i = 0; i < FIF; i++) { VKC(vkAllocateDescriptorSets(dev, &da, &ds[i])); VKC(vkAllocateDescriptorSets(dev, &da, &ds2[i])); }
         VkPipelineLayoutCreateInfo li = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; li.setLayoutCount = 1; li.pSetLayouts = &dsl; VKC(vkCreatePipelineLayout(dev, &li, 0, &plScene));
         VkPushConstantRange pr2 = { VK_SHADER_STAGE_VERTEX_BIT, 0, 16 }; li.setLayoutCount = 0; li.pushConstantRangeCount = 1; li.pPushConstantRanges = &pr2; VKC(vkCreatePipelineLayout(dev, &li, 0, &plUi));
@@ -148,6 +151,12 @@ struct Renderer {
         pWorld = makePipe(SPV(world_vert), SPV(world_frag), plScene, true, true, false, 1);
         pSprite = makePipe(SPV(sprite_vert), SPV(sprite_frag), plScene, true, true, false, 1);
         { std::vector<u32> sd = buildSpriteData(); upload(sprites, sd.data(), sd.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); }
+        { VkDescriptorSetLayoutBinding lb = { 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 }; VkDescriptorSetLayoutCreateInfo l1 = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; l1.bindingCount = 1; l1.pBindings = &lb; VKC(vkCreateDescriptorSetLayout(dev, &l1, 0, &dslLens));
+          VkDescriptorSetAllocateInfo d1 = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; d1.descriptorPool = dpool; d1.descriptorSetCount = 1; d1.pSetLayouts = &dslLens; VKC(vkAllocateDescriptorSets(dev, &d1, &dsLens));
+          lens = makeImg(LW, LH, CF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT); lensZ = makeImg(LW, LH, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+          VkDescriptorImageInfo ii = { VK_NULL_HANDLE, lens.v, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; VkWriteDescriptorSet w1 = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w1.dstSet = dsLens; w1.descriptorCount = 1; w1.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE; w1.pImageInfo = &ii; vkUpdateDescriptorSets(dev, 1, &w1, 0, 0);
+          VkPushConstantRange p1 = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48 }; VkPipelineLayoutCreateInfo l2 = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; l2.setLayoutCount = 1; l2.pSetLayouts = &dslLens; l2.pushConstantRangeCount = 1; l2.pPushConstantRanges = &p1; VKC(vkCreatePipelineLayout(dev, &l2, 0, &plLens));
+          pLens = makePipe(SPV(sky_vert), SPV(lens_frag), plLens, false, false, true, 0); }
         pSky = makePipe(SPV(sky_vert), SPV(sky_frag), plScene, true, false, false, 0);
         pUi = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, false, false, true, 3); pText = makePipe(SPV(ui_vert), SPV(ui_frag), plUi, false, false, true, 3, true);
         for (int i = 0; i < FIF; i++) { ubo[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); ubo2[i] = makeBuf(sizeof(ViewUbo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); dyn[i] = makeBuf(DYN_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); words[i] = makeBuf(TXT_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
@@ -157,8 +166,13 @@ struct Renderer {
         makeSwap();
     }
     void setWorld(const std::vector<Vtx>& v) {
-        VKC(vkDeviceWaitIdle(dev)); freeBuf(world); worldCount = (u32)v.size(); if (worldCount) upload(world, v.data(), v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        VKC(vkDeviceWaitIdle(dev)); if (nextOn) { drop(next); nextOn = false; } freeBuf(world); worldCount = (u32)v.size(); if (worldCount) upload(world, v.data(), v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     }
+    void stage(const std::vector<Vtx>& v, Load& l) { l = {}; l.count = (u32)v.size(); l.size = v.size() * sizeof(Vtx); if (!l.size) return; l.from = makeBuf(l.size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); memcpy(l.from.p, v.data(), (size_t)l.size); l.to = makeBuf(l.size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false); }
+    void drop(Load& l) { freeBuf(l.from); freeBuf(l.to); l = {}; }      // only one the card has not seen, or after waiting for it
+    void begin(Load& l) { next = l; nextOn = true; l = {}; }
+    bool nextReady() const { return nextOn && next.done >= next.size; }
+    void takeNext() { olds.push_back({ world, FIF + 1 }); olds.push_back({ next.from, FIF + 1 }); world = next.to; worldCount = next.count; next = {}; nextOn = false; }
     void upload(Buf& dst, const void* data, VkDeviceSize n, VkBufferUsageFlags use) {
         Buf s = makeBuf(n, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); memcpy(s.p, data, (size_t)n); dst = makeBuf(n, use | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
         VKC(vkResetCommandPool(dev, pool[0], 0)); VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(cb[0], &bi)); VkBufferCopy c = { 0, 0, n }; vkCmdCopyBuffer(cb[0], s.b, dst.b, 1, &c); VKC(vkEndCommandBuffer(cb[0]));
@@ -210,14 +224,24 @@ struct Renderer {
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull)); u32 im = 0; VkResult r = vkAcquireNextImageKHR(dev, sc, ~0ull, semAcq[fr], VK_NULL_HANDLE, &im); if (r == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r);
         VKC(vkResetFences(dev, 1, &fence[fr]));
         VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi));
-        Eye e0 = { f.cam, f.r, f.u, f.f, f.tx, f.ty, W, H }, e1 = { f.pcam, f.pr, f.pu, f.pf, f.ptx, f.pty, f.pw, f.ph }; fillUbo(ubo[fr].p, f, e0);
+        Eye e0 = { f.cam, f.r, f.u, f.f, f.tx, f.ty, W, H }, e1 = { f.pcam, f.pr, f.pu, f.pf, f.ptx, f.pty, f.fish > 0 ? LW : f.pw, f.fish > 0 ? LH : f.ph }; fillUbo(ubo[fr].p, f, e0);
         bool pip = f.pip && f.pw > 0 && f.ph > 0 && f.px >= 0 && f.py >= 0 && f.px + f.pw <= W && f.py + f.ph <= H; if (pip) fillUbo(ubo2[fr].p, f, e1);
         VkDeviceSize dynAt = 0, uiAt = DYN_BYTES / 2; size_t nb = f.dyn.size() * sizeof(Vtx), nu = f.ui.size() * sizeof(UiV); bool haveDyn = nb && nb <= DYN_BYTES / 2, haveUi = nu && nu <= DYN_BYTES / 2;
         size_t ns = f.spr.size() * sizeof(Vtx); VkDeviceSize sprAt = haveDyn ? nb : 0; bool haveSpr = ns && sprAt + ns <= DYN_BYTES / 2; if (haveSpr) memcpy(dyn[fr].p + sprAt, f.spr.data(), ns);
         size_t ns2 = f.spr2.size() * sizeof(Vtx); VkDeviceSize spr2At = sprAt + (haveSpr ? ns : 0); bool haveSpr2 = pip && ns2 && spr2At + ns2 <= DYN_BYTES / 2; if (haveSpr2) memcpy(dyn[fr].p + spr2At, f.spr2.data(), ns2);
         if (haveDyn) memcpy(dyn[fr].p, f.dyn.data(), nb); if (haveUi) memcpy(dyn[fr].p + uiAt, f.ui.data(), nu);
         const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL; const VkPipelineStageFlags2 DS = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-        VkDeviceSize zero = 0;
+        VkDeviceSize zero = 0; for (size_t i = 0; i < olds.size();) if (--olds[i].left <= 0) { freeBuf(olds[i].b); olds.erase(olds.begin() + i); } else i++;
+        if (nextOn && next.done < next.size) { VkDeviceSize n = tmin(next.size - next.done, (VkDeviceSize)12 << 20); VkBufferCopy bc = { next.done, next.done, n }; vkCmdCopyBuffer(c, next.from.b, next.to.b, 1, &bc); next.done += n;
+            VkMemoryBarrier2 mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 }; mb.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT; mb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT; mb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT; VkDependencyInfo di = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb; vkCmdPipelineBarrier2(c, &di); }
+        const bool fish = pip && f.fish > 0, glass = pip && (fish || f.tv > 0); const VkImageLayout RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        if (fish) {   // what the camera on his helmet sees, flat and very wide. It is bent when it goes into its window
+            bar(c, lens.i, VK_IMAGE_LAYOUT_UNDEFINED, CA, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT); bar(c, lensZ.i, VK_IMAGE_LAYOUT_UNDEFINED, DA, DS, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, DS, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+            VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }, da = ca; ca.imageView = lens.v; ca.imageLayout = CA; ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE; memcpy(ca.clearValue.color.float32, &f.fogCol, 12); ca.clearValue.color.float32[3] = 1; da.imageView = lensZ.v; da.imageLayout = DA; da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; da.clearValue.depthStencil.depth = 1;
+            VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO }; ri.renderArea.extent.width = LW; ri.renderArea.extent.height = LH; ri.layerCount = 1; ri.colorAttachmentCount = 1; ri.pColorAttachments = &ca; ri.pDepthAttachment = &da; vkCmdBeginRendering(c, &ri); VkViewport vp = { 0, 0, (float)LW, (float)LH, 0, 1 }; vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &ri.renderArea);
+            vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &ds2[fr], 0, 0); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); if (worldCount) { vkCmdBindVertexBuffers(c, 0, 1, &world.b, &zero); vkCmdDraw(c, worldCount, 1, 0, 0); } if (haveDyn && f.pipDyn) { vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.pipDyn, 1, 0, 0); }
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0); vkCmdEndRendering(c); bar(c, lens.i, CA, RO, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT); }
+        else if (glass) bar(c, lens.i, VK_IMAGE_LAYOUT_UNDEFINED, RO, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         bar(c, color.i, VK_IMAGE_LAYOUT_UNDEFINED, CA, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
         bar(c, depth.i, VK_IMAGE_LAYOUT_UNDEFINED, DA, DS, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, DS, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
         {
@@ -232,7 +256,7 @@ struct Renderer {
             if (haveDyn) { vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &dynAt); vkCmdDraw(c, (u32)f.dyn.size(), 1, 0, 0); }
             if (haveSpr) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSprite); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &sprAt); vkCmdDraw(c, (u32)f.spr.size(), 1, 0, 0); }
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0);
-            if (pip) {   // the drone's picture: wipe the depth under it and draw everything once more
+            if (pip && !fish) {   // the drone's picture: wipe the depth under it and draw everything once more
                 VkRect2D pr = { { f.px, f.py }, { (u32)f.pw, (u32)f.ph } }; VkClearAttachment cl = {}; cl.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT; cl.clearValue.depthStencil.depth = 1; VkClearRect cr = { pr, 0, 1 }; vkCmdClearAttachments(c, 1, &cl, 1, &cr);
                 VkViewport pv = { (float)f.px, (float)f.py, (float)f.pw, (float)f.ph, 0, 1 }; vkCmdSetViewport(c, 0, 1, &pv); vkCmdSetScissor(c, 0, 1, &pr); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plScene, 0, 1, &ds2[fr], 0, 0);
                 vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pWorld); if (worldCount) { vkCmdBindVertexBuffers(c, 0, 1, &world.b, &zero); vkCmdDraw(c, worldCount, 1, 0, 0); }
@@ -240,6 +264,8 @@ struct Renderer {
                 if (haveSpr2) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSprite); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &spr2At); vkCmdDraw(c, (u32)f.spr2.size(), 1, 0, 0); }
                 vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSky); vkCmdDraw(c, 3, 1, 0, 0); vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr);
             }
+            if (glass) { VkRect2D pr = { { f.px, f.py }, { (u32)f.pw, (u32)f.ph } }; VkViewport pv = { (float)f.px, (float)f.py, (float)f.pw, (float)f.ph, 0, 1 }; vkCmdSetViewport(c, 0, 1, &pv); vkCmdSetScissor(c, 0, 1, &pr); float pc[12] = { pv.x, pv.y, pv.width, pv.height, f.ptx, f.pty, f.fish, fish ? 1.0f : 0.0f, f.tv, f.time, 0, 0 };
+                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pLens); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plLens, 0, 1, &dsLens, 0, 0); vkCmdPushConstants(c, plLens, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, pc); vkCmdDraw(c, 3, 1, 0, 0); vkCmdSetViewport(c, 0, 1, &vp); vkCmdSetScissor(c, 0, 1, &sr); }
             if (haveUi) { float res[4] = { (float)W, (float)H, 0, 0 }; vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pUi); vkCmdPushConstants(c, plUi, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, res); vkCmdBindVertexBuffers(c, 0, 1, &dyn[fr].b, &uiAt); vkCmdDraw(c, (u32)f.ui.size(), 1, 0, 0); }
             vkCmdEndRendering(c);
         }
@@ -281,7 +307,7 @@ struct Renderer {
         const u8 sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 }; fwrite(sig, 1, 8, f); std::vector<u8> hd = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, 8, 2, 0, 0, 0 }; chunk("IHDR", hd); chunk("IDAT", z); chunk("IEND", std::vector<u8>()); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); freeImg(color); freeImg(depth); freeImg(full); freeBuf(readback); freeBuf(world); freeBuf(sprites);
+        vkDeviceWaitIdle(dev); if (nextOn) drop(next); for (Old& o : olds) freeBuf(o.b); freeImg(lens); freeImg(lensZ); vkDestroyPipeline(dev, pLens, 0); vkDestroyPipelineLayout(dev, plLens, 0); vkDestroyDescriptorSetLayout(dev, dslLens, 0); freeImg(color); freeImg(depth); freeImg(full); freeBuf(readback); freeBuf(world); freeBuf(sprites);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(ubo2[i]); freeBuf(dyn[i]); freeBuf(words[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
         VkPipeline p[] = { pWorld, pSprite, pSky, pUi, pText }; for (int i = 0; i < 5; i++) vkDestroyPipeline(dev, p[i], 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dsl, 0);

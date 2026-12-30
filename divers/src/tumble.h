@@ -7,10 +7,11 @@
 struct Tumble {
     enum End { GOING, HIT, SPLAT, STOP };
     enum Side { CHEST, BACK, LEFT, RIGHT, HEAD };
-    static constexpr float DIRECT = 0.62f, DIRECT_TREE = 0.80f, AGAIN = 0.82f, HARD = 16, BODY = 0.35f;      // how square a hit has to be for a splat (1: straight on, 0.62: 38 degrees to the slope) and how fast into it (m/s). AGAIN: the same as DIRECT once he is tumbling (55 degrees), so that he gets to bounce on down. BODY: how thick he is
+    static constexpr float DIRECT = 0.62f, DIRECT_TREE = 0.80f, AGAIN = 0.82f, HARD = 16, BODY = 0.35f, DROP = 0.85f, DROP_V = 36, DROP_IN = 0.38f, DROP_AGAIN = 0.55f;      // DROP: falling more down than that (32 degrees off straight down) and faster than DROP_V, less square is enough, unless the ground is steeper than 53 degrees.
+    // how square a hit has to be for a splat (1: straight on, 0.62: 38 degrees to the slope) and how fast into it (m/s). AGAIN: the same as DIRECT once he is tumbling (55 degrees), so that he gets to bounce on down. BODY: how thick he is
     vec3 w, dir; float t = 0, since = 0, rest = 0; int bounces = 0, side = 0; std::vector<Splat::Bit> bits; float bitT = 0; int bitN = 0; bool tree = false; vec3 mark; float markT = 0, free1 = 0; int stuck = 0;      // mark: where he was a moment ago. If he doesn't get away from there he is caught between trees and falls through them
 
-    static bool direct(vec3 vel, vec3 n, bool tree, bool again = false) { float in = -dot(vel, n); if (tree) { vec3 h = flat(vel); return in > HARD && in > (again ? 0.96f : DIRECT_TREE) * len(h); } return in > HARD && in > (again ? AGAIN : DIRECT) * len(vel); }
+    static bool direct(vec3 vel, vec3 n, bool tree, bool again = false) { float in = -dot(vel, n); if (tree) { vec3 h = flat(vel); return in > HARD && in > (again ? 0.96f : DIRECT_TREE) * len(h); } const float v = len(vel); const bool drop = -vel.y > DROP_V && -vel.y > DROP * v && n.y > (again ? 0.64f : 0.60f); return in > HARD && in > (drop ? again ? DROP_AGAIN : DROP_IN : again ? AGAIN : DIRECT) * v; }
     // which part of him the ground at n hits
     static int sideFor(vec3 n, vec3 F, vec3 U) { vec3 R = cross(F, U); float k[5] = { dot(n, U), -dot(n, U), dot(n, R), -dot(n, R), -dot(n, F) * 0.95f }; int b = 0; for (int i = 1; i < 5; i++) if (k[i] > k[b]) b = i; return b; }
     void start(vec3 vel) { w = V(0, 0, 0); dir = len(vel) > 1 ? norm(vel) : V(0, -1, 0); t = since = rest = 0; bounces = 0; bits.clear(); bitT = 0; bitN = 0; markT = free1 = 0; stuck = 0; }

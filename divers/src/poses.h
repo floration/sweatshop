@@ -4,8 +4,8 @@
 #pragma once
 #include "physics.h"
 
-enum Key { K_BOX, K_TRACK, K_TUCK, K_BACK, K_START, K_CATCH, K_DODGEL, K_DODGER, K_PULL, K_PUSH, K_N };
-static const char* KEY_NAMES[K_N] = { "box", "track", "tuck", "back", "start", "catch", "dodge", "dodger", "pull", "push" };
+enum Key { K_BOX, K_TRACK, K_TUCK, K_BACK, K_START, K_CATCH, K_DODGEL, K_DODGER, K_PULL, K_PUSH, K_LAY, K_TWIST, K_N };      // LAY: laid out long with the arms wide, the gainer. TWIST: upright and narrow, the arms wrapped, the standing twist
+static const char* KEY_NAMES[K_N] = { "box", "track", "tuck", "back", "start", "catch", "dodge", "dodger", "pull", "push", "lay", "twist" };
 
 // how his weight is spread in each: the times his turning weight is that of the box (head over heels, flat spin, along his length), and his parts:
 // torso, head, arms, thighs, shins, each with its share of the air and where it sits (right, up his back, toward his head). Sides are mirrored
@@ -21,16 +21,19 @@ static const Shape SHAPES[K_N] = {
     { { 1, 1, 1.05f },          { { 0.32f, 0, -0.04f, 0.12f }, { 0.06f, 0, 0.06f, 0.62f }, { 0.20f, 0.44f, 0.04f, 0.22f }, { 0.22f, 0.18f, 0.01f, -0.38f }, { 0.20f, 0.22f, 0.14f, -0.72f } } },
     { { 1, 1, 1 },              { { 0.30f, 0, -0.05f, 0.10f }, { 0.06f, 0, 0.07f, 0.60f }, { 0.26f, 0.42f, 0.07f, 0.36f }, { 0.20f, 0.15f, 0.04f, -0.40f }, { 0.18f, 0.20f, 0.24f, -0.75f } } },
     { { 1, 1, 1 },              { { 0.30f, 0, -0.05f, 0.10f }, { 0.06f, 0, 0.07f, 0.60f }, { 0.26f, 0.36f, 0.03f, 0.50f }, { 0.20f, 0.12f, 0.00f, -0.40f }, { 0.18f, 0.12f, 0.02f, -0.78f } } },
+    { { 1.08f, 1.14f, 1.18f },  { { 0.30f, 0, -0.03f, 0.10f }, { 0.06f, 0, 0.12f, 0.58f }, { 0.26f, 0.58f, 0.05f, 0.34f }, { 0.20f, 0.09f, 0.03f, -0.42f }, { 0.18f, 0.09f, 0.14f, -0.80f } } },
+    { { 0.96f, 0.94f, 0.58f },  { { 0.34f, 0, 0, 0.08f },      { 0.07f, 0, 0.01f, 0.60f }, { 0.18f, 0.15f, -0.16f, 0.24f }, { 0.22f, 0.08f, 0, -0.42f },     { 0.19f, 0.08f, 0.01f, -0.84f } } },
 };
 
 // the ways there are pictures for. Everything else goes through one of these
 static bool keyLink(int a, int b) {
     if (a == b) return false; if (a > b) { int t = a; a = b; b = t; }
-    if (b == K_PUSH) return a == K_START; if (a == K_DODGEL && b == K_DODGER) return false; if (a == K_START && b == K_CATCH) return false;
+    if (b >= K_LAY) return a != K_START && a != K_LAY; if (b == K_PUSH) return a == K_START; if (a == K_DODGEL && b == K_DODGER) return false; if (a == K_START && b == K_CATCH) return false;
     if (a == K_START || a == K_CATCH) return b == K_PULL; if (b == K_START) return true; if (b == K_CATCH) return true; return true;
 }
 static float keyTime(int a, int b) {   // seconds from one to the other. Box to track has its own, by how much air there is
     if (a > b) { int t = a; a = b; b = t; }
+    if (b >= K_LAY) return a == K_PUSH ? 0.18f : a == K_CATCH || a == K_DODGEL || a == K_DODGER ? 0.20f : a == K_TUCK || a == K_PULL ? 0.24f : a == K_BOX ? 0.30f : 0.36f;
     if (b == K_PUSH) return 0.16f; if (b == K_PULL) return a == K_TUCK ? 0.32f : 0.22f; if (b == K_DODGEL || b == K_DODGER) return a == K_TUCK ? 0.22f : 0.13f;
     if (b == K_CATCH) return a == K_TUCK ? 0.14f : 0.18f; if (b == K_START) return a == K_TUCK ? 0.15f : 0.12f; if (b == K_BACK) return a == K_TUCK ? 0.26f : a == K_TRACK ? 0.42f : 0.36f;
     return a == K_TRACK ? 0.32f : 0.26f;

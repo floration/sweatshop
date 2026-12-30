@@ -33,22 +33,22 @@ static const Level g_levels[] = {
       V(0.22f, 0.42f, 0.85f), V(0.72f, 0.82f, 0.94f), V(0.70f, 0.78f, 0.88f), 1400, 5600, V(0.45f, 0.8f, 0.35f), V(1.0f, 0.95f, 0.84f), 0.42f, 0,
       V(1.0f, 0, 0.6f), 8, 3, 0.1f, true, 2350, 0.32f, V(1, 1, 1), true, V(0.25f, 0.45f, 0.55f), 100,
       V(1.0f, 0.45f, 0.1f), V(0.1f, 0.2f, 0.4f), V(1.0f, 0.3f, 0.1f), V(1.0f, 0.95f, 0.85f) },
-    { "RED WALL", "AN AUTUMN FOREST UNDER RED ROCK. GOLDEN HOUR.", T_MESA, 7713,
-      V(0.28f, 0.40f, 0.72f), V(0.98f, 0.72f, 0.48f), V(0.92f, 0.70f, 0.50f), 1000, 4800, V(-0.65f, 0.32f, 0.25f), V(1.0f, 0.74f, 0.48f), 0.36f, 0,
-      V(-1.8f, 0, 1.0f), 8, 3, 0.3f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 100,
-      V(0.15f, 0.75f, 0.75f), V(0.95f, 0.95f, 0.9f), V(0.1f, 0.6f, 0.9f), V(1.0f, 0.85f, 0.2f) },
+    { "RED WALL", "AN AUTUMN FOREST UNDER RED ROCK. GOLDEN HOUR.", T_MESA, 2154,
+      V(0.28f, 0.40f, 0.72f), V(0.98f, 0.72f, 0.48f), V(0.92f, 0.70f, 0.50f), 1600, 7600, V(-0.65f, 0.32f, 0.25f), V(1.0f, 0.74f, 0.48f), 0.36f, 0,
+      V(-1.8f, 0, 1.0f), 8, 3, 0.3f, false, 0, 0, V(1, 1, 1), false, V(0, 0, 0), 145,
+      V(0.15f, 0.75f, 0.75f), V(0.95f, 0.95f, 0.9f), V(0.1f, 0.6f, 0.9f), V(1.0f, 0.85f, 0.2f), 4300 },
     { "GULL FJORD", "LAND ON THE SHORE. TOO FAR AND YOU SWIM.", T_ISLES, 5150,
-      V(0.18f, 0.48f, 0.90f), V(0.76f, 0.88f, 0.96f), V(0.72f, 0.85f, 0.93f), 1100, 5200, V(0.3f, 0.65f, -0.5f), V(1.0f, 0.97f, 0.9f), 0.46f, 0,
-      V(0.0f, 0, -2.0f), 8, 3, 0.5f, true, 2250, 0.5f, V(1, 1, 1), true, V(0.12f, 0.42f, 0.62f), 100,
-      V(0.95f, 0.85f, 0.1f), V(0.15f, 0.15f, 0.2f), V(0.95f, 0.2f, 0.5f), V(0.2f, 0.9f, 0.8f) },
+      V(0.18f, 0.48f, 0.90f), V(0.76f, 0.88f, 0.96f), V(0.72f, 0.85f, 0.93f), 1700, 8400, V(0.3f, 0.65f, -0.5f), V(1.0f, 0.97f, 0.9f), 0.46f, 0,
+      V(0.0f, 0, -2.0f), 8, 3, 0.5f, true, 5600, 0.5f, V(1, 1, 1), true, V(0.12f, 0.42f, 0.62f), 150,
+      V(0.95f, 0.85f, 0.1f), V(0.15f, 0.15f, 0.2f), V(0.95f, 0.2f, 0.5f), V(0.2f, 0.9f, 0.8f), 4700 },
     { "WHITE WALL", "SNOW ON THE PINES. NARROW PATHS, STRONG WIND.", T_PEAKS, 3307,
-      V(0.42f, 0.54f, 0.72f), V(0.82f, 0.86f, 0.92f), V(0.80f, 0.84f, 0.90f), 800, 4200, V(0.25f, 0.7f, 0.5f), V(0.92f, 0.94f, 1.0f), 0.5f, 0,
-      V(2.2f, 0, -1.4f), 8, 4, 0.7f, true, 2300, 0.6f, V(0.96f, 0.97f, 1.0f), false, V(0, 0, 0), 100,
-      V(0.85f, 0.1f, 0.15f), V(0.1f, 0.1f, 0.12f), V(0.2f, 0.25f, 0.3f), V(1.0f, 0.55f, 0.1f) },
+      V(0.42f, 0.54f, 0.72f), V(0.82f, 0.86f, 0.92f), V(0.80f, 0.84f, 0.90f), 1500, 7000, V(0.25f, 0.7f, 0.5f), V(0.92f, 0.94f, 1.0f), 0.5f, 0,
+      V(2.2f, 0, -1.4f), 8, 4, 0.7f, true, 6000, 0.6f, V(0.96f, 0.97f, 1.0f), false, V(0, 0, 0), 160,
+      V(0.85f, 0.1f, 0.15f), V(0.1f, 0.1f, 0.12f), V(0.2f, 0.25f, 0.3f), V(1.0f, 0.55f, 0.1f), 5100 },
     { "NEON DUSK", "LANTERNS IN THE TREES, THE CITY BELOW.", T_CITY, 9091,
-      V(0.07f, 0.06f, 0.22f), V(0.92f, 0.38f, 0.36f), V(0.40f, 0.22f, 0.32f), 900, 4600, V(-0.75f, 0.1f, 0.3f), V(1.0f, 0.5f, 0.35f), 0.38f, 0.85f,
-      V(-1.4f, 0, 1.4f), 8, 4, 0.9f, true, 2350, 0.28f, V(1.0f, 0.7f, 0.75f), false, V(0.12f, 0.12f, 0.22f), 100,
-      V(0.6f, 0.2f, 0.95f), V(0.1f, 1.0f, 0.6f), V(0.1f, 1.0f, 0.75f), V(0.95f, 0.2f, 0.85f) },
+      V(0.07f, 0.06f, 0.22f), V(0.92f, 0.38f, 0.36f), V(0.40f, 0.22f, 0.32f), 1500, 7600, V(-0.75f, 0.1f, 0.3f), V(1.0f, 0.5f, 0.35f), 0.38f, 0.85f,
+      V(-1.4f, 0, 1.4f), 8, 4, 0.9f, true, 6500, 0.28f, V(1.0f, 0.7f, 0.75f), false, V(0.12f, 0.12f, 0.22f), 170,
+      V(0.6f, 0.2f, 0.95f), V(0.1f, 1.0f, 0.6f), V(0.1f, 1.0f, 0.75f), V(0.95f, 0.2f, 0.85f), 5600 },
     { "BASE CLIFF", "PEAKS, CLIFFS, PLATEAUS AND OPEN WOODS.", T_FARM, 6047,
       V(0.16f, 0.36f, 0.82f), V(0.74f, 0.83f, 0.94f), V(0.70f, 0.79f, 0.90f), 1900, 9200, V(0.4f, 0.75f, 0.4f), V(1.0f, 0.95f, 0.86f), 0.43f, 0,
       V(0.8f, 0, 0.6f), 8, 0, 0.3f, true, 6900, 0.3f, V(1, 1, 1), true, V(0.25f, 0.45f, 0.55f), 170,
@@ -88,6 +88,7 @@ struct TrackGlide {
 static float trackGlide(float drop, bool suit = false) { static const TrackGlide T(false), S(true); return (suit ? S : T).at(drop); }      // the mountains are built around the slick one
 
 struct World {
+    const std::atomic<bool>* stop = 0; bool off() const { return stop && stop->load(std::memory_order_relaxed); }      // set while it is made in the background: nobody wants it any more, get out quickly. What is there by then is thrown away
     const Level* L; float targetY, topY; std::vector<Building> blds;
     float D_FOOT, D_FLAT, D_LOW;                             // meters below the edge: the valley starts, the slope is 1.5 to 1 from here, the paths stay inside a good track down to here
     float times; bool tall;                                  // how many times the usual height this one is
@@ -171,8 +172,8 @@ struct World {
         if (k == 3) return lerpf(pathB(1, a), pathB(0, a), smooth(0.32f, 0.8f, u));
         return pathB(2, a) + 130 * smooth(0.35f, 1.05f, u);
     }
-    // which season it is there: the tall cliff starts in the snow, comes down through green conifers and autumn and ends in its own theme
-    int themeAt(float a, float b, float h) const { if (!tall || L->theme == T_PEAKS) return L->theme; float d = topY - h + 900 * (fbm(a / 260, b / 230, L->seed + 61, 3) - 0.5f); return d < 1500 ? T_PEAKS : d < 2750 ? T_ISLES : d < 4200 ? T_MESA : L->theme; }
+    // which season it is there: the zones with a look of their own keep it all the way. Over the farms a tall cliff starts in the snow, comes down through green conifers and autumn and ends in its own theme
+    int themeAt(float a, float b, float h) const { if (!tall || L->theme != T_FARM) return L->theme; float d = topY - h + 900 * (fbm(a / 260, b / 230, L->seed + 61, 3) - 0.5f); return d < 1500 ? T_PEAKS : d < 2750 ? T_ISLES : d < 4200 ? T_MESA : L->theme; }
     bool pathOn(int k, float a) const { float u = a / aLow; return k < LINES ? a > 45 : k == 3 ? u > 0.32f && u < 0.8f : u > 0.35f; }
     float pathHalf(int k) const { return (k < LINES ? 1.0f : 0.8f) * lerpf(19, 13, L->diff); }
     // how far outside the nearest path, 0 or less on one
@@ -245,7 +246,7 @@ struct World {
     void init(const Level* lv) {
         L = lv; if (salt < 0) salt = saltOf((int)(lv - g_levels)); blds.clear(); finds.clear(); feats.clear(); rocks.clear(); D_FOOT = cliffHeight(*L); D_FLAT = D_FOOT - 200; D_LOW = D_FOOT - 500; times = D_FOOT / 1850; tall = times > 1.01f; targetY = FLOOR; topY = FLOOR + D_FOOT;
         faceYaw = yawOf(flat(L->sun)) + (hashf(1, 2, L->seed) < 0.5f ? 0.6f : -0.6f); out = dirFrom(faceYaw, 0); side = V(-out.z, 0, out.x);      // the wall is in the sun
-        for (int again = 0; again < 14; again++) {   // the tall cliff gets a little steeper until every path can be flown with height to spare
+        for (int again = 0; again < 14 && !off(); again++) {   // the tall cliff gets a little steeper until every path can be flown with height to spare
         gH.clear(); crags.clear(); cragAt.clear(); makeBands(1 - 0.03f * again); dropAt.clear(); float d = 0; for (int q = 0; d < D_FOOT; q++) { d = q <= (int)WALL_OUT ? WALL * q / WALL_OUT : d + 1 / glideAt(d); dropAt.push_back(tmin(d, D_FOOT)); }
         if (tall) { std::vector<float> S = dropAt; for (int i = 200; i + 5 < (int)S.size(); i++) { float t = 0; for (int j = -4; j <= 4; j++) t += S[i + j]; dropAt[i] = t / 9; } }      // round off the edges of the steps
         aFoot = (float)dropAt.size() - 1; aLow = outAt(D_LOW); for (Shelf& f : shelves) { f.q0 = outAt(f.d0); f.q1 = outAt(f.d1); } edgeA = aFoot + TARGET_OUT; CX = (int)((aFoot + 1200) / CELL) + 1; makeCrags(); makeGrid(); if (makeFly()) break; }
@@ -323,7 +324,7 @@ struct World {
         static const vec3 LEAF[5][3] = { { { 0.30f, 0.48f, 0.16f }, { 0.38f, 0.54f, 0.20f }, { 0.24f, 0.42f, 0.15f } }, { { 0.86f, 0.42f, 0.10f }, { 0.90f, 0.64f, 0.14f }, { 0.70f, 0.20f, 0.10f } }, { { 0.28f, 0.52f, 0.20f }, { 0.36f, 0.58f, 0.22f }, { 0.22f, 0.44f, 0.18f } }, { { 0.4f, 0.4f, 0.4f }, { 0.4f, 0.4f, 0.4f }, { 0.4f, 0.4f, 0.4f } }, { { 0.52f, 0.20f, 0.36f }, { 0.36f, 0.22f, 0.44f }, { 0.60f, 0.28f, 0.34f } } };
         static const float LEAFY[5] = { 0.22f, 0.72f, 0.15f, 0, 0.3f };
         auto plant = [&](float st, float lo, float hi) {
-            for (float b = -hi; b < hi; b += st) for (float a = -700; a < aFoot + 900; a += st) {
+            for (float b = -hi; b < hi && !off(); b += st) for (float a = -700; a < aFoot + 900; a += st) {
                 int ci = (int)((a + 700) / st + 0.5f), cj = (int)((b + hi) / st + 0.5f); bool bush = false; float open = 0; int ia = (int)floorf(a), ib = (int)floorf(b); u32 h = hash2(ia, ib, s + 21); float aa = a + ((h & 255) / 255.0f - 0.5f) * st * 0.85f, bb = b + ((h >> 8 & 255) / 255.0f - 0.5f) * st * 0.85f; if (fabsf(bb) < lo || fabsf(bb) >= hi) continue;
                 float q = aa - rim(bb), chance, clump = fbm(aa / 120, bb / 120, s + 22, 2), dt = sqrtf((aa - edgeA) * (aa - edgeA) + bb * bb), offp = 1e9f, slope = 0;
                 if (q < 0) { if (q > -9 || (fabsf(bb) < 26 && q > -110)) continue; chance = 0.25f + clump * 0.9f; }

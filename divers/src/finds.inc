@@ -68,7 +68,7 @@ void drawRocks(Mesh& M) const {
 
 // which of the many ways to spread them each mountain uses. Picked by the self test (ringpick), which flies to all of them
 int salt = 0;
-static int saltOf(int l) { static const int S[NLEVELS] = { 3, 1, 1, 1, 6, 0, 1, 0 }; return S[l]; }
+static int saltOf(int l) { static const int S[NLEVELS] = { 3, 0, 0, 0, 0, 0, 1, 0 }; return S[l]; }
 void placeFinds() {
     finds.clear(); feats.clear(); rocks.clear(); u32 rs = L->seed * 31 + 17 + salt * 7919; const float R0 = lerpf(9.6f, 8.0f, L->diff); int sg = (hashf(3, 9, L->seed) < 0.5f) != (salt & 1) ? 1 : -1;
     // two on the paths: one straight ahead that nobody misses, one low over another path, far down
@@ -76,7 +76,7 @@ void placeFinds() {
         f.b = pathB(f.line, f.a) + (i ? 4.0f : 0.0f); wayTo(f, f.line, f.a - 60, (pathB(f.line, f.a + 6) - pathB(f.line, f.a - 6)) / 12); float g = heightAB(f.a, f.b), y = tall ? tmax(flyAt(f.line, f.a) - (i ? 5 : 0), g + f.r + 7) : g + (i ? f.r + 9 : 34); setRing(f, leanAt(f.way, f.a), y); judge(f); f.worth = i ? 300 : 200; finds.push_back(f); }
     static const int KIND[6] = { FK_RIDGE, FK_FAR, FK_CANYON, FK_ARCH, FK_GAP, FK_WOODS }; static const int SIDE[6] = { 1, -1, -1, 1, 1, -1 }; static const float TALL0[6] = { 0, 0.10f, 0.30f, 0.44f, 0.58f, 0.72f }, SHORT0[6] = { 0, 0.40f, 0.34f, 0.48f, 0.40f, 0.52f };
     for (int q = 0; q < 6; q++) { int kind = KIND[q], tries = 0; bool done = false; const int MOST = 900; std::vector<float> keep = gH, yb; int no[8] = {};
-        for (; tries < MOST && !done; tries++) { auto rn = [&](float lo, float hi) { return lerpf(lo, hi, rnd01(rs)); }; float ease1 = tries / (float)MOST; Find f; f.kind = kind; f.r = R0; int sd = (rnd01(rs) < 0.8f - 0.4f * ease1 ? 1 : -1) * SIDE[q] * sg, k = -1; float a0 = 0, lean = 0;
+        for (; tries < MOST && !done && !off(); tries++) { auto rn = [&](float lo, float hi) { return lerpf(lo, hi, rnd01(rs)); }; float ease1 = tries / (float)MOST; Find f; f.kind = kind; f.r = R0; int sd = (rnd01(rs) < 0.8f - 0.4f * ease1 ? 1 : -1) * SIDE[q] * sg, k = -1; float a0 = 0, lean = 0;
             if (kind == FK_RIDGE) { float th = tall ? rn(0.20f, 0.60f) : rn(0.42f, 0.80f), d = tall ? rn(330, 1000) : rn(240, 560); f.a = d * cosf(th); f.b = sd * d * sinf(th); f.r += 1; }
             else if (kind == FK_FAR && tall && ease1 > 0.45f) { k = sd < 0 ? 1 : 2; float off = sd * rn(230, 480); f.a = rn(1300, aLow * 0.45f); f.b = pathB(k, f.a) + off; a0 = f.a - sqrtf(6 * fabsf(off) / 0.0013f); if (a0 < 60) { no[0]++; continue; } lean = sd * rn(0.05f, 0.35f); f.r += 2; }
             else if (kind == FK_FAR) { float th = rn(0.22f, 0.66f), d = tall ? rn(900, 2400) : rn(aLow * 0.55f, aLow * 1.0f); f.a = d * cosf(th); f.b = sd * d * sinf(th); f.r += 2; if (fabsf(f.b) < (tall ? 420.0f : 330.0f) * (1 - 0.6f * ease1)) { no[0]++; continue; } }
@@ -99,6 +99,6 @@ void placeFinds() {
             if (ok && shape) for (Find& o : finds) { Find t = o; judge(t); if (t.spare < tmin(o.spare, 16.0f) - 6 || t.after < tmin(o.after, 0.0f) - 5 || !roomFor(t, 1)) { ok = false; break; } }      // it must not stand in the way of another one
             if (!ok) { if (shape) gH = keep; continue; }
             f.worth = kind == FK_FAR ? 800 : kind == FK_GAP || kind == FK_ARCH ? 600 : 500; finds.push_back(f); if (shape) feats.push_back(e); if (kind == FK_ARCH) makeArch(finds.back(), heightAB(f.a, f.b), e.gap); done = true; }
-        if (!done) LOG("  RINGS: no place for the %s: outside %d, too close to others %d, on another's way %d, height %d, can't reach %d, no way out %d, in the rock %d, too steep %d", FIND_NAME[kind], no[0], no[1], no[2], no[3], no[4], no[5], no[6], no[7]); }
+        if (!done && !off()) LOG("  RINGS: no place for the %s: outside %d, too close to others %d, on another's way %d, height %d, can't reach %d, no way out %d, in the rock %d, too steep %d", FIND_NAME[kind], no[0], no[1], no[2], no[3], no[4], no[5], no[6], no[7]); }
     for (Find& f : finds) { judge(f); LOG("  ring %-16s off path %2d, %5.0f m out, %5.0f to the side, %4.0f m down, %3.0f over the ground, %4.0f m to spare on the way, %4.0f after it", FIND_NAME[f.kind], f.line, f.a, f.b, topY - f.p.y, f.p.y - heightAB(f.a, f.b), f.spare, f.after); }
 }

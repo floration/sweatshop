@@ -54,7 +54,7 @@ static int sprFrame(float pose) { return (int)(clampf(pose, 0, 1) * (SPR_MOVE - 
 // the picture for where he is between two positions. Neighbors on the way are neighbors in the pictures too
 static int sprKey(int k) { return k == K_BOX ? 0 : k == K_TRACK ? SPR_MOVE - 1 : k == K_PUSH ? SPR_MOVE + 4 :
 #ifdef SPR_AERIALS
-    SPR_KEYS[k];
+    k < (int)(sizeof SPR_KEYS / sizeof SPR_KEYS[0]) ? SPR_KEYS[k] : 0;
 #else
     0;
 #endif
