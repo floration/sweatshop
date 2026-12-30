@@ -253,6 +253,7 @@ static void menu() {
 #include "inventory.h"
 #include "editor.h"
 #include "selftest.h"
+#include "trailer.h"
 
 int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     char dir[MAX_PATH]; GetModuleFileNameA(0, dir, MAX_PATH); char* s = strrchr(dir, '\\'); if (s) s[1] = 0; char word[64] = "", logn[64] = "and-nothing-remained.log"; const char* t = strstr(cmd, "--test "); if (t) { sscanf(t + 7, "%63s", word); g_hidden = true; } t = strstr(cmd, "--log "); if (t) sscanf(t + 6, "%63s", logn);
@@ -262,7 +263,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     g_wnd = CreateWindowExA(0, wc.lpszClassName, "and nothing remained", WS_OVERLAPPEDWINDOW, 80, 60, r.right - r.left, r.bottom - r.top, 0, 0, hi, 0); if (!g_wnd) fatal("Could not create a window"); RAWINPUTDEVICE rd = { 1, 2, 0, g_wnd }; if (!g_hidden) { RegisterRawInputDevices(&rd, 1, sizeof rd); ShowWindow(g_wnd, SW_SHOW); if (cfg.fullscreen) setFullscreen(true); }
     loadPixFont(12); loadSprites(); R.spriteData = g_spr.data(); R.spriteN = g_spr.size() * 4; R.init(g_wnd, hi, g_hidden, g_hidden ? false : cfg.vsync != 0, 270); std::vector<u32>().swap(g_spr); if (!g_hidden) AU.init(cfg.volume / 100.0f); else { AU.ok = false; AU.volume = 0; } setWorldSize(256); G.au = &AU; g_dir = dir;
     { std::string all; if (g_hidden || !readFile(g_dir + "world.txt", all)) g_world = defaultWorld(); else if (!readWorld(fromUtf8(all), g_world)) { LOG("world.txt can't be read, kept as world_broken.txt"); writeFile(g_dir + "world_broken.txt", all); g_world = defaultWorld(); } }   // self-tests never see or touch the real one
-    if (g_hidden) { bool all = false; for (const char* q : { "play", "check", "sky", "beasts", "goggles", "burner" }) all |= !strcmp(word, q); if (!all) onlyMurk(g_world); }
+    if (g_hidden) { bool all = false; for (const char* q : { "play", "check", "sky", "beasts", "goggles", "burner", "trailer" }) all |= !strcmp(word, q); if (!all) onlyMurk(g_world); }
     G.newGame(g_world); if (g_hidden) { int bad = selftest(word); LOG("TEST %s: %d problems, %d validation errors", word, bad, g_validationErrors); R.shutdown(); if (g_log) fclose(g_log); return 0; }
     LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
     while (!g_quit) {

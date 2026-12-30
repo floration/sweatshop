@@ -219,6 +219,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
                     arms black acid deaths big sky beasts goggles burner
+                    trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
 

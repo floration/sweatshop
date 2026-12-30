@@ -167,6 +167,19 @@ for /f "usebackq" %%m in ("obj\autotest") do (
   findstr /c:"validation" /c:"TEST" /c:"FATAL" obj\t_%%m.log
 )
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Drawing; Get-ChildItem 'obj\t_*.bmp' | Group-Object { $_.BaseName -replace '_\d+$','' } | ForEach-Object { $f=@($_.Group | Sort-Object { $_.Name.Length }, Name); for($i=0;$i -lt $f.Count;$i+=4){ $s=New-Object Drawing.Bitmap 1920,1080; $g=[Drawing.Graphics]::FromImage($s); $g.InterpolationMode='NearestNeighbor'; for($j=0;$j -lt 4 -and $i+$j -lt $f.Count;$j++){ $b=[Drawing.Image]::FromFile($f[$i+$j].FullName); $g.DrawImage($b,960*($j %% 2),540*[int][Math]::Floor($j/2),960,540); $b.Dispose() }; $g.Dispose(); $s.Save((Join-Path (Get-Location) ('obj\sheet_{0}_{1:d2}.png' -f $_.Name,($i/4))),[Drawing.Imaging.ImageFormat]::Png); $s.Dispose() } }; Remove-Item 'obj\t_*.bmp'"
+rem The word trailer films the game (src\trailer.h). ffmpeg puts the GGSoft intro in front of it: 8 s of tape, then 12 s of game
+if not exist obj\trailer.raw goto ok
+where ffmpeg >nul 2>nul || (echo note: no ffmpeg, no trailer & goto ok)
+if not exist trailer mkdir trailer
+set "TV=[0:v]trim=end=8,setpts=PTS-STARTPTS,fps=60,scale=1440:1080:flags=bicubic,pad=1920:1080:240:0,setsar=1,format=yuv420p[a];[1:v]scale=1920:1080:flags=neighbor:out_color_matrix=bt709,setsar=1,format=yuv420p[b];[0:a]atrim=end=8,asetpts=PTS-STARTPTS,aresample=48000[c];[2:a]aresample=48000[d];[a][c][b][d]concat=n=2:v=1:a=1[v][s]"
+set "TI=-y -loglevel error -i ..\logo\intro\ggsoft-vhs.mp4 -f rawvideo -pix_fmt rgb24 -s 960x540 -r 60 -i obj\trailer.raw -i obj\trailer.wav"
+set "TX=-c:v libx264 -preset slow -b:v 6200k -maxrate 16000k -bufsize 16000k -threads 8 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -passlogfile obj\trailer-pass"
+start "" /wait /b /low ffmpeg %TI% -filter_complex "%TV%" -map "[v]" -map "[s]" %TX% -pass 1 -f null - || (echo BUILD FAILED: trailer & exit /b 1)
+start "" /wait /b /low ffmpeg %TI% -filter_complex "%TV%" -map "[v]" -map "[s]" %TX% -pass 2 -c:a aac -b:a 192k -movflags +faststart trailer\%N%_trailer.mp4 || (echo BUILD FAILED: trailer & exit /b 1)
+del /q obj\trailer.raw obj\sheet_film*.png 2>nul
+ffmpeg -y -loglevel error -ss 7.6 -i trailer\%N%_trailer.mp4 -vf "select='not(mod(n,8))',scale=480:-1,tile=4x6" -fps_mode vfr obj\sheet_film_%%02d.png
+ffmpeg -y -loglevel error -i trailer\%N%_trailer.mp4 -filter_complex "[0:a]showwavespic=s=1600x300" -frames:v 1 obj\sheet_filmsound.png
+ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height -of default=nw=1 trailer\%N%_trailer.mp4
 :ok
 echo BUILD OK
 exit /b 0
