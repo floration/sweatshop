@@ -26,6 +26,7 @@ static void ribbonSheet(int style, float w) {   // flat chains are one ribbon wi
     if (style == CH_HERRING) { const int n = 5; for (int i = 0; i < n; i++) { const float x = -L / 2 + i * L / n; cut(V2(x, -w * .5f), V2(x + L * .30f, 0)); cut(V2(x + L * .30f, 0), V2(x, w * .5f)); } }
     else { const int n = 2, rows = 5; for (int j = 0; j <= rows; j++) { const float y = -w / 2 + j * w / rows; cut(V2(-L / 2, y), V2(L / 2, y)); if (j < rows) for (int i = 0; i < n; i++) { const float x = -L / 2 + (i + (j & 1) * .5f) * L / n; cut(V2(x, y), V2(x, y + w / rows)); } } } S->h = o;
 }
+static bool g_fewer;   // large coins with a simpler edge, for pieces with hundreds of them
 static bool g_coarse, g_tiny;   // links with few sides, where a piece carries many small chains, and with fewer still where there are thousands of them
 #include "coins.h"
 static void chainOn(const std::vector<vec3>& way, int style, const FaceAt& face, float s) {   // a chain along a few points. s: about half its width

@@ -3,7 +3,7 @@
 #pragma once
 #include <unordered_map>
 
-static size_t metalEnd(size_t all) { size_t end = all; for (auto& r : g_notMetal) if (r.second == all && r.first < end) end = r.first; return end; }   // where the piece stops and its stand begins. all: how many corners there are with the stand
+static size_t metalEnd(size_t all) { if (JW.folk) return all; /* beads and silk are part of those, wherever they come */ size_t end = all; for (auto& r : g_notMetal) if (r.second == all && r.first < end) end = r.first; return end; }   // where the piece stops and its stand begins. all: how many corners there are with the stand
 static bool isApart(size_t t) { for (auto& r : g_apart) if (t >= r.first && t < r.second) return true; return false; }
 static vec3 triNear(vec3 p, vec3 a, vec3 b, vec3 c) {   // the place on a triangle nearest to a point
     const vec3 ab = b - a, ac = c - a, n = cross(ab, ac); const float nn = dot(n, n); if (nn > 1e-14f) { const vec3 q = p - a; const float v = dot(cross(q, ac), n) / nn, w = dot(cross(ab, q), n) / nn; if (v >= 0 && w >= 0 && v + w <= 1) return a + ab * v + ac * w; }
