@@ -1,6 +1,6 @@
 @echo off
 rem Builds diggy.exe with whatever C++ compiler this PC has. Visual Studio (or its Build Tools) first, then g++.
-rem Needs ..\ggscapes next to it: its generator is compiled in and grows the plants and machines.
+rem The generator in src\grow comes from ..\ggscapes, is compiled in and grows the plants and machines.
 setlocal
 cd /d "%~dp0"
 if not exist obj mkdir obj
@@ -14,6 +14,12 @@ for %%f in (shaders\*.vert shaders\*.frag) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
 :compiler
+rem src\grow is a copy of the model generator of ..\ggscapes. If it is missing, fetch the last committed one.
+if exist src\grow\grow.h goto havegrow
+echo Copying the model generator from ggscapes
+if not exist src\grow mkdir src\grow
+for /f %%f in ('git ls-tree --full-tree --name-only HEAD:ggscapes/src ^| findstr /b "grow plants earth scape orbs ubxsky base"') do git show HEAD:ggscapes/src/%%f > src\grow\%%f
+:havegrow
 where cl >nul 2>nul && goto msvc
 set "VSI=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 if not exist "%VSI%\vswhere.exe" goto gcc
@@ -26,7 +32,7 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 call :unlock diggy.exe
 set "CLF=/nologo /c /std:c++17 /O2 /Gw /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /DNOMINMAX /Foobj\"
-cl %CLF% /I..\ggscapes\src src\models.cpp || goto done
+cl %CLF% /Isrc\grow src\models.cpp || goto done
 cl %CLF% /Ivkheaders src\main.cpp || goto done
 link /nologo /SUBSYSTEM:WINDOWS /OPT:REF /OUT:diggy.exe obj\main.obj obj\models.obj user32.lib gdi32.lib winmm.lib
 goto done
@@ -34,7 +40,7 @@ goto done
 where g++ >nul 2>nul || goto none
 echo Building with g++
 call :unlock diggy.exe
-g++ -std=c++17 -O2 -DNOMINMAX -I../ggscapes/src -c -o obj/models.o src/models.cpp || goto done
+g++ -std=c++17 -O2 -DNOMINMAX -Isrc/grow -c -o obj/models.o src/models.cpp || goto done
 g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -Ivkheaders -o diggy.exe src/main.cpp obj/models.o -lwinmm -lgdi32 -luser32
 goto done
 :unlock

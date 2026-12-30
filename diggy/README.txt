@@ -41,8 +41,8 @@ Within 18 meters of you the ground is 9 cm fine, and holes, ruts and heaps you l
 
 The game saves by itself to diggy3.sav next to the exe. Saves of earlier versions are not used.
 
-BUILD   build.bat (Visual Studio Build Tools or g++). Needs the folder ..\ggscapes: src\models.cpp compiles its generator in, which
-        grows the plants and machines when the game starts. Vulkan 1.3 driver needed to play.
+BUILD   build.bat (Visual Studio Build Tools or g++). src\grow is a copy of the model generator of ..\ggscapes, which
+        grows the plants and machines when the game starts. Delete src\grow and build to fetch the last committed one again. Vulkan 1.3 driver needed to play.
         If the file obj\autotest exists, build.bat also plays a scripted test and writes test_results\log.txt and pictures.
 FILES   src\world.h the island, materials, the coarse and the fine ground, sliding, rocks and blasts; src\game.h tools, machines,
         trucks and drawing; src\shapes.h tools, gloved hands and lumps of dirt; src\flora.h trees, bushes and grass;
