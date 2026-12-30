@@ -29,6 +29,13 @@ struct Audio {
         make(E_WEB, .34f, [&](float t) { a += (n() - a) * (.12f + .6f * smooth(0, .10f, t)); return a * (expf(-t * 13) + .9f * expf(-(t - .06f) * (t - .06f) * 2600)) + tone(1500 - 2600 * t, t, 26) * .22f; });
         make(E_SLIDE, .55f, [&](float t) { a += (n() - a) * .07f; return a * sinf(PI * clampf(t / .5f, 0, 1)) * 1.6f + tone(74, t - .44f, 40) * .5f; });
         make(E_BOOM, 1.8f, [&](float t) { a += (n() - a) * .06f; auto thud = [&](float u) { return u < 0 ? 0 : a * expf(-u * 7) * 3 + sinf(2 * PI * (46 - 14 * u) * u) * expf(-u * 5); }; return thud(t) + .9f * thud(t - .13f); });
+        { std::vector<float> str(RATE / 196, 0.f); for (float& q : str) q = n(); size_t k = 0; float was = 0; make(E_PLUCK, 1.7f, [&](float) { const float q = str[k]; str[k] = .4985f * (q + str[(k + 1) % str.size()]); k = (k + 1) % str.size(); was += (q - was) * .5f; return was; }); } // a string: noise that runs round and round and loses its edges
+        make(E_KICK, .26f, [&](float t) { return sinf(2 * PI * (48 * t + 4.2f * (1 - expf(-t * 30)))) * expf(-t * 15) + .2f * n() * expf(-t * 220); });
+        make(E_HAT, .07f, [&](float t) { const float x = n(); a += (x - a) * .5f; return (x - a) * expf(-t * 70); });
+        make(E_BOUNCE, .20f, [&](float t) { return tone(118 - 60 * t, t, 24) + tone(236, t, 40) * .4f + n() * .12f * expf(-t * 150); });
+        make(E_BARK, .42f, [&](float t) { auto w = [&](float u) { if (u < 0 || u > .13f) return 0.f; const float f = 430 - 1500 * u, p = f * u; float s = 0; for (int h = 1; h < 9; h++) s += sinf(2 * PI * p * h) / (1 + fabsf(h - 2.5f)); return (s + n() * .8f) * sinf(PI * u / .13f); }; return w(t) + .8f * w(t - .22f); });
+        make(E_WINGS, 1.3f, [&](float t) { a += (n() - a) * .3f; float s = 0; for (int k = 0; k < 4; k++) { const float q = fmodf(t * (12.5f + k * 1.7f) + k * .3f, 1); s += expf(-q * 9); } return a * s * expf(-t * 2.6f); });
+        make(E_SPRAY, .9f, [&](float t) { const float x = n(); a += (x - a) * .35f; return (x - a) * smooth(0, .03f, t) * (1 - smooth(.75f, .9f, t)); });
         make(E_UI, .05f, [&](float t) { return tone(720, t, 80) + .3f * n() * expf(-t * 300); }); (void)b;
     }
     float s[16] = {}, ph[16] = {}, lp[16] = {};
@@ -65,7 +72,7 @@ struct Audio {
     void play(int id, float g, float rate = 1) { if (!ok || g < .01f) return; Voice v = { &snd[id], 0, rate, g }; EnterCriticalSection(&cs); if (voices.size() < 32) voices.push_back(v); LeaveCriticalSection(&cs); }
 
     void listen(Game& G, bool on, vec3 cam, float jet_) { // what is there to hear right now
-        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f, .9f };
+        static const float LOUD[E_N] = { .16f, .4f, .8f, .4f, .35f, .4f, .14f, .6f, .3f, .4f, .3f, .3f, .4f, .22f, .9f, .3f, .4f, .2f, .4f, .4f, .5f, .3f };
         for (int e : G.ev) play(e, LOUD[e], .94f + .12f * rnd01(r));
         G.ev.clear();
         if (!on) { city = .25f; wind = .08f; engine = rotor = groan = hall = skid = siren = jet = fan = 0; return; }

@@ -12,7 +12,7 @@ struct Veh {
 static vec3 turned(vec3 v, float yaw, float pitch, float roll) { float c = cosf(roll), s = sinf(roll); v = V(v.x * c - v.y * s, v.x * s + v.y * c, v.z); c = cosf(pitch); s = sinf(pitch); v = V(v.x, v.y * c - v.z * s, v.y * s + v.z * c); return rotY(v, yaw); } // as mesh.vert does it
 struct Job { Spot a, b; float pay = 0, par = 0; std::string what, from, to; };
 // not E_FAIL: that is a macro in windows.h (0x80004005)
-enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_NOPE, E_CALL, E_UI, E_WEB, E_SLIDE, E_BOOM, E_N };
+enum Ev { E_STEP, E_LAND, E_CRASH, E_DOOR, E_CASH, E_PICK, E_HORN, E_CHUTE, E_DING, E_NOPE, E_CALL, E_UI, E_WEB, E_SLIDE, E_BOOM, E_PLUCK, E_KICK, E_HAT, E_BOUNCE, E_BARK, E_WINGS, E_SPRAY, E_N };
 
 struct Game {
     City& C;
@@ -45,8 +45,8 @@ struct Game {
     std::vector<u8> seen; std::vector<int> had; std::vector<float> crown; bool flew = false; int zone = -1; float zoneT = 0; // had: from the save file
     int roofs() const { int n = 0; for (float y : crown) n += y > 0; return n; }
     int found() const { int n = 0; for (u8 s : seen) n += s; return n; }
-    static int zoneAt(const City& C, vec3 p) { if (p.x > AIR_X - 40 && p.x < AIR_X + AIR_W && p.z > AIR_Z0 && p.z < AIR_Z1) return 5; if (p.y > 1190) for (const City::Strip& s : C.sky2) if (fabsf(p.x - s.x) < 42 && p.z > s.z0 && p.z < s.z1 && p.y < 1260) return 6; if (p.x < 0 || p.z < 0 || p.x > CITY_X || p.z > CITY_Z) return 7; return C.zoneOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); }
-    static const char* zoneName(int z) { static const char* const N[] = { "DOWNTOWN", "WESTSIDE HOMES", "THE WORKS", "NORTH MARKET", "SOUTH OFFICES", "AIRPORT", "SKYPORT", "OUT OF TOWN" }; return N[z]; }
+    static int zoneAt(const City& C, vec3 p) { if (p.x > AIR_X - 40 && p.x < AIR_X + AIR_W && p.z > AIR_Z0 && p.z < AIR_Z1) return 5; if (p.y > 1190) for (const City::Strip& s : C.sky2) if (fabsf(p.x - s.x) < 42 && p.z > s.z0 && p.z < s.z1 && p.y < 1260) return 6; if (p.x < 0 || p.z < 0 || p.x > CITY_X || p.z > CITY_Z) return 7; if (p.y < 200) { const int q = City::quarterOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); if (q >= 0) return 8 + q; } return C.zoneOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); }
+    static const char* zoneName(int z) { static const char* const N[] = { "DOWNTOWN", "WESTSIDE HOMES", "THE WORKS", "NORTH MARKET", "SOUTH OFFICES", "AIRPORT", "SKYPORT", "OUT OF TOWN" }; return z >= 8 ? City::quarterAt(z - 8).name : N[z]; }
 
     static const char* upName(int i) { static const char* const N[] = { "RUNNING SHOES", "ENGINES ON WHEELS", "ENGINES IN THE AIR", "EXPRESS LIFT PASS" }; return N[i]; }
     int upCost(int i) const { return (i == 2 ? 400 : i == 3 ? 300 : 200) * (up[i] + 1) * (up[i] + 1); }

@@ -13,10 +13,11 @@ enum TileId {
     T_HEX, T_HEX_B, T_STOOP, T_OFFICE, T_OFFICE_B,
     R_BARE, R_AC, R_DUCT, R_SKYL, R_VENT, R_SOLAR, R_GREEN, R_HUT, R_FANS, R_PIPES, // box.glsl knows where the roofs begin: new walls go behind them
     T_LOFT, T_ARCH, T_BAY, T_SHUT, T_PANEL, T_PANEL_B, T_DIAG, T_DIAG_B, T_SLAT, T_GREENW, T_SCALLOP, T_LED, T_DARKG, T_HOUSE, T_HOUSE_DOOR, T_DATA, T_MALL, T_MALL_DOOR, T_ENTRY,
+    T_BOARD, T_BROKEN, T_LAUNDRY, T_BARS, T_TIN, T_TIN_B, T_PILA, T_PILA_B, T_GRAND, T_BOUT, // the poor quarters and the rich ones
     I_DESK, I_DESKS, I_MEET, I_SOFA, I_BED, I_KITCHEN, I_DINE, I_SHELF, I_PLANT, I_RACK, I_MACH, I_CRATE, I_COUNTER, I_GOODS, I_TREES, I_BENCH, I_RECEP, I_PALLET, // what stands in rooms, lying down like the roofs. box.glsl knows T_ENTRY and I_DESK
     TILES
 };
-static_assert(R_BARE == 58 && T_ENTRY == 86 && I_DESK == 87 && MATS == 30, "box.glsl has these numbers too");
+static_assert(R_BARE == 58 && T_ENTRY == 86 && I_DESK == 97 && MATS == 30, "box.glsl has these numbers too");
 static const int FAR_TILES = I_DESK; // only these have pictures for far away
 static const int TW = 16, TD = 12;
 struct Tile { u8 c[TD][TW][TW]; };
@@ -136,6 +137,22 @@ struct TileMaker {
         for (int i = 0; i < 2; i++) { on(i ? T_MALL_DOOR : T_MALL); box(0, 16, 0, 16, 7, 12, GLASS); box(0, 1, 0, 16, 3, 12, STEEL); box(0, 16, 11, 16, 3, 12, WALL); box(2, 14, 12, 15, 2, 3, SIGN); box(8, 9, 0, 11, 6, 7, FRAME); box(0, 16, 0, 1, 5, 12, TRIM); if (i) box(0, 16, 10, 11, 0, 7, TRIM), box(2, 14, 9, 10, 2, 5, LIGHT), box(6, 8, 4, 7, 5, 6, STEEL), box(9, 11, 4, 7, 5, 6, STEEL); }
         // ---- the way in, 2 m wide and open all the way through
         wall(T_ENTRY); box(2, 14, 0, 13, 3, 12, TRIM); box(4, 12, 1, 11, 0, 12, AIR); box(0, 16, 0, 1, 0, 12, CONC); box(1, 15, 12, 13, 0, 5, STEEL); box(5, 11, 11, 12, 4, 9, LIGHT); box(3, 4, 1, 11, 2, 3, LIGHT); box(12, 13, 1, 11, 2, 3, LIGHT);
+        // ---- where nobody repairs anything
+        wall(T_BOARD); win(3, 13, 4, 13, 6); box(3, 13, 4, 13, 6, 7, DARK); box(2, 14, 3, 4, 3, 5, TRIM); for (int k = 0; k < 4; k++) box(2 + (k & 1), 13 + (k & 1), 4 + k * 2 + k / 2, 6 + k * 2 + k / 2, 3, 5, WOOD); for (int k = 0; k < 9; k++) box(3 + k, 5 + k, 4 + k, 5 + k, 2, 4, WOOD);
+        wall(T_BROKEN); for (int k = 0; k < 2; k++) { const int u = 2 + k * 7; win(u, u + 5, 4, 13, 6); box(u, u + 5, 8, 9, 5, 6, WHITE); box(u - 1, u + 6, 3, 4, 3, 5, TRIM); } box(2, 7, 9, 13, 5, 6, CLOTH); box(9, 14, 4, 8, 6, 12, DARK); box(9, 11, 6, 8, 6, 7, GLASS); box(12, 14, 4, 5, 6, 7, GLASS); box(10, 13, 9, 11, 2, 6, GREY); box(7, 8, 0, 3, 3, 4, PIPE);
+        wall(T_LAUNDRY); for (int k = 0; k < 2; k++) { const int u = 2 + k * 7; win(u, u + 5, 5, 13, 6); box(u, u + 5, 9, 10, 5, 6, WHITE); box(u - 1, u + 6, 4, 5, 3, 5, TRIM); } box(0, 1, 6, 7, 0, 4, STEEL); box(15, 16, 6, 7, 0, 4, STEEL); box(0, 16, 6, 7, 0, 1, STEEL); box(2, 5, 2, 6, 0, 1, WHITE); box(6, 8, 3, 6, 0, 1, ACC); box(9, 12, 1, 6, 0, 1, CLOTH); box(13, 15, 3, 6, 0, 1, WHITE);
+        wall(T_BARS); box(0, 16, 0, 3, 3, 5, WALL2); win(4, 12, 10, 14, 6); for (int u = 4; u < 12; u += 2) box(u, u + 1, 10, 14, 4, 5, FRAME); box(3, 13, 9, 10, 3, 5, TRIM); box(14, 15, 0, 16, 3, 4, PIPE);
+        for (int i = 0; i < 2; i++) { // sheets of tin, whatever there was
+            on(i ? T_TIN_B : T_TIN); box(0, 16, 0, 16, 5, 12, WALL); box(0, 6, 0, 16, 5, 6, ACC); box(6, 11, 9, 16, 5, 6, PIPE); box(11, 16, 0, 7, 5, 6, GREY); for (int u = 0; u < 16; u += 2) box(u, u + 1, 0, 16, 4, 5, u < 6 ? ACC : u < 11 ? WALL2 : GREY); box(0, 16, 15, 16, 3, 5, WOOD); box(0, 1, 0, 16, 3, 5, WOOD);
+            if (i) { box(5, 11, 0, 11, 0, 7, AIR); box(5, 11, 0, 11, 7, 12, DARK); box(5, 11, 2, 11, 6, 7, CLOTH); box(4, 12, 11, 13, 3, 5, WOOD); } else { box(5, 12, 5, 11, 0, 7, AIR); box(5, 12, 5, 11, 7, 12, GLASS); box(4, 13, 4, 5, 3, 5, WOOD); box(4, 13, 11, 12, 1, 5, PIPE); box(8, 9, 5, 11, 6, 7, WOOD); }
+        }
+        // ---- where somebody polishes the handles
+        for (int i = 0; i < 2; i++) {
+            wall(i ? T_PILA_B : T_PILA); box(0, 2, 0, 16, 2, 5, TRIM); box(14, 16, 0, 16, 2, 5, TRIM); win(4, 12, 1, 13, 6); box(7, 9, 1, 13, 5, 6, WHITE); box(4, 12, 9, 10, 5, 6, WHITE); box(3, 13, 13, 14, 2, 5, TRIM); box(5, 11, 14, 15, 3, 5, TRIM); box(0, 16, 0, 1, 1, 5, TRIM);
+            if (i) { for (int d = 0; d < 4; d++) box(3, 13, 11 + d / 2, 12 + d / 2, d + 1, d + 2, ACC); box(4, 12, 1, 3, 2, 4, TRIM); bush(4, 12, 3, 6, 2, 4, 51); } else { box(3, 13, 0, 1, 0, 5, TRIM); box(3, 13, 4, 5, 0, 1, FRAME); for (int u = 3; u < 13; u += 2) box(u, u + 1, 1, 4, 0, 1, FRAME); }
+        }
+        wall(T_GRAND, TRIM); for (int v = 3; v < 16; v += 4) box(0, 16, v, v + 1, 4, 5, AIR); for (int v = 1; v < 14; v++) { const int in = v > 9 ? (v - 9) * (v - 9) / 4 : 0; win(4 + in, 12 - in, v, v + 1, 6); } box(7, 9, 1, 13, 5, 6, FRAME); box(4, 12, 9, 10, 5, 6, FRAME); box(3, 13, 0, 1, 2, 5, MARBLE); box(1, 3, 8, 11, 2, 4, LIGHT); box(1, 3, 11, 12, 2, 5, FRAME); box(0, 16, 15, 16, 2, 5, TRIM);
+        wall(T_BOUT, MARBLE); win(2, 14, 1, 11, 7); box(2, 14, 1, 11, 6, 7, AIR); box(2, 3, 1, 11, 5, 7, SAFETY); box(13, 14, 1, 11, 5, 7, SAFETY); box(2, 14, 10, 11, 5, 7, SAFETY); box(3, 13, 9, 10, 7, 8, LIGHT); box(0, 16, 12, 15, 3, 5, DARK); box(4, 12, 13, 14, 2, 3, SAFETY); box(0, 16, 15, 16, 2, 5, MARBLE); box(0, 2, 0, 1, 2, 5, DARK); box(14, 16, 0, 1, 2, 5, DARK);
         // ---- in the rooms. d is the height above the floor, and 0.75 m all around stay free to walk
         on(I_DESK); box(3, 13, 5, 9, 2, 3, WOOD); box(3, 4, 5, 9, 0, 2, STEEL); box(12, 13, 5, 9, 0, 2, STEEL); box(6, 10, 5, 6, 3, 6, DARK); box(6, 10, 6, 7, 4, 6, SCREEN); box(7, 9, 10, 12, 1, 2, DARK); box(7, 9, 12, 13, 1, 5, DARK); box(7, 8, 11, 12, 0, 1, STEEL); box(11, 13, 6, 8, 3, 4, WHITE);
         on(I_DESKS); box(3, 13, 5, 11, 2, 3, WHITE); box(3, 13, 7, 9, 0, 2, STEEL); box(3, 13, 8, 9, 3, 5, ACC); for (int k = 0; k < 2; k++) { const int u = 4 + k * 5; box(u, u + 3, 7, 8, 3, 5, DARK); box(u, u + 3, 6, 7, 4, 5, SCREEN); box(u, u + 3, 9, 10, 3, 5, DARK); box(u, u + 3, 10, 11, 4, 5, SCREEN); box(u, u + 2, 3, 5, 1, 2, DARK); box(u, u + 2, 3, 4, 2, 4, DARK); box(u, u + 2, 11, 13, 1, 2, DARK); box(u, u + 2, 12, 13, 2, 4, DARK); }

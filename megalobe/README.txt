@@ -10,6 +10,12 @@ legs of the tallest tower. Roads cross the city 26 and 44 m up, one goes through
 streets up to them. A train runs above that. Three hundred floors up, the skyport hangs between the three ultrascrapers: two runways
 you can walk onto from their terraces. The airport is east of the city, with its own road.
 
+Six neighborhoods stand apart, each with its name on a gate across the street and on the map. Nobody has much money in The Bottoms
+(tenements, housing projects with a basketball court, trailers, empty lots), Tin Row (shacks between the factories) and The Underpass
+(a market below the interstate): broken windows, rust, washing on the line, graffiti and murals. In Crest Park (villas with pools),
+Gilt Mile (boutiques, grand hotels) and Linden Square (town houses, private gardens) people have too much of it. Everywhere somebody
+is at something: basketball, buskers, dancers, skaters, dogs, joggers, bicycle couriers, a fire in a barrel, pigeons that fly up.
+
 You are a courier, on foot, with nothing. Three parcels are always waiting (amber diamonds). Touch one, take it to the teal diamond:
 a street door, a rooftop, or a terrace hundreds of floors up. It pays by distance and height, a tip for being quick, less if you
 smash into things. Any car on the street can be borrowed. Money buys machines of your own that come when you call them: a car ($400),
@@ -83,6 +89,9 @@ BUILD
 HOW IT WORKS
   src\city.h     the city. It grew out of the city generator in ..\ggscapes (src\gen_fortworth.h)
   src\districts.inl  the districts, the raised roads, the airport and the skyport
+  src\quarters.inl   the poor and the rich neighborhoods
+  src\art.h      graffiti: every piece, tag and mural is painted when the game starts
+  src\life.inl   what people do in the streets, and what one hears of it
   src\tiles.h    the pieces of wall and roof, 4 x 4 x 3 m each, that every building is put together from
   src\traffic.h  cars, the raised roads, sirens, people
   src\sky.h      what flies or runs by itself and takes passengers: air taxis, planes, skyliners, the train, the blimp

@@ -13,7 +13,7 @@ layout(depth_less) out float gl_FragDepth;
 const int AIR = 0, WALL = 1, TRIM = 2, ACC = 3, GLASS = 4, FRAME = 5, STEEL = 6, DARK = 7, LIGHT = 8, SIGN = 9, PLANT = 10, WOOD = 11, CLOTH = 12, WALL2 = 13, GREY = 14, REDL = 15, WHITE = 16, CONC = 17, ROOF = 18, CORE = 19, PIPE = 20, SOLAR = 21, SAFETY = 22, NEON = 23, CARPET = 24, PLASTER = 25, CEIL = 26, SCREEN = 27, MARBLE = 28, LDOOR = 29;
 const vec3 COLOR[30] = vec3[](vec3(0), vec3(0), vec3(0), vec3(0), vec3(0), vec3(.085, .09, .10), vec3(.50, .52, .54), vec3(.03, .03, .035), vec3(1, .86, .62), vec3(1), vec3(.13, .27, .07), vec3(.30, .17, .08), vec3(.5), vec3(0), vec3(.38, .39, .39), vec3(1, .08, .04), vec3(.74, .73, .70), vec3(.40, .39, .37), vec3(.27, .26, .25), vec3(.2), vec3(.46, .19, .08), vec3(.02, .035, .09), vec3(.80, .52, .04), vec3(1), vec3(.2, .2, .24), vec3(.62, .6, .56), vec3(.7, .7, .68), vec3(.3, .6, 1), vec3(.62, .58, .52), vec3(.5, .44, .34));
 const int G0 = 0, GN = 1, GROW = 2, GUP = 3, MID = 4, PW = 5, PH = 6, ALT = 7, ALTP = 8, BAND = 9, BANDN = 10, TOP = 11, PIER = 12, PIERN = 13, MEGA = 14, MEGAP = 15, CORNER = 16, CORNERD = 17, PARAPET = 18, ROOFT = 19, ROOFN = 20, UNDER = 21;
-const int R_BARE = 58, T_ENTRY = 86, I_DESK = 87;
+const int R_BARE = 58, T_ENTRY = 86, I_DESK = 97, TAG = 22, WORN = 23; // TAG: how much is sprayed on it, from 1000 on: which mural it is. WORN: 0 to 3
 const int RK_OPEN = 0, RK_CELLS = 1, RK_FLATS = 2, RK_LOBBY = 3, RK_EMPTY = 4, RK_MACHINES = 5, RK_SERVERS = 6, RK_CANTEEN = 7, RK_GARDEN = 8, RK_SHOP = 9;
 const int FLOOR[10] = int[](CARPET, CARPET, WOOD, MARBLE, CONC, CONC, GREY, MARBLE, PLANT, WHITE);
 const int FURN[80] = int[](2, 2, 1, 2, 9, 2, 8, 3, 1, 1, 3, 8, 1, 9, 4, 1, 5, 4, 6, 7, 8, 4, 5, 9, 0, 16, 0, 9, 0, 16, 0, 17, 0, 0, 18, 0, 0, 12, 0, 0, 11, 11, 12, 0, 11, 12, 10, 11, 10, 10, 10, 10, 10, 0, 10, 10, 7, 7, 13, 7, 9, 7, 7, 16, 15, 9, 16, 15, 15, 9, 0, 15, 14, 14, 14, 13, 14, 9, 14, 14);
@@ -202,7 +202,7 @@ vec3 ground(vec2 p, vec2 gx, vec2 gy, float w) {
     uint f = cellAt(p), lay = f & 15u;
     if (c.x < -1 || c.y < -1 || c.x > GRID.x || c.y > GRID.y) lay = 6u, f = 0u;
     bool st = (l.x < 10 && (f & 16u) != 0u) || (l.y < 10 && (f & 32u) != 0u) || (l.x > 86 && (f & 64u) != 0u) || (l.y > 86 && (f & 128u) != 0u);
-    if (st) lay = 0u;
+    if (st) lay = lay == 10u ? 12u : lay == 11u || lay == 14u ? 13u : 0u; // the streets of the poor and of the rich
     if (lay == 6u) return field(p, w);
     vec3 a = textureGrad(tGround, vec3(l / 96.0, float(lay)), gx / 96.0, gy / 96.0).rgb;
     return a * (.86 + .28 * textureLod(tNoise, vec3(p / 340.0, .3), 0).r);
@@ -232,9 +232,38 @@ vec3 pave(int type, float a, float b, float h, float e, float l, vec2 px, vec3 b
         if (d > 8.0 && d < 40.0 && s < h - 5.0) w = max(w, dash(s - 1.2, 1.8, 3.6, px.x));
         if (abs(d - 240.0) < 24.0) w = max(w, stripe(s - 8.0, 6.0, px.x));
     } else if (type == 3) { vec2 j = min(mod(vec2(a, b), 7.5), 7.5 - mod(vec2(a, b), 7.5)); c *= 1 - .22 * max(stripe(j.x, .2, px.x), stripe(j.y, .2, px.y)); y = stripe(s - h + 1.5, .3, px.x); }
+    else if (type == 7) { // a basketball court
+        float ends = l * .5 - abs(e - l * .5), r = length(vec2(a, e - l * .5)), key = max(s - 2.4, ends - 6.2);
+        c = mix(c, vec3(.09, .22, .30), step(max(key, -min(ends - .4, h - s - .4)), 0.0)); c = mix(c, vec3(.36, .10, .06), step(r, 1.8));
+        w = max(max(stripe(h - s - .4, .12, px.x), stripe(ends - .4, .12, px.y)), max(stripe(e - l * .5, .12, px.y), stripe(r - 1.8, .12, px.x)));
+        w = max(w, stripe(key, .12, px.x) * step(.4, ends)); if (min(ends, h - s) < .3) w = 0;
+    }
     else if (type == 6) { y = max(stripe(a, .3, px.x), stripe(s - h + 1.2, .3, px.x)); }
     else if (type == 4) { float r = abs(s - 2.6); c = mix(c * .55, base, step(1.5, r)); c = mix(c, vec3(.42), max(stripe(r - .75, .14, px.x), 0.0)); c *= 1 - .3 * dash(b, .3, .75, px.y) * step(r, 1.3) * clamp(1.4 - px.y, 0.0, 1.0); }
     return mix(mix(c, white, w * .9), yellow, y * .9);
+}
+
+// ---- what happened to a wall since it was built. u, v: meters along it and up from the street, w: how many meters a pixel covers
+vec4 art(vec2 q, float page, float dots) { return textureLod(tGround, vec3(q, page), max(log2(dots), 0.0)); } // the pages of art.h
+vec3 skin(vec3 c, float u, float v, float len, float high, uint sd, float w) {
+    int much = K.k[TAG], old = K.k[WORN];
+    if (old > 0) {
+        vec2 q = floor(vec2(u, v) * 8.0 + .5) / 8.0; float s = float(sd & 255u) / 255.0, fine = clamp(1.6 - w * 4.0, 0.0, 1.0);
+        float run = textureLod(tNoise, vec3(q.x / 9.0, q.y / 70.0, s), 0).r, spot = textureLod(tNoise, vec3(q / 26.0, 1 - s), 0).r;
+        c *= 1 - .16 * float(old) * smoothstep(.42, .68, run); c *= 1 - .10 * float(old) * exp(-v * .8);
+        if (old > 1) c = mix(c, mix(vec3(.30, .16, .11), vec3(.22, .21, .20), step(.5, s)) * (.8 + .4 * hf(uint(q.x * 2.0), uint(q.y * 4.0), sd)), smoothstep(.63, .65, spot) * .85); // the plaster came off
+    }
+    if (much >= 1000) { vec4 a = art((vec2(much - 1000 & 1, much - 1000 >> 1) + vec2(clamp(u / len, .004, .996), 1 - clamp(v / high, .004, .996))) * .5, 17.0, w * 192.0 / len); return mix(c, a.rgb, a.a * .94); }
+    if (much == 0 || v < .1 || v > 5.2) return c;
+    if (len > 7.0) { // a large piece now and then
+        float k = floor(u / 8.0); uint h = hs3(uint(int(k) + 64), sd, 401u); float W = 5.6 + 1.6 * float(h >> 8 & 15u) / 15.0, x = u - k * 8.0 - (8.0 - W) * float(h >> 12 & 15u) / 15.0, y = v - .2 - .5 * float(h >> 20 & 7u) / 7.0;
+        if (int(h & 255u) < much && k * 8.0 + 8.0 <= len + .5 && x > 0 && x < W && y > 0 && y < W / 3) { uint n = (h >> 24) % 12u; vec4 a = art((vec2(n & 1u, n >> 1) + vec2(x / W, 1 - y * 3.0 / W)) * vec2(.5, 1.0 / 6.0), 15.0, w * 192.0 / W); c = mix(c, a.rgb, a.a * .93); }
+    }
+    { // and small ones, wherever there is room
+        float k = floor(u / 2.6), W = min(2.3, len * .92); uint h = hs3(uint(int(k) + 64), sd, 733u); float x = u - k * 2.6 - (min(2.6, len) - W) * .5, y = v - .5 - 1.3 * float(h >> 12 & 15u) / 15.0;
+        if (int(h & 255u) < much + much / 2 && k * 2.6 + W <= len + .1 && x > 0 && x < W && y > 0 && y < W / 4) { uint n = (h >> 20) % 36u; vec4 a = art((vec2(n % 3u, n / 3u) + vec2(x / W, 1 - y * 4.0 / W)) * vec2(1.0 / 3.0, 1.0 / 12.0), 16.0, w * 128.0 / W); c = mix(c, a.rgb, a.a * .85); }
+    }
+    return c;
 }
 
 void main() {
@@ -354,6 +383,7 @@ void main() {
     } else if (B.kind != 0u) {
         float g = hf(uint(int(floor(p.x - n.x * .5)) + int(floor(p.y - n.y * .5)) * 131), uint(int(floor(p.z - n.z * .5)) + 9000), B.seed);
         col = (B.kind == 3u ? vec3(.40, .39, .37) : K.wall.rgb) * mix(.93 + .14 * g, 1.0, clamp(fp, 0.0, 1.0));
+        if (ax != 1 && (K.k[TAG] | K.k[WORN]) != 0) { float len = float(ax == 0 ? B.sz : B.sx) * VX, u = (ax == 0 ? p.z : p.x) * VX; if (n.x > 0 || n.z < 0) u = len - u; bool whole = K.k[TAG] >= 1000; if (whole && len < 2.0) col *= .8; else col = skin(col, u, whole ? p.y * VX : wp.y - .25, len, float(B.H) * VX, B.seed + uint(ax * 2 + (n[ax] > 0 ? 1 : 0)), fp * VX); }
     } else if (bare) { col = vec3(0); glass = 1; }
     else if (near) {
         ivec3 c = cell;
@@ -393,6 +423,7 @@ void main() {
             emit += mix(inside, K.glass.rgb * inside * 2.0, .35);
             col = K.glass.rgb * .10;
         }
+        if (ind == 0 && ax != 1 && (K.k[TAG] | K.k[WORN]) != 0 && (m == WALL || m == WALL2 || m == TRIM || m == CONC || m == GREY || m == WOOD || m == CORE)) { float len = float(ax == 0 ? S.z : S.x) * VX, a = (ax == 0 ? p.z : p.x) * VX; if (n.x > 0 || n.z < 0) a = len - a; col = skin(col, a, B.base == 0 ? p.y * VX - .25 : 99.0, len, 0.0, B.seed + uint(face), fp * VX); }
         // corners collect dirt and shade
         ivec3 in3 = ivec3(n), a3 = ax == 0 ? ivec3(0, 1, 0) : ivec3(1, 0, 0), b3 = ax == 2 ? ivec3(0, 1, 0) : ivec3(0, 0, 1);
         if (fp < .7) {
@@ -462,6 +493,7 @@ void main() {
             }
             float cn = float(K.k[CORNER]), e = min(u, len - u);
             if (e < cn) { col = K.trim.rgb; emit = vec3(0); glass = 0; ao = 1; N = n; }
+            if ((K.k[TAG] | K.k[WORN]) != 0 && fp < 40.0) { float a = u * VX, L_ = len * VX; if (n.x > 0 || n.z < 0) a = L_ - a; col = mix(skin(col, a, B.base == 0 ? v * VX - .25 : 99.0, L_, 0.0, B.seed + uint(face), fp * VX), col, clamp(glass, 0.0, 1.0)); }
         }
     }
 

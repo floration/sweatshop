@@ -11,7 +11,8 @@ static u32 carColor(u32 h) {
 }
 static int carKind(u32 h) { h %= 100; return h < 42 ? M_SEDAN : h < 57 ? M_PICKUP : h < 70 ? M_VAN : h < 80 ? M_SPORT : h < 81 ? M_BIKE : h < 82 ? M_SUPER : h < 87 ? M_BUS : h < 97 ? M_TAXI : h < 99 ? M_POLICE : M_AMBULANCE; }
 static u32 carTint(int mesh, u32 h) { static const u32 LOUD_[] = { 0xe8c818, 0xe05010, 0x18a048, 0xc81818, 0x1868d8, 0xf0f0ec }; return mesh == M_SUPER || mesh == M_BIKE ? LOUD_[h % 6] : mesh == M_TAXI ? 0xf0b020 : mesh == M_POLICE || mesh == M_AMBULANCE ? 0xf0f0ec : mesh == M_BUS && h % 3 ? 0x1f6a78 : carColor(h); }
-static float halfLen(int mesh) { return mesh == M_TRUCK ? 8.f : mesh == M_BUS ? 5.8f : 2.4f; }
+static float halfLen(int mesh) { return mesh == M_TRUCK ? 8.f : mesh == M_BUS ? 5.8f : mesh == M_LIMO ? 3.9f : 2.4f; }
+static u32 faded(u32 h) { static const u32 C[] = { 0x8a8478, 0x7a5a50, 0x5a6a72, 0x8a7a50, 0x6a6e62, 0x9a928a }; return C[h % 6]; }
 
 struct RoadCar { int mesh; u32 tint; int i, j, d, nd; float s, v; vec3 pos; float yaw; bool brake, siren; float pull, wait; };
 struct RouteCar { int mesh; u32 tint; float s, v, off, pref; vec3 pos; float yaw, pitch; bool brake; };
@@ -88,18 +89,20 @@ struct Traffic {
             flow.push_back(f);
         }
         for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) {
-            auto& p = parked[j][i]; p.clear(); const u32 full = c.zoneOf(i, j) == 0 ? 42 : c.zoneOf(i, j) == 1 ? 30 : 36;
+            auto& p = parked[j][i]; p.clear(); const int home = City::quarterOf(i, j); const u32 full = home >= 0 ? (home < 3 ? 48 : 30) : c.zoneOf(i, j) == 0 ? 42 : c.zoneOf(i, j) == 1 ? 30 : 36;
             for (int k = 0; k < 2; k++) { // along the west and the north side of the block
                 if (!c.open(k == 0, i, j)) continue;
                 for (int s = 0; s < 2; s++) for (int q = 0; q < 10; q++) {
                     u32 h = hs3(i * 91 + j * 7919, k * 40 + s * 20 + q, c.seed); if (h % 100 > full) continue;
-                    const float a = 17.6f + 6.5f * q, u = s ? 5.0f : -5.0f; Parked o; o.mesh = carKind(h >> 7); if (o.mesh == M_BUS || o.mesh == M_POLICE || o.mesh == M_AMBULANCE) o.mesh = M_SEDAN; o.tint = carTint(o.mesh, h >> 15);
+                    const float a = 17.6f + 6.5f * q, u = s ? 5.0f : -5.0f; Parked o; o.mesh = carKind(h >> 7); if (o.mesh == M_BUS || o.mesh == M_POLICE || o.mesh == M_AMBULANCE) o.mesh = M_SEDAN; o.tint = carTint(o.mesh, h >> 15); const u32 d = hs(h) % 100;
+                    if (home >= 0 && home < 3) { if (o.mesh == M_SUPER || o.mesh == M_BIKE || o.mesh == M_SPORT) o.mesh = M_SEDAN; if (o.mesh != M_TAXI) o.tint = faded(h >> 15); if (d < 40) o.mesh = M_BEATER; } else if (home >= 3) { if (o.mesh == M_PICKUP || o.mesh == M_VAN || d < 30) o.mesh = M_SPORT, o.tint = carTint(d & 1 ? M_SUPER : M_SEDAN, h >> 15); if (d > 96) o.mesh = M_SUPER, o.tint = carTint(M_SUPER, h >> 15); }
                     if (k == 0) o.pos = V(i * CELL + u, 0, j * CELL + a), o.yaw = s ? 0 : PI; else o.pos = V(i * CELL + a, 0, j * CELL + u), o.yaw = s ? PI / 2 : -PI / 2;
                     p.push_back(o);
                 }
             }
             if (c.layer[j][i] == G_LOT && c.own[j][i] != -2) for (int row = 0; row < 8; row++) for (int q = 0; q < 24; q++) { u32 h = hs3(i * 91 + j * 7919, 500 + row * 30 + q, c.seed); if (h % 100 > 55) continue; Parked o = { h % 5 ? M_SEDAN : M_PICKUP, carColor(h >> 15), V(i * CELL + 14.4f + 2.75f * q, .25f, j * CELL + 10 + 19.0f * (row / 2) + (row & 1 ? 16.2f : 2.9f)), row & 1 ? 0 : PI }; if (!c.solidAt(o.pos + V(0, 1, 0)) && !c.solidAt(o.pos + V(0, 1, 2)) && !c.solidAt(o.pos + V(0, 1, -2))) p.push_back(o); }
         }
+        for (const City::Drive& d : c.drive) { const int i = ifloor(d.p.x / CELL), j = ifloor(d.p.z / CELL); if (i < 0 || j < 0 || i >= GX || j >= GZ) continue; const u32 h = hs3((u32)(d.p.x * 4), (u32)(d.p.z * 4), c.seed); Parked o; o.pos = d.p; o.yaw = d.yaw; o.mesh = d.kind == 1 ? M_LIMO : d.kind == 2 ? M_BEATER : h % 9 == 0 ? M_SUPER : M_SPORT; o.tint = d.kind == 1 ? (h & 1 ? 0x15171b : 0xe8e6e0) : d.kind == 2 ? faded(h) : carTint(M_SUPER, h >> 8); parked[j][i].push_back(o); }
     }
     // the player is in the way at p (reach: how big), or not at all
     void tick(float dt, vec3 p, float reach, bool there) {
@@ -151,14 +154,15 @@ struct Traffic {
         }
     }
     // person k of a block, right now. Nothing is remembered: they go up and down their side for ever
-    static const int CROWD = 20;
+    static const int CROWD = 34;
     bool walker(int i, int j, int k, Walker& w) const {
-        static const int MANY[5] = { 20, 7, 4, 18, 13 }; if (k >= MANY[C->zoneOf(i, j)]) return false;
+        static const int MANY[5] = { 34, 9, 6, 26, 20 }, MORE[6] = { 16, 14, 22, 5, 24, 11 }; const int home = City::quarterOf(i, j); if (k >= (home >= 0 ? MORE[home] : MANY[C->zoneOf(i, j)])) return false;
         const u32 h = hs3(i + j * 64, k, 21); int s = h & 3;
         for (int q = 0; q < 4; q++, s = (s + 1) & 3) if (s == 0 ? C->open(true, i, j) : s == 1 ? C->open(false, i, j) : s == 2 ? C->open(true, i + 1, j) : C->open(false, i, j + 1)) break; else if (q == 3) return false;
         const float v = 1.05f + .6f * hf(h, 1, 1), L = 72, ph = (float)fmod(t * v + hf(h, 2, 2) * 2 * L, 2 * L), a = 12 + (ph < L ? ph : 2 * L - ph), in = 8.0f + 1.6f * hf(h, 3, 3); const bool back = ph >= L;
         w.pos = V(i * CELL + (s == 0 ? in : s == 2 ? CELL - in : a), .25f, j * CELL + (s == 1 ? in : s == 3 ? CELL - in : a)); w.yaw = s & 1 ? (back ? -PI / 2 : PI / 2) : (back ? 0 : PI);
-        const bool lady = h >> 9 & 1, still = (h >> 10) % 9 == 0; if (still) { w.pos = V(i * CELL + (s == 0 ? in : s == 2 ? CELL - in : 20 + (h >> 14) % 50), .25f, j * CELL + (s == 1 ? in : s == 3 ? CELL - in : 20 + (h >> 14) % 50)); w.yaw = (h >> 20) * .01f; }
-        w.mesh = (lady ? M_LADY : M_MAN) + (still ? 0 : ifloor((float)fmod(t * v * 1.7 + hf(h, 4, 4), 2.0)) + 1); w.tint = carColor(h >> 16) ^ ((h >> 3 & 31) * 0x040201); return true;
+        const bool still = (h >> 10) % 9 == 0; if (still) { w.pos = V(i * CELL + (s == 0 ? in : s == 2 ? CELL - in : 20 + (h >> 14) % 50), .25f, j * CELL + (s == 1 ? in : s == 3 ? CELL - in : 20 + (h >> 14) % 50)); w.yaw = (h >> 20) * .01f; }
+        const int d = (h >> 24) % 100, who = d < (home >= 3 ? 40 : 12) ? 3 : d > (home >= 0 && home < 3 ? 60 : 86) ? 2 : (h >> 9 & 1); // coats and hats, hoods, or neither
+        const int pose = still ? 0 : ifloor((float)fmod(t * v * 1.7 + hf(h, 4, 4), 2.0)) + 1; w.mesh = !still && (h >> 11) % 17 == 0 ? M_KID + pose : M_CREW + who * 8 + pose; w.tint = carColor(h >> 16) ^ ((h >> 3 & 31) * 0x040201); return true;
     }
 };

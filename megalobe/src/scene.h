@@ -16,7 +16,7 @@ struct Scene {
     Game& G; City& C; Ui ui; Settings set;
     int page = PG_TITLE, back = PG_TITLE, sel = 0;
     vec3 eye = { 0, 0, 0 }; float ey = 0, ep = 0, er = 0, follow = 0; vec3 swayWas = { 0, 0, 0 }; float swayV = 0, titleA = 0, titleR = 1100; Page lastPage = PG_TITLE; vec3 lastEye = { 0, 0, 0 };
-    std::vector<Prop> beacon; struct Orbit { vec3 c; float r, w, a; }; std::vector<Orbit> heli, flock; float planeX = 0, blimpR = 1;
+    std::vector<Prop> beacon, extra; struct Orbit { vec3 c; float r, w, a; }; std::vector<Orbit> heli, flock; float planeX = 0, blimpR = 1;
     std::vector<Line> drones; float jetNear = 0; // small ones, back and forth. The rest of what flies is in sky.h
     float lensDeg = 0, lensHaze = 1, rushV = 0, tilt = 0, off_ = 0; vec3 offN = { 0, 0, 0 }, asideV = { 0, 0, 0 }; // see lens(); swinging; and off_: arms stretched, away from the wall
     bool cut = true; float adapt = 1; std::vector<std::pair<float, float>> pins;
@@ -150,9 +150,11 @@ struct Scene {
         if (eye.y > 1000 && eye.y < 1500) for (const City::Strip& s : C.sky2) for (int k = 0; k < 40; k++) { // passengers
             const float v = 1.1f + .5f * hf(k, 1, 1), L = 90, b = s.z0 + 12 + (s.z1 - s.z0 - 120) * hf(k, 2, 2), u = fmodf(t * v + 200 * hf(k, 3, 3), 2 * L); const vec3 p = V(s.x + 8 + 11 * hf(k, 4, 4), C.skyY, b + (u < L ? u : 2 * L - u)); if (len(p - eye) < 260) add((k & 1 ? M_LADY : M_MAN) + ifloor(fmodf(t * v * 1.7f + k * .3f, 2)) + 1, p, u < L ? PI : 0, rgb(carColor(hs(k))), .5f); }
     }
+    enum { Q_STAND_ = Models::Q_STAND, Q_SIT_ = Models::Q_SIT, Q_CHEER_ = Models::Q_CHEER, Q_POINT_ = Models::Q_POINT, Q_SPRAY_ = Models::Q_SPRAY, Q_GUITAR_ = Models::Q_GUITAR };
+#include "life.inl"
     void things(float t) {
         const float low = eye.y; const int ci = ifloor(eye.x / CELL), cj = ifloor(eye.z / CELL); const Traffic& T = G.T;
-        static const float FAR_[P_KINDS] = { 700, 420, 110, 160, 130, 260, 1100, 1100, 1100, 900, 130, 180, 1500, 900, 900, 900, 900, 900, 900, 220, 9000 };
+        static const float FAR_[P_KINDS] = { 700, 420, 110, 160, 130, 260, 1100, 1100, 1100, 900, 130, 180, 1500, 900, 900, 900, 900, 900, 900, 220, 9000, 260, 160, 500, 220, 420, 350, 220, 700, 500, 200, 450, 220, 450, 300, 300, 320 };
         if (low < 1300) for (int j = tmax(0, cj - 14); j <= tmin(GZ - 1, cj + 14); j++) for (int i = tmax(0, ci - 14); i <= tmin(GX - 1, ci + 14); i++) {
             const vec3 m = V((i + .5f) * CELL, 0, (j + .5f) * CELL); const float d0 = len(m - eye) - 68;
             for (const Prop& p : C.prop[j][i]) { if (d0 > FAR_[p.mesh]) continue; vec3 c = V(1, 1, 1); if (p.mesh == P_SIGNAL) c = rgb(T.lamp(ifloor(p.x / CELL + .5f), ifloor(p.z / CELL + .5f), fabsf(fabsf(p.yaw) - PI / 2) < .1f ? 1 : 0)); else if (p.tint != 0xffffff) c = rgb(p.tint); add(p.mesh, V(p.x, p.y, p.z), p.yaw, c); }
@@ -163,7 +165,7 @@ struct Scene {
         for (const RoadCar& c : T.car) if (len(c.pos - eye) < 2200) { add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, 0, 0, 1, c.siren || c.brake); if (c.mesh == M_BIKE) add(M_RIDER, c.pos, c.yaw, rgb(c.tint), .5f); }
         for (const Stream& f : T.flow) for (const RouteCar& c : f.q) if (len(c.pos - eye) < 3600) { add(c.mesh, c.pos, c.yaw, rgb(c.tint), .5f, c.pitch, 0, 1, c.brake); if (c.mesh == M_BIKE) add(M_RIDER, c.pos, c.yaw, rgb(c.tint), .5f, c.pitch); }
         for (size_t i = 0; i < G.stand.size(); i++) { const Game::Stand& s = G.stand[i]; if (G.t - s.gone < 300) continue; const vec3 p = s.p + C.off(s.bld, s.p.y); if (len(p - eye) < 2500) vehicle(s.mesh, p, s.yaw, 0, 0, s.tint, s.bld ? .6f : 1, .6f); }
-        alive(t);
+        alive(t); living(t); for (const Prop& p : extra) add(p.mesh, V(p.x, p.y, p.z), p.yaw, rgb(p.tint));
         for (size_t i = 0; i < G.veh.size(); i++) { const Veh& v = G.veh[i]; if (v.mesh < 0) continue; const bool own = G.mode != FOOT && G.cur == (int)i && back != PG_TITLE; if (own && G.first) { inside_(v); continue; } if (v.guest) add(v.mesh, v.pos, v.yaw, rgb(v.tint), 0, v.pitch, v.roll); else vehicle(v.mesh, v.pos, v.yaw, v.pitch, v.roll, v.tint, own ? 0.f : v.wings() ? .5f : v.who ? .6f : 1.f, v.heli() ? v.turn : t, &v, own); }
         for (size_t i = 0; i < C.lift.size(); i++) { const vec3 p = G.cab((int)i); if (len(p - eye) < 2500) add(M_CAB, p, C.lift[i].dir > 0 ? PI : 0, V(1, 1, 1), G.inLift == (int)i ? 0.f : .5f); }
         for (const Prop& p : beacon) add(M_BEACON, V(p.x, p.y, p.z) + C.off(p.bld, p.y), 0, V(1, 1, 1), .5f, 0, 0, clampf(len(V(p.x, p.y, p.z) - eye) / 900, .5f, 4));
@@ -275,7 +277,7 @@ struct Scene {
     const char* kindName(int F) { static const char* const N[] = { "OPEN OFFICE", "OFFICES", "APARTMENTS", "LOBBY", "EMPTY FLOOR", "MACHINES", "SERVERS", "CANTEEN", "GARDEN", "SHOPS" }; const int id = F + G.trip.m * 4096; if (id != kindAt) { int m = 0, r = 0; kindAt = id; kindWas = G.findFloor(G.trip.m, F, m, r) ? N[City::roomKind(C.mass[m], r)] : ""; } return kindWas; }
     void map() {
         const float W = ui.W; ui.rect(0, 0, W, 1080, hexC(U_INK, .93f)); const float s = 980 / CITY_Z, ox = W / 2 - (AIR_X + AIR_W) * s / 2, oy = 50; auto X = [&](float x) { return ox + x * s; }; auto Y = [&](float z) { return oy + z * s; };
-        ui.rect(X(0), Y(0), CITY_X * s, CITY_Z * s, hexC(0x2a3038)); for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (C.own[j][i] == -1) ui.rect(X(i * CELL + 9.f), Y(j * CELL + 9.f), 78 * s, 78 * s, hexC(C.layer[j][i] == G_PARK ? 0x4e6b3a : C.layer[j][i] == G_LAWN ? 0x3d4a38 : C.layer[j][i] == G_WORKS ? 0x443e3a : 0x3a414a));
+        ui.rect(X(0), Y(0), CITY_X * s, CITY_Z * s, hexC(0x2a3038)); for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (C.own[j][i] == -1) ui.rect(X(i * CELL + 9.f), Y(j * CELL + 9.f), 78 * s, 78 * s, hexC(C.layer[j][i] == G_PARK ? 0x4e6b3a : C.layer[j][i] == G_LAWN ? 0x3d4a38 : C.layer[j][i] == G_WORKS ? 0x443e3a : C.layer[j][i] == G_POOR ? 0x6a4030 : C.layer[j][i] == G_RICH ? 0x4a7a50 : C.layer[j][i] == G_STONE ? 0x86703c : 0x3a414a));
         ui.rect(X(AIR_X), Y(AIR_Z0), AIR_W * s, (AIR_Z1 - AIR_Z0) * s, hexC(0x343b38)); for (int k = 0; k < 2; k++) ui.rect(X(AIR_X + 730 + 420 * k), Y(AIR_Z0), 60 * s, (AIR_Z1 - AIR_Z0) * s, hexC(0x7a828a)); ui.rect(X(AIR_X + 140), Y(JX * CELL - 420), 60 * s, 840 * s, hexC(0x8fb0b8));
         for (size_t i = 1; i < C.bld.size(); i++) { const Bld& b = C.bld[i]; if (b.size == 7) continue; const float q = clampf(b.H / 300, 0, 1); static const u32 K[7] = { 0, 0x8fb0b8, 0xe0a050, 0xff7a3c, 0x8a6a6a, 0x7490a0, 0x6a7a8a }; Col c = b.size ? hexC(K[b.size]) : Col{ .27f + .30f * q, .30f + .30f * q, .33f + .30f * q, 1 }; ui.rect(X(b.cx - b.hx), Y(b.cz - b.hz), b.hx * 2 * s, b.hz * 2 * s, c); }
         for (size_t k = C.route.size(); k-- > 0;) { const City::Route& w = C.route[k]; const float y = w.p[0].y; for (size_t i = 0; i + 1 < w.p.size(); i++) ui.line(X(clampf(w.p[i].x, 0, AIR_X + 200)), Y(clampf(w.p[i].z, 0, CITY_Z)), X(clampf(w.p[i + 1].x, 0, AIR_X + 200)), Y(clampf(w.p[i + 1].z, 0, CITY_Z)), w.lanes > 2 ? 8.f : 3.f, hexC(w.lanes > 2 ? 0xc9c4b4 : y > 70 ? 0xffc890 : y > 40 ? 0xa8b8c8 : 0x8a949e)); } // the higher the brighter
@@ -286,6 +288,7 @@ struct Scene {
         static const float ZN[4][2] = { { I0 * .5f, 1.2f }, { I0 + DGX + I0 * .5f, 1.2f }, { I0 + DGX * .5f, 1.2f }, { I0 + DGX * .5f, GZ - 1.2f } }; for (int k = 0; k < 4; k++) ui.text(X(ZN[k][0] * CELL), Y(ZN[k][1] * CELL) - 9, Game::zoneName(k + 1), 2, hexC(U_PAPER, .9f), 1); ui.text(X(AIR_X + AIR_W / 2), Y(AIR_Z0) - 26, "AIRPORT", 2, hexC(U_PAPER, .9f), 1);
         for (const Lift& l : C.lift) if (l.stop[0] < 3) ui.diamond(X(l.x), Y(l.z), 7, hexC(U_INK)), ui.diamond(X(l.x), Y(l.z), 5, hexC(U_BLUE)); ui.text(X(0), 1046, "BLUE: GLASS LIFTS. EVERY BUILDING WITH A LIT DOOR HAS ELEVATORS INSIDE", 2, hexC(U_BLUE));
         for (const Sky::Stop& s : G.sky.stops) ui.rect(X(s.p.x) - 6, Y(s.p.z) - 6, 12, 12, hexC(U_INK)), ui.rect(X(s.p.x) - 4, Y(s.p.z) - 4, 8, 8, hexC(0xf0b020)); for (const Game::Stand& s : G.stand) if (s.mesh == M_JET) ui.tri(X(s.p.x) - 7, Y(s.p.z) + 6, X(s.p.x) + 7, Y(s.p.z) + 6, X(s.p.x), Y(s.p.z) - 8, hexC(0xffffff)); ui.text(X(AIR_X), 1020, "YELLOW: AIR TAXIS", 2, hexC(0xf0b020)); ui.text(X(AIR_X), 1046, "WHITE: JETS", 2, hexC(U_PAPER));
+        for (int q = 0; q < City::QUARTERS; q++) { const City::Quarter& a = City::quarterAt(q); const float x = X((a.i0 + a.i1) * .5f * CELL), y = Y((a.j0 + a.j1) * .5f * CELL), w = textW(a.name) * 2.f + 12; ui.rect(x - w / 2, y - 12, w, 24, hexC(U_INK, .80f)); ui.text(x, y - 9, a.name, 2, hexC(a.rich ? 0xf0cc70 : 0xff9068), 1); }
         auto dot_ = [&](vec3 p, u32 c) { ui.diamond(X(p.x), Y(p.z), 11, hexC(U_INK)); ui.diamond(X(p.x), Y(p.z), 8, hexC(c)); }; if (!G.have) for (const Job& j : G.offer) dot_(G.spotAt(j.a), U_AMBER); else dot_(G.spotAt(G.job.b), U_TEAL);
         const vec3 p = G.me(); const float a = G.mode == FOOT ? G.yaw : G.veh[G.cur].yaw, x = X(p.x), y = Y(p.z); auto P = [&](float q, float r, float& u, float& v) { u = x + sinf(a + q) * r; v = y - cosf(a + q) * r; }; float A[6]; P(0, 16, A[0], A[1]); P(2.5f, 13, A[2], A[3]); P(-2.5f, 13, A[4], A[5]); ui.tri(A[0], A[1], A[2], A[3], A[4], A[5], hexC(0xffffff)); ui.text(W / 2, 14, G.street(p).c_str(), 3, hexC(U_AMBER), 1);
     }

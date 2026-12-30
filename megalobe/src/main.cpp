@@ -87,7 +87,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
         was_ = S.page; g_mx = g_my = 0; memcpy(g_prev, g_keys, sizeof g_keys);
         if (S.page == PG_PLAY) { const int n = tmax(1, (int)ceilf(dt / .0175f)); for (int i = 0; i < n; i++) { G.tick(dt / n, in); in.dyaw = in.dpitch = 0; in.jump = in.use = in.back = in.drop = in.callCar = in.callHeli = in.view = in.webEdge = in.zip = in.enter = false; in.digit = -1; in.wheel = 0; } }
         else if (S.back == PG_TITLE) { G.t += dt; G.T.tick(dt, V(0, 0, 0), 0, false); C.tick(G.t, G.wind * G.swayK); }
-        S.frame(fd, R.W, R.H, dt, t); A.listen(G, play, S.eye, S.jetNear); R.draw(fd); if (t1 - saved > 30) saved = t1, save(G, S); if (now() - t1 < 1.0 / 400) Sleep(1);
+        S.frame(fd, R.W, R.H, dt, t); A.listen(G, play, S.eye, S.jetNear); if (play) for (const Scene::Cue& c : S.cue) A.play(c.e, c.g * (G.room ? .2f : 1.f), c.rate); S.cue.clear(); R.draw(fd); if (t1 - saved > 30) saved = t1, save(G, S); if (now() - t1 < 1.0 / 400) Sleep(1);
     }
     save(G, S); keepPointer(false); if (g_live) { const int m = G.money; const u32 s = C.seed; G.money = -1; G.dev[1] = false; const u32 l = load(G, S); check(l == s && G.money == m && G.dev[1] && !G.dev[0], "live: save file read back, city %u, $%d", l, G.money); } A.shutdown(); R.shutdown(); if (g_live) LOG(g_bad ? "%d CHECKS FAILED" : "live run done, closed cleanly", g_bad); if (g_log) fclose(g_log); return g_bad ? 1 : 0;
 }

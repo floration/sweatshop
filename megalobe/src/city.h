@@ -18,7 +18,7 @@ static const int HC = I0 + 12, IW = I0 + 8, IE = I0 + 16, JX = J0 + 24, JN = J0 
 static const float CITY_X = GX * CELL, CITY_Z = GZ * CELL, HWY_X = (HC + .5f) * CELL, HWY_W = 27, DECK = 8, DECK2 = 17, HALL_Z0 = J0 * CELL + 1630, HALL_Z1 = J0 * CELL + 2114;
 static const float AIR_X = CITY_X + 300, AIR_W = 1260, AIR_Z0 = JX * CELL - 1750, AIR_Z1 = JX * CELL + 1750;
 enum Kind { K_WALLS, K_SOLID, K_DECK, K_SLAB, K_GLOW, K_EARTH, K_PAVE }; // K_PAVE: roads, runways and aprons. What is painted on them is in the first numbers of their look
-enum { LK_G0, LK_GN, LK_GROW, LK_GUP, LK_MID, LK_PW, LK_PH, LK_ALT, LK_ALTP, LK_BAND, LK_BANDN, LK_TOP, LK_PIER, LK_PIERN, LK_MEGA, LK_MEGAP, LK_CORNER, LK_CORNERD, LK_PARAPET, LK_ROOF, LK_ROOFN, LK_UNDER };
+enum { LK_G0, LK_GN, LK_GROW, LK_GUP, LK_MID, LK_PW, LK_PH, LK_ALT, LK_ALTP, LK_BAND, LK_BANDN, LK_TOP, LK_PIER, LK_PIERN, LK_MEGA, LK_MEGAP, LK_CORNER, LK_CORNERD, LK_PARAPET, LK_ROOF, LK_ROOFN, LK_UNDER, LK_TAG, LK_WORN };
 
 struct Box { int x0, y0, z0, sx, sy, sz, base, H; u32 look, bld, kind, seed, inner, bank, door[2], hole; };      // what the card gets: at most 64 m high, so that it can lean
 struct Look { float wall[4], trim[4], acc[4], glass[4]; int k[24]; };                // wall[3]: how many windows are lit at night. glass[3]: how much it mirrors
@@ -32,8 +32,11 @@ struct Spot { vec3 p; int bld, floor, kind, m; };                               
 struct Lift { int bld; float x, z; float dir; std::vector<float> stop; float y, v; int to; float vmax; };
 struct Pad { vec3 p; int bld; };
 
-enum PropMesh { P_LAMP, P_SIGNAL, P_HYDRANT, P_BENCH, P_BIN, P_SHELTER, P_TREE, P_TREE_B, P_TREE_C, P_TANK, P_MAILBOX, P_PLANTER, P_LAMP2, P_SIGN0, P_SIGN1, P_SIGN2, P_SIGN3, P_SIGN4, P_SIGN5, P_CART, P_JET, P_KINDS };
-enum Layer { G_STREET, G_PLAZA, G_PARK, G_LOT, G_UNDER, G_DECK, G_FIELD, G_YARD, G_LAWN, G_WORKS, G_LAYERS };
+enum PropMesh { P_LAMP, P_SIGNAL, P_HYDRANT, P_BENCH, P_BIN, P_SHELTER, P_TREE, P_TREE_B, P_TREE_C, P_TANK, P_MAILBOX, P_PLANTER, P_LAMP2, P_SIGN0, P_SIGN1, P_SIGN2, P_SIGN3, P_SIGN4, P_SIGN5, P_CART, P_JET, P_DUMPSTER, P_TRASH, P_WRECK, P_BARREL, P_HOOP, P_LAUNDRY, P_SOFA, P_FOUNTAIN, P_STATUE, P_URN, P_PARASOL, P_LOUNGER, P_STALL, P_FENCE, P_SWING, P_DISH, P_KINDS };
+enum Layer { G_STREET, G_PLAZA, G_PARK, G_LOT, G_UNDER, G_DECK, G_FIELD, G_YARD, G_LAWN, G_WORKS, G_POOR, G_RICH, G_STREET_P, G_STREET_R, G_STONE, G_ART, G_LAYERS = G_ART + 3 }; // box.glsl knows them by number. G_ART: the pages of art.h
+// what someone is doing there. Drawn by life.h
+enum ActKind { A_TALK, A_SIT, A_BALL, A_KIDS, A_FIRE, A_MUSIC, A_DANCE, A_SPRAY, A_DOORMAN, A_DOG, A_JOG, A_SKATE, A_SUN, A_SWIM, A_VEND, A_PIGEONS, A_WAIT, A_KINDS };
+struct Act { int kind; vec3 p; float yaw; u32 h; };
 
 // Bld::size: 0 a building, 1 huge, 2 mega, 3 ultra, 4 a fab, 5 large (the districts' own), 6 wide and low, 7 the airport and the skyport. 4, 6 and 7 do not sway
 
@@ -54,7 +57,9 @@ struct City {
     float wind = 1;
     double t = 0;
     int count[8] = {};
-    std::vector<Prop> smoke, crane;                        // chimneys (yaw: how large), and masts (yaw: which way the arm looks at first)
+    std::vector<Act> act[GZ][GX];
+    struct Drive { vec3 p; float yaw; int kind; }; std::vector<Drive> drive; // cars in front of a house. kind: 0 loud, 1 long, 2 rusty
+    std::vector<Prop> smoke, crane;                       // chimneys (yaw: how large), and masts (yaw: which way the arm looks at first)
     struct Gondola { int bld; float x, z, y0, y1; int face; }; // window cleaners. face: 0 west, 1 east, 2 north, 3 south
     std::vector<Gondola> gondola;
 
@@ -201,6 +206,7 @@ struct City {
         case S_MALL: l = mk(lin(.84f, .83f, .80f), lin(.60f, .61f, .62f), a, g, .75f, .6f, T_MALL); l.k[LK_G0] = T_MALL; l.k[LK_GN] = 2; l.k[LK_MID] = l.k[LK_ALT] = T_CURTAIN_B; l.k[LK_TOP] = T_MALL; l.k[LK_CORNER] = 2; break;
         default: l = mk(concrete() * .7f, lin(.5f, .5f, .52f), a, g, .45f, .5f, T_SOLARW, 1, 2); l.k[LK_ALT] = T_OFFICE; l.k[LK_MID] = T_SOLARW; l.k[LK_ALTP] = 128; break;
         }
+        l.k[LK_TAG] = s == S_GARAGE ? 60 : s == S_LOFT ? 38 : s == S_WALKUP ? 30 : s == S_STRIP ? 22 : 0;
         if (s != S_GARAGE && s != S_MALL && (shops || s == S_STRIP)) { l.k[LK_G0] = T_SHOP; l.k[LK_GN] = hit(.15f) ? 5 : 4; l.k[LK_GROW] = 1; }
         if (l.k[LK_ROOF] == R_BARE && s != S_GARAGE) { static const int R[] = { R_AC, R_VENT, R_DUCT, R_SKYL, R_SOLAR, R_FANS }; l.k[LK_ROOF] = R[ri(6)]; }
         l.k[LK_ROOFN] = s == S_GARDEN ? 1 : 3 + ri(4);
@@ -578,6 +584,7 @@ struct City {
     }
 
 #include "districts.inl"
+#include "quarters.inl"
 
     // ---- which streets there are
     bool open(bool alongZ, int i, int j) const { // is there a street on the west (alongZ) or north side of this block?
@@ -591,13 +598,13 @@ struct City {
 
     void build(u32 s) {
         seed = s; salt = 0;
-        looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear(); smoke.clear(); crane.clear(); gondola.clear(); route.clear(); foot.clear();
+        looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear(); smoke.clear(); crane.clear(); gondola.clear(); route.clear(); foot.clear(); drive.clear(); for (auto& r : act) for (auto& a : r) a.clear();
         memset(count, 0, sizeof count); memset(paved, 0, sizeof paved); ids = 100;
         for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) prop[j][i].clear(), own[j][i] = i == HC ? -2 : -1, layer[j][i] = i == HC ? G_UNDER : G_PLAZA;
         Bld none = {}; none.period = 1; bld.push_back(none); // 0: what does not move
         looks.push_back(mk(concrete(), concrete(), accent(), glassy(), 0, 0, T_PLAIN)); // 0: the ground
         solid(0, -14000, -8, -14000, 19100, 0, 20600, 0, K_EARTH);
-        conc = add(mk(lin(.66f, .64f, .60f), lin(.6f, .6f, .58f), accent(), glassy(), 0, 0, T_PLAIN));
+        { Look c = mk(lin(.66f, .64f, .60f), lin(.6f, .6f, .58f), accent(), glassy(), 0, 0, T_PLAIN); c.k[LK_TAG] = 100; c.k[LK_WORN] = 1; conc = add(c); }
         // downtown: the three, then five, then eight
         strad0 = J0 + 17;
         ultraStraddle(I0 + 10, strad0);
@@ -617,14 +624,16 @@ struct City {
         for (int j = J0; j < J0 + DGZ; j++) for (int i = I0; i < I0 + DGX; i++) if (own[j][i] == -1) block(i, j);
         // and what grew around it
         for (int z = 1; z < 5; z++) district(z);
-        for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (own[j][i] == -1) switch (zoneOf(i, j)) { case 1: homes(i, j); break; case 2: works(i, j); break; case 3: shops(i, j); break; case 4: offices(i, j); break; }
+        for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (own[j][i] == -1 && quarterOf(i, j) >= 0) quarter(i, j, quarterOf(i, j)); else if (own[j][i] == -1) switch (zoneOf(i, j)) { case 1: homes(i, j); break; case 2: works(i, j); break; case 3: shops(i, j); break; case 4: offices(i, j); break; }
         interstate();
         skyways();
         bridges();
         airport();
         outskirts();
         streets();
+        gateways();
         finish();
+        settle();
     }
     void streets() {
         for (int j = 0; j < GZ; j++)
@@ -646,11 +655,18 @@ struct City {
                     if (hit(.5f)) for (int q = 0; q < 6; q++) if (hit(.75f)) at(P_TREE_C - (hit(.2f) ? 1 : 0), 18 + 12.0f * q, 6.9f, rn() * 6);
                     if (hit(.6f)) at(P_HYDRANT, 14, 6.5f, 0);
                     if (hit(.7f)) at(P_BIN, 16 + 60 * rn(), 6.7f, 0);
-                    if (hit(.4f)) at(P_BENCH, 22 + 50 * rn(), 7.0f, PI);
-                    if (hit(.12f)) at(P_SHELTER, 48, 7.3f, 0);
+                    auto on = [&](int kind, float t, float in, float yaw) { const float x = k == 0 ? in : k == 2 ? 96 - in : t, z = k == 1 ? in : k == 3 ? 96 - in : t, y = k == 0 ? -PI / 2 : k == 1 ? 0 : k == 2 ? PI / 2 : PI; doing(kind, X + x, Z + z, y + yaw); };
+                    if (hit(.4f)) { const float t = 22 + 50 * rn(); at(P_BENCH, t, 7.0f, PI); if (hit(.5f)) on(A_SIT, t - .35f, 6.95f, PI); if (hit(.25f)) on(A_SIT, t + .4f, 6.95f, PI); if (hit(.2f)) on(A_PIGEONS, t, 8.6f, 0); }
+                    if (hit(.12f)) { at(P_SHELTER, 48, 7.3f, 0); on(A_WAIT, 48, 7.0f, 0); }
+                    if (hit(.16f)) on(A_TALK, 20 + 56 * rn(), 8.3f, rn() * 6);
+                    if (hit(.05f)) on(A_PIGEONS, 20 + 56 * rn(), 8.4f, 0);
+                    if (hit(.07f)) on(A_DOG, 48, 8.4f, 0);
+                    if (hit(.05f)) on(A_JOG, 48, 9.0f, 0);
+                    if (hit(.02f)) on(A_MUSIC, 30 + 36 * rn(), 9.0f, 0);
                     if (hit(.3f)) at(P_MAILBOX, 20 + 50 * rn(), 6.6f, 0);
                     if (hit(.35f)) for (int q = 0; q < 3; q++) at(P_PLANTER, 34 + 14.0f * q, 9.2f, 0);
-                    if (hit(.12f)) at(P_CART, 30 + 30 * rn(), 7.4f, 0);
+                    if (hit(.12f)) { const float t = 30 + 30 * rn(); at(P_CART, t, 7.4f, 0); on(A_VEND, t, 7.4f, 0); }
+                    if (layer[j][i] == G_POOR) { if (hit(.45f)) at(P_TRASH, 18 + 60 * rn(), 7.0f, rn() * 6); if (hit(.25f)) at(P_DUMPSTER, 20 + 54 * rn(), 9.2f, 0); if (hit(.12f)) { const float t = 20 + 54 * rn(); at(P_SOFA, t, 8.9f, 0); on(A_SIT, t, 8.8f, 0); } }
                     if (hit(.5f)) door(X + (k == 0 ? 8.5f : k == 2 ? 87.5f : 48), Z + (k == 1 ? 8.5f : k == 3 ? 87.5f : 48));
                 }
             }
@@ -807,7 +823,7 @@ struct City {
     struct Entry { vec3 p; int m, face; }; // p: on the sidewalk in front of it
     std::vector<Entry> entry; std::vector<std::vector<int>> rooms; // rooms: for every building the masses one can walk around in, the largest first
     int useFor(const Look& l) const {
-        static const int H[] = { T_SASH, T_BALC, T_BALC_B, T_BALC_C, T_BAY, T_SHUT, T_GARDEN, T_SCALLOP, T_HOUSE, T_CAPSULE, T_PUNCH, T_ARCH, T_GREENW, T_PANEL }, W[] = { T_FAB, T_FAB_PIPE, T_FAB_DUCT, T_FAB_WIN, T_DOCK, T_PLAIN, T_PIER, T_LOUVER, T_TRUSS };
+        static const int H[] = { T_SASH, T_BALC, T_BALC_B, T_BALC_C, T_BAY, T_SHUT, T_GARDEN, T_SCALLOP, T_HOUSE, T_CAPSULE, T_PUNCH, T_ARCH, T_GREENW, T_PANEL, T_TIN, T_PILA }, W[] = { T_FAB, T_FAB_PIPE, T_FAB_DUCT, T_FAB_WIN, T_DOCK, T_PLAIN, T_PIER, T_LOUVER, T_TRUSS };
         const int t = l.k[LK_MID]; if (t == T_DATA) return 4; if (t == T_GARAGE) return 5; if (l.k[LK_G0] == T_MALL || t == T_SHOP) return 3; for (int q : H) if (q == t) return 1; for (int q : W) if (q == t) return 2; return 0;
     }
     static bool meet(const Mass& a, const Mass& b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1 && a.y0 < b.y1 - 12 && b.y0 < a.y1 - 12; }

@@ -205,7 +205,7 @@ struct Renderer {
             tiles = makeImg(VK_FORMAT_R8_UINT, 256, rows * 16, TD_, TD); fill(tiles, t.data(), t.size());
             const std::vector<u8>* L[3] = { &bk.a, &bk.b, &bk.c }; for (int k = 0; k < 3; k++) { far_[k] = makeImg(UF, 16, 16, TD_, 1, bk.layers, 5, true); fill(far_[k], L[k]->data(), L[k]->size()); }
         }
-        { Paint p; p.build(); ground = makeImg(VK_FORMAT_R8G8B8A8_SRGB, Paint::N, Paint::N, TD_, 1, G_LAYERS, 8, true); fill(ground, p.px.data(), p.px.size()); }
+        { Paint p; p.build(); { Art a; a.build(); for (int l = 0; l < 3; l++) for (size_t k = 0; k < a.pg[l].c.size(); k++) p.px[(size_t)(G_ART + l) * Paint::N * Paint::N * 4 + k] = (u8)(clampf(a.pg[l].c[k], 0, 1) * 255 + .5f); } ground = makeImg(VK_FORMAT_R8G8B8A8_SRGB, Paint::N, Paint::N, TD_, 1, G_LAYERS, 8, true); fill(ground, p.px.data(), p.px.size()); }
         { // noise that repeats after 64
             const int N = 64; std::vector<u8> t(N * N * N);
             spread(N, [&](int z) { for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { float s = 0, a = .55f; for (int o = 0; o < 4; o++) { int c = 4 << o; float f[3] = { x * c / (float)N, y * c / (float)N, z * c / (float)N }; int i[3]; for (int k = 0; k < 3; k++) i[k] = (int)f[k], f[k] -= i[k], f[k] = f[k] * f[k] * (3 - 2 * f[k]); float v = 0; for (int k = 0; k < 8; k++) { float w = (k & 1 ? f[0] : 1 - f[0]) * (k & 2 ? f[1] : 1 - f[1]) * (k & 4 ? f[2] : 1 - f[2]); v += w * hf((i[0] + (k & 1)) % c + c * 100, (i[1] + (k >> 1 & 1)) % c, (i[2] + (k >> 2)) % c); } s += a * v; a *= .5f; } t[((size_t)z * N + y) * N + x] = (u8)(clampf((s - .22f) * 1.65f, 0, 1) * 255); } });
