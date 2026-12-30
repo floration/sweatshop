@@ -2,6 +2,7 @@
 // Rules in booby_play.h, pictures in booby_art.h.
 #pragma once
 #include "booby_art.h"
+#include "booby_title.h"
 
 static const char* const BB_NONE = "It went swimming.|The fish are talking about it.|Very wet. Very hungry.|That was a bath.";
 static const char* const BB_AWAY = "It is in Portugal now.|It has left the picture.|Somebody else's ocean.";
@@ -15,6 +16,7 @@ struct BoobyWin : Win {
     bool pulling = false; Pt from = {}; bb::Dive aim = { .8f, .7f }; bool keysAim = false;
     std::vector<Pt> trail, lastTrail;
     struct Bit { float x, y, vx, vy, life; int kind; }; std::vector<Bit> bits;      // 0 drops of water, 1 bubbles
+    std::shared_ptr<bbt::Art> art = bbt::art(); float artAt = -1;                    // the title: painted in the background, artAt: when it was ready
     struct Word { float x, y, t; str s; u32 c; }; std::vector<Word> words;
 
     BoobyWin() { title = "Boobies"; icon = "booby"; w = VW + 8; h = VH + 48; px.assign((size_t)bb::W * bb::H, 0); g.make(level()); }
@@ -96,19 +98,13 @@ struct BoobyWin : Win {
         label(58, 3, "OCEAN " + num(g.level), 0xFFFFFF); { const str s = num(g.left) + " FISH"; label(W / 2 + 8 - textW(UI(), s) / 2, 3, s, g.left ? 0xFFE040 : 0x80FF80); const str p = num(score); label(W - 6 - textW(UI(), p), 3, p, 0xFFFFFF); }
     }
     void front() {                                          // the title
-        using namespace bb; using bb::W; sea.paint(3); px = sea.c; lightBelow(t); surface(t);
-        for (int i = 0; i < 7; i++) { const float x = fmodf(i * 47 + t * (9 + i % 3 * 4), W + 40.f) - 20; if (x > 60) swim(i % 5, x, 98 + i * 41 % 74 + 2 * sinf(t + i), true, t); }
-        // he stands on a rock of his own
-        for (int y = 150; y < H; y++) { const float r = 34 + (y - 150) * .8f + 6 * bNoise(y * .2f, 4, 65); for (int x = (int)(W / 2 - r); x < W / 2 + r; x++) { static const u32 R[] = { 0x181848, 0x343078, 0x6860A0, 0xA8A0C8 }; dot1(x, y, stepOf(R, .95f - (x - W / 2 + r) / (2 * r) * .8f - (y - 150) / 160.f + .7f * (bNoise(x * .13f, y * .25f, 66) - .5f), x, y)); } }
-        for (int x = W / 2 - 34; x < W / 2 + 36; x++) fillB(x, 149, 1, 2 + (int)(6 * std::max(0.f, bNoise(x * .3f, 2, 67) - .4f)), 0xF4F4F8);
-        sitting(W / 2 - 6.f, 153, 3.7f, 0, fmodf(t, 4.3f) < .12f, fmodf(t, 5.7f) < .5f ? 1.2f : 0.f); for (int i = 0; i < 4; i++) sitting((i < 2 ? 31.f : 14.f) - (i & 1) * 15, i < 2 ? 51.f : 34.f, .74f, 0, fmodf(t + i, 3.9f) < .12f);
-        bigName("BOOBIES", 0, 58);
+        if (!art->ok) { fillB(0, 0, bb::W, bb::H, 0); return; } if (artAt < 0) artAt = t; bbt::paint(*art, t, t - artAt);
     }
     void paint() { Surf s = { px.data(), bb::W, bb::H, { 0, 0, bb::W, bb::H } }, *was = SF; SF = &s; if (page == TITLE) front(); else world(); SF = was; const Box q = meet(at_, SF->c); for (int y = q.y; y < q.y + q.h; y++) { const u32* a = &px[(size_t)((y - at_.y) / DOT) * bb::W]; u32* d = SF->p + (size_t)y * SF->w; for (int x = q.x; x < q.x + q.w; x++) d[x] = a[(x - at_.x) / DOT] & 0xFFFFFF; } }
     void big(int y, const str& s, u32 c, int size = 24) const { Face& F = face(TF_UI, size); const int x = at_.x + (VW - textW(F, s)) / 2; for (int j = -2; j <= 2; j += 2) for (int i = -2; i <= 2; i += 2) if (i || j) text(F, x + i, at_.y + y + j, s, 0x080830); text(F, x, at_.y + y, s, c); }
     void texts() const {
         const bool on = fmodf(t, 1.2f) < .85f;
-        if (page == TITLE) { big(VH - 62, "Sula nebouxii. The bird.", 0xC8E8FF, 12); if (on) big(VH - 40, "Press Enter", 0xFFE040); if (GS.bbBest) big(VH - 78, "Oceans emptied: " + num(GS.bbBest) + "   Best score: " + num(GS.bbTop), 0xFFFFFF, 12); return; }
+        if (page == TITLE) { if (artAt < 0 || t - artAt < 1.8f) return; if (on) big(VH - 24 - 7 * DOT, "Press Enter", 0xD8F4FF); big(VH - 5 * DOT, "Sula nebouxii  1997 GGsoft", 0x90C8E8, 12); return; }
         if (paused) big(VH / 2 - 12, "PAUSED", 0xFFE040);
         if (page == PLAY && sayT > 0) big(VH - 30, said, 0xFFFFFF);
         if (page != PLAY) ditherB(at_.x, at_.y + VH / 2 - 54, VW, 104, 0x080838);
@@ -117,7 +113,7 @@ struct BoobyWin : Win {
     }
     void run(Box c, bool act) override {
         const float dt = std::min(g_dt, .1f); int nx; const int bar = c.y + 1; auto me = [] { return findW<BoobyWin>(); }; at_ = { c.x, c.y + 20, VW, VH };
-        if (barWord(c.x + 2, bar, "Game", nx)) openMenu(c.x + 2, bar + 18, { { "This ocean again (F2)", [me] { if (auto* m = me()) m->begin(m->g.level); } }, { "Back to ocean 1", [me] { if (auto* m = me()) { m->before = 0; m->begin(1); } } }, { "Pause (P)", [me] { if (auto* m = me()) if (m->page == PLAY) m->paused ^= 1; } }, { "-" }, { "Close", [me] { if (auto* m = me()) m->dead = true; } } });
+        if (barWord(c.x + 2, bar, "Game", nx)) openMenu(c.x + 2, bar + 18, { { "This ocean again (F2)", [me] { if (auto* m = me()) m->begin(m->g.level); } }, { "Back to ocean 1", [me] { if (auto* m = me()) { m->before = 0; m->begin(1); } } }, { "Pause (P)", [me] { if (auto* m = me()) if (m->page == PLAY) m->paused ^= 1; } }, { "-" }, { "Oceans emptied: " + num(GS.bbBest), nullptr }, { "Best score: " + num(GS.bbTop), nullptr }, { "-" },{ "Close", [me] { if (auto* m = me()) m->dead = true; } } });
         helpWord(nx, bar, "booby", "Boobies", "A booby is a seabird. It has blue feet and it dives for fish.\n\nPull it back with the mouse and let go. How hard and how steep decides how far it flies and how deep it dives. It eats every fish it goes through, and then it comes up again.\n\nYou have 5 boobies for all the fish. More fish in one dive are worth more. Jellyfish are not fish.\n\nThe arrow keys aim too, Space lets go. A right-click puts the bird back. P: pause.", nx);
         if (act) {
             const bool go = keyHit(VK_RETURN) || (page != PLAY && ((IN_.press && hot(at_)) || keyHit(VK_SPACE))); if (keyHit('P') && page == PLAY) paused ^= 1; if (keyHit(VK_F2)) begin(g.level);

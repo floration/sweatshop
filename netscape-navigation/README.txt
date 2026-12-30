@@ -423,7 +423,8 @@ WHERE THINGS ARE
                    say on its head is one row in CALC_WORDS. src\calc_icons.h: ten icons for
                    it, CALC_ICON is the one in use. src\test_calc.h tries all of it
   src\booby.h      Boobies: the window, the sling, sounds. src\booby_play.h: the rules, and
-                   how an ocean is made. src\booby_art.h: the bird, the fish, the sea
+                   how an ocean is made. src\booby_art.h: the bird, the fish, the sea.
+                   src\booby_title.h: the title, painted while it loads (test word: beak)
   src\images.h     the Images folder (MY_IMAGES is a list), downloads, the Image Viewer
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)

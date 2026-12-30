@@ -120,15 +120,4 @@ static void surface(float t) {
     for (int x = CLIFF + 1; x < W; x++) { dot1(x, SEA - 1, 0xE0E8FF); dot1(x, SEA, bNoise(x * .09f + t * .5f, 3, 63) > .5f ? 0x6878E0 : 0x3040C0); }
 }
 static void lightBelow(float t) { for (int y = SEA + 1; y < SEA + 34; y++) for (int x = CLIFF + 2; x < W; x++) { const float n = bNoise((x - (y - SEA) * .5f) * .045f + t * .10f, 9, 64), k = (n - .60f) * 3 * (1 - (y - SEA) / 34.f); if (k > dith(x, y) && !((x ^ y) & 1)) { u32& d = SF->p[(size_t)y * SF->w + x]; d = mixu(d, 0x5070F0, .55f); } } }
-
-// ------------------------------------------------------------------ the name, as large as it can be
-static void bigName(const str& s, int y, int px) {
-    Face& F = face(TF_IMPACT, px); const int w = textW(F, s), x = (W - w) / 2; std::vector<u32> m((size_t)W * H); Surf q = { m.data(), W, H, { 0, 0, W, H } }, *was = SF; SF = &q; text(F, x, y, s, 1); SF = was;
-    auto on = [&](int a, int b) { return a >= 0 && b >= 0 && a < W && b < H && m[(size_t)b * W + a]; }; int y0 = H, y1 = 0; for (int b = 0; b < H; b++) for (int a = 0; a < W; a++) if (on(a, b)) { y0 = std::min(y0, b); y1 = std::max(y1, b); }
-    static const u32 C[] = { 0xFFFFFF, 0xB8F0FF, 0x50C0F8, 0x1870D8, 0x2038A0, 0x50C0F8, 0xE0FFFF };
-    for (int b = 0; b < H; b++) for (int a = 0; a < W; a++) {
-        if (on(a, b)) { const float v = (b - y0) / (float)std::max(1, y1 - y0) + .035f * sinf(a * .11f); dot1(a, b, !on(a - 1, b) || !on(a, b - 1) ? 0xFFFFFF : stepOf(C, v, a, b)); continue; }
-        bool edge = false, shade = false; for (int j = -2; j <= 2 && !edge; j++) for (int i = -2; i <= 2; i++) edge |= on(a + i, b + j); for (int i = 1; i <= 5 && !edge; i++) shade |= on(a - i, b - i); if (edge) dot1(a, b, 0x080830); else if (shade) dot1(a, b, 0x101058);
-    }
-}
 }

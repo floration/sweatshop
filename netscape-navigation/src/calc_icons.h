@@ -1,7 +1,7 @@
 // calc_icons.h - ten ideas for the icon of the Calculator, each one large and small, and the icons of Boobies and the Images folder.
 // Part of icons98.h. CALC_ICON says which of the ten is on the desktop: change the number, that is all.
 #pragma once
-static const int CALC_ICON = 2;                              // 1 to 10, as in test_results\calc_icons.png
+static const int CALC_ICON = 4;                             // 1 to 10, as in test_results\calc_icons.png
 
 // a digit of seven lines, w x h dots
 static void seg98(Pen98& p, int x, int y, char c, int w, int h, Dye d) {
@@ -32,7 +32,7 @@ static const CalcIcon CALC_ICONS[10] = {
     { "Perch", [](Pen98& p) { p.rc(1, 23, 28, 7, IS); p.end(ID, IK, true); p.rc(3, 25, 9, 3, IW); p.end(IK, IK); p.rc(10, 25, 1, 3, IK); for (int i = 0; i < 8; i++) p.rc(15 + i % 4 * 3, 24 + i / 4 * 3, 2, 2, i % 4 == 3 ? IR : IB); p.flat(); bird98(p, 13, 22); },
         [](Pen98& p) { p.rc(1, 12, 13, 3, IS); p.end(ID, IK, true); for (int i = 0; i < 4; i++) p.px(3 + i * 3, 13, i == 3 ? IR : IB); p.flat(); p.row(4, 0, "..SOS..."); p.row(4, 1, "..OYKTTS"); p.row(4, 2, "..SOS.T."); p.row(4, 3, "..WWW..."); p.row(4, 4, ".MWWWW.."); p.row(4, 5, "MOMWWW.."); p.row(4, 6, "OMOWWW.."); p.row(4, 7, "MOMWWW.."); p.row(4, 8, ".OWWW..."); p.row(4, 9, "..BB.BB."); p.end(IK, IK); } },
     { "8008", [](Pen98& p) { p.rc(1, 4, 29, 25, IT); p.end(IT, IK, true); p.rc(3, 7, 25, 12, IK); p.end(IK, IW); for (int i = 0; i < 4; i++) seg98(p, 4 + i * 6, 8, "8008"[i], 5, 10, IR); for (int i = 0; i < 12; i++) p.rc(4 + i % 6 * 4, 21 + i / 6 * 4, 3, 2, i == 5 || i == 11 ? IY : IW); p.flat(); },
-        [](Pen98& p) { p.rc(1, 1, 14, 13, IT); p.end(IT, IK, true); p.rc(2, 3, 12, 7, IK); p.flat(); for (int i = 0; i < 3; i++) seg98(p, 3 + i * 4 - (i > 1), 4, "808"[i], 3, 5, IR); for (int i = 0; i < 4; i++) p.rc(3 + i * 3, 11, 2, 2, i == 3 ? IY : IW); p.flat(); } },
+        [](Pen98& p) { p.rc(1, 1, 14, 13, IT); p.end(IT, IK, true); p.rc(2, 3, 13, 7, IK); p.flat(); for (int i = 0; i < 3; i++) seg98(p, 3 + i * 4, 4, "707"[i], 3, 5, IR); for (int i = 0; i < 4; i++) p.rc(3 + i * 3, 11, 2, 2, i == 3 ? IY : IW); p.flat(); } },
     { "Headstand", [](Pen98& p) { for (int s = 0; s < 2; s++) { auto X = [&](int x) { return s ? 31 - x : x; }; p.ln(X(13), 9, X(11), 4, IB, 1); p.ln(X(12), 9, X(10), 4, IB, 1); p.end(IN9, IK); p.rc(s ? X(12) : 7, 1, 6, 3, IR); p.end(IM, IK); p.ln(X(9), 17, X(4), 21, ID); p.ln(X(4), 21, X(5), 27, ID); p.end(IK, IK); p.rc(s ? X(7) : 3, 27, 5, 3, IW); p.end(ID, IK); } calc98(p, 9, 9, 14, 21, IS, IW, 2, 3, true); p.rc(13, 24, 1, 2, IK); p.rc(18, 24, 1, 2, IK); p.flat(); },
         [](Pen98& p) { p.rc(4, 0, 3, 2, IR); p.rc(10, 0, 3, 2, IR); p.end(IM, IK); p.rc(6, 2, 1, 3, IB); p.rc(10, 2, 1, 3, IB); p.flat(); p.rc(4, 5, 9, 10, IS); p.end(ID, IK, true); p.rc(5, 11, 7, 3, IW); p.px(7, 12, IK); p.px(10, 12, IK); for (int i = 0; i < 6; i++) p.px(6 + i % 3 * 2, 7 + i / 3 * 2, i % 3 ? IB : IR); p.flat(); p.ln(1, 11, 2, 9, ID); p.ln(1, 11, 1, 13, ID); p.ln(15, 11, 14, 9, ID); p.ln(15, 11, 15, 13, ID); p.flat(); } },
     { "Solid", [](Pen98& p) { box98(p, "K s 3 7 19 23 5"); p.rc(6, 10, 13, 5, IK); p.end(ID, IW); p.row(8, 11, "R.R.RRR.RRR"); p.row(8, 12, "RRR.R.R.R.R"); p.row(8, 13, "..R.RRR.RRR"); for (int i = 0; i < 12; i++) { p.rc(6 + i % 4 * 4 - (i % 4 > 2), 18 + i / 4 * 4, 3, 3, i % 4 == 3 ? IR : IN9); p.px(6 + i % 4 * 4 - (i % 4 > 2), 18 + i / 4 * 4, IW); } p.flat(); },
