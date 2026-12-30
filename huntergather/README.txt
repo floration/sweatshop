@@ -361,7 +361,8 @@ with "fx" only those of swaying plants, water and shiny things. With "walk"
 only those of walking and the tools, with "skip" only those of stone skipping,
 with "town" only those of the first island, with "swamp" only those of the swamp,
 with "village" only those of the cave, the city and the growing village, with
-"alien" only those of the saucer, Ollo and his tools.
+"alien" only those of the saucer, Ollo and his tools. "info" draws two posters
+about the game, info_world.png and info_game.png, from its current numbers.
 "all" takes all.
 Pacing test: put any text into bot.req as well. A bot (src\bot.h) then plays
 some thirty saves in different ways and writes how long everything took and
