@@ -83,6 +83,11 @@ Infant spider  an infant's head on eight thin legs, in the third zone, its dark 
 Mine diver     a diver with a naval mine on a pole, buried in the ground until you come close. Then he bursts out and
                runs at you, and blows up when he touches you. Shoot him and he falls, and the mine goes off when it hits
                the ground. Shoot the mine and it goes off right away, but he swings it left and right.
+Rat            small ones, outside and inside. Alone they run away from you, but they look for each other, and once
+               there are enough of them together they attack. So does a single one when it's cornered or when you run
+               into it. Walking over them does nothing to them.
+Giant rat      as big as a person, fast, and jumps at you. Killed, it rolls onto its back, its belly bursts, and 10 to
+               20 small ones come charging out.
 Drones         come out of the sky.
 
 A rail shield (worn on the body) stops one rail gun hit and then needs 30 seconds to charge. One lies in the best
@@ -173,15 +178,19 @@ acid     "acid puddle": a bowl full of it, any size and depth. "hollow": a cave 
 building Click a building or a tunnel on the map or the graph to go into it. Until you change something in there it's
          built by itself out of its seed. Top left are its rooms as boxes and the ways between them as lines. Click a box to work on that room.
          The big plan is the selected room, 18 x 18 tiles of 3 m. On the right is what you can put there: room 1, 2, 3
-         or 4 tiles high, wall, raised floor, platforms, stairs that climb one tile over one, two or three tiles,
-         enemies, items, props. "floor you work on" is how many tiles up you put things.
+         or 4 tiles high, wall, raised floor, platforms, stairs that climb one tile over one, two or three tiles.
+         "floor you work on" is how many tiles up you put things, and every floor can be built separately.
+         "concrete floor" is a closed upper floor, "solid block" fills one floor of a tile and leaves what's above and
+         below it free, so walkways, corridors and tunnels can run over and under each other. Thin wall, doorway, wide
+         opening, window opening, half wall, bars and guard rail stand on the edge between two tiles: drag along
+         the edge, the right button takes them away. The tab "things" has the enemies, items and props.
          Doors, ladders and elevators to other rooms: pick one, click a wall, then pick the room it leads to top left
          (or "to a new room") and click a wall in there. Ways out: as many as you like. A building's come out of any
          of its four walls, a tunnel's of huts in any zone. "look inside" shows the room in 3D.
          "forget the changes in here" goes back to the one that is built by itself.
          made of    what a room looks like: old concrete, factory, boiler house, filthy tiles, sewer, storm drain, rusty
                     tunnel. All but the old concrete get steel gratings, railings and open stairs for platforms.
-         props      81 of them in eleven groups, "<" and ">" goes through the groups: crates and cover, electrical,
+         props      89 of them in eleven groups, "<" and ">" goes through the groups: crates and cover, electrical,
                     machinery, pipes, cables, furniture, utensils and tools, trash, the dead, burning, lights. Pipes,
                     valves, windows and the like stick to the closest wall, others hang from the ceiling, and small
                     things put on a table lie on it. Every one that's placed has a color, a size, a height, and lights
@@ -191,7 +200,7 @@ building Click a building or a tunnel on the map or the graph to go into it. Unt
          made of, how much stands around in them, how bright their lamps are, how far they reach, how dark the
          corners are, and how many lamps are colored, flicker or are broken is on the game page.
 themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
-         (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
+         (barbed wire, lightning strikes, rock hail, deep acid, rats outside and rats inside up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
          man, iron warden, enforcer, flying torso, bone centipede, infant spider, burning man) is only one of their properties, and so is the way they fight (soldier or phasing).
@@ -230,6 +239,7 @@ clothes, hoods and masks from tools\hazmat.py. The masked man is sculpted by too
 pictures. The iron warden by tools\warden.py: 18 poses, 864 pictures.
 The enforcer by tools\enforcer.py: 12 poses, 576 pictures.
 The flying torso, the centipede and the spider by tools\creatures.py, each in three variants.
+The two rats by tools\rats.py, each with three coats.
 The burning man by tools\burner.py: 9 poses, 432 pictures. His flames are drawn by the game.
 The structure in the sky is made by src\skyzone.h out of the zone's seed.
 The weapons in your hands are 2D sprites. The arms are modeled by tools\arms.py, the guns by tools\weapons.py with
@@ -249,7 +259,8 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
-                    arms black acid deaths big sky beasts goggles burner rooms diver caves
+                    arms black acid deaths big sky beasts goggles burner rooms diver caves rats
+                    plans (600 made up buildings and tunnels: can everything in them be reached)
                     sets props (every texture set, every prop close up) lights (shoots out every light there is)
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables

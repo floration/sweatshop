@@ -4,8 +4,8 @@ layout(set=0,binding=0) uniform View {
     vec4 cam;           // xyz eye, w time
     vec4 right, up, fwd;// w: tan(half fov x), tan(half fov y), thermal?1:0
     vec4 fog;           // x: fog distance, y: eye-glow reach, z: pixel angle, w: grass radius
-    vec4 lp[8];         // light pos relative to eye, w radius
-    vec4 lc[8];
+    vec4 lp[16];        // light pos relative to eye, w radius. Outside only the first 8 are used
+    vec4 lc[16];
     vec4 env;           // x: map (0 hills, 1 frost/snow, 2 the potark cube), y: lightning lighting up the fog, z: slope tilt, w: vertex jitter (pixels)
     vec4 ex;            // x: fog start (m), y: the map's size (512, or 256 for murk and skiibal), zw: target size in pixels
     vec4 men[8];        // blackout: everyone who can throw a shadow, feet relative to eye, w their height (0: nobody)
@@ -151,7 +151,7 @@ vec3 expose(vec3 c) { float m = max(c.r, max(c.g, c.b)); if (m < 1e-4) return c;
 float cone(int i, vec3 rel) { if (i == 0 || v.lc[i].w <= 0.0) return 1.0; float c = dot(normalize(rel - v.lp[i].xyz), v.fwd.xyz); return 0.03 + 0.72*smoothstep(0.80, 0.93, c) + 0.55*smoothstep(0.95, 0.99, c); }   // your flashlight: a wide ring and a bright middle
 vec3 darkLights(vec3 rel, vec3 n, float gl, out vec3 sp) {   // every light with its shadows, a breath of bounce off the walls, and the shine (gl: how tight)
     vec3 s = vec3(0.0), V_ = -normalize(rel), a = v.cam.xyz + rel*(built ? 1.0 : mix(0.15, 1.0, smoothstep(0.6, 1.2, length(rel)))) + n*(built ? 0.08 : 0.04); sp = vec3(0.0);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 16; i++) {
         if (v.lp[i].w <= 0.0) break; vec3 d = v.lp[i].xyz - rel; float l = length(d), k = max(0.0, 1.0 - l/v.lp[i].w); k *= k*cone(i, rel); if (k*max(v.lc[i].r, v.lc[i].g) < 0.003) continue; d /= max(l, 1e-3);
         float vis = boxShade(a, v.cam.xyz + v.lp[i].xyz); if (vis > 0.0) vis *= menShade(rel, v.lp[i].xyz);
         s += v.lc[i].rgb*k*(vis*(0.10 + 0.90*max(0.0, dot(n, d))) + 0.055); if (gl > 0.0) sp += v.lc[i].rgb*k*vis*pow(max(dot(reflect(-V_, n), d), 0.0), gl); }
