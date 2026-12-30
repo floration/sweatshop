@@ -20,6 +20,8 @@ static void openAi() { A.modal = MO_AI; A.look = false; AW.stick = true; const i
 static std::string fitL(std::string s, int w) { while (UI::textW(s) > w && s.size() > 4) s = "..." + s.substr(s[0] == '.' ? 5 : 2); return s; }
 static std::string fitR(std::string s, int w) { if (UI::textW(s) <= w) return s; while (s.size() > 1 && UI::textW(s + "...") > w) s.pop_back(); return s + "..."; }
 
+#include "compilewin.h"
+
 static void aiChatPage(int x, int y, int w, int y1) {
     const int p = g_ai.prov; const bool busy = g_chatOn; std::vector<std::string> pn; for (auto& q : AIPROV) pn.push_back(q.name); std::vector<std::string> models; std::string now; { std::lock_guard<std::mutex> l(g_chatM); models = g_aiNames; now = g_chatNow; }
     const int lw = 54; if (AW.setup) {

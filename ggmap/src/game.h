@@ -4,7 +4,8 @@
 #include "model.h"
 
 static std::string g_gameDir[G_COUNT], g_gameEnt[G_COUNT]; static bool g_showModels = true;   // g_gameEnt: an entity list somebody picked for that game
-static std::string g_gameBsp[G_COUNT], g_gameRun[G_COUNT];   // the commands that compile a map and start the game. Only the Settings window writes them
+static std::string g_gameBsp[G_COUNT], g_gameRun[G_COUNT];   // the commands that compile a map and start the game. Only the user writes them, in the Compile window and the Settings
+static std::string g_cmpAlt[G_COUNT]; static bool g_cmpUse[G_COUNT] = {}, g_cmpCopy = true, g_cmpPlay = false; static int g_cmpMode = 1;   // another compiler, whether it is used, and what the Compile window is set to
 static struct { int game = -1; std::string dir, ent, entFrom; int tex = 0, shaders = 0, models = 0; bool there = false; double ms = 0; } GI;   // what is loaded right now
 static std::vector<std::string> g_modelFiles; static DoomDefs g_doom; static u32 g_gameRev = 1;
 

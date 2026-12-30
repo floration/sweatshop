@@ -49,16 +49,34 @@ Testing            walks through the map with collision, finds the way between t
                   lifts, ladders, water), measures jumps, travel times, dead ends, sight lines. The map check also finds holes to the
                   outside, triggers and doors that point at nothing and items nobody can reach. It knows plain running and jumping,
                   no rocket or strafe jumps
-Compile and start  only after you wrote the two command lines into Settings, "Compile and start", one pair per game. The AI can run
-                  them but never change them. Full paths, several steps with &&, no shell in between. {map} is the exported file,
-                  {base} the same without ending, {name} its name, {dir} its folder, {game} the folder of the game. For example
-                  C:\tools\q3map2.exe -meta {map} && C:\tools\q3map2.exe -light {map}
-                  "C:\Quake III\quake3.exe" +devmap {name}
-                  The game has to find the .bsp, so export into its maps folder. Cocaine Diesel needs no compile step
+Compile and start  with the compilers and commands you set up, see COMPILING. The AI can run them but never change them
 Safety: connecting is off until you switch it on, only programs on this PC get in and web pages are turned away. An AI can
 save the project you have open and export it to where you exported it last, everything else it writes goes into the maps folder next to
 ggmap. It has to ask for overwriting other files there, and can not undo your own steps. Any program on this PC
 can connect while it is on, there is no password.
+
+
+COMPILING (F9)
+--------------
+"Compile" in the top bar, or F9. F9 again exports the map and compiles it.
+Entities only     updates lights, items and so on in a map compiled before. Not for changed brushes
+No light          quick, to run around in it. The game shows it fully bright
+Basic light       fast vis and fast light with shadows
+Final             full vis and the best light of each compiler. Can take hours on a big map
+My own command    whatever you write. Full paths, && between steps, no shell. {map} is the exported file, {base} the same without
+                  ending, {name} its name, {dir} its folder, {game} the folder of the game
+Every game has its own compiler. q3map2 only makes maps for Quake 3, Warsow and Warfork:
+  Quake 3, Warsow, Warfork   q3map2, for example out of NetRadiant-custom
+  Quake 1, Quake 2           ericw-tools (qbsp, vis, light). Quake 2 needs version 2.0
+  GoldSrc                    SDHLT, VHLT works too
+  Half-Life 2                vbsp, vvis, vrad out of the Source SDK Base 2013, a free tool on Steam
+  Doom 3, Quake 4            the game itself (dmap). No light to compile, the game does it live
+  Cocaine Diesel             ggmap itself, or dieselmap. No light to compile either
+"Default" is the one ggmap finds: in a folder named compilers next to ggmap.exe (subfolders are fine), near the game, or in the
+usual places. ggmap comes without compilers. "Another one" is a path of your own, a program or its folder. Click between the
+two whenever you like, the path stays.
+The result is copied into the maps folder of the game, a file of the same name that is not from ggmap is kept as .bak. With a
+start command in the Settings, like "C:\Quake III\quake3.exe" +devmap {name}, the game can start right after it.
 
 
 GAME FOLDERS (SETTINGS)
