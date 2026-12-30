@@ -26,8 +26,18 @@ where cl >nul 2>nul || goto gcc
 :msvc
 echo Building with Visual C++
 call :unlock megalobe.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femegalobe.exe src\main.cpp /link /MAP:obj\megalobe.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib
-goto done
+set "TRY=0"
+:compile
+cl /nologo /std:c++17 /O2 /cgthreads1 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Femegalobe.exe src\main.cpp /link /MAP:obj\megalobe.map /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib > obj\cl.txt
+if not errorlevel 1 (type obj\cl.txt & goto done)
+type obj\cl.txt
+rem The compiler needs a lot of memory at once. When other programs have it all, wait for them, but not for ever.
+findstr /c:"out of heap space" obj\cl.txt >nul || (echo BUILD FAILED & exit /b 1)
+set /a TRY+=1
+if %TRY% geq 7 (echo BUILD FAILED & exit /b 1)
+echo Not enough free memory for the compiler, trying again in a minute
+ping -n 61 127.0.0.1 >nul
+goto compile
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++

@@ -352,10 +352,15 @@ void main() {
     n[ax] = -sign(rd[ax]);
 
     float tz_ = thru ? gT : t; // for the depth
+    // The slab of a block goes on below its buildings and the roof of a part below the part above it, both exactly as high as the floor in there.
+    // So to the depth buffer slabs and roofs are 2 cm lower than they look, or the two would flicker
+    bool under = n.y > 0 && !thru && (B.kind == 3u || (B.kind == 0u && (near ? m == ROOF : true)));
 #ifdef INSIDE
+    if (under) tz_ *= 1 + .02 / max(-vW.y * tz_, .02);
     gl_FragDepth = min(gl_FragCoord.z / max(tz_, 1e-4), 1.0);
 #else
     t = max(t, 1.0); tz_ = max(tz_, 1.0);
+    if (under) tz_ *= 1 + .02 / max(-vW.y * tz_, .02);
     gl_FragDepth = gl_FragCoord.z / tz_;
 #endif
     vec3 rel = vW * t, wp = rel + FR.cam.xyz, view = normalize(vW);

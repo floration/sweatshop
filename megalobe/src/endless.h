@@ -14,8 +14,10 @@ struct Endless {
     void start(u32 seed, int a, int b, Renderer* R) {
         if (w.joinable()) w.join(); state = 1; began = sec();
         w = std::thread([this, seed, a, b, R] {
-            const double t0 = sec(); D.buildEndless(seed, a, b); D.tick(0, 1); G2.ready(); G2.T.park(D); S2.newCity(); const double t1 = sec();
-            if (R) R->prepare(D, rd); card_ = sec() - t1; build_ = t1 - t0; state = 2;
+            for (;;) try { // when other programs have all the memory: again in a moment, the piece that is there will do for so long
+                const double t0 = sec(); D.buildEndless(seed, a, b); D.tick(0, 1); G2.ready(); G2.T.park(D); S2.newCity(); const double t1 = sec();
+                if (R) R->prepare(D, rd); card_ = sec() - t1; build_ = t1 - t0; state = 2; return;
+            } catch (const std::exception& e) { LOG("next piece: %s, trying again", e.what()); if (quit) return; Sleep(500); }
         });
     }
     // every frame. True when the piece was changed for the next one
@@ -31,5 +33,6 @@ struct Endless {
         std::swap(C, D); G.adopt(G2, D, d); S.adopt(S2, d); if (R) R->adopt(rd, d); swap_ = sec() - t0; took = sec() - began; swaps++;
         LOG("piece %d at %d %d: built in %.0f ms, sent to the card in %.0f ms, put in place in %.1f ms", swaps, C.ti, C.tj, build_ * 1000, card_ * 1000, swap_ * 1000); return true;
     }
-    void stop(Renderer* R) { if (w.joinable()) w.join(); state = 0; if (R) R->cool(rd); }
+    std::atomic<bool> quit{ false };
+    void stop(Renderer* R) { quit = true; if (w.joinable()) w.join(); quit = false; state = 0; if (R) R->cool(rd); }
 };
