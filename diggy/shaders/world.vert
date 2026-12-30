@@ -6,10 +6,7 @@ layout(location = 2) in vec4 inCol;      // rgb, a = material
 layout(location = 3) in vec4 inNrm;
 layout(location = 0) out vec3 vCol;
 layout(location = 1) out vec2 vUv;
-layout(location = 2) out vec3 vNrm;
+layout(location = 2) out vec4 vNrm;
 layout(location = 3) out vec3 vWorld;
 layout(location = 4) flat out int vMat;
-void main() {
-    vCol = inCol.rgb; vUv = inUv; vNrm = inNrm.xyz; vWorld = inPos; vMat = int(inCol.a * 255.0 + 0.5);
-    gl_Position = U.vp * vec4(inPos, 1.0);
-}
+void main() { vCol = inCol.rgb; vUv = inUv; vNrm = inNrm; vWorld = inPos; vMat = int(inCol.a * 255.0 + 0.5); gl_Position = U.vp * vec4(inPos, 1.0); }

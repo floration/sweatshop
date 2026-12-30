@@ -1,5 +1,7 @@
 diggy.exe
 obj/
 uploads/
+test_results/
 *.log
 *.sav
+*.sav.new
