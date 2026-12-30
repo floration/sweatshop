@@ -74,7 +74,8 @@ WHAT IS SIMULATED
             pushed by the water on its own, 7680 times a second.
   Water     the wind waves you see are the ones the stone hits. Around the stone the lake is a grid of 5 cm
             squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
-  A skip    counts when the stone has been off the water for at least 0.045 seconds.
+  A skip    counts when the stone has been off the water for at least 0.07 seconds.
+            A decent throw with a decent stone gets about 5 to 8, a very good one 10 or a few more. Over 20 is rare.
   Sound     all calculated, nothing recorded. Each kind of rock has its own note, and the mountains answer.
 Thrown stones stay on the bottom of the lake. In the shallows you can wade out and get them back.
 

@@ -8,9 +8,9 @@
 struct Tuning {
     float press = 1.75f;   // how hard water pushes on a plate that is dragged through it, times half density speed squared sine of the angle
     float lead = .62f;     // water piles up at the front of the wet part: how much more it pushes there than at the back
-    float skin = .0045f;   // friction along the surface
+    float skin = .013f;    // friction along the surface and the spray it throws up: what every touch costs. At .0045 a decent throw went 15 times
     float air = 1.5f, airSkin = .012f;
-    float hop = .045f;     // only for the counter: seconds off the water that make it a skip
+    float hop = .07f;      // only for the counter: seconds off the water that make it a skip, a hop of 6 mm
 };
 static Tuning TU;
 

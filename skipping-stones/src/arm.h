@@ -47,7 +47,7 @@ struct ArmLine {
         float strong = 1 / (1 + tmax(0.f, mass - .10f) * 1.05f); 
         // A mouse is quick: anybody can flick it several times faster than the line asks for. So a quick hand alone gives a stone 12 m/s at most,
         // the other half comes from the body, and a hand that strays loses speed and spin fast.
-        w.speed = 3 + 23 * (1 - expf(-.60f * w.pace)) * strong * expf(-9 * w.err) * (.45f + .55f * w.drive) * (1 - .30f * w.rough); w.spin = (8 + 167 * (1 - expf(-.42f * w.flick))) * sqrtf(strong) * expf(-15 * w.err) * (.66f + .36f * w.turn) * (1 - .50f * w.rough);
+        w.speed = 3 + 23 * (1 - expf(-.60f * w.pace)) * strong * expf(-14 * w.err) * (.45f + .55f * w.drive * w.drive) * (1 - .30f * w.rough); w.spin = (8 + 167 * (1 - expf(-.42f * w.flick))) * sqrtf(strong) * expf(-15 * w.err) * (.66f + .36f * w.turn) * (1 - .50f * w.rough);
         w.wobble = tmin(80.f, 20000 * w.err * w.err + 330 * w.err + 24 * w.rough); w.roll = clampf(lean * 420, -32, 32); w.tilt = grip + clampf(-lean * 200, -14, 16); w.down = 4 + w.lift * 135; w.right = w.early * 80;
         // a body at the wrong moment pulls the arm along: falling forward after the hand throws it down, hips too soon drag it to the left, too late leave it to the right
         if (body.step >= 0) w.down += tmin(8.f, 2.5f * tmax(0.f, -w.stepE - .4f)); if (body.turn >= 0) { float e = clampf(w.turnE, -3, 3); w.right -= 3.f * (e > 0 ? tmax(0.f, e - .4f) : tmin(0.f, e + .4f)); w.wobble += 2.f * tmax(0.f, fabsf(e) - 1); }
