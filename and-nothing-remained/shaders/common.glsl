@@ -57,6 +57,9 @@ float heightAt(vec2 w) {
     if (f.x + f.y <= 1.0) { float a = hAt(i); return a + (b-a)*f.x + (c-a)*f.y; }
     float d = hAt(i+ivec2(1,1)); return d + (c-d)*(1.0-f.x) + (b-d)*(1.0-f.y);
 }
+bool mouth(vec3 w) {   // is there a hole in the ground there: the way into a hollow or an acid tunnel. They're stored behind the heights (setWorld in render.h)
+    int n = int(H[HN*HN]); for (int i = 0; i < n; i++) { int k = HN*HN + 4 + i*4; vec2 d = w.xz - vec2(H[k], H[k+1]); d -= WORLD*floor(d/WORLD + 0.5); if (w.y > H[k+3] && dot(d, d) < H[k+2]*H[k+2]) return true; }
+    return false; }
 float dayl() { return clamp(0.12 + 0.88*dot(v.air.rgb, vec3(0.2126, 0.7152, 0.0722))/0.456, 0.12, 1.5); }   // how light the day is: under black fog the ground goes dark too. 1 in murk
 vec3 skyCol(vec3 d) {
     float h = d.y;

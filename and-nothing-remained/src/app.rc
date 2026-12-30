@@ -10,3 +10,5 @@
 109 RCDATA "assets/centipede.bin"
 110 RCDATA "assets/spider.bin"
 111 RCDATA "assets/burner.bin"
+
+112 RCDATA "assets/diver.bin"

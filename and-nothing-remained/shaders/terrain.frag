@@ -4,6 +4,7 @@
 layout(location=0) in vec3 rel; layout(location=1) in vec2 wxz; layout(location=2) in vec3 nrm;
 layout(location=0) out vec4 o;
 void main() {
+    if (mouth(vec3(wxz.x, v.cam.y + rel.y, wxz.y))) discard;
     vec3 n = normalize(nrm); float d = length(rel);
     int W = int(WORLD);   // every pattern repeats exactly once across the map, whichever size it is
     float big = vnoise(wxz/8.0, W/8, 1), med = vnoise(wxz, W, 2);

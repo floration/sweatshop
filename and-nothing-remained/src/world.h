@@ -2,6 +2,7 @@
 // so there is no edge and no corner to camp in.
 #pragma once
 #include "base.h"
+#include <unordered_set>
 
 static const int   HN = 256;          // height samples per side
 static float CELL = 2.0f;             // metres per sample
@@ -50,7 +51,8 @@ struct Wire { vec3 a, b; };                      // a coil of barbed wire betwee
 struct Pool { vec3 pos; float r, deep; };        // acid: the middle of its surface, how far it reaches, how deep it is there
 
 struct World {
-    u32 seed; int map; float wireK = 1;       // wireK: how many fence lines generate() strings, 1 is murk's
+    float ledge = .05f;                       // how high a floor's edge may be before it's a wall instead of a step
+    u32 seed; int map; float wireK = 1;      // wireK: how many fence lines generate() strings, 1 is murk's
     float h[HN * HN];
     std::vector<Prop> props; std::vector<Island> isl; std::vector<Wire> wires; std::vector<Pool> pools;
     static const int BN = 32;                 // buckets per side (16 m on the big map, 8 m on the small one)
@@ -253,6 +255,9 @@ struct World {
                 float a0 = (-H[i] - O[i]) / D[i], a1 = (H[i] - O[i]) / D[i]; if (a0 > a1) { float q = a0; a0 = a1; a1 = q; }
                 t0 = tmax(t0, a0); t1 = tmin(t1, a1); if (t0 > t1) return 2;
             }
+            if (p.shape == 6) {   // only what's under the slope
+                const float g = p.h / (2 * H[2]), f0 = O[1] + H[1] - p.h * .5f + g * O[2], f1 = D[1] + g * D[2]; if (fabsf(f1) < 1e-9f) { if (f0 > 0) return 2; } else { const float t = -f0 / f1; if (f1 < 0) t0 = tmax(t0, t); else t1 = tmin(t1, t); if (t0 > t1) return 2; }
+            }
             return t0;
         }
         return 2;
@@ -261,11 +266,11 @@ struct World {
     // First solid thing along a->a+d (fraction, or 2). prop=-1 for ground.
     float trace(vec3 a, vec3 d, bool soft, bool* ground) const {
         float L = len(d), best = 2; if (ground) *ground = false;
-        int n = tmax(1, (int)ceilf(L / 1.0f)); float prev = 0;
+        int n = tmax(1, (int)ceilf(L / (hasCaves() ? .5f : 1.0f))); float prev = 0;
         for (int i = 1; i <= n; i++) {
             float t = i / (float)n; vec3 p = a + d * t;
-            if (p.y < height(p.x, p.z)) {
-                float lo = prev, hi = t; for (int k = 0; k < 8; k++) { float m = (lo + hi) * 0.5f; vec3 q = a + d * m; if (q.y < height(q.x, q.z)) hi = m; else lo = m; }
+            if (rock(p)) {
+                float lo = prev, hi = t; for (int k = 0; k < 8; k++) { float m = (lo + hi) * 0.5f; vec3 q = a + d * m; if (rock(q)) hi = m; else lo = m; }
                 best = hi; if (ground) *ground = true; break;
             }
             prev = t;
@@ -290,10 +295,10 @@ struct World {
         nearby(p, 4, [&](const Prop& q) {
             vec3 d = -delta(q.pos, p);
             if (q.shape == 1 || q.shape == 2) {
-                if (q.shape == 2 && (d.y > q.r * 0.9f || d.y < -2)) return;
+                if (q.shape == 2 ? d.y > q.r * 0.9f || d.y < -2 : d.y < -3) return;   // way under it
                 float r = q.r + rad, l2 = d.x * d.x + d.z * d.z; if (l2 < r * r && l2 > 1e-6f) { float l = sqrtf(l2), k = (r - l) / l; p.x += d.x * k; p.z += d.z * k; }
             } else if (q.shape == 3 || q.shape == 6 || q.shape == 7) {
-                if (d.y > q.half.y * 2 - (map == MAP_SKY && q.shape == 3 ? .34f : .05f) || d.y < -2) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
+                if (d.y > q.half.y * 2 - (q.shape != 3 ? .05f : map == MAP_SKY ? .34f : ledge) || d.y < -2) return;   // in the sky stairs end at a floor: its edge is a step, not a wall
                 float c = cosf(q.yaw), s = sinf(q.yaw), lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c, hx = q.half.x, hz = q.half.z;
                 if (q.shape == 6 && d.y > q.h * (hz - clampf(lz, -hz, hz)) / (2 * hz) - .45f) return;   // on the slope, not against it
                 float cx = clampf(lx, -hx, hx), cz = clampf(lz, -hz, hz), ex = lx - cx, ez = lz - cz, l2 = ex * ex + ez * ez, mx = 0, mz = 0;
@@ -325,10 +330,12 @@ struct World {
     }
     int poolAt(vec3 p) const { for (size_t i = 0; i < pools.size(); i++) { vec3 d = delta(p, pools[i].pos); if (d.x * d.x + d.z * d.z < pools[i].r * pools[i].r && d.y < 0 && d.y > -pools[i].deep - 1) return (int)i; } return -1; }   // whose acid p is in
 
+#include "caves.h"
+
     float land(float x, float z, float near_) const { return map == MAP_SKY ? floorAt(V(x, near_ + .9f, z)) : height(x, z); }   // the ground there, or in the sky the floor closest under that height. Below -100: there is none
     // Standing height: ground, or the top of a box / rock we are above.
     float floorAt(vec3 p) const {
-        float f = height(p.x, p.z);
+        float f = ground(p);
         nearby(p, 4, [&](const Prop& q) {
             vec3 d = -delta(q.pos, p);
             if (q.shape == 3) {

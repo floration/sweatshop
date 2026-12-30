@@ -23,6 +23,11 @@ void shade() {
         if (c.a > 0.99) T += 0.06 + misc.x*0.75; else T = mix(T, 0.40 + 0.58*c.a + 0.06*(a-0.5) + 0.06*N.y, fl.y * step(0.02, c.a));   // murk's own heat values
         o = vec4(vec3(mix(T, 0.10, fogAmt(rel,1.0)) + lights(rel,N).r*0.1), 1); return;
     }
+    if (misc.w < -4.5) {   // what's dug out under the ground: dirt with stones in it, eaten smooth and shiny by the acid. c.a: how much daylight gets there
+        vec3 w = v.cam.xyz + rel, p = vec3(w.x, w.y, w.z); float l0 = lump(p*0.55), l1 = lump(p*1.9 + 7.0), l2 = lump(p*6.5 + 21.0), g = hash(ivec3(floor(p*9.0)) + 4096), st = smoothstep(0.58, 0.66, l1*0.6 + l2*0.4), lay = 0.5 + 0.5*sin(w.y*5.0 + l0*7.0);
+        vec3 q = mix(vec3(0.100, 0.082, 0.062), vec3(0.165, 0.140, 0.108), l0*0.6 + lay*0.4)*(0.62 + 0.34*g + 0.36*l2); q = mix(q, vec3(0.21, 0.21, 0.20)*(0.55 + 0.6*l2), st*0.75);
+        N = normalize(N + (vec3(l1, l2, lump(p*1.9 + 33.0)) - 0.5)*0.75); vec3 V_ = -rel/d, s = vec3(0.0); for (int i = 0; i < 8; i++) { if (v.lp[i].w <= 0.0) break; vec3 e = v.lp[i].xyz - rel; float l = length(e), a_ = max(0.0, 1.0 - l/v.lp[i].w); s += v.lc[i].rgb*a_*a_*cone(i, rel)*pow(max(dot(reflect(-V_, N), e/max(l, 1e-3)), 0.0), 14.0); }
+        q = q*daylight(N)*min(1.0, c.a*1.27) + q*lights(rel, N)*5.0 + s*0.16; o = vec4(mix(q, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -3.5) {   // canopy's bark: long furrows running up the trunk (misc.x 0) or out along the branch (1), wet, with moss on whatever faces up
         vec3 p = misc.x > 0.5 ? lp.xzy : vec3(lp.x, v.cam.y + rel.y, lp.z), s = p*vec3(5.5, 0.9, 5.5); float f0 = lump(s), f1 = lump(s*2.3 + 17.0), f2 = lump(p*vec3(26.0, 6.0, 26.0));
         float fur = 1.0 - abs(f0 - 0.5)*2.0, rut = smoothstep(0.72, 0.98, fur*0.7 + (1.0 - abs(f1 - 0.5)*2.0)*0.35); vec3 e = vec3(lump(s + vec3(0.35, 0.0, 0.0)) - f0, 0.0, lump(s + vec3(0.0, 0.0, 0.35)) - f0); if (misc.x > 0.5) e = e.xzy;
@@ -36,7 +41,7 @@ void shade() {
         o = vec4(mix(c.rgb*k*(0.90 + 0.16*a)*(daylight(nn) + shine),skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
     if (misc.w < -0.5) {   // blackout's walls, pillars and ceiling (-1) and its crates (-2)
         if (!dark()) {   // out in the open: the same concrete by daylight, without the green paint
-            vec3 wq = v.cam.xyz + rel; wq.y += 14.0; vec3 cq = concrete(wq, N)*1.15; if (heaven()) { cq = mix(cq, vec3(dot(cq, vec3(0.33))), 0.6)*vec3(1.02, 1.08, 1.16); if (abs(N.y) < 0.5) cq *= 0.72 + 0.30*vnoise(vec2((abs(N.x) > 0.5 ? wq.z : wq.x)*1.7, wq.y*0.09), 256, 67) + 0.10*N.x; else if (N.y < 0.0) cq *= 0.62; }   /* up in the clouds: blue gray, streaked by the rain, dark from below */ cq =cq*daylight(N) + cq*lights(rel, N)*4.0; o = vec4(mix(cq, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
+            vec3 wq = v.cam.xyz + rel; wq.y += 14.0; vec3 cq = concrete(wq, N)*1.15; if (heaven()) { cq = mix(cq, vec3(dot(cq, vec3(0.33))), 0.6)*vec3(1.02, 1.08, 1.16); if (abs(N.y) < 0.5) cq *= 0.72 + 0.30*vnoise(vec2((abs(N.x) > 0.5 ? wq.z : wq.x)*1.7, wq.y*0.09), 256, 67) + 0.10*N.x; else if (N.y < 0.0) cq *= 0.62; }   /* up in the clouds: blue gray, streaked by the rain, dark from below */ if (v.air.g < 0.0055) cq *= 0.45;   /* down in a hollow it's damp and dirty */ cq =cq*daylight(N) + cq*lights(rel, N)*4.0; o = vec4(mix(cq, skyCol(rel/d), fogAmt(rel, 1.0)), 1); return; }
         built = true; vec3 wp = v.cam.xyz + rel, q = misc.w < -1.5 ? planks(lp, wp, N, c.rgb) : concrete(wp, N), sp, li = darkLights(rel, N, 14.0, sp); o = vec4(mix(expose(q*(li*3.0 + daylight(N)) + sp*0.05), vec3(0.0), fogAmt(rel, 1.0)), 1); return; }
     if (glow && misc.y > 9.5) {   // lit from inside (street lantern heads): the vertex colour times misc.y - 9, barely touched by the fog
         o = vec4(mix(c.rgb*(misc.y - 9.0), skyCol(rel/d), fogAmt(rel, 1.6)), 1); return; }

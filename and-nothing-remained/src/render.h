@@ -21,6 +21,7 @@ struct FrameDesc {
     float tv[4] = { 0, 0, 0, 0 };   // the TV station between games (mosh > 1.5): picture (0 snow, 1 READY?, 2 FIGHT!), glitch 0..1, word lit, tape counter in seconds
     float men[8][4] = {};   // blackout: everyone who can throw a shadow, feet relative to the eye, w their height (0: nobody)
     vec3 air = { .455f, .458f, .440f }; float wind = 0;   // the color of the fog. wind: how hard and which way it blows, packed (grass.vert takes it apart)
+    bool caves = true;
     float hit = 0, sick = 0, tvs = 0;   // what being shot does to your eyes, being nearly dead, and the TV static that comes with it. All 0..1
     int uiK = 0;       // 0: the HUD's units are the small picture's pixels. Otherwise one unit is this many real pixels (the editor)
     float storm = 0;   // murk's sudden death, 0..1: a black, churning, flickering sky
@@ -180,7 +181,7 @@ struct Renderer {
         std::vector<u32> ix; ix.reserve(HN * HN * 6); ringIndex[0] = 0;
         for (int r = 0; r < HN / 2; r++) { for (int z = -r - 1; z <= r; z++) for (int x = -r - 1; x <= r; x++) { if (x != -r - 1 && x != r && z != -r - 1 && z != r) continue; u32 a = (z + HN / 2) * (HN + 1) + (x + HN / 2); u32 t[6] = { a, a + 1, a + HN + 1, a + 1, a + HN + 2, a + HN + 1 }; ix.insert(ix.end(), t, t + 6); } ringIndex[r + 1] = (u32)ix.size(); }
         upload(index, ix.data(), ix.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        std::vector<float> zero(HN * HN, 0.0f); upload(heights, zero.data(), zero.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); upload(sprites, spriteData, spriteN, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets(); makeSwap();
+        std::vector<float> zero(HN * HN + 4, 0.0f); upload(heights, zero.data(), zero.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); upload(sprites, spriteData, spriteN, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets(); makeSwap();
     }
     void writeSceneSets() {
         for (int i = 0; i < FIF; i++) { VkDescriptorBufferInfo bi[4] = { {ubo[i].b, 0, sizeof(ViewUbo)}, {heights.b, 0, VK_WHOLE_SIZE}, {instb[i].b, 0, VK_WHOLE_SIZE}, {sprites.b, 0, VK_WHOLE_SIZE} }; VkWriteDescriptorSet w[4] = {};
@@ -192,7 +193,10 @@ struct Renderer {
         VKC(vkDeviceWaitIdle(dev)); VKC(vkResetCommandPool(dev, pool[0], 0)); VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(cb[0], &bi)); VkBufferCopy c = { 0, 0, n }; vkCmdCopyBuffer(cb[0], s.b, dst.b, 1, &c); VKC(vkEndCommandBuffer(cb[0]));
         VkCommandBufferSubmitInfo ci = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO }; ci.commandBuffer = cb[0]; VkSubmitInfo2 si = { VK_STRUCTURE_TYPE_SUBMIT_INFO_2 }; si.commandBufferInfoCount = 1; si.pCommandBufferInfos = &ci; VKC(vkQueueSubmit2(q, 1, &si, VK_NULL_HANDLE)); VKC(vkDeviceWaitIdle(dev)); freeBuf(s);
     }
-    void setWorld(const World& w) { VKC(vkDeviceWaitIdle(dev)); freeBuf(heights); upload(heights, w.h, sizeof w.h, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets(); }
+    std::vector<World::CaveBit> caveBits; Buf caveV = {};   // the walls of what's dug out under the ground (caves.h)
+    void setWorld(const World& w) {   // behind the heights: how many holes the ground has, and where (mouth() in common.glsl)
+        VKC(vkDeviceWaitIdle(dev)); freeBuf(heights); std::vector<float> h(w.h, w.h + HN * HN); const size_t n = tmin((size_t)64, w.mouths.size()); h.push_back((float)n); for (int i = 0; i < 3; i++) h.push_back(0); for (size_t i = 0; i < n; i++) { h.push_back(w.mouths[i].x); h.push_back(w.mouths[i].z); h.push_back(w.mouths[i].r); h.push_back(w.mouths[i].y); } upload(heights, h.data(), h.size() * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT); writeSceneSets();
+        if (caveV.b) { freeBuf(caveV); caveV = {}; } caveBits = w.caveBits; static_assert(sizeof(World::CaveV) == sizeof(Vtx), "the same corners"); if (!caveBits.empty()) upload(caveV, w.caveV.data(), w.caveV.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); }
 
     bool makeSwap() {   // false while minimised
         VKC(vkDeviceWaitIdle(dev)); VkSurfaceCapabilitiesKHR c; VKC(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pd, surf, &c)); VkExtent2D e = c.currentExtent; if (e.width == 0xffffffff) { RECT r; GetClientRect(hwnd, &r); e.width = r.right; e.height = r.bottom; }
@@ -242,6 +246,7 @@ struct Renderer {
             int li = which ? 1 : (layer == 0 ? 2 : 0); VkViewport v2 = vp; if (li == 2) { v2.minDepth = 0; v2.maxDepth = 0.08f; } vkCmdSetViewport(c, 0, 1, &v2);
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh); vkCmdBindVertexBuffers(c, 0, 1, &verts.b, &zero);
             for (int m = 0; m < M_COUNT; m++) { const std::vector<Inst>& a = f.inst[li][m]; u32 n = tmin((u32)a.size(), maxI - instAt); if (!n) continue; memcpy(ip + instAt, a.data(), n * sizeof(Inst)); vkCmdDraw(c, range[m].count, n, range[m].first, instAt); instAt += n; }
+            if (li < 2 && !caveBits.empty() && f.caves) { vkCmdBindVertexBuffers(c, 0, 1, &caveV.b, &zero); for (auto& q : caveBits) { if (instAt >= maxI) break; Inst k = {}; k.r[0] = k.r[5] = k.r[10] = 1; k.r[3] = q.at.x; k.r[7] = q.at.y; k.r[11] = q.at.z; k.tint[0] = k.tint[1] = k.tint[2] = 1; k.misc[2] = 4; k.misc[3] = -5; memcpy(ip + instAt, &k, sizeof k); vkCmdDraw(c, q.count, 1, q.first, instAt++); } }
         }
         if (!f.noTerrain) {
             vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pTerrain); vkCmdBindIndexBuffer(c, index.b, 0, VK_INDEX_TYPE_UINT32); vkCmdDrawIndexed(c, ringIndex[which ? HN / 2 : tmin(HN / 2, (int)(tmax(108.0f, f.fogStart + g_fogD * 1.6f) / CELL))], 1, 0, 0, 0);
@@ -345,7 +350,7 @@ struct Renderer {
         FILE* f = fopen(path, "wb"); if (!f) { LOG("cannot write %s", path); return; } fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f); fwrite(o.data(), o.size(), 1, f); fclose(f); LOG("screenshot %s", path);
     }
     void shutdown() {
-        vkDeviceWaitIdle(dev); if (hudBack.b) freeBuf(hudBack); freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeImg(hud); freeBuf(readback); freeBuf(verts); freeBuf(index); freeBuf(heights); freeBuf(sprites);
+        vkDeviceWaitIdle(dev); if (hudBack.b) freeBuf(hudBack); freeImg(color); freeImg(depth); freeImg(scopeC); freeImg(scopeD); freeImg(final_); freeImg(hist); freeImg(hud); freeBuf(readback); freeBuf(verts); freeBuf(index); freeBuf(heights); if (caveV.b) freeBuf(caveV); freeBuf(sprites);
         for (int i = 0; i < FIF; i++) { freeBuf(ubo[i]); freeBuf(instb[i]); freeBuf(dyn[i]); vkDestroyCommandPool(dev, pool[i], 0); vkDestroyFence(dev, fence[i], 0); vkDestroySemaphore(dev, semAcq[i], 0); }
         VkPipeline p[] = { pSky, pTerrain, pMesh, pGrass, pFx, pPost, pUi, pBill, pGun }; for (int i = 0; i < 9; i++) vkDestroyPipeline(dev, p[i], 0); vkDestroyPipelineLayout(dev, plScene, 0); vkDestroyPipelineLayout(dev, plPost, 0); vkDestroyPipelineLayout(dev, plUi, 0);
         vkDestroySampler(dev, samp, 0); vkDestroyDescriptorPool(dev, dpool, 0); vkDestroyDescriptorSetLayout(dev, dslScene, 0); vkDestroyDescriptorSetLayout(dev, dslPost, 0); vkDestroyQueryPool(dev, qp, 0);

@@ -11,7 +11,7 @@ void main() {
     vec2 w = (vec2(c) + vec2(r0, r1))*sp; float patchy = vnoise(vec2(h)*sp/4.0, W/4, 9)*0.7 + vnoise(vec2(h)*sp, W, 10)*0.3;
     float d = length(w - v.cam.xz); float tall = smoothstep(0.38, 0.75, patchy) * (0.16 + 0.46*r2*r2) + 0.05;
     tall *= 1.0 - smoothstep(v.fog.w*0.75, v.fog.w, d); tall *= smoothstep(0.25, 0.9, d);
-    float y = heightAt(w); vec3 p = vec3(w.x, y - 0.03, w.y); float ang = r3*6.283; vec2 side = vec2(cos(ang), sin(ang));
+    float y = heightAt(w); if (mouth(vec3(w.x, y, w.y))) tall = 0.0; vec3 p = vec3(w.x, y - 0.03, w.y); float ang = r3*6.283; vec2 side = vec2(cos(ang), sin(ang));
     float wid = max(0.014, d*v.fog.z*0.75);
     if (k == 0) p.xz -= side*wid; else if (k == 1) p.xz += side*wid; else {
         float gust = sin(v.cam.w*1.6 + w.x*0.35 + w.y*0.22)*0.5 + sin(v.cam.w*2.7 + w.y*0.6)*0.25;

@@ -50,7 +50,9 @@ CREATURE = next((w for w in ('torso', 'centipede', 'spider') if w in ARGS), '') 
 if CREATURE: exec(compile(open(os.path.join(ROOT, 'tools', 'creatures.py'), encoding='utf-8').read(), 'creatures.py', 'exec')); NS = {'torso': 160, 'centipede': 192, 'spider': 144}[CREATURE]; SPR = os.path.join(OBJ, 'spr_' + CREATURE); os.makedirs(SPR, exist_ok=True)
 BURNER = 'burner' in ARGS                       # the one who floats and burns (tools/burner.py)
 if BURNER: exec(compile(open(os.path.join(ROOT, 'tools', 'burner.py'), encoding='utf-8').read(), 'burner.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_burner'); os.makedirs(SPR, exist_ok=True)
-OWN = 'masked' if MASKED else 'warden' if WARDEN else 'enforcer' if ENFORCER else 'burner' if BURNER else CREATURE     # who has a body and poses of his own
+DIVER = 'diver' in ARGS                         # the one with the naval mine (tools/diver.py)
+if DIVER: exec(compile(open(os.path.join(ROOT, 'tools', 'diver.py'), encoding='utf-8').read(), 'diver.py', 'exec')); NS = 192; SPR = os.path.join(OBJ, 'spr_diver'); os.makedirs(SPR, exist_ok=True)
+OWN = 'masked' if MASKED else 'warden' if WARDEN else 'enforcer' if ENFORCER else 'burner' if BURNER else 'diver' if DIVER else CREATURE    # who has a body and poses of his own
 for p in POSE: w = body(p)[0]; lo, hi = w.min(0), w.max(0); c = (lo + hi) / 2; p['mid'] = c; p['r'] = np.linalg.norm(w - c, axis=1).max()
 GROUP = {}
 for p in POSE: g = 'low' if p['anim'] in ('drop', 'shoot_prone', 'stun') or p['anim'].startswith('die') else 'up'; p['group'] = g; GROUP[g] = max(GROUP.get(g, 0), p['r'])
@@ -106,6 +108,7 @@ if 'test' in ARGS and MASKED:                     # every pose from a few sides,
     save('test_masked_close', grid(r))
 elif 'test' in ARGS and CREATURE: creature_tests()
 elif 'test' in ARGS and BURNER: burner_tests()
+elif 'test' in ARGS and DIVER: diver_tests()
 elif 'test' in ARGS and WARDEN:                 # the same for him: all poses, then his head, his back and his hands
     cam, mats = studio(); t0 = time.time(); rows = []; mid = [0, 1.0, -.1]
     for P in POSE: dress(P, mats); rows.append([over(shoot(cam, P, e, z, 3.0, mid)[::3, ::3]) for e, z in ((0, 0), (0, 45), (0, 90), (0, 180), (0, 270), (25, 330), (50, 20))])
@@ -152,7 +155,7 @@ if 'render' in ARGS:
             q = shoot(cam, P, el, az); n = NS; a = q[..., 3:]; al = a.reshape(n, SS, n, SS).mean((1, 3)); c = (q[..., :3] * a).reshape(n, SS, n, SS, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = np.zeros((n, n, 4), np.float32); o[..., :3] = c; o[..., 3] = al; np.save(fname(i, v), o); done += 1
         print('SPRITE', i, 'of', len(POSE), P['gun'], P['anim'], P['idx'], f'{time.time() - t0:.0f} s, {(time.time() - t0) / done:.2f} each', flush=True)
 if 'pack' in ARGS:                                # one palette of 255 colors for all, sorted so that a color's first bits already say roughly what it is (see ../divers/tools/clay_sprites.py)
-    VW = views(); nv = len(VW); N = len(POSE) * nv; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []; RED = np.array({'orange': (1, .80, .08), 'white': (.72, .18, 1), 'warden': (1, .62, .10), 'burner': (1, .50, .10)}.get(VAR or OWN, (1, .10, .06)))      # RED: what his goggles shine in
+    VW = views(); nv = len(VW); N = len(POSE) * nv; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []; RED = np.array({'orange': (1, .80, .08), 'white': (.72, .18, 1), 'warden': (1, .62, .10), 'burner': (1, .50, .10), 'diver': (1, .80, .36)}.get(VAR or OWN, (1, .10, .06)))      # RED: what his goggles shine in
     for k in range(N):
         A = np.load(fname(k // nv, k % nv)); al = A[..., 3]; c = A[..., :3]; o = al > .5; red = o & ((c[..., 1] > .55) & (c[..., 0] < c[..., 1] * .42) if VAR else (c[..., 0] > .70) & (c[..., 1] < c[..., 0] * .045) if BURNER else (c[..., 0] > .55) & (c[..., 1] < c[..., 0] * .42) & (not ENFORCER and not CREATURE)); B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
@@ -187,7 +190,7 @@ if 'pack' in ARGS:                                # one palette of 255 colors fo
         f.write('static const unsigned char SOL_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
     sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., BG).reshape(len(POSE), nv, NS, NS, 3).astype(np.float32); half = len(POSE) // 2
     if OWN:                                       # the same table under his own names
-        a_, b_ = {'torso': ('TOR_', 'TA_'), 'centipede': ('CEN_', 'CA_'), 'spider': ('SPI_', 'SA_')}[CREATURE] if CREATURE else ('MSK_', 'MA_') if MASKED else ('ENF_', 'EA_') if ENFORCER else ('BUR_', 'BA_') if BURNER else ('WAR_', 'WA_'); t = open(INC).read().replace('SOL_', a_).replace('AN_', b_).replace('soldier.bin', OWN + '.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t)
+        a_, b_ = {'torso': ('TOR_', 'TA_'), 'centipede': ('CEN_', 'CA_'), 'spider': ('SPI_', 'SA_')}[CREATURE] if CREATURE else ('MSK_', 'MA_') if MASKED else ('ENF_', 'EA_') if ENFORCER else ('BUR_', 'BA_') if BURNER else ('DIV_', 'DA_') if DIVER else ('WAR_', 'WA_'); t = open(INC).read().replace('SOL_', a_).replace('AN_', b_).replace('soldier.bin', OWN + '.bin').replace('struct SolPose { float cover; vec3 mid, muzzle, eye, look; bool lit; };', ''); open(INC, 'w', newline='\n').write(t)
         save('sheet_' + OWN, grid([[sheet[k, v] for v in (0, 2, 4, 8, 12, 17, 34)] for k in range(len(POSE))])); print('PACKED', N, flush=True); sys.exit(0)
     save('sheet_around', grid([[sheet[k, e * AROUND + j] for j in range(0, AROUND, 2)] for k in (0, anims[1][1] + 1, half + anims[2][1] + 1, half + anims[4][1] + 0) for e in (0, 1)]))
     for g in (0, 1): save(f'sheet_poses{g}', grid([[sheet[k, v] if k < (g + 1) * half else sheet[0, 0] * 0 for k in range(r, r + 12)] for r in range(g * half, (g + 1) * half, 12) for v in (2, 20)]))

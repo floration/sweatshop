@@ -78,6 +78,9 @@ Infant spider  an infant's head on eight thin legs, in the third zone, its dark 
                toward you, crouch, and then jump at your face. Three looks: pale, veiny (hits harder, jumps
                further) and stitched (fastest). Move aside when one crouches.
                An acid suit keeps the acid of all of these off you.
+Mine diver     a diver with a naval mine on a pole, buried in the ground until you come close. Then he bursts out and
+               runs at you, and blows up when he touches you. Shoot him and he falls, and the mine goes off when it hits
+               the ground. Shoot the mine and it goes off right away, but he swings it left and right.
 Drones         come out of the sky.
 
 A rail shield (worn on the body) stops one rail gun hit and then needs 30 seconds to charge. One lies in the best
@@ -149,16 +152,31 @@ WORLD EDITOR
 "world editor" in the menu. Everything is saved by itself to world.txt next to the exe, and the game plays
 that world. Delete world.txt to get the first one back.
 
-world    The zones as boxes, the tunnels as lines between them. Double click empty space for a new zone, drag
-         a box to move it, drag from its red square to another box to dig a tunnel. Click a zone or a tunnel
-         for its name and description. Zones also have a size (128 to 4096 m) and a theme.
-         "different land" makes other hills. A tunnel can be completely dark, and so can a building (zone page).
-zone     The map of one zone. Pick something on the left and click the map to place it: buildings (size, how many
-         of which enemies outside and inside, who and what is in the best room), any item, any kind of
-         enemy, the start. An enemy that's selected shows what they see and hear on the map.
-         Everything can have a name and a description. The tunnel huts can be moved too.
+zone     Where it opens: the map of one zone. Pick something on the right and click the map to place it (with Shift
+         several): buildings, acid, items, every kind of enemy, the start. What's selected is on the left: name,
+         description and everything about it. An enemy that's selected shows what they see and hear on the map.
+         With nothing selected the left side is about the zone: size (128 to 4096 m), theme, "different land".
          An orange frame means two buildings or huts are too close together.
          Npcs, quests, quest items and notes are only marks on the map so far, the game doesn't show them.
+the small window, top left
+         All zones as boxes, the tunnels between them as lines. "bigger" shows it over the whole map. Click a zone to
+         go there, double click nothing for a new one, drag a box to move it, drag from its red square to another
+         box to dig a tunnel, click a tunnel to go into it.
+acid     "acid puddle": a bowl full of it, any size and depth. "hollow": a cave under the ground. By itself it's dry,
+         with a slider for how much acid is in it. Closer to the surface than its own size it breaks through and is
+         full to the top. "acid tunnel": click a puddle or a hollow and then another one, or open ground for a new
+         hollow. It is full of acid, has a width, and a slider moves its middle up or down. It comes up in a pit in
+         the hollow's floor. Things and huts placed over a hollow get a tick "down in the hollow": then they lie or
+         stand down there, and a hut is only its door. Each puddle can have as many tunnels as you like.
+building Click a building or a tunnel on the map or the graph to go into it. Until you change something in there it's
+         built by itself out of its seed. Top left are its rooms as boxes and the ways between them as lines. Click a box to work on that room.
+         The big plan is the selected room, 18 x 18 tiles of 3 m. On the right is what you can put there: room 1, 2, 3
+         or 4 tiles high, wall, raised floor, platforms, stairs that climb one tile over one, two or three tiles,
+         enemies, items, crates, pillars, low walls, lamps. "floor you work on" is how many tiles up you put things.
+         Doors, ladders and elevators to other rooms: pick one, click a wall, then pick the room it leads to top left
+         (or "to a new room") and click a wall in there. Ways out: as many as you like. A building's come out of any
+         of its four walls, a tunnel's of huts in any zone. "look inside" shows the room in 3D.
+         "forget the changes in here" goes back to the one that is built by itself.
 themes   The land (hills, or a concrete structure in the sky). Weather (clear, rain or snow up to 2000%), wind and the direction it blows in, thunder, hazards
          (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
@@ -218,7 +236,7 @@ build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
-                    arms black acid deaths big sky beasts goggles burner
+                    arms black acid deaths big sky beasts goggles burner rooms diver caves
                     trailer: films the trailer again (src\trailer.h) into trailer\, needs ffmpeg and ..\logo\intro
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
