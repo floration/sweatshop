@@ -9,7 +9,7 @@ float open_(vec3 p, vec3 d, float far) {
     PHit h; if (hitProps(p, d, far, true, h)) return 0.0; float s = 1.0;
     for (int i = 0; i < cnt.x; i++) {
         vec3 q = p - dice[i].pos.xyz; float b = dot(q, d), r = dice[i].pos.w, c = dot(q, q) - r * r, tn, tf; if (b * b < c || (c > 0.0 && b > 0.0) || (c > 0.0 && -b - r > far)) continue;
-        if (sharpHit(i, toL(i, q), toL(i, d), tn, tf) && tn > 0.0 && tn < far) s *= sv(i, S_METAL) > 0.5 || max(sv(i, S_OPA_A), sv(i, S_OPA_B)) > 0.6 ? 0.0 : 0.4;
+        if (sharpHit(i, toL(i, q), toL(i, d), tn, tf) && tn > 0.0 && tn < far) s *= caged(i) ? 0.5 : sv(i, S_METAL) > 0.5 || max(sv(i, S_OPA_A), sv(i, S_OPA_B)) > 0.6 ? 0.0 : 0.4;
     }
     return s;
 }
@@ -38,7 +38,7 @@ vec3 look(vec3 ro, vec3 rd, int ch) {
         }
         if (hit) return col + thr * shadeDie(id, ro + rd * t, lp, g, rd, ch);
         if (tt > 1e8) return col + thr * (from == 0 ? sky[3].rgb : from == 2 ? min(env(rd), vec3(12.0)) : skyBase(rd) * 0.12 + env(rd) * 0.05);
-        vec3 p = ro + rd * tt, alb; col += thr * tableCol(p.xz); float gl = floorAt(p.xz, alb), away = smoothstep(9.0, 26.0, length(p.xz) / FAR_); if (gl < 0.01 || ++mir > 1 || away > 0.99) return col;
+        vec3 p = ro + rd * tt; col += thr * tableCol(p.xz); float gl = g_gloss, away = smoothstep(9.0, 26.0, length(p.xz) / FAR_); if (gl < 0.01 || ++mir > 1 || away > 0.99) return col;
         float F = schlick(-rd.y, 0.045) * smoothstep(0.0, 0.25, gl) * (1.0 - away); thr *= F; rd = reflect(rd, vec3(0, 1, 0)); rd = normalize(rd + rndBall() * (1.0 - gl) * 0.35); if (rd.y < 0.001) rd.y = 0.001; ro = vec3(p.x, 1e-3, p.z); from = 1;
     }
     return col;

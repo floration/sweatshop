@@ -53,6 +53,19 @@ static void drawSymbol(int k, float cx, float cy, float s, float a) {   // s: pi
         std::vector<int> n = { (int)q.size() }; fillPoly(q, n, on);
     }
 }
+// ---- runes: the 24 of the elder futhark in their old order, so the first one counts as 1. Straight cuts only, / starts a new one ----
+static const char* RUNE[24] = { "30 97 30 3/30 32 72 8/30 58 72 34", "28 97 28 3 72 30 72 97", "35 97 35 3/35 25 68 48 35 72", "30 97 30 3 70 28/30 30 70 55", "30 97 30 3 68 26 30 50 70 97", "65 12 34 50 65 88", "20 8 80 92/80 8 20 92", "35 97 35 3 70 26 35 50", "27 97 27 3/73 97 73 3/27 38 73 62", "50 97 50 3/30 36 70 62", "50 97 50 3", "48 14 26 38 48 62/52 38 74 62 52 86",
+    "74 24 50 3 50 97 26 76", "30 97 30 3 52 26 74 5/30 97 52 74 74 95", "50 97 50 3/50 54 20 20/50 54 80 20", "66 5 34 35 66 62 34 95", "50 97 50 3/20 34 50 3 80 34", "32 3 32 97/32 3 70 26 32 50 70 74 32 97", "25 97 25 3 50 34 75 3 75 97", "24 97 24 3 76 46/76 97 76 3 24 46", "35 97 35 3 70 34", "50 16 80 50 50 84 20 50 50 16", "24 97 24 3 76 97 76 3 24 97", "24 97 74 42 50 12 26 42 76 97" };
+static void drawRune(int k, float cx, float cy, float s, float a) {
+    std::vector<float> v; const char* p = RUNE[k]; float ca = cosf(a), sa = sinf(a), w = 6.5f; auto P = [&](float x, float y) { x = (x - 50) * s / 100; y = (y - 50) * s / 100; return POINT{ (LONG)lroundf(cx + x * ca - y * sa), (LONG)lroundf(cy + x * sa + y * ca) }; };
+    auto line = [&]() { for (size_t i = 0; i + 3 < v.size(); i += 2) { float dx = v[i + 2] - v[i], dy = v[i + 3] - v[i + 1], l = sqrtf(dx * dx + dy * dy); dx *= w / l; dy *= w / l; std::vector<POINT> q; std::vector<int> n = { 18 }; for (int e = 0; e < 18; e++) { bool far_ = e < 9; float g = (e % 9) * PI / 8 - PI / 2 + (far_ ? 0 : PI), c = cosf(g), z = sinf(g); q.push_back(P(v[i + (far_ ? 2 : 0)] + dx * c - dy * z, v[i + (far_ ? 3 : 1)] + dy * c + dx * z)); } fillPoly(q, n, true); } v.clear(); };
+    while (*p) { if (*p == '/') { line(); p++; continue; } if (*p == ' ') { p++; continue; } char* e; v.push_back(strtof(p, &e)); p = e; } line();
+}
+static void runeNumber(int shape, int v, float cx, float cy, float hh, float a) {   // there is no zero. Past 24: one rune for the tens, one for the rest. The bar under a D% rune says tens
+    if (zeroBased(shape) && !v) v = 10; float s = hh * 2.1f, ca = cosf(a), sa = sinf(a); bool bar = shape == D100; int tens = v > 24 ? v / 10 : 0, ones = v > 24 ? v % 10 : v; if (tens && !ones) { ones = tens; tens = 0; bar = true; } if (tens > 24) tens = 24;
+    if (tens) { s *= .74f; float g = s * .36f; drawRune(tens - 1, cx - g * ca, cy - g * sa, s, a); drawRune(ones - 1, cx + g * ca, cy + g * sa, s, a); return; }
+    float up = bar ? s * .08f : 0; if (bar) s *= .86f; drawRune(ones - 1, cx + sa * up, cy - ca * up, s, a); if (bar) { float d = s * .62f, x = cx - sa * d, y = cy + ca * d, l = s * .28f, w = s * .045f; std::vector<POINT> q; for (int k = 0; k < 4; k++) { float u = (k == 0 || k == 3 ? -l : l), t = k < 2 ? -w : w; q.push_back({ (LONG)lroundf(x + u * ca - t * sa), (LONG)lroundf(y + u * sa + t * ca) }); } std::vector<int> n = { 4 }; fillPoly(q, n, true); }
+}
 // text in a box of half height hh, never leaving the circle of radius lim (pixels)
 static void drawLetters(const DieDef& d, const std::string& t, float cx, float cy, float hh, float lim, float a, bool mark) {
     if (t.empty()) return; Outline o = textOutline(d.font, d.bold, t), ref = textOutline(d.font, d.bold, "0123456789"); bool digits = t.find_first_not_of("0123456789") == std::string::npos; float H = std::max(1.f, digits ? ref.y1 - ref.y0 : std::max(o.y1 - o.y0, (ref.y1 - ref.y0) * .8f)); if (o.p.empty()) return;
@@ -64,7 +77,9 @@ static void drawPips(int v, float r) {
     static const char* G[10] = { "", "4", "08", "048", "0268", "02468", "035268", "0352684", "03526817", "012345678" }; if (v < 1 || v > 9) return; float s = r * .56f, pr = r * .155f; for (const char* c = G[v]; *c; c++) { int k = *c - '0'; float x = RS / 2.f + (k % 3 - 1) * s, y = RS / 2.f + (k / 3 - 1) * s; std::vector<POINT> q; for (int i = 0; i < 48; i++) q.push_back({ (LONG)lroundf(x + pr * cosf(i * PI / 24)), (LONG)lroundf(y + pr * sinf(i * PI / 24)) }); std::vector<int> n = { 48 }; fillPoly(q, n, true); }
 }
 static std::string numberText(int shape, int v) { return shape == D100 ? (v ? std::to_string(v * 10) : "00") : std::to_string(v); }
-static bool needsMark(int shape, int v) { return shape != D4 && shape != D6 && shape != D8 && shape != D100 && (v == 6 || v == 9); }
+static bool needsMark(int shape, int v) {   // 6 or 9, 61 or 19: only where both exist
+    if (shape == D100) return false; int n = countOf(shape) - (zeroBased(shape) ? 1 : 0); std::string s = std::to_string(v), t; for (size_t i = s.size(); i-- > 0;) { char c = s[i]; if (c != '0' && c != '1' && c != '6' && c != '8' && c != '9') return false; t += c == '6' ? '9' : c == '9' ? '6' : c; } return t != s && t[0] != '0' && atoi(t.c_str()) <= n;
+}
 
 // distance transform, squared, one row or column at a time
 static void edt1d(const float* f, int n, float* d, int* v, float* z) {
@@ -74,12 +89,12 @@ static void edt(std::vector<float>& g) { std::vector<float> f(RS), d(RS), z(RS +
 static const float SPREAD = 14;   // atlas pixels from the edge to full bright
 
 static void rasterFace(const DieDef& d, int f, std::vector<u8>& bw) {   // RS x RS of 0 / 1
-    memset(g_bits, 0, RS * RS * 4); const FaceArt& a = d.face[f]; const Shape& s = g_shape[d.shape]; float C = RS / 2.f, z = d.look.f[F_NUMSZ], lim = C * .9f; int v = s.num[f];
-    auto one = [&](float cx, float cy, float hh, float lm, float ang, int val) { if (a.kind == FK_SYMBOL) drawSymbol(a.sym, cx, cy, hh * 2.15f, ang); else if (a.kind == FK_TEXT) drawLetters(d, a.text, cx, cy, hh, lm, ang, false); else drawLetters(d, numberText(d.shape, val), cx, cy, hh, lm, ang, needsMark(d.shape, val)); };
+    memset(g_bits, 0, RS * RS * 4); const FaceArt& a = d.face[f]; const Shape& s = g_shape[d.shape]; float C = RS / 2.f, z = d.look.f[F_NUMSZ], lim = C * .9f; int v = numOf(d, f);
+    auto one = [&](float cx, float cy, float hh, float lm, float ang, int val) { if (a.kind == FK_RUNE) runeNumber(d.shape, val, cx, cy, hh, ang); else if (a.kind == FK_SYMBOL) drawSymbol(a.sym, cx, cy, hh * 2.15f, ang); else if (a.kind == FK_TEXT) drawLetters(d, a.text, cx, cy, hh, lm, ang, false); else drawLetters(d, numberText(d.shape, val), cx, cy, hh, lm, ang, needsMark(d.shape, val)); };
     if (a.kind == FK_DRAWN) { if (!a.px.empty()) for (int y = 0; y < RS; y++) for (int x = 0; x < RS; x++) { auto at = [&](int i, int j) { return i >= 0 && j >= 0 && i < DRAW && j < DRAW ? (float)a.px[j * DRAW + i] : 0.f; }; float s9 = 0, w9 = 0, px = (x + .5f) * DRAW / RS - .5f, py = (y + .5f) * DRAW / RS - .5f; int ix = (int)floorf(px), iy = (int)floorf(py); for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { float dx = px - ix - i, dy = py - iy - j, w = std::max(0.f, 1 - (dx * dx + dy * dy) / 3.2f); s9 += w * w * at(ix + i, iy + j); w9 += w * w; } if (s9 > w9 * .5f) g_bits[y * RS + x] = 0xFFFFFF; } }
     else if (a.kind == FK_BLANK) {}
     else if (d.shape == D4) {   // every corner of the triangle carries the value of the tip it points to
-        for (int c : s.fv[f]) { vec3 dir = s.verts[c] - s.c[f], u = cross(s.up[f], s.n[f]); float x = dot(dir, u), y = dot(dir, s.up[f]), l = sqrtf(x * x + y * y), ang = atan2f(x, y); int val = 0; for (int g = 0; g < 4; g++) if (std::find(s.fv[g].begin(), s.fv[g].end(), c) == s.fv[g].end()) val = s.num[g]; float r = C * .47f; one(C + x / l * r, C - y / l * r, C * .2f * z, C * .3f, ang, val); }
+        for (int c : s.fv[f]) { vec3 dir = s.verts[c] - s.c[f], u = cross(s.up[f], s.n[f]); float x = dot(dir, u), y = dot(dir, s.up[f]), l = sqrtf(x * x + y * y), ang = atan2f(x, y); int val = 0; for (int g = 0; g < 4; g++) if (std::find(s.fv[g].begin(), s.fv[g].end(), c) == s.fv[g].end()) val = numOf(d, g); float r = C * .47f; one(C + x / l * r, C - y / l * r, C * .2f * z, C * .3f, ang, val); }
     } else if (a.kind == FK_PIPS && v >= 1 && v <= 9) drawPips(v, C * std::min(1.f, z / .8f)); else one(C, C, C * z * (d.shape == D6 ? .62f : d.shape == D12 ? .52f : .6f), lim, 0, v);
     GdiFlush(); bw.resize(RS * RS); for (int i = 0; i < RS * RS; i++) bw[i] = (g_bits[i] & 0xFF) > 127;
 }
@@ -93,6 +108,6 @@ static bool sameArt(const DieDef& a, const DieDef& b, int f) { const FaceArt &x 
 static SetDef g_drawn;
 static void updateAtlas(const SetDef& s) {
     struct Work { std::vector<u8> bw; int cell; }; std::vector<Work> w; int cell = 0, oc = 0;
-    for (size_t i = 0; i < s.d.size(); i++) { const DieDef& d = s.d[i]; const DieDef* o = i < g_drawn.d.size() ? &g_drawn.d[i] : nullptr; bool same = o && cell == oc && o->shape == d.shape && o->font == d.font && o->bold == d.bold && o->look.f[F_NUMSZ] == d.look.f[F_NUMSZ]; for (int f = 0; f < (int)d.face.size(); f++, cell++) if (!same || !sameArt(d, *o, f)) { w.push_back({ {}, cell }); rasterFace(d, f, w.back().bw); } if (o) oc += (int)o->face.size(); else oc = -1; }
+    for (size_t i = 0; i < s.d.size(); i++) { const DieDef& d = s.d[i]; const DieDef* o = i < g_drawn.d.size() ? &g_drawn.d[i] : nullptr; bool same = o && cell == oc && o->shape == d.shape && o->font == d.font && o->bold == d.bold && o->spin == d.spin && o->look.f[F_NUMSZ] == d.look.f[F_NUMSZ]; for (int f = 0; f < (int)d.face.size(); f++, cell++) if (!same || !sameArt(d, *o, f)) { w.push_back({ {}, cell }); rasterFace(d, f, w.back().bw); } if (o) oc += (int)o->face.size(); else oc = -1; }
     parallelFor((int)w.size(), 1, [&](int a, int b) { for (int i = a; i < b; i++) cellFrom(w[i].bw, w[i].cell); }); for (auto& x : w) V.dirtyCells.push_back(x.cell); if (!w.empty()) { std::sort(V.dirtyCells.begin(), V.dirtyCells.end()); V.dirtyCells.erase(std::unique(V.dirtyCells.begin(), V.dirtyCells.end()), V.dirtyCells.end()); g_drawn = s; } else if (g_drawn.d.size() != s.d.size()) g_drawn = s;
 }

@@ -48,7 +48,7 @@ static SetDef makeGame(int id, const DieDef* mine = nullptr, const SceneDef* roo
     const Game& g = g_game[id]; SetDef s; s.game = id;
     for (size_t k = 0; k < g.d.size(); k++) for (int i = 0; i < g.d[k].count; i++) { const Preset& p = g_presets[g.d[k].look]; DieDef d = newDie(g.d[k].shape); d.look = p.k; d.font = p.font; if (mine && !k) { d.look = mine->look; d.font = mine->font; d.bold = mine->bold; } if (g.group == 0) for (auto& f : d.face) f.kind = FK_NUMBER; s.d.push_back(d); }
     auto text = [](FaceArt& f, const char* t) { f.kind = FK_TEXT; f.text = t; }; auto sym = [](FaceArt& f, int k) { f.kind = FK_SYMBOL; f.sym = k; };
-    for (int i = 0; i < (int)s.d.size(); i++) for (int f = 0; f < (int)s.d[i].face.size(); f++) { FaceArt& a = s.d[i].face[f]; int n = g_shape[s.d[i].shape].num[f];
+    for (int i = 0; i < (int)s.d.size(); i++) for (int f = 0; f < (int)s.d[i].face.size(); f++) { FaceArt& a = s.d[i].face[f]; int n = numOf(s.d[i], f);
         if (id == G_FATE) { if (n < 3) text(a, "-"); else if (n < 5) a.kind = FK_BLANK; else text(a, "+"); }
         if (id == G_POKER) { static const char* P[6] = { "9", "10", "J", "Q", "K", "A" }; text(a, P[n - 1]); }
         if (id == G_TOKYO) { a.kind = FK_NUMBER; if (n > 3) sym(a, n == 4 ? 22 : n == 5 ? 2 : 7); }
@@ -66,7 +66,7 @@ struct Reading { bool sum = false; int total = 0; std::string big, note; std::ve
 // up: the side on top of every die. state: what the game remembers from throw to throw (the point, doubles, death saves)
 static Reading readGame(const SetDef& s, const std::vector<int>& up, int bonus, int& state) {
     Reading r; int id = s.game, n = (int)s.d.size(), all = 0, c[7] = {}; const Game& G = g_game[id]; std::vector<int> v(n); r.out.assign(n, 0); auto S = [](int k) { return std::to_string(k); }; auto sg = [](int k) { return (k < 0 ? "" : "+") + std::to_string(k); }; auto many = [&](int k, const char* w, const char* p = nullptr) { return S(k) + " " + (k == 1 ? std::string(w) : p ? std::string(p) : std::string(w) + "s"); };
-    for (int i = 0; i < n; i++) { v[i] = g_shape[s.d[i].shape].num[up[i]]; if (s.d[i].shape == D100) v[i] *= 10; all += v[i]; if (s.d[i].shape == D6) c[v[i]]++; } auto sum = [&](int t) { r.sum = true; r.total = t; }; auto special = [&](int i) { return G.d.size() > 1 && s.d[i].look.c[K_A] == g_presets[G.d[1].look].k.c[K_A]; };
+    for (int i = 0; i < n; i++) { v[i] = numOf(s.d[i], up[i]); if (s.d[i].shape == D100) v[i] *= 10; all += v[i]; if (s.d[i].shape == D6) c[v[i]]++; } auto sum = [&](int t) { r.sum = true; r.total = t; }; auto special = [&](int i) { return G.d.size() > 1 && s.d[i].look.c[K_A] == g_presets[G.d[1].look].k.c[K_A]; };
     static const char* W[13] = { "No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve" }; int most = 0, face = 0, pairs = 0, trips = 0, kinds = 0; for (int f = 1; f < 7; f++) { if (c[f] >= most) { most = c[f]; face = f; } pairs += c[f] == 2; trips += c[f] == 3; kinds += c[f] > 0; }
     auto d20 = [&](int i, int extra, std::string what) { sum(v[i] + extra + bonus); if (v[i] == 20) r.big = "Natural 20!"; else if (v[i] == 1) r.big = "Natural 1"; if (!r.big.empty()) r.note = "Total " + S(r.total); else if (extra || bonus) r.note = S(v[i]) + (extra ? " +" + S(extra) : "") + (bonus ? " " + sg(bonus) : ""); if (!what.empty()) r.note += (r.note.empty() ? "" : ", ") + what; };
     switch (id) {

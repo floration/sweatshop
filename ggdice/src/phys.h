@@ -2,10 +2,13 @@
 #pragma once
 #include "props.h"
 
-struct Body { vec3 p, v, w; quat q; int shape = 0; float size = 1; bool still = true, held = false, in = true; float t0 = 0, dur = 1, lift = 0; vec3 from, to; quat qf, qt; };   // held: carried along an arc until t0 + dur. in: has been inside the round wall, so it may not leave
+struct Body { vec3 p, v, w; quat q; int shape = 0; float size = 1; bool still = true, held = false, in = true; float t0 = 0, dur = 1, lift = 0; vec3 from, to; quat qf, qt;
+    bool spin = false; float soft = 0, mag = 0;   // counts down in a row; how rubbery; how magnetic
+    float rise = 0, turn = 0, sx = 0, sz = 0, ux = 0, uz = 0, rest = 60; vec3 lv; };   // only for the eye: floating over its stand and turning there, how far the liquid inside leans and how fast, seconds since it last moved, the speed before this moment. held: carried along an arc until t0 + dur. in: has been inside the round wall, so it may not leave
+static Body posed(Body b) { b.p.y += b.rise; if (b.turn != 0) b.q = qnorm(qmul(qaxis(vec3(0, 1, 0), b.turn), b.q)); return b; }   // where it is drawn
 struct Hit { float x, power, size; };
 enum { ROLL_HAND, ROLL_CUP, ROLL_TOWER, ROLLS };
-struct Freed { vec3 p; float how, late; bool out; };
+struct Freed { vec3 p; float how, late; bool out; int shape; };
 struct World {
     std::vector<Freed> freed; std::vector<vec3> post;   // post: x and z of what stands around, y how wide it is
     std::vector<Body> b; std::vector<Hit> hits; std::vector<Part> sol, cup; float wall = 6.4f, area = 5, big = 1.3f, t = 0, end = 0; int calm = 0, tick = 0, mode = 0, saved = 0; bool running = false; vec3 mid;
@@ -15,8 +18,9 @@ struct World {
     static vec3 corner(const Body& b, const vec3& v) { return qrot(b.q, v * b.size); }
     static float radius(const Body& b) { return g_shape[b.shape].R * b.size; }
     static quat randomQ(Rng& r) { quat q; float l; do { q = { r.range(-1, 1), r.range(-1, 1), r.range(-1, 1), r.range(-1, 1) }; l = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w; } while (l > 1 || l < .01f); return qnorm(q); }   // points in the ball, so that no direction is favored
-    static int upFace(const Body& b, float* how = nullptr) { const Shape& s = g_shape[b.shape]; int best = 0; float m = -2; for (int f = 0; f < (int)s.n.size(); f++) { float y = qrot(b.q, s.n[f]).y; if (b.shape == D4) y = -y; if (y > m) { m = y; best = f; } } if (how) *how = m; return best; }
+    static int upFace(const Body& b, float* how = nullptr) { const Shape& s = g_shape[b.shape]; int best = 0; float m = -2; for (int f = 0; f < s.sides; f++) { float y = qrot(b.q, s.n[f]).y; if (b.shape == D4) y = -y; if (y > m) { m = y; best = f; } } if (how) *how = m; return best; }
     void push(Body& a, Body* o, vec3 at, vec3 n, float deep, float dt, float bounce, float mu, vec3 sv = vec3()) {   // n points into a; sv: how fast the other surface moves
+        const float so = std::max(a.soft, o ? o->soft : 0.f); bounce = std::min(.8f, bounce * (1 + .7f * so)); mu *= 1 + .5f * so;   // rubber jumps and grips
         vec3 ra = at - a.p, rb = o ? at - o->p : vec3(), v = a.v + cross(a.w, ra) - sv; if (o) v = v - o->v - cross(o->w, rb); float vn = dot(v, n), Ia = 1 / inertia(a), Ib = o ? 1 / inertia(*o) : 0, Ma = 1 / mass(a), Mb = o ? 1 / mass(*o) : 0;
         auto k = [&](vec3 d) { vec3 c = cross(ra, d); float m = Ma + dot(c, c) * Ia; if (o) { vec3 e = cross(rb, d); m += Mb + dot(e, e) * Ib; } return m; };
         auto hit = [&](vec3 j) { a.v = a.v + j * Ma; a.w = a.w + cross(ra, j) * Ia; if (o) { o->v = o->v - j * Mb; o->w = o->w - cross(rb, j) * Ib; } };
@@ -24,7 +28,7 @@ struct World {
         v = a.v + cross(a.w, ra) - sv; if (o) v = v - o->v - cross(o->w, rb); vec3 tv = v - n * dot(v, n); float l = len(tv); if (l > 1e-4f) { vec3 d = tv * (1 / l); hit(d * -std::min(l / k(d), mu * jn)); }
     }
     int turn(int i, int n, int it, int salt) const { u32 z = hash2(tick, it, salt); int k = (i + (z >> 8) % n) % n; return z & 1 ? n - 1 - k : k; }   // corners are solved in a changing order: a fixed one quietly loads the dice (a D10 came up 60% more often on one side)
-    static bool inDie(const Body& a, vec3 c, vec3& n, float& deep) { const Shape& s = g_shape[a.shape]; vec3 q = qrot(qconj(a.q), c - a.p); float m = -1e9f; int f = 0; for (int k = 0; k < (int)s.n.size(); k++) { float h = dot(q, s.n[k]) - s.d * a.size; if (h > m) { m = h; f = k; } } if (m >= 0) return false; n = qrot(a.q, s.n[f]); deep = -m; return true; }
+    static bool inDie(const Body& a, vec3 c, vec3& n, float& deep) { const Shape& s = g_shape[a.shape]; vec3 q = qrot(qconj(a.q), c - a.p); float m = -1e9f; int f = 0; for (int k = 0; k < (int)s.n.size(); k++) { float h = dot(q, s.n[k]) - s.dist[k] * a.size; if (h > m) { m = h; f = k; } } if (m >= 0) return false; n = qrot(a.q, s.n[f]); deep = -m; return true; }
     vec3 moving(vec3 c, bool m, float dt) const { if (!m) return vec3(); vec3 l = qrot(qconj(Q0), c - P0); return (qrot(Q1, l) + P1 - c) * (1 / dt); }
     void vsPart(Body& a, const Part& p, bool m, int it, float dt) {
         const float R = radius(a), B = .3f, MU = p.flags & PF_SLICK ? .06f : .3f; vec3 c = partL(p, a.p - p.c); const Shape& s = g_shape[a.shape]; int n = (int)s.verts.size();
@@ -34,7 +38,7 @@ struct World {
             // the edges of the box against the flat sides of the die
             for (int e = 0; e < 12; e++) {
                 int ax = e >> 2, u = (ax + 1) % 3, v = (ax + 2) % 3; vec3 s0 = p.c + X[u] * (e & 1 ? H[u] : -H[u]) + X[v] * (e & 2 ? H[v] : -H[v]), d = X[ax]; float mid_ = clampf(dot(a.p - s0, d), -H[ax], H[ax]); vec3 near_ = s0 + d * mid_; if (dot(near_ - a.p, near_ - a.p) > R * R) continue;
-                quat iq = qconj(a.q); vec3 lo = qrot(iq, s0 - a.p), ld = qrot(iq, d); float t0 = -H[ax], t1 = H[ax]; for (auto& f : s.n) { float h = dot(lo, f) - s.d * a.size, g = dot(ld, f); if (fabsf(g) < 1e-6f) { if (h > 0) t1 = -1e9f; continue; } float q = -h / g; if (g < 0) t0 = std::max(t0, q); else t1 = std::min(t1, q); } if (t0 >= t1) continue;
+                quat iq = qconj(a.q); vec3 lo = qrot(iq, s0 - a.p), ld = qrot(iq, d); float t0 = -H[ax], t1 = H[ax]; for (size_t z = 0; z < s.n.size(); z++) { const vec3& f = s.n[z]; float h = dot(lo, f) - s.dist[z] * a.size, g = dot(ld, f); if (fabsf(g) < 1e-6f) { if (h > 0) t1 = -1e9f; continue; } float q = -h / g; if (g < 0) t0 = std::max(t0, q); else t1 = std::min(t1, q); } if (t0 >= t1) continue;
                 vec3 at = s0 + d * ((t0 + t1) / 2), fn; float deep; if (inDie(a, at, fn, deep)) push(a, nullptr, at, fn * -1, deep, dt, B, MU, moving(at, m, dt));
             }
         } else {
@@ -62,8 +66,11 @@ struct World {
             if (a.held) { float u = (t - a.t0) / a.dur; if (u >= 1) { a.held = false; a.p = a.to; a.q = a.qt; a.v = vec3(0, -2, 0); } else { float k = smooth01(u); a.p = mix(a.from, a.to, k) + vec3(0, sinf(sat(u) * PI) * a.lift, 0); quat g = a.qt; if (g.x * a.qf.x + g.y * a.qf.y + g.z * a.qf.z + g.w * a.qf.w < 0) g = { -g.x, -g.y, -g.z, -g.w }; a.q = qnorm({ lerpf(a.qf.x, g.x, k), lerpf(a.qf.y, g.y, k), lerpf(a.qf.z, g.z, k), lerpf(a.qf.w, g.w, k) }); a.v = vec3(); continue; } }
             a.v.y -= 62 * dt; a.v = a.v * (1 - .12f * dt); a.w = a.w * (1 - .35f * dt); if (!a.in && len2(a.p.x - mid.x, a.p.z - mid.z) + radius(a) < wall * .98f) { bool inside = true; for (auto& p : post) if (len2(a.p.x - p.x, a.p.z - p.z) < p.y + radius(a)) inside = false; a.in = inside; }   // not while it is still in the tower: the wall would hold it on the shelf
         }
+        const float pull = 1 - sat((t - end - 1.5f) / 1.5f); if (pull > 0) for (size_t i = 0; i < b.size(); i++) for (size_t j = i + 1; j < b.size(); j++) {   // magnets look for each other while they roll, then let go so that every die can lie flat
+            Body &A = b[i], &B = b[j]; if (A.mag <= 0 || B.mag <= 0 || A.held || B.held) continue; vec3 d = B.p - A.p; float l = len(d), r = radius(A) + radius(B); if (l > r * 3 || l < 1e-3f) continue; float q = r * .8f / std::max(l, r * .7f); vec3 f = d * (70 * A.mag * B.mag * pull * q * q * q / l * std::min(mass(A), mass(B)) * dt); A.v = A.v + f * (1 / mass(A)); B.v = B.v - f * (1 / mass(B)); }
         // corners on the table, deepest first: an order that does not care how the corners are numbered, so no side is favored
-        static thread_local std::vector<std::vector<vec3>> low; low.resize(b.size()); for (size_t i = 0; i < b.size(); i++) { Body& a = b[i]; low[i].clear(); const Shape& s = g_shape[a.shape]; if (a.held || a.p.y > s.R * a.size + .02f) continue; for (auto& v : s.verts) { vec3 c = a.p + corner(a, v); if (c.y < .004f) low[i].push_back(c); } std::sort(low[i].begin(), low[i].end(), [](const vec3& x, const vec3& y) { return x.y < y.y; }); }
+        static thread_local std::vector<std::vector<vec3>> low; low.resize(b.size()); for (size_t i = 0; i < b.size(); i++) { Body& a = b[i]; low[i].clear(); const Shape& s = g_shape[a.shape]; if (a.held || a.p.y > s.R * a.size + .02f) continue; for (auto& v : s.verts) { vec3 c = a.p + corner(a, v); if (c.y < .004f) low[i].push_back(c); } std::sort(low[i].begin(), low[i].end(), [](const vec3& x, const vec3& y) { return x.y < y.y; });
+            if (!low[i].empty()) { float R = s.R * a.size, e = dot(a.v, a.v) + dot(a.w, a.w) * R * R, c = (s.sides >= 48 ? 2.4f : 0) + (e < 1.5f ? 3 * (1 - e / 1.5f) : 0); if (c > 0) { a.v = a.v * (1 - c * dt); a.w = a.w * (1 - c * dt); } } }   // the ones that are nearly balls have a brake inside, like the real ones; and what hardly moves comes to rest
         for (int it = 0; it < 6; it++) {
             for (size_t q0 = 0; q0 < b.size(); q0++) {
                 Body& a = b[q0]; if (a.held) continue; const Shape& s = g_shape[a.shape]; const std::vector<vec3>& lw = low[q0]; for (size_t i = 0; i < lw.size(); i++) { const vec3& c = lw[it & 1 ? lw.size() - 1 - i : i]; push(a, nullptr, c, vec3(0, 1, 0), -c.y, dt, .42f, .34f); }
@@ -77,7 +84,7 @@ struct World {
                 for (int side = 0; side < 2; side++) { Body &X = side ? B : A, &Y = side ? A : B; const Shape &sx = g_shape[X.shape], &sy = g_shape[Y.shape]; for (auto& v : sx.verts) { vec3 c = X.p + corner(X, v), fn, e = c - Y.p; float deep; if (dot(e, e) > sy.R * sy.R * Y.size * Y.size) continue; if (inDie(Y, c, fn, deep)) push(X, &Y, c, fn, deep, dt, .35f, .2f); } }
             }
         }
-        float e = 0; for (auto& a : b) { if (a.held) { e = 9; continue; } a.p = a.p + a.v * dt; float w = len(a.w); if (w > 60) { a.w = a.w * (60 / w); w = 60; } if (w > 1e-5f) a.q = qnorm(qmul(qaxis(a.w, w * dt), a.q)); e = std::max(e, dot(a.v, a.v) + dot(a.w, a.w)); if (!(a.p.y > -5 && a.p.y < 400)) { a.p = mid + vec3(0, 3, 0); a.v = a.w = vec3(); a.q = quat(); } }
+        float e = 0; for (auto& a : b) { if (a.held) { e = 9; continue; } a.p = a.p + a.v * dt; float w = len(a.w); if (w > 60) { a.w = a.w * (60 / w); w = 60; } if (w > 1e-5f) a.q = qnorm(qmul(qaxis(a.w, w * dt), a.q)); { float R = std::min(1.f, radius(a)); e = std::max(e, dot(a.v, a.v) + dot(a.w, a.w) * R * R); } if (!(a.p.y > -5 && a.p.y < 400)) { a.p = mid + vec3(0, 3, 0); a.v = a.w = vec3(); a.q = quat(); } }
         calm = e < .12f ? calm + 1 : 0;
     }
     void carry(Body& a, vec3 to, float t0, float dur, float lift, Rng& r) { a.held = true; a.in = false; a.from = a.p; a.to = to; a.qf = a.q; a.qt = randomQ(r); a.t0 = t0; a.dur = dur; a.lift = lift; a.v = vec3(); a.w = vec3(r.range(-9, 9), r.range(-9, 9), r.range(-9, 9)); }
@@ -87,7 +94,7 @@ struct World {
         if (!running) return true; int n = std::max(1, (int)ceilf(dt * 240)); for (int i = 0; i < n; i++) step(dt / n); if (t < end) return false; float late = t - end; if (calm < 30 && late < 9) return false; bool again = false; int k = 0; const bool enough = saved > 6 + 3 * (int)b.size() || t > 90;
         for (auto& a : b) {
             float how; upFace(a, &how); bool out = (!a.in && !seen(a.p)) || (mode == ROLL_CUP && len2(a.p.x - cupAt.x, a.p.z - cupAt.z) < cupR), flat = how > .995f && a.p.y < g_shape[a.shape].d * a.size + .12f * a.size; if (flat && !out) continue; if (enough) { a.in = true; continue; } again = true;
-            if (late > 5 || out) { saved++; freed.push_back({ a.p, how, late, out }); carry(a, mid + vec3(r.range(-.3f, .3f) * area, 3.5f * big + k * 2.4f * big, r.range(-.3f, .3f) * area), t, .7f, 2 + a.p.y * .3f, r); k++; }   // stuck somewhere: picked up and dropped in the middle
+            if (late > 5 || out) { saved++; freed.push_back({ a.p, how, late, out, a.shape }); carry(a, mid + vec3(r.range(-.3f, .3f) * area, 3.5f * big + k * 2.4f * big, r.range(-.3f, .3f) * area), t, .7f, 2 + a.p.y * .3f, r); k++; }   // stuck somewhere: picked up and dropped in the middle
             else {   // a nudge, off the dice it leans on, and inward when it is far out
                 vec3 in(mid.x - a.p.x, 0, mid.z - a.p.z), go; float l = len(in); if (l > area) go = in * (1 / l); for (auto& q : b) if (&q != &a) { vec3 e(a.p.x - q.p.x, 0, a.p.z - q.p.z); float m = len(e), R = radius(a) + radius(q); if (m < R && m > 1e-3f) { go = go + e * ((1.2f - m / R) / m); if (!q.held && a.p.y > q.p.y) q.v = q.v - e * (9 * sqrtf(std::max(1.f, big)) / m); } }
                 float g = len(go); if (g > 1) go = go * (1 / g); a.v = vec3(r.range(-3, 3), r.range(6, 10), r.range(-3, 3)) + go * (7 * sqrtf(std::max(1.f, big))); a.w = vec3(r.range(-9, 9), r.range(-9, 9), r.range(-9, 9)); }
@@ -114,7 +121,7 @@ struct World {
     }
     static void faceUp(Body& a, int f, float yaw) { const Shape& s = g_shape[a.shape]; quat q = qbetween(s.n[f], vec3(0, a.shape == D4 ? -1.f : 1.f, 0)); vec3 up = qrot(q, s.up[f]); float a0 = atan2f(up.x, up.z); a.q = qnorm(qmul(qaxis(vec3(0, 1, 0), PI - a0 + yaw), q)); a.p.y = s.d * a.size; }
     void lineUp(const std::vector<vec3>& spot) {   // highest number up, turned toward the camera
-        Rng r(5); for (size_t i = 0; i < b.size(); i++) { Body& a = b[i]; const Shape& s = g_shape[a.shape]; int f = 0; for (int g = 0; g < (int)s.n.size(); g++) if (s.num[g] > s.num[f]) f = g; a.v = a.w = vec3(); a.held = false; a.in = true; a.p = mid + (i < spot.size() ? spot[i] : vec3()); faceUp(a, f, r.range(-.3f, .3f)); } running = false;
+        Rng r(5); for (size_t i = 0; i < b.size(); i++) { Body& a = b[i]; const Shape& s = g_shape[a.shape]; int f = 0; const std::vector<int>& num = a.spin ? s.spin : s.num; for (int g = 0; g < s.sides; g++) if (num[g] > num[f]) f = g; a.v = a.w = vec3(); a.held = false; a.in = true; a.p = mid + (i < spot.size() ? spot[i] : vec3()); faceUp(a, f, r.range(-.3f, .3f)); } running = false;
     }
     void use(const Stage& g) {   // bump into what is on the table
         wall = g.wall; area = g.area; big = g.big; lo = g.lo; hi = g.hi; post.clear(); for (auto& q : g.grp) if (q.def != g.tray || q.def < 0) post.push_back(vec3(q.c.x, q.foot, q.c.z)); sol.clear(); cup.clear(); mid = vec3(); for (int k = 0; k < (int)g.grp.size(); k++) for (int i = g.grp[k].first; i < g.grp[k].first + g.grp[k].n; i++) if (!(g.part[i].flags & PF_DECOR)) (k == g.cup ? cup : sol).push_back(g.part[i]); if (g.tray >= 0) for (auto& q : g.grp) if (q.def == g.tray) mid = q.at;
