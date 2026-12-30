@@ -42,6 +42,7 @@ set /a "N=%RANDOM%"
 move /y "%~1" "obj\%~n1.running%N%.exe" >nul 2>nul
 exit /b 0
 :testfail
+echo the self-test ended with %errorlevel%
 type test_results\log.txt
 echo BUILD FAILED: the self-test crashed or found something wrong
 exit /b 1

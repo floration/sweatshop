@@ -17,6 +17,7 @@
 #include "vulkan/vulkan_win32.h"
 #include "models.h"
 #include "shaders_spv.h"
+#include <mutex>
 
 struct UiV { float x, y, r, g, b, a; };
 struct Inst { float p[4], r[4], t[4]; };
@@ -83,7 +84,7 @@ struct Renderer {
         if (slow < 0) fatal("No suitable GPU memory type");
         VkResult ok = VK_ERROR_OUT_OF_DEVICE_MEMORY;
         if (fast >= 0) { ai.memoryTypeIndex = fast; ok = vkAllocateMemory(dev, &ai, 0, &b.m); }
-        if (ok < 0) { ai.memoryTypeIndex = slow; VKC(vkAllocateMemory(dev, &ai, 0, &b.m)); }
+        for (int n = 0; ok < 0; n++) { ai.memoryTypeIndex = slow; ok = vkAllocateMemory(dev, &ai, 0, &b.m); if (ok >= 0) break; if (n == 60) VKC(ok); if (!n) LOG("no memory for %.1f MB, trying again", size / 1048576.0); Sleep(50); if (fast >= 0) { ai.memoryTypeIndex = fast; ok = vkAllocateMemory(dev, &ai, 0, &b.m); } } // another program may give some back
         VKC(vkBindBufferMemory(dev, b.b, b.m, 0)); VKC(vkMapMemory(dev, b.m, 0, VK_WHOLE_SIZE, 0, (void**)&b.p));
         VkBufferDeviceAddressInfo a = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; a.buffer = b.b; b.at = vkGetBufferDeviceAddress(dev, &a);
         return b;
@@ -231,13 +232,45 @@ struct Renderer {
         for (int i = 0; i < FIF; i++) { freeBuf(uidx[i]); freeBuf(ubld[i]); uidx[i] = makeBuf(tmin(c.box.size() * 5 + 64, (size_t)8000000) * 4, SB); ubld[i] = makeBuf((c.bld.size() + 16) * sizeof(BldU), SB); } fine = .35f;
         if (sky.w != City::SX || sky.d != City::SZ) { const VkImageUsageFlags TD_ = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT; freeImg(sky); freeImg(top); sky = makeImg(VK_FORMAT_R8_UNORM, City::SX, City::SY, TD_, City::SZ); top = makeImg(VK_FORMAT_R16_SFLOAT, City::HX, City::HZ, TD_); } // a city of another size
         fill(sky, c.sky.data(), c.sky.size()); std::vector<u16> t(c.top.size()); for (size_t i = 0; i < t.size(); i++) t[i] = half(c.top[i]); fill(top, t.data(), t.size() * 2);
-        c.lap("card"); ball.resize(c.box.size()); City::chunks(ball.size(), [&](size_t i) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; });
+        freeBuf(pending[0]); freeBuf(pending[1]); c.lap("card"); balls(c, ball, bunch);
+        c.lap("bunches"); LOG("      ms: %s", c.lap.s.c_str()); LOG("      card: %d boxes in %d bunches, %.0f MB", (int)ball.size(), (int)bunch.size(), (boxes.size + looks.size + 2 * (uidx[0].size + ubld[0].size)) / 1048576.0); fresh = true; writeSet();
+    }
+    // ---- the endless downtown: the next piece is copied to the card by another thread while this one is still being drawn
+    struct Ready { Buf boxes = {}, looks = {}, cells = {}, skyS = {}, topS = {}, uidx[FIF] = {}, ubld[FIF] = {}; std::vector<Ball> ball; std::vector<Bunch> bunch; };
+    std::vector<std::pair<u64, Buf>> trash; Buf pending[2] = {}; // trash: from which frame on nobody reads it any more
+    void toss(Buf& b) { if (b.b) trash.push_back({ frames + FIF + 1, b }); b = Buf(); }
+    void drop(Ready& r) { freeBuf(r.boxes); freeBuf(r.looks); freeBuf(r.cells); freeBuf(r.skyS); freeBuf(r.topS); for (int i = 0; i < FIF; i++) freeBuf(r.uidx[i]), freeBuf(r.ubld[i]); }
+    // asking the card for memory holds up the picture for some 40 ms, so the buffers of earlier pieces are used again
+    std::mutex sparing; std::vector<Buf> spare; static const VkBufferUsageFlags ANY_ = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    Buf getBuf(size_t n) { { std::lock_guard<std::mutex> l(sparing); int best = -1; for (int i = 0; i < (int)spare.size(); i++) if (spare[i].size >= n && spare[i].size < 3 * n + 65536 && (best < 0 || spare[i].size < spare[best].size)) best = i; if (best >= 0) { Buf b = spare[best]; spare.erase(spare.begin() + best); return b; } } return makeBuf(n + n / 4 + 256, ANY_); }
+    void keepBuf(Buf& b) { if (b.b) { std::lock_guard<std::mutex> l(sparing); if (b.p && spare.size() < 40) spare.push_back(b), b = Buf(); } freeBuf(b); }
+    void warm(const City& c) { Ready r[2]; for (Ready& q : r) prepare(c, q); for (Ready& q : r) { for (Buf* b : { &q.boxes, &q.looks, &q.cells, &q.skyS, &q.topS }) keepBuf(*b); for (int i = 0; i < FIF; i++) keepBuf(q.uidx[i]), keepBuf(q.ubld[i]); } }
+    void cool(Ready& r) { VKC(vkDeviceWaitIdle(dev)); drop(r); for (auto& t : trash) freeBuf(t.second); trash.clear(); for (Buf& b : spare) freeBuf(b); spare.clear(); }
+    void prepare(const City& c, Ready& r) {
+        drop(r); auto put_ = [&](const void* p, size_t n, VkBufferUsageFlags) { Buf b = getBuf(n); memcpy(b.p, p, n); return b; }; const VkBufferUsageFlags SB = 0, TS = 0;
+        r.boxes = put_(c.box.data(), c.box.size() * sizeof(Box), SB); r.looks = put_(c.looks.data(), c.looks.size() * sizeof(Look), SB); r.cells = put_(c.cells.data(), c.cells.size() * 4, SB); r.skyS = put_(c.sky.data(), c.sky.size(), TS);
+        std::vector<u16> t(c.top.size()); for (size_t i = 0; i < t.size(); i++) t[i] = half(c.top[i]); r.topS = put_(t.data(), t.size() * 2, TS);
+        for (int i = 0; i < FIF; i++) r.uidx[i] = getBuf(tmin(c.box.size() * 5 + 64, (size_t)8000000) * 4), r.ubld[i] = getBuf((c.bld.size() + 16) * sizeof(BldU));
+        balls(c, r.ball, r.bunch);
+    }
+    void adopt(Ready& r, vec3 d) { // between two frames
+        auto take = [&](Buf& a, Buf& b) { toss(a); a = b; b = Buf(); };
+        take(boxes, r.boxes); take(looks, r.looks); take(cells, r.cells); take(pending[0], r.skyS); take(pending[1], r.topS); for (int i = 0; i < FIF; i++) take(uidx[i], r.uidx[i]), take(ubld[i], r.ubld[i]);
+        ball.swap(r.ball); bunch.swap(r.bunch); pcam -= d;
+    }
+    void sendPending(VkCommandBuffer c) {
+        for (int k = 0; k < 2; k++) if (pending[k].b) {
+            Img& m = k ? top : sky; to(c, m, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL); VkBufferImageCopy bc = {}; bc.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; bc.imageExtent = { (u32)m.w, (u32)m.h, (u32)m.d };
+            vkCmdCopyBufferToImage(c, pending[k].b, m.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bc); to(c, m, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); toss(pending[k]);
+        }
+    }
+    static void balls(const City& c, std::vector<Ball>& ball, std::vector<Bunch>& bunch) {
+        ball.resize(c.box.size()); City::chunks(ball.size(), [&](size_t i) { const Box& b = c.box[i]; Ball& o = ball[i]; o.h = V(b.sx * VX / 2, b.sy * VX / 2, b.sz * VX / 2); o.c = V(b.x0 * VX, b.y0 * VX, b.z0 * VX) + o.h; o.r = len(o.h); o.amp = c.bld[b.bld].amp * 1.75f; o.lean = 0; });
         bunch.clear(); for (size_t i = 0; i < ball.size();) { // up to 64 that follow each other, as long as they are close: whatever was built together is
             Bunch g; g.a = (u32)i; vec3 lo = ball[i].c - ball[i].h, hi = ball[i].c + ball[i].h; g.amp = ball[i].amp; g.big = ball[i].r; size_t k = i + 1;
             for (; k < ball.size() && k < i + 64 && g.big < 2000; k++) { const Ball& o = ball[k]; if (o.r > 2000) break; const vec3 a = o.c - o.h, b = o.c + o.h, l = V(tmin(lo.x, a.x), tmin(lo.y, a.y), tmin(lo.z, a.z)), h = V(tmax(hi.x, b.x), tmax(hi.y, b.y), tmax(hi.z, b.z)); if (len(h - l) > 600 && len(h - l) > 3 * g.big) break; lo = l; hi = h; g.amp = tmax(g.amp, o.amp); g.big = tmax(g.big, o.r); }
             g.b = (u32)k; g.c = (lo + hi) * .5f; g.r = len(hi - lo) * .5f; bunch.push_back(g); i = k;
         }
-        c.lap("bunches"); LOG("      ms: %s", c.lap.s.c_str()); LOG("      card: %d boxes in %d bunches, %.0f MB", (int)ball.size(), (int)bunch.size(), (boxes.size + looks.size + 2 * (uidx[0].size + ubld[0].size)) / 1048576.0);        fresh = true; writeSet();
     }
     void writeSet() {
         if (!scene.i || !boxes.b) return;
@@ -272,6 +305,7 @@ struct Renderer {
     void draw(FrameDesc& f) {
         if (dirty && !makeSwap()) { Sleep(20); return; }
         VKC(vkWaitForFences(dev, 1, &fence[fr], VK_TRUE, ~0ull));
+        for (size_t i = 0; i < trash.size();) if (frames >= trash[i].first) keepBuf(trash[i].second), trash.erase(trash.begin() + i); else i++;
         if (frames >= FIF) { u64 t[7]; if (vkGetQueryPoolResults(dev, qp, fr * 8, 7, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) for (int i = 0; i < 6; i++) gpu[i] = (t[i + 1] - t[i]) * tick * 1e-6f; }
         u32 im = 0; VkResult r = vkAcquireNextImageKHR(dev, sc, ~0ull, semAcq[fr], VK_NULL_HANDLE, &im); if (r == VK_ERROR_OUT_OF_DATE_KHR) { dirty = true; return; } if (r == VK_SUBOPTIMAL_KHR) dirty = true; else VKC(r);
         FrameU& u = f.u_; const float aspect = RW / (float)RH, ty = tanf(f.fov / 2), tx = ty * aspect;
@@ -291,7 +325,7 @@ struct Renderer {
         static std::vector<u64> key; key.clear(); static std::vector<u32> inside; inside.clear(); u32* ix = (u32*)uidx[fr].p; u32 ni = 0; const float kx = sqrtf(1 + tx * tx), ky = sqrtf(1 + ty * ty), pix = 2 * ty / RH;
         const u32 most = (u32)(uidx[fr].size / 4); const float wd = city->wind;
         for (const Bunch& g : bunch) {
-          { const vec3 d = g.c - f.cam; const float R = g.r + g.amp * wd, z = dot(d, f.f); if (z < -R || fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky || g.big < (z - g.r) * pix * fine) continue; }
+          { const vec3 d = g.c - f.cam; const float R = g.r + g.amp * wd, z = dot(d, f.f); if (z < -R || fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky || g.big < (z - g.r) * pix * fine) continue; if (u.hall[3] > 0 && g.big < 2000 && d.x * d.x + d.z * d.z > (u.hall[3] + R) * (u.hall[3] + R)) continue; }
           for (u32 i = g.a; i < g.b; i++) {
             Ball& b = ball[i]; b.lean = b.amp * wd; const vec3 d = b.c - f.cam; const float R = b.r + b.lean, z = dot(d, f.f); if (z < -R) continue; if (fabsf(dot(d, f.r)) - tmax(z, 0.f) * tx > R * kx || fabsf(dot(d, f.u)) - tmax(z, 0.f) * ty > R * ky) continue; if (b.r < z * pix * fine) continue;
             vec3 e = V(tmax(0.f, fabsf(d.x) - b.h.x), tmax(0.f, fabsf(d.y) - b.h.y), tmax(0.f, fabsf(d.z) - b.h.z)); float dist = len(e);
@@ -323,7 +357,7 @@ struct Renderer {
         }
         u32 nu = (u32)tmin(f.ui.size(), (size_t)(ui_[fr].size / sizeof(UiV)) / 3 * 3); if (nu) memcpy(ui_[fr].p, f.ui.data(), nu * sizeof(UiV));
 
-        VKC(vkResetFences(dev, 1, &fence[fr])); VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi)); vkCmdResetQueryPool(c, qp, fr * 8, 8); int nq = 0; auto stamp = [&] { vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, qp, fr * 8 + nq++); }; stamp();
+        VKC(vkResetFences(dev, 1, &fence[fr])); VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi)); vkCmdResetQueryPool(c, qp, fr * 8, 8); int nq = 0; auto stamp = [&] { vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, qp, fr * 8 + nq++); }; stamp(); sendPending(c);
         Push P = { uf[fr].at, boxes.at, looks.at, ubld[fr].at, uidx[fr].at, uinst[fr].at, cells.at, { -1, 0, 0, 0 } }; const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; auto push = [&](float a, float b = 0, float d = 0, float e = 0) { P.m[0] = a; P.m[1] = b; P.m[2] = d; P.m[3] = e; vkCmdPushConstants(c, pl, VF, 0, sizeof P, &P); }; auto pipe = [&](VkPipeline p) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); };
         vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &ds, 0, 0); VkDeviceSize zero = 0; vkCmdBindVertexBuffers(c, 0, 1, &verts.b, &zero); const VkImageLayout CA = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, DA = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         auto meshes = [&](int p) { for (int m = 0; m < MESHES; m++) for (int l = 0; l < LODS; l++) if (grp[p][m][l].n) vkCmdDraw(c, models->at[m][l].count, grp[p][m][l].n, models->at[m][l].first, grp[p][m][l].first); };

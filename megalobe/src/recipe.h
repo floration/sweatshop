@@ -94,3 +94,12 @@ static void layout(const Recipe& r) {
     HALL_Z0 = r.ultra ? (JX - 7) * CELL - 2.f : -1e6f; HALL_Z1 = r.ultra ? HALL_Z0 + 484 : -1e6f + 1;
     AIR_X = CITY_X + 300; AIR_Z0 = JX * CELL - 1750.f; AIR_Z1 = JX * CELL + 1750.f; TRIO = trioFits(r);
 }
+
+// Downtown without an end: it is made in tiles of so many blocks, and so many of them each way stand at a time. The rest is made as one gets there
+static const int TILE = 14, SPAN = 7;
+static bool g_endless = false; static int WTI = 0, WTJ = 0; // is it on, and which tile the corner of what stands now is (main thread only, for the names of the streets)
+static int fdiv(int a, int b) { return a >= 0 ? a / b : -((b - 1 - a) / b); }
+static void layoutEndless() {
+    I0 = J0 = 0; GX = GZ = DGX = DGZ = TILE * SPAN; HC = IW = IE = JX = JN = JS = RT = NONE; RAILS = 0; CITY_X = CITY_Z = (float)GX * CELL; TRIO = false;
+    HWY_X = -1e6f; HALL_Z0 = -1e6f; HALL_Z1 = -1e6f + 1; AIR_X = -1e6f; AIR_Z0 = AIR_Z1 = -1e6f;
+}

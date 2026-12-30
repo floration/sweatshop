@@ -53,6 +53,12 @@ points at the lift or door you need next, and the map shows where the glass lift
 
 The game counts the tower roofs you got to without flying there. Helicopters wait on some of them, on the skyport and at the airport.
 
+ENDLESS DOWNTOWN
+  On the title page. Nothing but downtown, and it goes on being built in whichever direction you go, for as long as you go. You start on foot with
+  a super car, a flying car and a super jet close by. No jobs, zones or airport here. What you have been through is still the same when you come
+  back, and it belongs to the number of the city you came from. The haze is thicker than usual: it hides where the building goes on, 4 km away.
+  BACK TO THE TITLE brings you back to your own city. How far you got is not saved.
+
 CITY CREATOR
   On the title page. Everything the standard city is made from can be set there: how many blocks downtown has (9 x 12 to 160 x 160); for each
   side of it whether there is a zone, how deep it is and what it is made of (homes, works, shops, offices); how many ultrascrapers,
@@ -111,13 +117,15 @@ BUILD
   "speed" times how long nine cities take, small to giant, with a fingerprint of everything that comes out: whoever makes it quicker still
   compares those. src\finish.inl and Laps in src\base.h say what takes how long.
   "rules city2 as 4" is the long test on odd city 4, "odd 1 shots" takes pictures of odd city 1.
+  "endless" checks that pieces of the endless downtown fit each other, travels through it and takes pictures; "endless soak" changes pieces for 4 minutes.
   "live" runs the real game from title to quit. Crashes are noted in megalobe.log as an address; obj\megalobe.map says where that is.
 
 HOW IT WORKS
   src\city.h     the city. It grew out of the city generator in ..\ggscapes (src\gen_fortworth.h)
   src\finish.inl     what is worked out once it stands: rooms and doors, the pieces for the card, how much sky one sees. On several threads
   src\recipe.h   the numbers a city is made from, and the measures that follow from them
-  src\creator.inl    the pages of the city creator
+  src\endless.h  the endless downtown: builds the next piece on another thread and puts it in place of the old one
+  src\creator.inl   the pages of the city creator
   src\districts.inl  the districts, the raised roads, the airport and the skyport
   src\quarters.inl   the poor and the rich neighborhoods
   src\art.h      graffiti: every piece, tag and mural is painted when the game starts

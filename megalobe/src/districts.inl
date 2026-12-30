@@ -455,7 +455,8 @@ void bridges() { // from house to house across the street, a few floors up
     std::vector<std::vector<int>> at(GX + 1); const int most = tmax(260, 260 * (GX * GZ / 100) / 36); for (size_t k = 0; k < foot.size(); k++) { const Foot& a = foot[k]; const int i = ifloor(a.x0 / CELL); if (fabsf(a.x0 - i * CELL - 10) < .1f && i >= 0 && i <= GX) at[i].push_back((int)k); }
     int n = 0;
     for (const Foot& a : foot) { // a is on the west side
-        const int i = ifloor(a.x1 / CELL) + 1; if (fabsf(a.x1 - i * CELL + 10) > .1f || i > GX || i == IW || i == IE || n > most) continue;
+        const int i = ifloor(a.x1 / CELL) + 1; if (fabsf(a.x1 - i * CELL + 10) > .1f || i > GX || i == IW || i == IE || (n > most && !endless)) continue;
+        if (endless) { const int p = ifloor(a.x0 / CELL), q = ifloor(a.z0 / CELL); salt = hs3(wi(p), wj(q), 3000 + (int)(a.x0 - p * CELL) * 100 + (int)(a.z0 - q * CELL)); }
         for (int k : at[i]) { const Foot& b = foot[k]; const float z0 = tmax(a.z0, b.z0) + 2, z1 = tmin(a.z1, b.z1) - 2; if (z1 - z0 < 8 || rn() > .16f) continue; const int f = 2 + ri(tmin(9, tmin(a.f, b.f) - 3)); walls(0, a.x1 - .5f, floorf(z0 + rn() * (z1 - z0 - 8)), 21, 8, f, f + 1, L[ri(2)]); n++; break; }
     }
 }

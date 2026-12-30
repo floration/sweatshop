@@ -205,7 +205,7 @@ vec3 ground(vec2 p, vec2 gx, vec2 gy, float w) {
     if (st) lay = lay == 10u ? 12u : lay == 11u || lay == 14u ? 13u : 0u; // the streets of the poor and of the rich
     if (lay == 6u) return field(p, w);
     vec3 a = textureGrad(tGround, vec3(l / 96.0, float(lay)), gx / 96.0, gy / 96.0).rgb;
-    return a * (.86 + .28 * textureLod(tNoise, vec3(p / 340.0, .3), 0).r);
+    return a * (.86 + .28 * textureLod(tNoise, vec3((p + vec2(FR.zen.w, FR.hor.w)) / 340.0, .3), 0).r); // zen.w, hor.w: how far the whole city was moved, in the endless one
 }
 
 // ---- roads, runways and aprons: painted here, so that they can be of any size. a: meters from the middle, b: along it, h: half the width,

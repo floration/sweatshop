@@ -24,6 +24,6 @@ void main() {
         c = vec3(.20, .19, .09) * (FR.sunC.rgb * max(FR.sun.y, 0.0) + FR.amb.rgb);
         float L = FR.cam.y / max(-d.y, 1e-6);
         c = mix(haze(c, d * min(L, 400000.0)), haze(skyCol(d), d * 60000.0), smoothstep(90000.0, 330000.0, L)); // from very high up it fades into the sky
-    } else c = haze(c, d * 60000.0);
+    } else c = haze0(c, d * 60000.0);
     oC = vec4(c, 1);
 }

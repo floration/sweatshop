@@ -81,7 +81,7 @@ float thick(float y0, float dy, float L, float H) { // what lies between two hei
     float k = dy / H;
     return exp(-max(y0, 0.0) / H) * L * (abs(k) < 1e-3 ? 1.0 - k * .5 : (1 - exp(-k)) / k);
 }
-vec3 haze(vec3 col, vec3 rel) {
+vec3 haze0(vec3 col, vec3 rel) {
     float L = length(rel);
     vec3 d = rel / max(L, 1e-4);
     float a = (thick(FR.cam.y, rel.y, L, 2600.0) * 7.5e-5 + thick(FR.cam.y, rel.y, L, 260.0) * 7.0e-5) * FR.windv.w;
@@ -89,6 +89,13 @@ vec3 haze(vec3 col, vec3 rel) {
     vec3 in_ = skyCol(normalize(vec3(d.x, max(d.y, 0.0) * .6 + .03, d.z))) * .92;
     in_ += NIGHT * vec3(.060, .036, .020) * exp(-max(FR.cam.y + rel.y * .5, 0.0) / 500.0); // the city lights its own haze
     return col * T + in_ * (1 - T);
+}
+// Downtown without an end: hall.w is how far one may see. What is that far off has turned into the sky behind it, so nobody sees where the city stops
+vec3 beyond(vec3 d) { vec3 e = normalize(vec3(d.x, max(d.y, 0.0), d.z) + vec3(0, 1e-5, 0)); return haze0(skyCol(e), e * 60000.0); }
+vec3 haze(vec3 col, vec3 rel) {
+    vec3 c = haze0(col, rel);
+    if (FR.hall.w > 0.0) c = mix(c, beyond(rel / max(length(rel), 1e-4)), smoothstep(FR.hall.w * .45, FR.hall.w, length(rel.xz)));
+    return c;
 }
 
 // ---- how much light gets to a place

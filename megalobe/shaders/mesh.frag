@@ -14,7 +14,7 @@ void main() {
     if (m == 4) a *= vT.rgb; else if (m == 7) a *= mix(vec3(1), vT.rgb, .6);
     if (m == 2) e = vec3(1, .93, .8) * mix(.5, 5.0, NIGHT);
     if (m == 3) e = vec3(1, .06, .03) * mix(.25, 1.6, NIGHT) * (1 + 3 * vX.x);
-    if (m == 5) e = vec3(1, .05, .03) * (fract(FR.cam.w * .7 + wp.x * .013) < .22 ? mix(1.2, 6.0, NIGHT) : .10);
+    if (m == 5) e = vec3(1, .05, .03) * (fract(FR.cam.w * .7 + wp.x * (17.0 / 1344.0)) < .22 ? mix(1.2, 6.0, NIGHT) : .10);
     if (m == 6) e = vec3(1, .74, .44) * mix(.35, 5.0, NIGHT);
     if (m == 9 || m == 10) { bool on = (fract(FR.cam.w * 2.2) < .5) == (m == 9); e = (m == 9 ? vec3(1, .04, .03) : vec3(.05, .16, 1)) * (on && vX.x > .5 ? mix(4.0, 9.0, NIGHT) : .06); }
     if (m == 8) e = vT.rgb * mix(.8, 2.5, NIGHT);

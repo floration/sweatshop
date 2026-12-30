@@ -52,6 +52,8 @@ struct City {
     u32 seed = 1;
     float wind = 1;
     double t = 0;
+    bool endless = false; int ti = 0, tj = 0; // a piece of the downtown without an end, and which tile is at its corner. What is where depends only on the numbers in the whole of it:
+    int wi(int i) const { return i + ti * TILE; } int wj(int j) const { return j + tj * TILE; } double wx() const { return ti * (double)(TILE * CELL); } double wz() const { return tj * (double)(TILE * CELL); }
     int count[8] = {};
     Field<std::vector<Act>> act;
     struct Drive { vec3 p; float yaw; int kind; }; std::vector<Drive> drive; // cars in front of a house. kind: 0 loud, 1 long, 2 rusty
@@ -292,9 +294,10 @@ struct City {
     void block(int i, int j) {
         const float X = i * CELL + 10.0f, Z = j * CELL + 10.0f;
         float near_ = 1e9f; // how far to something that is really tall
-        for (int g : giants) { const Bld& b = bld[g]; near_ = tmin(near_, sqrtf((b.cx - X) * (b.cx - X) + (b.cz - Z) * (b.cz - Z)) * (b.size == 3 ? .7f : 1)); }
+        if (endless) { salt = hs3(wi(i), wj(j), 1000); for (const vec3& g : nearBy[(j / TILE) * SPAN + i / TILE]) near_ = tmin(near_, sqrtf((g.x - X) * (g.x - X) + (g.z - Z) * (g.z - Z)) * g.y); }
+        else for (int g : giants) { const Bld& b = bld[g]; near_ = tmin(near_, sqrtf((b.cx - X) * (b.cx - X) + (b.cz - Z) * (b.cz - Z)) * (b.size == 3 ? .7f : 1)); }
         if (near_ > 1e8f) near_ = hypotf(HWY_X - X, JX * CELL - Z); // no towers: it is densest in the middle
-        const float dense = clampf(1.15f - near_ / 1100, .12f, 1) * (.55f + .75f * hf((i - I0) / 3, (j - J0) / 3, seed + 9)), h = rn();
+        const float dense = clampf(1.15f - near_ / 1100, .12f, 1) * (.55f + .75f * hf(endless ? fdiv(wi(i), 3) : (i - I0) / 3, endless ? fdiv(wj(j), 3) : (j - J0) / 3, seed + 9)), h = rn();
         layer[j][i] = G_PLAZA;
         if (rn() < .018f) { site(X, Z); return; }
         if (h < .045f * green()) { // a park
@@ -613,7 +616,7 @@ struct City {
     mutable Laps lap;
     void build(u32 s) { const Recipe r = rc; build(s, r); }
     void build(u32 s, const Recipe& r) {
-        lap = Laps(); made++; rc = r; tidy(rc); layout(rc); SK = GX * GZ > 10000 ? 2 : 1; SX = GX * 4 / SK; SZ = GZ * 4 / SK; HX = GX * 12; HZ = GZ * 12; quarters();
+        endless = g_endless = false; ti = tj = WTI = WTJ = 0; lap = Laps(); made++; rc = r; tidy(rc); layout(rc); SK = GX * GZ > 10000 ? 2 : 1; SX = GX * 4 / SK; SZ = GZ * 4 / SK; HX = GX * 12; HZ = GZ * 12; quarters();
         memset(asked, 0, sizeof asked); asked[3] = rc.ultra; for (int z = 0; z < 5; z++) if (!z || rc.deep[z - 1]) { asked[2] += rc.mega[z]; asked[1] += rc.huge[z]; asked[!z || rc.kind[z - 1] == 2 ? 4 : 6] += rc.wide[z]; asked[5] += rc.large[z]; }
         seed = s; salt = 0; sky2.clear(); skyS = FU(300); skyY = skyS * 4 + 2.f; rampUp.clear();
         looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear(); smoke.clear(); crane.clear(); gondola.clear(); route.clear(); foot.clear(); drive.clear(); giants.clear(); act.make(GX, GZ); prop.make(GX, GZ); own.make(GX, GZ, -1); layer.make(GX, GZ, G_PLAZA); cells.assign((size_t)(GX + 2) * (GZ + 2), 0);
@@ -670,9 +673,47 @@ struct City {
         settle();
         lap("people"); LOG("      ms: %s", lap.s.c_str());
     }
+
+    // ---- downtown without an end. A tile knows from its own numbers which large ones stand on it, so its neighbors can ask before it is there
+    struct Big { int what, kind, i, j, w, d, copy; const char* name; }; // what: 0 ultra, 1 fab, 2 mega, 3 huge, 4 large. i, j: within the tile
+    std::vector<std::vector<vec3>> nearBy; // for every tile the really tall ones around it. y: how much their distance counts
+    static void tilePlan(u32 seed, int a, int b, std::vector<Big>& o) {
+        o.clear(); u32 n = 0; const u32 own_ = hs3(seed, a, b); auto rn = [&] { return hf(own_, ++n, 401); }; auto ri = [&](int k) { return tmin(k - 1, (int)(rn() * k)); }; bool used[TILE][TILE] = {};
+        auto put = [&](int what, int kind, int w, int d, int copy, const char* name) { // the outermost blocks stay free, so nothing large ever stands across a border
+            for (int q = 0; q < 60; q++) { const int i = 1 + ri(TILE - 1 - w), j = 1 + ri(TILE - 1 - d); bool ok = true; for (int y = j; y < j + d; y++) for (int x = i; x < i + w; x++) ok &= !used[y][x]; if (!ok) continue; for (int y = j; y < j + d; y++) for (int x = i; x < i + w; x++) used[y][x] = true; const Big g = { what, kind, i, j, w, d, copy, name }; o.push_back(g); return; }
+        };
+        static const char* const U[] = { "Ninefold", "The Shelves", "Highwater", "Hanging Gardens", "Long Tall", "Seven Orchards", "Cloudbreak", "The Ladders" }; static const char* const N[6] = { "TERAFAB", "GIGAWELD", "EXAPRESS", "PETACAST", "MEGALOOM", "OMNIMILL" };
+        static const int WS[6][2] = { { 6, 10 }, { 7, 5 }, { 5, 6 }, { 4, 6 }, { 6, 4 }, { 4, 4 } }, MS[8][2] = { { 3, 3 }, { 4, 2 }, { 4, 4 }, { 2, 3 }, { 3, 3 }, { 3, 3 }, { 3, 3 }, { 4, 2 } }, HS[8][2] = { { 2, 2 }, { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 2 }, { 2, 1 }, { 1, 1 }, { 1, 1 } };
+        if (rn() < .62f) { const int k = ri(8), shelf = k & 1; put(0, shelf, shelf ? 3 : 4, 4, 1 + ri(4), U[k]); }
+        if (rn() < .16f) { const int k = ri(6); put(1, k, WS[k][0], WS[k][1], 0, N[k]); }
+        for (int k = 1 + ri(2); k > 0; k--) { const int q = ri(7), m = q > 4 ? q + 1 : q; put(2, m, MS[m][0], MS[m][1], 0, ""); }
+        for (int k = 1 + ri(3); k > 0; k--) { const int q = ri(8); put(3, q, HS[q][0], HS[q][1], 0, ""); }
+        for (int k = 1 + ri(3); k > 0; k--) { const int q = ri(20); put(4, q, q % 5 == 4 ? 2 : 1, 1, 0, ""); }
+    }
+    void buildEndless(u32 s, int a, int b) { // the tiles from a, b on. May run on another thread, as long as the mode is on already
+        lap = Laps(); made++; endless = true; ti = a; tj = b; rc = Recipe(); rc.w = rc.l = TILE * SPAN; for (int& d : rc.deep) d = 0; rc.poor = rc.rich = rc.skyport = 0;
+        if (!g_endless) { layoutEndless(); g_endless = true; SKY_H = 5600; TOP_H = 5300; SK = 1; SX = GX * 4; SZ = GZ * 4; HX = GX * 12; HZ = GZ * 12; quarters(); }
+        seed = s; salt = 0; sky2.clear(); skyS = FU(300); skyY = skyS * 4 + 2.f; rampUp.clear(); strad0 = -100; memset(asked, 0, sizeof asked);
+        looks.clear(); mass.clear(); box.clear(); bld.clear(); high.clear(); spot.clear(); lift.clear(); pad.clear(); smoke.clear(); crane.clear(); gondola.clear(); route.clear(); foot.clear(); drive.clear(); giants.clear(); gateway.clear(); act.make(GX, GZ); prop.make(GX, GZ); own.make(GX, GZ, -1); layer.make(GX, GZ, G_PLAZA); cells.assign((size_t)(GX + 2) * (GZ + 2), 0); resV.assign((GX + 1) * GZ, 0); resH.assign(GX * (GZ + 1), 0);
+        memset(count, 0, sizeof count); memset(paved, 0, sizeof paved); ids = 100; Bld none = {}; none.period = 1; bld.push_back(none);
+        looks.push_back(mk(concrete(), concrete(), accent(), glassy(), 0, 0, T_PLAIN)); solid(0, -14000, -8, -14000, CITY_X + 14000, 0, CITY_Z + 14000, 0, K_EARTH);
+        { Look c = mk(lin(.66f, .64f, .60f), lin(.6f, .6f, .58f), accent(), glassy(), 0, 0, T_PLAIN); c.k[LK_TAG] = 100; c.k[LK_WORN] = 1; conc = add(c); }
+        const int R = 2, P = SPAN + 2 * R; std::vector<std::vector<Big>> plan(P * P); for (int y = 0; y < P; y++) for (int x = 0; x < P; x++) tilePlan(seed, a + x - R, b + y - R, plan[y * P + x]);
+        nearBy.assign(SPAN * SPAN, std::vector<vec3>());
+        for (int y = 0; y < SPAN; y++) for (int x = 0; x < SPAN; x++) for (int v = -R; v <= R; v++) for (int u = -R; u <= R; u++) for (const Big& g : plan[(y + v + R) * P + x + u + R]) if (g.what == 0 || g.what == 2) nearBy[y * SPAN + x].push_back(V(((x + u) * TILE + g.i + g.w * .5f) * CELL, g.what ? 1.f : .7f, ((y + v) * TILE + g.j + g.d * .5f) * CELL));
+        for (int y = 0; y < SPAN; y++) for (int x = 0; x < SPAN; x++) { int k = 0; for (const Big& g : plan[(y + R) * P + x + R]) {
+            const int i = x * TILE + g.i, j = y * TILE + g.j; salt = hs3(a + x, b + y, 500 + k++);
+            if (g.what == 0) { if (g.kind) ultraShelf(i, j, g.copy, g.name); else ultraBundle(i, j, g.copy, g.name); } else if (g.what == 1) fab(i, j, g.w, g.d, g.name);
+            else if (g.what == 2) { if (g.kind > 5) megaOf(g.kind, i, j, g.w, g.d); else mega(g.kind, i, j, g.w, g.d); } else if (g.what == 3) { if (g.kind == 5 || g.kind == 6) hugeOf(g.kind, i, j, g.w, g.d); else huge(g.kind, i, j, g.w, g.d); } else large(4, g.kind, i, j, g.w, g.d);
+        } }
+        lap("giants"); for (int j = 0; j < GZ; j++) for (int i = 0; i < GX; i++) if (own[j][i] == -1) block(i, j);
+        lap("downtown"); salt = 3; bridges(); streets(); lap("streets"); finish(); settle(); lap("people");
+    }
+
     void streets() {
         for (int j = 0; j < GZ; j++)
             for (int i = 0; i < GX; i++) {
+                if (endless) salt = hs3(wi(i), wj(j), 2000);
                 const float X = (float)i * CELL, Z = (float)j * CELL;
                 const bool w = open(true, i, j), n = open(false, i, j), e = open(true, i + 1, j), s = open(false, i, j + 1);
                 solid(0, X + (w ? 6 : 0), 0, Z + (n ? 6 : 0), X + 96 - (e ? 6 : 0), .25f, Z + 96 - (s ? 6 : 0), 0, K_SLAB);

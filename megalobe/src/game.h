@@ -41,7 +41,7 @@ struct Game {
     std::vector<u8> seen; std::vector<int> had; std::vector<float> crown; bool flew = false; int zone = -1; float zoneT = 0; // had: from the save file
     int roofs() const { int n = 0; for (float y : crown) n += y > 0; return n; }
     int found() const { int n = 0; for (u8 s : seen) n += s; return n; }
-    static int zoneAt(const City& C, vec3 p) { if (p.x > AIR_X - 40 && p.x < AIR_X + AIR_W && p.z > AIR_Z0 && p.z < AIR_Z1) return 5; if (p.y > C.skyY - 12) for (const City::Strip& s : C.sky2) if (fabsf(p.x - s.x) < 42 && p.z > s.z0 && p.z < s.z1 && p.y < C.skyY + 58) return 6; if (p.x < 0 || p.z < 0 || p.x > CITY_X || p.z > CITY_Z) return 7; if (p.y < 200) { const int q = City::quarterOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); if (q >= 0) return 8 + q; } return City::sideOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); }
+    static int zoneAt(const City& C, vec3 p) { if (C.endless) return 0; if (p.x > AIR_X - 40 && p.x < AIR_X + AIR_W && p.z > AIR_Z0 && p.z < AIR_Z1) return 5; if (p.y > C.skyY - 12) for (const City::Strip& s : C.sky2) if (fabsf(p.x - s.x) < 42 && p.z > s.z0 && p.z < s.z1 && p.y < C.skyY + 58) return 6; if (p.x < 0 || p.z < 0 || p.x > CITY_X || p.z > CITY_Z) return 7; if (p.y < 200) { const int q = City::quarterOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); if (q >= 0) return 8 + q; } return City::sideOf(tmin(GX - 1, (int)(p.x / CELL)), tmin(GZ - 1, (int)(p.z / CELL))); }
     static const char* zoneName(const Recipe& r, int z) { // z: 0 downtown, 1 to 4 the zones west, east, north, south
         static const char* const N[] = { "DOWNTOWN", "", "", "", "", "AIRPORT", "SKYPORT", "OUT OF TOWN" }, * const S[4][4] = { { "WESTSIDE HOMES", "WESTSIDE WORKS", "WEST MARKET", "WEST OFFICES" }, { "EASTSIDE HOMES", "THE WORKS", "EAST MARKET", "EAST OFFICES" }, { "NORTHSIDE HOMES", "NORTHSIDE WORKS", "NORTH MARKET", "NORTH OFFICES" }, { "SOUTHSIDE HOMES", "SOUTHSIDE WORKS", "SOUTH MARKET", "SOUTH OFFICES" } };
         return z >= 8 ? City::quarterAt(z - 8).name : z > 0 && z < 5 ? S[z - 1][r.kind[z - 1] - 1] : N[z];
@@ -55,6 +55,7 @@ struct Game {
         const int i = tmax(0, tmin(GX, ifloor(p.x / CELL + .5f))), j = tmax(0, tmin(GZ, ifloor(p.z / CELL + .5f)));
         if (p.x > AIR_X - 40 && p.z > AIR_Z0 && p.z < AIR_Z1) return "AIRPORT TERMINAL";
         static const char* const MORE[] = { "NEW ", "OLD ", "UPPER ", "LOWER " }; // when the trees run out
+        if (g_endless) { const int a = ifloor(p.x / CELL + .5f) + WTI * TILE, b = ifloor(p.z / CELL + .5f) + WTJ * TILE, c = fdiv(a, 40); return std::string(c ? MORE[c & 3] : "") + AV[1 + a - c * 40] + " & " + (b < 0 ? nth(-b) + " N" : nth(b + 1) + " S"); }
         const int d = i - I0; return (d < 0 ? "WEST " + nth(-d) : d > DGX ? "EAST " + nth(d - DGX) : d == DGX ? std::string("EAST EDGE") : d < 41 ? std::string(AV[d]) : std::string(MORE[(d - 41) / 40 & 3]) + AV[1 + (d - 41) % 40]) + " & " + nth(j + 1);
     }
     std::string spotName(const Spot& s) const {
@@ -277,7 +278,8 @@ struct Game {
     void begin() {
         C.lap = Laps(); rid = snag = RideId(); hail = -1; room = 0; cabK = -1; gateT = 0; trip = Trip(); C.gate = City::Gate(); web = zip = cling = webbed = false; webT = 1;
         hoists.assign(C.bld.size(), Hoist()); glass.assign(C.bld.size(), 0); for (const Lift& l : C.lift) glass[l.bld] = 1;
-        quitJob(); again = won = -1; storm = 0; if (planOf != C.made) plan.clear();
+        quitJob(); again = won = -1; storm = 0; if (planOf != C.made || C.endless) plan.clear();
+        if (C.endless) { beginEndless(); return; }
         every.clear(); cabsAt.y = -1e9f; C.focus = V((HC + 1) * CELL, 0, (C.strad0 + 7.f) * CELL); C.tick(t, 1); T.start(C, 5200); sweep(); veh.clear(); cur = -1; mode = FOOT; chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, blow());
         C.lap("traffic"); const float z = (C.strad0 + 7) * CELL; pos = V((HC + 1) * CELL + 8.5f, .25f, z + 40); // a few blocks south of the one that stands over the road
         yaw = -.35f; pitch = .32f; who = 0; lean = V(0, 0, 0); flew = false; zone = -1;
@@ -293,7 +295,45 @@ struct Game {
         for (int i = HC; i < HC + 2; i++) for (int j = C.strad0 + 6; j < C.strad0 + 8; j++) { std::vector<Prop>& q = C.prop[j][i]; q.erase(std::remove_if(q.begin(), q.end(), [&](const Prop& p) { return (p.mesh == P_SHELTER || p.mesh == P_CART || p.mesh == P_PLANTER || (p.mesh >= P_TREE && p.mesh <= P_TREE_C)) && fabsf(p.x - pos.x) < 12 && p.z < z + 60 && p.z > z - 40; }), q.end()); } // a clear view to begin with
         C.lap("machines");
     }
-    void wait(vec3 p, int b, int mesh, float yaw_) { static const u32 K[] = { 0x2a5a8a, 0xd8d6cc, 0x9c2f22, 0x31503c, 0x20242a }, J[] = { 0xc8ccd0, 0x4a5560, 0x7a8088 }; const u32 n = (u32)stand.size(); Stand h = { p, b, -1e9, mesh, yaw_, mesh == M_HELI ? K[n % 5] : mesh == M_JET ? J[n % 3] : mesh == M_SJET ? (b || p.y > 100 ? 0xd8d2c4u : ownTint(6)) : carTint(M_SUPER, hs(n)) }; stand.push_back(h); }
+
+    // ---- downtown without an end. A second city, with a second one of these, is made on the side; then the two change places (adopt), and everybody
+    // is moved by as much as the ground was. Nothing of it is to be seen
+    struct Home { u32 seed = 1; Recipe rc; std::vector<int> seen; } home; // the city one came from
+    int tops = 0; // roofs so far
+    void ready() { // what has to be known about a new piece. Also runs on another thread, for the one that is not there yet
+        hoists.assign(C.bld.size(), Hoist()); glass.assign(C.bld.size(), 0); for (const Lift& l : C.lift) glass[l.bld] = 1; every.clear(); cabsAt.y = -1e9f; seen.assign(C.bld.size(), 0);
+        crown.assign(C.bld.size(), 0); for (const Spot& s : C.spot) if (s.bld && s.kind == 1) crown[s.bld] = tmax(crown[s.bld], s.p.y);
+        std::vector<int> l; for (size_t i = 1; i < C.bld.size(); i++) { const int z_ = C.bld[i].size; if (!glass[i] && ((z_ >= 1 && z_ <= 3) || z_ == 5)) l.push_back((int)i); } spread((int)l.size(), [&](int k) { if (hoist(l[k]).state == 1) crown[l[k]] = hoists[l[k]].r.y; });
+        std::vector<std::pair<int, float>> up_; for (const Spot& s : C.spot) if (s.kind == 1) up_.push_back({ s.bld, s.p.y }); std::sort(up_.begin(), up_.end());
+        stand.clear(); for (const Pad& p : C.pad) for (auto s = std::lower_bound(up_.begin(), up_.end(), std::make_pair(p.bld, -1e9f)); s != up_.end() && s->first == p.bld; ++s) if (fabsf(s->second - p.p.y) < 1) { const u32 n = hs3(ifloor(p.p.x) + C.ti * TILE * CELL, ifloor(p.p.z) + C.tj * TILE * CELL, ifloor(p.p.y)) >> 4; wait(p.p, p.bld, n % 8 == 5 ? M_JET : n % 4 == 2 ? M_FLYCAR : M_HELI, (n * 7 % 4) * PI / 2, (int)(n & 0xffff)); break; }
+        sky.none();
+    }
+    void beginEndless() {
+        const int m = SPAN / 2 * TILE; pos = V(m * CELL + 8.5f, .25f, (m + TILE / 2) * CELL + 40.f); // on a border between tiles: there is always a street
+        WTI = C.ti; WTJ = C.tj; C.focus = pos; C.tick(t, 1); T.start(C, 5200); veh.clear(); cur = -1; mode = FOOT; chute = false; vel = V(0, 0, 0); weather(0); C.tick(t, blow()); yaw = 0; pitch = .25f; who = 0; lean = V(0, 0, 0); flew = false; zone = -1; tops = 0;
+        ready(); if (blocked(pos)) unstick(); startP = pos;
+        for (int mesh : { M_SUPER, M_FLYCAR, M_SJET }) { bool ok = false; const float R = mesh == M_SJET ? 11.f : 3.5f; for (float d = R + 5; d < 260 && !ok; d += 3) for (int k = 0; k < 24 && !ok; k++) { // something to get around with, on the sidewalk or on a square nearby
+            Veh v; v.mesh = mesh; v.tint = ownTint(mesh == M_SUPER ? 2 : mesh == M_FLYCAR ? 4 : 6); v.yaw = v.aimY = 0; vec3 p = pos + V(sinf(k * .2618f) * d, 0, -cosf(k * .2618f) * d); int w = 0; p.y = C.floorAt(p.x, p.z, 1.5f, 1.4f, &w); if (p.y < .2f || p.y > .6f || w || !fits(v, p)) continue;
+            bool free_ = true; for (const Veh& o : veh) free_ &= len(o.pos - p) > R + 4; const int i = ifloor(p.x / CELL), j = ifloor(p.z / CELL); for (int b = tmax(0, j - 1); b <= tmin(GZ - 1, j + 1) && free_; b++) for (int a = tmax(0, i - 1); a <= tmin(GX - 1, i + 1) && free_; a++) { for (const Prop& q : C.prop[b][a]) free_ &= fabsf(q.x - p.x) > R || fabsf(q.z - p.z) > R; for (const Parked& q : T.parked[b][a]) free_ &= len(q.pos - p) > R + 2; }
+            if (!free_) continue; v.pos = p; attach(p, 0, v.who, v.lean); addVeh(v); ok = true; } }
+        say("DOWNTOWN WITHOUT AN END. PICK A DIRECTION", 6);
+    }
+    int twin(const City& old, int b, vec3 d) const { // which one here is building b of the piece before
+        if (b <= 0 || b >= (int)old.bld.size()) return 0; const Bld& q = old.bld[b]; const float x = q.cx - d.x, z = q.cz - d.z; int r_ = 0;
+        C.homes(V(x, 0, z), 1, [&](int k) { const Bld& n = C.bld[k]; if (fabsf(n.cx - x) < .5f && fabsf(n.cz - z) < .5f && n.H == q.H && n.size == q.size && n.hx == q.hx) r_ = k; }); return r_;
+    }
+    bool settled() const { return !room && !trip.state && inLift < 0 && aboard < 0 && hail < 0; } // the ground may be changed under one
+    void adopt(Game& o, const City& old, vec3 d) { // C is the new piece already, old the one before, and d how far its corner is from the old one
+        const int di = ifloor(d.x / CELL + .5f), dj = ifloor(d.z / CELL + .5f); who = twin(old, who, d); webB = twin(old, webB, d); pos -= d; startP -= d; webA -= d;
+        for (size_t i = 0; i < veh.size(); i++) { Veh& v = veh[i]; v.pos -= d; v.who = twin(old, v.who, d); if ((int)i != cur && (v.pos.x < 60 || v.pos.z < 60 || v.pos.x > CITY_X - 60 || v.pos.z > CITY_Z - 60)) v.mesh = -1; }
+        o.seen.assign(C.bld.size(), 0); for (size_t b = 1; b < seen.size(); b++) if (seen[b]) o.seen[twin(old, (int)b, d)] = 1; o.seen[0] = 0;
+        for (const Stand& s : stand) if (t - s.gone < 300) for (Stand& n : o.stand) if (len(n.p - s.p + d) < 1) n.gone = s.gone;
+        for (int j = tmax(0, -dj); j < tmin(GZ, GZ - dj); j++) for (int i = tmax(0, -di); i < tmin(GX, GX - di); i++) for (const Parked& p : T.parked[j + dj][i + di]) if (p.mesh < 0) for (Parked& n : o.T.parked[j][i]) if (len(n.pos - p.pos + d) < .5f) n.mesh = -1;
+        for (Lift& n : C.lift) for (const Lift& l : old.lift) if (fabsf(l.x - d.x - n.x) < .5f && fabsf(l.z - d.z - n.z) < .5f && l.stop.size() == n.stop.size() && l.stop[0] == n.stop[0]) n.y = l.y, n.v = l.v, n.to = l.to;
+        std::swap(seen, o.seen); std::swap(hoists, o.hoists); std::swap(glass, o.glass); std::swap(crown, o.crown); std::swap(stand, o.stand); std::swap(T.parked, o.T.parked);
+        every.clear(); cabsAt.y = -1e9f; C.gate = City::Gate(); gateT = 0; trip = Trip(); room = 0; cabK = -1; ring = 0; liftWas = aboard = inLift = -1; plan.clear(); aiming = false; WTI = C.ti; WTJ = C.tj; C.focus = old.focus - d; C.tick(t, blow()); T.shift(di, dj);
+    }
+    void wait(vec3 p, int b, int mesh, float yaw_, int n_ = -1) { static const u32 K[] = { 0x2a5a8a, 0xd8d6cc, 0x9c2f22, 0x31503c, 0x20242a }, J[] = { 0xc8ccd0, 0x4a5560, 0x7a8088 }; const u32 n = n_ < 0 ? (u32)stand.size() : (u32)n_; Stand h = { p, b, -1e9, mesh, yaw_, mesh == M_HELI ? K[n % 5] : mesh == M_JET ? J[n % 3] : mesh == M_SJET ? (b || p.y > 100 ? 0xd8d2c4u : ownTint(6)) : carTint(M_SUPER, hs(n)) }; stand.push_back(h); }
     void unstick() { for (float d = 1; d < 60; d += 1) for (int k = 0; k < 12; k++) { vec3 p = pos + V(cosf(k * .5236f) * d, .3f, sinf(k * .5236f) * d); if (!blocked(p)) { pos = p; return; } } }
 #include "story.inl"
 
@@ -440,7 +480,7 @@ struct Game {
                 if (in_ || !hits(v, p, false)) { v.pos = p; continue; }
                 const float s = len(v.vel); v.vel = v.vel * -.4f; crashed(v, s); a = 0; break;
             }
-            const float far_ = sj ? 40000.f : 9000.f, X0 = -far_, X1 = CITY_X + far_, Z0 = -far_, Z1 = CITY_Z + far_; const vec3 q = v.pos; v.pos.x = clampf(q.x, X0, X1); v.pos.z = clampf(q.z, Z0, Z1); v.pos.y = tmin(q.y, TOP_H + (sj ? 20000.f : 4200.f)); if (len(flat(v.pos - q)) > .01f) { v.aimY = yawOf(V(CITY_X / 2, 0, CITY_Z / 2) - v.pos); if (msgT <= 0) say("NOTHING OUT HERE. BACK TO THE CITY", 3); }
+            const float far_ = C.endless ? 1e9f : sj ? 40000.f : 9000.f, X0 = -far_, X1 = CITY_X + far_, Z0 = -far_, Z1 = CITY_Z + far_; const vec3 q = v.pos; v.pos.x = clampf(q.x, X0, X1); v.pos.z = clampf(q.z, Z0, Z1); v.pos.y = tmin(q.y, TOP_H + (sj ? 20000.f : 4200.f)); if (len(flat(v.pos - q)) > .01f) { v.aimY = yawOf(V(CITY_X / 2, 0, CITY_Z / 2) - v.pos); if (msgT <= 0) say("NOTHING OUT HERE. BACK TO THE CITY", 3); }
         }
         if (hp <= 0) { v.mesh = -1; hurt(sj ? "YOU LOST THE SUPER JET" : "YOU LOST THE JET"); }
     }
@@ -464,7 +504,7 @@ struct Game {
             const float s = len(v.vel); vec3 q = v.pos + V(0, m.y, 0); if (!hits(v, q, own)) v.pos = q; vec3 back = v.vel * -.35f; back.y = v.vel.y * .5f; v.vel = back; if (own && s > 3) { ev.push_back(E_CRASH); bump(s / 75); } break;
         }
         if (own && hp <= 0) { v.mesh = -1; hurt(fc ? "YOU LOST THE FLYING CAR" : "YOU LOST THE HELICOPTER"); }
-        if (own) { v.pos.x = clampf(v.pos.x, -2500, CITY_X + 3500); v.pos.z = clampf(v.pos.z, -2500, CITY_Z + 2500); v.pos.y = tmin(v.pos.y, TOP_H + 1500); }
+        if (own) { if (!C.endless) v.pos.x = clampf(v.pos.x, -2500, CITY_X + 3500), v.pos.z = clampf(v.pos.z, -2500, CITY_Z + 2500); v.pos.y = tmin(v.pos.y, TOP_H + 1500); }
     }
     float yawV = 0;
 
@@ -534,7 +574,7 @@ struct Game {
         if (mode != FOOT || !ground) return; if (p.y < 4) flew = false; if (flew) return;
         int b = who; if (!b && z == 6) for (size_t i = 1; i < C.bld.size() && !b; i++) if (C.bld[i].size == 7 && C.bld[i].floors == 300) b = (int)i;
         if (!b || b >= (int)crown.size() || seen[b] || crown[b] <= 0 || p.y < crown[b] - 2) return;
-        seen[b] = 1; ev.push_back(E_ROOF); std::string n = C.bld[b].name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32; say("TOP OF " + n + ". " + std::to_string(found()) + " OF " + std::to_string(roofs()) + " ROOFS", 6);
+        seen[b] = 1; ev.push_back(E_ROOF); std::string n = C.bld[b].name; for (char& c : n) if (c >= 'a' && c <= 'z') c -= 32; tops++; say("TOP OF " + n + ". " + (C.endless ? "ROOF NUMBER " + std::to_string(tops) : std::to_string(found()) + " OF " + std::to_string(roofs()) + " ROOFS"), 6);
     }
     void tick(float dt, Input in) {
         if (!story(dt, in)) { blink = tmax(0.0f, blink - dt * .7f); return; }

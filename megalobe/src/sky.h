@@ -29,7 +29,16 @@ struct Sky {
 
     // ---- where one of them is
     static int lane(const Line& l) { return (int)(len(l.b - l.a) / 260); }
+    // Downtown without an end: a lane above every border between tiles, where nothing large stands. i: which border, times two, plus one for those that
+    // run east; k: which taxi, counted from the middle of the world. So a taxi stays the same one, whatever piece of the city is there
+    static const int GAP = 224;
+    struct Lane { double at, w; float across, y; int dir; };
+    Lane laneOf(int i, double T) const { const int axis = i & 1, m = (i - axis) / 2; const u32 h = hs3(m, axis, 402); Lane l; l.dir = h & 4 ? 1 : -1; l.at = l.dir * T * 34; l.w = axis ? C.wx() : C.wz(); l.across = (float)((m - (axis ? C.tj : C.ti)) * TILE * CELL); l.y = 330.f + 30 * axis + 60 * (h & 3); return l; }
     bool pose(const RideId& d, double T, Pose& o) const {
+        if (C.endless) {
+            if (d.kind == R_OWN && !d.i) { const double a = T - d.start; if (own.size() < 2 || a * 2 >= (double)own.size() - 1) return false; o = at(own, (float)a); return true; }
+            if (d.kind != R_TAXI) return false; const Lane l = laneOf(d.i, T); const float u = (float)(d.k * (double)GAP + l.at + 90 * hf(d.k, d.i, 3) - l.w); if (d.i & 1) o.p = V(u, l.y, l.across), o.yaw = l.dir * PI / 2; else o.p = V(l.across, l.y, u), o.yaw = l.dir > 0 ? PI : 0; o.pitch = -.06f; return true;
+        }
         if (d.kind == R_TAXI) { const Line& l = taxis[d.i]; const int n = lane(l); if (n < 1) return false; const float q = (float)fmod(T * l.v + 260. * d.k + 90 * hf(d.k, d.i, 3), n * 260.); o.p = mix(l.a, l.b, q / len(l.b - l.a)); o.yaw = yawOf(l.b - l.a); o.pitch = -.06f; return true; }
         if (d.kind == R_PLANE || d.kind == R_OWN) { const std::vector<Pose>& f = d.kind == R_OWN ? (d.i ? fly[4] : own) : fly[d.i]; const double a = T - d.start; if (f.size() < 2 || a * 2 >= (double)f.size() - 1) return false; o = at(f, (float)a); return true; }
         if (d.kind == R_LINER) { const std::vector<Pose>& f = fly[2 + d.k]; if (f.size() < 3) return false; o = at(f, (float)fmod(T + (2 + d.k) * 70, f.size() * .5)); return true; }
@@ -48,7 +57,8 @@ struct Sky {
     }
     static const char* name(const RideId& d) { static const char* const N[] = { "AIR TAXI", "PLANE", "SKYLINER", "TRAIN", "BLIMP", "AIR TAXI" }; return d.kind == R_OWN && d.i ? "PLANE" : d.kind == R_TAXI && d.k % 5 == 4 ? "FLYING CAR" : N[d.kind]; }
     template <class F> void each(double T, F f) const { // all that is under way right now, except hired ones
-        Pose q; RideId d; for (d.kind = R_TAXI, d.i = 0; d.i < (int)taxis.size(); d.i++) { const int n = lane(taxis[d.i]); for (d.k = 0; d.k < n; d.k++) if (pose(d, T, q)) f(d, q); }
+        Pose q; RideId d; if (C.endless) { d.kind = R_TAXI; for (int axis = 0; axis < 2; axis++) for (int m = 0; m <= SPAN; m++) { d.i = (m + (axis ? C.tj : C.ti)) * 2 + axis; const Lane l = laneOf(d.i, T); const int a = (int)floor((l.w - l.at - 90) / GAP), b = (int)ceil((l.w + CITY_X - l.at) / GAP); for (d.k = a; d.k <= b; d.k++) if (pose(d, T, q)) f(d, q); } return; }
+        for (d.kind = R_TAXI, d.i = 0; d.i < (int)taxis.size(); d.i++) { const int n = lane(taxis[d.i]); for (d.k = 0; d.k < n; d.k++) if (pose(d, T, q)) f(d, q); }
         d = RideId(); d.kind = R_PLANE; for (d.i = 0; d.i < 2; d.i++) { const double lag = d.i ? jetLag : 0, w = floor((T + lag) / 150); for (int n = 0; n < 6; n++) { d.start = (w - n) * 150 - lag; if (pose(d, T, q)) f(d, q); } }
         d = RideId(); d.kind = R_LINER; for (d.k = 0; d.k < 2; d.k++) if (pose(d, T, q)) f(d, q);
         d = RideId(); d.kind = R_TRAIN; for (d.i = 0; d.i < 2; d.i++) for (d.k = 0; d.k < (RAILS + 2) / 2; d.k++) for (d.c = 0; d.c < 8; d.c++) if (pose(d, T, q)) f(d, q);
@@ -59,6 +69,7 @@ struct Sky {
     }
 
     // ---- laid out once for every city
+    void none() { taxis.clear(); stops.clear(); own.clear(); for (auto& f : fly) f.clear(); }
     void plan(u32& r) {
         taxis.clear();
         for (int n = 0; n < 900 && taxis.size() < 18; n++) { const bool az = rnd01(r) < .6f; const float c = (3 + floorf(rnd01(r) * ((az ? GX : GZ) - 6))) * CELL, y = 105 + 620 * rnd01(r) * rnd01(r); Line l = { az ? V(c, y, -400) : V(-400, y, c), az ? V(c, y, CITY_Z + 400) : V(CITY_X + 200, y, c), 34 + 12 * rnd01(r) }; bool ok = clear(l.a, l.b, 26, 9); for (const Line& o : taxis) ok &= fabsf(o.a.y - y) > 14; if (ok) { if (rnd01(r) < .5f) std::swap(l.a, l.b); taxis.push_back(l); } }

@@ -125,7 +125,7 @@ void finish() {
     { std::vector<std::vector<int>> of(bld.size()); std::vector<u8> glass(bld.size(), 0); for (const Lift& l : lift) glass[l.bld] = 1; for (size_t i = 0; i < mass.size(); i++) if (mass[i].bld && glass[mass[i].bld]) of[mass[i].bld].push_back((int)i); landings(of); }
     BX = (GX * CELL + BM + 2432) / BIN; BZ = (GZ * CELL + BM + 2432) / BIN; far_.clear(); tower.clear(); std::vector<int> isTower(bld.size(), -1);
     for (size_t i = 1; i < bld.size(); i++) if (bld[i].amp > 2) { isTower[i] = (int)tower.size(); Tower w; w.bld = (int)i; w.x0 = w.z0 = 1e9f; w.x1 = w.z1 = -1e9f; tower.push_back(w); }
-    float high_ = 0; for (const Mass& m : mass) high_ = tmax(high_, m.y1 * VX); SKY_H = tmax(5600.f, high_ * 1.03f + 100); TOP_H = tmax(5300.f, high_);
+    float high_ = 0; if (endless) high_ = 5300; else for (const Mass& m : mass) high_ = tmax(high_, m.y1 * VX); if (!endless) SKY_H = tmax(5600.f, high_ * 1.03f + 100), TOP_H = tmax(5300.f, high_);
     // where to look for them
     struct Reach { short a, b, c, d; }; auto reach = [&](float x0, float z0, float x1, float z1, float r) { Reach q = { (short)tmax(0, ifloor((x0 - r + BM) / BIN)), (short)tmin(BX - 1, ifloor((x1 + r + BM) / BIN)), (short)tmax(0, ifloor((z0 - r + BM) / BIN)), (short)tmin(BZ - 1, ifloor((z1 + r + BM) / BIN)) }; return q; };
     std::vector<Reach> to(mass.size()); chunks(mass.size(), [&](size_t i) { const Mass& m = mass[i]; const Reach no = { 0, -1, 0, -1 }; to[i] = m.kind == K_EARTH || isTower[m.bld] >= 0 ? no : reach(m.x0 * VX, m.z0 * VX, m.x1 * VX, m.z1 * VX, m.bld ? leanAt(bld[m.bld], m.y1 * VX) : 1.0f); });
@@ -134,7 +134,8 @@ void finish() {
         if (isTower[m.bld] >= 0) { Tower& w = tower[isTower[m.bld]]; w.x0 = tmin(w.x0, m.x0 * VX); w.z0 = tmin(w.z0, m.z0 * VX); w.x1 = tmax(w.x1, m.x1 * VX); w.z1 = tmax(w.z1, m.z1 * VX); w.all.push_back((int)i); }
         if (m.x0 < -BM * 4 || m.z0 < -BM * 4 || m.x1 > (BX * BIN - BM) * 4 || m.z1 > (BZ * BIN - BM) * 4) far_.push_back((int)i);
         const Bld& own_ = bld[m.bld]; const int w_ = m.x1 - m.x0, d_ = m.z1 - m.z0; // window cleaners hang on the flat sides of large ones
-        if (m.kind == K_WALLS && (own_.size == 5 || (own_.size && own_.size < 4)) && tmin(w_, d_) >= 96 && m.y1 - m.y0 > 400 && hs3((u32)i, 3, seed) % 5 < 2) { const int f = hs3((u32)i, 4, seed) & 3; const float k = .2f + .6f * hf((u32)i, 5, seed); Gondola g = { (int)m.bld, f == 0 ? m.x0 * VX : f == 1 ? m.x1 * VX : lerpf(m.x0 * VX, m.x1 * VX, k), f == 2 ? m.z0 * VX : f == 3 ? m.z1 * VX : lerpf(m.z0 * VX, m.z1 * VX, k), m.y0 * VX, m.y1 * VX - 3, f }; gondola.push_back(g); }
+        const u32 g_ = endless ? m.seed : (u32)i;
+        if (m.kind == K_WALLS && (own_.size == 5 || (own_.size && own_.size < 4)) && tmin(w_, d_) >= 96 && m.y1 - m.y0 > 400 && hs3(g_, 3, seed) % 5 < 2) { const int f = hs3(g_, 4, seed) & 3; const float k = .2f + .6f * hf(g_, 5, seed); Gondola g = { (int)m.bld, f == 0 ? m.x0 * VX : f == 1 ? m.x1 * VX : lerpf(m.x0 * VX, m.x1 * VX, k), f == 2 ? m.z0 * VX : f == 3 ? m.z1 * VX : lerpf(m.z0 * VX, m.z1 * VX, k), m.y0 * VX, m.y1 * VX - 3, f }; gondola.push_back(g); }
     }
     std::vector<Reach> wide_(tower.size());
     for (size_t k = 0; k < tower.size(); k++) {

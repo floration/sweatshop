@@ -72,7 +72,7 @@ void act(const Act& a, float t) {
     }
 }
 void cyclist(int i, int j, float t) { // four blocks down on the right, and back up again
-    if (j % 4 || i <= 0 || j + 4 > GZ) return; const u32 h = hs3(i, j, 81); if (h % 3 == 0) return; for (int k = 0; k < 4; k++) if (!C.open(true, i, j + k)) return;
+    if (C.wj(j) % 4 || i <= 0 || j + 4 > GZ) return; const u32 h = hs3(C.wi(i), C.wj(j), 81); if (h % 3 == 0) return; for (int k = 0; k < 4; k++) if (!C.open(true, i, j + k)) return;
     const float L = 4 * CELL - 40, R = 3.35f, turn = PI * R, all = 2 * (L + turn), v = 5.2f + 1.6f * bit(h, 1); const float s = fmodf(t * v + bit(h, 2) * all, all), x0 = i * CELL, z0 = j * CELL + 20.f; vec3 p; float yaw;
     if (s < L) p = V(x0 - R, 0, z0 + s), yaw = PI; else if (s < L + turn) { const float a = (s - L) / R; p = V(x0 - cosf(a) * R, 0, z0 + L + sinf(a) * R); yaw = yawOf(V(sinf(a), 0, cosf(a))); } else if (s < 2 * L + turn) p = V(x0 + R, 0, z0 + L - (s - L - turn)), yaw = 0; else { const float a = (s - 2 * L - turn) / R; p = V(x0 + cosf(a) * R, 0, z0 - sinf(a) * R); yaw = yawOf(V(-sinf(a), 0, -cosf(a))); }
     if (len(p - eye) < 220) { static const u32 K[] = { 0xe87020, 0x20a878, 0xd03050, 0x2878c8 }; add(M_CYCLIST + (ifloor(t * 2.6f) & 1), p, yaw, rgb(K[h >> 8 & 3]), .5f); }
@@ -81,7 +81,7 @@ void living(float t) {
     lifeWas = lifeT; lifeT = t; if (lifeT - lifeWas > .5f || lifeT < lifeWas) lifeWas = lifeT; if (eye.y > 260) return; const int ci = ifloor(eye.x / CELL), cj = ifloor(eye.z / CELL);
     for (int j = tmax(0, cj - 3); j <= tmin(GZ - 1, cj + 3); j++) for (int i = tmax(0, ci - 3); i <= tmin(GX - 1, ci + 3); i++) {
         for (const Act& a : C.act[j][i]) if (len(a.p - eye) < 210) act(a, t);
-        for (int k = 0; k < 3; k++) { const u32 h = hs3(i, j * 3 + k, 83); if (h % 100 >= 13 || !C.open(true, i, j)) continue; const vec3 p = V(i * CELL + 2.f, .1f, j * CELL + 16 + 32.f * k); if (len(p - eye) > 260) continue; for (int q = 0; q < 8; q++) { const float u = fmodf(t / 5 + q / 8.f, 1); add(M_PUFF, p + V(u * u * 2.2f + .2f * sinf(q * 2.f), 4.6f * u * (1.6f - .6f * u), .8f * u * sinf(q * 4.f)), q * 2.4f + t * .1f, V(.80f, .80f, .78f), .5f, 0, 0, (.05f + .30f * u) * (1 - smooth(.6f, 1, u))); } }
+        for (int k = 0; k < 3; k++) { const u32 h = hs3(C.wi(i), C.wj(j) * 3 + k, 83); if (h % 100 >= 13 || !C.open(true, i, j)) continue; const vec3 p = V(i * CELL + 2.f, .1f, j * CELL + 16 + 32.f * k); if (len(p - eye) > 260) continue; for (int q = 0; q < 8; q++) { const float u = fmodf(t / 5 + q / 8.f, 1); add(M_PUFF, p + V(u * u * 2.2f + .2f * sinf(q * 2.f), 4.6f * u * (1.6f - .6f * u), .8f * u * sinf(q * 4.f)), q * 2.4f + t * .1f, V(.80f, .80f, .78f), .5f, 0, 0, (.05f + .30f * u) * (1 - smooth(.6f, 1, u))); } }
     }
     for (int j = tmax(0, cj - 6); j <= tmin(GZ - 1, cj + 3); j++) for (int i = tmax(0, ci - 2); i <= tmin(GX - 1, ci + 3); i++) cyclist(i, j, t);
     const int n = ifloor(t / 1.7f); if (beat(1.7f, 0) && eye.x > 0 && eye.z > 0 && eye.x < CITY_X && eye.z < CITY_Z) { const float q = hf(n, 3, 84), far_ = expf(-eye.y / 90) * (.4f + .6f * hf(n, 4, 84)); const int z = C.quarterOf(tmin(GX - 1, ci), tmin(GZ - 1, cj)); if (q < .16f && z < 3) { Cue c = { E_HORN, .055f * far_, .72f + .5f * hf(n, 5, 84) }; cue.push_back(c); } else if (q > .93f && z >= 0) { Cue c = { E_BARK, .10f * far_, .7f + .6f * hf(n, 6, 84) }; cue.push_back(c); } } // somebody, somewhere
