@@ -100,6 +100,17 @@ void main() {
     vec2 f = gl_FragCoord.xy - p.a.xy;
     if (p.b.w < 0.5) {
         vec3 c = raw(f).rgb;
+        if (p.tone.w > 0.0) {          // a sky can make bright things glow, without any style
+            float unit = p.b.z/720.0;
+            vec3 s = vec3(0);
+            for (int i = 0; i < 36; i++) {
+                float a = float(i)*2.39996, d = (1.5 + 0.075*float(i)*float(i))*unit*0.62;
+                vec3 q = one(f + vec2(cos(a), sin(a))*d);
+                s += q*smoothstep(0.80, 1.05, max(q.r, max(q.g, q.b)))*(1.0 - float(i)/40.0);
+            }
+            s *= 0.036*p.tone.w;
+            c += s*(1.0 - 0.75*clamp(c, 0.0, 1.0));
+        }
         c = c*(1.0 + 0.10*c);
         if (p.b.y > 0.5) {
             ivec2 px = ivec2(f*p.b.x);

@@ -483,6 +483,7 @@ enum { SK_AZ, SK_EL, SK_NIGHT, SK_WARM, SK_CLOUD, SK_LEVEL, SK_WIND, SK_WHERE, S
        SK_KIND, SK_THICK, SK_GLOOM, SK_FALL, SK_MUCH, SK_FOG, SK_FOGH, SK_BOLT, SK_WET, SK_LIES, SK_BOW, SK_AURORA, // weather: weather.h
        SK_PLANES, SK_BALLOONS, SK_BIRDS, SK_FLYH,                                                                   // who flies about: air.h
        SK_NEBULA, SK_NEBHUE, SK_METEORS, SK_GALAXY,                                                                 // what shines far behind it: shaders/space.glsl
+       SK_SHINE,                                                                                                    // bright things glow: post.frag
        SK_N };
 struct SkyR {
     int id; // below 100: made from a palette. 100 and up: a picture, hdri file id-100

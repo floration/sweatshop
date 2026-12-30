@@ -2076,7 +2076,7 @@ struct App {
         }
         ui.heading(x, y, w1, "far away in space");
         y += 8 * K;
-        for (int i : { (int)SK_NEBULA, (int)SK_NEBHUE, (int)SK_METEORS, (int)SK_GALAXY })
+        for (int i : { (int)SK_NEBULA, (int)SK_NEBHUE, (int)SK_METEORS, (int)SK_GALAXY, (int)SK_SHINE })
             if (i != SK_NEBHUE || s.sky.v[SK_NEBULA] > .005f) ui.slider(std::string("s") + SKY_KNOB[i], x, y, w1, SKY_KNOB[i], s.sky.v[i], skyLo(i), skyHi(i), .01f, sd.v[i]);
         if (!s.kind) {
             ui.heading(x, y, w1, "in the air");
@@ -2844,6 +2844,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("works")) worksTest(has("models"), has("scenes"), has("rules"));
     if (has("wonder")) wonderTest(has("models"), has("scenes"), has("rules"), has("lowhalf") ? 0 : has("highhalf") ? 1 : has("newest") ? 2 : -1);
     if (has("bores")) boreTest();
+    if (has("marvel")) marvelTest();
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));

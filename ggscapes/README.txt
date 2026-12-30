@@ -3,8 +3,9 @@ A generator, editor and catalog of landscapes, skies and world objects for makin
 Windows, Vulkan. Run ggscapes_prebuilt.exe, nothing to install.
 
 WHAT IS IN IT
-  Lands     start here          104 worlds made of nodes, six caves, five seas, six in outer space, 52 wonders of nature
-                                and great works and four for skiing, sculptures and graffiti (see below) among them, from a blank sheet to a village,
+  Lands     start here          105 worlds made of nodes, six caves, five seas, six in outer space, 52 wonders of nature
+                                and great works, four for skiing, sculptures and graffiti and one beyond nature (see below)
+                                among them, from a blank sheet to a village,
                                 a refinery, a valley full of power stations, a factory floor, a suburb,
                                 a garden of geometry,
                                 a sea of flowers, a garden with lily ponds, a wood that blooms at night,
@@ -20,8 +21,8 @@ WHAT IS IN IT
                                 "Bryce, its first world" in a Game ground node: east and south go
                                 up to 20 km either way, another seed is another world
   Skies     hangtown's, more in the spirit of the other projects, seven with several suns, planets
-            and moons, twelve with weather, four for caves and water, seven of outer space, thirteen worked out by UniverseBox, and any .hdr of yours
-  Objects   973 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
+            and moons, twelve with weather, four for caves and water, seven of outer space, one beyond every evening, thirteen worked out by UniverseBox, and any .hdr of yours
+  Objects   982 models grown from knobs (trees, conifers, palms, flowers, bushes, cacti, rocks, crystals, mushrooms,
             columns, houses, towers, walls, bridges, ruins, paths and roads, radio masts, cell towers,
             dishes, telephone poles, pylons, vehicles, trains, machines, aircraft, balloons,
             birds, clouds, things for vaporwave, synthwave and barber beats, things for caves
@@ -230,7 +231,16 @@ WONDERS OF NATURE AND GREAT WORKS (Lands, under "start here", at the end)
              for a railway), and no posts, lamps or trees grow in it. Put portals and tunnels at the same height. Under 0.5,
              "rough" makes them concrete; a width under 0.9 makes them for a railway.
 
-SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the last four; Objects under the same names)
+BEYOND NATURE (Lands, under "start here", the last one: "the last flower"; Objects under "beyond nature")
+  Mountains that open like a flower in three rings, up to 170 m high, with water running down every petal; in the middle a
+  lake and a tree of light, 150 m high; two rivers that run up round it through the air; gardens that float and lose their
+  water; lotuses as large as houses; meadows in bands of color. Its sky is "beyond every evening".
+  Everything is an ordinary object with knobs: how many petals, how high, how far opened, how wide, how ruffled, with water
+  or without. Petals, tree and river fit into each other when they are put down on one spot.
+  Any sky can make bright things glow now: "bright things glow", among the sky's sliders for outer space.
+  Best seen from above the outer petals, from the lake, and from between two rings of petals.
+
+SKI SLOPES, SCULPTURE PARKS AND GRAFFITI (Lands, under "start here", the last but one to four; Objects under the same names)
   Skiing     "ski slopes" and "the ski jump". Chairlifts and gondola lifts are laid like power lines, with the Road tool or an
              Exact road node, and climb any slope. "lift station" fits the chairlift, "gondola station" the gondola lift: put the
              first pole 8.5 m (gondolas 10.6 m) in front of its middle. Also a lodge, snow cannons, slalom gates, skiers, a
@@ -526,6 +536,8 @@ SOURCE
                        worlds, written as text: a line for each node; src\growgreat.h and src\worldgreat.inc the later great works
   src\growplay.h       skiing, sculptures and graffiti; src\growplay.inc the ready-made ones; src\worldplay.inc their four worlds;
                        the lifts are in src\growwire.h
+  src\growmarvel.h     what is beyond nature; src\growmarvel.inc the ready-made ones; src\worldmarvel.inc their world; running
+                       water and petals that let light through are "flowing" and "opal" in shaders\mesh.frag
   src\gen_fortworth.h  the map of Fort Worth; src\growcowtown.h its landmarks, src\growcowtown.inc the ready-made ones
   src\growearth.h      the Earth; src\earth.cpp unpacks its maps and the shaders; shaders\globe.glsl draws its surface
   src\planet.h         the Earth at 1 to 1,000: its ground, which squares of it are drawn, places and towns; src\flight.h getting

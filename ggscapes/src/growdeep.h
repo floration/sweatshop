@@ -716,3 +716,4 @@ static void caveGear(const Made& q, Mold& out, bool fine) {
 #include "growcave.h"
 #include "growwonder.h"
 #include "growplay.h"
+#include "growmarvel.h"

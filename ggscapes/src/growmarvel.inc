@@ -1,0 +1,10 @@
+    // ---- beyond nature: growmarvel.h. what, size, how many, height, opened, how wide, ruffled, with water
+    { "crown of stone petals", 51, { 0, 184, 8, .64f, .62f, 1.14f, .6f, 1 }, { 0x942c84, 0xf07cbc, 0xffe4d0 } },
+    { "crown of blue petals", 51, { 0, 272, 12, .78f, .44f, 1.14f, .55f, 1 }, { 0x4a30a4, 0xa07ce8, 0xffd0e4 } },
+    { "crown of high petals", 51, { 0, 364, 16, .84f, .36f, 1.14f, .5f, 1 }, { 0x144c84, 0x3caab8, 0xf4e8c0 } },
+    { "tree of light", 51, { 1, 150, 8, 1, 1, 1, .5f, 0 }, { 0x9c7894, 0xff8cbc, 0xffe8a0 } },
+    { "river in the air", 51, { 2, 420, 4, .92f, 1, 1, .5f, 1 }, { 0x2c8cb0, 0x9cecff, 0xffffff } },
+    { "floating garden", 51, { 3, 52, 1, 1, 1, 1, .6f, 1 }, { 0x7c6078, 0x5c9450, 0xff94bc } },
+    { "giant lotus", 51, { 4, 18, 9, 1, 1, 1, .4f, 0 }, { 0xe05890, 0xf898bc, 0xfff0e0 } },
+    { "blue giant lotus", 51, { 4, 14, 10, 1, .8f, 1, .4f, 0 }, { 0x4c5cd8, 0x88a4f8, 0xf0f4ff } },
+    { "seed of light", 51, { 5, 1.4f, 1, 1, 1, 1, 0, 0 }, { 0xffffff, 0xffc070, 0xfff4c8 } },

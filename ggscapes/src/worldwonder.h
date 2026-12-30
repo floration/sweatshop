@@ -1030,4 +1030,5 @@ put [grown:four-armed street lamp] 0:.8 1:21 2:0 3:14 5:1 6:1 7:1 8:0 (lot)
 )" },
 #include "worldgreat.inc"
 #include "worldplay.inc"
+#include "worldmarvel.inc"
 };

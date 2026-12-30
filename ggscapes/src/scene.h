@@ -40,14 +40,14 @@
 #endif
 static const char* const SKY_KNOB[SK_N] = { "sun direction", "sun height", "night", "warmth", "clouds", "cloud height", "wind", "cloud side", "visibility", "along the drift", "sun size", "sun strength",
                                              "kind of clouds", "cloud thickness", "gloom", "falling", "how much", "fog", "fog height", "lightning", "wet ground", "lying snow", "rainbow", "aurora",
-                                             "airplanes", "balloons", "flocks of birds", "how high they fly", "nebula", "nebula color", "shooting stars", "galaxy" };
+                                             "airplanes", "balloons", "flocks of birds", "how high they fly", "nebula", "nebula color", "shooting stars", "galaxy", "bright things glow" };
 enum { WHERE_AUTO, WHERE_BELOW, WHERE_ABOVE, WHERE_BOTH, WHERE_NONE };
 static float skyLo(int i) {
     static const float A[SK_N] = { -180, -20, 0, -1, 0, 60, 0, 0, 60, 0, 0, 0, 0, 20, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 20 };
     return A[i];
 }
 static float skyHi(int i) {
-    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 1400, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250, 1, 1, 1, 1 };
+    static const float A[SK_N] = { 180, 90, 1, 1, 1, 500, 6, 4, 1400, 8, 60, 2, CLOUD_N - 1, 400, 1, FALL_N - 1, 1, 1, 120, 1, 1, 1, 1, 1, 24, 40, 16, 250, 1, 1, 1, 1, 1 };
     return A[i];
 }
 struct Picture { // a set sky: an .hdr file in hdri\.
@@ -322,7 +322,7 @@ static void mixWeather(SkyR& s, int kind, float f) {
     one(SK_FALL, SK_MUCH, {});
     if (a[SK_FOG] < .005f) a[SK_FOGH] = b[SK_FOGH];
     else if (b[SK_FOG] > .005f) a[SK_FOGH] = lerpf(a[SK_FOGH], b[SK_FOGH], f);
-    for (int i : { (int)SK_GLOOM, (int)SK_FOG, (int)SK_BOLT, (int)SK_WET, (int)SK_BOW, (int)SK_AURORA, (int)SK_NEBULA, (int)SK_NEBHUE, (int)SK_METEORS, (int)SK_GALAXY }) a[i] = lerpf(a[i], b[i], f); // the wind blows the same everywhere, and snow lies where the land says
+    for (int i : { (int)SK_GLOOM, (int)SK_FOG, (int)SK_BOLT, (int)SK_WET, (int)SK_BOW, (int)SK_AURORA, (int)SK_NEBULA, (int)SK_NEBHUE, (int)SK_METEORS, (int)SK_GALAXY, (int)SK_SHINE }) a[i] = lerpf(a[i], b[i], f); // the wind blows the same everywhere, and snow lies where the land says
 }
 // The sky over where you are: tile(x, z) is the one so many tiles further, or null.
 template <class F> static SkyR skyAt(const Scene& s, vec3 p, F tile) {
@@ -1098,6 +1098,7 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
         for (int i = 0; i < 10; i++)
             if (i != 4 && i != 7) f.pal[i] += V(.30f, .33f, .42f) * (flash * (i == 2 || i == 5 ? 1.2f : i > 7 ? 1.4f : .8f));
     static const float SHADE[CLOUD_N] = { 0, .62f, .72f, .15f, .30f, 0 };
+    f.shine = s.v[SK_SHINE];
     const float wx[4][4] = { { (float)kind, s.v[SK_THICK], open || pic ? 0 : SHADE[kind] * (1 - g), s.v[SK_LIES] }, { open ? 0 : s.v[SK_FOG], s.v[SK_FOGH], s.v[SK_WET], fall == FALL_RAIN ? much : 0 }, { s.v[SK_BOW], s.v[SK_AURORA], flash, g }, { s.v[SK_NEBULA], s.v[SK_NEBHUE], s.v[SK_METEORS], s.v[SK_GALAXY] } };
     memcpy(f.wx, wx, sizeof wx);
 }

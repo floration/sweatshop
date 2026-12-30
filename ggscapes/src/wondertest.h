@@ -12,14 +12,14 @@ static void wonderRules() {
         for (const Vtx& t : *a) lo = V(tmin(lo.x, t.p[0]), tmin(lo.y, t.p[1]), tmin(lo.z, t.p[2])), hi = V(tmax(hi.x, t.p[0]), tmax(hi.y, t.p[1]), tmax(hi.z, t.p[2]));
         LOG("  %-28s %6d triangles, %4d from afar, %.0f ms, %.1f wide %.1f high %.1f deep", p.name, (int)a->size() / 3, (int)b->size() / 3, (now_() - t0) * 1000, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
         const int w = p.kind == grow::K_WONDER ? (int)p.v[grow::WO_WHAT] : -1; // of some there is only ever one
-        CHECK(a->size() / 3 < 20000 && (int)b->size() / 3 < (w == grow::WN_WELL || w == grow::WN_MAZE || w == grow::WN_BASALT ? 4600 : 3000),"%s is light enough", p.name);
+        CHECK((int)a->size() / 3 < (p.kind == grow::K_MARVEL ? 90000 : 20000) && (int)b->size() / 3 < (p.kind == grow::K_MARVEL ? 9000 :w == grow::WN_WELL || w == grow::WN_MAZE || w == grow::WN_BASALT ? 4600 : 3000),"%s is light enough", p.name);
     }
     for (int w = 0; w < grow::WN_N; w++) {
         bool there = false;
         for (const grow::Preset& p : grow::PRESETS) there = there || (p.kind == grow::K_WONDER && (int)p.v[0] == w);
         CHECK(there, "one of the ready-made ones shows %s", grow::WONDERS[w]);
     }
-    for (int k = grow::K_PISTE; k <= grow::K_SPRAY; k++)
+    for (int k = grow::K_PISTE; k <= grow::K_MARVEL; k++)
         for (int w = 0; w <= (int)grow::KINDS[k].k[0].hi; w++) {
             bool there = false;
             for (const grow::Preset& p : grow::PRESETS) there = there || (p.kind == k && (int)p.v[0] == w);
@@ -205,6 +205,23 @@ static void boreTest() { // "bores": the tunnels, as somebody on the road sees t
         vec3 lo = V(1e9f, 1e9f, 1e9f), hi = -lo;
         for (const Vtx& t : *a) lo = V(tmin(lo.x, t.p[0]), tmin(lo.y, t.p[1]), tmin(lo.z, t.p[2])), hi = V(tmax(hi.x, t.p[0]), tmax(hi.y, t.p[1]), tmax(hi.z, t.p[2]));
         CHECK(a->size() / 3 < 20000 && b->size() / 3 < 3000, "%s: %d triangles, %d from afar, %.2f wide %.2f high %.2f deep", n, (int)a->size() / 3, (int)b->size() / 3, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
+    }
+}
+static void marvelTest() { // "marvel": the world that could not be, from many places
+    A.show(deepScene("the last flower"));
+    A.time = 30;
+    settle();
+    static const Look AT[] = {
+        { "all", 0, 256, 90, 256, .12f, -.24f, 340 }, { "above", 0, 256, 40, 256, .5f, -.62f, 330 }, { "lake", 0, 256, 50, 256, .10f, .30f, 82 }, { "shore", 0, 250, 6, 318, .2f, .10f, 22 }, { "tree", 0, 256, 80, 256, -.5f, .12f, 120 },
+        { "far", 0, 256, 110, 256, .75f, -.13f, 350 }, { "canopy", 0, 256, 118, 256, .9f, -.18f, 130 }, { "between", 0, 340, 24, 384, .9f, .10f, 40 }, { "garden", 0, 76, 112, 436, -.6f, -.10f, 90 }, { "meadow", 0, 300, 24, 450, -.25f, .10f, 34 }, { "petal", 0, 256, 20, 164, 0, .10f, 40 }, { "river", 0, 256, 100, 256, 2.4f, -.05f, 150 }, { "back", 0, 256, 60, 256, PI + .3f, -.14f, 300 },
+    };
+    for (const Look& q : AT) {
+        A.cam = camAt(V(q.x, q.y, q.z), q.yaw, q.pitch, q.dist);
+        A.airy = A.reframe = false;
+        A.noteT = 0;
+        settle();
+        A.reframe = false;
+        shot((std::string("marvel_") + q.name).c_str(), false);
     }
 }
 static void wonderTest(bool models, bool scenes, bool rules, int half) {

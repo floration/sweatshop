@@ -39,6 +39,7 @@ struct FrameDesc {
     float cave[2][4] = {}, sea[3][4] = {}, slots[28] = {}; // under a roof and under water: deep.glsl
     float rock[2][4] = {}; // and what the rock is like: rock.glsl
     float st[13][4] = {}, px[4][4] = { {}, {}, { 1 }, { 0, 1, 1, 0 } }; // how the light and the finished picture are styled: style.h
+    float shine = 0;           // how much bright things glow without any style: post.frag
     float cloudLow, cloudHigh; // levels
     bool below, above, stars, equirect, hdr, bright;
     bool roundStars = false; // where there is no air
@@ -1163,6 +1164,7 @@ struct Renderer {
         float pc[28] = { (float)x, (float)y, (float)t.w, (float)t.h, t.w / (float)w, pixels ? 1.0f : 0.0f, (float)h, f.st[2][1] };
         if (t.w == w * 2) pc[4] = 2;
         memcpy(pc + 8, f.px, sizeof f.px);
+        if (f.shine > pc[23]) pc[23] = f.shine;
         pc[24] = f.time;
         pc[25] = (float)w;
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost);

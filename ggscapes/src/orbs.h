@@ -116,6 +116,12 @@ static int orbsOf(const char* sky, Orb* o, float sun[4]) {
         own(8, 24, 0, 1);
         put(newOrb(ORB_HOLE, 8, 21, 15, 3), { { OB_LIGHT, .55f } });
         put(newOrb(ORB_WORLD, -24, 14, 4, 18), { { OB_AIR, 0 } });
+    } else if (is("beyond every evening")) {
+        own(3, 13, 4, .5f);
+        put(newOrb(ORB_GAS, 33, 30, 23, 41), { { OB_AIR, .22f }, { OB_RING, 2.0f }, { OB_TILT, 24 }, { OB_TIP, 13 }, { OB_GLOW, .3f }, { OB_DARK, .5f } }, 0xf4c0c8, 0x7c5cb0);
+        put(newOrb(ORB_WORLD, -34, 34, 13, 21), { { OB_AIR, .22f }, { OB_GLOW, .8f }, { OB_DARK, .4f } });
+        put(newOrb(ORB_MOON, -14, 25, 4, 5), { { OB_AIR, .2f }, { OB_DARK, .4f } }, 0xffe4d8, 0xb890a8);
+        put(newOrb(ORB_SUN, -56, 17, 3, 9), { { OB_LIGHT, .14f }, { OB_GLOW, .4f } }, 0xa8f4f0, 0x2a9ca8);
     }
     return n;
 }
