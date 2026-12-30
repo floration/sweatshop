@@ -9,7 +9,7 @@ layout(set = 0, binding = 6) uniform sampler2D aoTex;
 layout(set = 0, binding = 7) uniform sampler2D depthTex;
 layout(push_constant) uniform PC { vec4 p; vec4 q; };
 const int COAT = 400;
-const vec3 SUNC = vec3(1., .93, .82) * 1.12, SKYC = vec3(.84, .90, 1.) * .74;
+const vec3 SUNC = vec3(1., .95, .95) * 1.12, SKYC = vec3(.86, .82, 1.) * .78;
 
 uint hh(ivec3 p) { uint h = uint(p.x) * 0x27d4eb2du ^ uint(p.y) * 0x165667b1u ^ uint(p.z) * 0x9E3779B1u; h ^= h >> 15; h *= 0x85ebca6bu; h ^= h >> 13; h *= 0xc2b2ae35u; return h ^ (h >> 16); }
 float h1(ivec3 p) { return float(hh(p) >> 8) / 16777216.; }
@@ -19,7 +19,9 @@ float vn(vec3 p) { ivec3 i = ivec3(floor(p)); vec3 f = fract(p); f = f * f * (3.
 vec2 grain(vec3 p, float px) {
     float g = vn(p) * .5 + vn(p * 2.03 + 7.1) * .27 + vn(p * 4.1 + 3.3) * .15 * smoothstep(.5, .12, px) + .04; float x = g * 4.6, w = fwidth(x) * 1.2; float tri = abs(fract(x) * 2. - 1.); float k = smoothstep(.75, .15, w); return vec2(mix(.985, .87 + .23 * tri, k), tri * k);
 }
-vec3 skyAt(vec3 d) { vec3 a = vec3(.347, .631, .737), b = vec3(.078, .333, .597), g = vec3(.16, .28, .09); float y = d.y; return y > 0. ? mix(a, b, smoothstep(0., .55, y)) : mix(a * .75, g, smoothstep(0., -.18, y)); }
+// the sky of the palette: f9caef at the horizon, a29bff, 6061ef overhead; the lawn below
+vec3 skyRamp(float y) { return mix(mix(vec3(.947, .591, .863), vec3(.361, .327, 1.), smoothstep(0., .26, y)), vec3(.117, .120, .863), smoothstep(.2, .85, y)); }
+vec3 skyAt(vec3 d) { float y = d.y; return y > 0. ? skyRamp(y) : mix(skyRamp(0.) * .75, vec3(.10, .50, .44), smoothstep(0., -.18, y)); }
 #endif
 float ign(vec2 c) { return fract(52.9829189 * fract(dot(c, vec2(.06711056, .00583715)))); }
 
@@ -41,13 +43,13 @@ float D(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; ret
 // one painted, varnished surface. coat: how much varnish
 vec3 shade(vec3 P, vec3 N, vec3 alb, float rough, float coat, float ao) {
     vec3 E = normalize(V.eye.xyz - P), L = V.sun.xyz, H = normalize(E + L); if (dot(N, E) < 0.) N = normalize(N - E * dot(N, E) * 1.02); float nl = max(dot(N, L), 0.), nv = max(dot(N, E), .02), nh = max(dot(N, H), 0.), vh = max(dot(E, H), 0.); float sh = nl > 0. ? shadowAt(P, N) : 0.;
-    vec3 am = mix(vec3(.50, .47, .38), SKYC, smoothstep(-1., .8, N.y)) * ao; vec3 c = alb * (SUNC * nl * sh + am + alb * .10 * ao);
+    vec3 am = mix(vec3(.60, .47, .68), SKYC, smoothstep(-1., .8, N.y)) * ao; vec3 c = alb * (SUNC * nl * sh + am + alb * .10 * ao);
     float f = .04 + .96 * pow(1. - vh, 5.); c += SUNC * nl * sh * D(nh, rough * rough) * f * .22;
     // the varnish: the sky, and the sun as a soft round lamp
-    vec3 R = reflect(-E, N); float fr = .035 + .60 * pow(1. - nv, 5.), rl = dot(R, L); c += (skyAt(R) * mix(.35, 1., sh * .5 + .5) * ao * ao + vec3(1., .97, .9) * 9. * smoothstep(.955, .992, rl) * sh) * fr * coat; return c;
+    vec3 R = reflect(-E, N); float fr = .035 + .60 * pow(1. - nv, 5.), rl = dot(R, L); c += (skyAt(R) * mix(.35, 1., sh * .5 + .5) * ao * ao + vec3(1., .97, .98) * 9. * smoothstep(.955, .992, rl) * sh) * fr * coat; return c;
 }
 #endif
-vec3 haze(vec3 c, vec3 P) { float d = length(P - V.eye.xyz); return mix(c, vec3(.38, .62, .74), .55 * smoothstep(35., 240., d)); }
+vec3 haze(vec3 c, vec3 P) { float d = length(P - V.eye.xyz); return mix(c, vec3(.62, .50, .95), .55 * smoothstep(35., 240., d)); }
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
 vec3 enc(vec3 c) { c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 float smin2(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }

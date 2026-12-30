@@ -36,7 +36,7 @@ struct Foot { vec3 w, from, to, off; float yaw, fromYaw, t, dur, lift, pitch, re
 struct CatRig {
     static const int NT = 10; const CatModel* m = 0; std::vector<quat> q; std::vector<vec3> p; std::vector<vec3> r; std::vector<int> par;
     int jRoot, jSp[6], jNeck[3], jHead, jJaw, jEar[2], jScap[2], jSh[2], jEl[2], jWr[2], jFi[2], jHip[2], jKn[2], jAn[2], jTo[2], jTail[NT]; std::vector<u8> toe;
-    vec3 tail[NT + 1], tailV[NT + 1]; bool tailInit = false; vec3 paw0[4]; float reachLost = 0;   // for the self-test: how far a paw ended up from where it should be
+    vec3 tail[NT + 1], tailV[NT + 1]; bool tailInit = false; vec3 paw0[4]; float reachLost = 0, kneeOut = 0;   // for the self-test: how far a paw ended up from where it should be, how far a hind knee points sideways
     void init(const CatModel* M) {
         m = M; size_t n = M->j.size(); q.resize(n); p.resize(n); r.resize(n); par.resize(n); toe.assign(n, 0); for (size_t i = 0; i < n; i++) { r[i] = M->j[i].p; par[i] = M->j[i].parent; const char* s = M->j[i].name; if (strstr(s, "Finger") || strstr(s, "Toe")) toe[i] = strstr(s, "Fingers1") || strstr(s, "Toes1") ? 0 : 1; }
         static const char* S[6] = { "RootPart1_M", "RootPart2_M", "Spine1_M", "Spine2_M", "Spine3_M", "Chest_M" }; jRoot = M->find("Root_M"); for (int i = 0; i < 6; i++) jSp[i] = M->find(S[i]); jNeck[0] = M->find("Neck_M"); jNeck[1] = M->find("Neck1_M"); jNeck[2] = M->find("Neck2_M"); jHead = M->find("Head_M"); jJaw = M->find("Jaw_M");
@@ -67,7 +67,7 @@ struct CatRig {
         float lo = -1.4f, hi = 1.5f, want = r[jSp[5]].y + P.chestY + gF; for (int i = 0; i < 15; i++) { float c = (lo + hi) / 2; spine(P, c, gH); if (p[jSp[5]].y < want) lo = c; else hi = c; } spine(P, (lo + hi) / 2, gH); const quat CQ = q[jSp[5]], RQ = q[jRoot]; const vec3 up = rot(CQ, V(0, 1, 0)); p[jSp[5]] += up * (P.breath * .002f); p[jSp[3]] += rot(q[jSp[3]], V(0, P.breath * .003f, 0));
         quat h = qY(P.headY) * qX(P.headP) * qZ(P.headR), H = slerp(h, CQ * h, clampf(P.headRel, 0, 1)); for (int i = 0; i < 3; i++) hang(jNeck[i], slerp(CQ, H, .22f + .2f * i) * qX(P.neckP * (.45f + .275f * i))); hang(jHead, H);
         // legs
-        reachLost = 0;
+        reachLost = kneeOut = 0;
         for (int s = 0; s < 2; s++) {
             const float sg = s ? -1.f : 1.f; quat fq = qY(fyaw[s]) * qX(fpitch[s]); vec3 T = feet[s], up0 = r[jWr[s]] - r[jFi[s]], w = T + rot(fq, up0); hang(jScap[s], CQ); vec3 l = rot(conj(CQ), w - p[jScap[s]]), l0 = r[jWr[s]] - r[jScap[s]]; float da = clampf(atan2f(l.z, -l.y) - atan2f(l0.z, -l0.y), -1.3f, 1.3f), dx = clampf(atan2f(l.x, tmax(.04f, -l.y)) - atan2f(l0.x, -l0.y), -.6f, .6f);
             q[jScap[s]] = CQ * qZ(dx * .35f) * qX(-da * .42f); p[jScap[s]] += up * clampf((len(l0) - len(l)) * .42f, -.012f, .020f) + rot(CQ, V(0, 0, clampf(l.z - l0.z, -.12f, .12f) * .16f)); hang(jSh[s], q[jScap[s]]);
@@ -76,7 +76,12 @@ struct CatRig {
         }
         for (int s = 0; s < 2; s++) {
             const float sg = s ? -1.f : 1.f; vec3 T = feet[2 + s]; hang(jHip[s], RQ); const vec3 h0 = p[jHip[s]], d0 = r[jTo[s]] - r[jHip[s]], d1 = T - h0; float ratio = len(d1) / len(d0), lean = clampf(atan2f(d1.z, tmax(.02f, -d1.y)) - atan2f(d0.z, -d0.y), -1.2f, 1.2f), th = fpitch[2 + s] - lean * .5f * (lean > 0 ? .55f : 1) + clampf((ratio - 1) * 1.9f, -1.25f, .22f) * smooth(-.4f, .2f, P.on[2 + s]);
-            quat fq = qY(fyaw[2 + s]) * qX(th); vec3 an = T + rot(fq, r[jAn[s]] - r[jTo[s]]); if (P.on[2 + s] > .5f) an.y = tmax(an.y, T.y + .006f); const float l1 = len(r[jKn[s]] - r[jHip[s]]), l2 = len(r[jAn[s]] - r[jKn[s]]); vec3 a2 = an, pole = rot(RQ, V(sg * (.12f + P.splay), .25f, 1)); float d = len(an - h0), st = clampf(d / ((l1 + l2) * .998f), 1, 1.12f); vec3 k = bend(h0, a2, l1 * st, l2 * st, pole); const vec3 ru = rot(RQ, V(0, 1, 0)); for (int i = 0; i < 6 && dot(k - h0, ru) > -.004f; i++) { pole += rot(RQ, V(sg * .45f, -.12f, 0)); a2 = an; k = bend(h0, a2, l1 * st, l2 * st, pole); } lift(h0, k, l1 * st, gH + .024f); reachLost = tmax(reachLost, len(a2 - an)); if (P.on[2 + s] < .5f) T += a2 - an;
+            quat fq = qY(fyaw[2 + s]) * qX(th); vec3 an = T + rot(fq, r[jAn[s]] - r[jTo[s]]); if (P.on[2 + s] > .5f) an.y = tmax(an.y, T.y + .006f); const float l1 = len(r[jKn[s]] - r[jHip[s]]), l2 = len(r[jAn[s]] - r[jKn[s]]); const vec3 rx = rot(RQ, V(1, 0, 0));
+            // the knee stays in the plane of the leg: in front of the line from hip to ankle, up beside the belly when the leg folds, never out to the side
+            vec3 a2 = an, pole = cross(norm(an - h0), rx) + rx * (sg * (.10f + .14f * P.splay)); float d = len(an - h0), st = clampf(d / ((l1 + l2) * .998f), 1, 1.12f); vec3 k = bend(h0, a2, l1 * st, l2 * st, pole);
+            // a thigh folds against the flank, not through the back: past that the knee stops and the lower leg gives a little
+            { const vec3 ru = rot(RQ, V(0, 1, 0)), rf = rot(RQ, V(0, 0, 1)), v = k - h0; const float L = l1 * st, x = clampf(dot(v, rx) * sg, -.012f, .016f) * sg, l = sqrtf(tmax(1e-6f, L * L - x * x)), an2 = atan2f(dot(v, ru), dot(v, rf)), top = .32f + 1.0f * smooth(0, .08f, T.y - h0.y), c = an2 > top - .3f && an2 < 2.6f ? top - .3f * expf(-(an2 - top + .3f) / .3f) : an2; k = h0 + rx * x + ru * (l * sinf(c)) + rf * (l * cosf(c)); }
+            lift(h0, k, l1 * st, gH + .024f); kneeOut = tmax(kneeOut, dot(k - h0, rx) * sg); reachLost = tmax(reachLost, len(a2 - an)); if (P.on[2 + s] < .5f) T += a2 - an;
             q[jHip[s]] = follow(RQ, r[jKn[s]] - r[jHip[s]], k - h0); p[jKn[s]] = k; q[jKn[s]] = follow(q[jHip[s]], r[jAn[s]] - r[jKn[s]], a2 - k); p[jAn[s]] = a2; q[jAn[s]] = aim(r[jTo[s]] - r[jAn[s]], V(0, 0, 1), T - a2, rot(qY(fyaw[2 + s]), V(0, .3f, 1))); q[jTo[s]] = qY(fyaw[2 + s]) * qX(P.on[2 + s] > .5f ? 0 : th * .8f); p[jTo[s]] = T;
         }
         // whatever is left hangs on its parent: toes, ears, eyes, jaw

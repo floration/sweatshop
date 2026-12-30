@@ -9,14 +9,24 @@ if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missin
 if not exist src\font_determination.inc if exist ..\ggmap\src\font_determination.inc copy /y ..\ggmap\src\font_determination.inc src\ >nul
 if not exist obj mkdir obj
 if not exist src\spv mkdir src\spv
-if not exist cat.req goto shaders
 set "BL=C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
+if not exist probe.req goto noprobe
+del probe.req
+start "" /b /wait /low /affinity 3FF "%BL%" -b -P tools\probe.py > obj\probe.log 2>&1
+:noprobe
+if not exist cat.req goto shaders
 if not exist "%BL%" (echo BUILD FAILED: Blender not found & exit /b 1)
 del cat.req
 start "" /b /wait /low /affinity 3FF "%BL%" -b --python-exit-code 1 -P tools\cat.py -- all > obj\cat.log 2>&1
 if errorlevel 1 (type obj\cat.log & echo BUILD FAILED: the cat model & exit /b 1)
 findstr /b "INFO" obj\cat.log
 :shaders
+if not exist ref.req goto noref
+del ref.req
+ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames,duration -of csv "uploads\cat_run_behind_view.mp4"
+start "" /b /wait /low ffmpeg -y -v error -i "uploads\cat_run_behind_view.mp4" -vf "fps=2,scale=320:-2,tile=6x5" -frames:v 1 obj\ref_all.png
+start "" /b /wait /low ffmpeg -y -v error -i "uploads\cat_run_behind_view.mp4" -vf "scale=400:-2,tile=6x4" -frames:v 6 obj\ref_%%02d.png
+:noref
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"

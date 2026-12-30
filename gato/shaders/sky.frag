@@ -10,7 +10,7 @@ float puffs(vec2 q, vec2 shift) {
 }
 void main() {
     vec2 n = uv * 2. - 1.; vec3 d = normalize(V.cf.xyz + V.cr.xyz * n.x * V.cr.w - V.cu.xyz * n.y * V.cu.w); vec2 q = vec2(atan(d.x, d.z) + 3.14159, asin(clamp(d.y, -1., 1.)));
-    vec3 c = mix(vec3(.347, .631, .737), vec3(.078, .333, .597), smoothstep(.02, .62, q.y)); float g = vn(vec3(q.x * 5., q.y * 160., 1.)) * .6 + vn(vec3(q.x * 12., q.y * 330., 5.)) * .4; vec2 a = vec2(d.x, d.z) * 3.; g = mix(g, .5, smoothstep(.9, 1.3, q.y)); c *= .92 + .16 * g;
-    float s = puffs(q, vec2(.010, -.012)); c *= 1. - .30 * smoothstep(.014, -.010, s); float m = puffs(q, vec2(0)), w = fwidth(q.y) * 1.2; vec3 cl = vec3(1.22, 1.10, .90) * (.95 + .08 * vn(vec3(q.x * 9., q.y * 120., 9.))); c = mix(c, cl, clamp(.5 - m / w, 0., 1.));
+    vec3 c = skyRamp(max(0., d.y)); float g = vn(vec3(q.x * 5., q.y * 160., 1.)) * .6 + vn(vec3(q.x * 12., q.y * 330., 5.)) * .4; vec2 a = vec2(d.x, d.z) * 3.; g = mix(g, .5, smoothstep(.9, 1.3, q.y)); c *= .92 + .16 * g;
+    float s = puffs(q, vec2(.010, -.012)); c *= 1. - .30 * smoothstep(.014, -.010, s); float m = puffs(q, vec2(0)), w = fwidth(q.y) * 1.2; vec3 cl = vec3(1.22, 1.08, 1.20) * (.95 + .08 * vn(vec3(q.x * 9., q.y * 120., 9.))); c = mix(c, cl, clamp(.5 - m / w, 0., 1.));
     o = vec4(c, 1);
 }

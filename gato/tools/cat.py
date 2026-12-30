@@ -13,8 +13,58 @@ def game(v): v = np.asarray(v, float).reshape(-1, 3); return np.stack([v[:, 0], 
 names = [b.name for b in arm.data.bones]; idx = {n: i for i, n in enumerate(names)}
 parent = [idx[b.parent.name] if b.parent else -1 for b in arm.data.bones]
 J = game([arm.matrix_world @ b.head_local for b in arm.data.bones])
-P_COAT, P_EYEL, P_EYER, P_NOSE, P_EARIN, P_COLLAR, P_WHISK, P_BELL, P_MOUTH = range(9)
+P_COAT, P_EYEL, P_EYER, P_NOSE, P_EARIN, P_COLLAR, P_WHISK, P_BELL, P_MOUTH, P_TONGUE, P_TOOTH = range(11)
 
+def jaw():
+    """The head of the FBX has a real mouth, a pocket behind the lips, but its weights turn nose and muzzle along with the jaw. New ones, on the coarse mesh:
+    everything on the lower side of the lips follows the jaw, everything above stays with the head, the corners of the mouth in between. Returns which vertices line the pocket."""
+    o = bpy.data.objects['polySurface2']; me = o.data; n = len(me.vertices); V = game([o.matrix_world @ v.co for v in me.vertices]); adj = [[] for _ in range(n)]
+    for e in me.edges: a, b = e.vertices; adj[a].append(b); adj[b].append(a)
+    mid = [i for i in range(n) if abs(V[i, 0]) < 5e-4]; seen = [max(mid, key=lambda i: V[i, 1])]   # around the head in the middle: over the nose, into the mouth, out over the chin
+    while True:
+        nx = [i for i in adj[seen[-1]] if i in set(mid) and i not in seen]
+        if not nx: break
+        seen.append(max(nx, key=lambda i: V[i, 2]) if len(seen) == 1 else nx[0])
+    z = V[seen, 2]; k0 = next(i for i in range(20, len(seen)) if z[i] < .2475 and V[seen[i], 1] > .24); back = min(range(k0, k0 + 6), key=lambda i: z[i]); lip = next(i for i in range(back, len(seen)) if V[seen[i], 1] < .2445 and z[i] > .2705)
+    print('INFO mouth: way in', k0, 'back', back, V[seen[back]].round(4), 'lower lip', lip, V[seen[lip]].round(4))
+    # which side of the lips: whichever is nearer along the skin
+    import heapq
+    D = np.full((2, n), 9.);
+    for s in (0, 1):
+        q = [(0., int(i)) for i in range(n) if (V[i, 1] > .2475 if s == 0 else V[i, 1] < .2420) or i in seen[:back] and s == 0 or i in seen[back + 1:] and s == 1]
+        for _, i in q: D[s, i] = 0
+        heapq.heapify(q)
+        while q:
+            d, i = heapq.heappop(q)
+            if d > D[s, i]: continue
+            for j in adj[i]:
+                e = d + np.linalg.norm(V[i] - V[j])
+                if e < D[s, j]: D[s, j] = e; heapq.heappush(q, (e, j))
+    low = (D[1] < D[0]).astype(float); below = np.clip(.2445 - V[:, 1], 0, .02); ax = np.abs(V[:, 0]); w = low * (1 - sst(.0085 + .7 * below, .0215 + .9 * below, ax)) * sst(.196, .226, V[:, 2])
+    for _ in range(2): w = np.array([w[i] * .6 + .4 * np.mean([w[j] for j in adj[i]]) if .02 < w[i] < .98 else w[i] for i in range(n)])
+    # the pocket: reached from its back without crossing the lips
+    rim = {i for i in range(n) if V[i, 2] > .2655 - max(0, abs(V[i, 0]) - .004) * .62}; pocket = {seen[back]}; st = [seen[back]]
+    while st:
+        i = st.pop()
+        for j in adj[i]:
+            if j not in pocket and j not in rim and .235 < V[j, 1] < .2550 and ax[j] < .0195: pocket.add(j); st.append(j)
+    print('INFO mouth: jaw', int((w > .5).sum()), 'part', int(((w > .02) & (w < .98)).sum()), 'pocket', len(pocket), V[list(pocket)].min(0).round(4), V[list(pocket)].max(0).round(4))
+    G = {g.index: g.name for g in o.vertex_groups}; old = [{G[g.group]: g.weight for g in v.groups} for v in me.vertices]; o.vertex_groups.clear(); vg = {}
+    for i in range(n):
+        r = {}
+        for k, x in old[i].items(): k = 'Head_M' if k in ('Jaw_M', 'JawEnd_M', 'HeadEnd_M', 'Eye_L', 'Eye_R') else k; r[k] = r.get(k, 0) + x
+        t = sum(r.values()) or 1; r = {k: x / t * (1 - w[i]) for k, x in r.items()}; r['Jaw_M'] = w[i]; r['POCKET'] = float(i in pocket)
+        for k, x in r.items():
+            if x > 0: vg.setdefault(k, o.vertex_groups.get(k) or o.vertex_groups.new(name=k)).add([i], x, 'REPLACE')
+    return o
+def pocketOf(o, levels):   # the same after smoothing, one number a vertex
+    dg = bpy.context.evaluated_depsgraph_get(); e = o.evaluated_get(dg).data; g = o.vertex_groups['POCKET'].index; r = np.zeros(len(e.vertices))
+    for v in e.vertices:
+        for q in v.groups:
+            if q.group == g: r[v.index] = q.weight
+    return r
+
+def sst(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def grab(name, part, levels):
     """one skinned mesh of the FBX, smoothed, as (verts, normals, quads/tris, part, weights as nv x nb)"""
     o = bpy.data.objects[name]; me = o.data
@@ -33,8 +83,10 @@ def weld(V, F, W, eps=2e-4):
 
 parts = []
 def add(V, F, part, W): parts.append([np.asarray(V, float), F, np.full(len(V), part), W])
-body = grab('polySurface1', P_COAT, 1); head = grab('polySurface2', P_COAT, 1)
-for V, F, p, W in (body, head): V, F, W = weld(V, F, W); add(V, F, P_COAT, W)
+hob = jaw(); body = grab('polySurface1', P_COAT, 1); head = grab('polySurface2', P_COAT, 1); inside = pocketOf(hob, 1)
+V, F, p, W = body; V, F, W = weld(V, F, W); add(V, F, P_COAT, W)
+add(head[0], head[1], P_COAT, head[3])   # not welded: the closed lips touch, and must come apart
+MOUTHF = [f for f in head[1] if sum(inside[i] for i in f) / len(f) > .5]; FACEF = [f for f in head[1] if sum(inside[i] for i in f) / len(f) <= .5]; print('INFO mouth faces', len(MOUTHF), 'of', len(head[1]))
 for n, p in (('pSphere4', P_EYEL), ('pSphere5', P_EYER), ('pCube10', P_EARIN), ('pCube11', P_EARIN), ('polySurface962', P_COLLAR)):
     V, F, _, W = grab(n, p, 1 if p in (P_EARIN, P_COLLAR) else 0); add(V, F, p, W)
 for n in ('group13_group12_pCube7.001', 'group14_group7_pCube7.001', 'group14_group12_pCube7.001', 'group13_group7_pCube6.001'):
@@ -43,7 +95,6 @@ for V, F, p, W in parts: print('INFO part', p[0], len(V), len(F), 'box', V.min(0
 STAGE = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else 'all'
 
 # ------------------------------------------------------------------ the shape: rounder, bigger head, chunkier paws and tail
-def sst(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 jn = lambda n: J[idx[n]].copy()
 HEADC = jn('Head_M') * .35 + (jn('Eye_L') + jn('Eye_R')) * .5 * .65; NECK = jn('Neck2_M')
 def warp(V, tailr=True):
@@ -57,6 +108,8 @@ def warp(V, tailr=True):
     # legs a bit thicker
     for a, b in (('Shoulder', 'Wrist'), ('Knee', 'Ankle'), ('Ankle', 'Toes1')):
         for s in '_L', '_R':
+            if a == 'Shoulder':   # and a round haunch: fuller to the outside and to the front
+                sg = 1 if s == '_L' else -1; c = np.array([.030 * sg, .160, -.082]); q = np.sqrt((((V - c) / np.array([.055, .062, .060])) ** 2).sum(1)); k = sst(1, .1, q) * (V[:, 0] * sg > .012) * sst(.012, .03, V[:, 0] * sg); V[:, 0] += sg * .0085 * k; V[:, 2] += (V[:, 2] - c[2]) * .18 * k
             A, B = jn(a + s), jn(b + s); u = B - A; L = u @ u; h = np.clip((V - A) @ u / L, 0, 1); c = A + h[:, None] * u; r = np.linalg.norm(V - c, axis=1); k = sst(.05, .02, r) * sst(.17, .11, V[:, 1]) * sst(.02, .05, V[:, 1]); V += (V - c) * (k * .16)[:, None]
     return V
 TAILN = 10; TZ0, TLEN = -.192, .30
@@ -73,7 +126,26 @@ def tail():
     m = sst(TZ0 + .022, TZ0 - .022, V[:, 2]) * (np.hypot(V[:, 0], V[:, 1] - y0) < .06); W /= np.maximum(W.sum(1, keepdims=True), 1e-9); W *= (1 - m)[:, None]; b0 = idx['Tail0_M']
     for i in range(TAILN): W[:, b0 + i] += np.clip(1 - np.abs(np.clip(q - .5, 0, TAILN - 1) - i), 0, 1) * m   # soft hand-over between neighbours
 
+def lump(c, r, bendy, n=12):   # an egg, for tongue and teeth
+    V = []; F = []
+    for i in range(n + 1):
+        a = math.pi * i / n
+        for j in range(2 * n): b = math.pi * j / n; V.append((math.sin(a) * math.cos(b), math.cos(a), math.sin(a) * math.sin(b)))
+    for i in range(n):
+        for j in range(2 * n): k = (j + 1) % (2 * n); F.append((i * 2 * n + j, (i + 1) * 2 * n + j, (i + 1) * 2 * n + k, i * 2 * n + k))
+    return np.array([bendy(np.array(v)) for v in V]) * np.array(r) + np.array(c), F
+def allOn(n, k): W = np.zeros((k, len(names))); W[:, idx[n]] = 1; return W
 if STAGE != 'raw':
+    # tongue: lies on the floor of the mouth, a groove along the middle, the tip a little up. Teeth: the four long ones and the small row between them
+    V, F = lump((0, .2412, .2525), (.0072, .0024, .0120), lambda v: v + np.array([0, -.45 * math.exp(-(v[0] / .25) ** 2) * (v[1] > 0) + .5 * max(0, v[2]) ** 2, 0])); add(V, F, P_TONGUE, allOn('Jaw_M', len(V)))
+    def cone(c, r, h, n, lean=0):
+        V = [];
+        for i in range(7):
+            t = i / 6; q = r * math.sqrt(max(0, 1 - t ** 1.6)) if i < 6 else 1e-5; V += [(c[0] + q * math.cos(b), c[1] + h * t, c[2] + q * math.sin(b) + lean * t * t) for b in np.arange(8) * math.pi / 4]
+        F = [(i * 8 + j, (i + 1) * 8 + j, (i + 1) * 8 + (j + 1) % 8, i * 8 + (j + 1) % 8) for i in range(6) for j in range(8)]; F = F if h > 0 else [f[::-1] for f in F]; add(V, F, P_TOOTH, allOn(n, len(V)))
+    for s in (1, -1):
+        cone((s * .0072, .2475, .2632), .0016, -.0078, 'Head_M', -.0010); cone((s * .0056, .2405, .2612), .0012, .0050, 'Jaw_M')
+        for i in range(3): cone((s * (.0010 + .0019 * i), .2468, .2665 - .0006 * i), .0008, -.0022, 'Head_M'); cone((s * (.0008 + .0015 * i), .2428, .2645 - .0005 * i), .0007, .0020, 'Jaw_M')
     tail()
     for q in parts: q[0] = warp(q[0])
     J = warp(J)
@@ -101,7 +173,14 @@ if STAGE != 'raw':
     if e.any(): C = np.array([(a + b) / 2 for _, a, b in L]); k = np.argmin(((V[e][:, None] - C) ** 2).sum(2), 1); NW[np.where(e)[0], [idx[L[i][0]] for i in k]] = 1
     NW /= NW.sum(1, keepdims=True)
     for i in range(10): NW = NW * .5 + mean(NW) * .5
-    m = keepT.sum(1, keepdims=True); NW[:, idx['Tail0_M']:] = 0; NW *= 1 - m; NW[:, idx['Tail0_M']:] = keepT; parts[0][3] = NW; bpy.data.objects.remove(mo); bpy.data.objects.remove(ao)
+    # the middle of the belly and the rump belong to the body, or a folding thigh drags them along
+    sp = [idx[a] for a in ('Root_M', 'RootPart1_M', 'RootPart2_M', 'Spine1_M')]; cz = J[sp][:, 2]
+    for s in '_L', '_R':
+        h = idx['Hip' + s]; sg = 1 if s == '_L' else -1; k = NW[:, h] * (1 - sst(.004, .034, V[:, 0] * sg)); NW[:, h] -= k; near = np.exp(-((V[:, 2:3] - cz) / .03) ** 2) + 1e-6; near /= near.sum(1, keepdims=True); NW[:, sp] += near * k[:, None]
+    m = keepT.sum(1, keepdims=True); NW[:, idx['Tail0_M']:] = 0; NW *= 1 - m; NW[:, idx['Tail0_M']:] = keepT; parts[0][3] = NW
+    # head and body are two skins that overlap at the neck: the rim of the head moves like the body under it, or a gap opens; the collar moves with the neck, the bell in one piece
+    nb = np.where(V[:, 2] > .06)[0]; Hv = parts[1][0]; o = [((V[nb] - v) ** 2).sum(1) for v in Hv]; near = np.array([nb[np.argmin(q)] for q in o]); dist = np.sqrt([q.min() for q in o]); rim = sst(.232, .188, Hv[:, 2] - (Hv[:, 1] - .24) * .5) * sst(.030, .006, dist); parts[1][3] = parts[1][3] * (1 - rim)[:, None] + NW[near] * rim[:, None]; print('INFO neck rim', int((rim > .5).sum()), 'of', len(Hv))
+    cv = parts[6][0]; parts[6][3] = np.array([NW[nb[np.argsort(((V[nb] - v) ** 2).sum(1))[:10]]].mean(0) for v in cv]); low = (np.abs(cv[:, 0]) < .009) & (cv[:, 1] < cv[:, 1].min() + .026); parts[6][3][low] = parts[6][3][low].mean(0); bpy.data.objects.remove(mo); bpy.data.objects.remove(ao)
 eyeC = [(parts[i][0].min(0) + parts[i][0].max(0)) / 2 for i in (2, 3)]; eyeR = [(parts[i][0].max(0) - parts[i][0].min(0)) / 2 for i in (2, 3)]
 J[idx['Eye_L']], J[idx['Eye_R']] = eyeC
 def one(n, k): W = np.zeros((k, len(names))); W[:, idx[n]] = 1; return W
@@ -138,6 +217,9 @@ if STAGE != 'raw':
     r = np.array([root(i) for i in range(len(c))])
     for g in np.unique(r): q = c[r == g]; print('INFO collar piece', len(q), q.min(0).round(4), q.max(0).round(4)); col[2][r == g] = P_COLLAR if np.ptp(q[:, 0]) > .05 else P_BELL
 
+# the lining of the mouth becomes a piece of its own, so the edge of the lips stays sharp
+V, F, _, W = parts[1]; parts[1][1] = FACEF; u = sorted({i for f in MOUTHF for i in f}); at = {a: i for i, a in enumerate(u)}; add(V[u], [tuple(at[i] for i in f) for f in MOUTHF], P_MOUTH, W[u])
+
 # ------------------------------------------------------------------ join, normals, four joints a vertex
 off = 0; VV, FF, PP, WW = [], [], [], []
 for V, F, p, W in parts: VV.append(V); PP.append(p); WW.append(W); FF += [tuple(i + off for i in f) for f in F]; off += len(V)
@@ -148,8 +230,8 @@ T = np.array([(f[0], f[i], f[i + 1]) for f in FF for i in range(1, len(f) - 1)])
 N = np.zeros_like(V)
 for k in range(3): np.add.at(N, T[:, k], fn)
 N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
-for p in range(9):   # every closed part must face outwards
-    m = P == p
+for p in [i for i in range(11) if i != P_MOUTH]:   # every closed part must face outwards; the mouth belongs to the head's skin
+    m = (P == p) | ((P == P_MOUTH) & (p == P_COAT))
     if m.any(): t = m[T[:, 0]]; vol = np.einsum('ij,ij->', V[T[t, 0]], np.cross(V[T[t, 1]], V[T[t, 2]])); print('INFO facing', p, 'out' if vol > 0 else 'IN, turned')
     if m.any() and vol < 0: N[m] *= -1; T[t] = T[t][:, ::-1]
 o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9); wi = np.round(w * 255).astype(int); wi[:, 0] += 255 - wi.sum(1)
@@ -164,7 +246,7 @@ for n in names:
 # ------------------------------------------------------------------ pictures
 me = bpy.data.meshes.new('cat'); me.from_pydata([(v[0], -v[2], v[1]) for v in V], [], T.tolist()); ob = bpy.data.objects.new('cat', me);
 for x in list(sc.objects): x.hide_render = True
-sc.collection.objects.link(ob); COL = ['d98b45', '7fae4a', '7fae4a', 'd07a78', 'e9b7a4', 'c23b30', 'f6f0e2', 'e6b84a', '3a2626']
+sc.collection.objects.link(ob); COL = ['d98b45', '7fae4a', '7fae4a', 'd07a78', 'e9b7a4', 'c23b30', 'f6f0e2', 'e6b84a', '3a2626', 'd07a78', 'f6f0e2']
 for h in COL: m = bpy.data.materials.new(h); m.diffuse_color = tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)) + (1,); me.materials.append(m)
 me.polygons.foreach_set('material_index', P[T[:, 0]].astype(np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(T), bool)); me.update()
 cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_start = .001

@@ -16,12 +16,12 @@ static void loadPixFont(int px) {
     for (int c = 0; c < 95; c++) { memset(bits, 0, 64 * 64 * 4); wchar_t wc = (wchar_t)(c + 32); TextOutW(dc, 0, 0, &wc, 1); GdiFlush(); SIZE sz = {}; GetTextExtentPoint32W(dc, &wc, 1, &sz); g_pf.adv[c] = tmin((int)sz.cx, 32); const u32* p = (const u32*)bits; int right = 0; for (int y = 0; y < 32; y++) { u32 m = 0; for (int x = 0; x < 32; x++) if (p[y * 64 + x] & 0xffffff) { m |= 1u << x; right = tmax(right, x + 1); } g_pf.rows[c][y] = m; if (c == 'H' - 32 && m) { top = tmin(top, y); bot = y; } } if (right) g_pf.adv[c] = tmin(tmax(g_pf.adv[c], right + 1), 32); }
     g_pf.base = bot + 1; g_pf.top = top; SelectObject(dc, of_); SelectObject(dc, ob); DeleteObject(bm); DeleteObject(f); DeleteDC(dc); g_pf.ok = top < bot; LOG("font: %s, capitals %d-%d", g_pf.ok ? "Determination" : "missing", top, bot);
 }
-static const u32 CREAM = HEX(0xf6ead0), INK = HEX(0x4a2a22), REDC = HEX(0xcf3f2c), DIM = HEX(0x9a7a5e), GOLDC = HEX(0xe2b04a);
+static const u32 CREAM = HEX(0xfdeefa), INK = HEX(0x2f2299), REDC = HEX(0x0a4bff), DIM = HEX(0x6061ef), GOLDC = HEX(0xeeffa3);
 struct Ui {
     std::vector<UiV>* v = 0; float W = 1280, H = 720; int k = 2; float mx = 0, my = 0; bool click = false, down = false; int hot = -1;
     void quad(float x, float y, float w, float h, u32 c, int t, float rad, float soft) { float g = t ? soft + 1 : 0; const float X[4] = { x - g, x + w + g, x + w + g, x - g }, Y[4] = { y - g, y - g, y + h + g, y + h + g }; static const int I[6] = { 0, 1, 2, 0, 2, 3 }; for (int i : I) { UiV a = { X[i], Y[i], X[i] - (x + w / 2), Y[i] - (y + h / 2), c, { w / 2, h / 2, rad, soft }, (u32)t }; v->push_back(a); } }
     void rect(float x, float y, float w, float h, u32 c) { quad(x, y, w, h, c, 0, 0, 0); }
-    void board(float x, float y, float w, float h, u32 c, float rad = 5) { quad(x, y + 3 * k, w, h, HEX(0x1c1210, .35f), 1, rad * k, 6.0f * k); quad(x, y, w, h, c, 2, rad * k, 1); }
+    void board(float x, float y, float w, float h, u32 c, float rad = 5) { quad(x, y + 3 * k, w, h, HEX(0x1a1266, .35f), 1, rad * k, 6.0f * k); quad(x, y, w, h, c, 2, rad * k, 1); }
     void round(float x, float y, float w, float h, u32 c, float rad = 4) { quad(x, y, w, h, c, 1, rad * k, 1); }
     int width(const char* s, int m) const { int w = 0; for (const char* p = s; *p; p++) { int c = (u8)*p - 32; if (c >= 0 && c < 95) w += g_pf.adv[c]; } return w * m; }
     // y is the top of the capitals
