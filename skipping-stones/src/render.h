@@ -13,7 +13,7 @@
 #include "water.h"
 #include "shaders_spv.h"
 
-enum { M_GROUND, M_BARK, M_NEEDLE, M_ROCK, M_PLANT, M_STONE, M_TREE, M_PEBBLE, M_WOOD, M_BUCKET };
+enum { M_GROUND, M_BARK, M_NEEDLE, M_ROCK, M_PLANT, M_STONE, M_TREE, M_PEBBLE, M_WOOD, M_BUCKET, M_BEAST };
 struct Vert { float x, y, z; int16_t n[4]; u8 d[4]; u32 c; float u, v; };   // d: material, any number, how much the wind moves it, -
 struct Inst { float r0[4], r1[4], r2[4], x[4]; };
 struct PartG { float p[4], ax[4], c[4]; };
@@ -27,8 +27,8 @@ static u16 halfOf(float f) { u32 x; memcpy(&x, &f, 4); int e = (int)(x >> 23 & 2
 
 struct FrameDesc {
     vec3 cam, r, u, f; float ty = .8f, time = 0, exposure = 1, dim = 0; vec3 sun, sunCol; float sunI = 5, hazeK = 1, cloud = .4f; float cas[3] = { 9, 36, 150 }; const Waves* lake = 0; double lakeTime = 0;
-    std::vector<Cmd> opaque, cards, view, sh[3], shCards[3], mOpaque, mCards; std::vector<Span> land, mLand, shLand[3]; std::vector<Inst> inst; std::vector<PartG> parts; std::vector<UiV> ui;   // inst: only what moves; numbers start at R.fixedInst
-    void clear() { opaque.clear(); cards.clear(); view.clear(); mOpaque.clear(); mCards.clear(); land.clear(); mLand.clear(); for (int i = 0; i < 3; i++) { sh[i].clear(); shCards[i].clear(); shLand[i].clear(); } inst.clear(); parts.clear(); ui.clear(); }
+    std::vector<Cmd> opaque, cards, view, sh[3], shCards[3], mOpaque, mCards; std::vector<Span> land, mLand, shLand[3]; std::vector<Inst> inst; std::vector<PartG> parts; std::vector<UiV> ui; std::vector<Vert> dyn; u32 dynN = 0;   // inst: only what moves; numbers start at R.fixedInst. dyn: bodies posed for this frame, at R.dynNow()
+    void clear() { opaque.clear(); cards.clear(); view.clear(); mOpaque.clear(); mCards.clear(); land.clear(); mLand.clear(); for (int i = 0; i < 3; i++) { sh[i].clear(); shCards[i].clear(); shLand[i].clear(); } inst.clear(); parts.clear(); ui.clear(); dynN = 0; }
 };
 
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceVersion)
@@ -80,6 +80,9 @@ struct Renderer {
     }
     void freeImg(Img& m) { if (m.i) { vkDestroyImageView(dev, m.v, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } m = Img(); }
     int upload(const std::vector<Vert>& v) { if ((topV + v.size()) * sizeof(Vert) > VBYTES) fatal("Out of room for models"); int a = topV; memcpy(vb.p + a * sizeof(Vert), v.data(), v.size() * sizeof(Vert)); topV += (int)v.size(); return a; }
+    static const u32 MAXDYN = 480000; int dynAt = 0;   // room for the animals, once for each frame in flight
+    void makeDyn() { if ((topV + (size_t)MAXDYN * FIF) * sizeof(Vert) > VBYTES) fatal("Out of room for animals"); dynAt = topV; topV += MAXDYN * FIF; }
+    u32 dynNow() const { return (u32)dynAt + fr * MAXDYN; }
     void setFixed(u32 at, const Inst& n) { for (int i = 0; i < FIF; i++) memcpy(ib[i].p + at * sizeof(Inst), &n, sizeof n); }
     u32 addFixed(const std::vector<Inst>& v) { u32 a = fixedInst; if (a + v.size() + 4000 > (size_t)MAXI) fatal("Out of room for things"); for (int i = 0; i < FIF; i++) memcpy(ib[i].p + a * sizeof(Inst), v.data(), v.size() * sizeof(Inst)); fixedInst += (u32)v.size(); return a; }
     void setLand(const std::vector<Vert>& v, const std::vector<u32>& i) { landV = makeBuf(v.size() * sizeof(Vert), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); memcpy(landV.p, v.data(), v.size() * sizeof(Vert)); landI = makeBuf(i.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true); memcpy(landI.p, i.data(), i.size() * 4); }
@@ -243,7 +246,7 @@ struct Renderer {
         if (qv[fr]) { u64 t[NQ]; if (vkGetQueryPoolResults(dev, qp[fr], 0, 9, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) { gpuMs[0] = 0; for (int i = 1; i < 9; i++) { gpuMs[i] = (t[i] - t[i - 1]) * props.limits.timestampPeriod * 1e-6f; gpuMs[0] += gpuMs[i]; } } }
         VKC(vkResetFences(dev, 1, &fence[fr])); VKC(vkResetCommandPool(dev, pool[fr], 0)); VkCommandBuffer c = cb[fr]; VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; VKC(vkBeginCommandBuffer(c, &bi)); vkCmdResetQueryPool(c, qp[fr], 0, NQ); stamp(c, 0);
         Ubo u; fillUbo(u, f, f.cam, f.r, -f.u, f.f, f.ty * iw / ih, f.ty, iw, ih, 0); memcpy(ubo[fr].p, &u, sizeof u); { auto my = [](vec3 a) { return V(a.x, -a.y, a.z); }; fillUbo(u, f, my(f.cam), my(f.r), my(-f.u), my(f.f), f.ty * iw / ih, f.ty, mw, mh, 1); memcpy(uboM[fr].p, &u, sizeof u); } if (rings) putRings(*rings);
-        memcpy(ib[fr].p + fixedInst * sizeof(Inst), f.inst.data(), tmin(f.inst.size(), (size_t)MAXI - fixedInst) * sizeof(Inst)); u32 np = (u32)tmin(f.parts.size(), (size_t)MAXQ); memcpy(partB[fr].p, f.parts.data(), np * sizeof(PartG)); u32 nu = (u32)tmin(f.ui.size(), (size_t)(UBYTES / sizeof(UiV))) / 3 * 3; memcpy(uiB[fr].p, f.ui.data(), nu * sizeof(UiV));
+        if (f.dynN) memcpy(vb.p + (size_t)dynNow() * sizeof(Vert), f.dyn.data(), (size_t)f.dynN * sizeof(Vert)); memcpy(ib[fr].p + fixedInst * sizeof(Inst), f.inst.data(), tmin(f.inst.size(), (size_t)MAXI - fixedInst) * sizeof(Inst)); u32 np = (u32)tmin(f.parts.size(), (size_t)MAXQ); memcpy(partB[fr].p, f.parts.data(), np * sizeof(PartG)); u32 nu = (u32)tmin(f.ui.size(), (size_t)(UBYTES / sizeof(UiV))) / 3 * 3; memcpy(uiB[fr].p, f.ui.data(), nu * sizeof(UiV));
         Lists L = putDraws(fr, { &f.opaque, &f.cards, &f.view, &f.mOpaque, &f.mCards, &f.sh[0], &f.sh[1], &f.sh[2], &f.shCards[0], &f.shCards[1], &f.shCards[2] }); bindSet(c, dsScene[fr]);
         bar(c, shadow.i, UN, DA, DB, 0, 1, 0, 3); for (int s = 0; s < 3; s++) { begin(c, SHADOW, SHADOW, 0, VK_ATTACHMENT_LOAD_OP_CLEAR, 0, shView[s], VK_ATTACHMENT_LOAD_OP_CLEAR, 1); push(c, plScene, &s, 4); drawL(c, fr, L, 5 + s, pShadow); drawL(c, fr, L, 8 + s, pShadow); drawLand(c, f.shLand[s], pShadow); vkCmdEndRendering(c); } bar(c, shadow.i, DA, RO, DB, 0, 1, 0, 3); stamp(c, 1);
         int m1 = -1; bar(c, depth.i, UN, DA, DB); begin(c, iw, ih, 0, VK_ATTACHMENT_LOAD_OP_CLEAR, 0, depth.v, VK_ATTACHMENT_LOAD_OP_CLEAR, 0); push(c, plScene, &m1, 4); drawLand(c, f.land, pDepth); drawL(c, fr, L, 0, pDepth); drawL(c, fr, L, 1, pDepth); vkCmdEndRendering(c); bar(c, depth.i, DA, RO, DB); stamp(c, 2);

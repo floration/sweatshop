@@ -25,7 +25,7 @@ static void rockLook(int rock, float* x, float shade = 1) {
 
 struct World {
     std::vector<float> ax, az, H; int nx = 0, nz = 0; std::vector<LandBit> bits; std::vector<Batch> batch; std::vector<Shape> shape; std::vector<Mesh> far_, close_; std::vector<Loose> loose; Mesh handSlot[10]; int handAt = 0;
-    static constexpr float TX0 = -64, TZ0 = -40, TC = .125f; static const int TNX = 1024, TNZ = 640; std::vector<float> top;   // how high the boulders reach
+    static constexpr float TX0 = -64, TZ0 = -40, TC = .125f; static const int TNX = 1024, TNZ = 640; std::vector<float> top; std::vector<vec3> trunk;   // how high the boulders reach; the trees near the beach, y is how thick
 
     static float hills(float x, float z, u32 s, int o) { return gardenHills(x, z, s, o); }
     static float shore(float x, float z) {   // meters from the water's edge, minus is out in the lake
@@ -84,7 +84,7 @@ struct World {
         std::vector<std::vector<Band>> sp; for (int i = 0; i < 4; i++) { float h = 15.f + i * 1.6f; std::vector<Band> b; Mesh a = addMesh(spruce(i + 3, h, 0)), c = addMesh(spruce(i + 3, h, 1)), d = addMesh(spruce(i + 3, h, 2)); b.push_back({ a, 0, 48, F_CARD | F_SHADE | F_FAR | F_MIRROR }); b.push_back({ c, 48, 130, F_CARD | F_SHADE | F_FAR | F_MIRROR }); b.push_back({ d, 130, 5000, F_CARD | F_FAR | F_MIRROR }); if (!i) LOG("spruce: %d, %d, %d triangles", a.n / 3, c.n / 3, d.n / 3); sp.push_back(b); }
         std::vector<Put> p; for (int pass = 0; pass < 2; pass++) { float c = pass ? 7.4f : 4.3f; int n = (int)(740 / c); for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) { float x = 20 + (i + rnd(.1f, .9f)) * c, z = -66 + (j + rnd(.1f, .9f)) * c, d = sqrtf(x * x + z * z); bool near_ = d < 150; if (near_ == (pass == 1)) continue; float sd = shore(x, z), bw = beachWide(x, z); if (sd < bw + 2.5f + rnd(0, 4) || sd > 560) continue; float dens = hills(x / 55, z / 55, 21, 3); if (rnd() > smooth(.22f, .48f, dens) * (sd < bw + 9 ? .75f : 1)) continue; float h = land(x, z); if (h > 300 + 80 * (dens - .5f) * 2 - rnd(0, 70)) continue; if (slope(x, z).y < .74f) continue;
             Put q = {}; float edge = smooth(0, 12, sd - bw); q.p = V(x, h - .1f, z); q.R = rotY(rnd(0, TAU)); q.s = rnd(.55f, 1.25f) * (.72f + .28f * edge) * (rnd() < .12f ? .4f : 1) * lerpf(1, .7f, smooth(180, 330, h)); q.var = rndi(4); p.push_back(q); } }
-        LOG("%d trees", (int)p.size()); scatter(p, sp, 32);
+        LOG("%d trees", (int)p.size()); for (Put& q : p) if (fabsf(q.p.x) < 80 && q.p.z > -30 && q.p.z < 70) trunk.push_back(V(q.p.x, .15f + .25f * q.s, q.p.z)); scatter(p, sp, 32);
         Mesh fern[2], grass[2], berry, heather, moss, cat; for (int i = 0; i < 2; i++) { fern[i] = garden("forest fern", 5 + i, M_PLANT, .55f, true, .42f); grass[i] = garden("tall grass", 7 + i, M_PLANT, .62f, true, .62f); } berry = garden("blueberries", 3, M_PLANT, .34f, true, .25f); heather = garden("heather", 4, M_PLANT, .36f, true, .28f); moss = garden("moss cushions", 5, M_PLANT, 1.1f, false, 0); cat = garden("cattails", 8, M_PLANT, 1.5f, true, .6f);
         auto plant = [&](Mesh m, float reach) { std::vector<Band> b; b.push_back({ m, 0, reach, F_SHADE | (reach > 55 ? F_MIRROR : 0) }); return b; }; std::vector<std::vector<Band>> g = { plant(fern[0], 46), plant(fern[1], 46), plant(grass[0], 58), plant(grass[1], 58), plant(berry, 40), plant(heather, 46), plant(moss, 40), plant(cat, 95) }; std::vector<Put> u;
         for (int i = 0; i < 26000; i++) { float x = rnd(-75, 85), z = rnd(-26, 62), sd = shore(x, z), bw = beachWide(x, z), e = sd - bw; if (e < -2.2f || e > 34) continue; float n = hills(x / 7, z / 7, 31, 2), n2 = hills(x / 11, z / 11, 32, 2); int k; float s = rnd(.75f, 1.3f); if (e < 3.2f) { if (rnd() > .34f * smooth(-2.2f, .8f, e) * smooth(.34f, .62f, n)) continue; k = rnd() < .8f ? 2 + rndi(2) : 5; s *= .85f; } else { float r = rnd(); if (n > .50f && r < .20f) k = rndi(2); else if (n2 > .52f && r < .14f) k = 4; else if (e < 9 && r < .10f) k = 2 + rndi(2); else if (r > .988f) k = 6; else continue; }
@@ -132,7 +132,7 @@ struct World {
     }
     Mesh inHand(const Shape& s) { Shape f = makeShape(s.kind, s.seed, s.scale, 4); std::vector<Vert> v = stoneVerts(f, M_STONE); Mesh& m = handSlot[handAt++ % 10]; m.n = (int)v.size(); memcpy(R.vb.p + m.at * sizeof(Vert), v.data(), v.size() * sizeof(Vert)); return m; }
     void make() { Inst still = instOf(ident(), V(0, 0, 0)); R.addFixed(std::vector<Inst>(1, still)); makeLand();   // thing number 0 stays where it is: the land is drawn with it
- makeRocks(); makeForest(); makeStones(); makePebbles(); LOG("%d batches, %u fixed things, %d vertices", (int)batch.size(), R.fixedInst, R.topV); }
+ makeRocks(); makeForest(); makeStones(); makePebbles(); R.makeDyn(); LOG("%d batches, %u fixed things, %d vertices", (int)batch.size(), R.fixedInst, R.topV); }
 
     // ---- what is in the picture this frame
     void show(FrameDesc& f, int looked, float aspect) {

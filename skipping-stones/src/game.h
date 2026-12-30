@@ -5,6 +5,7 @@
 #include "flight.h"
 #include "arm.h"
 #include "audio.h"
+#include "life.h"
 #include "ui.h"
 #include "../ggs/ubxsky.h"
 
@@ -42,7 +43,7 @@ struct Game {
         if (!job.th.joinable()) return; if (!wait && !job.ready) return; job.th.join(); if (!job.ready) return; job.ready = false; sun = job.sun; sunCol = V(job.light.sun[0], job.light.sun[1], job.light.sun[2]); sunI = 4.2f * job.light.strength; float top = 0; double sum = 0; for (float x : job.rgb) { top = tmax(top, x); sum += x; } FrameDesc f; light(f); R.setSky(job.rgb, f); LOG("light %d: sun %.2f %.2f %.2f strength %.2f, sky mean %.3f top %.1f", job.which, sunCol.x, sunCol.y, sunCol.z, job.light.strength, sum / job.rgb.size(), top);
     }
     void light(FrameDesc& f) { f.cam = V(0, 1, 0); f.r = V(1, 0, 0); f.u = V(0, 1, 0); f.f = V(0, 0, -1); f.sun = sun; f.sunCol = sunCol; f.sunI = sunI; f.cloud = set.wind == 0 ? .30f : set.wind == 1 ? .45f : .70f; f.hazeK = set.light == 0 ? 1.25f : set.light == 1 ? .8f : 1.3f; f.exposure = set.light == 0 ? 1.45f : set.light == 1 ? 1.15f : 2.1f; f.time = clock; f.lake = &waves; f.lakeTime = simT; }
-    void begin() { p.y = WD.land(p.x, p.z); rings.init([](float x, float z) { return WD.solid(x, z); }); setWind(set.wind); bk.make(); bk.p.y = WD.land(bk.p.x, bk.p.z) + .012f; bk.R = World::lie(WD.slope(bk.p.x, bk.p.z), bk.yaw); fillKept(); hold(); }
+    void begin() { p.y = WD.land(p.x, p.z); rings.init([](float x, float z) { return WD.solid(x, z); }); setWind(set.wind); L.rings = &rings; L.lake = &waves; L.splash = [this](vec3 at, vec3 v, float k, int n) { splash(at, v, k, n); }; L.make(); bk.make(); bk.p.y = WD.land(bk.p.x, bk.p.z) + .012f; bk.R = World::lie(WD.slope(bk.p.x, bk.p.z), bk.yaw); fillKept(); hold(); }
     void fillKept() { for (size_t i = 0; i < kept.size(); i++) if (!bk.settle(kept[i], (u32)bk.in.size())) LOG("PROBLEM: a stone did not fit back into the bucket"); kept.clear(); }
 
     Wet water(float x, float z, double t) const { Wet a = waves.waves(x, z, t), b = rings.sample(x, z); a.h += b.h; a.v += b.v; return a; }
@@ -53,7 +54,7 @@ struct Game {
     // ---- stones in the hand and in the pouch
     void grab(int i) { if (i < 0 || pouch.size() >= 6) return; const Loose l = WD.loose[i]; const Shape& s = WD.shape[l.shape]; A.pick(ROCK[s.rock].pitch, s.radius); if (l.p.y < 0) rings.push(l.p.x, l.p.z, 1.5f); WD.loose.erase(WD.loose.begin() + i); looked = -1; pouch.insert(pouch.begin() + tmin((size_t)held, pouch.size()), l.shape); hold(); }
     void hold() { held = clampi(held, 0, tmax(0, (int)pouch.size() - 1)); int s = pouch.empty() ? -1 : pouch[held]; if (s != handShape && s >= 0) handMesh = WD.inHand(WD.shape[s]); handShape = s; handIn = 0; turn = Q(0, 0, 0, 1); }
-    void lay() { if (handShape < 0) return; vec3 f = V(sinf(yaw), 0, -cosf(yaw)); const Shape& s = WD.shape[handShape]; Loose l; l.shape = handShape; vec3 q = p + f * .8f; l.p = V(q.x, WD.solid(q.x, q.z) + s.half.y * .8f, q.z); l.q = qfrom(World::lie(WD.slope(q.x, q.z), rnd(0, TAU))); l.wet = l.p.y < .02f; WD.loose.push_back(l); A.knock(l.p, ROCK[s.rock].pitch, s.radius, .8f); pouch.erase(pouch.begin() + held); hold(); }
+    void lay() { if (handShape < 0) return; vec3 f = V(sinf(yaw), 0, -cosf(yaw)); const Shape& s = WD.shape[handShape]; Loose l; l.shape = handShape; vec3 q = p + f * .8f; l.p = V(q.x, WD.solid(q.x, q.z) + s.half.y * .8f, q.z); l.q = qfrom(World::lie(WD.slope(q.x, q.z), rnd(0, TAU))); l.wet = l.p.y < .02f; if (l.p.y < -.02f) { float k = powf(s.mass, .6f); rings.push(q.x, q.z, 90 * k); splash(V(q.x, 0, q.z), V(0, 0, 0), clampf(.3f + k, .3f, 1), 8 + (int)(30 * k)); A.plunk(V(q.x, 0, q.z), s.radius, 2, s.mass); } WD.loose.push_back(l); A.knock(l.p, ROCK[s.rock].pitch, s.radius, .8f); pouch.erase(pouch.begin() + held); hold(); }
     // ---- the bucket
     Xf bucketNow() const { if (bkGo >= 1) return bk.xf(); float t = smooth(0, 1, bkGo); quat a = bkQ0, b = qfrom(bk.R); if (a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0) b = Q(-b.x, -b.y, -b.z, -b.w); return X(qmat(qnorm(Q(lerpf(a.x, b.x, t), lerpf(a.y, b.y, t), lerpf(a.z, b.z, t), lerpf(a.w, b.w, t)))), mix(bkP0, bk.p, t) + V(0, .10f * sinf(PI * t), 0)); }
     bool bucketNear() const { return bk.carried || len(V(bk.p.x - p.x, 0, bk.p.z - p.z)) < 1.9f; }
@@ -98,6 +99,18 @@ struct Game {
     }
     void splash(vec3 at, vec3 v, float k, int n) { for (int i = 0; i < n && drops.size() < 2500; i++) { Drop d; float a = rnd(0, TAU), o = rnd(.2f, 1); vec3 dir = norm(V(v.x, 0, v.z)); d.p = V(at.x + cosf(a) * .03f, .01f, at.z + sinf(a) * .03f); d.v = V(cosf(a) * o * .8f * k, rnd(.5f, 2.3f) * k, sinf(a) * o * .8f * k) + dir * (rnd(0, .28f) * len(v)); d.size = rnd(.0018f, .0055f) * (.7f + .4f * k); d.age = 0; drops.push_back(d); } }
 
+    // ---- legs in the water. Water piles up in front of a shin that moves and falls in behind it, about as high as the speed allows; the foot
+    // that swings goes twice as fast as the body, the other one stands. That makes a bow wave and a wake without either being drawn.
+    vec3 legWas[2] = {}; bool legIn[2] = {}; bool bkIn = false; vec3 bkWas = V(0, 0, 0);
+    void wade() {
+        float v = len(V(vel.x, 0, vel.z)), deep = -p.y; vec3 r = V(cosf(yaw), 0, sinf(yaw)), d = v > .05f ? V(vel.x, 0, vel.z) * (1 / v) : V(sinf(yaw), 0, -cosf(yaw)), b = V(bodyOff().x, 0, bodyOff().z); int n = (int)floorf(bob); float u = bob - n, go = smooth(.05f, .6f, v);
+        for (int k = 0; k < 2; k++) {
+            bool swing = (n & 1) == k; float s = lerpf(-.34f, .34f, u) * (swing ? 1 : -1) * go, lift = swing ? .10f * sinf(PI * u) * go : 0, under = tmax(0.f, deep - lift), up = clampf(under / .95f, 0, 1); vec3 q = p + b * (k ? .3f : 1.f) + r * (k ? -.11f : .11f) + d * (s * (1 - up)); bool in_ = under > .015f && WD.solid(q.x, q.z) < -.01f;
+            if (in_) { vec3 w = legIn[k] ? (q - legWas[k]) * 60.f : V(0, 0, 0); w.y = 0; float f = len(w); if (f > 6) f = 0; if (f > .08f) { vec3 e = w * (1 / len(w)); float N = tmin(46.f, 11 * f * f + 3 * f) * smooth(0, .16f, under), a = .075f + .03f * up; rings.push(q.x + e.x * a, q.z + e.z * a, N); rings.push(q.x - e.x * a, q.z - e.z * a, -N * .6f); if (f > 2.6f && rnd() < (f - 2.2f) * .30f) splash(V(q.x + e.x * .06f, 0, q.z + e.z * .06f), w * .5f, clampf(f * .16f, .3f, .9f), 2); } }
+            else if (legIn[k] && deep > .02f) rings.push(q.x, q.z, -5); if (in_ && !legIn[k]) { rings.push(q.x, q.z, 9 + 5 * v); splash(V(q.x, 0, q.z), d * v, clampf(.25f + .13f * v, .25f, .9f), 4 + (int)(v * 4)); } legIn[k] = in_; legWas[k] = q; }
+        if (deep > .75f && v > .1f) { float N = tmin(60.f, 26 * v * v + 8 * v) * smooth(.68f, .9f, deep); rings.push(p.x + d.x * .15f, p.z + d.z * .15f, N); rings.push(p.x - d.x * .15f, p.z - d.z * .15f, -N * .6f); }
+        vec3 c = bk.p; bool in_ = bk.carried && c.y < -.01f && WD.solid(c.x, c.z) < -.02f; if (in_) { vec3 w = bkIn ? (c - bkWas) * 60.f : V(0, 0, 0); w.y = 0; float f = tmin(3.f, len(w)); if (f > .08f) { vec3 e = norm(w); float N = tmin(26.f, 9 * f * f + 2 * f) * smooth(0, .12f, -c.y); rings.push(c.x + e.x * .13f, c.z + e.z * .13f, N); rings.push(c.x - e.x * .13f, c.z - e.z * .13f, -N * .85f); } if (!bkIn) rings.push(c.x, c.z, 30); } bkIn = in_; bkWas = c;
+    }
     // ---- 120 times a second
     void tick() {
         const float dt = 1 / 120.f; auto W_ = [this](float x, float z, double t) { return water(x, z, t); }; auto gd = [](float x, float z) { return WD.solid(x, z); };
@@ -107,11 +120,11 @@ struct Game {
                 f.t += dt; f.v = f.v * (1 - 1.8f * dt); f.v.y += (-1.05f - f.v.y) * dt * 3; f.x += f.v * dt; float g = gd(f.x.x, f.x.z) + s.half.y * .7f; if (f.x.y < g) { f.x.y = g; f.q = qfrom(World::lie(WD.slope(f.x.x, f.x.z), rnd(0, TAU))); f.done = true; } y.shove.clear(); continue; }
             if (y.plunked && r.density < 1000 && f.t > y.f.hits.back().t + 5) { f.done = true; continue; }
             f.tick(W_, gd, simT); float deep = tmax(0.f, -f.x.y); float n = clampf(f.pushN * expf(-deep / .06f), -60, 180); if (fabsf(n) > .002f) y.shove.push_back({ f.t, f.pushAt.x, f.pushAt.z, n });
-            while (y.heard < f.hits.size() && (y.heard + 1 < f.hits.size() || !f.touching || f.t - f.hits[y.heard].t > .02f)) { Hit& h = f.hits[y.heard++]; if (h.speed > 1.6f && !y.plunked) { A.skip(h.x, r.pitch, s.radius, h.speed, h.force, s.mass); splash(h.x, f.v, clampf(.35f + h.down * .22f + s.mass, .3f, 1.5f), 10 + (int)(h.speed * .8f + s.mass * 40)); } }
-            if (!y.plunked && !f.hits.empty() && (f.sunk || (f.touching && len(f.v) < 2.2f) || (f.touching && f.x.y < -.05f))) { y.plunked = true; float down = tmax(1.f, f.hits.back().down + len(f.v) * .3f); A.plunk(f.x, s.radius, down, s.mass); splash(f.x, f.v * .3f, clampf(.5f + s.mass * 1.5f + down * .08f, .5f, 1.8f), 26 + (int)(s.mass * 90)); }
-            if (f.knock > .25f) { if (f.x.y > -.05f) A.knock(f.knockAt, r.pitch, s.radius, f.knock); else if (f.knock > .5f) A.knock(f.knockAt, r.pitch * .5f, s.radius, f.knock * .15f); }
+            while (y.heard < f.hits.size() && (y.heard + 1 < f.hits.size() || !f.touching || f.t - f.hits[y.heard].t > .02f)) { Hit& h = f.hits[y.heard++]; if (h.speed > 1.6f && !y.plunked) { A.skip(h.x, r.pitch, s.radius, h.speed, h.force, s.mass); splash(h.x, f.v, clampf(.35f + h.down * .22f + s.mass, .3f, 1.5f), 10 + (int)(h.speed * .8f + s.mass * 40)); L.scare(h.x, 3.5f); } }
+            if (!y.plunked && !f.hits.empty() && (f.sunk || (f.touching && len(f.v) < 2.2f) || (f.touching && f.x.y < -.05f))) { y.plunked = true; float down = tmax(1.f, f.hits.back().down + len(f.v) * .3f); A.plunk(f.x, s.radius, down, s.mass); splash(f.x, f.v * .3f, clampf(.5f + s.mass * 1.5f + down * .08f, .5f, 1.8f), 26 + (int)(s.mass * 90)); L.scare(f.x, clampf(4 + s.mass * 8, 4, 9)); }
+            if (f.knock > 1.5f && f.x.y > -.1f) L.scare(f.x, 5); if (f.knock > .25f) { if (f.x.y > -.05f) A.knock(f.knockAt, r.pitch, s.radius, f.knock); else if (f.knock > .5f) A.knock(f.knockAt, r.pitch * .5f, s.radius, f.knock * .15f); }
         }
-        if (++tickN & 1) { for (Fly& y : fly) { size_t k = 0; bool free_ = !y.f.touching || y.f.done; while (k < y.shove.size() && (free_ || y.f.t - y.shove[k].t > .06f)) { const Shove& s = y.shove[k++]; rings.push(s.x, s.z, s.n); } y.shove.erase(y.shove.begin(), y.shove.begin() + k); } rings.step(); }
+        if (++tickN & 1) { for (Fly& y : fly) { size_t k = 0; bool free_ = !y.f.touching || y.f.done; while (k < y.shove.size() && (free_ || y.f.t - y.shove[k].t > .06f)) { const Shove& s = y.shove[k++]; rings.push(s.x, s.z, s.n); } y.shove.erase(y.shove.begin(), y.shove.begin() + k); } wade(); L.press(); rings.step(); }
         for (size_t i = 0; i < drops.size(); ) { Drop& d = drops[i]; d.v.y -= 9.81f * dt; d.v *= 1 - .6f * dt; d.p += d.v * dt; d.age += dt; bool end = d.p.y < 0 && d.v.y < 0; if (end && d.size > .004f && rnd() < .5f) rings.push(d.p.x, d.p.z, d.size * rnd(2, 9)); if (end && rnd() < .05f) A.drop(d.p, d.size * 200); if (end || d.age > 3) { d = drops.back(); drops.pop_back(); } else i++; }
         simT += dt;
     }
@@ -143,7 +156,7 @@ struct Game {
         float deep = tmax(0.f, -p.y); bool low = in.key[VK_CONTROL] || in.key['C']; float sp = (in.key[VK_SHIFT] ? 4.f : 1.9f) * (low ? .5f : 1) / (1 + deep * 2.2f) / (bk.carried ? 1.06f + bk.kg / 30 : 1); if (len2(w) > 0) { w = norm(w) * sp; if (follow) follow = false; } vel += (w - vel) * (1 - expf(-dt * 9)); eye += ((low ? .92f : 1.62f) - eye) * (1 - expf(-dt * 8));
         auto can = [&](float x, float z) { float h = WD.solid(x, z), sd = World::shore(x, z); if (h < -1.05f || x < -44 || x > 52 || sd > World::beachWide(x, z) + 7) return false; if (!bk.carried) { float a = len(V(x - bk.p.x, 0, z - bk.p.z)); if (a < .36f && a < len(V(p.x - bk.p.x, 0, p.z - bk.p.z))) return false; } float dx = x - p.x, dz = z - p.z, l = sqrtf(dx * dx + dz * dz) + 1e-5f, ahead = WD.solid(x + dx / l * .22f, z + dz / l * .22f); return ahead - WD.solid(p.x, p.z) < .42f; };
         float nx = p.x + vel.x * dt, nz = p.z + vel.z * dt; if (can(nx, nz)) { p.x = nx; p.z = nz; } else if (can(nx, p.z)) p.x = nx, vel.z = 0; else if (can(p.x, nz)) p.z = nz, vel.x = 0; else vel = V(0, 0, 0); float g = WD.solid(p.x, p.z); p.y += (g - p.y) * (1 - expf(-dt * 14));
-        float v = len(vel); walked += v * dt; bob += v * dt / .72f; if (walked > .72f) { walked = 0; bool wade = p.y < -.03f, wood = World::shore(p.x, p.z) > World::beachWide(p.x, p.z) + 1; A.step(p + V(0, .1f, 0), clampf(.55f + v * .16f, .5f, 1.2f), wade, wood); if (bk.carried) { A.wire(bk.p, .25f); if (bk.in.size() > 1) { const Shape& q = WD.shape[bk.in[rndi((int)bk.in.size())].shape]; A.knock(bk.p, ROCK[q.rock].pitch, q.radius, .3f); } } if (wade) { vec3 r = V(c, 0, s) * ((int)floorf(bob) & 1 ? .13f : -.13f); rings.push(p.x + r.x, p.z + r.z, 7); } }
+        float v = len(vel); walked += v * dt; bob += v * dt / .72f; if (walked > .72f) { walked = 0; bool wade = p.y < -.03f, wood = World::shore(p.x, p.z) > World::beachWide(p.x, p.z) + 1; A.step(p + V(0, .1f, 0), clampf(.55f + v * .16f, .5f, 1.2f), wade, wood); if (bk.carried) { A.wire(bk.p, .25f); if (bk.in.size() > 1) { const Shape& q = WD.shape[bk.in[rndi((int)bk.in.size())].shape]; A.knock(bk.p, ROCK[q.rock].pitch, q.radius, .3f); } } if (wade && v > 2.4f) L.scare(p, 5); }
     }
     void update(float dt) {
         clock += dt; takeLight(false); ui.H = ui.H > 0 ? ui.H : 1080; if (in.hit[VK_ESCAPE]) { if (mode == MODE_PLAY) { mode = MODE_PAUSE; tracing = turning = false; } else if (started) mode = MODE_PLAY; } if (in.hit[VK_TAB] && started) { mode = mode == MODE_BOOK ? MODE_PLAY : MODE_BOOK; tracing = turning = false; A.pencil(); } if (mode != MODE_PLAY) in.ev.clear();
@@ -153,6 +166,7 @@ struct Game {
             bHold -= dt; bodyShow -= dt; const Body& b = tracing ? body : lastBody; bool on = tracing || bHold > 0; auto go = [&](float& x, bool to, float up, float down) { x = clampf(x + (to ? dt / up : -dt / down), 0, 1); }; go(bLean, tracing && sDown && body.step < 0, ArmLine::LOAD, .22f); go(bStep, on && b.step >= 0, .26f, .8f); go(bTurn, on && b.turn >= 0, .14f, .8f);
             if (footIn > 0) { footIn -= dt; if (footIn <= 0) { vec3 q = p + V(sinf(yaw), 0, -cosf(yaw)) * .5f; float g = WD.solid(q.x, q.z); A.step(V(q.x, g + .1f, q.z), 1.15f, g < -.02f, false); if (g < -.02f) rings.push(q.x, q.z, 9); } } bucketTick(dt); }
         acc = tmin(acc + dt, .10f); while (acc >= 1 / 120.f) { acc -= 1 / 120.f; tick(); }
+        L.t = simT; L.you = head(); L.youV = vel; L.feetY = p.y; L.light = set.light; L.stones.clear(); for (Fly& y : fly) if (!y.plunked && !y.f.done) L.stones.push_back({ y.f.x, y.f.v }); L.update(dt, mode == MODE_PLAY);
         // watching the stone
         float base = tanf(set.fov * PI / 360), want = base; if (watch >= 0 && watch < (int)fly.size()) {
             Fly& y = fly[watch]; tally = y.f.skips; if (y.f.skips > 0) tallyA = tmin(1.f, tallyA + dt * 6); bool over = y.f.over(); if (over) { if (!y.told) told(y); watchFor += dt; } float d = len(y.f.x - head()); if (follow && mode == MODE_PLAY) { if (!over || watchFor < 1.3f) { vec3 t = (y.f.x.y < 0 ? V(y.f.x.x, 0, y.f.x.z) : y.f.x) - head(); float a = atan2f(t.x, -t.z) - yaw, b = atan2f(t.y, sqrtf(t.x * t.x + t.z * t.z)) - pitch; a -= floorf((a + PI) / TAU) * TAU; if (d > 3) { float k = 1 - expf(-dt * 3.2f); yaw += a * k; pitch += b * k; } want = clampf(4.2f / tmax(d, 1.f), .13f, base); } }
@@ -175,7 +189,7 @@ struct Game {
         if (handShape >= 0) {
             const Shape& s = WD.shape[handShape]; float e = smooth(0, 1, handIn); vec3 rest = V(.200f + sinf(bob * PI) * .004f, -.150f - (1 - e) * .16f + fabsf(cosf(bob * PI)) * .004f, .42f), close = V(0, -.005f, tmax(.17f, s.radius * 3.6f)), o = rest + (close - rest) * nearK + handOff; mat3 view = transpose(M3(r, u, -f)); mat3 pose = rotX(gripNow * PI / 180 + .10f + .45f * nearK) * rotY(.5f + s.seed); stone(s, handMesh, view * qmat(turn) * pose, F.cam + r * o.x + u * o.y + f * o.z, 1, 1, true); }
         for (Fly& y : fly) { const Shape& s = WD.shape[y.shape]; vec3 at = y.f.done ? y.f.x : y.f.x + y.f.v * acc; float d = len(at - F.cam), k = tmax(1.f, d * F.ty * 2 / H * 1.5f / s.radius); stone(s, y.m, qmat(y.f.q), at, k, y.f.hits.empty() ? 0.f : 4.f, false); }
-        for (Drop& d : drops) { PartG q = { { d.p.x, d.p.y, d.p.z, d.size }, { d.v.x * .006f, d.v.y * .006f, d.v.z * .006f, 0 }, { 1, 1, 1, .85f } }; F.parts.push_back(q); }
+        L.show(F, aspect, H); for (Drop& d : drops) { PartG q = { { d.p.x, d.p.y, d.p.z, d.size }, { d.v.x * .006f, d.v.y * .006f, d.v.z * .006f, 0 }, { 1, 1, 1, .85f } }; F.parts.push_back(q); }
         F.dim = mode == MODE_PLAY ? 0 : .12f; ui.begin(F.ui, W, H); if (mode == MODE_PLAY) hud(); else if (mode == MODE_PAUSE) page(); else book();
     }
     static u32 chalk(float a) { return rgb(.97f, .95f, .90f, a); }

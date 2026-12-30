@@ -19,7 +19,7 @@ void main() {
   refl /= float(K);
   float F = .02 + .98 * pow(1. - nv, 5.) / (1. + 14. * lost);
   // what is under it
-  float zw = U.mode.y / gl_FragCoord.z, zb = lin(uv), thick = max(zb - zw, 0.) * d / zw; vec2 off = -s * clamp(thick * .35, 0., .30) / max(zw, .5) * vec2(.6, .6); vec2 u2 = clamp(uv + off, vec2(.001), vec2(.999)); float z2 = lin(u2); if (z2 < zw) { u2 = uv; z2 = zb; } thick = max(z2 - zw, 0.) * d / zw; if (textureLod(tDepth, u2, 0.).r < 1e-6) thick = 60.;
+  float zw = U.mode.y / gl_FragCoord.z, zb = lin(uv), thick = max(zb - zw, 0.) * d / zw; vec2 off = -s * clamp(thick * .35, 0., .30) / max(zw, .5) * vec2(.6, .6); vec2 rim = min(uv, 1. - uv); off *= smoothstep(0., .07, min(rim.x, rim.y)); vec2 u2 = clamp(uv + off, vec2(.001), vec2(.999)); float z2 = lin(u2); if (z2 < zw) { u2 = uv; z2 = zb; } thick = max(z2 - zw, 0.) * d / zw; if (textureLod(tDepth, u2, 0.).r < 1e-6) thick = 60.;
   vec3 bed = textureLod(tScene, u2, 0.).rgb, ext = vec3(.60, .25, .235); vec3 through = exp(-ext * thick); float sh = shadowAt(vW, vec3(0., 1., 0.), gl_FragCoord.xy, true); vec3 L = U.sun.xyz, sun = U.sunCol.rgb * U.sun.w;
   vec3 body = vec3(.012, .050, .046) * (envDiff(vec3(0., 1., 0.)) * .9 + sun * max(L.y, 0.) * .22 * (.25 + .75 * sh)); body += vec3(.01, .06, .045) * sun * sh * clamp(dot(s, -normalize(V.xz + 1e-4)) * 1.2, 0., .5) * .5;   // light through the backs of the waves
   vec3 c = mix(bed * through + body * (1. - through), refl, F);

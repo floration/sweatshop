@@ -67,6 +67,20 @@ you have, and pick a stone out of it the same way as from the beach. Stones real
 The heavier it is, the slower you walk with it. What is in it and in your pouch is there again the next time you play.
 
 
+WHO LIVES THERE
+---------------
+Wade in and your legs push the water: rings and wakes run off, bounce back from the shore, and get bigger the faster you
+go. The bucket drags one too. Whatever swims makes its own.
+
+  On the water   a mallard with seven ducklings, two drakes and a hen, two loons that dive, water striders
+  In it          trout that rise and jump, schools of minnows in the shallows
+  In the air     swallows that dip into the lake, an osprey, dragonflies, butterflies, midges, fireflies in the evening
+  On the shore   a heron, sandpipers, frogs, a squirrel, and a doe with a fawn that come down to drink
+
+They mind you. Walk slowly and they let you closer; run, or land a stone next to them, and they dive, scatter or fly.
+They get out of the way of a stone, so none of them can be hit.
+
+
 WHAT IS SIMULATED
 -----------------
   Stones    ten kinds, 500 different ones, and about 85000 lie on the beach. All of them can be picked up and thrown,
@@ -82,7 +96,7 @@ Thrown stones stay on the bottom of the lake. In the shallows you can wade out a
 
 NOT IN YET
 ----------
-Breaking rocks and shaping stones, fish, the rest of the shore, multiplayer, contests and replays. There is also
+Breaking rocks and shaping stones, the rest of the shore, multiplayer, contests and replays. There is also
 no hand: the stone and the bucket float where your hands would be.
 
 
@@ -95,6 +109,6 @@ The mountains, trees, plants and boulders are grown by code from ggscapes, and t
 Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
-any of these words: easy pick look bed hand throw mouse same bucket page wind walk sound, or all. The word film makes
+any of these words: easy pick look bed hand throw mouse same bucket page wind walk sound loss wade zoo lively, or all. The word film makes
 test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw. A file obj\throwtest runs
 the stone physics alone.
