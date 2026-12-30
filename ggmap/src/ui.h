@@ -28,7 +28,7 @@ struct Input {
 };
 
 struct UI {
-    std::vector<u32> px; int w = 0, h = 0; Input in; int active = 0, focus = 0; bool blocked = false; int cx0 = 0, cy0 = 0, cx1 = 0, cy1 = 0; std::string buf, tip;
+    std::vector<u32> px; int w = 0, h = 0; Input in; int active = 0, focus = 0; bool blocked = false, quotes = false; int cx0 = 0, cy0 = 0, cx1 = 0, cy1 = 0; std::string buf, tip;
     int dropId = 0, dropX = 0, dropY = 0, dropW = 0, dropCur = 0, dropResId = 0, dropRes = -1, dropAge = 0, dropTop = 0; std::vector<std::string> dropItems;
     void begin(int W, int H) { if (w != W || h != H) { w = W; h = H; px.assign((size_t)W * H, 0); } std::fill(px.begin(), px.end(), 0u); noClip(); blocked = dropId != 0; tip.clear(); if (!in.down && !in.release) active = 0; }
     void clip(int x, int y, int cw, int ch) { cx0 = std::max(0, x); cy0 = std::max(0, y); cx1 = std::min(w, x + cw); cy1 = std::min(h, y + ch); }
@@ -81,7 +81,7 @@ struct UI {
     // a text box. True when the text was changed and is final (Enter, Tab or a click elsewhere); live: true on every key
     bool edit(int x, int y, int bw, std::string& s, bool live = false, const char* ghost = nullptr) {
         int id = idOf(x, y); bool done = false; if (in.press && over(x, y, bw, 17)) { active = id; if (focus != id) { focus = id; buf = s; } } else if (in.press && focus == id) { focus = 0; if (buf != s) { s = buf; done = true; } }
-        if (focus == id) { bool ch = false; for (char c : in.chars) { if (c == 8) { if (!buf.empty()) buf.pop_back(), ch = true; } else if (c == 22) { if (OpenClipboard(0)) { if (HANDLE hd = GetClipboardData(CF_TEXT)) if (const char* q = (const char*)GlobalLock(hd)) { for (; *q; q++) if (*q >= 32 && *q < 127) buf += *q; GlobalUnlock(hd); } CloseClipboard(); ch = true; } } else if (c >= 32 && c < 127 && c != '"') buf += c, ch = true; } if (live && ch) { s = buf; done = true; } if (in.key(VK_RETURN) || in.key(VK_TAB)) { focus = 0; if (buf != s) { s = buf; done = true; } } else if (in.key(VK_ESCAPE)) focus = 0; }
+        if (focus == id) { bool ch = false; for (char c : in.chars) { if (c == 8) { if (!buf.empty()) buf.pop_back(), ch = true; } else if (c == 22) { if (OpenClipboard(0)) { if (HANDLE hd = GetClipboardData(CF_TEXT)) if (const char* q = (const char*)GlobalLock(hd)) { for (; *q; q++) if (*q >= 32 && *q < 127) buf += *q; GlobalUnlock(hd); } CloseClipboard(); ch = true; } } else if (c >= 32 && c < 127 && (quotes || c != '"')) buf += c, ch = true; } if (live && ch) { s = buf; done = true; } if (in.key(VK_RETURN) || in.key(VK_TAB)) { focus = 0; if (buf != s) { s = buf; done = true; } } else if (in.key(VK_ESCAPE)) focus = 0; }
         bevel(x, y, bw, 17, true, U_PAPER); const std::string& show = focus == id ? buf : s; size_t k = 0; if (focus == id) while (k < show.size() && textW(show.substr(k)) > bw - 12) k++; if (show.empty() && ghost && focus != id) text(x + 5, y + 4, ghost, U_GHOST, bw - 8); int e = text(x + 5, y + 4, show.substr(k), U_INK, bw - 8); if (focus == id) rect(e + 1, y + 3, 1, 11, U_INK); return done;
     }
     static std::string fmt(double v) { char b[40]; double r = floor(v * 1000 + .5) / 1000; snprintf(b, sizeof b, "%.3f", fabs(r) < 1e-9 ? 0. : r); std::string s = b; while (s.back() == '0') s.pop_back(); if (s.back() == '.') s.pop_back(); return s; }

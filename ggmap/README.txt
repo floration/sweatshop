@@ -17,6 +17,35 @@ F                 go to the selection
 F1                all keys
 
 
+AI (LET A MODEL BUILD WITH YOU)
+-------------------------------
+"AI" in the top bar opens a window next to the 3D view. The model works in the map you have open, you watch it and go on editing.
+Every call is one undo step, "Undo ... AI steps" takes back everything at once. A call that fails changes nothing.
+
+Chat              pick a server under "Change", say what you want. Claude, ChatGPT, Gemini, OpenRouter with a key of yours; Ollama,
+                  LM Studio, llama.cpp and other OpenAI style servers on this PC without one. The key is stored encrypted for your
+                  Windows user in ggmap.cfg and only goes to the address shown. Local models have to be ones that can use tools.
+                  What you write and what is in the map goes to that server, nothing else does
+Desktop programs  Claude Desktop, Cursor, LM Studio, Windsurf...: "Connect other programs", tick "Let AI programs connect", press "Copy
+                  setup (JSON)", paste it into the program's MCP settings, restart it. In Claude Desktop that is Settings, Developer,
+                  Edit Config. It looks like this, with the path of your ggmap:
+                  { "mcpServers": { "ggmap": { "command": "C:\\...\\ggmap_prebuilt.exe", "args": ["--mcp"] } } }
+                  If ggmap is not open, the first call starts it. After moving the exe, copy the setup again
+Claude Code       claude mcp add ggmap -- "C:\...\ggmap_prebuilt.exe" --mcp     ("Copy Claude Code command" has it ready)
+By address        http://127.0.0.1:7420/mcp for programs that take an MCP address (streamable HTTP)
+Own scripts       GET http://127.0.0.1:7420/api/tools lists the tools, POST /api/<tool> with a JSON object runs one, /api/openai-tools is
+                  the list for chat/completions, /api/guide the instructions for the model. For example
+                  curl http://127.0.0.1:7420/api/add_brushes -d "{\"shapes\":[{\"min\":[0,0,0],\"max\":[64,64,64]}]}"
+
+The tools: boxes, ramps, cylinders, cones, prisms and hulls, rooms with doors and windows, cutting, live stairs, pipes and cliffs, entities,
+doors out of brushes, textures, moving, turning, copying, the brush operations, map check, saving and exporting. It can also ask for
+pictures of the map from any side, with ids written on the objects or without the roof, to look at its own work.
+Safety: connecting is off until you switch it on, only programs on this PC get in and web pages are turned away. An AI can
+save the project you have open and export it to where you exported it last, everything else it writes goes into the maps folder next to
+ggmap. It has to ask for overwriting other files there, and can not undo your own steps. Any program on this PC
+can connect while it is on, there is no password.
+
+
 GAME FOLDERS (SETTINGS)
 -----------------------
 "Settings" in the top bar has one folder per game: Quake 1, Quake 2, GoldSrc, Quake 3, Warsow, Warfork, Doom 3, Quake 4,

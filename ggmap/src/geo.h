@@ -36,7 +36,7 @@ static Mat moveMat(V3 t) { Mat m; m.t = t; return m; }
 // Texture mapping: texel position = dot(axis, point) + offset. Covers everything every map format can say.
 struct FaceTex { int mat = 0; V3 U, V; double uo = 0, vo = 0; u32 contents = 0, flags = 0; int value = 0; bool fixed = false; double u(V3 p) const { return dot(U, p) + uo; } double v(V3 p) const { return dot(V, p) + vo; } };
 struct Face { Plane p; FaceTex t; std::vector<int> idx; bool sel = false; };   // idx: counterclockwise seen from outside
-struct Brush { std::vector<V3> v; std::vector<Face> f; int ent = 0, group = 0; bool sel = false, hidden = false; V3 mn, mx; };
+struct Brush { std::vector<V3> v; std::vector<Face> f; int ent = 0, group = 0; bool sel = false, hidden = false; V3 mn, mx; int id = 0; };   // id: only for the AI connector, see ai.h
 typedef std::shared_ptr<Brush> BrushP;
 static void copyMapTo(FaceTex& t, const FaceTex& s) { t.U = s.U; t.V = s.V; t.uo = s.uo; t.vo = s.vo; }
 

@@ -5,8 +5,9 @@
 static std::string g_skyFind; static int g_skyScroll = 0; static bool g_skyToCur = false;
 static void openSky() { A.modal = MO_SKY; A.look = false; g_skyToCur = true; if (!g_skyOn) { g_skyOn = true; g_rev++; saveConfig(); } if (A.view) setView(0); }
 static int sideWinH() { return std::min(560, ui.h - 60); }
-static bool sideWin() { return A.modal == MO_MODELS || A.modal == MO_SKY; }   // windows that leave the 3D view usable
-static bool overSideWin(int mx, int my) { return mx >= LEFTW + 8 && my >= TOPH + 8 && mx < LEFTW + 8 + 335 && my < TOPH + 8 + sideWinH() + 5; }
+static int aiWinH();
+static bool sideWin() { return A.modal == MO_MODELS || A.modal == MO_SKY || A.modal == MO_AI; }   // windows that leave the 3D view usable
+static bool overSideWin(int mx, int my) { return mx >= LEFTW + 8 && my >= TOPH + 8 && mx < LEFTW + 8 + (A.modal == MO_AI ? 435 : 335) && my < TOPH + 8 + (A.modal == MO_AI ? aiWinH() : sideWinH()) + 5; }
 static void winSky() {
     const int H = sideWinH(), g = g_save.game; int x, y; if (!window(330, H, std::string("Skies of ") + GAME[g], x, y, LEFTW + 8, TOPH + 8)) return; const int w = 310, y1 = y - 26 + H; skyList(); const int cur = skyCurrent();
     if (ui.edit(x, y, w, g_skyFind, true, "Search")) g_skyScroll = 0; y += 21; std::vector<int> ix; { std::string q = lower(g_skyFind); for (size_t i = 0; i < g_skies.size(); i++) if (q.empty() || g_skies[i].id.find(q) != std::string::npos) ix.push_back((int)i); }

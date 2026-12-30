@@ -127,7 +127,7 @@ static void deflateFixed(const std::vector<u8>& in, std::vector<u8>& out) {
     out.push_back(b >> 8); out.push_back(b); out.push_back(a >> 8); out.push_back(a);
 }
 // ch: 1 gray, 3 RGB, 4 RGBA. bits: 8 or 16 (big-endian samples already in data)
-static bool writePng(const std::string& path, int w, int h, int ch, int bits, const u8* data) {
+static std::vector<u8> pngOf(int w, int h, int ch, int bits, const u8* data) {
     int bpp = ch * bits / 8; size_t row = (size_t)w * bpp; std::vector<u8> raw; raw.reserve((row + 1) * h); std::vector<u8> cand[3], zero(row, 0); for (auto& c : cand) c.resize(row);
     for (int y = 0; y < h; y++) {
         const u8* s = data + row * y; const u8* up = y ? s - row : zero.data(); u64 sum[3] = {};
@@ -146,6 +146,7 @@ static bool writePng(const std::string& path, int w, int h, int ch, int bits, co
     auto chunk = [&](const char* t, const u8* d, size_t n) { be((u32)n); size_t s = o.size(); o.insert(o.end(), t, t + 4); o.insert(o.end(), d, d + n); u32 c = ~0u; for (size_t i = s; i < o.size(); i++) c = crcT[(c ^ o[i]) & 255] ^ (c >> 8); be(~c); };
     u8 hd[13] = { (u8)(w >> 24), (u8)(w >> 16), (u8)(w >> 8), (u8)w, (u8)(h >> 24), (u8)(h >> 16), (u8)(h >> 8), (u8)h, (u8)bits, (u8)(ch == 1 ? 0 : ch == 3 ? 2 : 6), 0, 0, 0 };
     chunk("IHDR", hd, 13); chunk("IDAT", z.data(), z.size()); chunk("IEND", hd, 0);
-    return writeFile(path, o.data(), o.size());
+    return o;
 }
+static bool writePng(const std::string& path, int w, int h, int ch, int bits, const u8* data) { const std::vector<u8> o = pngOf(w, h, ch, bits, data); return writeFile(path, o.data(), o.size()); }
 static inline u32 packRGBA(float r, float g, float b, float a) { return (u32)(sat(r) * 255 + .5f) | (u32)(sat(g) * 255 + .5f) << 8 | (u32)(sat(b) * 255 + .5f) << 16 | (u32)(sat(a) * 255 + .5f) << 24; }

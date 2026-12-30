@@ -4,7 +4,7 @@
 #include "pipepatch.h"
 #include "cliff.h"
 
-struct Ent { std::string cls; std::vector<std::pair<std::string, std::string>> kv; V3 org; bool point = false, sel = false, hidden = false; int group = 0; std::string raw; int rawFam = -1; };   // raw: patches kept as text
+struct Ent { std::string cls; std::vector<std::pair<std::string, std::string>> kv; V3 org; bool point = false, sel = false, hidden = false; int group = 0; std::string raw; int rawFam = -1; int id = 0; };   // raw: patches kept as text
 typedef std::shared_ptr<Ent> EntP;
 struct Group { std::string prefab; Mat m; };
 struct Map { std::vector<BrushP> br; std::vector<EntP> en; std::map<int, Group> groups; std::map<int, Stair> stairs; std::map<int, Pipe> pipes; std::map<int, Cliff> cliffs; int nextGroup = 1; };   // stairs, pipes, cliffs: live ones, their brushes carry the same number as group

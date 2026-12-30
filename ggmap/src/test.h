@@ -328,8 +328,10 @@ static void testSets() {   // ggtexture inside ggmap: making and saving sets, ev
 #include "testsnap.h"
 #include "testcliff.h"
 #include "testfuzz.h"
+#include "testai.h"
 static int runTest() {
     if (!vkInit(0)) { LOG("FAIL vulkan: %s", g_vkErr.c_str()); return 1; } for (const char* x : { ".ggt", ".opt" }) for (auto& n : filesIn(setsDir(), x)) DeleteFileW(widen(setsDir() + "\\" + n + x).c_str()); /* of the last run */ appInit(); A.look = false; check(g_grow && g_stair.rise == 8 && g_stair.deep == 16, "the stairs tool starts in grow mode, 8 high and 16 deep"); g_grow = false; g_stair = StairOpt();
     { std::vector<u8> d; if (readFile("obj\\autotest", d) && (g_fuzz = std::string((const char*)d.data(), d.size())).find("fuzz") != std::string::npos) { testFuzz(8); LOG(g_bad ? "%d CHECKS FAILED" : "FUZZ PASSED", g_bad); return g_bad ? 1 : 0; } }
-    testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); testSnap(); testCliff(); testFuzz(1); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
+    if (g_fuzz.compare(0, 2, "ai") == 0) { testAi(); LOG(g_bad ? "%d CHECKS FAILED" : "AI PASSED", g_bad); return g_bad ? 1 : 0; }
+    testSolids(); testPipe(); testFormats(); testUi(); testGrid(); testStairs(); testCurves(); testEll(); testNet(); testGrow(); testCut(); testCd(); testSets(); testGames(); testSky(); testTheme(); testSnap(); testCliff(); testAi(); testFuzz(1); LOG(g_bad ? "%d CHECKS FAILED" : "ALL CHECKS PASSED", g_bad); return g_bad ? 1 : 0;
 }
