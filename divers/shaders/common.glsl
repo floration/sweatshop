@@ -11,7 +11,7 @@ layout(set = 0, binding = 0) uniform View {
     vec4 skyHor;  // rgb, w night
     vec4 sun;     // xyz direction to the sun, w ambient
     vec4 sunCol;  // rgb
-    vec4 cloud;   // x cloud altitude, y coverage, z he wears the tracking suit
+    vec4 cloud;   // x cloud altitude, y coverage, z he wears the tracking suit, w 1 at night
     vec4 shO;     // the diver's shadow: his picture as the light sees him. xyz its top left corner, w how dark, 0 for none
     vec4 shR;     // xyz to the right, one over the picture's width long, w which picture
     vec4 shD;     // xyz down, the same way, w how far the light gets before it hits the ground
@@ -20,6 +20,7 @@ layout(set = 0, binding = 0) uniform View {
     vec4 caS;     // along its span, one over half of it long
     vec4 caF;     // along its chord, the same way
     vec4 mist;    // fog that thickens on the way down: x how thick at the bottom, y where that is, z the height it takes to thin out
+    vec4 him;     // the light on the diver's picture. rgb, w how much of his color is left
 } U;
 
 // how much of it lies between the eye and p

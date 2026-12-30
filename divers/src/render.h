@@ -12,7 +12,7 @@
 #include "shaders_spv.h"
 
 // material byte: low 7 bits pick a pattern in world.frag, bit 7 = unlit (glows, ignores the sun)
-enum Mat { M_FLAT, M_GRASS, M_ROWSU, M_ROWSV, M_SAND, M_ROCK, M_SNOW, M_WATER, M_ROAD, M_WINDOWS, M_ROOF, M_TARGET, M_STRIPES, M_LEAVES, M_CLOUD, M_CHECK, M_UNLIT = 128 };
+enum Mat { M_FLAT, M_GRASS, M_ROWSU, M_ROWSV, M_SAND, M_ROCK, M_SNOW, M_WATER, M_ROAD, M_WINDOWS, M_ROOF, M_TARGET, M_STRIPES, M_LEAVES, M_CLOUD, M_CHECK, M_FALL, M_GLOW, M_LAMP, M_GRANITE, M_UNLIT = 128 };      // FALL: falling water, its color is how thick it is. GLOW: shines at night. LAMP: dark glass by day, lit at night
 
 struct Vtx { float x, y, z, u, v; u8 r, g, b, m; i8 nx, ny, nz, pad; };
 struct UiV { float x, y; float r, g, b, a; };
@@ -20,8 +20,8 @@ struct UiV { float x, y; float r, g, b, a; };
 struct FrameDesc {
     float time; vec3 cam, r, u, f; float tx, ty;
     vec3 fogCol; float fogStart, fogEnd; vec3 skyTop, skyHor; vec3 sun; float amb; vec3 sunCol;
-    float cloudAlt, cloudCover, night, suit = 0, mist = 0, mistY = 0, mistH = 1; int snap, dither;
-    vec3 shO, shR, shD, shL, caC, caS, caF; float shDark = 0, shPic = 0, shMax = 0; bool caOn = false;      // the shadow, see common.glsl
+    float cloudAlt, cloudCover, night, dark = 0, suit = 0, mist = 0, mistY = 0, mistH = 1; int snap, dither;
+    vec3 shO, shR, shD, shL, caC, caS, caF; float shDark = 0, shPic = 0, shMax = 0; bool caOn = false; vec3 him = { 1, 1, 1 }; float himSat = 1;      // the shadow, see common.glsl
     std::vector<Vtx> dyn, spr; std::vector<UiV> ui, txt;   // txt: the words, in window pixels. spr: cards made by drawDiverSprite
     bool pip = false; int px, py, pw, ph; vec3 pcam, pr, pu, pf; float ptx, pty; size_t pipDyn; float fish = 0, tv = 0; std::vector<Vtx> spr2;   // the second camera: its rectangle in pixels, where it is, how much of dyn it sees, its own card. fish: half the angle across for a fisheye, 0 for none, ptx and pty are then how wide its flat picture has to be. tv: how much snow is on it
 };
@@ -47,7 +47,7 @@ struct Renderer {
     static const int FIF = 2;
     struct Buf { VkBuffer b; VkDeviceMemory m; u8* p; VkDeviceSize size; };
     struct Img { VkImage i; VkDeviceMemory m; VkImageView v; };
-    struct ViewUbo { float vp[16], cam[4], camR[4], camU[4], camF[4], fogCol[4], misc[4], skyTop[4], skyHor[4], sun[4], sunCol[4], cloud[4], shO[4], shR[4], shD[4], shL[4], caC[4], caS[4], caF[4], mist[4]; };
+    struct ViewUbo { float vp[16], cam[4], camR[4], camU[4], camF[4], fogCol[4], misc[4], skyTop[4], skyHor[4], sun[4], sunCol[4], cloud[4], shO[4], shR[4], shD[4], shL[4], caC[4], caS[4], caF[4], mist[4], him[4]; };
 
     HMODULE dll; VkInstance inst; VkPhysicalDevice pd; VkDevice dev; VkQueue q; u32 qf; VkSurfaceKHR surf; VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mp;
     VkSwapchainKHR sc; VkFormat scFmt; VkExtent2D scExt; std::vector<VkImage> scImg; std::vector<VkSemaphore> semDone, semOld; bool vsync, dirty, curVsync; HWND hwnd;
@@ -214,7 +214,7 @@ struct Renderer {
         memcpy(u.cam, &f.cam, 12); u.cam[3] = f0.time; memcpy(u.camR, &f.r, 12); u.camR[3] = f.tx; memcpy(u.camU, &f.u, 12); u.camU[3] = f.ty; memcpy(u.camF, &f.f, 12);
         memcpy(u.fogCol, &f0.fogCol, 12); u.fogCol[3] = f0.fogStart; u.misc[0] = f0.fogEnd; u.misc[1] = (float)f.w; u.misc[2] = (float)f.h; u.misc[3] = f0.snap ? 1.0f : 0.0f;
         memcpy(u.skyTop, &f0.skyTop, 12); u.skyTop[3] = f0.dither ? 1.0f : 0.0f; memcpy(u.skyHor, &f0.skyHor, 12); u.skyHor[3] = f0.night;
-        vec3 sn = norm(f0.sun); memcpy(u.sun, &sn, 12); u.sun[3] = f0.amb; memcpy(u.sunCol, &f0.sunCol, 12); u.cloud[0] = f0.cloudAlt; u.cloud[1] = f0.cloudCover; u.cloud[2] = f0.suit; u.mist[0] = f0.mist; u.mist[1] = f0.mistY; u.mist[2] = f0.mistH;
+        vec3 sn = norm(f0.sun); memcpy(u.sun, &sn, 12); u.sun[3] = f0.amb; memcpy(u.sunCol, &f0.sunCol, 12); u.cloud[0] = f0.cloudAlt; u.cloud[1] = f0.cloudCover; u.cloud[2] = f0.suit; u.cloud[3] = f0.dark; memcpy(u.him, &f0.him, 12); u.him[3] = f0.himSat; u.mist[0] = f0.mist; u.mist[1] = f0.mistY; u.mist[2] = f0.mistH;
         memcpy(u.shO, &f0.shO, 12); u.shO[3] = f0.shDark; memcpy(u.shR, &f0.shR, 12); u.shR[3] = f0.shPic; memcpy(u.shD, &f0.shD, 12); u.shD[3] = f0.shMax; memcpy(u.shL, &f0.shL, 12); u.shL[3] = f0.caOn ? 1.0f : 0.0f; memcpy(u.caC, &f0.caC, 12); memcpy(u.caS, &f0.caS, 12); memcpy(u.caF, &f0.caF, 12);
         memcpy(dst, &u, sizeof u);
     }

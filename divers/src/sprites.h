@@ -80,7 +80,7 @@ static vec3 sprStand(int n, vec3 toe, vec3 h, vec3& F, vec3& U) { float l = SPR_
 
 // which view a camera is showing. It stays with it until another one is closer by HOLD degrees, so on the border between two it doesn't flicker
 // Going right back to the one it just left takes more, for a moment
-struct SprHold { int view = -1, raw = -1, left = -1, row = -1; float now = 0, since = -9; };      // raw: the closest one, for the self test. left: the view before this one, since: when it changed
+struct SprHold { int view = -1, raw = -1, left = -1, row = -1, spin = -1; float now = 0, since = -9; };      // raw: the closest one, for the self test. left: the view before this one, since: when it changed
 static const float SPR_HOLD = 10, SPR_BACK = 20, SPR_BACK_T = 0.5f;
 static int sprHeld(int best, vec3 d, SprHold& h) {
     h.raw = best; auto off = [&](int i) { return acosf(clampf(dot(d, sprDir(i)), -1, 1)) * 180 / PI; };
@@ -89,6 +89,7 @@ static int sprHeld(int best, vec3 d, SprHold& h) {
 }
 
 // adds the diver's card to the frame. c: his belly, F: where his head points, Up: where his back faces, frame: which pose. pxPerM: screen pixels a meter covers there.
+static const int SPR_SPIN_SKIP = 4;      // of the many small steps around only every fourth is shown: 30 degrees from one to the next, the same as when he rolls onto his back in a track
 static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int frame, vec3 cam, vec3 camU, float pxPerM, const bool* use = 0, float lift = 0, SprHold* hold = 0) {
     vec3 Lf = cross(Up, F); c = c + Lf * SPR_OFF[frame][0] + Up * SPR_OFF[frame][1] + F * SPR_OFF[frame][2]; vec3 w = norm(cam - c); float wy = dot(w, Up), wz = dot(w, F), cl = cosf(lift), sl = sinf(lift); const vec3 seen = V(dot(w, Lf), wy * cl + wz * sl, wz * cl - wy * sl); int i = sprPick(seen, use); if (hold) i = sprHeld(i, seen, *hold);      // lift: take the picture as if the camera hung that much lower behind him
     vec3 a = sprDir(i), b = sprUp(i); int pic = frame * SPR_N + i;
@@ -100,8 +101,8 @@ static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int f
     if (frame == sprKey(K_LAY)) set = 1; else if (frame == sprKey(K_TUCK)) set = 2;
 #endif
     if (!use && set >= 0) { const float th = acosf(clampf((set ? seen.x : seen.z) / tmax(len(seen), 1e-3f), -1, 1)) * 180 / PI; if (th > 15 && th < 165) { int row = (int)clampf(floorf(th / 30 - 0.5f), 0, SPR_SPIN_ROWS - 1.0f); if (hold) { if (hold->row >= 0 && fabsf(th - 30 * (hold->row + 1)) < 20) row = hold->row; hold->row = row; }
-        const int k = ((int)floorf((set ? atan2f(seen.z, seen.y) : atan2f(seen.x, seen.y)) / (2 * PI) * SPR_SPIN_STEPS + 0.5f) + SPR_SPIN_STEPS) % SPR_SPIN_STEPS; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); if (set) { a = V(cosf(t), sinf(t) * cosf(p), sinf(t) * sinf(p)); b = V(0, -sinf(p), cosf(p)); } pic = SPR_SPIN * SPR_N + (set * SPR_SPIN_ROWS + row) * SPR_SPIN_STEPS + k; } }
-    else if (hold) hold->row = -1;
+        const int NK = SPR_SPIN_STEPS / SPR_SPIN_SKIP; const float turn = (set ? atan2f(seen.z, seen.y) : atan2f(seen.x, seen.y)) / (2 * PI) * NK; int ks = ((int)floorf(turn + 0.5f) + NK) % NK; if (hold) { if (hold->spin >= 0) { float d = turn - hold->spin; d -= NK * floorf(d / NK + 0.5f); if (fabsf(d) < 0.7f) ks = hold->spin; } hold->spin = ks; } const int k = ks * SPR_SPIN_SKIP; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); if (set) { a = V(cosf(t), sinf(t) * cosf(p), sinf(t) * sinf(p)); b = V(0, -sinf(p), cosf(p)); } pic = SPR_SPIN * SPR_N + (set * SPR_SPIN_ROWS + row) * SPR_SPIN_STEPS + k; } }
+    else if (hold) hold->row = hold->spin = -1;
 #endif
     vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
     u = norm(u - (ds + w) * (dot(u, w) / tmax(1 + dot(ds, w), 1e-3f))); if (dot(u, camU) > 0.9994f) u = camU;      // bring its up along to the real direction. Within 2 degrees stay upright, so the pixels line up

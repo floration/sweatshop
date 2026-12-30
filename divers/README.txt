@@ -7,7 +7,7 @@ dithered 15-bit colour, 240 lines blown up with big square pixels.
 Step off a cliff. The rock drops 200 m straight down, then the mountain slopes out, flatter and flatter, until it
 glides 1.5 to 1. Track away from the wall, fly down one of the paths cut through the forest or go looking for hidden rings, get
 clear of the trees, pull, fly your canopy through the gates and flare onto the target. The first mountain is a
-short one of 1850 m, the other seven are 4300 to 6500 m high. Each has eight hidden rings:
+short one of 1850 m, the other eight are 4300 to 7000 m high. Each has eight hidden rings:
 
   1 PATCHWORK VALLEY   1850 m, pines over the farms, wide paths, light wind
   2 RED WALL           4300 m, an autumn forest under red rock at golden hour
@@ -25,15 +25,22 @@ short one of 1850 m, the other seven are 4300 to 6500 m high. Each has eight hid
                        through a shelf. About 130 seconds of freefall
   8 WHITEOUT           6200 m in deep winter, no gates. Snow is falling and streaks past you as you get fast, and the fog gets
                        thicker the deeper you go, all the way down into the valley. About 110 seconds of freefall
+  9 PLUMB LINE         7000 m of sheer granite straight down into a fjord, no gates, made for tricks: over two minutes of
+                       freefall. A waterfall comes down on the left. Below the edge is a small meadow with the target; a
+                       full track flies far over it. On the right a deep gorge winds away between the wall and a
+                       mountain as thin as a blade, with a second meadow and target where it ends
+
+  TIME OF DAY under the list of zones switches all of them between day and night: moonlight, lit windows, lamps around the targets.
+  The zones, goals, rings and best scores are the same ones. The diver is lit by where he is: paler in the snow, duller in the city, dark and blue at night.
 
 
 CAREER
 ------
   Only PATCHWORK VALLEY is open at first. Every zone has three goals or four (rings, gates, time close to the ground, tricks, landings,
-  medals), and any two of them open the next zone. CAREER in the main menu shows all zones, what is done and what is missing;
+  medals), and any two of them open the next zone. Two in RED WALL also open PLUMB LINE. CAREER in the main menu shows all zones, what is done and what is missing;
   the goals also stand on the screen before you jump. The mountain behind the list is made in the background while you go through it. They are in src\career.h and kept in divers_career.sav.
   The goals with a purple star are trick goals, and harder: a quintuple front flip in PATCHWORK VALLEY, and in RED WALL a quadruple gainer
-  and the ring KING OF THE HILL in one jump. All the turns have to be in one go, and a sloppy stop doesn't count.
+  and the ring KING OF THE HILL in one jump. PLUMB LINE has two, an 8x backflip and a quintuple standing twist. All the turns have to be in one go, and a sloppy stop doesn't count.
   A jump only counts if you walk away from it. If he dies or crash lands (hits the ground, a tree or a building, or comes down
   too hard) there is no score, no medal, no rings and no goals. A landing in the water counts, but costs points.
   After a jump Space goes again in the same zone. Left / Right picks NEXT ZONE (once it is open) or LEVEL OVERVIEW instead.
@@ -49,6 +56,8 @@ THE HIDDEN RINGS
     THROUGH THE ARCH    under a natural bridge of rock
     THE TIGHT GAP       between two rock towers
     BETWEEN THE TREES   low in a lane through dense forest
+  PLUMB LINE has its own: two STRAIGHT DOWN along the wall, BESIDE THE FALLS, OVER THE FJORD, DOWN THE CORNER, INTO THE GORGE, DEEP IN THE GORGE
+  and BEHIND THE BLADE.
   They are gold until you have flown through them once and landed it, then blue. Which ones you have is kept in divers_rings.sav and
   shown in the career. They pay 200 to 800 points and more the faster you go. Missing one costs nothing.
 
@@ -258,7 +267,8 @@ and the game turns it itself), which makes 62 sprites for a pose. There are 190 
 the edge through the push to the box, 8 from the box to the track, and 128 for the aerials: tuck, back, flip start, flip catch,
 dodge to either side, the reach for the handle, the laid out gainer, the standing twist, and two or three in between for every change from one to another, 25 for being thrown down the mountain, and 22 for hitting the ground
 (those have nothing to see from below). That is 11780
-sprites, and the standing twist, the gainer and the curl have 240 more each, because he turns too fast there for 30 degree steps: 48 around the line he turns about, from five heights
+sprites, and the standing twist, the gainer and the curl have 240 more each, because he turns too fast there for 30 degree steps: 48 around the line he turns about, from five heights.
+The game shows only every 4th of those, 12 to a turn, so spins step like everything else he does (SPR_SPIN_SKIP in src\sprites.h; 1 shows them all)
  (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
@@ -294,4 +304,4 @@ diver with Blender (not needed to build).
 The next build.bat packs obj\pack.raw into src\sprites.bin (tools\sprpack.cpp, format in src\sprcodec.h), and that goes into the exe.
 
 Source: src\main.cpp (window, input, loop), game.h (the jump, scoring, HUD, menus, bot, sprite viewer), physics.h (freefall numbers), body.h (the falling body), poses.h (his positions and the ways between them),
-sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), pull.inc (getting the handle), stunttests.h (trick goals, bad exits, dodge, handle: stunt, stuntk picks a RED WALL where both trick goal parts can be done), world.h (the eight mountains, their paths and forests), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).
+sprites.h (picks and draws the clay diver's views), sprites_box.inc and sprites.bin (the views themselves), aerotests.h (the self test of the aerials), splat.h (hitting the ground: the crater and what flies), splattests.h (its self test), tumble.h (bouncing down the mountain), tumbletests.h (its self test: the word tumble in obj\autotest), turntests.h (self test of the camera's swing after the jump: put the word turn in obj\autotest), dronetests.h (the drone and the helmet camera: drone, fish), ringtests.h (the rings and the gates: ring, ringpick24, ringseed2, gate), pull.inc (getting the handle), stunttests.h (trick goals, bad exits, dodge, handle: stunt, stuntk picks a RED WALL where both trick goal parts can be done), world.h (the nine mountains, their paths and forests, and nightOf, what night does to them), sheer.inc (PLUMB LINE), sheertests.h (the words sheer and night), route.h (finds the flight paths the indicator shows), render.h (Vulkan), mesh.h, ui.h, font.h, type.h and fonts.inc (the fonts), fonttests.h (their self test: the word font in obj\autotest), career.h (the goals), careertests.h (their self test and the sound's: the word career, and load for the loading in the background), audio.h (keeps 70 ms of sound ready, more if that ever gets tight; divers.log says at the end if it ran dry).

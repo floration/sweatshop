@@ -26,11 +26,14 @@ void main() {
         float back = max(dot(n, -U.sun.xyz), 0.0) * 0.15;
         lit = inCol.rgb * (vec3(U.sun.w) + U.sunCol.rgb * d + back * U.skyTop.rgb);
     }
+    if (m == 17) lit = mix(lit, inCol.rgb, U.cloud.w);
+    if (m == 18) lit = mix(vec3(0.16, 0.20, 0.27) * (U.sun.w + 0.5), inCol.rgb, U.cloud.w);
     vCol = lit;
     vUv = inUv;
     float dist = length(inPos - U.cam.xyz);
     vFog = clamp((dist - U.fogCol.w) / max(U.misc.x - U.fogCol.w, 1.0), 0.0, 1.0);
     vFog = 1.0 - (1.0 - vFog) * (1.0 - mistTo(inPos));
+    if (m == 17 || m == 18) vFog *= 1.0 - 0.55 * U.cloud.w;      // lights carry far at night
     vMat = m;
     vWorld = inPos;
 }

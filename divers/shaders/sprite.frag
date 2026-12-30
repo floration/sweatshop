@@ -35,5 +35,7 @@ void main() {
         float l = dot(rgb, vec3(0.45, 0.45, 0.10));
         rgb = mix(rgb, l * vec3(0.42, 0.76, 1.22), dye);
     }
+    // the light of the place he is in
+    rgb = mix(vec3(dot(rgb, vec3(0.30, 0.55, 0.15))), rgb, U.him.w) * U.him.rgb;
     o = vec4(psx(mix(rgb, U.fogCol.rgb, vFog), gl_FragCoord.xy), 1.0);
 }

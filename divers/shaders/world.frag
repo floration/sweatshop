@@ -98,7 +98,19 @@ void main() {
         float cov = U.cloud.y;
         float a = smoothstep(1.0 - cov, 1.0 - cov + 0.18, d);
         if (a < bayer(gl_FragCoord.xy)) discard;
-        c *= 0.9 + 0.15 * d;
+        c *= (0.9 + 0.15 * d) * mix(vec3(1.0), vec3(0.10, 0.13, 0.21), U.cloud.w);
+    } else if (m == 19) {               // granite: slabs with joints between them, every one a little different, streaked from top to bottom
+        float x = uv.x * 2.0, y = vWorld.y, w = x + 60.0 * vn(vec2(x * 0.012, y * 0.006)) + 11.0 * vn(vec2(x * 0.05, y * 0.028)), k = w / 46.0, col = floor(k), hh = 60.0 + 190.0 * h21(vec2(col, 3.0));
+        float ry = (y + 260.0 * h21(vec2(col, 9.0)) + 34.0 * vn(vec2(x * 0.045, y * 0.01))) / hh, row = floor(ry), far = clamp(length(vWorld - U.cam.xyz) / 1400.0, 0.0, 1.0);
+        c *= 0.93 + 0.14 * h21(vec2(col, row)); c *= 0.72 + 0.20 * vn(vec2(x * 0.09, y * 0.06)) + 0.16 * vn(vec2(x * 0.30, y * 0.20)) + 0.20 * mix(vn(vec2(x * 1.3, y * 1.1)), 0.5, far);      // blotches the same size both ways, or it looks like wood
+        float thin = 1.0 - smoothstep(220.0, 800.0, length(vWorld - U.cam.xyz));      // farther off a joint is thinner than a pixel and would only be specks
+        float jx = abs(fract(k) - 0.5) * 2.0, jy = abs(fract(ry) - 0.5) * 2.0;
+        c *= 1.0 - 0.36 * thin * smoothstep(0.970 - 0.05 * far, 0.99, jx) * smoothstep(0.40, 0.62, vn(vec2(col * 7.0, y * 0.013))); c *= 1.0 - 0.30 * thin * smoothstep(0.984 - 0.012 * far, 0.994, jy) * smoothstep(0.35, 0.6, vn(vec2(x * 0.06, row * 5.0)));
+    } else if (m == 16) {               // falling water: streaks that run down, torn apart where it is thin
+        float e = abs(uv.x - 0.5) * 2.0, d = vn(vec2(uv.x * 11.0, uv.y * 0.045 - tm * 1.9)) * 0.6 + vn(vec2(uv.x * 27.0, uv.y * 0.11 - tm * 3.6)) * 0.4;
+        float a = vCol.r * (1.0 - e * e) * smoothstep(0.62 - 0.62 * vCol.r, 1.05 - 0.45 * vCol.r, d);
+        if (a < bayer(gl_FragCoord.xy)) discard;
+        c = vec3(0.84, 0.90, 0.95) * (0.80 + 0.30 * d) * min(U.sun.w + 0.62 * U.sunCol.rgb, vec3(1.1));
     } else if (m == 15) {               // checker
         c *= (mod(t.x + t.y, 2.0) < 1.0) ? 1.0 : 0.7;
     }

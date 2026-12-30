@@ -14,9 +14,11 @@ static const Goal g_goals[][GOALS] = {
     { { G_RINGS, 4 }, { G_CLOSE, 30 }, { G_TRICKS, 4 } },         // BASE CLIFF
     { { G_RINGS, 5 }, { G_CLOSE, 30 }, { G_MEDAL, 3 } },          // LONG SHELF
     { { G_RINGS, 8 }, { G_SPOT, 5 }, { G_MEDAL, 4 } },            // WHITEOUT
+    { { G_TRICKS, 12 }, { G_STUNT, 8, 1 }, { G_STUNT, 5, 5 }, { G_RINGS, 4 } },            // PLUMB LINE
 };
 static_assert(sizeof g_goals / sizeof g_goals[0] == NLEVELS, "every zone needs its goals");
 
+static int openedBy(int z) { return z == PLUMB ? 1 : z - 1; }      // whose goals open it. The trick wall comes early, right after RED WALL
 static int goalCount(int zone) { int n = 0; while (n < GOALS && g_goals[zone][n].kind) n++; return n; }
 static const char* const TRICK_NAME[6] = { "FRONT FLIP", "BACKFLIP", "BARREL ROLL", "HALF TWIST", "GAINER", "STANDING TWIST" };
 static void timesName(char* s, size_t n, int k) { static const char* const N[6] = { "", "", "DOUBLE ", "TRIPLE ", "QUADRUPLE ", "QUINTUPLE " }; if (k < 6) snprintf(s, n, "%s", N[k < 0 ? 0 : k]); else snprintf(s, n, "%dX ", k); }
