@@ -1,5 +1,5 @@
 // film.h - with the word film in obj\autotest: the same stone thrown four times, badly, normally, well and perfectly, written with its sound to
-// test_results\throws.mp4. The throws go in as mouse movements and key presses with times, the way a player's do. The encoders are the ones
+// test_results\throws.mp4 (with the word swings: sidearm, three-quarter, overhand and underhand, swings.mp4). The throws go in as mouse movements and key presses with times, the way a player's do. The encoders are the ones
 // that come with Windows (Media Foundation).
 #pragma once
 // base.h took these two words back from Windows, whose own headers still need them
@@ -46,11 +46,11 @@ struct Mp4 {
     }
 };
 
-struct Take { const char* name; float pace, sloppy, shaky, body; int aim; u32 seed; int kind, n; int skips; };   // body: how sloppy the keys are. aim: this many skips are typical for it
+struct Take { const char* name; float pace, sloppy, shaky, body; int aim; u32 seed; int kind, n; int skips; float slot; };   // slot: 1 overhand, -1 underhand. body: how sloppy the keys are. aim: this many skips are typical for it
 struct Film {
     Mp4 mp; Life beasts; Ripples clean; std::vector<Loose> loose; std::vector<u8> rgb_, copy; short snd[Audio::N * 2]; static const int W = 1280, H = 720;
     void begin(const Take& T) {
-        L = beasts; G.rings = clean; WD.loose = loose; G.fly.clear(); G.drops.clear(); G.watch = -1; G.simT = 100; G.acc = 0; G.tickN = 0; G.clock = 50; G.tally = 0; G.tallyA = G.tallyHold = 0; G.arm = ArmSim(); G.armOn = G.bodyF = G.sideLook = 0; G.handT = 0; G.sDown = G.tracing = G.letting = G.turning = G.lockKeys = false; G.still = -1; G.nearK = 0; G.grip = G.gripNow = 16; G.nudged = 0; G.watchFor = 0; G.bob = 0; G.in.clear(); g_rng = 4711; give(T.kind, T.n); stand(0, 1.2f, 0, -8);
+        L = beasts; G.rings = clean; WD.loose = loose; G.fly.clear(); G.drops.clear(); G.watch = -1; G.simT = 100; G.acc = 0; G.tickN = 0; G.clock = 50; G.tally = 0; G.tallyA = G.tallyHold = 0; G.arm = ArmSim(); G.armOn = G.bodyF = G.sideLook = G.upLook = 0; G.handT = 0; G.sDown = G.tracing = G.letting = G.turning = G.lockKeys = false; G.still = -1; G.nearK = 0; G.grip = G.gripNow = 16; G.nudged = 0; G.watchFor = 0; G.bob = 0; G.in.clear(); g_rng = 4711; give(T.kind, T.n); stand(0, 1.2f, 0, -8);
     }
     static void half(const u8* s, u8* o) {   // 1920x1080 to 1280x720: every 3 by 3 pixels become 2 by 2
         g_pool.parallelFor(H, [&](int y, int) { int sy = y / 2 * 3 + (y & 1); int wy0 = y & 1 ? 1 : 2, wy1 = 3 - wy0; const u8 *a = s + (size_t)sy * 1920 * 4, *b = a + 1920 * 4; for (int x = 0; x < W; x++) { int sx = x / 2 * 3 + (x & 1), wx0 = x & 1 ? 1 : 2, wx1 = 3 - wx0; for (int k = 0; k < 3; k++) o[(y * W + x) * 3 + k] = (u8)(((a[sx * 4 + k] * wx0 + a[sx * 4 + 4 + k] * wx1) * wy0 + (b[sx * 4 + k] * wx0 + b[sx * 4 + 4 + k] * wx1) * wy1 + 4) / 9); } });
@@ -62,20 +62,21 @@ struct Film {
     }
     // Exactly the same steps are taken with and without pictures, so a throw that was tried out comes again
     int play(const Take& T, bool draw) {
-        begin(T); const Shape& hs = WD.shape[G.handShape]; Person pr; pr.pace = T.pace; pr.sloppy = T.sloppy; pr.shaky = T.shaky; pr.body = T.body; pr.seed = T.seed; std::vector<MouseEv> ev = personThrows(pr, hs.mass, hs.radius); struct { double back = -1, backEnd = -1, step = -1, turn = -1; } fb; double end = 0; for (MouseEv& e : ev) { e.t += 1; if (e.btn & 2) end = e.t; (e.key == 1 ? fb.back : e.key == -1 ? fb.backEnd : e.key == 2 ? fb.step : e.key == 3 ? fb.turn : e.t) = e.t; } const double down = ev[0].t;
+        begin(T); const Shape& hs = WD.shape[G.handShape]; Person pr; pr.pace = T.pace; pr.sloppy = T.sloppy; pr.shaky = T.shaky; pr.body = T.body; pr.seed = T.seed; pr.slot = T.slot; std::vector<MouseEv> ev = personThrows(pr, hs.mass, hs.radius); struct { double back = -1, backEnd = -1, step = -1, turn = -1; } fb; double end = 0; for (MouseEv& e : ev) { e.t += 1; if (e.btn & 2) end = e.t; (e.key == 1 ? fb.back : e.key == -1 ? fb.backEnd : e.key == 2 ? fb.step : e.key == 3 ? fb.turn : e.t) = e.t; } const double down = ev[0].t;
         size_t at = 0; double c = down - .5; float after = 0; bool thrown = false; for (int i = 0; i < 60 * 40; i++) {
             bool slow = c > down - .05 && c < end + .30; float dt = 1 / 60.f * (slow ? .22f : 1); c += dt; while (at < ev.size() && ev[at].t <= c) G.in.ev.push_back(ev[at++]); G.in.now = c; G.update(dt); G.in.next(); thrown |= !G.fly.empty(); bool over = c > end + .35 && (!thrown || G.watch < 0 || G.watchFor > 0);
             if (over) { if (!draw || !thrown) break; after += dt; } if (draw) { auto lit = [&](double t0) { return t0 >= 0 && c >= t0 && c < t0 + .14 ? 1.f : 0.f; }; shot(T, slow, c >= fb.back && c < fb.backEnd ? 1.f : 0.f, lit(fb.step), lit(fb.turn), over); if (after > 2.4f) break; } }
         G.in.now = 0; return thrown ? G.lastBest.skips : -1;
     }
-    void run() {
+    void run(bool swings) {   // swings: four ways to swing the arm instead of four people
         double t0 = now(); G.setWind(1); beasts = L; clean = G.rings; loose = WD.loose; rgb_.resize(W * H * 3); A.reset();
         Take T[4] = { { "bad", .45f, 1, .9f, 1.6f, 1, 0, 0, 0, 0 }, { "normal", 1.0f, .5f, .1f, .5f, 6, 0, 0, 0, 0 }, { "good", 1.2f, .22f, 0, .2f, 9, 0, 0, 0, 0 }, { "perfect", 1.2f, 0, 0, 0, 99, 1, 0, 0, 0 } };
+        const Take S[4] = { { "sidearm", 1.2f, .22f, 0, .2f, 7, 0, 0, 0, 0, 0 }, { "three-quarter", 1.2f, .22f, 0, .2f, 6, 0, 0, 0, 0, .5f }, { "overhand", 1.2f, .22f, 0, .2f, 2, 0, 0, 0, 0, 1 }, { "underhand", 1.2f, .22f, 0, .2f, 5, 0, 0, 0, 0, -1 } };
         // the stone that does best with a perfect throw is used for all four
-        static const int K[3] = { 1, 5, 0 }; int best = -1; Take P = T[3]; for (int k : K) for (int n = 0; n < World::EACH; n++) { Take q = T[3]; q.kind = k; q.n = n; q.skips = play(q, false); if (q.skips > best) { best = q.skips; P = q; } } T[3] = P;
-        for (int i = 0; i < 3; i++) { int near_ = 999; std::string l; Take b = T[i]; for (u32 s = 1; s <= 14; s++) { Take q = T[i]; q.kind = P.kind; q.n = P.n; q.seed = s; q.skips = play(q, false); l += " " + std::to_string(q.skips); int d = q.skips < 0 ? 900 : abs(q.skips - T[i].aim); if (d < near_) { near_ = d; b = q; } } T[i] = b; LOG("film: %s, 14 tries:%s", b.name, l.c_str()); }
+        static const int K[3] = { 1, 5, 0 }; int best = -1; Take P = T[3]; for (int k : K) for (int n = 0; n < World::EACH; n++) { Take q = T[3]; q.kind = k; q.n = n; q.skips = play(q, false); if (q.skips > best) { best = q.skips; P = q; } } T[3] = P; if (swings) for (int i = 0; i < 4; i++) T[i] = S[i];
+        for (int i = 0; i < (swings ? 4 : 3); i++) { int near_ = 999; std::string l; Take b = T[i]; for (u32 s = 1; s <= 14; s++) { Take q = T[i]; q.kind = P.kind; q.n = P.n; q.seed = s; q.skips = play(q, false); l += " " + std::to_string(q.skips); int d = q.skips < 0 ? 900 : abs(q.skips - T[i].aim); if (d < near_) { near_ = d; b = q; } } T[i] = b; LOG("film: %s, 14 tries:%s", b.name, l.c_str()); }
         for (Take& q : T) LOG("film: %s: %s, seed %u, %d skips", q.name, KIND[q.kind].name, q.seed, q.skips); LOG("film: looked for throws for %.0f s", now() - t0);
-        std::string s = g_dir + "test_results\\throws.mp4"; wchar_t w[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, w, MAX_PATH); A.reset(); A.volume = .9f; A.peak = 0; if (!mp.open(w, W, H, 60, 3000000)) return;
+        std::string s = g_dir + (swings ? "test_results\\swings.mp4" : "test_results\\throws.mp4"); wchar_t w[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, w, MAX_PATH); A.reset(); A.volume = .9f; A.peak = 0; if (!mp.open(w, W, H, 60, 3000000)) return;
         for (Take& q : T) { LONGLONG f0 = mp.frames; int n = play(q, true); LOG("film: %s in the film: %d skips, %.1f s%s", q.name, n, (mp.frames - f0) / 60., n == q.skips ? "" : " PROBLEM: not the throw that was chosen"); } mp.close(); mp.look(w); LOG("film: sound peak %.2f, made in %.0f s", A.peak, now() - t0);
     }
 };

@@ -1,17 +1,19 @@
-// arm.h - the throwing arm. Hips and chest, upper arm, forearm and hand hang on each other like in a real body, seen from above, each with
-// its weight, and are moved 2000 times a second by muscles that can only pull so hard. The mouse says where the hand should be; the arm tries
+// arm.h - the throwing arm. Hips and chest, upper arm, forearm and hand hang on each other like in a real body, in the plane they swing in:
+// level for a sidearm throw, upright for overhand and underhand, or anything between, as you wind up. Each has its weight, and they are moved 2000 times a second by muscles that can only pull so hard. The mouse says where the hand should be; the arm tries
 // to get there. Nothing is judged: the stone leaves with the speed, the direction and the turning the hand has when the fingers open.
 // The same movement always gives the same throw.
 #pragma once
 #include "stone.h"
 
 struct MouseEv { double t; int dx, dy, btn, key; };   // btn: 1 left down, 2 left up, 4 right down, 8 right up. key: 1 back, 2 forward, 3 hips, minus when it comes up
-struct Swing { float speed, spin, right, down, tilt, roll, wobble; bool ok; float psi, loose, rough, step, hips; vec3 at; };   // m/s, rad/s, degrees x4, rad/s; how it came about; where the stone was, from the eye: left, up, forward
+struct Swing { float speed, spin, right, down, tilt, roll, wobble; bool ok; float slot, high, psi, loose, rough, step, hips; vec3 at; };   // m/s, rad/s, degrees x4, rad/s; the plane of the swing, 0 sidearm, 90 overhand, -90 underhand; how high above the feet it left; how it came about; where the stone was, from the eye: left, up, forward
 
 struct ArmTuning {
     float hip = 112, hipLazy = 40, shoulder = 54, elbow = 35, wrist = 9;   // the most each one can pull, Nm
     float roll = 2.1f;     // the stone rolls off the index finger: how much faster than the hand it then turns
     float aim = .40f;      // the fingers steer a little: how much of a wrong moment is left in the direction
+    float lift = .45f;     // the same up and down, for a swing that isn't level
+    float flatOver = .80f, flatUnder = 1.15f;   // the forearm turns the hand so that the stone stays flat, as far as it can turn, rad. Beyond that it leaves on edge
 };
 static ArmTuning AT;
 
@@ -20,6 +22,8 @@ struct ArmSim {
     static constexpr float LEN[4] = { .19f, .265f, .27f, .13f }, WEIGHT[4] = { 0, 2.1f, 1.25f, .45f }, MID[4] = { 0, .13f, .115f, .07f }, TURN[4] = { .75f, .018f, .007f, .0008f };
     bool live = false, held = false, open = false, thrown = false; int result = 0;   // 1: thrown, out holds how. 2: nothing came of it, the stone is still in the hand
     double t0 = 0; long long n = 0; float s = S0, sf = S0, y = 0, th[4] = {}, om[4] = {}, xb = 0, vb = 0, phi = PHI0, phiV = 0, wait = 0, after = 0, mass = .1f, rad = .04f, grip = 16, rho = 0, lean = 0, stepAt = -1, hipAt = -1; bool back = false, step = false, hips = false; Swing out;
+    // the wind-up: where the mouse went from the start, how far and which way. pull: how far the arm has gone over to coming forward
+    float slot = 0, slotT = 0, mx = 0, my = 0, far_ = 0, farIn = 0, farSide = 0, ux = 1, uy = 0, outw = 0, pull = 0; bool pulled = false, strict = false;
     struct P { double t; float s, y; }; std::vector<P> path;
 
     double time() const { return t0 + n * H; }
@@ -31,11 +35,46 @@ struct ArmSim {
     }
     vec3 joint(int k) const { vec3 p = V(0, 0, 0); for (int i = 0; i < k; i++) p += dir(th[i]) * LEN[i]; return p; }   // 1 shoulder, 2 elbow, 3 wrist, 4 stone; flat, from the middle of the body
     float reach() const { return len(joint(4) - joint(1)); }
-    float tall(int k) const { float a = -.20f, b = -.24f + phi * rho; return k == 1 ? a : k == 2 ? lerpf(a, b, .55f) - .04f : k == 3 ? lerpf(a, b, .92f) : b; }   // from the eye
-    // For the eyes: a real wind-up goes behind the back, where nobody sees it. So the joints are drawn bent back less than they are. Straight is
-    // straight, so when the stone leaves the picture and the physics agree. Fills four absolute angles
-    void shown(float* o) const { static const float B[4] = { 0, .15f, .45f, .6f }, F[4] = { .35f, .80f, .85f, 1 }; for (int i = 0; i < 4; i++) { float g = i ? th[i] - th[i - 1] : th[0] + PI / 2; o[i] = (i ? o[i - 1] : -PI / 2) + g * (g < 0 ? B[i] : F[i]); } }
-    void move(double t, int dx, int dy, float feel) { s = clampf(s - dx * feel / COUNTS, 0, 1.08f); y = clampf(y - dy * feel * .00075f, -.45f, .5f); if (held) path.push_back({ t, s, y }); }
+    float crouch() const { return lerpf(.30f, .05f, smooth(0, 1.2f, slot)); }   // a flat throw is made from bent knees, an overhand one standing up
+    // how far around the arm is, 0 to 1, from its joints
+    float around() const { float a[4], b[4]; pose(0, a); pose(1, b); float q = 0; static const float W[4] = { 0, .40f, .40f, .20f }; for (int i = 1; i < 4; i++) q += W[i] * (th[i] - th[i - 1] - a[i]) / (b[i] - a[i]); return clampf(q, -.08f, 1.2f); }
+    // For the eyes: where the hand with the stone is, and where its fingers point. A real wind-up goes behind the back, where nobody sees it, so
+    // it is drawn along a path at the edge of what you see. How far along it is comes from the muscles, and the stone starts from there
+    struct Seen { vec3 at; float yaw, pitch, roll; };   // right, up, forward from the eye; radians: fingers to the right, up, right edge up
+    struct Key { float r, u, f, yaw, pitch; };
+    static Key mixK(const Key& a, const Key& b, float t) { return { lerpf(a.r, b.r, t), lerpf(a.u, b.u, t), lerpf(a.f, b.f, t), lerpf(a.yaw, b.yaw, t), lerpf(a.pitch, b.pitch, t) }; }
+    static Key along(int i, float slot) {   // 0 wound up, 1 coming, 2 where a straight throw leaves, 3 swung out
+        static const Key SIDE[4] = { { .50f, -.20f, .40f, 1.0f, .05f }, { .50f, -.25f, .52f, .55f, 0 }, { .35f, -.25f, .62f, 0, 0 }, { -.20f, -.20f, .50f, -1.05f, .05f } };
+        static const Key OVER[4] = { { .31f, .06f, .41f, .12f, .95f }, { .27f, .13f, .46f, .05f, .70f }, { .20f, .10f, .59f, -.05f, .10f }, { -.10f, -.34f, .46f, -.45f, -.85f } };
+        static const Key UNDER[4] = { { .29f, -.42f, .46f, .10f, -1.05f }, { .27f, -.41f, .53f, .05f, -.65f }, { .20f, -.29f, .60f, -.05f, 0 }, { .06f, .02f, .55f, -.30f, .22f } };
+        float t = clampf(slot / (PI / 2), -1, 1); return mixK(SIDE[i], t > 0 ? OVER[i] : UNDER[i], fabsf(t));
+    }
+    float edge() const { return slot - clampf(slot, -AT.flatUnder, AT.flatOver); }
+    Seen seen() const {
+        static const float Q[4] = { 0, .24f, .49f, 1.05f }; static const Key START = { .235f, -.175f, .47f, -.34f, .06f }; const float q = around(); float v[4][5], o[5]; Key k0 = along(0, slot);
+        for (int i = 0; i < 4; i++) { Key k = along(i, slot); v[i][0] = k.r; v[i][1] = k.u; v[i][2] = k.f; v[i][3] = k.yaw; v[i][4] = k.pitch; }
+        int i = q < Q[1] ? 0 : q < Q[2] ? 1 : 2; float h = Q[i + 1] - Q[i], u = clampf((q - Q[i]) / h, 0, 1), u2 = u * u, u3 = u2 * u; auto slope = [&](int j, int c) { return j == 0 || j == 3 ? 0.f : (v[j + 1][c] - v[j - 1][c]) / (Q[j + 1] - Q[j - 1]); };
+        for (int c = 0; c < 5; c++) o[c] = (2 * u3 - 3 * u2 + 1) * v[i][c] + (u3 - 2 * u2 + u) * h * slope(i, c) + (3 * u2 - 2 * u3) * v[i + 1][c] + (u3 - u2) * h * slope(i + 1, c);
+        Key b = { o[0], o[1], o[2], o[3], o[4] }, a = mixK(k0, START, smooth(0, S0, q)), e = mixK(a, b, smooth(0, 1, pull)); float C = cosf(slot), N = sinf(slot), off = clampf(y, -.4f, .4f) * .30f;   // off: beside the plane of the swing
+        return { V(e.r - N * off, e.u + C * off, e.f), e.yaw, e.pitch, (clampf((phi - PHI0) * .55f * C, -.44f, .44f) + edge() * smooth(.15f, .45f, q)) * pull };
+    }
+    // The mouse is the hand. A throw begins by going back, and the way it goes back is the plane of the swing: right is sidearm, up overhand,
+    // down underhand. Whatever then goes against it is the pull
+    void move(double t, int dx, int dy, float feel) {
+        if (!held) return; const float x = dx * feel, up = -dy * feel, RIM = S0 * COUNTS, D = .10f;
+        if (!pulled) {
+            mx += x; my += up; float R = sqrtf(mx * mx + my * my); if (R > RIM) { mx *= RIM / R; my *= RIM / R; R = RIM; }
+            if (far_ < 90 && mx < -40 && fabsf(my) < -mx * 1.2f) { pulled = true; ux = 1; uy = slotT = outw = 0; s = S0 - mx / COUNTS; y = my * .00075f; }   // straight to the left without winding up
+            else {
+                if (R >= far_ - .01f && R > 1) { float a = mx < 0 ? (my > 0 ? PI / 2 : -PI / 2) : atan2f(my, mx); a = a > D ? (a - D) * (PI / 2) / (PI / 2 - D) : a < -D ? (a + D) * (PI / 2) / (PI / 2 - D) : 0; far_ = R; ux = cosf(a); uy = sinf(a); slotT = a * smooth(15, 90, R); farIn = mx * ux + my * uy; farSide = my * ux - mx * uy; }
+                float in_ = mx * ux + my * uy; s = clampf(S0 - in_ / COUNTS, 0, 1.08f); y = 0; if (far_ > 60 && farIn - in_ > 60) { pulled = true; outw = 0; y = clampf((my * ux - mx * uy - farSide) * .00075f, -.45f, .5f); }
+            }
+        } else {
+            float in_ = -(x * ux + up * uy); s = clampf(s + in_ / COUNTS, 0, 1.08f); y = clampf(y + (up * ux - x * uy) * .00075f, -.45f, .5f); outw = tmax(0.f, outw - in_);
+            if (outw > 80 && s < .30f) { float R = (S0 - s) * COUNTS; pulled = false; mx = ux * R; my = uy * R; far_ = farIn = R; farSide = y = outw = 0; }   // back again: a new wind-up
+        }
+        path.push_back({ t, s, y });
+    }
     void key(int k) { if (k == 1) { back = true; if (!thrown) { step = hips = false; stepAt = hipAt = -1; } } else if (k == -1) back = false; else if (k == 2 && !step) { step = true; stepAt = (float)(n * H); } else if (k == 3 && !hips) { hips = true; hipAt = (float)(n * H); } }
     void letGo() { if (held) open = true; }
 
@@ -54,39 +93,39 @@ struct ArmSim {
         for (int i = 0; i < 40; i++) { at(.05f + .85f * i / 39.f, z); up.push_back(z); } return 1 - expf(-(tmax(0.f, leftOver(pace) - .07f) / .30f + tmax(0.f, leftOver(up) - .004f) / .022f));
     }
     void leave(float psi, float speed, float up) {
-        float r = jitter(), l = smooth(.07f, .24f, wait); Swing w; memset(&w, 0, sizeof w); w.ok = true; w.psi = psi * 180 / PI; w.loose = l; w.rough = r; w.step = vb; w.hips = om[0]; w.speed = speed * (1 - .10f * l) * (1 - .45f * r); w.spin = tmax(3.f, (4 + AT.roll * om[3]) * (1 - .40f * l) * (1 - .50f * r)); w.wobble = tmin(80.f, 1 + 90 * r + 9 * l + 2.2f * tmax(0.f, fabsf(phiV + 1.2f) - .5f) + tmax(0.f, fabsf(w.psi) - 15) * .25f);
-        w.right = clampf(-w.psi * AT.aim, -35, 35); w.down = clampf(atan2f(-up, speed) * 180 / PI, -25, 40); w.roll = clampf((phi - PHI0) * 180 / PI * .55f, -25, 25); w.tilt = grip; vec3 p = joint(4); w.at = V(p.x, tall(4), p.z); out = w; held = false; thrown = true; result = 1; rad = 0; after = 0;
+        const float C = cosf(slot), N = sinf(slot), G_ = 180 / PI; float r = jitter(), l = smooth(.07f, .24f, wait); Swing w; memset(&w, 0, sizeof w); w.ok = true; w.psi = psi * 180 / PI; w.loose = l; w.rough = r; w.step = vb; w.hips = om[0]; w.speed = speed * (1 - .10f * l) * (1 - .45f * r); w.spin = tmax(3.f, (4 + AT.roll * om[3]) * (1 - .40f * l) * (1 - .50f * r)); w.wobble = tmin(80.f, 1 + 90 * r + 9 * l + 2.2f * tmax(0.f, fabsf(phiV + 1.2f * C) - .5f) + tmax(0.f, fabsf(w.psi) - 15) * .25f * C);
+        w.right = clampf(-w.psi * AT.aim * C - atan2f(phiV * rho, speed) * G_ * .5f * N, -35, 35); w.down = clampf(atan2f(-up, speed) * G_ * C * C + w.psi * N * AT.lift + (N > 0 ? 3.f * N : -1.5f * N), -50, 50); w.roll = clampf((phi - PHI0) * G_ * .55f * C, -25, 25) + edge() * G_; w.tilt = grip; w.slot = slot * G_; Seen e = seen(); w.at = V(-e.at.x, e.at.y, e.at.z); w.high = 1.62f - crouch() + e.at.y; out = w; held = false; thrown = true; result = 1; rad = 0; after = 0;
     }
     void tick() {
-        const float h = (float)H; sf += (s - sf) * (1 - expf(-h / .006f)); float want = sf; if (!held) { after += h; want = lerpf(sf, 1, smooth(0, .1f, after)); }
+        const float h = (float)H; sf += (s - sf) * (1 - expf(-h / .006f)); if (held) slot += (slotT - slot) * (1 - expf(-h / .05f)); pull += ((pulled ? 1.f : 0.f) - pull) * (1 - expf(-h / .03f)); const float C = cosf(slot), weak = 1 - .20f * tmax(0.f, -sinf(slot)); float want = sf; if (!held) { after += h; want = lerpf(sf, 1, smooth(0, .1f, after)); }
         // the body: weight back, a step, and the front leg stops it again
         lean += ((back && !step ? 1.f : 0.f) - lean) * (1 - expf(-h / .13f)); float xt = !held && after > .5f ? 0 : step ? .42f : -.13f * lean, a = clampf(300 * (xt - xb) - 30 * vb, after > .5f ? -3.f : -26.f, 22.f); vb += a * h; xb += vb * h;
         float q[4]; pose(want, q); if (hips) q[0] = .80f; else q[0] -= .50f * lean; float ms = held ? mass : 0;
         // weights of the chain: every part carries the ones after it
         float m[4], c1[4]; for (int i = 0; i < 4; i++) { m[i] = WEIGHT[i] + (i == 3 ? ms : 0); c1[i] = WEIGHT[i] * MID[i] + (i == 3 ? ms * LEN[3] : 0); } float I[4]; for (int i = 0; i < 4; i++) I[i] = TURN[i] + WEIGHT[i] * MID[i] * MID[i] + (i == 3 ? ms * LEN[3] * LEN[3] + .5f * ms * rad * rad : 0); float B[4]; for (int i = 0; i < 4; i++) { float past = 0; for (int k = i + 1; k < 4; k++) past += m[k]; I[i] += LEN[i] * LEN[i] * past; B[i] = LEN[i] * past * (i < 3) + c1[i]; }
-        float T[5] = {}; static const float lo[4] = { -1.1f, -.55f, -1.15f, -.95f }, hi[4] = { 1.0f, 1.95f, 1.75f, .95f }, stiff[4] = { 170, 420, 230, 38 }, damp[4] = { 9, 11, 5, .55f }, quick[4] = { 15, 24, 34, 60 }; const float top[4] = { hips ? AT.hip : AT.hipLazy, AT.shoulder, AT.elbow, AT.wrist };
+        float T[5] = {}; static const float lo[4] = { -1.1f, -.55f, -1.15f, -.95f }, hi[4] = { 1.0f, 1.95f, 1.75f, .95f }, stiff[4] = { 170, 420, 230, 38 }, damp[4] = { 9, 11, 5, .55f }, quick[4] = { 15, 24, 34, 60 }; const float top[4] = { hips ? AT.hip : AT.hipLazy, AT.shoulder * weak, AT.elbow * weak, AT.wrist };
         for (int i = 0; i < 4; i++) { float g = i ? th[i] - th[i - 1] : th[0] + PI / 2, w = i ? om[i] - om[i - 1] : om[0], u = stiff[i] * (q[i] - g) - damp[i] * w, k = top[i] * clampf(1 - (u > 0 ? w : -w) / quick[i], 0, 1.25f); T[i] = clampf(u, -k, k); if (g < lo[i]) T[i] += (lo[i] - g) * 400 * (i == 3 ? .1f : 1) - w * 2 * (i == 3 ? .1f : 1); if (g > hi[i]) T[i] -= (g - hi[i]) * 400 * (i == 3 ? .1f : 1) + w * 2 * (i == 3 ? .1f : 1); }
         double M[4][5]; for (int i = 0; i < 4; i++) { double r = T[i] - T[i + 1] - B[i] * a * -sinf(th[i]); for (int j = 0; j < 4; j++) { if (i == j) { M[i][j] = I[i]; continue; } int lo_ = tmin(i, j), hi_ = tmax(i, j); float A = LEN[lo_] * B[hi_]; M[i][j] = A * cosf(th[i] - th[j]); r -= A * sinf(th[i] - th[j]) * om[j] * om[j]; } M[i][4] = r; }
         for (int c = 0; c < 4; c++) { for (int r = c + 1; r < 4; r++) { double f = M[r][c] / M[c][c]; for (int k = c; k < 5; k++) M[r][k] -= f * M[c][k]; } } double x[4]; for (int c = 3; c >= 0; c--) { double v = M[c][4]; for (int k = c + 1; k < 4; k++) v -= M[c][k] * x[k]; x[c] = v / M[c][c]; } for (int i = 0; i < 4; i++) { om[i] += (float)x[i] * h; th[i] += om[i] * h; }
         // up and down goes by the shoulder alone
-        phiV += (260 * (PHI0 + y + .22f * (.55f - want) - phi) - 29 * phiV) * h; phi += phiV * h; float r0 = rho; rho = reach(); n++;
-        if (open && held) { wait += h; vec3 v = V(0, 0, vb); for (int i = 0; i < 4; i++) v += across(th[i]) * (LEN[i] * om[i]); float sp = len(v), psi = atan2f(v.x, v.z), up = phiV * rho + phi * (rho - r0) / h; if (om[2] > 0 && sp > 1.8f && psi >= 0 && psi < 3.0f) leave(psi, sp, up); else if (wait > .40f) { if (om[2] > 0 && sp > 4 && psi > -.9f) leave(psi, sp, up); else { open = false; result = 2; } } }
+        phiV += (260 * (PHI0 + y + .22f * C * (.55f - want) - phi) - 29 * phiV) * h; phi += phiV * h; float r0 = rho; rho = reach(); n++;
+        if (open && held) { wait += h; vec3 v = V(0, 0, vb); for (int i = 0; i < 4; i++) v += across(th[i]) * (LEN[i] * om[i]); float sp = len(v), psi = atan2f(v.x, v.z), up = phiV * rho + phi * (rho - r0) / h; if (om[2] > 0 && sp > 1.8f && psi >= (strict ? 0.f : -.6f * (1 - C * C)) && psi < 3.0f) leave(psi, sp, up); else if (wait > .40f) { if (om[2] > 0 && sp > 4 && psi > -.9f) leave(psi, sp, up); else { open = false; result = 2; } } }
     }
     void run(double to) { if (!live) return; if (to - time() > .5) { t0 += to - time() - .5; } while (n * H < to - t0) tick(); }
 };
 
 // A person at the mouse, for the tests: wind up, wait a moment, pull through and let go. sloppy 0 is a machine, 1 is somebody who never did
 // this. shaky: a hand that hitches and trembles. body: how well the keys are timed, less than 0 for none
-struct Person { float pace = 1, sloppy = 0, shaky = 0, body = -1, every = .002f, stepAt = -.20f, hipAt = -.10f, letAt = -.015f; u32 seed = 1; };   // the times: from the start of the pull, and from the moment the stone would fly straight
-static Swing playArm(const std::vector<MouseEv>& ev, float mass, float rad, float grip, float feel = 1, ArmSim* keep = 0) {
-    ArmSim a; bool on = false; for (const MouseEv& e : ev) { if (on) a.run(e.t); if (a.result) break; if (e.btn & 1) { a.begin(e.t, mass, rad, grip); on = true; } if (!on) continue; if (e.key) a.key(e.key); if (e.dx || e.dy) a.move(e.t, e.dx, e.dy, feel); if (e.btn & 2) a.letGo(); } for (int i = 0; i < 1200 && !a.result; i++) a.tick(); if (keep) *keep = a; if (a.result != 1) memset(&a.out, 0, sizeof a.out); return a.out;
+struct Person { float pace = 1, sloppy = 0, shaky = 0, body = -1, every = .002f, stepAt = -.20f, hipAt = -.10f, letAt = -.015f; u32 seed = 1; float slot = 0; };   // the times: from the start of the pull, and from the moment the stone would fly straight. slot: 1 overhand, -1 underhand
+static Swing playArm(const std::vector<MouseEv>& ev, float mass, float rad, float grip, float feel = 1, ArmSim* keep = 0, bool strict = false) {
+    ArmSim a; bool on = false; for (const MouseEv& e : ev) { if (on) a.run(e.t); if (a.result) break; if (e.btn & 1) { a.begin(e.t, mass, rad, grip); a.strict = strict; on = true; } if (!on) continue; if (e.key) a.key(e.key); if (e.dx || e.dy) a.move(e.t, e.dx, e.dy, feel); if (e.btn & 2) a.letGo(); } for (int i = 0; i < 1200 && !a.result; i++) a.tick(); if (keep) *keep = a; if (a.result != 1) memset(&a.out, 0, sizeof a.out); return a.out;
 }
 static std::vector<MouseEv> personThrows(const Person& q, float mass, float rad) {
     u32 r = q.seed * 7919 + 13; auto f = [&]() { float s = 0; for (int i = 0; i < 4; i++) s += (rndu(r) >> 8) / 16777216.f - .5f; return s * 1.2f; }; f(); std::vector<MouseEv> ev; const float S = q.sloppy; float back = 760 * (1 - .35f * S * fabsf(f())), far_ = 1650 * (1 + .30f * S * f()), T = .17f / q.pace * (1 + .25f * S * f()), slope = .22f * S * f(), bow = 110 * S * f(), jit = q.shaky + .12f * S, q1 = f() * 3, q2 = f() * 3, bs = f(), bh = f(), bl = f(); double t = 2; ev.push_back({ t, 0, 0, 1, 0 }); int px = 0, py = 0;
-    auto to = [&](double at, float x, float y) { int X = (int)floorf(x + .5f), Y = (int)floorf(y + .5f); if (X != px || Y != py) ev.push_back({ at, X - px, Y - py, 0, 0 }); px = X; py = Y; }; auto ease = [](float u) { u = clampf(u, 0, 1); return u * u * u * (10 - 15 * u + 6 * u * u); };
+    const float sc = cosf(q.slot * PI / 2), ss = sinf(q.slot * PI / 2); auto to = [&](double at, float x_, float y_) { float x = x_ * sc + y_ * ss, y = y_ * sc - x_ * ss; int X = (int)floorf(x + .5f), Y = (int)floorf(y + .5f); if (X != px || Y != py) ev.push_back({ at, X - px, Y - py, 0, 0 }); px = X; py = Y; }; auto ease = [](float u) { u = clampf(u, 0, 1); return u * u * u * (10 - 15 * u + 6 * u * u); };
     for (float u = 0; u < .36f; u += q.every) to(t + u, back * ease(u / .35f), 0); double pull = t + .36 + .17; float s = 0; for (float u = 0; u < T * 1.6f && s < 1; u += q.every) { s += (ease((u + q.every) / T) - ease(u / T)) * expf(.75f * jit * sinf(u * 190 + q2)); if (u > T) s = 1; float x = back - far_ * s, y = far_ * slope * s + bow * sinf(PI * s) + 26 * jit * sinf(u * 230 + q1); to(pull + u, x, y); }
     if (q.body >= 0) { double st = pull + q.stepAt + bs * .16 * q.body, hp = pull + q.hipAt + bh * .13 * q.body; ev.push_back({ st - .42, 0, 0, 0, 1 }); ev.push_back({ st - .01, 0, 0, 0, -1 }); ev.push_back({ st, 0, 0, 0, 2 }); ev.push_back({ hp, 0, 0, 0, 3 }); std::stable_sort(ev.begin(), ev.end(), [](const MouseEv& a, const MouseEv& b) { return a.t < b.t; }); if (ev[0].btn != 1) { for (size_t i = 0; i < ev.size(); i++) if (ev[i].btn == 1) { MouseEv e = ev[i]; e.t = ev[0].t - .05; ev.erase(ev.begin() + i); ev.insert(ev.begin(), e); break; } } }
     // when would it fly straight? Then let go around that
-    std::vector<MouseEv> tr = ev; tr.push_back({ pull + .03, 0, 0, 2, 0 }); std::stable_sort(tr.begin(), tr.end(), [](const MouseEv& a, const MouseEv& b) { return a.t < b.t; }); ArmSim a; playArm(tr, mass, rad, 16, 1, &a); double ok = a.time(); double let = tmax(pull + .02, ok + q.letAt + bl * .20 * S); ev.push_back({ let, 0, 0, 2, 0 }); std::stable_sort(ev.begin(), ev.end(), [](const MouseEv& x, const MouseEv& y) { return x.t < y.t; }); return ev;
+    std::vector<MouseEv> tr = ev; tr.push_back({ pull + .03, 0, 0, 2, 0 }); std::stable_sort(tr.begin(), tr.end(), [](const MouseEv& a, const MouseEv& b) { return a.t < b.t; }); ArmSim a; playArm(tr, mass, rad, 16, 1, &a, true); double ok = a.time(); double let = tmax(pull + .02, ok + q.letAt + bl * .20 * S); ev.push_back({ let, 0, 0, 2, 0 }); std::stable_sort(ev.begin(), ev.end(), [](const MouseEv& x, const MouseEv& y) { return x.t < y.t; }); return ev;
 }
 static Swing personSwing(const Person& q, float mass, float rad, float grip = 16) { return playArm(personThrows(q, mass, rad), mass, rad, grip); }

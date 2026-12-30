@@ -9,6 +9,8 @@ struct Tuning {
     float press = 1.75f;   // how hard water pushes on a plate that is dragged through it, times half density speed squared sine of the angle
     float lead = .62f;     // water piles up at the front of the wet part: how much more it pushes there than at the back
     float skin = .013f;    // friction along the surface and the spray it throws up: what every touch costs. At .0045 a decent throw went 15 times
+    float flood = .06f, slow = 2.5f,fast = 4.5f;   // a slow stone doesn't plane: the water closes over it from behind. How much of the push is left then, below slow m/s; above fast all of it
+    float lie0 = .05f, lie1 = .16f;  // nor does one that lies on the water instead of leaving it: after so many seconds the hollow behind it has fallen in
     float air = 1.5f, airSkin = .012f;
     float hop = .07f;      // only for the counter: seconds off the water that make it a skip, a hop of 6 mm
 };
@@ -20,7 +22,7 @@ struct Flight {
     static const int RATE = 7680, PER = 64;   // steps a second, steps in one tick of 1/120 s
     const Shape* s = 0; vec3 x, v, L; quat q; vec3 airF, airT, wind; float wetG[4][4]; vec3 wetV; float gx0 = 0, gz0 = 0; bool hasWet = false; int n = 0;
     bool done = false, touching = false, sunk = false, ground_ = false; float t = 0, dry = 1, wet = 0, still = 0, maxDepth = 0; int skips = 0; vec3 start, lastWet; float dist = 0; std::vector<Hit> hits; float hitF = 0; vec3 pushAt; float pushN = 0; float knock = 0; vec3 knockAt;
-    float tiltAt = 0, hop = TU.hop; vec3 from;
+    float tiltAt = 0, hop = TU.hop, lie = 0; vec3 from;
 
     // dir: where it goes. tilt: front edge raised, roll: right edge raised, spin: turns a second x 2 pi, wobble: radians/s across the spin
     void launch(const Shape* sh, vec3 p, vec3 vel, float tilt, float roll, float spin, float wobble, vec3 w) {
@@ -47,7 +49,8 @@ struct Flight {
             for (int j = 2; j < k; j++) { vec3 An = cross(p[j - 1] - p[0], p[j] - p[0]) * .5f; float A = len(An); if (A < 1e-10f) continue; Patch q; q.A = A; q.n = An * (1 / A); q.c = (p[0] + p[j - 1] + p[j]) * (1 / 3.f); q.d = (e[0] + e[j - 1] + e[j]) * (1 / 3.f); q.u = rel + cross(om, q.c); q.U = len(q.u); q.un = dot(q.u, q.n); q.s = dot(q.c, dir); if (q.un > 0) { lo = tmin(lo, q.s); hi = tmax(hi, q.s); } P.push_back(q); }
         }
         float span = tmax(hi - lo, 1e-4f), mean = 0, wt = 0; for (Patch& q : P) if (q.un > 0) { float a = q.A * q.un; mean += a * (2 * (q.s - lo) / span - 1); wt += a; } mean = wt > 0 ? mean / wt : 0;   // moves the push to the front without adding to it
-        for (Patch& q : P) { vec3 f = q.n * (-rho * 9.81f * q.d * q.A); if (q.un > 0) f -= q.n * (.5f * rho * TU.press * q.un * q.U * q.A * tmax(0.f, 1 + TU.lead * (2 * (q.s - lo) / span - 1 - mean))); vec3 ut = q.u - q.n * q.un; f -= ut * (.5f * rho * TU.skin * ROCK[s->rock].grain * len(ut) * q.A); F += f; Tq += cross(q.c, f); }
+        const float press = TU.press * lerpf(TU.flood, 1, smooth(TU.slow, TU.fast, len(rel)) * (1 - smooth(TU.lie0, TU.lie1, lie)));
+        for (Patch& q : P) { vec3 f = q.n * (-rho * 9.81f * q.d * q.A); if (q.un > 0) f -= q.n * (.5f * rho * press * q.un * q.U * q.A * tmax(0.f, 1 + TU.lead * (2 * (q.s - lo) / span - 1 - mean))); vec3 ut = q.u - q.n * q.un; f -= ut * (.5f * rho * TU.skin * ROCK[s->rock].grain * len(ut) * q.A); F += f; Tq += cross(q.c, f); }
     }
     // ground: height of the land. Only the lowest corner touches, which is enough for a stone
     template<class Gd> void land(const Gd& gd, const mat3& R, float dt) {
@@ -61,7 +64,7 @@ struct Flight {
         for (int k = 0; k < PER; k++, n++) {
             mat3 R = qmat(q); vec3 om = omega(R); if (n % 16 == 0) airForce(R, om); bool near_ = x.y - s->radius < .45f; if (near_ && (n % 8 == 0 || !hasWet)) soak(W_, time + (double)k * dt); vec3 F = V(0, -9.81f * s->mass, 0), Tq = V(0, 0, 0); vec3 Fw = V(0, 0, 0), Tw = V(0, 0, 0); if (near_ && hasWet) waterForce(R, om, Fw, Tw);
             bool under = near_ && hasWet && x.y + s->radius < waterAt(x.x, x.z); if (!under) { F += airF; Tq += airT; } F += Fw; Tq += Tw; v += F * (dt / s->mass); L += Tq * dt; x += v * dt; om = omega(R); float a = len(om); if (a > 1e-4f) { om = omega(qmat(qnorm(qaxis(om * (1 / a), a * dt * .5f) * q))); a = len(om); q = qnorm(qaxis(om * (1 / tmax(a, 1e-6f)), a * dt) * q); }   // turned from the middle of the step: anything simpler pumps spin into wobble
-            float f = len(Fw); if (f > 0) { pushN += Fw.y / PER; pushAt += V(x.x, 0, x.z) * (1.f / PER); wet += dt; } else pushAt += V(x.x, 0, x.z) * (1.f / PER);
+            float f = len(Fw); lie = f > 0 ? lie + dt : tmax(0.f, lie - dt * 1.5f); if (f > 0) { pushN += Fw.y / PER; pushAt += V(x.x, 0, x.z) * (1.f / PER); wet += dt; } else pushAt += V(x.x, 0, x.z) * (1.f / PER);
             // the counter: off the water long enough to be seen (TU.hop) is a skip. Less is the rim ticking as it turns, or sliding over ripples
             if (f > .02f * s->mass) { if (!touching) { touching = true; hitF = 0; hits.push_back({ t, x, len(v), -v.y, 0, false }); tiltAt = R.r[1].y; } hitF = tmax(hitF, f); hits.back().force = hitF; dry = 0; lastWet = x; }
             else { dry += dt; if (touching && dry > hop) { touching = false; skips++; } }

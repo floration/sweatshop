@@ -30,9 +30,17 @@ THE THROW
 There is no line to follow and nothing is scored. You have an arm, and you throw with it. Stand at the edge of the
 water with a stone in your hand and hold the left mouse button: now the mouse is your hand.
 
-  1  Move it to the right to swing back
-  2  Whip it to the left
-  3  Let go of the button as the arm comes around
+  1  Swing back. The way you move the mouse is the way the arm goes back, and that decides the throw:
+       right             sidearm, the classic. Then whip it to the left
+       up                overhand. Then whip it down
+       down              underhand. Then whip it up
+       anything between  three-quarter, low sidearm and so on. Then whip it back the way it came
+  2  Whip it the other way
+  3  Let go of the button as the arm comes past
+
+A stone has to land flat to skip, and your forearm can only turn so far: flat works up to about three-quarter and most of the
+way to underhand. A full overhand throw leaves on edge, so it mostly cuts in. A quick flick to the left without
+swinging back is a short sidearm throw.
 
 The arm has weight. Hips, upper arm, forearm and wrist hang on each other and muscles of a certain strength pull them after
 the mouse, so the hand is always a little behind, and it cracks like a whip if the parts get going one after the other. The
@@ -40,8 +48,10 @@ stone leaves with the speed, the direction and the spin the hand has when the fi
 
   Letting go early           the fingers wait until the hand points straight ahead, but the longer that takes the looser
                              they hold: less speed and spin
-  Letting go late            the stone goes off to the left
-  Mouse up and down          moves the hand up and down. Changing height during the pull tilts the stone and makes it wobble
+  Letting go late            the stone goes off to the left. Overhand it goes into the water in front of you, underhand up in the
+                             air. Letting go early overhand is a high lob
+  Mouse off the line         drifting to the side of the swing during the pull tilts the stone and makes it wobble
+  Looking up or down         at the lake you throw level; look at the sky or at your feet and you throw there
   Smoothness                 one clean pull is best. Hitches and trembling cost speed and spin, and the stone wobbles
 
 The arm alone gets a stone to skip a few times however fast the mouse is. A real throw needs the body behind it.
@@ -89,7 +99,9 @@ WHAT IS SIMULATED
   Water     the wind waves you see are the ones the stone hits. Around the stone the lake is a grid of 5 cm
             squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
   The arm   four parts with their real weights and lengths, moved 2000 times a second by muscles that pull less the faster they go. A
-            real wind-up goes behind your back; it is drawn a little less far back so that you can see it.
+            real wind-up goes behind your back; it is drawn at the edge of what you see instead. The stone starts where you see it.
+  The end   below about 4 meters a second, or when it lies on the water instead of leaving it, a stone stops gliding: the
+            water closes over it and it goes under. Only pumice floats, because pumice does.
   A skip    counts when the stone has been off the water for at least 0.07 seconds.
             A decent throw with a decent stone gets about 5 to 8, a very good one 10 or a few more. Over 20 is rare.
   Sound     all calculated, nothing recorded. Each kind of rock has its own note, and the mountains answer.
@@ -112,5 +124,6 @@ Settings and records are in stones.sav next to the exe, messages in stones.log. 
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
 any of these words: arm easy stone pick look bed hand throw mouse bucket page wind walk sound loss wade zoo lively, or all. The word film makes
-test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw. A file obj\throwtest runs
-the stone physics alone, with the words "arm path when" in it the arm.
+test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw, and the word swings test_results\swings.mp4 with the
+four ways to throw. A file obj\throwtest runs the stone physics alone, with the words "arm path when" in it the arm,
+with "end" how fast stones go under at the end.
