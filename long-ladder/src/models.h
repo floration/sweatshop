@@ -5,26 +5,27 @@
 #include "mold.h"
 
 enum {
-    M_LADDER, M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT,
-    M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES, M_GOAL,
+    M_LADDER, M_LADDER4, M_LADDER5, M_GOAL, M_GOAL4, M_GOAL5, M_BEAM2, M_BEAM3, M_PLATE, M_PAD, M_SLAB, M_FILL,   // ladders and goals of 3, 4 and 5 tiles
+    M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT,
+    M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES,
     M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
     M_GRASS, M_WATER, M_SKY, M_MARK, M_N
 };
-enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KTILE = 41, KLAND = 60, KWATER, KSKY = 75 };
+enum { KMARK = 50, KDOT, KCROSS, KSQUARE, KPUFF, KTILE = 41, KICE = 62, KLAND = 60, KWATER, KSKY = 75 };
 
 namespace make {
 static const vec3 BONE = { .66f, .64f, .59f }, GRAY = { .40f, .41f, .42f }, DARK = { .13f, .135f, .15f }, STEEL = { .52f, .54f, .57f }, HAZARD = { .92f, .62f, .08f }, RUBBER = { .07f, .07f, .075f }, GLASS = { .06f, .10f, .13f };
 static const vec3 WARM = { 1, .72f, .38f }, CYAN = { .35f, .95f, 1 }, AZURE = { .10f, .42f, .95f }, VERMILION = { .92f, .20f, .10f }, FUR = { .93f, .40f, .06f };
 static M34 man(float yoff = 0) { return mS(.644f, .56f, .59f) * mT(0, yoff, 0); }
 
-// ---- the ladder: five tiles, two rungs a tile, so a head fits between them. The blue end is at 0, the red one at 4
-static void ladder(Forge& f) {
-    const float HX = 2.46f; f.both([&](float s) {
-        const float z = s * .24f; f.paint(HAZARD); f.box(V(2, 0, z), V(2 * (HX - .33f), .066f, .040f), .008f);
-        for (int e = 0; e < 2; e++) { const float d = e ? 1.f : -1.f; const vec3 c = e ? VERMILION : AZURE; f.paint(c); f.box(V(2 + d * (HX - .17f), 0, z), V(.34f, .068f, .044f), .008f); f.paint(e ? V(1, .22f, .10f) : V(.20f, .70f, 1), 127); f.box(V(2 + d * (HX - .17f), .035f, z), V(.24f, .006f, .016f), 0); f.paint(DARK); f.box(V(2 + d * (HX - .34f), 0, z), V(.035f, .069f, .045f), .005f); f.box(V(2 + d * HX, 0, z), V(.036f, .078f, .054f), .008f); }
-        f.paint(DARK); for (int k = 1; k < 9; k++) f.box(V(k * .5f - .25f, 0, z), V(.050f, .068f, .044f), .005f);
+// ---- a ladder of L tiles, two rungs a tile, so a head fits between them. The blue end is at 0, the red one at L-1. The rails take the instance's color
+template <int L> static void ladder(Forge& f) {
+    const float HX = L * .5f - .04f, M = (L - 1) * .5f; f.both([&](float s) {
+        const float z = s * .24f; f.own(); f.box(V(M, 0, z), V(2 * (HX - .33f), .066f, .040f), .008f);
+        for (int e = 0; e < 2; e++) { const float d = e ? 1.f : -1.f; const vec3 c = e ? VERMILION : AZURE; f.paint(c); f.box(V(M + d * (HX - .17f), 0, z), V(.34f, .068f, .044f), .008f); f.paint(e ? V(1, .22f, .10f) : V(.20f, .70f, 1), 127); f.box(V(M + d * (HX - .17f), .035f, z), V(.24f, .006f, .016f), 0); f.paint(DARK); f.box(V(M + d * (HX - .34f), 0, z), V(.035f, .069f, .045f), .005f); f.box(V(M + d * HX, 0, z), V(.036f, .078f, .054f), .008f); }
+        f.paint(DARK); for (int k = 1; k < 2 * L - 1; k++) f.box(V(k * .5f - .25f, 0, z), V(.050f, .068f, .044f), .005f);
     });
-    for (int k = 0; k < 10; k++) { const float x = k * .5f - .25f; if (k == 0) f.paint(AZURE); else if (k == 9) f.paint(VERMILION); else f.paint(STEEL, 40); f.pipe(V(x, 0, -.225f), V(x, 0, .225f), .018f, 10); }
+    for (int k = 0; k < 2 * L; k++) { const float x = k * .5f - .25f; if (k == 0) f.paint(AZURE); else if (k == 2 * L - 1) f.paint(VERMILION); else f.paint(STEEL, 40); f.pipe(V(x, 0, -.225f), V(x, 0, .225f), .018f, 10); }
 }
 
 // ---- the worker. His body begins at the hip
@@ -91,8 +92,27 @@ static void crates(Forge& f) {   // a bin of ore on a skid
     for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.paint(GRAY); for (int i = -1; i <= 1; i++) f.box(V(i * .20f, .46f, .412f), V(.05f, .60f, .030f), .008f); f.paint(HAZARD); f.box(V(.395f, .47f, .395f), V(.115f, .80f, .115f), .016f); f.box(V(0, .845f, .400f), V(.80f, .075f, .085f), .014f); f.paint(DARK); f.box(V(.395f, .20f, .395f), V(.120f, .08f, .120f), .012f); f.box(V(.395f, .72f, .395f), V(.120f, .05f, .120f), .012f); });
     f.paint(V(.12f, .09f, .08f)); f.box(V(0, .80f, 0), V(.74f, .06f, .74f), 0); u32 r = 91; for (int i = 0; i < 15; i++) { float a = i * 2.4f, d = i ? .10f + .22f * rnd01(r) : 0, h = i ? .17f + .14f * rnd01(r) : .33f; crystal(f, r, V(cosf(a) * d, .78f, sinf(a) * d), norm(V(cosf(a) * d * 1.8f, 1, sinf(a) * d * 1.8f)), h, .040f + .045f * rnd01(r) + (i ? 0 : .02f)); }
 }
-static void goal(Forge& f) {   // the ladder's own outline, projected on the ground
-    f.own(127); f.both([&](float s) { f.box(V(2, .006f, s * .24f), V(4.92f, .008f, .050f), 0); f.box(V(2, .006f, s * .43f), V(4.94f, .008f, .026f), 0); f.box(V(2 + s * 2.47f, .006f, 0), V(.026f, .008f, .886f), 0); }); for (int k = 0; k < 10; k++) f.box(V(k * .5f - .25f, .006f, 0), V(.036f, .008f, .44f), 0);
+template <int L> static void goal(Forge& f) {   // the ladder's own outline, projected on the ground
+    const float M = (L - 1) * .5f; f.own(127); f.both([&](float s) { f.box(V(M, .006f, s * .24f), V(L - .08f, .008f, .050f), 0); f.box(V(M, .006f, s * .43f), V(L - .06f, .008f, .026f), 0); f.box(V(M + s * (L * .5f - .03f), .006f, 0), V(.026f, .008f, .886f), 0); }); for (int k = 0; k < 2 * L; k++) f.box(V(k * .5f - .25f, .006f, 0), V(.036f, .008f, .44f), 0);
+}
+template <int L> static void beam(Forge& f) {   // a long container on the same yellow frame as the bins, along x, its first tile at the origin
+    const float M = (L - 1) * .5f, W = L - .12f; f.paint(DARK); for (int i = 0; i < 2 * L; i++) f.box(V(i * .5f - .25f, .035f, 0), V(.16f, .07f, .84f), .012f); f.box(V(M, .10f, 0), V(W, .07f, .88f), .014f); f.paint(BONE); f.box(V(M, .47f, 0), V(W - .06f, .70f, .80f), .020f);
+    f.both([&](float s) {
+        f.paint(GRAY); for (int i = 0; i < 5 * L - 2; i++) { const float x = i * .2f - .20f; if (x < L - .72f) f.box(V(x, .46f, s * .405f), V(.05f, .58f, .030f), .008f); } f.paint(HAZARD); f.box(V(M, .845f, s * .398f), V(W - .03f, .075f, .085f), .014f); f.box(V(M, .165f, s * .400f), V(W - .03f, .055f, .080f), .010f); f.box(V(M + s * (W * .5f - .042f), .845f, 0), V(.085f, .075f, .80f), .014f);
+        f.both([&](float e) { const float x = M + e * (W * .5f - .045f); f.paint(HAZARD); f.box(V(x, .47f, s * .395f), V(.115f, .80f, .115f), .016f); f.paint(DARK); f.box(V(x, .20f, s * .395f), V(.120f, .08f, .120f), .012f); f.box(V(x, .72f, s * .395f), V(.120f, .05f, .120f), .012f); });
+        f.paint(DARK); f.both([&](float e) { f.box(V(M + e * (W * .5f - .028f), .46f, s * .16f), V(.020f, .54f, .26f), .006f); f.paint(STEEL, 40); f.pipe(V(M + e * (W * .5f - .012f), .26f, s * .07f), V(M + e * (W * .5f - .012f), .66f, s * .07f), .012f, 6); f.paint(DARK); });
+    });
+    f.paint(V(.20f, .21f, .22f)); f.box(V(M, .835f, 0), V(W - .10f, .05f, .74f), .006f); f.paint(GRAY); for (int i = 0; i < 4 * L - 1; i++) f.box(V(i * .25f - .25f, .865f, 0), V(.040f, .020f, .66f), .005f);
+}
+static void plate(Forge& f) { f.paint(DARK); f.lathe({ { .43f, 0 }, { .43f, .016f }, { .41f, .026f }, { .30f, .026f }, { .30f, 0 } }, 28); f.own(127); f.ring(V(0, .024f, 0), V(0, 1, 0), .365f, .017f, 32, 6); }   // the ring in the floor
+static void pad(Forge& f) { f.paint(V(.30f, .31f, .33f)); f.lathe({ { .295f, -.06f }, { .295f, .040f }, { .275f, .056f }, { 0, .056f } }, 28); f.paint(GRAY); for (int k = 0; k < 6; k++) f.at(V(0, .056f, 0), k * PI / 3, [&] { f.box(V(0, 0, .215f), V(.060f, .012f, .075f), .004f); }); }   // what goes down under a weight
+static void slab(Forge& f) {   // a gate: a block one tile big whose top is at 0. It sinks into the ground
+    f.paint(V(.24f, .25f, .27f)); f.box(V(0, -.50f, 0), V(.94f, .98f, .94f), .020f); f.paint(DARK); f.box(V(0, -.010f, 0), V(.99f, .020f, .99f), .006f); f.box(V(0, -.95f, 0), V(.98f, .10f, .98f), .010f);
+    for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.paint(GRAY); f.box(V(0, -.50f, .470f), V(.56f, .64f, .030f), .010f); f.paint(DARK); f.box(V(.465f, -.50f, .465f), V(.075f, .97f, .075f), .012f); f.own(127); f.box(V(0, -.30f, .488f), V(.44f, .050f, .010f), 0); f.box(V(0, -.70f, .488f), V(.44f, .050f, .010f), 0); f.box(V(0, .002f, .425f), V(.90f, .010f, .040f), 0); });
+    f.paint(GRAY); f.box(V(0, .002f, 0), V(.62f, .012f, .62f), .004f);
+}
+static void fill(Forge& f) {   // a sunken block seen from above: its lid level with the ground, ore packed round it
+    f.paint(V(.12f, .09f, .08f)); f.box(V(0, -.33f, 0), V(1.0f, .60f, 1.0f), .012f); f.paint(HAZARD); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.box(V(0, -.030f, .405f), V(.89f, .050f, .080f), .010f); }); f.paint(V(.36f, .37f, .38f)); f.box(V(0, -.040f, 0), V(.74f, .050f, .74f), .006f); f.paint(V(.22f, .23f, .24f)); for (int i = 0; i < 4; i++) f.box(V(-.27f + i * .18f, -.012f, 0), V(.045f, .016f, .64f), .004f);
 }
 
 // ---- what waits at the end of a job
@@ -134,8 +154,8 @@ struct Models {
     void forge(int id, void (*fn)(Forge&)) { Forge f; fn(f); std::vector<u32> o(f.v.size()); for (u32 i = 0; i < o.size(); i++) o[i] = i; for (const MV& q : f.v) if (!(fabsf(q.p.x) < 50 && fabsf(q.p.y) < 50 && fabsf(q.p.z) < 50)) wrong = fmt("model %d has a point nowhere", id); put(id, f.v, o, std::vector<u32>()); }
     void build() {
         v.clear(); ix.clear(); wrong.clear(); static const struct { int id; void (*f)(Forge&); } L[] = {
-            { M_LADDER, make::ladder }, { M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
-            { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates }, { M_GOAL, make::goal }, { M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib } };
+            { M_LADDER, make::ladder<3> }, { M_LADDER4, make::ladder<4> }, { M_LADDER5, make::ladder<5> }, { M_GOAL, make::goal<3> }, { M_GOAL4, make::goal<4> }, { M_GOAL5, make::goal<5> }, { M_BEAM2, make::beam<2> }, { M_BEAM3, make::beam<3> }, { M_PLATE, make::plate }, { M_PAD, make::pad }, { M_SLAB, make::slab }, { M_FILL, make::fill },{ M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
+            { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates },{ M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib } };
         for (auto& l : L) forge(l.id, l.f);
         add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });
         add(M_WATER, [](MB& b) { b.mat(.06f, 0, KWATER); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });

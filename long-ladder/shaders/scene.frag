@@ -58,6 +58,13 @@ void main() {
         float fr = .03 + .97 * pow(1. - max(dot(n, E), 0.), 5.); vec3 l = lightAt(wp, n, gn, S, sc, 1., sk), R = reflect(-E, n); R.y = abs(R.y); vec3 deep = vec3(.05, .24, .31), shallow = vec3(.24, .40, .36); vec3 r = mix(shallow, deep, smoothstep(.0, .42, shore + (noise(P * 1.3) - .5) * .2)) * l * .8; r = mix(r, airGlow(R, S, sc) * 1.1 + .05, fr + .04) + sc * pow(max(dot(R, S), 0.), 260.) * 5. * sk;
         float foam = smoothstep(.13, .0, shore + (noise(P * 3.4 + T * .25) - .5) * .16); o = vec4(mix(r, vec3(.9) * l, foam * .55), 1); return;
     }
+    if (k == 62u) {   // ice: pale and smooth, long cracks inside, a skin of frost along the building grid
+        if (n.y < .5) { o = vec4(vec3(.22, .42, .52) * lightAt(wp, n, gn, S, sc, .6, sk), 1); return; }
+        vec2 q = wp.xz * 1.35 + (noise(P * .9) - .5) * .9; float a = abs(fract(q.x * .62 + q.y * .23 + noise(P * .45) * .8) - .5), b = abs(fract(q.y * .55 - q.x * .31 + noise(P * .38 + 4.) * .9) - .5), w = fwidth(q.x) + .004, cr = max(1. - smoothstep(0., .014 + w, a), .7 * (1. - smoothstep(0., .010 + w, b)));
+        float f = fbm(P * .8 + 3.), d = noise(P * 5.3); vec2 g = abs(fract(wp.xz) - .5), gw = fwidth(wp.xz) + 1e-5, gl = 1. - smoothstep(gw * .6, gw * 1.7 + .004, g); vec3 s = mix(vec3(.085, .30, .47), vec3(.26, .53, .68), smoothstep(.25, .75, f)); s = mix(s, vec3(.72, .90, .97), cr * .75); s = mix(s, vec3(.55, .76, .85), smoothstep(.62, .80, noise(P * 1.7 + 8.) * .7 + d * .3) * .40); s = mix(s, s * .62, max(gl.x, gl.y) * .7);
+        n = normalize(n + (vec3(noise(P * 1.3), .5, noise(P * 1.3 + 9.)) - .5) * .10); vec3 l = lightAt(wp, n, gn, S, sc, 1., sk), R = reflect(-E, n); R.y = abs(R.y); float fr = .04 + .96 * pow(1. - max(dot(n, E), 0.), 5.);
+        o = vec4(s * l * .92 + (airGlow(R, S, sc) + .10) * (fr + .06) + sc * pow(max(dot(R, S), 0.), 180.) * 3. * sk, 1); return;
+    }
     // everything that was built: 70 paint, 71 bare metal, 72 glass
     float grain = noise(P * 3.1) * .6 + noise(P * 11.) * .4; if (k != 72u) c *= .88 + .22 * grain; float occ = .55 + .45 * smoothstep(-.4, 1.2, wp.y * SC); vec3 l = lightAt(wp, n, gn, S, sc, occ, sk), R = reflect(-E, n), r; float fr = pow(1. - max(dot(n, E), 0.), 4.), sp = max(dot(n, normalize(S + E)), 0.); if (dot(gn, S) <= 0.) sp = 0.;
     vec3 env = airGlow(R, S, sc) + vec3(.35, .37, .40) * smoothstep(-.3, .6, R.y);

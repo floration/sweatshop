@@ -1,34 +1,103 @@
-// levels.h - the twelve jobs, as text. The letters are explained in sim.h (parseMap).
-// Every build solves all of them and proves, by taking the trick away, that each one can't be done without it (needs).
+// levels.h - the jobs, as text. The letters are explained in sim.h (parseMap).
+// Every build solves all of them, compares the number of steps, and proves, by taking the trick away, that each one can't be done without it (needs).
 #pragma once
 #include "sim.h"
 
-static const Level LV[] = {   // name, the line under it, what waits there (0 lamp, 1 cat, 2 banner) and on which tile, the map, the goal, the trick
+static const Level LV[] = {   // name, the line under it, what waits there (0 lamp, 1 cat, 2 banner) and on which tile, the map, the things on it, the goal, steps, needs, the trick
+    // Carrying
     { "Through the door", "The lamp over there is out.", 0, 12, 1,
-      "#############|#.....#.....#|#H@HHR#.....#|#...........#|#.....#.....#|#.....#.....#|#############", 7, 1, 0, 0, "a long thing goes through a door lengthwise" },
+      "#############|#.....#.....#|#H@HHR#.....#|#...........#|#.....#.....#|#.....#.....#|#############", 0, 7, 1, 0, 5, 9, 0, "a long thing goes through a door lengthwise" },
     { "Side street", "There is a cat on the wall.", 1, 4, 6,
-      "########|#RHHH@.#|#......#|#......#|#......#|#......#|#####.##|#####.##|#####.##|########", 5, 4, 1, R_NOTURN, "turning in the open" },
+      "########|#RHHH@.#|#......#|#......#|#......#|#......#|#####.##|#####.##|#####.##|########", 0, 5, 4, 1, 5, 4, R_NOTURN, "turning in the open" },
     { "Corner shop", "Another lamp, a smaller corner.", 0, 4, 6,
-      "#########|#.....###|#.....###|#HH@HR..#|#.......#|##......#|#####.###|#####.###|#########", 5, 3, 1, R_NOTURN, "turning around the middle" },
+      "#########|#.....###|#.....###|#HH@HR..#|#.......#|##......#|#####.###|#####.###|#########", 0, 5, 3, 1, 5, 5, R_NOTURN, "turning around the middle" },
     { "The wrong end", "The cat has moved.", 1, 8, 4,
-      "#########|#.......#|#...H...#|#...H...#|#...H...#|#...H#..#|#...Z#..#|#########", 7, 2, 1, R_NOTURN | R_NOREGRIP, "holding it somewhere else" },
+      "#########|#.......#|#...H...#|#...H...#|#...H...#|#...H#..#|#...Z#..#|#########", 0, 7, 2, 1, 5, 11, R_NOTURN | R_NOREGRIP, "holding it somewhere else" },
     { "Farm gate", "Hang up the banner.", 2, 2, 0,
-      "#########|#.......#|#HHH@R..#|#.o==.=.#|#..====.#|#..=.#..#|#########", 2, 1, 1, R_NOSHIFTPUSH, "pushing by sliding the ladder" },
+      "#########|#.......#|#HHH@R..#|#.o==.=.#|#..====.#|#..=.#..#|#########", 0, 2, 1, 1, 5, 11, R_NOSHIFTPUSH, "pushing by sliding the ladder" },
     { "No bridge", "The lamp is on the other side.", 0, 4, 6,
-      "##########|#.....~.H#|#.....~.H#|#.....~.@#|#.....~.H#|#.....~.R#|##########", 4, 1, 1, R_NOBRIDGE, "the ladder is a bridge" },
+      "##########|#.....~.H#|#.....~.H#|#.....~.@#|#.....~.H#|#.....~.R#|##########", 0, 4, 1, 1, 5, 11, R_NOBRIDGE, "the ladder is a bridge" },
+    // Letting go
     { "Far side", "The banner goes over there.", 2, 7, 0,
-      "#########|#..#....#|#H.#....#|#H.~....#|#H.~....#|#@.~....#|#R.~....#|#########", 7, 1, 1, R_NOBRIDGE | R_SAMEGRIP | R_NOTURN, "cross it, then take the other end" },
+      "#########|#..#....#|#H.#....#|#H.~....#|#H.~....#|#@.~....#|#R.~....#|#########", 0, 7, 1, 1, 5, 15, R_NOBRIDGE | R_SAMEGRIP | R_NOTURN, "cross it, then take the other end" },
     { "Duck pond", "A cat, nowhere near the ducks.", 1, 8, 1,
-      "#########|#.......#|#....~~.#|#...o.~.#|#..hhhhZ#|#...~...#|#########", 3, 1, 0, R_NOPUSH | R_NOACROSS, "pushing something you can't walk to" },
+      "#########|#.......#|#....~~.#|#...o.~.#|#..hhhhZ#|#...~...#|#########", 0, 3, 1, 0, 5, 13, R_NOPUSH | R_NOACROSS, "pushing something you can't walk to" },
     { "Back garden", "The garden light is out.", 0, 8, 4,
-      "#########|#..=....#|#HHf@R..#|#..=.=o.#|#..===..#|#.##....#|#.#.....#|#########", 7, 2, 1, R_NOSHIFTPUSH | R_NOTURN, "slide, push and turn" },
-    { "Canal street", "One cat, one crate, one canal.", 1, 0, 3,
-      "##########|#...#..H.#|#......H.#|#......H.#|#.~~~~~h~#|#...o..Z.#|#........#|##########", 1, 1, 1, R_NOBRIDGE | R_NOPUSH | R_NOTURN, "a bridge, and something in the way of it" },
-    { "Hands free", "The last banner.", 2, 7, 0,
-      "#########|####....#|#H.##...#|#H......#|#H.....o#|#@......#|#R......#|#########", 7, 1, 1, R_NODROP | R_NOTURN, "let go of it to get around it" },
-    { "Everything at once", "One last lamp.", 0, 9, 4,
-      "##########|#..oh@HhR#|#....~~~.#|#.......o#|#..#.....#|#..#.....#|#..#.....#|##########", 8, 2, 1, R_NOBRIDGE | R_NOSHIFTPUSH | R_NOTURN | R_SAMEGRIP, "all of it" },
+      "#########|#..=....#|#HHf@R..#|#..=.=o.#|#..===..#|#.##....#|#.#.....#|#########", 0, 7, 2, 1, 5, 17, R_NOSHIFTPUSH | R_NOTURN, "slide, push and turn" },
+    { "Canal street", "One cat, one crate, one canal.", 1, 3, 7,
+      "##########|#...~....#|#...~....#|#...~....#|#..~~....#|#..~..#..#|#........#|##########", "H5 3 1 3 0, o1 3 6", 3, 6, 0, 5, 19, R_NOBRIDGE | R_NOPUSH | R_NOTURN, "a bridge, and something in the way of it" },
+    { "Hands free", "Another banner.", 2, 7, 0,
+      "#########|####....#|#H.##...#|#H......#|#H.....o#|#@......#|#R......#|#########", 0, 7, 1, 1, 5, 17, R_NODROP | R_NOTURN, "let go of it to get around it" },
+    { "Everything at once", "The lamp behind the canal.", 0, 9, 4,
+      "##########|#..oh@HhR#|#....~~~.#|#.......o#|#..#.....#|#..#.....#|#..#.....#|##########", 0, 8, 2, 1, 5, 22, R_NOBRIDGE | R_NOSHIFTPUSH | R_NOTURN | R_SAMEGRIP, "all of it" },
+    // Fill the gap
+    { "Stepping stone", "Crates sink. Then they're ground.", 0, 8, 1,
+      "#########|#.~.....#|#.~~....#|#.......#|#.......#|#.......#|#########", "H5 3 2 1 1, o1 4 1", 3, 1, 0, 5, 10, R_NOFILL, "a crate in the water is ground" },
+    { "Long poke", "A banner for the back wall.", 2, 6, 0,
+      "#########|#.......#|####...~#|#.#.....#|#....~..#|#.~~.~..#|#########", "H5 2 5 2 0, o1 6 4", 6, 1, 1, 5, 12, R_NOFILL | R_NOSHIFTPUSH, "sliding the ladder pushes the crate in" },
+    { "Puddle", "One puddle, and it's in the way.", 1, 0, 6,
+      "#########|#.......#|#.......#|#.......#|#.......#|#.....###|#.....~.#|#########", "V5 5 2 1 0, o1 4 5", 1, 6, 0, 5, 15, R_NOFILL | R_NOTURN, "make the ground, then turn on it" },
+    { "Wet feet", "The crate is across the water too.", 0, 9, 1,
+      "##########|#..~.....#|#..~~~...#|#........#|#........#|#........#|##########", "V5 5 1 0 0, o1 6 1", 4, 1, 0, 5, 17, R_NOFILL | R_NOBRIDGE, "fill one gap, bridge the other" },
+    { "Two crates", "Two crates, and more water than that.", 1, 1, 7,
+      "##########|#........#|#........#|#........#|#....~.#.#|#...~~...#|#.~~.~~..#|##########", "H5 4 5 2 0, o1 1 4, o1 3 5", 1, 2, 1, 5, 19, R_NOFILL | R_NOSHIFTPUSH | R_NOTURN, "choose what to fill" },
+    // Long crates
+    { "Parked", "Long crates don't turn. You do.", 0, 8, 1,
+      "#########|#.......#|#.......#|#.......#|#.......#|#.......#|#########", "H5 3 3 0 0, o2 3 2", 3, 1, 0, 5, 12, R_NOTURN | R_NOPUSH, "a long crate moves in one piece" },
+    { "Plank", "One end on land is enough.", 1, 0, 1,
+      "#########|#.......#|#...~~..#|#....~..#|#....~..#|#....~..#|#########", "H5 1 4 2 0, o2 3 3", 1, 1, 0, 5, 12, R_NOSPAN, "a long crate stays up while one end is on land" },
+    { "All the way in", "This one has to go right in.", 2, 3, 0,
+      "##########|#~~......#|#.~~~....#|#........#|#........#|#........#|##########", "H5 2 4 2 0, o2 5 1", 3, 1, 0, 5, 15, R_NOFILL | R_NOSPAN, "a long crate sinks when all of it is over water" },
+    { "Loading bay", "Somebody parked badly.", 0, 0, 4,
+      "#########|#....=..#|#...==..#|#...=...#|#.......#|#.......#|#.......#|#########", "V5 7 1 3 0, o2 3 4, d3 2 3", 1, 4, 0, 5, 18, R_NOTURN | R_NOSHIFTPUSH, "two long crates, one floor" },
+    { "Long and short", "The cat picked the far corner.", 1, 3, 7,
+      "##########|#........#|#........#|#~.......#|#~.......#|#........#|#....#...#|##########", "H5 3 1 1 0, o3 2 4, o1 1 2", 3, 2, 1, 5, 20, R_NOTURN | R_NOFILL | R_NOSPAN, "one sinks, one doesn't" },
+    // Switches
+    { "Doorstop", "Weight on the plate opens the gate.", 0, 2, 6,
+      "#########|#.......#|#.......#|#.a.....#|#..A....#|#.......#|#########", "V5 1 1 1 1", 2, 5, 0, 5, 10, R_NOWEDGE, "a gate can't close on a ladder" },
+    { "Dead weight", "The crate has nothing better to do.", 2, 1, 0,
+      "#########|#.......#|#.......#|#.......#|#.A.....#|#..a....#|#########", "H5 3 2 3 0, o1 4 3", 1, 1, 1, 5, 12, R_NOBLOCKPRESS, "a crate holds the plate" },
+    { "Foot in the door", "No crate this time.", 0, 7, 7,
+      "#########|#.......#|#.......#|#.a..A..#|#.......#|#.......#|#.......#|#########", "H5 2 2 3 1", 7, 2, 1, 5, 14, R_NOTURN | R_NOREGRIP | R_NOWEDGE, "wedge the gate, change your grip" },
+    { "Swing gate", "The cat got in before it shut.", 1, 0, 2,
+      "#########|#...#...#|#.......#|#..aA...#|#.......#|#.......#|#.......#|#########", "V5 1 1 0 0, o1 2 3", 1, 2, 0, 5, 16, R_NOTURN | R_NOBLOCKPRESS | R_NOWEDGE, "crate on the plate, then swing" },
+    { "Two gates", "One plate each.", 2, 4, 0,
+      "##########|#........#|#........#|#.......b#|#....Aa..#|#.#..B...#|#.#..#...#|##########", "V5 8 1 4 0, o1 7 4", 4, 1, 1, 5, 18, R_NOBLOCKPRESS | R_NOWEDGE, "two gates, one crate" },
+    // Ice
+    { "Cold morning", "On ice you slide until something stops you.", 2, 6, 0,
+      "#########|#.,.#...#|#.,##...#|#.,,....#|#.,.....#|#.,.....#|#.,.....#|#########", "V5 1 1 3 0", 6, 1, 1, 5, 10, R_NOTURN | R_NOICE, "sliding" },
+    { "Brakes", "The ladder catches on things. Good.", 1, 0, 5,
+      "#########|#.....#.#|#,,,,,#.#|#....##.#|#.......#|#.......#|#.......#|#########", "H5 1 1 2 0", 1, 5, 0, 5, 11, R_NOREGRIP | R_NOBRAKE, "the ladder stops you" },
+    { "Slippery crate", "Crates slide too.", 2, 6, 0,
+      "#########|#....~..#|#..,~~..#|#.......#|#.......#|#..#....#|#..#....#|#########", "V5 1 1 0 0, o1 2 2", 6, 1, 1, 5, 14, R_NOFILL | R_NOGLIDE, "a crate slides into the water" },
+    { "Cold hands", "You can let go of it out there.", 0, 8, 1,
+      "#########|#.,.....#|#.,.....#|#.,,....#|##.,,,#.#|#.,,..#.#|#.,...#.#|#########", "H5 1 6 4 0", 3, 1, 0, 5, 14, R_NOTURN | R_NOGRIPICE, "change your grip on the ice" },
+    { "Ice road", "The cat walked here. Slowly.", 1, 0, 1,
+      "##########|#........#|#.......,#|#####...,#|#,,,,,,..#|#.....,..#|#........#|##########", "H5 1 5 0 0, o1 7 4", 1, 1, 0, 5, 17, R_NOBRAKE | R_NOGLIDE, "both of you slide" },
+    // Two ladders
+    { "The other ladder", "Put one down, carry the other across.", 0, 0, 2,
+      "#########|#.......#|#.......#|#..~....#|#..~##..#|#..~.#..#|#########", "V5 1 1 1 1, h4 2 2 0", 1, 2, 0, 5, 11, R_NOCARRY, "carry one across the other" },
+    { "Short one", "Three tiles is plenty for a puddle.", 2, 7, 0,
+      "#########|#.......#|#.......#|#.......#|#.....~.#|#....#..#|#....#..#|#########", "H5 1 2 3 1, h3 5 3 0", 7, 1, 1, 5, 14, R_NOTURN | R_NOCARRY, "the short one is the bridge" },
+    { "Leave one here", "The short one is already there. You aren't.", 1, 1, 7,
+      "#########|#.##....#|#.#.....#|#.#a....#|#.##....#|#..A....#|#..#....#|#########", "V5 6 1 4 0, v4 1 3 0", 1, 3, 1, 4, 14, R_ONEONLY | R_NOLAYPRESS, "a ladder holds the plate" },
+    { "Two and a crate", "This lamp wants the shorter one.", 0, 0, 6,
+      "#########|#..#....#|#..#....#|#.~.....#|#~~.....#|#.~.....#|#.......#|#########", "V5 1 2 4 0, h4 4 3 0, o1 3 6", 1, 6, 0, 4, 18, R_NOPUSH | R_NOCARRY, "two ladders and a crate" },
+    { "Double shift", "Water first, then a gate.", 1, 3, 7,
+      "##########|#.....#.a#|#.....#..#|#........#|#.....~..#|#....A...#|#........#|##########", "V5 2 1 2 0, h4 4 3 0", 3, 6, 0, 5, 20, R_NOCARRY | R_NOLAYPRESS, "a bridge, then a weight" },
+    // Everything
+    { "Thin ice", "Two crates and a cold floor.", 1, 8, 7,
+      "##########|#..~.....#|#..~.....#|#..~.....#|#.#~~.,..#|#.##~....#|#.#......#|##########", "H5 4 1 0 0, o1 8 4, o1 5 2", 8, 2, 1, 5, 19, R_NOTURN | R_NOFILL | R_NOBRAKE, "ice and water" },
+    { "Lock and pond", "A gate, a pond and a long crate.", 2, 8, 0,
+      "##########|#........#|#........#|#..a.....#|#.....A..#|#........#|#......~~#|##########", "H5 3 1 1 0, o2 7 2", 8, 1, 1, 5, 20, R_NOTURN | R_NOFILL | R_NOWEDGE, "a gate and a gap" },
+    { "Cold gate", "The plate is over in the corner.", 0, 3, 6,
+      "##########|#.,,,,...#|#....,...#|#....,...#|#...,,,..#|#,,#..A..#|#.a#.....#|##########", "H5 1 4 0 0, o1 4 2", 4, 6, 0, 5, 20, R_NOBLOCKPRESS | R_NOGLIDE, "slide a crate onto the plate" },
+    { "Spare parts", "Two ladders, one long crate, one lamp.", 0, 2, 4,
+      "##########|#.....#..#|#.....#..#|#.....#..#|###..~...#|#~.......#|#........#|##########", "V5 5 2 3 0, h4 2 1 0, d2 4 5", 2, 5, 0, 5, 21, R_NOCARRY | R_NOSPAN, "two ladders and a long crate" },
+    { "The whole yard", "Last one. The cat is waiting.", 1, 7, 6,
+      "##########|#..#.~...#|#..#.~...#|#...~~...#|#...~~.###|#.A..a..##|#......###|##########", "H5 1 4 1 0, v3 1 1 0, d2 4 5", 2, 6, 0, 5, 24, R_NOPUSH | R_NOCARRY | R_NOWEDGE, "nearly everything" },
 };
 static const int NLV = sizeof LV / sizeof LV[0];
-static int PAR[NLV];   // the fewest steps, worked out when the game starts
-static void solveAll() { Solver S; for (int i = 0; i < NLV; i++) { Board b; St s; PAR[i] = 0; if (!parseMap(LV[i].map, b, s)) continue; int e = S.run(b, s, 0, LV[i].gy * b.w + LV[i].gx, LV[i].gax); PAR[i] = e >= 0 ? S.dist[e] : 0; } }
+struct Chapter { const char* name; int first; };
+static const Chapter CH[] = { { "Carrying", 0 }, { "Letting go", 6 }, { "Fill the gap", 12 }, { "Long crates", 17 }, { "Switches", 22 }, { "Ice", 27 }, { "Two ladders", 32 }, { "Everything", 37 } };
+static const int NCH = sizeof CH / sizeof CH[0];

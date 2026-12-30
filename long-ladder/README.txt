@@ -5,14 +5,23 @@ Run long-ladder_prebuilt.exe. Windows 10/11 with a Vulkan 1.3 graphics driver.
 
 HOW IT WORKS
   One key is one step, and nothing moves unless you do.
-  You take up one tile, the ladder five in a line, and you always hold it at one of them.
-  Get yourself and the ladder onto the glowing blue outline. Which way round doesn't matter.
+  You take up one tile, the ladder three to five in a line, and you always hold it at one of them.
+  Get yourself and a ladder onto the glowing blue outline. Which way round doesn't matter.
 
-  High things (walls, buildings, ore crates) stop you and the ladder.
+  High things (walls, buildings, blocks) stop you and the ladder.
   Low things (fences, water) only stop you. The ladder passes over them.
-  The ladder pushes a crate one tile if there is plain ground behind it. Your bare hands don't.
+  The ladder pushes a block one tile if there is room behind it. Your bare hands don't.
   A turn is stopped by anything the ladder would sweep over. It never pushes.
   Lying down it is a bridge: both ends must be on land and nothing of it on a fence.
+
+  Water     A block pushed into it sinks and is ground from then on.
+  Long ones Blocks two or three tiles long never turn. They only sink when all of them is over water.
+  Plates    A gate is open while every plate of its color is weighed down: by you, a block or a ladder lying on it.
+            A gate can't close on something, so whatever is in it keeps it open.
+  Ice       You slide until there is ground or the ladder hits something, and that is one step. Blocks slide too.
+            A ladder lying on ice is safe to walk on.
+  Ladders   With more than one, lay one down and carry another across it. They can't lie on top of each other.
+            The one Space would pick up is lit.
 
 KEYS
   W A S D or arrows    walk; the ladder keeps its direction
@@ -29,7 +38,7 @@ KEYS
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
-  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all twelve jobs, proves that
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 42 jobs, proves that
   each one can't be done without the trick it is about, and plays every solution through the real keys.
 
   Small files that make build.bat do more (each is deleted after use):
@@ -38,7 +47,7 @@ BUILDING
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
-  src\levels.h   the twelve jobs as text; add one here and it is checked at the next build
+  src\levels.h   the 42 jobs as text; add one here and it is checked at the next build
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician
