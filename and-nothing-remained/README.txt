@@ -56,9 +56,12 @@ Iron warden    a fat one with a caged head, one outside every large building. Hi
                away), and he charges much more often, further, faster, and turns after you.
 Burning man    one of them, in the second zone. He has a red helmet and a lot of health and floats with his arms
                crossed until he attacks. Five flaming rocks in a pentagram that fly at you one by one. A fast salvo of
-               small meteors. A dive into the ground: when it shakes and glows under you, run, he comes
-               out there. Walls of fire behind you that burn for 25 seconds. And two illusions of himself that
-               throw a meteor every second or two and burn away after 15 smg shots.
+               small meteors. All of them explode, and he aims at the ground under you. A dive into the ground: he
+               comes out where you're running to, so turn around the moment he's gone. Walls of fire behind you that
+               burn for 25 seconds, or outside a ring of fire all around you with one way out: he throws meteors into
+               it until you leave, and then dives after you. And two illusions of himself that throw a meteor every
+               second or two and burn away after 15 smg shots. When he dies he pulsates for two seconds and then
+               explodes, with meteors flying everywhere. Get away from him.
 Enforcer       nearly four meters tall and with a lot of health, one of them walks around the fourth zone. He keeps
                flying about with his jetpack and sometimes stops right above you: run, he comes down as a
                stomp whose shockwave hurts and throws you, less the further away you are. He lets out drones.
@@ -69,8 +72,8 @@ Flying torso   a torso without arms or legs on a jetpack, floating in the fourth
                green plasma balls. Where they land they leave acid on the ground for a few seconds. Three looks: bare
                (8 balls), skullcap (fast, floats higher, 5 quick ones) and steel helmet (slow, tough, 16 of them).
 Bone centipede a giant centipede wearing a human skeleton, in the second zone and one in the fifth. It slithers toward
-               you and bites. From further away it spits yellow green acid in an arch that leaves a puddle for some
-               seconds. Three looks: red, black (tougher, 5 big spits) and amber (fast).
+               you and bites. From further away it squirts a jet of glowing acid at you that leaves a puddle for some
+               seconds. Three looks: red, black (tougher, the longest jet) and amber (fast).
 Infant spider  an infant's head on eight thin legs, in the third zone, its dark building, and the fifth. They crawl and hop
                toward you, crouch, and then jump at your face. Three looks: pale, veiny (hits harder, jumps
                further) and stitched (fastest). Move aside when one crouches.
@@ -168,7 +171,7 @@ enemies  The kinds of enemies. Make as many as you like: the model (soldier, ora
          heavy           jetpack, stomp, drones, the rail gun's two shots, exploding when they die
          death           jumping at you and what the landing does, shaking and zapping before the end, vanishing, blood
          beast           which of its three looks, floating, spitting plasma or acid, the puddles, hopping, pouncing
-         fire            flaming rocks, the salvo, diving into the ground, walls of fire
+         fire            flaming rocks, the salvo, diving into the ground, walls and rings of fire
          rage            enraged with little health left, lightning behind a charge, spiked balls, illusions
          They wear what they wear for armor and loot, it doesn't change how they look. In their hands you
          see an smg or a rifle, whichever is closer to the weapon they got.
