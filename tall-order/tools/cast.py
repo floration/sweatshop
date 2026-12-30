@@ -126,8 +126,12 @@ def apron(s, col=0xfaf5e8, bib=False, long=.40):
 
 def beard(s, full=1., low=0., faces=3000):
     """follows the jaw; stays clear of the mouth in every mood"""
-    q = Sculpt(.0034); q.col(HAIR); h = s.hsc
-    def f(x, y, z): a = h._run(x, y, z); th = mix(.0065, .012 + .016 * full, sstep(.150, .060, y)) * (.45 + .55 * sstep(-.035, .045, z)); m = np.maximum(np.maximum(y - (.086 + np.minimum((np.abs(x) / .058) ** 2.4, 2.0) * .046), .034 - low - y), -.012 - z); a, m = a - th, np.broadcast_to(m, a.shape); g = np.maximum(.012 - np.abs(a - m), 0) / .012; return np.maximum(a, m) + g * g * .003
+    for m, h in enumerate(s.hscs): beard1(s, h, -.030 if m == 1 else 0., full, low, faces); s.heads[m].append(s.parts.pop())
+
+
+def beard1(s, h, dy, full, low, faces):
+    q = Sculpt(.0034); q.col(HAIR)
+    def f(x, y, z): y = y - dy * np.exp(-(x / .045) ** 2) * sstep(.03, .07, y); a = h._run(x, y, z); th = mix(.0065, .012 + .016 * full, sstep(.150, .060, y)) * (.45 + .55 * sstep(-.035, .045, z)); m = np.maximum(np.maximum(y - (.086 + np.minimum((np.abs(x) / .058) ** 2.4, 2.0) * .046), .034 - low - y), -.012 - z); a, m = a - th, np.broadcast_to(m, a.shape); g = np.maximum(.012 - np.abs(a - m), 0) / .012; return np.maximum(a, m) + g * g * .003
     q._add(f, (-.13, .01 - low, -.02), (.13, .20, .16), 0, '+')
     q.fn(lambda x, y, z, d: .0022 * sstep(.120, .075, y) * np.sin(np.arctan2(x, z) * 46 + y * 60 + 4 * noise(x * 26, y * 18, z * 26, 1))); s.hairmesh(q, faces, .22, .75)
 
@@ -239,7 +243,7 @@ def professor():
 
 
 def jogger():
-    s = Person('jogger', stand=True, fem=True, skin=0xb87850, hair=0x2a1810, top=0xf0a024, legs=0xf0a024, hips=1.04); s.shirt(amp=.0045, neck=.02, kind=K_KNIT, cuffcol=0xfaf4e6); s.ribs(.402, 0xfaf4e6, 0, .044, r=.066); s.trousers(flare=.6, belt=None, kind=K_KNIT); s.shoes('sneaker', 0xfaf4e6, 0xc23a28); s.placket(-.03, .40, .006, 0xfaf4e6, 0)
+    s = Person('jogger', stand=True, fem=True, skin=0xb87850, hair=0x2a1810, top=0xf0a024, legs=0xf0a024, hips=1.04); s.shirt(amp=.0045, neck=.02, kind=K_KNIT, cuffcol=0xfaf4e6, hem=.015); s.ribs(.402, 0xfaf4e6, 0, .044, r=.066); s.trousers(flare=.6, belt=None, kind=K_KNIT); s.belt(0xfaf4e6, None, y=.040, h=.020); s.parts[-1].M[:, 2] = K_KNIT; s.shoes('sneaker', 0xfaf4e6, 0xc23a28); s.placket(-.03, .40, .006, 0xfaf4e6, 0)
     for i in (0, 1):   # white stripes down the sleeves and the legs
         S, E, W = s.arm(i); x = 1 if i else -1; A, K, f = s.leg(i); H = s.H
         for d in (-.012, .012):

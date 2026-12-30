@@ -121,7 +121,7 @@ class Person:
             def cutend(x, y, z, d, e=end + u * (-.004 if upto >= 1 else .0), u=u, r=rr + grow, full=upto >= 1): t = (x - e[0]) * u[0] + (y - e[1]) * u[1] + (z - e[2]) * u[2]; px, py, pz = x - e[0] - u[0] * t, y - e[1] - u[1] * t, z - e[2] - u[2] * t; q = np.sqrt(px * px + py * py + pz * pz); near = np.where((q < r * 1.5) & (t < .12), t, -1); core = np.where((q < r * 1.3) & (t > -.03) & (t < .07), -(q - r + .0125), -1) if not full else -1; return np.maximum(np.maximum(near, np.where(t > -.02, core, -1)) - d, 0)
             W.fn(cutend, end - .16, end + .16)
         W.fn(s.folds(amp, seed), s.H * V(0, 1, 0) + V(-1, -.12, -1), V(1, s.H + .39, 1)); H = s.H
-        W.fn(lambda x, y, z, d: np.maximum((H + hem) - y - d, 0), V(-1, H - .3, -1), V(1, H + hem + .05, 1)); W.fn(lambda x, y, z, d: np.maximum(np.maximum(y - (H + .372 + neck) + z * .35, np.where(y > H + .36, -(np.sqrt(x * x + (z + .004) ** 2) - .057), -1)) - d, 0), V(-.12, H + .33, -.12), V(.12, H + .6, .12))
+        W.fn(lambda x, y, z, d: np.maximum((H + hem) - y - np.where(np.abs(x) < .25, 0, 9) - d, 0), V(-1, H - .3, -1), V(1, H + hem + .05, 1)); W.fn(lambda x, y, z, d: np.maximum(np.maximum(y - (H + .372 + neck) + z * .35, np.where(y > H + .36, -(np.sqrt(x * x + (z + .004) ** 2) - .057), -1)) - d, 0), V(-.12, H + .33, -.12), V(.12, H + .6, .12))
         s.base = W; s.tor = T; p = W.mesh(faces, kind, ro); p.M[:, 3] = pat; s.rig_sleeves(p, T, A); p.S[:] = slot
         if upto >= 1:   # the sleeve ends a little way inside the cuff and it is dark in there
             for i in (0, 1): S, E, Wr = s.arm(i); u = nrm(Wr - E); q = p.P - (E + (Wr - E) * .93 - u * .004); t = q @ u; m = (t > -.0025) & (np.linalg.norm(q - t[:, None] * u, axis=1) < .06); p.C[m] *= .30
@@ -137,7 +137,8 @@ class Person:
     def fixuv(s, p):
         """cut the cloth like a tailor: front, back, two halves of each sleeve; the pattern never runs across a seam"""
         H = s.H; t = p.T; P = p.P[t]; c = P.mean(1); a, e = s.seam[t].mean(1).T; arm = a > .5; back = c[:, 2] < 0; sg = np.where(c[:, 0] < 0, -1., 1.)[:, None]; x, y, z = P[:, :, 0], P[:, :, 1], P[:, :, 2]
-        g = np.arctan2(x, z); g = np.where(back[:, None] & (g * sg < 0) & (np.abs(g) > 1.6), g + 2 * math.pi * sg, g); k = sstep(H + .24, H + .40, y); flat = np.where(back[:, None], sg * .15 * math.pi - x, x); U = mix(g * .15, flat, k); W = y - np.abs(z) * .8 * k
+        g = np.arctan2(x, z); g = np.where(back[:, None] & (g * sg < 0) & (np.abs(g) > 1.6), g + 2 * math.pi * sg, g); k = sstep(H + .24, H + .40, y); flat = np.where(back[:, None], sg * .15 * math.pi - x, x); U = mix(g * .15, flat, k); W = y + np.maximum(.10 - np.abs(z), 0) * .9 * k
+        for i in (0, 1): R, o = s.T[B_UAR + 3 * i]; arm &= ~(((c[:, 0] > 0) == (i == 1)) & (((c - o) @ R)[:, 1] < .035))   # the shoulder itself belongs to the front and the back
         for i in (0, 1):
             for far in (0, 1):
                 m = arm & ((c[:, 0] > 0) == (i == 1)) & ((e > .5) == bool(far)); R, o = s.T[(B_FAR if far else B_UAR) + 3 * i]; l = (P[m] - o) @ R; g = np.arctan2(l[:, :, 0], l[:, :, 2]); g = g - 2 * math.pi * np.round((g - g[:, :1]) / (2 * math.pi)); U[m] = g * .055; W[m] = l[:, :, 1] + UARM * far
@@ -224,7 +225,7 @@ class Person:
         if lapel: s.patch(W, lambda x, y, z: np.maximum(np.maximum(np.maximum(H + .372 - y, y - H - .425), z - .03), np.sqrt(x * x + (z + .012) ** 2) - .100), (-.12, H + .36, -.14), (.12, H + .44, .04), off=.0065, t=.007, col=lc, slot=ls, faces=600, pat=pat, kind=kind, rd=.004)
         if buttons: s.buttons([.405 - v - .02 - k * .065 for k in range(buttons)], 0x2a1c12, x=.012, off=.004, r=.0075, base=W)
         if patches:
-            for i in (0, 1): S, E, Wr = s.arm(i); bk = nrm(E - (S + Wr) / 2); s.patch(W, lambda x, y, z, c=E + bk * .055: np.sqrt((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2) - .050, E + bk * .055 - .06, E + bk * .055 + .06, off=.004, t=.005, col=patches, slot=0, faces=400, kind=K_LEATHER, ro=.6, bone=B_UAR + 3 * i); s.rig_arm(s.parts[-1], i)
+            for i in (0, 1): S, E, Wr = s.arm(i); bk = nrm(E - (S + Wr) / 2); s.patch(W, lambda x, y, z, c=E + bk * .055: np.sqrt((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2) - .042, E + bk * .055 - .06, E + bk * .055 + .06, off=.0055, t=.007, col=patches, slot=0, faces=700, kind=K_LEATHER, ro=.85, bone=B_UAR + 3 * i); s.rig_arm(s.parts[-1], i)
     def ribs(s, y=.44, col=WHITE, slot=S_TOP, h=.045, kind=K_KNIT, r=.063):
         """a turtleneck"""
         w = lambda a, rr, yy: 1 + .012 * math.cos(a * 34); p = lathe([(r - .010, -.012), (r + .004, -.010), (r + .006, .004), (r + .004, h * .5), (r + .006, h * .8), (r + .001, h), (r - .006, h + .001), (r - .010, h - .008)], col, 68, wob=w, kind=kind, ro=.95, sharp=60); s.on(p.moved(rotx(.10), (0, s.H + y - .012, -.002)), B_BODY, slot)
@@ -274,7 +275,7 @@ class Person:
             b = np.exp(-(((np.abs(x) - .064) / .026) ** 2 + ((y - .158) / .024) ** 2)) * (z > .02) * k.get('blush', .5); p.C[:, 1] *= 1 - .20 * b; p.C[:, 2] *= 1 - .26 * b
             if k.get('beard'): bm = sstep(.165, .135, y + np.abs(x) * .10) * sstep(-.03, .02, z) * sstep(.02, .06, y) * k['beard'] * skin; p.C *= 1 - bm[:, None] * np.array([.42, .36, .30])
             if k.get('shadow'): f = np.exp(-(((np.abs(x) - ex) / .026) ** 2 + ((y - ey - .018) / .012) ** 2)) * (z > .06); f = f[:, None] * k.get('sha', .8); p.C = p.C * (1 - f) + np.array(hexc(k['shadow'])) * f
-            H = [p.moved(np.eye(3), s.hp).slot(S_SKIN)]; s.hsc = q if m == 2 else getattr(s, 'hsc', None)
+            H = [p.moved(np.eye(3), s.hp).slot(S_SKIN)]; s.hsc = q; s.hscs = (s.hscs if m else []) + [q]
             if k.get('freckles'):
                 rn = np.random.RandomState(3)
                 for _ in range(26): X = rn.randn() * .040; Y = .178 + rn.randn() * .009 - abs(X) * .05; c = q.surf((X, Y, .3), (0, 0, -1)); g = q.grad(np.array([c]))[0]; g[1] *= .5; g = nrm(g); r = .0013 + .0010 * rn.rand(); H.append(lathe([(0, .0005), (r * .7, .0004), (r, 0)], (.80, .60, .48), 7, kind=K_SKIN, ro=.5).moved(frame(g, V(0, 0, 1) if abs(g[2]) < .9 else V(0, 1, 0)), s.hp + c).slot(S_SKIN))
@@ -284,6 +285,12 @@ class Person:
                 for a, b2 in zip(r, r[1:]): bm.faces.new((a[1], b2[1], b2[0], a[0]))
                 H.append(frombm(bm, 0xfff8ec, ro=.2).moved(np.eye(3), s.hp)); H.append(ball((0, my - .016, .078), (.020, .008, .022), 0xc85a55, 14, ro=.35).moved(np.eye(3), s.hp))
             if m == 1: H.append(ball((0, my - .032, .070), (.013, .008, .022), 0xc85a55, 14, ro=.35).moved(np.eye(3), s.hp)); cz = float(q.surf((0, my + .012, .3), (0, 0, -1))[2]); H.append(ball((0, my + .003, cz - .016), (.013, .0055, .009), 0xfff8ec, 14, ro=.2).moved(np.eye(3), s.hp))
+            op = k.get('eye', 1.) * (1.16 if m == 1 else .90 if m == 0 else 1.)
+            for x in (-1, 1):   # a soft rim all round the opening
+                pts = []
+                for t in np.linspace(0, 2 * math.pi, 30, False):
+                    px, py = .0262 * math.cos(t), (.0165 if math.sin(t) > 0 else .0125 * (.75 if m == 0 else 1)) * op * math.sin(t); at = lambda f: (x * (ex + px * f), ey + py * f + px * f * k.get('tilt', 0)); X, Y = at(1.04); pts.append((X, Y, float(q.surf(at(1.14) + (.3,), (0, 0, -1))[2]) - .0006))
+                H.append(tube(pts, .0021, (1, .82, .75), 7, True, kind=K_SKIN, ro=.5).moved(np.eye(3), s.hp).slot(S_SKIN))
             if lash:   # a dark line along the upper lid, with a flick
                 op = k.get('eye', 1.) * (1.16 if m == 1 else .90 if m == 0 else 1.)
                 for x in (-1, 1):

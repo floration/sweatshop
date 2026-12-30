@@ -66,9 +66,10 @@ void main() {
     vec3 R = reflect(-E, n), hot = vec3(0); float gl = 4. + 900. * pow(1. - rough, 3.);
     int m = int(lm[0].x); for (int i = 0; i < m; i++) { vec4 L = lm[1 + i * 2]; vec3 d = L.xyz - wp; float r2 = dot(d, d); if (r2 > L.w * L.w) continue; d *= inversesqrt(r2); float at = 1. / (.35 + r2) * smoothstep(L.w * L.w, 0., r2); float q = max((dot(n, d) + wrap) / (1. + wrap), 0.); vec3 lc = lm[2 + i * 2].rgb * at * mix(.45, 1., ao); dif += (wrap > .3 ? mix(vec3(1.15, .92, .84), vec3(1), q) : vec3(1)) * lc * q; hot += lc * pow(max(dot(normalize(E + d), n), 0.), gl) * (gl + 8.) * .045 * step(.001, q); }
     float occ = clamp(.62 + wp.y * .9, .62, 1.); if (gn.y > .9 && wp.y < .02) occ = 1.; dif *= occ;
-    vec3 H = normalize(E + S); float ne = clamp(dot(n, E), 0., 1.), fr = pow(1. - ne, 5.); vec3 F0 = mix(vec3(k == 33u ? .06 : .04), c, metal), ev = room(R, k == 33u ? 1. : rough) * (.35 + .4 * v.amb.x) * occ * mix(1., ao, .9); vec3 sp = v.sunC.rgb * pow(max(dot(n, H), 0.), gl) * (gl + 8.) / 25. * nl * sh + hot;
+    vec3 H = normalize(E + S); float ne = clamp(dot(n, E), 0., 1.), fr = pow(1. - ne, 5.); vec3 F0 = mix(vec3(k == 33u ? .06 : .04), c, metal), ev = room(R, k == 33u ? 1.25 : rough) * (.35 + .4 * v.amb.x) * occ * mix(1., ao, .9); vec3 sp = v.sunC.rgb * pow(max(dot(n, H), 0.), gl) * (gl + 8.) / 25. * nl * sh + hot;
     if (k == 6u) { float a = clamp(alpha + fr * .6, 0., 1.); vec3 g = ev * (.10 + .8 * fr) + sp * .16; o = vec4(c * dif * alpha / max(a, .02) + g / max(a, .1), a); return; }
     vec3 spec = (F0 + (1. - F0) * fr * (1. - rough) * .8) * ev * (1. - rough * .80) + F0 * sp * mix(1., 1.6, metal);
-    if (k == 29u) { vec3 t = normalize(cross(n, cross(vec3(0, 1, .25), n))); float s = sqrt(max(1. - pow(dot(t, normalize(E + S)), 2.), 0.)); spec = spec * .45 + (c * .8 + .012) * pow(s, 40.) * .8 * (.4 + sh) * ao; }
+    if (k == 33u) spec = vec3(.012, .010, .008) + fr * .08;   // the spark in the eye is a thing of its own
+    if (k == 29u) { vec3 t =normalize(cross(n, cross(vec3(0, 1, .25), n))); float s = sqrt(max(1. - pow(dot(t, normalize(E + S)), 2.), 0.)); spec = spec * .45 + (c * .8 + .012) * pow(s, 40.) * .8 * (.4 + sh) * ao; }
     vec3 r = c * (1. - metal * .92) * dif + spec + c * em * 3.2 + mix(c, vec3(1), .3) * sheen * pow(1. - ne, 3.) * dif; if (any(isnan(r)) || any(isinf(r))) r = c; o = vec4(max(r, vec3(0)), alpha);
 }

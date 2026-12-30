@@ -111,7 +111,7 @@ def store(name, parts, extra=None):
 
 def packperson(f):
     t = time.time(); s = f(); n = s.name; opened = [p.at(*-s.T[p.B[0, 0]][1]).moved(people.rotx(-.85), s.T[p.B[0, 0]][1]) if p.B[0, 0] in (people.B_LIR, people.B_LIL) else p for p in s.parts]; body = join(opened); still = join(s.parts); heads = [join(h) for h in s.heads]; hs = [hands('flat' if s.pose == 'waiter' and i == 0 else 'relax').moved(*s.T[people.B_HAR + 3 * i]) for i in (0, 1)]
-    shade(body, .22, [heads[2]] + hs); still.AO = body.AO; b = still.B[:, 0]; still.AO[np.isin(b, (people.B_LIR, people.B_LIL))] = .80; e = np.isin(b, (people.B_EYR, people.B_EYL)); still.AO[e] = .55 + .45 * still.AO[e]
+    shade(body, .22, [heads[2]] + hs); still.AO = body.AO; b = still.B[:, 0]; still.AO[np.isin(b, (people.B_LIR, people.B_LIL))] = .80; e = np.isin(b, (people.B_EYR, people.B_EYL)); still.AO[e] = .55 + .45 * still.AO[e]; still.AO[e & (still.C.min(1) < .8)] = .9
     for h in heads: shade(h, .16, [body])
     x = [s.H, s.belly, float(s.stand)] + [c for h in (s.skin, s.hair, s.top, s.legs) for c in hexc(h)]
     for k in range(people.B_N): R, o = s.T[k]; x += list(R.T.reshape(-1)) + list(o)   # columns x y z, then the place
