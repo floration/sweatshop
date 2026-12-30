@@ -15,6 +15,7 @@ Lots of puzzle games in one, where the menu has a reason to exist.
 - Lasers belong inside sokoban.
 - Who's-the-liar logic is too weak to be a type of its own.
 - 5 to 10 puzzles per variant, plus combined variants, for a few hundred in total.
+- Dark theme, with operand's medium poly geometric models and simple textures.
 
 Everything else here is a proposal.
 
@@ -85,7 +86,7 @@ The desk, the map, the phone, and three jobs with 36 puzzles. Each job follows t
 3. Gas company with its solver, then Cable crew.
 4. The desk and the map.
 5. usbTypeF plays it and says which puzzles are boring.
-6. Then the chosen style goes on.
+6. Then the real style goes on everything. (One picture of it is made at the very start, see Style.)
 
 ---
 
@@ -172,28 +173,52 @@ On the map, lines appear between places as this happens. It starts as separate l
 
 ---
 
-# Style options
+# Style
 
-What any style has to manage: puzzles readable at a glance, each job recognizable at once, and it's always night, so light does the work.
+**usbTypeF's choice:** a dark theme with operand's 3D model style: medium poly, geometric shapes, textures that aren't super detailed.
 
-**A. Model city.** The map is a real miniature on your desk: tiny buildings, streetlamps, a toy train. Go to a job and the camera dives in, the roof lifts off, and the puzzle is inside. Soft light, shallow focus.
-*For:* map and puzzles are one thing, so the menu truly disappears. *Against:* the most modeling work.
+Everything below is a proposal for how to get there.
 
-**B. 1950s print.** Flat shapes, three or four ink colors, paper grain, slightly misprinted edges, like an old city guide. The caller's block lights up in yellow.
-*For:* extremely readable, cheap to add 450 puzzles to, few games look like it. *Against:* less cozy, and it needs good drawing to not look like a website.
+## Shapes and surfaces
 
-**C. The switch desk.** You never leave the desk. Every job is a real panel with bulbs, toggles, brass plates and paper cards, and you solve it on the machine. Warehouse crates are little metal blocks on a tray.
-*For:* wonderful to touch and hear. *Against:* sokoban is more fun with a little person in it.
+- Buildings, trucks, crates and people are made of clean solid shapes: boxes with cut-off edges, tapered blocks, cylinders, pipes, sawtooth roofs. Enough parts that you can tell what everything is, and no tiny clutter.
+- Surfaces are one plain color with soft, blotchy grain. operand does this with a little noise in the shader and four materials: paint, bare metal, glass, glowing. Add wet asphalt and ice, and stop there.
+- No photo textures, no scratches or dirt maps, no tiny lettering.
+- Copy operand's modeling tools (`src/mold.h`) and start from its `shaders/mesh.frag`. `../long-ladder` already uses the style on a puzzle grid.
 
-**D. Late 90s city builder.** Pre-rendered buildings seen at an angle, crisp pixels, wet streets and orange windows.
-*For:* instantly cozy, full of small details, sits well with the map. *Against:* every object has to be rendered, and the angled view makes grids harder to read.
+## Dark
 
-**E. operand's style.** Models forged in code, slate and amber panels, as in operand and Long Ladder.
-*For:* the parts exist already, so it's the fastest. *Against:* it would look like those two games, and it's more military than cozy.
+- It's always night. Ground, walls and roofs are charcoal, slate and deep blue-green, never pure black, so shapes still read.
+- Color comes from light: windows, streetlamps, signs, headlights, beams. **Bright means it matters.** If something glows, it's part of the puzzle or somebody is awake.
+- Panels and text boxes are dark too, with one warm accent.
+- Dark, not grim. It should feel like being the only one awake, not like a horror game.
 
-**Recommendation: A.** The whole idea depends on the menu being a place, and this one makes that literal. B is the safe second choice.
+Each job gets its own light, on the map and inside the puzzle:
 
-**Before any real art:** make one picture per style that's still in the running, all showing the same thing, a corner of the map and one ice puzzle. usbTypeF picks from the pictures, not from these descriptions.
+- **Warehouse:** warm amber work lamps, pale blue ice, red beams
+- **Gas company:** green gauges, leaks as a sickly yellow-green glow
+- **Cable crew:** the cables light up as you connect them, each pair in its own color *and* with its own end shape
+- **Elevator repair:** white shaft lights
+- **Hospital:** soft teal
+
+Color is never the only clue. Every important thing also has its own shape.
+
+## The map
+
+The city is a dark model seen from above, built from the same pieces as the puzzles. Unsolved blocks are dark with one blinking light. Go to a job and the camera flies down, the roof lifts off, and the puzzle is inside. Every solved call switches a block's windows on, so the city gets brighter as you play.
+
+## Not a copy of operand
+
+Same way of building, different place: no sand, space sky, soldiers or team-colored bases. This is an ordinary city with wet streets, water towers, vans and people in work clothes. It gets its own font.
+
+## Watch out for
+
+- **Readability.** The floor grid, walls, crates and goals must be obvious in the darkest corner. Test: shrink a screenshot to a quarter and make it gray, and you should still be able to tell them apart.
+- **Lights.** operand's shaders are built around one sun plus at most 16 small lights, and only the sun casts shadows. A night city needs many more. Let windows and distant lamps simply glow, and save real lights for what's near the camera. One soft moonlight can cast the shadows.
+
+## First picture, before any other art
+
+One scene in two views: a corner of the dark city from above, and the freezer room puzzle with its roof off. Make it in the real renderer. If usbTypeF likes it, everything else follows it.
 
 ---
 
@@ -201,7 +226,7 @@ What any style has to manage: puzzles readable at a glance, each job recognizabl
 
 - Windows, C++17 and Vulkan, no external libraries, laid out like the other games here.
 - An original hand-made font, not Determination.
-- If the style has real models, make them properly in Blender (except style E). In Tall Order the ones built from simple shapes were rejected.
+- Models are built in code with operand's tools, since that's the look usbTypeF asked for. Check each one up close: in Tall Order, crude ones built from simple shapes were rejected.
 - Everything in one step moves at the same time, and animation runs on time, not on frames.
 - Mouse for everything, keys as well for the warehouse.
 - Keep long searches in the background and easy on the PC.
