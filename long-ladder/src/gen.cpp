@@ -11,7 +11,7 @@
 #include "levels.h"
 #include <windows.h>
 
-struct Spec { const char* name; int w, h; const char* blocks; int water, ice, fences, walls, gates; const char* ladders; int need, lo, hi, want; int saws = 0, welds = 0, mate = 0; };   // blocks and ladders: their lengths. water: how many strips. gates: how many colors. want: steps. mate: 1 behind a fence, 2 behind water, 3 anywhere
+struct Spec { const char* name; int w, h; const char* blocks; int water, ice, fences, walls, gates; const char* ladders; int need, lo, hi, want; int saws = 0, welds = 0, mate = 0; const char* ev = 0; int seed = -1; };   // ev: what has to happen in the solution, a letter each time (see happened); boards with ev are also liked for being hard to see through. seed: a job to start from half the time   // blocks and ladders: their lengths. water: how many strips. gates: how many colors. want: steps. mate: 1 behind a fence, 2 behind water, 3 anywhere
 static const Spec SPECS[] = {
     { "0 fill", 9, 7, "1", 1, 0, 0, 3, 0, "5", R_NOFILL, 5, 13, 8 },
     { "1 fill by sliding", 9, 7, "1", 1, 0, 0, 5, 0, "5", R_NOFILL | R_NOSHIFTPUSH, 7, 18, 12 },
@@ -66,6 +66,49 @@ static const Spec SPECS[] = {
     { "50 a piece for each", 10, 8, "", 0, 0, 0, 3, 1, "5", R_ONEMAN | R_NOCUT | R_NOLAYPRESS, 12, 30, 20, 1, 0, 1 },
     { "51 two men, cut and join", 10, 8, "", 0, 0, 0, 4, 0, "5", R_ONEMAN | R_NOCUT | R_NOFUSE, 14, 32, 23, 1, 1, 1 },
     { "52 two men on ice", 10, 8, "", 0, 2, 0, 4, 0, "5", R_ONEMAN | R_NOBRAKE, 9, 24, 15, 0, 0, 1 },
+    // in depth: the same things, more than once and in each other's way
+    { "53 deep fill: two gaps and a bridge", 10, 8, "111", 2, 0, 0, 4, 0, "5", R_NOFILL | R_NOBRIDGE | R_NOTURN, 16, 34, 25, 0, 0, 0, "ffb" },
+    { "54 deep fill: three gaps", 10, 8, "111", 3, 0, 0, 3, 0, "5", R_NOFILL | R_NOSHIFTPUSH, 16, 34, 25, 0, 0, 0, "fff" },
+    { "55 deep fill: pushed from across", 10, 8, "11", 2, 0, 0, 4, 0, "5", R_NOFILL | R_NOACROSS, 14, 32, 23, 0, 0, 0, "ffpppp" },
+    { "56 deep long: two beams", 10, 8, "22", 2, 0, 0, 4, 0, "5", R_NOSPAN | R_NOFILL | R_NOTURN, 15, 34, 24, 0, 0, 0, "fpppp" },
+    { "57 deep long: beam and bridge", 10, 8, "32", 2, 0, 0, 3, 0, "5", R_NOSPAN | R_NOBRIDGE, 15, 34, 24, 0, 0, 0, "bpppp" },
+    { "58 deep long: three in a room", 9, 8, "221", 1, 0, 1, 3, 0, "5", R_NOSPAN | R_NOSHIFTPUSH | R_NOTURN, 15, 34, 24, 0, 0, 0, "pppppp" },
+    { "59 deep gate: two gates, one block", 10, 8, "1", 0, 0, 0, 3, 2, "5", R_NOWEDGE | R_NOBLOCKPRESS | R_NOREGRIP, 16, 34, 25, 0, 0, 0, "wwwl" },
+    { "60 deep gate: two gates, two blocks", 10, 8, "11", 0, 0, 0, 3, 2, "5", R_NOWEDGE | R_NOBLOCKPRESS | R_NOTURN, 16, 34, 25, 0, 0, 0, "wwll" },
+    { "61 deep gate: nothing but the ladder", 10, 8, "", 0, 0, 0, 4, 2, "5", R_NOWEDGE | R_NOREGRIP | R_NOTURN, 14, 34, 22, 0, 0, 0, "www" },
+    { "62 deep ice: grips", 10, 8, "", 0, 3, 0, 6, 0, "5", R_NOBRAKE | R_NOTURN, 11, 32, 20, 0, 0, 0, "iiii", 30 },
+    { "63 deep ice: a block into the water", 10, 8, "1", 1, 3, 0, 4, 0, "5", R_NOGLIDE | R_NOFILL | R_NOBRAKE, 14, 34, 22, 0, 0, 0, "iifg" },
+    { "64 deep ice: two blocks", 10, 8, "11", 0, 3, 0, 5, 0, "5", R_NOGLIDE | R_NOBRAKE | R_NOTURN, 14, 34, 23, 0, 0, 0, "gggii" },
+    { "65 deep two ladders: leapfrog", 10, 7, "", 3, 0, 0, 3, 0, "54", R_NOCARRY | R_NOBRIDGE, 14, 34, 23, 0, 0, 0, "ccc" },
+    { "66 deep two ladders: bridge, then weight", 10, 8, "", 2, 0, 0, 3, 1, "53", R_NOCARRY | R_NOLAYPRESS, 15, 36, 25, 0, 0, 0, "cclw" },
+    { "67 deep two ladders: three of them", 10, 8, "", 2, 0, 0, 3, 0, "543", R_NOCARRY | R_NOTURN, 14, 34, 24, 0, 0, 0, "cc" },
+    { "68 deep saw: twice", 9, 8, "", 0, 0, 0, 5, 0, "5", R_NOCUT | R_NOTURN, 14, 34, 23, 2, 0, 0, "ss", 46 },
+    { "69 deep saw: weight and bridge", 10, 8, "", 1, 0, 0, 3, 1, "6", R_NOCUT | R_NOLAYPRESS | R_NOBRIDGE, 14, 34, 23, 1, 0, 0, "slbw", 44 },
+    { "70 deep saw: and a block", 9, 8, "1", 0, 0, 0, 6, 0, "5", R_NOCUT | R_NOPUSH, 12, 32, 20, 1, 0, 0, "spp", 46 },
+    { "71 deep weld: three pieces", 9, 8, "", 0, 0, 0, 5, 0, "222", R_NOFUSE | R_NOTURN, 14, 34, 23, 0, 1, 0, "jj" },
+    { "72 deep weld: the long bridge", 11, 7, "", 4, 0, 0, 1, 0, "43", R_NOFUSE | R_NOBRIDGE, 13, 34, 21, 0, 1, 0, "jb" },
+    { "73 deep weld: and a gap", 10, 8, "1", 1, 0, 0, 4, 0, "32", R_NOFUSE | R_NOFILL, 14, 34, 22, 0, 1, 0, "jf" },
+    { "74 deep pass: back and forth", 10, 8, "", 0, 0, 0, 5, 0, "5", R_ONEMAN | R_NOHAND | R_NOTURN, 14, 34, 23, 0, 0, 1, "hhh" },
+    { "75 deep pass: and a gap", 10, 8, "1", 0, 0, 0, 4, 0, "5", R_ONEMAN | R_NOHAND | R_NOFILL, 14, 34, 23, 0, 0, 2, "hhf" },
+    { "76 deep pass: and a gate", 10, 8, "", 0, 0, 0, 3, 1, "5", R_ONEMAN | R_NOHAND | R_NOWEDGE, 14, 34, 23, 0, 0, 1, "hhw" },
+    // two and three things at once
+    { "77 ice, saw", 9, 8, "", 0, 2, 0, 6, 0, "5", R_NOCUT | R_NOBRAKE, 11, 32, 20, 1, 0, 0, "sii", 46 },
+    { "78 ice, weld", 9, 8, "", 0, 2, 0, 5, 0, "32", R_NOFUSE | R_NOBRAKE, 13, 34, 22, 0, 1, 0, "jii", 48 },
+    { "79 ice, two men", 10, 8, "", 0, 2, 0, 5, 0, "5", R_ONEMAN | R_NOBRAKE | R_NOHAND, 13, 34, 22, 0, 0, 1, "hii" },
+    { "80 beam, gate, water", 10, 8, "2", 1, 0, 0, 3, 1, "5", R_NOBLOCKPRESS | R_NOSPAN, 14, 34, 23, 0, 0, 0, "pplw" },
+    { "81 fill, saw", 9, 8, "1", 1, 0, 0, 4, 0, "5", R_NOCUT | R_NOFILL, 13, 34, 21, 1, 0, 0, "sf" },
+    { "82 gate, weld", 9, 8, "", 0, 0, 0, 4, 1, "32", R_NOFUSE | R_NOWEDGE, 13, 34, 21, 0, 1, 0, "jw" },
+    { "83 cut, join, bridge", 9, 7, "", 1, 0, 0, 5, 0, "5", R_NOCUT | R_NOFUSE | R_NOBRIDGE, 15, 36, 25, 1, 1, 0, "sjb", 51 },
+    { "84 two men, two ladders, water", 10, 8, "", 0, 0, 0, 4, 0, "53", R_ONEMAN | R_NOCARRY | R_NOHAND, 14, 36, 24, 0, 0, 2, "ch" },
+    { "85 ice, two ladders", 10, 8, "", 1, 2, 0, 4, 0, "54", R_NOCARRY | R_NOBRAKE, 13, 34, 22, 0, 0, 0, "cii" },
+    { "86 ice, gate, block", 10, 8, "1", 0, 2, 0, 3, 1, "5", R_NOGLIDE | R_NOWEDGE | R_NOBLOCKPRESS, 14, 36, 23, 0, 0, 0, "gwl" },
+    { "87 ice, beam, water", 10, 8, "2", 1, 2, 0, 3, 0, "5", R_NOGLIDE | R_NOFILL, 14, 34, 22, 0, 0, 0, "gfi" },
+    { "88 two men, saw", 10, 8, "", 0, 0, 0, 3, 0, "5", R_ONEMAN | R_NOCUT | R_NOTURN, 13, 36, 23, 1, 0, 1, "shh", 58 },
+    { "89 two men, weld, water", 10, 8, "", 0, 0, 0, 3, 0, "32", R_ONEMAN | R_NOFUSE | R_NOHAND, 14, 36, 24, 0, 1, 2, "jhh", 60 },
+    { "90 two men, cut, join", 9, 8, "", 0, 0, 0, 4, 0, "43", R_ONEMAN | R_NOCUT | R_NOFUSE, 18, 36, 26, 1, 1, 1, "shj", 61 },
+    { "91 two ladders, beam, gate", 10, 8, "2", 1, 0, 0, 3, 1, "53", R_NOCARRY | R_NOLAYPRESS | R_NOPUSH, 16, 36, 25, 0, 0, 0, "clpp" },
+    { "92 fill, gate, ice", 10, 8, "11", 1, 2, 0, 3, 1, "5", R_NOFILL | R_NOWEDGE | R_NOBRAKE, 16, 36, 25, 0, 0, 0, "fwi" },
+    { "93 two men, beam, gate", 10, 8, "2", 0, 0, 0, 3, 1, "5", R_ONEMAN | R_NOBLOCKPRESS | R_NOHAND, 15, 36, 24, 0, 0, 1, "hlpp" },
 };
 static const int NSPEC = sizeof SPECS / sizeof *SPECS;
 struct R { uint32_t s; uint32_t u() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; } int i(int n) { return n <= 0 ? 0 : (int)(u() % (uint32_t)n); } float f() { return (u() >> 8) / 16777216.f; } };
@@ -86,17 +129,24 @@ static int prizeAt(const Board& b, const Goal& g) {   // a wall to put the prize
     const int st = g.ax ? b.w : 1; auto good = [&](int i) { return i >= 0 && b.t[i] == T_WALL && !(b.y(i) == b.h - 1 && (!b.x(i) || b.x(i) == b.w - 1)); }; const int e[2] = { g.l, g.l + (g.len - 1) * st };
     for (int k = 0; k < 2; k++) { int i = nextTile(b, e[k], g.ax ? 0 : k ? 1 : -1, g.ax ? (k ? 1 : -1) : 0); if (good(i)) return i; } for (int k = 0; k < 2; k++) for (int d = 0; d < 4; d++) { int i = nextTile(b, e[k], DX[d], DY[d]); if (good(i)) return i; } return -1;
 }
+// what one step did, counted by letter: f a gap filled, p a block pushed, g a block glided, i you slid, b onto a bridge, c onto a bridge with a ladder in hand, w something new in a gate, l a plate weighed down, s cut, j welded, h handed over
+static void happened(const Board& b, const St& s, const St& o, const Info& I, int* n) {
+    for (const Seg& g : I.seg) { n['p']++; n['f'] += g.sank; n['g'] += g.d > 1.5f; } n['i'] += I.n > 1; for (const Job& j : I.job) n[j.weld ? 'j' : 's']++; n['h'] += I.passed; auto over = [&](const St& q) { return b.t[q.p] == T_WATER && !q.filled(b, q.p); }; if (s.who == o.who && over(o) && !over(s)) { n['b']++; n['c'] += o.held != 0; }
+    if (b.np) { auto heavy = [&](const St& q, int i) { return q.p == i || q.p2 == i || q.block(b, i) >= 0 || q.lying(b, i) >= 0; }; for (int k = 0; k < b.np; k++) n['l'] += heavy(o, b.plate[k]) && !heavy(s, b.plate[k]); for (int i = 0; i < b.w * b.h; i++) if (b.t[i] == T_GATE) n['w'] += o.inUse(b, i) && !s.inUse(b, i); }
+}
 static void eval(Cand& c, const Spec& q, Solver& S) {
     c.score = -1e9f; c.g.l = -1; if (!sane(c.b, c.s)) return; bool mine[MAXT] = {}; if (q.mate) {   // each man has his own side, and the ladder has to end up on the other one's
         std::vector<int> z(1, c.s.p); mine[c.s.p] = true; while (!z.empty()) { const int i = z.back(); z.pop_back(); for (int d = 0; d < 4; d++) { const int j = nextTile(c.b, i, DX[d], DY[d]), t = j < 0 ? T_WALL : c.b.t[j]; if (j < 0 || mine[j] || t == T_WALL || t == T_WATER || t == T_FENCE) continue; mine[j] = true; z.push_back(j); } } if (mine[c.s.p2]) return; }
-    const size_t cap = 90000; S.run(c.b, c.s, 0, Goal(), cap); if (S.full) return; static thread_local Solver T; bool ok[MAXLEN + 1][2][MAXT] = {}; int any = 0, most = 0; float best = -1e9f; const Board& b = c.b; const int NT = b.w * b.h;
+    const size_t cap = q.mate && q.welds && q.saws ? 220000 : q.ev ? 60000 : 90000; S.run(c.b, c.s, 0, Goal(), cap); if (S.full) return; static thread_local Solver T; bool ok[MAXLEN + 1][2][MAXT] = {}; int any = 0, most = 0; float best = -1e9f; const Board& b = c.b; const int NT = b.w * b.h;
     for (int L = 2; L <= MAXLEN; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) { int k = S.best[L][a][i]; if (k < 0) continue; most = std::max(most, S.dist[k]); bool o = S.dist[k] >= q.lo && S.dist[k] <= q.hi; for (int j = 0; j < L && o; j++) { int t = i + j * (a ? b.w : 1); if (b.t[t] != T_FLOOR || b.ch[t] || mine[t]) o = false; } ok[L][a][i] = o; any += o; } if (!any) { c.score = -300.f + most; return; }
     int flags = 0, had = 0; for (int f = 1; f <= R_LAST; f <<= 1) if (q.need & f) { flags++; T.run(b, c.s, f, Goal(), cap); if (T.full) return; bool k2[MAXLEN + 1][2][MAXT] = {}; bool left = false; for (int L = 2; L <= MAXLEN; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) { k2[L][a][i] = ok[L][a][i] && T.best[L][a][i] < 0; left |= k2[L][a][i]; } if (left) { memcpy(ok, k2, sizeof ok); had++; } } if (had < flags) { c.score = -200.f + had * 20 + most * .2f; return; }
     // how messy the board looks: every separate piece costs, pieces that shape the edge of the room cost little
     float mess = c.s.n * 2.0f + c.s.nl * 1.f + b.nm * 1.5f; { bool seen[MAXT] = {}; std::vector<int> z; for (int i = 0; i < NT; i++) { if (b.ch[i]) mess += 1.2f; if (b.t[i] == T_GATE) { auto w = [&](int j) { return b.t[j] == T_WALL || b.t[j] == T_GATE; }; if (!(w(i - 1) && w(i + 1)) && !(w(i - b.w) && w(i + b.w))) mess += 7; }   /* a gate belongs in a wall */ if (rim(b, i) || seen[i] || b.t[i] == T_FLOOR || b.t[i] == T_GATE) continue; bool touch = false; int n = 0; z.assign(1, i); seen[i] = true; while (!z.empty()) { int k = z.back(); z.pop_back(); n++; for (int d = 0; d < 4; d++) { int j = nextTile(b, k, DX[d], DY[d]); if (rim(b, j)) { touch = true; continue; } if (!seen[j] && b.t[j] == b.t[i]) { seen[j] = true; z.push_back(j); } } } mess += (touch ? 1.6f : 2.8f) + n * (b.t[i] == T_ICE ? .10f : .20f); } }
     for (int L = 2; L <= MAXLEN; L++) for (int a = 0; a < 2; a++) for (int i = 0; i < NT; i++) if (ok[L][a][i]) {
-        Goal g; g.l = i; g.ax = a; g.len = L; int pr = prizeAt(b, g); if (pr < 0) continue; std::vector<int> p = S.path(S.best[L][a][i]); int sw = 0, push = 0, run = 0; float bore = 0; St s = c.s; for (size_t k = 0; k < p.size(); k++) { St o; Info I; stepSim(b, s, p[k], o, &I); push += (int)I.seg.size(); if (k && kindOf(p[k]) != kindOf(p[k - 1])) sw++; run = k && p[k] == p[k - 1] ? run + 1 : 0; if (run >= 2) bore += .7f; s = o; }
-        int turns = 0, x = 0, men = 0; for (int m : p) { turns += kindOf(m) == 2; x += kindOf(m) == 3; men += m == MV_SWAP; } const int xs = q.ladders[1] || q.saws ? 7 : q.mate ? 5 : 4; float v = 100 + std::min(sw, 9) * 2.2f + std::min(push, 5) * 1.0f - bore - fabsf((float)stepsIn(p) - q.want) * 1.1f - mess - (x > xs ? (x - xs) * 2.f : 0) - (turns > 3 ? (turns - 3) * 1.5f : 0) - (men > 5 ? (men - 5) * 2.f : 0); if (v > best) { best = v; c.g = g; c.p = p; c.prop = pr; }
+        Goal g; g.l = i; g.ax = a; g.len = L; int pr = prizeAt(b, g); if (pr < 0) continue; std::vector<int> p = S.path(S.best[L][a][i]); int sw = 0, push = 0, run = 0; float bore = 0; int ev[128] = {}, back = 0; auto far1 = [&](const St& z) { const int a2 = z.held ? z.held - 1 : z.held2 ? z.held2 - 1 : -1; return a2 < 0 ? -1 : abs(b.x(z.l[a2]) - b.x(i)) + abs(b.y(z.l[a2]) - b.y(i)); }; St s = c.s; for (size_t k = 0; k < p.size(); k++) { St o; Info I; stepSim(b, s, p[k], o, &I); if (q.ev) { happened(b, s, o, I, ev); const int d0 = far1(s), d1 = far1(o); back += d0 >= 0 && d1 > d0; } push += (int)I.seg.size(); if (k && kindOf(p[k]) != kindOf(p[k - 1])) sw++; run = k && p[k] == p[k - 1] ? run + 1 : 0; if (run >= 2) bore += .7f; s = o; }
+        int turns = 0, x = 0, men = 0; for (int m : p) { turns += kindOf(m) == 2; x += kindOf(m) == 3; men += m == MV_SWAP; } const int xs = q.ladders[1] || q.saws ? 7 : q.mate ? 5 : 4; float v = 100 + std::min(sw, 9) * 2.2f + std::min(push, 5) * 1.0f - bore - fabsf((float)stepsIn(p) - q.want) * 1.1f - mess - (x > xs ? (x - xs) * 2.f : 0) - (turns > 3 ? (turns - 3) * 1.5f : 0) - (men > 5 ? (men - 5) * 2.f : 0);
+        if (q.ev) { int want[128] = {}; for (const char* e = q.ev; *e; e++) want[(int)*e]++; for (int e = 0; e < 128; e++) if (ev[e] < want[e]) v -= 7.f * (want[e] - ev[e]); v += fabsf((float)stepsIn(p) - q.want) * .6f + std::min(back, 9) * .8f + log2f((float)S.best[L][a][i] + 1) * 1.3f + (x > xs ? (x - xs) * 1.f : 0); }   // hard to see through: many places to be on the way, and steps that seem to lead away
+        if (v > best) { best = v; c.g = g; c.p = p; c.prop = pr; }
     }
     if (best > -1e8f) c.score = best; else c.score = -150;
 }
@@ -150,7 +200,7 @@ int main(int argc, char** argv) {
         for (int t = 0; t < 9; t++) th.emplace_back([&, t]() {
             R r; r.s = (uint32_t)(t * 7919 + id * 104729 + 17 + GetTickCount()) | 1; Solver S; long long n0 = 0;
             while (!over()) {
-                Cand c; random(c, q, r); eval(c, q, S); int stuck = 0; Cand best = c;
+                Cand c; random(c, q, r); if (q.seed >= 0 && r.i(3)) { Goal g; load(LV[q.seed], c.b, c.s, g); for (int k = c.s.n; k < (int)strlen(q.blocks); k++) { c.b.bl[k] = (uint8_t)(q.blocks[k] - '0'); c.s.n = (uint8_t)(k + 1); for (int t = 0; t < 80; t++) { place(c, r, false, k); if (sane(c.b, c.s)) break; } } for (int k = 0; k < 4; k++) { Cand n = c; mutate(n, q, r); if (sane(n.b, n.s)) c = n; } } eval(c, q, S); int stuck = 0; Cand best = c;
                 for (int i = 0; i < 1800 && stuck < 420 && !over(); i++) { Cand n = c; mutate(n, q, r); eval(n, q, S); n0++; float T = 4.f * (1 - i / 1800.f) + .05f; if (n.score >= c.score || r.f() < expf((n.score - c.score) / T)) c = n; if (c.score > best.score + .01f) { best = c; stuck = 0; } else stuck++; if (i == 260 && best.score < -170) break; }
                 if (best.score < 0) continue;
                 for (int pass = 0; pass < 2; pass++) for (int i = 0; i < best.b.w * best.b.h; i++) { for (int f = 1; f < 16; f <<= 1) if (best.b.mk[i] & f) { Cand n = best; n.b.mk[i] &= ~f; eval(n, q, S); if (n.score >= best.score) best = n; } if (rim(best.b, i) || (best.b.t[i] == T_FLOOR && !best.b.ch[i])) continue; Cand n = best; n.b.t[i] = T_FLOOR; n.b.ch[i] = 0; eval(n, q, S); if (n.score >= best.score) best = n; }   // take out what isn't needed

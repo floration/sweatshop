@@ -45,7 +45,7 @@ KEYS
 
 BUILDING
   build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
-  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 62 jobs, proves that
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all 102 jobs, proves that
   each one can't be done without the trick it is about, and plays every solution through the real keys.
 
   Small files that make build.bat do more (each is deleted after use):
@@ -54,7 +54,8 @@ BUILDING
 
 FILES
   src\sim.h      the rules and the solver, shared by the game, the tests and the search
-  src\levels.h   the 62 jobs as text; add one here and it is checked at the next build
+  src\levels.h   the 102 jobs as text; add new ones at the end, since progress is kept by their place in the list.
+                 CH below them says which jobs make up a chapter and in what order they are played
   src\game.h draw.h screens.h ui.h audio.h render.h    the game
   src\models.h   every model, built in code at start-up with the shapes in src\mold.h
   assets\        the typefaces, Warroom and Tactician
