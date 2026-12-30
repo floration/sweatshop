@@ -9,7 +9,7 @@ static PicP shotPic(const str& name) {
     const int w = d[0] | d[1] << 8, h = d[2] | d[3] << 8, n = d[4]; if (d.size() != 5 + (size_t)n * 3 + (size_t)w * h) return nullptr;
     Frames f(1, std::vector<u32>((size_t)w * h)); const u8 *pal = &d[5], *s = pal + n * 3;
     for (size_t i = 0; i < f[0].size(); i++) { const u8* c = pal + std::min<int>(s[i], n - 1) * 3; f[0][i] = 0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]; }
-    p = std::make_shared<Pic>(); p->r[R_KIND] = KD_PICTURE; p->w = w; p->h = h; p->photo = true; p->g = std::make_shared<Gif>(encodeGif(f, w, h, 10, n, PM_ADAPT, 0)); return p;
+    p = std::make_shared<Pic>(); p->alt = name; p->r[R_KIND] = KD_PICTURE; p->w = w; p->h = h; p->photo = true; p->g = std::make_shared<Gif>(encodeGif(f, w, h, 10, n, PM_ADAPT, 0)); return p;
 }
 static str gamePageUrl(const WebSite& w, int i) { return i ? w.url + "/" + w.posts[i].date + ".html" : w.url; }
 // the buttons of the other games

@@ -23,7 +23,8 @@ THE INTERNET
 
 CONTROLS
   Mouse            everything. Double-click icons, drag windows by their title
-  Right-click      a picture: keep it, save it as a real .gif, use it as wallpaper
+  Right-click      a picture: download it, keep it, save it as a real file, use it as
+                   wallpaper. All of these except the wallpaper put it into Images\downloads
                    the desktop or Binny: more things
   Wheel            scroll
   Enter            go to the address, send, post, order
@@ -75,6 +76,7 @@ CONTROLS
                    always the same, down to every crumb. After 100% it thanks you and
                    wants $19.95 for the full version; Enter cleans the kitchen again
   Room            there is one room, and nothing in it does anything except the exit.
+                   Not on the desktop until the calculator has said 7734 on its head.
                    Enter starts. Up and down (or W and S) walk, left and right turn, A and
                    D step aside, Shift runs, Space, E, Ctrl or a click opens the exit (in
                    the east wall, under the red sign), P pauses, F2 starts again. After
@@ -140,6 +142,17 @@ CONTROLS
                    the eject button puts in another disc. PROGRAM and a click on TRACK show
                    the numbers. << and >> wind while they are held. View makes it small,
                    and its red button saves the song. DOME to DIRECT is the room
+  Images           double-click opens one in the Image Viewer. There, the two buttons or
+                   the left and right arrow keys go to the next one. The folder downloads
+                   in it has everything that was taken from a web page
+  Calculator       0 to 9, + - * / and = are right, with the mouse or the keyboard. The other
+                   keys are not. Flip turns it on its head, and some numbers are words then:
+                   5318008 brings the game Boobies, 7734 brings Room, 07734 greets Binny
+  Boobies          the seabird. Not on the desktop until the calculator has said it. Pull the
+                   booby back with the mouse and let go (or aim with the arrow keys, Space
+                   lets go, a right-click puts it back). It dives through the water and eats
+                   every fish it goes through. Five of them for all the fish in the ocean.
+                   P pauses, F2 starts the ocean again
   Every game has a Help menu with its rules and the address of its own web site.
   Hateris          left and right, up turns, down is faster, Space drops, P pauses, F2
                    starts again. Every piece has a gap in it. It is not on the desktop
@@ -213,7 +226,8 @@ BUILDING
   card backs, with record whether the top ten of The Wagon Queen can be beaten (90 seconds;
   Gary can not, the second place can with every job;
   the RECORD lines in test_results\test.log), with mouse only the Mouse window and the pointer trails, with achieve only
-  the achievements. The word music writes all .mid files again and plays
+  the achievements, with calc only the Calculator, Boobies (30 oceans, players with steady
+  and shaky hands) and the Images folder. The word music writes all .mid files again and plays
   every song unheard; a few seconds of some are in test_results\*.wav. The word shots takes new pictures for the sites of
   the games into assets\shots; build once more to put them into the exe. The word all
   tests everything.
@@ -405,6 +419,12 @@ WHERE THINGS ARE
   src\wagon_art.h       its pictures: the car, the family, the 12 stops, the stones
   assets\dos\      the font of World Leaders, Modern DOS 8x16 by Jayvee Enaguas (public domain, CC0)
   src\hoover_title.h    the vacuum cleaner, the title, the items and the cockpit
+  src\calc.h       the Calculator. A new key is one row in CALC_ODD, a new word that it can
+                   say on its head is one row in CALC_WORDS. src\calc_icons.h: ten icons for
+                   it, CALC_ICON is the one in use. src\test_calc.h tries all of it
+  src\booby.h      Boobies: the window, the sling, sounds. src\booby_play.h: the rules, and
+                   how an ocean is made. src\booby_art.h: the bird, the fish, the sea
+  src\images.h     the Images folder (MY_IMAGES is a list), downloads, the Image Viewer
   src\hateris.h    Hateris: how a dumb piece is rolled, the rules, the window
   src\sick.h       when Binny gets sick and what he does then (SICK_AT: how many clicks)
   src\trash.h      what comes out: the 3D models of the trash, the slime, how it falls

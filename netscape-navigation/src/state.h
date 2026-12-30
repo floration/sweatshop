@@ -7,6 +7,7 @@ struct Mail { str from, subj, body; bool read = false; };
 struct Game1 { str slug, name; int type = 0, motif = 0, virus = 0, beat = 0; u64 seed = 0; int kb = 0; };
 struct WgGrave { int mile = 0; str name, cause, line; };   // a tombstone in The Wagon Queen
 struct AchSave { long long when = 0; int n = 0; };         // an achievement: when it was earned (0: not yet), how far along it is
+struct Down { str name, shot; Recipe r; };                 // a picture in Images\downloads. shot: it is a screenshot of that game, otherwise the recipe makes it
 static const int WG_GRAVES = 12;  // so many of them are remembered
 static const int SPI_BACKS = 16;  // how many card backs Spider Solitaire has: cardbacks.h
 static struct State {
@@ -21,7 +22,10 @@ static struct State {
     long long bagTop = 0; int bagRank = 0, bagPlays = 0;   // Face Baguette
     int hvBest = 0, hvDone = 0, hvPlays = 0;                 // Hoover!: the best time in seconds, how many days were finished, how many begun
     int rmBest = 0, rmDone = 0, rmPlays = 0;                 // Room: the same
-    int epBest = 0, epDone = 0, epPlays = 0;                 // Epenstein3D: the same
+    int hell = 0, booby = 0;                                 // what the calculator has given away: Room and Boobies are on the desktop
+    int bbOcean = 1, bbBest = 0, bbTop = 0;                  // Boobies: the ocean that is next, the last one that was emptied, the best score
+    std::vector<Down> downs;
+    int epBest = 0, epDone = 0, epPlays = 0;                // Epenstein3D: the same
     int wlWon = 0, wlLost = 0;                               // World Leaders
     int wgBest = 0, wgRuns = 0, wgWins = 0; std::vector<WgGrave> wgGraves;   // The Wagon Queen; the last stones that were put up beside the road
     std::vector<int> simp;                                   // SimpCity 2027: the whole town, see ScTown::pack()
@@ -55,6 +59,9 @@ static void saveState() {
     L("baguette", num(GS.bagTop) + "\t" + num(GS.bagRank) + "\t" + num(GS.bagPlays));
     L("hoover1", num(GS.hvBest) + "\t" + num(GS.hvDone) + "\t" + num(GS.hvPlays));
     L("room", num(GS.rmBest) + "\t" + num(GS.rmDone) + "\t" + num(GS.rmPlays));
+    L("calc", num(GS.hell) + "\t" + num(GS.booby));
+    L("boobies", num(GS.bbOcean) + "\t" + num(GS.bbBest) + "\t" + num(GS.bbTop));
+    for (auto& d : GS.downs) L("down", enc(d.name) + "\t" + enc(d.shot) + "\t" + recStr(d.r));
     L("epen", num(GS.epBest) + "\t" + num(GS.epDone) + "\t" + num(GS.epPlays));
     L("leaders", num(GS.wlWon) + "\t" + num(GS.wlLost));
     L("wagon", num(GS.wgBest) + "\t" + num(GS.wgRuns) + "\t" + num(GS.wgWins));
@@ -79,6 +86,9 @@ static void loadState() {
         else if (k == "baguette") { GS.bagTop = std::max(0ll, atoll(f[1].c_str())); GS.bagRank = clampv(N(2), 0, 9); GS.bagPlays = std::max(0, N(3)); }
         else if (k == "hoover" || k == "hoover1") { GS.hvBest = k == "hoover" ? 0 : std::max(0, N(1)); GS.hvDone   /* "hoover": a time from when every kitchen was a different one */ = std::max(0, N(2)); GS.hvPlays = std::max(0, N(3)); }
         else if (k == "room") { GS.rmBest = std::max(0, N(1)); GS.rmDone = std::max(0, N(2)); GS.rmPlays = std::max(0, N(3)); }
+        else if (k == "calc") { GS.hell = N(1) != 0; GS.booby = N(2) != 0; }
+        else if (k == "boobies") { GS.bbOcean = clampv(N(1), 1, 9999); GS.bbBest = std::max(0, N(2)); GS.bbTop = std::max(0, N(3)); }
+        else if (k == "down") { Down d; if (f.size() > 3 && recOf(f, 3, d.r)) { d.name = dec(f[1]); d.shot = dec(f[2]); GS.downs.push_back(d); } }
         else if (k == "epen") { GS.epBest = std::max(0, N(1)); GS.epDone = std::max(0, N(2)); GS.epPlays = std::max(0, N(3)); }
         else if (k == "leaders") { GS.wlWon = std::max(0, N(1)); GS.wlLost = std::max(0, N(2)); }
         else if (k == "wagon") { GS.wgBest = std::max(0, N(1)); GS.wgRuns = std::max(0, N(2)); GS.wgWins = std::max(0, N(3)); }

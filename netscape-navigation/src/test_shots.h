@@ -2,7 +2,7 @@
 // it plays each game for a moment and takes the screenshot that is on its site: assets\shots\<icon>.shot (see gamesite.h).
 #pragma once
 
-static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "simp", "epen", "quarter", "hateris" };
+static const char* const GAMES_[] = { "apple", "bomb", "spider", "target", "baguette", "hoover", "room", "leaders", "wagon", "simp", "epen", "quarter", "booby", "hateris" };
 
 static void closeAll() { for (auto& w : WINS) w->dead = true; frames(2); bnQuiet(); IN_.mx = IN_.my = 5; memset(HELD, 0, sizeof HELD); }
 static Win* openGame(const str& icon) { playGame(icon); frames(3); return WINS.empty() ? nullptr : WINS.back().get(); }
@@ -23,7 +23,8 @@ static void helpLinks() {
         // and the button on the site leads back to the game
         browse(s->url); frames(2); v = findW<Nav>(); const size_t had = WINS.size(); v->go("act:play:" + str(n)); frames(2); check(WINS.size() == had + 1 && WINS.back()->icon == n, str("the site starts ") + n); closeAll();
     }
-    GS.hateris = 0; const size_t had = WINS.size(); playGame("hateris"); frames(2); check(WINS.size() == had + 1 && dynamic_cast<MsgWin*>(WINS.back().get()), "Hateris is not there before it was given back"); GS.hateris = 1; closeAll(); g_online = false;
+    GS.hateris = 0; const size_t had = WINS.size(); playGame("hateris"); frames(2); check(WINS.size() == had + 1 && dynamic_cast<MsgWin*>(WINS.back().get()), "Hateris is not there before it was given back"); GS.hateris = 1; closeAll();
+    GS.hell = GS.booby = 0; for (const char* n : { "room", "booby" }) { playGame(n); frames(2); check(WINS.size() == 1 && dynamic_cast<MsgWin*>(WINS.back().get()), str("not there before the calculator has said it: ") + n); closeAll(); } GS.hell = GS.booby = 1; g_online = false;
     LOGT("%d of %d games know their site", good, (int)(sizeof GAMES_ / sizeof *GAMES_));
 }
 static void gameSites() {                                    // every page of them, as a picture
@@ -72,6 +73,9 @@ static void takeShots() {
     {   // the corridor through clean glasses, and the desk while Kevin is at the window
         const auto kept = GS.quarter; GS.quarter.clear(); auto* w = (QuarterWin*)openGame("quarter"); while (!w->art->ok) Sleep(10); w->begin(0); w->go(); w->g->arriveNow(); frames(30); QlGame& G = *w->g; G.x = -.25f; G.y = 11.3f; G.yaw = PI_ / 2 - .12f; G.fog = .08f; w->sayT = w->replyT = 0; w->say("One foot. Then the other one.", 9); frames(1); takeShot("quarter", inside(w, w->OW, w->OH), .47f, 64, DI_DIFFUSE);
         G.x = 5.4f; G.y = 23.8f; for (int i = 0; i < 150 && G.phase != QlGame::DESK; i++) frames(1); G.take(); frames(20); G.visitor = QC_KEVIN; G.fog = .05f; G.tool = QH_YES; { const V2 p = w->pointer(238, 157); IN_.mx = (int)p.x; IN_.my = (int)p.y; } frames(20); w->sayT = 0; frames(1); takeShot("quarter2", inside(w, w->OW, w->OH), .47f, 64, DI_DIFFUSE); GS.quarter = kept; closeAll();
+    }
+    {   // one of them under water, with a school in front of it
+        auto* w = (BoobyWin*)openGame("booby"); w->begin(5); frames(20); bbDiveShot(w, 0); takeShot("booby", inside(w, w->VW, w->VH), .47f, 64, 0); closeAll();
     }
     { auto* w = (HaterisWin*)openGame("hateris"); key(VK_RETURN); frames(2); for (int i = 0; i < 11 && w->st == HaterisWin::PLAY; i++) { hateBot(w->pit); if (w->pit.over) break; w->piece(); } frames(20); takeShot("hateris", whole(w), .7f, 48, 0); closeAll(); }
 }

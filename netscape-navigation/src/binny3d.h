@@ -6,7 +6,7 @@
 enum { M3_STEEL, M3_INSIDE, M3_EYE, M3_LID, M3_BROW };
 enum { P3_BODY, P3_TOP, P3_EYEL, P3_EYER };
 struct B3Mesh { int part, mat; std::vector<Bv> p, n, wp, wn; std::vector<int> t; };
-struct B3Pose { float top = 0, open = 1, gx = 0, gy = 0, yaw = 0, lean = 0, sq = 1, hop = 0, ly = 0, lt = 0, lc = 0, ry = 0, rt = 0, rc = 0, duck = 0, dx = 0, sick = 0; };
+struct B3Pose { float top = 0, open = 1, gx = 0, gy = 0, yaw = 0, lean = 0, sq = 1, hop = 0, ly = 0, lt = 0, lc = 0, ry = 0, rt = 0, rc = 0, duck = 0, dx = 0, sick = 0, flip = 0; };   // flip: how far he has turned over backwards
 static const int B3W = 190, B3H = 216, B3OX = 95, B3OY = 138, B3S = 200; static const float B3K = 47;
 static std::vector<B3Mesh> B3M; static size_t g_b3fixed = 0; static u32 B3C[B3W * B3H]; static u8 B3A[B3W * B3H]; static float B3Z[B3W * B3H], B3L[B3S * B3S];
 static Bv b3sub(Bv a, Bv b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; } static float b3dot(Bv a, Bv b) { return a.x * b.x + a.y * b.y + a.z * b.z; } static Bv b3cross(Bv a, Bv b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
@@ -38,7 +38,7 @@ static void b3render(const B3Pose& P) {
     const Bv L = b3norm({ -.50f, .80f, .62f }), Lr = b3norm(b3cross({ 0, 1, 0 }, L)), Lu = b3cross(L, Lr); const float pit = .30f, cp = cosf(pit), sp = sinf(pit), cy = cosf(P.yaw), sy = sinf(P.yaw), cl = cosf(P.lean), sl = sinf(P.lean), ct = cosf(P.top), st = sinf(P.top), wide = 1 / sqrtf(P.sq), GY = -1.05f; const Bv V = { 0, sp, cp };
     auto place = [&](Bv p, int part, bool dir) {
         if (part == P3_TOP) { float y = p.y, z = dir ? p.z : p.z + .87f; p.y = y * ct + z * st; p.z = z * ct - y * st; if (!dir) { p.y += 1.06f; p.z -= .87f; } } else if (part >= P3_EYEL && !dir) { bool r = part == P3_EYER; if (P.duck > .5f) p = { p.x * .8f + (r ? .27f : -.27f) + P.dx, p.y * .62f + (r ? 1.13f : 1.10f), p.z * .8f + .42f }; else p = { p.x + (r ? .30f : -.29f), p.y + (r ? .33f : .25f), p.z + .77f }; }
-        if (!dir) { p.x *= wide; p.z *= wide; p.y = (p.y + 1) * P.sq - 1; } float x = p.x * cy + p.z * sy, z = -p.x * sy + p.z * cy, y = p.y; if (!dir) y += 1; float x2 = x * cl + y * sl, y2 = -x * sl + y * cl; return Bv{ x2, dir ? y2 : y2 - 1 + P.hop, z }; };
+        if (!dir) { p.x *= wide; p.z *= wide; p.y = (p.y + 1) * P.sq - 1; } float x = p.x * cy + p.z * sy, z = -p.x * sy + p.z * cy, y = p.y; if (!dir) y += 1; float x2 = x * cl + y * sl, y2 = -x * sl + y * cl; if (!dir) y2 -= 1; if (P.flip != 0) { const float cf = cosf(P.flip), sf = sinf(P.flip), y3 = y2 * cf + z * sf; z = z * cf - y2 * sf; y2 = y3; } return Bv{ x2, dir ? y2 : y2 + P.hop, z }; };
     auto scr = [&](Bv p, float* o) { float y = p.y * cp - p.z * sp, z = p.y * sp + p.z * cp, k = B3K * 7.5f / (7.5f - z); o[0] = B3OX + p.x * k; o[1] = B3OY - y * k; o[2] = z; };
     memset(B3A, 0, sizeof B3A); std::fill_n(B3Z, B3W * B3H, -1e9f); std::fill_n(B3L, B3S * B3S, -1e9f); for (auto& m : B3M) { m.wp.resize(m.p.size()); m.wn.resize(m.p.size()); for (size_t i = 0; i < m.p.size(); i++) { m.wp[i] = place(m.p[i], m.part, false); m.wn[i] = b3norm(place(m.n[i], m.part, true)); } }
     // what the lamp sees, and the shadow on the floor

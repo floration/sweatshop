@@ -28,7 +28,8 @@ You get up from a plastic chair. The exit is on the other side. Between you and 
 + Memory ; 8 MB ; good ones only
 + Sound card ; any ; not after 10 p.m.
 + Chair ; plastic ; plastic
-Room is on your desktop already. I do not know how it got there. I hear that a lot.
+# How to get it
+Room does not come on a disk any more. It is <b>inside your calculator</b>. I did not put it there. Type <b>7734</b>, turn the calculator on its head and wait. It says where you are going, and then you can go.
 --- cheats | The complete walkthrough | helpful
 People write to me and they are stuck. It is always the same people. <b>Spoilers from here on.</b>
 | 1   get up. You are already up, the game does that for you
@@ -660,6 +661,48 @@ Which man? You should clean your glasses.
 Those are colleagues. One of them has filled in a form.
 > "When is the next part coming out?"
 We have done part one. We have done part two. We do not know what comes after two.
+=== www.boobies-the-bird.org
+kind game
+game booby
+title Boobies
+button BOOBIES / THE BIRD
+line IT IS A BIRD
+motif duck,dolphin,parrot
+trend 8-bit
+topic Birdwatching
+owner Professor Lindqvist
+colors 101850 D8E8FF FFE040 60C8FF
+words boobies booby bird seabird blue-footed ocean fish dive sling calculator game sula
+--- index | WELCOME, BIRD LOVERS | patient
+This is a page about the <b>booby</b>, a seabird with blue feet. We get 9,000 visitors a day. Most of them leave after 4 seconds. We do not know why, it is a <b>very</b> good bird.
+@ booby | Sula nebouxii at work. The feet are really like that
+To bring the bird closer to young people, the Institute has paid for a computer game. You put a booby into a sling and you let go of it.
+- Five (5) boobies for each ocean
+- Real fish. They are eaten in one piece, as in nature
+- Pull harder and it flies farther. Aim higher and it dives deeper
+- A bird that goes through four fish eats four fish. This is called a career
+- Jellyfish. They are not fish. The bird knows that, you do not
+> "I was looking for something else, but I stayed." - Clyde, Ohio
+> "My husband plays it at night. I have looked. It really is the bird." - Debbie
+# How to get it
+The game is <b>in your calculator</b>. Type <b>5318008</b> and turn the calculator on its head. We thought that this would keep it among scientists.
+--- facts | Facts about boobies | scientific
++ Question ; Answer
++ How large is a booby? ; 80 centimeters, with the tail
++ Do they come in pairs? ; yes, they mate for life
++ Why are the feet blue? ; fish. The more fish, the bluer
++ How deep do they dive? ; 25 meters
++ How fast? ; 97 kilometers an hour. Then there is water
++ Is it soft? ; it bites
+The male lifts one foot and then the other one, to show how blue they are. In the game he does this too. Please do not applaud, he will not stop.
+The name comes from the Spanish <b>bobo</b>, which means fool. A booby would sit down on a ship and be surprised by what happened next.
+--- letters | We answer your letters | tired
+<b>This is not what I searched for.</b> We know. Please look at the bird anyway, you are here now.
+<b>Do you have larger pictures?</b> Of the bird, yes.
+<b>My boss came in while I was on your page.</b> Then he has learned something as well.
+<b>Is it cruel to shoot them into the sea?</b> They do it by themselves, from higher up, all day. We have only added a rubber band.
+<b>One flew out of the picture.</b> That is Portugal. It is fine there.
+<b>Will there be a second bird?</b> We have asked the Institute for money for the <b>great tit</b>. They want to see us in person.
 === www.hateris.com
 kind game
 game hateris
