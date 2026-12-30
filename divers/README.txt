@@ -258,7 +258,7 @@ and the game turns it itself), which makes 62 sprites for a pose. There are 190 
 the edge through the push to the box, 8 from the box to the track, and 128 for the aerials: tuck, back, flip start, flip catch,
 dodge to either side, the reach for the handle, the laid out gainer, the standing twist, and two or three in between for every change from one to another, 25 for being thrown down the mountain, and 22 for hitting the ground
 (those have nothing to see from below). That is 11780
-sprites, and the standing twist has 240 more of its own, because he spins too fast for 30 degree steps: 48 around his length from five heights
+sprites, and the standing twist, the gainer and the curl have 240 more each, because he turns too fast there for 30 degree steps: 48 around the line he turns about, from five heights
  (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 

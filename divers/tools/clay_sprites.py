@@ -13,6 +13,12 @@ def spinviews():                                   # where from, and what is up 
     for t in SPIN_AT:
         for k in range(SPIN_STEPS): t1, p = math.radians(t), k / SPIN_STEPS * math.tau; V.append((np.array((math.sin(t1) * math.sin(p), math.sin(t1) * math.cos(p), math.cos(t1))), np.array((-math.cos(t1) * math.sin(p), -math.cos(t1) * math.cos(p), math.sin(t1)))))
     return V
+def flipviews():                                   # the same around the line through his hips, for the gainer and the curled flips. What is up in the picture goes around with it, so his shoulders stay level
+    V = []
+    for t in SPIN_AT:
+        for k in range(SPIN_STEPS): t1, p = math.radians(t), k / SPIN_STEPS * math.tau; V.append((np.array((math.cos(t1), math.sin(t1) * math.cos(p), math.sin(t1) * math.sin(p))), np.array((0, -math.sin(p), math.cos(p)))))
+    return V
+TURNS = [('twist', 'spin', spinviews), ('lay', 'layspin', flipviews), ('tuck', 'tuckspin', flipviews)]      # pose, what its files are called, from where. The game knows them in this order
 def framing():                                     # box to track at one scale, an exit pose at the same unless he reaches out of it. Each centered on itself. The belly (0, 1.1, 0 when sculpted) is what the game moves around
     C = []
     for i in range(ALL): setpose(i); C.append(ball())
@@ -38,7 +44,9 @@ def sprites():                                     # the sun stays put, only the
             im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
             np.save(out, a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPRITE', f, i, f'{time.time() - t0:.0f} s', flush=True)
 def spin():
-    size, C = framing(); f = FIRST + AERO.index('twist'); V = spinviews(); todo = [i for i in range(len(V)) if not os.path.exists(os.path.join(SPR, f'spin_{i:03d}.npy'))]; t0 = time.time()
+    for t in TURNS: spinone(*t)
+def spinone(pose, name, views1):
+    size, C = framing(); f = FIRST + AERO.index(pose); V = views1(); todo = [i for i in range(len(V)) if not os.path.exists(os.path.join(SPR, f'{name}_{i:03d}.npy'))]; t0 = time.time()
     if not todo: return
     setpose(f); dress(); r = bpy.context.scene.render; r.use_persistent_data = True; bpy.context.scene.cycles.samples = 16; bpy.context.scene.cycles.use_denoising = False; r.image_settings.compression = 0; LIGHTS.matrix_world = Matrix.Identity(4)
     bg = next(n for n in bpy.context.scene.world.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = .75
@@ -47,7 +55,7 @@ def spin():
         if hasattr(r.image_settings, 'media_type'): r.image_settings.media_type = 'IMAGE'
         r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'; r.filepath = os.path.join(OBJ, 'sprite.png'); bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
-        np.save(os.path.join(SPR, f'spin_{i:03d}.npy'), a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPIN', i, f'{time.time() - t0:.0f} s', flush=True)
+        np.save(os.path.join(SPR, f'{name}_{i:03d}.npy'), a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPIN', name, i, f'{time.time() - t0:.0f} s', flush=True)
 def pack():                                        # shrink, one palette of 255 colors for all, sorted so that a color's first bits already say roughly what it is
     V = views(); nv = len(V); ALL = FIRST + len(AERO); there = lambda n: os.path.exists(os.path.join(SPR, f'{n}_{nv - 1:03d}.npy')); USE = [framename(i) for i in range(ALL)]; LIKE = {}
     # a pose that isn't rendered yet: a change shows the end it is closer to, a splat its older pictures (their size and middle are in obj/sprites_box_old.inc)
@@ -66,7 +74,7 @@ def pack():                                        # shrink, one palette of 255 
         else: raise SystemExit('NOT RENDERED ' + n)
         if not there(USE[i]): raise SystemExit('NOT RENDERED ' + USE[i])
     print('BORROWED', len([i for i in range(ALL) if USE[i] != framename(i)]), [framename(i) for i in range(ALL) if USE[i] != framename(i)], flush=True)
-    EDGE = [e for e in EDGES if FIRST + AERO.index(f'{e[0]}-{e[1]}_{e[2]}') < ALL]; print('POSES', ALL, 'of', FIRST + len(AERO), flush=True); SP = len(spinviews()); SHEETS = ALL + math.ceil(SP / nv); FILES = [f'{USE[i // nv]}_{i % nv:03d}' for i in range(nv * ALL)] + [f'spin_{i:03d}' for i in range(SP)]; N = len(FILES);      # the twist's own set comes last, as if it were a few poses more
+    EDGE = [e for e in EDGES if FIRST + AERO.index(f'{e[0]}-{e[1]}_{e[2]}') < ALL]; print('POSES', ALL, 'of', FIRST + len(AERO), flush=True); SP = len(spinviews()); SHEETS = ALL + math.ceil(SP * len(TURNS) / nv); FILES = [f'{USE[i // nv]}_{i % nv:03d}' for i in range(nv * ALL)] + [f'{t[1]}_{i:03d}' for t in TURNS for i in range(SP)]; N = len(FILES);      # the sets for the fast turns come last, as if they were a few poses more
     img = np.zeros((nv * SHEETS, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []
     for i in range(N):
         A = np.load(os.path.join(SPR, FILES[i] + '.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
@@ -97,7 +105,7 @@ def pack():                                        # shrink, one palette of 255 
     EN = dict(box=0, track=1, tuck=2, back=3, start=4, catch=5, dodge=6, dodger=7, pull=8, push=9, lay=10, twist=11); at = {'box': 0, 'track': FRAMES - 1, 'push': FRAMES + 4}; num = lambda n: at[n] if n in at else FIRST + AERO.index(n)
     with open(os.path.join(ROOT, 'src', 'sprites_box.inc'), 'w') as f:
         f.write(f'// made by tools/clay_diver.py (pack): {FRAMES} poses from the box position to the track, {EXITS} from standing on the edge to the box, then {min(ALL, SPL0) - FIRST} for the aerials and {max(ALL - SPL0, 0)} for hitting the ground, {nv} views each, {NS}x{NS}. The pictures are in sprites.bin. Do not edit.\nstatic const int SPR_MOVE = {FRAMES}, SPR_EXIT = {EXITS}, SPR_FRAMES = {ALL}, SPR_N = {nv}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}, SPR_SHEETS = {SHEETS}, SPR_SPIN = {ALL}, SPR_SPIN_STEPS = {SPIN_STEPS}, SPR_SPIN_ROWS = {len(SPIN_AT)}; static const float SPR_SIZE = {size[0]:.4f}f;   // meters a frame covers\n')
-        f.write('#define SPR_SPUN\n#define SPR_AERIALS\nstatic const int SPR_KEYS[] = {' + ','.join(str(num(n)) for n in sorted(EN, key=EN.get)) + '};   // the picture of every position, in the order of enum Key\n')
+        f.write('#define SPR_SPUN\n#define SPR_FLIPS\n#define SPR_AERIALS\nstatic const int SPR_KEYS[] = {' + ','.join(str(num(n)) for n in sorted(EN, key=EN.get)) + '};   // the picture of every position, in the order of enum Key\n')
         f.write('static const int SPR_LINKS[][4] = {' + ','.join('{%d,%d,%d,%d}' % (EN[a], EN[b], num(f'{a}-{b}_1'), n) for a, b, n in EDGE) + '};   // from, to, the first picture in between, how many\n')
         f.write('#define SPR_HURL\nstatic const int SPR_HIT[] = {' + ','.join(str(num(n)) for n in HITS) + '}, SPR_FLY[] = {' + ','.join(str(num(n)) for n in FLYS) + '}, SPR_HEAP = %d;   // thrown down the mountain: hit on his chest, back, left, right, head, then flung through the air three ways, then lying there\n' % num('heap')) if SPL0 <= ALL else None
         f.write('static const int SPR_HIT_FLY[][3] = {' + ','.join('{%d,%d,%d}' % (FLYS.index(LANDS[h]), num(f'{h}-{LANDS[h]}_1'), 2) for h in HITS) + '}, SPR_FLY_FLY[][2] = {' + ','.join('{%d,2}' % num(f'{a}-{b}_1') for a, b, _ in HURLE[len(HITS):]) + '};   // which way he flies after each hit, the first picture on the way there and how many. The same from each way of flying to the next\n') if SPL0 <= ALL else None
@@ -108,7 +116,7 @@ def pack():                                        # shrink, one palette of 255 
         f.write('static const float SPR_VIEW[][2] = {' + ','.join(f'{{{e:.4f}f,{z:.4f}f}}' for e, z in V) + '};   // elevation, azimuth\n'); f.write('static const unsigned char SPR_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
     with open(os.path.join(OBJ, '..', 'pack.raw'), 'wb') as f: f.write(np.array([SHEETS, nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)      # last: a build that finds it must also find the .inc that goes with it
     bg = np.array((.27, .33, .42)); PI = nv * ALL; sheet = np.where(img[:PI, ..., 3:] > 0, img[:PI, ..., :3] / 255., bg).reshape(ALL, nv, NS, NS, 3).astype(np.float32); blank = np.full((NS, NS, 3), bg); E = sorted({v[0] for v in V}, reverse=True); print('PACKED', N, 'pictures', flush=True)
-    save('twist_spin', grid([[np.where(img[PI + r * SPIN_STEPS + k][..., 3:] > 0, img[PI + r * SPIN_STEPS + k][..., :3] / 255., bg).astype(np.float32) for k in range(0, SPIN_STEPS, 3)] for r in range(len(SPIN_AT))]))
+    for j, name in enumerate(('twist_spin', 'gainer_spin', 'tuck_spin')): Q = PI + j * SP; save(name, grid([[np.where(img[Q + r * SPIN_STEPS + k][..., 3:] > 0, img[Q + r * SPIN_STEPS + k][..., :3] / 255., bg).astype(np.float32) for k in range(0, SPIN_STEPS, 3)] for r in range(len(SPIN_AT))]))
     for name, k in [('box_sprites', 0), ('track_sprites', FRAMES - 1), ('stand_sprites', FRAMES), ('push_sprites', FRAMES + 4)] + [(n + '_sprites', num(n)) for n in KEYNAMES]: rows = [[sheet[k, i] for i, v in enumerate(V) if v[0] == e] for e in E]; save(name, grid([r + [blank] * (AROUND - len(r)) for r in rows]))      # a row for each height, from straight above down, front view first
     PICK = [V.index(v) for v in ((0, 90), (30, 150), (90, 0), (0, 0), (-30, 30))]; save('move_sprites', grid([[sheet[k, i] for k in range(FRAMES)] for i in PICK]))      # the change, left to right
     side = V.index((0, 90)); save('exit_sprites', grid([[np.rot90(sheet[k, i], j) for k in (*range(FRAMES, FIRST), 0)] for i, j in ((side, 3), (V.index((90, 0)), 2), (V.index((-90, 0)), 0))]))      # the exit, left to right: his side, back and front, all with the head up

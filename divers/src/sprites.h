@@ -94,8 +94,13 @@ static int drawDiverSprite(std::vector<Vtx>& out, vec3 c, vec3 F, vec3 Up, int f
     vec3 a = sprDir(i), b = sprUp(i); int pic = frame * SPR_N + i;
 #ifdef SPR_SPUN
     // the standing twist has pictures of its own, many small steps around his length. From right over his head or under his feet the usual one turns by itself
-    if (!use && frame == sprKey(K_TWIST)) { const float th = acosf(clampf(seen.z / tmax(len(seen), 1e-3f), -1, 1)) * 180 / PI; if (th > 15 && th < 165) { int row = (int)clampf(floorf(th / 30 - 0.5f), 0, SPR_SPIN_ROWS - 1.0f); if (hold) { if (hold->row >= 0 && fabsf(th - 30 * (hold->row + 1)) < 20) row = hold->row; hold->row = row; }
-        const int k = ((int)floorf(atan2f(seen.x, seen.y) / (2 * PI) * SPR_SPIN_STEPS + 0.5f) + SPR_SPIN_STEPS) % SPR_SPIN_STEPS; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); pic = SPR_SPIN * SPR_N + row * SPR_SPIN_STEPS + k; } }
+    // The same for the gainer and the curl, around the line through his hips: that is what every flip turns around
+    int set = frame == sprKey(K_TWIST) ? 0 : -1;
+#ifdef SPR_FLIPS
+    if (frame == sprKey(K_LAY)) set = 1; else if (frame == sprKey(K_TUCK)) set = 2;
+#endif
+    if (!use && set >= 0) { const float th = acosf(clampf((set ? seen.x : seen.z) / tmax(len(seen), 1e-3f), -1, 1)) * 180 / PI; if (th > 15 && th < 165) { int row = (int)clampf(floorf(th / 30 - 0.5f), 0, SPR_SPIN_ROWS - 1.0f); if (hold) { if (hold->row >= 0 && fabsf(th - 30 * (hold->row + 1)) < 20) row = hold->row; hold->row = row; }
+        const int k = ((int)floorf((set ? atan2f(seen.z, seen.y) : atan2f(seen.x, seen.y)) / (2 * PI) * SPR_SPIN_STEPS + 0.5f) + SPR_SPIN_STEPS) % SPR_SPIN_STEPS; const float t = 30 * (row + 1) * PI / 180, p = k * 2 * PI / SPR_SPIN_STEPS; a = V(sinf(t) * sinf(p), sinf(t) * cosf(p), cosf(t)); b = V(-cosf(t) * sinf(p), -cosf(t) * cosf(p), sinf(t)); if (set) { a = V(cosf(t), sinf(t) * cosf(p), sinf(t) * sinf(p)); b = V(0, -sinf(p), cosf(p)); } pic = SPR_SPIN * SPR_N + (set * SPR_SPIN_ROWS + row) * SPR_SPIN_STEPS + k; } }
     else if (hold) hold->row = -1;
 #endif
     vec3 ds = Lf * a.x + Up * a.y + F * a.z, u = Lf * b.x + Up * b.y + F * b.z;
