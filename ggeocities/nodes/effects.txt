@@ -1,0 +1,383 @@
+# The ready-made effects. "= Name | Group | what it is", then one node a line: a name for it, the node, and its settings.
+# @x plugs in the node called x, @x.rough its output called rough. Colors are r,g,b. Spaces in text= are written as _ .
+# "stage 2" chooses what is behind it: 0 nothing, 1 table, 2 street, 3 valley, 4 studio.
+
+= Campfire | Fire | Flames that narrow toward the top, with sparks
+at core.place sy=0.75
+n core.clouds at=@at scale=3.4 detail=5 speed=0.8 contrast=1.6
+d core.drop_ size=0.22 long_=1.9
+e core.edit shape=@d by=@n grow=-0.15 strength=0.36
+l core.levels v=@e a=0 b=0.26
+c core.ramp v=@l a=0.1,0,0 b=0.8,0.13,0.02 c=1,0.58,0.1 d=1,0.95,0.7 clear=1 m1=0.3
+o core.out_screen color=@c
+s fx.hot_spark tint=1,0.5,0.12
+p core.out_particles color=@s count=60 size=0.05 grow=0.2 speed=1.7 spread=0.14 area=0.25 life=1.8 gravity=-0.4 wind=1.6 fade=0.8
+
+= Torch smoke | Fire | Gray smoke that rises, spreads and thins out
+s fx.lit_smoke
+p core.out_particles color=@s count=160 size=0.5 grow=4 life=4.5 speed=0.75 spread=0.05 area=0.08 gravity=-0.15 drag=0.25 wind=0.35 spin=0.4 add=0 fade=0.85
+
+= Explosion | Fire | A fireball, dark smoke and flying sparks, again and again
+a fx.fireball
+pa core.out_particles color=@a count=46 size=0.95 grow=2 life=1.1 speed=2.6 spread=1 area=0.2 gravity=-0.6 drag=3 wind=0.3 burst=1 add=0 fade=0.7
+b fx.hot_spark tint=1,0.55,0.15
+pb core.out_particles color=@b count=240 size=0.05 grow=0.3 life=1.1 speed=6 spread=1 area=0.1 gravity=4 drag=1.4 wind=0 burst=1 stretch=0.6 fade=0.5
+
+= Fireworks | Fire | Colored stars that burst and fall
+e core.each
+h core.rainbow v=@e n=1 speed=0.15 mid=0.6,0.5,0.6 range=0.4,0.5,0.4
+d core.disc size=0.12
+g core.fill shape=@d inside=1,1,1,1 far_=0.35 glow=1,1,1
+m core.blend top=@h below=@g how=2
+f core.bright color=@m gain=1.6
+p core.out_particles color=@f count=600 size=0.2 grow=0.3 life=1.9 speed=3.2 spread=1 area=0 gravity=1.1 drag=1.7 wind=0.12 burst=1 fade=0.7
+s skies.fine_stars
+k core.out_sky color=@s
+
+= Lava ball | Fire | Cooled crust over a glowing melt
+m stuff.lava_crust
+o core.out_surface color=@m height=@m.height rough=@m.rough glow=@g relief=0.8 push=0.05
+n core.ridges scale=1.6 detail=4 sharp=7 speed=0.1
+r core.hot v=@n gain=1.5
+g core.bright color=@r gain=1.1
+
+= Burning paper | Fire | A sheet that a glowing edge eats away
+t core.clock kind=2 every=9 lo=-0.05 hi=1.05
+n core.clouds scale=4 speed=0 contrast=1.7
+q stuff.foxed_paper
+h core.maths a=@n b=@t how=1
+z core.levels v=@h a=0.02 b=0.2 c=1 d=0
+c core.pick a=@q b=0.1,0.04,0.015,1 k=@z
+b core.dissolve a=@c pattern=@n k=@t width=0.09 glow=1.3 edge=0.9,0.3,0.04
+o core.out_screen color=@b
+
+= Whirl portal | Magic | A turning hole with a ring of sparks
+v fx.portal_whirl
+o core.out_screen color=@v
+s fx.hot_spark tint=0.6,0.4,1
+p core.out_particles color=@s count=140 size=0.05 life=1.6 speed=0.5 spread=1 area=1.1 gravity=-0.3 wind=1.4 grow=0.3
+
+= Force field | Magic | A shield of glowing cells that shows best at its rim
+h core.hexes scale=5 gap=0.12
+i core.invert color=@h
+r core.rim_ sharp=2.2 gain=1.5 color=0.25,0.75,1
+e core.shape_ v=@ax how=0 n=1.5 speed=0.5
+ax core.axis what=1 lo=-1 hi=1
+m core.maths a=@i b=@e how=2
+c core.bright color=0.25,0.7,1,1 v=@m gain=0.9
+a core.blend top=@c below=@r how=1
+o core.out_surface color=0,0,0,1 glow=@a see=0.12 rough=0.15 spin=0
+
+= Magic circle | Magic | Runes and rings that turn against each other
+r1 core.ring size=0.42 width=0.012
+r2 core.ring size=0.31 width=0.006
+s core.star n=6 size=0.31 inner=0 spin=0.25
+se core.edit shape=@s shell=0.007
+s2 core.star n=3 size=0.31 inner=0 spin=-0.4
+s2e core.edit shape=@s2 shell=0.006
+j1 core.join a=@r1 b=@r2 soft_=0
+j2 core.join a=@se b=@s2e soft_=0
+j core.join a=@j1 b=@j2 soft_=0
+w core.word text=A size=0.17 weight=0.1
+wf core.fill shape=@w inside=1,0.85,0.5,1 far_=0.03 glow=1,0.5,0.15
+ar core.around from=@wf n=12 size=0.365 scale=0.25 spin=-0.2
+f core.fill shape=@j inside=1,0.85,0.5,1 far_=0.09 glow=1,0.45,0.1
+b core.blend top=@ar below=@f how=1
+o core.out_screen color=@b
+
+= Lightning | Magic | Bolts that jump a few times a second
+l fx.lightning_bolt
+m core.move from=@l turn_=1.57
+o core.out_screen color=@m
+
+= Healing glow | Magic | Little plus signs that float up in green light
+a core.block w=0.7 h=0.22 round_=0.04
+b core.block w=0.22 h=0.7 round_=0.04
+j core.join a=@a b=@b soft_=0.02
+f core.fill shape=@j inside=0.6,1,0.65,1 far_=0.25 glow=0.1,0.9,0.35
+p core.out_particles color=@f count=50 size=0.16 life=2.2 speed=0.7 spread=0.08 area=0.75 gravity=0 wind=0.3 spin=0 grow=0.5
+r fx.rising_light tint=0.2,1,0.5 bright=0.6
+o core.out_screen color=@r
+
+= Soul orb | Magic | Bright strands that wind around a core
+n core.ridges scale=3 detail=4 sharp=6 speed=0.5
+w core.swirl from=@n amount=5 size=0.55
+d core.fade_ how=1 size=0.85 a=1,1,1,1 b=0,0,0,1 curve=0.7
+m core.blend top=@w below=@d how=2
+v core.channel color=@m which=5
+x core.levels v=@v a=0.02 b=0.45
+r core.ramp v=@x a=0,0,0.03 b=0.1,0.25,0.9 c=0.35,0.85,1 d=1,1,1 clear=1 m1=0.25 m2=0.55
+o core.out_screen color=@r
+
+= Shockwave | Bending light | A ring that races out and bends the picture
+s core.scene
+w core.shock from=@s
+o core.out_screen color=@w
+
+= Heat haze | Bending light | Hot air over the ground
+s core.scene
+w core.wobble from=@s amount=0.012 scale=14 speed=1.6 rise=2.4 detail=2
+o core.out_screen color=@w
+
+= Black hole | Bending light | Light falls in, and a bright ring is left
+s core.scene
+h fx.black_hole back=@s
+o core.out_screen color=@h
+
+= Rain on glass | Bending light | Drops that slide down a window
+b core.blur size=0.01
+r2 scr.lens_rain scene=@b amount=0.75 size=2.2 refr=5
+o core.out_screen color=@r2
+
+= Glass bricks | Bending light | A wall one can almost see through
+g lab.lab_bricks
+o core.out_screen color=@g
+
+= Kaleidoscope | Bending light | Six slices that mirror each other
+stage 2
+s core.scene
+k core.kaleido from=@s n=6 spin=0.12 x=0.3 y=0.05
+o core.out_screen color=@k
+
+= Under water | Bending light | Blue depth, light nets and a slow sway
+stage 1
+s core.scene
+w core.wobble from=@s amount=0.012 scale=4 speed=0.7
+c core.caustic scale=7 speed=0.7 sharp=6
+cb core.bright color=0.4,0.9,1,1 v=@c gain=0.3
+a core.blend top=@cb below=@w how=1
+t core.adjust color=@a tint=0.35,0.8,0.95 sat=0.8 bright=0.95
+v core.corners scene=@t amount=0.7 color=0,0.06,0.12
+o core.out_screen color=@v
+
+= Hologram | Signals | A see-through figure of light and lines
+a core.axis what=1 lo=-1 hi=1
+s core.shape_ v=@a n=34 speed=1.5 how=0
+r core.rim_ color=0.25,0.85,1 sharp=1.3 gain=1.1
+b core.bright color=0.2,0.8,1,1 v=@s gain=0.3
+m core.blend top=@b below=@r how=1
+f core.clock kind=5 every=0.07 lo=0.82 hi=1
+g core.bright color=@m v=@f gain=1.1
+o core.out_surface color=0,0,0,1 glow=@g see=0.1 rough=1 shape=3
+
+= Hologram map | Signals | Height lines of a land that does not exist
+m fx.hologram_map
+o core.out_screen color=@m
+
+= Glitch | Signals | Slices jump, colors slip
+j scr.jumping_slices
+f core.fringe scene=@j amount=0.01 all=0.6
+l core.stripes n=140 turn_=1.5708 width=0.6 soft_=0.8
+g core.levels v=@l a=0 b=1 c=0.72 d=1.06
+m core.blend top=@g below=@f how=2
+o core.out_screen color=@m
+
+= Old tube | Signals | A television from another time
+v scr.video_tape
+b scr.bad_reception scene=@v glitch=0.12 bulge=1.2
+o core.out_screen color=@b
+
+= Datamosh | Signals | Blocks of the last picture that nobody cleaned up
+stage 2
+s core.scene
+k core.kaleido from=@s n=2 spin=0.25 x=0 y=0
+d scr.old_blocks scene=@k
+o core.out_screen color=@d
+
+= Night vision | Signals | Green, grainy and round
+s core.scene
+v core.channel color=@s which=5
+r core.ramp v=@v a=0,0.05,0 b=0.05,0.4,0.1 c=0.3,0.95,0.35 d=0.85,1,0.8 m1=0.25 m2=0.6
+n core.static_ dot_=2 rate=24
+nb core.bright color=0.2,0.7,0.25,1 v=@n gain=0.22
+a core.blend top=@nb below=@r how=1
+h core.halo scene=@a from_=0.55 size=0.06 gain=0.7
+c core.corners scene=@h amount=1 size=0.55
+o core.out_screen color=@c
+
+= Halftone print | Print and paint | Dots of ink on paper
+s core.scene
+v core.channel color=@s which=5
+i core.levels v=@v a=0 b=0.95 c=1 d=0
+d core.dots size=@i scale=70 turn_=0.4
+p stuff.foxed_paper
+k core.pick a=@p b=0.08,0.09,0.2,1 k=@d
+o core.out_screen color=@k
+
+= Ink outlines | Print and paint | Lines where one thing ends and the next begins
+s core.scene
+e core.edges width=1.4 light_=1.2 far_=2
+c core.steps_ color=@s n=5 dither=0
+k core.pick a=@c b=0.04,0.03,0.06,1 k=@e
+o core.out_screen color=@k
+
+= Handheld game | Print and paint | Four greens and big dots
+p scr.low_pixels pal=2 lines=144
+g scr.lcd_gaps scene=@p lines=144 gap=0.35
+o core.out_screen color=@g
+
+= Dream glow | Light | Bright things bleed softly into the rest
+h core.halo from_=0.45 size=0.14 gain=0.9
+b core.blur size=0.01
+m core.blend top=@b below=@h how=3 amount=0.35
+o core.out_screen color=@m
+
+= Film camera | Light | Red halos, grain, dark corners and a warm grade
+h scr.halation amount=1.4 cut=0.4
+g scr.grading scene=@h temp=0.25 con=1.15
+f scr.film_gate scene=@g grain=0.12 weave=0.6 flick=0.04
+c core.corners scene=@f amount=0.45
+o core.out_screen color=@c
+
+= Morning fog | Light | Patches that drift along the ground
+at core.spot scale=0.12
+n core.clouds at=@at scale=1 detail=4 speed=0.08
+f core.fog patches=@n low=1 uneven=0.9 far_=40 near_=1 color=0.74,0.78,0.82
+o core.out_screen color=@f
+
+= Scan pulse | Light | A wave that runs over everything there is
+d core.far near_=0 far_=60
+t core.clock kind=1 every=3
+b core.band v=@d at_=@t width=0.045 soft_=1
+g core.edges width=1 light_=2 far_=3
+c core.bright color=0.2,0.9,1,1 v=@b gain=1.1
+e core.bright color=0.1,0.45,0.55,1 v=@g gain=1
+s core.scene
+q core.adjust color=@s bright=0.35 sat=0.3
+x core.blend top=@e below=@q how=1
+y core.blend top=@c below=@x how=1
+o core.out_screen color=@y
+
+= Blob dance | In space | Soft shapes that melt into each other
+a core.ball size=0.42
+b core.ball size=0.33 at=@pb
+pb core.place x=0.35 y=0.25
+m1 core.donut size=0.62 thick=0.14
+f core.foam scale=5 thick=0.55
+j core.join a=@m1 b=@b soft_=0.35
+c core.join a=@j b=@f how=1 soft_=0.12
+s core.spin3 from=@c speed=0.7
+k core.rainbow v=@kv n=0.6 speed=0.05
+kv core.axis what=3 lo=0 hi=1
+l core.look shape=@s color=@k shine=0.8 rim=0.6
+o core.out_screen color=@l
+
+= Cloud | In space | A cloud one can walk around, lit by the sun
+n core.clouds scale=1.7 detail=5 speed=0.12 contrast=1.5
+c core.cloud_ thick=@n dense=16 cut=0.42
+o core.out_screen color=@c
+
+= Nebula | In space | Colored gas and stars
+m core.melt scale=1.5 bend=2.6 speed=0.03
+r core.ramp v=@m a=0.01,0.01,0.05 b=0.25,0.05,0.35 c=0.85,0.25,0.4 d=0.7,0.9,1 m1=0.45 m2=0.75
+s core.specks scale=26 amount=0.7 size=0.06 soft_=0.9
+s2 core.specks scale=9 amount=0.35 size=0.05 soft_=1 seed=4
+sb core.bright color=0.8,0.9,1,1 v=@s gain=1.2
+sb2 core.bright color=1,0.9,0.8,1 v=@s2 gain=1.6
+a core.blend top=@sb below=@r how=1
+b core.blend top=@sb2 below=@a how=1
+o core.out_sky color=@b
+
+= Star tunnel | In space | Falling through a tube of light
+t core.tunnel speed=0.7 twist=0.8 n=3
+r core.ridges at=@t scale=2.4 detail=4 sharp=5 speed=0.1
+c core.rainbow v=@r n=0.8 speed=0.08 phase=0.5,0.65,0.85
+l core.levels v=@r a=0.25 b=1 curve=1.5
+b core.bright color=@c v=@l gain=1.2
+f core.fade_ how=1 size=0.5 a=0,0,0,1 b=1,1,1,1 curve=1.4
+m core.blend top=@f below=@b how=2
+o core.out_screen color=@m
+
+= Sunset | Sky | A low sun over the horizon
+s skies.low_sunset
+o core.out_sky color=@s
+
+= Aurora night | Sky | Curtains of green light over stars
+s skies.northern_lights
+o core.out_sky color=@s
+
+= Cartoon | On things | Two tones, an outline and a hard shine
+t core.toon color=0.95,0.35,0.3,1
+o core.out_surface color=0,0,0,1 rough=1 glow=@t shape=3
+
+= Ice | On things | Cracks deep inside and a cold rim
+c core.cell scale=2.2 border=0.05 speed=0
+n core.clouds scale=3 speed=0 detail=6
+m core.pick a=0.35,0.62,0.78,1 b=0.85,0.96,1,1 k=@c.border_
+k core.blend top=@n below=@m how=8 amount=0.6
+r core.rim_ color=0.5,0.8,1 sharp=3 gain=0.7
+o core.out_surface color=@k height=@n rough=0.08 glow=@r relief=0.35
+
+= Slime | On things | It bulges, drips and shines
+n core.soft scale=1.8 speed=0.7 strength=1.2
+c core.ramp v=@n a=0.05,0.3,0.02 b=0.2,0.65,0.05 c=0.45,0.9,0.12 d=0.85,1,0.4
+r core.rim_ color=0.35,0.9,0.1 sharp=2.5 gain=0.45
+o core.out_surface color=@c height=@n rough=0.06 glow=@r push=0.28 relief=0.3 spin=0
+
+= Oil on steel | On things | Colors that change with the angle
+n core.melt scale=1.4 bend=1.8 speed=0.06
+p core.pearl v=@n n=1.3 sat=0.75
+o core.out_surface color=@p metal=1 rough=0.16 height=@n relief=0.08 shape=3
+
+= Dissolving thing | On things | It burns away along a pattern of noise and comes back
+n core.clouds scale=2.3 speed=0 contrast=1.6
+t core.clock kind=2 every=6 lo=0 hi=0.75
+m stuff.worn_iron
+h core.maths a=@n b=@t how=1
+s core.cut_ v=@h at_=0 soft_=0.01
+b core.band v=@h at_=0 width=0.07 soft_=1
+g core.bright color=1,0.45,0.08,1 v=@b gain=1.3
+o core.out_surface color=@m rough=@m.rough height=@m.height see=@s glow=@g
+
+= Falling snow | Weather | Flakes that sway on their way down
+d core.disc size=0.2
+f core.fill shape=@d soft_=0.3 inside=0.95,0.97,1,1
+p core.out_particles color=@f count=900 size=0.045 life=5 speed=0.15 spread=1 area=3 gravity=0.22 drag=0.6 wind=0.35 grow=1 add=0 fade=0.3
+
+= Rain | Weather | Streaks, and a darker world
+r fx.rain_streaks dens=0.35 dim=0.45 len=0.6 fine=240
+o core.out_screen color=@r
+
+= Autumn leaves | Weather | They turn as they fall
+d core.drop_ size=0.2 long_=1.4
+e core.each
+c core.ramp v=@e a=0.55,0.12,0.03 b=0.85,0.3,0.04 c=0.95,0.6,0.08 d=0.5,0.42,0.08
+f core.fill shape=@d inside=@c line_=0.35,0.12,0.02 width=0.03
+p core.out_particles color=@f count=110 size=0.2 life=5 speed=0.2 spread=1 area=2.2 gravity=0.3 drag=0.7 wind=0.7 spin=1.6 grow=1 add=0 fade=0.15
+
+= Light trails | Living pictures | Everything bright leaves a trace
+d core.disc size=0.035
+f core.fill shape=@d inside=1,0.7,0.3,1 far_=0.05 glow=1,0.35,0.1
+m core.move from=@f x=0.25 y=0.1
+a core.around from=@m n=5 size=0.16 scale=0.7 spin=1.1
+t core.trail from=@a keep=0.965 zoom=0.012 turn_=0.02
+o core.out_screen color=@t
+
+= Growing coral | Living pictures | Two chemicals that eat each other
+l lab.lab_coral
+g core.channel color=@l which=1
+r core.ramp v=@g a=0.02,0.08,0.14 b=0.55,0.12,0.25 c=0.98,0.5,0.35 d=1,0.9,0.75 m1=0.12 m2=0.26
+k core.relief height=@g color=@r deep=1.2 shine=0.5
+o core.out_screen color=@k
+
+= Pond | Living pictures | Real ripples from falling drops
+l lab.lab_tank rain=0.25 drop=9 calm=0.006
+g core.channel color=@l which=0
+r core.ramp v=@g a=0.01,0.1,0.16 b=0.03,0.25,0.33 c=0.15,0.5,0.55 d=0.8,0.95,0.95 m1=0.45 m2=0.62
+k core.relief height=@g color=@r deep=2.5 shine=1.4 gloss=50 fine=2
+o core.out_screen color=@k
+
+= Neon sign | Words | A word made of tubes
+w core.word text=open size=0.26 weight=0.09
+n core.clock kind=5 every=0.09 lo=0.75 hi=1.05
+f core.fill shape=@w inside=1,0.85,0.95,1 far_=0.16 glow=1,0.1,0.45 soft_=0.01
+g core.bright color=@f v=@n gain=1.15 solid=1
+b mats.bricks
+k core.adjust color=@b bright=0.22
+a core.blend top=@g below=@k how=1
+o core.out_screen color=@a
+
+= Burning word | Words | Any word, on fire
+w core.word text=fire size=0.36 weight=0.16
+f onshape.on_fire shape=@w wide=3
+o core.out_screen color=@f

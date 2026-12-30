@@ -1,6 +1,8 @@
 // base.h - numbers, colors, noise, vector paths, masks with distance fields, PNG writing
 #pragma once
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>

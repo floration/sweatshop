@@ -15,6 +15,9 @@ that save as real .ico files; Phones, everything that fit on a phone in 2001;
 Keygens, odd little windows with a tune; ANSI, bulletin board screens and .nfo
 files; Teletext pages; Cursors, whole sets of mouse pointers; and Emergent, small
 worlds with random laws that nobody drew.
+Two more tabs are workshops instead of walls: Shaders, a node editor for effects
+with 3D props to put into the picture, and Demos, where demoscene productions are
+rolled, taken apart, played and saved.
 
 THE WALL
   M                    the next mode
@@ -266,6 +269,66 @@ EMERGENT
   Your words    some worlds start out as your words and grow from there, some are
                 cut out in their shape
 
+SHADERS
+  This is ggshaders, moved in: 51 ready-made effects and 866 nodes. It needs a
+  graphics card with Vulkan 1.3; everything else in the program does not.
+  Click an effect on the left to open it, drag nodes onto the board, pull wires
+  between the dots, turn the knobs on the right.
+  Right click          add a node
+  Double click         look at one node alone
+  Shift+drag, Del, F   select, remove, show all
+  Ctrl+Z, Ctrl+Y       undo, redo
+  Save, Export         a Vulkan effect (GLSL, SPIR-V and a C++ header that runs it),
+                       a picture, frames, a sprite sheet or texture maps. Files go to
+                       shaderlab\, and the board is remembered when you quit.
+  Your own nodes       .glsl files in shaderlab\nodes\
+
+  Props are on the right, next to Nodes. Things to stand in the effect:
+  30 shapes     ball, cube, donut, knot, column, arch, stairs, chess pawn, gear,
+                spring, moebius strip, monitor, palm tree, rocket, teapot, rubber
+                duck and so on
+  25 materials  from chrome, glass and marble to wood, wireframe and whatever is
+                plugged into a Surface node
+  Sliders       colors, roughness, metal, glow, pattern; place, size, width, height,
+                depth, tilt; spin, tumble, bounce, orbit, pulse; up to 64 copies lined
+                up in 10 ways, with twist and shrink
+  In the picture       click a prop to pick it, drag to move it, Shift+drag to push it
+                       away. Drag beside it to look around.
+  Roll a scene         new props for the effect that is open
+  Props are saved with the effect and are in pictures, frames and sprite sheets. They
+  are not in the Vulkan effect or the texture maps.
+
+DEMOS
+  ROLL A DEMO makes a whole one: parts, words, a tune, a name and a group. Taste
+  picks the kind: Amiga cracktro, megademo, PC in 256 colors, demo party 1995, 64k
+  intro, first 3D cards, acid rave, weird, or mixed.
+  Space or the picture play, pause
+  F                    full screen. Esc ends it, Space holds it, arrows jump
+  Click a part         to change it on the right. Left and right arrow too
+  R                    roll this part. Every knob has its own die as well
+  Add, Copy, Delete, Earlier, Later     build the running order (up to 32 parts)
+  Home, Del, Ctrl+Z    the beginning, delete the part, one step back
+  Every part is built from
+  51 effects    plasma, tunnels, rotozoomer, copper bars, fire, metaballs, voxel
+                landscape, kefrens bars, twister, shadebobs, water, julia set, maze
+                run, night flight and so on, with 16 textures. "from the Shaders tab"
+                puts any of those effects behind the part, yours and their props
+                too.
+  41 objects    glenz crystal, ball cubes, equalizer, the words in 3D, any icon or
+                motif of the other tabs, and the 30 shapes of the props, in 12
+                surfaces, 8 movements and 6 ways to bend
+  17 ways       for the words: logos, six scrollers, a word per beat, opening
+                crawl, letters that rain down. "|" starts a new line
+  19 filters, 12 ways to come in, 32 palettes
+  Beat          most things have a slider for how much they jump with the bass drum
+  Music         14 kinds of tune, three related melodies, and who plays when in each
+                part: only drums, quiet then all, no drums and so on
+  Whole demo    7 sizes from 160 x 100 to 512 x 384, and colors from 16 million down
+                to CGA or black and white
+  Files, in demos\: Save writes a .demo to open again, Gif the chosen part (up to four
+  seconds), Music a .wav, and Program an .exe that plays only this demo, full
+  screen, on any Windows PC. Shaders you made yourself travel along in both.
+
 THE TECH, AS IT WAS
   GIF89a, one global palette of 2 to 256 colors, or the web-safe 216, the 16
   Windows colors, grays, 1-bit, or the colors of an old home computer. LZW.
@@ -307,12 +370,18 @@ BUILD
                  words, choices, dice, drawing and files. A number at the end of
                  a file name (phone2.h, ansi2.h, icondata2.h) means more of the
                  same.
+  src\demo.h     what a demo is made of, its dice, files and music; demofx.h draws
+                 it, demotab.h is the tab, show.h the full screen window
+  src\shadertab.cpp   the Shaders tab, compiled by itself; the editor is in src\ggs\,
+                 its nodes and effects in nodes\, its interface shaders in shaders\.
+                 props.h there has the props. ..\ggshaders is the original.
   src\gif.h      palettes, dither, the encoder
   src\app.h      the program; app_x.h is the part for the six newest modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
-  smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes, and
+  smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes
+  demos shaders allshaders, hidwindow by itself, and
   phones, keygens, ansi, teletext, cursors or emergent followed by kinds, opts,
   wall or files) and puts pictures and a log in test_results\.
