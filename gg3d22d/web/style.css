@@ -20,12 +20,13 @@ input[type=checkbox]:checked{background:var(--acc);border-color:var(--acc)} inpu
 input[type=color]{appearance:none;flex:0 0 3.4em;padding:0;height:1.9em;cursor:pointer} input::-webkit-color-swatch-wrapper{padding:2px} input::-webkit-color-swatch{border:0;border-radius:0}
 ::-webkit-scrollbar{width:9px;height:9px} ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent} ::-webkit-scrollbar-thumb{background:var(--line);border-radius:0} ::-webkit-scrollbar-thumb:hover{background:var(--dim)} ::-webkit-scrollbar-button{display:none}
 .hint{color:var(--dim)} .info{color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
-body:not(.vm) .only-vm,body:not(.main) .only-main,body:not(.inv) .only-inv,body.inv .no-inv{display:none!important}
+body.main [data-tabs]:not([data-tabs~=main]),body.vm [data-tabs]:not([data-tabs~=vm]),body.inv [data-tabs]:not([data-tabs~=inv]),body.por [data-tabs]:not([data-tabs~=por]),body.fx [data-tabs]:not([data-tabs~=fx]),body.dst [data-tabs]:not([data-tabs~=dst]){display:none!important}
+#gearProps[hidden],#touchBar[hidden]{display:none}
 
 header{grid-column:1/-1;display:flex;align-items:stretch;background:var(--panel);border-bottom:1px solid var(--line)}
 h1{font-size:2em;line-height:1.5;font-weight:400;margin:0;padding:0 .58em;width:var(--col);color:var(--acct)}
 nav{display:flex;align-items:flex-end;gap:3px}
-.tab{height:2.5em;padding:0 1.7em;background:var(--bg);border-color:var(--line);border-bottom:0;color:var(--dim)}
+.tab{height:2.5em;padding:0 1.3em;white-space:nowrap;background:var(--bg);border-color:var(--line);border-bottom:0;color:var(--dim)}
 .tab.on{height:2.8em;background:var(--acc);border-color:var(--acc);color:var(--onacc)}
 #tagline{flex:1;min-width:0;align-self:center;margin-left:1.5em;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #openLook{align-self:center;margin:0 .7em}
@@ -51,16 +52,19 @@ input::file-selector-button{font:inherit;color:var(--fg);background:var(--btn);b
 #boneChips{display:flex;flex-wrap:wrap;gap:3px} #boneChips button{min-height:1.6em;padding:0 .5em}
 #swatches{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:9px;margin:5px 0;border:1px solid var(--line)} #swatches[hidden]{display:none}
 #lbox{display:block;width:100%;height:250px;margin:2px 0 6px;border:1px solid var(--line);cursor:move;touch-action:none}
-.adders button{flex:1;padding-inline:0} #lightList .pick{flex:1;text-align:left} #lightList .pick.on{border-color:var(--acct);color:var(--acct)} #lightProps[hidden],#ltConeRow[hidden]{display:none}
+.adders button{flex:1;padding-inline:0} #lightList .pick,#gearList .pick{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pick.on{border-color:var(--acct);color:var(--acct)}
+.checks.two{grid-template-columns:repeat(2,minmax(0,1fr))} body.nosh .sh{opacity:.4}
+#layerList{display:grid;grid-template-columns:auto minmax(0,1fr) 7em;gap:3px 6px;align-items:center;margin:5px 0;max-height:16em;overflow:hidden auto} #layerList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#exprTable tr.on td{color:var(--acct)} #lightProps[hidden],#ltConeRow[hidden]{display:none}
 body:not(.pixelart) .px,body:not(.haspal) .pal,body.nopost #postRows{opacity:.4} body.nopost .pal{opacity:1}
 #bakeBox{position:sticky;bottom:-10px;margin:auto -3px -10px -8px;padding:7px 11px 10px 8px;background:var(--panel);border-top:1px solid var(--line)}
 .hot{flex:1;background:var(--acc);border-color:var(--acc);color:var(--onacc);min-height:2.35em} .hot:hover{border-color:var(--fg)}
 progress{width:100%;height:8px;appearance:none;border:0;display:block;margin:6px 0} progress::-webkit-progress-bar{background:var(--field)} progress::-webkit-progress-value{background:var(--ok)}
 
-#resBar,#slotBar{grid-row:1;border-top:0;border-bottom:1px solid var(--line)} #viewWrap{grid-row:2} #transport{grid-row:3} #animBar,#itemBar{grid-row:4} #animPanel{grid-row:5} #log{grid-row:6}
-main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto minmax(70px,20vh) minmax(50px,10vh);min-width:0;min-height:0}
+#resBar,#slotBar{grid-row:1;border-top:0;border-bottom:1px solid var(--line)} #viewWrap{grid-row:2} #transport{grid-row:3} #touchBar{grid-row:4} #animBar,#itemBar,#exprBar{grid-row:5} #animPanel{grid-row:6} #log{grid-row:7}
+main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto minmax(70px,20vh) minmax(50px,10vh);min-width:0;min-height:0}
 #viewWrap{position:relative;min-height:0;overflow:hidden;background:var(--field)} #view{position:absolute;inset:0;width:100%;height:100%}
-body:not(.main) #view{cursor:move}
+body:not(.main):not(.fx) #view{cursor:move} body.touching #view{cursor:crosshair}
 #viewMsg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim);pointer-events:none;white-space:pre-line}
 .bar{display:flex;align-items:center;gap:8px;row-gap:4px;padding:5px 8px;border-top:1px solid var(--line);background:var(--panel);flex-wrap:wrap} .bar .gap{flex:1}
 .bar b{font-weight:400;color:var(--acct)} #pvFrame{flex:1 1 80px;width:80px;max-width:170px} #pvAnim{max-width:11em}

@@ -96,6 +96,7 @@ function getClip(a) {
 }
 function restorePose() { for (const [o, p, q, s] of S.rest) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); } }
 function useAnim(a) {
+  S.animNow = a || null;
   const clip = a ? getClip(a) : null;
   if (clip === S.curClip && (clip || !S.curAction)) return;
   S.mixer.stopAllAction(); restorePose();
@@ -108,6 +109,7 @@ function poseAt(t) {
   if (S.pivot.matrixAutoUpdate) S.pivot.rotation.y = 0; else S.pivot.matrix.identity();
   if (S.curAction) { S.curAction.time = t; S.mixer.update(0); }
   for (const n of S.collapse) { const b = S.nodeNames.get(n); if (b) b.scale.setScalar(1e-4); } // hidden bones shrink their skin to a point
+  if (S.onPose) S.onPose(t);
   scene.updateMatrixWorld(true);
 }
 function frameTimes(a) {
@@ -150,6 +152,7 @@ function buildSkinCache() {
 }
 const _M = new THREE.Matrix4();
 function gatherPoints() {
+  if (S.gather) return S.gather();
   const P = S.pts; let k = 0;
   for (const c of S.skin) {
     const m = c.mesh;

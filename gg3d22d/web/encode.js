@@ -1,6 +1,6 @@
 // Palette reduction, outline, GIF and ZIP writers.
 import { bayer } from './post.js';
-export { makePalette, snapColor, applyPalette, applyOutline, makeGif, buildZip, ZipOut, canvasBlob };
+export { makePalette, palIndex, snapColor, applyPalette, applyOutline, makeGif, buildZip, ZipOut, canvasBlob };
 
 // ---------------------------------------------------------------- palette (median cut)
 function collectSamples(imgs, cap = 120000, alphaMin = 128) {
@@ -55,7 +55,7 @@ function makePalette(c, images, cap) {
     }
     return { colors, cache: new Map(), fixed: true };
   }
-  const px = collectSamples(images, cap, c.hardAlpha ? 128 : 1); return medianCut(c.vm ? evenOut(px) : px, Math.min(c.palette, max));
+  const px = collectSamples(images, cap, c.hardAlpha ? 128 : 1); return medianCut(c.vm || c.fx ? evenOut(px) : px, Math.min(c.palette, max));
 }
 // A ready-made palette also covers the outline: use its closest color.
 function snapColor(pal, hex) {
@@ -75,10 +75,21 @@ function applyPalette(img, pal, post) {
   }
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const c = pal.colors[palIndex(pal, d[i], d[i + 1], d[i + 2])]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
 }
-function applyOutline(img, hex) {
+// kind: "out" = one color around the sprite, "sel" = around it in a darker shade of whatever it touches,
+// "in" = one color on the sprite's own edge pixels, "insel" = those pixels darkened
+function applyOutline(img, hex, kind = 'out', pal = null) {
   const w = img.width, h = img.height, d = img.data, m = new Uint8Array(w * h);
   const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
   for (let p = 0; p < w * h; p++) m[p] = d[p * 4 + 3] >= 128 ? 1 : 0;
+  if (kind !== 'out') {
+    const s = new Uint8ClampedArray(d), shade = (i, R, G, B) => { R = R * 0.42 | 0; G = G * 0.38 | 0; B = B * 0.46 | 0; const c = pal ? pal.colors[palIndex(pal, R, G, B)] : [R, G, B]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x, i = p * 4, near = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
+      if (kind === 'sel') { if (m[p]) continue; let n = 0, R = 0, G = 0, B = 0; for (const q of near) if (q >= 0 && m[q]) { n++; R += s[q * 4]; G += s[q * 4 + 1]; B += s[q * 4 + 2]; } if (n) shade(i, R / n, G / n, B / n); }
+      else if (m[p] && near.some(q => q < 0 || !m[q])) { if (kind === 'in') { d[i] = r; d[i + 1] = g; d[i + 2] = b; } else shade(i, s[i], s[i + 1], s[i + 2]); }
+    }
+    return;
+  }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = y * w + x; if (m[p]) continue;
     if ((x > 0 && m[p - 1]) || (x < w - 1 && m[p + 1]) || (y > 0 && m[p - w]) || (y < h - 1 && m[p + w])) { const i = p * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; }

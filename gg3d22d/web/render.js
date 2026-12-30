@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { S, scene, renderer, D2R, yieldUI } from './state.js';
 import { useAnim, poseAt, frameTimes, gatherPoints } from './rig.js';
-import { applyPalette, applyOutline, snapColor } from './encode.js';
 import { vmCamera, vmApplyCamera, vmPlace, updateWeapon } from './viewmodel.js';
-import { placeLights } from './lights.js';
+import { placeLights, frameOf } from './lights.js';
 import { grade } from './post.js';
+import { renderExtras, shadowShift, footprint, keyDir } from './maps.js';
+import { fxDraw } from './fx.js';
+import { dstPrepare, INNER } from './fracture.js';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x4a4a55, 1);
@@ -24,8 +26,14 @@ function mergeExt(a, b) { a.maxAbsSx = Math.max(a.maxAbsSx, b.maxAbsSx); a.maxSy
 function extendExt(e, P, n, c) {
   const cp = Math.cos(c.elev * D2R), sp = Math.sin(c.elev * D2R);
   let mx = e.maxAbsSx, hy = e.maxSy, ly = e.minSy;
+  const cast = c.shadow && c.shadow.type === 'cast' ? shadowShift(c) : null, blob = c.shadow && c.shadow.type === 'blob' ? footprint(P, n) : null, br = blob && blob.r * c.shadow.len / 100;
   for (let d = 0; d < c.dirs; d++) {
     const th = dirAngle(d, c), ct = Math.cos(th), st = Math.sin(th);
+    if (cast) for (let i = 0; i < n; i += 3) { // the shadow has to fit as well
+      const x = P[i], y = P[i + 1], z = P[i + 2], ax = Math.abs(x * ct + z * st - cast[0] * y), sy = -(-x * st + z * ct - cast[1] * y) * sp;
+      if (ax > mx) mx = ax; if (sy > hy) hy = sy; if (sy < ly) ly = sy;
+    }
+    if (blob) { const y = -(-blob.x * st + blob.z * ct) * sp, ry = br * Math.max(0.22, sp); mx = Math.max(mx, Math.abs(blob.x * ct + blob.z * st) + br); hy = Math.max(hy, y + ry); ly = Math.min(ly, y - ry); }
     for (let i = 0; i < n; i += 3) {
       const x = P[i], y = P[i + 1], z = P[i + 2];
       const sx = x * ct + z * st, zr = -x * st + z * ct, sy = y * cp - zr * sp;
@@ -51,18 +59,19 @@ export async function computeFraming(c, anims, onProgress) {
   return { per, glob };
 }
 export async function getFraming(c, anims, onProgress) {
-  const key = JSON.stringify([S.modelVersion, c.vm, c.dirs, c.elev, c.facing, anims.map(a => [a.id, a.frames, a.loop, a.mode])]);
+  const key = JSON.stringify([S.modelVersion, c.vm, c.dirs, c.elev, c.facing, anims.map(a => [a.id, a.frames, a.loop, a.mode, a.fx, a.sim]), c.dst, c.shadow && [c.shadow.type, c.shadow.len, c.keyAngle]]);
   if (S.framingKey === key && S.framing) return S.framing;
   const f = await computeFraming(c, anims, onProgress);
   S.framing = f; S.framingKey = key; return f;
 }
+export const dropPx = c => c.shadow && c.shadow.type === 'drop' ? Math.round(c.shadow.len / 100 * 0.05 * Math.min(c.aw, c.ah)) : 0; // how far a drop shadow sticks out, in art pixels
 export function layoutFor(c, ext) {
   if (c.vm) return { pivotX: c.w / 2, pivotY: c.h, px: c.aw / 2, py: c.ah, wpp: 0 };
   const artRes = c.aw;
   if (!ext || !isFinite(ext.maxSy)) ext = { maxAbsSx: S.height / 2, maxSy: S.height, minSy: 0 };
   const w = 2 * Math.max(ext.maxAbsSx, 1e-6), h = Math.max(ext.maxSy - ext.minSy, 1e-6);
   let span = Math.max(w, h) * (1 + 2 * c.padding / 100) / c.zoom;
-  span *= artRes / Math.max(1, artRes - 2); // keep at least one free pixel on every edge
+  span *= artRes / Math.max(1, artRes - 2 - 2 * dropPx(c)); // keep at least one free pixel on every edge
   const wpp = span / artRes;
   const px = Math.floor(artRes / 2);
   const py = Math.round(((ext.maxSy + ext.minSy) / 2 + span / 2) / wpp);
@@ -104,6 +113,10 @@ function studioEnv() {
 export function setupScene(c) {
   if (!S.model) return;
   if (c.vm) updateWeapon(c);
+  if (c.dst) {
+    if ('#' + INNER.color.getHexString() !== c.dst.inner) { S.matCache.delete(INNER); S.shadeKey = ''; }
+    S.dstCfg = c.dst; for (const a of S.anims) a.raw.duration = c.dst.dur / 1000; dstPrepare(c);
+  }
   const key = c.shading + '|' + c.opaque;
   if (S.shadeKey !== key) {
     S.shadeKey = key;
@@ -128,26 +141,32 @@ export function setupScene(c) {
   }
   hemi.intensity = c.ambient; keyL.intensity = c.key; rimL.intensity = c.key * 0.3;
   const ka = c.keyAngle * D2R;
-  keyL.position.set(Math.sin(ka), 1.4, Math.cos(ka)).multiplyScalar(R * 3);
   rimL.position.set(-Math.sin(ka) * 0.6, 0.9, -1).multiplyScalar(R * 3);
 }
 
-// ---------------------------------------------------------------- rendering one sprite
+function aimKey(c) { // same direction everywhere; only its shadow needs to know where the model is
+  const { C } = frameOf(c), R = S.radius, s = keyL.shadow, k = s.camera; keyL.target.position.copy(C); keyL.position.set(...keyDir(c)).multiplyScalar(R * 3).add(C);
+  if (keyL.castShadow !== c.selfShadow) keyL.castShadow = c.selfShadow; if (!c.selfShadow) return;
+  s.mapSize.set(2048, 2048); s.radius = 2; s.bias = -0.0004; s.normalBias = R * 0.006; k.left = k.bottom = -R * 1.2; k.right = k.top = R * 1.2; k.near = R * 0.5; k.far = R * 9; k.updateProjectionMatrix();
+}
+
+// ---------------------------------------------------------------- rendering one sprite, with its maps and layers if wanted
 export function renderBase(theta, c) {
   const maxW = Math.min(4096, renderer.capabilities.maxRenderbufferSize || 4096, renderer.capabilities.maxTextureSize || 4096);
   let ss = c.ss; while (Math.max(c.w, c.h) * ss > maxW && ss > 1) ss /= 2;
   const W = c.w * ss, H = c.h * ss, dom = renderer.domElement;
   if (dom.width !== W || dom.height !== H) renderer.setSize(W, H, false);
   if (grab.width !== W || grab.height !== H) { grab.width = W; grab.height = H; }
-  placeLights(c); if (c.vm) vmPlace(); else S.pivot.rotation.y = theta;
-  scene.updateMatrixWorld(true);
-  renderer.render(scene, c.cam || (c.vm ? vmCamera : camera));
-  if (c.vm) S.pivot.matrix.identity(); else S.pivot.rotation.y = 0;
-  grabCtx.clearRect(0, 0, W, H); grabCtx.drawImage(dom, 0, 0);
-  let img = grabCtx.getImageData(0, 0, W, H);
-  const f = Math.round(W / c.aw);
-  if (f > 1) img = (c.pixel && c.down === 'nearest') ? nearestDown(img, f) : boxDown(img, f);
-  return grade(img, c.post, !!c.palette);
+  placeLights(c); aimKey(c); if (c.vm) vmPlace(); else S.pivot.rotation.y = theta;
+  scene.updateMatrixWorld(true); if (c.fx) fxDraw(theta, c);
+  const cam = c.cam || (c.vm ? vmCamera : camera), f = Math.round(W / c.aw);
+  const pic = () => { renderer.render(scene, cam); grabCtx.clearRect(0, 0, W, H); grabCtx.drawImage(dom, 0, 0); return grabCtx.getImageData(0, 0, W, H); };
+  const down = (img, kind) => f < 2 ? img : kind === 'id' || c.pixel && c.down === 'nearest' ? nearestDown(img, f) : boxDown(img, f);
+  try {
+    const img = grade(down(pic()), c.post, !!c.palette);
+    if (c.maps.length || c.layers.length || c.shadow || c.inner) renderExtras(img, c, pic, down, cam);
+    return img;
+  } finally { if (c.vm) S.pivot.matrix.identity(); else S.pivot.rotation.y = 0; }
 }
 function boxDown(img, f) {
   const W = img.width, w = Math.floor(W / f), h = Math.floor(img.height / f), s = img.data, out = new ImageData(w, h), d = out.data, nn = f * f;
@@ -163,15 +182,4 @@ function nearestDown(img, f) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((y * f + m) * W + x * f + m) * 4, o = (y * w + x) * 4; d[o] = s[i]; d[o + 1] = s[i + 1]; d[o + 2] = s[i + 2]; d[o + 3] = s[i + 3]; }
   return out;
 }
-// base ImageData (art resolution) -> final sprite canvas (sprite resolution)
-export function finishFrame(base, pal, c) {
-  const w = base.width, h = base.height, img = new ImageData(new Uint8ClampedArray(base.data), w, h), d = img.data;
-  if (c.hardAlpha) for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 128 ? 255 : 0;
-  if (pal) applyPalette(img, pal, c.post);
-  if (c.outline) applyOutline(img, snapColor(pal, c.outlineColor));
-  const small = document.createElement('canvas'); small.width = w; small.height = h; small.getContext('2d').putImageData(img, 0, 0);
-  if (c.ps === 1) return { canvas: small, img };
-  const big = document.createElement('canvas'); big.width = c.w; big.height = c.h;
-  const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false; bx.drawImage(small, 0, 0, c.w, c.h);
-  return { canvas: big, img };
-}
+// what happens to the picture after this is in pixels.js

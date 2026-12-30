@@ -1,11 +1,16 @@
 // The bake: render every frame, then write sheets, frames, GIFs, contact sheet, metadata and the QC report.
-// Both tabs go through here; `c.vm` switches the few steps that differ.
+// Main, viewmodels, effects and destruction go through here; `c.vm`, `c.fx` and `c.dst` switch the few steps that differ.
+// Items and portraits, which have no frames, are baked by items.js.
 import * as THREE from 'three';
 import { $, S, flags, cfg, log, slug, pad3, D2R, DIR_NAMES, EXPECTED, yieldUI, DirOut, api } from './state.js';
 import { useAnim, poseAt, frameTimes, frameMs, getClip, autoMode } from './rig.js';
 import { makePalette, snapColor, makeGif, buildZip, ZipOut, canvasBlob } from './encode.js';
-import { computeFraming, layoutFor, applyCamera, setupScene, renderBase, finishFrame, dirAngle } from './render.js';
+import { computeFraming, layoutFor, applyCamera, setupScene, renderBase, dirAngle, dropPx } from './render.js';
 import { vmPrepare, vmPose } from './viewmodel.js';
+import { finishFrame, finishMap } from './pixels.js';
+import { mapFile, layerNames, idTable, depthRange, softPx } from './maps.js';
+import { touchKey, touchBox } from './touch.js';
+import { writeEngines } from './engines.js';
 
 export function setProgress(v, text) { $('prog').value = v; if (text !== undefined) $('progText').textContent = text; }
 export const mkCanvas =(w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; };
@@ -24,6 +29,50 @@ function unpack(p) {
   for (let y = 0; y < p.img.height; y++) out.data.set(p.img.data.subarray(y * n, (y + 1) * n), ((p.y + y) * p.w + p.x) * 4);
   return out;
 }
+// the same for a picture with its maps and layers hanging on it
+const each = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
+function packAll(img) { const p = pack(img); if (img.maps) p.maps = each(img.maps, pack); if (img.layers) p.layers = each(img.layers, packAll); return p; }
+function unpackAll(p) { const img = unpack(p); if (p.maps) img.maps = each(p.maps, unpack); if (p.layers) img.layers = each(p.layers, unpackAll); return img; }
+const withLayers = p => [p, ...(p.layers ? Object.values(p.layers) : Object.values(p.img.layers || {}).map(whole))];
+const joinBox = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
+
+// Every extra picture that belongs to one finished sprite: { normal: canvas, shadow: canvas, layer_armor: canvas, layer_armor_normal: canvas ... }
+export function extraPics(base, fin, pal, c, steady = null) {
+  const o = {}; for (const k of c.maps) o[mapFile[k]] = finishMap(base, k, fin, c);
+  if (c.shadow && c.shadow.out !== 'under') o.shadow = finishMap(base, 'shadow', fin, c);
+  for (const l of c.layers) { const f = finishFrame(base.layers[l], pal, c, { layer: true, steady: steady && (steady[l] = steady[l] || {}) }); o['layer_' + slug(l)] = f.canvas; for (const k of c.maps) o[`layer_${slug(l)}_${mapFile[k]}`] = finishMap(base.layers[l], k, f, c); }
+  return o;
+}
+export const hexOf = p => '#' + p.map(v => v.toString(16).padStart(2, '0')).join('');
+// The part of the settings every tab shares, for metadata.json
+export const lookMeta = (c, pal) => ({
+  lights: c.lights, postProcess: c.post, supersampling: c.ss, shading: c.shading, selfShadow: c.selfShadow, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null,
+  outline: c.outline ? snapColor(pal, c.outlineColor) : null, outlineKind: c.outline ? c.outlineKind : null, innerLines: c.inner, removeSpecks: c.clean, stopFlicker: c.steady, shadow: c.shadow,
+});
+export function mapMeta(c) {
+  const o = {}; if (c.maps.includes('n')) o.normalMap = { space: 'camera', green: c.flipG ? 'down' : 'up' };
+  if (c.maps.includes('d')) { const [a, b] = depthRange(c); o.depthMap = { white: +a.toPrecision(6), black: +b.toPrecision(6), unit: 'model units from the camera' }; }
+  if (c.maps.includes('id')) o.materialIds = idTable().map(t => ({ name: t.name, color: hexOf(t.color) })); return o;
+}
+
+// Destruction: every piece alone, turning once around, at the size it has in the main sheets.
+const alone = new THREE.OrthographicCamera();
+async function renderDebris(c, wpp) {
+  const list = S.pieces.slice(0, 200).filter(p => p.r * 2 / wpp >= 1.5); if (!list.length) return null;
+  const n = Math.min(1024, Math.ceil(2 * list[0].r / wpp) + 4), h = n * wpp / 2, R = S.radius, e = c.elev * D2R, r = list[0].r; useAnim(null); poseAt(0);
+  Object.assign(alone, { left: -h, right: h, top: h, bottom: -h, near: R, far: R * 8 }); alone.position.set(0, Math.sin(e), Math.cos(e)).multiplyScalar(R * 4); alone.lookAt(0, 0, 0); alone.updateProjectionMatrix();
+  const d = { ...c, aw: n, ah: n, w: n * c.ps, h: n * c.ps, shadow: null, layers: [], cam: alone, depth: [R * 4 - r, R * 4 + r] }, rows = [], ax = new THREE.Vector3();
+  for (const p of S.pieces) p.mesh.visible = false;
+  try {
+    for (const [i, p] of list.entries()) {
+      p.mesh.visible = true; p.mesh.position.set(0, 0, 0); ax.set(Math.sin(i * 2.4) * 0.5, 1, Math.cos(i * 1.7) * 0.5).normalize(); const row = [];
+      for (let k = 0; k < c.debris; k++) { p.mesh.quaternion.setFromAxisAngle(ax, 2 * Math.PI * k / c.debris); row.push(renderBase(dirAngle(0, c), d)); }
+      p.mesh.visible = false; rows.push(row); if (i % 6 === 5) await yieldUI();
+    }
+  } finally { poseAt(0); }
+  return { d, rows, list };
+}
+
 // smallest box (in art pixels) holding every visible pixel of the given frames
 function pixelBounds(packs, alphaMin, grow) {
   let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1, W = 0, H = 0;
@@ -48,12 +97,14 @@ export async function bake(zip) {
   log(`Baking ${anims.length} animation(s), ${vm ? 'first-person view' : c.dirs + ' directions'}, ${c.w}x${c.h}${c.pixel ? `, pixel size ${c.ps}` : ''} ...`, 'head');
   try {
     setupScene(c); if (vm) vmPrepare(c);
+    if (c.wLayers) { c.layers = layerNames(); if (c.layers.length < 2) { c.layers = []; qc.warnings.push('Layers: everything is in one layer, so there are no layer sheets. Give meshes different layer names, or add gear.'); } }
+    const hipBone = S.id === 'main' ? S.rootBone : null, puffs = c.fx || c.dst;
     // unique file names
     const usedSlugs = new Set();
     for (const a of anims) { let s = slug(a.name), b = s, i = 2; while (usedSlugs.has(s.toLowerCase())) s = b + '_' + i++; usedSlugs.add(s.toLowerCase()); a.slug = s; }
     // missing / broken animations
     const names = anims.map(a => a.name.toLowerCase());
-    const missing = EXPECTED[S.id].filter(n => !names.includes(n));
+    const missing = (EXPECTED[S.id] || []).filter(n => !names.includes(n));
     if (missing.length) qc.info.push(`Standard actions not present: ${missing.join(', ')}`);
     const usable = [];
     for (const a of anims) {
@@ -86,11 +137,11 @@ export async function bake(zip) {
         for (let f = 0; f < ts.length; f++) {
           useAnim(a); poseAt(ts[f]);
           if (vm) marks[f] = vmPose(c, a, f);
-          if (S.rootBone) S.rootBone.getWorldPosition(hip);
+          if (hipBone) hipBone.getWorldPosition(hip);
           for (let d = 0; d < c.dirs; d++) {
             const th = dirAngle(d, c);
-            bases[d][f] = (vm ? pack : whole)(renderBase(th, c));
-            if (S.rootBone && !vm) {
+            bases[d][f] = (vm ? packAll : whole)(renderBase(th, c));
+            if (hipBone) {
               const ct = Math.cos(th), st = Math.sin(th), sx = hip.x * ct + hip.z * st, zr = -hip.x * st + hip.z * ct;
               hips[d][f] = { x: (L.px + sx / L.wpp) * c.ps, y: (L.py - (-zr * sp) / L.wpp) * c.ps };
             }
@@ -105,14 +156,21 @@ export async function bake(zip) {
 
     // ---- shared palette
     if (c.palette) { setProgress(0.6, 'Building palette ...'); await yieldUI(); }
-    const pal = makePalette(c, R.flatMap(r => r.bases.flat().map(p => p.img)), 200000);
+    const debris = c.dst && c.debris ? await renderDebris(c, shared.wpp) : null;
+    const pal = makePalette(c, [...R.flatMap(r => r.bases.flat().flatMap(withLayers).map(p => p.img)), ...(debris ? debris.rows.flat() : [])], 200000);
 
     // ---- cell: the part of the frame that lands in the sheet (all of it, unless a viewmodel is trimmed)
     const full = { x: 0, y: 0, w: c.w, h: c.h };
     const toCell = b => b ? { x: b.x * c.ps, y: b.y * c.ps, w: b.w * c.ps, h: b.h * c.ps } : full;
-    const aMin = c.hardAlpha ? 128 : 1, grow = c.outline ? 1 : 0;
-    if (vm && c.trim === 'anim') for (const r of R) r.cell = toCell(pixelBounds(r.bases[0], aMin, grow));
-    else { const all = vm && c.trim === 'shared' ? toCell(pixelBounds(R.flatMap(r => r.bases[0]), aMin, grow)) : full; for (const r of R) r.cell = all; }
+    const aMin = c.hardAlpha ? 128 : 1, grow = c.outline ? 1 : 0, keyOf = (r, d, f) => touchKey(c, r.a.name, r.ts.length, d, f);
+    const usedBox = list => { // everything that can end up visible: sprite, layers, drop shadow, painted pixels
+      let b = pixelBounds(list.flatMap(r => r.bases[0].flatMap(withLayers)), aMin, grow);
+      if (b && c.shadow) { const s = Math.ceil(softPx(c) * 2), k = dropPx(c), x = Math.max(0, b.x + Math.min(0, k - s)), y = Math.max(0, b.y + Math.min(0, k - s)); b = { x, y, w: Math.min(c.aw, b.x + b.w + k + s) - x, h: Math.min(c.ah, b.y + b.h + k + s) - y }; }
+      for (const r of list) for (let f = 0; f < r.ts.length; f++) { const t = touchBox(keyOf(r, 0, f), c.aw); if (t) { const q = { x: t[0], y: t[1], w: t[2] - t[0] + 1, h: t[3] - t[1] + 1 }; b = b ? joinBox(b, q) : q; } }
+      return toCell(b);
+    };
+    if (vm && c.trim === 'anim') for (const r of R) r.cell = usedBox([r]);
+    else { const all = vm && c.trim === 'shared' ? usedBox(R) : full; for (const r of R) r.cell = all; }
 
     // ---- contact sheet layout (directions as rows; viewmodels wrap their single row)
     const maxFrames = Math.max(...R.map(r => r.ts.length));
@@ -136,18 +194,21 @@ export async function bake(zip) {
     const gcv = mkCanvas(gcols * gw, grows * gh + 16);
     const gx = gcv.getContext('2d', { willReadFrequently: true });
     const allGif = [];
-    const look = { lights: c.lights, postProcess: c.post, supersampling: c.ss, shading: c.shading, pixelArt: c.pixel, pixelSize: c.ps, downscale: c.pixel ? c.down : 'area', paletteColors: c.palette || null, paletteName: c.fixedPalette ? c.fixedPalette.label : null, outline: c.outline ? snapColor(pal, c.outlineColor) : null };
+    const look = lookMeta(c, pal), wantFiles = Object.values(c.engines).some(Boolean), engineFrames = [];
     const meta = vm ? {
       viewmodel: charName, type: 'viewmodel', generator: 'gg3d22d', created: new Date().toISOString(),
       settings: { screenWidth: c.w, screenHeight: c.h, displayAspect: +c.aspect.toFixed(4), projection: 'perspective', horizontalFovDeg: c.fov, camera: c.camNode || 'model origin', cameraFollow: c.follow, handedness: c.mirror ? 'left' : 'right', trim: c.trim, muzzleFlash: c.flash, ...look },
     } : {
-      character: charName, type: 'directional', generator: 'gg3d22d', created: new Date().toISOString(),
+      character: charName, type: c.fx ? 'effects' : c.dst ? 'destruction' : 'directional', generator: 'gg3d22d', created: new Date().toISOString(),
       settings: { directions: c.dirs, resolution: c.res, cameraElevationDeg: c.elev, projection: 'orthographic', facingOffsetDeg: c.facing, framing: c.framing, paddingPercent: c.padding, zoom: c.zoom, ...look },
       frameWidth: c.res, frameHeight: c.res,
       pivot: { x: shared.pivotX, y: shared.pivotY },
       directions: Array.from({ length: c.dirs }, (_, d) => ({ index: d, name: DIR_NAMES[c.dirs][d], angleDeg: +(d * 360 / c.dirs).toFixed(4), row: d })),
     };
-    meta.palette = pal ? pal.colors.map(([r, g, b]) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')) : null;
+    if (c.dst) meta.settings.destruction = { ...c.dst, pose: S.poses[c.dst.pose] ? S.poses[c.dst.pose].name : null, pieces: S.pieces.length };
+    if (c.wLayers) meta.layers = c.layers;
+    Object.assign(meta, mapMeta(c));
+    meta.palette = pal ? pal.colors.map(hexOf) : null;
     meta.animations = [];
     const qcPivots = new Set();
     const DIRN = DIR_NAMES[c.dirs];
@@ -162,7 +223,9 @@ export async function bake(zip) {
         frameWidth: cell.w, frameHeight: cell.h, pivot, sheetWidth: sheet.width, sheetHeight: sheet.height };
       if (vm) Object.assign(am, { sheetColumns: cols, sheetRows: rows, order: 'left to right, then down', screenOffset: { x: cell.x, y: cell.y } });
       else Object.assign(am, { worldUnitsPerPixel: +(L.wpp / c.ps).toPrecision(6), rows: 'directions', columns: 'frames' });
+      if (c.fx) am.effect = a.fx; if (c.dst) am.variation = a.sim;
       am.frames = [];
+      const extra = {}, steady = Array.from({ length: c.dirs }, () => ({ main: {}, layers: {} })), mine = [];
       qcPivots.add(L.pivotX + ',' + L.pivotY);
       let clipped = [], empty = [], topped = [], grounded = false, maxJump = 0, maxDrift = 0, lowMin = Infinity, lowMax = -Infinity, floatPx = Infinity;
       const gifFrames = [];
@@ -175,14 +238,14 @@ export async function bake(zip) {
         gx.fillStyle = '#2a2a33'; gx.fillRect(0, 0, gcv.width, gcv.height);
         gx.imageSmoothingEnabled = !c.pixel;
         for (let d = 0; d < c.dirs; d++) {
-          const fin = finishFrame(unpack(r.bases[d][f]), pal, c);
+          const base = unpackAll(r.bases[d][f]), fin = finishFrame(base, pal, c, { key: keyOf(r, d, f), steady: steady[d].main }), more = extraPics(base, fin, pal, c, steady[d].layers);
           const X = (vm ? f % cols : f) * cell.w, Y = (vm ? Math.floor(f / cols) : d) * cell.h;
           sx.drawImage(fin.canvas, cell.x, cell.y, cell.w, cell.h, X, Y, cell.w, cell.h);
           const file = `frames/${a.slug}/${vm ? a.slug : DIRN[d]}_${pad3(f)}.png`;
-          if (c.wFrames) {
-            let cv = fin.canvas; if (cell !== full) { cv = mkCanvas(cell.w, cell.h); cv.getContext('2d').drawImage(fin.canvas, -cell.x, -cell.y); }
-            await out.write(root + file, await canvasBlob(cv));
-          }
+          for (const [k, cv] of Object.entries(more)) { if (!extra[k]) extra[k] = mkCanvas(sheet.width, sheet.height); extra[k].getContext('2d').drawImage(cv, cell.x, cell.y, cell.w, cell.h, X, Y, cell.w, cell.h); }
+          const cut = s => { if (cell === full) return s; const cv = mkCanvas(cell.w, cell.h); cv.getContext('2d').drawImage(s, -cell.x, -cell.y); return cv; };
+          if (c.wFrames) await out.write(root + file, await canvasBlob(cut(fin.canvas)));
+          if (wantFiles) { const tag = c.dirs > 1 ? `${a.slug}_${DIRN[d]}` : a.slug; mine.push({ d, name: `${tag}_${pad3(f)}`, tag, loop: a.loop, ms: r.ms, cv: cut(fin.canvas), maps: each(more, cut), sheet: am.sheet, normalSheet: more.normal ? `${a.slug}_normal.png` : '', x: X, y: Y, w: cell.w, h: cell.h, pivot }); }
           const fm = { frame: f, timeMs: +(ts[f] * 1000).toFixed(3), durationMs: +r.ms.toFixed(3), x: X, y: Y, w: cell.w, h: cell.h, pivot, file: c.wFrames ? file : undefined };
           if (vm) {
             const mk = r.marks[f]; fm.screenX = cell.x; fm.screenY = cell.y;
@@ -231,11 +294,13 @@ export async function bake(zip) {
       }
       if (csx) csY += rowsOf(r) * thH + 10;
       await out.write(root + am.sheet, await canvasBlob(sheet));
+      if (Object.keys(extra).length) { am.extraSheets = {}; for (const [k, cv] of Object.entries(extra)) { am.extraSheets[k] = `${a.slug}_${k}.png`; await out.write(root + am.extraSheets[k], await canvasBlob(cv)); } }
+      engineFrames.push(...mine.sort((x, y) => x.d - y.d)); // sort keeps the frame order inside a direction
       meta.animations.push(am);
       // per-animation QC summary
       const list = l => `${l.slice(0, 8).join(', ')}${l.length > 8 ? ' ...' : ''}`;
       if (empty.length) {
-        const leaving = vm && (a.proc || /draw|holster/i.test(a.name)); // a gun may start or end off screen here
+        const leaving = empty.length < N * c.dirs && (puffs || vm && (a.proc || /draw|holster/i.test(a.name))); // a gun may start or end off screen here, smoke may be gone
         (leaving ? qc.info : qc.errors).push(`${a.name}: ${empty.length} empty frame(s): ${list(empty)}`);
       }
       if (vm) {
@@ -249,11 +314,11 @@ export async function bake(zip) {
         const jumpLimit = Math.max(2, c.res * 0.04);
         if (clipped.length) qc.errors.push(`${a.name}: ${clipped.length} frame(s) touch the sprite edge (clipped): ${list(clipped)}. Lower the zoom or raise the padding.`);
         else qc.passed.push(`${a.name}: no clipped frames`);
-        if (S.rootBone) {
+        if (hipBone) {
           if (maxJump > jumpLimit) qc.warnings.push(`${a.name}: root bone jumps up to ${maxJump.toFixed(1)}px between consecutive frames${am.rootMotion === 'off' ? ' (root motion is on; set Root motion to "remove drift" or "lock")' : ''}.`);
           else qc.passed.push(`${a.name}: positioning stable (max root step ${maxJump.toFixed(1)}px, max offset from pivot ${maxDrift.toFixed(1)}px)`);
         }
-        if (isFinite(lowMin)) {
+        if (isFinite(lowMin) && !puffs) {
           qc.info.push(`${a.name}: lowest opaque pixel y=${lowMin}..${lowMax} (pivot y=${L.pivotY})`);
           if (floatPx > c.res * 0.06) qc.warnings.push(`${a.name}: character never reaches the ground line, floats ${floatPx}px above the pivot in every frame.`);
         }
@@ -263,6 +328,17 @@ export async function bake(zip) {
       for (let k = 0; k < Math.min(reps, 3); k++) allGif.push(...gifFrames);
       if (!a.loop && gifFrames.length) allGif.push({ img: gifFrames[gifFrames.length - 1].img, delayMs: 500 });
     }
+    if (debris) { // one row per piece, biggest first
+      const { d, rows, list } = debris, max = Math.floor(16384 / d.h), per = Math.ceil(rows.length / max), sheets = {}, W = d.w * c.debris; if (per * W > 16384) throw new Error('the debris sheet would be too large. Use fewer pieces, fewer frames per turn or a smaller sprite size.');
+      const put = (k, cv, x, y) => { if (!sheets[k]) sheets[k] = mkCanvas(W * per, Math.min(rows.length, max) * d.h); sheets[k].getContext('2d').drawImage(cv, x, y); }, pieces = [];
+      rows.forEach((row, i) => { const x0 = Math.floor(i / max) * W, y = i % max * d.h, st = {}; pieces.push({ index: i, x: x0, y, radiusPx: +(list[i].r / shared.wpp * c.ps).toFixed(1) });
+        row.forEach((base, k) => { const fin = finishFrame(base, pal, d, { steady: st }), more = extraPics(base, fin, pal, d); put('', fin.canvas, x0 + k * d.w, y); for (const [q, cv] of Object.entries(more)) put('_' + q, cv, x0 + k * d.w, y);
+          if (wantFiles) engineFrames.push({ name: `piece_${pad3(i)}_${pad3(k)}`, tag: 'piece_' + pad3(i), loop: true, ms: 60, cv: fin.canvas, maps: more, sheet: 'debris.png', normalSheet: more.normal ? 'debris_normal.png' : '', x: x0 + k * d.w, y, w: d.w, h: d.h, pivot: { x: d.w / 2, y: d.h / 2 } }); }); });
+      for (const [k, cv] of Object.entries(sheets)) await out.write(root + `debris${k}.png`, await canvasBlob(cv));
+      meta.debris = { sheet: 'debris.png', frameWidth: d.w, frameHeight: d.h, framesPerTurn: c.debris, rows: 'pieces, biggest first', columns: 'one full turn', pieces };
+      const tiny = Math.min(200, S.pieces.length) - list.length; if (tiny > 0) qc.info.push(`${tiny} piece(s) are smaller than 2 pixels and are not in the debris sheet`);
+    }
+    if (wantFiles) { setProgress(0.9, 'Writing engine files ...'); await yieldUI(); meta.engineFiles = await writeEngines(out, root, charSlug, c, engineFrames); }
     // global QC
     const pv = [...qcPivots], count = meta.animations.reduce((s, m) => s + m.frames.length, 0);
     if (vm) qc.passed.push(`All ${count} frames share one ${c.w}x${c.h} screen, so animations can be swapped without the gun jumping`);

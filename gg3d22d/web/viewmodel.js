@@ -140,6 +140,7 @@ function paintFlash(hex) {
   x.restore(); flashTex.needsUpdate = true;
 }
 export function vmHideFlash() { flash.visible = flashL.visible = false; }
+export function vmFlashOff() { const on = flash.visible; flash.visible = false; return () => { flash.visible = on; }; } // for map and layer passes
 
 // ---------------------------------------------------------------- per-frame view matrix and tracked points
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _t = new THREE.Matrix4();

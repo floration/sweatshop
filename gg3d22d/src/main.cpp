@@ -170,6 +170,12 @@ static void api(SOCKET s, Request& r) {
         if (r.method == "POST") { writeFile(g_data + L"\\settings.json", r.body); return reply(s, 200, "ok"); }
         std::string t; readFile(g_data + L"\\settings.json", t); return reply(s, 200, t, "application/json");
     }
+    if (cmd == "store") { // touch-ups and look presets: one small JSON file per name
+        std::string n = query(r.query, "name"); if (n.empty() || n.size() > 20 || n.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos) return reply(s, 400, "Bad name");
+        std::wstring p = g_data + L"\\store_" + wide(n) + L".json";
+        if (r.method == "POST") return writeFile(p, r.body) ? reply(s, 200, "ok") : reply(s, 500, "Could not write the settings folder");
+        std::string t; readFile(p, t); return reply(s, 200, t, "application/json");
+    }
     if (cmd == "fonts") return reply(s, 200, installedFonts(), "application/json");
     if (cmd == "font") { // the one font the user loaded from a file
         if (r.method == "POST") return writeFile(g_data + L"\\userfont.bin", r.body) ? reply(s, 200, "ok") : reply(s, 500, "Could not write the settings folder");

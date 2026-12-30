@@ -1,13 +1,18 @@
-# Runs the self test parts side by side (they share nothing but the exe) and prints their reports.
-$parts = 'main', 'rifle', 'pixel', 'character', 'look', 'res', 'hd', 'items', 'lights', 'post'
+# Runs the self test parts (they share nothing but the exe), four at a time and at low priority so the PC stays usable, and prints their reports.
+$parts = 'post', 'maps', 'debris', 'hd', 'pixel', 'res', 'fx', 'touch', 'rifle', 'face', 'lights', 'items', 'look', 'main', 'character', 'engines'
 foreach ($p in $parts) { $f = "test_results\selftest_$p.txt"; if (Test-Path $f) { Remove-Item $f } }
-$run = foreach ($p in $parts) { $x = Start-Process -FilePath (Resolve-Path 'gg3d22d.exe') -ArgumentList "--selftest=$p" -PassThru; $null = $x.Handle; $x }
+[Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' # the windows started below inherit it
+$exe = (Resolve-Path 'gg3d22d.exe').Path; $code = @{}; $live = @{}; $next = 0
+while ($next -lt $parts.Count -or $live.Count) {
+  while ($next -lt $parts.Count -and $live.Count -lt 4) { $x = Start-Process -FilePath $exe -ArgumentList "--selftest=$($parts[$next])" -PassThru; $null = $x.Handle; $live[$parts[$next]] = $x; $next++ }
+  foreach ($p in @($live.Keys)) { if ($live[$p].HasExited) { $code[$p] = $live[$p].ExitCode; $live.Remove($p) } }
+  Start-Sleep -Milliseconds 100
+}
 $bad = 0
-for ($i = 0; $i -lt $parts.Count; $i++) {
-  $run[$i].WaitForExit()
-  $f = "test_results\selftest_$($parts[$i]).txt"
-  if (Test-Path $f) { Get-Content $f -Encoding UTF8 } else { "[$($parts[$i])] no report" }
-  if ($run[$i].ExitCode -ne 0 -or -not (Test-Path $f)) { $bad++ }
+foreach ($p in $parts) {
+  $f = "test_results\selftest_$p.txt"
+  if (Test-Path $f) { Get-Content $f -Encoding UTF8 } else { "[$p] no report" }
+  if ($code[$p] -ne 0 -or -not (Test-Path $f)) { $bad++ }
 }
 # Slider handles must be exactly one clean pixel wide in the real screenshot.
 Add-Type -AssemblyName System.Drawing

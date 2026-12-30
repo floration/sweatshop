@@ -1,6 +1,6 @@
 GG3D22D
 =======
-Turns 3D models into 2D game sprites. Three tabs, each with its own model, animations and
+Turns 3D models into 2D game sprites. Six tabs, each with its own model, animations and
 settings:
 
   Main            the Sprite Baker from ../experiments: a rigged character plus animation
@@ -8,6 +8,9 @@ settings:
   2D Viewmodels   first-person arms and guns become screen-ready 2D viewmodel sheets, like
                   the pre-rendered guns in late-90s shooters.
   Inventory Items many models at once, all turned the same way, become matching item icons.
+  Portraits       a close-up of a character's head with a set of expressions.
+  Effects         explosions, fire, smoke, magic and more, made of particles. No model needed.
+  Destruction     breaks a model into pieces that fly, bounce and come to rest.
 
 Run gg3d22d_prebuilt.exe. It is a single file and works offline. It uses the WebView2
 runtime that comes with Windows 10 and 11; without it, the app opens in an Edge window.
@@ -83,11 +86,72 @@ Output: <your folder>/output/<set name>/
   contact_sheet.png   every icon with its name
 
 
+PORTRAITS
+---------
+1. Load a character or a head. The head bone is found by itself; "Load sample robot" gives
+   you something to play with.
+2. Drag in the preview to turn, Shift+drag to move, wheel to zoom.
+3. Add expressions in the table, press Edit, and use the sliders.
+Models with their own face shapes (morph targets) use those. Models without get the face mesh
+pushed instead: open "Face points", turn Guides on, and line the marks up with mouth, eyes and
+brows. Helmets and masks barely move. "Talk + blink" adds 2 mouth frames and a blink to every
+expression. Light setups: soft, dramatic, rim, under, night. The backdrop can be baked in.
+
+
+EFFECTS
+-------
+Explosion, fire, smoke, dust, muzzle flash, impact sparks, magic burst, magic circle, heal,
+lightning, water splash, blood. Add as many as you like, then tune the one being shown: three
+colors, size, density, speed, gravity, swirl and so on. "Random" gives a new variation.
+Loops close exactly. "Per animation" scale fills each sprite; "Shared by all" keeps the
+effects in proportion to each other.
+
+
+DESTRUCTION
+-----------
+1. Load anything ("Load sample crate" to try). An animation file can supply the pose.
+2. Pieces: chunks, finer near the hit, splinters, body parts (needs a skeleton), loose parts.
+   Cut faces are closed and get the inside color.
+3. Blast: where it is hit, force, spin, gravity, bounce. "Add variation" = same pieces,
+   another flight. At the end pieces can stay, shrink, sink or blink out.
+Bakes the whole blast plus debris.png: every piece alone, turning once around. Pieces hit the
+ground but not each other.
+
+
 MAIN
 ----
 Same settings and output as the original: directions, elevation, facing offset, framing,
 padding, zoom, sprite size, supersampling, shading, pixel art, palette, root motion.
 New: a Reflections slider (0 = as before), for GLB models with metal that renders black.
+Gear & layers       put helmets, armor and weapons on the character. Skinned gear follows the
+                    skeleton, everything else hangs on a bone. Every mesh belongs to a layer;
+                    "Layers" under Extra sheets writes one sheet per layer. They line up, and
+                    are cut out where the body is in front of them.
+
+
+EXTRA SHEETS, SHADOWS, CLEANUP (right panel)
+------------------------------
+Extra sheets        normal, depth, glow and material ID, pixel for pixel like the color sheet.
+                    "Show" above the table previews them. "Flip green" is for Unreal/DirectX.
+Shadow              soft blob, real cast shadow, or drop shadow; into the sprite, as its own
+                    sheet, or both. "Self-shadow" lets the key light shade the model itself.
+Pixel cleanup       in pixel-art mode: Remove specks, Stop flicker (keeps a pixel's color from
+                    jumping between frames), Inner lines, four kinds of outline.
+Touch up            paint on the finished sprite: Paint, Erase, Restore, Pick color, Undo.
+                    Strokes are kept apart from the render and go back on after every change
+                    and bake. They belong to one frame of one model file, and start empty when
+                    the frame count, direction count or sprite size changes.
+Look presets        save light, shading, palette and post process under a name.
+Batch               pick many models or a folder; each is baked with the current settings.
+
+
+GAME ENGINES (Files, right panel)
+------------
+Packed atlas   <name>_atlas.png + .json, trimmed. Extra sheets use the same layout.
+Godot 4        <name>.tres, a SpriteFrames resource. Keep it next to the sheets.
+Unity          <name>_unity.json and Editor/GG3D22DImporter.cs. Copy the whole folder into
+               Assets; the script slices the sheets and makes animation clips.
+Aseprite       <name>.aseprite with frames, timing and tags.
 
 
 LIGHT BOX (all tabs, in the right panel)
@@ -104,7 +168,7 @@ own lights, set Ambient, Key light and Reflections to 0. "Unlit" shading ignores
 Every tab keeps its own lights between runs; "Use in all tabs" copies them over the others.
 Lights stay put while a character turns through its directions, so every direction is lit
 from the same side. In Inventory Items every item gets the same lights; the box shows the
-first one. There are no cast shadows. The lights used are saved in metadata.json.
+first one. Only the key light can cast shadows. The lights used are saved in metadata.json.
 
 
 POST PROCESS (all tabs, in the right panel)
@@ -133,6 +197,7 @@ OUTPUT
   idle.png, fire.png ...   one sheet per animation
                              Main: rows = directions, columns = frames
                              Viewmodels: frames left to right, then down
+  idle_normal.png ...      extra sheets: _normal _depth _glow _id _shadow _layer_<name>
   frames/<anim>/...        every frame as its own PNG
   metadata.json            timing, sheet coordinates and pivot for every frame, plus settings
   preview.gif, previews/   GIFs
@@ -147,14 +212,16 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs in ten
-off-screen windows at once and leaves screenshots in test_results\. "build.bat notest"
-skips it.
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs 16
+parts in off-screen windows, four at a time, and leaves screenshots in test_results\.
+"build.bat notest" skips it.
 
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
 web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
-                  items (inventory tab), lights (light box), post (color sliders),
+                  items (inventory tab), portrait, fx (effects), fracture (destruction),
+                  maps (extra sheets, shadows, layers), gear, pixels (cleanup), touch,
+                  engines (atlas and engine files), lights (light box), post (color sliders),
                   look (themes and fonts), selftest, palettes (made by tools/mkpalettes.ps1)
 web/vendor/       three.js 0.160.0 (MIT license, see LICENSE there)
 

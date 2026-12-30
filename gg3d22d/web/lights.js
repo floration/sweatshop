@@ -14,9 +14,10 @@ THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replac
 
 // ---------------------------------------------------------------- the lights in the scene
 // Where the box sits in the world: center, model size, and half the box width.
-function frameOf(c) {
+export function frameOf(c) {
   const C = new THREE.Vector3(); let U = 1;
   if (c.inv) U = S.radius * 2;
+  else if (c.por) U = (c.cropH || S.height) * 0.6; // around the head, which sits at the origin
   else if (!c.vm) { C.y = S.height / 2; U = S.radius / 1.5; }
   else if (S.vm) {
     const m = c.mirror ? -1 : 1, v = S.vm, k = v.size / 100;

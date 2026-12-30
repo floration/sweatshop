@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/style.css">
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/":"/vendor/"}}</script>
 </head>
+<!-- data-tabs lists the tabs an element is shown in; without it, all of them. data-own marks controls that belong to a list entry instead of the tab's settings. -->
 <body class="main">
 <header>
   <h1>gg3d22d</h1>
@@ -13,6 +14,9 @@
     <button class="tab on" data-ws="main">Main</button>
     <button class="tab" data-ws="vm">2D Viewmodels</button>
     <button class="tab" data-ws="inv">Inventory Items</button>
+    <button class="tab" data-ws="por">Portraits</button>
+    <button class="tab" data-ws="fx">Effects</button>
+    <button class="tab" data-ws="dst">Destruction</button>
   </nav>
   <span id="tagline"></span>
   <button id="openLook">Settings</button>
@@ -36,45 +40,122 @@
 <!-- ============ LEFT: what goes in and where it sits ============ -->
 <aside id="left">
   <h2>Source</h2>
-  <details open><summary><span class="no-inv">Model</span><span class="only-inv">Models</span></summary>
-    <label class="file only-inv">Add as many as you like (FBX / GLB / GLTF)<input type="file" id="inItems" accept=".fbx,.glb,.gltf" multiple></label>
-    <label class="file no-inv"><span class="only-main">Base model (FBX / GLB / GLTF)</span><span class="only-vm">Arms + gun, or just a gun (FBX / GLB / GLTF)</span><input type="file" id="inBase" accept=".fbx,.glb,.gltf"></label>
-    <label class="file no-inv">Animation files, one per action<input type="file" id="inAnims" accept=".fbx,.glb,.gltf" multiple></label>
-    <label class="file">Loose textures / .bin files (only if not embedded)<input type="file" id="inExtra" multiple></label>
-    <div class="row only-vm"><button id="sample">Load sample rifle</button></div>
-    <div class="row only-inv"><button id="sampleItems">Load sample items</button></div>
-    <div class="row"><label for="charName"><span class="no-inv">Name</span><span class="only-inv">Set name</span></label><input type="text" id="charName" value="character" data-nosave></div>
+  <details open><summary><span data-tabs="main vm por dst">Model</span><span data-tabs="inv">Models</span><span data-tabs="fx">Effects</span></summary>
+    <label class="file" data-tabs="inv">Add as many as you like (FBX / GLB / GLTF)<input type="file" id="inItems" accept=".fbx,.glb,.gltf" multiple></label>
+    <label class="file" data-tabs="main vm por dst"><span data-tabs="main">Base model (FBX / GLB / GLTF)</span><span data-tabs="vm">Arms + gun, or just a gun (FBX / GLB / GLTF)</span><span data-tabs="por">Character or head (FBX / GLB / GLTF)</span><span data-tabs="dst">Anything to break (FBX / GLB / GLTF)</span><input type="file" id="inBase" accept=".fbx,.glb,.gltf"></label>
+    <label class="file" data-tabs="main vm por dst"><span data-tabs="main vm">Animation files, one per action</span><span data-tabs="por dst">Animation files to take a pose from</span><input type="file" id="inAnims" accept=".fbx,.glb,.gltf" multiple></label>
+    <label class="file" data-tabs="main vm inv por dst">Loose textures / .bin files (only if not embedded)<input type="file" id="inExtra" multiple></label>
+    <div class="row" data-tabs="vm"><button id="sample">Load sample rifle</button></div>
+    <div class="row" data-tabs="inv"><button id="sampleItems">Load sample items</button></div>
+    <div class="row" data-tabs="por"><button id="sampleHead">Load sample robot</button></div>
+    <div class="row" data-tabs="dst"><button id="sampleCrate">Load sample crate</button></div>
+    <div class="hint" data-tabs="fx">Made of particles, no model needed. Add effects under the preview, then tune the one being shown.</div>
+    <div class="row" data-tabs="por dst"><label for="poseSel">Pose from</label><select id="poseSel" data-nosave></select></div>
+    <div class="row" data-tabs="por dst"><label for="poseT">Pose time %</label><input type="range" id="poseTR" min="0" max="100" step="1" value="0"><input type="number" id="poseT" class="short" min="0" max="100" step="1" value="0"></div>
+    <div class="row"><label for="charName"><span data-tabs="main vm por dst">Name</span><span data-tabs="inv fx">Set name</span></label><input type="text" id="charName" value="character" data-nosave></div>
     <div id="modelInfo" class="info"></div>
   </details>
-  <details class="only-vm" id="gWeapon"><summary>Weapon in hand</summary>
+  <details data-tabs="main" id="gGear"><summary>Gear &amp; layers</summary>
+    <label class="file">Armor, helmets, weapons to wear (FBX / GLB / GLTF)<input type="file" id="inGear" accept=".fbx,.glb,.gltf" multiple></label>
+    <div id="gearList"></div>
+    <div id="gearProps" hidden>
+      <div class="row"><label for="grBone">Attach to</label><select id="grBone" data-own></select></div>
+      <div class="row xyz"><label>Move %</label><input type="number" id="grX" value="0" step="1" title="X" data-own><input type="number" id="grY" value="0" step="1" title="Y" data-own><input type="number" id="grZ" value="0" step="1" title="Z" data-own></div>
+      <div class="row xyz"><label>Rotate</label><input type="number" id="grRx" value="0" step="5" title="X" data-own><input type="number" id="grRy" value="0" step="5" title="Y" data-own><input type="number" id="grRz" value="0" step="5" title="Z" data-own></div>
+      <div class="row"><label for="grScale">Scale</label><input type="number" id="grScale" value="1" min="0.001" step="0.05" data-own></div>
+    </div>
+    <div class="hint">Every mesh belongs to a layer. Meshes with the same layer name share a sheet. Untick a mesh to hide it.</div>
+    <div id="layerList"></div>
+  </details>
+  <details data-tabs="vm" id="gWeapon"><summary>Weapon in hand</summary>
     <label class="file">Separate gun file (only if the arms have no gun)<input type="file" id="inWeapon" accept=".fbx,.glb,.gltf"></label>
     <div class="row"><label for="wpNode">Attach to</label><select id="wpNode" data-nosave></select></div>
     <div class="row xyz"><label>Move %</label><input type="number" id="wpX" value="0" step="1" title="X"><input type="number" id="wpY" value="0" step="1" title="Y"><input type="number" id="wpZ" value="0" step="1" title="Z"></div>
     <div class="row xyz"><label>Rotate</label><input type="number" id="wpRX" value="0" step="5" title="X"><input type="number" id="wpRY" value="0" step="5" title="Y"><input type="number" id="wpRZ" value="0" step="5" title="Z"></div>
     <div class="row"><label for="wpScale">Scale</label><input type="number" id="wpScale" value="1" min="0.001" step="0.05"><button id="wpRemove">Remove</button></div>
   </details>
-  <details class="only-vm" id="gParts"><summary>Hide parts</summary>
+  <details data-tabs="vm" id="gParts"><summary>Hide parts</summary>
     <div class="row"><label for="vmArms">Arms only</label><input type="checkbox" id="vmArms" data-nosave><span class="hint">cuts a full character down to arms</span></div>
     <div class="hint">For anything else, untick meshes or shrink single bones away.</div>
     <div id="meshList"></div>
-    <div class="row"><select id="boneSel" data-nosave></select><button id="boneHide">Hide bone</button></div>
+    <div class="row"><select id="boneSel" data-own></select><button id="boneHide">Hide bone</button></div>
     <div id="boneChips"></div>
   </details>
 
   <h2>View</h2>
-  <details class="only-main" open><summary>Directions &amp; camera</summary>
-    <div class="row"><label for="dirs">Directions</label><select id="dirs"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></div>
+  <details data-tabs="main fx dst" open><summary>Directions &amp; camera</summary>
+    <div class="row"><label for="dirs">Directions</label><select id="dirs"><option>1</option><option>4</option><option selected>8</option><option>16</option><option>32</option></select></div>
     <div class="row"><label for="elev">Elevation</label><input type="range" id="elevR" min="0" max="89" step="0.5" value="30"><input type="number" id="elev" class="short" min="0" max="89" step="0.01" value="30"></div>
     <div class="presets"><button data-e="0">Side 0</button><button data-e="26.57">2:1 pixel iso</button><button data-e="30">Iso 30</button><button data-e="35.26">True iso</button><button data-e="45">45</button><button data-e="60">Top-ish 60</button></div>
     <div class="row"><label for="facing">Facing offset</label><input type="number" id="facing" value="0" step="1"></div>
-    <div class="hint">South = character faces the camera. Use the offset (degrees) if your model faces another way.</div>
+    <div class="hint" data-tabs="main">South = character faces the camera. Use the offset (degrees) if your model faces another way.</div>
   </details>
-  <details class="only-main" open><summary>Framing</summary>
+  <details data-tabs="main fx dst" open><summary>Framing</summary>
     <div class="row"><label for="framing">Scale</label><select id="framing"><option value="shared" selected>Shared by all</option><option value="anim">Per animation</option></select></div>
     <div class="row"><label for="padding">Padding %</label><input type="number" id="padding" value="4" min="0" max="50" step="1"></div>
     <div class="row"><label for="zoom">Zoom</label><input type="number" id="zoom" value="1" min="0.1" max="4" step="0.05"></div>
   </details>
-  <details class="only-inv" open><summary>Transform for all items</summary>
+
+  <!-- effects -->
+  <details data-tabs="fx" open id="gFx"><summary>Selected effect</summary>
+    <div class="row"><label>Colors</label><input type="color" id="fx_c1" title="Hottest / brightest" data-own><input type="color" id="fx_c2" title="Main color" data-own><input type="color" id="fx_c3" title="Smoke / shade" data-own></div>
+    <div class="row"><label for="fx_seed">Variation</label><input type="number" id="fx_seed" min="1" max="9999" step="1" data-own><button id="fxRoll">Random</button></div>
+    <div id="fxRows"></div>
+    <div class="row"><button id="fxReset">Reset effect</button></div>
+  </details>
+
+  <!-- destruction -->
+  <details data-tabs="dst" open><summary>Break into pieces</summary>
+    <div class="row"><label for="dsMode">Pieces</label><select id="dsMode"><option value="chunks">Chunks</option><option value="hit">Finer near the hit</option><option value="splinters">Splinters</option><option value="limbs">Body parts</option><option value="parts">Loose parts</option></select></div>
+    <div class="row"><label for="dsCount">How many</label><input type="range" id="dsCountR" min="2" max="150" step="1" value="24"><input type="number" id="dsCount" class="short" min="2" max="150" step="1" value="24"></div>
+    <div class="row"><label for="dsSeed">Cut pattern</label><input type="number" id="dsSeed" min="1" max="9999" step="1" value="1"></div>
+    <div class="row"><label for="dsInner">Inside color</label><input type="color" id="dsInner" value="#8a6a4c"></div>
+  </details>
+  <details data-tabs="dst" open><summary>Blast</summary>
+    <div class="hint">Drag in the preview to move the hit point.</div>
+    <div class="row xyz"><label>Hit X, Y, Z %</label><input type="number" id="dsHX" value="0" step="5" title="Right"><input type="number" id="dsHY" value="40" step="5" title="Up from the ground"><input type="number" id="dsHZ" value="0" step="5" title="Front"></div>
+    <div class="row"><label for="dsForce">Force %</label><input type="range" id="dsForceR" min="0" max="400" step="5" value="100"><input type="number" id="dsForce" class="short" min="0" max="400" step="5" value="100"></div>
+    <div class="row"><label for="dsUp">Upward %</label><input type="range" id="dsUpR" min="0" max="400" step="5" value="100"><input type="number" id="dsUp" class="short" min="0" max="400" step="5" value="100"></div>
+    <div class="row"><label for="dsSpin">Spin %</label><input type="range" id="dsSpinR" min="0" max="400" step="5" value="100"><input type="number" id="dsSpin" class="short" min="0" max="400" step="5" value="100"></div>
+    <div class="row"><label for="dsGrav">Gravity %</label><input type="range" id="dsGravR" min="0" max="300" step="5" value="100"><input type="number" id="dsGrav" class="short" min="0" max="300" step="5" value="100"></div>
+    <div class="row"><label for="dsBounce">Bounce %</label><input type="range" id="dsBounceR" min="0" max="95" step="1" value="35"><input type="number" id="dsBounce" class="short" min="0" max="95" step="1" value="35"></div>
+    <div class="row"><label for="dsDur">Length ms</label><input type="range" id="dsDurR" min="200" max="5000" step="50" value="1400"><input type="number" id="dsDur" class="short" min="100" max="10000" step="50" value="1400"></div>
+    <div class="row"><label for="dsHold">Whole first, ms</label><input type="number" id="dsHold" min="0" max="5000" step="10" value="80"></div>
+    <div class="row"><label for="dsEnd">At the end</label><select id="dsEnd"><option value="stay">Pieces stay</option><option value="shrink">Shrink away</option><option value="sink">Sink into the ground</option><option value="blink">Blink out</option></select></div>
+  </details>
+
+  <!-- portraits -->
+  <details data-tabs="por" open id="gFace"><summary>Selected expression</summary>
+    <div id="faceRows"></div>
+    <div class="row"><label for="poTalk">Talk + blink</label><input type="checkbox" id="poTalk"><span class="hint">adds 2 mouth frames and a blink</span></div>
+    <div class="hint" id="faceInfo"></div>
+  </details>
+  <details data-tabs="por" id="gMarks"><summary>Face points</summary>
+    <div class="hint">Only for models without face shapes. Turn Guides on and line the marks up with the mouth, eyes and brows.</div>
+    <div class="row"><label for="faMouthY">Mouth height</label><input type="range" id="faMouthYR" min="0" max="100" step="0.5" value="22"><input type="number" id="faMouthY" class="short" min="0" max="100" step="0.5" value="22"></div>
+    <div class="row"><label for="faMouthW">Mouth width</label><input type="range" id="faMouthWR" min="0" max="100" step="0.5" value="28"><input type="number" id="faMouthW" class="short" min="0" max="100" step="0.5" value="28"></div>
+    <div class="row"><label for="faEyeY">Eye height</label><input type="range" id="faEyeYR" min="0" max="100" step="0.5" value="48"><input type="number" id="faEyeY" class="short" min="0" max="100" step="0.5" value="48"></div>
+    <div class="row"><label for="faEyeW">Eye spacing</label><input type="range" id="faEyeWR" min="0" max="100" step="0.5" value="38"><input type="number" id="faEyeW" class="short" min="0" max="100" step="0.5" value="38"></div>
+    <div class="row"><label for="faBrowY">Brow height</label><input type="range" id="faBrowYR" min="0" max="100" step="0.5" value="58"><input type="number" id="faBrowY" class="short" min="0" max="100" step="0.5" value="58"></div>
+  </details>
+  <details data-tabs="por" open><summary>Portrait camera</summary>
+    <div class="hint">Drag in the preview to turn, Shift+drag to move, wheel to zoom.</div>
+    <div class="row"><label for="poCrop">Shows</label><select id="poCrop"><option value="face">Face</option><option value="bust" selected>Head and shoulders</option><option value="waist">Down to the waist</option></select></div>
+    <div class="row"><label for="poFacing">Turn</label><input type="range" id="poFacingR" min="-180" max="180" step="1" value="-20"><input type="number" id="poFacing" class="short" step="1" value="-20"></div>
+    <div class="row"><label for="poElev">Camera height</label><input type="range" id="poElevR" min="-60" max="60" step="1" value="4"><input type="number" id="poElev" class="short" min="-60" max="60" step="1" value="4"></div>
+    <div class="row"><label for="poZoom">Zoom %</label><input type="range" id="poZoomR" min="20" max="300" step="1" value="100"><input type="number" id="poZoom" class="short" min="5" max="1000" step="5" value="100"></div>
+    <div class="row xyz"><label>Move %</label><input type="number" id="poX" value="0" step="1" title="Right"><input type="number" id="poY" value="0" step="1" title="Up"></div>
+    <div class="row"><label for="poFov">Perspective</label><input type="range" id="poFovR" min="3" max="90" step="1" value="25"><input type="number" id="poFov" class="short" min="3" max="90" step="1" value="25" title="Field of view in degrees; low = flat"></div>
+    <div class="row"><label for="poHead">Head bone</label><select id="poHead" data-nosave></select></div>
+    <div class="row"><label for="poArms">Arms down</label><input type="checkbox" id="poArms" checked><span class="hint">when no pose is picked</span></div>
+  </details>
+  <details data-tabs="por" open><summary>Backdrop</summary>
+    <div class="row"><label for="bdType">Behind the head</label><select id="bdType"><option value="none">Nothing</option><option value="solid">One color</option><option value="fade">Two colors</option></select></div>
+    <div class="row"><label>Colors</label><input type="color" id="bdC1" value="#3a4660"><input type="color" id="bdC2" value="#15181f"></div>
+  </details>
+
+  <!-- inventory items -->
+  <details data-tabs="inv" open><summary>Transform for all items</summary>
     <div class="hint">Drag in the preview to turn, Shift+drag to move, wheel to zoom.</div>
     <div class="row"><label for="ivRX">Pitch</label><input type="range" id="ivRXR" min="-180" max="180" step="1" value="20"><input type="number" id="ivRX" class="short" value="20" step="1"></div>
     <div class="row"><label for="ivRY">Yaw</label><input type="range" id="ivRYR" min="-180" max="180" step="1" value="-35"><input type="number" id="ivRY" class="short" value="-35" step="1"></div>
@@ -84,12 +165,14 @@
     <div class="row xyz"><label>Move %</label><input type="number" id="ivX" value="0" step="1" title="Right"><input type="number" id="ivY" value="0" step="1" title="Up"></div>
     <div class="row"><button id="ivReset">Reset</button></div>
   </details>
-  <details class="only-inv" open><summary>Fit &amp; camera</summary>
+  <details data-tabs="inv" open><summary>Fit &amp; camera</summary>
     <div class="row"><label for="ivFit">Size</label><select id="ivFit"><option value="fill">Each fills its slot</option><option value="same">True relative size</option></select></div>
     <div class="row"><label for="ivPad">Padding %</label><input type="number" id="ivPad" value="6" min="0" max="45" step="1"></div>
     <div class="row"><label for="ivFov">Perspective</label><input type="range" id="ivFovR" min="0" max="90" step="1" value="20"><input type="number" id="ivFov" class="short" min="0" max="120" step="1" value="20" title="Field of view in degrees; 0 = flat, no perspective"></div>
   </details>
-  <details class="only-vm" open><summary>First-person camera</summary>
+
+  <!-- viewmodels -->
+  <details data-tabs="vm" open><summary>First-person camera</summary>
     <div class="row"><label for="vmFov">FOV</label><input type="range" id="vmFovR" min="20" max="120" step="1" value="65"><input type="number" id="vmFov" class="short" min="10" max="140" step="1" value="65" title="Horizontal field of view, in degrees"></div>
     <div class="row"><label for="vmCam">Eye at</label><select id="vmCam" data-nosave></select></div>
     <div class="row"><label for="vmFollow">Eye follows it</label><select id="vmFollow"><option value="none">No, stay still</option><option value="pos">Move only</option><option value="full">Move and turn</option></select></div>
@@ -97,7 +180,7 @@
     <div class="row"><label for="vmFwd">Model faces</label><select id="vmFwd"><option>+z</option><option>-z</option><option>+x</option><option>-x</option><option>+y</option><option>-y</option></select><label for="vmUp">up</label><select id="vmUp"><option>+y</option><option>+z</option><option>+x</option><option>-y</option><option>-z</option><option>-x</option></select></div>
     <div class="row"><label for="vmNear">Near clip %</label><input type="number" id="vmNear" value="1" min="0.01" max="50" step="0.5"></div>
   </details>
-  <details class="only-vm" open><summary>Gun placement</summary>
+  <details data-tabs="vm" open><summary>Gun placement</summary>
     <div class="hint">Drag in the preview to move, Shift+drag to rotate, wheel for distance. Moves are % of gun size.</div>
     <div class="row"><label for="vmX">Right</label><input type="range" id="vmXR" min="-100" max="100" step="0.5" value="0"><input type="number" id="vmX" class="short" value="0" step="0.5"></div>
     <div class="row"><label for="vmY">Up</label><input type="range" id="vmYR" min="-100" max="100" step="0.5" value="0"><input type="number" id="vmY" class="short" value="0" step="0.5"></div>
@@ -107,7 +190,7 @@
     <div class="row"><label for="vmMirror">Left-handed</label><input type="checkbox" id="vmMirror"></div>
     <div class="row"><button id="vmAuto">Auto place</button><button id="vmReset">Reset</button></div>
   </details>
-  <details class="only-vm" open><summary>Muzzle &amp; shells</summary>
+  <details data-tabs="vm" open><summary>Muzzle &amp; shells</summary>
     <div class="row"><label for="mzNode">Muzzle at</label><select id="mzNode" data-nosave></select></div>
     <div class="row xyz"><label>Nudge px</label><input type="number" id="mzX" value="0" step="1" title="Right"><input type="number" id="mzY" value="0" step="1" title="Down"></div>
     <div class="row"><label for="ejNode">Shells eject at</label><select id="ejNode" data-nosave></select></div>
@@ -120,9 +203,9 @@
 
 <!-- ============ MIDDLE: preview and animations ============ -->
 <main>
-  <div class="bar only-vm" id="resBar">
+  <div class="bar" data-tabs="vm" id="resBar">
     <label for="vmPreset"><b>Game res</b></label>
-    <select id="vmPreset" data-nosave><option value="">Custom</option>
+    <select id="vmPreset" data-own><option value="">Custom</option>
       <optgroup label="4:3"><option>320x200</option><option>320x240</option><option>512x384</option><option>640x400</option><option>640x480</option><option>800x600</option><option>1024x768</option><option>1280x960</option><option>1600x1200</option></optgroup>
       <optgroup label="16:9"><option>320x180</option><option>480x270</option><option>640x360</option><option>960x540</option><option>1280x720</option><option>1600x900</option><option>1920x1080</option><option>2560x1440</option><option>3840x2160</option></optgroup>
       <optgroup label="16:10"><option>1280x800</option><option>1680x1050</option><option>1920x1200</option></optgroup>
@@ -132,37 +215,53 @@
     <label>Pixels <select id="vmAspect"><option value="sq">Square</option><option value="43">Stretched to 4:3</option></select></label>
     <span class="hint" id="resHint" title="FOV, gun placement and muzzle nudge are remembered for each game res until you load another model">Each res keeps its own placement</span>
   </div>
-  <div class="bar only-inv" id="slotBar">
-    <label for="ivPreset"><b>Icon size</b></label>
-    <select id="ivPreset" data-nosave><option value="">Custom</option><option>16x16</option><option>24x24</option><option>32x32</option><option>48x48</option><option>64x64</option><option>96x96</option><option>128x128</option><option>256x256</option><option>512x512</option><option>64x32</option><option>128x64</option><option>256x128</option></select>
+  <div class="bar" data-tabs="inv por" id="slotBar">
+    <label for="ivPreset"><b><span data-tabs="inv">Icon size</span><span data-tabs="por">Portrait size</span></b></label>
+    <select id="ivPreset" data-own><option value="">Custom</option><option>16x16</option><option>24x24</option><option>32x32</option><option>48x48</option><option>64x64</option><option>96x96</option><option>128x128</option><option>256x256</option><option>512x512</option><option>64x32</option><option>128x64</option><option>256x128</option><option>96x128</option><option>192x256</option></select>
     <input type="number" id="ivW" class="short" value="128" min="8" max="2048" title="Width"><span class="hint">x</span><input type="number" id="ivH" class="short" value="128" min="8" max="2048" title="Height">
   </div>
   <div id="viewWrap"><canvas id="view"></canvas><div id="viewMsg"></div></div>
   <div class="bar" id="transport">
-    <select id="pvAnim" class="no-inv" data-nosave></select>
-    <button id="play" class="no-inv">Play</button>
-    <input type="range" id="pvFrame" class="no-inv" min="0" max="0" value="0" data-nosave>
+    <select id="pvAnim" data-tabs="main vm fx dst" data-own></select>
+    <button id="play" data-tabs="main vm fx dst">Play</button>
+    <input type="range" id="pvFrame" data-tabs="main vm fx dst" min="0" max="0" value="0" data-own>
     <span id="pvLabel" class="hint"></span>
     <span class="gap"></span>
-    <label>Backdrop <select id="pvBg"><option value="checker">checker</option><option value="dark">dark</option><option value="light">light</option><option value="magenta">magenta</option><option value="scene" class="only-vm">game scene</option></select></label>
+    <label>Show <select id="pvMap" data-own title="Look at the extra sheets"></select></label>
+    <button id="touchOn" class="pick" title="Paint on single frames. The changes stay when the model, light or animation changes">Touch up</button>
+    <label>Backdrop <select id="pvBg"><option value="checker">checker</option><option value="dark">dark</option><option value="light">light</option><option value="magenta">magenta</option><option value="scene" data-tabs="vm">game scene</option></select></label>
     <label><input type="checkbox" id="pvGuides" checked> Guides</label>
   </div>
-  <div class="bar only-inv" id="itemBar">
+  <div class="bar" id="touchBar" hidden>
+    <b>Touch up</b> <select id="tuCell" data-own title="Which picture to paint on"></select>
+    <button class="pick on" data-tool="paint">Paint</button><button class="pick" data-tool="erase">Erase</button><button class="pick" data-tool="restore" title="Brings the rendered pixels back">Restore</button><button class="pick" data-tool="grab" title="Alt+click does the same">Pick color</button>
+    <input type="color" id="tuColor" value="#ffffff" data-own><label>Brush <input type="number" id="tuSize" class="short" value="1" min="1" max="32" data-own></label>
+    <button id="tuUndo">Undo</button><button id="tuClear" title="Removes every painted pixel from this frame">Clear frame</button><span class="hint">Wheel zooms, right drag moves</span>
+  </div>
+  <div class="bar" data-tabs="inv" id="itemBar">
     <b>Items</b> <button id="itAll">Export all</button><button id="itNone">Export none</button>
     <span class="gap"></span>
     <button id="itClear">Remove all</button>
   </div>
-  <div class="bar no-inv" id="animBar">
-    <b>Animations</b>
+  <div class="bar" data-tabs="por" id="exprBar">
+    <b>Expressions</b>
+    <span class="gap"></span>
+    <select id="exSel" data-own></select> <button id="exAdd">Add</button>
+  </div>
+  <div class="bar" data-tabs="main vm fx dst" id="animBar">
+    <b><span data-tabs="main vm">Animations</span><span data-tabs="fx">Effects</span><span data-tabs="dst">Ways to break</span></b>
     <label for="fps">Sample rate</label><input type="number" id="fps" class="short" value="10" min="1" max="60"><button id="applyFps">Apply to all</button>
     <span class="gap"></span>
-    <span class="only-vm">No animations? <select id="procSel" data-nosave></select> <button id="procAdd">Add move</button></span>
+    <span data-tabs="vm">No animations? <select id="procSel" data-own></select> <button id="procAdd">Add move</button></span>
+    <span data-tabs="fx"><select id="fxSel" data-own></select> <button id="fxAdd">Add effect</button></span>
+    <button id="simAdd" data-tabs="dst" title="Same pieces, different flight">Add variation</button>
   </div>
   <div id="animPanel">
-    <table class="only-inv" id="itemTable"><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Size</th><th>Verts</th><th></th></tr></thead><tbody id="itemBody"></tbody></table>
-    <div id="itemEmpty" class="hint only-inv">No items yet.</div>
-    <table class="no-inv"><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Length</th><th>Frames</th><th>ms/frame</th><th>Loop</th><th class="only-vm">Flash</th><th>Root motion</th><th>Tracks</th><th></th></tr></thead><tbody id="animBody"></tbody></table>
-    <div id="animEmpty" class="hint no-inv">No animations yet.</div>
+    <table data-tabs="inv" id="itemTable"><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Size</th><th>Verts</th><th></th></tr></thead><tbody id="itemBody"></tbody></table>
+    <div id="itemEmpty" class="hint" data-tabs="inv">No items yet.</div>
+    <table data-tabs="por" id="exprTable"><thead><tr><th>Export</th><th>Name</th><th>Settings</th><th></th><th></th></tr></thead><tbody id="exprBody"></tbody></table>
+    <table data-tabs="main vm fx dst"><thead><tr><th>Export</th><th>Name</th><th>Source</th><th>Length</th><th>Frames</th><th>ms/frame</th><th>Loop</th><th data-tabs="vm">Flash</th><th data-tabs="main vm">Root motion</th><th data-tabs="main vm">Tracks</th><th></th></tr></thead><tbody id="animBody"></tbody></table>
+    <div id="animEmpty" class="hint" data-tabs="main vm fx dst">Nothing here yet.</div>
   </div>
   <div id="log"></div>
 </main>
@@ -170,8 +269,13 @@
 <!-- ============ RIGHT: how it looks and what comes out ============ -->
 <aside id="right">
   <h2>Look</h2>
+  <details id="gPresets"><summary>Look presets</summary>
+    <div class="row"><select id="prSel" data-own></select><button id="prUse">Use</button><button id="prDel" title="Delete this preset">x</button></div>
+    <div class="row"><input type="text" id="prName" placeholder="Name" maxlength="40" data-own><button id="prSave">Save look</button></div>
+    <div class="hint">Keeps everything under Look, lights included. Works in every tab.</div>
+  </details>
   <details open><summary>Canvas</summary>
-    <div class="row only-main"><label for="res">Sprite size</label><select id="res"><option>64</option><option selected>128</option><option>256</option><option>512</option></select></div>
+    <div class="row" data-tabs="main fx dst"><label for="res">Sprite size</label><select id="res"><option>32</option><option>64</option><option selected>128</option><option>256</option><option>512</option></select></div>
     <div class="row"><label for="ss">Supersampling</label><select id="ss"><option value="1">1x</option><option value="2">2x</option><option value="4" selected>4x</option></select></div>
   </details>
   <details open><summary>Shading &amp; light</summary>
@@ -180,7 +284,9 @@
     <div class="row"><label for="keyI">Key light</label><input type="range" id="keyI" min="0" max="8" step="0.05" value="2.6"></div>
     <div class="row"><label for="keyAngle">Key angle</label><input type="range" id="keyAngle" min="-180" max="180" step="1" value="-40"></div>
     <div class="row"><label for="reflect">Reflections</label><input type="range" id="reflect" min="0" max="3" step="0.05" value="0" title="Metal in GLB / GLTF files needs some of this, or it renders black"></div>
+    <div class="row"><label for="selfSh">Self-shadow</label><input type="checkbox" id="selfSh"><span class="hint">the key light casts shadows on the model</span></div>
     <div class="row"><label for="opaque">Force opaque</label><input type="checkbox" id="opaque" checked><span class="hint">fixes see-through FBX materials</span></div>
+    <div class="presets" data-tabs="por" id="setups"></div>
   </details>
   <details id="gLights" open><summary>Light box</summary>
     <canvas id="lbox"></canvas>
@@ -193,15 +299,26 @@
       <div class="row"><label for="ltPower">Power</label><input type="range" id="ltPowerR" min="0" max="50" step="0.5"><input type="number" id="ltPower" class="short" min="0" max="50" step="0.5"></div>
       <div class="row xyz"><label>X, Y, Z %</label><input type="number" id="ltX" min="-100" max="100" title="Right"><input type="number" id="ltY" min="-100" max="100" title="Up"><input type="number" id="ltZ" min="-100" max="100" title="Toward the viewer"></div>
       <div class="row" id="ltConeRow"><label for="ltCone">Cone angle</label><input type="number" id="ltCone" min="5" max="170"></div>
-      <div class="row"><button id="ltShare" title="Replaces the lights in the other two tabs with these">Use in all tabs</button></div>
+      <div class="row"><button id="ltShare" title="Replaces the lights in all other tabs with these">Use in all tabs</button></div>
     </div>
+  </details>
+  <details id="gShadow" open><summary>Shadow</summary>
+    <div class="row"><label for="shType">Type</label><select id="shType"><option value="off">Off</option><option value="blob" data-tabs="main fx dst">Soft blob on the ground</option><option value="cast" data-tabs="main fx dst">Cast on the ground</option><option value="drop">Drop shadow</option></select></div>
+    <div class="row sh"><label for="shOut">Goes to</label><select id="shOut"><option value="under">Into the sprite</option><option value="own">Its own sheet</option><option value="both">Both</option></select></div>
+    <div class="row sh"><label for="shAlpha">Strength %</label><input type="range" id="shAlphaR" min="0" max="100" step="1" value="50"><input type="number" id="shAlpha" class="short" min="0" max="100" step="1" value="50"></div>
+    <div class="row sh"><label for="shSoft">Softness %</label><input type="range" id="shSoftR" min="0" max="100" step="1" value="30"><input type="number" id="shSoft" class="short" min="0" max="100" step="1" value="30"></div>
+    <div class="row sh"><label for="shLen">Size %</label><input type="range" id="shLenR" min="0" max="300" step="1" value="100"><input type="number" id="shLen" class="short" min="0" max="300" step="1" value="100" title="Length of a cast shadow, size of a blob, distance of a drop shadow"></div>
+    <div class="row sh"><label for="shColor">Color</label><input type="color" id="shColor" value="#000000"></div>
   </details>
   <details open><summary>Pixel art &amp; palette</summary>
     <div class="row"><label for="pixel">Pixel-art mode</label><input type="checkbox" id="pixel"></div>
     <div class="row px"><label for="ps">Pixel size</label><select id="ps"><option>1</option><option selected>2</option><option>4</option><option>8</option></select></div>
     <div class="row px"><label for="down">Downscale</label><select id="down"><option value="nearest" selected>Nearest neighbor</option><option value="smooth">Area average</option></select></div>
     <div class="row px"><label for="hardAlpha">Hard alpha</label><input type="checkbox" id="hardAlpha" checked></div>
-    <div class="row px"><label for="outline">Outline</label><input type="checkbox" id="outline"><input type="color" id="outlineColor" value="#140c1c"></div>
+    <div class="row px"><label for="outline">Outline</label><input type="checkbox" id="outline"><input type="color" id="outlineColor" value="#140c1c"><select id="outlineKind"><option value="out">Around, one color</option><option value="sel">Around, darker shade</option><option value="in">Edge pixels, one color</option><option value="insel">Edge pixels, darker</option></select></div>
+    <div class="row px" title="Darkens edges inside the sprite: an arm in front of the body, or where two materials meet"><label for="inner">Inner lines</label><input type="range" id="innerR" min="0" max="100" step="1" value="0"><input type="number" id="inner" class="short" min="0" max="100" step="1" value="0"></div>
+    <div class="row px" title="Removes loose patches of up to this many pixels; 0 = off"><label for="clean">Remove specks</label><input type="range" id="cleanR" min="0" max="16" step="1" value="0"><input type="number" id="clean" class="short" min="0" max="16" step="1" value="0"></div>
+    <div class="row px" title="Pixels keep their color from the last frame while the render under them has hardly changed; 0 = off"><label for="steady">Stop flicker</label><input type="range" id="steadyR" min="0" max="100" step="1" value="0"><input type="number" id="steady" class="short" min="0" max="100" step="1" value="0"></div>
     <div class="row"><label for="palette">Palette</label><select id="palette"><option value="0" selected>Off</option><optgroup label="Made from the model"><option value="4">4 colors</option><option value="8">8 colors</option><option value="16">16 colors</option><option value="32">32 colors</option><option value="64">64 colors</option><option value="128">128 colors</option><option value="256">256 colors</option></optgroup></select></div>
     <div id="swatches" hidden></div>
     <div class="hint" id="palHint"></div>
@@ -212,19 +329,36 @@
     <div class="row"><button id="ppReset">Reset</button></div>
   </details>
 
-  <h2>Output</h2>
-  <details class="only-vm" open><summary>Sheet</summary>
+  <h2 id="outHead">Output</h2>
+  <details data-tabs="vm" open><summary>Sheet</summary>
     <div class="row"><label for="vmTrim">Trim empty space</label><select id="vmTrim"><option value="screen">No, full screen</option><option value="anim">Per animation</option><option value="shared">Same box for all</option></select></div>
     <div class="row"><label for="vmCols">Columns</label><input type="number" id="vmCols" value="0" min="0" max="64"><span class="hint">0 = auto</span></div>
   </details>
-  <details class="only-inv" open><summary>Sheet</summary>
+  <details data-tabs="inv por" open><summary>Sheet</summary>
     <div class="row"><label for="ivCols">Columns</label><input type="number" id="ivCols" value="0" min="0" max="256"><span class="hint">0 = auto</span></div>
   </details>
+  <details data-tabs="dst" open><summary>Debris sprites</summary>
+    <div class="row"><label for="dsDebris">Single pieces</label><input type="checkbox" id="dsDebris" checked><span class="hint">a sheet with every piece on its own</span></div>
+    <div class="row"><label for="dsTurns">Frames per turn</label><input type="number" id="dsTurns" value="8" min="1" max="64"></div>
+  </details>
+  <details id="gMaps" open><summary>Extra sheets</summary>
+    <div class="hint">Same layout as the color sheet, pixel for pixel.</div>
+    <div class="checks two"><label><input type="checkbox" id="mapN"> Normal</label><label><input type="checkbox" id="mapD"> Depth</label><label title="Emissive parts only"><input type="checkbox" id="mapE"> Glow</label><label title="One flat color per material, for team colors"><input type="checkbox" id="mapI"> Material ID</label></div>
+    <div class="row"><label for="flipG">Flip green</label><input type="checkbox" id="flipG"><span class="hint">normals for Unreal / DirectX</span></div>
+    <div class="row" data-tabs="main vm"><label for="wLayers">Layers</label><input type="checkbox" id="wLayers"><span class="hint" data-tabs="main">one sheet per layer, see Gear &amp; layers</span><span class="hint" data-tabs="vm">arms and separate gun apart</span></div>
+  </details>
   <details open><summary>Files</summary>
-    <div class="checks"><label><input type="checkbox" id="wFrames" checked> <span class="no-inv">Frame PNGs</span><span class="only-inv">One PNG per item</span></label><label class="no-inv"><input type="checkbox" id="wGifs" checked> GIF previews</label><label><input type="checkbox" id="wContact" checked> Contact sheet</label></div>
+    <div class="checks"><label><input type="checkbox" id="wFrames" checked> <span data-tabs="main vm fx dst">Frame PNGs</span><span data-tabs="inv">One PNG per item</span><span data-tabs="por">One PNG per expression</span></label><label data-tabs="main vm fx dst"><input type="checkbox" id="wGifs" checked> GIF previews</label><label><input type="checkbox" id="wContact" checked> Contact sheet</label></div>
+    <div class="checks two"><label title="Trimmed frames packed tightly, with a JSON in the common TexturePacker layout"><input type="checkbox" id="enAtlas"> Packed atlas</label><label title="A SpriteFrames .tres for Godot 4"><input type="checkbox" id="enGodot"> Godot</label><label title="Slicing data and an editor script"><input type="checkbox" id="enUnity"> Unity</label><label title="An .aseprite file with tags"><input type="checkbox" id="enAse"> Aseprite</label></div>
     <div class="row"><label for="outDir">Subfolder</label><input type="text" id="outDir" value="output"></div>
     <div class="row"><label>Save in</label><button id="pickDir">Choose folder</button></div>
     <div id="outRoot" class="info"></div>
+  </details>
+  <details id="gBatch" data-tabs="main vm por dst"><summary>Batch</summary>
+    <div class="hint">Bakes every model you pick with the current settings, each into its own folder.</div>
+    <label class="file">Models<input type="file" id="inBatch" accept=".fbx,.glb,.gltf" multiple></label>
+    <label class="file">or a whole folder<input type="file" id="inBatchDir" webkitdirectory></label>
+    <div class="row"><button id="batchGo" disabled>Bake all</button><span class="hint" id="batchInfo">nothing picked</span></div>
   </details>
   <div id="bakeBox">
     <div class="row"><button class="hot" id="bakeDir">Bake to folder</button><button class="hot" id="bakeZip">Bake to ZIP</button></div>
