@@ -1,0 +1,45 @@
+LONG LADDER
+A puzzle game about carrying a ladder that is much too long.
+
+Run long-ladder_prebuilt.exe. Windows 10/11 with a Vulkan 1.3 graphics driver.
+
+HOW IT WORKS
+  One key is one step, and nothing moves unless you do.
+  You take up one tile, the ladder five in a line, and you always hold it at one of them.
+  Get yourself and the ladder onto the yellow outline. Which way round doesn't matter.
+
+  High things (houses, hedges, crates) stop you and the ladder.
+  Low things (fences, water) only stop you. The ladder passes over them.
+  The ladder pushes a crate one tile if there is plain ground behind it. Your bare hands don't.
+  A turn is stopped by anything the ladder would sweep over. It never pushes.
+  Lying down it is a bridge: both ends must be on land and nothing of it on a fence.
+
+KEYS
+  W A S D or arrows    walk; the ladder keeps its direction
+  Q / E                turn a quarter circle left / right
+  Mouse wheel, or
+  Shift + W A S D      stand still and slide the ladder through your hands
+  Space                put the ladder down / pick it up from where you are or right next to it
+  Z or Backspace       undo, as far back as you like (also undoes a restart)
+  R                    start the job again
+  T                    turn marks on / off: dots where a turn would sweep, red crosses for what is in the way
+  Esc                  all jobs, sound, full screen (also F11)
+
+  Progress is kept in long-ladder.sav next to the exe.
+
+BUILDING
+  build.bat needs the Visual Studio Build Tools (or g++) and nothing else. With the Vulkan SDK installed it recompiles the shaders,
+  otherwise it uses the ones in src\spv. Every build runs long-ladder.exe --selftest, which solves all twelve jobs, proves that
+  each one can't be done without the trick it is about, and plays every solution through the real keys.
+
+  Small files that make build.bat do more (each is deleted after use):
+    gen.req      "60 4": search 60 seconds for new boards of kind 4 (the list is in src\gen.cpp), result in obj\gen.txt
+    models.req   "pack": make data\pack.bin again with Blender 5.3; "look man": only pictures, in obj\
+    shots.req    also render a tour of the game into shots\
+
+FILES
+  src\sim.h      the rules and the solver, shared by the game, the tests and the search
+  src\levels.h   the twelve jobs as text; add one here and it is checked at the next build
+  src\game.h draw.h screens.h ui.h audio.h render.h    the game
+  src\font_stepladder.h    Stepladder, the typeface, drawn for this game
+  tools\models.py    every model, made by script in Blender

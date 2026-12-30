@@ -1,0 +1,9 @@
+long-ladder.exe
+obj/
+shots/
+uploads/
+__pycache__/
+*.req
+*.log
+*.sav
+*.pdb
