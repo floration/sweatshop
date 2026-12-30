@@ -80,7 +80,7 @@ struct Renderer {
     }
     void freeImg(Img& m) { if (m.i) { vkDestroyImageView(dev, m.v, 0); vkDestroyImage(dev, m.i, 0); vkFreeMemory(dev, m.m, 0); } m = Img(); }
     int upload(const std::vector<Vert>& v) { if ((topV + v.size()) * sizeof(Vert) > VBYTES) fatal("Out of room for models"); int a = topV; memcpy(vb.p + a * sizeof(Vert), v.data(), v.size() * sizeof(Vert)); topV += (int)v.size(); return a; }
-    static const u32 MAXDYN = 480000; int dynAt = 0;   // room for the animals, once for each frame in flight
+    static const u32 MAXDYN = 520000; int dynAt = 0;   // room for the animals, once for each frame in flight
     void makeDyn() { if ((topV + (size_t)MAXDYN * FIF) * sizeof(Vert) > VBYTES) fatal("Out of room for animals"); dynAt = topV; topV += MAXDYN * FIF; }
     u32 dynNow() const { return (u32)dynAt + fr * MAXDYN; }
     void setFixed(u32 at, const Inst& n) { for (int i = 0; i < FIF; i++) memcpy(ib[i].p + at * sizeof(Inst), &n, sizeof n); }

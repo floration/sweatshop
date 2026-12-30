@@ -21,7 +21,8 @@ CONTROLS
   G                  take the bucket along, or set it down (not in the water)
   R                  drop the stone in your hand into the bucket, when you carry it or stand next to it
   Tab                notebook, with your best throws
-  Esc                menu: wind, light, mouse, sound, picture
+  Esc                menu: wind, light, mouse, sound, picture, and which arm is yours (T-shirt, rolled flannel, wool
+                     sweater or raincoat; it changes nothing about the throw)
   F11, Alt+Enter     full screen
 
 
@@ -99,7 +100,9 @@ WHAT IS SIMULATED
   Water     the wind waves you see are the ones the stone hits. Around the stone the lake is a grid of 5 cm
             squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
   The arm   four parts with their real weights and lengths, moved 2000 times a second by muscles that pull less the faster they go. A
-            real wind-up goes behind your back; it is drawn at the edge of what you see instead. The stone starts where you see it.
+            real wind-up goes behind your back, so it is drawn a little farther forward, where you can see it. Your chest turns away
+            and your head goes along; then chest, upper arm, forearm and hand come around one after the other. The stone starts
+            where you see it. The hand is made anew for every stone, so that the fingers lie on it.
   The end   below about 4 meters a second, or when it lies on the water instead of leaving it, a stone stops gliding: the
             water closes over it and it goes under. Only pumice floats, because pumice does.
   A skip    counts when the stone has been off the water for at least 0.07 seconds.
@@ -123,7 +126,7 @@ The mountains, trees, plants and boulders are grown by code from ggscapes, and t
 Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
-any of these words: arm easy stone pick look bed hand throw mouse bucket page wind walk sound loss wade zoo lively, or all. The word film makes
+any of these words: arm sleeves easy stone pick look bed hand throw mouse bucket page wind walk sound loss wade zoo lively, or all. The word film makes
 test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw, and the word swings test_results\swings.mp4 with the
 four ways to throw. A file obj\throwtest runs the stone physics alone, with the words "arm path when" in it the arm,
 with "end" how fast stones go under at the end.

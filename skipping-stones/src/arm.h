@@ -40,23 +40,32 @@ struct ArmSim {
     float around() const { float a[4], b[4]; pose(0, a); pose(1, b); float q = 0; static const float W[4] = { 0, .40f, .40f, .20f }; for (int i = 1; i < 4; i++) q += W[i] * (th[i] - th[i - 1] - a[i]) / (b[i] - a[i]); return clampf(q, -.08f, 1.2f); }
     // For the eyes: where the hand with the stone is, and where its fingers point. A real wind-up goes behind the back, where nobody sees it, so
     // it is drawn along a path at the edge of what you see. How far along it is comes from the muscles, and the stone starts from there
-    struct Seen { vec3 at; float yaw, pitch, roll; };   // right, up, forward from the eye; radians: fingers to the right, up, right edge up
-    struct Key { float r, u, f, yaw, pitch; };
-    static Key mixK(const Key& a, const Key& b, float t) { return { lerpf(a.r, b.r, t), lerpf(a.u, b.u, t), lerpf(a.f, b.f, t), lerpf(a.yaw, b.yaw, t), lerpf(a.pitch, b.pitch, t) }; }
-    static Key along(int i, float slot) {   // 0 wound up, 1 coming, 2 where a straight throw leaves, 3 swung out
-        static const Key SIDE[4] = { { .50f, -.20f, .40f, 1.0f, .05f }, { .50f, -.25f, .52f, .55f, 0 }, { .35f, -.25f, .62f, 0, 0 }, { -.20f, -.20f, .50f, -1.05f, .05f } };
-        static const Key OVER[4] = { { .31f, .06f, .41f, .12f, .95f }, { .27f, .13f, .46f, .05f, .70f }, { .20f, .10f, .59f, -.05f, .10f }, { -.10f, -.34f, .46f, -.45f, -.85f } };
-        static const Key UNDER[4] = { { .29f, -.42f, .46f, .10f, -1.05f }, { .27f, -.41f, .53f, .05f, -.65f }, { .20f, -.29f, .60f, -.05f, 0 }, { .06f, .02f, .55f, -.30f, .22f } };
-        float t = clampf(slot / (PI / 2), -1, 1); return mixK(SIDE[i], t > 0 ? OVER[i] : UNDER[i], fabsf(t));
+    // The body begins, and every part follows the one it hangs on: chest, upper arm, forearm, hand
+    struct Seen { vec3 at, shoulder, elbow, wrist, fw, up; float look, roll; };   // all right, up, forward from the eye. at: the stone. fw, up: fingers and thumb. look: how far the head goes along, to the right
+    struct Limb { vec3 S, u, v, h; float turn, cock; };   // the shoulder, which way upper arm and forearm go, where the thumb is, the chest turned to the right, the hand bent back
+    static Limb mixL(const Limb& a, const Limb& b, float t) { return { mix(a.S, b.S, t), norm(mix(a.u, b.u, t)), norm(mix(a.v, b.v, t)), norm(mix(a.h, b.h, t)), lerpf(a.turn, b.turn, t), lerpf(a.cock, b.cock, t) }; }
+    static Limb along(int i, float slot) {   // 0 wound up, 1 where a straight throw leaves, 2 swung out
+        static const Limb SIDE[3] = { { V(.16f, -.27f, -.14f), V(.90f, -.10f, .42f), V(.25f, .45f, .85f), V(-.10f, .95f, -.25f), .60f, .50f }, { V(.20f, -.30f, .05f), V(.62f, -.42f, .66f), V(-.08f, .16f, .98f), V(0, 1, 0), -.10f, 0 }, { V(.12f, -.30f, .11f), V(-.35f, -.30f, .88f), V(-.90f, .25f, .35f), V(-.25f, .95f, -.10f), -.50f, -.40f } };
+        static const Limb OVER[3] = { { V(.16f, -.25f, -.13f), V(.55f, .15f, .82f), V(.10f, .80f, .59f), V(-.15f, .55f, -.82f), .50f, .30f }, { V(.20f, -.22f, .06f), V(.35f, .35f, .87f), V(-.10f, .30f, .95f), V(0, 1, 0), -.08f, 0 }, { V(.13f, -.31f, .13f), V(-.10f, -.45f, .88f), V(-.55f, -.75f, .36f), V(-.30f, .45f, .84f), -.42f, -.25f } };
+        static const Limb UNDER[3] = { { V(.17f, -.27f, -.12f), V(.65f, -.62f, .45f), V(.12f, -.05f, .99f), V(-.05f, .98f, .10f), .36f, .30f }, { V(.20f, -.30f, .05f), V(.25f, -.72f, .65f), V(-.05f, .12f, .99f), V(0, 1, 0), 0, 0 }, { V(.17f, -.26f, .10f), V(.05f, -.05f, 1), V(-.25f, .88f, .42f), V(-.25f, .40f, -.88f), -.22f, -.20f } };
+        float t = clampf(slot / (PI / 2), -1, 1); return mixL(SIDE[i], t > 0 ? OVER[i] : UNDER[i], fabsf(t));
     }
+    // through three keys without a stop in the middle one
+    static vec3 through(float k, vec3 a, vec3 b, vec3 c) { vec3 m = (c - a) * .5f; bool hi = k > 1; vec3 p0 = hi ? b : a, p1 = hi ? c : b, m0 = hi ? m : b - a, m1 = hi ? c - b : m; float t = clampf(hi ? k - 1 : k, 0, 1), t2 = t * t, t3 = t2 * t; return p0 * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + p1 * (3 * t2 - 2 * t3) + m1 * (t3 - t2); }
+    static float phase(float q, float a, float b, float c) { return q < b ? clampf((q - a) / (b - a), 0, 1) : 1 + clampf((q - b) / (c - b), 0, 1); }
     float edge() const { return slot - clampf(slot, -AT.flatUnder, AT.flatOver); }
     Seen seen() const {
-        static const float Q[4] = { 0, .24f, .49f, 1.05f }; static const Key START = { .235f, -.175f, .47f, -.34f, .06f }; const float q = around(); float v[4][5], o[5]; Key k0 = along(0, slot);
-        for (int i = 0; i < 4; i++) { Key k = along(i, slot); v[i][0] = k.r; v[i][1] = k.u; v[i][2] = k.f; v[i][3] = k.yaw; v[i][4] = k.pitch; }
-        int i = q < Q[1] ? 0 : q < Q[2] ? 1 : 2; float h = Q[i + 1] - Q[i], u = clampf((q - Q[i]) / h, 0, 1), u2 = u * u, u3 = u2 * u; auto slope = [&](int j, int c) { return j == 0 || j == 3 ? 0.f : (v[j + 1][c] - v[j - 1][c]) / (Q[j + 1] - Q[j - 1]); };
-        for (int c = 0; c < 5; c++) o[c] = (2 * u3 - 3 * u2 + 1) * v[i][c] + (u3 - 2 * u2 + u) * h * slope(i, c) + (3 * u2 - 2 * u3) * v[i + 1][c] + (u3 - u2) * h * slope(i + 1, c);
-        Key b = { o[0], o[1], o[2], o[3], o[4] }, a = mixK(k0, START, smooth(0, S0, q)), e = mixK(a, b, smooth(0, 1, pull)); float C = cosf(slot), N = sinf(slot), off = clampf(y, -.4f, .4f) * .30f;   // off: beside the plane of the swing
-        return { V(e.r - N * off, e.u + C * off, e.f), e.yaw, e.pitch, (clampf((phi - PHI0) * .55f * C, -.44f, .44f) + edge() * smooth(.15f, .45f, q)) * pull };
+        static const Limb START = { V(.215f, -.27f, -.05f), V(.50f, -.25f, .83f), V(-.38f, .505f, .77f), V(0, 1, 0), 0, 0 }; const float q = around(), C = cosf(slot), N = sinf(slot), pl = smooth(0, 1, pull); const Limb k0 = along(0, slot), k1 = along(1, slot), k2 = along(2, slot);
+        // winding up: the chest turns first and takes the arm along
+        const float back_ = clampf((S0 - q) / S0, 0, 1), wa = smooth(.05f, 1, back_), wt = smooth(0, .8f, back_); Limb a = mixL(START, k0, wa); a.turn = k0.turn * wt; a.S = mix(START.S, k0.S, wt);
+        // coming forward: chest, upper arm, forearm, hand, one after the other
+        const float pt = phase(q, -.02f, .34f, .90f), pu = phase(q, .02f, .42f, .98f), pv = phase(q, .13f, .49f, 1.02f), ph = phase(q, .26f, .50f, .85f);
+        Limb b; b.S = through(pt, k0.S, k1.S, k2.S); b.u = norm(through(pu, k0.u, k1.u, k2.u)); b.v = norm(through(pv, k0.v, k1.v, k2.v)); b.h = norm(through(pv, k0.h, k1.h, k2.h)); vec3 tc = through(pt, V(k0.turn, 0, 0), V(k1.turn, 0, 0), V(k2.turn, 0, 0)), cc = through(ph, V(k0.cock, 0, 0), V(k1.cock, 0, 0), V(k2.cock, 0, 0)); b.turn = tc.x; b.cock = cc.x;
+        Limb e = mixL(a, b, pl); e.turn += .25f * clampf(-(th[0] + PI / 2) - .35f, -.8f, .8f) * smooth(0, .3f, tmax(back_, pull)); const float off = clampf(y, -.4f, .4f) * .25f, roll = (clampf((phi - PHI0) * .55f * C, -.44f, .44f) + edge() * smooth(.6f, 1, pv)) * pl * (1 - smooth(1.1f, 1.6f, pv));
+        Seen o; const float t = e.turn * .5f, ct = cosf(t), st = sinf(t); o.shoulder = V(e.S.x * ct + (e.S.z + .06f) * st, e.S.y, -e.S.x * st + (e.S.z + .06f) * ct - .06f) * 1.f; if (t > 0) o.shoulder = mix(e.S, o.shoulder, .35f); o.shoulder += V(-N * off, C * off, 0) * .4f; o.elbow = o.shoulder + e.u * .30f; o.wrist = o.elbow + e.v * .27f + V(-N * off, C * off, 0) * .6f;
+        // the hand: along the forearm, bent back or forward, and level when the stone leaves
+        vec3 up = norm(e.h - V(1, 0, 0) * tanf(clampf(roll, -1.2f, 1.2f))), side = norm(cross(up, e.v)); vec3 fw = e.v * cosf(e.cock) + side * sinf(e.cock); const float level = lerpf(.85f * (1 - wa), smooth(.45f, 1, ph) * (1 - smooth(1, 1.45f, ph)), pl); fw.y *= 1 - level; fw = norm(fw); up = norm(up - fw * dot(up, fw)); o.fw = fw; o.up = up; vec3 left = cross(fw, up); o.at = o.wrist + left * .045f + up * .032f + fw * .112f;
+        o.look = e.turn > 0 ? .78f * e.turn : .18f * e.turn; o.roll = .09f * e.turn; return o;
     }
     // The mouse is the hand. A throw begins by going back, and the way it goes back is the plane of the swing: right is sidearm, up overhand,
     // down underhand. Whatever then goes against it is the pull
