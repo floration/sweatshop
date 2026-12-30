@@ -50,6 +50,15 @@ Iron warden    a fat one with a caged head, one outside every large building. Hi
                you stand right behind him: you ram it in and it stays in him, so that costs you the knife). Otherwise he gets up again with 30% of his health. He also jumps at you, and
                landing sets off an electric explosion: get out from under him. Once he's finished he shakes,
                zaps everything around him and explodes. All of that hurts, so get away.
+               Lightning strikes one after the other along the way he has charged. He also throws spiked metal
+               balls that zap you when you come close. Two smg shots pop one, and lightning strikes where it was.
+               With 25% of his health left he is enraged: red eyes, shaking, electrified all the time (keep
+               away), and he charges much more often, further, faster, and turns after you.
+Burning man    one of them, in the second zone. He has a red helmet and a lot of health and floats with his arms
+               crossed until he attacks. Five flaming rocks in a pentagram that fly at you one by one. A fast salvo of
+               small meteors. A dive into the ground: when it shakes and glows under you, run, he comes
+               out there. Walls of fire behind you that burn for 25 seconds. And two illusions of himself that
+               throw a meteor every second or two and burn away after 15 smg shots.
 Enforcer       nearly four meters tall and with a lot of health, one of them walks around the fourth zone. He keeps
                flying about with his jetpack and sometimes stops right above you: run, he comes down as a
                stomp whose shockwave hurts and throws you, less the further away you are. He lets out drones.
@@ -151,14 +160,16 @@ themes   The land (hills, or a concrete structure in the sky). Weather (clear, r
          (barbed wire, lightning strikes, rock hail and deep acid up to 500%, up to 12 drones hunting you), fog color, how far you see into it and where it starts.
          Copy murk to make another one.
 enemies  The kinds of enemies. Make as many as you like: the model (soldier, orange hazmat, white hazmat, masked
-         man, iron warden, enforcer, flying torso, bone centipede, infant spider) is only one of their properties, and so is the way they fight (soldier or phasing).
+         man, iron warden, enforcer, flying torso, bone centipede, infant spider, burning man) is only one of their properties, and so is the way they fight (soldier or phasing).
          gear            health, clothes, up to four weapons with a chance for each, what's in their pockets
-         fighting        damage, accuracy, reactions, ducking, speeds, where they go, how long they search
+         fight           damage, accuracy, reactions, ducking, speeds, where they go, how long they search
          senses          how far and wide they see, and how far they hear steps, shots and explosions
          special         only the head can be hurt, kneeling before they die, charging, electricity, phasing
          heavy           jetpack, stomp, drones, the rail gun's two shots, exploding when they die
-         jump, death     jumping at you and what the landing does, shaking and zapping before the end, vanishing, blood
-         creature        which of its three looks, floating, spitting plasma or acid, the puddles, hopping, pouncing
+         death           jumping at you and what the landing does, shaking and zapping before the end, vanishing, blood
+         beast           which of its three looks, floating, spitting plasma or acid, the puddles, hopping, pouncing
+         fire            flaming rocks, the salvo, diving into the ground, walls of fire
+         rage            enraged with little health left, lightning behind a charge, spiked balls, illusions
          They wear what they wear for armor and loot, it doesn't change how they look. In their hands you
          see an smg or a rifle, whichever is closer to the weapon they got.
 weapons  Every number of every weapon, in your hands and in an enemy's.
@@ -185,6 +196,7 @@ clothes, hoods and masks from tools\hazmat.py. The masked man is sculpted by too
 pictures. The iron warden by tools\warden.py: 18 poses, 864 pictures.
 The enforcer by tools\enforcer.py: 12 poses, 576 pictures.
 The flying torso, the centipede and the spider by tools\creatures.py, each in three variants.
+The burning man by tools\burner.py: 9 poses, 432 pictures. His flames are drawn by the game.
 The structure in the sky is made by src\skyzone.h out of the zone's seed.
 The weapons in your hands are 2D sprites. The arms are modeled by tools\arms.py, the guns by tools\weapons.py with
 tools\gunkit.py, and gg3d22d bakes every frame (tools\bake.js drives it, tools\vmpack.cpp packs the frames).
@@ -196,14 +208,14 @@ BUILDING
 build.bat finds the Visual Studio Build Tools, or g++. No libraries needed.
   obj\sprites.req   containing "render pack": render the enemies again (needs Blender and ..\multiplayer64)
                     "masked render pack", "warden render pack", "enforcer render pack", "orange render pack", "white render pack",
-                    "torso render pack", "centipede render pack", "spider render pack": the others. With "fresh" in it
+                    "torso render pack", "centipede render pack", "spider render pack", "burner render pack": the others. With "fresh" in it
                     too, pictures that are already in obj\ are made again, which a changed model needs
   obj\guns.req      make and bake the weapons again (needs Blender and ..\gg3d22d)
                     "look glock mossberg": quick pictures of the hands from all sides, obj\look_<gun>.png, no bake
   obj\icons.req     render the inventory's pictures again (needs Blender and ..\chest-nut)
   obj\autotest      one word a line, hidden and muted self-tests: check play zones inside guns men screens
                     editor worlds bag hazards thermo masked checkpoint effects kinds suits warden enforcer
-                    arms black acid deaths big sky beasts goggles
+                    arms black acid deaths big sky beasts goggles burner
 Every number of the game is in src\props.h (enemies, weapons, items, recipes, game). A line in one of its tables
 puts it into the editor, the world file and the layout.
 
