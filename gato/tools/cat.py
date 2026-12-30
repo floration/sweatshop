@@ -1,0 +1,176 @@
+# Builds data\cat.bin, the base cat every cat in the game is made of, from uploads\Cat.fbx.
+#   blender -b -P tools/cat.py            writes data\cat.bin and pictures of the rest pose in obj\
+# Keeps the rig (joints and weights) of the FBX, rounds the shape off into a turned toy (style 2C), adds eyes, nose, collar, whiskers.
+# Game space: meters, Y up, +Z is where the cat looks, +X is its left. Joints carry no axes: every joint starts unrotated.
+import bpy, sys, os, math, struct
+import numpy as np
+from mathutils import Vector
+os.makedirs('obj', exist_ok=True); os.makedirs('data', exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=os.path.abspath('uploads/Cat.fbx'))
+sc = bpy.context.scene; arm = bpy.data.objects['DeformationSystem']; arm.data.pose_position = 'REST'; K = 6.0
+def game(v): v = np.asarray(v, float).reshape(-1, 3); return np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1) * K
+
+names = [b.name for b in arm.data.bones]; idx = {n: i for i, n in enumerate(names)}
+parent = [idx[b.parent.name] if b.parent else -1 for b in arm.data.bones]
+J = game([arm.matrix_world @ b.head_local for b in arm.data.bones])
+P_COAT, P_EYEL, P_EYER, P_NOSE, P_EARIN, P_COLLAR, P_WHISK, P_BELL, P_MOUTH = range(9)
+
+def grab(name, part, levels):
+    """one skinned mesh of the FBX, smoothed, as (verts, normals, quads/tris, part, weights as nv x nb)"""
+    o = bpy.data.objects[name]; me = o.data
+    for m in list(o.modifiers): o.modifiers.remove(m)
+    if me.shape_keys: o.shape_key_clear()
+    if levels: s = o.modifiers.new('s', 'SUBSURF'); s.levels = levels; s.render_levels = levels
+    dg = bpy.context.evaluated_depsgraph_get(); dg.update(); e = o.evaluated_get(dg).data; nv = len(e.vertices); co = np.empty(nv * 3); e.vertices.foreach_get('co', co)
+    M = np.array(o.matrix_world); co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; W = np.zeros((nv, len(names))); g = {i: idx[v.name] for i, v in enumerate(o.vertex_groups) if v.name in idx}
+    for v in e.vertices:
+        for q in v.groups:
+            if q.group in g: W[v.index, g[q.group]] += q.weight
+    F = [tuple(p.vertices) for p in e.polygons]; return game(co), F, np.full(nv, part), W
+
+def weld(V, F, W, eps=2e-4):
+    key = np.round(V / eps).astype(int); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); return V[first], [tuple(int(inv[i]) for i in f) for f in F], W[first]
+
+parts = []
+def add(V, F, part, W): parts.append([np.asarray(V, float), F, np.full(len(V), part), W])
+body = grab('polySurface1', P_COAT, 1); head = grab('polySurface2', P_COAT, 1)
+for V, F, p, W in (body, head): V, F, W = weld(V, F, W); add(V, F, P_COAT, W)
+for n, p in (('pSphere4', P_EYEL), ('pSphere5', P_EYER), ('pCube10', P_EARIN), ('pCube11', P_EARIN), ('polySurface962', P_COLLAR)):
+    V, F, _, W = grab(n, p, 1 if p in (P_EARIN, P_COLLAR) else 0); add(V, F, p, W)
+for n in ('group13_group12_pCube7.001', 'group14_group7_pCube7.001', 'group14_group12_pCube7.001', 'group13_group7_pCube6.001'):
+    V, F, _, W = grab(n, P_COAT, 0); print('INFO pads', n, V.min(0).round(4), V.max(0).round(4))
+for V, F, p, W in parts: print('INFO part', p[0], len(V), len(F), 'box', V.min(0).round(4), V.max(0).round(4), 'unweighted', int((W.sum(1) < .01).sum()))
+STAGE = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else 'all'
+
+# ------------------------------------------------------------------ the shape: rounder, bigger head, chunkier paws and tail
+def sst(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+jn = lambda n: J[idx[n]].copy()
+HEADC = jn('Head_M') * .35 + (jn('Eye_L') + jn('Eye_R')) * .5 * .65; NECK = jn('Neck2_M')
+def warp(V, tailr=True):
+    V = V.copy()
+    # head: grows around the neck, and pulls everything on it along
+    d = V - NECK; ax = np.array([0, .62, .78]); t = d @ ax; w = sst(-.012, .035, t)[:, None]; V = V + (V - (NECK + ax * .012)) * w * .30
+    # paws
+    low = sst(.055, .012, V[:, 1]);
+    for n, r in (('Fingers1_L', .055), ('Fingers1_R', .055), ('Toes1_L', .06), ('Toes1_R', .06)):
+        c = jn(n); q = np.hypot(V[:, 0] - c[0], V[:, 2] - c[2]); k = low * sst(r * 1.6, r, q) * (np.sign(c[0]) * V[:, 0] > 0); V[:, 0] += (V[:, 0] - c[0]) * k * .30; V[:, 2] += (V[:, 2] - c[2]) * k * .16; V[:, 1] += V[:, 1] * k * .18
+    # legs a bit thicker
+    for a, b in (('Shoulder', 'Wrist'), ('Knee', 'Ankle'), ('Ankle', 'Toes1')):
+        for s in '_L', '_R':
+            A, B = jn(a + s), jn(b + s); u = B - A; L = u @ u; h = np.clip((V - A) @ u / L, 0, 1); c = A + h[:, None] * u; r = np.linalg.norm(V - c, axis=1); k = sst(.05, .02, r) * sst(.17, .11, V[:, 1]) * sst(.02, .05, V[:, 1]); V += (V - c) * (k * .16)[:, None]
+    return V
+TAILN = 10; TZ0, TLEN = -.192, .30
+def tail():
+    """the FBX has no joints in its tail: give it ten, and make it a real tapered sausage, thick and rounded at the end"""
+    global J
+    V, F, p, W = parts[0]; z = TZ0 - V[:, 2]; end = V[:, 2].min(); on = z > 0; u = np.clip(z / (TZ0 - end), 0, 1); base = V[(z > .004) & (z < .02) & (V[:, 1] > .17)]; y0 = (base[:, 1].min() + base[:, 1].max()) / 2; tip = V[z > .95 * (TZ0 - end)]; y1 = (tip[:, 1].min() + tip[:, 1].max()) / 2; on = on & (V[:, 1] > .17)
+    cy = y0 + (y1 - y0) * u; r = np.hypot(V[:, 0], V[:, 1] - cy); want = (.0165 - .0035 * u) * np.sqrt(np.clip(1 - np.clip((u - .95) / .05, 0, 1) ** 2, 0, 1)); near = np.hypot(V[:, 0], V[:, 1] - y0); k = np.where(z > 0, 1, sst(.03, .0, -z) * sst(.05, .02, near)); on = (k > 0) & (V[:, 1] > .17); s = np.where(on & (r > 1e-6), 1 + (np.where(z > 0, want / np.maximum(r, 1e-6), np.maximum(want / np.maximum(r, 1e-6), 1)) - 1) * k, 1); on = on & (z > 0); V[:, 0] = np.where(on, V[:, 0], V[:, 0] * s); V[:, 1] = np.where(on, V[:, 1], y0 + (V[:, 1] - y0) * s); s = np.where(on, s, 1)
+    V[:, 0] *= s; V[:, 1] = np.where(on, y0 + (V[:, 1] - cy) * s, V[:, 1]); V[:, 2] = np.where(on, TZ0 - u * TLEN, V[:, 2]); print('INFO tail', y0, y1, end)
+    for i in range(TAILN): idx['Tail%d_M' % i] = len(names); names.append('Tail%d_M' % i); parent.append(idx['Root_M'] if i == 0 else len(names) - 2)
+    J = np.concatenate([J, [[0, y0, TZ0 + .012 - i * (TLEN + .012) / TAILN] for i in range(TAILN)]])
+    for q in parts: q[3] = np.concatenate([q[3], np.zeros((len(q[3]), TAILN))], 1)
+    W = parts[0][3]; q = np.maximum((TZ0 + .012 - V[:, 2]) / ((TLEN + .012) / TAILN), 0)   # how many joints along
+    m = sst(TZ0 + .022, TZ0 - .022, V[:, 2]) * (np.hypot(V[:, 0], V[:, 1] - y0) < .06); W /= np.maximum(W.sum(1, keepdims=True), 1e-9); W *= (1 - m)[:, None]; b0 = idx['Tail0_M']
+    for i in range(TAILN): W[:, b0 + i] += np.clip(1 - np.abs(np.clip(q - .5, 0, TAILN - 1) - i), 0, 1) * m   # soft hand-over between neighbours
+
+if STAGE != 'raw':
+    tail()
+    for q in parts: q[0] = warp(q[0])
+    J = warp(J)
+    # eyes: bigger, set into the head, slightly apart
+    for i, n in ((2, 'Eye_L'), (3, 'Eye_R')): V = parts[i][0]; c = (V.min(0) + V.max(0)) / 2; parts[i][0] = c + (V - c) * np.array([1.22, 1.26, 1.0]) + np.array([0, .000, .0012])
+    # the weights of the FBX tear at the hips and leave 300 vertices alone, so the body gets new ones: heat from the bones (Blender), then smoothed over the skin
+    V, F, _, W = parts[0]; S = 10.0; keepT = W[:, idx['Tail0_M']:].copy(); L = [('Root_M', J[idx['Root_M']], np.array([0, J[idx['Root_M']][1] - .004, -.135 + J[idx['Root_M']][2] + .084]))]
+    ch = ['RootPart1_M', 'RootPart2_M', 'Spine1_M', 'Spine2_M', 'Spine3_M', 'Chest_M', 'Neck_M', 'Neck1_M', 'Neck2_M', 'Head_M']; L += [(a, jn(a), jn(b)) for a, b in zip(ch, ch[1:])]
+    for s in '_L', '_R':
+        for q in (['Scapula', 'Shoulder', 'Elbow', 'Wrist', 'Fingers1', 'Fingers2'], ['Hip', 'Knee', 'Ankle', 'Toes1', 'Toes2']): L += [(a + s, jn(a + s), jn(b + s)) for a, b in zip(q, q[1:])]
+    me = bpy.data.meshes.new('b'); me.from_pydata((V * S).tolist(), [], F); me.validate(); mo = bpy.data.objects.new('b', me); sc.collection.objects.link(mo); ad = bpy.data.armatures.new('a'); ao = bpy.data.objects.new('a', ad); sc.collection.objects.link(ao)
+    for x in bpy.context.selected_objects: x.select_set(False)
+    bpy.context.view_layer.objects.active = ao; bpy.ops.object.mode_set(mode='EDIT')
+    for n, a, b in L: e = ad.edit_bones.new(n); e.head = a * S; e.tail = b * S
+    bpy.ops.object.mode_set(mode='OBJECT'); mo.select_set(True); ao.select_set(True); bpy.ops.object.parent_set(type='ARMATURE_AUTO'); NW = np.zeros_like(W); g = {i: idx[v.name] for i, v in enumerate(mo.vertex_groups)}
+    for v in me.vertices:
+        for q in v.groups: NW[v.index, g[q.group]] = q.weight
+    print('INFO heat: without weight', int((NW.sum(1) < .01).sum()), 'of', len(V)); E = np.array(sorted({(min(a, b), max(a, b)) for f in F for a, b in zip(f, f[1:] + f[:1])}))
+    def mean(W): A = np.zeros_like(W); n = np.zeros(len(W)); np.add.at(A, E[:, 0], W[E[:, 1]]); np.add.at(A, E[:, 1], W[E[:, 0]]); np.add.at(n, E[:, 0], 1); np.add.at(n, E[:, 1], 1); return A / np.maximum(n, 1)[:, None]
+    for i in range(60):   # fill the empty ones from their neighbours
+        e = NW.sum(1) < .01
+        if not e.any(): break
+        NW[e] = mean(NW)[e]
+    e = NW.sum(1) < .01
+    if e.any(): C = np.array([(a + b) / 2 for _, a, b in L]); k = np.argmin(((V[e][:, None] - C) ** 2).sum(2), 1); NW[np.where(e)[0], [idx[L[i][0]] for i in k]] = 1
+    NW /= NW.sum(1, keepdims=True)
+    for i in range(10): NW = NW * .5 + mean(NW) * .5
+    m = keepT.sum(1, keepdims=True); NW[:, idx['Tail0_M']:] = 0; NW *= 1 - m; NW[:, idx['Tail0_M']:] = keepT; parts[0][3] = NW; bpy.data.objects.remove(mo); bpy.data.objects.remove(ao)
+eyeC = [(parts[i][0].min(0) + parts[i][0].max(0)) / 2 for i in (2, 3)]; eyeR = [(parts[i][0].max(0) - parts[i][0].min(0)) / 2 for i in (2, 3)]
+J[idx['Eye_L']], J[idx['Eye_R']] = eyeC
+def one(n, k): W = np.zeros((k, len(names))); W[:, idx[n]] = 1; return W
+def tube(P, r0, r1, m=6):
+    P = np.array(P, float); V = []; F = []; n = len(P)
+    for i in range(n):
+        t = P[min(i + 1, n - 1)] - P[max(i - 1, 0)]; t /= np.linalg.norm(t); a = np.cross(t, [0, 1, .01]); a /= np.linalg.norm(a); b = np.cross(a, t); r = r0 + (r1 - r0) * i / (n - 1)
+        V += [P[i] + (a * math.cos(q) + b * math.sin(q)) * r for q in np.arange(m) * 2 * math.pi / m]
+    for i in range(n - 1):
+        for j in range(m): F.append((i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j))
+    F.append(tuple(range((n - 1) * m, n * m))); return np.array(V), F
+def ball(c, r, n=14):
+    V = []; F = []
+    for i in range(n + 1):
+        a = math.pi * i / n
+        for j in range(2 * n): b = math.pi * j / n; V.append((math.sin(a) * math.cos(b), math.cos(a), math.sin(a) * math.sin(b)))
+    for i in range(n):
+        for j in range(2 * n): k = (j + 1) % (2 * n); F.append((i * 2 * n + j, i * 2 * n + k, (i + 1) * 2 * n + k, (i + 1) * 2 * n + j))
+    return np.array(V) * r + c, F
+if STAGE != 'raw':
+    H = parts[1][0]; mid = np.abs(H[:, 0]) < .004; nc = H[mid][np.argmax(H[mid][:, 2])]; print('INFO nose', nc, 'eyes', eyeC, eyeR)
+    def skin(x, y):  # front surface of the face at x, y
+        k = np.argsort((H[:, 0] - x) ** 2 + (H[:, 1] - y) ** 2 + (H[:, 2] < nc[2] - .06) * 9)[:4]; return H[k][:, 2].max()
+    for s in (1, -1):
+        for i in range(3):
+            y = nc[1] - .010 - i * .0042; x = s * (.0135 + i * .001); z = skin(x, y) - .002; q = (.55 - .25 * i); P = [(x + s * .058 * t * math.cos(.15), y + .058 * t * (math.sin(q * .55) - .10) - .012 * t * t, z - .024 * t * t + .002 * t) for t in np.linspace(0, 1, 9)]
+            V, F = tube(P, .00062, .00022); add(V, F, P_WHISK, one('Head_M', len(V)))
+    col = parts[6]; c = col[0]; adj = list(range(len(c)))   # the bell is its own loose piece of the collar
+    def root(i):
+        while adj[i] != i: adj[i] = adj[adj[i]]; i = adj[i]
+        return i
+    for f in col[1]:
+        for i in f[1:]: adj[root(i)] = root(f[0])
+    r = np.array([root(i) for i in range(len(c))])
+    for g in np.unique(r): q = c[r == g]; print('INFO collar piece', len(q), q.min(0).round(4), q.max(0).round(4)); col[2][r == g] = P_COLLAR if np.ptp(q[:, 0]) > .05 else P_BELL
+
+# ------------------------------------------------------------------ join, normals, four joints a vertex
+off = 0; VV, FF, PP, WW = [], [], [], []
+for V, F, p, W in parts: VV.append(V); PP.append(p); WW.append(W); FF += [tuple(i + off for i in f) for f in F]; off += len(V)
+V = np.concatenate(VV); P = np.concatenate(PP); W = np.concatenate(WW)
+if STAGE != 'raw':  # stand on the ground, middle between the paws
+    lo = V[:, 1].min(); V[:, 1] -= lo; J[:, 1] -= lo; mz = (J[idx['Fingers1_L']][2] + J[idx['Toes1_L']][2]) / 2; V[:, 2] -= mz; J[:, 2] -= mz; eyeC = [c - np.array([0, lo, mz]) for c in eyeC]
+T = np.array([(f[0], f[i], f[i + 1]) for f in FF for i in range(1, len(f) - 1)]); fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); good = np.linalg.norm(fn, axis=1) > 1e-12; T = T[good]; fn = fn[good]
+N = np.zeros_like(V)
+for k in range(3): np.add.at(N, T[:, k], fn)
+N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+for p in range(9):   # every closed part must face outwards
+    m = P == p
+    if m.any(): t = m[T[:, 0]]; vol = np.einsum('ij,ij->', V[T[t, 0]], np.cross(V[T[t, 1]], V[T[t, 2]])); print('INFO facing', p, 'out' if vol > 0 else 'IN, turned')
+    if m.any() and vol < 0: N[m] *= -1; T[t] = T[t][:, ::-1]
+o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9); wi = np.round(w * 255).astype(int); wi[:, 0] += 255 - wi.sum(1)
+with open('data/cat.bin', 'wb') as f:
+    f.write(b'GATO' + struct.pack('<4I', 1, len(names), len(V), len(T) * 3))
+    for i, n in enumerate(names): f.write(n.encode()[:23].ljust(24, b'\0') + struct.pack('<i3f', parent[i], *J[i]))
+    f.write(struct.pack('<12f', *eyeC[0], *eyeR[0], *eyeC[1], *eyeR[1])); r = np.zeros(len(V), dtype=[('p', '<f4', 3), ('n', '<f4', 3), ('k', 'u1', 4), ('j', 'u1', 4), ('w', 'u1', 4)]); r['p'] = V; r['n'] = N; r['k'][:, 0] = P; r['j'] = o; r['w'] = wi; f.write(r.tobytes()); f.write(T.astype('<u4').tobytes())
+print('INFO cat', len(names), 'joints', len(V), 'verts', len(T), 'tris', os.path.getsize('data/cat.bin'), 'bytes; box', V.min(0).round(3), V.max(0).round(3))
+for n in names:
+    if not any(q in n for q in ('Index', 'Middle', 'Ring', 'Pinky', '_R')): print('INFO J', n, J[idx[n]].round(4))
+
+# ------------------------------------------------------------------ pictures
+me = bpy.data.meshes.new('cat'); me.from_pydata([(v[0], -v[2], v[1]) for v in V], [], T.tolist()); ob = bpy.data.objects.new('cat', me);
+for x in list(sc.objects): x.hide_render = True
+sc.collection.objects.link(ob); COL = ['d98b45', '7fae4a', '7fae4a', 'd07a78', 'e9b7a4', 'c23b30', 'f6f0e2', 'e6b84a', '3a2626']
+for h in COL: m = bpy.data.materials.new(h); m.diffuse_color = tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)) + (1,); me.materials.append(m)
+me.polygons.foreach_set('material_index', P[T[:, 0]].astype(np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(T), bool)); me.update()
+cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_start = .001
+sc.render.engine = 'BLENDER_WORKBENCH'; sc.render.resolution_x = 800; sc.render.resolution_y = 600; sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = 'MATERIAL'; sc.render.film_transparent = False; sc.world = bpy.data.worlds.new('w'); sc.world.color = (.5, .6, .65); px = []
+def shot(d, c, s):
+    d = Vector((d[0], -d[2], d[1])).normalized(); c = Vector((c[0], -c[2], c[1])); cam.location = c + d * 3; cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler(); cam.data.ortho_scale = s; sc.render.filepath = os.path.abspath('obj/t.png'); bpy.ops.render.render(write_still=True); im = bpy.data.images.load(sc.render.filepath, check_existing=False); a = np.empty(800 * 600 * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); a = a.reshape(600, 800, 4); a[..., 3] = 1; px.append(a)
+hc = (eyeC[0] + eyeC[1]) / 2; mid = (V.min(0) + V.max(0)) / 2; mid2 = np.array([0, .15, .02])
+shot((1, 0, 0), mid, .95); shot((.8, .3, .9), mid2, .5); shot((0, 0, 1), hc, .26); shot((.8, .15, .8), hc, .26); shot((1, 0, 0), hc, .26); shot((0, -1, .1), mid2, .5)
+a = np.concatenate([np.concatenate(px[3:], 1), np.concatenate(px[:3], 1)], 0); im = bpy.data.images.new('o', a.shape[1], a.shape[0]); im.pixels.foreach_set(a.ravel().copy()); im.update(); im.filepath_raw = os.path.abspath('obj/cat_%s.png' % STAGE); im.file_format = 'PNG'; im.save()

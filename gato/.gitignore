@@ -1,0 +1,6 @@
+gato.exe
+gato.log
+gato.sav
+obj/
+shots/
+*.req
