@@ -33,7 +33,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
     if (!win) { ShowWindow(hw, SW_SHOW); RECT r; GetClientRect(hw, &r); HDC dc = GetDC(hw); FillRect(dc, &r, (HBRUSH)GetStockObject(BLACK_BRUSH)); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(207, 184, 142)); DrawTextW(dc, L"Lighting the furnace... (the very first start takes a few seconds)", -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE); GdiFlush(); ReleaseDC(hw, dc); }
     if (win) V.cacheFile = "test_results\\shaders.bin"; else { findHome(); if (!A.home.empty()) V.cacheFile = A.home + "shaders.bin"; }
     if (!vkInit(hw)) { MessageBoxA(hw, ("ggdice needs Vulkan.\n\n" + g_vkErr).c_str(), "ggdice", MB_ICONERROR); return 1; }
-    appInit(); A.rng = Rng(GetTickCount()); srand(GetTickCount()); DragAcceptFiles(hw, TRUE); if (!win) { S.start(); ShowWindow(hw, SW_SHOW); int ac = 0; LPWSTR* av = CommandLineToArgvW(GetCommandLineW(), &ac); if (av && ac > 1) openPath(narrow(av[1])); if (av) LocalFree(av); } MSG msg; int frames = 0;
+    studioInit(); A.rng = Rng(GetTickCount()); srand(GetTickCount()); DragAcceptFiles(hw, TRUE); if (!win) { S.start(); ShowWindow(hw, SW_SHOW); int ac = 0; LPWSTR* av = CommandLineToArgvW(GetCommandLineW(), &ac); if (av && ac > 1) openPath(narrow(av[1])); if (av) LocalFree(av); } MSG msg; int frames = 0;
     for (;;) {
         if (win) { A.wantFrame = true; frames++; if (frames == 15) SetWindowPos(hw, 0, 0, 0, 1300, 820, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE); if (frames == 25) PostMessageW(hw, WM_KEYDOWN, VK_SPACE, 0); if (frames == 40) { check(A.w.running || A.showRoll, "the window takes keys"); check(V.ok && !V.imgs.empty() && V.ext.width < 1300 && g_vkErr.empty(), "the swapchain follows a resize"); LOG("gpu %.1f ms a frame, level %d", A.ms, A.level); LOG(g_bad ? "WINDOW TEST FAILED" : "WINDOW TEST PASSED"); break; } }
         // sleeps once the picture is clean and nothing moves; a click and its release always land in separate frames
@@ -43,5 +43,5 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR cmd, int) {
         Input& in = ui.in; in.shift = GetKeyState(VK_SHIFT) < 0; in.ctrl = GetKeyState(VK_CONTROL) < 0; RECT r; GetClientRect(hw, &r); bool acted = in.press || in.release || !in.keys.empty() || in.wheel; bool ok = r.right > 0 && r.bottom > 0 && appFrame(r.right, r.bottom, uiScale(r.bottom)); A.wantFrame = acted || !ok; in.press = in.release = in.rpress = false; in.wheel = 0; in.keys.clear(); in.chars.clear();
         if (A.quit) break; if (!ok) { if (!g_vkErr.empty()) { MessageBoxA(hw, g_vkErr.c_str(), "ggdice", MB_ICONERROR); return 1; } Sleep(10); }
     }
-    vkDeviceWaitIdle(V.dev); S.end(); return g_bad ? 1 : 0;
+    opt::save(); vkDeviceWaitIdle(V.dev); S.end(); return g_bad ? 1 : 0;
 }

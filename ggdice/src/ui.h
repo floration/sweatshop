@@ -37,10 +37,10 @@ static float grain(float x, float y) { int ix = (int)floorf(x), iy = (int)floorf
 static float segDist(float x, float y, float x0, float y0, float x1, float y1) { float dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy, t = l > 0 ? sat(((x - x0) * dx + (y - y0) * dy) / l) : 0; return len2(x - x0 - dx * t, y - y0 - dy * t); }
 
 struct UI {
-    std::vector<u32> px; int w = 0, h = 0; Input in; int active = 0, focus = 0; bool blocked = false; std::vector<RECT> panels; RECT hole = {}; std::string tip; float jag = .3f;   // hole: where the dice show. jag: how rough the ink is
+    std::vector<u32> px; int w = 0, h = 0; Input in; int active = 0, focus = 0; bool blocked = false, modal = false; std::vector<RECT> panels; RECT hole = {}; std::string tip; float jag = .3f;   // hole: where the dice show. jag: how rough the ink is
     int pop = 0, popId = 0, popX = 0, popY = 0, popW = 0, popAge = 0, popCur = 0, popRes = -1, resId = 0; std::vector<std::string> popItems; float hsv[3] = {}; u32 popCol = 0; RECT popBox = {};   // pop: 1 list, 2 color
     std::map<std::string, POINT> spots; bool note = false; void spot(const std::string& n, int x, int y) { if (note) spots[n] = { x, y }; }   // the self test finds things to click by name
-    void begin(int W, int H) { if (w != W || h != H) { w = W; h = H; px.assign((size_t)W * H, 0); } panels.clear(); tip.clear(); if (note) spots.clear(); blocked = pop != 0; if (!in.down && !in.release) active = 0; }
+    void begin(int W, int H) { if (w != W || h != H) { w = W; h = H; px.assign((size_t)W * H, 0); } panels.clear(); tip.clear(); if (note) spots.clear(); blocked = pop != 0 || modal; if (!in.down && !in.release) active = 0; }
 
     // ---- canvas ----
     void dot(int x, int y, u32 c, float a) {   // c 0xRRGGBB over what is there

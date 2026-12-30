@@ -23,7 +23,7 @@ struct Step { std::string text, name; };
 struct App {
     HWND hwnd = 0; std::string home, status; double statusT = 0; bool wantFrame = true, noShell = false, sound = true, quit = false; SetDef set; Stage g; World w; Rng rng{ 1 }; int sel = 0, face = 0, tab = 0, on = ON_DIE, selP = 0, selL = 0, dock = 0, hand = ROLL_HAND, scroll = 0; bool all = true, close = false, place = false, hidden = false;
     float yaw = .12f, pitch = .62f, dist = 12.5f; vec3 aim; float yawT = .12f, pitchT = .62f, distT = 12.5f; vec3 aimT; int grab = -1, drag = 0, dragX = 0, dragY = 0, lastX = 0, lastY = 0; vec3 grabV, grabO; bool moved = false;
-    std::vector<Step> hist; int at = 0, swaps = 0; GScene gs, prev; int lightN = 0, viewN = 0, level = 0; double lastT = 0; float ms = 0; bool showRoll = false; std::vector<int> rolled; std::vector<std::vector<u32>> thumbs, ownThumbs; std::vector<Preset> own; int brush = 2; std::vector<int> fair; int fairShape = -1; std::string path; std::vector<std::string> recent; int uw = 0, uh = 0;
+    std::vector<Step> hist; int at = 0, swaps = 0; GScene gs, prev; int lightN = 0, viewN = 0, level = 0; double lastT = 0; float ms = 0; bool showRoll = false; std::vector<int> rolled; std::vector<std::vector<u32>> thumbs, ownThumbs; std::vector<Preset> own; int brush = 2; std::vector<int> fair; int fairShape = -1; std::string path; std::vector<std::string> recent; int uw = 0, uh = 0, side = 280;   // side: how wide the theme's columns are
     int keep = 0; float bonus = 0; std::vector<std::string> log; std::vector<int> totals; int shot = 1, quality = 1; Look clip; std::string clipFont; bool hasClip = false, mine = false; Reading read; int gstate = 0;   // read: what the last roll came to. gstate: what the game remembers. mine: games keep my dice and table
     DieDef& D() { return set.d[sel]; } SceneDef& S() { return set.s; }
 } A;
@@ -59,7 +59,7 @@ static void lineUp() { restage(); A.w.lineUp(A.g.spot); A.showRoll = false; }
 static int groupOf(int prop) { for (int i = 0; i < (int)A.g.grp.size(); i++) if (A.g.grp[i].def == prop) return i; return -1; }
 // far enough back that the whole box is between the panels
 static void frameBox(vec3 lo, vec3 hi, float least) {
-    vec3 c = (lo + hi) * .5f; c.y = lo.y + (hi.y - lo.y) * .42f; float asp = A.uh > 0 ? clampf(A.uw / (float)A.uh, 1.2f, 2.4f) : 1.75f, room = A.hidden ? .92f : 1 - 560.f / std::max(1240, A.uw); vec3 b(sinf(A.yawT) * cosf(A.pitchT), sinf(A.pitchT), cosf(A.yawT) * cosf(A.pitchT)), r = norm(cross(b * -1, vec3(0, 1, 0))), u = cross(r, b * -1); float D = least * 1.75f;
+    vec3 c = (lo + hi) * .5f; c.y = lo.y + (hi.y - lo.y) * .42f; float asp = A.uh > 0 ? clampf(A.uw / (float)A.uh, 1.2f, 2.4f) : 1.75f, room = A.hidden ? .92f : 1 - 2.f * A.side / std::max(1240, A.uw); vec3 b(sinf(A.yawT) * cosf(A.pitchT), sinf(A.pitchT), cosf(A.yawT) * cosf(A.pitchT)), r = norm(cross(b * -1, vec3(0, 1, 0))), u = cross(r, b * -1); float D = least * 1.75f;
     for (int k = 0; k < 8; k++) { vec3 q = vec3(k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z) - c; D = std::max(D, dot(q, b) + std::max(fabsf(dot(q, r)) / (.26f * asp * room), fabsf(dot(q, u)) / (.26f * (A.hidden ? .84f : .72f)))); } if (!A.hidden) c = c - u * (D * .26f * .08f); A.aimT = c; A.distT = std::min(D / 1.75f, 110.f);
 }
 static void setAim() {

@@ -1,0 +1,76 @@
+// grim.h - the dark fantasy theme: a worn black print. The dice lie behind a cusped gothic arch grown over with scrollwork,
+// numbers are rose windows, switches are candles, colors are poured into chalices, and a laughing skull rolls the dice.
+#pragma once
+#include "alchemy.h"
+
+namespace gr {
+using namespace alch;
+
+// ---- ornament ----
+static void leaf(UI& c, float x, float y, float a, float l, float w, u32 col, u32 vein) {   // three lobes and a vein
+    for (int k = -1; k < 2; k++) { float b = a + k * .75f, q = k ? l * .66f : l, h = k ? w * .8f : w, dx = sinf(b), dy = -cosf(b); c.fill({ x, y, x + dx * q * .35f + dy * h * .5f, y + dy * q * .35f - dx * h * .5f, x + dx * q, y + dy * q, x + dx * q * .35f - dy * h * .5f, y + dy * q * .35f + dx * h * .5f }, col); } if (l > 9) c.line(x, y, x + sinf(a) * l * .7f, y - cosf(a) * l * .7f, .9f, vein);
+}
+static void flower(UI& c, float x, float y, float r, u32 col, u32 mid) { for (int k = 0; k < 5; k++) { float a = k * 2 * PI / 5; c.disc(x + sinf(a) * r * .58f, y - cosf(a) * r * .58f, r * .44f, col); } c.disc(x, y, r * .30f, mid); }
+static void scroll(UI& c, float x, float y, float r, float a0, int dir, u32 col, u32 back) {   // a vine curling in on itself, leaves on the outside, a flower in the middle
+    const int N = 40; const float turns = r > 16 ? 1.45f : 1.15f; float px = 0, py = 0; for (int i = 0; i <= N; i++) { float t = i / (float)N, a = a0 + dir * t * turns * 2 * PI, q = r * lerpf(.80f, .26f, t), nx = x + sinf(a) * q, ny = y - cosf(a) * q; if (i) c.line(px, py, nx, ny, lerpf(std::max(1.4f, r * .085f), 1.f, t), col); px = nx; py = ny; }
+    int m = r > 26 ? 8 : r > 14 ? 6 : 4; for (int i = 0; i < m; i++) { float t = (i + .4f) / m * .78f, a = a0 + dir * t * turns * 2 * PI, q = r * lerpf(.80f, .26f, t), l = r * lerpf(.40f, .24f, t); leaf(c, x + sinf(a) * q, y - cosf(a) * q, a + dir * (i & 1 ? 2.35f : .85f), l, l * .62f, col, back); } if (r > 12) flower(c, x, y, std::max(3.f, r * .19f), col, back); else c.disc(x, y, 1.8f, col);
+}
+static void thorns(float x0, float x1, float y) { float d = x1 > x0 ? 1.f : -1.f; ui.line(x0, y, x1, y, 1.2f, INK); int k = 0; for (float x = x0 + d * 7; (x1 - x) * d > 8; x += d * 11, k++) { float s = k & 1 ? 1.f : -1.f; ui.fill({ x - d * 3, y, x + d * 3.5f, y + s * 4.5f, x + d * 1.5f, y }, INK); } ui.fill({ x1 - d, y - 5, x1 + d * 3, y, x1 - d, y + 5, x1 - d * 5, y }, RED); }
+
+// ---- controls ----
+static float arch(float x, float y, float cx, float cy, float r) { float dx = fabsf(x - cx), R = r * 1.25f; return y < cy ? len2(dx + R - r, y - cy) - R : std::max(dx - r, y - cy - r); }
+static void lancet(float x, float y, float r, bool on, bool hot, bool usable) { auto D = [=](float a, float b) { return arch(a, b, x, y, r); }; float t = y - r * 1.25f; u32 line = usable ? INK : FAINT; if (on || hot) ui.shape(x - r, t, x + r, y + r, on ? INK : alch::HI, 1, D); ui.shape(x - r - 1, t - 1, x + r + 1, y + r + 1, line, 1, [&](float a, float b) { return fabsf(D(a, b)) - .9f; }); ui.shape(x - r - 4, t - 4, x + r + 4, y + r + 4, hot ? RED : on ? INK : FAINT, 1, [&](float a, float b) { return fabsf(D(a, b) - 3) - (hot ? .9f : .5f); }); }
+static void petals(float x, float y, float f, float z, bool hot) {   // a rose window, its panes light up with the value
+    const int N = 16; for (int k = 0; k < N; k++) { float a = (k + .5f) * 2 * PI / N, at = (k + .5f) / N; bool lit = at > std::min(f, z) && at < std::max(f, z); auto P = [&](float q, float b) { return std::pair<float, float>(x + sinf(a + b) * q, y - cosf(a + b) * q); }; if (lit) { auto p0 = P(17.2f, -.12f), p1 = P(21.5f, -.155f), p2 = P(26.5f, 0), p3 = P(21.5f, .155f), p4 = P(17.2f, .12f); ui.fill({ p0.first, p0.second, p1.first, p1.second, p2.first, p2.second, p3.first, p3.second, p4.first, p4.second }, k & 1 ? INK : RED); } else { auto p = P(20, 0); ui.disc(p.first, p.second, 1.2f, FAINT); } } ui.ring(x, y, 16.2f, .8f, hot ? RED : INK);
+}
+static void flame(UI& c, float x, float y, float h, u32 out, u32 in) { auto drop = [&](float k, u32 col) { std::vector<float> p; for (int i = 0; i < 20; i++) { float t = i / 20.f * 2 * PI, u = (1 - cosf(t)) * .5f; p.push_back(x + sinf(t) * h * .27f * k * powf(1 - u, .55f) * 1.25f + sinf(u * 3) * h * .05f); p.push_back(y - u * h * k); } c.fill(p, col); }; drop(1, out); drop(.55f, in); }
+static void candle(float x, float y, bool lit, bool hot) {
+    u32 c = hot ? RED : INK; if (lit) { flame(ui, x, y - 5, 17, OCHRE, WHITE); for (int k = -3; k < 4; k++) if (k) { float a = k * .52f; ui.line(x + sinf(a) * 14, y - 11 - cosf(a) * 11, x + sinf(a) * 19, y - 11 - cosf(a) * 15, 1.2f, hot ? RED : OCHRE); } } else { ui.line(x, y - 9, x + 1, y - 4, 1.4f, c); ui.line(x + 1, y - 12, x - 2, y - 16, 1, FAINT); ui.line(x - 2, y - 16, x + 2, y - 21, 1, FAINT); }
+    if (lit) ui.rect((int)x - 5, (int)y - 4, 11, 18, c); else { ui.line(x - 5, y - 4, x - 5, y + 13, 1.4f, c); ui.line(x + 5, y - 4, x + 5, y + 13, 1.4f, c); ui.line(x - 5, y - 4, x + 5, y - 4, 1.4f, c); } ui.line(x - 5, y - 2, x - 5, y + 5, 3, c); ui.line(x + 5, y - 2, x + 5, y + 2, 3, c); if (lit) { ui.line(x - 1.5f, y, x - 1.5f, y + 8, 1, LIGHT); ui.line(x + 2.5f, y - 2, x + 2.5f, y + 3, 1, LIGHT); } ui.line(x - 13, y + 14, x + 13, y + 14, 2.4f, c); ui.line(x - 7, y + 18, x + 7, y + 18, 2, c); ui.ring(x + 15, y + 12, 3, 1.2f, c);
+}
+static void chalice(float x, float y, u32 c, bool hot) {
+    u32 l = hot ? RED : INK; float t = y - 22; auto D = [=](float a, float b) { return std::max((len2((a - x) / 19, (b - t) / 25) - 1) * 19, t - b); }; ui.shape(x - 20, t - 1, x + 20, t + 26, WHITE, .22f, D); ui.shape(x - 20, t, x + 20, t + 26, c, 1, [&](float a, float b) { return std::max(D(a, b) + 2, t + 5 + sinf(a * .5f) * .8f - b); }); ui.shape(x - 21, t - 2, x + 21, t + 27, l, 1, [&](float a, float b) { return fabsf(D(a, b)) - .9f; }); ui.line(x - 21, t, x + 21, t, 2.6f, l);
+    ui.line(x, y + 3, x, y + 15, 3.4f, l); ui.disc(x, y + 9, 4, l); ui.fill({ x - 3, y + 14, x + 3, y + 14, x + 13, y + 20, x - 13, y + 20 }, l); ui.line(x - 11, t + 8, x - 8, t + 15, 2, 0xFFFFFF, .5f);
+}
+static const char* icon(const char* i) {
+    static const char *SWORDS = "T 18 12 72 76 6 T 82 12 28 76 6 L 58 84 82 64 L 42 84 18 64 T 74 80 87 94 8 T 26 80 13 94 8", *CHALICE = "#P 22 16 78 16 73 36 60 48 40 48 27 36 L 18 12 82 12 B 20 12 22 56 78 56 80 12 L 50 46 50 82 D 50 63 6 P 28 92 72 92 54 78 46 78", *SKULL = "D 50 40 33 P 32 58 68 58 64 90 36 90 -D 37 43 9 -D 63 43 9 -P 50 54 45 64 55 64 -L 43 76 43 90 -L 50 76 50 90 -L 57 76 57 90", *GEM = "#P 36 38 64 38 50 86 L 30 14 70 14 94 38 50 94 6 38 30 14 L 6 38 94 38 L 30 14 36 38 50 94 64 38 70 14",
+        *FLAME = "#P 50 54 60 72 50 90 40 72 B 52 4 54 28 82 40 78 66 B 78 66 74 97 26 97 22 66 B 22 66 22 50 36 46 34 32 B 34 32 46 38 46 48 44 52 B 44 52 58 38 50 20 52 4", *QUILL = "#P 84 12 60 22 42 44 34 62 58 54 76 36 B 90 6 50 10 30 40 26 72 B 90 6 92 40 60 66 26 72 L 12 96 26 72 72 24 L 34 96 84 96", *MIRROR = "O 50 40 32 #D 50 40 14 L 50 72 50 96 L 38 96 62 96 L 50 2 50 8", *SUNDIE = "L 50 4 90 27 90 73 50 96 10 73 10 27 50 4 L 50 26 76 70 24 70 50 26 L 50 4 50 26 L 10 27 50 26 90 27 L 10 27 24 70 50 96 76 70 90 27 L 10 73 24 70 L 90 73 76 70";
+    return i == I_TABLE ? SWORDS : i == I_FLASK ? CHALICE : i == I_EYE ? SKULL : i == I_SALT ? GEM : i == I_MERCURY ? FLAME : i == I_SULPHUR ? QUILL : i == I_PICTURE ? MIRROR : i == I_PLAY ? SUNDIE : i;
+}
+static void sword(float x0, float x1, float y) {   // behind the result, point to the right
+    float g = x0 + 34; auto edge = [&](float o, u32 up, u32 low) { ui.fill({ g, y - 9 - o, x1 - 46, y - 7 - o, x1 + o * 2, y, g, y }, up); ui.fill({ g, y, x1 + o * 2, y, x1 - 46, y + 7 + o, g, y + 9 + o }, low); }; edge(2.2f, NIGHT, NIGHT); edge(0, STARC, mixc(STARC, NIGHT, .5f)); ui.line(g, y, x1 - 20, y, 1.2f, NIGHT);
+    for (int k = 0; k < 2; k++) { float o = k ? 0 : 2.2f; u32 c = k ? STARC : NIGHT; ui.line(x0 + 4, y, g, y, 9 + o * 2, c); ui.disc(x0 - 2, y, 8 + o, c); ui.fill({ g - 5 - o, y - 6, g - 11 - o, y - 27 - o, g - 1 + o, y - 29 - o, g + 5 + o, y - 5, g + 5 + o, y + 5, g - 1 + o, y + 29 + o, g - 11 - o, y + 27 + o, g - 5 - o, y + 6 }, c); } for (int k = 0; k < 5; k++) ui.line(x0 + 7 + k * 5, y + 4, x0 + 10 + k * 5, y - 4, 1.3f, NIGHT); ui.disc(x0 - 2, y, 3.4f, RED);
+}
+
+// ---- the skull that rolls ----
+static bool skull(int cx, int cy, bool rolling) {
+    static Relief face[4]; if (face[0].p.empty()) for (int i = 0; i < 4; i++) carveSkull(face[i], i * .16f); static float open_ = 0, beat = 0; bool ho = !ui.blocked && !ui.active && len2(ui.in.mx - cx, ui.in.my - cy) < 64, dn = ui.active == -77 && ui.in.down; if (rolling) beat += .42f; else beat = 0; float want = rolling ? 1.5f + 1.5f * sinf(beat) : dn ? 2.f : ho ? 1.f : 0.f; open_ += (want - open_) * .45f; ui.spot("Roll", cx, cy);
+    int k = std::max(0, std::min(3, (int)(open_ + .5f))), y0 = cy - SKULL_H / 2 - 5; stipple(ui, face[k], cx - SKULL_W / 2, y0, STARC, NIGHT, RED, OCHRE); float dx = (ui.in.mx - cx) / 260.f, dy = (ui.in.my - cy) / 260.f, l = std::max(1.f, len2(dx, dy)), ey = y0 + SKULL_H * .5f - .10f / SKULL_U, ex = .295f / SKULL_U; bool lit = ho || dn || rolling;
+    for (int s = -1; s < 2; s += 2) { float x = cx + s * ex + dx / l * 2.5f, y = ey + dy / l * 2; if (lit) { ui.disc(x, y, 6.5f, RED, .45f); ui.disc(x, y, 4, RED); ui.disc(x, y, 1.9f, OCHRE); } else ui.disc(x, y, 1.9f, RED); }
+    block(ui, cx - 30.f, cy + 50.f, 60, 19, 4, lit ? RED : STARC); frame(ui, cx - 30.f, cy + 50.f, 60, 19, 4, 1.4f, NIGHT); ui.textC(cx + 1, cy + 55, "ROLL", lit && luma(RED) < .36f ? WHITE : NIGHT); if (ho) ui.tip = "Throw the dice (Space)"; if (ho && ui.in.press) { ui.active = -77; ui.focus = 0; return true; } return false;
+}
+
+// ---- pictures for empty places, and the frame around everything ----
+static void makeArt() {
+    static Relief cup, coil; if (cup.p.empty()) { carveChalice(cup); carveCoil(coil); }
+    { UI& c = g_tree; c.w = 232; c.h = 204; c.px.assign(c.w * c.h, 0); for (int s = 0; s < 2; s++) { float x = s ? 196.f : 36.f, y = s ? 115.f : 94.f; for (int k = 0; k < 28; k++) { float a = k * 2 * PI / 28, q0 = 24, q1 = k & 1 ? 30.f : 35.f; if (cosf(a) < -.55f) continue; c.line(x + sinf(a) * q0, y - 12 - cosf(a) * q0, x + sinf(a) * q1, y - 12 - cosf(a) * q1, 1, k & 1 ? FAINT : INK); } } stipple(c, cup, 0, 4, STARC, NIGHT, RED, mixc(OCHRE, STARC, .15f)); flame(c, 36, 95, 26, OCHRE, WHITE); flame(c, 196, 116, 26, OCHRE, WHITE); }
+    { UI& c = g_wheel; c.w = 232; c.h = 222; c.px.assign(c.w * c.h, 0); star(c, 30, 40, 7, INK); star(c, 58, 18, 4, FAINT); star(c, 212, 62, 5, INK); star(c, 18, 96, 3.5f, FAINT); star(c, 196, 24, 3.5f, RED); stipple(c, coil, 0, 6, STARC, NIGHT, RED, OCHRE); }
+}
+static void makeBack(int W, int H) {
+    UI& c = g_back; const u32 CUT = NIGHT == INK ? PAPER : NIGHT; const float cx = W / 2.f, a = cx - SIDE, y1 = (float)H - FOOT, sy = (float)H - CENTER; const int T = 1024; std::vector<float> run(T + 1, 0); auto prof = [](float q) { return .72f * (1 - sqrtf(std::max(0.f, 1 - q * q))) + .28f * q; }; for (int i = 1; i <= T; i++) run[i] = run[i - 1] + len2(a / T, (prof(i / (float)T) - prof((i - 1) / (float)T)) * RISE);
+    auto hole = [&](float u, float v, float* s = nullptr, bool* top = nullptr) { float q = std::min(1.f, fabsf(u) / a), sl = (.72f * q / sqrtf(1.0004f - q * q) + .28f) * RISE / a, dt = (ROOF + RISE * prof(q) - v) / sqrtf(1 + sl * sl), ds = fabsf(u) - a, db = v - y1; int at = (int)(q * T); if (v < ROOF + RISE && fabsf(u) > a * .86f) { float m = 1e9f; for (int i = T * 84 / 100; i <= T; i++) { float e = len2(fabsf(u) - a * i / T, v - ROOF - RISE * prof(i / (float)T)); if (e < m) { m = e; at = i; } } dt = dt < 0 && ds < 0 ? -m : m; } float d = std::max(dt, std::max(ds, db)); if (s) { *top = dt >= ds && dt >= db; *s = *top ? run[at] : ds >= db ? run[T] + v - ROOF - RISE : u; } return d; };
+    parallelFor(H, 16, [&](int p, int q) { for (int y = p; y < q; y++) for (int x = 0; x < W; x++) {
+        float u = x + .5f - cx, v = y + .5f, s; bool top; float d = hole(u, v, &s, &top), e = std::min(std::min(x + .5f, v), std::min(W - x - .5f, H - v)); u32 col = mixc(paperAt(x, y), NIGHT, .75f * expf(-e / 30.f)); float al = sat(d + .5f), n = grain(x * .37f, y * .37f) * .35f;
+        auto put_ = [&](u32 k, float m) { if (m > 0) col = mixc(col, k, m); }; auto band = [&](float w, float g, float h) { return sat(w - g + .5f) * sat(h - w + .5f); };
+        if (top && d < 1 && d > -16) { float w = fractf(s / 46 + .5f) * 2 - 1, cusp = d + 13 * (1 - sqrtf(std::max(0.f, 1 - w * w))) + n * .5f; al = std::max(al, sat(cusp + .5f)); if (d < .5f) { put_(NIGHT, 1); put_(STARC, band(cusp, 0, 2)); put_(STARC, sat(2.6f - len2(w * 23, cusp - 9.5f)) * (fabsf(w) < .3f ? 0.f : 1.f)); } }
+        if (d > -1 && d < 24) { float b = d + n; put_(INK, band(b, 0, 2.4f)); float m = band(b, 5, 18); if (m > 0) { float t = (fractf(s / 34 + .5f) - .5f) * 34, r = d - 11.5f, o = len2(t, r), cut = sat(1.2f - fabsf(o - 4.4f)) + sat(2.2f - o); float z = 17 - fabsf(t); cut += sat(1.4f - fabsf(z / 8 + fabsf(r) / 5 - 1) * 5) + sat((.45f - z / 8 - fabsf(r) / 5) * 6); put_(mixc(INK, CUT, sat(cut)), m); } put_(INK, band(b, 20.4f, 21.6f)); }
+        float ds = len2(u, v - sy); if (ds < 78 && v > y1 - 68) { al = std::max(al, sat(75 - ds + .5f)); if (ds < 75.5f) { col = NIGHT; float t = atan2f(u, sy - v), w = fabsf(fractf(t / (2 * PI) * 24) - .5f) * 2, l = fractf(floorf(t / (2 * PI) * 24 + 24) * .5f) < .25f ? 70.f : 63.f; put_(INK, band(ds + n, 72.6f, 75)); put_(fractf(t / (2 * PI) * 24) < .5f ? STARC : mixc(STARC, NIGHT, .55f), sat((1 - w) * 9 - (ds - 40) / (l - 40) * 9 + .5f) * sat(l - ds)); } }
+        float t = fabsf(e - (x + .5f)) < .01f || fabsf(e - (W - x - .5f)) < .01f ? v : x + .5f; put_(INK, band(e + n, 3, 5)); put_(INK, sat((fabsf(fractf(t / 13) - .5f) * 2 - (e - 6.5f) / 6.5f) * 5) * band(e, 6.5f, 13)); put_(INK, band(e + n, 14.4f, 15.5f)); c.px[(size_t)y * W + x] = al > 0 ? rgb(col, (u32)(al * 255 + .5f)) : 0;
+    } });
+    for (int k = 0; k < 4; k++) { float x = k & 1 ? W - 11.f : 11.f, y = k & 2 ? H - 11.f : 11.f; c.jag = .3f; block(c, x - 10, y - 10, 20, 20, 0, INK); flower(c, x, y, 7.5f, CUT, INK); } for (int s = -1; s < 2; s += 2) { float x = cx + s * (a + 11), y = y1 + 11; block(c, x - 12, y - 12, 24, 24, 0, INK); flower(c, x, y, 9, CUT, INK); }
+    // the corners over the arch: as big a scroll as fits, then the next one, until only slivers are left
+    struct Ci { float x, y, r; }; std::vector<Ci> put; for (int k = 0; k < 26; k++) { Ci b{ 0, 0, 0 }; for (float y = 22; y < ROOF + RISE + 40; y += 3) for (float x = SIDE - 22.f; x < cx - 8; x += 3) { float r = std::min(std::min(hole(x - cx, y) - 24, y - 17), std::min(x - SIDE + 26, 40.f)); for (auto& q : put) r = std::min(r, len2(x - q.x, y - q.y) - q.r + 1); if (r > b.r) b = { x, y, r }; } if (b.r < 7) break; put.push_back(b); }
+    int i = 0; for (auto& q : put) { int d = i & 1 ? -1 : 1; float a0 = i * 1.7f + .6f; scroll(c, q.x, q.y, q.r, a0, d, INK, PAPER); scroll(c, W - q.x, q.y, q.r, -a0, -d, INK, PAPER); i++; }
+    for (int s = -1; s < 2; s += 2) { int k = 0; for (float x = 366; x + 17 < a + 20; x += 33, k++) scroll(c, cx + s * (x + 17), H - 50.f, 17, s * (k & 1 ? 1.5f : 4.6f), k & 1 ? s : -s, INK, PAPER); }
+}
+}

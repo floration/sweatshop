@@ -35,6 +35,12 @@ WHAT IT DOES
   "The whole set" sends changes to every die, "Only this die" to the picked one. 24 ready-made looks, plus your own.
   The Past page goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
 
+THEMES
+  The key at the bottom right opens the options: two themes (Alchemy, Dark fantasy), eight sets of colors for each, or mix
+  paper, ink, accent and glow yourself. Kept for next time. Letters are always kept readable against the paper.
+  Dark fantasy has the same pages, drawn differently: rose windows are the dials, a lit candle means on, colors stand in
+  chalices, and the skull rolls the dice.
+
 THE PLATE (theme: Alchemy)
   The window is an engraved plate with the dice behind an arch. Left: Table (what stands on it), Play (games), Looks,
   Past (history), Rolls and the Book, which holds files, pictures, 3D print, views and sound. Right: the picked thing.
@@ -58,13 +64,16 @@ FILES
 BUILDING
   build.bat uses Visual Studio Build Tools (found with vswhere) or g++. Raw C++17 and Vulkan, no external libraries;
   vulkan-1.dll is loaded at runtime. Shaders are recompiled if the Vulkan SDK is installed, otherwise src\spv is used.
-  If obj\autotest exists the build also runs the self test (pictures and logs in test_results\).
+  If obj\autotest exists the build also runs the self test (pictures and logs in test_results\), only the themes if the
+  file says "theme".
 
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling
   src\vk.h     Vulkan                                    src\stl.h, src\gif.h  3D print mesh, animation
   src\app.h    the studio's state, history, files        src\ui.h     canvas, font, mouse
-  src\alchemy.h  the Alchemy theme                       src\panels.h list of themes, view of the table, keys
+  src\alchemy.h  the Alchemy theme                       src\panels.h view of the table, keys
+  src\grim.h   the Dark fantasy theme                    src\options.h  options menu, colors of the themes
+  src\relief.h snake, skull, chalice: modeled as solids, printed as engraving or dots
   src\games.h  ready-made games and their rules           shaders\common.glsl  dice, props and lights
 
   Interface font: Alkhemikal, with T, 7 and 8 redrawn to be easier to read at this size.
