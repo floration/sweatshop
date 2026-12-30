@@ -32,8 +32,8 @@ static std::string dnaName(const Dna& d) {
 
 struct Quick { u32 s = 1; explicit Quick(u32 k = 1) : s(k * 2654435761u ^ 0x9E3779B9u) { if (!s) s = 1; u(); u(); } u32 u() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; } float f() { return (u() >> 8) * (1 / 16777216.f); } int i(int n) { return (int)((u64)u() * (u32)n >> 32); } bool ch(float p) { return f() < p; } };
 
-enum { ES_SOUP, ES_DROP, ES_DROPS, ES_ISLAND, ES_RING, ES_STRIPES, ES_HALF, ES_WORDS, ES_COUNT };
-static const char* const ES_NAMES[] = { "soup everywhere", "one drop", "a few drops", "an island", "a ring", "stripes", "half and half", "your words" }; static_assert(cnt(ES_NAMES) == ES_COUNT, "a start has no name");
+enum { ES_SOUP, ES_DROP, ES_DROPS, ES_ISLAND, ES_RING, ES_STRIPES, ES_HALF, ES_WORDS, ES_DIAG, ES_CHECK, ES_FRAME, ES_PLUS, ES_SPIRAL, ES_COUNT };
+static const char* const ES_NAMES[] = { "soup everywhere", "one drop", "a few drops", "an island", "a ring", "stripes", "half and half", "your words", "a slanted band", "checkerboard", "only the edges", "a cross", "a spiral" }; static_assert(cnt(ES_NAMES) == ES_COUNT, "a start has no name");
 
 // ------------------------------------------------------------------ what every world has
 struct World {
@@ -45,6 +45,7 @@ struct World {
         case ES_ISLAND: disc(w / 2.f, h / 2.f, R * .32f, 0); break; case ES_RING: disc(w / 2.f, h / 2.f, R * .38f, R * .28f); break; case ES_STRIPES: { const int k = std::max(4, (int)(R / 7)); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) m[(size_t)y * w + x] = x / k & 1; break; }
         case ES_HALF: for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) m[(size_t)y * w + x] = x < w / 2; break;
         case ES_WORDS: { const Mask k = wordMask(r.text, std::max(0, fontId("arialblack")), w - 2, h - 2, 2.2f, r.text.size() > 7 ? 2 : 1); bool any_ = false; for (int y = 0; y < k.h; y++) for (int x = 0; x < k.w; x++) if (k.at(x, y)) { m[(size_t)(y + 1) * w + x + 1] = 1; any_ = true; } if (!any_) disc(w / 2.f, h / 2.f, R * .2f, 0); break; }
+        case ES_DIAG: case ES_CHECK: case ES_FRAME: case ES_PLUS: case ES_SPIRAL: { const int c = std::max(4, (int)(R / 5)), e = std::max(2, (int)(R * .07f)); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { const float u = x + .5f - w / 2.f, z = y + .5f - h / 2.f, k = sqrtf(u * u + z * z); m[(size_t)y * w + x] = start == ES_DIAG ? fabsf(u / w - z / h) < .12f : start == ES_CHECK ? (x / c + y / c) & 1 : start == ES_FRAME ? x < e || y < e || x >= w - e || y >= h - e : start == ES_PLUS ? std::min(fabsf(u), fabsf(z)) < R * .07f && std::max(fabsf(u), fabsf(z)) < R * .4f : k < R * .42f && fractf(k / (R * .17f) - atan2f(z, u) / TAU) < .36f; } break; }
         default: std::fill(m.begin(), m.end(), (u8)1); }
     }
     virtual ~World() {} virtual void step() = 0; virtual int per() const { return 1; } virtual int warm() const { return 0; }
@@ -168,7 +169,7 @@ struct WCrystal : World {
     WCrystal(const Recipe& r, int W, int H) : World(r, W, H) {
         n = 0; if (L) { grow0(); return; } hh = (int)(h / .866f) + 1; hh += hh & 1; be = d.r(0, .3f, .92f); ga = powf(10, d.r(1, -4.2f, -1.9f)); al = d.r(2, .5f, 2.4f); s.assign((size_t)w * hh, be); t = s; hx.resize((size_t)w * hh * 6); static const int A[] = { 1, 0, -1, 0, 0, 1, 0, -1, -1, 1, -1, -1 }, B[] = { 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, 1, -1 };
         for (int y = 0; y < hh; y++) for (int x = 0; x < w; x++) for (int k = 0; k < 6; k++) { const int* o = y & 1 ? B : A; const int X = x + o[k * 2], Y = y + o[k * 2 + 1]; hx[((size_t)y * w + x) * 6 + k] = X < 0 || Y < 0 || X >= w || Y >= hh ? -1 : Y * w + X; }
-        const bool one = start == ES_SOUP || start == ES_DROP || start == ES_STRIPES || start == ES_HALF; if (one) s[(size_t)(hh / 2) * w + w / 2] = 1; else if (start == ES_DROPS) for (int i = 0; i < 4; i++) s[(size_t)(hh * (1 + q.i(8)) / 10) * w + w * (1 + q.i(8)) / 10] = 1; else for (int y = 0; y < hh; y++) for (int x = 0; x < w; x++) if (m[(size_t)std::min(h - 1, (int)(y * .866f)) * w + x]) s[(size_t)y * w + x] = 1;
+        const bool one = start == ES_SOUP || start == ES_DROP || start == ES_STRIPES || start == ES_HALF || start == ES_DIAG || start == ES_CHECK || start == ES_FRAME; if (one) s[(size_t)(hh / 2) * w + w / 2] = 1; else if (start == ES_DROPS) for (int i = 0; i < 4; i++) s[(size_t)(hh * (1 + q.i(8)) / 10) * w + w * (1 + q.i(8)) / 10] = 1; else for (int y = 0; y < hh; y++) for (int x = 0; x < w; x++) if (m[(size_t)std::min(h - 1, (int)(y * .866f)) * w + x]) s[(size_t)y * w + x] = 1;
         const auto s0 = s; int T = 0; while (T < 2600 && !full) { one_(); T++; } s = s0; full = false; each = std::max(1, T / nf); show();
     }
     void one_() {
@@ -285,8 +286,9 @@ struct WEvolve : World {
     int per() const override { return 3; } int warm() const override { return 260; }
 };
 
+#include "emerge3.h"
 static std::unique_ptr<World> makeWorld(const Recipe& r, int w, int h) {
-    World* o = nullptr; switch (r[R_KIND]) {
+    World* o = newerWorld(r, w, h); if (o) return std::unique_ptr<World>(o); switch (r[R_KIND]) {
     case KD_E_CELLS: o = new WCells(r, w, h); break; case KD_E_CYCLE: o = new WCycle(r, w, h); break; case KD_E_CARPET: o = new WCarpet(r, w, h); break; case KD_E_ANTS: o = new WAnts(r, w, h); break; case KD_E_CHEM: o = new WChem(r, w, h); break;
     case KD_E_SLIME: o = new WSlime(r, w, h); break; case KD_E_LOVE: o = new WLove(r, w, h); break; case KD_E_FLOCK: o = new WFlock(r, w, h); break; case KD_E_CRYSTAL: o = new WCrystal(r, w, h); break; case KD_E_SAND: o = new WSand(r, w, h); break;
     case KD_E_HUNT: o = new WHunt(r, w, h); break; case KD_E_FIRE: o = new WFire(r, w, h); break; case KD_E_BRAIN: o = new WBrain(r, w, h); break; case KD_E_SOFT: o = new WSoft(r, w, h); break; case KD_E_BLINK: o = new WBlink(r, w, h); break;

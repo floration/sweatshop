@@ -51,7 +51,7 @@ rem the fonts are squeezed first, or the exe would be too big to send around
 cl /nologo /O1 /MT /EHsc /D_CRT_SECURE_NO_WARNINGS /Foobj\pack.obj /Feobj\pack.exe src\pack.cpp || goto done
 obj\pack.exe || goto done
 rc /nologo /i . /fo obj\fonts.res obj\fonts.rc || goto done
-cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /bigobj /wd4018 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /DNOMINMAX /Isrc /Ivkheaders /MP2 /Foobj\ /Feggeocities.exe src\main.cpp src\shadertab.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib advapi32.lib ole32.lib
+cl /nologo /std:c++17 /O2 /Ob1 /Gw /fp:fast /MT /EHsc /W3 /utf-8 /bigobj /wd4018 /wd4244 /wd4305 /wd4267 /wd4838 /wd4996 /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /DNOMINMAX /Isrc /Ivkheaders /MP2 /Foobj\ /Feggeocities.exe src\main.cpp src\shadertab.cpp obj\fonts.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib winmm.lib advapi32.lib ole32.lib comdlg32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
@@ -60,7 +60,7 @@ call :unlock ggeocities.exe
 g++ -O1 -static -o obj\pack.exe src/pack.cpp || goto done
 obj\pack.exe || goto done
 windres -I . obj\fonts.rc -O coff -o obj\fonts.res || goto done
-g++ -std=c++17 -O2 -static -mwindows -Wa,-mbig-obj -D_WIN32_WINNT=0x0A00 -DNOMINMAX -Isrc -Ivkheaders -o ggeocities.exe src/main.cpp src/shadertab.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm -ladvapi32 -lole32 -luuid -lwindowscodecs
+g++ -std=c++17 -O2 -static -mwindows -Wa,-mbig-obj -D_WIN32_WINNT=0x0A00 -DNOMINMAX -Isrc -Ivkheaders -o ggeocities.exe src/main.cpp src/shadertab.cpp obj\fonts.res -lgdi32 -luser32 -lshell32 -lwinmm -ladvapi32 -lole32 -lcomdlg32 -luuid -lwindowscodecs
 goto done
 :rcline
 set /a RID+=1

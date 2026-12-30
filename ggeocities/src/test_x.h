@@ -7,7 +7,7 @@ static void xSheet(const std::string& name, const std::vector<Recipe>& v, int z,
     sh.save(name.c_str()); LOG("%s: %d pictures, %.0f ms and %.1f KB each", name.c_str(), (int)v.size(), (double)t / v.size(), tot / 1024.0 / v.size());
 }
 static void testX(const std::string& want) {
-    static const char* const P[] = { "phones", "keygens", "ansi", "teletext", "cursors", "emergent", "logos" }; auto on = [&](const std::string& s) { return want.empty() || want == "all" || want.find(s) != std::string::npos; };
+    static const char* const P[] = { "phones", "keygens", "ansi", "teletext", "cursors", "emergent", "logos", "homepages", "players", "boxes", "flyers", "idents", "ads", "desktops", "yours" }; auto on = [&](const std::string& s) { return want.empty() || want == "all" || want.find(s) != std::string::npos; };
     for (int m = 6; m < NMODE; m++) {
         const XMode& M = xmode(m); const std::string nm = P[m - 6]; const int k1 = App::kindFrom(m + 1), z = m == 6 ? 2 : m == 10 ? 2 : m == 12 ? 3 : 1, W = m == 12 ? 1340 : 1500; auto roll = [&](int seed) { RollOpts o; o.mode = m; Rng g(seed * 137 + 11); return rollRecipe(o, g); };
         auto mk = [&](int k, int l, int seed) { RollOpts o; o.mode = m; std::fill(o.kinds.begin(), o.kinds.end(), (u8)0); o.kinds[k] = 1; Rng g(seed * 977 + k * 31 + l); Recipe like; like[R_LAYOUT] = l; like[R_KIND] = k; bool lk[R_N + 1] = {}; lk[R_LAYOUT] = lk[R_KIND] = true; Recipe r = rollRecipe(o, g, &like, lk); if (m == 8 || m == 9) r[R_SIZE] = 0; return r; };

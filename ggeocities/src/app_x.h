@@ -6,6 +6,7 @@
     static std::string groupName(const XMode& m, int i) { if (m.gf == R_OBJ) return IC_NAMES[i]; for (auto& q : m.f) if (q.f == m.gf) return q.v[i]; return ""; }
     std::vector<u8>& xticks() { auto& v = xgrp[mode - 6]; if (v.empty()) v.assign(groupN(xx()), 1); return v; }
     void xLeft(int x, int y, int iw, int bottom, const std::function<void(std::vector<u8>&, int, int, int)>& all) {
+        if (mode == 20) { y = picHead(x, y, iw); if (mode != 20) return; }
         const XMode& m = xx(); const int k0 = this->k0(), k1 = this->k1(), gn = groupN(m); auto& gv = xticks(); rowH = clampv((bottom - y - leftScroll - 195) / ((k1 - k0 + 1) / 2 + (gn + 1) / 2), 11, 16); int yy = y; head(x, y, iw, "Kinds"); all(opt.kinds, yy, k0, k1); toggles(x, y, iw, opt.kinds, [](int i) { return std::string(KD_NAMES[i]); }, "kind", k0, k1);
         yy = y; head(x, y, iw, m.group); all(gv, yy, 0, gn); toggles(x, y, iw, gv, [&](int i) { return groupName(m, i); }, "one", 0, gn); head(x, y, iw, "Your words"); field(1, x, y, iw, words, m.hint); y += 23; head(x, y, iw, "The dice");
         for (int i = 0; i < 5; i++) { static std::vector<std::string> L[NMODE - 6][5]; static std::string N[NMODE - 6][5]; auto& l = L[mode - 6][i]; if (l.empty()) { l.push_back("mixed"); for (auto& q : m.f) if (q.f == m.sel[i]) { for (auto& s : q.v) l.push_back(s); std::string n = *q.name ? q.name : R_NAMES[q.f]; n[0] = (char)toupper((u8)n[0]); N[mode - 6][i] = n; } } select(i, x, y, 78, iw, N[mode - 6][i].c_str(), xsel[mode - 6][i], l); y += 17; }
@@ -25,12 +26,17 @@
         case 7: if (r[R_X6]) { ok = writeFile(b + L".wav", tuneWav(makeTune(r[R_X6], r[R_SEED]))); s = ".wav"; } break;
         case 8: ok = writeFile(b + L".ans", anAns(r)); s = ".ans"; if (r[R_KIND] == KD_A_NFO || r[R_KIND] == KD_A_DIZ) { ok &= writeFile(b + (r[R_KIND] == KD_A_NFO ? L".nfo" : L".diz"), anNfo(r)); s += r[R_KIND] == KD_A_NFO ? " and .nfo" : " and .diz"; } break;
         case 10: ok = cuSave(r, b, cuFolder(r)); s = "a folder with 15 cursors"; break;
-        case 12: ok = writeFile(b + L".ngg", lgNgg(r)) && writeFile(b + L".wbmp", lgWbmp(r)); s = ".ngg and .wbmp"; break; } return ok ? s : "!";
+        case 12: ok = writeFile(b + L".ngg", lgNgg(r)) && writeFile(b + L".wbmp", lgWbmp(r)); s = ".ngg and .wbmp"; break;
+        case 13: ok = put(b + L".html", hpHtml(r)); s = "a real .html"; break;
+        case 14: if (r[R_X6]) { ok = writeFile(b + L".wav", tuneWav(makeTune(r[R_X6], r[R_SEED]))); s = "its tune as .wav"; } break;
+        case 19: ok = thSave(r, b, themeName(r)); s = "a folder Windows can install"; break;
+        case 20: if (r[R_KIND] == KD_UP + 1) { ok = writeFile(b + L".ngg", upNgg(r)); s = ".ngg"; } break; } return ok ? s : "!";
     }
     static std::string cuFolder(const Recipe& r) { std::string o; for (char c : r.text) if (isalnum((u8)c) || c == ' ' || c == '-') o += c; o = trim(o.substr(0, 40)); return o.empty() ? "ggeocities" : o; }
+    static std::string themeName(const Recipe& r) { return cuFolder(r); }
     // ---- a keygen without its music would only be half of one
     std::vector<u8> tuneBytes; Recipe tuneR; bool playing = false;
-    static bool hasTune(const Recipe& r) { return kindMode(r[R_KIND]) == 7 ? r[R_X6] != 0 : r[R_KIND] == KD_P_RING; }
+    static bool hasTune(const Recipe& r) { return kindMode(r[R_KIND]) == 7 || kindMode(r[R_KIND]) == 14 ? r[R_X6] != 0 : r[R_KIND] == KD_P_RING; }
     void stopTune() { if (playing) PlaySoundW(0, 0, 0); playing = false; }
     void toggleTune() {
         if (!sel || !hasTune(sel->r)) { say(sel && kindMode(sel->r[R_KIND]) == 7 ? "This one came without a tune, pick one under \"tune\"" : "Click a keygen or a ring tone first"); return; } if (playing) { stopTune(); say("Quiet again"); return; }
@@ -40,11 +46,6 @@
     // ---- worlds have genes, so they can have children
     static void relative(Recipe& r, const Recipe& like, Rng& g) { const auto turn = [&] { r.text2 = dnaText(dnaMutant(dnaOf(like.text2), g)); }; turn(); emLive(r, turn); }
     void mutate() { if (!sel) { say("Click a world first"); return; } sel->r.text2 = dnaText(dnaMutant(dnaOf(sel->r.text2), rng)); edited(R_N); say("Changed a gene or two"); }
-    static Recipe childOf(const Recipe& a, const Recipe& b, Rng& g) { Recipe r = a; for (auto& q : xOf(a[R_KIND]).f) if (q.f != R_KIND && q.f != R_LAYOUT && g.ch(.5f)) r[q.f] = b[q.f]; r[R_SEED] = g.i(100000); if (g.ch(.5f)) r.text = b.text; for (int k = 0; k < R_N; k++) r[k] = clampv(r[k], 0, fieldCount(r, k) - 1); const auto turn = [&] { r.text2 = dnaText(dnaChild(dnaOf(a.text2), dnaOf(b.text2), g)); }; turn(); emLive(r, turn); return r; }
-    void breed() {
-        std::vector<ItemP> n; for (auto& i : wall) if (i->keep) n.push_back(i); const int p = (int)n.size(); if (p < 2) { say("Keep two or more worlds first: right-click the ones you like"); return; } { std::lock_guard<std::mutex> l(m); jobs.clear(); }
-        while ((int)n.size() < std::max(COUNTS[count], p + 1)) { const int a = rng.i(p); int b = rng.i(p - 1); if (b >= a) b++; auto it = std::make_shared<Item>(); it->r = childOf(n[a]->r, n[b]->r, rng); n.push_back(it); } setWall(n); for (auto& i : wall) if (!i->g) queue(i); say("The " + std::to_string(p) + " you kept had " + std::to_string((int)wall.size() - p) + " children");
-    }
     // ---- a set of pointers: worn over the wall, or given to Windows
     bool wearing = false; Recipe worn; HCURSOR hc[3] = {}; bool overGif = false;
     static HCURSOR loadCur(const Recipe& r, int role) { wchar_t d[MAX_PATH], f[MAX_PATH]; if (!GetTempPathW(MAX_PATH, d) || !GetTempFileNameW(d, L"ggc", 0, f)) return 0; HCURSOR c = 0; if (writeFile(f, cuRoleMoves(r, role) ? cuAni(r, role) : cuFile(cuDraw(r, role, 0)))) c = LoadCursorFromFileW(f); DeleteFileW(f); return c; }

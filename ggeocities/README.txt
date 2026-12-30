@@ -6,7 +6,7 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Thirteen modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Twenty-one modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
@@ -14,11 +14,15 @@ animated forum and messenger emoticons; Icons, a wall of old desktop icons
 that save as real .ico files; Phones, everything that fit on a phone in 2001;
 Keygens, odd little windows with a tune; ANSI, bulletin board screens and .nfo
 files; Teletext pages; Cursors, whole sets of mouse pointers; Emergent, small
-worlds with random laws that nobody drew; and Logos, the 72 x 14 pictures people
-paid money for to have on their phone.
-Two more tabs are workshops instead of walls: Shaders, a node editor for effects
-with 3D props to put into the picture, and Demos, where demoscene productions are
-rolled, taken apart, played and saved.
+worlds with random laws that nobody drew; Logos, the 72 x 14 pictures people
+paid money for to have on their phone; Homepages, whole ones; Players, music
+player skins that really play; Boxes, games and programs that were never sold;
+Flyers for raves; TV, idents and tape recorder menus; Ads that lie; Desktops,
+themes Windows can put on; and Your pictures, anything of yours as a 90s gif.
+Four more tabs are not walls: Shaders, a node editor for effects with 3D props to
+put into the picture; Demos, where demoscene productions are rolled, taken apart,
+played and saved; Music, where you edit tunes; and the Shelf, which remembers what
+you liked.
 
 THE WALL
   M                    the next mode
@@ -32,6 +36,13 @@ THE WALL
                        rest. Also + and -, Ctrl+wheel, or Z for the next step.
   P                    page background: stars, black, white, gray, desktop teal, a
                        rolled tile
+  D or Dream           the wall drifts by itself while you leave it open: every
+                       second something on screen becomes slightly different.
+                       What you kept or selected stays, and its looks spread. Undo
+                       brings back the wall from before.
+  B or Breed           a wall of children of everything you kept, two parents each
+  Ctrl+V, Paste code   opens a gif from its code, or a picture you copied
+  Drop a file          a picture, a .tune or a .demo opens where it belongs
 On the left: which styles and kinds are in the dice (right-click one for only
 that), your own words separated by commas, and the tech limits: select boxes for
 weight, colors, palette, dither and speed (click for the list, or scroll). In
@@ -42,12 +53,18 @@ ONE GIF
   R                    reroll it
   S                    save it to gifs\
   Ctrl+C               copy the file, then paste it into Discord or a folder
+  C or Code            copy its code, a short text starting with GG1-. Whoever pastes
+                       it into ggeocities gets exactly this gif with all its knobs.
+                       (Codes made from a photo of yours need that photo.)
   K                    keep it
-  Esc                  close the knobs
+  H or Shelf           put it on the shelf
+  As picture           this one through every other machine: as a phone logo, a
+                       teletext page, cross-stitch and so on
+  Esc                 close the knobs
 Every knob: click for the picker, scroll to flip through, the die rolls only
 that knob, the box locks it. The picker shows your gif with every choice, moving.
 Type to search, Enter takes the first match, Esc closes it. Motifs also have
-category buttons. "Roll a wall like it" makes a wall of relatives; locked
+category buttons. "More like it" makes a wall of relatives; locked
 knobs never change. If the left side does not fit into the window, scroll it with
 the wheel.
 
@@ -267,7 +284,7 @@ EMERGENT
   G or Mutate   changes a gene or two and leaves the look alone
   B or Breed the kept     keep two or more worlds (right-click), then this fills
                 the wall with their children. Each has two parents.
-  Roll a wall like it     a wall of mutants of the selected one
+  More like it  a wall of mutants of the selected one
   Knobs         20 color schemes, colored by what a cell is, how old or how busy it
                 is, 11 looks (beads, knitted, cross-stitch, letters, lamps), 8 ways
                 to start, 6 dishes, symmetry, three ways to loop, pace
@@ -282,6 +299,68 @@ LOGOS
   Knobs         17 tricks with the lettering, 13 backgrounds, fonts, your own words,
                 and the screen it is shown on
   Save          the .gif, the .ngg and the .wbmp in the real size
+
+HOMEPAGES
+  20 kinds in 7 layouts: all about me, fan shrines, families, pets, clans,
+                conspiracies, recipes, village clubs, pages that moved. Guest books,
+                counters, web rings, pictures that never load. Save also writes a
+                real .html.
+
+PLAYERS
+  Music player skins, from racks to rockets. T plays the tune, Save writes it as a
+  .wav as well.
+
+BOXES
+  Games and programs on boxes, discs, cartridges and floppies, front and back.
+
+FLYERS
+  9 kinds       flyer fronts, line-ups, fold-outs, handbills, the bad map, tickets,
+                wristbands, hotline cards, a wall full of them
+
+TV
+  15 kinds      idents, weather maps, station clocks, test cards, tapes, recorder
+                menus, news, shopping, public access, credits; with tracking faults,
+                bad antennas and the clock in the corner
+
+ADS
+  16 kinds      punch the animal, fake dialogs, toolbars, one weird trick, ring tones
+
+DESKTOPS
+  8 kinds       desktops, open windows, start menus, login and shutdown screens
+  Save          a folder in themes\ with wallpaper, icons, 15 pointers, 8 sounds and
+                an install.theme that puts them all on
+  Give to Windows    saves it with a matching screensaver and opens it in Windows.
+                Your old theme stays in the Windows settings.
+
+YOUR PICTURES
+  Open, paste or drop any picture. It comes out as a 1998 gif, a phone logo, an ANSI
+  screen, a teletext page, a desktop icon, a stamp, cross-stitch, pop art, a spinning
+  cube: 19 ways. "Random" goes back to pictures the program makes up. What you opened
+  is remembered in pictures\, small.
+
+MUSIC
+  Eight bars and four voices: lead, chords, bass, drums.
+  ROLL A TUNE or R     a new one of 64 kinds; "Only the" rolls one voice
+  Space, Home          play and pause, back to the beginning
+  1 to 4               which voice you are editing
+  Click                add a note. Drag it to move it, drag its right end to make it
+                       longer, right-click takes it out
+  Wheel                higher and lower notes
+  Ctrl+Z, Del          one step back, empty this voice
+  S or Save            writes a .wav, a real 6-channel .mod for trackers, and a .tune to
+                       open again, to tunes\
+  Ctrl+C               the whole tune as text, to paste into somebody else's
+  "Edit its tune" on a keygen, a player or a ring tone brings that tune here.
+
+SHELF
+  What you put there from any tab. It is in shelf.txt next to the program and is
+  still there tomorrow.
+  find, from           search by words, by motif or by tab
+  Click                marks one. A double click opens it on its wall
+  B or Breed the marked     children of any two, even a teletext page with a rave
+                       flyer. Put the good ones on the shelf
+  Ctrl+C, Ctrl+V, Del, Ctrl+A, Esc     copy a code, paste one, take the marked ones
+                       off, mark all, mark none
 
 SHADERS
   This is ggshaders, moved in: 51 ready-made effects and 866 nodes. It needs a
@@ -382,24 +461,30 @@ BUILD
   src\emerge.h   the worlds and their laws; emerge2.h has their looks, colors,
                  dice and the search for laws worth watching
   src\logos.h    the operator logos; logofigs.h has their figures as rows of dots
-  src\xmode.h    what the seven newest modes have in common; xlist.h lists them,
+  src\xmode.h    what the fifteen newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
                  words, choices, dice, drawing and files. A number at the end of
                  a file name (phone2.h, ansi2.h, icondata2.h) means more of the
                  same.
-  src\demo.h     what a demo is made of, its dice, files and music; demofx.h draws
+  src\homepage.h, skins.h, boxes.h, flyers.h, tvident.h, ads.h, themes.h, userpic.h
+                 the eight after the logos; pieces.h has what they share, and the
+                 codes
+  src\tuner.h    tunes you can edit and the .mod writer; musictab.h is the tab
+  src\shelf.h    shelf, codes, breeding, dreaming, opening pictures
+  src\demo.h    what a demo is made of, its dice, files and music; demofx.h draws
                  it, demotab.h is the tab, show.h the full screen window
   src\shadertab.cpp   the Shaders tab, compiled by itself; the editor is in src\ggs\,
                  its nodes and effects in nodes\, its interface shaders in shaders\.
                  props.h there has the props. ..\ggshaders is the original.
   src\gif.h      palettes, dither, the encoder
-  src\app.h      the program; app_x.h is the part for the seven newest modes
+  src\app.h      the program; app_x.h is the part for the newer modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
   smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes
-  logosfigures demos shaders allshaders, hidwindow by itself, and phones,
-  keygens, ansi, teletext, cursors, emergent or logos followed by kinds, opts,
-  wall or files) and puts pictures and a log in test_results\.
+  logosfigures demos shaders allshaders, hidwindow by itself, gapcodes
+  gapbreed gapshelf gapdream gappics gapmusic, and phones, keygens, ansi,
+  teletext, cursors, emergent, logos, homepages, players, boxes, flyers, idents,
+  ads, desktops or yours followed by kinds, opts, wall or files) and puts pictures and a log in test_results\.

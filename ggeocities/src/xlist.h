@@ -9,8 +9,17 @@
 #include "emerge.h"
 #include "emerge2.h"
 #include "logos.h"
+#include "pieces.h"
+#include "homepage.h"
+#include "skins.h"
+#include "boxes.h"
+#include "flyers.h"
+#include "tvident.h"
+#include "ads.h"
+#include "themes.h"
+#include "userpic.h"
 
-static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode(), emergeMode(), logoMode() }; return V[clampv(m - 6, 0, 6)]; }
+static const XMode& xmode(int m) { static const XMode V[] = { phoneMode(), keygenMode(), ansiMode(), teletextMode(), cursorMode(), emergeMode(), logoMode(), homeMode(), skinMode(), boxMode(), flyerMode(), tvMode(), adMode(), themeMode(), picMode() }; static_assert(cnt(V) == NMODE - 6, "a table mode is missing"); return V[clampv(m - 6, 0, cnt(V) - 1)]; }
 
 static Px thingPx(int id, int n, float t) {   // the picture of an icon without any of its options, in the sixteen colors of Windows
     Recipe q; q[R_KIND] = KD_I_THING; q[R_OBJ] = clampv(id, 0, NIOBJ - 1); q[R_ERA] = ER_EGA; q[R_IMOVE] = t < 0 ? IM_STILL : IM_GLINT; q[R_SEED] = 7; IcPaint p(q, n, t < 0 ? 0 : t); p.object(q[R_OBJ], 0, 0, 32); Px o(n, n);

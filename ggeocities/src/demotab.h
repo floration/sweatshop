@@ -1,18 +1,18 @@
 // demotab.h - the Demos tab: roll one, change every part of it, play it, save it. Included inside struct App.
 #pragma once
-    int page = 0;   // 0 a wall, 1 the Shaders tab (a window of its own over the rest), 2 the Demos tab
+    int page = 0;   // 0 a wall, 1 the Shaders tab (a window of its own over the rest), 2 the Demos tab, 3 Music, 4 the Shelf
     demo::Demo dm, dmWas; demo::Art dArt, dThumbArt, dGifArt; demo::Song dSong; demo::Player dPl; std::vector<demo::Demo> dPast; std::vector<std::string> dSaved; bool dListed = false;
     int dSel = 0, dEra = 0, dParts = 2, dLoop = 0, dScroll = 0, dEnd = 0, dSavedScroll = 0, dKeep = 0; double dSec = 0, dTyped = -1e9; bool dMute = false, dBar = false, dSeek = false, wantShow = false; int* dSlide = nullptr; double dDrawnAt = -1; demo::Demo dDrawn; int dFrames = 0; double dFpsT = 0; float dFps = 0;
     struct Thumb { demo::Part p; int res = -1, depth = -1; float bpm = 0; std::vector<u32> px; int w = 0, h = 0; bool wait = false; double at = 0; }; std::vector<Thumb> dThumb;
     struct GifJob { bool on = false, coding = false; int i = 0, n = 0, part = 0, delay = 6; demo::Demo d; float bpm = 125; Frames fr; int w = 0, h = 0; std::string done; } gj;
     std::function<void()> gifJob; int dBlock[64][2] = {}, dKnob[demo::F_N][2] = {}, dStage[3] = {};
-    bool demoLive() const { return page == 2 && (dPl.on || gj.on); } bool demoShaders() const { for (auto& p : dm.part) if (p[demo::F_BG] == demo::G_SHADER) return true; return false; }
+    bool demoLive() const { return (page == 2 && (dPl.on || gj.on)) || (page == 3 && tuPl.on); } bool demoShaders() const { for (auto& p : dm.part) if (p[demo::F_BG] == demo::G_SHADER) return true; return false; }
     double dLen() const { return dm.beats() * 60.0 / dSong.bpm; } double dStart(int k) const { return dm.from(k) * 60.0 / dSong.bpm; }
 
     void setPage(int v) {
-        if (v == page) return; stopTune(); closePicker(); bigOpen = false; focus = 0; dd.v = nullptr; drag = false; if (page == 2) demoStop(); page = v; if (v == 2) { if (dm.part.empty()) { dm = demo::rollDemo(dEra, 7, rng); dmWas = dm; dSel = 0; } dSong.make(dm); say("Demos. Roll one, press Space to play it, turn everything on the right."); }
+        if (v == page) return; stopTune(); closePicker(); bigOpen = false; focus = 0; dd.v = nullptr; drag = false; if (page == 2) demoStop(); if (page == 3) tuStop(); page = v; dream = false; if (v == 3) { tuInit(); say("Music. Roll a tune, then move its notes around."); } if (v == 4) { shelfLoad(); shScroll = 0; } if (v == 2) { if (dm.part.empty()) { dm = demo::rollDemo(dEra, 7, rng); dmWas = dm; dSel = 0; } dSong.make(dm); say("Demos. Roll one, press Space to play it, turn everything on the right."); }
     }
-    void nextTab() { if (page == 1) setPage(2); else if (page == 2) { setPage(0); setMode(0); } else if (mode + 1 < NMODE) setMode(mode + 1); else setPage(1); }
+    void nextTab() { if (page > 0 && page < 4) setPage(page + 1); else if (page == 4) { setPage(0); setMode(0); } else if (mode + 1 < NMODE) setMode(mode + 1); else setPage(1); }
     // ---- playing
     void demoPlay(double at_) { dSong.make(dm); if (at_ >= dLen() - .05) at_ = 0; dSec = at_; dPl.play(dSong, at_, dMute || mute); } void demoStop() { if (dPl.on) dSec = std::min(dPl.now(), dLen()); dPl.stop(); } void demoToggle() { if (dPl.on) demoStop(); else demoPlay(dSec); }
     void demoGo(double at_) { dSec = clampv(at_, 0., std::max(0., dLen() - .01)); if (dPl.on) demoPlay(dSec); } double dLook(int k) const { return dStart(k) + (dPl.on || k == 0 || dm.part[k][demo::F_CUT] == demo::U_CUT ? 0 : (std::min(2.f, dm.part[k].beats() * .5f) + .02) * 60. / dSong.bpm); }   // standing still, a part is shown once it is all there

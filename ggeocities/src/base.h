@@ -8,6 +8,8 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <mmsystem.h>
+#include <ole2.h>
+#include <wincodec.h>
 #include <numeric>
 #include <algorithm>
 #include <atomic>
