@@ -30,7 +30,6 @@ void main() {
         float g = grain(vec3(r.x * 62., r.y * 62., r.z * 7.), px * .8).x; c *= mix(1., g, .55);
         // nose, mouth, inside of the ears, pads
         if (head > .5) { float nn = max(el(r, nose + vec3(0, .0005, -.002), vec3(.0088, .0056, .012)), (nose.y - .0035 - r.y) * 300. + ax * 120.); c = mix(c, mix(vec3(.022, .012, .13), vec3(.90, .10, .55), CO(9).w), aa(nn * .01)); if (nn < 0.) coat = 1.; }
-        if (r.y < .0045 && RN.y < -.35) c = mix(c, vec3(.93, .24, .72), .85);
         if (K == 4u) { c = vec3(.95, .46, .85); coat = .2; }
         if (K == 0u && head > .5 && r.y > .322) { vec3 e = vec3(.047, .345, .262); float inn = max(-RN.z + .25, el(vec3(ax, r.y, r.z), e, vec3(.017, .026, .02))); c = mix(c, vec3(.95, .42, .82), aa(inn * .01) * .85); }
     } else if (K == 1u || K == 2u) {   // eyes: painted iris, a pupil that opens and closes, a lid that comes down over it
@@ -45,6 +44,8 @@ void main() {
     else if (K == 8u) { float d = clamp((nose.z - .012 - r.z) / .040, 0., 1.); c = mix(vec3(.80, .13, .50), vec3(.055, .012, .17), smoothstep(.0, .75, d)); ao *= mix(.75, .22, d) * smoothstep(-.02, .16, CO(6).y); coat = .5; rough = .3; }
     else if (K == 9u) { c = vec3(1., .30, .66) * (.80 + .25 * smoothstep(.0, .003, ax)); ao *= .8 * smoothstep(-.02, .16, CO(6).y); coat = 1.1; rough = .25; }
     else if (K == 10u) { c = vec3(1., .95, 1.); coat = 1.1; rough = .2; }
+    // toe beans: soft pillows, deeper pink where they sink into the fur, a shine on top
+    else if (K == 11u) { float d = clamp(-RN.y, 0., 1.); c = mix(vec3(.62, .07, .42), vec3(1., .30, .74), smoothstep(-.05, .65, d)); ao *= mix(.62, 1., smoothstep(0., .6, d)); coat = .9; rough = .30; }
     else { c = vec3(.78, .93, .20); coat = 1.6; rough = .22; }
     o = vec4(haze(shade(P, N, c, rough, coat, ao), P), 1);
 }

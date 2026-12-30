@@ -41,6 +41,8 @@ THE BASE CAT
   src\cat.h      a pose is a short list of numbers (hips, chest, spine, neck, tail, ears, paws...); the solver turns it into joints.
                  Paws stay where they were put down, the head stays level, the tail has weight
   src\moves.h    all movement and all actions. An action is a pose that depends on time
+  src\flesh.h    the skin over the joints. Legs and paws bend but keep their thickness; what would go into the ground is lifted,
+                 not flattened. The toe beans are 20 solid pillows that ride along in the soles
   The animations are not recordings: they are calculated, so they blend from anything into anything.
   Walk, trot and gallop put the paws down in the order real cats do.
 
@@ -55,6 +57,7 @@ BUILDING
   shots.req      words in this file: pictures into shots\. town cat coats gait acts two poses hips curl jump tree behind mouth curb strip trans ui all
                  (trans = every change of pose frame by frame: lie down, roll, get up, turn around)
                  also: swat (swipes from four sides) stalk (sneaking) haunch (folded hind legs, left without and right with src\flesh.h)
+                 beans (paws and toe beans close up) overcurb (stepping onto the sidewalk)
   vid.req        lines "name fps url": fetch a clip of a real cat and cut it into contact sheets in obj\vid_name (needs ffmpeg)
   probe.req, ref.req   for development: details of the FBX head, frames of the reference video
   gato.log, gato.sav lie next to the exe

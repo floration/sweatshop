@@ -13,7 +13,7 @@ def game(v): v = np.asarray(v, float).reshape(-1, 3); return np.stack([v[:, 0], 
 names = [b.name for b in arm.data.bones]; idx = {n: i for i, n in enumerate(names)}
 parent = [idx[b.parent.name] if b.parent else -1 for b in arm.data.bones]
 J = game([arm.matrix_world @ b.head_local for b in arm.data.bones])
-P_COAT, P_EYEL, P_EYER, P_NOSE, P_EARIN, P_COLLAR, P_WHISK, P_BELL, P_MOUTH, P_TONGUE, P_TOOTH = range(11)
+P_COAT, P_EYEL, P_EYER, P_NOSE, P_EARIN, P_COLLAR, P_WHISK, P_BELL, P_MOUTH, P_TONGUE, P_TOOTH, P_BEAN = range(12)
 
 def jaw():
     """The head of the FBX has a real mouth, a pocket behind the lips, but its weights turn nose and muzzle along with the jaw. New ones, on the coarse mesh:
@@ -217,11 +217,38 @@ if STAGE != 'raw':
     r = np.array([root(i) for i in range(len(c))])
     for g in np.unique(r): q = c[r == g]; print('INFO collar piece', len(q), q.min(0).round(4), q.max(0).round(4)); col[2][r == g] = P_COLLAR if np.ptp(q[:, 0]) > .05 else P_BELL
 
+# ------------------------------------------------------------------ toe beans: every pad is a full pillow of its own, half sunk into the sole. src\flesh.h carries each one along in one piece, so nothing ever flattens it
+BEAN = {}
+def bean(c, ry, outline, wgt, no, m=28, n=9):
+    """outline(u) is how far the pad reaches in the direction u = (x, z); half of it bulges out of the sole"""
+    V = [(c[0], c[1] - ry, c[2])]; F = []
+    for i in range(1, 2 * n):
+        a = math.pi * i / (2 * n); q = math.sin(a) ** .72
+        for j in range(m): b = 2 * math.pi * j / m; u = (math.cos(b), math.sin(b)); r = outline(u) * q; V.append((c[0] + u[0] * r, c[1] - ry * math.cos(a), c[2] + u[1] * r))
+    V.append((c[0], c[1] + ry, c[2])); last = len(V) - 1; F += [(0, 1 + (j + 1) % m, 1 + j) for j in range(m)]
+    for i in range(2 * n - 2): F += [(1 + i * m + j, 1 + i * m + (j + 1) % m, 1 + (i + 1) * m + (j + 1) % m, 1 + (i + 1) * m + j) for j in range(m)]
+    k = 1 + (2 * n - 2) * m; F += [(last, k + j, k + (j + 1) % m) for j in range(m)]
+    BEAN[len(parts)] = no; add(V, F, P_BEAN, np.tile(wgt, (len(V), 1)))
+def lobes(C):   # one soft outline around several circles (x, z, radius), all of them reaching over the middle
+    def f(u): e = [u[0] * x + u[1] * z + math.sqrt(max(1e-12, r * r - x * x - z * z + (u[0] * x + u[1] * z) ** 2)) for x, z, r in C]; return math.log(sum(math.exp(q * 1600) for q in e)) / 1600
+    return f
+if STAGE != 'raw':
+    no = 0; SV, SW = parts[0][0], parts[0][3]
+    for s, sg in (('_L', 1), ('_R', -1)):
+        for base, tips in (('Fingers1', ['IndexFinger3', 'MiddleFinger3', 'RingFinger3', 'PinkyFinger3']), ('Toes1', ['IndexToe2', 'MiddleToe2', 'RingToe2', 'PinkyToe2'])):
+            c = jn(base + s); paw = np.where((np.hypot(SV[:, 0] - c[0], SV[:, 2] - c[2]) < .045) & (SV[:, 1] < .016) & (SV[:, 0] * sg > 0))[0]; Q = SV[paw]; print('INFO paw', base + s, c.round(4), Q.min(0).round(4), Q.max(0).round(4)); mx = (Q[:, 0].min() + Q[:, 0].max()) / 2
+            def put(x, z, ry, outline):
+                global no
+                d = np.hypot(Q[:, 0] - x, Q[:, 2] - z); near = Q[d < max(.0035, d.min() + .0015)]; y = near[:, 1].min(); k = paw[np.argsort(d + (Q[:, 1] - y) * 2)[:10]]; no += 1; bean((x, y + .0006, z), ry, outline, SW[k].mean(0), no)
+            for t in tips: p = jn(t + s); print('INFO  toe', t + s, p.round(4)); put(p[0], p[2] + (.0015 if base[0] == 'F' else .0060), .0040, lobes([(0, .0010, .0036), (0, -.0010, .0038)]))
+            zc = np.mean([jn(t + s)[2] for t in tips]) - .0175; put(mx, zc, .0046, lobes([(0, .0030, .0068), (.0052, -.0022, .0066), (-.0052, -.0022, .0066), (0, -.0030, .0066)]))
+
 # the lining of the mouth becomes a piece of its own, so the edge of the lips stays sharp
 V, F, _, W = parts[1]; parts[1][1] = FACEF; u = sorted({i for f in MOUTHF for i in f}); at = {a: i for i, a in enumerate(u)}; add(V[u], [tuple(at[i] for i in f) for f in MOUTHF], P_MOUTH, W[u])
 
 # ------------------------------------------------------------------ join, normals, four joints a vertex
 off = 0; VV, FF, PP, WW = [], [], [], []
+BN = np.concatenate([np.full(len(q[0]), BEAN.get(i, 0)) for i, q in enumerate(parts)])   # which pad, 1 to 20
 for V, F, p, W in parts: VV.append(V); PP.append(p); WW.append(W); FF += [tuple(i + off for i in f) for f in F]; off += len(V)
 V = np.concatenate(VV); P = np.concatenate(PP); W = np.concatenate(WW)
 if STAGE != 'raw':  # stand on the ground, middle between the paws
@@ -230,7 +257,7 @@ T = np.array([(f[0], f[i], f[i + 1]) for f in FF for i in range(1, len(f) - 1)])
 N = np.zeros_like(V)
 for k in range(3): np.add.at(N, T[:, k], fn)
 N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
-for p in [i for i in range(11) if i != P_MOUTH]:   # every closed part must face outwards; the mouth belongs to the head's skin
+for p in [i for i in range(12) if i != P_MOUTH]:   # every closed part must face outwards; the mouth belongs to the head's skin
     m = (P == p) | ((P == P_MOUTH) & (p == P_COAT))
     if m.any(): t = m[T[:, 0]]; vol = np.einsum('ij,ij->', V[T[t, 0]], np.cross(V[T[t, 1]], V[T[t, 2]])); print('INFO facing', p, 'out' if vol > 0 else 'IN, turned')
     if m.any() and vol < 0: N[m] *= -1; T[t] = T[t][:, ::-1]
@@ -238,7 +265,7 @@ o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= np.maximum(w
 with open('data/cat.bin', 'wb') as f:
     f.write(b'GATO' + struct.pack('<4I', 1, len(names), len(V), len(T) * 3))
     for i, n in enumerate(names): f.write(n.encode()[:23].ljust(24, b'\0') + struct.pack('<i3f', parent[i], *J[i]))
-    f.write(struct.pack('<12f', *eyeC[0], *eyeR[0], *eyeC[1], *eyeR[1])); r = np.zeros(len(V), dtype=[('p', '<f4', 3), ('n', '<f4', 3), ('k', 'u1', 4), ('j', 'u1', 4), ('w', 'u1', 4)]); r['p'] = V; r['n'] = N; r['k'][:, 0] = P; r['j'] = o; r['w'] = wi; f.write(r.tobytes()); f.write(T.astype('<u4').tobytes())
+    f.write(struct.pack('<12f', *eyeC[0], *eyeR[0], *eyeC[1], *eyeR[1])); r = np.zeros(len(V), dtype=[('p', '<f4', 3), ('n', '<f4', 3), ('k', 'u1', 4), ('j', 'u1', 4), ('w', 'u1', 4)]); r['p'] = V; r['n'] = N; r['k'][:, 0] = P; r['k'][:, 1] = BN;r['j'] = o; r['w'] = wi; f.write(r.tobytes()); f.write(T.astype('<u4').tobytes())
 print('INFO cat', len(names), 'joints', len(V), 'verts', len(T), 'tris', os.path.getsize('data/cat.bin'), 'bytes; box', V.min(0).round(3), V.max(0).round(3))
 for n in names:
     if not any(q in n for q in ('Index', 'Middle', 'Ring', 'Pinky', '_R')): print('INFO J', n, J[idx[n]].round(4))
@@ -246,7 +273,7 @@ for n in names:
 # ------------------------------------------------------------------ pictures
 me = bpy.data.meshes.new('cat'); me.from_pydata([(v[0], -v[2], v[1]) for v in V], [], T.tolist()); ob = bpy.data.objects.new('cat', me);
 for x in list(sc.objects): x.hide_render = True
-sc.collection.objects.link(ob); COL = ['d98b45', '7fae4a', '7fae4a', 'd07a78', 'e9b7a4', 'c23b30', 'f6f0e2', 'e6b84a', '3a2626', 'd07a78', 'f6f0e2']
+sc.collection.objects.link(ob); COL = ['d98b45', '7fae4a', '7fae4a', 'd07a78', 'e9b7a4', 'c23b30', 'f6f0e2', 'e6b84a', '3a2626', 'd07a78', 'f6f0e2', 'fd84f9']
 for h in COL: m = bpy.data.materials.new(h); m.diffuse_color = tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)) + (1,); me.materials.append(m)
 me.polygons.foreach_set('material_index', P[T[:, 0]].astype(np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(T), bool)); me.update()
 cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_start = .001
@@ -256,3 +283,7 @@ def shot(d, c, s):
 hc = (eyeC[0] + eyeC[1]) / 2; mid = (V.min(0) + V.max(0)) / 2; mid2 = np.array([0, .15, .02])
 shot((1, 0, 0), mid, .95); shot((.8, .3, .9), mid2, .5); shot((0, 0, 1), hc, .26); shot((.8, .15, .8), hc, .26); shot((1, 0, 0), hc, .26); shot((0, -1, .1), mid2, .5)
 a = np.concatenate([np.concatenate(px[3:], 1), np.concatenate(px[:3], 1)], 0); im = bpy.data.images.new('o', a.shape[1], a.shape[0]); im.pixels.foreach_set(a.ravel().copy()); im.update(); im.filepath_raw = os.path.abspath('obj/cat_%s.png' % STAGE); im.file_format = 'PNG'; im.save()
+if STAGE != 'raw':   # the soles
+    px.clear()
+    for n in ('Fingers1_L', 'Toes1_L'): c = jn(n); c[1] = .004; shot((0, -1, .02), c, .075); shot((.5, -.55, .7), c, .075); shot((.6, .12, .8), c + np.array([0, .012, 0]), .10)
+    a = np.concatenate([np.concatenate(px[:3], 1), np.concatenate(px[3:], 1)], 0); im = bpy.data.images.new('o2', a.shape[1], a.shape[0]); im.pixels.foreach_set(a.ravel().copy()); im.update(); im.filepath_raw = os.path.abspath('obj/cat_soles.png'); im.file_format = 'PNG'; im.save()
