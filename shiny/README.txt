@@ -180,24 +180,35 @@ after another; click elsewhere or press Esc to close it. The bench's design shee
                 sides together, "Every other out" thins the row, "Undo all changes" brings everything back
   Big, Small, 2nd and 3rd at the top right say which stones the materials shelf changes. The panel weighs the metal and the
   stones. Drag turns the piece, the wheel goes in to the claws. A page only lists what the piece has room for.
-  Ethnic switch at the top of the panel: the same kinds of jewelry, but each shows traditional pieces from around the world, 98 in
+  Three switches beside the panel, Ethnic, Playful and Alien, swap in other pieces of the same kinds. One can be on at a time.
+  Ethnic        traditional pieces from around the world, 115 in
                 all, with where it comes from and a line about it. Grills and watches have none and go gray.
                   India and around       kundan, polki, jhumka, chandbali, maang tikka, matha patti, passa, nath, bajuband,
-                                         payal, kamarbandh, Balochi earrings, kuchi chokers and coin necklaces
+                                         payal, kamarbandh, haathphool, bichiya, mangalsutra, Balochi earrings, kuchi
+                                         chokers and coin necklaces
+                  Himalaya and Steppe    gau box, dzi beads, Turkmen cuff
+                  Oceania                hei matau, puka shells
                   East and Southeast     fengguan, zan, buyao, jade bi, kanzashi, magatama, obidome, netsuke, norigae, binyeo,
                     Asia                 dwikkoji, garakji, Balinese filigree, Thai chada, Hmong neck rings, Burmese gold,
-                                         kerongsang
+                                         kerongsang, lingling-o
                   Middle East and        khamsa, tizerzai, enameled Kabyle silver, coral and amber, Mariah necklace, bridal
                     North Africa         headdresses, forehead bands, coin necklaces, hirz, talismans, khanjar, scarab, ankh,
                                          cartouche, wesekh, coptic cross
-                  Africa                 Maasai and Samburu beads, Ethiopian cross, Agadez cross, ileke
+                  Africa                 Maasai and Samburu beads, Ethiopian cross, Agadez cross, ileke, Akan gold
+                                         disc, Fulani earrings, Zulu love letter, krobo beads
                   The Americas           huichol beadwork, Taxco bracelets, milagros, Aztec shield and feather crown, Maya
-                                         jade, tupu, Inca sun, trapelakucha, chaway, trarilonko
+                                         jade, tupu, Inca sun, trapelakucha, chaway, trarilonko, squash blossom
                   Europe                 torcs, penannular brooches, spiral earrings, fibula, Viking rings and brooches, Thor's
-                                         hammer, Balkan coins, nazar, Viana filigree
+                                         hammer, Balkan coins, nazar, Viana filigree, claddagh, zgarda, risku
+  Playful       21 pieces. Friendship bracelets (chevron, diamonds, braid, macrame, an anklet), pony beads with letters that spell
+                YOUR MESSAGE, a loom band, a stack of rubber bands and three sets of silly bands (zoo, sky, ocean), and epoxy: pressed
+                flowers, a beach, a geode slice, wood and resin, a galaxy, glitter drops, bangle, hair clip, big beads, gummy bears
+  Alien         18 pieces from the future or somewhere else: gyroscope and tentacle rings, plasma core, xeno egg, pocket wormhole,
+                crystal growth, abduction and triple helix earrings, nano-lattice, power cells, circuit and symbiote cuffs,
+                a hatchling brooch, visor, antennae, exo-spine, hive collar and a neural port
                 What can be changed depends on the piece: metal, colors of the enamel, beads and silk, stones, size, length,
                 links and clasp. Some carry the stone from the lab. They are drawn from what is typical of each kind, not
-                copied from one real piece. The switch remembers your own design and brings it back when you turn it off
+                copied from one real piece. Your own design is remembered and comes back when you turn the switch off
 "Keep this one" puts the whole design in your case: cut, material, hollow, skin, mix and piece. The case holds 24, and a 25th
   pushes out the oldest. It is saved in shiny.lab, next to the save.
 The known cuts are recut to suit each material; your own keep their angles, so you can see what a change of stone does.
@@ -274,10 +285,10 @@ to shiny_prebuilt.exe. Shaders are embedded as SPIR-V from src\spv; if the Vulka
 No libraries: C++17, Win32, waveOut, and vulkan-1.dll loaded at runtime. Vulkan headers are in vkheaders\. The lettering is
 Baguette, a stroke font drawn for this game (src\font_baguette.h).
 
-Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Thirty-six hidden copies play different commissions and
+Self-test: if obj\autotest exists, build.bat runs shiny.exe --shots. Forty-two hidden copies play different commissions and
 the cut lab at the same time through the normal input path, then render screenshots into test_results\, two at a time. They use
-at most ten threads at idle priority. "only 5 11" in that file runs just those parts; all of them at once take longer than
-the nine minutes allowed. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
+at most ten threads at idle priority. "only 5 11" in that file runs just those parts and the ones that always run, "just 5 11"
+leaves those out too, for a quick look while working. Forty minutes are allowed, on a busy PC it takes long. A copy that crashes or stops early is reported as FAILED, with where it happened. If obj\design exists, build.bat first runs
 the search that found Wildfire (src\design.h, about three and a half minutes) and writes what it finds to test_results\design.txt.
 obj\hollow does the same for the search through hollow stones (about two and a half minutes, test_results\hollow.txt).
 Parts 21 to 23 check that the metal holds the stones (src\heldtest.h): about 3,400 pieces with every setting, cut, band, crown
@@ -292,8 +303,10 @@ Every piece has to be structurally sound, as if it were really soldered together
 - It has to hold with every choice: any number and size of shapes, every opening, tip, gallery and kind of headwear.
 - Parts 26 to 29 check this (src\heldtest.h) and run in every self-test, whatever "only" says: about 1,700 mixed pieces, looking
   for parts not joined to the rest and for wire ends that stop in the air. Only curls and spikes may end freely. The number wrong has to be 0 before anything goes out.
-  They also go through every traditional piece (src\folklist.h, folk.h, folkworn.h) three times with other choices.
-- Look at a close-up of whatever was added or changed as well. Parts 31 to 34 take two pictures of every traditional piece.
+- Parts 38 to 41 always run as well. They go through every ethnic, playful and alien piece (src\folklist.h, folk.h, folkworn.h,
+  folkmore.h) up to three times with other choices, the newest first.
+- Look at a close-up of whatever was added or changed as well. Parts 31 to 34 take two pictures of each of those pieces, parts 36
+  and 37 only of the later ones in folkmore.h.
 As a last safety net the game itself carries wire ends that stop just short on to the nearest metal (src\solder.h).
 
 The save (shiny.sav) and settings (shiny.cfg) sit next to the exe, or in %APPDATA%\Shiny if that folder is read-only.
