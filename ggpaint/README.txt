@@ -6,6 +6,39 @@ plasma, ...) that lives in the picture and keeps moving.
 
 Run ggpaint_prebuilt.exe. Drop a picture on the window or run "ggpaint_prebuilt.exe file.png" to open one.
 
+AI connector
+------------
+AI programs can paint in the open window, and you watch them do it. It's off until you tick "Let AI programs use
+GGPaint" under AI in the menu bar. The same window has a Copy button for each way to connect:
+
+- Desktop programs that start MCP servers (Claude Desktop, Cursor and so on): paste the copied text into their MCP
+  settings file. For Claude Code:  claude mcp add ggpaint -- "C:\path\to\ggpaint_prebuilt.exe" --mcp
+  This opens GGPaint by itself when it isn't running (with the connector on for that run only). If GGPaint is
+  already open, the connector has to be ticked.
+- Programs that take an MCP address (Streamable HTTP): paste the copied http://127.0.0.1:7801/mcp?key=... address.
+- Local models and API models:  python connect\ask.py "draw a lighthouse at night"
+  It uses Ollama on this PC unless told otherwise (--base-url for LM Studio, llama.cpp or an online API in the OpenAI
+  chat format, --anthropic for Claude's API). The model must be able to call tools. API keys are read from the
+  environment variables AI_API_KEY and ANTHROPIC_API_KEY. --help shows examples.
+- Your own scripts: GET /tools lists the tools in the OpenAI function format, POST /api/TOOL calls one with its
+  arguments as JSON, with "Authorization: Bearer KEY". Send "Accept: text/event-stream" to get every step as it happens.
+  GET / explains the rest (/openapi.json, /canvas.png, /window.png).
+
+What it can do: 19 tools for drawing with every tool in the toolbox, colours, patterns, shaders, options, text,
+selections, layers, undo, canvas size, opening and saving files, zoom, and looking at the picture. For anything else
+it can list the buttons on screen and use the mouse and keyboard like a person would.
+
+What you see: a second, blue pointer with the program's name goes to the buttons it clicks and draws the strokes at a
+speed you can follow. The AI panel lists every step while it happens. Its buttons:
+- Pause: finishes the stroke, then the canvas is yours until you press Resume.
+- Stop (or Esc): stops at once. What was drawn so far is one undo step. The AI can only look until you press Allow.
+- Slow / Normal / Fast / Instant: the drawing speed. A call that would take over 20 seconds is sped up to fit.
+
+Safety: only programs on this PC can connect, each needs the key, and web pages are refused. "New key" makes the old
+addresses useless. It only opens and saves pictures, and it has to say so explicitly to overwrite a file or throw
+away unsaved changes. A connected program can read and save pictures anywhere your Windows account can, so only
+give the key to programs you trust. What it paints doesn't count for your achievements.
+
 Shader paints
 -------------
 Under the colours: a row of 32 dither patterns (the concept's 14 plus diagonals, grid,

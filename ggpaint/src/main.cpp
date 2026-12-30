@@ -6,12 +6,15 @@
 #include "platform.h"
 #include "app.h"
 #include "vk.h"
+#include "ai.h"
 #include "iconkit.h"
 #include "skingen.h"
 
 static void frame(bool shot = false) {
     appUpdate();
-    vkFrame(g_ui.data(), UW, UH, g_ubo, g_doc, shot);
+    const bool aiShot = g_aiWantShot; if (aiShot) g_shotPixels.clear();
+    vkFrame(g_ui.data(), UW, UH, g_ubo, g_doc, shot || aiShot);
+    if (aiShot && !g_shotPixels.empty()) { g_aiWantShot = false; g_aiShotDone = true; }   // the AI connector asked for a look at the window
 }
 static void fatal(const std::string& m) {
 #ifdef _WIN32
@@ -903,7 +906,10 @@ static void lateTests() {
 }
 
 #include "perftest.h"
+#include "aitest.h"
 static void runSelftest() {
+    { std::vector<u8> pf; if (readFile("obj/paronly", pf)) { frames(3); for (int i = 0; i < 25; i++) parTests(); LOG("selftest done, %d failures (obj\\paronly: only the many-core loops, 25 times)", g_fails); return; } }
+    { std::vector<u8> pf; if (readFile("obj/aionly", pf)) { frames(3); aiTests(); LOG("selftest done, %d failures (obj\\aionly: only the AI connector)", g_fails); return; } }
     { std::vector<u8> pf; if (readFile("obj/perf", pf) && !pf.empty() && pf[0] == 't') { frames(3); perfTests(); LOG("selftest done, %d failures (obj\\perf: only the timings)", g_fails); return; } }
     skinGen();
     frames(3);
@@ -3031,12 +3037,20 @@ static void runSelftest() {
     { std::vector<u8> f; check(readFile("icons/icons200.png", f) && f.size() > 1000, "icon sheet written"); }
     lateTests();
     parTests();
+    aiTests();
     LOG("selftest done, %d failures", g_fails);
 }
 
 static int ggMain(int argc, char** argv) {
-    bool selftest = false, artwork = false; std::string open;
-    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--selftest")) selftest = true; else if (!strcmp(argv[i], "--artwork")) artwork = true; else open = argv[i]; }
+    bool selftest = false, artwork = false, ai = false, bridge = false, bridgeOnly = false; std::string open, aiFile;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--selftest")) selftest = true; else if (!strcmp(argv[i], "--artwork")) artwork = true;
+        else if (!strcmp(argv[i], "--ai")) ai = true;                // open with the AI connector on (just for this run)
+        else if (!strcmp(argv[i], "--mcp")) bridge = true;           // no window: MCP over stdin / stdout, passed on to the open window
+        else if (!strcmp(argv[i], "--mcp-test") && i + 1 < argc) { bridge = bridgeOnly = true; aiFile = argv[++i]; }   // the self test's bridge: never opens a window
+        else open = argv[i];
+    }
+    if (bridge) return aiBridgeMain(aiFile.empty() ? aiInfoFile() : aiFile, !bridgeOnly);
 #ifndef GG_ARTWORK
     artwork = false;   // the app itself has no artwork in it
 #endif
@@ -3055,8 +3069,14 @@ static int ggMain(int argc, char** argv) {
 #endif
         runSelftest(); if (g_logf) fclose(g_logf); platQuit(); return g_fails ? 2 : 0;
     }
+#ifdef _WIN32
+    CreateMutexW(0, FALSE, L"Local\\ggpaint-window");   // how the --mcp bridge knows a window is open; goes away with the process
+#endif
+    if (ai && !g_aiOn) g_aiSession = true;
+    if (ai || g_aiOn) { aiSwitch(true); saveConfig(); }
     if (!open.empty()) openPath(open);
     while (!g_quitNow && platPump()) frame();
+    aiNetStop();
     saveConfig();
     platQuit();
     return 0;

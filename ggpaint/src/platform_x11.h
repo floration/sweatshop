@@ -23,7 +23,8 @@ static XIC g_xic = 0;
 static Time g_lastClick[3] = { 0, 0, 0 };
 
 static double nowSec() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
-static int platMods() { return g_mods; }
+static int platMods() { return g_platModsFake >= 0 ? g_platModsFake : g_mods; }
+static void platUnminimize() {}
 
 static int mapKeysym(KeySym k) {
     switch (k) {
@@ -72,7 +73,7 @@ static bool platPump() {
         switch (e.type) {
         case ClientMessage: if ((Atom)e.xclient.data.l[0] == g_wmDelete) appCloseRequest(); break;
         case ConfigureNotify: g_xw = e.xconfigure.width; g_xh = e.xconfigure.height; break;
-        case MotionNotify: updMods(e.xmotion.state); appMouseMove(e.xmotion.x, e.xmotion.y); break;
+        case MotionNotify: updMods(e.xmotion.state); if (!appRealInput(RI_MOVE, 0, e.xmotion.x, e.xmotion.y)) appMouseMove(e.xmotion.x, e.xmotion.y); break;
         case ButtonPress: case ButtonRelease: {
             updMods(e.xbutton.state); bool down = e.type == ButtonPress; unsigned b = e.xbutton.button;
             if (b >= 4 && b <= 7) { if (down) appWheel(b == 4 ? 1.f : b == 5 ? -1.f : 0.f, b == 6 ? -1.f : b == 7 ? 1.f : 0.f, e.xbutton.x, e.xbutton.y); break; }
@@ -87,13 +88,14 @@ static bool platPump() {
                 XSendEvent(g_dpy, DefaultRootWindow(g_dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &m);
                 break;
             }
-            appMouseButton(ab, down, e.xbutton.x, e.xbutton.y, dbl);
+            if (!appRealInput(down ? RI_DOWN : RI_UP, ab, e.xbutton.x, e.xbutton.y)) appMouseButton(ab, down,e.xbutton.x, e.xbutton.y, dbl);
             break;
         }
         case KeyPress: case KeyRelease: {
             updMods(e.xkey.state);
             KeySym ks = XLookupKeysym(&e.xkey, 0);
             int k = mapKeysym(ks);
+            if (e.type == KeyPress && appRealInput(RI_KEY, k, 0, 0)) break;
             if (k) appKey(k, e.type == KeyPress, g_mods);
             if (e.type == KeyPress && !(g_mods & MOD_CTRL)) {
                 char buf[16] = { 0 }; KeySym ks2; int n = 0; Status st;

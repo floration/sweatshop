@@ -231,6 +231,9 @@ struct AchStats {
 };
 static AchStats g_achS;
 static bool g_achTrack = true;   // goochie: Options can pause achievement tracking (nothing is counted or unlocked while off)
+// the AI connector (ainet.h, ai.h): on, just for this run (the bridge opened the window), its address, the key, the pace (0 slow .. 3 instant)
+static bool g_aiOn = false, g_aiSession = false; static int g_aiPort = 7801, g_aiPace = 1; static std::string g_aiKey;
+static bool g_aiActing = false, g_aiActed = false;   // the AI is doing something this very moment / did this frame: that earns you no achievements
 static std::string achJoin(const std::set<int>& s) { std::string r; for (int v : s) r += (r.empty() ? "" : ",") + std::to_string(v); return r; }
 static void achSplitInts(const std::string& v, std::set<int>& out) { size_t a = 0; while (a < v.size()) { size_t b = v.find(',', a); if (b == std::string::npos) b = v.size(); if (b > a) out.insert(atoi(v.substr(a, b - a).c_str())); a = b + 1; } }
 static void achSave(FILE* f) {
@@ -260,6 +263,7 @@ static void saveConfig() {
     fprintf(f, "fg=%08x\nbg=%08x\nbrush=%d\neraser=%d\nline=%d\nair=%d\nmarker=%d\nshadersize=%d\nfillstyle=%d\nsmooth=%d\ngrid=%d\nanimate=%d\ntextsize=%d\ntol=%d\nspeed=%g\nlastdir=%s\n",
             g_fg, g_bg, g_brushSize, g_eraserSize, g_lineWidth, g_airSize, g_markerSize, g_shaderSize, g_fillStyle, g_smooth, g_grid, g_animate, g_textSize, g_tolerance, g_fxSpeed, g_lastDir.c_str());
     fprintf(f, "uiscale=%g\n", g_uiScale);
+    fprintf(f, "ai=%d\naiport=%d\naipace=%d\naikey=%s\n", g_aiOn && !g_aiSession ? 1 : 0, g_aiPort, g_aiPace, g_aiKey.c_str());
     fprintf(f, "textfont=%s\ntextaa=%d\ntextvert=%d\nbubblestyle=%d\n", g_textFont.c_str(), g_textAA ? 1 : 0, g_textVert ? 1 : 0, g_bubbleStyle);
     fprintf(f, "overspray=%d\nspraycap=%d\nbomb=%d\nfxscale=%d\n", g_overspray, g_sprayCap, g_bombSize, g_fxScale);
     fprintf(f, "sortdir=%d\nsortthresh=%d\ndrain=%d\nplane=%d\n", g_sortDir, g_sortThresh, g_drainSize, g_planeSize);
@@ -301,6 +305,8 @@ static void loadConfig() {
         else if (k == "textsize") g_textSize = tclamp(iv, 4, 400); else if (k == "textfont") g_textFont = v; else if (k == "textaa") fileTextAA = iv != 0; else if (k == "textvert") g_textVert = iv != 0; else if (k == "bubblestyle") g_bubbleStyle = tclamp(iv, 0, 2);
         else if (k == "uiscale") { float s = (float)atof(v.c_str()); g_uiScale = s >= 1.f ? tmin(s, 4.f) : 0.f; }
         else if (k == "tol") g_tolerance = tclamp(iv, 0, 255); else if (k == "speed") g_fxSpeed = tclamp((float)atof(v.c_str()), 0.f, 4.f);
+        else if (k == "ai") g_aiOn = iv != 0; else if (k == "aiport") g_aiPort = tclamp(iv, 1024, 65000); else if (k == "aipace") g_aiPace = tclamp(iv, 0, 3);
+        else if (k == "aikey") { g_aiKey = v.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz") == std::string::npos ? v : std::string(); }
         else if (k == "overspray") g_overspray = tclamp(iv, 0, 100);
         else if (k == "bomb") g_bombSize = tclamp(iv, 10, 600);
         else if (k == "fxscale") g_fxScale = tclamp(iv, 1, 4);

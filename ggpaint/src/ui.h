@@ -107,8 +107,13 @@ static void lineUI(int x0, int y0, int x1, int y1, u32 c) {
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy;
     for (;;) { pset(x0, y0, c); if (x0 == x1 && y0 == y1) break; int e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
 }
+// the AI connector asks what's on screen: while g_uiRec is set, texts, buttons, checkboxes and text boxes note themselves down
+struct UiRec { IRect r; std::string label; char kind; bool on; };   // t text, b button, c checkbox, f text box
+static std::vector<UiRec>* g_uiRec = 0;
+static void uiRec(const IRect& r, const std::string& s, char kind, bool on = false) { if (g_uiRec) { UiRec e; e.r = r; e.label = s; e.kind = kind; e.on = on; g_uiRec->push_back(e); } }
 // text: y is the top of the capitals
 static int drawText(int x, int y, const std::string& s, u32 c, int scale = 1) {
+    if (g_uiRec) uiRec(mkRect(x, y, textWidth(s) * scale, CAP_H), s, 't');
     DEV_EL("text \"" + s.substr(0, 40) + "\" " + devHex(c));
     int cx = x, cy = y - FONT_CAPTOP * scale; size_t i = 0;
     while (i < s.size()) {

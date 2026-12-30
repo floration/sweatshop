@@ -84,7 +84,7 @@ static bool g_achPopups = true;            // off during the self test, except w
 static std::vector<int> g_achQueue; static double g_achShowStart = 0;
 static const double ACH_SHOW = 5.0;        // seconds each popup stays
 static void achCheck() {
-    if (!g_achTrack) return;
+    if (!g_achTrack || g_aiActing) return;
     bool any = false; auto& L = achList();
     for (int i = 0; i < (int)L.size(); i++) {
         if (g_achS.got.count(L[i].id) || L[i].prog() < L[i].goal()) continue;
@@ -93,11 +93,11 @@ static void achCheck() {
     }
     if (any) saveConfig();
 }
-static void achAdd(const char* k, int d = 1) { if (!g_achTrack) return; g_achS.n[k] += d; achCheck(); }
-static void achMax(const char* k, int v) { if (!g_achTrack) return; int& x = g_achS.n[k]; if (v > x) { x = v; achCheck(); } }
+static void achAdd(const char* k, int d = 1) { if (!g_achTrack || g_aiActing) return; g_achS.n[k] += d; achCheck(); }
+static void achMax(const char* k, int v) { if (!g_achTrack || g_aiActing) return; int& x = g_achS.n[k]; if (v > x) { x = v; achCheck(); } }
 // a press on the canvas with the current tool: which tool, which colour / pattern / shader it paints with
 static void achToolUsed(int tool, int mode, int btn) {
-    if (!g_achTrack) return;
+    if (!g_achTrack || g_aiActing) return;
     if (tool == T_POSSESSED) g_achS.poss.insert(g_possMode);
     if (tool == T_TREE) g_achS.n["trees"]++;
     if (tool == T_TERMITES) g_achS.n["colonies"]++;
@@ -114,9 +114,11 @@ static void achToolUsed(int tool, int mode, int btn) {
     achCheck();
 }
 static void achTick() {   // things that are just true at the moment: how many layers, how far zoomed in
-    if (!g_achTrack) return;
-    int L = (int)g_doc.layers.size(); if (L > achN("maxlayers")) achMax("maxlayers", L);
-    if (g_zoom >= ZOOMS[sizeof ZOOMS / sizeof ZOOMS[0] - 1] - 1e-3f && !achN("zoommax")) achMax("zoommax", 1);
+    if (!g_achTrack || g_aiActing) return;
+    static int seenL = 0; static float seenZ = 0; const int L = (int)g_doc.layers.size(); const bool newL = L != seenL, newZ = g_zoom != seenZ; seenL = L; seenZ = g_zoom;
+    if (g_aiActed) { g_aiActed = false; return; }   // the AI added those layers or zoomed in
+    if (newL && L > achN("maxlayers")) achMax("maxlayers", L);
+    if (newZ && g_zoom >=ZOOMS[sizeof ZOOMS / sizeof ZOOMS[0] - 1] - 1e-3f && !achN("zoommax")) achMax("zoommax", 1);
 }
 
 // ---- drawing ----

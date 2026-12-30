@@ -22,6 +22,9 @@
 #include <map>
 #include <set>
 #include <ctime>
+#include <deque>
+#include <random>
+#include <chrono>
 
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64; typedef int64_t i64;
 
@@ -54,7 +57,7 @@ struct IRect {
     int h() const { return y1 - y0; }
     void add(int x, int y) { if (empty()) { x0 = x; y0 = y; x1 = x + 1; y1 = y + 1; } else { x0 = tmin(x0, x); y0 = tmin(y0, y); x1 = tmax(x1, x + 1); y1 = tmax(y1, y + 1); } }
     void add(const IRect& r) { if (r.empty()) return; if (empty()) { *this = r; return; } x0 = tmin(x0, r.x0); y0 = tmin(y0, r.y0); x1 = tmax(x1, r.x1); y1 = tmax(y1, r.y1); }
-    IRect clipped(int w, int h) const { IRect r; r.x0 = tmax(x0, 0); r.y0 = tmax(y0, 0); r.x1 = tmin(x1, w); r.y1 = tmin(y1, h); return r; }
+    IRect clipped(int w, int h) const { IRect r; r.x0 = tmax(x0, 0); r.y0 = tmax(y0, 0); r.x1 = tmin(x1, w); r.y1 = tmin(y1, h); return r.empty() ? IRect() : r; }   // all of it outside: w() and h() are 0, never negative
     bool has(int x, int y) const { return x >= x0 && y >= y0 && x < x1 && y < y1; }
 };
 static inline IRect mkRect(int x, int y, int w, int h) { IRect r; r.x0 = x; r.y0 = y; r.x1 = x + w; r.y1 = y + h; return r; }

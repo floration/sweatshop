@@ -23,6 +23,11 @@ static void appCloseRequest();
 static int appHitTest(int x, int y);   // 0 client, 1 caption (drag to move)
 
 static bool g_platIgnoreInput = false;   // set by the self-test: real mouse / keyboard input is dropped
+// the AI connector (ai.h): the modifier keys it holds down (-1: use the real ones), and the real mouse / keyboard passes by it first
+static int g_platModsFake = -1;
+enum { RI_MOVE, RI_DOWN, RI_UP, RI_WHEEL, RI_KEY, RI_CHAR };
+static bool appRealInput(int kind, int a, int x, int y);   // a: button or key; true = dealt with
+static void platUnminimize();   // back on screen without taking the keyboard away from what you're doing
 
 // ---- implemented by the platform ----
 struct DirEntry { std::string name; bool dir; };

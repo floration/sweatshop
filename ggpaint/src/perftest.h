@@ -44,6 +44,10 @@ static void parTests() {
             deselect(); g_parOff = false; perfPicture(760, 520, 1); g_rndS8 = 77; g_rndSF = 1234; g_nnPhase = 0; g_parOff = k == 0; c0 = activeLayer().col;
             f(); c[k] = activeLayer().col; x[k] = activeLayer().fx; e[k] = g_sel.edges;
         }
+        if (c[0] != c[1] || x[0] != x[1] || e[0] != e[1]) {   // say what's different
+            int nc = 0, nx = 0; size_t f1 = 0; for (size_t i = 0; i < c[0].size() && i < c[1].size(); i++) { if (c[0][i] != c[1][i]) { if (!nc) f1 = i; nc++; } nx += x[0][i] != x[1][i]; }
+            LOG("%s differs: %d and %d pixels, colors in %d (first %d, %d: %08x %08x), shaders in %d, selection outline %s", name, (int)c[0].size(), (int)c[1].size(), nc, (int)(f1 % g_doc.w), (int)(f1 / g_doc.w), c[0][f1], c[1][f1], nx, e[0] == e[1] ? "same" : "too");
+        }
         g_parOff = false; int n = 0; for (size_t i = 0; i < c0.size() && i < c[0].size(); i++) n += c[0][i] != c0[i];
         check(c[0] == c[1] && x[0] == x[1] && e[0] == e[1], fmt("several cores: %s is the same as with one (%d pixels changed)", name, n).c_str());
         check(n > 500, fmt("several cores: %s really did something", name).c_str());

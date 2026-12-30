@@ -1,6 +1,7 @@
 #pragma once
 // The application: window layout (after goochie's concept image), drawing the UI, tools and input.
 #include "dialogs.h"
+static void aiUpdate(); static void aiDraw(); static void aiOpenDialog(); static int aiLamp();   // the AI connector (ai.h)
 
 // ---------------------------------------------------------------- layout ----------------------------------------------------------------
 // Every position below is measured from the concept (uploads/image.png, 1280 x 720); things anchored to the
@@ -27,13 +28,13 @@ static int g_rowPage[3] = { 0, 0, 0 };
 static int rowPages(int row) { return row == ROW_PAL ? NPAL_PAGES : row == ROW_PAT ? NPAT_PAGES : NFX_PAGES; }
 static void flipPage(int row, int dir) { int n = rowPages(row); if (n > 1) g_rowPage[row] = ((g_rowPage[row] + dir) % n + n) % n; }
 struct MenuItem { const char* label; int id; IRect r; int tx; };
-enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP, M_ACH, M_DEV };
+enum { M_NEW, M_OPEN, M_RECENT, M_SAVE, M_SAVEAS, M_SAVEGIF, M_SEP, M_UNDO, M_REDO, M_FLIPH, M_FLIPV, M_ROTL, M_ROTR, M_OPTIONS, M_PRINT, M_HELP, M_ACH, M_AI, M_DEV };
 static MenuItem g_menu[] = { { "New", M_NEW }, { "Open..", M_OPEN }, { "Recent", M_RECENT }, { "Save", M_SAVE }, { "Save As..", M_SAVEAS }, { "Save GIF..", M_SAVEGIF }, { "|", M_SEP },
                              { "Undo", M_UNDO }, { "Redo", M_REDO }, { "Flip H", M_FLIPH }, { "Flip V", M_FLIPV }, { "Rotate L", M_ROTL }, { "Rotate R", M_ROTR }, { "|", M_SEP },
-                             { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP }, { "Achievements", M_ACH }, { "|", M_SEP }, { "Dev", M_DEV } };
+                             { "Options", M_OPTIONS }, { "Print", M_PRINT }, { "Help", M_HELP }, { "Achievements", M_ACH }, { "AI", M_AI },{ "|", M_SEP }, { "Dev", M_DEV } };
 static const int NMENU = sizeof g_menu / sizeof g_menu[0];
 // concept text columns ("Save GIF.." is new, so everything after it moves right by its width; Dev is ours)
-static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560, 0, 0, 0 };
+static const int MENU_X[NMENU] = { 10, 44, 85, 131, 167, 0, 222, 234, 269, 304, 339, 375, 424, 473, 484, 529, 560, 0, 0, 0, 0 };
 static const int LAYERS_W = 50;   // the layers panel is not in the concept; it sits right of the canvas frame
 
 // the toolbox packs the tool buttons in order, TOOL_COLS to a row, with no empty slots. Every tool has its own
@@ -302,7 +303,7 @@ static bool saveTo(const std::string& path) {
     std::string e = fileExt(path);
     g_dith.c1 = g_fg; g_dith.c2 = g_bg;
     std::string dl = g_dith.mode && e != "ggp" ? " - dithered: " + ditherLabel(g_dith) : std::string();
-    struct AchSave { bool ok = false, gif, dith; AchSave(bool g, bool d) : gif(g), dith(d) {} ~AchSave() { if (!ok || !g_achTrack) return; g_achS.n["saves"]++; if (gif) g_achS.n["gifs"]++; if (dith) g_achS.n["dithers"]++; achCheck(); } }
+    struct AchSave { bool ok = false, gif, dith; AchSave(bool g, bool d) : gif(g), dith(d) {} ~AchSave() { if (!ok || !g_achTrack || g_aiActing) return; g_achS.n["saves"]++; if (gif) g_achS.n["gifs"]++; if (dith) g_achS.n["dithers"]++; achCheck(); } }
         achSaved(e == "gif" && docAnimated(g_doc), !dl.empty());
     if (e == "gif") {   // an export: the document keeps its own name and stays unsaved
         if (!saveImageFile(path, g_doc, (float)g_fxTime, err)) { msgBox("GGPaint", "Could not save " + fileName(path) + ": " + err); return false; }
@@ -589,6 +590,7 @@ static void runMenu(int id) {
     case M_OPTIONS: pushDialog(new OptionsDialog()); break;
     case M_HELP: pushDialog(new MsgDialog("Help", HELP_TEXT, { "OK" }, nullptr, 560)); break;
     case M_ACH: pushDialog(new AchDialog()); break;
+    case M_AI: aiOpenDialog(); break;
     case M_DEV: devToggle(); break;
     }
 }
@@ -674,7 +676,8 @@ static void drawMenu() {
         bool en = menuEnabled(m.id), open = m.id == M_RECENT && g_recentOpen;
         bool hot = en && hovering(m.r) && !topDialog(), dn = open || (hot && g_m.down[0] && m.r.has(g_m.pressX, g_m.pressY));
         if (dn) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), true); else if (hot) bevelThin(m.r.x0, m.r.y0, m.r.w(), m.r.h(), false);
-        drawText(m.tx + (dn ? 1 : 0), 27 + (dn ? 1 : 0), m.label, en ? C_TEXT : C_GRAYTEXT);   // concept: caps at y 27, disabled = plain 808080
+        if (m.id == M_AI && aiLamp()) fillRect(m.r.x1 - 5, 27, 4, 4, aiLamp() == 2 ? HEX(0xE0A000) : HEX(0x00A000));   /* green: listening, yellow: working */
+        drawText(m.tx + (dn ? 1 : 0), 27 + (dn ? 1 : 0), m.label,en ? C_TEXT : C_GRAYTEXT);   // concept: caps at y 27, disabled = plain 808080
     }
 }
 // ---- spray can overspray: a strip at the bottom of the right options box; click or drag to set 0..100 ----
@@ -1570,6 +1573,7 @@ static void drawAll() {
     { DEV_CTX("achievement popup"); drawAchPopup(); }
     { DEV_CTX("recent list"); drawRecent(); }
     for (auto& d : g_dialogs) { DEV_CTX("dialog " + d->title); d->draw(); }
+    { DEV_CTX("AI panel"); aiDraw(); }
     if (g_devMode && !g_devRec) devDrawOverlay();
 }
 
@@ -4712,6 +4716,7 @@ static void appUpdate() {
     float sc = uiScaleFor(w, h, uiScaleWanted());
     int uw = (int)ceilf(w / sc), uh = (int)ceilf(h / sc);
     if (uw != UW || uh != UH || sc != g_scale || w != g_winW || h != g_winH) { float oz = g_zoom; g_scale = sc; g_winW = w; g_winH = h; uiResize(uw, uh); doLayout(); g_zoom = oz; clampPan(); }
+    aiUpdate();
     sprayFrame(dt); dripsSettle(dt); bombsUpdate(dt); drainFrame(dt); planesUpdate(dt); treeUpdate(dt); possessedFrame(dt); twirlFrame(dt); driftFrame(dt); pbFrame(dt); torchFrame(dt); lavaFrame(dt); termitesFrame(dt); balloonsHazards(); appUpdateParticles(dt);
     achTick();
     updateCanvasMouse(); updateHover(); setCursorForPos();

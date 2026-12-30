@@ -10,6 +10,7 @@ static bool pressedIn(const IRect& r) { return g_m.down[0] && r.has(g_m.pressX, 
 static bool clickedIn(const IRect& r, int x, int y) { return r.has(g_m.pressX, g_m.pressY) && r.has(x, y); }
 
 static void drawButton(const IRect& r, const std::string& label, bool enabled = true, bool isDefault = false, bool latched = false) {
+    uiRec(r, label, 'b', latched);
     bool down = latched || (enabled && pressedIn(r));
     fillRect(r.x0, r.y0, r.w(), r.h(), C_FACE);
     if (isDefault) { rectOutline(r.x0, r.y0, r.w(), r.h(), C_DARK); }
@@ -21,12 +22,14 @@ static void drawButton(const IRect& r, const std::string& label, bool enabled = 
     if (enabled) drawText(tx, ty, label, C_TEXT); else drawTextEmbossed(tx, ty, label);
 }
 static void drawIconButton(const IRect& r, const char* const* ic, bool enabled = true, bool latched = false) {
+    uiRec(r, ic == IC_UP ? "up" : "icon button", 'b', latched);
     bool down = latched || (enabled && pressedIn(r));
     fillRect(r.x0, r.y0, r.w(), r.h(), C_FACE);
     if (down) bevelToolDown(r.x0, r.y0, r.w(), r.h()); else bevelTool(r.x0, r.y0, r.w(), r.h());   // toolbox-style buttons
     drawIcon(r.x0 + (r.w() - 16) / 2 + (down ? 1 : 0), r.y0 + (r.h() - 16) / 2 + (down ? 1 : 0), ic, !enabled);
 }
 static void drawCheck(int x, int y, const std::string& label, bool on) {
+    uiRec(mkRect(x, y, 19 + textWidth(label), 13), label, 'c', on);
     fillRect(x, y, 13, 13, C_WHITE); bevelSunken(x, y, 13, 13);
     if (on) for (int i = 0; i < 3; i++) { lineUI(x + 3, y + 5 + i, x + 5, y + 7 + i, C_DARK); lineUI(x + 5, y + 7 + i, x + 9, y + 3 + i, C_DARK); }
     drawText(x + 19, y + 2, label, C_TEXT);
@@ -67,7 +70,7 @@ struct TextField {
     }
     int scrollOff(const IRect& r) const { int cw = textWidth(text.substr(0, caret)); return tmax(0, cw - (r.w() - 6 - 4)); }
     void draw(const IRect& r) {
-        lastR = r;
+        lastR = r; uiRec(r, text, 'f', focus);
         if (dragging) {   // a drag that started in here: the selection follows the mouse
             if (g_m.down[0]) { if (abs(g_m.x - pressX) > 2 || !firstClick) { caret = posAt(r, g_m.x); firstClick = false; } }
             else { if (firstClick && caret == anchor) selectAll(); dragging = false; firstClick = false; }

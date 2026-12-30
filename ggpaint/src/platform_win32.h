@@ -24,7 +24,8 @@ static std::string narrow(const wchar_t* w) {
 
 static int platMods() {
     int m = 0;
-    if (g_platIgnoreInput) return 0;   // the self-test: real Shift / Ctrl held down mustn't change what it does
+    if (g_platModsFake >= 0) return g_platModsFake;
+    if (g_platIgnoreInput) return 0;  // the self-test: real Shift / Ctrl held down mustn't change what it does
     if (GetKeyState(VK_SHIFT) & 0x8000) m |= MOD_SHIFT;
     if (GetKeyState(VK_CONTROL) & 0x8000) m |= MOD_CTRL;
     if (GetKeyState(VK_MENU) & 0x8000) m |= MOD_ALT;
@@ -101,26 +102,30 @@ static LRESULT CALLBACK ggWndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     default: break;
     }
     switch (m) {
-    case WM_MOUSEMOVE: appMouseMove((short)LOWORD(lp), (short)HIWORD(lp)); return 0;
+    case WM_MOUSEMOVE: if (appRealInput(RI_MOVE, 0, (short)LOWORD(lp), (short)HIWORD(lp))) return 0; appMouseMove((short)LOWORD(lp), (short)HIWORD(lp)); return 0;
     case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_RBUTTONDBLCLK: case WM_MBUTTONDBLCLK: {
         int b = (m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK) ? 0 : (m == WM_RBUTTONDOWN || m == WM_RBUTTONDBLCLK) ? 1 : 2;
         bool dbl = m == WM_LBUTTONDBLCLK || m == WM_RBUTTONDBLCLK || m == WM_MBUTTONDBLCLK;
-        SetCapture(h); appMouseButton(b, true, (short)LOWORD(lp), (short)HIWORD(lp), dbl); return 0;
+        SetCapture(h); if (appRealInput(RI_DOWN, b, (short)LOWORD(lp), (short)HIWORD(lp))) return 0;
+        appMouseButton(b, true, (short)LOWORD(lp), (short)HIWORD(lp), dbl); return 0;
     }
     case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: {
         int b = m == WM_LBUTTONUP ? 0 : m == WM_RBUTTONUP ? 1 : 2;
         if (!(wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON))) ReleaseCapture();
+        if (appRealInput(RI_UP, b, (short)LOWORD(lp), (short)HIWORD(lp))) return 0;
         appMouseButton(b, false, (short)LOWORD(lp), (short)HIWORD(lp), false); return 0;
     }
     case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL: {
         POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) }; ScreenToClient(h, &pt);
         float d = GET_WHEEL_DELTA_WPARAM(wp) / 120.f;
+        if (appRealInput(RI_WHEEL, 0, pt.x, pt.y)) return 0;
         if (m == WM_MOUSEWHEEL) appWheel(d, 0, pt.x, pt.y); else appWheel(0, d, pt.x, pt.y);
         return 0;
     }
     case WM_KEYDOWN: case WM_SYSKEYDOWN: {
         if (m == WM_SYSKEYDOWN && wp == VK_F4) break;
-        int k = mapVK(wp); if (k) appKey(k, true, platMods());
+        int k = mapVK(wp); if (appRealInput(RI_KEY, k, 0, 0)) return 0;
+        if (k) appKey(k, true, platMods());
         if (m == WM_SYSKEYDOWN) return 0;
         return 0;
     }
@@ -130,6 +135,7 @@ static LRESULT CALLBACK ggWndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         static wchar_t hi = 0; u32 c = (u32)wp;
         if (c >= 0xD800 && c < 0xDC00) { hi = (wchar_t)c; return 0; }
         if (c >= 0xDC00 && c < 0xE000 && hi) { c = 0x10000 + ((hi - 0xD800) << 10) + (c - 0xDC00); hi = 0; }
+        if (appRealInput(RI_CHAR, (int)c, 0, 0)) return 0;
         if (c >= 32 && c != 127) appChar(c);
         return 0;
     }
@@ -191,6 +197,7 @@ static void platSetCursor(int c) {
     g_cursor = c; POINT p; GetCursorPos(&p);
     if (WindowFromPoint(p) == g_hwnd) SendMessageW(g_hwnd, WM_SETCURSOR, (WPARAM)g_hwnd, MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
 }
+static void platUnminimize() { if (IsIconic(g_hwnd)) ShowWindow(g_hwnd, SW_SHOWNOACTIVATE); }
 static void platMinimize() { ShowWindow(g_hwnd, SW_MINIMIZE); }
 static void platToggleMaximize() { ShowWindow(g_hwnd, IsZoomed(g_hwnd) ? SW_RESTORE : SW_MAXIMIZE); }
 static bool platIsMaximized() { return IsZoomed(g_hwnd) != 0; }

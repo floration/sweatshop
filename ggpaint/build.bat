@@ -41,14 +41,14 @@ echo Building with Visual C++
 if not exist obj mkdir obj
 rem the old exe goes first, so a failed compile can never leave a stale one to be copied as the prebuilt
 if exist ggpaint.exe del /q ggpaint.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggpaint.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib || (echo BUILD FAILED & exit /b 1)
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Isrc /Foobj\ /Feggpaint.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ws2_32.lib || (echo BUILD FAILED & exit /b 1)
 if not exist ggpaint.exe (echo BUILD FAILED: no ggpaint.exe & exit /b 1)
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if exist ggpaint.exe del /q ggpaint.exe
-g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ggpaint.exe src/main.cpp -lgdi32 -luser32 -lshell32 || (echo BUILD FAILED & exit /b 1)
+g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -Isrc -o ggpaint.exe src/main.cpp -lgdi32 -luser32 -lshell32 -lws2_32 || (echo BUILD FAILED & exit /b 1)
 if not exist ggpaint.exe (echo BUILD FAILED: no ggpaint.exe & exit /b 1)
 goto done
 :shaderfail
@@ -78,10 +78,10 @@ goto artdone
 if not exist test_results mkdir test_results
 if not exist obj\art mkdir obj\art
 where cl >nul 2>nul && goto artmsvc
-g++ -std=c++17 -O2 -static -mwindows -DGG_ARTWORK -Ivkheaders -Isrc -o ggpaint_art.exe src/main.cpp -lgdi32 -luser32 -lshell32 || (echo BUILD FAILED: artwork build & exit /b 1)
+g++ -std=c++17 -O2 -static -mwindows -DGG_ARTWORK -Ivkheaders -Isrc -o ggpaint_art.exe src/main.cpp -lgdi32 -luser32 -lshell32 -lws2_32 || (echo BUILD FAILED: artwork build & exit /b 1)
 goto artrun
 :artmsvc
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DGG_ARTWORK /Ivkheaders /Isrc /Foobj\art\ /Feggpaint_art.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib || (echo BUILD FAILED: artwork build & exit /b 1)
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /utf-8 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /DGG_ARTWORK /Ivkheaders /Isrc /Foobj\art\ /Feggpaint_art.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ws2_32.lib || (echo BUILD FAILED: artwork build & exit /b 1)
 :artrun
 if exist obj\checkart del /q obj\checkart
 echo artwork build OK
