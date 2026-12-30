@@ -20,12 +20,13 @@ static bool readPuzzle(const char* t, Puzzle& p) {
 // ---- what a job may use of the world around it
 struct Lamp { vec3 p; float reach; vec3 c; };
 struct World {
-    FrameIn* fi = 0; UI* ui = 0; Input* in = 0; Audio* a = 0; Rng rn; double time = 0; float dt = 0; std::vector<Lamp> lamps; M44 vp; vec3 mouse = { 0, 0, 0 }; bool pointing = false;   // mouse: where it points on the ground
+    FrameIn* fi = 0; UI* ui = 0; Input* in = 0; Audio* a = 0; Rng rn; double time = 0; float dt = 0; std::vector<Lamp> lamps; M44 vp; vec3 eye = { 0, 100, 0 }, mouse = { 0, 0, 0 }; bool pointing = false;   // mouse: where it points on the ground
     void play(int id, float g = .5f, float rate = 1) { if (a) a->play(id, g, rate); }
     bool project(vec3 p, float& x, float& y) const { const float* m = vp.m; float cx = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], cy = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], cw = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15]; if (cw < .05f) return false; x = (cx / cw * .5f + .5f) * fi->W; y = (cy / cw * .5f + .5f) * 720; return true; }
     void lamp(vec3 p, float reach, vec3 c) { lamps.push_back({ p, reach, c }); }
-    void put(int m, const M34& t, u32 c = ~0u, int kind = 0, float x = 1) { fi->put(m, t, c, kind, x); }
-    void number(vec3 p, vec3 side, const std::string& s, u32 c, float big) { float x, y, a2, b; if (!project(p, x, y) || !project(p + side, a2, b)) return; float sz = big * sqrtf((a2 - x) * (a2 - x) + (b - y) * (b - y)); if (sz < 7) return; ui->text(x, y - sz * .35f, s, sz, c, 1, 1); }   // big: height as a part of `side` on the screen
+    void put(int m, const M34& t, u32 c = ~0u, int kind = 0, float x = 1, float seed = 0) { fi->put(m, t, c, kind, x, false, seed); }
+    void digit(vec3 p, int n, float h, u32 c) { if (!ui || !ui->fo || n < 0 || n > 9) return; const Font::G& g = ui->fo->g[0]['0' - 32 + n]; h *= g.h / (11 * 8.32f); put(M_MARK, mT(p.x, p.y, p.z + h * 11 / g.h) * mS(h * g.w / g.h, 1, h), c, KDIGIT, (float)n); }   // a number lying flat, printed on a thing. h: how high
+    void puff(vec3 p, float s, u32 c) { put(M_MARK, mT(p.x, p.y, p.z) * mRX(.55f) * mS(s), c, KPOOL, 1); }
 };
 struct Job {
     const Puzzle* pz = 0; vec3 org = { 0, 0, 0 }; float size = 1; int moves = 0; virtual ~Job() {}

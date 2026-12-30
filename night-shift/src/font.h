@@ -4,7 +4,8 @@
 #include "base.h"
 
 struct Font {
-    static const int AW = 2048, AH = 1024, RNG = 7; struct G { short x, y, w, h; float ox, oy, adv; }; G g[3][96]; float cap[3] = { 1, 1, 1 }; std::vector<u8> px; std::string wrong;
+    // the fourth face is typed: rounder, with feet, every letter equally wide
+    static const int AW = 2048, AH = 2048, RNG = 7; struct G { short x, y, w, h; float ox, oy, adv; }; G g[4][96]; float cap[4] = { 1, 1, 1, 1 }; std::vector<u8> px; std::string wrong;
     static int faceOf(float sz) { return sz >= 30 ? 0 : sz >= 17 ? 1 : 2; }   // 0 heavy, 1 medium, 2 light
     static int up(int, char c) { int q = (u8)c; return q < 32 || q > 126 ? '?' - 32 : q - 32; }
     // a point is two digits, x and y: 0 the foot of a g, 2 the line, 7 the top of an x, 9 the top of a capital. ; lifts the pen, * is a hard corner, @ closes the loop
@@ -21,22 +22,25 @@ struct Font {
         } return 0;
     }
     struct Seg { float ax, ay, bx, by; };
-    static void trace(const char* s, std::vector<Seg>& out, float& width) {
-        width = 0; while (*s) {
+    // what the typed face writes differently: letters that would be thin get a wide foot
+    static const char* typed(char c) { switch (c) { case 'i': return "17 *27 22;02 42;29 29"; case 'l': return "19 *29 22;02 42"; case 'I': return "09 49;29 22;02 42"; case 'j': return "17 *37 30 00;39 39"; case '1': return "07 *29 22;02 42"; case 'f': return "49 29 22;07 47;02 42"; case 't': return "19 12 42 43;07 47"; case 'r': return "07 *17 12;14 27 47 46;02 32"; case 'm': return "02 *07 27 22;27 47 42"; case 'w': return "07 *12 *26 *32 47"; case 'W': return "09 *12 *26 *32 49"; case 'M': return "02 *09 *25 *49 42"; case 'T': return "08 *09 *49 48;29 22;12 32"; case 'Y': return "09 *25 49;25 22;12 32"; case 'V': return "09 *22 49"; case '\'': return "29 27"; case '.': return "12 12"; case ',': return "12 01"; case ':': return "22 22;26 26"; case '!': return "29 25;22 22"; case '"': return "19 17;39 37"; } return 0; }
+    static void trace(const char* s, std::vector<Seg>& out, float& width, bool feet = false) {
+        const float RND = feet ? 2.4f : 1.75f; width = 0; while (*s) {
             struct Pt { float x, y; bool hard; }; std::vector<Pt> p; bool loop = false; for (; *s && *s != ';'; s++) { if (*s == '@') loop = true; else if (*s == '*' || (*s >= '0' && *s <= '9')) { bool h = *s == '*'; if (h) s++; p.push_back({ (float)(s[0] - '0'), (float)(s[1] - '0'), h }); width = tmax(width, p.back().x); s++; } } if (*s) s++;
             const int n = (int)p.size(); if (n == 1 || (n == 2 && p[0].x == p[1].x && p[0].y == p[1].y)) { out.push_back({ p[0].x, p[0].y, p[0].x, p[0].y }); continue; } std::vector<Pt> q; auto corner = [&](int i) {
-                Pt a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n]; if (b.hard) { q.push_back(b); return; } float la = sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)), lc = sqrtf((c.x - b.x) * (c.x - b.x) + (c.y - b.y) * (c.y - b.y)), r = tmin(1.75f, tmin(la, lc) * .5f); Pt u = { b.x + (a.x - b.x) / la * r, b.y + (a.y - b.y) / la * r, false }, v = { b.x + (c.x - b.x) / lc * r, b.y + (c.y - b.y) / lc * r, false };
+                Pt a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n]; if (b.hard) { q.push_back(b); return; } float la = sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)), lc = sqrtf((c.x - b.x) * (c.x - b.x) + (c.y - b.y) * (c.y - b.y)), r = tmin(RND, tmin(la, lc) * .5f); Pt u = { b.x + (a.x - b.x) / la * r, b.y + (a.y - b.y) / la * r, false }, v = { b.x + (c.x - b.x) / lc * r, b.y + (c.y - b.y) / lc * r, false };
                 for (int k = 0; k <= 8; k++) { float t = k / 8.f, w0 = (1 - t) * (1 - t), w1 = 2 * t * (1 - t) * 1.18f, w2 = t * t, w = w0 + w1 + w2; q.push_back({ (u.x * w0 + b.x * w1 + v.x * w2) / w, (u.y * w0 + b.y * w1 + v.y * w2) / w, false }); } };
+            if (feet && !loop) for (int e = 0; e < 2; e++) { const Pt a = p[e ? n - 1 : 0], b = p[e ? n - 2 : 1]; if (fabsf(a.x - b.x) > .55f * fabsf(a.y - b.y) || (a.y != 2 && a.y != 9 && a.y != 7 && a.y != 0) || fabsf(a.y - b.y) < 2.5f) continue; if (a.y == 7 && b.y > 7) continue; out.push_back({ a.x - .75f, a.y, a.x + (a.y > 6 && a.x < 2 ? .2f : .75f), a.y }); }
             for (int i = 0; i < n; i++) if (!loop && (i == 0 || i == n - 1)) q.push_back(p[i]); else corner(i); if (loop) q.push_back(q[0]); for (size_t i = 0; i + 1 < q.size(); i++) out.push_back({ q[i].x, q[i].y, q[i + 1].x, q[i + 1].y });
         }
     }
     void bake() {
-        px.assign((size_t)AW * AH, 0); memset(g, 0, sizeof g); int x = 0, y = 0, row = 0; static const float U[3] = { 11, 7.5f, 7.5f }, HALF[3] = { .66f, .47f, .35f };
-        for (int s = 0; s < 3; s++) { const float u = U[s], hw = HALF[s]; cap[s] = (7 + 2 * hw) * u; for (int c = 33; c < 127; c++) {
-            const char* d = strokes((char)c); G& q = g[s][c - 32]; if (!d) d = strokes('?'); std::vector<Seg> l; float w1; trace(d, l, w1); const int W = (int)ceilf((w1 + 2 * hw) * u) + 2 * RNG, H = (int)ceilf((9 + 2 * hw) * u) + 2 * RNG; if (x + W > AW) { x = 0; y += row; row = 0; } if (y + H > AH) { wrong = "the sheet of letters is full"; return; }
+        px.assign((size_t)AW * AH, 0); memset(g, 0, sizeof g); int x = 0, y = 0, row = 0; static const float U[4] = { 11, 7.5f, 7.5f, 7.5f }, HALF[4] = { .66f, .47f, .35f, .44f };
+        for (int s = 0; s < 4; s++) { const float u = U[s], hw = HALF[s]; cap[s] = (7 + 2 * hw) * u; for (int c = 33; c < 127; c++) {
+            const char* d = strokes((char)c); G& q = g[s][c - 32]; if (!d) d = strokes('?'); std::vector<Seg> l; float w1; const bool ty = s == 3; if (ty && typed((char)c)) d = typed((char)c); trace(d, l, w1, ty && c != 'm'); if (ty) { const bool dot = c == '.' || c == ','; const float sq = c == 'm' || c == 'w' ? 1.12f : w1 > 4.5f ? 4.4f / w1 : 1.f, mv = dot ? .3f : (6.0f - w1 * sq) * .5f; for (Seg& k : l) { k.ax = k.ax * sq + mv; k.bx = k.bx * sq + mv; } w1 = 6.0f; } const int W = (int)ceilf((w1 + 2 * hw) * u) + 2 * RNG, H = (int)ceilf((9 + 2 * hw) * u) + 2 * RNG; if (x + W > AW) { x = 0; y += row; row = 0; } if (y + H > AH) { wrong = "the sheet of letters is full"; return; }
             for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) { float fx = (i + .5f - RNG) / u - hw, fy = 9 + hw - (j + .5f - RNG) / u, best = 1e9f; for (const Seg& k : l) { float dx = k.bx - k.ax, dy = k.by - k.ay, m = dx * dx + dy * dy, t = m > 0 ? clampf(((fx - k.ax) * dx + (fy - k.ay) * dy) / m, 0, 1) : 0, ex = fx - k.ax - dx * t, ey = fy - k.ay - dy * t; best = tmin(best, ex * ex + ey * ey); } px[(size_t)(y + j) * AW + x + i] = (u8)(clampf(.5f - (sqrtf(best) - hw) * u / (2 * RNG), 0, 1) * 255 + .5f); }
-            q.x = (short)x; q.y = (short)y; q.w = (short)W; q.h = (short)H; q.ox = .55f * u - RNG; q.oy = (7 + 2 * hw) * u + RNG; q.adv = (w1 + 2 * hw + 1.1f + (s == 2 ? .12f : 0)) * u; x += W; row = tmax(row, H);
-        } g[s][0].adv = 3.1f * u; }
+            q.x = (short)x; q.y = (short)y; q.w = (short)W; q.h = (short)H; q.ox = .55f * u - RNG; q.oy = (7 + 2 * hw) * u + RNG; q.adv = s == 3 ? (c == '.' || c == ',' ? 3.9f : 6.3f) * u : (w1 + 2 * hw + 1.1f + (s == 2 ? .12f : 0)) * u; x += W; row = tmax(row, H);
+        } g[s][0].adv = (s == 3 ? 5.0f : 3.1f) * u; }
     }
     float unit(float size, int face) const { return size * .7f / cap[face]; }   // size: capitals are .7 of it
     float width(const char* s, float size, int face = -1) const { if (face < 0) face = faceOf(size); float w = 0; for (; *s; s++) w += g[face][up(face, *s)].adv; return w * unit(size, face); }

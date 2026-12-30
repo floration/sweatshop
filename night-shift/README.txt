@@ -62,5 +62,7 @@ for gas and cable, for having one answer) and played with a pretend mouse. The b
   src\job*.h        how each job is played and drawn
   src\city.h        the map
   src\desk.h        calls, nights, camera, menus, saving
-  src\models.h      all models, src\font.h the font "Party Line"; both made by hand for this
-  src\render.h      the renderer, from long-ladder, in the look of operand
+  src\ui.h          paper slips, the stamp, the switchboard keys
+  src\models.h      all models, src\font.h the font "Party Line" and its typed version; made by hand for this
+  src\render.h      the renderer, from long-ladder
+  shaders\scene.frag  the surfaces: brick, boards, cloth, leaves, slates, ice, asphalt. shaders\post.frag: lens blur, glow, color

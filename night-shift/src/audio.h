@@ -3,7 +3,7 @@
 #include "base.h"
 #include <windows.h>
 #include <mmsystem.h>
-enum { S_CLICK, S_STEP, S_STEP2, S_CRATE, S_SLIDE, S_THUD, S_NO, S_SET, S_DOOR, S_BEAM, S_TICK, S_HISS, S_SNIP, S_RING1, S_PHONE, S_PICKUP, S_WIN, S_LIGHTS, S_CARPASS, S_ELEV, S_COUNT };
+enum { S_CLICK, S_STEP, S_STEP2, S_CRATE, S_SLIDE, S_THUD, S_NO, S_SET, S_DOOR, S_BEAM, S_TICK, S_HISS, S_SNIP, S_RING1, S_PHONE, S_PICKUP, S_WIN, S_LIGHTS, S_CARPASS, S_ELEV, S_PAPER, S_STAMP, S_COUNT };
 
 struct Audio {
     static const int RATE = 44100, N = 441, BUFS = 5; struct Voice { const std::vector<float>* s; double pos, rate; float l, r; };
@@ -22,6 +22,7 @@ struct Audio {
         make(S_PHONE, 1.15f, [&](float t) { float g = t < 1.0f ? 1 : expf(-(t - 1.0f) * 30), k = .55f + .45f * sinf(T * 21 * t); return (sinf(T * 1210 * t) + .8f * sinf(T * 1525 * t) + .3f * sinf(T * 3050 * t)) * g * k * k * tmin(1.0f, t * 60); }); zero(); make(S_PICKUP, .25f, [&](float t) { return thud(t, 420, 45) + .7f * thud(t - .09f, 300, 40) + band(.5f, .2f) * .25f * expf(-t * 18); });
         make(S_WIN, 2.0f, [&](float t) { static const float f[5] = { 392, 493.9f, 587.3f, 739.99f, 880 }, at[5] = { 0, .14f, .28f, .42f, .60f }; float s = 0; for (int i = 0; i < 5; i++) s += bell(t - at[i], f[i], i == 4 ? 2.2f : 4); return s; }); make(S_LIGHTS, 1.2f, [&](float t) { float s = 0; for (int i = 0; i < 9; i++) s += thud(t - i * .085f - .01f * (i * 7 % 3), 700.f + i * 37 % 300, 60) * (1 - i * .06f); return s + .05f * sinf(T * 100 * t) * sinf(PI * t / 1.2f); });
         zero(); make(S_CARPASS, 4.5f, [&](float t) { float u = t / 4.5f, e = powf(sinf(PI * u), 3); return (band(.10f + .06f * e, .015f) * 1.4f + .10f * sinf(T * (62 - 10 * u) * t)) * e; }); make(S_ELEV, 2.4f, [&](float t) { return bell(t, 659.3f, 2.4f) + .8f * bell(t - .45f, 523.3f, 2.0f) + .12f * sinf(T * 55 * t) * sinf(PI * t / 2.4f); });
+        zero(); make(S_PAPER, .24f, [&](float t) { const float u = t / .24f; return band(.75f, .30f) * powf(sinf(PI * powf(u, .6f)), 2) * (.6f + .4f * sinf(t * 160 + 4 * sinf(t * 47))); }); zero(); make(S_STAMP, .26f, [&](float t) { return thud(t, 74, 22) + .5f * thud(t, 190, 45) + band(.45f, .10f) * .6f * expf(-t * 70) + .22f * thud(t - .11f, 320, 60); });
     }
     static DWORD WINAPI thread(LPVOID p) { ((Audio*)p)->run(); return 0; }
     void run() { while (!quit) { WaitForSingleObject(ev, 50); for (int i = 0; i < BUFS && !quit; i++) if (hdr[i].dwFlags & WHDR_DONE) { mix(buf[i]); hdr[i].dwFlags &= ~WHDR_DONE; waveOutWrite(dev, &hdr[i], sizeof(WAVEHDR)); } } }

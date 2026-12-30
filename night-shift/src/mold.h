@@ -4,19 +4,21 @@
 #include "mesh.h"
 
 enum { K_PAINT = 70, K_BARE, K_GLASSY, K_GLOW, K_WINDOW };
+enum { M_BRICK = 10, M_BOARD, M_CLOTH, M_LEAF, M_SLATE, M_PLASTER, M_TIN };   // surfaces that shaders\scene.frag draws itself
 static inline vec3& operator+=(vec3& a, vec3 b) { a = a + b; return a; }
 static inline float rnd01(u32& r) { r = r * 1664525u + 1013904223u; return (r >> 8) * (1.0f / 16777216.0f); }
 struct P2 { float x, y; };
 
 struct Forge {
-    std::vector<MV> v; M34 m = mI(); vec3 col = { 1, 1, 1 }; bool team = false; int mat = 0, win = 0;   // mat: 0 paint, 40 bare metal, 80 glass, 90 a window, 127 glows. win: number of the window
-    void pane(vec3 c, vec3 s, vec3 u, float w, float h, vec3 out) { paint(V(1, 1, 1), 90); win++; quad(c - s * (w * .5f) - u * (h * .5f), c + s * (w * .5f) - u * (h * .5f), c + s * (w * .5f) + u * (h * .5f), c - s * (w * .5f) + u * (h * .5f), out); }
+    std::vector<MV> v; M34 m = mI(); vec3 col = { 1, 1, 1 }; bool team = false; int mat = 0, win = 0;   // mat: 0 paint, 10 to 16 see below, 40 bare metal, 80 glass, 90 a window, 127 glows. win: number of the window, or of the board
+    vec3 ta = { 1, 0, 0 }, tb = { 0, 0, 0 }, tc = { 0, 0, 0 }; float t0 = 0;   // along and across the board being made, for its grain
+    void pane(vec3 c, vec3 s, vec3 u, float w, float h, vec3 out) { paint(V(1, 1, 1), 90); win++; ta = s * (1 / w); tb = u * (1 / h); tc = c - s * (w * .5f) - u * (h * .5f); quad(c - s * (w * .5f) - u * (h * .5f), c + s * (w * .5f) - u * (h * .5f), c + s * (w * .5f) + u * (h * .5f), c - s * (w * .5f) + u * (h * .5f), out); }
 
     Forge& paint(vec3 c, int mt = 0) { col = c; mat = mt; team = false; return *this; }
     Forge& own(int mt = 0) { col = V(1, 1, 1); mat = mt; team = true; return *this; }
     void put(vec3 p, vec3 n) {
         auto q = [](float x) { return (u32)(powf(clampf(x, 0, 1), 1 / 2.2f) * 255 + .5f); };
-        MV t = {}; t.p = mpt(m, p); t.n = norm(mdir(m, n)); t.c = q(col.x) | q(col.y) << 8 | q(col.z) << 16 | 0xff000000u; t.ro = 200; t.ki = (u8)(mat == 0 ? K_PAINT : mat == 40 ? K_BARE : mat == 80 ? K_GLASSY : mat == 90 ? K_WINDOW : K_GLOW); t.me = (u8)win; t.bn[3] = team ? 0 : 9; v.push_back(t);
+        MV t = {}; t.p = mpt(m, p); t.n = norm(mdir(m, n)); t.c = q(col.x) | q(col.y) << 8 | q(col.z) << 16 | 0xff000000u; t.ro = 200; t.ki = (u8)(mat == 0 ? K_PAINT : mat >= 10 && mat <= 16 ? mat + 50 : mat == 40 ? K_BARE : mat == 80 ? K_GLASSY : mat == 90 ? K_WINDOW : K_GLOW); t.me = (u8)win; t.bn[3] = team ? 0 : 9; auto sn = [](float x) { return (i16)(clampf(x / 8, -1, 1) * 32767); }; t.uv[0] = sn(dot(p - tc, ta)); t.uv[1] = sn(dot(p - tc, tb)); v.push_back(t);
     }
     void tri(vec3 a, vec3 b, vec3 c, vec3 out) { vec3 n = cross(b - a, c - a); if (dot(n, n) < 1e-16f) return; n = norm(n); if (dot(n, out) < 0) { n = -n; std::swap(b, c); } put(a, n); put(b, n); put(c, n); }
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 out) { tri(a, b, c, out); tri(a, c, d, out); }
@@ -34,7 +36,7 @@ struct Forge {
     }
     void box(vec3 c, vec3 s, float bev = .012f) { taper(c, s, 1, 1, 0, bev); }
     // the top is kx by kz as big as the foot and moved forward by dz
-    void taper(vec3 c, vec3 s, float kx, float kz, float dz, float bev = .012f) { vec3 p[8]; for (int i = 0; i < 8; i++) { float x = i & 1 ? .5f : -.5f, y = i & 2 ? .5f : -.5f, z = i & 4 ? .5f : -.5f; bool t = (i & 2) != 0; p[i] = c + V(x * s.x * (t ? kx : 1), y * s.y, z * s.z * (t ? kz : 1) + (t ? dz : 0)); } hexa(p, bev); }
+    void taper(vec3 c, vec3 s, float kx, float kz, float dz, float bev = .012f) { if (mat == M_BOARD) { win++; tc = c; const bool lx = s.x >= s.y && s.x >= s.z, ly = !lx && s.y >= s.z; ta = V(lx, ly, !lx && !ly); tb = V(!lx, lx || !ly, lx || ly) - ta * 0; } vec3 p[8]; for (int i = 0; i < 8; i++) { float x = i & 1 ? .5f : -.5f, y = i & 2 ? .5f : -.5f, z = i & 4 ? .5f : -.5f; bool t = (i & 2) != 0; p[i] = c + V(x * s.x * (t ? kx : 1), y * s.y, z * s.z * (t ? kz : 1) + (t ? dz : 0)); } hexa(p, bev); }
     // an outline seen from the side (x is forward, y is up), given a width. Its middle has to see every corner
     void side(std::initializer_list<P2> o, float x0, float x1, float bev = .012f) {
         std::vector<P2> p(o); const int n = (int)p.size(); P2 c = { 0, 0 }; for (P2 q : p) { c.x += q.x / n; c.y += q.y / n; } std::vector<P2> in(n);
@@ -56,6 +58,13 @@ struct Forge {
     }
     void turned(vec3 a, vec3 b, const std::vector<P2>& p, int n) { M34 old = m; m = m * along(a, b); lathe(p, n); m = old; }
     void cyl(vec3 a, vec3 b, float ra, float rb, int n = 12, float bev = .01f) { float l = len(b - a); bev = tmin(bev, l * .3f); float ba = tmin(bev, ra * .5f), bb = tmin(bev, rb * .5f); turned(a, b, { { 0, 0 }, { ra - ba, 0 }, { ra, ba }, { rb, l - bb }, { rb - bb, l }, { 0, l } }, n); }
+    // a smooth body through rings laid on each other: height, half its width, half its depth, moved forward by. sq: 2 round, 3 and up more and more like a box
+    struct Ring { float y, rx, rz, z; };
+    void loft(const std::vector<Ring>& r, int n = 20, float sq = 2) {
+        auto P = [&](const Ring& q, int k) { float a = 2 * PI * k / n, c = cosf(a), s = sinf(a), e = powf(powf(fabsf(c), sq) + powf(fabsf(s), sq), -1 / sq); return V(c * e * q.rx, q.y, s * e * q.rz + q.z); }; const int R = (int)r.size();
+        auto N = [&](int i, int k) { vec3 t = P(r[i], k + 1) - P(r[i], k - 1), u = P(r[tmin(i + 1, R - 1)], k) - P(r[tmax(i - 1, 0)], k); vec3 q = cross(u, t); if (len(q) < 1e-7f) return V(0, i ? 1.f : -1.f, 0); q = norm(q); vec3 o = P(r[i], k) - V(0, r[i].y, r[i].z); return dot(q, o) < 0 ? -q : q; };
+        for (int i = 0; i + 1 < R; i++) for (int k = 0; k < n; k++) smoothQuad(P(r[i], k), N(i, k), P(r[i], k + 1), N(i, k + 1), P(r[i + 1], k + 1), N(i + 1, k + 1), P(r[i + 1], k), N(i + 1, k));
+    }
     void pipe(vec3 a, vec3 b, float r, int n = 8) { cyl(a, b, r, r, n, 0); }
     void path(std::initializer_list<vec3> l, float r, int n = 8) { const vec3* p = l.begin(); for (size_t i = 0; i + 1 < l.size(); i++) { pipe(p[i], p[i + 1], r, n); if (i) ball(p[i], V(r, r, r), n, 4); } }   // a bent pipe with a ball in every bend
     void ball(vec3 c, vec3 r, int n = 12, int rows = 8, float lo = -PI / 2, float hi = PI / 2) {
