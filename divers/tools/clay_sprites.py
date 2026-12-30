@@ -38,9 +38,13 @@ def pack():                                        # shrink, one palette of 255 
         t = open(OLDINC).read(); num1 = lambda s: [float(v.strip(' f')) for v in s.replace('{', '').replace('}', '').split(',')]; cov = num1(t.split('SPR_COVER[] = {')[1].split('};')[0]); oo = np.array(num1(t.split('SPR_OFF[][3] = {')[1].split('};')[0])).reshape(-1, 3); old = {i: (cov[len(cov) - 22 + i], oo[len(cov) - 22 + i]) for i in range(22)}
     for i in range(FIRST, ALL):
         n = USE[i]
+        if n.startswith('mass'):                   # a splat is only used once all of it is there. Until then he makes the one on his belly
+            kind = n.split('_')[0]; whole = lambda q: all(there(m) for m in AERO if m.startswith(q + '_'))
+            if whole(kind): continue
+            if whole('massa'): e = f"massa_{min(int(n.split('_')[1]), len(SPLATS[0][1]) - 1)}"; LIKE[i] = FIRST + AERO.index(e); USE[i] = e; continue
+            USE[i] = 'splat' + n[4:]; continue
         if there(n): continue
         if n in ends: e = ends[n]; LIKE[i] = {'box': 0, 'track': FRAMES - 1, 'push': FRAMES + 4}[e] if e in ('box', 'track', 'push') else FIRST + AERO.index(e); USE[i] = framename(LIKE[i])
-        elif n.startswith('mass') and old: USE[i] = 'splat' + n[4:]
         else: raise SystemExit('NOT RENDERED ' + n)
         if not there(USE[i]): raise SystemExit('NOT RENDERED ' + USE[i])
     print('BORROWED', len([i for i in range(ALL) if USE[i] != framename(i)]), [framename(i) for i in range(ALL) if USE[i] != framename(i)], flush=True)
