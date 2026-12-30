@@ -25,8 +25,16 @@ if not defined VS goto gcc
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 where cl >nul 2>nul || goto gcc
 :msvc
-echo Building with Visual C++
 if not exist obj mkdir obj
+rem Developer only: pictures of proposed UI themes (tools\themes.cpp), when obj\themes exists. The game itself is not touched or built then.
+if exist obj\themes (
+  cl /nologo /std:c++17 /O2 /fp:fast /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Foobj\ /Feobj\themes_tool.exe tools\themes.cpp /link user32.lib gdi32.lib gdiplus.lib || (echo THEMES FAILED & exit /b 1)
+  obj\themes_tool.exe || (echo THEMES FAILED & exit /b 1)
+  del obj\themes
+  echo THEMES OK
+  exit /b 0
+)
+echo Building with Visual C++
 call :unlock shiny.exe
 cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Feshiny.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib advapi32.lib
 goto done
