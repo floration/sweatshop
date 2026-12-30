@@ -16,9 +16,10 @@ enum { KD_WORD, KD_WORD3D, KD_ICON, KD_ICON3D, KD_STICKER, KD_BADGE, KD_PICTURE,
        KD_ANSI, KD_A_LOGIN = KD_ANSI, KD_A_LOGO, KD_A_SCENE, KD_A_NFO, KD_A_DIZ, KD_A_MENU, KD_A_CALLERS, KD_A_ONELINE, KD_A_BYE, KD_A_DOOR, KD_A_FILES, KD_A_MAIL, KD_A_VOTE, KD_A_SCORES, KD_A_CHAT, KD_A_DIAL,
        KD_TTX, KD_T_INDEX = KD_TTX, KD_T_NEWS, KD_T_WEATHER, KD_T_STARS, KD_T_FLIGHTS, KD_T_SPORT, KD_T_TABLE, KD_T_TV, KD_T_LOTTO, KD_T_QUIZ, KD_T_RECIPE, KD_T_TRAFFIC, KD_T_STOCKS, KD_T_LONELY, KD_T_ADVERT, KD_T_KIDS, KD_T_BYE, KD_T_TEST, KD_T_JOKES, KD_T_CHART, KD_T_TRAVEL, KD_T_LOST, KD_T_SUBS, KD_T_CINEMA, KD_T_SKY, KD_T_AUCTION, KD_T_RADIO, KD_T_BIG, KD_T_STORY,
        KD_CUR, KD_U_CLASSIC = KD_CUR, KD_U_THING, KD_U_PET, KD_U_GLOVE, KD_U_BLING, KD_U_CHUNKY, KD_U_TARGET, KD_U_PAW, KD_U_NAME,
-	       KD_EMG, KD_E_CELLS = KD_EMG, KD_E_CYCLE, KD_E_CARPET, KD_E_ANTS, KD_E_CHEM, KD_E_SLIME, KD_E_LOVE, KD_E_FLOCK, KD_E_CRYSTAL, KD_E_SAND, KD_E_HUNT, KD_E_FIRE, KD_E_BRAIN, KD_E_SOFT, KD_E_BLINK, KD_E_RIVER, KD_E_TIDY, KD_E_CARS, KD_E_MAGNET, KD_E_EVOLVE, KD_COUNT };
-static const int NMODE = 12;
-static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : k < KD_PHONE ? 5 : k < KD_KEY ? 6 : k < KD_ANSI ? 7 : k < KD_TTX ? 8 : k < KD_CUR ? 9 : k < KD_EMG ? 10 : 11; }   // web gifs, then signatures, screensavers, digicam pictures, smileys, icons, phones, keygens, text mode art, teletext, cursors and emergent worlds
+	       KD_EMG, KD_E_CELLS = KD_EMG, KD_E_CYCLE, KD_E_CARPET, KD_E_ANTS, KD_E_CHEM, KD_E_SLIME, KD_E_LOVE, KD_E_FLOCK, KD_E_CRYSTAL, KD_E_SAND, KD_E_HUNT, KD_E_FIRE, KD_E_BRAIN, KD_E_SOFT, KD_E_BLINK, KD_E_RIVER, KD_E_TIDY, KD_E_CARS, KD_E_MAGNET, KD_E_EVOLVE,
+	       KD_LGO, KD_L_LAST = KD_LGO + 19, KD_COUNT };
+static const int NMODE = 13;
+static int kindMode(int k) { return k < KD_SIG ? 0 : k < KD_SAVER ? 1 : k < KD_CAM ? 2 : k < KD_SMILE ? 3 : k < KD_ICO ? 4 : k < KD_PHONE ? 5 : k < KD_KEY ? 6 : k < KD_ANSI ? 7 : k < KD_TTX ? 8 : k < KD_CUR ? 9 : k < KD_EMG ? 10 : k < KD_LGO ? 11 : 12; }   // web gifs, then signatures, screensavers, digicam pictures, smileys, icons, phones, keygens, text mode art, teletext, cursors, emergent worlds and operator logos
 static bool xKind(int k) { return kindMode(k) >= 6; }   // the ones that are a table (xtable.h)
 static bool icKind(int k) { return kindMode(k) == 5; }
 static bool smKind(int k) { return kindMode(k) == 4; }
@@ -35,7 +36,8 @@ static const char* const KD_NAMES[] = { "word art", "3D letters", "clipart", "3D
     "login screen", "crew logo", "scene", "nfo file", "file_id.diz", "main menu", "last callers", "one-liners", "goodbye screen", "door game", "file area", "mail", "voting booth", "high scores", "chat", "dialer",
     "index", "news", "weather", "horoscopes", "flights", "sports results", "league table", "tv guide", "lottery", "quiz", "recipe", "traffic", "stocks", "lonely hearts", "advert", "for kids", "closedown", "test page", "jokes", "music charts", "travel offers", "lost and found", "subtitles", "cinema", "sky tonight", "auction", "radio", "huge numbers", "adventure",
     "arrows", "things", "pets", "gloves", "sparkly", "big pixels", "crosshairs", "paws", "name tags",
-    "living cells", "food chain", "carpet weaver", "ants", "chemistry", "slime mold", "crushes", "flocks", "crystals", "sandpile", "predators", "wildfire", "tiny brains", "soft life", "fireflies", "rivers", "termites", "rush hour", "magnets", "evolution" };
+    "living cells", "food chain", "carpet weaver", "ants", "chemistry", "slime mold", "crushes", "flocks", "crystals", "sandpile", "predators", "wildfire", "tiny brains", "soft life", "fireflies", "rivers", "termites", "rush hour", "magnets", "evolution",
+    "picture and word", "in a row", "face to face", "lettering", "skylines", "landscapes", "on the move", "patterns", "ornaments", "music", "in the dark", "gadgets", "warnings", "love", "star signs", "outer space", "sport", "spooky", "party", "pure chance" };
 static_assert(sizeof KD_NAMES / sizeof *KD_NAMES == KD_COUNT, "a kind has no name");
 enum { BR_NONE, BR_LINE, BR_BEVEL, BR_INSET, BR_ANTS, BR_DASH, BR_DOUBLE, BR_RAINBOW, BR_HAZARD, BR_BULBS, BR_GOLD, BR_THICK, BR_LACE, BR_ROPE, BR_CHECK, BR_STITCH, BR_BEADS, BR_ZIGZAG, BR_CANDY, BR_FILM, BR_NEON, BR_GROOVE, BR_CORNERS, BR_WOOD, BR_KEY, BR_HEARTS, BR_STARS, BR_PIXEL, BR_COUNT };
 static const char* const BR_NAMES[] = { "none", "thin line", "bevel", "inset", "marching ants", "dashes", "double", "rainbow", "hazard", "light bulbs", "gold", "thick", "lace", "rope", "checker", "stitches", "beads", "zigzag", "candy stripes", "film strip", "neon tube", "groove", "corners", "wood", "greek key", "hearts", "stars", "pixel steps" };
@@ -147,7 +149,13 @@ static const TrendDef TREND_DEFS[] = {
       "TURBO|NITRO|V8|REDLINE|PIT STOP|FAST|HORSEPOWER|DRIFT|FULL THROTTLE|FINISH|WINNER|BURNOUT|LAP 3|XTREME", .4f, 0, .4f },
 #include "styles2.h"
 #include "styles4.h"
+#define STYLES_MORE
+#include "styles5.h"
+#undef STYLES_MORE
 };
+#define STYLES_MORE_FONTS
+#include "styles5.h"
+#undef STYLES_MORE_FONTS
 static const int NWEB = (int)(sizeof TREND_DEFS / sizeof *TREND_DEFS), NTREND = NWEB + NSIG;   // web styles first, then the signature styles
 static const TrendDef& trendDef(int i) { static const TrendDef S = { "signature", "", "", "", "", "", "", "", "", "", "", "", "", .9f, 0, 0 }; return i < NWEB ? TREND_DEFS[i] : S; }
 struct Pal { C4 c[6]; int trend; std::string name; };
@@ -190,4 +198,5 @@ static void initTrends() {
     }
     for (auto* p : LOOSE_PALS) { auto a = split(p, ':'); auto h = split(a[1], ' '); Pal q; for (int k = 0; k < 6; k++) q.c[k] = hex((u32)strtoul(h[k].c_str(), 0, 16)); q.trend = -1; q.name = a[0]; PALS.push_back(q); }
     initSigs();
+    for (auto& w : FONTS_MORE) { bool ok = false; for (auto& t : TR) if (t.name == w[0]) { ok = true; for (auto& f : split(w[1], ',')) { const int k = fontId(f); if (k >= 0) t.fonts.push_back(k); else { g_badNames++; g_badList += f + " "; } } } if (!ok) { g_badNames++; g_badList += std::string("fonts:") + w[0] + " "; } }
 }

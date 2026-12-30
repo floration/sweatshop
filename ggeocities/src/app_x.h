@@ -24,7 +24,8 @@
         case 6: if (phSaves(r)) { ok = writeFile(b + (r[R_KIND] == KD_P_LOGO ? L".ngg" : L".wbmp"), r[R_KIND] == KD_P_LOGO ? phNgg(r) : phWbmp(r)); s = r[R_KIND] == KD_P_LOGO ? ".ngg" : ".wbmp"; } else if (r[R_KIND] == KD_P_RING) { const Tune t = phTune(r); ok = writeFile(b + L".wav", tuneWav(t, true)) && put(b + L".txt", tuneRtttl(t, r.text)); s = ".wav and the ring tone as text"; } break;
         case 7: if (r[R_X6]) { ok = writeFile(b + L".wav", tuneWav(makeTune(r[R_X6], r[R_SEED]))); s = ".wav"; } break;
         case 8: ok = writeFile(b + L".ans", anAns(r)); s = ".ans"; if (r[R_KIND] == KD_A_NFO || r[R_KIND] == KD_A_DIZ) { ok &= writeFile(b + (r[R_KIND] == KD_A_NFO ? L".nfo" : L".diz"), anNfo(r)); s += r[R_KIND] == KD_A_NFO ? " and .nfo" : " and .diz"; } break;
-        case 10: ok = cuSave(r, b, cuFolder(r)); s = "a folder with 15 cursors"; break; } return ok ? s : "!";
+        case 10: ok = cuSave(r, b, cuFolder(r)); s = "a folder with 15 cursors"; break;
+        case 12: ok = writeFile(b + L".ngg", lgNgg(r)) && writeFile(b + L".wbmp", lgWbmp(r)); s = ".ngg and .wbmp"; break; } return ok ? s : "!";
     }
     static std::string cuFolder(const Recipe& r) { std::string o; for (char c : r.text) if (isalnum((u8)c) || c == ' ' || c == '-') o += c; o = trim(o.substr(0, 40)); return o.empty() ? "ggeocities" : o; }
     // ---- a keygen without its music would only be half of one

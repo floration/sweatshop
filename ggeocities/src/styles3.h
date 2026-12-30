@@ -17,6 +17,9 @@ static const ExtraDef EXTRA_DEFS[] = {
     { "disco", "@music,@faces,@signs", "polka dots,ripples", "star print,sunset" }, { "retro arcade", "@pixel,@play,@space", "maze,pixel camo", "bricks,plasma" }, { "pirate radio", "@music,@tech,@signs", "vhs,cork", "static,stone" }, { "luchador", "@food,@play,@people", "zigzag,curtain", "candy cane,tiger" }, { "game show", "@play,@signs,@things", "bullseye,bokeh", "star print,candy cane" }, { "space opera", "@space,@space,@tech", "bokeh,ripples", "lava,copper" },
     { "jungle safari", "@animals,@nature", "scales,rain", "fur,stone" }, { "candy shop", "@food,@food,@play", "zigzag,bokeh", "polka dots,heart print" }, { "synth lab", "@music,@tech,@abstract", "maze,moire", "maze,op art" }, { "tabloid", "@signs,@faces,@people,@space", "zigzag,bullseye", "stripes,scanlines" }, { "grunge", "@music,@spooky,@things", "color noise,curtain", "camo,houndstooth" }, { "wedding site", "@nature,@magic,@things", "flower print,star print", "ice,heart print" },
     { "truck stop", "@travel,@food,@signs", "honeycomb,rain", "lava,wood" }, { "underwater", "@animals,@nature", "bokeh,scales", "ice,pearl" }, { "nu metal", "@spooky,@abstract,@signs", "diamond plate,rain", "x-ray,camo" }, { "cozy winter", "@nature,@food,@animals", "star print,bokeh", "plaid,fur" }, { "toy commercial", "@play,@pixel,@animals", "star print,spotlights", "lava,polka dots" }, { "corporate memphis", "@people,@things,@tech", "bokeh,confetti", "stripes,flat" },
+#define STYLES_MORE_EXTRAS
+#include "styles5.h"
+#undef STYLES_MORE_EXTRAS
 };
 
 // ground, main, second, accent, light, ink

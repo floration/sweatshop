@@ -6,15 +6,16 @@ technology does not: it stops at 1998.
 
 Run ggeocities_prebuilt.exe. Windows, no install.
 
-Twelve modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
+Thirteen modes, on the tabs at the top or with M: Web gifs; Signatures, a wall of
 early 2000s forum signatures, userbars and avatars; Screensavers, a wall of
 screensavers that run full screen or become real .scr files; Digicam, a wall of
 low-res photos of people and places that do not exist; Smileys, a wall of
 animated forum and messenger emoticons; Icons, a wall of old desktop icons
 that save as real .ico files; Phones, everything that fit on a phone in 2001;
 Keygens, odd little windows with a tune; ANSI, bulletin board screens and .nfo
-files; Teletext pages; Cursors, whole sets of mouse pointers; and Emergent, small
-worlds with random laws that nobody drew.
+files; Teletext pages; Cursors, whole sets of mouse pointers; Emergent, small
+worlds with random laws that nobody drew; and Logos, the 72 x 14 pictures people
+paid money for to have on their phone.
 Two more tabs are workshops instead of walls: Shaders, a node editor for effects
 with 3D props to put into the picture, and Demos, where demoscene productions are
 rolled, taken apart, played and saved.
@@ -55,7 +56,7 @@ the day. Put your own .ttf or .otf files in fonts\ next to the program and they
 show up in the font list.
 
 WHAT IS IN IT
-  64 styles     homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
+  84 styles     homepage 96, construction, acid, brutalist, Y2K, aero, vaporwave,
                 memphis, rave, goth, hacker, metalheart, swiss, risograph,
                 psychedelic, neo tribal, bling, kidcore, win95, coffeehouse,
                 scene, glitch, bauhaus, weirdcore, office clipart, 8-bit, zine
@@ -65,14 +66,18 @@ WHAT IS IN IT
                 nautical, lab, tropical house, disco, retro arcade, luchador,
                 game show, space opera, jungle safari, candy shop, tabloid,
                 grunge, wedding site, truck stop, underwater, nu metal, cozy
-                winter, toy commercial, corporate memphis
+                winter, toy commercial, corporate memphis, dark academia, cassette
+                futurism, mcbling, solarpunk, op art, constructivist, woodblock
+                print, art nouveau, frutiger metro, liminal mall, gorpcore,
+                chintz grandma, edutainment, spy noir, drive-in 50s, phone
+                psychic, traveling circus, black light, airbrush van, surf shack
   22 kinds     word art, 3D letters, clipart, 3D object, sticker, badge, picture,
                 poster, 88x31 button, 468x60 banner, blinkie, stamp, divider, hit
                 counter, popup, bullet, tiling background, loading bar, web ring,
                 avatar, ticket, trading card. Most have several layouts.
   555 animated motifs in 16 categories, with many ways to arrange one or two of
   them and to color them. 75 fills, 168 backgrounds, solids in many materials,
-  449 palettes, 96 fonts, plus borders, extras, motions and letter shapes.
+  509 palettes, 202 fonts, plus borders, extras, motions and letter shapes.
   68 of the backgrounds are after the Windows 3.1 to 98 desktop and other 90s
   surfaces: 8x8 desktop patterns, wallpapers, setup screens, screen savers, bus
   seats, arcade carpet. Type "win" in the background picker to see the Windows
@@ -106,7 +111,7 @@ SCREENSAVERS
   F or Full screen     run the selected one on every monitor. Any key, a click or
                        moving the mouse ends it.
   Save .scr            writes a real Windows screensaver to screensavers\. It is a
-                       copy of this program with the recipe at the end (7 MB) and
+                       copy of this program with the recipe at the end (14 MB) and
                        needs nothing else.
   Install              the same, and opens the Windows screensaver settings with
                        it picked
@@ -118,7 +123,7 @@ SCREENSAVERS
                 spotlight, life, fractal, spirograph, clock, flyover, worms,
                 night city, slideshow, defrag, balls, desert island and twelve
                 more. Most have three or four versions.
-  Knobs         the 64 web styles, motifs, words, fonts and backgrounds where a
+  Knobs         the 84 web styles, motifs, words, fonts and backgrounds where a
                 kind uses them, plus how many, how big, pace, trails, resolution
                 (120 to 480 lines, shown as big square pixels) and monitor:
                 scanlines, curved tube, glow, snowy reception, color bleed.
@@ -178,7 +183,7 @@ ICONS
                 drives, machines, disks, messages, lettering, status, users, in
                 over 100 layouts: a thing on a folder, in a window, inside a monitor,
                 flying over to another thing, crossed out, on a floppy and so on.
-  Things        173 drawn for this in eight groups (computers, paper, tools, sound
+  Things        352 drawn for this in eight groups (computers, paper, tools, sound
                 and film, signs, people, household, clip art), plus the 555 motifs
                 of the web gifs
   12 systems    Windows 3.1, 95 and 98, the millennium look, 1984 black and white,
@@ -210,7 +215,7 @@ KEYGENS
   Knobs         30 window shapes (ticket, wings, television, ears, torn paper), 38
                 effects behind the logo, 36 color schemes, 18 surfaces, 22 logo
                 looks, 11 scrollers
-  T             plays its tune: 14 kinds of chiptune, from keygen anthem to fake
+  T             plays its tune: 64 kinds of chiptune, from keygen anthem to fake
                 baroque, written new for every keygen. Save also writes the .wav.
 
 ANSI
@@ -269,6 +274,15 @@ EMERGENT
   Your words    some worlds start out as your words and grow from there, some are
                 cut out in their shape
 
+LOGOS
+  Operator logos: 72 x 14 pixels, one bit, on or off. No gray, no smoothing.
+  20 kinds in 230 layouts, from names, love and football to zodiac signs, road signs,
+                fake networks and jokes
+  123 figures   drawn by hand for this size, plus the 12 zodiac signs
+  Knobs         17 tricks with the lettering, 13 backgrounds, fonts, your own words,
+                and the screen it is shown on
+  Save          the .gif, the .ngg and the .wbmp in the real size
+
 SHADERS
   This is ggshaders, moved in: 51 ready-made effects and 866 nodes. It needs a
   graphics card with Vulkan 1.3; everything else in the program does not.
@@ -300,8 +314,8 @@ SHADERS
 
 DEMOS
   ROLL A DEMO makes a whole one: parts, words, a tune, a name and a group. Taste
-  picks the kind: Amiga cracktro, megademo, PC in 256 colors, demo party 1995, 64k
-  intro, first 3D cards, acid rave, weird, or mixed.
+  picks the kind, 14 of them: Amiga cracktro, megademo, PC in 256 colors, 64k intro,
+  acid rave, trips, fractals, flyovers, arcade and so on, or mixed.
   Space or the picture play, pause
   F                    full screen. Esc ends it, Space holds it, arrows jump
   Click a part         to change it on the right. Left and right arrow too
@@ -309,19 +323,22 @@ DEMOS
   Add, Copy, Delete, Earlier, Later     build the running order (up to 32 parts)
   Home, Del, Ctrl+Z    the beginning, delete the part, one step back
   Every part is built from
-  51 effects    plasma, tunnels, rotozoomer, copper bars, fire, metaballs, voxel
-                landscape, kefrens bars, twister, shadebobs, water, julia set, maze
-                run, night flight and so on, with 16 textures. "from the Shaders tab"
-                puts any of those effects behind the part, yours and their props
-                too.
-  41 objects    glenz crystal, ball cubes, equalizer, the words in 3D, any icon or
-                motif of the other tabs, and the 30 shapes of the props, in 12
-                surfaces, 8 movements and 6 ways to bend
-  17 ways       for the words: logos, six scrollers, a word per beat, opening
-                crawl, letters that rain down. "|" starts a new line
-  19 filters, 12 ways to come in, 32 palettes
+  122 effects   plasma, rotozoomer, copper bars, fire, metaballs, 15 or so tunnels,
+                fractals to dive into, golden spirals, mandalas and melting checkers,
+                flights over canyons, islands and block towns, skies from storms to
+                northern lights, and arcade games that play themselves. 35 textures.
+                "from the Shaders tab" puts any of those effects behind the part,
+                yours and their props too.
+  85 objects    glenz crystal, ball cubes, equalizer, the words in 3D, any icon or
+                motif of the other tabs, the 30 shapes of the props, klein bottle,
+                castle, galaxy, fireworks, in 21 surfaces, 16 movements and 15 ways
+                to bend
+  41 ways       for the words: logos, scrollers of all sorts, a word per beat, opening
+                crawl, departure board, sing along, a tunnel of words, in 34 kinds of
+                lettering. "|" starts a new line
+  39 filters, 36 transitions, 48 palettes
   Beat          most things have a slider for how much they jump with the bass drum
-  Music         14 kinds of tune, three related melodies, and who plays when in each
+  Music         64 kinds of tune, three related melodies, and who plays when in each
                 part: only drums, quiet then all, no drums and so on
   Whole demo    7 sizes from 160 x 100 to 512 x 384, and colors from 16 million down
                 to CGA or black and white
@@ -364,7 +381,8 @@ BUILD
                  names, icons.h draws and writes .ico and .ani
   src\emerge.h   the worlds and their laws; emerge2.h has their looks, colors,
                  dice and the search for laws worth watching
-  src\xmode.h    what the six newest modes have in common; xlist.h lists them,
+  src\logos.h    the operator logos; logofigs.h has their figures as rows of dots
+  src\xmode.h    what the seven newest modes have in common; xlist.h lists them,
                  xtable.h has the table each one fills in
   src\phone.h, keygen.h, ansi.h, teletext.h, cursors.h  one mode each, with its
                  words, choices, dice, drawing and files. A number at the end of
@@ -376,12 +394,12 @@ BUILD
                  its nodes and effects in nodes\, its interface shaders in shaders\.
                  props.h there has the props. ..\ggshaders is the original.
   src\gif.h      palettes, dither, the encoder
-  src\app.h      the program; app_x.h is the part for the six newest modes
+  src\app.h      the program; app_x.h is the part for the seven newest modes
   If obj\autotest exists the build also runs a self test (all, or any of: motifs
   arr layouts borders extras motions letters ptypes newkinds zoomfx fills bgs
   winbgs solids kinds styles strip files ui sigs sigfiles savers folk camland
   camsub0 to camsub5 cambig camwall camopts camfiles smileopts smileplay
   smilewall smilefiles icobj icomp icwall icfile xfiles emergentgenes
-  demos shaders allshaders, hidwindow by itself, and
-  phones, keygens, ansi, teletext, cursors or emergent followed by kinds, opts,
+  logosfigures demos shaders allshaders, hidwindow by itself, and phones,
+  keygens, ansi, teletext, cursors, emergent or logos followed by kinds, opts,
   wall or files) and puts pictures and a log in test_results\.
