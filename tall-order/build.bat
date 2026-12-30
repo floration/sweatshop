@@ -8,6 +8,21 @@ if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e 
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
 if not exist obj mkdir obj
 if not exist src\spv mkdir src\spv
+if not exist models.req goto shaders
+rem Developer extra, needs Blender 5.3: models.req holds "pack" (rebuild data\pack.bin) or "look name name" (pictures only).
+set "BL=C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"
+if not exist "%BL%" (echo BUILD FAILED: Blender not found & exit /b 1)
+set /p MARGS=<models.req
+del models.req
+start "" /b /wait /low /affinity 3FF "%BL%" -b --python-exit-code 1 -P tools\models.py -- %MARGS% > obj\models.log 2>&1
+if errorlevel 1 (
+  findstr /v /c:"Fra:" obj\models.log
+  echo BUILD FAILED: models
+  exit /b 1
+)
+findstr /c:"PACK" obj\models.log
+echo %MARGS% | findstr /b "look" >nul && (echo PICTURES ONLY & exit /b 0)
+:shaders
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
@@ -33,9 +48,11 @@ set "CC=gcc"
 :build
 echo Compiling %time%
 if "%CC%"=="gcc" (
-  g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o tall-order.exe src/main.cpp -lwinmm -lgdi32 -luser32 || goto failed
+  windres -i src/pack.rc -o obj/pack.o || goto failed
+  g++ -std=c++17 -O2 -static -mwindows -Ivkheaders -o tall-order.exe src/main.cpp obj/pack.o -lwinmm -lgdi32 -luser32 || goto failed
 ) else (
-  cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fetall-order.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib || goto failed
+  rc /nologo /i . /fo obj\pack.res src\pack.rc || goto failed
+  cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /D_CRT_SECURE_NO_WARNINGS /Ivkheaders /Foobj\ /Fetall-order.exe src\main.cpp obj\pack.res /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib winmm.lib || goto failed
 )
 echo Testing %time%
 start "" /low /wait tall-order.exe --selftest

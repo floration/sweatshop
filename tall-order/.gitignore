@@ -2,7 +2,9 @@ tall-order.exe
 obj/
 shots/
 shots.req
+models.req
 uploads/
+__pycache__/
 *.log
 *.sav
 *.pdb

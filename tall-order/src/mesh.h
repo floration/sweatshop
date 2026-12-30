@@ -8,7 +8,7 @@
 #else
 #define SHAPE __attribute__((noinline)) void
 #endif
-struct MV { vec3 p, n; u32 c; u8 ro, me, ki, em; };
+struct MV { vec3 p, n; u32 c; u8 ro, me, ki, em; i16 uv[2]; u8 bn[4]; };   // c.a: baked shade, or how solid glass is. bn: two bones, how much of the second, which of the wearer's colors
 enum { K_PLAIN, K_CRYSTAL, K_FUR, K_STONE, K_WOOD, K_IRID, K_GLASS, K_BAND, K_OPAL, K_STRIPE, K_CONCRETE = 20, K_PLANK, K_PARQ, K_MARBLE, K_GRASS, K_PAVE, K_BRICK, K_PLASTER, K_BASE, K_ASPHALT, K_FLAT };
 
 struct MB {
@@ -18,7 +18,7 @@ struct MB {
 
     MB& col(u32 h, float a = 1) { c = HEX(h, a); return *this; }
     MB& mat(float r, float m = 0, int k = 0, float e = 0) { ro = (u8)(r * 255); me = (u8)(m * 255); ki = (u8)k; em = (u8)(e * 255); return *this; }
-    u32 vt(vec3 p, vec3 n) { MV q; q.p = mpt(t, p); float a = dot(t.x, t.x), b = dot(t.y, t.y), d = dot(t.z, t.z); q.n = norm(mdir(t, V(n.x / a, n.y / b, n.z / d))); q.c = c; q.ro = ro; q.me = me; q.ki = ki; q.em = em; v.push_back(q); return (u32)v.size() - 1; }
+    u32 vt(vec3 p, vec3 n) { MV q = {}; q.p = mpt(t, p); float a = dot(t.x, t.x), b = dot(t.y, t.y), d = dot(t.z, t.z); q.n = norm(mdir(t, V(n.x / a, n.y / b, n.z / d))); q.c = c; q.ro = ro; q.me = me; q.ki = ki; q.em = em; v.push_back(q); return (u32)v.size() - 1; }
     void tri(u32 a, u32 b, u32 d) { auto& x = ki == K_GLASS ? gx : ix; x.push_back(a); x.push_back(b); x.push_back(d); }
     SHAPE tri3(vec3 a, vec3 b, vec3 d) { vec3 n = norm(cross(b - a, d - a)); u32 i = vt(a, n), j = vt(b, n), k = vt(d, n); tri(i, j, k); }
     SHAPE quad(vec3 a, vec3 b, vec3 d, vec3 e) { vec3 n = norm(cross(b - a, d - a)); u32 i = vt(a, n), j = vt(b, n), k = vt(d, n), l = vt(e, n); tri(i, j, k); tri(i, k, l); }
