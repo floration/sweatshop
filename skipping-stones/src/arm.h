@@ -44,8 +44,11 @@ struct ArmLine {
         float dur = (float)tmax(when(end) - when(.12f), .004), wide = clampf(.030f * (end - .12f) / dur, .12f, .45f), q0 = .12f + wide * .5f, q1 = end - wide * .5f; for (int i = 0; i < 25; i++) { float q = lerpf(q0, q1, i / 24.f); pace.push_back(logf(wide / (float)tmax(when(q + wide * .5f) - when(q - wide * .5f), .0005))); }
         w.uneven = leftOver(pace); w.shake = leftOver(side); w.rough = 1 - expf(-(tmax(0.f, w.uneven - .07f) / .30f + tmax(0.f, w.shake - .005f) / .030f)); bodyOf(body, p.back().t, w);
         float ex, ey; point(tmin(end, 1.f), ex, ey); w.lift = p.back().y - ey; w.early = 1 - end; w.pace = mid / want; w.flick = fl / want;
-        float strong = 1 / (1 + tmax(0.f, mass - .10f) * 1.05f); w.speed = 3 + 24 * (1 - expf(-.88f * w.pace)) * strong * (1 - tmin(.30f, w.err * 2.5f)) * (.66f + .40f * w.drive) * (1 - .30f * w.rough); w.spin = (10 + 165 * (1 - expf(-.62f * w.flick))) * sqrtf(strong) * (1 - tmin(.55f, w.err * 8)) * (.80f + .24f * w.turn) * (1 - .50f * w.rough);
-        w.wobble = tmin(70.f, 11000 * w.err * w.err + 170 * w.err + 24 * w.rough); w.roll = clampf(lean * 420, -32, 32); w.tilt = grip + clampf(-lean * 200, -14, 16); w.down = 4 + w.lift * 135; w.right = w.early * 80;
+        float strong = 1 / (1 + tmax(0.f, mass - .10f) * 1.05f); 
+        // A mouse is quick: anybody can flick it several times faster than the line asks for. So a quick hand alone gives a stone 12 m/s at most,
+        // the other half comes from the body, and a hand that strays loses speed and spin fast.
+        w.speed = 3 + 23 * (1 - expf(-.60f * w.pace)) * strong * expf(-9 * w.err) * (.45f + .55f * w.drive) * (1 - .30f * w.rough); w.spin = (8 + 167 * (1 - expf(-.42f * w.flick))) * sqrtf(strong) * expf(-15 * w.err) * (.66f + .36f * w.turn) * (1 - .50f * w.rough);
+        w.wobble = tmin(80.f, 20000 * w.err * w.err + 330 * w.err + 24 * w.rough); w.roll = clampf(lean * 420, -32, 32); w.tilt = grip + clampf(-lean * 200, -14, 16); w.down = 4 + w.lift * 135; w.right = w.early * 80;
         // a body at the wrong moment pulls the arm along: falling forward after the hand throws it down, hips too soon drag it to the left, too late leave it to the right
         if (body.step >= 0) w.down += tmin(8.f, 2.5f * tmax(0.f, -w.stepE - .4f)); if (body.turn >= 0) { float e = clampf(w.turnE, -3, 3); w.right -= 3.f * (e > 0 ? tmax(0.f, e - .4f) : tmin(0.f, e + .4f)); w.wobble += 2.f * tmax(0.f, fabsf(e) - 1); }
         w.down = clampf(w.down, -10, 40); w.right = clampf(w.right, -32, 32); w.ok = true; return w;
@@ -53,7 +56,7 @@ struct ArmLine {
 };
 // The way a person of some skill does it, for the tests: sloppy 0 is a machine, 1 is somebody who never did this. shaky: a hand that hitches and trembles
 static std::vector<TraceP> fakeSwing(const ArmLine& a, float pace, float sloppy, u32 seed, float shaky = 0, float every = .002f) {
-    sloppy *= 1.35f; u32 r = seed * 7919 + 13; auto f = [&]() { float s = 0; for (int i = 0; i < 4; i++) s += (rndu(r) >> 8) / 16777216.f - .5f; return s * 1.2f; }; std::vector<TraceP> p; float end = 1 + f() * .16f * sloppy, bias = f() * .045f * sloppy, a1 = f() * .05f * sloppy, a2 = f() * .035f * sloppy, p1 = f() * 3, p2 = f() * 3, fl = 1.15f + f() * .5f * sloppy; double t = 2; float s = 0, q1 = f() * 3, q2 = f() * 3, jit = shaky + .15f * sloppy; double said = -1;
+    sloppy *= 1.35f; u32 r = seed * 7919 + 13; auto f = [&]() { float s = 0; for (int i = 0; i < 4; i++) s += (rndu(r) >> 8) / 16777216.f - .5f; return s * 1.2f; }; std::vector<TraceP> p; float end = 1 + f() * .16f * sloppy, bias = f() * .045f * sloppy, a1 = f() * .05f * sloppy, a2 = f() * .035f * sloppy, p1 = f() * 3, p2 = f() * 3, fl = tmax(.3f, 1.15f + f() * .5f * sloppy); double t = 2; float s = 0, q1 = f() * 3, q2 = f() * 3, jit = shaky + .15f * sloppy; double said = -1;
     while (s < end) { float x, y; a.point(s, x, y); y += (bias + a1 * sinf(3.1f * s + p1) + a2 * sinf(9 * s + p2) + .016f * jit * sinf(31 * s + q1)) * smooth(0, .15f, s); if (t - said >= every - 1e-6) { p.push_back({ t, x, y }); said = t; } float v = a.want * pace * lerpf(.35f + .65f * smooth(0, .35f, s), fl, smooth(.6f, .9f, s)) * expf(.55f * jit * sinf(24 * s + q2)) / a.at[a.N]; t += .0005; s += v * .0005f; } return p;
 }
 static Body fakeBody(double let, float sloppy, u32 seed) {   // let: when the hand lets go

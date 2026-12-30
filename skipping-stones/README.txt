@@ -32,13 +32,14 @@ from right to left, and let go at its end.
 
   Speed along the line       the speed of the stone. Heavy stones have a longer line
   The flick at the end       the spin, which keeps the stone level
-  Staying on the line        leave it and the stone wobbles and leans
+  Staying on the line        leave it and the stone wobbles, leans, and loses speed and spin
   How high you let go        too high and it comes down steep
   When you let go            early goes off to the right, late to the left
   Smoothness                 one long pull that speeds up is best. Hitches and trembling cost speed and spin and make
                              the stone wobble
 
-The arm alone gets a stone to skip, but a real throw needs the body. While you hold the mouse button:
+The arm alone gets a stone to skip a few times however fast it is. Half the speed of a
+real throw comes from the body. While you hold the mouse button:
 
   Hold S     lean back, weight on the back foot. It takes 0.4 seconds to get all of it
   W          step forward, best 0.30 seconds before you let go
@@ -93,6 +94,6 @@ The mountains, trees, plants and boulders are grown by code from ggscapes, and t
 Settings and records are in stones.sav next to the exe, messages in stones.log. stones.cache can be deleted.
 
 A file obj\autotest makes build.bat run self-tests in a hidden window, with pictures in test_results\. It holds
-any of these words: pick look bed hand throw mouse same bucket page wind walk sound, or all. The word film makes
+any of these words: easy pick look bed hand throw mouse same bucket page wind walk sound, or all. The word film makes
 test_results\throws.mp4 instead, a video of a bad, a normal, a good and a perfect throw. A file obj\throwtest runs
 the stone physics alone.
