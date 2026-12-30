@@ -38,8 +38,8 @@ struct ArmSim {
     float crouch() const { return lerpf(.30f, .05f, smooth(0, 1.2f, slot)); }   // a flat throw is made from bent knees, an overhand one standing up
     // how far around the arm is, 0 to 1, from its joints
     float around() const { float a[4], b[4]; pose(0, a); pose(1, b); float q = 0; static const float W[4] = { 0, .40f, .40f, .20f }; for (int i = 1; i < 4; i++) q += W[i] * (th[i] - th[i - 1] - a[i]) / (b[i] - a[i]); return clampf(q, -.08f, 1.2f); }
-    // For the eyes: where the hand with the stone is, and where its fingers point. A real wind-up goes behind the back, where nobody sees it, so
-    // it is drawn along a path at the edge of what you see. How far along it is comes from the muscles, and the stone starts from there
+    // For the eyes: where the hand with the stone is, and where its fingers point. The wind-up goes behind the back, out of sight: a thrower
+    // looks at the water and not at the hand. How far along it is comes from the muscles, and the stone starts from there
     // The body begins, and every part follows the one it hangs on: chest, upper arm, forearm, hand
     struct Seen { vec3 at, shoulder, elbow, wrist, fw, up; float look, roll; };   // all right, up, forward from the eye. at: the stone. fw, up: fingers and thumb. look: how far the head goes along, to the right
     struct Limb { vec3 S, u, v, h; float turn, cock, look, lean; };   // the shoulder, which way upper arm and forearm go, where the thumb is, the chest turned to the right, the hand bent back, the head turned and tilted to the right
@@ -49,24 +49,29 @@ struct ArmSim {
     // sidearm around the body, overhand down to the other hip, underhand with the forearm folded up
     static Limb along(int i, float slot) {
         static const Limb SIDE[5] = {
-            { V(.18f, -.30f, -.14f), V(.91f, -.30f, .28f), V(.25f, .45f, .86f), V(-.15f, .95f, -.25f), .80f, .75f, .50f, .03f },
-            { V(.21f, -.33f, -.01f), V(.74f, -.52f, .43f), V(.52f, .28f, .81f), V(-.05f, .98f, -.15f), .20f, .80f, .28f, .09f },
-            { V(.21f, -.31f, .06f), V(.70f, -.38f, .60f), V(.02f, .27f, .96f), V(0, 1, 0), -.08f, 0, .03f, .08f },
+            { V(.13f, -.29f, -.17f), V(.62f, -.14f, -.77f), V(.22f, .30f, -.93f), V(-.10f, .95f, .28f), .80f, .50f, .09f, .02f },
+            { V(.20f, -.33f, -.03f), V(.88f, -.42f, .22f), V(.78f, .02f, -.62f), V(0, .99f, .05f), .20f, .70f, .05f, .06f },
+            { V(.21f, -.31f, .06f), V(.74f, -.38f, .55f), V(.24f, .22f, .94f), V(0, 1, 0), -.08f, 0, .01f, .07f },
             { V(.14f, -.31f, .14f), V(.05f, -.32f, .95f), V(-.72f, .14f, .68f), V(-.30f, .95f, .05f), -.42f, -.40f, -.07f, .02f },
             { V(.08f, -.30f, .16f), V(-.62f, -.22f, .75f), V(-.94f, .33f, .08f), V(-.30f, .92f, -.25f), -.65f, -.50f, -.13f, -.03f } };
         static const Limb OVER[5] = {
-            { V(.17f, -.24f, -.13f), V(.68f, .06f, .73f), V(-.02f, .80f, .60f), V(-.20f, .55f, -.80f), .62f, .40f, .44f, .03f },
-            { V(.20f, -.20f, .00f), V(.60f, .28f, .75f), V(.06f, .95f, .30f), V(-.10f, .20f, -.97f), .15f, .50f, .18f, -.05f },
+            { V(.13f, -.25f, -.16f), V(.70f, .08f, -.71f), V(.12f, .62f, -.78f), V(-.05f, -.78f, -.62f), .70f, .35f, .08f, .02f },
+            { V(.20f, -.21f, -.01f), V(.86f, .20f, .46f), V(.14f, .55f, -.82f), V(-.05f, -.83f, -.55f), .15f, .45f, .04f, -.04f },
             { V(.19f, -.20f, .08f), V(.38f, .42f, .82f), V(-.03f, .40f, .92f), V(0, 1, 0), -.08f, 0, .02f, -.07f },
             { V(.14f, -.28f, .15f), V(.12f, -.28f, .95f), V(-.25f, -.25f, .93f), V(-.35f, .88f, .30f), -.35f, -.15f, -.06f, -.03f },
             { V(.10f, -.34f, .16f), V(-.25f, -.72f, .64f), V(-.70f, -.62f, .35f), V(-.45f, .55f, .70f), -.55f, -.25f, -.10f, 0 } };
         static const Limb UNDER[5] = {
-            { V(.18f, -.28f, -.13f), V(.62f, -.68f, .39f), V(.33f, .04f, .94f), V(-.05f, .98f, .10f), .48f, .40f, .36f, .02f },
-            { V(.20f, -.32f, -.01f), V(.44f, -.80f, .40f), V(.16f, -.28f, .94f), V(0, .97f, .24f), .16f, .35f, .16f, .04f },
+            { V(.15f, -.28f, -.15f), V(.36f, -.58f, -.73f), V(.14f, -.18f, -.97f), V(0, -.97f, .20f), .55f, .30f, .07f, .02f },
+            { V(.20f, -.32f, -.02f), V(.32f, -.94f, .08f), V(.12f, -.82f, -.56f), V(0, -.56f, .82f), .16f, .30f, .04f, .03f },
             { V(.20f, -.30f, .05f), V(.25f, -.72f, .65f), V(-.05f, .12f, .99f), V(0, 1, 0), 0, 0, .02f, .03f },
             { V(.18f, -.28f, .11f), V(.10f, -.26f, .96f), V(-.15f, .52f, .84f), V(-.12f, .82f, -.56f), -.14f, -.10f, -.03f, 0 },
             { V(.17f, -.27f, .11f), V(-.02f, -.20f, .98f), V(-.50f, .80f, .33f), V(-.30f, .25f, -.92f), -.26f, -.20f, -.06f, 0 } };
         float t = clampf(slot / (PI / 2), -1, 1); return mixL(SIDE[i], t > 0 ? OVER[i] : UNDER[i], fabsf(t));
+    }
+    // halfway back: a sidearm wind-up goes around the side, an overhand one past the ear, an underhand one past the hip
+    static Limb halfway(float slot) {
+        static const Limb M[3] = { { V(.19f, -.29f, -.08f), V(.90f, -.32f, .10f), V(.88f, .28f, .30f), V(-.10f, .98f, 0), .40f, .30f, .04f, .01f }, { V(.18f, -.25f, -.08f), V(.92f, -.10f, .22f), V(.20f, .95f, .12f), V(-.10f, .12f, -.98f), .35f, .20f, .04f, .01f }, { V(.19f, -.28f, -.07f), V(.42f, -.88f, .08f), V(.24f, -.80f, .50f), V(0, .50f, .85f), .28f, .15f, .04f, .01f } };
+        float t = clampf(slot / (PI / 2), -1, 1); return mixL(M[0], t > 0 ? M[1] : M[2], fabsf(t));
     }
     // the way through all five without a stop. K: how far, in keys
     static Limb swingAt(float q, float slot, float& K) {
@@ -78,7 +83,7 @@ struct ArmSim {
     Seen seen() const {
         static const Limb START = { V(.215f, -.27f, -.05f), V(.50f, -.25f, .83f), V(-.38f, .505f, .77f), V(0, 1, 0), 0, 0, 0, 0 }; const float q = around(), C = cosf(slot), N = sinf(slot), pl = smooth(0, 1, pull); const Limb k0 = along(0, slot);
         // winding up: the chest turns first and takes the arm along
-        const float back_ = clampf((S0 - q) / S0, 0, 1), wa = smooth(.05f, 1, back_), wt = smooth(0, .8f, back_); Limb a = mixL(START, k0, wa); a.turn = k0.turn * wt; a.S = mix(START.S, k0.S, wt); a.look = k0.look * wt;
+        const float back_ = clampf((S0 - q) / S0, 0, 1), wa = smooth(0, .92f, back_), wt = smooth(0, .8f, back_), w0 = 2 * (wa - .5f) * (wa - 1), w1 = 4 * wa * (1 - wa), w2 = 2 * wa * (wa - .5f); const Limb m = halfway(slot); Limb a = START; a.u = norm(START.u * w0 + m.u * w1 + k0.u * w2); a.v = norm(START.v * w0 + m.v * w1 + k0.v * w2); a.h = norm(START.h * w0 + m.h * w1 + k0.h * w2); a.cock = m.cock * w1 + k0.cock * w2; a.lean = k0.lean * wt; a.turn = k0.turn * wt; a.S = mix(START.S, k0.S, wt); a.look = k0.look * wt;
         float K; const Limb b = swingAt(q, slot, K);
         Limb e = mixL(a, b, pl); e.turn += .25f * clampf(-(th[0] + PI / 2) - .35f, -.8f, .8f) * smooth(0, .3f, tmax(back_, pull)); const float off = clampf(y, -.4f, .4f) * .25f, roll = (clampf((phi - PHI0) * .55f * C, -.44f, .44f) + edge() * smooth(1.2f, 2, K)) * pl * (1 - smooth(2.1f, 2.8f, K));
         Seen o; const float t = e.turn * .5f, ct = cosf(t), st = sinf(t); o.shoulder = V(e.S.x * ct + (e.S.z + .06f) * st, e.S.y, -e.S.x * st + (e.S.z + .06f) * ct - .06f) * 1.f; if (t > 0) o.shoulder = mix(e.S, o.shoulder, .35f); o.shoulder += V(-N * off, C * off, 0) * .4f; o.elbow = o.shoulder + e.u * .30f; o.wrist = o.elbow + e.v * .27f + V(-N * off, C * off, 0) * .6f;

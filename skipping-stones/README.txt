@@ -99,10 +99,10 @@ WHAT IS SIMULATED
             pushed by the water on its own, 7680 times a second.
   Water     the wind waves you see are the ones the stone hits. Around the stone the lake is a grid of 5 cm
             squares: rings spread, bounce off the shore and the boulders, and disturb the next stone.
-  The arm   four parts with their real weights and lengths, moved 2000 times a second by muscles that pull less the faster they go. A
-            real wind-up goes behind your back, so it is drawn a little farther forward, where you can see it. Your chest turns away
-            and your head goes along; then chest, upper arm, forearm and hand come around one after the other. The
-            poses follow photos of real sidearm, overhand and underhand throws. The stone starts where you see it. The hand is made anew for every stone, so that the fingers lie on it.
+  The arm   four parts with their real weights and lengths, moved 2000 times a second by muscles that pull less the faster they go. The
+            wind-up goes all the way behind you, out of sight, while your eyes stay on the water. Your chest turns away; then chest,
+            upper arm, forearm and hand come around one after the other. The poses follow photos of real sidearm, overhand and
+            underhand throws. The hand is made anew for every stone, so that the fingers lie on it.
   The end   below about 4 meters a second, or when it lies on the water instead of leaving it, a stone stops gliding: the
             water closes over it and it goes under. Only pumice floats, because pumice does.
   A skip    counts when the stone has been off the water for at least 0.07 seconds.
