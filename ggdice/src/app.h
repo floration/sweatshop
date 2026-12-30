@@ -22,7 +22,7 @@ struct Step { std::string text, name; };
 struct App {
     HWND hwnd = 0; std::string home, status; double statusT = 0; bool wantFrame = true, noShell = false, sound = true, quit = false; SetDef set; Stage g; World w; Rng rng{ 1 }; int sel = 0, face = 0, tab = 0, on = ON_DIE, selP = 0, selL = 0, dock = 0, hand = ROLL_HAND, scroll = 0; bool all = true, close = false, place = false, hidden = false;
     float yaw = .12f, pitch = .62f, dist = 12.5f; vec3 aim; float yawT = .12f, pitchT = .62f, distT = 12.5f; vec3 aimT; int grab = -1, drag = 0, dragX = 0, dragY = 0, lastX = 0, lastY = 0; vec3 grabV, grabO; bool moved = false;
-    std::vector<Step> hist; int at = 0; GScene gs, prev; int lightN = 0, viewN = 0, level = 0; double lastT = 0; float ms = 0; bool showRoll = false; std::vector<int> rolled; std::vector<std::vector<u32>> thumbs, ownThumbs; std::vector<Preset> own; int brush = 2; std::vector<int> fair; int fairShape = -1; std::string path; std::vector<std::string> recent; int uw = 0, uh = 0;
+    std::vector<Step> hist; int at = 0, swaps = 0; GScene gs, prev; int lightN = 0, viewN = 0, level = 0; double lastT = 0; float ms = 0; bool showRoll = false; std::vector<int> rolled; std::vector<std::vector<u32>> thumbs, ownThumbs; std::vector<Preset> own; int brush = 2; std::vector<int> fair; int fairShape = -1; std::string path; std::vector<std::string> recent; int uw = 0, uh = 0;
     int keep = 0; float bonus = 0; std::vector<std::string> log; std::vector<int> totals; int shot = 1, quality = 1; Look clip; std::string clipFont; bool hasClip = false;
     DieDef& D() { return set.d[sel]; } SceneDef& S() { return set.s; }
 } A;
@@ -59,7 +59,7 @@ static int groupOf(int prop) { for (int i = 0; i < (int)A.g.grp.size(); i++) if 
 // far enough back that the whole box is between the panels
 static void frameBox(vec3 lo, vec3 hi, float least) {
     vec3 c = (lo + hi) * .5f; c.y = lo.y + (hi.y - lo.y) * .42f; float asp = A.uh > 0 ? clampf(A.uw / (float)A.uh, 1.2f, 2.4f) : 1.75f, room = A.hidden ? .92f : 1 - 560.f / std::max(1240, A.uw); vec3 b(sinf(A.yawT) * cosf(A.pitchT), sinf(A.pitchT), cosf(A.yawT) * cosf(A.pitchT)), r = norm(cross(b * -1, vec3(0, 1, 0))), u = cross(r, b * -1); float D = least * 1.75f;
-    for (int k = 0; k < 8; k++) { vec3 q = vec3(k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z) - c; D = std::max(D, dot(q, b) + std::max(fabsf(dot(q, r)) / (.26f * asp * room), fabsf(dot(q, u)) / (.26f * .84f))); } A.aimT = c; A.distT = std::min(D / 1.75f, 110.f);
+    for (int k = 0; k < 8; k++) { vec3 q = vec3(k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z) - c; D = std::max(D, dot(q, b) + std::max(fabsf(dot(q, r)) / (.26f * asp * room), fabsf(dot(q, u)) / (.26f * (A.hidden ? .84f : .72f)))); } if (!A.hidden) c = c - u * (D * .26f * .08f); A.aimT = c; A.distT = std::min(D / 1.75f, 110.f);
 }
 static void setAim() {
     if (A.close) { A.aimT = A.w.b[A.sel].p; A.distT = 6.2f * g_shape[A.D().shape].R * A.D().size / 1.2f; return; }
@@ -68,7 +68,7 @@ static void setAim() {
 static bool faceTotalOk(int more) { return (int)A.set.d.size() < 12 && faceTotal(A.set) + more <= 256; }
 static void pickFix() { A.sel = std::max(0, std::min(A.sel, (int)A.set.d.size() - 1)); A.face = std::max(0, std::min(A.face, (int)A.D().face.size() - 1)); A.selP = std::max(0, std::min(A.selP, (int)A.S().prop.size() - 1)); A.selL = std::max(0, std::min(A.selL, (int)A.S().lamp.size() - 1)); if ((A.on == ON_PROP && A.S().prop.empty()) || (A.on == ON_LAMP && A.S().lamp.empty())) A.on = ON_DIE; }
 static std::string layoutKey(const SetDef& s) { std::string k; char b[64]; for (auto& d : s.d) { snprintf(b, sizeof b, "%d %g|", d.shape, d.size); k += b; } for (auto& p : s.s.prop) { snprintf(b, sizeof b, "%d%d%d%d %g|", p.kind, p.style, p.on, p.tray, p.size); k += b; } return k; }
-static void adopt(const SetDef& s) { bool same = layoutKey(A.set) == layoutKey(s); A.set = s; pickFix(); if (!same) { lineUp(); setAim(); } else restage(); }
+static void adopt(const SetDef& s) { bool same = layoutKey(A.set) == layoutKey(s); A.swaps++; A.set = s; pickFix(); if (!same) { lineUp(); setAim(); } else restage(); }
 
 // ---- history: every step is the whole scene as text ----
 static std::string changeName(const std::string& a, const std::string& b) {
@@ -120,9 +120,9 @@ static bool askFile(bool save, const wchar_t* filter, const wchar_t* ext, std::s
 static std::string baseName(const std::string& p) { size_t a = p.find_last_of("\\/"); return a == std::string::npos ? p : p.substr(a + 1); }
 static void setPath(const std::string& p) { A.path = p; auto& r = A.recent; r.erase(std::remove(r.begin(), r.end(), p), r.end()); r.insert(r.begin(), p); if (r.size() > 6) r.resize(6); if (!A.home.empty()) { std::string t; for (auto& s : r) t += s + "\n"; writeFile(A.home + "recent.txt", t.data(), t.size()); } if (A.hwnd) SetWindowTextW(A.hwnd, widen("ggdice - " + baseName(p)).c_str()); }
 static void fileSave(bool as = false) { std::string p = A.path.empty() ? "my set.dice" : A.path; if ((as || A.path.empty()) && !askFile(true, L"Dice set\0*.dice\0", L"dice", p)) return; std::string t = saveText(A.set); if (writeFile(p, t.data(), t.size())) { setPath(p); say("Saved " + baseName(p)); } else say("Could not save there"); }
-static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.set = s; pickFix(); lineUp(); setAim(); setPath(p); remember(true, "Open file"); say("Opened " + baseName(p)); return true; }
+static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.swaps++; A.set = s; pickFix(); lineUp(); setAim(); setPath(p); remember(true, "Open file"); say("Opened " + baseName(p)); return true; }
 static void fileOpen() { std::string p; if (askFile(false, L"Dice set\0*.dice\0", L"dice", p)) openPath(p); }
-static void fileNew(int k) { A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); lineUp(); setAim(); remember(true, "New scene"); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
+static void fileNew(int k) { A.swaps++; A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); lineUp(); setAim(); remember(true, "New scene"); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
 static int cellOf(int die) { int c = 0; for (int i = 0; i < die; i++) c += (int)A.set.d[i].face.size(); return c; }
 static std::string dieFile(int i) { const DieDef& d = A.set.d[i]; char b[48]; snprintf(b, sizeof b, "%s %d mm", d.shape == D100 ? "D100" : SHAPE_NAME[d.shape], (int)(d.size * MM + .5f)); return b; }
 static void fileStl(int what) {   // 0 the picked die, 1 every die, 2 the picked prop
@@ -149,7 +149,7 @@ static void fileGif() { std::string p = "dice.gif"; if (!askFile(true, L"Looping
 
 // ---- looks ----
 static std::vector<u32> thumbOf(const Preset& q) {
-    std::vector<u32> out, z(4, 0); SetDef s; s.d.push_back(newDie(D20)); s.d[0].look = q.k; s.d[0].font = q.font; s.s.table = 3; s.s.col = 0xE6DFF0; s.s.gloss = 0; s.s.lens = 0; Stage st; makeStage(s, st); World w; w.use(st); w.b.resize(1); w.b[0].shape = D20; w.lineUp(st.spot); w.b[0].p.x = w.b[0].p.z = 0; updateAtlas(s); GScene g; fillScene(g, s, w, st, 1, vec3(.9f, 5.2f, 3.9f), vec3(0, 1.0f, 0), 6); Job j; j.w = j.h = TH; j.hideUi = true; j.present = false; j.viewSpp = 8; j.lightSpp = 3; j.exposure = 1.1f; j.bloom = .5f;
+    std::vector<u32> out, z(4, 0); SetDef s; s.d.push_back(newDie(D20)); s.d[0].look = q.k; s.d[0].font = q.font; s.s.table = 3; s.s.col = 0xD8C49C; s.s.gloss = 0; s.s.lens = 0; Stage st; makeStage(s, st); World w; w.use(st); w.b.resize(1); w.b[0].shape = D20; w.lineUp(st.spot); w.b[0].p.x = w.b[0].p.z = 0; updateAtlas(s); GScene g; fillScene(g, s, w, st, 1, vec3(.9f, 5.2f, 3.9f), vec3(0, 1.0f, 0), 6); Job j; j.w = j.h = TH; j.hideUi = true; j.present = false; j.viewSpp = 8; j.lightSpp = 3; j.exposure = 1.1f; j.bloom = .5f;
     for (int k = 0; k < 8; k++) { j.lightA = k < 4 ? 1.f / (k + 1) : 0; j.viewA = 1.f / (k + 1); if (!vkFrame(g, z.data(), 2, 2, j, k == 7 ? &out : nullptr)) return {}; } return out;
 }
 static void makeThumbs() { double t0 = nowMs(); A.thumbs.resize(g_presets.size()); for (size_t i = 0; i < g_presets.size() && nowMs() - t0 < 9000; i++) A.thumbs[i] = thumbOf(g_presets[i]); LOG("thumbnails: %.0f ms", nowMs() - t0); }

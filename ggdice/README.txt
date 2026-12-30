@@ -23,15 +23,21 @@ WHAT IT DOES
   Rolls     by hand, from the cup or down the tower; add up, keep highest or lowest, drop the lowest, bonus, list of rolls,
             and a fairness test that throws the die 2000 times
 
-  "Edit whole set" sends changes to every die, "Only this die" to the picked one. 24 ready-made looks, plus your own.
-  The History tab goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
+  "The whole set" sends changes to every die, "Only this die" to the picked one. 24 ready-made looks, plus your own.
+  History goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
+
+THE PLATE (theme: Alchemy)
+  The window is an engraved plate with the dice behind an arch. Left: Table (what stands on it), Looks, History, Rolls
+  and the Book, which holds files, pictures, 3D print, views and sound. Right: the picked thing.
+  Sun dials are the numbers: point at the rim, drag the middle up or down, or click it and type. An open eye means on.
+  A flask is filled with its color, click it for the color wheel. The snake at the bottom rolls the dice.
 
 CONTROLS
-  Left drag on the table    look around            Wheel        zoom, or nudge the slider under the mouse
+  Left drag on the table    look around            Wheel        zoom, or nudge the dial under the mouse
   Left drag on a die        pick it up, fling it   Click a die  work on that die (and that side of it)
   Left drag on a prop, lamp move it                Right drag   turn a die or a prop
-  Click a number            type a value           Space        roll
-  L line up   M place dice exactly   F see everything   C close-up   Tab hide panels   P picture   Delete remove
+  Click a dial's middle     type a value           Space        roll
+  L line up   M place dice exactly   F see everything   C close-up   Tab hide the plate  P picture   Delete remove
   Ctrl Z / Y undo, redo     Ctrl D duplicate       Ctrl C / V copy, paste a look       Ctrl S / O save, open
 
 FILES
@@ -48,7 +54,8 @@ BUILDING
   src\model.h  dice, lights, props, save format          src\props.h  building towers, cups and trays, placing them
   src\art.h    letters, symbols, engraving               src\phys.h   rolling
   src\vk.h     Vulkan                                    src\stl.h, src\gif.h  3D print mesh, animation
-  src\app.h    the studio's state, history, files        src\ui.h, src\panels.h  interface
+  src\app.h    the studio's state, history, files        src\ui.h     canvas, font, mouse
+  src\alchemy.h  the Alchemy theme                       src\panels.h list of themes, view of the table, keys
   shaders\common.glsl  dice, props and lights
 
-  Interface font: Determination.
+  Interface font: Alkhemikal, with T, 7 and 8 redrawn to be easier to read at this size.

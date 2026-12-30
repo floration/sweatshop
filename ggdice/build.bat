@@ -7,8 +7,10 @@ if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e 
 if not exist vkheaders\vulkan\vulkan_core.h (echo BUILD FAILED: vkheaders missing & exit /b 1)
 if not exist src\base.h if exist ..\ggtexture\src\base.h copy /y ..\ggtexture\src\base.h src\base.h >nul
 if not exist assets mkdir assets
-if not exist assets\determination.ttf if exist ..\mindfuck-sp\assets\determination.ttf copy /y ..\mindfuck-sp\assets\determination.ttf assets\determination.ttf >nul
-if not exist src\font_determination.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_determination.inc', ([IO.File]::ReadAllBytes('assets\determination.ttf') -join ','))"
+if not exist assets\alkhemikal.ttf if exist ..\ascii\assets\Alkhemikal.ttf copy /y ..\ascii\assets\Alkhemikal.ttf assets\alkhemikal.ttf >nul
+if not exist src\font_alkhemikal.inc powershell -NoProfile -Command "[IO.File]::WriteAllText('src\font_alkhemikal.inc', ([IO.File]::ReadAllBytes('assets\alkhemikal.ttf') -join ','))"
+if exist assets\determination.ttf del /q assets\determination.ttf
+if exist src\font_determination.inc del /q src\font_determination.inc
 set "GLSLC="
 if defined VULKAN_SDK if exist "%VULKAN_SDK%\Bin\glslc.exe" set "GLSLC=%VULKAN_SDK%\Bin\glslc.exe"
 if not defined GLSLC for /d %%d in ("C:\VulkanSDK\*") do if exist "%%d\Bin\glslc.exe" set "GLSLC=%%d\Bin\glslc.exe"
