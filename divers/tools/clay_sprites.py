@@ -31,11 +31,22 @@ def sprites():                                     # the sun stays put, only the
             im = bpy.data.images.load(r.filepath); im.colorspace_settings.name = 'Non-Color'; a = np.empty(NS * NS * 64, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
             np.save(out, a.reshape(NS * 4, NS * 4, 4)[::-1].astype(np.float16)); print('SPRITE', f, i, f'{time.time() - t0:.0f} s', flush=True)
 def pack():                                        # shrink, one palette of 255 colors for all, sorted so that a color's first bits already say roughly what it is
-    V = views(); nv = len(V); ALL = 0              # as many poses as are rendered. A change that isn't yet is left out and he goes straight over
-    while ALL < FIRST + len(AERO) and all(os.path.exists(os.path.join(SPR, f'{framename(ALL)}_{i:03d}.npy')) for i in range(nv)): ALL += 1
+    V = views(); nv = len(V); ALL = FIRST + len(AERO); there = lambda n: os.path.exists(os.path.join(SPR, f'{n}_{nv - 1:03d}.npy')); USE = [framename(i) for i in range(ALL)]; LIKE = {}
+    # a pose that isn't rendered yet: a change shows the end it is closer to, a splat its older pictures (their size and middle are in obj/sprites_box_old.inc)
+    ends = {f'{a}-{b}_{k}': (a if k <= n // 2 else b) for a, b, n in LINKED for k in range(1, n + 1)}; old = {}; OLDINC = os.path.join(OBJ, '..', 'sprites_box_old.inc')
+    if os.path.exists(OLDINC):
+        t = open(OLDINC).read(); num1 = lambda s: [float(v.strip(' f')) for v in s.replace('{', '').replace('}', '').split(',')]; cov = num1(t.split('SPR_COVER[] = {')[1].split('};')[0]); oo = np.array(num1(t.split('SPR_OFF[][3] = {')[1].split('};')[0])).reshape(-1, 3); old = {i: (cov[len(cov) - 22 + i], oo[len(cov) - 22 + i]) for i in range(22)}
+    for i in range(FIRST, ALL):
+        n = USE[i]
+        if there(n): continue
+        if n in ends: e = ends[n]; LIKE[i] = {'box': 0, 'track': FRAMES - 1, 'push': FRAMES + 4}[e] if e in ('box', 'track', 'push') else FIRST + AERO.index(e); USE[i] = framename(LIKE[i])
+        elif n.startswith('mass') and old: USE[i] = 'splat' + n[4:]
+        else: raise SystemExit('NOT RENDERED ' + n)
+        if not there(USE[i]): raise SystemExit('NOT RENDERED ' + USE[i])
+    print('BORROWED', len([i for i in range(ALL) if USE[i] != framename(i)]), [framename(i) for i in range(ALL) if USE[i] != framename(i)], flush=True)
     EDGE = [e for e in EDGES if FIRST + AERO.index(f'{e[0]}-{e[1]}_{e[2]}') < ALL]; print('POSES', ALL, 'of', FIRST + len(AERO), flush=True); N = nv * ALL; img = np.zeros((N, NS, NS, 4), np.uint8); rnd = np.random.default_rng(3); S = []
     for i in range(N):
-        A = np.load(os.path.join(SPR, f'{framename(i // nv)}_{i % nv:03d}.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
+        A = np.load(os.path.join(SPR, f'{USE[i // nv]}_{i % nv:03d}.npy')).astype(np.float32); a = A[..., 3:]; al = a.reshape(NS, 4, NS, 4).mean((1, 3)); c = (A[..., :3] * a).reshape(NS, 4, NS, 4, 3).mean((1, 3)) / np.maximum(al, 1e-4)[..., None]; o = al > .5; B = np.zeros_like(c); w = np.zeros_like(al)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1): B += np.roll(c * o[..., None], (dy, dx), (0, 1)); w += np.roll(o, (dy, dx), (0, 1))
         c = np.clip(c + .35 * (c - B / np.maximum(w, 1)[..., None]), 0, 1); img[i, ..., :3] = np.round(c * 255) * o[..., None]; img[i, ..., 3] = o * 255; q = c[o]; S.append(q[rnd.integers(0, len(q), 14)] if len(q) else q)
@@ -49,10 +60,12 @@ def pack():                                        # shrink, one palette of 255 
         if len(I) <= 1: return list(I)
         P = pal[I]; u = np.linalg.svd(P - P.mean(0), full_matrices=False)[2][0]; u = u * (1 if u.sum() >= 0 else -1); I = np.array(I)[np.argsort(P @ u)]; m = len(I) - k // 2; return order(I[:m], k // 2) + order(I[m:], k // 2)
     pal = pal[order(range(255), 256)]; p8 = np.round(np.vstack([[0, 0, 0], pal]) * 255).astype(np.uint8)
-    with open(os.path.join(OBJ, '..', 'pack.raw'), 'wb') as f: f.write(np.array([ALL, nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)
     Z = np.load(os.path.join(SPR, 'frame.npz')); size = [float(v) for v in Z['size']]; off = Z['mid'] - np.array((0, 0, 1.10))
     AERO.append('box'); setpose(FIRST + len(AERO) - 1); ref = np.array(LAY @ Vector(J['com'])); AERO.pop()       # in the aerials he turns about his weight, and that is somewhere else in every pose. At the box, the track and the edge it fades to where it always was
     for i in range(FIRST, ALL): setpose(i); off[i] -= (np.array(LAY @ Vector(J['com'])) - ref) * J['free']
+    for i in range(FIRST, ALL):
+        if i in LIKE: size[i] = size[LIKE[i]]; off[i] = off[LIKE[i]]
+        elif USE[i] != framename(i): size[i], off[i] = old[i - SPL0]
     EN = dict(box=0, track=1, tuck=2, back=3, start=4, catch=5, dodge=6, dodger=7, pull=8, push=9, lay=10, twist=11); at = {'box': 0, 'track': FRAMES - 1, 'push': FRAMES + 4}; num = lambda n: at[n] if n in at else FIRST + AERO.index(n)
     with open(os.path.join(ROOT, 'src', 'sprites_box.inc'), 'w') as f:
         f.write(f'// made by tools/clay_diver.py (pack): {FRAMES} poses from the box position to the track, {EXITS} from standing on the edge to the box, then {min(ALL, SPL0) - FIRST} for the aerials and {max(ALL - SPL0, 0)} for hitting the ground, {nv} views each, {NS}x{NS}. The pictures are in sprites.bin. Do not edit.\nstatic const int SPR_MOVE = {FRAMES}, SPR_EXIT = {EXITS}, SPR_FRAMES = {ALL}, SPR_N = {nv}, SPR_PX = {NS}, SPR_ROWS = {ROWS}, SPR_AROUND = {AROUND}; static const float SPR_SIZE = {size[0]:.4f}f;   // meters a frame covers\n')
@@ -65,6 +78,7 @@ def pack():                                        # shrink, one palette of 255 
         f.write('static const float SPR_OFF[][3] = {' + ','.join('{%.4ff,%.4ff,%.4ff}' % tuple(o) for o in off[:ALL]) + '};   // from his belly to the middle of the picture, per pose\n')
         X = [(setpose(FRAMES + i), (LEAN, *TOE))[1] for i in range(EXITS)]; f.write('static const float SPR_STEP[][3] = {' + ','.join('{%.1ff,%.4ff,%.4ff}' % x for x in X) + '};   // the exit poses: how far he leans forward in degrees, and what he stands on, from his belly: along his back, toward his head\n')
         f.write('static const float SPR_VIEW[][2] = {' + ','.join(f'{{{e:.4f}f,{z:.4f}f}}' for e, z in V) + '};   // elevation, azimuth\n'); f.write('static const unsigned char SPR_PAL[256][3] = {' + ','.join('{%d,%d,%d}' % tuple(c) for c in p8) + '};\n')
+    with open(os.path.join(OBJ, '..', 'pack.raw'), 'wb') as f: f.write(np.array([ALL, nv, NS], '<i4').tobytes()); f.write(p8.tobytes()); img.tofile(f)      # last: a build that finds it must also find the .inc that goes with it
     bg = np.array((.27, .33, .42)); sheet = np.where(img[..., 3:] > 0, img[..., :3] / 255., bg).reshape(ALL, nv, NS, NS, 3).astype(np.float32); blank = np.full((NS, NS, 3), bg); E = sorted({v[0] for v in V}, reverse=True); print('PACKED', N, 'pictures', flush=True)
     for name, k in [('box_sprites', 0), ('track_sprites', FRAMES - 1), ('stand_sprites', FRAMES), ('push_sprites', FRAMES + 4)] + [(n + '_sprites', num(n)) for n in KEYNAMES]: rows = [[sheet[k, i] for i, v in enumerate(V) if v[0] == e] for e in E]; save(name, grid([r + [blank] * (AROUND - len(r)) for r in rows]))      # a row for each height, from straight above down, front view first
     PICK = [V.index(v) for v in ((0, 90), (30, 150), (90, 0), (0, 0), (-30, 30))]; save('move_sprites', grid([[sheet[k, i] for k in range(FRAMES)] for i in PICK]))      # the change, left to right

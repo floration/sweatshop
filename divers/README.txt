@@ -244,10 +244,10 @@ zone and the camera swings around him; the game shows whichever of the prerender
 
 There are 12 views around and 7 heights, all 30 degrees apart, so front, back, both sides, eye level, straight above and
 straight below are exact. Straight above and below need one view each (the other 11 would be the same picture turned,
-and the game turns it itself), which makes 62 sprites for a pose. There are 165 poses: 7 from standing on
+and the game turns it itself), which makes 62 sprites for a pose. There are 190 poses: 7 from standing on
 the edge through the push to the box, 8 from the box to the track, and 128 for the aerials: tuck, back, flip start, flip catch,
-dodge to either side, the reach for the handle, the laid out gainer, the standing twist, and two or three in between for every change from one to another, and 22 for hitting the ground
-(those have nothing to see from below). That is 10230
+dodge to either side, the reach for the handle, the laid out gainer, the standing twist, and two or three in between for every change from one to another, 25 for being thrown down the mountain, and 22 for hitting the ground
+(those have nothing to see from below). That is 11780
 sprites (the exit poses are shown lying down here).
 Each is 128x128 pixels, all share one palette of 255 colors.
 
