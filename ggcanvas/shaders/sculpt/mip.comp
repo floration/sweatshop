@@ -1,0 +1,17 @@
+#version 460
+// Coarse maps for rays: which blocks of 4x4x4 bricks hold anything (mode 0), and which blocks of those (mode 1).
+// Mode 2 notes which corners of each brick are filled, for finding pieces that came loose. Mode 3 sets everything to empty.
+#include "common.glsl"
+#include "tool.glsl"
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+void main() {
+    ivec3 c = ivec3(gl_GlobalInvocationID) + ivec3(pc.x0, pc.y0, pc.z0), d1 = l1dim(), d2 = l2dim();
+    if (pc.mode == 3) { uint i = (gl_GlobalInvocationID.x + gl_NumWorkGroups.x * 4u * (gl_GlobalInvocationID.y + gl_NumWorkGroups.y * 4u * gl_GlobalInvocationID.z)); uint np = uint(U.dim.x * U.dim.y * U.dim.z); if (i < np) page[i] = 0u; if (i < uint(U.dim.w)) freeL[i] = uint(U.dim.w) - 1u - i; if (i == 0u) { freeN = U.dim.w; overflow = 0; } if (i < uint(d1.x * d1.y * d1.z + d2.x * d2.y * d2.z)) occ[i] = 0u; return; }
+    if (pc.mode == 2) {
+        if (any(greaterThanEqual(c, U.dim.xyz))) return; uint i = pageIdx(c), e = page[i], bits = 0u; if (e != 0u) { if ((e & SLOT) == 0u) bits = 255u; else { uint o = (e & SMASK) * 512u; for (int z = 0; z < 8; z++) for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) if (int(phi[o + cellIdx(ivec3(x, y, z))]) < 0) bits |= 1u << (x / 4 + y / 4 * 2 + z / 4 * 4); } }
+        uint sh = (i & 3u) * 8u; atomicAnd(mask[i >> 2], ~(255u << sh)); atomicOr(mask[i >> 2], bits << sh); return;
+    }
+    ivec3 d = pc.mode == 0 ? d1 : d2; if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, d))) return; uint any_ = 0u;
+    for (int z = 0; z < 4; z++) for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { ivec3 q = c * 4 + ivec3(x, y, z); if (pc.mode == 0) any_ |= pageAt(q); else if (all(lessThan(q, d1))) any_ |= occ[q.x + d1.x * (q.y + d1.y * q.z)]; }
+    int base = pc.mode == 0 ? 0 : d1.x * d1.y * d1.z; occ[base + c.x + d.x * (c.y + d.y * c.z)] = any_ != 0u ? 1u : 0u;
+}

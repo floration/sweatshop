@@ -1,0 +1,13 @@
+#version 460
+// What is under each pixel, at half size, for the tools to know where they are. Read by the program itself.
+#include "common.glsl"
+#include "march.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform PC { int op, mode, x0, y0, z0, x1, y1, z1; } pc;
+layout(std430, binding = 21) buffer B21 { vec4 spot[]; }; layout(std430, binding = 21) buffer B21b { uvec4 spotU[]; }; // place in mm and how far (negative: the table); direction, what it is
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID); if (p.x >= pc.x0 || p.y >= pc.y0) return; int i = (p.y * pc.x0 + p.x) * 2; vec3 ro, rd;
+    if (pc.mode == 1) { ro = spot[i].xyz; rd = normalize(spot[i + 1].xyz); } /* a list of rays put there by the program */ else { vec2 f = (vec2(p) + .5) / vec2(pc.x0, pc.y0) * 2.0 - 1.0; f *= 1.0 + U.lens2.z * dot(f, f); ro = U.camP.xyz; rd = normalize(U.camR.xyz * (f.x * U.camR.w + U.lens.x) + U.camU.xyz * (-f.y * U.camU.w + U.lens.y) + U.camF.xyz); }
+    float t; if (marchOut(ro, rd, 1e4, t)) { vec3 h = ro + rd * t, n = surfN(h, -rd); spot[i] = vec4(h, t); spotU[i + 1] = uvec4(floatBitsToUint(n), attAt(ivec3(floor(toCell(h - n * U.org.w * .6)))).b); }
+    else if (rd.y < -1e-4) { t = -ro.y / rd.y; spot[i] = vec4(ro + rd * t, -t); spot[i + 1] = vec4(0, 1, 0, 0); } else { spot[i] = vec4(0, 0, 0, 0); spot[i + 1] = vec4(0); }
+}

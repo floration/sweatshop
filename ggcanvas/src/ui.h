@@ -4,20 +4,16 @@
 #include "font.h"
 #include "reference.h"
 #include "smooth.h"
+#include "theme.h"
 
-struct Rect { float x, y, w, h; bool has(v2 p) const { return p.x >= x && p.y >= y && p.x < x + w && p.y < y + h; } };
-static u32 rgba(int r, int g, int b, int a = 255) { return (u32)r | (u32)g << 8 | (u32)b << 16 | (u32)a << 24; }
-static u32 fade(u32 c, float k) { return (c & 0xffffff) | (u32)((c >> 24) * k) << 24; }
-// Pastel stone. Coral marks what is chosen, and C_NOTE is the same for writing, dark enough to read on marble.
-static const u32 C_PANEL = rgba(246, 235, 229), C_BASE = rgba(238, 226, 228), C_WELL = rgba(219, 207, 217), C_BTN = rgba(250, 242, 234), C_HOT = rgba(255, 226, 209), C_TEXT = rgba(52, 37, 62), C_DIM = rgba(84, 66, 94), C_PICK = rgba(242, 163, 142), C_INK = rgba(66, 40, 58), C_LINE = rgba(204, 188, 204), C_NOTE = rgba(158, 50, 44), C_FILL = rgba(143, 186, 188), C_VEIL = rgba(214, 200, 216, 176);
-// What a box is made of (ui.frag): marble wall, floating slab, plate, plate pushed in, hollow, granite, and a shadow alone
+// What a box is made of (slab.glsl): marble wall, floating slab, plate, plate pushed in, hollow, granite, and a shadow alone
 enum { M_MARBLE = 1, M_SLAB, M_BLOCK, M_PRESSED, M_HOLLOW, M_GRANITE, M_SHADOW };
 
 struct UI {
     App& a; Font font; std::vector<UiV> v; float s = 1, user = 1, built = 0; int W = 1600, H = 900;
     v2 m = {}; bool down = false, click = false, right = false, shift = false; int act = 0, hot = 0, id = 0; const char* tip = 0; bool help = false, fresh = false; std::string msg; double msgT = -9; float zoom = 0; v2 pan = {}; int newSup = 0, newShape = 0; bool overPanel = false;
     bool rawCells = false; // for comparison in the tests: close up, no smooth edges between the cells
-    bool wantSave = false, wantOpen = false;
+    bool wantSave = false, wantOpen = false, wantSculpt = false;
     // Resolution: cell is the place of the slider in the list of cell sizes. wantGrid counts the frames until the change is made.
     float cell = -1; bool cellMoved = false; int wantGrid = 0; bool gridKeep = false; float gridZ = 2;
     UI(App& x) : a(x) {}
@@ -109,7 +105,9 @@ struct UI {
         for (int i = 0; i < 2; i++) { const u32 d = rgba(87, 59, 102, i ? 62 : 46), n = rgba(87, 59, 102, 0); const float w = (i ? 5 : 20) * s; if (way > 0) shaded({ r.x + r.w, r.y, w, r.h }, d, n, n, d); else if (way < 0) shaded({ r.x - w, r.y, w, r.h }, n, d, d, n); else shaded({ r.x, r.y - w, r.w, w }, n, n, d, d); }
     }
     void left() {
-        Rect p = { 0, 0, 226 * s, (float)H }; box(p, C_PANEL); cast(p, 1); float x = 12 * s, w = 202 * s, y = 32 * s; text(x, y, "ggcanvas", C_TEXT, 2); y += 24 * s; text(x, y, "Paint", C_DIM, 1); y += 8 * s; float hw = (w - 6 * s) / 2, bh = 26 * s;
+        Rect p = { 0, 0, 226 * s, (float)H }; box(p, C_PANEL); cast(p, 1); float x = 12 * s, w = 202 * s, y = 32 * s; text(x, 27 * s, "ggcanvas", C_TEXT, 1);
+        // the two halves of the program. The sculpting one (sculpt/ui.h) has the same switch in the same place.
+        button({ 98 * s, 10 * s, 56 * s, 24 * s }, "Paint", true, "You are painting."); if (button({ 158 * s, 10 * s, 56 * s, 24 * s }, "Sculpt", false, "Clay, stone, ice and sand instead of paint. The painting waits as it is (F2).") && !a.st.on) wantSculpt = true; y += 24 * s; text(x, y, "Paint", C_DIM, 1); y += 8 * s; float hw = (w - 6 * s) / 2, bh = 26 * s;
         for (int i = 0; i < NTYPE; i++) { Rect r = { x + (i & 1) * (hw + 6 * s), y + (i / 2) * (bh + 5 * s), hw, bh }; if (button(r, TYPE[i].name, a.type == i, TYPE[i].note)) a.setType(i); } y += 3 * (bh + 5 * s) + 15 * s; text(x, y, "Tool", C_DIM, 1); y += 8 * s;
         // six drawers of tools. The drawer follows when a tool is picked some other way.
         if (drawTool != a.tool) { bool in = false; for (int i = 0; i < DRAWER[drawer].n; i++) in = in || DRAWER[drawer].t[i] == a.tool; if (!in) drawer = drawerOf(a.tool); drawTool = a.tool; }
@@ -236,7 +234,7 @@ struct UI {
 #include "ui_scene.h"
     void helpPage() {
         box({ 0, 0, (float)W, (float)H }, C_VEIL); Rect r = { W / 2 - 390 * s, H / 2 - 345 * s, 780 * s, 690 * s }; sheet(r); float x = r.x + 28 * s, y = r.y + 42 * s; text(x, y, "How it works", C_TEXT, 2); y += 34 * s;
-        static const char* L[][2] = { { "Left drag", "Paint, on the canvas or on the glass palette. Pen pressure works." }, { "Click a tube", "Clean brush, that paint. Right-click or Shift-click adds a part to the mix." }, { "Right drag", "With the Ruler on: lays it on the canvas" }, { "R", "Dip again" }, { "1 to 6", "Paint type" }, { "Wheel", "Zoom. Shift + wheel: brush size. Ctrl + wheel: pressure" }, { "Middle drag, Space drag", "Move the view. F fits it again" }, { "[  ]", "Smaller, larger" }, { "Alt + wheel,  or  ,  .", "Turn the tool, even in the middle of a stroke" }, { "Alt + click", "Take a color from the canvas, and see which tubes make it" }, { "W    B    T", "Show wetness. Show the brush or just its outline. Reference picture over the canvas" }, { "No undo", "Like real paint. Wipe it with the Rag, scrape it, or let it dry and paint over it." }, { "Ctrl+S  Ctrl+O  Ctrl+N", "Save, open, new canvas. Ctrl+E: capture the picture, with lens and light. L: the scene" }, { "Ctrl + and Ctrl -", "Interface size" } };
+        static const char* L[][2] = { { "Left drag", "Paint, on the canvas or on the glass palette. Pen pressure works." }, { "Click a tube", "Clean brush, that paint. Right-click or Shift-click adds a part to the mix." }, { "Right drag", "With the Ruler on: lays it on the canvas" }, { "R", "Dip again" }, { "1 to 6", "Paint type" }, { "Wheel", "Zoom. Shift + wheel: brush size. Ctrl + wheel: pressure" }, { "Middle drag, Space drag", "Move the view. F fits it again" }, { "[  ]", "Smaller, larger" }, { "Alt + wheel,  or  ,  .", "Turn the tool, even in the middle of a stroke" }, { "Alt + click", "Take a color from the canvas, and see which tubes make it" }, { "W    B    T", "Show wetness. Show the brush or just its outline. Reference picture over the canvas" }, { "No undo", "Like real paint. Wipe it with the Rag, scrape it, or let it dry and paint over it." }, { "Ctrl+S  Ctrl+O  Ctrl+N", "Save, open, new canvas. Ctrl+E: capture the picture, with lens and light. L: the scene" }, { "Ctrl + and Ctrl -", "Interface size" }, { "F2", "Sculpt instead, and back again. Both keep what they were doing" } };
         for (auto& l : L) { text(x, y, l[0], C_PICK); text(x + 210 * s, y, l[1], C_TEXT); y += 23 * s; } y += 14 * s; text(x, y, "Worth trying", C_TEXT, 1); y += 24 * s;
         static const char* K[] = { "Pour: pick three or four tubes, hold the button until there is a puddle, then tip the canvas about.", "Sprinkle salt or drip alcohol on a wash that is still wet, then wait 10 minutes.", "Tape off a shape or draw with a clear crayon, wash over it, and peel the tape.", "Paint two or three coats in different colors, let them dry, and sand through them.", "New marbling bath (in Wet): drop colors, pull the needle through, lay paper on it.", "Brush on oil, lay metal leaf over it, then move the lamp. Neon paint wants the black light.", "Paint on the glass palette and print it. Or fold the sheet while it is wet.", "Drop clean water into a half-dry wash for a backrun." }; for (const char* k : K) { box({ x + 2 * s, y - 6 * s, 4 * s, 4 * s }, C_PICK); text(x + 16 * s, y, k, C_TEXT); y += 21 * s; }
         if (button({ r.x + r.w - 128 * s, r.y + r.h - 46 * s, 100 * s, 28 * s }, "Paint", true)) help = false;

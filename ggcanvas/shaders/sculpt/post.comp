@@ -1,0 +1,39 @@
+#version 460
+// The glass in front of the lens and the film behind it: diffusion, stars, graduated filters, color, grain.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba16f, binding = 15) uniform readonly image2D iA;
+layout(rgba16f, binding = 17) uniform image2D qA;
+layout(rgba16f, binding = 18) uniform image2D qB;
+layout(rgba16f, binding = 19) uniform image2D qS;
+layout(rgba8, binding = 20) uniform writeonly image2D iOut;
+layout(push_constant) uniform PC { int op, mode, x0, y0, z0, x1, y1, z1; } pc;
+float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+vec3 tap(vec2 uv) { vec2 sz = U.img.xy, q = clamp(uv * sz - .5, vec2(0), sz - 1.001); ivec2 i = ivec2(q); vec2 f = q - vec2(i); ivec2 m = ivec2(sz) - 1; return mix(mix(imageLoad(iA, i).rgb, imageLoad(iA, min(i + ivec2(1, 0), m)).rgb, f.x), mix(imageLoad(iA, min(i + ivec2(0, 1), m)).rgb, imageLoad(iA, min(i + 1, m)).rgb, f.x), f.y); }
+vec3 qtap(vec2 uv) { vec2 sz = ceil(U.img.xy / 4.0), q = clamp(uv * sz - .5, vec2(0), sz - 1.001); ivec2 i = ivec2(q); vec2 f = q - vec2(i); ivec2 m = ivec2(sz) - 1; return mix(mix(imageLoad(qS, i).rgb, imageLoad(qS, min(i + ivec2(1, 0), m)).rgb, f.x), mix(imageLoad(qS, min(i + ivec2(0, 1), m)).rgb, imageLoad(qS, min(i + 1, m)).rgb, f.x), f.y); }
+vec3 grade(vec2 uv) {
+    vec2 d = uv - .5; float ca = U.post[2].z * dot(d, d); vec3 c = ca > 0.0 ? vec3(tap(.5 + d * (1.0 + ca)).r, tap(uv).g, tap(.5 + d * (1.0 - ca)).b) : tap(uv);
+    float bl = U.post[2].x, ha = U.post[2].y; vec3 b = qtap(uv); c = mix(c, b, bl * .6) + b * vec3(1.0, .28, .07) * ha * .35;
+    c *= U.post[0].rgb; float asp = U.img.x / U.img.y; vec2 k = vec2(d.x * asp, d.y);
+    if (U.post[3].x > 0.0) { float a = U.post[3].y, z = dot(d, vec2(sin(a), -cos(a))) - U.post[3].w; c *= mix(1.0, exp2(-U.post[3].x), smoothstep(-U.post[3].z, U.post[3].z, z)); }
+    float v = U.post[1].w; if (v > 0.0) { float r2 = dot(k, k) * v * 1.6; c /= (1.0 + r2) * (1.0 + r2); }
+    if (U.post[6].w > .5) c = vec3(dot(c, U.post[6].rgb));
+    float ct = U.post[1].x, s = .18 * pow(.82 / .18, 1.0 / ct); vec3 x = pow(max(c, 1e-6), vec3(ct)), y = x / (x + pow(s, ct)); float l = max(lum(c), 1e-6), ly = pow(l, ct) / (pow(l, ct) + pow(s, ct)); y = mix(y, clamp(c / l * ly, 0.0, 1.0), .25);
+    y = max(vec3(0), mix(vec3(lum(y)), y, U.post[1].y)); y = mix(y, y * (1.0 - U.post[4].w) + U.post[4].rgb * U.post[4].w, 1.0 - smoothstep(0.0, .5, lum(y)));
+    return pow(clamp(y, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID); ivec2 qs = ivec2(ceil(U.img.xy / 4.0));
+    if (pc.mode == 0) { if (any(greaterThanEqual(p, qs))) return; vec3 c = vec3(0); ivec2 m = ivec2(U.img.xy) - 1; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) c += min(imageLoad(iA, min(p * 4 + ivec2(x, y), m)).rgb, vec3(400.0)); imageStore(qA, p, vec4(c / 16.0, 1)); imageStore(qS, p, vec4(0)); return; }
+    if (pc.mode == 3) { // a star filter draws lines through everything that is very bright
+        if (any(greaterThanEqual(p, qs))) return; vec3 s = vec3(0); int n = int(U.post[5].x); float L = U.post[5].z * float(qs.y); for (int k = 0; k < n; k++) { float a = U.post[5].y + float(k) * 6.2832 / float(n); vec2 d = vec2(cos(a), sin(a)); for (int i = 1; i < 40; i++) { float t = float(i) / 40.0; ivec2 q = p + ivec2(round(d * t * L)); if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, qs))) break; vec3 c = imageLoad(qA, q).rgb; float l = lum(c * U.post[0].rgb); s += c * smoothstep(1.5, 6.0, l) * exp(-t * 4.5); } } imageStore(qS, p, vec4(s * U.post[2].w * .16, 1)); return; }
+    if (pc.mode == 1) {
+        if (any(greaterThanEqual(p, qs))) return; const int st = 1 << pc.op; const float K[3] = float[3](.375, .25, .0625); vec3 s = vec3(0); for (int y = -2; y < 3; y++) for (int x = -2; x < 3; x++) { ivec2 q = clamp(p + ivec2(x, y) * st, ivec2(0), qs - 1); s += ((pc.op & 1) == 0 ? imageLoad(qA, q).rgb : imageLoad(qB, q).rgb) * K[abs(x)] * K[abs(y)]; }
+        if ((pc.op & 1) == 0) imageStore(qB, p, vec4(s, 1)); else imageStore(qA, p, vec4(s, 1)); const float W[6] = float[6](.26, .22, .18, .14, .11, .09); imageStore(qS, p, imageLoad(qS, p) + vec4(s * W[min(pc.op, 5)], 0)); return;
+    }
+    ivec2 os = ivec2(U.post[7].xy); if (any(greaterThanEqual(p, os))) return; vec2 uv = (vec2(p) + .5) / vec2(os); vec3 c = grade(uv);
+    float g = U.post[1].z; if (g > 0.0) { float sc = max(1.0, float(os.y) / 1400.0); vec3 q = vec3(vec2(p) / sc, U.post[7].w); float a = (vnoise(q * vec3(.9, .9, 1)) + vnoise(q * vec3(.45, .45, 1) + 50.0) - 1.0), l = lum(c); c += a * g * .16 * (1.0 - .6 * abs(l * 2.0 - 1.0)); }
+    c += (hash1(ivec3(p, 7)) - .5) / 255.0; // so that soft gradients do not show steps
+    if (U.post[7].z > 0.0) { float w = float(os.x) / float(os.y), a = U.post[7].z; vec2 h = abs(uv - .5) * 2.0, e = a > w ? vec2(1, w / a) : vec2(a / w, 1); if (h.x > e.x || h.y > e.y) c *= .22; }
+    imageStore(iOut, p, vec4(clamp(c, 0.0, 1.0), 1));
+}

@@ -5,6 +5,12 @@ turpentine, oil, acrylic and gum, and those are what flow, mix, dry and get lit.
 
 Run ggcanvas_prebuilt.exe, or build it yourself. Needs a graphics card with Vulkan 1.3.
 
+PAINT AND SCULPT
+  The program has two modes. The Paint and Sculpt buttons at the top left, or F2, go from one to the other. The canvas and the piece
+  of clay or stone both stay as they are while you are in the other one. The first change to Sculpt takes a moment.
+  Dropping a .ggsculpt file on the window goes to Sculpt, dropping a .ggcanvas file goes to Paint.
+  Everything up to the SCULPTING section is about painting.
+
 RESOLUTION
   The Resolution slider, bottom left, sets the size of one cell of the simulation: 0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.075, 0.05,
   0.04, 0.03, 0.02, 0.015 or 0.01 mm. It is also on the New canvas page, which shows what each one takes.
@@ -322,6 +328,69 @@ HOW FAR TO TRUST IT
   the top coat and two under it, older ones count as one. Paint on tape and masks is kept only as a color, as it is thrown away
   with them. Pen tilt and twist have been tested with made-up values, not with a real pen.
 
+SCULPTING
+  This mode is ggsculpt, which is also in the sweatshop as a program of its own. Pieces saved by either open in both.
+  The piece is solid material all the way through, not a skin: what you cut off is gone, what you push aside rises next to the tool,
+  and how it answers depends on what it is made of and how wet, dry or fired it is. When it is finished you light it and photograph it.
+  There is no undo. Clay can be put back, stone cannot. Save before you do something bold: the copy that the painting side keeps
+  against crashes does not cover the sculpture.
+
+  Examples   seven pieces to open, or to watch being made. Esc stops the making, and the piece is yours as it stands.
+  New        pick a material, a shape, a size and how fine the detail is.
+  Workshop   tools on the left, the settings of the chosen tool on the right.
+  Kiln       drying, firing, weather, melting, sand settling.
+  Studio     lamps and backdrop on the left, camera, filters and film on the right.
+
+  Left drag               work with the tool (pen pressure works)
+  Right drag              walk around the piece. Left drag on the empty table does the same
+  Middle drag             move the view
+  Wheel                   closer, further
+  Shift + wheel, or [ ]   size of the tool
+  Ctrl + wheel            pressure
+  Alt + wheel             turn the tool
+  1 to 6                  drawers: Hands, Blades, Stone, Power, Build, Color
+  W                       wheel on or off: the piece spins under the tool, so every touch goes all the way round
+  M                       mirror on or off
+  F                       look at the whole piece
+  Tab                     hide the panels
+  Shift + drag            in the studio: moves the chosen lamp
+  Ctrl + S, O, N, P       save, open, new piece, take the picture
+  F1, F2, Esc             help, back to painting, stop what is running
+
+  Materials
+    Clay and wax      terracotta, stoneware, porcelain, black clay, plasticine, beeswax
+    Stone             Carrara marble, Nero Marquina, alabaster, soapstone, limestone, sandstone, granite
+    Masonry           brickwork (bricks with mortar joints all through), mortar, plaster, solid brick
+    Ice, snow, sand   clear ice, packed snow, sand
+    Each has its own hardness. A tool that is too soft slides over and does nothing: a thumb does not dent marble, and a loop that
+    cuts wet clay will not touch it once it is fired. Parts that are cut loose come off.
+
+  52 tools, each with its own sliders. "Back to usual" resets one.
+    Hands    thumb, pull, pinch, twist, wet finger, lump, coil, slab, paddle
+    Blades   round and square loops, V gouge, knife, needle, steel and toothed ribs, wire, sponge, stamp and roller (9 reliefs)
+    Stone    pitching tool, point, tooth and flat chisels, round gouge, bush hammer, hand saw, rasp, riffler, sandpaper, polishing felt
+    Power    angle grinder, burr, drill, chainsaw, sandblaster, heat gun, hot iron
+    Build    sand bucket, pour sand, lay a brick, mortar, trowel, straw, water spray
+    Color    brush, wash, dry brush, color sponge, airbrush, spatter, rinse
+    Sandpaper runs from grit 36 to 3000. Go through them in order: skip a step and the scratches of the last one stay.
+    Dry sand slides until its slope is about 33 degrees. Damp sand stands until it dries.
+    Wire: draw a line right across the piece.  Twist: hold Alt to turn the other way.
+
+  Color and glaze: acrylic paint, ceramic color, 13 glazes, varnish, and gold, silver, copper or bronze leaf. Glaze goes on as a dull
+  powder and only becomes glass in the kiln. Celadon and copper red need a kiln short of air (Reduction). Fired too cool a glaze
+  stays dry, fired too hot it runs.
+  Clay from wet to fired: shape it wet, dry it (under plastic it dries evenly, too fast and it cracks), bisque fire it at about
+  1000 C, glaze it with the foot left bare, and fire it again. The buttons on the Kiln page set up the usual firings.
+
+  Studio: up to 8 lamps with power, color temperature, gels, grids and shadow patterns, six backdrops, and a camera with sensor sizes,
+  12 to 400 mm lenses, f/1.2 to f/64, tilt and shift, glass filters and eight films. The picture is path traced, so it starts grainy
+  and clears up when you stop moving. Take the picture saves a PNG or JPG, 1920 to 7680 pixels along the longer side.
+
+  Files: pieces go to pieces\ as .ggsculpt, pictures to photos\. Export STL writes the shape as a mesh in millimeters, without colors.
+  Memory: once you have been in Sculpt, it keeps up to a third of the graphics card's memory until you close the program. The New page
+  shows what each detail level takes, from 0.5 down to 0.03 mm for a cell.
+  The examples are built step by step in src\sculpt\shows.h with the same operations the tools use. There are no stored models.
+
 BUILDING
   build.bat needs Visual Studio Build Tools (or g++). With the Vulkan SDK installed it also recompiles the shaders in
   shaders\; otherwise it uses the compiled ones in src\spv. No other libraries.
@@ -339,6 +408,13 @@ BUILDING
   "masters 1 2 3" paints those of the six gallery pictures into gallery\ (1 Ross, 2 Leonardo, 3 van Gogh, 4 Picasso, 5 Rembrandt,
   6 Monet), three at a time; "masters 7" tests the gallery page and the live painting. Add the word film for a video of each.
 
+  "only 52" goes from painting to sculpting and back. A line starting with sculpt runs parts of the sculpting mode's own test:
+  "sculpt tools near ui sand probe", "sculpt shots 1 2 3 4 5 6 7" for the examples (add fine or round), "sculpt thumbs" makes
+  their small pictures again.
+
+  src\sculpt\       the sculpting mode. sculpt.cpp is compiled apart from the rest, sculpt.h is all the painting side sees of it
+  shaders\sculpt\   its shaders
+  src\theme.h       the colors both modes use          shaders\slab.glsl  the plates and buttons both modes use
   src\paint.h       pigments, paints, surfaces, tools, lamps: the numbers to play with
   src\app.h         strokes, time, files                src\ui.h      interface
   src\hairs.h       the brush hairs                     shaders\hair.comp  hairs pressed on the surface
@@ -364,8 +440,8 @@ BUILDING
                     "only 51" pulls single thick strokes and takes them from close by (test_results\trial_*.jpg)
   src\study.h       "only 44" draws a portrait in charcoal and pencil and captures it with each kind of wear
   shaders\look.glsl how paint looks under the lights    shaders\room.frag  the 3D view
-  shaders\stone.glsl  the marble, granite and grain of the interface; shaders\ui.frag puts
-                    them on panels, buttons and sliders. The colors are at the top of src\ui.h
+  shaders\stone.glsl  the marble, granite and grain of the interface; shaders\slab.glsl puts
+                    them on panels, buttons and sliders
   shaders\lens.frag, optics.frag, glow.frag, develop.frag  the camera: what it sees, focus and fringes, glow, the darkroom
   src\chunks.h      memory for the painted parts only, and moving them off the card
   shaders\flow.comp paint moving     shaders\dry.comp    drying, soaking, settling, cracking

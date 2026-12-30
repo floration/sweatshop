@@ -26,6 +26,11 @@ if not exist src\spv mkdir src\spv
 for %%f in (shaders\*.vert shaders\*.frag shaders\*.comp) do (
   "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\%%~nxf.inc" "%%f" || goto shaderfail
 )
+rem The sculpting mode has its own, and shares ui.vert with the painting side
+if not exist src\spv\sculpt mkdir src\spv\sculpt
+for %%f in (shaders\sculpt\*.frag shaders\sculpt\*.comp) do (
+  "%GLSLC%" --target-env=vulkan1.3 -O -mfmt=c -o "src\spv\sculpt\%%~nxf.inc" "%%f" || goto shaderfail
+)
 :compiler
 if not exist src\spv\stroke.comp.inc (echo BUILD FAILED: no compiled shaders and no glslc found & exit /b 1)
 where cl >nul 2>nul && goto msvc
@@ -40,14 +45,14 @@ where cl >nul 2>nul || goto gcc
 echo Building with Visual C++
 if not exist obj mkdir obj
 call :unlock ggcanvas.exe
-cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Foobj\ /Feggcanvas.exe src\main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comdlg32.lib shell32.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /wd4244 /wd4305 /wd4267 /wd4996 /wd4838 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /Ivkheaders /Foobj\ /Feggcanvas.exe /MP2 src\main.cpp src\sculpt\sculpt.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comdlg32.lib shell32.lib
 goto done
 :gcc
 where g++ >nul 2>nul || goto none
 echo Building with g++
 if not exist obj mkdir obj
 call :unlock ggcanvas.exe
-g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -o ggcanvas.exe src/main.cpp -lgdi32 -luser32 -lcomdlg32 -lshell32
+g++ -std=c++17 -O2 -static -mwindows -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Ivkheaders -o ggcanvas.exe src/main.cpp src/sculpt/sculpt.cpp -lgdi32 -luser32 -lcomdlg32 -lshell32
 goto done
 :unlock
 rem A running copy keeps its exe locked, but Windows still lets it be renamed: move it into obj\ so the build can write a new one.
@@ -68,7 +73,9 @@ rem Developer self-test: only runs when obj\autotest exists (obj\ is never commi
 rem paint against how real paint behaves, and leaves pictures and a log in test_results\.
 rem With the word "demo" in that file it paints the landscape in src\demo.h instead.
 rem The word "evening" paints the one in src\demo2.h, with mouse motion ("evening coarse" does it on a coarser grid, much faster).
+rem "sculpt tools ui" runs those parts of the sculpting mode's own test (src\sculpt\test.h lists them).
 if not exist obj\autotest goto ship
+findstr /b /c:sculpt obj\autotest >nul && goto sculpt
 findstr /c:masters obj\autotest >nul && goto masters
 findstr /c:evening obj\autotest >nul && goto evening
 findstr /c:demo obj\autotest >nul && goto demo
@@ -78,6 +85,12 @@ goto ship
 :demo
 start "" /wait ggcanvas.exe --test=15
 type test_results\part15.log
+goto ship
+:sculpt
+set /p "WHICH=" <obj\autotest
+start "" /wait ggcanvas.exe --%WHICH%
+if errorlevel 1 echo THE SCULPTING TEST REPORTED A FAILURE
+type test_results\sculpt.log
 goto ship
 :masters
 set /p "WHICH=" <obj\autotest
