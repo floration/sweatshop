@@ -22,13 +22,22 @@ WHAT IT DOES
             place are all yours, or start from a ready-made room
   Rolls     by hand, from the cup or down the tower; add up, keep highest or lowest, drop the lowest, bonus, list of rolls,
             and a fairness test that throws the die 2000 times
+  Games     32 ready-made ones on the Play page. Each brings its dice and table, and reads the roll by its own rules:
+            D&D       D20 check, advantage, disadvantage, Bless, longsword, ability score, fireball, magic missile,
+                      healing potion, death save, percentile
+            Others    Call of Cthulhu, Vampire, Shadowrun, Blades in the Dark, Apocalypse World, Fate, Savage Worlds,
+                      Alien, Warhammer
+            Tables    Yahtzee, Farkle, poker dice, liar's dice, craps, backgammon, Monopoly, Catan, Risk, King of Tokyo,
+                      Left Center Right, story dice
+            "My dice" plays them with the look of the picked die on your own table. Dark numbers did not count.
+            A game is saved with the scene. Put dice on the table that do not belong and rolls are simply added up again
 
   "The whole set" sends changes to every die, "Only this die" to the picked one. 24 ready-made looks, plus your own.
-  History goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
+  The Past page goes back to any step. Work in progress is kept in %APPDATA%\ggdice.
 
 THE PLATE (theme: Alchemy)
-  The window is an engraved plate with the dice behind an arch. Left: Table (what stands on it), Looks, History, Rolls
-  and the Book, which holds files, pictures, 3D print, views and sound. Right: the picked thing.
+  The window is an engraved plate with the dice behind an arch. Left: Table (what stands on it), Play (games), Looks,
+  Past (history), Rolls and the Book, which holds files, pictures, 3D print, views and sound. Right: the picked thing.
   Sun dials are the numbers: point at the rim, drag the middle up or down, or click it and type. An open eye means on.
   A flask is filled with its color, click it for the color wheel. The snake at the bottom rolls the dice.
 
@@ -56,6 +65,6 @@ BUILDING
   src\vk.h     Vulkan                                    src\stl.h, src\gif.h  3D print mesh, animation
   src\app.h    the studio's state, history, files        src\ui.h     canvas, font, mouse
   src\alchemy.h  the Alchemy theme                       src\panels.h list of themes, view of the table, keys
-  shaders\common.glsl  dice, props and lights
+  src\games.h  ready-made games and their rules           shaders\common.glsl  dice, props and lights
 
   Interface font: Alkhemikal, with T, 7 and 8 redrawn to be easier to read at this size.

@@ -1,6 +1,7 @@
 // app.h - the studio's state: scene set up for the ray tracer, camera, history, files, rolling
 #pragma once
 #include "phys.h"
+#include "games.h"
 #include "snd.h"
 #include "stl.h"
 #include "gif.h"
@@ -23,7 +24,7 @@ struct App {
     HWND hwnd = 0; std::string home, status; double statusT = 0; bool wantFrame = true, noShell = false, sound = true, quit = false; SetDef set; Stage g; World w; Rng rng{ 1 }; int sel = 0, face = 0, tab = 0, on = ON_DIE, selP = 0, selL = 0, dock = 0, hand = ROLL_HAND, scroll = 0; bool all = true, close = false, place = false, hidden = false;
     float yaw = .12f, pitch = .62f, dist = 12.5f; vec3 aim; float yawT = .12f, pitchT = .62f, distT = 12.5f; vec3 aimT; int grab = -1, drag = 0, dragX = 0, dragY = 0, lastX = 0, lastY = 0; vec3 grabV, grabO; bool moved = false;
     std::vector<Step> hist; int at = 0, swaps = 0; GScene gs, prev; int lightN = 0, viewN = 0, level = 0; double lastT = 0; float ms = 0; bool showRoll = false; std::vector<int> rolled; std::vector<std::vector<u32>> thumbs, ownThumbs; std::vector<Preset> own; int brush = 2; std::vector<int> fair; int fairShape = -1; std::string path; std::vector<std::string> recent; int uw = 0, uh = 0;
-    int keep = 0; float bonus = 0; std::vector<std::string> log; std::vector<int> totals; int shot = 1, quality = 1; Look clip; std::string clipFont; bool hasClip = false;
+    int keep = 0; float bonus = 0; std::vector<std::string> log; std::vector<int> totals; int shot = 1, quality = 1; Look clip; std::string clipFont; bool hasClip = false, mine = false; Reading read; int gstate = 0;   // read: what the last roll came to. gstate: what the game remembers. mine: games keep my dice and table
     DieDef& D() { return set.d[sel]; } SceneDef& S() { return set.s; }
 } A;
 static const int TH = 52, LIGHT_GOAL = 150, VIEW_GOAL = 90;
@@ -68,7 +69,7 @@ static void setAim() {
 static bool faceTotalOk(int more) { return (int)A.set.d.size() < 12 && faceTotal(A.set) + more <= 256; }
 static void pickFix() { A.sel = std::max(0, std::min(A.sel, (int)A.set.d.size() - 1)); A.face = std::max(0, std::min(A.face, (int)A.D().face.size() - 1)); A.selP = std::max(0, std::min(A.selP, (int)A.S().prop.size() - 1)); A.selL = std::max(0, std::min(A.selL, (int)A.S().lamp.size() - 1)); if ((A.on == ON_PROP && A.S().prop.empty()) || (A.on == ON_LAMP && A.S().lamp.empty())) A.on = ON_DIE; }
 static std::string layoutKey(const SetDef& s) { std::string k; char b[64]; for (auto& d : s.d) { snprintf(b, sizeof b, "%d %g|", d.shape, d.size); k += b; } for (auto& p : s.s.prop) { snprintf(b, sizeof b, "%d%d%d%d %g|", p.kind, p.style, p.on, p.tray, p.size); k += b; } return k; }
-static void adopt(const SetDef& s) { bool same = layoutKey(A.set) == layoutKey(s); A.swaps++; A.set = s; pickFix(); if (!same) { lineUp(); setAim(); } else restage(); }
+static void adopt(const SetDef& s) { bool same = layoutKey(A.set) == layoutKey(s); A.swaps++; if (A.set.game != s.game) { A.gstate = 0; A.showRoll = false; } A.set = s; pickFix(); if (!same) { lineUp(); setAim(); } else restage(); }
 
 // ---- history: every step is the whole scene as text ----
 static std::string changeName(const std::string& a, const std::string& b) {
@@ -107,9 +108,20 @@ static void roll() {
     A.close = false; int kind = A.hand == ROLL_CUP ? PR_CUP : PR_TOWER; restage(); if (A.hand != ROLL_HAND && (A.hand == ROLL_CUP ? A.g.cup : A.g.tower) < 0) { bool back = false; for (auto& p : A.S().prop) if (p.kind == kind && !back) { p.on = back = true; } if (!back && !addProp(kind)) return; lineUp(); say(kind == PR_CUP ? "Brought a cup to the table" : "Brought a tower to the table"); }
     setAim(); A.showRoll = false; A.grab = -1; A.w.start(A.g, A.hand, A.rng);
 }
+static void lookAtRoll() {   // the dice went somewhere: bring all of them, and the numbers over them, into view. A game looks at the dice only
+    vec3 lo(1e9f), hi(-1e9f); for (auto& b : A.w.b) { float r = World::radius(b); lo = vec3(std::min(lo.x, b.p.x - r), 0, std::min(lo.z, b.p.z - r)); hi = vec3(std::max(hi.x, b.p.x + r), std::max(hi.y, b.p.y + r * 2.4f), std::max(hi.z, b.p.z + r)); }
+    if (!gameFits(A.set)) { if (A.g.grp.empty()) { float e = A.g.area; lo = vec3(std::min(lo.x, -e), 0, std::min(lo.z, -e * .7f)); hi = vec3(std::max(hi.x, e), hi.y, std::max(hi.z, e * .7f)); } else { lo = vec3(std::min(lo.x, A.g.lo.x), 0, std::min(lo.z, A.g.lo.z)); hi = vec3(std::max(hi.x, A.g.hi.x), std::max(hi.y, A.g.hi.y), std::max(hi.z, A.g.hi.z)); } } frameBox(lo, hi, 4.6f * A.g.big);
+}
 static void rollDone() {
+    lookAtRoll();
     A.showRoll = true; A.rolled.clear(); for (auto& b : A.w.b) A.rolled.push_back(World::upFace(b)); std::string t; std::vector<int> v; for (size_t i = 0; i < A.rolled.size(); i++) { const DieDef& d = A.set.d[i]; int f = A.rolled[i]; if (faceCounts(d, f)) v.push_back(g_shape[d.shape].num[f] * (d.shape == D100 ? 10 : 1)); else t += (t.empty() ? "" : ", ") + faceName(d, f); }
-    int sum = (int)A.bonus; std::string parts; if (!v.empty()) { int lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end()); if (A.keep == KEEP_HIGH) sum += hi; else if (A.keep == KEEP_LOW) sum += lo; else { for (int q : v) sum += q; if (A.keep == DROP_LOW && v.size() > 1) sum -= lo; } for (int q : v) parts += (parts.empty() ? "" : " ") + std::to_string(q); A.totals.push_back(sum); parts = std::to_string(sum) + "\t" + parts; if (A.bonus != 0) parts += (A.bonus > 0 ? " +" : " ") + std::to_string((int)A.bonus); } else parts = "-\t"; if (!t.empty()) parts += (v.empty() ? "" : ", ") + t; A.log.push_back(parts); if (A.log.size() > 200) A.log.erase(A.log.begin()); A.wantFrame = true;
+    if (A.log.size() > 199) A.log.erase(A.log.begin()); A.wantFrame = true;
+    if (gameFits(A.set)) {   // the game says what it means
+        A.read = readGame(A.set, A.rolled, (int)A.bonus, A.gstate); Reading& r = A.read; std::string dice; for (size_t i = 0; i < A.rolled.size(); i++) dice += (i ? " " : "") + faceName(A.set.d[i], A.rolled[i]); if (r.sum) A.totals.push_back(r.total); A.log.push_back((r.sum ? std::to_string(r.total) : "-") + "\t" + (r.big.empty() ? dice : r.big)); if (r.big.empty()) r.big = "Total " + std::to_string(r.total); return;
+    }
+    A.read = Reading(); if (A.keep != KEEP_ALL && v.size() > 1) { int lo = -1, hi = -1; auto val = [&](int i) { return g_shape[A.set.d[i].shape].num[A.rolled[i]] * (A.set.d[i].shape == D100 ? 10 : 1); }; A.read.out.assign(A.rolled.size(), 0); for (int i = 0; i < (int)A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) { if (lo < 0 || val(i) < val(lo)) lo = i; if (hi < 0 || val(i) > val(hi)) hi = i; } for (int i = 0; i < (int)A.rolled.size(); i++) if (faceCounts(A.set.d[i], A.rolled[i])) A.read.out[i] = A.keep == DROP_LOW ? i == lo : i != (A.keep == KEEP_HIGH ? hi : lo); }
+    if (v.size() > 1 || (v.size() == 1 && A.bonus != 0)) A.read.big = A.keep == KEEP_HIGH ? "Highest " : A.keep == KEEP_LOW ? "Lowest " : "Total ";
+    int sum = (int)A.bonus; std::string parts; if (!v.empty()) { int lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end()); if (A.keep == KEEP_HIGH) sum += hi; else if (A.keep == KEEP_LOW) sum += lo; else { for (int q : v) sum += q; if (A.keep == DROP_LOW && v.size() > 1) sum -= lo; } for (int q : v) parts += (parts.empty() ? "" : " ") + std::to_string(q); A.totals.push_back(sum); if (!A.read.big.empty()) A.read.big += std::to_string(sum); parts = std::to_string(sum) + "\t" + parts; if (A.bonus != 0) parts += (A.bonus > 0 ? " +" : " ") + std::to_string((int)A.bonus); } else parts = "-\t"; if (!t.empty()) parts += (v.empty() ? "" : ", ") + t; A.log.push_back(parts); if (A.log.size() > 200) A.log.erase(A.log.begin()); A.wantFrame = true;
 }
 static std::vector<int> fairness(int shape, int n) {   // really thrown, one at a time, on every other core
     std::vector<int> c(g_shape[shape].n.size(), 0); std::vector<int> r(n); parallelFor(n, 8, [&](int a, int b) { for (int i = a; i < b; i++) { World w; w.b.resize(1); w.b[0].shape = shape; Rng q(i * 7919 + shape * 131 + 17); w.toss(q); while (!w.advance(.05f, q)) w.hits.clear(); r[i] = World::upFace(w.b[0]); } }); for (int f : r) c[f]++; return c;
@@ -123,6 +135,10 @@ static void fileSave(bool as = false) { std::string p = A.path.empty() ? "my set
 static bool openPath(const std::string& p) { std::vector<u8> b; SetDef s; if (!readFile(p, b) || !loadText(std::string(b.begin(), b.end()), s)) { say("That is not a dice set"); return false; } A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.swaps++; A.set = s; pickFix(); lineUp(); setAim(); setPath(p); remember(true, "Open file"); say("Opened " + baseName(p)); return true; }
 static void fileOpen() { std::string p; if (askFile(false, L"Dice set\0*.dice\0", L"dice", p)) openPath(p); }
 static void fileNew(int k) { A.swaps++; A.set = makeTemplate(k); A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); lineUp(); setAim(); remember(true, "New scene"); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(TEMPLATES[k]); }
+static void gameNew(int id) {
+    DieDef d = A.D(); SceneDef r = A.S(); A.swaps++; A.set = makeGame(id, A.mine ? &d : nullptr, A.mine ? &r : nullptr); A.gstate = 0; A.sel = A.face = 0; A.on = ON_DIE; A.close = false; A.path.clear(); if (!A.mine) { A.hand = ROLL_HAND; for (auto& p : A.S().prop) if (p.kind != PR_TRAY) A.hand = p.kind == PR_CUP ? ROLL_CUP : ROLL_TOWER; }
+    A.yawT = .12f; A.pitchT = .62f; lineUp(); setAim(); remember(true, g_game[id].name); if (A.hwnd) SetWindowTextW(A.hwnd, L"ggdice"); say(g_game[id].name);
+}
 static int cellOf(int die) { int c = 0; for (int i = 0; i < die; i++) c += (int)A.set.d[i].face.size(); return c; }
 static std::string dieFile(int i) { const DieDef& d = A.set.d[i]; char b[48]; snprintf(b, sizeof b, "%s %d mm", d.shape == D100 ? "D100" : SHAPE_NAME[d.shape], (int)(d.size * MM + .5f)); return b; }
 static void fileStl(int what) {   // 0 the picked die, 1 every die, 2 the picked prop
