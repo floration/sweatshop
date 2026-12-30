@@ -1,7 +1,7 @@
 ; renderer, front end: renderer, api, shader, shader_variants, shader_shared
 sub:r_front | + | The best designed part of the renderer. One small API covers Vulkan and Metal, passes are plain structs with their targets, barriers and bindings spelled out, and every shader sits in one table. The weak spots are the seams of a half finished port: screenshots are commented out, some passes are enabled in other files, and settings such as MSAA break when they change while the game runs.
 
-unit:client/renderer/renderer | ? | The frame is easy to follow because RendererSetView declares the passes in order. State changes are where it hurts: render targets are recreated from a handful of last_ globals, and toggling MSAA or typing a bad r_samples goes wrong. TakeScreenshot is an empty shell, and NOMERGE and TODO comments show the port was still moving when this was written.
+unit:client/renderer/renderer | ? | The frame is easy to follow because RendererSetView declares the passes in order. State changes are where it hurts: render targets are recreated from a handful of last_ globals, and switching MSAA while playing goes wrong. TakeScreenshot is an empty shell, and NOMERGE and TODO comments show the port was still moving when this was written.
 @ client/renderer/renderer.cpp
 fullscreen_mesh | + | One oversized triangle instead of a quad: no diagonal seam, no pixels shaded twice, no index buffer. The right way to do a fullscreen pass.
 last_screenshot_date | ? | Still cleared at startup, but the only code that would read it is commented out inside TakeScreenshot. A leftover until screenshots return.
@@ -9,7 +9,7 @@ same_date_count | ? | Counter for two screenshots in one second. A good idea wit
 last_viewport_height | = | Remembers the size to spot a resize. The width next to it doubles as the "first time" flag when it is 0, which is one meaning too many.
 last_msaa | = | Compared once per frame to decide on a rebuild. Fine, though a small struct of last settings with one comparison would beat four loose globals.
 last_shadow_quality | = | Set to ShadowQuality_Count at init so the first frame always differs. Neat, but it rebuilds every render target, not just the shadowmap.
-r_samples | = | The MSAA setting, off by default. Validated against the GPU, only a little too late in RendererBeginFrame.
+r_samples | = | The MSAA setting, off by default. Checked against what the GPU can do before anything uses it.
 r_shadow_quality | ? | Defaults to Ultra, which is four 4096 x 4096 layers of 32 bit depth, 256 MB of video memory. A bold first impression for an integrated GPU.
 TakeScreenshot | ! | The whole body is commented out, yet the screenshot command is registered and the settings menu offers a key for it. Pressing it does nothing and says nothing.
 GetShadowParameters | + | All quality levels readable in four lines. Low repeats 2048 for the cascades it does not use, and a designated initializer would explain the bare 2 and 4 at the end.
@@ -20,8 +20,8 @@ PerspectiveProjection | + | Reversed depth with an infinite far plane: best prec
 InvertPerspectiveProjection | + | Uses the known zero pattern instead of a general 4x4 inverse, so it is cheaper and more exact. Only valid for this one projection, as the name says.
 ViewMatrix | = | Two overloads, one from angles and one from a direction. The second goes through ViewVectors, which has to pick an up vector itself when the sun is straight overhead.
 InvertViewMatrix | + | Transposes the rotation and drops in the position, so no general inverse and no rounding. Asking the caller for the position makes the assumption visible.
-CreateRenderTargets | ! | Going from 4x to Off clears msaa_color but not msaa_depth, so the sky pass pairs a 4x depth buffer with a 1x color one. Turning MSAA on again asks for a new "MSAA color RT" while the old one still exists.
-RendererBeginFrame | ! | r_samples is copied into frame_static before it is checked. Type r_samples 3 and this frame builds targets with 3 samples, then prints that the value is invalid.
+CreateRenderTargets | ! | Going from 4x to Off clears msaa_color but not msaa_depth, so the sky and outline passes pair a 4x depth buffer with a 1x color one. Turning MSAA on again asks for a new "MSAA color RT" while the old one still exists.
+RendererBeginFrame | = | Checks both quality settings before copying them, so a bad r_samples is reset in time. It then compares with four last_ globals to decide whether to rebuild the targets, which one struct and a compare would do better.
 InverseScaleTranslation | + | Inverts only what an orthographic matrix can contain. Six lines, exact, and the name states the limits.
 SetupShadowCascades | ! | m is built from cascade 0 before the texel snapping moves it, so shadow lookups drift by up to half a texel as you move. Every cascade is also centered at the camera, which wastes half of each map.
 RendererSetView | ? | A readable list of passes, but some are created in cg_view, cl_screen and skybox, with only comments marking the gaps. The hand written layout transitions break silently if one of those is skipped.
@@ -129,7 +129,7 @@ TileIndices | = | A fixed 200 bytes per tile, used or not. Wasteful next to a sh
 Decal | + | Position, orientation and atlas rectangle packed into 40 bytes with half floats and 16 bit integers. Tight, and it matters because every tile reads these.
 Light | = | 16 bytes: color, position, radius. Integer positions are fine for lights, nobody will notice half a unit.
 OutlineUniforms | = | Color and thickness. The caller already scales the height with distance, so the shader stays trivial.
-Particle | = | Position stays full precision and the rest is half floats. Carrying start and end values means the GPU can animate a particle with no lookup.
+Particle | = | Position and age stay full precision, the rest is half floats. Carrying start and end values means the GPU can animate a particle with no lookup. Age went from 2 to 4 bytes, and with the padding a particle is now 68 bytes, a bit over one cache line.
 NewParticlesUniforms | = | clear is a u32 used as a bool, the usual way across the C++ and HLSL border.
 ParticleUpdateUniforms | ? | The collision field is sent to the GPU, but the compute shader never reads it. Left over from particles that used to bounce.
 PostprocessPreUIUniforms | = | Zoom effects and the player's color settings in one struct. Seven floats, no surprises.

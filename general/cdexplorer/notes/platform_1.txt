@@ -46,7 +46,7 @@ OSSocketToHandle | + | Adds one, so 0 can mean "no socket" on every system and a
 HandleToOSSocket | = | Takes the one off again and Asserts it isn't zero. In public builds a zero handle becomes -1, which the system refuses, so that ends reasonably too.
 InitNetworking | = | WSAStartup with version 2.2, as since 1996. Failing here is fatal, though somebody might want to walk around offline.
 ShutdownNetworking | ? | A failing WSACleanup crashes a program that was about to quit anyway. During shutdown a log line would be the kinder answer.
-OpenOSSocket | ? | Has a port parameter that it never reads, binding happens elsewhere. If the system has IPv6 turned off, socket() fails and the game stops, where running on IPv4 alone would do.
+OpenOSSocket | ? | The unused port parameter is gone. If the system has IPv6 turned off, socket() fails and the game stops, where running on IPv4 alone would do.
 BindOSSocket | ? | Returns false only if the address isn't available. A port already in use, the classic mistake of starting two servers, ends in a fatal error with a Windows message rather than a hint.
 CloseOSSocket | = | Closing should not fail, so failure is treated as a bug. That finds double closes quickly during development.
 OSSocketMakeNonblocking | = | A separate call instead of an option when opening. Each caller has to remember it, and a forgotten one would freeze a frame.
@@ -61,7 +61,7 @@ InitNetworking | = | Empty, because unix has sockets without a ceremony. The oth
 ShutdownNetworking | = | Also empty, sharing a line style with its partner. No cost and no #ifdef in the caller, a fair deal.
 OSSocketToHandle | = | Descriptor 0 is a legal socket on unix if stdin was closed, so the shift by one isn't just for looks here.
 HandleToOSSocket | = | checked_cast back to int, so a damaged handle gets noticed in debug builds. Identical to the Windows version except for the type.
-OpenOSSocket | = | Same unused port as its twin. macOS needs SO_NOSIGPIPE set on each socket and gets it right here, where nobody can forget.
+OpenOSSocket | = | Same steps as its Windows twin. macOS needs SO_NOSIGPIPE set on each socket and gets it right here, where nobody can forget.
 BindOSSocket | ? | Line for line the Windows logic with errno. EADDRINUSE deserves its own message on a dedicated server more than anywhere else, because there it happens at every hasty restart.
 CloseOSSocket | = | The fatal message says "CloseOSSocket" while all the others name the system call. An EINTR from close is treated as an error too, rare enough to live with.
 OSSocketMakeNonblocking | = | ioctl with FIONBIO instead of the usual two fcntl calls. Works on both Linux and macOS and mirrors the Windows code.
@@ -72,7 +72,7 @@ OSSocketReceive | = | The retry loop for EINTR is right. Same contract as on Win
 OSSocketListen | = | A copy of the Windows version down to the 8. The two files could share this through one header, at the cost of being harder to read.
 OSSocketAccept | = | An interruption is reported as "nobody there" and not retried, which is fine since the caller polls again soon. Returned sockets are blocking until told otherwise.
 WaitForSockets | ? | Builds fd_to_socket in a second loop identical to the first one. If a signal interrupts poll it returns without touching results, and a caller that reads them anyway sees whatever was there before.
-unit:qcommon/platform/threads | = | Threads, locks and semaphores in under 300 lines for three systems, each with the native primitive: SRW locks, pthreads, dispatch semaphores. The Opaque wrapper keeps system headers out of the rest of the engine, and compile times will thank it. One function in the Linux file waits for a time that is over fifty years in the past.
+unit:qcommon/platform/threads | = | Threads, locks and semaphores in under 300 lines for three systems, each with the native primitive: SRW locks, pthreads, dispatch semaphores. The Opaque wrapper keeps system headers out of the rest of the engine, and compile times will thank it. The broken timed wait on Linux was removed together with its only user.
 @ qcommon/platform/windows_threads.cpp
 Thread | = | A HANDLE in a struct of its own, so it can't be mixed up with an event or a file. That is the whole purpose, and it is a good one.
 Mutex | + | SRWLOCK, one pointer in size, no cleanup and no kernel object. Much better than the CRITICAL_SECTION or CreateMutex you still find in old engines.
@@ -108,13 +108,13 @@ Semaphore | = | An unnamed POSIX semaphore, no kernel object until somebody has 
 InitSemaphore | = | Shared between threads and starting at zero, as the two bare zeros in the call would like to tell you.
 DeleteSemaphore | = | Checks sem_destroy, though it hardly ever reports anything useful. Destroying it while somebody waits is undefined and goes unnoticed.
 Signal | = | Posts n times in a loop because POSIX has no batch version. Waking 15 workers takes 15 calls, still cheaper than the jobs they wake up for.
-Wait | ! | The timed version passes timeout_seconds as is, but sem_timedwait wants a clock time, so 1 means January 1970. It returns at once, and the hang detector of public Linux servers spins on a whole core.
+Wait | = | Retries when a signal interrupts it, which sem_wait needs and many forget. The timed version with its 1970 deadline is gone.
 @ qcommon/platform/macos_threads.cpp
 Semaphore | = | Grand Central Dispatch's semaphore, the usual way out because sem_init on macOS always fails. A comment about that would save the next porter an hour.
 InitSemaphore | = | Creates it at zero. dispatch objects crash if released below their starting value, so zero is the only safe number to begin with.
 DeleteSemaphore | = | dispatch_release does the job outside of Objective-C. No result to check, for once.
 Signal | = | One call per count, like Linux. The return value would tell whether a thread woke up, and nobody needs to know.
-Wait | = | Waits forever and can't be interrupted, so no loop is needed. There is no timeout version here, since only Linux servers have the hang detector.
+Wait | = | Waits forever and can't be interrupted, so no loop is needed. The shortest of the three.
 unit:qcommon/platform/sys | = | What was left over after files, sockets and threads moved out: one init call, one fatal error helper and a memory meter. The Windows side does something, the unix side politely does nothing. Returning Optional from the memory query is the right idea, because the caller can tell "unknown" apart from "zero percent" and has a plan for it.
 @ qcommon/platform/windows_sys.cpp
 FatalGLE | ? | Puts the system's own message and the number into the report, which support will be happy about. The text ends in a line break that lands before the number. FatalWSA next door shows how to trim it.

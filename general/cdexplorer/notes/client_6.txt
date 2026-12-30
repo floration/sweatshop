@@ -31,7 +31,7 @@ CL_StartDemo | = | Accepts a name in the demos folder or a full path, extension 
 CL_PlayDemo_f | = | Argument check plus one call. The usage text fits.
 CL_YoloDemo_f | = | Same as CL_PlayDemo_f with true. Its usage text says "demo", copied along with the rest.
 CL_PauseDemo_f | ! | Flips the flag, but CL_Frame has already advanced cls.game_time by then, and that is the clock that fires snapshots. "Paused" demos keep playing in the background.
-CL_DemoJump_f | ! | Finds the + or - but then parses the text with the sign still on it, and SpanToSigned accepts neither. Every relative jump prints the usage text, including both 15 second buttons in the demo menu.
+CL_DemoJump_f | ! | Finds the sign but parses the text with it still on. +15 is refused and prints the usage text. -15 parses now, but wraps in the unsigned Time, so every jump back lands at the start of the demo. Skip the sign first.
 
 unit:client/demo_browser | + | Lists the demos folder at once and fills in server, map and date over the next frames, two milliseconds at a time. Opening the page with hundreds of demos stays smooth without a thread. Putting the metadata at the start of the file was the decision that made this possible.
 @ client/demo_browser.cpp

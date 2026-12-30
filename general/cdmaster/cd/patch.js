@@ -29,8 +29,6 @@ file('source/gameshared/q_comref.h', f => {
 		'#define MASTER_SERVER_URL "http://master.example.com:27950" // TODO: the real one\nconstexpr u8 MASTER_SERVER_GAME = 0; // u6');
 });
 file('source/qcommon/qcommon.h', f => f.swap('constexpr u16 PORT_MASTER = 27950;\n', ''));
-// sizeof( *ai_addr ) is 16, which cuts IPv6 addresses in half
-file('source/qcommon/net.cpp', f => f.swap('sizeof( *addresses->ai_addr )', 'addresses->ai_addrlen'));
 
 file('source/server/server.h', f => {
 	f.swap('\tTime lastMasterResolve;\n', '');

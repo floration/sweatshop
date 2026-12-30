@@ -1,5 +1,5 @@
 ; shaders: s_compute, s_ui, s_inc
-sub:s_compute | ? | Particles live entirely on the GPU and lights are sorted into screen tiles there too. That is the right design for this many effects, and the code is short enough to follow. The edges are less careful: an off by one in the tile loop spoils one tile, and particle age is kept in half precision. The comments are honest about what is still a shortcut.
+sub:s_compute | = | Particles live entirely on the GPU and lights are sorted into screen tiles there too. That is the right design for this many effects, and the code is short enough to follow. The off by one in the tile loop and the particles that forgot to age are both fixed. The comments are honest about what is still a shortcut.
 
 unit:client/renderer/hlsl/particle_compute | = | Moves every particle, drops the dead ones, packs the rest. The atomic counter gives a dense list with no sorting, but the order changes every frame, which can show as flicker in blended smoke. Collision was planned and is gone; the flags for it are still in the shared header. The big TODO about wave operations is good advice nobody needs yet.
 @ client/renderer/hlsl/particle_compute.hlsl
@@ -9,7 +9,7 @@ b_NewParticles | = | Filled by the CPU and copied here by the shader. The commen
 b_PrevParticleCount | = | Read by every thread to know when to stop. In uniform-like use, a structured buffer is a little slow but simple.
 b_NextParticleCount | = | One counter hit by every living particle. Contention is fine at thousands, and the TODO says what to do at millions.
 b_UpdateParams | = | Has a collision field that C++ always sets to 0 and nobody reads. Safe to delete.
-SimulateParticle | ! | Age is a half. From age 4 on its steps are 0.0039, so at a steady 1000 fps (a menu option) adding 0.001 rounds back to the same value. The 5 second rain and menu particles stop aging at 4.0 and never die.
+SimulateParticle | = | Age counts in full precision now, so long lived particles die on time at any frame rate. Angle and speed still add tiny half steps, which only shows as slight drift at very high fps.
 ComputeMain | = | Thread 0 copies all new particles in a loop while the others wait. Fine for small bursts, as the comment says. The early return for dead slots makes the dispatch size forgiving.
 
 unit:client/renderer/hlsl/particle_setup_indirect | + | Six lines that let the GPU decide how much work it has next frame, so the CPU never reads a count back. That avoids the classic one-frame stall. The only oddity is the naming: "compute count" and "next compute count" trade places every frame, so you have to look at the C++ to know which is which.
@@ -47,7 +47,7 @@ u_TileCounts | = | Kept apart from the index lists, so a tile with nothing in it
 SphereCone | = | Distance from a sphere to the cone surface, signed by side. Exact enough, and errs on the safe side. A sphere centered exactly on the axis normalizes a zero vector, which is rare enough to ignore.
 SphereInTile | = | Fills in the camera position and nothing else. It does make the two loops read better.
 CullTile | = | A cone around the tile instead of a frustum, so corners catch a few extra items. The half width is not divided by the distance to the tile center, which makes it more generous toward the screen edge. Safe, slightly slow.
-ComputeMain | ! | The bound check uses > where it needs >=. The dispatch always covers index cols * rows, which lands on the first tile of row 1. That tile at the left edge can show the wrong lights and decals.
+ComputeMain | = | The bound check is >= now, so the extra threads of the last group no longer write over the first tile of row 1. Turning the index into a tile divides by rows, so tiles run down the columns.
 
 sub:s_ui | = | Four small shaders for panels, text, the sniper scope and trails. They do little per pixel and mostly get color space right by turning vertex colors linear in the vertex stage. The text shader is the only one with real work in it and it is well thought out. The imgui and vfx shaders are near copies of each other.
 
@@ -90,11 +90,11 @@ FragmentMain | = | Texture times color. Additive blending does the rest of the l
 
 sub:s_inc | = | The shared toolbox, and the best organized part of the shaders: small files, one topic each, credit given where code was borrowed. Two things have gone stale: the "at infinity" fog depth from before inverted depth, and a whole BSP tracer in GLSL that nothing includes. The rest is solid, and the shadow filter is a good pick.
 
-unit:client/renderer/hlsl/include/common | = | Color conversion, clamped loads, matrix helpers and pointer reads. Everything here is used widely, so a mistake shows everywhere, and there is one: the packed color version of sRGBToLinear bends alpha too. The dated notes about compiler oddities are worth more than most documentation.
+unit:client/renderer/hlsl/include/common | + | Color conversion, clamped loads, matrix helpers and pointer reads. Everything here is used widely, so a mistake shows everywhere, and the one that was in here, alpha bent by the color curve, is fixed. The dated notes about compiler oddities are worth more than most documentation.
 @ client/renderer/hlsl/include/common.hlsl
 PI | ? | No shader uses it. A constant that costs nothing, but it is still dead.
 MASK_CURVED | = | Bit 0 of the surface flags. Lives here so the writer and the reader cannot drift apart.
-sRGBToLinear | ! | The packed uint version runs alpha through the color curve, but C++ stores alpha linear. Particles set to alpha 0.5 draw at 0.21, and 0.25 at 0.05, so muzzle flashes are far fainter than authored.
+sRGBToLinear | = | Leaves alpha alone in every version now, the same as the C++ side, so a particle set to 0.5 is really half visible. Effects tuned by eye before the fix will look stronger than they did.
 DequantizeU8 | = | Does what Dequantize01 further down does for one byte. Either would do.
 LinearTosRGB | + | The exact two-part curve, not a 2.2 power. Alpha is left alone here, as it should be.
 ClampedTextureLoad | = | Asks the texture for its size on every call, four times per pixel in the edge pass. Cheap on most GPUs, and the comment says why the clamp must be there.

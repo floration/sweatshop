@@ -1,7 +1,7 @@
 ; core, group k_math: vectors, numbers, random, time
 sub:k_math | + | Short, typed and pleasant to use. Time as integer flicks, angles with their unit in the name and vector code without a single template trick. The slow parts of debug builds were measured and fixed in one separate file. The mistakes are of the quiet kind: a scale operator that divides and a color conversion that turns the darkest shades black.
 
-unit:qcommon/linear_algebra | ! | Clear, boring vector math, as it should be, with vectorized kernels so debug builds stay playable. But line 195 says "v = v / scale" in operator*= for Vec4 and float, so scaling by 2 halves. I found no caller yet, so it waits for its first victim. The matrix kernels being pulled in by including a .cpp and undefining PUBLIC_BUILD is a trick to respect, not to copy.
+unit:qcommon/linear_algebra | + | Clear, boring vector math, as it should be, with vectorized kernels so debug builds stay playable. The one operator that divided when it should multiply is fixed. The matrix kernels being pulled in by including a .cpp and undefining PUBLIC_BUILD is a trick to respect, not to copy.
 @ qcommon/linear_algebra.h
 Dot | = | One overload per vector size and one for quaternions, all constexpr. Everything else in this file leans on them.
 Length | = | Writes the squares out again where sqrtf( Dot( v, v ) ) would do. In a debug build that saves a function call, which may be the reason.
@@ -24,8 +24,8 @@ format | = | Nine functions of format( fb, ", " ) so that vectors can be printed
 
 unit:qcommon/math | + | Declares the dozen C functions it needs by hand, because the real header is huge and this one is included everywhere. The double versions are deleted, so passing a double is a compile error and not a silent slow path. Both are unusual and both are well judged for a game.
 @ qcommon/math.h
-Radians | = | Multiplies before dividing, so constants fold at compile time but runtime calls cost a division. Folding PI / 180 first would avoid it.
-Degrees | = | The reverse, with the same order of operations. Used mostly where a person will read the number.
+Radians | = | Folds PI / 180 into one constant, so a call is a single multiplication now. Results can differ from before in the last bit.
+Degrees | = | The reverse, folded the same way. Used mostly where a person will read the number.
 Abs | = | Keeps -0 as it is, since -0 >= 0 is true. The smallest int stays negative, as it does in every abs ever written.
 Square | = | Saves writing a long expression twice, which is also how the typos in such expressions get in.
 Cube | = | Nobody calls it. It goes with Square and costs nothing, but unused is unused.
@@ -62,9 +62,9 @@ FP32 | = | A union to look at the bits of a float. Not strictly allowed in C++, 
 FloatToHalf | = | Lets the FPU do the rounding by adding magic numbers, which is clever and hard to read. Do not touch it. The links at the top lead to the commented original.
 HalfToFloat | = | No caller in the game, only the packing direction is used. Useful for a test of the other one, and there is no such test.
 
-unit:qcommon/srgb | ? | The two standard curves, plus overloads for colors that leave alpha alone. The dark end of the conversion to sRGB is broken, see below. The header also promises a float from the one function that returns a byte, and nobody noticed because the .cpp does not include its own header. Including it would have caught that.
+unit:qcommon/srgb | = | The two standard curves, plus overloads for colors that leave alpha alone. Dark colors survive the trip now, and the wrong declaration in the header is gone. The .cpp still does not include its own header, which is how the two could disagree in the first place.
 @ qcommon/srgb.cpp
-LinearTosRGB | ! | The branch for dark values returns linear * 12.92 as a u8 without scaling to 255, so it is always 0. Every sRGB shade from 1 to 10 turns into pure black. It is missing the Quantize01 the line below it has.
+LinearTosRGB | = | The dark end is scaled to a byte like the rest now, so shades 1 to 10 are no longer black. Static, because everybody outside goes through the color overloads.
 sRGBToLinear | = | The exact two part curve and not the 2.2 approximation. A table with 256 entries would beat the powf, if anybody ever converts a lot of these.
 
 unit:qcommon/time | + | Time as an integer count of flicks, a unit that divides evenly by all common frame and sample rates, so nothing drifts. The clock starts at one year, which makes any code that puts absolute time in a float break on the first day and not after a week of uptime. That trick deserves to be stolen.

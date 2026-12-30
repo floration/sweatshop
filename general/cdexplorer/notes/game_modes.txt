@@ -76,7 +76,7 @@ BombDefused | = | Gives the round to the defenders and prints the hero. Another 
 BombExplode | + | In 3 of 100 cases Tyler was careless and the police arrive instead of the explosion. The attackers still get the point. Best easter egg in the code base.
 BombThink | ! | Planted with nobody near and progress 0, it lands in the else and adds progress. The next frame resets it. Defenders see a defuse bar flicker on and off until someone stands on the bomb.
 BombCanPlant | = | Traces the player box down 100 units and asks for walkable ground. Lets you plant during a small jump, which feels generous rather than wrong.
-BombGiveToRandom | ! | Passes a whole SyncScoreboardPlayer to %s in the debug prints, the .name is missing. That is undefined, and it prints a name only by luck. The logic that prefers humans over bots is fine.
+BombGiveToRandom | = | Prefers humans over bots and picks evenly among them. The debug messages pass real names now. Counting first and walking the list again until the chosen number is a little long winded, but clear.
 EnableMovementFor | = | -1 means default speed. Restores abilities at the same time, so freeze and thaw are a matching pair.
 EnableMovement | = | Loops over players who are in the game and on a team. Same loop as in DisableMovement, only the call differs.
 DisableMovementFor | ? | Players may shuffle at speed 100 but not shoot. no_shooting_time is 5000 by hand, and has to be the same as the countdown length in RoundNewState.

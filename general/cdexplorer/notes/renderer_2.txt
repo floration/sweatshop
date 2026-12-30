@@ -1,5 +1,5 @@
 ; renderer, what gets drawn: gltf, cdmap, material, text, skybox, noise, dds
-sub:r_draw | ? | Models, maps, materials, text and sky. The data formats are small and well chosen, sprites end up in one packed atlas, and artists can hotload nearly everything. Behind that are features that did not survive the move to the new API: material blending and 3D text no longer work, map models ignore their draw options, and materials are looked up by hash for every node, every frame.
+sub:r_draw | ? | Models, maps, materials, text and sky. The data formats are small and well chosen, sprites end up in one packed atlas, and artists can hotload nearly everything. Behind that are features that did not survive the move to the new API: material blending no longer works, map models ignore their draw options, and materials are looked up by hash for every node, every frame.
 
 unit:client/renderer/gltf | ? | Loads glTF into flat node arrays and animates them in very little code, and lights or effects can be placed as nodes in Blender. It leans on unwritten rules though: uniform scale, one primitive per mesh, tightly packed vertices, fewer than 256 nodes. The inverse transform used to attach things to hands is wrong for rotated parents.
 @ client/renderer/gltf.cpp
@@ -147,7 +147,7 @@ ColorGen | ? | args is a color, a scale or a single alpha depending on type and 
 BoundedString | ? | Marked TODO and cuts names at 64 characters without a word. A long texture path then no longer finds its .cdtexture file.
 Sprite | + | Layer, rectangle and trim in 18 bytes of 16 bit values. The shader uses the same encoding, so nothing has to be converted on the way.
 
-unit:client/renderer/text | ? | Distance field text that stays sharp at any size and slots into the ImGui draw list, so text and UI sort together. Limits are Latin-1 only and no kerning. Font pointers may be null, and only some of the functions check for it. The 3D text path did not survive the renderer rewrite.
+unit:client/renderer/text | = | Distance field text that stays sharp at any size and slots into the ImGui draw list, so text and UI sort together. 3D text has its shader back since the last round. Limits are Latin-1 only and no kerning. Font pointers may be null, and only some of the functions check for it.
 @ client/renderer/text.cpp
 Font | = | Atlas, bind group and glyph metrics by value. The 256 glyph table is in here too, so copying a Font is not cheap, though it happens only once.
 fonts | = | A fixed array, so pointers handed out by RegisterFont stay valid. A growing one would have been a nasty surprise.
@@ -159,7 +159,7 @@ DrawFittedText | = | Measures at size 1 and scales to fit the box, neat. A strin
 DrawText | ? | Four overloads. The plain ones survive a missing font, the aligned one reads font->metadata right away, so the same mistake is harmless or fatal depending on the overload.
 TextVisualBounds | ? | The one place that measures text, but the width starts at 0 and uses advances, so it is not quite the visual width. Expects a valid font, unlike the drawing code.
 TextBaselineBounds | = | Same width with a fixed height from the font, so lines do not jump when a letter has a tail. Good reason for a second function.
-Draw3DText | ! | Uses shaders.text, which is only built for the 2D ImGui vertex layout. The draw is skipped with "No shader variant" every frame, so a map's name in the intro casts a shadow but cannot be seen.
+Draw3DText | = | Has its own mesh variant of the text shader now, so a map's name in the intro shows up and not only its shadow. Easy to lose again, as a missing variant only prints a message and skips the draw.
 @ client/renderer/text.h
 XAlignment | = | Left, center, right. An enum per axis is easier to handle than nine combined values.
 YAlignment | + | Ascent, middle, baseline and descent, named after the font metric they use. More precise than top and bottom, which nobody agrees on.

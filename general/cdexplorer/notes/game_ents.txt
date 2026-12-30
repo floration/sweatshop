@@ -2,7 +2,7 @@
 unit:game/g_func | ? | Doors, rotators and trains, old Quake 2 code put on top of a new idea: position as a formula of time, so clients draw movers perfectly. The two halves do not quite agree yet. The old code still pauses and pushes by velocity, the formula does not care, and stopped movers keep their humming sound. Doors work well in play, trains are where it creaks.
 @ game/g_func.cpp
 G_AssignMoverSounds | + | Three sounds with a map override and a default each. Short, and it saves the same three lines in every spawn function.
-Move_UpdateLinearVelocity | ! | The position follows the clock, and the clock does not stop when something is in the way. A train with BLOCK_STOPS that a player holds up for two seconds jumps ahead by two seconds of travel once it is free.
+Move_UpdateLinearVelocity | ! | The position follows the clock, and the clock does not stop when something is in the way. A blocked train jumps ahead once it is free, by the time it stood still. Rare, because one player alone does not count as an obstacle.
 Move_Done | = | Calls the end function, then the stop callback. The commented line at the bottom shows somebody was unsure about switching the linear movement off here.
 Move_Watch | = | Looks at the clock every frame until the time is up, although the end was known at the start. One nextThink would do, but this version is hard to get wrong.
 Move_Begin | = | Direction, speed, clock, go. It still sets a velocity next to the formula, the old and the new way side by side.
@@ -28,19 +28,17 @@ func_train_find | = | Places the train at its first corner one frame after spawn
 train_use | ? | Stops by zeroing velocity and nextThink, with the time formula and the sound still on. The same loose end as in train_wait, one stop function would fix both.
 SP_func_train | = | Speed 100, damage 100, target required and complained about when missing. BLOCK_STOPS sets damage to 0, so the polite train is also the harmless one.
 
-unit:game/g_trigger | ? | Push, hurt and teleport volumes, close to their Quake originals. The shared wait timer belongs to the trigger rather than to the person in it, so two players in the same volume get in each other's way. trigger_hurt is the sad case: it is never linked into the world, so out of the box it hurts nobody.
+unit:game/g_trigger | ? | Push and hurt volumes, close to their Quake originals. The teleporters are gone.The shared wait timer belongs to the trigger rather than to the person in it, so two players in the same volume get in each other's way. trigger_hurt is the sad case: it is never linked into the world, so out of the box it hurts nobody.
 @ game/g_trigger.cpp
 G_TriggerWait | ? | One timer per trigger, not per player. Two people landing on a pad within 100 ms means one flies and the other does not.
 InitTrigger | = | Three lines that make something a trigger. It hides the entity from clients, and trigger_push takes that back right after.
 G_JumpPadSound | = | Plays from the middle of the volume, since brush triggers have no useful origin. Correct and small.
 trigger_push_touch | ? | The timer is used up before checking what touched it, so a passing rocket can spend the pad's 100 ms for you. Grenades get thrown too, which makes for great trick shots.
-trigger_push_setup | ! | Flight time is the square root of the height difference. Put the target lower than the pad and that is the root of a negative number, so the push is NaN. With no target the pad deletes itself without a message.
+trigger_push_setup | ! | Flight time is the square root of the height difference. Put the target lower than the pad and that is the root of a negative number, so the push is NaN, or a float trap in dev builds. A pad without a target key deletes itself silently.
 SP_trigger_push | = | Sound, team and wait, each with a sensible default. The Painkiller style pad that keeps your sideways speed hides behind flag 1.
 hurt_use | ? | The branch that makes it work only once can never run, since use is only set for toggle triggers. A trigger that starts off and is no toggle therefore stays off forever.
 hurt_touch | ? | The wait is shared, so in acid with two players only the first gets burned each tick. The noise key is read when spawning and never played, you suffer in silence.
 SP_trigger_hurt | ! | Every other trigger ends with GClip_LinkEntity, this one does not, so it never enters the collision grid and touches nobody. Only a toggle trigger starts to work, once something uses it.
-TeleporterTouch | = | Takes the first destination with the name, while jump pads and trains pick one at random. Players in a hurry also share one cooldown at the door. The entrance sound is a good cue for others.
-SP_trigger_teleport | = | Refuses to exist without a target and says so in the console. It could say which teleporter it was, the doors and trains do that better.
 
 unit:game/g_jumppad | ? | The newer jump pad with a model of its own, so mappers place a thing instead of drawing a brush. The launch math was copied from trigger_push together with its flaw, and the trigger box is built from too few corners. The default push straight up works fine, which is probably what every map uses.
 @ game/g_jumppad.cpp
@@ -68,7 +66,7 @@ SP_target_position | = | Empty on purpose. It is a point with a name for others 
 
 unit:game/g_shooter | ? | A map entity that fires a player's weapon every so often, a great toy for traps. It dates from before weapons looked at who is holding them, and most projectile weapons now expect a player there. A flash of the old idea is still visible, but as it stands it is not safe to put into a map.
 @ game/g_shooter.cpp
-Shooter_Think | ! | Fires through G_FireWeapon, where WeaponProjectileStats reads the spread from self->r.client. A shooter has no client, so a map with a rocket or grenade shooter takes the server down at its first shot.
+Shooter_Think | ! | Fires through G_FireWeapon, which reads the spread from a client that a shooter does not have. It cannot happen today only because the spawn code never parses the weapon key, so no shooter ever fires. Fix both together.
 SP_shooter | ? | Finds the weapon by comparing name hashes one by one, fine for a spawn. A misspelled name ends in a shooter that does nothing and does not tell the mapper.
 
 unit:game/window | = | Breakable glass in 21 lines, a sound and it is gone. The start of something every map could use, windows change sight lines and give away positions by ear. For now there are no shards and no way to choose how much a pane can take.

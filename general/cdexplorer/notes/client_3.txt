@@ -18,7 +18,7 @@ unit:client/keys | + | One table holds each key's enum, ImGui key, SDL scancode,
 binds | = | One command text per key, owned copies. Two keys can share a command, but a key can't hold two, which is how people expect it.
 pressed | = | Remembers what is down so everything can be released when a menu opens. Without it players would keep running into walls.
 KeyInfo | + | Optional for the scancode instead of an unknown value, with a comment saying why an unknown value would match real events. Someone got bitten and wrote it down.
-keys | + | The heart of the file, a constexpr table that reads like documentation. Two gaps: NumLock is in the enum but not here, and the extra key next to left shift on European keyboards is missing.
+keys | + | The heart of the file, a constexpr table that reads like documentation. One gap: the extra key next to left shift on European keyboards is missing.
 KeyFromName | = | Ignores case, so hand-written configs work either way. Linear search, called only for bind commands.
 BindKeyCmd | + | With one argument it shows the current bind, which is handy. The command is taken as the raw text from the first to the last argument, so spacing survives and most people never need quotes.
 UnbindKeyCmd | = | Checks the key name and tells you when it's wrong. Same shape as BindKeyCmd, nothing surprising.
@@ -38,4 +38,4 @@ KeyFromSDL | = | Uses scancodes, so binds follow the position on the keyboard an
 KeyFromImGui | = | The settings menu uses it to catch a key for rebinding. ImGuiKey_None would match Mouse 6, but the caller only passes real keys.
 WriteKeyBindingsConfig | ? | Writes plain bind commands, so the config is simply a script. Quotes inside a command are not escaped, and a bind like say "hi" comes back broken after a restart.
 @ client/keys.h
-Key | = | Own enum instead of SDL's or ImGui's, so libraries can be swapped, as happened when GLFW went away. Key_NumLock has no row in the table and can never be bound.
+Key | = | Own enum instead of SDL's or ImGui's, so libraries can be swapped, as happened when GLFW went away. The one entry that had no row in the table, NumLock, is gone now, so enum and table match.

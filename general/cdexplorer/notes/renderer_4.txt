@@ -1,5 +1,5 @@
 ; renderer, back ends: Metal, the shared part and the private header
-unit:client/renderer/metal_backend | ? | Half the size of the Vulkan file for the same interface, and it shows what a good fit the API is. It looks like a port in progress: 16 bit vertex formats, MSAA, scissor and shadow comparison all have slips, and heaps are never announced to the encoders. Nothing deep, but it needs a week on a real Mac with validation switched on.
+unit:client/renderer/metal_backend | ? | Half the size of the Vulkan file for the same interface, and it shows what a good fit the API is. The last round of fixes took out most of the slips: vertex formats, sample counts, scissor, shadow comparison and leaking pipelines. Still open are the MSAA resolve targets and the heaps, which are never announced to the encoders.
 @ client/renderer/metal_backend.cpp
 NSString | = | Shortens the longest call in the file. The strings are autoreleased, so they live until the end of the frame's pool.
 ArgumentBufferEncoder | = | Metal's encoder plus name lookups, the counterpart of the push descriptor template. The encoder is a counted object that nobody releases.
@@ -20,7 +20,7 @@ allocations | = | Same pool and size as in Vulkan. The type name matches too, wi
 textures | = | The other inline copy of the pool in material.cpp. Only one backend is compiled per platform, so they never meet.
 bind_groups | ? | Metal allocates a new argument buffer on each hotload and drops the old one, so the slots are stable but the memory behind them is not.
 render_pipelines | = | The same 128 slots as the Vulkan side. Keeping the limits equal avoids surprises on one platform only.
-compute_pipelines | ? | Fills up during hotloading, since NewComputePipeline always takes a new slot. 128 slots and three shaders make about 40 reloads.
+compute_pipelines | = | 128 slots for three shaders. Hotloading gives its slot back now, so the pool no longer fills up while you work on a shader.
 AllocateGPUMemory | = | A placement heap with one buffer covering it, so buffers and textures share a block as in Vulkan. A neat way to make both backends behave alike.
 AllocateCoherentMemory | = | Shared storage gives a pointer for free. Shorter than the Vulkan version by all the mapping code.
 AddDebugMarker | + | Metal can name ranges inside a buffer, and this uses it, so a capture shows what each suballocation is. Worth the odd empty function on Vulkan.
@@ -33,20 +33,20 @@ CopyGPUBufferToBuffer | = | One call through the blit encoder. Handles go in, so
 CopyGPUBufferToTexture | = | Works out bytes per row in blocks, which Metal wants and Vulkan does not. The one place BlockSize is really needed.
 samplers | = | Fixed array by enum, same as Vulkan. Four objects made at startup.
 SamplerWrapToMetal | = | A switch without a return at the end. Fine while the enum has two values, a compiler warning for the future.
-NewSampler | ! | The shadow comparison is Less, but the shadow maps use reversed depth and Vulkan uses GREATER_OR_EQUAL. Lit and shadowed areas trade places on a Mac.
+NewSampler | = | Shadow comparison is GREATER_EQUAL now, the same as Vulkan and what reversed depth needs. Any later change to one of the two has to be made in both by hand.
 DepthFuncConfig | = | Two fields so that InitDepthFuncs reads like a table. Good use of designated initializers.
 NewDepthFunc | = | Wraps the create and release dance. defer keeps it leak free in four lines.
 depth_funcs | = | Metal wants these baked into objects, so all six are made up front. Vulkan just has a constant table.
 InitDepthFuncs | = | Less maps to Greater for reversed depth, the same as in Vulkan. Six entries by hand, all correct.
 TextureFormatToMetal | = | Complete, same order as the Vulkan one. A_U8 gets a real alpha format here, so no swizzle trick is needed.
-NewBackendTexture | ! | Picks a multisample texture type but never calls setSampleCount. With 4x MSAA the render targets do not have the 4 samples the pipelines were built for.
+NewBackendTexture | = | Sets the sample count now, so a multisample target really has its samples. The swizzle table repeats the one in the Vulkan backend by hand and has to be kept equal to it.
 DeleteBackendTexture | = | Release and done. The space in the heap is not reused, the same limitation as in Vulkan.
 SwapchainIsNotsRGB | ? | Returns false for BGRA8Unorm, the very format InitRenderBackend picks, and that one is not sRGB. The NOMERGE note above knows about it.
 NewMaterialBindGroup | + | Encodes into the staging buffer because encoders cannot write private memory. The comment explains it, and it saves the next person an afternoon.
-VertexFormatToMetal | ! | All six 16 bit formats return the 8 bit UChar versions. Skinned models with 16 bit joint indices read the wrong bones and fall apart.
+VertexFormatToMetal | = | The six 16 bit formats return UShort types at last, so joint indices arrive whole. A plain table, and the compiler warns when a format is missing.
 StripPrefix | = | Small helper for names the shader compiler decorates. Returns the string unchanged when there is no prefix.
 ParseArgumentBuffer | = | Asks Metal for the reflection data instead of parsing it by hand, so a fraction of the Vulkan effort. The inner loop reuses i and name, legal but easy to misread.
-DeleteRenderPipeline | ? | Frees the pipeline states but not the two argument encoders, so every shader hotload leaks a few.
+DeleteRenderPipeline | = | Releases the argument encoders too since the last round. All callers wait for the GPU first, which is what makes a direct release safe.
 SpanToDispatchData | = | Metal takes shader code only in this wrapper. It copies the data, so the asset can go away.
 NewRenderPipeline | = | Same structure as in Vulkan, and here failures print the reason and stop. That is how the Vulkan side should behave.
 SelectRenderPipelineVariant | = | Line for line the Vulkan logic. Could move to the generic file if the pipeline types were templated, but it is two lines.
@@ -59,8 +59,8 @@ EncodeAndBindArgumentBuffer | = | Three similar loops for buffers, textures and 
 PrepareDraw | = | Mirrors the Vulkan version step by step. Buffer addresses go in as plain bytes, Metal's answer to push constants.
 EncodeDrawCall | ? | Without an index buffer first_index is ignored, and a NOMERGE TODO says so. Vulkan honors it, so the two would draw different things.
 EncodeIndirectDrawCall | = | Both argument layouts match Vulkan's, so the same compute shader can fill them. That is why the front end needs no special case.
-EncodeScissor | ! | The height is s.y instead of s.h. Each clipped UI element gets a scissor as tall as its distance from the top, so lists and text near the top of the screen vanish.
-NewComputePipeline | ? | Ignores old_pipeline: every hotload takes a new slot and the previous pipeline stays alive. The descriptor is never released either.
+EncodeScissor | = | Uses the height as the height now. No scissor means the full target, remembered in the command buffer when the pass begins.
+NewComputePipeline | ? | Hotloading reuses its slot now and the name is a real copy. It deletes the old pipeline before it knows the new one compiles, but as every error here ends in abort, that changes nothing. The descriptor is still never released.
 PrepareCompute | = | Shorter than Vulkan because EncodeArgumentBuffer is shared with rendering. A good bit of reuse.
 SubgroupSize | ? | Uses the biggest threadgroup the pipeline allows instead of the 64 the shaders declare. It looks like compute could then run with more threads than it was written for.
 EncodeComputeCall | = | Metal wants the threadgroup size on each call, Vulkan reads it from the shader. The rest is identical.
@@ -76,6 +76,7 @@ UseGPUSlabAllocator | ? | Has the right idea, telling Metal about every heap, bu
 UseAllocators | ! | The body is commented out with a TODO. The buffers and textures are only reached through addresses and argument buffers, and Metal needs useHeap for that, so the GPU may read memory that is not there.
 NewRenderPass | ! | Both resolve textures are set to target.texture instead of target.resolve_target. With MSAA on, the image resolves into itself and the real target stays empty. The NOMERGE MSAA note is honest.
 NewComputePass | = | Serial dispatch, so calls within one pass need no barriers. Between passes the event does the ordering.
+DeleteComputePipeline | = | New, and the twin of the render version: name, encoder, pipeline state. Used by hotloading and by shutdown, so there is one place to keep right.
 
 unit:client/renderer/generic_backend | + | The part both backends share: a slab allocator for things that stay, per frame arenas for things that do not, and a staging buffer. It fits in 350 lines and explains its odd corners. The price of the simplicity is that nothing in a slab is ever freed, so hotloading and changing settings only ever use more memory.
 @ client/renderer/generic_backend.cpp

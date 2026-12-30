@@ -55,7 +55,7 @@ BulletImpact | = | The comment calls the lifetime scale a hack for shotgun decal
 WallbangImpact | = | Only draws if the surface really can be shot through. Shares the leftover scale parameter with BulletImpact.
 GetMuzzleTransform | = | One question, three answers: view weapon, other player or plain entity. Good to have in one place, since every tracer starts here.
 RailTrailParticles | = | One particle every 4 units with a limit of 256. After about 1000 units they simply get spaced out, which nobody notices on a beam.
-FireRail | ! | Ignores the viewer in the trace, not the shooter. When somebody else fires, the ray starts inside their own box and stops there, so their beam has no length. from_origin is never true either.
+FireRail | ! | Ignores the viewer in the trace, not the shooter. When somebody else fires, the ray starts inside their own box and stops there, so the beam is a stub at their gun and the hit effect plays in their face. from_origin is never true either.
 CG_LaserBeamEffect | ? | Always asks for the alternate fire range, and the comment admits it is a guess. In first person it also calculates laserPoint and then never looks at it.
 CG_Event_LaserBeam | ? | Takes the range of the rail alternate fire even for the laser gun, whose range is half as long. The variable called range is a duration in milliseconds, to round it off.
 CG_FireWeaponEvent | ? | Weapon to animation is a switch without a default, and Bat, Pistol, Scout, Sticky and Sawblade are missing. They fire without moving in third person.

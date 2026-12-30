@@ -8,7 +8,7 @@ mod:client | ? | The best and the worst of the engine side by side. Loading asse
 
 mod:cgame | = | Prediction is the hard part of a shooter and it is solid here: the client runs the same movement code as the server and corrects itself. Effects and the HUD reload while you play. What drags it down is half finished ports, such as trails, the demo camera and the weapon motions, and event numbers packed by hand on the server that the client unpacks differently.
 
-mod:renderer | ? | Written from scratch by people who know what they are doing: a small interface over Vulkan and Metal, typed handles, and structures shared with the shaders so they cannot drift apart. It is also in the middle of a move. Screenshots do nothing, textures only ever use their largest size, errors from the driver are ignored, and Metal is clearly behind. Finish the move and this becomes the best module.
+mod:renderer | ? | Written from scratch by people who know what they are doing: a small interface over Vulkan and Metal, typed handles, and structures shared with the shaders so they cannot drift apart. It is also in the middle of a move. Mipmaps work again and Metal caught up a lot, but screenshots do nothing and errors from the driver are ignored. Finish the move and this becomes the best module.
 
 mod:audio | + | One file, clean and complete: a small interface, a fixed number of voices, decoding on several threads, live reload and proper error checks. Easily the most finished module. The one real flaw is that looping sounds stay where they started instead of following the thing that makes them.
 
@@ -16,8 +16,8 @@ mod:shared | + | The rules of the game, compiled into both client and server, wh
 
 mod:core | + | A home made replacement for the C++ standard library that is small, quick to compile and pleasant: spans, arenas, typed handles, leak tracking and time as whole numbers. Reading and writing messages share one function, so the two sides cannot disagree. The older Quake parts, meaning the console, cvars and the packet channel, are where nearly all the plain bugs are.
 
-mod:platform | + | One small interface and one file per system, with no ifdefs leaking into the game. Text is UTF-8 everywhere except right at the Windows border, as it should be. Watching for changed files and the timed wait on Linux need another look, and the network part gives up too easily on errors it could simply log.
+mod:platform | + | One small interface and one file per system, with no ifdefs leaking into the game. Text is UTF-8 everywhere except right at the Windows border, as it should be. Watching for changed files needs another look, and the network part gives up too easily on errors it could simply log.
 
 mod:server | = | Small and easy to follow, and the most qfusion code left anywhere. Players are recognized by session and not by address, so a changed connection does not kick you, and demos are recorded by a pretend player who sees everything. Lovely trick. The map change code still believes in a world that no longer exists and could lose half its lines.
 
-mod:game | ? | The best ideas and the most slips. Rewinding everybody to where you saw them, health that survives a class change as a fraction, a chat you can hear typing: great taste. But numbers in the weapon table do not always reach the game, vote cooldowns last 83 minutes, and Gladiator skips its last team when it hands out weapons. An afternoon of playing with this list open would fix a lot.
+mod:game | ? | The best ideas and the most slips. Rewinding everybody to where you saw them, health that survives a class change as a fraction, a chat you can hear typing: great taste. But numbers in the weapon table do not always reach the game, votes without an argument can not be called, and Gladiator skips its last team when it hands out weapons. An afternoon of playing with this list open would fix a lot.

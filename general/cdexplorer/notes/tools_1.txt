@@ -99,7 +99,7 @@ Pow | ? | Only ever called with one third, so cbrtf would do and would also take
 Clamp | ? | A Vec3 clamp for picking curve parameters. Same status as the rest: dead code.
 DistanceToBezier | ? | A respectable port of a famous formula, with the ends extended as lines. It breaks for straight segments because kk is 1 / 0, and it sits in an #if 0 with two more #if 0 inside.
 CopySpan2DFlipY | = | Flips rows while copying, since the library counts from the bottom and images from the top. The size check up front is good.
-main | ! | The mystery * 0.5f is 1024 / unitsPerEm, so it only suits fonts with 2048 units per em. One with 1000, which is common, gets its glyphs shifted and cut off. The range also stops short of 0xff.
+main | ! | The mystery * 0.5f is really unitsPerEm / 4096, so it only suits fonts with 2048 units per em. One with 1000, which is common, gets its glyphs shifted about twice too far and cut off. The range also stops short of 0xff.
 
 unit:tools/dieselfont/font_metadata | = | The contract between the font tool and the game, shared as one header so both sides always agree. 256 glyph slots cover Western Europe and nothing else, so Polish, Russian or Korean names show as question marks. For a game with an international crowd that is the first thing to outgrow.
 @ tools/dieselfont/font_metadata.h

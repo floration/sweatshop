@@ -12,8 +12,6 @@ G_Client_InactivityRemove | ? | Moves idlers to spectators, which a round game w
 G_ClientGetStats | = | One line accessor that trusts you to hand it a client. Fine as a shorthand, no more than that.
 G_ClientClearStats | ? | Nobody calls it. The places that reset a score assign an empty struct through G_ClientGetStats instead, so this one can go, null checks and all.
 G_ClientRespawn | ? | Handles spawning, ghosting and joining the spectators in 120 lines, with fields saved, wiped and restored by hand. Forget one new field here and it silently resets on every respawn.
-G_PlayerCanTeleport | = | Leans on the order of the pm_type enum with a greater than test. Letting spectators use teleporters is a kind touch.
-G_TeleportPlayer | + | Keeps your horizontal speed and turns it toward the exit, so fast players come out fast. Whoever stands on the exit dies, which is brutal but at least a rule everybody can learn.
 ClientBegin | + | Puts a newcomer straight on the team that needs a player and only falls back to spectating. No team menu between you and the game, exactly right for something this quick.
 ValidateAndTrimName | ? | Decodes UTF-8 only to refuse everything outside ASCII, and the upper bound refuses the tilde too. A bad name silently becomes Player, with no message telling you why.
 G_SetName | + | Adds (2), (3) and so on to duplicates, and shortens the name first so the number always fits. The loop can not run past MAX_CLIENTS. This is the careful version most games skip.
@@ -33,7 +31,7 @@ G_GivePerk | + | Keeps the fraction of health when the maximum changes, so swapp
 unit:game/p_view | = | Builds what each client sees and hears at the end of a frame. Damage feedback is well tuned, while the camera part carries Quake leftovers, including a death camera that calculates an angle and throws it away. Small file, a tidy afternoon would fix all of it.
 @ game/p_view.cpp
 G_ProjectThirdPersonView | = | Museum piece from Quake: a third person angle that is always 0 is still fed through sine and cosine, and the last AngleVectors result goes unused. The trace that keeps the camera out of walls is worth keeping.
-G_Client_DeadView | ! | It works out the yaw toward your killer and stores it in ps.viewangles, then overwrites that with ent->s.angles a few lines later. So the death camera never follows the killer, it keeps the angle you died with.
+G_Client_DeadView | ! | It works out the yaw toward your killer and stores it in ps.viewangles, then overwrites that with ent->s.angles a few lines later. So the death camera looks where the killer stood when you died and never follows him.
 G_ClientAddDamageIndicatorImpact | + | Keeps one running direction weighted by damage instead of a list of hits. Two shooters blend into one arrow between them, a fair price for so little code.
 G_ClientDamageFeedback | = | Hit sounds in steps at 35, 20 and 10 damage tell you what landed without looking, and a kill sound beats them all. Shame the steps are bare numbers in a chain of ifs.
 G_ClientSetStats | = | Short copy of player facts into the snapshot. Spectators get their health forced to 0 here, and the team is copied twice under two names.
@@ -82,7 +80,7 @@ G_AddCommand | + | Asserts that a slot is still free, so two features can not qu
 G_InitGameCommands | + | One list you can read top to bottom to learn everything a player may ask for. Some entries are lambdas and some are functions, but that is all there is to complain about.
 ClientCommand | = | Every command refreshes the activity clock, so voting or chatting counts as being present. Generous, and better than kicking someone who is busy typing.
 
-unit:game/g_callvotes | ? | Good bones: a table of votes with validate and execute functions, clear messages, early failure when a vote can not pass. Then two small mistakes in the shared part spoil it: votes without an argument can not be started, and the cooldown between votes is 83 minutes. Both look like nobody called a second vote after a refactor.
+unit:game/g_callvotes | ? | Good bones: a table of votes with validate and execute functions, clear messages, early failure when a vote can not pass. The cooldown between votes is a sane 5 seconds now. What still spoils it is the argument check: votes that take no argument, such as start or timeout, can not be started at all.
 @ game/g_callvotes.cpp
 clientVote | + | Yes, no or nothing as an Optional bool. Much nicer than the usual -1, 0, 1 that everybody reads wrong once.
 lastclientVote | = | Remembers when you last changed your mind. It is not cleared with the vote or the slot, but at 500 ms nobody will ever notice.
@@ -111,7 +109,7 @@ G_VoteForceEvenValidate | = | Compares strings with 0 and 1 and says when nothin
 G_VoteForceEvenPassed | = | Writes the argument straight into the cvar, safe because the validator let only 0 or 1 through. Nice and short.
 votes | = | The whole feature at a glance, seven entries. They are filled by position though, which leaves rows of bare NULLs. The weapon code already names its fields, this table should too.
 G_CallVotes_ResetClient | = | Clears one slot so a newcomer does not inherit the vote of whoever left. Tiny and necessary.
-G_CallVotes_Reset | ! | callvoteCooldown is Seconds( 5000 ), surely 5000 milliseconds once. After any vote ends, its caller is told no for the next 83 minutes on that map.
+G_CallVotes_Reset | = | Clears the vote and puts its caller on a 5 second cooldown, where a unit mix up used to make it 83 minutes. Short enough to forget, long enough to stop spam.
 G_FreeCallvotes | = | Reset under another name, with false so nobody is charged for the vote. Fine for shutdown.
 G_CallVotes_PrintUsagesToPlayer | = | Loops over the table, so the help can never go out of date. It copies each struct on the way, a missing ampersand and nothing worse.
 G_CallVotes_PrintHelpToPlayer | + | Usage, current value, description and extra list, each only if the vote has one. Good help from very little code.
@@ -134,4 +132,4 @@ Cmd_ConsoleKill_f | = | Kills bots only, which is a surprisingly polite limit fo
 G_AddServerCommands | = | Registers the commands in a short list. Has to match G_RemoveCommands line for line, and only the reader checks that.
 G_RemoveCommands | = | The mirror image of the list above. One shared table walked in both directions would make it impossible to forget one.
 
-sub:m_player | ? | The rules around players are the best thing in the module: no scouting for the dead, health kept as a fraction, speed carried through teleporters, typing you can hear. The plumbing is weaker, with long functions that depend on line order and small slips in stepping, votes and flood limits that a single test session would have shown. Good taste, not enough second looks.
+sub:m_player | ? | The rules around players are the best thing in the module: no scouting for the dead, health kept as a fraction, typing you can hear. The plumbing is weaker, with long functions that depend on line order and small slips in stepping, votes and flood limits that a single test session would have shown. Good taste, not enough second looks.

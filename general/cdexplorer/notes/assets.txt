@@ -61,7 +61,7 @@ unit:base/sounds/trumpet | ! | None of this can ever play. All 23 files are .wav
 unit:base/sounds/typewriter | + | Every letter somebody types in chat clacks, space has its own sound and enter rings the carriage return. A silly idea carried out completely.
 unit:base/sounds/ui | = | A click and a hover, and the menu uses both. Nothing to add.
 unit:base/sounds/vsay | ? | 768 recordings in a dozen voices are a big part of the charm. They are also 20 MB, a quarter of all assets, loaded at startup even if nobody ever presses the key. If memory or load time matters one day, load these on demand first.
-unit:base/sounds/world | ? | One teleport sound that is used for both going in and coming out. The code also asks for sounds/world/jumppad, which is not here, though jump pads placed the normal way have their own sound.
+unit:base/sounds/world | ? | One teleport sound, played when somebody spawns now that the teleporters are gone. The code also asks for sounds/world/jumppad, which is not here, though jump pads placed the normal way have their own sound.
 
 sub:a_world | = | The props are light, shared through a few materials and easy to reuse in maps. The hidden problem is the maps themselves: with one bomb map in the repository, somebody who clones the project sees very little of the game.
 unit:base/maps | ? | One real bomb map, carfentanil, and a tiny shell for gladiator. Small enough that shipping more of them would cost nothing. For now a fresh clone has exactly one place to play.

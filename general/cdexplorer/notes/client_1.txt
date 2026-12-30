@@ -59,12 +59,12 @@ unit:client/client | ? | The header everybody includes, with everything in it. I
 client_state_t | = | Wiped as a whole on each new server, which keeps it honest. 64 full snapshots by value make it megabytes large, but then memset is the only allocator it needs.
 client_static_t | ? | Sockets, fonts, clocks, an arena and reliable commands together. It has five ways to tell the time, and the comments on realtime and gametime ("always increasing") are not true.
 
-unit:client/cl_sdl | + | Everything SDL in one file: window, input events, audio device and the program entry point. The TrySDL macro turns silent failures into a readable message, and the callback style fits macOS well. The weak spot is high density screens, where pixels and window units get mixed up in two functions.
+unit:client/cl_sdl | ? | Everything SDL in one file: window, input events, audio device and the program entry point. The TrySDL macro turns silent failures into a readable message, and the callback style fits macOS well. The weak spot is window size: the switch to the pixel size event stopped halfway, so at the moment resizing the window no longer reaches the renderer.
 @ client/cl_sdl.cpp
 window | = | One window, one static pointer. The game will never have two, so there's no point pretending otherwise.
 is_dedicated_server | + | The server program defines the same name as true, so shared code can branch on it without build flags. A neat use of the linker.
 route_inputs_to_imgui | = | Decided once per loop and read by every event handler. Simple, but it means events between two InputFrame calls use the previous answer.
-framebuffer_height | ? | Cached so nobody asks SDL every frame. It gets pixels at startup and window units after a resize, which only match on normal density screens.
+framebuffer_height | ! | Set once when the window is made and then never again, because the resize handler waits for an event it no longer gets. It should follow every SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED.
 window_minimized | = | Follows the minimize and restore events. GetFramebufferSize also treats a zero size as minimized, so a missed event doesn't hurt.
 content_scale | ? | Read once when the window opens. Drag the game to a monitor with other scaling and all menus keep the old size, because the scale changed event is not handled.
 TrySDLImpl | + | Wraps any SDL call and dies with the function name and the SDL error. Every caller gets proper error handling for free, at the price that no failure can be survived.
@@ -84,7 +84,7 @@ OnKeyPressed | ? | F1 to F4 double as debugger break flags in all builds, and th
 OnMouseClicked | = | Maps buttons one by one, including two extra buttons SDL has no name for. Releases are dropped while a menu is open, AllKeysUp covers for that.
 OnMouseMoved | = | Ignores motion while a menu has the mouse, so closing a menu doesn't spin the view. Correct and tiny.
 OnScroll | = | Turns a wheel step into a press and release so it can be bound like a key. The size of the step is ignored, so fast wheels lose notches.
-OnWindowResizedOrMoved | ! | RESIZED events carry window units, but they are stored as framebuffer pixels. On a 2x Mac the game renders at a quarter of the pixels after any resize. PIXEL_SIZE_CHANGED is the right event.
+OnWindowResizedOrMoved | ! | SDL_AppEvent now sends PIXEL_SIZE_CHANGED here, which is right, but both checks inside still ask for WINDOW_RESIZED. So framebuffer_width and height keep their startup values, and after a resize the game goes on rendering at the old size. Rename the two checks and it works.
 InputFrame | ? | Walks ImGui's internal window list looking for a custom flag to decide who owns the mouse. Clever, no separate "menu open" state, but tied to imgui_internal and run every loop.
 sdl_audio | = | The one output stream. The shutdown function passes it to SDL without a check, and SDL accepts NULL there.
 GetAudioDeviceNames | ? | Copies names into the caller's temp memory, clean. But the audio menu calls it every frame while the list is open, and a device unplugged at the wrong moment ends the game through TrySDLR.
@@ -93,9 +93,9 @@ InitAudioDevice | + | Missing device falls back to default with a warning, and a
 ShutdownAudioDevice | = | Destroys the stream, which also stops the callback. Nothing else to clean up.
 last_frame_time | = | Keeps the leftover fraction below a millisecond, so no time is lost by rounding. The important half of the timing loop.
 SDL_AppInit | = | Console before engine, so early messages have somewhere to go. The order is short and right.
-SDL_AppEvent | + | ImGui sees every event first, then a flat switch to small handlers. Easy to follow, which can't be said of most window code.
+SDL_AppEvent | + | ImGui sees every event first, then a flat switch to small handlers. Easy to follow, which can't be said of most window code. It now listens for the pixel size event, only the handler has not heard about it yet.
 SDL_AppIterate | ? | Spins on the clock until a full millisecond has passed because the engine counts in whole ones. That keeps a CPU core busy the whole match, just to cope with integer milliseconds.
-SDL_AppQuit | = | Engine first, SDL last. Right order, two lines.
+SDL_AppQuit | ! | ShutdownClientPlatform exists for Linux and macOS, but windows_client.cpp never got one, so the Windows client should fail to link. An empty body there fixes it. The order is right: engine, SDL, platform.
 
 unit:client/cl_vid | + | A hundred lines that turn one string, vid_mode, into a window and back. Saving the mode as readable text ("F 0", "W 1280x720 50x50") is friendly to people who edit configs by hand, and the shorthand form is a nice courtesy.
 @ client/cl_vid.cpp
@@ -151,4 +151,4 @@ FlashStage | + | Writes a value only inside its time window, so calls in a row f
 SubmitPostprocessPreuiPass | ? | Starts with a bare return, so 50 lines never run: zoom vignette, radial blur, explosion flash and all color settings. No comment says why, or whether it's meant to come back.
 SubmitPostprocessPass | = | Fades the CRT look in and out while spectating someone, frame rate independent. The pass description as one nested initializer is dense but complete.
 MaybeResetShadertoyTime | + | Resets shader time at a respawn after an hour, or anywhere after 90 minutes, so floats stay precise and nobody sees the jump. Considerate detail.
-SCR_UpdateScreen | = | Game or menu background, then menus, Clay, ImGui. The order matters and is easy to see. It also zeroes cg.damage_effect, which is really cgame's own business.
+SCR_UpdateScreen | ? | Game or menu background, then menus, Clay, ImGui. The menu pass now draws straight to an sRGB swapchain, but it does not set swapchain_attachment_transition like the postprocess pass does. On Vulkan without a 10 bit format the image is drawn to without a layout change or waiting for it.

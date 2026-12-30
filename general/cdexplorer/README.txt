@@ -58,6 +58,7 @@ BUILDING
   tools\parse.js   finds the functions, types and data in the source
   tools\atlas.js   the hand-written part: groups, descriptions, tours, extra connections
   tools\gen.js     finds the connections, lays out the map, writes index.html
+  tools\renote.js  applies a batch of changed review notes from obj\renote.txt, if there is one
   tools\origin.js  works out who wrote each line (origin_check.js double-checks it)
   tools\check.ps1  opens the page in a headless Chrome or Edge, tests it, takes pictures
   src\             the page

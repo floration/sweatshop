@@ -54,7 +54,7 @@ W_Fire_Roadgun | = | Borrows type and touch from the blaster, so it also bounces
 G_FireWeapon | = | One big switch from weapon to function, dull and easy to search. Six guns share the bullet case, good. The commented out minigun with recoil flight at the bottom deserves another chance.
 TouchAxe | = | Bodies or walls through HitOrStickToWall, with its own two sounds. Nothing to add.
 UseAxe | + | Holding longer raises both damage, 30 to 60, and speed, 2000 to 2500. A panicked throw is weak, a calm one takes more than half your health. Exactly what a charge should do.
-ExplodeFlash | ! | Traces from the grenade to the eye against every solid, but the eye sits inside its owner's body box. The way I read it the trace always ends at that body, so nobody is ever blinded. Worth a quick test in the game. Teammates also get their older flash scaled by 0.25.
+ExplodeFlash | ! | Traces from the grenade to the eye against every solid, but the eye sits inside its owner's body box, so a target standing still is never blinded. The thrower can be, since the trace skips the owner. Lag rewind may let moving players through. Worth a quick test.
 TouchFlash | = | A direct hit does 10 damage and pops it at once, walls just bounce it. Nice reward for throwing a flash straight at a face.
 UseFlash | = | Charge decides how far it flies, and when you die holding it, speed 1 drops it at your feet. Speed 1 instead of 0, probably to keep Normalize happy, would deserve a word.
 TouchShuriken | = | Same three lines as the axe, and the wall sound is borrowed from it as well.

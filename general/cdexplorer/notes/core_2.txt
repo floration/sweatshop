@@ -1,14 +1,14 @@
 ; core, group k_net: sockets, channel, messages, snapshots
 sub:k_net | = | The best and the oldest code of the core side by side. The delta encoder in msg.cpp, where one function both writes and reads a struct, is worth copying. The channel and the snapshot writer are still Quake 3 and Warsow with the original comments, some of which describe things that are gone. It works and it is understandable, but new code should follow msg.cpp.
 
-unit:qcommon/net | = | A small socket layer that hides IPv4 and IPv6 behind one Socket, with the ugly parts left to the platform folder. Bool parameters are enums, so call sites read well. The address code needs care: resolved IPv6 addresses lose their last bytes and a bracketed address without a port is parsed wrong. Accept and receive each contain the same block twice.
+unit:qcommon/net | = | A small socket layer that hides IPv4 and IPv6 behind one Socket, with the ugly parts left to the platform folder. Bool parameters are enums, so call sites read well. IPv6 addresses from DNS arrive whole now, but a bracketed address without a port is still parsed wrong. Accept and receive each contain the same block twice.
 @ qcommon/net.cpp
 SockaddrToNetAddress | + | Zeroes the result first and copies the bytes with memcpy, so there is no aliasing trouble and no garbage in the union. Anything that is not IPv4 is taken as IPv6.
 NetAddressToSockaddr | = | The exact reverse, with an optional size that only the send path wants. The references into sockaddr_storage are the usual sockets API sin.
 EqualIgnoringPort | = | Repeats the last line of operator==. That operator could call this one and compare the port, then the family rule lives in one place.
 format | = | Makes addresses printable with {} everywhere, with brackets around IPv6 so the port stays readable. The 64 byte buffer is enough for the longest one.
 SplitIntoHostnameAndPort | ! | "[::1]" without a port splits at the last colon and returns "[:". With a port the brackets stay in the hostname and go to the resolver that way. It also reads str[ 0 ] before checking that there is one.
-DNS | ! | Copies sizeof( *ai_addr ), which is 16, but sockaddr_in6 has 28 bytes. The last 8 bytes of every resolved IPv6 address become zero, so connecting by name over IPv6 goes to the wrong host. Use ai_addrlen.
+DNS | = | Copies the whole address now, so names that resolve to IPv6 work. It takes only the first result, so a host with a dead IPv6 address and a working IPv4 one stays out of reach.
 OpenSocket | ? | address4 and address6 are not zeroed, so sin6_scope_id and sin6_flowinfo hold stack garbage when bind reads them. "= { }" on both would do. The device name is ignored without a word outside Linux.
 NewUDPClient | = | Opens one socket per family on port 0. If one family is missing its handle is 0 and the rest of the code skips it, a pleasant way to degrade.
 NewUDPServer | = | Same as the client with a port and a device. When both binds fail you get a Socket with two zeros, and only the caller can notice.
@@ -70,7 +70,7 @@ GetBit | = | The reading twin of AddBit with its own cursor, because on this sid
 AddBytes | = | The error flag sticks, so a long chain of Delta calls needs no checks in between. The same pattern as in the serializer.
 GetBytes | = | Fills the target with zeros when there is nothing left, so a struct read from a short buffer is at least predictable.
 DeltaFundamental | + | Six lines that are the whole protocol: compare, one bit, maybe the bytes. For floats, a NaN never equals itself and -0 equals 0, neither of which matters here.
-Delta | ! | The RGBA8 version compares green with the old blue and blue with the old green. Both sides swap, so it decodes, but a color where they differ counts as changed in every snapshot and idle entities are resent.
+Delta | = | Dozens of overloads with one body each for reading and writing, so the two sides can't drift apart. The RGBA8 one compares green with green now, so unchanged colors cost nothing again.
 DeltaEnum | = | Checks the value against the count, so the enum knows its own valid range. The cast from E & to T & is aliasing through the underlying type, which compilers accept.
 DeltaBitfieldEnum | = | The mask version of DeltaEnum for flags. UserCommand does not use it yet, although the TODO there asks for exactly this.
 SmallestSufficientIntType | + | A constexpr function that returns a value only so decltype can take its type. Odd at first sight, and much shorter than a std::conditional ladder.

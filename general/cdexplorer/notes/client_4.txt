@@ -50,7 +50,7 @@ CvarCheckbox | = | Reads, shows, writes back. No state kept between frames, the 
 CvarSliderFloat | = | Trims trailing zeros so the config stays readable. Shows two decimals but stores more, which can confuse people copying a sensitivity.
 KeyBindButton | ? | Label, two key buttons, two clear buttons and a capture popup in one function. Uses a static to remember which key is being replaced. A key that already does something else is taken over without a warning.
 SelectableMapList | ! | Skips the gladiator map even when include_gladiator is true. In the vote menu you can click it, but the next frame moves on to the following map, so nobody can call a vote for it.
-SelectablePlayerList | ? | Rebuilds the names each frame and remembers only a position. When people join or leave, the same position means someone else. Remembering the player number would be right for a kick vote.
+SelectablePlayerList | ! | The chosen index is static and only checked on the last line, after the combo box already used it. Pick the last player in the list, let them leave, and it reads past the end. It can also end up pointing at somebody else.
 Locker | = | A combo box with masks, the only thing you can customize. An actual preview would do more for it than any code change.
 SettingsButton | = | One row: 30 percent label, the rest is the control. Deep nesting for a simple row, that's what Clay code looks like.
 SettingsSection | + | Title bar plus a content callback, so each settings group looks the same with no effort. This is the new style at its best.
@@ -87,7 +87,7 @@ Perks | = | Skips disabled perks. Perks, Gadgets and LoadoutCategory are the sam
 Gadgets | = | Same as Perks without the disabled check. The cast in loadout.gadget = GadgetType( i ) is left over, i already has that type.
 LoadoutMenu | = | Writes your choice as a sentence, "I AM name AND I'M" plus icons, laid out from right to left. More charm than most loadout screens. Rolling random weapons until the category fits is lazy and fine.
 GameMenu | ? | An if chain over pages, each beginning its own window. For settings, Clay draws only after ImGui::End here, so the controls end up in ImGui's fallback window. Looks like that hurts clicks in game.
-DemoMenu | ! | The HUD button is reversed: with the HUD visible it says "Show HUD" and sets cg_draw2D to 1, and hidden it sets 0. So it never changes anything. Pause and the two 15 s jumps beside it are broken in cl_demo.cpp.
+DemoMenu | ! | The HUD button is reversed: it says "Show HUD" while the HUD is visible, so it never changes anything. Pause is broken in cl_demo.cpp, and of the two jump buttons -15 s restarts the demo while +15 s only prints a usage text.
 UI_Refresh | = | One if per state, dev tool cleanup first and the console on top at the end. A switch would show that only one of them can apply.
 UI_ShowConnectingScreen | = | Sets the state, nothing more. The screen itself has no cancel button, escape does it but nobody says so.
 UI_ShowMainMenu | = | Resets the page, starts the music and refreshes the server list, so it's current when you come back from a game.
@@ -178,7 +178,7 @@ unit:client/dev_tools | = | The model viewer, so far the only dev tool. Selectin
 @ client/dev_tools.cpp
 ModelViewerState | = | Everything the viewer remembers, reset by one designated initializer when it opens. Two animations plus one additive mirror what the game blends.
 AnimationSelector | ! | Shows animations[ index ].name without checking the count. Pick a model with no animations, or fewer than the last one, and it reads past the list. Any static prop crashes the viewer.
-DrawModelViewer | ! | The additive clip takes its length from animation2, a copy and paste slip in add_duration. Its playback is cut short or runs over, depending on the other clip. Plus 200 lines in one function.
+DrawModelViewer | ? | The additive clip finally takes its length from itself and not from animation2. What is left is size: 200 lines for picking a model, three animations, playback and drawing, all in one function.
 
 unit:client/vid | = | The window interface: create, resize, focus, input deltas. Small, and hides SDL completely, so replacing the library once meant rewriting a single file. CreateWindow shares its name with a Windows macro, which stays harmless only while windows.h isn't included here.
 @ client/vid.h

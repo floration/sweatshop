@@ -68,7 +68,7 @@ G_ClearSnap | = | Removes one-shot events once the snapshot has gone out. Loops 
 G_SnapFrame | = | Gets the world ready to send. It sets g_needpass by force 20 times a second, although it changes about once a year.
 G_RunEntities | = | One pass over all entities in index order. Things spawned during the pass still run in the same frame, since they land at the end.
 G_RunClients | = | Players move before the world does, so a door sees where you are now and not where you were.
-G_RunFrame | ! | While paused, each frame adds svs.gametime - prevServerTime, but prevServerTime only advances when not paused. The correction grows every frame, so clock and rockets are far off after a timeout.
+G_RunFrame | ! | While paused, each frame adds svs.gametime - prevServerTime, but prevServerTime only advances when not paused. The correction grows every frame, so rockets, trains and doors are far off after a timeout. The round clock is safe.
 unit:game/g_spawn | = | Turns the text entities of a map into game objects. The spawn table and the overloaded parsers are pleasant to extend: one line per entity, one per key. Unknown keys and classes are reported instead of ignored, which mappers will love. Restarting the level always rebuilds everything from the map data, so no state leaks between rounds.
 @ game/g_spawn.cpp
 EntitySpawnCallback | = | Class name and function. The name is hashed at compile time, so comparing is one integer.
@@ -123,7 +123,7 @@ G_PrintMsg | = | NULL means everyone and is mirrored to the server console. Swap
 G_ChatMsg | = | Same quoting rule, done on a copy. The empty branch with the comment wtf is a client without a client, and I would like to know the story too.
 G_CenterPrintMsg | + | Also sends the text to everyone spectating that player, so spectators see what he sees. Easy to forget, nicely done.
 G_ClearCenterPrint | = | Prints an empty string. The odd looking %s with an empty argument keeps the compiler from complaining about an empty format.
-G_DebugPrint | ? | The only print function without the gnu::format attribute, so the compiler does not check its arguments. BombGiveToRandom shows what that costs.
+G_DebugPrint | = | The declaration has the printf attribute now, so the compiler checks the arguments. The broken bomb messages are what happens without it.
 _G_SpawnSound | = | Common part of the four sound functions. The leading underscore is a habit from before static was enough.
 G_Sound | = | Attaches the sound to an entity and starts it at the center of its bounds. Not allowed on events, since they are gone before the sound ends.
 G_PositionedSound | = | A sound at a fixed place, for things that hit walls. Takes no owner, so nothing drags it along.
@@ -131,9 +131,6 @@ G_GlobalSound | = | Heard everywhere at the same volume. Gladiator uses it when 
 G_LocalSound | = | Only for one player, by combining two flags. ONLYOWNER alone would still be culled by distance, hence BROADCAST.
 KillBox | ? | Clears a spawn spot by killing whoever stands there. The test for hitting the world can never be true, because the world is the entity the trace ignores.
 LookAtKillerYAW | = | Turns your dead view toward the killer. Falls back to the weapon, then to where you looked. Small thing that makes deaths readable.
-G_SpawnTeleportEffect | ? | tele_out holds the same path as tele_in, and no tele_out sound ships. So the in flag makes no difference and could be dropped.
-G_TeleportEffect | = | Passes both arguments on. It is the public name of the function above, no more.
-G_RespawnEffect | = | Plays the teleport sound for a respawn. The shared code underneath makes sure ghosts stay silent.
 G_CheckGround | ? | Prepared for players with their own speed limit of 180, but the only caller skips players. Their ground check lives in pmove, so that half is dead.
 G_ReleaseClientPSEvent | = | Hands out two events per snapshot from a ring of 16. A burst of announcer lines comes out spread over a few snapshots.
 G_AddPlayerStateEvent | ? | Adds to the ring without checking whether it is full. More than 16 waiting events overwrite the oldest, and then some are played twice.
@@ -151,7 +148,7 @@ SV_PushEntity | ? | The retry with goto is for pushers, but only SV_Physics_Toss
 pushed_t | = | Undo record for one moved entity. Angles, view yaw and pmove origin are all in there, if only everyone filled them in.
 pushed_p | ? | File-wide array plus a cursor into it, reset by the caller of the function that uses it. Works while no push triggers another push.
 obstacle | ? | A global used as a second return value of SV_Push. An out parameter costs nothing and cannot go stale.
-SV_Push | ! | On a blocked move the undo writes pmove_origin and yaw back to players, but nobody stored them when the player was pushed. The view jumps to leftover values for one snapshot.
+SV_Push | ! | On a blocked move the undo writes pmove_origin and yaw back to players, but nobody stored them, so they are zero and the view jumps to the map origin until the next input. Rare: it takes a rider plus something that blocks the mover.
 SV_Physics_Pusher | ? | Checks for an overflow of the undo list after writing to it, and the message admits memory is corrupted by then. With one record per entity it does not happen.
 SV_Physics_Toss | ? | The test whether the entity still exists sits before the move, not after it. If a touch frees the entity, the rest of the function edits and links an empty slot. The FIXME above is right.
 SV_Physics_LinearProjectile | + | Computes the position from start point and flight time instead of adding steps. No drift, and the client gets the same path from the same formula.

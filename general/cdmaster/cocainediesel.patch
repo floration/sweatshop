@@ -388,21 +388,8 @@ index 6263290..44406ab 100644
  
  // SyncEntityState->event values
  // entity events are for effects that take place relative
-diff --git a/source/qcommon/net.cpp b/source/qcommon/net.cpp
-index 853195c..77ef131 100644
---- a/source/qcommon/net.cpp
-+++ b/source/qcommon/net.cpp
-@@ -131,7 +131,7 @@ bool DNS( const char * hostname, NetAddress * address, DNSFamily family ) {
- 	}
- 
- 	sockaddr_storage storage = { };
--	memcpy( &storage, addresses->ai_addr, sizeof( *addresses->ai_addr ) );
-+	memcpy( &storage, addresses->ai_addr, addresses->ai_addrlen );
- 	*address = SockaddrToNetAddress( &storage );
- 	freeaddrinfo( addresses );
- 	return true;
 diff --git a/source/qcommon/qcommon.h b/source/qcommon/qcommon.h
-index 1893bee..26180ef 100644
+index 76c7d37..af438d0 100644
 --- a/source/qcommon/qcommon.h
 +++ b/source/qcommon/qcommon.h
 @@ -123,7 +123,6 @@ PROTOCOL

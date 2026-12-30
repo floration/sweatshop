@@ -1,5 +1,5 @@
 ; server, first half: sub:v_run
-sub:v_run | = | The part that keeps the server alive: boot, frame loop, map start, operator commands. The frame loop is short and readable and the hang detector is a good idea. The weak spot is SV_Map, which still acts like a level change that keeps clients connected, while every caller now forces a full restart. Half of its steps run on freshly zeroed clients, and nobody has cleaned up since.
+sub:v_run | = | The part that keeps the server alive: boot, frame loop, map start, operator commands. The frame loop is short and readable. The weak spot is SV_Map, which still acts like a level change that keeps clients connected, while every caller now forces a full restart. Half of its steps run on freshly zeroed clients, and nobody has cleaned up since.
 unit:server/sv_main | + | One loop you can follow from top to bottom: timeouts, packets, game frame, snapshots, demo, heartbeat. Snapshot rate and simulation rate are kept apart on purpose. The cvar list and SV_Init are plain. The fragile bit is SV_RunGameFrame, where three clocks (accTime, gametime, nextSnapTime) have to agree and only mostly do.
 @ server/sv_main.cpp
 sv_initialized | = | Guards SV_Shutdown against running twice. Easy to confuse with svs.initialized, which means a game is running; two flags with one name and two meanings.
@@ -24,7 +24,7 @@ SV_RunGameFrame | ? | Uses the socket wait as frame sleep, which is neat. But af
 SV_Frame | + | Good order: read input, simulate, send, record, clean up. The RNG is reseeded from the system every frame, which makes it unpredictable but also means no frame can ever be replayed.
 SV_Init | = | Long but linear. 32 MB frame arena up front, cvars, limits, first map. pps and fps are local constants with a static_assert, so the tick rate is not an operator setting.
 SV_Shutdown | = | Undoes SV_Init in the right order. The master server list and cvars stay, which is fine because the process ends right after.
-unit:server/server | = | Two very different things share this box: server.cpp is the tidy main of the dedicated server (test runner, hang detector, loop), server.h is the header everybody includes. The header shows its age: comments about limits that have changed, two declarations without a body, and a client struct so large that every connection is measured in megabytes of snapshots.
+unit:server/server | = | Two very different things share this box: server.cpp is the tidy main of the dedicated server (test runner, loop), server.h is the header everybody includes. The header shows its age: comments about limits that have changed, two declarations without a body, and a client struct so large that every connection is measured in megabytes of snapshots.
 @ server/server.cpp
 CL_Init | = | Empty stub so the shared startup code links without a client. Cheaper than an ifdef at every call site, and the linker complains if one is missing.
 CL_Shutdown | = | Counterpart stub. Qcommon_Shutdown can call it blindly on both builds.
@@ -35,11 +35,7 @@ Con_Print | = | The in-game console sink. On a dedicated server printf has alrea
 InitKeys | = | Keyboard bindings for a program without a keyboard. Stub, as it should be.
 ShutdownKeys | = | Pairs with InitKeys. Seven empty functions is a fair price for one shared startup path.
 RunTests | + | A test framework in 35 lines: prints slow tests, colors failures, and with --testdbg breaks and reruns the failing one under the debugger. Everything you need, nothing to install.
-hang_detector_thread | = | Exists only in public Linux builds. A Windows server that hangs stays hung until someone notices.
-hang_detector_shutdown_semaphore | + | Used as an interruptible sleep: the thread wakes once a second to look, or at once when the server quits. Better than a sleep and a flag.
-hang_time | = | Atomic heartbeat stamped after each frame. Holds milliseconds since start, not a duration, so last_frame_time would be a better name.
-HangDetector | + | Ten seconds without a frame and it raises SIGQUIT, so you get a core dump of the hang itself instead of a silent restart. Great trick for a server nobody is watching.
-main | = | Flat and readable. It busy-spins until the millisecond clock moves, but the real sleep happens in the socket wait. Tests are compiled out of reach in public builds.
+main | = | Flat and readable, and shorter since the hang detector left. A server that hangs now stays hung until someone notices, so let the service manager watch it. It spins until the millisecond clock moves, but the real sleep is in the socket wait.
 @ server/server.h
 ginfo_t | ? | Glue between engine and game from when they were separate modules. Both live in one binary now, so these four fields just copy game and svs.
 server_t | = | Everything that belongs to one map, wiped with a single memset in SV_SpawnServer. That is a good rule. The comment on nextSnapTime describes a formula nobody uses anymore.

@@ -40,7 +40,6 @@ CheckRGBA8Component | + | Converts to a byte and compares with the original, so 
 CheckColor | = | Takes a hex string or a table and always returns linear. The table part reads eight fields one after another, a small helper per field would halve it.
 LuauRGBA8 | = | Returns a table marked as sRGB, so a color carries its own color space. A new table for each call is a bit of work for the garbage collector.
 LuauRGBALinear | = | Copies its arguments without looking at them. A wrong type only shows up later, where the color is used.
-LuausRGBToLinear | = | One channel at a time, and the current script does not use it. Leaves a spare empty table on the stack like several functions here.
 LuauPrint | = | Debug output into the console, takes one string. Better than the built in one, which would go where nobody looks.
 LuauAsset | = | Any path to a hash. There is no check that the asset exists, so a typo becomes a default texture on screen.
 CheckHash | = | Nil counts as no asset, anything else must be a real one. Good separation of missing and wrong.

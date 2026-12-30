@@ -145,9 +145,9 @@ Span2D | + | The stride is counted apart from the width, which makes slice() fre
 AllocSpan2D | ? | Takes no source location, so leaks from it are reported in this header. The product w * h is not checked for overflow, unlike AllocMany.
 CopySpan2D | = | One memcpy per row, correct for any pair of strides. It asserts equal sizes and does not try to be clever when both are contiguous.
 
-unit:qcommon/string | = | A fixed string on the stack and a growing one on an allocator, both built on ggformat and both always terminated. Good for messages and paths. Neither tries to be a full string class, which is wise. String::remove has an off by start bug that no caller can hit yet.
+unit:qcommon/string | = | A fixed string on the stack and a growing one on an allocator, both built on ggformat and both always terminated. Good for messages and paths. Neither tries to be a full string class, which is wise.
 @ qcommon/string.h
-String | ? | remove() moves len - to_remove bytes from the middle, but it should be len - start - to_remove. With start above 0 it reads and writes past the text. The only caller passes 0. The rest is careful about its limits.
+String | = | trim_start does the only thing the old remove was ever used for, so the broken general case is gone with it. Careful about its limits everywhere, and append quietly cuts off what does not fit.
 DynamicString | = | Formats twice, once to measure and once to write, so the size is always right. truncate keeps the memory, which ListDirRecursive uses nicely to walk a tree with one string.
 format | = | Lets both string types be printed with {}. Goes through c_str(), so the formatter measures a length the string already knows.
 

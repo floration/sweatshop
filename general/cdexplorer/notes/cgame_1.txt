@@ -103,7 +103,7 @@ IN_GadgetUp | = | Releases the throw. Since cook time is measured by the shared 
 IN_ReloadDown | = | Asks for a reload and lets the prediction decide. No check for a full clip here, which avoids having the rule twice.
 IN_ReloadUp | = | Has to exist so the button does not stay down, although nobody holds reload for a reason.
 CG_GetButtonBits | ? | Seven if statements that pair a button with its bit. The same pairs appear again just below, so a small table would serve both functions.
-CG_GetButtonDownEdges | ! | Wants down and edge at once, so a key pressed and released between two frames is dropped. The mouse wheel always does exactly that, so reload or attack bound to the wheel never happens.
+CG_GetButtonDownEdges | ! | Wants down and edge at once, so a key pressed and released between two frames is dropped, and the mouse wheel always does that. Attack and reload go through CG_GetButtonBits, which has the same gap, so both need the fix.
 CG_GetMovement | = | Adds keyboard and stick, then clamps each axis. Diagonals stay at 1,1 here, so the movement code has to handle the longer vector.
 mouse_movement | = | Mouse travel for this frame, already scaled. Written in one function and read in another, so the order of the two calls matters.
 CG_GetSensitivityScale | + | Scales by the ratio of zoomed to normal FOV, so the mouse feels the same through a scope without a second setting. Correctly off during demos.
