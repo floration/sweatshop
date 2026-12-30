@@ -3,6 +3,7 @@
 #pragma once
 #include <windows.h>
 #include <string>
+#include <vector>
 
 namespace sculpt {
     // Covers the window. The first time everything is made, which takes a moment. False, and why, when this computer cannot do it.
@@ -20,4 +21,15 @@ namespace sculpt {
     std::string takePainting();           // a painting that was dropped on the piece
     bool started(); bool changed(); int complaints(); HWND window(); bool picture(const char* path); double volume(); // for the tests
     int test(HINSTANCE hi, const char* words); // the self-test of the mode itself (test.h). How many checks failed
+}
+// ---- for AI programs (../aitool.h). None of it may be called before the mode was open once.
+struct AiTool; struct Js;
+namespace sculpt {
+    void takeHands();                     // fills in drive::hands[1], all but the turn
+    void turn(float dt, bool show);       // one step while an AI works
+    bool handBusy(); void letGo();        // is the user in the middle of something; and let go of whatever is held
+    std::string message(double& when);    // the last thing the program said, and when
+    const AiTool* tools(int& n); Js state(); Js names(); std::vector<std::string> examples(); // tools, names and examples also work before the mode was open
+    std::string doing(float& part);       // what a long job is at, and how much of that is done
+    std::vector<unsigned char> look(bool without, int rounds, int& w, int& h); // the picture on the screen, with or without the panels. RGB
 }

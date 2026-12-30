@@ -1,4 +1,6 @@
 ggcanvas.exe
+ggcanvas_ai.cfg
+ggcanvas_ai.cfg.tmp
 obj/
 test_results/
 paintings/

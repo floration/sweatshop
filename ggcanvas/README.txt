@@ -73,6 +73,7 @@ CONTROLS
   Ctrl+N                 new canvas: 42 surfaces and the marbling bath, six sizes, three shapes
   Ctrl + / Ctrl -        interface size
   F1                     help
+  F3                     the AI window (see AI)
   Bottom bar: run time faster, or wait 10 minutes, a day or a week. Tilt the easel, choose which
   way it is tipped, move the first lamp, change the kind of light (black light too).
   A pen's tilt and twist lean and turn the tool.
@@ -391,6 +392,38 @@ SCULPTING
   shows what each detail level takes, from 0.5 down to 0.03 mm for a cell.
   The examples are built step by step in src\sculpt\shows.h with the same operations the tools use. There are no stored models.
 
+AI (LET A MODEL PAINT OR SCULPT)
+  The AI button at the top, or F3, opens a window beside the program. An AI works the real thing with a pointer of its own: it takes a
+  brush, mixes tubes, drags sliders and pulls strokes one after the other, in both modes, while you watch. What it is doing right now
+  stands on the canvas, and every step is listed in the window the moment it happens.
+  Space pauses it, Esc stops it. Speed: Natural, Fast or Fastest. Your own mouse waits while it has the brush.
+
+  Chat              pick a server under Change and say what you want. Claude, ChatGPT, Gemini and OpenRouter with a key of yours; Ollama,
+                    LM Studio, llama.cpp and other OpenAI style servers on this PC without one. Local models have to be able to use
+                    tools; turn "It can look at pictures" off for those that only know text. The key is kept encrypted for your
+                    Windows user in ggcanvas_ai.cfg and only goes to the address shown. That server gets what you write, the state of
+                    the program and the pictures the model asks for.
+  Desktop programs  Claude Desktop, Cursor, LM Studio, Windsurf...: under Connect tick "Let AI programs connect", press "Copy setup
+                    (JSON)", paste it into the MCP settings of the program and restart that. In Claude Desktop: Settings, Developer,
+                    Edit Config. It looks like this, with the path of your ggcanvas:
+                    { "mcpServers": { "ggcanvas": { "command": "C:\\...\\ggcanvas_prebuilt.exe", "args": ["--mcp"] } } }
+                    If ggcanvas is not open, the first call starts it. After moving the exe, copy the setup again.
+  Claude Code       claude mcp add ggcanvas -- "C:\...\ggcanvas_prebuilt.exe" --mcp      ("Copy for Claude Code" has it ready)
+  By address        http://127.0.0.1:7430/mcp for programs that take an MCP address (streamable HTTP)
+  Own scripts       GET http://127.0.0.1:7430/api/tools lists the tools, POST /api/<tool> with a JSON object runs one,
+                    /api/openai-tools is the list for chat/completions, /api/guide the instructions for the model. For example
+                    curl http://127.0.0.1:7430/api/paint_strokes -d "{\"strokes\":[[[50,50],[120,80]]],\"look\":true}"
+
+  Tools for a purpose: new canvases, paint, tools and tubes, strokes in millimeters with pressure, finding the mix for a color, drying
+  time, the reference picture, opening, saving, pictures, videos, STL, the examples; for sculpting new pieces, tools with their
+  settings, strokes on the surface, measuring it, walking around it, drying, firing and glazing. For everything else the AI can list
+  the controls on the screen and press, drag and set any of them by name, or use the bare pointer, wheel and keys. It asks for
+  pictures of the canvas or the piece to see its own work.
+  Connecting is off until you switch it on. Only programs on this PC get in, and web pages are turned away; any program on this PC can
+  connect while it is on, there is no password. An AI can write only the kinds of files ggcanvas makes. It has to say so explicitly to
+  replace a file or give up unsaved work, and is told to ask you first. There is no undo for what it does either. It can not press
+  anything in the AI window. During a video or an example being made it can look and stop, nothing else.
+
 BUILDING
   build.bat needs Visual Studio Build Tools (or g++). With the Vulkan SDK installed it also recompiles the shaders in
   shaders\; otherwise it uses the compiled ones in src\spv. No other libraries.
@@ -412,6 +445,11 @@ BUILDING
   "sculpt tools near ui sand probe", "sculpt shots 1 2 3 4 5 6 7" for the examples (add fine or round), "sculpt thumbs" makes
   their small pictures again.
 
+  "only 53" tests the AI connector: every tool in both modes, the server, the pipe, and the chat with a made-up model.
+
+  src\ai.h          the tools for AI programs, those for sculpting are in src\sculpt\ai.h     src\aitool.h  what they are made of
+  src\drive.h       the pointer, clock and keys of the AI, and the list of controls           src\aitest.h  the tests (group 53)
+  src\aiserver.h    MCP and the plain API               src\aichat.h  the chat                src\aiwin.h   the AI window
   src\sculpt\       the sculpting mode. sculpt.cpp is compiled apart from the rest, sculpt.h is all the painting side sees of it
   shaders\sculpt\   its shaders
   src\theme.h       the colors both modes use          shaders\slab.glsl  the plates and buttons both modes use
