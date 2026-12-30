@@ -31,5 +31,5 @@ struct ShaderCode {
     const uint32_t* p;
     size_t bytes;
 };
-enum { SH_SKY_V, SH_SKY_F, SH_TERRAIN_V, SH_TERRAIN_F, SH_VOXEL_V, SH_VOXEL_F, SH_MESH_V, SH_MESH_F, SH_FX_V, SH_FX_F, SH_POST_V, SH_POST_F, SH_UI_V, SH_UI_F, SH_PLANET_V, SH_PLANET_F, SH_COUNT }; // as in tools\pack.cpp
+enum { SH_SKY_V, SH_SKY_F, SH_TERRAIN_V, SH_TERRAIN_F, SH_VOXEL_V, SH_VOXEL_F, SH_MESH_V, SH_MESH_F, SH_FX_V, SH_FX_F, SH_POST_V, SH_POST_F, SH_UI_V, SH_UI_F, SH_PLANET_V, SH_PLANET_F, SH_SHADOW_F, SH_FULL_V, SH_AO_F, SH_GLOW_F, SH_MIX_F, SH_TAA_F, SH_COUNT }; // as in tools\pack.cpp
 ShaderCode shaderCode(int i);

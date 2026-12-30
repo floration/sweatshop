@@ -69,6 +69,10 @@ void main() {
     c = vec4(col.rgb*mix(k.tint.rgb, vec3(1), step(0.5, col.a)), col.a);
     if (globe) c.rgb = k.tint.rgb;     // the shader knows the color better
     else if (styled() && k.tint.w > 0.5) c.rgb = dyed(c.rgb);
+    if (v.lk.y > 0.0 && k.misc.y > 6999.5 && !globe && k.misc.y < 7999.5 && !(nrm.w > 0.08 && nrm.w < 0.24)) { // little light gets down between the stalks
+        float L = mod(k.misc.y, 1000.0)*s.y, up = max(lp.y, 0.0);
+        c.rgb *= mix(1.0, 0.50 + 0.50*smoothstep(0.0, min(0.55*L, 0.45), up), v.lk.y*smoothstep(4.0, 1.5, L));
+    }
     misc = k.misc;
     which = gl_InstanceIndex;
     fl = vec4(nrm.w, s*0.5);

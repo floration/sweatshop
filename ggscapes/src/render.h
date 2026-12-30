@@ -7,6 +7,8 @@
 #include "vulkan/vulkan_core.h"
 #include "vulkan/vulkan_win32.h"
 #include "grow.h"
+#include "looks.h"
+#include <initializer_list>
 
 struct Inst {
     float r[12], tint[4], misc[4];
@@ -60,6 +62,36 @@ struct FrameDesc {
         float d2, v[4][4];
     };
     std::vector<Mark> marks;
+    Looks lk;                       // how it is lit and developed: off for everything but the picture in the window
+    float shade = 0, shadeSize = 1; // how dark the sun's shadows are now; how far its maps reach
+    struct Cast { // something that throws a shadow
+        Inst in;
+        int mesh, far_, maps; // which of the sun's maps it belongs in
+    };
+    struct LandCast { // a tile of the ground does too
+        TileDraw t;
+        u64 seen;
+        vec3 rel;
+        float half, tall;
+    };
+    std::vector<Cast> cast;
+    std::vector<LandCast> landCast;
+    bool casts() const { return lk.on && shade > 0; }
+    float reachOf(int k) const {
+        static const float R[4] = { 15, 60, 250, 1100 };
+        return R[k] * shadeSize;
+    }
+    vec3 sunX = {}, sunY = {}, sunL = {}; // how the sun's maps lie: Renderer::aimSun
+    float sunC[4][4] = {}, sunD[4] = {};
+    int castMask = 0;
+    size_t castKey = 0;
+    bool inSun(int k, vec3 rel, float rad) const { // does it throw a shadow into this map that no finer one has?
+        const vec3 q = rel - V(sunC[k][0], sunC[k][1], sunC[k][2]);
+        if (tmax(fabsf(dot(q, sunX)), fabsf(dot(q, sunY))) > sunC[k][3] + rad || fabsf(dot(q, sunL)) > sunD[k] + rad) return false;
+        if (!k) return true;
+        const vec3 p = rel - V(sunC[k - 1][0], sunC[k - 1][1], sunC[k - 1][2]);
+        return tmax(fabsf(dot(p, sunX)), fabsf(dot(p, sunY))) + rad > sunC[k - 1][3] * .70f; // the finer one may have moved on a little since
+    }
     void add(int mesh, const Inst& q) {
         if (mesh >= (int)inst.size()) inst.resize(mesh + 1); // grown since this frame began
         inst[mesh].push_back(q);
@@ -72,6 +104,10 @@ struct FrameDesc {
         seen.clear();
         fx.clear();
         marks.clear();
+        cast.clear();
+        landCast.clear();
+        lk = Looks();
+        shade = 0;
         globe.on = false;
         memset(globe.v, 0, sizeof globe.v);
         globe.sq.clear();
@@ -101,7 +137,8 @@ struct FrameDesc {
     X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) X(vkCmdDraw)               \
     X(vkCmdDrawIndexed) X(vkCmdPushConstants) X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBeginRendering)                      \
     X(vkCmdEndRendering) X(vkCmdPipelineBarrier2) X(vkCmdBlitImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyBuffer)                 \
-    X(vkCmdCopyBufferToImage) X(vkQueueSubmit2) X(vkCmdClearColorImage)
+    X(vkCmdCopyBufferToImage) X(vkQueueSubmit2) X(vkCmdClearColorImage) X(vkCreateQueryPool) X(vkGetQueryPoolResults)            \
+    X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2) X(vkCmdClearAttachments)
 #define VK_SWAP(X)                                                                                                               \
     X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)
 #define X(n) static PFN_##n n;
@@ -200,9 +237,10 @@ struct Renderer {
         Img color, depth;
         int w, h;
         VkDescriptorSet ds;
+        int gen; // counts up with every new size
     };
     struct Ubo {
-        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4], globe[8][4], mark[MARKS * 4 + 1][4];
+        float vp[16], cam[4], right[4], up[4], fwd[4], env[4], pal[10][4], sun[4], sky[4], hdr[4], surf[4], misc[4], walk[4], bodies[4], orb[MAXORB][6][4], wx[4][4], cave[2][4], sea[3][4], slots[28], st[13][4], rock[2][4], globe[8][4], mark[MARKS * 4 + 1][4], lk[4], lk2[4], shX[4], shY[4], shL[4], shD[4], shC[4][4];
     };
     static const size_t INFO = (size_t)GW * GW * 12; // bytes for each tile in caves: see deep.glsl
     VkInstance inst;
@@ -247,6 +285,7 @@ struct Renderer {
     std::vector<int> heldList;
     Buf grown;
     u32 poolAt, frameNo, sent;
+#include "renderlook.inc"
 
     // Bring the grown models a frame shows onto the card. To be called before anything of the frame is recorded.
     void fetch(const FrameDesc& f) {
@@ -262,8 +301,10 @@ struct Renderer {
         };
         std::vector<New> news;
         size_t bytes = 0;
-        for (size_t m = grow::shop().first; m < f.inst.size(); m++) {
-            if (f.inst[m].empty()) continue;
+        std::vector<u8> cast(f.cast.empty() ? 0 : lib().m.size());
+        for (const FrameDesc::Cast& a : f.cast) cast[a.mesh] = cast[a.far_] = 1;
+        for (size_t m = grow::shop().first; m < tmax(f.inst.size(), cast.size()); m++) {
+            if ((m >= f.inst.size() || f.inst[m].empty()) && (m >= cast.size() || !cast[m])) continue;
             Held& h = held[m];
             h.frame = frameNo;
             if (lib().m[m].earth && !earthOn) setEarth();
@@ -457,10 +498,11 @@ struct Renderer {
         return r;
     }
 
-    VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkPipelineLayout pl, bool scene, bool write, bool blend, int layout) {
+    VkPipeline makePipe(const u32* vs, size_t vn, const u32* fs, size_t fn, VkPipelineLayout pl, bool scene, bool write, bool blend, int layout, int kind = 0) { // kind 1: into a picture in floats, 2: into a map of the sun's
         VkShaderModule m[2];
         VkPipelineShaderStageCreateInfo st[2] = {};
-        for (int i = 0; i < 2; i++) {
+        const int stages = fs ? 2 : 1;
+        for (int i = 0; i < stages; i++) {
             VkShaderModuleCreateInfo mi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
             mi.codeSize = i ? fn : vn;
             mi.pCode = i ? fs : vs;
@@ -491,6 +533,10 @@ struct Renderer {
         vp.viewportCount = vp.scissorCount = 1;
         VkPipelineRasterizationStateCreateInfo rs = { VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
         rs.lineWidth = 1;
+        if (kind == 2) { // a little away from the sun, more where it is steep
+            rs.depthBiasEnable = VK_TRUE;
+            rs.depthBiasSlopeFactor = -1.2f;
+        }
         VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
         ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
         VkPipelineDepthStencilStateCreateInfo ds = { VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
@@ -505,20 +551,20 @@ struct Renderer {
             ba.dstColorBlendFactor = ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         }
         VkPipelineColorBlendStateCreateInfo bs = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
-        bs.attachmentCount = 1;
+        bs.attachmentCount = kind == 2 ? 0 : 1;
         bs.pAttachments = &ba;
         VkDynamicState dy[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
         VkPipelineDynamicStateCreateInfo dn = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
         dn.dynamicStateCount = 2;
         dn.pDynamicStates = dy;
-        VkFormat cf = scene ? SF : CF;
+        VkFormat cf = scene || kind == 1 ? SF : CF;
         VkPipelineRenderingCreateInfo ri = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
-        ri.colorAttachmentCount = 1;
+        ri.colorAttachmentCount = kind == 2 ? 0 : 1;
         ri.pColorAttachmentFormats = &cf;
         ri.depthAttachmentFormat = scene ? DF : VK_FORMAT_UNDEFINED;
         VkGraphicsPipelineCreateInfo ci = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
         ci.pNext = &ri;
-        ci.stageCount = 2;
+        ci.stageCount = stages;
         ci.pStages = st;
         ci.pVertexInputState = &vi;
         ci.pInputAssemblyState = &ia;
@@ -531,8 +577,7 @@ struct Renderer {
         ci.layout = pl;
         VkPipeline p;
         VKC(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &ci, 0, &p));
-        vkDestroyShaderModule(dev, m[0], 0);
-        vkDestroyShaderModule(dev, m[1], 0);
+        for (int i = 0; i < stages; i++) vkDestroyShaderModule(dev, m[i], 0);
         return p;
     }
 
@@ -664,7 +709,7 @@ struct Renderer {
             VKC(vkCreateSemaphore(dev, &s, 0, &semAcq[i]));
         }
         const VkShaderStageFlags VF = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        VkDescriptorSetLayoutBinding b[9] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
+        VkDescriptorSetLayoutBinding b[10] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VF, 0 },
                                               { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
                                               { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
@@ -672,18 +717,20 @@ struct Renderer {
                                               { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
                                               { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
                                               { 7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 },
-                                              { 8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 } };
+                                              { 8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VF, 0 },
+                                              { 9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
         VkDescriptorSetLayoutCreateInfo dl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dl.bindingCount = 9;
+        dl.bindingCount = 10;
         dl.pBindings = b;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslScene));
         VkDescriptorSetLayoutBinding tb[2] = { { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 }, { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VF, 0 } };
         dl.bindingCount = 2;
         dl.pBindings = tb;
         VKC(vkCreateDescriptorSetLayout(dev, &dl, 0, &dslTex));
-        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, RES }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, RES * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, RES * 4 + 6 } };
+        const u32 sets = RES * 5, passes = RES * 2 + 7; // the scene as you see it and as the sun does; renderlook.inc
+        VkDescriptorPoolSize ps[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sets + passes }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, sets * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets * 5 + passes * 8 + 12 } };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-        dp.maxSets = RES + 3;
+        dp.maxSets = sets + passes + 6;
         dp.poolSizeCount = 3;
         dp.pPoolSizes = ps;
         VKC(vkCreateDescriptorPool(dev, &dp, 0, &dpool));
@@ -692,7 +739,7 @@ struct Renderer {
         thumb.ds = newSet(dslTex);
         dsUi = newSet(dslTex);
         plScene = newLayout(dslScene, sizeof(TileDraw));
-        plPost = newLayout(dslTex, 112);
+        plPost = newLayout(dslTex, 128);
         plUi = newLayout(dslTex, 16);
         VkSamplerCreateInfo sm = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
         sm.addressModeU = sm.addressModeV = sm.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -718,7 +765,7 @@ struct Renderer {
 #undef SPV
         for (int i = 0; i < RES; i++) {
             ubo[i] = makeBuf(sizeof(Ubo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true);
-            instb[i] = makeBuf(MAX_INST * sizeof(Inst), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true);
+            instb[i] = makeBuf(MAX_INST * sizeof(Inst), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, false, true);
             dyn[i] = makeBuf(DYN, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
         }
         upload(verts, lib().v.data(), lib().v.size() * sizeof(Vtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -755,6 +802,7 @@ struct Renderer {
         float grey[12] = { .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f };
         const std::vector<u8> dot(4, 100);
         for (Img& e : earth) e = makeMap(dot, 1, 1);
+        lookInit();
         setHdr(2, 2, grey);
     }
     template <class P> Img makeMap(const std::vector<P>& rgba, int w, int h) { // with ever smaller ones for further away
@@ -879,6 +927,23 @@ struct Renderer {
             }
             setTex(dsScene[i], 3, hdr.v, repeat);
             for (int k = 0; k < 3; k++) setTex(dsScene[i], 5 + k, earth[k].v, repeat);
+            setTex(dsScene[i], 9, sunMap.v, compare);
+            for (int j = 0; j < 4; j++) { // the same as the sun sees it
+                bi[0] = { castUbo[i].b, uboStep() * j, sizeof(Ubo) };
+                bi[1] = { castInst[i].b, 0, VK_WHOLE_SIZE };
+                for (int k = 0; k < 5; k++) {
+                    VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+                    w.dstSet = dsCast[i][j];
+                    w.dstBinding = k < 3 ? k : k == 3 ? 4 : 8;
+                    w.descriptorCount = 1;
+                    w.descriptorType = k ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+                    w.pBufferInfo = &bi[k];
+                    vkUpdateDescriptorSets(dev, 1, &w, 0, 0);
+                }
+                setTex(dsCast[i][j], 3, hdr.v, repeat);
+                for (int k = 0; k < 3; k++) setTex(dsCast[i][j], 5 + k, earth[k].v, repeat);
+                setTex(dsCast[i][j], 9, sunMap.v, compare);
+            }
         }
     }
     void setSlot(int s, const GroundV* g) { memcpy(heights.p + (size_t)s * GW * GW * sizeof(GroundV), g, GW * GW * sizeof(GroundV)); }
@@ -926,7 +991,8 @@ struct Renderer {
         t.w = w;
         t.h = h;
         t.color = makeImg(w, h, SF, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-        t.depth = makeImg(w, h, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+        t.depth = makeImg(w, h, DF, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+        t.gen++;
         if (t.ds) {
             setTex(t.ds, 0, t.color.v, nearest);
             setTex(t.ds, 1, t.color.v, nearest);
@@ -1004,8 +1070,8 @@ struct Renderer {
         const float ZN = .15f;
         const float *r = &d.r.x, *up = &d.u.x, *fw = &d.f.x;
         for (int c = 0; c < 3; c++) {
-            u.vp[c * 4 + 0] = r[c] / d.tx;
-            u.vp[c * 4 + 1] = -up[c] / d.ty;
+            u.vp[c * 4 + 0] = r[c] / d.tx + jit[0] * fw[c];
+            u.vp[c * 4 + 1] = -up[c] / d.ty + jit[1] * fw[c];
             u.vp[c * 4 + 3] = fw[c];
         }
         u.vp[14] = ZN;
@@ -1042,7 +1108,21 @@ struct Renderer {
             if (no < MARKS) memcpy(u.mark[no * 4 + 1], m.v, sizeof m.v);
         }
         u.mark[0][0] = (float)tmin((int)f.marks.size(), (int)MARKS);
+        if (f.lk.on) {
+            const float* K = f.lk.v;
+            put(u.lk, V(K[LK_DETAIL], K[LK_ROOTS], K[LK_LEAVES]), K[LK_SHORE]);
+            if (f.lk.taa) u.misc[1] *= .7f; // several frames together show more than one of them
+            put(u.lk2, V(f.surf.shape < 0 ? K[LK_WATER] : 0, f.shade, K[LK_SOFT]), 0);
+            if (f.casts()) {
+                put(u.shX, f.sunX, 0);
+                put(u.shY, f.sunY, 0);
+                put(u.shL, f.sunL, 0);
+                memcpy(u.shD, f.sunD, sizeof u.shD);
+                memcpy(u.shC, f.sunC, sizeof u.shC);
+            }
+        }
         memcpy(ubo[res].p, &u, sizeof u);
+        last = u;
     }
     static void begin(VkCommandBuffer c, VkImageView col, VkImageView dep, int w, int h, bool keep) {
         VkRenderingAttachmentInfo ca = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO }, da = ca;
@@ -1053,7 +1133,7 @@ struct Renderer {
         da.imageView = dep;
         da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO };
         ri.renderArea.extent = { (u32)w, (u32)h };
         ri.layerCount = 1;
@@ -1073,6 +1153,8 @@ struct Renderer {
     // Returns how much of the frame's vertex buffer it used.
     VkDeviceSize scene(VkCommandBuffer c, int res, const FrameDesc& f, Target& t) {
         fillUbo(res, f, t.h);
+        if (f.casts()) shadows(c, res, f);
+        stamp(c, res, 1);
         bar(c, t.color.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         bar(c, t.depth.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_ASPECT_DEPTH_BIT);
         begin(c, t.color.v, t.depth.v, t.w, t.h, false);
@@ -1159,24 +1241,39 @@ struct Renderer {
         bar(c, t.color.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         return nb;
     }
-    void post(VkCommandBuffer c, const FrameDesc& f, Target& t, int x, int y, int w, int h, bool pixels) {
+    void post(VkCommandBuffer c, const FrameDesc& f, Target& t, int x, int y, int w, int h, bool pixels, VkDescriptorSet ds = VK_NULL_HANDLE) {
         port(c, x, y, w, h);
-        float pc[28] = { (float)x, (float)y, (float)t.w, (float)t.h, t.w / (float)w, pixels ? 1.0f : 0.0f, (float)h, f.st[2][1] };
+        float pc[32] = { (float)x, (float)y, (float)t.w, (float)t.h, t.w / (float)w, pixels ? 1.0f : 0.0f, (float)h, f.st[2][1] };
         if (t.w == w * 2) pc[4] = 2;
         memcpy(pc + 8, f.px, sizeof f.px);
         if (f.shine > pc[23]) pc[23] = f.shine;
         pc[24] = f.time;
         pc[25] = (float)w;
+        if (f.lk.on) pc[28] = (float)f.lk.curve, pc[29] = powf(2, f.lk.v[LK_EXPOSURE]), pc[30] = f.lk.v[LK_RANGE], pc[31] = f.lk.v[LK_CONTRAST];
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pPost);
-        vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, &t.ds, 0, 0);
+        vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, plPost, 0, 1, ds ? &ds : &t.ds, 0, 0);
         vkCmdPushConstants(c, plPost, PC, 0, sizeof pc, pc);
         vkCmdDraw(c, 3, 1, 0, 0);
     }
     void record(VkCommandBuffer c, int res, const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels) {
+        const bool look = f && f->lk.on;
+        jit[0] = jit[1] = 0;
+        if (look) {
+            sizeLook(f->lk.taa);
+            jitter(*f);
+        }
+        if (!look || !f->lk.taa) histN = 0;
+        vkCmdResetQueryPool(c, times, res * TIMES, TIMES);
+        timing = f != 0;
+        stamp(c, res, 0);
         VkDeviceSize at = f ? scene(c, res, *f, view) : 0;
+        stamp(c, res, 2);
+        const VkDescriptorSet done = look ? looks(c, res, *f) : VK_NULL_HANDLE;
+        stamp(c, res, 3);
+        jit[0] = jit[1] = 0;
         bar(c, final_.i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         begin(c, final_.v, 0, W, H, false);
-        if (f) post(c, *f, view, x, y, w, h, pixels);
+        if (f) post(c, *f, view, x, y, w, h, pixels, done);
         VkDeviceSize nb = ui.size() * sizeof(UiV);
         if (nb && at + nb <= DYN) {
             memcpy(dyn[res].p + at, ui.data(), (size_t)nb);
@@ -1189,6 +1286,9 @@ struct Renderer {
             vkCmdDraw(c, (u32)ui.size(), 1, 0, 0);
         }
         vkCmdEndRendering(c);
+        stamp(c, res, 4);
+        timed[res] = timing;
+        timing = false;
         bar(c, final_.i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     }
     void draw(const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels) {
@@ -1201,6 +1301,7 @@ struct Renderer {
             return;
         }
         if (r != VK_SUBOPTIMAL_KHR) VKC(r);
+        readTimes(fr);
         VKC(vkResetFences(dev, 1, &fence[fr]));
         VKC(vkResetCommandPool(dev, pool[fr], 0));
         VkCommandBuffer c = cb[fr];
@@ -1242,13 +1343,16 @@ struct Renderer {
         fr = (fr + 1) % FIF;
     }
     // The whole window as bytes (rgba), without showing it.
-    const u8* grab(const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels) {
+    const u8* grab(const FrameDesc* f, const std::vector<UiV>& ui, int x, int y, int w, int h, bool pixels, bool still = true) { // still: as good as it gets once nothing moves any more
         if (f) fetch(*f);
+        if (f && f->lk.on && f->lk.taa && still)
+            for (int i = 0; i < 24; i++) now([&](VkCommandBuffer c) { record(c, FIF, f, ui, x, y, w, h, pixels); });
         now([&](VkCommandBuffer c) {
             record(c, FIF, f, ui, x, y, w, h, pixels);
             VkBufferImageCopy r = region(0, 0, W, H);
             vkCmdCopyImageToBuffer(c, final_.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &r);
         });
+        readTimes(FIF);
         return readback.p;
     }
     void putAtlas(int x, int y, int w, int h, int across, int n, const u8* rgba) { // n pictures of w x h, one after the other

@@ -55,6 +55,19 @@ STYLES (the Styles tab)
   Cities and caves keep their shape, and so does the ground of an endless land with roads. Picture skies stay as they are,
   and clear water keeps its color.
 
+PICTURE (in the panel on the right)
+  How the land is lit and developed. "Before" switches all of it off at once, "After" back on.
+  Curve     how light becomes a picture: ACES (Hill, Narkowicz), AgX (plain, punchy, golden), Uncharted 2, Hable 2017,
+            Hejl Burgess-Dawson, Hejl 2015, Uchimura, Gran Turismo 7 (the default), Lottes, Reinhard (plain, with a white point,
+            Jodie), Khronos neutral, Drago, Unreal 3, exponential, linear and "As before". They are matched so that
+            a middle gray stays the same, so you compare their character and not their brightness.
+  Knobs     exposure, contrast, how bright bright things are, sun shadows and their softness, darker corners, bloom, sun rays,
+            water that mirrors things, fine ground and rock, light through leaves, darker grass roots, soft shores
+  Smoothing takes several frames together instead of drawing everything four times as large
+  The time each part takes on the graphics card stands below. Everything is remembered in ggscapes.cfg.
+  Not touched by it: the styles, the Earth, cards and exports. No sun shadows in lands that hang (the sun is below them); no
+  mirroring in clear water or on bent worlds.
+
 VOXELS (V, or "voxels" in the panel on the right)
   Turns any land or object into blocks of 1, 2, 4 or 8 m: the ground becomes columns with flat tops, roads are painted
   onto them, and every tree, house and car is built again out of cubes. Small things get smaller cubes, a half or a
@@ -507,6 +520,7 @@ BUILDING
 
   Self-test: put words in obj\autotest (check lands street layouts objects skies ui files cube grown graphs
   roads wires machines orbs air links editor worlds voxels universe waves deep flora space works wonder cowtown earth style circles nodes, or all) and run build.bat. Log and pictures go to obj\test_results\.
+  "lookat curves parts moving" is the picture before and after, every curve, and what each effect costs.
   "earth models" is the Earth at 1 to 1,000. "check" compares hangtown's ten districts with the game's own generator.
 
 SOURCE
@@ -555,6 +569,8 @@ SOURCE
                        about on it; shaders\planet.* and planetnear.glsl ground, sea, streets, clouds and air
   src\style.h          the stylizer: a finished tile in, a restyled one out; src\styles.inc the styles, one entry each;
                        src\growtoken.h and .inc the pieces they use; shaders\style.glsl and post.frag light and picture
+  src\looks.h          the curves and knobs under "picture"; src\renderlook.inc the sun's shadows and what is done to a finished
+                       scene; shaders\curves.glsl, ao.frag, glow.frag, mix.frag, taa.frag (self-test: src\looktest.h)
   src\plants.h         the fixed plants, stones and shapes
   src\tracks.h         how the wires of the node board find their way (self-test: tracks)
   src\editor.h         tools, node board, object editor

@@ -193,6 +193,10 @@ struct App {
     std::vector<float> waysFor;      // what they were worked out for
     void setWires(int i);
     void loadWires();
+    void saveCfg();
+    Looks lk, lkWas;        // the knobs under "picture": looks.h. Off in the self-test unless it asks
+    bool curveList = false; // the list of curves is open
+    float pictureY = 0;     // how far down they begin
     void wiresMenu(float mx, float my);
     void layWires(const Graph& g);
     Lift clip;
@@ -1109,6 +1113,20 @@ struct App {
             f.sunPower = 4;
             style::fill(f, seen.style, seen.sky.id >= SKY_PIC, false);
         }
+        if (!cube && lk.on && f.st[2][1] < .5f) { // a style has a light of its own
+            f.lk = lk;
+            f.lk.taa = lk.taa && look == LOOK_SMOOTH;
+            const float up = f.surf.shape >= 0 || s.kind ? 1 : f.sun.y * -f.side;
+            f.shade = lk.v[LK_SHADOW] * smooth(.02f, .10f, up);
+            float far_ = 1; // how far the sun's maps reach: with how far off one looks at things
+            if (wide_ && here) far_ = fabsf(cam.p.y - tmax(here->see->ground(cam.p.x, cam.p.z), here->see->water)) / 14;
+            else if (!wide_) far_ = cam.dist / 16;
+            f.shadeSize = powf(2, floorf(log2f(clampf(far_, wide_ ? 1.0f : .01f, 32.0f)) * 2 + .5f) / 2);
+            size_t key = 77; // when something else stands there all four maps are drawn again
+            for (auto& l : live) key = key * 31 + (size_t)l->see.get() / 16 + l->in.size();
+            if (f.casts()) r.aimSun(f, key);
+            if (f.lk.taa) lines = lines * 3 / 2; // models a little finer than one frame could show them
+        }
         bool lines_ = edges && !cube;
         Cut cut = land ? cutOf(s.lay) : Cut();
         if (!land) cut.on = false;
@@ -1157,6 +1175,7 @@ struct App {
         addDeep(f, seen, reach, lines, next);
         addAir(f, seen, reach, lines, next);
         if (cube) return;
+        if (f.globe.on) f.lk = Looks(), f.cast.clear(), f.landCast.clear(); // the Earth is worked out in real light already
         marks();
         size_t total = 0; // never more than the card has room for: thin out from the far side of the list
         for (auto& i : f.inst) total += i.size();
@@ -1893,8 +1912,8 @@ struct App {
             snprintf(a, sizeof a, "%.1f x %.1f x %.1f m   %u triangles   %d parts", hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, n, (int)l->d->parts.size());
         }
         if (!s.kind && s.lay.mode == LAY_ENDLESS) snprintf(a + strlen(a), sizeof a - strlen(a), "   tile %d, %d", cam.tx, cam.tz);
-        ui.write(x + 12 * k, ui.mid(y, h, BODY), a, BODY, INK, 0, w1 - 250 * k);
-        snprintf(b, sizeof b, "%u drawn   %.1f M triangles   %.0f fps", r.drawnInst, r.drawnTris / 1e6, fps);
+        ui.write(x + 12 * k, ui.mid(y, h, BODY), a, BODY, INK, 0, w1 - 330 * k);
+        snprintf(b, sizeof b, "%u drawn   %.1f M triangles   %.1f ms on the card   %.0f fps", r.drawnInst, r.drawnTris / 1e6, r.gpuMs[4], fps);
         ui.write(x + w1 - 12 * k, ui.mid(y, h, BODY), b, BODY, SOFT, 2);
     }
     void right(float x0, float RW) {
@@ -1996,6 +2015,7 @@ struct App {
             }
         }
         if (s.style.id) styleRows(x, y, w1);
+        else pictureRows(x, y, w1);
         ui.heading(x, y, w1, "sky");
         ui.write(x, y + 14 * K, skyName(s.sky.id), BODY, SOFT);
         y += 22 * K;
@@ -2181,6 +2201,36 @@ struct App {
             ui.slider(std::string("st") + q.name, x, y, w1, q.name, s.style.v[i], q.lo, q.hi, q.step, def.v[i], q.words);
         }
     }
+    void pictureRows(float x, float& y, float w1) { // looks.h
+        const float K = k, bh = 24 * K, gap = 4 * K;
+        pictureY = y + floorf(scrollR);
+        ui.heading(x, y, w1, "picture");
+        y += 5 * K;
+        static const char* const N[2] = { "Before", "After" };
+        const int q = ui.segments("lookon", x, y, w1, bh, N, 2, lk.on);
+        if (q >= 0) lk.on = q == 1;
+        y += bh + 8 * K;
+        if (lk.on) {
+            const Looks def = Looks::def();
+            if (ui.button("curve", x, y, w1, bh, std::string("Curve: ") + CURVES[lk.curve], curveList)) curveList = !curveList;
+            y += bh + gap;
+            if (curveList) {
+                const float bw = floorf((w1 - gap) / 2);
+                for (int i = 0; i < CURVE_N; i++)
+                    if (ui.button("curve" + std::to_string(i), x + (i & 1) * (bw + gap), y + i / 2 * (bh + gap), i & 1 ? w1 - bw - gap : bw, bh, CURVES[i], i == lk.curve)) lk.curve = i;
+                y += (CURVE_N + 1) / 2 * (bh + gap) + gap;
+            }
+            for (int i = 0; i < LK_N; i++) ui.slider(std::string("lk") + LOOK_KNOBS[i].key, x, y, w1, LOOK_KNOBS[i].name, lk.v[i], LOOK_KNOBS[i].lo, LOOK_KNOBS[i].hi, LOOK_KNOBS[i].step, def.v[i]);
+            ui.toggle("lktaa", x, y, w1, "smooth edges over time", lk.taa);
+            char b[120];
+            snprintf(b, sizeof b, "shadows %.1f   scene %.1f   effects %.1f ms", r.gpuMs[0], r.gpuMs[1], r.gpuMs[2]);
+            ui.write(x, y + 12 * K, b, SMALL, SOFT);
+            y += 20 * K;
+            if (ui.button("lkreset", x, y, w1, bh, "Reset picture")) lk = def;
+            y += bh + 8 * K;
+        }
+        if (!ui.in.down && (lk.on != lkWas.on || lk.taa != lkWas.taa || lk.curve != lkWas.curve || memcmp(lk.v, lkWas.v, sizeof lk.v))) lkWas = lk, saveCfg();
+    }
     void blockRows(float x, float& y, float w1) {
         const float K = k;
         static const char* const N[5] = { "Off", "1 m", "2 m", "4 m", "8 m" };
@@ -2296,7 +2346,7 @@ struct App {
     }
     void target() {
         int tw = vpW, th = vpH;
-        if (look == LOOK_SMOOTH) {
+        if (look == LOOK_SMOOTH && !(f.lk.on && f.lk.taa)) { // smoothed over time it does not have to be drawn four times as large
             tw *= 2;
             th *= 2;
         } else if (look == LOOK_PIXELS) {
@@ -2565,6 +2615,7 @@ static void checks() {
 #include "spacetest.h"
 #include "workstest.h"
 #include "wondertest.h"
+#include "looktest.h"
 #include "cowtowntest.h"
 #include "earthtest.h"
 #include "styletest.h"
@@ -2691,7 +2742,20 @@ static void cubeTest() {
         for (const std::string& f1 : list(g_dir + "exports\\" + App::skyName(q.sky.id) + " cube*")) DeleteFileW(wide(g_dir + "exports\\" + f1).c_str());
     }
 }
+static LONG CALLBACK crashed(EXCEPTION_POINTERS* e) { // where it was: to be looked up in obj\test.map
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
+    static bool once;
+    if (once) return EXCEPTION_CONTINUE_SEARCH;
+    once = true;
+    const u8* base = (const u8*)GetModuleHandleW(0);
+    void* at[24] = {};
+    const int n = RtlCaptureStackBackTrace(0, 24, at, 0);
+    LOG("CRASHED at %llx, address %llx; exe + %llx", (unsigned long long)e->ExceptionRecord->ExceptionAddress, (unsigned long long)e->ExceptionRecord->ExceptionInformation[1], (unsigned long long)((const u8*)e->ExceptionRecord->ExceptionAddress - base));
+    for (int i = 0; i < n; i++) LOG("  exe + %llx", (unsigned long long)((const u8*)at[i] - base));
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 static int selfTest(HINSTANCE hi, const std::string& what) {
+    AddVectoredExceptionHandler(1, crashed);
     folder("test_results");
     auto has = [&](const char* w) { return what.find(w) != std::string::npos; };
     if (has("check")) checks();
@@ -2880,6 +2944,7 @@ static int selfTest(HINSTANCE hi, const std::string& what) {
     if (has("bores")) boreTest();
     if (has("marvel")) marvelTest();
     if (has("home")) homeTest();
+    if (has("look")) lookTest(has("lookat"), has("curves"), has("parts"), has("moving"));
     if (has("cowtown")) cowtownTest(has("models"), has("scenes"), has("rules"));
     if (has("earth")) earthTest(has("models"), has("scenes"), has("rules"));
     if (has("style")) styleTest(has("scenes"), has("rules"), has("ui"));
@@ -3021,6 +3086,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE, LPSTR cmd, int) {
     A.r.init(g_wnd, hi, validate);
     ShowWindow(g_wnd, SW_SHOW);
     A.scan();
+    A.lk = A.lkWas = Looks::def();
     A.loadWires();
     A.w.start(tmax(1, tmin(3, (int)std::thread::hardware_concurrency() / 4)));
     double last = now_(), fpsT = last;

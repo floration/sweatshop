@@ -76,7 +76,47 @@ vec4 overcast(vec3 d, float far) { // both layers, the nearer one in front
     }
     return r;
 }
-float sunlit(vec3 rel) { // less than 1 in the shadow of a cloud
+#ifndef NO_DEEP
+float mapped(int k, vec3 p) { // how much of the sun gets past everything else, in one of its maps
+    vec3 q = p - v.shC[k].xyz;
+    vec2 u = vec2(dot(q, v.shX.xyz), dot(q, v.shY.xyz))/v.shC[k].w*0.5 + 0.5;
+    float z = 0.5 + dot(q, v.shL.xyz)/(2.0*v.shD[k]), s = 0.0, w = 0.0;
+    vec2 cell = vec2(k&1, k>>1);
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++) {
+            float a = float((2 - abs(x))*(2 - abs(y)));
+            s += a*textureLod(sunMap, vec3((cell + clamp(u + vec2(x,y)*v.lk2.z/2048.0, vec2(0.0008), vec2(0.9992)))*0.5, z), 0.0);
+            w += a;
+        }
+    return s/w;
+}
+float inMap(int k, vec3 p) { vec3 q = p - v.shC[k].xyz; return max(abs(dot(q, v.shX.xyz)), abs(dot(q, v.shY.xyz)))/v.shC[k].w; }
+float sunShadow(vec3 rel) {
+    if (v.lk2.y <= 0.0) return 1.0;
+    vec3 g = cross(dFdx(rel), dFdy(rel));
+    float l = length(g);
+    g = l > 1e-20 ? g/l : -normalize(rel);
+    if (dot(g, rel) > 0.0) g = -g;
+    float lean = 1.0 - clamp(dot(g, v.shL.xyz), 0.0, 1.0);
+    for (int k = 0; k < 4; k++) {
+        float e = inMap(k, rel);
+        if (e > 0.97) continue;
+        float T = v.shC[k].w/1024.0;
+        float s = mapped(k, rel + g*T*(0.6 + 1.6*lean) + v.shL.xyz*T*0.8), t = smoothstep(0.84, 0.97, e);
+        if (t > 0.0) { // over into the next one
+            float o = 1.0;
+            if (k < 3) {
+                T = v.shC[k+1].w/1024.0;
+                o = mapped(k + 1, rel + g*T*(0.6 + 1.6*lean) + v.shL.xyz*T*0.8);
+            }
+            s = mix(s, o, t);
+        }
+        return mix(1.0, s, v.lk2.y);
+    }
+    return 1.0;
+}
+#endif
+float clouded(vec3 rel) { // less than 1 in the shadow of a cloud
     if (v.wx[0].z <= 0.0 || v.sky.y < 0.5 || v.sun.y < 0.03) return 1.0;
     float up = v.sky.w - (v.cam.y + rel.y);
     if (up < 0.0) return 1.0;
@@ -84,6 +124,9 @@ float sunlit(vec3 rel) { // less than 1 in the shadow of a cloud
     float k = v.wx[0].x < 2.5 ? smoothstep(0.05, 0.55, heap(p)) : smoothstep(0.35, 0.65, vnoise(p/120.0,1)*0.6 + vnoise(p/50.0,2)*0.4)*v.sky.z;
     return 1.0 - v.wx[0].z*k;
 }
+#ifndef NO_DEEP
+float sunlit(vec3 rel) { return clouded(rel)*sunShadow(rel); }
+#endif
 
 // ---- fog: thickest at the ground, on whichever side that is
 float fogAt(vec3 d, float far) {

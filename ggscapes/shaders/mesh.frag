@@ -172,7 +172,18 @@ void main() {
         if (mat == 0 && misc.z > 0.0 && misc.y < 7999.5) {
             float a = hash(ivec3(floor(lp*misc.z)+4096.0)), b = hash(ivec3(floor(lp*misc.z*0.31)+4096.0));
             float f = 1.0 - smoothstep(0.3, 1.2, px*misc.z); // too small to be seen: only what they are together
+            if (v.lk.x > 0.0) {        // the same without the squares, and finer still
+                float k2 = 1.0 - smoothstep(0.3, 1.2, px*misc.z*4.1);
+                a = mix(a, clamp((noise3(lp*misc.z + 9.0) - 0.5)*1.7 + 0.5, 0.0, 1.0)*0.6 + 0.4*mix(0.5, noise3(lp*misc.z*4.1 + 31.0), k2), v.lk.x);
+                b = mix(b, clamp((noise3(lp*misc.z*0.31 + 3.0) - 0.5)*1.7 + 0.5, 0.0, 1.0), v.lk.x);
+            }
             q *= 0.82 + 0.22*mix(0.5, a, f) + 0.14*mix(0.5, b, 1.0 - smoothstep(0.3, 1.2, px*misc.z*0.31));
+        }
+        if (v.lk.z > 0.0 && mat == 0 && misc.y < 7999.5) { // leaves let light through, on the older plants too
+            float green = smoothstep(0.02, 0.10, min(c.g - c.r*0.92, c.g - c.b*1.15))*step(fl.x, 0.08);
+            if (misc.y > 6999.5) green = max(green, 0.6);
+            float thin = pow(max(dot(V, v.sun.xyz), 0.0), 4.0)*0.45 + max(-dot(N, v.sun.xyz), 0.0)*0.38;
+            glow += c.rgb*sqrt(max(c.rgb, vec3(0)))*v.pal[7].rgb*vec3(1.05,1.0,0.55)*thin*green*g_sun*g_sunC*v.lk.z;
         }
         if (mat == 7) {                // built of blocks: src/voxel.h. misc.z of them to a meter
             vec3 g = lp*misc.z, m = g - ln*0.5;
@@ -183,6 +194,7 @@ void main() {
         }
         if (mat == 5) {                // rock, turf where it faces up
             float s1 = hash(ivec3(floor(lp*vec3(0.9,1.6,0.9))+512.0)), s2 = vnoise(vec2(lp.y*0.55 + 0.25*sin(lp.x*0.7+lp.z*0.5), 3.0), sd);
+            if (v.lk.x > 0.0) s1 = mix(s1, noise3(lp*vec3(1.4,3.0,1.4) + 40.0)*0.6 + noise3(lp*vec3(6.0,9.0,6.0) + 70.0)*0.4, v.lk.x);
             q *= 0.74 + 0.24*s1 + 0.34*s2;
             q = mix(q, vec3(0.45,0.52,0.25)*(0.8+0.35*s1), smoothstep(0.55,0.75,T.y));
             if (T.y > 0.6) {           // blades and petals on the islands

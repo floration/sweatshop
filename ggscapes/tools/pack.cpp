@@ -65,6 +65,24 @@ static const u32 S14[] =
 static const u32 S15[] =
 #include "../src/spv/planet.frag.inc"
 ;
+static const u32 S16[] =
+#include "../src/spv/shadow.frag.inc"
+;
+static const u32 S17[] =
+#include "../src/spv/full.vert.inc"
+;
+static const u32 S18[] =
+#include "../src/spv/ao.frag.inc"
+;
+static const u32 S19[] =
+#include "../src/spv/glow.frag.inc"
+;
+static const u32 S20[] =
+#include "../src/spv/mix.frag.inc"
+;
+static const u32 S21[] =
+#include "../src/spv/taa.frag.inc"
+;
 
 static void die(const char* what) {
     printf("pack: %s\n", what);
@@ -102,7 +120,8 @@ static int shaders(const char* out) {
     static const struct {
         const u32* p;
         size_t n;
-    } ALL[16] = { { S0, sizeof S0 }, { S1, sizeof S1 }, { S2, sizeof S2 }, { S3, sizeof S3 }, { S4, sizeof S4 }, { S5, sizeof S5 }, { S6, sizeof S6 }, { S7, sizeof S7 }, { S8, sizeof S8 }, { S9, sizeof S9 }, { S10, sizeof S10 }, { S11, sizeof S11 }, { S12, sizeof S12 }, { S13, sizeof S13 }, { S14, sizeof S14 }, { S15, sizeof S15 } };
+    } ALL[] = { { S0, sizeof S0 }, { S1, sizeof S1 }, { S2, sizeof S2 }, { S3, sizeof S3 }, { S4, sizeof S4 }, { S5, sizeof S5 }, { S6, sizeof S6 }, { S7, sizeof S7 }, { S8, sizeof S8 }, { S9, sizeof S9 }, { S10, sizeof S10 }, { S11, sizeof S11 }, { S12, sizeof S12 }, { S13, sizeof S13 }, { S14, sizeof S14 }, { S15, sizeof S15 },
+        { S16, sizeof S16 }, { S17, sizeof S17 }, { S18, sizeof S18 }, { S19, sizeof S19 }, { S20, sizeof S20 }, { S21, sizeof S21 } };
     std::vector<u8> raw;
     std::vector<u32> size;
     for (auto& a : ALL) { // without the names of things and other notes for people (instructions 3 to 8), which no driver reads
@@ -119,7 +138,7 @@ static int shaders(const char* out) {
     const std::vector<u8> tight = squeezed(raw);
     FILE* f = fopen(out, "wb");
     if (!f) die("cannot write");
-    fprintf(f, "static const uint32_t SHADER_SIZE[16] = {");
+    fprintf(f, "static const uint32_t SHADER_SIZE[] = {");
     for (u32 n : size) fprintf(f, "%u,", n);
     fprintf(f, "};\n");
     put(f, "SHADERS", tight);

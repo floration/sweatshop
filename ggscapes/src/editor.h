@@ -907,9 +907,14 @@ void App::layWires(const Graph& g) {
 }
 void App::setWires(int i) { // it stays like that the next time
     wires = i;
+    saveCfg();
+}
+void App::saveCfg() {
     if (g_test) return;
     if (FILE* f1 = open_(g_dir + "ggscapes.cfg", "w")) {
-        fprintf(f1, "wires=%s\n", tracks::NAMES[i]);
+        fprintf(f1, "wires=%s\n", tracks::NAMES[wires]);
+        fprintf(f1, "look=%d\ntaa=%d\ncurve=%s\n", lk.on, lk.taa, CURVES[lk.curve]);
+        for (int k = 0; k < LK_N; k++) fprintf(f1, "%s=%g\n", LOOK_KNOBS[k].key, lk.v[k]);
         fclose(f1);
     }
 }
@@ -917,9 +922,20 @@ void App::loadWires() {
     FILE* f1 = open_(g_dir + "ggscapes.cfg", "r");
     if (!f1) return;
     char ln[80];
-    while (fgets(ln, sizeof ln, f1))
+    while (fgets(ln, sizeof ln, f1)) {
+        ln[strcspn(ln, "\r\n")] = 0;
+        char* to = strchr(ln, '=');
+        const std::string key(ln, to ? to - ln : 0);
+        if (key == "look") lk.on = atoi(to + 1) != 0;
+        if (key == "taa") lk.taa = atoi(to + 1) != 0;
+        for (int i = 0; i < CURVE_N; i++)
+            if (key == "curve" && !strcmp(to + 1, CURVES[i])) lk.curve = i;
+        for (int i = 0; i < LK_N; i++)
+            if (key == LOOK_KNOBS[i].key) lk.v[i] = clampf((float)atof(to + 1), LOOK_KNOBS[i].lo, LOOK_KNOBS[i].hi);
         for (int i = 0; i < tracks::STYLES; i++)
             if (!strncmp(ln, "wires=", 6) && !strncmp(ln + 6, tracks::NAMES[i], strlen(tracks::NAMES[i]))) wires = i;
+    }
+    lkWas = lk;
     fclose(f1);
 }
 void App::wiresMenu(float mx, float my) {

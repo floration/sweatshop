@@ -1106,6 +1106,39 @@ static void applySky(FrameDesc& f, const SkyR& s, bool hang, bool open) { // ope
 #include "planet.h"
 static float globeAt(double lat, double lon, bool sea, float cut) { return planet::heightAt(lat, lon, sea, cut); }
 
+// Everything that can throw a shadow into the picture, also what stands behind you. Renderer::shadows() sorts it into the sun's maps.
+static void castTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& cut, int lines) {
+    if (!f.casts()) return;
+    const TileData& d = *l.see;
+    const vec3 cam = f.view.cam;
+    const float px = 2 * f.view.ty / lines;
+    for (size_t i = 0; i < l.in.size(); i++) {
+        const Part& p = d.parts[i];
+        if (p.bound <= 0 || p.mat == MAT_WATER || (cut.on && !cut.has(p.ax, p.az, p.ar * .8f))) continue;
+        const MeshDef& k = lib().m[p.mesh];
+        if (k.big) continue;
+        vec3 q = l.mid[i];
+        q.x += ox;
+        q.z += oz;
+        const vec3 rel = f.surf.point(q) - cam;
+        const float dist = len(rel), rad = p.bound * (f.surf.shape >= 0 ? 1.8f : 1.05f);
+        int in_ = 0;
+        for (int c = 0; c < 4; c++) // whatever is only a few points large there stays out
+            if (f.castMask >> c & 1 && p.bound > f.reachOf(c) / 1024 * (c ? 5.0f : 3.0f) && (k.tiny <= 0 || c == 0) && f.inSun(c, rel, rad)) in_ |= 1 << c;
+        if (!in_) continue;
+        const Inst& in = l.in[i];
+        if (in.misc[2] < -3.5f && p.mat == MAT_MODEL) continue; // paint on a rock
+        FrameDesc::Cast a;
+        a.maps = in_;
+        a.in = in;
+        a.in.r[3] += ox;
+        a.in.r[11] += oz;
+        const float turn = p.mat == MAT_VOX ? .36f / p.tex : k.grown ? tmax(p.bound * .012f, .004f) : .13f;
+        a.mesh = k.far_ >= 0 && dist * px > turn ? k.far_ : p.mesh; // the one that is drawn as well, or it would shade itself
+        a.far_ = k.far_ >= 0 ? k.far_ : p.mesh;
+        f.cast.push_back(a);
+    }
+}
 // Put one tile (at an offset) into the frame, leaving out what cannot be seen.
 static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& cut, float reach, int lines) {
     const ViewDesc& v = f.view;
@@ -1126,6 +1159,7 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
             if (bent || (inView(v, c, rad) && len(c) < reach + rad)) in |= 1ull << i;
         }
         TileDraw t = { { ox, d.block, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f }, { d.hang ? d.hi + 2 * d.block : d.lo - 2 * d.block, 0, 0, 0 } };
+        if (f.casts() && !bent && d.roof.empty()) f.landCast.push_back({ t, ~0ull, V(ox + TILE / 2, (d.lo + d.hi) * .5f, oz + TILE / 2) - v.cam, TILE * .5f, (d.hi - d.lo) * .5f });
         if (in) {
             f.tiles.push_back(t);
             f.seen.push_back(in);
@@ -1147,8 +1181,10 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
     } else if (!d.h.empty()) {
         float hi = tmax(tmax(d.hi, d.water), l.roofHi);
         vec3 c = V(ox + TILE / 2, (d.lo + hi) * .5f, oz + TILE / 2);
-        if (!bent && !inView(v, c - v.cam, TILE * .72f + (hi - d.lo) + 60)) return;
         TileDraw t = { { ox, 0, oz, (float)l.slot }, { cut.x, cut.z, cut.half, cut.on ? (cut.round ? 2.0f : 1.0f) : 0.0f }, { 0, 0, 0, 0 } };
+        if (d.water > d.lo && d.see <= 0 && !d.glow) t.water[0] = d.water, t.water[1] = 1; // where it is wet
+        if (f.casts() && !bent && d.roof.empty()) f.landCast.push_back({ t, ~0ull, c - v.cam, TILE * .5f, (hi - d.lo) * .5f });
+        if (!bent && !inView(v, c - v.cam, TILE * .72f + (hi - d.lo) + 60)) return castTile(f, l, ox, oz, cut, lines);
         f.tiles.push_back(t);
         f.seen.push_back(~0ull);
         if (!d.roofGpu.empty()) {
@@ -1165,6 +1201,7 @@ static void addTile(FrameDesc& f, const Live& l, float ox, float oz, const Cut& 
             f.seen.push_back(~0ull);
         }
     }
+    castTile(f, l, ox, oz, cut, lines);
     const bool over = !bent && !cut.on && d.see > 0 && v.cam.y > d.water;
     for (size_t i = 0; i < l.in.size(); i++) {
         const Part& p = d.parts[i];
@@ -1315,7 +1352,7 @@ struct Eyes {
 static const Eyes EYES[] = { { "the way home", 256.5f, 455, 0, 9 } };
 static const float STANDING = 1.65f;
 static const Eyes* eyesOf(const Scene& s) {
-    if (s.kind || !worlds::isStart(s.land.gen) || s.lay.mode == LAY_PIECE || s.lay.mode == LAY_SURFACE) return 0;
+    if (s.kind || !worlds::isStart(s.land.gen) || s.land.preset < 0 || s.land.preset >= worlds::NSTART || s.lay.mode == LAY_PIECE || s.lay.mode == LAY_SURFACE) return 0;
     for (const Eyes& e : EYES)
         if (!strcmp(worlds::startOf(s.land.preset).name, e.world)) return &e;
     return 0;

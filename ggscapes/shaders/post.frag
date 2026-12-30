@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 layout(set=0,binding=0) uniform sampler2D scene; // its alpha: 1 / how far away it is, while there is ink to draw
 layout(push_constant) uniform P {
     vec4 a;      // where the picture starts, its size
@@ -8,8 +9,11 @@ layout(push_constant) uniform P {
     vec4 dots;   // size of a dot, printed as, how strong, grain
     vec4 tone;   // dark corners, saturation, contrast, glow
     vec4 more;   // time, how wide the picture is
+    vec4 curve;  // which one, exposure, how much brighter than white bright things are, contrast
 } p;
+layout(location=0) flat in float gray;
 layout(location=0) out vec4 o;
+#include "curves.glsl"
 const float B[16] = float[](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 const uint PAL[182] = uint[](
     0x141210,0xe8f0e4,
@@ -96,10 +100,26 @@ vec3 only(vec3 c, int k) { // the closest of a few colors
     }
     return best;
 }
+vec3 developed(vec3 c) { // the scene is worked out in display values: back to light, brighter than white where it was close to it, and through the curve
+    c = max(c, vec3(0));
+    float m = mix(max(c.r, max(c.g, c.b)), lumOf(c), 0.6), t = smoothstep(0.74, 1.20, m);
+    vec3 l = pow(c, vec3(2.2))*(1.0 + p.curve.z*t*t)*p.curve.y;
+    l = 0.18*pow(l/0.18, vec3(p.curve.w));
+    return pow(curve(l*gray, int(p.curve.x + 0.5)), vec3(1.0/2.2));
+}
+vec3 filmed(vec2 f) { // each point by itself, or the edge of something very bright would be jagged
+    ivec2 mx = ivec2(p.a.zw) - 1;
+    if (p.b.x < 1.5) return developed(texelFetch(scene, clamp(ivec2(f*p.b.x), ivec2(0), mx), 0).rgb);
+    ivec2 q = clamp(ivec2(f)*2, ivec2(0), mx);
+    vec3 c = vec3(0);
+    for (int i = 0; i < 4; i++) c += developed(texelFetch(scene, min(q + ivec2(i&1, i>>1), mx), 0).rgb)*0.25;
+    return c;
+}
 void main() {
     vec2 f = gl_FragCoord.xy - p.a.xy;
     if (p.b.w < 0.5) {
-        vec3 c = raw(f).rgb;
+        bool film = p.curve.x > 0.5;
+        vec3 c = film ? filmed(f) : raw(f).rgb;
         if (p.tone.w > 0.0) {          // a sky can make bright things glow, without any style
             float unit = p.b.z/720.0;
             vec3 s = vec3(0);
@@ -111,7 +131,8 @@ void main() {
             s *= 0.036*p.tone.w;
             c += s*(1.0 - 0.75*clamp(c, 0.0, 1.0));
         }
-        c = c*(1.0 + 0.10*c);
+        if (!film) c = c*(1.0 + 0.10*c);
+        else c += (hash(gl_FragCoord.xy) - 0.5)/255.0; // no steps in a clear sky
         if (p.b.y > 0.5) {
             ivec2 px = ivec2(f*p.b.x);
             float bay = (B[(px.y&3)*4 + (px.x&3)] + 0.5)/16.0 - 0.5;

@@ -68,7 +68,7 @@ set "TOBJ=obj\test"
 if exist obj\test\main.obj 2>nul (>>obj\test\main.obj call ) || set "TOBJ=obj\test2"
 if not exist %TOBJ% mkdir %TOBJ%
 echo Test objects go to %TOBJ%
-cl %CLF% %ORIG% /Fo%TOBJ%\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%
+cl %CLF% %ORIG% /Fo%TOBJ%\ /Feobj\ggscapes_test.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS% /MAP:obj\test.map
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 :ship1
 cl %CLF% /Foobj\ /Feggscapes.exe src\main.cpp src\ubxsky.cpp src\earth.cpp %LIBS%

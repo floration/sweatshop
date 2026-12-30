@@ -1359,7 +1359,7 @@ static void addAll() {
     }
     NGEN = (int)GENS.size();
 }
-static bool isStart(int gen) { return groups()[gen - 2]->first < 0; }
+static bool isStart(int gen) { return gen >= 2 && gen - 2 < (int)groups().size() && groups()[gen - 2]->first < 0; } // the cities are none of these
 static GraphP graphOf(int gen, int preset) { // built once
     static std::map<int, GraphP> made;
     GraphP& g = made[gen * 1000 + preset];

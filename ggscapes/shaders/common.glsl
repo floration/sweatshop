@@ -20,8 +20,14 @@ layout(set=0,binding=0) uniform View {
     vec4 rock, vein;      // rock.glsl
     vec4 globe, gx, gy, gz, gair, cityM, cityX, cityY; // the Earth, 1 to 1,000: planet.glsl
     vec4 mark[65];        // paintings on the rock: paint.glsl
+    vec4 lk;              // src/looks.h: fine detail close by, darker grass roots, light through leaves, soft shores
+    vec4 lk2;             // things lie in the water upside down, how dark shadows are, how soft
+    vec4 shX, shY, shL, shD, shC[4]; // the sun's four maps: which way they lie, toward the sun, how deep each is; middle and half size of each
 } v;
 layout(set=0,binding=3) uniform sampler2D skyPic;
+#ifndef NO_DEEP
+layout(set=0,binding=9) uniform sampler2DShadow sunMap;
+#endif
 const float PI = 3.14159265;
 
 uint hashu(uvec3 p) { uint h = p.x*0x27d4eb2du ^ p.y*0x165667b1u ^ p.z*0x9e3779b1u; h ^= h>>15; h *= 0x85ebca6bu; h ^= h>>13; h *= 0xc2b2ae35u; h ^= h>>16; return h; }

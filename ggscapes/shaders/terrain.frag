@@ -107,6 +107,21 @@ void main() {   // src/export.h paints the same ground into a texture
     float d = length(rel), px = d*v.misc.y, aa = px*0.9 + 0.01, det = 1.0 - smoothstep(0.3, 1.2, px*4.0), up = abs(t.y);
     float big = pn(txz/8.0,64,1), med = pn(txz,512,2);
     float tex = mix(0.5, hash(ivec3(ivec2(floor(txz*4.0))&2047,3)), det), tx2 = mix(0.5, hash(ivec3(ivec2(floor(txz))&511,5)), 1.0 - smoothstep(0.3,1.2,px));
+    float grit = 0.0;                  // finer than the squares of 25 cm, where one is close enough
+    if (v.lk.x > 0.0) {
+        float k1 = 1.0 - smoothstep(0.25, 1.0, px*2.5), k2 = 1.0 - smoothstep(0.25, 1.0, px*9.0), k3 = 1.0 - smoothstep(0.25, 1.0, px*34.0);
+        vec3 s = P;
+        float a = mix(0.5, noise3(s*2.5), k1), b = mix(0.5, noise3(s*9.0 + 20.0), k2), e = mix(0.5, noise3(s*34.0 + 50.0), k3);
+        grit = (a*0.45 + b*0.35 + e*0.20 - 0.5)*v.lk.x;
+        tex = mix(tex, clamp(0.5 + grit*2.2, 0.0, 1.0), v.lk.x);
+        tx2 = mix(tx2, mix(0.5, noise3(s*0.9 + 80.0), 1.0 - smoothstep(0.3, 1.2, px)), v.lk.x);
+        if (p.water.w < 0.5 && p.off.y < 0.5 && k2 > 0.0) { // and it catches the light
+            vec3 q3 = s*9.0 + 20.0, g3 = vec3(noise3(q3 + vec3(0.45,0,0)), noise3(q3 + vec3(0,0.45,0)), noise3(q3 + vec3(0,0,0.45))) - noise3(q3);
+            vec3 f3 = s*34.0 + 50.0, g4 = k3 > 0.0 ? (vec3(noise3(f3 + vec3(0.6,0,0)), noise3(f3 + vec3(0,0.6,0)), noise3(f3 + vec3(0,0,0.6))) - noise3(f3))*k3 : vec3(0);
+            vec3 bump = (g3*0.55*k2 + g4*0.30)*v.lk.x*mix(0.35, 1.0, smoothstep(3.6, 4.4, land.x));
+            n = normalize(n - (bump - n*dot(bump, n)));
+        }
+    }
     vec3 grass = mix(vec3(0.40,0.47,0.24), vec3(0.58,0.53,0.28), big), wood = vec3(0.25,0.33,0.22), rock = vec3(0.45,0.39,0.37)*(0.8+0.4*med), pave = vec3(0.52,0.48,0.44);
     vec3 c = mix(grass, wood, smoothstep(0.40,0.62,land.z+0.2*(med-0.5)));
     c = mix(c, rock, smoothstep(0.84,0.70,up+0.08*(med-0.5)));
@@ -142,6 +157,13 @@ void main() {   // src/export.h paints the same ground into a texture
         wetOrDark(P, rel, vec3(0,1,0), V);
         body *= daylight(N, tn, v.env.y - 40.0*v.env.w)*1.05;
         float edge = (1.0 - smoothstep(0.0, 0.28, abs(dd - 0.12 - 0.12*sin(tm*0.9 + w1*14.0))))*smoothstep(1.4, 0.2, px);
+        if (v.lk.w > 0.0) {            // foam in threads that come and go, and no hard edge where it runs out
+            float n1 = pn(txz*2.0 + vec2(tm*0.15, -tm*0.1), 1024, 41), n2 = pn(txz*4.0 - vec2(tm*0.12, tm*0.2), 2048, 42);
+            float net = smoothstep(0.42, 0.72, n1*0.55 + n2*0.45), run = 0.5 + 0.5*sin(tm*0.9 - dd*7.0 + w1*12.0);
+            float foam = (smoothstep(0.45, 0.0, dd)*(0.35 + 0.65*net) + smoothstep(1.1, 0.2, dd)*net*run*0.7)*smoothstep(1.4, 0.2, px);
+            edge = mix(edge, clamp(foam, 0.0, 1.0), v.lk.w);
+            fr *= mix(1.0, smoothstep(0.0, 0.30, dd), v.lk.w);
+        }
         body = mix(body, v.pal[6].rgb*0.95, edge*0.45);
         vec3 above = air(R), glint = v.pal[4].rgb*(pow(gl, 220.0)*0.9 + pow(gl, 30.0)*0.10)*(1.0 - v.pal[0].w)*v.bodies.z;
         if (v.bodies.x > 0.5) {        // the planets lie in it upside down, and every sun leaves its own path of light
@@ -163,7 +185,8 @@ void main() {   // src/export.h paints the same ground into a texture
             float bits = 0.55 + 0.9*pn(txz*2.0 + vec2(tm*0.2, 0.0), 1024, 36), swirl = smoothstep(0.58, 0.80, pn(txz/8.0 + tm*0.015, 64, 37))*smoothstep(12.0, 1.0, dd);
             body += wc/max(wc.b, 0.1)*vec3(1.0, 1.15, 1.0)*bits*(1.15*edge + 0.95*crest + 0.16*swirl) + vec3(0.30, 0.55, 0.55)*edge*edge*bits*0.6;
         }
-        o =vec4(throughAir(body, V, d, haze(d)), away(d));
+        o = vec4(throughAir(body, V, d, haze(d)), away(d));
+        if (v.lk2.x > 0.0 && !styled() && v.cave.x < 0.5) o.a = 0.7*clamp(fr*(1.0 - haze(d)), 0.0, 1.0); // for mix.frag: what stands around it lies in it too
         return;
     }
     float r = land.x, town = smoothstep(0.35,0.5,land.y);
@@ -204,6 +227,10 @@ void main() {   // src/export.h paints the same ground into a texture
     n = facing(n, rel);
     c = mix(c, SNOW*(0.95 + 0.05*tex + 0.03*med), white);
     c *= 1.0 - 0.38*wet;
+    if (v.lk.w > 0.0 && p.water.w < 0.5 && p.water.y > 0.5) { // the ground is dark and wet a little way up from the water
+        float over = (wy - p.water.x)*-v.env.w;
+        c *= 1.0 - 0.42*v.lk.w*(1.0 - smoothstep(0.05, 0.40 + 0.5*grit, over))*(1.0 - white);
+    }
     c *= daylight(n, t, v.env.y - 26.0*v.env.w)*1.05;
     if (wet > 0.0) {                   // it shines, and stands in the hollows
         float pool = smoothstep(0.76 - 0.14*wet, 0.80 - 0.11*wet, vnoise(wp/11.0, 71)*0.62 + vnoise(wp/3.1, 72)*0.38)*smoothstep(0.93, 0.985, t.y)*wet;
