@@ -70,7 +70,7 @@ export const WS = Object.fromEntries(['main', 'vm', 'inv', 'por', 'fx', 'dst'].m
 export let S = WS.main;
 scene.add(S.pivot);
 export function setWS(id) { scene.remove(S.pivot); S = WS[id]; scene.add(S.pivot); }
-export const flags = { baking: false, loading: 0, switching: false };
+export const flags = { baking: false, loading: 0, switching: false, batch: false };
 
 export function cfg() {
   const pixel = $('pixel').checked, vm = S.id === 'vm', num = (id, d = 0) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
@@ -131,8 +131,8 @@ export function cfg() {
 
 // ---------------------------------------------------------------- native side (the exe serves this page and does the file work)
 const token = new URLSearchParams(location.search).get('k') || '';
-export async function api(path, body, method = 'POST') {
-  const r = await fetch('/api/' + path, { method, body: method === 'GET' ? undefined : (body === undefined ? '' : body), headers: { 'X-Token': token } });
+export async function api(path, body, method = 'POST', signal) {
+  const r = await fetch('/api/' + path, { method, signal, body: method === 'GET' ? undefined : (body === undefined ? '' : body), headers: { 'X-Token': token } });
   if (!r.ok) throw new Error((await r.text()) || 'request failed: ' + path);
   return r;
 }

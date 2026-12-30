@@ -17,8 +17,16 @@
 #include <shlwapi.h>
 #include <bcrypt.h>
 #include <dwmapi.h>
+#include <wincrypt.h>
+#include <winhttp.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -117,8 +125,8 @@ static std::wstring pickFolder() {
 }
 
 // ------------------------------------------------------------------ HTTP
-struct Request { std::string method, path, query, body, token, host; };
-static bool recvAll(SOCKET s, Request& r) {
+struct Request { std::string method, path, query, body, token, host; std::map<std::string, std::string> h; };
+static bool recvAll(SOCKET s, Request& r, unsigned long long most = 2ull << 30) {
     std::string buf; char tmp[65536]; size_t head;
     while ((head = buf.find("\r\n\r\n")) == std::string::npos) {
         int n = recv(s, tmp, sizeof tmp, 0); if (n <= 0 || buf.size() > (1u << 20)) return false; buf.append(tmp, n);
@@ -134,11 +142,11 @@ static bool recvAll(SOCKET s, Request& r) {
             size_t v = c + 1; while (v < e && buf[v] == ' ') v++;
             std::string val = buf.substr(v, e - v);
             if (k == "content-length") len = strtoull(val.c_str(), nullptr, 10);
-            else if (k == "x-token") r.token = val; else if (k == "host") r.host = val;
+            else if (k == "x-token") r.token = val; else if (k == "host") r.host = val; else r.h[k] = val;
         }
         i = e + 2;
     }
-    if (len > (2ull << 30)) return false;
+    if (len > most) return false;
     r.body = buf.substr(head + 4); r.body.reserve((size_t)len);
     while (r.body.size() < len) { int n = recv(s, tmp, sizeof tmp, 0); if (n <= 0) return false; r.body.append(tmp, n); }
     return true;
@@ -162,6 +170,8 @@ static std::string installedFonts() {
 }
 
 struct Shot { std::wstring path; HANDLE done; };
+#include "ai.h"
+#include "aitest.h"
 static void api(SOCKET s, Request& r) {
     std::string cmd = r.path.substr(5);
     std::wstring root; { std::lock_guard<std::mutex> l(g_mx); root = g_outRoot; }
@@ -176,6 +186,7 @@ static void api(SOCKET s, Request& r) {
         if (r.method == "POST") return writeFile(p, r.body) ? reply(s, 200, "ok") : reply(s, 500, "Could not write the settings folder");
         std::string t; readFile(p, t); return reply(s, 200, t, "application/json");
     }
+    if (cmd.compare(0, 3, "ai/") == 0) return aiApi(s, r, cmd.substr(3));
     if (cmd == "fonts") return reply(s, 200, installedFonts(), "application/json");
     if (cmd == "font") { // the one font the user loaded from a file
         if (r.method == "POST") return writeFile(g_data + L"\\userfont.bin", r.body) ? reply(s, 200, "ok") : reply(s, 500, "Could not write the settings folder");
@@ -204,6 +215,7 @@ static void api(SOCKET s, Request& r) {
         Shot j{L"test_results\\" + parts[0] + L".png", CreateEventW(nullptr, TRUE, FALSE, nullptr)};
         PostMessageW(g_wnd, WM_SHOT, 0, (LPARAM)&j); WaitForSingleObject(j.done, INFINITE); CloseHandle(j.done); return reply(s, 200, "ok");
     }
+    if (g_test && aiTest(s, r, cmd)) return;
     if (g_test && cmd == "test/done") {
         writeFile(report(), r.body); reply(s, 200, "ok");
         g_exit = query(r.query, "fails") == "0" ? 0 : 1; PostMessageW(g_wnd, WM_DONE, 0, 0); return;
@@ -216,6 +228,7 @@ static void serve(SOCKET s) {
         // the Host check stops DNS rebinding; the token stops other web pages and programs that only guess the port
         if (r.host != g_host) reply(s, 403, "Forbidden");
         else if (r.path.compare(0, 5, "/api/") == 0) { if (r.token != g_token) reply(s, 403, "Forbidden"); else api(s, r); }
+        else if (g_test && r.path.compare(0, 10, "/test/llm/") == 0) fakeModel(s, r);
         else if (g_test && r.path.compare(0, 6, "/test/") == 0) {
             std::vector<std::wstring> parts; std::string d;
             if (safeParts(r.path.substr(6), parts) && parts.size() == 1 && readFile(parts[0] == L"weapon.glb" ? L"..\\re\\models\\hydraulic_spreader_etx_1.glb" : L"..\\experiments\\uploads\\" + parts[0], d)) reply(s, 200, d, "application/octet-stream");
@@ -296,9 +309,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int show) {
         std::string o; if (readFile(g_data + L"\\outdir.txt", o)) { std::wstring d = wide(o); if (!d.empty() && PathIsDirectoryW(d.c_str())) g_outRoot = d; }
     }
     CreateDirectoryW(g_data.c_str(), nullptr);
+    if (wcsstr(cmd, L"--mcp")) return runBridge(); // started by an AI program; no window of its own
+    aiLoad(); if (g_test) { g_aiOn = false; aiSave(); }
 
     std::wstring url;
     if (!startServer(url)) { if (!g_test) MessageBoxW(nullptr, L"Could not start the local server.", L"gg3d22d", MB_ICONERROR); return 2; }
+    if (g_aiOn) aiStart();
     WNDCLASSW wc{}; wc.lpfnWndProc = proc; wc.hInstance = inst; wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.lpszClassName = L"gg3d22d"; wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     RegisterClassW(&wc);
     if (g_test) { // parked off screen and never activated
@@ -316,5 +332,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmd, int show) {
     };
     g_web.open(g_wnd, g_data + L"\\webview", url, failed);
     MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    aiStop();
     ExitProcess(g_exit);
 }

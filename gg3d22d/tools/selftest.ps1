@@ -1,5 +1,5 @@
 # Runs the self test parts (they share nothing but the exe), four at a time and at low priority so the PC stays usable, and prints their reports.
-$parts = 'post', 'maps', 'debris', 'hd', 'pixel', 'res', 'fx', 'touch', 'rifle', 'face', 'lights', 'items', 'look', 'main', 'character', 'engines'
+$parts = 'post', 'maps', 'debris', 'hd', 'pixel', 'res', 'fx', 'touch', 'rifle', 'face', 'lights', 'items', 'look', 'main', 'character', 'engines', 'ai'
 foreach ($p in $parts) { $f = "test_results\selftest_$p.txt"; if (Test-Path $f) { Remove-Item $f } }
 [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' # the windows started below inherit it
 $exe = (Resolve-Path 'gg3d22d.exe').Path; $code = @{}; $live = @{}; $next = 0

@@ -8,9 +8,9 @@
 *{box-sizing:border-box;border-radius:0}
 html,body{margin:0;height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--fg);font:var(--fs)/1.25 var(--font);display:grid;grid-template:2.6em minmax(0,1fr)/var(--col) minmax(0,1fr) var(--col);gap:var(--gap);padding:var(--gap);user-select:none}
-input,select,button{font:inherit;color:var(--fg);background:var(--field);border:0;box-shadow:var(--card);padding:.25em .5em;min-width:0}
-input[type=number],input[type=text],select{height:max(1.95em,20px);padding-block:0}
-input:focus-visible,select:focus-visible,button:focus-visible{outline:0;box-shadow:1px 1px 0 var(--acct)} summary:focus-visible{outline:0;color:var(--acct)}
+input,select,button,textarea{font:inherit;color:var(--fg);background:var(--field);border:0;box-shadow:var(--card);padding:.25em .5em;min-width:0}
+input[type=number],input[type=text],input[type=password],select{height:max(1.95em,20px);padding-block:0}
+input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible{outline:0;box-shadow:1px 1px 0 var(--acct)} summary:focus-visible{outline:0;color:var(--acct)}
 button{cursor:pointer;background:var(--btn);padding:.2em .8em;min-height:1.95em} button:hover:not(:disabled){background:color-mix(in srgb,var(--btn) 86%,var(--fg))} button:disabled{opacity:.4;cursor:default}
 /* sliders: a flat field with a 1px line at the value; the fill on its left is the line's own shadow, so it follows every change by itself */
 input[type=range]{appearance:none;margin:0;padding:0;height:1.5em;cursor:ew-resize;overflow:hidden}
@@ -90,3 +90,25 @@ td input[type=text]{width:7.6em} td input[type=number]{width:calc(2em + 24px)} t
 #themes button{display:grid;gap:5px;padding:6px;text-align:left} #themes i{height:1.7em} #themes .on{background:var(--field);color:var(--acct)}
 #lkColors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px} #lkColors label{display:grid;gap:4px;color:var(--dim)} #lkColors input{width:100%}
 #lkFoot{display:flex;justify-content:space-between;margin-top:16px}
+
+/* AI: a fourth column, or the lower part of the middle one in a small window */
+body:not(.aiopen) #ai{display:none} body.aiopen{grid-template-columns:var(--col) minmax(0,1fr) var(--col) var(--col)} #openAi.on{background:var(--panel);color:var(--acct)}
+#ai{display:flex;flex-direction:column} #ai>*{flex:none} body.aiopen #look{right:calc(var(--col) + 2*var(--gap))}
+.card{background:var(--panel);box-shadow:var(--card);padding:10px 11px;margin:0 0 8px} .card .row{margin:0}
+#ai>#aiFeedBox{flex:1 0 170px;min-height:0;display:flex;flex-direction:column} #aiState{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #aiState.work{color:var(--acct)} #ai .row>#aiPace{flex:0 0 auto}
+#aiFeed{flex:1;min-height:0;overflow:hidden auto;margin-top:8px;user-select:text;overflow-wrap:anywhere}
+#aiFeed>div{margin:0 0 7px} #aiFeed .who{color:var(--dim)} #aiFeed .say{white-space:pre-wrap} #aiFeed .you{color:var(--acct);white-space:pre-wrap}
+.step>b{font-weight:400;display:flex;gap:6px} .step>b>span{flex:1;min-width:0} .step>b>i{font-style:normal;color:var(--dim);flex:none} .step.run>b{color:var(--acct)} .step.err>b,.step .bad{color:var(--err)}
+.step>div{color:var(--dim);padding-left:10px} .step.run>div:last-child{color:var(--fg)}
+#aiTalk{position:sticky;bottom:0;margin-bottom:0;box-shadow:var(--card),0 -8px 0 var(--bg);display:grid;gap:8px} #aiTalk textarea{width:100%;resize:none;padding:.4em .5em;user-select:text;display:block} #aiTalk .row>button{flex:1} #aiStop{background:var(--acc);color:var(--onacc)} #aiStop[hidden],#aiUrlRow[hidden],#aiKeyRow[hidden]{display:none}
+#aiApps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0} #aiApps button{padding-inline:.4em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #aiApps .on{background:var(--field);color:var(--acct)} #gAiLink .row>button{flex:1}
+@media (max-width:1240px){ /* steps first, one-line chat, setup below them; the log makes room */
+  body.aiopen{grid-template:2.6em minmax(0,1fr) max(210px,30%)/var(--col) minmax(0,1fr) var(--col)} body.aiopen #left{grid-area:2/1/4/2} body.aiopen #right{grid-area:2/3/4/4} body.aiopen #look{right:calc(var(--gap) + 1px)}
+  body.aiopen main{grid-area:2/2/3/3;grid-template-rows:auto minmax(0,1fr) auto auto auto 64px} body.aiopen #log{display:none}
+  body.aiopen #ai{grid-area:3/2/4/3} #ai>h2{display:none} #ai>#aiFeedBox{order:-1;flex:0 0 calc(100% - 7.5em - 20px)}
+  #aiTalk{grid-template-columns:minmax(0,1fr) auto auto;gap:6px} #aiTalk .row{display:contents} #aiTalk textarea{height:1.95em;padding-block:.3em;white-space:nowrap;overflow:hidden} #aiStop{grid-area:2/1/3/4}
+}
+/* what the AI is pointing at */
+#aiCursor{position:fixed;inset:auto;left:0;top:0;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;color:var(--fg);transition:left .2s,top .2s;font:var(--fs)/1.25 var(--font)}
+#aiCursor i{position:absolute;left:0;top:0;width:12px;height:18px;background:var(--acct);clip-path:polygon(0 0,100% 62%,56% 66%,30% 100%)} #aiCursor span{position:absolute;left:14px;top:14px;white-space:nowrap;background:var(--acc);color:var(--onacc);padding:1px 6px;box-shadow:var(--card)} #aiCursor.flip span{left:auto;right:4px}
+.aihit{box-shadow:2px 2px 0 var(--acct)!important}

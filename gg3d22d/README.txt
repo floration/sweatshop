@@ -35,6 +35,34 @@ Font    Determination, Minecraftia, W95font, MS Sans Serif, any font installed o
 Changes show right away and are remembered. They never affect baked files.
 
 
+AI CONTROL (the AI button, top right)
+----------
+Lets an AI use this window through the same buttons, sliders and lists you use. Off until you
+turn it on. Three ways, all with the same 13 tools:
+
+Programs        "Connect a program" lists the ones found on this PC: Claude Desktop, Codex,
+                Cursor, LM Studio, Windsurf, Gemini CLI. Click one, restart it, and ask it to
+                use gg3d22d. Click again to take it out. The old settings file is backed up.
+                Claude Code: paste the copied command into a terminal. Anything else that
+                speaks MCP: "MCP config", or "Web address" for programs that take a URL.
+Your own model  "Model for the chat": Ollama, LM Studio, Claude API, OpenAI API or any
+                OpenAI-style address. Then type what you want at the bottom. Local models need
+                tool support. API chats are billed to your key, which is stored encrypted for
+                your Windows user.
+Scripts         GET  http://127.0.0.1:<port>/v1/tools         tools as function definitions
+                POST http://127.0.0.1:<port>/v1/call/<tool>   arguments as JSON
+                Header "Authorization: Bearer <key>". "Web address" shows port and key.
+
+Every step appears in the panel while it happens, with old and new values, and a pointer shows
+where it is working. Instant / Normal / Slow sets the pace. "Stop the AI" halts it at once and
+keeps it out until you press it again. You can keep using the window meanwhile.
+It can load models, textures and fonts from the disk by path and bake into any folder; it
+cannot open other kinds of files or change its own permissions. Pictures it asks for go to the
+model you connected. Only programs on this PC with the key get in; "New key" locks out old ones.
+MCP: stdio with "gg3d22d.exe --mcp", or Streamable HTTP at /mcp. Versions 2024-11-05 to
+2026-07-28.
+
+
 2D VIEWMODELS
 -------------
 1. Load a model (FBX / GLB / GLTF). Any of these work:
@@ -213,12 +241,17 @@ chosen game screen. Frames with a baked flash have "muzzleFlash": true.
 BUILD
 -----
 build.bat finds Visual Studio (or its Build Tools), falls back to g++, builds gg3d22d.exe,
-runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs 16
+runs the self test and copies the result to gg3d22d_prebuilt.exe. The test runs 17
 parts in off-screen windows, four at a time, and leaves screenshots in test_results\.
 "build.bat notest" skips it.
 
 src/main.cpp      window, folder dialog, loopback file server
 src/webview.h     WebView2 hosting without the SDK
+src/ai.h          AI connector: MCP bridge, local address with key, model requests
+src/aitest.h      only for the self test
+web/tools.json    what an AI is told: instructions and tools
+web/control.js    the tools: finds and operates the controls
+web/ai.js         AI panel, MCP messages, chat
 web/              the app: state, rig, render, viewmodel, bake, encode, app (UI),
                   items (inventory tab), portrait, fx (effects), fracture (destruction),
                   maps (extra sheets, shadows, layers), gear, pixels (cleanup), touch,

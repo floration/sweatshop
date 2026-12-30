@@ -18,6 +18,7 @@
     <button class="tab" data-ws="fx">Effects</button>
     <button class="tab" data-ws="dst">Destruction</button>
   </nav>
+  <button id="openAi" title="Let AI programs, local models or an API use this window">AI</button>
   <button id="openLook">Settings</button>
 </header>
 
@@ -368,6 +369,36 @@
     <button id="openOut" hidden>Open output folder</button>
   </div>
 </aside>
+
+<!-- ============ AI: who may use the window, what they are doing, and a chat with a model of your own ============ -->
+<aside id="ai" aria-label="AI">
+  <h2>AI</h2>
+  <details id="gAiLink" open><summary>Connect a program</summary>
+    <div class="row"><label for="aiOn">Allow control</label><input type="checkbox" id="aiOn"><span class="hint">AI programs on this PC may use this window</span></div>
+    <div id="aiApps"></div>
+    <div class="hint" id="aiAppHint">Pick your program, then restart it.</div>
+    <div class="row"><button id="aiCopyCfg" title="For any other program that takes MCP servers as JSON">MCP config</button><button id="aiCopyCmd" title="Paste it into a terminal">Claude Code</button></div>
+    <div class="row"><button id="aiCopyUrl" title="For programs that connect to a web address, and for your own scripts. The key is part of it, so do not share it">Web address</button><button id="aiNewKey" title="Shuts out everyone who has the old address">New key</button></div>
+  </details>
+  <details id="gAiModel"><summary>Model for the chat</summary>
+    <div class="row"><label for="aiWho">Runs on</label><select id="aiWho"></select></div>
+    <div class="row" id="aiUrlRow"><label for="aiUrl">Address</label><input type="text" id="aiUrl" spellcheck="false"></div>
+    <div class="row"><label for="aiModel">Model</label><input type="text" id="aiModel" list="aiModels" spellcheck="false"><datalist id="aiModels"></datalist></div>
+    <div class="row" id="aiKeyRow"><label for="aiKey">API key</label><input type="password" id="aiKey" autocomplete="off"><button id="aiKeySave">Save</button></div>
+    <div class="row"><label for="aiSee">Sees pictures</label><input type="checkbox" id="aiSee"><button id="aiFind">Find models</button></div>
+    <div class="hint" id="aiModelHint"></div>
+  </details>
+  <div class="card" id="aiFeedBox">
+    <div class="row"><span id="aiState">Off</span><select id="aiPace" title="How long each step is shown before the next one"><option value="0">Instant</option><option value="250">Normal</option><option value="1000">Slow</option></select><button id="aiClear">Clear</button></div>
+    <div id="aiFeed"></div>
+  </div>
+  <div class="card" id="aiTalk">
+    <button id="aiStop" hidden>Stop the AI</button>
+    <textarea id="aiAsk" rows="3" placeholder="Ask your model to do something"></textarea>
+    <div class="row"><button id="aiSend">Send</button><button id="aiNew" title="Forgets the conversation so far">New chat</button></div>
+  </div>
+</aside>
+<div id="aiCursor" popover="manual"><i></i><span></span></div>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

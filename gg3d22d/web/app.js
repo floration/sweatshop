@@ -42,7 +42,7 @@ function showSwatches() {
   box.dataset.id = p.id; box.style.setProperty('--n', p.colors.length <= 16 ? p.colors.length : p.colors.length <= 64 ? 16 : 32);
   box.replaceChildren(...p.colors.map(c => { const i = document.createElement('i'); i.style.background = `rgb(${c})`; return i; }));
 }
-const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look, #gLights, [data-own]'));
+const controls = [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && !e.closest('#look, #gLights, #ai, [data-own]'));
 const readCtl = e => e.type === 'checkbox' ? e.checked : e.value;
 const writeCtl = (e, v) => { if (e.type === 'checkbox') e.checked = !!v; else e.value = v; };
 const readAll = () => Object.fromEntries(controls.map(e => [e.id, readCtl(e)]));
@@ -461,6 +461,8 @@ $('touchOn').onclick = () => setTouch(!touch.on);
 $('tuCell').onchange = () => { touch.cell = +$('tuCell').value; paintView(); };
 $('tuUndo').onclick = () => { if (undoStroke()) requestPreview(); };
 $('tuClear').onclick = () => { if (S.P.keys) { clearTouch(S.P.keys[touch.cell]); refinish(touch.cell); } };
+export const touching = () => touch.on;
+export function touchPos(x, y) { const c = S.P.c, b = touch.box, r = $('view').getBoundingClientRect(); return [r.left + b.x + (x + 0.5) / c.aw * b.w, r.top + b.y + (y + 0.5) / c.ah * b.h]; } // art pixel -> client position of its middle
 export function touchAt(e) { const c = S.P.c, b = touch.box, r = $('view').getBoundingClientRect(); return [Math.floor((e.clientX - r.left - b.x) / b.w * c.aw), Math.floor((e.clientY - r.top - b.y) / b.h * c.ah)]; } // client position -> art pixel
 function touchDown(e) {
   const P = S.P; if (!P.finals || !touch.box) return; $('view').setPointerCapture(e.pointerId);
@@ -655,6 +657,9 @@ const pickBatch = e => { batch = [...e.target.files].filter(f => /\.(fbx|glb|glt
 $('inBatch').onchange = pickBatch; $('inBatchDir').onchange = pickBatch;
 export async function runBatch(files) {
   if (!files.length || flags.baking || flags.loading) return []; if (!haveRoot && !await pick()) return [];
+  flags.batch = true; try { return await batchAll(files); } finally { flags.batch = false; }
+}
+async function batchAll(files) {
   const id = S.id, done = [], used = new Set(); log(`Batch: ${files.length} model(s) ...`, 'head');
   for (const [i, f] of files.entries()) {
     if (S.id !== id) break; $('batchInfo').textContent = `${i + 1} of ${files.length}: ${f.name}`;
@@ -698,12 +703,13 @@ export function addProc(k) { const used = new Set(S.anims.map(a => a.name)); add
 $('procAdd').onclick = () => addProc($('procSel').value);
 
 // ---------------------------------------------------------------- output
-let lastRoot = '', haveRoot = false;
-const showRoot = p => { haveRoot = !!p; $('outRoot').textContent = p || 'No folder chosen yet.'; };
+let lastRoot = '', haveRoot = false, lastBake = null;
+export const output = () => ({ folder: haveRoot ? $('outRoot').textContent : '', last: lastBake });
+export const showRoot = p => { haveRoot = !!p; $('outRoot').textContent = p || 'No folder chosen yet.'; };
 async function pick() { const p = (await (await api('pick')).json()).path; if (p) showRoot(p); return !!p; }
 $('pickDir').onclick = () => pick().catch(e => log(e.message, 'err'));
 export async function runBake(zip) {
-  if (flags.baking || flags.loading) return null;
+  if (flags.baking || flags.loading) return null; lastBake = null;
   const inv = S.id === 'inv', por = S.id === 'por';
   if (inv ? !S.items.length : !S.model) { log('Load a model first.', 'err'); return null; }
   if (inv && !S.items.some(i => i.include)) { log('No items are ticked for export.', 'err'); return null; }
@@ -715,7 +721,7 @@ export async function runBake(zip) {
   await idle(); // let an in-flight preview finish posing the rig
   const c = inv || por ? cfg() : null, r = c ? await bakeSet(zip, c, (inv ? itemJob : portraitJob)(c)) : await bake(zip); if (touchCount(true)) log(`${touchCount(true)} touched up picture(s) are kept for this model and were put back on where they fit.`);
   flags.baking = false; setButtons(); S.curClip = undefined; requestPreview();
-  if (r) { lastRoot = r.root; $('openOut').hidden = false; }
+  lastBake = r; if (r) { lastRoot = r.root; $('openOut').hidden = false; }
   return r;
 }
 $('bakeZip').onclick = () => runBake(true);
@@ -738,6 +744,7 @@ $('openOut').onclick = () => api('open?path=' + encodeURIComponent(lastRoot)).ca
   await document.fonts.load('12px Determination'); // the contact sheet always uses it
   await initLook(saved, paintView, saveSoon);
   showTab();
+  await (await import('./ai.js')).initAi(info.test);
   log('Ready. 1) load a model, 2) add animations, 3) check the preview, 4) bake.');
   if (info.test) (await import('./selftest.js')).run(info.test);
 })();
