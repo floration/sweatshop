@@ -291,7 +291,8 @@ static void deselect() { finishPending(); selCommit(); selClearMask(); }
 
 // ---------------------------------------------------------------- document level actions ----------------------------------------------------------------
 static std::string docName() { return g_doc.path.empty() ? std::string("untitled") : fileName(g_doc.path); }
-static void afterDocChange() { TS = ToolState(); selClearMask(); g_act = Action(); g_zoom = 1; zoomFit(); }
+static void bombsForget();   // lit bombs and flying rockets belong to the picture they were let off in, not to the next one
+static void afterDocChange() { bombsForget(); TS = ToolState();selClearMask(); g_act = Action(); g_zoom = 1; zoomFit(); }
 static bool docHasFx() { if (!g_doc.balloons.empty()) return true; for (auto& l : g_doc.layers) for (u32 f : l->fx) if (f & 255) return true; return false; }
 static void planesFinishNow();
 static std::string g_devSaveName;   // the default name for saving a Dev grab
@@ -4060,6 +4061,7 @@ static void planesUpdate(double dt) {
         i++;
     }
 }
+static void bombsForget() { g_bombs.clear(); g_blasts.clear(); g_planes.clear(); g_planeBooms.clear(); }
 static void planesFinishNow() {   // before undo / save: every plane flies the rest of its way at once
     for (auto& p : g_planes) { int n = 0; while (p.flying && n++ < 4000) planeStep(p, 1.f / 60.f); planeDone(p); }
     g_planes.clear();

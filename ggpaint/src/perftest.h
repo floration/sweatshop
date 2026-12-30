@@ -32,6 +32,7 @@ static void perfScreen(const char* name) { PerfSum c, u, g; for (int i = 0; i < 
 
 // the big loops give the very same picture whether one core does it all or several share it (part of the normal self-test)
 static void parTests() {
+    { perfPicture(300, 200, 0); Bomb b; b.x = 100; b.y = 100; b.t = 0; b.R = 60; b.L = g_doc.layers[g_doc.active]; b.seed = 5; g_bombs.push_back(b); perfPicture(300, 200, 0); auto was = activeLayer().col; for (int i = 0; i < 400; i++) bombsUpdate(1.0 / 60); check(g_bombs.empty() && activeLayer().col == was, "bomb: a lit one doesn't go off in the next picture"); }
     const float X = 380, Y = 260; auto keepSm = g_smooth; g_smooth = true; g_fg = HEX(0xE02060); g_bg = HEX(0x2040E0); g_fx = 0;
     auto drag = [&](int tool, float x1, float y1, float frame = 0) {
         setTool(tool); toolDown(0, X, Y, false);
@@ -39,13 +40,15 @@ static void parTests() {
         toolUp(0, x1, y1); for (int i = 0; i < 5 && g_act.on; i++) finishPending();
     };
     auto same = [&](const char* name, std::function<void()> f) {
-        std::vector<u32> c[2], x[2], c0; std::vector<int> e[2];
+        std::vector<u32> c[2], x[2], c0, bc[2], bx[2]; std::vector<int> e[2];
         for (int k = 0; k < 2; k++) {
-            deselect(); g_parOff = false; perfPicture(760, 520, 1); g_rndS8 = 77; g_rndSF = 1234; g_nnPhase = 0; g_parOff = k == 0; c0 = activeLayer().col;
+            deselect(); g_parOff = false; perfPicture(760, 520, 1); g_rndS8 = 77; g_rndSF = 1234; g_nnPhase = 0; g_parOff = k == 0; c0 = activeLayer().col; bc[k] = c0; bx[k] = activeLayer().fx;
             f(); c[k] = activeLayer().col; x[k] = activeLayer().fx; e[k] = g_sel.edges;
         }
         if (c[0] != c[1] || x[0] != x[1] || e[0] != e[1]) {   // say what's different
             int nc = 0, nx = 0; size_t f1 = 0; for (size_t i = 0; i < c[0].size() && i < c[1].size(); i++) { if (c[0][i] != c[1][i]) { if (!nc) f1 = i; nc++; } nx += x[0][i] != x[1][i]; }
+            IRect bb; for (size_t i = 0; i < c[0].size() && i < c[1].size(); i++) if (c[0][i] != c[1][i] || x[0][i] != x[1][i]) bb.add((int)(i % g_doc.w), (int)(i / g_doc.w));
+            LOG("%s: before the tool ran: colors %s, shaders %s; the difference is in %d,%d to %d,%d; layers %d, selection %d, balloons %d", name, bc[0] == bc[1] ? "same" : "DIFFERENT", bx[0] == bx[1] ? "same" : "DIFFERENT", bb.x0, bb.y0, bb.x1, bb.y1, (int)g_doc.layers.size(), (int)g_sel.on, (int)g_doc.balloons.size());
             LOG("%s differs: %d and %d pixels, colors in %d (first %d, %d: %08x %08x), shaders in %d, selection outline %s", name, (int)c[0].size(), (int)c[1].size(), nc, (int)(f1 % g_doc.w), (int)(f1 / g_doc.w), c[0][f1], c[1][f1], nx, e[0] == e[1] ? "same" : "too");
         }
         g_parOff = false; int n = 0; for (size_t i = 0; i < c0.size() && i < c[0].size(); i++) n += c[0][i] != c0[i];
