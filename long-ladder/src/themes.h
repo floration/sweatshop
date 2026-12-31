@@ -216,9 +216,11 @@ static void holeSign(Forge& f) {   // a tiny triangle on a foot, leaning back
 }
 // what nobody can stand on, by sets of five rooms: tires, open bins, bottles, and a kind of fruit for each room of the fruit set
 static const int NFILL = 8; static const char* const FILL[NFILL] = { "Truck tires", "Open bins", "Bottles", "Apples", "Oranges", "Bananas", "Watermelons", "Grapes" };
-static int fillOf(int room) { if (room < 2) return room; const int s = (room - 2) / 5; return s < 3 ? s : 3 + (room - 17) % 5; }
+static int fillOf(int room) { if (room < 2) return room; int r = room - 2; if (r < 19) return r < 10 ? r / 5 : r < 14 ? 2 : r - 11; r -= 19; return r < 15 ? r / 5 : 3 + (r - 15) % 5; }   // the 19 first rooms, then the 20 others
+// what is left of a wall that goes all the way up: one steel post, so that it doesn't hide the room behind it
+static void post(Forge& f) { f.paint(DK); f.box(V(0, .53f, 0), V(.34f, .06f, .34f), .01f); f.paint(SLATE * 1.5f); f.both([&](float s) { f.box(V(s * .085f, 1.70f, 0), V(.035f, 2.40f, .20f), .005f); }); f.box(V(0, 1.70f, 0), V(.15f, 2.40f, .030f), 0); f.paint(YEL); f.box(V(0, 1.02f, 0), V(.235f, .30f, .235f), .012f); f.paint(DK); f.box(V(0, 2.92f, 0), V(.30f, .05f, .30f), .01f); }
 #define THREE(K) fruit<K, 1>, fruit<K, 2>, fruit<K, 3>
-static void (*const PROPS[5 + NFILL * 3 + 3])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, tires<1>, tires<2>, tires<3>, bins<1>, bins<2>, bins<3>, l1, l2, l3, THREE(APPLE), THREE(ORANGE), THREE(BANANA), THREE(MELON), THREE(GRAPE), holeSide, holeFloor, holeSign };
+static void (*const PROPS[5 + NFILL * 3 + 4])(Forge&) = { display, level<0>, level<1>, level<2>, level<3>, tires<1>, tires<2>, tires<3>, bins<1>, bins<2>, bins<3>, l1, l2, l3, THREE(APPLE), THREE(ORANGE), THREE(BANANA), THREE(MELON), THREE(GRAPE), holeSide, holeFloor, holeSign, post };
 #undef THREE
 static void skirt(Forge& f) { f.paint(V(.36f, .365f, .37f), STONE); f.box(V(0, -.82f, 0), V(1, 1.60f, 1), 0); f.paint(V(.50f, .51f, .51f)); f.box(V(0, -.07f, 0), V(1.05f, .12f, 1.05f), .01f); four(f, [&] { f.paint(DK); f.box(V(0, -.42f, .53f), V(.20f, .44f, .09f), .02f); }); }
 static void d1(Forge& f) {   // a forklift

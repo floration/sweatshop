@@ -206,7 +206,7 @@ Repeat it with `gen.req`: `-4 4 0` goes through the finished jobs under version 
 
 ## The test rooms
 
-Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 20 rooms are in the game now (`src/rooms.h`).
+Other rules (`src/room.h`): two equal men, ladders at three heights, lever blocks, saws and welders. The search (`src/hunt.h`) went through about 1.5 million random and bred rooms, some 10 billion positions, and looked for goals that can't be reached without a certain trick. 39 rooms are in the game now (`src/rooms.h`).
 
 What came out, best first:
 
@@ -225,7 +225,9 @@ Not found: a room where one man's cage *has to be* the other one's bridge (52,88
 
 **Walls with a height.** goochie found it "meh" that outer walls looked low and still stopped the ladder at every height. Now a wall blocks as high as it looks: low ones (0.5, 1.0, 1.5) can be swung over and laid on, the ladder may hang out over the pit around the room, and only pillars, chimneys, scaffolding and raw walls go all the way up. With the new rule the rooms had to be bred again or replaced. 20 rooms now, and 18 of them can't be solved without swinging the ladder out over the wall (**Over the wall**; the other two are The floor leaves and Guillotine). A man carried out over the pit on the ladder (**Man overboard**) can happen, but none of about 45,000 rooms needed it.
 
-The numbers of rooms and "not found" results further up are from before this change.
+**The first rooms are back.** goochie liked those better, so the 19 rooms from before the low walls are in the game again, before the 20 newer ones. Their outer walls were cut down piece by piece (`gen.req` "-5 w"). A cut stayed only if the known solution still worked and was still the shortest, every trick was still needed, and every ladder laid down and lever moved was still forced. Under his boots and Guillotine need no high outer wall at all; the others keep two to five single posts (some with a lever on them), each of which would open a shortcut or a second way if it were lower. The check also showed that the written solutions of Locked in, let out, Human crane and Under his boots laid the ladder down once more than needed; the rooms were fine, the solutions are corrected.
+
+The numbers of rooms and "not found" results further up are from before the walls got their heights.
 
 Proof: each room is searched completely once per trick with that trick forbidden, and once per ladder laid down and lever moved with exactly that forbidden. The self-test repeats it for every room. Walking can still be done in a different order. Whether they are fun or give an aha is for people to say.
 

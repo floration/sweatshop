@@ -128,6 +128,35 @@ static void huntTune(FILE* out, float secs, int threads, size_t cap) {
         fflush(out); }
     fclose(in);
 }
+// The outer walls of finished rooms, cut down as far as nothing changes. obj\rooms.txt, a line each: map;things:needs:keys:name, all walls full height, levers as C and D.
+// A cut stays only if the known way still plays through and is still the shortest, if none of its tricks can be done without, and if every ladder laid down and lever moved on it still has to be.
+// Where men walk with empty hands doesn't count. First all round, then a side at a time, then tile by tile, the front first since it hides the most
+struct WallCut {
+    RoomSeek S; size_t cap = 600000; std::string things, keys; uint32_t needs = 0; size_t len = 0; std::vector<RoomDeed> deed; std::string why; int tries = 0;
+    bool plays(const RoomRules& R, RoomS s, bool note) { for (char c : keys) { if (c == '/') { s.who ^= 1; continue; } RoomS o; const int w = s.who, m = roomMove(c), k = s.held(w); if (!R.step(s, w, m, o)) return false; if (note) { RoomDeed D = {}; if (m == RM_LADDER && k >= 0) { D.lay = true; D.L = s.a[k]; D.L.l = (uint8_t)0; deed.push_back(D); at.push_back({ R.mx(s.a[k].l), R.my(s.a[k].l) }); } else if (k < 0 && (m == RM_UP || m == RM_DOWN)) { for (int q = 0; q < 2; q++) if (s.lift[q] != o.lift[q]) { D.ch = (uint8_t)q; D.from = s.lift[q]; D.to = o.lift[q]; } deed.push_back(D); at.push_back({ 0, 0 }); } } s = o; } return R.done(s); }
+    std::vector<std::pair<int, int>> at;
+    bool same(const std::string& map, bool first = false) {
+        tries++; RoomRules R; RoomS s; if (!R.read(map.c_str(), things.c_str(), s)) { why = "can't be read"; return false; } if (!plays(R, s, first)) { why = "the known way doesn't work"; return false; }
+        const int e = S.run(R, s, 0, cap); if (e < 0) { why = "too big"; return false; } const size_t n = S.path(e).size(); if (first) len = n; if (n != len) { why = "a shorter way, " + std::to_string(n) + " instead of " + std::to_string(len); return false; }
+        for (size_t k = 0; k < deed.size(); k++) { RoomDeed D = deed[k]; if (D.lay) D.L.l = (uint8_t)R.at(at[k].first, at[k].second); if (S.run(R, s, 0, cap, false, [&](const RoomS& a, const RoomS& o, RoomAct c, uint32_t) { return D.is(a, o, c); }) >= 0 || S.full) { why = "deed " + std::to_string(k + 1) + " isn't forced"; return false; } }
+        for (int t = 0; t < D_N; t++) if (needs >> t & 1) if (S.run(R, s, 1u << t, cap) >= 0 || S.full) { why = std::string("does without ") + TRICK[t].name; return false; } return true;
+    }
+};
+static void huntWalls(FILE* out, int threads) {
+    FILE* in = fopen("obj/rooms.txt", "r"); if (!in) return; std::vector<std::string> ln; char b[1000]; while (fgets(b, sizeof b, in)) { b[strcspn(b, "\r\n")] = 0; if (strchr(b, ';')) ln.push_back(b); } fclose(in); std::vector<std::string> res(ln.size()); std::mutex mx; size_t next = 0; std::vector<std::thread> th;
+    for (int t = 0; t < threads; t++) th.emplace_back([&]() { WallCut C; for (;;) { size_t me; { std::lock_guard<std::mutex> g(mx); if (next >= ln.size()) return; me = next++; }
+        const std::string& L = ln[me]; const size_t a = L.find(';'), p1 = L.find(':', a), p2 = L.find(':', p1 + 1), p3 = L.find(':', p2 + 1); std::string m = L.substr(0, a); C.things = L.substr(a + 1, p1 - a - 1); C.needs = (uint32_t)strtoul(L.substr(p1 + 1, p2 - p1 - 1).c_str(), 0, 16); C.keys = L.substr(p2 + 1, p3 - p2 - 1); C.deed.clear(); C.at.clear(); C.tries = 0; const std::string name = L.substr(p3 + 1); std::string r = "==== " + name + "\n";
+        const int w = (int)m.find('|'), h = ((int)m.size() + 1) / (w + 1); auto id = [&](int x, int y) { return y * (w + 1) + x; }; if (!C.same(m, true)) r += "BEFORE: " + C.why + "\n"; else {
+            const std::string m0 = m; auto low = [&](char c, char to) -> char { return c == 'C' ? 'A' : c == 'D' ? 'B' : c == '#' || (c >= 'x' && c <= 'z' && to < c) ? to : c; }; auto attempt = [&](const std::vector<int>& T, char to) { std::string q = m; for (int i : T) q[i] = low(q[i], to); if (q == m) return true; if (!C.same(q)) return false; m = q; return true; };
+            std::vector<int> all, side[4]; for (int x = 0; x < w; x++) { side[0].push_back(id(x, h - 1)); side[3].push_back(id(x, 0)); } for (int y = 1; y < h - 1; y++) { side[1].push_back(id(0, y)); side[2].push_back(id(w - 1, y)); } for (auto& s : side) all.insert(all.end(), s.begin(), s.end());
+            bool done = false; for (char to : { 'x', 'y', 'z' }) if (!done && attempt(all, to)) { done = true; r += std::string("all round at once: ") + to + "\n"; } if (!done) r += "not all at once: " + C.why + "\n";
+            for (auto& s : side) for (char to : { 'x', 'y', 'z' }) if (attempt(s, to)) break;
+            for (int pass = 0; pass < 2; pass++) for (int i : all) for (char to : { 'x', 'y', 'z' }) if (attempt({ i }, to)) break;
+            /* what stayed all the way up, and why */ std::string left; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if ((!x || !y || x == w - 1 || y == h - 1) && strchr("#CD", m[id(x, y)])) { std::string q = m; q[id(x, y)] = q[id(x, y)] == '#' ? 'z' : (char)(q[id(x, y)] - 2); C.same(q); left += "  " + std::to_string(x) + "," + std::to_string(y) + (y == h - 1 ? " FRONT" : "") + ": " + C.why + "\n"; } r += left;
+            RoomRules R; RoomS s; R.read(m.c_str(), C.things.c_str(), s); const RoomProof P = roomProof(R, s, C.cap, C.S); r += std::to_string(P.forced) + " of " + std::to_string(P.deeds) + " forced, " + std::to_string(P.path.size()) + " steps, " + std::to_string(P.places) + " places, needs " + trickList(P.needs) + (P.big ? " TOO BIG" : "") + (P.forced == P.deeds && (P.needs & C.needs) == C.needs ? "" : " CHECK") + "\n"; std::string pic; for (int y = 0; y < h; y++) pic += m0.substr(id(0, y), w) + "   " + m.substr(id(0, y), w) + "\n"; r += pic; snprintf(b, sizeof b, "    { \"%s\", \"%s\", \"%s\", 0x%xu, \"%s\" },\n", name.c_str(), m.c_str(), C.things.c_str(), C.needs, C.keys.c_str()); r += b; }
+        r += std::to_string(C.tries) + " tries\n\n"; std::lock_guard<std::mutex> g(mx); fprintf(out, "%s", r.c_str()); fflush(out); } });
+    for (auto& x : th) x.join();
+}
 // rooms written down in obj\rooms.txt, "map;things" a line: takes them apart. show: also every position on the way
 static void huntRead(FILE* out, bool show) {
     static const char* const WAY[] = { "right", "down", "left", "up" }; static const char* const DOES[] = { "forward", "back", "turns left", "turns right", "up", "down", "LADDER" };
