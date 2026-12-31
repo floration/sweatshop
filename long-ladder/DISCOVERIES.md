@@ -1,0 +1,167 @@
+# Discovery journal
+
+**This file gives away the solutions of jobs 115 to 121.** It lists what has been found out about the rules, so that no idea is used twice. No rule was added or changed for any of it.
+
+Two things in the assignment aren't in the game, and were left out because no mechanics were to be added: cutting a ladder at any point (saws have fixed places), and plates that only react to a carried full ladder (they react to a man, a crate or a lying ladder; a ladder in the hands weighs on nothing).
+
+## How it was done
+
+A discovery is written as an exact question about one single step, for example "did this step push a crate while the man stayed on a plate?". There are 35 of them in `src/truth.h`. Then:
+
+1. **What is known.** Every finished job is explored completely, once with those steps forbidden. If it can't be done any more, the job needs that discovery. 21 of the first 34 weren't needed by any job.
+2. **Experiments.** For each of those 21, `src/lab.h` builds random rooms, visits every position that can be reached, and looks for places the ladder only gets to with that step. It then changes the room bit by bit and takes out everything that isn't needed. Together: 6.3 million rooms, 6.0 billion positions, 24 seconds for each of the 21.
+3. **Choice.** A person's question, not a computer's: what does the player try first, why does it fail, and what do they understand afterwards? Most of what the search found failed this. Four of the seven boards that stayed were drawn by hand, because the search had none or only a dull one.
+4. **Proof.** The self-test in every build forbids the step again and shows that the job is then impossible (`SHOWS` in `src/truth.h`). Five of the seven need only that one thing out of the 35. Job 116 also needs the ladder to pass over the other man, and 119 also needs a crate to hold a gate open.
+
+What nobody has tested yet is whether they feel like discoveries. The proof says a player must *do* it, not that they are surprised.
+
+Reading the solutions: `r d l u` walk, `+ -` slide the ladder, `Q E` turn left and right, `x` put down or pick up, `/` the other man. In the maps `@` is you, `H` your ladder, `l` a lying one, `o` a crate, `M` the other man, `A` a gate, `a` its plate, `~` water, `,` ice, `=` a fence.
+
+## The seven that became jobs
+
+### 1. The crate is the far bank (job 115, Halfway)
+
+**Truth:** a gap doesn't have to be filled, only made short enough. A crate that has sunk is land, so a bridge can end on it.
+
+```
+#HH@o~~.#    goal: 3 long, down the right side, from the top
+#....~~.#
+#....~~.#
+#....~~.#
+```
+`rr++xrrxQ`, 9 steps. Push the crate into the near half of the water, slide the ladder out over the other half, put it down, cross, pick it up behind you.
+
+**Surprising because** crates and bridges were two separate answers to water, and one crate is clearly not enough for two tiles. **As a foundation:** any gap that is one too wide for what you have.
+
+### 2. Put it down under him (job 116, Cut off)
+
+**Truth:** a man with empty hands is no obstacle for a ladder, not even for one that is put down where he stands. Afterwards he is standing on it.
+
+```
+#@HHH..#    goal: 4 long, third row, at the right
+#M~....#    (the water is: second tile of rows 1 and 2, fourth of row 1,
+#~~....#     first two of row 3)
+#......#
+```
+`Ex/ddxrrEu`, 9 steps. Turn the ladder over his head, put it down, and he walks off over it and picks it up on the other side.
+
+**Surprising because** he looks like he is in the way, and he is the one who gets out. **As a foundation:** giving a ladder to somebody who has no room to take it.
+
+### 3. Don't go and get it (job 117, The other half)
+
+**Truth:** once a piece is welded to yours, it comes along wherever you pick yours up. You never have to be where the piece is.
+
+```
+#ll.~....#    goal: 5 long, down the right side
+#~~~~..H.#    the welder is at the right end of the lying piece
+#~~~~..@.#
+#~~~~..H.#
+#~~~~....#
+```
+`llu+uExxrrrQ`, 12 steps.
+
+**Surprising because** the bridge invites you to walk across, and that leads nowhere: the answer is to stay and pick the bridge up again. **As a foundation:** pulling things out of places nobody can enter.
+
+### 4. Holding is enough (job 118, After you)
+
+**Truth:** a gate can't close on a ladder that is only being held in it, and an empty-handed man walks underneath.
+
+```
+#######.#    goal: 3 long, down the right side, from the top
+#######l#
+#####a#l#
+#####.#l#
+#H@HHM.A#    there is a fence under the ladder's fourth tile
+```
+`r/uu/+/ddrruxu`, 11 steps. He opens the gate, you slide the ladder into it, he leaves the plate and goes through.
+
+**Surprising because** the obvious thing, laying the ladder in the gate, is refused: the fence is in the way. That it was never necessary is the discovery. **As a foundation:** two men who are each other's door. The search found this one 0 times in 93,165 rooms, since the ladder can nearly always be put down instead; the fence is what makes it necessary.
+
+### 5. Push without leaving (job 119, Cupboard)
+
+**Truth:** sliding the ladder through your hands pushes, and your feet stay where they are. So you can weigh down a plate and push a crate at the same time.
+
+```
+#....H..#    goal: 4 long, second column, where the crate is
+#....H..#
+##...@..#
+#Ao~aH..#
+```
+`lEd-uEll`, 8 steps. Stand on the plate and push the crate into the open gate with the ladder.
+
+**Surprising because** every push so far was a step, and a step leaves the plate. **As a foundation:** you are a weight and a tool at once, at up to six tiles' distance.
+
+### 6. One for both (job 120, One each)
+
+**Truth:** a ladder is as heavy at one end as at the other. One that is long enough holds down two plates.
+
+```
+#H@HHH#...#    goal: 3 long, down the right side, from the top
+#.lll.A...#
+#.....#...#
+#a...a#...#
+```
+`dddxruuxrrrrrEr`, 15 steps.
+
+**Surprising because** two plates and two ladders look like one each, and then nothing is left to carry. **As a foundation:** length as a way to be in two places.
+
+### 7. A ladder is a wall for a crate (job 121, Too far)
+
+**Truth:** a crate on ice stops in front of a ladder that lies there. You decide where it stops.
+
+```
+#@....ll#    goal: 2 long, bottom left
+#H......#
+#.o,,,..#
+####~####
+#.......#
+#.......#
+```
+`drrxrrrrxQdll-ldddllQ`, 21 steps, one of several ways. Lay one ladder on the ice, push the crate against it with the other, then down into the hole.
+
+**Surprising because** a lying ladder is something you walk on, not something that stands in the way. **As a foundation:** any exact place on ice.
+
+## Found, true, and not used
+
+| Name | Truth | Why not |
+| --- | --- | --- |
+| Four and two is five | One ladder put down across a saw and against a welder is cut and joined at once: 4 and 2 become 5 with 1 left over | A real one, and forced in `########\|#..~...#\|#..~~~~#\|#..~~~~#\|#..~~~~#\|#..~~~~#\|########`, `V4 1 2 1 0, h2 5 1 0, s1 1 1, w1 4 1`, goal `2 1 1 5`, `ruQuxxE`. The hands do exactly what job 117 asks for. Good for another set, not next to it |
+| Bridge and goods | A cut can leave a bridge behind and a piece already on the far side | Six older jobs need it: 56, 59, 60, 92, 97, 99 |
+| Take on ice | Taking the ladder from him puts you on an icy tile without sliding | You do it without noticing, so there is nothing to understand |
+| Picking up is a brake | Lay a ladder on ice, pick it up from the edge, and you stand still in the middle | Close to what job 95 and the Ice row show |
+| Man as a brake | The other man stops your slide | Where it is necessary he already stands there or has nowhere else to go. With more room the ladder on the ice does the same |
+| His ladder as a brake | The ladder he holds stops yours | The same, less clear to see |
+| Man, or held ladder, stops a crate | Anything stops a gliding crate | One idea with job 121, which is the clearest of the three |
+| Gate stops a crate | A shut gate stops a gliding crate | The idea of job 113 with a crate instead of a man |
+| Bridge through a gate | One ladder is the bridge and holds the gate | In the boards found, another ladder already held the plate, so the gate part didn't matter |
+| Hand over on a bridge | The ladder changes hands over the water | Long and busy, with two or three other things needed as well |
+| Slide with a crate | One slide pushes a crate several tiles | Happens by itself, nobody has to have the idea |
+| Two cuts at once | One ladder put down across two saws becomes three | Nothing to discover: you see two saws |
+| Weight on a rod | A weld joins the ladder on the plate to yours | The gate made no difference in the boards found |
+| Post by cutting | A cut leaves a piece only the other man can reach | 0 of 294,206 rooms. The ladder can be handed over whole and cut there |
+| The missing middle | One piece joins three | 0 of 97,178 rooms. The pieces can also be joined one after the other |
+| The bad weld | Joining two ladders can take away the bridge you were about to leave behind | Only thought through, not built. The answer would be "do it somewhere else", which is a detour and not a discovery |
+
+"0 of so many rooms" means it was never the only way there. It isn't a proof that no such room exists: jobs 118 and 120 had 0 hits as well and turned out to be possible.
+
+## What older jobs already show
+
+Job numbers as in the game. Don't build these again.
+
+- a shut gate stops your slide: 113
+- a ladder on the ice catches you: 95
+- a crate in a gate holds it open: 32, 33, 111, 113
+- one step pushes two crates: 20
+- a man and a held ladder pass each other: 88
+- a ladder lying in a gate lets a man through: 93
+- pushing from a bridge: 82
+- turning on a bridge: 45, 46, 48, 49, 51, 52, 88, 91, 109
+- a stuck crate stops your slide: 94
+- the ladder changes hands and with it the grip: 69, 70, 72 to 77, 83, 85, 87, 88, 90, 98, 102, 103
+- cutting yourself free: 53, 57, 58, 59, 95
+- leaving the ladder in the gate and walking away: 35
+- a crate stops another gliding crate: 43
+
+## Adding one
+
+Write the truth as a question about one step in `src/truth.h`. `gen.req` with `-3 0` lists which jobs need which truths, `-3 24 6 18` searches 24 seconds each for numbers 6 and 18, and `-2 1` solves boards written by hand in `obj/draft.txt` and says what they need. Add the job at the end of `src/levels.h` and a line to `SHOWS`, then write it down here, also when it didn't work.

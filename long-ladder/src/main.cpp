@@ -1,6 +1,7 @@
 // LONG LADDER - it doesn't fit through there either. Raw C++17, Win32 and Vulkan; no libraries.
 #include "game.h"
 #include "hard.h"
+#include "truth.h"
 
 static FILE* g_log = 0; static HWND g_wnd = 0; static bool g_quiet = false;
 void logf_(const char* f, ...) { char b[4096]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); if (g_log) { fprintf(g_log, "%s\n", b); fflush(g_log); } }
@@ -65,6 +66,8 @@ static int runTest() {
             for (int f = 0; f < c.nf; f++) { const Fl& q = c.fl[f]; if ((q.on == 'o' && !s.n) || (q.on == 'l' && s.nl < 2 && !mk) || (q.on == 's' && !(mk & (SAW_X | SAW_Y))) || (q.on == 'w' && !(mk & (WELD_X | WELD_Y))) || (q.on == 'm' && s.p2 == NOBODY) || (q.on == 'g' && !b.np) || (q.on == ',' && !ice) || (q.on == '~' && !wet)) { if (LV[i].needs & q.f) r.wrong += std::string(" no ") + q.n; continue; } int k = S.run(b, s, q.f, gg, 4000000); if (q.f == R_NOFUSE && S.full) { int most = 0; for (int j = 0; j < s.nl; j++) most = tmax(most, (int)s.len[j]); if (most < gg.len || (s.nl == 1 && most == gg.len && noCut)) S.full = false; } if (q.f == R_NOCUT) noCut = k < 0 && !S.full; if (k < 0 && !S.full) { r.need += r.need.empty() ? "" : ", "; r.need += q.n; } if ((LV[i].needs & q.f) && (k >= 0 || S.full)) r.wrong += std::string(S.full ? " too big to prove " : " not ") + q.n; } };
             // a PC short of memory: let go of everything, wait, once more
             for (int go = 0; go < 50; go++) { try { one(); break; } catch (const std::bad_alloc&) { (*c.res)[i] = Res(); if (go % 10 == 0) LOG("job %d waits for memory", i + 1); } Sleep(2000 + 700 * (i % 5)); } } }, &cx, 0, 0)); for (HANDLE h : th) { SetThreadPriority(h, THREAD_PRIORITY_IDLE); WaitForSingleObject(h, INFINITE); } }
+    // the discoveries: every way that doesn't use the one thing the job is about is tried, and none may get there
+    for (const auto& q : SHOWS) { Board b; St s; Goal gg; int r = -1; if (load(LV[q[0]], b, s, gg)) for (int go = 0; go < 50; go++) { try { r = doneWithout(b, s, gg, q[1]); break; } catch (const std::bad_alloc&) { Sleep(2000); } } want(fmt("job %d %s can't be done without: %s", q[0] + 1, LV[q[0]].name, TRUTH[q[1]].says), r == 0); }
     g.init(&g_r, 0);
     for (int i = 0; i < NLV; i++) {
         Board b; St s; Goal gg; load(LV[i], b, s, gg); const std::vector<int>& p = res[i].p; const int len1 = stepsIn(p); { int all = 0, weld = 0; for (int k = 0; k < s.nl; k++) all += s.len[k]; for (int k = 0; k < b.w * b.h; k++) weld |= b.mk[k] & (WELD_X | WELD_Y); if (weld && all > MAXLEN) want(fmt("job %d: all of it fits into one ladder", i + 1), false); } if (!res[i].ok) { want(fmt("job %d can be done", i + 1), false); continue; }

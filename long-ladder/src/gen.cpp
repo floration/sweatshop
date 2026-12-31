@@ -199,6 +199,7 @@ static std::string show(const Cand& c) {
 static std::string report(const Cand& c, int need) { char h[300]; const Hard d = howHard(c.b, c.s, c.g, c.p, 1000000); snprintf(h, sizeof h, "score %.1f  hard %.2f (tried %d, needed %d, lure %d)  %d steps  ", c.score, d.rate(), d.tried, d.needed, d.lure, stepsIn(c.p)); std::string r = h + pathText(c.p) + "\n" + show(c); snprintf(h, sizeof h, "%d, %d,\n      \"%s\", \"%s\", %d, %d, %d, %d, %d, %d\n", c.b.x(c.prop), c.b.y(c.prop), mapText(c.b).c_str(), thingText(c.b, c.s).c_str(), c.b.x(c.g.l), c.b.y(c.g.l), c.g.ax, c.g.len, stepsIn(c.p), need); return r + "  " + h; }
 
 #include "deep.h"
+#include "lab.h"
 // The room and the idea are given, only the crates (n of them) are still to be placed. With two plates the idea is that a crate on each of them looks right and
 // is a dead end. With one: the plate lies where the ladder has to turn, so with the gate open
 // and the ladder still the wrong way round it must be too late, always. trap: how many such positions there are; leaks: from how many of them it can still be done
@@ -218,6 +219,7 @@ static LONG WINAPI crashed(EXCEPTION_POINTERS* e) { printf("CRASH %08lx at +%llx
 int main(int argc, char** argv) {
     SetUnhandledExceptionFilter(crashed); std::set_terminate([]() { try { if (auto p = std::current_exception()) std::rethrow_exception(p); } catch (const std::exception& e) { printf("THROWN %s\n", e.what()); } catch (...) {} fflush(stdout); _exit(3); }); atexit([]() { printf("the end\n"); fflush(stdout); }); printf("started\n"); fflush(stdout);
     SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); FILE* out = fopen("obj/gen.txt", "w"); if (!out) return 1; float secs = argc > 1 ? (float)atof(argv[1]) : 20; std::vector<int> todo; for (int i = 2; i < argc; i++) todo.push_back(atoi(argv[i])); if (todo.empty()) for (int i = 0; i < NSPEC; i++) todo.push_back(i);
+    if (secs == -3) { const float each = argc > 2 ? (float)atof(argv[2]) : 0; if (each <= 0) labKnown(out); else if (argc > 3) { for (int i = 3; i < argc; i++) if (atoi(argv[i]) >= 0 && atoi(argv[i]) < H_N) labSearch(out, each, atoi(argv[i])); } else for (int h = 0; h < H_N; h++) labSearch(out, each, h); fclose(out); return 0; }
     if (secs == -2) {   // boards thought up by hand, from obj\draft.txt: the map, the things and the goal (x y direction length), with a ; between them
         FILE* in = fopen("obj/draft.txt", "r"); if (!in) return 1; char ln[1000];
         while (fgets(ln, sizeof ln, in)) {
@@ -226,6 +228,7 @@ int main(int argc, char** argv) {
             Graph G; bool big = true; for (int go = 0; go < 60; go++) try { big = !G.run(c.b, c.s, 900000); break; } catch (const std::bad_alloc&) { G = Graph(); Sleep(3000); } if (big) { fprintf(out, "too big\n%s\n", show(c).c_str()); fflush(out); continue; } const int e = G.best[L][c.g.ax][c.g.l]; if (e < 0) { fprintf(out, "NO SOLUTION, %d places\n%s\n", (int)G.st.size(), show(c).c_str()); continue; }
             c.p = G.path(e); const Player P(c.b, G, c.g); const float n = (float)stepsIn(c.p); int need = 0; for (int f = 1; f <= R_LAST; f <<= 1) { Solver T; if (T.run(c.b, c.s, f, c.g, 1500000) < 0 && !T.full) need |= f; }
             fprintf(out, "%d steps, %d set-ups, %d places, %d%% alive, ratio %.0f %.0f %.0f, needs %d\n%s\n%s", stepsIn(c.p), setups(c.b, c.s, c.p), (int)G.st.size(), (int)(100.f * P.alive / G.st.size()), average(P, 40, 3, 20000) / n, average(P, 150, 3, 20000) / n, average(P, 500, 3, 20000) / n, need, pathText(c.p).c_str(), show(c).c_str());
+            fprintf(out, "truths needed:"); for (int h = 0; h < H_N; h++) if (doneWithout(c.b, c.s, c.g, h, 600000) == 0) fprintf(out, " [%s]", TRUTH[h].id); fprintf(out, "\n");
             St s = c.s; std::string seen; if (todo[0] > 0) for (int m : c.p) { St o; if (m == MV_SWAP) o = s.swapped(); else stepSim(c.b, s, m, o); seen += "rdlu+-EQx/"[m]; if (setup(c.b, o) != setup(c.b, s)) { Cand d = c; d.s = o; fprintf(out, " %s\n%s", seen.c_str(), show(d).c_str()); } s = o; } fprintf(out, "\n"); fflush(out);
         } fclose(in); fclose(out); return 0;
     }
