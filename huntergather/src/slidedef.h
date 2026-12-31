@@ -122,10 +122,10 @@ static SlideDef slSand() {
     D.dunes(4, 2.9f); D.coin(.45f, -.62f, 1.6f);
     const int a = D.go(42, 0, .26f, 2.9f); D.check(); const int b = D.go(46, -70, .25f, 2.8f); D.block(.40f, .30f, .6f); D.coin(.62f, .86f); const int c = D.go(46, 70, .25f, 2.8f); D.block(.40f, -.30f, .6f); D.coin(.62f, -.86f); const int d = D.go(34, 0, .27f, 2.9f); D.tunnels.push_back({ b, c });
     { const int r = D.road(WAY_FORK, 1.6f, { { a, .10f, BESIDE, 0 }, { a, .58f, BESIDE, 0 }, { b, .20f, 9, -.6f }, { b, .75f, 12.5f, 1.2f }, { c, .40f, 11.5f, 2.4f }, { c, .88f, 8.5f, 1.4f }, { d, .40f, BESIDE, 0 }, { d, .84f, BESIDE, 0 } }); D.coinOn(r, b, .35f, -.75f, .75f, 3); D.coinOn(r, b, .85f, .75f, .75f, 4); D.only(r, b, .60f, 0); }
-    D.go(96, -330, .25f, 2.9f); D.check(); D.loose(.24f, 5, 0, 1); D.coin(.67f, -.90f); D.nap(.78f, .20f, .62f); D.go(20, 0, .34f, 2.9f); D.check(); D.ramp(.70f, 5.5f, -1, 1, 1.4f); D.go(8, 0, .32f, 2.9f, SL_GAP); D.go(24, 0, .28f, 2.9f); D.coin(.10f, -.60f, 2.3f);
+    D.go(96, -330, .25f, 2.9f); D.check(); D.loose(.36f, 5, 0, 1); D.coin(.67f, -.90f); D.nap(.78f, .20f, .62f); D.go(20, 0, .34f, 2.9f); D.check(); D.ramp(.70f, 5.5f, -1, 1, 1.4f); D.go(8, 0, .32f, 2.9f, SL_GAP); D.go(24, 0, .28f, 2.9f); D.coin(.10f, -.60f, 2.3f);
     D.go(70, 215, .26f, 2.9f); D.check(); D.thrower(.35f); D.spill(.62f, .68f, -1, 0); const int p = D.go(34, 0, .28f, 2.0f); D.check(); D.tunnels.push_back({ p + 1, p + 2 }); D.go(44, -30, .26f, 3.8f, SL_PIPE); D.check(); D.coin(.34f, .87f, .8f); D.go(30, 0, .28f, 2.9f); D.block(.40f, .35f, .6f); D.dunes(2, 2.9f);
     D.go(44, 130, .23f, 2.9f); D.check(); D.coin(.50f, .90f); D.go(20, 0, .22f, 3.0f); D.go(28, 0, 0, 4.2f);
-    { const int r2 = D.secret(1, 24, 0, 17, .02f, .75f, { { b, .724f, .8f, -.012f }, { 18, .375f, BESIDE, 0 }, { 18, .510f, BESIDE, 0 } }); D.coinOn(r2, b, .98f, 0, .75f, 4); D.coinOn(r2, 18, .10f, 0, .75f, 5); }      // from the passage on the side onto a plank that ends at a rock
+    { const int r2 = D.secret(1, 24, 0, 17, .02f, .75f, { { b, .724f, .8f, -.012f }, { 18, .062f, BESIDE, 0 }, { 18, .198f, BESIDE, 0 } }, .6f); D.coinOn(r2, b, .98f, 0, .75f, 4); D.coinOn(r2, c, .80f, 0, .75f, 5); }      // from the passage on the side onto a plank that ends at a rock
     D.townsfolk(79, 70, 63, 57, 52.5f, 1, 3, 5, 7, 9); return D; }
 
 static SlideDef slFire() {

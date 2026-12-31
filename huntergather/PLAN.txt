@@ -83,6 +83,12 @@ RULES THAT DO NOT CHANGE
 [x] A seventh slide in the jungle, longer courses, one coin more on the hard
     ways, smooth loops and forks, moodier light, spectators, penguins and frogs
     that race ahead, and big things to look at. The city theme is still free
+[x] No walls outside of the tunnels. Every slide has a hidden way with a star:
+    straight on out of a turn, off the side of a floating piece, from a side way
+    onto a plank, or over a ramp. Sleepers and mushrooms that throw one aside,
+    spills, floor that drops, things that get thrown and things that fall over
+[x] Dirt on finds is made of real pieces that break off one by one. Some finds,
+    mostly dug up ones, are a lump until they are cleaned, and sell for $5
 [ ] Adjust how they feel once goochie has tried them
 [ ] A hole on every island, hidden, some of them only after a few steps to
     uncover them

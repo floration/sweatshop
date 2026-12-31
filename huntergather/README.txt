@@ -126,24 +126,30 @@ ten levels, up to 17 circles and 60 to 88 skips.
 THE SLIDES
 There is a hole with a ring of stones around it next to the museum. Hop in and
 pick one of seven courses:
-  Lumber Run      easy     polished boards on stilts, with a rail almost all the way
+  Lumber Run      easy     polished boards on stilts, and beavers with logs to spare
   Sand Trap       fair     an old tomb in the desert: a big loop and dunes to hop over
-  The Bog Gut     tricky   a swamp cave: narrow, with stumps and mud in the way
+  The Bog Gut     tricky   a swamp cave: narrow, with mushrooms and mud in the way
   Vine Line       wild     a misty jungle, round the trunk of a giant tree
   Soggy Bottom    lively   a reef: a corkscrew, a loop and pipes with high walls
-  Cold Shoulder   mean     bare ice, hardly a rim, and floes to land on
+  Cold Shoulder   mean     bare ice, sleeping seals, and floes to land on
   Hot Seat        brutal   burnt rock over a glow: narrow, and broken in two places
 Steer, push to go faster, pull back to brake. There is no jump button, that is
 what the striped ramps are for. Arrows on the ground push you, which you need
 for the wide gaps: land on the pieces in between or fall. In loops and corkscrews
 you stick to the track and can only move sideways.
 Where a sign with two arrows stands the way splits. The harder way has one coin
-more: the easy way down leads to nine at most. One of the slides also has a wall
-that is thinner than it looks, with a star behind it. The clock starts with the
-slide. Fall off and you go on from the last string of flags: the clock keeps
-running, and coins taken since then are gone.
+more: the easy way down leads to nine at most. Every slide also hides a star, in
+a tunnel behind a wall that is thinner than it looks. Where to leave the way for
+it differs from slide to slide.
+There are no walls outside of the tunnels, so you can fall off nearly everywhere.
+Sleeping animals and mushrooms throw you to the side, puddles make you spin,
+cracked floor drops soon after you touch it, and some of those who watch throw
+things: a red and white ring shows where it will land. Tall things that lean
+come down across the way when you get close.
+The clock starts with the slide. Fall off and you go on from the last string of
+flags: the clock keeps running, and coins taken since then are gone.
 You are not alone down there: somebody watches from the side, and on two of the
-slides they jump in and race ahead of you. They never get in your way.
+slides they jump in and race ahead of you.
 Ten gold coins hang in places that are hard to get to, and all ten fit into one
 run. They start over with every run. Your most coins and your best time are kept,
 each for itself, and the board is sorted by time. Five people from town have left
@@ -200,7 +206,9 @@ the points), and 100 pieces are enough for all 60. The guest book in the hall
 lists what is still missing.
 
   Condition  Clean a piece at the workbench in the hall: hold the left mouse
-             button and scrub until the dirt is gone. A clean piece can then be
+             button and scrub until the dirt has broken off. Some finds, mostly
+             the ones you dig up, are so covered that nobody can tell what they
+             are. Sold like that they bring $5. A clean piece can then be
              restored by one of the villagers below, for money. Clean and
              restored pieces also sell for more.
   Photo      Take the camera, find one of the same kind out in the world, and get
@@ -366,7 +374,9 @@ compiled again; otherwise the committed ones in src\spv are used.
               makes the models from the same curves at the start. slide.inc has
               the hole, a run, its camera, light and menus. slidelife.h makes
               the figures and big things beside the courses, slidepals.inc
-              moves them, shaders\veil.frag draws the light shafts, falling
+              moves them, slidetraps.h has the models of whatever is in the way
+              and of the hidden walls, slidetraps.inc moves it. crust.h makes
+              the dirt on finds. shaders\veil.frag draws the light shafts, falling
               sand, water and lava. slidetests.h has a bot that must get nine
               coins the easy way and all ten the hard way, and checks that
               the camera never jumps and nothing sticks out of the ground
