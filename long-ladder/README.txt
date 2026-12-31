@@ -67,7 +67,7 @@ THE TEST ROOMS (on the title and in the list of jobs)
     Z, R, Esc        undo, start again, the list of rooms
     H                watch the room being solved; any key stops it
     V                look straight down / from the side
-    T                try another look: garden, cake, bathhouse, harbor, moving day. These are concepts (src\themes.h); only the look changes
+    T                try another look: garden, cake, bathhouse, harbor, moving day, warehouse. These are concepts (src\themes.h); only the look changes
   Walls are as high as they look. The lighter the gray, the higher: the floor is dark, then 0.5, 1.0 and 1.5, and the sides have a line
   every 0.5. Smooth blocks with a thin frame on top are for standing on. Low walls that are broken off on top are not, but the ladder
   swings over them and can lie on them. Around the slab is a pit, and the ladder can hang out over it. Pillars, chimneys, scaffolding and

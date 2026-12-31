@@ -1,9 +1,9 @@
-// themes.h - five ways the test rooms could look, as concepts: garden, cake, bathhouse, harbor, moving day. In each of them every height is a thing of its own,
+// themes.h - six ways the test rooms could look, as concepts: garden, cake, bathhouse, harbor, moving day, warehouse. In each of them every height is a thing of its own,
 // what you can stand on is smooth and flat, and what you can't is something nobody would stand on. Built like everything in models.h, which includes this file.
 #pragma once
 #include "mold.h"
 
-enum { TS1, TS2, TS3, TL1, TL2, TL3, TTA, TTB, TLIFT, TCON, TSKIRT, TD1, TD2, TD3, THAT, TH_N = 16 };   // to stand on, not to stand on (0.5, 1.0, 1.5 each), all the way up, a lift, a lever's console, under the edge, round about, on his head
+enum { TS1, TS2, TS3, TL1, TL2, TL3, TTA, TTB, TLIFT, TCON, TSKIRT, TD1, TD2, TD3, THAT, TARM, TH_N };   // to stand on, not to stand on (0.5, 1.0, 1.5 each), all the way up, a lift, a lever's console, under the edge, round about, on his head, what opens below a lift (warehouse only)
 
 namespace theme {
 enum { GRAVEL = 130, LEAF, MARBLE, SPONGE, WOODX, WOODZ, MOSAIC, LAWN, CLOTH, DOCK, SYRUP, PARQ, ASPH, SOFT, STONE, BRICK };   // surfaces, 80 and up in scene.frag
@@ -127,14 +127,57 @@ static void d2(Forge& f) { const vec3 B = { .46f, .29f, .14f }; auto box1 = [&](
 static void d3(Forge& f) { const vec3 C = { .45f, .13f, .07f }; f.paint(C); f.box(V(0, .22f, 0), V(1.5f, .22f, .62f), .06f); f.box(V(0, .46f, -.26f), V(1.5f, .56f, .18f), .07f); f.both([&](float s) { f.box(V(s * .68f, .34f, 0), V(.18f, .40f, .66f), .07f); f.paint(C * 1.2f); f.box(V(s * .29f, .36f, .06f), V(.56f, .13f, .50f), .05f); f.paint(C); }); f.paint(NUT); f.both([&](float s) { f.both([&](float e) { f.cyl(V(s * .65f, 0, e * .22f), V(s * .65f, .12f, e * .22f), .03f, .04f, 8, 0); }); }); }
 static void hat(Forge& f) { f.own(); f.lathe({ { .145f, .165f }, { .145f, .21f }, { .115f, .28f }, { .06f, .31f }, { 0, .315f } }, 20); f.at(V(0, .175f, .15f), 0, [&] { f.box(V(0, 0, .03f), V(.20f, .016f, .16f), .006f); }); f.paint(V(.80f, .79f, .75f)); f.box(V(0, .225f, .133f), V(.10f, .055f, .02f), .006f); f.ball(V(0, .315f, 0), V(.018f, .012f, .018f), 7, 4); }
 }
+// ---- 6: a warehouse. Only one thing to stand on (pallets) and one thing not to (crates of bottles), stacked one, two or three high, and racks go all the way up
+namespace warehouse {
+static const vec3 WOOD = { .66f, .47f, .25f }, CRATE = { .035f, .25f, .13f }, BROWN = { .17f, .060f, .018f }, SLATE = { .085f, .125f, .19f }, CARTON = { .47f, .46f, .43f }, YEL = { .85f, .52f, .03f };
+static void pallets(Forge& f, int n) {   // each a little smaller than the one below, so that they can be counted from above
+    for (int q = 0; q < n; q++) {
+        const float y = q * .5f, w = .99f - q * .075f, e = w * .5f; for (int k = -1; k < 2; k++) { f.paint(WOOD * .74f, WOODX); f.box(V(0, y + .030f, k * (e - .07f)), V(w, .060f, .13f), .006f); f.paint(WOOD * .60f, WOODX); for (int j = -1; j < 2; j++) f.box(V(j * (e - .085f), y + .195f, k * (e - .07f)), V(.17f, .27f, .125f), .008f); f.paint(WOOD * .80f, WOODZ); f.box(V(k * (e - .085f), y + .365f, 0), V(.15f, .070f, w), .006f); }
+        for (int k = 0; k < 6; k++) { f.paint(WOOD * (k + q & 1 ? .93f : 1.07f), WOODX); f.box(V(0, y + .450f, -e + w * (k + .5f) / 6), V(w, .10f, w / 6 - .016f), .008f); }
+    }
+}
+static void s1(Forge& f) { pallets(f, 1); } static void s2(Forge& f) { pallets(f, 2); } static void s3(Forge& f) { pallets(f, 3); }
+static void bottles(Forge& f, int n) {
+    for (int q = 0; q < n; q++) {
+        const bool last = q == n - 1; const float y = q * .5f, w = 1 - q * .06f, e = w * .5f, rim = last ? .30f : .435f; f.paint(CRATE * .55f, SOFT); f.box(V(0, y + .03f, 0), V(w - .02f, .05f, w - .02f), 0); f.paint(CRATE, SOFT); rimBox(f, w, y + .075f, .15f, .05f); rimBox(f, w, y + rim, .13f, .05f);
+        four(f, [&] { f.box(V(e - .045f, y + (rim + .065f) * .5f, e - .045f), V(.09f, rim + .065f, .09f), .012f); f.box(V(0, y + rim * .5f, e - .025f), V(.09f, rim, .045f), .006f); });
+        if (last) { f.paint(CRATE * .8f, SOFT); for (int k = -1; k < 2; k += 2) { f.box(V(k * w * .15f, y + .28f, 0), V(.026f, .10f, w - .08f), 0); f.box(V(0, y + .28f, k * w * .15f), V(w - .08f, .10f, .026f), 0); } }
+        for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { if (!last && !i && !j) continue; const M34 o = f.m; f.m = f.m * mT(i * w * .295f, y, j * w * .295f); f.paint(BROWN, SOFT); f.lathe({ { .118f, .05f }, { .118f, .29f }, { .095f, .34f }, { .048f, .41f }, { .044f, .46f } }, 12); f.paint(BROWN * 2.1f); f.lathe({ { .056f, .445f }, { .056f, .492f }, { 0, .498f } }, 10); f.m = o; }   // big ones with quiet caps: no dots
+    }
+}
+static void l1(Forge& f) { bottles(f, 1); } static void l2(Forge& f) { bottles(f, 2); } static void l3(Forge& f) { bottles(f, 3); }
+static void ta(Forge& f) {
+    f.paint(SLATE); f.both([&](float x) { f.both([&](float z) { f.box(V(x * .455f, 1.24f, z * .455f), V(.075f, 2.48f, .075f), .008f); }); for (int k = 0; k < 4; k++) { const float y = .15f + k * .55f; f.pipe(V(x * .455f, y, -.44f), V(x * .455f, y + .55f, .44f), .016f, 6); } });
+    u32 r = 31; for (int k = 0; k < 4; k++) { const float y = .12f + k * .62f; f.paint(SLATE * 1.9f); f.both([&](float z) { f.box(V(0, y, z * .455f), V(.86f, .10f, .055f), .008f); }); f.paint(V(.20f, .21f, .22f)); f.box(V(0, y + .035f, 0), V(.86f, .03f, .88f), 0); for (int j = 0; j < 4; j++) { const float h = .34f + .10f * rnd01(r); const vec3 c = CARTON * (.85f + .3f * rnd01(r)), p = V(j & 1 ? .205f : -.205f, y + .05f + h * .5f, j & 2 ? .20f : -.20f); f.paint(c); f.box(p, V(.375f, h, .37f), .010f); f.paint(c * .62f); f.box(p, V(.06f, h + .006f, .376f), 0); } }
+}
+static void lift(Forge& f) {   // only the platform; the arms below it are arms(), one X for each step
+    f.paint(V(.16f, .165f, .17f)); f.box(V(0, -.05f, 0), V(.90f, .085f, .90f), 0); four(f, [&] { for (int k = 0; k < 7; k++) { f.paint(k & 1 ? DK : YEL); const float s = .915f / 7; f.box(V(-.4925f + s * (k + .5f), -.047f, .4575f), V(s, .095f, .070f), 0); } }); f.own(); f.box(V(0, -.012f, 0), V(.84f, .028f, .84f), .004f); f.paint(V(.36f, .37f, .37f)); f.box(V(0, -.010f, 0), V(.60f, .032f, .60f), .004f);
+}
+static void arms(Forge& f) {   // one unit high, squeezed to what is open
+    f.both([&](float z) { f.own(); f.pipe(V(-.41f, .04f, z * .40f), V(.41f, .96f, z * .40f), .040f, 8); f.pipe(V(.41f, .04f, z * .33f), V(-.41f, .96f, z * .33f), .040f, 8); f.paint(DK); f.pipe(V(0, .5f, z * .28f), V(0, .5f, z * .46f), .045f, 10); }); f.paint(V(.30f, .31f, .32f)); f.both([&](float x) { for (int k = 0; k < 2; k++) f.pipe(V(x * .41f, .04f + k * .92f, -.44f), V(x * .41f, .04f + k * .92f, .44f), .030f, 8); });
+}
+static void con(Forge& f) { consoleOf(f, V(.33f, .34f, .35f), 0, MET); }
+static void skirt(Forge& f) { f.paint(V(.36f, .365f, .37f), STONE); f.box(V(0, -.82f, 0), V(1, 1.60f, 1), 0); f.paint(V(.50f, .51f, .51f)); f.box(V(0, -.07f, 0), V(1.05f, .12f, 1.05f), .01f); four(f, [&] { f.paint(DK); f.box(V(0, -.42f, .53f), V(.20f, .44f, .09f), .02f); }); }
+static void d1(Forge& f) {   // a forklift
+    const vec3 C = { .33f, .055f, .035f }; f.paint(C); f.box(V(0, .42f, -.12f), V(.74f, .30f, 1.22f), .04f); f.box(V(0, .66f, -.52f), V(.70f, .34f, .46f), .06f); f.paint(V(.10f, .10f, .105f)); f.box(V(0, .46f, -.80f), V(.76f, .50f, .22f), .06f); f.box(V(0, .62f, -.06f), V(.42f, .12f, .40f), .04f); f.box(V(0, .85f, -.27f), V(.42f, .42f, .10f), .04f); f.pipe(V(0, .55f, .42f), V(0, .92f, .26f), .025f, 7); f.ring(V(0, .93f, .25f), V(0, 1, -.45f), .12f, .018f, 16, 6);
+    f.both([&](float s) { f.pipe(V(s * .33f, .55f, .44f), V(s * .31f, 1.56f, .22f), .028f, 7); f.pipe(V(s * .33f, .80f, -.66f), V(s * .31f, 1.56f, -.50f), .028f, 7); }); f.both([&](float s) { f.box(V(s * .31f, 1.57f, -.14f), V(.06f, .05f, .80f), .01f); }); for (int k = 0; k < 6; k++) f.box(V(0, 1.57f, -.50f + k * .145f), V(.62f, .035f, .04f), 0);
+    f.paint(MET, 40); f.both([&](float s) { f.box(V(s * .24f, .92f, .62f), V(.07f, 1.62f, .09f), .01f); f.box(V(s * .20f, .13f, 1.06f), V(.11f, .035f, .84f), .008f); f.box(V(s * .20f, .34f, .69f), V(.11f, .44f, .04f), .008f); }); for (int k = 0; k < 3; k++) f.box(V(0, .28f + k * .66f, .62f), V(.50f, .06f, .06f), .008f); f.both([&](float s) { moving::wheel(f, s * .37f, .36f); moving::wheel(f, s * .37f, -.56f); }); f.paint(V(1, .85f, .6f), 127); f.both([&](float s) { f.box(V(s * .27f, .48f, .495f), V(.10f, .08f, .02f), .008f); });
+}
+static void d2(Forge& f) { const vec3 B = CARTON * .9f; auto one = [&](vec3 p, float a, vec3 s) { f.at(p, a, [&] { f.paint(B); f.box(V(0, s.y * .5f, 0), s, .010f); f.paint(B * .62f); f.box(V(0, s.y * .5f, 0), V(.07f, s.y + .008f, s.z + .008f), 0); }); }; one(V(0, 0, 0), .2f, V(.55f, .42f, .45f)); one(V(.05f, .42f, .02f), .6f, V(.38f, .30f, .34f)); one(V(.52f, 0, .18f), -.3f, V(.36f, .32f, .40f)); }
+static void d3(Forge& f) { f.paint(V(.62f, .13f, .03f)); f.box(V(0, .025f, 0), V(.42f, .05f, .42f), .012f); f.lathe({ { .16f, .04f }, { .045f, .56f }, { 0, .56f } }, 16); f.paint(V(.85f, .84f, .80f)); f.lathe({ { .121f, .23f }, { .089f, .375f } }, 16); }
+static void hat(Forge& f) { f.own(); f.lathe({ { .150f, .150f }, { .185f, .158f }, { .185f, .172f }, { .152f, .180f }, { .147f, .235f }, { .115f, .295f }, { .06f, .325f }, { 0, .332f } }, 22); f.at(V(0, .164f, .165f), 0, [&] { f.box(V(0, 0, 0), V(.20f, .014f, .10f), .006f); }); f.box(V(0, .315f, 0), V(.045f, .045f, .20f), .012f); }
+}
 #define THEME_ROW(n) { n::s1, n::s2, n::s3, n::l1, n::l2, n::l3, n::ta, n::tb, n::lift, n::con, n::skirt, n::d1, n::d2, n::d3, n::hat }
-static void (*const MAKE[5][THAT + 1])(Forge&) = { THEME_ROW(garden), THEME_ROW(cake), THEME_ROW(bath), THEME_ROW(harbor), THEME_ROW(moving) };
+static const int COUNT = 6;
+static void (*const MAKE[COUNT][TH_N])(Forge&) = { THEME_ROW(garden), THEME_ROW(cake), THEME_ROW(bath), THEME_ROW(harbor), THEME_ROW(moving),
+    { warehouse::s1, warehouse::s2, warehouse::s3, warehouse::l1, warehouse::l2, warehouse::l3, warehouse::ta, warehouse::ta, warehouse::lift, warehouse::con, warehouse::skirt, warehouse::d1, warehouse::d2, warehouse::d3, warehouse::hat, warehouse::arms } };
 #undef THEME_ROW
 struct Look { const char *name, *says; u32 floor, floor2; int kind; u32 ground; int gkind; float pit; u32 lift[2]; vec3 sun, air; int water; };
-static const Look LOOK[5] = {
+static const Look LOOK[COUNT] = {
     { "Formal garden", "deck, brick and marble hold you, lavender and hedges don't", 0xcdb993, 0xc6b28c, 80, 0x74884e, 87, -1.75f, { 0x3f6fc4, 0xc9573f }, { 1.04f, .96f, .82f }, { .92f, 1.0f, 1.02f }, 0 },
     { "Giant cake", "one, two or three layers hold you, whipped cream doesn't", 0x6fb295, 0x68aa8d, 93, 0x86aad2, 88, -.95f, { 0x8a5fd0, 0xe0792f }, { 1.0f, .94f, .86f }, { 1.05f, 1.0f, 1.0f }, 90 },
     { "Roman bathhouse", "teak, terracotta and marble hold you, basins and plants don't", 0xcaa873, 0xc6a46f, 86, 0x5fc4bd, 61, -.62f, { 0x8a4fb8, 0x2f9d6a }, { 1.10f, .92f, .70f }, { 1.02f, .96f, .88f }, 0 },
     { "Harbor", "pallets, crates and containers hold you, rope, barrels and traps don't", 0x6d5f50, 0x665849, 89, 0x3d6b85, 61, -.80f, { 0x9a6be0, 0xd8d3c4 }, { .92f, .92f, .92f }, { .92f, 1.05f, 1.18f }, 0 },
-    { "Moving day", "furniture holds you, plants and the aquarium don't", 0xc99a62, 0xc99a62, 91, 0x83868a, 92, -1.75f, { 0x8a5fd0, 0x3fae6c }, { 1.02f, .95f, .84f }, { 1.0f, 1.0f, 1.02f }, 0 } };
+    { "Moving day", "furniture holds you, plants and the aquarium don't", 0xc99a62, 0xc99a62, 91, 0x83868a, 92, -1.75f, { 0x8a5fd0, 0x3fae6c }, { 1.02f, .95f, .84f }, { 1.0f, 1.0f, 1.02f }, 0 },
+    { "Warehouse", "pallets hold you, crates of bottles don't, racks go all the way up", 0x59646d, 0x546069, 93, 0x9fa1a0, 92, -1.20f, { 0x8f5fe0, 0xe04f96 }, { .98f, .95f, .90f }, { 1.0f, 1.02f, 1.06f }, 0 } };
 }
