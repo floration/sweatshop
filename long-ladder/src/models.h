@@ -6,7 +6,7 @@
 
 enum {
     M_LADDER, M_LADDER7 = M_LADDER + 6, M_GOAL, M_GOAL7 = M_GOAL + 6, M_BEAM2, M_BEAM3, M_PLATE, M_PAD, M_SLAB, M_FILL,   // ladders and goals of 1 to 7 tiles
-    M_SAWBED, M_BLADE, M_WELDBED, M_CLAMP,
+    M_SAWBED, M_BLADE, M_WELDBED, M_CLAMP, M_LEVER, M_HANDLE,
     M_BODY, M_HEAD, M_ARMU, M_ARMF, M_HAND, M_THIGH, M_SHIN, M_FOOT,
     M_TILE, M_WALL, M_ROOFBOX, M_HOUSE, M_HRIB, M_ROOF, M_WINDOW, M_GATE, M_PIPES, M_HULL, M_RIB, M_CORNER, M_FPOST, M_FARM, M_CRATES,
     M_LAMP, M_BULB, M_CAT, M_BANNER, M_AGAVE, M_ORE, M_ROCK, M_STACK, M_HAULER, M_RIM, M_RIMRIB,
@@ -126,6 +126,11 @@ static void weldBed(Forge& f) {   // a lit seam between two dark rails
 static void clamp(Forge& f) {   // two electrodes that close on the rails from outside
     f.both([&](float s) { f.paint(DARK); f.box(V(0, .035f, s * .420f), V(.24f, .070f, .110f), .012f); f.paint(BONE); f.box(V(0, .078f, s * .405f), V(.17f, .030f, .080f), .010f); f.paint(V(.72f, .34f, .12f), 40); f.both([&](float e) { f.cyl(V(e * .045f, .050f, s * .370f), V(e * .030f, .046f, s * .300f), .017f, .009f, 10, .003f); }); f.own(127); f.box(V(0, .095f, s * .405f), V(.10f, .008f, .026f), 0); });
 }
+// a lever for the test rooms: its box sits on a wall at z = 0 and looks toward +z. The handle turns round x in the middle of the slot
+static void lever(Forge& f) {
+    f.paint(DARK); f.box(V(0, 0, .035f), V(.40f, .56f, .070f), .014f); f.paint(BONE); f.both([&](float s) { f.box(V(s * .115f, 0, .080f), V(.110f, .48f, .040f), .010f); }); f.paint(RUBBER); f.box(V(0, 0, .072f), V(.090f, .46f, .012f), 0); f.own(127); f.both([&](float s) { f.box(V(s * .185f, 0, .074f), V(.018f, .50f, .010f), 0); }); f.paint(HAZARD); for (int k = 0; k < 4; k++) f.both([&](float s) { f.box(V(s * .115f, -.165f + k * .11f, .101f), V(.070f, .018f, .006f), 0); });
+}
+static void handle(Forge& f) { f.paint(DARK); f.cyl(V(-.060f, 0, 0), V(.060f, 0, 0), .042f, .042f, 14, .006f); f.paint(STEEL, 40); f.pipe(V(0, 0, 0), V(0, 0, .27f), .020f, 10); f.own(); f.ball(V(0, 0, .30f), V(.062f, .062f, .062f), 16, 10); }
 static void fill(Forge& f) {   // a sunken block seen from above: its lid level with the ground, ore packed round it
     f.paint(V(.12f, .09f, .08f)); f.box(V(0, -.33f, 0), V(1.0f, .60f, 1.0f), .012f); f.paint(HAZARD); for (int k = 0; k < 4; k++) f.at(V(0, 0, 0), k * PI / 2, [&] { f.box(V(0, -.030f, .405f), V(.89f, .050f, .080f), .010f); }); f.paint(V(.36f, .37f, .38f)); f.box(V(0, -.040f, 0), V(.74f, .050f, .74f), .006f); f.paint(V(.22f, .23f, .24f)); for (int i = 0; i < 4; i++) f.box(V(-.27f + i * .18f, -.012f, 0), V(.045f, .016f, .64f), .004f);
 }
@@ -170,7 +175,7 @@ struct Models {
     void build() {
         v.clear(); ix.clear(); wrong.clear(); static const struct { int id; void (*f)(Forge&); } L[] = {
             { M_LADDER, make::ladder<1> }, { M_LADDER + 1, make::ladder<2> }, { M_LADDER + 2, make::ladder<3> }, { M_LADDER + 3, make::ladder<4> }, { M_LADDER + 4, make::ladder<5> }, { M_LADDER + 5, make::ladder<6> }, { M_LADDER7, make::ladder<7> }, { M_GOAL, make::goal<1> }, { M_GOAL + 1, make::goal<2> }, { M_GOAL + 2, make::goal<3> }, { M_GOAL + 3, make::goal<4> }, { M_GOAL + 4, make::goal<5> }, { M_GOAL + 5, make::goal<6> }, { M_GOAL7, make::goal<7> },
-            { M_SAWBED, make::sawBed }, { M_BLADE, make::blade }, { M_WELDBED, make::weldBed }, { M_CLAMP, make::clamp }, { M_BEAM2, make::beam<2> }, { M_BEAM3, make::beam<3> }, { M_PLATE, make::plate }, { M_PAD, make::pad }, { M_SLAB, make::slab }, { M_FILL, make::fill },{ M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
+            { M_SAWBED, make::sawBed }, { M_BLADE, make::blade }, { M_WELDBED, make::weldBed }, { M_CLAMP, make::clamp }, { M_LEVER, make::lever }, { M_HANDLE, make::handle }, { M_BEAM2, make::beam<2> }, { M_BEAM3, make::beam<3> }, { M_PLATE, make::plate }, { M_PAD, make::pad }, { M_SLAB, make::slab }, { M_FILL, make::fill },{ M_BODY, make::body }, { M_HEAD, make::head }, { M_ARMU, make::armU }, { M_ARMF, make::armF }, { M_HAND, make::hand }, { M_THIGH, make::thigh }, { M_SHIN, make::shin }, { M_FOOT, make::foot }, { M_TILE, make::tile }, { M_WALL, make::wall }, { M_ROOFBOX, make::roofBox }, { M_HOUSE, make::house }, { M_HRIB, make::houseRib }, { M_ROOF, make::roof }, { M_WINDOW, make::window }, { M_GATE, make::gate }, { M_PIPES, make::pipes },
             { M_HULL, make::hull }, { M_RIB, make::rib }, { M_CORNER, make::corner }, { M_FPOST, make::fencePost }, { M_FARM, make::fenceArm }, { M_CRATES, make::crates },{ M_LAMP, make::lamp }, { M_BULB, make::bulb }, { M_CAT, make::cat }, { M_BANNER, make::banner }, { M_AGAVE, make::agave }, { M_ORE, make::ore }, { M_ROCK, make::rock }, { M_STACK, make::stack }, { M_HAULER, make::hauler }, { M_RIM, make::rim }, { M_RIMRIB, make::rimRib } };
         for (auto& l : L) forge(l.id, l.f);
         add(M_GRASS, [](MB& b) { b.mat(1, 0, KLAND); b.quad(V(-.5f, 0, .5f), V(.5f, 0, .5f), V(.5f, 0, -.5f), V(-.5f, 0, -.5f)); });

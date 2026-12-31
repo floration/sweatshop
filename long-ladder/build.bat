@@ -3,7 +3,7 @@ rem Builds long-ladder.exe with whatever C++ compiler this PC has: Visual Studio
 rem With the Vulkan SDK installed the shaders are recompiled into src\spv first; otherwise the committed ones are used.
 rem After building, the solver goes through every level (long-ladder.exe --selftest). If one is wrong, the build fails.
 rem   gen.req     search for levels instead: seconds, then which kinds (see src\gen.cpp). Result in obj\gen.txt
-rem   shots.req   also renders pictures into shots\, without a window
+rem   shots.req   also renders pictures into shots\, without a window. With --rooms in it: only the test rooms
 setlocal
 cd /d "%~dp0"
 if not exist vkheaders\vulkan\vulkan_core.h if exist ..\murk\vkheaders xcopy /e /i /q /y ..\murk\vkheaders vkheaders >nul
@@ -51,7 +51,9 @@ start "" /low /wait long-ladder.exe --selftest
 set "BAD=%errorlevel%"
 type obj\selftest.log
 if not exist shots.req goto tested
-start "" /low /wait long-ladder.exe --shots
+set "SARGS="
+set /p SARGS=<shots.req
+start "" /low /wait long-ladder.exe --shots %SARGS%
 type obj\shots.log
 del shots.req
 :tested

@@ -200,6 +200,7 @@ static std::string report(const Cand& c, int need) { char h[300]; const Hard d =
 
 #include "deep.h"
 #include "lab.h"
+#include "hunt.h"
 // The room and the idea are given, only the crates (n of them) are still to be placed. With two plates the idea is that a crate on each of them looks right and
 // is a dead end. With one: the plate lies where the ladder has to turn, so with the gate open
 // and the ladder still the wrong way round it must be too late, always. trap: how many such positions there are; leaks: from how many of them it can still be done
@@ -219,6 +220,8 @@ static LONG WINAPI crashed(EXCEPTION_POINTERS* e) { printf("CRASH %08lx at +%llx
 int main(int argc, char** argv) {
     SetUnhandledExceptionFilter(crashed); std::set_terminate([]() { try { if (auto p = std::current_exception()) std::rethrow_exception(p); } catch (const std::exception& e) { printf("THROWN %s\n", e.what()); } catch (...) {} fflush(stdout); _exit(3); }); atexit([]() { printf("the end\n"); fflush(stdout); }); printf("started\n"); fflush(stdout);
     SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); FILE* out = fopen("obj/gen.txt", "w"); if (!out) return 1; float secs = argc > 1 ? (float)atof(argv[1]) : 20; std::vector<int> todo; for (int i = 2; i < argc; i++) todo.push_back(atoi(argv[i])); if (todo.empty()) for (int i = 0; i < NSPEC; i++) todo.push_back(i);
+    // the test rooms: "-5 0" checks the rules and takes apart what is in obj\rooms.txt ("-5 1": step by step), "-5 60 5 7": 60 seconds each for the breeds 5 and 7 of src\hunt.h, "-5 60": for all of them. A k after the seconds is how many thousand positions a room may have
+    if (secs == -5) { const float each = argc > 2 ? (float)atof(argv[2]) : 0; const char* kk = argc > 2 ? strchr(argv[2], 'k') : 0; const size_t cap = kk ? (size_t)atoi(kk + 1) * 1000 : 60000; if (each <= 1) { const int bad = roomTest([&](const std::string& w, bool c) { fprintf(out, "%s %s\n", c ? "ok  " : "FAIL", w.c_str()); fflush(out); }); fprintf(out, "%d wrong\n\n", bad); huntRead(out, each == 1); } else if (argc > 3) { for (int i = 3; i < argc; i++) if (argv[i][0] == 'f') { if (atoi(argv[i] + 1) < D_N) huntFor(out, each, atoi(argv[i] + 1), 9, cap); } else if (atoi(argv[i]) >= 0 && atoi(argv[i]) < NBREED) hunt(out, each, atoi(argv[i]), 9, cap); } else for (int i = 0; i < NBREED; i++) hunt(out, each, i, 9, cap); fclose(out); return 0; }
     if (secs == -4) { g_tryPush = argc > 2 ? atoi(argv[2]) : 1; const float each = argc > 3 ? (float)atof(argv[3]) : 0; if (each <= 0) labOld(out); else for (int h = P_ANY; h < H_N; h++) { bool on = argc <= 4; for (int i = 4; i < argc; i++) on |= atoi(argv[i]) == h; if (on) labSearch(out, each, h); } fclose(out); return 0; }   // the try-out rule of sim.h: "-4 1 0" goes through the finished jobs with it, "-4 1 20" looks for what it makes possible
     if (secs == -3) { const float each = argc > 2 ? (float)atof(argv[2]) : 0; if (each <= 0) labKnown(out); else if (argc > 3) { for (int i = 3; i < argc; i++) if (atoi(argv[i]) >= 0 && atoi(argv[i]) < H_N) labSearch(out, each, atoi(argv[i])); } else for (int h = 0; h < H_N; h++) labSearch(out, each, h); fclose(out); return 0; }
     if (secs == -2) {   // boards thought up by hand, from obj\draft.txt: the map, the things and the goal (x y direction length), with a ; between them
