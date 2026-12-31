@@ -1,14 +1,16 @@
 # What people find hard in puzzles
 
-Research notes for Long Ladder, about Sokoban and its relatives first and other puzzles and games second. Written 2026-12-30.
+Research notes for Long Ladder, about Sokoban and its relatives first and other puzzles second.
 
-Every claim has a mark that says how far to trust it:
+Second version, 2026-12-30. The first version was attacked on purpose: its claims were compared with the original papers again, its quotes with their pages, and its advice with our own levels. Section 11 lists what was wrong.
 
-- **[study]** a published study that was read in full for this document
-- **[abstract]** only the study's summary was read
-- **[second-hand]** taken from search excerpts or from another paper's description; check it before relying on it
-- **[designer]** what an experienced designer says; experience, not measurement
-- **[ours]** our own conclusion or proposal, not tested on anybody
+How far to trust each claim:
+
+- **[study]** a published study that was read in full
+- **[abstract]** only the summary was read
+- **[second-hand]** from search excerpts or another paper's description
+- **[designer]** an experienced designer's opinion, not a measurement
+- **[ours]** our own reasoning, tested on nobody
 
 Numbers in [brackets] point to the sources at the end.
 
@@ -16,268 +18,278 @@ Numbers in [brackets] point to the sources at the end.
 
 ## 1. The short version
 
-1. **Length is a poor measure in Sokoban.** The shortest solution predicts solving time only weakly there. It does predict it well in Rush Hour, so this depends on the game. **[study]** [1, 2]
-2. **Interlocking is the best measured cause of difficulty in Sokoban.** A level is easy when you can finish one part and then the other. It is hard when you must keep switching between parts because each depends on the other. **[study]** [1]
-3. **Moves that look wrong are hard.** Pushing something away from its goal, or undoing what you just achieved, costs people a lot of time. **[study]** [1]
-4. **What people assume blocks them more than what they have to work out.** Many one-move puzzles go unsolved for five minutes because the solver silently ruled the move out. **[study]** [7]
-5. **That kind of difficulty works once.** After one encounter with the idea, the same kind of puzzle is easy. **[study]** [7]
-6. **People don't search like computers.** They work backward from the goal in short chains, notice patterns and give up on dull searching. How long a program searches is not how hard it is for a person. **[study]** [1, 5, 8]
-7. **Harder is not the same as better.** A puzzle can be hard because it is deep, or because it is cluttered, tedious or unclear. Only the first kind is worth having. **[designer]** [12, 13, 15]
-8. **No formula replaces watching people play.** The best Sokoban measures still miss a good part of the differences. **[study]** [1]
+1. **How much length matters depends on the puzzle.** It predicts solving time well in Rush Hour, moderately in a sliding game called Move, and less well in Sokoban. It is never useless and never the whole story. **[study]** [1, 2, 12]
+2. **Woven-together levels are the harder ones in Sokoban.** How often a solution switches between two groups of boxes was the best predictor of which levels are harder. **[study]** [1]
+3. **Solutions with moves that look wrong are harder.** This showed up in two different games. **[study]** [1, 12]
+4. **A silent assumption can block a one-move puzzle for minutes.** Once people know the trick, that block is mostly gone. **[study]** [7]
+5. **How the rules are shown matters.** The same puzzle is harder when its rules must be memorized than when the picture makes them obvious. **[study]** [10]
+6. **Slow is not the same as hard.** Time and felt difficulty can come apart. **[study]** [12]
+7. **All of this is about what goes together, not what causes what,** and none of it was measured on a ladder puzzle. Watching people play beats every formula here. **[ours]**
 
 ---
 
-## 2. What predicts difficulty, in numbers
+## 2. The numbers
 
-The main source is a study of 35 Sokoban levels that look alike: four boxes each, similar size. 294 people spent 785 hours on them. The typical time to solve ranged from about one minute to nearly an hour, although the levels look equally big. [1]
+### Sokoban
 
-A value of 1 means a perfect prediction of solving time, 0 means none. The second column only compares the order of the levels.
+35 levels with four boxes each and a similar maze size. 294 people solved at least one; together they spent 785 hours. The middle solving time ran from about one minute to nearly an hour. [1]
 
-| What was measured in the level | Time | Order |
+1 is a perfect prediction, 0 is none. "Time" predicts how long it takes, "order" only which level is harder.
+
+| What was measured | Time | Order |
 |---|---|---|
 | Number of possible positions | -0.11 | -0.07 |
-| Choices per position | -0.24 | -0.36 |
-| Length of the shortest solution | 0.30 | 0.47 |
-| Moves that take a box away from its goal | 0.52 | 0.69 |
+| Number of safe moves per position | -0.24 | -0.36 |
+| Length of the shortest solution, in pushes | 0.30 | 0.47 |
+| Pushes that take a box away from its goal | 0.52 | 0.69 |
 | How often you change to another box | 0.51 | 0.74 |
-| **How often you switch between two groups of boxes** | **0.63** | **0.82** |
-| Simulated player, half random and half perfect | 0.76 | 0.66 |
+| Switches between two groups of boxes | 0.63 | 0.82 |
+| Simulated player, tuned on these same levels | 0.76 | 0.66 |
 
-The study's clearest example: a level that splits into two separate jobs took 3 minutes. One where the two halves are woven together took 54 minutes. The first needs 2 switches between the halves, the second 7. **[study]** [1]
+**How solid is that?** With only 35 levels the uncertainty is large. Our own rough 95% ranges: **[ours]**
 
-### The same measure in different puzzles
-
-| Shortest solution against solving time | Time | Order |
+| | Time | Order |
 |---|---|---|
-| Rush Hour (45 boards) | 0.77 | 0.90 |
-| Sokoban (35 levels) | 0.19 | 0.41 |
-| Replacement puzzle (40 boards) | 0.28 | 0.21 |
+| Length | about 0 to 0.6 | 0.2 to 0.7 |
+| Switches between groups | 0.4 to 0.8 | 0.7 to 0.9 |
 
-**[study]** [2]. The Sokoban figures differ a little from the first table because this is a separate paper by the same authors.
+So for *time* the ranges overlap, and length may be better than it looks. For *order* the lead of the switches is fairly convincing. The authors tried at least nine measures on the same 35 levels and report no check on fresh ones, so the winners are probably a bit flattered.
 
-They offer two possible reasons: in Rush Hour it is easy to picture what a move does, and every move can be taken back. Neither is proven.
+Other limits: times only count successful attempts, and the hardest levels were solved by about 15 people. The simulated player did worse in the follow-up paper (0.39 and 0.61).
 
-Even in Rush Hour, length is not everything. Two boards with equally long solutions and about the same number of positions were solved perfectly by 83% and by 0% of people. **[study]** [6]
+### Solution length in five sets of puzzles
 
----
+| Puzzle | Compared with | Length |
+|---|---|---|
+| Rush Hour, 45 boards [2] | time | 0.77 |
+| Rush Hour, 21 boards [4] | extra moves | 0.77 |
+| Move, 80 levels [12] | felt difficulty | 0.37 |
+| Sokoban, 35 levels [1, 2] | time | 0.30 and 0.19 |
+| Replacement puzzle, 40 boards [2] | time | 0.28 |
 
-## 3. How people actually solve
+**[study]** The rows measure different things, so compare them only loosely. In Move, wrong-looking moves did slightly better than length (0.45).
 
-**Backward from the goal.** "The car must get out, so this truck must move, so that car must move first." In a Rush Hour study with 42 people, 80 to 90% of moves fit this kind of chain. **[study]** [5]
+Why do they differ? The authors of [2] have three guesses: the particular levels chosen (they think this explains only a small part), how easily a move can be pictured, and whether moves can be reversed.
 
-**In short chains.** People prefer a short train of thought to a better long one. Far from the goal their moves look almost random, and close to it they make few mistakes. **[study]** [5]
-
-**Wander, then run.** In Sokoban most of the time goes into the first part. Many hard levels have a narrow passage: people drift around in front of it, and once they are through they finish quickly. **[study]** [1]
-
-**They sense a lost position.** About 74% of the possible Sokoban positions can no longer be won, but people spend only about 15% of their time in them. They notice and start over. **[study]** [1]
-
-**They see groups, not pieces.** Neighboring parallel cars in Rush Hour are seen as one object. With such a group on the board, only 31% found the best solution, against 77% without. About as many still found some solution. **[study]** [6]
-
-**The first idea sticks.** Chess experts who had spotted a familiar solution said they were looking for a better one, while their eyes stayed on the squares of the first. When the familiar move was plainly a blunder, they let go of it. **[second-hand]** [9]
+The authors of [12] put it like this: "sometimes a level requires many moves in its solution that are all simple."
 
 ---
 
-## 4. The causes of difficulty
+## 3. How people solve
 
-Good causes give the player something to understand.
+**Backward from the goal.** In Rush Hour, 80 to 90% of moves fit a chain like "the car must get out, so this truck must move first". Random moves would fit about 65% of the time far from the goal and 25% close to it, so the evidence is strong near the end and weaker at the start. **[study]** [5]
 
-### Interlocking
-A needs B first, and B needs A out of the way. Rush Hour tasks with more subgoals, and with circles in which cars block each other, took more extra moves. **[study]** [4]
+**Worse far away, good up close.** Far from the goal people make many more mistakes, though still fewer than chance. Close to it about 85% of moves are the best possible. **[study]** [5]
+
+**Slow start, quick finish.** In Sokoban most of the time is spent far from the goal. **[study]** [1]
+
+**They notice a lost position.** About 74% of the positions can't be won anymore, but people spend only about 15% of their time in them. They had a back button. **[study]** [1, 2]
+
+**They may see groups as one thing.** With neighboring parallel cars on a Rush Hour board, 31% planned the shortest solution, against 77% without. Whether they solved it at all hardly changed. The authors have a second explanation and can't rule it out. **[study]** [6]
+
+**The first idea sticks.** Chess players who had found a familiar solution said they were looking for a better one, while their eyes stayed on the first. **[second-hand]** [9]
+
+**Do people search like a computer?** Disputed. The Sokoban authors say people are poor at systematic search, but state it rather than test it. One Rush Hour study found behavior consistent with a search. **[study]** [1] **[abstract]** [3]
+
+---
+
+## 4. What goes together with difficulty
+
+### Parts that depend on each other
+Sokoban's best predictor of order. As an illustration the authors show one level that splits into two jobs (3 minutes) and one that is woven together (54 minutes). It is a chosen, extreme pair: other levels with just as many switches took from about 9 minutes. **[study]** [1]
+
+In Rush Hour, boards with more subgoals and cars blocking each other in a circle took more extra moves, but length predicted that at least as well. **[study]** [4]
+
 *In a ladder game:* the plank that opens the gate is also the bridge you need behind it. **[ours]**
 
 ### Moves that look like a step back
-People judge a position by how close it looks to the goal. A solution that has to get worse first runs against that. **[study]** [1]
-*In a ladder game:* carrying the ladder away from the outline to turn it around. **[ours]**
+Found in Sokoban and in Move. **[study]** [1, 12]
+*In a ladder game:* carrying the ladder away from the outline to turn it. **[ours]**
 
-### A hidden assumption
-Matchstick puzzles show this very cleanly, because each one takes exactly one move. Typical time to solve, with a limit of 300 seconds:
+### A silent assumption
+Matchstick puzzles that take exactly one move. 20 people, middle time, cut off at 300 seconds:
 
 | What you have to drop | First time | Second time |
 |---|---|---|
-| Nothing unusual: move a stick between numbers | 40 s | 33 s |
+| "The numbers stay as they are" | 40 s | 33 s |
 | "The signs stay as they are" | 155 s | 38 s |
-| "It must be an ordinary equation" | 300 s (more than half failed) | 10 s |
+| "It must be an ordinary equation" | 300 s (11 of 20 failed) | 10 s |
 | "An X is one thing, not two sticks" | 140 s | 42 s |
 
-The more fundamental the assumption, the longer people are stuck. A single encounter removed the difference. **[study]** [7]
-*In a ladder game:* "a ladder is for carrying", until you use it to hold a gate open. **[ours]**
+**[study]** [7]
 
-### Few places to continue
-Two Sudokus that need only the simplest steps can differ by a factor of two in difficulty. The harder one offers fewer places where a step is possible at that moment. **[study]** [8]
+Important: **anyone who failed was told the answer.** So this doesn't show that people learn a trick by being stuck on it. It shows that knowing the trick removes the block. The pattern came back in a second experiment with 78 people.
 
-### Too much to hold in your head
-Puzzles with the same structure as the Tower of Hanoi but a different story can take far longer, because each step is harder to picture. The effect is well known. The often quoted "16 times" was not confirmed. **[second-hand]** [10]
+### Rules you have to remember
+Three versions of the Tower of Hanoi with the same structure: the classic one was easiest. The hardest was the one where every rule had to be memorized because the picture didn't suggest it. First time, roughly 90 against 35 seconds, read off a chart. **[study]** [10]
 
-### Many choices
-In Rush Hour, more possible moves led to more errors, restarts and giving up. **[abstract]** [3] In Sokoban, more choices did not make levels harder. **[study]** [1] So adding options is not a reliable way to add depth.
+*In a ladder game:* a plate, a gate and a saw should look like what they do. **[ours]**
+
+### Few places to go on
+In Sudokus that need only the simplest steps, those with fewer possible next steps took longer. **[study]** [8]
+
+### Number of choices: unclear
+In Rush Hour, more possible moves went with more errors and giving up. **[abstract]** [3] In Sokoban, the number of safe moves showed no reliable link. **[study]** [1]
+
+### Turning things in your head
+The first version missed this completely, and it may matter most for a ladder. People take longer to compare two shapes the further one has to be turned in the mind. In Tetris, players turn pieces on screen partly to spare themselves that effort. **[second-hand]** [13, 14]
+
+Studies of people moving a large object through a virtual building exist too, but we could not open them. **[second-hand]** [15]
+
+Every turn of our ladder is this kind of problem, with obstacles on top. That can be good depth or plain eye strain. Testing has to show which. **[ours]**
 
 ---
 
 ## 5. Difficulty that isn't worth having
 
-| Looks like depth | What it really is | What to do |
+This table is our own summary. The designers below support parts of it. **[ours]**
+
+| Looks like depth | What it may really be | What to try |
 |---|---|---|
-| Long solution | Work, if the idea was understood long ago | End the level soon after the idea |
-| Big level | More to look at, not more to think about | Shrink it until something breaks |
+| Long solution | Work, if the idea was understood long ago | End soon after the idea |
+| Big level | More to look at | Shrink it until something breaks |
 | Many mechanics at once | Overload at first sight | Fewer parts that do more |
-| Useless objects | A trick at the player's expense | Remove them, or give them a second use |
-| A rule nobody could know | Guessing | Teach it in a harmless place first |
+| Useless objects | A trick at the player's expense | Remove, or give them a use |
+| A rule nobody could know | Guessing | Teach it somewhere harmless first |
 | A mistake you notice ten moves later | Punishment | Unlimited undo, visible consequences |
-| Fiddly controls | Difficulty in the hands | Make each decision one key press |
 
-What designers say:
+- Stuart Burfield, on testers who quit a level of Puzzledorf, most of them not puzzle players: "It was not the difficulty that scared people off, but having too much information to take in at a glance." [18]
+- Patrick Traynor (Patrick's Parabox) tries to "make the easiest possible version of a puzzle, that still features the interesting idea or point, and still showcases it or teaches it with a lot of impact." He adds that this philosophy isn't watertight. [16]
+- Arvi Teikari (Baba Is You) finds puzzle games most satisfying in "simple but hard-to-wrap-your-head-around situations." [17]
+- He also says levels "very easily become overwhelming" as the number of rules active at the start grows. [19]
+- Saman Bemel-Benrud, on limiting undo in Wilderplace: "It mostly just made the game more stressful." The game later got unlimited undo. [20]
+- Tom Hermans disagrees with us on length: the minimum number of steps "is a good measurement of how difficult a puzzle is." He also says playtesting is needed. [21]
 
-- Stuart Burfield (Puzzledorf), on testers who gave up: "It was not the difficulty that scared people off, but having too much information to take in at a glance." [15]
-- Patrick Traynor (Patrick's Parabox): "make the easiest possible version of a puzzle, that still features the interesting idea or point." [12]
-- Arvi Teikari (Baba Is You) likes levels that present "simple but hard-to-wrap-your-head-around situations." [14]
-- Saman Bemel-Benrud (Wilderplace), on limiting undo: "It mostly just made the game more stressful." [16]
-- Notes on a talk by Elyot Grant: a eureka moment followed by "a slog of uninteresting steps" weakens a puzzle. These are the note-taker's words. **[second-hand]** [17]
-
-They don't all agree. Tom Hermans calls the minimum number of steps "a good measurement of how difficult a puzzle is" [13]. The Sokoban data speaks against that as a general rule, the Rush Hour data speaks for it there.
+These are a handful of designers found by searching, not a survey.
 
 ---
 
 ## 6. Difficulty and fun
 
-**Beginners want easy.** In two experiments with about 10,000 and 70,000 plays of a school math game, people played longer the easier it was. No level of "too easy" showed up. More variety also kept them playing. **[study]** [11]
+In a school math game (about 10,000 and 70,000 plays), children played longer the easier it was. More variety also kept them playing, and very short time limits drove them away most. The authors say they had too little data on nearly perfect scores to rule out "too easy". **[study]** [11]
 
-**Experienced players want a stretch.** Online chess players enjoyed games most against somewhat stronger opponents, and close games most of all. **[second-hand, described in 11]**
+Online chess players enjoyed games most against somewhat stronger opponents. **[second-hand, described in 11]**
 
-The authors suggest that experience, free choice and knowing the difficulty beforehand may explain the gap. They did not test this. Neither group is the typical puzzle fan, and playing longer is not the same as enjoying it more.
+Neither group is a puzzle fan who chose a puzzle game, and playing longer isn't the same as enjoying it more. So what follows is opinion: **[ours]**
 
-What this suggests for a puzzle game **[ours]**:
-
-- Make the opening chapter truly easy. It is there to teach and to build trust.
-- Let the difficulty rise in waves: a new idea starts easy again.
+- Make the opening easy. It teaches and builds trust.
+- Start easy again with each new idea.
 - Always leave another puzzle open for someone who is stuck.
-- Tell people when a level is a hard one, so that failing feels fair.
-- Don't use one surprise twice as if it were new. The second time it is practice, which is fine if it is meant as practice.
+- Treat a repeated trick as practice, not as a surprise.
 
 ---
 
-## 7. Other kinds of games
+## 7. Checklist for a level
 
-This part is mostly reasoning from the findings above and was researched far less. **[ours]**
+All of this is our advice, not a tested recipe. **[ours]**
 
-- **Deduction puzzles** (Sudoku): hard when the needed step is complex and when there are few places to go on. **[study]** [8]
-- **Rule-changing puzzles** (Baba Is You): hard through assumptions. Teikari says levels "very easily become overwhelming" as the number of active rules grows. **[designer]** [18]
-- **Action games:** time limits hit hard. In the math game, very short limits drove players away more than anything else that was changed. **[study]** [11]
-- **Strategy games:** many interlocking goals with delayed results, so it is hard to tell which decision was the mistake.
-
----
-
-## 8. Checklist for a level
-
-**Before building**
 - [ ] What will the player understand afterward that they didn't before? One sentence.
-- [ ] Which wrong idea will they try first, and does the level show them *why* it fails?
-
-**To make it harder in a good way**
-- [ ] Make two parts depend on each other, instead of adding a third part.
-- [ ] Make the right path look worse at one point.
-- [ ] Use a known object for something new.
-- [ ] Remove the alternative routes, so the idea can't be avoided.
-
-**To remove bad difficulty**
-- [ ] Take away every tile and object that isn't needed. Still a puzzle?
-- [ ] How many steps are left once the idea is clear? Cut them.
-- [ ] Is a lost position recognizable as lost?
-- [ ] Is everything that matters visible, and clearly separate from decoration?
-
-**Order**
-- [ ] Has each mechanic been seen alone before it is combined?
-- [ ] Is there an easier level after each hard one?
+- [ ] Which wrong idea comes first, and does the level show *why* it fails?
+- [ ] Do two parts depend on each other, or are they two jobs in a row?
+- [ ] Does the right path look worse at some point?
+- [ ] What can be removed without breaking it?
+- [ ] How many steps are left once the idea is clear?
+- [ ] Can you tell a lost position by looking at it?
+- [ ] Has every mechanic been seen alone before?
 
 ---
 
-## 9. Measuring it with real people
+## 8. Our own rating under attack
 
-A designer can't judge their own level, because they know the answer. Traynor found through testing that his difficulty curve was "way too steep". **[designer]** [19]
+`src/hard.h` sends a stand-in player at each job who tries whatever looks closest to the outline, and counts the detours.
 
-**What to write down for each level:** time until solved, whether it was solved at all, restarts, and where the player sat still for a long time.
-
-**How to read it:**
-- Use the typical (middle) time, not the average. One person who leaves for coffee ruins an average.
-- Time and the number of people who finish tell almost the same story in Sokoban (-0.95). **[study]** [1] With few testers, "did they finish" may be enough.
-- Ask one question afterward: "What was the trick?" Somebody who solved it but can't say got there by luck.
-- Quiet thinking is good. Repeating the same failed move is a sign that the level doesn't explain itself.
-
-Even five people who play the same ten levels would tell us more than our formula does. **[ours]**
+- **Steps are still in it.** Over all 102 jobs, the middle rating is 4.1 for jobs up to 12 steps, 6.2 for 13 to 17 and 8.3 for 18 and more. That may be right, since length counts for something, but the rating is not independent of steps.
+- **It is closer to a search than to a person.** In Sudoku, counting the steps of a blind computer search predicted human time badly (0.16 and 0.25 in two sets of puzzles). Models of human reasoning reached up to 0.70 and 0.87 on their own. **[study]** [8] Our stand-in isn't blind, but it never forgets, tires or guesses.
+- **Its top places are suspicious.** The two jobs it calls hardest, *In two trips* and *The window*, both use the saw and the welder, and they have the most possible positions of all jobs. The stand-in has no idea that a ladder can be cut to fit, so it may simply be lost there. A person might see it at once.
+- **Same for *Paperweight*:** it tried 1226 set-ups in a job of only 1296 positions, so it went through nearly everything.
+- **It doesn't count switches** between ladders, blocks and workers.
+- **"The computer proves each job needs its trick"** only means that a mechanic can't be left out. It doesn't mean the player has to understand anything.
 
 ---
 
-## 10. What this means for Long Ladder
+## 9. A test that could prove us wrong
 
-### What already fits
-- Unlimited undo, and one key is one step.
-- Red crosses show why a turn is blocked.
-- Every job is open from the start, so nobody is locked in.
-- The computer proves that each job needs its trick, so the idea can't be avoided.
-- The hard jobs are no longer ordered by steps.
+The first version suggested six jobs. That was a bad test: in five of the six, more steps also meant a higher rating (or the same one), so the result could hardly have told the two apart.
 
-### Where our rating (`src/hard.h`) is weak
-It sends a stand-in player at each job who always tries what looks closest to the outline, and counts the detours. That covers "the right path looks worse at first". It doesn't cover the rest:
+These eight can. Steps and rating say opposite things about them:
 
-- **It ignores interlocking**, the strongest measured cause in Sokoban.
-- **It never gets tired or forgets.** In Sudoku, counting the steps of a blind computer search predicted human time very badly (0.16 and 0.25 in two sets of puzzles), while a simple imitation of human reasoning reached 0.74 and 0.88. **[study]** [8] Our stand-in is not blind, but it is closer to a search than to a person.
-- **It knows no surprise.** To the program, the first gate held open with a ladder is a move like any other.
-- **Nobody has checked it.** The ratings are guesses until people play.
+| Short, but rated hard | Steps | Rating | | Long, but rated easy | Steps | Rating |
+|---|---|---|---|---|---|---|
+| End to end | 10 | 8.8 | | Two off the top | 20 | 3.7 |
+| Overshoot | 10 | 8.0 | | Offcut | 20 | 3.9 |
+| Paperweight | 11 | 9.5 | | Two gates | 18 | 4.3 |
+| Three ladders | 13 | 10.6 | | Double shift | 20 | 5.2 |
 
-### Jobs worth testing first
-These are the ones where our rating and the step count disagree most, so real players would settle it quickly:
+**How to do it**
+1. Play the first job or two of a chapter before its test job, so nobody is stuck on the rules.
+2. Alternate between the two sides, and let different people start on different sides.
+3. After each job note: solved or not, rough time, and **how hard it felt from 1 to 10**. The feeling matters more than the time, because long jobs take longer just to walk.
+4. Say in one sentence what the trick was.
 
-| Job | Steps | Our rating |
-|---|---|---|
-| Two off the top | 20 | 3.7 (long but easy) |
-| Skating partners | 9 | 5.0 |
-| Three ladders | 13 | 10.6 |
-| The short way | 14 | 10.6 |
-| The window | 17 | 12.3 |
-| In two trips | 19 | 14.2 (hardest) |
+**How to read it**
+- The left side feels harder: the rating is on to something.
+- The right side feels harder: steps were the better guide, and the order of the jobs should be changed back.
+- No difference: neither is worth much, and we should sort by what people say.
 
-### Proposals, none of them built
-1. **Count the switches** between ladders, blocks and workers in the shortest solution, and add that to the rating.
-2. **Count the steps back**, where something already in place has to be moved again.
-3. **Write down times.** The game could keep time, restarts and undos per job in a small local file that testers choose to send.
-4. **Look for the slog.** Find jobs where many steps remain after the last real decision, and shorten them.
-5. **Mark the hard jobs** in the list, so people know what they are walking into.
+Three to five people can only show a large difference. Anyone who has already played these jobs doesn't count.
 
 ---
 
-## 11. How far to trust this
+## 10. Proposals, none of them built
 
-- The Sokoban results come from 35 levels with four boxes and unpaid volunteers on the internet. The authors themselves warn against reading too much into the exact numbers.
-- These figures show what goes together with difficulty. They don't prove what causes it.
-- Rush Hour and Sokoban disagree on something as basic as length. Long Ladder is neither, so nothing here is certain to carry over. Every Long Ladder move can be undone, but many can't simply be walked back, which makes it closer to Sokoban. **[ours]**
-- Nobody has studied a ladder puzzle, as far as this search found.
+1. Run the test above first. Changing the formula before that is guessing on top of guessing.
+2. If the rating fails, count switches between objects instead of detours and compare again.
+3. Record time, restarts and a 1 to 10 vote per job in a small local file that testers choose to send.
+4. Look for jobs with many steps left after the last real decision.
+
+---
+
+## 11. What the first version got wrong
+
+- It said that far from the goal moves "look almost random". The study found the opposite of chance: worse, but still sensible.
+- It called the simulated player "half random and half perfect". It isn't, and it was tuned on the same levels.
+- It called woven-together parts the best measured *cause*. It is the best predictor of order, in one study.
+- It gave "83% and 0%" for two equal Rush Hour boards as if one were far harder. That was only about the shortest solution. 83% and 77% found some solution.
+- It left out that failed matchstick solvers were told the answer.
+- It left out the Move study, which found length moderately useful, and the difference between time and felt difficulty.
+- It left out mental rotation.
+- It said people don't search like computers as if that were settled.
+- It promised a trust mark on every claim, but several tables had none.
+- It shortened Traynor's quote and applied Teikari's to his own levels.
+- Its six test jobs couldn't have tested anything.
+
+What held up: nearly all the figures in the two tables, the 74% and 15%, the matchstick times and the wording of the quotes.
 
 ---
 
 ## 12. Sources
 
 **Read in full**
+
 1. Jarušek & Pelánek 2010, *Human Problem Solving: Sokoban Case Study*. https://www.fi.muni.cz/adaptivelearning/documents/sokoban.pdf
 2. Jarušek & Pelánek 2011, *What Determines Difficulty of Transport Puzzles?* https://cdn.aaai.org/ocs/2518/2518-11200-1-PB.pdf
-4. Ragni, Steffenhagen & Fangmeier 2011, on Rush Hour and structural complexity. https://escholarship.org/uc/item/1wr6b29g
-5. Olieslagers, Bnaya, Li & Ma 2024, on backward reasoning in Rush Hour. https://escholarship.org/uc/item/9h4863xm
-6. Bennati, Brüssow, Ragni & Konieczny 2014, on perception in Rush Hour. https://escholarship.org/uc/item/8458c8hj
-7. Knoblich, Ohlsson, Haider & Rhenius 1999, *Constraint Relaxation and Chunk Decomposition in Insight Problem Solving*, Journal of Experimental Psychology: Learning, Memory, and Cognition 25(6), 1534-1555. The table in section 4 is from experiment 1A, with 20 people.
-8. Pelánek 2014, *Difficulty Rating of Sudoku Puzzles: An Overview and Evaluation*. https://arxiv.org/abs/1403.7373
+4. Ragni, Steffenhagen & Fangmeier 2011, on Rush Hour (20 people, 21 tasks). https://escholarship.org/uc/item/1wr6b29g
+5. Olieslagers, Bnaya, Li & Ma 2024, on backward reasoning in Rush Hour (42 people). https://escholarship.org/uc/item/9h4863xm
+6. Bennati, Brüssow, Ragni & Konieczny 2014, on Rush Hour planned in the head (30 people). https://escholarship.org/uc/item/8458c8hj
+7. Knoblich, Ohlsson, Haider & Rhenius 1999, *Constraint Relaxation and Chunk Decomposition in Insight Problem Solving*, Journal of Experimental Psychology: Learning, Memory, and Cognition 25(6), 1534-1555. The table is from experiment 1A.
+8. Pelánek 2014, *Difficulty Rating of Sudoku Puzzles*. https://arxiv.org/abs/1403.7373
+10. Gunzelmann & Blessing 2000, *Why Are Some Problems Easy? New Insights into the Tower of Hanoi* (37 people, one page). https://escholarship.org/uc/item/1z35z517
 11. Lomas, Patel, Forlizzi & Koedinger 2013, *Optimizing Challenge in an Educational Game Using Large-Scale Design Experiments*, CHI 2013, 89-98.
+12. van Kreveld, Löffler & Mutser 2015, *Automated Puzzle Difficulty Estimation*. Move: 57 people, 80 levels picked evenly from 3 to 10 moves. Also Flow and Lazors. In Flow, level size went with felt difficulty (0.60) but hardly with time (0.14).
 
 **Summary or excerpts only**
 
 3. Li, Bnaya & Ma 2019, on errors and giving up in Rush Hour. https://escholarship.org/uc/item/2nx113qk
-9. Sheridan & Reingold 2013, on the first idea in chess. https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3790829/ and the earlier study by Bilalić, McLeod & Gobet 2008. https://pubmed.ncbi.nlm.nih.gov/18565505/
-10. Kotovsky, Hayes & Simon 1985, *Why Are Some Problems Hard?*, Cognitive Psychology 17, 248-294. Follow-up: https://escholarship.org/content/qt1z35z517/qt1z35z517.pdf
+9. Sheridan & Reingold 2013, on the first idea in chess. https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3790829/
+13. Mental rotation, encyclopedia entry on the work of Shepard & Metzler. https://plato.stanford.edu/archives/spr2012/entries/mental-imagery/mental-rotation.html
+14. Kirsh & Maglio 1994, *On Distinguishing Epistemic from Pragmatic Action* (Tetris). https://adrenaline.ucsd.edu/kirsh/Articles/CogsciJournal/DistinguishingEpi_prag.pdf
+15. Ruddle and colleagues 2002, on moving large objects through virtual buildings. https://eprints.whiterose.ac.uk/4965/1
 
 **Designers**
 
-12. Patrick Traynor, interview 2023. https://gamedeveloper.com/design/patrick-s-parabox-
-13. Tom Hermans 2018, *How to Make a Good Puzzle*. https://gamedeveloper.com/design/how-to-make-a-good-puzzle---an-explorable-explanation
-14. Arvi Teikari, interview 2018. https://www.gamedeveloper.com/disciplines/road-to-the-igf-hempuli-oy-s-i-baba-is-you-i-
-15. Stuart Burfield 2021, *Reflections on Puzzle Design in Puzzledorf*. https://www.gamedeveloper.com/game-platforms/reflections-on-puzzle-design-in-puzzledorf
-16. Joel Goodwin 2023, *Puzzle Muddle*, with several designers. https://www.electrondance.com/?p=16930
-17. Notes on Elyot Grant's *30 Puzzle Design Lessons*. https://diplograph.net/notes/games/puzzle-design/puzzles-should-have-a-rewarding-ending (the talk itself: https://gdcvault.com/play/1027306/30-Puzzle-Design-Lessons-From)
-18. Arvi Teikari, interview 2019. https://www.gamedeveloper.com/design/designing-i-baba-is-you-i-s-delightfully-innovative-rule-writing-system
-19. Patrick Traynor, interview 2020. https://www.gamedeveloper.com/disciplines/road-to-the-igf-patrick-traynor-s-i-patrick-s-parabox-i-
+16. Patrick Traynor, interview 2023. https://gamedeveloper.com/design/patrick-s-parabox-
+17. Arvi Teikari, interview 2018. https://www.gamedeveloper.com/disciplines/road-to-the-igf-hempuli-oy-s-i-baba-is-you-i-
+18. Stuart Burfield 2021. https://www.gamedeveloper.com/game-platforms/reflections-on-puzzle-design-in-puzzledorf
+19. Arvi Teikari, interview 2019. https://www.gamedeveloper.com/design/designing-i-baba-is-you-i-s-delightfully-innovative-rule-writing-system
+20. Joel Goodwin 2023, *Puzzle Muddle*. https://www.electrondance.com/?p=16930
+21. Tom Hermans 2018, *How to Make a Good Puzzle*. https://gamedeveloper.com/design/how-to-make-a-good-puzzle---an-explorable-explanation
