@@ -43,14 +43,38 @@ You are the contestant, but Chip is falling apart, so you also plan the show.
 1. Curtain (5 singles, 1 leaves) 2. The Wall (9 doors, 4 coins: talks, minigames, gossip) 3. Hot Seat (3 left, 1 leaves)
 4. Two dates 5. The Coin. One episode per season is a Perfect Match special. Ratings only as Chip's running gag.
 
-## Minigames (30 to 90 seconds, mouse only)
-- Whose Is This?: things roll by on a belt, hand each to the single it belongs to. Can use the clay sculptures of the date cards.
-- Seating Plan: seat six guests at dinner so that nobody sits next to what they can't stand. Pure logic.
-- Real Human: three contestants swear they are human, one of them is. Find the lie in what they say. Kevin is always in it.
-- Nothing to Declare: Oolo opens the singles' suitcases, find the one thing that doesn't fit the owner.
-- The Right Price: guess what an alien product costs without going over. The ad for it ran earlier.
-- Sweet Talk: the old equalizer as a live game, keep the tone where the single wants it while they change their mind.
-- Follow My Lead: Millie shows dance steps, repeat them. She has more feet than you.
-- Untangle: Weft's thread is in a knot, pull it apart without crossing it.
-- Eau de Toi: mix a perfume with Madame Nozza from hints about what the single likes.
-- Please Stand By: Chip breaks down mid sentence. Plug his wires back in using the error message he is reading out.
+## Minigames (30 to 90 seconds, mouse only; worked out 2026-12-31, nothing picked yet)
+Shared theme: cheap props from a 1970s game show that has been on air far too long. Every game is a clay set piece on the stage.
+Every game teaches something about the singles, gets harder over the season, and has a funny way to lose.
+
+Knowing them
+- Lost Property: a conveyor belt carries clay objects past, drag each to its owner before it drops into the shredder. Later
+  objects are ambiguous, two owners share a taste, and some belong to someone you sent home. Uses the date card sculptures.
+- Nothing to Declare: Oolo's customs desk with an X-ray screen. Slide the suitcase through, see only outlines, stamp PASS or
+  SEIZE, and name what doesn't belong to the owner. Some guests are smuggling a gift for you.
+- Real Human: three contestants behind a desk, one is human. Each makes a statement, two questions allowed, exactly one answer
+  is a lie. Pure deduction. Kevin is always in it.
+
+Logic
+- Table for Six: a round dinner table, drag the guests to chairs. Everybody has one like and one can't-stand shown as food,
+  smell or noise. One seating works. Ring the bell to serve; a wrong one starts a food fight you get to watch.
+- Fine Print: Bel's contract scrolls by. Strike out the clauses that would cost you something before you sign. Later clauses
+  cancel each other.
+
+Hands
+- Untangle: Weft's thread around pegs with two singles tied into it. Drag the pegs until no lines cross. The more you pull the
+  closer the two get.
+- Eau de Toi: Nozza's perfume organ. Three of nine bottles, each with a top, heart and base note. She says what is missing after
+  every try (right bottle, wrong place), so it is Mastermind with smells. Five tries.
+- Sweet Talk: the equalizer as a live game. The single talks, five faders drift, hold them where the mood is. The mood changes
+  with what they say, so listening beats reacting.
+
+Showmanship
+- The Price Is Wrong: a useless alien product, bid without going over, against two rivals who bid first. The ad with the real
+  price ran earlier in the episode.
+- Please Stand By: Chip breaks down on air. Open his panel and connect the wires in the order hidden in the error message he
+  reads out, while the applause meter falls. The only game that starts by surprise.
+
+Win or lose: winning gives attraction with the single it was about, or a hint card for their puzzle. Losing gives a scene,
+and somebody brings it up later.
+Recommended first three: Lost Property, Table for Six, Please Stand By. They are the most different from each other.
