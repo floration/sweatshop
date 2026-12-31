@@ -255,6 +255,7 @@ The player's scale: 0 means "could serve as the tutorial for a mechanic". So a 0
 How well each predicted the feeling (1 perfect, 0 useless, below 0 backward): steps 0.07, Claude's guess 0.03, rating -0.46.
 
 - **Everything is too easy for this player.** Nothing got more than 3, and the job rated hardest of all 102 got 0. This matters more than the order.
+- **The player never spent more than 100 steps in total on a level**, wrong tries included, even with a mechanic they had never seen. For *In two trips* our stand-in went through 21,237 set-ups. It doesn't play anything like a person.
 - **The rating pointed the wrong way.** Steps didn't predict anything either.
 - **All five saw and welder jobs got 0 or 1**, the others 2 or 3. Possibly the machine on the board gives the answer away. **[ours]**
 - **The test had a flaw:** those five came last, so practice could explain the low numbers just as well.
